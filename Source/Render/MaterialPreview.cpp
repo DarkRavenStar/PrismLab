@@ -2,103 +2,111 @@
 // Material preview scene: one instance in the DOD tables, drawn by the forward renderer.
 #include "MaterialPreview.h"
 
+namespace
+{
+	using render::CameraPlacement;
+	using render::INVALID_ROW;
+	using render::MakeCullView;
+	using render::MaterialPreview;
+	using render::MeshShape;
+	using render::PassType;
+	using render::SetTransform;
+
+	constexpr f32 PREVIEW_FIELD_OF_VIEW_Y = 32.0f * core::PI / 180.0f;
+	constexpr f32 PREVIEW_NEAR = 0.1f;
+	constexpr f32 PREVIEW_FAR = 20.0f;
+
+	core::Affine ShapeTransform(MeshShape shape, f32 yaw)
+	{
+		switch (shape)
+		{
+		case MeshShape::PLANE:
+			return core::MakeAffine
+			(
+				{
+					.x = 0.0f,
+					.y = 0.0f,
+					.z = 0.0f,
+				},
+				yaw,
+				1.3f
+			);
+		case MeshShape::TORUS:
+			return core::MakeAffine
+			(
+				{
+					.x = 0.0f,
+					.y = 0.0f,
+					.z = 0.0f,
+				},
+				yaw,
+				1.5f
+			);
+		default:
+			return core::MakeAffine
+			(
+				{
+					.x = 0.0f,
+					.y = 0.0f,
+					.z = 0.0f,
+				},
+				yaw,
+				1.3f
+			);
+		}
+	}
+
+	void UpdateCamera(MaterialPreview& preview)
+	{
+		const CameraPlacement camera =
+			PlacePreviewCamera(PreviewRestingEye(preview.m_Shape), preview.m_Camera);
+
+		const f32 aspect = static_cast<f32>(preview.m_Renderer.m_Width) /
+			static_cast<f32>(preview.m_Renderer.m_Height);
+
+		const core::Mat4 viewProjection = Multiply
+		(
+			core::Perspective(PREVIEW_FIELD_OF_VIEW_Y, aspect, PREVIEW_NEAR, PREVIEW_FAR),
+			LookAt
+			(
+				camera.m_Eye,
+				camera.m_Target,
+				{
+					.x = 0.0f,
+					.y = 1.0f,
+					.z = 0.0f,
+				}
+			)
+		);
+
+		preview.m_View.m_ViewProjection = viewProjection;
+		preview.m_View.m_CameraPosition = camera.m_Eye;
+		preview.m_CullView =
+			MakeCullView(viewProjection, camera.m_Eye, PREVIEW_FAR, PassType::FORWARD);
+	}
+
+	void PlaceShape(MaterialPreview& preview)
+	{
+		if (preview.m_InstanceRow != INVALID_ROW)
+		{
+			RemoveInstance(preview.m_Instances, preview.m_InstanceRow);
+		}
+
+		preview.m_InstanceRow = AddInstance
+		(
+			preview.m_Instances,
+			preview.m_Meshes,
+			{ .m_Mesh = preview.m_Shapes[static_cast<u32>(preview.m_Shape)],
+			  .m_Material = preview.m_Material,
+			  .m_WorldFromLocal = ShapeTransform(preview.m_Shape, preview.m_Yaw) }
+		);
+
+		UpdateCamera(preview);
+	}
+}  // namespace
+
 namespace render
 {
-	namespace
-	{
-		constexpr f32 PREVIEW_FIELD_OF_VIEW_Y = 32.0f * core::PI / 180.0f;
-		constexpr f32 PREVIEW_NEAR = 0.1f;
-		constexpr f32 PREVIEW_FAR = 20.0f;
-
-		core::Affine ShapeTransform(MeshShape shape, f32 yaw)
-		{
-			switch (shape)
-			{
-			case MeshShape::PLANE:
-				return core::MakeAffine
-				(
-					{
-						.x = 0.0f,
-						.y = 0.0f,
-						.z = 0.0f,
-					},
-					yaw,
-					1.3f
-				);
-			case MeshShape::TORUS:
-				return core::MakeAffine
-				(
-					{
-						.x = 0.0f,
-						.y = 0.0f,
-						.z = 0.0f,
-					},
-					yaw,
-					1.5f
-				);
-			default:
-				return core::MakeAffine
-				(
-					{
-						.x = 0.0f,
-						.y = 0.0f,
-						.z = 0.0f,
-					},
-					yaw,
-					1.3f
-				);
-			}
-		}
-
-		void UpdateCamera(MaterialPreview& preview)
-		{
-			const CameraPlacement camera =
-				PlacePreviewCamera(PreviewRestingEye(preview.m_Shape), preview.m_Camera);
-
-			const f32 aspect = static_cast<f32>(preview.m_Renderer.m_Width) /
-				static_cast<f32>(preview.m_Renderer.m_Height);
-
-			const core::Mat4 viewProjection = Multiply
-			(
-				core::Perspective(PREVIEW_FIELD_OF_VIEW_Y, aspect, PREVIEW_NEAR, PREVIEW_FAR),
-				LookAt
-				(
-					camera.m_Eye,
-					camera.m_Target,
-					{
-						.x = 0.0f,
-						.y = 1.0f,
-						.z = 0.0f,
-					}
-				)
-			);
-
-			preview.m_View.m_ViewProjection = viewProjection;
-			preview.m_View.m_CameraPosition = camera.m_Eye;
-			preview.m_CullView =
-				MakeCullView(viewProjection, camera.m_Eye, PREVIEW_FAR, PassType::FORWARD);
-		}
-
-		void PlaceShape(MaterialPreview& preview)
-		{
-			if (preview.m_InstanceRow != INVALID_ROW)
-			{
-				RemoveInstance(preview.m_Instances, preview.m_InstanceRow);
-			}
-
-			preview.m_InstanceRow = AddInstance
-			(
-				preview.m_Instances,
-				preview.m_Meshes,
-				{ .m_Mesh = preview.m_Shapes[static_cast<u32>(preview.m_Shape)],
-				  .m_Material = preview.m_Material,
-				  .m_WorldFromLocal = ShapeTransform(preview.m_Shape, preview.m_Yaw) }
-			);
-
-			UpdateCamera(preview);
-		}
-	}  // namespace
-
 	bool CreateMaterialPreview(
 		MaterialPreview& preview,
 		Device& device,

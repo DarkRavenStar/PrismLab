@@ -15,71 +15,70 @@
 #include <thread>
 #include <vector>
 
+namespace
+{
+	// One recorded zone. A flat array of these is the whole recording; in the debugger,
+	// g_ZoneRecorder.m_Zones,[g_ZoneRecorder.m_ZoneCapacity] shows it.
+	struct RecordedZone
+	{
+		// Stored last, with release: a reader that sees a name sees the times too. Null in a slot not written yet.
+		std::atomic<const char*> m_Name{ nullptr };
+		u64 m_StartMicroseconds = 0;
+		u64 m_DurationMicroseconds = 0;
+	};
+
+	struct ZoneRecorder
+	{
+		RecordedZone* m_Zones = nullptr;
+		u32 m_ZoneCapacity = 0;
+		// u64, so the slot counter cannot wrap back into the array however long a collection runs (a u32 did after 2^32
+		// zones and overwrote early slots).
+		std::atomic<u64> m_ZoneCount{ 0 };
+		std::atomic<u32> m_DroppedZoneCount{ 0 };
+		// Threads inside RecordZone right now. EndZoneStatistics waits for it to reach zero before it frees m_Zones: the
+		// switch is turned off first, so a recorder that enters afterwards sees "off" and leaves (the store-load pairing
+		// below).
+		std::atomic<u32> m_ActiveRecorderCount{ 0 };
+	};
+
+	// One per process, not passed down: PROFILE_ZONE and the job system record from any thread with no context at hand.
+	ZoneRecorder g_ZoneRecorder;
+
+	const std::chrono::steady_clock::time_point g_ClockOrigin = std::chrono::steady_clock::now();
+
+	// Zones written so far, capped at the capacity (claimed slots beyond it were dropped).
+	u32 RecordedZoneCount(const ZoneRecorder& recorder)
+	{
+		const u64 count = recorder.m_ZoneCount.load(std::memory_order_acquire);
+
+		return count < recorder.m_ZoneCapacity ? static_cast<u32>(count)
+			: recorder.m_ZoneCapacity;
+	}
+
+	// Numerator of the percentile SummarizeZones reports beside the median, over 100.
+	constexpr u64 ZONE_SUMMARY_PERCENTILE = 99;
+	constexpr u64 PERCENT_DENOMINATOR = 100;
+	// Lines WriteZoneSummary needs when SummarizeZones is first asked how many names exist.
+	constexpr u32 NO_ZONE_SUMMARY_LINES = 0;
+
+	struct ZoneDuration
+	{
+		const char* m_Name;
+		u64 m_DurationMicroseconds;
+	};
+
+	// The duration at the nearest rank of `percent` in a sorted group: the smallest value with at least `percent` percent
+	// of the group at or below it.
+	u64 DurationAtPercentile(const ZoneDuration* sortedGroup, u32 count, u64 percent)
+	{
+		const u64 rank = (count * percent + PERCENT_DENOMINATOR - 1) / PERCENT_DENOMINATOR;
+
+		return sortedGroup[rank - 1].m_DurationMicroseconds;
+	}
+} // namespace
+
 namespace profile
 {
-	namespace
-	{
-		// One recorded zone. A flat array of these is the whole recording; in the debugger,
-		// g_ZoneRecorder.m_Zones,[g_ZoneRecorder.m_ZoneCapacity] shows it.
-		struct RecordedZone
-		{
-			// Stored last, with release: a reader that sees a name sees the times too. Null in a slot not written yet.
-			std::atomic<const char*> m_Name{ nullptr };
-			u64 m_StartMicroseconds = 0;
-			u64 m_DurationMicroseconds = 0;
-		};
-
-		struct ZoneRecorder
-		{
-			RecordedZone* m_Zones = nullptr;
-			u32 m_ZoneCapacity = 0;
-			// u64, so the slot counter cannot wrap back into the array however long a collection runs (a u32 did after 2^32
-			// zones and overwrote early slots).
-			std::atomic<u64> m_ZoneCount{ 0 };
-			std::atomic<u32> m_DroppedZoneCount{ 0 };
-			// Threads inside RecordZone right now. EndZoneStatistics waits for it to reach zero before it frees m_Zones: the
-			// switch is turned off first, so a recorder that enters afterwards sees "off" and leaves (the store-load pairing
-			// below).
-			std::atomic<u32> m_ActiveRecorderCount{ 0 };
-		};
-
-		// One per process, not passed down: PROFILE_ZONE and the job system record from any thread with no context at hand.
-		ZoneRecorder g_ZoneRecorder;
-
-		const std::chrono::steady_clock::time_point g_ClockOrigin =
-			std::chrono::steady_clock::now();
-
-		// Zones written so far, capped at the capacity (claimed slots beyond it were dropped).
-		u32 RecordedZoneCount(const ZoneRecorder& recorder)
-		{
-			const u64 count = recorder.m_ZoneCount.load(std::memory_order_acquire);
-
-			return count < recorder.m_ZoneCapacity ? static_cast<u32>(count)
-												   : recorder.m_ZoneCapacity;
-		}
-
-		// Numerator of the percentile SummarizeZones reports beside the median, over 100.
-		constexpr u64 ZONE_SUMMARY_PERCENTILE = 99;
-		constexpr u64 PERCENT_DENOMINATOR = 100;
-		// Lines WriteZoneSummary needs when SummarizeZones is first asked how many names exist.
-		constexpr u32 NO_ZONE_SUMMARY_LINES = 0;
-
-		struct ZoneDuration
-		{
-			const char* m_Name;
-			u64 m_DurationMicroseconds;
-		};
-
-		// The duration at the nearest rank of `percent` in a sorted group: the smallest value with at least `percent` percent
-		// of the group at or below it.
-		u64 DurationAtPercentile(const ZoneDuration* sortedGroup, u32 count, u64 percent)
-		{
-			const u64 rank = (count * percent + PERCENT_DENOMINATOR - 1) / PERCENT_DENOMINATOR;
-
-			return sortedGroup[rank - 1].m_DurationMicroseconds;
-		}
-	} // namespace
-
 	// ---- Tracy -----------------------------------------------------------------------------------------------------------
 
 	bool StartProfiler()

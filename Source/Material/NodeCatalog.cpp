@@ -9,422 +9,438 @@
 
 REFLECT_DECLARE_MODULE(prismlab_material);
 
-namespace material
+namespace
 {
-	namespace
+	using material::Attribute;
+	using material::Builtin;
+	using material::DefaultType;
+	using material::MaterialXForm;
+	using material::NameRecord;
+	using material::NodeCatalog;
+	using material::NodeRecord;
+	using material::Op;
+	using material::OpRecord;
+	using material::REMAP_ARGUMENT_COUNT;
+	using material::SocketRecord;
+	using material::SocketTable;
+	using material::SocketType;
+	using material::SURFACE_FIELD_COUNT;
+
+	const char* const SOCKET_TYPE_NAMES[] = { "float", "vec2", "vec3", "color", "surface" };
+	static_assert(
+		sizeof(SOCKET_TYPE_NAMES) / sizeof(SOCKET_TYPE_NAMES[0]) ==
+		static_cast<size_t>(SocketType::COUNT)
+	);
+
+	void ReportRecordError(
+		std::string* errors,
+		const NodeRecord& record,
+		const std::string& message
+	)
 	{
-		const char* const SOCKET_TYPE_NAMES[] = { "float", "vec2", "vec3", "color", "surface" };
-		static_assert(
-			sizeof(SOCKET_TYPE_NAMES) / sizeof(SOCKET_TYPE_NAMES[0]) ==
-			static_cast<size_t>(SocketType::COUNT)
-		);
-
-		void ReportRecordError(
-			std::string* errors,
-			const NodeRecord& record,
-			const std::string& message
-		)
+		if (errors)
 		{
-			if (errors)
-			{
-				*errors += std::string(record.m_SourceFile) + ":" + std::to_string(record.m_Line) +
-					": node " + record.m_Name + ": " + message + "\n";
-			}
+			*errors += std::string(record.m_SourceFile) + ":" + std::to_string(record.m_Line) +
+				": node " + record.m_Name + ": " + message + "\n";
 		}
+	}
 
-		// Appends the sockets of one list; returns false (with an error) on a missing type or an output default.
-		bool AddSockets(
-			NodeCatalog& catalog,
-			const NodeRecord& record,
-			std::span<const SocketRecord> list,
-			bool isInputList,
-			std::string* errors
-		)
+	// Appends the sockets of one list; returns false (with an error) on a missing type or an output default.
+	bool AddSockets(
+		NodeCatalog& catalog,
+		const NodeRecord& record,
+		std::span<const SocketRecord> list,
+		bool isInputList,
+		std::string* errors
+	)
+	{
+		SocketTable& sockets = catalog.m_Sockets;
+
+		for (const SocketRecord& item : list)
 		{
-			SocketTable& sockets = catalog.m_Sockets;
-
-			for (const SocketRecord& item : list)
+			if (item.m_Type == SocketType::COUNT)
 			{
-				if (item.m_Type == SocketType::COUNT)
-				{
-					ReportRecordError
-					(
-						errors,
-						record,
-						std::string("socket '") + item.m_Name + "' has no type"
-					);
-
-					return false;
-				}
-
-				const bool hasAttributeDefault = item.m_DefaultAttribute != Attribute::COUNT;
-
-				if (!isInputList && (hasAttributeDefault || item.m_DefaultValue != 0.0f))
-				{
-					ReportRecordError
-					(
-						errors,
-						record,
-						std::string("output '") + item.m_Name + "' cannot have a default"
-					);
-
-					return false;
-				}
-
-				if (item.m_Type == SocketType::SURFACE &&
-					(hasAttributeDefault || item.m_DefaultValue != 0.0f))
-				{
-					ReportRecordError
-					(
-						errors,
-						record,
-						std::string("bad default for socket '") + item.m_Name + "'"
-					);
-
-					return false;
-				}
-
-				DefaultType defaultType = DefaultType::VALUE;
-
-				if (hasAttributeDefault)
-				{
-					defaultType = DefaultType::ATTRIBUTE;
-				}
-				else if (item.m_Type == SocketType::SURFACE)
-				{
-					defaultType = DefaultType::LINK_REQUIRED;
-				}
-
-				sockets.m_Name.emplace_back(item.m_Name);
-				sockets.m_Type.push_back(item.m_Type);
-				sockets.m_DefaultType.push_back(defaultType);
-				sockets.m_Default.push_back({ .x = item.m_DefaultValue,
-											  .y = item.m_DefaultValue,
-											  .z = item.m_DefaultValue,
-											  .w = item.m_DefaultValue });
-
-				sockets.m_Attribute.push_back
+				ReportRecordError
 				(
-					hasAttributeDefault ? item.m_DefaultAttribute : Attribute::UV
+					errors,
+					record,
+					std::string("socket '") + item.m_Name + "' has no type"
 				);
 
-				sockets.m_Op.push_back(Op::PASS_THROUGH);
-				sockets.m_Immediate.push_back(0);
-				sockets.m_MaterialXName.emplace_back();
+				return false;
 			}
 
-			return true;
-		}
+			const bool hasAttributeDefault = item.m_DefaultAttribute != Attribute::COUNT;
 
-		// Stores the MaterialX name of each listed socket within [begin, begin + count); an entry that names no socket is
-		// reported (with `listKey`, the meta key it came from) and false is returned.
-		bool AssignMaterialXNames(
-			NodeCatalog& catalog,
-			const NodeRecord& record,
-			std::span<const NameRecord> list,
-			const char* listKey,
-			u32 begin,
-			u32 count,
-			std::string* errors
-		)
-		{
-			for (const NameRecord& item : list)
+			if (!isInputList && (hasAttributeDefault || item.m_DefaultValue != 0.0f))
 			{
-				bool isFound = false;
+				ReportRecordError
+				(
+					errors,
+					record,
+					std::string("output '") + item.m_Name + "' cannot have a default"
+				);
 
-				for (u32 s = begin; s < begin + count; ++s)
-				{
-					if (catalog.m_Sockets.m_Name[s] == item.m_Name)
-					{
-						catalog.m_Sockets.m_MaterialXName[s] = item.m_Text;
-						isFound = true;
-					}
-				}
-
-				if (!isFound)
-				{
-					ReportRecordError
-					(
-						errors,
-						record,
-						std::string(listKey) + " names unknown socket '" + item.m_Name + "'"
-					);
-
-					return false;
-				}
+				return false;
 			}
 
-			return true;
+			if (item.m_Type == SocketType::SURFACE &&
+				(hasAttributeDefault || item.m_DefaultValue != 0.0f))
+			{
+				ReportRecordError
+				(
+					errors,
+					record,
+					std::string("bad default for socket '") + item.m_Name + "'"
+				);
+
+				return false;
+			}
+
+			DefaultType defaultType = DefaultType::VALUE;
+
+			if (hasAttributeDefault)
+			{
+				defaultType = DefaultType::ATTRIBUTE;
+			}
+			else if (item.m_Type == SocketType::SURFACE)
+			{
+				defaultType = DefaultType::LINK_REQUIRED;
+			}
+
+			sockets.m_Name.emplace_back(item.m_Name);
+			sockets.m_Type.push_back(item.m_Type);
+			sockets.m_DefaultType.push_back(defaultType);
+			sockets.m_Default.push_back({ .x = item.m_DefaultValue,
+										  .y = item.m_DefaultValue,
+										  .z = item.m_DefaultValue,
+										  .w = item.m_DefaultValue });
+
+			sockets.m_Attribute.push_back
+			(
+				hasAttributeDefault ? item.m_DefaultAttribute : Attribute::UV
+			);
+
+			sockets.m_Op.push_back(Op::PASS_THROUGH);
+			sockets.m_Immediate.push_back(0);
+			sockets.m_MaterialXName.emplace_back();
 		}
 
-		// Checks that every input socket in [begin, begin + count) got a MaterialX name; reports the first one without.
-		bool RequireAllInputsNamed(
-			const NodeCatalog& catalog,
-			const NodeRecord& record,
-			u32 begin,
-			u32 count,
-			std::string* errors
-		)
+		return true;
+	}
+
+	// Stores the MaterialX name of each listed socket within [begin, begin + count); an entry that names no socket is
+	// reported (with `listKey`, the meta key it came from) and false is returned.
+	bool AssignMaterialXNames(
+		NodeCatalog& catalog,
+		const NodeRecord& record,
+		std::span<const NameRecord> list,
+		const char* listKey,
+		u32 begin,
+		u32 count,
+		std::string* errors
+	)
+	{
+		for (const NameRecord& item : list)
 		{
+			bool isFound = false;
+
 			for (u32 s = begin; s < begin + count; ++s)
 			{
-				if (catalog.m_Sockets.m_MaterialXName[s].empty())
+				if (catalog.m_Sockets.m_Name[s] == item.m_Name)
 				{
-					ReportRecordError
-					(
-						errors,
-						record,
-						"`mtlx_inputs` must name input '" + catalog.m_Sockets.m_Name[s] + "'"
-					);
-
-					return false;
+					catalog.m_Sockets.m_MaterialXName[s] = item.m_Text;
+					isFound = true;
 				}
 			}
 
-			return true;
-		}
-
-		// Applies the `mtlx*` entries of a record: category, type, form and the per-socket MaterialX names (see Nodes/*.meta).
-		bool AddMaterialX(
-			NodeCatalog& catalog,
-			const NodeRecord& record,
-			u32 inputBegin,
-			u32 inputCount,
-			u32 outputBegin,
-			u32 outputCount,
-			std::string* errors
-		)
-		{
-			const MaterialXForm form = record.m_MaterialXCategory[0] != '\0'
-				? record.m_MaterialXForm
-				: MaterialXForm::NONE;
-
-			if (record.m_MaterialXCategory[0] != '\0' &&
-				(form == MaterialXForm::NONE || record.m_MaterialXType[0] == '\0'))
+			if (!isFound)
 			{
 				ReportRecordError
 				(
 					errors,
 					record,
-					"`mtlx` needs `mtlx_form` (constant, direct, ...) and `mtlx_type`"
+					std::string(listKey) + " names unknown socket '" + item.m_Name + "'"
 				);
 
 				return false;
 			}
-
-			const std::span<const NameRecord> lists[2] =
-			{ record.m_MaterialXInputs,
-														   record.m_MaterialXOutputs };
-
-			const char* const listKeys[2] = { "mtlx_inputs", "mtlx_outputs" };
-			const u32 begins[2] = { inputBegin, outputBegin };
-			const u32 counts[2] = { inputCount, outputCount };
-
-			for (u32 pass = 0; pass < 2; ++pass)
-			{
-				if (!AssignMaterialXNames
-					(
-						catalog,
-						record,
-						lists[pass],
-						listKeys[pass],
-						begins[pass],
-						counts[pass],
-						errors
-					))
-				{
-					return false;
-				}
-
-				if (pass == 0 &&
-					(form == MaterialXForm::DIRECT || form == MaterialXForm::SURFACE) &&
-					!RequireAllInputsNamed(catalog, record, begins[pass], counts[pass], errors))
-				{
-					return false;
-				}
-			}
-
-			catalog.m_MaterialXCategory.emplace_back(record.m_MaterialXCategory);
-			catalog.m_MaterialXType.emplace_back(record.m_MaterialXType);
-			catalog.m_MaterialXForm.push_back(form);
-
-			return true;
 		}
 
-		bool AddNodeType(NodeCatalog& catalog, const NodeRecord& record, std::string* errors)
+		return true;
+	}
+
+	// Checks that every input socket in [begin, begin + count) got a MaterialX name; reports the first one without.
+	bool RequireAllInputsNamed(
+		const NodeCatalog& catalog,
+		const NodeRecord& record,
+		u32 begin,
+		u32 count,
+		std::string* errors
+	)
+	{
+		for (u32 s = begin; s < begin + count; ++s)
 		{
-			const u32 inputBegin = static_cast<u32>(catalog.m_Sockets.m_Name.size());
-
-			if (!AddSockets(catalog, record, record.m_Inputs, true, errors))
-			{
-				return false;
-			}
-
-			const u32 outputBegin = static_cast<u32>(catalog.m_Sockets.m_Name.size());
-
-			if (!AddSockets(catalog, record, record.m_Outputs, false, errors))
-			{
-				return false;
-			}
-
-			const u32 outputEnd = static_cast<u32>(catalog.m_Sockets.m_Name.size());
-			const u32 inputCount = outputBegin - inputBegin;
-			const u32 outputCount = outputEnd - outputBegin;
-
-			// One op for the node, or one per output (`ops: [...]`).
-			std::vector<OpRecord> ops;
-
-			if (!record.m_Ops.empty())
-			{
-				ops.assign(record.m_Ops.begin(), record.m_Ops.end());
-
-				if (ops.size() != outputCount)
-				{
-					ReportRecordError(errors, record, "`ops` needs one op per output");
-
-					return false;
-				}
-			}
-			else
-			{
-				if (record.m_Op.m_Op == Op::COUNT)
-				{
-					ReportRecordError(errors, record, "missing op (`op: ADD`, `ops: [...]`)");
-
-					return false;
-				}
-
-				ops.assign(outputCount > 0 ? outputCount : 1, record.m_Op);
-			}
-
-			u32 immediate = 0;
-			const Op nodeOp = ops[0].m_Op;
-
-			if (nodeOp == Op::ATTRIBUTE)
-			{
-				if (record.m_Attribute == Attribute::COUNT)
-				{
-					ReportRecordError
-					(
-						errors,
-						record,
-						"op ATTRIBUTE needs `attr: UV|NORMAL|POSITION|VIEW_DIRECTION`"
-					);
-
-					return false;
-				}
-
-				immediate = static_cast<u32>(record.m_Attribute);
-			}
-			else if (nodeOp == Op::CALL)
-			{
-				if (record.m_Builtin == Builtin::COUNT || record.m_Hlsl[0] == '\0')
-				{
-					ReportRecordError
-					(
-						errors,
-						record,
-						"op CALL needs `cpu:` naming a builtin (CHECKER, FRESNEL_SCHLICK) and `hlsl:`"
-					);
-
-					return false;
-				}
-
-				immediate = static_cast<u32>(record.m_Builtin);
-			}
-
-			// Shape checks per op: the lowering relies on them.
-			const SocketType* types = catalog.m_Sockets.m_Type.data();
-			bool isShapeValid = true;
-
-			switch (nodeOp)
-			{
-			case Op::OUTPUT:
-				isShapeValid =
-					inputCount == 1 && outputCount == 0 && types[inputBegin] == SocketType::SURFACE;
-				break;
-			case Op::SURFACE:
-				isShapeValid = inputCount == SURFACE_FIELD_COUNT && outputCount == 1 &&
-					types[outputBegin] == SocketType::SURFACE;
-				break;
-			case Op::ATTRIBUTE: isShapeValid = inputCount == 0 && outputCount == 1; break;
-			case Op::PASS_THROUGH: isShapeValid = inputCount == 1 && outputCount == 1; break;
-			case Op::MIX:
-				isShapeValid =
-					inputCount == 3 && outputCount == 1 && types[inputBegin] == SocketType::FLOAT;
-				break;
-			case Op::SMOOTH_STEP:
-			case Op::COMBINE_XYZ: isShapeValid = inputCount == 3 && outputCount == 1; break;
-			case Op::REMAP:
-				isShapeValid = inputCount == REMAP_ARGUMENT_COUNT && outputCount == 1;
-				break;
-			case Op::SATURATE:
-			case Op::ABSOLUTE:
-			case Op::SQUARE_ROOT:
-			case Op::SINE:
-			case Op::COSINE:
-			case Op::FLOOR:
-			case Op::FRACTION:
-			case Op::LENGTH:
-			case Op::NORMALIZE: isShapeValid = inputCount == 1 && outputCount == 1; break;
-			case Op::EXTRACT: isShapeValid = inputCount == 1; break;
-			case Op::CALL: isShapeValid = outputCount == 1; break;
-			case Op::TEXTURE: // (uv, scale, slot) -> colour; Lower reads the slot as an immediate
-				isShapeValid = inputCount == 3 && outputCount == 1 &&
-					types[inputBegin] == SocketType::VEC2 &&
-					types[inputBegin + 1] == SocketType::FLOAT &&
-					types[inputBegin + 2] == SocketType::FLOAT &&
-					types[outputBegin] == SocketType::COLOR;
-				break;
-			default: isShapeValid = inputCount == 2 && outputCount == 1; break;
-			}
-
-			if (!isShapeValid)
+			if (catalog.m_Sockets.m_MaterialXName[s].empty())
 			{
 				ReportRecordError
 				(
 					errors,
 					record,
-					std::string("socket count or types do not fit op '") + OpKeyword(nodeOp) + "'"
+					"`mtlx_inputs` must name input '" + catalog.m_Sockets.m_Name[s] + "'"
 				);
 
 				return false;
 			}
+		}
 
-			for (u32 i = 0; i < outputCount; ++i)
-			{
-				catalog.m_Sockets.m_Op[outputBegin + i] = ops[i].m_Op;
-				catalog.m_Sockets.m_Immediate[outputBegin + i] =
-					ops[i].m_Op == Op::EXTRACT ? ops[i].m_Immediate : immediate;
-			}
+		return true;
+	}
 
-			if (!AddMaterialX
+	// Applies the `mtlx*` entries of a record: category, type, form and the per-socket MaterialX names (see Nodes/*.meta).
+	bool AddMaterialX(
+		NodeCatalog& catalog,
+		const NodeRecord& record,
+		u32 inputBegin,
+		u32 inputCount,
+		u32 outputBegin,
+		u32 outputCount,
+		std::string* errors
+	)
+	{
+		const MaterialXForm form =
+			record.m_MaterialXCategory[0] != '\0'
+			? record.m_MaterialXForm
+			: MaterialXForm::NONE;
+
+		if (record.m_MaterialXCategory[0] != '\0' &&
+			(form == MaterialXForm::NONE || record.m_MaterialXType[0] == '\0'))
+		{
+			ReportRecordError
+			(
+				errors,
+				record,
+				"`mtlx` needs `mtlx_form` (constant, direct, ...) and `mtlx_type`"
+			);
+
+			return false;
+		}
+
+		const std::span<const NameRecord> lists[2] =
+		{ record.m_MaterialXInputs,
+													   record.m_MaterialXOutputs };
+
+		const char* const listKeys[2] = { "mtlx_inputs", "mtlx_outputs" };
+		const u32 begins[2] = { inputBegin, outputBegin };
+		const u32 counts[2] = { inputCount, outputCount };
+
+		for (u32 pass = 0; pass < 2; ++pass)
+		{
+			if (!AssignMaterialXNames
 				(
 					catalog,
 					record,
-					inputBegin,
-					inputCount,
-					outputBegin,
-					outputCount,
+					lists[pass],
+					listKeys[pass],
+					begins[pass],
+					counts[pass],
 					errors
 				))
 			{
 				return false;
 			}
 
-			catalog.m_Name.emplace_back(record.m_Name);
-			catalog.m_Category.emplace_back(record.m_Category);
-			catalog.m_Description.emplace_back(record.m_Description);
-			catalog.m_InputBegin.push_back(inputBegin);
-			catalog.m_InputCount.push_back(inputCount);
-			catalog.m_OutputBegin.push_back(outputBegin);
-			catalog.m_OutputCount.push_back(outputCount);
-			catalog.m_NodeOp.push_back(nodeOp);
-
-			return true;
+			if (pass == 0 &&
+				(form == MaterialXForm::DIRECT || form == MaterialXForm::SURFACE) &&
+				!RequireAllInputsNamed(catalog, record, begins[pass], counts[pass], errors))
+			{
+				return false;
+			}
 		}
-	} // namespace
 
+		catalog.m_MaterialXCategory.emplace_back(record.m_MaterialXCategory);
+		catalog.m_MaterialXType.emplace_back(record.m_MaterialXType);
+		catalog.m_MaterialXForm.push_back(form);
+
+		return true;
+	}
+
+	bool AddNodeType(NodeCatalog& catalog, const NodeRecord& record, std::string* errors)
+	{
+		const u32 inputBegin = static_cast<u32>(catalog.m_Sockets.m_Name.size());
+
+		if (!AddSockets(catalog, record, record.m_Inputs, true, errors))
+		{
+			return false;
+		}
+
+		const u32 outputBegin = static_cast<u32>(catalog.m_Sockets.m_Name.size());
+
+		if (!AddSockets(catalog, record, record.m_Outputs, false, errors))
+		{
+			return false;
+		}
+
+		const u32 outputEnd = static_cast<u32>(catalog.m_Sockets.m_Name.size());
+		const u32 inputCount = outputBegin - inputBegin;
+		const u32 outputCount = outputEnd - outputBegin;
+
+		// One op for the node, or one per output (`ops: [...]`).
+		std::vector<OpRecord> ops;
+
+		if (!record.m_Ops.empty())
+		{
+			ops.assign(record.m_Ops.begin(), record.m_Ops.end());
+
+			if (ops.size() != outputCount)
+			{
+				ReportRecordError(errors, record, "`ops` needs one op per output");
+
+				return false;
+			}
+		}
+		else
+		{
+			if (record.m_Op.m_Op == Op::COUNT)
+			{
+				ReportRecordError(errors, record, "missing op (`op: ADD`, `ops: [...]`)");
+
+				return false;
+			}
+
+			ops.assign(outputCount > 0 ? outputCount : 1, record.m_Op);
+		}
+
+		u32 immediate = 0;
+		const Op nodeOp = ops[0].m_Op;
+
+		if (nodeOp == Op::ATTRIBUTE)
+		{
+			if (record.m_Attribute == Attribute::COUNT)
+			{
+				ReportRecordError
+				(
+					errors,
+					record,
+					"op ATTRIBUTE needs `attr: UV|NORMAL|POSITION|VIEW_DIRECTION`"
+				);
+
+				return false;
+			}
+
+			immediate = static_cast<u32>(record.m_Attribute);
+		}
+		else if (nodeOp == Op::CALL)
+		{
+			if (record.m_Builtin == Builtin::COUNT || record.m_Hlsl[0] == '\0')
+			{
+				ReportRecordError
+				(
+					errors,
+					record,
+					"op CALL needs `cpu:` naming a builtin (CHECKER, FRESNEL_SCHLICK) and `hlsl:`"
+				);
+
+				return false;
+			}
+
+			immediate = static_cast<u32>(record.m_Builtin);
+		}
+
+		// Shape checks per op: the lowering relies on them.
+		const SocketType* types = catalog.m_Sockets.m_Type.data();
+		bool isShapeValid = true;
+
+		switch (nodeOp)
+		{
+		case Op::OUTPUT:
+			isShapeValid =
+				inputCount == 1 && outputCount == 0 && types[inputBegin] == SocketType::SURFACE;
+			break;
+		case Op::SURFACE:
+			isShapeValid = inputCount == SURFACE_FIELD_COUNT && outputCount == 1 &&
+				types[outputBegin] == SocketType::SURFACE;
+			break;
+		case Op::ATTRIBUTE: isShapeValid = inputCount == 0 && outputCount == 1; break;
+		case Op::PASS_THROUGH: isShapeValid = inputCount == 1 && outputCount == 1; break;
+		case Op::MIX:
+			isShapeValid =
+				inputCount == 3 && outputCount == 1 && types[inputBegin] == SocketType::FLOAT;
+			break;
+		case Op::SMOOTH_STEP:
+		case Op::COMBINE_XYZ: isShapeValid = inputCount == 3 && outputCount == 1; break;
+		case Op::REMAP:
+			isShapeValid = inputCount == REMAP_ARGUMENT_COUNT && outputCount == 1;
+			break;
+		case Op::SATURATE:
+		case Op::ABSOLUTE:
+		case Op::SQUARE_ROOT:
+		case Op::SINE:
+		case Op::COSINE:
+		case Op::FLOOR:
+		case Op::FRACTION:
+		case Op::LENGTH:
+		case Op::NORMALIZE: isShapeValid = inputCount == 1 && outputCount == 1; break;
+		case Op::EXTRACT: isShapeValid = inputCount == 1; break;
+		case Op::CALL: isShapeValid = outputCount == 1; break;
+		case Op::TEXTURE: // (uv, scale, slot) -> colour; Lower reads the slot as an immediate
+			isShapeValid = inputCount == 3 && outputCount == 1 &&
+				types[inputBegin] == SocketType::VEC2 &&
+				types[inputBegin + 1] == SocketType::FLOAT &&
+				types[inputBegin + 2] == SocketType::FLOAT &&
+				types[outputBegin] == SocketType::COLOR;
+			break;
+		default: isShapeValid = inputCount == 2 && outputCount == 1; break;
+		}
+
+		if (!isShapeValid)
+		{
+			ReportRecordError
+			(
+				errors,
+				record,
+				std::string("socket count or types do not fit op '") + OpKeyword(nodeOp) + "'"
+			);
+
+			return false;
+		}
+
+		for (u32 i = 0; i < outputCount; ++i)
+		{
+			catalog.m_Sockets.m_Op[outputBegin + i] = ops[i].m_Op;
+			catalog.m_Sockets.m_Immediate[outputBegin + i] =
+				ops[i].m_Op == Op::EXTRACT ? ops[i].m_Immediate : immediate;
+		}
+
+		if (!AddMaterialX
+			(
+				catalog,
+				record,
+				inputBegin,
+				inputCount,
+				outputBegin,
+				outputCount,
+				errors
+			))
+		{
+			return false;
+		}
+
+		catalog.m_Name.emplace_back(record.m_Name);
+		catalog.m_Category.emplace_back(record.m_Category);
+		catalog.m_Description.emplace_back(record.m_Description);
+		catalog.m_InputBegin.push_back(inputBegin);
+		catalog.m_InputCount.push_back(inputCount);
+		catalog.m_OutputBegin.push_back(outputBegin);
+		catalog.m_OutputCount.push_back(outputCount);
+		catalog.m_NodeOp.push_back(nodeOp);
+
+		return true;
+	}
+} // namespace
+
+namespace material
+{
 	bool RegisterNodeRecords(reflect::Registry& registry)
 	{
 		MetaRegister_prismlab_material(registry);

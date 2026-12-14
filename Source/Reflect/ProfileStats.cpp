@@ -5,96 +5,105 @@
 
 #include "Profile/Profile.h"
 
-namespace reflect
+namespace
 {
-	namespace
-	{
-		template <typename T>
-		f64 ReadAs(const void* address)
-		{
-			T value;
-			std::memcpy(&value, address, sizeof value);
+	using reflect::ContainerType;
+	using reflect::FieldInfo;
+	using reflect::Fields;
+	using reflect::FindAttribute;
+	using reflect::PlotNames;
+	using reflect::PlotTypeSeries;
+	using reflect::TypeCode;
+	using reflect::TypeInfo;
 
-			return static_cast<f64>(value);
-		}
+	template <typename T>
+	f64 ReadAs(const void* address)
+	{
+		T value;
+		std::memcpy(&value, address, sizeof value);
+
+		return static_cast<f64>(value);
+	}
 
 // False for kinds that are not numbers.
-		bool ReadNumber(const void* address, TypeCode kind, f64* out)
+	bool ReadNumber(const void* address, TypeCode kind, f64* out)
+	{
+		switch (kind)
 		{
-			switch (kind)
+		case TypeCode::BOOL: *out = ReadAs<u8>(address) != 0 ? 1.0 : 0.0; return true;
+		case TypeCode::I8: *out = ReadAs<i8>(address); return true;
+		case TypeCode::I16: *out = ReadAs<i16>(address); return true;
+		case TypeCode::I32: *out = ReadAs<i32>(address); return true;
+		case TypeCode::I64: *out = ReadAs<i64>(address); return true;
+		case TypeCode::U8: *out = ReadAs<u8>(address); return true;
+		case TypeCode::U16: *out = ReadAs<u16>(address); return true;
+		case TypeCode::U32: *out = ReadAs<u32>(address); return true;
+		case TypeCode::U64: *out = ReadAs<u64>(address); return true;
+		case TypeCode::F32: *out = ReadAs<f32>(address); return true;
+		case TypeCode::F64: *out = ReadAs<f64>(address); return true;
+		default: return false;
+		}
+	}
+
+	bool IsNumber(TypeCode valueType)
+	{
+		const u64 zero = 0; // as wide as the widest number
+		f64 ignored = 0.0;
+
+		return ReadNumber(&zero, valueType, &ignored);
+	}
+
+	// Appends one series per numeric field of `type` that has the `plot` attribute. Old series stay: the profiler may
+	// still hold their names.
+	void AppendSeries(PlotNames& names, const TypeInfo& type, PlotTypeSeries& list)
+	{
+		list.m_Fields = type.m_Fields;
+		list.m_FieldCount = type.m_FieldCount;
+		list.m_FirstSeries = static_cast<u32>(names.m_Series.size());
+
+		for (const FieldInfo& field : Fields(type))
+		{
+			if (field.m_Container != ContainerType::NONE || field.m_Type == nullptr ||
+				FindAttribute(field.m_Attributes, field.m_AttributeCount, "plot") == nullptr ||
+				!IsNumber(field.m_Type->m_Type))
 			{
-			case TypeCode::BOOL: *out = ReadAs<u8>(address) != 0 ? 1.0 : 0.0; return true;
-			case TypeCode::I8: *out = ReadAs<i8>(address); return true;
-			case TypeCode::I16: *out = ReadAs<i16>(address); return true;
-			case TypeCode::I32: *out = ReadAs<i32>(address); return true;
-			case TypeCode::I64: *out = ReadAs<i64>(address); return true;
-			case TypeCode::U8: *out = ReadAs<u8>(address); return true;
-			case TypeCode::U16: *out = ReadAs<u16>(address); return true;
-			case TypeCode::U32: *out = ReadAs<u32>(address); return true;
-			case TypeCode::U64: *out = ReadAs<u64>(address); return true;
-			case TypeCode::F32: *out = ReadAs<f32>(address); return true;
-			case TypeCode::F64: *out = ReadAs<f64>(address); return true;
-			default: return false;
+				continue;
 			}
+
+			names.m_Series.push_back({ .m_Offset = field.m_Offset,
+									   .m_ValueType = field.m_Type->m_Type });
+
+			names.m_Names.push_back(std::string(type.m_Name) + "." + field.m_Name);
 		}
 
-		bool IsNumber(TypeCode valueType)
+		list.m_SeriesCount = static_cast<u32>(names.m_Series.size()) - list.m_FirstSeries;
+	}
+
+	// The list of `type`, built at its first use and again when the type has another field table.
+	const PlotTypeSeries& SeriesOf(PlotNames& names, const TypeInfo& type)
+	{
+		for (PlotTypeSeries& list : names.m_Types)
 		{
-			const u64 zero = 0; // as wide as the widest number
-			f64 ignored = 0.0;
-
-			return ReadNumber(&zero, valueType, &ignored);
-		}
-
-		// Appends one series per numeric field of `type` that has the `plot` attribute. Old series stay: the profiler may
-		// still hold their names.
-		void AppendSeries(PlotNames& names, const TypeInfo& type, PlotTypeSeries& list)
-		{
-			list.m_Fields = type.m_Fields;
-			list.m_FieldCount = type.m_FieldCount;
-			list.m_FirstSeries = static_cast<u32>(names.m_Series.size());
-
-			for (const FieldInfo& field : Fields(type))
+			if (list.m_Type == &type)
 			{
-				if (field.m_Container != ContainerType::NONE || field.m_Type == nullptr ||
-					FindAttribute(field.m_Attributes, field.m_AttributeCount, "plot") == nullptr ||
-					!IsNumber(field.m_Type->m_Type))
+				if (list.m_Fields != type.m_Fields || list.m_FieldCount != type.m_FieldCount)
 				{
-					continue;
+					AppendSeries(names, type, list);
 				}
 
-				names.m_Series.push_back({ .m_Offset = field.m_Offset,
-										   .m_ValueType = field.m_Type->m_Type });
-
-				names.m_Names.push_back(std::string(type.m_Name) + "." + field.m_Name);
+				return list;
 			}
-
-			list.m_SeriesCount = static_cast<u32>(names.m_Series.size()) - list.m_FirstSeries;
 		}
 
-		// The list of `type`, built at its first use and again when the type has another field table.
-		const PlotTypeSeries& SeriesOf(PlotNames& names, const TypeInfo& type)
-		{
-			for (PlotTypeSeries& list : names.m_Types)
-			{
-				if (list.m_Type == &type)
-				{
-					if (list.m_Fields != type.m_Fields || list.m_FieldCount != type.m_FieldCount)
-					{
-						AppendSeries(names, type, list);
-					}
+		names.m_Types.push_back({ .m_Type = &type });
+		AppendSeries(names, type, names.m_Types.back());
 
-					return list;
-				}
-			}
+		return names.m_Types.back();
+	}
+} // namespace
 
-			names.m_Types.push_back({ .m_Type = &type });
-			AppendSeries(names, type, names.m_Types.back());
-
-			return names.m_Types.back();
-		}
-	} // namespace
-
+namespace reflect
+{
 	u32 PlotStats(PlotNames& names, const TypeInfo& type, const void* object)
 	{
 		const PlotTypeSeries& list = SeriesOf(names, type);

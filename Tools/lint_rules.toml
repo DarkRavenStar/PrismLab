@@ -62,7 +62,7 @@ max_uses = [
 dirs = ["Source", "Tests"]
 exempt_parts = ["ThirdParty", "thirdparty"]
 pass_name = "move-anonymous-namespace"
-max_allowed = 70
+max_allowed = 0
 
 # Files of the format step of Tools/check.py and of Tools/format.py (clang-format, then codeformat).
 [format]

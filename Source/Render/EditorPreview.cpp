@@ -10,63 +10,66 @@
 #include "Render/ShaderBlobs.h"
 #include "UI/SdlTextureUpload.h"
 
+namespace
+{
+	using render::DefaultShaderDirectory;
+	using render::EditorPreview;
+
+	// the editor has one preview material; new versions supersede each other
+	constexpr u64 PREVIEW_MATERIAL_KEY = 1;
+
+	// A device, the fixed shaders and a shader service of the preview's own, then the preview on them.
+	void CreateStandaloneEditorPreview(EditorPreview& preview)
+	{
+		if (!BeginEditorPreviewCreate(preview) || !CreateDevice(preview.m_OwnDevice, {}))
+		{
+			return;
+		}
+
+		char shaderDirectory[512];
+		DefaultShaderDirectory(shaderDirectory, sizeof shaderDirectory);
+
+		if (!LoadShaderBlobs
+			(
+				shaderDirectory,
+				UsesSpirvShaders(preview.m_OwnDevice),
+				preview.m_OwnBlobs
+			))
+		{
+			DestroyDevice(preview.m_OwnDevice);
+
+			return;
+		}
+
+		material::ShaderService* service = material::ShaderServiceCreate
+		(
+			{ .m_DxilFolder = material::FindDxilFolder() },
+			preview.m_Context.m_Jobs
+		);
+#if defined(__ANDROID__) || defined(__OHOS__)
+		material::SetPackagedShaderReader(*service, ReadPackagedPreviewShader);
+#endif
+		if (!CreateEditorPreview
+			(
+				preview,
+				preview.m_OwnDevice,
+				preview.m_OwnBlobs,
+				*service,
+				preview.m_Context
+			))
+		{
+			material::ShaderServiceDestroy(service);
+			DestroyDevice(preview.m_OwnDevice);
+
+			return;
+		}
+
+		preview.m_OwnsGpu = true;
+	}
+} // namespace
+
 namespace render
 {
-	namespace
-	{
-		// the editor has one preview material; new versions supersede each other
-		constexpr u64 PREVIEW_MATERIAL_KEY = 1;
-
-		// A device, the fixed shaders and a shader service of the preview's own, then the preview on them.
-		void CreateStandaloneEditorPreview(EditorPreview& preview)
-		{
-			if (!BeginEditorPreviewCreate(preview) || !CreateDevice(preview.m_OwnDevice, {}))
-			{
-				return;
-			}
-
-			char shaderDirectory[512];
-			DefaultShaderDirectory(shaderDirectory, sizeof shaderDirectory);
-
-			if (!LoadShaderBlobs
-				(
-					shaderDirectory,
-					UsesSpirvShaders(preview.m_OwnDevice),
-					preview.m_OwnBlobs
-				))
-			{
-				DestroyDevice(preview.m_OwnDevice);
-
-				return;
-			}
-
-			material::ShaderService* service = material::ShaderServiceCreate
-			(
-				{ .m_DxilFolder = material::FindDxilFolder() },
-				preview.m_Context.m_Jobs
-			);
-#if defined(__ANDROID__) || defined(__OHOS__)
-			material::SetPackagedShaderReader(*service, ReadPackagedPreviewShader);
-#endif
-			if (!CreateEditorPreview
-				(
-					preview,
-					preview.m_OwnDevice,
-					preview.m_OwnBlobs,
-					*service,
-					preview.m_Context
-				))
-			{
-				material::ShaderServiceDestroy(service);
-				DestroyDevice(preview.m_OwnDevice);
-
-				return;
-			}
-
-			preview.m_OwnsGpu = true;
-		}
-	} // namespace
-
 	bool BeginEditorPreviewCreate(EditorPreview& preview)
 	{
 		preview.m_HasTriedCreate = true;

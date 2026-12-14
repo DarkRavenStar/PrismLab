@@ -12,29 +12,29 @@
 #include "Core/BasicTypes.h"
 #include "Core/Log.h"
 
+namespace
+{
+	constexpr u32 MAX_LIVE_INSTANCES = 8;
+
+	// Process-wide by nature: volk's entry points are global pointers, and so is the library SDL opened for them.
+	struct LoaderState
+	{
+		// successful LoadGlobalFunctions calls not yet matched by UnloadFunctions
+		u32 m_UserCount = 0;
+		std::string m_DirectDriver;
+		SDL_SharedObject* m_Library = nullptr;
+		bool m_UsesDirectDriver = false;
+		VkInstance m_Instances[MAX_LIVE_INSTANCES] = {};
+		u32 m_InstanceCount = 0;
+	};
+
+	LoaderState g_Loader;
+} // namespace
+
 namespace render
 {
 	namespace vulkan
 	{
-		namespace
-		{
-			constexpr u32 MAX_LIVE_INSTANCES = 8;
-
-			// Process-wide by nature: volk's entry points are global pointers, and so is the library SDL opened for them.
-			struct LoaderState
-			{
-				// successful LoadGlobalFunctions calls not yet matched by UnloadFunctions
-				u32 m_UserCount = 0;
-				std::string m_DirectDriver;
-				SDL_SharedObject* m_Library = nullptr;
-				bool m_UsesDirectDriver = false;
-				VkInstance m_Instances[MAX_LIVE_INSTANCES] = {};
-				u32 m_InstanceCount = 0;
-			};
-
-			LoaderState g_Loader;
-		} // namespace
-
 		void SetDirectDriver(const char* libraryName)
 		{
 			if (g_Loader.m_UserCount != 0)

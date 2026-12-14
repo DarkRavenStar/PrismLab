@@ -9,63 +9,64 @@
 
 #include "Profile/Profile.h"
 
+namespace
+{
+	using render::CULL_COUNTER_STRIDE;
+	using render::CullView;
+	using render::InstanceTable;
+	using render::PassBit;
+	using render::SORT_BITS_PER_PASS;
+	using render::SORT_DIGIT_COUNT;
+
+	u32 ChooseMinimumItemsPerJob(
+		u32 count,
+		u32 threadCount,
+		u32 minimumItemsPerJobFloor,
+		u32 chunksPerThread
+	)
+	{
+		const u32 chunks = std::max(1u, threadCount) * chunksPerThread;
+
+		return std::max(minimumItemsPerJobFloor, (count + chunks - 1) / chunks);
+	}
+
+	// Phase 1 of the cull for rows [begin, end): core::CullSpheres (SIMD, the same test as the serial CullInstances),
+	// writing the kept rows to slices[begin + k]. Returns k.
+	u32 CullChunk(const InstanceTable& table, const CullView& view, u32 begin, u32 end, u32* slices)
+	{
+		// CullSpheres numbers the rows from the start of the arrays it is given, so it gets the columns offset to `begin`
+		// and the rows are shifted back to table rows afterwards. It writes only inside the chunk's own slice (it needs
+		// room for end - begin entries), so chunks do not touch each other's output.
+		u32* slice = slices + begin;
+		const u32 kept = core::CullSpheres
+		(
+			view.m_Frustum,
+			table.m_BoundsX.data() + begin,
+			table.m_BoundsY.data() + begin,
+			table.m_BoundsZ.data() + begin,
+			table.m_BoundsRadius.data() + begin,
+			table.m_PassMask.data() + begin,
+			PassBit(view.m_Pass),
+			end - begin,
+			slice
+		);
+
+		for (u32 k = 0; k < kept; ++k)
+		{
+			slice[k] += begin;
+		}
+
+		return kept;
+	}
+
+	u32 DigitOf(u64 key, u32 pass)
+	{
+		return static_cast<u32>((key >> (pass * SORT_BITS_PER_PASS)) & (SORT_DIGIT_COUNT - 1));
+	}
+} // namespace
+
 namespace render
 {
-	namespace
-	{
-		u32 ChooseMinimumItemsPerJob(
-			u32 count,
-			u32 threadCount,
-			u32 minimumItemsPerJobFloor,
-			u32 chunksPerThread
-		)
-		{
-			const u32 chunks = std::max(1u, threadCount) * chunksPerThread;
-
-			return std::max(minimumItemsPerJobFloor, (count + chunks - 1) / chunks);
-		}
-
-		// Phase 1 of the cull for rows [begin, end): core::CullSpheres (SIMD, the same test as the serial CullInstances),
-		// writing the kept rows to slices[begin + k]. Returns k.
-		u32 CullChunk(
-			const InstanceTable& table,
-			const CullView& view,
-			u32 begin,
-			u32 end,
-			u32* slices
-		)
-		{
-			// CullSpheres numbers the rows from the start of the arrays it is given, so it gets the columns offset to `begin`
-			// and the rows are shifted back to table rows afterwards. It writes only inside the chunk's own slice (it needs
-			// room for end - begin entries), so chunks do not touch each other's output.
-			u32* slice = slices + begin;
-			const u32 kept = core::CullSpheres
-			(
-				view.m_Frustum,
-				table.m_BoundsX.data() + begin,
-				table.m_BoundsY.data() + begin,
-				table.m_BoundsZ.data() + begin,
-				table.m_BoundsRadius.data() + begin,
-				table.m_PassMask.data() + begin,
-				PassBit(view.m_Pass),
-				end - begin,
-				slice
-			);
-
-			for (u32 k = 0; k < kept; ++k)
-			{
-				slice[k] += begin;
-			}
-
-			return kept;
-		}
-
-		u32 DigitOf(u64 key, u32 pass)
-		{
-			return static_cast<u32>((key >> (pass * SORT_BITS_PER_PASS)) & (SORT_DIGIT_COUNT - 1));
-		}
-	} // namespace
-
 	u32 CullMinimumItemsPerJob(u32 count, u32 threadCount)
 	{
 		const u32 rows = ChooseMinimumItemsPerJob

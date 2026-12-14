@@ -9,112 +9,117 @@
 #include "Core/Assert.h"
 #include "Core/Hash.h"
 
+namespace
+{
+	using render::CachedSetRow;
+	using render::DescriptorSetCache;
+	using render::DescriptorSetKey;
+	using render::NO_CACHED_SET;
+
+	constexpr u32 BUCKETS_PER_ROW = 2; // at least: the bucket count is the next power of two
+
+	u64 HashKey(const DescriptorSetKey& key)
+	{
+		// The layout seeds the hash of the resource words; the count is the number of bytes hashed.
+		return core::HashBytes64
+		(
+			key.m_Resources,
+			key.m_ResourceCount * sizeof(u64),
+			key.m_SetLayout
+		);
+	}
+
+	bool IsSameKey(const DescriptorSetKey& a, const DescriptorSetKey& b)
+	{
+		return a.m_SetLayout == b.m_SetLayout && a.m_ResourceCount == b.m_ResourceCount &&
+			std::memcmp(a.m_Resources, b.m_Resources, a.m_ResourceCount * sizeof(u64)) == 0;
+	}
+
+	u32 BucketMask(const DescriptorSetCache& cache)
+	{
+		return static_cast<u32>(cache.m_Buckets.size()) - 1;
+	}
+
+	// Where the probe run of a hash starts.
+	u32 HomeBucket(const DescriptorSetCache& cache, u64 hash)
+	{
+		return static_cast<u32>(hash) & BucketMask(cache);
+	}
+
+	// Puts the row at the newest end of the use order.
+	void LinkAsNewest(DescriptorSetCache& cache, u32 row)
+	{
+		CachedSetRow& entry = cache.m_Rows[row];
+		entry.m_NewerRow = NO_CACHED_SET;
+		entry.m_OlderRow = cache.m_NewestRow;
+
+		if (cache.m_NewestRow != NO_CACHED_SET)
+		{
+			cache.m_Rows[cache.m_NewestRow].m_NewerRow = row;
+		}
+
+		cache.m_NewestRow = row;
+
+		if (cache.m_OldestRow == NO_CACHED_SET)
+		{
+			cache.m_OldestRow = row;
+		}
+	}
+
+	void Unlink(DescriptorSetCache& cache, u32 row)
+	{
+		const CachedSetRow& entry = cache.m_Rows[row];
+
+		if (entry.m_NewerRow != NO_CACHED_SET)
+		{
+			cache.m_Rows[entry.m_NewerRow].m_OlderRow = entry.m_OlderRow;
+		}
+		else
+		{
+			cache.m_NewestRow = entry.m_OlderRow;
+		}
+
+		if (entry.m_OlderRow != NO_CACHED_SET)
+		{
+			cache.m_Rows[entry.m_OlderRow].m_NewerRow = entry.m_NewerRow;
+		}
+		else
+		{
+			cache.m_OldestRow = entry.m_NewerRow;
+		}
+	}
+
+	// Empties the bucket of `row` and closes the gap: a later row of the probe run moves into the hole when the hole lies
+	// between its home bucket and where it is, so a lookup that starts at its home still reaches it.
+	void RemoveFromBuckets(DescriptorSetCache& cache, u32 row)
+	{
+		const u32 mask = BucketMask(cache);
+		u32 hole = HomeBucket(cache, cache.m_Rows[row].m_Hash);
+
+		while (cache.m_Buckets[hole] != row)
+		{
+			hole = (hole + 1) & mask;
+		}
+
+		for (u32 next = (hole + 1) & mask; cache.m_Buckets[next] != NO_CACHED_SET;
+			 next = (next + 1) & mask)
+		{
+			const u32 home = HomeBucket(cache, cache.m_Rows[cache.m_Buckets[next]].m_Hash);
+
+			// Distances going forward around the table.
+			if (((next - home) & mask) >= ((next - hole) & mask))
+			{
+				cache.m_Buckets[hole] = cache.m_Buckets[next];
+				hole = next;
+			}
+		}
+
+		cache.m_Buckets[hole] = NO_CACHED_SET;
+	}
+} // namespace
+
 namespace render
 {
-	namespace
-	{
-		constexpr u32 BUCKETS_PER_ROW = 2; // at least: the bucket count is the next power of two
-
-		u64 HashKey(const DescriptorSetKey& key)
-		{
-			// The layout seeds the hash of the resource words; the count is the number of bytes hashed.
-			return core::HashBytes64
-			(
-				key.m_Resources,
-				key.m_ResourceCount * sizeof(u64),
-				key.m_SetLayout
-			);
-		}
-
-		bool IsSameKey(const DescriptorSetKey& a, const DescriptorSetKey& b)
-		{
-			return a.m_SetLayout == b.m_SetLayout && a.m_ResourceCount == b.m_ResourceCount &&
-				std::memcmp(a.m_Resources, b.m_Resources, a.m_ResourceCount * sizeof(u64)) == 0;
-		}
-
-		u32 BucketMask(const DescriptorSetCache& cache)
-		{
-			return static_cast<u32>(cache.m_Buckets.size()) - 1;
-		}
-
-		// Where the probe run of a hash starts.
-		u32 HomeBucket(const DescriptorSetCache& cache, u64 hash)
-		{
-			return static_cast<u32>(hash) & BucketMask(cache);
-		}
-
-		// Puts the row at the newest end of the use order.
-		void LinkAsNewest(DescriptorSetCache& cache, u32 row)
-		{
-			CachedSetRow& entry = cache.m_Rows[row];
-			entry.m_NewerRow = NO_CACHED_SET;
-			entry.m_OlderRow = cache.m_NewestRow;
-
-			if (cache.m_NewestRow != NO_CACHED_SET)
-			{
-				cache.m_Rows[cache.m_NewestRow].m_NewerRow = row;
-			}
-
-			cache.m_NewestRow = row;
-
-			if (cache.m_OldestRow == NO_CACHED_SET)
-			{
-				cache.m_OldestRow = row;
-			}
-		}
-
-		void Unlink(DescriptorSetCache& cache, u32 row)
-		{
-			const CachedSetRow& entry = cache.m_Rows[row];
-
-			if (entry.m_NewerRow != NO_CACHED_SET)
-			{
-				cache.m_Rows[entry.m_NewerRow].m_OlderRow = entry.m_OlderRow;
-			}
-			else
-			{
-				cache.m_NewestRow = entry.m_OlderRow;
-			}
-
-			if (entry.m_OlderRow != NO_CACHED_SET)
-			{
-				cache.m_Rows[entry.m_OlderRow].m_NewerRow = entry.m_NewerRow;
-			}
-			else
-			{
-				cache.m_OldestRow = entry.m_NewerRow;
-			}
-		}
-
-		// Empties the bucket of `row` and closes the gap: a later row of the probe run moves into the hole when the hole lies
-		// between its home bucket and where it is, so a lookup that starts at its home still reaches it.
-		void RemoveFromBuckets(DescriptorSetCache& cache, u32 row)
-		{
-			const u32 mask = BucketMask(cache);
-			u32 hole = HomeBucket(cache, cache.m_Rows[row].m_Hash);
-
-			while (cache.m_Buckets[hole] != row)
-			{
-				hole = (hole + 1) & mask;
-			}
-
-			for (u32 next = (hole + 1) & mask; cache.m_Buckets[next] != NO_CACHED_SET;
-				 next = (next + 1) & mask)
-			{
-				const u32 home = HomeBucket(cache, cache.m_Rows[cache.m_Buckets[next]].m_Hash);
-
-				// Distances going forward around the table.
-				if (((next - home) & mask) >= ((next - hole) & mask))
-				{
-					cache.m_Buckets[hole] = cache.m_Buckets[next];
-					hole = next;
-				}
-			}
-
-			cache.m_Buckets[hole] = NO_CACHED_SET;
-		}
-	} // namespace
-
 	void CreateDescriptorSetCache(DescriptorSetCache& cache, u32 capacity)
 	{
 		cache.m_Rows.assign(capacity, CachedSetRow{});

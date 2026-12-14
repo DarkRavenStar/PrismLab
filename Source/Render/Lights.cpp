@@ -5,34 +5,34 @@
 #include <algorithm>
 #include <cmath>
 
-namespace render
+namespace
 {
-	namespace
+	f32 Saturate(f32 value)
 	{
-		f32 Saturate(f32 value)
-		{
-			return std::clamp(value, 0.0f, 1.0f);
-		}
+		return std::clamp(value, 0.0f, 1.0f);
+	}
 
 // Any unit vector perpendicular to `axis` (axis is a unit vector).
-		core::Vec3 AnyPerpendicular(core::Vec3 axis)
-		{
-			const core::Vec3 helper = std::fabs(axis.y) < 0.99f
-				? core::Vec3{
-				    .x = 0.0f,
-				    .y = 1.0f,
-				    .z = 0.0f,
-				}
-				: core::Vec3{
-				    .x = 1.0f,
-				    .y = 0.0f,
-				    .z = 0.0f,
-				};
+	core::Vec3 AnyPerpendicular(core::Vec3 axis)
+	{
+		const core::Vec3 helper = std::fabs(axis.y) < 0.99f
+			? core::Vec3{
+			    .x = 0.0f,
+			    .y = 1.0f,
+			    .z = 0.0f,
+			}
+			: core::Vec3{
+			    .x = 1.0f,
+			    .y = 0.0f,
+			    .z = 0.0f,
+			};
 
-			return core::Normalize(core::Cross(helper, axis));
-		}
-	}  // namespace
+		return core::Normalize(core::Cross(helper, axis));
+	}
+}  // namespace
 
+namespace render
+{
 	LightTable CreateLightTable(u32 capacity, core::Allocator allocator)
 	{
 		return { .m_Pool = core::CreateHandlePool<LightRecord>(capacity, allocator) };

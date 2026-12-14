@@ -5,41 +5,41 @@
 #include <algorithm>
 #include <cmath>
 
+namespace
+{
+	constexpr f32 FIELD_OF_VIEW_Y = 30.0f * core::PI / 180.0f;
+	constexpr f32 NEAR_PLANE = 0.1f;
+	// fraction of the spacing an instance may move off its lattice point
+	constexpr f32 JITTER = 0.35f;
+	constexpr f32 MIN_SCALE = 0.5f;
+	constexpr f32 MAX_SCALE = 1.1f;
+	// AnimateStressScene: rows written per SetTransforms call, and the x offset of a moved placement
+	// (amplitude * sin(frame * phase + placement), world units)
+	constexpr u32 ANIMATE_BATCH_ROWS = 256;
+	constexpr f32 ANIMATE_AMPLITUDE = 0.05f;
+	constexpr f32 ANIMATE_PHASE_PER_FRAME = 0.1f;
+
+	struct RandomGenerator
+	{
+		u32 m_State = 1;
+
+		u32 Next()
+		{
+			m_State ^= m_State << 13;
+			m_State ^= m_State >> 17;
+			m_State ^= m_State << 5;
+
+			return m_State;
+		}
+		f32 NextUnitFloat()
+		{
+			return static_cast<f32>(Next() >> 8) * (1.0f / 16777216.0f);
+		}
+	};
+} // namespace
+
 namespace render
 {
-	namespace
-	{
-		constexpr f32 FIELD_OF_VIEW_Y = 30.0f * core::PI / 180.0f;
-		constexpr f32 NEAR_PLANE = 0.1f;
-		// fraction of the spacing an instance may move off its lattice point
-		constexpr f32 JITTER = 0.35f;
-		constexpr f32 MIN_SCALE = 0.5f;
-		constexpr f32 MAX_SCALE = 1.1f;
-		// AnimateStressScene: rows written per SetTransforms call, and the x offset of a moved placement
-		// (amplitude * sin(frame * phase + placement), world units)
-		constexpr u32 ANIMATE_BATCH_ROWS = 256;
-		constexpr f32 ANIMATE_AMPLITUDE = 0.05f;
-		constexpr f32 ANIMATE_PHASE_PER_FRAME = 0.1f;
-
-		struct RandomGenerator
-		{
-			u32 m_State = 1;
-
-			u32 Next()
-			{
-				m_State ^= m_State << 13;
-				m_State ^= m_State >> 17;
-				m_State ^= m_State << 5;
-
-				return m_State;
-			}
-			f32 NextUnitFloat()
-			{
-				return static_cast<f32>(Next() >> 8) * (1.0f / 16777216.0f);
-			}
-		};
-	} // namespace
-
 	std::vector<StressInstance> GenerateStressInstances(const StressDesc& desc)
 	{
 		RandomGenerator rng{ desc.m_Seed * 2654435761u + 1u };

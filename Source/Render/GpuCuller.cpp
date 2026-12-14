@@ -16,341 +16,368 @@
 #include "Core/Log.h"
 #include "Profile/Profile.h"
 
-namespace render
+namespace
 {
-	namespace
+	using render::BUFFER_USAGE_COMPUTE_WRITE;
+	using render::BUFFER_USAGE_INDIRECT;
+	using render::BUFFER_USAGE_VERTEX;
+	using render::BufferHandle;
+	using render::BufferResource;
+	using render::CULL_KERNEL_COUNT;
+	using render::CULL_STATE_EXTRA_WORDS;
+	using render::CULL_THREADS_PER_GROUP;
+	using render::CullView;
+	using render::Device;
+	using render::DrawIndexedArguments;
+	using render::GpuCuller;
+	using render::GpuCullOutputs;
+	using render::GpuCullParameters;
+	using render::GpuCullPhase;
+	using render::GpuCullPyramid;
+	using render::GpuCullStateExtraWord;
+	using render::HIZ_DEPTH_BIAS;
+	using render::HIZ_LEVELS_PER_PASS;
+	using render::HIZ_MAX_LEVELS;
+	using render::HizLevelExtent;
+	using render::MAX_BOUND_STORAGE_TEXTURES;
+	using render::PassBit;
+	using render::QueueBufferReadback;
+	using render::ReadShaderBlobForBackend;
+	using render::TextureFormat;
+	using render::TextureHandle;
+
+	constexpr u32 MIN_BUFFER_BYTES = 256;
+	constexpr u32 DRAW_ARGUMENTS_BYTES = sizeof(DrawIndexedArguments);
+	constexpr u32 READ_ONLY_BUFFER_COUNT = 2; // records, meshes
+	// state, visible, args, history, bucket positions
+	constexpr u32 READ_WRITE_BUFFER_COUNT = 5;
+	constexpr u32 HIZ_THREAD_GROUP_SIZE = 8; // Hiz.hlsl: 8 x 8 threads per group
+	// Hiz.hlsl: texels of a pass's first level per group and side (8 threads x 4 texels)
+	constexpr u32 HIZ_PASS_TILE = 32;
+	static_assert(HIZ_LEVELS_PER_PASS <= MAX_BOUND_STORAGE_TEXTURES);
+
+	// Hiz.hlsl PassParameters
+	struct HizPassParameters
 	{
-		constexpr u32 MIN_BUFFER_BYTES = 256;
-		constexpr u32 DRAW_ARGUMENTS_BYTES = sizeof(DrawIndexedArguments);
-		constexpr u32 READ_ONLY_BUFFER_COUNT = 2; // records, meshes
-		// state, visible, args, history, bucket positions
-		constexpr u32 READ_WRITE_BUFFER_COUNT = 5;
-		constexpr u32 HIZ_THREAD_GROUP_SIZE = 8; // Hiz.hlsl: 8 x 8 threads per group
-		// Hiz.hlsl: texels of a pass's first level per group and side (8 threads x 4 texels)
-		constexpr u32 HIZ_PASS_TILE = 32;
-		static_assert(HIZ_LEVELS_PER_PASS <= MAX_BOUND_STORAGE_TEXTURES);
+		u32 m_SourceWidth;
+		u32 m_SourceHeight;
+		u32 m_Padding[2];
+		// width and height per level of the pass; 0 x 0 for a slot without a level
+		u32 m_Extents[HIZ_LEVELS_PER_PASS][2];
+	};
+	static_assert(sizeof(HizPassParameters) == 48);
 
-		// Hiz.hlsl PassParameters
-		struct HizPassParameters
+	const char* const KERNEL_NAMES[CULL_KERNEL_COUNT] =
+	{ "CSReset",
+														  "CSCount",
+														  "CSOffsets",
+														  "CSScatter",
+														  "CSHistory" };
+	// the count kernel for devices with the wave-ops tier: one atomic per bucket and wave (Cull.hlsl)
+	const char* const WAVE_COUNT_KERNEL_NAME = "CSCountWave";
+	constexpr u32 KERNEL_COUNT = 1; // index of CSCount
+	constexpr u32 KERNEL_OFFSETS = 2; // index of CSOffsets (a single group)
+	constexpr u32 KERNEL_HISTORY = 4;
+
+	// Makes `handle` a buffer of at least `bytes` (grown by half, BufferGrowth.h); the culler keeps no capacity of its own, so
+	// the current size comes from the buffer record.
+	core::BufferGrowth EnsureBuffer(
+		Device& device,
+		BufferHandle& handle,
+		u64 bytes,
+		u32 usage,
+		const char* name
+	)
+	{
+		const BufferResource* current = core::FindHandlePoolItem(device.m_Buffers, handle);
+		u32 capacity = current != nullptr ? current->m_Size : 0;
+
+		return GrowBuffer(device, handle, capacity, bytes, usage, name);
+	}
+
+	// Zeroes a new history buffer: nothing was drawn "last frame". When the upload fails the buffer is released, so the next
+	// frame creates and zeroes it again; a kept one would stay undefined memory.
+	bool ZeroNewHistory(GpuCuller& culler)
+	{
+		Device& device = *culler.m_Device;
+		// The record exists: GrowBuffer just made it.
+		const std::vector<u8> zeros
+		(
+			core::FindHandlePoolItem(device.m_Buffers, culler.m_History)->m_Size,
+			0
+		);
+
+		if (UploadToBuffer
+			(
+				device,
+				culler.m_History,
+				0,
+				zeros.data(),
+				static_cast<u32>(zeros.size())
+			))
 		{
-			u32 m_SourceWidth;
-			u32 m_SourceHeight;
-			u32 m_Padding[2];
-			// width and height per level of the pass; 0 x 0 for a slot without a level
-			u32 m_Extents[HIZ_LEVELS_PER_PASS][2];
-		};
-		static_assert(sizeof(HizPassParameters) == 48);
-
-		const char* const KERNEL_NAMES[CULL_KERNEL_COUNT] =
-		{ "CSReset",
-															  "CSCount",
-															  "CSOffsets",
-															  "CSScatter",
-															  "CSHistory" };
-		// the count kernel for devices with the wave-ops tier: one atomic per bucket and wave (Cull.hlsl)
-		const char* const WAVE_COUNT_KERNEL_NAME = "CSCountWave";
-		constexpr u32 KERNEL_COUNT = 1; // index of CSCount
-		constexpr u32 KERNEL_OFFSETS = 2; // index of CSOffsets (a single group)
-		constexpr u32 KERNEL_HISTORY = 4;
-
-		// Makes `handle` a buffer of at least `bytes` (grown by half, BufferGrowth.h); the culler keeps no capacity of its own, so
-		// the current size comes from the buffer record.
-		core::BufferGrowth EnsureBuffer(
-			Device& device,
-			BufferHandle& handle,
-			u64 bytes,
-			u32 usage,
-			const char* name
-		)
-		{
-			const BufferResource* current = core::FindHandlePoolItem(device.m_Buffers, handle);
-			u32 capacity = current != nullptr ? current->m_Size : 0;
-
-			return GrowBuffer(device, handle, capacity, bytes, usage, name);
+			return true;
 		}
 
-		// Zeroes a new history buffer: nothing was drawn "last frame". When the upload fails the buffer is released, so the next
-		// frame creates and zeroes it again; a kept one would stay undefined memory.
-		bool ZeroNewHistory(GpuCuller& culler)
-		{
-			Device& device = *culler.m_Device;
-			// The record exists: GrowBuffer just made it.
-			const std::vector<u8> zeros
-			(
-				core::FindHandlePoolItem(device.m_Buffers, culler.m_History)->m_Size,
-				0
-			);
+		DestroyBuffer(device, culler.m_History);
+		culler.m_History = {};
 
-			if (UploadToBuffer
-				(
-					device,
-					culler.m_History,
-					0,
-					zeros.data(),
-					static_cast<u32>(zeros.size())
-				))
+		return false;
+	}
+
+	u32 StateWords(const GpuCuller& culler)
+	{
+		return GpuCullStateExtraWord(culler.m_BucketCount, CULL_STATE_EXTRA_WORDS);
+	}
+
+	// False when one of the three could not be grown.
+	bool EnsureOutputs(GpuCuller& culler, GpuCullOutputs& outputs, u32 rows, const char* suffix)
+	{
+		Device& device = *culler.m_Device;
+		char name[48];
+		std::snprintf(name, sizeof name, "CullState%s", suffix);
+		// The state is also the count buffer of the indirect-count draw.
+		const core::BufferGrowth state = EnsureBuffer
+		(
+			device,
+			outputs.m_State,
+			static_cast<u64>(StateWords(culler)) * 4,
+			BUFFER_USAGE_COMPUTE_WRITE | BUFFER_USAGE_INDIRECT,
+			name
+		);
+
+		std::snprintf(name, sizeof name, "CullVisible%s", suffix);
+		const core::BufferGrowth visible = EnsureBuffer
+		(
+			device,
+			outputs.m_VisibleRows,
+			static_cast<u64>(std::max(rows, 1u)) * 4,
+			BUFFER_USAGE_COMPUTE_WRITE | BUFFER_USAGE_VERTEX,
+			name
+		);
+
+		std::snprintf(name, sizeof name, "CullArgs%s", suffix);
+		const core::BufferGrowth arguments = EnsureBuffer
+		(
+			device,
+			outputs.m_DrawArguments,
+			static_cast<u64>(std::max(culler.m_BucketCount, 1u)) * DRAW_ARGUMENTS_BYTES,
+			BUFFER_USAGE_COMPUTE_WRITE | BUFFER_USAGE_INDIRECT,
+			name
+		);
+
+		return state != core::BufferGrowth::FAILED && visible != core::BufferGrowth::FAILED &&
+			arguments != core::BufferGrowth::FAILED;
+	}
+
+	void DestroyOutputs(Device& device, GpuCullOutputs& outputs)
+	{
+		DestroyBuffer(device, outputs.m_State);
+		DestroyBuffer(device, outputs.m_VisibleRows);
+		DestroyBuffer(device, outputs.m_DrawArguments);
+	}
+
+	// Fills the 12 pyramid sampler slots: the frame's levels, the dummy texture where there is none.
+	void FillPyramidBindings(
+		const GpuCuller& culler,
+		const GpuCullPyramid* pyramid,
+		TextureHandle (&bindings)[HIZ_MAX_LEVELS]
+	)
+	{
+		const Device& device = *culler.m_Device;
+
+		for (u32 level = 0; level < HIZ_MAX_LEVELS; ++level)
+		{
+			const bool hasLevel = pyramid != nullptr && level < pyramid->m_LevelCount &&
+				core::FindHandlePoolItem(device.m_Textures, pyramid->m_Levels[level]) != nullptr;
+			bindings[level] = hasLevel ? pyramid->m_Levels[level] : culler.m_DummyLevel;
+		}
+	}
+
+	// Records one compute pass per listed kernel over the culler's resources.
+	bool RecordKernels(
+		GpuCuller& culler,
+		const CullView& view,
+		GpuCullPhase phase,
+		const GpuCullPyramid* pyramid,
+		const GpuCullOutputs& outputs,
+		const u32* kernels,
+		u32 kernelCount
+	)
+	{
+		Device& device = *culler.m_Device;
+		GpuCullParameters parameters = {};
+		parameters.m_DepthBias = HIZ_DEPTH_BIAS;
+		std::memcpy(parameters.m_Planes, view.m_Frustum.m_Planes, sizeof parameters.m_Planes);
+		std::memcpy
+		(
+			parameters.m_ViewProjectionRows,
+			view.m_ViewProjection.m_Values,
+			sizeof parameters.m_ViewProjectionRows
+		);
+
+		parameters.m_InstanceCount = culler.m_RowCount;
+		parameters.m_MeshSlotCount = culler.m_MeshSlotCount;
+		parameters.m_CameraPosition[0] = view.m_CameraPosition.x;
+		parameters.m_CameraPosition[1] = view.m_CameraPosition.y;
+		parameters.m_CameraPosition[2] = view.m_CameraPosition.z;
+		parameters.m_LodMaxErrorPixels = culler.m_LodMaxErrorPixels;
+		{
+			// projection[1][1] is the length of the second row's xyz (the view matrix is a rotation and a translation)
+			const f32* row = parameters.m_ViewProjectionRows + 4;
+			const f32 projectionScale =
+				std::sqrt(row[0] * row[0] + row[1] * row[1] + row[2] * row[2]);
+
+			parameters.m_PixelsPerWorldUnit =
+				projectionScale * static_cast<f32>(culler.m_ViewportHeight) * 0.5f;
+		}
+		parameters.m_PassBit = PassBit(view.m_Pass);
+		parameters.m_Mode = static_cast<u32>(phase);
+
+		if (pyramid != nullptr)
+		{
+			parameters.m_DepthWidth = pyramid->m_DepthWidth;
+			parameters.m_DepthHeight = pyramid->m_DepthHeight;
+			parameters.m_LevelCount = pyramid->m_LevelCount;
+			parameters.m_DepthBias = pyramid->m_DepthBias;
+		}
+
+		const BufferHandle readOnly[READ_ONLY_BUFFER_COUNT] =
+		{ culler.m_CullRecords,
+																culler.m_MeshRecords };
+
+		const BufferHandle readWrite[READ_WRITE_BUFFER_COUNT] =
+		{ outputs.m_State,
+																  outputs.m_VisibleRows,
+																  outputs.m_DrawArguments,
+																  culler.m_History,
+																  culler.m_BucketPositions };
+
+		TextureHandle levelBindings[HIZ_MAX_LEVELS];
+		FillPyramidBindings(culler, pyramid, levelBindings);
+		const u32 rowGroups =
+			(culler.m_RowCount + CULL_THREADS_PER_GROUP - 1) / CULL_THREADS_PER_GROUP;
+		const u32 resetGroups =
+			(StateWords(culler) + CULL_THREADS_PER_GROUP - 1) / CULL_THREADS_PER_GROUP;
+		// Native Vulkan with the async-compute tier: a phase that reads no pyramid of this frame (frustum only, occlusion phase 1)
+		// goes to the compute queue, and the draws that read its result wait for it through a timeline semaphore (Ubisoft's GPU
+		// instance renderer culls on the async queue the same way). Phase 2 and the history kernel read the pyramid the graphics
+		// queue has just built: they stay on the graphics queue. Without the tier both calls do nothing.
+		const bool isAsync = pyramid == nullptr;
+
+		if (isAsync)
+		{
+			BeginAsyncCompute(device);
+		}
+
+		PushDebugGroup(device, "GpuCull");
+		bool isRecorded = true;
+
+		for (u32 index = 0; index < kernelCount && isRecorded; ++index)
+		{
+			const u32 k = kernels[index];
+			const u32 groups = k == 0 ? resetGroups : (k == KERNEL_OFFSETS ? 1u : rowGroups);
+			isRecorded = BeginComputePass(device, readWrite, READ_WRITE_BUFFER_COUNT);
+
+			if (!isRecorded)
 			{
-				return true;
+				break;
 			}
 
-			DestroyBuffer(device, culler.m_History);
-			culler.m_History = {};
+			BindComputePipeline(device, culler.m_Kernels[k]);
+			BindComputeTextures(device, 0, levelBindings, HIZ_MAX_LEVELS);
+			BindComputeStorageBuffers(device, 0, readOnly, READ_ONLY_BUFFER_COUNT);
+			PushComputeUniforms(device, 0, &parameters, sizeof parameters);
+			Dispatch(device, std::max(groups, 1u), 1, 1);
+			EndComputePass(device);
+		}
 
+		PopDebugGroup(device);
+
+		if (isAsync)
+		{
+			EndAsyncCompute(device);
+		}
+
+		return isRecorded;
+	}
+
+	// The Hi-Z pyramid kernel (Hiz.hlsl CSBuildLevels), its dummy level and the spare levels of a short pass. False when one
+	// is missing; the caller destroys the half-made culler.
+	bool CreateHizResources(GpuCuller& culler, Device& device, const char* shaderDir)
+	{
+		std::vector<u8> spirv;
+		std::vector<u8> dxil;
+
+		if (!ReadShaderBlobForBackend
+			(
+				shaderDir,
+				"Hiz",
+				"CSBuildLevels",
+				UsesSpirvShaders(device),
+				spirv,
+				dxil
+			))
+		{
 			return false;
 		}
 
-		u32 StateWords(const GpuCuller& culler)
+		culler.m_HizKernel = CreateComputePipeline
+		(
+			device,
+			{ .m_DebugName = "HizBuildLevels",
+			  .m_EntryPoint = "CSBuildLevels",
+			  .m_Spirv = spirv.data(),
+			  .m_SpirvSize = static_cast<u32>(spirv.size()),
+			  .m_Dxil = dxil.data(),
+			  .m_DxilSize = static_cast<u32>(dxil.size()),
+			  .m_SamplerCount = 1,
+			  .m_ReadWriteStorageTextureCount = HIZ_LEVELS_PER_PASS,
+			  .m_UniformBufferCount = 1,
+			  .m_ThreadCountX = HIZ_THREAD_GROUP_SIZE,
+			  .m_ThreadCountY = HIZ_THREAD_GROUP_SIZE,
+			  .m_ThreadCountZ = 1 }
+		);
+
+		culler.m_DummyLevel = CreateTexture
+		(
+			device,
+			{ .m_DebugName = "HizDummy",
+			  .m_Width = 1,
+			  .m_Height = 1,
+			  .m_Format = TextureFormat::R32F,
+			  .m_IsComputeWritable = true }
+		);
+
+		if (core::IsNullHandle(culler.m_HizKernel) || core::IsNullHandle(culler.m_DummyLevel))
 		{
-			return GpuCullStateExtraWord(culler.m_BucketCount, CULL_STATE_EXTRA_WORDS);
+			return false;
 		}
 
-		// False when one of the three could not be grown.
-		bool EnsureOutputs(GpuCuller& culler, GpuCullOutputs& outputs, u32 rows, const char* suffix)
+		for (TextureHandle& spare : culler.m_HizSpareLevels)
 		{
-			Device& device = *culler.m_Device;
-			char name[48];
-			std::snprintf(name, sizeof name, "CullState%s", suffix);
-			// The state is also the count buffer of the indirect-count draw.
-			const core::BufferGrowth state = EnsureBuffer
+			spare = CreateTexture
 			(
 				device,
-				outputs.m_State,
-				static_cast<u64>(StateWords(culler)) * 4,
-				BUFFER_USAGE_COMPUTE_WRITE | BUFFER_USAGE_INDIRECT,
-				name
-			);
-
-			std::snprintf(name, sizeof name, "CullVisible%s", suffix);
-			const core::BufferGrowth visible = EnsureBuffer
-			(
-				device,
-				outputs.m_VisibleRows,
-				static_cast<u64>(std::max(rows, 1u)) * 4,
-				BUFFER_USAGE_COMPUTE_WRITE | BUFFER_USAGE_VERTEX,
-				name
-			);
-
-			std::snprintf(name, sizeof name, "CullArgs%s", suffix);
-			const core::BufferGrowth arguments = EnsureBuffer
-			(
-				device,
-				outputs.m_DrawArguments,
-				static_cast<u64>(std::max(culler.m_BucketCount, 1u)) * DRAW_ARGUMENTS_BYTES,
-				BUFFER_USAGE_COMPUTE_WRITE | BUFFER_USAGE_INDIRECT,
-				name
-			);
-
-			return state != core::BufferGrowth::FAILED && visible != core::BufferGrowth::FAILED &&
-				arguments != core::BufferGrowth::FAILED;
-		}
-
-		void DestroyOutputs(Device& device, GpuCullOutputs& outputs)
-		{
-			DestroyBuffer(device, outputs.m_State);
-			DestroyBuffer(device, outputs.m_VisibleRows);
-			DestroyBuffer(device, outputs.m_DrawArguments);
-		}
-
-		// Fills the 12 pyramid sampler slots: the frame's levels, the dummy texture where there is none.
-		void FillPyramidBindings(
-			const GpuCuller& culler,
-			const GpuCullPyramid* pyramid,
-			TextureHandle (&bindings)[HIZ_MAX_LEVELS]
-		)
-		{
-			const Device& device = *culler.m_Device;
-
-			for (u32 level = 0; level < HIZ_MAX_LEVELS; ++level)
-			{
-				const bool hasLevel = pyramid != nullptr && level < pyramid->m_LevelCount &&
-					core::FindHandlePoolItem(device.m_Textures, pyramid->m_Levels[level]) !=
-						nullptr;
-				bindings[level] = hasLevel ? pyramid->m_Levels[level] : culler.m_DummyLevel;
-			}
-		}
-
-		// Records one compute pass per listed kernel over the culler's resources.
-		bool RecordKernels(
-			GpuCuller& culler,
-			const CullView& view,
-			GpuCullPhase phase,
-			const GpuCullPyramid* pyramid,
-			const GpuCullOutputs& outputs,
-			const u32* kernels,
-			u32 kernelCount
-		)
-		{
-			Device& device = *culler.m_Device;
-			GpuCullParameters parameters = {};
-			parameters.m_DepthBias = HIZ_DEPTH_BIAS;
-			std::memcpy(parameters.m_Planes, view.m_Frustum.m_Planes, sizeof parameters.m_Planes);
-			std::memcpy
-			(
-				parameters.m_ViewProjectionRows,
-				view.m_ViewProjection.m_Values,
-				sizeof parameters.m_ViewProjectionRows
-			);
-
-			parameters.m_InstanceCount = culler.m_RowCount;
-			parameters.m_MeshSlotCount = culler.m_MeshSlotCount;
-			parameters.m_CameraPosition[0] = view.m_CameraPosition.x;
-			parameters.m_CameraPosition[1] = view.m_CameraPosition.y;
-			parameters.m_CameraPosition[2] = view.m_CameraPosition.z;
-			parameters.m_LodMaxErrorPixels = culler.m_LodMaxErrorPixels;
-			{
-				// projection[1][1] is the length of the second row's xyz (the view matrix is a rotation and a translation)
-				const f32* row = parameters.m_ViewProjectionRows + 4;
-				const f32 projectionScale =
-					std::sqrt(row[0] * row[0] + row[1] * row[1] + row[2] * row[2]);
-
-				parameters.m_PixelsPerWorldUnit =
-					projectionScale * static_cast<f32>(culler.m_ViewportHeight) * 0.5f;
-			}
-			parameters.m_PassBit = PassBit(view.m_Pass);
-			parameters.m_Mode = static_cast<u32>(phase);
-
-			if (pyramid != nullptr)
-			{
-				parameters.m_DepthWidth = pyramid->m_DepthWidth;
-				parameters.m_DepthHeight = pyramid->m_DepthHeight;
-				parameters.m_LevelCount = pyramid->m_LevelCount;
-				parameters.m_DepthBias = pyramid->m_DepthBias;
-			}
-
-			const BufferHandle readOnly[READ_ONLY_BUFFER_COUNT] =
-			{ culler.m_CullRecords,
-																	culler.m_MeshRecords };
-
-			const BufferHandle readWrite[READ_WRITE_BUFFER_COUNT] =
-			{ outputs.m_State,
-																	  outputs.m_VisibleRows,
-																	  outputs.m_DrawArguments,
-																	  culler.m_History,
-																	  culler.m_BucketPositions };
-
-			TextureHandle levelBindings[HIZ_MAX_LEVELS];
-			FillPyramidBindings(culler, pyramid, levelBindings);
-			const u32 rowGroups =
-				(culler.m_RowCount + CULL_THREADS_PER_GROUP - 1) / CULL_THREADS_PER_GROUP;
-			const u32 resetGroups =
-				(StateWords(culler) + CULL_THREADS_PER_GROUP - 1) / CULL_THREADS_PER_GROUP;
-			// Native Vulkan with the async-compute tier: a phase that reads no pyramid of this frame (frustum only, occlusion phase 1)
-			// goes to the compute queue, and the draws that read its result wait for it through a timeline semaphore (Ubisoft's GPU
-			// instance renderer culls on the async queue the same way). Phase 2 and the history kernel read the pyramid the graphics
-			// queue has just built: they stay on the graphics queue. Without the tier both calls do nothing.
-			const bool isAsync = pyramid == nullptr;
-
-			if (isAsync)
-			{
-				BeginAsyncCompute(device);
-			}
-
-			PushDebugGroup(device, "GpuCull");
-			bool isRecorded = true;
-
-			for (u32 index = 0; index < kernelCount && isRecorded; ++index)
-			{
-				const u32 k = kernels[index];
-				const u32 groups = k == 0 ? resetGroups : (k == KERNEL_OFFSETS ? 1u : rowGroups);
-				isRecorded = BeginComputePass(device, readWrite, READ_WRITE_BUFFER_COUNT);
-
-				if (!isRecorded)
-				{
-					break;
-				}
-
-				BindComputePipeline(device, culler.m_Kernels[k]);
-				BindComputeTextures(device, 0, levelBindings, HIZ_MAX_LEVELS);
-				BindComputeStorageBuffers(device, 0, readOnly, READ_ONLY_BUFFER_COUNT);
-				PushComputeUniforms(device, 0, &parameters, sizeof parameters);
-				Dispatch(device, std::max(groups, 1u), 1, 1);
-				EndComputePass(device);
-			}
-
-			PopDebugGroup(device);
-
-			if (isAsync)
-			{
-				EndAsyncCompute(device);
-			}
-
-			return isRecorded;
-		}
-
-		// The Hi-Z pyramid kernel (Hiz.hlsl CSBuildLevels), its dummy level and the spare levels of a short pass. False when one
-		// is missing; the caller destroys the half-made culler.
-		bool CreateHizResources(GpuCuller& culler, Device& device, const char* shaderDir)
-		{
-			std::vector<u8> spirv;
-			std::vector<u8> dxil;
-
-			if (!ReadShaderBlobForBackend
-				(
-					shaderDir,
-					"Hiz",
-					"CSBuildLevels",
-					UsesSpirvShaders(device),
-					spirv,
-					dxil
-				))
-			{
-				return false;
-			}
-
-			culler.m_HizKernel = CreateComputePipeline
-			(
-				device,
-				{ .m_DebugName = "HizBuildLevels",
-				  .m_EntryPoint = "CSBuildLevels",
-				  .m_Spirv = spirv.data(),
-				  .m_SpirvSize = static_cast<u32>(spirv.size()),
-				  .m_Dxil = dxil.data(),
-				  .m_DxilSize = static_cast<u32>(dxil.size()),
-				  .m_SamplerCount = 1,
-				  .m_ReadWriteStorageTextureCount = HIZ_LEVELS_PER_PASS,
-				  .m_UniformBufferCount = 1,
-				  .m_ThreadCountX = HIZ_THREAD_GROUP_SIZE,
-				  .m_ThreadCountY = HIZ_THREAD_GROUP_SIZE,
-				  .m_ThreadCountZ = 1 }
-			);
-
-			culler.m_DummyLevel = CreateTexture
-			(
-				device,
-				{ .m_DebugName = "HizDummy",
+				{ .m_DebugName = "HizSpareLevel",
 				  .m_Width = 1,
 				  .m_Height = 1,
 				  .m_Format = TextureFormat::R32F,
 				  .m_IsComputeWritable = true }
 			);
 
-			if (core::IsNullHandle(culler.m_HizKernel) || core::IsNullHandle(culler.m_DummyLevel))
+			if (core::IsNullHandle(spare))
 			{
 				return false;
 			}
-
-			for (TextureHandle& spare : culler.m_HizSpareLevels)
-			{
-				spare = CreateTexture
-				(
-					device,
-					{ .m_DebugName = "HizSpareLevel",
-					  .m_Width = 1,
-					  .m_Height = 1,
-					  .m_Format = TextureFormat::R32F,
-					  .m_IsComputeWritable = true }
-				);
-
-				if (core::IsNullHandle(spare))
-				{
-					return false;
-				}
-			}
-
-			return true;
 		}
-	} // namespace
 
+		return true;
+	}
+} // namespace
+
+namespace render
+{
 	bool CreateGpuCuller(GpuCuller& culler, Device& device, const char* shaderDir)
 	{
 		culler = GpuCuller{};

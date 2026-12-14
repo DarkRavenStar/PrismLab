@@ -29,14 +29,28 @@ namespace material
 	}
 } // namespace material
 
+namespace
+{
+	using material::ComponentCount;
+	using material::EffectiveValue;
+	using material::MaterialDescription;
+	using material::NodeCatalog;
+	using material::Vec4;
+
+	constexpr int MAX_FLOAT_DIGITS = 9;
+
+} // namespace
+
+namespace
+{
+	bool IsValueSeparator(char c)
+	{
+		return c == ' ' || c == ',' || c == '\t' || c == '\n' || c == '\r';
+	}
+} // namespace
+
 namespace material::mtlx
 {
-	namespace
-	{
-		constexpr int MAX_FLOAT_DIGITS = 9;
-
-	} // namespace
-
 	const char* KindMapping::InputName(u32 index) const
 	{
 		return m_Catalogue->m_Sockets.m_MaterialXName[m_Catalogue->m_InputBegin[m_NodeType] + index]
@@ -143,14 +157,6 @@ namespace material::mtlx
 
 		return text;
 	}
-
-	namespace
-	{
-		bool IsValueSeparator(char c)
-		{
-			return c == ' ' || c == ',' || c == '\t' || c == '\n' || c == '\r';
-		}
-	} // namespace
 
 	bool ParseFiniteFloat(std::string_view token, f32& number)
 	{
@@ -290,37 +296,42 @@ namespace material
 		return catalogue.m_Sockets.m_Default[catalogue.m_InputBegin[kind] + input];
 	}
 
-	namespace
+} // namespace material
+
+namespace
+{
+	// Whether input `input` of node `node` has the same effective value in both descriptions, within `tolerance`
+	// per component (only the components of the socket's type are compared).
+	bool AreInputValuesEqual(
+		const MaterialDescription& first,
+		const MaterialDescription& second,
+		const NodeCatalog& catalogue,
+		u32 node,
+		u32 input,
+		f32 tolerance
+	)
 	{
-		// Whether input `input` of node `node` has the same effective value in both descriptions, within `tolerance`
-		// per component (only the components of the socket's type are compared).
-		bool AreInputValuesEqual(
-			const MaterialDescription& first,
-			const MaterialDescription& second,
-			const NodeCatalog& catalogue,
-			u32 node,
-			u32 input,
-			f32 tolerance
-		)
+		const u32 kind = first.m_Nodes[node].m_Type;
+		const u32 socket = catalogue.m_InputBegin[kind] + input;
+		const Vec4 a = EffectiveValue(first, catalogue, node, input);
+		const Vec4 b = EffectiveValue(second, catalogue, node, input);
+		const f32 componentsA[3] = { a.x, a.y, a.z };
+		const f32 componentsB[3] = { b.x, b.y, b.z };
+
+		for (u32 c = 0; c < material::mtlx::ComponentCount(catalogue.m_Sockets.m_Type[socket]); ++c)
 		{
-			const u32 kind = first.m_Nodes[node].m_Type;
-			const u32 socket = catalogue.m_InputBegin[kind] + input;
-			const Vec4 a = EffectiveValue(first, catalogue, node, input);
-			const Vec4 b = EffectiveValue(second, catalogue, node, input);
-			const f32 componentsA[3] = { a.x, a.y, a.z };
-			const f32 componentsB[3] = { b.x, b.y, b.z };
-
-			for (u32 c = 0; c < mtlx::ComponentCount(catalogue.m_Sockets.m_Type[socket]); ++c)
+			if (std::fabs(componentsA[c] - componentsB[c]) > tolerance)
 			{
-				if (std::fabs(componentsA[c] - componentsB[c]) > tolerance)
-				{
-					return false;
-				}
+				return false;
 			}
-
-			return true;
 		}
-	} // namespace
+
+		return true;
+	}
+} // namespace
+
+namespace material
+{
 
 	bool AreEquivalent(
 		const MaterialDescription& first,

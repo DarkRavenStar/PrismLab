@@ -11,2009 +11,1999 @@
 #include "Material/MaterialXDocument.h"
 #include "Material/MaterialXMapping.h"
 
-namespace material
+namespace
 {
-	namespace
+	using material::DescriptionLink;
+	using material::INVALID_TYPE;
+	using material::MaterialDescription;
+	using material::NodeCatalog;
+	using material::Report;
+	using material::Severity;
+	using material::SocketType;
+	using material::Vec2;
+	using material::Vec4;
+	using material::mtlx::AttributeOr;
+	using material::mtlx::CHECKER_DARK;
+	using material::mtlx::CHECKER_LIGHT;
+	using material::mtlx::ComponentCount;
+	using material::mtlx::Document;
+	using material::mtlx::Element;
+	using material::mtlx::FindAttribute;
+	using material::mtlx::FindKindByForm;
+	using material::mtlx::Form;
+	using material::mtlx::HELPER_MARK;
+	using material::mtlx::KindMapping;
+	using material::mtlx::MappingFor;
+	using material::mtlx::ParseBoolean;
+	using material::mtlx::ParseValue;
+	using material::mtlx::POSITION_UNIT;
+	using material::mtlx::TEXTURE_FILE_PREFIX;
+	using material::mtlx::TypeName;
+	using material::mtlx::VIEW_DIRECTION_CATEGORY;
+	using material::mtlx::VIEW_FLIP;
+
+	constexpr u32 NONE = 0xffffffffu;
+	constexpr u32 TEXTURE_SLOT_LIMIT = 4;
+	constexpr f32 LAYOUT_COLUMN_WIDTH = 320.0f;
+	constexpr f32 LAYOUT_ROW_HEIGHT = 170.0f;
+	constexpr f32 VALUE_TOLERANCE = 1e-4f;
+	// gltf_pbr's `alpha_mode` numbers (OPAQUE is the default) and its default `alpha_cutoff` (bxdf/gltf_pbr.mtlx).
+	constexpr f32 GLTF_ALPHA_OPAQUE = 0.0f;
+	constexpr f32 GLTF_ALPHA_MASK = 1.0f;
+	constexpr f32 GLTF_ALPHA_CUTOFF = 0.5f;
+
+	enum class Role : u8
 	{
-		using namespace mtlx;
+		MAPPED, // becomes a description node of the kind in m_Type
+		CONVERT, // convert: transparent (PrismLab converts float, colour and vector sockets itself)
+		ATTRIBUTE_HELPER, // texcoord / normal / flipped viewdirection written beside a node: stands for the unlinked attribute default
+		FLIP_SOURCE, // viewdirection read only by multiplies by -1: those become ViewDirection, this one nothing
+		UV_SCALE, // multiply (vector2, float): folded into ImageTexture's scale
+		SURFACE, // open_pbr_surface, standard_surface, gltf_pbr -> OpenPbrSurface
+		MATERIAL, // surfacematerial -> MaterialOutput
+		UNSUPPORTED,
+	};
 
-		constexpr u32 NONE = 0xffffffffu;
-		constexpr u32 TEXTURE_SLOT_LIMIT = 4;
-		constexpr f32 LAYOUT_COLUMN_WIDTH = 320.0f;
-		constexpr f32 LAYOUT_ROW_HEIGHT = 170.0f;
-		constexpr f32 VALUE_TOLERANCE = 1e-4f;
-		// gltf_pbr's `alpha_mode` numbers (OPAQUE is the default) and its default `alpha_cutoff` (bxdf/gltf_pbr.mtlx).
-		constexpr f32 GLTF_ALPHA_OPAQUE = 0.0f;
-		constexpr f32 GLTF_ALPHA_MASK = 1.0f;
-		constexpr f32 GLTF_ALPHA_CUTOFF = 0.5f;
+	enum class SurfaceVariant : u8
+	{
+		OPEN_PBR,
+		STANDARD,
+		GLTF,
+	};
 
-		enum class Role : u8
+	struct Node
+	{
+		u32 m_Element = 0;
+		std::string m_Name;
+		std::string m_Category;
+		std::string m_Prefix; // "" at the top level, "<nodegraph>/" inside a nodegraph
+		Role m_Role = Role::UNSUPPORTED;
+		u32 m_Type = INVALID_TYPE; // catalogue row for MAPPED
+		SurfaceVariant m_Variant = SurfaceVariant::OPEN_PBR;
+		bool m_IsIncluded = false;
+		u32 m_Description = NONE; // description node index
+		bool m_IsReported = false; // an UNSUPPORTED node is reported once
+	};
+
+	// A value or connection read from an input.
+	struct Source
+	{
+		enum class Kind : u8
 		{
-			MAPPED, // becomes a description node of the kind in m_Type
-			CONVERT, // convert: transparent (PrismLab converts float, colour and vector sockets itself)
-			ATTRIBUTE_HELPER, // texcoord / normal / flipped viewdirection written beside a node: stands for the unlinked attribute default
-			FLIP_SOURCE, // viewdirection read only by multiplies by -1: those become ViewDirection, this one nothing
-			UV_SCALE, // multiply (vector2, float): folded into ImageTexture's scale
-			SURFACE, // open_pbr_surface, standard_surface, gltf_pbr -> OpenPbrSurface
-			MATERIAL, // surfacematerial -> MaterialOutput
-			UNSUPPORTED,
+			NONE,
+			LINK,
+			VALUE,
 		};
+		Kind m_Type = Kind::NONE;
+		u32 m_Node = NONE; // LINK: description node
+		u32 m_Output = 0;
+		Vec4 m_Value{}; // VALUE
+		u32 m_Count = 0; // VALUE: components read
+	};
 
-		enum class SurfaceVariant : u8
-		{
-			OPEN_PBR,
-			STANDARD,
-			GLTF,
-		};
+	struct Importer
+	{
+		const NodeCatalog& m_Catalogue;
+		MaterialDescription& m_Description;
+		Report& m_Report;
+		Document m_File; // the .mtlx file as the plain element table (MaterialXDocument.h)
+		// by element: an <input> some import step looked up; the rest is reported
+		std::vector<u8> m_IsInputRead;
+		std::vector<Node> m_Nodes;
+		// prefix + name -> index in m_Nodes
+		core::FlatMap<std::string, u32, core::StringHash> m_NodeByKey;
+		std::vector<u8> m_HasPosition; // by description node
+		// foreign file names -> slot
+		core::FlatMap<std::string, u32, core::StringHash> m_TextureSlots;
+		// by slot: named by a file or given to a foreign file name
+		u8 m_IsSlotTaken[TEXTURE_SLOT_LIMIT] = {};
+		u32 m_MultiplyColorKind = INVALID_TYPE;
+		u32 m_SeparateKind = INVALID_TYPE;
+	};
 
-		struct Node
-		{
-			u32 m_Element = 0;
-			std::string m_Name;
-			std::string m_Category;
-			std::string m_Prefix; // "" at the top level, "<nodegraph>/" inside a nodegraph
-			Role m_Role = Role::UNSUPPORTED;
-			u32 m_Type = INVALID_TYPE; // catalogue row for MAPPED
-			SurfaceVariant m_Variant = SurfaceVariant::OPEN_PBR;
-			bool m_IsIncluded = false;
-			u32 m_Description = NONE; // description node index
-			bool m_IsReported = false; // an UNSUPPORTED node is reported once
-		};
+	const Element& ElementOf(const Importer& importer, u32 element)
+	{
+		return importer.m_File.m_Elements[element];
+	}
 
-		// A value or connection read from an input.
-		struct Source
+	std::string Label(const Importer&, const Node& node)
+	{
+		return node.m_Category + " '" + node.m_Name + "'";
+	}
+
+	void Warn(Importer& importer, std::string text)
+	{
+		importer.m_Report.Add(Severity::WARNING, std::move(text));
+	}
+
+	// The <input> child named `name`, or NONE. The input counts as read: the step that asked for it uses it or reports it,
+	// and ReportUnreadInputs lists every input no step asked for.
+	u32 FindInputElement(Importer& importer, u32 element, std::string_view name)
+	{
+		for (const u32 child : ElementOf(importer, element).m_Children)
 		{
-			enum class Kind : u8
+			const Element& candidate = ElementOf(importer, child);
+
+			if (candidate.m_Category == "input" && candidate.m_Name == name)
 			{
-				NONE,
-				LINK,
-				VALUE,
-			};
-			Kind m_Type = Kind::NONE;
-			u32 m_Node = NONE; // LINK: description node
-			u32 m_Output = 0;
-			Vec4 m_Value{}; // VALUE
-			u32 m_Count = 0; // VALUE: components read
-		};
+				importer.m_IsInputRead[child] = 1;
 
-		struct Importer
-		{
-			const NodeCatalog& m_Catalogue;
-			MaterialDescription& m_Description;
-			Report& m_Report;
-			Document m_File; // the .mtlx file as the plain element table (MaterialXDocument.h)
-			// by element: an <input> some import step looked up; the rest is reported
-			std::vector<u8> m_IsInputRead;
-			std::vector<Node> m_Nodes;
-			// prefix + name -> index in m_Nodes
-			core::FlatMap<std::string, u32, core::StringHash> m_NodeByKey;
-			std::vector<u8> m_HasPosition; // by description node
-			// foreign file names -> slot
-			core::FlatMap<std::string, u32, core::StringHash> m_TextureSlots;
-			// by slot: named by a file or given to a foreign file name
-			u8 m_IsSlotTaken[TEXTURE_SLOT_LIMIT] = {};
-			u32 m_MultiplyColorKind = INVALID_TYPE;
-			u32 m_SeparateKind = INVALID_TYPE;
-		};
-
-		const Element& ElementOf(const Importer& importer, u32 element)
-		{
-			return importer.m_File.m_Elements[element];
-		}
-
-		std::string Label(const Importer&, const Node& node)
-		{
-			return node.m_Category + " '" + node.m_Name + "'";
-		}
-
-		void Warn(Importer& importer, std::string text)
-		{
-			importer.m_Report.Add(Severity::WARNING, std::move(text));
-		}
-
-		// The <input> child named `name`, or NONE. The input counts as read: the step that asked for it uses it or reports it,
-		// and ReportUnreadInputs lists every input no step asked for.
-		u32 FindInputElement(Importer& importer, u32 element, std::string_view name)
-		{
-			for (const u32 child : ElementOf(importer, element).m_Children)
-			{
-				const Element& candidate = ElementOf(importer, child);
-
-				if (candidate.m_Category == "input" && candidate.m_Name == name)
-				{
-					importer.m_IsInputRead[child] = 1;
-
-					return child;
-				}
+				return child;
 			}
-
-			return NONE;
 		}
 
-		u32 ComponentsOfTypeName(std::string_view type)
+		return NONE;
+	}
+
+	u32 ComponentsOfTypeName(std::string_view type)
+	{
+		if (type == "float" || type == "integer" || type == "boolean")
 		{
-			if (type == "float" || type == "integer" || type == "boolean")
-			{
-				return 1;
-			}
-
-			if (type == "vector2")
-			{
-				return 2;
-			}
-
-			if (type == "vector3" || type == "color3")
-			{
-				return 3;
-			}
-
-			return 0;
+			return 1;
 		}
 
-		bool IsNodeElement(const Element& element)
+		if (type == "vector2")
 		{
-			static const char* const NON_NODES[] =
-			{
-				"nodedef",    "nodegraph",      "output",        "implementation", "typedef",
-				"look",       "materialassign", "variantassign", "variantset",     "collection",
-				"geominfo",   "unitdef",        "unittypedef",   "attributedef",   "targetdef",
-				"visibility", "property",       "propertyset",   "input",          "token",
-			};
+			return 2;
+		}
 
-			if (!FindAttribute(element, "type"))
+		if (type == "vector3" || type == "color3")
+		{
+			return 3;
+		}
+
+		return 0;
+	}
+
+	bool IsNodeElement(const Element& element)
+	{
+		static const char* const NON_NODES[] =
+		{
+			"nodedef",    "nodegraph",      "output",        "implementation", "typedef",
+			"look",       "materialassign", "variantassign", "variantset",     "collection",
+			"geominfo",   "unitdef",        "unittypedef",   "attributedef",   "targetdef",
+			"visibility", "property",       "propertyset",   "input",          "token",
+		};
+
+		if (!FindAttribute(element, "type"))
+		{
+			return false;
+		}
+
+		for (const char* name : NON_NODES)
+		{
+			if (element.m_Category == name)
 			{
 				return false;
 			}
-
-			for (const char* name : NON_NODES)
-			{
-				if (element.m_Category == name)
-				{
-					return false;
-				}
-			}
-
-			return true;
 		}
 
-		// Decides how a node element is imported (role, kind, surface variant).
-		void Classify(Importer& importer, Node& node)
+		return true;
+	}
+
+	// Decides how a node element is imported (role, kind, surface variant).
+	void Classify(Importer& importer, Node& node)
+	{
+		const Element& element = ElementOf(importer, node.m_Element);
+		const std::string_view type = AttributeOr(element, "type");
+		const std::string& category = node.m_Category;
+		const bool isHelperName = node.m_Name.find(HELPER_MARK) != std::string::npos;
+
+		if (category == "convert")
 		{
-			const Element& element = ElementOf(importer, node.m_Element);
-			const std::string_view type = AttributeOr(element, "type");
-			const std::string& category = node.m_Category;
-			const bool isHelperName = node.m_Name.find(HELPER_MARK) != std::string::npos;
+			node.m_Role = Role::CONVERT;
 
-			if (category == "convert")
+			return;
+		}
+
+		if (isHelperName && node.m_Name.find("attr_") != std::string::npos &&
+			(category == "texcoord" || category == "normal" || category == "viewdirection" ||
+			 category == "position"))
+		{
+			node.m_Role = Role::ATTRIBUTE_HELPER;
+
+			return;
+		}
+
+		if (category == "multiply" && type == "vector2")
+		{
+			const u32 second = FindInputElement(importer, node.m_Element, "in2");
+
+			if (second != NONE && AttributeOr(ElementOf(importer, second), "type") == "float")
 			{
-				node.m_Role = Role::CONVERT;
+				node.m_Role = Role::UV_SCALE;
 
 				return;
 			}
+		}
 
-			if (isHelperName && node.m_Name.find("attr_") != std::string::npos &&
-				(category == "texcoord" || category == "normal" || category == "viewdirection" ||
-				 category == "position"))
+		const u32 surfaceKind = FindKindByForm(importer.m_Catalogue, Form::SURFACE);
+		const u32 outputKind = FindKindByForm(importer.m_Catalogue, Form::OUTPUT);
+		// The catalogue's own surface and output categories, plus the other shaders that map onto the surface kind.
+		const bool isOwnSurface = surfaceKind != INVALID_TYPE &&
+			category == importer.m_Catalogue.m_MaterialXCategory[surfaceKind];
+
+		if (surfaceKind != INVALID_TYPE &&
+			(isOwnSurface || category == "standard_surface" || category == "gltf_pbr"))
+		{
+			node.m_Role = Role::SURFACE;
+			node.m_Variant = isOwnSurface        ? SurfaceVariant::OPEN_PBR
+				: category == "standard_surface" ? SurfaceVariant::STANDARD
+												 : SurfaceVariant::GLTF;
+			node.m_Type = surfaceKind;
+
+			return;
+		}
+
+		if (outputKind != INVALID_TYPE &&
+			category == importer.m_Catalogue.m_MaterialXCategory[outputKind])
+		{
+			node.m_Role = Role::MATERIAL;
+			node.m_Type = outputKind;
+
+			return;
+		}
+
+		for (u32 kind = 0; kind < importer.m_Catalogue.Count(); ++kind)
+		{
+			const KindMapping mapping = MappingFor(importer.m_Catalogue, kind);
+
+			if (mapping.m_Form == Form::NONE || mapping.m_Form == Form::SURFACE ||
+				mapping.m_Form == Form::OUTPUT || category != mapping.m_Category)
 			{
-				node.m_Role = Role::ATTRIBUTE_HELPER;
+				continue;
+			}
+
+			if (type == mapping.m_Type)
+			{
+				node.m_Role = Role::MAPPED;
+				node.m_Type = kind;
 
 				return;
 			}
+		}
 
-			if (category == "multiply" && type == "vector2")
+		node.m_Role = Role::UNSUPPORTED;
+	}
+
+	KindMapping MappingOfNode(const Importer& importer, const Node& node)
+	{
+		return MappingFor(importer.m_Catalogue, node.m_Type);
+	}
+
+	// Classifies the node element `element` and adds it to the importer's node table under `prefix`.
+	void AddNodeElement(Importer& importer, u32 element, const std::string& prefix)
+	{
+		const Element& source = ElementOf(importer, element);
+		Node node;
+		node.m_Element = element;
+		node.m_Name = source.m_Name;
+		node.m_Category = source.m_Category;
+		node.m_Prefix = prefix;
+		Classify(importer, node);
+		importer.m_NodeByKey.FindOrInsert(prefix + node.m_Name) =
+			static_cast<u32>(importer.m_Nodes.size());
+
+		importer.m_Nodes.push_back(std::move(node));
+	}
+
+	// Adds every node element inside the nodegraph `graphElement`, prefixed with the graph's name.
+	void AddNodeGraphNodes(Importer& importer, const Element& graphElement)
+	{
+		const std::string prefix = graphElement.m_Name + "/";
+
+		for (const u32 inner : graphElement.m_Children)
+		{
+			if (IsNodeElement(ElementOf(importer, inner)))
 			{
-				const u32 second = FindInputElement(importer, node.m_Element, "in2");
+				AddNodeElement(importer, inner, prefix);
+			}
+		}
+	}
 
-				if (second != NONE && AttributeOr(ElementOf(importer, second), "type") == "float")
-				{
-					node.m_Role = Role::UV_SCALE;
+	void IndexNodes(Importer& importer)
+	{
+		const Element& root = ElementOf(importer, importer.m_File.m_Root);
 
-					return;
-				}
+		for (const u32 child : root.m_Children)
+		{
+			const Element& element = ElementOf(importer, child);
+
+			if (element.m_Category == "nodegraph" && !FindAttribute(element, "nodedef"))
+			{
+				AddNodeGraphNodes(importer, element);
+			}
+			else if (IsNodeElement(element
+					 )) // (xi:include never reaches the table: ReadDocument reports it)
+			{
+				AddNodeElement(importer, child, "");
+			}
+		}
+	}
+
+	// ---- reading inputs ---------------------------------------------------------------------------------------------
+
+	// The node behind the matching output of the nodegraph `graphName`, or NONE. `outputName` selects the output
+	// (empty = the first one) and is replaced by that output's own "output" attribute.
+	u32 ResolveGraphOutput(
+		const Importer& importer,
+		const std::string& graphName,
+		std::string& outputName
+	)
+	{
+		const Element& root = ElementOf(importer, importer.m_File.m_Root);
+
+		for (const u32 child : root.m_Children)
+		{
+			const Element& graphElement = ElementOf(importer, child);
+
+			if (graphElement.m_Category != "nodegraph" || graphElement.m_Name != graphName)
+			{
+				continue;
 			}
 
-			const u32 surfaceKind = FindKindByForm(importer.m_Catalogue, Form::SURFACE);
-			const u32 outputKind = FindKindByForm(importer.m_Catalogue, Form::OUTPUT);
-			// The catalogue's own surface and output categories, plus the other shaders that map onto the surface kind.
-			const bool isOwnSurface = surfaceKind != INVALID_TYPE &&
-				category == importer.m_Catalogue.m_MaterialXCategory[surfaceKind];
-
-			if (surfaceKind != INVALID_TYPE &&
-				(isOwnSurface || category == "standard_surface" || category == "gltf_pbr"))
+			for (const u32 outputChild : graphElement.m_Children)
 			{
-				node.m_Role = Role::SURFACE;
-				node.m_Variant = isOwnSurface        ? SurfaceVariant::OPEN_PBR
-					: category == "standard_surface" ? SurfaceVariant::STANDARD
-													 : SurfaceVariant::GLTF;
-				node.m_Type = surfaceKind;
+				const Element& output = ElementOf(importer, outputChild);
 
-				return;
-			}
-
-			if (outputKind != INVALID_TYPE &&
-				category == importer.m_Catalogue.m_MaterialXCategory[outputKind])
-			{
-				node.m_Role = Role::MATERIAL;
-				node.m_Type = outputKind;
-
-				return;
-			}
-
-			for (u32 kind = 0; kind < importer.m_Catalogue.Count(); ++kind)
-			{
-				const KindMapping mapping = MappingFor(importer.m_Catalogue, kind);
-
-				if (mapping.m_Form == Form::NONE || mapping.m_Form == Form::SURFACE ||
-					mapping.m_Form == Form::OUTPUT || category != mapping.m_Category)
+				if (output.m_Category != "output" ||
+					(!outputName.empty() && output.m_Name != outputName))
 				{
 					continue;
 				}
 
-				if (type == mapping.m_Type)
-				{
-					node.m_Role = Role::MAPPED;
-					node.m_Type = kind;
+				const std::string_view target = AttributeOr(output, "nodename");
+				const u32* found = importer.m_NodeByKey.Find(graphName + "/" + std::string(target));
 
-					return;
-				}
-			}
-
-			node.m_Role = Role::UNSUPPORTED;
-		}
-
-		KindMapping MappingOfNode(const Importer& importer, const Node& node)
-		{
-			return MappingFor(importer.m_Catalogue, node.m_Type);
-		}
-
-		// Classifies the node element `element` and adds it to the importer's node table under `prefix`.
-		void AddNodeElement(Importer& importer, u32 element, const std::string& prefix)
-		{
-			const Element& source = ElementOf(importer, element);
-			Node node;
-			node.m_Element = element;
-			node.m_Name = source.m_Name;
-			node.m_Category = source.m_Category;
-			node.m_Prefix = prefix;
-			Classify(importer, node);
-			importer.m_NodeByKey.FindOrInsert(prefix + node.m_Name) =
-				static_cast<u32>(importer.m_Nodes.size());
-
-			importer.m_Nodes.push_back(std::move(node));
-		}
-
-		// Adds every node element inside the nodegraph `graphElement`, prefixed with the graph's name.
-		void AddNodeGraphNodes(Importer& importer, const Element& graphElement)
-		{
-			const std::string prefix = graphElement.m_Name + "/";
-
-			for (const u32 inner : graphElement.m_Children)
-			{
-				if (IsNodeElement(ElementOf(importer, inner)))
-				{
-					AddNodeElement(importer, inner, prefix);
-				}
-			}
-		}
-
-		void IndexNodes(Importer& importer)
-		{
-			const Element& root = ElementOf(importer, importer.m_File.m_Root);
-
-			for (const u32 child : root.m_Children)
-			{
-				const Element& element = ElementOf(importer, child);
-
-				if (element.m_Category == "nodegraph" && !FindAttribute(element, "nodedef"))
-				{
-					AddNodeGraphNodes(importer, element);
-				}
-				else if (IsNodeElement(element
-						 )) // (xi:include never reaches the table: ReadDocument reports it)
-				{
-					AddNodeElement(importer, child, "");
-				}
-			}
-		}
-
-		// ---- reading inputs ---------------------------------------------------------------------------------------------
-
-		// The node behind the matching output of the nodegraph `graphName`, or NONE. `outputName` selects the output
-		// (empty = the first one) and is replaced by that output's own "output" attribute.
-		u32 ResolveGraphOutput(
-			const Importer& importer,
-			const std::string& graphName,
-			std::string& outputName
-		)
-		{
-			const Element& root = ElementOf(importer, importer.m_File.m_Root);
-
-			for (const u32 child : root.m_Children)
-			{
-				const Element& graphElement = ElementOf(importer, child);
-
-				if (graphElement.m_Category != "nodegraph" || graphElement.m_Name != graphName)
-				{
-					continue;
-				}
-
-				for (const u32 outputChild : graphElement.m_Children)
-				{
-					const Element& output = ElementOf(importer, outputChild);
-
-					if (output.m_Category != "output" ||
-						(!outputName.empty() && output.m_Name != outputName))
-					{
-						continue;
-					}
-
-					const std::string_view target = AttributeOr(output, "nodename");
-					const u32* found =
-						importer.m_NodeByKey.Find(graphName + "/" + std::string(target));
-
-					outputName = std::string(AttributeOr(output, "output"));
-
-					return found == nullptr ? NONE : *found;
-				}
-			}
-
-			return NONE;
-		}
-
-		// The node a connection of input element `inputElement` (a child of `consumer`'s element) points to, or NONE.
-		// `outputName` receives the "output" attribute (separate3). Handles `nodename` and `nodegraph` + `output`.
-		u32 ResolveConnection(
-			const Importer& importer,
-			const Node& consumer,
-			u32 inputElement,
-			std::string& outputName
-		)
-		{
-			const Element& input = ElementOf(importer, inputElement);
-			outputName = std::string(AttributeOr(input, "output"));
-
-			if (const std::string* nodeName = FindAttribute(input, "nodename"))
-			{
-				const u32* found = importer.m_NodeByKey.Find(consumer.m_Prefix + *nodeName);
+				outputName = std::string(AttributeOr(output, "output"));
 
 				return found == nullptr ? NONE : *found;
 			}
-
-			if (const std::string* graphName = FindAttribute(input, "nodegraph"))
-			{
-				return ResolveGraphOutput(importer, *graphName, outputName);
-			}
-
-			return NONE;
 		}
 
-		// Output position of a multioutput node by its MaterialX output name: 0 when the name is absent (the first output),
-		// NONE when the node has no output of that name.
-		u32 OutputIndexByName(const KindMapping& mapping, std::string_view name)
+		return NONE;
+	}
+
+	// The node a connection of input element `inputElement` (a child of `consumer`'s element) points to, or NONE.
+	// `outputName` receives the "output" attribute (separate3). Handles `nodename` and `nodegraph` + `output`.
+	u32 ResolveConnection(
+		const Importer& importer,
+		const Node& consumer,
+		u32 inputElement,
+		std::string& outputName
+	)
+	{
+		const Element& input = ElementOf(importer, inputElement);
+		outputName = std::string(AttributeOr(input, "output"));
+
+		if (const std::string* nodeName = FindAttribute(input, "nodename"))
 		{
-			if (name.empty())
-			{
-				return 0;
-			}
+			const u32* found = importer.m_NodeByKey.Find(consumer.m_Prefix + *nodeName);
 
-			for (u32 index = 0; index < mapping.m_Catalogue->m_OutputCount[mapping.m_NodeType];
-				 ++index)
-			{
-				if (name == mapping.OutputName(index))
-				{
-					return index;
-				}
-			}
-
-			return NONE;
+			return found == nullptr ? NONE : *found;
 		}
 
-		Source ReadValue(
-			Importer& importer,
-			const Node& consumer,
-			std::string_view inputName,
-			const Element& input
-		)
+		if (const std::string* graphName = FindAttribute(input, "nodegraph"))
 		{
-			Source source;
-			const std::string_view type = AttributeOr(input, "type");
-			const u32 count = ComponentsOfTypeName(type);
-			Vec4 value;
-			const std::string_view valueText = AttributeOr(input, "value");
-			const bool isRead = type == "boolean" ? ParseBoolean(valueText, value.x)
-												  : ParseValue(valueText, count, value);
+			return ResolveGraphOutput(importer, *graphName, outputName);
+		}
 
-			if (count == 0 || !isRead)
+		return NONE;
+	}
+
+	// Output position of a multioutput node by its MaterialX output name: 0 when the name is absent (the first output),
+	// NONE when the node has no output of that name.
+	u32 OutputIndexByName(const KindMapping& mapping, std::string_view name)
+	{
+		if (name.empty())
+		{
+			return 0;
+		}
+
+		for (u32 index = 0; index < mapping.m_Catalogue->m_OutputCount[mapping.m_NodeType]; ++index)
+		{
+			if (name == mapping.OutputName(index))
 			{
-				Warn
-				(
-					importer,
-					Label(importer, consumer) + ": input '" + std::string(inputName) +
-						"' has a value of type '" + std::string(type) + "' that cannot be read (" +
-						std::string(AttributeOr(input, "value")) + ")"
-				);
-
-				return source;
+				return index;
 			}
+		}
 
-			source.m_Type = Source::Kind::VALUE;
-			source.m_Value = value;
-			source.m_Count = count;
+		return NONE;
+	}
+
+	Source ReadValue(
+		Importer& importer,
+		const Node& consumer,
+		std::string_view inputName,
+		const Element& input
+	)
+	{
+		Source source;
+		const std::string_view type = AttributeOr(input, "type");
+		const u32 count = ComponentsOfTypeName(type);
+		Vec4 value;
+		const std::string_view valueText = AttributeOr(input, "value");
+		const bool isRead = type == "boolean" ? ParseBoolean(valueText, value.x)
+											  : ParseValue(valueText, count, value);
+
+		if (count == 0 || !isRead)
+		{
+			Warn
+			(
+				importer,
+				Label(importer, consumer) + ": input '" + std::string(inputName) +
+					"' has a value of type '" + std::string(type) + "' that cannot be read (" +
+					std::string(AttributeOr(input, "value")) + ")"
+			);
 
 			return source;
 		}
 
-		Source ReadInputFromElement
-		(
-			Importer& importer,
-			const Node& consumer,
-			u32 inputElement,
-			std::string_view inputName,
-			u32 depth
-		);
+		source.m_Type = Source::Kind::VALUE;
+		source.m_Value = value;
+		source.m_Count = count;
 
-		// Follows a resolved connection to what feeds the input: a link to a description node, a value (through a convert), or none.
-		Source SourceOfNode(
-			Importer& importer,
-			const Node& consumer,
-			std::string_view inputName,
-			u32 sourceIndex,
-			const std::string& outputName,
-			u32 depth
-		)
+		return source;
+	}
+
+	Source ReadInputFromElement
+	(
+		Importer& importer,
+		const Node& consumer,
+		u32 inputElement,
+		std::string_view inputName,
+		u32 depth
+	);
+
+	// Follows a resolved connection to what feeds the input: a link to a description node, a value (through a convert), or none.
+	Source SourceOfNode(
+		Importer& importer,
+		const Node& consumer,
+		std::string_view inputName,
+		u32 sourceIndex,
+		const std::string& outputName,
+		u32 depth
+	)
+	{
+		Source source;
+		Node& target = importer.m_Nodes[sourceIndex];
+
+		switch (target.m_Role)
 		{
-			Source source;
-			Node& target = importer.m_Nodes[sourceIndex];
+		case Role::MATERIAL:
+			// A surfacematerial has no output socket in PrismLab's graph, so nothing can be linked from it.
+			Warn
+			(
+				importer,
+				Label(importer, consumer) + ": input '" + std::string(inputName) +
+					"' is connected to " + Label(importer, target) +
+					", which has no output (left at its default)"
+			);
 
-			switch (target.m_Role)
-			{
-			case Role::MATERIAL:
-				// A surfacematerial has no output socket in PrismLab's graph, so nothing can be linked from it.
-				Warn
-				(
-					importer,
-					Label(importer, consumer) + ": input '" + std::string(inputName) +
-						"' is connected to " + Label(importer, target) +
-						", which has no output (left at its default)"
-				);
+			return source;
+		case Role::MAPPED:
+		case Role::SURFACE:
+			source.m_Type = Source::Kind::LINK;
+			source.m_Node = target.m_Description;
+			source.m_Output = MappingOfNode(importer, target).m_Form == Form::SEPARATE
+				? OutputIndexByName(MappingOfNode(importer, target), outputName)
+				: 0;
 
-				return source;
-			case Role::MAPPED:
-			case Role::SURFACE:
-				source.m_Type = Source::Kind::LINK;
-				source.m_Node = target.m_Description;
-				source.m_Output = MappingOfNode(importer, target).m_Form == Form::SEPARATE
-					? OutputIndexByName(MappingOfNode(importer, target), outputName)
-					: 0;
-
-				if (source.m_Output == NONE)
-				{
-					Warn
-					(
-						importer,
-						Label(importer, consumer) + ": input '" + std::string(inputName) +
-							"' reads output '" + outputName + "' of " + Label(importer, target) +
-							", which has no such output (left at its default)"
-					);
-
-					return Source{};
-				}
-
-				if (target.m_Description == NONE)
-				{
-					source = Source{};
-					Warn
-					(
-						importer,
-						Label(importer, consumer) + ": input '" + std::string(inputName) +
-							"' is connected to " + Label(importer, target) +
-							", which is not part of the imported material"
-					);
-				}
-
-				return source;
-			case Role::CONVERT:
-			{
-				const u32 inner = FindInputElement(importer, target.m_Element, "in");
-
-				if (inner == NONE || depth > 64)
-				{
-					return source;
-				}
-
-				return ReadInputFromElement(importer, target, inner, "in", depth + 1);
-			}
-			case Role::ATTRIBUTE_HELPER:
-				// the unlinked default of the consumer's input already is this attribute
-				return source;
-			case Role::FLIP_SOURCE: // only the multiplies by -1 read it, and they do not come here
-			case Role::UV_SCALE:
-			case Role::UNSUPPORTED:
-			default:
-				if (!target.m_IsReported || target.m_Role == Role::UV_SCALE)
-				{
-					Warn
-					(
-						importer,
-						"unsupported node " + Label(importer, target) + " (type " +
-							std::string(AttributeOr(ElementOf(importer, target.m_Element), "type")
-							) +
-							"): " + Label(importer, consumer) + " input '" +
-							std::string(inputName) + "' is left at its default"
-					);
-
-					target.m_IsReported = true;
-				}
-
-				return source;
-			}
-		}
-
-		Source ReadInputFromElement(
-			Importer& importer,
-			const Node& consumer,
-			u32 inputElement,
-			std::string_view inputName,
-			u32 depth
-		)
-		{
-			const Element& input = ElementOf(importer, inputElement);
-
-			if (FindAttribute(input, "interfacename"))
+			if (source.m_Output == NONE)
 			{
 				Warn
 				(
 					importer,
 					Label(importer, consumer) + ": input '" + std::string(inputName) +
-						"' uses interfacename '" +
-						std::string(AttributeOr(input, "interfacename")) +
-						"', which is not supported (left at its default)"
+						"' reads output '" + outputName + "' of " + Label(importer, target) +
+						", which has no such output (left at its default)"
 				);
 
 				return Source{};
 			}
 
-			if (FindAttribute(input, "nodename") || FindAttribute(input, "nodegraph"))
+			if (target.m_Description == NONE)
 			{
-				std::string outputName;
-				const u32 sourceIndex =
-					ResolveConnection(importer, consumer, inputElement, outputName);
-
-				if (sourceIndex == NONE)
-				{
-					Warn
-					(
-						importer,
-						Label(importer, consumer) + ": input '" + std::string(inputName) +
-							"' refers to a node that does not exist (left at its default)"
-					);
-
-					return Source{};
-				}
-
-				return SourceOfNode(importer, consumer, inputName, sourceIndex, outputName, depth);
+				source = Source{};
+				Warn
+				(
+					importer,
+					Label(importer, consumer) + ": input '" + std::string(inputName) +
+						"' is connected to " + Label(importer, target) +
+						", which is not part of the imported material"
+				);
 			}
 
-			if (FindAttribute(input, "value"))
+			return source;
+		case Role::CONVERT:
+		{
+			const u32 inner = FindInputElement(importer, target.m_Element, "in");
+
+			if (inner == NONE || depth > 64)
 			{
-				return ReadValue(importer, consumer, inputName, input);
+				return source;
 			}
+
+			return ReadInputFromElement(importer, target, inner, "in", depth + 1);
+		}
+		case Role::ATTRIBUTE_HELPER:
+			// the unlinked default of the consumer's input already is this attribute
+			return source;
+		case Role::FLIP_SOURCE: // only the multiplies by -1 read it, and they do not come here
+		case Role::UV_SCALE:
+		case Role::UNSUPPORTED:
+		default:
+			if (!target.m_IsReported || target.m_Role == Role::UV_SCALE)
+			{
+				Warn
+				(
+					importer,
+					"unsupported node " + Label(importer, target) + " (type " +
+						std::string(AttributeOr(ElementOf(importer, target.m_Element), "type")) +
+						"): " + Label(importer, consumer) + " input '" + std::string(inputName) +
+						"' is left at its default"
+				);
+
+				target.m_IsReported = true;
+			}
+
+			return source;
+		}
+	}
+
+	Source ReadInputFromElement(
+		Importer& importer,
+		const Node& consumer,
+		u32 inputElement,
+		std::string_view inputName,
+		u32 depth
+	)
+	{
+		const Element& input = ElementOf(importer, inputElement);
+
+		if (FindAttribute(input, "interfacename"))
+		{
+			Warn
+			(
+				importer,
+				Label(importer, consumer) + ": input '" + std::string(inputName) +
+					"' uses interfacename '" + std::string(AttributeOr(input, "interfacename")) +
+					"', which is not supported (left at its default)"
+			);
 
 			return Source{};
 		}
 
-		Source ReadInput(Importer& importer, const Node& consumer, std::string_view inputName)
+		if (FindAttribute(input, "nodename") || FindAttribute(input, "nodegraph"))
 		{
-			const u32 inputElement = FindInputElement(importer, consumer.m_Element, inputName);
+			std::string outputName;
+			const u32 sourceIndex = ResolveConnection(importer, consumer, inputElement, outputName);
 
-			return inputElement == NONE
-				? Source{}
-				: ReadInputFromElement(importer, consumer, inputElement, inputName, 0);
-		}
-
-		Source ValueSource(f32 x, f32 y = 0.0f, f32 z = 0.0f, u32 count = 1)
-		{
-			Source source;
-			source.m_Type = Source::Kind::VALUE;
-			source.m_Value =
-			{
-				.x = x,
-				.y = y,
-				.z = z,
-				.w = 0.0f,
-			};
-
-			source.m_Count = count;
-
-			return source;
-		}
-
-		// A value as it applies to a socket of `type`: a float is broadcast; a different component count is a mismatch.
-		bool FitValue(const Source& source, SocketType type, Vec4& out)
-		{
-			const u32 wanted = ComponentCount(type);
-
-			if (source.m_Count == wanted)
-			{
-				out = source.m_Value;
-
-				return true;
-			}
-
-			if (source.m_Count == 1 && wanted > 1)
-			{
-				out =
-				{ .x = source.m_Value.x,
-						.y = source.m_Value.x,
-						.z = source.m_Value.x,
-						.w = source.m_Value.x };
-
-				return true;
-			}
-
-			return false;
-		}
-
-		SocketType OutputTypeOf(const Importer& importer, u32 descriptionNode, u32 output)
-		{
-			const u32 kind = importer.m_Description.m_Nodes[descriptionNode].m_Type;
-
-			return importer.m_Catalogue.m_Sockets
-				.m_Type[importer.m_Catalogue.m_OutputBegin[kind] + output];
-		}
-
-		u32 AddDescriptionNode(Importer& importer, u32 kind, Vec2 position, bool hasPosition)
-		{
-			importer.m_Description.m_Nodes.push_back({ .m_Type = kind, .m_Position = position });
-			importer.m_HasPosition.push_back(hasPosition ? 1 : 0);
-
-			return static_cast<u32>(importer.m_Description.m_Nodes.size() - 1);
-		}
-
-		void AddLinkDescription(
-			Importer& importer,
-			u32 fromNode,
-			u32 fromOutput,
-			u32 toNode,
-			u32 toInput
-		)
-		{
-			importer.m_Description.m_Links.push_back({ .m_FromNode = fromNode,
-													   .m_FromOutput = fromOutput,
-													   .m_ToNode = toNode,
-													   .m_ToInput = toInput });
-		}
-
-		// Connects or sets input `input` of description node `toNode` from `source`. `consumerLabel` names the place in messages.
-		void Apply(
-			Importer& importer,
-			u32 toNode,
-			u32 input,
-			const Source& source,
-			const std::string& consumerLabel
-		)
-		{
-			const NodeCatalog& catalogue = importer.m_Catalogue;
-			const u32 kind = importer.m_Description.m_Nodes[toNode].m_Type;
-			const u32 socket = catalogue.m_InputBegin[kind] + input;
-			const SocketType type = catalogue.m_Sockets.m_Type[socket];
-
-			if (source.m_Type == Source::Kind::VALUE)
-			{
-				Vec4 value;
-
-				if (!FitValue(source, type, value))
-				{
-					Warn
-					(
-						importer,
-						consumerLabel + ": a value with " + std::to_string(source.m_Count) +
-							" components does not fit input '" +
-							catalogue.m_Sockets.m_Name[socket] + "' (left at its default)"
-					);
-
-					return;
-				}
-
-				importer.m_Description.m_Values.push_back({
-					.m_Node = toNode,
-					.m_Input = input,
-					.m_Value = value,
-				});
-
-				return;
-			}
-
-			if (source.m_Type != Source::Kind::LINK)
-			{
-				return;
-			}
-
-			const SocketType from = OutputTypeOf(importer, source.m_Node, source.m_Output);
-			const bool isBroadcast = from == SocketType::FLOAT &&
-				(type == SocketType::VEC2 || type == SocketType::VEC3 || type == SocketType::COLOR);
-
-			const bool isVectorColor = (from == SocketType::COLOR && type == SocketType::VEC3) ||
-				(from == SocketType::VEC3 && type == SocketType::COLOR);
-
-			if (from == type || isBroadcast || isVectorColor)
-			{
-				AddLinkDescription(importer, source.m_Node, source.m_Output, toNode, input);
-			}
-			else if ((from == SocketType::COLOR || from == SocketType::VEC3) &&
-					 type == SocketType::FLOAT && importer.m_SeparateKind != INVALID_TYPE)
-			{
-				// PrismLab has no implicit colour -> float conversion: take the first channel through SeparateXyz.
-				const u32 separate =
-					AddDescriptionNode(importer, importer.m_SeparateKind, {}, false);
-
-				AddLinkDescription(importer, source.m_Node, source.m_Output, separate, 0);
-				AddLinkDescription(importer, separate, 0, toNode, input);
-				Warn
-				(
-					importer,
-					consumerLabel + ": input '" + catalogue.m_Sockets.m_Name[socket] +
-						"' is a float but is fed by a colour or vector: its first channel is used"
-				);
-			}
-			else
+			if (sourceIndex == NONE)
 			{
 				Warn
 				(
 					importer,
-					consumerLabel + ": a " + TypeName(from) + " cannot feed input '" +
-						catalogue.m_Sockets.m_Name[socket] + "' (" + TypeName(type) +
-						"), left at its default"
-				);
-			}
-		}
-
-		// ---- per-form import ---------------------------------------------------------------------------------------------
-
-		void ImportDirect(Importer& importer, const Node& node)
-		{
-			const KindMapping mapping = MappingOfNode(importer, node);
-			const NodeCatalog& catalogue = importer.m_Catalogue;
-			const u32 inputCount = catalogue.m_InputCount[node.m_Type];
-			std::string missing;
-
-			for (u32 input = 0; input < inputCount; ++input)
-			{
-				const std::string_view name = mapping.InputName(input);
-				const u32 element = FindInputElement(importer, node.m_Element, name);
-
-				if (element == NONE)
-				{
-					missing += (missing.empty() ? "" : ", ") + std::string(name);
-					continue;
-				}
-
-				Apply
-				(
-					importer,
-					node.m_Description,
-					input,
-					ReadInputFromElement(importer, node, element, name, 0),
-					Label(importer, node)
-				);
-			}
-
-			if (!missing.empty())
-			{
-				importer.m_Report.Add
-				(
-					Severity::INFO,
-					Label(importer, node) + ": no value for " + missing +
-						" in the file, PrismLab's default is used"
-				);
-			}
-		}
-
-		// True when `value` is the grey `grey` in all three components.
-		bool IsGrey(const Vec4& value, f32 grey)
-		{
-			return std::fabs(value.x - grey) < VALUE_TOLERANCE &&
-				std::fabs(value.y - grey) < VALUE_TOLERANCE &&
-				std::fabs(value.z - grey) < VALUE_TOLERANCE;
-		}
-
-		// True when input `name` of the node has a value or a connection of any sort.
-		bool IsInputSet(Importer& importer, const Node& node, std::string_view name)
-		{
-			const u32 input = FindInputElement(importer, node.m_Element, name);
-
-			if (input == NONE)
-			{
-				return false;
-			}
-
-			const Element& element = ElementOf(importer, input);
-
-			return FindAttribute(element, "value") || FindAttribute(element, "nodename") ||
-				FindAttribute(element, "nodegraph") || FindAttribute(element, "interfacename");
-		}
-
-		// A checkerboard without a texcoord reads UV set 0 in MaterialX (defaultgeomprop UV0). PrismLab's CheckerTexture has
-		// the constant (0, 0) as its default, so a TextureCoordinate node is added and linked.
-		void LinkDefaultTexcoord(
-			Importer& importer,
-			u32 toNode,
-			u32 input,
-			const std::string& label
-		)
-		{
-			const u32 texcoordType = FindKindByForm(importer.m_Catalogue, Form::TEXCOORD);
-
-			if (texcoordType == INVALID_TYPE)
-			{
-				Warn
-				(
-					importer,
-					label +
-						": no texcoord, and the catalogue has no texture coordinate node to read UV set 0"
+					Label(importer, consumer) + ": input '" + std::string(inputName) +
+						"' refers to a node that does not exist (left at its default)"
 				);
 
-				return;
+				return Source{};
 			}
 
-			const u32 texcoord = AddDescriptionNode(importer, texcoordType, {}, false);
-			AddLinkDescription(importer, texcoord, 0, toNode, input);
-			importer.m_Report.Add
-			(
-				Severity::INFO,
-				label +
-					": no texcoord in the file, a TextureCoordinate node was added (MaterialX reads UV set 0)"
-			);
+			return SourceOfNode(importer, consumer, inputName, sourceIndex, outputName, depth);
 		}
 
-		void ImportChecker(Importer& importer, const Node& node)
+		if (FindAttribute(input, "value"))
 		{
-			const KindMapping mapping = MappingOfNode(importer, node);
-			const std::string label = Label(importer, node);
-
-			if (IsInputSet(importer, node, mapping.InputName(0)))
-			{
-				Apply
-				(
-					importer,
-					node.m_Description,
-					0,
-					ReadInput(importer, node, mapping.InputName(0)),
-					label
-				);
-			}
-			else
-			{
-				LinkDefaultTexcoord(importer, node.m_Description, 0, label);
-			}
-
-			const Source tiling = ReadInput(importer, node, mapping.InputName(1));
-
-			if (tiling.m_Type == Source::Kind::VALUE && tiling.m_Count == 2)
-			{
-				if (std::fabs(tiling.m_Value.x - tiling.m_Value.y) > VALUE_TOLERANCE)
-				{
-					Warn
-					(
-						importer,
-						label +
-							": uvtiling has different u and v tiling, PrismLab's checker has one scale (u used)"
-					);
-				}
-
-				Apply(importer, node.m_Description, 1, ValueSource(tiling.m_Value.x), label);
-			}
-			else
-			{
-				Apply(importer, node.m_Description, 1, tiling, label);
-			}
-
-			// Absent colours are MaterialX's own defaults (white and black), which are not PrismLab's either.
-			const Source first = ReadInput(importer, node, "color1");
-			const Source second = ReadInput(importer, node, "color2");
-			const bool isFixedColors = first.m_Type == Source::Kind::VALUE &&
-				second.m_Type == Source::Kind::VALUE && IsGrey(first.m_Value, CHECKER_LIGHT) &&
-				IsGrey(second.m_Value, CHECKER_DARK);
-
-			if (!isFixedColors)
-			{
-				Warn
-				(
-					importer,
-					label +
-						": color1 and color2 (1 and 0 when absent) are not PrismLab's fixed 0.8 / 0.2 grey: "
-						"the checker colours are ignored"
-				);
-			}
-
-			const Source offset = ReadInput(importer, node, "uvoffset");
-
-			if (offset.m_Type != Source::Kind::NONE &&
-				!(offset.m_Type == Source::Kind::VALUE &&
-				  std::fabs(offset.m_Value.x) + std::fabs(offset.m_Value.y) < VALUE_TOLERANCE))
-			{
-				Warn(importer, label + ": uvoffset is not supported and is ignored");
-			}
+			return ReadValue(importer, consumer, inputName, input);
 		}
 
-		// True when `file` is "prismlab-slot-<n>...": `slot` receives n (every digit counts; a value past the last slot stays
-		// past it).
-		bool ParseNamedSlot(std::string_view file, u32& slot)
+		return Source{};
+	}
+
+	Source ReadInput(Importer& importer, const Node& consumer, std::string_view inputName)
+	{
+		const u32 inputElement = FindInputElement(importer, consumer.m_Element, inputName);
+
+		return inputElement == NONE
+			? Source{}
+			: ReadInputFromElement(importer, consumer, inputElement, inputName, 0);
+	}
+
+	Source ValueSource(f32 x, f32 y = 0.0f, f32 z = 0.0f, u32 count = 1)
+	{
+		Source source;
+		source.m_Type = Source::Kind::VALUE;
+		source.m_Value =
 		{
-			const std::string_view prefix = TEXTURE_FILE_PREFIX;
+			.x = x,
+			.y = y,
+			.z = z,
+			.w = 0.0f,
+		};
 
-			if (file.substr(0, prefix.size()) != prefix || file.size() <= prefix.size() ||
-				file[prefix.size()] < '0' || file[prefix.size()] > '9')
-			{
-				return false;
-			}
+		source.m_Count = count;
 
-			slot = 0;
+		return source;
+	}
 
-			for (size_t at = prefix.size(); at < file.size() && file[at] >= '0' &&
-				 file[at] <= '9' && slot < TEXTURE_SLOT_LIMIT;
-				 ++at)
-			{
-				slot = slot * 10 + static_cast<u32>(file[at] - '0');
-			}
+	// A value as it applies to a socket of `type`: a float is broadcast; a different component count is a mismatch.
+	bool FitValue(const Source& source, SocketType type, Vec4& out)
+	{
+		const u32 wanted = ComponentCount(type);
+
+		if (source.m_Count == wanted)
+		{
+			out = source.m_Value;
 
 			return true;
 		}
 
-		// The text of an image node's `file` input ("" when it has none).
-		std::string_view FileOfImage(Importer& importer, const Node& node)
+		if (source.m_Count == 1 && wanted > 1)
 		{
-			const u32 element = FindInputElement(importer, node.m_Element, "file");
+			out =
+			{ .x = source.m_Value.x,
+					.y = source.m_Value.x,
+					.z = source.m_Value.x,
+					.w = source.m_Value.x };
 
-			return element == NONE ? std::string_view()
-								   : AttributeOr(ElementOf(importer, element), "value");
+			return true;
 		}
 
-		// Marks the slots that "prismlab-slot-<n>" files of the imported images name, before any foreign file name gets a
-		// slot, so that a foreign name never takes one of them whatever the order of the images in the file.
-		void ReserveNamedTextureSlots(Importer& importer)
+		return false;
+	}
+
+	SocketType OutputTypeOf(const Importer& importer, u32 descriptionNode, u32 output)
+	{
+		const u32 kind = importer.m_Description.m_Nodes[descriptionNode].m_Type;
+
+		return importer.m_Catalogue.m_Sockets
+			.m_Type[importer.m_Catalogue.m_OutputBegin[kind] + output];
+	}
+
+	u32 AddDescriptionNode(Importer& importer, u32 kind, Vec2 position, bool hasPosition)
+	{
+		importer.m_Description.m_Nodes.push_back({ .m_Type = kind, .m_Position = position });
+		importer.m_HasPosition.push_back(hasPosition ? 1 : 0);
+
+		return static_cast<u32>(importer.m_Description.m_Nodes.size() - 1);
+	}
+
+	void AddLinkDescription(
+		Importer& importer,
+		u32 fromNode,
+		u32 fromOutput,
+		u32 toNode,
+		u32 toInput
+	)
+	{
+		importer.m_Description.m_Links.push_back({ .m_FromNode = fromNode,
+												   .m_FromOutput = fromOutput,
+												   .m_ToNode = toNode,
+												   .m_ToInput = toInput });
+	}
+
+	// Connects or sets input `input` of description node `toNode` from `source`. `consumerLabel` names the place in messages.
+	void Apply(
+		Importer& importer,
+		u32 toNode,
+		u32 input,
+		const Source& source,
+		const std::string& consumerLabel
+	)
+	{
+		const NodeCatalog& catalogue = importer.m_Catalogue;
+		const u32 kind = importer.m_Description.m_Nodes[toNode].m_Type;
+		const u32 socket = catalogue.m_InputBegin[kind] + input;
+		const SocketType type = catalogue.m_Sockets.m_Type[socket];
+
+		if (source.m_Type == Source::Kind::VALUE)
 		{
-			for (const Node& node : importer.m_Nodes)
+			Vec4 value;
+
+			if (!FitValue(source, type, value))
 			{
-				if (node.m_Description == NONE || node.m_Role != Role::MAPPED ||
-					MappingOfNode(importer, node).m_Form != Form::IMAGE)
-				{
-					continue;
-				}
+				Warn
+				(
+					importer,
+					consumerLabel + ": a value with " + std::to_string(source.m_Count) +
+						" components does not fit input '" + catalogue.m_Sockets.m_Name[socket] +
+						"' (left at its default)"
+				);
 
-				u32 slot = 0;
-
-				if (ParseNamedSlot(FileOfImage(importer, node), slot))
-				{
-					importer.m_IsSlotTaken[std::min(slot, TEXTURE_SLOT_LIMIT - 1)] = 1;
-				}
+				return;
 			}
+
+			importer.m_Description.m_Values.push_back({
+				.m_Node = toNode,
+				.m_Input = input,
+				.m_Value = value,
+			});
+
+			return;
 		}
 
-		u32 TextureSlotOf(Importer& importer, const Node& node, std::string_view file)
+		if (source.m_Type != Source::Kind::LINK)
 		{
-			u32 namedSlot = 0;
+			return;
+		}
 
-			if (ParseNamedSlot(file, namedSlot))
+		const SocketType from = OutputTypeOf(importer, source.m_Node, source.m_Output);
+		const bool isBroadcast = from == SocketType::FLOAT &&
+			(type == SocketType::VEC2 || type == SocketType::VEC3 || type == SocketType::COLOR);
+
+		const bool isVectorColor = (from == SocketType::COLOR && type == SocketType::VEC3) ||
+			(from == SocketType::VEC3 && type == SocketType::COLOR);
+
+		if (from == type || isBroadcast || isVectorColor)
+		{
+			AddLinkDescription(importer, source.m_Node, source.m_Output, toNode, input);
+		}
+		else if ((from == SocketType::COLOR || from == SocketType::VEC3) &&
+				 type == SocketType::FLOAT && importer.m_SeparateKind != INVALID_TYPE)
+		{
+			// PrismLab has no implicit colour -> float conversion: take the first channel through SeparateXyz.
+			const u32 separate = AddDescriptionNode(importer, importer.m_SeparateKind, {}, false);
+
+			AddLinkDescription(importer, source.m_Node, source.m_Output, separate, 0);
+			AddLinkDescription(importer, separate, 0, toNode, input);
+			Warn
+			(
+				importer,
+				consumerLabel + ": input '" + catalogue.m_Sockets.m_Name[socket] +
+					"' is a float but is fed by a colour or vector: its first channel is used"
+			);
+		}
+		else
+		{
+			Warn
+			(
+				importer,
+				consumerLabel + ": a " + TypeName(from) + " cannot feed input '" +
+					catalogue.m_Sockets.m_Name[socket] + "' (" + TypeName(type) +
+					"), left at its default"
+			);
+		}
+	}
+
+	// ---- per-form import ---------------------------------------------------------------------------------------------
+
+	void ImportDirect(Importer& importer, const Node& node)
+	{
+		const KindMapping mapping = MappingOfNode(importer, node);
+		const NodeCatalog& catalogue = importer.m_Catalogue;
+		const u32 inputCount = catalogue.m_InputCount[node.m_Type];
+		std::string missing;
+
+		for (u32 input = 0; input < inputCount; ++input)
+		{
+			const std::string_view name = mapping.InputName(input);
+			const u32 element = FindInputElement(importer, node.m_Element, name);
+
+			if (element == NONE)
 			{
-				// A slot past the last one is said, not clamped quietly.
-				if (namedSlot >= TEXTURE_SLOT_LIMIT)
-				{
-					Warn
-					(
-						importer,
-						Label(importer, node) + ": file '" + std::string(file) +
-							"' names a texture slot past the last one (" +
-							std::to_string(TEXTURE_SLOT_LIMIT - 1) + "): slot " +
-							std::to_string(TEXTURE_SLOT_LIMIT - 1) + " is used"
-					);
-				}
-
-				return std::min(namedSlot, TEXTURE_SLOT_LIMIT - 1);
+				missing += (missing.empty() ? "" : ", ") + std::string(name);
+				continue;
 			}
 
-			if (file.empty())
-			{
-				// No image to bind: the node needs a slot, but must not take one away from a file that has a name.
-				Warn(importer, Label(importer, node) + ": no file name, it reads texture slot 0");
+			Apply
+			(
+				importer,
+				node.m_Description,
+				input,
+				ReadInputFromElement(importer, node, element, name, 0),
+				Label(importer, node)
+			);
+		}
 
-				return 0;
+		if (!missing.empty())
+		{
+			importer.m_Report.Add
+			(
+				Severity::INFO,
+				Label(importer, node) + ": no value for " + missing +
+					" in the file, PrismLab's default is used"
+			);
+		}
+	}
+
+	// True when `value` is the grey `grey` in all three components.
+	bool IsGrey(const Vec4& value, f32 grey)
+	{
+		return std::fabs(value.x - grey) < VALUE_TOLERANCE &&
+			std::fabs(value.y - grey) < VALUE_TOLERANCE &&
+			std::fabs(value.z - grey) < VALUE_TOLERANCE;
+	}
+
+	// True when input `name` of the node has a value or a connection of any sort.
+	bool IsInputSet(Importer& importer, const Node& node, std::string_view name)
+	{
+		const u32 input = FindInputElement(importer, node.m_Element, name);
+
+		if (input == NONE)
+		{
+			return false;
+		}
+
+		const Element& element = ElementOf(importer, input);
+
+		return FindAttribute(element, "value") || FindAttribute(element, "nodename") ||
+			FindAttribute(element, "nodegraph") || FindAttribute(element, "interfacename");
+	}
+
+	// A checkerboard without a texcoord reads UV set 0 in MaterialX (defaultgeomprop UV0). PrismLab's CheckerTexture has
+	// the constant (0, 0) as its default, so a TextureCoordinate node is added and linked.
+	void LinkDefaultTexcoord(Importer& importer, u32 toNode, u32 input, const std::string& label)
+	{
+		const u32 texcoordType = FindKindByForm(importer.m_Catalogue, Form::TEXCOORD);
+
+		if (texcoordType == INVALID_TYPE)
+		{
+			Warn
+			(
+				importer,
+				label +
+					": no texcoord, and the catalogue has no texture coordinate node to read UV set 0"
+			);
+
+			return;
+		}
+
+		const u32 texcoord = AddDescriptionNode(importer, texcoordType, {}, false);
+		AddLinkDescription(importer, texcoord, 0, toNode, input);
+		importer.m_Report.Add
+		(
+			Severity::INFO,
+			label +
+				": no texcoord in the file, a TextureCoordinate node was added (MaterialX reads UV set 0)"
+		);
+	}
+
+	void ImportChecker(Importer& importer, const Node& node)
+	{
+		const KindMapping mapping = MappingOfNode(importer, node);
+		const std::string label = Label(importer, node);
+
+		if (IsInputSet(importer, node, mapping.InputName(0)))
+		{
+			Apply
+			(
+				importer,
+				node.m_Description,
+				0,
+				ReadInput(importer, node, mapping.InputName(0)),
+				label
+			);
+		}
+		else
+		{
+			LinkDefaultTexcoord(importer, node.m_Description, 0, label);
+		}
+
+		const Source tiling = ReadInput(importer, node, mapping.InputName(1));
+
+		if (tiling.m_Type == Source::Kind::VALUE && tiling.m_Count == 2)
+		{
+			if (std::fabs(tiling.m_Value.x - tiling.m_Value.y) > VALUE_TOLERANCE)
+			{
+				Warn
+				(
+					importer,
+					label +
+						": uvtiling has different u and v tiling, PrismLab's checker has one scale (u used)"
+				);
 			}
 
-			const std::string key(file);
+			Apply(importer, node.m_Description, 1, ValueSource(tiling.m_Value.x), label);
+		}
+		else
+		{
+			Apply(importer, node.m_Description, 1, tiling, label);
+		}
 
-			if (const u32* found = importer.m_TextureSlots.Find(key))
+		// Absent colours are MaterialX's own defaults (white and black), which are not PrismLab's either.
+		const Source first = ReadInput(importer, node, "color1");
+		const Source second = ReadInput(importer, node, "color2");
+		const bool isFixedColors = first.m_Type == Source::Kind::VALUE &&
+			second.m_Type == Source::Kind::VALUE && IsGrey(first.m_Value, CHECKER_LIGHT) &&
+			IsGrey(second.m_Value, CHECKER_DARK);
+
+		if (!isFixedColors)
+		{
+			Warn
+			(
+				importer,
+				label +
+					": color1 and color2 (1 and 0 when absent) are not PrismLab's fixed 0.8 / 0.2 grey: "
+					"the checker colours are ignored"
+			);
+		}
+
+		const Source offset = ReadInput(importer, node, "uvoffset");
+
+		if (offset.m_Type != Source::Kind::NONE &&
+			!(offset.m_Type == Source::Kind::VALUE &&
+			  std::fabs(offset.m_Value.x) + std::fabs(offset.m_Value.y) < VALUE_TOLERANCE))
+		{
+			Warn(importer, label + ": uvoffset is not supported and is ignored");
+		}
+	}
+
+	// True when `file` is "prismlab-slot-<n>...": `slot` receives n (every digit counts; a value past the last slot stays
+	// past it).
+	bool ParseNamedSlot(std::string_view file, u32& slot)
+	{
+		const std::string_view prefix = TEXTURE_FILE_PREFIX;
+
+		if (file.substr(0, prefix.size()) != prefix || file.size() <= prefix.size() ||
+			file[prefix.size()] < '0' || file[prefix.size()] > '9')
+		{
+			return false;
+		}
+
+		slot = 0;
+
+		for (size_t at = prefix.size();
+			 at < file.size() && file[at] >= '0' && file[at] <= '9' && slot < TEXTURE_SLOT_LIMIT;
+			 ++at)
+		{
+			slot = slot * 10 + static_cast<u32>(file[at] - '0');
+		}
+
+		return true;
+	}
+
+	// The text of an image node's `file` input ("" when it has none).
+	std::string_view FileOfImage(Importer& importer, const Node& node)
+	{
+		const u32 element = FindInputElement(importer, node.m_Element, "file");
+
+		return element == NONE ? std::string_view()
+							   : AttributeOr(ElementOf(importer, element), "value");
+	}
+
+	// Marks the slots that "prismlab-slot-<n>" files of the imported images name, before any foreign file name gets a
+	// slot, so that a foreign name never takes one of them whatever the order of the images in the file.
+	void ReserveNamedTextureSlots(Importer& importer)
+	{
+		for (const Node& node : importer.m_Nodes)
+		{
+			if (node.m_Description == NONE || node.m_Role != Role::MAPPED ||
+				MappingOfNode(importer, node).m_Form != Form::IMAGE)
 			{
-				return *found;
+				continue;
 			}
 
 			u32 slot = 0;
 
-			while (slot < TEXTURE_SLOT_LIMIT && importer.m_IsSlotTaken[slot])
+			if (ParseNamedSlot(FileOfImage(importer, node), slot))
 			{
-				++slot;
+				importer.m_IsSlotTaken[std::min(slot, TEXTURE_SLOT_LIMIT - 1)] = 1;
 			}
+		}
+	}
 
-			if (slot == TEXTURE_SLOT_LIMIT)
+	u32 TextureSlotOf(Importer& importer, const Node& node, std::string_view file)
+	{
+		u32 namedSlot = 0;
+
+		if (ParseNamedSlot(file, namedSlot))
+		{
+			// A slot past the last one is said, not clamped quietly.
+			if (namedSlot >= TEXTURE_SLOT_LIMIT)
 			{
-				slot = TEXTURE_SLOT_LIMIT - 1;
 				Warn
 				(
 					importer,
-					Label(importer, node) + ": file '" + key +
-						"' finds no free texture slot (PrismLab has " +
-						std::to_string(TEXTURE_SLOT_LIMIT) + "): it shares slot " +
-						std::to_string(slot)
+					Label(importer, node) + ": file '" + std::string(file) +
+						"' names a texture slot past the last one (" +
+						std::to_string(TEXTURE_SLOT_LIMIT - 1) + "): slot " +
+						std::to_string(TEXTURE_SLOT_LIMIT - 1) + " is used"
 				);
+			}
+
+			return std::min(namedSlot, TEXTURE_SLOT_LIMIT - 1);
+		}
+
+		if (file.empty())
+		{
+			// No image to bind: the node needs a slot, but must not take one away from a file that has a name.
+			Warn(importer, Label(importer, node) + ": no file name, it reads texture slot 0");
+
+			return 0;
+		}
+
+		const std::string key(file);
+
+		if (const u32* found = importer.m_TextureSlots.Find(key))
+		{
+			return *found;
+		}
+
+		u32 slot = 0;
+
+		while (slot < TEXTURE_SLOT_LIMIT && importer.m_IsSlotTaken[slot])
+		{
+			++slot;
+		}
+
+		if (slot == TEXTURE_SLOT_LIMIT)
+		{
+			slot = TEXTURE_SLOT_LIMIT - 1;
+			Warn
+			(
+				importer,
+				Label(importer, node) + ": file '" + key +
+					"' finds no free texture slot (PrismLab has " +
+					std::to_string(TEXTURE_SLOT_LIMIT) + "): it shares slot " + std::to_string(slot)
+			);
+		}
+		else
+		{
+			importer.m_IsSlotTaken[slot] = 1;
+			importer.m_Report.Add
+			(
+				Severity::INFO,
+				Label(importer, node) + ": file '" + key + "' uses texture slot " +
+					std::to_string(slot) + "; bind the image to that slot in the renderer"
+			);
+		}
+
+		importer.m_TextureSlots.FindOrInsert(key) = slot;
+
+		return slot;
+	}
+
+	void ImportImage(Importer& importer, const Node& node)
+	{
+		const std::string label = Label(importer, node);
+		const u32 slot = TextureSlotOf(importer, node, FileOfImage(importer, node));
+		Apply(importer, node.m_Description, 2, ValueSource(static_cast<f32>(slot)), label);
+		const u32 texcoord =
+			FindInputElement(importer, node.m_Element, MappingOfNode(importer, node).InputName(0));
+
+		if (texcoord != NONE)
+		{
+			std::string outputName;
+			const u32 sourceIndex = ResolveConnection(importer, node, texcoord, outputName);
+
+			if (sourceIndex != NONE && importer.m_Nodes[sourceIndex].m_Role == Role::UV_SCALE)
+			{
+				const Node& scale = importer.m_Nodes[sourceIndex];
+				Apply(importer, node.m_Description, 0, ReadInput(importer, scale, "in1"), label);
+
+				Apply(importer, node.m_Description, 1, ReadInput(importer, scale, "in2"), label);
 			}
 			else
 			{
-				importer.m_IsSlotTaken[slot] = 1;
+				Apply
+				(
+					importer,
+					node.m_Description,
+					0,
+					ReadInputFromElement
+					(
+						importer,
+						node,
+						texcoord,
+						MappingOfNode(importer, node).InputName(0),
+						0
+					),
+					label
+				);
+			}
+		}
+
+		for (const char* mode : { "uaddressmode", "vaddressmode" })
+		{
+			const u32 element = FindInputElement(importer, node.m_Element, mode);
+			const std::string_view value = element == NONE
+				? std::string_view()
+				: AttributeOr(ElementOf(importer, element), "value");
+
+			if (!value.empty() && value != "periodic")
+			{
+				Warn
+				(
+					importer,
+					label + ": " + mode + " '" + std::string(value) +
+						"' is not supported, PrismLab's textures repeat"
+				);
+			}
+		}
+
+		const u32 filter = FindInputElement(importer, node.m_Element, "filtertype");
+		const std::string_view filterValue =
+			filter == NONE
+			? std::string_view()
+			: AttributeOr(ElementOf(importer, filter), "value");
+
+		if (!filterValue.empty() && filterValue != "linear")
+		{
+			Warn
+			(
+				importer,
+				label + ": filtertype '" + std::string(filterValue) +
+					"' is not supported, PrismLab's textures are bilinear"
+			);
+		}
+	}
+
+	// color * weight as a Source: folded when both are values or the weight is 0 or 1, else a MultiplyColor node.
+	Source Weighted(
+		Importer& importer,
+		const Source& color,
+		const Source& weight,
+		const std::string& label
+	)
+	{
+		if (weight.m_Type == Source::Kind::VALUE &&
+			std::fabs(weight.m_Value.x - 1.0f) < VALUE_TOLERANCE)
+		{
+			return color;
+		}
+
+		if (weight.m_Type == Source::Kind::VALUE &&
+			std::fabs(weight.m_Value.x) < VALUE_TOLERANCE)
+		{
+			return ValueSource(0.0f, 0.0f, 0.0f, 3);
+		}
+
+		if (color.m_Type == Source::Kind::VALUE && weight.m_Type == Source::Kind::VALUE)
+		{
+			Vec4 base;
+
+			if (!FitValue(color, SocketType::COLOR, base))
+			{
+				return color; // not a colour: Apply says so and leaves the input at its default
+			}
+
+			const f32 factor = weight.m_Value.x;
+
+			return ValueSource(base.x * factor, base.y * factor, base.z * factor, 3);
+		}
+
+		if (importer.m_MultiplyColorKind == INVALID_TYPE)
+		{
+			Warn
+			(
+				importer,
+				label + ": weight input ignored (the catalogue has no MultiplyColor node)"
+			);
+
+			return color;
+		}
+
+		const u32 multiply = AddDescriptionNode(importer, importer.m_MultiplyColorKind, {}, false);
+
+		Apply(importer, multiply, 0, color, label);
+		Apply(importer, multiply, 1, weight, label);
+		Source result;
+		result.m_Type = Source::Kind::LINK;
+		result.m_Node = multiply;
+
+		return result;
+	}
+
+	// An opacity read as a colour (standard_surface): equal channels become the float, unequal ones their mean with a warning.
+	Source OpacityFromColor(Importer& importer, const Source& colorSource, const std::string& label)
+	{
+		if (colorSource.m_Type != Source::Kind::VALUE || colorSource.m_Count != 3)
+		{
+			return colorSource;
+		}
+
+		const Vec4& v = colorSource.m_Value;
+
+		if (std::fabs(v.x - v.y) > VALUE_TOLERANCE || std::fabs(v.x - v.z) > VALUE_TOLERANCE)
+		{
+			Warn(importer, label + ": coloured opacity has different channels, their mean is used");
+		}
+
+		return ValueSource((v.x + v.y + v.z) / 3.0f);
+	}
+
+	Source OrDefault(const Source& source, const Source& fallback)
+	{
+		return source.m_Type == Source::Kind::NONE ? fallback : source;
+	}
+
+	// The opacity gltf_pbr makes of `alpha`, following its node graph: OPAQUE ignores it, MASK compares it with the
+	// cutoff, BLEND takes it as it is. PrismLab has no cutoff, so a mask that cannot be decided here keeps alpha.
+	Source GltfOpacity(
+		Importer& importer,
+		const Source& alpha,
+		const Source& mode,
+		const Source& cutoff,
+		const std::string& label
+	)
+	{
+		const bool isModeKnown = mode.m_Type == Source::Kind::VALUE;
+
+		if (isModeKnown && std::fabs(mode.m_Value.x - GLTF_ALPHA_OPAQUE) < VALUE_TOLERANCE)
+		{
+			const bool isOne = alpha.m_Type == Source::Kind::VALUE &&
+				std::fabs(alpha.m_Value.x - 1.0f) < VALUE_TOLERANCE;
+
+			if (!isOne)
+			{
 				importer.m_Report.Add
 				(
 					Severity::INFO,
-					Label(importer, node) + ": file '" + key + "' uses texture slot " +
-						std::to_string(slot) + "; bind the image to that slot in the renderer"
+					label + ": alpha is ignored, alpha_mode is OPAQUE (the default of gltf_pbr)"
 				);
 			}
 
-			importer.m_TextureSlots.FindOrInsert(key) = slot;
-
-			return slot;
+			return ValueSource(1.0f);
 		}
 
-		void ImportImage(Importer& importer, const Node& node)
+		if (isModeKnown && std::fabs(mode.m_Value.x - GLTF_ALPHA_MASK) < VALUE_TOLERANCE)
 		{
-			const std::string label = Label(importer, node);
-			const u32 slot = TextureSlotOf(importer, node, FileOfImage(importer, node));
-			Apply(importer, node.m_Description, 2, ValueSource(static_cast<f32>(slot)), label);
-			const u32 texcoord = FindInputElement
+			if (alpha.m_Type == Source::Kind::VALUE && cutoff.m_Type == Source::Kind::VALUE)
+			{
+				return ValueSource(alpha.m_Value.x >= cutoff.m_Value.x ? 1.0f : 0.0f);
+			}
+
+			Warn
 			(
 				importer,
-				node.m_Element,
-				MappingOfNode(importer, node).InputName(0)
+				label +
+					": alpha_mode MASK has no equivalent for a linked alpha, alpha is the opacity"
+			);
+		}
+		else if (!isModeKnown)
+		{
+			Warn(importer, label + ": alpha_mode is not a constant, alpha is the opacity");
+		}
+
+		return alpha;
+	}
+
+	// Our inputs: base_color, base_metalness, specular_roughness, specular_ior, emission_color, geometry_normal, geometry_opacity.
+	struct Plan
+	{
+		const char* m_Color;
+		Vec4 m_ColorDefault;
+		const char* m_ColorWeight; // multiplies the colour (nullptr = none)
+		f32 m_ColorWeightDefault;
+		const char* m_Metalness;
+		f32 m_MetalnessDefault;
+		const char* m_Roughness;
+		f32 m_RoughnessDefault;
+		const char* m_Ior;
+		f32 m_IorDefault;
+		const char* m_Emission;
+		Vec4 m_EmissionDefault;
+		const char* m_EmissionWeight;
+		f32 m_EmissionWeightDefault;
+		const char* m_Normal;
+		const char* m_Opacity;
+		bool m_IsOpacityColor;
+	};
+
+	void ImportSurface(Importer& importer, const Node& node)
+	{
+		const std::string label = Label(importer, node);
+		const u32 target = node.m_Description;
+		static const Plan PLANS[] =
+		{
+			{ .m_Color = "base_color",
+			  .m_ColorDefault =
+			  {
+			      .x = 0.8f,
+			      .y = 0.8f,
+			      .z = 0.8f,
+			      .w = 0,
+			  },
+			  .m_ColorWeight = "base_weight",
+			  .m_ColorWeightDefault = 1.0f,
+			  .m_Metalness = "base_metalness",
+			  .m_MetalnessDefault = 0.0f,
+			  .m_Roughness = "specular_roughness",
+			  .m_RoughnessDefault = 0.3f,
+			  .m_Ior = "specular_ior",
+			  .m_IorDefault = 1.5f,
+			  .m_Emission = "emission_color",
+			  .m_EmissionDefault =
+			  {
+			      .x = 1,
+			      .y = 1,
+			      .z = 1,
+			      .w = 0,
+			  },
+			  .m_EmissionWeight = "emission_luminance",
+			  .m_EmissionWeightDefault = 0.0f,
+			  .m_Normal = "geometry_normal",
+			  .m_Opacity = "geometry_opacity",
+			  .m_IsOpacityColor = false },
+			{ .m_Color = "base_color",
+			  .m_ColorDefault =
+			  {
+			      .x = 0.8f,
+			      .y = 0.8f,
+			      .z = 0.8f,
+			      .w = 0,
+			  },
+			  .m_ColorWeight = "base",
+			  .m_ColorWeightDefault = 1.0f,
+			  .m_Metalness = "metalness",
+			  .m_MetalnessDefault = 0.0f,
+			  .m_Roughness = "specular_roughness",
+			  .m_RoughnessDefault = 0.2f,
+			  .m_Ior = "specular_IOR",
+			  .m_IorDefault = 1.5f,
+			  .m_Emission = "emission_color",
+			  .m_EmissionDefault =
+			  {
+			      .x = 1,
+			      .y = 1,
+			      .z = 1,
+			      .w = 0,
+			  },
+			  .m_EmissionWeight = "emission",
+			  .m_EmissionWeightDefault = 0.0f,
+			  .m_Normal = "normal",
+			  .m_Opacity = "opacity",
+			  .m_IsOpacityColor = true },
+			{ .m_Color = "base_color",
+			  .m_ColorDefault =
+			  {
+			      .x = 1,
+			      .y = 1,
+			      .z = 1,
+			      .w = 0,
+			  },
+			  .m_ColorWeight = nullptr,
+			  .m_ColorWeightDefault = 1.0f,
+			  .m_Metalness = "metallic",
+			  .m_MetalnessDefault = 1.0f,
+			  .m_Roughness = "roughness",
+			  .m_RoughnessDefault = 1.0f,
+			  .m_Ior = "ior",
+			  .m_IorDefault = 1.5f,
+			  .m_Emission = "emissive",
+			  .m_EmissionDefault =
+			  {
+			      .x = 0,
+			      .y = 0,
+			      .z = 0,
+			      .w = 0,
+			  },
+			  .m_EmissionWeight = "emissive_strength",
+			  .m_EmissionWeightDefault = 1.0f,
+			  .m_Normal = "normal",
+			  .m_Opacity = "alpha",
+			  .m_IsOpacityColor = false },
+		};
+
+		Plan plan = PLANS[static_cast<u32>(node.m_Variant)];
+
+		if (node.m_Variant == SurfaceVariant::OPEN_PBR)
+		{
+			// The surface kind's own input names come from the catalogue (`mtlx_inputs`), not from this table.
+			const KindMapping mapping = MappingOfNode(importer, node);
+			plan.m_Color = mapping.InputName(0);
+			plan.m_Metalness = mapping.InputName(1);
+			plan.m_Roughness = mapping.InputName(2);
+			plan.m_Ior = mapping.InputName(3);
+			plan.m_Emission = mapping.InputName(4);
+			plan.m_Normal = mapping.InputName(5);
+			plan.m_Opacity = mapping.InputName(6);
+		}
+
+		std::vector<std::string> used;
+		auto read = [&](const char* name, const Source& fallback)
+		{
+			used.push_back(name);
+
+			return OrDefault(ReadInput(importer, node, name), fallback);
+		};
+
+		auto colorDefault = [](const Vec4& value)
+		{
+			return ValueSource(value.x, value.y, value.z, 3);
+		};
+
+		Source baseColor = read(plan.m_Color, colorDefault(plan.m_ColorDefault));
+
+		if (plan.m_ColorWeight)
+		{
+			baseColor = Weighted
+			(
+				importer,
+				baseColor,
+				read(plan.m_ColorWeight, ValueSource(plan.m_ColorWeightDefault)),
+				label
+			);
+		}
+
+		Apply(importer, target, 0, baseColor, label);
+		Apply
+		(
+			importer,
+			target,
+			1,
+			read(plan.m_Metalness, ValueSource(plan.m_MetalnessDefault)),
+			label
+		);
+
+		Apply
+		(
+			importer,
+			target,
+			2,
+			read(plan.m_Roughness, ValueSource(plan.m_RoughnessDefault)),
+			label
+		);
+
+		Apply(importer, target, 3, read(plan.m_Ior, ValueSource(plan.m_IorDefault)), label);
+		const Source emission = read(plan.m_Emission, colorDefault(plan.m_EmissionDefault));
+		Apply
+		(
+			importer,
+			target,
+			4,
+			Weighted
+			(
+				importer,
+				emission,
+				read(plan.m_EmissionWeight, ValueSource(plan.m_EmissionWeightDefault)),
+				label
+			),
+			label
+		);
+
+		Apply(importer, target, 5, read(plan.m_Normal, Source{}), label);
+		Source opacity = read
+		(
+			plan.m_Opacity,
+			plan.m_IsOpacityColor ? colorDefault({
+										.x = 1,
+										.y = 1,
+										.z = 1,
+										.w = 0,
+									})
+								  : ValueSource(1.0f)
+		);
+
+		if (node.m_Variant == SurfaceVariant::GLTF)
+		{
+			const Source mode = read("alpha_mode", ValueSource(GLTF_ALPHA_OPAQUE));
+			const Source cutoff = read("alpha_cutoff", ValueSource(GLTF_ALPHA_CUTOFF));
+			opacity = GltfOpacity(importer, opacity, mode, cutoff, label);
+		}
+
+		Apply
+		(
+			importer,
+			target,
+			6,
+			plan.m_IsOpacityColor ? OpacityFromColor(importer, opacity, label) : opacity,
+			label
+		);
+
+		// Inputs of the shader that PrismLab's subset does not have: reported unless they are switched off.
+		for (const u32 child : ElementOf(importer, node.m_Element).m_Children)
+		{
+			const Element& input = ElementOf(importer, child);
+			const std::string& name = input.m_Name;
+
+			if (input.m_Category != "input" ||
+				std::find(used.begin(), used.end(), name) != used.end())
+			{
+				continue;
+			}
+
+			const std::string_view value = AttributeOr(input, "value");
+			const bool isConnected =
+				FindAttribute(input, "nodename") || FindAttribute(input, "nodegraph");
+
+			const bool isOff = !isConnected && name.size() > 7 &&
+				name.compare(name.size() - 7, 7, "_weight") == 0 &&
+				(value == "0" || value == "0.0");
+
+			if (!isOff && (isConnected || !value.empty()))
+			{
+				Warn
+				(
+					importer,
+					label + ": input '" + name +
+						"' is not part of PrismLab's OpenPBR subset and is ignored"
+				);
+			}
+		}
+	}
+
+	// PrismLab's geometric vectors are in world space. A `normal` without a `space` input is in object space in MaterialX
+	// (stdlib_defs.mtlx), a `viewdirection` in world space.
+	void WarnUnsupportedSpace(Importer& importer, const Node& node)
+	{
+		const u32 space = FindInputElement(importer, node.m_Element, "space");
+		const std::string_view value =
+			space == NONE
+			? std::string_view()
+			: AttributeOr(ElementOf(importer, space), "value");
+
+		if (value.empty() && node.m_Category == "normal")
+		{
+			Warn
+			(
+				importer,
+				Label(importer, node) +
+					": no space input, MaterialX's default 'object' is not supported, the world space vector is used"
+			);
+		}
+		else if (!value.empty() && value != "world")
+		{
+			Warn
+			(
+				importer,
+				Label(importer, node) + ": space '" + std::string(value) +
+					"' is not supported, the world space vector is used"
+			);
+		}
+	}
+
+	void ImportNodeLinks(Importer& importer, const Node& node)
+	{
+		const KindMapping mapping = MappingOfNode(importer, node);
+		const std::string label = Label(importer, node);
+
+		if (node.m_Role == Role::SURFACE)
+		{
+			ImportSurface(importer, node);
+
+			return;
+		}
+
+		if (node.m_Role == Role::MATERIAL)
+		{
+			Apply
+			(
+				importer,
+				node.m_Description,
+				0,
+				ReadInput(importer, node, mapping.InputName(0)),
+				label
 			);
 
-			if (texcoord != NONE)
-			{
-				std::string outputName;
-				const u32 sourceIndex = ResolveConnection(importer, node, texcoord, outputName);
+			return;
+		}
 
-				if (sourceIndex != NONE && importer.m_Nodes[sourceIndex].m_Role == Role::UV_SCALE)
-				{
-					const Node& scale = importer.m_Nodes[sourceIndex];
-					Apply
-					(
-						importer,
-						node.m_Description,
-						0,
-						ReadInput(importer, scale, "in1"),
-						label
-					);
+		const Form form = mapping.m_Form;
 
-					Apply
-					(
-						importer,
-						node.m_Description,
-						1,
-						ReadInput(importer, scale, "in2"),
-						label
-					);
-				}
-				else
-				{
-					Apply
-					(
-						importer,
-						node.m_Description,
-						0,
-						ReadInputFromElement
-						(
-							importer,
-							node,
-							texcoord,
-							MappingOfNode(importer, node).InputName(0),
-							0
-						),
-						label
-					);
-				}
-			}
+		switch (form)
+		{
+		case Form::CONSTANT:
+			Apply
+			(
+				importer,
+				node.m_Description,
+				0,
+				ReadInput(importer, node, mapping.InputName(0)),
+				label
+			);
 
-			for (const char* mode : { "uaddressmode", "vaddressmode" })
-			{
-				const u32 element = FindInputElement(importer, node.m_Element, mode);
-				const std::string_view value = element == NONE
-					? std::string_view()
-					: AttributeOr(ElementOf(importer, element), "value");
+			break;
+		case Form::TEXCOORD:
+		{
+			const u32 index = FindInputElement(importer, node.m_Element, "index");
 
-				if (!value.empty() && value != "periodic")
-				{
-					Warn
-					(
-						importer,
-						label + ": " + mode + " '" + std::string(value) +
-							"' is not supported, PrismLab's textures repeat"
-					);
-				}
-			}
-
-			const u32 filter = FindInputElement(importer, node.m_Element, "filtertype");
-			const std::string_view filterValue = filter == NONE
-				? std::string_view()
-				: AttributeOr(ElementOf(importer, filter), "value");
-
-			if (!filterValue.empty() && filterValue != "linear")
+			if (index != NONE && AttributeOr(ElementOf(importer, index), "value") != "0")
 			{
 				Warn
 				(
 					importer,
-					label + ": filtertype '" + std::string(filterValue) +
-						"' is not supported, PrismLab's textures are bilinear"
-				);
-			}
-		}
-
-		// color * weight as a Source: folded when both are values or the weight is 0 or 1, else a MultiplyColor node.
-		Source Weighted(
-			Importer& importer,
-			const Source& color,
-			const Source& weight,
-			const std::string& label
-		)
-		{
-			if (weight.m_Type == Source::Kind::VALUE &&
-				std::fabs(weight.m_Value.x - 1.0f) < VALUE_TOLERANCE)
-			{
-				return color;
-			}
-
-			if (weight.m_Type == Source::Kind::VALUE &&
-				std::fabs(weight.m_Value.x) < VALUE_TOLERANCE)
-			{
-				return ValueSource(0.0f, 0.0f, 0.0f, 3);
-			}
-
-			if (color.m_Type == Source::Kind::VALUE && weight.m_Type == Source::Kind::VALUE)
-			{
-				Vec4 base;
-
-				if (!FitValue(color, SocketType::COLOR, base))
-				{
-					return color; // not a colour: Apply says so and leaves the input at its default
-				}
-
-				const f32 factor = weight.m_Value.x;
-
-				return ValueSource(base.x * factor, base.y * factor, base.z * factor, 3);
-			}
-
-			if (importer.m_MultiplyColorKind == INVALID_TYPE)
-			{
-				Warn
-				(
-					importer,
-					label + ": weight input ignored (the catalogue has no MultiplyColor node)"
-				);
-
-				return color;
-			}
-
-			const u32 multiply =
-				AddDescriptionNode(importer, importer.m_MultiplyColorKind, {}, false);
-
-			Apply(importer, multiply, 0, color, label);
-			Apply(importer, multiply, 1, weight, label);
-			Source result;
-			result.m_Type = Source::Kind::LINK;
-			result.m_Node = multiply;
-
-			return result;
-		}
-
-		// An opacity read as a colour (standard_surface): equal channels become the float, unequal ones their mean with a warning.
-		Source OpacityFromColor(
-			Importer& importer,
-			const Source& colorSource,
-			const std::string& label
-		)
-		{
-			if (colorSource.m_Type != Source::Kind::VALUE || colorSource.m_Count != 3)
-			{
-				return colorSource;
-			}
-
-			const Vec4& v = colorSource.m_Value;
-
-			if (std::fabs(v.x - v.y) > VALUE_TOLERANCE || std::fabs(v.x - v.z) > VALUE_TOLERANCE)
-			{
-				Warn
-				(
-					importer,
-					label + ": coloured opacity has different channels, their mean is used"
+					label + ": only UV set 0 is available, index " +
+						std::string(AttributeOr(ElementOf(importer, index), "value")) +
+						" reads set 0"
 				);
 			}
 
-			return ValueSource((v.x + v.y + v.z) / 3.0f);
+			break;
 		}
-
-		Source OrDefault(const Source& source, const Source& fallback)
+		case Form::GEOMETRY: WarnUnsupportedSpace(importer, node); break;
+		case Form::DIRECT:
+		case Form::SEPARATE: ImportDirect(importer, node); break;
+		case Form::CLAMP:
 		{
-			return source.m_Type == Source::Kind::NONE ? fallback : source;
-		}
+			Apply
+			(
+				importer,
+				node.m_Description,
+				0,
+				ReadInput(importer, node, mapping.InputName(0)),
+				label
+			);
 
-		// The opacity gltf_pbr makes of `alpha`, following its node graph: OPAQUE ignores it, MASK compares it with the
-		// cutoff, BLEND takes it as it is. PrismLab has no cutoff, so a mask that cannot be decided here keeps alpha.
-		Source GltfOpacity(
-			Importer& importer,
-			const Source& alpha,
-			const Source& mode,
-			const Source& cutoff,
-			const std::string& label
-		)
-		{
-			const bool isModeKnown = mode.m_Type == Source::Kind::VALUE;
+			const Source low = ReadInput(importer, node, "low");
+			const Source high = ReadInput(importer, node, "high");
+			const bool isUnit = low.m_Type == Source::Kind::VALUE &&
+				high.m_Type == Source::Kind::VALUE &&
+				std::fabs(low.m_Value.x) < VALUE_TOLERANCE &&
+				std::fabs(high.m_Value.x - 1.0f) < VALUE_TOLERANCE;
 
-			if (isModeKnown && std::fabs(mode.m_Value.x - GLTF_ALPHA_OPAQUE) < VALUE_TOLERANCE)
+			if (!isUnit &&
+				(low.m_Type != Source::Kind::NONE || high.m_Type != Source::Kind::NONE))
 			{
-				const bool isOne = alpha.m_Type == Source::Kind::VALUE &&
-					std::fabs(alpha.m_Value.x - 1.0f) < VALUE_TOLERANCE;
-
-				if (!isOne)
-				{
-					importer.m_Report.Add
-					(
-						Severity::INFO,
-						label + ": alpha is ignored, alpha_mode is OPAQUE (the default of gltf_pbr)"
-					);
-				}
-
-				return ValueSource(1.0f);
-			}
-
-			if (isModeKnown && std::fabs(mode.m_Value.x - GLTF_ALPHA_MASK) < VALUE_TOLERANCE)
-			{
-				if (alpha.m_Type == Source::Kind::VALUE && cutoff.m_Type == Source::Kind::VALUE)
-				{
-					return ValueSource(alpha.m_Value.x >= cutoff.m_Value.x ? 1.0f : 0.0f);
-				}
-
 				Warn
 				(
 					importer,
 					label +
-						": alpha_mode MASK has no equivalent for a linked alpha, alpha is the opacity"
+						": PrismLab's Clamp only clamps to [0, 1], the low and high inputs are ignored"
 				);
 			}
-			else if (!isModeKnown)
-			{
-				Warn(importer, label + ": alpha_mode is not a constant, alpha is the opacity");
-			}
 
-			return alpha;
+			break;
 		}
-
-		// Our inputs: base_color, base_metalness, specular_roughness, specular_ior, emission_color, geometry_normal, geometry_opacity.
-		struct Plan
-		{
-			const char* m_Color;
-			Vec4 m_ColorDefault;
-			const char* m_ColorWeight; // multiplies the colour (nullptr = none)
-			f32 m_ColorWeightDefault;
-			const char* m_Metalness;
-			f32 m_MetalnessDefault;
-			const char* m_Roughness;
-			f32 m_RoughnessDefault;
-			const char* m_Ior;
-			f32 m_IorDefault;
-			const char* m_Emission;
-			Vec4 m_EmissionDefault;
-			const char* m_EmissionWeight;
-			f32 m_EmissionWeightDefault;
-			const char* m_Normal;
-			const char* m_Opacity;
-			bool m_IsOpacityColor;
-		};
-
-		void ImportSurface(Importer& importer, const Node& node)
-		{
-			const std::string label = Label(importer, node);
-			const u32 target = node.m_Description;
-			static const Plan PLANS[] =
-			{
-				{ .m_Color = "base_color",
-				  .m_ColorDefault =
-				  {
-				      .x = 0.8f,
-				      .y = 0.8f,
-				      .z = 0.8f,
-				      .w = 0,
-				  },
-				  .m_ColorWeight = "base_weight",
-				  .m_ColorWeightDefault = 1.0f,
-				  .m_Metalness = "base_metalness",
-				  .m_MetalnessDefault = 0.0f,
-				  .m_Roughness = "specular_roughness",
-				  .m_RoughnessDefault = 0.3f,
-				  .m_Ior = "specular_ior",
-				  .m_IorDefault = 1.5f,
-				  .m_Emission = "emission_color",
-				  .m_EmissionDefault =
-				  {
-				      .x = 1,
-				      .y = 1,
-				      .z = 1,
-				      .w = 0,
-				  },
-				  .m_EmissionWeight = "emission_luminance",
-				  .m_EmissionWeightDefault = 0.0f,
-				  .m_Normal = "geometry_normal",
-				  .m_Opacity = "geometry_opacity",
-				  .m_IsOpacityColor = false },
-				{ .m_Color = "base_color",
-				  .m_ColorDefault =
-				  {
-				      .x = 0.8f,
-				      .y = 0.8f,
-				      .z = 0.8f,
-				      .w = 0,
-				  },
-				  .m_ColorWeight = "base",
-				  .m_ColorWeightDefault = 1.0f,
-				  .m_Metalness = "metalness",
-				  .m_MetalnessDefault = 0.0f,
-				  .m_Roughness = "specular_roughness",
-				  .m_RoughnessDefault = 0.2f,
-				  .m_Ior = "specular_IOR",
-				  .m_IorDefault = 1.5f,
-				  .m_Emission = "emission_color",
-				  .m_EmissionDefault =
-				  {
-				      .x = 1,
-				      .y = 1,
-				      .z = 1,
-				      .w = 0,
-				  },
-				  .m_EmissionWeight = "emission",
-				  .m_EmissionWeightDefault = 0.0f,
-				  .m_Normal = "normal",
-				  .m_Opacity = "opacity",
-				  .m_IsOpacityColor = true },
-				{ .m_Color = "base_color",
-				  .m_ColorDefault =
-				  {
-				      .x = 1,
-				      .y = 1,
-				      .z = 1,
-				      .w = 0,
-				  },
-				  .m_ColorWeight = nullptr,
-				  .m_ColorWeightDefault = 1.0f,
-				  .m_Metalness = "metallic",
-				  .m_MetalnessDefault = 1.0f,
-				  .m_Roughness = "roughness",
-				  .m_RoughnessDefault = 1.0f,
-				  .m_Ior = "ior",
-				  .m_IorDefault = 1.5f,
-				  .m_Emission = "emissive",
-				  .m_EmissionDefault =
-				  {
-				      .x = 0,
-				      .y = 0,
-				      .z = 0,
-				      .w = 0,
-				  },
-				  .m_EmissionWeight = "emissive_strength",
-				  .m_EmissionWeightDefault = 1.0f,
-				  .m_Normal = "normal",
-				  .m_Opacity = "alpha",
-				  .m_IsOpacityColor = false },
-			};
-
-			Plan plan = PLANS[static_cast<u32>(node.m_Variant)];
-
-			if (node.m_Variant == SurfaceVariant::OPEN_PBR)
-			{
-				// The surface kind's own input names come from the catalogue (`mtlx_inputs`), not from this table.
-				const KindMapping mapping = MappingOfNode(importer, node);
-				plan.m_Color = mapping.InputName(0);
-				plan.m_Metalness = mapping.InputName(1);
-				plan.m_Roughness = mapping.InputName(2);
-				plan.m_Ior = mapping.InputName(3);
-				plan.m_Emission = mapping.InputName(4);
-				plan.m_Normal = mapping.InputName(5);
-				plan.m_Opacity = mapping.InputName(6);
-			}
-
-			std::vector<std::string> used;
-			auto read = [&](const char* name, const Source& fallback)
-			{
-				used.push_back(name);
-
-				return OrDefault(ReadInput(importer, node, name), fallback);
-			};
-
-			auto colorDefault = [](const Vec4& value)
-			{
-				return ValueSource(value.x, value.y, value.z, 3);
-			};
-
-			Source baseColor = read(plan.m_Color, colorDefault(plan.m_ColorDefault));
-
-			if (plan.m_ColorWeight)
-			{
-				baseColor = Weighted
-				(
-					importer,
-					baseColor,
-					read(plan.m_ColorWeight, ValueSource(plan.m_ColorWeightDefault)),
-					label
-				);
-			}
-
-			Apply(importer, target, 0, baseColor, label);
+		case Form::IMAGE: ImportImage(importer, node); break;
+		case Form::CHECKER: ImportChecker(importer, node); break;
+		case Form::FRESNEL:
 			Apply
 			(
 				importer,
-				target,
+				node.m_Description,
+				0,
+				ReadInput(importer, node, mapping.InputName(0)),
+				label
+			);
+
+			Apply
+			(
+				importer,
+				node.m_Description,
 				1,
-				read(plan.m_Metalness, ValueSource(plan.m_MetalnessDefault)),
+				ReadInput(importer, node, mapping.InputName(1)),
 				label
 			);
 
 			Apply
 			(
 				importer,
-				target,
+				node.m_Description,
 				2,
-				read(plan.m_Roughness, ValueSource(plan.m_RoughnessDefault)),
+				ReadInput(importer, node, mapping.InputName(2)),
 				label
 			);
 
-			Apply(importer, target, 3, read(plan.m_Ior, ValueSource(plan.m_IorDefault)), label);
-			const Source emission = read(plan.m_Emission, colorDefault(plan.m_EmissionDefault));
-			Apply
-			(
-				importer,
-				target,
-				4,
-				Weighted
-				(
-					importer,
-					emission,
-					read(plan.m_EmissionWeight, ValueSource(plan.m_EmissionWeightDefault)),
-					label
-				),
-				label
-			);
+			break;
+		case Form::SURFACE:
+		case Form::OUTPUT:
+		case Form::NONE:
+		default: break;
+		}
+	}
 
-			Apply(importer, target, 5, read(plan.m_Normal, Source{}), label);
-			Source opacity = read
-			(
-				plan.m_Opacity,
-				plan.m_IsOpacityColor ? colorDefault({
-											.x = 1,
-											.y = 1,
-											.z = 1,
-											.w = 0,
-										})
-									  : ValueSource(1.0f)
-			);
+	// ---- selection and layout ----------------------------------------------------------------------------------------
 
-			if (node.m_Variant == SurfaceVariant::GLTF)
+	// Marks the nodes reachable from `start` (through any connection) as included.
+	void IncludeReachable(Importer& importer, u32 start)
+	{
+		std::vector<u32> stack{ start };
+
+		while (!stack.empty())
+		{
+			const u32 index = stack.back();
+			stack.pop_back();
+
+			if (importer.m_Nodes[index].m_IsIncluded)
 			{
-				const Source mode = read("alpha_mode", ValueSource(GLTF_ALPHA_OPAQUE));
-				const Source cutoff = read("alpha_cutoff", ValueSource(GLTF_ALPHA_CUTOFF));
-				opacity = GltfOpacity(importer, opacity, mode, cutoff, label);
+				continue;
 			}
 
-			Apply
-			(
-				importer,
-				target,
-				6,
-				plan.m_IsOpacityColor ? OpacityFromColor(importer, opacity, label) : opacity,
-				label
-			);
+			importer.m_Nodes[index].m_IsIncluded = true;
+			const Node& node = importer.m_Nodes[index];
 
-			// Inputs of the shader that PrismLab's subset does not have: reported unless they are switched off.
 			for (const u32 child : ElementOf(importer, node.m_Element).m_Children)
 			{
-				const Element& input = ElementOf(importer, child);
-				const std::string& name = input.m_Name;
-
-				if (input.m_Category != "input" ||
-					std::find(used.begin(), used.end(), name) != used.end())
+				if (ElementOf(importer, child).m_Category != "input")
 				{
 					continue;
 				}
 
-				const std::string_view value = AttributeOr(input, "value");
-				const bool isConnected =
-					FindAttribute(input, "nodename") || FindAttribute(input, "nodegraph");
-
-				const bool isOff = !isConnected && name.size() > 7 &&
-					name.compare(name.size() - 7, 7, "_weight") == 0 &&
-					(value == "0" || value == "0.0");
-
-				if (!isOff && (isConnected || !value.empty()))
-				{
-					Warn
-					(
-						importer,
-						label + ": input '" + name +
-							"' is not part of PrismLab's OpenPBR subset and is ignored"
-					);
-				}
-			}
-		}
-
-		// PrismLab's geometric vectors are in world space. A `normal` without a `space` input is in object space in MaterialX
-		// (stdlib_defs.mtlx), a `viewdirection` in world space.
-		void WarnUnsupportedSpace(Importer& importer, const Node& node)
-		{
-			const u32 space = FindInputElement(importer, node.m_Element, "space");
-			const std::string_view value = space == NONE
-				? std::string_view()
-				: AttributeOr(ElementOf(importer, space), "value");
-
-			if (value.empty() && node.m_Category == "normal")
-			{
-				Warn
-				(
-					importer,
-					Label(importer, node) +
-						": no space input, MaterialX's default 'object' is not supported, the world space vector is used"
-				);
-			}
-			else if (!value.empty() && value != "world")
-			{
-				Warn
-				(
-					importer,
-					Label(importer, node) + ": space '" + std::string(value) +
-						"' is not supported, the world space vector is used"
-				);
-			}
-		}
-
-		void ImportNodeLinks(Importer& importer, const Node& node)
-		{
-			const KindMapping mapping = MappingOfNode(importer, node);
-			const std::string label = Label(importer, node);
-
-			if (node.m_Role == Role::SURFACE)
-			{
-				ImportSurface(importer, node);
-
-				return;
-			}
-
-			if (node.m_Role == Role::MATERIAL)
-			{
-				Apply
-				(
-					importer,
-					node.m_Description,
-					0,
-					ReadInput(importer, node, mapping.InputName(0)),
-					label
-				);
-
-				return;
-			}
-
-			const Form form = mapping.m_Form;
-
-			switch (form)
-			{
-			case Form::CONSTANT:
-				Apply
-				(
-					importer,
-					node.m_Description,
-					0,
-					ReadInput(importer, node, mapping.InputName(0)),
-					label
-				);
-
-				break;
-			case Form::TEXCOORD:
-			{
-				const u32 index = FindInputElement(importer, node.m_Element, "index");
-
-				if (index != NONE && AttributeOr(ElementOf(importer, index), "value") != "0")
-				{
-					Warn
-					(
-						importer,
-						label + ": only UV set 0 is available, index " +
-							std::string(AttributeOr(ElementOf(importer, index), "value")) +
-							" reads set 0"
-					);
-				}
-
-				break;
-			}
-			case Form::GEOMETRY: WarnUnsupportedSpace(importer, node); break;
-			case Form::DIRECT:
-			case Form::SEPARATE: ImportDirect(importer, node); break;
-			case Form::CLAMP:
-			{
-				Apply
-				(
-					importer,
-					node.m_Description,
-					0,
-					ReadInput(importer, node, mapping.InputName(0)),
-					label
-				);
-
-				const Source low = ReadInput(importer, node, "low");
-				const Source high = ReadInput(importer, node, "high");
-				const bool isUnit = low.m_Type == Source::Kind::VALUE &&
-					high.m_Type == Source::Kind::VALUE &&
-					std::fabs(low.m_Value.x) < VALUE_TOLERANCE &&
-					std::fabs(high.m_Value.x - 1.0f) < VALUE_TOLERANCE;
-
-				if (!isUnit &&
-					(low.m_Type != Source::Kind::NONE || high.m_Type != Source::Kind::NONE))
-				{
-					Warn
-					(
-						importer,
-						label +
-							": PrismLab's Clamp only clamps to [0, 1], the low and high inputs are ignored"
-					);
-				}
-
-				break;
-			}
-			case Form::IMAGE: ImportImage(importer, node); break;
-			case Form::CHECKER: ImportChecker(importer, node); break;
-			case Form::FRESNEL:
-				Apply
-				(
-					importer,
-					node.m_Description,
-					0,
-					ReadInput(importer, node, mapping.InputName(0)),
-					label
-				);
-
-				Apply
-				(
-					importer,
-					node.m_Description,
-					1,
-					ReadInput(importer, node, mapping.InputName(1)),
-					label
-				);
-
-				Apply
-				(
-					importer,
-					node.m_Description,
-					2,
-					ReadInput(importer, node, mapping.InputName(2)),
-					label
-				);
-
-				break;
-			case Form::SURFACE:
-			case Form::OUTPUT:
-			case Form::NONE:
-			default: break;
-			}
-		}
-
-		// ---- selection and layout ----------------------------------------------------------------------------------------
-
-		// Marks the nodes reachable from `start` (through any connection) as included.
-		void IncludeReachable(Importer& importer, u32 start)
-		{
-			std::vector<u32> stack{ start };
-
-			while (!stack.empty())
-			{
-				const u32 index = stack.back();
-				stack.pop_back();
-
-				if (importer.m_Nodes[index].m_IsIncluded)
-				{
-					continue;
-				}
-
-				importer.m_Nodes[index].m_IsIncluded = true;
-				const Node& node = importer.m_Nodes[index];
-
-				for (const u32 child : ElementOf(importer, node.m_Element).m_Children)
-				{
-					if (ElementOf(importer, child).m_Category != "input")
-					{
-						continue;
-					}
-
-					std::string outputName;
-					const u32 source = ResolveConnection(importer, node, child, outputName);
-
-					if (source != NONE)
-					{
-						stack.push_back(source);
-					}
-				}
-			}
-		}
-
-		// Positions for nodes the file gave none: columns by depth (longest path from a source), rows in order.
-		void LayoutUnpositioned(Importer& importer)
-		{
-			MaterialDescription& description = importer.m_Description;
-			const u32 count = static_cast<u32>(description.m_Nodes.size());
-			std::vector<u32> depth(count, 0);
-
-			for (u32 pass = 0; pass < count; ++pass)
-			{
-				bool isChanged = false;
-
-				for (const DescriptionLink& link : description.m_Links)
-				{
-					if (depth[link.m_ToNode] < depth[link.m_FromNode] + 1 &&
-						depth[link.m_FromNode] + 1 <= count)
-					{
-						depth[link.m_ToNode] = depth[link.m_FromNode] + 1;
-						isChanged = true;
-					}
-				}
-
-				if (!isChanged)
-				{
-					break;
-				}
-			}
-
-			std::vector<u32> rowOfColumn(count + 1, 0);
-
-			for (u32 node = 0; node < count; ++node)
-			{
-				if (!importer.m_HasPosition[node])
-				{
-					description.m_Nodes[node].m_Position =
-					{
-						.x = static_cast<f32>(depth[node]) * LAYOUT_COLUMN_WIDTH,
-						.y = static_cast<f32>(rowOfColumn[depth[node]]++) * LAYOUT_ROW_HEIGHT,
-					};
-				}
-			}
-		}
-
-		// Every <input> of an imported node that no import step asked for: an input PrismLab has no equivalent for (an image's
-		// `default` or `layer`, an extra input on a math node, a surfacematerial's `displacementshader`). Surface shaders report
-		// their own leftovers (ImportSurface), so they are skipped here. An input with neither a value nor a connection says
-		// nothing and is not reported.
-		void ReportUnreadInputs(Importer& importer)
-		{
-			for (const Node& node : importer.m_Nodes)
-			{
-				if (node.m_Description == NONE || node.m_Role == Role::SURFACE)
-				{
-					continue;
-				}
-
-				for (const u32 child : ElementOf(importer, node.m_Element).m_Children)
-				{
-					const Element& input = ElementOf(importer, child);
-					const bool isSet = FindAttribute(input, "value") ||
-						FindAttribute(input, "nodename") || FindAttribute(input, "nodegraph") ||
-						FindAttribute(input, "interfacename");
-
-					if (input.m_Category != "input" || importer.m_IsInputRead[child] || !isSet)
-					{
-						continue;
-					}
-
-					Warn
-					(
-						importer,
-						Label(importer, node) + ": input '" + input.m_Name +
-							"' has no equivalent in PrismLab and is ignored"
-					);
-				}
-			}
-		}
-
-		bool ParseFloat(std::string_view text, f32& out)
-		{
-			Vec4 value;
-
-			if (!ParseValue(text, 1, value))
-			{
-				return false;
-			}
-
-			out = value.x;
-
-			return true;
-		}
-
-		// ---- view direction ----------------------------------------------------------------------------------------------
-		// MaterialX's viewdirection points from the eye to the surface, PrismLab's ViewDirection from the surface to the
-		// camera. A multiply by -1 over a viewdirection is therefore PrismLab's node itself (what the exporter writes), and a
-		// viewdirection read in any other way gets a multiply by -1 added.
-
-		// The node index of the viewdirection that `node` multiplies by -1 (in1 = the node, in2 = -1), or NONE.
-		u32 FlippedViewSource(Importer& importer, const Node& node)
-		{
-			if (node.m_Category != "multiply" ||
-				AttributeOr(ElementOf(importer, node.m_Element), "type") != "vector3")
-			{
-				return NONE;
-			}
-
-			const u32 first = FindInputElement(importer, node.m_Element, "in1");
-			const u32 second = FindInputElement(importer, node.m_Element, "in2");
-
-			if (first == NONE || second == NONE)
-			{
-				return NONE;
-			}
-
-			const Element& factor = ElementOf(importer, second);
-			const u32 count = ComponentsOfTypeName(AttributeOr(factor, "type"));
-			Vec4 value;
-
-			if ((count != 1 && count != 3) ||
-				!ParseValue(AttributeOr(factor, "value"), count, value) ||
-				!(count == 1 ? std::fabs(value.x - VIEW_FLIP) < VALUE_TOLERANCE
-							 : IsGrey(value, VIEW_FLIP)))
-			{
-				return NONE;
-			}
-
-			std::string outputName;
-			const u32 source = ResolveConnection(importer, node, first, outputName);
-
-			return source != NONE && importer.m_Nodes[source].m_Category == VIEW_DIRECTION_CATEGORY
-				? source
-				: NONE;
-		}
-
-		// The catalogue row mapped to MaterialX's viewdirection, or INVALID_TYPE.
-		u32 FindViewDirectionType(const NodeCatalog& catalogue)
-		{
-			for (u32 type = 0; type < catalogue.Count(); ++type)
-			{
-				if (std::string_view(MappingFor(catalogue, type).m_Category) ==
-					VIEW_DIRECTION_CATEGORY)
-				{
-					return type;
-				}
-			}
-
-			return INVALID_TYPE;
-		}
-
-		// Gives the included multiplies by -1 over a viewdirection their meaning (ViewDirection, or the helper of an unlinked
-		// view input), and takes the viewdirection nodes that only they read out of the graph.
-		void ResolveViewDirectionFlips(Importer& importer)
-		{
-			const u32 viewType = FindViewDirectionType(importer.m_Catalogue);
-
-			if (viewType == INVALID_TYPE)
-			{
-				return;
-			}
-
-			std::vector<u8> isFlipSource(importer.m_Nodes.size(), 0);
-			std::vector<u8> isReadAsItIs(importer.m_Nodes.size(), 0);
-
-			for (Node& node : importer.m_Nodes)
-			{
-				if (!node.m_IsIncluded)
-				{
-					continue;
-				}
-
-				const u32 source = FlippedViewSource(importer, node);
+				std::string outputName;
+				const u32 source = ResolveConnection(importer, node, child, outputName);
 
 				if (source != NONE)
 				{
-					const bool isHelper = node.m_Name.find(HELPER_MARK) != std::string::npos &&
-						node.m_Name.find("attr_") != std::string::npos;
-					node.m_Role = isHelper ? Role::ATTRIBUTE_HELPER : Role::MAPPED;
-					node.m_Type = viewType;
-					isFlipSource[source] = 1;
-					continue;
-				}
-
-				for (const u32 child : ElementOf(importer, node.m_Element).m_Children)
-				{
-					if (ElementOf(importer, child).m_Category != "input")
-					{
-						continue;
-					}
-
-					std::string outputName;
-					const u32 read = ResolveConnection(importer, node, child, outputName);
-
-					if (read != NONE)
-					{
-						isReadAsItIs[read] = 1;
-					}
-				}
-			}
-
-			for (u32 i = 0; i < importer.m_Nodes.size(); ++i)
-			{
-				Node& node = importer.m_Nodes[i];
-
-				if (node.m_Role == Role::MAPPED && isFlipSource[i] && !isReadAsItIs[i])
-				{
-					WarnUnsupportedSpace(importer, node);
-					node.m_Role = Role::FLIP_SOURCE;
+					stack.push_back(source);
 				}
 			}
 		}
+	}
 
-		// A viewdirection read as it is: adds the multiply by -1 behind description node `view` and returns it (what the
-		// consumers link to), or `view` when the catalogue cannot express it.
-		u32 AddViewFlip(Importer& importer, const Node& node, u32 view)
+	// Positions for nodes the file gave none: columns by depth (longest path from a source), rows in order.
+	void LayoutUnpositioned(Importer& importer)
+	{
+		MaterialDescription& description = importer.m_Description;
+		const u32 count = static_cast<u32>(description.m_Nodes.size());
+		std::vector<u32> depth(count, 0);
+
+		for (u32 pass = 0; pass < count; ++pass)
 		{
-			if (importer.m_MultiplyColorKind == INVALID_TYPE)
-			{
-				Warn
-				(
-					importer,
-					Label(importer, node) +
-						": the direction stays reversed (the catalogue has no MultiplyColor node)"
-				);
-
-				return view;
-			}
-
-			const u32 flip = AddDescriptionNode(importer, importer.m_MultiplyColorKind, {}, false);
-			AddLinkDescription(importer, view, 0, flip, 0);
-			Apply
-			(
-				importer,
-				flip,
-				1,
-				ValueSource(VIEW_FLIP, VIEW_FLIP, VIEW_FLIP, 3),
-				Label(importer, node)
-			);
-
-			importer.m_Report.Add
-			(
-				Severity::INFO,
-				Label(importer, node) +
-					": MaterialX points it from the eye to the surface and PrismLab's ViewDirection "
-					"from the surface to the camera, a MultiplyColor by -1 was added"
-			);
-
-			return flip;
-		}
-
-		// ---- selection ---------------------------------------------------------------------------------------------------
-
-		// True when a surface shader feeds a MaterialOutput: without that the graph cannot be compiled.
-		bool IsSurfaceConnected(const Importer& importer)
-		{
-			const u32 surfaceType = FindKindByForm(importer.m_Catalogue, Form::SURFACE);
-			const u32 outputType = FindKindByForm(importer.m_Catalogue, Form::OUTPUT);
-			const MaterialDescription& description = importer.m_Description;
+			bool isChanged = false;
 
 			for (const DescriptionLink& link : description.m_Links)
 			{
-				if (description.m_Nodes[link.m_FromNode].m_Type == surfaceType &&
-					description.m_Nodes[link.m_ToNode].m_Type == outputType)
+				if (depth[link.m_ToNode] < depth[link.m_FromNode] + 1 &&
+					depth[link.m_FromNode] + 1 <= count)
 				{
-					return true;
+					depth[link.m_ToNode] = depth[link.m_FromNode] + 1;
+					isChanged = true;
 				}
 			}
 
+			if (!isChanged)
+			{
+				break;
+			}
+		}
+
+		std::vector<u32> rowOfColumn(count + 1, 0);
+
+		for (u32 node = 0; node < count; ++node)
+		{
+			if (!importer.m_HasPosition[node])
+			{
+				description.m_Nodes[node].m_Position =
+				{
+					.x = static_cast<f32>(depth[node]) * LAYOUT_COLUMN_WIDTH,
+					.y = static_cast<f32>(rowOfColumn[depth[node]]++) * LAYOUT_ROW_HEIGHT,
+				};
+			}
+		}
+	}
+
+	// Every <input> of an imported node that no import step asked for: an input PrismLab has no equivalent for (an image's
+	// `default` or `layer`, an extra input on a math node, a surfacematerial's `displacementshader`). Surface shaders report
+	// their own leftovers (ImportSurface), so they are skipped here. An input with neither a value nor a connection says
+	// nothing and is not reported.
+	void ReportUnreadInputs(Importer& importer)
+	{
+		for (const Node& node : importer.m_Nodes)
+		{
+			if (node.m_Description == NONE || node.m_Role == Role::SURFACE)
+			{
+				continue;
+			}
+
+			for (const u32 child : ElementOf(importer, node.m_Element).m_Children)
+			{
+				const Element& input = ElementOf(importer, child);
+				const bool isSet = FindAttribute(input, "value") ||
+					FindAttribute(input, "nodename") || FindAttribute(input, "nodegraph") ||
+					FindAttribute(input, "interfacename");
+
+				if (input.m_Category != "input" || importer.m_IsInputRead[child] || !isSet)
+				{
+					continue;
+				}
+
+				Warn
+				(
+					importer,
+					Label(importer, node) + ": input '" + input.m_Name +
+						"' has no equivalent in PrismLab and is ignored"
+				);
+			}
+		}
+	}
+
+	bool ParseFloat(std::string_view text, f32& out)
+	{
+		Vec4 value;
+
+		if (!ParseValue(text, 1, value))
+		{
 			return false;
 		}
-	} // namespace
+
+		out = value.x;
+
+		return true;
+	}
+
+	// ---- view direction ----------------------------------------------------------------------------------------------
+	// MaterialX's viewdirection points from the eye to the surface, PrismLab's ViewDirection from the surface to the
+	// camera. A multiply by -1 over a viewdirection is therefore PrismLab's node itself (what the exporter writes), and a
+	// viewdirection read in any other way gets a multiply by -1 added.
+
+	// The node index of the viewdirection that `node` multiplies by -1 (in1 = the node, in2 = -1), or NONE.
+	u32 FlippedViewSource(Importer& importer, const Node& node)
+	{
+		if (node.m_Category != "multiply" ||
+			AttributeOr(ElementOf(importer, node.m_Element), "type") != "vector3")
+		{
+			return NONE;
+		}
+
+		const u32 first = FindInputElement(importer, node.m_Element, "in1");
+		const u32 second = FindInputElement(importer, node.m_Element, "in2");
+
+		if (first == NONE || second == NONE)
+		{
+			return NONE;
+		}
+
+		const Element& factor = ElementOf(importer, second);
+		const u32 count = ComponentsOfTypeName(AttributeOr(factor, "type"));
+		Vec4 value;
+
+		if ((count != 1 && count != 3) ||
+			!ParseValue(AttributeOr(factor, "value"), count, value) ||
+			!(count == 1 ? std::fabs(value.x - VIEW_FLIP) < VALUE_TOLERANCE
+						 : IsGrey(value, VIEW_FLIP)))
+		{
+			return NONE;
+		}
+
+		std::string outputName;
+		const u32 source = ResolveConnection(importer, node, first, outputName);
+
+		return source != NONE && importer.m_Nodes[source].m_Category == VIEW_DIRECTION_CATEGORY
+			? source
+			: NONE;
+	}
+
+	// The catalogue row mapped to MaterialX's viewdirection, or INVALID_TYPE.
+	u32 FindViewDirectionType(const NodeCatalog& catalogue)
+	{
+		for (u32 type = 0; type < catalogue.Count(); ++type)
+		{
+			if (std::string_view(MappingFor(catalogue, type).m_Category) == VIEW_DIRECTION_CATEGORY)
+			{
+				return type;
+			}
+		}
+
+		return INVALID_TYPE;
+	}
+
+	// Gives the included multiplies by -1 over a viewdirection their meaning (ViewDirection, or the helper of an unlinked
+	// view input), and takes the viewdirection nodes that only they read out of the graph.
+	void ResolveViewDirectionFlips(Importer& importer)
+	{
+		const u32 viewType = FindViewDirectionType(importer.m_Catalogue);
+
+		if (viewType == INVALID_TYPE)
+		{
+			return;
+		}
+
+		std::vector<u8> isFlipSource(importer.m_Nodes.size(), 0);
+		std::vector<u8> isReadAsItIs(importer.m_Nodes.size(), 0);
+
+		for (Node& node : importer.m_Nodes)
+		{
+			if (!node.m_IsIncluded)
+			{
+				continue;
+			}
+
+			const u32 source = FlippedViewSource(importer, node);
+
+			if (source != NONE)
+			{
+				const bool isHelper = node.m_Name.find(HELPER_MARK) != std::string::npos &&
+					node.m_Name.find("attr_") != std::string::npos;
+				node.m_Role = isHelper ? Role::ATTRIBUTE_HELPER : Role::MAPPED;
+				node.m_Type = viewType;
+				isFlipSource[source] = 1;
+				continue;
+			}
+
+			for (const u32 child : ElementOf(importer, node.m_Element).m_Children)
+			{
+				if (ElementOf(importer, child).m_Category != "input")
+				{
+					continue;
+				}
+
+				std::string outputName;
+				const u32 read = ResolveConnection(importer, node, child, outputName);
+
+				if (read != NONE)
+				{
+					isReadAsItIs[read] = 1;
+				}
+			}
+		}
+
+		for (u32 i = 0; i < importer.m_Nodes.size(); ++i)
+		{
+			Node& node = importer.m_Nodes[i];
+
+			if (node.m_Role == Role::MAPPED && isFlipSource[i] && !isReadAsItIs[i])
+			{
+				WarnUnsupportedSpace(importer, node);
+				node.m_Role = Role::FLIP_SOURCE;
+			}
+		}
+	}
+
+	// A viewdirection read as it is: adds the multiply by -1 behind description node `view` and returns it (what the
+	// consumers link to), or `view` when the catalogue cannot express it.
+	u32 AddViewFlip(Importer& importer, const Node& node, u32 view)
+	{
+		if (importer.m_MultiplyColorKind == INVALID_TYPE)
+		{
+			Warn
+			(
+				importer,
+				Label(importer, node) +
+					": the direction stays reversed (the catalogue has no MultiplyColor node)"
+			);
+
+			return view;
+		}
+
+		const u32 flip = AddDescriptionNode(importer, importer.m_MultiplyColorKind, {}, false);
+		AddLinkDescription(importer, view, 0, flip, 0);
+		Apply
+		(
+			importer,
+			flip,
+			1,
+			ValueSource(VIEW_FLIP, VIEW_FLIP, VIEW_FLIP, 3),
+			Label(importer, node)
+		);
+
+		importer.m_Report.Add
+		(
+			Severity::INFO,
+			Label(importer, node) +
+				": MaterialX points it from the eye to the surface and PrismLab's ViewDirection "
+				"from the surface to the camera, a MultiplyColor by -1 was added"
+		);
+
+		return flip;
+	}
+
+	// ---- selection ---------------------------------------------------------------------------------------------------
+
+	// True when a surface shader feeds a MaterialOutput: without that the graph cannot be compiled.
+	bool IsSurfaceConnected(const Importer& importer)
+	{
+		const u32 surfaceType = FindKindByForm(importer.m_Catalogue, Form::SURFACE);
+		const u32 outputType = FindKindByForm(importer.m_Catalogue, Form::OUTPUT);
+		const MaterialDescription& description = importer.m_Description;
+
+		for (const DescriptionLink& link : description.m_Links)
+		{
+			if (description.m_Nodes[link.m_FromNode].m_Type == surfaceType &&
+				description.m_Nodes[link.m_ToNode].m_Type == outputType)
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+} // namespace
+
+namespace material
+{
 
 	bool ImportMaterialX(
 		std::string_view text,

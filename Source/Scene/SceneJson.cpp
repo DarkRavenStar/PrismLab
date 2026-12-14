@@ -12,37 +12,37 @@
 
 REFLECT_DECLARE_MODULE(prismlab_scene);
 
+namespace
+{
+	const char* const SCENE_TYPES_MISSING = "the scene types are not in the registry";
+	const char* const LOCALS_TYPE = "scene::LocalTransformComponent";
+
+	// The layout hash of the transform rows as this build has them; 0 when the type is not registered.
+	u64 LocalsLayoutHash(const reflect::Registry& registry)
+	{
+		const reflect::TypeInfo* type = reflect::FindType(registry, LOCALS_TYPE);
+
+		return type != nullptr ? reflect::LayoutHashOf(*type) : 0;
+	}
+
+	// `error` may be null: callers that only want the yes or no pass nothing.
+	void SetError(std::string* error, const std::string& text)
+	{
+		if (error != nullptr)
+		{
+			*error = text;
+		}
+	}
+
+	// False on a missing file and on a read error.
+	bool ReadWholeFile(const char* path, std::string& text)
+	{
+		return platform::ReadWholeFile(path, text) == platform::PlatformStatus::OK;
+	}
+} // namespace
+
 namespace scene
 {
-	namespace
-	{
-		const char* const SCENE_TYPES_MISSING = "the scene types are not in the registry";
-		const char* const LOCALS_TYPE = "scene::LocalTransformComponent";
-
-		// The layout hash of the transform rows as this build has them; 0 when the type is not registered.
-		u64 LocalsLayoutHash(const reflect::Registry& registry)
-		{
-			const reflect::TypeInfo* type = reflect::FindType(registry, LOCALS_TYPE);
-
-			return type != nullptr ? reflect::LayoutHashOf(*type) : 0;
-		}
-
-		// `error` may be null: callers that only want the yes or no pass nothing.
-		void SetError(std::string* error, const std::string& text)
-		{
-			if (error != nullptr)
-			{
-				*error = text;
-			}
-		}
-
-		// False on a missing file and on a read error.
-		bool ReadWholeFile(const char* path, std::string& text)
-		{
-			return platform::ReadWholeFile(path, text) == platform::PlatformStatus::OK;
-		}
-	} // namespace
-
 	void RegisterSceneReflection(reflect::Registry& registry)
 	{
 		REFLECT_MODULE_FUNCTION(prismlab_scene)(registry);

@@ -15,45 +15,45 @@
 #define TINYEXR_IMPLEMENTATION
 #include "tinyexr/tinyexr.h"
 
+namespace
+{
+	// The value of the header's `compression` attribute (OpenEXR's numbering, 0 NONE to 9 DWAB), -1 when it is not found. The
+	// attribute is "compression", 0, "compression", 0, an int size of 1, one byte; tinyexr itself only says "Unknown compression type".
+	i32 FindExrCompression(const u8* data, u64 size)
+	{
+		constexpr char NEEDLE[] = "compression\0compression\0";
+		constexpr size_t NEEDLE_LENGTH = sizeof NEEDLE - 1;
+		constexpr size_t HEADER_SEARCH_LIMIT = 4096; // attributes come first in the file
+		// past the attribute name, type name and size
+		constexpr size_t VALUE_OFFSET = NEEDLE_LENGTH + sizeof(i32);
+
+		const size_t limit = static_cast<size_t>(std::min<u64>(size, HEADER_SEARCH_LIMIT));
+
+		for (size_t i = 0; i + VALUE_OFFSET < limit; ++i)
+		{
+			if (std::memcmp(data + i, NEEDLE, NEEDLE_LENGTH) == 0)
+			{
+				return data[i + VALUE_OFFSET];
+			}
+		}
+
+		return -1;
+	}
+
+	const char* ExrCompressionName(i32 compression)
+	{
+		constexpr const char* NAMES[] =
+		{ "NONE",  "RLE", "ZIPS", "ZIP",  "PIZ",
+										  "PXR24", "B44", "B44A", "DWAA", "DWAB" };
+
+		return compression >= 0 && compression < static_cast<i32>(std::size(NAMES))
+			? NAMES[compression]
+			: "unknown";
+	}
+} // namespace
+
 namespace render
 {
-	namespace
-	{
-		// The value of the header's `compression` attribute (OpenEXR's numbering, 0 NONE to 9 DWAB), -1 when it is not found. The
-		// attribute is "compression", 0, "compression", 0, an int size of 1, one byte; tinyexr itself only says "Unknown compression type".
-		i32 FindExrCompression(const u8* data, u64 size)
-		{
-			constexpr char NEEDLE[] = "compression\0compression\0";
-			constexpr size_t NEEDLE_LENGTH = sizeof NEEDLE - 1;
-			constexpr size_t HEADER_SEARCH_LIMIT = 4096; // attributes come first in the file
-			// past the attribute name, type name and size
-			constexpr size_t VALUE_OFFSET = NEEDLE_LENGTH + sizeof(i32);
-
-			const size_t limit = static_cast<size_t>(std::min<u64>(size, HEADER_SEARCH_LIMIT));
-
-			for (size_t i = 0; i + VALUE_OFFSET < limit; ++i)
-			{
-				if (std::memcmp(data + i, NEEDLE, NEEDLE_LENGTH) == 0)
-				{
-					return data[i + VALUE_OFFSET];
-				}
-			}
-
-			return -1;
-		}
-
-		const char* ExrCompressionName(i32 compression)
-		{
-			constexpr const char* NAMES[] =
-			{ "NONE",  "RLE", "ZIPS", "ZIP",  "PIZ",
-											  "PXR24", "B44", "B44A", "DWAA", "DWAB" };
-
-			return compression >= 0 && compression < static_cast<i32>(std::size(NAMES))
-				? NAMES[compression]
-				: "unknown";
-		}
-	} // namespace
-
 	bool IsExrWithinPixelLimit(const u8* data, u64 size)
 	{
 		EXRVersion version;

@@ -60,568 +60,570 @@
 #define JOBS_CPU_PAUSE() ((void)0)
 #endif
 
-namespace jobs
+namespace
 {
-	namespace
+	using jobs::Counter;
+	using jobs::IsolationRegion;
+	using jobs::Job;
+	using jobs::JOB_WORD_COUNT;
+	using jobs::JobPolicy;
+	using jobs::JobQueue;
+	using jobs::JobQueueType;
+	using jobs::JobSlot;
+	using jobs::JobSystem;
+	using jobs::JobWaitType;
+	using jobs::JobWakeType;
+	using jobs::ParallelForType;
+	using jobs::QueueLock;
+	using jobs::RingCell;
+	using jobs::SharedRingBuffer;
+
+	// `count` rows from the system's allocator, each default-initialised as new T[count] did (rows hold atomics,
+	// mutexes or threads). Null for a count of 0; logs and aborts when there is no memory.
+	template <typename T>
+	T* AllocateRows(core::Allocator allocator, u64 count)
 	{
-		// `count` rows from the system's allocator, each default-initialised as new T[count] did (rows hold atomics,
-		// mutexes or threads). Null for a count of 0; logs and aborts when there is no memory.
-		template <typename T>
-		T* AllocateRows(core::Allocator allocator, u64 count)
+		if (count == 0)
 		{
-			if (count == 0)
-			{
-				return nullptr;
-			}
-
-			if (count > core::MAX_ALLOCATION_BYTES / sizeof(T))
-			{
-				core::ReportStdAllocatorOutOfMemory(core::MAX_ALLOCATION_BYTES);
-			}
-
-			T* rows = static_cast<T*>(core::Allocate(allocator, sizeof(T) * count, alignof(T)));
-
-			if (rows == nullptr)
-			{
-				core::ReportStdAllocatorOutOfMemory(sizeof(T) * count);
-			}
-
-			for (u64 i = 0; i < count; ++i)
-			{
-				::new (static_cast<void*>(rows + i)) T;
-			}
-
-			return rows;
+			return nullptr;
 		}
 
-		// Destroys and frees what AllocateRows returned for the same count.
-		template <typename T>
-		void FreeRows(core::Allocator allocator, T* rows, u64 count)
+		if (count > core::MAX_ALLOCATION_BYTES / sizeof(T))
 		{
-			if (rows == nullptr)
-			{
-				return;
-			}
-
-			for (u64 i = 0; i < count; ++i)
-			{
-				rows[i].~T();
-			}
-
-			core::Free(allocator, rows, sizeof(T) * count, alignof(T));
+			core::ReportStdAllocatorOutOfMemory(core::MAX_ALLOCATION_BYTES);
 		}
 
-		// One record from the system's allocator, released with core::Destroy; logs and aborts when there is no memory.
-		template <typename T, typename... Arguments>
-		T* CreateRecord(core::Allocator allocator, Arguments&&... arguments)
+		T* rows = static_cast<T*>(core::Allocate(allocator, sizeof(T) * count, alignof(T)));
+
+		if (rows == nullptr)
 		{
-			T* record = core::Create<T>(allocator, std::forward<Arguments>(arguments)...);
-
-			if (record == nullptr)
-			{
-				core::ReportStdAllocatorOutOfMemory(sizeof(T));
-			}
-
-			return record;
+			core::ReportStdAllocatorOutOfMemory(sizeof(T) * count);
 		}
 
-		// Room for a job thread's name ("Job worker 27"); Linux keeps 15 bytes of it, which these names fit.
-		constexpr std::size_t JOB_THREAD_NAME_CAPACITY = 32;
-
-		// Names a job thread in the debugger and, when Tracy runs, in its timeline: "Job worker 3", "Job blocking 0".
-		void NameJobThread(const char* role, u32 index)
+		for (u64 i = 0; i < count; ++i)
 		{
-			char name[JOB_THREAD_NAME_CAPACITY];
-			std::snprintf(name, sizeof(name), "Job %s %u", role, index);
-			// Best effort: the name only helps a debugger, and an older Windows answers NOT_SUPPORTED.
-			MARK_UNUSED(platform::SetCurrentThreadName(name));
-			profile::SetThreadName(name);
+			::new (static_cast<void*>(rows + i)) T;
 		}
 
-		// How many pause instructions a waiting thread burns before it starts yielding its time slice. Never sleeps: the
-		// jobs it waits for are running on other threads and may finish any microsecond.
-		constexpr u32 WAIT_SPINS_BEFORE_YIELD = 64;
-		// An idle worker polls the queues this many times (cheap wake-up for bursts) before it sleeps.
-		constexpr u32 WORKER_IDLE_POLL_COUNT = 256;
-		// The sleep timeout bounds the cost of a missed notification (see SubmitJob); it is not the normal wake-up path.
-		constexpr u32 WORKER_SLEEP_TIMEOUT_MILLISECONDS = 2;
-		// ParallelForType::ONE_JOB_PER_CHUNK_BATCHED: chunk jobs built on the stack per SubmitBatch call (64 records = 4 KB of stack).
-		constexpr u32 PARALLEL_FOR_BATCH_JOB_COUNT = 64;
-		// JobQueueType::SHARED_RING_BUFFER: the one ring holds this many per-thread capacities (see the constructor).
-		constexpr u32 SHARED_RING_CAPACITY_MULTIPLIER = 4;
+		return rows;
+	}
 
-		// The benchmark-only methods (JOBS_ENABLE_VARIANTS) as questions about a system. Without the switch their enumerators do not
-		// exist, so each answers false and the branches that serve them are constant-false code the compiler drops; CreateJobSystem
-		// has already replaced any other value by the production method (see ProductionMethodOrRequested).
-		inline bool UsesSharedRing(const JobSystem& system)
+	// Destroys and frees what AllocateRows returned for the same count.
+	template <typename T>
+	void FreeRows(core::Allocator allocator, T* rows, u64 count)
+	{
+		if (rows == nullptr)
 		{
+			return;
+		}
+
+		for (u64 i = 0; i < count; ++i)
+		{
+			rows[i].~T();
+		}
+
+		core::Free(allocator, rows, sizeof(T) * count, alignof(T));
+	}
+
+	// One record from the system's allocator, released with core::Destroy; logs and aborts when there is no memory.
+	template <typename T, typename... Arguments>
+	T* CreateRecord(core::Allocator allocator, Arguments&&... arguments)
+	{
+		T* record = core::Create<T>(allocator, std::forward<Arguments>(arguments)...);
+
+		if (record == nullptr)
+		{
+			core::ReportStdAllocatorOutOfMemory(sizeof(T));
+		}
+
+		return record;
+	}
+
+	// Room for a job thread's name ("Job worker 27"); Linux keeps 15 bytes of it, which these names fit.
+	constexpr std::size_t JOB_THREAD_NAME_CAPACITY = 32;
+
+	// Names a job thread in the debugger and, when Tracy runs, in its timeline: "Job worker 3", "Job blocking 0".
+	void NameJobThread(const char* role, u32 index)
+	{
+		char name[JOB_THREAD_NAME_CAPACITY];
+		std::snprintf(name, sizeof(name), "Job %s %u", role, index);
+		// Best effort: the name only helps a debugger, and an older Windows answers NOT_SUPPORTED.
+		MARK_UNUSED(platform::SetCurrentThreadName(name));
+		profile::SetThreadName(name);
+	}
+
+	// How many pause instructions a waiting thread burns before it starts yielding its time slice. Never sleeps: the
+	// jobs it waits for are running on other threads and may finish any microsecond.
+	constexpr u32 WAIT_SPINS_BEFORE_YIELD = 64;
+	// An idle worker polls the queues this many times (cheap wake-up for bursts) before it sleeps.
+	constexpr u32 WORKER_IDLE_POLL_COUNT = 256;
+	// The sleep timeout bounds the cost of a missed notification (see SubmitJob); it is not the normal wake-up path.
+	constexpr u32 WORKER_SLEEP_TIMEOUT_MILLISECONDS = 2;
+	// ParallelForType::ONE_JOB_PER_CHUNK_BATCHED: chunk jobs built on the stack per SubmitBatch call (64 records = 4 KB of stack).
+	constexpr u32 PARALLEL_FOR_BATCH_JOB_COUNT = 64;
+	// JobQueueType::SHARED_RING_BUFFER: the one ring holds this many per-thread capacities (see the constructor).
+	constexpr u32 SHARED_RING_CAPACITY_MULTIPLIER = 4;
+
+	// The benchmark-only methods (JOBS_ENABLE_VARIANTS) as questions about a system. Without the switch their enumerators do not
+	// exist, so each answers false and the branches that serve them are constant-false code the compiler drops; CreateJobSystem
+	// has already replaced any other value by the production method (see ProductionMethodOrRequested).
+	inline bool UsesSharedRing(const JobSystem& system)
+	{
 #if JOBS_ENABLE_VARIANTS
-			return system.m_QueueType == JobQueueType::SHARED_RING_BUFFER;
+		return system.m_QueueType == JobQueueType::SHARED_RING_BUFFER;
 #else
-			MARK_UNUSED(system);
-			return false;
+		MARK_UNUSED(system);
+		return false;
 #endif
-		}
+	}
 
-		inline bool UsesSpinLockedDeques(const JobSystem& system)
-		{
+	inline bool UsesSpinLockedDeques(const JobSystem& system)
+	{
 #if JOBS_ENABLE_VARIANTS
-			return system.m_QueueType == JobQueueType::SPIN_LOCKED_DEQUE;
+		return system.m_QueueType == JobQueueType::SPIN_LOCKED_DEQUE;
 #else
-			MARK_UNUSED(system);
-			return false;
+		MARK_UNUSED(system);
+		return false;
 #endif
-		}
+	}
 
-		inline bool WaitsBySuspendingFibers(const JobSystem& system)
-		{
+	inline bool WaitsBySuspendingFibers(const JobSystem& system)
+	{
 #if JOBS_ENABLE_VARIANTS
-			return system.m_WaitType == JobWaitType::SUSPEND_FIBER;
+		return system.m_WaitType == JobWaitType::SUSPEND_FIBER;
 #else
-			MARK_UNUSED(system);
-			return false;
+		MARK_UNUSED(system);
+		return false;
 #endif
-		}
+	}
 
-		inline bool SubmitsChunksInBatches(const JobSystem& system)
-		{
+	inline bool SubmitsChunksInBatches(const JobSystem& system)
+	{
 #if JOBS_ENABLE_VARIANTS
-			return system.m_ParallelForType == ParallelForType::ONE_JOB_PER_CHUNK_BATCHED;
+		return system.m_ParallelForType == ParallelForType::ONE_JOB_PER_CHUNK_BATCHED;
 #else
-			MARK_UNUSED(system);
-			return false;
+		MARK_UNUSED(system);
+		return false;
 #endif
-		}
+	}
 
-		// A value the build does not offer (a cast integer, a JobPolicy made with another build's names) runs as the production
-		// method instead of as an undefined state; with JOBS_ENABLE_VARIANTS every named value is kept.
-		template <typename Type>
-		Type ProductionMethodOrRequested(Type requested, Type production)
-		{
+	// A value the build does not offer (a cast integer, a JobPolicy made with another build's names) runs as the production
+	// method instead of as an undefined state; with JOBS_ENABLE_VARIANTS every named value is kept.
+	template <typename Type>
+	Type ProductionMethodOrRequested(Type requested, Type production)
+	{
 #if JOBS_ENABLE_VARIANTS
-			MARK_UNUSED(production);
-			return requested;
+		MARK_UNUSED(production);
+		return requested;
 #else
-			MARK_UNUSED(requested);
-			return production;
+		MARK_UNUSED(requested);
+		return production;
 #endif
-		}
+	}
 #if JOBS_HAS_FIBERS
-		// JobWaitType::SUSPEND_FIBER: a waiting fiber first runs the jobs on top of its own deque (see WaitBySuspending).
-		constexpr bool OWN_JOBS_BEFORE_PARKING = true;
+	// JobWaitType::SUSPEND_FIBER: a waiting fiber first runs the jobs on top of its own deque (see WaitBySuspending).
+	constexpr bool OWN_JOBS_BEFORE_PARKING = true;
 #endif
 
-		// Thread 0 is whoever created the system (and any foreign thread); workers are 1..N. Both thread_locals below are
-		// thread-wide, not per system, which is why ThreadSlot remembers which system set it.
-		// The three thread_locals of this file (t_ThreadSlot, t_BlockingThreadSlot, t_RandomState) are a recorded decision, not
-		// an omission (Source/Jobs/README.md, "The record and its rows"): a thread's identity is per thread, SubmitJob and Wait
-		// read it on every call, and one TLS read is the cheapest way to get it.
-		// Which queue belongs to the current thread: workers of *this* system and its creator (index 0) are recorded here;
-		// every other thread (a foreign thread, or a worker of a different JobSystem) misses and OwnQueueIndex decides.
-		// The system is named by a unique id, not its address: a later system allocated at the same address must not
-		// inherit a slot that a destroyed one left on some thread.
-		// The IsolationScope region is here too, not in a thread_local of its own: SubmitJob and Wait read this block anyway, and a
-		// second thread_local meant one more TLS lookup per submit and wait, on the path where fib(27) showed a slowdown.
-		struct ThreadSlot
+	// Thread 0 is whoever created the system (and any foreign thread); workers are 1..N. Both thread_locals below are
+	// thread-wide, not per system, which is why ThreadSlot remembers which system set it.
+	// The three thread_locals of this file (t_ThreadSlot, t_BlockingThreadSlot, t_RandomState) are a recorded decision, not
+	// an omission (Source/Jobs/README.md, "The record and its rows"): a thread's identity is per thread, SubmitJob and Wait
+	// read it on every call, and one TLS read is the cheapest way to get it.
+	// Which queue belongs to the current thread: workers of *this* system and its creator (index 0) are recorded here;
+	// every other thread (a foreign thread, or a worker of a different JobSystem) misses and OwnQueueIndex decides.
+	// The system is named by a unique id, not its address: a later system allocated at the same address must not
+	// inherit a slot that a destroyed one left on some thread.
+	// The IsolationScope region is here too, not in a thread_local of its own: SubmitJob and Wait read this block anyway, and a
+	// second thread_local meant one more TLS lookup per submit and wait, on the path where fib(27) showed a slowdown.
+	struct ThreadSlot
+	{
+		u64 m_SystemId = 0;
+		u32 m_Index = 0;
+		// Places under the background worker limit held by the jobs on this stack; a parked fiber gives them back.
+		u32 m_BackgroundPlaceCount = 0;
+		// set by IsolationScope and by a thread that runs a job of a region (RunIsolatedJob)
+		IsolationRegion m_Isolation;
+	};
+	thread_local ThreadSlot t_ThreadSlot;
+	// A blocking thread's identity, apart from ThreadSlot: a blocking thread owns no deque, so OwnQueueIndex must keep
+	// treating it as a foreign thread, but it still needs a scratch slot of its own (CurrentScratchSlot).
+	struct BlockingThreadSlot
+	{
+		u64 m_SystemId = 0;
+		u32 m_ScratchSlot = 0;
+	};
+	thread_local BlockingThreadSlot t_BlockingThreadSlot;
+	// Source of JobSystem::m_SystemId; 0 is never handed out, so an untouched slot matches no system.
+	std::atomic<u64> g_NextSystemId{ 1 };
+	// Victim-choice state, per thread (not per system): a thread that is not a worker keeps one too, seeded on first use.
+	thread_local u32 t_RandomState = 0;
+	// A job submitted inside a region carries one bit, in the low bit of its counter pointer: the 64-byte record has no
+	// free field. The bit tells a thief to run the job in a region of its own. It exists only between the push and RunJob.
+	constexpr std::uintptr_t JOB_ISOLATED_COUNTER_BIT = 1;
+	static_assert(
+		alignof(Counter) > JOB_ISOLATED_COUNTER_BIT,
+		"the low bit of a Counter pointer must be free"
+	);
+
+	Counter* TagCounterAsIsolated(Counter* counter)
+	{
+		return reinterpret_cast<Counter*>
+		(
+			reinterpret_cast<std::uintptr_t>(counter) | JOB_ISOLATED_COUNTER_BIT
+		);
+	}
+
+	Counter* RemoveIsolatedTag(Counter* counter)
+	{
+		return reinterpret_cast<Counter*>
+		(
+			reinterpret_cast<std::uintptr_t>(counter) & ~JOB_ISOLATED_COUNTER_BIT
+		);
+	}
+
+	bool IsCounterTaggedIsolated(const Counter* counter)
+	{
+		return (reinterpret_cast<std::uintptr_t>(counter) & JOB_ISOLATED_COUNTER_BIT) != 0;
+	}
+
+	// Small, fast pseudo-random generator for the victim choice. Quality does not matter, only that threads differ.
+	u32 NextXorShift32(u32& state)
+	{
+		u32 x = state;
+		x ^= x << 13;
+		x ^= x >> 17;
+		x ^= x << 5;
+		state = x;
+
+		return x;
+	}
+
+	// The ring index is `counter & mask`, so the capacity must be a power of two (minimum 2).
+	u32 RoundUpToPowerOfTwo(u32 value)
+	{
+		u32 power = 2;
+
+		while (power < value)
 		{
-			u64 m_SystemId = 0;
-			u32 m_Index = 0;
-			// Places under the background worker limit held by the jobs on this stack; a parked fiber gives them back.
-			u32 m_BackgroundPlaceCount = 0;
-			// set by IsolationScope and by a thread that runs a job of a region (RunIsolatedJob)
-			IsolationRegion m_Isolation;
-		};
-		thread_local ThreadSlot t_ThreadSlot;
-		// A blocking thread's identity, apart from ThreadSlot: a blocking thread owns no deque, so OwnQueueIndex must keep
-		// treating it as a foreign thread, but it still needs a scratch slot of its own (CurrentScratchSlot).
-		struct BlockingThreadSlot
+			power <<= 1;
+		}
+
+		return power;
+	}
+
+	// ParallelFor: ceil(count / minimumItemsPerJob) without `count + minimumItemsPerJob - 1`, which wraps in 32 bits when minimumItemsPerJob is near UINT32_MAX
+	// (the chunk count then came out 0 and nothing ran). `minimumItemsPerJob` is at least 1.
+	u32 ComputeChunkCount(u32 count, u32 minimumItemsPerJob)
+	{
+		return count / minimumItemsPerJob + (count % minimumItemsPerJob != 0 ? 1u : 0u);
+	}
+
+	// ParallelFor: the item range of chunk `chunkIndex`, computed in 64 bits because `begin + minimumItemsPerJob` wraps in 32 bits for
+	// a large minimumItemsPerJob (end then came out below begin). Both bounds fit in u32 again: begin < count and end <= count.
+	struct ChunkRange
+	{
+		u32 m_Begin = 0;
+		u32 m_End = 0;
+	};
+
+	ChunkRange ComputeChunkRange(u32 chunkIndex, u32 minimumItemsPerJob, u32 count)
+	{
+		const u64 begin = static_cast<u64>(chunkIndex) * minimumItemsPerJob;
+		const u64 end = begin + minimumItemsPerJob < count ? begin + minimumItemsPerJob : count;
+
+		return ChunkRange{ .m_Begin = static_cast<u32>(begin), .m_End = static_cast<u32>(end) };
+	}
+} // namespace
+
+namespace
+{
+	// ---- Queue rows (JobQueue, SharedRingBuffer in JobSystemTypes.h) ------------------------------------------------------
+	// The functions that read and write one row. They take the row, not the system: each is the whole protocol of its
+	// queue kind, and the system functions below pick which one runs.
+
+	// QueueLock: test-and-set spin lock (or std::mutex under JOBS_MUTEX_QUEUES, for measuring).
+	void LockQueue(QueueLock& lock)
+	{
+#if defined(JOBS_MUTEX_QUEUES)
+		lock.m_Mutex.lock();
+#else
+		while (lock.m_LockedFlag.exchange(1, std::memory_order_acquire) != 0)
 		{
-			u64 m_SystemId = 0;
-			u32 m_ScratchSlot = 0;
-		};
-		thread_local BlockingThreadSlot t_BlockingThreadSlot;
-		// Source of JobSystem::m_SystemId; 0 is never handed out, so an untouched slot matches no system.
-		std::atomic<u64> g_NextSystemId{ 1 };
-		// Victim-choice state, per thread (not per system): a thread that is not a worker keeps one too, seeded on first use.
-		thread_local u32 t_RandomState = 0;
-		// A job submitted inside a region carries one bit, in the low bit of its counter pointer: the 64-byte record has no
-		// free field. The bit tells a thief to run the job in a region of its own. It exists only between the push and RunJob.
-		constexpr std::uintptr_t JOB_ISOLATED_COUNTER_BIT = 1;
-		static_assert(
-			alignof(Counter) > JOB_ISOLATED_COUNTER_BIT,
-			"the low bit of a Counter pointer must be free"
+			while (lock.m_LockedFlag.load(std::memory_order_relaxed) != 0)
+			{
+				JOBS_CPU_PAUSE();
+			}
+		}
+#endif
+	}
+
+	bool TryLockQueue(QueueLock& lock)
+	{
+#if defined(JOBS_MUTEX_QUEUES)
+		return lock.m_Mutex.try_lock();
+#else
+		return lock.m_LockedFlag.load(std::memory_order_relaxed) == 0 &&
+			lock.m_LockedFlag.exchange(1, std::memory_order_acquire) == 0;
+#endif
+	}
+
+	void UnlockQueue(QueueLock& lock)
+	{
+#if defined(JOBS_MUTEX_QUEUES)
+		lock.m_Mutex.unlock();
+#else
+		lock.m_LockedFlag.store(0, std::memory_order_release);
+#endif
+	}
+
+	// Each word goes straight between the job and the slot. The first version staged the words in a local array and copied
+	// that array with one memcpy: MSVC then wrote the array with eight 8-byte stores and read it back with four 16-byte
+	// loads, which cannot be forwarded from the store buffer and stall until the stores retire (and the array added a /GS
+	// stack cookie and kept the function out of line). That copy was the whole extra cost of Chase-Lev in recursive
+	// fork-join.
+	void StoreSlot(JobSlot& slot, const Job& job)
+	{
+		const unsigned char* bytes = reinterpret_cast<const unsigned char*>(&job);
+
+		for (u32 i = 0; i < JOB_WORD_COUNT; ++i)
+		{
+			u64 word;
+			std::memcpy(&word, bytes + i * sizeof(u64), sizeof(u64));
+			slot.m_Words[i].store(word, std::memory_order_relaxed);
+		}
+	}
+
+	void LoadSlot(const JobSlot& slot, Job& job)
+	{
+		unsigned char* bytes = reinterpret_cast<unsigned char*>(&job);
+
+		for (u32 i = 0; i < JOB_WORD_COUNT; ++i)
+		{
+			const u64 word = slot.m_Words[i].load(std::memory_order_relaxed);
+			std::memcpy(bytes + i * sizeof(u64), &word, sizeof(u64));
+		}
+	}
+
+	// What a Chase-Lev steal attempt found.
+	enum class StealResult : u8
+	{
+		EMPTY,
+		LOST, // another thief (or the owner popping the last job) won the CAS: a contention signal, like a busy lock
+		STOLEN,
+	};
+
+	// Chase-Lev deque (Chase-Lev 2005 in the C11 form of Le et al. 2013). The owner's push is a slot write and one release
+	// store; its pop takes one seq_cst fence and a CAS only for the last job; a thief takes one fence and one CAS on m_Top.
+	// Owner only. Writes up to `count` jobs and publishes them with one release store; returns how many fit.
+	u32 ChaseLevPush(JobQueue& queue, const Job* batch, u32 count)
+	{
+		const i64 bottom = queue.m_Bottom.load(std::memory_order_relaxed);
+		// m_Top only grows, so the owner's last reading of it is a safe lower bound: it can only make the deque look fuller
+		// than it is. Re-reading m_Top (a line every thief writes) on every push cost a cache miss per job.
+		i64 freeSlotCount = static_cast<i64>(queue.m_IndexMask) + 1 - (bottom - queue.m_OwnerTop);
+
+		if (freeSlotCount < static_cast<i64>(count))
+		{
+			// acquire: a slot freed by a steal may be rewritten only after the thief has finished reading it.
+			queue.m_OwnerTop = queue.m_Top.load(std::memory_order_acquire);
+			freeSlotCount = static_cast<i64>(queue.m_IndexMask) + 1 - (bottom - queue.m_OwnerTop);
+		}
+
+		const u32 pushedCount =
+			freeSlotCount < static_cast<i64>(count) ? static_cast<u32>(freeSlotCount) : count;
+
+		for (u32 i = 0; i < pushedCount; ++i)
+		{
+			StoreSlot(queue.m_Slots[static_cast<u64>(bottom + i) & queue.m_IndexMask], batch[i]);
+		}
+
+		if (pushedCount != 0)
+		{
+			// release: a thief that reads the new bottom (acquire) also sees the slot words written above.
+			queue.m_Bottom.store(bottom + pushedCount, std::memory_order_release);
+		}
+
+		return pushedCount;
+	}
+
+	// Owner only. Takes the newest job (LIFO). Only the last job can be contested, and only it costs a CAS.
+	bool ChaseLevPop(JobQueue& queue, Job& job)
+	{
+		// Cheap exit without the fence: m_Bottom is exact for its owner and a stale m_Top only looks fuller.
+		if (queue.m_Bottom.load(std::memory_order_relaxed) <=
+			queue.m_Top.load(std::memory_order_relaxed))
+		{
+			return false;
+		}
+
+		const i64 bottom = queue.m_Bottom.load(std::memory_order_relaxed) - 1;
+		queue.m_Bottom.store(bottom, std::memory_order_relaxed);
+		// The fence orders "claim bottom" before "read top" (store-load): either a thief sees the smaller bottom or we see
+		// its larger top. This fence is the price of being lock-free; x86 has no cheaper store-load barrier.
+		std::atomic_thread_fence(std::memory_order_seq_cst);
+		i64 top = queue.m_Top.load(std::memory_order_relaxed);
+
+		if (top > bottom)
+		{
+			// was empty: undo the claim
+			queue.m_Bottom.store(bottom + 1, std::memory_order_relaxed);
+
+			return false;
+		}
+
+		LoadSlot(queue.m_Slots[static_cast<u64>(bottom) & queue.m_IndexMask], job);
+
+		if (top != bottom)
+		{
+			return true; // more than one job was left: no thief can reach this one
+		}
+
+		// The last job: race the thieves for it with the same CAS they use, then leave the deque empty either way.
+		const bool hasWonRace = queue.m_Top.compare_exchange_strong
+		(
+			top,
+			top + 1,
+			std::memory_order_seq_cst,
+			std::memory_order_relaxed
 		);
 
-		Counter* TagCounterAsIsolated(Counter* counter)
-		{
-			return reinterpret_cast<Counter*>
-			(
-				reinterpret_cast<std::uintptr_t>(counter) | JOB_ISOLATED_COUNTER_BIT
-			);
-		}
+		queue.m_Bottom.store(bottom + 1, std::memory_order_relaxed);
 
-		Counter* RemoveIsolatedTag(Counter* counter)
-		{
-			return reinterpret_cast<Counter*>
-			(
-				reinterpret_cast<std::uintptr_t>(counter) & ~JOB_ISOLATED_COUNTER_BIT
-			);
-		}
+		return hasWonRace;
+	}
 
-		bool IsCounterTaggedIsolated(const Counter* counter)
-		{
-			return (reinterpret_cast<std::uintptr_t>(counter) & JOB_ISOLATED_COUNTER_BIT) != 0;
-		}
-
-		// Small, fast pseudo-random generator for the victim choice. Quality does not matter, only that threads differ.
-		u32 NextXorShift32(u32& state)
-		{
-			u32 x = state;
-			x ^= x << 13;
-			x ^= x >> 17;
-			x ^= x << 5;
-			state = x;
-
-			return x;
-		}
-
-		// The ring index is `counter & mask`, so the capacity must be a power of two (minimum 2).
-		u32 RoundUpToPowerOfTwo(u32 value)
-		{
-			u32 power = 2;
-
-			while (power < value)
-			{
-				power <<= 1;
-			}
-
-			return power;
-		}
-
-		// ParallelFor: ceil(count / minimumItemsPerJob) without `count + minimumItemsPerJob - 1`, which wraps in 32 bits when minimumItemsPerJob is near UINT32_MAX
-		// (the chunk count then came out 0 and nothing ran). `minimumItemsPerJob` is at least 1.
-		u32 ComputeChunkCount(u32 count, u32 minimumItemsPerJob)
-		{
-			return count / minimumItemsPerJob + (count % minimumItemsPerJob != 0 ? 1u : 0u);
-		}
-
-		// ParallelFor: the item range of chunk `chunkIndex`, computed in 64 bits because `begin + minimumItemsPerJob` wraps in 32 bits for
-		// a large minimumItemsPerJob (end then came out below begin). Both bounds fit in u32 again: begin < count and end <= count.
-		struct ChunkRange
-		{
-			u32 m_Begin = 0;
-			u32 m_End = 0;
-		};
-
-		ChunkRange ComputeChunkRange(u32 chunkIndex, u32 minimumItemsPerJob, u32 count)
-		{
-			const u64 begin = static_cast<u64>(chunkIndex) * minimumItemsPerJob;
-			const u64 end = begin + minimumItemsPerJob < count ? begin + minimumItemsPerJob : count;
-
-			return ChunkRange{ .m_Begin = static_cast<u32>(begin), .m_End = static_cast<u32>(end) };
-		}
-	} // namespace
-
-	namespace
+	// Owner only. ChaseLevPop that leaves everything below `watermark` (the bottom when a region began) in the deque.
+	// m_Bottom is exact for its owner, so one relaxed load decides.
+	bool ChaseLevPopAbove(JobQueue& queue, i64 watermark, Job& job)
 	{
-		// ---- Queue rows (JobQueue, SharedRingBuffer in JobSystemTypes.h) ------------------------------------------------------
-		// The functions that read and write one row. They take the row, not the system: each is the whole protocol of its
-		// queue kind, and the system functions below pick which one runs.
-
-		// QueueLock: test-and-set spin lock (or std::mutex under JOBS_MUTEX_QUEUES, for measuring).
-		void LockQueue(QueueLock& lock)
+		if (queue.m_Bottom.load(std::memory_order_relaxed) <= watermark)
 		{
-#if defined(JOBS_MUTEX_QUEUES)
-			lock.m_Mutex.lock();
-#else
-			while (lock.m_LockedFlag.exchange(1, std::memory_order_acquire) != 0)
-			{
-				while (lock.m_LockedFlag.load(std::memory_order_relaxed) != 0)
-				{
-					JOBS_CPU_PAUSE();
-				}
-			}
-#endif
+			return false;
 		}
 
-		bool TryLockQueue(QueueLock& lock)
+		return ChaseLevPop(queue, job);
+	}
+
+	// Any thread but the owner. Takes the oldest job (FIFO).
+	StealResult ChaseLevSteal(JobQueue& queue, Job& job)
+	{
+		// Cheap exit without the fence when the deque looks empty (the common case for an idle thief scanning).
+		if (queue.m_Bottom.load(std::memory_order_relaxed) <=
+			queue.m_Top.load(std::memory_order_relaxed))
 		{
-#if defined(JOBS_MUTEX_QUEUES)
-			return lock.m_Mutex.try_lock();
-#else
-			return lock.m_LockedFlag.load(std::memory_order_relaxed) == 0 &&
-				lock.m_LockedFlag.exchange(1, std::memory_order_acquire) == 0;
-#endif
+			return StealResult::EMPTY;
 		}
 
-		void UnlockQueue(QueueLock& lock)
+		i64 top = queue.m_Top.load(std::memory_order_acquire);
+		// Pairs with the fence in ChaseLevPop: read top before bottom, as seen by the owner.
+		std::atomic_thread_fence(std::memory_order_seq_cst);
+		const i64 bottom = queue.m_Bottom.load(std::memory_order_acquire);
+
+		if (top >= bottom)
 		{
-#if defined(JOBS_MUTEX_QUEUES)
-			lock.m_Mutex.unlock();
-#else
-			lock.m_LockedFlag.store(0, std::memory_order_release);
-#endif
+			return StealResult::EMPTY;
 		}
 
-		// Each word goes straight between the job and the slot. The first version staged the words in a local array and copied
-		// that array with one memcpy: MSVC then wrote the array with eight 8-byte stores and read it back with four 16-byte
-		// loads, which cannot be forwarded from the store buffer and stall until the stores retire (and the array added a /GS
-		// stack cookie and kept the function out of line). That copy was the whole extra cost of Chase-Lev in recursive
-		// fork-join.
-		void StoreSlot(JobSlot& slot, const Job& job)
-		{
-			const unsigned char* bytes = reinterpret_cast<const unsigned char*>(&job);
+		// Read first, claim second; a failed CAS means the copy may be torn and is discarded (see JobSlot).
+		LoadSlot(queue.m_Slots[static_cast<u64>(top) & queue.m_IndexMask], job);
 
-			for (u32 i = 0; i < JOB_WORD_COUNT; ++i)
-			{
-				u64 word;
-				std::memcpy(&word, bytes + i * sizeof(u64), sizeof(u64));
-				slot.m_Words[i].store(word, std::memory_order_relaxed);
-			}
-		}
-
-		void LoadSlot(const JobSlot& slot, Job& job)
-		{
-			unsigned char* bytes = reinterpret_cast<unsigned char*>(&job);
-
-			for (u32 i = 0; i < JOB_WORD_COUNT; ++i)
-			{
-				const u64 word = slot.m_Words[i].load(std::memory_order_relaxed);
-				std::memcpy(bytes + i * sizeof(u64), &word, sizeof(u64));
-			}
-		}
-
-		// What a Chase-Lev steal attempt found.
-		enum class StealResult : u8
-		{
-			EMPTY,
-			LOST, // another thief (or the owner popping the last job) won the CAS: a contention signal, like a busy lock
-			STOLEN,
-		};
-
-		// Chase-Lev deque (Chase-Lev 2005 in the C11 form of Le et al. 2013). The owner's push is a slot write and one release
-		// store; its pop takes one seq_cst fence and a CAS only for the last job; a thief takes one fence and one CAS on m_Top.
-		// Owner only. Writes up to `count` jobs and publishes them with one release store; returns how many fit.
-		u32 ChaseLevPush(JobQueue& queue, const Job* batch, u32 count)
-		{
-			const i64 bottom = queue.m_Bottom.load(std::memory_order_relaxed);
-			// m_Top only grows, so the owner's last reading of it is a safe lower bound: it can only make the deque look fuller
-			// than it is. Re-reading m_Top (a line every thief writes) on every push cost a cache miss per job.
-			i64 freeSlotCount =
-				static_cast<i64>(queue.m_IndexMask) + 1 - (bottom - queue.m_OwnerTop);
-
-			if (freeSlotCount < static_cast<i64>(count))
-			{
-				// acquire: a slot freed by a steal may be rewritten only after the thief has finished reading it.
-				queue.m_OwnerTop = queue.m_Top.load(std::memory_order_acquire);
-				freeSlotCount =
-					static_cast<i64>(queue.m_IndexMask) + 1 - (bottom - queue.m_OwnerTop);
-			}
-
-			const u32 pushedCount =
-				freeSlotCount < static_cast<i64>(count) ? static_cast<u32>(freeSlotCount) : count;
-
-			for (u32 i = 0; i < pushedCount; ++i)
-			{
-				StoreSlot
-				(
-					queue.m_Slots[static_cast<u64>(bottom + i) & queue.m_IndexMask],
-					batch[i]
-				);
-			}
-
-			if (pushedCount != 0)
-			{
-				// release: a thief that reads the new bottom (acquire) also sees the slot words written above.
-				queue.m_Bottom.store(bottom + pushedCount, std::memory_order_release);
-			}
-
-			return pushedCount;
-		}
-
-		// Owner only. Takes the newest job (LIFO). Only the last job can be contested, and only it costs a CAS.
-		bool ChaseLevPop(JobQueue& queue, Job& job)
-		{
-			// Cheap exit without the fence: m_Bottom is exact for its owner and a stale m_Top only looks fuller.
-			if (queue.m_Bottom.load(std::memory_order_relaxed) <=
-				queue.m_Top.load(std::memory_order_relaxed))
-			{
-				return false;
-			}
-
-			const i64 bottom = queue.m_Bottom.load(std::memory_order_relaxed) - 1;
-			queue.m_Bottom.store(bottom, std::memory_order_relaxed);
-			// The fence orders "claim bottom" before "read top" (store-load): either a thief sees the smaller bottom or we see
-			// its larger top. This fence is the price of being lock-free; x86 has no cheaper store-load barrier.
-			std::atomic_thread_fence(std::memory_order_seq_cst);
-			i64 top = queue.m_Top.load(std::memory_order_relaxed);
-
-			if (top > bottom)
-			{
-				// was empty: undo the claim
-				queue.m_Bottom.store(bottom + 1, std::memory_order_relaxed);
-
-				return false;
-			}
-
-			LoadSlot(queue.m_Slots[static_cast<u64>(bottom) & queue.m_IndexMask], job);
-
-			if (top != bottom)
-			{
-				return true; // more than one job was left: no thief can reach this one
-			}
-
-			// The last job: race the thieves for it with the same CAS they use, then leave the deque empty either way.
-			const bool hasWonRace = queue.m_Top.compare_exchange_strong
+		if (!queue.m_Top.compare_exchange_strong
 			(
 				top,
 				top + 1,
 				std::memory_order_seq_cst,
 				std::memory_order_relaxed
-			);
-
-			queue.m_Bottom.store(bottom + 1, std::memory_order_relaxed);
-
-			return hasWonRace;
+			))
+		{
+			return StealResult::LOST;
 		}
 
-		// Owner only. ChaseLevPop that leaves everything below `watermark` (the bottom when a region began) in the deque.
-		// m_Bottom is exact for its owner, so one relaxed load decides.
-		bool ChaseLevPopAbove(JobQueue& queue, i64 watermark, Job& job)
+		return StealResult::STOLEN;
+	}
+
+	// JobQueueType::SHARED_RING_BUFFER: Dmitry Vyukov's bounded MPMC queue (see RingCell for the sequence numbers).
+	bool PushToSharedRing(SharedRingBuffer& ring, const Job& job)
+	{
+		u64 position = ring.m_EnqueuePosition.load(std::memory_order_relaxed);
+
+		for (;;)
 		{
-			if (queue.m_Bottom.load(std::memory_order_relaxed) <= watermark)
+			RingCell& cell = ring.m_Cells[position & ring.m_IndexMask];
+			const u64 sequence = cell.m_Sequence.load(std::memory_order_acquire);
+			const i64 difference = static_cast<i64>(sequence - position);
+
+			if (difference == 0)
 			{
+				// compare_exchange_weak reloads `position` on failure: another producer took this position, try the next.
+				if (ring.m_EnqueuePosition
+						.compare_exchange_weak(position, position + 1, std::memory_order_relaxed))
+				{
+					// the cell is ours alone until the release below hands it to a consumer
+					cell.m_Job = job;
+					cell.m_Sequence.store(position + 1, std::memory_order_release);
+
+					return true;
+				}
+			}
+			else if (difference < 0)
+			{
+				return false; // the cell still holds a job from one lap ago: the ring is full
+			}
+			else
+			{
+				position = ring.m_EnqueuePosition.load(std::memory_order_relaxed);
+			}
+		}
+	}
+
+	bool PopFromSharedRing(SharedRingBuffer& ring, Job& job)
+	{
+		u64 position = ring.m_DequeuePosition.load(std::memory_order_relaxed);
+
+		for (;;)
+		{
+			RingCell& cell = ring.m_Cells[position & ring.m_IndexMask];
+			const u64 sequence = cell.m_Sequence.load(std::memory_order_acquire);
+			const i64 difference = static_cast<i64>(sequence - (position + 1));
+
+			if (difference == 0)
+			{
+				if (ring.m_DequeuePosition
+						.compare_exchange_weak(position, position + 1, std::memory_order_relaxed))
+				{
+					job = cell.m_Job;
+					// Free the cell for the producer one lap later.
+					cell.m_Sequence.store
+					(
+						position + ring.m_IndexMask + 1,
+						std::memory_order_release
+					);
+
+					return true;
+				}
+			}
+			else if (difference < 0)
+			{
+				// not filled yet: empty (or a producer is between its CAS and its release)
 				return false;
 			}
-
-			return ChaseLevPop(queue, job);
-		}
-
-		// Any thread but the owner. Takes the oldest job (FIFO).
-		StealResult ChaseLevSteal(JobQueue& queue, Job& job)
-		{
-			// Cheap exit without the fence when the deque looks empty (the common case for an idle thief scanning).
-			if (queue.m_Bottom.load(std::memory_order_relaxed) <=
-				queue.m_Top.load(std::memory_order_relaxed))
+			else
 			{
-				return StealResult::EMPTY;
-			}
-
-			i64 top = queue.m_Top.load(std::memory_order_acquire);
-			// Pairs with the fence in ChaseLevPop: read top before bottom, as seen by the owner.
-			std::atomic_thread_fence(std::memory_order_seq_cst);
-			const i64 bottom = queue.m_Bottom.load(std::memory_order_acquire);
-
-			if (top >= bottom)
-			{
-				return StealResult::EMPTY;
-			}
-
-			// Read first, claim second; a failed CAS means the copy may be torn and is discarded (see JobSlot).
-			LoadSlot(queue.m_Slots[static_cast<u64>(top) & queue.m_IndexMask], job);
-
-			if (!queue.m_Top.compare_exchange_strong
-				(
-					top,
-					top + 1,
-					std::memory_order_seq_cst,
-					std::memory_order_relaxed
-				))
-			{
-				return StealResult::LOST;
-			}
-
-			return StealResult::STOLEN;
-		}
-
-		// JobQueueType::SHARED_RING_BUFFER: Dmitry Vyukov's bounded MPMC queue (see RingCell for the sequence numbers).
-		bool PushToSharedRing(SharedRingBuffer& ring, const Job& job)
-		{
-			u64 position = ring.m_EnqueuePosition.load(std::memory_order_relaxed);
-
-			for (;;)
-			{
-				RingCell& cell = ring.m_Cells[position & ring.m_IndexMask];
-				const u64 sequence = cell.m_Sequence.load(std::memory_order_acquire);
-				const i64 difference = static_cast<i64>(sequence - position);
-
-				if (difference == 0)
-				{
-					// compare_exchange_weak reloads `position` on failure: another producer took this position, try the next.
-					if (ring.m_EnqueuePosition.compare_exchange_weak
-						(
-							position,
-							position + 1,
-							std::memory_order_relaxed
-						))
-					{
-						// the cell is ours alone until the release below hands it to a consumer
-						cell.m_Job = job;
-						cell.m_Sequence.store(position + 1, std::memory_order_release);
-
-						return true;
-					}
-				}
-				else if (difference < 0)
-				{
-					return false; // the cell still holds a job from one lap ago: the ring is full
-				}
-				else
-				{
-					position = ring.m_EnqueuePosition.load(std::memory_order_relaxed);
-				}
+				position = ring.m_DequeuePosition.load(std::memory_order_relaxed);
 			}
 		}
+	}
 
-		bool PopFromSharedRing(SharedRingBuffer& ring, Job& job)
-		{
-			u64 position = ring.m_DequeuePosition.load(std::memory_order_relaxed);
+	bool IsSharedRingEmpty(const SharedRingBuffer& ring)
+	{
+		return ring.m_EnqueuePosition.load(std::memory_order_relaxed) ==
+			ring.m_DequeuePosition.load(std::memory_order_relaxed);
+	}
+} // namespace
 
-			for (;;)
-			{
-				RingCell& cell = ring.m_Cells[position & ring.m_IndexMask];
-				const u64 sequence = cell.m_Sequence.load(std::memory_order_acquire);
-				const i64 difference = static_cast<i64>(sequence - (position + 1));
-
-				if (difference == 0)
-				{
-					if (ring.m_DequeuePosition.compare_exchange_weak
-						(
-							position,
-							position + 1,
-							std::memory_order_relaxed
-						))
-					{
-						job = cell.m_Job;
-						// Free the cell for the producer one lap later.
-						cell.m_Sequence.store
-						(
-							position + ring.m_IndexMask + 1,
-							std::memory_order_release
-						);
-
-						return true;
-					}
-				}
-				else if (difference < 0)
-				{
-					// not filled yet: empty (or a producer is between its CAS and its release)
-					return false;
-				}
-				else
-				{
-					position = ring.m_DequeuePosition.load(std::memory_order_relaxed);
-				}
-			}
-		}
-
-		bool IsSharedRingEmpty(const SharedRingBuffer& ring)
-		{
-			return ring.m_EnqueuePosition.load(std::memory_order_relaxed) ==
-				ring.m_DequeuePosition.load(std::memory_order_relaxed);
-		}
-	} // namespace
-
+namespace jobs
+{
 	// Records written by one thread and read by another each own whole cache lines: two threads on one line cost 2.8 to 10
 	// times a padded line (Docs/Benchmarks/Jobs.md, "Per-thread records").
 	static_assert(
@@ -977,42 +979,47 @@ namespace jobs
 		}
 	}
 
-	namespace
+} // namespace jobs
+
+namespace
+{
+	// The first part of DestroyJobSystem: raises m_ShouldQuit, wakes every sleeping worker and joins them all.
+	void WakeAndJoinWorkers(JobSystem& system)
 	{
-		// The first part of DestroyJobSystem: raises m_ShouldQuit, wakes every sleeping worker and joins them all.
-		void WakeAndJoinWorkers(JobSystem& system)
+		system.m_ShouldQuit.store(true);
+
+		if (system.m_WakeType == JobWakeType::WAIT_ON_ADDRESS)
 		{
-			system.m_ShouldQuit.store(true);
-
-			if (system.m_WakeType == JobWakeType::WAIT_ON_ADDRESS)
-			{
-				// seq_cst after the quit store: a sleeper whose epoch read sees this bump also sees m_Quit (WorkerMain).
-				system.m_WakeCounter.fetch_add(1);
-				system.m_WakeCounter.notify_all();
-			}
-			else
-			{
-				// Taking the sleep mutex orders the quit store before any worker re-checks its predicate, so none can miss the
-				// notify below and sleep through shutdown (the timeout would catch it anyway, this just makes it prompt).
-				{
-					std::lock_guard<std::mutex> lock(system.m_SleepState->m_Mutex);
-				}
-				system.m_SleepState->m_ConditionVariable.notify_all();
-			}
-
-			for (u32 i = 0; i < system.m_WorkerThreadCount; ++i)
-			{
-#if defined(_WIN32)
-				system.m_WorkerThreads[i].join();
-#else
-				if (pthread_join(system.m_WorkerThreads[i].m_Thread, nullptr) != 0)
-				{
-					std::abort();
-				}
-#endif
-			}
+			// seq_cst after the quit store: a sleeper whose epoch read sees this bump also sees m_Quit (WorkerMain).
+			system.m_WakeCounter.fetch_add(1);
+			system.m_WakeCounter.notify_all();
 		}
-	} // namespace
+		else
+		{
+			// Taking the sleep mutex orders the quit store before any worker re-checks its predicate, so none can miss the
+			// notify below and sleep through shutdown (the timeout would catch it anyway, this just makes it prompt).
+			{
+				std::lock_guard<std::mutex> lock(system.m_SleepState->m_Mutex);
+			}
+			system.m_SleepState->m_ConditionVariable.notify_all();
+		}
+
+		for (u32 i = 0; i < system.m_WorkerThreadCount; ++i)
+		{
+#if defined(_WIN32)
+			system.m_WorkerThreads[i].join();
+#else
+			if (pthread_join(system.m_WorkerThreads[i].m_Thread, nullptr) != 0)
+			{
+				std::abort();
+			}
+#endif
+		}
+	}
+} // namespace
+
+namespace jobs
+{
 
 	// Stops the workers and frees everything. Jobs still queued are dropped, never run: callers Wait() on their counters
 	// first. A worker that is in the middle of a job finishes it before it sees m_Quit.
@@ -3031,140 +3038,145 @@ namespace jobs
 	// ---- Default policy and names -------------------------------------------------------------------------------------------
 	// The default policy is a function-local static: it is read from a JobSystemDesc default member initialiser, which can run
 	// during another translation unit's static initialisation, and a function-local static is built on first use.
-	namespace
+} // namespace jobs
+
+namespace
+{
+	// The environment variable the first DefaultJobPolicy() read applies, so any test or tool can run under another method with
+	// no rebuild (`PRISMLAB_JOB_POLICY=pfor=lazy,blocking=0 engine_jobs_tests`).
+	constexpr const char* JOB_POLICY_ENVIRONMENT_VARIABLE = "PRISMLAB_JOB_POLICY";
+
+	// One row of a name table: the text ParseJobPolicy reads and DescribeJobPolicy writes, and the enumerator's number.
+	// Rows of a method that JOBS_ENABLE_VARIANTS leaves out are absent, so a name this build lacks is "unknown" and unparsable.
+	struct PolicyName
 	{
-		// The environment variable the first DefaultJobPolicy() read applies, so any test or tool can run under another method with
-		// no rebuild (`PRISMLAB_JOB_POLICY=pfor=lazy,blocking=0 engine_jobs_tests`).
-		constexpr const char* JOB_POLICY_ENVIRONMENT_VARIABLE = "PRISMLAB_JOB_POLICY";
+		std::string_view m_Name;
+		u8 m_Value;
+	};
 
-		// One row of a name table: the text ParseJobPolicy reads and DescribeJobPolicy writes, and the enumerator's number.
-		// Rows of a method that JOBS_ENABLE_VARIANTS leaves out are absent, so a name this build lacks is "unknown" and unparsable.
-		struct PolicyName
-		{
-			std::string_view m_Name;
-			u8 m_Value;
-		};
-
-		constexpr PolicyName QUEUE_NAMES[] =
-		{
+	constexpr PolicyName QUEUE_NAMES[] =
+	{
 #if JOBS_ENABLE_VARIANTS
-			{ .m_Name = "spin", .m_Value = static_cast<u8>(JobQueueType::SPIN_LOCKED_DEQUE) },
-			{ .m_Name = "shared_ring",
-			  .m_Value = static_cast<u8>(JobQueueType::SHARED_RING_BUFFER) },
+		{ .m_Name = "spin", .m_Value = static_cast<u8>(JobQueueType::SPIN_LOCKED_DEQUE) },
+		{ .m_Name = "shared_ring",
+			.m_Value = static_cast<u8>(JobQueueType::SHARED_RING_BUFFER) },
 #endif
-			{ .m_Name = "chase_lev", .m_Value = static_cast<u8>(JobQueueType::CHASE_LEV_DEQUE) },
-		};
+		{ .m_Name = "chase_lev", .m_Value = static_cast<u8>(JobQueueType::CHASE_LEV_DEQUE) },
+	};
 
-		constexpr PolicyName WAKE_NAMES[] =
-		{
+	constexpr PolicyName WAKE_NAMES[] =
+	{
 #if JOBS_ENABLE_VARIANTS
-			{ .m_Name = "condvar", .m_Value = static_cast<u8>(JobWakeType::CONDITION_VARIABLE) },
+		{ .m_Name = "condvar", .m_Value = static_cast<u8>(JobWakeType::CONDITION_VARIABLE) },
 #endif
-			{ .m_Name = "futex", .m_Value = static_cast<u8>(JobWakeType::WAIT_ON_ADDRESS) },
-		};
+		{ .m_Name = "futex", .m_Value = static_cast<u8>(JobWakeType::WAIT_ON_ADDRESS) },
+	};
 
-		constexpr PolicyName PARALLEL_FOR_NAMES[] =
-		{
+	constexpr PolicyName PARALLEL_FOR_NAMES[] =
+	{
 #if JOBS_ENABLE_VARIANTS
-			{ .m_Name = "per_chunk",
-			  .m_Value = static_cast<u8>(ParallelForType::ONE_JOB_PER_CHUNK) },
-			{ .m_Name = "batched",
-			  .m_Value = static_cast<u8>(ParallelForType::ONE_JOB_PER_CHUNK_BATCHED) },
+		{ .m_Name = "per_chunk",
+			.m_Value = static_cast<u8>(ParallelForType::ONE_JOB_PER_CHUNK) },
+		{ .m_Name = "batched",
+		  .m_Value = static_cast<u8>(ParallelForType::ONE_JOB_PER_CHUNK_BATCHED) },
 #endif
-			{ .m_Name = "lazy",
-			  .m_Value = static_cast<u8>(ParallelForType::LAZY_BINARY_SPLITTING) },
-		};
+		{ .m_Name = "lazy",
+			.m_Value = static_cast<u8>(ParallelForType::LAZY_BINARY_SPLITTING) },
+	};
 
-		constexpr PolicyName WAIT_NAMES[] =
-		{
-			{ .m_Name = "help", .m_Value = static_cast<u8>(JobWaitType::HELP) },
+	constexpr PolicyName WAIT_NAMES[] =
+	{
+		{ .m_Name = "help", .m_Value = static_cast<u8>(JobWaitType::HELP) },
 #if JOBS_ENABLE_VARIANTS
-			{ .m_Name = "fiber", .m_Value = static_cast<u8>(JobWaitType::SUSPEND_FIBER) },
+		{ .m_Name = "fiber", .m_Value = static_cast<u8>(JobWaitType::SUSPEND_FIBER) },
 #endif
-		};
+	};
 
-		template <std::size_t RowCount>
-		const char* NameOf(const PolicyName (&names)[RowCount], u8 value)
+	template <std::size_t RowCount>
+	const char* NameOf(const PolicyName (&names)[RowCount], u8 value)
+	{
+		for (const PolicyName& row : names)
 		{
-			for (const PolicyName& row : names)
+			if (row.m_Value == value)
 			{
-				if (row.m_Value == value)
-				{
-					return row.m_Name.data(); // every name is a string literal, so it is terminated
-				}
+				return row.m_Name.data(); // every name is a string literal, so it is terminated
 			}
-
-			return "unknown";
 		}
 
-		template <std::size_t RowCount>
-		bool ValueOf(const PolicyName (&names)[RowCount], std::string_view name, u8& value)
+		return "unknown";
+	}
+
+	template <std::size_t RowCount>
+	bool ValueOf(const PolicyName (&names)[RowCount], std::string_view name, u8& value)
+	{
+		for (const PolicyName& row : names)
 		{
-			for (const PolicyName& row : names)
+			if (row.m_Name == name)
 			{
-				if (row.m_Name == name)
-				{
-					value = row.m_Value;
+				value = row.m_Value;
 
-					return true;
-				}
+				return true;
 			}
+		}
 
+		return false;
+	}
+
+	// A plain decimal number of at most 9 digits (no sign, no space): what `blocking` and `background` take.
+	bool ParseCount(std::string_view text, u32& count)
+	{
+		// 999,999,999 fits in u32; longer is a typo, not a thread count
+		constexpr std::size_t MAXIMUM_DIGIT_COUNT = 9;
+
+		if (text.empty() || text.size() > MAXIMUM_DIGIT_COUNT)
+		{
 			return false;
 		}
 
-		// A plain decimal number of at most 9 digits (no sign, no space): what `blocking` and `background` take.
-		bool ParseCount(std::string_view text, u32& count)
-		{
-			// 999,999,999 fits in u32; longer is a typo, not a thread count
-			constexpr std::size_t MAXIMUM_DIGIT_COUNT = 9;
+		u32 value = 0;
 
-			if (text.empty() || text.size() > MAXIMUM_DIGIT_COUNT)
+		for (const char digit : text)
+		{
+			if (digit < '0' || digit > '9')
 			{
 				return false;
 			}
 
-			u32 value = 0;
+			value = value * 10 + static_cast<u32>(digit - '0');
+		}
 
-			for (const char digit : text)
+		count = value;
+
+		return true;
+	}
+
+	JobPolicy& MutableDefaultJobPolicy()
+	{
+		static JobPolicy policy = []
+		{
+			JobPolicy initial;
+			const char* text = std::getenv(JOB_POLICY_ENVIRONMENT_VARIABLE);
+
+			if (text != nullptr && !ParseJobPolicy(text, initial, initial))
 			{
-				if (digit < '0' || digit > '9')
-				{
-					return false;
-				}
-
-				value = value * 10 + static_cast<u32>(digit - '0');
+				std::fprintf
+				(
+					stderr,
+					"%s=\"%s\" is not a job policy; using the defaults\n",
+					JOB_POLICY_ENVIRONMENT_VARIABLE,
+					text
+				);
 			}
 
-			count = value;
+			return initial;
+		}();
 
-			return true;
-		}
+		return policy;
+	}
+} // namespace
 
-		JobPolicy& MutableDefaultJobPolicy()
-		{
-			static JobPolicy policy = []
-			{
-				JobPolicy initial;
-				const char* text = std::getenv(JOB_POLICY_ENVIRONMENT_VARIABLE);
-
-				if (text != nullptr && !ParseJobPolicy(text, initial, initial))
-				{
-					std::fprintf
-					(
-						stderr,
-						"%s=\"%s\" is not a job policy; using the defaults\n",
-						JOB_POLICY_ENVIRONMENT_VARIABLE,
-						text
-					);
-				}
-
-				return initial;
-			}();
-
-			return policy;
-		}
-	} // namespace
+namespace jobs
+{
 
 	const JobPolicy& DefaultJobPolicy()
 	{

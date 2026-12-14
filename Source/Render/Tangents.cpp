@@ -7,115 +7,114 @@
 #include "meshoptimizer.h"
 #include "mikktspace.h"
 
+namespace
+{
+	using render::ModelPrimitive;
+	using render::TANGENT_COMPONENTS;
+	using render::Vertex;
+
+	constexpr int TRIANGLE_VERTEX_COUNT = 3;
+
+	struct TangentJob
+	{
+		const ModelPrimitive* m_Primitive = nullptr;
+		u32 m_UvSet = 0;
+		std::vector<f32> m_CornerTangents;  // four floats per index slot (face * 3 + corner)
+	};
+
+	const Vertex& CornerVertex(const TangentJob& job, int face, int corner)
+	{
+		return job.m_Primitive->m_Mesh
+			.m_Vertices[job.m_Primitive->m_Mesh.m_Indices
+							[static_cast<size_t>(face) * 3 + static_cast<size_t>(corner)]];
+	}
+
+	int GetFaceCount(const SMikkTSpaceContext* context)
+	{
+		const TangentJob* job = static_cast<const TangentJob*>(context->m_pUserData);
+
+		return static_cast<int>(job->m_Primitive->m_Mesh.m_Indices.size() / 3);
+	}
+
+	int GetVerticesOfFace(const SMikkTSpaceContext*, const int)
+	{
+		return TRIANGLE_VERTEX_COUNT;
+	}
+
+	void GetPosition(
+		const SMikkTSpaceContext* context,
+		float out[],
+		const int face,
+		const int corner
+	)
+	{
+		const Vertex& vertex =
+			CornerVertex(*static_cast<const TangentJob*>(context->m_pUserData), face, corner);
+
+		std::memcpy(out, vertex.m_Position, 3 * sizeof(f32));
+	}
+
+	void GetNormal(const SMikkTSpaceContext* context, float out[], const int face, const int corner)
+	{
+		const Vertex& vertex =
+			CornerVertex(*static_cast<const TangentJob*>(context->m_pUserData), face, corner);
+
+		std::memcpy(out, vertex.m_Normal, 3 * sizeof(f32));
+	}
+
+	void GetTexCoord(
+		const SMikkTSpaceContext* context,
+		float out[],
+		const int face,
+		const int corner
+	)
+	{
+		const TangentJob& job = *static_cast<const TangentJob*>(context->m_pUserData);
+
+		if (job.m_UvSet == 0)
+		{
+			std::memcpy(out, CornerVertex(job, face, corner).m_Uv, 2 * sizeof(f32));
+		}
+		else
+		{
+			const u32 vertexIndex =
+				job.m_Primitive->m_Mesh
+					.m_Indices[static_cast<size_t>(face) * 3 + static_cast<size_t>(corner)];
+			std::memcpy
+			(
+				out,
+				&job.m_Primitive->m_SecondUv[static_cast<size_t>(vertexIndex) * 2],
+				2 * sizeof(f32)
+			);
+		}
+
+		// glTF texture coordinates have their origin at the top left (v grows downwards) while the normal map's green channel points
+		// up. MikkTSpace takes the bitangent along growing v, so v is flipped here: the sign it returns is then the one glTF wants
+		// (bitangent = cross(normal, tangent) * sign points to the top of the image, as the file's own tangents do).
+		out[1] = 1.0f - out[1];
+	}
+
+	void SetTangent(
+		const SMikkTSpaceContext* context,
+		const float tangent[],
+		const float sign,
+		const int face,
+		const int corner
+	)
+	{
+		TangentJob& job = *static_cast<TangentJob*>(context->m_pUserData);
+		f32* out = &job.m_CornerTangents
+						[(static_cast<size_t>(face) * 3 + static_cast<size_t>(corner)) *
+						 TANGENT_COMPONENTS];
+		out[0] = tangent[0];
+		out[1] = tangent[1];
+		out[2] = tangent[2];
+		out[3] = sign;
+	}
+} // namespace
+
 namespace render
 {
-	namespace
-	{
-		constexpr int TRIANGLE_VERTEX_COUNT = 3;
-
-		struct TangentJob
-		{
-			const ModelPrimitive* m_Primitive = nullptr;
-			u32 m_UvSet = 0;
-			std::vector<f32> m_CornerTangents;  // four floats per index slot (face * 3 + corner)
-		};
-
-		const Vertex& CornerVertex(const TangentJob& job, int face, int corner)
-		{
-			return job.m_Primitive->m_Mesh
-				.m_Vertices[job.m_Primitive->m_Mesh.m_Indices
-								[static_cast<size_t>(face) * 3 + static_cast<size_t>(corner)]];
-		}
-
-		int GetFaceCount(const SMikkTSpaceContext* context)
-		{
-			const TangentJob* job = static_cast<const TangentJob*>(context->m_pUserData);
-
-			return static_cast<int>(job->m_Primitive->m_Mesh.m_Indices.size() / 3);
-		}
-
-		int GetVerticesOfFace(const SMikkTSpaceContext*, const int)
-		{
-			return TRIANGLE_VERTEX_COUNT;
-		}
-
-		void GetPosition(
-			const SMikkTSpaceContext* context,
-			float out[],
-			const int face,
-			const int corner
-		)
-		{
-			const Vertex& vertex =
-				CornerVertex(*static_cast<const TangentJob*>(context->m_pUserData), face, corner);
-
-			std::memcpy(out, vertex.m_Position, 3 * sizeof(f32));
-		}
-
-		void GetNormal(
-			const SMikkTSpaceContext* context,
-			float out[],
-			const int face,
-			const int corner
-		)
-		{
-			const Vertex& vertex =
-				CornerVertex(*static_cast<const TangentJob*>(context->m_pUserData), face, corner);
-
-			std::memcpy(out, vertex.m_Normal, 3 * sizeof(f32));
-		}
-
-		void GetTexCoord(
-			const SMikkTSpaceContext* context,
-			float out[],
-			const int face,
-			const int corner
-		)
-		{
-			const TangentJob& job = *static_cast<const TangentJob*>(context->m_pUserData);
-
-			if (job.m_UvSet == 0)
-			{
-				std::memcpy(out, CornerVertex(job, face, corner).m_Uv, 2 * sizeof(f32));
-			}
-			else
-			{
-				const u32 vertexIndex =
-					job.m_Primitive->m_Mesh
-						.m_Indices[static_cast<size_t>(face) * 3 + static_cast<size_t>(corner)];
-				std::memcpy
-				(
-					out,
-					&job.m_Primitive->m_SecondUv[static_cast<size_t>(vertexIndex) * 2],
-					2 * sizeof(f32)
-				);
-			}
-
-			// glTF texture coordinates have their origin at the top left (v grows downwards) while the normal map's green channel points
-			// up. MikkTSpace takes the bitangent along growing v, so v is flipped here: the sign it returns is then the one glTF wants
-			// (bitangent = cross(normal, tangent) * sign points to the top of the image, as the file's own tangents do).
-			out[1] = 1.0f - out[1];
-		}
-
-		void SetTangent(
-			const SMikkTSpaceContext* context,
-			const float tangent[],
-			const float sign,
-			const int face,
-			const int corner
-		)
-		{
-			TangentJob& job = *static_cast<TangentJob*>(context->m_pUserData);
-			f32* out = &job.m_CornerTangents
-							[(static_cast<size_t>(face) * 3 + static_cast<size_t>(corner)) *
-							 TANGENT_COMPONENTS];
-			out[0] = tangent[0];
-			out[1] = tangent[1];
-			out[2] = tangent[2];
-			out[3] = sign;
-		}
-	} // namespace
-
 	bool GenerateTangents(ModelPrimitive& primitive, u32 uvSet)
 	{
 		MeshGeometry& mesh = primitive.m_Mesh;

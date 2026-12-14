@@ -17,80 +17,80 @@
 #include <dxc/dxcapi.h>
 // clang-format on
 
+namespace
+{
+	// Interface ids written out (values from dxc/dxcapi.h CROSS_PLATFORM_UUIDOF): __uuidof is an MSVC extension that gcc and
+	// the clang of the mingw toolchains reject or leave undefined.
+	constexpr GUID INTERFACE_ID_IDXCCOMPILER3 =
+	{
+		0x228B4687,
+		0x5A6A,
+		0x4730,
+		{ 0x90, 0x0C, 0x97, 0x02, 0xB2, 0x20, 0x3F, 0x54 },
+	};
+	constexpr GUID INTERFACE_ID_IDXCRESULT =
+	{
+		0x58346CDA,
+		0xDDE7,
+		0x4497,
+		{ 0x94, 0x61, 0x6F, 0x87, 0xAF, 0x5E, 0x06, 0x59 },
+	};
+	constexpr GUID INTERFACE_ID_IDXCBLOBUTF8 =
+	{
+		0x3DA636C9,
+		0xBA71,
+		0x4024,
+		{ 0xA3, 0x01, 0x30, 0xCB, 0xF1, 0x25, 0x30, 0x5B },
+	};
+	constexpr GUID INTERFACE_ID_IDXCBLOB =
+	{
+		0x8BA5FB08,
+		0x5195,
+		0x40E2,
+		{ 0xAC, 0x58, 0x0D, 0x98, 0x9C, 0x3A, 0x01, 0x02 },
+	};
+
+	using DxcCreateInstanceFunction = HRESULT(__stdcall*)(REFCLSID, REFIID, LPVOID*);
+
+	// Minimal owner of one COM reference (no ATL here).
+	template <typename Interface>
+	struct ComReference
+	{
+		Interface* m_Pointer = nullptr;
+
+		ComReference() = default;
+		ComReference(const ComReference&) = delete;
+		ComReference& operator=(const ComReference&) = delete;
+		~ComReference()
+		{
+			if (m_Pointer)
+			{
+				m_Pointer->Release();
+			}
+		}
+		void** Receive()
+		{
+			return reinterpret_cast<void**>(&m_Pointer);
+		}
+	};
+
+	std::wstring Widen(const std::string& text)
+	{
+		std::wstring wide;
+		wide.reserve(text.size());
+
+		for (const char c : text)
+		{
+			// options and entry names are ASCII
+			wide.push_back(static_cast<wchar_t>(static_cast<unsigned char>(c)));
+		}
+
+		return wide;
+	}
+} // namespace
+
 namespace material
 {
-	namespace
-	{
-		// Interface ids written out (values from dxc/dxcapi.h CROSS_PLATFORM_UUIDOF): __uuidof is an MSVC extension that gcc and
-		// the clang of the mingw toolchains reject or leave undefined.
-		constexpr GUID INTERFACE_ID_IDXCCOMPILER3 =
-		{
-			0x228B4687,
-			0x5A6A,
-			0x4730,
-			{ 0x90, 0x0C, 0x97, 0x02, 0xB2, 0x20, 0x3F, 0x54 },
-		};
-		constexpr GUID INTERFACE_ID_IDXCRESULT =
-		{
-			0x58346CDA,
-			0xDDE7,
-			0x4497,
-			{ 0x94, 0x61, 0x6F, 0x87, 0xAF, 0x5E, 0x06, 0x59 },
-		};
-		constexpr GUID INTERFACE_ID_IDXCBLOBUTF8 =
-		{
-			0x3DA636C9,
-			0xBA71,
-			0x4024,
-			{ 0xA3, 0x01, 0x30, 0xCB, 0xF1, 0x25, 0x30, 0x5B },
-		};
-		constexpr GUID INTERFACE_ID_IDXCBLOB =
-		{
-			0x8BA5FB08,
-			0x5195,
-			0x40E2,
-			{ 0xAC, 0x58, 0x0D, 0x98, 0x9C, 0x3A, 0x01, 0x02 },
-		};
-
-		using DxcCreateInstanceFunction = HRESULT(__stdcall*)(REFCLSID, REFIID, LPVOID*);
-
-		// Minimal owner of one COM reference (no ATL here).
-		template <typename Interface>
-		struct ComReference
-		{
-			Interface* m_Pointer = nullptr;
-
-			ComReference() = default;
-			ComReference(const ComReference&) = delete;
-			ComReference& operator=(const ComReference&) = delete;
-			~ComReference()
-			{
-				if (m_Pointer)
-				{
-					m_Pointer->Release();
-				}
-			}
-			void** Receive()
-			{
-				return reinterpret_cast<void**>(&m_Pointer);
-			}
-		};
-
-		std::wstring Widen(const std::string& text)
-		{
-			std::wstring wide;
-			wide.reserve(text.size());
-
-			for (const char c : text)
-			{
-				// options and entry names are ASCII
-				wide.push_back(static_cast<wchar_t>(static_cast<unsigned char>(c)));
-			}
-
-			return wide;
-		}
-	} // namespace
-
 	struct DxcLibrary
 	{
 		HMODULE m_Module = nullptr;

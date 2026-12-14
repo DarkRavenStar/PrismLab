@@ -12,47 +12,51 @@
 
 #include "Core/Log.h"
 
+namespace
+{
+	using core::LogContext;
+	using core::LogLevel;
+	using core::LogLevelName;
+
+	constexpr int LOG_LINE_CAPACITY = 1024;
+
+	// The one process-wide log: CORE_LOG_* takes no context, so a line logged before an application exists (or by the
+	// assert handler) needs a log that is already there. Constant-initialised. Code that is passed a context uses LogTo.
+	LogContext g_DefaultContext;
+
+	void DefaultSink(void*, LogLevel level, const char* message)
+	{
+#ifdef __ANDROID__
+		// stderr is not shown by logcat; tag "engine", priorities map one to one.
+		constexpr int ANDROID_PRIORITIES[] =
+		{ ANDROID_LOG_VERBOSE,
+											   ANDROID_LOG_DEBUG,
+											   ANDROID_LOG_INFO,
+											   ANDROID_LOG_WARN,
+											   ANDROID_LOG_ERROR };
+
+		__android_log_write(ANDROID_PRIORITIES[static_cast<int>(level)], "engine", message);
+#else
+		std::fprintf(stderr, "[%s] %s\n", LogLevelName(level), message);
+#ifdef __OHOS__
+		// An app's stderr is not shown by hilog, so the line goes there too; "%{public}s" keeps it readable.
+		constexpr ::LogLevel OHOS_PRIORITIES[] =
+		{ ::LOG_DEBUG,
+												   ::LOG_DEBUG,
+												   ::LOG_INFO,
+												   ::LOG_WARN,
+												   ::LOG_ERROR };
+
+		constexpr unsigned int OHOS_LOG_DOMAIN = 0x0001;
+		const ::LogLevel priority = OHOS_PRIORITIES[static_cast<int>(level)];
+		OH_LOG_Print(LOG_APP, priority, OHOS_LOG_DOMAIN, "engine", "%{public}s", message);
+#endif
+#endif
+	}
+} // namespace
+
 namespace core
 {
-	namespace
-	{
-		constexpr int LOG_LINE_CAPACITY = 1024;
-
-		// The one process-wide log: CORE_LOG_* takes no context, so a line logged before an application exists (or by the
-		// assert handler) needs a log that is already there. Constant-initialised. Code that is passed a context uses LogTo.
-		LogContext g_DefaultContext;
-
-		void DefaultSink(void*, LogLevel level, const char* message)
-		{
-#ifdef __ANDROID__
-			// stderr is not shown by logcat; tag "engine", priorities map one to one.
-			constexpr int ANDROID_PRIORITIES[] =
-			{ ANDROID_LOG_VERBOSE,
-												   ANDROID_LOG_DEBUG,
-												   ANDROID_LOG_INFO,
-												   ANDROID_LOG_WARN,
-												   ANDROID_LOG_ERROR };
-
-			__android_log_write(ANDROID_PRIORITIES[static_cast<int>(level)], "engine", message);
-#else
-			std::fprintf(stderr, "[%s] %s\n", LogLevelName(level), message);
-#ifdef __OHOS__
-			// An app's stderr is not shown by hilog, so the line goes there too; "%{public}s" keeps it readable.
-			constexpr ::LogLevel OHOS_PRIORITIES[] =
-			{ ::LOG_DEBUG,
-													   ::LOG_DEBUG,
-													   ::LOG_INFO,
-													   ::LOG_WARN,
-													   ::LOG_ERROR };
-
-			constexpr unsigned int OHOS_LOG_DOMAIN = 0x0001;
-			const ::LogLevel priority = OHOS_PRIORITIES[static_cast<int>(level)];
-			OH_LOG_Print(LOG_APP, priority, OHOS_LOG_DOMAIN, "engine", "%{public}s", message);
-#endif
-#endif
-		}
-	} // namespace
-
 	LogContext& DefaultLogContext()
 	{
 		return g_DefaultContext;

@@ -7,184 +7,218 @@
 #include <cstring>
 #include <string>
 
+namespace
+{
+	using reflect::FieldInfo;
+	using reflect::Registry;
+	using reflect::TypeCode;
+	using reflect::TypeIdFromName;
+	using reflect::TypeInfo;
+
+	// The smallest magnitude that rounds to infinity as an f32: the largest finite f32 plus half of its last step.
+	constexpr f64 F32_OVERFLOW_MAGNITUDE = 0x1.ffffffp+127;
+
+	constexpr TypeInfo MakeBuiltinType(const char* name, TypeCode kind, u32 size, u32 align)
+	{
+		TypeInfo type{};
+		type.m_Name = name;
+		type.m_Namespace = "";
+		type.m_Id = TypeIdFromName(name);
+		type.m_Type = kind;
+		type.m_Size = size;
+		type.m_AlignmentBytes = align;
+
+		return type;
+	}
+
+	// Builtin element types, constant data (no mutable global; the registry points at these rows). The names are the ones TypeNameOf<T>() gives (Registry.h).
+	constexpr TypeInfo BUILTIN_TYPES[] =
+	{
+		MakeBuiltinType("bool", TypeCode::BOOL, sizeof(bool), alignof(bool)),
+		MakeBuiltinType("i8", TypeCode::I8, 1, 1),
+		MakeBuiltinType("i16", TypeCode::I16, 2, 2),
+		MakeBuiltinType("i32", TypeCode::I32, 4, 4),
+		MakeBuiltinType("i64", TypeCode::I64, 8, alignof(i64)),
+		MakeBuiltinType("u8", TypeCode::U8, 1, 1),
+		MakeBuiltinType("u16", TypeCode::U16, 2, 2),
+		MakeBuiltinType("u32", TypeCode::U32, 4, 4),
+		MakeBuiltinType("u64", TypeCode::U64, 8, alignof(u64)),
+		MakeBuiltinType("f32", TypeCode::F32, 4, 4),
+		MakeBuiltinType("f64", TypeCode::F64, 8, alignof(f64)),
+		MakeBuiltinType
+		(
+		"std::string",
+		TypeCode::STRING,
+		sizeof(std::string),
+		alignof(std::string)
+		),
+	};
+
+	const char* IntegerTypeName(bool isSigned, size_t size)
+	{
+		switch (size)
+		{
+		case 1: return isSigned ? "i8" : "u8";
+		case 2: return isSigned ? "i16" : "u16";
+		case 4: return isSigned ? "i32" : "u32";
+		default: return isSigned ? "i64" : "u64";
+		}
+	}
+
+	// A spelling of a builtin type name and the builtin it resolves to.
+	struct Alias
+	{
+		const char* m_Name;
+		const char* m_BuiltinName;
+	};
+
+	void AddBuiltins(Registry& registry)
+	{
+		for (const TypeInfo& builtin : BUILTIN_TYPES)
+		{
+			registry.m_TypesById.FindOrInsert(builtin.m_Id) = &builtin;
+		}
+
+		// Spellings a header may use for the builtins (generated fields resolve these names).
+		const Alias aliases[] =
+		{
+			{ .m_Name = "float", .m_BuiltinName = "f32" },
+			{ .m_Name = "double", .m_BuiltinName = "f64" },
+			{ .m_Name = "string", .m_BuiltinName = "std::string" },
+			{ .m_Name = "int8_t", .m_BuiltinName = "i8" },
+			{ .m_Name = "int16_t", .m_BuiltinName = "i16" },
+			{ .m_Name = "int32_t", .m_BuiltinName = "i32" },
+			{ .m_Name = "int64_t", .m_BuiltinName = "i64" },
+			{ .m_Name = "uint8_t", .m_BuiltinName = "u8" },
+			{ .m_Name = "uint16_t", .m_BuiltinName = "u16" },
+			{ .m_Name = "uint32_t", .m_BuiltinName = "u32" },
+			{ .m_Name = "uint64_t", .m_BuiltinName = "u64" },
+			{ .m_Name = "std::int8_t", .m_BuiltinName = "i8" },
+			{ .m_Name = "std::int16_t", .m_BuiltinName = "i16" },
+			{ .m_Name = "std::int32_t", .m_BuiltinName = "i32" },
+			{ .m_Name = "std::int64_t", .m_BuiltinName = "i64" },
+			{ .m_Name = "std::uint8_t", .m_BuiltinName = "u8" },
+			{ .m_Name = "std::uint16_t", .m_BuiltinName = "u16" },
+			{ .m_Name = "std::uint32_t", .m_BuiltinName = "u32" },
+			{ .m_Name = "std::uint64_t", .m_BuiltinName = "u64" },
+			{ .m_Name = "signed char", .m_BuiltinName = "i8" },
+			{ .m_Name = "unsigned char", .m_BuiltinName = "u8" },
+			{ .m_Name = "short", .m_BuiltinName = IntegerTypeName(true, sizeof(short)) },
+			{ .m_Name = "unsigned short",
+				.m_BuiltinName = IntegerTypeName(false, sizeof(short)) },
+			{ .m_Name = "int", .m_BuiltinName = IntegerTypeName(true, sizeof(int)) },
+			{ .m_Name = "unsigned", .m_BuiltinName = IntegerTypeName(false, sizeof(unsigned)) },
+			{ .m_Name = "unsigned int",
+				.m_BuiltinName = IntegerTypeName(false, sizeof(unsigned)) },
+			{ .m_Name = "long", .m_BuiltinName = IntegerTypeName(true, sizeof(long)) },
+			{ .m_Name = "unsigned long",
+			  .m_BuiltinName = IntegerTypeName(false, sizeof(unsigned long)) },
+			{ .m_Name = "long long",
+			  	.m_BuiltinName = IntegerTypeName(true, sizeof(long long)) },
+			{ .m_Name = "unsigned long long",
+			  .m_BuiltinName = IntegerTypeName(false, sizeof(unsigned long long)) },
+		};
+
+		for (const Alias& alias : aliases)
+		{
+			registry.m_BuiltinIdsByAlias.FindOrInsert(alias.m_Name) =
+				TypeIdFromName(alias.m_BuiltinName);
+		}
+	}
+
+	const TypeInfo* ResolveTypeBySpelledName(
+		const Registry& registry,
+		const TypeInfo& owner,
+		std::string_view spelledName
+	)
+	{
+		if (spelledName.substr(0, 2) == "::")
+		{
+			return FindType(registry, spelledName.substr(2));
+		}
+
+		// Like C++ lookup: the owner's namespace first, then each enclosing one, then the global namespace.
+		std::string_view scope = owner.m_Namespace ? owner.m_Namespace : "";
+		std::string candidate;
+
+		while (true)
+		{
+			candidate.assign(scope);
+
+			if (!candidate.empty())
+			{
+				candidate += "::";
+			}
+
+			candidate += spelledName;
+
+			if (const TypeInfo* t = FindType(registry, candidate))
+			{
+				return t;
+			}
+
+			if (scope.empty())
+			{
+				return nullptr;
+			}
+
+			const size_t separatorIndex = scope.rfind("::");
+			scope = separatorIndex == std::string_view::npos ? std::string_view()
+															 : scope.substr(0, separatorIndex);
+		}
+	}
+
+	void AppendError(
+		std::string* errors,
+		const TypeInfo& owner,
+		const FieldInfo& field,
+		const std::string& message
+	)
+	{
+		if (!errors)
+		{
+			return;
+		}
+
+		*errors += owner.m_Name;
+		*errors += "::";
+		*errors += field.m_Name;
+		*errors += ": ";
+		*errors += message;
+		*errors += '\n';
+	}
+} // namespace
+
+namespace
+{
+	// ASCII case-insensitive equality: attribute keys are stored as written, and the two tag forms spell them differently
+	// (META_PROPERTY(tooltip = ...) lower case, the comment form .Tooltip = ... as the meta::Property member name).
+	bool AreKeysEqual(std::string_view a, std::string_view b)
+	{
+		if (a.size() != b.size())
+		{
+			return false;
+		}
+
+		for (size_t i = 0; i < a.size(); ++i)
+		{
+			const char x =
+				(a[i] >= 'A' && a[i] <= 'Z') ? static_cast<char>(a[i] - 'A' + 'a') : a[i];
+			const char y =
+				(b[i] >= 'A' && b[i] <= 'Z') ? static_cast<char>(b[i] - 'A' + 'a') : b[i];
+
+			if (x != y)
+			{
+				return false;
+			}
+		}
+
+		return true;
+	}
+} // namespace
+
 namespace reflect
 {
-	namespace
-	{
-		// The smallest magnitude that rounds to infinity as an f32: the largest finite f32 plus half of its last step.
-		constexpr f64 F32_OVERFLOW_MAGNITUDE = 0x1.ffffffp+127;
-
-		constexpr TypeInfo MakeBuiltinType(const char* name, TypeCode kind, u32 size, u32 align)
-		{
-			TypeInfo type{};
-			type.m_Name = name;
-			type.m_Namespace = "";
-			type.m_Id = TypeIdFromName(name);
-			type.m_Type = kind;
-			type.m_Size = size;
-			type.m_AlignmentBytes = align;
-
-			return type;
-		}
-
-		// Builtin element types, constant data (no mutable global; the registry points at these rows). The names are the ones TypeNameOf<T>() gives (Registry.h).
-		constexpr TypeInfo BUILTIN_TYPES[] =
-		{
-			MakeBuiltinType("bool", TypeCode::BOOL, sizeof(bool), alignof(bool)),
-			MakeBuiltinType("i8", TypeCode::I8, 1, 1),
-			MakeBuiltinType("i16", TypeCode::I16, 2, 2),
-			MakeBuiltinType("i32", TypeCode::I32, 4, 4),
-			MakeBuiltinType("i64", TypeCode::I64, 8, alignof(i64)),
-			MakeBuiltinType("u8", TypeCode::U8, 1, 1),
-			MakeBuiltinType("u16", TypeCode::U16, 2, 2),
-			MakeBuiltinType("u32", TypeCode::U32, 4, 4),
-			MakeBuiltinType("u64", TypeCode::U64, 8, alignof(u64)),
-			MakeBuiltinType("f32", TypeCode::F32, 4, 4),
-			MakeBuiltinType("f64", TypeCode::F64, 8, alignof(f64)),
-			MakeBuiltinType
-			(
-				"std::string",
-				TypeCode::STRING,
-				sizeof(std::string),
-				alignof(std::string)
-			),
-		};
-
-		const char* IntegerTypeName(bool isSigned, size_t size)
-		{
-			switch (size)
-			{
-			case 1: return isSigned ? "i8" : "u8";
-			case 2: return isSigned ? "i16" : "u16";
-			case 4: return isSigned ? "i32" : "u32";
-			default: return isSigned ? "i64" : "u64";
-			}
-		}
-
-		// A spelling of a builtin type name and the builtin it resolves to.
-		struct Alias
-		{
-			const char* m_Name;
-			const char* m_BuiltinName;
-		};
-
-		void AddBuiltins(Registry& registry)
-		{
-			for (const TypeInfo& builtin : BUILTIN_TYPES)
-			{
-				registry.m_TypesById.FindOrInsert(builtin.m_Id) = &builtin;
-			}
-
-			// Spellings a header may use for the builtins (generated fields resolve these names).
-			const Alias aliases[] =
-			{
-				{ .m_Name = "float", .m_BuiltinName = "f32" },
-				{ .m_Name = "double", .m_BuiltinName = "f64" },
-				{ .m_Name = "string", .m_BuiltinName = "std::string" },
-				{ .m_Name = "int8_t", .m_BuiltinName = "i8" },
-				{ .m_Name = "int16_t", .m_BuiltinName = "i16" },
-				{ .m_Name = "int32_t", .m_BuiltinName = "i32" },
-				{ .m_Name = "int64_t", .m_BuiltinName = "i64" },
-				{ .m_Name = "uint8_t", .m_BuiltinName = "u8" },
-				{ .m_Name = "uint16_t", .m_BuiltinName = "u16" },
-				{ .m_Name = "uint32_t", .m_BuiltinName = "u32" },
-				{ .m_Name = "uint64_t", .m_BuiltinName = "u64" },
-				{ .m_Name = "std::int8_t", .m_BuiltinName = "i8" },
-				{ .m_Name = "std::int16_t", .m_BuiltinName = "i16" },
-				{ .m_Name = "std::int32_t", .m_BuiltinName = "i32" },
-				{ .m_Name = "std::int64_t", .m_BuiltinName = "i64" },
-				{ .m_Name = "std::uint8_t", .m_BuiltinName = "u8" },
-				{ .m_Name = "std::uint16_t", .m_BuiltinName = "u16" },
-				{ .m_Name = "std::uint32_t", .m_BuiltinName = "u32" },
-				{ .m_Name = "std::uint64_t", .m_BuiltinName = "u64" },
-				{ .m_Name = "signed char", .m_BuiltinName = "i8" },
-				{ .m_Name = "unsigned char", .m_BuiltinName = "u8" },
-				{ .m_Name = "short", .m_BuiltinName = IntegerTypeName(true, sizeof(short)) },
-				{ .m_Name = "unsigned short",
-				  .m_BuiltinName = IntegerTypeName(false, sizeof(short)) },
-				{ .m_Name = "int", .m_BuiltinName = IntegerTypeName(true, sizeof(int)) },
-				{ .m_Name = "unsigned", .m_BuiltinName = IntegerTypeName(false, sizeof(unsigned)) },
-				{ .m_Name = "unsigned int",
-				  .m_BuiltinName = IntegerTypeName(false, sizeof(unsigned)) },
-				{ .m_Name = "long", .m_BuiltinName = IntegerTypeName(true, sizeof(long)) },
-				{ .m_Name = "unsigned long",
-				  .m_BuiltinName = IntegerTypeName(false, sizeof(unsigned long)) },
-				{ .m_Name = "long long",
-				  .m_BuiltinName = IntegerTypeName(true, sizeof(long long)) },
-				{ .m_Name = "unsigned long long",
-				  .m_BuiltinName = IntegerTypeName(false, sizeof(unsigned long long)) },
-			};
-
-			for (const Alias& alias : aliases)
-			{
-				registry.m_BuiltinIdsByAlias.FindOrInsert(alias.m_Name) =
-					TypeIdFromName(alias.m_BuiltinName);
-			}
-		}
-
-		const TypeInfo* ResolveTypeBySpelledName(
-			const Registry& registry,
-			const TypeInfo& owner,
-			std::string_view spelledName
-		)
-		{
-			if (spelledName.substr(0, 2) == "::")
-			{
-				return FindType(registry, spelledName.substr(2));
-			}
-
-			// Like C++ lookup: the owner's namespace first, then each enclosing one, then the global namespace.
-			std::string_view scope = owner.m_Namespace ? owner.m_Namespace : "";
-			std::string candidate;
-
-			while (true)
-			{
-				candidate.assign(scope);
-
-				if (!candidate.empty())
-				{
-					candidate += "::";
-				}
-
-				candidate += spelledName;
-
-				if (const TypeInfo* t = FindType(registry, candidate))
-				{
-					return t;
-				}
-
-				if (scope.empty())
-				{
-					return nullptr;
-				}
-
-				const size_t separatorIndex = scope.rfind("::");
-				scope = separatorIndex == std::string_view::npos ? std::string_view()
-																 : scope.substr(0, separatorIndex);
-			}
-		}
-
-		void AppendError(
-			std::string* errors,
-			const TypeInfo& owner,
-			const FieldInfo& field,
-			const std::string& message
-		)
-		{
-			if (!errors)
-			{
-				return;
-			}
-
-			*errors += owner.m_Name;
-			*errors += "::";
-			*errors += field.m_Name;
-			*errors += ": ";
-			*errors += message;
-			*errors += '\n';
-		}
-	} // namespace
-
 	Registry MakeRegistry()
 	{
 		Registry registry;
@@ -407,34 +441,6 @@ namespace reflect
 
 		return nullptr;
 	}
-
-	namespace
-	{
-		// ASCII case-insensitive equality: attribute keys are stored as written, and the two tag forms spell them differently
-		// (META_PROPERTY(tooltip = ...) lower case, the comment form .Tooltip = ... as the meta::Property member name).
-		bool AreKeysEqual(std::string_view a, std::string_view b)
-		{
-			if (a.size() != b.size())
-			{
-				return false;
-			}
-
-			for (size_t i = 0; i < a.size(); ++i)
-			{
-				const char x =
-					(a[i] >= 'A' && a[i] <= 'Z') ? static_cast<char>(a[i] - 'A' + 'a') : a[i];
-				const char y =
-					(b[i] >= 'A' && b[i] <= 'Z') ? static_cast<char>(b[i] - 'A' + 'a') : b[i];
-
-				if (x != y)
-				{
-					return false;
-				}
-			}
-
-			return true;
-		}
-	} // namespace
 
 	const Attribute* FindAttribute(const Attribute* attributes, u32 count, std::string_view key)
 	{

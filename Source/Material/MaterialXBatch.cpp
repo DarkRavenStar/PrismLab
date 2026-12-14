@@ -2,14 +2,14 @@
 // Batch import and export on the caller's job system (see MaterialX.h).
 #include "Material/MaterialX.h"
 
+namespace
+{
+	// one file per chunk: parsing a file is far more work than scheduling it
+	constexpr u32 BATCH_GRAIN = 1;
+}  // namespace
+
 namespace material
 {
-	namespace
-	{
-		// one file per chunk: parsing a file is far more work than scheduling it
-		constexpr u32 BATCH_GRAIN = 1;
-	}  // namespace
-
 	void ImportMaterialXBatch(
 		std::span<ImportBatchItem> items,
 		const NodeCatalog& catalogue,

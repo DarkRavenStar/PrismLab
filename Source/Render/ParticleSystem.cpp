@@ -14,84 +14,91 @@
 #include "Core/Log.h"
 #include "Profile/Profile.h"
 
+namespace
+{
+	using render::Device;
+	using render::PARTICLE_KERNEL_COUNT;
+	using render::PARTICLE_THREADS_PER_GROUP;
+	using render::ReadShaderBlobForBackend;
+	using render::ShaderHandle;
+	using render::ShaderStage;
+
+	constexpr u32 READ_WRITE_BUFFER_COUNT = 4; // particles, alive list, counter, draw arguments
+	const char* const KERNEL_NAMES[PARTICLE_KERNEL_COUNT] =
+	{ "CSReset",
+															  "CSSimulate",
+															  "CSDrawArguments" };
+	// the simulate kernel's place in KERNEL_NAMES: the one that runs a thread per particle
+	constexpr u32 SIMULATE_KERNEL = 1;
+	// Loaded in that place instead when the device has the wave-ops tier: the same step, one atomic add per wave.
+	const char* const WAVE_SIMULATE_KERNEL_NAME = "CSSimulateWave";
+	// The groups one dispatch may have along one axis on every device (Vulkan's guaranteed maxComputeWorkGroupCount,
+	// D3D12's limit): the simulation is one dispatch over every particle.
+	constexpr u32 MAX_DISPATCH_GROUPS = 65535;
+	constexpr u32 MAX_PARTICLES = MAX_DISPATCH_GROUPS * PARTICLE_THREADS_PER_GROUP;
+
+	struct SimulationParameters
+	{
+		f32 m_Emitter[4];
+		f32 m_GravityDelta[4];
+		f32 m_Spawn[4];
+		u32 m_ParticleCount;
+		u32 m_Tick;
+		u32 m_Padding[2];
+	};
+	static_assert(sizeof(SimulationParameters) == 64);
+
+	struct DrawConstants
+	{
+		core::Mat4 m_ViewProjection;
+		f32 m_CameraRight[4];
+		f32 m_CameraUp[4];
+	};
+	static_assert(sizeof(DrawConstants) == 96);
+
+	ShaderHandle LoadShader(
+		Device& device,
+		const char* directory,
+		const char* entry,
+		ShaderStage stage,
+		u32 storageBufferCount,
+		u32 uniformBufferCount
+	)
+	{
+		std::vector<u8> spirv;
+		std::vector<u8> dxil;
+
+		if (!ReadShaderBlobForBackend
+			(
+				directory,
+				"Particles",
+				entry,
+				UsesSpirvShaders(device),
+				spirv,
+				dxil
+			))
+		{
+			return {};
+		}
+
+		return CreateShader
+		(
+			device,
+			{ .m_DebugName = entry,
+			  .m_Stage = stage,
+			  .m_EntryPoint = entry,
+			  .m_Spirv = spirv.data(),
+			  .m_SpirvSize = static_cast<u32>(spirv.size()),
+			  .m_Dxil = dxil.data(),
+			  .m_DxilSize = static_cast<u32>(dxil.size()),
+			  .m_StorageBufferCount = storageBufferCount,
+			  .m_UniformBufferCount = uniformBufferCount }
+		);
+	}
+} // namespace
+
 namespace render
 {
-	namespace
-	{
-		constexpr u32 READ_WRITE_BUFFER_COUNT = 4; // particles, alive list, counter, draw arguments
-		const char* const KERNEL_NAMES[PARTICLE_KERNEL_COUNT] =
-		{ "CSReset",
-																  "CSSimulate",
-																  "CSDrawArguments" };
-		// the simulate kernel's place in KERNEL_NAMES: the one that runs a thread per particle
-		constexpr u32 SIMULATE_KERNEL = 1;
-		// Loaded in that place instead when the device has the wave-ops tier: the same step, one atomic add per wave.
-		const char* const WAVE_SIMULATE_KERNEL_NAME = "CSSimulateWave";
-		// The groups one dispatch may have along one axis on every device (Vulkan's guaranteed maxComputeWorkGroupCount,
-		// D3D12's limit): the simulation is one dispatch over every particle.
-		constexpr u32 MAX_DISPATCH_GROUPS = 65535;
-		constexpr u32 MAX_PARTICLES = MAX_DISPATCH_GROUPS * PARTICLE_THREADS_PER_GROUP;
-
-		struct SimulationParameters
-		{
-			f32 m_Emitter[4];
-			f32 m_GravityDelta[4];
-			f32 m_Spawn[4];
-			u32 m_ParticleCount;
-			u32 m_Tick;
-			u32 m_Padding[2];
-		};
-		static_assert(sizeof(SimulationParameters) == 64);
-
-		struct DrawConstants
-		{
-			core::Mat4 m_ViewProjection;
-			f32 m_CameraRight[4];
-			f32 m_CameraUp[4];
-		};
-		static_assert(sizeof(DrawConstants) == 96);
-
-		ShaderHandle LoadShader(
-			Device& device,
-			const char* directory,
-			const char* entry,
-			ShaderStage stage,
-			u32 storageBufferCount,
-			u32 uniformBufferCount
-		)
-		{
-			std::vector<u8> spirv;
-			std::vector<u8> dxil;
-
-			if (!ReadShaderBlobForBackend
-				(
-					directory,
-					"Particles",
-					entry,
-					UsesSpirvShaders(device),
-					spirv,
-					dxil
-				))
-			{
-				return {};
-			}
-
-			return CreateShader
-			(
-				device,
-				{ .m_DebugName = entry,
-				  .m_Stage = stage,
-				  .m_EntryPoint = entry,
-				  .m_Spirv = spirv.data(),
-				  .m_SpirvSize = static_cast<u32>(spirv.size()),
-				  .m_Dxil = dxil.data(),
-				  .m_DxilSize = static_cast<u32>(dxil.size()),
-				  .m_StorageBufferCount = storageBufferCount,
-				  .m_UniformBufferCount = uniformBufferCount }
-			);
-		}
-	} // namespace
-
 	bool CreateParticles(
 		ParticleSystem& system,
 		Device& device,

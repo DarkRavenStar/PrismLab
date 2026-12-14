@@ -11,9 +11,134 @@
 
 namespace
 {
+	using render::InstanceTable;
+	using render::MeshHandle;
+	using render::MeshLodSource;
+	using render::MeshRecord;
+	using render::MeshTable;
+	using render::RowRange;
+
 	// Source of the m_TableId of every table; 0 is never handed out, so a reader that read nothing matches no table.
 	std::atomic<u64> g_NextTableId{ 1 };
 }
+
+namespace
+{
+	// First fit: carves `count` rows out of the first hole that holds them. False when no hole is big enough.
+	bool TakeFreeRange(std::vector<RowRange>& freeRanges, u32 count, u32& first)
+	{
+		for (size_t i = 0; i < freeRanges.size(); ++i)
+		{
+			RowRange& hole = freeRanges[i];
+
+			if (hole.m_Count < count)
+			{
+				continue;
+			}
+
+			first = hole.m_First;
+			hole.m_First += count;
+			hole.m_Count -= count;
+
+			if (hole.m_Count == 0)
+			{
+				freeRanges.erase(freeRanges.begin() + static_cast<std::ptrdiff_t>(i));
+			}
+
+			return true;
+		}
+
+		return false;
+	}
+
+	// Inserts a hole in first-row order and merges it with touching neighbours, so a freed run next to a freed run becomes one
+	// bigger hole that a larger mesh can reuse.
+	void ReleaseRange(std::vector<RowRange>& freeRanges, RowRange range)
+	{
+		if (range.m_Count == 0)
+		{
+			return;
+		}
+
+		size_t at = 0;
+
+		while (at < freeRanges.size() && freeRanges[at].m_First < range.m_First)
+		{
+			++at;
+		}
+
+		freeRanges.insert(freeRanges.begin() + static_cast<std::ptrdiff_t>(at), range);
+
+		if (at + 1 < freeRanges.size() &&
+			freeRanges[at].m_First + freeRanges[at].m_Count == freeRanges[at + 1].m_First)
+		{
+			freeRanges[at].m_Count += freeRanges[at + 1].m_Count;
+			freeRanges.erase(freeRanges.begin() + static_cast<std::ptrdiff_t>(at) + 1);
+		}
+
+		if (at > 0 &&
+			freeRanges[at - 1].m_First + freeRanges[at - 1].m_Count == freeRanges[at].m_First)
+		{
+			freeRanges[at - 1].m_Count += freeRanges[at].m_Count;
+			freeRanges.erase(freeRanges.begin() + static_cast<std::ptrdiff_t>(at));
+		}
+	}
+
+	// Copies `source` into the first hole that fits, else onto the end of `rows`; returns the first row used.
+	template <typename T>
+	u32 PlaceRows(
+		std::vector<T>& rows,
+		std::vector<RowRange>& freeRanges,
+		const std::vector<T>& source
+	)
+	{
+		const u32 count = static_cast<u32>(source.size());
+		u32 first = 0;
+
+		if (TakeFreeRange(freeRanges, count, first))
+		{
+			std::copy
+			(
+				source.begin(),
+				source.end(),
+				rows.begin() + static_cast<std::ptrdiff_t>(first)
+			);
+
+			return first;
+		}
+
+		first = static_cast<u32>(rows.size());
+		rows.insert(rows.end(), source.begin(), source.end());
+
+		return first;
+	}
+
+	// A simplified level is taken only when its indices form whole triangles of existing vertices and its error is finite, not
+	// negative and not below the error of the level before (the shader stops at the first level over the limit, so the errors
+	// must not decrease).
+	bool IsValidLodSource(const MeshLodSource& lod, size_t vertexCount, f32 previousError)
+	{
+		if (lod.m_Indices == nullptr || lod.m_IndexCount < 3 || lod.m_IndexCount % 3 != 0)
+		{
+			return false;
+		}
+
+		if (!std::isfinite(lod.m_Error) || lod.m_Error < 0.0f || lod.m_Error < previousError)
+		{
+			return false;
+		}
+
+		for (u32 i = 0; i < lod.m_IndexCount; ++i)
+		{
+			if (lod.m_Indices[i] >= vertexCount)
+			{
+				return false;
+			}
+		}
+
+		return true;
+	}
+} // namespace
 
 namespace render
 {
@@ -37,124 +162,6 @@ namespace render
 		core::DestroyHandlePool(table.m_Pool);
 		table = MeshTable{};
 	}
-
-	namespace
-	{
-		// First fit: carves `count` rows out of the first hole that holds them. False when no hole is big enough.
-		bool TakeFreeRange(std::vector<RowRange>& freeRanges, u32 count, u32& first)
-		{
-			for (size_t i = 0; i < freeRanges.size(); ++i)
-			{
-				RowRange& hole = freeRanges[i];
-
-				if (hole.m_Count < count)
-				{
-					continue;
-				}
-
-				first = hole.m_First;
-				hole.m_First += count;
-				hole.m_Count -= count;
-
-				if (hole.m_Count == 0)
-				{
-					freeRanges.erase(freeRanges.begin() + static_cast<std::ptrdiff_t>(i));
-				}
-
-				return true;
-			}
-
-			return false;
-		}
-
-		// Inserts a hole in first-row order and merges it with touching neighbours, so a freed run next to a freed run becomes one
-		// bigger hole that a larger mesh can reuse.
-		void ReleaseRange(std::vector<RowRange>& freeRanges, RowRange range)
-		{
-			if (range.m_Count == 0)
-			{
-				return;
-			}
-
-			size_t at = 0;
-
-			while (at < freeRanges.size() && freeRanges[at].m_First < range.m_First)
-			{
-				++at;
-			}
-
-			freeRanges.insert(freeRanges.begin() + static_cast<std::ptrdiff_t>(at), range);
-
-			if (at + 1 < freeRanges.size() &&
-				freeRanges[at].m_First + freeRanges[at].m_Count == freeRanges[at + 1].m_First)
-			{
-				freeRanges[at].m_Count += freeRanges[at + 1].m_Count;
-				freeRanges.erase(freeRanges.begin() + static_cast<std::ptrdiff_t>(at) + 1);
-			}
-
-			if (at > 0 &&
-				freeRanges[at - 1].m_First + freeRanges[at - 1].m_Count == freeRanges[at].m_First)
-			{
-				freeRanges[at - 1].m_Count += freeRanges[at].m_Count;
-				freeRanges.erase(freeRanges.begin() + static_cast<std::ptrdiff_t>(at));
-			}
-		}
-
-		// Copies `source` into the first hole that fits, else onto the end of `rows`; returns the first row used.
-		template <typename T>
-		u32 PlaceRows(
-			std::vector<T>& rows,
-			std::vector<RowRange>& freeRanges,
-			const std::vector<T>& source
-		)
-		{
-			const u32 count = static_cast<u32>(source.size());
-			u32 first = 0;
-
-			if (TakeFreeRange(freeRanges, count, first))
-			{
-				std::copy
-				(
-					source.begin(),
-					source.end(),
-					rows.begin() + static_cast<std::ptrdiff_t>(first)
-				);
-
-				return first;
-			}
-
-			first = static_cast<u32>(rows.size());
-			rows.insert(rows.end(), source.begin(), source.end());
-
-			return first;
-		}
-
-		// A simplified level is taken only when its indices form whole triangles of existing vertices and its error is finite, not
-		// negative and not below the error of the level before (the shader stops at the first level over the limit, so the errors
-		// must not decrease).
-		bool IsValidLodSource(const MeshLodSource& lod, size_t vertexCount, f32 previousError)
-		{
-			if (lod.m_Indices == nullptr || lod.m_IndexCount < 3 || lod.m_IndexCount % 3 != 0)
-			{
-				return false;
-			}
-
-			if (!std::isfinite(lod.m_Error) || lod.m_Error < 0.0f || lod.m_Error < previousError)
-			{
-				return false;
-			}
-
-			for (u32 i = 0; i < lod.m_IndexCount; ++i)
-			{
-				if (lod.m_Indices[i] >= vertexCount)
-				{
-					return false;
-				}
-			}
-
-			return true;
-		}
-	} // namespace
 
 	MeshHandle AddMesh(
 		MeshTable& table,
@@ -382,39 +389,40 @@ namespace render
 	}
 
 	// ------------------------------------------------------------------------------------------------ instances
-	namespace
+} // namespace render
+
+namespace
+{
+	void WriteRow(
+		InstanceTable& table,
+		const MeshRecord& mesh,
+		u32 row,
+		const core::Affine& transform
+	)
 	{
-		void WriteRow(
-			InstanceTable& table,
-			const MeshRecord& mesh,
-			u32 row,
-			const core::Affine& transform
-		)
-		{
-			const core::Sphere bounds = TransformSphere(mesh.m_BoundingSphere, transform);
-			table.m_BoundsX[row] = bounds.m_Center.x;
-			table.m_BoundsY[row] = bounds.m_Center.y;
-			table.m_BoundsZ[row] = bounds.m_Center.z;
-			table.m_BoundsRadius[row] = bounds.m_Radius;
-			table.m_WorldFromLocal[row] = transform;
-			MarkDirty(table.m_DirtyRows, row);
-		}
+		const core::Sphere bounds = TransformSphere(mesh.m_BoundingSphere, transform);
+		table.m_BoundsX[row] = bounds.m_Center.x;
+		table.m_BoundsY[row] = bounds.m_Center.y;
+		table.m_BoundsZ[row] = bounds.m_Center.z;
+		table.m_BoundsRadius[row] = bounds.m_Radius;
+		table.m_WorldFromLocal[row] = transform;
+		MarkDirty(table.m_DirtyRows, row);
+	}
 
-		// The mesh a live row draws, or nullptr when that mesh was removed (its slot may hold another mesh by now).
-		const MeshRecord* FindInstanceMesh(
-			const InstanceTable& table,
-			const MeshTable& meshes,
-			u32 row
-		)
-		{
-			const MeshHandle handle{
-				.m_Index = table.m_Mesh[row],
-				.m_Generation = table.m_MeshGeneration[row],
-			};
+	// The mesh a live row draws, or nullptr when that mesh was removed (its slot may hold another mesh by now).
+	const MeshRecord* FindInstanceMesh(const InstanceTable& table, const MeshTable& meshes, u32 row)
+	{
+		const MeshHandle handle{
+			.m_Index = table.m_Mesh[row],
+			.m_Generation = table.m_MeshGeneration[row],
+		};
 
-			return core::FindHandlePoolItem(meshes.m_Pool, handle);
-		}
-	} // namespace
+		return core::FindHandlePoolItem(meshes.m_Pool, handle);
+	}
+} // namespace
+
+namespace render
+{
 
 	u32 AddInstance(InstanceTable& table, const MeshTable& meshes, const InstanceDesc& desc)
 	{

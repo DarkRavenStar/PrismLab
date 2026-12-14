@@ -18,255 +18,262 @@ namespace reflect
 		bool m_IsAfterKey = false;
 	};
 
-	namespace
+} // namespace reflect
+
+namespace
+{
+	using reflect::JsonReader;
+	using reflect::JsonWriter;
+
+	constexpr u32 JSON_MAX_NESTING_DEPTH = 256;
+	constexpr u32 PRETTY_INDENT_SPACES = 2;
+	// Characters below this one (the ASCII control characters) appear in a JSON string only as escapes.
+	constexpr unsigned char FIRST_UNESCAPED_CHARACTER = 0x20;
+	// A number up to this length is parsed from the stack; longer ones are copied to the heap.
+	constexpr size_t SHORT_NUMBER_BYTES = 64;
+
+	void WriteNewline(JsonWriter& writer)
 	{
-		constexpr u32 MAX_NESTING_DEPTH = 256;
-		constexpr u32 PRETTY_INDENT_SPACES = 2;
-		// Characters below this one (the ASCII control characters) appear in a JSON string only as escapes.
-		constexpr unsigned char FIRST_UNESCAPED_CHARACTER = 0x20;
-		// A number up to this length is parsed from the stack; longer ones are copied to the heap.
-		constexpr size_t SHORT_NUMBER_BYTES = 64;
-
-		void WriteNewline(JsonWriter& writer)
+		if (writer.m_Options.m_UsePrettyPrint)
 		{
-			if (writer.m_Options.m_UsePrettyPrint)
-			{
-				writer.m_Output->push_back('\n');
-				writer.m_Output->append
-				(
-					static_cast<size_t>(writer.m_Depth) * PRETTY_INDENT_SPACES,
-					' '
-				);
-			}
+			writer.m_Output->push_back('\n');
+			writer.m_Output->append
+			(
+				static_cast<size_t>(writer.m_Depth) * PRETTY_INDENT_SPACES,
+				' '
+			);
+		}
+	}
+
+	// Comma and line break before an array element, a key or a top-level value; nothing right after a key.
+	void WriteValueSeparator(JsonWriter& w)
+	{
+		if (w.m_IsAfterKey)
+		{
+			w.m_IsAfterKey = false;
+
+			return;
 		}
 
-		// Comma and line break before an array element, a key or a top-level value; nothing right after a key.
-		void WriteValueSeparator(JsonWriter& w)
+		if (!w.m_IsFirstItem)
 		{
-			if (w.m_IsAfterKey)
-			{
-				w.m_IsAfterKey = false;
-
-				return;
-			}
-
-			if (!w.m_IsFirstItem)
-			{
-				w.m_Output->push_back(',');
-			}
-
-			if (w.m_Depth > 0)
-			{
-				WriteNewline(w);
-			}
-
-			w.m_IsFirstItem = false;
+			w.m_Output->push_back(',');
 		}
 
-		template <typename T>
-		void WriteNumber(JsonWriter& w, T value)
+		if (w.m_Depth > 0)
+		{
+			WriteNewline(w);
+		}
+
+		w.m_IsFirstItem = false;
+	}
+
+	template <typename T>
+	void WriteNumber(JsonWriter& w, T value)
+	{
+		WriteValueSeparator(w);
+		char buffer[64];
+		const auto result = std::to_chars(buffer, buffer + sizeof(buffer), value);
+		w.m_Output->append(buffer, result.ptr);
+	}
+
+	template <typename T>
+	void WriteFloat(JsonWriter& w, T value)
+	{
+		if (!std::isfinite(value))
 		{
 			WriteValueSeparator(w);
-			char buffer[64];
-			const auto result = std::to_chars(buffer, buffer + sizeof(buffer), value);
-			w.m_Output->append(buffer, result.ptr);
+			w.m_Output->append("null"); // JSON has no NaN or infinity; read back as NaN
+
+			return;
 		}
 
-		template <typename T>
-		void WriteFloat(JsonWriter& w, T value)
+		WriteNumber(w, value); // shortest form that round-trips
+	}
+
+	bool Fail(JsonReader& reader, const char* message)
+	{
+		if (!reader.m_Error)
 		{
-			if (!std::isfinite(value))
-			{
-				WriteValueSeparator(w);
-				w.m_Output->append("null"); // JSON has no NaN or infinity; read back as NaN
-
-				return;
-			}
-
-			WriteNumber(w, value); // shortest form that round-trips
+			reader.m_Error = message;
 		}
 
-		bool Fail(JsonReader& reader, const char* message)
-		{
-			if (!reader.m_Error)
-			{
-				reader.m_Error = message;
-			}
+		return false;
+	}
 
-			return false;
+	bool IsJsonWhitespace(char c)
+	{
+		return c == ' ' || c == '\n' || c == '\r' || c == '\t';
+	}
+
+	void AppendUtf8(std::string& out, u32 codePoint)
+	{
+		if (codePoint < 0x80)
+		{
+			out.push_back(static_cast<char>(codePoint));
+		}
+		else if (codePoint < 0x800)
+		{
+			out.push_back(static_cast<char>(0xC0 | (codePoint >> 6)));
+			out.push_back(static_cast<char>(0x80 | (codePoint & 0x3F)));
+		}
+		else if (codePoint < 0x10000)
+		{
+			out.push_back(static_cast<char>(0xE0 | (codePoint >> 12)));
+			out.push_back(static_cast<char>(0x80 | ((codePoint >> 6) & 0x3F)));
+			out.push_back(static_cast<char>(0x80 | (codePoint & 0x3F)));
+		}
+		else
+		{
+			out.push_back(static_cast<char>(0xF0 | (codePoint >> 18)));
+			out.push_back(static_cast<char>(0x80 | ((codePoint >> 12) & 0x3F)));
+			out.push_back(static_cast<char>(0x80 | ((codePoint >> 6) & 0x3F)));
+			out.push_back(static_cast<char>(0x80 | (codePoint & 0x3F)));
+		}
+	}
+
+	bool ReadFourHexDigits(JsonReader& r, u32& value)
+	{
+		if (r.m_Position + 4 > r.m_Text.size())
+		{
+			return Fail(r, "truncated \\u escape");
 		}
 
-		bool IsJsonWhitespace(char c)
-		{
-			return c == ' ' || c == '\n' || c == '\r' || c == '\t';
-		}
+		value = 0;
 
-		void AppendUtf8(std::string& out, u32 codePoint)
+		for (int i = 0; i < 4; ++i)
 		{
-			if (codePoint < 0x80)
+			const char character = r.m_Text[r.m_Position++];
+			value <<= 4;
+
+			if (character >= '0' && character <= '9')
 			{
-				out.push_back(static_cast<char>(codePoint));
+				value |= static_cast<u32>(character - '0');
 			}
-			else if (codePoint < 0x800)
+			else if (character >= 'a' && character <= 'f')
 			{
-				out.push_back(static_cast<char>(0xC0 | (codePoint >> 6)));
-				out.push_back(static_cast<char>(0x80 | (codePoint & 0x3F)));
+				value |= static_cast<u32>(character - 'a' + 10);
 			}
-			else if (codePoint < 0x10000)
+			else if (character >= 'A' && character <= 'F')
 			{
-				out.push_back(static_cast<char>(0xE0 | (codePoint >> 12)));
-				out.push_back(static_cast<char>(0x80 | ((codePoint >> 6) & 0x3F)));
-				out.push_back(static_cast<char>(0x80 | (codePoint & 0x3F)));
+				value |= static_cast<u32>(character - 'A' + 10);
 			}
 			else
 			{
-				out.push_back(static_cast<char>(0xF0 | (codePoint >> 18)));
-				out.push_back(static_cast<char>(0x80 | ((codePoint >> 12) & 0x3F)));
-				out.push_back(static_cast<char>(0x80 | ((codePoint >> 6) & 0x3F)));
-				out.push_back(static_cast<char>(0x80 | (codePoint & 0x3F)));
+				return Fail(r, "bad \\u escape");
 			}
 		}
 
-		bool ReadFourHexDigits(JsonReader& r, u32& value)
+		return true;
+	}
+
+	// The span of a JSON number at the current position.
+	std::string_view FindNumberSpan(JsonReader& r)
+	{
+		const size_t begin = r.m_Position;
+		size_t end = begin;
+
+		while (end < r.m_Text.size())
 		{
-			if (r.m_Position + 4 > r.m_Text.size())
+			const char c = r.m_Text[end];
+
+			if ((c >= '0' && c <= '9') || c == '-' || c == '+' || c == '.' || c == 'e' || c == 'E')
 			{
-				return Fail(r, "truncated \\u escape");
-			}
-
-			value = 0;
-
-			for (int i = 0; i < 4; ++i)
-			{
-				const char character = r.m_Text[r.m_Position++];
-				value <<= 4;
-
-				if (character >= '0' && character <= '9')
-				{
-					value |= static_cast<u32>(character - '0');
-				}
-				else if (character >= 'a' && character <= 'f')
-				{
-					value |= static_cast<u32>(character - 'a' + 10);
-				}
-				else if (character >= 'A' && character <= 'F')
-				{
-					value |= static_cast<u32>(character - 'A' + 10);
-				}
-				else
-				{
-					return Fail(r, "bad \\u escape");
-				}
-			}
-
-			return true;
-		}
-
-		// The span of a JSON number at the current position.
-		std::string_view FindNumberSpan(JsonReader& r)
-		{
-			const size_t begin = r.m_Position;
-			size_t end = begin;
-
-			while (end < r.m_Text.size())
-			{
-				const char c = r.m_Text[end];
-
-				if ((c >= '0' && c <= '9') || c == '-' || c == '+' || c == '.' || c == 'e' ||
-					c == 'E')
-				{
-					++end;
-				}
-				else
-				{
-					break;
-				}
-			}
-
-			return r.m_Text.substr(begin, end - begin);
-		}
-
-		// Reads the number at the current position. A magnitude beyond the f64 range comes back as infinity: a skipped
-		// value is still valid JSON, so only ReadJsonF64 refuses it.
-		bool ParseNumber(JsonReader& r, f64& value)
-		{
-			const std::string_view span = FindNumberSpan(r);
-
-			if (span.empty())
-			{
-				return Fail(r, "expected a number");
-			}
-
-			// strtod, not from_chars: libc++ before 20 (zig 0.13 ships 18) has no floating-point from_chars. strtod uses the
-			// C locale unless the program calls setlocale, which the engine never does. It needs a terminated copy.
-			char shortText[SHORT_NUMBER_BYTES];
-			std::string longText;
-			const char* text = shortText;
-
-			if (span.size() < sizeof(shortText))
-			{
-				std::memcpy(shortText, span.data(), span.size());
-				shortText[span.size()] = '\0';
+				++end;
 			}
 			else
 			{
-				longText.assign(span);
-				text = longText.c_str();
+				break;
 			}
+		}
 
-			char* end = nullptr;
-			value = std::strtod(text, &end);
+		return r.m_Text.substr(begin, end - begin);
+	}
 
-			if (end != text + span.size())
-			{
-				return Fail(r, "expected a number");
-			}
+	// Reads the number at the current position. A magnitude beyond the f64 range comes back as infinity: a skipped
+	// value is still valid JSON, so only ReadJsonF64 refuses it.
+	bool ParseNumber(JsonReader& r, f64& value)
+	{
+		const std::string_view span = FindNumberSpan(r);
 
-			r.m_Position += span.size();
+		if (span.empty())
+		{
+			return Fail(r, "expected a number");
+		}
+
+		// strtod, not from_chars: libc++ before 20 (zig 0.13 ships 18) has no floating-point from_chars. strtod uses the
+		// C locale unless the program calls setlocale, which the engine never does. It needs a terminated copy.
+		char shortText[SHORT_NUMBER_BYTES];
+		std::string longText;
+		const char* text = shortText;
+
+		if (span.size() < sizeof(shortText))
+		{
+			std::memcpy(shortText, span.data(), span.size());
+			shortText[span.size()] = '\0';
+		}
+		else
+		{
+			longText.assign(span);
+			text = longText.c_str();
+		}
+
+		char* end = nullptr;
+		value = std::strtod(text, &end);
+
+		if (end != text + span.size())
+		{
+			return Fail(r, "expected a number");
+		}
+
+		r.m_Position += span.size();
+
+		return true;
+	}
+
+	bool ReadLiteral(JsonReader& r, std::string_view word)
+	{
+		if (r.m_Text.substr(r.m_Position, word.size()) == word)
+		{
+			r.m_Position += word.size();
 
 			return true;
 		}
 
-		bool ReadLiteral(JsonReader& r, std::string_view word)
+		return false;
+	}
+
+	template <typename T>
+	bool StoreInteger(JsonReader& r, void* value, i64 number, i64 minimum, i64 maximum)
+	{
+		if (number < minimum || number > maximum)
 		{
-			if (r.m_Text.substr(r.m_Position, word.size()) == word)
-			{
-				r.m_Position += word.size();
-
-				return true;
-			}
-
-			return false;
+			return Fail(r, "integer out of range");
 		}
 
-		template <typename T>
-		bool StoreInteger(JsonReader& r, void* value, i64 number, i64 minimum, i64 maximum)
+		const T converted = static_cast<T>(number);
+		std::memcpy(value, &converted, sizeof(T));
+
+		return true;
+	}
+
+	template <typename T>
+	bool StoreUnsignedInteger(JsonReader& r, void* value, u64 number, u64 high)
+	{
+		if (number > high)
 		{
-			if (number < minimum || number > maximum)
-			{
-				return Fail(r, "integer out of range");
-			}
-
-			const T converted = static_cast<T>(number);
-			std::memcpy(value, &converted, sizeof(T));
-
-			return true;
+			return Fail(r, "integer out of range");
 		}
 
-		template <typename T>
-		bool StoreUnsignedInteger(JsonReader& r, void* value, u64 number, u64 high)
-		{
-			if (number > high)
-			{
-				return Fail(r, "integer out of range");
-			}
+		const T v = static_cast<T>(number);
+		std::memcpy(value, &v, sizeof(T));
 
-			const T v = static_cast<T>(number);
-			std::memcpy(value, &v, sizeof(T));
+		return true;
+	}
+} // namespace
 
-			return true;
-		}
-	} // namespace
+namespace reflect
+{
 
 	// ---------------------------------------------------------------- writer
 
@@ -786,7 +793,7 @@ namespace reflect
 
 		if (c == '{' || c == '[')
 		{
-			if (++r.m_Depth > MAX_NESTING_DEPTH)
+			if (++r.m_Depth > JSON_MAX_NESTING_DEPTH)
 			{
 				return Fail(r, "nesting too deep");
 			}
@@ -934,7 +941,7 @@ namespace reflect
 	// A struct is an object; unknown and transient members are skipped.
 	static bool ReadStructObject(JsonReader& r, void* value, const TypeInfo& type)
 	{
-		if (++r.m_Depth > MAX_NESTING_DEPTH)
+		if (++r.m_Depth > JSON_MAX_NESTING_DEPTH)
 		{
 			return Fail(r, "nesting too deep");
 		}

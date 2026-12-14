@@ -15,6 +15,37 @@
 
 #include "Profile/Profile.h"
 
+namespace
+{
+	using render::LodOfDrawArgument;
+	using render::MeshLodIndexCount;
+	using render::MeshOfDrawArgument;
+	using render::MeshTable;
+
+	// A "backend" for RunDrawList that draws nothing and only adds up triangles: proves the stream is replayable without a
+	// GPU and gives the tests an independent triangle count to compare with the statistics.
+	struct TriangleCounter
+	{
+		const MeshTable* m_Meshes = nullptr;
+		u32 m_Mesh = 0;
+		u32 m_Lod = 0;
+		u64 m_Triangles = 0;
+
+		void SetPipeline(u32) {}
+		void SetMesh(u32 argument)
+		{
+			m_Mesh = MeshOfDrawArgument(argument);
+			m_Lod = LodOfDrawArgument(argument);
+		}
+		void Draw(u32, u32 instanceCount)
+		{
+			m_Triangles +=
+				static_cast<u64>(MeshLodIndexCount(m_Meshes->m_Pool.m_Items[m_Mesh], m_Lod) / 3) *
+				instanceCount;
+		}
+	};
+} // namespace
+
 namespace render
 {
 	f64 GetTimeInSeconds()
@@ -365,34 +396,6 @@ namespace render
 		stats.m_StreamMs = static_cast<f32>((t3 - t2) * 1000.0);
 		stats.m_CpuMs = static_cast<f32>((t3 - t0) * 1000.0);
 	}
-
-	namespace
-	{
-		// A "backend" for RunDrawList that draws nothing and only adds up triangles: proves the stream is replayable without a
-		// GPU and gives the tests an independent triangle count to compare with the statistics.
-		struct TriangleCounter
-		{
-			const MeshTable* m_Meshes = nullptr;
-			u32 m_Mesh = 0;
-			u32 m_Lod = 0;
-			u64 m_Triangles = 0;
-
-			void SetPipeline(u32) {}
-			void SetMesh(u32 argument)
-			{
-				m_Mesh = MeshOfDrawArgument(argument);
-				m_Lod = LodOfDrawArgument(argument);
-			}
-			void Draw(u32, u32 instanceCount)
-			{
-				m_Triangles += static_cast<u64>
-							   (
-								   MeshLodIndexCount(m_Meshes->m_Pool.m_Items[m_Mesh], m_Lod) / 3
-							   ) *
-					instanceCount;
-			}
-		};
-	} // namespace
 
 	u64 CountStreamTriangles(const DrawList& stream, const MeshTable& meshes)
 	{

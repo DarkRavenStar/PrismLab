@@ -47,397 +47,402 @@
 extern char** environ;
 #endif
 
-namespace material
+namespace
 {
+	using material::ShaderKey;
+	using material::ShaderRequest;
+	using material::ShaderRequester;
+	using material::ShaderResult;
+	using material::ShaderTarget;
+
 	namespace fs = std::filesystem;
 
-	namespace
-	{
-		// how often a running DXC is checked for completion or cancellation
-		constexpr u32 POLL_MS = 2;
+	// how often a running DXC is checked for completion or cancellation
+	constexpr u32 POLL_MS = 2;
 
-		struct ProcessResult
-		{
-			bool m_HasStarted = false;
-			bool m_WasCanceled = false;
-			int m_ExitCode = -1;
-		};
+	struct ProcessResult
+	{
+		bool m_HasStarted = false;
+		bool m_WasCanceled = false;
+		int m_ExitCode = -1;
+	};
 
 #ifdef _WIN32
-		// The environment of this process with `folder` put in front of PATH, as the double-NUL-terminated block
-		// CreateProcess takes. Only the child sees it: the PATH of this process is not touched (editing it, as
-		// SDL_setenv_unsafe does, is unsafe while other threads may be reading it).
-		std::vector<char> EnvironmentBlockWithPathFirst(const std::string& folder)
+	// The environment of this process with `folder` put in front of PATH, as the double-NUL-terminated block
+	// CreateProcess takes. Only the child sees it: the PATH of this process is not touched (editing it, as
+	// SDL_setenv_unsafe does, is unsafe while other threads may be reading it).
+	std::vector<char> EnvironmentBlockWithPathFirst(const std::string& folder)
+	{
+		std::vector<char> block;
+		char* strings = GetEnvironmentStringsA();
+
+		if (!strings)
 		{
-			std::vector<char> block;
-			char* strings = GetEnvironmentStringsA();
-
-			if (!strings)
-			{
-				return block;
-			}
-
-			bool isPathWritten = false;
-
-			for (const char* entry = strings; *entry; entry += std::strlen(entry) + 1)
-			{
-				const size_t length = std::strlen(entry);
-				std::string text(entry, length);
-
-				if (!isPathWritten && length > 5 && _strnicmp(entry, "PATH=", 5) == 0)
-				{
-					text = "PATH=" + folder + ";" + (entry + 5);
-					isPathWritten = true;
-				}
-
-				block.insert(block.end(), text.begin(), text.end());
-				block.push_back('\0');
-			}
-
-			if (!isPathWritten)
-			{
-				const std::string text = "PATH=" + folder;
-				block.insert(block.end(), text.begin(), text.end());
-				block.push_back('\0');
-			}
-
-			block.push_back('\0');
-			FreeEnvironmentStringsA(strings);
-
 			return block;
 		}
+
+		bool isPathWritten = false;
+
+		for (const char* entry = strings; *entry; entry += std::strlen(entry) + 1)
+		{
+			const size_t length = std::strlen(entry);
+			std::string text(entry, length);
+
+			if (!isPathWritten && length > 5 && _strnicmp(entry, "PATH=", 5) == 0)
+			{
+				text = "PATH=" + folder + ";" + (entry + 5);
+				isPathWritten = true;
+			}
+
+			block.insert(block.end(), text.begin(), text.end());
+			block.push_back('\0');
+		}
+
+		if (!isPathWritten)
+		{
+			const std::string text = "PATH=" + folder;
+			block.insert(block.end(), text.begin(), text.end());
+			block.push_back('\0');
+		}
+
+		block.push_back('\0');
+		FreeEnvironmentStringsA(strings);
+
+		return block;
+	}
 #endif
 
-		// Runs `args` (args[0] = program) with stdout and stderr written to `outputPath`; polls `cancel` and kills the child
-		// when set.
-		ProcessResult RunProcess(
-			const std::vector<std::string>& args,
-			const std::atomic<bool>& isCancelRequested,
-			const fs::path& outputPath,
-			const std::string& dxilFolder = {}
-		)
-		{
-			ProcessResult result;
+	// Runs `args` (args[0] = program) with stdout and stderr written to `outputPath`; polls `cancel` and kills the child
+	// when set.
+	ProcessResult RunProcess(
+		const std::vector<std::string>& args,
+		const std::atomic<bool>& isCancelRequested,
+		const fs::path& outputPath,
+		const std::string& dxilFolder = {}
+	)
+	{
+		ProcessResult result;
 #ifdef _WIN32
-			std::string commandLine;
+		std::string commandLine;
 
-			for (const std::string& a : args)
-			{
-				commandLine += (commandLine.empty() ? "\"" : " \"") + a + "\"";
-			}
+		for (const std::string& a : args)
+		{
+			commandLine += (commandLine.empty() ? "\"" : " \"") + a + "\"";
+		}
 
-			SECURITY_ATTRIBUTES inherit{ sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE };
-			HANDLE nullDevice = CreateFileA
-			(
-				"NUL",
-				GENERIC_WRITE,
-				FILE_SHARE_WRITE,
-				&inherit,
-				OPEN_EXISTING,
-				0,
-				nullptr
-			);
+		SECURITY_ATTRIBUTES inherit{ sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE };
+		HANDLE nullDevice = CreateFileA
+		(
+			"NUL",
+			GENERIC_WRITE,
+			FILE_SHARE_WRITE,
+			&inherit,
+			OPEN_EXISTING,
+			0,
+			nullptr
+		);
 
-			const DWORD shareAll = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
-			HANDLE output = CreateFileA
-			(
-				outputPath.string().c_str(),
-				GENERIC_WRITE,
-				shareAll,
-				&inherit,
-				CREATE_ALWAYS,
-				FILE_ATTRIBUTE_NORMAL,
-				nullptr
-			);
+		const DWORD shareAll = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
+		HANDLE output = CreateFileA
+		(
+			outputPath.string().c_str(),
+			GENERIC_WRITE,
+			shareAll,
+			&inherit,
+			CREATE_ALWAYS,
+			FILE_ATTRIBUTE_NORMAL,
+			nullptr
+		);
 
-			if (output == INVALID_HANDLE_VALUE)
-			{
-				output = nullDevice;
-			}
+		if (output == INVALID_HANDLE_VALUE)
+		{
+			output = nullDevice;
+		}
 
-			// The child inherits only these handles. With plain bInheritHandles = TRUE it would inherit every inheritable
-			// handle of this process, including a file another compile thread has open for writing at that moment (CRT fopen
-			// handles are inheritable): that thread's DXC then fails to open its own source with a sharing violation for as
-			// long as this child runs ("being used by another process"), which fails compiles intermittently.
-			HANDLE inherited[2] = { nullDevice, output };
-			const DWORD inheritedCount = output == nullDevice ? 1u : 2u;
-			SIZE_T listSize = 0;
-			InitializeProcThreadAttributeList(nullptr, 1, 0, &listSize);
-			std::vector<char> listStorage(listSize);
-			LPPROC_THREAD_ATTRIBUTE_LIST attributeList =
-				reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(listStorage.data());
+		// The child inherits only these handles. With plain bInheritHandles = TRUE it would inherit every inheritable
+		// handle of this process, including a file another compile thread has open for writing at that moment (CRT fopen
+		// handles are inheritable): that thread's DXC then fails to open its own source with a sharing violation for as
+		// long as this child runs ("being used by another process"), which fails compiles intermittently.
+		HANDLE inherited[2] = { nullDevice, output };
+		const DWORD inheritedCount = output == nullDevice ? 1u : 2u;
+		SIZE_T listSize = 0;
+		InitializeProcThreadAttributeList(nullptr, 1, 0, &listSize);
+		std::vector<char> listStorage(listSize);
+		LPPROC_THREAD_ATTRIBUTE_LIST attributeList =
+			reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(listStorage.data());
 
-			const DWORD inheritedBytes = inheritedCount * sizeof(HANDLE);
-			bool isAttributeListReady =
-				InitializeProcThreadAttributeList(attributeList, 1, 0, &listSize) != FALSE;
+		const DWORD inheritedBytes = inheritedCount * sizeof(HANDLE);
+		bool isAttributeListReady =
+			InitializeProcThreadAttributeList(attributeList, 1, 0, &listSize) != FALSE;
 
-			if (isAttributeListReady)
-			{
-				const DWORD_PTR attribute = PROC_THREAD_ATTRIBUTE_HANDLE_LIST;
-				isAttributeListReady = UpdateProcThreadAttribute
-									   (
-										   attributeList,
-										   0,
-										   attribute,
-										   inherited,
-										   inheritedBytes,
-										   nullptr,
-										   nullptr
-									   ) != FALSE;
-			}
+		if (isAttributeListReady)
+		{
+			const DWORD_PTR attribute = PROC_THREAD_ATTRIBUTE_HANDLE_LIST;
+			isAttributeListReady = UpdateProcThreadAttribute
+								   (
+									   attributeList,
+									   0,
+									   attribute,
+									   inherited,
+									   inheritedBytes,
+									   nullptr,
+									   nullptr
+								   ) != FALSE;
+		}
 
-			STARTUPINFOEXA startup{};
-			startup.StartupInfo.cb = sizeof(startup);
-			startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
-			startup.StartupInfo.hStdInput = nullDevice;
-			startup.StartupInfo.hStdOutput = output;
-			startup.StartupInfo.hStdError = output;
-			startup.lpAttributeList = isAttributeListReady ? attributeList : nullptr;
-			PROCESS_INFORMATION process{};
-			std::vector<char> environment;
+		STARTUPINFOEXA startup{};
+		startup.StartupInfo.cb = sizeof(startup);
+		startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+		startup.StartupInfo.hStdInput = nullDevice;
+		startup.StartupInfo.hStdOutput = output;
+		startup.StartupInfo.hStdError = output;
+		startup.lpAttributeList = isAttributeListReady ? attributeList : nullptr;
+		PROCESS_INFORMATION process{};
+		std::vector<char> environment;
 
-			if (!dxilFolder.empty())
-			{
-				environment = EnvironmentBlockWithPathFirst(dxilFolder);
-			}
+		if (!dxilFolder.empty())
+		{
+			environment = EnvironmentBlockWithPathFirst(dxilFolder);
+		}
 
-			const DWORD flags = CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT;
-			bool created = false;
+		const DWORD flags = CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT;
+		bool created = false;
 
-			if (isAttributeListReady)
-			{
-				LPSTARTUPINFOA info = &startup.StartupInfo;
-				created = CreateProcessA
-						  (
-							  nullptr,
-							  commandLine.data(),
-							  nullptr,
-							  nullptr,
-							  TRUE,
-							  flags,
-							  environment.empty() ? nullptr : environment.data(),
-							  nullptr,
-							  info,
-							  &process
-						  ) != FALSE;
-			}
+		if (isAttributeListReady)
+		{
+			LPSTARTUPINFOA info = &startup.StartupInfo;
+			created = CreateProcessA
+					  (
+						  nullptr,
+						  commandLine.data(),
+						  nullptr,
+						  nullptr,
+						  TRUE,
+						  flags,
+						  environment.empty() ? nullptr : environment.data(),
+						  nullptr,
+						  info,
+						  &process
+					  ) != FALSE;
+		}
 
-			if (isAttributeListReady)
-			{
-				DeleteProcThreadAttributeList(attributeList);
-			}
+		if (isAttributeListReady)
+		{
+			DeleteProcThreadAttributeList(attributeList);
+		}
 
-			if (!created)
-			{
-				if (output != nullDevice)
-				{
-					CloseHandle(output);
-				}
-
-				CloseHandle(nullDevice);
-
-				return result;
-			}
-
-			result.m_HasStarted = true;
-
-			while (WaitForSingleObject(process.hProcess, POLL_MS) == WAIT_TIMEOUT)
-			{
-				if (isCancelRequested.load())
-				{
-					TerminateProcess(process.hProcess, 1);
-					WaitForSingleObject(process.hProcess, INFINITE);
-					result.m_WasCanceled = true;
-					break;
-				}
-			}
-
-			DWORD code = 1;
-			GetExitCodeProcess(process.hProcess, &code);
-			result.m_ExitCode = static_cast<int>(code);
-			CloseHandle(process.hThread);
-			CloseHandle(process.hProcess);
-
+		if (!created)
+		{
 			if (output != nullDevice)
 			{
 				CloseHandle(output);
 			}
 
 			CloseHandle(nullDevice);
-#else
-			MARK_UNUSED(dxilFolder);  // only the Windows path builds an environment block
-			std::vector<char*> argv;
 
-			for (const std::string& a : args)
-			{
-				argv.push_back(const_cast<char*>(a.c_str()));
-			}
-
-			argv.push_back(nullptr);
-			posix_spawn_file_actions_t actions;
-			posix_spawn_file_actions_init(&actions);
-			const std::string outputName = outputPath.string();
-			posix_spawn_file_actions_addopen
-			(
-				&actions,
-				1,
-				outputName.c_str(),
-				O_WRONLY | O_CREAT | O_TRUNC,
-				0644
-			);
-
-			posix_spawn_file_actions_adddup2(&actions, 1, 2);
-			pid_t pid = 0;
-			const int spawned =
-				posix_spawnp(&pid, argv[0], &actions, nullptr, argv.data(), environ);
-
-			posix_spawn_file_actions_destroy(&actions);
-
-			if (spawned != 0)
-			{
-				return result;
-			}
-
-			result.m_HasStarted = true;
-			int status = 0;
-			bool isWaitFailed = false;
-
-			while (true)
-			{
-				const pid_t waited = waitpid(pid, &status, WNOHANG);
-
-				if (waited == pid)
-				{
-					break;  // the child ended; `status` describes how
-				}
-
-				if (waited < 0 && errno != EINTR)
-				{
-					// Not a result: `status` was never written, and zero would read as "exited with code 0".
-					isWaitFailed = true;
-					break;
-				}
-
-				if (isCancelRequested.load())
-				{
-					kill(pid, SIGKILL);
-					waitpid(pid, &status, 0);
-					result.m_WasCanceled = true;
-					break;
-				}
-
-				const timespec pause{ 0, static_cast<long>(POLL_MS) * 1000000L };
-				nanosleep(&pause, nullptr);
-			}
-
-			result.m_ExitCode = !isWaitFailed && WIFEXITED(status) ? WEXITSTATUS(status) : -1;
-#endif
 			return result;
 		}
 
-#ifndef _WIN32
-		// A new directory that only this user can open, named unpredictably (mkdtemp makes it with mode 0700). A fixed folder such
-		// as /tmp/prismlab_shaders can be created in advance by another user, who then reads or replaces the files DXC writes.
-		// The parent is the user's cache folder when there is one, else the temp folder. Empty path when it cannot be made.
-		fs::path MakePrivateDirectory(const char* prefix)
+		result.m_HasStarted = true;
+
+		while (WaitForSingleObject(process.hProcess, POLL_MS) == WAIT_TIMEOUT)
 		{
-			fs::path parent;
-
-			if (const char* cacheHome = std::getenv("XDG_CACHE_HOME");
-				cacheHome != nullptr && cacheHome[0] == '/')
+			if (isCancelRequested.load())
 			{
-				parent = fs::path(cacheHome) / "prismlab";
+				TerminateProcess(process.hProcess, 1);
+				WaitForSingleObject(process.hProcess, INFINITE);
+				result.m_WasCanceled = true;
+				break;
 			}
-			else if (const char* home = std::getenv("HOME"); home != nullptr && home[0] == '/')
-			{
-				parent = fs::path(home) / ".cache" / "prismlab";
-			}
-
-			std::error_code ec;
-
-			if (!parent.empty())
-			{
-				fs::create_directories(parent, ec);
-			}
-
-			if (parent.empty() || ec)
-			{
-				// mkdtemp keeps the new folder private even in a shared temp folder
-				parent = fs::temp_directory_path(ec);
-			}
-
-			std::string pattern = (parent / (std::string(prefix) + "XXXXXX")).string();
-
-			return mkdtemp(pattern.data()) != nullptr ? fs::path(pattern) : fs::path();
 		}
+
+		DWORD code = 1;
+		GetExitCodeProcess(process.hProcess, &code);
+		result.m_ExitCode = static_cast<int>(code);
+		CloseHandle(process.hThread);
+		CloseHandle(process.hProcess);
+
+		if (output != nullDevice)
+		{
+			CloseHandle(output);
+		}
+
+		CloseHandle(nullDevice);
+#else
+		MARK_UNUSED(dxilFolder);  // only the Windows path builds an environment block
+		std::vector<char*> argv;
+
+		for (const std::string& a : args)
+		{
+			argv.push_back(const_cast<char*>(a.c_str()));
+		}
+
+		argv.push_back(nullptr);
+		posix_spawn_file_actions_t actions;
+		posix_spawn_file_actions_init(&actions);
+		const std::string outputName = outputPath.string();
+		posix_spawn_file_actions_addopen
+		(
+			&actions,
+			1,
+			outputName.c_str(),
+			O_WRONLY | O_CREAT | O_TRUNC,
+			0644
+		);
+
+		posix_spawn_file_actions_adddup2(&actions, 1, 2);
+		pid_t pid = 0;
+		const int spawned = posix_spawnp(&pid, argv[0], &actions, nullptr, argv.data(), environ);
+
+		posix_spawn_file_actions_destroy(&actions);
+
+		if (spawned != 0)
+		{
+			return result;
+		}
+
+		result.m_HasStarted = true;
+		int status = 0;
+		bool isWaitFailed = false;
+
+		while (true)
+		{
+			const pid_t waited = waitpid(pid, &status, WNOHANG);
+
+			if (waited == pid)
+			{
+				break;  // the child ended; `status` describes how
+			}
+
+			if (waited < 0 && errno != EINTR)
+			{
+				// Not a result: `status` was never written, and zero would read as "exited with code 0".
+				isWaitFailed = true;
+				break;
+			}
+
+			if (isCancelRequested.load())
+			{
+				kill(pid, SIGKILL);
+				waitpid(pid, &status, 0);
+				result.m_WasCanceled = true;
+				break;
+			}
+
+			const timespec pause{ 0, static_cast<long>(POLL_MS) * 1000000L };
+			nanosleep(&pause, nullptr);
+		}
+
+		result.m_ExitCode = !isWaitFailed && WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+#endif
+		return result;
+	}
+
+#ifndef _WIN32
+	// A new directory that only this user can open, named unpredictably (mkdtemp makes it with mode 0700). A fixed folder such
+	// as /tmp/prismlab_shaders can be created in advance by another user, who then reads or replaces the files DXC writes.
+	// The parent is the user's cache folder when there is one, else the temp folder. Empty path when it cannot be made.
+	fs::path MakePrivateDirectory(const char* prefix)
+	{
+		fs::path parent;
+
+		if (const char* cacheHome = std::getenv("XDG_CACHE_HOME");
+			cacheHome != nullptr && cacheHome[0] == '/')
+		{
+			parent = fs::path(cacheHome) / "prismlab";
+		}
+		else if (const char* home = std::getenv("HOME"); home != nullptr && home[0] == '/')
+		{
+			parent = fs::path(home) / ".cache" / "prismlab";
+		}
+
+		std::error_code ec;
+
+		if (!parent.empty())
+		{
+			fs::create_directories(parent, ec);
+		}
+
+		if (parent.empty() || ec)
+		{
+			// mkdtemp keeps the new folder private even in a shared temp folder
+			parent = fs::temp_directory_path(ec);
+		}
+
+		std::string pattern = (parent / (std::string(prefix) + "XXXXXX")).string();
+
+		return mkdtemp(pattern.data()) != nullptr ? fs::path(pattern) : fs::path();
+	}
 #endif
 
-		bool ReadFileContents(const fs::path& path, std::string& out)
+	bool ReadFileContents(const fs::path& path, std::string& out)
+	{
+		return platform::ReadWholeFile(path.string().c_str(), out) == platform::PlatformStatus::OK;
+	}
+
+	bool WriteFileContents(const fs::path& path, const void* data, size_t size)
+	{
+		return platform::WriteFileAtomically
+			   (
+				   path.string().c_str(),
+				   std::span<const u8>(static_cast<const u8*>(data), size)
+			   ) == platform::PlatformStatus::OK;
+	}
+
+	std::string Hex(u64 v)
+	{
+		char buffer[20];
+		std::snprintf(buffer, sizeof(buffer), "%016llx", static_cast<unsigned long long>(v));
+
+		return buffer;
+	}
+
+	const char* Extension(ShaderTarget target)
+	{
+		return target == ShaderTarget::DXIL ? ".dxil" : ".spv";
+	}
+
+	// A ShaderKey and a target as the ordered key of the result table.
+	using ResultKey = std::tuple<ShaderRequester, u64, u32, ShaderTarget>;
+
+	ResultKey MakeResultKey(const ShaderKey& key, ShaderTarget target)
+	{
+		return { key.m_Requester, key.m_Material, key.m_Part, target };
+	}
+
+	struct ResultKeyHash
+	{
+		u64 operator()(const ResultKey& key) const
 		{
-			return platform::ReadWholeFile(path.string().c_str(), out) ==
-				platform::PlatformStatus::OK;
+			const core::IntegerHash mix;
+			const u64 small = (static_cast<u64>(std::get<0>(key)) << 40) |
+				(static_cast<u64>(std::get<3>(key)) << 32) | std::get<2>(key);
+
+			return mix(std::get<1>(key) ^ mix(small));
 		}
+	};
 
-		bool WriteFileContents(const fs::path& path, const void* data, size_t size)
-		{
-			return platform::WriteFileAtomically
-				   (
-					   path.string().c_str(),
-					   std::span<const u8>(static_cast<const u8*>(data), size)
-				   ) == platform::PlatformStatus::OK;
-		}
+	// Compiled blobs are immutable once cached: a cache entry shares one allocation with whoever holds it.
+	using SharedBlob = std::shared_ptr<const std::vector<u8>>;
 
-		std::string Hex(u64 v)
-		{
-			char buffer[20];
-			std::snprintf(buffer, sizeof(buffer), "%016llx", static_cast<unsigned long long>(v));
+	struct ResultSlot
+	{
+		ShaderResult m_Result;
+		u64 m_Ticket = 0; // latest request
+		std::shared_ptr<std::atomic<bool>> m_IsCancelRequested;
+	};
 
-			return buffer;
-		}
+	struct CompileJob
+	{
+		u64 m_Ticket = 0;
+		ShaderRequest m_Request;
+		u64 m_Hash = 0;
+		std::shared_ptr<std::atomic<bool>> m_Cancel;
+	};
+} // namespace
 
-		const char* Extension(ShaderTarget target)
-		{
-			return target == ShaderTarget::DXIL ? ".dxil" : ".spv";
-		}
-
-		// A ShaderKey and a target as the ordered key of the result table.
-		using ResultKey = std::tuple<ShaderRequester, u64, u32, ShaderTarget>;
-
-		ResultKey MakeResultKey(const ShaderKey& key, ShaderTarget target)
-		{
-			return { key.m_Requester, key.m_Material, key.m_Part, target };
-		}
-
-		struct ResultKeyHash
-		{
-			u64 operator()(const ResultKey& key) const
-			{
-				const core::IntegerHash mix;
-				const u64 small = (static_cast<u64>(std::get<0>(key)) << 40) |
-					(static_cast<u64>(std::get<3>(key)) << 32) | std::get<2>(key);
-
-				return mix(std::get<1>(key) ^ mix(small));
-			}
-		};
-
-		// Compiled blobs are immutable once cached: a cache entry shares one allocation with whoever holds it.
-		using SharedBlob = std::shared_ptr<const std::vector<u8>>;
-
-		struct ResultSlot
-		{
-			ShaderResult m_Result;
-			u64 m_Ticket = 0; // latest request
-			std::shared_ptr<std::atomic<bool>> m_IsCancelRequested;
-		};
-
-		struct CompileJob
-		{
-			u64 m_Ticket = 0;
-			ShaderRequest m_Request;
-			u64 m_Hash = 0;
-			std::shared_ptr<std::atomic<bool>> m_Cancel;
-		};
-	} // namespace
+namespace material
+{
 
 	struct ShaderService
 	{
@@ -466,261 +471,270 @@ namespace material
 		u64 m_InstanceId = 0;
 	};
 
-	namespace
+} // namespace material
+
+namespace
+{
+	using material::DxcCompileOutput;
+	using material::GlslangCompileOutput;
+	using material::IsGlslangBuilt;
+	using material::ShaderService;
+	using material::ShaderState;
+
+	void RunCompileJob(ShaderService& service, CompileJob& job)
 	{
-		void RunCompileJob(ShaderService& service, CompileJob& job)
+		const ShaderRequest& request = job.m_Request;
+		// Hash + instance + ticket: the ticket restarts at 1 in every process, so without the instance id two processes
+		// compiling the same text would write, read and delete the same files.
+		const std::string stem =
+			Hex(job.m_Hash) + "_" + Hex(service.m_InstanceId) + "_" + std::to_string(job.m_Ticket);
+
+		const fs::path source = service.m_WorkDirectory / (stem + ".hlsl");
+		const fs::path output = service.m_WorkDirectory / (stem + Extension(request.m_Target));
+		const fs::path errorLogPath = service.m_WorkDirectory / (stem + ".log");
+		// DXC's stdout and stderr
+		const fs::path consoleLogPath = service.m_WorkDirectory / (stem + ".out");
+
+		bool ok = false;
+		bool cancelled = false;
+		std::string message;
+		std::vector<u8> blob;
+		f32 compileMilliseconds = 0.0f;
+		const auto compileStart = std::chrono::steady_clock::now();
+
+		if (service.m_Library)
 		{
-			const ShaderRequest& request = job.m_Request;
-			// Hash + instance + ticket: the ticket restarts at 1 in every process, so without the instance id two processes
-			// compiling the same text would write, read and delete the same files.
-			const std::string stem = Hex(job.m_Hash) + "_" + Hex(service.m_InstanceId) + "_" +
-				std::to_string(job.m_Ticket);
-
-			const fs::path source = service.m_WorkDirectory / (stem + ".hlsl");
-			const fs::path output = service.m_WorkDirectory / (stem + Extension(request.m_Target));
-			const fs::path errorLogPath = service.m_WorkDirectory / (stem + ".log");
-			// DXC's stdout and stderr
-			const fs::path consoleLogPath = service.m_WorkDirectory / (stem + ".out");
-
-			bool ok = false;
-			bool cancelled = false;
-			std::string message;
-			std::vector<u8> blob;
-			f32 compileMilliseconds = 0.0f;
-			const auto compileStart = std::chrono::steady_clock::now();
-
-			if (service.m_Library)
+			if (job.m_Cancel->load())
 			{
-				if (job.m_Cancel->load())
-				{
-					// a running in-process compile cannot be stopped; one not started yet is skipped
-					cancelled = true;
-				}
-				else
-				{
-					DxcCompileOutput compiled = DxcCompileInProcess(*service.m_Library, request);
-					ok = compiled.m_IsOk;
-					blob = std::move(compiled.m_Blob);
-					message = std::move(compiled.m_Message);
-					cancelled = job.m_Cancel->load();
-				}
-
-				compileMilliseconds = std::chrono::duration<f32, std::milli>
-				(
-										  std::chrono::steady_clock::now() - compileStart
-				)
-										  .count();
+				// a running in-process compile cannot be stopped; one not started yet is skipped
+				cancelled = true;
 			}
-			else if (service.m_DxcPath.empty() && request.m_Target == ShaderTarget::SPIRV &&
-					 IsGlslangBuilt())
+			else
 			{
-				if (!job.m_Cancel->load())
-				{
-					GlslangCompileOutput compiled = CompileGlslang(request);
-					ok = compiled.m_IsOk;
-					blob = std::move(compiled.m_Blob);
-					message = std::move(compiled.m_Message);
-				}
-
+				DxcCompileOutput compiled = DxcCompileInProcess(*service.m_Library, request);
+				ok = compiled.m_IsOk;
+				blob = std::move(compiled.m_Blob);
+				message = std::move(compiled.m_Message);
 				cancelled = job.m_Cancel->load();
-				compileMilliseconds = std::chrono::duration<f32, std::milli>
-				(
-										  std::chrono::steady_clock::now() - compileStart
-				)
-										  .count();
 			}
-			else if (service.m_DxcPath.empty())
+
+			compileMilliseconds = std::chrono::duration<f32, std::milli>
+			(
+									  std::chrono::steady_clock::now() - compileStart
+			)
+									  .count();
+		}
+		else if (service.m_DxcPath.empty() && request.m_Target == ShaderTarget::SPIRV &&
+				 IsGlslangBuilt())
+		{
+			if (!job.m_Cancel->load())
 			{
-				message = service.m_PackagedReader != nullptr
-					? "Preview shader is not packaged.\nDXC is unavailable on this device."
-					: "DXC not found: set PRISMLAB_DXC to dxc, or VULKAN_SDK to the Vulkan SDK folder (Docs/BUILDING.md)";
+				GlslangCompileOutput compiled = CompileGlslang(request);
+				ok = compiled.m_IsOk;
+				blob = std::move(compiled.m_Blob);
+				message = std::move(compiled.m_Message);
 			}
-			else if (!WriteFileContents(source, request.m_Hlsl.data(), request.m_Hlsl.size()))
+
+			cancelled = job.m_Cancel->load();
+			compileMilliseconds = std::chrono::duration<f32, std::milli>
+			(
+									  std::chrono::steady_clock::now() - compileStart
+			)
+									  .count();
+		}
+		else if (service.m_DxcPath.empty())
+		{
+			message = service.m_PackagedReader != nullptr
+				? "Preview shader is not packaged.\nDXC is unavailable on this device."
+				: "DXC not found: set PRISMLAB_DXC to dxc, or VULKAN_SDK to the Vulkan SDK folder (Docs/BUILDING.md)";
+		}
+		else if (!WriteFileContents(source, request.m_Hlsl.data(), request.m_Hlsl.size()))
+		{
+			message = "cannot write " + source.string();
+		}
+		else
+		{
+			std::vector<std::string> args =
+			{ service.m_DxcPath,
+											  "-nologo",
+											  "-HV",
+											  "2021",
+											  "-T",
+											  request.m_Profile,
+											  "-E",
+											  request.m_EntryPoint,
+											  "-Fo",
+											  output.string(),
+											  "-Fe",
+											  errorLogPath.string() };
+
+			if (request.m_Target == ShaderTarget::SPIRV)
 			{
-				message = "cannot write " + source.string();
+				args.push_back("-spirv");
+				args.push_back("-fspv-target-env=vulkan1.1");
+			}
+
+			args.push_back(source.string());
+			const ProcessResult processResult =
+				RunProcess(args, *job.m_Cancel, consoleLogPath, service.m_Desc.m_DxilFolder);
+
+			compileMilliseconds = std::chrono::duration<f32, std::milli>
+			(
+									  std::chrono::steady_clock::now() - compileStart
+			)
+									  .count();
+
+			std::string text;
+			cancelled = processResult.m_WasCanceled;
+
+			if (!processResult.m_HasStarted)
+			{
+				message = "cannot start " + service.m_DxcPath;
+			}
+			else if (processResult.m_ExitCode == 0 && !processResult.m_WasCanceled &&
+					 ReadFileContents(output, text))
+			{
+				blob.assign(text.begin(), text.end());
+				ok = true;
 			}
 			else
 			{
-				std::vector<std::string> args =
-				{ service.m_DxcPath,
-												  "-nologo",
-												  "-HV",
-												  "2021",
-												  "-T",
-												  request.m_Profile,
-												  "-E",
-												  request.m_EntryPoint,
-												  "-Fo",
-												  output.string(),
-												  "-Fe",
-												  errorLogPath.string() };
+				ReadFileContents(errorLogPath, message);
 
-				if (request.m_Target == ShaderTarget::SPIRV)
+				if (message.empty())
 				{
-					args.push_back("-spirv");
-					args.push_back("-fspv-target-env=vulkan1.1");
+					message = "dxc exited with code " + std::to_string(processResult.m_ExitCode);
 				}
 
-				args.push_back(source.string());
-				const ProcessResult processResult =
-					RunProcess(args, *job.m_Cancel, consoleLogPath, service.m_Desc.m_DxilFolder);
+				std::string consoleText;
 
-				compileMilliseconds = std::chrono::duration<f32, std::milli>
-				(
-										  std::chrono::steady_clock::now() - compileStart
-				)
-										  .count();
-
-				std::string text;
-				cancelled = processResult.m_WasCanceled;
-
-				if (!processResult.m_HasStarted)
+				if (ReadFileContents(consoleLogPath, consoleText) && !consoleText.empty())
 				{
-					message = "cannot start " + service.m_DxcPath;
-				}
-				else if (processResult.m_ExitCode == 0 && !processResult.m_WasCanceled &&
-						 ReadFileContents(output, text))
-				{
-					blob.assign(text.begin(), text.end());
-					ok = true;
-				}
-				else
-				{
-					ReadFileContents(errorLogPath, message);
-
-					if (message.empty())
-					{
-						message =
-							"dxc exited with code " + std::to_string(processResult.m_ExitCode);
-					}
-
-					std::string consoleText;
-
-					if (ReadFileContents(consoleLogPath, consoleText) && !consoleText.empty())
-					{
-						// what DXC printed (file errors go here, not to -Fe)
-						message += "\n" + consoleText;
-					}
+					// what DXC printed (file errors go here, not to -Fe)
+					message += "\n" + consoleText;
 				}
 			}
+		}
 
-			std::error_code ec;
-			fs::remove(source, ec);
-			fs::remove(output, ec);
-			fs::remove(errorLogPath, ec);
-			fs::remove(consoleLogPath, ec);
+		std::error_code ec;
+		fs::remove(source, ec);
+		fs::remove(output, ec);
+		fs::remove(errorLogPath, ec);
+		fs::remove(consoleLogPath, ec);
 
-			if (ok)
-			{
-				// Memory first, so a Submit of the same text from now on never looks at the disk copy being written.
-				// The copy is made before the lock is taken.
-				SharedBlob shared = std::make_shared<const std::vector<u8>>(blob);
-				std::lock_guard<std::mutex> lock(service.m_Mutex);
-				// useful even when superseded: the user may go back to this graph
-				service.m_MemoryCache.FindOrInsert(job.m_Hash) = std::move(shared);
-			}
-
-			if (ok && !service.m_Desc.m_CacheDirectory.empty())
-			{
-				// Written under this job's own name, then renamed into place: another process sharing the cache folder reads
-				// either no file or a whole one, never a half-written blob.
-				const fs::path cached = fs::path(service.m_Desc.m_CacheDirectory) /
-					(Hex(job.m_Hash) + Extension(request.m_Target));
-
-				const fs::path partial = service.m_WorkDirectory / (stem + ".cache");
-				// The disk copy is a compressed frame (Source/Compression, zstd); the memory cache keeps the plain blob.
-				std::vector<u8> packed;
-
-				if (compress::Compress(blob.data(), blob.size(), {}, packed) ==
-						compress::Status::OK &&
-					WriteFileContents(partial, packed.data(), packed.size()))
-				{
-					fs::rename(partial, cached, ec);
-					// left over when the rename failed (another process placed the same blob first)
-					fs::remove(partial, ec);
-				}
-			}
-
+		if (ok)
+		{
+			// Memory first, so a Submit of the same text from now on never looks at the disk copy being written.
+			// The copy is made before the lock is taken.
+			SharedBlob shared = std::make_shared<const std::vector<u8>>(blob);
 			std::lock_guard<std::mutex> lock(service.m_Mutex);
-			ResultSlot& slot =
-				service.m_Slots.FindOrInsert(MakeResultKey(request.m_Key, request.m_Target));
-
-			if (cancelled || slot.m_Ticket != job.m_Ticket)
-			{
-				++service.m_Stats.m_Cancelled;
-
-				return;
-			}
-
-			// both outcomes below change the result
-			slot.m_Result.m_Revision = service.m_NextRevision++;
-
-			if (ok)
-			{
-				++service.m_Stats.m_Compiled;
-				slot.m_Result.m_State = ShaderState::READY;
-				slot.m_Result.m_Blob = std::move(blob);
-				slot.m_Result.m_Hash = job.m_Hash;
-				slot.m_Result.m_Error.clear();
-				slot.m_Result.m_IsFromCache = false;
-				slot.m_Result.m_CompileMilliseconds = compileMilliseconds;
-			}
-			else
-			{
-				++service.m_Stats.m_Failed;
-				slot.m_Result.m_State = ShaderState::FAILED; // the blob stays: last known good
-				slot.m_Result.m_Error = message;
-			}
+			// useful even when superseded: the user may go back to this graph
+			service.m_MemoryCache.FindOrInsert(job.m_Hash) = std::move(shared);
 		}
 
-		// The body of one blocking job: skip a superseded request, else run DXC. Owns and frees `job`.
-		void RunQueuedCompile(ShaderService* service, CompileJob* job)
+		if (ok && !service.m_Desc.m_CacheDirectory.empty())
 		{
-			if (job->m_Cancel->load())
+			// Written under this job's own name, then renamed into place: another process sharing the cache folder reads
+			// either no file or a whole one, never a half-written blob.
+			const fs::path cached = fs::path(service.m_Desc.m_CacheDirectory) /
+				(Hex(job.m_Hash) + Extension(request.m_Target));
+
+			const fs::path partial = service.m_WorkDirectory / (stem + ".cache");
+			// The disk copy is a compressed frame (Source/Compression, zstd); the memory cache keeps the plain blob.
+			std::vector<u8> packed;
+
+			if (compress::Compress(blob.data(), blob.size(), {}, packed) == compress::Status::OK &&
+				WriteFileContents(partial, packed.data(), packed.size()))
 			{
-				std::lock_guard<std::mutex> lock(service->m_Mutex);
-				++service->m_Stats.m_Cancelled;
+				fs::rename(partial, cached, ec);
+				// left over when the rename failed (another process placed the same blob first)
+				fs::remove(partial, ec);
 			}
-			else
-			{
-				RunCompileJob(*service, *job);
-			}
-
-			delete job;
 		}
 
-		std::string EnvironmentVariable(const char* name)
+		std::lock_guard<std::mutex> lock(service.m_Mutex);
+		ResultSlot& slot =
+			service.m_Slots.FindOrInsert(MakeResultKey(request.m_Key, request.m_Target));
+
+		if (cancelled || slot.m_Ticket != job.m_Ticket)
 		{
-			const char* v = std::getenv(name);
+			++service.m_Stats.m_Cancelled;
 
-			return v ? v : "";
+			return;
 		}
 
-		bool IsFile(const fs::path& p)
+		// both outcomes below change the result
+		slot.m_Result.m_Revision = service.m_NextRevision++;
+
+		if (ok)
 		{
-			std::error_code ec;
-
-			return fs::is_regular_file(p, ec);
+			++service.m_Stats.m_Compiled;
+			slot.m_Result.m_State = ShaderState::READY;
+			slot.m_Result.m_Blob = std::move(blob);
+			slot.m_Result.m_Hash = job.m_Hash;
+			slot.m_Result.m_Error.clear();
+			slot.m_Result.m_IsFromCache = false;
+			slot.m_Result.m_CompileMilliseconds = compileMilliseconds;
 		}
-
-		// Size and write time of a file: what tells one build of a binary from another in a cache key. Empty when there is
-		// no such file.
-		std::string FileIdentity(const fs::path& path)
+		else
 		{
-			if (!IsFile(path))
-			{
-				return {};
-			}
-
-			std::error_code ec;
-
-			return std::to_string(fs::file_size(path, ec)) + ":" +
-				std::to_string(static_cast<long long>
-				(
-					fs::last_write_time(path, ec).time_since_epoch().count()
-				));
+			++service.m_Stats.m_Failed;
+			slot.m_Result.m_State = ShaderState::FAILED; // the blob stays: last known good
+			slot.m_Result.m_Error = message;
 		}
-	} // namespace
+	}
+
+	// The body of one blocking job: skip a superseded request, else run DXC. Owns and frees `job`.
+	void RunQueuedCompile(ShaderService* service, CompileJob* job)
+	{
+		if (job->m_Cancel->load())
+		{
+			std::lock_guard<std::mutex> lock(service->m_Mutex);
+			++service->m_Stats.m_Cancelled;
+		}
+		else
+		{
+			RunCompileJob(*service, *job);
+		}
+
+		delete job;
+	}
+
+	std::string EnvironmentVariable(const char* name)
+	{
+		const char* v = std::getenv(name);
+
+		return v ? v : "";
+	}
+
+	bool IsFile(const fs::path& p)
+	{
+		std::error_code ec;
+
+		return fs::is_regular_file(p, ec);
+	}
+
+	// Size and write time of a file: what tells one build of a binary from another in a cache key. Empty when there is
+	// no such file.
+	std::string FileIdentity(const fs::path& path)
+	{
+		if (!IsFile(path))
+		{
+			return {};
+		}
+
+		std::error_code ec;
+
+		return std::to_string(fs::file_size(path, ec)) + ":" +
+			std::to_string
+			(
+				   static_cast<long long>(fs::last_write_time(path, ec).time_since_epoch().count())
+			);
+	}
+} // namespace
+
+namespace material
+{
 
 	std::string FindDxilFolder()
 	{

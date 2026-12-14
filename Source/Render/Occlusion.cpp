@@ -7,37 +7,36 @@
 
 #include "Jobs/JobSystem.h"
 
+namespace
+{
+	// a corner closer to the camera plane than this cannot be projected
+	constexpr f32 MIN_CLIP_W = 1e-6f;
+	constexpr u32 BOX_CORNER_COUNT = 8;
+	// rows one job reduces (a few thousand texels: well above the cost of a job)
+	constexpr u32 HIZ_ROWS_PER_JOB = 32;
+
+	// The farthest depth of the 2 x 2 block of the source under texel (x, y) of the next level, the block clamped to the
+	// source (the edge block of an odd size has fewer pixels).
+	f32 FarthestOfBlock(const f32* source, u32 sourceWidth, u32 sourceHeight, u32 x, u32 y)
+	{
+		f32 farthest = 0.0f;
+
+		for (u32 dy = 0; dy < 2; ++dy)
+		{
+			for (u32 dx = 0; dx < 2; ++dx)
+			{
+				const u32 sx = std::min(2 * x + dx, sourceWidth - 1);
+				const u32 sy = std::min(2 * y + dy, sourceHeight - 1);
+				farthest = std::max(farthest, source[static_cast<size_t>(sy) * sourceWidth + sx]);
+			}
+		}
+
+		return farthest;
+	}
+} // namespace
+
 namespace render
 {
-	namespace
-	{
-		// a corner closer to the camera plane than this cannot be projected
-		constexpr f32 MIN_CLIP_W = 1e-6f;
-		constexpr u32 BOX_CORNER_COUNT = 8;
-		// rows one job reduces (a few thousand texels: well above the cost of a job)
-		constexpr u32 HIZ_ROWS_PER_JOB = 32;
-
-		// The farthest depth of the 2 x 2 block of the source under texel (x, y) of the next level, the block clamped to the
-		// source (the edge block of an odd size has fewer pixels).
-		f32 FarthestOfBlock(const f32* source, u32 sourceWidth, u32 sourceHeight, u32 x, u32 y)
-		{
-			f32 farthest = 0.0f;
-
-			for (u32 dy = 0; dy < 2; ++dy)
-			{
-				for (u32 dx = 0; dx < 2; ++dx)
-				{
-					const u32 sx = std::min(2 * x + dx, sourceWidth - 1);
-					const u32 sy = std::min(2 * y + dy, sourceHeight - 1);
-					farthest =
-						std::max(farthest, source[static_cast<size_t>(sy) * sourceWidth + sx]);
-				}
-			}
-
-			return farthest;
-		}
-	} // namespace
-
 	u32 HizLevelExtent(u32 fullSize, u32 level)
 	{
 		const u32 block = 1u << (level + HIZ_BASE_SHIFT);

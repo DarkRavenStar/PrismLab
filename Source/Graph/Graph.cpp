@@ -25,1020 +25,1057 @@
 #include "Graph/HandlePoolLifecycle.h"
 #include "Profile/Profile.h"
 
-namespace graph
+namespace
 {
-	namespace
+	using graph::Direction;
+	using graph::Error;
+	using graph::Graph;
+	using graph::GRAPH_CHANGES;
+	using graph::GraphOp;
+	using graph::INVALID_SLOT_INDEX;
+	using graph::IsHandleRetired;
+	using graph::LinkHandle;
+	using graph::LinkRecord;
+	using graph::LinkTable;
+	using graph::NodeHandle;
+	using graph::NodeRecord;
+	using graph::NodeTable;
+	using graph::RetireHandle;
+	using graph::SocketHandle;
+	using graph::SocketRecord;
+	using graph::SocketTable;
+	using graph::SocketTypeId;
+	using graph::TopologicalOrderCache;
+	using graph::Undo;
+
+	// Rebuilds the handle of a live or retired slot from its index (the current generation). Used when walking the
+	// intrusive lists, which store slot indices only. Template machinery over the pool's tag type.
+	template <typename T>
+	core::Handle<T> MakeHandle(const core::HandlePool<T>& pool, u32 index)
 	{
-		// Rebuilds the handle of a live or retired slot from its index (the current generation). Used when walking the
-		// intrusive lists, which store slot indices only. Template machinery over the pool's tag type.
-		template <typename T>
-		core::Handle<T> MakeHandle(const core::HandlePool<T>& pool, u32 index)
+		return core::Handle<T>{ .m_Index = index,
+								.m_Generation = core::GetSlotGeneration(pool.m_Slots, index) };
+	}
+
+	// The three Fit*Columns functions keep every column the same length as its pool (the pool grows by doubling in
+	// AllocateHandleWithGrowth / ReserveFreeSlots, the columns are plain vectors that must follow). New cells get the
+	// "empty" value (INVALID_SLOT_INDEX for list heads).
+	// Columns follow the pool's capacity; called after every allocation that may have grown the pool.
+	void ResizeNodeColumns(NodeTable& table)
+	{
+		const size_t size = table.m_Pool.m_Slots.m_Capacity;
+
+		if (table.m_Type.size() == size)
 		{
-			return core::Handle<T>{ .m_Index = index,
-									.m_Generation = core::GetSlotGeneration(pool.m_Slots, index) };
+			return;
 		}
 
-		// The three Fit*Columns functions keep every column the same length as its pool (the pool grows by doubling in
-		// AllocateHandleWithGrowth / ReserveFreeSlots, the columns are plain vectors that must follow). New cells get the
-		// "empty" value (INVALID_SLOT_INDEX for list heads).
-		// Columns follow the pool's capacity; called after every allocation that may have grown the pool.
-		void ResizeNodeColumns(NodeTable& table)
+		table.m_Type.resize(size, 0);
+		table.m_Parameter.resize(size, 0.0f);
+		table.m_FirstSocket.resize(size, INVALID_SLOT_INDEX);
+		table.m_VisitStamp.resize(size, 0);
+	}
+
+	void ResizeSocketColumns(SocketTable& table)
+	{
+		const size_t size = table.m_Pool.m_Slots.m_Capacity;
+
+		if (table.m_Node.size() == size)
 		{
-			const size_t size = table.m_Pool.m_Slots.m_Capacity;
-
-			if (table.m_Type.size() == size)
-			{
-				return;
-			}
-
-			table.m_Type.resize(size, 0);
-			table.m_Parameter.resize(size, 0.0f);
-			table.m_FirstSocket.resize(size, INVALID_SLOT_INDEX);
-			table.m_VisitStamp.resize(size, 0);
+			return;
 		}
 
-		void ResizeSocketColumns(SocketTable& table)
+		table.m_Node.resize(size);
+		table.m_Type.resize(size, 0);
+		table.m_Direction.resize(size, Direction::INPUT);
+		table.m_Position.resize(size, 0);
+		table.m_NextSocket.resize(size, INVALID_SLOT_INDEX);
+		table.m_FirstFromLink.resize(size, INVALID_SLOT_INDEX);
+		table.m_FirstToLink.resize(size, INVALID_SLOT_INDEX);
+	}
+
+	void ResizeLinkColumns(LinkTable& table)
+	{
+		const size_t size = table.m_Pool.m_Slots.m_Capacity;
+
+		if (table.m_FromSocket.size() == size)
 		{
-			const size_t size = table.m_Pool.m_Slots.m_Capacity;
-
-			if (table.m_Node.size() == size)
-			{
-				return;
-			}
-
-			table.m_Node.resize(size);
-			table.m_Type.resize(size, 0);
-			table.m_Direction.resize(size, Direction::INPUT);
-			table.m_Position.resize(size, 0);
-			table.m_NextSocket.resize(size, INVALID_SLOT_INDEX);
-			table.m_FirstFromLink.resize(size, INVALID_SLOT_INDEX);
-			table.m_FirstToLink.resize(size, INVALID_SLOT_INDEX);
+			return;
 		}
 
-		void ResizeLinkColumns(LinkTable& table)
+		table.m_FromSocket.resize(size);
+		table.m_ToSocket.resize(size);
+		table.m_NextFromLink.resize(size, INVALID_SLOT_INDEX);
+		table.m_NextToLink.resize(size, INVALID_SLOT_INDEX);
+	}
+
+	// Generation-checked liveness: a retired, freed or reused slot reads as invalid.
+	bool IsSocketValid(const Graph& graph, SocketHandle socket)
+	{
+		return core::IsHandleValid(graph.m_Sockets.m_Pool, socket);
+	}
+
+	// ---- Adjacency lists -----------------------------------------------------------------------------------------------
+
+	// Appends at the END of the node's list (a walk), so sockets stay in creation order: FindSocket and the slot numbers
+	// rely on that order. Node socket counts are small, so the walk is cheap.
+	void AppendSocketToNodeList(Graph& graph, u32 nodeIndex, u32 socketIndex)
+	{
+		u32* next = &graph.m_Nodes.m_FirstSocket[nodeIndex];
+
+		while (*next != INVALID_SLOT_INDEX)
 		{
-			const size_t size = table.m_Pool.m_Slots.m_Capacity;
-
-			if (table.m_FromSocket.size() == size)
-			{
-				return;
-			}
-
-			table.m_FromSocket.resize(size);
-			table.m_ToSocket.resize(size);
-			table.m_NextFromLink.resize(size, INVALID_SLOT_INDEX);
-			table.m_NextToLink.resize(size, INVALID_SLOT_INDEX);
+			next = &graph.m_Sockets.m_NextSocket[*next];
 		}
 
-		// Generation-checked liveness: a retired, freed or reused slot reads as invalid.
-		bool IsSocketValid(const Graph& graph, SocketHandle socket)
+		*next = socketIndex;
+		graph.m_Sockets.m_NextSocket[socketIndex] = INVALID_SLOT_INDEX;
+	}
+
+	// Removes one socket from its node's list (only the ADD_SOCKET undo needs it; node removal retires the whole list).
+	void RemoveSocketFromNodeList(Graph& graph, u32 nodeIndex, u32 socketIndex)
+	{
+		u32* next = &graph.m_Nodes.m_FirstSocket[nodeIndex];
+
+		while (*next != INVALID_SLOT_INDEX && *next != socketIndex)
 		{
-			return core::IsHandleValid(graph.m_Sockets.m_Pool, socket);
+			next = &graph.m_Sockets.m_NextSocket[*next];
 		}
 
-		// ---- Adjacency lists -----------------------------------------------------------------------------------------------
-
-		// Appends at the END of the node's list (a walk), so sockets stay in creation order: FindSocket and the slot numbers
-		// rely on that order. Node socket counts are small, so the walk is cheap.
-		void AppendSocketToNodeList(Graph& graph, u32 nodeIndex, u32 socketIndex)
+		if (*next == socketIndex)
 		{
-			u32* next = &graph.m_Nodes.m_FirstSocket[nodeIndex];
+			*next = graph.m_Sockets.m_NextSocket[socketIndex];
+		}
+	}
 
-			while (*next != INVALID_SLOT_INDEX)
-			{
-				next = &graph.m_Sockets.m_NextSocket[*next];
-			}
+	// Push-front into both socket lists; a stale end (dangling link from the unchecked loader path) is skipped.
+	void AddLinkToSocketLists(Graph& graph, u32 linkIndex)
+	{
+		const SocketHandle from = graph.m_Links.m_FromSocket[linkIndex];
+		const SocketHandle to = graph.m_Links.m_ToSocket[linkIndex];
+		graph.m_Links.m_NextFromLink[linkIndex] = INVALID_SLOT_INDEX;
+		graph.m_Links.m_NextToLink[linkIndex] = INVALID_SLOT_INDEX;
 
-			*next = socketIndex;
-			graph.m_Sockets.m_NextSocket[socketIndex] = INVALID_SLOT_INDEX;
+		if (IsSocketValid(graph, from))
+		{
+			graph.m_Links.m_NextFromLink[linkIndex] = graph.m_Sockets.m_FirstFromLink[from.m_Index];
+			graph.m_Sockets.m_FirstFromLink[from.m_Index] = linkIndex;
 		}
 
-		// Removes one socket from its node's list (only the ADD_SOCKET undo needs it; node removal retires the whole list).
-		void RemoveSocketFromNodeList(Graph& graph, u32 nodeIndex, u32 socketIndex)
+		if (IsSocketValid(graph, to))
 		{
-			u32* next = &graph.m_Nodes.m_FirstSocket[nodeIndex];
-
-			while (*next != INVALID_SLOT_INDEX && *next != socketIndex)
-			{
-				next = &graph.m_Sockets.m_NextSocket[*next];
-			}
-
-			if (*next == socketIndex)
-			{
-				*next = graph.m_Sockets.m_NextSocket[socketIndex];
-			}
+			graph.m_Links.m_NextToLink[linkIndex] = graph.m_Sockets.m_FirstToLink[to.m_Index];
+			graph.m_Sockets.m_FirstToLink[to.m_Index] = linkIndex;
 		}
+	}
 
-		// Push-front into both socket lists; a stale end (dangling link from the unchecked loader path) is skipped.
-		void AddLinkToSocketLists(Graph& graph, u32 linkIndex)
+	// Inverse of AddLinkToSocketLists: removes the link from the from-socket's and the to-socket's lists (a walk per list, lists are
+	// short). A stale end is skipped, as in AddLinkToSocketLists.
+	void RemoveLinkFromSocketLists(Graph& graph, u32 linkIndex)
+	{
+		const SocketHandle from = graph.m_Links.m_FromSocket[linkIndex];
+		const SocketHandle to = graph.m_Links.m_ToSocket[linkIndex];
+
+		if (IsSocketValid(graph, from))
 		{
-			const SocketHandle from = graph.m_Links.m_FromSocket[linkIndex];
-			const SocketHandle to = graph.m_Links.m_ToSocket[linkIndex];
-			graph.m_Links.m_NextFromLink[linkIndex] = INVALID_SLOT_INDEX;
-			graph.m_Links.m_NextToLink[linkIndex] = INVALID_SLOT_INDEX;
+			u32* next = &graph.m_Sockets.m_FirstFromLink[from.m_Index];
 
-			if (IsSocketValid(graph, from))
+			while (*next != INVALID_SLOT_INDEX && *next != linkIndex)
 			{
-				graph.m_Links.m_NextFromLink[linkIndex] =
-					graph.m_Sockets.m_FirstFromLink[from.m_Index];
-				graph.m_Sockets.m_FirstFromLink[from.m_Index] = linkIndex;
+				next = &graph.m_Links.m_NextFromLink[*next];
 			}
 
-			if (IsSocketValid(graph, to))
+			if (*next == linkIndex)
 			{
-				graph.m_Links.m_NextToLink[linkIndex] = graph.m_Sockets.m_FirstToLink[to.m_Index];
-				graph.m_Sockets.m_FirstToLink[to.m_Index] = linkIndex;
-			}
-		}
-
-		// Inverse of AddLinkToSocketLists: removes the link from the from-socket's and the to-socket's lists (a walk per list, lists are
-		// short). A stale end is skipped, as in AddLinkToSocketLists.
-		void RemoveLinkFromSocketLists(Graph& graph, u32 linkIndex)
-		{
-			const SocketHandle from = graph.m_Links.m_FromSocket[linkIndex];
-			const SocketHandle to = graph.m_Links.m_ToSocket[linkIndex];
-
-			if (IsSocketValid(graph, from))
-			{
-				u32* next = &graph.m_Sockets.m_FirstFromLink[from.m_Index];
-
-				while (*next != INVALID_SLOT_INDEX && *next != linkIndex)
-				{
-					next = &graph.m_Links.m_NextFromLink[*next];
-				}
-
-				if (*next == linkIndex)
-				{
-					*next = graph.m_Links.m_NextFromLink[linkIndex];
-				}
-			}
-
-			if (IsSocketValid(graph, to))
-			{
-				u32* next = &graph.m_Sockets.m_FirstToLink[to.m_Index];
-
-				while (*next != INVALID_SLOT_INDEX && *next != linkIndex)
-				{
-					next = &graph.m_Links.m_NextToLink[*next];
-				}
-
-				if (*next == linkIndex)
-				{
-					*next = graph.m_Links.m_NextToLink[linkIndex];
-				}
+				*next = graph.m_Links.m_NextFromLink[linkIndex];
 			}
 		}
 
-		// ---- Row life cycle: retire (hidden, slot kept for undo), revive (same handle back), release (slot reusable) -------
-
-		// ---- Recording undo changes ----------------------------------------------------------------------------------------
-
-		template <typename T>
-		std::span<const u8> BytesOf(const T& record)
+		if (IsSocketValid(graph, to))
 		{
-			return { reinterpret_cast<const u8*>(&record), sizeof(T) };
-		}
+			u32* next = &graph.m_Sockets.m_FirstToLink[to.m_Index];
 
-		template <typename T>
-		void AppendRecord(std::vector<u8>& payload, const T& record)
-		{
-			const std::span<const u8> bytes = BytesOf(record);
-			payload.insert(payload.end(), bytes.begin(), bytes.end());
-		}
-
-		// Records are copied out of the arena (its bytes have no alignment guarantee).
-		template <typename T>
-		T ReadRecord(std::span<const u8> bytes, size_t offset)
-		{
-			T record;
-			std::memcpy(&record, bytes.data() + offset, sizeof(T));
-
-			return record;
-		}
-
-		size_t SocketRecordCount(std::span<const u8> nodeBytes)
-		{
-			return (nodeBytes.size() - sizeof(NodeRecord)) / sizeof(SocketRecord);
-		}
-
-		// One change of the GRAPH_CHANGES domain into the open step (each public edit opens one, see EditStep).
-		template <typename HandleType>
-		void RecordGraphChange(
-			Graph& graph,
-			GraphOp op,
-			HandleType target,
-			const char* what,
-			std::span<const u8> oldBytes,
-			std::span<const u8> newBytes
-		)
-		{
-			char path[undo::PATH_CAPACITY];
-			std::snprintf
-			(
-				path,
-				sizeof(path),
-				"%s %u:%u",
-				what,
-				target.m_Index,
-				target.m_Generation
-			);
-
-			undo::ChangeDesc desc;
-			desc.m_Domain = &GRAPH_CHANGES;
-			desc.m_Op = static_cast<u16>(op);
-			desc.m_TargetIndex = target.m_Index;
-			desc.m_TargetGeneration = target.m_Generation;
-			desc.m_Path = path;
-			undo::RecordChange(graph.m_History, desc, oldBytes, newBytes);
-		}
-
-		// Pruning rebuilds the whole history, so the graph waits until the steps are this fraction of the limit above
-		// it: one rebuild then pays for many edits.
-		constexpr u32 PRUNE_SLACK_DIVISOR = 8;
-
-		// Drops the oldest states once the history is past its step limit by more than the slack, or past its byte
-		// limit; does nothing while a step is open. Changes of a document's own domains need no binding here: only
-		// the graph's changes keep something to release.
-		void PruneGraphHistory(Graph& graph)
-		{
-			const u64 limit = graph.m_History.m_StepLimit;
-			const bool isWithinStepSlack =
-				undo::StepCount(graph.m_History) - 1 <= limit + limit / PRUNE_SLACK_DIVISOR;
-
-			if (isWithinStepSlack &&
-				undo::HistoryBytes(graph.m_History) <= graph.m_History.m_ByteLimit)
+			while (*next != INVALID_SLOT_INDEX && *next != linkIndex)
 			{
-				return;
+				next = &graph.m_Links.m_NextToLink[*next];
 			}
 
-			const undo::DomainBinding bindings[] =
+			if (*next == linkIndex)
 			{
-				{ .m_Domain = &GRAPH_CHANGES, .m_Context = &graph },
-			};
+				*next = graph.m_Links.m_NextToLink[linkIndex];
+			}
+		}
+	}
 
-			undo::PruneHistory(graph.m_History, bindings);
+	// ---- Row life cycle: retire (hidden, slot kept for undo), revive (same handle back), release (slot reusable) -------
+
+	// ---- Recording undo changes ----------------------------------------------------------------------------------------
+
+	template <typename T>
+	std::span<const u8> BytesOf(const T& record)
+	{
+		return { reinterpret_cast<const u8*>(&record), sizeof(T) };
+	}
+
+	template <typename T>
+	void AppendRecord(std::vector<u8>& payload, const T& record)
+	{
+		const std::span<const u8> bytes = BytesOf(record);
+		payload.insert(payload.end(), bytes.begin(), bytes.end());
+	}
+
+	// Records are copied out of the arena (its bytes have no alignment guarantee).
+	template <typename T>
+	T ReadRecord(std::span<const u8> bytes, size_t offset)
+	{
+		T record;
+		std::memcpy(&record, bytes.data() + offset, sizeof(T));
+
+		return record;
+	}
+
+	size_t SocketRecordCount(std::span<const u8> nodeBytes)
+	{
+		return (nodeBytes.size() - sizeof(NodeRecord)) / sizeof(SocketRecord);
+	}
+
+	// One change of the GRAPH_CHANGES domain into the open step (each public edit opens one, see EditStep).
+	template <typename HandleType>
+	void RecordGraphChange(
+		Graph& graph,
+		GraphOp op,
+		HandleType target,
+		const char* what,
+		std::span<const u8> oldBytes,
+		std::span<const u8> newBytes
+	)
+	{
+		char path[undo::PATH_CAPACITY];
+		std::snprintf(path, sizeof(path), "%s %u:%u", what, target.m_Index, target.m_Generation);
+
+		undo::ChangeDesc desc;
+		desc.m_Domain = &GRAPH_CHANGES;
+		desc.m_Op = static_cast<u16>(op);
+		desc.m_TargetIndex = target.m_Index;
+		desc.m_TargetGeneration = target.m_Generation;
+		desc.m_Path = path;
+		undo::RecordChange(graph.m_History, desc, oldBytes, newBytes);
+	}
+
+	// Pruning rebuilds the whole history, so the graph waits until the steps are this fraction of the limit above
+	// it: one rebuild then pays for many edits.
+	constexpr u32 PRUNE_SLACK_DIVISOR = 8;
+
+	// Drops the oldest states once the history is past its step limit by more than the slack, or past its byte
+	// limit; does nothing while a step is open. Changes of a document's own domains need no binding here: only
+	// the graph's changes keep something to release.
+	void PruneGraphHistory(Graph& graph)
+	{
+		const u64 limit = graph.m_History.m_StepLimit;
+		const bool isWithinStepSlack =
+			undo::StepCount(graph.m_History) - 1 <= limit + limit / PRUNE_SLACK_DIVISOR;
+
+		if (isWithinStepSlack &&
+			undo::HistoryBytes(graph.m_History) <= graph.m_History.m_ByteLimit)
+		{
+			return;
 		}
 
-		// Every public edit is one undo step, or part of the step a group (or a document) has open: Begin / End nest.
-		struct EditStep
+		const undo::DomainBinding bindings[] =
 		{
-			Graph& m_Graph;
-			bool m_IsRecording;
-			EditStep(Graph& graph, const char* label)
-				: m_Graph(graph)
-				, m_IsRecording(graph.m_ShouldRecordHistory)
-			{
-				if (m_IsRecording)
-				{
-					undo::BeginStep(m_Graph.m_History, label);
-				}
-			}
-			~EditStep()
-			{
-				if (m_IsRecording)
-				{
-					undo::EndStep(m_Graph.m_History);
-					PruneGraphHistory(m_Graph);
-				}
-			}
-			EditStep(const EditStep&) = delete;
-			EditStep& operator=(const EditStep&) = delete;
+			{ .m_Domain = &GRAPH_CHANGES, .m_Context = &graph },
 		};
 
-		// Retire = hide the row but keep its slot: the handle reads as stale, the slot stays off the free list so undo can
-		// revive the same handle.
-		void RetireLink(Graph& graph, LinkHandle link)
-		{
-			RemoveLinkFromSocketLists(graph, link.m_Index);
-			const bool retired = RetireHandle(graph.m_Links.m_Pool, link);
-			CORE_ASSERT(retired);
-			MARK_UNUSED(retired);
-		}
+		undo::PruneHistory(graph.m_History, bindings);
+	}
 
-		// Revive = undo of retire: the same handle becomes live again and the row is rewritten from the command record.
-		// False, with nothing written, when the record's handle names no retired slot (a damaged change).
-		[[nodiscard]] bool ReviveLink(Graph& graph, const LinkRecord& record)
+	// Every public edit is one undo step, or part of the step a group (or a document) has open: Begin / End nest.
+	struct EditStep
+	{
+		Graph& m_Graph;
+		bool m_IsRecording;
+		EditStep(Graph& graph, const char* label)
+			: m_Graph(graph)
+			, m_IsRecording(graph.m_ShouldRecordHistory)
 		{
-			if (!ReviveHandle(graph.m_Links.m_Pool, record.m_Link))
+			if (m_IsRecording)
 			{
-				return false;
-			}
-
-			graph.m_Links.m_FromSocket[record.m_Link.m_Index] = record.m_FromSocket;
-			graph.m_Links.m_ToSocket[record.m_Link.m_Index] = record.m_ToSocket;
-			AddLinkToSocketLists(graph, record.m_Link.m_Index);
-
-			return true;
-		}
-
-		// `alone` = the socket leaves a live node (ADD_SOCKET undo); otherwise the whole node retires and keeps its list.
-		void RetireSocket(Graph& graph, SocketHandle socket, bool shouldDetachFromNode)
-		{
-			if (shouldDetachFromNode)
-			{
-				RemoveSocketFromNodeList
-				(
-					graph,
-					graph.m_Sockets.m_Node[socket.m_Index].m_Index,
-					socket.m_Index
-				);
-			}
-
-			const bool retired = RetireHandle(graph.m_Sockets.m_Pool, socket);
-			CORE_ASSERT(retired);
-			MARK_UNUSED(retired);
-		}
-
-		// Fills the socket's columns from a record and appends it to its node. Shared by AddNode / AddSocket (first "do")
-		// and by the revive path (undo / redo), so the first do and a redo cannot drift apart.
-		void WriteSocket(Graph& graph, const SocketRecord& record)
-		{
-			const u32 index = record.m_Socket.m_Index;
-			graph.m_Sockets.m_Node[index] = record.m_Node;
-			graph.m_Sockets.m_Type[index] = record.m_Type;
-			graph.m_Sockets.m_Direction[index] = record.m_Direction;
-			graph.m_Sockets.m_Position[index] = record.m_Position;
-			graph.m_Sockets.m_FirstFromLink[index] = INVALID_SLOT_INDEX;
-			graph.m_Sockets.m_FirstToLink[index] = INVALID_SLOT_INDEX;
-			AppendSocketToNodeList(graph, record.m_Node.m_Index, index);
-		}
-
-		// True when the record names a retired socket slot whose row still belongs to the record's node (a retired row keeps
-		// its columns). Reads only.
-		[[nodiscard]] bool IsSocketRecordRevivable(const Graph& graph, const SocketRecord& record)
-		{
-			return IsHandleRetired(graph.m_Sockets.m_Pool, record.m_Socket) &&
-				graph.m_Sockets.m_Node[record.m_Socket.m_Index] == record.m_Node;
-		}
-
-		// False, with nothing written, when the record names no live node or no retired socket slot of that node.
-		[[nodiscard]] bool ReviveSocket(Graph& graph, const SocketRecord& record)
-		{
-			if (!core::IsHandleValid(graph.m_Nodes.m_Pool, record.m_Node) ||
-				!IsSocketRecordRevivable(graph, record) ||
-				!ReviveHandle(graph.m_Sockets.m_Pool, record.m_Socket))
-			{
-				return false;
-			}
-
-			WriteSocket(graph, record);
-
-			return true;
-		}
-
-		// Retires the node and all its sockets, which keep their list order (so a revive finds them as they were). It does
-		// not touch links: the caller retires them first (RemoveNodeRows, ApplyGraphChange), or none exist (undo of ADD_NODE).
-		void RetireNodeRows(Graph& graph, NodeHandle node)
-		{
-			for (u32 socketSlot = graph.m_Nodes.m_FirstSocket[node.m_Index];
-				 socketSlot != INVALID_SLOT_INDEX;
-				 socketSlot = graph.m_Sockets.m_NextSocket[socketSlot])
-			{
-				RetireSocket(graph, MakeHandle(graph.m_Sockets.m_Pool, socketSlot), false);
-			}
-
-			const bool retired = RetireHandle(graph.m_Nodes.m_Pool, node);
-			CORE_ASSERT(retired);
-			MARK_UNUSED(retired);
-		}
-
-		// True when every row of a node's records can be revived: the node slot is retired, each socket record names this
-		// node and a retired socket slot of it, and no socket slot is named twice. Reads only.
-		[[nodiscard]] bool AreNodeRecordsRevivable(
-			const Graph& graph,
-			const NodeRecord& nodeRecord,
-			std::span<const SocketRecord> socketRecords
-		)
-		{
-			if (!IsHandleRetired(graph.m_Nodes.m_Pool, nodeRecord.m_Node))
-			{
-				return false;
-			}
-
-			std::vector<u32> socketSlots;
-			socketSlots.reserve(socketRecords.size());
-
-			for (const SocketRecord& socket : socketRecords)
-			{
-				if (socket.m_Node != nodeRecord.m_Node || !IsSocketRecordRevivable(graph, socket))
-				{
-					return false;
-				}
-
-				socketSlots.push_back(socket.m_Socket.m_Index);
-			}
-
-			std::sort(socketSlots.begin(), socketSlots.end());
-
-			return std::adjacent_find(socketSlots.begin(), socketSlots.end()) == socketSlots.end();
-		}
-
-		// False, with nothing written, when any record cannot be revived (a damaged change): all are checked first.
-		[[nodiscard]] bool ReviveNodeRows(
-			Graph& graph,
-			const NodeRecord& nodeRecord,
-			std::span<const SocketRecord> socketRecords
-		)
-		{
-			if (!AreNodeRecordsRevivable(graph, nodeRecord, socketRecords))
-			{
-				return false;
-			}
-
-			const bool isNodeRevived = ReviveHandle(graph.m_Nodes.m_Pool, nodeRecord.m_Node);
-			CORE_ASSERT(isNodeRevived);
-			MARK_UNUSED(isNodeRevived);
-			graph.m_Nodes.m_Type[nodeRecord.m_Node.m_Index] = nodeRecord.m_Type;
-			graph.m_Nodes.m_Parameter[nodeRecord.m_Node.m_Index] = nodeRecord.m_Parameter;
-			graph.m_Nodes.m_FirstSocket[nodeRecord.m_Node.m_Index] = INVALID_SLOT_INDEX;
-
-			for (const SocketRecord& socket : socketRecords)
-			{
-				const bool isSocketRevived = ReviveSocket(graph, socket);
-				CORE_ASSERT(isSocketRevived);
-				MARK_UNUSED(isSocketRevived);
-			}
-
-			return true;
-		}
-
-		// Retires every link threaded on the list headed by `*head` (recording each when asked); RetireLink unthreads the head.
-		void RemoveLinksFromList(Graph& graph, u32* head, bool shouldRecord)
-		{
-			while (*head != INVALID_SLOT_INDEX) // RetireLink unthreads the head, so this loop ends
-			{
-				const LinkHandle link = MakeHandle(graph.m_Links.m_Pool, *head);
-
-				if (shouldRecord)
-				{
-					const LinkRecord record =
-					{
-						.m_Link = link,
-						.m_FromSocket = graph.m_Links.m_FromSocket[link.m_Index],
-						.m_ToSocket = graph.m_Links.m_ToSocket[link.m_Index],
-					};
-
-					RecordGraphChange
-					(
-						graph,
-						GraphOp::REMOVE_LINK,
-						link,
-						"link",
-						BytesOf(record),
-						{}
-					);
-				}
-
-				RetireLink(graph, link);
-
-				if (!graph.m_ShouldRecordHistory)
-				{
-					FreeRetiredHandle(graph.m_Links.m_Pool, link);
-				}
+				undo::BeginStep(m_Graph.m_History, label);
 			}
 		}
-
-		// Takes every link off the node's sockets (recording each when history is on), then retires the node and sockets.
-		void RemoveNodeRows(Graph& graph, NodeHandle node, bool shouldRecord)
+		~EditStep()
 		{
-			for (u32 s = graph.m_Nodes.m_FirstSocket[node.m_Index]; s != INVALID_SLOT_INDEX;
-				 s = graph.m_Sockets.m_NextSocket[s])
+			if (m_IsRecording)
 			{
-				u32* const lists[2] =
-				{ &graph.m_Sockets.m_FirstFromLink[s],
-										&graph.m_Sockets.m_FirstToLink[s] };
-
-				for (u32* head : lists)
-				{
-					RemoveLinksFromList(graph, head, shouldRecord);
-				}
+				undo::EndStep(m_Graph.m_History);
+				PruneGraphHistory(m_Graph);
 			}
-
-			RetireNodeRows(graph, node);
 		}
+		EditStep(const EditStep&) = delete;
+		EditStep& operator=(const EditStep&) = delete;
+	};
 
-		// ---- Undo changes --------------------------------------------------------------------------------------------------
+	// Retire = hide the row but keep its slot: the handle reads as stale, the slot stays off the free list so undo can
+	// revive the same handle.
+	void RetireLink(Graph& graph, LinkHandle link)
+	{
+		RemoveLinkFromSocketLists(graph, link.m_Index);
+		const bool retired = RetireHandle(graph.m_Links.m_Pool, link);
+		CORE_ASSERT(retired);
+		MARK_UNUSED(retired);
+	}
 
-		// True when the payload of `change` lies inside the arena and has the size the records of its op need.
-		bool IsPayloadValid(const undo::UndoHistory& history, const undo::UndoChange& change)
+	// Revive = undo of retire: the same handle becomes live again and the row is rewritten from the command record.
+	// False, with nothing written, when the record's handle names no retired slot (a damaged change).
+	[[nodiscard]] bool ReviveLink(Graph& graph, const LinkRecord& record)
+	{
+		if (!ReviveHandle(graph.m_Links.m_Pool, record.m_Link))
 		{
-			const u64 byteCount = history.m_Bytes.size();
-
-			if (static_cast<u64>(change.m_OldBegin) + change.m_OldSize > byteCount ||
-				static_cast<u64>(change.m_NewBegin) + change.m_NewSize > byteCount)
-			{
-				return false;
-			}
-
-			const auto isNodePayload = [](size_t size)
-			{
-				return size >= sizeof(NodeRecord) &&
-					(size - sizeof(NodeRecord)) % sizeof(SocketRecord) == 0;
-			};
-
-			switch (static_cast<GraphOp>(change.m_Op))
-			{
-			case GraphOp::ADD_NODE: return isNodePayload(change.m_NewSize);
-			case GraphOp::REMOVE_NODE: return isNodePayload(change.m_OldSize);
-			case GraphOp::ADD_SOCKET: return change.m_NewSize == sizeof(SocketRecord);
-			case GraphOp::ADD_LINK: return change.m_NewSize == sizeof(LinkRecord);
-			case GraphOp::REMOVE_LINK: return change.m_OldSize == sizeof(LinkRecord);
-			case GraphOp::SET_NODE_DATA:
-				return change.m_OldSize == sizeof(NodeRecord) &&
-					change.m_NewSize == sizeof(NodeRecord);
-			case GraphOp::COUNT: break;
-			}
-
 			return false;
 		}
 
-		// Undo and redo write rows back from the records; the same functions run for the first "do" where possible.
-		// ApplyGraphChange is the GRAPH_CHANGES domain's m_Apply: REVERT undoes one change, APPLY redoes it. Both bump
-		// m_StructureVersion (or m_DataVersion for SET_NODE_DATA), so the topological order cache notices undo and redo too.
-		undo::UndoError ApplyGraphChange(
-			void* context,
-			const undo::UndoHistory& history,
-			const undo::UndoChange& change,
-			undo::ApplyDirection direction
-		)
+		graph.m_Links.m_FromSocket[record.m_Link.m_Index] = record.m_FromSocket;
+		graph.m_Links.m_ToSocket[record.m_Link.m_Index] = record.m_ToSocket;
+		AddLinkToSocketLists(graph, record.m_Link.m_Index);
+
+		return true;
+	}
+
+	// `alone` = the socket leaves a live node (ADD_SOCKET undo); otherwise the whole node retires and keeps its list.
+	void RetireSocket(Graph& graph, SocketHandle socket, bool shouldDetachFromNode)
+	{
+		if (shouldDetachFromNode)
 		{
-			Graph& graph = *static_cast<Graph*>(context);
+			RemoveSocketFromNodeList
+			(
+				graph,
+				graph.m_Sockets.m_Node[socket.m_Index].m_Index,
+				socket.m_Index
+			);
+		}
 
-			if (!IsPayloadValid(history, change))
+		const bool retired = RetireHandle(graph.m_Sockets.m_Pool, socket);
+		CORE_ASSERT(retired);
+		MARK_UNUSED(retired);
+	}
+
+	// Fills the socket's columns from a record and appends it to its node. Shared by AddNode / AddSocket (first "do")
+	// and by the revive path (undo / redo), so the first do and a redo cannot drift apart.
+	void WriteSocket(Graph& graph, const SocketRecord& record)
+	{
+		const u32 index = record.m_Socket.m_Index;
+		graph.m_Sockets.m_Node[index] = record.m_Node;
+		graph.m_Sockets.m_Type[index] = record.m_Type;
+		graph.m_Sockets.m_Direction[index] = record.m_Direction;
+		graph.m_Sockets.m_Position[index] = record.m_Position;
+		graph.m_Sockets.m_FirstFromLink[index] = INVALID_SLOT_INDEX;
+		graph.m_Sockets.m_FirstToLink[index] = INVALID_SLOT_INDEX;
+		AppendSocketToNodeList(graph, record.m_Node.m_Index, index);
+	}
+
+	// True when the record names a retired socket slot whose row still belongs to the record's node (a retired row keeps
+	// its columns). Reads only.
+	[[nodiscard]] bool IsSocketRecordRevivable(const Graph& graph, const SocketRecord& record)
+	{
+		return IsHandleRetired(graph.m_Sockets.m_Pool, record.m_Socket) &&
+			graph.m_Sockets.m_Node[record.m_Socket.m_Index] == record.m_Node;
+	}
+
+	// False, with nothing written, when the record names no live node or no retired socket slot of that node.
+	[[nodiscard]] bool ReviveSocket(Graph& graph, const SocketRecord& record)
+	{
+		if (!core::IsHandleValid(graph.m_Nodes.m_Pool, record.m_Node) ||
+			!IsSocketRecordRevivable(graph, record) ||
+			!ReviveHandle(graph.m_Sockets.m_Pool, record.m_Socket))
+		{
+			return false;
+		}
+
+		WriteSocket(graph, record);
+
+		return true;
+	}
+
+	// Retires the node and all its sockets, which keep their list order (so a revive finds them as they were). It does
+	// not touch links: the caller retires them first (RemoveNodeRows, ApplyGraphChange), or none exist (undo of ADD_NODE).
+	void RetireNodeRows(Graph& graph, NodeHandle node)
+	{
+		for (u32 socketSlot = graph.m_Nodes.m_FirstSocket[node.m_Index];
+			 socketSlot != INVALID_SLOT_INDEX;
+			 socketSlot = graph.m_Sockets.m_NextSocket[socketSlot])
+		{
+			RetireSocket(graph, MakeHandle(graph.m_Sockets.m_Pool, socketSlot), false);
+		}
+
+		const bool retired = RetireHandle(graph.m_Nodes.m_Pool, node);
+		CORE_ASSERT(retired);
+		MARK_UNUSED(retired);
+	}
+
+	// True when every row of a node's records can be revived: the node slot is retired, each socket record names this
+	// node and a retired socket slot of it, and no socket slot is named twice. Reads only.
+	[[nodiscard]] bool AreNodeRecordsRevivable(
+		const Graph& graph,
+		const NodeRecord& nodeRecord,
+		std::span<const SocketRecord> socketRecords
+	)
+	{
+		if (!IsHandleRetired(graph.m_Nodes.m_Pool, nodeRecord.m_Node))
+		{
+			return false;
+		}
+
+		std::vector<u32> socketSlots;
+		socketSlots.reserve(socketRecords.size());
+
+		for (const SocketRecord& socket : socketRecords)
+		{
+			if (socket.m_Node != nodeRecord.m_Node || !IsSocketRecordRevivable(graph, socket))
 			{
-				return undo::UndoError::APPLY_FAILED;
+				return false;
 			}
 
-			const bool isForward = direction == undo::ApplyDirection::APPLY;
+			socketSlots.push_back(socket.m_Socket.m_Index);
+		}
 
-			switch (static_cast<GraphOp>(change.m_Op))
+		std::sort(socketSlots.begin(), socketSlots.end());
+
+		return std::adjacent_find(socketSlots.begin(), socketSlots.end()) == socketSlots.end();
+	}
+
+	// False, with nothing written, when any record cannot be revived (a damaged change): all are checked first.
+	[[nodiscard]] bool ReviveNodeRows(
+		Graph& graph,
+		const NodeRecord& nodeRecord,
+		std::span<const SocketRecord> socketRecords
+	)
+	{
+		if (!AreNodeRecordsRevivable(graph, nodeRecord, socketRecords))
+		{
+			return false;
+		}
+
+		const bool isNodeRevived = ReviveHandle(graph.m_Nodes.m_Pool, nodeRecord.m_Node);
+		CORE_ASSERT(isNodeRevived);
+		MARK_UNUSED(isNodeRevived);
+		graph.m_Nodes.m_Type[nodeRecord.m_Node.m_Index] = nodeRecord.m_Type;
+		graph.m_Nodes.m_Parameter[nodeRecord.m_Node.m_Index] = nodeRecord.m_Parameter;
+		graph.m_Nodes.m_FirstSocket[nodeRecord.m_Node.m_Index] = INVALID_SLOT_INDEX;
+
+		for (const SocketRecord& socket : socketRecords)
+		{
+			const bool isSocketRevived = ReviveSocket(graph, socket);
+			CORE_ASSERT(isSocketRevived);
+			MARK_UNUSED(isSocketRevived);
+		}
+
+		return true;
+	}
+
+	// Retires every link threaded on the list headed by `*head` (recording each when asked); RetireLink unthreads the head.
+	void RemoveLinksFromList(Graph& graph, u32* head, bool shouldRecord)
+	{
+		while (*head != INVALID_SLOT_INDEX) // RetireLink unthreads the head, so this loop ends
+		{
+			const LinkHandle link = MakeHandle(graph.m_Links.m_Pool, *head);
+
+			if (shouldRecord)
 			{
-			case GraphOp::ADD_NODE:
-			case GraphOp::REMOVE_NODE:
-			{
-				const bool isAdd = static_cast<GraphOp>(change.m_Op) == GraphOp::ADD_NODE;
-				const std::span<const u8> bytes =
-					isAdd ? undo::NewBytes(history, change) : undo::OldBytes(history, change);
-
-				const NodeRecord node = ReadRecord<NodeRecord>(bytes, 0);
-
-				if (isAdd == isForward)
+				const LinkRecord record =
 				{
-					std::vector<SocketRecord> sockets(SocketRecordCount(bytes));
+					.m_Link = link,
+					.m_FromSocket = graph.m_Links.m_FromSocket[link.m_Index],
+					.m_ToSocket = graph.m_Links.m_ToSocket[link.m_Index],
+				};
 
-					for (size_t i = 0; i < sockets.size(); ++i)
-					{
-						sockets[i] = ReadRecord<SocketRecord>
-						(
-							bytes,
-							sizeof(NodeRecord) + i * sizeof(SocketRecord)
-						);
-					}
-
-					if (!ReviveNodeRows(graph, node, sockets))
-					{
-						return undo::UndoError::APPLY_FAILED;
-					}
-				}
-				else
-				{
-					if (!core::IsHandleValid(graph.m_Nodes.m_Pool, node.m_Node))
-					{
-						return undo::UndoError::APPLY_FAILED;
-					}
-
-					// its links are separate REMOVE_LINK changes, already retired
-					RetireNodeRows(graph, node.m_Node);
-				}
-
-				break;
+				RecordGraphChange(graph, GraphOp::REMOVE_LINK, link, "link", BytesOf(record), {});
 			}
-			case GraphOp::ADD_SOCKET:
+
+			RetireLink(graph, link);
+
+			if (!graph.m_ShouldRecordHistory)
 			{
-				const SocketRecord socket =
-					ReadRecord<SocketRecord>(undo::NewBytes(history, change), 0);
-
-				if (isForward)
-				{
-					if (!ReviveSocket(graph, socket))
-					{
-						return undo::UndoError::APPLY_FAILED;
-					}
-				}
-				else
-				{
-					if (!IsSocketValid(graph, socket.m_Socket))
-					{
-						return undo::UndoError::APPLY_FAILED;
-					}
-
-					RetireSocket(graph, socket.m_Socket, true);
-				}
-
-				break;
+				FreeRetiredHandle(graph.m_Links.m_Pool, link);
 			}
-			case GraphOp::ADD_LINK:
-			case GraphOp::REMOVE_LINK:
+		}
+	}
+
+	// Takes every link off the node's sockets (recording each when history is on), then retires the node and sockets.
+	void RemoveNodeRows(Graph& graph, NodeHandle node, bool shouldRecord)
+	{
+		for (u32 s = graph.m_Nodes.m_FirstSocket[node.m_Index]; s != INVALID_SLOT_INDEX;
+			 s = graph.m_Sockets.m_NextSocket[s])
+		{
+			u32* const lists[2] =
+			{ &graph.m_Sockets.m_FirstFromLink[s],
+									&graph.m_Sockets.m_FirstToLink[s] };
+
+			for (u32* head : lists)
 			{
-				const bool isAdd = static_cast<GraphOp>(change.m_Op) == GraphOp::ADD_LINK;
-				const LinkRecord link = ReadRecord<LinkRecord>
-				(
-					isAdd ? undo::NewBytes(history, change) : undo::OldBytes(history, change),
-					0
-				);
-
-				if (isAdd == isForward)
-				{
-					if (!ReviveLink(graph, link))
-					{
-						return undo::UndoError::APPLY_FAILED;
-					}
-				}
-				else
-				{
-					if (!core::IsHandleValid(graph.m_Links.m_Pool, link.m_Link))
-					{
-						return undo::UndoError::APPLY_FAILED;
-					}
-
-					RetireLink(graph, link.m_Link);
-				}
-
-				break;
+				RemoveLinksFromList(graph, head, shouldRecord);
 			}
-			case GraphOp::SET_NODE_DATA:
-			{
-				const NodeRecord node =
-					ReadRecord<NodeRecord>(undo::BytesToWrite(history, change, direction), 0);
+		}
 
+		RetireNodeRows(graph, node);
+	}
+
+	// ---- Undo changes --------------------------------------------------------------------------------------------------
+
+	// True when the payload of `change` lies inside the arena and has the size the records of its op need.
+	bool IsPayloadValid(const undo::UndoHistory& history, const undo::UndoChange& change)
+	{
+		const u64 byteCount = history.m_Bytes.size();
+
+		if (static_cast<u64>(change.m_OldBegin) + change.m_OldSize > byteCount ||
+			static_cast<u64>(change.m_NewBegin) + change.m_NewSize > byteCount)
+		{
+			return false;
+		}
+
+		const auto isNodePayload = [](size_t size)
+		{
+			return size >= sizeof(NodeRecord) &&
+				(size - sizeof(NodeRecord)) % sizeof(SocketRecord) == 0;
+		};
+
+		switch (static_cast<GraphOp>(change.m_Op))
+		{
+		case GraphOp::ADD_NODE: return isNodePayload(change.m_NewSize);
+		case GraphOp::REMOVE_NODE: return isNodePayload(change.m_OldSize);
+		case GraphOp::ADD_SOCKET: return change.m_NewSize == sizeof(SocketRecord);
+		case GraphOp::ADD_LINK: return change.m_NewSize == sizeof(LinkRecord);
+		case GraphOp::REMOVE_LINK: return change.m_OldSize == sizeof(LinkRecord);
+		case GraphOp::SET_NODE_DATA:
+			return change.m_OldSize == sizeof(NodeRecord) &&
+			change.m_NewSize == sizeof(NodeRecord);
+		case GraphOp::COUNT: break;
+		}
+
+		return false;
+	}
+
+	// Undo and redo write rows back from the records; the same functions run for the first "do" where possible.
+	// ApplyGraphChange is the GRAPH_CHANGES domain's m_Apply: REVERT undoes one change, APPLY redoes it. Both bump
+	// m_StructureVersion (or m_DataVersion for SET_NODE_DATA), so the topological order cache notices undo and redo too.
+	undo::UndoError ApplyGraphChange(
+		void* context,
+		const undo::UndoHistory& history,
+		const undo::UndoChange& change,
+		undo::ApplyDirection direction
+	)
+	{
+		Graph& graph = *static_cast<Graph*>(context);
+
+		if (!IsPayloadValid(history, change))
+		{
+			return undo::UndoError::APPLY_FAILED;
+		}
+
+		const bool isForward = direction == undo::ApplyDirection::APPLY;
+
+		switch (static_cast<GraphOp>(change.m_Op))
+		{
+		case GraphOp::ADD_NODE:
+		case GraphOp::REMOVE_NODE:
+		{
+			const bool isAdd = static_cast<GraphOp>(change.m_Op) == GraphOp::ADD_NODE;
+			const std::span<const u8> bytes =
+				isAdd ? undo::NewBytes(history, change) : undo::OldBytes(history, change);
+
+			const NodeRecord node = ReadRecord<NodeRecord>(bytes, 0);
+
+			if (isAdd == isForward)
+			{
+				std::vector<SocketRecord> sockets(SocketRecordCount(bytes));
+
+				for (size_t i = 0; i < sockets.size(); ++i)
+				{
+					sockets[i] = ReadRecord<SocketRecord>
+					(
+						bytes,
+						sizeof(NodeRecord) + i * sizeof(SocketRecord)
+					);
+				}
+
+				if (!ReviveNodeRows(graph, node, sockets))
+				{
+					return undo::UndoError::APPLY_FAILED;
+				}
+			}
+			else
+			{
 				if (!core::IsHandleValid(graph.m_Nodes.m_Pool, node.m_Node))
 				{
 					return undo::UndoError::APPLY_FAILED;
 				}
 
-				graph.m_Nodes.m_Type[node.m_Node.m_Index] = node.m_Type;
-				graph.m_Nodes.m_Parameter[node.m_Node.m_Index] = node.m_Parameter;
-				++graph.m_DataVersion;
-
-				return undo::UndoError::NONE;
-			}
-			case GraphOp::COUNT: return undo::UndoError::APPLY_FAILED;
+				// its links are separate REMOVE_LINK changes, already retired
+				RetireNodeRows(graph, node.m_Node);
 			}
 
-			++graph.m_StructureVersion;
+			break;
+		}
+		case GraphOp::ADD_SOCKET:
+		{
+			const SocketRecord socket =
+				ReadRecord<SocketRecord>(undo::NewBytes(history, change), 0);
+
+			if (isForward)
+			{
+				if (!ReviveSocket(graph, socket))
+				{
+					return undo::UndoError::APPLY_FAILED;
+				}
+			}
+			else
+			{
+				if (!IsSocketValid(graph, socket.m_Socket))
+				{
+					return undo::UndoError::APPLY_FAILED;
+				}
+
+				RetireSocket(graph, socket.m_Socket, true);
+			}
+
+			break;
+		}
+		case GraphOp::ADD_LINK:
+		case GraphOp::REMOVE_LINK:
+		{
+			const bool isAdd = static_cast<GraphOp>(change.m_Op) == GraphOp::ADD_LINK;
+			const LinkRecord link = ReadRecord<LinkRecord>
+			(
+				isAdd ? undo::NewBytes(history, change) : undo::OldBytes(history, change),
+				0
+			);
+
+			if (isAdd == isForward)
+			{
+				if (!ReviveLink(graph, link))
+				{
+					return undo::UndoError::APPLY_FAILED;
+				}
+			}
+			else
+			{
+				if (!core::IsHandleValid(graph.m_Links.m_Pool, link.m_Link))
+				{
+					return undo::UndoError::APPLY_FAILED;
+				}
+
+				RetireLink(graph, link.m_Link);
+			}
+
+			break;
+		}
+		case GraphOp::SET_NODE_DATA:
+		{
+			const NodeRecord node =
+				ReadRecord<NodeRecord>(undo::BytesToWrite(history, change, direction), 0);
+
+			if (!core::IsHandleValid(graph.m_Nodes.m_Pool, node.m_Node))
+			{
+				return undo::UndoError::APPLY_FAILED;
+			}
+
+			graph.m_Nodes.m_Type[node.m_Node.m_Index] = node.m_Type;
+			graph.m_Nodes.m_Parameter[node.m_Node.m_Index] = node.m_Parameter;
+			++graph.m_DataVersion;
 
 			return undo::UndoError::NONE;
 		}
+		case GraphOp::COUNT: return undo::UndoError::APPLY_FAILED;
+		}
 
-		// The GRAPH_CHANGES domain's m_Release: the history forgets `change` (ClearHistory, a cancelled group, a drag
-		// dropped as unchanged, pruning).
-		// FreeRetiredHandle refuses a live row and a handle of an older generation, so calling it twice is harmless.
-		// ClearHistory and CancelStep leave nothing that could bring a named row back. Pruning keeps later changes, so it
-		// frees only what no kept change can revive: the rows of an undone add (a dropped branch) and of an applied removal
-		// (now permanent).
-		void ReleaseGraphChange(
-			void* context,
-			const undo::UndoHistory& history,
-			const undo::UndoChange& change
-		)
+		++graph.m_StructureVersion;
+
+		return undo::UndoError::NONE;
+	}
+
+	// The GRAPH_CHANGES domain's m_Release: the history forgets `change` (ClearHistory, a cancelled group, a drag
+	// dropped as unchanged, pruning).
+	// FreeRetiredHandle refuses a live row and a handle of an older generation, so calling it twice is harmless.
+	// ClearHistory and CancelStep leave nothing that could bring a named row back. Pruning keeps later changes, so it
+	// frees only what no kept change can revive: the rows of an undone add (a dropped branch) and of an applied removal
+	// (now permanent).
+	void ReleaseGraphChange(
+		void* context,
+		const undo::UndoHistory& history,
+		const undo::UndoChange& change
+	)
+	{
+		Graph& graph = *static_cast<Graph*>(context);
+
+		if (!IsPayloadValid(history, change))
 		{
-			Graph& graph = *static_cast<Graph*>(context);
+			return;
+		}
 
-			if (!IsPayloadValid(history, change))
+		const GraphOp op = static_cast<GraphOp>(change.m_Op);
+		const bool isRemoval = op == GraphOp::REMOVE_NODE || op == GraphOp::REMOVE_LINK;
+
+		if (history.m_IsPruning && isRemoval != undo::IsChangeApplied(history, change))
+		{
+			return;
+		}
+
+		switch (op)
+		{
+		case GraphOp::ADD_NODE:
+		case GraphOp::REMOVE_NODE:
+		{
+			const std::span<const u8> bytes = op == GraphOp::ADD_NODE
+				? undo::NewBytes(history, change)
+				: undo::OldBytes(history, change);
+
+			for (size_t i = 0; i < SocketRecordCount(bytes); ++i)
 			{
-				return;
-			}
-
-			const GraphOp op = static_cast<GraphOp>(change.m_Op);
-			const bool isRemoval = op == GraphOp::REMOVE_NODE || op == GraphOp::REMOVE_LINK;
-
-			if (history.m_IsPruning && isRemoval != undo::IsChangeApplied(history, change))
-			{
-				return;
-			}
-
-			switch (op)
-			{
-			case GraphOp::ADD_NODE:
-			case GraphOp::REMOVE_NODE:
-			{
-				const std::span<const u8> bytes = op == GraphOp::ADD_NODE
-					? undo::NewBytes(history, change)
-					: undo::OldBytes(history, change);
-
-				for (size_t i = 0; i < SocketRecordCount(bytes); ++i)
-				{
-					FreeRetiredHandle
-					(
-						graph.m_Sockets.m_Pool,
-						ReadRecord<SocketRecord>
-						(
-							bytes,
-							sizeof(NodeRecord) + i * sizeof(SocketRecord)
-						)
-							.m_Socket
-					);
-				}
-
-				FreeRetiredHandle(graph.m_Nodes.m_Pool, ReadRecord<NodeRecord>(bytes, 0).m_Node);
-				break;
-			}
-			case GraphOp::ADD_SOCKET:
 				FreeRetiredHandle
 				(
 					graph.m_Sockets.m_Pool,
-					ReadRecord<SocketRecord>(undo::NewBytes(history, change), 0).m_Socket
+					ReadRecord<SocketRecord>(bytes, sizeof(NodeRecord) + i * sizeof(SocketRecord))
+						.m_Socket
 				);
-
-				break;
-			case GraphOp::ADD_LINK:
-				FreeRetiredHandle
-				(
-					graph.m_Links.m_Pool,
-					ReadRecord<LinkRecord>(undo::NewBytes(history, change), 0).m_Link
-				);
-
-				break;
-			case GraphOp::REMOVE_LINK:
-				FreeRetiredHandle
-				(
-					graph.m_Links.m_Pool,
-					ReadRecord<LinkRecord>(undo::OldBytes(history, change), 0).m_Link
-				);
-
-				break;
-			case GraphOp::SET_NODE_DATA:
-			case GraphOp::COUNT: break;
-			}
-		}
-
-		bool IsTypeValid(const Graph& graph, SocketTypeId type)
-		{
-			return type < graph.m_TypeRules.m_TypeCount;
-		}
-
-		// ---- Cycle check and topological order -----------------------------------------------------------------------------
-
-		// Marks and pushes every not-yet-visited node that `node` has a valid outgoing link to.
-		void PushUnvisitedSuccessors(Graph& graph, u32 node, std::vector<u32>& stack)
-		{
-			for (u32 s = graph.m_Nodes.m_FirstSocket[node]; s != INVALID_SLOT_INDEX;
-				 s = graph.m_Sockets.m_NextSocket[s])
-			{
-				for (u32 linkSlot = graph.m_Sockets.m_FirstFromLink[s];
-					 linkSlot != INVALID_SLOT_INDEX;
-					 linkSlot = graph.m_Links.m_NextFromLink[linkSlot])
-				{
-					const SocketHandle to = graph.m_Links.m_ToSocket[linkSlot];
-
-					if (!IsSocketValid(graph, to))
-					{
-						continue;
-					}
-
-					const u32 next = graph.m_Sockets.m_Node[to.m_Index].m_Index;
-
-					if (graph.m_Nodes.m_VisitStamp[next] != graph.m_VisitEpoch)
-					{
-						graph.m_Nodes.m_VisitStamp[next] = graph.m_VisitEpoch;
-						stack.push_back(next);
-					}
-				}
-			}
-		}
-
-		// Called by CanLink to reject a link that would close a cycle.
-		// Depth-first walk downstream from `start`; true when it reaches `target`. The visit stamp avoids clearing a visited
-		// array per query: a node is visited when its stamp equals the current epoch.
-		bool CanReach(Graph& graph, u32 start, u32 target)
-		{
-			PROFILE_ZONE("graph::CycleCheck");
-
-			if (++graph.m_VisitEpoch == 0)
-			{
-				std::fill(graph.m_Nodes.m_VisitStamp.begin(), graph.m_Nodes.m_VisitStamp.end(), 0u);
-				graph.m_VisitEpoch = 1;
 			}
 
-			std::vector<u32>& stack = graph.m_DepthFirstStack;
-			stack.clear();
-			stack.push_back(start);
-			graph.m_Nodes.m_VisitStamp[start] = graph.m_VisitEpoch;
-
-			while (!stack.empty())
-			{
-				const u32 node = stack.back();
-				stack.pop_back();
-
-				if (node == target)
-				{
-					return true;
-				}
-
-				PushUnvisitedSuccessors(graph, node, stack);
-			}
-
-			return false;
+			FreeRetiredHandle(graph.m_Nodes.m_Pool, ReadRecord<NodeRecord>(bytes, 0).m_Node);
+			break;
 		}
+		case GraphOp::ADD_SOCKET:
+			FreeRetiredHandle
+			(
+				graph.m_Sockets.m_Pool,
+				ReadRecord<SocketRecord>(undo::NewBytes(history, change), 0).m_Socket
+			);
 
-		// Kahn step: decrements the in-degree of every valid successor of `node` and heaps those that reach zero.
-		void ReleaseSuccessors(Graph& graph, u32 node, const std::greater<u32>& minFirst)
-		{
-			TopologicalOrderCache& topologicalOrder = graph.m_TopologicalOrderCache;
+			break;
+		case GraphOp::ADD_LINK:
+			FreeRetiredHandle
+			(
+				graph.m_Links.m_Pool,
+				ReadRecord<LinkRecord>(undo::NewBytes(history, change), 0).m_Link
+			);
 
-			for (u32 s = graph.m_Nodes.m_FirstSocket[node]; s != INVALID_SLOT_INDEX;
-				 s = graph.m_Sockets.m_NextSocket[s])
-			{
-				for (u32 l = graph.m_Sockets.m_FirstFromLink[s]; l != INVALID_SLOT_INDEX;
-					 l = graph.m_Links.m_NextFromLink[l])
-				{
-					const SocketHandle to = graph.m_Links.m_ToSocket[l];
+			break;
+		case GraphOp::REMOVE_LINK:
+			FreeRetiredHandle
+			(
+				graph.m_Links.m_Pool,
+				ReadRecord<LinkRecord>(undo::OldBytes(history, change), 0).m_Link
+			);
 
-					if (!IsSocketValid(graph, to))
-					{
-						continue;
-					}
-
-					const u32 next = graph.m_Sockets.m_Node[to.m_Index].m_Index;
-
-					if (--topologicalOrder.m_InDegree[next] == 0)
-					{
-						topologicalOrder.m_ReadyHeap.push_back(next);
-						std::push_heap
-						(
-							topologicalOrder.m_ReadyHeap.begin(),
-							topologicalOrder.m_ReadyHeap.end(),
-							minFirst
-						);
-					}
-				}
-			}
+			break;
+		case GraphOp::SET_NODE_DATA:
+		case GraphOp::COUNT: break;
 		}
+	}
 
-		// Called by TopologicalOrder when m_BuiltVersion != m_StructureVersion (the version counter is what makes the cache lazy).
-		// Kahn's algorithm. Ready nodes wait in a min-heap of slot indices, so the order depends only on which nodes and
-		// links exist, never on list order or insertion history (undo then redo yields the same order).
-		// Benchmark "topologicalOrder" and "validate" (GraphBench.cpp) time this function.
-		void RebuildTopologicalOrder(Graph& graph)
+	bool IsTypeValid(const Graph& graph, SocketTypeId type)
+	{
+		return type < graph.m_TypeRules.m_TypeCount;
+	}
+
+	// ---- Cycle check and topological order -----------------------------------------------------------------------------
+
+	// Marks and pushes every not-yet-visited node that `node` has a valid outgoing link to.
+	void PushUnvisitedSuccessors(Graph& graph, u32 node, std::vector<u32>& stack)
+	{
+		for (u32 s = graph.m_Nodes.m_FirstSocket[node]; s != INVALID_SLOT_INDEX;
+			 s = graph.m_Sockets.m_NextSocket[s])
 		{
-			PROFILE_ZONE("graph::TopoRebuild");
-			TopologicalOrderCache& topologicalOrder = graph.m_TopologicalOrderCache;
-			const u32 nodeSlotCount = graph.m_Nodes.m_Pool.m_Slots.m_Capacity;
-			topologicalOrder.m_InDegree.assign(nodeSlotCount, 0);
-			topologicalOrder.m_Order.clear();
-			topologicalOrder.m_ReadyHeap.clear();
-
-			// In-degree: one pass over the link table, two dependent loads per link (link -> socket -> node).
-			for (u32 l = 0; l < graph.m_Links.m_Pool.m_Slots.m_Capacity; ++l)
+			for (u32 linkSlot = graph.m_Sockets.m_FirstFromLink[s]; linkSlot != INVALID_SLOT_INDEX;
+				 linkSlot = graph.m_Links.m_NextFromLink[linkSlot])
 			{
-				if (!core::IsSlotInUse(graph.m_Links.m_Pool.m_Slots, l))
+				const SocketHandle to = graph.m_Links.m_ToSocket[linkSlot];
+
+				if (!IsSocketValid(graph, to))
 				{
 					continue;
 				}
 
-				const SocketHandle from = graph.m_Links.m_FromSocket[l];
+				const u32 next = graph.m_Sockets.m_Node[to.m_Index].m_Index;
+
+				if (graph.m_Nodes.m_VisitStamp[next] != graph.m_VisitEpoch)
+				{
+					graph.m_Nodes.m_VisitStamp[next] = graph.m_VisitEpoch;
+					stack.push_back(next);
+				}
+			}
+		}
+	}
+
+	// Called by CanLink to reject a link that would close a cycle.
+	// Depth-first walk downstream from `start`; true when it reaches `target`. The visit stamp avoids clearing a visited
+	// array per query: a node is visited when its stamp equals the current epoch.
+	bool CanReach(Graph& graph, u32 start, u32 target)
+	{
+		PROFILE_ZONE("graph::CycleCheck");
+
+		if (++graph.m_VisitEpoch == 0)
+		{
+			std::fill(graph.m_Nodes.m_VisitStamp.begin(), graph.m_Nodes.m_VisitStamp.end(), 0u);
+			graph.m_VisitEpoch = 1;
+		}
+
+		std::vector<u32>& stack = graph.m_DepthFirstStack;
+		stack.clear();
+		stack.push_back(start);
+		graph.m_Nodes.m_VisitStamp[start] = graph.m_VisitEpoch;
+
+		while (!stack.empty())
+		{
+			const u32 node = stack.back();
+			stack.pop_back();
+
+			if (node == target)
+			{
+				return true;
+			}
+
+			PushUnvisitedSuccessors(graph, node, stack);
+		}
+
+		return false;
+	}
+
+	// Kahn step: decrements the in-degree of every valid successor of `node` and heaps those that reach zero.
+	void ReleaseSuccessors(Graph& graph, u32 node, const std::greater<u32>& minFirst)
+	{
+		TopologicalOrderCache& topologicalOrder = graph.m_TopologicalOrderCache;
+
+		for (u32 s = graph.m_Nodes.m_FirstSocket[node]; s != INVALID_SLOT_INDEX;
+			 s = graph.m_Sockets.m_NextSocket[s])
+		{
+			for (u32 l = graph.m_Sockets.m_FirstFromLink[s]; l != INVALID_SLOT_INDEX;
+				 l = graph.m_Links.m_NextFromLink[l])
+			{
 				const SocketHandle to = graph.m_Links.m_ToSocket[l];
 
-				if (IsSocketValid(graph, from) && IsSocketValid(graph, to))
+				if (!IsSocketValid(graph, to))
 				{
-					++topologicalOrder.m_InDegree[graph.m_Sockets.m_Node[to.m_Index].m_Index];
+					continue;
+				}
+
+				const u32 next = graph.m_Sockets.m_Node[to.m_Index].m_Index;
+
+				if (--topologicalOrder.m_InDegree[next] == 0)
+				{
+					topologicalOrder.m_ReadyHeap.push_back(next);
+					std::push_heap
+					(
+						topologicalOrder.m_ReadyHeap.begin(),
+						topologicalOrder.m_ReadyHeap.end(),
+						minFirst
+					);
 				}
 			}
+		}
+	}
 
-			for (u32 nodeSlot = 0; nodeSlot < nodeSlotCount; ++nodeSlot)
+	// Called by TopologicalOrder when m_BuiltVersion != m_StructureVersion (the version counter is what makes the cache lazy).
+	// Kahn's algorithm. Ready nodes wait in a min-heap of slot indices, so the order depends only on which nodes and
+	// links exist, never on list order or insertion history (undo then redo yields the same order).
+	// Benchmark "topologicalOrder" and "validate" (GraphBench.cpp) time this function.
+	void RebuildTopologicalOrder(Graph& graph)
+	{
+		PROFILE_ZONE("graph::TopoRebuild");
+		TopologicalOrderCache& topologicalOrder = graph.m_TopologicalOrderCache;
+		const u32 nodeSlotCount = graph.m_Nodes.m_Pool.m_Slots.m_Capacity;
+		topologicalOrder.m_InDegree.assign(nodeSlotCount, 0);
+		topologicalOrder.m_Order.clear();
+		topologicalOrder.m_ReadyHeap.clear();
+
+		// In-degree: one pass over the link table, two dependent loads per link (link -> socket -> node).
+		for (u32 l = 0; l < graph.m_Links.m_Pool.m_Slots.m_Capacity; ++l)
+		{
+			if (!core::IsSlotInUse(graph.m_Links.m_Pool.m_Slots, l))
 			{
-				if (core::IsSlotInUse(graph.m_Nodes.m_Pool.m_Slots, nodeSlot) &&
-					topologicalOrder.m_InDegree[nodeSlot] == 0)
-				{
-					// ascending pushes already form a valid min-heap
-					topologicalOrder.m_ReadyHeap.push_back(nodeSlot);
-				}
+				continue;
 			}
 
-			const std::greater<u32> minFirst{};
+			const SocketHandle from = graph.m_Links.m_FromSocket[l];
+			const SocketHandle to = graph.m_Links.m_ToSocket[l];
 
-			while (!topologicalOrder.m_ReadyHeap.empty())
+			if (IsSocketValid(graph, from) && IsSocketValid(graph, to))
 			{
-				std::pop_heap
-				(
-					topologicalOrder.m_ReadyHeap.begin(),
-					topologicalOrder.m_ReadyHeap.end(),
-					minFirst
-				);
-
-				const u32 node = topologicalOrder.m_ReadyHeap.back();
-				topologicalOrder.m_ReadyHeap.pop_back();
-				topologicalOrder.m_Order.push_back(MakeHandle(graph.m_Nodes.m_Pool, node));
-				ReleaseSuccessors(graph, node, minFirst);
+				++topologicalOrder.m_InDegree[graph.m_Sockets.m_Node[to.m_Index].m_Index];
 			}
-
-			topologicalOrder.m_Error =
-				topologicalOrder.m_Order.size() == graph.m_Nodes.m_Pool.m_Slots.m_Count
-				? Error::NONE
-				: Error::CYCLE;
-
-			if (topologicalOrder.m_Error != Error::NONE)
-			{
-				topologicalOrder.m_Order.clear();
-			}
-
-			topologicalOrder.m_BuiltVersion = graph.m_StructureVersion;
-			++topologicalOrder.m_RebuildCount;
 		}
 
-		// The one place that creates a link row; AddLink (checked) and AddLinkUnchecked (loader path) both end here.
-		// Direct writes: allocate the slot, fill the columns, thread it into the lists, record the command.
-		Error AddLinkRow(Graph& graph, SocketHandle from, SocketHandle to, LinkHandle* outLink)
+		for (u32 nodeSlot = 0; nodeSlot < nodeSlotCount; ++nodeSlot)
 		{
-			const EditStep step(graph, "Add link");
-			const LinkHandle link = AllocateHandleWithGrowth(graph.m_Links.m_Pool);
-
-			if (core::IsNullHandle(link))
+			if (core::IsSlotInUse(graph.m_Nodes.m_Pool.m_Slots, nodeSlot) &&
+				topologicalOrder.m_InDegree[nodeSlot] == 0)
 			{
-				return Error::OUT_OF_MEMORY;
+				// ascending pushes already form a valid min-heap
+				topologicalOrder.m_ReadyHeap.push_back(nodeSlot);
 			}
+		}
 
-			ResizeLinkColumns(graph.m_Links);
-			graph.m_Links.m_FromSocket[link.m_Index] = from;
-			graph.m_Links.m_ToSocket[link.m_Index] = to;
-			AddLinkToSocketLists(graph, link.m_Index);
+		const std::greater<u32> minFirst{};
 
-			if (graph.m_ShouldRecordHistory)
+		while (!topologicalOrder.m_ReadyHeap.empty())
+		{
+			std::pop_heap
+			(
+				topologicalOrder.m_ReadyHeap.begin(),
+				topologicalOrder.m_ReadyHeap.end(),
+				minFirst
+			);
+
+			const u32 node = topologicalOrder.m_ReadyHeap.back();
+			topologicalOrder.m_ReadyHeap.pop_back();
+			topologicalOrder.m_Order.push_back(MakeHandle(graph.m_Nodes.m_Pool, node));
+			ReleaseSuccessors(graph, node, minFirst);
+		}
+
+		topologicalOrder.m_Error =
+			topologicalOrder.m_Order.size() == graph.m_Nodes.m_Pool.m_Slots.m_Count
+			? Error::NONE
+																					: Error::CYCLE;
+
+		if (topologicalOrder.m_Error != Error::NONE)
+		{
+			topologicalOrder.m_Order.clear();
+		}
+
+		topologicalOrder.m_BuiltVersion = graph.m_StructureVersion;
+		++topologicalOrder.m_RebuildCount;
+	}
+
+	// The one place that creates a link row; AddLink (checked) and AddLinkUnchecked (loader path) both end here.
+	// Direct writes: allocate the slot, fill the columns, thread it into the lists, record the command.
+	Error AddLinkRow(Graph& graph, SocketHandle from, SocketHandle to, LinkHandle* outLink)
+	{
+		const EditStep step(graph, "Add link");
+		const LinkHandle link = AllocateHandleWithGrowth(graph.m_Links.m_Pool);
+
+		if (core::IsNullHandle(link))
+		{
+			return Error::OUT_OF_MEMORY;
+		}
+
+		ResizeLinkColumns(graph.m_Links);
+		graph.m_Links.m_FromSocket[link.m_Index] = from;
+		graph.m_Links.m_ToSocket[link.m_Index] = to;
+		AddLinkToSocketLists(graph, link.m_Index);
+
+		if (graph.m_ShouldRecordHistory)
+		{
+			const LinkRecord record =
 			{
-				const LinkRecord record =
-				{ .m_Link = link,
-											.m_FromSocket = from,
-											.m_ToSocket = to };
+				.m_Link = link,
+				.m_FromSocket = from,
+				.m_ToSocket = to,
+			};
 
-				RecordGraphChange(graph, GraphOp::ADD_LINK, link, "link", {}, BytesOf(record));
-			}
+			RecordGraphChange(graph, GraphOp::ADD_LINK, link, "link", {}, BytesOf(record));
+		}
 
-			++graph.m_StructureVersion;
+		++graph.m_StructureVersion;
 
-			if (outLink)
-			{
-				*outLink = link;
-			}
+		if (outLink)
+		{
+			*outLink = link;
+		}
 
+		return Error::NONE;
+	}
+
+	// Shared by SetNodeType and SetNodeParameter: records before and after as two node records (SET_NODE_DATA) and bumps only
+	// dataVersion, because the topology did not change and the topologicalOrder cache stays valid.
+	Error SetNodeData(Graph& graph, NodeHandle node, u32 kind, f32 param)
+	{
+		if (!IsValid(graph, node))
+		{
+			return Error::STALE_HANDLE;
+		}
+
+		// An unchanged write is no edit: no undo step, the redo stack stays. The parameter is compared bit by bit,
+		// so the same NaN again changes nothing and minus zero over zero does.
+		const bool isUnchanged = graph.m_Nodes.m_Type[node.m_Index] == kind &&
+			std::bit_cast<u32>(graph.m_Nodes.m_Parameter[node.m_Index]) ==
+				std::bit_cast<u32>(param);
+
+		if (isUnchanged)
+		{
 			return Error::NONE;
 		}
 
-		// Shared by SetNodeType and SetNodeParameter: records before and after as two node records (SET_NODE_DATA) and bumps only
-		// dataVersion, because the topology did not change and the topologicalOrder cache stays valid.
-		Error SetNodeData(Graph& graph, NodeHandle node, u32 kind, f32 param)
+		const EditStep step(graph, "Set node data");
+
+		if (graph.m_ShouldRecordHistory)
 		{
-			if (!IsValid(graph, node))
+			const NodeRecord before =
+			{ .m_Node = node,
+										.m_Type = graph.m_Nodes.m_Type[node.m_Index],
+										.m_Parameter = graph.m_Nodes.m_Parameter[node.m_Index] };
+
+			const NodeRecord after =
 			{
-				return Error::STALE_HANDLE;
-			}
+				.m_Node = node,
+				.m_Type = kind,
+				.m_Parameter = param,
+			};
 
-			// An unchanged write is no edit: no undo step, the redo stack stays. The parameter is compared bit by bit,
-			// so the same NaN again changes nothing and minus zero over zero does.
-			const bool isUnchanged = graph.m_Nodes.m_Type[node.m_Index] == kind &&
-				std::bit_cast<u32>(graph.m_Nodes.m_Parameter[node.m_Index]) ==
-					std::bit_cast<u32>(param);
-
-			if (isUnchanged)
-			{
-				return Error::NONE;
-			}
-
-			const EditStep step(graph, "Set node data");
-
-			if (graph.m_ShouldRecordHistory)
-			{
-				const NodeRecord before =
-				{ .m_Node = node,
-											.m_Type = graph.m_Nodes.m_Type[node.m_Index],
-											.m_Parameter =
-												graph.m_Nodes.m_Parameter[node.m_Index] };
-
-				const NodeRecord after =
-				{
-					.m_Node = node,
-					.m_Type = kind,
-					.m_Parameter = param,
-				};
-
-				RecordGraphChange
-				(
-					graph,
-					GraphOp::SET_NODE_DATA,
-					node,
-					"node",
-					BytesOf(before),
-					BytesOf(after)
-				);
-			}
-
-			graph.m_Nodes.m_Type[node.m_Index] = kind;
-			graph.m_Nodes.m_Parameter[node.m_Index] = param;
-			++graph.m_DataVersion;
-
-			return Error::NONE;
+			RecordGraphChange
+			(
+				graph,
+				GraphOp::SET_NODE_DATA,
+				node,
+				"node",
+				BytesOf(before),
+				BytesOf(after)
+			);
 		}
-	} // namespace
 
+		graph.m_Nodes.m_Type[node.m_Index] = kind;
+		graph.m_Nodes.m_Parameter[node.m_Index] = param;
+		++graph.m_DataVersion;
+
+		return Error::NONE;
+	}
+} // namespace
+
+namespace
+{
+	Error ToGraphError(undo::UndoError error)
+	{
+		switch (error)
+		{
+		case undo::UndoError::NONE: return Error::NONE;
+		case undo::UndoError::NOTHING_TO_UNDO: return Error::NOTHING_TO_UNDO;
+		case undo::UndoError::NOTHING_TO_REDO: return Error::NOTHING_TO_REDO;
+		default: return Error::INVALID_ARGUMENT;
+		}
+	}
+} // namespace
+
+namespace
+{
+	// Raises the level of every valid successor of the node in `slot` to at least level[slot] + 1.
+	void PushLevelsForward(const Graph& graph, u32 slot, std::vector<u32>& level)
+	{
+		for (u32 s = graph.m_Nodes.m_FirstSocket[slot]; s != INVALID_SLOT_INDEX;
+			 s = graph.m_Sockets.m_NextSocket[s])
+		{
+			for (u32 l = graph.m_Sockets.m_FirstFromLink[s]; l != INVALID_SLOT_INDEX;
+				 l = graph.m_Links.m_NextFromLink[l])
+			{
+				const SocketHandle to = graph.m_Links.m_ToSocket[l];
+
+				if (IsSocketValid(graph, to))
+				{
+					u32& targetLevel = level[graph.m_Sockets.m_Node[to.m_Index].m_Index];
+					targetLevel = std::max(targetLevel, level[slot] + 1);
+				}
+			}
+		}
+	}
+} // namespace
+
+namespace graph
+{
 	// ---- Life time -----------------------------------------------------------------------------------------------------
 
 	// Allocates the three pools and sizes the columns. DestroyGraph must be called (the pools own raw memory).
@@ -1423,20 +1460,6 @@ namespace graph
 
 	// ---- History -------------------------------------------------------------------------------------------------------
 
-	namespace
-	{
-		Error ToGraphError(undo::UndoError error)
-		{
-			switch (error)
-			{
-			case undo::UndoError::NONE: return Error::NONE;
-			case undo::UndoError::NOTHING_TO_UNDO: return Error::NOTHING_TO_UNDO;
-			case undo::UndoError::NOTHING_TO_REDO: return Error::NOTHING_TO_REDO;
-			default: return Error::INVALID_ARGUMENT;
-			}
-		}
-	} // namespace
-
 	const char* const GRAPH_OP_NAMES[] =
 	{ "ADD_NODE", "REMOVE_NODE", "ADD_SOCKET",
 										   "ADD_LINK", "REMOVE_LINK", "SET_NODE_DATA" };
@@ -1727,29 +1750,6 @@ namespace graph
 	{
 		return levels.m_LevelStart.empty() ? 0 : static_cast<u32>(levels.m_LevelStart.size() - 1);
 	}
-
-	namespace
-	{
-		// Raises the level of every valid successor of the node in `slot` to at least level[slot] + 1.
-		void PushLevelsForward(const Graph& graph, u32 slot, std::vector<u32>& level)
-		{
-			for (u32 s = graph.m_Nodes.m_FirstSocket[slot]; s != INVALID_SLOT_INDEX;
-				 s = graph.m_Sockets.m_NextSocket[s])
-			{
-				for (u32 l = graph.m_Sockets.m_FirstFromLink[s]; l != INVALID_SLOT_INDEX;
-					 l = graph.m_Links.m_NextFromLink[l])
-				{
-					const SocketHandle to = graph.m_Links.m_ToSocket[l];
-
-					if (IsSocketValid(graph, to))
-					{
-						u32& targetLevel = level[graph.m_Sockets.m_Node[to.m_Index].m_Index];
-						targetLevel = std::max(targetLevel, level[slot] + 1);
-					}
-				}
-			}
-		}
-	} // namespace
 
 	// level(node) = 1 + the largest level of a node it takes input from. The topological order visits every node after all its
 	// predecessors, so one pass pushing levels forward along the outgoing links is enough. The nodes are then bucketed by level

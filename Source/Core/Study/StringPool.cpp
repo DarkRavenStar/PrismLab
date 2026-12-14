@@ -7,86 +7,90 @@
 
 #include "Core/Hash.h"
 
+namespace
+{
+	using core::Fnv1a32;
+	using core::StringId;
+	using core::StringPool;
+
+	constexpr u32 INITIAL_SLOT_COUNT = 64;
+	constexpr u32 MIN_CHARACTER_CAPACITY = 16;
+	// offsets and capacities are 32 bits
+	constexpr u64 MAX_CHARACTER_BUFFER_SIZE = 0xffffffffull;
+	constexpr u32 MAX_SLOT_COUNT = 0x80000000u; // the largest power of two a u32 holds
+
+	// Each string is stored as [u32 length][characters][NUL]; its id is the offset of the characters. The length is what
+	// tells "a\0b" from "a" (the NUL terminator alone cannot), and the terminator keeps GetString usable as a C string.
+	constexpr u64 LENGTH_PREFIX_SIZE = sizeof(u32);
+	constexpr u64 STRING_OVERHEAD_SIZE = LENGTH_PREFIX_SIZE + 1; // prefix and terminator
+	// The longest text that can ever fit: the buffer starts with the one-byte empty string, then this string's overhead.
+	constexpr u64 MAX_TEXT_SIZE = MAX_CHARACTER_BUFFER_SIZE - 1 - STRING_OVERHEAD_SIZE;
+
+	// The stored text at `offset` (a StringId value), with its real length.
+	std::string_view StoredText(const StringPool& pool, u32 offset)
+	{
+		u32 length = 0;
+		std::memcpy(&length, pool.m_Characters + offset - LENGTH_PREFIX_SIZE, sizeof(length));
+
+		return std::string_view(pool.m_Characters + offset, length);
+	}
+
+	// Linear probe for `text`; returns the slot holding it, or the empty slot where it would go.
+	u32 FindSlot(const StringPool& pool, std::string_view text)
+	{
+		const u32 mask = pool.m_SlotCount - 1;
+		u32 slot = Fnv1a32(text) & mask;
+
+		while (pool.m_Slots[slot] != 0)
+		{
+			if (StoredText(pool, pool.m_Slots[slot]) == text)
+			{
+				break;
+			}
+
+			slot = (slot + 1) & mask;
+		}
+
+		return slot;
+	}
+
+	// Doubles the slot table. False (pool unchanged) when the table is at its largest size or memory runs out.
+	bool GrowSlots(StringPool& pool)
+	{
+		if (pool.m_SlotCount >= MAX_SLOT_COUNT)
+		{
+			return false;
+		}
+
+		const u32 newSlotCount = pool.m_SlotCount * 2;
+		u32* newSlots = AllocateZeroedArray<u32>(pool.m_Allocator, newSlotCount);
+
+		if (!newSlots)
+		{
+			return false;
+		}
+
+		u32* oldSlots = pool.m_Slots;
+		const u32 oldSlotCount = pool.m_SlotCount;
+		pool.m_Slots = newSlots;
+		pool.m_SlotCount = newSlotCount;
+
+		for (u32 i = 0; i < oldSlotCount; ++i)
+		{
+			if (oldSlots[i] != 0)
+			{
+				pool.m_Slots[FindSlot(pool, StoredText(pool, oldSlots[i]))] = oldSlots[i];
+			}
+		}
+
+		FreeArray(pool.m_Allocator, oldSlots, oldSlotCount);
+
+		return true;
+	}
+} // namespace
+
 namespace core
 {
-	namespace
-	{
-		constexpr u32 INITIAL_SLOT_COUNT = 64;
-		constexpr u32 MIN_CHARACTER_CAPACITY = 16;
-		// offsets and capacities are 32 bits
-		constexpr u64 MAX_CHARACTER_BUFFER_SIZE = 0xffffffffull;
-		constexpr u32 MAX_SLOT_COUNT = 0x80000000u; // the largest power of two a u32 holds
-
-		// Each string is stored as [u32 length][characters][NUL]; its id is the offset of the characters. The length is what
-		// tells "a\0b" from "a" (the NUL terminator alone cannot), and the terminator keeps GetString usable as a C string.
-		constexpr u64 LENGTH_PREFIX_SIZE = sizeof(u32);
-		constexpr u64 STRING_OVERHEAD_SIZE = LENGTH_PREFIX_SIZE + 1; // prefix and terminator
-		// The longest text that can ever fit: the buffer starts with the one-byte empty string, then this string's overhead.
-		constexpr u64 MAX_TEXT_SIZE = MAX_CHARACTER_BUFFER_SIZE - 1 - STRING_OVERHEAD_SIZE;
-
-		// The stored text at `offset` (a StringId value), with its real length.
-		std::string_view StoredText(const StringPool& pool, u32 offset)
-		{
-			u32 length = 0;
-			std::memcpy(&length, pool.m_Characters + offset - LENGTH_PREFIX_SIZE, sizeof(length));
-
-			return std::string_view(pool.m_Characters + offset, length);
-		}
-
-		// Linear probe for `text`; returns the slot holding it, or the empty slot where it would go.
-		u32 FindSlot(const StringPool& pool, std::string_view text)
-		{
-			const u32 mask = pool.m_SlotCount - 1;
-			u32 slot = Fnv1a32(text) & mask;
-
-			while (pool.m_Slots[slot] != 0)
-			{
-				if (StoredText(pool, pool.m_Slots[slot]) == text)
-				{
-					break;
-				}
-
-				slot = (slot + 1) & mask;
-			}
-
-			return slot;
-		}
-
-		// Doubles the slot table. False (pool unchanged) when the table is at its largest size or memory runs out.
-		bool GrowSlots(StringPool& pool)
-		{
-			if (pool.m_SlotCount >= MAX_SLOT_COUNT)
-			{
-				return false;
-			}
-
-			const u32 newSlotCount = pool.m_SlotCount * 2;
-			u32* newSlots = AllocateZeroedArray<u32>(pool.m_Allocator, newSlotCount);
-
-			if (!newSlots)
-			{
-				return false;
-			}
-
-			u32* oldSlots = pool.m_Slots;
-			const u32 oldSlotCount = pool.m_SlotCount;
-			pool.m_Slots = newSlots;
-			pool.m_SlotCount = newSlotCount;
-
-			for (u32 i = 0; i < oldSlotCount; ++i)
-			{
-				if (oldSlots[i] != 0)
-				{
-					pool.m_Slots[FindSlot(pool, StoredText(pool, oldSlots[i]))] = oldSlots[i];
-				}
-			}
-
-			FreeArray(pool.m_Allocator, oldSlots, oldSlotCount);
-
-			return true;
-		}
-	} // namespace
-
 	StringPool CreateStringPool(u32 initialCharacterCapacity, Allocator allocator)
 	{
 		StringPool pool;

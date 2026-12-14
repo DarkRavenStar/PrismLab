@@ -10,243 +10,252 @@
 #include "Reflect/Registry.h"
 #include "Undo/UndoReflect.h"
 
-namespace undo
+namespace
 {
-	namespace
+	using undo::ChangeDomain;
+	using undo::IsPayloadValidForField;
+	using undo::NO_STEP;
+	using undo::PayloadEncoding;
+	using undo::ROOT_STEP;
+	using undo::UndoChange;
+	using undo::UndoHistory;
+	using undo::UndoStep;
+
+	// Appends plain values to a byte vector (little-endian machines only: the same assumption as Reflect/Binary.h).
+	struct Writer
 	{
-		// Appends plain values to a byte vector (little-endian machines only: the same assumption as Reflect/Binary.h).
-		struct Writer
+		std::vector<u8>& m_Bytes;
+
+		template <typename T>
+		void Put(T value)
 		{
-			std::vector<u8>& m_Bytes;
+			static_assert(std::is_trivially_copyable_v<T>);
+			const u8* const begin = reinterpret_cast<const u8*>(&value);
+			m_Bytes.insert(m_Bytes.end(), begin, begin + sizeof(T));
+		}
 
-			template <typename T>
-			void Put(T value)
-			{
-				static_assert(std::is_trivially_copyable_v<T>);
-				const u8* const begin = reinterpret_cast<const u8*>(&value);
-				m_Bytes.insert(m_Bytes.end(), begin, begin + sizeof(T));
-			}
-
-			void PutBytes(const void* data, std::size_t size)
-			{
-				const u8* const begin = static_cast<const u8*>(data);
-				m_Bytes.insert(m_Bytes.end(), begin, begin + size);
-			}
-		};
-
-		// Reads plain values; a read past the end sets m_IsFailed and returns zeros, so the caller checks once per record.
-		struct Reader
+		void PutBytes(const void* data, std::size_t size)
 		{
-			std::span<const u8> m_Bytes;
-			std::size_t m_Position = 0;
-			bool m_IsFailed = false;
+			const u8* const begin = static_cast<const u8*>(data);
+			m_Bytes.insert(m_Bytes.end(), begin, begin + size);
+		}
+	};
 
-			template <typename T>
-			T Get()
+	// Reads plain values; a read past the end sets m_IsFailed and returns zeros, so the caller checks once per record.
+	struct Reader
+	{
+		std::span<const u8> m_Bytes;
+		std::size_t m_Position = 0;
+		bool m_IsFailed = false;
+
+		template <typename T>
+		T Get()
+		{
+			T value{};
+
+			if (m_IsFailed || m_Bytes.size() - m_Position < sizeof(T))
 			{
-				T value{};
-
-				if (m_IsFailed || m_Bytes.size() - m_Position < sizeof(T))
-				{
-					m_IsFailed = true;
-
-					return value;
-				}
-
-				std::memcpy(&value, m_Bytes.data() + m_Position, sizeof(T));
-				m_Position += sizeof(T);
+				m_IsFailed = true;
 
 				return value;
 			}
 
-			// The next `size` bytes, or an empty span after setting m_IsFailed.
-			std::span<const u8> GetBytes(std::size_t size)
-			{
-				if (m_IsFailed || m_Bytes.size() - m_Position < size)
-				{
-					m_IsFailed = true;
+			std::memcpy(&value, m_Bytes.data() + m_Position, sizeof(T));
+			m_Position += sizeof(T);
 
-					return {};
-				}
-
-				const std::span<const u8> bytes = m_Bytes.subspan(m_Position, size);
-				m_Position += size;
-
-				return bytes;
-			}
-		};
-
-		// a value type or field owner id of "none" (real ids are name hashes)
-		constexpr u64 NO_ID = 0;
-
-		// Index of `domain` in the caller's list, or the list size when it is not there.
-		u32 IndexOfDomain(std::span<const ChangeDomain* const> domains, const ChangeDomain* domain)
-		{
-			for (u32 i = 0; i < domains.size(); ++i)
-			{
-				if (domains[i] == domain)
-				{
-					return i;
-				}
-			}
-
-			return static_cast<u32>(domains.size());
+			return value;
 		}
 
-		// The reflected struct that owns `field`, and the field's index in it (false when the registry does not hold it).
-		bool FindFieldOwner(
-			const reflect::Registry& registry,
-			const reflect::FieldInfo& field,
-			const reflect::TypeInfo*& owner,
-			u32& index
-		)
+		// The next `size` bytes, or an empty span after setting m_IsFailed.
+		std::span<const u8> GetBytes(std::size_t size)
 		{
-			for (const reflect::TypeInfo* type : registry.m_Types)
+			if (m_IsFailed || m_Bytes.size() - m_Position < size)
 			{
-				if (type->m_Fields != nullptr && &field >= type->m_Fields &&
-					&field < type->m_Fields + type->m_FieldCount)
-				{
-					owner = type;
-					index = static_cast<u32>(&field - type->m_Fields);
+				m_IsFailed = true;
 
-					return true;
-				}
+				return {};
 			}
 
+			const std::span<const u8> bytes = m_Bytes.subspan(m_Position, size);
+			m_Position += size;
+
+			return bytes;
+		}
+	};
+
+	// a value type or field owner id of "none" (real ids are name hashes)
+	constexpr u64 NO_ID = 0;
+
+	// Index of `domain` in the caller's list, or the list size when it is not there.
+	u32 IndexOfDomain(std::span<const ChangeDomain* const> domains, const ChangeDomain* domain)
+	{
+		for (u32 i = 0; i < domains.size(); ++i)
+		{
+			if (domains[i] == domain)
+			{
+				return i;
+			}
+		}
+
+		return static_cast<u32>(domains.size());
+	}
+
+	// The reflected struct that owns `field`, and the field's index in it (false when the registry does not hold it).
+	bool FindFieldOwner(
+		const reflect::Registry& registry,
+		const reflect::FieldInfo& field,
+		const reflect::TypeInfo*& owner,
+		u32& index
+	)
+	{
+		for (const reflect::TypeInfo* type : registry.m_Types)
+		{
+			if (type->m_Fields != nullptr && &field >= type->m_Fields &&
+				&field < type->m_Fields + type->m_FieldCount)
+			{
+				owner = type;
+				index = static_cast<u32>(&field - type->m_Fields);
+
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	// True when the tree links of step `index` have the shape recording makes: a parent one level up, the children after
+	// their step, the next sibling an older child of the same parent, Redo pointing at a child. Walks that follow these
+	// links then end and stay inside the table. The parent of `index` is already known to come before it.
+	bool IsTreeLinkValid(const std::vector<UndoStep>& steps, u32 index)
+	{
+		const UndoStep& step = steps[index];
+		const bool isRoot = index == ROOT_STEP;
+
+		if (step.m_Depth != (isRoot ? 0 : steps[step.m_Parent].m_Depth + 1))
+		{
 			return false;
 		}
 
-		// True when the tree links of step `index` have the shape recording makes: a parent one level up, the children after
-		// their step, the next sibling an older child of the same parent, Redo pointing at a child. Walks that follow these
-		// links then end and stay inside the table. The parent of `index` is already known to come before it.
-		bool IsTreeLinkValid(const std::vector<UndoStep>& steps, u32 index)
+		const auto isChild = [&steps, index](u32 child)
 		{
-			const UndoStep& step = steps[index];
-			const bool isRoot = index == ROOT_STEP;
+			return child == NO_STEP ||
+				(child > index && child < steps.size() && steps[child].m_Parent == index);
+		};
 
-			if (step.m_Depth != (isRoot ? 0 : steps[step.m_Parent].m_Depth + 1))
-			{
-				return false;
-			}
+		const u32 sibling = step.m_NextSibling;
+		const bool isSiblingValid = sibling == NO_STEP ||
+			(!isRoot && sibling < index && sibling != ROOT_STEP &&
+			 steps[sibling].m_Parent == step.m_Parent);
 
-			const auto isChild = [&steps, index](u32 child)
-			{
-				return child == NO_STEP ||
-					(child > index && child < steps.size() && steps[child].m_Parent == index);
-			};
+		return isChild(step.m_FirstChild) && isChild(step.m_RedoChild) && isSiblingValid;
+	}
 
-			const u32 sibling = step.m_NextSibling;
-			const bool isSiblingValid = sibling == NO_STEP ||
-				(!isRoot && sibling < index && sibling != ROOT_STEP &&
-				 steps[sibling].m_Parent == step.m_Parent);
-
-			return isChild(step.m_FirstChild) && isChild(step.m_RedoChild) && isSiblingValid;
-		}
-
-		// A vector payload holds whole elements; another size would be written past the end of the resized vector.
-		bool IsVectorPayloadValid(const UndoChange& change)
+	// A vector payload holds whole elements; another size would be written past the end of the resized vector.
+	bool IsVectorPayloadValid(const UndoChange& change)
+	{
+		if (change.m_Encoding != PayloadEncoding::VECTOR || change.m_Field == nullptr ||
+			change.m_Field->m_VectorOperations == nullptr)
 		{
-			if (change.m_Encoding != PayloadEncoding::VECTOR || change.m_Field == nullptr ||
-				change.m_Field->m_VectorOperations == nullptr)
-			{
-				return true;
-			}
-
-			const u64 elementSize = change.m_Field->m_VectorOperations->m_ElementSize;
-
-			return change.m_OldSize % elementSize == 0 && change.m_NewSize % elementSize == 0;
-		}
-
-		// A domain without its own m_Apply is written back by ApplyFieldChange, so both sides must suit the
-		// field in their encoding; only a byte patch may go without a field, and its sides are equally long (one
-		// range is written back and forth). The place inside the target is checked when it is applied: the file does
-		// not say what the target is. A domain with m_Apply gives its payload its own meaning.
-		bool IsFieldPayloadValid(const UndoChange& change)
-		{
-			if (change.m_Domain->m_Apply != nullptr)
-			{
-				return true;
-			}
-
-			if (change.m_Encoding == PayloadEncoding::BYTES && change.m_OldSize != change.m_NewSize)
-			{
-				return false;
-			}
-
-			if (change.m_Field == nullptr)
-			{
-				return change.m_Encoding == PayloadEncoding::BYTES;
-			}
-
-			return IsPayloadValidForField(*change.m_Field, change.m_Encoding, change.m_OldSize) &&
-				IsPayloadValidForField(*change.m_Field, change.m_Encoding, change.m_NewSize);
-		}
-
-		// True when every index and range of the tables stays inside them, each step's changes follow the previous step's,
-		// the tree has its parent before its children (PruneHistory and the navigation walks rely on all three) and the
-		// step ids rise with the rows and stay below the next one (FindStepById).
-		bool IsConsistent(const UndoHistory& history)
-		{
-			const u64 stepCount = history.m_Steps.size();
-			const u64 changeCount = history.m_Changes.size();
-			const u64 byteCount = history.m_Bytes.size();
-
-			if (stepCount == 0 || history.m_Current >= stepCount ||
-				(history.m_Saved != NO_STEP && history.m_Saved >= stepCount))
-			{
-				return false;
-			}
-
-			u64 changesBefore = 0;
-
-			for (u32 i = 0; i < stepCount; ++i)
-			{
-				const UndoStep& step = history.m_Steps[i];
-				const bool isParentValid =
-					i == ROOT_STEP ? step.m_Parent == NO_STEP : step.m_Parent < i;
-				const bool isIdValid = step.m_Id < history.m_NextStepId &&
-					(i == ROOT_STEP || step.m_Id > history.m_Steps[i - 1].m_Id);
-
-				if (!isParentValid || !isIdValid || !IsTreeLinkValid(history.m_Steps, i) ||
-					step.m_FirstChange != changesBefore)
-				{
-					return false;
-				}
-
-				changesBefore += step.m_ChangeCount;
-			}
-
-			if (changesBefore != changeCount)
-			{
-				return false;
-			}
-
-			for (const UndoChange& change : history.m_Changes)
-			{
-				if (static_cast<u64>(change.m_OldBegin) + change.m_OldSize > byteCount ||
-					static_cast<u64>(change.m_NewBegin) + change.m_NewSize > byteCount ||
-					change.m_Encoding > PayloadEncoding::VECTOR || !IsVectorPayloadValid(change) ||
-					!IsFieldPayloadValid(change) ||
-					(change.m_Domain->m_OpCount > 0 && change.m_Op >= change.m_Domain->m_OpCount))
-				{
-					return false;
-				}
-			}
-
 			return true;
 		}
 
-		// The resolved indices and ids of one change.
-		struct ChangeIds
-		{
-			u32 m_DomainIndex = 0;
-			u64 m_ValueTypeId = NO_ID;
-			u64 m_FieldOwnerId = NO_ID;
-			u32 m_FieldIndex = 0;
-			u64 m_FieldNameHash = 0;
-		};
-	} // namespace
+		const u64 elementSize = change.m_Field->m_VectorOperations->m_ElementSize;
 
+		return change.m_OldSize % elementSize == 0 && change.m_NewSize % elementSize == 0;
+	}
+
+	// A domain without its own m_Apply is written back by ApplyFieldChange, so both sides must suit the
+	// field in their encoding; only a byte patch may go without a field, and its sides are equally long (one
+	// range is written back and forth). The place inside the target is checked when it is applied: the file does
+	// not say what the target is. A domain with m_Apply gives its payload its own meaning.
+	bool IsFieldPayloadValid(const UndoChange& change)
+	{
+		if (change.m_Domain->m_Apply != nullptr)
+		{
+			return true;
+		}
+
+		if (change.m_Encoding == PayloadEncoding::BYTES && change.m_OldSize != change.m_NewSize)
+		{
+			return false;
+		}
+
+		if (change.m_Field == nullptr)
+		{
+			return change.m_Encoding == PayloadEncoding::BYTES;
+		}
+
+		return IsPayloadValidForField(*change.m_Field, change.m_Encoding, change.m_OldSize) &&
+			IsPayloadValidForField(*change.m_Field, change.m_Encoding, change.m_NewSize);
+	}
+
+	// True when every index and range of the tables stays inside them, each step's changes follow the previous step's,
+	// the tree has its parent before its children (PruneHistory and the navigation walks rely on all three) and the
+	// step ids rise with the rows and stay below the next one (FindStepById).
+	bool IsConsistent(const UndoHistory& history)
+	{
+		const u64 stepCount = history.m_Steps.size();
+		const u64 changeCount = history.m_Changes.size();
+		const u64 byteCount = history.m_Bytes.size();
+
+		if (stepCount == 0 || history.m_Current >= stepCount ||
+			(history.m_Saved != NO_STEP && history.m_Saved >= stepCount))
+		{
+			return false;
+		}
+
+		u64 changesBefore = 0;
+
+		for (u32 i = 0; i < stepCount; ++i)
+		{
+			const UndoStep& step = history.m_Steps[i];
+			const bool isParentValid =
+				i == ROOT_STEP ? step.m_Parent == NO_STEP : step.m_Parent < i;
+			const bool isIdValid = step.m_Id < history.m_NextStepId &&
+				(i == ROOT_STEP || step.m_Id > history.m_Steps[i - 1].m_Id);
+
+			if (!isParentValid || !isIdValid || !IsTreeLinkValid(history.m_Steps, i) ||
+				step.m_FirstChange != changesBefore)
+			{
+				return false;
+			}
+
+			changesBefore += step.m_ChangeCount;
+		}
+
+		if (changesBefore != changeCount)
+		{
+			return false;
+		}
+
+		for (const UndoChange& change : history.m_Changes)
+		{
+			if (static_cast<u64>(change.m_OldBegin) + change.m_OldSize > byteCount ||
+				static_cast<u64>(change.m_NewBegin) + change.m_NewSize > byteCount ||
+				change.m_Encoding > PayloadEncoding::VECTOR || !IsVectorPayloadValid(change) ||
+				!IsFieldPayloadValid(change) ||
+				(change.m_Domain->m_OpCount > 0 && change.m_Op >= change.m_Domain->m_OpCount))
+			{
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	// The resolved indices and ids of one change.
+	struct ChangeIds
+	{
+		u32 m_DomainIndex = 0;
+		u64 m_ValueTypeId = NO_ID;
+		u64 m_FieldOwnerId = NO_ID;
+		u32 m_FieldIndex = 0;
+		u64 m_FieldNameHash = 0;
+	};
+} // namespace
+
+namespace undo
+{
 	const char* GetUndoFileStatusName(UndoFileStatus status)
 	{
 		switch (status)

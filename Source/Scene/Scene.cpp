@@ -10,211 +10,219 @@
 #include "Core/Hash.h"
 #include "Jobs/JobSystem.h"
 
-namespace scene
+namespace
 {
-	namespace
+	using scene::LocalMatrix;
+	using scene::LocalTransformComponent;
+	using scene::MultiplyAffine;
+	using scene::NO_LINK;
+	using scene::NO_ROW;
+	using scene::NodeHandle;
+	using scene::SceneRuntime;
+	using scene::SceneTables;
+
+	constexpr u32 UNRESOLVED_DEPTH = 0xffffffffu;
+
+	const core::Affine IDENTITY_AFFINE = {};
+
+	// ------------------------------------------------------------------------------------------------ handles
+	bool IsSlotAlive(const SceneRuntime& runtime, NodeHandle node)
 	{
-		constexpr u32 UNRESOLVED_DEPTH = 0xffffffffu;
+		return node.m_Generation != 0 && node.m_Index < runtime.m_SlotRows.size() &&
+			runtime.m_SlotGenerations[node.m_Index] == node.m_Generation &&
+			runtime.m_SlotRows[node.m_Index] != NO_ROW;
+	}
 
-		const core::Affine IDENTITY_AFFINE = {};
+	u32 RowOfNoFlush(const SceneRuntime& runtime, NodeHandle node)
+	{
+		return IsSlotAlive(runtime, node) ? runtime.m_SlotRows[node.m_Index] : NO_ROW;
+	}
 
-		// ------------------------------------------------------------------------------------------------ handles
-		bool IsSlotAlive(const SceneRuntime& runtime, NodeHandle node)
+	NodeHandle AllocateSlot(SceneRuntime& runtime, u32 row)
+	{
+		u32 slot = 0;
+
+		if (!runtime.m_FreeSlots.empty())
 		{
-			return node.m_Generation != 0 && node.m_Index < runtime.m_SlotRows.size() &&
-				runtime.m_SlotGenerations[node.m_Index] == node.m_Generation &&
-				runtime.m_SlotRows[node.m_Index] != NO_ROW;
+			slot = runtime.m_FreeSlots.back();
+			runtime.m_FreeSlots.pop_back();
+		}
+		else
+		{
+			slot = static_cast<u32>(runtime.m_SlotRows.size());
+			runtime.m_SlotRows.push_back(NO_ROW);
+			runtime.m_SlotGenerations.push_back(1);
 		}
 
-		u32 RowOfNoFlush(const SceneRuntime& runtime, NodeHandle node)
+		runtime.m_SlotRows[slot] = row;
+
+		return { .m_Index = slot, .m_Generation = runtime.m_SlotGenerations[slot] };
+	}
+
+	void FreeSlot(SceneRuntime& runtime, u32 slot)
+	{
+		runtime.m_SlotRows[slot] = NO_ROW;
+		const u32 next = runtime.m_SlotGenerations[slot] + 1;
+		// generation 0 is the null handle
+		runtime.m_SlotGenerations[slot] = next == 0 ? 1 : next;
+		runtime.m_FreeSlots.push_back(slot);
+	}
+
+	// Destroys one row: its handle goes stale at once and its InstanceTable row is queued for removal; the row itself
+	// goes at the next flush.
+	void MarkRowDead(SceneRuntime& runtime, u32 row)
+	{
+		runtime.m_IsDead[row] = 1;
+		FreeSlot(runtime, runtime.m_Slots[row]);
+
+		if (runtime.m_RenderRows[row] != NO_LINK)
 		{
-			return IsSlotAlive(runtime, node) ? runtime.m_SlotRows[node.m_Index] : NO_ROW;
+			runtime.m_RemovedRenderRows.push_back(runtime.m_RenderRows[row]);
 		}
+	}
 
-		NodeHandle AllocateSlot(SceneRuntime& runtime, u32 row)
+	// An edit that can change what is drawn: both counters move.
+	void CountTransformEdit(SceneRuntime& runtime)
+	{
+		++runtime.m_Version;
+		++runtime.m_TransformVersion;
+	}
+
+	void Touch(SceneTables& scene, u32 row)
+	{
+		scene.m_Runtime.m_LocalDirty[row] = 1;
+		scene.m_Runtime.m_HasDirtyRows = true;
+		CountTransformEdit(scene.m_Runtime);
+	}
+
+	// out[newRow[r]] = in[r] for the rows that survive.
+	template <typename T>
+	void PermuteColumn(std::vector<T>& column, const std::vector<u32>& newRow, u32 newCount)
+	{
+		std::vector<T> out(newCount);
+
+		for (u32 row = 0; row < newRow.size(); ++row)
 		{
-			u32 slot = 0;
-
-			if (!runtime.m_FreeSlots.empty())
+			if (newRow[row] != NO_ROW)
 			{
-				slot = runtime.m_FreeSlots.back();
-				runtime.m_FreeSlots.pop_back();
+				out[newRow[row]] = std::move(column[row]);
+			}
+		}
+
+		column.swap(out);
+	}
+
+	// ------------------------------------------------------------------------------------------------ propagation kernel
+	// Raw column pointers of one propagation pass (a job captures the address of this struct).
+	struct PropagateColumns
+	{
+		const u32* m_Parents = nullptr;
+		const LocalTransformComponent* m_Locals = nullptr;
+		const u8* m_IsVisible = nullptr;
+		core::Affine* m_Worlds = nullptr;
+		u8* m_LocalDirty = nullptr;
+		u8* m_WorldChanged = nullptr;
+		u8* m_IsShown = nullptr;
+	};
+
+	// Rows [begin, end) of one level: the parents are in earlier levels and already final.
+	void PropagateRows(const PropagateColumns& columns, u32 begin, u32 end)
+	{
+		for (u32 row = begin; row < end; ++row)
+		{
+			const u32 parent = columns.m_Parents[row];
+
+			if (parent == NO_ROW)
+			{
+				const u8 changed = columns.m_LocalDirty[row];
+
+				if (changed)
+				{
+					columns.m_Worlds[row] = LocalMatrix(columns.m_Locals[row]);
+					columns.m_IsShown[row] = columns.m_IsVisible[row];
+				}
+
+				columns.m_WorldChanged[row] = changed;
 			}
 			else
 			{
-				slot = static_cast<u32>(runtime.m_SlotRows.size());
-				runtime.m_SlotRows.push_back(NO_ROW);
-				runtime.m_SlotGenerations.push_back(1);
-			}
+				const u8 changed = columns.m_LocalDirty[row] | columns.m_WorldChanged[parent];
 
-			runtime.m_SlotRows[slot] = row;
-
-			return { .m_Index = slot, .m_Generation = runtime.m_SlotGenerations[slot] };
-		}
-
-		void FreeSlot(SceneRuntime& runtime, u32 slot)
-		{
-			runtime.m_SlotRows[slot] = NO_ROW;
-			const u32 next = runtime.m_SlotGenerations[slot] + 1;
-			// generation 0 is the null handle
-			runtime.m_SlotGenerations[slot] = next == 0 ? 1 : next;
-			runtime.m_FreeSlots.push_back(slot);
-		}
-
-		// Destroys one row: its handle goes stale at once and its InstanceTable row is queued for removal; the row itself
-		// goes at the next flush.
-		void MarkRowDead(SceneRuntime& runtime, u32 row)
-		{
-			runtime.m_IsDead[row] = 1;
-			FreeSlot(runtime, runtime.m_Slots[row]);
-
-			if (runtime.m_RenderRows[row] != NO_LINK)
-			{
-				runtime.m_RemovedRenderRows.push_back(runtime.m_RenderRows[row]);
-			}
-		}
-
-		// An edit that can change what is drawn: both counters move.
-		void CountTransformEdit(SceneRuntime& runtime)
-		{
-			++runtime.m_Version;
-			++runtime.m_TransformVersion;
-		}
-
-		void Touch(SceneTables& scene, u32 row)
-		{
-			scene.m_Runtime.m_LocalDirty[row] = 1;
-			scene.m_Runtime.m_HasDirtyRows = true;
-			CountTransformEdit(scene.m_Runtime);
-		}
-
-		// out[newRow[r]] = in[r] for the rows that survive.
-		template <typename T>
-		void PermuteColumn(std::vector<T>& column, const std::vector<u32>& newRow, u32 newCount)
-		{
-			std::vector<T> out(newCount);
-
-			for (u32 row = 0; row < newRow.size(); ++row)
-			{
-				if (newRow[row] != NO_ROW)
+				if (changed)
 				{
-					out[newRow[row]] = std::move(column[row]);
-				}
-			}
+					columns.m_Worlds[row] = MultiplyAffine
+					(
+						columns.m_Worlds[parent],
+						LocalMatrix(columns.m_Locals[row])
+					);
 
-			column.swap(out);
-		}
-
-		// ------------------------------------------------------------------------------------------------ propagation kernel
-		// Raw column pointers of one propagation pass (a job captures the address of this struct).
-		struct PropagateColumns
-		{
-			const u32* m_Parents = nullptr;
-			const LocalTransformComponent* m_Locals = nullptr;
-			const u8* m_IsVisible = nullptr;
-			core::Affine* m_Worlds = nullptr;
-			u8* m_LocalDirty = nullptr;
-			u8* m_WorldChanged = nullptr;
-			u8* m_IsShown = nullptr;
-		};
-
-		// Rows [begin, end) of one level: the parents are in earlier levels and already final.
-		void PropagateRows(const PropagateColumns& columns, u32 begin, u32 end)
-		{
-			for (u32 row = begin; row < end; ++row)
-			{
-				const u32 parent = columns.m_Parents[row];
-
-				if (parent == NO_ROW)
-				{
-					const u8 changed = columns.m_LocalDirty[row];
-
-					if (changed)
-					{
-						columns.m_Worlds[row] = LocalMatrix(columns.m_Locals[row]);
-						columns.m_IsShown[row] = columns.m_IsVisible[row];
-					}
-
-					columns.m_WorldChanged[row] = changed;
-				}
-				else
-				{
-					const u8 changed = columns.m_LocalDirty[row] | columns.m_WorldChanged[parent];
-
-					if (changed)
-					{
-						columns.m_Worlds[row] = MultiplyAffine
-						(
-							columns.m_Worlds[parent],
-							LocalMatrix(columns.m_Locals[row])
-						);
-
-						columns.m_IsShown[row] =
-							columns.m_IsVisible[row] & columns.m_IsShown[parent];
-					}
-
-					columns.m_WorldChanged[row] = changed;
+					columns.m_IsShown[row] = columns.m_IsVisible[row] & columns.m_IsShown[parent];
 				}
 
-				columns.m_LocalDirty[row] = 0;
+				columns.m_WorldChanged[row] = changed;
 			}
+
+			columns.m_LocalDirty[row] = 0;
 		}
+	}
 
-		PropagateColumns MakePropagateColumns(SceneTables& scene)
+	PropagateColumns MakePropagateColumns(SceneTables& scene)
+	{
+		SceneRuntime& runtime = scene.m_Runtime;
+
+		return
+		{ .m_Parents = scene.m_Parents.data(),
+				 .m_Locals = scene.m_Locals.data(),
+				 .m_IsVisible = scene.m_IsVisible.data(),
+				 .m_Worlds = runtime.m_Worlds.data(),
+				 .m_LocalDirty = runtime.m_LocalDirty.data(),
+				 .m_WorldChanged = runtime.m_WorldChanged.data(),
+				 .m_IsShown = runtime.m_IsShown.data() };
+	}
+
+	// Returns false when there is nothing to propagate (after clearing last frame's changed flags).
+	bool BeginPropagation(SceneTables& scene)
+	{
+		FlushStructure(scene);
+		SceneRuntime& runtime = scene.m_Runtime;
+
+		if (!runtime.m_HasDirtyRows)
 		{
-			SceneRuntime& runtime = scene.m_Runtime;
-
-			return
-			{ .m_Parents = scene.m_Parents.data(),
-					 .m_Locals = scene.m_Locals.data(),
-					 .m_IsVisible = scene.m_IsVisible.data(),
-					 .m_Worlds = runtime.m_Worlds.data(),
-					 .m_LocalDirty = runtime.m_LocalDirty.data(),
-					 .m_WorldChanged = runtime.m_WorldChanged.data(),
-					 .m_IsShown = runtime.m_IsShown.data() };
-		}
-
-		// Returns false when there is nothing to propagate (after clearing last frame's changed flags).
-		bool BeginPropagation(SceneTables& scene)
-		{
-			FlushStructure(scene);
-			SceneRuntime& runtime = scene.m_Runtime;
-
-			if (!runtime.m_HasDirtyRows)
+			if (runtime.m_HasChangedRows)
 			{
-				if (runtime.m_HasChangedRows)
-				{
-					std::memset(runtime.m_WorldChanged.data(), 0, runtime.m_WorldChanged.size());
-					runtime.m_HasChangedRows = false;
-				}
-
-				return false;
+				std::memset(runtime.m_WorldChanged.data(), 0, runtime.m_WorldChanged.size());
+				runtime.m_HasChangedRows = false;
 			}
 
-			return true;
+			return false;
 		}
 
-		void EndPropagation(SceneTables& scene)
-		{
-			scene.m_Runtime.m_HasDirtyRows = false;
-			scene.m_Runtime.m_HasChangedRows = true;
-			CountTransformEdit(scene.m_Runtime);
-		}
+		return true;
+	}
 
-		void ResetRuntimeColumns(SceneRuntime& runtime, u32 rowCount)
-		{
-			runtime.m_Worlds.assign(rowCount, core::Affine{});
-			runtime.m_Depths.assign(rowCount, 0);
-			runtime.m_RenderRows.assign(rowCount, NO_LINK);
-			runtime.m_RenderLinks.assign(rowCount, NO_LINK);
-			runtime.m_LocalDirty.assign(rowCount, 1);
-			runtime.m_WorldChanged.assign(rowCount, 0);
-			runtime.m_IsShown.assign(rowCount, 1);
-			runtime.m_IsSelected.assign(rowCount, 0);
-			runtime.m_IsDead.assign(rowCount, 0);
-		}
-	} // namespace
+	void EndPropagation(SceneTables& scene)
+	{
+		scene.m_Runtime.m_HasDirtyRows = false;
+		scene.m_Runtime.m_HasChangedRows = true;
+		CountTransformEdit(scene.m_Runtime);
+	}
 
+	void ResetRuntimeColumns(SceneRuntime& runtime, u32 rowCount)
+	{
+		runtime.m_Worlds.assign(rowCount, core::Affine{});
+		runtime.m_Depths.assign(rowCount, 0);
+		runtime.m_RenderRows.assign(rowCount, NO_LINK);
+		runtime.m_RenderLinks.assign(rowCount, NO_LINK);
+		runtime.m_LocalDirty.assign(rowCount, 1);
+		runtime.m_WorldChanged.assign(rowCount, 0);
+		runtime.m_IsShown.assign(rowCount, 1);
+		runtime.m_IsSelected.assign(rowCount, 0);
+		runtime.m_IsDead.assign(rowCount, 0);
+	}
+} // namespace
+
+namespace scene
+{
 	// ------------------------------------------------------------------------------------------------ structure
 	NodeHandle CreateNode(SceneTables& scene, const NodeDesc& desc)
 	{

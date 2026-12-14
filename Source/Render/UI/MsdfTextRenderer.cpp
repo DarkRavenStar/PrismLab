@@ -9,102 +9,115 @@
 #include "Core/Log.h"
 #include "Render/ShaderBlobs.h"
 
+namespace
+{
+	using render::BUFFER_USAGE_INDEX;
+	using render::BUFFER_USAGE_VERTEX;
+	using render::ChooseIndexType;
+	using render::CreateBuffer;
+	using render::DestroyBuffer;
+	using render::Device;
+	using render::INITIAL_GLYPH_CAPACITY;
+	using render::MsdfTextRenderer;
+	using render::ReadShaderBlobForBackend;
+	using render::ShaderHandle;
+	using render::ShaderStage;
+	using render::TEXT_VERTEX_STRIDE;
+
+	constexpr u32 VERTEX_UNIFORM_SLOT = 0;
+	constexpr u32 FRAGMENT_UNIFORM_SLOT = 0;
+	constexpr u32 VERTEX_LOCATION_POSITION = 0;
+	constexpr u32 VERTEX_LOCATION_UV = 1;
+	constexpr u32 VERTEX_LOCATION_COLOR = 2;
+
+	ShaderHandle LoadShader(
+		Device& device,
+		const char* directory,
+		const char* entry,
+		ShaderStage stage,
+		u32 uniforms,
+		u32 samplers
+	)
+	{
+		std::vector<u8> spirv;
+		std::vector<u8> dxil;
+
+		if (!ReadShaderBlobForBackend
+			(
+				directory,
+				"MsdfText",
+				entry,
+				UsesSpirvShaders(device),
+				spirv,
+				dxil
+			))
+		{
+			return {};
+		}
+
+		return CreateShader
+		(
+			device,
+			{ .m_DebugName = entry,
+			  .m_Stage = stage,
+			  .m_EntryPoint = entry,
+			  .m_Spirv = spirv.data(),
+			  .m_SpirvSize = static_cast<u32>(spirv.size()),
+			  .m_Dxil = dxil.data(),
+			  .m_DxilSize = static_cast<u32>(dxil.size()),
+			  .m_UniformBufferCount = uniforms,
+			  .m_SamplerCount = samplers }
+		);
+	}
+
+	bool EnsureCapacity(MsdfTextRenderer& renderer, u32 glyphCount)
+	{
+		if (glyphCount <= renderer.m_GlyphCapacity && !core::IsNullHandle(renderer.m_Vertices) &&
+			!core::IsNullHandle(renderer.m_Indices))
+		{
+			return true;
+		}
+
+		Device& device = *renderer.m_Device;
+		u32 capacity =
+			renderer.m_GlyphCapacity > 0 ? renderer.m_GlyphCapacity : INITIAL_GLYPH_CAPACITY;
+
+		while (capacity < glyphCount)
+		{
+			capacity *= 2;
+		}
+
+		DestroyBuffer(device, renderer.m_Vertices);
+		DestroyBuffer(device, renderer.m_Indices);
+		// By capacity, not by the glyphs of one call: the type stays with the buffer.
+		renderer.m_IndexType =
+			ChooseIndexType(static_cast<size_t>(capacity) * ui::VERTICES_PER_GLYPH);
+
+		renderer.m_Vertices = CreateBuffer
+		(
+			device,
+			{ .m_DebugName = "MsdfTextVertices",
+			  .m_Size = capacity * ui::VERTICES_PER_GLYPH * TEXT_VERTEX_STRIDE,
+			  .m_Usage = BUFFER_USAGE_VERTEX }
+		);
+
+		renderer.m_Indices = CreateBuffer
+		(
+			device,
+			{ .m_DebugName = "MsdfTextIndices",
+			  .m_Size = capacity * ui::INDICES_PER_GLYPH * IndexBytes(renderer.m_IndexType),
+			  .m_Usage = BUFFER_USAGE_INDEX }
+		);
+
+		renderer.m_GlyphCapacity = capacity;
+
+		return !core::IsNullHandle(renderer.m_Vertices) &&
+			!core::IsNullHandle(renderer.m_Indices);
+	}
+} // namespace
+
 namespace render
 {
-	namespace
-	{
-		constexpr u32 VERTEX_UNIFORM_SLOT = 0;
-		constexpr u32 FRAGMENT_UNIFORM_SLOT = 0;
-		constexpr u32 VERTEX_LOCATION_POSITION = 0;
-		constexpr u32 VERTEX_LOCATION_UV = 1;
-		constexpr u32 VERTEX_LOCATION_COLOR = 2;
-
-		ShaderHandle LoadShader(
-			Device& device,
-			const char* directory,
-			const char* entry,
-			ShaderStage stage,
-			u32 uniforms,
-			u32 samplers
-		)
-		{
-			std::vector<u8> spirv;
-			std::vector<u8> dxil;
-
-			if (!ReadShaderBlobForBackend
-				(
-					directory,
-					"MsdfText",
-					entry,
-					UsesSpirvShaders(device),
-					spirv,
-					dxil
-				))
-			{
-				return {};
-			}
-
-			return CreateShader
-			(
-				device,
-				{ .m_DebugName = entry,
-				  .m_Stage = stage,
-				  .m_EntryPoint = entry,
-				  .m_Spirv = spirv.data(),
-				  .m_SpirvSize = static_cast<u32>(spirv.size()),
-				  .m_Dxil = dxil.data(),
-				  .m_DxilSize = static_cast<u32>(dxil.size()),
-				  .m_UniformBufferCount = uniforms,
-				  .m_SamplerCount = samplers }
-			);
-		}
-
-		bool EnsureCapacity(MsdfTextRenderer& renderer, u32 glyphCount)
-		{
-			if (glyphCount <= renderer.m_GlyphCapacity &&
-				!core::IsNullHandle(renderer.m_Vertices) && !core::IsNullHandle(renderer.m_Indices))
-			{
-				return true;
-			}
-
-			Device& device = *renderer.m_Device;
-			u32 capacity =
-				renderer.m_GlyphCapacity > 0 ? renderer.m_GlyphCapacity : INITIAL_GLYPH_CAPACITY;
-
-			while (capacity < glyphCount)
-			{
-				capacity *= 2;
-			}
-
-			DestroyBuffer(device, renderer.m_Vertices);
-			DestroyBuffer(device, renderer.m_Indices);
-			// By capacity, not by the glyphs of one call: the type stays with the buffer.
-			renderer.m_IndexType =
-				ChooseIndexType(static_cast<size_t>(capacity) * ui::VERTICES_PER_GLYPH);
-
-			renderer.m_Vertices = CreateBuffer
-			(
-				device,
-				{ .m_DebugName = "MsdfTextVertices",
-				  .m_Size = capacity * ui::VERTICES_PER_GLYPH * TEXT_VERTEX_STRIDE,
-				  .m_Usage = BUFFER_USAGE_VERTEX }
-			);
-
-			renderer.m_Indices = CreateBuffer
-			(
-				device,
-				{ .m_DebugName = "MsdfTextIndices",
-				  .m_Size = capacity * ui::INDICES_PER_GLYPH * IndexBytes(renderer.m_IndexType),
-				  .m_Usage = BUFFER_USAGE_INDEX }
-			);
-
-			renderer.m_GlyphCapacity = capacity;
-
-			return !core::IsNullHandle(renderer.m_Vertices) &&
-				!core::IsNullHandle(renderer.m_Indices);
-		}
-	} // namespace
-
 	bool CreateMsdfTextRenderer(
 		Device& device,
 		const char* shaderDirectory,

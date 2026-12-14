@@ -14,6 +14,10 @@
 
 namespace
 {
+	using render::ModelAsset;
+	using render::ModelImage;
+	using render::ModelMaterial;
+
 	constexpr f32 REPEAT_SPACING_IN_DIAMETERS = 1.1f; // between the copies of RepeatModelInstances
 
 	f32 SquaredDistance(core::Vec3 a, core::Vec3 b)
@@ -137,6 +141,87 @@ namespace
 		f32 m_Color[3];
 		f32 m_AttenuationColor[3];
 	};
+} // namespace
+
+namespace
+{
+	// Translation and a per-axis scale (MakeAffine scales uniformly only): the panes and cards of the test scenes are flat boxes.
+	core::Affine MakeBoxAffine(core::Vec3 position, core::Vec3 size)
+	{
+		core::Affine affine;
+		affine.m_Values[0] = size.x;
+		affine.m_Values[3] = position.x;
+		affine.m_Values[5] = size.y;
+		affine.m_Values[7] = position.y;
+		affine.m_Values[10] = size.z;
+		affine.m_Values[11] = position.z;
+
+		return affine;
+	}
+
+	// A square-pattern image: `squares` x `squares` cells alternate between `colorA` and `colorB`; the first cell (top left) is
+	// darkened so a rotation or a mirrored UV set is visible. When `holes` is set, colorB cells are fully transparent.
+	ModelImage MakeCheckerImage(
+		u32 size,
+		u32 squares,
+		const u8 (&colorA)[3],
+		const u8 (&colorB)[3],
+		bool holes
+	)
+	{
+		ModelImage image;
+		image.m_Width = size;
+		image.m_Height = size;
+		image.m_IsSrgb = true;
+		image.m_Rgba.resize(static_cast<size_t>(size) * size * 4);
+		const u32 cell = std::max(1u, size / squares);
+
+		for (u32 y = 0; y < size; ++y)
+		{
+			for (u32 x = 0; x < size; ++x)
+			{
+				const u32 cellX = x / cell;
+				const u32 cellY = y / cell;
+				const bool isA = ((cellX + cellY) & 1u) == 0;
+				const bool isMarker = cellX == 0 && cellY == 0;
+				const u8* color = isA ? colorA : colorB;
+				u8* pixel = &image.m_Rgba[(static_cast<size_t>(y) * size + x) * 4];
+
+				for (u32 c = 0; c < 3; ++c)
+				{
+					pixel[c] = isMarker ? static_cast<u8>(color[c] / 4) : color[c];
+				}
+
+				pixel[3] = holes && !isA ? 0 : 255;
+			}
+		}
+
+		return image;
+	}
+
+	u32 AddMaterial(ModelAsset& model, const ModelMaterial& material)
+	{
+		model.m_Materials.push_back(material);
+
+		return static_cast<u32>(model.m_Materials.size() - 1);
+	}
+
+	void AddInstance(ModelAsset& model, u32 primitive, u32 material, const core::Affine& transform)
+	{
+		model.m_Instances.push_back({
+			.m_Primitive = primitive,
+			.m_Material = material,
+			.m_WorldFromLocal = transform,
+		});
+	}
+
+	void SetColor(ModelMaterial& material, f32 red, f32 green, f32 blue, f32 alpha = 1.0f)
+	{
+		material.m_BaseColor[0] = red;
+		material.m_BaseColor[1] = green;
+		material.m_BaseColor[2] = blue;
+		material.m_BaseColor[3] = alpha;
+	}
 } // namespace
 
 namespace render
@@ -577,92 +662,6 @@ namespace render
 
 		return model;
 	}
-
-	namespace
-	{
-		// Translation and a per-axis scale (MakeAffine scales uniformly only): the panes and cards of the test scenes are flat boxes.
-		core::Affine MakeBoxAffine(core::Vec3 position, core::Vec3 size)
-		{
-			core::Affine affine;
-			affine.m_Values[0] = size.x;
-			affine.m_Values[3] = position.x;
-			affine.m_Values[5] = size.y;
-			affine.m_Values[7] = position.y;
-			affine.m_Values[10] = size.z;
-			affine.m_Values[11] = position.z;
-
-			return affine;
-		}
-
-		// A square-pattern image: `squares` x `squares` cells alternate between `colorA` and `colorB`; the first cell (top left) is
-		// darkened so a rotation or a mirrored UV set is visible. When `holes` is set, colorB cells are fully transparent.
-		ModelImage MakeCheckerImage(
-			u32 size,
-			u32 squares,
-			const u8 (&colorA)[3],
-			const u8 (&colorB)[3],
-			bool holes
-		)
-		{
-			ModelImage image;
-			image.m_Width = size;
-			image.m_Height = size;
-			image.m_IsSrgb = true;
-			image.m_Rgba.resize(static_cast<size_t>(size) * size * 4);
-			const u32 cell = std::max(1u, size / squares);
-
-			for (u32 y = 0; y < size; ++y)
-			{
-				for (u32 x = 0; x < size; ++x)
-				{
-					const u32 cellX = x / cell;
-					const u32 cellY = y / cell;
-					const bool isA = ((cellX + cellY) & 1u) == 0;
-					const bool isMarker = cellX == 0 && cellY == 0;
-					const u8* color = isA ? colorA : colorB;
-					u8* pixel = &image.m_Rgba[(static_cast<size_t>(y) * size + x) * 4];
-
-					for (u32 c = 0; c < 3; ++c)
-					{
-						pixel[c] = isMarker ? static_cast<u8>(color[c] / 4) : color[c];
-					}
-
-					pixel[3] = holes && !isA ? 0 : 255;
-				}
-			}
-
-			return image;
-		}
-
-		u32 AddMaterial(ModelAsset& model, const ModelMaterial& material)
-		{
-			model.m_Materials.push_back(material);
-
-			return static_cast<u32>(model.m_Materials.size() - 1);
-		}
-
-		void AddInstance(
-			ModelAsset& model,
-			u32 primitive,
-			u32 material,
-			const core::Affine& transform
-		)
-		{
-			model.m_Instances.push_back({
-				.m_Primitive = primitive,
-				.m_Material = material,
-				.m_WorldFromLocal = transform,
-			});
-		}
-
-		void SetColor(ModelMaterial& material, f32 red, f32 green, f32 blue, f32 alpha = 1.0f)
-		{
-			material.m_BaseColor[0] = red;
-			material.m_BaseColor[1] = green;
-			material.m_BaseColor[2] = blue;
-			material.m_BaseColor[3] = alpha;
-		}
-	} // namespace
 
 	ModelAsset MakeAlphaBlendModel()
 	{

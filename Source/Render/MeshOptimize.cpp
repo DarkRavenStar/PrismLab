@@ -6,111 +6,108 @@
 
 #include "meshoptimizer.h"
 
-namespace render
+namespace
 {
-	namespace
+	using render::MAX_MESH_LODS;
+	using render::MeshGeometry;
+	using render::MeshOptimizeOptions;
+	using render::ModelPrimitive;
+	using render::Vertex;
+
+	// a level that keeps more than this fraction of the previous indices is not worth a level
+	constexpr f32 LOD_MIN_REDUCTION = 0.95f;
+	constexpr size_t MIN_LOD_INDICES = 12; // below this (four triangles) a level is not made
+	constexpr u32 SECOND_UV_COMPONENTS = 2;
+	constexpr u32 TANGENT_FLOATS = 4;
+
+	// Reorders one per-vertex float array (`components` floats per vertex) with the remap table of the fetch optimisation.
+	void RemapFloatStream(
+		std::vector<f32>& stream,
+		size_t vertexCount,
+		size_t components,
+		const std::vector<u32>& remap,
+		size_t newVertexCount
+	)
 	{
-		// a level that keeps more than this fraction of the previous indices is not worth a level
-		constexpr f32 LOD_MIN_REDUCTION = 0.95f;
-		constexpr size_t MIN_LOD_INDICES = 12; // below this (four triangles) a level is not made
-		constexpr u32 SECOND_UV_COMPONENTS = 2;
-		constexpr u32 TANGENT_FLOATS = 4;
-
-		// Reorders one per-vertex float array (`components` floats per vertex) with the remap table of the fetch optimisation.
-		void RemapFloatStream(
-			std::vector<f32>& stream,
-			size_t vertexCount,
-			size_t components,
-			const std::vector<u32>& remap,
-			size_t newVertexCount
-		)
+		if (stream.size() != vertexCount * components)
 		{
-			if (stream.size() != vertexCount * components)
-			{
-				return; // the primitive has no such stream
-			}
+			return; // the primitive has no such stream
+		}
 
-			std::vector<f32> reordered(newVertexCount * components);
-			meshopt_remapVertexBuffer
+		std::vector<f32> reordered(newVertexCount * components);
+		meshopt_remapVertexBuffer
+		(
+			reordered.data(),
+			stream.data(),
+			vertexCount,
+			components * sizeof(f32),
+			remap.data()
+		);
+
+		stream.swap(reordered);
+	}
+
+	void BuildLods(ModelPrimitive& primitive, const MeshOptimizeOptions& options)
+	{
+		const MeshGeometry& mesh = primitive.m_Mesh;
+		const size_t vertexCount = mesh.m_Vertices.size();
+		const f32* positions = mesh.m_Vertices[0].m_Position;
+		const f32 scale = meshopt_simplifyScale(positions, vertexCount, sizeof(Vertex));
+		const u32 levelCount = std::min(options.m_LodCount, MAX_MESH_LODS);
+		std::vector<u32> current = mesh.m_Indices;
+		f32 accumulatedError = 0.0f;
+
+		for (u32 level = 0; level < levelCount; ++level)
+		{
+			const size_t target = std::max<size_t>
 			(
-				reordered.data(),
-				stream.data(),
-				vertexCount,
-				components * sizeof(f32),
-				remap.data()
+				MIN_LOD_INDICES,
+				static_cast<size_t>(static_cast<f32>(current.size()) * options.m_LodIndexRatio) /
+					3 * 3
 			);
 
-			stream.swap(reordered);
-		}
+			std::vector<u32> simplified(current.size());
+			f32 stepError = 0.0f;
+			const size_t kept = meshopt_simplify
+			(
+				simplified.data(),
+				current.data(),
+				current.size(),
+				positions,
+				vertexCount,
+				sizeof(Vertex),
+				target,
+				options.m_LodTargetError,
+				meshopt_SimplifyLockBorder,
+				&stepError
+			);
 
-		void BuildLods(ModelPrimitive& primitive, const MeshOptimizeOptions& options)
-		{
-			const MeshGeometry& mesh = primitive.m_Mesh;
-			const size_t vertexCount = mesh.m_Vertices.size();
-			const f32* positions = mesh.m_Vertices[0].m_Position;
-			const f32 scale = meshopt_simplifyScale(positions, vertexCount, sizeof(Vertex));
-			const u32 levelCount = std::min(options.m_LodCount, MAX_MESH_LODS);
-			std::vector<u32> current = mesh.m_Indices;
-			f32 accumulatedError = 0.0f;
-
-			for (u32 level = 0; level < levelCount; ++level)
+			if (kept < MIN_LOD_INDICES ||
+				static_cast<f32>(kept) > static_cast<f32>(current.size()) * LOD_MIN_REDUCTION)
 			{
-				const size_t target = std::max<size_t>
-				(
-					MIN_LOD_INDICES,
-					static_cast<size_t>
-					(
-						static_cast<f32>(current.size()) * options.m_LodIndexRatio
-					) / 3 *
-						3
-				);
-
-				std::vector<u32> simplified(current.size());
-				f32 stepError = 0.0f;
-				const size_t kept = meshopt_simplify
-				(
-					simplified.data(),
-					current.data(),
-					current.size(),
-					positions,
-					vertexCount,
-					sizeof(Vertex),
-					target,
-					options.m_LodTargetError,
-					meshopt_SimplifyLockBorder,
-					&stepError
-				);
-
-				if (kept < MIN_LOD_INDICES ||
-					static_cast<f32>(kept) > static_cast<f32>(current.size()) * LOD_MIN_REDUCTION)
-				{
-					break; // the mesh cannot be reduced further within the error limit
-				}
-
-				simplified.resize(kept);
-				meshopt_optimizeVertexCache
-				(
-					simplified.data(),
-					simplified.data(),
-					kept,
-					vertexCount
-				);
-
-				// an upper bound: the error of each step adds to the one before
-				accumulatedError += stepError * scale;
-				primitive.m_Lods.push_back({ .m_FirstIndex =
-												 static_cast<u32>(primitive.m_LodIndices.size()),
-											 .m_IndexCount = static_cast<u32>(kept),
-											 .m_Error = accumulatedError });
-
-				primitive.m_LodIndices
-					.insert(primitive.m_LodIndices.end(), simplified.begin(), simplified.end());
-
-				current.swap(simplified);
+				break; // the mesh cannot be reduced further within the error limit
 			}
-		}
-	} // namespace
 
+			simplified.resize(kept);
+			meshopt_optimizeVertexCache(simplified.data(), simplified.data(), kept, vertexCount);
+
+			// an upper bound: the error of each step adds to the one before
+			accumulatedError += stepError * scale;
+			primitive.m_Lods.push_back({ .m_FirstIndex =
+											 static_cast<u32>(primitive.m_LodIndices.size()),
+										 .m_IndexCount = static_cast<u32>(kept),
+										 .m_Error = accumulatedError });
+
+			primitive.m_LodIndices
+				.insert(primitive.m_LodIndices.end(), simplified.begin(), simplified.end());
+
+			current.swap(simplified);
+		}
+	}
+} // namespace
+
+namespace render
+{
 	MeshQuality AnalyzeMeshQuality(const MeshGeometry& mesh)
 	{
 		MeshQuality quality;

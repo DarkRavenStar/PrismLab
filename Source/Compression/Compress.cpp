@@ -14,232 +14,238 @@
 
 #include "zstd_errors.h"
 
-namespace compress
+namespace
 {
-	namespace
+	using compress::CompressOptions;
+	using compress::GetDecompressedSize;
+	using compress::MAX_BLOCK_SIZE;
+	using compress::MIN_BLOCK_SIZE;
+	using compress::Status;
+
+	// magic, uncompressed size, block size, block count
+	constexpr u64 HEADER_FIXED_SIZE = 4 + 8 + 4 + 4;
+	constexpr u32 MAX_BLOCK_COUNT = 1u
+		<< 24;  // 4 TiB at the smallest block size: a sanity limit for corrupt headers
+
+	ZSTD_customMem MakeCustomMemory(core::LibraryAllocator& adaptor)
 	{
-		// magic, uncompressed size, block size, block count
-		constexpr u64 HEADER_FIXED_SIZE = 4 + 8 + 4 + 4;
-		constexpr u32 MAX_BLOCK_COUNT = 1u
-			<< 24;  // 4 TiB at the smallest block size: a sanity limit for corrupt headers
-
-		ZSTD_customMem MakeCustomMemory(core::LibraryAllocator& adaptor)
+		return
 		{
-			return
-			{
-				.customAlloc = core::CallbackMalloc,
-				.customFree = core::CallbackFree,
-				.opaque = &adaptor,
-			};
-		}
-
-		void WriteU32(std::vector<u8>& out, size_t offset, u32 value)
-		{
-			// little endian hosts only: every supported target is
-			std::memcpy(out.data() + offset, &value, sizeof value);
-		}
-
-		u32 ReadU32(const u8* bytes)
-		{
-			u32 value = 0;
-			std::memcpy(&value, bytes, sizeof value);
-
-			return value;
-		}
-
-		u64 ReadU64(const u8* bytes)
-		{
-			u64 value = 0;
-			std::memcpy(&value, bytes, sizeof value);
-
-			return value;
-		}
-
-		// Runs `body(begin, end)` over [0, count): on the job system as tasks of one block each, or here in order.
-		template <typename Body>
-		void ForEachBlock(jobs::JobSystem* jobSystem, u32 count, Body&& body)
-		{
-			jobs::ParallelFor
-			(
-				jobSystem,
-				"compress blocks",
-				count,
-				1,
-				[&](u32 begin, u32 end, u32)
-				{
-					body(begin, end);
-				}
-			);
-		}
-
-		// What a valid frame header says, after CheckFrame has compared it with the frame.
-		struct FrameLayout
-		{
-			u64 m_Size = 0; // plain bytes
-			u32 m_BlockSize = 0;
-			u32 m_BlockCount = 0;
+			.customAlloc = core::CallbackMalloc,
+			.customFree = core::CallbackFree,
+			.opaque = &adaptor,
 		};
+	}
 
-		// Rounds up without the overflow of `(size + blockSize - 1) / blockSize`, which wrapped for a size near 2^64 and let a
-		// 20-byte frame with no blocks claim 2^64 - 1 bytes.
-		u64 BlockCountFor(u64 size, u32 blockSize)
-		{
-			return size / blockSize + (size % blockSize != 0 ? 1 : 0);
-		}
+	void WriteU32(std::vector<u8>& out, size_t offset, u32 value)
+	{
+		// little endian hosts only: every supported target is
+		std::memcpy(out.data() + offset, &value, sizeof value);
+	}
 
-		// The compressed size the table records for `block`.
-		u32 ReadBlockBytes(const u8* frame, u32 block)
-		{
-			return ReadU32(frame + HEADER_FIXED_SIZE + static_cast<size_t>(block) * 4);
-		}
+	u32 ReadU32(const u8* bytes)
+	{
+		u32 value = 0;
+		std::memcpy(&value, bytes, sizeof value);
 
-		// Whether the blocks the table lists fill the frame exactly and each one records the plain size its place asks for.
-		bool DoBlocksMatchTheFrame(const u8* bytes, u64 frameSize, const FrameLayout& layout)
-		{
-			u64 blockStart = HEADER_FIXED_SIZE + static_cast<u64>(layout.m_BlockCount) * 4;
+		return value;
+	}
 
-			for (u32 block = 0; block < layout.m_BlockCount; ++block)
+	u64 ReadU64(const u8* bytes)
+	{
+		u64 value = 0;
+		std::memcpy(&value, bytes, sizeof value);
+
+		return value;
+	}
+
+	// Runs `body(begin, end)` over [0, count): on the job system as tasks of one block each, or here in order.
+	template <typename Body>
+	void ForEachBlock(jobs::JobSystem* jobSystem, u32 count, Body&& body)
+	{
+		jobs::ParallelFor
+		(
+			jobSystem,
+			"compress blocks",
+			count,
+			1,
+			[&](u32 begin, u32 end, u32)
 			{
-				const u64 blockBytes = ReadBlockBytes(bytes, block);
+				body(begin, end);
+			}
+		);
+	}
 
-				if (blockBytes > frameSize - blockStart)
+	// What a valid frame header says, after CheckFrame has compared it with the frame.
+	struct FrameLayout
+	{
+		u64 m_Size = 0; // plain bytes
+		u32 m_BlockSize = 0;
+		u32 m_BlockCount = 0;
+	};
+
+	// Rounds up without the overflow of `(size + blockSize - 1) / blockSize`, which wrapped for a size near 2^64 and let a
+	// 20-byte frame with no blocks claim 2^64 - 1 bytes.
+	u64 BlockCountFor(u64 size, u32 blockSize)
+	{
+		return size / blockSize + (size % blockSize != 0 ? 1 : 0);
+	}
+
+	// The compressed size the table records for `block`.
+	u32 ReadBlockBytes(const u8* frame, u32 block)
+	{
+		return ReadU32(frame + HEADER_FIXED_SIZE + static_cast<size_t>(block) * 4);
+	}
+
+	// Whether the blocks the table lists fill the frame exactly and each one records the plain size its place asks for.
+	bool DoBlocksMatchTheFrame(const u8* bytes, u64 frameSize, const FrameLayout& layout)
+	{
+		u64 blockStart = HEADER_FIXED_SIZE + static_cast<u64>(layout.m_BlockCount) * 4;
+
+		for (u32 block = 0; block < layout.m_BlockCount; ++block)
+		{
+			const u64 blockBytes = ReadBlockBytes(bytes, block);
+
+			if (blockBytes > frameSize - blockStart)
+			{
+				return false;
+			}
+
+			const u64 offset = static_cast<u64>(block) * layout.m_BlockSize;
+			const u64 length = std::min<u64>(layout.m_BlockSize, layout.m_Size - offset);
+
+			if (ZSTD_getFrameContentSize(bytes + blockStart, static_cast<size_t>(blockBytes)) !=
+				length)
+			{
+				return false;
+			}
+
+			blockStart += blockBytes;
+		}
+
+		return blockStart == frameSize;
+	}
+
+	// The header must describe exactly this many blocks of this size, the table and the blocks must fill the frame, and
+	// the plain size must be within the caller's maximum. Nothing is allocated here.
+	Status CheckFrame(
+		const void* frame,
+		u64 frameSize,
+		const CompressOptions& options,
+		FrameLayout& layout
+	)
+	{
+		if (const Status status = GetDecompressedSize(frame, frameSize, layout.m_Size);
+			status != Status::OK)
+		{
+			return status;
+		}
+
+		const u8* bytes = static_cast<const u8*>(frame);
+		layout.m_BlockSize = ReadU32(bytes + 12);
+		layout.m_BlockCount = ReadU32(bytes + 16);
+
+		if (layout.m_BlockSize < MIN_BLOCK_SIZE || layout.m_BlockSize > MAX_BLOCK_SIZE ||
+			layout.m_BlockCount > MAX_BLOCK_COUNT ||
+			BlockCountFor(layout.m_Size, layout.m_BlockSize) != layout.m_BlockCount ||
+			HEADER_FIXED_SIZE + static_cast<u64>(layout.m_BlockCount) * 4 > frameSize ||
+			!DoBlocksMatchTheFrame(bytes, frameSize, layout))
+		{
+			return Status::CORRUPT;
+		}
+
+		if (layout.m_Size > options.m_MaximumOutputBytes)
+		{
+			return Status::OUTPUT_TOO_LARGE;
+		}
+
+		return Status::OK;
+	}
+
+	// Decodes every block of a checked frame into `destination`, which holds layout.m_Size bytes.
+	Status DecodeBlocks(
+		const u8* bytes,
+		const FrameLayout& layout,
+		const CompressOptions& options,
+		u8* destination
+	)
+	{
+		const u32 blockCount = layout.m_BlockCount;
+		const u32 blockSize = layout.m_BlockSize;
+		const u64 size = layout.m_Size;
+		// Where each block starts in the frame, and the end of the last one.
+		core::Array<u64> blockOffsets(options.m_Allocator);
+
+		if (!core::SetCount(blockOffsets, static_cast<u64>(blockCount) + 1))
+		{
+			return Status::OUT_OF_MEMORY;
+		}
+
+		blockOffsets[0] = HEADER_FIXED_SIZE + static_cast<u64>(blockCount) * 4;
+
+		for (u32 block = 0; block < blockCount; ++block)
+		{
+			blockOffsets[block + 1] = blockOffsets[block] + ReadBlockBytes(bytes, block);
+		}
+
+		std::atomic<bool> isOutOfMemory{ false };
+		std::atomic<bool> isCorrupt{ false };
+		core::LibraryAllocator adaptor{ .m_Allocator = options.m_Allocator };
+		ForEachBlock
+		(
+			options.m_Jobs,
+			blockCount,
+			[&](u32 begin, u32 end)
+			{
+				ZSTD_DCtx* context = ZSTD_createDCtx_advanced(MakeCustomMemory(adaptor));
+
+				if (context == nullptr)
 				{
-					return false;
+					isOutOfMemory.store(true, std::memory_order_relaxed);
+
+					return;
 				}
 
-				const u64 offset = static_cast<u64>(block) * layout.m_BlockSize;
-				const u64 length = std::min<u64>(layout.m_BlockSize, layout.m_Size - offset);
-
-				if (ZSTD_getFrameContentSize(bytes + blockStart, static_cast<size_t>(blockBytes)) !=
-					length)
+				for (u32 block = begin; block < end; ++block)
 				{
-					return false;
-				}
+					const u64 offset = static_cast<u64>(block) * blockSize;
+					const u64 length = std::min<u64>(blockSize, size - offset);
+					const size_t written = ZSTD_decompressDCtx
+					(
+						context,
+						destination + offset,
+						static_cast<size_t>(length),
+						bytes + blockOffsets[block],
+						static_cast<size_t>(blockOffsets[block + 1] - blockOffsets[block])
+					);
 
-				blockStart += blockBytes;
-			}
-
-			return blockStart == frameSize;
-		}
-
-		// The header must describe exactly this many blocks of this size, the table and the blocks must fill the frame, and
-		// the plain size must be within the caller's maximum. Nothing is allocated here.
-		Status CheckFrame(
-			const void* frame,
-			u64 frameSize,
-			const CompressOptions& options,
-			FrameLayout& layout
-		)
-		{
-			if (const Status status = GetDecompressedSize(frame, frameSize, layout.m_Size);
-				status != Status::OK)
-			{
-				return status;
-			}
-
-			const u8* bytes = static_cast<const u8*>(frame);
-			layout.m_BlockSize = ReadU32(bytes + 12);
-			layout.m_BlockCount = ReadU32(bytes + 16);
-
-			if (layout.m_BlockSize < MIN_BLOCK_SIZE || layout.m_BlockSize > MAX_BLOCK_SIZE ||
-				layout.m_BlockCount > MAX_BLOCK_COUNT ||
-				BlockCountFor(layout.m_Size, layout.m_BlockSize) != layout.m_BlockCount ||
-				HEADER_FIXED_SIZE + static_cast<u64>(layout.m_BlockCount) * 4 > frameSize ||
-				!DoBlocksMatchTheFrame(bytes, frameSize, layout))
-			{
-				return Status::CORRUPT;
-			}
-
-			if (layout.m_Size > options.m_MaximumOutputBytes)
-			{
-				return Status::OUTPUT_TOO_LARGE;
-			}
-
-			return Status::OK;
-		}
-
-		// Decodes every block of a checked frame into `destination`, which holds layout.m_Size bytes.
-		Status DecodeBlocks(
-			const u8* bytes,
-			const FrameLayout& layout,
-			const CompressOptions& options,
-			u8* destination
-		)
-		{
-			const u32 blockCount = layout.m_BlockCount;
-			const u32 blockSize = layout.m_BlockSize;
-			const u64 size = layout.m_Size;
-			// Where each block starts in the frame, and the end of the last one.
-			core::Array<u64> blockOffsets(options.m_Allocator);
-
-			if (!core::SetCount(blockOffsets, static_cast<u64>(blockCount) + 1))
-			{
-				return Status::OUT_OF_MEMORY;
-			}
-
-			blockOffsets[0] = HEADER_FIXED_SIZE + static_cast<u64>(blockCount) * 4;
-
-			for (u32 block = 0; block < blockCount; ++block)
-			{
-				blockOffsets[block + 1] = blockOffsets[block] + ReadBlockBytes(bytes, block);
-			}
-
-			std::atomic<bool> isOutOfMemory{ false };
-			std::atomic<bool> isCorrupt{ false };
-			core::LibraryAllocator adaptor{ .m_Allocator = options.m_Allocator };
-			ForEachBlock
-			(
-				options.m_Jobs,
-				blockCount,
-				[&](u32 begin, u32 end)
-				{
-					ZSTD_DCtx* context = ZSTD_createDCtx_advanced(MakeCustomMemory(adaptor));
-
-					if (context == nullptr)
+					if (ZSTD_isError(written) &&
+						ZSTD_getErrorCode(written) == ZSTD_error_memory_allocation)
 					{
 						isOutOfMemory.store(true, std::memory_order_relaxed);
-
-						return;
 					}
-
-					for (u32 block = begin; block < end; ++block)
+					else if (ZSTD_isError(written) || written != length)
 					{
-						const u64 offset = static_cast<u64>(block) * blockSize;
-						const u64 length = std::min<u64>(blockSize, size - offset);
-						const size_t written = ZSTD_decompressDCtx
-						(
-							context,
-							destination + offset,
-							static_cast<size_t>(length),
-							bytes + blockOffsets[block],
-							static_cast<size_t>(blockOffsets[block + 1] - blockOffsets[block])
-						);
-
-						if (ZSTD_isError(written) &&
-							ZSTD_getErrorCode(written) == ZSTD_error_memory_allocation)
-						{
-							isOutOfMemory.store(true, std::memory_order_relaxed);
-						}
-						else if (ZSTD_isError(written) || written != length)
-						{
-							isCorrupt.store(true, std::memory_order_relaxed);
-						}
+						isCorrupt.store(true, std::memory_order_relaxed);
 					}
-
-					ZSTD_freeDCtx(context);
 				}
-			);
 
-			// The jobs have finished, so their stores are visible here.
-			if (isOutOfMemory.load(std::memory_order_relaxed))
-			{
-				return Status::OUT_OF_MEMORY;
+				ZSTD_freeDCtx(context);
 			}
+		);
 
-			return isCorrupt.load(std::memory_order_relaxed) ? Status::CORRUPT : Status::OK;
+		// The jobs have finished, so their stores are visible here.
+		if (isOutOfMemory.load(std::memory_order_relaxed))
+		{
+			return Status::OUT_OF_MEMORY;
 		}
-	} // namespace
 
+		return isCorrupt.load(std::memory_order_relaxed) ? Status::CORRUPT : Status::OK;
+	}
+} // namespace
+
+namespace compress
+{
 	const char* StatusName(Status status)
 	{
 		switch (status)

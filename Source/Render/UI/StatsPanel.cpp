@@ -6,6 +6,70 @@
 
 #include "Reflect/Registry.h"
 
+namespace
+{
+	using render::Draw;
+	using render::FrameStats;
+
+	void DrawStatsText(const FrameStats& stats)
+	{
+		ImGui::SeparatorText("Scene");
+		ImGui::Text
+		(
+			"Instances: %u total, %u visible",
+			stats.m_InstancesTotal,
+			stats.m_InstancesVisible
+		);
+
+		if (stats.m_InstancesOccluded != 0)
+		{
+			ImGui::Text
+			(
+				"Occluded (Hi-Z): %u inside the frustum, hidden by this frame's depth",
+				stats.m_InstancesOccluded
+			);
+		}
+
+		ImGui::Text
+		(
+			"Draw calls: %u (%u mesh changes, %u pipeline changes)",
+			stats.m_DrawCalls,
+			stats.m_MeshChanges,
+			stats.m_PipelineChanges
+		);
+
+		ImGui::Text("Draw stream: %u words", stats.m_StreamWords);
+		ImGui::Text
+		(
+			"Passes: %u render + %u compute (frame graph), attachment traffic %.1f KiB",
+			stats.m_RenderPasses,
+			stats.m_ComputePasses,
+			static_cast<double>(stats.m_AttachmentBytes) / 1024.0
+		);
+
+		ImGui::Text("Triangles: %llu", static_cast<unsigned long long>(stats.m_TrianglesSubmitted));
+
+		ImGui::SeparatorText("CPU");
+		ImGui::Text
+		(
+			"Cull %.3f ms | keys + sort %.3f ms | stream %.3f ms",
+			stats.m_CullMs,
+			stats.m_SortMs,
+			stats.m_StreamMs
+		);
+
+		ImGui::Text("Total %.3f ms", stats.m_CpuMs);
+		ImGui::SeparatorText("Upload");
+		ImGui::Text
+		(
+			"%u dirty rows, %.1f KiB this frame, %.3f ms",
+			stats.m_DirtyRowsUploaded,
+			static_cast<double>(stats.m_BytesUploaded) / 1024.0,
+			stats.m_UploadMs
+		);
+	}
+}  // namespace
+
 namespace render
 {
 	void PushStats(StatsHistory& history, const FrameStats& stats)
@@ -28,71 +92,6 @@ namespace render
 
 		return true;
 	}
-
-	namespace
-	{
-		void DrawStatsText(const FrameStats& stats)
-		{
-			ImGui::SeparatorText("Scene");
-			ImGui::Text
-			(
-				"Instances: %u total, %u visible",
-				stats.m_InstancesTotal,
-				stats.m_InstancesVisible
-			);
-
-			if (stats.m_InstancesOccluded != 0)
-			{
-				ImGui::Text
-				(
-					"Occluded (Hi-Z): %u inside the frustum, hidden by this frame's depth",
-					stats.m_InstancesOccluded
-				);
-			}
-
-			ImGui::Text
-			(
-				"Draw calls: %u (%u mesh changes, %u pipeline changes)",
-				stats.m_DrawCalls,
-				stats.m_MeshChanges,
-				stats.m_PipelineChanges
-			);
-
-			ImGui::Text("Draw stream: %u words", stats.m_StreamWords);
-			ImGui::Text
-			(
-				"Passes: %u render + %u compute (frame graph), attachment traffic %.1f KiB",
-				stats.m_RenderPasses,
-				stats.m_ComputePasses,
-				static_cast<double>(stats.m_AttachmentBytes) / 1024.0
-			);
-
-			ImGui::Text
-			(
-				"Triangles: %llu",
-				static_cast<unsigned long long>(stats.m_TrianglesSubmitted)
-			);
-
-			ImGui::SeparatorText("CPU");
-			ImGui::Text
-			(
-				"Cull %.3f ms | keys + sort %.3f ms | stream %.3f ms",
-				stats.m_CullMs,
-				stats.m_SortMs,
-				stats.m_StreamMs
-			);
-
-			ImGui::Text("Total %.3f ms", stats.m_CpuMs);
-			ImGui::SeparatorText("Upload");
-			ImGui::Text
-			(
-				"%u dirty rows, %.1f KiB this frame, %.3f ms",
-				stats.m_DirtyRowsUploaded,
-				static_cast<double>(stats.m_BytesUploaded) / 1024.0,
-				stats.m_UploadMs
-			);
-		}
-	}  // namespace
 
 	void DrawStatsContents(
 		const FrameStats& stats,

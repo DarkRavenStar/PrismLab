@@ -6,455 +6,460 @@
 #include <cstdlib>
 #include <cstring>
 
-namespace reflect
+namespace
 {
-	namespace
+	using reflect::Attribute;
+	using reflect::ContainerType;
+	using reflect::DoesNumberFitF32;
+	using reflect::FieldInfo;
+	using reflect::Fields;
+	using reflect::FlagNameOfField;
+	using reflect::TypeCode;
+	using reflect::TypeInfo;
+
+	char LowerAscii(char c)
 	{
-		char LowerAscii(char c)
+		return (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c;
+	}
+
+	bool EqualsIgnoreCase(std::string_view a, std::string_view b)
+	{
+		if (a.size() != b.size())
 		{
-			return (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c;
+			return false;
 		}
 
-		bool EqualsIgnoreCase(std::string_view a, std::string_view b)
+		for (size_t i = 0; i < a.size(); ++i)
 		{
-			if (a.size() != b.size())
+			if (LowerAscii(a[i]) != LowerAscii(b[i]))
 			{
 				return false;
 			}
-
-			for (size_t i = 0; i < a.size(); ++i)
-			{
-				if (LowerAscii(a[i]) != LowerAscii(b[i]))
-				{
-					return false;
-				}
-			}
-
-			return true;
 		}
 
-		bool IsUpperAscii(char c)
+		return true;
+	}
+
+	bool IsUpperAscii(char c)
+	{
+		return c >= 'A' && c <= 'Z';
+	}
+
+	std::vector<std::string_view> SplitPath(std::string_view text)
+	{
+		std::vector<std::string_view> parts;
+		size_t begin = 0;
+
+		for (size_t i = 0; i <= text.size(); ++i)
 		{
-			return c >= 'A' && c <= 'Z';
+			if (i == text.size() || text[i] == '.')
+			{
+				parts.push_back(text.substr(begin, i - begin));
+				begin = i + 1;
+			}
 		}
 
-		std::vector<std::string_view> SplitPath(std::string_view text)
+		return parts;
+	}
+
+	bool IsSettable(const FieldInfo& field)
+	{
+		return field.m_Container == ContainerType::NONE && field.m_Type != nullptr &&
+			(field.m_Flags & reflect::field_flags::TRANSIENT) == 0;
+	}
+
+	// A field located by a flag path: where it lives inside the target object, and its description.
+	struct FoundField
+	{
+		const FieldInfo* m_Field = nullptr;
+		void* m_Address = nullptr;
+	};
+
+	// Walks `path` (kebab-case segments) from `type` at `object`. Null field when a segment does not exist, or the walk ends on
+	// a struct or an unsupported container.
+	FoundField ResolvePath(
+		const TypeInfo& type,
+		void* object,
+		std::span<const std::string_view> path,
+		std::string* problem
+	)
+	{
+		if (path.empty())
 		{
-			std::vector<std::string_view> parts;
-			size_t begin = 0;
-
-			for (size_t i = 0; i <= text.size(); ++i)
-			{
-				if (i == text.size() || text[i] == '.')
-				{
-					parts.push_back(text.substr(begin, i - begin));
-					begin = i + 1;
-				}
-			}
-
-			return parts;
-		}
-
-		bool IsSettable(const FieldInfo& field)
-		{
-			return field.m_Container == ContainerType::NONE && field.m_Type != nullptr &&
-				(field.m_Flags & field_flags::TRANSIENT) == 0;
-		}
-
-		// A field located by a flag path: where it lives inside the target object, and its description.
-		struct FoundField
-		{
-			const FieldInfo* m_Field = nullptr;
-			void* m_Address = nullptr;
-		};
-
-		// Walks `path` (kebab-case segments) from `type` at `object`. Null field when a segment does not exist, or the walk ends on
-		// a struct or an unsupported container.
-		FoundField ResolvePath(
-			const TypeInfo& type,
-			void* object,
-			std::span<const std::string_view> path,
-			std::string* problem
-		)
-		{
-			if (path.empty())
-			{
-				*problem = "missing field name";
-
-				return {};
-			}
-
-			for (const FieldInfo& field : Fields(type))
-			{
-				if (FlagNameOfField(field.m_Name) != path[0])
-				{
-					continue;
-				}
-
-				void* address = static_cast<unsigned char*>(object) + field.m_Offset;
-
-				if (field.m_Container != ContainerType::NONE)
-				{
-					*problem = std::string("flag for ") + field.m_Name +
-						": arrays and vectors are not supported";
-
-					return {};
-				}
-
-				if (field.m_Type == nullptr)
-				{
-					*problem = std::string("flag for ") + field.m_Name +
-						": type not resolved (registry not finalized?)";
-
-					return {};
-				}
-
-				if (path.size() > 1)
-				{
-					if (field.m_Type->m_Type != TypeCode::STRUCT)
-					{
-						*problem = std::string(field.m_Name) + " has no sub-fields";
-
-						return {};
-					}
-
-					return ResolvePath(*field.m_Type, address, path.subspan(1), problem);
-				}
-
-				if (field.m_Type->m_Type == TypeCode::STRUCT)
-				{
-					*problem = std::string(field.m_Name) + " is a struct: name one of its fields";
-
-					return {};
-				}
-
-				return { .m_Field = &field, .m_Address = address };
-			}
-
-			*problem =
-				std::string("unknown field '") + std::string(path[0]) + "' in " + type.m_Name;
+			*problem = "missing field name";
 
 			return {};
 		}
 
-		bool ParseBool(std::string_view text, bool* out)
+		for (const FieldInfo& field : Fields(type))
 		{
-			if (EqualsIgnoreCase(text, "true") || text == "1" || EqualsIgnoreCase(text, "on") ||
-				EqualsIgnoreCase(text, "yes"))
+			if (FlagNameOfField(field.m_Name) != path[0])
 			{
-				*out = true;
-
-				return true;
+				continue;
 			}
 
-			if (EqualsIgnoreCase(text, "false") || text == "0" || EqualsIgnoreCase(text, "off") ||
-				EqualsIgnoreCase(text, "no"))
-			{
-				*out = false;
+			void* address = static_cast<unsigned char*>(object) + field.m_Offset;
 
-				return true;
+			if (field.m_Container != ContainerType::NONE)
+			{
+				*problem = std::string("flag for ") + field.m_Name +
+					": arrays and vectors are not supported";
+
+				return {};
 			}
 
-			return false;
+			if (field.m_Type == nullptr)
+			{
+				*problem = std::string("flag for ") + field.m_Name +
+					": type not resolved (registry not finalized?)";
+
+				return {};
+			}
+
+			if (path.size() > 1)
+			{
+				if (field.m_Type->m_Type != TypeCode::STRUCT)
+				{
+					*problem = std::string(field.m_Name) + " has no sub-fields";
+
+					return {};
+				}
+
+				return ResolvePath(*field.m_Type, address, path.subspan(1), problem);
+			}
+
+			if (field.m_Type->m_Type == TypeCode::STRUCT)
+			{
+				*problem = std::string(field.m_Name) + " is a struct: name one of its fields";
+
+				return {};
+			}
+
+			return { .m_Field = &field, .m_Address = address };
 		}
 
-		// Attribute value such as "160.0f" as a double (the C++ suffix is ignored).
-		bool AttributeNumber(const FieldInfo& field, const char* key, double* out)
+		*problem = std::string("unknown field '") + std::string(path[0]) + "' in " + type.m_Name;
+
+		return {};
+	}
+
+	bool ParseBool(std::string_view text, bool* out)
+	{
+		if (EqualsIgnoreCase(text, "true") || text == "1" || EqualsIgnoreCase(text, "on") ||
+			EqualsIgnoreCase(text, "yes"))
 		{
-			const Attribute* attribute =
-				FindAttribute(field.m_Attributes, field.m_AttributeCount, key);
-
-			if (attribute == nullptr || attribute->m_Value[0] == '\0')
-			{
-				return false;
-			}
-
-			*out = std::strtod(attribute->m_Value, nullptr);
+			*out = true;
 
 			return true;
 		}
 
-		bool IsIntegerType(TypeCode kind)
+		if (EqualsIgnoreCase(text, "false") || text == "0" || EqualsIgnoreCase(text, "off") ||
+			EqualsIgnoreCase(text, "no"))
 		{
-			return kind >= TypeCode::I8 && kind <= TypeCode::U64;
+			*out = false;
+
+			return true;
 		}
 
-		bool IsSignedType(TypeCode kind)
+		return false;
+	}
+
+	// Attribute value such as "160.0f" as a double (the C++ suffix is ignored).
+	bool AttributeNumber(const FieldInfo& field, const char* key, double* out)
+	{
+		const Attribute* attribute = FindAttribute(field.m_Attributes, field.m_AttributeCount, key);
+
+		if (attribute == nullptr || attribute->m_Value[0] == '\0')
 		{
-			return kind >= TypeCode::I8 && kind <= TypeCode::I64;
+			return false;
 		}
 
-		// Smallest / largest value an integer kind holds, as doubles for the range message and long long / unsigned long long
-		// comparisons below.
-		bool FitsInteger(TypeCode kind, u32 size, bool isNegative, unsigned long long magnitude)
-		{
-			const unsigned bits = size * 8;
+		*out = std::strtod(attribute->m_Value, nullptr);
 
-			if (IsSignedType(kind))
+		return true;
+	}
+
+	bool IsFlagIntegerType(TypeCode kind)
+	{
+		return kind >= TypeCode::I8 && kind <= TypeCode::U64;
+	}
+
+	bool IsSignedType(TypeCode kind)
+	{
+		return kind >= TypeCode::I8 && kind <= TypeCode::I64;
+	}
+
+	// Smallest / largest value an integer kind holds, as doubles for the range message and long long / unsigned long long
+	// comparisons below.
+	bool FitsInteger(TypeCode kind, u32 size, bool isNegative, unsigned long long magnitude)
+	{
+		const unsigned bits = size * 8;
+
+		if (IsSignedType(kind))
+		{
+			const unsigned long long limit = (1ull << (bits - 1)) - (isNegative ? 0ull : 1ull);
+
+			return magnitude <= limit;
+		}
+
+		if (isNegative && magnitude != 0)
+		{
+			return false;
+		}
+
+		return bits >= 64 || magnitude < (1ull << bits);
+	}
+
+	bool StoreInteger(void* address, u32 size, long long value)
+	{
+		switch (size)
+		{
+		case 1:
+		{
+			const i8 stored = static_cast<i8>(value);
+			std::memcpy(address, &stored, sizeof stored);
+
+			return true;
+		}
+		case 2:
+		{
+			const i16 stored = static_cast<i16>(value);
+			std::memcpy(address, &stored, sizeof stored);
+
+			return true;
+		}
+		case 4:
+		{
+			const i32 stored = static_cast<i32>(value);
+			std::memcpy(address, &stored, sizeof stored);
+
+			return true;
+		}
+		case 8:
+		{
+			const i64 stored = static_cast<i64>(value);
+			std::memcpy(address, &stored, sizeof stored);
+
+			return true;
+		}
+		default: return false;
+		}
+	}
+
+	// Converts `text` and writes it into the field. On failure writes a one-line reason to `problem`.
+	bool SetFieldFromText(const FoundField& found, std::string_view text, std::string* problem)
+	{
+		const FieldInfo& field = *found.m_Field;
+		const TypeInfo& type = *field.m_Type;
+		const std::string valueText(text); // NUL-terminated for strtod / strtoll
+		const std::string label = std::string("value for ") + field.m_Name + ": ";
+		double minimum = 0.0;
+		double maximum = 0.0;
+		const bool hasMinimum = AttributeNumber(field, "min", &minimum);
+		const bool hasMaximum = AttributeNumber(field, "max", &maximum);
+		auto checkRange = [&](double value) -> bool
+		{
+			// Written as "not inside" so that NaN, which compares false with everything, is outside every range.
+			if ((hasMinimum && !(value >= minimum)) || (hasMaximum && !(value <= maximum)))
 			{
-				const unsigned long long limit = (1ull << (bits - 1)) - (isNegative ? 0ull : 1ull);
+				*problem = label + "'" + valueText + "' is outside [" +
+					(hasMinimum ? std::to_string(minimum) : std::string("-inf")) + ", " +
+					(hasMaximum ? std::to_string(maximum) : std::string("inf")) + "]";
 
-				return magnitude <= limit;
+				return false;
 			}
 
-			if (isNegative && magnitude != 0)
+			return true;
+		};
+
+		switch (type.m_Type)
+		{
+		case TypeCode::BOOL:
+		{
+			bool flag = false;
+
+			if (!ParseBool(text, &flag))
+			{
+				*problem = label + "'" + valueText + "' is not true or false";
+
+				return false;
+			}
+
+			const u8 stored = flag ? 1 : 0;
+			std::memcpy(found.m_Address, &stored, sizeof stored);
+
+			return true;
+		}
+		case TypeCode::F32:
+		case TypeCode::F64:
+		{
+			char* end = nullptr;
+			errno = 0;
+			const double value = std::strtod(valueText.c_str(), &end);
+
+			if (valueText.empty() || end != valueText.c_str() + valueText.size() || errno == ERANGE)
+			{
+				*problem = label + "'" + valueText + "' is not a number";
+
+				return false;
+			}
+
+			if (!checkRange(value))
 			{
 				return false;
 			}
 
-			return bits >= 64 || magnitude < (1ull << bits);
-		}
-
-		bool StoreInteger(void* address, u32 size, long long value)
-		{
-			switch (size)
+			if (type.m_Type == TypeCode::F32)
 			{
-			case 1:
-			{
-				const i8 stored = static_cast<i8>(value);
-				std::memcpy(address, &stored, sizeof stored);
-
-				return true;
-			}
-			case 2:
-			{
-				const i16 stored = static_cast<i16>(value);
-				std::memcpy(address, &stored, sizeof stored);
-
-				return true;
-			}
-			case 4:
-			{
-				const i32 stored = static_cast<i32>(value);
-				std::memcpy(address, &stored, sizeof stored);
-
-				return true;
-			}
-			case 8:
-			{
-				const i64 stored = static_cast<i64>(value);
-				std::memcpy(address, &stored, sizeof stored);
-
-				return true;
-			}
-			default: return false;
-			}
-		}
-
-		// Converts `text` and writes it into the field. On failure writes a one-line reason to `problem`.
-		bool SetFieldFromText(const FoundField& found, std::string_view text, std::string* problem)
-		{
-			const FieldInfo& field = *found.m_Field;
-			const TypeInfo& type = *field.m_Type;
-			const std::string valueText(text); // NUL-terminated for strtod / strtoll
-			const std::string label = std::string("value for ") + field.m_Name + ": ";
-			double minimum = 0.0;
-			double maximum = 0.0;
-			const bool hasMinimum = AttributeNumber(field, "min", &minimum);
-			const bool hasMaximum = AttributeNumber(field, "max", &maximum);
-			auto checkRange = [&](double value) -> bool
-			{
-				// Written as "not inside" so that NaN, which compares false with everything, is outside every range.
-				if ((hasMinimum && !(value >= minimum)) || (hasMaximum && !(value <= maximum)))
-				{
-					*problem = label + "'" + valueText + "' is outside [" +
-						(hasMinimum ? std::to_string(minimum) : std::string("-inf")) + ", " +
-						(hasMaximum ? std::to_string(maximum) : std::string("inf")) + "]";
-
-					return false;
-				}
-
-				return true;
-			};
-
-			switch (type.m_Type)
-			{
-			case TypeCode::BOOL:
-			{
-				bool flag = false;
-
-				if (!ParseBool(text, &flag))
-				{
-					*problem = label + "'" + valueText + "' is not true or false";
-
-					return false;
-				}
-
-				const u8 stored = flag ? 1 : 0;
-				std::memcpy(found.m_Address, &stored, sizeof stored);
-
-				return true;
-			}
-			case TypeCode::F32:
-			case TypeCode::F64:
-			{
-				char* end = nullptr;
-				errno = 0;
-				const double value = std::strtod(valueText.c_str(), &end);
-
-				if (valueText.empty() || end != valueText.c_str() + valueText.size() ||
-					errno == ERANGE)
-				{
-					*problem = label + "'" + valueText + "' is not a number";
-
-					return false;
-				}
-
-				if (!checkRange(value))
-				{
-					return false;
-				}
-
-				if (type.m_Type == TypeCode::F32)
-				{
-					if (!DoesNumberFitF32(value))
-					{
-						*problem = label + "'" + valueText + "' does not fit " + type.m_Name;
-
-						return false;
-					}
-
-					const f32 stored = static_cast<f32>(value);
-					std::memcpy(found.m_Address, &stored, sizeof stored);
-				}
-				else
-				{
-					std::memcpy(found.m_Address, &value, sizeof value);
-				}
-
-				return true;
-			}
-			case TypeCode::STRING:
-			{
-				*static_cast<std::string*>(found.m_Address) = valueText;
-
-				return true;
-			}
-			case TypeCode::ENUM:
-			{
-				for (u32 i = 0; i < type.m_EnumValueCount; ++i)
-				{
-					if (EqualsIgnoreCase(type.m_EnumValues[i].m_Name, text) ||
-						EqualsIgnoreCase
-						(
-							FlagNameOfField(std::string("m_") + type.m_EnumValues[i].m_Name),
-							text
-						))
-					{
-						WriteEnum(found.m_Address, type, type.m_EnumValues[i].m_Value);
-
-						return true;
-					}
-				}
-
-				char* end = nullptr;
-				const long long number = std::strtoll(valueText.c_str(), &end, 10);
-
-				if (!valueText.empty() && end == valueText.c_str() + valueText.size() &&
-					FindEnumValue(type, static_cast<i64>(number)))
-				{
-					WriteEnum(found.m_Address, type, static_cast<i64>(number));
-
-					return true;
-				}
-
-				*problem = label + "'" + valueText + "' is not a value of " + type.m_Name;
-
-				return false;
-			}
-			default: break;
-			}
-
-			if (IsIntegerType(type.m_Type))
-			{
-				const bool isNegative = !valueText.empty() && valueText[0] == '-';
-				const bool hasSign = isNegative || (!valueText.empty() && valueText[0] == '+');
-				const char* digits = valueText.c_str() + (hasSign ? 1 : 0);
-				// strtoull skips spaces and takes a second sign, which turns " -1" into the largest u64: digits only.
-				const bool startsWithDigit = *digits >= '0' && *digits <= '9';
-				char* end = nullptr;
-				errno = 0;
-				const unsigned long long magnitude = std::strtoull(digits, &end, 10);
-
-				if (!startsWithDigit || end != valueText.c_str() + valueText.size() ||
-					errno == ERANGE)
-				{
-					*problem = label + "'" + valueText + "' is not an integer";
-
-					return false;
-				}
-
-				if (!FitsInteger(type.m_Type, type.m_Size, isNegative, magnitude))
+				if (!DoesNumberFitF32(value))
 				{
 					*problem = label + "'" + valueText + "' does not fit " + type.m_Name;
 
 					return false;
 				}
 
-				const double asDouble =
-					isNegative ? -static_cast<double>(magnitude) : static_cast<double>(magnitude);
-
-				if (!checkRange(asDouble))
-				{
-					return false;
-				}
-
-				// Unsigned 64-bit values above the signed range keep their bit pattern. Negated while unsigned: the
-				// smallest i64 has no positive counterpart.
-				const long long stored =
-					static_cast<long long>(isNegative ? 0ull - magnitude : magnitude);
-
-				return StoreInteger(found.m_Address, type.m_Size, stored);
+				const f32 stored = static_cast<f32>(value);
+				std::memcpy(found.m_Address, &stored, sizeof stored);
+			}
+			else
+			{
+				std::memcpy(found.m_Address, &value, sizeof value);
 			}
 
-			*problem = label + "unsupported type " + type.m_Name;
+			return true;
+		}
+		case TypeCode::STRING:
+		{
+			*static_cast<std::string*>(found.m_Address) = valueText;
+
+			return true;
+		}
+		case TypeCode::ENUM:
+		{
+			for (u32 i = 0; i < type.m_EnumValueCount; ++i)
+			{
+				if (EqualsIgnoreCase(type.m_EnumValues[i].m_Name, text) ||
+					EqualsIgnoreCase
+					(
+						FlagNameOfField(std::string("m_") + type.m_EnumValues[i].m_Name),
+						text
+					))
+				{
+					WriteEnum(found.m_Address, type, type.m_EnumValues[i].m_Value);
+
+					return true;
+				}
+			}
+
+			char* end = nullptr;
+			const long long number = std::strtoll(valueText.c_str(), &end, 10);
+
+			if (!valueText.empty() && end == valueText.c_str() + valueText.size() &&
+				FindEnumValue(type, static_cast<i64>(number)))
+			{
+				WriteEnum(found.m_Address, type, static_cast<i64>(number));
+
+				return true;
+			}
+
+			*problem = label + "'" + valueText + "' is not a value of " + type.m_Name;
 
 			return false;
 		}
-
-		void AppendHelp(const TypeInfo& type, const std::string& path, std::string& out)
-		{
-			for (const FieldInfo& field : Fields(type))
-			{
-				if (!IsSettable(field))
-				{
-					continue;
-				}
-
-				const std::string name = path + "." + FlagNameOfField(field.m_Name);
-
-				if (field.m_Type->m_Type == TypeCode::STRUCT)
-				{
-					AppendHelp(*field.m_Type, name, out);
-					continue;
-				}
-
-				out += "  --" + name + "=<" + field.m_Type->m_Name + ">";
-				double minimum = 0.0;
-				double maximum = 0.0;
-				const bool hasMinimum = AttributeNumber(field, "min", &minimum);
-				const bool hasMaximum = AttributeNumber(field, "max", &maximum);
-
-				if (hasMinimum || hasMaximum)
-				{
-					out += "  [" + (hasMinimum ? std::to_string(minimum) : std::string("-inf")) +
-						" .. " + (hasMaximum ? std::to_string(maximum) : std::string("inf")) + "]";
-				}
-
-				const Attribute* tooltip =
-					FindAttribute(field.m_Attributes, field.m_AttributeCount, "tooltip");
-
-				if (tooltip != nullptr && tooltip->m_Value[0] != '\0')
-				{
-					out += "  ";
-					out += tooltip->m_Value;
-				}
-
-				out += '\n';
-			}
+		default: break;
 		}
-	} // namespace
 
+		if (IsFlagIntegerType(type.m_Type))
+		{
+			const bool isNegative = !valueText.empty() && valueText[0] == '-';
+			const bool hasSign = isNegative || (!valueText.empty() && valueText[0] == '+');
+			const char* digits = valueText.c_str() + (hasSign ? 1 : 0);
+			// strtoull skips spaces and takes a second sign, which turns " -1" into the largest u64: digits only.
+			const bool startsWithDigit = *digits >= '0' && *digits <= '9';
+			char* end = nullptr;
+			errno = 0;
+			const unsigned long long magnitude = std::strtoull(digits, &end, 10);
+
+			if (!startsWithDigit || end != valueText.c_str() + valueText.size() || errno == ERANGE)
+			{
+				*problem = label + "'" + valueText + "' is not an integer";
+
+				return false;
+			}
+
+			if (!FitsInteger(type.m_Type, type.m_Size, isNegative, magnitude))
+			{
+				*problem = label + "'" + valueText + "' does not fit " + type.m_Name;
+
+				return false;
+			}
+
+			const double asDouble =
+				isNegative ? -static_cast<double>(magnitude) : static_cast<double>(magnitude);
+
+			if (!checkRange(asDouble))
+			{
+				return false;
+			}
+
+			// Unsigned 64-bit values above the signed range keep their bit pattern. Negated while unsigned: the
+			// smallest i64 has no positive counterpart.
+			const long long stored =
+				static_cast<long long>(isNegative ? 0ull - magnitude : magnitude);
+
+			return StoreInteger(found.m_Address, type.m_Size, stored);
+		}
+
+		*problem = label + "unsupported type " + type.m_Name;
+
+		return false;
+	}
+
+	void AppendHelp(const TypeInfo& type, const std::string& path, std::string& out)
+	{
+		for (const FieldInfo& field : Fields(type))
+		{
+			if (!IsSettable(field))
+			{
+				continue;
+			}
+
+			const std::string name = path + "." + FlagNameOfField(field.m_Name);
+
+			if (field.m_Type->m_Type == TypeCode::STRUCT)
+			{
+				AppendHelp(*field.m_Type, name, out);
+				continue;
+			}
+
+			out += "  --" + name + "=<" + field.m_Type->m_Name + ">";
+			double minimum = 0.0;
+			double maximum = 0.0;
+			const bool hasMinimum = AttributeNumber(field, "min", &minimum);
+			const bool hasMaximum = AttributeNumber(field, "max", &maximum);
+
+			if (hasMinimum || hasMaximum)
+			{
+				out += "  [" + (hasMinimum ? std::to_string(minimum) : std::string("-inf")) +
+					" .. " + (hasMaximum ? std::to_string(maximum) : std::string("inf")) + "]";
+			}
+
+			const Attribute* tooltip =
+				FindAttribute(field.m_Attributes, field.m_AttributeCount, "tooltip");
+
+			if (tooltip != nullptr && tooltip->m_Value[0] != '\0')
+			{
+				out += "  ";
+				out += tooltip->m_Value;
+			}
+
+			out += '\n';
+		}
+	}
+} // namespace
+
+namespace reflect
+{
 	std::string FlagNameOfField(std::string_view fieldName)
 	{
 		if (fieldName.substr(0, 2) == "m_")

@@ -4,54 +4,58 @@
 
 #include <string>
 
+namespace
+{
+	using scene::LocalTransformComponent;
+	using scene::ModelBinding;
+	using scene::RepairRotation;
+
+	LocalTransformComponent LocalFromNode(const render::ModelNode& node)
+	{
+		LocalTransformComponent local;
+
+		for (u32 i = 0; i < 3; ++i)
+		{
+			local.m_Position[i] = node.m_Translation[i];
+			local.m_Scale[i] = node.m_Scale[i];
+		}
+
+		for (u32 i = 0; i < 4; ++i)
+		{
+			local.m_Rotation[i] = node.m_Rotation[i];
+		}
+
+		RepairRotation(local.m_Rotation);
+
+		return local;
+	}
+
+	LocalTransformComponent LocalFromAffine(const core::Affine& matrix)
+	{
+		LocalTransformComponent local;
+		render::DecomposeAffine(matrix, local.m_Position, local.m_Rotation, local.m_Scale);
+
+		return local;
+	}
+
+	render::MaterialHandle MaterialOf(
+		const ModelBinding& binding,
+		const render::ModelInstance& instance
+	)
+	{
+		const render::ModelAsset& model = *binding.m_Model;
+		const u32 index = instance.m_Material != render::NO_INDEX
+			? instance.m_Material
+			: model.m_Primitives[instance.m_Primitive].m_Material;
+
+		return index != render::NO_INDEX && index < binding.m_Materials.size()
+			? binding.m_Materials[index]
+			: binding.m_DefaultMaterial;
+	}
+}  // namespace
+
 namespace scene
 {
-	namespace
-	{
-		LocalTransformComponent LocalFromNode(const render::ModelNode& node)
-		{
-			LocalTransformComponent local;
-
-			for (u32 i = 0; i < 3; ++i)
-			{
-				local.m_Position[i] = node.m_Translation[i];
-				local.m_Scale[i] = node.m_Scale[i];
-			}
-
-			for (u32 i = 0; i < 4; ++i)
-			{
-				local.m_Rotation[i] = node.m_Rotation[i];
-			}
-
-			RepairRotation(local.m_Rotation);
-
-			return local;
-		}
-
-		LocalTransformComponent LocalFromAffine(const core::Affine& matrix)
-		{
-			LocalTransformComponent local;
-			render::DecomposeAffine(matrix, local.m_Position, local.m_Rotation, local.m_Scale);
-
-			return local;
-		}
-
-		render::MaterialHandle MaterialOf(
-			const ModelBinding& binding,
-			const render::ModelInstance& instance
-		)
-		{
-			const render::ModelAsset& model = *binding.m_Model;
-			const u32 index = instance.m_Material != render::NO_INDEX
-				? instance.m_Material
-				: model.m_Primitives[instance.m_Primitive].m_Material;
-
-			return index != render::NO_INDEX && index < binding.m_Materials.size()
-				? binding.m_Materials[index]
-				: binding.m_DefaultMaterial;
-		}
-	}  // namespace
-
 	u32 FillSceneFromModel(
 		SceneTables& scene,
 		const render::ModelAsset& model,

@@ -15,13 +15,19 @@
 #include "Material/HlslBackend.h"
 #include "Profile/Profile.h"
 
-namespace render
+namespace
 {
-	namespace
-	{
-		// Appended to the generated material HLSL. Uses MaterialInputs / MaterialSurface / EvaluateMaterial from it. Both stages of
-		// the lit pass and the dump pass live in one text; DXC compiles one entry point at a time and drops what it does not use.
-		const char* const MATERIAL_WRAPPER_HLSL = R"(
+	using render::Device;
+	using render::MaterialCompilePart;
+	using render::MaterialPipelines;
+	using render::MAX_MATERIAL_COMPILE_PARTS;
+	using render::ShaderHandle;
+	using render::ShaderStage;
+	using render::SURFACE_DUMP_MODE_COUNT;
+
+	// Appended to the generated material HLSL. Uses MaterialInputs / MaterialSurface / EvaluateMaterial from it. Both stages of
+	// the lit pass and the dump pass live in one text; DXC compiles one entry point at a time and drops what it does not use.
+	const char* const MATERIAL_WRAPPER_HLSL = R"(
 // ---------------------------------------------------------------- renderer wrapper (Source/Render/MaterialProgram.cpp)
 struct InstanceGpu
 {
@@ -162,9 +168,9 @@ float4 DumpPS(DumpVaryings v) : SV_Target0
 }
 )";
 
-		// Declared ahead of the generated text so that it can call prism_texture(slot, uv).
-		const char* const TEXTURE_DECLARATIONS_HLSL =
-			R"(// ---- texture slots (Source/Render/MaterialProgram.cpp): set 2, Texture2D + sampler pairs
+	// Declared ahead of the generated text so that it can call prism_texture(slot, uv).
+	const char* const TEXTURE_DECLARATIONS_HLSL =
+		R"(// ---- texture slots (Source/Render/MaterialProgram.cpp): set 2, Texture2D + sampler pairs
 [[vk::combinedImageSampler]] Texture2D g_Texture0 : register(t0, space2);
 [[vk::combinedImageSampler]] SamplerState g_Sampler0 : register(s0, space2);
 [[vk::combinedImageSampler]] Texture2D g_Texture1 : register(t1, space2);
@@ -184,119 +190,121 @@ float4 prism_texture(uint slot, float2 uv)
 
 )";
 
-		constexpr u32 PART_LIT_VERTEX = 0;
-		constexpr u32 PART_LIT_PIXEL = 1;
-		constexpr u32 PART_DUMP_VERTEX = 2;
-		constexpr u32 PART_DUMP_PIXEL = 3;
-		constexpr u32 PART_COUNT = 4;
-		constexpr u32 FLOATS_PER_SLOT = 4;
-		constexpr u32 DUMP_CHANNELS = 4;
+	constexpr u32 PART_LIT_VERTEX = 0;
+	constexpr u32 PART_LIT_PIXEL = 1;
+	constexpr u32 PART_DUMP_VERTEX = 2;
+	constexpr u32 PART_DUMP_PIXEL = 3;
+	constexpr u32 PART_COUNT = 4;
+	constexpr u32 FLOATS_PER_SLOT = 4;
+	constexpr u32 DUMP_CHANNELS = 4;
 
-		constexpr MaterialCompilePart PARTS[PART_COUNT] =
+	constexpr MaterialCompilePart PARTS[PART_COUNT] =
+	{
+		{ .m_EntryPoint = "VSLit", .m_Profile = "vs_6_0" },
+		{ .m_EntryPoint = "MaterialPS", .m_Profile = "ps_6_0" },
+		{ .m_EntryPoint = "VSDump", .m_Profile = "vs_6_0" },
+		{ .m_EntryPoint = "DumpPS", .m_Profile = "ps_6_0" },
+	};
+	static_assert(PART_COUNT <= MAX_MATERIAL_COMPILE_PARTS);
+
+	material::ShaderTarget TargetFor(const Device& device)
+	{
+		return std::strcmp(device.m_Capabilities.m_Driver, "vulkan") == 0
+			? material::ShaderTarget::SPIRV
+			: material::ShaderTarget::DXIL;
+	}
+
+	ShaderHandle MakeShader(
+		Device& device,
+		const std::vector<u8>& blob,
+		ShaderStage stage,
+		const char* name,
+		const char* entry,
+		u32 storage,
+		u32 uniforms,
+		u32 samplerCount
+	)
+	{
+		// The blob is already for this device's backend (TargetFor), so it goes into both slots; CreateShader picks one.
+		return CreateShader
+		(
+			device,
+			{ .m_DebugName = name,
+			  .m_Stage = stage,
+			  .m_EntryPoint = entry,
+			  .m_Spirv = blob.data(),
+			  .m_SpirvSize = static_cast<u32>(blob.size()),
+			  .m_Dxil = blob.data(),
+			  .m_DxilSize = static_cast<u32>(blob.size()),
+			  .m_StorageBufferCount = storage,
+			  .m_UniformBufferCount = uniforms,
+			  .m_SamplerCount = samplerCount }
+		);
+	}
+
+	void DestroyPipelines(Device& device, const MaterialPipelines& pipelines)
+	{
+		DestroyGraphicsPipeline(device, pipelines.m_LitPipeline);
+		DestroyGraphicsPipeline(device, pipelines.m_DumpPipeline);
+		DestroyShader(device, pipelines.m_LitVertexShader);
+		DestroyShader(device, pipelines.m_LitFragmentShader);
+		DestroyShader(device, pipelines.m_DumpVertexShader);
+		DestroyShader(device, pipelines.m_DumpFragmentShader);
+	}
+
+	// One slot of an editor parameter list (FLOATS_PER_SLOT floats per slot).
+	material::Vec4 SlotValue(const std::vector<f32>& params, size_t slot)
+	{
+		const f32* value = &params[slot * FLOATS_PER_SLOT];
+
+		return
 		{
-			{ .m_EntryPoint = "VSLit", .m_Profile = "vs_6_0" },
-			{ .m_EntryPoint = "MaterialPS", .m_Profile = "ps_6_0" },
-			{ .m_EntryPoint = "VSDump", .m_Profile = "vs_6_0" },
-			{ .m_EntryPoint = "DumpPS", .m_Profile = "ps_6_0" },
+			.x = value[0],
+			.y = value[1],
+			.z = value[2],
+			.w = value[3],
 		};
-		static_assert(PART_COUNT <= MAX_MATERIAL_COMPILE_PARTS);
+	}
 
-		material::ShaderTarget TargetFor(const Device& device)
+	// Writes the whole list into a block at that block's places; a list of another slot count belongs to another layout.
+	void WriteSlots(
+		std::vector<f32>& block,
+		const std::vector<material::ParameterPlace>& places,
+		const std::vector<f32>& params
+	)
+	{
+		if (params.size() / FLOATS_PER_SLOT != places.size())
 		{
-			return std::strcmp(device.m_Capabilities.m_Driver, "vulkan") == 0
-				? material::ShaderTarget::SPIRV
-				: material::ShaderTarget::DXIL;
+			return;
 		}
 
-		ShaderHandle MakeShader(
-			Device& device,
-			const std::vector<u8>& blob,
-			ShaderStage stage,
-			const char* name,
-			const char* entry,
-			u32 storage,
-			u32 uniforms,
-			u32 samplerCount
-		)
+		for (size_t slot = 0; slot < places.size(); ++slot)
 		{
-			// The blob is already for this device's backend (TargetFor), so it goes into both slots; CreateShader picks one.
-			return CreateShader
-			(
-				device,
-				{ .m_DebugName = name,
-				  .m_Stage = stage,
-				  .m_EntryPoint = entry,
-				  .m_Spirv = blob.data(),
-				  .m_SpirvSize = static_cast<u32>(blob.size()),
-				  .m_Dxil = blob.data(),
-				  .m_DxilSize = static_cast<u32>(blob.size()),
-				  .m_StorageBufferCount = storage,
-				  .m_UniformBufferCount = uniforms,
-				  .m_SamplerCount = samplerCount }
-			);
+			material::WriteParameter(block, places[slot], SlotValue(params, slot));
 		}
+	}
 
-		void DestroyPipelines(Device& device, const MaterialPipelines& pipelines)
+	// Copies the pixels of one dump mode into its interleaved slot of `channels` (pixel-major, then mode, then channel).
+	void StoreDumpModePixels(
+		std::vector<f32>& channels,
+		const f32* pixels,
+		size_t pixelCount,
+		u32 mode
+	)
+	{
+		for (size_t p = 0; p < pixelCount; ++p)
 		{
-			DestroyGraphicsPipeline(device, pipelines.m_LitPipeline);
-			DestroyGraphicsPipeline(device, pipelines.m_DumpPipeline);
-			DestroyShader(device, pipelines.m_LitVertexShader);
-			DestroyShader(device, pipelines.m_LitFragmentShader);
-			DestroyShader(device, pipelines.m_DumpVertexShader);
-			DestroyShader(device, pipelines.m_DumpFragmentShader);
-		}
-
-		// One slot of an editor parameter list (FLOATS_PER_SLOT floats per slot).
-		material::Vec4 SlotValue(const std::vector<f32>& params, size_t slot)
-		{
-			const f32* value = &params[slot * FLOATS_PER_SLOT];
-
-			return
+			for (u32 c = 0; c < DUMP_CHANNELS; ++c)
 			{
-				.x = value[0],
-				.y = value[1],
-				.z = value[2],
-				.w = value[3],
-			};
-		}
-
-		// Writes the whole list into a block at that block's places; a list of another slot count belongs to another layout.
-		void WriteSlots(
-			std::vector<f32>& block,
-			const std::vector<material::ParameterPlace>& places,
-			const std::vector<f32>& params
-		)
-		{
-			if (params.size() / FLOATS_PER_SLOT != places.size())
-			{
-				return;
-			}
-
-			for (size_t slot = 0; slot < places.size(); ++slot)
-			{
-				material::WriteParameter(block, places[slot], SlotValue(params, slot));
+				channels[(p * SURFACE_DUMP_MODE_COUNT + mode) * DUMP_CHANNELS + c] =
+					pixels[p * DUMP_CHANNELS + c];
 			}
 		}
+	}
+} // namespace
 
-		// Copies the pixels of one dump mode into its interleaved slot of `channels` (pixel-major, then mode, then channel).
-		void StoreDumpModePixels(
-			std::vector<f32>& channels,
-			const f32* pixels,
-			size_t pixelCount,
-			u32 mode
-		)
-		{
-			for (size_t p = 0; p < pixelCount; ++p)
-			{
-				for (u32 c = 0; c < DUMP_CHANNELS; ++c)
-				{
-					channels[(p * SURFACE_DUMP_MODE_COUNT + mode) * DUMP_CHANNELS + c] =
-						pixels[p * DUMP_CHANNELS + c];
-				}
-			}
-		}
-	} // namespace
-
+namespace render
+{
 	const char* MaterialTextureDeclarations()
 	{
 		return TEXTURE_DECLARATIONS_HLSL;
