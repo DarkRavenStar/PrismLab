@@ -45,8 +45,8 @@ namespace
 TEST_CASE("StringPoolInternsEqualTextOnce")
 {
 	StringPool pool = CreateStringPool(4096, HeapAllocator());
-	const StringID alphaId = InternString(pool, "alpha");
-	const StringID betaId = InternString(pool, "beta");
+	const StringPoolID alphaId = InternString(pool, "alpha");
+	const StringPoolID betaId = InternString(pool, "beta");
 	CHECK((alphaId.m_Value != 0 && alphaId != betaId));
 	CHECK(InternString(pool, "alpha") == alphaId);
 	CHECK(GetStringView(pool, betaId) == "beta");
@@ -60,7 +60,7 @@ TEST_CASE("StringPoolInternsEqualTextOnce")
 TEST_CASE("StringPoolEmptyString")
 {
 	StringPool pool = CreateStringPool(4096, HeapAllocator());
-	const StringID emptyId = InternString(pool, "");
+	const StringPoolID emptyId = InternString(pool, "");
 	CHECK(emptyId.m_Value == 0);
 	CHECK(GetStringView(pool, emptyId).empty());
 	DestroyStringPool(pool);
@@ -70,7 +70,7 @@ TEST_CASE("StringPoolGrowsAndKeepsIds")
 {
 	StringPool pool = CreateStringPool(16, HeapAllocator());
 	constexpr int STRING_COUNT = 2000;
-	std::vector<StringID> ids;
+	std::vector<StringPoolID> ids;
 
 	for (int i = 0; i < STRING_COUNT; ++i)
 	{
@@ -94,13 +94,13 @@ TEST_CASE("StringPoolInternsTextWithEmbeddedNulOnce")
 {
 	StringPool pool = CreateStringPool(4096, HeapAllocator());
 	const std::string_view text("a\0b", 3);
-	const StringID first = InternString(pool, text);
-	const StringID second = InternString(pool, text);
+	const StringPoolID first = InternString(pool, text);
+	const StringPoolID second = InternString(pool, text);
 	CHECK(first == second);
 	CHECK(pool.m_StringCount == 1);
 	CHECK(GetStringView(pool, first) == text);
 	// "a" is a prefix of "a\0b" up to the NUL: it must stay a different string.
-	const StringID prefix = InternString(pool, "a");
+	const StringPoolID prefix = InternString(pool, "a");
 	CHECK(prefix != first);
 	CHECK(GetStringView(pool, prefix) == "a");
 	DestroyStringPool(pool);
@@ -111,9 +111,9 @@ TEST_CASE("StringPoolInternsAViewOfItsOwnTextWhileGrowing")
 	StringPool pool =
 		CreateStringPool(16, Allocator{ .m_Context = nullptr, .m_Functions = &MOVING_FUNCTIONS });
 
-	const StringID whole = InternString(pool, "abcdefghij"); // fills the 16 bytes exactly
+	const StringPoolID whole = InternString(pool, "abcdefghij"); // fills the 16 bytes exactly
 	REQUIRE(pool.m_UsedCharacterCount == pool.m_CharacterCapacity);
-	const StringID tail = InternString(pool, GetStringView(pool, whole).substr(1));
+	const StringPoolID tail = InternString(pool, GetStringView(pool, whole).substr(1));
 	CHECK(GetStringView(pool, tail) == "bcdefghij");
 	CHECK(GetStringView(pool, whole) == "abcdefghij");
 	CHECK(FindString(pool, "bcdefghij") == tail);
@@ -128,8 +128,8 @@ TEST_CASE("StringPoolRefusesTextTooLongForItsOffsets")
 		char dummy = 'x';
 		// Never read: the size check comes before hashing. Offsets are 32 bits, so 4 GiB cannot be stored.
 		const std::string_view tooLong(&dummy, static_cast<size_t>(0x100000000ull));
-		CHECK(InternString(pool, tooLong) == StringID{});
-		CHECK(FindString(pool, tooLong) == StringID{});
+		CHECK(InternString(pool, tooLong) == StringPoolID{});
+		CHECK(FindString(pool, tooLong) == StringPoolID{});
 		CHECK(pool.m_StringCount == 0);
 		DestroyStringPool(pool);
 	}
