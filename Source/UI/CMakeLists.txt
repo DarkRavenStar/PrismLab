@@ -52,7 +52,7 @@ if(ENGINE_BUILD_TESTS)
 endif()
 
 if(ENGINE_BUILD_UI)
-    add_library(engine_ui STATIC Color.cpp Theme.cpp CanvasMath.cpp Canvas.cpp CanvasDraw.cpp MsdfCanvasText.cpp Inspector.cpp Tooltip.cpp ValueDrag.cpp)
+    add_library(engine_ui STATIC Color.cpp Theme.cpp CanvasMath.cpp Canvas.cpp CanvasDraw.cpp MSDFCanvasText.cpp RectOverlapGrid.cpp Inspector.cpp Tooltip.cpp ValueDrag.cpp)
     add_library(engine::ui ALIAS engine_ui)
     target_include_directories(engine_ui PUBLIC ..)
     target_compile_features(engine_ui PUBLIC cxx_std_20)
@@ -64,7 +64,7 @@ if(ENGINE_BUILD_UI)
 
     if(ENGINE_BUILD_TESTS)
         engine_add_tests(engine_ui_tests LIBS engine::ui SOURCES Tests/CanvasMathTests.cpp Tests/CanvasLogicTests.cpp
-            Tests/CanvasInteractionTests.cpp)
+            Tests/CanvasInteractionTests.cpp Tests/RectOverlapGridTests.cpp)
         target_sources(engine_ui_tests PRIVATE Tests/UIReflectionTests.cpp)
         # Its own executable because it replaces the global operator new: an inspector frame without an edit allocates nothing.
         if(NOT "thread" IN_LIST PRISMLAB_SANITIZE)  # ThreadSanitizer's runtime defines operator new itself

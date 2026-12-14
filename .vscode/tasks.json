@@ -93,6 +93,21 @@
             "problemMatcher": []
         },
         {
+            "label": "msvc: build (release)",
+            "type": "shell",
+            "command": "python -IB Tools/toolchains.py run msvc -- cmake --build --preset msvc-release",
+            "problemMatcher": [
+                "$msCompile"
+            ]
+        },
+        {
+            "label": "msvc: test (release)",
+            "type": "shell",
+            "command": "python -IB Tools/toolchains.py run msvc -- ctest --preset msvc-release --output-on-failure",
+            "dependsOn": "msvc: build (release)",
+            "problemMatcher": []
+        },
+        {
             "label": "prismlab: check (window)",
             "type": "shell",
             "command": "python -IB Tools/check.py",
@@ -108,7 +123,13 @@
         {
             "label": "prismlab: format active file",
             "type": "shell",
-            "command": "python -IB Tools/format.py --file ${file}",
+            "command": "python -IB Tools/format.py --file \"${file}\"",
+            "problemMatcher": []
+        },
+        {
+            "label": "prismlab: format all (check)",
+            "type": "shell",
+            "command": "python -IB Tools/format.py --all --check",
             "problemMatcher": []
         },
         {

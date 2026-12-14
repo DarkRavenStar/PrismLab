@@ -8,7 +8,7 @@
 // with the same atlas. Corners stay sharp because the three channels see different parts of the outline.
 //
 // Host-free: no Dear ImGui and no GPU here. The GPU shader is Source/Render/Shaders/MsdfText.hlsl; ShadeMsdfPixel below is the
-// same math in C++ (the tests compare the two). The Dear ImGui adapter is UI/MsdfCanvasText.h.
+// same math in C++ (the tests compare the two). The Dear ImGui adapter is UI/MSDFCanvasText.h.
 //
 // Usage:
 //   ui::MsdfAtlas atlas;

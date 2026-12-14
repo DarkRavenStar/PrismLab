@@ -1,0 +1,113 @@
+// Zed tasks (Zed: task: spawn). Same commands as .vscode/tasks.json; run from the worktree root. See Docs/CI.md.
+// The MSVC tasks go through Tools/toolchains.py, which finds Visual Studio (vswhere) and runs the command in its environment,
+// so nothing machine specific lives here. Configure once first: python -IB Tools/toolchains.py run msvc -- cmake --preset msvc
+[
+    {
+        "label": "prismlab: configure (msvc)",
+        "command": "python",
+        "args": [
+            "-IB",
+            "Tools/toolchains.py",
+            "run",
+            "msvc",
+            "--",
+            "cmake",
+            "--preset",
+            "msvc"
+        ],
+        "cwd": "$ZED_WORKTREE_ROOT",
+        "use_new_terminal": false,
+        "allow_concurrent_runs": false,
+        "reveal": "always"
+    },
+    {
+        "label": "prismlab: build (msvc-release)",
+        "command": "python",
+        "args": [
+            "-IB",
+            "Tools/toolchains.py",
+            "run",
+            "msvc",
+            "--",
+            "cmake",
+            "--build",
+            "--preset",
+            "msvc-release"
+        ],
+        "cwd": "$ZED_WORKTREE_ROOT",
+        "use_new_terminal": false,
+        "allow_concurrent_runs": false,
+        "reveal": "always"
+    },
+    {
+        "label": "prismlab: run tests (msvc-release)",
+        "command": "python",
+        "args": [
+            "-IB",
+            "Tools/toolchains.py",
+            "run",
+            "msvc",
+            "--",
+            "ctest",
+            "--preset",
+            "msvc-release",
+            "--output-on-failure"
+        ],
+        "cwd": "$ZED_WORKTREE_ROOT",
+        "use_new_terminal": false,
+        "allow_concurrent_runs": false,
+        "reveal": "always"
+    },
+    {
+        "label": "prismlab: lint",
+        "command": "python",
+        "args": [
+            "-IB",
+            "Tools/lint.py"
+        ],
+        "cwd": "$ZED_WORKTREE_ROOT",
+        "use_new_terminal": false,
+        "allow_concurrent_runs": false,
+        "reveal": "always"
+    },
+    {
+        "label": "prismlab: format current file",
+        "command": "python",
+        "args": [
+            "-IB",
+            "Tools/format.py",
+            "--file",
+            "$ZED_FILE"
+        ],
+        "cwd": "$ZED_WORKTREE_ROOT",
+        "use_new_terminal": false,
+        "allow_concurrent_runs": true,
+        "reveal": "no_focus"
+    },
+    {
+        "label": "prismlab: format all (check)",
+        "command": "python",
+        "args": [
+            "-IB",
+            "Tools/format.py",
+            "--all",
+            "--check"
+        ],
+        "cwd": "$ZED_WORKTREE_ROOT",
+        "use_new_terminal": false,
+        "allow_concurrent_runs": false,
+        "reveal": "always"
+    },
+    {
+        "label": "prismlab: generate compile_commands.json",
+        "command": "python",
+        "args": [
+            "-IB",
+            "Tools/gen_compile_commands.py"
+        ],
+        "cwd": "$ZED_WORKTREE_ROOT",
+        "use_new_terminal": false,
+        "allow_concurrent_runs": false,
+        "reveal": "no_focus"
+    }
+]

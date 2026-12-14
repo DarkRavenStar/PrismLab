@@ -43,9 +43,9 @@
 #include "Editor/EditorGpu.h"
 #include "Editor/EditorHostSupport.h"
 #include "Editor/FrameSequence.h"
+#include "Editor/MSDFTextHost.h"
 #include "Editor/MaterialXFile.h"
 #include "Editor/ModelViewerGpu.h"
-#include "Editor/MsdfTextHost.h"
 #include "Editor/RendererChoice.h"
 #include "Editor/Screenshot.h"
 #include "Editor/SelfTest.h"
@@ -382,7 +382,7 @@ namespace
 	struct EditorApplication
 	{
 		ui::Context m_Ui; // fonts and canvas text backends
-		editor::MsdfTextHost m_MsdfText;
+		editor::MSDFTextHost m_MsdfText;
 		editor::Workspace m_Workspace;
 		// the one GPU device and shader service of the three below, created on first use
 		editor::EditorGpu m_EditorGpu;
@@ -473,6 +473,9 @@ namespace
 		std::vector<float> m_CanvasMillis;
 		std::vector<float> m_FrameMillis;
 		u32 m_VisibleNodeCount = 0;
+		// Dear ImGui draw commands (ImDrawCmd, callbacks included) of the last reported frame: the whole UI and the canvas alone.
+		u32 m_UiDrawCommandCount = 0;
+		u32 m_CanvasDrawCommandCount = 0;
 		u64 m_PreviousMicros = 0;
 		f32 m_FrameIntervalMillis = 0.0f; // start of the previous frame to the start of this one
 		// The renderers' picture counts the Performance panel last counted: a renderer's numbers count once per new picture.
@@ -934,7 +937,7 @@ namespace
 
 		EditorApplication& application = *host.m_Application;
 		const BundledFonts& fonts = *host.m_Fonts;
-		editor::MsdfTextHost& msdfText = application.m_MsdfText;
+		editor::MSDFTextHost& msdfText = application.m_MsdfText;
 		// The glyph atlases are built on the application's one job system.
 		const editor::MsdfFontBytes msdfFonts[editor::MSDF_FONT_COUNT] =
 		{
@@ -2350,6 +2353,17 @@ namespace
 			loop.m_CanvasMillis.push_back(workspace.m_Canvas.m_Stats.m_CpuMilliseconds);
 			loop.m_FrameMillis.push_back(cpuMillis);
 			loop.m_VisibleNodeCount = workspace.m_Canvas.m_Stats.m_VisibleNodeCount;
+			loop.m_CanvasDrawCommandCount = workspace.m_Canvas.m_Stats.m_DrawCommandCount;
+			loop.m_UiDrawCommandCount = 0;
+
+			if (const ImDrawData* drawData = ImGui::GetDrawData();
+				drawData != nullptr && drawData->Valid)
+			{
+				for (const ImDrawList* list : drawData->CmdLists)
+				{
+					loop.m_UiDrawCommandCount += static_cast<u32>(list->CmdBuffer.Size);
+				}
+			}
 		}
 
 		SaveTargetScreenshot(host, loop);
@@ -2438,6 +2452,13 @@ namespace
 			"  whole ImGui frame cpu ms (no SDL render): median %.3f  p95 %.3f\n",
 			static_cast<double>(Percentile(loop.m_FrameMillis, 0.5f)),
 			static_cast<double>(Percentile(loop.m_FrameMillis, 0.95f))
+		);
+
+		std::printf
+		(
+			"  draw commands (last frame): whole ImGui %u  canvas %u\n",
+			loop.m_UiDrawCommandCount,
+			loop.m_CanvasDrawCommandCount
 		);
 	}
 

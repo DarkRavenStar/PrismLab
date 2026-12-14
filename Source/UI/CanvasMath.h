@@ -115,4 +115,8 @@ namespace ui
 
 	// Whether the curve, sampled with `segmentCount` straight pieces, runs through `rect`.
 	bool DoesBezierCrossRect(const Bezier& curve, const Rect& rect, u32 segmentCount);
+
+	// Bytes of the prefix of the NUL-terminated UTF-8 `text` that is at most `maxBytes` long and never ends inside a multibyte
+	// character (a cut in front of a continuation byte backs up to the character's first byte).
+	size_t UTF8PrefixLength(const char* text, size_t maxBytes);
 } // namespace ui

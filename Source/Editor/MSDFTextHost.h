@@ -1,4 +1,4 @@
-// Source/Editor/MsdfTextHost.h
+// Source/Editor/MSDFTextHost.h
 // Editor side of the crisp canvas text: builds the MSDF atlases of the bundled fonts, uploads them as SDL textures and gives the canvas
 // (ui::Fonts::m_MsdfRegular and its siblings) backends whose draw callbacks switch SDL's GPU renderer to the MSDF fragment shader
 // (Source/Render/Shaders/MsdfText.hlsl, entry PSMsdfTextSdl) through SDL_GPURenderState and back.
@@ -7,7 +7,7 @@
 
 #pragma once
 
-#include "UI/MsdfCanvasText.h"
+#include "UI/MSDFCanvasText.h"
 
 struct SDL_Renderer;
 struct SDL_Texture;
@@ -40,7 +40,7 @@ namespace editor
 		SDL_GPURenderState* m_State = nullptr;
 	};
 
-	struct MsdfTextHost
+	struct MSDFTextHost
 	{
 		MsdfHostFont m_Fonts[MSDF_FONT_COUNT];
 		SDL_GPUDevice* m_Device = nullptr;
@@ -53,15 +53,15 @@ namespace editor
 	// is not "gpu", the shader is missing or no font could be set up.
 	bool InitMsdfTextHost
 	(
-		MsdfTextHost& host,
+		MSDFTextHost& host,
 		SDL_Renderer* renderer,
 		const MsdfFontBytes (&fonts)[MSDF_FONT_COUNT],
 		const ui::TextStyle& style,
 		jobs::JobSystem* jobs
 	);
 
-	void ShutdownMsdfTextHost(MsdfTextHost& host);
+	void ShutdownMsdfTextHost(MSDFTextHost& host);
 
 	// The backend of font `index` (0 regular, 1 bold, 2 monospace), or nullptr when the host is not active.
-	const ui::MsdfTextBackend* MsdfBackend(const MsdfTextHost& host, u32 index);
+	const ui::MsdfTextBackend* MsdfBackend(const MSDFTextHost& host, u32 index);
 } // namespace editor

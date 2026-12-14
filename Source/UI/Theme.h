@@ -65,7 +65,7 @@ namespace ui
 		ImFont* m_Regular = nullptr;
 		ImFont* m_Bold = nullptr;
 		ImFont* m_Monospace = nullptr;
-		// Optional crisp-at-any-zoom text for the node canvas (UI/MsdfCanvasText.h): one backend per font above, set by the host when its
+		// Optional crisp-at-any-zoom text for the node canvas (UI/MSDFCanvasText.h): one backend per font above, set by the host when its
 		// renderer can run the MSDF shader. Null = the canvas draws that font with ImGui's bitmap glyphs.
 		const MsdfTextBackend* m_MsdfRegular = nullptr;
 		const MsdfTextBackend* m_MsdfBold = nullptr;
@@ -114,7 +114,7 @@ namespace ui
 
 	const Fonts& GetFonts(Context& context);
 
-	// Gives the canvas MSDF text backends (UI/MsdfCanvasText.h) for the regular, bold and monospace font; nullptr keeps ImGui's bitmap glyphs for that font.
+	// Gives the canvas MSDF text backends (UI/MSDFCanvasText.h) for the regular, bold and monospace font; nullptr keeps ImGui's bitmap glyphs for that font.
 	// current context
 	void SetMsdfText
 	(

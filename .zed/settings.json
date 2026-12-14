@@ -1,0 +1,72 @@
+// Zed project settings (overrides user settings in this folder). The language server is clangd, which reads .clangd and the
+// compile_commands.json at the repository root (run the task "prismlab: generate compile_commands.json"; no build/ folder needed).
+// Formatting: clangd applies .clang-format on save. The full pipeline (clang-format, then codeformat) is the task
+// "prismlab: format current file", because Tools/format.py edits files in place and has no stdin mode for Zed's external formatter.
+{
+    "lsp": {
+        "clangd": {
+            "binary": {
+                "path": "clangd",
+                "arguments": [
+                    "--compile-commands-dir=.",
+                    "--background-index",
+                    "--clang-tidy",
+                    "--header-insertion=never",
+                    "--completion-style=detailed",
+                    "--pch-storage=disk",
+                    "-j=8",
+                    "--query-driver=**"
+                ]
+            }
+        }
+    },
+    "languages": {
+        "C++": {
+            "language_servers": [
+                "clangd"
+            ],
+            "formatter": "language_server",
+            "format_on_save": "on",
+            "tab_size": 4,
+            "hard_tabs": true
+        },
+        "C": {
+            "language_servers": [
+                "clangd"
+            ],
+            "formatter": "language_server",
+            "format_on_save": "on",
+            "tab_size": 4,
+            "hard_tabs": true
+        },
+        "HLSL": {
+            "format_on_save": "off",
+            "tab_size": 4,
+            "hard_tabs": true
+        }
+    },
+    "file_types": {
+        "HLSL": [
+            "hlsl",
+            "hlsli"
+        ],
+        "C++": [
+            "h",
+            "hpp",
+            "inl"
+        ],
+        "XML": [
+            "mtlx"
+        ]
+    },
+    "auto_install_extensions": {
+        "hlsl": true
+    },
+    "file_scan_exclusions": [
+        "**/.git",
+        "**/build",
+        "**/ThirdParty",
+        "**/dist",
+        "**/node_modules"
+    ]
+}

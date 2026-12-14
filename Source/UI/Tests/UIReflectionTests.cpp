@@ -21,15 +21,15 @@ TEST_CASE("CanvasStatsAreReflectedAndPlotted")
 	REQUIRE(reflect::FinalizeRegistry(registry, &errors));
 	const reflect::TypeInfo* stats = reflect::FindType(registry, "ui::CanvasStats");
 	REQUIRE(stats != nullptr);
-	CHECK(stats->m_FieldCount == 5);
+	CHECK(stats->m_FieldCount == 6);
 	CHECK(reflect::FindType(registry, "ui::TextStyle") != nullptr);
-	// Two fields carry `plot`: they become profile series; the other three do not.
+	// Three fields carry `plot`: they become profile series; the other three do not.
 	reflect::PlotNames names;
 	ui::CanvasStats value;
 	value.m_VisibleNodeCount = 7;
 	value.m_CpuMilliseconds = 1.5f;
-	CHECK(reflect::PlotStats(names, *stats, &value) == 2);
-	CHECK(names.m_Names.size() == 2);
+	CHECK(reflect::PlotStats(names, *stats, &value) == 3);
+	CHECK(names.m_Names.size() == 3);
 }
 
 // A container field is not one value of its element type: it is shown as the list of its elements.

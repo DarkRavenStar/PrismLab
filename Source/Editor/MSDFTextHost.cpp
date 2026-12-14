@@ -1,7 +1,7 @@
-// Source/Editor/MsdfTextHost.cpp
-// See MsdfTextHost.h. SDL contract used here: the draw texture (our atlas) is bound at fragment sampler 0, SDL's vertex shader outputs
+// Source/Editor/MSDFTextHost.cpp
+// See MSDFTextHost.h. SDL contract used here: the draw texture (our atlas) is bound at fragment sampler 0, SDL's vertex shader outputs
 // COLOR0 and TEXCOORD0, and a render state's fragment uniform buffer at slot 0 reaches the shader.
-#include "MsdfTextHost.h"
+#include "MSDFTextHost.h"
 
 #include <cstdio>
 #include <cstring>
@@ -133,14 +133,14 @@ namespace editor
 	} // namespace
 
 	bool InitMsdfTextHost(
-		MsdfTextHost& host,
+		MSDFTextHost& host,
 		SDL_Renderer* renderer,
 		const MsdfFontBytes (&fonts)[MSDF_FONT_COUNT],
 		const ui::TextStyle& style,
 		jobs::JobSystem* jobs
 	)
 	{
-		host = MsdfTextHost{};
+		host = MSDFTextHost{};
 		const char* name = SDL_GetRendererName(renderer);
 
 		if (name == nullptr || std::strcmp(name, GPU_RENDERER_NAME) != 0)
@@ -230,7 +230,7 @@ namespace editor
 		return host.m_IsActive;
 	}
 
-	void ShutdownMsdfTextHost(MsdfTextHost& host)
+	void ShutdownMsdfTextHost(MSDFTextHost& host)
 	{
 		for (MsdfHostFont& font : host.m_Fonts)
 		{
@@ -246,7 +246,7 @@ namespace editor
 		host.m_IsActive = false;
 	}
 
-	const ui::MsdfTextBackend* MsdfBackend(const MsdfTextHost& host, u32 index)
+	const ui::MsdfTextBackend* MsdfBackend(const MSDFTextHost& host, u32 index)
 	{
 		if (!host.m_IsActive || index >= MSDF_FONT_COUNT ||
 			host.m_Fonts[index].m_Backend.m_BeginCallback == nullptr)

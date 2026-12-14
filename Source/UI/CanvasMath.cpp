@@ -260,4 +260,23 @@ namespace ui
 
 		return false;
 	}
+
+	size_t UTF8PrefixLength(const char* text, size_t maxBytes)
+	{
+		size_t length = 0;
+
+		while (length < maxBytes && text[length] != '\0')
+		{
+			++length;
+		}
+
+		// text[length] is the byte after the prefix: a continuation byte there means the cut splits a character
+		while (length > 0 && text[length] != '\0' &&
+			   (static_cast<unsigned char>(text[length]) & 0xc0) == 0x80)
+		{
+			--length;
+		}
+
+		return length;
+	}
 } // namespace ui

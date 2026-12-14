@@ -45,7 +45,7 @@ bool ok = ui::BuildMsdfAtlas(fontBytes, fontSize, ui::FontSettings{}, &jobSystem
 ### Draw it with Dear ImGui
 
 ```cpp
-#include <UI/MsdfCanvasText.h>
+#include <UI/MSDFCanvasText.h>
 #include <UI/Theme.h>
 
 ui::MsdfTextBackend backend;
@@ -63,7 +63,7 @@ The canvas uses the backend automatically when `ui::Fonts::m_MsdfRegular`, `m_Ms
 A font without a backend keeps Dear ImGui's bitmap glyphs.
 Sizes are Dear ImGui's: a font size is the height of one line, the number `ImDrawList::AddText` takes.
 
-The editor does this for SDL's GPU renderer: start it with `prismlab_editor --renderer gpu` (`Source/Editor/MsdfTextHost.cpp`).
+The editor does this for SDL's GPU renderer: start it with `prismlab_editor --renderer gpu` (`Source/Editor/MSDFTextHost.cpp`).
 The callbacks switch SDL to `PSMsdfTextSdl` of `Source/Render/Shaders/MsdfText.hlsl` through `SDL_GPURenderState` and back.
 `ui::BuildTextUniforms` fills its constant buffer.
 Other renderers (software, Direct3D 11) cannot run the shader, so they draw with the bitmap fonts.

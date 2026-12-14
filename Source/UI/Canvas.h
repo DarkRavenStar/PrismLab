@@ -11,6 +11,7 @@
 #include "Reflect/MetaTags.h"
 #include "UI/CanvasMath.h"
 #include "UI/GraphView.h"
+#include "UI/MSDFCanvasText.h"
 
 namespace ui
 {
@@ -119,6 +120,10 @@ namespace ui
 
 		META_PROPERTY(plot)
 		f32 m_CpuMilliseconds = 0.0f; // CPU time of the last DrawCanvas call
+
+		// Dear ImGui draw commands (callbacks included) the last DrawCanvas added
+		META_PROPERTY(plot)
+		u32 m_DrawCommandCount = 0;
 	};
 
 	struct NodeLayout
@@ -243,6 +248,8 @@ namespace ui
 		// The world rectangle the minimap showed when its drag began. It stays fixed for the whole drag: a mapping that
 		// followed the view being dragged would move the view further on every frame.
 		Rect m_MinimapWorld;
+		// MSDF text of the frame being drawn, flushed per layer (CanvasDraw.cpp); kept so its memory is reused
+		MSDFTextBatch m_TextBatch;
 		CanvasStats m_Stats;
 	};
 

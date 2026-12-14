@@ -1,0 +1,384 @@
+# Tools/package_release.py
+# Builds the Release programs and packs them into the archives a user downloads (Docs/CI.md), then proves they run from a clean folder.
+"""Usage: python -IB Tools/package_release.py --out dist --smoke-test
+       python -IB Tools/package_release.py --out dist --skip-build        pack what is already built (Release)
+       python -IB Tools/package_release.py --out dist --tools-only        only the tools archive (the Linux release job)
+       python -IB Tools/package_release.py --selftest                     checks the helpers below; builds and packs nothing
+
+Windows x64 writes
+    <out>/prismlab-tools-win-x64.zip    prismlab_lint.exe, codeformat.exe, metagen.exe, README.txt
+    <out>/prismlab-editor-win-x64.zip   prismlab_editor.exe, prismlab_cli.exe, the DLLs built next to them (SDL3.dll, dxcompiler.dll,
+                                        dxil.dll when the build or the SDK has them), fonts/, tours/, shaders, Assets/, Examples/
+Linux x64 writes <out>/prismlab-tools-linux-x64.tar.gz (the same three tools); the editor is Windows only here.
+Both write <out>/SHA256SUMS.txt (name it with --sums-name when two machines upload to one release).
+
+The builds are the repository's own: Tools/Lint, Tools/CodeFormat/Formatter and Tools/Metagen from their folders (tests off), and
+the msvc-release preset of the root for the editor, all Release, incremental (a second run builds nothing). On Windows they run
+through Tools/toolchains.py, which finds Visual Studio. --skip-build packs the existing Release outputs and fails when one is missing.
+
+--smoke-test unpacks every archive into a new folder below the system temp folder (outside the repository), and runs the programs
+from there with a PATH of the Windows folders only, so a DLL found through the developer PATH, a build folder or the repository
+cannot hide a missing file: prismlab_lint --version --root . (it looks for a repository first and exits 2 without --root), codeformat --help, metagen --help, prismlab_editor --selftest --scene material.
+(codeformat has no --version; --help is its cheapest run that proves the program starts.)
+Exit codes: 0 packed (and the smoke test passed), 1 a step failed, 2 bad usage."""
+import argparse
+import hashlib
+import io
+import os
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+import zipfile
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+ROOT = Path(__file__).resolve().parent.parent
+
+IS_WINDOWS = os.name == "nt"
+EXE = ".exe" if IS_WINDOWS else ""
+PLATFORM = "win-x64" if IS_WINDOWS else "linux-x64"
+BUILD_TIMEOUT_SECONDS = 3 * 60 * 60  # a cold editor build
+MISSING_DLL_EXIT_CODE = 0xC0000135  # STATUS_DLL_NOT_FOUND as Windows reports it
+SMOKE_TIMEOUT_SECONDS = 120  # the headless self test
+RUNTIME_DLL_SUFFIX = ".dll"
+GPU_SKIP_EXIT_CODE = 77  # CTest's convention in this repository: no GPU or shaders here, not a failure
+# Optional runtime files of the editor: copied when found (build folder, then the SDKs), reported when not.
+OPTIONAL_DLLS = ("dxcompiler.dll", "dxil.dll")
+# Run order of the smoke test: (archive key, program, arguments).
+SMOKE_RUNS = (
+    ("tools", "prismlab_lint" + EXE, ["--version", "--root", "."]),  # without --root it looks for a repository and exits 2
+    ("tools", "codeformat" + EXE, ["--help"]),
+    ("tools", "metagen" + EXE, ["--help"]),
+    ("editor", "prismlab_editor" + EXE, ["--selftest", "--scene", "material"]),
+)
+
+TOOLS = (  # (folder below the root, Windows preset, program); Linux configures directly (the folders' presets differ: Formatter has no gcc one)
+    ("Tools/Lint", "msvc", "prismlab_lint"),
+    ("Tools/CodeFormat/Formatter", "msvc", "codeformat"),
+    ("Tools/Metagen", "msvc", "metagen"),
+)
+LINUX_BUILD_FOLDER = "build/linux-release"  # below each tool's folder; find_tool's build/ search finds it
+SHADER_BLOB_SUFFIXES = (".spv", ".dxil")  # compiled shaders the editor package must hold (raw HLSL alone is not enough)
+TOOL_TEST_OPTIONS = ("-DPRISMLINT_BUILD_TESTS=OFF", "-DCODEFORMAT_BUILD_TESTS=OFF", "-DMETAGEN_BUILD_TESTS=OFF")
+
+
+class PackagingError(Exception):
+    """A step failed; the message says which and why."""
+
+
+def say(text):
+    print(text, flush=True)
+
+
+def under_msvc(command):
+    """`command` run through Tools/toolchains.py (Visual Studio found with vswhere) on Windows, as is elsewhere."""
+    if IS_WINDOWS:
+        return [sys.executable, "-IB", str(ROOT / "Tools" / "toolchains.py"), "run", "msvc", "--", *command]
+    return list(command)
+
+
+def run(command, cwd, timeout=BUILD_TIMEOUT_SECONDS, env=None):
+    """Run `command` in `cwd`, output streamed; raises PackagingError on a non-zero exit."""
+    say("$ " + " ".join(str(part) for part in command) + "   (in " + str(cwd) + ")")
+    try:
+        completed = subprocess.run([str(part) for part in command], cwd=str(cwd), timeout=timeout, env=env)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise PackagingError(f"{command[0]}: {error}") from error
+    if completed.returncode != 0:
+        raise PackagingError(f"{' '.join(str(p) for p in command[:6])} exited {completed.returncode}")
+
+
+def build_tool(folder, windows_preset):
+    if IS_WINDOWS:
+        run(under_msvc(["cmake", "--preset", windows_preset, *TOOL_TEST_OPTIONS]), ROOT / folder)
+        run(under_msvc(["cmake", "--build", "--preset", windows_preset]), ROOT / folder)
+        return
+    build = ROOT / folder / LINUX_BUILD_FOLDER
+    run(["cmake", "-S", ROOT / folder, "-B", build, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release", *TOOL_TEST_OPTIONS], ROOT / folder)
+    run(["cmake", "--build", build], ROOT / folder)
+
+
+def build_all(tools_only):
+    for folder, windows_preset, _program in TOOLS:
+        build_tool(folder, windows_preset)
+    if not tools_only:
+        run(under_msvc(["cmake", "--preset", "msvc"]), ROOT)
+        run(under_msvc(["cmake", "--build", "--preset", "msvc-release"]), ROOT)
+
+
+def is_debug_path(path):
+    """True when a folder of `path` is named Debug (any case): a Debug build must never be packed."""
+    return any(part.lower() == "debug" for part in Path(path).parts)
+
+
+def newest(candidates):
+    """The most recently written existing non-Debug file of `candidates`, or None."""
+    existing = [path for path in candidates if path.is_file() and not is_debug_path(path)]
+    return max(existing, key=lambda path: path.stat().st_mtime) if existing else None
+
+
+def find_tool(folder, program):
+    """The Release build of `program`: below its folder's build/ tree, else the Tools/bin copy a Release build makes."""
+    name = program + EXE
+    found = newest(list((ROOT / folder / "build").glob("**/" + name)))
+    found = found or newest([ROOT / "Tools" / "bin" / name])
+    if not found:
+        raise PackagingError(f"{name} not found: build {folder} (Release) or run without --skip-build")
+    return found
+
+
+def editor_bin_dir():
+    """Folder of the Release editor build: build/msvc/bin/Release (CMAKE_RUNTIME_OUTPUT_DIRECTORY of the root CMakeLists.txt)."""
+    folder = ROOT / "build" / "msvc" / "bin" / "Release"
+    if is_debug_path(folder):
+        raise PackagingError(f"{folder} is a Debug path")
+    if not (folder / ("prismlab_editor" + EXE)).is_file():
+        raise PackagingError(f"{folder / ('prismlab_editor' + EXE)} not found: build the msvc-release preset or run without --skip-build")
+    return folder
+
+
+def find_sdk_dll(name):
+    """dxcompiler.dll / dxil.dll from the Vulkan SDK (VULKAN_SDK/Bin), else the newest Windows SDK; None when neither has it."""
+    candidates = []
+    vulkan = os.environ.get("VULKAN_SDK")
+    if vulkan:
+        candidates.append(Path(vulkan) / "Bin" / name)
+    program_files = os.environ.get("ProgramFiles(x86)") or os.environ.get("ProgramFiles")
+    if program_files:
+        candidates += sorted((Path(program_files) / "Windows Kits" / "10" / "bin").glob("*/x64/" + name), reverse=True)
+    return next((path for path in candidates if path.is_file()), None)
+
+
+def add_tree(entries, source_folder, archive_folder, skip_suffixes=()):
+    """Add every file below source_folder as archive_folder/<relative path>."""
+    for path in sorted(source_folder.rglob("*")):
+        if path.is_file() and path.suffix not in skip_suffixes:
+            entries[(Path(archive_folder) / path.relative_to(source_folder)).as_posix()] = path
+
+
+TOOLS_README = """PrismLab tools ({platform})
+===========================
+
+prismlab_lint{exe}   the repository lint rules (Tools/lint_rules.toml)   prismlab_lint --help
+codeformat{exe}      the C++/HLSL formatter (.codeformat)                codeformat --help
+metagen{exe}         reflection and table code generator                 metagen --help
+
+Run them from a PrismLab checkout (they read its .codeformat, lint_rules.toml and sources), or point them at any folder.
+Nothing is installed: the programs are standalone, put this folder on PATH if you like.
+Windows: if a program reports a missing VCRUNTIME140.dll or MSVCP140.dll, install the Microsoft Visual C++ Redistributable 2015-2022 (x64):
+https://aka.ms/vs/17/release/vc_redist.x64.exe
+Check the download with SHA256SUMS.txt:  certutil -hashfile <archive> SHA256   (PowerShell: Get-FileHash <archive>)
+"""
+
+EDITOR_README = """PrismLab editor (win-x64)
+=========================
+
+prismlab_editor.exe   the node-graph material editor (SDL3 + ImGui)   double-click, or: prismlab_editor.exe --help
+prismlab_cli.exe      the command line tool (headless)                prismlab_cli.exe --version
+Assets/ Examples/     sample models, environments and .mtlx materials
+fonts/ tours/         read by the editor from beside the executable; keep them next to it
+
+Requires the Microsoft Visual C++ Redistributable 2015-2022 (x64), https://aka.ms/vs/17/release/vc_redist.x64.exe, when VCRUNTIME140.dll
+or MSVCP140.dll is reported missing. Keep the DLLs next to the executables. Check the editor without a window:  prismlab_editor.exe --selftest --scene material
+A GPU with Vulkan or Direct3D 12 is needed for the GPU renderer; without one the editor falls back to the software renderer.
+Check the download with SHA256SUMS.txt:  Get-FileHash <archive> -Algorithm SHA256
+"""
+
+
+def tools_entries():
+    top = f"prismlab-tools-{PLATFORM}"
+    entries = {}
+    for folder, _w, program in TOOLS:
+        entries[f"{top}/{program}{EXE}"] = find_tool(folder, program)
+    return top, entries
+
+
+def editor_entries():
+    top = f"prismlab-editor-{PLATFORM}"
+    bin_dir = editor_bin_dir()
+    entries = {}
+    for program in ("prismlab_editor", "prismlab_cli"):
+        path = bin_dir / (program + EXE)
+        if not path.is_file():
+            raise PackagingError(f"{path} not found")
+        entries[f"{top}/{path.name}"] = path
+    for dll in sorted(bin_dir.glob("*" + RUNTIME_DLL_SUFFIX)):
+        entries[f"{top}/{dll.name}"] = dll
+    for name in OPTIONAL_DLLS:
+        if f"{top}/{name}" not in entries:
+            found = find_sdk_dll(name)
+            if found:
+                entries[f"{top}/{name}"] = found
+            else:
+                say(f"note: {name} is not in the build or the SDKs; the editor package goes without it")
+    for sub in sorted(p for p in bin_dir.iterdir() if p.is_dir()):  # fonts, tours, shaders: whatever the build put beside the exe
+        add_tree(entries, sub, f"{top}/{sub.name}")
+    for folder in ("Assets", "Examples"):
+        add_tree(entries, ROOT / folder, f"{top}/{folder}")
+    prefix = f"{top}/shaders/".lower()  # Windows folders are case-insensitive
+    if not any(name.lower().startswith(prefix) and name.lower().endswith(SHADER_BLOB_SUFFIXES) for name in entries):
+        raise PackagingError(f"no compiled shaders ({' / '.join(SHADER_BLOB_SUFFIXES)}) in {bin_dir / 'shaders'}: build the msvc-release preset "
+                             "(shader compilation needs the Vulkan SDK or dxc); raw HLSL sources are never substituted")
+    return top, entries
+
+
+def write_zip(archive, top, entries, readme):
+    with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as zipped:
+        for name, path in sorted(entries.items()):
+            zipped.write(path, name)
+        zipped.writestr(f"{top}/README.txt", readme)
+
+
+def write_tar(archive, top, entries, readme):
+    with tarfile.open(archive, "w:gz") as packed:
+        for name, path in sorted(entries.items()):
+            packed.add(path, name)
+        data = readme.encode("utf-8")
+        info = tarfile.TarInfo(f"{top}/README.txt")
+        info.size = len(data)
+        packed.addfile(info, io.BytesIO(data))
+
+
+def sha256_of(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as stream:
+        for block in iter(lambda: stream.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def write_sums(out, archives, name):
+    """<out>/<name> in `sha256sum -c` format ("<hash> *<file>"), one line per archive."""
+    lines = [f"{sha256_of(path)} *{path.name}" for path in sorted(archives)]
+    (out / name).write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+    return lines
+
+
+def clean_environment():
+    """A PATH of the Windows folders only: a DLL that is found only through the developer PATH fails the smoke test."""
+    if not IS_WINDOWS:
+        return {"PATH": "/usr/bin:/bin", "HOME": tempfile.gettempdir()}
+    system_root = os.environ.get("SystemRoot", r"C:\Windows")
+    return {"SystemRoot": system_root, "windir": system_root, "PATH": os.pathsep.join([rf"{system_root}\System32", system_root]),
+            "TEMP": tempfile.gettempdir(), "TMP": tempfile.gettempdir()}
+
+
+def unpack(archive, destination):
+    if archive.suffix == ".zip":
+        with zipfile.ZipFile(archive) as zipped:
+            zipped.extractall(destination)
+    else:
+        with tarfile.open(archive) as packed:
+            packed.extractall(destination, filter="data")
+    folders = [p for p in destination.iterdir() if p.is_dir()]
+    if len(folders) != 1:
+        raise PackagingError(f"{archive.name}: expected one top folder, found {[p.name for p in folders]}")
+    return folders[0]
+
+
+def smoke_test(archives):
+    """Unpack into a new temp folder outside the repository and run SMOKE_RUNS from there. Raises PackagingError on a failure."""
+    scratch = Path(tempfile.mkdtemp(prefix="prismlab-smoke-"))
+    try:
+        if ROOT in scratch.resolve().parents or scratch.resolve() == ROOT:
+            raise PackagingError(f"smoke folder {scratch} is inside the repository")
+        say(f"smoke test folder: {scratch}")
+        folders = {key: unpack(path, scratch / key) for key, path in archives.items()}
+        for key, program, arguments in SMOKE_RUNS:
+            if key not in folders:
+                continue
+            exe = folders[key] / program
+            if not exe.is_file():
+                raise PackagingError(f"smoke: {program} is not in the {key} archive")
+            say(f"smoke: {program} {' '.join(arguments)}")
+            try:
+                completed = subprocess.run([str(exe), *arguments], cwd=str(folders[key]), env=clean_environment(), capture_output=True,
+                                           text=True, errors="replace", timeout=SMOKE_TIMEOUT_SECONDS)
+            except (OSError, subprocess.TimeoutExpired) as error:
+                raise PackagingError(f"smoke: {program}: {error}") from error
+            text = (completed.stdout + completed.stderr).strip()
+            say("    " + (text.splitlines()[-1] if text else "(no output)") + f"   [exit {completed.returncode}]")
+            if completed.returncode not in (0, GPU_SKIP_EXIT_CODE):
+                missing = " (a DLL is missing)" if completed.returncode & 0xFFFFFFFF == MISSING_DLL_EXIT_CODE else ""
+                raise PackagingError(f"smoke: {program} exited {completed.returncode} (0xC0000135 = a DLL is missing)\n{text[-1500:]}")
+        say("smoke test PASS")
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
+
+
+def selftest():
+    failures = []
+
+    def expect(label, condition):
+        if not condition:
+            failures.append(label)
+
+    with tempfile.TemporaryDirectory() as folder:
+        data = Path(folder) / "a.bin"
+        data.write_bytes(b"abc")
+        expect("sha256 of abc", sha256_of(data) == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+        archive = Path(folder) / "t.zip"
+        write_zip(archive, "top", {"top/a.bin": data}, "readme")
+        with zipfile.ZipFile(archive) as zipped:
+            expect("zip holds the entry and the readme", sorted(zipped.namelist()) == ["top/README.txt", "top/a.bin"])
+        lines = write_sums(Path(folder), [archive], "SUMS.txt")
+        expect("sums line format", lines[0].endswith(" *t.zip") and len(lines[0].split(" ")[0]) == 64)
+        tree = {}
+        (Path(folder) / "sub").mkdir()
+        (Path(folder) / "sub" / "x.txt").write_text("x")
+        add_tree(tree, Path(folder) / "sub", "top/sub")
+        expect("add_tree names", list(tree) == ["top/sub/x.txt"])
+    expect("clean PATH has no repository", str(ROOT) not in clean_environment()["PATH"])
+    for failure in failures:
+        print("FAIL:", failure)
+    print("package_release selftest:", "FAIL" if failures else "ok")
+    return 1 if failures else 0
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Build the Release programs and pack the user archives (see the top of this file).")
+    parser.add_argument("--out", default="dist", help="output folder (default dist, git-ignored)")
+    parser.add_argument("--skip-build", action="store_true", help="pack the existing Release builds without building")
+    parser.add_argument("--tools-only", action="store_true", help="only the tools archive (always so on Linux)")
+    parser.add_argument("--smoke-test", action="store_true", help="unpack into a clean temp folder and run the programs from there")
+    parser.add_argument("--sums-name", default="SHA256SUMS.txt", help="checksum file name (default SHA256SUMS.txt)")
+    parser.add_argument("--selftest", action="store_true", help="check the helpers; builds nothing")
+    arguments = parser.parse_args()
+    if arguments.selftest:
+        return selftest()
+    tools_only = arguments.tools_only or not IS_WINDOWS
+    out = Path(arguments.out)
+    out = out if out.is_absolute() else ROOT / out
+    try:
+        if not arguments.skip_build:
+            build_all(tools_only)
+        out.mkdir(parents=True, exist_ok=True)
+        archives = {}
+        top, entries = tools_entries()
+        readme = TOOLS_README.format(platform=PLATFORM, exe=EXE)
+        if IS_WINDOWS:
+            archives["tools"] = out / f"{top}.zip"
+            write_zip(archives["tools"], top, entries, readme)
+        else:
+            archives["tools"] = out / f"{top}.tar.gz"
+            write_tar(archives["tools"], top, entries, readme)
+        if not tools_only:
+            top, entries = editor_entries()
+            archives["editor"] = out / f"{top}.zip"
+            write_zip(archives["editor"], top, entries, EDITOR_README)
+        for path in archives.values():
+            say(f"wrote {path}  ({path.stat().st_size / 1e6:.1f} MB)")
+        for line in write_sums(out, archives.values(), arguments.sums_name):
+            say(line)
+        if arguments.smoke_test:
+            smoke_test(archives)
+    except PackagingError as error:
+        print(f"package_release: FAILED: {error}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

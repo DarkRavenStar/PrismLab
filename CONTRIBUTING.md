@@ -27,6 +27,10 @@ With `--compilers all` a preset whose toolchain is not installed fails as `MISSI
 It also requires a GPU and DXC on the Windows presets unless you pass `--require none`.
 [Docs/TESTING.md](Docs/TESTING.md) explains the flags, the result table, single tests with CTest, golden images and sanitizers.
 
+## CI and releases
+
+GitHub Actions runs `check`-style jobs on every pull request and builds the release archives on a tag; [Docs/CI.md](Docs/CI.md) also covers testing the workflows offline with `act`, a self-hosted GPU runner, and the VS Code and Zed setup.
+
 ## Format check
 
 The `format` step of `check.py` runs `clang-format`, then `codeformat`, in check mode.

@@ -102,7 +102,7 @@ Every module may also use the layers below the ones it points at.
 
 1. A module may link only to modules in the same or a lower layer (`Tools/layers.toml`). Links inside one layer exist (`Source/Undo` uses `Source/Reflect`) and must not form a cycle.
 2. Engine modules (`Source/Core`, `Source/Jobs`, `Source/Reflect`, `Source/UI`, ...) never include a header from the application modules (`Source/App`, `Source/Editor`, `Source/Cli`, `Source/Material`, `Source/Render`, `Source/Scene`).
-3. Only layer 6 and above include SDL GPU or Vulkan headers, and only `Device.cpp`, `Source/Render/Vulkan` and the editor's `MsdfTextHost.cpp` call them. Only `Source/UI`, the editor and the render UI panels include Dear ImGui.
+3. Only layer 6 and above include SDL GPU or Vulkan headers, and only `Device.cpp`, `Source/Render/Vulkan` and the editor's `MSDFTextHost.cpp` call them. Only `Source/UI`, the editor and the render UI panels include Dear ImGui.
 4. Generated code depends only on `Source/Reflect` and on the header it was generated from.
 
 `Tools/check_layers.py` reads the `target_link_libraries` calls of every `CMakeLists.txt` and compares them with the layer table; `Tools/check.py` and CTest run it, so a new dependency that points up fails the check.

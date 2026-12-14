@@ -3,6 +3,7 @@
 // cases check what DrawCanvas reports to the document while a drag is cancelled or the graph changes under it.
 #include <cmath>
 #include <limits>
+#include <string>
 #include <vector>
 
 #include "doctest/doctest.h"
@@ -11,7 +12,7 @@
 #include "imgui_internal.h"
 
 #include "UI/Canvas.h"
-#include "UI/MsdfCanvasText.h"
+#include "UI/MSDFCanvasText.h"
 #include "UI/Theme.h"
 #include "UI/Tooltip.h"
 #include "UI/ValueDrag.h"
@@ -1688,4 +1689,465 @@ TEST_CASE("MSDF canvas text clips glyph geometry and brackets it with callbacks"
 	CHECK(sawEnd);
 	ImGui::End();
 	ImGui::Render();
+}
+
+namespace
+{
+	// Texture ids of the fake MSDF fonts (any distinct non-zero values).
+	constexpr ImTextureID REGULAR_ATLAS_TEXTURE = 1;
+	constexpr ImTextureID BOLD_ATLAS_TEXTURE = 2;
+	constexpr u32 OPAQUE_WHITE = 0xffffffffu;
+	constexpr f32 TEST_LINE_HEIGHT = 10.0f; // pixels
+	constexpr u32 SEPARATE_CARD_COLUMNS = 6;
+	constexpr u32 SEPARATE_CARD_ROWS = 4;
+	// world units, far more than a card and its shadow
+	constexpr f32 SEPARATE_CARD_SPACING = 400.0f;
+	constexpr f32 ZOOMED_OUT = 0.35f; // shows the whole grid of cards
+
+	// An atlas whose only glyph is '?': every character of any string draws one quad.
+	ui::MsdfAtlas MakeQuestionMarkAtlas()
+	{
+		ui::MsdfAtlas atlas;
+		atlas.m_Width = 100;
+		atlas.m_Height = 100;
+		atlas.m_AscentEm = 1.0f;
+		atlas.m_Glyphs.push_back({
+			.m_Codepoint = '?',
+			.m_AdvanceEm = 1.0f,
+			.m_LeftEm = 0.0f,
+			.m_BottomEm = 0.0f,
+			.m_RightEm = 1.0f,
+			.m_TopEm = 1.0f,
+			.m_AtlasX = 10,
+			.m_AtlasY = 20,
+			.m_AtlasWidth = 20,
+			.m_AtlasHeight = 20,
+		});
+
+		return atlas;
+	}
+
+	// Distinct bodies: identical empty functions may share one address (MSVC /OPT:ICF), and the tests tell them apart by address.
+	u32 g_TestMsdfBeginCount = 0;
+	u32 g_TestMsdfEndCount = 0;
+
+	void BeginTestMSDF(const ImDrawList*, const ImDrawCmd*)
+	{
+		++g_TestMsdfBeginCount;
+	}
+
+	void EndTestMSDF(const ImDrawList*, const ImDrawCmd*)
+	{
+		++g_TestMsdfEndCount;
+	}
+
+	ui::MsdfTextBackend MakeTestBackend(const ui::MsdfAtlas& atlas, ImTextureID texture)
+	{
+		ui::MsdfTextBackend backend;
+		backend.m_Atlas = &atlas;
+		backend.m_AtlasTexture = texture;
+		backend.m_BeginCallback = BeginTestMSDF;
+		backend.m_EndCallback = EndTestMSDF;
+
+		return backend;
+	}
+
+	u32 CountCallbacks(const ImDrawList& drawList, ImDrawCallback callback)
+	{
+		u32 count = 0;
+
+		for (const ImDrawCmd& command : drawList.CmdBuffer)
+		{
+			count += command.UserCallback == callback ? 1u : 0u;
+		}
+
+		return count;
+	}
+
+	// Draws one frame of the canvas with every font on `backend` and returns how often its text was flushed (begin callbacks).
+	u32 DrawCanvasWithMSDFText(HeadlessCanvas& canvas)
+	{
+		canvas.DrawFrame();
+		const ImDrawData* drawData = ImGui::GetDrawData();
+		u32 flushCount = 0;
+
+		for (const ImDrawList* list : drawData->CmdLists)
+		{
+			flushCount += CountCallbacks(*list, BeginTestMSDF);
+		}
+
+		return flushCount;
+	}
+
+	// Adds a card with one output at `position`.
+	void AddCardAt(HeadlessCanvas& canvas, ui::Vec2 position)
+	{
+		canvas.m_Sockets.push_back({ .m_Name = "Out", .m_Type = ui::SocketType::FLOAT });
+		canvas.m_Nodes.push_back({
+			.m_Title = "Card",
+			.m_Position = position,
+			.m_FirstSocket = static_cast<u32>(canvas.m_Sockets.size() - 1),
+			.m_OutputCount = 1,
+		});
+
+		++canvas.m_Revision;
+	}
+} // namespace
+
+TEST_CASE("MSDF text batch draws each font's queued strings in one draw after one begin callback")
+{
+	HeadlessCanvas canvas;
+	const ui::MsdfAtlas atlas = MakeQuestionMarkAtlas();
+	const ui::MsdfTextBackend regular = MakeTestBackend(atlas, REGULAR_ATLAS_TEXTURE);
+	const ui::MsdfTextBackend bold = MakeTestBackend(atlas, BOLD_ATLAS_TEXTURE);
+	ui::MSDFTextBatch batch;
+
+	ImGui::NewFrame();
+	ImGui::Begin("MSDF batch");
+	ImDrawList* drawList = ImGui::GetWindowDrawList();
+	const int firstVertex = drawList->VtxBuffer.Size;
+	const int firstCommand = drawList->CmdBuffer.Size;
+	// no glyph of a string at the origin reaches it
+	const ImVec4 outside(100.0f, 100.0f, 200.0f, 200.0f);
+
+	CHECK(ui::QueueMSDFText
+	(
+		batch,
+		regular,
+		TEST_LINE_HEIGHT,
+		ImVec2(0, 0),
+		OPAQUE_WHITE,
+		"ab",
+		nullptr
+	));
+
+	CHECK(ui::QueueMSDFText
+	(
+		batch,
+		bold,
+		TEST_LINE_HEIGHT,
+		ImVec2(0, 20),
+		OPAQUE_WHITE,
+		"xyz",
+		nullptr
+	));
+
+	CHECK(ui::QueueMSDFText
+	(
+		batch,
+		regular,
+		TEST_LINE_HEIGHT,
+		ImVec2(0, 40),
+		OPAQUE_WHITE,
+		"c",
+		nullptr
+	));
+
+	CHECK(ui::QueueMSDFText
+	(
+		batch,
+		regular,
+		TEST_LINE_HEIGHT,
+		ImVec2(0, 0),
+		OPAQUE_WHITE,
+		"dropped",
+		&outside
+	));
+
+	// queuing draws nothing yet
+	CHECK(drawList->VtxBuffer.Size == firstVertex);
+	CHECK_FALSE(ui::IsMSDFTextBatchEmpty(batch));
+
+	const u32 glyphCount = ui::FlushMSDFTextBatch(batch, drawList);
+	CHECK(glyphCount == 6); // "ab" + "c" regular, "xyz" bold; the clipped string drops out
+	CHECK(drawList->VtxBuffer.Size == firstVertex + 6 * static_cast<int>(ui::VERTICES_PER_GLYPH));
+	CHECK(ui::IsMSDFTextBatchEmpty(batch));
+
+	// begin regular, regular glyphs, begin bold, bold glyphs, one end callback
+	u32 regularBegins = 0;
+	u32 ends = 0;
+	u32 regularDraws = 0;
+	u32 boldDraws = 0;
+
+	for (int command = firstCommand - 1; command < drawList->CmdBuffer.Size; ++command)
+	{
+		const ImDrawCmd& drawCommand = drawList->CmdBuffer[command];
+
+		if (drawCommand.UserCallback != nullptr)
+		{
+			regularBegins += drawCommand.UserCallbackData == &regular ? 1u : 0u;
+			ends += drawCommand.UserCallback == EndTestMSDF ? 1u : 0u;
+		}
+		else if (drawCommand.ElemCount > 0)
+		{
+			regularDraws += drawCommand.TexRef.GetTexID() == REGULAR_ATLAS_TEXTURE ? 1u : 0u;
+			boldDraws += drawCommand.TexRef.GetTexID() == BOLD_ATLAS_TEXTURE ? 1u : 0u;
+
+			if (drawCommand.TexRef.GetTexID() == REGULAR_ATLAS_TEXTURE)
+			{
+				CHECK(drawCommand.ElemCount == 3 * ui::INDICES_PER_GLYPH);
+			}
+		}
+	}
+
+	CHECK(regularBegins == 1);
+	CHECK(ends == 1);
+	CHECK(regularDraws == 1);
+	CHECK(boldDraws == 1);
+	CHECK(CountCallbacks(*drawList, BeginTestMSDF) == 2);
+
+	// an empty batch adds nothing
+	const int commandsAfterFlush = drawList->CmdBuffer.Size;
+	CHECK(ui::FlushMSDFTextBatch(batch, drawList) == 0);
+	CHECK(drawList->CmdBuffer.Size == commandsAfterFlush);
+	ImGui::End();
+	ImGui::Render();
+}
+
+TEST_CASE("MSDF text batch reports a full font table and draws again after a flush")
+{
+	HeadlessCanvas canvas;
+	const ui::MsdfAtlas atlas = MakeQuestionMarkAtlas();
+	ui::MsdfTextBackend backends[ui::MSDF_TEXT_BATCH_MAX_FONTS + 1];
+
+	for (u32 i = 0; i <= ui::MSDF_TEXT_BATCH_MAX_FONTS; ++i)
+	{
+		backends[i] = MakeTestBackend(atlas, static_cast<ImTextureID>(i + 1));
+	}
+
+	ui::MSDFTextBatch batch;
+	ImGui::NewFrame();
+	ImGui::Begin("MSDF batch fonts");
+	ImDrawList* drawList = ImGui::GetWindowDrawList();
+
+	for (u32 i = 0; i < ui::MSDF_TEXT_BATCH_MAX_FONTS; ++i)
+	{
+		CHECK(ui::QueueMSDFText
+		(
+			batch,
+			backends[i],
+			TEST_LINE_HEIGHT,
+			ImVec2(0, 0),
+			OPAQUE_WHITE,
+			"a",
+			nullptr
+		));
+	}
+
+	const ui::MsdfTextBackend& extra = backends[ui::MSDF_TEXT_BATCH_MAX_FONTS];
+	CHECK_FALSE
+	(
+		ui::QueueMSDFText(batch, extra, TEST_LINE_HEIGHT, ImVec2(0, 0), OPAQUE_WHITE, "a", nullptr)
+	);
+
+	CHECK(ui::FlushMSDFTextBatch(batch, drawList) == ui::MSDF_TEXT_BATCH_MAX_FONTS);
+	CHECK
+	(
+		ui::QueueMSDFText(batch, extra, TEST_LINE_HEIGHT, ImVec2(0, 0), OPAQUE_WHITE, "a", nullptr)
+	);
+
+	CHECK(ui::FlushMSDFTextBatch(batch, drawList) == 1);
+	ImGui::End();
+	ImGui::Render();
+}
+
+TEST_CASE("Canvas MSDF text costs the same draw commands for 2 cards and for 26 separate cards")
+{
+	HeadlessCanvas canvas;
+	const ui::MsdfAtlas atlas = MakeQuestionMarkAtlas();
+	const ui::MsdfTextBackend backend = MakeTestBackend(atlas, REGULAR_ATLAS_TEXTURE);
+	ui::SetMsdfText(canvas.m_Ui, &backend, &backend, &backend);
+	canvas.m_State.m_View.m_Zoom = ZOOMED_OUT;
+
+	const u32 twoCardFlushes = DrawCanvasWithMSDFText(canvas);
+	const u32 twoCardCommands = canvas.m_State.m_Stats.m_DrawCommandCount;
+	// frame layer (no frames: nothing) and card layer: one flush
+	CHECK(twoCardFlushes == 1);
+
+	for (u32 column = 0; column < SEPARATE_CARD_COLUMNS; ++column)
+	{
+		for (u32 row = 0; row < SEPARATE_CARD_ROWS; ++row)
+		{
+			AddCardAt
+			(
+				canvas,
+				ui::Vec2{
+					.x = static_cast<f32>(column) * SEPARATE_CARD_SPACING,
+					.y = SEPARATE_CARD_SPACING + static_cast<f32>(row) * SEPARATE_CARD_SPACING,
+				}
+			);
+		}
+	}
+
+	const u32 manyCardFlushes = DrawCanvasWithMSDFText(canvas);
+	REQUIRE(canvas.m_State.m_Stats.m_VisibleNodeCount == canvas.m_Nodes.size());
+	CHECK(manyCardFlushes == 1);
+	CHECK(canvas.m_State.m_Stats.m_DrawCommandCount == twoCardCommands);
+	ui::SetMsdfText(canvas.m_Ui, nullptr, nullptr, nullptr);
+}
+
+TEST_CASE("Canvas MSDF text of a card is drawn before a later card that covers it")
+{
+	HeadlessCanvas canvas;
+	const ui::MsdfAtlas atlas = MakeQuestionMarkAtlas();
+	const ui::MsdfTextBackend backend = MakeTestBackend(atlas, REGULAR_ATLAS_TEXTURE);
+	ui::SetMsdfText(canvas.m_Ui, &backend, &backend, &backend);
+
+	// on top of SOURCE_NODE, a little lower: its body hides part of the source card and its text
+	AddCardAt(canvas, ui::Vec2{ .x = 20.0f, .y = 30.0f });
+	const u32 flushes = DrawCanvasWithMSDFText(canvas);
+	// the source card's text before the covering card, the rest after it
+	CHECK(flushes == 2);
+
+	// the source card's text (queued first) ends before the covering card's shapes start: find the first flush's last vertex
+	const ImDrawList* list = nullptr;
+
+	for (const ImDrawList* candidate : ImGui::GetDrawData()->CmdLists)
+	{
+		if (CountCallbacks(*candidate, BeginTestMSDF) == 2)
+		{
+			list = candidate;
+		}
+	}
+
+	REQUIRE(list != nullptr);
+	int firstFlushEnd = -1;
+	int secondFlush = -1;
+
+	for (int command = 0; command < list->CmdBuffer.Size; ++command)
+	{
+		if (list->CmdBuffer[command].UserCallback == EndTestMSDF)
+		{
+			if (firstFlushEnd < 0)
+			{
+				firstFlushEnd = command;
+			}
+		}
+		else if (list->CmdBuffer[command].UserCallback == BeginTestMSDF && firstFlushEnd >= 0)
+		{
+			secondFlush = command;
+		}
+	}
+
+	REQUIRE(firstFlushEnd >= 0);
+	REQUIRE(secondFlush > firstFlushEnd);
+	u32 shapeElementsBetween = 0;
+
+	for (int command = firstFlushEnd + 1; command < secondFlush; ++command)
+	{
+		shapeElementsBetween += list->CmdBuffer[command].ElemCount;
+	}
+
+	CHECK(shapeElementsBetween > 0); // the covering card is drawn between the two text flushes
+	ui::SetMsdfText(canvas.m_Ui, nullptr, nullptr, nullptr);
+}
+
+namespace
+{
+	// 40 characters: far wider than a card, so the right-aligned output label reaches past the card's left edge.
+	constexpr const char* LONG_OUTPUT_LABEL = "????????????????????????????????????????";
+	// world units between the covering card and the source card
+	constexpr f32 GAP_LEFT_OF_SOURCE = 100.0f;
+	constexpr size_t UTF8_CAP = 255; // MAX_SHORTENED_TEXT_BYTES of CanvasDraw.cpp
+	constexpr u32 OVERLONG_TITLE_BYTES = 300;
+	constexpr f32 FAR_BELOW_VIEW = 2000.0f; // world units
+} // namespace
+
+TEST_CASE(
+	"Canvas MSDF text that sticks out of its card is drawn before a later card that covers the label"
+)
+{
+	HeadlessCanvas canvas;
+	const ui::MsdfAtlas atlas = MakeQuestionMarkAtlas();
+	const ui::MsdfTextBackend backend = MakeTestBackend(atlas, REGULAR_ATLAS_TEXTURE);
+	ui::SetMsdfText(canvas.m_Ui, &backend, &backend, &backend);
+	canvas.m_Sockets[0].m_Name = LONG_OUTPUT_LABEL;
+	// left of the source card (no overlap with its rectangle), over the part of the label that sticks out
+	AddCardAt(canvas, ui::Vec2{ .x = -ui::NODE_WIDTH - GAP_LEFT_OF_SOURCE, .y = 0.0f });
+
+	const u32 flushes = DrawCanvasWithMSDFText(canvas);
+	REQUIRE(canvas.m_State.m_Stats.m_VisibleNodeCount == canvas.m_Nodes.size());
+	// the label (queued first) before the covering card, the rest after it
+	CHECK(flushes == 2);
+	ui::SetMsdfText(canvas.m_Ui, nullptr, nullptr, nullptr);
+}
+
+TEST_CASE("Canvas strike-through of a bypassed card is drawn after its MSDF title")
+{
+	HeadlessCanvas canvas;
+	const ui::MsdfAtlas atlas = MakeQuestionMarkAtlas();
+	const ui::MsdfTextBackend backend = MakeTestBackend(atlas, REGULAR_ATLAS_TEXTURE);
+	ui::SetMsdfText(canvas.m_Ui, &backend, &backend, &backend);
+	canvas.m_Nodes[SOURCE_NODE].m_Flags = ui::NODE_BYPASSED;
+	canvas.m_Nodes[TARGET_NODE].m_Position.y = FAR_BELOW_VIEW; // only the bypassed card is drawn
+
+	// the title is flushed before the strike-through line, the rest of the card's text after it
+	CHECK(DrawCanvasWithMSDFText(canvas) == 2);
+	const ImDrawList* cardList = nullptr;
+
+	for (const ImDrawList* candidate : ImGui::GetDrawData()->CmdLists)
+	{
+		if (CountCallbacks(*candidate, BeginTestMSDF) == 2)
+		{
+			cardList = candidate;
+		}
+	}
+
+	REQUIRE(cardList != nullptr);
+	int firstEnd = -1;
+	int secondBegin = -1;
+
+	for (int command = 0; command < cardList->CmdBuffer.Size; ++command)
+	{
+		const ImDrawCallback callback = cardList->CmdBuffer[command].UserCallback;
+
+		if (callback == EndTestMSDF && firstEnd < 0)
+		{
+			firstEnd = command;
+		}
+		else if (callback == BeginTestMSDF && firstEnd >= 0)
+		{
+			secondBegin = command;
+		}
+	}
+
+	REQUIRE(firstEnd >= 0);
+	REQUIRE(secondBegin > firstEnd);
+	u32 elementsBetween = 0;
+
+	for (int command = firstEnd + 1; command < secondBegin; ++command)
+	{
+		elementsBetween += cardList->CmdBuffer[command].ElemCount;
+	}
+
+	CHECK(elementsBetween > 0); // the strike-through line
+	ui::SetMsdfText(canvas.m_Ui, nullptr, nullptr, nullptr);
+}
+
+TEST_CASE("UTF8PrefixLength never ends inside a multibyte character at the 255-byte cap")
+{
+	// 254 ASCII bytes, then U+00E9 (2 bytes) straddling the cap
+	std::string text(UTF8_CAP - 1, 'a');
+	text += "\xc3\xa9";
+	text.append(OVERLONG_TITLE_BYTES - text.size(), 'b');
+	CHECK(ui::UTF8PrefixLength(text.c_str(), UTF8_CAP) == UTF8_CAP - 1);
+
+	// a 3-byte character cut after its first or second byte
+	std::string euro(UTF8_CAP - 2, 'a');
+	euro += "\xe2\x82\xac";
+	euro.append(OVERLONG_TITLE_BYTES - euro.size(), 'b');
+	CHECK(ui::UTF8PrefixLength(euro.c_str(), UTF8_CAP) == UTF8_CAP - 2);
+
+	std::string euroSplitLate(UTF8_CAP - 1, 'a');
+	euroSplitLate += "\xe2\x82\xac";
+	euroSplitLate.append(OVERLONG_TITLE_BYTES - euroSplitLate.size(), 'b');
+	CHECK(ui::UTF8PrefixLength(euroSplitLate.c_str(), UTF8_CAP) == UTF8_CAP - 1);
+
+	// a character that ends exactly at the cap stays, a short text is kept whole, a text of only continuation bytes shrinks to 0
+	std::string fits(UTF8_CAP - 2, 'a');
+	fits += "\xc3\xa9";
+	fits += "tail";
+	CHECK(ui::UTF8PrefixLength(fits.c_str(), UTF8_CAP) == UTF8_CAP);
+	CHECK(ui::UTF8PrefixLength("short", UTF8_CAP) == 5);
+	CHECK(ui::UTF8PrefixLength("\xa9\xa9\xa9", 2) == 0);
 }

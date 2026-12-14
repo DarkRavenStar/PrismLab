@@ -1,6 +1,8 @@
 // Source/UI/CanvasDraw.cpp
 // DrawCanvas: input handling and ImDrawList drawing of the node canvas (grid, frames, links, cards, overlays).
 // Draw order: grid, frames, links, cards, live link, overlays.
+// MSDF text is queued (CanvasState::m_TextBatch) and drawn in one batch per layer: after the frames, and after the cards, or earlier
+// when a card about to be drawn overlaps a card whose text is still queued (RectOverlapGrid), so the order on screen stays exact.
 #include <algorithm>
 #include <array>
 #include <cfloat>
@@ -8,14 +10,14 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <string>
 
 #include "imgui.h"
 
 #include "Core/Assert.h"
 #include "Profile/Profile.h"
 #include "UI/Canvas.h"
-#include "UI/MsdfCanvasText.h"
+#include "UI/MSDFCanvasText.h"
+#include "UI/RectOverlapGrid.h"
 #include "UI/Theme.h"
 #include "UI/Tooltip.h"
 #include "UI/ValueDrag.h"
@@ -66,6 +68,12 @@ namespace
 	constexpr f32 VALUE_PICKER_WIDTH = 220.0f; // pixels
 	// a socket is hit within at least this many screen pixels of its centre, however far the view is zoomed out
 	constexpr f32 MIN_SOCKET_HIT_PIXELS = 9.0f;
+	// World units a card's drawing reaches past its rectangle (glow 6, shadow 8, a glowing socket's ring 9.5); also the margin
+	// of the visibility test.
+	constexpr f32 CARD_DRAW_REACH = 12.0f;
+	// Bytes of a label that DrawClippedText shortens with an ellipsis; a longer label is cut here first.
+	constexpr size_t MAX_SHORTENED_TEXT_BYTES = 255;
+	constexpr char ELLIPSIS[] = "...";
 
 	ImVec2 ToImVec2(Vec2 vector)
 	{
@@ -100,6 +108,13 @@ namespace
 		f32 m_TimeSeconds = 0.0f;
 		ImVec2 m_MousePosition;
 		mutable const char* m_ClippedTextTooltip = nullptr;
+		// MSDF text waits here until FlushText (null: each string is drawn at once)
+		MSDFTextBatch* m_TextBatch = nullptr;
+		// screen rectangles of the shapes whose text is in m_TextBatch
+		RectOverlapGrid* m_QueuedTextOwners = nullptr;
+		// screen rectangle of queued text that sticks out of its card (grown by IncludeTextBounds, taken by EndTextOwner)
+		mutable Rect m_ProtrudingTextBounds{ .min = Vec2{ FLT_MAX, FLT_MAX },
+											 .max = Vec2{ -FLT_MAX, -FLT_MAX } };
 		// type of the dragged link, NONE when no link is being dragged
 		u32 m_DraggedLinkType = INVALID_INDEX;
 		bool m_IsLinkFromOutput = true;
@@ -143,6 +158,55 @@ namespace
 				: nullptr;
 		}
 
+		// Draws the queued MSDF text (on top of everything drawn so far) and forgets its owners.
+		void FlushText() const
+		{
+			if (m_TextBatch != nullptr)
+			{
+				FlushMSDFTextBatch(*m_TextBatch, m_DrawList);
+				ResetRectOverlapGrid(*m_QueuedTextOwners);
+			}
+		}
+
+		// Call before drawing a shape that covers the screen rectangle `a`-`b`: flushes the queued text first when the shape
+		// would otherwise be drawn over text that belongs below it.
+		void BeginTextOccluder(ImVec2 a, ImVec2 b) const
+		{
+			if (m_TextBatch != nullptr &&
+				DoesRectOverlapGrid
+				(
+					*m_QueuedTextOwners,
+					Rect{ .min = FromImVec2(a), .max = FromImVec2(b) }
+				))
+			{
+				FlushText();
+			}
+		}
+
+		// Call for queued text that may lie outside the shape's own rectangle: EndTextOwner files the union with the shape.
+		void IncludeTextBounds(ImVec2 a, ImVec2 b) const
+		{
+			m_ProtrudingTextBounds.min.x = std::min(m_ProtrudingTextBounds.min.x, a.x);
+			m_ProtrudingTextBounds.min.y = std::min(m_ProtrudingTextBounds.min.y, a.y);
+			m_ProtrudingTextBounds.max.x = std::max(m_ProtrudingTextBounds.max.x, b.x);
+			m_ProtrudingTextBounds.max.y = std::max(m_ProtrudingTextBounds.max.y, b.y);
+		}
+
+		// Call after queuing the text of a shape that covers `a`-`b` (and any IncludeTextBounds): a later shape over it flushes
+		// the text first.
+		void EndTextOwner(ImVec2 a, ImVec2 b) const
+		{
+			IncludeTextBounds(a, b);
+			const Rect owner = m_ProtrudingTextBounds;
+			m_ProtrudingTextBounds =
+				Rect{ .min = Vec2{ FLT_MAX, FLT_MAX }, .max = Vec2{ -FLT_MAX, -FLT_MAX } };
+
+			if (m_TextBatch != nullptr && !AddRectToGrid(*m_QueuedTextOwners, owner))
+			{
+				FlushText(); // the grid is full: draw what is queued now
+			}
+		}
+
 		void DrawText(
 			ImFont* font,
 			f32 worldSize,
@@ -154,16 +218,20 @@ namespace
 		{
 			if (const MsdfTextBackend* msdf = MsdfFor(font))
 			{
-				AddMsdfText
-				(
-					m_DrawList,
-					*msdf,
-					std::max(worldSize * m_Zoom, 1.0f),
-					position,
-					color,
-					text,
-					clip
-				);
+				const f32 lineHeight = std::max(worldSize * m_Zoom, 1.0f);
+
+				if (m_TextBatch == nullptr)
+				{
+					AddMsdfText(m_DrawList, *msdf, lineHeight, position, color, text, clip);
+
+					return;
+				}
+
+				if (!QueueMSDFText(*m_TextBatch, *msdf, lineHeight, position, color, text, clip))
+				{
+					FlushText(); // more fonts than a batch holds
+					QueueMSDFText(*m_TextBatch, *msdf, lineHeight, position, color, text, clip);
+				}
 
 				return;
 			}
@@ -217,31 +285,50 @@ namespace
 				m_ClippedTextTooltip = text;
 			}
 
-			std::string shortened(text);
-			const char* ellipsis = "...";
+			// The longest prefix (whole UTF-8 characters, shorter than the text) that fits with the ellipsis, by binary search
+			// over the character count: no heap and O(log n) measurements. Nothing fits: the ellipsis alone.
+			const size_t length = UTF8PrefixLength(text, MAX_SHORTENED_TEXT_BYTES);
+			u16 characterStarts[MAX_SHORTENED_TEXT_BYTES + 1];
+			u32 characterCount = 0;
 
-			while (!shortened.empty())
+			for (size_t i = 0; i < length; ++i)
 			{
-				size_t characterStart = shortened.size() - 1;
-
-				while (characterStart > 0 &&
-					   (static_cast<unsigned char>(shortened[characterStart]) & 0xc0) == 0x80)
+				if ((static_cast<unsigned char>(text[i]) & 0xc0) != 0x80)
 				{
-					--characterStart;
-				}
-
-				shortened.resize(characterStart);
-				const std::string candidate = shortened + ellipsis;
-
-				if (TextWidth(font, worldSize, candidate.c_str()) <= availableWidth)
-				{
-					DrawText(font, worldSize, position, color, candidate.c_str(), &clip);
-
-					return;
+					characterStarts[characterCount++] = static_cast<u16>(i);
 				}
 			}
 
-			DrawText(font, worldSize, position, color, ellipsis, &clip);
+			characterStarts[characterCount] = static_cast<u16>(length);
+			const bool isCut = text[length] != '\0';
+			char shortened[MAX_SHORTENED_TEXT_BYTES + sizeof ELLIPSIS];
+			const auto writeCandidate = [&](u32 characters)
+			{
+				const size_t bytes = characterStarts[characters];
+				std::memcpy(shortened, text, bytes);
+				std::memcpy(shortened + bytes, ELLIPSIS, sizeof ELLIPSIS);
+			};
+
+			u32 low = 0;
+			u32 high = isCut ? characterCount : (characterCount > 0 ? characterCount - 1 : 0);
+
+			while (low < high)
+			{
+				const u32 middle = (low + high + 1) / 2;
+				writeCandidate(middle);
+
+				if (TextWidth(font, worldSize, shortened) <= availableWidth)
+				{
+					low = middle;
+				}
+				else
+				{
+					high = middle - 1;
+				}
+			}
+
+			writeCandidate(low);
+			DrawText(font, worldSize, position, color, shortened, &clip);
 		}
 	};
 
@@ -378,6 +465,7 @@ namespace
 
 			const ImVec2 topLeft = painter.ToScreen(worldRect.min);
 			const ImVec2 bottomRight = painter.ToScreen(worldRect.max);
+			painter.BeginTextOccluder(topLeft, bottomRight);
 			const u32 frameColor = FrameColor(frame.m_NestingDepth);
 			const f32 rounding = painter.ToScreenLength(10.0f);
 			const bool isSelected = canvasState.m_IsFrameSelected[frameIndex] != 0;
@@ -427,7 +515,11 @@ namespace
 				clip,
 				canvasState.m_HoveredFrame == frameIndex
 			);
+
+			painter.EndTextOwner(topLeft, ImVec2(bottomRight.x, topLeft.y + headerHeight));
 		}
+
+		painter.FlushText(); // frame titles stay under the links
 	}
 
 	void DrawSocketShape(
@@ -1233,6 +1325,8 @@ namespace
 
 		if (isBypassed)
 		{
+			painter.FlushText(); // the line goes over the queued title
+
 			const f32 tw = std::min
 			(
 				painter.TextWidth(painter.m_Fonts->m_Bold, TITLE_FONT_SIZE, node.m_Title),
@@ -1395,13 +1489,25 @@ namespace
 			const f32 tw =
 				painter.TextWidth(painter.m_Fonts->m_Regular, LABEL_FONT_SIZE, socket.m_Name);
 
+			const ImVec2 labelPosition(card.m_B.x - painter.ToScreenLength(16.0f) - tw, labelY);
 			painter.DrawText
 			(
 				painter.m_Fonts->m_Regular,
 				LABEL_FONT_SIZE,
-				ImVec2(card.m_B.x - painter.ToScreenLength(16.0f) - tw, labelY),
+				labelPosition,
 				labelColor,
 				socket.m_Name
+			);
+
+			// a long label reaches past the card's left edge
+			painter.IncludeTextBounds
+			(
+				labelPosition,
+				ImVec2
+				(
+					labelPosition.x + tw,
+					labelPosition.y + FontPixelSize(LABEL_FONT_SIZE, painter.m_Zoom)
+				)
 			);
 		}
 		else
@@ -3746,16 +3852,21 @@ namespace
 
 		for (u32 i = 0; i < graphView.m_Nodes.size(); ++i)
 		{
-			if (!DoRectsOverlap
-				(
-					ExpandRect(canvasState.m_NodeLayouts[i].m_Rect, 12.0f),
-					painter.m_VisibleWorldRect
-				))
+			const Rect& worldRect = canvasState.m_NodeLayouts[i].m_Rect;
+			const Rect drawnWorldRect = ExpandRect(worldRect, CARD_DRAW_REACH);
+
+			if (!DoRectsOverlap(drawnWorldRect, painter.m_VisibleWorldRect))
 			{
 				continue;
 			}
 
 			++visibleNodeCount;
+			// text queued for a card below must not show through this one
+			painter.BeginTextOccluder
+			(
+				painter.ToScreen(drawnWorldRect.min),
+				painter.ToScreen(drawnWorldRect.max)
+			);
 
 			if (graphView.m_Nodes[i].m_Flags & NODE_REROUTE)
 			{
@@ -3764,9 +3875,15 @@ namespace
 			else
 			{
 				DrawCard(painter, i);
+				painter.EndTextOwner
+				(
+					painter.ToScreen(worldRect.min),
+					painter.ToScreen(worldRect.max)
+				);
 			}
 		}
 
+		painter.FlushText(); // card text under the live link, the selection box and the overlays
 		canvasState.m_Stats.m_VisibleNodeCount = visibleNodeCount;
 	}
 
@@ -3942,6 +4059,26 @@ namespace
 			DrawGrid(painter);
 		}
 
+		// Batched MSDF text: the queue lives in the canvas state (its memory is kept), the overlap grid on the stack.
+		RectOverlapGrid queuedTextOwners;
+		const Fonts& fonts = *painter.m_Fonts;
+
+		if (fonts.m_MsdfRegular != nullptr || fonts.m_MsdfBold != nullptr ||
+			fonts.m_MsdfMonospace != nullptr)
+		{
+			InitRectOverlapGrid
+			(
+				queuedTextOwners,
+				Rect{
+					.min = FromImVec2(origin),
+					.max = Vec2{ .x = origin.x + canvasSize.x, .y = origin.y + canvasSize.y },
+				}
+			);
+
+			painter.m_TextBatch = &frame.m_State.m_TextBatch;
+			painter.m_QueuedTextOwners = &queuedTextOwners;
+		}
+
 		DrawFrames(painter);
 		DrawLinks(painter, frame.m_State);
 		BeginDraggedLinkHighlight(frame, painter);
@@ -3960,6 +4097,9 @@ namespace
 			DrawMinimap(painter, frame.m_State, frame.m_Overlays, frame.m_State.m_ScreenSize);
 		}
 
+		painter.FlushText(); // anything queued by the overlays
+		painter.m_TextBatch = nullptr;
+		painter.m_QueuedTextOwners = nullptr;
 		drawList->PopClipRect();
 	}
 
@@ -4142,7 +4282,11 @@ namespace ui
 		// a drag, a button or a key may have moved it
 		canvasState.m_View = ClampViewPan(canvasState.m_View);
 
+		const int firstDrawCommand = drawList->CmdBuffer.Size;
 		DrawCanvasLayers(frame, painter);
+		canvasState.m_Stats.m_DrawCommandCount =
+			static_cast<u32>(std::max(drawList->CmdBuffer.Size - firstDrawCommand, 0));
+
 		ShowCanvasHints(frame, painter);
 		DrawValuePopup(canvasState, graphView, events);
 		canvasState.m_Stats.m_CpuMilliseconds =
