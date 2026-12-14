@@ -115,9 +115,22 @@ namespace
 		addPass("resolve", { "resolved" }, { "color", "depth", "lights" });
 		addPass("rewrite", { "depth" }, { "resolved" });
 		addPass("late", {}, { "depth", "color", "missing" });
-		view.m_Textures.push_back({ .m_Name = "color", .m_Format = render::TextureFormat::RGBA8 });
-		view.m_Textures.push_back({ .m_Name = "depth", .m_Format = render::TextureFormat::D32F });
-		view.m_Textures.push_back({ .m_Name = "resolved" });
+		view.m_Textures.push_back({
+			.m_Name = "color",
+			.m_Format = render::TextureFormat::RGBA8,
+			.m_SharesSlotWith = {},
+		});
+
+		view.m_Textures.push_back({
+			.m_Name = "depth",
+			.m_Format = render::TextureFormat::D32F,
+			.m_SharesSlotWith = {},
+		});
+
+		view.m_Textures.push_back({
+			.m_Name = "resolved",
+			.m_SharesSlotWith = {},
+		});
 
 		return view;
 	}
@@ -176,7 +189,11 @@ TEST_CASE("FrameGraphPanelEmptyTextureNameStaysATexture")
 	render::FrameGraphDebugPass& reader = view.m_Passes.emplace_back();
 	reader.m_Name = "reader";
 	reader.m_Reads = { "", "buffer" };
-	view.m_Textures.push_back({ .m_Name = "", .m_Format = render::TextureFormat::D32F });
+	view.m_Textures.push_back({
+		.m_Name = "",
+		.m_Format = render::TextureFormat::D32F,
+		.m_SharesSlotWith = {},
+	});
 
 	editor::FrameGraphPanel panel;
 	editor::SetFrameGraph(panel, view, false);

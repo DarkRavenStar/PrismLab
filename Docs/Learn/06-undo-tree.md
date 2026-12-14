@@ -80,21 +80,21 @@ Rows read in the debugger without help, since labels and paths are character arr
 
 ### Recording and moving
 
-- [`BeginStep`](../../Source/Undo/UndoHistory.cpp#L1241) and [`EndStep`](../../Source/Undo/UndoHistory.cpp#L1284) bracket an edit; nested pairs make one step.
+- [`BeginStep`](../../Source/Undo/UndoHistory.cpp#L1297) and [`EndStep`](../../Source/Undo/UndoHistory.cpp#L1340) bracket an edit; nested pairs make one step.
   An empty step is dropped.
-- [`RecordChange`](../../Source/Undo/UndoHistory.cpp#L1440) appends a row and copies the old and new bytes into the arena.
-- [`Undo`](../../Source/Undo/UndoHistory.cpp#L1534) reverts the current step and moves to the parent, remembering the child it left so `Redo` follows it.
-- [`JumpToStep`](../../Source/Undo/UndoHistory.cpp#L1591) is the tree part: find the common ancestor with [`CommonAncestor`](../../Source/Undo/UndoHistory.cpp#L1758), undo up to it, then redo down the path.
-- [`ApplyFieldChange`](../../Source/Undo/UndoHistory.cpp#L1845) is the generic patch: it writes only what fits the target object and its reflected type.
+- [`RecordChange`](../../Source/Undo/UndoHistory.cpp#L1496) appends a row and copies the old and new bytes into the arena.
+- [`Undo`](../../Source/Undo/UndoHistory.cpp#L1590) reverts the current step and moves to the parent, remembering the child it left so `Redo` follows it.
+- [`JumpToStep`](../../Source/Undo/UndoHistory.cpp#L1647) is the tree part: find the common ancestor with [`CommonAncestor`](../../Source/Undo/UndoHistory.cpp#L1814), undo up to it, then redo down the path.
+- [`ApplyFieldChange`](../../Source/Undo/UndoHistory.cpp#L1901) is the generic patch: it writes only what fits the target object and its reflected type.
 - Before a step writes any byte, every domain it touches must have a binding; an unbound domain returns `UNBOUND_DOMAIN` and that step changes nothing (a jump stops there) ([`UnboundDomainChangesNothing`](../../Source/Undo/Tests/UndoTests.cpp#L1010)).
   A generic patch that does not suit its target refuses the whole step the same way, with `APPLY_FAILED`.
 
 ### How the graph uses it
 
-[`graph::Graph`](../../Source/Graph/Graph.h#L113) owns an `undo::UndoHistory` and one domain, [`GRAPH_CHANGES`](../../Source/Graph/Graph.cpp#L1444).
+[`graph::Graph`](../../Source/Graph/Graph.h#L113) owns an `undo::UndoHistory` and one domain, [`GRAPH_CHANGES`](../../Source/Graph/Graph.cpp#L1499).
 Its operations are [`GraphOp`](../../Source/Graph/Graph.h#L97): `ADD_NODE`, `REMOVE_NODE`, `ADD_SOCKET`, `ADD_LINK`, `REMOVE_LINK`, `SET_NODE_DATA`, each with the record structs of [GraphTypes.h](../../Source/Graph/GraphTypes.h) as its bytes.
-[`ApplyGraphChange`](../../Source/Graph/Graph.cpp#L551) is the domain's `m_Apply`.
-Reverting `REMOVE_NODE` calls [`ReviveHandle`](../../Source/Graph/Graph.cpp#L447), so the node comes back with the same index and generation, and the later steps that name it still work.
+[`ApplyGraphChange`](../../Source/Graph/Graph.cpp#L697) is the domain's `m_Apply`.
+Reverting `REMOVE_NODE` calls [`ReviveHandle`](../../Source/Graph/Graph.cpp#L458), so the node comes back with the same index and generation, and the later steps that name it still work.
 `m_Release` frees the retired rows when the history is cleared.
 Several edits can be one step: `BeginCommandGroup`, `EndCommandGroup`, or `CancelCommandGroup` to abandon a half-failed multi-part edit without leaving a step.
 Cancelling can be refused, for example when the group also holds changes of a domain that is not bound there: the group is then closed with its changes kept as a normal step, and the call returns an error.

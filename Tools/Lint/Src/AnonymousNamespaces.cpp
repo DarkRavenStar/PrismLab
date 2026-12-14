@@ -47,7 +47,7 @@ namespace prismlint
 
 		if (!isFound)
 		{
-			error = "anonymous_namespaces: codeformat has no pass '" + passName +
+			error = "nested_anonymous_namespaces: codeformat has no pass '" + passName +
 				"' (pass_name in Tools/lint_rules.toml)";
 
 			return false;

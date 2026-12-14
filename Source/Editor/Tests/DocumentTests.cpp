@@ -2997,7 +2997,8 @@ TEST_CASE("APasteChecksCyclesAgainstOneAdjacencyThatFollowsReplacedInputs")
 	for (u32 i = 0; i < 3; ++i)
 	{
 		insertion.m_Nodes.push_back({ .m_NodeTypeIndex = math,
-									  .m_Position = { .x = 300.0f * i, .y = 0.0f } });
+									  .m_Position = { .x = 300.0f * i, .y = 0.0f },
+									  .m_Settings = {} });
 	}
 
 	insertion.m_Links =
@@ -3073,7 +3074,8 @@ TEST_CASE("APasteIntoADocumentWithLinksChecksCyclesThroughTheExistingOnes")
 		for (u32 i = 0; i < 2; ++i)
 		{
 			insertion.m_Nodes.push_back({ .m_NodeTypeIndex = math,
-										  .m_Position = { .x = 300.0f * i, .y = 400.0f } });
+										  .m_Position = { .x = 300.0f * i, .y = 400.0f },
+										  .m_Settings = {} });
 		}
 
 		insertion.m_Links =
@@ -3162,7 +3164,15 @@ namespace
 
 TEST_CASE("EditorMicrobenchmarkAt2000Nodes")
 {
+#ifdef NDEBUG
 	constexpr u32 NODES = 2000;
+	// timings of an optimized build compare the two ways; an unoptimized build only checks that both run
+	constexpr bool IS_TIMING_COMPARED = true;
+#else
+	// an unoptimized build commits a multiple of the optimized peak: 2000 nodes would pass the 1 GB cap of the test launcher
+	constexpr u32 NODES = 500;
+	constexpr bool IS_TIMING_COMPARED = false;
+#endif
 	constexpr u32 SLIDER_EDITS = 400;
 	constexpr u32 RESET_SOCKETS = 64;
 	constexpr u32 PASTED_NODES = 100;
@@ -3228,7 +3238,7 @@ TEST_CASE("EditorMicrobenchmarkAt2000Nodes")
 			sink
 		);
 
-		CHECK(patched < rebuilt);
+		CHECK((!IS_TIMING_COMPARED || patched < rebuilt));
 	}
 
 	// 2. ResetSocketsToDefault of 64 changed inputs
@@ -3307,7 +3317,7 @@ TEST_CASE("EditorMicrobenchmarkAt2000Nodes")
 			sink
 		);
 
-		CHECK(newWay < oldWay);
+		CHECK((!IS_TIMING_COMPARED || newWay < oldWay));
 	}
 
 	// 3. a paste of PASTED_NODES nodes in a chain into a document of NODES nodes and as many links
@@ -3333,7 +3343,8 @@ TEST_CASE("EditorMicrobenchmarkAt2000Nodes")
 		for (u32 i = 0; i < PASTED_NODES; ++i)
 		{
 			insertion.m_Nodes.push_back({ .m_NodeTypeIndex = FindNodeType("Math"),
-										  .m_Position = { .x = 300.0f * i, .y = -400.0f } });
+										  .m_Position = { .x = 300.0f * i, .y = -400.0f },
+										  .m_Settings = {} });
 		}
 
 		for (u32 i = 0; i + 1 < PASTED_NODES; ++i)

@@ -82,7 +82,7 @@ namespace prismlint
 		std::vector<UseCap> m_Caps;
 	};
 
-	// [anonymous_namespaces]: the .cpp files of dirs whose anonymous namespace codeformat's pass pass_name would move out of a
+	// [nested_anonymous_namespaces]: the .cpp files of dirs whose anonymous namespace codeformat's pass pass_name would move out of a
 	// named one; more than max_allowed fails.
 	struct AnonymousNamespacesRule : RuleSwitch
 	{
@@ -117,13 +117,13 @@ namespace prismlint
 		std::uint64_t m_SourceHash = 0;
 	};
 
-	// Rule names of the report, in report order (anonymous_namespaces is last).
+	// Rule names of the report, in report order (nested_anonymous_namespaces is last).
 	inline constexpr std::string_view RULE_HOT_CONTAINERS = "hot_containers";
 	inline constexpr std::string_view RULE_FUNCTION_LENGTH = "function_length";
 	inline constexpr std::string_view RULE_LOCAL_TYPES = "local_types";
 	inline constexpr std::string_view RULE_CONTROL_NESTING = "control_nesting";
 	inline constexpr std::string_view RULE_ACRONYMS = "acronyms";
-	inline constexpr std::string_view RULE_ANONYMOUS_NAMESPACES = "anonymous_namespaces";
+	inline constexpr std::string_view RULE_ANONYMOUS_NAMESPACES = "nested_anonymous_namespaces";
 
 	// Every schema problem of a parsed document, as Tools/lint.py validate_rules words them ("" when it is valid). `root`
 	// (when not empty) also checks that every dirs / scan_dirs folder exists; `requiresEveryTable` asks for all tables.

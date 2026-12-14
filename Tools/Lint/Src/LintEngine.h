@@ -19,7 +19,7 @@ namespace prismlint
 {
 	// Version of the command-line contract Tools/lint.py relies on (its ENGINE_PROTOCOL must match, else the engine refuses to run);
 	// also part of the identity of the incremental cache.
-	inline constexpr int PROTOCOL_VERSION = 3;
+	inline constexpr int PROTOCOL_VERSION = 4;
 
 	struct RunOptions
 	{
@@ -54,12 +54,12 @@ namespace prismlint
 	{
 		double m_DiscoveryMs = 0; // listing the files of every rule's folders
 		double m_CacheLoadMs = 0; // reading the cache and decoding the records of unchanged files
-		double m_AnalysisWallMs = 0; // all workers: read + anonymous_namespaces + text scans
+		double m_AnalysisWallMs = 0; // all workers: read + nested_anonymous_namespaces + text scans
 		double m_CacheWriteMs = 0; // writing the cache (0 when the run changed nothing)
 		double m_JudgeMs = 0; // baselines and the report
 		double m_ReadCpuMs = 0; // reading the file bytes (once per file)
 		double m_RulesCpuMs = 0; // blanking, SIMD scans, function/hot/acronym/regex rules
-		double m_AnonymousCpuMs = 0; // anonymous_namespaces (pre-filter and codeformat pass)
+		double m_AnonymousCpuMs = 0; // nested_anonymous_namespaces (pre-filter and codeformat pass)
 		std::size_t m_AnonymousParsed = 0; // files the pre-filter let through to codeformat
 		std::size_t m_AnonymousSkipped = 0; // files it ruled out without parsing
 		unsigned m_Workers = 0;

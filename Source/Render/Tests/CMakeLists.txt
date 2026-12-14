@@ -21,7 +21,7 @@ if(PRISMLAB_BUILD_TESTS)
                 "${PRISMLAB_RENDER_SOURCE_DIRECTORY}/rendertables.natvis"
     )
     # The sheen albedo table in PBRLighting.hlsli is the integral Tools/sheen_albedo_table.py computes (KHR_materials_sheen).
-    add_test(NAME prismlab_render_sheen_albedo_table COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/Tools/sheen_albedo_table.py" --check)
+    add_test(NAME prismlab_render_sheen_albedo_table COMMAND ${CMAKE_TEST_LAUNCHER} "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/Tools/sheen_albedo_table.py" --check)
     set_tests_properties(prismlab_render_sheen_albedo_table PROPERTIES TIMEOUT 300)
 
     # Per-frame viewer draw-list preparation, without a GPU.

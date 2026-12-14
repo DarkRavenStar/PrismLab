@@ -50,7 +50,7 @@ namespace
 			preview.m_Context.m_Jobs
 		);
 #if defined(__ANDROID__) || defined(__OHOS__)
-		material::SetPackagedShaderReader(*service, ReadPackagedPreviewShader);
+		material::SetPackagedShaderReader(*service, render::ReadPackagedPreviewShader);
 #endif
 		if (!CreateEditorPreview
 			(

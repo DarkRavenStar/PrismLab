@@ -40,7 +40,7 @@ lint: the rules of Tools/lint_rules.toml run by Tools/lint.py (python -IB Tools/
 mutexes in the hot modules, functions over [function_length] max_lines that Tools/function_length_baseline.tsv does not list or
 that grew past their row, function-local struct/class/union types, control flow nested deeper than [control_nesting] max_depth,
 title-case acronyms in new PascalCase names (UiPanel; Tools/acronym_baseline.tsv lists the old ones), the [[regex_rules]], and
-more .cpp files with an anonymous namespace inside a named one than [anonymous_namespaces] max_allowed (a number that only goes
+more .cpp files with an anonymous namespace inside a named one than [nested_anonymous_namespaces] max_allowed (a number that only goes
 down; without a compiler for codeformat that part is only noted). Baselines only shrink; a row that is too generous is a note.
 Logs of every step: build/check-logs/<compiler>-<step>.log. A second table prints the seconds of every step.
 Exit code = number of failed steps. A failed step prints the last lines of its output.
@@ -722,7 +722,7 @@ def lint_step():
     code += result.returncode != 0
     if output and not output.endswith("\n"):
         output += "\n"
-    # The rules of Tools/lint_rules.toml, run by prismlab_lint (anonymous_namespaces included); its anonymous-namespace line comes
+    # The rules of Tools/lint_rules.toml, run by prismlab_lint (nested_anonymous_namespaces included); its anonymous-namespace line comes
     # last: report_lint finds it by its start, and a failure shows in the tail.
     failed, lines = LINT.run_rules()
     return code + failed, output + lines

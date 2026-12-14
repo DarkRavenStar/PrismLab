@@ -40,6 +40,7 @@ namespace
 					.m_Name = name,
 					.m_Width = 64,
 					.m_Height = 64,
+					.m_SharesSlotWith = {},
 				});
 			}
 

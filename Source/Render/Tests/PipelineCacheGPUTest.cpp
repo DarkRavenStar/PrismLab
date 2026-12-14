@@ -70,22 +70,6 @@ namespace
 			 std::to_string(g_DirectoryCounter.fetch_add(1)) + "_" + std::to_string(stamp));
 	}
 
-	// True when `directory` holds at least one compiled SPIR-V blob.
-	bool HasShaderBlobs(const char* directory)
-	{
-		std::error_code error;
-
-		for (const auto& entry : std::filesystem::directory_iterator(directory, error))
-		{
-			if (entry.path().extension() == ".spv")
-			{
-				return true;
-			}
-		}
-
-		return false;
-	}
-
 	// True when `directory` holds any `*.tmp` file (a leaked atomic-save temp).
 	bool HasLeftoverTemp(const std::filesystem::path& directory)
 	{

@@ -61,7 +61,7 @@ namespace prismlint
 		std::vector<AcronymFinding> m_Acronyms;
 		// per selected [[regex_rules]] position: the matching lines
 		std::vector<std::vector<std::uint32_t>> m_RegexLines;
-		bool m_HasMovableAnonymous = false; // anonymous_namespaces counts the file
+		bool m_HasMovableAnonymous = false; // nested_anonymous_namespaces counts the file
 		std::string m_Error;
 	};
 

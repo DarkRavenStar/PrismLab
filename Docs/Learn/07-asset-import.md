@@ -75,14 +75,14 @@ for (const material::Message& m : report.m_Messages) { /* every unmapped node or
 
 - [`GltfImportOptions`](../../Source/Render/GltfImport.h#L63) carries the `core::Allocator` (for cgltf and for stb_image), the `JobSystem*`, and switches for tangent generation, mesh optimisation and meshopt decoding.
   The importer never creates a thread and never reads a global.
-- [`ImportGltfMemory`](../../Source/Render/GltfImport.cpp#L1651) is the entry; [`ImportGltfFile`](../../Source/Render/GltfImport.cpp#L1746) reads the file and calls it.
-  Its order is the safety order: parse, check `extensionsRequired` against the implemented list (an unknown required extension is an error that names it, as the specification asks), load buffers through a reader that refuses paths leaving the model's folder ([`NormalizeUriInsideModelFolder`](../../Source/Render/GltfImport.cpp#L554)), `cgltf_validate`, decode compressed buffer views ([`DecodeMeshoptViews`](../../Source/Render/GltfMeshopt.h#L39)), then import.
-- [`ImportParsed`](../../Source/Render/GltfImport.cpp#L1496) imports samplers and materials, decodes images as one job each with [`ParallelFor`](../../Source/Jobs/JobSystem.h#L564) (each task writes only its own image and warning slot, so the result is identical with or without jobs; guide 4), and then converts primitives and instances.
-- [`ImportPrimitive`](../../Source/Render/GltfImport.cpp#L999) reads accessors, computes normals if missing, and skips (with a warning) a primitive whose accessors cannot be read in full.
+- [`ImportGltfMemory`](../../Source/Render/GltfImport.cpp#L1769) is the entry; [`ImportGltfFile`](../../Source/Render/GltfImport.cpp#L1864) reads the file and calls it.
+  Its order is the safety order: parse, check `extensionsRequired` against the implemented list (an unknown required extension is an error that names it, as the specification asks), load buffers through a reader that refuses paths leaving the model's folder ([`NormalizeUriInsideModelFolder`](../../Source/Render/GltfImport.cpp#L578)), `cgltf_validate`, decode compressed buffer views ([`DecodeMeshoptViews`](../../Source/Render/GltfMeshopt.h#L39)), then import.
+- [`ImportParsed`](../../Source/Render/GltfImport.cpp#L1679) imports samplers and materials, decodes images as one job each with [`ParallelFor`](../../Source/Jobs/JobSystem.h#L564) (each task writes only its own image and warning slot, so the result is identical with or without jobs; guide 4), and then converts primitives and instances.
+- [`ImportPrimitive`](../../Source/Render/GltfImport.cpp#L1199) reads accessors, computes normals if missing, and skips (with a warning) a primitive whose accessors cannot be read in full.
   An image larger than `MAX_DECODED_IMAGE_PIXELS` is refused from its header, before any pixel memory exists.
 - The result, [`ModelAsset`](../../Source/Render/ModelAsset.h#L76), is vectors of plain records (primitives, materials, images, samplers, nodes, instances, lights).
-  The model viewer's [`ViewerSetModel`](../../Source/Render/ModelViewer.cpp#L1051) uploads it into its own vertex and index buffers, textures and samplers, and makes its own material list and one draw per instance.
-  [`CreateModelShowcase`](../../Source/Render/ModelShowcase.cpp#L313) is the path into the [mesh, material and instance tables](01-dod-tables-and-handles.md): a mesh per primitive and materials with colour, metallic and roughness only, no textures.
+  The model viewer's [`ViewerSetModel`](../../Source/Render/ModelViewer.cpp#L1567) uploads it into its own vertex and index buffers, textures and samplers, and makes its own material list and one draw per instance.
+  [`CreateModelShowcase`](../../Source/Render/ModelShowcase.cpp#L323) is the path into the [mesh, material and instance tables](01-dod-tables-and-handles.md): a mesh per primitive and materials with colour, metallic and roughness only, no textures.
 - The tests show each refusal as a test case: [`RequiredExtensionWeDoNotImplementIsAnError`](../../Source/Render/Tests/GltfImportTests.cpp#L304), [`BrokenInputIsAnErrorNotACrash`](../../Source/Render/Tests/GltfImportTests.cpp#L224), [`AccessorWhoseBufferHasNoDataSkipsThePrimitive`](../../Source/Render/Tests/GltfImportTests.cpp#L333).
 
 ### MaterialX
@@ -90,7 +90,7 @@ for (const material::Message& m : report.m_Messages) { /* every unmapped node or
 - [`ReadDocument`](../../Source/Material/MaterialXDocument.h#L65) is the boundary with the library.
   The library parses, upgrades older versions to 1.39 and validates against the standard definitions; its exceptions are caught in one file and turned into report messages.
   What comes out is a [`Document`](../../Source/Material/MaterialXDocument.h#L54): one [`Element`](../../Source/Material/MaterialXDocument.h#L44) row per XML element, parents before children, which the debugger shows as plain rows.
-- [`ImportMaterialX`](../../Source/Material/MaterialXImport.cpp#L2018) reads only that table and maps standard nodes and the `open_pbr_surface` surface node to the node catalogue (`standard_surface` and `gltf_pbr` are read too).
+- [`ImportMaterialX`](../../Source/Material/MaterialXImport.cpp#L2246) reads only that table and maps standard nodes and the `open_pbr_surface` surface node to the node catalogue (`standard_surface` and `gltf_pbr` are read too).
   Every node, input or value without an equivalent adds a warning to the [`Report`](../../Source/Material/MaterialX.h#L76); nothing is dropped silently.
 - [`MaterialDescription`](../../Source/Material/MaterialX.h#L56) is the one shape shared by the editor document, a bare graph and files, so import, export and the command line tool take one path.
   [`BuildGraph`](../../Source/Material/MaterialX.h#L180) makes a `graph::Graph` from it (an out-of-range link is an error, never an out-of-range read), and [`DescribeGraph`](../../Source/Material/MaterialX.h#L167) goes the other way.

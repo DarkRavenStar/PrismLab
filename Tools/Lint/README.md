@@ -1,9 +1,9 @@
 # prismlab_lint
 
 The C++ engine of the lint rules in [`Tools/lint_rules.toml`](../lint_rules.toml): `hot_containers`, `function_length`,
-`local_types`, `control_nesting`, `acronyms`, `anonymous_namespaces` and `[[regex_rules]]`. It is the only implementation:
+`local_types`, `control_nesting`, `acronyms`, `nested_anonymous_namespaces` and `[[regex_rules]]`. It is the only implementation:
 [`Tools/lint.py`](../lint.py) is a pass-through launcher. One pass per file on all cores reads each file once; newline, brace and
-literal bytes are found with SSE2 / AVX2 / NEON lanes, type keywords with a first/last-byte sequence search. `anonymous_namespaces`
+literal bytes are found with SSE2 / AVX2 / NEON lanes, type keywords with a first/last-byte sequence search. `nested_anonymous_namespaces`
 runs codeformat's own `move-anonymous-namespace` pass in check mode, linked in from `codeformat_core` (`../CodeFormat/Formatter`),
 only on files a structural pre-filter cannot rule out (no `namespace` keyword, or no anonymous namespace inside a named one).
 
@@ -34,7 +34,7 @@ whole-selection runs on the files on disk: `--only` and `--staged` ignore it, an
 Baselines only shrink: `--update-baseline` lowers a row and drops a fixed one, never adds or raises one, and refuses a missing
 baseline file; `--init-baseline` also creates a missing one holding every current violation. Both read the whole tree (no `--file`
 / `--staged`). `--function-baseline` prints the function-length baseline text. `--benchmark` prints the wall time of each phase
-(config, discovery, analysis, judge) and the time summed over workers for read, rules and `anonymous_namespaces`.
+(config, discovery, analysis, judge) and the time summed over workers for read, rules and `nested_anonymous_namespaces`.
 
 Directly (from anywhere in the repository):
 
@@ -88,7 +88,7 @@ synthetic trees (exit codes, report, baseline options, `--benchmark` phases).
 - `Src/CppHeads.*`, `Src/TextMatch.h`: what the text before `{` / `;` opens (ports of `classify_head`, `is_control_head`).
 - `Src/CppRules.*`:
   per-file findings; `Src/LintEngine.*`: file gathering, the parallel pass, judging and the report.
-- `Src/AnonymousNamespaces.*`: `anonymous_namespaces`, codeformat's pass on a file's stored bytes (`Exclude:` of `.codeformat`
+- `Src/AnonymousNamespaces.*`: `nested_anonymous_namespaces`, codeformat's pass on a file's stored bytes (`Exclude:` of `.codeformat`
   honoured).
 
 When a judgement or report line changes, bump `PROTOCOL_VERSION` in `Src/Main.cpp` together with `ENGINE_PROTOCOL` in

@@ -27,7 +27,7 @@ if(NOT COMMAND engine_embed_manifest AND EXISTS "${PRISMLINT_REPOSITORY_ROOT}/Cm
     engine_enable_resources()
 endif()
 
-# codeformat_core (Tools/CodeFormat/Formatter): anonymous_namespaces runs its move-anonymous-namespace pass in check mode.
+# codeformat_core (Tools/CodeFormat/Formatter): nested_anonymous_namespaces runs its move-anonymous-namespace pass in check mode.
 # EXCLUDE_FROM_ALL builds only the library, not codeformat's own programs and tests.
 set(PRISMLINT_CODEFORMAT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../CodeFormat/Formatter")
 if(NOT TARGET codeformat_core)

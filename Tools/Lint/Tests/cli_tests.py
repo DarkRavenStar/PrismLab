@@ -37,7 +37,7 @@ max_depth = 3
 dirs = ["Source"]
 suffixes = [".cpp"]
 banned = ["map"]
-[anonymous_namespaces]
+[nested_anonymous_namespaces]
 dirs = ["Source"]
 pass_name = "move-anonymous-namespace"
 max_allowed = 0
@@ -95,7 +95,7 @@ def repository_expectations(engine):
         ("every enabled rule reports", [line.split(":")[0] for line in lines[:-1]],
          ["hot containers", "functions", "local types", "control nesting", "acronyms", "anonymous namespaces"]),
         ("--benchmark breaks the wall time into phases", ["phases (wall ms): config" in benchmark.stdout,
-                                                         "discovery" in benchmark.stdout, "anonymous_namespaces" in benchmark.stdout,
+                                                         "discovery" in benchmark.stdout, "nested_anonymous_namespaces" in benchmark.stdout,
                                                          "read" in benchmark.stdout], [True] * 4),
         ("--no-cache reports the same lines as a cached run and says the cache is off",
          (cold.returncode, cold.stdout.split("benchmark:")[0], "cache: off" in cold.stdout), (0, direct.stdout, True)),

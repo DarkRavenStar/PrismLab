@@ -20,7 +20,7 @@ import sys
 
 sys.dont_write_bytecode = True  # only os and sys are imported up front: a pass-through run pays for nothing else
 ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
-ENGINE_PROTOCOL = 3  # PROTOCOL_VERSION of Tools/Lint/Src/Main.cpp: an older binary refuses to run
+ENGINE_PROTOCOL = 4  # PROTOCOL_VERSION of Tools/Lint/Src/Main.cpp: an older binary refuses to run
 ENGINE_ENV = "PRISMLAB_LINT_EXE"
 ENGINE = os.path.join(ROOT, "Tools", "bin", "prismlab_lint.exe" if os.name == "nt" else "prismlab_lint")
 # what the binary is built from: folders (every file below) and single files (the build scripts)

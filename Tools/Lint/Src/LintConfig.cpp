@@ -142,7 +142,7 @@ namespace prismlint
 		{
 			RULE_HOT_CONTAINERS, RULE_FUNCTION_LENGTH,      RULE_LOCAL_TYPES, RULE_CONTROL_NESTING,
 			RULE_ACRONYMS,       RULE_ANONYMOUS_NAMESPACES, "functions",      "nesting",
-			"anonymous",
+			"anonymous", "nested", "anonymous_namespaces",
 		};
 
 		struct RuleAlias
@@ -156,6 +156,8 @@ namespace prismlint
 			{ "functions", RULE_FUNCTION_LENGTH },
 			{ "nesting", RULE_CONTROL_NESTING },
 			{ "anonymous", RULE_ANONYMOUS_NAMESPACES },
+			{ "nested", RULE_ANONYMOUS_NAMESPACES },
+			{ "anonymous_namespaces", RULE_ANONYMOUS_NAMESPACES },
 		};
 
 		const TableSpec* FindTableSpec(std::string_view name)

@@ -58,7 +58,7 @@ max_uses = [
 
 # [namespace.anonymous] in Docs/Style: a .cpp keeps its anonymous namespace outside the named one. Counted by the codeformat
 # pass pass_name in check mode; max_allowed only goes down (lower it as files are fixed).
-[anonymous_namespaces]
+[nested_anonymous_namespaces]
 dirs = ["Source", "Tests"]
 exempt_parts = ["ThirdParty", "thirdparty"]
 pass_name = "move-anonymous-namespace"

@@ -143,7 +143,7 @@ namespace ui
 		f32 m_DescentEm = 0.0f; // negative
 		f32 m_LineGapEm = 0.0f;
 		// Lookup tables of the layout, made by BuildGlyphLookup (BuildMSDFAtlas calls it). FindGlyph and the kerning read them only
-		// while their m_Lookup*Count still equals the size of m_Glyphs / m_Kerning, so an atlas filled by hand (tests) or edited
+		// while the lookup counts (m_LookupGlyphCount, m_LookupKerningCount) still equal the size of m_Glyphs / m_Kerning, so an atlas filled by hand (tests) or edited
 		// afterwards stays correct through the binary search until BuildGlyphLookup runs again. A glyph hit is also checked against
 		// its codepoint. Contract: code that changes m_Kerning advances or the codepoints of m_Glyphs / m_Kerning in place, without
 		// changing their size, must call BuildGlyphLookup afterwards (the kerning table cannot see an in-place value edit).

@@ -22,11 +22,11 @@ git clone --recursive <repository URL> prismlab
 cd prismlab
 ```
 
-### Option 1 — IDE (Visual Studio, VS Code, CLion)
+### Option 1: IDE (Visual Studio, VS Code, CLion)
 
 Open the repository folder directly. `CMakePresets.json` is auto-detected.
 
-### Option 2 — Command line (Windows, Linux, and macOS)
+### Option 2: Command line (Windows, Linux, and macOS)
 
 The same three standard CMake commands work across platforms:
 
@@ -36,7 +36,7 @@ cmake --build build --config Release --parallel
 ctest --test-dir build -C Release --output-on-failure
 ```
 
-### Option 3 — CMake Presets CLI
+### Option 3: CMake Presets CLI
 
 ```sh
 cmake --list-presets
@@ -145,5 +145,5 @@ Start at [Docs/README.md](Docs/README.md):
 
 ## Licence
 
-MIT — see [LICENSE](LICENSE).
+MIT, see [LICENSE](LICENSE).
 Third-party licences and asset credits are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

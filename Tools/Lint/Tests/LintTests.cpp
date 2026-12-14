@@ -13,7 +13,7 @@
 #include <string_view>
 #include <vector>
 
-#include <doctest/doctest.h>
+#include "doctest/doctest.h"
 
 #include "AnonymousNamespaces.h"
 #include "CppHeads.h"
@@ -238,7 +238,7 @@ namespace
 		}
 	};
 
-	// The rules of the tree test, as SELFTEST_RULES of Tools/lint.py (without anonymous_namespaces).
+	// The rules of the tree test, as SELFTEST_RULES of Tools/lint.py (without nested_anonymous_namespaces).
 	constexpr std::string_view TREE_RULES = R"toml(
 [acronyms]
 preferred = ["UI", "ID", "IBL"]
@@ -1009,7 +1009,7 @@ TEST_CASE("given contents (the git index of --staged) win over the working tree"
 	CHECK(Has(report.m_Output, "Source/Log.cpp:3: printf"));
 }
 
-TEST_CASE("anonymous_namespaces counts the files codeformat's pass would change")
+TEST_CASE("nested_anonymous_namespaces counts the files codeformat's pass would change")
 {
 	TempTree tree;
 	// moves: an anonymous namespace inside a named one, nothing in its way (one file with CR LF line endings)
@@ -1050,7 +1050,7 @@ TEST_CASE("anonymous_namespaces counts the files codeformat's pass would change"
 
 	const auto rules = [](int maxAllowed, std::string_view passName = "move-anonymous-namespace")
 	{
-		return "[anonymous_namespaces]\ndirs = [\"Source\"]\nexempt_parts = [\"ThirdParty\"]\npass_name = \"" +
+		return "[nested_anonymous_namespaces]\ndirs = [\"Source\"]\nexempt_parts = [\"ThirdParty\"]\npass_name = \"" +
 			std::string(passName) + "\"\nmax_allowed = " + std::to_string(maxAllowed) + "\n";
 	};
 
@@ -1077,11 +1077,11 @@ TEST_CASE("anonymous_namespaces counts the files codeformat's pass would change"
 	CHECK
 	(
 		report.m_Output ==
-		"anonymous namespaces: 2 .cpp files have one inside a named namespace: lower [anonymous_namespaces] max_allowed in "
+		"anonymous namespaces: 2 .cpp files have one inside a named namespace: lower [nested_anonymous_namespaces] max_allowed in "
 		"Tools/lint_rules.toml from 3 to 2\n"
 	);
 
-	REQUIRE_MESSAGE(RunTree(tree, rules(1), { "anonymous_namespaces" }, report, error), error);
+	REQUIRE_MESSAGE(RunTree(tree, rules(1), { "nested_anonymous_namespaces" }, report, error), error);
 	CHECK(report.m_FailedRules == 1);
 	CHECK
 	(
@@ -1341,9 +1341,9 @@ TEST_CASE("--update-baseline only shrinks, --init-baseline creates (the invarian
 
 namespace
 {
-	// The rules of a run that also judges anonymous_namespaces, so .codeformat files take part in the cache identity.
+	// The rules of a run that also judges nested_anonymous_namespaces, so .codeformat files take part in the cache identity.
 	const std::string CACHE_RULES = std::string(TREE_RULES) +
-		"[anonymous_namespaces]\ndirs = [\"Source\"]\npass_name = \"move-anonymous-namespace\"\nmax_allowed = 5\n";
+		"[nested_anonymous_namespaces]\ndirs = [\"Source\"]\npass_name = \"move-anonymous-namespace\"\nmax_allowed = 5\n";
 
 	// RunLint with the cache at <root>/cache.bin (an empty `cachePath` runs without a cache), configured by the rules text as
 	// Main does (the hash of the config text is part of the cache identity).
@@ -1693,7 +1693,7 @@ TEST_CASE(
 	CHECK(fs::exists(baseline));
 }
 
-TEST_CASE("anonymous_namespaces counts a block inside a namespace with an inline specifier after ::"
+TEST_CASE("nested_anonymous_namespaces counts a block inside a namespace with an inline specifier after ::"
 )
 {
 	TempTree tree;
@@ -1704,7 +1704,7 @@ TEST_CASE("anonymous_namespaces counts a block inside a namespace with an inline
 	);
 
 	const std::string rules =
-		"[anonymous_namespaces]\ndirs = [\"Source\"]\npass_name = \"move-anonymous-namespace\"\nmax_allowed = 0\n";
+		"[nested_anonymous_namespaces]\ndirs = [\"Source\"]\npass_name = \"move-anonymous-namespace\"\nmax_allowed = 0\n";
 
 	RunReport report;
 	std::string error;

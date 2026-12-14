@@ -66,7 +66,7 @@ namespace
 		"--update-baseline rewrites the baselines of the selected rules (rows only shrink or go; a missing file is an error);\n"
 		"--init-baseline also creates a missing one. Both read the whole tree (no --file / --staged).\n"
 		"Runs hot_containers, function_length, local_types, control_nesting, acronyms, [[regex_rules]] and\n"
-		"anonymous_namespaces (codeformat's pass, linked in) of Tools/lint_rules.toml.\n"
+		"nested_anonymous_namespaces (codeformat's pass, linked in) of Tools/lint_rules.toml.\n"
 		"Exit codes: 0 pass, 1 lint failures, 2 configuration or usage error.\n";
 
 	void SplitList(std::string_view text, std::vector<std::string>& out)
@@ -496,7 +496,7 @@ int main(int argc, char** argv)
 		(
 			"cache: %s, %zu hits (files never opened), %zu misses (read and parsed)\n"
 			"phases (wall ms): config %.2f, discovery %.2f, cache load %.2f, analysis %.2f (%u workers), cache write %.2f, judge %.2f, total %.2f\n"
-			"analysis (summed over workers, ms): read %.2f, rules %.2f, anonymous_namespaces %.2f "
+			"analysis (summed over workers, ms): read %.2f, rules %.2f, nested_anonymous_namespaces %.2f "
 			"(%zu files parsed, %zu skipped by the namespace pre-filter)\n",
 			!report.m_IsCacheRead       ? "off"
 				: report.m_IsCacheSaved ? "read, rewritten"

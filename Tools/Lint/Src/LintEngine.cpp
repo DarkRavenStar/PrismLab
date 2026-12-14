@@ -39,12 +39,12 @@ namespace prismlint
 		constexpr std::uint8_t NEEDS_HOT = COMPUTED_HOT; // hot_containers
 		// acronym declarations (C++ files of [acronyms])
 		constexpr std::uint8_t NEEDS_ACRONYMS = COMPUTED_ACRONYMS;
-		// anonymous_namespaces (the .cpp files of its dirs)
+		// nested_anonymous_namespaces (the .cpp files of its dirs)
 		constexpr std::uint8_t NEEDS_ANONYMOUS = COMPUTED_ANONYMOUS;
 		constexpr std::string_view CODEFORMAT_FILE_NAME = ".codeformat";
 		constexpr std::string_view ANONYMOUS_SUFFIX = ".cpp";
 		constexpr std::string_view ANONYMOUS_NAMESPACE_LINE = "anonymous namespaces: ";
-		// the file list of anonymous_namespaces, below the root (the same file Tools/check.py anonymous_namespace_report writes)
+		// the file list of nested_anonymous_namespaces, below the root (the same file Tools/check.py anonymous_namespace_report writes)
 		constexpr std::string_view ANONYMOUS_LOG = "build/check-logs/lint-anonymous-namespace.log";
 		// the second definition of a name in one file is Name#2
 		constexpr std::string_view DUPLICATE_MARK = "#";
@@ -2307,7 +2307,7 @@ namespace prismlint
 			}
 		}
 
-		// The anonymous_namespaces line (judge_anonymous_namespaces of Tools/lint.py): more files than max_allowed fails, fewer
+		// The nested_anonymous_namespaces line (judge_anonymous_namespaces of Tools/lint.py): more files than max_allowed fails, fewer
 		// asks to lower it. A run over the whole tree also writes the file list to ANONYMOUS_LOG, as Tools/check.py does.
 		void ReportAnonymous(
 			const LintConfig& config,
@@ -2375,7 +2375,7 @@ namespace prismlint
 			else if (count < maxAllowed)
 			{
 				line +=
-					": lower [anonymous_namespaces] max_allowed in Tools/lint_rules.toml from " +
+					": lower [nested_anonymous_namespaces] max_allowed in Tools/lint_rules.toml from " +
 					std::to_string(maxAllowed) + " to " + std::to_string(count);
 			}
 			else
@@ -2526,7 +2526,7 @@ namespace prismlint
 			return std::string(text.begin(), text.end());
 		}
 
-		// A hash of every .codeformat the anonymous_namespaces pass can read for the walked files: those in the walked folders and
+		// A hash of every .codeformat the nested_anonymous_namespaces pass can read for the walked files: those in the walked folders and
 		// in every folder above them (the nearest one wins, searched upwards), by name and bytes.
 		std::uint64_t HashCodeFormatFiles(const std::filesystem::path& root, const TreeIndex& tree)
 		{
