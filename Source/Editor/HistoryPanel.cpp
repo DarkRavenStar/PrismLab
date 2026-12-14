@@ -66,53 +66,93 @@ namespace
 			);
 		}
 	}
-}  // namespace
 
-namespace editor
-{
-	HistoryPanelResult DrawHistoryPanel(
-		const undo::UndoHistory& history,
-		undo::HistoryLayout& layout
+	// Where the rows are laid out on screen, shared by the line and row passes.
+	struct HistoryGeometry
+	{
+		ImVec2 m_Origin;
+		f32 m_RowHeight;
+		f32 m_GraphWidth;
+		u32 m_LineColor;
+		u32 m_CurrentColor;
+	};
+
+	f32 HistoryColumnX(const HistoryGeometry& geometry, u32 column)
+	{
+		return geometry.m_Origin.x + ColumnWidth() * 0.5f +
+			static_cast<f32>(column) * ColumnWidth();
+	}
+
+	f32 HistoryRowY(const HistoryGeometry& geometry, u32 row)
+	{
+		return geometry.m_Origin.y + (static_cast<f32>(row) + 0.5f) * geometry.m_RowHeight;
+	}
+
+	void DrawHistoryButton(
+		editor::HistoryPanelResult& result,
+		const char* label,
+		bool isEnabled,
+		editor::HistoryAction action,
+		const char* tooltip
 	)
 	{
-		HistoryPanelResult result;
+		ImGui::BeginDisabled(!isEnabled);
+
+		if (ImGui::SmallButton(label))
+		{
+			result.m_Action = action;
+		}
+
+		ImGui::EndDisabled();
+		ui::ItemTooltip(tooltip);
+		ImGui::SameLine();
+	}
+
+	void DrawHistoryButtons(const undo::UndoHistory& history, editor::HistoryPanelResult& result)
+	{
 		const bool canUndo = undo::CanUndo(history);
 		const bool canRedo = undo::CanRedo(history);
 		const bool canLater = history.m_Current + 1 < history.m_Steps.size();
-		auto button =
-			[&result](const char* label, bool isEnabled, HistoryAction action, const char* tooltip)
-		{
-			ImGui::BeginDisabled(!isEnabled);
 
-			if (ImGui::SmallButton(label))
-			{
-				result.m_Action = action;
-			}
-
-			ImGui::EndDisabled();
-			ui::ItemTooltip(tooltip);
-			ImGui::SameLine();
-		};
-
-		button("Undo", canUndo, HistoryAction::UNDO, "Back to the parent state (Ctrl+Z)");
-		button("Redo", canRedo, HistoryAction::REDO, "Down the branch undone last (Ctrl+Shift+Z)");
-		button
+		DrawHistoryButton
 		(
+			result,
+			"Undo",
+			canUndo,
+			editor::HistoryAction::UNDO,
+			"Back to the parent state (Ctrl+Z)"
+		);
+
+		DrawHistoryButton
+		(
+			result,
+			"Redo",
+			canRedo,
+			editor::HistoryAction::REDO,
+			"Down the branch undone last (Ctrl+Shift+Z)"
+		);
+
+		DrawHistoryButton
+		(
+			result,
 			"Earlier",
 			canUndo || history.m_Current > 0,
-			HistoryAction::EARLIER,
+			editor::HistoryAction::EARLIER,
 			"The state made before this one, on any branch (Ctrl+Alt+Z, Vim g-)"
 		);
 
-		button
+		DrawHistoryButton
 		(
+			result,
 			"Later",
 			canLater,
-			HistoryAction::LATER,
+			editor::HistoryAction::LATER,
 			"The state made after this one, on any branch (Ctrl+Alt+Shift+Z, Vim g+)"
 		);
+	}
 
-		ImGui::NewLine();
+	void DrawHistorySummary(const undo::UndoHistory& history)
+	{
 		// the root is the state before the first step
 		const u32 stepCount = undo::StepCount(history) - 1;
 		ImGui::TextDisabled
@@ -124,33 +164,17 @@ namespace editor
 			static_cast<f64>(history.m_ByteLimit) / BYTES_PER_MIB,
 			undo::IsModified(history) ? ", modified" : ""
 		);
+	}
 
-		ImGui::Separator();
-
-		undo::RefreshHistoryRows(history, layout);
-		const std::vector<undo::HistoryRow>& rows = layout.m_Rows;
+	// The lines come first, so the dots lie on them. A line can cross the visible part with both of its rows outside it.
+	void DrawHistoryLines(
+		const undo::UndoHistory& history,
+		const std::vector<undo::HistoryRow>& rows,
+		const HistoryGeometry& geometry,
+		ImDrawList* drawList
+	)
+	{
 		const u32 rowCount = static_cast<u32>(rows.size());
-		const f32 graphWidth =
-			static_cast<f32>(layout.m_ColumnCount) * ColumnWidth() + ColumnWidth() * 0.5f;
-		const f32 rowHeight = ImGui::GetTextLineHeightWithSpacing();
-		const u64 now = undo::NowMs(history);
-		const u32 lineColor = ui::ThemeColor(ui::ColorRole::TEXT_DIMMED);
-		const u32 currentColor = ui::ThemeColor(ui::ColorRole::ACCENT);
-		const u32 savedColor = ui::ThemeColor(ui::ColorRole::STATUS_OK);
-		ImGui::BeginChild("##history_rows");
-		ImDrawList* drawList = ImGui::GetWindowDrawList();
-		const ImVec2 origin = ImGui::GetCursorScreenPos();
-		auto columnX = [&](u32 column)
-		{
-			return origin.x + ColumnWidth() * 0.5f + static_cast<f32>(column) * ColumnWidth();
-		};
-
-		auto rowY = [&](u32 row)
-		{
-			return origin.y + (static_cast<f32>(row) + 0.5f) * rowHeight;
-		};
-
-		// The lines come first, so the dots lie on them. A line can cross the visible part with both of its rows outside it.
 		const f32 visibleTop = drawList->GetClipRectMin().y - LineThickness();
 		const f32 visibleBottom = drawList->GetClipRectMax().y + LineThickness();
 
@@ -163,23 +187,162 @@ namespace editor
 			if (step.m_Parent != undo::NO_STEP)
 			{
 				const u32 parentRow = rowCount - 1 - step.m_Parent;
+				const f32 rowY = HistoryRowY(geometry, r);
+				const f32 parentY = HistoryRowY(geometry, parentRow);
 
-				if (rowY(r) > visibleBottom || rowY(parentRow) < visibleTop)
+				if (rowY > visibleBottom || parentY < visibleTop)
 				{
 					continue;
 				}
 
-				const ImVec2 from(columnX(row.m_Column), rowY(r));
-				const ImVec2 corner(columnX(row.m_Column), rowY(parentRow) - rowHeight * 0.5f);
-				const ImVec2 to(columnX(row.m_ParentColumn), rowY(parentRow));
-				drawList->AddLine(from, corner, lineColor, LineThickness());
-				drawList->AddLine(corner, to, lineColor, LineThickness());
+				const f32 columnX = HistoryColumnX(geometry, row.m_Column);
+				const ImVec2 from(columnX, rowY);
+				const ImVec2 corner(columnX, parentY - geometry.m_RowHeight * 0.5f);
+				const ImVec2 to(HistoryColumnX(geometry, row.m_ParentColumn), parentY);
+				drawList->AddLine(from, corner, geometry.m_LineColor, LineThickness());
+				drawList->AddLine(corner, to, geometry.m_LineColor, LineThickness());
 			}
 		}
+	}
+
+	void DrawHistoryDot(
+		ImDrawList* drawList,
+		const undo::HistoryRow& row,
+		const ImVec2& dot,
+		const HistoryGeometry& geometry
+	)
+	{
+		if (row.m_IsCurrent)
+		{
+			drawList->AddCircleFilled(dot, DotRadius() + 1.0f, geometry.m_CurrentColor);
+		}
+		else if (row.m_IsOnCurrentPath)
+		{
+			drawList->AddCircleFilled(dot, DotRadius(), geometry.m_LineColor);
+		}
+		else
+		{
+			drawList->AddCircle(dot, DotRadius(), geometry.m_LineColor, 0, LineThickness());
+		}
+	}
+
+	void DrawHistoryRow(
+		const undo::HistoryRow& row,
+		const undo::UndoStep& step,
+		u32 rowIndex,
+		u64 now,
+		const HistoryGeometry& geometry,
+		ImDrawList* drawList,
+		editor::HistoryPanelResult& result
+	)
+	{
+		const u32 savedColor = ui::ThemeColor(ui::ColorRole::STATUS_OK);
+		DrawHistoryDot
+		(
+			drawList,
+			row,
+			ImVec2(HistoryColumnX(geometry, row.m_Column), HistoryRowY(geometry, rowIndex)),
+			geometry
+		);
+
+		ImGui::SetCursorScreenPos(ImVec2
+		(
+			geometry.m_Origin.x + geometry.m_GraphWidth,
+			geometry.m_Origin.y + static_cast<f32>(rowIndex) * geometry.m_RowHeight
+		));
+
+		char age[24];
+		FormatAge(age, sizeof(age), now >= step.m_TimeMs ? now - step.m_TimeMs : 0);
+		char label[160];
+		std::snprintf
+		(
+			label,
+			sizeof(label),
+			"%3u  %s%s##step%u",
+			row.m_Step,
+			step.m_Label,
+			row.m_IsSaved ? "  (saved)" : "",
+			row.m_Step
+		);
+
+		u32 textColor = ImGui::GetColorU32(ImGuiCol_Text);
+
+		if (row.m_IsCurrent)
+		{
+			textColor = geometry.m_CurrentColor;
+		}
+		else if (row.m_IsSaved)
+		{
+			textColor = savedColor;
+		}
+
+		ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(textColor));
+
+		if (ImGui::Selectable
+			(
+				label,
+				row.m_IsCurrent,
+				ImGuiSelectableFlags_None,
+				ImVec2(0.0f, 0.0f)
+			) &&
+			!row.m_IsCurrent)
+		{
+			result.m_Action = editor::HistoryAction::JUMP;
+			result.m_Step = row.m_Step;
+		}
+
+		ImGui::PopStyleColor();
+
+		if (ImGui::IsItemHovered())
+		{
+			ImGui::SetTooltip
+			(
+				"State %u: %s\n%u change(s), made %s ago\nClick to go to this state.",
+				row.m_Step,
+				step.m_Label,
+				step.m_ChangeCount,
+				age
+			);
+		}
+	}
+} // namespace
+
+namespace editor
+{
+	HistoryPanelResult DrawHistoryPanel(
+		const undo::UndoHistory& history,
+		undo::HistoryLayout& layout
+	)
+	{
+		HistoryPanelResult result;
+		DrawHistoryButtons(history, result);
+
+		ImGui::NewLine();
+		DrawHistorySummary(history);
+
+		ImGui::Separator();
+
+		undo::RefreshHistoryRows(history, layout);
+		const std::vector<undo::HistoryRow>& rows = layout.m_Rows;
+		const u32 rowCount = static_cast<u32>(rows.size());
+		ImGui::BeginChild("##history_rows");
+		ImDrawList* drawList = ImGui::GetWindowDrawList();
+		const HistoryGeometry geometry =
+		{
+			.m_Origin = ImGui::GetCursorScreenPos(),
+			.m_RowHeight = ImGui::GetTextLineHeightWithSpacing(),
+			.m_GraphWidth =
+				static_cast<f32>(layout.m_ColumnCount) * ColumnWidth() + ColumnWidth() * 0.5f,
+			.m_LineColor = ui::ThemeColor(ui::ColorRole::TEXT_DIMMED),
+			.m_CurrentColor = ui::ThemeColor(ui::ColorRole::ACCENT),
+		};
+
+		const u64 now = undo::NowMs(history);
+		DrawHistoryLines(history, rows, geometry, drawList);
 
 		// Only the rows in view are submitted; all have one height, so the scroll range is that of the whole list.
 		ImGuiListClipper clipper;
-		clipper.Begin(static_cast<int>(rowCount), rowHeight);
+		clipper.Begin(static_cast<int>(rowCount), geometry.m_RowHeight);
 
 		while (clipper.Step())
 		{
@@ -188,80 +351,16 @@ namespace editor
 				 ++r)
 			{
 				const undo::HistoryRow& row = rows[r];
-				const undo::UndoStep& step = history.m_Steps[row.m_Step];
-				const ImVec2 dot(columnX(row.m_Column), rowY(r));
-
-				if (row.m_IsCurrent)
-				{
-					drawList->AddCircleFilled(dot, DotRadius() + 1.0f, currentColor);
-				}
-				else if (row.m_IsOnCurrentPath)
-				{
-					drawList->AddCircleFilled(dot, DotRadius(), lineColor);
-				}
-				else
-				{
-					drawList->AddCircle(dot, DotRadius(), lineColor, 0, LineThickness());
-				}
-
-				ImGui::SetCursorScreenPos
+				DrawHistoryRow
 				(
-					ImVec2(origin.x + graphWidth, origin.y + static_cast<f32>(r) * rowHeight)
+					row,
+					history.m_Steps[row.m_Step],
+					r,
+					now,
+					geometry,
+					drawList,
+					result
 				);
-
-				char age[24];
-				FormatAge(age, sizeof(age), now >= step.m_TimeMs ? now - step.m_TimeMs : 0);
-				char label[160];
-				std::snprintf
-				(
-					label,
-					sizeof(label),
-					"%3u  %s%s##step%u",
-					row.m_Step,
-					step.m_Label,
-					row.m_IsSaved ? "  (saved)" : "",
-					row.m_Step
-				);
-
-				u32 textColor = ImGui::GetColorU32(ImGuiCol_Text);
-
-				if (row.m_IsCurrent)
-				{
-					textColor = currentColor;
-				}
-				else if (row.m_IsSaved)
-				{
-					textColor = savedColor;
-				}
-
-				ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(textColor));
-
-				if (ImGui::Selectable
-					(
-						label,
-						row.m_IsCurrent,
-						ImGuiSelectableFlags_None,
-						ImVec2(0.0f, 0.0f)
-					) &&
-					!row.m_IsCurrent)
-				{
-					result.m_Action = HistoryAction::JUMP;
-					result.m_Step = row.m_Step;
-				}
-
-				ImGui::PopStyleColor();
-
-				if (ImGui::IsItemHovered())
-				{
-					ImGui::SetTooltip
-					(
-						"State %u: %s\n%u change(s), made %s ago\nClick to go to this state.",
-						row.m_Step,
-						step.m_Label,
-						step.m_ChangeCount,
-						age
-					);
-				}
 			}
 		}
 

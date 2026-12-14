@@ -1,4 +1,4 @@
-// Source/UI/MsdfText.h
+// Source/UI/MSDFText.h
 // Crisp text at any zoom: a multi-channel signed distance field (MSDF) glyph atlas, text layout into textured quads, the style
 // (weight, outline, shadow) and a CPU reference of the text shader.
 //
@@ -7,12 +7,12 @@
 // distance into coverage with a smooth step that is exactly one screen pixel wide, so edges stay sharp at 0.25x and at 8x
 // with the same atlas. Corners stay sharp because the three channels see different parts of the outline.
 //
-// Host-free: no Dear ImGui and no GPU here. The GPU shader is Source/Render/Shaders/MSDFText.hlsl; ShadeMsdfPixel below is the
+// Host-free: no Dear ImGui and no GPU here. The GPU shader is Source/Render/Shaders/MSDFText.hlsl; ShadeMSDFPixel below is the
 // same math in C++ (the tests compare the two). The Dear ImGui adapter is UI/MSDFCanvasText.h.
 //
 // Usage:
-//   ui::MsdfAtlas atlas;
-//   ui::BuildMsdfAtlas(fontBytes, fontSize, ui::FontSettings{}, &jobSystem, atlas);   // at start-up; jobSystem may be null
+//   ui::MSDFAtlas atlas;
+//   ui::BuildMSDFAtlas(fontBytes, fontSize, ui::FontSettings{}, &jobSystem, atlas);   // at start-up; jobSystem may be null
 //   std::vector<ui::TextVertex> vertices;
 //   ui::AppendTextQuads(atlas, "Base Color", 16.0f * zoom, x, baselineY, 0xffffffff, 0.0f, vertices);
 //   // upload atlas.m_Pixels (RGBA8, linear values, not sRGB) once; draw 6 indices per 4 vertices with the MSDF shader.
@@ -116,7 +116,7 @@ namespace ui
 		f32 m_AdvanceEm = 0.0f;
 	};
 
-	// Code points below this are found by one array index (MsdfAtlas::m_ByteGlyphIndex): ASCII and the Latin-1 supplement.
+	// Code points below this are found by one array index (MSDFAtlas::m_ByteGlyphIndex): ASCII and the Latin-1 supplement.
 	inline constexpr u32 DIRECT_GLYPH_TABLE_SIZE = 256;
 	inline constexpr u16 NO_GLYPH_INDEX = 0xffffu;
 	inline constexpr u64 EMPTY_KERNING_KEY = ~0ull;
@@ -129,7 +129,7 @@ namespace ui
 	};
 
 	// The generated atlas. Plain data: build it once, upload m_Pixels to a texture, keep it for the layout.
-	struct MsdfAtlas
+	struct MSDFAtlas
 	{
 		u32 m_Width = 0;
 		u32 m_Height = 0;
@@ -142,7 +142,7 @@ namespace ui
 		f32 m_AscentEm = 0.0f;
 		f32 m_DescentEm = 0.0f; // negative
 		f32 m_LineGapEm = 0.0f;
-		// Lookup tables of the layout, made by BuildGlyphLookup (BuildMsdfAtlas calls it). FindGlyph and the kerning read them only
+		// Lookup tables of the layout, made by BuildGlyphLookup (BuildMSDFAtlas calls it). FindGlyph and the kerning read them only
 		// while their m_Lookup*Count still equals the size of m_Glyphs / m_Kerning, so an atlas filled by hand (tests) or edited
 		// afterwards stays correct through the binary search until BuildGlyphLookup runs again. A glyph hit is also checked against
 		// its codepoint. Contract: code that changes m_Kerning advances or the codepoints of m_Glyphs / m_Kerning in place, without
@@ -156,40 +156,40 @@ namespace ui
 	};
 
 	// Fills the direct glyph table and the kerning hash from m_Glyphs and m_Kerning (O(glyphs + pairs), once per atlas).
-	void BuildGlyphLookup(MsdfAtlas& atlas);
+	void BuildGlyphLookup(MSDFAtlas& atlas);
 
 	// Stacks the glyph sheets of several fonts into one texture, so that text of every font draws with one texture bind.
 	// `fonts` are atlases made with the same FontSettings pixel size and field range (false otherwise, or when the sheet would
 	// pass MAX_PACKED_SHEET_SIDE; nothing is changed then). On success `sheet` holds the combined RGBA8 pixels, its size and the
 	// shared metrics; every font keeps its glyph and kerning tables, with glyph rectangles and width / height now in sheet
 	// coordinates (so AppendTextQuads gives uvs into the sheet), and gives up its own m_Pixels.
-	bool PackMSDFAtlases(MsdfAtlas* const* fonts, u32 fontCount, MsdfAtlas& sheet);
+	bool PackMSDFAtlases(MSDFAtlas* const* fonts, u32 fontCount, MSDFAtlas& sheet);
 
 	// Builds the atlas from the TrueType/OpenType file in memory (TrueType outlines and CFF outlines both work). The glyph fields are
 	// generated in parallel on `jobs` (the caller's job system; nullptr = on the calling thread). The result does not depend on the
 	// job system: the same bytes either way. Returns false for an unreadable font, an empty code point range or an atlas that
 	// would exceed FontSettings::m_MaxAtlasSize. `allocator` is the memory the font libraries (FreeType,
 	// stb_truetype) use while they read the font; everything they allocate is released before the call returns.
-	bool BuildMsdfAtlas
+	bool BuildMSDFAtlas
 	(
 		const void* fontData,
 		size_t fontSize,
 		const FontSettings& settings,
 		jobs::JobSystem* jobs,
-		MsdfAtlas& atlas,
+		MSDFAtlas& atlas,
 		core::Allocator allocator
 	);
 
 	// Half of the field range in em: the farthest an outline, shadow offset or weight can reach without leaving the glyph margin.
-	f32 MaxStyleReachEm(const MsdfAtlas& atlas);
+	f32 MaxStyleReachEm(const MSDFAtlas& atlas);
 
 	// How far the style reaches in em (the larger of weight, outline and shadow offset plus softness), after clamping.
 	f32 StyleReachEm(const TextStyle& style);
 
 	// The style with every length limited to MaxStyleReachEm.
-	TextStyle ClampTextStyle(const MsdfAtlas& atlas, const TextStyle& style);
+	TextStyle ClampTextStyle(const MSDFAtlas& atlas, const TextStyle& style);
 
-	const GlyphRecord* FindGlyph(const MsdfAtlas& atlas, u32 codepoint);
+	const GlyphRecord* FindGlyph(const MSDFAtlas& atlas, u32 codepoint);
 
 	// ------------------------------------------------------------------------------------------------ layout
 	// One corner of a glyph quad. Positions are screen pixels (y down), uv is normalised atlas coordinates (v down).
@@ -203,14 +203,14 @@ namespace ui
 	};
 
 	// Advance width of the text in pixels at `pixelsPerEm` (kerning included).
-	f32 MeasureTextWidth(const MsdfAtlas& atlas, const char* utf8, f32 pixelsPerEm);
+	f32 MeasureTextWidth(const MSDFAtlas& atlas, const char* utf8, f32 pixelsPerEm);
 
 	// Appends one quad (4 vertices, indices 0 1 2 0 2 3) per visible glyph. The pen starts at (x, baselineY). `expandEm` grows every quad
 	// on all sides (use StyleReachEm of the style so outline and shadow are not cut off). Characters that are not in the atlas
 	// draw '?', or nothing if the atlas has no '?'. Returns the number of quads added.
 	u32 AppendTextQuads
 	(
-		const MsdfAtlas& atlas,
+		const MSDFAtlas& atlas,
 		const char* utf8,
 		f32 pixelsPerEm,
 		f32 x,
@@ -221,11 +221,11 @@ namespace ui
 	);
 
 	// Decodes one UTF-8 sequence; returns the code point and advances `text`. Invalid bytes give U+FFFD.
-	u32 DecodeUtf8(const char*& text);
+	u32 DecodeUTF8(const char*& text);
 
 	// ------------------------------------------------------------------------------------------------ shader math
 	// The fragment shader's inputs that depend on the atlas and the style, laid out as the constant buffer of MSDFText.hlsl
-	// (every row is 16 bytes). BuildTextUniforms fills it; the shader and ShadeMsdfPixel read the same numbers.
+	// (every row is 16 bytes). BuildTextUniforms fills it; the shader and ShadeMSDFPixel read the same numbers.
 	struct TextUniforms
 	{
 		f32 m_FieldRangePixels = 0.0f;
@@ -248,20 +248,20 @@ namespace ui
 		"TextUniforms mirrors the HLSL constant buffer: five rows of 16 bytes"
 	);
 
-	TextUniforms BuildTextUniforms(const MsdfAtlas& atlas, const TextStyle& style);
+	TextUniforms BuildTextUniforms(const MSDFAtlas& atlas, const TextStyle& style);
 
 	// Screen pixels the field range spans for a quad whose uv changes by (uvPerPixelX, uvPerPixelY) per screen pixel (the shader gets
 	// this from fwidth(uv)); never below MIN_SCREEN_PIXEL_RANGE.
 	f32 ScreenPixelRange(const TextUniforms& uniforms, f32 uvPerPixelX, f32 uvPerPixelY);
 
 	// Bilinear sample of the atlas at normalised uv (clamped to the edge), RGB in 0..1.
-	void SampleAtlas(const MsdfAtlas& atlas, f32 u, f32 v, f32 rgb[3]);
+	void SampleAtlas(const MSDFAtlas& atlas, f32 u, f32 v, f32 rgb[3]);
 
 	// The fragment shader in C++: straight-alpha RGBA result for atlas coordinate (u, v), fill colour `fill` (straight RGBA, 0..1) and the
 	// screen pixel range of the quad.
-	void ShadeMsdfPixel
+	void ShadeMSDFPixel
 	(
-		const MsdfAtlas& atlas,
+		const MSDFAtlas& atlas,
 		const TextUniforms& uniforms,
 		f32 u,
 		f32 v,
@@ -274,7 +274,7 @@ namespace ui
 	// tools that have no GPU. Quads must be axis aligned (they always are). `rgba` is width x height x 4 bytes and is blended into.
 	void RasterizeTextQuads
 	(
-		const MsdfAtlas& atlas,
+		const MSDFAtlas& atlas,
 		const TextStyle& style,
 		const std::vector<TextVertex>& vertices,
 		u32 width,

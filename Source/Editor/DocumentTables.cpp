@@ -1372,7 +1372,7 @@ namespace editor
 		BumpValueRevision(tables, { &socket, 1 });
 	}
 
-	void SetSocketColor(DocumentTables& tables, u32 socket, const ui::ColorRgba& color)
+	void SetSocketColor(DocumentTables& tables, u32 socket, const ui::ColorRGBA& color)
 	{
 		EnsureView(tables);
 

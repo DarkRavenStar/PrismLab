@@ -1,14 +1,14 @@
-// Source/Editor/ModelViewerGpu.h
-// The picture of the Model Viewer panel: a render::ModelViewer on the editor's shared GPU device (EditorGpu.h) draws the model
+// Source/Editor/ModelViewerGPU.h
+// The picture of the Model Viewer panel: a render::ModelViewer on the editor's shared GPU device (EditorGPU.h) draws the model
 // the panel asks for (a glTF file, or the material-grid test model) lit by an image based environment (the procedural sky for
 // now) and copies the RGBA image to an SDL_Texture that ImGui draws. When the SDL_Renderer is SDL's "gpu" renderer and the
-// editor's device adopted its SDL_GPUDevice (EditorGpu.h), nothing is copied: m_Texture wraps the viewer's colour target.
+// editor's device adopted its SDL_GPUDevice (EditorGPU.h), nothing is copied: m_Texture wraps the viewer's colour target.
 //
-// Without a GPU or compiled shaders UpdateModelViewerGpu returns nullptr and the panel keeps its "no viewer" text.
+// Without a GPU or compiled shaders UpdateModelViewerGPU returns nullptr and the panel keeps its "no viewer" text.
 //
 // USAGE (main.cpp, once per frame, after DrawWorkspace): `if (workspace.m_ModelViewerPanel.m_WantsPicture)` call
-// UpdateModelViewerGpu with the EditorGpu, the panel and the SDL_Renderer and store the texture in the panel;
-// DestroyModelViewerGpu at exit, before DestroyEditorGpu.
+// UpdateModelViewerGPU with the EditorGPU, the panel and the SDL_Renderer and store the texture in the panel;
+// DestroyModelViewerGPU at exit, before DestroyEditorGPU.
 
 #pragma once
 
@@ -18,7 +18,7 @@
 
 #include "Core/BasicTypes.h"
 #include "Editor/Document.h"
-#include "Editor/EditorGpu.h"
+#include "Editor/EditorGPU.h"
 #include "Editor/ModelLoad.h"
 #include "Editor/ModelViewerPanel.h"
 #include "Editor/OutlinerPanel.h"
@@ -34,7 +34,7 @@ namespace editor
 	// each side of the picture while the panel's size is unknown
 	inline constexpr u32 MODEL_VIEWER_PICTURE_SIZE = 512;
 
-	struct ModelViewerGpu
+	struct ModelViewerGPU
 	{
 		// creation was attempted (a failure is not retried every frame)
 		bool m_HasTriedCreate = false;
@@ -81,10 +81,10 @@ namespace editor
 	// (nullptr without a GPU). Load errors go to panel.m_Status.
 	// `material` is the open document's compiled material (nullptr when it has none); it is used when the request asks for it.
 	// `outliner` (optional) is filled from the loaded model and sends its world matrices and visibility to the viewer.
-	SDL_Texture* UpdateModelViewerGpu
+	SDL_Texture* UpdateModelViewerGPU
 	(
-		ModelViewerGpu& gpu,
-		EditorGpu& editorGpu,
+		ModelViewerGPU& gpu,
+		EditorGPU& editorGpu,
 		SDL_Renderer* renderer,
 		ModelViewerPanel& panel,
 		const MaterialResult* material,
@@ -95,14 +95,14 @@ namespace editor
 
 	// The window renderer lost what its textures held (SDL_EVENT_RENDER_TARGETS_RESET or _DEVICE_RESET): the next update
 	// renders and uploads again.
-	void InvalidateModelViewerPicture(ModelViewerGpu& gpu);
+	void InvalidateModelViewerPicture(ModelViewerGPU& gpu);
 
 	// `editorGpu` must still hold the device the viewer was made on.
-	// `loadJobs` is the one given to UpdateModelViewerGpu: a load still in flight is canceled and waited for.
-	void DestroyModelViewerGpu
+	// `loadJobs` is the one given to UpdateModelViewerGPU: a load still in flight is canceled and waited for.
+	void DestroyModelViewerGPU
 	(
-		ModelViewerGpu& gpu,
-		EditorGpu& editorGpu,
+		ModelViewerGPU& gpu,
+		EditorGPU& editorGpu,
 		jobs::JobSystem* loadJobs = nullptr
 	);
 } // namespace editor

@@ -1,6 +1,6 @@
-// Source/Editor/EditorGpu.cpp
+// Source/Editor/EditorGPU.cpp
 // The shared device, fixed shaders and shader service, each created the first time a panel asks.
-#include "Editor/EditorGpu.h"
+#include "Editor/EditorGPU.h"
 
 #include "Core/Log.h"
 #include "Render/ShaderBlobs.h"
@@ -8,12 +8,12 @@
 
 namespace editor
 {
-	void AttachEditorGpuRenderer(EditorGpu& gpu, SDL_Renderer* renderer)
+	void AttachEditorGPURenderer(EditorGPU& gpu, SDL_Renderer* renderer)
 	{
 		gpu.m_ExternalSdlGpuDevice = render::GetSdlRendererGPUDevice(renderer);
 	}
 
-	bool EnsureEditorGpu(EditorGpu& gpu)
+	bool EnsureEditorGPU(EditorGPU& gpu)
 	{
 		if (!gpu.m_HasTriedCreate)
 		{
@@ -39,9 +39,9 @@ namespace editor
 		return gpu.m_IsReady;
 	}
 
-	bool EnsureEditorShaderBlobs(EditorGpu& gpu)
+	bool EnsureEditorShaderBlobs(EditorGPU& gpu)
 	{
-		if (!EnsureEditorGpu(gpu))
+		if (!EnsureEditorGPU(gpu))
 		{
 			return false;
 		}
@@ -62,7 +62,7 @@ namespace editor
 		return gpu.m_HasShaderBlobs;
 	}
 
-	material::ShaderService& EnsureEditorShaderService(EditorGpu& gpu)
+	material::ShaderService& EnsureEditorShaderService(EditorGPU& gpu)
 	{
 		if (gpu.m_ShaderService == nullptr)
 		{
@@ -83,8 +83,8 @@ namespace editor
 		return *gpu.m_ShaderService;
 	}
 
-	SDL_Texture* UpdateEditorPreviewGpu(
-		EditorGpu& gpu,
+	SDL_Texture* UpdateEditorPreviewGPU(
+		EditorGPU& gpu,
 		render::EditorPreview& preview,
 		SDL_Renderer* renderer,
 		const render::EditorPreviewInput& input,
@@ -112,7 +112,7 @@ namespace editor
 		return texture;
 	}
 
-	void DestroyEditorGpu(EditorGpu& gpu)
+	void DestroyEditorGPU(EditorGPU& gpu)
 	{
 		if (gpu.m_ShaderService != nullptr)
 		{
@@ -124,6 +124,6 @@ namespace editor
 			render::DestroyDevice(gpu.m_Device);
 		}
 
-		gpu = EditorGpu{};
+		gpu = EditorGPU{};
 	}
 } // namespace editor

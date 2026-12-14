@@ -1,6 +1,6 @@
 # Optional checks, run by `python -I Tools/check.py --tidy` (never part of the default run).
 # Positional braces on an aggregate: `{ mesh, passMask }` changes meaning silently when the fields are reordered. Many value
-# types (Vec3, ColorRgba) are written positionally on purpose, so the findings are a WARN, not a failure.
+# types (Vec3, ColorRGBA) are written positionally on purpose, so the findings are a WARN, not a failure.
 Checks: '-*,modernize-use-designated-initializers'
 CheckOptions:
   modernize-use-designated-initializers.IgnoreMacros: true

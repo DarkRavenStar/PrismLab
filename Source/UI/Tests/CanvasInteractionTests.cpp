@@ -1627,7 +1627,7 @@ TEST_CASE("TooltipSwitchHidesTheTooltipOfAHoveredItem")
 TEST_CASE("MSDF canvas text clips glyph geometry and brackets it with callbacks")
 {
 	HeadlessCanvas canvas;
-	ui::MsdfAtlas atlas;
+	ui::MSDFAtlas atlas;
 	atlas.m_Width = 100;
 	atlas.m_Height = 100;
 	atlas.m_AscentEm = 1.0f;
@@ -1644,7 +1644,7 @@ TEST_CASE("MSDF canvas text clips glyph geometry and brackets it with callbacks"
 		.m_AtlasHeight = 20,
 	});
 
-	ui::MsdfTextBackend backend;
+	ui::MSDFTextBackend backend;
 	backend.m_Atlas = &atlas;
 	backend.m_AtlasTexture = static_cast<ImTextureID>(1);
 	backend.m_BeginCallback = [](const ImDrawList*, const ImDrawCmd*)
@@ -1662,7 +1662,7 @@ TEST_CASE("MSDF canvas text clips glyph geometry and brackets it with callbacks"
 	const int firstIndex = drawList->IdxBuffer.Size;
 	const int firstCommand = drawList->CmdBuffer.Size - 1;
 	const ImVec4 clip(5.0f, 0.0f, 10.0f, 10.0f);
-	ui::AddMsdfText(drawList, backend, 10.0f, ImVec2(0.0f, 0.0f), 0xffffffffu, "A", &clip);
+	ui::AddMSDFText(drawList, backend, 10.0f, ImVec2(0.0f, 0.0f), 0xffffffffu, "A", &clip);
 	REQUIRE(drawList->VtxBuffer.Size == firstVertex + 4);
 	CHECK(drawList->IdxBuffer.Size == firstIndex + 6);
 	CHECK(drawList->VtxBuffer[firstVertex].pos.x == doctest::Approx(5.0f));
@@ -1710,9 +1710,9 @@ namespace
 	constexpr f32 ZOOMED_OUT = 0.35f; // shows the whole grid of cards
 
 	// An atlas whose only glyph is '?': every character of any string draws one quad.
-	ui::MsdfAtlas MakeQuestionMarkAtlas()
+	ui::MSDFAtlas MakeQuestionMarkAtlas()
 	{
-		ui::MsdfAtlas atlas;
+		ui::MSDFAtlas atlas;
 		atlas.m_Width = 100;
 		atlas.m_Height = 100;
 		atlas.m_AscentEm = 1.0f;
@@ -1746,9 +1746,9 @@ namespace
 		++g_TestMsdfEndCount;
 	}
 
-	ui::MsdfTextBackend MakeTestBackend(const ui::MsdfAtlas& atlas, ImTextureID texture)
+	ui::MSDFTextBackend MakeTestBackend(const ui::MSDFAtlas& atlas, ImTextureID texture)
 	{
-		ui::MsdfTextBackend backend;
+		ui::MSDFTextBackend backend;
 		backend.m_Atlas = &atlas;
 		backend.m_AtlasTexture = texture;
 		backend.m_BeginCallback = BeginTestMSDF;
@@ -1802,9 +1802,9 @@ namespace
 TEST_CASE("MSDF text batch draws each font's queued strings in one draw after one begin callback")
 {
 	HeadlessCanvas canvas;
-	const ui::MsdfAtlas atlas = MakeQuestionMarkAtlas();
-	const ui::MsdfTextBackend regular = MakeTestBackend(atlas, REGULAR_ATLAS_TEXTURE);
-	const ui::MsdfTextBackend bold = MakeTestBackend(atlas, BOLD_ATLAS_TEXTURE);
+	const ui::MSDFAtlas atlas = MakeQuestionMarkAtlas();
+	const ui::MSDFTextBackend regular = MakeTestBackend(atlas, REGULAR_ATLAS_TEXTURE);
+	const ui::MSDFTextBackend bold = MakeTestBackend(atlas, BOLD_ATLAS_TEXTURE);
 	ui::MSDFTextBatch batch;
 
 	ImGui::NewFrame();
@@ -1912,8 +1912,8 @@ TEST_CASE("MSDF text batch draws each font's queued strings in one draw after on
 TEST_CASE("MSDF text batch reports a full font table and draws again after a flush")
 {
 	HeadlessCanvas canvas;
-	const ui::MsdfAtlas atlas = MakeQuestionMarkAtlas();
-	ui::MsdfTextBackend backends[ui::MSDF_TEXT_BATCH_MAX_FONTS + 1];
+	const ui::MSDFAtlas atlas = MakeQuestionMarkAtlas();
+	ui::MSDFTextBackend backends[ui::MSDF_TEXT_BATCH_MAX_FONTS + 1];
 
 	for (u32 i = 0; i <= ui::MSDF_TEXT_BATCH_MAX_FONTS; ++i)
 	{
@@ -1939,7 +1939,7 @@ TEST_CASE("MSDF text batch reports a full font table and draws again after a flu
 		));
 	}
 
-	const ui::MsdfTextBackend& extra = backends[ui::MSDF_TEXT_BATCH_MAX_FONTS];
+	const ui::MSDFTextBackend& extra = backends[ui::MSDF_TEXT_BATCH_MAX_FONTS];
 	CHECK_FALSE
 	(
 		ui::QueueMSDFText(batch, extra, TEST_LINE_HEIGHT, ImVec2(0, 0), OPAQUE_WHITE, "a", nullptr)
@@ -1984,12 +1984,12 @@ TEST_CASE(
 )
 {
 	HeadlessCanvas canvas;
-	const ui::MsdfAtlas atlas = MakeQuestionMarkAtlas();
+	const ui::MSDFAtlas atlas = MakeQuestionMarkAtlas();
 	// regular, bold and monospace of the editor: three backends, one packed sheet, one render state (the host)
 	int hostData = 0;
-	ui::MsdfTextBackend fonts[3];
+	ui::MSDFTextBackend fonts[3];
 
-	for (ui::MsdfTextBackend& font : fonts)
+	for (ui::MSDFTextBackend& font : fonts)
 	{
 		font = MakeTestBackend(atlas, REGULAR_ATLAS_TEXTURE);
 		font.m_HostData = &hostData;
@@ -2002,7 +2002,7 @@ TEST_CASE(
 	const u32 beginsBefore = CountCallbacks(*drawList, BeginTestMSDF);
 	const u32 endsBefore = CountCallbacks(*drawList, EndTestMSDF);
 
-	for (const ui::MsdfTextBackend& font : fonts)
+	for (const ui::MSDFTextBackend& font : fonts)
 	{
 		CHECK(ui::QueueMSDFText
 		(
@@ -2034,8 +2034,8 @@ TEST_CASE(
 		"ThirdParty/imgui_user_config.h must make ImDrawIdx 32-bit"
 	);
 	HeadlessCanvas canvas;
-	const ui::MsdfAtlas atlas = MakeQuestionMarkAtlas();
-	const ui::MsdfTextBackend backend = MakeTestBackend(atlas, REGULAR_ATLAS_TEXTURE);
+	const ui::MSDFAtlas atlas = MakeQuestionMarkAtlas();
+	const ui::MSDFTextBackend backend = MakeTestBackend(atlas, REGULAR_ATLAS_TEXTURE);
 	const std::string text(BIG_BATCH_GLYPHS, '?');
 	ui::MSDFTextBatch batch;
 	ImGui::NewFrame();
@@ -2070,9 +2070,9 @@ TEST_CASE(
 TEST_CASE("Canvas MSDF text costs the same draw commands for 2 cards and for 26 separate cards")
 {
 	HeadlessCanvas canvas;
-	const ui::MsdfAtlas atlas = MakeQuestionMarkAtlas();
-	const ui::MsdfTextBackend backend = MakeTestBackend(atlas, REGULAR_ATLAS_TEXTURE);
-	ui::SetMsdfText(canvas.m_Ui, &backend, &backend, &backend);
+	const ui::MSDFAtlas atlas = MakeQuestionMarkAtlas();
+	const ui::MSDFTextBackend backend = MakeTestBackend(atlas, REGULAR_ATLAS_TEXTURE);
+	ui::SetMSDFText(canvas.m_Ui, &backend, &backend, &backend);
 	canvas.m_State.m_View.m_Zoom = ZOOMED_OUT;
 
 	const u32 twoCardFlushes = DrawCanvasWithMSDFText(canvas);
@@ -2099,7 +2099,7 @@ TEST_CASE("Canvas MSDF text costs the same draw commands for 2 cards and for 26 
 	REQUIRE(canvas.m_State.m_Stats.m_VisibleNodeCount == canvas.m_Nodes.size());
 	CHECK(manyCardFlushes == 1);
 	CHECK(canvas.m_State.m_Stats.m_DrawCommandCount == twoCardCommands);
-	ui::SetMsdfText(canvas.m_Ui, nullptr, nullptr, nullptr);
+	ui::SetMSDFText(canvas.m_Ui, nullptr, nullptr, nullptr);
 }
 
 // The draw-call budget of a full canvas: the "stress" scene is 200 separate cards, and they must stay a handful of draw commands (one
@@ -2112,9 +2112,9 @@ TEST_CASE("Canvas of 200 separate cards stays within the draw command budget")
 	constexpr u32 MAX_DRAW_COMMANDS = 20;
 
 	HeadlessCanvas canvas;
-	const ui::MsdfAtlas atlas = MakeQuestionMarkAtlas();
-	const ui::MsdfTextBackend backend = MakeTestBackend(atlas, REGULAR_ATLAS_TEXTURE);
-	ui::SetMsdfText(canvas.m_Ui, &backend, &backend, &backend);
+	const ui::MSDFAtlas atlas = MakeQuestionMarkAtlas();
+	const ui::MSDFTextBackend backend = MakeTestBackend(atlas, REGULAR_ATLAS_TEXTURE);
+	ui::SetMSDFText(canvas.m_Ui, &backend, &backend, &backend);
 	canvas.m_State.m_View.m_Zoom = STRESS_ZOOM;
 	const size_t startCards = canvas.m_Nodes.size(); // the canvas starts with two
 
@@ -2137,7 +2137,7 @@ TEST_CASE("Canvas of 200 separate cards stays within the draw command budget")
 	REQUIRE(canvas.m_Nodes.size() == startCards + STRESS_COLUMNS * STRESS_ROWS);
 	CHECK(canvas.m_State.m_Stats.m_VisibleNodeCount == canvas.m_Nodes.size());
 	CHECK(canvas.m_State.m_Stats.m_DrawCommandCount <= MAX_DRAW_COMMANDS);
-	ui::SetMsdfText(canvas.m_Ui, nullptr, nullptr, nullptr);
+	ui::SetMSDFText(canvas.m_Ui, nullptr, nullptr, nullptr);
 }
 
 namespace
@@ -2207,9 +2207,9 @@ TEST_CASE(
 	static_assert(LOD_ZOOM < ui::CANVAS_LOD_LOW_ZOOM);
 
 	HeadlessCanvas canvas;
-	const ui::MsdfAtlas atlas = MakeQuestionMarkAtlas();
-	const ui::MsdfTextBackend backend = MakeTestBackend(atlas, REGULAR_ATLAS_TEXTURE);
-	ui::SetMsdfText(canvas.m_Ui, &backend, &backend, &backend);
+	const ui::MSDFAtlas atlas = MakeQuestionMarkAtlas();
+	const ui::MSDFTextBackend backend = MakeTestBackend(atlas, REGULAR_ATLAS_TEXTURE);
+	ui::SetMSDFText(canvas.m_Ui, &backend, &backend, &backend);
 	canvas.m_State.m_View.m_Zoom = LOD_ZOOM;
 	FillChainedGrid(canvas);
 
@@ -2241,7 +2241,7 @@ TEST_CASE(
 	canvas.m_Options.m_IsLowZoomLodEnabled = false;
 	DrawCanvasWithMSDFText(canvas);
 	CHECK(atThresholdVertices == ImGui::GetDrawData()->TotalVtxCount);
-	ui::SetMsdfText(canvas.m_Ui, nullptr, nullptr, nullptr);
+	ui::SetMSDFText(canvas.m_Ui, nullptr, nullptr, nullptr);
 }
 
 TEST_CASE("CanvasLod keeps hit testing and selection of cards at low zoom")
@@ -2269,9 +2269,9 @@ TEST_CASE("CanvasLod keeps hit testing and selection of cards at low zoom")
 TEST_CASE("Canvas MSDF text of a card is drawn before a later card that covers it")
 {
 	HeadlessCanvas canvas;
-	const ui::MsdfAtlas atlas = MakeQuestionMarkAtlas();
-	const ui::MsdfTextBackend backend = MakeTestBackend(atlas, REGULAR_ATLAS_TEXTURE);
-	ui::SetMsdfText(canvas.m_Ui, &backend, &backend, &backend);
+	const ui::MSDFAtlas atlas = MakeQuestionMarkAtlas();
+	const ui::MSDFTextBackend backend = MakeTestBackend(atlas, REGULAR_ATLAS_TEXTURE);
+	ui::SetMSDFText(canvas.m_Ui, &backend, &backend, &backend);
 
 	// on top of SOURCE_NODE, a little lower: its body hides part of the source card and its text
 	AddCardAt(canvas, ui::Vec2{ .x = 20.0f, .y = 30.0f });
@@ -2319,7 +2319,7 @@ TEST_CASE("Canvas MSDF text of a card is drawn before a later card that covers i
 	}
 
 	CHECK(shapeElementsBetween > 0); // the covering card is drawn between the two text flushes
-	ui::SetMsdfText(canvas.m_Ui, nullptr, nullptr, nullptr);
+	ui::SetMSDFText(canvas.m_Ui, nullptr, nullptr, nullptr);
 }
 
 namespace
@@ -2338,9 +2338,9 @@ TEST_CASE(
 )
 {
 	HeadlessCanvas canvas;
-	const ui::MsdfAtlas atlas = MakeQuestionMarkAtlas();
-	const ui::MsdfTextBackend backend = MakeTestBackend(atlas, REGULAR_ATLAS_TEXTURE);
-	ui::SetMsdfText(canvas.m_Ui, &backend, &backend, &backend);
+	const ui::MSDFAtlas atlas = MakeQuestionMarkAtlas();
+	const ui::MSDFTextBackend backend = MakeTestBackend(atlas, REGULAR_ATLAS_TEXTURE);
+	ui::SetMSDFText(canvas.m_Ui, &backend, &backend, &backend);
 	canvas.m_Sockets[0].m_Name = LONG_OUTPUT_LABEL;
 	// left of the source card (no overlap with its rectangle), over the part of the label that sticks out
 	AddCardAt(canvas, ui::Vec2{ .x = -ui::NODE_WIDTH - GAP_LEFT_OF_SOURCE, .y = 0.0f });
@@ -2349,7 +2349,7 @@ TEST_CASE(
 	REQUIRE(canvas.m_State.m_Stats.m_VisibleNodeCount == canvas.m_Nodes.size());
 	// the label (queued first) before the covering card, the rest after it
 	CHECK(flushes == 2);
-	ui::SetMsdfText(canvas.m_Ui, nullptr, nullptr, nullptr);
+	ui::SetMSDFText(canvas.m_Ui, nullptr, nullptr, nullptr);
 }
 
 TEST_CASE(
@@ -2357,9 +2357,9 @@ TEST_CASE(
 )
 {
 	HeadlessCanvas canvas;
-	const ui::MsdfAtlas atlas = MakeQuestionMarkAtlas();
-	const ui::MsdfTextBackend backend = MakeTestBackend(atlas, REGULAR_ATLAS_TEXTURE);
-	ui::SetMsdfText(canvas.m_Ui, &backend, &backend, &backend);
+	const ui::MSDFAtlas atlas = MakeQuestionMarkAtlas();
+	const ui::MSDFTextBackend backend = MakeTestBackend(atlas, REGULAR_ATLAS_TEXTURE);
+	ui::SetMSDFText(canvas.m_Ui, &backend, &backend, &backend);
 	canvas.m_Nodes[SOURCE_NODE].m_Flags = ui::NODE_BYPASSED;
 	canvas.m_Nodes[TARGET_NODE].m_Position.y = FAR_BELOW_VIEW; // only the bypassed card is drawn
 
@@ -2395,7 +2395,7 @@ TEST_CASE(
 	}
 
 	CHECK(elementsAfter > 0); // the strike-through line
-	ui::SetMsdfText(canvas.m_Ui, nullptr, nullptr, nullptr);
+	ui::SetMSDFText(canvas.m_Ui, nullptr, nullptr, nullptr);
 }
 
 TEST_CASE("UTF8PrefixLength never ends inside a multibyte character at the 255-byte cap")

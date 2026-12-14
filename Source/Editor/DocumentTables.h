@@ -318,7 +318,7 @@ namespace editor
 
 	void SetSocketComponent(DocumentTables& tables, u32 socket, u32 component, f32 value);
 
-	void SetSocketColor(DocumentTables& tables, u32 socket, const ui::ColorRgba& color);
+	void SetSocketColor(DocumentTables& tables, u32 socket, const ui::ColorRGBA& color);
 
 	void WrapInFrame(DocumentTables& tables, const ui::SelectionBitset& nodes, const char* title);
 

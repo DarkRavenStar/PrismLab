@@ -129,6 +129,64 @@ namespace
 
 namespace ui
 {
+	// Loads the glyph of `codepoint` into a new work entry of `font`; skips codepoints the font lacks.
+	static void LoadGlyphWork(FT_Face face, f32 emScale, u32 codepoint, LoadedFont& font)
+	{
+		const FT_UInt glyphIndex = FT_Get_Char_Index(face, codepoint);
+
+		if (glyphIndex == 0 ||
+			FT_Load_Glyph
+			(
+				face,
+				glyphIndex,
+				FT_LOAD_NO_SCALE | FT_LOAD_NO_HINTING | FT_LOAD_NO_BITMAP
+			) != 0)
+		{
+			return; // not in the font
+		}
+
+		GlyphWork& work = font.m_Works.emplace_back();
+		work.m_Record.m_Codepoint = codepoint;
+		work.m_Record.m_AdvanceEm = static_cast<f32>(face->glyph->metrics.horiAdvance) * emScale;
+		FT_Outline& outline = face->glyph->outline;
+
+		if (face->glyph->format != FT_GLYPH_FORMAT_OUTLINE || outline.n_points == 0)
+		{
+			return; // a space: advance only
+		}
+
+		FT_BBox box = {};
+		// exact bounds of the curves, not of their control points
+		FT_Outline_Get_BBox(&outline, &box);
+
+		if (box.xMax <= box.xMin || box.yMax <= box.yMin)
+		{
+			return;
+		}
+
+		ShapeBuilder builder;
+		builder.m_Shape = &work.m_Shape;
+		builder.m_EmScale = emScale;
+		FT_Outline_Funcs functions = {};
+		functions.move_to = MoveTo;
+		functions.line_to = LineTo;
+		functions.conic_to = ConicTo;
+		functions.cubic_to = CubicTo;
+
+		if (FT_Outline_Decompose(&outline, &functions, &builder) != 0)
+		{
+			work.m_Shape = msdfgen::Shape();
+
+			return;
+		}
+
+		work.m_HasOutline = !work.m_Shape.contours.empty();
+		work.m_BoxLeftEm = static_cast<f32>(box.xMin) * emScale;
+		work.m_BoxBottomEm = static_cast<f32>(box.yMin) * emScale;
+		work.m_BoxWidthEm = static_cast<f32>(box.xMax - box.xMin) * emScale;
+		work.m_BoxHeightEm = static_cast<f32>(box.yMax - box.yMin) * emScale;
+	}
+
 	bool LoadFontWithFreeType(
 		const void* fontData,
 		size_t fontSize,
@@ -186,64 +244,10 @@ namespace ui
 
 		for (u32 codepoint = rangeBegin; codepoint <= rangeEnd; ++codepoint)
 		{
-			if (!CodepointInRanges(codepoint, settings))
+			if (CodepointInRanges(codepoint, settings))
 			{
-				continue;
+				LoadGlyphWork(face, emScale, codepoint, font);
 			}
-
-			const FT_UInt glyphIndex = FT_Get_Char_Index(face, codepoint);
-
-			if (glyphIndex == 0 ||
-				FT_Load_Glyph
-				(
-					face,
-					glyphIndex,
-					FT_LOAD_NO_SCALE | FT_LOAD_NO_HINTING | FT_LOAD_NO_BITMAP
-				) != 0)
-			{
-				continue; // not in the font
-			}
-
-			GlyphWork& work = font.m_Works.emplace_back();
-			work.m_Record.m_Codepoint = codepoint;
-			work.m_Record.m_AdvanceEm =
-				static_cast<f32>(face->glyph->metrics.horiAdvance) * emScale;
-			FT_Outline& outline = face->glyph->outline;
-
-			if (face->glyph->format != FT_GLYPH_FORMAT_OUTLINE || outline.n_points == 0)
-			{
-				continue; // a space: advance only
-			}
-
-			FT_BBox box = {};
-			// exact bounds of the curves, not of their control points
-			FT_Outline_Get_BBox(&outline, &box);
-
-			if (box.xMax <= box.xMin || box.yMax <= box.yMin)
-			{
-				continue;
-			}
-
-			ShapeBuilder builder;
-			builder.m_Shape = &work.m_Shape;
-			builder.m_EmScale = emScale;
-			FT_Outline_Funcs functions = {};
-			functions.move_to = MoveTo;
-			functions.line_to = LineTo;
-			functions.conic_to = ConicTo;
-			functions.cubic_to = CubicTo;
-
-			if (FT_Outline_Decompose(&outline, &functions, &builder) != 0)
-			{
-				work.m_Shape = msdfgen::Shape();
-				continue;
-			}
-
-			work.m_HasOutline = !work.m_Shape.contours.empty();
-			work.m_BoxLeftEm = static_cast<f32>(box.xMin) * emScale;
-			work.m_BoxBottomEm = static_cast<f32>(box.yMin) * emScale;
-			work.m_BoxWidthEm = static_cast<f32>(box.xMax - box.xMin) * emScale;
-			work.m_BoxHeightEm = static_cast<f32>(box.yMax - box.yMin) * emScale;
 		}
 
 		FT_Done_Face(face);

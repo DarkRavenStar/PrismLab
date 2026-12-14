@@ -140,7 +140,7 @@ namespace
 
 		if (step.m_ValueType == TourValueType::COLOR3)
 		{
-			const ui::ColorRgba color =
+			const ui::ColorRGBA color =
 			{
 				.r = step.m_Vector[0],
 				.g = step.m_Vector[1],
@@ -183,6 +183,117 @@ namespace
 		return NO_TOUR_INDEX;
 	}
 
+	bool ApplyAddNodeStep(TourRun& run, IDocument& document, u32 stepIndex)
+	{
+		const TourStep& step = run.m_File.m_Steps[stepIndex];
+
+		const u32 type = FindNodeType(document, step.m_NodeType);
+
+		if (type == NO_TOUR_INDEX)
+		{
+			return Fail(run, "unknown node type '%s'", step.m_NodeType.c_str());
+		}
+
+		const u32 node =
+			document.AddNode(type, ui::Vec2{ .x = step.m_Position[0], .y = step.m_Position[1] });
+
+		if (node == ui::INVALID_INDEX)
+		{
+			return Fail(run, "the document refused to add '%s'", step.m_NodeType.c_str());
+		}
+
+		// The tour node number is the count of ADD_NODE steps before this one, whichever branch the run is on.
+		u32 number = 0;
+
+		for (u32 i = 0; i < stepIndex; ++i)
+		{
+			number += run.m_File.m_Steps[i].m_Command == TourCommand::ADD_NODE ? 1 : 0;
+		}
+
+		if (run.m_NodeKeys.size() <= number)
+		{
+			run.m_NodeKeys.resize(number + 1, 0);
+		}
+
+		run.m_NodeKeys[number] = document.View().m_Nodes[node].m_Key;
+
+		return true;
+	}
+
+	bool ApplyConnectStep(TourRun& run, IDocument& document, u32 stepIndex)
+	{
+		const TourStep& step = run.m_File.m_Steps[stepIndex];
+
+		const u32 from = FindSocket
+		(
+			document,
+			TourNodeViewIndex(run, document, step.m_Node),
+			step.m_Output,
+			false
+		);
+
+		const u32 to = FindSocket
+		(
+			document,
+			TourNodeViewIndex(run, document, step.m_ToNode),
+			step.m_Input,
+			true
+		);
+
+		if (from == NO_TOUR_INDEX || to == NO_TOUR_INDEX)
+		{
+			return Fail
+			(
+				run,
+				"no socket '%s' to connect",
+				from == NO_TOUR_INDEX ? step.m_Output.c_str() : step.m_Input.c_str()
+			);
+		}
+
+		return document.Connect(from, to) ||
+			Fail(run, "the document refused the link into '%s'", step.m_Input.c_str());
+	}
+
+	bool ApplySetValueStep(TourRun& run, IDocument& document, u32 stepIndex)
+	{
+		const TourStep& step = run.m_File.m_Steps[stepIndex];
+
+		const u32 socket =
+			FindSocket(document, TourNodeViewIndex(run, document, step.m_Node), step.m_Input, true);
+
+		if (socket == NO_TOUR_INDEX)
+		{
+			return Fail(run, "no input '%s'", step.m_Input.c_str());
+		}
+
+		const bool isWritten = WriteTourValue(run, document, step, socket);
+		// a tour value is a step of its own, never merged with the next one
+		document.EndCoalescing();
+
+		return isWritten;
+	}
+
+	bool ApplyJumpStep(TourRun& run, IDocument& document, u32 stepIndex)
+	{
+		const TourStep& step = run.m_File.m_Steps[stepIndex];
+
+		const i32 target = step.m_TourStep;
+
+		if (target < 0 || static_cast<u32>(target) >= run.m_StateAfter.size() ||
+			run.m_StateAfter[static_cast<u32>(target)] == NO_TOUR_INDEX)
+		{
+			return Fail(run, "tour step %s has not been applied", std::to_string(target).c_str());
+		}
+
+		return JumpToState
+		(
+			run,
+			document,
+			run.m_StateAfter[static_cast<u32>(target)],
+			"the jump failed"
+		);
+	}
+
 	// Runs one step's command. False (with run.m_Error) when an argument does not resolve; nothing is changed then.
 	bool ApplyTourCommand(TourRun& run, IDocument& document, u32 stepIndex)
 	{
@@ -191,95 +302,9 @@ namespace
 		switch (step.m_Command)
 		{
 		case TourCommand::NONE: return true;
-		case TourCommand::ADD_NODE:
-		{
-			const u32 type = FindNodeType(document, step.m_NodeType);
-
-			if (type == NO_TOUR_INDEX)
-			{
-				return Fail(run, "unknown node type '%s'", step.m_NodeType.c_str());
-			}
-
-			const u32 node = document.AddNode
-			(
-				type,
-				ui::Vec2{ .x = step.m_Position[0], .y = step.m_Position[1] }
-			);
-
-			if (node == ui::INVALID_INDEX)
-			{
-				return Fail(run, "the document refused to add '%s'", step.m_NodeType.c_str());
-			}
-
-			// The tour node number is the count of ADD_NODE steps before this one, whichever branch the run is on.
-			u32 number = 0;
-
-			for (u32 i = 0; i < stepIndex; ++i)
-			{
-				number += run.m_File.m_Steps[i].m_Command == TourCommand::ADD_NODE ? 1 : 0;
-			}
-
-			if (run.m_NodeKeys.size() <= number)
-			{
-				run.m_NodeKeys.resize(number + 1, 0);
-			}
-
-			run.m_NodeKeys[number] = document.View().m_Nodes[node].m_Key;
-
-			return true;
-		}
-		case TourCommand::CONNECT:
-		{
-			const u32 from = FindSocket
-			(
-				document,
-				TourNodeViewIndex(run, document, step.m_Node),
-				step.m_Output,
-				false
-			);
-
-			const u32 to = FindSocket
-			(
-				document,
-				TourNodeViewIndex(run, document, step.m_ToNode),
-				step.m_Input,
-				true
-			);
-
-			if (from == NO_TOUR_INDEX || to == NO_TOUR_INDEX)
-			{
-				return Fail
-				(
-					run,
-					"no socket '%s' to connect",
-					from == NO_TOUR_INDEX ? step.m_Output.c_str() : step.m_Input.c_str()
-				);
-			}
-
-			return document.Connect(from, to) ||
-				Fail(run, "the document refused the link into '%s'", step.m_Input.c_str());
-		}
-		case TourCommand::SET_VALUE:
-		{
-			const u32 socket = FindSocket
-			(
-				document,
-				TourNodeViewIndex(run, document, step.m_Node),
-				step.m_Input,
-				true
-			);
-
-			if (socket == NO_TOUR_INDEX)
-			{
-				return Fail(run, "no input '%s'", step.m_Input.c_str());
-			}
-
-			const bool isWritten = WriteTourValue(run, document, step, socket);
-			// a tour value is a step of its own, never merged with the next one
-			document.EndCoalescing();
-
-			return isWritten;
-		}
+		case TourCommand::ADD_NODE: return ApplyAddNodeStep(run, document, stepIndex);
+		case TourCommand::CONNECT: return ApplyConnectStep(run, document, stepIndex);
+		case TourCommand::SET_VALUE: return ApplySetValueStep(run, document, stepIndex);
 		case TourCommand::MOVE_NODE:
 		{
 			const u32 node = TourNodeViewIndex(run, document, step.m_Node);
@@ -313,29 +338,7 @@ namespace
 		}
 		case TourCommand::UNDO: return document.Undo() || Fail(run, "%s", "nothing to undo");
 		case TourCommand::REDO: return document.Redo() || Fail(run, "%s", "nothing to redo");
-		case TourCommand::JUMP_TO_STEP:
-		{
-			const i32 target = step.m_TourStep;
-
-			if (target < 0 || static_cast<u32>(target) >= run.m_StateAfter.size() ||
-				run.m_StateAfter[static_cast<u32>(target)] == NO_TOUR_INDEX)
-			{
-				return Fail
-				(
-					run,
-					"tour step %s has not been applied",
-					std::to_string(target).c_str()
-				);
-			}
-
-			return JumpToState
-			(
-				run,
-				document,
-				run.m_StateAfter[static_cast<u32>(target)],
-				"the jump failed"
-			);
-		}
+		case TourCommand::JUMP_TO_STEP: return ApplyJumpStep(run, document, stepIndex);
 		}
 
 		return Fail(run, "%s", "unknown command");

@@ -329,7 +329,7 @@ namespace editor
 		ui::Vec2 m_GraphCenterWorld;
 		ViewportSlot m_Viewport; // see ViewportSlot.h
 		StressPanel m_StressPanel; // the renderer stress scene culled live
-		// glTF + PBR + IBL viewer controls; the picture comes from the renderer (ModelViewerGpu.h)
+		// glTF + PBR + IBL viewer controls; the picture comes from the renderer (ModelViewerGPU.h)
 		ModelViewerPanel m_ModelViewerPanel;
 		// the editor scene as a tree: select, rename, reparent, undo, save / load
 		OutlinerPanel m_OutlinerPanel;

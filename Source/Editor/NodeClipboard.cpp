@@ -102,7 +102,7 @@ namespace
 	}
 
 	// Reads past one array and gives the number of its elements; false when there is no whole array.
-	bool CountJsonElements(reflect::JSONReader& reader, std::size_t& elementCount)
+	bool CountJSONElements(reflect::JSONReader& reader, std::size_t& elementCount)
 	{
 		elementCount = 0;
 
@@ -157,7 +157,7 @@ namespace
 
 			std::size_t elementCount = 0;
 
-			if (!CountJsonElements(reader, elementCount) ||
+			if (!CountJSONElements(reader, elementCount) ||
 				elementCount != std::size(editor::DocumentValue{}.m_Value))
 			{
 				return false;

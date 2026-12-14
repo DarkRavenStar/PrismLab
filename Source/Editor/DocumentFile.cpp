@@ -437,37 +437,14 @@ namespace editor
 		return file;
 	}
 
-	bool ValidateDocumentFile(const DocumentFile& file, std::string* error)
+	// Resolves the kind of every node into `kinds`; false with `error` set when one is unknown.
+	static bool ResolveNodeKinds(
+		const DocumentFile& file,
+		const material::NodeCatalog& catalogue,
+		std::vector<u32>& kinds,
+		std::string* error
+	)
 	{
-		if (file.m_Version > DOCUMENT_FILE_VERSION)
-		{
-			SetDocumentFileError
-			(
-				error,
-				"the file is version " + std::to_string(file.m_Version) +
-					", this build reads up to " + std::to_string(DOCUMENT_FILE_VERSION)
-			);
-
-			return false;
-		}
-
-		if (file.m_Type != DOCUMENT_TYPE_MATERIAL)
-		{
-			SetDocumentFileError(error, "document type \"" + file.m_Type + "\" is not supported");
-
-			return false;
-		}
-
-		if (!IsMaterialSceneAvailable())
-		{
-			SetDocumentFileError(error, "this build has no material node catalogue");
-
-			return false;
-		}
-
-		const material::NodeCatalog& catalogue = MaterialCatalogue();
-		std::vector<u32> kinds;
-
 		for (size_t i = 0; i < file.m_Nodes.size(); ++i)
 		{
 			const u32 kind = material::FindNodeType(catalogue, file.m_Nodes[i].m_Type);
@@ -487,6 +464,17 @@ namespace editor
 			kinds.push_back(kind);
 		}
 
+		return true;
+	}
+
+	// Every link names nodes and sockets that exist, and no input is fed twice.
+	static bool ValidateDocumentLinks(
+		const DocumentFile& file,
+		const material::NodeCatalog& catalogue,
+		const std::vector<u32>& kinds,
+		std::string* error
+	)
+	{
 		for (size_t i = 0; i < file.m_Links.size(); ++i)
 		{
 			const DocumentLink& link = file.m_Links[i];
@@ -526,13 +514,17 @@ namespace editor
 			}
 		}
 
-		if (HasLinkCycle(file))
-		{
-			SetDocumentFileError(error, "the links form a cycle");
+		return true;
+	}
 
-			return false;
-		}
-
+	// Every stored value names a node and input that exist.
+	static bool ValidateDocumentValues(
+		const DocumentFile& file,
+		const material::NodeCatalog& catalogue,
+		const std::vector<u32>& kinds,
+		std::string* error
+	)
+	{
 		for (size_t i = 0; i < file.m_Values.size(); ++i)
 		{
 			const DocumentValue& value = file.m_Values[i];
@@ -550,6 +542,12 @@ namespace editor
 			}
 		}
 
+		return true;
+	}
+
+	// Node positions and frame geometry are finite numbers.
+	static bool ValidateDocumentGeometry(const DocumentFile& file, std::string* error)
+	{
 		for (size_t i = 0; i < file.m_Nodes.size(); ++i)
 		{
 			const DocumentNode& node = file.m_Nodes[i];
@@ -591,6 +589,54 @@ namespace editor
 		}
 
 		return true;
+	}
+
+	bool ValidateDocumentFile(const DocumentFile& file, std::string* error)
+	{
+		if (file.m_Version > DOCUMENT_FILE_VERSION)
+		{
+			SetDocumentFileError
+			(
+				error,
+				"the file is version " + std::to_string(file.m_Version) +
+					", this build reads up to " + std::to_string(DOCUMENT_FILE_VERSION)
+			);
+
+			return false;
+		}
+
+		if (file.m_Type != DOCUMENT_TYPE_MATERIAL)
+		{
+			SetDocumentFileError(error, "document type \"" + file.m_Type + "\" is not supported");
+
+			return false;
+		}
+
+		if (!IsMaterialSceneAvailable())
+		{
+			SetDocumentFileError(error, "this build has no material node catalogue");
+
+			return false;
+		}
+
+		const material::NodeCatalog& catalogue = MaterialCatalogue();
+		std::vector<u32> kinds;
+
+		if (!ResolveNodeKinds(file, catalogue, kinds, error) ||
+			!ValidateDocumentLinks(file, catalogue, kinds, error))
+		{
+			return false;
+		}
+
+		if (HasLinkCycle(file))
+		{
+			SetDocumentFileError(error, "the links form a cycle");
+
+			return false;
+		}
+
+		return ValidateDocumentValues(file, catalogue, kinds, error) &&
+			ValidateDocumentGeometry(file, error);
 	}
 
 	std::unique_ptr<MaterialDocument> BuildDocumentFromFile(
@@ -818,6 +864,91 @@ namespace editor
 		return true;
 	}
 
+	// Step 1 of a save: the old backup, if there is one, steps aside whole. `hasOldBackup` tells whether it did.
+	static bool SetAsideOldBackup(
+		const std::string& backupPath,
+		const std::string& setAsidePath,
+		bool& hasOldBackup,
+		std::string* error
+	)
+	{
+		std::error_code statusError; // the type below says all that is needed
+		const std::filesystem::file_type backupType =
+			std::filesystem::status(MakeFilePath(backupPath), statusError).type();
+
+		hasOldBackup = backupType == std::filesystem::file_type::regular;
+
+		if (!hasOldBackup && backupType != std::filesystem::file_type::not_found)
+		{
+			SetDocumentFileError
+			(
+				error,
+				"cannot write " + backupPath + ": what is there is not a file that can be replaced"
+			);
+
+			return false;
+		}
+
+		// Nothing has changed if the old backup cannot be moved.
+		if (hasOldBackup && !RenameFile(backupPath, setAsidePath))
+		{
+			SetDocumentFileError
+			(
+				error,
+				"cannot write " + backupPath + ": the old backup cannot be moved to " + setAsidePath
+			);
+
+			return false;
+		}
+
+		return true;
+	}
+
+	// Step 2 of a save: the content of the file becomes the new backup. False with `error` set when it cannot be written.
+	static bool WriteNewBackup(
+		const char* path,
+		const std::string& backupPath,
+		const std::vector<u8>& previous,
+		std::string* error
+	)
+	{
+		const platform::PlatformStatus backupStatus = platform::WriteFileAtomically
+		(
+			backupPath.c_str(),
+			previous,
+			platform::FailedReplaceOp::REMOVE_TEMPORARY
+		);
+
+		if (backupStatus != platform::PlatformStatus::OK)
+		{
+			SetDocumentFileError
+			(
+				error,
+				"cannot write " + backupPath + " (" +
+					platform::GetPlatformStatusName(backupStatus) + ")"
+			);
+
+			return false;
+		}
+#if !defined(_WIN32)
+		// The backup is no more open to others than the document. (On Windows the one permission is "read only", which
+		// would keep a later save from replacing the backup.)
+		// some file systems have no permissions: the save matters more
+		std::error_code permissionError;
+		const std::filesystem::perms permissions =
+			std::filesystem::status(MakeFilePath(path), permissionError).permissions();
+
+		if (!permissionError)
+		{
+			std::filesystem::permissions(MakeFilePath(backupPath), permissions, permissionError);
+		}
+#else
+		static_cast<void>(path);
+#endif
+
+		return true;
+	}
+
 	bool SaveDocumentFile(
 		const reflect::Registry& registry,
 		const MaterialDocument& document,
@@ -871,75 +1002,14 @@ namespace editor
 		const std::string setAsidePath = std::string(path) + SET_ASIDE_BACKUP_SUFFIX + "." +
 			std::to_string(CurrentProcessNumber());
 
-		std::error_code statusError; // the type below says all that is needed
-		const std::filesystem::file_type backupType =
-			std::filesystem::status(MakeFilePath(backupPath), statusError).type();
+		bool hasOldBackup = false;
 
-		const bool hasOldBackup = backupType == std::filesystem::file_type::regular;
-
-		if (!hasOldBackup && backupType != std::filesystem::file_type::not_found)
+		if (!SetAsideOldBackup(backupPath, setAsidePath, hasOldBackup, error))
 		{
-			SetDocumentFileError
-			(
-				error,
-				"cannot write " + backupPath + ": what is there is not a file that can be replaced"
-			);
-
 			return false;
 		}
 
-		// Step 1: the old backup steps aside, whole. Nothing has changed if it cannot.
-		if (hasOldBackup && !RenameFile(backupPath, setAsidePath))
-		{
-			SetDocumentFileError
-			(
-				error,
-				"cannot write " + backupPath + ": the old backup cannot be moved to " + setAsidePath
-			);
-
-			return false;
-		}
-
-		// Step 2: the content of the file becomes the new backup.
-		const platform::PlatformStatus backupStatus = platform::WriteFileAtomically
-		(
-			backupPath.c_str(),
-			previous,
-			platform::FailedReplaceOp::REMOVE_TEMPORARY
-		);
-
-		const bool isNewBackupWritten = backupStatus == platform::PlatformStatus::OK;
-
-		if (!isNewBackupWritten)
-		{
-			SetDocumentFileError
-			(
-				error,
-				"cannot write " + backupPath + " (" +
-					platform::GetPlatformStatusName(backupStatus) + ")"
-			);
-		}
-#if !defined(_WIN32)
-		else
-		{
-			// The backup is no more open to others than the document. (On Windows the one permission is "read only", which
-			// would keep a later save from replacing the backup.)
-			// some file systems have no permissions: the save matters more
-			std::error_code permissionError;
-			const std::filesystem::perms permissions =
-				std::filesystem::status(MakeFilePath(path), permissionError).permissions();
-
-			if (!permissionError)
-			{
-				std::filesystem::permissions
-				(
-					MakeFilePath(backupPath),
-					permissions,
-					permissionError
-				);
-			}
-		}
-#endif
+		const bool isNewBackupWritten = WriteNewBackup(path, backupPath, previous, error);
 
 		// Step 3: the new content takes the place of the file. This is the last step that can fail the save.
 		if (isNewBackupWritten &&
@@ -1322,91 +1392,57 @@ namespace editor
 		}
 	}
 
-	bool RecoverAutosave(Workspace& workspace)
+	// The autosave file moves to a name of this run before anything is replaced: another editor that was offered the same
+	// file cannot recover it too. False when the file is gone or cannot be moved. `takenPath` stays empty when the file is
+	// left where it is (links were left out).
+	static bool TakeAutosaveFile(
+		Workspace& workspace,
+		const RecoveryOffer& offer,
+		u32 skippedLinkCount,
+		std::string& takenPath
+	)
 	{
 		AutosaveState& state = workspace.m_Autosave;
 
-		if (state.m_RecoveryOffers.empty() || workspace.m_Engine.m_Registry == nullptr)
+		if (skippedLinkCount != 0)
 		{
-			return false;
+			return true;
 		}
 
-		const RecoveryOffer offer = state.m_RecoveryOffers.front();
-		std::string error;
-		u32 skippedLinkCount = 0;
-		std::unique_ptr<MaterialDocument> document = LoadDocumentFile
+		takenPath = FreeAutosaveFilePath
 		(
-			*workspace.m_Engine.m_Registry,
-			offer.m_AutosavePath.c_str(),
-			&error,
-			&skippedLinkCount
+			state.m_Folder,
+			offer.m_DocumentPath,
+			state.m_SessionId,
+			RECOVERED_AUTOSAVE_SERIAL
 		);
 
-		if (!document)
+		if (takenPath.empty() || !RenameFile(offer.m_AutosavePath, takenPath))
 		{
-			// The record stays: the next start offers it again.
 			state.m_RecoveryOffers.erase(state.m_RecoveryOffers.begin());
 			LogToWorkspace
 			(
 				workspace,
 				LogLevel::ERR,
-				"Recover %s: %s",
-				offer.m_AutosavePath.c_str(),
-				error.c_str()
+				"Recover %s: another editor took the file, or it cannot be moved",
+				offer.m_AutosavePath.c_str()
 			);
 
 			return false;
 		}
 
-		// The file moves to a name of this run before anything is replaced: another editor that was offered the same file
-		// cannot recover it too. With links left out it stays where it is.
-		std::string takenPath;
+		return true;
+	}
 
-		if (skippedLinkCount == 0)
-		{
-			takenPath = FreeAutosaveFilePath
-			(
-				state.m_Folder,
-				offer.m_DocumentPath,
-				state.m_SessionId,
-				RECOVERED_AUTOSAVE_SERIAL
-			);
-
-			if (takenPath.empty() || !RenameFile(offer.m_AutosavePath, takenPath))
-			{
-				state.m_RecoveryOffers.erase(state.m_RecoveryOffers.begin());
-				LogToWorkspace
-				(
-					workspace,
-					LogLevel::ERR,
-					"Recover %s: another editor took the file, or it cannot be moved",
-					offer.m_AutosavePath.c_str()
-				);
-
-				return false;
-			}
-		}
-
-		// one document can be open: the records of the others stay for the next start
-		state.m_RecoveryOffers.clear();
-
-		document->MarkUnsaved();
-		ReplaceDocument(workspace, std::move(document));
-		LogToWorkspace(workspace, LogLevel::OK, "Recovered %s", offer.m_AutosavePath.c_str());
-
-		if (skippedLinkCount > 0)
-		{
-			// The autosave file and its record are left alone: they hold what the graph refused.
-			LogToWorkspace
-			(
-				workspace,
-				LogLevel::WARN,
-				"Recover: %u link(s) were left out (type rule); Save asks for a file name",
-				static_cast<unsigned>(skippedLinkCount)
-			);
-
-			return true;
-		}
+	// After a clean recovery: the document keeps its path unless the file changed since the offer, and the autosave record
+	// moves to the file of this run.
+	static void AdoptRecoveredAutosave(
+		Workspace& workspace,
+		const RecoveryOffer& offer,
+		const std::string& takenPath
+	)
+	{
+		AutosaveState& state = workspace.m_Autosave;
 
 		// A file saved since the offer holds work that a Save of the recovered content would write over.
 		i64 documentTime = 0;
@@ -1445,6 +1481,73 @@ namespace editor
 		}
 
 		RemoveRecoveryRecord(workspace, offer.m_AutosavePath); // it names a file that has moved
+	}
+
+	bool RecoverAutosave(Workspace& workspace)
+	{
+		AutosaveState& state = workspace.m_Autosave;
+
+		if (state.m_RecoveryOffers.empty() || workspace.m_Engine.m_Registry == nullptr)
+		{
+			return false;
+		}
+
+		const RecoveryOffer offer = state.m_RecoveryOffers.front();
+		std::string error;
+		u32 skippedLinkCount = 0;
+		std::unique_ptr<MaterialDocument> document = LoadDocumentFile
+		(
+			*workspace.m_Engine.m_Registry,
+			offer.m_AutosavePath.c_str(),
+			&error,
+			&skippedLinkCount
+		);
+
+		if (!document)
+		{
+			// The record stays: the next start offers it again.
+			state.m_RecoveryOffers.erase(state.m_RecoveryOffers.begin());
+			LogToWorkspace
+			(
+				workspace,
+				LogLevel::ERR,
+				"Recover %s: %s",
+				offer.m_AutosavePath.c_str(),
+				error.c_str()
+			);
+
+			return false;
+		}
+
+		std::string takenPath;
+
+		if (!TakeAutosaveFile(workspace, offer, skippedLinkCount, takenPath))
+		{
+			return false;
+		}
+
+		// one document can be open: the records of the others stay for the next start
+		state.m_RecoveryOffers.clear();
+
+		document->MarkUnsaved();
+		ReplaceDocument(workspace, std::move(document));
+		LogToWorkspace(workspace, LogLevel::OK, "Recovered %s", offer.m_AutosavePath.c_str());
+
+		if (skippedLinkCount > 0)
+		{
+			// The autosave file and its record are left alone: they hold what the graph refused.
+			LogToWorkspace
+			(
+				workspace,
+				LogLevel::WARN,
+				"Recover: %u link(s) were left out (type rule); Save asks for a file name",
+				static_cast<unsigned>(skippedLinkCount)
+			);
+
+			return true;
+		}
+
+		AdoptRecoveredAutosave(workspace, offer, takenPath);
 
 		return true;
 	}

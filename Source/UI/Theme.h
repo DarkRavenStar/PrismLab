@@ -58,7 +58,7 @@ namespace ui
 
 	const char* NodeCategoryName(NodeCategory category);
 
-	struct MsdfTextBackend;
+	struct MSDFTextBackend;
 
 	struct Fonts
 	{
@@ -67,9 +67,9 @@ namespace ui
 		ImFont* m_Monospace = nullptr;
 		// Optional crisp-at-any-zoom text for the node canvas (UI/MSDFCanvasText.h): one backend per font above, set by the host when its
 		// renderer can run the MSDF shader. Null = the canvas draws that font with ImGui's bitmap glyphs.
-		const MsdfTextBackend* m_MsdfRegular = nullptr;
-		const MsdfTextBackend* m_MsdfBold = nullptr;
-		const MsdfTextBackend* m_MsdfMonospace = nullptr;
+		const MSDFTextBackend* m_MsdfRegular = nullptr;
+		const MSDFTextBackend* m_MsdfBold = nullptr;
+		const MSDFTextBackend* m_MsdfMonospace = nullptr;
 	};
 
 	// What one UI instance owns beyond Dear ImGui's own context: its fonts. Plain data, so a test or a second window holds its own;
@@ -116,19 +116,19 @@ namespace ui
 
 	// Gives the canvas MSDF text backends (UI/MSDFCanvasText.h) for the regular, bold and monospace font; nullptr keeps ImGui's bitmap glyphs for that font.
 	// current context
-	void SetMsdfText
+	void SetMSDFText
 	(
-		const MsdfTextBackend* regular,
-		const MsdfTextBackend* bold,
-		const MsdfTextBackend* monospace
+		const MSDFTextBackend* regular,
+		const MSDFTextBackend* bold,
+		const MSDFTextBackend* monospace
 	);
 
-	void SetMsdfText
+	void SetMSDFText
 	(
 		Context& context,
-		const MsdfTextBackend* regular,
-		const MsdfTextBackend* bold,
-		const MsdfTextBackend* monospace
+		const MSDFTextBackend* regular,
+		const MSDFTextBackend* bold,
+		const MSDFTextBackend* monospace
 	);
 
 	// Fills an ImGuiStyle (geometry and colours) from the palette.

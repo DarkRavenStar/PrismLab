@@ -7,8 +7,8 @@
 namespace
 {
 	using ui::INDICES_PER_GLYPH;
-	using ui::MsdfAtlas;
-	using ui::MsdfTextBackend;
+	using ui::MSDFAtlas;
+	using ui::MSDFTextBackend;
 	using ui::PixelsPerEmForLineHeight;
 	using ui::StyleReachEm;
 	using ui::TextVertex;
@@ -22,7 +22,7 @@ namespace
 
 	// True when text of `a` and `b` can share one begin callback, texture bind and draw: the backends point at the same
 	// texture, callbacks and host (the editor packs all its fonts into one sheet, so they do).
-	bool SharesDrawState(const MsdfTextBackend& a, const MsdfTextBackend& b)
+	bool SharesDrawState(const MSDFTextBackend& a, const MSDFTextBackend& b)
 	{
 		return &a == &b ||
 			(a.m_AtlasTexture == b.m_AtlasTexture && a.m_BeginCallback == b.m_BeginCallback &&
@@ -87,7 +87,7 @@ namespace
 
 	// Lays `text` out into backend.m_Scratch with its top-left at `position`; false when there is nothing to draw.
 	bool LayOutText(
-		const MsdfTextBackend& backend,
+		const MSDFTextBackend& backend,
 		f32 lineHeight,
 		ImVec2 position,
 		u32 color,
@@ -102,7 +102,7 @@ namespace
 			return false;
 		}
 
-		const MsdfAtlas& atlas = *backend.m_Atlas;
+		const MSDFAtlas& atlas = *backend.m_Atlas;
 		const f32 pixelsPerEm = PixelsPerEmForLineHeight(atlas, lineHeight);
 		const f32 baseline = position.y + atlas.m_AscentEm * pixelsPerEm;
 		AppendTextQuads
@@ -205,14 +205,14 @@ namespace ui
 		return true;
 	}
 
-	f32 PixelsPerEmForLineHeight(const MsdfAtlas& atlas, f32 lineHeight)
+	f32 PixelsPerEmForLineHeight(const MSDFAtlas& atlas, f32 lineHeight)
 	{
 		const f32 heightEm = atlas.m_AscentEm - atlas.m_DescentEm;
 
 		return heightEm > 0.0f ? lineHeight / heightEm : lineHeight;
 	}
 
-	f32 MsdfTextWidth(const MsdfTextBackend& backend, f32 lineHeight, const char* text)
+	f32 MSDFTextWidth(const MSDFTextBackend& backend, f32 lineHeight, const char* text)
 	{
 		return MeasureTextWidth
 		(
@@ -222,9 +222,9 @@ namespace ui
 		);
 	}
 
-	void AddMsdfText(
+	void AddMSDFText(
 		ImDrawList* drawList,
-		const MsdfTextBackend& backend,
+		const MSDFTextBackend& backend,
 		f32 lineHeight,
 		ImVec2 position,
 		u32 color,
@@ -245,16 +245,16 @@ namespace ui
 			return;
 		}
 
-		drawList->AddCallback(backend.m_BeginCallback, const_cast<MsdfTextBackend*>(&backend));
+		drawList->AddCallback(backend.m_BeginCallback, const_cast<MSDFTextBackend*>(&backend));
 		drawList->PushTexture(ImTextureRef(backend.m_AtlasTexture));
 		WriteQuads(drawList, quads.data(), vertexCount);
 		drawList->PopTexture();
-		drawList->AddCallback(backend.m_EndCallback, const_cast<MsdfTextBackend*>(&backend));
+		drawList->AddCallback(backend.m_EndCallback, const_cast<MSDFTextBackend*>(&backend));
 	}
 
 	bool QueueMSDFText(
 		MSDFTextBatch& batch,
-		const MsdfTextBackend& backend,
+		const MSDFTextBackend& backend,
 		f32 lineHeight,
 		ImVec2 position,
 		u32 color,
@@ -301,7 +301,7 @@ namespace ui
 	u32 FlushMSDFTextBatch(MSDFTextBatch& batch, ImDrawList* drawList)
 	{
 		u32 glyphCount = 0;
-		const MsdfTextBackend* lastBackend = nullptr;
+		const MSDFTextBackend* lastBackend = nullptr;
 
 		// One begin callback per font switches the shader and its uniforms; the next font's begin replaces that state, so
 		// only the last font needs the end callback back to the default shader.
@@ -314,8 +314,8 @@ namespace ui
 				continue;
 			}
 
-			const MsdfTextBackend* backend = batch.m_Backends[font];
-			drawList->AddCallback(backend->m_BeginCallback, const_cast<MsdfTextBackend*>(backend));
+			const MSDFTextBackend* backend = batch.m_Backends[font];
+			drawList->AddCallback(backend->m_BeginCallback, const_cast<MSDFTextBackend*>(backend));
 			drawList->PushTexture(ImTextureRef(backend->m_AtlasTexture));
 			WriteQuads(drawList, run.data(), run.size());
 			drawList->PopTexture();
@@ -329,7 +329,7 @@ namespace ui
 			drawList->AddCallback
 			(
 				lastBackend->m_EndCallback,
-				const_cast<MsdfTextBackend*>(lastBackend)
+				const_cast<MSDFTextBackend*>(lastBackend)
 			);
 		}
 

@@ -70,7 +70,7 @@ namespace
 	using editor::LogLine;
 	using editor::LogToWorkspace;
 	using editor::MatchesCommandQuery;
-	using editor::MaterialGpuPreviewTitle;
+	using editor::MaterialGPUPreviewTitle;
 	using editor::MaterialPlaceholderFooter;
 	using editor::MaterialResult;
 	using editor::MAX_UI_SCALE;
@@ -703,6 +703,87 @@ namespace
 		}
 	}
 
+	static void RunUndo(Workspace& workspace)
+	{
+		IDocument& document = *workspace.m_Document;
+		ui::CanvasState& canvas = workspace.m_Canvas;
+
+		if (document.CanUndo())
+		{
+			LogToWorkspace(workspace, LogLevel::INFO, "Undo: %s", document.UndoLabel());
+			NavigationSnapshot before;
+			CaptureNavigationSnapshot(before, document.View(), canvas);
+			document.Undo();
+			SelectNavigationChanges(before, document.View(), canvas);
+		}
+	}
+
+	static void RunRedo(Workspace& workspace)
+	{
+		IDocument& document = *workspace.m_Document;
+		ui::CanvasState& canvas = workspace.m_Canvas;
+
+		if (document.CanRedo())
+		{
+			LogToWorkspace(workspace, LogLevel::INFO, "Redo: %s", document.RedoLabel());
+			NavigationSnapshot before;
+			CaptureNavigationSnapshot(before, document.View(), canvas);
+			document.Redo();
+			SelectNavigationChanges(before, document.View(), canvas);
+		}
+	}
+
+	static void DeleteSelectedItems(Workspace& workspace)
+	{
+		IDocument& document = *workspace.m_Document;
+		ui::CanvasState& canvas = workspace.m_Canvas;
+
+		const u32 selectedLink = ui::SelectedLink(canvas, document.View());
+
+		if (selectedLink != ui::INVALID_INDEX)
+		{
+			document.Disconnect(selectedLink);
+		}
+		else
+		{
+			if (ui::SelectedNodeCount(canvas) > 0)
+			{
+				LogToWorkspace
+				(
+					workspace,
+					LogLevel::INFO,
+					"Deleted %u node(s)",
+					ui::SelectedNodeCount(canvas)
+				);
+			}
+
+			document.DeleteSelection(canvas.m_IsNodeSelected, canvas.m_IsFrameSelected);
+		}
+
+		ui::ClearSelection(canvas);
+	}
+
+	static void DeleteSelectedNodesAndReconnect(Workspace& workspace)
+	{
+		IDocument& document = *workspace.m_Document;
+		ui::CanvasState& canvas = workspace.m_Canvas;
+
+		// With no node selected there is nothing to do, and a selected link or frame stays selected.
+		if (ui::SelectedNodeCount(canvas) > 0)
+		{
+			LogToWorkspace
+			(
+				workspace,
+				LogLevel::INFO,
+				"Deleted %u node(s) and reconnected around them",
+				ui::SelectedNodeCount(canvas)
+			);
+
+			document.DeleteAndReconnect(canvas.m_IsNodeSelected);
+			ui::ClearSelection(canvas);
+		}
+	}
+
 	void RunCommand(Workspace& workspace, Command command)
 	{
 		IDocument& document = *workspace.m_Document;
@@ -710,28 +791,8 @@ namespace
 
 		switch (command)
 		{
-		case Command::UNDO:
-			if (document.CanUndo())
-			{
-				LogToWorkspace(workspace, LogLevel::INFO, "Undo: %s", document.UndoLabel());
-				NavigationSnapshot before;
-				CaptureNavigationSnapshot(before, document.View(), canvas);
-				document.Undo();
-				SelectNavigationChanges(before, document.View(), canvas);
-			}
-
-			break;
-		case Command::REDO:
-			if (document.CanRedo())
-			{
-				LogToWorkspace(workspace, LogLevel::INFO, "Redo: %s", document.RedoLabel());
-				NavigationSnapshot before;
-				CaptureNavigationSnapshot(before, document.View(), canvas);
-				document.Redo();
-				SelectNavigationChanges(before, document.View(), canvas);
-			}
-
-			break;
+		case Command::UNDO: RunUndo(workspace); break;
+		case Command::REDO: RunRedo(workspace); break;
 		case Command::EARLIER:
 		case Command::LATER: StepHistory(workspace, command == Command::EARLIER); break;
 		case Command::SHOW_HISTORY: ImGui::SetWindowFocus("History"); break;
@@ -740,50 +801,8 @@ namespace
 		case Command::FIT_ALL: ui::FitView(canvas, document.View(), false); break;
 		case Command::FIT_SELECTION: ui::FitView(canvas, document.View(), true); break;
 		case Command::SELECT_ALL: ui::SelectAll(canvas, document.View()); break;
-		case Command::DELETE_SELECTION:
-		{
-			const u32 selectedLink = ui::SelectedLink(canvas, document.View());
-
-			if (selectedLink != ui::INVALID_INDEX)
-			{
-				document.Disconnect(selectedLink);
-			}
-			else
-			{
-				if (ui::SelectedNodeCount(canvas) > 0)
-				{
-					LogToWorkspace
-					(
-						workspace,
-						LogLevel::INFO,
-						"Deleted %u node(s)",
-						ui::SelectedNodeCount(canvas)
-					);
-				}
-
-				document.DeleteSelection(canvas.m_IsNodeSelected, canvas.m_IsFrameSelected);
-			}
-
-			ui::ClearSelection(canvas);
-			break;
-		}
-		case Command::DELETE_AND_RECONNECT:
-			// With no node selected there is nothing to do, and a selected link or frame stays selected.
-			if (ui::SelectedNodeCount(canvas) > 0)
-			{
-				LogToWorkspace
-				(
-					workspace,
-					LogLevel::INFO,
-					"Deleted %u node(s) and reconnected around them",
-					ui::SelectedNodeCount(canvas)
-				);
-
-				document.DeleteAndReconnect(canvas.m_IsNodeSelected);
-				ui::ClearSelection(canvas);
-			}
-
-			break;
+		case Command::DELETE_SELECTION: DeleteSelectedItems(workspace); break;
+		case Command::DELETE_AND_RECONNECT: DeleteSelectedNodesAndReconnect(workspace); break;
 		case Command::CUT: CutSelectedNodes(workspace); break;
 		case Command::COPY: CopySelectedNodes(workspace); break;
 		case Command::PASTE: PasteClipboardNodes(workspace, nullptr); break;
@@ -1140,39 +1159,9 @@ namespace
 		menuItem("Preferences...", Command::PREFERENCES, "");
 	}
 
-	void DrawMenuBar(Workspace& workspace)
+	template <typename MenuItem>
+	static void DrawFileMenu(Workspace& workspace, const MenuItem& menuItem)
 	{
-		if (!ImGui::BeginMainMenuBar())
-		{
-			return;
-		}
-
-		const ui::Fonts& fonts = ui::GetFonts();
-		ImGui::PushFont(fonts.m_Bold, HEADING_FONT_SIZE);
-		ImGui::TextColored(ToImVec4(ui::ThemeColor(ui::ColorRole::ACCENT)), "PrismLab");
-		ImGui::PopFont();
-		ImGui::Dummy(ImVec2(ui::Scaled(6.0f), 0.0f));
-		auto menuItem = [&](const char* label, Command command, const char* shortcut)
-		{
-			if (ImGui::MenuItem(label, shortcut, false, IsCommandEnabled(workspace, command)))
-			{
-				RunCommand(workspace, command);
-			}
-
-			if (workspace.m_Probe != nullptr &&
-				workspace.m_Probe->m_CommandMenuItemLabel != nullptr &&
-				std::strcmp(label, workspace.m_Probe->m_CommandMenuItemLabel) == 0)
-			{
-				workspace.m_Probe->m_CommandMenuItemRect =
-				{
-					.min = FromImVec2(ImGui::GetItemRectMin()),
-					.max = FromImVec2(ImGui::GetItemRectMax()),
-				};
-			}
-
-			ui::ItemTooltip(CommandTooltip(command));
-		};
-
 		if (ImGui::BeginMenu("File"))
 		{
 			menuItem("New document", Command::NEW_DOCUMENT, "Ctrl+N");
@@ -1210,7 +1199,11 @@ namespace
 				"New, open and save a material graph, MaterialX import and export, quit."
 			);
 		}
+	}
 
+	template <typename MenuItem>
+	static void DrawEditMenu(Workspace& workspace, const MenuItem& menuItem)
+	{
 		const bool isEditMenuOpen = ImGui::BeginMenu("Edit");
 
 		if (!isEditMenuOpen && workspace.m_Probe != nullptr)
@@ -1286,7 +1279,11 @@ namespace
 				"Undo, redo, move through the undo tree, copy and paste nodes, select and delete."
 			);
 		}
+	}
 
+	template <typename MenuItem>
+	static void DrawViewMenu(Workspace& workspace, const MenuItem& menuItem)
+	{
 		const bool isViewMenuOpen = ImGui::BeginMenu("View");
 
 		if (!isViewMenuOpen && workspace.m_Probe != nullptr)
@@ -1355,7 +1352,11 @@ namespace
 				"Fit the graph view, show or hide the canvas helpers, reset the panel layout."
 			);
 		}
+	}
 
+	template <typename MenuItem>
+	static void DrawNodeMenu(Workspace& workspace, const MenuItem& menuItem)
+	{
 		const bool isNodeMenuOpen = ImGui::BeginMenu("Node");
 
 		if (!isNodeMenuOpen && workspace.m_Probe != nullptr)
@@ -1376,7 +1377,11 @@ namespace
 		{
 			ui::ItemTooltip("Add a node, or bypass or frame the selected nodes.");
 		}
+	}
 
+	template <typename MenuItem>
+	static void DrawHelpMenu(Workspace& workspace, const MenuItem& menuItem)
+	{
 		if (ImGui::BeginMenu("Help"))
 		{
 			if (ImGui::MenuItem("Command palette...", "Ctrl+P"))
@@ -1405,7 +1410,10 @@ namespace
 		{
 			ui::ItemTooltip("The command palette, the keyboard shortcuts and the guided tours.");
 		}
+	}
 
+	static void DrawCompileStatusChip(Workspace& workspace)
+	{
 		// right side: compile status chip
 		char chipText[96] = "Compile: not a material graph";
 		u32 chipColor = ui::ThemeColor(ui::ColorRole::TEXT_DIMMED);
@@ -1453,6 +1461,52 @@ namespace
 
 		ImGui::SetCursorPosX(ImGui::GetCursorPosX() + 18.0f);
 		ImGui::TextDisabled("%s", chip);
+	}
+
+	void DrawMenuBar(Workspace& workspace)
+	{
+		if (!ImGui::BeginMainMenuBar())
+		{
+			return;
+		}
+
+		const ui::Fonts& fonts = ui::GetFonts();
+		ImGui::PushFont(fonts.m_Bold, HEADING_FONT_SIZE);
+		ImGui::TextColored(ToImVec4(ui::ThemeColor(ui::ColorRole::ACCENT)), "PrismLab");
+		ImGui::PopFont();
+		ImGui::Dummy(ImVec2(ui::Scaled(6.0f), 0.0f));
+		auto menuItem = [&](const char* label, Command command, const char* shortcut)
+		{
+			if (ImGui::MenuItem(label, shortcut, false, IsCommandEnabled(workspace, command)))
+			{
+				RunCommand(workspace, command);
+			}
+
+			if (workspace.m_Probe != nullptr &&
+				workspace.m_Probe->m_CommandMenuItemLabel != nullptr &&
+				std::strcmp(label, workspace.m_Probe->m_CommandMenuItemLabel) == 0)
+			{
+				workspace.m_Probe->m_CommandMenuItemRect =
+				{
+					.min = FromImVec2(ImGui::GetItemRectMin()),
+					.max = FromImVec2(ImGui::GetItemRectMax()),
+				};
+			}
+
+			ui::ItemTooltip(CommandTooltip(command));
+		};
+
+		DrawFileMenu(workspace, menuItem);
+
+		DrawEditMenu(workspace, menuItem);
+
+		DrawViewMenu(workspace, menuItem);
+
+		DrawNodeMenu(workspace, menuItem);
+
+		DrawHelpMenu(workspace, menuItem);
+
+		DrawCompileStatusChip(workspace);
 		ImGui::EndMainMenuBar();
 	}
 
@@ -1584,6 +1638,105 @@ namespace
 		ui::ItemTooltip(tooltip);
 	}
 
+	static bool DrawLibraryCategoryHeader(ui::NodeCategory category, u32 count, bool isFiltering)
+	{
+		char header[64];
+		std::snprintf
+		(
+			header,
+			sizeof(header),
+			"      %s  (%u)###cat%d",
+			ui::NodeCategoryName(category),
+			count,
+			static_cast<int>(category)
+		);
+
+		if (isFiltering)
+		{
+			ImGui::SetNextItemOpen(true, ImGuiCond_Always);
+		}
+
+		const bool isOpen = ImGui::TreeNodeEx
+		(
+			header,
+			ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_Framed |
+				ImGuiTreeNodeFlags_SpanAvailWidth
+		);
+
+		const ImVec2 itemMin = ImGui::GetItemRectMin();
+		const f32 midY = (itemMin.y + ImGui::GetItemRectMax().y) * 0.5f;
+		ImDrawList* drawList = ImGui::GetWindowDrawList();
+		drawList->AddRectFilled
+		(
+			ImVec2(itemMin.x + 22.0f, midY - 6.0f),
+			ImVec2(itemMin.x + 34.0f, midY + 6.0f),
+			ui::NodeCategoryColor(category),
+			3.0f
+		);
+
+		ui::ItemTooltip
+		(
+			"Show or hide the nodes of this category; while a search is typed, matching categories stay open."
+		);
+
+		return isOpen;
+	}
+
+	static void DrawLibraryRow(Workspace& workspace, const NodeType& kind, u32 i)
+	{
+		ImGui::PushID(static_cast<int>(i));
+		const ImVec2 rowMin = ImGui::GetCursorScreenPos();
+		const f32 rowWidth = ImGui::GetContentRegionAvail().x;
+
+		if (ImGui::Selectable
+			(
+				"##kind",
+				false,
+				ImGuiSelectableFlags_None,
+				ImVec2(0.0f, ui::Scaled(ROW_HEIGHT - 2.0f))
+			))
+		{
+			const u32 node = workspace.m_Document->AddNode(i, workspace.m_GraphCenterWorld);
+
+			SelectOnly(workspace, node);
+			LogToWorkspace(workspace, LogLevel::INFO, "Added %s", kind.m_Name);
+		}
+
+		if (ImGui::BeginDragDropSource(ImGuiDragDropFlags_SourceAllowNullID))
+		{
+			ImGui::SetDragDropPayload("NODE_TYPE", &i, sizeof(i));
+			ImGui::TextUnformatted(kind.m_Name);
+			ImGui::EndDragDropSource();
+		}
+
+		DrawLibraryTooltip(kind);
+		ImDrawList* rowDrawList = ImGui::GetWindowDrawList();
+		const f32 centerY = rowMin.y + ui::Scaled(ROW_HEIGHT - 2.0f) * 0.5f;
+		rowDrawList->AddText
+		(
+			ImVec2(rowMin.x + 12.0f, centerY - ImGui::GetFontSize() * 0.5f),
+			ui::ThemeColor(ui::ColorRole::TEXT),
+			kind.m_Name
+		);
+
+		f32 dotX = rowMin.x + rowWidth - 10.0f;
+
+		for (std::size_t o = kind.m_Outputs.size(); o-- > 0;)
+		{
+			DrawDot
+			(
+				rowDrawList,
+				ImVec2(dotX, centerY),
+				3.5f,
+				ui::SocketColor(kind.m_Outputs[o].m_Type)
+			);
+
+			dotX -= 11.0f;
+		}
+
+		ImGui::PopID();
+	}
+
 	void DrawLibrary(Workspace& workspace)
 	{
 		if (!ImGui::Begin("Library"))
@@ -1637,44 +1790,7 @@ namespace
 				continue;
 			}
 
-			char header[64];
-			std::snprintf
-			(
-				header,
-				sizeof(header),
-				"      %s  (%u)###cat%d",
-				ui::NodeCategoryName(category),
-				count,
-				static_cast<int>(category)
-			);
-
-			if (isFiltering)
-			{
-				ImGui::SetNextItemOpen(true, ImGuiCond_Always);
-			}
-
-			const bool isOpen = ImGui::TreeNodeEx
-			(
-				header,
-				ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_Framed |
-					ImGuiTreeNodeFlags_SpanAvailWidth
-			);
-
-			const ImVec2 itemMin = ImGui::GetItemRectMin();
-			const f32 midY = (itemMin.y + ImGui::GetItemRectMax().y) * 0.5f;
-			ImDrawList* drawList = ImGui::GetWindowDrawList();
-			drawList->AddRectFilled
-			(
-				ImVec2(itemMin.x + 22.0f, midY - 6.0f),
-				ImVec2(itemMin.x + 34.0f, midY + 6.0f),
-				ui::NodeCategoryColor(category),
-				3.0f
-			);
-
-			ui::ItemTooltip
-			(
-				"Show or hide the nodes of this category; while a search is typed, matching categories stay open."
-			);
+			const bool isOpen = DrawLibraryCategoryHeader(category, count, isFiltering);
 
 			if (!isOpen)
 			{
@@ -1691,57 +1807,7 @@ namespace
 					continue;
 				}
 
-				ImGui::PushID(static_cast<int>(i));
-				const ImVec2 rowMin = ImGui::GetCursorScreenPos();
-				const f32 rowWidth = ImGui::GetContentRegionAvail().x;
-
-				if (ImGui::Selectable
-					(
-						"##kind",
-						false,
-						ImGuiSelectableFlags_None,
-						ImVec2(0.0f, ui::Scaled(ROW_HEIGHT - 2.0f))
-					))
-				{
-					const u32 node = workspace.m_Document->AddNode(i, workspace.m_GraphCenterWorld);
-
-					SelectOnly(workspace, node);
-					LogToWorkspace(workspace, LogLevel::INFO, "Added %s", kind.m_Name);
-				}
-
-				if (ImGui::BeginDragDropSource(ImGuiDragDropFlags_SourceAllowNullID))
-				{
-					ImGui::SetDragDropPayload("NODE_TYPE", &i, sizeof(i));
-					ImGui::TextUnformatted(kind.m_Name);
-					ImGui::EndDragDropSource();
-				}
-
-				DrawLibraryTooltip(kind);
-				ImDrawList* rowDrawList = ImGui::GetWindowDrawList();
-				const f32 centerY = rowMin.y + ui::Scaled(ROW_HEIGHT - 2.0f) * 0.5f;
-				rowDrawList->AddText
-				(
-					ImVec2(rowMin.x + 12.0f, centerY - ImGui::GetFontSize() * 0.5f),
-					ui::ThemeColor(ui::ColorRole::TEXT),
-					kind.m_Name
-				);
-
-				f32 dotX = rowMin.x + rowWidth - 10.0f;
-
-				for (std::size_t o = kind.m_Outputs.size(); o-- > 0;)
-				{
-					DrawDot
-					(
-						rowDrawList,
-						ImVec2(dotX, centerY),
-						3.5f,
-						ui::SocketColor(kind.m_Outputs[o].m_Type)
-					);
-
-					dotX -= 11.0f;
-				}
-
-				ImGui::PopID();
+				DrawLibraryRow(workspace, kind, i);
 			}
 
 			ImGui::TreePop();
@@ -1863,6 +1929,106 @@ namespace
 		ImGui::EndGroup();
 	}
 
+	static void DrawInspectorColorValue(
+		Workspace& workspace,
+		const ui::SocketRow& socket,
+		u32 socketIndex
+	)
+	{
+		f32 channels[3] = { socket.m_Color.r, socket.m_Color.g, socket.m_Color.b };
+		const ui::ValueDragInput dragInput = ui::BeginValueDragWidget();
+		const bool isPicked = ImGui::ColorEdit3
+		(
+			"##c",
+			channels,
+			ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_NoLabel
+		);
+
+		RecordInspectorSocket(workspace, socketIndex, 0);
+		ui::EndValueDragWidget(dragInput);
+
+		if (isPicked)
+		{
+			workspace.m_Document->SetSocketColor
+			(
+				socketIndex,
+				{
+					.r = channels[0],
+					.g = channels[1],
+					.b = channels[2],
+					.a = 1.0f,
+				}
+			);
+		}
+
+		ui::ItemTooltip("Colour of this unlinked input; click to open the colour picker.");
+	}
+
+	static void DrawInspectorBoolValue(
+		Workspace& workspace,
+		const ui::SocketRow& socket,
+		u32 socketIndex
+	)
+	{
+		bool isOn = socket.m_Value > 0.5f;
+		const bool isChanged = ImGui::Checkbox("##b", &isOn);
+		RecordInspectorSocket(workspace, socketIndex, 0);
+
+		if (isChanged)
+		{
+			workspace.m_Document->SetSocketValue(socketIndex, isOn ? 1.0f : 0.0f);
+		}
+
+		ui::ItemTooltip("Value of this unlinked input: on or off.");
+	}
+
+	static void DrawInspectorIntValue(
+		Workspace& workspace,
+		const ui::SocketRow& socket,
+		u32 socketIndex
+	)
+	{
+		int value = static_cast<int>(socket.m_Value);
+		const ui::ValueDragInput dragInput = ui::BeginValueDragWidget();
+		const bool isDragged = ImGui::DragInt("##i", &value);
+		RecordInspectorSocket(workspace, socketIndex, 0);
+		ui::EndValueDragWidget(dragInput);
+
+		if (isDragged)
+		{
+			workspace.m_Document->SetSocketValue(socketIndex, static_cast<f32>(value));
+		}
+
+		ui::ValueDragTooltip
+		(
+			"Whole number of this unlinked input; drag to change it, double-click to type. No range limit."
+		);
+	}
+
+	static void DrawInspectorFloatValue(
+		Workspace& workspace,
+		const ui::SocketRow& socket,
+		u32 socketIndex
+	)
+	{
+		f32 value = socket.m_Value;
+		const ui::ValueDragInput dragInput = ui::BeginValueDragWidget();
+		const bool isDragged = ImGui::DragFloat("##f", &value, 0.005f, 0.0f, 0.0f, "%.3f");
+		RecordInspectorSocket(workspace, socketIndex, 0);
+		ui::EndValueDragWidget(dragInput);
+
+		if (isDragged)
+		{
+			workspace.m_Document->SetSocketValue(socketIndex, value);
+		}
+
+		ui::ValueDragTooltip
+		(
+			"Value of this unlinked input; drag to change it in steps of 0.005, double-click to type. No range "
+			"limit."
+		);
+	}
+
 	void DrawInspectorSocket(
 		Workspace& workspace,
 		const ui::GraphView& view,
@@ -1907,64 +2073,15 @@ namespace
 		}
 		else if (socket.m_Type == ui::SocketType::COLOR)
 		{
-			f32 channels[3] = { socket.m_Color.r, socket.m_Color.g, socket.m_Color.b };
-			const ui::ValueDragInput dragInput = ui::BeginValueDragWidget();
-			const bool isPicked = ImGui::ColorEdit3
-			(
-				"##c",
-				channels,
-				ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_NoLabel
-			);
-
-			RecordInspectorSocket(workspace, socketIndex, 0);
-			ui::EndValueDragWidget(dragInput);
-
-			if (isPicked)
-			{
-				workspace.m_Document->SetSocketColor
-				(
-					socketIndex,
-					{
-						.r = channels[0],
-						.g = channels[1],
-						.b = channels[2],
-						.a = 1.0f,
-					}
-				);
-			}
-
-			ui::ItemTooltip("Colour of this unlinked input; click to open the colour picker.");
+			DrawInspectorColorValue(workspace, socket, socketIndex);
 		}
 		else if (socket.m_Type == ui::SocketType::BOOL)
 		{
-			bool isOn = socket.m_Value > 0.5f;
-			const bool isChanged = ImGui::Checkbox("##b", &isOn);
-			RecordInspectorSocket(workspace, socketIndex, 0);
-
-			if (isChanged)
-			{
-				workspace.m_Document->SetSocketValue(socketIndex, isOn ? 1.0f : 0.0f);
-			}
-
-			ui::ItemTooltip("Value of this unlinked input: on or off.");
+			DrawInspectorBoolValue(workspace, socket, socketIndex);
 		}
 		else if (socket.m_Type == ui::SocketType::INT)
 		{
-			int value = static_cast<int>(socket.m_Value);
-			const ui::ValueDragInput dragInput = ui::BeginValueDragWidget();
-			const bool isDragged = ImGui::DragInt("##i", &value);
-			RecordInspectorSocket(workspace, socketIndex, 0);
-			ui::EndValueDragWidget(dragInput);
-
-			if (isDragged)
-			{
-				workspace.m_Document->SetSocketValue(socketIndex, static_cast<f32>(value));
-			}
-
-			ui::ValueDragTooltip
-			(
-				"Whole number of this unlinked input; drag to change it, double-click to type. No range limit."
-			);
+			DrawInspectorIntValue(workspace, socket, socketIndex);
 		}
 		else if (socket.m_Type == ui::SocketType::VECTOR)
 		{
@@ -1972,22 +2089,7 @@ namespace
 		}
 		else
 		{
-			f32 value = socket.m_Value;
-			const ui::ValueDragInput dragInput = ui::BeginValueDragWidget();
-			const bool isDragged = ImGui::DragFloat("##f", &value, 0.005f, 0.0f, 0.0f, "%.3f");
-			RecordInspectorSocket(workspace, socketIndex, 0);
-			ui::EndValueDragWidget(dragInput);
-
-			if (isDragged)
-			{
-				workspace.m_Document->SetSocketValue(socketIndex, value);
-			}
-
-			ui::ValueDragTooltip
-			(
-				"Value of this unlinked input; drag to change it in steps of 0.005, double-click to type. No range "
-				"limit."
-			);
+			DrawInspectorFloatValue(workspace, socket, socketIndex);
 		}
 
 		ImGui::PopID();
@@ -2014,110 +2116,62 @@ namespace
 		scratch.m_SocketsToReset.clear();
 	}
 
-	void DrawInspector(Workspace& workspace)
+	static void DrawInspectorEmptyState()
 	{
-		if (workspace.m_Probe != nullptr)
-		{
-			workspace.m_Probe->m_ResetButtonRects.clear();
-		}
-
-		if (!ImGui::Begin("Inspector"))
-		{
-			ImGui::End();
-
-			return;
-		}
-
-		const ui::GraphView view = workspace.m_Document->View();
-		std::vector<u32>& selectedNodes = workspace.m_Scratch.m_SelectedNodes;
-		CollectSelectedNodes(workspace.m_Canvas, selectedNodes);
-
-		// The selection is sized by the canvas: with the Graph panel hidden it can still name nodes that are gone.
-		if (selectedNodes.empty() || selectedNodes.front() >= view.m_Nodes.size())
-		{
-			ImGui::Spacing();
-			ImGui::TextDisabled("No node selected");
-			ImGui::Spacing();
-			ImGui::TextWrapped
-			(
-				"Click a node to edit its inputs here. Drag from a socket onto empty canvas to create a connected "
-				"node."
-			);
-
-			ImGui::End();
-
-			return;
-		}
-
-		const u32 node = selectedNodes.front();
-		const ui::NodeRow& row = view.m_Nodes[node];
-		// Asked before any widget below can edit the document.
-		PanelScratch& scratch = workspace.m_Scratch;
-		RefreshResettableInputs(*workspace.m_Document, view, node, scratch);
-		const std::vector<u32>& changedInputs = scratch.m_ResettableInputs;
-		InspectorReset fieldReset;
-		const ui::Fonts& fonts = ui::GetFonts();
-		// Title band in the category colour.
-		{
-			const ImVec2 bandOrigin = ImGui::GetCursorScreenPos();
-			const f32 w = ImGui::GetContentRegionAvail().x;
-			ImDrawList* drawList = ImGui::GetWindowDrawList();
-			drawList->AddRectFilled
-			(
-				bandOrigin,
-				ImVec2(bandOrigin.x + w, bandOrigin.y + 34.0f),
-				ui::ScaleBrightness(ui::NodeCategoryColor(row.m_Category), 0.9f),
-				7.0f
-			);
-
-			ImGui::PushFont(fonts.m_Bold, HEADING_FONT_SIZE);
-			drawList->AddText
-			(
-				ImVec2(bandOrigin.x + 12.0f, bandOrigin.y + 8.0f),
-				ui::ThemeColor(ui::ColorRole::TEXT),
-				row.m_Title
-			);
-
-			ImGui::PopFont();
-			const char* categoryName = ui::NodeCategoryName(row.m_Category);
-			drawList->AddText
-			(
-				ImVec2
-				(
-					bandOrigin.x + w - ImGui::CalcTextSize(categoryName).x - 12.0f,
-					bandOrigin.y + 9.0f
-				),
-				ui::WithAlpha(ui::ThemeColor(ui::ColorRole::TEXT), 170),
-				categoryName
-			);
-
-			ImGui::Dummy(ImVec2(w, 38.0f));
-		}
-		if (selectedNodes.size() > 1)
-		{
-			ImGui::TextDisabled
-			(
-				"+ %u more selected",
-				static_cast<unsigned>(selectedNodes.size() - 1)
-			);
-		}
-
-		if (const char* message = workspace.m_Document->NodeDiagnostic(node))
-		{
-			ImGui::PushStyleColor(ImGuiCol_Text, ui::ThemeColor(ui::ColorRole::STATUS_ERROR));
-			ImGui::TextWrapped("%s", message);
-			ImGui::PopStyleColor();
-		}
-
-		const u32 kind = workspace.m_Document->NodeTypeIndex(node);
-
-		if (kind != ui::INVALID_INDEX)
-		{
-			ImGui::TextDisabled("%s", workspace.m_Document->NodeTypes()[kind].m_Description);
-		}
-
 		ImGui::Spacing();
+		ImGui::TextDisabled("No node selected");
+		ImGui::Spacing();
+		ImGui::TextWrapped
+		(
+			"Click a node to edit its inputs here. Drag from a socket onto empty canvas to create a connected "
+			"node."
+		);
+	}
 
+	static void DrawInspectorTitleBand(const ui::NodeRow& row, const ui::Fonts& fonts)
+	{
+		const ImVec2 bandOrigin = ImGui::GetCursorScreenPos();
+		const f32 w = ImGui::GetContentRegionAvail().x;
+		ImDrawList* drawList = ImGui::GetWindowDrawList();
+		drawList->AddRectFilled
+		(
+			bandOrigin,
+			ImVec2(bandOrigin.x + w, bandOrigin.y + 34.0f),
+			ui::ScaleBrightness(ui::NodeCategoryColor(row.m_Category), 0.9f),
+			7.0f
+		);
+
+		ImGui::PushFont(fonts.m_Bold, HEADING_FONT_SIZE);
+		drawList->AddText
+		(
+			ImVec2(bandOrigin.x + 12.0f, bandOrigin.y + 8.0f),
+			ui::ThemeColor(ui::ColorRole::TEXT),
+			row.m_Title
+		);
+
+		ImGui::PopFont();
+		const char* categoryName = ui::NodeCategoryName(row.m_Category);
+		drawList->AddText
+		(
+			ImVec2
+			(
+				bandOrigin.x + w - ImGui::CalcTextSize(categoryName).x - 12.0f,
+				bandOrigin.y + 9.0f
+			),
+			ui::WithAlpha(ui::ThemeColor(ui::ColorRole::TEXT), 170),
+			categoryName
+		);
+
+		ImGui::Dummy(ImVec2(w, 38.0f));
+	}
+
+	static void DrawNodeSettingsSection(
+		Workspace& workspace,
+		const ui::NodeRow& row,
+		u32 node,
+		PanelScratch& scratch
+	)
+	{
 		if (IsReflectionAvailable(workspace.m_NodeSettingsInspector))
 		{
 			// Generated from the NodeSettings type table (Source/Reflect): add a tagged field there and it shows up here.
@@ -2174,8 +2228,17 @@ namespace
 
 			ui::ItemTooltip(PREVIEW_NODE_TOOLTIP);
 		}
+	}
 
-		ImGui::Spacing();
+	static void DrawInspectorInputs(
+		Workspace& workspace,
+		const ui::GraphView& view,
+		const ui::NodeRow& row,
+		PanelScratch& scratch,
+		InspectorReset& fieldReset
+	)
+	{
+		const std::vector<u32>& changedInputs = scratch.m_ResettableInputs;
 
 		if (row.m_InputCount > 0)
 		{
@@ -2235,7 +2298,15 @@ namespace
 				);
 			}
 		}
+	}
 
+	static void DrawInspectorOutputs(
+		Workspace& workspace,
+		const ui::GraphView& view,
+		const ui::NodeRow& row,
+		InspectorReset& fieldReset
+	)
+	{
 		if (row.m_OutputCount > 0)
 		{
 			const bool isOpen = ImGui::CollapsingHeader("Outputs", ImGuiTreeNodeFlags_DefaultOpen);
@@ -2255,7 +2326,14 @@ namespace
 				);
 			}
 		}
+	}
 
+	static void ApplyInspectorResets(
+		Workspace& workspace,
+		PanelScratch& scratch,
+		InspectorReset& fieldReset
+	)
+	{
 		if (!scratch.m_SocketsToReset.empty())
 		{
 			workspace.m_Document->ResetSocketsToDefault(scratch.m_SocketsToReset);
@@ -2276,8 +2354,290 @@ namespace
 				);
 			}
 		}
+	}
+
+	void DrawInspector(Workspace& workspace)
+	{
+		if (workspace.m_Probe != nullptr)
+		{
+			workspace.m_Probe->m_ResetButtonRects.clear();
+		}
+
+		if (!ImGui::Begin("Inspector"))
+		{
+			ImGui::End();
+
+			return;
+		}
+
+		const ui::GraphView view = workspace.m_Document->View();
+		std::vector<u32>& selectedNodes = workspace.m_Scratch.m_SelectedNodes;
+		CollectSelectedNodes(workspace.m_Canvas, selectedNodes);
+
+		// The selection is sized by the canvas: with the Graph panel hidden it can still name nodes that are gone.
+		if (selectedNodes.empty() || selectedNodes.front() >= view.m_Nodes.size())
+		{
+			DrawInspectorEmptyState();
+
+			ImGui::End();
+
+			return;
+		}
+
+		const u32 node = selectedNodes.front();
+		const ui::NodeRow& row = view.m_Nodes[node];
+		// Asked before any widget below can edit the document.
+		PanelScratch& scratch = workspace.m_Scratch;
+		RefreshResettableInputs(*workspace.m_Document, view, node, scratch);
+		InspectorReset fieldReset;
+		const ui::Fonts& fonts = ui::GetFonts();
+		// Title band in the category colour.
+		DrawInspectorTitleBand(row, fonts);
+
+		if (selectedNodes.size() > 1)
+		{
+			ImGui::TextDisabled
+			(
+				"+ %u more selected",
+				static_cast<unsigned>(selectedNodes.size() - 1)
+			);
+		}
+
+		if (const char* message = workspace.m_Document->NodeDiagnostic(node))
+		{
+			ImGui::PushStyleColor(ImGuiCol_Text, ui::ThemeColor(ui::ColorRole::STATUS_ERROR));
+			ImGui::TextWrapped("%s", message);
+			ImGui::PopStyleColor();
+		}
+
+		const u32 kind = workspace.m_Document->NodeTypeIndex(node);
+
+		if (kind != ui::INVALID_INDEX)
+		{
+			ImGui::TextDisabled("%s", workspace.m_Document->NodeTypes()[kind].m_Description);
+		}
+
+		ImGui::Spacing();
+
+		DrawNodeSettingsSection(workspace, row, node, scratch);
+
+		ImGui::Spacing();
+
+		DrawInspectorInputs(workspace, view, row, scratch, fieldReset);
+
+		DrawInspectorOutputs(workspace, view, row, fieldReset);
+
+		ApplyInspectorResets(workspace, scratch, fieldReset);
 
 		ImGui::End();
+	}
+
+	static const char* DrawViewportImage(
+		Workspace& workspace,
+		const ViewportSlot& slot,
+		ImDrawList* drawList,
+		const ImVec2& origin,
+		const ImVec2& available
+	)
+	{
+		const char* title = "renderer";
+
+		// letterbox: keep the aspect ratio, centre the image
+		const f32 scale = std::min
+		(
+			available.x / static_cast<f32>(slot.m_Width),
+			available.y / static_cast<f32>(slot.m_Height)
+		);
+
+		const ImVec2 size
+		(
+			static_cast<f32>(slot.m_Width) * scale,
+			static_cast<f32>(slot.m_Height) * scale
+		);
+
+		const ImVec2 imageOrigin
+		(
+			origin.x + (available.x - size.x) * 0.5f,
+			origin.y + (available.y - size.y) * 0.5f
+		);
+
+		drawList->AddImage
+		(
+			ImTextureRef(static_cast<ImTextureID>(slot.m_TextureId)),
+			imageOrigin,
+			ImVec2(imageOrigin.x + size.x, imageOrigin.y + size.y)
+		);
+
+		title = "renderer";
+		const bool isShaderNotReady =
+			slot.m_MaterialProgramState == render::MaterialProgramState::COMPILING ||
+			slot.m_MaterialProgramState == render::MaterialProgramState::FAILED;
+		const MaterialResult* material = workspace.m_Document->Material();
+
+		if (isShaderNotReady && material != nullptr)
+		{
+			title = MaterialGPUPreviewTitle
+			(
+				*material,
+				slot.m_MaterialProgramState,
+				slot.m_HasMaterialPipeline
+			);
+		}
+
+		return title;
+	}
+
+	static const char* ChoosePlaceholderBaseColor(
+		Workspace& workspace,
+		const ViewportSlot& slot,
+		ui::ColorRGBA& baseColor
+	)
+	{
+		const char* title = "no active node";
+
+		const ui::GraphView view = workspace.m_Document->View();
+		baseColor =
+		{
+			.r = 0.502f,
+			.g = 0.502f,
+			.b = 0.502f,
+			.a = 1.0f,
+		};
+
+		for (const ui::NodeRow& node : view.m_Nodes)
+		{
+			if (node.m_Flags & ui::NODE_ACTIVE)
+			{
+				baseColor = node.m_PreviewColor;
+				title = node.m_Title;
+				break;
+			}
+		}
+
+		if (const MaterialResult* material = workspace.m_Document->Material())
+		{
+			// The material's own surface, evaluated by the CPU interpreter, until the renderer publishes a texture.
+			auto encode = [](f32 discCenter)
+			{
+				return std::pow(std::clamp(discCenter, 0.0f, 1.0f), 1.0f / ui::DISPLAY_GAMMA);
+			};
+
+			baseColor =
+			{ .r = encode(material->m_BaseColor[0]),
+						  .g = encode(material->m_BaseColor[1]),
+						  .b = encode(material->m_BaseColor[2]),
+						  .a = 1.0f };
+
+			title = MaterialGPUPreviewTitle
+			(
+				*material,
+				slot.m_MaterialProgramState,
+				slot.m_HasMaterialPipeline
+			);
+		}
+
+		return title;
+	}
+
+	static void DrawPlaceholderSphere(
+		const ViewportSlot& slot,
+		ImDrawList* drawList,
+		const ImVec2& origin,
+		const ImVec2& available,
+		const ui::ColorRGBA& baseColor
+	)
+	{
+		const ImVec2 center(origin.x + available.x * 0.5f, origin.y + available.y * 0.5f);
+		const f32 radius = std::max(std::min(available.x, available.y) * 0.36f, 10.0f);
+		const u32 basePacked = ui::PackColor(baseColor);
+		// Lit sphere from stacked discs: dark rim to bright core, drifting toward the light.
+		constexpr int SPHERE_DISC_COUNT = 28;
+
+		for (int i = 0; i < SPHERE_DISC_COUNT; ++i)
+		{
+			const f32 t = static_cast<f32>(i) / static_cast<f32>(SPHERE_DISC_COUNT - 1);
+			const f32 discRadius = radius * (1.0f - t * 0.92f);
+			const ImVec2 discCenter(center.x - radius * 0.28f * t, center.y - radius * 0.32f * t);
+
+			const u32 color = ui::MixColors
+			(
+				ui::ScaleBrightness(basePacked, 0.35f),
+				ui::MixColors(basePacked, ui::PACKED_WHITE, 0.55f),
+				t
+			);
+
+			drawList->AddCircleFilled(discCenter, discRadius, color, 48);
+		}
+
+		drawList->AddCircle(center, radius, ui::WithAlpha(ui::PACKED_BLACK, 90), 64, 1.5f);
+		drawList->AddText
+		(
+			ImVec2(origin.x + 12.0f, origin.y + available.y - 24.0f),
+			ui::WithAlpha(ui::ThemeColor(ui::ColorRole::TEXT_DIMMED), 150),
+			MaterialPlaceholderFooter(slot.m_MaterialProgramState)
+		);
+	}
+
+	static void DrawViewportOverlayText(
+		const ViewportSlot& slot,
+		ImDrawList* drawList,
+		const ImVec2& origin
+	)
+	{
+		if (slot.m_OverlayText[0] != '\0')
+		{
+			const ImVec2 textSize = ImGui::CalcTextSize(slot.m_OverlayText);
+			const ImVec2 overlayOrigin(origin.x + 10.0f, origin.y + 30.0f);
+			drawList->AddRectFilled
+			(
+				overlayOrigin,
+				ImVec2(overlayOrigin.x + textSize.x + 14.0f, overlayOrigin.y + textSize.y + 10.0f),
+				ui::ThemeColor(ui::ColorRole::OVERLAY_BACKGROUND),
+				4.0f
+			);
+
+			drawList->AddText
+			(
+				ImVec2(overlayOrigin.x + 7.0f, overlayOrigin.y + 5.0f),
+				ui::ThemeColor(ui::ColorRole::TEXT),
+				slot.m_OverlayText
+			);
+		}
+	}
+
+	static void UpdateViewportInput(ViewportSlot& slot, const ImGuiIO& io, const ImVec2& origin)
+	{
+		ViewportInput& inputs = slot.m_Input;
+		const bool isHovered = ImGui::IsItemHovered();
+		inputs.m_IsHovered = isHovered;
+		inputs.m_IsFocused = ImGui::IsWindowFocused();
+		inputs.m_MousePosition =
+			ui::Vec2{ .x = io.MousePos.x - origin.x, .y = io.MousePos.y - origin.y };
+
+		inputs.m_MouseDelta = ui::Vec2{ .x = io.MouseDelta.x, .y = io.MouseDelta.y };
+		inputs.m_WheelNotches = isHovered ? io.MouseWheel : 0.0f;
+		inputs.m_WasDoubleClicked = isHovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
+
+		constexpr int BUTTONS[3] =
+		{ ImGuiMouseButton_Left,
+									 ImGuiMouseButton_Right,
+									 ImGuiMouseButton_Middle };
+
+		for (int b = 0; b < 3; ++b)
+		{
+			inputs.m_WasButtonPressed[b] = isHovered && ImGui::IsMouseClicked(BUTTONS[b]);
+			inputs.m_WasButtonReleased[b] = ImGui::IsMouseReleased(BUTTONS[b]);
+
+			if (inputs.m_WasButtonPressed[b])
+			{
+				inputs.m_IsButtonDown[b] = true;
+			}
+
+			if (!ImGui::IsMouseDown(BUTTONS[b]))
+			{
+				inputs.m_IsButtonDown[b] = false;
+			}
+		}
 	}
 
 	void DrawViewport(Workspace& workspace)
@@ -2313,124 +2673,13 @@ namespace
 
 		if (slot.m_TextureId != 0 && slot.m_Width > 0 && slot.m_Height > 0)
 		{
-			// letterbox: keep the aspect ratio, centre the image
-			const f32 scale = std::min
-			(
-				available.x / static_cast<f32>(slot.m_Width),
-				available.y / static_cast<f32>(slot.m_Height)
-			);
-
-			const ImVec2 size
-			(
-				static_cast<f32>(slot.m_Width) * scale,
-				static_cast<f32>(slot.m_Height) * scale
-			);
-
-			const ImVec2 imageOrigin
-			(
-				origin.x + (available.x - size.x) * 0.5f,
-				origin.y + (available.y - size.y) * 0.5f
-			);
-
-			drawList->AddImage
-			(
-				ImTextureRef(static_cast<ImTextureID>(slot.m_TextureId)),
-				imageOrigin,
-				ImVec2(imageOrigin.x + size.x, imageOrigin.y + size.y)
-			);
-
-			title = "renderer";
-			const bool isShaderNotReady =
-				slot.m_MaterialProgramState == render::MaterialProgramState::COMPILING ||
-				slot.m_MaterialProgramState == render::MaterialProgramState::FAILED;
-			const MaterialResult* material = workspace.m_Document->Material();
-
-			if (isShaderNotReady && material != nullptr)
-			{
-				title = MaterialGpuPreviewTitle
-				(
-					*material,
-					slot.m_MaterialProgramState,
-					slot.m_HasMaterialPipeline
-				);
-			}
+			title = DrawViewportImage(workspace, slot, drawList, origin, available);
 		}
 		else
 		{
-			const ui::GraphView view = workspace.m_Document->View();
-			ui::ColorRgba baseColor =
-			{
-				.r = 0.502f,
-				.g = 0.502f,
-				.b = 0.502f,
-				.a = 1.0f,
-			};
-
-			for (const ui::NodeRow& node : view.m_Nodes)
-			{
-				if (node.m_Flags & ui::NODE_ACTIVE)
-				{
-					baseColor = node.m_PreviewColor;
-					title = node.m_Title;
-					break;
-				}
-			}
-
-			if (const MaterialResult* material = workspace.m_Document->Material())
-			{
-				// The material's own surface, evaluated by the CPU interpreter, until the renderer publishes a texture.
-				auto encode = [](f32 discCenter)
-				{
-					return std::pow(std::clamp(discCenter, 0.0f, 1.0f), 1.0f / ui::DISPLAY_GAMMA);
-				};
-
-				baseColor =
-				{ .r = encode(material->m_BaseColor[0]),
-							  .g = encode(material->m_BaseColor[1]),
-							  .b = encode(material->m_BaseColor[2]),
-							  .a = 1.0f };
-
-				title = MaterialGpuPreviewTitle
-				(
-					*material,
-					slot.m_MaterialProgramState,
-					slot.m_HasMaterialPipeline
-				);
-			}
-
-			const ImVec2 center(origin.x + available.x * 0.5f, origin.y + available.y * 0.5f);
-			const f32 radius = std::max(std::min(available.x, available.y) * 0.36f, 10.0f);
-			const u32 basePacked = ui::PackColor(baseColor);
-			// Lit sphere from stacked discs: dark rim to bright core, drifting toward the light.
-			constexpr int SPHERE_DISC_COUNT = 28;
-
-			for (int i = 0; i < SPHERE_DISC_COUNT; ++i)
-			{
-				const f32 t = static_cast<f32>(i) / static_cast<f32>(SPHERE_DISC_COUNT - 1);
-				const f32 discRadius = radius * (1.0f - t * 0.92f);
-				const ImVec2 discCenter
-				(
-					center.x - radius * 0.28f * t,
-					center.y - radius * 0.32f * t
-				);
-
-				const u32 color = ui::MixColors
-				(
-					ui::ScaleBrightness(basePacked, 0.35f),
-					ui::MixColors(basePacked, ui::PACKED_WHITE, 0.55f),
-					t
-				);
-
-				drawList->AddCircleFilled(discCenter, discRadius, color, 48);
-			}
-
-			drawList->AddCircle(center, radius, ui::WithAlpha(ui::PACKED_BLACK, 90), 64, 1.5f);
-			drawList->AddText
-			(
-				ImVec2(origin.x + 12.0f, origin.y + available.y - 24.0f),
-				ui::WithAlpha(ui::ThemeColor(ui::ColorRole::TEXT_DIMMED), 150),
-				MaterialPlaceholderFooter(slot.m_MaterialProgramState)
-			);
+			ui::ColorRGBA baseColor = {};
+			title = ChoosePlaceholderBaseColor(workspace, slot, baseColor);
+			DrawPlaceholderSphere(slot, drawList, origin, available, baseColor);
 		}
 
 		drawList->AddText
@@ -2440,25 +2689,7 @@ namespace
 			title
 		);
 
-		if (slot.m_OverlayText[0] != '\0')
-		{
-			const ImVec2 textSize = ImGui::CalcTextSize(slot.m_OverlayText);
-			const ImVec2 overlayOrigin(origin.x + 10.0f, origin.y + 30.0f);
-			drawList->AddRectFilled
-			(
-				overlayOrigin,
-				ImVec2(overlayOrigin.x + textSize.x + 14.0f, overlayOrigin.y + textSize.y + 10.0f),
-				ui::ThemeColor(ui::ColorRole::OVERLAY_BACKGROUND),
-				4.0f
-			);
-
-			drawList->AddText
-			(
-				ImVec2(overlayOrigin.x + 7.0f, overlayOrigin.y + 5.0f),
-				ui::ThemeColor(ui::ColorRole::TEXT),
-				slot.m_OverlayText
-			);
-		}
+		DrawViewportOverlayText(slot, drawList, origin);
 
 		// Input forwarding: one invisible button over the whole panel; button state is kept while a drag leaves the panel.
 		ImGui::InvisibleButton
@@ -2469,37 +2700,7 @@ namespace
 				ImGuiButtonFlags_MouseButtonMiddle
 		);
 
-		ViewportInput& inputs = slot.m_Input;
-		const bool isHovered = ImGui::IsItemHovered();
-		inputs.m_IsHovered = isHovered;
-		inputs.m_IsFocused = ImGui::IsWindowFocused();
-		inputs.m_MousePosition =
-			ui::Vec2{ .x = io.MousePos.x - origin.x, .y = io.MousePos.y - origin.y };
-
-		inputs.m_MouseDelta = ui::Vec2{ .x = io.MouseDelta.x, .y = io.MouseDelta.y };
-		inputs.m_WheelNotches = isHovered ? io.MouseWheel : 0.0f;
-		inputs.m_WasDoubleClicked = isHovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
-
-		constexpr int BUTTONS[3] =
-		{ ImGuiMouseButton_Left,
-									 ImGuiMouseButton_Right,
-									 ImGuiMouseButton_Middle };
-
-		for (int b = 0; b < 3; ++b)
-		{
-			inputs.m_WasButtonPressed[b] = isHovered && ImGui::IsMouseClicked(BUTTONS[b]);
-			inputs.m_WasButtonReleased[b] = ImGui::IsMouseReleased(BUTTONS[b]);
-
-			if (inputs.m_WasButtonPressed[b])
-			{
-				inputs.m_IsButtonDown[b] = true;
-			}
-
-			if (!ImGui::IsMouseDown(BUTTONS[b]))
-			{
-				inputs.m_IsButtonDown[b] = false;
-			}
-		}
+		UpdateViewportInput(slot, io, origin);
 
 		ImGui::End();
 	}
@@ -2559,12 +2760,8 @@ namespace
 	// ---------------------------------------------------------------------------------------------------------------------
 	// Graph panel: canvas, drag and drop, context menu, event handling
 
-	void ApplyCanvasEvents(Workspace& workspace, const ui::GraphView& viewAtDraw)
+	static void ApplyEditedValues(ui::CanvasEvents& events, IDocument& document)
 	{
-		ui::CanvasEvents& events = workspace.m_Events;
-		IDocument& document = *workspace.m_Document;
-		ui::CanvasState& canvas = workspace.m_Canvas;
-
 		// Values edited on a card first: their socket indices belong to the view that was drawn.
 		if (events.m_EditedValueSocket != ui::INVALID_INDEX)
 		{
@@ -2580,11 +2777,10 @@ namespace
 		{
 			document.SetSocketColor(events.m_EditedColorSocket, events.m_EditedColor);
 		}
+	}
 
-		ApplyNodeMove(workspace, events);
-		// One call, so that the links one gesture removes are one undo step.
-		document.DisconnectLinks(events.m_RemovedLinks);
-
+	static void ApplyMovedLinks(Workspace& workspace, ui::CanvasEvents& events, IDocument& document)
+	{
 		for (const ui::LinkMove& move : events.m_MovedLinks)
 		{
 			if (document.MoveLink(move.m_Link, move.m_FromSocket, move.m_ToSocket))
@@ -2601,7 +2797,15 @@ namespace
 				);
 			}
 		}
+	}
 
+	static void ApplyAddedLinks(
+		Workspace& workspace,
+		ui::CanvasEvents& events,
+		IDocument& document,
+		const ui::GraphView& viewAtDraw
+	)
+	{
 		for (const ui::LinkRow& connection : events.m_AddedLinks)
 		{
 			if (!document.Connect(connection.m_FromSocket, connection.m_ToSocket))
@@ -2625,44 +2829,10 @@ namespace
 				);
 			}
 		}
+	}
 
-		if (events.m_WasLinkDroppedOnEmpty)
-		{
-			OpenSearch
-			(
-				workspace,
-				ui::ScreenToWorld
-				(
-					canvas.m_View,
-					canvas.m_ScreenOrigin,
-					FromImVec2(ImGui::GetIO().MousePos)
-				),
-				events.m_DroppedLinkSocket
-			);
-		}
-
-		if (events.m_WasEmptyDoubleClicked)
-		{
-			OpenSearch(workspace, events.m_ClickWorldPosition, ui::INVALID_INDEX);
-		}
-
-		if (events.m_IsAddNodeRequested)
-		{
-			OpenSearch(workspace, events.m_ClickWorldPosition, ui::INVALID_INDEX);
-		}
-
-		if (events.m_NewActiveNode != ui::INVALID_INDEX)
-		{
-			document.SetActiveNode(events.m_NewActiveNode);
-			LogToWorkspace
-			(
-				workspace,
-				LogLevel::INFO,
-				"Preview shows %s",
-				viewAtDraw.m_Nodes[events.m_NewActiveNode].m_Title
-			);
-		}
-
+	static void ApplyRequestedCommands(Workspace& workspace, ui::CanvasEvents& events)
+	{
 		if (events.m_IsDeleteRequested)
 		{
 			RunCommand(workspace, Command::DELETE_SELECTION);
@@ -2706,6 +2876,62 @@ namespace
 		{
 			RunCommand(workspace, Command::DUPLICATE);
 		}
+	}
+
+	void ApplyCanvasEvents(Workspace& workspace, const ui::GraphView& viewAtDraw)
+	{
+		ui::CanvasEvents& events = workspace.m_Events;
+		IDocument& document = *workspace.m_Document;
+		ui::CanvasState& canvas = workspace.m_Canvas;
+
+		ApplyEditedValues(events, document);
+
+		ApplyNodeMove(workspace, events);
+		// One call, so that the links one gesture removes are one undo step.
+		document.DisconnectLinks(events.m_RemovedLinks);
+
+		ApplyMovedLinks(workspace, events, document);
+
+		ApplyAddedLinks(workspace, events, document, viewAtDraw);
+
+		if (events.m_WasLinkDroppedOnEmpty)
+		{
+			OpenSearch
+			(
+				workspace,
+				ui::ScreenToWorld
+				(
+					canvas.m_View,
+					canvas.m_ScreenOrigin,
+					FromImVec2(ImGui::GetIO().MousePos)
+				),
+				events.m_DroppedLinkSocket
+			);
+		}
+
+		if (events.m_WasEmptyDoubleClicked)
+		{
+			OpenSearch(workspace, events.m_ClickWorldPosition, ui::INVALID_INDEX);
+		}
+
+		if (events.m_IsAddNodeRequested)
+		{
+			OpenSearch(workspace, events.m_ClickWorldPosition, ui::INVALID_INDEX);
+		}
+
+		if (events.m_NewActiveNode != ui::INVALID_INDEX)
+		{
+			document.SetActiveNode(events.m_NewActiveNode);
+			LogToWorkspace
+			(
+				workspace,
+				LogLevel::INFO,
+				"Preview shows %s",
+				viewAtDraw.m_Nodes[events.m_NewActiveNode].m_Title
+			);
+		}
+
+		ApplyRequestedCommands(workspace, events);
 
 		if (events.m_IsContextMenuRequested)
 		{
@@ -2812,6 +3038,132 @@ namespace
 		}
 	}
 
+	static void AcceptNodeTypeDrop(Workspace& workspace)
+	{
+		if (ImGui::BeginDragDropTarget())
+		{
+			if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("NODE_TYPE"))
+			{
+				u32 kind = 0;
+				std::memcpy(&kind, payload->Data, sizeof(kind));
+				const ui::Vec2 world = ScreenToWorld
+				(
+					workspace.m_Canvas.m_View,
+					workspace.m_Canvas.m_ScreenOrigin,
+					FromImVec2(ImGui::GetIO().MousePos)
+				);
+
+				const u32 node = workspace.m_Document->AddNode(kind, world);
+				SelectOnly(workspace, node);
+				LogToWorkspace
+				(
+					workspace,
+					LogLevel::INFO,
+					"Added %s",
+					workspace.m_Document->NodeTypes()[kind].m_Name
+				);
+			}
+
+			ImGui::EndDragDropTarget();
+		}
+	}
+
+	static void DrawContextNodeItems(Workspace& workspace, bool isOnNode)
+	{
+		if (ImGui::MenuItem("Add node...", "Shift+A"))
+		{
+			OpenSearch(workspace, workspace.m_ContextMenuWorldPosition, ui::INVALID_INDEX);
+		}
+
+		if (workspace.m_Probe != nullptr)
+		{
+			workspace.m_Probe->m_ContextAddRect =
+			{
+				.min = FromImVec2(ImGui::GetItemRectMin()),
+				.max = FromImVec2(ImGui::GetItemRectMax()),
+			};
+		}
+
+		ui::ItemTooltip(CommandTooltip(Command::ADD_NODE));
+		ImGui::Separator();
+
+		if (ImGui::MenuItem("Bypass", "M", false, isOnNode))
+		{
+			RunCommand(workspace, Command::BYPASS);
+		}
+
+		RecordContextItem(workspace, "Bypass");
+		ui::ItemTooltip(CommandTooltip(Command::BYPASS));
+
+		if (ImGui::MenuItem("Frame selection", "Ctrl+J", false, isOnNode))
+		{
+			RunCommand(workspace, Command::FRAME_SELECTION);
+		}
+
+		RecordContextItem(workspace, "Frame selection");
+		ui::ItemTooltip(CommandTooltip(Command::FRAME_SELECTION));
+
+		if (ImGui::MenuItem("Preview this node", nullptr, false, isOnNode))
+		{
+			workspace.m_Document->SetActiveNode(workspace.m_ContextMenuNode);
+		}
+
+		RecordContextItem(workspace, "Preview this node");
+		ui::ItemTooltip(PREVIEW_NODE_TOOLTIP);
+		ImGui::Separator();
+	}
+
+	static void DrawContextEditItems(Workspace& workspace, bool isOnNode)
+	{
+		if (ImGui::MenuItem("Cut", "Ctrl+X", false, isOnNode))
+		{
+			RunCommand(workspace, Command::CUT);
+		}
+
+		RecordContextItem(workspace, "Cut");
+		ui::ItemTooltip(CommandTooltip(Command::CUT));
+
+		if (ImGui::MenuItem("Copy", "Ctrl+C", false, isOnNode))
+		{
+			RunCommand(workspace, Command::COPY);
+		}
+
+		RecordContextItem(workspace, "Copy");
+		ui::ItemTooltip(CommandTooltip(Command::COPY));
+
+		if (ImGui::MenuItem("Paste", "Ctrl+V"))
+		{
+			PasteClipboardNodes(workspace, &workspace.m_ContextMenuWorldPosition);
+		}
+
+		RecordContextItem(workspace, "Paste");
+		ui::ItemTooltip(CommandTooltip(Command::PASTE));
+
+		if (ImGui::MenuItem("Duplicate", "Shift+D", false, isOnNode))
+		{
+			RunCommand(workspace, Command::DUPLICATE);
+		}
+
+		RecordContextItem(workspace, "Duplicate");
+		ui::ItemTooltip(CommandTooltip(Command::DUPLICATE));
+
+		if (ImGui::MenuItem("Delete", "X", false, isOnNode))
+		{
+			RunCommand(workspace, Command::DELETE_SELECTION);
+		}
+
+		RecordContextItem(workspace, "Delete");
+		ui::ItemTooltip(CommandTooltip(Command::DELETE_SELECTION));
+
+		if (ImGui::MenuItem("Delete and reconnect", "Ctrl+Delete", false, isOnNode))
+		{
+			RunCommand(workspace, Command::DELETE_AND_RECONNECT);
+		}
+
+		RecordContextItem(workspace, "Delete and reconnect");
+		ui::ItemTooltip(CommandTooltip(Command::DELETE_AND_RECONNECT));
+	}
+
 	void DrawGraph(Workspace& workspace)
 	{
 		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
@@ -2848,32 +3200,7 @@ namespace
 			workspace.m_Canvas.m_ScreenOrigin + workspace.m_Canvas.m_ScreenSize * 0.5f
 		);
 
-		if (ImGui::BeginDragDropTarget())
-		{
-			if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("NODE_TYPE"))
-			{
-				u32 kind = 0;
-				std::memcpy(&kind, payload->Data, sizeof(kind));
-				const ui::Vec2 world = ScreenToWorld
-				(
-					workspace.m_Canvas.m_View,
-					workspace.m_Canvas.m_ScreenOrigin,
-					FromImVec2(ImGui::GetIO().MousePos)
-				);
-
-				const u32 node = workspace.m_Document->AddNode(kind, world);
-				SelectOnly(workspace, node);
-				LogToWorkspace
-				(
-					workspace,
-					LogLevel::INFO,
-					"Added %s",
-					workspace.m_Document->NodeTypes()[kind].m_Name
-				);
-			}
-
-			ImGui::EndDragDropTarget();
-		}
+		AcceptNodeTypeDrop(workspace);
 
 		if (ImGui::BeginPopup("##graph_context"))
 		{
@@ -2892,95 +3219,9 @@ namespace
 				DrawResetMenuItems(workspace, view);
 			}
 
-			if (ImGui::MenuItem("Add node...", "Shift+A"))
-			{
-				OpenSearch(workspace, workspace.m_ContextMenuWorldPosition, ui::INVALID_INDEX);
-			}
+			DrawContextNodeItems(workspace, isOnNode);
 
-			if (workspace.m_Probe != nullptr)
-			{
-				workspace.m_Probe->m_ContextAddRect =
-				{
-					.min = FromImVec2(ImGui::GetItemRectMin()),
-					.max = FromImVec2(ImGui::GetItemRectMax()),
-				};
-			}
-
-			ui::ItemTooltip(CommandTooltip(Command::ADD_NODE));
-			ImGui::Separator();
-
-			if (ImGui::MenuItem("Bypass", "M", false, isOnNode))
-			{
-				RunCommand(workspace, Command::BYPASS);
-			}
-
-			RecordContextItem(workspace, "Bypass");
-			ui::ItemTooltip(CommandTooltip(Command::BYPASS));
-
-			if (ImGui::MenuItem("Frame selection", "Ctrl+J", false, isOnNode))
-			{
-				RunCommand(workspace, Command::FRAME_SELECTION);
-			}
-
-			RecordContextItem(workspace, "Frame selection");
-			ui::ItemTooltip(CommandTooltip(Command::FRAME_SELECTION));
-
-			if (ImGui::MenuItem("Preview this node", nullptr, false, isOnNode))
-			{
-				workspace.m_Document->SetActiveNode(workspace.m_ContextMenuNode);
-			}
-
-			RecordContextItem(workspace, "Preview this node");
-			ui::ItemTooltip(PREVIEW_NODE_TOOLTIP);
-			ImGui::Separator();
-
-			if (ImGui::MenuItem("Cut", "Ctrl+X", false, isOnNode))
-			{
-				RunCommand(workspace, Command::CUT);
-			}
-
-			RecordContextItem(workspace, "Cut");
-			ui::ItemTooltip(CommandTooltip(Command::CUT));
-
-			if (ImGui::MenuItem("Copy", "Ctrl+C", false, isOnNode))
-			{
-				RunCommand(workspace, Command::COPY);
-			}
-
-			RecordContextItem(workspace, "Copy");
-			ui::ItemTooltip(CommandTooltip(Command::COPY));
-
-			if (ImGui::MenuItem("Paste", "Ctrl+V"))
-			{
-				PasteClipboardNodes(workspace, &workspace.m_ContextMenuWorldPosition);
-			}
-
-			RecordContextItem(workspace, "Paste");
-			ui::ItemTooltip(CommandTooltip(Command::PASTE));
-
-			if (ImGui::MenuItem("Duplicate", "Shift+D", false, isOnNode))
-			{
-				RunCommand(workspace, Command::DUPLICATE);
-			}
-
-			RecordContextItem(workspace, "Duplicate");
-			ui::ItemTooltip(CommandTooltip(Command::DUPLICATE));
-
-			if (ImGui::MenuItem("Delete", "X", false, isOnNode))
-			{
-				RunCommand(workspace, Command::DELETE_SELECTION);
-			}
-
-			RecordContextItem(workspace, "Delete");
-			ui::ItemTooltip(CommandTooltip(Command::DELETE_SELECTION));
-
-			if (ImGui::MenuItem("Delete and reconnect", "Ctrl+Delete", false, isOnNode))
-			{
-				RunCommand(workspace, Command::DELETE_AND_RECONNECT);
-			}
-
-			RecordContextItem(workspace, "Delete and reconnect");
-			ui::ItemTooltip(CommandTooltip(Command::DELETE_AND_RECONNECT));
+			DrawContextEditItems(workspace, isOnNode);
 			ImGui::EndPopup();
 		}
 
@@ -2990,6 +3231,220 @@ namespace
 
 	// ---------------------------------------------------------------------------------------------------------------------
 	// Popups: add-node search and the command palette
+
+	static void ResolveSearchLink(
+		const Workspace& workspace,
+		const ui::GraphView& view,
+		bool filterByLink,
+		u32& linkType,
+		ui::SocketType& linkDisplayType,
+		bool& fromOutput
+	)
+	{
+		if (filterByLink)
+		{
+			linkType = ui::SocketTypeIDOf(view.m_Sockets[workspace.m_SearchFromSocket]);
+			linkDisplayType = view.m_Sockets[workspace.m_SearchFromSocket].m_Type;
+
+			for (const ui::NodeRow& node : view.m_Nodes)
+			{
+				if (workspace.m_SearchFromSocket >= node.m_FirstSocket &&
+					workspace.m_SearchFromSocket <
+						node.m_FirstSocket + node.m_OutputCount + node.m_InputCount)
+				{
+					fromOutput =
+						(workspace.m_SearchFromSocket - node.m_FirstSocket) < node.m_OutputCount;
+				}
+			}
+		}
+	}
+
+	static void CollectSearchHits(
+		Workspace& workspace,
+		const ui::GraphView& view,
+		bool filterByLink,
+		u32 linkType,
+		bool fromOutput,
+		const std::vector<NodeType>& kinds,
+		std::vector<u32>& hits
+	)
+	{
+		for (u32 i = 0; i < kinds.size(); ++i)
+		{
+			if (TypeMatches(kinds[i], workspace.m_SearchQuery) &&
+				(!filterByLink || TypeAcceptsLink(kinds[i], linkType, fromOutput, view)))
+			{
+				hits.push_back(i);
+			}
+		}
+
+		workspace.m_SearchIndex = hits.empty()
+			? 0
+			: std::clamp(workspace.m_SearchIndex, 0, static_cast<i32>(hits.size()) - 1);
+	}
+
+	static void PlaceSearchWindow(const Workspace& workspace, const ImVec2& mouse)
+	{
+		if (workspace.m_WasSearchJustOpened)
+		{
+			const ImGuiViewport* mainViewport = ImGui::GetMainViewport();
+			const bool mouseKnown = mouse.x > -10000.0f; // headless runs have no mouse position
+			ImGui::SetNextWindowPos
+			(
+				mouseKnown ? ImVec2(mouse.x + 8.0f, mouse.y + 8.0f)
+						   : ImVec2
+							 (
+								 mainViewport->WorkPos.x + mainViewport->WorkSize.x * 0.42f,
+								 mainViewport->WorkPos.y + mainViewport->WorkSize.y * 0.25f
+							 )
+			);
+		}
+	}
+
+	static void DrawSearchHeading(
+		bool filterByLink,
+		ui::SocketType linkDisplayType,
+		bool fromOutput
+	)
+	{
+		ImGui::PushFont(ui::GetFonts().m_Bold, HEADING_FONT_SIZE);
+
+		if (filterByLink)
+		{
+			ImGui::TextColored
+			(
+				ToImVec4(ui::SocketColor(linkDisplayType)),
+				"Add node  (%s %s)",
+				ui::SocketTypeName(linkDisplayType),
+				fromOutput ? "output" : "input"
+			);
+		}
+		else
+		{
+			ImGui::TextUnformatted("Add node");
+		}
+
+		ImGui::PopFont();
+	}
+
+	static void DrawSearchInput(Workspace& workspace, size_t hitCount)
+	{
+		if (workspace.m_WasSearchJustOpened)
+		{
+			ImGui::SetKeyboardFocusHere();
+		}
+
+		ImGui::SetNextItemWidth(-1.0f);
+
+		if (ImGui::InputTextWithHint
+			(
+				"##q",
+				"Type to search...",
+				workspace.m_SearchQuery,
+				sizeof(workspace.m_SearchQuery)
+			))
+		{
+			workspace.m_SearchIndex = 0;
+		}
+
+		ui::ItemTooltip
+		(
+			"Type part of a node's name, category or description. Up and Down choose, Enter adds, Escape "
+			"closes."
+		);
+
+		if (ImGui::IsKeyPressed(ImGuiKey_DownArrow))
+		{
+			workspace.m_SearchIndex =
+				std::min(workspace.m_SearchIndex + 1, static_cast<i32>(hitCount) - 1);
+		}
+
+		if (ImGui::IsKeyPressed(ImGuiKey_UpArrow))
+		{
+			workspace.m_SearchIndex = std::max(workspace.m_SearchIndex - 1, 0);
+		}
+	}
+
+	static void DrawSearchRow(
+		Workspace& workspace,
+		const std::vector<NodeType>& kinds,
+		const std::vector<u32>& hits,
+		u32 row,
+		i32& chosen
+	)
+	{
+		const NodeType& kind = kinds[hits[row]];
+		ImGui::PushID(static_cast<int>(row));
+		const ImVec2 origin = ImGui::GetCursorScreenPos();
+
+		if (ImGui::Selectable
+			(
+				"##hit",
+				static_cast<i32>(row) == workspace.m_SearchIndex,
+				ImGuiSelectableFlags_None,
+				ImVec2(0.0f, ui::Scaled(ROW_HEIGHT - 2.0f))
+			))
+		{
+			chosen = static_cast<i32>(row);
+		}
+
+		ui::ItemTooltip(kind.m_Description);
+		ImDrawList* drawList = ImGui::GetWindowDrawList();
+		const f32 centerY = origin.y + ui::Scaled(ROW_HEIGHT - 2.0f) * 0.5f;
+		drawList->AddRectFilled
+		(
+			ImVec2(origin.x + 6.0f, centerY - 5.0f),
+			ImVec2(origin.x + 16.0f, centerY + 5.0f),
+			ui::NodeCategoryColor(kind.m_Category),
+			3.0f
+		);
+
+		drawList->AddText
+		(
+			ImVec2(origin.x + 26.0f, centerY - ImGui::GetFontSize() * 0.5f),
+			ui::ThemeColor(ui::ColorRole::TEXT),
+			kind.m_Name
+		);
+
+		const char* cat = ui::NodeCategoryName(kind.m_Category);
+		drawList->AddText
+		(
+			ImVec2
+			(
+				origin.x + ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize(cat).x - 6.0f,
+				centerY - ImGui::GetFontSize() * 0.5f
+			),
+			ui::ThemeColor(ui::ColorRole::TEXT_DIMMED),
+			cat
+		);
+
+		ImGui::PopID();
+	}
+
+	static void AddSearchedNode(
+		Workspace& workspace,
+		const std::vector<NodeType>& kinds,
+		const std::vector<u32>& hits,
+		i32 chosen,
+		bool filterByLink,
+		bool fromOutput
+	)
+	{
+		const u32 kindIndex = hits[static_cast<u32>(chosen)];
+		ui::Vec2 position = workspace.m_SearchWorldPosition;
+		position.y -= 20.0f;
+
+		if (filterByLink && !fromOutput)
+		{
+			position.x -= ui::NODE_WIDTH;
+		}
+
+		const u32 node =
+			workspace.m_Document->AddLinkedNode(kindIndex, position, workspace.m_SearchFromSocket);
+
+		SelectOnly(workspace, node);
+		LogToWorkspace(workspace, LogLevel::INFO, "Added %s", kinds[kindIndex].m_Name);
+	}
 
 	void DrawSearchPopup(Workspace& workspace)
 	{
@@ -3005,55 +3460,16 @@ namespace
 		const bool filterByLink = workspace.m_SearchFromSocket != ui::INVALID_INDEX &&
 			workspace.m_SearchFromSocket < view.m_Sockets.size();
 
-		if (filterByLink)
-		{
-			linkType = ui::SocketTypeIdOf(view.m_Sockets[workspace.m_SearchFromSocket]);
-			linkDisplayType = view.m_Sockets[workspace.m_SearchFromSocket].m_Type;
-
-			for (const ui::NodeRow& node : view.m_Nodes)
-			{
-				if (workspace.m_SearchFromSocket >= node.m_FirstSocket &&
-					workspace.m_SearchFromSocket <
-						node.m_FirstSocket + node.m_OutputCount + node.m_InputCount)
-				{
-					fromOutput =
-						(workspace.m_SearchFromSocket - node.m_FirstSocket) < node.m_OutputCount;
-				}
-			}
-		}
+		ResolveSearchLink(workspace, view, filterByLink, linkType, linkDisplayType, fromOutput);
 
 		const std::vector<NodeType>& kinds = workspace.m_Document->NodeTypes();
 		std::vector<u32> hits;
 
-		for (u32 i = 0; i < kinds.size(); ++i)
-		{
-			if (TypeMatches(kinds[i], workspace.m_SearchQuery) &&
-				(!filterByLink || TypeAcceptsLink(kinds[i], linkType, fromOutput, view)))
-			{
-				hits.push_back(i);
-			}
-		}
-
-		workspace.m_SearchIndex = hits.empty()
-			? 0
-			: std::clamp(workspace.m_SearchIndex, 0, static_cast<i32>(hits.size()) - 1);
+		CollectSearchHits(workspace, view, filterByLink, linkType, fromOutput, kinds, hits);
 
 		const ImVec2 mouse = ImGui::GetIO().MousePos;
 
-		if (workspace.m_WasSearchJustOpened)
-		{
-			const ImGuiViewport* mainViewport = ImGui::GetMainViewport();
-			const bool mouseKnown = mouse.x > -10000.0f; // headless runs have no mouse position
-			ImGui::SetNextWindowPos
-			(
-				mouseKnown ? ImVec2(mouse.x + 8.0f, mouse.y + 8.0f)
-						   : ImVec2
-							 (
-								 mainViewport->WorkPos.x + mainViewport->WorkSize.x * 0.42f,
-								 mainViewport->WorkPos.y + mainViewport->WorkSize.y * 0.25f
-							 )
-			);
-		}
+		PlaceSearchWindow(workspace, mouse);
 
 		ImGui::SetNextWindowSize(ImVec2(ui::Scaled(SEARCH_WIDTH), 0.0f));
 		PushScaledWindowPadding(8.0f, 8.0f);
@@ -3064,59 +3480,9 @@ namespace
 
 		if (ImGui::Begin("##add_node_search", &keepOpen, flags))
 		{
-			ImGui::PushFont(ui::GetFonts().m_Bold, HEADING_FONT_SIZE);
+			DrawSearchHeading(filterByLink, linkDisplayType, fromOutput);
 
-			if (filterByLink)
-			{
-				ImGui::TextColored
-				(
-					ToImVec4(ui::SocketColor(linkDisplayType)),
-					"Add node  (%s %s)",
-					ui::SocketTypeName(linkDisplayType),
-					fromOutput ? "output" : "input"
-				);
-			}
-			else
-			{
-				ImGui::TextUnformatted("Add node");
-			}
-
-			ImGui::PopFont();
-
-			if (workspace.m_WasSearchJustOpened)
-			{
-				ImGui::SetKeyboardFocusHere();
-			}
-
-			ImGui::SetNextItemWidth(-1.0f);
-
-			if (ImGui::InputTextWithHint
-				(
-					"##q",
-					"Type to search...",
-					workspace.m_SearchQuery,
-					sizeof(workspace.m_SearchQuery)
-				))
-			{
-				workspace.m_SearchIndex = 0;
-			}
-
-			ui::ItemTooltip
-			(
-				"Type part of a node's name, category or description. Up and Down choose, Enter adds, Escape "
-				"closes."
-			);
-
-			if (ImGui::IsKeyPressed(ImGuiKey_DownArrow))
-			{
-				workspace.m_SearchIndex =
-					std::min(workspace.m_SearchIndex + 1, static_cast<i32>(hits.size()) - 1);
-			}
-
-			if (ImGui::IsKeyPressed(ImGuiKey_UpArrow))
-			{
-				workspace.m_SearchIndex = std::max(workspace.m_SearchIndex - 1, 0);
-			}
+			DrawSearchInput(workspace, hits.size());
 
 			i32 chosen = -1;
 			const u32 first = static_cast<u32>
@@ -3126,53 +3492,7 @@ namespace
 
 			for (u32 row = first; row < hits.size() && row < first + SEARCH_VISIBLE_ROWS; ++row)
 			{
-				const NodeType& kind = kinds[hits[row]];
-				ImGui::PushID(static_cast<int>(row));
-				const ImVec2 origin = ImGui::GetCursorScreenPos();
-
-				if (ImGui::Selectable
-					(
-						"##hit",
-						static_cast<i32>(row) == workspace.m_SearchIndex,
-						ImGuiSelectableFlags_None,
-						ImVec2(0.0f, ui::Scaled(ROW_HEIGHT - 2.0f))
-					))
-				{
-					chosen = static_cast<i32>(row);
-				}
-
-				ui::ItemTooltip(kind.m_Description);
-				ImDrawList* drawList = ImGui::GetWindowDrawList();
-				const f32 centerY = origin.y + ui::Scaled(ROW_HEIGHT - 2.0f) * 0.5f;
-				drawList->AddRectFilled
-				(
-					ImVec2(origin.x + 6.0f, centerY - 5.0f),
-					ImVec2(origin.x + 16.0f, centerY + 5.0f),
-					ui::NodeCategoryColor(kind.m_Category),
-					3.0f
-				);
-
-				drawList->AddText
-				(
-					ImVec2(origin.x + 26.0f, centerY - ImGui::GetFontSize() * 0.5f),
-					ui::ThemeColor(ui::ColorRole::TEXT),
-					kind.m_Name
-				);
-
-				const char* cat = ui::NodeCategoryName(kind.m_Category);
-				drawList->AddText
-				(
-					ImVec2
-					(
-						origin.x + ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize(cat).x -
-							6.0f,
-						centerY - ImGui::GetFontSize() * 0.5f
-					),
-					ui::ThemeColor(ui::ColorRole::TEXT_DIMMED),
-					cat
-				);
-
-				ImGui::PopID();
+				DrawSearchRow(workspace, kinds, hits, row, chosen);
 			}
 
 			if (hits.empty())
@@ -3187,24 +3507,7 @@ namespace
 
 			if (chosen >= 0)
 			{
-				const u32 kindIndex = hits[static_cast<u32>(chosen)];
-				ui::Vec2 position = workspace.m_SearchWorldPosition;
-				position.y -= 20.0f;
-
-				if (filterByLink && !fromOutput)
-				{
-					position.x -= ui::NODE_WIDTH;
-				}
-
-				const u32 node = workspace.m_Document->AddLinkedNode
-				(
-					kindIndex,
-					position,
-					workspace.m_SearchFromSocket
-				);
-
-				SelectOnly(workspace, node);
-				LogToWorkspace(workspace, LogLevel::INFO, "Added %s", kinds[kindIndex].m_Name);
+				AddSearchedNode(workspace, kinds, hits, chosen, filterByLink, fromOutput);
 				keepOpen = false;
 			}
 
@@ -3332,13 +3635,8 @@ namespace
 		DrawPerformanceHUD(performance);
 	}
 
-	void DrawCommandPalette(Workspace& workspace)
+	static void PushPaletteWindowStyle()
 	{
-		if (!workspace.m_IsPaletteOpen)
-		{
-			return;
-		}
-
 		const ImGuiViewport* mainViewport = ImGui::GetMainViewport();
 		ImGui::SetNextWindowPos
 		(
@@ -3355,6 +3653,120 @@ namespace
 		PushScaledWindowPadding(10.0f, 10.0f);
 		ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 12.0f);
 		ImGui::PushStyleColor(ImGuiCol_Border, ToImVec4(ui::ThemeColor(ui::ColorRole::ACCENT)));
+	}
+
+	static void CollectPaletteHits(Workspace& workspace, std::vector<u32>& hits)
+	{
+		for (u32 i = 0; i < sizeof(COMMANDS) / sizeof(COMMANDS[0]); ++i)
+		{
+			if (MatchesCommandQuery(COMMANDS[i].m_Name, workspace.m_PaletteQuery))
+			{
+				hits.push_back(i);
+			}
+		}
+
+		workspace.m_PaletteIndex = hits.empty()
+			? 0
+			: std::clamp(workspace.m_PaletteIndex, 0, static_cast<i32>(hits.size()) - 1);
+	}
+
+	static void DrawPaletteQueryInput(Workspace& workspace)
+	{
+		ImGui::PushFont(ui::GetFonts().m_Regular, 18.0f);
+		ImGui::SetNextItemWidth(-1.0f);
+
+		if (ImGui::InputTextWithHint
+			(
+				"##pq",
+				"Type a command...",
+				workspace.m_PaletteQuery,
+				sizeof(workspace.m_PaletteQuery)
+			))
+		{
+			workspace.m_PaletteIndex = 0;
+		}
+
+		ui::ItemTooltip
+		(
+			"Type words of a command name, in any order (\"perf hud\"). Up and Down choose, Enter runs, Escape closes."
+		);
+
+		ImGui::PopFont();
+	}
+
+	static void DrawPaletteRow(
+		Workspace& workspace,
+		const std::vector<u32>& hits,
+		u32 row,
+		i32& chosen
+	)
+	{
+		const CommandEntry& command = COMMANDS[hits[row]];
+		const bool isEnabled = IsCommandEnabled(workspace, command.m_Command);
+		ImGui::PushID(static_cast<int>(row));
+		const ImVec2 origin = ImGui::GetCursorScreenPos();
+
+		if (ImGui::Selectable
+			(
+				"##cmd",
+				static_cast<i32>(row) == workspace.m_PaletteIndex,
+				ImGuiSelectableFlags_None,
+				ImVec2(0.0f, RowHeight())
+			) &&
+			isEnabled)
+		{
+			chosen = static_cast<i32>(row);
+		}
+
+		ui::ItemTooltip(command.m_Tooltip);
+		ImDrawList* drawList = ImGui::GetWindowDrawList();
+		const f32 centerY = origin.y + (RowHeight() - ImGui::GetFontSize()) * 0.5f;
+		const u32 textColor = isEnabled
+			? ui::ThemeColor(ui::ColorRole::TEXT)
+			: ui::WithAlpha(ui::ThemeColor(ui::ColorRole::TEXT_DIMMED), 110);
+
+		drawList->AddText(ImVec2(origin.x + 10.0f, centerY), textColor, command.m_Name);
+
+		if (command.m_Shortcut[0])
+		{
+			const f32 shortcutWidth = ImGui::CalcTextSize(command.m_Shortcut).x;
+			const ImVec2 shortcutOrigin
+			(
+				origin.x + ImGui::GetContentRegionAvail().x - shortcutWidth - 16.0f,
+				centerY - 2.0f
+			);
+
+			drawList->AddRectFilled
+			(
+				shortcutOrigin,
+				ImVec2
+				(
+					shortcutOrigin.x + shortcutWidth + 12.0f,
+					shortcutOrigin.y + ImGui::GetFontSize() + 4.0f
+				),
+				ui::ThemeColor(ui::ColorRole::WIDGET_BACKGROUND),
+				5.0f
+			);
+
+			drawList->AddText
+			(
+				ImVec2(shortcutOrigin.x + 6.0f, centerY),
+				ui::ThemeColor(ui::ColorRole::TEXT_DIMMED),
+				command.m_Shortcut
+			);
+		}
+
+		ImGui::PopID();
+	}
+
+	void DrawCommandPalette(Workspace& workspace)
+	{
+		if (!workspace.m_IsPaletteOpen)
+		{
+			return;
+		}
+
+		PushPaletteWindowStyle();
 		const ImGuiWindowFlags flags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
 			ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings |
 			ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoMove;
@@ -3364,43 +3776,14 @@ namespace
 		{
 			std::vector<u32> hits;
 
-			for (u32 i = 0; i < sizeof(COMMANDS) / sizeof(COMMANDS[0]); ++i)
-			{
-				if (MatchesCommandQuery(COMMANDS[i].m_Name, workspace.m_PaletteQuery))
-				{
-					hits.push_back(i);
-				}
-			}
-
-			workspace.m_PaletteIndex = hits.empty()
-				? 0
-				: std::clamp(workspace.m_PaletteIndex, 0, static_cast<i32>(hits.size()) - 1);
+			CollectPaletteHits(workspace, hits);
 
 			if (workspace.m_WasPaletteJustOpened)
 			{
 				ImGui::SetKeyboardFocusHere();
 			}
 
-			ImGui::PushFont(ui::GetFonts().m_Regular, 18.0f);
-			ImGui::SetNextItemWidth(-1.0f);
-
-			if (ImGui::InputTextWithHint
-				(
-					"##pq",
-					"Type a command...",
-					workspace.m_PaletteQuery,
-					sizeof(workspace.m_PaletteQuery)
-				))
-			{
-				workspace.m_PaletteIndex = 0;
-			}
-
-			ui::ItemTooltip
-			(
-				"Type words of a command name, in any order (\"perf hud\"). Up and Down choose, Enter runs, Escape closes."
-			);
-
-			ImGui::PopFont();
+			DrawPaletteQueryInput(workspace);
 
 			if (ImGui::IsKeyPressed(ImGuiKey_DownArrow))
 			{
@@ -3422,62 +3805,7 @@ namespace
 
 			for (u32 row = first; row < hits.size() && row < first + PALETTE_VISIBLE_ROWS; ++row)
 			{
-				const CommandEntry& command = COMMANDS[hits[row]];
-				const bool isEnabled = IsCommandEnabled(workspace, command.m_Command);
-				ImGui::PushID(static_cast<int>(row));
-				const ImVec2 origin = ImGui::GetCursorScreenPos();
-
-				if (ImGui::Selectable
-					(
-						"##cmd",
-						static_cast<i32>(row) == workspace.m_PaletteIndex,
-						ImGuiSelectableFlags_None,
-						ImVec2(0.0f, RowHeight())
-					) &&
-					isEnabled)
-				{
-					chosen = static_cast<i32>(row);
-				}
-
-				ui::ItemTooltip(command.m_Tooltip);
-				ImDrawList* drawList = ImGui::GetWindowDrawList();
-				const f32 centerY = origin.y + (RowHeight() - ImGui::GetFontSize()) * 0.5f;
-				const u32 textColor = isEnabled
-					? ui::ThemeColor(ui::ColorRole::TEXT)
-					: ui::WithAlpha(ui::ThemeColor(ui::ColorRole::TEXT_DIMMED), 110);
-
-				drawList->AddText(ImVec2(origin.x + 10.0f, centerY), textColor, command.m_Name);
-
-				if (command.m_Shortcut[0])
-				{
-					const f32 shortcutWidth = ImGui::CalcTextSize(command.m_Shortcut).x;
-					const ImVec2 shortcutOrigin
-					(
-						origin.x + ImGui::GetContentRegionAvail().x - shortcutWidth - 16.0f,
-						centerY - 2.0f
-					);
-
-					drawList->AddRectFilled
-					(
-						shortcutOrigin,
-						ImVec2
-						(
-							shortcutOrigin.x + shortcutWidth + 12.0f,
-							shortcutOrigin.y + ImGui::GetFontSize() + 4.0f
-						),
-						ui::ThemeColor(ui::ColorRole::WIDGET_BACKGROUND),
-						5.0f
-					);
-
-					drawList->AddText
-					(
-						ImVec2(shortcutOrigin.x + 6.0f, centerY),
-						ui::ThemeColor(ui::ColorRole::TEXT_DIMMED),
-						command.m_Shortcut
-					);
-				}
-
-				ImGui::PopID();
+				DrawPaletteRow(workspace, hits, row, chosen);
 			}
 
 			if (hits.empty())
@@ -3971,7 +4299,7 @@ namespace
 		);
 	}
 
-	void DrawTourOverlay(Workspace& workspace)
+	static void DrawTourStartQuestion(Workspace& workspace)
 	{
 		TourRun& run = workspace.m_Tour;
 
@@ -4022,46 +4350,10 @@ namespace
 			ui::ItemTooltip("Keep the open document and do not start the tour.");
 			ImGui::EndPopup();
 		}
+	}
 
-		FinishTourAfterSave(workspace);
-
-		if (run.m_Status != TourStatus::RUNNING && run.m_Status != TourStatus::FINISHED &&
-			!workspace.m_IsTourWaitingForSave)
-		{
-			return;
-		}
-
-		ImGui::SetNextWindowPos(TourWindowCorner(workspace), ImGuiCond_Always, ImVec2(1.0f, 0.0f));
-
-		ImGui::SetNextWindowSize(ImVec2(ui::Scaled(TOUR_WINDOW_WIDTH), 0.0f), ImGuiCond_Always);
-		const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDocking |
-			ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoCollapse |
-			ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoResize;
-		bool isOpen = true;
-
-		if (!ImGui::Begin("Tour", &isOpen, flags))
-		{
-			ImGui::End();
-
-			return;
-		}
-
-		if (workspace.m_IsTourWaitingForSave)
-		{
-			ImGui::TextWrapped("The tour starts once the document is saved.");
-			const bool isCancelPressed = ImGui::Button("Cancel the tour");
-			ui::ItemTooltip("Do not start the tour; the open document stays.");
-
-			if (isCancelPressed || !isOpen) // the title bar's close button means the same
-			{
-				workspace.m_IsTourWaitingForSave = false;
-				AnswerSaveDecision(run, false);
-			}
-			ImGui::End();
-
-			return;
-		}
-
+	static void DrawTourStepText(TourRun& run)
+	{
 		const TourStep* step = ShownTourStep(run);
 		const u32 stepCount = static_cast<u32>(run.m_File.m_Steps.size());
 		const ui::Fonts& fonts = ui::GetFonts();
@@ -4092,10 +4384,15 @@ namespace
 				run.m_Error.c_str()
 			);
 		}
+	}
 
-		IDocument& document = *workspace.m_Document;
-		const bool isOffPath = IsTourOffPath(run, document);
-
+	static void DrawTourNavigation(
+		Workspace& workspace,
+		TourRun& run,
+		IDocument& document,
+		bool isOffPath
+	)
+	{
 		if (isOffPath)
 		{
 			ImGui::TextColored
@@ -4144,23 +4441,13 @@ namespace
 			ImGui::EndDisabled();
 			ui::ItemTooltip("Show the next step and make its change to the graph.");
 		}
+	}
 
-		ImGui::SameLine();
-		const bool isStopPressed =
-			ImGui::Button(run.m_Status == TourStatus::FINISHED ? "Close" : "Stop");
-
-		ui::ItemTooltip("End the tour and close its window; the graph stays as it is.");
-
-		if (isStopPressed || !isOpen)
-		{
-			StopTour(run);
-		}
-
-		ImGui::End();
-
+	static void DrawTourHighlight(Workspace& workspace, TourRun& run)
+	{
 		// The buttons above may have moved the tour to another step or ended it, which frees its steps: read the shown
 		// step again.
-		step = ShownTourStep(run);
+		const TourStep* step = ShownTourStep(run);
 
 		// The highlight: a pulsing outline over the panel or node the step talks about, drawn above every window.
 		if (step != nullptr && workspace.m_TourFocusedStep != run.m_ShownStep)
@@ -4194,6 +4481,74 @@ namespace
 				);
 			}
 		}
+	}
+
+	void DrawTourOverlay(Workspace& workspace)
+	{
+		TourRun& run = workspace.m_Tour;
+
+		DrawTourStartQuestion(workspace);
+
+		FinishTourAfterSave(workspace);
+
+		if (run.m_Status != TourStatus::RUNNING && run.m_Status != TourStatus::FINISHED &&
+			!workspace.m_IsTourWaitingForSave)
+		{
+			return;
+		}
+
+		ImGui::SetNextWindowPos(TourWindowCorner(workspace), ImGuiCond_Always, ImVec2(1.0f, 0.0f));
+
+		ImGui::SetNextWindowSize(ImVec2(ui::Scaled(TOUR_WINDOW_WIDTH), 0.0f), ImGuiCond_Always);
+		const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDocking |
+			ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoCollapse |
+			ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoResize;
+		bool isOpen = true;
+
+		if (!ImGui::Begin("Tour", &isOpen, flags))
+		{
+			ImGui::End();
+
+			return;
+		}
+
+		if (workspace.m_IsTourWaitingForSave)
+		{
+			ImGui::TextWrapped("The tour starts once the document is saved.");
+			const bool isCancelPressed = ImGui::Button("Cancel the tour");
+			ui::ItemTooltip("Do not start the tour; the open document stays.");
+
+			if (isCancelPressed || !isOpen) // the title bar's close button means the same
+			{
+				workspace.m_IsTourWaitingForSave = false;
+				AnswerSaveDecision(run, false);
+			}
+			ImGui::End();
+
+			return;
+		}
+
+		DrawTourStepText(run);
+
+		IDocument& document = *workspace.m_Document;
+		const bool isOffPath = IsTourOffPath(run, document);
+
+		DrawTourNavigation(workspace, run, document, isOffPath);
+
+		ImGui::SameLine();
+		const bool isStopPressed =
+			ImGui::Button(run.m_Status == TourStatus::FINISHED ? "Close" : "Stop");
+
+		ui::ItemTooltip("End the tour and close its window; the graph stays as it is.");
+
+		if (isStopPressed || !isOpen)
+		{
+			StopTour(run);
+		}
+
+		ImGui::End();
+
+		DrawTourHighlight(workspace, run);
 	}
 
 	constexpr const char* DISCARD_POPUP_TITLE = "Unsaved changes";
@@ -5059,11 +5414,8 @@ namespace editor
 		}
 	}
 
-	void DrawWorkspace(Workspace& workspace, f32 framesPerSecond)
+	static void ApplyPendingDocumentRequests(Workspace& workspace)
 	{
-		PROFILE_ZONE("DrawWorkspace");
-		workspace.m_FramesPerSecond = framesPerSecond;
-		ui::SetTooltipsShown(workspace.m_ShowTooltips);
 		// A quit may be asked about between the answer that allowed a new document and this frame: the document waits, as
 		// replacing it would drop the question.
 		const bool isQuitAsked = workspace.m_PendingDiscard == DiscardAction::QUIT;
@@ -5084,24 +5436,10 @@ namespace editor
 		{
 			BeginPendingTour(workspace);
 		}
+	}
 
-		ApplyStartupFiles(workspace);
-		workspace.m_Document->SetJobSystem(workspace.m_Engine.m_Jobs);
-		workspace.m_Document->SetMemory(workspace.m_Engine.m_Memory);
-		workspace.m_Document->Update();
-		UpdateAutosave(workspace, ImGui::GetIO().DeltaTime);
-
-		LogMaterialCompile(workspace);
-
-		// A click starts an undo step of its own, also while a text field still holds the one before open.
-		if (ImGui::IsMouseClicked(ImGuiMouseButton_Left))
-		{
-			workspace.m_Document->EndCoalescing();
-		}
-
-		DrawMenuBar(workspace);
-		DrawStatusBar(workspace);
-
+	static void SetUpDockSpace(Workspace& workspace)
+	{
 		const ImGuiViewport* viewport = ImGui::GetMainViewport();
 		const ImGuiID dockspace = ImGui::GetID("PrismLabDock");
 		const bool firstRun = ImGui::DockBuilderGetNode(dockspace) == nullptr;
@@ -5129,7 +5467,10 @@ namespace editor
 			// the dock layout settles over the first frames: fit again with the final size
 			workspace.m_Canvas.m_IsFitPending = true;
 		}
+	}
 
+	static void DrawDockedPanels(Workspace& workspace)
+	{
 		DrawGraph(workspace);
 		DrawLibrary(workspace);
 		DrawInspector(workspace);
@@ -5147,6 +5488,34 @@ namespace editor
 		DrawHistoryWindow(workspace);
 		workspace.m_PerformancePanel.m_IsIdleThrottled = workspace.m_IsIdleThrottled;
 		DrawPerformancePanel(workspace.m_PerformancePanel);
+	}
+
+	void DrawWorkspace(Workspace& workspace, f32 framesPerSecond)
+	{
+		PROFILE_ZONE("DrawWorkspace");
+		workspace.m_FramesPerSecond = framesPerSecond;
+		ui::SetTooltipsShown(workspace.m_ShowTooltips);
+		ApplyPendingDocumentRequests(workspace);
+
+		ApplyStartupFiles(workspace);
+		workspace.m_Document->SetJobSystem(workspace.m_Engine.m_Jobs);
+		workspace.m_Document->SetMemory(workspace.m_Engine.m_Memory);
+		workspace.m_Document->Update();
+		UpdateAutosave(workspace, ImGui::GetIO().DeltaTime);
+
+		LogMaterialCompile(workspace);
+
+		// A click starts an undo step of its own, also while a text field still holds the one before open.
+		if (ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+		{
+			workspace.m_Document->EndCoalescing();
+		}
+
+		DrawMenuBar(workspace);
+		DrawStatusBar(workspace);
+
+		SetUpDockSpace(workspace);
+		DrawDockedPanels(workspace);
 		HandleGlobalShortcuts(workspace);
 
 		// A drag (slider, card width, socket value) is one undo step while the button is held; releasing it ends the step.

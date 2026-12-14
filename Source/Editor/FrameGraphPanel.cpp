@@ -379,33 +379,23 @@ namespace
 
 namespace editor
 {
-	render::FrameGraphDebugView MakeDemoFrameGraph()
+	struct DemoFrameGraphTextures
+	{
+		render::FrameGraphTexture m_Backbuffer;
+		render::FrameGraphTexture m_Shadow;
+		render::FrameGraphTexture m_SceneColor;
+		render::FrameGraphTexture m_Depth;
+		render::FrameGraphTexture m_Bloom;
+	};
+
+	static void DemoNoExecute(const render::FrameGraphPassContext&) {}
+
+	static void AddDemoScenePasses(render::FrameGraph& graph, DemoFrameGraphTextures& textures)
 	{
 		using namespace render;
-		FrameGraph graph;
-		FrameGraphPool pool;
-		ResetFrameGraph(graph);
-		const auto noExecute = [](const FrameGraphPassContext&)
-		{
-		};
-
-		const FrameGraphTexture backbuffer = ImportTexture
-		(
-			graph,
-			{
-				.m_DebugName = "Backbuffer",
-				.m_Width = 1280,
-				.m_Height = 720,
-			},
-			false,
-			0
-		);
-
-		MarkOutput(graph, backbuffer);
-		FrameGraphTexture shadow{};
-		FrameGraphTexture sceneColor{};
-		FrameGraphTexture depth{};
-		FrameGraphTexture bloom{};
+		FrameGraphTexture& shadow = textures.m_Shadow;
+		FrameGraphTexture& sceneColor = textures.m_SceneColor;
+		FrameGraphTexture& depth = textures.m_Depth;
 		AddPass
 		(
 			graph,
@@ -433,7 +423,7 @@ namespace editor
 					}
 				);
 			},
-			noExecute
+			DemoNoExecute
 		);
 
 		AddPass
@@ -474,7 +464,7 @@ namespace editor
 					}
 				);
 			},
-			noExecute
+			DemoNoExecute
 		);
 
 		AddPass
@@ -486,9 +476,16 @@ namespace editor
 				WriteColorAttachment(builder, sceneColor, { .m_KeepsContents = true });
 				WriteDepthAttachment(builder, depth, { .m_KeepsContents = true });
 			},
-			noExecute
+			DemoNoExecute
 		);
+	}
 
+	static void AddDemoPostPasses(render::FrameGraph& graph, DemoFrameGraphTextures& textures)
+	{
+		using namespace render;
+		const FrameGraphTexture backbuffer = textures.m_Backbuffer;
+		const FrameGraphTexture sceneColor = textures.m_SceneColor;
+		FrameGraphTexture& bloom = textures.m_Bloom;
 		AddPass
 		(
 			graph,
@@ -509,7 +506,7 @@ namespace editor
 
 				WriteColorAttachment(builder, bloom, { .m_HasClear = true });
 			},
-			noExecute
+			DemoNoExecute
 		);
 
 		AddPass
@@ -522,7 +519,7 @@ namespace editor
 				SampleTexture(builder, bloom);
 				WriteColorAttachment(builder, backbuffer, { .m_HasClear = true });
 			},
-			noExecute
+			DemoNoExecute
 		);
 
 		AddPass
@@ -543,7 +540,7 @@ namespace editor
 
 				WriteColorAttachment(builder, debug, { .m_HasClear = true });
 			},
-			noExecute
+			DemoNoExecute
 		);
 
 		AddPass
@@ -555,8 +552,33 @@ namespace editor
 				ReadbackTexture(builder, backbuffer);
 				MarkSideEffect(builder);
 			},
-			noExecute
+			DemoNoExecute
 		);
+	}
+
+	render::FrameGraphDebugView MakeDemoFrameGraph()
+	{
+		using namespace render;
+		FrameGraph graph;
+		FrameGraphPool pool;
+		ResetFrameGraph(graph);
+		const FrameGraphTexture backbuffer = ImportTexture
+		(
+			graph,
+			{
+				.m_DebugName = "Backbuffer",
+				.m_Width = 1280,
+				.m_Height = 720,
+			},
+			false,
+			0
+		);
+
+		MarkOutput(graph, backbuffer);
+		DemoFrameGraphTextures textures{};
+		textures.m_Backbuffer = backbuffer;
+		AddDemoScenePasses(graph, textures);
+		AddDemoPostPasses(graph, textures);
 
 		CompileFrameGraph(graph, pool);
 
@@ -634,80 +656,82 @@ namespace editor
 		return true;
 	}
 
-	void DrawFrameGraphPanel(FrameGraphPanel& panel)
+	static void DrawFrameGraphDiagnostics(const FrameGraphPanel& panel)
 	{
-		if (!ImGui::Begin("Frame Graph"))
-		{
-			ImGui::End();
-
-			return;
-		}
-
-		ImGui::TextDisabled("%s", panel.m_IsLive ? "live renderer" : "demo frame");
-		ImGui::SameLine();
-		ImGui::TextUnformatted(panel.m_SummaryText.c_str());
-
-		if (!panel.m_View.m_Diagnostics.empty())
-		{
-			ImGui::TextColored
-			(
-				ImVec4(1.0f, 0.42f, 0.42f, 1.0f),
-				"Frame graph diagnostics (%zu):",
-				panel.m_View.m_Diagnostics.size()
-			);
-
-			for (const render::FrameGraphDebugDiagnostic& diagnostic : panel.m_View.m_Diagnostics)
-			{
-				if (!diagnostic.m_PassName.empty() && !diagnostic.m_TextureName.empty())
-				{
-					ImGui::BulletText
-					(
-						"%s (%s): %s",
-						diagnostic.m_PassName.c_str(),
-						diagnostic.m_TextureName.c_str(),
-						diagnostic.m_Message.c_str()
-					);
-				}
-				else if (!diagnostic.m_PassName.empty())
-				{
-					ImGui::BulletText
-					(
-						"%s: %s",
-						diagnostic.m_PassName.c_str(),
-						diagnostic.m_Message.c_str()
-					);
-				}
-				else
-				{
-					ImGui::BulletText("%s", diagnostic.m_Message.c_str());
-				}
-			}
-		}
-
-		const f32 tableHeight =
-			std::max(ui::Scaled(TABLE_MIN_HEIGHT), ImGui::GetContentRegionAvail().y * 0.38f);
-
-		ImGui::BeginChild
+		ImGui::TextColored
 		(
-			"##fg_canvas",
-			ImVec2(0, ImGui::GetContentRegionAvail().y - tableHeight - 6.0f),
-			ImGuiChildFlags_None,
-			ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse
+			ImVec4(1.0f, 0.42f, 0.42f, 1.0f),
+			"Frame graph diagnostics (%zu):",
+			panel.m_View.m_Diagnostics.size()
 		);
 
-		const ui::GraphView graph{ .m_Nodes = std::span<const ui::NodeRow>(panel.m_Nodes),
-								   .m_Sockets = std::span<const ui::SocketRow>(panel.m_Sockets),
-								   .m_Links = std::span<const ui::LinkRow>(panel.m_Links),
-								   .m_Frames = std::span<const ui::FrameRow>(panel.m_Frames),
-								   .m_TypeCompatibility = {},
-								   .m_TypeCount = 0,
-								   .m_Revision = 0 };
+		for (const render::FrameGraphDebugDiagnostic& diagnostic : panel.m_View.m_Diagnostics)
+		{
+			if (!diagnostic.m_PassName.empty() && !diagnostic.m_TextureName.empty())
+			{
+				ImGui::BulletText
+				(
+					"%s (%s): %s",
+					diagnostic.m_PassName.c_str(),
+					diagnostic.m_TextureName.c_str(),
+					diagnostic.m_Message.c_str()
+				);
+			}
+			else if (!diagnostic.m_PassName.empty())
+			{
+				ImGui::BulletText
+				(
+					"%s: %s",
+					diagnostic.m_PassName.c_str(),
+					diagnostic.m_Message.c_str()
+				);
+			}
+			else
+			{
+				ImGui::BulletText("%s", diagnostic.m_Message.c_str());
+			}
+		}
+	}
 
-		// read only: the events are ignored
-		ui::DrawCanvas(panel.m_Canvas, graph, panel.m_Options, panel.m_Events);
+	static void DrawLifetimeBar(const render::FrameGraphDebugTexture& r, i32 groupCount)
+	{
+		const ImVec2 barOrigin = ImGui::GetCursorScreenPos();
+		const f32 barHeight = ImGui::GetTextLineHeight();
+		ImDrawList* drawList = ImGui::GetWindowDrawList();
+		drawList->AddRectFilled
+		(
+			barOrigin,
+			ImVec2(barOrigin.x + LifetimeBarWidth(), barOrigin.y + barHeight),
+			ui::ThemeColor(ui::ColorRole::WIDGET_BACKGROUND),
+			3.0f
+		);
 
-		ImGui::EndChild();
+		if (r.m_FirstCompiledPass >= 0)
+		{
+			const f32 groupWidth = LifetimeBarWidth() / static_cast<f32>(groupCount);
+			drawList->AddRectFilled
+			(
+				ImVec2
+				(
+					barOrigin.x + groupWidth * static_cast<f32>(r.m_FirstCompiledPass),
+					barOrigin.y
+				),
+				ImVec2
+				(
+					barOrigin.x + groupWidth * static_cast<f32>(r.m_LastCompiledPass + 1),
+					barOrigin.y + barHeight
+				),
+				r.m_IsImported ? ui::ThemeColor(ui::ColorRole::ACCENT)
+							   : ui::ThemeColor(ui::ColorRole::STATUS_OK),
+				3.0f
+			);
+		}
 
+		ImGui::Dummy(ImVec2(LifetimeBarWidth(), barHeight));
+	}
+
+	static void DrawFrameGraphResourceTable(const FrameGraphPanel& panel)
+	{
 		if (ImGui::BeginTable
 			(
 				"##fg_resources",
@@ -748,39 +772,7 @@ namespace editor
 				ImGui::TableSetColumnIndex(3);
 				ImGui::TextUnformatted(text.m_Bytes.c_str());
 				ImGui::TableSetColumnIndex(4);
-				const ImVec2 barOrigin = ImGui::GetCursorScreenPos();
-				const f32 barHeight = ImGui::GetTextLineHeight();
-				ImDrawList* drawList = ImGui::GetWindowDrawList();
-				drawList->AddRectFilled
-				(
-					barOrigin,
-					ImVec2(barOrigin.x + LifetimeBarWidth(), barOrigin.y + barHeight),
-					ui::ThemeColor(ui::ColorRole::WIDGET_BACKGROUND),
-					3.0f
-				);
-
-				if (r.m_FirstCompiledPass >= 0)
-				{
-					const f32 groupWidth = LifetimeBarWidth() / static_cast<f32>(groupCount);
-					drawList->AddRectFilled
-					(
-						ImVec2
-						(
-							barOrigin.x + groupWidth * static_cast<f32>(r.m_FirstCompiledPass),
-							barOrigin.y
-						),
-						ImVec2
-						(
-							barOrigin.x + groupWidth * static_cast<f32>(r.m_LastCompiledPass + 1),
-							barOrigin.y + barHeight
-						),
-						r.m_IsImported ? ui::ThemeColor(ui::ColorRole::ACCENT)
-									   : ui::ThemeColor(ui::ColorRole::STATUS_OK),
-						3.0f
-					);
-				}
-
-				ImGui::Dummy(ImVec2(LifetimeBarWidth(), barHeight));
+				DrawLifetimeBar(r, groupCount);
 				ImGui::TableSetColumnIndex(5);
 
 				if (r.m_PoolSlot >= 0)
@@ -798,7 +790,10 @@ namespace editor
 
 			ImGui::EndTable();
 		}
+	}
 
+	static void DrawFrameGraphBuffers(const FrameGraphPanel& panel)
+	{
 		bool areBuffersOpen = false;
 
 		if (!panel.m_View.m_Buffers.empty() || !panel.m_View.m_Barriers.empty())
@@ -841,6 +836,53 @@ namespace editor
 				);
 			}
 		}
+	}
+
+	void DrawFrameGraphPanel(FrameGraphPanel& panel)
+	{
+		if (!ImGui::Begin("Frame Graph"))
+		{
+			ImGui::End();
+
+			return;
+		}
+
+		ImGui::TextDisabled("%s", panel.m_IsLive ? "live renderer" : "demo frame");
+		ImGui::SameLine();
+		ImGui::TextUnformatted(panel.m_SummaryText.c_str());
+
+		if (!panel.m_View.m_Diagnostics.empty())
+		{
+			DrawFrameGraphDiagnostics(panel);
+		}
+
+		const f32 tableHeight =
+			std::max(ui::Scaled(TABLE_MIN_HEIGHT), ImGui::GetContentRegionAvail().y * 0.38f);
+
+		ImGui::BeginChild
+		(
+			"##fg_canvas",
+			ImVec2(0, ImGui::GetContentRegionAvail().y - tableHeight - 6.0f),
+			ImGuiChildFlags_None,
+			ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse
+		);
+
+		const ui::GraphView graph{ .m_Nodes = std::span<const ui::NodeRow>(panel.m_Nodes),
+								   .m_Sockets = std::span<const ui::SocketRow>(panel.m_Sockets),
+								   .m_Links = std::span<const ui::LinkRow>(panel.m_Links),
+								   .m_Frames = std::span<const ui::FrameRow>(panel.m_Frames),
+								   .m_TypeCompatibility = {},
+								   .m_TypeCount = 0,
+								   .m_Revision = 0 };
+
+		// read only: the events are ignored
+		ui::DrawCanvas(panel.m_Canvas, graph, panel.m_Options, panel.m_Events);
+
+		ImGui::EndChild();
+
+		DrawFrameGraphResourceTable(panel);
+
+		DrawFrameGraphBuffers(panel);
 
 		ImGui::End();
 	}

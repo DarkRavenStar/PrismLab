@@ -1,7 +1,7 @@
 // Source/UI/MSDFCanvasText.h
-// Dear ImGui adapter of the MSDF text (UI/MsdfText.h): adds the glyph quads of a string to an ImDrawList, between two draw callbacks
+// Dear ImGui adapter of the MSDF text (UI/MSDFText.h): adds the glyph quads of a string to an ImDrawList, between two draw callbacks
 // that the host uses to switch the renderer to the MSDF fragment shader and back. The atlas texture is the host's: it uploads
-// MsdfAtlas::m_Pixels once as a linear RGBA8 texture (not sRGB) and gives its ImTextureID here.
+// MSDFAtlas::m_Pixels once as a linear RGBA8 texture (not sRGB) and gives its ImTextureID here.
 //
 // Sizes follow Dear ImGui: a "font size" is the height of one line (ascent plus descent), the same number that ImDrawList::AddText takes,
 // so MSDF text replaces AddText at the same position and size.
@@ -11,7 +11,7 @@
 // to go back; the uniform data is BuildTextUniforms(atlas, style). On any other renderer leave the backend null: text then
 // falls back to ImGui's own bitmap fonts.
 //
-// Batching: AddMsdfText draws one string at once (two callbacks and a draw command each). A widget that draws many strings queues
+// Batching: AddMSDFText draws one string at once (two callbacks and a draw command each). A widget that draws many strings queues
 // them instead (QueueMSDFText into an MSDFTextBatch) and calls FlushMSDFTextBatch where the text has to be on
 // top: one begin callback and one draw per font, one end callback for all of them.
 
@@ -22,13 +22,13 @@
 #include "imgui.h"
 
 #include "Core/BasicTypes.h"
-#include "UI/MsdfText.h"
+#include "UI/MSDFText.h"
 
 namespace ui
 {
-	struct MsdfTextBackend
+	struct MSDFTextBackend
 	{
-		const MsdfAtlas* m_Atlas = nullptr;
+		const MSDFAtlas* m_Atlas = nullptr;
 		ImTextureID m_AtlasTexture = 0;
 		// switch to the MSDF shader; receives this backend as UserCallbackData
 		ImDrawCallback m_BeginCallback = nullptr;
@@ -52,7 +52,7 @@ namespace ui
 	struct MSDFTextBatch
 	{
 		// the first backend of each run (what its begin callback receives), in the order of the first string
-		const MsdfTextBackend* m_Backends[MSDF_TEXT_BATCH_MAX_FONTS] = {};
+		const MSDFTextBackend* m_Backends[MSDF_TEXT_BATCH_MAX_FONTS] = {};
 		// the run of each font: 4 vertices per glyph (indices 0 1 2 0 2 3), already cut at their clip rectangles
 		std::vector<TextVertex> m_Vertices[MSDF_TEXT_BATCH_MAX_FONTS];
 		u32 m_FontCount = 0;
@@ -62,16 +62,16 @@ namespace ui
 	bool IsMSDFTextBatchEmpty(const MSDFTextBatch& batch);
 
 	// Pixels per em for a line height in pixels (ImGui's font size).
-	f32 PixelsPerEmForLineHeight(const MsdfAtlas& atlas, f32 lineHeight);
+	f32 PixelsPerEmForLineHeight(const MSDFAtlas& atlas, f32 lineHeight);
 
 	// Advance width of `text` in pixels at ImGui font size `lineHeight`.
-	f32 MsdfTextWidth(const MsdfTextBackend& backend, f32 lineHeight, const char* text);
+	f32 MSDFTextWidth(const MSDFTextBackend& backend, f32 lineHeight, const char* text);
 
 	// Draws `text` with its top-left at `position` like ImDrawList::AddText. `clip` (optional, x0 y0 x1 y1) cuts glyphs at that rectangle.
-	void AddMsdfText
+	void AddMSDFText
 	(
 		ImDrawList* drawList,
-		const MsdfTextBackend& backend,
+		const MSDFTextBackend& backend,
 		f32 lineHeight,
 		ImVec2 position,
 		u32 color,
@@ -79,12 +79,12 @@ namespace ui
 		const ImVec4* clip
 	);
 
-	// Adds the quads of `text` (placed and clipped like AddMsdfText) to the run of `backend` in `batch`; nothing is drawn yet.
+	// Adds the quads of `text` (placed and clipped like AddMSDFText) to the run of `backend` in `batch`; nothing is drawn yet.
 	// False when the batch already holds MSDF_TEXT_BATCH_MAX_FONTS other fonts: flush it, then queue again.
 	bool QueueMSDFText
 	(
 		MSDFTextBatch& batch,
-		const MsdfTextBackend& backend,
+		const MSDFTextBackend& backend,
 		f32 lineHeight,
 		ImVec2 position,
 		u32 color,

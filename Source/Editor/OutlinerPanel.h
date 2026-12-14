@@ -3,7 +3,7 @@
 // reparent (drag a row onto another row, or onto the empty area to make it a root), show / hide, add and delete nodes, undo / redo,
 // save / load the scene as JSON. A second section inspects the active node with the generic reflection widgets (scene::NodeRecord).
 //
-// The panel owns the scene tables and the edit history. The host (ModelViewerGpu) fills the scene from the loaded glTF model
+// The panel owns the scene tables and the edit history. The host (ModelViewerGPU) fills the scene from the loaded glTF model
 // (SetOutlinerModel), advances it once per frame (UpdateOutliner) and sends the world matrices to the model viewer.
 //
 // Interaction is written as plain functions over OutlinerPanel so the headless selftest (SelfTest.cpp) can drive the same code the

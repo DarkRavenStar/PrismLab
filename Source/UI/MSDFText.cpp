@@ -1,7 +1,7 @@
-// Source/UI/MsdfText.cpp
+// Source/UI/MSDFText.cpp
 // Text layout on the MSDF atlas, the text style, and the C++ twin of the text fragment shader (Source/Render/Shaders/MSDFText.hlsl).
-// Keep ShadeMsdfPixel and the shader in step: the GPU golden test compares them.
-#include "UI/MsdfText.h"
+// Keep ShadeMSDFPixel and the shader in step: the GPU golden test compares them.
+#include "UI/MSDFText.h"
 
 #include <algorithm>
 #include <cmath>
@@ -12,7 +12,7 @@ namespace
 	using ui::EMPTY_KERNING_KEY;
 	using ui::GlyphRecord;
 	using ui::KerningPair;
-	using ui::MsdfAtlas;
+	using ui::MSDFAtlas;
 
 	constexpr u32 REPLACEMENT_CHARACTER = 0xfffdu;
 	// The smallest code point a UTF-8 sequence of this many bytes may encode (index 2 to 4).
@@ -79,7 +79,7 @@ namespace
 	}
 
 	// Kerning by binary search over the sorted pairs: atlases without a built lookup (filled by hand).
-	f32 KerningBySearch(const MsdfAtlas& atlas, u32 left, u32 right)
+	f32 KerningBySearch(const MSDFAtlas& atlas, u32 left, u32 right)
 	{
 		const auto it = std::lower_bound
 		(
@@ -107,7 +107,7 @@ namespace
 		return 0.0f;
 	}
 
-	f32 KerningBetween(const MsdfAtlas& atlas, u32 left, u32 right)
+	f32 KerningBetween(const MSDFAtlas& atlas, u32 left, u32 right)
 	{
 		if (atlas.m_Kerning.empty())
 		{
@@ -138,7 +138,7 @@ namespace
 		return 0.0f;
 	}
 
-	const GlyphRecord* FindGlyphOrFallback(const MsdfAtlas& atlas, u32 codepoint)
+	const GlyphRecord* FindGlyphOrFallback(const MSDFAtlas& atlas, u32 codepoint)
 	{
 		const GlyphRecord* glyph = FindGlyph(atlas, codepoint);
 
@@ -167,7 +167,7 @@ namespace
 
 namespace ui
 {
-	u32 DecodeUtf8(const char*& text)
+	u32 DecodeUTF8(const char*& text)
 	{
 		const u8* bytes = reinterpret_cast<const u8*>(text);
 		const u8 lead = bytes[0];
@@ -225,7 +225,7 @@ namespace ui
 																	   : codepoint;
 	}
 
-	void BuildGlyphLookup(MsdfAtlas& atlas)
+	void BuildGlyphLookup(MSDFAtlas& atlas)
 	{
 		for (u16& index : atlas.m_ByteGlyphIndex)
 		{
@@ -279,7 +279,7 @@ namespace ui
 		atlas.m_LookupKerningCount = static_cast<u32>(atlas.m_Kerning.size());
 	}
 
-	const GlyphRecord* FindGlyph(const MsdfAtlas& atlas, u32 codepoint)
+	const GlyphRecord* FindGlyph(const MSDFAtlas& atlas, u32 codepoint)
 	{
 		// O(1) for ASCII and Latin-1 once the lookup is built; a stale or missing table falls back to the search
 		if (atlas.m_LookupGlyphCount == atlas.m_Glyphs.size() && !atlas.m_Glyphs.empty() &&
@@ -313,14 +313,14 @@ namespace ui
 		return it != atlas.m_Glyphs.end() && it->m_Codepoint == codepoint ? &*it : nullptr;
 	}
 
-	f32 MeasureTextWidth(const MsdfAtlas& atlas, const char* utf8, f32 pixelsPerEm)
+	f32 MeasureTextWidth(const MSDFAtlas& atlas, const char* utf8, f32 pixelsPerEm)
 	{
 		f32 widthEm = 0.0f;
 		u32 previous = NO_CODEPOINT;
 
 		while (utf8 != nullptr && *utf8 != '\0')
 		{
-			const u32 codepoint = DecodeUtf8(utf8);
+			const u32 codepoint = DecodeUTF8(utf8);
 			const GlyphRecord* glyph = FindGlyphOrFallback(atlas, codepoint);
 
 			if (glyph == nullptr)
@@ -341,7 +341,7 @@ namespace ui
 	}
 
 	u32 AppendTextQuads(
-		const MsdfAtlas& atlas,
+		const MSDFAtlas& atlas,
 		const char* utf8,
 		f32 pixelsPerEm,
 		f32 x,
@@ -361,7 +361,7 @@ namespace ui
 
 		while (utf8 != nullptr && *utf8 != '\0')
 		{
-			const u32 codepoint = DecodeUtf8(utf8);
+			const u32 codepoint = DecodeUTF8(utf8);
 			const GlyphRecord* glyph = FindGlyphOrFallback(atlas, codepoint);
 
 			if (glyph == nullptr)
@@ -430,7 +430,7 @@ namespace ui
 		return quadCount;
 	}
 
-	f32 MaxStyleReachEm(const MsdfAtlas& atlas)
+	f32 MaxStyleReachEm(const MSDFAtlas& atlas)
 	{
 		return atlas.m_PixelsPerEm > 0.0f ? HALF * atlas.m_FieldRangePixels / atlas.m_PixelsPerEm
 										  : 0.0f;
@@ -456,7 +456,7 @@ namespace ui
 		return reach;
 	}
 
-	TextStyle ClampTextStyle(const MsdfAtlas& atlas, const TextStyle& style)
+	TextStyle ClampTextStyle(const MSDFAtlas& atlas, const TextStyle& style)
 	{
 		const f32 limit = MaxStyleReachEm(atlas);
 		TextStyle result = style;
@@ -476,7 +476,7 @@ namespace ui
 		return result;
 	}
 
-	TextUniforms BuildTextUniforms(const MsdfAtlas& atlas, const TextStyle& style)
+	TextUniforms BuildTextUniforms(const MSDFAtlas& atlas, const TextStyle& style)
 	{
 		const TextStyle clamped = ClampTextStyle(atlas, style);
 		TextUniforms uniforms;
@@ -522,7 +522,7 @@ namespace ui
 		return std::max(ranged, MIN_SCREEN_PIXEL_RANGE);
 	}
 
-	void SampleAtlas(const MsdfAtlas& atlas, f32 u, f32 v, f32 rgb[3])
+	void SampleAtlas(const MSDFAtlas& atlas, f32 u, f32 v, f32 rgb[3])
 	{
 		const f32 x = u * static_cast<f32>(atlas.m_Width) - HALF;
 		const f32 y = v * static_cast<f32>(atlas.m_Height) - HALF;
@@ -553,8 +553,8 @@ namespace ui
 		}
 	}
 
-	void ShadeMsdfPixel(
-		const MsdfAtlas& atlas,
+	void ShadeMSDFPixel(
+		const MSDFAtlas& atlas,
 		const TextUniforms& uniforms,
 		f32 u,
 		f32 v,
@@ -618,7 +618,7 @@ namespace ui
 	}
 
 	void RasterizeTextQuads(
-		const MsdfAtlas& atlas,
+		const MSDFAtlas& atlas,
 		const TextStyle& style,
 		const std::vector<TextVertex>& vertices,
 		u32 width,
@@ -673,7 +673,7 @@ namespace ui
 					const f32 v =
 						topLeft.m_V + (static_cast<f32>(y) + HALF - topLeft.y) * uvPerPixelY;
 					f32 source[4];
-					ShadeMsdfPixel(atlas, uniforms, u, v, screenRange, fill, source);
+					ShadeMSDFPixel(atlas, uniforms, u, v, screenRange, fill, source);
 					u8* target =
 						rgba + (static_cast<size_t>(y) * width + static_cast<size_t>(x)) * 4;
 					BlendSourceOver(source, target);

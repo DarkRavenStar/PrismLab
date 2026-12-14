@@ -492,10 +492,10 @@ TEST_CASE("UiContextsKeepTheirOwnFonts")
 	CHECK((&ui::GetCurrentContext() != &contextA && &ui::GetCurrentContext() != &contextB));
 	// A backend is only stored, so a distinct address stands in for one; passing null afterwards takes it out again.
 	static int msdfBackend = 0;
-	const ui::MsdfTextBackend* backend = reinterpret_cast<const ui::MsdfTextBackend*>(&msdfBackend);
-	ui::SetMsdfText(contextA, backend, backend, backend);
+	const ui::MSDFTextBackend* backend = reinterpret_cast<const ui::MSDFTextBackend*>(&msdfBackend);
+	ui::SetMSDFText(contextA, backend, backend, backend);
 	REQUIRE(contextA.m_Fonts.m_MsdfRegular == backend);
-	ui::SetMsdfText(contextA, nullptr, nullptr, nullptr);
+	ui::SetMSDFText(contextA, nullptr, nullptr, nullptr);
 	CHECK(contextA.m_Fonts.m_MsdfRegular == nullptr);
 }
 

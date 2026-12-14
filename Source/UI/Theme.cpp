@@ -12,7 +12,7 @@ namespace
 {
 	using namespace ui;
 
-	constexpr ColorRgba PALETTE[static_cast<u32>(ColorRole::COUNT)] =
+	constexpr ColorRGBA PALETTE[static_cast<u32>(ColorRole::COUNT)] =
 	{
 		{
 			.r = 0.078f,
@@ -178,7 +178,7 @@ namespace
 		}, // OVERLAY_BG
 	};
 
-	constexpr ColorRgba SOCKET_COLORS[static_cast<u32>(SocketType::COUNT)] =
+	constexpr ColorRGBA SOCKET_COLORS[static_cast<u32>(SocketType::COUNT)] =
 	{
 		{
 			.r = 0.631f,
@@ -242,7 +242,7 @@ namespace
 		}, // UNKNOWN
 	};
 
-	constexpr ColorRgba CATEGORY_COLORS[static_cast<u32>(NodeCategory::COUNT)] =
+	constexpr ColorRGBA CATEGORY_COLORS[static_cast<u32>(NodeCategory::COUNT)] =
 	{
 		{
 			.r = 0.541f,
@@ -295,7 +295,7 @@ namespace
 	};
 
 	constexpr u32 FRAME_COLOR_COUNT = 3;
-	constexpr ColorRgba FRAME_COLORS[FRAME_COLOR_COUNT] =
+	constexpr ColorRGBA FRAME_COLORS[FRAME_COLOR_COUNT] =
 	{
 		{
 			.r = 0.561f,
@@ -450,20 +450,20 @@ namespace ui
 		return context.m_Fonts;
 	}
 
-	void SetMsdfText(
-		const MsdfTextBackend* regular,
-		const MsdfTextBackend* bold,
-		const MsdfTextBackend* monospace
+	void SetMSDFText(
+		const MSDFTextBackend* regular,
+		const MSDFTextBackend* bold,
+		const MSDFTextBackend* monospace
 	)
 	{
-		SetMsdfText(GetCurrentContext(), regular, bold, monospace);
+		SetMSDFText(GetCurrentContext(), regular, bold, monospace);
 	}
 
-	void SetMsdfText(
+	void SetMSDFText(
 		Context& context,
-		const MsdfTextBackend* regular,
-		const MsdfTextBackend* bold,
-		const MsdfTextBackend* monospace
+		const MSDFTextBackend* regular,
+		const MSDFTextBackend* bold,
+		const MSDFTextBackend* monospace
 	)
 	{
 		context.m_Fonts.m_MsdfRegular = regular;

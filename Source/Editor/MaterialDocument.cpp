@@ -34,7 +34,7 @@ namespace
 		bool m_IsValid = false;
 	};
 
-	ui::SocketType ToUiSocketType(material::SocketType type)
+	ui::SocketType ToUISocketType(material::SocketType type)
 	{
 		switch (type)
 		{
@@ -48,7 +48,7 @@ namespace
 		}
 	}
 
-	ui::NodeCategory ToUiCategory(const std::string& name)
+	ui::NodeCategory ToUICategory(const std::string& name)
 	{
 		if (name == "Input")
 		{
@@ -103,7 +103,7 @@ namespace
 		const material::SocketTable& sockets = catalog.m_Sockets;
 		SocketDeclaration declaration;
 		declaration.m_Name = sockets.m_Name[socket].c_str();
-		declaration.m_Type = ToUiSocketType(sockets.m_Type[socket]);
+		declaration.m_Type = ToUISocketType(sockets.m_Type[socket]);
 		declaration.m_TypeId = static_cast<u8>(sockets.m_Type[socket]);
 		declaration.m_Shape = ui::SocketShape::CIRCLE;
 		declaration.m_HasValue = input &&
@@ -150,7 +150,7 @@ namespace
 		{
 			NodeType kind;
 			kind.m_Name = catalog.m_Name[kindIndex].c_str();
-			kind.m_Category = ToUiCategory(catalog.m_Category[kindIndex]);
+			kind.m_Category = ToUICategory(catalog.m_Category[kindIndex]);
 			kind.m_Description = catalog.m_Description[kindIndex].c_str();
 
 			for (u32 i = 0; i < catalog.m_OutputCount[kindIndex]; ++i)
@@ -335,7 +335,7 @@ namespace editor
 		}
 	}
 
-	void MaterialDocument::SetInputColor(u32 node, const char* input, const ui::ColorRgba& color)
+	void MaterialDocument::SetInputColor(u32 node, const char* input, const ui::ColorRGBA& color)
 	{
 		const u32 socket = FindInput(node, input);
 
@@ -452,10 +452,9 @@ namespace editor
 		return index;
 	}
 
-	void MaterialDocument::BuildThumbnails(const material::IR& ir)
+	// Content hash per instruction: the op, its immediate (constants and parameter values by value) and the hashes of its operands.
+	static void HashInstructions(const material::IR& ir, std::vector<u64>& hashes)
 	{
-		// Content hash per instruction: the op, its immediate (constants and parameter values by value) and the hashes of its operands.
-		std::vector<u64>& hashes = m_InstructionHashes;
 		hashes.resize(ir.Count());
 
 		for (u32 i = 0; i < ir.Count(); ++i)
@@ -486,11 +485,16 @@ namespace editor
 
 			hashes[i] = h;
 		}
+	}
 
-		// The instruction that holds each node's result: its first output (slot 0), else its last instruction.
-		const u32 slotCount = m_Tables.m_Graph.m_Nodes.m_Pool.m_Slots.m_Capacity;
-		std::vector<u32>& resultInstruction = m_ResultInstruction;
-		std::vector<u8>& preferred = m_IsResultPreferred;
+	// The instruction that holds each node's result: its first output (slot 0), else its last instruction.
+	static void FindResultInstructions(
+		const material::IR& ir,
+		u32 slotCount,
+		std::vector<u32>& resultInstruction,
+		std::vector<u8>& preferred
+	)
+	{
 		resultInstruction.assign(slotCount, material::INVALID_VALUE);
 		preferred.assign(slotCount, 0);
 
@@ -508,6 +512,13 @@ namespace editor
 			preferred[source.m_Node.m_Index] =
 				(source.m_IsOutput == 1 && source.m_Slot == 0) ? 1 : 0;
 		}
+	}
+
+	void MaterialDocument::FindMissingThumbnailNodes(const material::IR& ir, u32 slotCount)
+	{
+		const std::vector<u64>& hashes = m_InstructionHashes;
+		const std::vector<u32>& resultInstruction = m_ResultInstruction;
+		std::vector<u32>& missingNodes = m_MissingNodes;
 
 		if (m_Thumbnails.m_Keys.size() > THUMBNAIL_CACHE_LIMIT)
 		{
@@ -516,7 +527,6 @@ namespace editor
 
 		m_NodeThumbnails.assign(slotCount, ui::INVALID_INDEX);
 		m_NodeSurfaceColors.assign(slotCount, 0);
-		std::vector<u32>& missingNodes = m_MissingNodes;
 		missingNodes.clear();
 
 		for (u32 nodeSlot = 0; nodeSlot < slotCount; ++nodeSlot)
@@ -542,6 +552,13 @@ namespace editor
 		}
 
 		m_LastEvaluationCount = static_cast<u32>(missingNodes.size());
+	}
+
+	void MaterialDocument::RenderMissingThumbnails(const material::IR& ir)
+	{
+		const std::vector<u64>& hashes = m_InstructionHashes;
+		const std::vector<u32>& resultInstruction = m_ResultInstruction;
+		const std::vector<u32>& missingNodes = m_MissingNodes;
 		// One interpreter pass over the thumbnail grid for every node whose thumbnail is missing (rows on the job system).
 		std::vector<u32>& valueIds = m_MissingValues;
 		valueIds.clear();
@@ -579,7 +596,12 @@ namespace editor
 				}
 			}
 		}
+	}
 
+	void MaterialDocument::AssignNodeThumbnails(const material::IR& ir, u32 slotCount)
+	{
+		const std::vector<u64>& hashes = m_InstructionHashes;
+		const std::vector<u32>& resultInstruction = m_ResultInstruction;
 		// Every value at the centre of the grid: a surface node shows its own base colour there.
 		std::vector<material::Vec4>& centerValues = m_CenterValues;
 		material::Interpret
@@ -618,6 +640,16 @@ namespace editor
 				m_NodeThumbnails[nodeSlot] = m_Thumbnails.Find(hashes[resultInstruction[nodeSlot]]);
 			}
 		}
+	}
+
+	void MaterialDocument::BuildThumbnails(const material::IR& ir)
+	{
+		HashInstructions(ir, m_InstructionHashes);
+		const u32 slotCount = m_Tables.m_Graph.m_Nodes.m_Pool.m_Slots.m_Capacity;
+		FindResultInstructions(ir, slotCount, m_ResultInstruction, m_IsResultPreferred);
+		FindMissingThumbnailNodes(ir, slotCount);
+		RenderMissingThumbnails(ir);
+		AssignNodeThumbnails(ir, slotCount);
 	}
 
 	// Values typed into unlinked inputs, by graph socket slot.
@@ -682,6 +714,68 @@ namespace editor
 		return defaults;
 	}
 
+	static void RecordDiagnostics(
+		std::vector<std::string>& nodeDiagnostics,
+		const std::vector<material::Diagnostic>& diagnostics
+	)
+	{
+		for (const material::Diagnostic& declaration : diagnostics)
+		{
+			if (declaration.m_Node.m_Generation != 0 &&
+				declaration.m_Node.m_Index < nodeDiagnostics.size())
+			{
+				std::string& text = nodeDiagnostics[declaration.m_Node.m_Index];
+				text += (text.empty() ? "" : "\n") +
+					std::string(material::DiagnosticCodeName(declaration.m_Code)) + ": " +
+					declaration.m_Message;
+			}
+		}
+	}
+
+	// The material's look at the centre of the surface, for the preview before the renderer has a picture.
+	static void SummarizeSurface(
+		const material::IR& ir,
+		std::vector<material::Vec4>& values,
+		MaterialResult& result
+	)
+	{
+		material::MaterialInputs inputs;
+		inputs.m_Uv =
+		{
+			.x = 0.5f,
+			.y = 0.5f,
+			.z = 0.0f,
+			.w = 0.0f,
+		};
+
+		inputs.m_Normal =
+		{
+			.x = 0.0f,
+			.y = 0.0f,
+			.z = 1.0f,
+			.w = 0.0f,
+		};
+
+		inputs.m_ViewDirection =
+		{
+			.x = 0.0f,
+			.y = 0.0f,
+			.z = 1.0f,
+			.w = 0.0f,
+		};
+
+		material::MaterialSurface surface;
+		material::Interpret(ir, inputs, {}, values, &surface);
+		result.m_BaseColor[0] = surface.m_BaseColor.x;
+		result.m_BaseColor[1] = surface.m_BaseColor.y;
+		result.m_BaseColor[2] = surface.m_BaseColor.z;
+		result.m_Metalness = surface.m_BaseMetalness;
+		result.m_Roughness = surface.m_SpecularRoughness;
+		result.m_Emission[0] = surface.m_EmissionColor.x;
+		result.m_Emission[1] = surface.m_EmissionColor.y;
+		result.m_Emission[2] = surface.m_EmissionColor.z;
+	}
+
 	void MaterialDocument::Update()
 	{
 		if (m_CompiledRevision == Revision())
@@ -731,18 +825,7 @@ namespace editor
 		);
 
 		m_NodeDiagnostics.assign(m_Tables.m_Graph.m_Nodes.m_Pool.m_Slots.m_Capacity, std::string());
-
-		for (const material::Diagnostic& declaration : diagnostics)
-		{
-			if (declaration.m_Node.m_Generation != 0 &&
-				declaration.m_Node.m_Index < m_NodeDiagnostics.size())
-			{
-				std::string& text = m_NodeDiagnostics[declaration.m_Node.m_Index];
-				text += (text.empty() ? "" : "\n") +
-					std::string(material::DiagnosticCodeName(declaration.m_Code)) + ": " +
-					declaration.m_Message;
-			}
-		}
+		RecordDiagnostics(m_NodeDiagnostics, diagnostics);
 
 		m_Result.m_ErrorCount = static_cast<u32>(diagnostics.size());
 		m_Result.m_IsOk = isLowered;
@@ -766,42 +849,7 @@ namespace editor
 
 			m_Result.m_ParameterPlaces = material::PlaceParameters(ir);
 			m_Result.m_InstructionCount = ir.Count();
-			material::MaterialInputs inputs;
-			inputs.m_Uv =
-			{
-				.x = 0.5f,
-				.y = 0.5f,
-				.z = 0.0f,
-				.w = 0.0f,
-			};
-
-			inputs.m_Normal =
-			{
-				.x = 0.0f,
-				.y = 0.0f,
-				.z = 1.0f,
-				.w = 0.0f,
-			};
-
-			inputs.m_ViewDirection =
-			{
-				.x = 0.0f,
-				.y = 0.0f,
-				.z = 1.0f,
-				.w = 0.0f,
-			};
-
-			std::vector<material::Vec4>& values = m_CenterValues;
-			material::MaterialSurface surface;
-			material::Interpret(ir, inputs, {}, values, &surface);
-			m_Result.m_BaseColor[0] = surface.m_BaseColor.x;
-			m_Result.m_BaseColor[1] = surface.m_BaseColor.y;
-			m_Result.m_BaseColor[2] = surface.m_BaseColor.z;
-			m_Result.m_Metalness = surface.m_BaseMetalness;
-			m_Result.m_Roughness = surface.m_SpecularRoughness;
-			m_Result.m_Emission[0] = surface.m_EmissionColor.x;
-			m_Result.m_Emission[1] = surface.m_EmissionColor.y;
-			m_Result.m_Emission[2] = surface.m_EmissionColor.z;
+			SummarizeSurface(ir, m_CenterValues, m_Result);
 
 			if (hasTextChanged)
 			{

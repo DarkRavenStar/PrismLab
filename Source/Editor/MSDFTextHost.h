@@ -2,7 +2,7 @@
 // Editor side of the crisp canvas text: builds the MSDF atlases of the bundled fonts, packs them into one sheet, uploads it as one SDL texture and gives the canvas
 // (ui::Fonts::m_MsdfRegular and its siblings) backends whose draw callbacks switch SDL's GPU renderer to the MSDF fragment shader
 // (Source/Render/Shaders/MSDFText.hlsl, entry PSMsdfTextSdl) through SDL_GPURenderState and back.
-// Only the renderer named "gpu" can do this; every other renderer keeps ImGui's bitmap glyphs (InitMsdfTextHost returns false).
+// Only the renderer named "gpu" can do this; every other renderer keeps ImGui's bitmap glyphs (InitMSDFTextHost returns false).
 // The editor starts the GPU renderer with `--renderer gpu`.
 
 #pragma once
@@ -24,17 +24,17 @@ namespace editor
 {
 	inline constexpr u32 MSDF_FONT_COUNT = 3; // regular, bold, monospace
 
-	struct MsdfFontBytes
+	struct MSDFFontBytes
 	{
 		const void* m_Data = nullptr;
 		size_t m_Size = 0;
 	};
 
 	// One font's MSDF state. Its atlas keeps the glyph tables only: the pixels of all fonts live in MSDFTextHost::m_Sheet.
-	struct MsdfHostFont
+	struct MSDFHostFont
 	{
-		ui::MsdfTextBackend m_Backend;
-		ui::MsdfAtlas m_Atlas;
+		ui::MSDFTextBackend m_Backend;
+		ui::MSDFAtlas m_Atlas;
 	};
 
 	// All fonts share ONE texture (the sheet: the fonts' atlases stacked, ui::PackMSDFAtlases) and ONE SDL render state, so the
@@ -42,8 +42,8 @@ namespace editor
 	// The backends' m_HostData points at the host, which the draw callbacks read.
 	struct MSDFTextHost
 	{
-		MsdfHostFont m_Fonts[MSDF_FONT_COUNT];
-		ui::MsdfAtlas m_Sheet;
+		MSDFHostFont m_Fonts[MSDF_FONT_COUNT];
+		ui::MSDFAtlas m_Sheet;
 		SDL_Renderer* m_Renderer = nullptr;
 		SDL_Texture* m_Texture = nullptr;
 		SDL_GPURenderState* m_State = nullptr;
@@ -55,17 +55,17 @@ namespace editor
 	// Builds the atlases (in parallel on `jobs`, nullptr = on this thread), packs them into one sheet, makes the texture and the
 	// render state. A font whose atlas fails stays on bitmap glyphs. False (nothing is left allocated) when the renderer is not
 	// "gpu", the shader is missing, no font could be built or the sheet, texture or state fails.
-	bool InitMsdfTextHost
+	bool InitMSDFTextHost
 	(
 		MSDFTextHost& host,
 		SDL_Renderer* renderer,
-		const MsdfFontBytes (&fonts)[MSDF_FONT_COUNT],
+		const MSDFFontBytes (&fonts)[MSDF_FONT_COUNT],
 		const ui::TextStyle& style,
 		jobs::JobSystem* jobs
 	);
 
-	void ShutdownMsdfTextHost(MSDFTextHost& host);
+	void ShutdownMSDFTextHost(MSDFTextHost& host);
 
 	// The backend of font `index` (0 regular, 1 bold, 2 monospace), or nullptr when the host is not active.
-	const ui::MsdfTextBackend* MsdfBackend(const MSDFTextHost& host, u32 index);
+	const ui::MSDFTextBackend* MSDFBackend(const MSDFTextHost& host, u32 index);
 } // namespace editor

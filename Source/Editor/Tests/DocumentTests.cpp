@@ -198,7 +198,7 @@ namespace
 		return marks;
 	}
 
-	std::unique_ptr<MaterialDocument> MakePbr()
+	std::unique_ptr<MaterialDocument> MakePBR()
 	{
 		std::unique_ptr<IDocument> scene = MakeMaterialScene("pbr");
 
@@ -241,7 +241,7 @@ namespace
 TEST_CASE("DocumentFileRoundTripsThroughTheReflectedTypeTable")
 {
 	REQUIRE(IsMaterialSceneAvailable());
-	std::unique_ptr<MaterialDocument> document = MakePbr();
+	std::unique_ptr<MaterialDocument> document = MakePBR();
 	REQUIRE(document != nullptr);
 	const reflect::Registry& registry = TestRegistry();
 	REQUIRE(reflect::FindType(registry, "editor::DocumentFile") != nullptr);
@@ -268,7 +268,7 @@ TEST_CASE("DocumentFileRoundTripsThroughTheReflectedTypeTable")
 
 TEST_CASE("DocumentFileKeepsNodeSettings")
 {
-	std::unique_ptr<MaterialDocument> document = MakePbr();
+	std::unique_ptr<MaterialDocument> document = MakePBR();
 	REQUIRE(document != nullptr);
 	const reflect::Registry& registry = TestRegistry();
 	const ui::SelectionBitset none;
@@ -294,7 +294,7 @@ TEST_CASE("DocumentFileKeepsNodeSettings")
 
 TEST_CASE("DocumentFileKeepsFrames")
 {
-	std::unique_ptr<MaterialDocument> document = MakePbr();
+	std::unique_ptr<MaterialDocument> document = MakePBR();
 	REQUIRE(document != nullptr);
 	const reflect::Registry& registry = TestRegistry();
 	const ui::SelectionBitset selection = { 1, 1 };
@@ -321,7 +321,7 @@ TEST_CASE("DocumentFileKeepsFrames")
 
 TEST_CASE("DocumentFileSavesAndLoadsAFile")
 {
-	std::unique_ptr<MaterialDocument> document = MakePbr();
+	std::unique_ptr<MaterialDocument> document = MakePBR();
 	REQUIRE(document != nullptr);
 	const reflect::Registry& registry = TestRegistry();
 	const char* const path = "document_tests_roundtrip.prismdoc";
@@ -392,7 +392,7 @@ TEST_CASE("DocumentFileReadingRefusesJsonThatIsNotADocument")
 
 TEST_CASE("DocumentFileValidationRejectsWhatCannotBeBuilt")
 {
-	std::unique_ptr<MaterialDocument> document = MakePbr();
+	std::unique_ptr<MaterialDocument> document = MakePBR();
 	REQUIRE(document != nullptr);
 	const DocumentFile good = DescribeDocumentFile(*document);
 	std::string error;
@@ -444,7 +444,7 @@ TEST_CASE("DocumentFileValidationRejectsWhatCannotBeBuilt")
 
 TEST_CASE("FieldEditsAreOneUndoStepPerDrag")
 {
-	std::unique_ptr<MaterialDocument> document = MakePbr();
+	std::unique_ptr<MaterialDocument> document = MakePBR();
 	REQUIRE(document != nullptr);
 	const ui::SelectionBitset none;
 	REQUIRE(!document->CanUndo());
@@ -493,7 +493,7 @@ TEST_CASE("UndoPutsTheDefaultNodeWidthBack")
 
 TEST_CASE("SocketValueDragUndoesToTheValueBeforeIt")
 {
-	std::unique_ptr<MaterialDocument> document = MakePbr();
+	std::unique_ptr<MaterialDocument> document = MakePBR();
 	REQUIRE(document != nullptr);
 	REQUIRE(!document->View().m_Sockets.empty());
 	const f32 start = document->View().m_Sockets[0].m_Value;
@@ -515,10 +515,10 @@ TEST_CASE("SocketValueDragUndoesToTheValueBeforeIt")
 
 TEST_CASE("SocketColorDragIsOneUndoStep")
 {
-	std::unique_ptr<MaterialDocument> document = MakePbr();
+	std::unique_ptr<MaterialDocument> document = MakePBR();
 	REQUIRE(document != nullptr);
 	REQUIRE(!document->View().m_Sockets.empty());
-	const ui::ColorRgba start = document->View().m_Sockets[0].m_Color;
+	const ui::ColorRGBA start = document->View().m_Sockets[0].m_Color;
 
 	for (const f32 red : { 0.1f, 0.25f, 0.2500001f, 0.75f })
 	{
@@ -534,7 +534,7 @@ TEST_CASE("SocketColorDragIsOneUndoStep")
 		);
 	}
 
-	const ui::ColorRgba end = document->View().m_Sockets[0].m_Color;
+	const ui::ColorRGBA end = document->View().m_Sockets[0].m_Color;
 	REQUIRE(document->Undo());
 	CHECK(document->View().m_Sockets[0].m_Color == start);
 	CHECK(!document->CanUndo());
@@ -549,7 +549,7 @@ TEST_CASE("SocketColorDragIsOneUndoStep")
 
 TEST_CASE("FieldEditsOfDifferentFieldsAreSeparateSteps")
 {
-	std::unique_ptr<MaterialDocument> document = MakePbr();
+	std::unique_ptr<MaterialDocument> document = MakePBR();
 	REQUIRE(document != nullptr);
 	const ui::SelectionBitset none;
 	const ui::FieldEdit width = WidthEdit(DEFAULT_WIDTH, WIDTH_A);
@@ -569,7 +569,7 @@ TEST_CASE("FieldEditsOfDifferentFieldsAreSeparateSteps")
 
 TEST_CASE("FlagEditsReachTheSelectionAndActiveIsExclusive")
 {
-	std::unique_ptr<MaterialDocument> document = MakePbr();
+	std::unique_ptr<MaterialDocument> document = MakePBR();
 	REQUIRE(document != nullptr);
 	const u32 nodeCount = static_cast<u32>(document->View().m_Nodes.size());
 	REQUIRE(nodeCount >= 3);
@@ -670,7 +670,7 @@ TEST_CASE("PreviewTitleNamesALastGoodCompileOnlyWhenThereIsOne")
 		std::string(MaterialPreviewTitle(*unlinked->Material())) == "material (does not compile)"
 	);
 
-	const std::unique_ptr<MaterialDocument> document = MakePbr();
+	const std::unique_ptr<MaterialDocument> document = MakePBR();
 	REQUIRE(document != nullptr);
 	document->Update();
 	REQUIRE(document->Material()->m_IsOk);
@@ -715,31 +715,31 @@ TEST_CASE("MaterialGpuPreviewWordsCoverEveryProgramState")
 	result.m_IsOk = true;
 	CHECK
 	(
-		std::string(MaterialGpuPreviewTitle(result, render::MaterialProgramState::EMPTY, false)) ==
+		std::string(MaterialGPUPreviewTitle(result, render::MaterialProgramState::EMPTY, false)) ==
 		"material result"
 	);
 
 	CHECK
 	(
-		std::string(MaterialGpuPreviewTitle(result, render::MaterialProgramState::COMPILING, false)
+		std::string(MaterialGPUPreviewTitle(result, render::MaterialProgramState::COMPILING, false)
 		) == "shader compiling"
 	);
 
 	CHECK
 	(
-		std::string(MaterialGpuPreviewTitle(result, render::MaterialProgramState::READY, true)) ==
+		std::string(MaterialGPUPreviewTitle(result, render::MaterialProgramState::READY, true)) ==
 		"material result"
 	);
 
 	CHECK
 	(
-		std::string(MaterialGpuPreviewTitle(result, render::MaterialProgramState::FAILED, false)) ==
+		std::string(MaterialGPUPreviewTitle(result, render::MaterialProgramState::FAILED, false)) ==
 		"shader failed"
 	);
 
 	CHECK
 	(
-		std::string(MaterialGpuPreviewTitle(result, render::MaterialProgramState::FAILED, true)) ==
+		std::string(MaterialGPUPreviewTitle(result, render::MaterialProgramState::FAILED, true)) ==
 		"shader failed (showing the last good one)"
 	);
 
@@ -858,8 +858,8 @@ TEST_CASE("ResetToDefaultIsOneUndoStepInBothDocuments")
 		const u32 baseColor = row.m_FirstSocket + row.m_OutputCount;
 		const u32 metallic = baseColor + 1;
 		const u32 sockets[] = { baseColor, metallic };
-		const ui::ColorRgba declaredColor = document->View().m_Sockets[baseColor].m_Color;
-		const ui::ColorRgba red =
+		const ui::ColorRGBA declaredColor = document->View().m_Sockets[baseColor].m_Color;
+		const ui::ColorRGBA red =
 		{
 			.r = 1.0f,
 			.g = 0.0f,
@@ -1085,7 +1085,7 @@ namespace
 
 TEST_CASE("DocumentSaveKeepsTheOldFileWhenTheNewOneCannotBeWritten")
 {
-	std::unique_ptr<MaterialDocument> document = MakePbr();
+	std::unique_ptr<MaterialDocument> document = MakePBR();
 	REQUIRE(document != nullptr);
 	const reflect::Registry& registry = TestRegistry();
 	std::string error;
@@ -1135,7 +1135,7 @@ TEST_CASE("AFailedSaveRestoresTheBackupOnlyAsFarAsItChangedIt")
 
 TEST_CASE("EverySaveKeepsThePreviousFileAsTheBackup")
 {
-	std::unique_ptr<MaterialDocument> document = MakePbr();
+	std::unique_ptr<MaterialDocument> document = MakePBR();
 	REQUIRE(document != nullptr);
 	const reflect::Registry& registry = TestRegistry();
 	std::string error;
@@ -1165,7 +1165,7 @@ TEST_CASE("EverySaveKeepsThePreviousFileAsTheBackup")
 
 TEST_CASE("AFailedSaveLeavesTheFileAndItsBackupAsTheyWere")
 {
-	std::unique_ptr<MaterialDocument> document = MakePbr();
+	std::unique_ptr<MaterialDocument> document = MakePBR();
 	REQUIRE(document != nullptr);
 	const reflect::Registry& registry = TestRegistry();
 	std::string error;
@@ -1217,7 +1217,7 @@ TEST_CASE("AFailedSaveLeavesTheFileAndItsBackupAsTheyWere")
 
 TEST_CASE("DocumentValidationRejectsDoubleInputsAndCycles")
 {
-	std::unique_ptr<MaterialDocument> document = MakePbr();
+	std::unique_ptr<MaterialDocument> document = MakePBR();
 	REQUIRE(document != nullptr);
 	const DocumentFile good = DescribeDocumentFile(*document);
 	REQUIRE(!good.m_Links.empty());
@@ -1862,14 +1862,14 @@ TEST_CASE("FailedConnectLeavesGraphAndEditorHistoryInStep")
 	// linked input, each on a fresh document, until the graph refuses one.
 	REQUIRE(IsMaterialSceneAvailable());
 	bool isFound = false;
-	const u32 nodeCount = static_cast<u32>(MakePbr()->View().m_Nodes.size());
-	const u32 linkCount = static_cast<u32>(MakePbr()->View().m_Links.size());
+	const u32 nodeCount = static_cast<u32>(MakePBR()->View().m_Nodes.size());
+	const u32 linkCount = static_cast<u32>(MakePBR()->View().m_Links.size());
 
 	for (u32 linkIndex = 0; linkIndex < linkCount && !isFound; ++linkIndex)
 	{
 		for (u32 outputNode = 0; outputNode < nodeCount && !isFound; ++outputNode)
 		{
-			std::unique_ptr<MaterialDocument> document = MakePbr();
+			std::unique_ptr<MaterialDocument> document = MakePBR();
 			REQUIRE(document != nullptr);
 			// Leave one undone-able edit on the stack so a stray history step would show.
 			const u32 added = document->AddSceneNode("Value", { .x = 0.0f, .y = 900.0f });
@@ -1919,7 +1919,7 @@ TEST_CASE("CanvasAndGraphAgreeOnEveryTypePair")
 	// The canvas judges links with the table the document hands it, so for every pair of the material's socket types the
 	// canvas answer must equal the graph rule. vec2 -> vec3 is the pair the old canvas rule accepted and the graph refused.
 	REQUIRE(IsMaterialSceneAvailable());
-	std::unique_ptr<MaterialDocument> document = MakePbr();
+	std::unique_ptr<MaterialDocument> document = MakePBR();
 	REQUIRE(document != nullptr);
 	const ui::GraphView view = document->View();
 	const graph::TypeRules rules = material::MakeTypeRules();
@@ -2000,7 +2000,7 @@ namespace
 TEST_CASE("RefusedMoveLinkKeepsOldLinkAndHistory")
 {
 	REQUIRE(IsMaterialSceneAvailable());
-	std::unique_ptr<MaterialDocument> document = MakePbr();
+	std::unique_ptr<MaterialDocument> document = MakePBR();
 	REQUIRE(document != nullptr);
 	u32 link = 0;
 	u32 output = 0;
@@ -2021,7 +2021,7 @@ TEST_CASE("RefusedMoveLinkKeepsOldLinkAndHistory")
 TEST_CASE("MoveLinkIsOneUndoStep")
 {
 	REQUIRE(IsMaterialSceneAvailable());
-	std::unique_ptr<MaterialDocument> document = MakePbr();
+	std::unique_ptr<MaterialDocument> document = MakePBR();
 	REQUIRE(document != nullptr);
 	u32 link = 0;
 	u32 output = 0;
@@ -2204,7 +2204,7 @@ TEST_CASE("DocumentFileRefusesFramesThatBreakTheView")
 TEST_CASE("DocumentUndoRefusesASettingsPatchPastTheSettings")
 {
 	REQUIRE(IsMaterialSceneAvailable());
-	std::unique_ptr<MaterialDocument> document = MakePbr();
+	std::unique_ptr<MaterialDocument> document = MakePBR();
 	REQUIRE(document != nullptr);
 	std::vector<u8> payload;
 	AppendValueBytes(payload, WIDTH_B);
@@ -2236,7 +2236,7 @@ TEST_CASE("DocumentUndoRefusesASettingsPatchPastTheSettings")
 TEST_CASE("DocumentUndoKeepsTheFramesWhenAPayloadEndsEarly")
 {
 	REQUIRE(IsMaterialSceneAvailable());
-	std::unique_ptr<MaterialDocument> document = MakePbr();
+	std::unique_ptr<MaterialDocument> document = MakePBR();
 	REQUIRE(document != nullptr);
 	const ui::SelectionBitset selection = { 1, 1 };
 	document->WrapInFrame(selection, "First");

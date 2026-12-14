@@ -14,7 +14,7 @@ namespace editor
 	struct NavigationSocketSnapshot
 	{
 		f32 m_Value = 0.0f;
-		ui::ColorRgba m_Color;
+		ui::ColorRGBA m_Color;
 		std::array<f32, ui::MAX_VECTOR_COMPONENTS> m_Vector{};
 		u32 m_SourceNodeKey = 0;
 		u32 m_SourceOutputPosition = 0;

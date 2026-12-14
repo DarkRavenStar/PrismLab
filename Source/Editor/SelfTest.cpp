@@ -1170,6 +1170,84 @@ namespace
 		}
 	}
 
+	// True when the clipboard text parses as exactly one node.
+	bool ClipboardHoldsOneNode(TestContext& context)
+	{
+		Workspace& workspace = context.m_Workspace;
+		const char* clipboard = ImGui::GetClipboardText();
+		DocumentFile copied;
+		std::string error;
+
+		return clipboard != nullptr && workspace.m_Engine.m_Registry != nullptr &&
+			ReadClipboardText
+			(
+				   *workspace.m_Engine.m_Registry,
+				   clipboard,
+				   ClipboardType(*workspace.m_Document),
+				   copied,
+				   &error
+			) &&
+			copied.m_Nodes.size() == 1;
+	}
+
+	// Narrows hasEffect for the delete-and-reconnect commands: the step label, the link count and the new link.
+	bool IsDeleteReconnectDone(TestContext& context, bool hasEffect)
+	{
+		IDocument& document = *context.m_Workspace.m_Document;
+		hasEffect = hasEffect && LinkCount(context) + 2 == context.m_Case.m_SelectedCount &&
+			std::string(document.UndoLabel()) == DELETE_AND_RECONNECT_STEP_LABEL;
+
+		if (hasEffect)
+		{
+			const ui::GraphView view = document.View();
+			const u32 destination = InputSocket(context, SCENE_PRINCIPLED_NODE - 1, 0);
+			const u32 source = view.m_Nodes[4].m_FirstSocket;
+			hasEffect = std::any_of
+			(
+				view.m_Links.begin(),
+				view.m_Links.end(),
+				[source, destination](const ui::LinkRow& link)
+				{
+					return link.m_FromSocket == source && link.m_ToSocket == destination;
+				}
+			);
+		}
+
+		return hasEffect;
+	}
+
+	template <ContextCommand COMMAND>
+	bool UndoContextEffect(TestContext& context, bool hasEffect)
+	{
+		IDocument& document = *context.m_Workspace.m_Document;
+
+		if constexpr (COMMAND != ContextCommand::COPY && COMMAND != ContextCommand::PREVIEW)
+		{
+			if ((hasEffect ||
+				 (COMMAND == ContextCommand::DELETE_AND_RECONNECT &&
+				  NodeCount(context) + 1 == context.m_Case.m_NodeCount)) &&
+				document.CanUndo())
+			{
+				document.Undo();
+			}
+			else
+			{
+				hasEffect = false;
+			}
+		}
+		if constexpr (COMMAND == ContextCommand::DELETE_AND_RECONNECT)
+		{
+			if (context.m_Case.m_IsStartRight)
+			{
+				document.Undo();
+			}
+
+			hasEffect = hasEffect && context.m_Case.m_IsStartRight;
+		}
+
+		return hasEffect;
+	}
+
 	template <ContextCommand COMMAND>
 	bool PostContextCommand(TestContext& context)
 	{
@@ -1202,19 +1280,8 @@ namespace
 		}
 		else if constexpr (COMMAND == ContextCommand::COPY)
 		{
-			const char* clipboard = ImGui::GetClipboardText();
-			DocumentFile copied;
-			std::string error;
-			hasEffect = clipboard != nullptr && workspace.m_Engine.m_Registry != nullptr &&
-				ReadClipboardText
-				(
-							*workspace.m_Engine.m_Registry,
-							clipboard,
-							ClipboardType(document),
-							copied,
-							&error
-				) &&
-				copied.m_Nodes.size() == 1 && NodeCount(context) == context.m_Case.m_NodeCount;
+			hasEffect =
+				ClipboardHoldsOneNode(context) && NodeCount(context) == context.m_Case.m_NodeCount;
 		}
 		else if constexpr (COMMAND == ContextCommand::PASTE || COMMAND == ContextCommand::DUPLICATE)
 		{
@@ -1226,67 +1293,16 @@ namespace
 
 			if constexpr (COMMAND == ContextCommand::CUT)
 			{
-				const char* clipboard = ImGui::GetClipboardText();
-				DocumentFile copied;
-				std::string error;
-				hasEffect = hasEffect && clipboard != nullptr &&
-					workspace.m_Engine.m_Registry != nullptr &&
-					ReadClipboardText
-					(
-								*workspace.m_Engine.m_Registry,
-								clipboard,
-								ClipboardType(document),
-								copied,
-								&error
-					) &&
-					copied.m_Nodes.size() == 1;
+				hasEffect = hasEffect && ClipboardHoldsOneNode(context);
 			}
 			if constexpr (COMMAND == ContextCommand::DELETE_AND_RECONNECT)
 			{
-				hasEffect = hasEffect && LinkCount(context) + 2 == context.m_Case.m_SelectedCount &&
-					std::string(document.UndoLabel()) == DELETE_AND_RECONNECT_STEP_LABEL;
-
-				if (hasEffect)
-				{
-					const ui::GraphView view = document.View();
-					const u32 destination = InputSocket(context, SCENE_PRINCIPLED_NODE - 1, 0);
-					const u32 source = view.m_Nodes[4].m_FirstSocket;
-					hasEffect = std::any_of
-					(
-						view.m_Links.begin(),
-						view.m_Links.end(),
-						[source, destination](const ui::LinkRow& link)
-						{
-							return link.m_FromSocket == source && link.m_ToSocket == destination;
-						}
-					);
-				}
+				hasEffect = IsDeleteReconnectDone(context, hasEffect);
 			}
 		}
 
-		if constexpr (COMMAND != ContextCommand::COPY && COMMAND != ContextCommand::PREVIEW)
-		{
-			if ((hasEffect ||
-				 (COMMAND == ContextCommand::DELETE_AND_RECONNECT &&
-				  NodeCount(context) + 1 == context.m_Case.m_NodeCount)) &&
-				document.CanUndo())
-			{
-				document.Undo();
-			}
-			else
-			{
-				hasEffect = false;
-			}
-		}
-		if constexpr (COMMAND == ContextCommand::DELETE_AND_RECONNECT)
-		{
-			if (context.m_Case.m_IsStartRight)
-			{
-				document.Undo();
-			}
+		hasEffect = UndoContextEffect<COMMAND>(context, hasEffect);
 
-			hasEffect = hasEffect && context.m_Case.m_IsStartRight;
-		}
 		if constexpr (COMMAND == ContextCommand::COPY || COMMAND == ContextCommand::CUT ||
 					  COMMAND == ContextCommand::PASTE)
 		{
@@ -1527,7 +1543,7 @@ namespace
 
 	constexpr u32 PRINCIPLED_IOR_INPUT = 3;
 	constexpr u32 PRINCIPLED_EMISSION_INPUT = 5;
-	constexpr ui::ColorRgba CHANGED_EMISSION =
+	constexpr ui::ColorRGBA CHANGED_EMISSION =
 	{
 		.r = 1.0f,
 		.g = 0.0f,
@@ -1842,7 +1858,7 @@ namespace
 		const u32 emission = InputSocket(context, SCENE_PRINCIPLED_NODE, PRINCIPLED_EMISSION_INPUT);
 		const bool isDefault = SocketValue(context, ior) == 1.45f &&
 			document.View().m_Sockets[emission].m_Color ==
-				ui::ColorRgba{
+				ui::ColorRGBA{
 					.r = 0.0f,
 					.g = 0.0f,
 					.b = 0.0f,
@@ -3153,7 +3169,7 @@ namespace
 	}
 
 	// The scene saved through reflection and loaded back gives the same names, parents and world matrices.
-	void PreOutlinerJson(TestContext& context, i32 caseFrame)
+	void PreOutlinerJSON(TestContext& context, i32 caseFrame)
 	{
 		if (caseFrame != 1)
 		{
@@ -3182,7 +3198,7 @@ namespace
 			: 0;
 	}
 
-	bool PostOutlinerJson(TestContext& context)
+	bool PostOutlinerJSON(TestContext& context)
 	{
 		return context.m_Case.m_LinkCount == 1;
 	}
@@ -3465,10 +3481,10 @@ namespace
 	}
 
 	template <PaletteCase CASE>
-	bool PostPaletteCommand(TestContext& context)
+	bool PostPaletteHistoryEffect(TestContext& context)
 	{
-		Workspace& workspace = context.m_Workspace;
-		IDocument& document = *workspace.m_Document;
+		[[maybe_unused]] Workspace& workspace = context.m_Workspace;
+		[[maybe_unused]] IDocument& document = *workspace.m_Document;
 		bool hasEffect = false;
 
 		if constexpr (CASE == PaletteCase::UNDO)
@@ -3536,6 +3552,19 @@ namespace
 			hasEffect = workspace.m_IsSearchOpen;
 			workspace.m_IsSearchOpen = false;
 		}
+
+		return hasEffect;
+	}
+
+	template <PaletteCase CASE>
+	bool PostPaletteCommand(TestContext& context)
+	{
+		Workspace& workspace = context.m_Workspace;
+		IDocument& document = *workspace.m_Document;
+		bool hasEffect = false;
+
+		hasEffect = PostPaletteHistoryEffect<CASE>(context);
+
 		if constexpr (CASE == PaletteCase::EARLIER || CASE == PaletteCase::LATER)
 		{
 			const u32 expectedStep = CASE == PaletteCase::EARLIER ? context.m_Case.m_Socket - 1
@@ -3550,41 +3579,11 @@ namespace
 
 			if constexpr (CASE == PaletteCase::CUT)
 			{
-				const char* clipboard = ImGui::GetClipboardText();
-				DocumentFile copied;
-				std::string error;
-				hasEffect = hasEffect && clipboard != nullptr &&
-					workspace.m_Engine.m_Registry != nullptr &&
-					ReadClipboardText
-					(
-								*workspace.m_Engine.m_Registry,
-								clipboard,
-								ClipboardType(document),
-								copied,
-								&error
-					) &&
-					copied.m_Nodes.size() == 1;
+				hasEffect = hasEffect && ClipboardHoldsOneNode(context);
 			}
 			if constexpr (CASE == PaletteCase::DELETE_RECONNECT)
 			{
-				hasEffect = hasEffect && LinkCount(context) + 2 == context.m_Case.m_SelectedCount &&
-					std::string(document.UndoLabel()) == DELETE_AND_RECONNECT_STEP_LABEL;
-
-				if (hasEffect)
-				{
-					const ui::GraphView view = document.View();
-					const u32 destination = InputSocket(context, SCENE_PRINCIPLED_NODE - 1, 0);
-					const u32 source = view.m_Nodes[4].m_FirstSocket;
-					hasEffect = std::any_of
-					(
-						view.m_Links.begin(),
-						view.m_Links.end(),
-						[source, destination](const ui::LinkRow& link)
-						{
-							return link.m_FromSocket == source && link.m_ToSocket == destination;
-						}
-					);
-				}
+				hasEffect = IsDeleteReconnectDone(context, hasEffect);
 			}
 			if (document.CanUndo() && NodeCount(context) + 1 == context.m_Case.m_NodeCount)
 			{
@@ -3603,20 +3602,8 @@ namespace
 		}
 		if constexpr (CASE == PaletteCase::COPY)
 		{
-			const char* clipboard = ImGui::GetClipboardText();
-			DocumentFile copied;
-			std::string error;
-			hasEffect = NodeCount(context) == context.m_Case.m_NodeCount && clipboard != nullptr &&
-				workspace.m_Engine.m_Registry != nullptr &&
-				ReadClipboardText
-				(
-							*workspace.m_Engine.m_Registry,
-							clipboard,
-							ClipboardType(document),
-							copied,
-							&error
-				) &&
-				copied.m_Nodes.size() == 1;
+			hasEffect =
+				NodeCount(context) == context.m_Case.m_NodeCount && ClipboardHoldsOneNode(context);
 		}
 		if constexpr (CASE == PaletteCase::PASTE)
 		{
@@ -4555,8 +4542,8 @@ namespace
 		  .m_Post = PostOutlinerPropagate },
 		{ .m_Name = "outliner: the scene round-trips through reflected JSON",
 		  .m_FrameCount = 4,
-		  .m_Pre = PreOutlinerJson,
-		  .m_Post = PostOutlinerJson },
+		  .m_Pre = PreOutlinerJSON,
+		  .m_Post = PostOutlinerJSON },
 		{ .m_Name = "palette: View: Fit all frames every node on the canvas",
 		  .m_FrameCount = COMMAND_CASE_FRAMES,
 		  .m_Pre = PreCommand<CommandCase::FIT_ALL>,

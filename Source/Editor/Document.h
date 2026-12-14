@@ -84,7 +84,7 @@ namespace editor
 									  : "material (does not compile)";
 	}
 
-	inline const char* MaterialGpuPreviewTitle(
+	inline const char* MaterialGPUPreviewTitle(
 		const MaterialResult& result,
 		render::MaterialProgramState state,
 		bool hasPipeline
@@ -144,7 +144,7 @@ namespace editor
 		u32 m_Node = 0; // index into NodeInsertion::m_Nodes
 		u32 m_Input = 0; // input position within the node
 		f32 m_Value = 0.0f;
-		ui::ColorRgba m_Color;
+		ui::ColorRGBA m_Color;
 		std::array<f32, ui::MAX_VECTOR_COMPONENTS> m_Vector{};
 	};
 
@@ -298,7 +298,7 @@ namespace editor
 		{
 			SetSocketComponent(socket, 0, value);
 		}
-		virtual void SetSocketColor(u32 socket, const ui::ColorRgba& color) = 0;
+		virtual void SetSocketColor(u32 socket, const ui::ColorRGBA& color) = 0;
 
 		// Puts the inputs in `sockets` back to the defaults of their node types: one undo step. Sockets CanResetSocket
 		// refuses are skipped; with nothing to change there is no step.

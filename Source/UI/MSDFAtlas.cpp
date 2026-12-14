@@ -1,4 +1,4 @@
-// Source/UI/MsdfAtlas.cpp
+// Source/UI/MSDFAtlas.cpp
 // MSDF glyph atlas generation: a font loader reads the outlines and metrics (FreeType by default, FreeTypeFont.cpp; stb_truetype
 // stays beside it as the small alternative, FontSettings::m_OutlineBackend), msdfgen (ThirdParty/msdfgen, MIT) turns each outline
 // into a three-channel distance field, PackRects places the glyph cells, jobs::ParallelFor fills them in parallel.
@@ -27,7 +27,7 @@
 
 #include "Jobs/JobSystem.h"
 #include "UI/GlyphPacking.h"
-#include "UI/MsdfText.h"
+#include "UI/MSDFText.h"
 
 namespace
 {
@@ -36,7 +36,7 @@ namespace
 	using ui::GlyphRecord;
 	using ui::GlyphWork;
 	using ui::KerningPair;
-	using ui::MsdfAtlas;
+	using ui::MSDFAtlas;
 
 	constexpr f32 PI = 3.14159265358979f;
 	constexpr f32 DEGREES_TO_RADIANS = PI / 180.0f;
@@ -192,7 +192,7 @@ namespace
 	void FinishAtlasTables(
 		const std::vector<GlyphWork>& works,
 		std::vector<KerningPair>&& kerning,
-		MsdfAtlas& atlas
+		MSDFAtlas& atlas
 	)
 	{
 		atlas.m_Glyphs.reserve(works.size());
@@ -388,7 +388,7 @@ namespace ui
 		const FontSettings& settings,
 		f32 marginTexels,
 		std::vector<PackRect>& rects,
-		MsdfAtlas& atlas
+		MSDFAtlas& atlas
 	)
 	{
 		rects.resize(works.size());
@@ -461,7 +461,7 @@ namespace ui
 		std::vector<GlyphWork>& works,
 		const FontSettings& settings,
 		f32 marginTexels,
-		MsdfAtlas& atlas
+		MSDFAtlas& atlas
 	)
 	{
 		const u32 glyphCount = static_cast<u32>(works.size());
@@ -489,16 +489,16 @@ namespace ui
 		jobs::ParallelFor(jobs, "ui.msdf_atlas", glyphCount, 1, generateRange);
 	}
 
-	bool BuildMsdfAtlas(
+	bool BuildMSDFAtlas(
 		const void* fontData,
 		size_t fontSize,
 		const FontSettings& settings,
 		jobs::JobSystem* jobs,
-		MsdfAtlas& atlas,
+		MSDFAtlas& atlas,
 		core::Allocator allocator
 	)
 	{
-		atlas = MsdfAtlas{};
+		atlas = MSDFAtlas{};
 
 		if (fontData == nullptr || fontSize == 0 || !AreSettingsUsable(settings))
 		{
@@ -539,7 +539,7 @@ namespace ui
 		return true;
 	}
 
-	bool PackMSDFAtlases(MsdfAtlas* const* fonts, u32 fontCount, MsdfAtlas& sheet)
+	bool PackMSDFAtlases(MSDFAtlas* const* fonts, u32 fontCount, MSDFAtlas& sheet)
 	{
 		if (fontCount == 0 || fonts == nullptr)
 		{
@@ -551,7 +551,7 @@ namespace ui
 
 		for (u32 i = 0; i < fontCount; ++i)
 		{
-			const MsdfAtlas& font = *fonts[i];
+			const MSDFAtlas& font = *fonts[i];
 
 			if (font.m_Width == 0 || font.m_Height == 0 ||
 				font.m_Pixels.size() != static_cast<size_t>(font.m_Width) * font.m_Height * 4 ||
@@ -570,7 +570,7 @@ namespace ui
 			return false;
 		}
 
-		sheet = MsdfAtlas{};
+		sheet = MSDFAtlas{};
 		sheet.m_Width = static_cast<u32>(sheetWidth);
 		sheet.m_Height = static_cast<u32>(sheetHeight);
 		sheet.m_PixelsPerEm = fonts[0]->m_PixelsPerEm;
@@ -590,7 +590,7 @@ namespace ui
 
 		for (u32 i = 0; i < fontCount; ++i)
 		{
-			MsdfAtlas& font = *fonts[i];
+			MSDFAtlas& font = *fonts[i];
 			const size_t sourceRowBytes = static_cast<size_t>(font.m_Width) * 4;
 
 			for (u32 row = 0; row < font.m_Height; ++row)

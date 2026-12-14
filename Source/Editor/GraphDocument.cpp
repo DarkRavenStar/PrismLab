@@ -242,7 +242,7 @@ namespace editor
 		editor::SetSocketComponent(m_Tables, socket, component, value);
 	}
 
-	void GraphDocument::SetSocketColor(u32 socket, const ui::ColorRgba& color)
+	void GraphDocument::SetSocketColor(u32 socket, const ui::ColorRGBA& color)
 	{
 		editor::SetSocketColor(m_Tables, socket, color);
 	}

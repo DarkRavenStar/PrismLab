@@ -18,7 +18,7 @@ namespace editor
 		const char* m_Name = "";
 		ui::SocketType m_Type = ui::SocketType::FLOAT;
 		f32 m_Value = 0.0f;
-		ui::ColorRgba m_Color = { 0.502f, 0.502f, 0.502f, 1.0f };
+		ui::ColorRGBA m_Color = { 0.502f, 0.502f, 0.502f, 1.0f };
 		ui::SocketShape m_Shape = ui::SocketShape::CIRCLE;
 		bool m_HasValue = true;
 		// document type id (graph::SocketTypeID); 0xff = the numeric value of m_Type
@@ -36,7 +36,7 @@ namespace editor
 		std::vector<SocketDeclaration> m_Outputs;
 		std::vector<SocketDeclaration> m_Inputs;
 		u32 m_Flags = 0;
-		ui::ColorRgba m_PreviewColor = { 0.376f, 0.376f, 0.376f, 1.0f };
+		ui::ColorRGBA m_PreviewColor = { 0.376f, 0.376f, 0.376f, 1.0f };
 		const char* m_Badge = nullptr;
 	};
 

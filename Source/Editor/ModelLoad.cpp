@@ -68,6 +68,102 @@ namespace editor
 		load.m_HasPending = true;
 	}
 
+	static void UpdateImportStage(ModelLoad& load, jobs::JobSystem& system)
+	{
+		if (!load.m_IsImportQueued)
+		{
+			auto importWork = [loadPointer = &load]()
+			{
+				ModelLoad& jobLoad = *loadPointer;
+				const ModelImportFunction importFunction =
+					jobLoad.m_Import != nullptr ? jobLoad.m_Import : ImportWithDefaultOptions;
+				jobLoad.m_IsImported = importFunction
+				(
+					jobLoad.m_Path.c_str(),
+					jobLoad.m_Model,
+					jobLoad.m_Report,
+					jobLoad.m_ImportUserData
+				);
+
+				if (jobLoad.m_IsImported)
+				{
+					jobLoad.m_Roles = render::ClassifyModelImages(jobLoad.m_Model);
+				}
+			};
+
+			load.m_IsImportQueued =
+				SubmitBackgroundWork(system, "model import", load.m_Counter, std::move(importWork));
+
+			if (!load.m_IsImportQueued)
+			{
+				return;
+			}
+		}
+
+		if (!jobs::IsCounterDone(load.m_Counter))
+		{
+			return;
+		}
+
+		if (!load.m_IsImported)
+		{
+			load.m_Stage = ModelLoadStage::FAILED;
+
+			return;
+		}
+
+		load.m_Prepared.resize(load.m_Model.m_Images.size());
+		load.m_NextImage = 0;
+		load.m_Stage = ModelLoadStage::PREPARING;
+	}
+
+	static void UpdatePrepareStage(ModelLoad& load, jobs::JobSystem& system)
+	{
+		if (load.m_HasPending)
+		{
+			// superseded: submit nothing more, and never report it ready; the next load starts when idle
+			return;
+		}
+
+		while (load.m_NextImage < load.m_Model.m_Images.size() &&
+			   load.m_Counter.m_PendingCount.load(std::memory_order_acquire) < 2)
+		{
+			const u32 imageIndex = load.m_NextImage;
+			auto prepareWork = [loadPointer = &load, imageIndex]()
+			{
+				ModelLoad& jobLoad = *loadPointer;
+				jobLoad.m_Prepared[imageIndex] = render::PrepareModelImage
+				(
+					jobLoad.m_Settings.m_CacheDirectory,
+					jobLoad.m_Model.m_Images[imageIndex],
+					jobLoad.m_Roles[imageIndex],
+					jobLoad.m_Settings.m_Support,
+					{ .m_Quality = jobLoad.m_Settings.m_Quality,
+						.m_Cancel = &jobLoad.m_IsCanceled }
+				);
+			};
+
+			if (!SubmitBackgroundWork
+				(
+					system,
+					"model image preparation",
+					load.m_Counter,
+					std::move(prepareWork)
+				))
+			{
+				return;
+			}
+
+			++load.m_NextImage;
+		}
+
+		if (load.m_NextImage == load.m_Model.m_Images.size() &&
+			jobs::IsCounterDone(load.m_Counter))
+		{
+			load.m_Stage = ModelLoadStage::READY;
+		}
+	}
+
 	void UpdateModelLoad(ModelLoad& load, jobs::JobSystem& system)
 	{
 		const bool isDone = jobs::IsCounterDone(load.m_Counter);
@@ -89,103 +185,12 @@ namespace editor
 
 		if (load.m_Stage == ModelLoadStage::IMPORTING)
 		{
-			if (!load.m_IsImportQueued)
-			{
-				auto importWork = [loadPointer = &load]()
-				{
-					ModelLoad& jobLoad = *loadPointer;
-					const ModelImportFunction importFunction =
-						jobLoad.m_Import != nullptr ? jobLoad.m_Import : ImportWithDefaultOptions;
-					jobLoad.m_IsImported = importFunction
-					(
-						jobLoad.m_Path.c_str(),
-						jobLoad.m_Model,
-						jobLoad.m_Report,
-						jobLoad.m_ImportUserData
-					);
-
-					if (jobLoad.m_IsImported)
-					{
-						jobLoad.m_Roles = render::ClassifyModelImages(jobLoad.m_Model);
-					}
-				};
-
-				load.m_IsImportQueued = SubmitBackgroundWork
-				(
-					system,
-					"model import",
-					load.m_Counter,
-					std::move(importWork)
-				);
-
-				if (!load.m_IsImportQueued)
-				{
-					return;
-				}
-			}
-
-			if (!jobs::IsCounterDone(load.m_Counter))
-			{
-				return;
-			}
-
-			if (!load.m_IsImported)
-			{
-				load.m_Stage = ModelLoadStage::FAILED;
-
-				return;
-			}
-
-			load.m_Prepared.resize(load.m_Model.m_Images.size());
-			load.m_NextImage = 0;
-			load.m_Stage = ModelLoadStage::PREPARING;
+			UpdateImportStage(load, system);
 		}
 
 		if (load.m_Stage == ModelLoadStage::PREPARING)
 		{
-			if (load.m_HasPending)
-			{
-				// superseded: submit nothing more, and never report it ready; the next load starts when idle
-				return;
-			}
-
-			while (load.m_NextImage < load.m_Model.m_Images.size() &&
-				   load.m_Counter.m_PendingCount.load(std::memory_order_acquire) < 2)
-			{
-				const u32 imageIndex = load.m_NextImage;
-				auto prepareWork = [loadPointer = &load, imageIndex]()
-				{
-					ModelLoad& jobLoad = *loadPointer;
-					jobLoad.m_Prepared[imageIndex] = render::PrepareModelImage
-					(
-						jobLoad.m_Settings.m_CacheDirectory,
-						jobLoad.m_Model.m_Images[imageIndex],
-						jobLoad.m_Roles[imageIndex],
-						jobLoad.m_Settings.m_Support,
-						{ .m_Quality = jobLoad.m_Settings.m_Quality,
-						  .m_Cancel = &jobLoad.m_IsCanceled }
-					);
-				};
-
-				if (!SubmitBackgroundWork
-					(
-						system,
-						"model image preparation",
-						load.m_Counter,
-						std::move(prepareWork)
-					))
-				{
-					return;
-				}
-
-				++load.m_NextImage;
-			}
-
-			if (load.m_NextImage == load.m_Model.m_Images.size() &&
-				jobs::IsCounterDone(load.m_Counter))
-			{
-				load.m_Stage = ModelLoadStage::READY;
-			}
+			UpdatePrepareStage(load, system);
 		}
 	}
 

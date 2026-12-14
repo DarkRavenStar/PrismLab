@@ -86,7 +86,7 @@ namespace ui
 		SocketShape m_Shape = SocketShape::CIRCLE;
 		bool m_HasValue = true; // unlinked inputs show an inline value field
 		f32 m_Value = 0.0f; // FLOAT/INT/BOOL display value; 0..1 also drives the fill bar
-		ColorRgba m_Color = { 0.502f, 0.502f, 0.502f, 1.0f }; // COLOR display value
+		ColorRGBA m_Color = { 0.502f, 0.502f, 0.502f, 1.0f }; // COLOR display value
 		// The document's own socket type id, the index into GraphView::m_TypeCompatibility. NO_TYPE_ID = the numeric value of
 		// m_Type (documents that use the widget's own socket types need not fill it).
 		u32 m_TypeId = NO_TYPE_ID;
@@ -105,7 +105,7 @@ namespace ui
 		u32 m_FirstSocket = 0; // index into the socket array
 		u16 m_OutputCount = 0;
 		u16 m_InputCount = 0;
-		ColorRgba m_PreviewColor = { 0.376f, 0.376f, 0.376f, 1.0f }; // thumbnail base colour
+		ColorRGBA m_PreviewColor = { 0.376f, 0.376f, 0.376f, 1.0f }; // thumbnail base colour
 		const char* m_Badge = nullptr; // small chip in the header ("GPU", "CPU")
 		// Thumbnail of the node's own result: m_PreviewResolution x m_PreviewResolution packed colours (Rgba layout, row-major), owned by the
 		// document and valid until its next mutation. nullptr = draw the m_PreviewColor placeholder.

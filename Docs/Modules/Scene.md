@@ -86,7 +86,7 @@ There are two ways from the scene to the renderer, and the editor uses the secon
 - `ExtractToInstances` adds, moves and removes rows of a `render::InstanceTable`.
   Only tests call it.
 - `ExportInstanceWorlds` writes one world matrix and one visibility flag per model instance, and `render::ViewerSetInstanceTransforms` hands them to the model viewer.
-  The editor does this when the scene's transform version changes ([../Editor/ModelViewerGpu.cpp](../../Source/Editor/ModelViewerGpu.cpp)).
+  The editor does this when the scene's transform version changes ([../Editor/ModelViewerGPU.cpp](../../Source/Editor/ModelViewerGPU.cpp)).
 
 ```cpp
 #include <Scene/ModelScene.h>

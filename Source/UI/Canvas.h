@@ -331,7 +331,7 @@ namespace ui
 		u32 m_EditedValueComponent = 0;
 		f32 m_EditedValue = 0.0f;
 		u32 m_EditedColorSocket = INVALID_INDEX;
-		ColorRgba m_EditedColor;
+		ColorRGBA m_EditedColor;
 		bool m_IsDeleteRequested = false;
 		bool m_IsDeleteAndReconnectRequested = false; // Ctrl+Delete / Ctrl+Backspace
 		bool m_HasSelectionChanged = false;
@@ -350,7 +350,7 @@ namespace ui
 	void ClearCanvasEvents(CanvasEvents& events);
 
 	// The document's type id of a socket (SocketRow::m_TypeId, or the numeric value of m_Type when it is not set).
-	u32 SocketTypeIdOf(const SocketRow& socket);
+	u32 SocketTypeIDOf(const SocketRow& socket);
 
 	// True when the view's table lets an output of type id `from` feed an input of type id `to`.
 	bool AreTypeIdsCompatible(const GraphView& graph, u32 from, u32 to);

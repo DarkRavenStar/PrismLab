@@ -189,7 +189,7 @@ They are standalone programs with no engine dependency and keep their own small 
 | Material lowering and optimisation of several materials | material | one job per material | implemented as a library (`CompileMaterials` in [CompileSystem.h](../Source/Material/CompileSystem.h), covered by tests); no application calls it yet, and the editor lowers its one material on the calling thread |
 | CPU interpreter reference images | material | `ParallelFor` over pixel rows | implemented: "material.interpret" in [CompileSystem.cpp](../Source/Material/CompileSystem.cpp) |
 | MaterialX import and export of several documents | material | `ParallelFor` over documents | implemented: [MaterialXBatch.cpp](../Source/Material/MaterialXBatch.cpp) |
-| MSDF glyph atlas generation | ui | `ParallelFor` over glyph cells | implemented: [MsdfAtlas.cpp](../Source/UI/MsdfAtlas.cpp) |
+| MSDF glyph atlas generation | ui | `ParallelFor` over glyph cells | implemented: [MSDFAtlas.cpp](../Source/UI/MSDFAtlas.cpp) |
 | Shader compilation (DXC, in process; dxc child process as the fallback) | material | blocking lane, see below | implemented: `ShaderService` submits with `SubmitBlocking` |
 | File reads and writes, GPU readback waits | all | blocking lane | planned: file reads do not use the lane yet |
 
@@ -389,7 +389,7 @@ Two frames in flight are deferred until profiling shows that this serialisation 
 
 ### Viewport display without readback
 
-With `--renderer gpu`, `EditorGpu` ([EditorGpu.cpp](../Source/Editor/EditorGpu.cpp)) adopts the SDL renderer's `SDL_GPUDevice` when a panel first needs a device (`DeviceDesc::m_ExternalSdlGpuDevice`, not owned).
+With `--renderer gpu`, `EditorGPU` ([EditorGPU.cpp](../Source/Editor/EditorGPU.cpp)) adopts the SDL renderer's `SDL_GPUDevice` when a panel first needs a device (`DeviceDesc::m_ExternalSdlGpuDevice`, not owned).
 The model viewer and the material preview then wrap their colour target in an `SDL_Texture` (`WrapSdlGPUTexture` in [SdlTextureUpload.cpp](../Source/Render/UI/SdlTextureUpload.cpp), using `SDL_PROP_TEXTURE_CREATE_GPU_TEXTURE_POINTER`).
 No pixels travel to the CPU and back.
 

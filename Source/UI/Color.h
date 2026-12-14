@@ -8,18 +8,18 @@
 
 namespace ui
 {
-	struct ColorRgba
+	struct ColorRGBA
 	{
 		f32 r = 0.0f;
 		f32 g = 0.0f;
 		f32 b = 0.0f;
 		f32 a = 1.0f;
 
-		bool operator==(const ColorRgba&) const = default;
+		bool operator==(const ColorRGBA&) const = default;
 	};
 
-	inline constexpr ColorRgba COLOR_BLACK = { 0.0f, 0.0f, 0.0f, 1.0f };
-	inline constexpr ColorRgba COLOR_WHITE = { 1.0f, 1.0f, 1.0f, 1.0f };
+	inline constexpr ColorRGBA COLOR_BLACK = { 0.0f, 0.0f, 0.0f, 1.0f };
+	inline constexpr ColorRGBA COLOR_WHITE = { 1.0f, 1.0f, 1.0f, 1.0f };
 
 	inline constexpr u32 COLOR_CHANNEL_MAX = 255;
 	// Display gamma used to show linear material values on screen.
@@ -33,14 +33,14 @@ namespace ui
 	}
 
 	// Float RGBA to the packed draw-list form.
-	constexpr u32 PackColor(const ColorRgba& color)
+	constexpr u32 PackColor(const ColorRGBA& color)
 	{
 		return PackChannel(color.r) | (PackChannel(color.g) << 8) | (PackChannel(color.b) << 16) |
 			(PackChannel(color.a) << 24);
 	}
 
 	// Packed draw-list form back to float RGBA.
-	constexpr ColorRgba UnpackColor(u32 packed)
+	constexpr ColorRGBA UnpackColor(u32 packed)
 	{
 		constexpr f32 INVERSE_CHANNEL_MAX = 1.0f / static_cast<f32>(COLOR_CHANNEL_MAX);
 
@@ -51,7 +51,7 @@ namespace ui
 				 static_cast<f32>((packed >> 24) & 0xffu) * INVERSE_CHANNEL_MAX };
 	}
 
-	constexpr ColorRgba WithAlpha(const ColorRgba& color, f32 alpha)
+	constexpr ColorRGBA WithAlpha(const ColorRGBA& color, f32 alpha)
 	{
 		return { color.r, color.g, color.b, alpha };
 	}

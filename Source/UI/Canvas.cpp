@@ -216,7 +216,7 @@ namespace ui
 		events.m_IsPointerOnCanvas = false;
 	}
 
-	u32 SocketTypeIdOf(const SocketRow& socket)
+	u32 SocketTypeIDOf(const SocketRow& socket)
 	{
 		return socket.m_TypeId != NO_TYPE_ID ? socket.m_TypeId : static_cast<u32>(socket.m_Type);
 	}
@@ -244,8 +244,8 @@ namespace ui
 		return AreTypeIdsCompatible
 		(
 			graph,
-			SocketTypeIdOf(graph.m_Sockets[outputSocket]),
-			SocketTypeIdOf(graph.m_Sockets[inputSocket])
+			SocketTypeIDOf(graph.m_Sockets[outputSocket]),
+			SocketTypeIDOf(graph.m_Sockets[inputSocket])
 		);
 	}
 
@@ -353,19 +353,12 @@ namespace ui
 		return height;
 	}
 
-	void ComputeLayout(CanvasState& state, const GraphView& graph)
+	// Records which node owns each socket.
+	static void AssignSocketOwners(CanvasState& state, const GraphView& graph)
 	{
 		const u32 nodeCount = static_cast<u32>(graph.m_Nodes.size());
 		const u32 socketCount = static_cast<u32>(graph.m_Sockets.size());
-		state.m_NodeLayouts.resize(nodeCount);
-		state.m_SocketPositions.assign(socketCount, {});
-		state.m_SocketOwnerNodes.assign(socketCount, INVALID_INDEX);
-		state.m_SocketInputLinks.assign(socketCount, INVALID_INDEX);
-		state.m_IsSocketLinked.assign(socketCount, 0);
-		SizeSelectionTo(state, graph);
 
-		// Owners and links first: a link counts only between sockets of cards, and a link changes the height of the card
-		// whose input it feeds.
 		for (u32 i = 0; i < nodeCount; ++i)
 		{
 			const NodeRow& node = graph.m_Nodes[i];
@@ -383,7 +376,11 @@ namespace ui
 				state.m_SocketOwnerNodes[socket] = i;
 			}
 		}
+	}
 
+	// Marks the linked sockets and records the link that feeds each input.
+	static void MarkLinkedSockets(CanvasState& state, const GraphView& graph)
+	{
 		const u32 linkCount = static_cast<u32>(graph.m_Links.size());
 
 		for (u32 linkIndex = 0; linkIndex < linkCount; ++linkIndex)
@@ -397,6 +394,75 @@ namespace ui
 				state.m_SocketInputLinks[link.m_ToSocket] = linkIndex;
 			}
 		}
+	}
+
+	// Writes the world position of every socket of `node`, whose card occupies `nodeRect`.
+	static void PlaceNodeSockets(
+		CanvasState& state,
+		const GraphView& graph,
+		const NodeRow& node,
+		const Rect& nodeRect
+	)
+	{
+		const u32 socketCount = static_cast<u32>(graph.m_Sockets.size());
+		const u32 nodeSocketCount = static_cast<u32>(node.m_OutputCount) + node.m_InputCount;
+		u32 rowOffset = 0; // card rows above the socket
+
+		for (u32 socketOffset = 0; socketOffset < nodeSocketCount; ++socketOffset)
+		{
+			const u32 socket = node.m_FirstSocket + socketOffset;
+
+			if (socket >= socketCount)
+			{
+				break;
+			}
+
+			Vec2 position;
+
+			if (node.m_Flags & NODE_REROUTE)
+			{
+				position = RectCenter(nodeRect);
+			}
+			else if (node.m_Flags & NODE_COLLAPSED)
+			{
+				const bool isOutput = socketOffset < node.m_OutputCount;
+				position =
+				{ .x = isOutput ? nodeRect.max.x : nodeRect.min.x,
+							 .y = nodeRect.min.y + NODE_HEADER_HEIGHT * 0.5f };
+			}
+			else
+			{
+				const bool isOutput = socketOffset < node.m_OutputCount;
+				const f32 y = nodeRect.min.y + NODE_HEADER_HEIGHT + NODE_PADDING +
+					(static_cast<f32>(rowOffset) + 0.5f) * NODE_ROW_HEIGHT;
+				position = { .x = isOutput ? nodeRect.max.x : nodeRect.min.x, .y = y };
+				rowOffset += SocketRowCount
+				(
+					graph.m_Sockets[socket],
+					isOutput,
+					state.m_IsSocketLinked[socket] != 0
+				);
+			}
+
+			state.m_SocketPositions[socket] = position;
+		}
+	}
+
+	void ComputeLayout(CanvasState& state, const GraphView& graph)
+	{
+		const u32 nodeCount = static_cast<u32>(graph.m_Nodes.size());
+		const u32 socketCount = static_cast<u32>(graph.m_Sockets.size());
+		state.m_NodeLayouts.resize(nodeCount);
+		state.m_SocketPositions.assign(socketCount, {});
+		state.m_SocketOwnerNodes.assign(socketCount, INVALID_INDEX);
+		state.m_SocketInputLinks.assign(socketCount, INVALID_INDEX);
+		state.m_IsSocketLinked.assign(socketCount, 0);
+		SizeSelectionTo(state, graph);
+
+		// Owners and links first: a link counts only between sockets of cards, and a link changes the height of the card
+		// whose input it feeds.
+		AssignSocketOwners(state, graph);
+		MarkLinkedSockets(state, graph);
 
 		const bool isMoving = state.m_DragType == DragType::MOVE;
 		bool hasBounds = false;
@@ -417,49 +483,7 @@ namespace ui
 			state.m_NodeLayouts[i] = layout;
 			bounds = hasBounds ? RectUnion(bounds, layout.m_Rect) : layout.m_Rect;
 			hasBounds = true;
-
-			const Rect& nodeRect = layout.m_Rect;
-			const u32 nodeSocketCount = static_cast<u32>(node.m_OutputCount) + node.m_InputCount;
-			u32 rowOffset = 0; // card rows above the socket
-
-			for (u32 socketOffset = 0; socketOffset < nodeSocketCount; ++socketOffset)
-			{
-				const u32 socket = node.m_FirstSocket + socketOffset;
-
-				if (socket >= socketCount)
-				{
-					break;
-				}
-
-				Vec2 position;
-
-				if (node.m_Flags & NODE_REROUTE)
-				{
-					position = RectCenter(nodeRect);
-				}
-				else if (node.m_Flags & NODE_COLLAPSED)
-				{
-					const bool isOutput = socketOffset < node.m_OutputCount;
-					position =
-					{ .x = isOutput ? nodeRect.max.x : nodeRect.min.x,
-								 .y = nodeRect.min.y + NODE_HEADER_HEIGHT * 0.5f };
-				}
-				else
-				{
-					const bool isOutput = socketOffset < node.m_OutputCount;
-					const f32 y = nodeRect.min.y + NODE_HEADER_HEIGHT + NODE_PADDING +
-						(static_cast<f32>(rowOffset) + 0.5f) * NODE_ROW_HEIGHT;
-					position = { .x = isOutput ? nodeRect.max.x : nodeRect.min.x, .y = y };
-					rowOffset += SocketRowCount
-					(
-						graph.m_Sockets[socket],
-						isOutput,
-						state.m_IsSocketLinked[socket] != 0
-					);
-				}
-
-				state.m_SocketPositions[socket] = position;
-			}
+			PlaceNodeSockets(state, graph, node, layout.m_Rect);
 		}
 
 		for (u32 frameIndex = 0; frameIndex < graph.m_Frames.size(); ++frameIndex)

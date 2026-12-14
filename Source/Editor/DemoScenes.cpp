@@ -200,6 +200,55 @@ namespace
 		}
 	}
 
+	// Reroutes sit on a few links: remove the link and route it through a dot.
+	void AddStressReroutes(MockDocument& document, Lcg& random, u32 rerouteCount, f32 columnSpacing)
+	{
+		MockGraphRows& rows = document.Rows();
+
+		for (u32 k = 0; k < rerouteCount && rows.m_Links.size() > 8; ++k)
+		{
+			const u32 linkIndex = random.Next() % static_cast<u32>(rows.m_Links.size());
+			const ui::LinkRow link = rows.m_Links[linkIndex];
+			const u32 fromNode = OwnerNode(rows, link.m_FromSocket);
+			const ui::Vec2 reroutePosition = rows.m_Nodes[fromNode].m_Position +
+				ui::Vec2{ .x = columnSpacing * 0.5f + 60.0f, .y = 30.0f };
+
+			const u32 reroute =
+				document.AddReroute(reroutePosition, rows.m_Sockets[link.m_FromSocket].m_Type);
+
+			const u32 rerouteInput = rows.m_Nodes[reroute].m_FirstSocket + 1;
+			const u32 rerouteOutput = rows.m_Nodes[reroute].m_FirstSocket;
+			rows.m_Links[linkIndex].m_ToSocket = rerouteInput;
+			rows.m_Links.push_back({ .m_FromSocket = rerouteOutput, .m_ToSocket = link.m_ToSocket }
+			);
+		}
+	}
+
+	// Six frames over blocks of cells; levels 0..2 cycle through the three hues.
+	void AddStressFrames(MockDocument& document, f32 columnSpacing, f32 rowSpacing)
+	{
+		static const char* const FRAME_TITLES[] =
+		{ "Albedo", "Normals", "Roughness",
+													"Detail", "Mask",    "Emission" };
+
+		for (u32 f = 0; f < 6; ++f)
+		{
+			const u32 firstColumn = 1 + (f % 3) * 6;
+			const u32 firstRow = (f / 3) * 5;
+			const ui::Vec2 position =
+			{ .x = static_cast<f32>(firstColumn) * columnSpacing - 30.0f,
+										.y = static_cast<f32>(firstRow) * rowSpacing - 60.0f };
+
+			document.AddFrame
+			(
+				FRAME_TITLES[f],
+				position,
+				{ .x = columnSpacing * 2.0f + 250.0f, .y = rowSpacing * 2.0f + 40.0f },
+				static_cast<u8>(f % 3)
+			);
+		}
+	}
+
 	std::unique_ptr<MockDocument> BuildStressScene()
 	{
 		constexpr u32 COLUMNS = 19;
@@ -259,47 +308,10 @@ namespace
 			}
 		}
 
-		// Reroutes sit on a few links: remove the link and route it through a dot.
-		for (u32 k = 0; k < REROUTE_COUNT && rows.m_Links.size() > 8; ++k)
-		{
-			const u32 linkIndex = random.Next() % static_cast<u32>(rows.m_Links.size());
-			const ui::LinkRow link = rows.m_Links[linkIndex];
-			const u32 fromNode = OwnerNode(rows, link.m_FromSocket);
-			const ui::Vec2 reroutePosition = rows.m_Nodes[fromNode].m_Position +
-				ui::Vec2{ .x = COLUMN_SPACING * 0.5f + 60.0f, .y = 30.0f };
-
-			const u32 reroute =
-				document->AddReroute(reroutePosition, rows.m_Sockets[link.m_FromSocket].m_Type);
-
-			const u32 rerouteInput = rows.m_Nodes[reroute].m_FirstSocket + 1;
-			const u32 rerouteOutput = rows.m_Nodes[reroute].m_FirstSocket;
-			rows.m_Links[linkIndex].m_ToSocket = rerouteInput;
-			rows.m_Links.push_back({ .m_FromSocket = rerouteOutput, .m_ToSocket = link.m_ToSocket }
-			);
-		}
+		AddStressReroutes(*document, random, REROUTE_COUNT, COLUMN_SPACING);
 
 		rows.m_Nodes[grid[3 * COLUMNS + 6]].m_Flags |= ui::NODE_ACTIVE;
-		// Six frames over blocks of cells; levels 0..2 cycle through the three hues.
-		static const char* const FRAME_TITLES[] =
-		{ "Albedo", "Normals", "Roughness",
-													"Detail", "Mask",    "Emission" };
-
-		for (u32 f = 0; f < 6; ++f)
-		{
-			const u32 firstColumn = 1 + (f % 3) * 6;
-			const u32 firstRow = (f / 3) * 5;
-			const ui::Vec2 position =
-			{ .x = static_cast<f32>(firstColumn) * COLUMN_SPACING - 30.0f,
-										.y = static_cast<f32>(firstRow) * ROW_SPACING - 60.0f };
-
-			document->AddFrame
-			(
-				FRAME_TITLES[f],
-				position,
-				{ .x = COLUMN_SPACING * 2.0f + 250.0f, .y = ROW_SPACING * 2.0f + 40.0f },
-				static_cast<u8>(f % 3)
-			);
-		}
+		AddStressFrames(*document, COLUMN_SPACING, ROW_SPACING);
 
 		document->ResetHistory();
 

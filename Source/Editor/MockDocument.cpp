@@ -872,7 +872,7 @@ namespace editor
 		}
 	}
 
-	void MockDocument::SetSocketColor(u32 socket, const ui::ColorRgba& color)
+	void MockDocument::SetSocketColor(u32 socket, const ui::ColorRGBA& color)
 	{
 		if (socket < m_Rows.m_Sockets.size() && m_Rows.m_Sockets[socket].m_Color != color)
 		{

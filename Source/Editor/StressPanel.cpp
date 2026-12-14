@@ -334,20 +334,9 @@ namespace
 
 		return showsPicture;
 	}
-} // namespace
 
-namespace editor
-{
-	void DrawStressPanel(StressPanel& panel)
+	void DrawStressControls(StressPanel& panel)
 	{
-		if (!ImGui::Begin("Renderer Stress"))
-		{
-			panel.m_WantsPicture = false;
-			ImGui::End();
-
-			return;
-		}
-
 		ImGui::SetNextItemWidth(ui::Scaled(COUNT_COMBO_WIDTH));
 		constexpr const char* INSTANCE_TOOLTIP =
 			"Number of instances in the test scene; a change rebuilds the scene and restarts the CPU plot.";
@@ -394,9 +383,10 @@ namespace editor
 		ImGui::Checkbox("Viewport", &panel.m_ShowsInViewport);
 		ui::ItemTooltip("Also show the 3D picture, with its statistics, in the Viewport panel.");
 		panel.m_WantsPicture = panel.m_DisplayMode == 1 || panel.m_ShowsInViewport;
+	}
 
-		StepStressPanel(panel);
-
+	void DrawStressNumbers(const StressPanel& panel)
+	{
 		const render::FrameStats& s = panel.m_Stats;
 		// Wrapped: the dock is often narrower than these two lines.
 		ImGui::TextWrapped
@@ -446,6 +436,26 @@ namespace editor
 		);
 
 		ImGui::PopStyleColor();
+	}
+} // namespace
+
+namespace editor
+{
+	void DrawStressPanel(StressPanel& panel)
+	{
+		if (!ImGui::Begin("Renderer Stress"))
+		{
+			panel.m_WantsPicture = false;
+			ImGui::End();
+
+			return;
+		}
+
+		DrawStressControls(panel);
+
+		StepStressPanel(panel);
+
+		DrawStressNumbers(panel);
 
 		if (RecordPictureArea(panel) && DrawPicture(panel))
 		{

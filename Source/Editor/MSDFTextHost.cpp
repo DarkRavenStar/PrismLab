@@ -16,7 +16,7 @@
 
 namespace
 {
-	using editor::MsdfHostFont;
+	using editor::MSDFHostFont;
 	using editor::MSDFTextHost;
 
 	constexpr const char* GPU_RENDERER_NAME = "gpu";
@@ -74,11 +74,11 @@ namespace
 	{
 		return static_cast<const MSDFTextHost*>
 		(
-			static_cast<const ui::MsdfTextBackend*>(command->UserCallbackData)->m_HostData
+			static_cast<const ui::MSDFTextBackend*>(command->UserCallbackData)->m_HostData
 		);
 	}
 
-	void BeginMsdf(const ImDrawList* drawList, const ImDrawCmd* command)
+	void BeginMSDF(const ImDrawList* drawList, const ImDrawCmd* command)
 	{
 		MARK_UNUSED(drawList);
 		const MSDFTextHost* host = HostOf(command);
@@ -89,7 +89,7 @@ namespace
 		}
 	}
 
-	void EndMsdf(const ImDrawList* drawList, const ImDrawCmd* command)
+	void EndMSDF(const ImDrawList* drawList, const ImDrawCmd* command)
 	{
 		MARK_UNUSED(drawList);
 		const MSDFTextHost* host = HostOf(command);
@@ -111,11 +111,11 @@ namespace
 
 		host.m_State = nullptr;
 		host.m_Texture = nullptr;
-		host.m_Sheet = ui::MsdfAtlas{};
+		host.m_Sheet = ui::MSDFAtlas{};
 
-		for (MsdfHostFont& font : host.m_Fonts)
+		for (MSDFHostFont& font : host.m_Fonts)
 		{
-			font = MsdfHostFont{};
+			font = MSDFHostFont{};
 		}
 	}
 
@@ -174,12 +174,12 @@ namespace
 	}
 
 	// Points the ImGui backend of a built font at the shared texture, callbacks and host.
-	void ConnectFontBackend(MSDFTextHost& host, MsdfHostFont& font, const ui::TextStyle& style)
+	void ConnectFontBackend(MSDFTextHost& host, MSDFHostFont& font, const ui::TextStyle& style)
 	{
 		font.m_Backend.m_Atlas = &font.m_Atlas;
 		font.m_Backend.m_AtlasTexture = reinterpret_cast<ImTextureID>(host.m_Texture);
-		font.m_Backend.m_BeginCallback = BeginMsdf;
-		font.m_Backend.m_EndCallback = EndMsdf;
+		font.m_Backend.m_BeginCallback = BeginMSDF;
+		font.m_Backend.m_EndCallback = EndMSDF;
 		font.m_Backend.m_Style = style;
 		font.m_Backend.m_HostData = &host;
 	}
@@ -187,10 +187,10 @@ namespace
 
 namespace editor
 {
-	bool InitMsdfTextHost(
+	bool InitMSDFTextHost(
 		MSDFTextHost& host,
 		SDL_Renderer* renderer,
-		const MsdfFontBytes (&fonts)[MSDF_FONT_COUNT],
+		const MSDFFontBytes (&fonts)[MSDF_FONT_COUNT],
 		const ui::TextStyle& style,
 		jobs::JobSystem* jobs
 	)
@@ -215,12 +215,12 @@ namespace editor
 
 		if (host.m_Shader == nullptr)
 		{
-			ShutdownMsdfTextHost(host);
+			ShutdownMSDFTextHost(host);
 
 			return false;
 		}
 
-		ui::MsdfAtlas* builtAtlases[MSDF_FONT_COUNT] = {};
+		ui::MSDFAtlas* builtAtlases[MSDF_FONT_COUNT] = {};
 		bool isBuilt[MSDF_FONT_COUNT] = {};
 		u32 builtCount = 0;
 
@@ -228,7 +228,7 @@ namespace editor
 		{
 			// a font that cannot be built stays on ImGui's bitmap glyphs
 			isBuilt[i] = fonts[i].m_Data != nullptr &&
-				ui::BuildMsdfAtlas
+				ui::BuildMSDFAtlas
 				(
 							 fonts[i].m_Data,
 							 fonts[i].m_Size,
@@ -247,7 +247,7 @@ namespace editor
 		if (builtCount == 0 || !ui::PackMSDFAtlases(builtAtlases, builtCount, host.m_Sheet) ||
 			!CreateSheetTexture(host) || !CreateSheetState(host, style))
 		{
-			ShutdownMsdfTextHost(host);
+			ShutdownMSDFTextHost(host);
 
 			return false;
 		}
@@ -265,7 +265,7 @@ namespace editor
 		return true;
 	}
 
-	void ShutdownMsdfTextHost(MSDFTextHost& host)
+	void ShutdownMSDFTextHost(MSDFTextHost& host)
 	{
 		ReleaseSheet(host);
 
@@ -278,7 +278,7 @@ namespace editor
 		host.m_IsActive = false;
 	}
 
-	const ui::MsdfTextBackend* MsdfBackend(const MSDFTextHost& host, u32 index)
+	const ui::MSDFTextBackend* MSDFBackend(const MSDFTextHost& host, u32 index)
 	{
 		if (!host.m_IsActive || index >= MSDF_FONT_COUNT ||
 			host.m_Fonts[index].m_Backend.m_BeginCallback == nullptr)

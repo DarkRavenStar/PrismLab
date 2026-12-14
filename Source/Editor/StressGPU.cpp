@@ -16,11 +16,11 @@ namespace
 
 	constexpr f32 STRESS_LATTICE_SPACING = 2.0f; // lattice spacing the panel builds its scene with
 
-	bool CreateStressGPU(StressGPU& gpu, EditorGpu& editorGpu)
+	bool CreateStressGPU(StressGPU& gpu, EditorGPU& editorGpu)
 	{
 		gpu.m_HasTriedCreate = true;
 
-		if (!EnsureEditorGpu(editorGpu))
+		if (!EnsureEditorGPU(editorGpu))
 		{
 			CORE_LOG_INFO("stress picture: no GPU device, the panel keeps the top-down map");
 
@@ -42,7 +42,7 @@ namespace
 	}
 
 	// The renderer keeps GPU copies of the mesh, material and instance tables; a new scene needs a new renderer.
-	bool RecreateRenderer(StressGPU& gpu, EditorGpu& editorGpu, u32 instanceCount)
+	bool RecreateRenderer(StressGPU& gpu, EditorGPU& editorGpu, u32 instanceCount)
 	{
 		if (gpu.m_RendererInstanceCount != 0)
 		{
@@ -193,7 +193,7 @@ namespace editor
 {
 	SDL_Texture* UpdateStressGPU(
 		StressGPU& gpu,
-		EditorGpu& editorGpu,
+		EditorGPU& editorGpu,
 		SDL_Renderer* renderer,
 		StressPanel& panel,
 		StressPictureSize request
@@ -249,7 +249,7 @@ namespace editor
 		return gpu.m_Texture;
 	}
 
-	void DestroyStressGPU(StressGPU& gpu, EditorGpu& editorGpu)
+	void DestroyStressGPU(StressGPU& gpu, EditorGPU& editorGpu)
 	{
 		MARK_UNUSED(editorGpu); // only asserted: unused without asserts
 

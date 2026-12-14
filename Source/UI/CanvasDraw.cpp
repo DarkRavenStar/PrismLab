@@ -144,9 +144,9 @@ namespace
 		}
 
 		// The MSDF backend that draws `font` (null: use ImGui's bitmap glyphs). Its glyphs are exact at any size, so no size rounding.
-		const MsdfTextBackend* MsdfFor(ImFont* font) const
+		const MSDFTextBackend* MSDFFor(ImFont* font) const
 		{
-			const MsdfTextBackend* backend = nullptr;
+			const MSDFTextBackend* backend = nullptr;
 
 			if (font == m_Fonts->m_Regular)
 			{
@@ -250,13 +250,13 @@ namespace
 			const ImVec4* clip = nullptr
 		) const
 		{
-			if (const MsdfTextBackend* msdf = MsdfFor(font))
+			if (const MSDFTextBackend* msdf = MSDFFor(font))
 			{
 				const f32 lineHeight = std::max(worldSize * m_Zoom, 1.0f);
 
 				if (m_TextBatch == nullptr)
 				{
-					AddMsdfText(m_DrawList, *msdf, lineHeight, position, color, text, clip);
+					AddMSDFText(m_DrawList, *msdf, lineHeight, position, color, text, clip);
 
 					return;
 				}
@@ -285,9 +285,9 @@ namespace
 
 		f32 TextWidth(ImFont* font, f32 worldSize, const char* text) const
 		{
-			if (const MsdfTextBackend* msdf = MsdfFor(font))
+			if (const MSDFTextBackend* msdf = MSDFFor(font))
 			{
-				return MsdfTextWidth(*msdf, std::max(worldSize * m_Zoom, 1.0f), text);
+				return MSDFTextWidth(*msdf, std::max(worldSize * m_Zoom, 1.0f), text);
 			}
 
 			return font->CalcTextSizeA(FontPixelSize(worldSize, m_Zoom), FLT_MAX, 0.0f, text).x;
@@ -653,6 +653,196 @@ namespace
 		}
 	}
 
+	// A colour swatch inside the value field.
+	static void DrawColorValueField(
+		const Painter& painter,
+		ImVec2 topLeft,
+		ImVec2 bottomRight,
+		const SocketRow& socket
+	)
+	{
+		const ImVec2 innerTopLeft
+		(
+			topLeft.x + painter.ToScreenLength(2.0f),
+			topLeft.y + painter.ToScreenLength(2.0f)
+		);
+
+		const ImVec2 innerBottomRight
+		(
+			bottomRight.x - painter.ToScreenLength(2.0f),
+			bottomRight.y - painter.ToScreenLength(2.0f)
+		);
+
+		painter.m_DrawList->AddRectFilled
+		(
+			innerTopLeft,
+			innerBottomRight,
+			PackColor(socket.m_Color),
+			painter.ToScreenLength(4.0f)
+		);
+
+		painter.m_DrawList->AddRectFilled
+		(
+			ImVec2(innerTopLeft.x, innerTopLeft.y + (innerBottomRight.y - innerTopLeft.y) * 0.55f),
+			innerBottomRight,
+			WithAlpha(PACKED_BLACK, 36),
+			painter.ToScreenLength(4.0f),
+			ImDrawFlags_RoundCornersBottom
+		);
+	}
+
+	// A checkbox with its On/Off label inside the value field.
+	static void DrawBoolValueField(
+		const Painter& painter,
+		ImVec2 topLeft,
+		ImVec2 bottomRight,
+		const SocketRow& socket
+	)
+	{
+		const f32 centerY = (topLeft.y + bottomRight.y) * 0.5f;
+		const f32 boxSize = (bottomRight.y - topLeft.y) * 0.62f;
+		const ImVec2 boxTopLeft(topLeft.x + painter.ToScreenLength(8.0f), centerY - boxSize * 0.5f);
+
+		const ImVec2 boxBottomRight(boxTopLeft.x + boxSize, centerY + boxSize * 0.5f);
+		const bool isOn = socket.m_Value > 0.5f;
+		painter.m_DrawList->AddRectFilled
+		(
+			boxTopLeft,
+			boxBottomRight,
+			isOn ? ThemeColor(ColorRole::ACCENT) : ThemeColor(ColorRole::WIDGET_BACKGROUND),
+			painter.ToScreenLength(3.0f)
+		);
+
+		if (isOn)
+		{
+			const std::array<ImVec2, 3> checkmarkPoints =
+			{
+				ImVec2(boxTopLeft.x + boxSize * 0.2f, centerY),
+				ImVec2(boxTopLeft.x + boxSize * 0.43f, boxBottomRight.y - boxSize * 0.25f),
+				ImVec2(boxBottomRight.x - boxSize * 0.18f, boxTopLeft.y + boxSize * 0.25f),
+			};
+
+			painter.m_DrawList->AddPolyline
+			(
+				checkmarkPoints.data(),
+				3,
+				ThemeColor(ColorRole::SELECTION),
+				0,
+				painter.ToScreenLength(1.6f)
+			);
+		}
+
+		painter.DrawText
+		(
+			painter.m_Fonts->m_Regular,
+			VALUE_FONT_SIZE,
+			ImVec2
+			(
+				boxBottomRight.x + painter.ToScreenLength(6.0f),
+				centerY - FontPixelSize(VALUE_FONT_SIZE, painter.m_Zoom) * 0.5f
+			),
+			ThemeColor(ColorRole::TEXT_DIMMED),
+			isOn ? "On" : "Off"
+		);
+	}
+
+	// The component's name at the left, its value at the right.
+	static void DrawVectorValueField(
+		const Painter& painter,
+		ImVec2 topLeft,
+		ImVec2 bottomRight,
+		const SocketRow& socket,
+		u32 component
+	)
+	{
+		if (component >= ComponentCountOf(socket))
+		{
+			return;
+		}
+
+		char text[32];
+		const f32 textTop = (topLeft.y + bottomRight.y) * 0.5f -
+			FontPixelSize(VALUE_FONT_SIZE, painter.m_Zoom) * 0.5f;
+		painter.DrawText
+		(
+			painter.m_Fonts->m_Regular,
+			VALUE_FONT_SIZE,
+			ImVec2(topLeft.x + painter.ToScreenLength(8.0f), textTop),
+			ThemeColor(ColorRole::TEXT_DIMMED),
+			VECTOR_COMPONENT_NAMES[component]
+		);
+
+		std::snprintf
+		(
+			text,
+			sizeof(text),
+			"%.3f",
+			static_cast<double>(SocketComponent(socket, component))
+		);
+
+		const f32 textWidth =
+			painter.TextWidth(painter.m_Fonts->m_Monospace, VALUE_FONT_SIZE, text);
+
+		painter.DrawText
+		(
+			painter.m_Fonts->m_Monospace,
+			VALUE_FONT_SIZE,
+			ImVec2(bottomRight.x - painter.ToScreenLength(8.0f) - textWidth, textTop),
+			ThemeColor(ColorRole::TEXT),
+			text
+		);
+	}
+
+	// A fill bar for values in 0..1 and the centred number.
+	static void DrawNumberValueField(
+		const Painter& painter,
+		ImVec2 topLeft,
+		ImVec2 bottomRight,
+		const SocketRow& socket,
+		f32 rounding
+	)
+	{
+		char text[32];
+		const f32 fillFraction = std::clamp(socket.m_Value, 0.0f, 1.0f);
+
+		if (socket.m_Type != SocketType::INT && socket.m_Value >= 0.0f && socket.m_Value <= 1.0f)
+		{
+			painter.m_DrawList->AddRectFilled
+			(
+				topLeft,
+				ImVec2(topLeft.x + (bottomRight.x - topLeft.x) * fillFraction, bottomRight.y),
+				WithAlpha(ThemeColor(ColorRole::ACCENT), 120),
+				rounding
+			);
+		}
+
+		if (socket.m_Type == SocketType::INT)
+		{
+			std::snprintf(text, sizeof(text), "%d", static_cast<int>(socket.m_Value));
+		}
+		else
+		{
+			std::snprintf(text, sizeof(text), "%.3f", static_cast<double>(socket.m_Value));
+		}
+
+		const f32 textWidth =
+			painter.TextWidth(painter.m_Fonts->m_Monospace, VALUE_FONT_SIZE, text);
+
+		painter.DrawText
+		(
+			painter.m_Fonts->m_Monospace,
+			VALUE_FONT_SIZE,
+			ImVec2
+			(
+				(topLeft.x + bottomRight.x) * 0.5f - textWidth * 0.5f,
+				(topLeft.y + bottomRight.y) * 0.5f -
+					FontPixelSize(VALUE_FONT_SIZE, painter.m_Zoom) * 0.5f
+			),
+			ThemeColor(ColorRole::TEXT),
+			text
+		);
+	}
+
 	// One inline value field of an unlinked input (`component` picks the field of a vector); highlighted while hovered or
 	// edited.
 	void DrawValueField(
@@ -668,190 +858,18 @@ namespace
 		painter.m_DrawList
 			->AddRectFilled(topLeft, bottomRight, ThemeColor(ColorRole::NODE_FIELD), rounding);
 
-		char text[32];
-
 		switch (socket.m_Type)
 		{
-		case SocketType::COLOR:
-		{
-			const ImVec2 innerTopLeft
-			(
-				topLeft.x + painter.ToScreenLength(2.0f),
-				topLeft.y + painter.ToScreenLength(2.0f)
-			);
-
-			const ImVec2 innerBottomRight
-			(
-				bottomRight.x - painter.ToScreenLength(2.0f),
-				bottomRight.y - painter.ToScreenLength(2.0f)
-			);
-
-			painter.m_DrawList->AddRectFilled
-			(
-				innerTopLeft,
-				innerBottomRight,
-				PackColor(socket.m_Color),
-				painter.ToScreenLength(4.0f)
-			);
-
-			painter.m_DrawList->AddRectFilled
-			(
-				ImVec2
-				(
-					innerTopLeft.x,
-					innerTopLeft.y + (innerBottomRight.y - innerTopLeft.y) * 0.55f
-				),
-				innerBottomRight,
-				WithAlpha(PACKED_BLACK, 36),
-				painter.ToScreenLength(4.0f),
-				ImDrawFlags_RoundCornersBottom
-			);
-
-			break;
-		}
-		case SocketType::BOOL:
-		{
-			const f32 centerY = (topLeft.y + bottomRight.y) * 0.5f;
-			const f32 boxSize = (bottomRight.y - topLeft.y) * 0.62f;
-			const ImVec2 boxTopLeft
-			(
-				topLeft.x + painter.ToScreenLength(8.0f),
-				centerY - boxSize * 0.5f
-			);
-
-			const ImVec2 boxBottomRight(boxTopLeft.x + boxSize, centerY + boxSize * 0.5f);
-			const bool isOn = socket.m_Value > 0.5f;
-			painter.m_DrawList->AddRectFilled
-			(
-				boxTopLeft,
-				boxBottomRight,
-				isOn ? ThemeColor(ColorRole::ACCENT) : ThemeColor(ColorRole::WIDGET_BACKGROUND),
-				painter.ToScreenLength(3.0f)
-			);
-
-			if (isOn)
-			{
-				const std::array<ImVec2, 3> checkmarkPoints =
-				{
-					ImVec2(boxTopLeft.x + boxSize * 0.2f, centerY),
-					ImVec2(boxTopLeft.x + boxSize * 0.43f, boxBottomRight.y - boxSize * 0.25f),
-					ImVec2(boxBottomRight.x - boxSize * 0.18f, boxTopLeft.y + boxSize * 0.25f),
-				};
-
-				painter.m_DrawList->AddPolyline
-				(
-					checkmarkPoints.data(),
-					3,
-					ThemeColor(ColorRole::SELECTION),
-					0,
-					painter.ToScreenLength(1.6f)
-				);
-			}
-
-			painter.DrawText
-			(
-				painter.m_Fonts->m_Regular,
-				VALUE_FONT_SIZE,
-				ImVec2
-				(
-					boxBottomRight.x + painter.ToScreenLength(6.0f),
-					centerY - FontPixelSize(VALUE_FONT_SIZE, painter.m_Zoom) * 0.5f
-				),
-				ThemeColor(ColorRole::TEXT_DIMMED),
-				isOn ? "On" : "Off"
-			);
-
-			break;
-		}
+		case SocketType::COLOR: DrawColorValueField(painter, topLeft, bottomRight, socket); break;
+		case SocketType::BOOL: DrawBoolValueField(painter, topLeft, bottomRight, socket); break;
 		case SocketType::VECTOR:
-		{
-			if (component >= ComponentCountOf(socket))
-			{
-				break;
-			}
-
-			// The component's name at the left, its value at the right.
-			const f32 textTop = (topLeft.y + bottomRight.y) * 0.5f -
-				FontPixelSize(VALUE_FONT_SIZE, painter.m_Zoom) * 0.5f;
-			painter.DrawText
-			(
-				painter.m_Fonts->m_Regular,
-				VALUE_FONT_SIZE,
-				ImVec2(topLeft.x + painter.ToScreenLength(8.0f), textTop),
-				ThemeColor(ColorRole::TEXT_DIMMED),
-				VECTOR_COMPONENT_NAMES[component]
-			);
-
-			std::snprintf
-			(
-				text,
-				sizeof(text),
-				"%.3f",
-				static_cast<double>(SocketComponent(socket, component))
-			);
-
-			const f32 textWidth =
-				painter.TextWidth(painter.m_Fonts->m_Monospace, VALUE_FONT_SIZE, text);
-
-			painter.DrawText
-			(
-				painter.m_Fonts->m_Monospace,
-				VALUE_FONT_SIZE,
-				ImVec2(bottomRight.x - painter.ToScreenLength(8.0f) - textWidth, textTop),
-				ThemeColor(ColorRole::TEXT),
-				text
-			);
-
+			DrawVectorValueField(painter, topLeft, bottomRight, socket, component);
 			break;
-		}
 		case SocketType::STRING:
 		case SocketType::SHADER:
 		case SocketType::TEXTURE:
 		case SocketType::UNKNOWN: break;
-		default:
-		{
-			const f32 fillFraction = std::clamp(socket.m_Value, 0.0f, 1.0f);
-
-			if (socket.m_Type != SocketType::INT && socket.m_Value >= 0.0f &&
-				socket.m_Value <= 1.0f)
-			{
-				painter.m_DrawList->AddRectFilled
-				(
-					topLeft,
-					ImVec2(topLeft.x + (bottomRight.x - topLeft.x) * fillFraction, bottomRight.y),
-					WithAlpha(ThemeColor(ColorRole::ACCENT), 120),
-					rounding
-				);
-			}
-
-			if (socket.m_Type == SocketType::INT)
-			{
-				std::snprintf(text, sizeof(text), "%d", static_cast<int>(socket.m_Value));
-			}
-			else
-			{
-				std::snprintf(text, sizeof(text), "%.3f", static_cast<double>(socket.m_Value));
-			}
-
-			const f32 textWidth =
-				painter.TextWidth(painter.m_Fonts->m_Monospace, VALUE_FONT_SIZE, text);
-
-			painter.DrawText
-			(
-				painter.m_Fonts->m_Monospace,
-				VALUE_FONT_SIZE,
-				ImVec2
-				(
-					(topLeft.x + bottomRight.x) * 0.5f - textWidth * 0.5f,
-					(topLeft.y + bottomRight.y) * 0.5f -
-						FontPixelSize(VALUE_FONT_SIZE, painter.m_Zoom) * 0.5f
-				),
-				ThemeColor(ColorRole::TEXT),
-				text
-			);
-
-			break;
-		}
+		default: DrawNumberValueField(painter, topLeft, bottomRight, socket, rounding); break;
 		}
 
 		if (isHighlighted)
@@ -868,6 +886,115 @@ namespace
 		}
 	}
 
+	// A square thumbnail centred in the tile, one rectangle per sample.
+	static void DrawPreviewPixels(const Painter& painter, ImVec2 ia, ImVec2 ib, const NodeRow& node)
+	{
+		const f32 side = std::min(ib.x - ia.x, ib.y - ia.y);
+		const f32 x0 = (ia.x + ib.x) * 0.5f - side * 0.5f;
+		const f32 y0 = ia.y;
+		const f32 cellSize = side / static_cast<f32>(node.m_PreviewResolution);
+
+		for (u32 y = 0; y < node.m_PreviewResolution; ++y)
+		{
+			for (u32 x = 0; x < node.m_PreviewResolution; ++x)
+			{
+				const ImVec2 cellTopLeft
+				(
+					x0 + cellSize * static_cast<f32>(x),
+					y0 + cellSize * static_cast<f32>(y)
+				);
+
+				painter.m_DrawList->AddRectFilled
+				(
+					cellTopLeft,
+					ImVec2(cellTopLeft.x + cellSize + 0.5f, cellTopLeft.y + cellSize + 0.5f),
+					node.m_PreviewPixels[y * node.m_PreviewResolution + x]
+				);
+			}
+		}
+
+		painter.m_DrawList->AddRect
+		(
+			ImVec2(x0, y0),
+			ImVec2(x0 + side, y0 + side),
+			WithAlpha(PACKED_BLACK, 90),
+			0.0f,
+			0,
+			1.0f
+		);
+	}
+
+	// A lit sphere of `baseColor`.
+	static void DrawPreviewSphere(const Painter& painter, ImVec2 ia, ImVec2 ib, u32 baseColor)
+	{
+		const ImVec2 center((ia.x + ib.x) * 0.5f, (ia.y + ib.y) * 0.5f);
+		const f32 sphereRadius = (ib.y - ia.y) * 0.44f;
+		painter.m_DrawList
+			->AddCircleFilled(center, sphereRadius, ScaleBrightness(baseColor, 0.55f), 40);
+
+		painter.m_DrawList->AddCircleFilled
+		(
+			ImVec2(center.x - sphereRadius * 0.12f, center.y - sphereRadius * 0.14f),
+			sphereRadius * 0.86f,
+			baseColor,
+			36
+		);
+
+		painter.m_DrawList->AddCircleFilled
+		(
+			ImVec2(center.x - sphereRadius * 0.30f, center.y - sphereRadius * 0.34f),
+			sphereRadius * 0.42f,
+			MixColors(baseColor, PACKED_WHITE, 0.38f),
+			24
+		);
+
+		painter.m_DrawList->AddCircleFilled
+		(
+			ImVec2(center.x - sphereRadius * 0.38f, center.y - sphereRadius * 0.44f),
+			sphereRadius * 0.14f,
+			WithAlpha(PACKED_WHITE, 190),
+			12
+		);
+	}
+
+	// A grid of hashed brightness cells of `baseColor`, stable per `seed`.
+	static void DrawPreviewNoise(
+		const Painter& painter,
+		ImVec2 ia,
+		ImVec2 ib,
+		u32 baseColor,
+		u32 seed
+	)
+	{
+		constexpr u32 NOISE_COLUMN_COUNT = 16;
+		constexpr u32 NOISE_ROW_COUNT = 6;
+		const f32 cellWidth = (ib.x - ia.x) / static_cast<f32>(NOISE_COLUMN_COUNT);
+		const f32 cellHeight = (ib.y - ia.y) / static_cast<f32>(NOISE_ROW_COUNT);
+
+		for (u32 row = 0; row < NOISE_ROW_COUNT; ++row)
+		{
+			for (u32 column = 0; column < NOISE_COLUMN_COUNT; ++column)
+			{
+				u32 hash = (column * 73856093u) ^ (row * 19349663u) ^ (seed * 83492791u);
+				hash ^= hash >> 13;
+				hash *= 0x5bd1e995u;
+				const f32 brightness = 0.45f + 0.8f * static_cast<f32>(hash & 0xffu) / 255.0f;
+				const ImVec2 cellTopLeft
+				(
+					ia.x + cellWidth * static_cast<f32>(column),
+					ia.y + cellHeight * static_cast<f32>(row)
+				);
+
+				painter.m_DrawList->AddRectFilled
+				(
+					cellTopLeft,
+					ImVec2(cellTopLeft.x + cellWidth + 0.5f, cellTopLeft.y + cellHeight + 0.5f),
+					ScaleBrightness(baseColor, brightness)
+				);
+			}
+		}
+	}
+
 	// Thumbnail of a node's own result: a gradient tile, a noise tile for textures, a lit sphere for shaders.
 	void DrawPreview(const Painter& painter, ImVec2 a, ImVec2 b, const NodeRow& node, u32 seed)
 	{
@@ -880,109 +1007,21 @@ namespace
 		if (node.m_PreviewPixels && node.m_PreviewResolution > 0 &&
 			!(node.m_Flags & NODE_PREVIEW_SPHERE))
 		{
-			// a square thumbnail centred in the tile, one rectangle per sample
-			const f32 side = std::min(ib.x - ia.x, ib.y - ia.y);
-			const f32 x0 = (ia.x + ib.x) * 0.5f - side * 0.5f;
-			const f32 y0 = ia.y;
-			const f32 cellSize = side / static_cast<f32>(node.m_PreviewResolution);
-
-			for (u32 y = 0; y < node.m_PreviewResolution; ++y)
-			{
-				for (u32 x = 0; x < node.m_PreviewResolution; ++x)
-				{
-					const ImVec2 cellTopLeft
-					(
-						x0 + cellSize * static_cast<f32>(x),
-						y0 + cellSize * static_cast<f32>(y)
-					);
-
-					painter.m_DrawList->AddRectFilled
-					(
-						cellTopLeft,
-						ImVec2(cellTopLeft.x + cellSize + 0.5f, cellTopLeft.y + cellSize + 0.5f),
-						node.m_PreviewPixels[y * node.m_PreviewResolution + x]
-					);
-				}
-			}
-
-			painter.m_DrawList->AddRect
-			(
-				ImVec2(x0, y0),
-				ImVec2(x0 + side, y0 + side),
-				WithAlpha(PACKED_BLACK, 90),
-				0.0f,
-				0,
-				1.0f
-			);
+			DrawPreviewPixels(painter, ia, ib, node);
 
 			return;
 		}
 
 		if (node.m_Category == NodeCategory::SHADER || (node.m_Flags & NODE_PREVIEW_SPHERE))
 		{
-			const ImVec2 center((ia.x + ib.x) * 0.5f, (ia.y + ib.y) * 0.5f);
-			const f32 sphereRadius = (ib.y - ia.y) * 0.44f;
-			painter.m_DrawList
-				->AddCircleFilled(center, sphereRadius, ScaleBrightness(baseColor, 0.55f), 40);
-
-			painter.m_DrawList->AddCircleFilled
-			(
-				ImVec2(center.x - sphereRadius * 0.12f, center.y - sphereRadius * 0.14f),
-				sphereRadius * 0.86f,
-				baseColor,
-				36
-			);
-
-			painter.m_DrawList->AddCircleFilled
-			(
-				ImVec2(center.x - sphereRadius * 0.30f, center.y - sphereRadius * 0.34f),
-				sphereRadius * 0.42f,
-				MixColors(baseColor, PACKED_WHITE, 0.38f),
-				24
-			);
-
-			painter.m_DrawList->AddCircleFilled
-			(
-				ImVec2(center.x - sphereRadius * 0.38f, center.y - sphereRadius * 0.44f),
-				sphereRadius * 0.14f,
-				WithAlpha(PACKED_WHITE, 190),
-				12
-			);
+			DrawPreviewSphere(painter, ia, ib, baseColor);
 
 			return;
 		}
 
 		if (node.m_Category == NodeCategory::TEXTURE)
 		{
-			constexpr u32 NOISE_COLUMN_COUNT = 16;
-			constexpr u32 NOISE_ROW_COUNT = 6;
-			const f32 cellWidth = (ib.x - ia.x) / static_cast<f32>(NOISE_COLUMN_COUNT);
-			const f32 cellHeight = (ib.y - ia.y) / static_cast<f32>(NOISE_ROW_COUNT);
-
-			for (u32 sphereRadius = 0; sphereRadius < NOISE_ROW_COUNT; ++sphereRadius)
-			{
-				for (u32 center = 0; center < NOISE_COLUMN_COUNT; ++center)
-				{
-					u32 hash =
-						(center * 73856093u) ^ (sphereRadius * 19349663u) ^ (seed * 83492791u);
-
-					hash ^= hash >> 13;
-					hash *= 0x5bd1e995u;
-					const f32 brightness = 0.45f + 0.8f * static_cast<f32>(hash & 0xffu) / 255.0f;
-					const ImVec2 cellTopLeft
-					(
-						ia.x + cellWidth * static_cast<f32>(center),
-						ia.y + cellHeight * static_cast<f32>(sphereRadius)
-					);
-
-					painter.m_DrawList->AddRectFilled
-					(
-						cellTopLeft,
-						ImVec2(cellTopLeft.x + cellWidth + 0.5f, cellTopLeft.y + cellHeight + 0.5f),
-						ScaleBrightness(baseColor, brightness)
-					);
-				}
-			}
+			DrawPreviewNoise(painter, ia, ib, baseColor, seed);
 
 			return;
 		}
@@ -1399,7 +1438,7 @@ namespace
 				(!painter.m_IsLinkFromOutput && isOutput);
 
 			const u32 draggedTypeId = painter.m_DraggedLinkType;
-			const u32 socketTypeId = SocketTypeIdOf(socket);
+			const u32 socketTypeId = SocketTypeIDOf(socket);
 			const bool isCompatible = isOppositeSide &&
 				(painter.m_IsLinkFromOutput
 					 ? AreTypeIdsCompatible(*painter.m_Graph, draggedTypeId, socketTypeId)
@@ -1835,6 +1874,97 @@ namespace
 		StrokeBezier(painter, right, toColor, width);
 	}
 
+	// The link's curve in screen space.
+	static Bezier BuildScreenLinkCurve(
+		const Painter& painter,
+		const CanvasState& canvasState,
+		const LinkRow& link
+	)
+	{
+		const Vec2 from = WorldToScreen
+		(
+			canvasState.m_View,
+			painter.m_Origin,
+			canvasState.m_SocketPositions[link.m_FromSocket]
+		);
+
+		const Vec2 to = WorldToScreen
+		(
+			canvasState.m_View,
+			painter.m_Origin,
+			canvasState.m_SocketPositions[link.m_ToSocket]
+		);
+
+		// Handles scale with the zoom, so the curve is built in screen space from screen endpoints.
+		Bezier curve = MakeLinkCurve(from, to);
+		const f32 handleLength = std::clamp
+		(
+			std::fabs(to.x - from.x) * 0.5f,
+			MIN_LINK_HANDLE_LENGTH * painter.m_Zoom,
+			MAX_LINK_HANDLE_LENGTH * painter.m_Zoom
+		);
+
+		curve.p1 = { .x = from.x + handleLength, .y = from.y };
+		curve.p2 = { .x = to.x - handleLength, .y = to.y };
+
+		return curve;
+	}
+
+	// Strokes one visible link: the outline or shadow first, then the body.
+	static void StrokeLink(
+		const Painter& painter,
+		const CanvasState& canvasState,
+		const Bezier& curve,
+		u32 linkIndex,
+		u32 selectedLink
+	)
+	{
+		const GraphView& graphView = *painter.m_Graph;
+		const LinkRow& link = graphView.m_Links[linkIndex];
+		const SocketType fromType = graphView.m_Sockets[link.m_FromSocket].m_Type;
+		const SocketType toType = graphView.m_Sockets[link.m_ToSocket].m_Type;
+		// The selected link and the one a moved node is about to go into are outlined.
+		const bool isOutlined =
+			selectedLink == linkIndex || canvasState.m_InsertTarget.m_Link == linkIndex;
+		const bool hot = isOutlined || canvasState.m_HoveredLink == linkIndex;
+		const u32 fromNode = canvasState.m_SocketOwnerNodes[link.m_FromSocket];
+		const u32 toNode = canvasState.m_SocketOwnerNodes[link.m_ToSocket];
+		const bool isHighlighted =
+			canvasState.m_IsNodeSelected[fromNode] || canvasState.m_IsNodeSelected[toNode];
+		const u32 alpha = hot || isHighlighted ? 255 : LINK_ALPHA;
+		const f32 linkWidthScale = LinkWidthScale(hot, isHighlighted);
+		const f32 baseWidth = painter.m_IsLowZoomLod
+			? painter.Px(CANVAS_LOD_LINK_WIDTH)
+													 : std::max(LINK_WIDTH * painter.m_Zoom, 1.0f);
+
+		const f32 width = baseWidth * linkWidthScale;
+		const u32 segmentCount = LinkSegmentCount(painter);
+		const u32 fromColor = WithAlpha
+		(
+			hot ? MixColors(SocketColor(fromType), PACKED_WHITE, 0.35f) : SocketColor(fromType),
+			alpha
+		);
+
+		if (isOutlined)
+		{
+			StrokeBezier
+			(
+				painter,
+				curve,
+				ThemeColor(ColorRole::SELECTION),
+				width + painter.Px(SELECTED_LINK_OUTLINE_WIDTH),
+				segmentCount
+			);
+		}
+		else if ((isHighlighted || hot) && !painter.m_IsLowZoomLod)
+		{
+			StrokeBezier(painter, curve, WithAlpha(PACKED_BLACK, 80), width + 3.0f);
+		}
+
+		const u32 toColor = WithAlpha(SocketColor(toType), alpha);
+		StrokeLinkBody(painter, curve, fromColor, fromType != toType ? toColor : fromColor, width);
+	}
+
 	void DrawLinks(const Painter& painter, CanvasState& canvasState)
 	{
 		PROFILE_ZONE("ui.links");
@@ -1858,31 +1988,7 @@ namespace
 				continue;
 			}
 
-			const Vec2 from = WorldToScreen
-			(
-				canvasState.m_View,
-				painter.m_Origin,
-				canvasState.m_SocketPositions[link.m_FromSocket]
-			);
-
-			const Vec2 to = WorldToScreen
-			(
-				canvasState.m_View,
-				painter.m_Origin,
-				canvasState.m_SocketPositions[link.m_ToSocket]
-			);
-
-			// Handles scale with the zoom, so the curve is built in screen space from screen endpoints.
-			Bezier curve = MakeLinkCurve(from, to);
-			const f32 handleLength = std::clamp
-			(
-				std::fabs(to.x - from.x) * 0.5f,
-				MIN_LINK_HANDLE_LENGTH * painter.m_Zoom,
-				MAX_LINK_HANDLE_LENGTH * painter.m_Zoom
-			);
-
-			curve.p1 = { .x = from.x + handleLength, .y = from.y };
-			curve.p2 = { .x = to.x - handleLength, .y = to.y };
+			const Bezier curve = BuildScreenLinkCurve(painter, canvasState, link);
 
 			if (!DoRectsOverlap(BezierBounds(curve), screenRect))
 			{
@@ -1890,55 +1996,7 @@ namespace
 			}
 
 			++visibleLinkCount;
-			const SocketType fromType = graphView.m_Sockets[link.m_FromSocket].m_Type;
-			const SocketType toType = graphView.m_Sockets[link.m_ToSocket].m_Type;
-			// The selected link and the one a moved node is about to go into are outlined.
-			const bool isOutlined =
-				selectedLink == linkIndex || canvasState.m_InsertTarget.m_Link == linkIndex;
-			const bool hot = isOutlined || canvasState.m_HoveredLink == linkIndex;
-			const u32 fromNode = canvasState.m_SocketOwnerNodes[link.m_FromSocket];
-			const u32 toNode = canvasState.m_SocketOwnerNodes[link.m_ToSocket];
-			const bool isHighlighted =
-				canvasState.m_IsNodeSelected[fromNode] || canvasState.m_IsNodeSelected[toNode];
-			const u32 alpha = hot || isHighlighted ? 255 : LINK_ALPHA;
-			const f32 linkWidthScale = LinkWidthScale(hot, isHighlighted);
-			const f32 baseWidth = painter.m_IsLowZoomLod
-				? painter.Px(CANVAS_LOD_LINK_WIDTH)
-				: std::max(LINK_WIDTH * painter.m_Zoom, 1.0f);
-
-			const f32 width = baseWidth * linkWidthScale;
-			const u32 segmentCount = LinkSegmentCount(painter);
-			const u32 fromColor = WithAlpha
-			(
-				hot ? MixColors(SocketColor(fromType), PACKED_WHITE, 0.35f) : SocketColor(fromType),
-				alpha
-			);
-
-			if (isOutlined)
-			{
-				StrokeBezier
-				(
-					painter,
-					curve,
-					ThemeColor(ColorRole::SELECTION),
-					width + painter.Px(SELECTED_LINK_OUTLINE_WIDTH),
-					segmentCount
-				);
-			}
-			else if ((isHighlighted || hot) && !painter.m_IsLowZoomLod)
-			{
-				StrokeBezier(painter, curve, WithAlpha(PACKED_BLACK, 80), width + 3.0f);
-			}
-
-			const u32 toColor = WithAlpha(SocketColor(toType), alpha);
-			StrokeLinkBody
-			(
-				painter,
-				curve,
-				fromColor,
-				fromType != toType ? toColor : fromColor,
-				width
-			);
+			StrokeLink(painter, canvasState, curve, linkIndex, selectedLink);
 		}
 
 		canvasState.m_Stats.m_VisibleLinkCount = visibleLinkCount;
@@ -4135,7 +4193,7 @@ namespace
 		{
 			CORE_ASSERT(canvasState.m_LinkSourceSocket < graphView.m_Sockets.size());
 			painter.m_DraggedLinkType =
-				SocketTypeIdOf(graphView.m_Sockets[canvasState.m_LinkSourceSocket]);
+				SocketTypeIDOf(graphView.m_Sockets[canvasState.m_LinkSourceSocket]);
 
 			const NodeRow& fromNode =
 				graphView.m_Nodes[canvasState.m_SocketOwnerNodes[canvasState.m_LinkSourceSocket]];

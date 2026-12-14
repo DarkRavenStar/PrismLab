@@ -121,7 +121,7 @@ namespace render
 	bool CreateMSDFTextRenderer(
 		Device& device,
 		const char* shaderDirectory,
-		const ui::MsdfAtlas& atlas,
+		const ui::MSDFAtlas& atlas,
 		TextureFormat targetFormat,
 		MSDFTextRenderer& renderer
 	)
@@ -145,7 +145,7 @@ namespace render
 		}
 
 		GraphicsPipelineDesc pipeline;
-		pipeline.m_DebugName = "MsdfText";
+		pipeline.m_DebugName = "MSDFText";
 		pipeline.m_VertexShader = renderer.m_VertexShader;
 		pipeline.m_FragmentShader = renderer.m_FragmentShader;
 		pipeline.m_SlotCount = 1;
@@ -179,7 +179,7 @@ namespace render
 		renderer.m_AtlasTexture = CreateTexture
 		(
 			device,
-			{ .m_DebugName = "MsdfAtlas",
+			{ .m_DebugName = "MSDFAtlas",
 			  .m_Width = atlas.m_Width,
 			  .m_Height = atlas.m_Height,
 			  .m_Format = TextureFormat::RGBA8,
@@ -280,7 +280,7 @@ namespace render
 
 		FlushUploads(device); // the buffers must be on the GPU before the pass reads them
 		RenderPassDesc pass;
-		pass.m_DebugName = "MsdfText";
+		pass.m_DebugName = "MSDFText";
 		pass.m_ColorCount = 1;
 		pass.m_Colors[0].m_Texture = target;
 		pass.m_Colors[0].m_LoadOp = LoadOp::CLEAR;

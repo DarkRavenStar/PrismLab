@@ -15,7 +15,7 @@
 #include <vector>
 
 #include "Render/Device.h"
-#include "UI/MsdfText.h"
+#include "UI/MSDFText.h"
 
 namespace render
 {
@@ -25,7 +25,7 @@ namespace render
 	struct MSDFTextRenderer
 	{
 		Device* m_Device = nullptr;
-		const ui::MsdfAtlas* m_Atlas = nullptr;
+		const ui::MSDFAtlas* m_Atlas = nullptr;
 		ShaderHandle m_VertexShader;
 		ShaderHandle m_FragmentShader;
 		GraphicsPipelineHandle m_Pipeline;
@@ -42,7 +42,7 @@ namespace render
 	(
 		Device& device,
 		const char* shaderDirectory,
-		const ui::MsdfAtlas& atlas,
+		const ui::MSDFAtlas& atlas,
 		TextureFormat targetFormat,
 		MSDFTextRenderer& renderer
 	);

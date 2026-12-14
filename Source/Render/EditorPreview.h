@@ -1,7 +1,7 @@
 // Source/Render/EditorPreview.h
 // Everything the editor's Viewport panel needs from the renderer, in one object: the material preview and its compiled
 // program, and the SDL_Texture the ImGui SDL_Renderer backend draws. It draws on a GPU device and compiles through a shader
-// service that the caller shares with it (CreateEditorPreview: the editor, Source/Editor/EditorGpu.h) or, when nobody gave it
+// service that the caller shares with it (CreateEditorPreview: the editor, Source/Editor/EditorGPU.h) or, when nobody gave it
 // any, on ones of its own that the first update creates.
 // The editor publishes its material document (version, HLSL, parameter block) once per frame; the preview recompiles when the
 // version changes, rewrites only the parameter block when only values changed, renders when something changed, and returns

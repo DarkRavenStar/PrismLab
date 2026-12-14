@@ -25,7 +25,7 @@ namespace
 
 	// Names go to ImGui and to the platform file functions, which both take UTF-8; path::string() would use the Windows
 	// code page and throws on a name that does not fit it.
-	std::string ToUtf8(const std::filesystem::path& path)
+	std::string ToUTF8(const std::filesystem::path& path)
 	{
 		const std::u8string text = path.u8string();
 
@@ -34,7 +34,7 @@ namespace
 
 	std::string LowercaseExtension(const std::filesystem::path& path)
 	{
-		std::string extension = ToUtf8(path.extension());
+		std::string extension = ToUTF8(path.extension());
 		std::transform
 		(
 			extension.begin(),
@@ -355,7 +355,7 @@ namespace editor
 
 			if (std::find(extensions.begin(), extensions.end(), extension) != extensions.end())
 			{
-				names.push_back(ToUtf8(entry.path().filename()));
+				names.push_back(ToUTF8(entry.path().filename()));
 			}
 		}
 
@@ -369,34 +369,8 @@ namespace editor
 		return written > 0 && static_cast<u32>(written) < capacity;
 	}
 
-	void DrawModelViewerPanel(ModelViewerPanel& panel)
+	static bool DrawPicturePane(ModelViewerPanel& panel)
 	{
-		panel.m_IsPictureHeld = false; // set again below while the picture is drawn and held
-
-		if (!ImGui::Begin("Model Viewer"))
-		{
-			panel.m_WantsPicture = false;
-			ImGui::End();
-
-			return;
-		}
-
-		panel.m_WantsPicture = true;
-
-		if (!panel.m_IsScanned)
-		{
-			CopyText(panel.m_ModelFolder, ASSET_PATH_CAPACITY, SDL_getenv("PRISMLAB_MODELS"));
-			CopyText
-			(
-				panel.m_EnvironmentFolder,
-				ASSET_PATH_CAPACITY,
-				SDL_getenv("PRISMLAB_ENVIRONMENTS")
-			);
-
-			RescanAssetFolders(panel);
-		}
-
-		ModelViewerRequest& request = panel.m_Request;
 		// A narrow dock stacks the picture above the scrollable controls.
 		const ImVec2 available = ImGui::GetContentRegionAvail();
 		// Stacked only in a tall, narrow dock; otherwise the picture is at the left, at least as wide as the dock is high.
@@ -448,13 +422,11 @@ namespace editor
 
 		ImGui::EndChild();
 
-		if (!stackControls)
-		{
-			ImGui::SameLine();
-		}
+		return stackControls;
+	}
 
-		ImGui::BeginChild("controls", ImVec2(0.0f, 0.0f)); // the rest of the dock
-		ImGui::PushItemWidth(ui::Scaled(CONTROLS_ITEM_WIDTH));
+	static void DrawFolderInputs(ModelViewerPanel& panel)
+	{
 		bool folderEdited =
 			ImGui::InputText("Model folder", panel.m_ModelFolder, ASSET_PATH_CAPACITY);
 
@@ -488,30 +460,10 @@ namespace editor
 		{
 			RescanAssetFolders(panel);
 		}
+	}
 
-		DrawFileCombo
-		(
-			"Model",
-			"(built-in sphere)",
-			panel.m_ModelFolder,
-			panel.m_ModelFileNames,
-			panel.m_ModelIndex,
-			request.m_ModelPath,
-			"Model to show: the built-in spheres or a file from the model folder. "
-			"A change waits while the Outliner scene has unsaved edits."
-		);
-
-		DrawFileCombo
-		(
-			"Environment",
-			"(procedural sky)",
-			panel.m_EnvironmentFolder,
-			panel.m_EnvironmentFileNames,
-			panel.m_EnvironmentIndex,
-			request.m_EnvironmentPath,
-			"Surroundings that light the model: the procedural sky or a Radiance .hdr file from the environment folder."
-		);
-
+	static void DrawMaterialAndLookControls(ModelViewerPanel& panel, ModelViewerRequest& request)
+	{
 		ImGui::BeginDisabled(!panel.m_HasGraphMaterial);
 		int materialSource = request.m_UsesGraphMaterial && panel.m_HasGraphMaterial ? 1 : 0;
 		ImGui::RadioButton("Model materials", &materialSource, 0);
@@ -562,6 +514,71 @@ namespace editor
 		);
 
 		DrawLightControls(request);
+	}
+
+	void DrawModelViewerPanel(ModelViewerPanel& panel)
+	{
+		panel.m_IsPictureHeld = false; // set again below while the picture is drawn and held
+
+		if (!ImGui::Begin("Model Viewer"))
+		{
+			panel.m_WantsPicture = false;
+			ImGui::End();
+
+			return;
+		}
+
+		panel.m_WantsPicture = true;
+
+		if (!panel.m_IsScanned)
+		{
+			CopyText(panel.m_ModelFolder, ASSET_PATH_CAPACITY, SDL_getenv("PRISMLAB_MODELS"));
+			CopyText
+			(
+				panel.m_EnvironmentFolder,
+				ASSET_PATH_CAPACITY,
+				SDL_getenv("PRISMLAB_ENVIRONMENTS")
+			);
+
+			RescanAssetFolders(panel);
+		}
+
+		ModelViewerRequest& request = panel.m_Request;
+		const bool stackControls = DrawPicturePane(panel);
+
+		if (!stackControls)
+		{
+			ImGui::SameLine();
+		}
+
+		ImGui::BeginChild("controls", ImVec2(0.0f, 0.0f)); // the rest of the dock
+		ImGui::PushItemWidth(ui::Scaled(CONTROLS_ITEM_WIDTH));
+		DrawFolderInputs(panel);
+
+		DrawFileCombo
+		(
+			"Model",
+			"(built-in sphere)",
+			panel.m_ModelFolder,
+			panel.m_ModelFileNames,
+			panel.m_ModelIndex,
+			request.m_ModelPath,
+			"Model to show: the built-in spheres or a file from the model folder. "
+			"A change waits while the Outliner scene has unsaved edits."
+		);
+
+		DrawFileCombo
+		(
+			"Environment",
+			"(procedural sky)",
+			panel.m_EnvironmentFolder,
+			panel.m_EnvironmentFileNames,
+			panel.m_EnvironmentIndex,
+			request.m_EnvironmentPath,
+			"Surroundings that light the model: the procedural sky or a Radiance .hdr file from the environment folder."
+		);
+
+		DrawMaterialAndLookControls(panel, request);
 
 		if (panel.m_ModelFileNames.empty() && panel.m_EnvironmentFileNames.empty())
 		{

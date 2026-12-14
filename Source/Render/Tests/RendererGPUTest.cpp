@@ -1457,7 +1457,7 @@ namespace
 		DestroyDisplayTextures(textures);
 	}
 
-	// The zero-readback path of the editor (ModelViewerGpu.cpp) on a device that adopted the "gpu" renderer's SDL_GPUDevice.
+	// The zero-readback path of the editor (ModelViewerGPU.cpp) on a device that adopted the "gpu" renderer's SDL_GPUDevice.
 	// Has its own hidden window, renderer and device, so it does not depend on the --backend of the run.
 	void CheckZeroReadbackDisplay(const char* shaderDirectory, jobs::JobSystem& jobSystem)
 	{

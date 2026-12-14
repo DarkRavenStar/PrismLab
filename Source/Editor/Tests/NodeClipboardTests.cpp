@@ -32,7 +32,7 @@ namespace
 	constexpr const char* GRAPH_CLIPBOARD_TYPE = "graph nodes";
 	constexpr const char* UNKNOWN_TYPE_NAME = "No Such Node";
 	constexpr f32 TYPED_NUMBER = 0.75f;
-	constexpr ui::ColorRgba TYPED_COLOR =
+	constexpr ui::ColorRGBA TYPED_COLOR =
 	{
 		.r = 0.1f,
 		.g = 0.2f,

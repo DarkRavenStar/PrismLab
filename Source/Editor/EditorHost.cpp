@@ -41,12 +41,12 @@
 #include "Core/Study/TrackingAllocator.h"
 #include "Editor/AppOptions.h"
 #include "Editor/DocumentFile.h"
-#include "Editor/EditorGpu.h"
+#include "Editor/EditorGPU.h"
 #include "Editor/EditorHostSupport.h"
 #include "Editor/FrameSequence.h"
 #include "Editor/MSDFTextHost.h"
 #include "Editor/MaterialXFile.h"
-#include "Editor/ModelViewerGpu.h"
+#include "Editor/ModelViewerGPU.h"
 #include "Editor/RendererChoice.h"
 #include "Editor/Screenshot.h"
 #include "Editor/SelfTest.h"
@@ -386,10 +386,10 @@ namespace
 		editor::MSDFTextHost m_MsdfText;
 		editor::Workspace m_Workspace;
 		// the one GPU device and shader service of the three below, created on first use
-		editor::EditorGpu m_EditorGpu;
+		editor::EditorGPU m_EditorGpu;
 		render::EditorPreview m_EditorPreview; // the material preview of the Viewport
 		editor::StressGPU m_StressGPU; // the stress scene's 3D picture
-		editor::ModelViewerGpu m_ModelViewerGpu; // the Model Viewer panel's picture
+		editor::ModelViewerGPU m_ModelViewerGpu; // the Model Viewer panel's picture
 	};
 
 	// Per-thread scratch memory for the temporaries of one job or one function (Core/MemoryContext.h): one table sized for the
@@ -897,7 +897,7 @@ namespace
 	}
 
 	// Makes the application's UI context current and loads the fonts into it.
-	void LoadUiFonts(EditorApplication& application, const BundledFonts& fonts)
+	void LoadUIFonts(EditorApplication& application, const BundledFonts& fonts)
 	{
 		ui::FontSources sources;
 		sources.m_RegularData = fonts.m_UiData;
@@ -939,7 +939,7 @@ namespace
 	}
 
 	// Crisp canvas text at any zoom: only with SDL's GPU renderer (`--renderer gpu`); other renderers keep the bitmap glyphs.
-	void InitCanvasMsdfText(HostRun& host)
+	void InitCanvasMSDFText(HostRun& host)
 	{
 		CORE_ASSERT_MESSAGE
 		(
@@ -951,14 +951,14 @@ namespace
 		const BundledFonts& fonts = *host.m_Fonts;
 		editor::MSDFTextHost& msdfText = application.m_MsdfText;
 		// The glyph atlases are built on the application's one job system.
-		const editor::MsdfFontBytes msdfFonts[editor::MSDF_FONT_COUNT] =
+		const editor::MSDFFontBytes msdfFonts[editor::MSDF_FONT_COUNT] =
 		{
 			{ .m_Data = fonts.m_UiData, .m_Size = fonts.m_UiSize },
 			{ .m_Data = fonts.m_BoldData, .m_Size = fonts.m_BoldSize },
 			{ .m_Data = fonts.m_MonoData, .m_Size = fonts.m_MonoSize },
 		};
 
-		if (editor::InitMsdfTextHost
+		if (editor::InitMSDFTextHost
 			(
 				msdfText,
 				host.m_Window.m_Renderer,
@@ -967,12 +967,12 @@ namespace
 				host.m_Jobs
 			))
 		{
-			ui::SetMsdfText
+			ui::SetMSDFText
 			(
 				application.m_Ui,
-				editor::MsdfBackend(msdfText, 0),
-				editor::MsdfBackend(msdfText, 1),
-				editor::MsdfBackend(msdfText, 2)
+				editor::MSDFBackend(msdfText, 0),
+				editor::MSDFBackend(msdfText, 1),
+				editor::MSDFBackend(msdfText, 2)
 			);
 
 			CORE_LOG_INFO("canvas text: MSDF on the GPU renderer");
@@ -1033,7 +1033,7 @@ namespace
 	}
 
 	// Where the model viewer keeps its compressed textures.
-	void SetTextureCacheFolder(editor::ModelViewerGpu& modelViewerGpu)
+	void SetTextureCacheFolder(editor::ModelViewerGPU& modelViewerGpu)
 	{
 		if (char* preferencesFolder = SDL_GetPrefPath("PrismLab", "PrismLab"))
 		{
@@ -1156,10 +1156,10 @@ namespace
 		platform::CreateFrameLimiter(loop.m_FrameLimiterState);
 		loop.m_FrameClock = platform::GetSystemFrameClock(loop.m_FrameLimiterState);
 		ConfigureIdleRedraw(host, loop);
-		editor::EditorGpu& editorGpu = application.m_EditorGpu;
+		editor::EditorGPU& editorGpu = application.m_EditorGpu;
 		editorGpu.m_Context = { .m_Jobs = host.m_Jobs, .m_Allocator = host.m_Allocator };
 		// "gpu" renderer: the panels' pictures need no readback
-		editor::AttachEditorGpuRenderer(editorGpu, host.m_Window.m_Renderer);
+		editor::AttachEditorGPURenderer(editorGpu, host.m_Window.m_Renderer);
 		loop.m_LoggedView = application.m_Workspace.m_Canvas.m_View;
 #ifdef _WIN32
 		loop.m_WheelMarkerEvent = editor::InstallWindowsTouchpadHook(loop.m_WheelHold);
@@ -1707,7 +1707,7 @@ namespace
 	{
 		EditorApplication& application = *host.m_Application;
 		editor::Workspace& workspace = application.m_Workspace;
-		editor::ModelViewerGpu& modelViewerGpu = application.m_ModelViewerGpu;
+		editor::ModelViewerGPU& modelViewerGpu = application.m_ModelViewerGpu;
 		editor::ModelViewerPanel& modelViewer = workspace.m_ModelViewerPanel;
 
 		if (!modelViewer.m_WantsPicture)
@@ -1716,7 +1716,7 @@ namespace
 		}
 
 		const u64 renderCountBefore = modelViewerGpu.m_RenderCount;
-		SDL_Texture* modelPicture = editor::UpdateModelViewerGpu
+		SDL_Texture* modelPicture = editor::UpdateModelViewerGPU
 		(
 			modelViewerGpu,
 			application.m_EditorGpu,
@@ -1826,7 +1826,7 @@ namespace
 		input.m_TargetHeight = slot.m_PanelHeight;
 		render::MaterialProgramState programState = render::MaterialProgramState::EMPTY;
 		const std::string* programError = nullptr;
-		SDL_Texture* texture = editor::UpdateEditorPreviewGpu
+		SDL_Texture* texture = editor::UpdateEditorPreviewGPU
 		(
 			application.m_EditorGpu,
 			editorPreview,
@@ -2035,7 +2035,7 @@ namespace
 		editor::PerformanceContext& context
 	)
 	{
-		const editor::EditorGpu& editorGpu = host.m_Application->m_EditorGpu;
+		const editor::EditorGPU& editorGpu = host.m_Application->m_EditorGpu;
 		const render::Capabilities& capabilities = editorGpu.m_Device.m_Capabilities;
 		const char* rendererName = SDL_GetRendererName(host.m_Window.m_Renderer);
 		const bool hasGpuDriver = editorGpu.m_IsReady && capabilities.m_Driver[0] != '\0';
@@ -2157,7 +2157,7 @@ namespace
 			AddRendererStats(sample, preview.m_Stats);
 		}
 
-		const editor::ModelViewerGpu& modelViewer = host.m_Application->m_ModelViewerGpu;
+		const editor::ModelViewerGPU& modelViewer = host.m_Application->m_ModelViewerGpu;
 
 		if (modelViewer.m_RenderCount != loop.m_SeenModelViewerRenderCount)
 		{
@@ -2283,7 +2283,7 @@ namespace
 
 	// Hot device (SEVERE or CRITICAL level, or low headroom): coarser levels of detail on every LOD path (the stress renderer's GPU
 	// and CPU culling, and the model viewer), eased in over a second or two.
-	void ApplyThermalLod(HostRun& host, FrameLoop& loop, u64 nowMicros)
+	void ApplyThermalLOD(HostRun& host, FrameLoop& loop, u64 nowMicros)
 	{
 		const f32 elapsedSeconds = loop.m_LastThermalLodMicros == 0
 			? 0.0f
@@ -2348,7 +2348,7 @@ namespace
 			MARK_UNUSED(platform::PollThermalState(*host.m_Platform, loop.m_ThermalState));
 		}
 
-		ApplyThermalLod(host, loop, nowMicros);
+		ApplyThermalLOD(host, loop, nowMicros);
 		NoteIdleFrame(host, loop, hasInputEvent);
 		// An event ends the idle rest; the 30 frames before it returns also cover animations that follow an event.
 		MARK_UNUSED(platform::EndFrame
@@ -2547,16 +2547,16 @@ namespace
 		const HostArguments& options = host.m_Options;
 		EditorApplication& application = *host.m_Application;
 		editor::Workspace& workspace = application.m_Workspace;
-		editor::EditorGpu& editorGpu = application.m_EditorGpu;
-		editor::DestroyModelViewerGpu(application.m_ModelViewerGpu, editorGpu, loop.m_LoadJobs);
+		editor::EditorGPU& editorGpu = application.m_EditorGpu;
+		editor::DestroyModelViewerGPU(application.m_ModelViewerGpu, editorGpu, loop.m_LoadJobs);
 		editor::DestroyStressGPU(application.m_StressGPU, editorGpu);
 		editor::DestroyStressPanel(workspace.m_StressPanel);
 		render::DestroyEditorPreview(application.m_EditorPreview);
 		// after every panel's GPU state: the shader service, then the device
-		editor::DestroyEditorGpu(editorGpu);
+		editor::DestroyEditorGPU(editorGpu);
 
-		ui::SetMsdfText(application.m_Ui, nullptr, nullptr, nullptr);
-		editor::ShutdownMsdfTextHost(application.m_MsdfText);
+		ui::SetMSDFText(application.m_Ui, nullptr, nullptr, nullptr);
+		editor::ShutdownMSDFTextHost(application.m_MsdfText);
 		ImGui_ImplSDLRenderer3_Shutdown();
 		ImGui_ImplSDL3_Shutdown();
 		ImGui::DestroyContext();
@@ -2639,7 +2639,7 @@ namespace
 		);
 
 		HostArguments& options = host.m_Options;
-		InitCanvasMsdfText(host);
+		InitCanvasMSDFText(host);
 		editor::Workspace& workspace = host.m_Application->m_Workspace;
 		// series names of the plotted statistics, alive until the trace is written
 		reflect::PlotNames plotNames;
@@ -2767,7 +2767,7 @@ namespace
 		const std::unique_ptr<EditorApplication> application =
 			std::make_unique<EditorApplication>();
 
-		LoadUiFonts(*application, fonts);
+		LoadUIFonts(*application, fonts);
 		ApplyHostUIScale(*application, host);
 		host.m_Fonts = &fonts;
 		host.m_Platform = &platformContext;

@@ -220,116 +220,99 @@ namespace
 		return panel.m_Tree.m_StructureVersion == panel.m_Scene.m_Runtime.m_StructureVersion;
 	}
 
-	void DrawRow(editor::OutlinerPanel& panel, const editor::OutlinerTreeLine& line)
+	bool DrawRenamingRow(
+		editor::OutlinerPanel& panel,
+		const editor::OutlinerTreeLine& line,
+		ImGuiTreeNodeFlags flags
+	)
+	{
+		ImGui::SetNextItemStorageID(line.m_OpenStateId);
+		const bool isOpen = ImGui::TreeNodeEx(RENAME_ROW_LABEL, flags, "%s", "");
+		ImGui::SameLine();
+
+		if (panel.m_ShouldFocusRename)
+		{
+			ImGui::SetKeyboardFocusHere();
+			panel.m_ShouldFocusRename = false;
+		}
+
+		const bool isDone = ImGui::InputText
+		(
+			"##name",
+			panel.m_RenameBuffer,
+			sizeof(panel.m_RenameBuffer),
+			ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll
+		);
+
+		if (isDone)
+		{
+			editor::OutlinerCommitRename(panel);
+		}
+		else if (ImGui::IsItemDeactivated())
+		{
+			panel.m_Renaming = {}; // clicked away or Escape: keep the old name
+		}
+
+		ui::ItemTooltip
+		(
+			"New name of the node: Enter keeps it; clicking away or Escape keeps the old name."
+		);
+
+		return isOpen;
+	}
+
+	bool DrawNamedRow(
+		editor::OutlinerPanel& panel,
+		const editor::OutlinerTreeLine& line,
+		NodeHandle node,
+		ImGuiTreeNodeFlags flags
+	)
 	{
 		scene::SceneTables& sceneTables = panel.m_Scene;
 		const u32 row = line.m_Row;
-		const NodeHandle node = scene::HandleAt(sceneTables, row);
-		const bool hasChildren = panel.m_Tree.m_FirstChild[row] != NO_ROW;
-		const f32 indent = ImGui::GetStyle().IndentSpacing * static_cast<f32>(line.m_Depth);
+		const bool isHidden = sceneTables.m_Runtime.m_IsShown[row] == 0;
 
-		if (line.m_Depth > 0) // Indent(0) would mean one default step
+		if (isHidden)
 		{
-			ImGui::Indent(indent);
-		}
-		ImGui::PushID(static_cast<int>(node.m_Index));
-		// The lines are a flat list, so no tree scope is pushed; the open state stays under the id of the node's path.
-		ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_OpenOnArrow |
-			ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_DefaultOpen |
-			ImGuiTreeNodeFlags_NoTreePushOnOpen;
-		flags |= hasChildren ? 0 : ImGuiTreeNodeFlags_Leaf;
-		flags |= sceneTables.m_Runtime.m_IsSelected[row] ? ImGuiTreeNodeFlags_Selected : 0;
-		const bool isRenaming = panel.m_Renaming == node;
-		bool isOpen = false;
-		const ImVec2 rowCursor = ImGui::GetCursorScreenPos();
-		// The visibility checkbox (and the name field) drawn over the row take their own clicks. The item call, not only
-		// the tree node flag, so that IsItemClicked below answers false for a click on the checkbox.
-		ImGui::SetNextItemAllowOverlap();
-
-		if (isRenaming)
-		{
-			ImGui::SetNextItemStorageID(line.m_OpenStateId);
-			isOpen = ImGui::TreeNodeEx(RENAME_ROW_LABEL, flags, "%s", "");
-			ImGui::SameLine();
-
-			if (panel.m_ShouldFocusRename)
-			{
-				ImGui::SetKeyboardFocusHere();
-				panel.m_ShouldFocusRename = false;
-			}
-
-			const bool isDone = ImGui::InputText
-			(
-				"##name",
-				panel.m_RenameBuffer,
-				sizeof(panel.m_RenameBuffer),
-				ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll
-			);
-
-			if (isDone)
-			{
-				editor::OutlinerCommitRename(panel);
-			}
-			else if (ImGui::IsItemDeactivated())
-			{
-				panel.m_Renaming = {}; // clicked away or Escape: keep the old name
-			}
-
-			ui::ItemTooltip
-			(
-				"New name of the node: Enter keeps it; clicking away or Escape keeps the old name."
-			);
-		}
-		else
-		{
-			const bool isHidden = sceneTables.m_Runtime.m_IsShown[row] == 0;
-
-			if (isHidden)
-			{
-				ImGui::PushStyleColor
-				(
-					ImGuiCol_Text,
-					ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled)
-				);
-			}
-
-			ImGui::SetNextItemStorageID(line.m_OpenStateId);
-			isOpen =
-				ImGui::TreeNodeEx(NODE_ROW_LABEL, flags, "%s", sceneTables.m_Names[row].c_str());
-
-			if (isHidden)
-			{
-				ImGui::PopStyleColor();
-			}
-
-			if (ImGui::IsItemClicked(ImGuiMouseButton_Left) && !ImGui::IsItemToggledOpen())
-			{
-				editor::OutlinerSelect(panel, node, ImGui::GetIO().KeyCtrl);
-			}
-
-			if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
-			{
-				editor::OutlinerBeginRename(panel, node);
-			}
-
-			ui::ItemTooltip
-			(
-				"Click selects, Ctrl+click adds or removes, double-click renames. Drag onto a node to make it a child; "
-				"right-click for more."
-			);
+			ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
 		}
 
-		if (hasChildren && isOpen != line.m_IsOpen)
+		ImGui::SetNextItemStorageID(line.m_OpenStateId);
+		const bool isOpen =
+			ImGui::TreeNodeEx(NODE_ROW_LABEL, flags, "%s", sceneTables.m_Names[row].c_str());
+
+		if (isHidden)
 		{
-			panel.m_Tree.m_AreLinesOutOfDate = true; // opened or closed: listed again next frame
+			ImGui::PopStyleColor();
 		}
 
-		// Where the row is on screen: the cursor before the row and the width of the window's content area.
-		panel.m_RowRects.push_back({ .m_Node = node,
-									 .m_MinX = rowCursor.x,
-									 .m_MinY = rowCursor.y,
-									 .m_MaxX = ImGui::GetItemRectMax().x,
-									 .m_MaxY = rowCursor.y + ImGui::GetTextLineHeight() });
+		if (ImGui::IsItemClicked(ImGuiMouseButton_Left) && !ImGui::IsItemToggledOpen())
+		{
+			editor::OutlinerSelect(panel, node, ImGui::GetIO().KeyCtrl);
+		}
+
+		if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
+		{
+			editor::OutlinerBeginRename(panel, node);
+		}
+
+		ui::ItemTooltip
+		(
+			"Click selects, Ctrl+click adds or removes, double-click renames. Drag onto a node to make it a child; "
+			"right-click for more."
+		);
+
+		return isOpen;
+	}
+
+	void DrawRowContextMenu(
+		editor::OutlinerPanel& panel,
+		const editor::OutlinerTreeLine& line,
+		NodeHandle node
+	)
+	{
+		scene::SceneTables& sceneTables = panel.m_Scene;
+		const u32 row = line.m_Row;
 
 		if (IsTreeCurrent(panel) && ImGui::BeginPopupContextItem("##context"))
 		{
@@ -372,6 +355,16 @@ namespace
 
 			ImGui::EndPopup();
 		}
+	}
+
+	void DrawRowDragDrop(
+		editor::OutlinerPanel& panel,
+		const editor::OutlinerTreeLine& line,
+		NodeHandle node
+	)
+	{
+		scene::SceneTables& sceneTables = panel.m_Scene;
+		const u32 row = line.m_Row;
 
 		if (IsTreeCurrent(panel) && ImGui::BeginDragDropSource())
 		{
@@ -392,6 +385,16 @@ namespace
 
 			ImGui::EndDragDropTarget();
 		}
+	}
+
+	void DrawRowVisibilityToggle(
+		editor::OutlinerPanel& panel,
+		const editor::OutlinerTreeLine& line,
+		NodeHandle node
+	)
+	{
+		scene::SceneTables& sceneTables = panel.m_Scene;
+		const u32 row = line.m_Row;
 
 		// The visibility toggle at the right edge of the row.
 		if (IsTreeCurrent(panel))
@@ -418,6 +421,51 @@ namespace
 				"Show or hide this node and everything under it; Outliner Undo takes it back."
 			);
 		}
+	}
+
+	void DrawRow(editor::OutlinerPanel& panel, const editor::OutlinerTreeLine& line)
+	{
+		scene::SceneTables& sceneTables = panel.m_Scene;
+		const u32 row = line.m_Row;
+		const NodeHandle node = scene::HandleAt(sceneTables, row);
+		const bool hasChildren = panel.m_Tree.m_FirstChild[row] != NO_ROW;
+		const f32 indent = ImGui::GetStyle().IndentSpacing * static_cast<f32>(line.m_Depth);
+
+		if (line.m_Depth > 0) // Indent(0) would mean one default step
+		{
+			ImGui::Indent(indent);
+		}
+		ImGui::PushID(static_cast<int>(node.m_Index));
+		// The lines are a flat list, so no tree scope is pushed; the open state stays under the id of the node's path.
+		ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_OpenOnArrow |
+			ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_DefaultOpen |
+			ImGuiTreeNodeFlags_NoTreePushOnOpen;
+		flags |= hasChildren ? 0 : ImGuiTreeNodeFlags_Leaf;
+		flags |= sceneTables.m_Runtime.m_IsSelected[row] ? ImGuiTreeNodeFlags_Selected : 0;
+		const bool isRenaming = panel.m_Renaming == node;
+		const ImVec2 rowCursor = ImGui::GetCursorScreenPos();
+		// The visibility checkbox (and the name field) drawn over the row take their own clicks. The item call, not only
+		// the tree node flag, so that IsItemClicked below answers false for a click on the checkbox.
+		ImGui::SetNextItemAllowOverlap();
+
+		const bool isOpen = isRenaming ? DrawRenamingRow(panel, line, flags)
+									   : DrawNamedRow(panel, line, node, flags);
+
+		if (hasChildren && isOpen != line.m_IsOpen)
+		{
+			panel.m_Tree.m_AreLinesOutOfDate = true; // opened or closed: listed again next frame
+		}
+
+		// Where the row is on screen: the cursor before the row and the width of the window's content area.
+		panel.m_RowRects.push_back({ .m_Node = node,
+									 .m_MinX = rowCursor.x,
+									 .m_MinY = rowCursor.y,
+									 .m_MaxX = ImGui::GetItemRectMax().x,
+									 .m_MaxY = rowCursor.y + ImGui::GetTextLineHeight() });
+
+		DrawRowContextMenu(panel, line, node);
+		DrawRowDragDrop(panel, line, node);
+		DrawRowVisibilityToggle(panel, line, node);
 
 		ImGui::PopID();
 
@@ -497,7 +545,15 @@ namespace
 		}
 	}
 
-	void DrawToolbar(editor::OutlinerPanel& panel)
+	void RecordToolbarButtonCenter(editor::OutlinerPanel& panel, u32 index)
+	{
+		panel.m_ToolbarButtonCenters[index][0] =
+			(ImGui::GetItemRectMin().x + ImGui::GetItemRectMax().x) * 0.5f;
+		panel.m_ToolbarButtonCenters[index][1] =
+			(ImGui::GetItemRectMin().y + ImGui::GetItemRectMax().y) * 0.5f;
+	}
+
+	void DrawHistoryButtons(editor::OutlinerPanel& panel)
 	{
 		ImGui::BeginDisabled(!scene::CanUndo(panel.m_History));
 
@@ -506,10 +562,7 @@ namespace
 			editor::OutlinerUndo(panel);
 		}
 
-		panel.m_ToolbarButtonCenters[0][0] =
-			(ImGui::GetItemRectMin().x + ImGui::GetItemRectMax().x) * 0.5f;
-		panel.m_ToolbarButtonCenters[0][1] =
-			(ImGui::GetItemRectMin().y + ImGui::GetItemRectMax().y) * 0.5f;
+		RecordToolbarButtonCenter(panel, 0);
 		ImGui::EndDisabled();
 		ui::ItemTooltip
 		(
@@ -524,16 +577,16 @@ namespace
 			editor::OutlinerRedo(panel);
 		}
 
-		panel.m_ToolbarButtonCenters[1][0] =
-			(ImGui::GetItemRectMin().x + ImGui::GetItemRectMax().x) * 0.5f;
-		panel.m_ToolbarButtonCenters[1][1] =
-			(ImGui::GetItemRectMin().y + ImGui::GetItemRectMax().y) * 0.5f;
+		RecordToolbarButtonCenter(panel, 1);
 		ImGui::EndDisabled();
 		ui::ItemTooltip
 		(
 			"Apply the undone Outliner edit again (Ctrl+Shift+Z or Ctrl+Y while the Outliner has the focus)."
 		);
+	}
 
+	void DrawAddDeleteButtons(editor::OutlinerPanel& panel)
+	{
 		SameLineIfButtonFits("Add");
 
 		if (ImGui::Button("Add"))
@@ -548,10 +601,7 @@ namespace
 			);
 		}
 
-		panel.m_ToolbarButtonCenters[2][0] =
-			(ImGui::GetItemRectMin().x + ImGui::GetItemRectMax().x) * 0.5f;
-		panel.m_ToolbarButtonCenters[2][1] =
-			(ImGui::GetItemRectMin().y + ImGui::GetItemRectMax().y) * 0.5f;
+		RecordToolbarButtonCenter(panel, 2);
 		ui::ItemTooltip
 		(
 			"Add a node named New node under the first selected node, or at the top level. This clears the Outliner "
@@ -565,15 +615,15 @@ namespace
 			editor::OutlinerDeleteSelection(panel);
 		}
 
-		panel.m_ToolbarButtonCenters[3][0] =
-			(ImGui::GetItemRectMin().x + ImGui::GetItemRectMax().x) * 0.5f;
-		panel.m_ToolbarButtonCenters[3][1] =
-			(ImGui::GetItemRectMin().y + ImGui::GetItemRectMax().y) * 0.5f;
+		RecordToolbarButtonCenter(panel, 3);
 		ui::ItemTooltip
 		(
 			"Delete the selected nodes and everything under them (Del). This clears the Outliner undo history."
 		);
+	}
 
+	void DrawSaveLoadButtons(editor::OutlinerPanel& panel)
+	{
 		SameLineIfButtonFits("Save");
 
 		if (ImGui::Button("Save"))
@@ -619,6 +669,13 @@ namespace
 
 			ui::ItemTooltip("Keep the current scene and do not load.");
 		}
+	}
+
+	void DrawToolbar(editor::OutlinerPanel& panel)
+	{
+		DrawHistoryButtons(panel);
+		DrawAddDeleteButtons(panel);
+		DrawSaveLoadButtons(panel);
 
 		// On a line of its own: the narrow dock would cut it off beside the other buttons.
 		if (panel.m_IsModelChangeWaiting)

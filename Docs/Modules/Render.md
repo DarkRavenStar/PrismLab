@@ -289,7 +289,7 @@ The tolerance for texture fixtures is 6e-3 absolute, because the GPU filters wit
 `render::EditorPreview` is everything the editor's Viewport panel needs.
 It holds the preview scene, the compiled program and the `SDL_Texture` the ImGui SDL_Renderer backend draws.
 It draws on a device and compiles through a shader service that the caller gives it (`CreateEditorPreview`); a preview that was given none creates its own on the first update.
-The editor has one device and one shader service for the material preview, the model viewer and the stress picture ([EditorGpu.h](../../Source/Editor/EditorGpu.h)): they are created when the first of those panels asks, each panel records its own frames on the device, and at exit the panels are destroyed first, then the shader service, then the device.
+The editor has one device and one shader service for the material preview, the model viewer and the stress picture ([EditorGPU.h](../../Source/Editor/EditorGPU.h)): they are created when the first of those panels asks, each panel records its own frames on the device, and at exit the panels are destroyed first, then the shader service, then the device.
 Once per frame the host passes what `editor::MaterialResult` publishes (version, HLSL, parameter block):
 
 ```cpp
@@ -312,7 +312,7 @@ It behaves as follows:
 - A broken text fails and the last good picture stays.
 - Nothing is rendered when nothing changed.
 `SyncMaterial` ([MaterialProgram.h](../../Source/Render/MaterialProgram.h)) is the same logic without the texture, for other hosts.
-The editor reaches it through `editor::UpdateEditorPreviewGpu`, which calls `UpdateEditorPreview`.
+The editor reaches it through `editor::UpdateEditorPreviewGPU`, which calls `UpdateEditorPreview`.
 
 ## Shaders
 

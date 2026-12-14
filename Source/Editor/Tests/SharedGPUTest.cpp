@@ -1,7 +1,7 @@
-// Source/Editor/Tests/SharedGpuTest.cpp
-// The editor's three GPU panels (model viewer, stress picture, material preview) on one EditorGpu, off screen:
+// Source/Editor/Tests/SharedGPUTest.cpp
+// The editor's three GPU panels (model viewer, stress picture, material preview) on one EditorGPU, off screen:
 //   1. updating all three frame by frame creates one GPU device, counted from the renderer's own device log lines;
-//   2. each picture is byte-equal to the one the panel draws when it has an EditorGpu, so a device, to itself;
+//   2. each picture is byte-equal to the one the panel draws when it has an EditorGPU, so a device, to itself;
 //   3. after a failed device creation every panel keeps its fallback and none tries again;
 //   4. the stress picture follows the size it is shown at (a 1280 x 720 area, then a 4K one) once that size settles.
 // No window: the SDL_Renderer that takes the textures is a software renderer on a surface.
@@ -19,8 +19,8 @@
 #include "Core/BasicTypes.h"
 #include "Core/Log.h"
 #include "Editor/Document.h"
-#include "Editor/EditorGpu.h"
-#include "Editor/ModelViewerGpu.h"
+#include "Editor/EditorGPU.h"
+#include "Editor/ModelViewerGPU.h"
 #include "Editor/StressGPU.h"
 #include "Jobs/JobSystem.h"
 
@@ -77,7 +77,7 @@ namespace
 	// The state main.cpp keeps for the three panels.
 	struct Panels
 	{
-		editor::ModelViewerGpu m_ModelViewerGpu;
+		editor::ModelViewerGPU m_ModelViewerGpu;
 		editor::ModelViewerPanel m_ModelViewer;
 		editor::StressGPU m_StressGPU;
 		editor::StressPanel m_Stress;
@@ -108,14 +108,14 @@ namespace
 	// One application frame of the panels named in `panelBits`, in the order main.cpp updates them.
 	void UpdatePanels(
 		Panels& panels,
-		editor::EditorGpu& editorGpu,
+		editor::EditorGPU& editorGpu,
 		const SharedInputs& inputs,
 		u32 panelBits
 	)
 	{
 		if ((panelBits & MODEL_VIEWER_BIT) != 0)
 		{
-			editor::UpdateModelViewerGpu
+			editor::UpdateModelViewerGPU
 			(
 				panels.m_ModelViewerGpu,
 				editorGpu,
@@ -144,7 +144,7 @@ namespace
 			previewInput.m_Hlsl = &inputs.m_Material->m_Hlsl;
 			previewInput.m_Parameters = &inputs.m_Material->m_Parameters;
 			previewInput.m_ParameterPlaces = &inputs.m_Material->m_ParameterPlaces;
-			editor::UpdateEditorPreviewGpu
+			editor::UpdateEditorPreviewGPU
 			(
 				editorGpu,
 				panels.m_Preview,
@@ -169,20 +169,20 @@ namespace
 	}
 
 	// The order of the editor's shutdown: the panels, then the shader service and the device.
-	void DestroyPanels(Panels& panels, editor::EditorGpu& editorGpu)
+	void DestroyPanels(Panels& panels, editor::EditorGPU& editorGpu)
 	{
-		editor::DestroyModelViewerGpu(panels.m_ModelViewerGpu, editorGpu);
+		editor::DestroyModelViewerGPU(panels.m_ModelViewerGpu, editorGpu);
 		editor::DestroyStressGPU(panels.m_StressGPU, editorGpu);
 		editor::DestroyStressPanel(panels.m_Stress);
 		render::DestroyEditorPreview(panels.m_Preview);
-		editor::DestroyEditorGpu(editorGpu);
+		editor::DestroyEditorGPU(editorGpu);
 	}
 
 	// Shows the stress picture in an area of `area` for some frames and checks the picture, its pixels and its texture have
 	// that size.
 	void CheckStressPictureSize(
 		Panels& panels,
-		editor::EditorGpu& editorGpu,
+		editor::EditorGPU& editorGpu,
 		const SharedInputs& inputs,
 		editor::StressPictureSize area,
 		const char* what
@@ -233,7 +233,7 @@ namespace
 	// The stress picture is rendered at the size it is shown at, not stretched from a fixed one.
 	void RunStressResize(const SharedInputs& inputs)
 	{
-		editor::EditorGpu editorGpu;
+		editor::EditorGPU editorGpu;
 		editorGpu.m_Context = { .m_Jobs = inputs.m_Jobs };
 		const std::unique_ptr<Panels> panels = std::make_unique<Panels>();
 		PreparePanels(*panels);
@@ -271,10 +271,10 @@ namespace
 		DestroyPanels(*panels, editorGpu);
 	}
 
-	// Draws the panels of `panelBits` on one EditorGpu until each has its picture, copies the pictures and shuts down.
+	// Draws the panels of `panelBits` on one EditorGPU until each has its picture, copies the pictures and shuts down.
 	void DrawPanels(const SharedInputs& inputs, u32 panelBits, PanelPictures& pictures)
 	{
-		editor::EditorGpu editorGpu;
+		editor::EditorGPU editorGpu;
 		editorGpu.m_Context = { .m_Jobs = inputs.m_Jobs };
 		const std::unique_ptr<Panels> panels = std::make_unique<Panels>();
 		PreparePanels(*panels);
@@ -288,7 +288,7 @@ namespace
 
 		Check(AreDrawn(*panels, panelBits), "every panel drew its picture");
 		Check(g_LoggedDeviceCount == 1u, "the renderer created one device");
-		Check(editorGpu.m_DeviceCreateCount == 1, "EditorGpu counts one device creation");
+		Check(editorGpu.m_DeviceCreateCount == 1, "EditorGPU counts one device creation");
 
 		if ((panelBits & MODEL_VIEWER_BIT) != 0)
 		{
@@ -369,9 +369,9 @@ namespace
 	void RunFailedDevice(const SharedInputs& inputs)
 	{
 		std::printf("after a failed device creation\n");
-		editor::EditorGpu editorGpu;
+		editor::EditorGPU editorGpu;
 		editorGpu.m_Context = { .m_Jobs = inputs.m_Jobs };
-		// the state EnsureEditorGpu leaves when render::CreateDevice returns false
+		// the state EnsureEditorGPU leaves when render::CreateDevice returns false
 		editorGpu.m_HasTriedCreate = true;
 		const std::unique_ptr<Panels> panels = std::make_unique<Panels>();
 		PreparePanels(*panels);
@@ -496,7 +496,7 @@ int main(int argumentCount, char** arguments)
 		return 1;
 	}
 
-	std::printf("three panels on one EditorGpu\n");
+	std::printf("three panels on one EditorGPU\n");
 	PanelPictures shared;
 	DrawPanels(inputs, ALL_PANEL_BITS, shared);
 	PanelPictures alone;

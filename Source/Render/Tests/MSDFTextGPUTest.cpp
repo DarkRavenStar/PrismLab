@@ -21,7 +21,7 @@
 #include "Render/Device.h"
 #include "Render/Renderer.h"
 #include "Render/UI/MSDFTextRenderer.h"
-#include "UI/MsdfText.h"
+#include "UI/MSDFText.h"
 
 using namespace render;
 
@@ -156,7 +156,7 @@ namespace
 	}
 
 	std::vector<ui::TextVertex> LayoutScene(
-		const ui::MsdfAtlas& atlas,
+		const ui::MSDFAtlas& atlas,
 		const Scene& scene,
 		const ui::TextStyle& style
 	)
@@ -179,7 +179,7 @@ namespace
 		return vertices;
 	}
 
-	std::vector<u8> RenderOnCPU(const ui::MsdfAtlas& atlas, const Scene& scene)
+	std::vector<u8> RenderOnCPU(const ui::MSDFAtlas& atlas, const Scene& scene)
 	{
 		const ui::TextStyle style = StyleOf(scene);
 		std::vector<u8> image(static_cast<size_t>(scene.m_Width) * scene.m_Height * 4);
@@ -208,7 +208,7 @@ namespace
 	bool RenderOnGPU(
 		Device& device,
 		MSDFTextRenderer& renderer,
-		const ui::MsdfAtlas& atlas,
+		const ui::MSDFAtlas& atlas,
 		const Scene& scene,
 		std::vector<u8>& pixels
 	)
@@ -319,11 +319,11 @@ int main(int argc, char** argv)
 		return 1;
 	}
 
-	ui::MsdfAtlas atlas;
+	ui::MSDFAtlas atlas;
 	{
 		jobs::JobSystem jobSystem(ATLAS_WORKERS);
 
-		if (!ui::BuildMsdfAtlas
+		if (!ui::BuildMSDFAtlas
 			(
 				fontBytes.data(),
 				fontBytes.size(),

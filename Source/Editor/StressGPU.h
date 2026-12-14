@@ -1,5 +1,5 @@
 // Source/Editor/StressGPU.h
-// The 3D picture of the renderer stress scene: a renderer on the editor's shared GPU device (EditorGpu.h) draws the panel's
+// The 3D picture of the renderer stress scene: a renderer on the editor's shared GPU device (EditorGPU.h) draws the panel's
 // scene (the lattice the Renderer Stress panel culls on the CPU) from the same orbiting camera into an RGBA image, and the
 // image is copied to an SDL_Texture that ImGui draws, either inside the Renderer Stress panel or in the Viewport slot.
 //
@@ -12,8 +12,8 @@
 // hysteresis), so a 4K capture shows a 4K picture instead of a stretched 640 x 360 one. The camera takes the picture's aspect.
 //
 // USAGE (main.cpp, once per frame, after DrawWorkspace): `if (workspace.m_StressPanel.m_WantsPicture)` call UpdateStressGPU with the
-// EditorGpu, the panel, the SDL_Renderer and the StressPictureRequest size, then store the texture (m_Width x m_Height) in the
-// panel (m_TextureId) or in the Viewport slot; DestroyStressGPU at exit, before DestroyEditorGpu.
+// EditorGPU, the panel, the SDL_Renderer and the StressPictureRequest size, then store the texture (m_Width x m_Height) in the
+// panel (m_TextureId) or in the Viewport slot; DestroyStressGPU at exit, before DestroyEditorGPU.
 // The returned texture stays valid until the next UpdateStressGPU call returns, so ImGui draw data recorded with the last
 // frame's texture (DrawWorkspace runs before this) still renders after a resize.
 
@@ -24,7 +24,7 @@
 
 #include "Core/BasicTypes.h"
 #include "Core/Hash.h"
-#include "Editor/EditorGpu.h"
+#include "Editor/EditorGPU.h"
 #include "Editor/StressPanel.h"
 #include "Render/Renderer.h"
 
@@ -107,12 +107,12 @@ namespace editor
 	SDL_Texture* UpdateStressGPU
 	(
 		StressGPU& gpu,
-		EditorGpu& editorGpu,
+		EditorGPU& editorGpu,
 		SDL_Renderer* renderer,
 		StressPanel& panel,
 		StressPictureSize request
 	);
 
 	// `editorGpu` must still hold the device the renderer was made on.
-	void DestroyStressGPU(StressGPU& gpu, EditorGpu& editorGpu);
+	void DestroyStressGPU(StressGPU& gpu, EditorGPU& editorGpu);
 } // namespace editor

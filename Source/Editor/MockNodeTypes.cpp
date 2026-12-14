@@ -12,12 +12,12 @@ namespace
 {
 	using namespace editor;
 
-	using ui::ColorRgba;
+	using ui::ColorRGBA;
 	using ui::NodeCategory;
 	using ui::SocketShape;
 	using ui::SocketType;
 
-	constexpr ColorRgba DEFAULT_SOCKET_COLOR =
+	constexpr ColorRGBA DEFAULT_SOCKET_COLOR =
 	{
 		.r = 0.502f,
 		.g = 0.502f,
@@ -81,7 +81,7 @@ namespace
 
 	SocketDeclaration ColorSocket(
 		const char* name,
-		ColorRgba color = DEFAULT_SOCKET_COLOR,
+		ColorRGBA color = DEFAULT_SOCKET_COLOR,
 		bool varying = false
 	)
 	{
@@ -139,11 +139,9 @@ namespace
 				 .m_HasValue = false };
 	}
 
-	std::vector<NodeType> BuildMockNodeTypes()
+	static void AddInputNodeTypes(std::vector<NodeType>& kinds)
 	{
-		std::vector<NodeType> kinds;
 		const u32 previewFlag = ui::NODE_SHOW_PREVIEW;
-    // Input
 		kinds.push_back({ .m_Name = "Texture Coordinate",
 						  .m_Category = NodeCategory::INPUT,
 						  .m_Description = "UV, object and camera coordinates",
@@ -206,8 +204,11 @@ namespace
 							  .b = 0.227f,
 							  .a = 1.0f,
 						  } });
+	}
 
-    // Texture
+	static void AddTextureNodeTypesA(std::vector<NodeType>& kinds)
+	{
+		const u32 previewFlag = ui::NODE_SHOW_PREVIEW;
 		kinds.push_back({ .m_Name = "Noise Texture",
 						  .m_Category = NodeCategory::TEXTURE,
 						  .m_Description = "Fractal noise",
@@ -247,7 +248,11 @@ namespace
 						      .a = 1.0f,
 						  },
 						  .m_Badge = "GPU" });
+	}
 
+	static void AddTextureNodeTypesB(std::vector<NodeType>& kinds)
+	{
+		const u32 previewFlag = ui::NODE_SHOW_PREVIEW;
 		kinds.push_back({ .m_Name = "Checker Texture",
 						  .m_Category = NodeCategory::TEXTURE,
 						  .m_Description = "Two-colour checker",
@@ -321,8 +326,11 @@ namespace
 						      .a = 1.0f,
 						  },
 						  .m_Badge = "GPU" });
+	}
 
-    // Colour
+	static void AddColorNodeTypes(std::vector<NodeType>& kinds)
+	{
+		const u32 previewFlag = ui::NODE_SHOW_PREVIEW;
 		kinds.push_back({ .m_Name = "Mix Color",
 						  .m_Category = NodeCategory::COLOR,
 						  .m_Description = "Blend two colours",
@@ -405,8 +413,10 @@ namespace
 							  .b = 0.651f,
 							  .a = 1.0f,
 						  } });
+	}
 
-    // Vector
+	static void AddVectorNodeTypes(std::vector<NodeType>& kinds)
+	{
 		kinds.push_back({ .m_Name = "Mapping",
 						  .m_Category = NodeCategory::VECTOR,
 						  .m_Description = "Translate, rotate and scale coordinates",
@@ -483,8 +493,11 @@ namespace
 							  .b = 0.659f,
 							  .a = 1.0f,
 						  } });
+	}
 
-    // Shader
+	static void AddShaderNodeTypesA(std::vector<NodeType>& kinds)
+	{
+		const u32 previewFlag = ui::NODE_SHOW_PREVIEW;
 		kinds.push_back({ .m_Name = "Principled BSDF",
 						  .m_Category = NodeCategory::SHADER,
 						  .m_Description = "Physically based surface",
@@ -549,7 +562,11 @@ namespace
 							  .b = 0.69f,
 							  .a = 1.0f,
 						  } });
+	}
 
+	static void AddShaderNodeTypesB(std::vector<NodeType>& kinds)
+	{
+		const u32 previewFlag = ui::NODE_SHOW_PREVIEW;
 		kinds.push_back({ .m_Name = "Emission",
 						  .m_Category = NodeCategory::SHADER,
 						  .m_Description = "Light-emitting surface",
@@ -591,8 +608,10 @@ namespace
 							  .b = 0.243f,
 							  .a = 1.0f,
 						  } });
+	}
 
-    // Utility
+	static void AddUtilityNodeTypes(std::vector<NodeType>& kinds)
+	{
 		kinds.push_back({ .m_Name = "Math",
 						  .m_Category = NodeCategory::UTILITY,
 						  .m_Description = "Operate on numbers",
@@ -682,8 +701,11 @@ namespace
 							  .b = 0.165f,
 							  .a = 1.0f,
 						  } });
+	}
 
-    // Output
+	static void AddOutputNodeTypes(std::vector<NodeType>& kinds)
+	{
+		const u32 previewFlag = ui::NODE_SHOW_PREVIEW;
 		kinds.push_back({ .m_Name = "Material Output",
 						  .m_Category = NodeCategory::OUTPUT,
 						  .m_Description = "The material result",
@@ -725,6 +747,20 @@ namespace
 							  .b = 0.271f,
 							  .a = 1.0f,
 						  } });
+	}
+
+	std::vector<NodeType> BuildMockNodeTypes()
+	{
+		std::vector<NodeType> kinds;
+		AddInputNodeTypes(kinds);
+		AddTextureNodeTypesA(kinds);
+		AddTextureNodeTypesB(kinds);
+		AddColorNodeTypes(kinds);
+		AddVectorNodeTypes(kinds);
+		AddShaderNodeTypesA(kinds);
+		AddShaderNodeTypesB(kinds);
+		AddUtilityNodeTypes(kinds);
+		AddOutputNodeTypes(kinds);
 
 		return kinds;
 	}

@@ -23,11 +23,11 @@ Weight, outline and shadow are offsets of the same distance, so they cost one ex
 ### Build the atlas
 
 ```cpp
-#include <UI/MsdfText.h>
+#include <UI/MSDFText.h>
 
-ui::MsdfAtlas atlas;
+ui::MSDFAtlas atlas;
 jobs::JobSystem jobSystem(3);                       // the caller's job system; pass nullptr to build on this thread
-bool ok = ui::BuildMsdfAtlas(fontBytes, fontSize, ui::FontSettings{}, &jobSystem, atlas, core::HeapAllocator());
+bool ok = ui::BuildMSDFAtlas(fontBytes, fontSize, ui::FontSettings{}, &jobSystem, atlas, core::HeapAllocator());
 ```
 
 - `FontSettings` (reflected) holds these settings:
@@ -48,18 +48,18 @@ bool ok = ui::BuildMsdfAtlas(fontBytes, fontSize, ui::FontSettings{}, &jobSystem
 #include <UI/MSDFCanvasText.h>
 #include <UI/Theme.h>
 
-ui::MsdfTextBackend backend;
+ui::MSDFTextBackend backend;
 backend.m_Atlas = &atlas;
 backend.m_AtlasTexture = myImTextureId;             // the uploaded atlas
 backend.m_BeginCallback = SwitchToMsdfShader;       // ImDrawCallback: the host binds the MSDF fragment shader
 backend.m_EndCallback = SwitchBackToDefaultShader;
-ui::SetMsdfText(&backend, &backend, &backend);      // the canvas now draws its text through it
+ui::SetMSDFText(&backend, &backend, &backend);      // the canvas now draws its text through it
 
-ui::AddMsdfText(drawList, backend, lineHeight, position, color, "Base Color", nullptr);   // like ImDrawList::AddText
+ui::AddMSDFText(drawList, backend, lineHeight, position, color, "Base Color", nullptr);   // like ImDrawList::AddText
 ```
 
-Fonts live in a `ui::Context` (`ui::SetCurrentContext(&context)` makes it the one the calls without a context argument use; `ui::LoadFonts(context, sources)`, `ui::SetMsdfText(context, ...)` and `CanvasOptions::m_Context` name one explicitly), so two windows or tests can hold different fonts.
-The canvas uses the backend automatically when `ui::Fonts::m_MsdfRegular`, `m_MsdfBold` or `m_MsdfMonospace` is set (`ui::SetMsdfText`).
+Fonts live in a `ui::Context` (`ui::SetCurrentContext(&context)` makes it the one the calls without a context argument use; `ui::LoadFonts(context, sources)`, `ui::SetMSDFText(context, ...)` and `CanvasOptions::m_Context` name one explicitly), so two windows or tests can hold different fonts.
+The canvas uses the backend automatically when `ui::Fonts::m_MsdfRegular`, `m_MsdfBold` or `m_MsdfMonospace` is set (`ui::SetMSDFText`).
 A font without a backend keeps Dear ImGui's bitmap glyphs.
 Sizes are Dear ImGui's: a font size is the height of one line, the number `ImDrawList::AddText` takes.
 
@@ -78,7 +78,7 @@ ui::AppendTextQuads(atlas, "Roughness", 16.0f * zoom, x, baselineY, 0xfff2f2f2u,
 
 `render::MSDFTextRenderer` does this on a `render::Device` (the SDL GPU backend on Direct3D 12 or Vulkan, and the native Vulkan backend).
 It lives in `Source/Render/UI/MSDFTextRenderer.h`.
-`ui::RasterizeTextQuads` draws the same quads on the CPU with the same math as the shader (`ui::ShadeMsdfPixel`), for tests and tools without a GPU.
+`ui::RasterizeTextQuads` draws the same quads on the CPU with the same math as the shader (`ui::ShadeMSDFPixel`), for tests and tools without a GPU.
 
 ### Style
 
@@ -129,7 +129,7 @@ Both give the same atlas for TrueType fonts (test `FreeTypeAndStbGiveTheSameAtla
 - cell sizes are within one texel
 - advances and kerning pair counts are equal
 - the rendered line differs by well under one grey level
-FreeType reads the font through the allocator passed to `BuildMsdfAtlas(..., atlas, allocator)`.
+FreeType reads the font through the allocator passed to `BuildMSDFAtlas(..., atlas, allocator)`.
 Its library object is made with `FT_New_Library` and an `FT_Memory`.
 The callbacks of that `FT_Memory` call `core::AllocateUnsized` / `ReallocateUnsized` / `FreeUnsized`.
 Everything is released before the call returns (test `FreeTypeReadsTheFontThroughThePassedAllocator`).

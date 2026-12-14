@@ -106,7 +106,7 @@ namespace editor
 
 		void SetSocketComponent(u32 socket, u32 component, f32 value) override;
 
-		void SetSocketColor(u32 socket, const ui::ColorRgba& color) override;
+		void SetSocketColor(u32 socket, const ui::ColorRGBA& color) override;
 
 		void ResetSocketsToDefault(std::span<const u32> sockets) override;
 

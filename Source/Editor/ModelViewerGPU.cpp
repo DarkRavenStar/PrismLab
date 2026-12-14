@@ -1,7 +1,7 @@
-// Source/Editor/ModelViewerGpu.cpp
+// Source/Editor/ModelViewerGPU.cpp
 // Viewer created on first use on the shared device; the model and environment are re-uploaded only when the request's choice
 // changes.
-#include "Editor/ModelViewerGpu.h"
+#include "Editor/ModelViewerGPU.h"
 
 #include <algorithm>
 #include <cmath>
@@ -27,11 +27,11 @@ namespace
 		"model: the Outliner has unsaved edits, save or discard them there";
 	constexpr const char* MODEL_LOADING_STATUS = "Loading model...";
 
-	bool CreateModelViewerGpu(ModelViewerGpu& gpu, EditorGpu& editorGpu)
+	bool CreateModelViewerGPU(ModelViewerGPU& gpu, EditorGPU& editorGpu)
 	{
 		gpu.m_HasTriedCreate = true;
 
-		if (!EnsureEditorGpu(editorGpu))
+		if (!EnsureEditorGPU(editorGpu))
 		{
 			CORE_LOG_INFO("model viewer: no GPU device");
 
@@ -63,7 +63,7 @@ namespace
 	}
 
 	// Loads the glTF the request names, or the material grid when the path is empty; false (with panel.m_Status set) on failure.
-	bool LoadModel(ModelViewerGpu& gpu, ModelViewerPanel& panel, OutlinerPanel* outliner)
+	bool LoadModel(ModelViewerGPU& gpu, ModelViewerPanel& panel, OutlinerPanel* outliner)
 	{
 		panel.m_Status.clear();
 		render::ModelAsset model;
@@ -105,7 +105,7 @@ namespace
 	}
 
 	// Starts (or replaces) the background load of the request's model file.
-	void StartModelLoad(ModelViewerGpu& gpu, ModelViewerPanel& panel)
+	void StartModelLoad(ModelViewerGPU& gpu, ModelViewerPanel& panel)
 	{
 		if (gpu.m_ModelLoad == nullptr)
 		{
@@ -128,7 +128,7 @@ namespace
 
 	// Once per frame: advances the load and, when it is ready and still wanted, uploads it on this thread. Never waits.
 	void UpdateBackgroundLoad(
-		ModelViewerGpu& gpu,
+		ModelViewerGPU& gpu,
 		ModelViewerPanel& panel,
 		OutlinerPanel* outliner,
 		jobs::JobSystem& jobSystem
@@ -194,7 +194,7 @@ namespace
 
 	// The environment the request names: a Radiance .hdr file, or the procedural sky when the path is empty. false (with
 	// panel.m_Status set) when the file cannot be read; the previous environment then stays.
-	bool LoadEnvironment(ModelViewerGpu& gpu, ModelViewerPanel& panel)
+	bool LoadEnvironment(ModelViewerGPU& gpu, ModelViewerPanel& panel)
 	{
 		constexpr u32 SKY_CUBE_SIZE = 256;
 		constexpr u32 HDR_CUBE_SIZE = 128;
@@ -251,7 +251,7 @@ namespace
 	}
 
 	// The panel's lights as renderer lights: rebuilt every frame (a handful of records), so an edit takes effect at once.
-	void UpdateLights(ModelViewerGpu& gpu, const ModelViewerRequest& request)
+	void UpdateLights(ModelViewerGPU& gpu, const ModelViewerRequest& request)
 	{
 		constexpr f32 SPOT_INNER_FRACTION = 0.7f; // inner cone as a fraction of the outer cone
 
@@ -331,8 +331,8 @@ namespace
 
 	// Hands the open document's compiled material to the viewer: a recompile for new HLSL, a plain value update for edits.
 	void UpdateGraphMaterial(
-		ModelViewerGpu& gpu,
-		EditorGpu& editorGpu,
+		ModelViewerGPU& gpu,
+		EditorGPU& editorGpu,
 		ModelViewerPanel& panel,
 		const MaterialResult* material
 	)
@@ -404,7 +404,7 @@ namespace editor
 {
 	// Picks and starts this frame's model load, then the background load's progress, the waiting status and the environment.
 	static void UpdateModelAndEnvironment(
-		ModelViewerGpu& gpu,
+		ModelViewerGPU& gpu,
 		ModelViewerPanel& panel,
 		OutlinerPanel* outliner,
 		jobs::JobSystem* loadJobs
@@ -462,7 +462,7 @@ namespace editor
 	}
 
 	// Pushes the Outliner scene's draw matrices and visibility to the viewer when they changed.
-	static void SendSceneTransforms(ModelViewerGpu& gpu, OutlinerPanel* outliner)
+	static void SendSceneTransforms(ModelViewerGPU& gpu, OutlinerPanel* outliner)
 	{
 		if (outliner == nullptr ||
 			outliner->m_TransformVersionSent == outliner->m_Scene.m_Runtime.m_TransformVersion)
@@ -484,7 +484,7 @@ namespace editor
 	}
 
 	// Resizes the viewer to the tracked panel size and drops the picture the resize made stale.
-	static void ResizeViewerToPanel(ModelViewerGpu& gpu)
+	static void ResizeViewerToPanel(ModelViewerGPU& gpu)
 	{
 		// No-op while the size is the same; a failed resize keeps the old size and is tried again next frame.
 		const u32 oldWidth = gpu.m_Viewer.m_Width;
@@ -514,7 +514,7 @@ namespace editor
 	}
 
 	// Advances the orbit and builds this frame's camera.
-	static render::ViewerCamera BuildViewerCamera(ModelViewerGpu& gpu, ModelViewerPanel& panel)
+	static render::ViewerCamera BuildViewerCamera(ModelViewerGPU& gpu, ModelViewerPanel& panel)
 	{
 		const ModelViewerRequest& request = panel.m_Request;
 		const u64 now = SDL_GetTicks();
@@ -539,8 +539,8 @@ namespace editor
 
 	// Renders the viewer into gpu.m_Texture, by wrapping its colour target or by readback and upload.
 	static void RenderViewerPicture(
-		ModelViewerGpu& gpu,
-		EditorGpu& editorGpu,
+		ModelViewerGPU& gpu,
+		EditorGPU& editorGpu,
 		SDL_Renderer* renderer,
 		const render::ViewerCamera& view,
 		bool canZeroReadback
@@ -594,9 +594,9 @@ namespace editor
 		gpu.m_UsesZeroReadback = false;
 	}
 
-	SDL_Texture* UpdateModelViewerGpu(
-		ModelViewerGpu& gpu,
-		EditorGpu& editorGpu,
+	SDL_Texture* UpdateModelViewerGPU(
+		ModelViewerGPU& gpu,
+		EditorGPU& editorGpu,
 		SDL_Renderer* renderer,
 		ModelViewerPanel& panel,
 		const MaterialResult* material,
@@ -616,7 +616,7 @@ namespace editor
 
 		if (!gpu.m_HasTriedCreate)
 		{
-			CreateModelViewerGpu(gpu, editorGpu);
+			CreateModelViewerGPU(gpu, editorGpu);
 
 			if (gpu.m_IsReady && loadJobs != nullptr)
 			{
@@ -662,12 +662,12 @@ namespace editor
 		return gpu.m_Texture;
 	}
 
-	void InvalidateModelViewerPicture(ModelViewerGpu& gpu)
+	void InvalidateModelViewerPicture(ModelViewerGPU& gpu)
 	{
 		gpu.m_HasPicture = false;
 	}
 
-	void DestroyModelViewerGpu(ModelViewerGpu& gpu, EditorGpu& editorGpu, jobs::JobSystem* loadJobs)
+	void DestroyModelViewerGPU(ModelViewerGPU& gpu, EditorGPU& editorGpu, jobs::JobSystem* loadJobs)
 	{
 		MARK_UNUSED(editorGpu); // only asserted: unused without asserts
 
@@ -688,6 +688,6 @@ namespace editor
 			render::DestroyModelViewer(gpu.m_Viewer);
 		}
 
-		gpu = ModelViewerGpu{};
+		gpu = ModelViewerGPU{};
 	}
 } // namespace editor

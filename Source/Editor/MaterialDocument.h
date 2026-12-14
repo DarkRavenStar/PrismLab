@@ -83,7 +83,7 @@ namespace editor
 
 		void SetInputValue(u32 node, const char* input, f32 value);
 
-		void SetInputColor(u32 node, const char* input, const ui::ColorRgba& color);
+		void SetInputColor(u32 node, const char* input, const ui::ColorRGBA& color);
 
 		void ResetHistory();
 
@@ -107,6 +107,12 @@ namespace editor
 		u32 FindInput(u32 node, const char* input) const;
 
 		void BuildThumbnails(const material::IR& ir);
+
+		void FindMissingThumbnailNodes(const material::IR& ir, u32 slotCount);
+
+		void RenderMissingThumbnails(const material::IR& ir);
+
+		void AssignNodeThumbnails(const material::IR& ir, u32 slotCount);
 
 		u32 m_CompiledRevision = 0;
 		MaterialResult m_Result;
