@@ -33,4 +33,11 @@ namespace platform
 	[[nodiscard]] PlatformStatus ReadWholeFile(const char* path, std::vector<u8>& bytes);
 
 	[[nodiscard]] PlatformStatus ReadWholeFile(const char* path, std::string& text);
+
+	// True when the file was read whole (ReadWholeFile returned OK); for callers that only branch on success.
+	template <typename Buffer>
+	[[nodiscard]] bool TryReadWholeFile(const char* path, Buffer& out)
+	{
+		return ReadWholeFile(path, out) == PlatformStatus::OK;
+	}
 } // namespace platform

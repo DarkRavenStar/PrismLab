@@ -52,11 +52,6 @@ namespace
 		}
 	}
 
-	bool ReadWholeFile(const char* path, std::string& text)
-	{
-		return platform::ReadWholeFile(path, text) == platform::PlatformStatus::OK;
-	}
-
 	// The document as a file at `path`, written atomically.
 	bool WriteDocumentFile(
 		const reflect::Registry& registry,
@@ -269,7 +264,7 @@ namespace
 
 		std::string text;
 
-		if (recordType == nullptr || !ReadWholeFile(path, text))
+		if (recordType == nullptr || !platform::TryReadWholeFile(path, text))
 		{
 			return false;
 		}
@@ -1057,7 +1052,7 @@ namespace editor
 
 		std::string text;
 
-		if (!ReadWholeFile(path, text))
+		if (!platform::TryReadWholeFile(path, text))
 		{
 			SetDocumentFileError(error, std::string("cannot read ") + path);
 

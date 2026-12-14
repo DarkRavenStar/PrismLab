@@ -775,11 +775,6 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 		const BufferHandle streams[] = { viewer.m_Vertices, viewer.m_InstanceIndexBuffer };
 		BindVertexBuffers(device, 0, streams, 2);
 	}
-
-	bool ReadTextFile(const std::string& path, std::string& out)
-	{
-		return platform::ReadWholeFile(path.c_str(), out) == platform::PlatformStatus::OK;
-	}
 } // namespace
 
 namespace render
@@ -1691,7 +1686,11 @@ namespace render
 
 		std::string lighting;
 
-		if (!ReadTextFile(viewer.m_ShaderDirectory + "/PBRLighting.hlsli", lighting))
+		if (!platform::TryReadWholeFile
+			(
+				(viewer.m_ShaderDirectory + "/PBRLighting.hlsli").c_str(),
+				lighting
+			))
 		{
 			SetMaterialCompileFailure
 			(

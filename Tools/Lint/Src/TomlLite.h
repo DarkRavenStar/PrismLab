@@ -40,16 +40,8 @@ namespace prismlint
 		const TomlValue* Find(std::string_view key) const;
 
 		TomlValue* Find(std::string_view key);
-
-		bool IsInteger() const
-		{
-			return m_Kind == TomlKind::Integer;
-		}
 	};
 
 	// Parses `text` into `root` (a table). On a syntax error returns false and sets `error` to "line N: what".
 	bool ParseToml(std::string_view text, TomlValue& root, std::string& error);
-
-	// "a string", "an integer", ... for messages.
-	const char* TomlKindName(TomlKind kind);
 } // namespace prismlint

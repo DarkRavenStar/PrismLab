@@ -107,12 +107,6 @@ namespace
 		context.m_Report->m_Warnings.push_back(text);
 	}
 
-	// Reads a whole file; false when it cannot be opened.
-	bool ReadFileBytes(const std::string& path, std::vector<u8>& bytes)
-	{
-		return platform::ReadWholeFile(path.c_str(), bytes) == platform::PlatformStatus::OK;
-	}
-
 	u32 IndexOfImage(const ImportContext& context, const cgltf_image* image)
 	{
 		return image == nullptr ? NO_INDEX : static_cast<u32>(image - context.m_Gltf->images);
@@ -766,7 +760,7 @@ namespace
 		{
 			refusal = " ('" + relative + "') is outside the model's folder and was not read";
 		}
-		else if (ReadFileBytes(context.m_BaseDirectory + normalized, bytes))
+		else if (platform::TryReadWholeFile((context.m_BaseDirectory + normalized).c_str(), bytes))
 		{
 			encoded = bytes.data();
 			encodedSize = bytes.size();
@@ -1870,7 +1864,7 @@ namespace render
 	{
 		std::vector<u8> bytes;
 
-		if (path == nullptr || !ReadFileBytes(path, bytes))
+		if (path == nullptr || !platform::TryReadWholeFile(path, bytes))
 		{
 			report = GltfReport{};
 			report.m_Error = std::string("cannot read ") + (path != nullptr ? path : "(null)");

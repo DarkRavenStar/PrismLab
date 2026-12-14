@@ -207,13 +207,6 @@ float4 prism_texture(uint slot, float2 uv)
 	};
 	static_assert(PART_COUNT <= MAX_MATERIAL_COMPILE_PARTS);
 
-	material::ShaderTarget TargetFor(const Device& device)
-	{
-		return std::strcmp(device.m_Capabilities.m_Driver, "vulkan") == 0
-			? material::ShaderTarget::SPIRV
-			: material::ShaderTarget::DXIL;
-	}
-
 	ShaderHandle MakeShader(
 		Device& device,
 		const std::vector<u8>& blob,
@@ -225,7 +218,7 @@ float4 prism_texture(uint slot, float2 uv)
 		u32 samplerCount
 	)
 	{
-		// The blob is already for this device's backend (TargetFor), so it goes into both slots; CreateShader picks one.
+		// The blob is already for this device's backend (MaterialShaderTarget), so it goes into both slots; CreateShader picks one.
 		return CreateShader
 		(
 			device,
@@ -312,18 +305,14 @@ namespace render
 
 	material::ShaderTarget MaterialShaderTarget(const Device& device)
 	{
-		return TargetFor(device);
+		return std::strcmp(device.m_Capabilities.m_Driver, "vulkan") == 0
+			? material::ShaderTarget::SPIRV
+			: material::ShaderTarget::DXIL;
 	}
 
 	std::string WrapMaterialHLSL(const std::string& materialHlsl)
 	{
 		return std::string(TEXTURE_DECLARATIONS_HLSL) + materialHlsl + MATERIAL_WRAPPER_HLSL;
-	}
-
-	std::string BuildMaterialHLSL(const material::IR& ir)
-	{
-		return std::string(TEXTURE_DECLARATIONS_HLSL) +
-			material::EmitHLSL(ir, { .m_HasSwatchEntry = false }) + MATERIAL_WRAPPER_HLSL;
 	}
 
 	void SubmitMaterial(
@@ -420,7 +409,7 @@ namespace render
 			service,
 			material::ShaderRequester::MATERIAL_PROGRAM,
 			key,
-			TargetFor(device),
+			MaterialShaderTarget(device),
 			hlsl,
 			std::span<const MaterialCompilePart>(PARTS, withDump ? PART_COUNT : PART_DUMP_VERTEX),
 			params,

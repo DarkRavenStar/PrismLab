@@ -684,7 +684,7 @@ def tools_step(require=()):
     output += result.stdout + result.stderr
     code += result.returncode != 0
     ran.append("check.py selftest")
-    for test_file in ("test_android.py", "test_ohos.py"):
+    for test_file in ("test_android.py", "test_ohos.py", "test_window_size.py"):
         result = run_limited([sys.executable, "-I", "-m", "unittest", "discover", "-s", str(ROOT / "Tools"), "-p", test_file], cwd=ROOT)
         output += result.stdout + result.stderr
         code += result.returncode != 0

@@ -72,9 +72,6 @@ namespace render
 	// The shader target for the device's backend (SPIR-V for Vulkan, DXIL otherwise).
 	material::ShaderTarget MaterialShaderTarget(const Device& device);
 
-	// The HLSL text the service compiles: generated material text plus the renderer's wrapper (exposed for tests and tools).
-	std::string BuildMaterialHLSL(const material::IR& ir);
-
 	// Wrap already generated material HLSL exactly as the preview does.
 	std::string WrapMaterialHLSL(const std::string& materialHlsl);
 

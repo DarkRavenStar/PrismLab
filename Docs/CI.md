@@ -89,7 +89,7 @@ Files: [`.vscode/tasks.json`](../.vscode/tasks.json), [`.vscode/settings.json`](
 Manual checklist (each editor):
 
 - [ ] Open the repository folder; the clangd status shows it indexing, no "compile_commands.json not found".
-- [ ] Open `Source/Editor/Theme.cpp`: hover shows a type, go to definition on a `core::` name opens its header, a deliberate typo shows a diagnostic.
+- [ ] Open `Source/UI/Theme.cpp`: hover shows a type, go to definition on a `core::` name opens its header, a deliberate typo shows a diagnostic.
 - [ ] Run Build, Test, Lint, Format check from the task list (VS Code: *Terminal > Run Task*; Zed: `task: spawn`); each ends with exit code 0.
 - [ ] Format current file on a messy copy of a `.cpp` file changes it; on a clean file changes nothing.
 - [ ] `.hlsl` files highlight (Zed installs the `hlsl` extension on first open).

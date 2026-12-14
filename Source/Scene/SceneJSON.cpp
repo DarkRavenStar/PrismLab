@@ -33,12 +33,6 @@ namespace
 			*error = text;
 		}
 	}
-
-	// False on a missing file and on a read error.
-	bool ReadWholeFile(const char* path, std::string& text)
-	{
-		return platform::ReadWholeFile(path, text) == platform::PlatformStatus::OK;
-	}
 } // namespace
 
 namespace scene
@@ -192,7 +186,7 @@ namespace scene
 	{
 		std::string text;
 
-		if (!ReadWholeFile(path, text))
+		if (!platform::TryReadWholeFile(path, text))
 		{
 			SetError(error, std::string("cannot read ") + path);
 

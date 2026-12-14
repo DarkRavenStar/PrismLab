@@ -65,8 +65,6 @@ namespace compress
 		OUTPUT_TOO_LARGE, // the frame is consistent but records more than CompressOptions::m_MaximumOutputBytes
 	};
 
-	const char* StatusName(Status status);
-
 	// `out` is replaced by the frame. An empty input gives a frame with no blocks.
 	[[nodiscard]] Status Compress
 	(

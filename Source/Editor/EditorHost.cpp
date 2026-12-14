@@ -52,7 +52,6 @@
 #include "Editor/SelfTest.h"
 #include "Editor/Settings.h"
 #include "Editor/StressGPU.h"
-#include "Editor/Theme.h"
 #include "Editor/TouchGestures.h"
 #include "Editor/TouchpadWheel.h"
 #include "Editor/UIScale.h"
@@ -800,7 +799,7 @@ namespace
 		// the working directory of an app package is not kept for ImGui's layout file
 		io.IniFilename = nullptr;
 #endif
-		editor::ApplyTheme(ImGui::GetStyle());
+		ui::ApplyStyle(ImGui::GetStyle());
 
 		if (!ImGui_ImplSDL3_InitForSDLRenderer(window.m_Window, window.m_Renderer))
 		{

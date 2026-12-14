@@ -486,29 +486,4 @@ namespace core::simd
 
 #endif // backend
 
-	// ---------------------------------------------------------------------------------------------------------------- helpers
-	// Lane `index` as a float (index 0..3). Use for the occasional horizontal step, not inside an inner loop.
-	inline f32 GetLane(Float4 v, u32 index)
-	{
-		f32 lanes[4];
-		Store(lanes, v);
-
-		return lanes[index];
-	}
-
-	// out[i] = ((c0[i] * s0 + c1[i] * s1) + c2[i] * s2) + c3[i] * s3, with the columns given as vectors: the matrix-times-vector
-	// product of a matrix stored as rows after Transpose4x4. The fixed summation order is the scalar code's order.
-	inline Float4 DotColumns(
-		Float4 c0,
-		Float4 c1,
-		Float4 c2,
-		Float4 c3,
-		Float4 s0,
-		Float4 s1,
-		Float4 s2,
-		Float4 s3
-	)
-	{
-		return Add(Add(Add(Mul(c0, s0), Mul(c1, s1)), Mul(c2, s2)), Mul(c3, s3));
-	}
 } // namespace core::simd

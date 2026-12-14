@@ -45,11 +45,6 @@ namespace
 		const char* m_Sample = "copper";
 	};
 
-	bool ReadFile(const char* path, std::string& text)
-	{
-		return platform::ReadWholeFile(path, text) == platform::PlatformStatus::OK;
-	}
-
 	// Atomic, like the editor's saves: a failed export never leaves half a file where a good one was.
 	bool WriteFile(const char* path, const std::string& text)
 	{
@@ -154,7 +149,7 @@ namespace
 	{
 		std::string text;
 
-		if (!ReadFile(arguments.m_ImportPath, text))
+		if (!platform::TryReadWholeFile(arguments.m_ImportPath, text))
 		{
 			std::fprintf(stderr, "error: cannot read %s\n", arguments.m_ImportPath);
 

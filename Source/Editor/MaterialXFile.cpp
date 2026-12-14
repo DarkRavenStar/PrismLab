@@ -43,11 +43,6 @@ namespace
 		}
 	}
 
-	bool ReadFile(const char* path, std::string& text)
-	{
-		return platform::ReadWholeFile(path, text) == platform::PlatformStatus::OK;
-	}
-
 	bool WriteFile(const char* path, const std::string& text)
 	{
 		return platform::WriteFileAtomically(path, std::string_view(text)) ==
@@ -180,7 +175,7 @@ namespace editor
 	{
 		std::string text;
 
-		if (!ReadFile(path, text))
+		if (!platform::TryReadWholeFile(path, text))
 		{
 			LogToWorkspace(workspace, LogLevel::ERR, "MaterialX import: cannot read %s", path);
 

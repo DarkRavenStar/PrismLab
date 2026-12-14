@@ -44,7 +44,9 @@ namespace core
 		{
 			for (u32 byte = 0; byte < byteCount; ++byte)
 			{
-				++counts[byte][digitOf(items[i], firstByte + byte)];
+				const u32 digit = digitOf(items[i], firstByte + byte);
+
+				++counts[byte][digit];
 			}
 		}
 
@@ -55,7 +57,9 @@ namespace core
 		{
 			std::array<u32, RADIX_DIGIT_COUNT>& digitCounts = counts[byte];
 
-			if (digitCounts[digitOf(from[0], firstByte + byte)] == count)
+			const u32 firstDigit = digitOf(from[0], firstByte + byte);
+
+			if (digitCounts[firstDigit] == count)
 			{
 				continue; // every key has the same digit here: the pass would not move anything
 			}
@@ -71,7 +75,9 @@ namespace core
 
 			for (u32 i = 0; i < count; ++i)
 			{
-				to[digitCounts[digitOf(from[i], firstByte + byte)]++] = from[i];
+				const u32 digit = digitOf(from[i], firstByte + byte);
+
+				to[digitCounts[digit]++] = from[i];
 			}
 
 			T* const sorted = to;

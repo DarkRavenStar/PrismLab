@@ -713,18 +713,4 @@ namespace prismlint
 
 		return false;
 	}
-
-	const char* TomlKindName(TomlKind kind)
-	{
-		switch (kind)
-		{
-		case TomlKind::String: return "a string";
-		case TomlKind::Integer: return "an integer";
-		case TomlKind::Boolean: return "a boolean";
-		case TomlKind::Array: return "an array";
-		case TomlKind::Table: return "a table";
-		}
-
-		return "a value";
-	}
 } // namespace prismlint

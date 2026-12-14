@@ -375,11 +375,6 @@ namespace
 	}
 #endif
 
-	bool ReadFileContents(const fs::path& path, std::string& out)
-	{
-		return platform::ReadWholeFile(path.string().c_str(), out) == platform::PlatformStatus::OK;
-	}
-
 	bool WriteFileContents(const fs::path& path, const void* data, size_t size)
 	{
 		return platform::WriteFileAtomically
@@ -565,14 +560,18 @@ namespace
 			outcome.m_Message = "cannot start " + dxcPath;
 		}
 		else if (processResult.m_ExitCode == 0 && !processResult.m_WasCanceled &&
-				 ReadFileContents(files.m_Output, text))
+				 platform::TryReadWholeFile(files.m_Output.string().c_str(), text))
 		{
 			outcome.m_Blob.assign(text.begin(), text.end());
 			outcome.m_IsOk = true;
 		}
 		else
 		{
-			ReadFileContents(files.m_ErrorLog, outcome.m_Message);
+			// A missing log leaves the message empty; the fallback text below covers that.
+			static_cast<void>
+			(
+				platform::TryReadWholeFile(files.m_ErrorLog.string().c_str(), outcome.m_Message)
+			);
 
 			if (outcome.m_Message.empty())
 			{
@@ -582,7 +581,8 @@ namespace
 
 			std::string consoleText;
 
-			if (ReadFileContents(files.m_ConsoleLog, consoleText) && !consoleText.empty())
+			if (platform::TryReadWholeFile(files.m_ConsoleLog.string().c_str(), consoleText) &&
+				!consoleText.empty())
 			{
 				// what DXC printed (file errors go here, not to -Fe)
 				outcome.m_Message += "\n" + consoleText;
@@ -1159,7 +1159,8 @@ namespace material
 				std::lock_guard<std::mutex> lock(service.m_Mutex);
 				isInMemory = service.m_MemoryCache.Contains(hash);
 			}
-			if (!isInMemory && !diskPath.empty() && ReadFileContents(diskPath, diskBlob))
+			if (!isInMemory && !diskPath.empty() &&
+				platform::TryReadWholeFile(diskPath.string().c_str(), diskBlob))
 			{
 				// A file that is not a valid frame (an old uncompressed cache entry, a damaged file) counts as a miss and is rebuilt.
 				std::vector<u8> plain;

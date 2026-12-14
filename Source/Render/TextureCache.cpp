@@ -11,13 +11,12 @@
 
 #include "TextureKtx2Writer.h"
 
+#include "Core/Hash.h"
 #include "Platform/FileRead.h"
 #include "Platform/FileWrite.h"
 
 namespace
 {
-	constexpr u64 FNV_OFFSET = 14695981039346656037ull;
-	constexpr u64 FNV_PRIME = 1099511628211ull;
 	constexpr u32 HEX_DIGITS = 16;
 	constexpr u32 KEY_BYTES = 8;
 	constexpr char ROLE_ENTRY[] = "PrismLabRole";
@@ -68,19 +67,10 @@ namespace
 		}
 	}
 
-	void HashBytes(u64& hash, const void* data, size_t size)
+	// FNV-1a 64 over the native bytes of `value`, continuing from `hash`.
+	u64 HashValue(u64 hash, u64 value)
 	{
-		const u8* bytes = static_cast<const u8*>(data);
-
-		for (size_t i = 0; i < size; ++i)
-		{
-			hash = (hash ^ bytes[i]) * FNV_PRIME;
-		}
-	}
-
-	void HashValue(u64& hash, u64 value)
-	{
-		HashBytes(hash, &value, sizeof value);
+		return core::Fnv1a64(&value, sizeof value, hash);
 	}
 } // namespace
 
@@ -95,14 +85,14 @@ namespace render
 		CompressionQuality quality
 	)
 	{
-		u64 hash = FNV_OFFSET;
-		HashValue(hash, TEXTURE_CACHE_VERSION);
-		HashValue(hash, width);
-		HashValue(hash, height);
-		HashValue(hash, static_cast<u64>(role));
-		HashValue(hash, static_cast<u64>(format));
-		HashValue(hash, static_cast<u64>(quality));
-		HashBytes(hash, rgba, static_cast<size_t>(width) * height * 4);
+		u64 hash = core::FNV1A_64_OFFSET_BASIS;
+		hash = HashValue(hash, TEXTURE_CACHE_VERSION);
+		hash = HashValue(hash, width);
+		hash = HashValue(hash, height);
+		hash = HashValue(hash, static_cast<u64>(role));
+		hash = HashValue(hash, static_cast<u64>(format));
+		hash = HashValue(hash, static_cast<u64>(quality));
+		hash = core::Fnv1a64(rgba, static_cast<u64>(width) * height * 4, hash);
 
 		return hash;
 	}

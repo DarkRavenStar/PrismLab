@@ -769,25 +769,6 @@ namespace scene
 		return true;
 	}
 
-	bool SetNodeRecord(SceneTables& scene, NodeHandle node, const NodeRecord& record)
-	{
-		const u32 row = RowOfNoFlush(scene.m_Runtime, node);
-
-		if (row == NO_ROW)
-		{
-			return false;
-		}
-
-		scene.m_Names[row] = record.m_Name;
-		scene.m_Locals[row] = record.m_Local;
-		scene.m_IsVisible[row] = record.m_IsVisible ? 1 : 0;
-		scene.m_ModelInstances[row] = record.m_ModelInstance;
-		scene.m_SourceNodes[row] = record.m_SourceNode;
-		Touch(scene, row);
-
-		return true;
-	}
-
 	bool SetName(SceneTables& scene, NodeHandle node, std::string name)
 	{
 		const u32 row = RowOfNoFlush(scene.m_Runtime, node);

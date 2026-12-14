@@ -6,7 +6,7 @@
 //   core::Array<u8> bytes(allocator);
 //   reflect::WriteBinary(bytes, &scene, *reflect::TypeOf<Scene>(registry), { .m_DocumentVersion = 3 }, scratch);
 //   reflect::BinaryReadResult result = reflect::ReadBinary(core::AsSpan(bytes), &scene, *type, scratch);
-//   if (result.m_Status != reflect::BinaryStatus::OK) { log(reflect::GetBinaryStatusName(result.m_Status), result.m_Offset); }
+//   if (result.m_Status != reflect::BinaryStatus::OK) { log(static_cast<int>(result.m_Status), result.m_Offset); }
 //
 // Format (little-endian, details in Source/Reflect/README.md): a 32-byte header, a schema block describing every struct
 // and enum in the file once, then the values packed in schema order with no per-value tags.
@@ -46,8 +46,6 @@ namespace reflect
 		UNKNOWN_ENUM_VALUE, // the stored enum value's name no longer exists
 		NESTING_TOO_DEEP,
 	};
-
-	const char* GetBinaryStatusName(BinaryStatus status);
 
 	struct BinaryHeader
 	{
