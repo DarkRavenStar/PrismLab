@@ -42,7 +42,7 @@ if(PRISMLAB_BUILD_APPS)
     add_library(
         prismlab_render_gpu STATIC
         Device.cpp ShaderBlobs.cpp Renderer.cpp MaterialPreview.cpp MaterialCompile.cpp MaterialProgram.cpp EditorPreview.cpp UI/SdlTextureUpload.cpp FrameGraph/FrameGraphExecutor.cpp GpuCuller.cpp ModelViewer.cpp ParticleSystem.cpp UI/MsdfTextRenderer.cpp TextureUpload.cpp BufferGrowth.cpp EnvironmentLighting.cpp RendererEnvironment.cpp
-        Vulkan/VulkanLoader.cpp Vulkan/VulkanDevice.cpp Vulkan/VulkanCommands.cpp Vulkan/VulkanMemory.cpp
+        Vulkan/VulkanLoader.cpp Vulkan/VulkanPipelineCacheFile.cpp Vulkan/VulkanDevice.cpp Vulkan/VulkanCommands.cpp Vulkan/VulkanMemory.cpp
     )
     add_library(prismlab::render_gpu ALIAS prismlab_render_gpu)
     target_link_libraries(prismlab_render_gpu PUBLIC prismlab::render_core prismlab::render_import prismlab::material engine::ui_text ${PRISMLAB_SDL_TARGET})

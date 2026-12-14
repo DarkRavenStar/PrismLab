@@ -402,41 +402,14 @@ namespace
 
 namespace editor
 {
-	SDL_Texture* UpdateModelViewerGpu(
+	// Picks and starts this frame's model load, then the background load's progress, the waiting status and the environment.
+	static void UpdateModelAndEnvironment(
 		ModelViewerGpu& gpu,
-		EditorGpu& editorGpu,
-		SDL_Renderer* renderer,
 		ModelViewerPanel& panel,
-		const MaterialResult* material,
 		OutlinerPanel* outliner,
 		jobs::JobSystem* loadJobs
 	)
 	{
-		// Once per call, before the viewer is created, so that it starts at the panel's size.
-		render::UpdatePanelRenderSize
-		(
-			gpu.m_SizeTracker,
-			panel.m_PanelWidth,
-			panel.m_PanelHeight,
-			MODEL_VIEWER_PICTURE_SIZE,
-			MODEL_VIEWER_PICTURE_SIZE
-		);
-
-		if (!gpu.m_HasTriedCreate)
-		{
-			CreateModelViewerGpu(gpu, editorGpu);
-
-			if (gpu.m_IsReady && loadJobs != nullptr)
-			{
-				gpu.m_Viewer.m_TextureCacheDirectory = gpu.m_TextureCacheDirectory;
-			}
-		}
-
-		if (!gpu.m_IsReady)
-		{
-			return gpu.m_Texture;
-		}
-
 		const ModelViewerRequest& request = panel.m_Request;
 		const bool isLoadDue = !gpu.m_IsLoaded || gpu.m_LoadedModelPath != request.m_ModelPath;
 		// A model file loads in the background; the built-in grid is cheap and is made here.
@@ -486,27 +459,33 @@ namespace editor
 		}
 
 		gpu.m_IsLoaded = true;
+	}
 
-		if (outliner != nullptr &&
-			outliner->m_TransformVersionSent != outliner->m_Scene.m_Runtime.m_TransformVersion)
+	// Pushes the Outliner scene's draw matrices and visibility to the viewer when they changed.
+	static void SendSceneTransforms(ModelViewerGpu& gpu, OutlinerPanel* outliner)
+	{
+		if (outliner == nullptr ||
+			outliner->m_TransformVersionSent == outliner->m_Scene.m_Runtime.m_TransformVersion)
 		{
-			// The scene (UpdateOutliner ran this frame) is the source of the draw matrices and visibility.
-			scene::ExportInstanceWorlds
-			(
-				outliner->m_Scene,
-				outliner->m_ModelInstanceCount,
-				gpu.m_SceneWorlds,
-				gpu.m_SceneShown
-			);
-
-			render::ViewerSetInstanceTransforms(gpu.m_Viewer, gpu.m_SceneWorlds, gpu.m_SceneShown);
-			outliner->m_TransformVersionSent = outliner->m_Scene.m_Runtime.m_TransformVersion;
+			return;
 		}
 
-		// The window renderer can draw the viewer's colour target itself (same SDL_GPUDevice): no readback, no upload.
-		SDL_GPUDevice* const rendererDevice = render::GetSdlRendererGpuDevice(renderer);
-		const bool canZeroReadback = rendererDevice != nullptr &&
-			render::GetNativeSdlGpuDevice(editorGpu.m_Device) == rendererDevice;
+		// The scene (UpdateOutliner ran this frame) is the source of the draw matrices and visibility.
+		scene::ExportInstanceWorlds
+		(
+			outliner->m_Scene,
+			outliner->m_ModelInstanceCount,
+			gpu.m_SceneWorlds,
+			gpu.m_SceneShown
+		);
+
+		render::ViewerSetInstanceTransforms(gpu.m_Viewer, gpu.m_SceneWorlds, gpu.m_SceneShown);
+		outliner->m_TransformVersionSent = outliner->m_Scene.m_Runtime.m_TransformVersion;
+	}
+
+	// Resizes the viewer to the tracked panel size and drops the picture the resize made stale.
+	static void ResizeViewerToPanel(ModelViewerGpu& gpu)
+	{
 		// No-op while the size is the same; a failed resize keeps the old size and is tried again next frame.
 		const u32 oldWidth = gpu.m_Viewer.m_Width;
 		const u32 oldHeight = gpu.m_Viewer.m_Height;
@@ -532,9 +511,12 @@ namespace editor
 		{
 			gpu.m_HasPicture = false;
 		}
+	}
 
-		UpdateLights(gpu, request);
-		UpdateGraphMaterial(gpu, editorGpu, panel, material);
+	// Advances the orbit and builds this frame's camera.
+	static render::ViewerCamera BuildViewerCamera(ModelViewerGpu& gpu, ModelViewerPanel& panel)
+	{
+		const ModelViewerRequest& request = panel.m_Request;
 		const u64 now = SDL_GetTicks();
 		const f32 seconds =
 			gpu.m_LastTicks == 0 ? 0.0f : static_cast<f32>(now - gpu.m_LastTicks) * 0.001f;
@@ -551,15 +533,19 @@ namespace editor
 		view.m_DistanceScale = panel.m_Orbit.m_DistanceScale;
 		view.m_Exposure = request.m_Exposure;
 		view.m_EnvironmentRotation = request.m_EnvironmentRotation * DEGREES_TO_RADIANS;
-		// A compile that finished since the last frame swaps the pipelines here, so that the hash sees it.
-		render::ViewerPollGraphMaterial(gpu.m_Viewer);
-		const u64 pictureHash = render::HashViewerPicture(gpu.m_Viewer, view);
 
-		if (gpu.m_HasPicture && gpu.m_PictureHash == pictureHash)
-		{
-			return gpu.m_Texture; // the same picture again: no render, readback or upload
-		}
+		return view;
+	}
 
+	// Renders the viewer into gpu.m_Texture, by wrapping its colour target or by readback and upload.
+	static void RenderViewerPicture(
+		ModelViewerGpu& gpu,
+		EditorGpu& editorGpu,
+		SDL_Renderer* renderer,
+		const render::ViewerCamera& view,
+		bool canZeroReadback
+	)
+	{
 		// A failed render, wrap or upload leaves m_HasPicture false: the next frame tries again.
 		if (canZeroReadback)
 		{
@@ -584,28 +570,86 @@ namespace editor
 
 			// Whatever m_Texture holds now is a wrapper (or nothing), also after a failed render that kept the old one.
 			gpu.m_UsesZeroReadback = true;
+
+			return;
 		}
-		else
+
+		if (gpu.m_UsesZeroReadback && gpu.m_Texture != nullptr)
 		{
-			if (gpu.m_UsesZeroReadback && gpu.m_Texture != nullptr)
-			{
-				// a wrapper: the readback path needs a texture of its own to upload into
-				SDL_DestroyTexture(gpu.m_Texture);
-				gpu.m_Texture = nullptr;
-			}
-
-			gpu.m_HasPicture = render::ViewerRender(gpu.m_Viewer, view, &gpu.m_Pixels) &&
-				render::UploadRgbaToSdlTexture
-				(
-								   renderer,
-								   gpu.m_Texture,
-								   gpu.m_Pixels.data(),
-								   gpu.m_Viewer.m_Width,
-								   gpu.m_Viewer.m_Height
-				);
-
-			gpu.m_UsesZeroReadback = false;
+			// a wrapper: the readback path needs a texture of its own to upload into
+			SDL_DestroyTexture(gpu.m_Texture);
+			gpu.m_Texture = nullptr;
 		}
+
+		gpu.m_HasPicture = render::ViewerRender(gpu.m_Viewer, view, &gpu.m_Pixels) &&
+			render::UploadRgbaToSdlTexture
+			(
+							   renderer,
+							   gpu.m_Texture,
+							   gpu.m_Pixels.data(),
+							   gpu.m_Viewer.m_Width,
+							   gpu.m_Viewer.m_Height
+			);
+
+		gpu.m_UsesZeroReadback = false;
+	}
+
+	SDL_Texture* UpdateModelViewerGpu(
+		ModelViewerGpu& gpu,
+		EditorGpu& editorGpu,
+		SDL_Renderer* renderer,
+		ModelViewerPanel& panel,
+		const MaterialResult* material,
+		OutlinerPanel* outliner,
+		jobs::JobSystem* loadJobs
+	)
+	{
+		// Once per call, before the viewer is created, so that it starts at the panel's size.
+		render::UpdatePanelRenderSize
+		(
+			gpu.m_SizeTracker,
+			panel.m_PanelWidth,
+			panel.m_PanelHeight,
+			MODEL_VIEWER_PICTURE_SIZE,
+			MODEL_VIEWER_PICTURE_SIZE
+		);
+
+		if (!gpu.m_HasTriedCreate)
+		{
+			CreateModelViewerGpu(gpu, editorGpu);
+
+			if (gpu.m_IsReady && loadJobs != nullptr)
+			{
+				gpu.m_Viewer.m_TextureCacheDirectory = gpu.m_TextureCacheDirectory;
+			}
+		}
+
+		if (!gpu.m_IsReady)
+		{
+			return gpu.m_Texture;
+		}
+
+		UpdateModelAndEnvironment(gpu, panel, outliner, loadJobs);
+		SendSceneTransforms(gpu, outliner);
+
+		// The window renderer can draw the viewer's colour target itself (same SDL_GPUDevice): no readback, no upload.
+		SDL_GPUDevice* const rendererDevice = render::GetSdlRendererGpuDevice(renderer);
+		const bool canZeroReadback = rendererDevice != nullptr &&
+			render::GetNativeSdlGpuDevice(editorGpu.m_Device) == rendererDevice;
+		ResizeViewerToPanel(gpu);
+		UpdateLights(gpu, panel.m_Request);
+		UpdateGraphMaterial(gpu, editorGpu, panel, material);
+		const render::ViewerCamera view = BuildViewerCamera(gpu, panel);
+		// A compile that finished since the last frame swaps the pipelines here, so that the hash sees it.
+		render::ViewerPollGraphMaterial(gpu.m_Viewer);
+		const u64 pictureHash = render::HashViewerPicture(gpu.m_Viewer, view);
+
+		if (gpu.m_HasPicture && gpu.m_PictureHash == pictureHash)
+		{
+			return gpu.m_Texture; // the same picture again: no render, readback or upload
+		}
+
+		RenderViewerPicture(gpu, editorGpu, renderer, view, canZeroReadback);
 
 		if (gpu.m_HasPicture)
 		{

@@ -37,6 +37,12 @@
             "cacheVariables": { "CMAKE_C_COMPILER": "cl", "CMAKE_CXX_COMPILER": "cl" }
         },
         {
+            "name": "msvc-unity",
+            "displayName": "Windows MSVC unity build (CMAKE_UNITY_BUILD) for fast cold builds; the default msvc preset stays non-unity so include hygiene and ODR keep being tested",
+            "inherits": "msvc",
+            "cacheVariables": { "CMAKE_UNITY_BUILD": "ON" }
+        },
+        {
             "name": "clang-cl",
             "displayName": "Windows clang-cl; run through Tools/vsdev.cmd",
             "inherits": "multi-config",
@@ -141,6 +147,8 @@
         { "name": "window", "configurePreset": "window" },
         { "name": "msvc", "configurePreset": "msvc", "configuration": "Debug" },
         { "name": "msvc-release", "configurePreset": "msvc", "configuration": "Release" },
+        { "name": "msvc-unity", "configurePreset": "msvc-unity", "configuration": "Debug" },
+        { "name": "msvc-unity-release", "configurePreset": "msvc-unity", "configuration": "Release" },
         { "name": "clang-cl", "configurePreset": "clang-cl", "configuration": "Debug" },
         { "name": "clang", "configurePreset": "clang", "configuration": "Debug" },
         { "name": "zig", "configurePreset": "zig" },
@@ -158,6 +166,7 @@
         { "name": "window", "configurePreset": "window", "output": { "outputOnFailure": true } },
         { "name": "msvc", "configurePreset": "msvc", "configuration": "Debug", "output": { "outputOnFailure": true } },
         { "name": "msvc-release", "configurePreset": "msvc", "configuration": "Release", "output": { "outputOnFailure": true } },
+        { "name": "msvc-unity-release", "configurePreset": "msvc-unity", "configuration": "Release", "output": { "outputOnFailure": true } },
         { "name": "clang-cl", "configurePreset": "clang-cl", "configuration": "Debug", "output": { "outputOnFailure": true } },
         { "name": "clang", "configurePreset": "clang", "configuration": "Debug", "output": { "outputOnFailure": true } },
         { "name": "zig", "configurePreset": "zig", "output": { "outputOnFailure": true } },

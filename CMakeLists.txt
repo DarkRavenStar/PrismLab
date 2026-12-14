@@ -81,6 +81,16 @@ endif()
 
 add_subdirectory(Source)
 
+# Precompiled headers for the two largest UI-facing targets: the standard headers nearly every file includes, and Dear ImGui's header.
+# Presets that build with GCC or clang (WSL) set CMAKE_DISABLE_PRECOMPILE_HEADERS, which turns these off. The default msvc presets
+# are not unity builds, so every file still has to include what it uses.
+foreach(pchTarget engine_ui prismlab_editor_lib)
+    if(TARGET ${pchTarget})
+        target_precompile_headers(${pchTarget} PRIVATE
+            <algorithm> <cstdint> <string> <string_view> <vector> <imgui.h>)
+    endif()
+endforeach()
+
 if(PRISMLAB_BUILD_TESTS)
     add_subdirectory(Tests)
     add_subdirectory(Docs/Style)  # compiles and runs the coding standard examples

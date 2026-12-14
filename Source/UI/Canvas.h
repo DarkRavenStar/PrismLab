@@ -29,6 +29,15 @@ namespace ui
 	inline constexpr f32 SOCKET_HIT_RADIUS = 11.0f;
 	inline constexpr f32 FRAME_HEADER_HEIGHT = 28.0f;
 	inline constexpr f32 GRID_SPACING = 24.0f;
+	// Level of detail: below this many screen pixels per world unit the canvas draws each card as a coloured block with a title
+	// bar (no shadow, sockets, labels, values or preview) and each link as a few-segment line. Hit tests and selection read the
+	// layouts, not the drawing, so they are unchanged.
+	inline constexpr f32 CANVAS_LOD_LOW_ZOOM = 0.35f;
+	inline constexpr u32 CANVAS_LOD_LINK_SEGMENTS = 6; // Bezier segments of a link at low zoom
+	// pixels at UI scale 1: slightly thicker so the topology reads
+	inline constexpr f32 CANVAS_LOD_LINK_WIDTH = 1.8f;
+	// text and pins smaller than this on screen are not drawn
+	inline constexpr f32 CANVAS_LOD_MIN_READABLE_PIXELS = 4.0f;
 	inline constexpr f32 FIT_MARGIN = 48.0f; // pixels kept free around the graph by FitView
 	// A move, box select or link drag pans the view while the cursor is near an edge of the canvas, or beyond it. Beyond
 	// the edge it pans at once. Inside the zone it pans once the cursor has stayed there for EDGE_PAN_DELAY_SECONDS, so
@@ -65,6 +74,8 @@ namespace ui
 		bool m_ShowGrid = true;
 		bool m_ShowMinimap = true;
 		bool m_ShowOverlays = true; // zoom buttons and the status line
+		// simplified cards and links below CANVAS_LOD_LOW_ZOOM (tests turn it off to compare)
+		bool m_IsLowZoomLodEnabled = true;
 		const char* m_EmptyHint = "Double-click or press Shift+A to add a node";
 	};
 

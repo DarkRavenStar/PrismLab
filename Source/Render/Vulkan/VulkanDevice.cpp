@@ -13,6 +13,8 @@
 
 #include "../FrameDataRing.h"
 #include "VulkanMemory.h"
+#include "VulkanPipelineCacheFile.h"
+#include "VulkanTilePolicy.h"
 #include "offsetAllocator.hpp"
 
 #include "Core/Log.h"
@@ -188,20 +190,6 @@ namespace render
 				vkGetPhysicalDeviceFormatProperties(physicalDevice, format, &properties);
 
 				return (properties.optimalTilingFeatures & wanted) == wanted;
-			}
-
-			bool HasLazyMemory(const VkPhysicalDeviceMemoryProperties& memory)
-			{
-				for (u32 i = 0; i < memory.memoryTypeCount; ++i)
-				{
-					if ((memory.memoryTypes[i].propertyFlags &
-						 VK_MEMORY_PROPERTY_LAZILY_ALLOCATED_BIT) != 0)
-					{
-						return true;
-					}
-				}
-
-				return false;
 			}
 
 			// A pool for `maxSets` resource sets of the compat layouts.
@@ -817,59 +805,20 @@ namespace render
 				return sampler;
 			}
 
-			std::string PipelineCachePath()
-			{
-				char* folder = SDL_GetPrefPath("PrismLab", "PrismLab");
-
-				if (folder == nullptr)
-				{
-					return {};
-				}
-
-				std::string path = std::string(folder) + "vulkan_pipeline_cache.bin";
-				SDL_free(folder);
-
-				return path;
-			}
-
-			// Loads the cache file when its header matches this device (vendor, device, pipeline cache UUID); anything else starts empty.
+			// Loads the cache file when it is intact and this device's (VulkanPipelineCacheFile.h); anything else starts empty.
 			void CreatePipelineCache(VulkanDevice& vk, bool isEnabled)
 			{
 				std::vector<u8> data;
 
 				if (isEnabled)
 				{
-					vk.m_PipelineCachePath = PipelineCachePath();
-					size_t size = 0;
-					void* file = vk.m_PipelineCachePath.empty()
-						? nullptr
-						: SDL_LoadFile(vk.m_PipelineCachePath.c_str(), &size);
+					vk.m_PipelineCachePath =
+						MakePipelineCachePath(vk.m_PipelineCacheDirectory.c_str());
 
-					if (file != nullptr && size >= sizeof(VkPipelineCacheHeaderVersionOne))
-					{
-						VkPipelineCacheHeaderVersionOne header = {};
-						std::memcpy(&header, file, sizeof header);
-
-						if (header.vendorID == vk.m_Properties.vendorID &&
-							header.deviceID == vk.m_Properties.deviceID &&
-							std::memcmp
-							(
-								header.pipelineCacheUUID,
-								vk.m_Properties.pipelineCacheUUID,
-								VK_UUID_SIZE
-							) == 0)
-						{
-							data.assign
-							(
-								static_cast<const u8*>(file),
-								static_cast<const u8*>(file) + size
-							);
-						}
-					}
-
-					SDL_free(file);
+					data = LoadPipelineCacheBlob(vk.m_PipelineCachePath, vk.m_Properties);
 				}
 
+				vk.m_PipelineCacheLoadedBytes = data.size();
 				const VkPipelineCacheCreateInfo info =
 				{
 					.sType = VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO,
@@ -886,6 +835,7 @@ namespace render
 					) != VK_SUCCESS)
 				{
 					vk.m_PipelineCache = VK_NULL_HANDLE;
+					vk.m_PipelineCacheLoadedBytes = 0;
 				}
 			}
 
@@ -910,16 +860,14 @@ namespace render
 				if (vkGetPipelineCacheData(vk.m_Device, vk.m_PipelineCache, &size, data.data()) ==
 					VK_SUCCESS)
 				{
-					// Atomic: a cut file would still pass the header check at the next start and reach the driver.
 					data.resize(size);
-					const platform::PlatformStatus saved = platform::WriteFileAtomically
-					(
-						vk.m_PipelineCachePath.c_str(),
-						data,
-						platform::FailedReplaceOp::REMOVE_TEMPORARY
-					);
 
-					if (saved != platform::PlatformStatus::OK)
+					// Atomic (tmp + rename) with a hash footer: a cut file never reaches the driver at the next start.
+					if (SavePipelineCacheBlob(vk.m_PipelineCachePath, data))
+					{
+						vk.m_PipelineCacheSavedBytes = data.size();
+					}
+					else
 					{
 						CORE_LOG_ERROR("render: the pipeline cache could not be saved");
 					}
@@ -1499,7 +1447,7 @@ namespace render
 					probed |= DEVICE_TIER_LOCAL_READ;
 				}
 
-				if (HasLazyMemory(vk.m_MemoryProperties))
+				if (HasLazilyAllocatedMemory(vk.m_MemoryProperties))
 				{
 					probed |= DEVICE_TIER_TRANSIENT;
 				}
@@ -1817,7 +1765,7 @@ namespace render
 			}
 
 			// The timestamp query pool (its result is not checked, as before), samplers, pipeline cache and resource tables.
-			void CreateDeviceResources(VulkanDevice& vk, u32 tiers)
+			void CreateDeviceResources(VulkanDevice& vk, u32 tiers, const char* cacheDirectory)
 			{
 				CORE_ASSERT(vk.m_Device != VK_NULL_HANDLE);
 
@@ -1840,6 +1788,7 @@ namespace render
 				}
 
 				CreateBuiltInSamplers(vk);
+				vk.m_PipelineCacheDirectory = cacheDirectory != nullptr ? cacheDirectory : "";
 				CreatePipelineCache(vk, (tiers & DEVICE_TIER_PIPELINE_CACHE) != 0);
 				vk.m_Buffers.resize(MAX_BUFFERS);
 				vk.m_Textures.resize(MAX_TEXTURES);
@@ -2020,7 +1969,7 @@ namespace render
 				return fail(why);
 			}
 
-			CreateDeviceResources(*vk, tiers);
+			CreateDeviceResources(*vk, tiers, desc.m_PipelineCacheDirectory);
 			FillCapabilities(capabilities, *vk);
 
 			return true;
@@ -2758,8 +2707,11 @@ namespace render
 			texture = VulkanTexture{};
 			TextureDesc effective = desc;
 			// Without the transient tier a transient attachment is an ordinary one (still never sampled).
-			const bool isLazy =
-				desc.m_IsTransient && HasTier(device.m_Capabilities, DEVICE_TIER_TRANSIENT);
+			const bool isLazy = IsLazilyAllocated
+			(
+				desc.m_IsTransient,
+				HasTier(device.m_Capabilities, DEVICE_TIER_TRANSIENT)
+			);
 
 			effective.m_IsTransient = isLazy;
 			const VkImageCreateInfo info = MakeImageInfo(vk, effective);

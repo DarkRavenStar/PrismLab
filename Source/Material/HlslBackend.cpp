@@ -201,6 +201,157 @@ float4 PrismSwatchPS(PrismSwatchVaryings v) : SV_Target0
 		}
 	} // namespace
 
+	// The value name of operand `index` of op `i`.
+	static std::string OperandName(const IR& ir, u32 i, u32 index)
+	{
+		return ValueName(Argument(ir, i, index));
+	}
+
+	// The expression of a pure arithmetic or math op; false when `op` is not one of them.
+	static bool BuildMathExpression(const IR& ir, u32 i, std::string& expression)
+	{
+		auto argument = [&](u32 index)
+		{
+			return OperandName(ir, i, index);
+		};
+
+		switch (ir.m_Op[i])
+		{
+		case Op::ADD: expression = argument(0) + " + " + argument(1); break;
+		case Op::SUBTRACT: expression = argument(0) + " - " + argument(1); break;
+		case Op::MULTIPLY: expression = argument(0) + " * " + argument(1); break;
+		case Op::DIVIDE: expression = "prism_div(" + argument(0) + ", " + argument(1) + ")"; break;
+		case Op::POWER: expression = "prism_pow(" + argument(0) + ", " + argument(1) + ")"; break;
+		case Op::SATURATE: expression = "saturate(" + argument(0) + ")"; break;
+		case Op::ABSOLUTE: expression = "abs(" + argument(0) + ")"; break;
+		case Op::SQUARE_ROOT: expression = "sqrt(max(" + argument(0) + ", 0.0))"; break;
+		case Op::MINIMUM: expression = "min(" + argument(0) + ", " + argument(1) + ")"; break;
+		case Op::MAXIMUM: expression = "max(" + argument(0) + ", " + argument(1) + ")"; break;
+		case Op::SINE: expression = "sin(" + argument(0) + ")"; break;
+		case Op::COSINE: expression = "cos(" + argument(0) + ")"; break;
+		case Op::FLOOR: expression = "floor(" + argument(0) + ")"; break;
+		case Op::FRACTION: expression = "frac(" + argument(0) + ")"; break;
+		case Op::REMAP:
+			expression = argument(3) + " + prism_div(" + argument(0) + " - " + argument(1) + ", " +
+				argument(2) + " - " + argument(1) + ") * (" + argument(4) + " - " + argument(3) +
+				")";
+			break;
+		case Op::MIX:
+			expression = "lerp(" + argument(1) + ", " + argument(2) + ", " + argument(0) + ")";
+			break;
+		case Op::DOT: expression = "dot(" + argument(0) + ", " + argument(1) + ")"; break;
+		case Op::LENGTH: expression = "length(" + argument(0) + ")"; break;
+		case Op::NORMALIZE: expression = "prism_normalize(" + argument(0) + ")"; break;
+		default: return false;
+		}
+
+		return true;
+	}
+
+	// The expression of an op that is not plain math; appends any helper statement it needs to `out`.
+	// False when `op` has no value (surface, output and unknown ops are handled by the caller).
+	static bool BuildOpExpression(
+		const IR& ir,
+		u32 i,
+		const std::vector<ParameterPlace>& places,
+		std::string& out,
+		std::string& expression
+	)
+	{
+		static const char* const ATTRIBUTES[] =
+		{ "input.uv",
+												  "input.normal",
+												  "input.position",
+												  "input.view" };
+
+		static const char* const BUILTINS[] = { "prism_checker", "prism_fresnel_schlick" };
+		const ValueType type = ir.m_Type[i];
+		auto argument = [&](u32 index)
+		{
+			return OperandName(ir, i, index);
+		};
+
+		switch (ir.m_Op[i])
+		{
+		case Op::CONSTANT:
+			expression = ConstantLiteral(ir.m_Constants[ir.m_Immediate[i]], type);
+			break;
+		case Op::PARAMETER: expression = ParameterExpression(places[ir.m_Immediate[i]]); break;
+		case Op::ATTRIBUTE: expression = ATTRIBUTES[ir.m_Immediate[i]]; break;
+		case Op::SPLAT:
+			expression = std::string(HlslType(type)) + "(" + argument(0) + ", " + argument(0) +
+				(type == ValueType::F2 ? "" : ", " + argument(0)) +
+				(type == ValueType::F4 ? ", " + argument(0) : "") + ")";
+			break;
+		case Op::SMOOTH_STEP:
+		{
+			// The CPU's order: the upper edge, then the lower edge, then the ramp between them.
+			const std::string position = ValueName(i) + "_position";
+			out += "    " + std::string(HlslType(type)) + " " + position + " = prism_div(" +
+				argument(0) + " - " + argument(1) + ", " + argument(2) + " - " + argument(1) +
+				");\n";
+			expression = "prism_smooth(" + argument(0) + ", " + argument(1) + ", " + argument(2) +
+				", " + position + ")";
+			break;
+		}
+		case Op::COMBINE_XYZ:
+			expression = "float3(" + argument(0) + ", " + argument(1) + ", " + argument(2) + ")";
+			break;
+		case Op::EXTRACT: expression = argument(0) + "." + "xyzw"[ir.m_Immediate[i]]; break;
+		case Op::CALL:
+			expression = std::string(BUILTINS[ir.m_Immediate[i]]) + "(";
+
+			for (u32 k = 0; k < ir.m_ArgumentCount[i]; ++k)
+			{
+				expression += (k ? ", " : "") + argument(k);
+			}
+
+			expression += ")";
+			break;
+		case Op::TEXTURE:
+			expression = "prism_texture(" + std::to_string(ir.m_Immediate[i]) + ", " + argument(0) +
+				")" + Swizzle(type);
+
+			break;
+		default: return BuildMathExpression(ir, i, expression);
+		}
+
+		return true;
+	}
+
+	// Appends the statements of a surface or output op; false when `op` is neither.
+	static bool EmitStructuralOp(const IR& ir, u32 i, std::string& out)
+	{
+		static const char* const SURFACE_FIELD_NAMES[] =
+		{ "base_color",         "base_metalness",
+														   "specular_roughness",
+			"specular_ior",
+														   "emission_color",     "geometry_normal",
+														   "geometry_opacity" };
+
+		if (ir.m_Op[i] == Op::OUTPUT)
+		{
+			out += "    return " + OperandName(ir, i, 0) + ";\n";
+
+			return true;
+		}
+
+		if (ir.m_Op[i] != Op::SURFACE)
+		{
+			return false;
+		}
+
+		out += "    MaterialSurface " + ValueName(i) + ";\n";
+
+		for (u32 f = 0; f < SURFACE_FIELD_COUNT; ++f)
+		{
+			out += "    " + ValueName(i) + "." + SURFACE_FIELD_NAMES[f] + " = " +
+				OperandName(ir, i, f) + ";\n";
+		}
+
+		return true;
+	}
+
 	std::string EmitHlsl(const IR& ir, const HlslOptions& options)
 	{
 		std::string out = PRELUDE;
@@ -214,119 +365,18 @@ float4 PrismSwatchPS(PrismSwatchVaryings v) : SV_Target0
 		out += "\ncbuffer MaterialParams : register(b0, space3)\n{\n    float4 g_MaterialParams[" +
 			std::to_string(ParameterRowCount(places)) + "];\n};\n\n";
 		out += "MaterialSurface EvaluateMaterial(MaterialInputs input)\n{\n";
-		static const char* const ATTRIBUTES[] =
-		{ "input.uv",
-												  "input.normal",
-												  "input.position",
-												  "input.view" };
-
-		static const char* const BUILTINS[] = { "prism_checker", "prism_fresnel_schlick" };
-		static const char* const SURFACE_FIELD_NAMES[] =
-		{ "base_color",         "base_metalness",
-														   "specular_roughness",
-			"specular_ior",
-														   "emission_color",     "geometry_normal",
-														   "geometry_opacity" };
 
 		for (u32 i = 0; i < ir.Count(); ++i)
 		{
-			const Op op = ir.m_Op[i];
-			const ValueType type = ir.m_Type[i];
-			auto argument = [&](u32 index)
-			{
-				return ValueName(Argument(ir, i, index));
-			};
-
 			std::string expression;
 
-			switch (op)
+			if (EmitStructuralOp(ir, i, out) || !BuildOpExpression(ir, i, places, out, expression))
 			{
-			case Op::CONSTANT:
-				expression = ConstantLiteral(ir.m_Constants[ir.m_Immediate[i]], type);
-				break;
-			case Op::PARAMETER: expression = ParameterExpression(places[ir.m_Immediate[i]]); break;
-			case Op::ATTRIBUTE: expression = ATTRIBUTES[ir.m_Immediate[i]]; break;
-			case Op::SPLAT:
-				expression = std::string(HlslType(type)) + "(" + argument(0) + ", " + argument(0) +
-					(type == ValueType::F2 ? "" : ", " + argument(0)) +
-					(type == ValueType::F4 ? ", " + argument(0) : "") + ")";
-				break;
-			case Op::ADD: expression = argument(0) + " + " + argument(1); break;
-			case Op::SUBTRACT: expression = argument(0) + " - " + argument(1); break;
-			case Op::MULTIPLY: expression = argument(0) + " * " + argument(1); break;
-			case Op::DIVIDE:
-				expression = "prism_div(" + argument(0) + ", " + argument(1) + ")";
-				break;
-			case Op::POWER:
-				expression = "prism_pow(" + argument(0) + ", " + argument(1) + ")";
-				break;
-			case Op::SATURATE: expression = "saturate(" + argument(0) + ")"; break;
-			case Op::ABSOLUTE: expression = "abs(" + argument(0) + ")"; break;
-			case Op::SQUARE_ROOT: expression = "sqrt(max(" + argument(0) + ", 0.0))"; break;
-			case Op::MINIMUM: expression = "min(" + argument(0) + ", " + argument(1) + ")"; break;
-			case Op::MAXIMUM: expression = "max(" + argument(0) + ", " + argument(1) + ")"; break;
-			case Op::SINE: expression = "sin(" + argument(0) + ")"; break;
-			case Op::COSINE: expression = "cos(" + argument(0) + ")"; break;
-			case Op::FLOOR: expression = "floor(" + argument(0) + ")"; break;
-			case Op::FRACTION: expression = "frac(" + argument(0) + ")"; break;
-			case Op::SMOOTH_STEP:
-			{
-				// The CPU's order: the upper edge, then the lower edge, then the ramp between them.
-				const std::string position = ValueName(i) + "_position";
-				out += "    " + std::string(HlslType(type)) + " " + position + " = prism_div(" +
-					argument(0) + " - " + argument(1) + ", " + argument(2) + " - " + argument(1) +
-					");\n";
-				expression = "prism_smooth(" + argument(0) + ", " + argument(1) + ", " +
-					argument(2) + ", " + position + ")";
-				break;
-			}
-			case Op::REMAP:
-				expression = argument(3) + " + prism_div(" + argument(0) + " - " + argument(1) +
-					", " + argument(2) + " - " + argument(1) + ") * (" + argument(4) + " - " +
-					argument(3) + ")";
-				break;
-			case Op::MIX:
-				expression = "lerp(" + argument(1) + ", " + argument(2) + ", " + argument(0) + ")";
-				break;
-			case Op::DOT: expression = "dot(" + argument(0) + ", " + argument(1) + ")"; break;
-			case Op::LENGTH: expression = "length(" + argument(0) + ")"; break;
-			case Op::NORMALIZE: expression = "prism_normalize(" + argument(0) + ")"; break;
-			case Op::COMBINE_XYZ:
-				expression =
-					"float3(" + argument(0) + ", " + argument(1) + ", " + argument(2) + ")";
-				break;
-			case Op::EXTRACT: expression = argument(0) + "." + "xyzw"[ir.m_Immediate[i]]; break;
-			case Op::CALL:
-				expression = std::string(BUILTINS[ir.m_Immediate[i]]) + "(";
-
-				for (u32 k = 0; k < ir.m_ArgumentCount[i]; ++k)
-				{
-					expression += (k ? ", " : "") + argument(k);
-				}
-
-				expression += ")";
-				break;
-			case Op::TEXTURE:
-				expression = "prism_texture(" + std::to_string(ir.m_Immediate[i]) + ", " +
-					argument(0) + ")" + Swizzle(type);
-
-				break;
-			case Op::SURFACE:
-				out += "    MaterialSurface " + ValueName(i) + ";\n";
-
-				for (u32 f = 0; f < SURFACE_FIELD_COUNT; ++f)
-				{
-					out += "    " + ValueName(i) + "." + SURFACE_FIELD_NAMES[f] + " = " +
-						argument(f) + ";\n";
-				}
-
 				continue;
-			case Op::OUTPUT: out += "    return " + argument(0) + ";\n"; continue;
-			default: continue;
 			}
 
-			out += "    " + std::string(HlslType(type)) + " " + ValueName(i) + " = " + expression +
-				";\n";
+			out += "    " + std::string(HlslType(ir.m_Type[i])) + " " + ValueName(i) + " = " +
+				expression + ";\n";
 		}
 
 		out += "}\n";

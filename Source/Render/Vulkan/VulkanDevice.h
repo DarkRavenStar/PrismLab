@@ -322,6 +322,11 @@ namespace render
 			std::vector<VkSampler> m_ExplicitSamplers; // Device::m_Samplers slots (CreateSampler)
 			VkPipelineCache m_PipelineCache = VK_NULL_HANDLE;
 			std::string m_PipelineCachePath;
+			// DeviceDesc::m_PipelineCacheDirectory; empty = the preference folder
+			std::string m_PipelineCacheDirectory;
+			// blob bytes the cache was created with (0: cold start)
+			u64 m_PipelineCacheLoadedBytes = 0;
+			u64 m_PipelineCacheSavedBytes = 0; // blob bytes the last successful save wrote
 
 			// Compat binding.
 			std::vector<SetLayoutEntry> m_SetLayouts;

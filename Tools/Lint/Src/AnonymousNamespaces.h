@@ -7,12 +7,15 @@
 
 #pragma once
 
+#include <atomic>
+#include <cstdint>
 #include <filesystem>
 #include <map>
 #include <memory>
 #include <mutex>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <vector>
 
 #include "CodeFormat.h"
@@ -23,6 +26,10 @@ namespace prismlint
 	struct ConfigExcludes
 	{
 		std::filesystem::path m_Folder;
+		// the folder below the root as a forward-slash prefix ("" for the root itself): a file's path from the folder is its
+		// root-relative path without it, found by string work alone. False when the folder is not at or below the root.
+		std::string m_FolderFromRoot;
+		bool m_IsUnderRoot = false;
 		std::vector<std::string> m_Exclude;
 		std::string m_Error; // set when the file does not parse
 	};
@@ -37,7 +44,23 @@ namespace prismlint
 		mutable std::mutex m_Mutex;
 		// by config file; "" = none
 		mutable std::map<std::filesystem::path, std::shared_ptr<const ConfigExcludes>> m_Configs;
+		// by the folder of a file (relative to the root, forward slashes): the lookup of its .codeformat is done once per folder
+		mutable std::unordered_map<std::string, std::shared_ptr<const ConfigExcludes>>
+			m_FolderConfigs;
+		// files the pass ran on / files MayHaveAnonymousNamespace ruled out (--benchmark)
+		mutable std::atomic<std::size_t> m_Parsed{ 0 };
+		mutable std::atomic<std::size_t> m_Skipped{ 0 };
 	};
+
+	// False when the text cannot hold an anonymous namespace inside a named one, found without the pass: `code` is the file with
+	// comments, literals and directives blanked, `braces` the offsets of its `{` and `}`. True means only that the codeformat pass
+	// has to decide (an anonymous namespace inside a named one's braces, or braces that do not balance). A superset of what the
+	// pass moves, so a file this rules out is never listed by it.
+	bool MayHaveNestedAnonymousNamespace
+	(
+		std::string_view code,
+		const std::vector<std::uint32_t>& braces
+	);
 
 	// Turns on only the pass named `passName` and remembers `root`, which relative paths are taken from.
 	// False with `error` set for an unknown pass.
@@ -51,12 +74,14 @@ namespace prismlint
 
 	// True when the pass would move an anonymous namespace of `bytes` (the file as stored, line endings untouched), that is
 	// when codeformat --check would list the file. `relativePath` (forward slashes, from the root) finds the .codeformat and
-	// decides `Exclude:`. False with `error` set when that .codeformat does not parse (`isMovable` is then false).
+	// decides `Exclude:`. False with `error` set when that .codeformat does not parse (`isMovable` is then false). `isPossible`
+	// false (MayHaveNestedAnonymousNamespace found none) skips the pass: nothing can move.
 	bool HasMovableAnonymousNamespace
 	(
 		const AnonymousNamespaceCheck& check,
 		std::string_view relativePath,
 		std::string_view bytes,
+		bool isPossible,
 		bool& isMovable,
 		std::string& error
 	);

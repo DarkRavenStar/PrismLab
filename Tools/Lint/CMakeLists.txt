@@ -37,7 +37,7 @@ endif()
 
 add_library(prismlab_lint_core STATIC
     Src/TomlLite.cpp Src/LintConfig.cpp Src/CppText.cpp Src/CppHeads.cpp Src/CppRules.cpp Src/AnonymousNamespaces.cpp
-    Src/LintEngine.cpp)
+    Src/LintCache.cpp Src/LintEngine.cpp)
 target_include_directories(prismlab_lint_core PUBLIC Src "${PRISMLINT_CODEFORMAT_DIR}/Src")
 target_link_libraries(prismlab_lint_core PUBLIC tools_common codeformat_core)
 target_compile_definitions(prismlab_lint_core PUBLIC _CRT_SECURE_NO_WARNINGS)

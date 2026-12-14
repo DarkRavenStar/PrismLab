@@ -1,7 +1,8 @@
 // Tools/Lint/Src/Main.cpp
 // prismlab_lint: the C++ engine of the rules of Tools/lint_rules.toml (see Tools/Lint/README.md).
 // Usage: prismlab_lint [--root <repo>] [--config <lint_rules.toml>] [--only a,b] [--file <paths...> | --staged]
-//                      [--threads N] [--benchmark] [--protocol N] [--version] [--dump]
+//                      [--update-baseline | --init-baseline | --function-baseline] [--threads N] [--benchmark] [--no-cache]
+//                      [--protocol N] [--version] [--dump]
 // Exit codes: 0 every rule passed, 1 a rule failed, 2 a configuration or usage error.
 
 #include <algorithm>
@@ -20,6 +21,9 @@
 #include "SimdScan.h"
 
 #ifdef _WIN32
+#include <fcntl.h>
+#include <io.h>
+
 #define PRISMLINT_POPEN _popen
 #define PRISMLINT_PCLOSE _pclose
 #define PRISMLINT_POPEN_READ "rb" // binary: staged texts keep their bytes
@@ -34,9 +38,9 @@ namespace
 	constexpr int EXIT_PASS = 0;
 	constexpr int EXIT_VIOLATIONS = 1;
 	constexpr int EXIT_USAGE = 2;
-	// Version of the command-line contract Tools/lint.py relies on (its CPP_ENGINE_PROTOCOL must match, else it uses Python).
-	constexpr int PROTOCOL_VERSION = 2;
 	constexpr std::string_view RULES_FILE = "Tools/lint_rules.toml";
+	// the incremental cache below the root (Tools/bin is git-ignored)
+	constexpr std::string_view CACHE_FILE = "Tools/bin/.lint_cache.bin";
 	constexpr std::size_t PIPE_CHUNK_BYTES = 65536; // read size of git's output
 	// `git ls-files --stage` mode of a submodule entry
 	constexpr std::string_view GITLINK_MODE = "160000 ";
@@ -49,6 +53,7 @@ namespace
 		prismlint::RunOptions m_Run;
 		bool m_IsStaged = false;
 		bool m_IsBenchmark = false;
+		bool m_IsCacheOff = false;
 		bool m_IsVersion = false;
 		bool m_IsHelp = false;
 		int m_Protocol = 0; // 0: not checked
@@ -56,7 +61,10 @@ namespace
 
 	constexpr const char* USAGE =
 		"usage: prismlab_lint [--root <repo>] [--config <lint_rules.toml>] [--only rule,rule] [--file <paths...> | --staged]\n"
-		"                     [--threads N] [--benchmark] [--protocol N] [--version]\n"
+		"                     [--update-baseline | --init-baseline] [--threads N] [--benchmark] [--no-cache] [--protocol N] [--version]\n"
+		"--no-cache neither reads nor writes Tools/bin/.lint_cache.bin (the findings of unchanged files): a full cold run.\n"
+		"--update-baseline rewrites the baselines of the selected rules (rows only shrink or go; a missing file is an error);\n"
+		"--init-baseline also creates a missing one. Both read the whole tree (no --file / --staged).\n"
 		"Runs hot_containers, function_length, local_types, control_nesting, acronyms, [[regex_rules]] and\n"
 		"anonymous_namespaces (codeformat's pass, linked in) of Tools/lint_rules.toml.\n"
 		"Exit codes: 0 pass, 1 lint failures, 2 configuration or usage error.\n";
@@ -103,11 +111,28 @@ namespace
 			return true;
 		}
 
-		if (option == "--staged" || option == "--benchmark" || option == "--version" ||
-			option == "--help" || option == "-h")
+		if (option == "--function-baseline")
+		{
+			arguments.m_Run.m_PrintFunctionBaseline = true;
+			arguments.m_Run.m_Only = { "function_length" };
+
+			return true;
+		}
+
+		if (option == "--update-baseline" || option == "--init-baseline")
+		{
+			arguments.m_Run.m_UpdateBaseline = true;
+			arguments.m_Run.m_InitBaseline |= option == "--init-baseline";
+
+			return true;
+		}
+
+		if (option == "--staged" || option == "--benchmark" || option == "--no-cache" ||
+			option == "--version" || option == "--help" || option == "-h")
 		{
 			arguments.m_IsStaged |= option == "--staged";
 			arguments.m_IsBenchmark |= option == "--benchmark";
+			arguments.m_IsCacheOff |= option == "--no-cache";
 			arguments.m_IsVersion |= option == "--version";
 			arguments.m_IsHelp |= option == "--help" || option == "-h";
 
@@ -334,6 +359,11 @@ namespace
 			arguments.m_Config.empty() ? arguments.m_Root / RULES_FILE : arguments.m_Config;
 		arguments.m_Run.m_Root = arguments.m_Root;
 
+		if (!arguments.m_IsCacheOff)
+		{
+			arguments.m_Run.m_CachePath = arguments.m_Root / CACHE_FILE;
+		}
+
 		for (std::string& file : arguments.m_Run.m_Files)
 		{
 			file = RepositoryRelative(arguments.m_Root, file);
@@ -374,6 +404,11 @@ namespace
 
 int main(int argc, char** argv)
 {
+#ifdef _WIN32
+	// LF on every platform: the report and a printed baseline are compared and written byte for byte
+	_setmode(_fileno(stdout), _O_BINARY);
+#endif
+
 	const auto start = std::chrono::steady_clock::now();
 	Arguments arguments;
 	std::string error;
@@ -389,28 +424,33 @@ int main(int argc, char** argv)
 		std::printf
 		(
 			"prismlab_lint protocol %d (byte scan: %s)\n",
-			PROTOCOL_VERSION,
+			prismlint::PROTOCOL_VERSION,
 			simdscan::BACKEND
 		);
 
 		return EXIT_PASS;
 	}
 
-	if (arguments.m_Protocol != 0 && arguments.m_Protocol != PROTOCOL_VERSION)
+	if (arguments.m_Protocol != 0 && arguments.m_Protocol != prismlint::PROTOCOL_VERSION)
 	{
 		return Fail
 		(
 			"protocol " + std::to_string(arguments.m_Protocol) + " requested, this binary speaks " +
-			std::to_string(PROTOCOL_VERSION) + ": rebuild Tools/Lint"
+			std::to_string(prismlint::PROTOCOL_VERSION) + ": rebuild Tools/Lint"
 		);
 	}
 
 	prismlint::LintConfig config;
+	const auto configStart = std::chrono::steady_clock::now();
 
 	if (!prismlint::LoadConfig(arguments.m_Config, arguments.m_Root, config, error))
 	{
 		return Fail(error);
 	}
+
+	const double configMilliseconds =
+		std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - configStart)
+			.count();
 
 	prismlint::RunReport report;
 
@@ -420,6 +460,13 @@ int main(int argc, char** argv)
 	}
 
 	std::fwrite(report.m_Output.data(), 1, report.m_Output.size(), stdout);
+
+	if (arguments.m_Run.m_PrintFunctionBaseline)
+	{
+		// the baseline text only: Tools/check.py --function-baseline prints it as is
+		return EXIT_PASS;
+	}
+
 	std::printf
 	(
 		"lint: %s (%d failed rules)\n",
@@ -442,6 +489,33 @@ int main(int argc, char** argv)
 			milliseconds,
 			perSecond,
 			simdscan::BACKEND
+		);
+
+		const prismlint::PhaseTimings& phases = report.m_Timings;
+		std::printf
+		(
+			"cache: %s, %zu hits (files never opened), %zu misses (read and parsed)\n"
+			"phases (wall ms): config %.2f, discovery %.2f, cache load %.2f, analysis %.2f (%u workers), cache write %.2f, judge %.2f, total %.2f\n"
+			"analysis (summed over workers, ms): read %.2f, rules %.2f, anonymous_namespaces %.2f "
+			"(%zu files parsed, %zu skipped by the namespace pre-filter)\n",
+			!report.m_IsCacheRead       ? "off"
+				: report.m_IsCacheSaved ? "read, rewritten"
+										: "read",
+			report.m_CacheHits,
+			report.m_CacheMisses,
+			configMilliseconds,
+			phases.m_DiscoveryMs,
+			phases.m_CacheLoadMs,
+			phases.m_AnalysisWallMs,
+			phases.m_Workers,
+			phases.m_CacheWriteMs,
+			phases.m_JudgeMs,
+			milliseconds,
+			phases.m_ReadCpuMs,
+			phases.m_RulesCpuMs,
+			phases.m_AnonymousCpuMs,
+			phases.m_AnonymousParsed,
+			phases.m_AnonymousSkipped
 		);
 	}
 

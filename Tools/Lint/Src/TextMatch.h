@@ -126,4 +126,46 @@ namespace prismlint::textmatch
 			at = simdscan::FindFirstOf(text, next, firstBytes);
 		}
 	}
+
+	// FindAll for a pattern whose matches start with one of `words`: the candidates are the places a whole word starts (found with
+	// SIMD, one pass per word over the whole text), not every byte that a word's first letter could be. Same calls to `match` as
+	// FindAll makes where a word starts; the other offsets of FindAll are misses there, so the results are equal.
+	template <std::size_t WordCount, class Match>
+	void FindAllWords(
+		std::string_view text,
+		const std::string_view (&words)[WordCount],
+		Match&& match
+	)
+	{
+		std::size_t next[WordCount];
+		std::size_t from = 0;
+
+		for (std::size_t i = 0; i < WordCount; ++i)
+		{
+			next[i] = simdscan::FindSequence(text, 0, words[i]);
+		}
+
+		for (;;)
+		{
+			std::size_t at = text.size();
+
+			for (std::size_t i = 0; i < WordCount; ++i)
+			{
+				if (next[i] < from)
+				{
+					next[i] = simdscan::FindSequence(text, from, words[i]);
+				}
+
+				at = std::min(at, next[i]);
+			}
+
+			if (at >= text.size())
+			{
+				return;
+			}
+
+			const std::size_t end = match(at);
+			from = end == NPOS || end <= at ? at + 1 : end;
+		}
+	}
 } // namespace prismlint::textmatch

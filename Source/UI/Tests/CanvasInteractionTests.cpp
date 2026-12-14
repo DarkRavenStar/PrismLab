@@ -11,7 +11,9 @@
 
 #include "imgui_internal.h"
 
+#include "Editor/Workspace.h"
 #include "UI/Canvas.h"
+#include "UI/Color.h"
 #include "UI/MSDFCanvasText.h"
 #include "UI/Theme.h"
 #include "UI/Tooltip.h"
@@ -1544,7 +1546,8 @@ TEST_CASE("CanvasDrawsTextAndPreviewsAtEveryZoom")
 	canvas.m_Nodes[SOURCE_NODE].m_PreviewPixels = previewPixels;
 	canvas.m_Nodes[SOURCE_NODE].m_PreviewResolution = 1;
 
-	for (const f32 zoom : { 0.1f, 0.4f, 1.0f })
+	// below ui::CANVAS_LOD_LOW_ZOOM cards drop their previews and labels on purpose (CanvasLod... tests)
+	for (const f32 zoom : { 0.4f, 1.0f })
 	{
 		canvas.m_State.m_View.m_Zoom = zoom;
 		canvas.m_Nodes[SOURCE_NODE].m_Flags = ui::NODE_SHOW_PREVIEW;
@@ -2135,6 +2138,132 @@ TEST_CASE("Canvas of 200 separate cards stays within the draw command budget")
 	ui::SetMsdfText(canvas.m_Ui, nullptr, nullptr, nullptr);
 }
 
+namespace
+{
+	// A card with one output and one input (a link target and source), at `position`; the output of `previous` feeds the input
+	// when `previous` is a card of this kind.
+	void AddChainedCardAt(HeadlessCanvas& canvas, ui::Vec2 position, u32 previousOutputSocket)
+	{
+		const u32 outputSocket = static_cast<u32>(canvas.m_Sockets.size());
+		canvas.m_Sockets.push_back({ .m_Name = "Out", .m_Type = ui::SocketType::FLOAT });
+		canvas.m_Sockets.push_back({ .m_Name = "In", .m_Type = ui::SocketType::FLOAT });
+		canvas.m_Nodes.push_back({
+			.m_Title = "Card",
+			.m_Flags = ui::NODE_SHOW_PREVIEW,
+			.m_Position = position,
+			.m_FirstSocket = outputSocket,
+			.m_OutputCount = 1,
+			.m_InputCount = 1,
+		});
+
+		if (previousOutputSocket != ui::INVALID_INDEX)
+		{
+			canvas.m_Links.push_back({ .m_FromSocket = previousOutputSocket,
+									   .m_ToSocket = outputSocket + 1 });
+		}
+
+		++canvas.m_Revision;
+	}
+
+	// The 200-node stress grid as chained cards (every card but the first of a column is linked to the one above).
+	void FillChainedGrid(HeadlessCanvas& canvas)
+	{
+		constexpr u32 GRID_COLUMNS = 20;
+		constexpr u32 GRID_ROWS = 10;
+
+		for (u32 column = 0; column < GRID_COLUMNS; ++column)
+		{
+			u32 previousOutput = ui::INVALID_INDEX;
+
+			for (u32 row = 0; row < GRID_ROWS; ++row)
+			{
+				AddChainedCardAt
+				(
+					canvas,
+					ui::Vec2{
+						.x = static_cast<f32>(column) * SEPARATE_CARD_SPACING,
+						.y = SEPARATE_CARD_SPACING + static_cast<f32>(row) * SEPARATE_CARD_SPACING,
+					},
+					previousOutput
+				);
+
+				previousOutput = static_cast<u32>(canvas.m_Sockets.size() - 2);
+			}
+		}
+	}
+} // namespace
+
+// Level of detail: zoomed out, 200 cards and their links are drawn as blocks and short lines, with at least half the vertices of
+// the full drawing, and the draw commands stay a handful.
+TEST_CASE(
+	"CanvasLod at low zoom draws a 200-node grid with at least half the vertices in few draw commands"
+)
+{
+	constexpr f32 LOD_ZOOM = 0.17f;
+	constexpr u32 MAX_DRAW_COMMANDS = 20;
+	constexpr int MIN_VERTEX_REDUCTION = 2;
+	static_assert(LOD_ZOOM < ui::CANVAS_LOD_LOW_ZOOM);
+
+	HeadlessCanvas canvas;
+	const ui::MsdfAtlas atlas = MakeQuestionMarkAtlas();
+	const ui::MsdfTextBackend backend = MakeTestBackend(atlas, REGULAR_ATLAS_TEXTURE);
+	ui::SetMsdfText(canvas.m_Ui, &backend, &backend, &backend);
+	canvas.m_State.m_View.m_Zoom = LOD_ZOOM;
+	FillChainedGrid(canvas);
+
+	canvas.m_Options.m_IsLowZoomLodEnabled = false;
+	DrawCanvasWithMSDFText(canvas);
+	const int fullVertices = ImGui::GetDrawData()->TotalVtxCount;
+	const u32 fullVisibleNodes = canvas.m_State.m_Stats.m_VisibleNodeCount;
+
+	canvas.m_Options.m_IsLowZoomLodEnabled = true;
+	DrawCanvasWithMSDFText(canvas);
+	const int lodVertices = ImGui::GetDrawData()->TotalVtxCount;
+
+	MESSAGE
+	(
+		"vertices at zoom " << LOD_ZOOM << ": full " << fullVertices << ", level of detail "
+							<< lodVertices
+	);
+
+	REQUIRE(fullVisibleNodes > 100); // the view shows most of the 200 cards
+	CHECK(canvas.m_State.m_Stats.m_VisibleNodeCount == fullVisibleNodes);
+	CHECK(canvas.m_State.m_Stats.m_VisibleLinkCount > 0);
+	CHECK(lodVertices * MIN_VERTEX_REDUCTION <= fullVertices);
+	CHECK(canvas.m_State.m_Stats.m_DrawCommandCount <= MAX_DRAW_COMMANDS);
+
+	// above the threshold the full drawing comes back, whatever the option says
+	canvas.m_State.m_View.m_Zoom = ui::CANVAS_LOD_LOW_ZOOM;
+	DrawCanvasWithMSDFText(canvas);
+	const int atThresholdVertices = ImGui::GetDrawData()->TotalVtxCount;
+	canvas.m_Options.m_IsLowZoomLodEnabled = false;
+	DrawCanvasWithMSDFText(canvas);
+	CHECK(atThresholdVertices == ImGui::GetDrawData()->TotalVtxCount);
+	ui::SetMsdfText(canvas.m_Ui, nullptr, nullptr, nullptr);
+}
+
+TEST_CASE("CanvasLod keeps hit testing and selection of cards at low zoom")
+{
+	constexpr f32 LOD_ZOOM = 0.17f;
+
+	for (const bool isLodEnabled : { true, false })
+	{
+		HeadlessCanvas canvas;
+		canvas.m_Options.m_IsLowZoomLodEnabled = isLodEnabled;
+		canvas.m_State.m_View.m_Zoom = LOD_ZOOM;
+		canvas.DrawFrame();
+		REQUIRE(canvas.m_State.m_Stats.m_VisibleNodeCount == canvas.m_Nodes.size());
+		const ui::Vec2 center =
+			canvas.ScreenPoint(ui::RectCenter(canvas.m_State.m_NodeLayouts[TARGET_NODE].m_Rect));
+
+		canvas.MoveMouse(center);
+		CHECK(canvas.m_State.m_HoveredNode == TARGET_NODE);
+		ClickAt(canvas, center);
+		CHECK(canvas.m_State.m_IsNodeSelected[TARGET_NODE] == 1);
+		CHECK(canvas.m_State.m_IsNodeSelected[SOURCE_NODE] == 0);
+	}
+}
+
 TEST_CASE("Canvas MSDF text of a card is drawn before a later card that covers it")
 {
 	HeadlessCanvas canvas;
@@ -2293,4 +2422,89 @@ TEST_CASE("UTF8PrefixLength never ends inside a multibyte character at the 255-b
 	CHECK(ui::UTF8PrefixLength(fits.c_str(), UTF8_CAP) == UTF8_CAP);
 	CHECK(ui::UTF8PrefixLength("short", UTF8_CAP) == 5);
 	CHECK(ui::UTF8PrefixLength("\xa9\xa9\xa9", 2) == 0);
+}
+
+// How many vertices of the last frame carry `color`: a probe for a shape drawn in a colour nothing else of the frame uses.
+static int CountVerticesOfColor(u32 color)
+{
+	int count = 0;
+
+	for (const ImDrawList* list : ImGui::GetDrawData()->CmdLists)
+	{
+		for (int vertex = 0; vertex < list->VtxBuffer.Size; ++vertex)
+		{
+			count += list->VtxBuffer[vertex].col == color ? 1 : 0;
+		}
+	}
+
+	return count;
+}
+
+TEST_CASE("CanvasLod still draws the sockets a dragged link can drop on at low zoom")
+{
+	constexpr f32 LOD_ZOOM = 0.17f;
+	constexpr u32 GLOW_ALPHA = 220; // the glow ring of a compatible socket (CanvasDraw.cpp)
+	const u32 glowColor = ui::WithAlpha(ui::ThemeColor(ui::ColorRole::ACCENT_HOVERED), GLOW_ALPHA);
+
+	HeadlessCanvas canvas;
+	canvas.m_State.m_View.m_Zoom = LOD_ZOOM;
+	canvas.DrawFrame();
+	REQUIRE(canvas.m_State.m_Stats.m_VisibleNodeCount == canvas.m_Nodes.size());
+	CHECK(CountVerticesOfColor(glowColor) == 0); // no drag, no glow at low zoom
+
+	// pick the output of SOURCE_NODE up and pull it into empty canvas, past the click threshold
+	const ui::Vec2 output = canvas.ScreenPoint(canvas.m_State.m_SocketPositions[0]);
+	canvas.MoveMouse(output);
+	canvas.SetButton(LEFT_BUTTON, true);
+	canvas.MoveMouse(output + ui::Vec2{ .x = 0.0f, .y = DRAG_PIXELS });
+	canvas.DrawFrame();
+
+	REQUIRE(canvas.m_State.m_DragType == ui::DragType::LINK);
+	CHECK(CountVerticesOfColor(glowColor) > 0); // the free float inputs of TARGET_NODE glow
+
+	canvas.SetButton(LEFT_BUTTON, false);
+}
+
+TEST_CASE("LogRing past its capacity drops the oldest lines and keeps the order")
+{
+	constexpr std::size_t EXTRA_LINES = 37; // not a multiple of the capacity
+	constexpr std::size_t PUSHED = editor::LOG_CAPACITY + EXTRA_LINES;
+
+	editor::LogRing ring;
+
+	for (std::size_t line = 0; line < editor::LOG_CAPACITY; ++line)
+	{
+		ring.push_back({ .m_Text = std::to_string(line) });
+	}
+
+	REQUIRE(ring.size() == editor::LOG_CAPACITY);
+	CHECK(ring[0].m_Text == "0");
+
+	for (std::size_t line = editor::LOG_CAPACITY; line < PUSHED; ++line)
+	{
+		ring.push_back({ .m_Text = std::to_string(line) });
+	}
+
+	REQUIRE(ring.size() == editor::LOG_CAPACITY);
+	std::size_t checked = 0;
+
+	for (std::size_t index = 0; index < editor::LOG_CAPACITY; ++index)
+	{
+		// the first EXTRA_LINES lines are gone: index 0 is now line EXTRA_LINES
+		CHECK(ring[index].m_Text == std::to_string(index + EXTRA_LINES));
+		++checked;
+	}
+
+	CHECK(checked == editor::LOG_CAPACITY);
+	CHECK(ring.back().m_Text == std::to_string(PUSHED - 1));
+
+	std::size_t position = 0;
+
+	for (const editor::LogLine& line : ring)
+	{
+		CHECK(line.m_Text == ring[position].m_Text);
+		++position;
+	}
+
+	CHECK(position == editor::LOG_CAPACITY);
 }

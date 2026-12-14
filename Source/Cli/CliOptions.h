@@ -5,10 +5,12 @@
 
 #pragma once
 
+#include <span>
 #include <string>
 
 #include "Core/BasicTypes.h"
 #include "Reflect/CacheLines.h"
+#include "Reflect/CommandLine.h"
 #include "Reflect/MetaTags.h"
 
 namespace cli
@@ -57,6 +59,9 @@ namespace reflect
 
 namespace cli
 {
+	// The spellings of prismlab_cli's usage text (--import-mtlx in.mtlx, --version) as aliases of the reflected --cli.* flags.
+	std::span<const reflect::CommandLineAlias> CLIFlagAliases();
+
 	// Adds CliOptions to `registry` (before FinalizeRegistry). False when the build has no reflection.
 	bool RegisterCliReflection(reflect::Registry& registry);
 } // namespace cli

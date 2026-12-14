@@ -11,6 +11,7 @@
 #include "../TextureFormatInfo.h"
 #include "VulkanDevice.h"
 #include "VulkanMemory.h"
+#include "VulkanTilePolicy.h"
 
 #include "Core/Assert.h"
 #include "Core/Log.h"
@@ -1855,21 +1856,6 @@ namespace render
 			u32 width = 0;
 			u32 height = 0;
 			vk.m_PassAttachmentCount = 0;
-			const auto toLoad = [](LoadOp op)
-			{
-				switch (op)
-				{
-				case LoadOp::LOAD: return VK_ATTACHMENT_LOAD_OP_LOAD;
-				case LoadOp::CLEAR: return VK_ATTACHMENT_LOAD_OP_CLEAR;
-				default: return VK_ATTACHMENT_LOAD_OP_DONT_CARE;
-				}
-			};
-
-			const auto toStore = [](StoreOp op)
-			{
-				return op == StoreOp::STORE ? VK_ATTACHMENT_STORE_OP_STORE
-											: VK_ATTACHMENT_STORE_OP_DONT_CARE;
-			};
 
 			for (u32 c = 0; c < desc.m_ColorCount && c < MAX_COLOR_ATTACHMENTS; ++c)
 			{
@@ -1890,8 +1876,8 @@ namespace render
 				{ .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
 							  .imageView = texture->m_AttachmentView,
 							  .imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-							  .loadOp = toLoad(attachment.m_LoadOp),
-							  .storeOp = toStore(attachment.m_StoreOp) };
+							  .loadOp = ToVulkanLoadOp(attachment.m_LoadOp),
+							  .storeOp = ToVulkanStoreOp(attachment.m_StoreOp) };
 
 				std::memcpy
 				(
@@ -1921,8 +1907,8 @@ namespace render
 
 				depth.imageView = texture->m_AttachmentView;
 				depth.imageLayout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
-				depth.loadOp = toLoad(desc.m_Depth.m_LoadOp);
-				depth.storeOp = toStore(desc.m_Depth.m_StoreOp);
+				depth.loadOp = ToVulkanLoadOp(desc.m_Depth.m_LoadOp);
+				depth.storeOp = ToVulkanStoreOp(desc.m_Depth.m_StoreOp);
 				depth.clearValue.depthStencil.depth = desc.m_Depth.m_ClearDepth;
 				vk.m_PassAttachments[vk.m_PassAttachmentCount++] = desc.m_Depth.m_Texture;
 				width = width == 0 ? record->m_Width : width;

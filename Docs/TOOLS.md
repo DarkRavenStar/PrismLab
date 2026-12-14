@@ -57,7 +57,7 @@ Read: [Tools/Metagen/README.md](../Tools/Metagen/README.md) (tags, every option,
 
 A Release build of `Tools/CodeFormat/Formatter` or `Tools/Lint` copies its program into `Tools/bin/` (`codeformat.exe`, `prismlab_lint.exe`).
 The folder is git-ignored and sits outside every `build/` folder, so deleting `build/` (or `Tools/*/build/`) keeps the tools.
-[format.py](../Tools/format.py) and [lint.py](../Tools/lint.py) look in `Tools/bin/` first and use a copy there only when it is newer than its sources; otherwise they fall back to the build folders (and `lint.py` to `.tooling/prismlab_lint` beside the checkouts).
+[format.py](../Tools/format.py) and [lint.py](../Tools/lint.py) look in `Tools/bin/` first and use a copy there only when it is newer than its sources; otherwise they fall back to the build folders.
 
 ```powershell
 cd Tools/CodeFormat/Formatter; cmake --preset msvc; cmake --build --preset msvc --config Release   # Tools/bin/codeformat.exe
@@ -213,7 +213,7 @@ python -I Tools/ohos.py app --build <build folder> --shaders <folder> --abi x86_
 | [check_comment_identifiers.py](../Tools/check_comment_identifiers.py) | every `m_Name` in a header comment exists in the code |
 | [check_reflected_types.py](../Tools/check_reflected_types.py) | every `*Settings`, `*Desc`, `*Stats` and `*Options` struct is reflected |
 | [check_doc_links.py](../Tools/check_doc_links.py) | the links of the learning guides resolve and still name the code they point at |
-| [lint.py](../Tools/lint.py) | the data-driven rules of [lint_rules.toml](../Tools/lint_rules.toml): hot-module containers, function length, control nesting, local types, acronym casing, anonymous namespaces inside named ones, custom regex rules (all but the regex rules run in C++ by `prismlab_lint` from [Tools/bin](#toolsbin-the-built-tools) when it is built, [Tools/Lint/README.md](../Tools/Lint/README.md)); `--only`, `--update-baseline` (shrinks only; refuses a missing baseline), `--init-baseline` (creates a missing one), `--selftest`; keys are schema-checked and every scan folder must exist |
+| [lint.py](../Tools/lint.py) | the data-driven rules of [lint_rules.toml](../Tools/lint_rules.toml): hot-module containers, function length, control nesting, local types, acronym casing, anonymous namespaces inside named ones, custom regex rules (a pass-through launcher of the C++ engine `prismlab_lint` in [Tools/bin](#toolsbin-the-built-tools), built on demand, [Tools/Lint/README.md](../Tools/Lint/README.md)); `--only`, `--file`, `--staged`, `--benchmark`, `--update-baseline` (shrinks only; refuses a missing baseline), `--init-baseline` (creates a missing one), `--selftest`; keys are schema-checked and every scan folder must exist |
 | [test_memory_cap.py](../Tools/test_memory_cap.py) | runs one command with a cap on its committed memory (the CTest launcher on Windows) |
 | [window_watch.py](../Tools/window_watch.py) | logs every window a command and its children open; the check run fails on any |
 | [symbolize_crash.py](../Tools/symbolize_crash.py) | turns a crash file from `Source/Platform` into function names |

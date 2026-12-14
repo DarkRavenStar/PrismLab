@@ -349,65 +349,48 @@ namespace ui
 		return true;
 	}
 
-	bool BuildMsdfAtlas(
-		const void* fontData,
-		size_t fontSize,
+	// Sizes every outlined glyph's cell: the outline's box plus the field margin on every side.
+	static bool SizeGlyphCells(
+		std::vector<GlyphWork>& works,
 		const FontSettings& settings,
-		jobs::JobSystem* jobs,
-		MsdfAtlas& atlas,
-		core::Allocator allocator
+		f32 marginTexels
 	)
 	{
-		atlas = MsdfAtlas{};
-
-		if (fontData == nullptr || fontSize == 0 || !AreSettingsUsable(settings))
-		{
-			return false;
-		}
-
-		LoadedFont loaded;
-		const bool isLoaded = settings.m_OutlineBackend == GlyphOutlineBackend::FREETYPE
-			? LoadFontWithFreeType(fontData, fontSize, settings, allocator, loaded)
-			: LoadFontWithStb(fontData, fontSize, settings, allocator, loaded);
-
-		if (!isLoaded || loaded.m_Works.empty())
-		{
-			return false;
-		}
-
-		ReadKerningWithStb(fontData, allocator, loaded);
-		atlas.m_PixelsPerEm = settings.m_PixelsPerEm;
-		atlas.m_FieldRangePixels = settings.m_FieldRangePixels;
-		atlas.m_AscentEm = loaded.m_AscentEm;
-		atlas.m_DescentEm = loaded.m_DescentEm;
-		atlas.m_LineGapEm = loaded.m_LineGapEm;
-
-		// The glyph cells: the outline's box plus the field margin on every side.
-		const f32 marginTexels = std::ceil(settings.m_FieldRangePixels * 0.5f);
-		std::vector<GlyphWork>& works = loaded.m_Works;
-
 		for (GlyphWork& work : works)
 		{
-			if (work.m_HasOutline)
+			if (!work.m_HasOutline)
 			{
-				const f32 cellWidth =
-					std::ceil(work.m_BoxWidthEm * settings.m_PixelsPerEm) + 2.0f * marginTexels;
-				const f32 cellHeight =
-					std::ceil(work.m_BoxHeightEm * settings.m_PixelsPerEm) + 2.0f * marginTexels;
-				const f32 largestCell = static_cast<f32>(settings.m_MaxAtlasSize);
-
-				if (!(cellWidth <= largestCell && cellHeight <= largestCell))
-				{
-					return false; // checked before the casts: a larger cell would be cut to 16 bits
-				}
-
-				work.m_Record.m_AtlasWidth = static_cast<u16>(cellWidth);
-				work.m_Record.m_AtlasHeight = static_cast<u16>(cellHeight);
+				continue;
 			}
+
+			const f32 cellWidth =
+				std::ceil(work.m_BoxWidthEm * settings.m_PixelsPerEm) + 2.0f * marginTexels;
+			const f32 cellHeight =
+				std::ceil(work.m_BoxHeightEm * settings.m_PixelsPerEm) + 2.0f * marginTexels;
+			const f32 largestCell = static_cast<f32>(settings.m_MaxAtlasSize);
+
+			if (!(cellWidth <= largestCell && cellHeight <= largestCell))
+			{
+				return false; // checked before the casts: a larger cell would be cut to 16 bits
+			}
+
+			work.m_Record.m_AtlasWidth = static_cast<u16>(cellWidth);
+			work.m_Record.m_AtlasHeight = static_cast<u16>(cellHeight);
 		}
 
-		// Pack the cells; the atlas grows until they fit.
-		std::vector<PackRect> rects(works.size());
+		return true;
+	}
+
+	// Packs the cells (the atlas grows until they fit), sizes the atlas and clears its pixels.
+	static bool PackGlyphCells(
+		const std::vector<GlyphWork>& works,
+		const FontSettings& settings,
+		f32 marginTexels,
+		std::vector<PackRect>& rects,
+		MsdfAtlas& atlas
+	)
+	{
+		rects.resize(works.size());
 
 		for (size_t i = 0; i < works.size(); ++i)
 		{
@@ -441,6 +424,17 @@ namespace ui
 			atlas.m_Pixels[i] = OPAQUE_ALPHA;
 		}
 
+		return true;
+	}
+
+	// Writes each glyph's atlas position and its em-space quad.
+	static void PlaceGlyphRecords(
+		std::vector<GlyphWork>& works,
+		const std::vector<PackRect>& rects,
+		const FontSettings& settings,
+		f32 marginTexels
+	)
+	{
 		for (size_t i = 0; i < works.size(); ++i)
 		{
 			GlyphRecord& record = works[i].m_Record;
@@ -458,9 +452,19 @@ namespace ui
 					record.m_BottomEm + static_cast<f32>(record.m_AtlasHeight) * inverseScale;
 			}
 		}
+	}
 
-		// The distance fields: one job per glyph, each writes only its own cell.
+	// The distance fields: one job per glyph, each writes only its own cell.
+	static void GenerateAtlasFields(
+		jobs::JobSystem* jobs,
+		std::vector<GlyphWork>& works,
+		const FontSettings& settings,
+		f32 marginTexels,
+		MsdfAtlas& atlas
+	)
+	{
 		const u32 glyphCount = static_cast<u32>(works.size());
+		const u32 atlasWidth = atlas.m_Width;
 		auto generateRange = [&](u32 begin, u32 end, u32 chunk)
 		{
 			MARK_UNUSED(chunk);
@@ -482,7 +486,53 @@ namespace ui
 		};
 
 		jobs::ParallelFor(jobs, "ui.msdf_atlas", glyphCount, 1, generateRange);
+	}
 
+	bool BuildMsdfAtlas(
+		const void* fontData,
+		size_t fontSize,
+		const FontSettings& settings,
+		jobs::JobSystem* jobs,
+		MsdfAtlas& atlas,
+		core::Allocator allocator
+	)
+	{
+		atlas = MsdfAtlas{};
+
+		if (fontData == nullptr || fontSize == 0 || !AreSettingsUsable(settings))
+		{
+			return false;
+		}
+
+		LoadedFont loaded;
+		const bool isLoaded = settings.m_OutlineBackend == GlyphOutlineBackend::FREETYPE
+			? LoadFontWithFreeType(fontData, fontSize, settings, allocator, loaded)
+			: LoadFontWithStb(fontData, fontSize, settings, allocator, loaded);
+
+		if (!isLoaded || loaded.m_Works.empty())
+		{
+			return false;
+		}
+
+		ReadKerningWithStb(fontData, allocator, loaded);
+		atlas.m_PixelsPerEm = settings.m_PixelsPerEm;
+		atlas.m_FieldRangePixels = settings.m_FieldRangePixels;
+		atlas.m_AscentEm = loaded.m_AscentEm;
+		atlas.m_DescentEm = loaded.m_DescentEm;
+		atlas.m_LineGapEm = loaded.m_LineGapEm;
+
+		const f32 marginTexels = std::ceil(settings.m_FieldRangePixels * 0.5f);
+		std::vector<GlyphWork>& works = loaded.m_Works;
+		std::vector<PackRect> rects;
+
+		if (!SizeGlyphCells(works, settings, marginTexels) ||
+			!PackGlyphCells(works, settings, marginTexels, rects, atlas))
+		{
+			return false;
+		}
+
+		PlaceGlyphRecords(works, rects, settings, marginTexels);
+		GenerateAtlasFields(jobs, works, settings, marginTexels, atlas);
 		FinishAtlasTables(works, std::move(loaded.m_Kerning), atlas);
 
 		return true;

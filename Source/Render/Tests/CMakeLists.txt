@@ -218,6 +218,20 @@ if(PRISMLAB_BUILD_APPS)
                 COMMAND prismlab_render_validation_probe_gpu_tests --backend vulkan --use-environment
                 ENVIRONMENT PRISMLAB_VULKAN_VALIDATION=1 ${PRISMLAB_GPU_SYNC_VALIDATION_ENVIRONMENT}
             )
+            # The persistent VkPipelineCache (cold and warm timings, damaged files) and the tile-memory policy. Native Vulkan only.
+            add_executable(prismlab_render_pipeline_cache_gpu_tests PipelineCacheGPUTest.cpp)
+            target_link_libraries(
+                prismlab_render_pipeline_cache_gpu_tests
+                PRIVATE engine::quiet_crash_dialogs prismlab::render_gpu prismlab_render_gpu_test_support prismlab_vulkan_thirdparty
+            )
+            engine_target_warnings(prismlab_render_pipeline_cache_gpu_tests)
+            engine_embed_manifest(prismlab_render_pipeline_cache_gpu_tests)
+            if(TARGET prismlab_render_shaders)
+                add_dependencies(prismlab_render_pipeline_cache_gpu_tests prismlab_render_shaders)
+            endif()
+            prismlab_add_gpu_case(
+                prismlab_render_pipeline_cache_vulkan COMMAND prismlab_render_pipeline_cache_gpu_tests --backend vulkan
+            )
             # Resource caps, bindless slot lifetime inside a frame and the validation message count, per backend.
             prismlab_add_gpu_test(
                 prismlab_render_device_limits_gpu_tests SOURCES DeviceLimitsGpuTest.cpp NAME_PREFIX prismlab_render_device_limits

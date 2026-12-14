@@ -314,20 +314,8 @@ namespace
 			},
 		};
 
-		const reflect::CommandLineAlias aliases[] =
-		{
-			{ .m_Flag = "version", .m_Target = "cli.shows-version" },
-			{ .m_Flag = "import-mtlx", .m_Target = "cli.import-mtlx" },
-			{ .m_Flag = "export-mtlx", .m_Target = "cli.export-mtlx" },
-			{ .m_Flag = "hlsl", .m_Target = "cli.hlsl" },
-			{ .m_Flag = "material", .m_Target = "cli.material" },
-			{ .m_Flag = "sample", .m_Target = "cli.sample" },
-			{ .m_Flag = "cache-lines", .m_Target = "cli.cache-lines" },
-			{ .m_Flag = "cache-line-bytes", .m_Target = "cli.cache-line-bytes" },
-		};
-
 		const reflect::CommandLineResult result =
-			reflect::ParseCommandLine(registry, argc, argv, targets, aliases);
+			reflect::ParseCommandLine(registry, argc, argv, targets, cli::CLIFlagAliases());
 
 		if (result.m_WantsHelp)
 		{

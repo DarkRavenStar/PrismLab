@@ -9,7 +9,9 @@
 #include <span>
 #include <system_error>
 
+#include "FastWalk.h"
 #include "FileIO.h"
+#include "LintCache.h"
 
 namespace prismlint
 {
@@ -466,9 +468,8 @@ namespace prismlint
 				for (std::size_t i = 0; folders != nullptr && i < folders->m_Items.size(); ++i)
 				{
 					const std::string& folder = folders->m_Items[i].m_String;
-					std::error_code error;
 
-					if (!std::filesystem::is_directory(root / folder, error))
+					if (!toolscommon::IsDirectory(root / folder))
 					{
 						errors.push_back
 						(
@@ -822,6 +823,7 @@ namespace prismlint
 		}
 
 		config = BuildConfig(document);
+		config.m_SourceHash = HashBytes(text);
 
 		return true;
 	}

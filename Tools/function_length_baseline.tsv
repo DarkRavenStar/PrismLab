@@ -22,7 +22,6 @@ Source/Render/FrameGraph/FrameGraph.cpp	DescribeFrameGraph	215
 Source/Editor/ModelViewerPanel.cpp	DrawModelViewerPanel	210
 Source/Editor/FrameGraphPanel.cpp	DrawFrameGraphPanel	209
 Source/Jobs/JobSystem.cpp	CreateJobSystem	207
-Source/Editor/ModelViewerGpu.cpp	UpdateModelViewerGpu	206
 Source/Editor/OutlinerPanel.cpp	DrawRow	205
 Source/Render/FrameGraph/FrameGraphExecutor.cpp	ExecuteFrameGraph	204
 Source/UI/CanvasDraw.cpp	DrawValueField	204
@@ -36,7 +35,6 @@ Source/Editor/FrameGraphPanel.cpp	MakeDemoFrameGraph	182
 Source/Render/ModelAsset.cpp	MakeTransmissionModel	180
 Source/Render/GltfImport.cpp	ImportPrimitive	178
 Source/Material/Compiler.cpp	Optimize	177
-Source/Render/GpuCuller.cpp	UploadCullTables	176
 Source/Undo/UndoHistory.cpp	PruneHistory	176
 Source/Editor/SelfTest.cpp	PostPaletteCommand	175
 Source/Editor/Workspace.cpp	DrawGraph	174
@@ -68,8 +66,6 @@ Source/Render/MaterialProgram.cpp	PollMaterial	144
 Source/Scene/Scene.cpp	FlushStructure	144
 Source/Render/Device.cpp	CreateTexture	141
 Source/Editor/StressPanel.cpp	DrawStressPanel	133
-Source/UI/MsdfAtlas.cpp	BuildMsdfAtlas	130
-Source/Material/HlslBackend.cpp	EmitHlsl	136
 Source/Editor/MaterialDocument.cpp	MaterialDocument::Update	132
 Source/Material/MaterialXMapping.cpp	MakeSampleDescription	132
 Source/Render/Tangents.cpp	GenerateTangents	132
@@ -86,7 +82,6 @@ Source/Material/MaterialXMapping.cpp	AreEquivalent	123
 Source/Render/GltfImport.cpp	ImportParsed	122
 Source/Compression/Compress.cpp	Compress	121
 Source/Material/MaterialXExport.cpp	ExportMaterialX	120
-Source/Reflect/Json.cpp	ReadJsonValue	120
 Source/Editor/ModelLoad.cpp	UpdateModelLoad	119
 Source/Render/Vulkan/VulkanCommands.cpp	RecordVulkanTransitions	119
 Source/Material/DxcInProcess.cpp	DxcCompileInProcess	118

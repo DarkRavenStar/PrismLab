@@ -113,6 +113,8 @@ namespace prismlint
 		HotContainersRule m_HotContainers;
 		AnonymousNamespacesRule m_AnonymousNamespaces;
 		std::vector<RegexRule> m_RegexRules;
+		// FNV-1a of the lint_rules.toml bytes LoadConfig read (0 for a config built from a document): part of the cache identity
+		std::uint64_t m_SourceHash = 0;
 	};
 
 	// Rule names of the report, in report order (anonymous_namespaces is last).

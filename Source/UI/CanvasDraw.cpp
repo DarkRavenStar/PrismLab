@@ -122,6 +122,8 @@ namespace
 		// type of the dragged link, NONE when no link is being dragged
 		u32 m_DraggedLinkType = INVALID_INDEX;
 		bool m_IsLinkFromOutput = true;
+		// below CANVAS_LOD_LOW_ZOOM: simplified cards and links (see Canvas.h)
+		bool m_IsLowZoomLod = false;
 
 		ImVec2 ToScreen(Vec2 world) const
 		{
@@ -392,7 +394,14 @@ namespace
 		};
 	}
 
-	void StrokeBezier(const Painter& painter, const Bezier& c, u32 color, f32 width)
+	// segmentCount 0: Dear ImGui picks the tessellation from the curve's size.
+	void StrokeBezier(
+		const Painter& painter,
+		const Bezier& c,
+		u32 color,
+		f32 width,
+		u32 segmentCount = 0
+	)
 	{
 		painter.m_DrawList->AddBezierCubic
 		(
@@ -401,7 +410,8 @@ namespace
 			ToImVec2(c.p2),
 			ToImVec2(c.p3),
 			color,
-			width
+			width,
+			static_cast<int>(segmentCount)
 		);
 	}
 
@@ -1600,6 +1610,100 @@ namespace
 		);
 	}
 
+	// The card at low zoom: a coloured block under a title bar, plus the title when it is readable. No shadow, chevron, badge,
+	// sockets, labels, values or preview. A socket pin (2 * SOCKET_RADIUS) is under CANVAS_LOD_MIN_READABLE_PIXELS wide on screen
+	// at every zoom that uses this, so the sockets go too.
+	void DrawLowZoomCard(
+		const Painter& painter,
+		const CardLayout& card,
+		const NodeRow& node,
+		const CardOutline& outline
+	)
+	{
+		static_assert(SOCKET_RADIUS * 2.0f * CANVAS_LOD_LOW_ZOOM < CANVAS_LOD_MIN_READABLE_PIXELS);
+		const ImVec2 a = card.m_A;
+		const ImVec2 b = card.m_B;
+		const f32 headerBottom =
+			card.m_IsCollapsed ? b.y : std::min(a.y + card.m_HeaderHeight, b.y);
+
+		painter.m_DrawList->AddRectFilled
+		(
+			a,
+			b,
+			card.m_IsBypassed ? ThemeColor(ColorRole::NODE_BODY_DISABLED)
+							  : ThemeColor(ColorRole::NODE_BODY)
+		);
+
+		painter.m_DrawList->AddRectFilled
+		(
+			a,
+			ImVec2(b.x, headerBottom),
+			WithAlpha
+			(
+				ScaleBrightness(NodeCategoryColor(node.m_Category), 0.9f),
+				card.m_IsBypassed ? 110 : 255
+			)
+		);
+
+		painter.m_DrawList->AddRect(a, b, outline.m_Color, 0.0f, 0, outline.m_Width);
+
+		if (FontPixelSize(TITLE_FONT_SIZE, painter.m_Zoom) >= CANVAS_LOD_MIN_READABLE_PIXELS)
+		{
+			DrawCardTitle(painter, card, node, b.x - painter.ToScreenLength(10.0f));
+		}
+	}
+
+	// While a link is dragged, the sockets it can drop on keep their glow and pin even at low zoom, so the valid targets stay
+	// visible. Nothing is drawn when no link is dragged (m_DraggedLinkType is INVALID_INDEX).
+	void DrawLowZoomDropTargets(const Painter& painter, const CardLayout& card, const NodeRow& node)
+	{
+		if (painter.m_DraggedLinkType == INVALID_INDEX || card.m_IsCollapsed)
+		{
+			return;
+		}
+
+		const CanvasState& canvasState = *painter.m_State;
+		const u32 socketCount = static_cast<u32>(node.m_OutputCount) + node.m_InputCount;
+
+		for (u32 socketOffset = 0; socketOffset < socketCount; ++socketOffset)
+		{
+			const u32 socketIndex = node.m_FirstSocket + socketOffset;
+
+			if (socketIndex >= painter.m_Graph->m_Sockets.size())
+			{
+				break;
+			}
+
+			const SocketRow& socket = painter.m_Graph->m_Sockets[socketIndex];
+			const bool isOutput = socketOffset < node.m_OutputCount;
+
+			if (!ClassifySocketForDraggedLink(painter, socket, socketIndex, isOutput).m_IsGlowing)
+			{
+				continue;
+			}
+
+			const ImVec2 position = painter.ToScreen(canvasState.m_SocketPositions[socketIndex]);
+			painter.m_DrawList->AddCircle
+			(
+				position,
+				painter.ToScreenLength(SOCKET_RADIUS + 4.0f),
+				WithAlpha(ThemeColor(ColorRole::ACCENT_HOVERED), 220),
+				20,
+				2.0f
+			);
+
+			DrawSocketShape
+			(
+				painter,
+				position,
+				painter.ToScreenLength(SOCKET_RADIUS),
+				socket,
+				canvasState.m_HoveredSocket == socketIndex,
+				false
+			);
+		}
+	}
+
 	void DrawCard(const Painter& painter, u32 nodeIndex)
 	{
 		CORE_ASSERT(nodeIndex < painter.m_Graph->m_Nodes.size());
@@ -1607,6 +1711,19 @@ namespace
 		const NodeRow& node = painter.m_Graph->m_Nodes[nodeIndex];
 		const CardLayout card = MakeCardLayout(painter, nodeIndex);
 		const CardOutline outline = PickCardOutline(node, card);
+
+		if (painter.m_IsLowZoomLod)
+		{
+			if (card.m_IsSelected)
+			{
+				DrawCardGlow(painter, card);
+			}
+
+			DrawLowZoomCard(painter, card, node, outline);
+			DrawLowZoomDropTargets(painter, card, node);
+
+			return;
+		}
 
 		DrawCardShadow(painter, card);
 
@@ -1646,16 +1763,18 @@ namespace
 		const SocketType type =
 			hasOutput ? painter.m_Graph->m_Sockets[node.m_FirstSocket].m_Type : SocketType::FLOAT;
 		const f32 radius = painter.ToScreenLength(REROUTE_SIZE * 0.5f);
+		const int segmentCount =
+			painter.m_IsLowZoomLod ? static_cast<int>(CANVAS_LOD_LINK_SEGMENTS) : 14;
 		const bool selected = canvasState.m_IsNodeSelected[index] != 0;
 		painter.m_DrawList->AddCircleFilled
 		(
 			c,
 			radius + painter.ToScreenLength(2.0f),
 			selected ? ThemeColor(ColorRole::SELECTION) : ThemeColor(ColorRole::CANVAS_BACKGROUND),
-			14
+			segmentCount
 		);
 
-		painter.m_DrawList->AddCircleFilled(c, radius, SocketColor(type), 14);
+		painter.m_DrawList->AddCircleFilled(c, radius, SocketColor(type), segmentCount);
 
 		if (canvasState.m_HoveredNode == index)
 		{
@@ -1668,6 +1787,49 @@ namespace
 				1.5f
 			);
 		}
+	}
+
+	// Thicker when hovered or selected, a little thicker when a node at one end is selected.
+	f32 LinkWidthScale(bool isHot, bool isHighlighted)
+	{
+		constexpr f32 HOT_WIDTH_SCALE = 1.6f;
+		constexpr f32 HIGHLIGHTED_WIDTH_SCALE = 1.3f;
+
+		if (isHot)
+		{
+			return HOT_WIDTH_SCALE;
+		}
+
+		return isHighlighted ? HIGHLIGHTED_WIDTH_SCALE : 1.0f;
+	}
+
+	// Bezier segments of a link: 0 lets Dear ImGui pick, a few at low zoom.
+	u32 LinkSegmentCount(const Painter& painter)
+	{
+		return painter.m_IsLowZoomLod ? CANVAS_LOD_LINK_SEGMENTS : 0;
+	}
+
+	// The coloured line of a link: one colour, or two halves where the socket types differ (one colour at low zoom).
+	void StrokeLinkBody(
+		const Painter& painter,
+		const Bezier& curve,
+		u32 fromColor,
+		u32 toColor,
+		f32 width
+	)
+	{
+		if (fromColor == toColor || painter.m_IsLowZoomLod)
+		{
+			StrokeBezier(painter, curve, fromColor, width, LinkSegmentCount(painter));
+
+			return;
+		}
+
+		Bezier left;
+		Bezier right;
+		SplitBezier(curve, left, right);
+		StrokeBezier(painter, left, fromColor, width);
+		StrokeBezier(painter, right, toColor, width);
 	}
 
 	void DrawLinks(const Painter& painter, CanvasState& canvasState)
@@ -1736,18 +1898,13 @@ namespace
 			const bool isHighlighted =
 				canvasState.m_IsNodeSelected[fromNode] || canvasState.m_IsNodeSelected[toNode];
 			const u32 alpha = hot || isHighlighted ? 255 : LINK_ALPHA;
-			f32 linkWidthScale = 1.0f;
+			const f32 linkWidthScale = LinkWidthScale(hot, isHighlighted);
+			const f32 baseWidth = painter.m_IsLowZoomLod
+				? painter.Px(CANVAS_LOD_LINK_WIDTH)
+				: std::max(LINK_WIDTH * painter.m_Zoom, 1.0f);
 
-			if (hot)
-			{
-				linkWidthScale = 1.6f;
-			}
-			else if (isHighlighted)
-			{
-				linkWidthScale = 1.3f;
-			}
-
-			const f32 width = std::max(LINK_WIDTH * painter.m_Zoom, 1.0f) * linkWidthScale;
+			const f32 width = baseWidth * linkWidthScale;
+			const u32 segmentCount = LinkSegmentCount(painter);
 			const u32 fromColor = WithAlpha
 			(
 				hot ? MixColors(SocketColor(fromType), PACKED_WHITE, 0.35f) : SocketColor(fromType),
@@ -1761,26 +1918,24 @@ namespace
 					painter,
 					curve,
 					ThemeColor(ColorRole::SELECTION),
-					width + painter.Px(SELECTED_LINK_OUTLINE_WIDTH)
+					width + painter.Px(SELECTED_LINK_OUTLINE_WIDTH),
+					segmentCount
 				);
 			}
-			else if (isHighlighted || hot)
+			else if ((isHighlighted || hot) && !painter.m_IsLowZoomLod)
 			{
 				StrokeBezier(painter, curve, WithAlpha(PACKED_BLACK, 80), width + 3.0f);
 			}
 
-			if (fromType != toType)
-			{
-				Bezier left;
-				Bezier right;
-				SplitBezier(curve, left, right);
-				StrokeBezier(painter, left, fromColor, width);
-				StrokeBezier(painter, right, WithAlpha(SocketColor(toType), alpha), width);
-			}
-			else
-			{
-				StrokeBezier(painter, curve, fromColor, width);
-			}
+			const u32 toColor = WithAlpha(SocketColor(toType), alpha);
+			StrokeLinkBody
+			(
+				painter,
+				curve,
+				fromColor,
+				fromType != toType ? toColor : fromColor,
+				width
+			);
 		}
 
 		canvasState.m_Stats.m_VisibleLinkCount = visibleLinkCount;
@@ -1832,7 +1987,10 @@ namespace
 				continue;
 			}
 
-			const f32 distance = DistanceToBezier(curve, mousePosition, LINK_HOVER_SEGMENTS);
+			// At low zoom the link is drawn as a few straight segments, so it is hit-tested as the same polyline.
+			const u32 hitSegments =
+				painter.m_IsLowZoomLod ? LinkSegmentCount(painter) : LINK_HOVER_SEGMENTS;
+			const f32 distance = DistanceToBezier(curve, mousePosition, hitSegments);
 
 			if (distance < bestDistance)
 			{
@@ -3094,6 +3252,8 @@ namespace
 
 		painter.m_Origin = canvasState.m_ScreenOrigin;
 		painter.m_Zoom = PixelsPerWorldUnit(canvasState.m_View); // screen pixels per world unit
+		painter.m_IsLowZoomLod =
+			frame.m_Options.m_IsLowZoomLodEnabled && painter.m_Zoom < CANVAS_LOD_LOW_ZOOM;
 		painter.m_VisibleWorldRect = VisibleWorldRect(canvasState.m_View, canvasState.m_ScreenSize);
 		painter.m_TimeSeconds = static_cast<f32>(ImGui::GetTime());
 		painter.m_MousePosition = frame.m_Io.MousePos;

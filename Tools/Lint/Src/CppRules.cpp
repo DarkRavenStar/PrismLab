@@ -21,11 +21,11 @@ namespace prismlint
 		// bytes before a type keyword searched for `friend`
 		constexpr std::size_t FRIEND_LOOKBACK = 64;
 		constexpr std::string_view UNNAMED_TYPE = "(unnamed)";
-		constexpr simdscan::ByteSet LOCAL_TYPE_STARTS("escu"); // enum struct class union
-		constexpr simdscan::ByteSet TYPE_DECLARATION_STARTS("ecsu");
-		constexpr simdscan::ByteSet ALIAS_STARTS("uc"); // using concept
-		constexpr simdscan::ByteSet NAMESPACE_STARTS("n");
-		constexpr simdscan::ByteSet STD_STARTS("s");
+		// the words the matches of each pattern start with
+		constexpr std::string_view TYPE_WORDS[] = { "enum", "struct", "class", "union" };
+		constexpr std::string_view ALIAS_WORDS[] = { "using", "concept" };
+		constexpr std::string_view NAMESPACE_WORDS[] = { "namespace" };
+		constexpr std::string_view STD_WORDS[] = { "std" };
 
 		// Walks the braces of a namespace / type / extern block: functions are recorded, scopes walked into (scan of scan_cpp).
 		class FunctionScanner
@@ -717,10 +717,10 @@ namespace prismlint
 
 		std::vector<std::string> names;
 
-		FindAll
+		FindAllWords
 		(
 			text,
-			LOCAL_TYPE_STARTS,
+			TYPE_WORDS,
 			[&](std::size_t at)
 			{
 				const LocalTypeMatch match = MatchLocalType(text, at);
@@ -745,10 +745,10 @@ namespace prismlint
 		const std::string_view code = file.m_Code;
 		std::vector<ContainerUse> uses;
 
-		FindAll
+		FindAllWords
 		(
 			code,
-			STD_STARTS,
+			STD_WORDS,
 			[&](std::size_t at)
 			{
 				const std::size_t colons = SkipSpaces(code, at + 3);
@@ -835,10 +835,10 @@ namespace prismlint
 		const std::string_view code = file.m_Stripped;
 		std::vector<NamedDeclaration> named;
 
-		FindAll
+		FindAllWords
 		(
 			code,
-			TYPE_DECLARATION_STARTS,
+			TYPE_WORDS,
 			[&](std::size_t at)
 			{
 				const DeclarationMatch match = MatchTypeDeclaration(code, at);
@@ -852,10 +852,10 @@ namespace prismlint
 			}
 		);
 
-		FindAll
+		FindAllWords
 		(
 			code,
-			ALIAS_STARTS,
+			ALIAS_WORDS,
 			[&](std::size_t at)
 			{
 				const DeclarationMatch match = MatchAlias(code, at);
@@ -869,10 +869,10 @@ namespace prismlint
 			}
 		);
 
-		FindAll
+		FindAllWords
 		(
 			code,
-			NAMESPACE_STARTS,
+			NAMESPACE_WORDS,
 			[&](std::size_t at)
 			{
 				const DeclarationMatch match = MatchNamespace(code, at);

@@ -856,6 +856,114 @@ namespace reflect
 		return true;
 	}
 
+	static bool ReadSignedInteger(JsonReader& r, void* value, const TypeInfo& type)
+	{
+		i64 number = 0;
+
+		if (!ReadJsonI64(r, number))
+		{
+			return false;
+		}
+
+		switch (type.m_Type)
+		{
+		case TypeCode::I8: return StoreInteger<i8>(r, value, number, INT8_MIN, INT8_MAX);
+		case TypeCode::I16: return StoreInteger<i16>(r, value, number, INT16_MIN, INT16_MAX);
+		case TypeCode::I32: return StoreInteger<i32>(r, value, number, INT32_MIN, INT32_MAX);
+		default: return StoreInteger<i64>(r, value, number, INT64_MIN, INT64_MAX);
+		}
+	}
+
+	static bool ReadUnsignedInteger(JsonReader& r, void* value, const TypeInfo& type)
+	{
+		u64 number = 0;
+
+		if (!ReadJsonU64(r, number))
+		{
+			return false;
+		}
+
+		switch (type.m_Type)
+		{
+		case TypeCode::U8: return StoreUnsignedInteger<u8>(r, value, number, UINT8_MAX);
+		case TypeCode::U16: return StoreUnsignedInteger<u16>(r, value, number, UINT16_MAX);
+		case TypeCode::U32: return StoreUnsignedInteger<u32>(r, value, number, UINT32_MAX);
+		default: return StoreUnsignedInteger<u64>(r, value, number, UINT64_MAX);
+		}
+	}
+
+	// An enum is a value name (a string) or its integer.
+	static bool ReadEnumValue(JsonReader& r, void* value, const TypeInfo& type)
+	{
+		if (PeekJsonCharacter(r, '"'))
+		{
+			if (!ReadJsonString(r, r.m_KeyBuffer))
+			{
+				return false;
+			}
+
+			const EnumValue* named = FindEnumValue(type, r.m_KeyBuffer);
+
+			if (!named)
+			{
+				return Fail(r, "unknown enum value name");
+			}
+
+			WriteEnum(value, type, named->m_Value);
+
+			return true;
+		}
+
+		i64 number = 0;
+
+		if (!ReadJsonI64(r, number))
+		{
+			return false;
+		}
+
+		if (!DoesNumberFitEnum(type, number))
+		{
+			return Fail(r, "integer out of range");
+		}
+
+		WriteEnum(value, type, number);
+
+		return true;
+	}
+
+	// A struct is an object; unknown and transient members are skipped.
+	static bool ReadStructObject(JsonReader& r, void* value, const TypeInfo& type)
+	{
+		if (++r.m_Depth > MAX_NESTING_DEPTH)
+		{
+			return Fail(r, "nesting too deep");
+		}
+
+		bool isOk = ExpectJsonCharacter(r, '{');
+		bool first = true;
+
+		while (isOk && AdvanceToNextJsonMember(r, first))
+		{
+			first = false;
+
+			if (!ReadJsonKey(r, r.m_KeyBuffer))
+			{
+				isOk = false;
+				break;
+			}
+
+			const FieldInfo* field = FindField(type, r.m_KeyBuffer);
+			isOk = (!field || (field->m_Flags & field_flags::TRANSIENT))
+				? SkipJsonValue(r)
+				: ReadJsonField(r, value, *field);
+		}
+
+		isOk = isOk && !r.m_Error;
+		--r.m_Depth;
+
+		return isOk;
+	}
+
 	static bool ReadJsonValue(JsonReader& r, void* value, const TypeInfo& type)
 	{
 		switch (type.m_Type)
@@ -864,114 +972,16 @@ namespace reflect
 		case TypeCode::I8:
 		case TypeCode::I16:
 		case TypeCode::I32:
-		case TypeCode::I64:
-		{
-			i64 number = 0;
-
-			if (!ReadJsonI64(r, number))
-			{
-				return false;
-			}
-
-			switch (type.m_Type)
-			{
-			case TypeCode::I8: return StoreInteger<i8>(r, value, number, INT8_MIN, INT8_MAX);
-			case TypeCode::I16: return StoreInteger<i16>(r, value, number, INT16_MIN, INT16_MAX);
-			case TypeCode::I32: return StoreInteger<i32>(r, value, number, INT32_MIN, INT32_MAX);
-			default: return StoreInteger<i64>(r, value, number, INT64_MIN, INT64_MAX);
-			}
-		}
+		case TypeCode::I64: return ReadSignedInteger(r, value, type);
 		case TypeCode::U8:
 		case TypeCode::U16:
 		case TypeCode::U32:
-		case TypeCode::U64:
-		{
-			u64 number = 0;
-
-			if (!ReadJsonU64(r, number))
-			{
-				return false;
-			}
-
-			switch (type.m_Type)
-			{
-			case TypeCode::U8: return StoreUnsignedInteger<u8>(r, value, number, UINT8_MAX);
-			case TypeCode::U16: return StoreUnsignedInteger<u16>(r, value, number, UINT16_MAX);
-			case TypeCode::U32: return StoreUnsignedInteger<u32>(r, value, number, UINT32_MAX);
-			default: return StoreUnsignedInteger<u64>(r, value, number, UINT64_MAX);
-			}
-		}
+		case TypeCode::U64: return ReadUnsignedInteger(r, value, type);
 		case TypeCode::F32: return ReadJsonF32(r, *static_cast<f32*>(value));
 		case TypeCode::F64: return ReadJsonF64(r, *static_cast<f64*>(value));
 		case TypeCode::STRING: return ReadJsonString(r, *static_cast<std::string*>(value));
-		case TypeCode::ENUM:
-		{
-			if (PeekJsonCharacter(r, '"'))
-			{
-				if (!ReadJsonString(r, r.m_KeyBuffer))
-				{
-					return false;
-				}
-
-				const EnumValue* named = FindEnumValue(type, r.m_KeyBuffer);
-
-				if (!named)
-				{
-					return Fail(r, "unknown enum value name");
-				}
-
-				WriteEnum(value, type, named->m_Value);
-
-				return true;
-			}
-
-			i64 number = 0;
-
-			if (!ReadJsonI64(r, number))
-			{
-				return false;
-			}
-
-			if (!DoesNumberFitEnum(type, number))
-			{
-				return Fail(r, "integer out of range");
-			}
-
-			WriteEnum(value, type, number);
-
-			return true;
-		}
-		case TypeCode::STRUCT:
-		{
-			if (++r.m_Depth > MAX_NESTING_DEPTH)
-			{
-				return Fail(r, "nesting too deep");
-			}
-
-			bool isOk = ExpectJsonCharacter(r, '{');
-			bool first = true;
-
-			while (isOk && AdvanceToNextJsonMember(r, first))
-			{
-				first = false;
-
-				if (!ReadJsonKey(r, r.m_KeyBuffer))
-				{
-					isOk = false;
-					break;
-				}
-
-				const FieldInfo* field = FindField(type, r.m_KeyBuffer);
-				isOk = (!field || (field->m_Flags & field_flags::TRANSIENT))
-					? SkipJsonValue(r)
-					: ReadJsonField(r, value, *field);
-			}
-
-			isOk = isOk && !r.m_Error;
-			--r.m_Depth;
-
-			return isOk;
-		}
+		case TypeCode::ENUM: return ReadEnumValue(r, value, type);
+		case TypeCode::STRUCT: return ReadStructObject(r, value, type);
 		case TypeCode::NONE: return SkipJsonValue(r);
 		}
 

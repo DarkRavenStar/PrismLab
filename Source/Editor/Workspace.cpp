@@ -51,7 +51,6 @@ namespace editor
 		constexpr f32 DOCK_BOTTOM_FRACTION_WIDE = 0.58f;
 		constexpr f32 DOCK_PREVIEW_FRACTION = 0.38f;
 		constexpr f32 STATUS_BAR_HEIGHT = 28.0f;
-		constexpr std::size_t LOG_CAPACITY = 400;
 		constexpr f32 PALETTE_WIDTH = 580.0f;
 		constexpr f32 SEARCH_WIDTH = 340.0f; // the add-node search popup, pixels at UI scale 1
 		constexpr u32 SEARCH_VISIBLE_ROWS = 10;
@@ -4685,11 +4684,6 @@ namespace editor
 		va_start(args, format);
 		std::vsnprintf(text, sizeof(text), format, args);
 		va_end(args);
-
-		if (workspace.m_Log.size() >= LOG_CAPACITY)
-		{
-			workspace.m_Log.erase(workspace.m_Log.begin());
-		}
 
 		workspace.m_Log.push_back({ .m_Level = level, .m_Text = text });
 		workspace.m_ShouldScrollLogToEnd = true;

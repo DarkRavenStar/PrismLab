@@ -1,11 +1,11 @@
 # Tools/lint_rules.toml
-# Every lint policy of the repository, read by Tools/lint.py (and through it by the lint step of Tools/check.py).
-# Add, edit or turn off a rule here; no Python changes needed. Paths are repository-relative with forward slashes.
+# Every lint policy of the repository, read by prismlab_lint (Tools/Lint; launched by Tools/lint.py and the lint step of Tools/check.py).
+# Add, edit or turn off a rule here; no code changes needed. Paths are repository-relative with forward slashes.
 # Run:  python -IB Tools/lint.py                    # every rule
 #       python -IB Tools/lint.py --only acronyms    # some rules (names below in [brackets], regex rules by id)
 #       python -IB Tools/lint.py --update-baseline  # rewrite the baseline files from today's tree (to shrink them, never to grow)
 #       python -IB Tools/lint.py --init-baseline    # the same, and create a missing baseline file (--update-baseline refuses to)
-#       python -IB Tools/lint.py --selftest         # check the engine's own judgements
+#       python -IB Tools/lint.py --selftest         # check the engine starts and speaks the launcher's protocol
 # A rule table may set `enabled = false` to turn the rule off (--only never runs a disabled rule).
 # Keys are checked against a schema: an unknown or misspelt key, a wrong type, or a dirs / scan_dirs folder that does not exist
 # is an error, never a silent default.
@@ -76,7 +76,7 @@ skip_folders = ["ThirdParty", "thirdparty", "build", "node_modules", "Golden", "
 #   enabled      optional: false turns the rule off
 #   description  what the rule protects
 #   dirs         folders to scan;  suffixes: file suffixes to scan
-#   pattern      Python regular expression, searched in the code with comments and string/char literals blanked
+#   pattern      ECMAScript (std::regex) regular expression, searched in the code with comments and string/char literals blanked
 #   message      printed after "path:line:" for each match
 #   max_uses     optional: matches allowed in total (a shrinking cap for existing debt); default 0
 #   exempt_parts optional: path segments to skip (for example "Tests")

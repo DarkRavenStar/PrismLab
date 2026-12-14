@@ -1,6 +1,6 @@
 // Tools/Common/SimdScan.h
 // Portable byte scanning of the tools (prismlab_lint first): find the first byte of a small set, collect the offsets of every such byte, count one
-// byte value. One readable lane abstraction (SSE2 or AVX2 on x64, NEON on ARM64) under a scalar reference: every vector routine
+// byte value, find a byte sequence (first-and-last-byte lanes, then a compare). One readable lane abstraction (SSE2 or AVX2 on x64, NEON on ARM64) under a scalar reference: every vector routine
 // processes whole blocks with the lanes and hands the tail to the scalar routine, and Tools/Lint/Tests/LintTests.cpp proves that both give
 // the same answers on random and edge-case buffers. Header-only, no allocation beyond the output vector.
 // Define PRISMLINT_FORCE_SCALAR to build without vector code; PRISMLINT_AVX2 (with /arch:AVX2 or -mavx2) picks 32-byte lanes.
@@ -104,6 +104,19 @@ namespace simdscan
 			}
 		}
 
+		// Offset of the first occurrence of `needle` at or after `from`, or `size` when there is none.
+		inline std::size_t FindSequence(
+			const char* data,
+			std::size_t size,
+			std::size_t from,
+			std::string_view needle
+		)
+		{
+			const std::size_t found = std::string_view(data, size).find(needle, from);
+
+			return found == std::string_view::npos ? size : found;
+		}
+
 		// Number of bytes equal to `value`.
 		inline std::size_t CountByte(const char* data, std::size_t size, char value)
 		{
@@ -149,6 +162,11 @@ namespace simdscan
 			return _mm256_or_si256(a, b);
 		}
 
+		static Register And(Register a, Register b)
+		{
+			return _mm256_and_si256(a, b);
+		}
+
 		static Register Zero()
 		{
 			return _mm256_setzero_si256();
@@ -184,6 +202,11 @@ namespace simdscan
 			return _mm_or_si128(a, b);
 		}
 
+		static Register And(Register a, Register b)
+		{
+			return _mm_and_si128(a, b);
+		}
+
 		static Register Zero()
 		{
 			return _mm_setzero_si128();
@@ -217,6 +240,11 @@ namespace simdscan
 		static Register Or(Register a, Register b)
 		{
 			return vorrq_u8(a, b);
+		}
+
+		static Register And(Register a, Register b)
+		{
+			return vandq_u8(a, b);
 		}
 
 		static Register Zero()
@@ -317,6 +345,50 @@ namespace simdscan
 			scalar::CollectPositions(data + i, size - i, set, out, base + i);
 		}
 
+		// Both the first and the last byte of the needle must line up in a block before the bytes in between are compared, which
+		// skips almost every block of ordinary text.
+		inline std::size_t FindSequence(
+			const char* data,
+			std::size_t size,
+			std::size_t from,
+			std::string_view needle
+		)
+		{
+			if (needle.size() < 2 || needle.size() > size)
+			{
+				return scalar::FindSequence(data, size, from, needle);
+			}
+
+			const Lanes::Register first = Lanes::Splat(static_cast<std::uint8_t>(needle.front()));
+			const Lanes::Register last = Lanes::Splat(static_cast<std::uint8_t>(needle.back()));
+			const std::size_t tail = needle.size() - 1;
+			std::size_t i = from;
+
+			for (; i + tail + Lanes::WIDTH <= size; i += Lanes::WIDTH)
+			{
+				const Lanes::Register hits = Lanes::And
+				(
+					Lanes::Equal(Lanes::Load(data + i), first),
+					Lanes::Equal(Lanes::Load(data + i + tail), last)
+				);
+
+				for (std::uint64_t mask = Lanes::Mask(hits); mask != 0;)
+				{
+					const unsigned lane =
+						static_cast<unsigned>(std::countr_zero(mask)) / Lanes::BITS_PER_BYTE;
+
+					if (std::string_view(data + i + lane, needle.size()) == needle)
+					{
+						return i + lane;
+					}
+
+					mask &= ~(Lanes::BYTE_BITS << (lane * Lanes::BITS_PER_BYTE));
+				}
+			}
+
+			return scalar::FindSequence(data, size, i, needle);
+		}
+
 		inline std::size_t CountByte(const char* data, std::size_t size, char value)
 		{
 			const char bytes[1] = { value };
@@ -359,5 +431,15 @@ namespace simdscan
 	inline std::size_t CountByte(std::string_view text, char value)
 	{
 		return active::CountByte(text.data(), text.size(), value);
+	}
+
+	// Offset of the first `needle` at or after `from`, or text.size() when there is none (an empty needle is found at `from`).
+	inline std::size_t FindSequence(
+		std::string_view text,
+		std::size_t from,
+		std::string_view needle
+	)
+	{
+		return active::FindSequence(text.data(), text.size(), from, needle);
 	}
 } // namespace simdscan

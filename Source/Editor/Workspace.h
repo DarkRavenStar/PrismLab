@@ -4,8 +4,11 @@
 
 #pragma once
 
+#include <cstddef>
+#include <iterator>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "App/EngineContext.h"
@@ -39,6 +42,110 @@ namespace editor
 	{
 		LogLevel m_Level = LogLevel::INFO;
 		std::string m_Text;
+	};
+
+	// Lines the log keeps; the oldest line is overwritten by the next one.
+	constexpr std::size_t LOG_CAPACITY = 400;
+
+	// Fixed-capacity ring of log lines, oldest first: push_back is O(1) with no element shifting once full (the vector
+	// it replaced erased the first element at the cap). Read-only access by position, back() and range-for, like a vector.
+	class LogRing
+	{
+	public:
+		class const_iterator
+		{
+		public:
+			using iterator_category = std::forward_iterator_tag;
+			using value_type = LogLine;
+			using difference_type = std::ptrdiff_t;
+			using pointer = const LogLine*;
+			using reference = const LogLine&;
+
+			const_iterator() = default;
+			const_iterator(const LogRing* ring, std::size_t position)
+				: m_Ring(ring)
+				, m_Position(position)
+			{
+			}
+			reference operator*() const
+			{
+				return (*m_Ring)[m_Position];
+			}
+			pointer operator->() const
+			{
+				return &(*m_Ring)[m_Position];
+			}
+			const_iterator& operator++()
+			{
+				++m_Position;
+
+				return *this;
+			}
+			const_iterator operator++(int)
+			{
+				const_iterator before = *this;
+				++m_Position;
+
+				return before;
+			}
+			bool operator==(const const_iterator& other) const
+			{
+				return m_Position == other.m_Position;
+			}
+
+		private:
+			const LogRing* m_Ring = nullptr;
+			std::size_t m_Position = 0;
+		};
+
+		std::size_t size() const
+		{
+			return m_Lines.size();
+		}
+		bool empty() const
+		{
+			return m_Lines.empty();
+		}
+		const LogLine& operator[](std::size_t index) const
+		{
+			return m_Lines[(m_Oldest + index) % LOG_CAPACITY];
+		}
+		const LogLine& back() const
+		{
+			return (*this)[m_Lines.size() - 1];
+		}
+		const_iterator begin() const
+		{
+			return { this, 0 };
+		}
+		const_iterator end() const
+		{
+			return { this, m_Lines.size() };
+		}
+
+		void push_back(LogLine line)
+		{
+			if (m_Lines.size() < LOG_CAPACITY)
+			{
+				m_Lines.push_back(std::move(line));
+
+				return;
+			}
+
+			m_Lines[m_Oldest] = std::move(line);
+			m_Oldest = (m_Oldest + 1) % LOG_CAPACITY;
+		}
+
+		void clear()
+		{
+			m_Lines.clear();
+			m_Oldest = 0;
+		}
+
+	private:
+		std::vector<LogLine> m_Lines; // grows to LOG_CAPACITY, then is overwritten in place
+		// index in m_Lines of the oldest line (always 0 until the ring is full)
+		std::size_t m_Oldest = 0;
 	};
 
 	// Start-up choices from the command line (screenshots and checks drive the editor without input).
@@ -167,7 +274,7 @@ namespace editor
 
 		PanelScratch m_Scratch;
 
-		std::vector<LogLine> m_Log;
+		LogRing m_Log;
 		bool m_ShouldScrollLogToEnd = true;
 
 		char m_LibraryFilter[64] = "";

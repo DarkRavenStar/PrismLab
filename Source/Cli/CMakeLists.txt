@@ -59,3 +59,8 @@ foreach(exampleName 01_brushed_copper 02_clearcoat_carpaint 03_emissive_energy_c
                      -DHLSL_FILE=${CMAKE_BINARY_DIR}/example_${exampleName}.hlsl
                      -P ${CMAKE_CURRENT_SOURCE_DIR}/Tests/ExpectHlslFile.cmake)
 endforeach()
+
+# The parse of the reflected options without starting the program (defaults, aliases, unknown flags); the CTest cases above run it.
+if(ENGINE_BUILD_TESTS)
+    engine_add_tests(prismlab_cli_options_tests LIBS prismlab_cli_options SOURCES Tests/CLIOptionsTests.cpp)
+endif()

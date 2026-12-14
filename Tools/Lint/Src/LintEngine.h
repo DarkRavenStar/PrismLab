@@ -17,6 +17,10 @@
 
 namespace prismlint
 {
+	// Version of the command-line contract Tools/lint.py relies on (its ENGINE_PROTOCOL must match, else the engine refuses to run);
+	// also part of the identity of the incremental cache.
+	inline constexpr int PROTOCOL_VERSION = 3;
+
 	struct RunOptions
 	{
 		std::filesystem::path m_Root;
@@ -31,7 +35,33 @@ namespace prismlint
 		// print the per-file findings (function rows, acronym findings, container uses) instead of the report: the input of
 		// Tools/Lint/Tests/parity.py, which compares them with Tools/lint.py row by row
 		bool m_IsDump = false;
+		// rewrite the baselines of the selected rules from today's tree: rows only shrink or go; a missing baseline file is an error
+		bool m_UpdateBaseline = false;
+		// with m_UpdateBaseline: a missing baseline file is created holding every current violation
+		bool m_InitBaseline = false;
+		// print the baseline text for today's tree (every function over the limit at its count) instead of the report
+		bool m_PrintFunctionBaseline = false;
 		// 0: one per hardware thread
+		unsigned m_Workers = 0;
+		// the incremental cache file (LintCache.h); empty: no cache is read or written (--no-cache). It stands for runs without
+		// m_Only and m_HasContents, and is rewritten only by runs without m_HasFileFilter.
+		std::filesystem::path m_CachePath;
+	};
+
+	// Where a run spent its time (--benchmark). The wall fields are elapsed milliseconds of one phase; the Cpu fields add up the
+	// time every worker spent in that step, so they can exceed the wall time of the analysis phase.
+	struct PhaseTimings
+	{
+		double m_DiscoveryMs = 0; // listing the files of every rule's folders
+		double m_CacheLoadMs = 0; // reading the cache and decoding the records of unchanged files
+		double m_AnalysisWallMs = 0; // all workers: read + anonymous_namespaces + text scans
+		double m_CacheWriteMs = 0; // writing the cache (0 when the run changed nothing)
+		double m_JudgeMs = 0; // baselines and the report
+		double m_ReadCpuMs = 0; // reading the file bytes (once per file)
+		double m_RulesCpuMs = 0; // blanking, SIMD scans, function/hot/acronym/regex rules
+		double m_AnonymousCpuMs = 0; // anonymous_namespaces (pre-filter and codeformat pass)
+		std::size_t m_AnonymousParsed = 0; // files the pre-filter let through to codeformat
+		std::size_t m_AnonymousSkipped = 0; // files it ruled out without parsing
 		unsigned m_Workers = 0;
 	};
 
@@ -39,7 +69,13 @@ namespace prismlint
 	{
 		int m_FailedRules = 0;
 		std::string m_Output; // the report lines, each ending in '\n'
-		std::size_t m_FileCount = 0; // distinct files the run read
+		std::size_t m_FileCount = 0; // distinct files the run listed
+		std::size_t m_CacheHits = 0; // analysed files answered by the cache (never opened)
+		// analysed files that were read and parsed (all of them without a cache)
+		std::size_t m_CacheMisses = 0;
+		bool m_IsCacheRead = false; // the run consulted the cache
+		bool m_IsCacheSaved = false; // the run rewrote the cache file
+		PhaseTimings m_Timings;
 	};
 
 	// Runs the rules. False with `error` set for a usage or input problem (an unknown or disabled rule in m_Only, a baseline

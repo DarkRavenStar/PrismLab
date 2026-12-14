@@ -12,12 +12,7 @@ add_subdirectory(Reflect)
 add_subdirectory(Undo)
 add_subdirectory(UI)  # engine::ui_text always; engine::ui only with ENGINE_BUILD_UI (needs the imgui target defined by the root)
 
-add_library(prismlab_app STATIC App/Version.cpp)
-add_library(prismlab::app ALIAS prismlab_app)
-target_include_directories(prismlab_app PUBLIC .)
-target_link_libraries(prismlab_app PUBLIC engine::core)
-target_compile_definitions(prismlab_app PUBLIC PRISMLAB_VERSION_STRING="${PROJECT_VERSION}")
-engine_target_warnings(prismlab_app)
+add_subdirectory(App)
 
 # Material compiler: built for every preset, apps or not.
 add_subdirectory(Material)

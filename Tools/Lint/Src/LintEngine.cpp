@@ -6,9 +6,14 @@
 #include "LintEngine.h"
 
 #include <algorithm>
+#include <atomic>
 #include <charconv>
+#include <chrono>
 #include <cstdint>
+#include <cstdio>
+#include <deque>
 #include <map>
+#include <numeric>
 #include <regex>
 #include <set>
 #include <system_error>
@@ -18,18 +23,25 @@
 
 #include "AnonymousNamespaces.h"
 #include "CppRules.h"
+#include "FastRead.h"
+#include "FastWalk.h"
 #include "FileIO.h"
+#include "LintCache.h"
 #include "ParallelFor.h"
 
 namespace prismlint
 {
 	namespace
 	{
-		constexpr std::uint8_t NEEDS_FUNCTIONS = 1; // function_length, local_types, control_nesting
-		constexpr std::uint8_t NEEDS_HOT = 2; // hot_containers
-		constexpr std::uint8_t NEEDS_ACRONYMS = 4; // acronym declarations (C++ files of [acronyms])
+		// what a file is needed for; the bits are those of the `computed` mask of a cache record
+		// function_length, local_types, control_nesting
+		constexpr std::uint8_t NEEDS_FUNCTIONS = COMPUTED_FUNCTIONS;
+		constexpr std::uint8_t NEEDS_HOT = COMPUTED_HOT; // hot_containers
+		// acronym declarations (C++ files of [acronyms])
+		constexpr std::uint8_t NEEDS_ACRONYMS = COMPUTED_ACRONYMS;
 		// anonymous_namespaces (the .cpp files of its dirs)
-		constexpr std::uint8_t NEEDS_ANONYMOUS = 8;
+		constexpr std::uint8_t NEEDS_ANONYMOUS = COMPUTED_ANONYMOUS;
+		constexpr std::string_view CODEFORMAT_FILE_NAME = ".codeformat";
 		constexpr std::string_view ANONYMOUS_SUFFIX = ".cpp";
 		constexpr std::string_view ANONYMOUS_NAMESPACE_LINE = "anonymous namespaces: ";
 		// the file list of anonymous_namespaces, below the root (the same file Tools/check.py anonymous_namespace_report writes)
@@ -65,11 +77,12 @@ namespace prismlint
 		{
 			std::vector<std::string> m_Paths;
 			std::vector<std::uint8_t> m_Needs;
+			std::vector<FileStamp> m_Stamps; // per file: (mtime, size) from the directory listing
 			// per file: selected regex positions that scan it
 			std::vector<std::vector<std::uint16_t>> m_RegexRules;
 			std::unordered_map<std::string, std::uint32_t> m_Index;
 
-			std::uint32_t Add(const std::string& path, std::uint8_t needs)
+			std::uint32_t Add(const std::string& path, std::uint8_t needs, const FileStamp& stamp)
 			{
 				const auto found = m_Index.find(path);
 
@@ -84,26 +97,11 @@ namespace prismlint
 				m_Index.emplace(path, index);
 				m_Paths.push_back(path);
 				m_Needs.push_back(needs);
+				m_Stamps.push_back(stamp);
 				m_RegexRules.emplace_back();
 
 				return index;
 			}
-		};
-
-		// Everything one worker finds in one file.
-		struct FileFindings
-		{
-			std::vector<FunctionDefinition> m_Definitions;
-			std::vector<FunctionDeclaration> m_Declarations;
-			std::vector<std::uint32_t> m_FirstLines;
-			std::vector<std::uint32_t> m_LastLines;
-			std::vector<Nesting> m_Nesting;
-			std::vector<std::vector<std::string>> m_LocalTypes;
-			std::vector<ContainerUse> m_ContainerUses;
-			std::vector<AcronymFinding> m_Acronyms;
-			std::vector<std::vector<std::uint32_t>> m_RegexLines; // per selected regex position
-			bool m_HasMovableAnonymous = false; // anonymous_namespaces counts the file
-			std::string m_Error;
 		};
 
 		// One [[regex_rules]] table, compiled once.
@@ -112,22 +110,6 @@ namespace prismlint
 			const RegexRule* m_Rule = nullptr;
 			std::regex m_Pattern;
 			std::string m_Error; // the pattern does not compile
-		};
-
-		// Every input of a run, gathered before the parallel part.
-		struct RunInputs
-		{
-			Selection m_Selection;
-			FileTable m_Files;
-			std::vector<std::uint32_t> m_HotFiles;
-			std::vector<std::uint32_t> m_FunctionFiles;
-			std::vector<std::uint32_t> m_AcronymFiles;
-			std::vector<std::uint32_t> m_AnonymousFiles;
-			AnonymousNamespaceCheck m_AnonymousCheck;
-			std::vector<std::vector<std::uint32_t>> m_RegexFiles; // per selected regex position
-			std::vector<CompiledRegex> m_Regex;
-			std::set<std::string> m_Filter;
-			bool m_HasFilter = false;
 		};
 
 		std::string Join(const std::vector<std::string>& items, std::string_view separator)
@@ -145,6 +127,411 @@ namespace prismlint
 		bool Contains(const std::vector<std::string>& items, std::string_view item)
 		{
 			return std::find(items.begin(), items.end(), item) != items.end();
+		}
+
+		// The sort key of Python's Path ordering: the parts of the path joined by a byte below every name byte, lower-cased on
+		// Windows, so comparing two keys as strings compares their part lists.
+		constexpr char PATH_PART_SEPARATOR = 1;
+
+		std::string PathSortKey(std::string_view relative)
+		{
+			std::string key(relative);
+
+			for (char& c : key)
+			{
+				if (c == '/')
+				{
+					c = PATH_PART_SEPARATOR;
+				}
+#ifdef _WIN32
+				else if (c >= 'A' && c <= 'Z')
+				{
+					c = static_cast<char>(c - 'A' + 'a');
+				}
+#endif
+			}
+
+			return key;
+		}
+
+		bool HasExemptPart(std::string_view relative, const std::vector<std::string>& exemptParts)
+		{
+			if (exemptParts.empty())
+			{
+				return false;
+			}
+
+			std::size_t start = 0;
+
+			while (start <= relative.size())
+			{
+				const std::size_t slash = std::min(relative.find('/', start), relative.size());
+
+				if (Contains(exemptParts, relative.substr(start, slash - start)))
+				{
+					return true;
+				}
+
+				start = slash + 1;
+			}
+
+			return false;
+		}
+
+		// A folder as the rules name it, in the form its files' relative paths start with: forward slashes, no "./", no trailing
+		// slash; empty for the root itself. False for a folder outside the root.
+		bool NormalFolder(const std::string& folder, std::string& name)
+		{
+			const std::u8string text =
+				std::filesystem::path(folder).lexically_normal().generic_u8string();
+
+			name.assign(text.begin(), text.end());
+
+			while (!name.empty() && name.back() == '/')
+			{
+				name.pop_back();
+			}
+
+			if (name == ".")
+			{
+				name.clear();
+			}
+
+			return !name.starts_with("..") && !std::filesystem::path(name).is_absolute();
+		}
+
+		// Whether the files of folder `inner` are among those of folder `outer` (both NormalFolder forms).
+		bool IsInside(const std::string& inner, const std::string& outer)
+		{
+			return outer.empty() || inner == outer ||
+				(inner.size() > outer.size() && inner.starts_with(outer) &&
+				 inner[outer.size()] == '/');
+		}
+
+		// Every regular file under one folder: (sort key, path relative to the root), in Python's sorted(rglob("*")) order.
+		struct WalkedFile
+		{
+			std::string m_Key; // PathSortKey of m_Path
+			std::string m_Path; // relative to the root, forward slashes
+			// as the directory listing gave them (no extra file access)
+			FileStamp m_Stamp;
+
+			bool operator<(const WalkedFile& other) const
+			{
+				return m_Key < other.m_Key;
+			}
+		};
+
+		struct WalkedFolder
+		{
+			std::string m_Folder; // NormalFolder form
+			std::vector<WalkedFile> m_Files;
+			std::string m_Error;
+		};
+
+		// The folders of a run, each walked once (in parallel); a folder inside another is answered from the other's walk, so
+		// "Source", "Source/UI" and "Source/Render" cost one directory scan.
+		class TreeIndex
+		{
+		public:
+			using Entry = WalkedFile;
+
+			// Whether root/folder is a directory, asked of the file system once per folder.
+			bool IsDirectory(const std::filesystem::path& root, const std::string& folder) const
+			{
+				const auto found = m_Directories.find(folder);
+
+				if (found != m_Directories.end())
+				{
+					return found->second;
+				}
+
+				const bool isDirectory = toolscommon::IsDirectory(root / folder);
+				m_Directories.emplace(folder, isDirectory);
+
+				return isDirectory;
+			}
+
+			// Lists the folders (those that exist; a missing one is for ScanIndexed to name).
+			bool Walk(
+				const std::filesystem::path& root,
+				const std::vector<std::string>& folders,
+				std::string& error
+			)
+			{
+				m_Walks.clear();
+				std::vector<std::string> names;
+
+				for (const std::string& folder : folders)
+				{
+					std::string name;
+
+					if (!NormalFolder(folder, name))
+					{
+						error = "folder '" + folder + "' is outside " + root.string();
+
+						return false;
+					}
+
+					if (std::find(names.begin(), names.end(), name) == names.end())
+					{
+						names.push_back(std::move(name));
+					}
+				}
+
+				for (const std::string& name : names)
+				{
+					const bool isCovered = std::any_of
+					(
+						names.begin(),
+						names.end(),
+						[&](const std::string& other) { return other != name && IsInside(name, other); }
+					);
+
+					if (!isCovered && IsDirectory(root, name))
+					{
+						m_Walks.emplace_back().m_Folder = name;
+					}
+				}
+
+				// one listing of all folders: every directory is a task of the walk's worker pool
+				std::vector<std::string> tops;
+
+				for (const WalkedFolder& walked : m_Walks)
+				{
+					tops.push_back(walked.m_Folder);
+				}
+
+				std::vector<toolscommon::WalkedEntry> entries;
+
+				if (!toolscommon::WalkFolders(root, tops, 0, entries, error))
+				{
+					return false;
+				}
+
+				for (toolscommon::WalkedEntry& entry : entries)
+				{
+					std::string key = PathSortKey(entry.m_Path);
+					m_Walks[entry.m_Top].m_Files.push_back({ std::move(key),
+															 std::move(entry.m_Path),
+															 FileStamp{ entry.m_MtimeNs,
+																		entry.m_Size } });
+				}
+
+				toolscommon::ParallelFor
+				(
+					m_Walks.size(),
+					toolscommon::ResolveWorkerCount(0, m_Walks.size()),
+					[&](std::size_t i, unsigned)
+					{
+						std::sort(m_Walks[i].m_Files.begin(), m_Walks[i].m_Files.end());
+					}
+				);
+
+				return true;
+			}
+
+			const std::vector<WalkedFolder>& Walks() const
+			{
+				return m_Walks;
+			}
+
+			// The files of `folder` in order, appended to `files`. False when no walk covers the folder.
+			bool Files(const std::string& folder, std::vector<const Entry*>& files) const
+			{
+				std::string name;
+
+				if (!NormalFolder(folder, name))
+				{
+					return false;
+				}
+
+				for (const WalkedFolder& walked : m_Walks)
+				{
+					if (!IsInside(name, walked.m_Folder))
+					{
+						continue;
+					}
+
+					const std::string directory = name + "/";
+
+					for (const Entry& file : walked.m_Files)
+					{
+						if (name.empty() || name == walked.m_Folder ||
+							file.m_Path.starts_with(directory))
+						{
+							files.push_back(&file);
+						}
+					}
+
+					return true;
+				}
+
+				return false;
+			}
+
+		private:
+			std::vector<WalkedFolder> m_Walks;
+			mutable std::unordered_map<std::string, bool> m_Directories;
+		};
+
+		// A wanted file: its path from the root and the stamp the walk read.
+		struct ScannedFile
+		{
+			std::string m_Path;
+			FileStamp m_Stamp;
+		};
+
+		// The wanted files of one folder in Python's order.
+		bool ScanFolder(
+			const std::filesystem::path& root,
+			const TreeIndex& tree,
+			const std::string& folder,
+			const std::vector<std::string>& suffixes,
+			const std::vector<std::string>& exemptParts,
+			std::vector<ScannedFile>& scanned,
+			std::string& error
+		)
+		{
+			std::vector<const TreeIndex::Entry*> files;
+
+			if (!tree.Files(folder, files))
+			{
+				// not walked up front: a walk of its own
+				TreeIndex own;
+
+				if (!own.Walk(root, { folder }, error))
+				{
+					return false;
+				}
+
+				return ScanFolder(root, own, folder, suffixes, exemptParts, scanned, error);
+			}
+
+			for (const TreeIndex::Entry* file : files)
+			{
+				const std::string& relative = file->m_Path;
+
+				if ((suffixes.empty() || Contains(suffixes, FileSuffix(relative))) &&
+					!HasExemptPart(relative, exemptParts))
+				{
+					scanned.push_back({ relative, file->m_Stamp });
+				}
+			}
+
+			return true;
+		}
+
+		// ScanPaths over an index: the folders must exist; overlapping folders list a file once, where it first appears.
+		bool ScanIndexed(
+			const std::filesystem::path& root,
+			const TreeIndex& tree,
+			const std::vector<std::string>& dirs,
+			const std::vector<std::string>& suffixes,
+			const std::vector<std::string>& exemptParts,
+			std::vector<ScannedFile>& scanned,
+			std::string& error
+		)
+		{
+			std::vector<std::string> missing;
+
+			for (const std::string& folder : dirs)
+			{
+				if (!tree.IsDirectory(root, folder))
+				{
+					missing.push_back("'" + folder + "'");
+				}
+			}
+
+			if (!missing.empty())
+			{
+				error = "folder(s) " + Join(missing, ", ") + " do not exist under " + root.string();
+
+				return false;
+			}
+
+			for (const std::string& folder : dirs)
+			{
+				if (!ScanFolder(root, tree, folder, suffixes, exemptParts, scanned, error))
+				{
+					return false;
+				}
+			}
+
+			// overlapping folders (["Source", "Source/UI"]) list a file once, where it first appears
+			std::unordered_set<std::string> seen;
+			seen.reserve(scanned.size());
+			scanned.erase
+			(
+				std::remove_if
+				(
+					scanned.begin(),
+					scanned.end(),
+					[&seen](const ScannedFile& file) { return !seen.insert(file.m_Path).second; }
+				),
+				scanned.end()
+			);
+
+			return true;
+		}
+
+		// Every input of a run, gathered before the parallel part.
+		struct RunInputs
+		{
+			Selection m_Selection;
+			FileTable m_Files;
+			std::vector<std::uint32_t> m_HotFiles;
+			std::vector<std::uint32_t> m_FunctionFiles;
+			std::vector<std::uint32_t> m_AcronymFiles;
+			std::vector<std::uint32_t> m_AnonymousFiles;
+			AnonymousNamespaceCheck m_AnonymousCheck;
+			std::vector<std::vector<std::uint32_t>> m_RegexFiles; // per selected regex position
+			std::vector<CompiledRegex> m_Regex;
+			std::set<std::string> m_Filter;
+			bool m_HasFilter = false;
+			TreeIndex m_Tree; // the folders of every selected rule, walked once
+			// the root as UTF-8 with forward slashes, no trailing slash: a file opens at root + '/' + path
+			std::string m_RootUTF8;
+			// --benchmark: nanoseconds the workers spent per step, summed (each worker adds its own at the end of a file)
+			mutable std::atomic<std::uint64_t> m_ReadNs{ 0 };
+			mutable std::atomic<std::uint64_t> m_AnonymousNs{ 0 };
+			mutable std::atomic<std::uint64_t> m_RulesNs{ 0 };
+		};
+
+		// The given file indices, biggest file first: the workers take them in this order, so the last files left for them are
+		// small ones and no worker is still reading a large one when the others are done.
+		std::vector<std::uint32_t> LargestFirst(
+			const RunInputs& inputs,
+			std::vector<std::uint32_t> order
+		)
+		{
+			std::stable_sort
+			(
+				order.begin(),
+				order.end(),
+				[&inputs](std::uint32_t a, std::uint32_t b)
+				{
+					return inputs.m_Files.m_Stamps[a].m_Size > inputs.m_Files.m_Stamps[b].m_Size;
+				}
+			);
+
+			return order;
+		}
+
+		using Clock = std::chrono::steady_clock;
+		constexpr double NANOSECONDS_PER_MILLISECOND = 1e6;
+
+		std::uint64_t ElapsedNs(Clock::time_point since)
+		{
+			return static_cast<std::uint64_t>
+			(
+				std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - since).count()
+			);
+		}
+
+		double ToMs(std::uint64_t nanoseconds)
+		{
+			return static_cast<double>(nanoseconds) / NANOSECONDS_PER_MILLISECOND;
 		}
 
 		// The enabled rule names in report order, and the disabled ones (selected_rules).
@@ -279,129 +666,62 @@ namespace prismlint
 			return true;
 		}
 
-		// The sort key of Python's Path ordering: the parts of the path, lower-cased on Windows.
-		std::vector<std::string> PathSortKey(const std::string& relative)
+		// How an existing baseline file looks, so a rewrite keeps it: the comment block above its rows and its line ending.
+		struct BaselineLayout
 		{
-			std::vector<std::string> parts;
+			bool m_IsPresent = false;
+			// the leading comment / blank lines as stored (line endings included)
+			std::string m_Header;
+			bool m_IsCrlf = false;
+		};
+
+		BaselineLayout LayoutOf(const std::string& text)
+		{
+			BaselineLayout layout;
+			layout.m_IsPresent = true;
+			const std::size_t firstBreak = text.find('\n');
+			layout.m_IsCrlf =
+				firstBreak != std::string::npos && firstBreak > 0 && text[firstBreak - 1] == '\r';
 			std::size_t start = 0;
 
-			while (start <= relative.size())
+			while (start < text.size())
 			{
-				const std::size_t slash = std::min(relative.find('/', start), relative.size());
-				std::string part = relative.substr(start, slash - start);
-#ifdef _WIN32
-				std::transform
-				(
-					part.begin(),
-					part.end(),
-					part.begin(),
-					[](char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c; }
-				);
-#endif
-				parts.push_back(std::move(part));
-				start = slash + 1;
-			}
+				const std::size_t end = std::min(text.find('\n', start), text.size());
+				const std::string_view line = std::string_view(text).substr(start, end - start);
+				const bool isBlank = line.find_first_not_of(" \t\v\f\r") == std::string_view::npos;
 
-			return parts;
-		}
-
-		bool HasExemptPart(const std::string& relative, const std::vector<std::string>& exemptParts)
-		{
-			std::size_t start = 0;
-
-			while (start <= relative.size())
-			{
-				const std::size_t slash = std::min(relative.find('/', start), relative.size());
-
-				if (Contains(exemptParts, std::string_view(relative).substr(start, slash - start)))
+				if (!isBlank && !line.starts_with("#"))
 				{
-					return true;
+					break;
 				}
 
-				start = slash + 1;
+				start = std::min(end + 1, text.size());
 			}
 
-			return false;
+			layout.m_Header = text.substr(0, start);
+
+			return layout;
 		}
 
-		std::string GenericRelative(
-			const std::filesystem::path& path,
-			const std::filesystem::path& root
-		)
-		{
-			const std::u8string text = path.lexically_relative(root).generic_u8string();
-
-			return std::string(text.begin(), text.end());
-		}
-
-		// The files of one folder in Python's sorted(rglob("*")) order.
-		bool ScanFolder(
-			const std::filesystem::path& root,
-			const std::string& folder,
-			const std::vector<std::string>& suffixes,
-			const std::vector<std::string>& exemptParts,
-			std::vector<std::string>& paths,
-			std::string& error
-		)
-		{
-			std::error_code code;
-			std::vector<std::pair<std::vector<std::string>, std::string>> found;
-			auto it = std::filesystem::recursive_directory_iterator(root / folder, code);
-
-			for (const auto end = std::filesystem::recursive_directory_iterator();
-				 !code && it != end;
-				 it.increment(code))
-			{
-				std::error_code fileCode;
-
-				if (!it->is_regular_file(fileCode))
-				{
-					continue;
-				}
-
-				std::string relative = GenericRelative(it->path(), root);
-				const bool isWanted =
-					(suffixes.empty() || Contains(suffixes, FileSuffix(relative))) &&
-					!HasExemptPart(relative, exemptParts);
-
-				if (isWanted)
-				{
-					found.emplace_back(PathSortKey(relative), std::move(relative));
-				}
-			}
-
-			if (code)
-			{
-				error = "cannot list " + (root / folder).string() + ": " + code.message();
-
-				return false;
-			}
-
-			std::sort(found.begin(), found.end());
-
-			for (auto& entry : found)
-			{
-				paths.push_back(std::move(entry.second));
-			}
-
-			return true;
-		}
-
-		// Rows of a tab-separated baseline; # starts a comment line; every row has `columns` fields.
+		// Rows of a tab-separated baseline; # starts a comment line; every row has `columns` fields. `layout` tells whether the
+		// file exists (a missing baseline is an empty one) and how it is laid out.
 		bool ReadTsv(
 			const std::filesystem::path& path,
 			std::size_t columns,
 			std::vector<std::vector<std::string>>& rows,
+			BaselineLayout& layout,
 			std::string& error
 		)
 		{
 			std::string text;
+			layout = BaselineLayout{};
 
 			if (!toolscommon::ReadFileContents(path.string(), text))
 			{
 				return true; // a missing baseline is an empty one
 			}
 
+			layout = LayoutOf(text);
 			text = NormalizeSource(text);
 
 			for (std::size_t start = 0; start < text.size();)
@@ -450,18 +770,18 @@ namespace prismlint
 			std::string& error
 		)
 		{
-			std::vector<std::string> paths;
+			std::vector<ScannedFile> scanned;
 
-			if (!ScanPaths(root, dirs, suffixes, exemptParts, paths, error))
+			if (!ScanIndexed(root, inputs.m_Tree, dirs, suffixes, exemptParts, scanned, error))
 			{
 				return false;
 			}
 
-			for (const std::string& path : paths)
+			for (const ScannedFile& file : scanned)
 			{
-				if (!inputs.m_HasFilter || inputs.m_Filter.count(path) != 0)
+				if (!inputs.m_HasFilter || inputs.m_Filter.count(file.m_Path) != 0)
 				{
-					list.push_back(inputs.m_Files.Add(path, needs));
+					list.push_back(inputs.m_Files.Add(file.m_Path, needs, file.m_Stamp));
 				}
 			}
 
@@ -486,21 +806,33 @@ namespace prismlint
 			std::string& error
 		)
 		{
-			std::vector<std::string> paths;
+			std::vector<ScannedFile> scanned;
 
-			if (!ScanPaths(root, rule.m_ScanDirs, {}, rule.m_ExemptParts, paths, error))
+			if (!ScanIndexed
+				(
+					root,
+					inputs.m_Tree,
+					rule.m_ScanDirs,
+					{},
+					rule.m_ExemptParts,
+					scanned,
+					error
+				))
 			{
 				return false;
 			}
 
-			for (const std::string& path : paths)
+			for (const ScannedFile& file : scanned)
 			{
 				const std::uint8_t needs =
-					rule.m_ChecksDeclarations && IsCppFile(path) ? NEEDS_ACRONYMS : 0;
+					rule.m_ChecksDeclarations && IsCppFile(file.m_Path) ? NEEDS_ACRONYMS : 0;
 
-				if (!inputs.m_HasFilter || inputs.m_Filter.count(path) != 0)
+				if (!inputs.m_HasFilter || inputs.m_Filter.count(file.m_Path) != 0)
 				{
-					inputs.m_AcronymFiles.push_back(inputs.m_Files.Add(path, needs));
+					inputs.m_AcronymFiles.push_back
+					(
+						inputs.m_Files.Add(file.m_Path, needs, file.m_Stamp)
+					);
 				}
 			}
 
@@ -565,6 +897,103 @@ namespace prismlint
 			return true;
 		}
 
+		// --update-baseline of a rule whose baseline file is missing is refused (a deleted baseline must never turn today's
+		// violations into accepted debt); --init-baseline creates it. Neither runs on a subset of the files: a row of a file that was
+		// not scanned would look fixed and be dropped.
+		bool CheckBaselineRequest(
+			const LintConfig& config,
+			const RunOptions& options,
+			const Selection& selection,
+			std::string& error
+		)
+		{
+			if (!options.m_UpdateBaseline)
+			{
+				return true;
+			}
+
+			if (options.m_HasFileFilter)
+			{
+				error =
+					"--update-baseline and --init-baseline read the whole tree: they cannot be combined with --file or --staged";
+
+				return false;
+			}
+
+			std::vector<std::string> missing;
+			const std::pair<bool, const std::string*> baselines[] =
+			{
+				{ selection.m_FunctionLength, &config.m_FunctionLength.m_Baseline },
+				{ selection.m_Acronyms, &config.m_Acronyms.m_Baseline },
+			};
+
+			for (const auto& [isSelected, baseline] : baselines)
+			{
+				std::error_code ignored;
+
+				if (isSelected &&
+					!std::filesystem::is_regular_file(options.m_Root / *baseline, ignored))
+				{
+					missing.push_back(*baseline);
+				}
+			}
+
+			if (!missing.empty() && !options.m_InitBaseline)
+			{
+				error = "baseline file(s) " + Join(missing, ", ") +
+					" missing: restore them (git checkout), or pass --init-baseline to create a brand-new baseline holding every "
+					"current violation";
+
+				return false;
+			}
+
+			return true;
+		}
+
+		// Walks every folder the selected rules read, once each and in parallel (a folder that does not exist is left to the rule's
+		// own check, which names it).
+		bool WalkRuleFolders(
+			const LintConfig& config,
+			const std::filesystem::path& root,
+			RunInputs& inputs,
+			std::string& error
+		)
+		{
+			const Selection& selection = inputs.m_Selection;
+			std::vector<std::string> wanted;
+			const auto add = [&](const std::vector<std::string>& dirs)
+			{
+				wanted.insert(wanted.end(), dirs.begin(), dirs.end());
+			};
+
+			if (selection.m_Hot)
+			{
+				add(config.m_HotContainers.m_Dirs);
+			}
+
+			if (selection.NeedsFunctionRows())
+			{
+				add(config.m_FunctionLength.m_ScanDirs);
+			}
+
+			if (selection.m_Acronyms)
+			{
+				add(config.m_Acronyms.m_ScanDirs);
+			}
+
+			if (selection.m_Anonymous)
+			{
+				add(config.m_AnonymousNamespaces.m_Dirs);
+			}
+
+			for (const std::size_t rule : selection.m_Regex)
+			{
+				add(config.m_RegexRules[rule].m_Dirs);
+			}
+
+			return inputs.m_Tree.Walk(root, wanted, error);
+		}
+
 		bool GatherInputs(
 			const LintConfig& config,
 			const RunOptions& options,
@@ -578,6 +1007,11 @@ namespace prismlint
 			const FunctionLengthRule& functions = config.m_FunctionLength;
 			inputs.m_HasFilter = options.m_HasFileFilter;
 			inputs.m_Filter.insert(options.m_Files.begin(), options.m_Files.end());
+
+			if (!WalkRuleFolders(config, root, inputs, error))
+			{
+				return false;
+			}
 
 			if (selection.m_Hot &&
 				!AddRuleFiles
@@ -678,7 +1112,8 @@ namespace prismlint
 		// The type and function part of acronym_findings for one file.
 		void FindAcronymDeclarations(
 			const SourceFile& file,
-			const FileFindings& scan,
+			const std::vector<FunctionDefinition>& definitions,
+			const std::vector<FunctionDeclaration>& declarations,
 			const std::vector<std::string>& preferred,
 			std::vector<AcronymFinding>& found
 		)
@@ -698,16 +1133,12 @@ namespace prismlint
 
 			std::vector<std::pair<std::string_view, std::uint32_t>> functions;
 
-			for (std::size_t i = 0; i < scan.m_Definitions.size(); ++i)
+			for (const FunctionDefinition& definition : definitions)
 			{
-				functions.emplace_back
-				(
-					scan.m_Definitions[i].m_Name,
-					file.LineOf(scan.m_Definitions[i].m_Open)
-				);
+				functions.emplace_back(definition.m_Name, file.LineOf(definition.m_Open));
 			}
 
-			for (const FunctionDeclaration& declaration : scan.m_Declarations)
+			for (const FunctionDeclaration& declaration : declarations)
 			{
 				functions.emplace_back(declaration.m_Name, declaration.m_Line);
 			}
@@ -735,23 +1166,28 @@ namespace prismlint
 		void MeasureFunctions(
 			const SourceFile& file,
 			const Selection& selection,
+			const std::vector<FunctionDefinition>& definitions,
 			FileFindings& findings
 		)
 		{
-			for (const FunctionDefinition& function : findings.m_Definitions)
-			{
-				findings.m_FirstLines.push_back(file.LineOf(function.m_Open));
-				findings.m_LastLines.push_back(file.LineOf(function.m_Close));
-				findings.m_Nesting.push_back
-				(
-					selection.m_Nesting ? ControlNesting(file, function) : Nesting{}
-				);
+			findings.m_Functions.reserve(definitions.size());
 
-				findings.m_LocalTypes.push_back
-				(
-					selection.m_LocalTypes ? LocalTypeNames(file, function)
-										   : std::vector<std::string>{}
-				);
+			for (const FunctionDefinition& function : definitions)
+			{
+				FunctionFact& fact = findings.m_Functions.emplace_back();
+				fact.m_Name = function.m_Name;
+				fact.m_FirstLine = file.LineOf(function.m_Open);
+				fact.m_LastLine = file.LineOf(function.m_Close);
+
+				if (selection.m_Nesting)
+				{
+					fact.m_Nesting = ControlNesting(file, function);
+				}
+
+				if (selection.m_LocalTypes)
+				{
+					fact.m_LocalTypes = LocalTypeNames(file, function);
+				}
 			}
 		}
 
@@ -774,8 +1210,10 @@ namespace prismlint
 
 			SourceFile file;
 			bool isRead = false;
+			const Clock::time_point readStart = Clock::now();
 			const std::string& path = inputs.m_Files.m_Paths[index];
-			std::string bytes;
+			// the one read of the file: each worker keeps this buffer between files, and every rule below reads these bytes
+			thread_local std::string bytes;
 
 			if (options.m_HasContents)
 			{
@@ -785,8 +1223,10 @@ namespace prismlint
 			}
 			else
 			{
-				isRead = toolscommon::ReadFileContents((options.m_Root / path).string(), bytes);
+				isRead = toolscommon::ReadFileInto(inputs.m_RootUTF8 + "/" + path, bytes);
 			}
+
+			inputs.m_ReadNs += ElapsedNs(readStart);
 
 			if (!isRead)
 			{
@@ -795,16 +1235,29 @@ namespace prismlint
 				return;
 			}
 
+			Clock::time_point stepStart = Clock::now();
+			file.m_Text = NormalizeSource(bytes);
+			const std::uint8_t needsStructure =
+				needs & (NEEDS_FUNCTIONS | NEEDS_ACRONYMS | NEEDS_ANONYMOUS);
+
+			PrepareSource(file, needsStructure != 0);
+			inputs.m_RulesNs += ElapsedNs(stepStart);
+
 			if ((needs & NEEDS_ANONYMOUS) != 0)
 			{
-				// codeformat reads the stored bytes (CR LF kept), so the pass sees them too
+				// codeformat reads the stored bytes (CR LF kept), so the pass sees them too; it runs only on a file whose own
+				// blanked text can hold an anonymous namespace inside a named one
+				stepStart = Clock::now();
 				std::string anonymousError;
+				const bool isPossible =
+					MayHaveNestedAnonymousNamespace(file.m_Stripped, file.m_Braces);
 
 				if (!HasMovableAnonymousNamespace
 					(
 						inputs.m_AnonymousCheck,
 						path,
 						bytes,
+						isPossible,
 						findings.m_HasMovableAnonymous,
 						anonymousError
 					))
@@ -813,6 +1266,8 @@ namespace prismlint
 
 					return;
 				}
+
+				inputs.m_AnonymousNs += ElapsedNs(stepStart);
 			}
 
 			if ((needs & ~NEEDS_ANONYMOUS) == 0 && regexRules.empty())
@@ -820,18 +1275,19 @@ namespace prismlint
 				return;
 			}
 
-			file.m_Text = NormalizeSource(bytes);
+			stepStart = Clock::now();
 
-			PrepareSource(file, (needs & (NEEDS_FUNCTIONS | NEEDS_ACRONYMS)) != 0);
+			std::vector<FunctionDefinition> definitions;
+			std::vector<FunctionDeclaration> declarations;
 
 			if ((needs & (NEEDS_FUNCTIONS | NEEDS_ACRONYMS)) != 0)
 			{
-				ScanFunctions(file, findings.m_Definitions, findings.m_Declarations);
+				ScanFunctions(file, definitions, declarations);
 			}
 
 			if ((needs & NEEDS_FUNCTIONS) != 0)
 			{
-				MeasureFunctions(file, inputs.m_Selection, findings);
+				MeasureFunctions(file, inputs.m_Selection, definitions, findings);
 			}
 
 			if ((needs & NEEDS_HOT) != 0)
@@ -844,7 +1300,8 @@ namespace prismlint
 				FindAcronymDeclarations
 				(
 					file,
-					findings,
+					definitions,
+					declarations,
 					config.m_Acronyms.m_Preferred,
 					findings.m_Acronyms
 				);
@@ -862,6 +1319,8 @@ namespace prismlint
 					findings.m_Error
 				);
 			}
+
+			inputs.m_RulesNs += ElapsedNs(stepStart);
 		}
 
 		// One rule's lines of the report: failures, then notes, then its summary.
@@ -892,42 +1351,58 @@ namespace prismlint
 		struct FunctionRow
 		{
 			const std::string* m_Path = nullptr;
-			// qualified, with #N from the second definition of a name in one file
-			std::string m_Name;
+			// qualified, with #N from the second definition of a name in one file; views the findings, or an owned name
+			std::string_view m_Name;
 			std::int64_t m_Lines = 0;
 			std::uint32_t m_First = 0;
 			const std::vector<std::string>* m_LocalTypes = nullptr;
 			Nesting m_Nesting;
 		};
 
+		// The rows of the function rules. `owned` keeps the names made for repeated definitions at stable addresses.
 		std::vector<FunctionRow> BuildRows(
 			const RunInputs& inputs,
-			const std::vector<FileFindings>& findings
+			const std::vector<FileFindings>& findings,
+			std::deque<std::string>& owned
 		)
 		{
 			std::vector<FunctionRow> rows;
+			std::size_t total = 0;
+
+			for (const std::uint32_t file : inputs.m_FunctionFiles)
+			{
+				total += findings[file].m_Functions.size();
+			}
+
+			rows.reserve(total);
+			std::unordered_map<std::string_view, int> seen;
 
 			for (const std::uint32_t file : inputs.m_FunctionFiles)
 			{
 				const FileFindings& found = findings[file];
-				std::map<std::string, int> seen;
+				seen.clear();
 
-				for (std::size_t i = 0; i < found.m_Definitions.size(); ++i)
+				for (const FunctionFact& fact : found.m_Functions)
 				{
-					const std::string& name = found.m_Definitions[i].m_Name;
+					const std::string& name = fact.m_Name;
 					const int count = ++seen[name];
 					FunctionRow row;
 					row.m_Path = &inputs.m_Files.m_Paths[file];
-					row.m_Name = count == 1
-						? name
-						: name + std::string(DUPLICATE_MARK) + std::to_string(count);
+					row.m_Name = name;
 
-					row.m_Lines =
-						static_cast<std::int64_t>(found.m_LastLines[i]) - found.m_FirstLines[i] + 1;
-					row.m_First = found.m_FirstLines[i];
-					row.m_LocalTypes = &found.m_LocalTypes[i];
-					row.m_Nesting = found.m_Nesting[i];
-					rows.push_back(std::move(row));
+					if (count != 1)
+					{
+						row.m_Name = owned.emplace_back
+						(
+							name + std::string(DUPLICATE_MARK) + std::to_string(count)
+						);
+					}
+
+					row.m_Lines = static_cast<std::int64_t>(fact.m_LastLine) - fact.m_FirstLine + 1;
+					row.m_First = fact.m_FirstLine;
+					row.m_LocalTypes = &fact.m_LocalTypes;
+					row.m_Nesting = fact.m_Nesting;
+					rows.push_back(row);
 				}
 			}
 
@@ -940,6 +1415,72 @@ namespace prismlint
 			return !inputs.m_HasFilter || inputs.m_Filter.count(path) != 0;
 		}
 
+		// The rows of a baseline or allowance table, numbered in their sorted key order (the order of the notes), with a hash
+		// lookup of a (path, name) pair that allocates nothing. Used by one thread (the judge).
+		class KeyTable
+		{
+		public:
+			static constexpr std::size_t NONE = static_cast<std::size_t>(-1);
+			// below every byte of a path or a name
+			static constexpr char KEY_SEPARATOR = 1;
+
+			explicit KeyTable(const std::map<PathKey, std::int64_t>& ordered)
+			{
+				m_Keys.reserve(ordered.size());
+				m_Values.reserve(ordered.size());
+				m_Slots.reserve(ordered.size());
+
+				for (const auto& [key, value] : ordered)
+				{
+					Compose(key.first, key.second);
+					m_Slots.emplace(m_Scratch, m_Keys.size());
+					m_Keys.push_back(&key);
+					m_Values.push_back(value);
+				}
+			}
+
+			std::size_t Size() const
+			{
+				return m_Keys.size();
+			}
+
+			const PathKey& KeyAt(std::size_t slot) const
+			{
+				return *m_Keys[slot];
+			}
+
+			std::int64_t ValueAt(std::size_t slot) const
+			{
+				return m_Values[slot];
+			}
+
+			std::size_t Find(std::string_view path, std::string_view name) const
+			{
+				if (m_Slots.empty())
+				{
+					return NONE;
+				}
+
+				Compose(path, name);
+				const auto found = m_Slots.find(m_Scratch);
+
+				return found == m_Slots.end() ? NONE : found->second;
+			}
+
+		private:
+			void Compose(std::string_view path, std::string_view name) const
+			{
+				m_Scratch.assign(path);
+				m_Scratch.push_back(KEY_SEPARATOR);
+				m_Scratch.append(name);
+			}
+
+			std::vector<const PathKey*> m_Keys;
+			std::vector<std::int64_t> m_Values;
+			std::unordered_map<std::string, std::size_t> m_Slots;
+			mutable std::string m_Scratch;
+		};
+
 		RuleReport JudgeFunctionLength(
 			const RunInputs& inputs,
 			const std::vector<FunctionRow>& rows,
@@ -948,18 +1489,28 @@ namespace prismlint
 		)
 		{
 			RuleReport out;
-			std::map<PathKey, std::int64_t> longest;
+			const KeyTable table(baseline);
+			// the longest definition of each baseline row; -1: the function was not found
+			std::vector<std::int64_t> longest(table.Size(), -1);
 
 			for (const FunctionRow& row : rows)
 			{
-				const PathKey key(*row.m_Path, row.m_Name);
-				std::int64_t& current = longest[key];
-				current = std::max(current, row.m_Lines);
-				const auto allowed = baseline.find(key);
-				const std::string where =
-					*row.m_Path + ":" + std::to_string(row.m_First) + ": " + row.m_Name;
+				const std::size_t slot = table.Find(*row.m_Path, row.m_Name);
 
-				if (row.m_Lines > maxLines && allowed == baseline.end())
+				if (slot != KeyTable::NONE)
+				{
+					longest[slot] = std::max(longest[slot], row.m_Lines);
+				}
+
+				if (row.m_Lines <= maxLines)
+				{
+					continue;
+				}
+
+				const std::string where = *row.m_Path + ":" + std::to_string(row.m_First) + ": " +
+					std::string(row.m_Name);
+
+				if (slot == KeyTable::NONE)
 				{
 					out.m_Failures.push_back
 					(
@@ -967,20 +1518,20 @@ namespace prismlint
 						std::to_string(maxLines) + "-line limit: split it"
 					);
 				}
-				else if (row.m_Lines > maxLines && row.m_Lines > allowed->second)
+				else if (row.m_Lines > table.ValueAt(slot))
 				{
 					out.m_Failures.push_back
 					(
 						where + " grew to " + std::to_string(row.m_Lines) +
-						" lines, its baseline allows " + std::to_string(allowed->second) +
+						" lines, its baseline allows " + std::to_string(table.ValueAt(slot)) +
 						": shrink it"
 					);
 				}
 			}
 
-			for (const auto& [key, allowed] : baseline)
+			for (std::size_t slot = 0; slot < table.Size(); ++slot)
 			{
-				const auto current = longest.find(key);
+				const PathKey& key = table.KeyAt(slot);
 				const std::string where = key.first + ": " + key.second;
 
 				if (!IsNoted(inputs, key.first))
@@ -988,7 +1539,7 @@ namespace prismlint
 					continue;
 				}
 
-				if (current == longest.end() || current->second <= maxLines)
+				if (longest[slot] < 0 || longest[slot] <= maxLines)
 				{
 					out.m_Notes.push_back
 					(
@@ -996,13 +1547,13 @@ namespace prismlint
 						" is gone or fits now: drop its row from the function_length baseline"
 					);
 				}
-				else if (current->second < allowed)
+				else if (longest[slot] < table.ValueAt(slot))
 				{
 					out.m_Notes.push_back
 					(
-						where + " shrank to " + std::to_string(current->second) +
+						where + " shrank to " + std::to_string(longest[slot]) +
 						" lines: lower its function_length baseline row from " +
-						std::to_string(allowed)
+						std::to_string(table.ValueAt(slot))
 					);
 				}
 			}
@@ -1035,20 +1586,30 @@ namespace prismlint
 		)
 		{
 			RuleReport out;
-			std::map<PathKey, std::int64_t> counts;
+			const KeyTable table(allowed);
+			std::vector<std::int64_t> counts(table.Size(), 0);
 
 			for (const FunctionRow& row : rows)
 			{
-				const PathKey key(*row.m_Path, row.m_Name);
+				if (row.m_LocalTypes->empty())
+				{
+					continue;
+				}
+
+				const std::size_t slot = table.Find(*row.m_Path, row.m_Name);
+				const std::int64_t allowance = slot == KeyTable::NONE ? 0 : table.ValueAt(slot);
 
 				for (const std::string& typeName : *row.m_LocalTypes)
 				{
-					if (++counts[key] > AllowanceOf(allowed, key))
+					// a function without an allowance fails on its first local type
+					const std::int64_t count = slot == KeyTable::NONE ? 1 : ++counts[slot];
+
+					if (count > allowance)
 					{
 						out.m_Failures.push_back
 						(
-							*row.m_Path + ":" + std::to_string(row.m_First) + ": " + row.m_Name +
-							" defines the local type " + typeName +
+							*row.m_Path + ":" + std::to_string(row.m_First) + ": " +
+							std::string(row.m_Name) + " defines the local type " + typeName +
 							": move it to the anonymous namespace"
 						);
 					}
@@ -1066,36 +1627,43 @@ namespace prismlint
 		)
 		{
 			RuleReport out;
-			std::map<PathKey, std::int64_t> deepest;
+			const KeyTable table(allowed);
+			std::vector<std::int64_t> deepest(table.Size(), 0);
 
 			for (const FunctionRow& row : rows)
 			{
-				const PathKey key(*row.m_Path, row.m_Name);
 				const std::int64_t depth = row.m_Nesting.m_Depth;
-				deepest[key] = std::max(deepest[key], depth);
+				const std::size_t slot = table.Find(*row.m_Path, row.m_Name);
 
-				if (depth > std::max(maxDepth, AllowanceOf(allowed, key)))
+				if (slot != KeyTable::NONE)
+				{
+					deepest[slot] = std::max(deepest[slot], depth);
+				}
+
+				const std::int64_t allowance = slot == KeyTable::NONE ? 0 : table.ValueAt(slot);
+
+				if (depth > std::max(maxDepth, allowance))
 				{
 					out.m_Failures.push_back
 					(
 						*row.m_Path + ":" +
 						std::to_string(row.m_First + row.m_Nesting.m_LineOffset) + ": " +
-						row.m_Name + " nests control flow " + std::to_string(depth) +
+						std::string(row.m_Name) + " nests control flow " + std::to_string(depth) +
 						" deep, over the " + std::to_string(maxDepth) +
 						"-level limit: flatten it with early return / continue or a helper"
 					);
 				}
 			}
 
-			for (const auto& [key, depth] : allowed)
+			for (std::size_t slot = 0; slot < table.Size(); ++slot)
 			{
-				const std::int64_t now = AllowanceOf(deepest, key);
+				const PathKey& key = table.KeyAt(slot);
 
-				if (IsNoted(inputs, key.first) && now < depth)
+				if (IsNoted(inputs, key.first) && deepest[slot] < table.ValueAt(slot))
 				{
 					out.m_Notes.push_back
 					(
-						key.first + ": " + key.second + " nests " + std::to_string(now) +
+						key.first + ": " + key.second + " nests " + std::to_string(deepest[slot]) +
 						" deep now: lower or drop its [control_nesting] allowance"
 					);
 				}
@@ -1180,12 +1748,13 @@ namespace prismlint
 		bool ReadFunctionBaseline(
 			const std::filesystem::path& path,
 			std::map<PathKey, std::int64_t>& baseline,
+			BaselineLayout& layout,
 			std::string& error
 		)
 		{
 			std::vector<std::vector<std::string>> rows;
 
-			if (!ReadTsv(path, TSV_FUNCTION_COLUMNS, rows, error))
+			if (!ReadTsv(path, TSV_FUNCTION_COLUMNS, rows, layout, error))
 			{
 				return false;
 			}
@@ -1210,6 +1779,282 @@ namespace prismlint
 
 		using AcronymKey = std::tuple<std::string, std::string, std::string>; // (path, kind, name)
 
+		// What --update-baseline and --init-baseline write: the same header lines Tools/lint.py wrote, so a rewritten file
+		// differs from the old one only in its rows.
+		constexpr std::string_view FUNCTION_BASELINE_HEADER_FIRST = "# Functions over ";
+		constexpr std::string_view FUNCTION_BASELINE_HEADER_REST =
+			" lines that existed before the limit (Tools/lint.py function_length). A listed function may\n"
+			"# not grow past its count; lower a count when the function shrinks and drop the row when it fits. Never add rows.\n";
+		constexpr std::string_view ACRONYM_BASELINE_HEADER =
+			"# PascalCase names that spelled an acronym in title case before Tools/lint.py acronyms existed (path, kind, name).\n"
+			"# Rename them and drop their rows; never add rows (python -IB Tools/lint.py --update-baseline only removes).\n";
+
+		// The findings of one acronym file as the rule counts them: its file name first, then the declarations.
+		std::vector<AcronymFinding> AcronymFindingsOf(
+			const AcronymRule& rule,
+			const std::string& path,
+			const FileFindings& scanned
+		)
+		{
+			std::vector<AcronymFinding> found;
+			const std::string stem = FileStem(path);
+			std::string problem =
+				rule.m_ChecksFilenames ? AcronymProblem(stem, rule.m_Preferred) : std::string();
+
+			if (!problem.empty())
+			{
+				found.push_back({ "file", stem, 1, std::move(problem) });
+			}
+
+			found.insert(found.end(), scanned.m_Acronyms.begin(), scanned.m_Acronyms.end());
+
+			return found;
+		}
+
+		bool WriteBaseline(
+			const std::filesystem::path& path,
+			const std::string& text,
+			std::string& error
+		)
+		{
+			std::error_code ignored;
+			std::filesystem::create_directories(path.parent_path(), ignored);
+
+			if (toolscommon::WriteIfChanged(path.string(), text, false) < 0)
+			{
+				error = "cannot write the baseline " + path.string();
+
+				return false;
+			}
+
+			return true;
+		}
+
+		// The longest definition of every function over the limit.
+		std::map<PathKey, std::int64_t> FunctionsOverLimit(
+			const std::vector<FunctionRow>& rows,
+			std::int64_t maxLines
+		)
+		{
+			std::map<PathKey, std::int64_t> current;
+
+			for (const FunctionRow& row : rows)
+			{
+				if (row.m_Lines > maxLines)
+				{
+					std::int64_t& longest = current[PathKey(*row.m_Path, std::string(row.m_Name))];
+					longest = std::max(longest, row.m_Lines);
+				}
+			}
+
+			return current;
+		}
+
+		// The rows of a function baseline (name -> lines, all over maxLines), the longest function first.
+		std::string FunctionBaselineRows(
+			const std::map<PathKey, std::int64_t>& rows,
+			std::int64_t maxLines
+		)
+		{
+			std::vector<std::pair<std::int64_t, PathKey>> sorted;
+
+			for (const auto& [key, lines] : rows)
+			{
+				if (lines > maxLines)
+				{
+					sorted.emplace_back(lines, key);
+				}
+			}
+
+			std::sort
+			(
+				sorted.begin(),
+				sorted.end(),
+				[](const auto& a, const auto& b)
+				{
+					return a.first != b.first ? a.first > b.first : a.second < b.second;
+				}
+			);
+
+			std::string text;
+
+			for (const auto& [lines, key] : sorted)
+			{
+				text += key.first + "\t" + key.second + "\t" + std::to_string(lines) + "\n";
+			}
+
+			return text;
+		}
+
+		std::string DefaultFunctionBaselineHeader(std::int64_t maxLines)
+		{
+			return std::string(FUNCTION_BASELINE_HEADER_FIRST) + std::to_string(maxLines) +
+				std::string(FUNCTION_BASELINE_HEADER_REST);
+		}
+
+		// The baseline file text of `rows`: the header, then the longest function first.
+		std::string FormatFunctionBaseline(
+			const std::map<PathKey, std::int64_t>& rows,
+			std::int64_t maxLines
+		)
+		{
+			return DefaultFunctionBaselineHeader(maxLines) + FunctionBaselineRows(rows, maxLines);
+		}
+
+		// The text a rewritten baseline file gets: an existing file keeps its own comment block and line ending (only its rows
+		// change); a new one gets `defaultHeader`. `rows` uses LF.
+		std::string ComposeBaseline(
+			const BaselineLayout& layout,
+			const std::string& defaultHeader,
+			const std::string& rows
+		)
+		{
+			std::string text = layout.m_IsPresent ? layout.m_Header : defaultHeader;
+			std::string body = rows;
+
+			if (layout.m_IsCrlf)
+			{
+				body.clear();
+
+				for (const char c : rows)
+				{
+					body += c == '\n' ? "\r\n" : std::string(1, c);
+				}
+			}
+
+			if (layout.m_IsPresent && !text.empty() && text.back() != '\n')
+			{
+				text += layout.m_IsCrlf ? "\r\n" : "\n"; // a header cut off at the end of the file
+			}
+
+			return text + body;
+		}
+
+		std::string MissingBaselineMessage(const std::string& baseline)
+		{
+			return "baseline file " + baseline +
+				" missing: restore it (git checkout), or pass --init-baseline to create a brand-new baseline holding every "
+				"current violation";
+		}
+
+		// --update-baseline for function_length: every function over the limit at its current count, but only those the baseline
+		// already holds (all of them when the file is being created), never above their old count, longest first. Rows only shrink
+		// or go. `layout` is what the judge saw when it read the file: a file that was missing then is created only by
+		// --init-baseline (never because it looks missing, or present, a moment later). The file keeps its comment block and
+		// line ending and is not rewritten when no row changed. `baseline` becomes what was written.
+		bool UpdateFunctionBaseline(
+			const LintConfig& config,
+			const RunOptions& options,
+			const std::vector<FunctionRow>& rows,
+			const BaselineLayout& layout,
+			std::map<PathKey, std::int64_t>& baseline,
+			std::string& error
+		)
+		{
+			const std::string& baselineFile = config.m_FunctionLength.m_Baseline;
+
+			if (!layout.m_IsPresent && !options.m_InitBaseline)
+			{
+				error = MissingBaselineMessage(baselineFile);
+
+				return false;
+			}
+
+			const std::int64_t maxLines = config.m_FunctionLength.m_MaxLines;
+			std::map<PathKey, std::int64_t> kept;
+
+			for (const auto& [key, lines] : FunctionsOverLimit(rows, maxLines))
+			{
+				const auto old = baseline.find(key);
+
+				if (layout.m_IsPresent && old == baseline.end())
+				{
+					// a function over the limit that the baseline never listed is not added
+					continue;
+				}
+
+				kept[key] = old == baseline.end() ? lines : std::min(lines, old->second);
+			}
+
+			std::erase_if
+			(
+				kept,
+				[maxLines](const auto& row) { return row.second <= maxLines; }
+			);
+
+			const bool isChanged = !layout.m_IsPresent || kept != baseline;
+			const std::string text = ComposeBaseline
+			(
+				layout,
+				DefaultFunctionBaselineHeader(maxLines),
+				FunctionBaselineRows(kept, maxLines)
+			);
+
+			baseline = std::move(kept);
+
+			return !isChanged || WriteBaseline(options.m_Root / baselineFile, text, error);
+		}
+
+		// --update-baseline for acronyms: the rows that still exist (all current ones when the file is being created, which only
+		// --init-baseline may do). The file keeps its comment block and line ending and is not rewritten when no row went.
+		bool UpdateAcronymBaseline(
+			const LintConfig& config,
+			const RunOptions& options,
+			const RunInputs& inputs,
+			const std::vector<FileFindings>& findings,
+			const BaselineLayout& layout,
+			std::set<AcronymKey>& baseline,
+			std::string& error
+		)
+		{
+			const std::string& baselineFile = config.m_Acronyms.m_Baseline;
+
+			if (!layout.m_IsPresent && !options.m_InitBaseline)
+			{
+				error = MissingBaselineMessage(baselineFile);
+
+				return false;
+			}
+
+			std::set<AcronymKey> current;
+
+			for (const std::uint32_t file : inputs.m_AcronymFiles)
+			{
+				const std::string& name = inputs.m_Files.m_Paths[file];
+
+				for (const AcronymFinding& item :
+					 AcronymFindingsOf(config.m_Acronyms, name, findings[file]))
+				{
+					current.emplace(name, item.m_Kind, item.m_Name);
+				}
+			}
+
+			std::set<AcronymKey> kept;
+
+			for (const AcronymKey& key : current)
+			{
+				if (!layout.m_IsPresent || baseline.count(key) != 0)
+				{
+					kept.insert(key);
+				}
+			}
+
+			std::string rows;
+
+			for (const AcronymKey& key : kept)
+			{
+				rows += std::get<0>(key) + "\t" + std::get<1>(key) + "\t" + std::get<2>(key) + "\n";
+			}
+
+			const bool isChanged = !layout.m_IsPresent || kept != baseline;
+			const std::string text =
+				ComposeBaseline(layout, std::string(ACRONYM_BASELINE_HEADER), rows);
+
+			baseline = std::move(kept);
+
+			return !isChanged || WriteBaseline(options.m_Root / baselineFile, text, error);
+		}
+
 		void ReportAcronyms(
 			const LintConfig& config,
 			const RunInputs& inputs,
@@ -1226,22 +2071,8 @@ namespace prismlint
 			for (const std::uint32_t file : inputs.m_AcronymFiles)
 			{
 				const std::string& path = inputs.m_Files.m_Paths[file];
-				std::vector<AcronymFinding> found;
-				const std::string stem = FileStem(path);
-				std::string problem =
-					rule.m_ChecksFilenames ? AcronymProblem(stem, rule.m_Preferred) : std::string();
-
-				if (!problem.empty())
-				{
-					found.push_back({ "file", stem, 1, std::move(problem) });
-				}
-
-				found.insert
-				(
-					found.end(),
-					findings[file].m_Acronyms.begin(),
-					findings[file].m_Acronyms.end()
-				);
+				const std::vector<AcronymFinding> found =
+					AcronymFindingsOf(rule, path, findings[file]);
 
 				total += found.size();
 
@@ -1394,12 +2225,13 @@ namespace prismlint
 		bool ReadAcronymBaseline(
 			const std::filesystem::path& path,
 			std::set<AcronymKey>& baseline,
+			BaselineLayout& layout,
 			std::string& error
 		)
 		{
 			std::vector<std::vector<std::string>> rows;
 
-			if (!ReadTsv(path, TSV_ACRONYM_COLUMNS, rows, error))
+			if (!ReadTsv(path, TSV_ACRONYM_COLUMNS, rows, layout, error))
 			{
 				return false;
 			}
@@ -1426,9 +2258,11 @@ namespace prismlint
 			RunReport& report
 		)
 		{
-			for (const FunctionRow& row : BuildRows(inputs, findings))
+			std::deque<std::string> ownedNames;
+
+			for (const FunctionRow& row : BuildRows(inputs, findings, ownedNames))
 			{
-				report.m_Output += "F\t" + *row.m_Path + "\t" + row.m_Name + "\t" +
+				report.m_Output += "F\t" + *row.m_Path + "\t" + std::string(row.m_Name) + "\t" +
 					std::to_string(row.m_Lines) + "\t" + std::to_string(row.m_First) + "\t" +
 					std::to_string(row.m_Nesting.m_Depth) + "\t" +
 					std::to_string(row.m_Nesting.m_LineOffset) + "\t" +
@@ -1483,6 +2317,15 @@ namespace prismlint
 			RunReport& report
 		)
 		{
+			// each file as the platform writes a path: the root and the relative path joined with the preferred separator
+			const char separator = static_cast<char>(std::filesystem::path::preferred_separator);
+			std::string rootText = std::filesystem::path(options.m_Root).make_preferred().string();
+
+			if (!rootText.empty() && rootText.back() != separator)
+			{
+				rootText += separator;
+			}
+
 			std::string listed;
 			std::int64_t count = 0;
 
@@ -1490,20 +2333,33 @@ namespace prismlint
 			{
 				if (findings[file].m_HasMovableAnonymous)
 				{
-					listed +=
-						(options.m_Root / inputs.m_Files.m_Paths[file]).make_preferred().string() +
-						"\n";
+					const std::size_t start = listed.size() + rootText.size();
+					listed += rootText + inputs.m_Files.m_Paths[file];
+					std::replace
+					(
+						listed.begin() + static_cast<std::ptrdiff_t>(start),
+						listed.end(),
+						'/',
+						separator
+					);
+
+					listed += '\n';
 					++count;
 				}
 			}
 
 			if (!options.m_HasFileFilter && !options.m_HasContents)
 			{
+				// the list is a convenience: the report line below stands without it; an unchanged list is not rewritten (and
+				// its folder is looked for only when the first attempt fails)
 				const std::filesystem::path log = options.m_Root / ANONYMOUS_LOG;
-				std::error_code code;
-				std::filesystem::create_directories(log.parent_path(), code);
-				// the list is a convenience: the report line below stands without it
-				static_cast<void>(toolscommon::WriteFileContents(log.string(), listed));
+
+				if (toolscommon::WriteIfChanged(log.string(), listed, false) < 0)
+				{
+					std::error_code code;
+					std::filesystem::create_directories(log.parent_path(), code);
+					static_cast<void>(toolscommon::WriteIfChanged(log.string(), listed, false));
+				}
 			}
 
 			const std::int64_t maxAllowed = config.m_AnonymousNamespaces.m_MaxAllowed;
@@ -1542,11 +2398,14 @@ namespace prismlint
 			const Selection& selection = inputs.m_Selection;
 			std::map<PathKey, std::int64_t> functionBaseline;
 			std::set<AcronymKey> acronymBaseline;
+			BaselineLayout functionLayout;
+			BaselineLayout acronymLayout;
 			const bool isFunctionBaselineRead = !selection.m_FunctionLength ||
 				ReadFunctionBaseline
 				(
 					options.m_Root / config.m_FunctionLength.m_Baseline,
 					functionBaseline,
+					functionLayout,
 					error
 				);
 
@@ -1556,6 +2415,7 @@ namespace prismlint
 				 (
 					 options.m_Root / config.m_Acronyms.m_Baseline,
 					 acronymBaseline,
+					 acronymLayout,
 					 error
 				 )))
 			{
@@ -1574,14 +2434,50 @@ namespace prismlint
 				ReportHot(config, inputs, findings, report);
 			}
 
-			ReportFunctionRules
-			(
-				config,
-				inputs,
-				BuildRows(inputs, findings),
-				functionBaseline,
-				report
-			);
+			std::deque<std::string> ownedNames;
+			const std::vector<FunctionRow> rows = BuildRows(inputs, findings, ownedNames);
+
+			if (options.m_PrintFunctionBaseline)
+			{
+				report.m_Output = FormatFunctionBaseline
+				(
+					FunctionsOverLimit(rows, config.m_FunctionLength.m_MaxLines),
+					config.m_FunctionLength.m_MaxLines
+				);
+
+				return true;
+			}
+
+			if (options.m_UpdateBaseline && selection.m_FunctionLength &&
+				!UpdateFunctionBaseline
+				(
+					config,
+					options,
+					rows,
+					functionLayout,
+					functionBaseline,
+					error
+				))
+			{
+				return false;
+			}
+
+			if (options.m_UpdateBaseline && selection.m_Acronyms &&
+				!UpdateAcronymBaseline
+				(
+					config,
+					options,
+					inputs,
+					findings,
+					acronymLayout,
+					acronymBaseline,
+					error
+				))
+			{
+				return false;
+			}
+
+			ReportFunctionRules(config, inputs, rows, functionBaseline, report);
 
 			if (selection.m_Acronyms)
 			{
@@ -1599,6 +2495,252 @@ namespace prismlint
 			}
 
 			return true;
+		}
+
+		// The root as UTF-8 with forward slashes and no trailing slash (a bare drive root keeps its one).
+		std::string UTF8Root(const std::filesystem::path& root)
+		{
+			const std::u8string text = root.generic_u8string();
+			std::string out(text.begin(), text.end());
+
+			while (out.size() > 1 && out.back() == '/' && out[out.size() - 2] != ':')
+			{
+				out.pop_back();
+			}
+
+			return out;
+		}
+
+		// A path as the cache hash names it: below the root the root-relative form (the cache survives a moved checkout),
+		// elsewhere the absolute one.
+		std::string HashName(
+			const std::filesystem::path& absoluteRoot,
+			const std::filesystem::path& file
+		)
+		{
+			const std::filesystem::path relative = file.lexically_relative(absoluteRoot);
+			const std::u8string text =
+				(relative.empty() || *relative.begin() == ".." ? file : relative)
+					.generic_u8string();
+
+			return std::string(text.begin(), text.end());
+		}
+
+		// A hash of every .codeformat the anonymous_namespaces pass can read for the walked files: those in the walked folders and
+		// in every folder above them (the nearest one wins, searched upwards), by name and bytes.
+		std::uint64_t HashCodeFormatFiles(const std::filesystem::path& root, const TreeIndex& tree)
+		{
+			std::error_code ignored;
+			const std::filesystem::path absoluteRoot =
+				std::filesystem::absolute(root, ignored).lexically_normal();
+
+			// by name, so the hash does not depend on the walk order
+			std::map<std::string, std::filesystem::path> found;
+			std::set<std::filesystem::path> searched;
+
+			for (const WalkedFolder& walked : tree.Walks())
+			{
+				for (const WalkedFile& file : walked.m_Files)
+				{
+					const std::string_view name =
+						std::string_view(file.m_Path).substr(file.m_Path.rfind('/') + 1);
+
+					if (name == CODEFORMAT_FILE_NAME)
+					{
+						found.emplace(file.m_Path, absoluteRoot / file.m_Path);
+					}
+				}
+
+				std::filesystem::path folder = (absoluteRoot / walked.m_Folder).lexically_normal();
+
+				for (; !folder.empty() && searched.insert(folder).second;
+					 folder = folder.parent_path())
+				{
+					const std::filesystem::path candidate = folder / CODEFORMAT_FILE_NAME;
+
+					if (toolscommon::IsFile(candidate))
+					{
+						found.emplace(HashName(absoluteRoot, candidate), candidate);
+					}
+
+					if (folder == folder.parent_path())
+					{
+						break;
+					}
+				}
+			}
+
+			constexpr std::string_view SEPARATOR("\0", 1);
+			std::uint64_t hash = FNV_OFFSET_BASIS;
+			std::string bytes;
+
+			for (const auto& [name, path] : found)
+			{
+				static_cast<void>(toolscommon::ReadFileContents(path.string(), bytes));
+				hash = HashBytes(name, hash);
+				hash = HashBytes(SEPARATOR, hash);
+				hash = HashBytes(bytes, hash);
+				hash = HashBytes(SEPARATOR, hash);
+			}
+
+			return hash;
+		}
+
+		// The kind of findings the selection extracts from file `index`: what a cache record has to hold to stand for it.
+		std::uint8_t ComputedMask(const RunInputs& inputs, std::uint32_t index)
+		{
+			const std::uint8_t needs = inputs.m_Files.m_Needs[index];
+			std::uint8_t mask = needs;
+
+			if ((needs & NEEDS_FUNCTIONS) != 0)
+			{
+				mask |= inputs.m_Selection.m_Nesting ? COMPUTED_NESTING : 0;
+				mask |= inputs.m_Selection.m_LocalTypes ? COMPUTED_LOCAL_TYPES : 0;
+			}
+
+			return mask;
+		}
+
+		// A file with no need beyond its name is not analysed (and not cached).
+		bool IsAnalysed(const RunInputs& inputs, std::uint32_t index)
+		{
+			return inputs.m_Files.m_Needs[index] != 0 ||
+				!inputs.m_Files.m_RegexRules[index].empty();
+		}
+
+		// The incremental cache of one run: what it is valid for, its records, and whether this run may read / rewrite it.
+		struct CacheSession
+		{
+			CacheIdentity m_Identity;
+			LintCache m_Cache;
+			bool m_IsRead = false;
+			bool m_IsWritten = false;
+			std::size_t m_Hits = 0;
+			// per file: the record its findings were decoded from (empty: none)
+			std::vector<std::string_view> m_Records;
+		};
+
+		// The cache stands for whole-selection runs over the files on disk: --only changes what a record has to hold, and --staged
+		// reads other texts than the files'. A run limited to some files reads it but never rewrites it (it would drop the rest).
+		void OpenCache(
+			const LintConfig& config,
+			const RunOptions& options,
+			const RunInputs& inputs,
+			CacheSession& session
+		)
+		{
+			session.m_IsRead =
+				!options.m_CachePath.empty() && options.m_Only.empty() && !options.m_HasContents;
+
+			session.m_IsWritten = session.m_IsRead && !options.m_HasFileFilter;
+			session.m_Records.resize(inputs.m_Files.m_Paths.size());
+
+			if (!session.m_IsRead)
+			{
+				return;
+			}
+
+			CacheIdentity& identity = session.m_Identity;
+			identity.m_Protocol = static_cast<std::uint32_t>(PROTOCOL_VERSION);
+			identity.m_ConfigHash = config.m_SourceHash;
+			identity.m_CodeFormatHash = inputs.m_Selection.m_Anonymous
+				? HashCodeFormatFiles(options.m_Root, inputs.m_Tree)
+				: 0;
+
+			identity.m_EngineStamp = EngineStamp();
+			session.m_Cache.Load(options.m_CachePath, identity);
+		}
+
+		// Decodes the findings of every analysed file the cache answers into `findings`; returns the files that need a read and a
+		// parse (all of them without a cache).
+		std::vector<std::uint32_t> TakeCachedFindings(
+			const RunInputs& inputs,
+			CacheSession& session,
+			std::vector<FileFindings>& findings
+		)
+		{
+			std::vector<std::uint32_t> missing;
+
+			for (std::uint32_t i = 0; i < findings.size(); ++i)
+			{
+				if (!IsAnalysed(inputs, i))
+				{
+					continue;
+				}
+
+				const FindingsKind kind{ ComputedMask(inputs, i), inputs.m_Files.m_RegexRules[i] };
+				std::string_view record;
+
+				if (session.m_IsRead &&
+					session.m_Cache
+						.Find(inputs.m_Files.m_Paths[i], inputs.m_Files.m_Stamps[i], record))
+				{
+					if (LintCache::Decode(record, kind, findings[i]))
+					{
+						session.m_Records[i] = record;
+						++session.m_Hits;
+
+						continue;
+					}
+
+					// a record that does not decode may have filled part of it
+					findings[i] = FileFindings{};
+				}
+
+				missing.push_back(i);
+			}
+
+			return missing;
+		}
+
+		// Rewrites the cache when this run changed it (a file analysed anew, or a file gone): a run that changed nothing writes
+		// nothing. True when the file was written. The cache only speeds the next run up: a tree it cannot be written into still lints.
+		bool SaveCache(
+			const RunOptions& options,
+			const RunInputs& inputs,
+			const std::vector<FileFindings>& findings,
+			std::size_t missingCount,
+			CacheSession& session
+		)
+		{
+			if (!session.m_IsWritten ||
+				(missingCount == 0 && session.m_Hits == session.m_Cache.Size()))
+			{
+				return false;
+			}
+
+			std::vector<std::string> encoded(findings.size());
+			std::vector<std::string_view> records;
+			records.reserve(findings.size());
+
+			for (std::uint32_t i = 0; i < findings.size(); ++i)
+			{
+				if (!IsAnalysed(inputs, i))
+				{
+					continue;
+				}
+
+				if (session.m_Records[i].empty())
+				{
+					const FindingsKind kind{ ComputedMask(inputs, i),
+											 inputs.m_Files.m_RegexRules[i] };
+
+					EncodeRecord
+					(
+						encoded[i],
+						inputs.m_Files.m_Paths[i],
+						inputs.m_Files.m_Stamps[i],
+						kind,
+						findings[i]
+					);
+
+					session.m_Records[i] = encoded[i];
+				}
+
+				records.push_back(session.m_Records[i]);
+			}
+
+			return LintCache::Save(options.m_CachePath, session.m_Identity, records);
 		}
 	} // namespace
 
@@ -1619,45 +2761,20 @@ namespace prismlint
 		std::string& error
 	)
 	{
-		std::vector<std::string> missing;
+		TreeIndex tree;
 
-		for (const std::string& folder : dirs)
+		std::vector<ScannedFile> scanned;
+
+		if (!tree.Walk(root, dirs, error) ||
+			!ScanIndexed(root, tree, dirs, suffixes, exemptParts, scanned, error))
 		{
-			std::error_code code;
-
-			if (!std::filesystem::is_directory(root / folder, code))
-			{
-				missing.push_back("'" + folder + "'");
-			}
-		}
-
-		if (!missing.empty())
-		{
-			error = "folder(s) " + Join(missing, ", ") + " do not exist under " + root.string();
-
 			return false;
 		}
 
-		for (const std::string& folder : dirs)
+		for (ScannedFile& file : scanned)
 		{
-			if (!ScanFolder(root, folder, suffixes, exemptParts, paths, error))
-			{
-				return false;
-			}
+			paths.push_back(std::move(file.m_Path));
 		}
-
-		// overlapping folders (["Source", "Source/UI"]) list a file once, where it first appears
-		std::unordered_set<std::string> seen;
-		paths.erase
-		(
-			std::remove_if
-			(
-				paths.begin(),
-				paths.end(),
-				[&seen](const std::string& path) { return !seen.insert(path).second; }
-			),
-			paths.end()
-		);
 
 		return true;
 	}
@@ -1669,33 +2786,42 @@ namespace prismlint
 		std::string& error
 	)
 	{
+		const Clock::time_point discoveryStart = Clock::now();
 		RunInputs inputs;
 
 		if (!SelectRules(config, options.m_Only, inputs.m_Selection, error) ||
+			!CheckBaselineRequest(config, options, inputs.m_Selection, error) ||
 			!GatherInputs(config, options, inputs, error))
 		{
 			return false;
 		}
 
+		inputs.m_RootUTF8 = UTF8Root(options.m_Root);
 		const std::size_t fileCount = inputs.m_Files.m_Paths.size();
+		const std::uint64_t discoveryNs = ElapsedNs(discoveryStart);
+
+		// files the cache answers are decoded; the rest are read and analysed on all cores
+		const Clock::time_point cacheStart = Clock::now();
+		CacheSession session;
+		OpenCache(config, options, inputs, session);
 		std::vector<FileFindings> findings(fileCount);
-		const unsigned workers = toolscommon::ResolveWorkerCount(options.m_Workers, fileCount);
+		const std::vector<std::uint32_t> missing = TakeCachedFindings(inputs, session, findings);
+		const std::uint64_t cacheLoadNs = ElapsedNs(cacheStart);
+
+		const Clock::time_point analysisStart = Clock::now();
+		const unsigned workers = toolscommon::ResolveWorkerCount(options.m_Workers, missing.size());
+		const std::vector<std::uint32_t> order = LargestFirst(inputs, missing);
 		toolscommon::ParallelFor
 		(
-			fileCount,
+			order.size(),
 			workers,
-			[&](std::size_t index, unsigned)
+			[&](std::size_t position, unsigned)
 			{
-				AnalyseFile
-				(
-					config,
-					options,
-					inputs,
-					static_cast<std::uint32_t>(index),
-					findings[index]
-				);
+				AnalyseFile(config, options, inputs, order[position], findings[order[position]]);
 			}
 		);
+
+		const std::uint64_t analysisNs = ElapsedNs(analysisStart);
 
 		for (const FileFindings& found : findings)
 		{
@@ -1707,9 +2833,31 @@ namespace prismlint
 			}
 		}
 
+		const Clock::time_point writeStart = Clock::now();
+		const bool isCacheSaved = SaveCache(options, inputs, findings, missing.size(), session);
+		const std::uint64_t cacheWriteNs = ElapsedNs(writeStart);
+
 		report = RunReport{};
 		report.m_FileCount = fileCount;
+		report.m_IsCacheRead = session.m_IsRead;
+		report.m_IsCacheSaved = isCacheSaved;
+		report.m_CacheHits = session.m_Hits;
+		report.m_CacheMisses = missing.size();
+		const Clock::time_point judgeStart = Clock::now();
+		const bool isJudged = Judge(config, options, inputs, findings, report, error);
+		PhaseTimings& timings = report.m_Timings;
+		timings.m_DiscoveryMs = ToMs(discoveryNs);
+		timings.m_CacheLoadMs = ToMs(cacheLoadNs);
+		timings.m_AnalysisWallMs = ToMs(analysisNs);
+		timings.m_CacheWriteMs = ToMs(cacheWriteNs);
+		timings.m_JudgeMs = ToMs(ElapsedNs(judgeStart));
+		timings.m_ReadCpuMs = ToMs(inputs.m_ReadNs);
+		timings.m_RulesCpuMs = ToMs(inputs.m_RulesNs);
+		timings.m_AnonymousCpuMs = ToMs(inputs.m_AnonymousNs);
+		timings.m_AnonymousParsed = inputs.m_AnonymousCheck.m_Parsed;
+		timings.m_AnonymousSkipped = inputs.m_AnonymousCheck.m_Skipped;
+		timings.m_Workers = workers;
 
-		return Judge(config, options, inputs, findings, report, error);
+		return isJudged;
 	}
 } // namespace prismlint

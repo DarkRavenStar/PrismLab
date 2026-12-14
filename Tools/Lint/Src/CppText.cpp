@@ -26,16 +26,21 @@ namespace prismlint
 			return IsWord(c) && c != '_';
 		}
 
+		// Spaces over [start, stop), line breaks kept: one fill per line of the range, not one test per byte.
 		void Blank(std::string& out, std::size_t start, std::size_t stop)
 		{
 			stop = std::min(stop, out.size());
+			char* const data = out.data();
 
-			for (std::size_t i = start; i < stop; ++i)
+			while (start < stop)
 			{
-				if (out[i] != '\n')
-				{
-					out[i] = ' ';
-				}
+				const void* const newline = std::memchr(data + start, '\n', stop - start);
+				const std::size_t lineEnd = newline == nullptr
+					? stop
+					: static_cast<std::size_t>(static_cast<const char*>(newline) - data);
+
+				std::memset(data + start, ' ', lineEnd - start);
+				start = lineEnd + 1;
 			}
 		}
 

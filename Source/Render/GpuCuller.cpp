@@ -526,6 +526,145 @@ namespace render
 		culler = GpuCuller{};
 	}
 
+	// Packs the instance rows of `ranges` (every row when `allRows`) into the cull-record buffer, through the upload ring.
+	static bool UploadCullRecords(
+		GpuCuller& culler,
+		const InstanceTable& instances,
+		bool allRows,
+		const std::vector<RowRange>& ranges,
+		core::BufferGrowth growth,
+		u32 rows
+	)
+	{
+		Device& device = *culler.m_Device;
+		const bool recreated = growth == core::BufferGrowth::RECREATED;
+		std::vector<RowRange> full;
+		const std::vector<RowRange>* rangesToUpload = &ranges;
+
+		if (recreated || allRows)
+		{
+			full.push_back({ .m_First = 0, .m_Count = rows });
+			rangesToUpload = &full;
+		}
+
+		constexpr u32 PIECE_ROWS = UPLOAD_RING_BYTES / sizeof(CullRecordGpu) / 2;
+
+		for (const RowRange& range : *rangesToUpload)
+		{
+			for (u32 done = 0; done < range.m_Count; done += PIECE_ROWS)
+			{
+				const RowRange piece =
+				{ .m_First = range.m_First + done,
+										 .m_Count = std::min(PIECE_ROWS, range.m_Count - done) };
+
+				void* target = BeginUploadToBuffer
+				(
+					device,
+					culler.m_CullRecords,
+					piece.m_First * static_cast<u32>(sizeof(CullRecordGpu)),
+					piece.m_Count * static_cast<u32>(sizeof(CullRecordGpu))
+				);
+
+				if (target == nullptr)
+				{
+					// the ring could not be recycled: nothing to write into, the caller uploads every row again
+					return false;
+				}
+
+				PackCullRecords(instances, piece, static_cast<CullRecordGpu*>(target));
+			}
+		}
+
+		return true;
+	}
+
+	// Repacks and uploads the mesh records when the mesh table or its geometry changed.
+	static bool UploadMeshRecords(GpuCuller& culler, const MeshTable& meshes)
+	{
+		if (culler.m_MeshTableId == meshes.m_TableId &&
+			culler.m_MeshVersion == meshes.m_GeometryVersion)
+		{
+			return true;
+		}
+
+		Device& device = *culler.m_Device;
+		PackMeshRecordsGpu(meshes, culler.m_MeshStaging);
+		culler.m_MeshSlotCount = static_cast<u32>(culler.m_MeshStaging.size());
+		culler.m_BucketCount = GpuCullBucketCount(culler.m_MeshSlotCount);
+		const u64 meshBytes = static_cast<u64>(culler.m_MeshSlotCount) * sizeof(MeshRecordGpu);
+
+		if (EnsureBuffer
+			(
+				device,
+				culler.m_MeshRecords,
+				meshBytes,
+				BUFFER_USAGE_COMPUTE_READ,
+				"CullMeshes"
+			) == core::BufferGrowth::FAILED)
+		{
+			return false;
+		}
+
+		if (!UploadToBuffer
+			(
+				device,
+				culler.m_MeshRecords,
+				0,
+				culler.m_MeshStaging.data(),
+				static_cast<u32>(meshBytes)
+			))
+		{
+			return false; // the version stays behind: the records upload again next frame
+		}
+
+		culler.m_MeshTableId = meshes.m_TableId;
+		culler.m_MeshVersion = meshes.m_GeometryVersion;
+
+		return true;
+	}
+
+	// The history buffer: full size (zeroed when new) for the second phase, else a small zeroed one the kernels still bind.
+	static bool EnsureCullHistory(GpuCuller& culler, u32 rows, bool needsSecondPhase)
+	{
+		Device& device = *culler.m_Device;
+
+		if (needsSecondPhase)
+		{
+			const u64 historyBytes = static_cast<u64>(std::max(rows, 1u)) * 4;
+			const core::BufferGrowth historyGrowth = EnsureBuffer
+			(
+				device,
+				culler.m_History,
+				historyBytes,
+				BUFFER_USAGE_COMPUTE_WRITE,
+				"CullHistory"
+			);
+
+			if (historyGrowth == core::BufferGrowth::FAILED)
+			{
+				return false;
+			}
+
+			return historyGrowth != core::BufferGrowth::RECREATED || ZeroNewHistory(culler);
+		}
+
+		if (!core::IsNullHandle(culler.m_History))
+		{
+			return true;
+		}
+
+		// The kernels bind the history in every mode: a small zeroed one when occlusion was never asked for.
+		return EnsureBuffer
+			   (
+				   device,
+				   culler.m_History,
+				   MIN_BUFFER_BYTES,
+				   BUFFER_USAGE_COMPUTE_WRITE,
+				   "CullHistory"
+			   ) != core::BufferGrowth::FAILED &&
+			ZeroNewHistory(culler);
+	}
+
 	bool UploadCullTables(
 		GpuCuller& culler,
 		const MeshTable& meshes,
@@ -566,79 +705,12 @@ namespace render
 			return false;
 		}
 
-		const bool recreated = growth == core::BufferGrowth::RECREATED;
 		culler.m_RowCount = rows;
-		std::vector<RowRange> full;
-		const std::vector<RowRange>* rangesToUpload = &ranges;
 
-		if (recreated || allRows)
+		if (!UploadCullRecords(culler, instances, allRows, ranges, growth, rows) ||
+			!UploadMeshRecords(culler, meshes))
 		{
-			full.push_back({ .m_First = 0, .m_Count = rows });
-			rangesToUpload = &full;
-		}
-
-		constexpr u32 PIECE_ROWS = UPLOAD_RING_BYTES / sizeof(CullRecordGpu) / 2;
-
-		for (const RowRange& range : *rangesToUpload)
-		{
-			for (u32 done = 0; done < range.m_Count; done += PIECE_ROWS)
-			{
-				const RowRange piece =
-				{ .m_First = range.m_First + done,
-										 .m_Count = std::min(PIECE_ROWS, range.m_Count - done) };
-
-				void* target = BeginUploadToBuffer
-				(
-					device,
-					culler.m_CullRecords,
-					piece.m_First * static_cast<u32>(sizeof(CullRecordGpu)),
-					piece.m_Count * static_cast<u32>(sizeof(CullRecordGpu))
-				);
-
-				if (target == nullptr)
-				{
-					// the ring could not be recycled: nothing to write into, the caller uploads every row again
-					return false;
-				}
-
-				PackCullRecords(instances, piece, static_cast<CullRecordGpu*>(target));
-			}
-		}
-
-		if (culler.m_MeshTableId != meshes.m_TableId ||
-			culler.m_MeshVersion != meshes.m_GeometryVersion)
-		{
-			PackMeshRecordsGpu(meshes, culler.m_MeshStaging);
-			culler.m_MeshSlotCount = static_cast<u32>(culler.m_MeshStaging.size());
-			culler.m_BucketCount = GpuCullBucketCount(culler.m_MeshSlotCount);
-			const u64 meshBytes = static_cast<u64>(culler.m_MeshSlotCount) * sizeof(MeshRecordGpu);
-
-			if (EnsureBuffer
-				(
-					device,
-					culler.m_MeshRecords,
-					meshBytes,
-					BUFFER_USAGE_COMPUTE_READ,
-					"CullMeshes"
-				) == core::BufferGrowth::FAILED)
-			{
-				return false;
-			}
-
-			if (!UploadToBuffer
-				(
-					device,
-					culler.m_MeshRecords,
-					0,
-					culler.m_MeshStaging.data(),
-					static_cast<u32>(meshBytes)
-				))
-			{
-				return false; // the version stays behind: the records upload again next frame
-			}
-
-			culler.m_MeshTableId = meshes.m_TableId;
-			culler.m_MeshVersion = meshes.m_GeometryVersion;
+			return false;
 		}
 
 		// The outputs: counters per mesh slot, the visible rows (at most one per instance row), one draw per mesh slot.
@@ -664,51 +736,8 @@ namespace render
 			return false;
 		}
 
-		if (needsSecondPhase)
-		{
-			if (!EnsureOutputs(culler, culler.m_Outputs[1], rows, "Phase2"))
-			{
-				return false;
-			}
-
-			const u64 historyBytes = static_cast<u64>(std::max(rows, 1u)) * 4;
-			const core::BufferGrowth historyGrowth = EnsureBuffer
-			(
-				device,
-				culler.m_History,
-				historyBytes,
-				BUFFER_USAGE_COMPUTE_WRITE,
-				"CullHistory"
-			);
-
-			if (historyGrowth == core::BufferGrowth::FAILED)
-			{
-				return false;
-			}
-
-			if (historyGrowth == core::BufferGrowth::RECREATED && !ZeroNewHistory(culler))
-			{
-				return false;
-			}
-		}
-		else if (core::IsNullHandle(culler.m_History))
-		{
-			// The kernels bind the history in every mode: a small zeroed one when occlusion was never asked for.
-			if (EnsureBuffer
-				(
-					device,
-					culler.m_History,
-					MIN_BUFFER_BYTES,
-					BUFFER_USAGE_COMPUTE_WRITE,
-					"CullHistory"
-				) == core::BufferGrowth::FAILED ||
-				!ZeroNewHistory(culler))
-			{
-				return false;
-			}
-		}
-
-		return true;
+		return (!needsSecondPhase || EnsureOutputs(culler, culler.m_Outputs[1], rows, "Phase2")) &&
+			EnsureCullHistory(culler, rows, needsSecondPhase);
 	}
 
 	bool RecordGpuCullPhase(

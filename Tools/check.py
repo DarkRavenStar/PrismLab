@@ -55,6 +55,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import tomllib
 from pathlib import Path
 
 sys.dont_write_bytecode = True
@@ -85,11 +86,14 @@ REQUIRABLE = ("gpu", "dxc", "extension")
 GPU_RESOURCE_LOCK = "gpu"  # the ctest RESOURCE_LOCK every GPU test carries
 LOGS = ROOT / "build" / "check-logs"
 FORBIDDEN_NAME = re.compile(r"setup|install|update|patch|upgrade", re.IGNORECASE)
-# The lint rules and the file set of the format step live in Tools/lint_rules.toml (Tools/format.py reads these three names).
+# The lint rules and the file set of the format step live in Tools/lint_rules.toml (Tools/format.py reads these three names). The
+# lint rules run in prismlab_lint (Tools/lint.py launches it and validates nothing here); only [format] and the function limit are read.
 LINT = tool_common.load_tool("lint")
-FORMAT_DIRS = tuple(LINT.RULES["format"]["dirs"])
-FORMAT_SUFFIXES = tuple(LINT.RULES["format"]["suffixes"])
-FORMAT_SKIPPED_FOLDERS = tuple(LINT.RULES["format"]["skip_folders"])
+RULES = tomllib.loads((ROOT / "Tools" / "lint_rules.toml").read_text(encoding="utf-8"))
+FORMAT_DIRS = tuple(RULES["format"]["dirs"])
+FORMAT_SUFFIXES = tuple(RULES["format"]["suffixes"])
+FORMAT_SKIPPED_FOLDERS = tuple(RULES["format"]["skip_folders"])
+ANONYMOUS_NAMESPACE_LINE = "anonymous namespaces: "  # starts the line of prismlab_lint's report that report_lint shows
 FORMAT_TOOL_FAILED = 2  # format_step code: the formatter could not be built (1 = files differ)
 BUILD_STEPS = ("configure", "build", "test", "smoke", "manifest")
 WINDOWS_PRESETS = TOOLCHAINS.WINDOWS_PRESETS
@@ -718,27 +722,10 @@ def lint_step():
     code += result.returncode != 0
     if output and not output.endswith("\n"):
         output += "\n"
-    # The rules of Tools/lint_rules.toml; the anonymous-namespace line comes last: report_lint finds it by its start, and a
-    # failure shows in the tail.
-    failed, lines = LINT.run_rules(anonymous_counter=anonymous_namespace_report)
+    # The rules of Tools/lint_rules.toml, run by prismlab_lint (anonymous_namespaces included); its anonymous-namespace line comes
+    # last: report_lint finds it by its start, and a failure shows in the tail.
+    failed, lines = LINT.run_rules()
     return code + failed, output + lines
-
-
-def anonymous_namespace_report():
-    """The .cpp files that have an anonymous namespace inside a named one, found by the codeformat pass of that name in check mode.
-    Settings: [anonymous_namespaces] of Tools/lint_rules.toml. Returns (state, count, text): "ok" with the file list (also written
-    to build/check-logs/lint-anonymous-namespace.log), "skip" (no compiler for codeformat) or "fail" with the reason."""
-    state, detail, preset = ensure_codeformat()
-    if state != "ok":
-        return state, None, detail
-    rule = LINT.RULES["anonymous_namespaces"]
-    files = [str(path) for path in LINT.scan_paths(ROOT, rule["dirs"], (".cpp",), rule.get("exempt_parts", ()))]
-    code, out, err = run_in_batches([str(codeformat_program(preset)), "--check", f"--passes={rule['pass_name']}"], files)
-    if code not in (0, 1):
-        return "fail", None, f"codeformat --passes={rule['pass_name']} failed (exit {code}): {err.strip()[:300]}"
-    listed = out.strip()
-    write_log("lint", "anonymous-namespace", listed)
-    return "ok", len(listed.splitlines()) if listed else 0, listed
 
 
 def find_spirv_val():
@@ -837,7 +824,7 @@ def report_format(status, out, options):
 
 
 def report_lint(status, out):
-    texts = ["lint: " + line for line in out.splitlines() if line.startswith(LINT.ANONYMOUS_NAMESPACE_LINE)]
+    texts = ["lint: " + line for line in out.splitlines() if line.startswith(ANONYMOUS_NAMESPACE_LINE)]
     return texts + ([failure_tail("lint", out)] if status == "FAIL" else [])
 
 
@@ -905,10 +892,6 @@ def selftest():
         ("a sample row without its folder fails", bool(judge_gltf_samples("x", False, False)[0]), True),
         ("samples that were not imported fail", bool(judge_gltf_samples("x", True, False)[0]), True),
         ("imported samples pass", judge_gltf_samples("x", True, True), ("", "gltf samples: exercised")),
-        ("more anonymous namespaces than allowed fail", LINT.judge_anonymous_namespaces("ok", LINT.RULES["anonymous_namespaces"]["max_allowed"] + 1, "")[0], True),
-        ("the allowed number passes", LINT.judge_anonymous_namespaces("ok", LINT.RULES["anonymous_namespaces"]["max_allowed"], "")[0], False),
-        ("a failed count fails", LINT.judge_anonymous_namespaces("fail", None, "crash")[0], True),
-        ("no formatter is a note", LINT.judge_anonymous_namespaces("skip", None, "no compiler")[0], False),
         ("nothing required, nothing missing", spirv_problems(None, {}, []), []),
         ("a required preset without blobs or spirv-val has two reasons", len(spirv_problems(None, {"msvc": 0}, ["msvc"])), 2),
         ("a required preset with blobs", spirv_problems("spirv-val", {"msvc": 3}, ["msvc"]), []),
@@ -918,7 +901,9 @@ def selftest():
          uncapped_tests([{"name": "a", "command": ["py", "/t/test_memory_cap.py", "--", "x"]}, {"name": "b", "command": ["cmake", "-P", "s"]},
                          {"name": "not_built"}, {"name": "engine_jobs_natvis", "command": ["py"]}]), ["b"]),
         ("an unreadable test list is a failure", bool(judge_cap_coverage("msvc", None)), True),
-        *LINT.selftest_expectations(),
+        ("the lint step shows the anonymous-namespace line", report_lint("PASS", "a\nanonymous namespaces: 3 x\nlint: PASS"),
+         ["lint: anonymous namespaces: 3 x"]),
+        ("a lint argument with a space is quoted for the engine", LINT.quote("Source/My File.cpp"), '"Source/My File.cpp"'),
     )
     failures = 0
     for name, found, expected in expectations:
@@ -958,17 +943,18 @@ def main():
     parser.add_argument("-v", "--verbose", action="store_true")
     parser.add_argument("--selftest", action="store_true", help="check this script's own judgements and exit; builds nothing")
     parser.add_argument("--function-baseline", action="store_true",
-                        help=f"print today's {Path(LINT.RULES['function_length']['baseline']).name} (every function over "
-                             f"{LINT.FUNCTION_LINES_MAX} lines) and exit; "
+                        help=f"print today's {Path(RULES['function_length']['baseline']).name} (every function over "
+                             f"{RULES['function_length']['max_lines']} lines) and exit; "
                              "use it to lower rows, never to add them")
     options = parser.parse_args()
     if options.selftest:
         return selftest()
     if options.function_baseline:
-        rows = LINT.function_rows(LINT.read_tree(ROOT, LINT.function_scan_paths()))
+        code, out, err = LINT.capture(["--function-baseline"])
         sys.stdout.flush()
-        sys.stdout.buffer.write(LINT.format_function_baseline(rows).encode("utf-8"))  # LF on every platform
-        return 0
+        sys.stdout.buffer.write(out.encode("utf-8"))  # LF on every platform
+        sys.stderr.write(err)
+        return code
     if options.tidy and options.clean_after:
         sys.exit("--tidy reads the build folders after the matrix: leave out --clean-after")
     if options.require is None:

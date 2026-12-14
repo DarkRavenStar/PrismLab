@@ -3,9 +3,11 @@
 // and the lint_rules.toml schema, every rule on the cases Tools/lint.py --selftest pins (and the edge cases the C++ port must
 // read the same way), and whole runs over synthetic trees.
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
+#include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <random>
 #include <string>
 #include <string_view>
@@ -13,9 +15,11 @@
 
 #include <doctest/doctest.h>
 
+#include "AnonymousNamespaces.h"
 #include "CppHeads.h"
 #include "CppRules.h"
 #include "CppText.h"
+#include "LintCache.h"
 #include "LintConfig.h"
 #include "LintEngine.h"
 #include "SimdScan.h"
@@ -1096,4 +1100,618 @@ TEST_CASE("anonymous_namespaces counts the files codeformat's pass would change"
 	options.m_IsDump = true;
 	REQUIRE_MESSAGE(RunLint(BuildConfig(document), options, report, error), error);
 	CHECK(report.m_Output == "N\tSource/Crlf.cpp\nN\tSource/Movable.cpp\n");
+}
+
+TEST_CASE("simd sequence search matches the scalar reference")
+{
+	std::mt19937 random(RANDOM_SEED);
+	// a small alphabet makes partial matches and real ones common, at every offset of every block
+	constexpr std::string_view ALPHABET = "namespce {}";
+	constexpr std::string_view NEEDLES[] = { "namespace", "ns", "{", "}}", "namespace {" };
+
+	for (std::size_t size = 0; size <= PARITY_SIZE_MAX; ++size)
+	{
+		std::string text(size, ' ');
+
+		for (char& c : text)
+		{
+			c = ALPHABET[random() % ALPHABET.size()];
+		}
+
+		for (const std::string_view needle : NEEDLES)
+		{
+			if (size >= needle.size() && size % 3 == 0)
+			{
+				text.replace(random() % (size - needle.size() + 1), needle.size(), needle);
+			}
+
+			for (std::size_t from = 0; from <= size; from += 7)
+			{
+				REQUIRE
+				(
+					simdscan::scalar::FindSequence(text.data(), text.size(), from, needle) ==
+					simdscan::FindSequence(text, from, needle)
+				);
+			}
+		}
+	}
+
+	CHECK(simdscan::FindSequence("", 0, "ab") == 0);
+	CHECK(simdscan::FindSequence("xxabxx", 0, "ab") == 2);
+	CHECK(simdscan::FindSequence("xxabxx", 3, "ab") == 6);
+	CHECK(simdscan::FindSequence("xx", 5, "ab") == 2);
+}
+
+TEST_CASE("the anonymous-namespace pre-filter never rules out a file the pass would list")
+{
+	const auto may = [](std::string_view text)
+	{
+		const SourceFile file = Prepare(text);
+
+		return MayHaveNestedAnonymousNamespace(file.m_Stripped, file.m_Braces);
+	};
+
+	// possible: an anonymous namespace inside a named one, however it is written
+	CHECK(may("namespace app\n{\nnamespace\n{\nint a;\n}\n}\n"));
+	CHECK(may("namespace app::detail { namespace { int a; } }"));
+	CHECK(may("namespace a::inline b { namespace { int x; } }")); // C++20 inline specifier after ::
+	CHECK(may("namespace a :: inline  b\n{\nnamespace\n{\nint x;\n}\n}\n"));
+	CHECK(may("namespace a::inline b::inline c { namespace { } }"));
+	CHECK(may("namespace app\r\n{\r\n\tnamespace\r\n\t{\r\n\t}\r\n}\r\n"));
+	CHECK(may("namespace a { void F() { } namespace { } }"));
+	CHECK(may("namespace a { namespace [[maybe_unused]] { } }")); // an attribute: left to the pass
+	// braces that do not balance
+	CHECK(may("namespace a {\n#if X\nvoid F() {\n#else\nvoid G() {\n#endif\n}\n}"));
+
+	CHECK(may("namespace a { namespace")); // the text ends after the keyword
+
+	// ruled out
+	CHECK_FALSE(may(""));
+	CHECK_FALSE(may("int a;\n"));
+	// already at file scope
+	CHECK_FALSE(may("namespace\n{\nint a;\n}\nnamespace app\n{\nint b;\n}\n"));
+
+	// after the named one closed
+	CHECK_FALSE(may("namespace app\n{\nint b;\n}\nnamespace\n{\nint a;\n}\n"));
+
+	CHECK_FALSE(may("using namespace app;\nnamespace\n{\nint a;\n}\n"));
+	CHECK_FALSE(may("namespace app = other;\nnamespace\n{\n}\n"));
+	CHECK_FALSE(may("namespace app { int my_namespace { }; }\n"));
+	CHECK_FALSE(may("// namespace { }\nnamespace app { const char* s = \"namespace { }\"; }\n"));
+	CHECK_FALSE(may("namespace app { int a; }\n"));
+}
+
+namespace
+{
+	// The non-comment rows of a baseline file of the tree.
+	std::vector<std::string> BaselineRows(const TempTree& tree, const std::string& relative)
+	{
+		std::ifstream file(tree.m_Root / relative, std::ios::binary);
+		std::vector<std::string> rows;
+
+		for (std::string line; std::getline(file, line);)
+		{
+			if (!line.empty() && !line.starts_with("#"))
+			{
+				rows.push_back(line);
+			}
+		}
+
+		return rows;
+	}
+
+	bool RunBaseline(
+		const TempTree& tree,
+		bool isInit,
+		const std::vector<std::string>& only,
+		RunReport& report,
+		std::string& error
+	)
+	{
+		TomlValue document;
+
+		if (!ParseToml(TREE_RULES, document, error) ||
+			!ValidateRules(document, tree.m_Root, false).empty())
+		{
+			return false;
+		}
+
+		RunOptions options;
+		options.m_Root = tree.m_Root;
+		options.m_Only = only;
+		options.m_UpdateBaseline = true;
+		options.m_InitBaseline = isInit;
+
+		return RunLint(BuildConfig(document), options, report, error);
+	}
+
+	std::string LongFunction(const std::string& name, int lines)
+	{
+		std::string text = "void " + name + "()\n{\n";
+
+		for (int i = 2; i < lines; ++i)
+		{
+			text += "\tx();\n";
+		}
+
+		return text + "}\n";
+	}
+} // namespace
+
+TEST_CASE("--update-baseline only shrinks, --init-baseline creates (the invariant of Tools/lint.py)"
+)
+{
+	TempTree tree;
+	tree.Write
+	(
+		"Source/UiPanel.cpp",
+		"namespace Ui\n{\nstruct NodeId\n{\n};\n}\nint uiScale = 1;\n"
+	);
+
+	tree.Write("Source/Log.cpp", "void Log()\n{\n\tprintf(\"x\");\n}\n");
+	tree.Write("Source/ThirdParty/IdThing.cpp", "struct UiVendor\n{\n};\n");
+	RunReport report;
+	std::string error;
+
+	// a missing baseline file is refused, and nothing is written
+	CHECK_FALSE(RunBaseline(tree, false, { "acronyms" }, report, error));
+	CHECK(Has(error, "pass --init-baseline"));
+	CHECK_FALSE(fs::exists(tree.m_Root / "Tools"));
+
+	// --init-baseline writes every current violation (not the camelCase local, not the ThirdParty file) and passes
+	REQUIRE_MESSAGE(RunBaseline(tree, true, { "acronyms" }, report, error), error);
+	CHECK(report.m_FailedRules == 0);
+	CHECK
+	(
+		BaselineRows(tree, "Tools/acronym_baseline.tsv") ==
+		std::vector<std::string>{ "Source/UiPanel.cpp\tfile\tUiPanel",
+								  "Source/UiPanel.cpp\ttype\tNodeId",
+								  "Source/UiPanel.cpp\ttype\tUi" }
+	);
+
+	// a new violation is never added by --update-baseline; a fixed one is dropped
+	tree.Write("Source/GpuIdle.cpp", "void GpuIdle()\n{\n}\nstruct UiNew\n{\n};\n");
+	fs::remove(tree.m_Root / "Source/UiPanel.cpp");
+	REQUIRE_MESSAGE(RunBaseline(tree, false, { "acronyms" }, report, error), error);
+	CHECK(BaselineRows(tree, "Tools/acronym_baseline.tsv").empty());
+	CHECK(report.m_FailedRules == 1); // UiNew is a new violation: the update did not accept it
+	CHECK(Has(report.m_Output, "Source/GpuIdle.cpp:4: type UiNew: write UI, not Ui"));
+
+	// a baseline deleted by accident is not repopulated by --update-baseline
+	fs::remove(tree.m_Root / "Tools/acronym_baseline.tsv");
+	CHECK_FALSE(RunBaseline(tree, false, { "acronyms" }, report, error));
+	CHECK_FALSE(fs::exists(tree.m_Root / "Tools/acronym_baseline.tsv"));
+
+	// function_length: rows shrink with the function and never grow
+	tree.Write("Source/Long.cpp", LongFunction("Long", 8));
+	REQUIRE_MESSAGE(RunBaseline(tree, true, { "functions" }, report, error), error);
+	CHECK
+	(
+		BaselineRows(tree, "Tools/function_length_baseline.tsv") ==
+		std::vector<std::string>{ "Source/Long.cpp\tLong\t8" }
+	);
+
+	CHECK(report.m_FailedRules == 0);
+
+	tree.Write("Source/Long.cpp", LongFunction("Long", 7));
+	REQUIRE_MESSAGE(RunBaseline(tree, false, { "functions" }, report, error), error);
+	CHECK
+	(
+		BaselineRows(tree, "Tools/function_length_baseline.tsv") ==
+		std::vector<std::string>{ "Source/Long.cpp\tLong\t7" }
+	);
+
+	tree.Write("Source/Long.cpp", LongFunction("Long", 9));
+	tree.Write("Source/Other.cpp", LongFunction("Other", 9));
+	REQUIRE_MESSAGE(RunBaseline(tree, false, { "functions" }, report, error), error);
+	CHECK
+	(
+		BaselineRows(tree, "Tools/function_length_baseline.tsv") ==
+		std::vector<std::string>{ "Source/Long.cpp\tLong\t7" }
+	);
+
+	CHECK(report.m_FailedRules == 1);
+	CHECK
+	(
+		Has(report.m_Output,
+			"Source/Long.cpp:2: Long grew to 9 lines, its baseline allows 7: shrink it")
+	);
+
+	CHECK
+	(
+		Has(report.m_Output,
+			"Source/Other.cpp:2: Other is 9 lines, over the 5-line limit: split it")
+	);
+
+	tree.Write("Source/Long.cpp", LongFunction("Long", 4));
+	REQUIRE_MESSAGE(RunBaseline(tree, false, { "functions" }, report, error), error);
+	CHECK(BaselineRows(tree, "Tools/function_length_baseline.tsv").empty());
+
+	// the baselines are rewritten from the whole tree only
+	TomlValue document;
+	REQUIRE(ParseToml(TREE_RULES, document, error));
+	RunOptions options;
+	options.m_Root = tree.m_Root;
+	options.m_UpdateBaseline = true;
+	options.m_HasFileFilter = true;
+	options.m_Files = { "Source/Log.cpp" };
+	CHECK_FALSE(RunLint(BuildConfig(document), options, report, error));
+	CHECK(Has(error, "cannot be combined with --file or --staged"));
+}
+
+namespace
+{
+	// The rules of a run that also judges anonymous_namespaces, so .codeformat files take part in the cache identity.
+	const std::string CACHE_RULES = std::string(TREE_RULES) +
+		"[anonymous_namespaces]\ndirs = [\"Source\"]\npass_name = \"move-anonymous-namespace\"\nmax_allowed = 5\n";
+
+	// RunLint with the cache at <root>/cache.bin (an empty `cachePath` runs without a cache), configured by the rules text as
+	// Main does (the hash of the config text is part of the cache identity).
+	bool RunCached(
+		const TempTree& tree,
+		const std::string& rules,
+		bool isCached,
+		RunReport& report,
+		std::string& error,
+		bool isDump = false
+	)
+	{
+		TomlValue document;
+
+		if (!ParseToml(rules, document, error))
+		{
+			return false;
+		}
+
+		error = ValidateRules(document, tree.m_Root, false);
+
+		if (!error.empty())
+		{
+			return false;
+		}
+
+		LintConfig config = BuildConfig(document);
+		config.m_SourceHash = HashBytes(rules);
+		RunOptions options;
+		options.m_Root = tree.m_Root;
+		options.m_IsDump = isDump;
+
+		if (isCached)
+		{
+			options.m_CachePath = tree.m_Root / "Tools/bin/.lint_cache.bin";
+		}
+
+		return RunLint(config, options, report, error);
+	}
+
+	void WriteCachedTree(const TempTree& tree)
+	{
+		fs::create_directories(tree.m_Root / "Tools/bin"); // the folder of the cache file
+		tree.Write
+		(
+			"Source/UiPanel.cpp",
+			"namespace Ui\n{\nstruct NodeId\n{\n};\n}\nint uiScale = 1;\n"
+		);
+
+		tree.Write("Source/Deep.cpp", "void Deep()\n{\nif (a) { if (b) { } }\n}\n");
+		tree.Write("Source/Log.cpp", "void Log()\n{\n\tprintf(\"x\");\n}\nstd::map<int, int> g;\n");
+		tree.Write("Source/Long.cpp", LongFunction("Long", 9));
+		tree.Write
+		(
+			"Source/Movable.cpp",
+			"namespace app\n{\n\tnamespace\n\t{\n\t\tint X()\n\t\t{\n\t\t\treturn 0;\n\t\t}\n\t}\n}\n"
+		);
+
+		tree.Write("Source/ThirdParty/IdThing.cpp", "struct UiVendor\n{\n};\n");
+		tree.Write
+		(
+			"Tools/acronym_baseline.tsv",
+			"# header\nSource/UiPanel.cpp\tfile\tUiPanel\nSource/UiPanel.cpp\ttype\tNodeId\nSource/UiPanel.cpp\ttype\tUi\n"
+		);
+	}
+
+	fs::path CacheFile(const TempTree& tree)
+	{
+		return tree.m_Root / "Tools/bin/.lint_cache.bin";
+	}
+} // namespace
+
+TEST_CASE(
+	"a warm cached run reports exactly like a run without the cache and opens no unchanged file"
+)
+{
+	TempTree tree;
+	WriteCachedTree(tree);
+	RunReport cold;
+	RunReport first;
+	RunReport warm;
+	std::string error;
+
+	// a tree without the cache's folder lints as before and gets no folder from the run
+	TempTree bare;
+	WriteCachedTree(bare);
+	fs::remove(bare.m_Root / "Tools/bin");
+	REQUIRE_MESSAGE(RunCached(bare, CACHE_RULES, true, first, error), error);
+	CHECK(first.m_IsCacheRead);
+	CHECK_FALSE(first.m_IsCacheSaved);
+	CHECK_FALSE(fs::exists(bare.m_Root / "Tools/bin"));
+	REQUIRE_MESSAGE(RunCached(tree, CACHE_RULES, false, cold, error), error);
+	CHECK_FALSE(cold.m_IsCacheRead);
+	CHECK(cold.m_CacheHits == 0);
+	CHECK(cold.m_CacheMisses > 0);
+	CHECK_FALSE(fs::exists(CacheFile(tree))); // no cache requested: none written
+
+	// the first cached run reads every file and writes the cache
+	REQUIRE_MESSAGE(RunCached(tree, CACHE_RULES, true, first, error), error);
+	CHECK(first.m_IsCacheRead);
+	CHECK(first.m_IsCacheSaved);
+	CHECK(first.m_CacheHits == 0);
+	CHECK(first.m_CacheMisses == cold.m_CacheMisses);
+	CHECK(first.m_Output == cold.m_Output);
+	REQUIRE(fs::exists(CacheFile(tree)));
+	const auto writtenAt = fs::last_write_time(CacheFile(tree));
+	const auto writtenSize = fs::file_size(CacheFile(tree));
+
+	// the second one answers every file from the cache, writes nothing, and reports the same lines
+	REQUIRE_MESSAGE(RunCached(tree, CACHE_RULES, true, warm, error), error);
+	CHECK(warm.m_CacheHits == cold.m_CacheMisses);
+	CHECK(warm.m_CacheMisses == 0);
+	CHECK_FALSE(warm.m_IsCacheSaved);
+	CHECK(warm.m_Output == cold.m_Output);
+	CHECK(warm.m_FailedRules == cold.m_FailedRules);
+	CHECK(warm.m_FileCount == cold.m_FileCount);
+	CHECK(fs::last_write_time(CacheFile(tree)) == writtenAt);
+	CHECK(fs::file_size(CacheFile(tree)) == writtenSize);
+
+	// and so do the per-file rows of --dump (every extracted fact, not only the judged lines)
+	RunReport coldRows;
+	RunReport warmRows;
+	REQUIRE_MESSAGE(RunCached(tree, CACHE_RULES, false, coldRows, error, true), error);
+	REQUIRE_MESSAGE(RunCached(tree, CACHE_RULES, true, warmRows, error, true), error);
+	CHECK(warmRows.m_CacheMisses == 0);
+	CHECK(warmRows.m_Output == coldRows.m_Output);
+	CHECK(Has(warmRows.m_Output, "F\tSource/Long.cpp\tLong\t9\t"));
+	CHECK(Has(warmRows.m_Output, "H\tSource/Log.cpp\t5\tmap\n"));
+	CHECK(Has(warmRows.m_Output, "N\tSource/Movable.cpp\n"));
+}
+
+TEST_CASE("a changed file is read again and its new violation is caught at once")
+{
+	TempTree tree;
+	WriteCachedTree(tree);
+	RunReport report;
+	std::string error;
+	REQUIRE_MESSAGE(RunCached(tree, CACHE_RULES, true, report, error), error);
+	const std::size_t analysed = report.m_CacheMisses;
+
+	// new contents (a longer file): only this file misses
+	tree.Write("Source/Log.cpp", "void Log()\n{\n\tprintf(\"x\");\n\tprintf(\"y\");\n}\n");
+	REQUIRE_MESSAGE(RunCached(tree, CACHE_RULES, true, report, error), error);
+	CHECK(report.m_CacheMisses == 1);
+	CHECK(report.m_CacheHits == analysed - 1);
+	CHECK(report.m_IsCacheSaved);
+	CHECK(Has(report.m_Output, "Source/Log.cpp:4: printf: use the log layer"));
+	RunReport reference;
+	REQUIRE_MESSAGE(RunCached(tree, CACHE_RULES, false, reference, error), error);
+	CHECK(report.m_Output == reference.m_Output);
+
+	// the same size but a new modification time is a change too
+	const fs::path path = tree.m_Root / "Source/Deep.cpp";
+	const auto before = fs::last_write_time(path);
+	std::ofstream(path, std::ios::binary)
+		<< "void Deep()\n{\nif (a) { if (b) { if (c) { } } }\n}\n";
+	fs::last_write_time(path, before + std::chrono::hours(1));
+	REQUIRE_MESSAGE(RunCached(tree, CACHE_RULES, true, report, error), error);
+	CHECK(report.m_CacheMisses == 1);
+	CHECK(Has(report.m_Output, "Deep nests control flow 3 deep"));
+
+	// the cache of that run holds the new facts: the next one is warm again and still reports it
+	REQUIRE_MESSAGE(RunCached(tree, CACHE_RULES, true, report, error), error);
+	CHECK(report.m_CacheMisses == 0);
+	CHECK(Has(report.m_Output, "Deep nests control flow 3 deep"));
+
+	// a file that is gone leaves the cache (it is rewritten), a new one is read
+	fs::remove(tree.m_Root / "Source/Long.cpp");
+	tree.Write("Source/Fresh.cpp", "void Fresh()\n{\n}\n");
+	REQUIRE_MESSAGE(RunCached(tree, CACHE_RULES, true, report, error), error);
+	CHECK(report.m_CacheMisses == 1);
+	CHECK(report.m_IsCacheSaved);
+	REQUIRE_MESSAGE(RunCached(tree, CACHE_RULES, true, report, error), error);
+	CHECK(report.m_CacheMisses == 0);
+	CHECK_FALSE(report.m_IsCacheSaved);
+	CHECK(report.m_CacheHits == analysed); // Long.cpp left, Fresh.cpp came
+}
+
+TEST_CASE("a changed lint_rules.toml or .codeformat drops the whole cache")
+{
+	TempTree tree;
+	WriteCachedTree(tree);
+	tree.Write("Source/.codeformat", "Version: 1\n");
+	RunReport report;
+	std::string error;
+	REQUIRE_MESSAGE(RunCached(tree, CACHE_RULES, true, report, error), error);
+	const std::size_t analysed = report.m_CacheMisses;
+	REQUIRE_MESSAGE(RunCached(tree, CACHE_RULES, true, report, error), error);
+	REQUIRE(report.m_CacheHits == analysed);
+
+	// any change of the rules (even one that no file depends on) is a different identity
+	std::string changed = CACHE_RULES;
+	changed.replace(changed.find("max_lines = 5"), 13, "max_lines = 6");
+	REQUIRE_MESSAGE(RunCached(tree, changed, true, report, error), error);
+	CHECK(report.m_CacheHits == 0);
+	CHECK(report.m_CacheMisses == analysed);
+	CHECK(report.m_IsCacheSaved);
+	REQUIRE_MESSAGE(RunCached(tree, changed, true, report, error), error);
+	CHECK(report.m_CacheHits == analysed);
+
+	// a .codeformat edit (its Exclude list decides which files the pass looks at) too
+	tree.Write("Source/.codeformat", "Version: 1\nExclude: [ \"Golden\" ]\n");
+	REQUIRE_MESSAGE(RunCached(tree, changed, true, report, error), error);
+	CHECK(report.m_CacheHits == 0);
+	CHECK(report.m_CacheMisses >= analysed);
+	REQUIRE_MESSAGE(RunCached(tree, changed, true, report, error), error);
+	CHECK(report.m_CacheMisses == 0);
+
+	// so does a .codeformat that appears above the scanned folders
+	tree.Write(".codeformat", "Version: 1\n");
+	REQUIRE_MESSAGE(RunCached(tree, changed, true, report, error), error);
+	CHECK(report.m_CacheHits == 0);
+}
+
+TEST_CASE(
+	"the cache is used only where its findings stand for the run, and a damaged one is ignored"
+)
+{
+	TempTree tree;
+	WriteCachedTree(tree);
+	RunReport report;
+	std::string error;
+	REQUIRE_MESSAGE(RunCached(tree, CACHE_RULES, true, report, error), error);
+	const std::size_t analysed = report.m_CacheMisses;
+	const auto rulesDocument = [&](RunOptions& options) -> LintConfig
+	{
+		TomlValue document;
+		REQUIRE(ParseToml(CACHE_RULES, document, error));
+		options.m_Root = tree.m_Root;
+		options.m_CachePath = CacheFile(tree);
+		LintConfig config = BuildConfig(document);
+		config.m_SourceHash = HashBytes(CACHE_RULES);
+
+		return config;
+	};
+
+	// --only reads other findings than the full run's records hold: no cache, and the file is left alone
+	const auto writtenAt = fs::last_write_time(CacheFile(tree));
+	RunOptions options;
+	LintConfig config = rulesDocument(options);
+	options.m_Only = { "nesting" };
+	REQUIRE_MESSAGE(RunLint(config, options, report, error), error);
+	CHECK_FALSE(report.m_IsCacheRead);
+	CHECK(fs::last_write_time(CacheFile(tree)) == writtenAt);
+
+	// --file reads the cache (its file is not opened) and never rewrites it
+	RunOptions limited;
+	config = rulesDocument(limited);
+	limited.m_HasFileFilter = true;
+	limited.m_Files = { "Source/Log.cpp" };
+	REQUIRE_MESSAGE(RunLint(config, limited, report, error), error);
+	CHECK(report.m_IsCacheRead);
+	CHECK(report.m_CacheMisses == 0);
+	CHECK(report.m_CacheHits > 0);
+	CHECK_FALSE(report.m_IsCacheSaved);
+	tree.Write("Source/Log.cpp", "void Log()\n{\n\tprintf(\"x\");\n\tprintf(\"y\");\n}\n");
+	REQUIRE_MESSAGE(RunLint(config, limited, report, error), error);
+	CHECK(report.m_CacheMisses == 1); // the changed file is read, still not stored
+	CHECK(Has(report.m_Output, "Source/Log.cpp:4: printf: use the log layer"));
+	CHECK(fs::last_write_time(CacheFile(tree)) == writtenAt);
+
+	// a truncated or foreign cache file is no cache: every file is read, the report is the same
+	REQUIRE_MESSAGE(RunCached(tree, CACHE_RULES, true, report, error), error);
+	RunReport reference;
+	REQUIRE_MESSAGE(RunCached(tree, CACHE_RULES, false, reference, error), error);
+	fs::resize_file(CacheFile(tree), fs::file_size(CacheFile(tree)) / 2);
+	REQUIRE_MESSAGE(RunCached(tree, CACHE_RULES, true, report, error), error);
+	CHECK(report.m_CacheHits == 0);
+	CHECK(report.m_CacheMisses == analysed);
+	CHECK(report.m_Output == reference.m_Output);
+	std::ofstream(CacheFile(tree), std::ios::binary) << "not a cache";
+	REQUIRE_MESSAGE(RunCached(tree, CACHE_RULES, true, report, error), error);
+	CHECK(report.m_CacheHits == 0);
+	CHECK(report.m_Output == reference.m_Output);
+	REQUIRE_MESSAGE(RunCached(tree, CACHE_RULES, true, report, error), error);
+	CHECK(report.m_CacheHits == analysed); // repaired by the run before
+}
+
+TEST_CASE("a file whose name is outside the ANSI code page is read")
+{
+	TempTree tree;
+	tree.Write("Source/Plain.cpp", "void Plain()\n{\n}\n");
+	const fs::path unicode = tree.m_Root / fs::path(u8"Source/Über中文.cpp");
+	std::ofstream(unicode, std::ios::binary)
+		<< "void Wide()\n{\n\tprintf(\"x\");\n\tprintf(\"y\");\n}\n";
+	RunReport report;
+	std::string error;
+	REQUIRE_MESSAGE(RunCached(tree, std::string(TREE_RULES), false, report, error), error);
+	CHECK(Has(report.m_Output, "functions: 2 in 2 files"));
+	CHECK(Has(report.m_Output, "printf: use the log layer"));
+	CHECK(Has(report.m_Output, "no-printf: 2 matches"));
+}
+
+TEST_CASE(
+	"--update-baseline keeps the baseline's header and line endings and rewrites only when a row changed"
+)
+{
+	TempTree tree;
+	tree.Write("Source/Long.cpp", LongFunction("Long", 9));
+	tree.Write("Source/Longer.cpp", LongFunction("Longer", 8));
+	const std::string header = "# my own header\r\n# second line\r\n";
+	tree.Write
+	(
+		"Tools/function_length_baseline.tsv",
+		header + "Source/Long.cpp\tLong\t9\r\nSource/Longer.cpp\tLonger\t8\r\n"
+	);
+
+	const fs::path baseline = tree.m_Root / "Tools/function_length_baseline.tsv";
+	const auto readAll = [&]
+	{
+		std::ifstream in(baseline, std::ios::binary);
+
+		return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+	};
+
+	RunReport report;
+	std::string error;
+
+	// nothing shrank: the file is not touched, not even re-saved with the same bytes
+	const auto oldTime = fs::last_write_time(baseline) - std::chrono::hours(5);
+	fs::last_write_time(baseline, oldTime);
+	REQUIRE_MESSAGE(RunBaseline(tree, false, { "functions" }, report, error), error);
+	CHECK(fs::last_write_time(baseline) == oldTime);
+
+	// a function shrank: its row changes, the header and CR LF stay
+	tree.Write("Source/Longer.cpp", LongFunction("Longer", 7));
+	REQUIRE_MESSAGE(RunBaseline(tree, false, { "functions" }, report, error), error);
+	CHECK(readAll() == header + "Source/Long.cpp\tLong\t9\r\nSource/Longer.cpp\tLonger\t7\r\n");
+
+	// a function that now fits: its row goes, the header stays (LF file: LF rows)
+	tree.Write
+	(
+		"Tools/function_length_baseline.tsv",
+		"# kept\nSource/Long.cpp\tLong\t9\nSource/Longer.cpp\tLonger\t7\n"
+	);
+
+	tree.Write("Source/Longer.cpp", LongFunction("Longer", 4));
+	REQUIRE_MESSAGE(RunBaseline(tree, false, { "functions" }, report, error), error);
+	CHECK(readAll() == "# kept\nSource/Long.cpp\tLong\t9\n");
+
+	// a baseline that is missing is never created by --update-baseline: only --init-baseline creates one
+	fs::remove(baseline);
+	CHECK_FALSE(RunBaseline(tree, false, { "functions" }, report, error));
+	CHECK(Has(error, "--init-baseline"));
+	CHECK_FALSE(fs::exists(baseline));
+	REQUIRE_MESSAGE(RunBaseline(tree, true, { "functions" }, report, error), error);
+	CHECK(fs::exists(baseline));
+}
+
+TEST_CASE("anonymous_namespaces counts a block inside a namespace with an inline specifier after ::"
+)
+{
+	TempTree tree;
+	tree.Write
+	(
+		"Source/Inline.cpp",
+		"namespace a::inline b\n{\n\tnamespace\n\t{\n\t\tint x;\n\t}\n}\n"
+	);
+
+	const std::string rules =
+		"[anonymous_namespaces]\ndirs = [\"Source\"]\npass_name = \"move-anonymous-namespace\"\nmax_allowed = 0\n";
+
+	RunReport report;
+	std::string error;
+	REQUIRE_MESSAGE(RunTree(tree, rules, {}, report, error), error);
+	CHECK(report.m_FailedRules == 1);
+	CHECK
+	(
+		Has(report.m_Output, "anonymous namespaces: 1 .cpp files have one inside a named namespace")
+	);
 }

@@ -500,6 +500,9 @@ namespace render
 		// on the SDL GPU backend whatever m_Backend says. The editor passes the device of SDL's "gpu" renderer here, so that
 		// a colour target can be drawn by that renderer with no readback (GetNativeSdlGpuTexture, UI/SdlTextureUpload.h).
 		SDL_GPUDevice* m_ExternalSdlGpuDevice = nullptr;
+		// Native Vulkan: the folder of vk_pipeline_cache.bin (the VkPipelineCache saved at shutdown and loaded at start).
+		// nullptr or empty = the application's preference folder. The copy is taken inside CreateDevice.
+		const char* m_PipelineCacheDirectory = nullptr;
 	};
 
 	// Returns false (and logs) when no GPU device could be created.
