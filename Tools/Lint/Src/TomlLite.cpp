@@ -52,7 +52,7 @@ namespace prismlint
 			return -1;
 		}
 
-		void AppendUtf8(std::string& out, std::uint32_t code)
+		void AppendUTF8(std::string& out, std::uint32_t code)
 		{
 			if (code < 0x80)
 			{
@@ -298,7 +298,7 @@ namespace prismlint
 				return Fail("unicode escape is a surrogate, not a scalar value");
 			}
 
-			AppendUtf8(out, code);
+			AppendUTF8(out, code);
 
 			return true;
 		}

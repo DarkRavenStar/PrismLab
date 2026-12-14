@@ -13,7 +13,7 @@
 #include "PbrConstants.h"
 #include "TextureEncoders.h"
 
-#include "Core/SrgbConversion.h"
+#include "Core/SRGBConversion.h"
 #include "Jobs/JobSystem.h"
 
 namespace
@@ -105,7 +105,7 @@ namespace
 		next.m_Height = std::max(1u, source.m_Height / 2);
 		next.m_Rgba.resize(static_cast<size_t>(next.m_Width) * next.m_Height * CHANNEL_COUNT);
 		const bool linearLight = isSrgb && role == render::TextureRole::COLOR;
-		const std::array<f32, core::SRGB_DECODE_TABLE_SIZE>& decode = core::SrgbDecodeTable();
+		const std::array<f32, core::SRGB_DECODE_TABLE_SIZE>& decode = core::SRGBDecodeTable();
 
 		for (u32 y = 0; y < next.m_Height; ++y)
 		{
@@ -126,7 +126,7 @@ namespace
 				for (u32 c = 0; c < CHANNEL_COUNT; ++c)
 				{
 					average[c] = sum[c] / totalWeight;
-					destination[c] = (linearLight && c < 3) ? core::LinearToSrgb8(average[c])
+					destination[c] = (linearLight && c < 3) ? core::LinearToSRGB8(average[c])
 															: ToByte(average[c]);
 				}
 

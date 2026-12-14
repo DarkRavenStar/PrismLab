@@ -12,7 +12,7 @@
 #include <string>
 
 #include "App/Version.h"
-#include "Cli/CliOptions.h"
+#include "Cli/CLIOptions.h"
 #include "Material/Compiler.h"
 #include "Material/HlslBackend.h"
 #include "Material/MaterialX.h"
@@ -23,7 +23,7 @@
 #include "Reflect/CommandLine.h"
 #include "Reflect/Registry.h"
 #include "Render/RenderReflection.h"
-#include "Scene/SceneJson.h"
+#include "Scene/SceneJSON.h"
 
 namespace
 {
@@ -265,7 +265,7 @@ namespace
 		std::string errors;
 		scene::RegisterSceneReflection(registry);
 
-		if (!cli::RegisterCliReflection(registry) || !material::RegisterNodeRecords(registry) ||
+		if (!cli::RegisterCLIReflection(registry) || !material::RegisterNodeRecords(registry) ||
 			!render::RegisterRenderReflection(registry) ||
 			!reflect::FinalizeRegistry(registry, &errors))
 		{
@@ -292,13 +292,13 @@ namespace
 
 		return EXIT_OK;
 	}
-	// Flags generated from cli::CliOptions (Source/Reflect/CommandLine.h); the spellings of the usage text stay as aliases.
-	int ParseReflected(int argc, char** argv, cli::CliOptions& storage, Arguments& arguments)
+	// Flags generated from cli::CLIOptions (Source/Reflect/CommandLine.h); the spellings of the usage text stay as aliases.
+	int ParseReflected(int argc, char** argv, cli::CLIOptions& storage, Arguments& arguments)
 	{
 		reflect::Registry registry = reflect::MakeRegistry();
 		std::string errors;
 
-		if (!cli::RegisterCliReflection(registry) || !reflect::FinalizeRegistry(registry, &errors))
+		if (!cli::RegisterCLIReflection(registry) || !reflect::FinalizeRegistry(registry, &errors))
 		{
 			std::fprintf(stderr, "error: reflection registry: %s\n", errors.c_str());
 
@@ -309,7 +309,7 @@ namespace
 		{
 			{
 				.m_Prefix = "cli",
-				.m_TypeName = "cli::CliOptions",
+				.m_TypeName = "cli::CLIOptions",
 				.m_Object = &storage,
 			},
 		};
@@ -355,7 +355,7 @@ namespace
 int main(int argc, char** argv)
 {
 	Arguments arguments;
-	cli::CliOptions storage;
+	cli::CLIOptions storage;
 	const int parseResult = ParseReflected(argc, argv, storage, arguments);
 
 	if (parseResult >= 0)

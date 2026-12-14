@@ -1,4 +1,4 @@
-// Source/Scene/SceneJson.h
+// Source/Scene/SceneJSON.h
 // Scene save / load through Source/Reflect: the saved columns of SceneTables (and the reflected NodeRecord / LocalTransformComponent) are
 // written and read by the generic JSON code, no scene-specific serialiser. The registry must hold the scene types
 // (RegisterSceneReflection); otherwise every function reports "the scene types are not in the registry".
@@ -6,8 +6,8 @@
 // Usage:
 //   reflect::Registry& registry = reflect::GlobalRegistry();
 //   scene::RegisterSceneReflection(registry);  /* register the other modules */  reflect::FinalizeRegistry(registry, &errors);
-//   std::string text = scene::SceneToJson(scene, registry);
-//   scene::SceneCheck result = scene::SceneFromJson(scene, text, registry);   // validates, sorts, rebuilds handles; scene unchanged on failure
+//   std::string text = scene::SceneToJSON(scene, registry);
+//   scene::SceneCheck result = scene::SceneFromJSON(scene, text, registry);   // validates, sorts, rebuilds handles; scene unchanged on failure
 
 #pragma once
 
@@ -29,7 +29,7 @@ namespace scene
 	const reflect::TypeInfo* NodeRecordType(const reflect::Registry& registry);
 
 	// The saved columns as JSON (flushes the scene first). Empty string when reflection is not available.
-	std::string SceneToJson
+	std::string SceneToJSON
 	(
 		SceneTables& scene,
 		const reflect::Registry& registry,
@@ -37,7 +37,7 @@ namespace scene
 	);
 
 	// Replaces the scene's contents; selection and history are the caller's to reset. Handles from before the load are stale.
-	SceneCheck SceneFromJson
+	SceneCheck SceneFromJSON
 	(
 		SceneTables& scene,
 		std::string_view text,

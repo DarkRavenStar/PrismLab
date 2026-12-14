@@ -68,7 +68,7 @@ namespace metagen
 		constexpr char CACHE_NEWLINE_MARK = '\x1f';
 		constexpr std::string_view CACHE_HLSL_PREFIX = "\t\t";
 
-		std::string HlslSourceOf(const TypeDeclaration& type)
+		std::string HLSLSourceOf(const TypeDeclaration& type)
 		{
 			for (const Attribute& attribute : type.m_Attributes)
 			{
@@ -178,7 +178,7 @@ namespace metagen
 			{
 				job.m_NewEntry.m_Types.push_back
 				(
-					{ type.QualifiedName(), type.m_Line, HlslSourceOf(type) }
+					{ type.QualifiedName(), type.m_Line, HLSLSourceOf(type) }
 				);
 			}
 
@@ -232,13 +232,13 @@ namespace metagen
 		};
 
 		// \t\t<hlsl text>: the generated HLSL of the type above.
-		bool IsHlslLine(std::string_view line, const CacheEntry* lastEntry)
+		bool IsHLSLLine(std::string_view line, const CacheEntry* lastEntry)
 		{
 			return line.substr(0, CACHE_HLSL_PREFIX.size()) == CACHE_HLSL_PREFIX &&
 				lastEntry != nullptr && !lastEntry->m_Types.empty();
 		}
 
-		void ApplyHlslLine(std::string_view line, CacheEntry& entry)
+		void ApplyHLSLLine(std::string_view line, CacheEntry& entry)
 		{
 			std::string source(line.substr(CACHE_HLSL_PREFIX.size()));
 			std::replace(source.begin(), source.end(), CACHE_NEWLINE_MARK, '\n');
@@ -321,9 +321,9 @@ namespace metagen
 
 			while (reader.Next(line))
 			{
-				if (IsHlslLine(line, lastEntry))
+				if (IsHLSLLine(line, lastEntry))
 				{
-					ApplyHlslLine(line, *lastEntry);
+					ApplyHLSLLine(line, *lastEntry);
 					continue;
 				}
 
@@ -797,9 +797,9 @@ namespace metagen
 		}
 
 		// Every .Hlsl struct of this target (parsed this run or cached), one shader include. Written only when the bytes change.
-		void WriteHlslHeader(RunState& state)
+		void WriteHLSLHeader(RunState& state)
 		{
-			std::vector<HlslStruct> structs;
+			std::vector<HLSLStruct> structs;
 
 			for (const Job& job : state.m_Jobs)
 			{
@@ -816,7 +816,7 @@ namespace metagen
 			(
 				structs.begin(),
 				structs.end(),
-				[](const HlslStruct& a, const HlslStruct& b)
+				[](const HLSLStruct& a, const HLSLStruct& b)
 				{
 					return a.m_QualifiedName < b.m_QualifiedName;
 				}
@@ -825,7 +825,7 @@ namespace metagen
 			const int hlslWrite = WriteIfChanged
 			(
 				state.m_Options.m_HlslHeader,
-				EmitHlslHeader(state.m_Options.m_Target, structs),
+				EmitHLSLHeader(state.m_Options.m_Target, structs),
 				state.m_Options.m_IsCheckOnly
 			);
 
@@ -863,7 +863,7 @@ namespace metagen
 
 			if (!state.m_Options.m_HlslHeader.empty() && registryWrite >= 0)
 			{
-				WriteHlslHeader(state);
+				WriteHLSLHeader(state);
 			}
 
 			if (registryWrite < 0)

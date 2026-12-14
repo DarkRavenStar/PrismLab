@@ -179,7 +179,7 @@ namespace render
 		// pick a level per draw by its screen-space error; false always draws the full mesh
 		bool m_UsesLods = true;
 		// the largest screen-space error in pixels a level may show (SelectLodByErrors); the editor scales it with the thermal
-		// policy (Thermal.h GetLodErrorScale)
+		// policy (Thermal.h GetLODErrorScale)
 		f32 m_LodMaxErrorPixels = LOD_MAX_ERROR_PIXELS;
 		std::vector<ViewerDraw> m_Draws;
 		std::vector<ViewerMaterial> m_Materials;

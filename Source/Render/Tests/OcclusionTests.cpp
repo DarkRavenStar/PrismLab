@@ -10,7 +10,7 @@
 #include "doctest/doctest.h"
 
 #include "Jobs/JobSystem.h"
-#include "Reflect/Json.h"
+#include "Reflect/JSON.h"
 #include "Reflect/Registry.h"
 #include "Render/Occlusion.h"
 
@@ -585,8 +585,8 @@ TEST_CASE("OcclusionSettingsAreReflectedAndRoundTripThroughJson")
 	settings.m_DepthBias = 0.00025f;
 	settings.m_MaxPyramidLevels = 7;
 	std::string json;
-	reflect::WriteJson(json, &settings, *type);
+	reflect::WriteJSON(json, &settings, *type);
 	OcclusionSettings loaded;
-	CHECK(reflect::ReadJson(json, &loaded, *type).m_IsOk);
+	CHECK(reflect::ReadJSON(json, &loaded, *type).m_IsOk);
 	CHECK((loaded.m_IsEnabled && loaded.m_DepthBias == 0.00025f && loaded.m_MaxPyramidLevels == 7));
 }

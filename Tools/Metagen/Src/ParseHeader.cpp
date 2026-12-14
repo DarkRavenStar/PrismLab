@@ -259,14 +259,14 @@ namespace metagen
 		}
 
 		// HLSL scalar and vector types of a constant buffer and the C++ spellings that mean them (last name component only).
-		struct HlslType
+		struct HLSLType
 		{
 			const char* m_CppName;
 			const char* m_HlslName;
 			uint32_t m_Size;
 		};
 
-		constexpr HlslType HLSL_TYPES[] =
+		constexpr HLSLType HLSL_TYPES[] =
 		{
 			{ "f32", "float", 4 },
 			{ "float", "float", 4 },
@@ -306,13 +306,13 @@ namespace metagen
 		constexpr uint32_t HLSL_SCALAR_SIZE = 4;
 
 		// Rounds a byte size up to whole constant buffer rows.
-		constexpr uint32_t RoundUpToHlslRow(uint32_t size)
+		constexpr uint32_t RoundUpToHLSLRow(uint32_t size)
 		{
 			return (size + HLSL_ROW_SIZE - 1) / HLSL_ROW_SIZE * HLSL_ROW_SIZE;
 		}
 
 		// The HLSL type for a C++ member type spelling (last `::` component only), or nullptr when there is none.
-		const HlslType* FindHlslType(std::string_view cppType)
+		const HLSLType* FindHLSLType(std::string_view cppType)
 		{
 			const size_t separator = cppType.rfind("::");
 
@@ -321,7 +321,7 @@ namespace metagen
 				cppType.remove_prefix(separator + 2);
 			}
 
-			for (const HlslType& candidate : HLSL_TYPES)
+			for (const HLSLType& candidate : HLSL_TYPES)
 			{
 				if (cppType == candidate.m_CppName)
 				{
@@ -333,7 +333,7 @@ namespace metagen
 		}
 
 		// A C array of 2 to 4 scalars (`f32 m_Row0[4]`) is the HLSL vector of that width: the bytes are the same. 0 otherwise.
-		uint32_t HlslArrayVectorWidth(const FieldDeclaration& field)
+		uint32_t HLSLArrayVectorWidth(const FieldDeclaration& field)
 		{
 			if (field.m_ContainerType == ContainerType::ARRAY &&
 				field.m_CountExpression.size() == 1 && field.m_CountExpression[0] >= '2' &&
@@ -651,7 +651,7 @@ namespace metagen
 			void ParseNamespaceDeclaration();
 			void ParseTopLevelCommentTag(const Token& tag);
 			void ParseTopLevelMacroTag(const Token& tag);
-			bool PlaceHlslField
+			bool PlaceHLSLField
 			(
 				const Token& tag,
 				const TypeDeclaration& declaration,
@@ -660,7 +660,7 @@ namespace metagen
 				uint32_t& offset,
 				std::string& source
 			);
-			void BuildHlsl(const Token& tag, TypeDeclaration& declaration);
+			void BuildHLSL(const Token& tag, TypeDeclaration& declaration);
 			void FinishTaggedDeclaration
 			(
 				const Token& tag,
@@ -931,7 +931,7 @@ namespace metagen
 
 		// Lays out one member of a `.Hlsl = true` struct: checks it maps to an HLSL type, advances `offset` past it with constant
 		// buffer packing, stores the member offset and appends its HLSL declaration to `source`. False after reporting an error.
-		bool HeaderParser::PlaceHlslField(
+		bool HeaderParser::PlaceHLSLField(
 			const Token& tag,
 			const TypeDeclaration& declaration,
 			bool isStructured,
@@ -940,7 +940,7 @@ namespace metagen
 			std::string& source
 		)
 		{
-			const uint32_t vectorWidth = HlslArrayVectorWidth(field);
+			const uint32_t vectorWidth = HLSLArrayVectorWidth(field);
 
 			if (field.m_ContainerType != ContainerType::NONE && vectorWidth == 0)
 			{
@@ -954,7 +954,7 @@ namespace metagen
 				return false;
 			}
 
-			const HlslType* found = FindHlslType(field.m_Type);
+			const HLSLType* found = FindHLSLType(field.m_Type);
 
 			if (!found)
 			{
@@ -996,7 +996,7 @@ namespace metagen
 				(memberSize >= HLSL_ROW_SIZE ||
 				 (rowOffset != 0 && rowOffset + memberSize > HLSL_ROW_SIZE)))
 			{
-				offset = RoundUpToHlslRow(offset);
+				offset = RoundUpToHLSLRow(offset);
 			}
 
 			field.m_HlslOffset = offset;
@@ -1013,7 +1013,7 @@ namespace metagen
 		// For a struct tagged .Hlsl = true: maps each member to its HLSL type, lays them out with constant buffer packing (4-byte
 		// scalars, vectors stay inside one 16-byte row, matrices start a row), stores the offsets and size for the generated
 		// static_asserts and the HLSL text as the type attribute HlslSource.
-		void HeaderParser::BuildHlsl(const Token& tag, TypeDeclaration& declaration)
+		void HeaderParser::BuildHLSL(const Token& tag, TypeDeclaration& declaration)
 		{
 			std::string hlslName = declaration.m_Name;
 			bool isStructured = false;
@@ -1041,14 +1041,14 @@ namespace metagen
 
 			for (FieldDeclaration& field : declaration.m_Fields)
 			{
-				if (!PlaceHlslField(tag, declaration, isStructured, field, offset, source))
+				if (!PlaceHLSLField(tag, declaration, isStructured, field, offset, source))
 				{
 					return;
 				}
 			}
 
 			source += "};\n";
-			declaration.m_HlslSize = isStructured ? offset : RoundUpToHlslRow(offset);
+			declaration.m_HlslSize = isStructured ? offset : RoundUpToHLSLRow(offset);
 
 			if (declaration.m_HlslSize == 0)
 			{
@@ -1112,7 +1112,7 @@ namespace metagen
 				{
 					if (attribute.m_Key == "Hlsl" && attribute.m_Value == "true")
 					{
-						BuildHlsl(tag, declaration);
+						BuildHLSL(tag, declaration);
 						break;
 					}
 				}

@@ -7,7 +7,7 @@
 #include <cmath>
 
 #include "Core/BasicTypes.h"
-#include "Core/Simd.h"
+#include "Core/SIMD.h"
 
 namespace core
 {
@@ -335,7 +335,7 @@ namespace core
 
 	// ------------------------------------------------------------------------------------------------ scalar reference
 	// The plain C++ versions of everything below. They are the specification (the SIMD versions must match them, see
-	// Source/Core/Tests/SimdMathTests.cpp), the fallback on CPUs without a vector backend and the baseline of the benchmark.
+	// Source/Core/Tests/SIMDMathTests.cpp), the fallback on CPUs without a vector backend and the baseline of the benchmark.
 	namespace scalar
 	{
 		inline Mat4 Multiply(const Mat4& a, const Mat4& b)
@@ -466,7 +466,7 @@ namespace core
 
 	// ------------------------------------------------------------------------------------------------ SIMD versions
 	// Same results as core::scalar (bit-identical on x86 without FMA, within a few ULP of the dot-product magnitude elsewhere).
-	// With the scalar backend selected (Simd.h) they are the scalar code.
+	// With the scalar backend selected (SIMD.h) they are the scalar code.
 	namespace detail
 	{
 		// Loads a 3x4 affine as three row vectors.

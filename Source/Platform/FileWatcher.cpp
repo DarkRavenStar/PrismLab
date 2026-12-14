@@ -331,7 +331,7 @@ namespace
 	{
 		WCHAR widePath[ROOT_PATH_CAPACITY];
 
-		if (!platform::detail::ConvertUtf8ToWidePath
+		if (!platform::detail::ConvertUTF8ToWidePath
 			(
 				desc.m_RootDirectory,
 				widePath,

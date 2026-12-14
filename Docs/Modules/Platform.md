@@ -74,7 +74,7 @@ A row holds priority, core class and the power-throttling opt-in.
 |---|---|---|---|
 | Windows | `SetThreadPriority` | `SetThreadSelectedCpuSets` from `GetSystemCpuSetInformation` efficiency classes (background role on efficiency cores) | `SetThreadInformation(ThreadPowerThrottling)`: EcoQoS only for `BACKGROUND` |
 | Linux | `setpriority` on the thread id | `sched_setaffinity` | raising priority needs privilege: `PERMISSION_DENIED`, the rest still applied |
-| Android | `setpriority` on the thread id | `sched_setaffinity` from `cpu_capacity` or `cpuinfo_max_freq` in sysfs | sysfs may be hidden from apps: then no placement (`QueryCpuTopology` returns `NOT_SUPPORTED`); the hint session below is the main tool |
+| Android | `setpriority` on the thread id | `sched_setaffinity` from `cpu_capacity` or `cpuinfo_max_freq` in sysfs | sysfs may be hidden from apps: then no placement (`QueryCPUTopology` returns `NOT_SUPPORTED`); the hint session below is the main tool |
 | HarmonyOS | `OH_QoS_SetThreadQoS` (`QOS_BACKGROUND` to `QOS_USER_INTERACTIVE`) | none; the system places the thread by QoS level | the `ThreadPriority` enum has the same order as `QoS_Level` (checked by `static_assert`) |
 
 Performance roles are not pinned to big cores unless `PlatformDesc::m_PinPerformanceRoles` is set.

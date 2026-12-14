@@ -9,7 +9,7 @@
 
 #include "Editor/Document.h"
 #include "Editor/MockNodeTypes.h"
-#include "Reflect/Json.h"
+#include "Reflect/JSON.h"
 #include "Reflect/Registry.h"
 #include "UI/Canvas.h"
 #include "Undo/UndoHistory.h"
@@ -57,7 +57,7 @@ namespace
 	bool JumpToState(TourRun& run, IDocument& document, u32 state, const char* jumpError)
 	{
 		const undo::UndoHistory* history = document.History();
-		const u32 step = history != nullptr ? undo::FindStepById(*history, state) : undo::NO_STEP;
+		const u32 step = history != nullptr ? undo::FindStepByID(*history, state) : undo::NO_STEP;
 
 		if (step == undo::NO_STEP)
 		{
@@ -512,7 +512,7 @@ namespace editor
 		}
 
 		file = TourFile{};
-		const reflect::JsonResult result = reflect::ReadJson(text, &file, *type);
+		const reflect::JSONResult result = reflect::ReadJSON(text, &file, *type);
 
 		if (!result.m_IsOk)
 		{
@@ -577,7 +577,7 @@ namespace editor
 
 		if (const reflect::TypeInfo* type = TourFileType(registry))
 		{
-			reflect::WriteJson(text, &file, *type, { .m_UsePrettyPrint = true });
+			reflect::WriteJSON(text, &file, *type, { .m_UsePrettyPrint = true });
 		}
 
 		return text;

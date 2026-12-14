@@ -12,7 +12,7 @@
 #include "ImageDecode.h"
 
 #include "Core/Log.h"
-#include "Core/Simd.h"
+#include "Core/SIMD.h"
 #include "Jobs/JobSystem.h"
 #include "Platform/FileRead.h"
 

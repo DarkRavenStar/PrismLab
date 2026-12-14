@@ -22,7 +22,7 @@
 #include "LintCache.h"
 #include "LintConfig.h"
 #include "LintEngine.h"
-#include "SimdScan.h"
+#include "SIMDScan.h"
 #include "TomlLite.h"
 
 namespace fs = std::filesystem;

@@ -1,5 +1,5 @@
 // Source/Core/StringPool.h
-// StringPool: interns strings so equal text gets one StringId; ids are stable, text is NUL-terminated.
+// StringPool: interns strings so equal text gets one StringID; ids are stable, text is NUL-terminated.
 
 #pragma once
 
@@ -11,11 +11,11 @@
 namespace core
 {
 	// 0 means "no string" (and is also what the empty string interns to).
-	struct StringId
+	struct StringID
 	{
 		u32 m_Value = 0;
 
-		friend bool operator==(StringId a, StringId b) = default;
+		friend bool operator==(StringID a, StringID b) = default;
 	};
 
 	struct StringPool
@@ -38,13 +38,13 @@ namespace core
 	// Interns `text` (copying it on first sight) and returns its id. Text may contain NUL characters; GetStringView keeps
 	// them, and `text` may be a view of a string already in the pool. Returns the null id (0) for empty text, for text of
 	// 4 GiB or more, and when memory runs out (nothing changes).
-	[[nodiscard]] StringId InternString(StringPool& pool, std::string_view text);
+	[[nodiscard]] StringID InternString(StringPool& pool, std::string_view text);
 
 	// The interned text. The pointer is invalidated by the next InternString call (the buffer may grow); keep the id.
-	const char* GetString(const StringPool& pool, StringId id);
+	const char* GetString(const StringPool& pool, StringID id);
 
-	std::string_view GetStringView(const StringPool& pool, StringId id);
+	std::string_view GetStringView(const StringPool& pool, StringID id);
 
 	// Id of already interned text, or a null id; never adds.
-	StringId FindString(const StringPool& pool, std::string_view text);
+	StringID FindString(const StringPool& pool, std::string_view text);
 } // namespace core

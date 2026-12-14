@@ -26,9 +26,9 @@ namespace
 	constexpr u32 DELETE_PERCENT = 10; // share of nodes removed in the delete measurement
 	constexpr u32 SEED = 0x2545f491u; // fixed: every run deletes the same nodes
 	constexpr u32 DEFAULT_REPEAT = 5;
-	constexpr graph::SocketTypeId FLOAT = 0;
-	constexpr graph::SocketTypeId INPUTS[] = { FLOAT, FLOAT };
-	constexpr graph::SocketTypeId OUTPUTS[] = { FLOAT };
+	constexpr graph::SocketTypeID FLOAT = 0;
+	constexpr graph::SocketTypeID INPUTS[] = { FLOAT, FLOAT };
+	constexpr graph::SocketTypeID OUTPUTS[] = { FLOAT };
 
 	// The four measured operations; also the column order of the result arrays.
 	enum class Operation : u8

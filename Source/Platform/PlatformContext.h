@@ -36,7 +36,7 @@ namespace platform
 		void* m_PerformanceHintManager = nullptr;
 		void* m_PerformanceHintSession = nullptr;
 		void* m_ThermalManager = nullptr;
-		CpuTopology m_CpuTopology;
+		CPUTopology m_CpuTopology;
 		bool m_PinPerformanceRoles = false;
 		ThermalState m_LastThermalState;
 		ThermalChangedCallback m_ThermalChangedCallback = nullptr;

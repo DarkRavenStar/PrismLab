@@ -26,7 +26,7 @@ namespace render
 		PassType m_Pass = PassType::FORWARD;
 		// Level of detail of the CPU path (SelectInstanceLod): the mesh table that holds the levels (null = always the full mesh),
 		// the largest error in pixels a level may show (0 = always the full mesh; the thermal policy raises it, Thermal.h
-		// GetLodErrorScale) and the pixels one world unit covers at depth 1. RenderScene fills them from the renderer.
+		// GetLODErrorScale) and the pixels one world unit covers at depth 1. RenderScene fills them from the renderer.
 		const MeshTable* m_Meshes = nullptr;
 		f32 m_LodMaxErrorPixels = 0.0f;
 		f32 m_PixelsPerWorldUnit = 0.0f;

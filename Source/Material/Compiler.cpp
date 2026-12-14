@@ -287,7 +287,7 @@ namespace
 			isShapeValid = graph::GetSocket(g, state.m_InputSockets[slot], &socketRecord) ==
 					graph::Error::NONE &&
 				socketRecord.m_Type ==
-					static_cast<graph::SocketTypeId>
+					static_cast<graph::SocketTypeID>
 					(
 						catalog.m_Sockets.m_Type[nk.m_InputBegin + slot]
 					);
@@ -302,7 +302,7 @@ namespace
 			isShapeValid = graph::GetSocket(g, state.m_OutputSockets[slot], &socketRecord) ==
 					graph::Error::NONE &&
 				socketRecord.m_Type ==
-					static_cast<graph::SocketTypeId>
+					static_cast<graph::SocketTypeID>
 					(
 						catalog.m_Sockets.m_Type[nk.m_OutputBegin + slot]
 					);

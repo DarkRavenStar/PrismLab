@@ -39,7 +39,7 @@ namespace
 #if PLATFORM_IS_WINDOWS
 		std::wstring widePath;
 
-		if (!platform::detail::ConvertUtf8ToWidePath(path, widePath))
+		if (!platform::detail::ConvertUTF8ToWidePath(path, widePath))
 		{
 			errno = EINVAL;
 

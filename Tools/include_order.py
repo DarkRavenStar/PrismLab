@@ -78,7 +78,7 @@ THIRD_PARTY_FILES = (
     "offset_allocator.h", "offset_allocator.hpp",
 )
 # Headers found through Tools/Common (an include directory that is not the repository root); quoted by bare name.
-TOOLS_COMMON_HEADERS = ("CppScan.h", "FileIO.h", "ParallelFor.h", "SimdScan.h")
+TOOLS_COMMON_HEADERS = ("CppScan.h", "FileIO.h", "ParallelFor.h", "SIMDScan.h")
 # Sorts first in its group: the Windows SDK headers (dbghelp.h, objbase.h ...) do not compile without it before them. The
 # .clang-format category for it has SortPriority 1 for the same reason.
 FIRST_ANGLED_HEADER = "windows.h"

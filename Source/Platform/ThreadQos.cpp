@@ -105,7 +105,7 @@ namespace
 
 	// Calls `visit(const SYSTEM_CPU_SET_INFORMATION&)` for every CPU set of processor group 0. False if the query failed.
 	template <typename Visitor>
-	bool VisitCpuSets(Visitor visit)
+	bool VisitCPUSets(Visitor visit)
 	{
 		ULONG byteCount = 0;
 		GetSystemCpuSetInformation(nullptr, 0, &byteCount, GetCurrentProcess(), 0);
@@ -174,7 +174,7 @@ namespace
 		if (coreMask != 0)
 		{
 			std::vector<ULONG> cpuSetIds;
-			VisitCpuSets
+			VisitCPUSets
 			(
 				[&](const SYSTEM_CPU_SET_INFORMATION& entry)
 				{
@@ -200,10 +200,10 @@ namespace
 		return result;
 	}
 
-	platform::PlatformStatus QueryTopologyWindows(platform::CpuTopology& topology)
+	platform::PlatformStatus QueryTopologyWindows(platform::CPUTopology& topology)
 	{
-		std::vector<platform::CpuCoreScore> scores;
-		const bool didQuery = VisitCpuSets
+		std::vector<platform::CPUCoreScore> scores;
+		const bool didQuery = VisitCPUSets
 		(
 			[&](const SYSTEM_CPU_SET_INFORMATION& entry)
 			{
@@ -249,11 +249,11 @@ namespace
 		return platform::ParseCoreScore(text, score);
 	}
 
-	platform::PlatformStatus QueryTopologySysfs(platform::CpuTopology& topology)
+	platform::PlatformStatus QueryTopologySysfs(platform::CPUTopology& topology)
 	{
 		const long configured = sysconf(_SC_NPROCESSORS_CONF);
 		const u32 coreCount = configured > 0 ? static_cast<u32>(configured) : 0u;
-		platform::CpuCoreScore scores[MAX_MASKED_CORES];
+		platform::CPUCoreScore scores[MAX_MASKED_CORES];
 		u32 scoreCount = 0;
 
 		for (u32 core = 0; core < coreCount && core < MAX_MASKED_CORES; ++core)
@@ -290,12 +290,12 @@ namespace
 		}
 
 		topology =
-			platform::ClassifyCores(std::span<const platform::CpuCoreScore>(scores, scoreCount));
+			platform::ClassifyCores(std::span<const platform::CPUCoreScore>(scores, scoreCount));
 
 		return platform::PlatformStatus::OK;
 	}
 
-	long GetKernelThreadId()
+	long GetKernelThreadID()
 	{
 		return static_cast<long>(syscall(SYS_gettid));
 	}
@@ -309,7 +309,7 @@ namespace
 		platform::PlatformStatus result = platform::PlatformStatus::OK;
 		const int niceValue = NICE_BY_PRIORITY[static_cast<std::size_t>(policy.m_Priority)];
 
-		if (setpriority(PRIO_PROCESS, static_cast<id_t>(GetKernelThreadId()), niceValue) != 0)
+		if (setpriority(PRIO_PROCESS, static_cast<id_t>(GetKernelThreadID()), niceValue) != 0)
 		{
 			result = platform::PlatformStatus::PERMISSION_DENIED;
 		}
@@ -404,18 +404,18 @@ namespace platform
 		return ROLE_POLICIES[index];
 	}
 
-	CpuTopology ClassifyCores(std::span<const CpuCoreScore> cores)
+	CPUTopology ClassifyCores(std::span<const CPUCoreScore> cores)
 	{
-		CpuTopology topology;
+		CPUTopology topology;
 		topology.m_CoreCount = static_cast<u32>(cores.size());
 		u32 bestScore = 0;
 
-		for (const CpuCoreScore& core : cores)
+		for (const CPUCoreScore& core : cores)
 		{
 			bestScore = core.m_Score > bestScore ? core.m_Score : bestScore;
 		}
 
-		for (const CpuCoreScore& core : cores)
+		for (const CPUCoreScore& core : cores)
 		{
 			// 64-bit multiply: a frequency in kilohertz times 100 would overflow 32 bits on a 40 GHz part, but the type is
 			// kept wide so a bad input cannot wrap.
@@ -475,7 +475,7 @@ namespace platform
 		return true;
 	}
 
-	PlatformStatus QueryCpuTopology(CpuTopology& topology)
+	PlatformStatus QueryCPUTopology(CPUTopology& topology)
 	{
 #if PLATFORM_IS_WINDOWS
 		return QueryTopologyWindows(topology);
@@ -510,12 +510,12 @@ namespace platform
 #endif
 	}
 
-	u32 GetCurrentThreadNativeId()
+	u32 GetCurrentThreadNativeID()
 	{
 #if PLATFORM_IS_WINDOWS
 		return static_cast<u32>(GetCurrentThreadId());
 #elif PLATFORM_HAS_LINUX_KERNEL
-		return static_cast<u32>(GetKernelThreadId());
+		return static_cast<u32>(GetKernelThreadID());
 #else
 		return 0;
 #endif
@@ -601,7 +601,7 @@ namespace platform
 
 	PlatformStatus RegisterHintThread(PlatformContext& context)
 	{
-		const u32 threadId = GetCurrentThreadNativeId();
+		const u32 threadId = GetCurrentThreadNativeID();
 
 		if (threadId == 0)
 		{

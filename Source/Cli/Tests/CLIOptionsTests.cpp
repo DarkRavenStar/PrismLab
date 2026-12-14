@@ -1,5 +1,5 @@
 // Source/Cli/Tests/CLIOptionsTests.cpp
-// The command line of prismlab_cli: the reflected CliOptions parsed by reflect::ParseCommandLine with the aliases of the usage text.
+// The command line of prismlab_cli: the reflected CLIOptions parsed by reflect::ParseCommandLine with the aliases of the usage text.
 // main() turns a failed parse into exit code 2 (the CTest case prismlab_cli_unknown_flag runs the real program for that); here the
 // parse itself is checked. The editor's --ui-scale and --scene belong to prismlab_editor (Editor/Tests/UIScaleTests.cpp), so for
 // the CLI they are unknown flags.
@@ -8,7 +8,7 @@
 
 #include "doctest/doctest.h"
 
-#include "Cli/CliOptions.h"
+#include "Cli/CLIOptions.h"
 #include "Reflect/CommandLine.h"
 #include "Reflect/Registry.h"
 
@@ -18,7 +18,7 @@ namespace
 
 	struct Parsed
 	{
-		cli::CliOptions m_Options;
+		cli::CLIOptions m_Options;
 		reflect::CommandLineResult m_Result;
 	};
 
@@ -28,7 +28,7 @@ namespace
 		{
 			reflect::Registry created = reflect::MakeRegistry();
 			std::string errors;
-			REQUIRE(cli::RegisterCliReflection(created));
+			REQUIRE(cli::RegisterCLIReflection(created));
 			REQUIRE_MESSAGE(reflect::FinalizeRegistry(created, &errors), errors);
 
 			return created;
@@ -47,7 +47,7 @@ namespace
 		{
 			{
 				.m_Prefix = "cli",
-				.m_TypeName = "cli::CliOptions",
+				.m_TypeName = "cli::CLIOptions",
 				.m_Object = &parsed.m_Options,
 			},
 		};
@@ -65,7 +65,7 @@ namespace
 	}
 } // namespace
 
-TEST_CASE("CliOptions without arguments keep their defaults")
+TEST_CASE("CLIOptions without arguments keep their defaults")
 {
 	const Parsed parsed = Parse({});
 	CHECK(parsed.m_Result.m_IsOk);
@@ -80,7 +80,7 @@ TEST_CASE("CliOptions without arguments keep their defaults")
 	CHECK(parsed.m_Options.m_CacheLineBytes == reflect::DEFAULT_CACHE_LINE_BYTES);
 }
 
-TEST_CASE("CliOptions read the spellings of the usage text")
+TEST_CASE("CLIOptions read the spellings of the usage text")
 {
 	const Parsed parsed = Parse({
 		"--import-mtlx",
@@ -103,7 +103,7 @@ TEST_CASE("CliOptions read the spellings of the usage text")
 	CHECK(parsed.m_Options.m_Sample == "gold");
 }
 
-TEST_CASE("CliOptions read the reflected --cli.* spelling and --flag=value")
+TEST_CASE("CLIOptions read the reflected --cli.* spelling and --flag=value")
 {
 	const Parsed parsed = Parse({ "--cli.import-mtlx=a.mtlx", "--hlsl=b.hlsl", "--version" });
 	REQUIRE(parsed.m_Result.m_IsOk);
@@ -112,7 +112,7 @@ TEST_CASE("CliOptions read the reflected --cli.* spelling and --flag=value")
 	CHECK(parsed.m_Options.m_ShowsVersion);
 }
 
-TEST_CASE("CliOptions cache-line flags take a name and a number of bytes")
+TEST_CASE("CLIOptions cache-line flags take a name and a number of bytes")
 {
 	const Parsed parsed = Parse({ "--cache-lines", "cli::", "--cache-line-bytes", "128" });
 	REQUIRE(parsed.m_Result.m_IsOk);
@@ -121,7 +121,7 @@ TEST_CASE("CliOptions cache-line flags take a name and a number of bytes")
 	CHECK_FALSE(Parse({ "--cache-line-bytes", "many" }).m_Result.m_IsOk);
 }
 
-TEST_CASE("CliOptions --help is reported, not an error")
+TEST_CASE("CLIOptions --help is reported, not an error")
 {
 	const Parsed parsed = Parse({ "--help" });
 	CHECK(parsed.m_Result.m_IsOk);
@@ -130,7 +130,7 @@ TEST_CASE("CliOptions --help is reported, not an error")
 	{
 		{
 			.m_Prefix = "cli",
-			.m_TypeName = "cli::CliOptions",
+			.m_TypeName = "cli::CLIOptions",
 			.m_Object = nullptr,
 		},
 	};
@@ -142,14 +142,14 @@ TEST_CASE("CliOptions --help is reported, not an error")
 	);
 }
 
-TEST_CASE("CliOptions an unknown flag fails the parse and names the flag (main exits with 2)")
+TEST_CASE("CLIOptions an unknown flag fails the parse and names the flag (main exits with 2)")
 {
 	const Parsed parsed = Parse({ "--no-such-flag" });
 	CHECK_FALSE(parsed.m_Result.m_IsOk);
 	CHECK(parsed.m_Result.m_Error.find("no-such-flag") != std::string::npos);
 }
 
-TEST_CASE("CliOptions the editor's --ui-scale and --scene are not CLI flags")
+TEST_CASE("CLIOptions the editor's --ui-scale and --scene are not CLI flags")
 {
 	const Parsed uiScale = Parse({ "--ui-scale", "2" });
 	CHECK_FALSE(uiScale.m_Result.m_IsOk);
@@ -160,12 +160,12 @@ TEST_CASE("CliOptions the editor's --ui-scale and --scene are not CLI flags")
 	CHECK(scene.m_Result.m_Error.find("scene") != std::string::npos);
 }
 
-TEST_CASE("CliOptions a flag that needs a value and has none fails the parse")
+TEST_CASE("CLIOptions a flag that needs a value and has none fails the parse")
 {
 	CHECK_FALSE(Parse({ "--import-mtlx" }).m_Result.m_IsOk);
 }
 
-TEST_CASE("CliOptions keep the fields set before a bad flag")
+TEST_CASE("CLIOptions keep the fields set before a bad flag")
 {
 	const Parsed parsed = Parse({ "--hlsl", "out.hlsl", "--bogus" });
 	CHECK_FALSE(parsed.m_Result.m_IsOk);

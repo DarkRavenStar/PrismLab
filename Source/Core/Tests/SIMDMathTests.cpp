@@ -1,4 +1,4 @@
-// Source/Core/Tests/SimdMathTests.cpp
+// Source/Core/Tests/SIMDMathTests.cpp
 // The SIMD paths of Math.h against the scalar reference (core::scalar) on random inputs. Accuracy contract: where the build
 // cannot fuse multiply-adds (x86 without FMA, simd::IS_BITWISE_EXACT) the results are equal; elsewhere (NEON, FMA builds) each
 // result is within MAX_ULP_OF_MAGNITUDE * FLT_EPSILON * (sum of the absolute values of the terms of its dot product), the

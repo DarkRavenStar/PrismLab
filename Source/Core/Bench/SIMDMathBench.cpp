@@ -1,4 +1,4 @@
-// Source/Core/Bench/SimdMathBench.cpp
+// Source/Core/Bench/SIMDMathBench.cpp
 // Micro-benchmark: the scalar reference (core::scalar) against the SIMD paths of Math.h, same inputs, same results.
 // Run the Release build: engine_core_simd_math_bench [elements] [repeats]. Prints one line per function: nanoseconds per element
 // (best of `repeats`) for both, and the speed-up. The backend actually used is named on the first line.

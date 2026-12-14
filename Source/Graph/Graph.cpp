@@ -44,7 +44,7 @@ namespace
 	using graph::SocketHandle;
 	using graph::SocketRecord;
 	using graph::SocketTable;
-	using graph::SocketTypeId;
+	using graph::SocketTypeID;
 	using graph::TopologicalOrderCache;
 	using graph::Undo;
 
@@ -770,7 +770,7 @@ namespace
 		}
 	}
 
-	bool IsTypeValid(const Graph& graph, SocketTypeId type)
+	bool IsTypeValid(const Graph& graph, SocketTypeID type)
 	{
 		return type < graph.m_TypeRules.m_TypeCount;
 	}
@@ -1128,7 +1128,7 @@ namespace graph
 			return Error::INVALID_ARGUMENT;
 		}
 
-		for (SocketTypeId type : desc.m_InputTypes)
+		for (SocketTypeID type : desc.m_InputTypes)
 		{
 			if (!IsTypeValid(graph, type))
 			{
@@ -1136,7 +1136,7 @@ namespace graph
 			}
 		}
 
-		for (SocketTypeId type : desc.m_OutputTypes)
+		for (SocketTypeID type : desc.m_OutputTypes)
 		{
 			if (!IsTypeValid(graph, type))
 			{
@@ -1173,7 +1173,7 @@ namespace graph
 			AppendRecord(payload, record);
 		}
 
-		const std::span<const SocketTypeId> socketTypeLists[2] =
+		const std::span<const SocketTypeID> socketTypeLists[2] =
 		{ desc.m_InputTypes,
 																   desc.m_OutputTypes };
 
@@ -1218,7 +1218,7 @@ namespace graph
 		Graph& graph,
 		NodeHandle node,
 		Direction direction,
-		SocketTypeId type,
+		SocketTypeID type,
 		SocketHandle* outSocket
 	)
 	{

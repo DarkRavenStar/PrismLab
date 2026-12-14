@@ -1,7 +1,7 @@
 # Source/Reflect/CMakeLists.txt
 # Target engine::reflect (runtime type registry + JSON), the metagen tool built for the host in the same tree, and
 # metagen_target() (Cmake/Metagen.cmake). Tests exercise reflected types through the generated table runtime.
-add_library(engine_reflect STATIC Registry.cpp Json.cpp Binary.cpp CommandLine.cpp ProfileStats.cpp CacheLines.cpp)
+add_library(engine_reflect STATIC Registry.cpp JSON.cpp Binary.cpp CommandLine.cpp ProfileStats.cpp CacheLines.cpp)
 add_library(engine::reflect ALIAS engine_reflect)
 target_include_directories(engine_reflect PUBLIC ..)
 target_compile_features(engine_reflect PUBLIC cxx_std_20)

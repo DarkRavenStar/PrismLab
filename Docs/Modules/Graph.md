@@ -36,9 +36,9 @@ Every fallible call returns a `graph::Error`, where `NONE` means success.
 ```cpp
 #include <Graph/Graph.h>
 
-constexpr graph::SocketTypeId FLOAT = 0;
-constexpr graph::SocketTypeId VEC3 = 1;
-constexpr graph::SocketTypeId COLOR = 2;
+constexpr graph::SocketTypeID FLOAT = 0;
+constexpr graph::SocketTypeID VEC3 = 1;
+constexpr graph::SocketTypeID COLOR = 2;
 
 graph::TypeRules rules = graph::MakeTypeRules(3);          // 3 types, each accepts only itself; one link per input
 graph::AllowTypeConversion(rules, FLOAT, VEC3);          // a float output may feed a vec3 input (broadcast)
@@ -61,8 +61,8 @@ The same pair twice is still `LINK_EXISTS`.
 ### Add nodes, sockets and links
 
 ```cpp
-const graph::SocketTypeId inputs[] = { FLOAT, VEC3 };
-const graph::SocketTypeId outputs[] = { COLOR };
+const graph::SocketTypeID inputs[] = { FLOAT, VEC3 };
+const graph::SocketTypeID outputs[] = { COLOR };
 graph::NodeHandle mix;
 if (graph::AddNode(g, { .m_Type = MIX_TYPE, .m_Parameter = 0.5f, .m_InputTypes = inputs, .m_OutputTypes = outputs }, &mix) != graph::Error::NONE)
 {
@@ -200,7 +200,7 @@ The order of links inside a socket's adjacency list is not part of the state and
 
 ### Add a socket type or a conversion
 
-1. Pick the next `SocketTypeId`.
+1. Pick the next `SocketTypeID`.
    `MAX_SOCKET_TYPES` is 64.
    Widen `TypeRules::m_AcceptedTypeMasks` from `u64` to raise it.
 2. Create the rules with the new count: `MakeTypeRules(count)`.

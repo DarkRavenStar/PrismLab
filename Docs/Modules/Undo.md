@@ -184,7 +184,7 @@ The panel only draws the rows in view.
   When the current state is the newest step, it keeps its undo even if it alone is above the byte limit.
   It never drops below the current state, so a tree whose current state is near the root can stay above a limit.
   Above the byte limit, the holes a coalesced drag leaves in the arena are packed away, with or without dropped steps.
-  Code that remembers a state across edits keeps its `UndoStep::m_Id`, which pruning keeps, and asks `FindStepById` for the row.
+  Code that remembers a state across edits keeps its `UndoStep::m_Id`, which pruning keeps, and asks `FindStepByID` for the row.
   The scene, the plain-array document and the graph use the default limits.
   A `graph::Graph` on its own prunes once its steps are past the step limit by a slack or its bytes past the byte limit; the editor's graph document calls `PruneHistory` after each of its edit steps.
 While pruning, `m_IsPruning` is set: a `m_Release` must keep what a surviving change can still bring back, and asks `IsChangeApplied` which side of the current state a change is on.

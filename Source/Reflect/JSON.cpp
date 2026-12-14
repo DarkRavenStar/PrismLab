@@ -1,6 +1,6 @@
-// Source/Reflect/Json.cpp
+// Source/Reflect/JSON.cpp
 // JSON writer and reader over reflected type tables. No DOM, no exceptions: errors are reader.m_Error.
-#include "Reflect/Json.h"
+#include "Reflect/JSON.h"
 
 #include <charconv>
 #include <cmath>
@@ -9,10 +9,10 @@
 
 namespace reflect
 {
-	struct JsonWriter
+	struct JSONWriter
 	{
 		std::string* m_Output;
-		JsonOptions m_Options;
+		JSONOptions m_Options;
 		u32 m_Depth = 0;
 		bool m_IsFirstItem = true;
 		bool m_IsAfterKey = false;
@@ -22,8 +22,8 @@ namespace reflect
 
 namespace
 {
-	using reflect::JsonReader;
-	using reflect::JsonWriter;
+	using reflect::JSONReader;
+	using reflect::JSONWriter;
 
 	constexpr u32 JSON_MAX_NESTING_DEPTH = 256;
 	constexpr u32 PRETTY_INDENT_SPACES = 2;
@@ -32,7 +32,7 @@ namespace
 	// A number up to this length is parsed from the stack; longer ones are copied to the heap.
 	constexpr size_t SHORT_NUMBER_BYTES = 64;
 
-	void WriteNewline(JsonWriter& writer)
+	void WriteNewline(JSONWriter& writer)
 	{
 		if (writer.m_Options.m_UsePrettyPrint)
 		{
@@ -46,7 +46,7 @@ namespace
 	}
 
 	// Comma and line break before an array element, a key or a top-level value; nothing right after a key.
-	void WriteValueSeparator(JsonWriter& w)
+	void WriteValueSeparator(JSONWriter& w)
 	{
 		if (w.m_IsAfterKey)
 		{
@@ -69,7 +69,7 @@ namespace
 	}
 
 	template <typename T>
-	void WriteNumber(JsonWriter& w, T value)
+	void WriteNumber(JSONWriter& w, T value)
 	{
 		WriteValueSeparator(w);
 		char buffer[64];
@@ -78,7 +78,7 @@ namespace
 	}
 
 	template <typename T>
-	void WriteFloat(JsonWriter& w, T value)
+	void WriteFloat(JSONWriter& w, T value)
 	{
 		if (!std::isfinite(value))
 		{
@@ -91,7 +91,7 @@ namespace
 		WriteNumber(w, value); // shortest form that round-trips
 	}
 
-	bool Fail(JsonReader& reader, const char* message)
+	bool Fail(JSONReader& reader, const char* message)
 	{
 		if (!reader.m_Error)
 		{
@@ -101,12 +101,12 @@ namespace
 		return false;
 	}
 
-	bool IsJsonWhitespace(char c)
+	bool IsJSONWhitespace(char c)
 	{
 		return c == ' ' || c == '\n' || c == '\r' || c == '\t';
 	}
 
-	void AppendUtf8(std::string& out, u32 codePoint)
+	void AppendUTF8(std::string& out, u32 codePoint)
 	{
 		if (codePoint < 0x80)
 		{
@@ -132,7 +132,7 @@ namespace
 		}
 	}
 
-	bool ReadFourHexDigits(JsonReader& r, u32& value)
+	bool ReadFourHexDigits(JSONReader& r, u32& value)
 	{
 		if (r.m_Position + 4 > r.m_Text.size())
 		{
@@ -168,7 +168,7 @@ namespace
 	}
 
 	// The span of a JSON number at the current position.
-	std::string_view FindNumberSpan(JsonReader& r)
+	std::string_view FindNumberSpan(JSONReader& r)
 	{
 		const size_t begin = r.m_Position;
 		size_t end = begin;
@@ -191,8 +191,8 @@ namespace
 	}
 
 	// Reads the number at the current position. A magnitude beyond the f64 range comes back as infinity: a skipped
-	// value is still valid JSON, so only ReadJsonF64 refuses it.
-	bool ParseNumber(JsonReader& r, f64& value)
+	// value is still valid JSON, so only ReadJSONF64 refuses it.
+	bool ParseNumber(JSONReader& r, f64& value)
 	{
 		const std::string_view span = FindNumberSpan(r);
 
@@ -231,7 +231,7 @@ namespace
 		return true;
 	}
 
-	bool ReadLiteral(JsonReader& r, std::string_view word)
+	bool ReadLiteral(JSONReader& r, std::string_view word)
 	{
 		if (r.m_Text.substr(r.m_Position, word.size()) == word)
 		{
@@ -244,7 +244,7 @@ namespace
 	}
 
 	template <typename T>
-	bool StoreInteger(JsonReader& r, void* value, i64 number, i64 minimum, i64 maximum)
+	bool StoreInteger(JSONReader& r, void* value, i64 number, i64 minimum, i64 maximum)
 	{
 		if (number < minimum || number > maximum)
 		{
@@ -258,7 +258,7 @@ namespace
 	}
 
 	template <typename T>
-	bool StoreUnsignedInteger(JsonReader& r, void* value, u64 number, u64 high)
+	bool StoreUnsignedInteger(JSONReader& r, void* value, u64 number, u64 high)
 	{
 		if (number > high)
 		{
@@ -277,10 +277,10 @@ namespace reflect
 
 	// ---------------------------------------------------------------- writer
 
-	static void WriteJsonString(JsonWriter& writer, std::string_view value);
-	static void WriteJsonField(JsonWriter& writer, const void* object, const FieldInfo& field);
+	static void WriteJSONString(JSONWriter& writer, std::string_view value);
+	static void WriteJSONField(JSONWriter& writer, const void* object, const FieldInfo& field);
 
-	static void BeginJsonObject(JsonWriter& w)
+	static void BeginJSONObject(JSONWriter& w)
 	{
 		WriteValueSeparator(w);
 		w.m_Output->push_back('{');
@@ -288,7 +288,7 @@ namespace reflect
 		w.m_IsFirstItem = true;
 	}
 
-	static void EndJsonObject(JsonWriter& w)
+	static void EndJSONObject(JSONWriter& w)
 	{
 		--w.m_Depth;
 
@@ -301,7 +301,7 @@ namespace reflect
 		w.m_IsFirstItem = false;
 	}
 
-	static void BeginJsonArray(JsonWriter& w)
+	static void BeginJSONArray(JSONWriter& w)
 	{
 		WriteValueSeparator(w);
 		w.m_Output->push_back('[');
@@ -309,7 +309,7 @@ namespace reflect
 		w.m_IsFirstItem = true;
 	}
 
-	static void EndJsonArray(JsonWriter& w)
+	static void EndJSONArray(JSONWriter& w)
 	{
 		--w.m_Depth;
 
@@ -322,40 +322,40 @@ namespace reflect
 		w.m_IsFirstItem = false;
 	}
 
-	static void WriteJsonKey(JsonWriter& w, std::string_view key)
+	static void WriteJSONKey(JSONWriter& w, std::string_view key)
 	{
-		WriteJsonString(w, key);
+		WriteJSONString(w, key);
 		w.m_Output->append(w.m_Options.m_UsePrettyPrint ? ": " : ":");
 		w.m_IsAfterKey = true;
 	}
 
-	static void WriteJsonBool(JsonWriter& w, bool value)
+	static void WriteJSONBool(JSONWriter& w, bool value)
 	{
 		WriteValueSeparator(w);
 		w.m_Output->append(value ? "true" : "false");
 	}
 
-	static void WriteJsonI64(JsonWriter& w, i64 value)
+	static void WriteJSONI64(JSONWriter& w, i64 value)
 	{
 		WriteNumber(w, value);
 	}
 
-	static void WriteJsonU64(JsonWriter& w, u64 value)
+	static void WriteJSONU64(JSONWriter& w, u64 value)
 	{
 		WriteNumber(w, value);
 	}
 
-	static void WriteJsonF32(JsonWriter& w, f32 value)
+	static void WriteJSONF32(JSONWriter& w, f32 value)
 	{
 		WriteFloat(w, value);
 	}
 
-	static void WriteJsonF64(JsonWriter& w, f64 value)
+	static void WriteJSONF64(JSONWriter& w, f64 value)
 	{
 		WriteFloat(w, value);
 	}
 
-	static void WriteJsonString(JsonWriter& w, std::string_view value)
+	static void WriteJSONString(JSONWriter& w, std::string_view value)
 	{
 		WriteValueSeparator(w);
 		std::string& out = *w.m_Output;
@@ -398,39 +398,39 @@ namespace reflect
 		out.push_back('"');
 	}
 
-	static void WriteJsonValue(JsonWriter& w, const void* value, const TypeInfo& type)
+	static void WriteJSONValue(JSONWriter& w, const void* value, const TypeInfo& type)
 	{
 		switch (type.m_Type)
 		{
-		case TypeCode::BOOL: WriteJsonBool(w, *static_cast<const bool*>(value)); break;
-		case TypeCode::I8: WriteJsonI64(w, *static_cast<const i8*>(value)); break;
-		case TypeCode::I16: WriteJsonI64(w, *static_cast<const i16*>(value)); break;
-		case TypeCode::I32: WriteJsonI64(w, *static_cast<const i32*>(value)); break;
-		case TypeCode::I64: WriteJsonI64(w, *static_cast<const i64*>(value)); break;
-		case TypeCode::U8: WriteJsonU64(w, *static_cast<const u8*>(value)); break;
-		case TypeCode::U16: WriteJsonU64(w, *static_cast<const u16*>(value)); break;
-		case TypeCode::U32: WriteJsonU64(w, *static_cast<const u32*>(value)); break;
-		case TypeCode::U64: WriteJsonU64(w, *static_cast<const u64*>(value)); break;
-		case TypeCode::F32: WriteJsonF32(w, *static_cast<const f32*>(value)); break;
-		case TypeCode::F64: WriteJsonF64(w, *static_cast<const f64*>(value)); break;
-		case TypeCode::STRING: WriteJsonString(w, *static_cast<const std::string*>(value)); break;
+		case TypeCode::BOOL: WriteJSONBool(w, *static_cast<const bool*>(value)); break;
+		case TypeCode::I8: WriteJSONI64(w, *static_cast<const i8*>(value)); break;
+		case TypeCode::I16: WriteJSONI64(w, *static_cast<const i16*>(value)); break;
+		case TypeCode::I32: WriteJSONI64(w, *static_cast<const i32*>(value)); break;
+		case TypeCode::I64: WriteJSONI64(w, *static_cast<const i64*>(value)); break;
+		case TypeCode::U8: WriteJSONU64(w, *static_cast<const u8*>(value)); break;
+		case TypeCode::U16: WriteJSONU64(w, *static_cast<const u16*>(value)); break;
+		case TypeCode::U32: WriteJSONU64(w, *static_cast<const u32*>(value)); break;
+		case TypeCode::U64: WriteJSONU64(w, *static_cast<const u64*>(value)); break;
+		case TypeCode::F32: WriteJSONF32(w, *static_cast<const f32*>(value)); break;
+		case TypeCode::F64: WriteJSONF64(w, *static_cast<const f64*>(value)); break;
+		case TypeCode::STRING: WriteJSONString(w, *static_cast<const std::string*>(value)); break;
 		case TypeCode::ENUM:
 		{
 			const i64 number = ReadEnum(value, type);
 
 			if (const EnumValue* namedValue = FindEnumValue(type, number))
 			{
-				WriteJsonString(w, namedValue->m_Name);
+				WriteJSONString(w, namedValue->m_Name);
 			}
 			else
 			{
-				WriteJsonI64(w, number);
+				WriteJSONI64(w, number);
 			}
 
 			break;
 		}
 		case TypeCode::STRUCT:
-			BeginJsonObject(w);
+			BeginJSONObject(w);
 
 			for (u32 i = 0; i < type.m_FieldCount; ++i)
 			{
@@ -441,11 +441,11 @@ namespace reflect
 					continue;
 				}
 
-				WriteJsonKey(w, field.m_Name);
-				WriteJsonField(w, value, field);
+				WriteJSONKey(w, field.m_Name);
+				WriteJSONField(w, value, field);
 			}
 
-			EndJsonObject(w);
+			EndJSONObject(w);
 			break;
 		case TypeCode::NONE:
 			WriteValueSeparator(w);
@@ -454,19 +454,19 @@ namespace reflect
 		}
 	}
 
-	static void WriteJsonField(JsonWriter& w, const void* object, const FieldInfo& field)
+	static void WriteJSONField(JSONWriter& w, const void* object, const FieldInfo& field)
 	{
 		const char* fieldAddress = static_cast<const char*>(object) + field.m_Offset;
 
 		switch (field.m_Container)
 		{
-		case ContainerType::NONE: WriteJsonValue(w, fieldAddress, *field.m_Type); break;
+		case ContainerType::NONE: WriteJSONValue(w, fieldAddress, *field.m_Type); break;
 		case ContainerType::ARRAY:
-			BeginJsonArray(w);
+			BeginJSONArray(w);
 
 			for (u32 i = 0; i < field.m_Count; ++i)
 			{
-				WriteJsonValue
+				WriteJSONValue
 				(
 					w,
 					fieldAddress + static_cast<size_t>(i) * field.m_ElementSize,
@@ -474,7 +474,7 @@ namespace reflect
 				);
 			}
 
-			EndJsonArray(w);
+			EndJSONArray(w);
 			break;
 		case ContainerType::VECTOR:
 		{
@@ -483,39 +483,39 @@ namespace reflect
 
 			const u64 count = field.m_VectorOperations->m_ElementCount(vector);
 			const char* data = static_cast<const char*>(field.m_VectorOperations->m_Data(vector));
-			BeginJsonArray(w);
+			BeginJSONArray(w);
 
 			for (u64 i = 0; i < count; ++i)
 			{
-				WriteJsonValue(w, data + i * field.m_ElementSize, *field.m_Type);
+				WriteJSONValue(w, data + i * field.m_ElementSize, *field.m_Type);
 			}
 
-			EndJsonArray(w);
+			EndJSONArray(w);
 			break;
 		}
 		}
 	}
 
-	void WriteJson(
+	void WriteJSON(
 		std::string& out,
 		const void* object,
 		const TypeInfo& type,
-		const JsonOptions& options
+		const JSONOptions& options
 	)
 	{
 		out.clear();
-		JsonWriter writer{ .m_Output = &out, .m_Options = options };
-		WriteJsonValue(writer, object, type);
+		JSONWriter writer{ .m_Output = &out, .m_Options = options };
+		WriteJSONValue(writer, object, type);
 	}
 
 	// ---------------------------------------------------------------- reader
 
-	static bool ReadJsonF64(JsonReader& reader, f64& value);
-	static bool ReadJsonField(JsonReader& reader, void* object, const FieldInfo& field);
+	static bool ReadJSONF64(JSONReader& reader, f64& value);
+	static bool ReadJSONField(JSONReader& reader, void* object, const FieldInfo& field);
 
-	static bool SkipJsonWhitespace(JsonReader& r)
+	static bool SkipJSONWhitespace(JSONReader& r)
 	{
-		while (r.m_Position < r.m_Text.size() && IsJsonWhitespace(r.m_Text[r.m_Position]))
+		while (r.m_Position < r.m_Text.size() && IsJSONWhitespace(r.m_Text[r.m_Position]))
 		{
 			++r.m_Position;
 		}
@@ -523,9 +523,9 @@ namespace reflect
 		return r.m_Position < r.m_Text.size();
 	}
 
-	bool ExpectJsonCharacter(JsonReader& r, char c)
+	bool ExpectJSONCharacter(JSONReader& r, char c)
 	{
-		if (SkipJsonWhitespace(r) && r.m_Text[r.m_Position] == c)
+		if (SkipJSONWhitespace(r) && r.m_Text[r.m_Position] == c)
 		{
 			++r.m_Position;
 
@@ -542,13 +542,13 @@ namespace reflect
 		}
 	}
 
-	bool PeekJsonCharacter(JsonReader& r, char c)
+	bool PeekJSONCharacter(JSONReader& r, char c)
 	{
-		return SkipJsonWhitespace(r) && r.m_Text[r.m_Position] == c;
+		return SkipJSONWhitespace(r) && r.m_Text[r.m_Position] == c;
 	}
 
 	// Reads the four hex digits after "\u" (plus the low surrogate of a pair) and appends the code point as UTF-8.
-	static bool ReadUnicodeEscape(JsonReader& r, std::string& value)
+	static bool ReadUnicodeEscape(JSONReader& r, std::string& value)
 	{
 		u32 codePoint = 0;
 
@@ -582,14 +582,14 @@ namespace reflect
 			codePoint = 0x10000 + ((codePoint - 0xD800) << 10) + (lowSurrogate - 0xDC00);
 		}
 
-		AppendUtf8(value, codePoint);
+		AppendUTF8(value, codePoint);
 
 		return true;
 	}
 
-	static bool ReadJsonString(JsonReader& r, std::string& value)
+	static bool ReadJSONString(JSONReader& r, std::string& value)
 	{
-		if (!SkipJsonWhitespace(r) || r.m_Text[r.m_Position] != '"')
+		if (!SkipJSONWhitespace(r) || r.m_Text[r.m_Position] != '"')
 		{
 			return Fail(r, "expected a string");
 		}
@@ -662,14 +662,14 @@ namespace reflect
 		}
 	}
 
-	bool ReadJsonKey(JsonReader& r, std::string& key)
+	bool ReadJSONKey(JSONReader& r, std::string& key)
 	{
-		return ReadJsonString(r, key) && ExpectJsonCharacter(r, ':');
+		return ReadJSONString(r, key) && ExpectJSONCharacter(r, ':');
 	}
 
-	static bool ReadJsonBool(JsonReader& r, bool& value)
+	static bool ReadJSONBool(JSONReader& r, bool& value)
 	{
-		SkipJsonWhitespace(r);
+		SkipJSONWhitespace(r);
 
 		if (ReadLiteral(r, "true"))
 		{
@@ -688,9 +688,9 @@ namespace reflect
 		return Fail(r, "expected true or false");
 	}
 
-	static bool ReadJsonI64(JsonReader& r, i64& value)
+	static bool ReadJSONI64(JSONReader& r, i64& value)
 	{
-		SkipJsonWhitespace(r);
+		SkipJSONWhitespace(r);
 		const std::string_view span = FindNumberSpan(r);
 		const auto result = std::from_chars(span.data(), span.data() + span.size(), value);
 
@@ -709,9 +709,9 @@ namespace reflect
 		return true;
 	}
 
-	static bool ReadJsonU64(JsonReader& r, u64& value)
+	static bool ReadJSONU64(JSONReader& r, u64& value)
 	{
-		SkipJsonWhitespace(r);
+		SkipJSONWhitespace(r);
 		const std::string_view span = FindNumberSpan(r);
 		const auto result = std::from_chars(span.data(), span.data() + span.size(), value);
 
@@ -730,11 +730,11 @@ namespace reflect
 		return true;
 	}
 
-	static bool ReadJsonF32(JsonReader& r, f32& value)
+	static bool ReadJSONF32(JSONReader& r, f32& value)
 	{
 		f64 number = 0;
 
-		if (!ReadJsonF64(r, number))
+		if (!ReadJSONF64(r, number))
 		{
 			return false;
 		}
@@ -749,9 +749,9 @@ namespace reflect
 		return true;
 	}
 
-	static bool ReadJsonF64(JsonReader& r, f64& value)
+	static bool ReadJSONF64(JSONReader& r, f64& value)
 	{
-		SkipJsonWhitespace(r);
+		SkipJSONWhitespace(r);
 
 		if (ReadLiteral(r, "null"))
 		{
@@ -777,9 +777,9 @@ namespace reflect
 		return true;
 	}
 
-	bool SkipJsonValue(JsonReader& r)
+	bool SkipJSONValue(JSONReader& r)
 	{
-		if (!SkipJsonWhitespace(r))
+		if (!SkipJSONWhitespace(r))
 		{
 			return Fail(r, "expected a value");
 		}
@@ -788,7 +788,7 @@ namespace reflect
 
 		if (c == '"')
 		{
-			return ReadJsonString(r, r.m_KeyBuffer);
+			return ReadJSONString(r, r.m_KeyBuffer);
 		}
 
 		if (c == '{' || c == '[')
@@ -804,7 +804,7 @@ namespace reflect
 
 			while (true)
 			{
-				if (PeekJsonCharacter(r, closingCharacter))
+				if (PeekJSONCharacter(r, closingCharacter))
 				{
 					++r.m_Position;
 					--r.m_Depth;
@@ -812,19 +812,19 @@ namespace reflect
 					return true;
 				}
 
-				if (!isFirst && !ExpectJsonCharacter(r, ','))
+				if (!isFirst && !ExpectJSONCharacter(r, ','))
 				{
 					return false;
 				}
 
 				isFirst = false;
 
-				if (c == '{' && !ReadJsonKey(r, r.m_KeyBuffer))
+				if (c == '{' && !ReadJSONKey(r, r.m_KeyBuffer))
 				{
 					return false;
 				}
 
-				if (!SkipJsonValue(r))
+				if (!SkipJSONValue(r))
 				{
 					return false;
 				}
@@ -841,9 +841,9 @@ namespace reflect
 		return ParseNumber(r, ignored);
 	}
 
-	bool AdvanceToNextJsonMember(JsonReader& r, bool first)
+	bool AdvanceToNextJSONMember(JSONReader& r, bool first)
 	{
-		if (!SkipJsonWhitespace(r))
+		if (!SkipJSONWhitespace(r))
 		{
 			return Fail(r, "unterminated object");
 		}
@@ -857,17 +857,17 @@ namespace reflect
 
 		if (!first)
 		{
-			return ExpectJsonCharacter(r, ',');
+			return ExpectJSONCharacter(r, ',');
 		}
 
 		return true;
 	}
 
-	static bool ReadSignedInteger(JsonReader& r, void* value, const TypeInfo& type)
+	static bool ReadSignedInteger(JSONReader& r, void* value, const TypeInfo& type)
 	{
 		i64 number = 0;
 
-		if (!ReadJsonI64(r, number))
+		if (!ReadJSONI64(r, number))
 		{
 			return false;
 		}
@@ -881,11 +881,11 @@ namespace reflect
 		}
 	}
 
-	static bool ReadUnsignedInteger(JsonReader& r, void* value, const TypeInfo& type)
+	static bool ReadUnsignedInteger(JSONReader& r, void* value, const TypeInfo& type)
 	{
 		u64 number = 0;
 
-		if (!ReadJsonU64(r, number))
+		if (!ReadJSONU64(r, number))
 		{
 			return false;
 		}
@@ -900,11 +900,11 @@ namespace reflect
 	}
 
 	// An enum is a value name (a string) or its integer.
-	static bool ReadEnumValue(JsonReader& r, void* value, const TypeInfo& type)
+	static bool ReadEnumValue(JSONReader& r, void* value, const TypeInfo& type)
 	{
-		if (PeekJsonCharacter(r, '"'))
+		if (PeekJSONCharacter(r, '"'))
 		{
-			if (!ReadJsonString(r, r.m_KeyBuffer))
+			if (!ReadJSONString(r, r.m_KeyBuffer))
 			{
 				return false;
 			}
@@ -923,7 +923,7 @@ namespace reflect
 
 		i64 number = 0;
 
-		if (!ReadJsonI64(r, number))
+		if (!ReadJSONI64(r, number))
 		{
 			return false;
 		}
@@ -939,21 +939,21 @@ namespace reflect
 	}
 
 	// A struct is an object; unknown and transient members are skipped.
-	static bool ReadStructObject(JsonReader& r, void* value, const TypeInfo& type)
+	static bool ReadStructObject(JSONReader& r, void* value, const TypeInfo& type)
 	{
 		if (++r.m_Depth > JSON_MAX_NESTING_DEPTH)
 		{
 			return Fail(r, "nesting too deep");
 		}
 
-		bool isOk = ExpectJsonCharacter(r, '{');
+		bool isOk = ExpectJSONCharacter(r, '{');
 		bool first = true;
 
-		while (isOk && AdvanceToNextJsonMember(r, first))
+		while (isOk && AdvanceToNextJSONMember(r, first))
 		{
 			first = false;
 
-			if (!ReadJsonKey(r, r.m_KeyBuffer))
+			if (!ReadJSONKey(r, r.m_KeyBuffer))
 			{
 				isOk = false;
 				break;
@@ -961,8 +961,8 @@ namespace reflect
 
 			const FieldInfo* field = FindField(type, r.m_KeyBuffer);
 			isOk = (!field || (field->m_Flags & field_flags::TRANSIENT))
-				? SkipJsonValue(r)
-				: ReadJsonField(r, value, *field);
+				? SkipJSONValue(r)
+				: ReadJSONField(r, value, *field);
 		}
 
 		isOk = isOk && !r.m_Error;
@@ -971,11 +971,11 @@ namespace reflect
 		return isOk;
 	}
 
-	static bool ReadJsonValue(JsonReader& r, void* value, const TypeInfo& type)
+	static bool ReadJSONValue(JSONReader& r, void* value, const TypeInfo& type)
 	{
 		switch (type.m_Type)
 		{
-		case TypeCode::BOOL: return ReadJsonBool(r, *static_cast<bool*>(value));
+		case TypeCode::BOOL: return ReadJSONBool(r, *static_cast<bool*>(value));
 		case TypeCode::I8:
 		case TypeCode::I16:
 		case TypeCode::I32:
@@ -984,27 +984,27 @@ namespace reflect
 		case TypeCode::U16:
 		case TypeCode::U32:
 		case TypeCode::U64: return ReadUnsignedInteger(r, value, type);
-		case TypeCode::F32: return ReadJsonF32(r, *static_cast<f32*>(value));
-		case TypeCode::F64: return ReadJsonF64(r, *static_cast<f64*>(value));
-		case TypeCode::STRING: return ReadJsonString(r, *static_cast<std::string*>(value));
+		case TypeCode::F32: return ReadJSONF32(r, *static_cast<f32*>(value));
+		case TypeCode::F64: return ReadJSONF64(r, *static_cast<f64*>(value));
+		case TypeCode::STRING: return ReadJSONString(r, *static_cast<std::string*>(value));
 		case TypeCode::ENUM: return ReadEnumValue(r, value, type);
 		case TypeCode::STRUCT: return ReadStructObject(r, value, type);
-		case TypeCode::NONE: return SkipJsonValue(r);
+		case TypeCode::NONE: return SkipJSONValue(r);
 		}
 
 		return Fail(r, "unknown type kind");
 	}
 
-	static bool ReadJsonField(JsonReader& r, void* object, const FieldInfo& field)
+	static bool ReadJSONField(JSONReader& r, void* object, const FieldInfo& field)
 	{
 		char* base = static_cast<char*>(object) + field.m_Offset;
 
 		if (field.m_Container == ContainerType::NONE)
 		{
-			return ReadJsonValue(r, base, *field.m_Type);
+			return ReadJSONValue(r, base, *field.m_Type);
 		}
 
-		if (!ExpectJsonCharacter(r, '['))
+		if (!ExpectJSONCharacter(r, '['))
 		{
 			return false;
 		}
@@ -1018,14 +1018,14 @@ namespace reflect
 
 		while (true)
 		{
-			if (PeekJsonCharacter(r, ']'))
+			if (PeekJSONCharacter(r, ']'))
 			{
 				++r.m_Position;
 
 				return true;
 			}
 
-			if (index > 0 && !ExpectJsonCharacter(r, ','))
+			if (index > 0 && !ExpectJSONCharacter(r, ','))
 			{
 				return false;
 			}
@@ -1036,19 +1036,19 @@ namespace reflect
 				field.m_VectorOperations->m_Resize(base, index + 1);
 				char* data = static_cast<char*>(field.m_VectorOperations->m_Data(base));
 
-				if (!ReadJsonValue(r, data + index * field.m_ElementSize, *field.m_Type))
+				if (!ReadJSONValue(r, data + index * field.m_ElementSize, *field.m_Type))
 				{
 					return false;
 				}
 			}
 			else if (index < field.m_Count)
 			{
-				if (!ReadJsonValue(r, base + index * field.m_ElementSize, *field.m_Type))
+				if (!ReadJSONValue(r, base + index * field.m_ElementSize, *field.m_Type))
 				{
 					return false;
 				}
 			}
-			else if (!SkipJsonValue(r)) // extra elements of a fixed array are ignored
+			else if (!SkipJSONValue(r)) // extra elements of a fixed array are ignored
 			{
 				return false;
 			}
@@ -1056,19 +1056,19 @@ namespace reflect
 		}
 	}
 
-	JsonResult ReadJson(
+	JSONResult ReadJSON(
 		std::string_view text,
 		void* object,
 		const TypeInfo& type,
-		const JsonOptions& options
+		const JSONOptions& options
 	)
 	{
-		JsonReader reader;
+		JSONReader reader;
 		reader.m_Text = text;
 		reader.m_Options = options;
-		JsonResult result;
+		JSONResult result;
 
-		if (ReadJsonValue(reader, object, type) && SkipJsonWhitespace(reader))
+		if (ReadJSONValue(reader, object, type) && SkipJSONWhitespace(reader))
 		{
 			Fail(reader, "trailing characters after the value");
 		}

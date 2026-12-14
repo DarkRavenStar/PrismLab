@@ -70,7 +70,7 @@ namespace
 		alreadyExists = false;
 		std::wstring widePath;
 
-		if (!platform::detail::ConvertUtf8ToWidePath(path.c_str(), widePath))
+		if (!platform::detail::ConvertUTF8ToWidePath(path.c_str(), widePath))
 		{
 			errno = EINVAL;
 
@@ -110,7 +110,7 @@ namespace
 	{
 		std::wstring widePath;
 
-		if (platform::detail::ConvertUtf8ToWidePath(path.c_str(), widePath))
+		if (platform::detail::ConvertUTF8ToWidePath(path.c_str(), widePath))
 		{
 			DeleteFileW(widePath.c_str());
 		}
@@ -121,8 +121,8 @@ namespace
 		std::wstring wideTemporary;
 		std::wstring widePath;
 
-		if (!platform::detail::ConvertUtf8ToWidePath(temporaryPath.c_str(), wideTemporary) ||
-			!platform::detail::ConvertUtf8ToWidePath(path.c_str(), widePath))
+		if (!platform::detail::ConvertUTF8ToWidePath(temporaryPath.c_str(), wideTemporary) ||
+			!platform::detail::ConvertUTF8ToWidePath(path.c_str(), widePath))
 		{
 			return PlatformStatus::INVALID_ARGUMENT;
 		}

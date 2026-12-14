@@ -80,7 +80,7 @@ synthetic trees (exit codes, report, baseline options, `--benchmark` phases).
 
 ## Layout
 
-- `../Common/SimdScan.h`: the byte scans (`FindFirstOf`, `CollectPositions`, `CountByte`, `FindSequence`); `../Common/FastRead.h`: one-call file read: one `Lanes` struct per instruction set,
+- `../Common/SIMDScan.h`: the byte scans (`FindFirstOf`, `CollectPositions`, `CountByte`, `FindSequence`); `../Common/FastRead.h`: one-call file read: one `Lanes` struct per instruction set,
   scalar reference, scalar tail.
 - `Src/TomlLite.*`: the strict TOML subset reader; `Src/LintConfig.*`: the schema of `Tools/lint_rules.toml` as data.
 - `Src/CppText.*`:

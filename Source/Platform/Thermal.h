@@ -77,7 +77,7 @@ namespace platform
 	// The factor for the level-of-detail error tolerance now, in [1, m_MaximumLodErrorScale]: the largest of the level entry, the
 	// headroom ramp (1 at m_HeadroomSoftLimit up to the maximum at m_HeadroomHardLimit) and the power-saver entry. Pure, the
 	// counterpart of GetRenderScale: the renderer multiplies its LOD error in pixels with it (GpuCuller::m_LodMaxErrorPixels).
-	f32 GetLodErrorScale(const ThermalState& state, const ThermalPolicy& policy);
+	f32 GetLODErrorScale(const ThermalState& state, const ThermalPolicy& policy);
 
 	// Moves `current` towards `target` like a first-order filter with the time constant `timeConstantSeconds` (63 % of the way
 	// after one time constant), so a thermal step changes the levels of detail over a second or two instead of in one frame.

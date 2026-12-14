@@ -1,6 +1,6 @@
-// Source/Scene/SceneJson.cpp
+// Source/Scene/SceneJSON.cpp
 // Scene JSON through Source/Reflect. Free functions.
-#include "SceneJson.h"
+#include "SceneJSON.h"
 
 #include <cstdio>
 #include <utility>
@@ -8,7 +8,7 @@
 
 #include "Platform/FileRead.h"
 #include "Platform/FileWrite.h"
-#include "Reflect/Json.h"
+#include "Reflect/JSON.h"
 
 REFLECT_DECLARE_MODULE(prismlab_scene);
 
@@ -58,7 +58,7 @@ namespace scene
 		return reflect::FindType(registry, "scene::NodeRecord");
 	}
 
-	std::string SceneToJson(SceneTables& scene, const reflect::Registry& registry, bool isPretty)
+	std::string SceneToJSON(SceneTables& scene, const reflect::Registry& registry, bool isPretty)
 	{
 		const reflect::TypeInfo* type = SceneTablesType(registry);
 
@@ -70,12 +70,12 @@ namespace scene
 		FlushStructure(scene);
 		scene.m_LocalsLayoutHash = LocalsLayoutHash(registry);
 		std::string text;
-		reflect::WriteJson(text, &scene, *type, { .m_UsePrettyPrint = isPretty });
+		reflect::WriteJSON(text, &scene, *type, { .m_UsePrettyPrint = isPretty });
 
 		return text;
 	}
 
-	SceneCheck SceneFromJson(
+	SceneCheck SceneFromJSON(
 		SceneTables& scene,
 		std::string_view text,
 		const reflect::Registry& registry
@@ -89,7 +89,7 @@ namespace scene
 		}
 
 		SceneTables incoming; // parsed aside, so a bad file leaves the scene as it was
-		const reflect::JsonResult parsed = reflect::ReadJson(text, &incoming, *type);
+		const reflect::JSONResult parsed = reflect::ReadJSON(text, &incoming, *type);
 
 		if (!parsed.m_IsOk)
 		{
@@ -123,7 +123,7 @@ namespace scene
 
 		// The layout guard: JSON fields are read by name, so a file written with another LocalTransformComponent layout is
 		// migrated (renamed or new fields take their defaults, removed ones are ignored); a field whose value no longer fits
-		// its type already failed in ReadJson above. The load says so instead of passing silently.
+		// its type already failed in ReadJSON above. The load says so instead of passing silently.
 		const u64 currentLayout = LocalsLayoutHash(registry);
 		const bool isLayoutChanged = incoming.m_LocalsLayoutHash != 0 && currentLayout != 0 &&
 			incoming.m_LocalsLayoutHash != currentLayout;
@@ -155,7 +155,7 @@ namespace scene
 		std::string* error
 	)
 	{
-		std::string text = SceneToJson(scene, registry, true);
+		std::string text = SceneToJSON(scene, registry, true);
 
 		if (text.empty())
 		{
@@ -199,7 +199,7 @@ namespace scene
 			return false;
 		}
 
-		const SceneCheck result = SceneFromJson(scene, text, registry);
+		const SceneCheck result = SceneFromJSON(scene, text, registry);
 
 		if (!result.m_IsValid)
 		{

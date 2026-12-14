@@ -9,7 +9,7 @@
 #include "Editor/Workspace.h"
 #include "Platform/FileRead.h"
 #include "Platform/FileWrite.h"
-#include "Reflect/Json.h"
+#include "Reflect/JSON.h"
 
 namespace editor
 {
@@ -25,7 +25,7 @@ namespace editor
 		SettingsFile file;
 		file.m_Settings = settings;
 		std::string text;
-		reflect::WriteJson(text, &file, *fileType, { .m_UsePrettyPrint = true });
+		reflect::WriteJSON(text, &file, *fileType, { .m_UsePrettyPrint = true });
 		text += '\n';
 
 		return text;
@@ -52,7 +52,7 @@ namespace editor
 
 		SettingsFile file;
 		file.m_Settings = settings;  // fields missing from the text keep the values of the caller
-		const reflect::JsonResult result = reflect::ReadJson(text, &file, *fileType);
+		const reflect::JSONResult result = reflect::ReadJSON(text, &file, *fileType);
 
 		if (!result.m_IsOk)
 		{

@@ -18,7 +18,7 @@
 
 #include "LintConfig.h"
 #include "LintEngine.h"
-#include "SimdScan.h"
+#include "SIMDScan.h"
 
 #ifdef _WIN32
 #include <fcntl.h>

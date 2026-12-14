@@ -20,7 +20,7 @@ namespace
 	{
 		reflect::TypeInfo type = {};
 		type.m_Name = name;
-		type.m_Id = reflect::TypeIdFromName(name); // AddType replaces a type of the same id
+		type.m_Id = reflect::TypeIDFromName(name); // AddType replaces a type of the same id
 		type.m_Type = reflect::TypeCode::STRUCT;
 		type.m_Size = size;
 		type.m_Fields = fields;

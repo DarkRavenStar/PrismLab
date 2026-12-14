@@ -491,7 +491,7 @@ namespace
 		platform::FrameClock m_FrameClock;
 		platform::ThermalState m_ThermalState;
 		u64 m_LastThermalPollMicros = 0;
-		// The LOD error factor every LOD path uses now (Thermal.h GetLodErrorScale, smoothed); 1 = the renderer's default error.
+		// The LOD error factor every LOD path uses now (Thermal.h GetLODErrorScale, smoothed); 1 = the renderer's default error.
 		f32 m_ThermalLodErrorScale = 1.0f;
 		u64 m_LastThermalLodMicros = 0;
 		// Idle redraw gate (Platform/IdleRedraw.h): an idle editor waits for the next event instead of drawing the same frame.
@@ -2292,7 +2292,7 @@ namespace
 		loop.m_ThermalLodErrorScale = platform::SmoothThermalScale
 		(
 			loop.m_ThermalLodErrorScale,
-			platform::GetLodErrorScale
+			platform::GetLODErrorScale
 			(
 				loop.m_ThermalState,
 				loop.m_FrameLimiterConfig.m_ThermalPolicy

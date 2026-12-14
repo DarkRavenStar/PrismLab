@@ -15,11 +15,11 @@ namespace
 	using graph::Direction;
 	using graph::Error;
 	using graph::NodeHandle;
-	using graph::SocketTypeId;
+	using graph::SocketTypeID;
 
-	constexpr SocketTypeId FLOAT = 0;
-	constexpr SocketTypeId ONE_FLOAT[] = { FLOAT };
-	constexpr SocketTypeId TWO_FLOATS[] = { FLOAT, FLOAT };
+	constexpr SocketTypeID FLOAT = 0;
+	constexpr SocketTypeID ONE_FLOAT[] = { FLOAT };
+	constexpr SocketTypeID TWO_FLOATS[] = { FLOAT, FLOAT };
 	constexpr u32 FUZZ_SEEDS[] = { 1, 2, 3, 7, 11, 42, 1234, 99991 };
 	constexpr u32 FUZZ_NODE_COUNT = 300;
 	constexpr u32 INPUTS_PER_NODE = 2;

@@ -910,7 +910,7 @@ TEST_CASE("ThermalPressureCoarsensTheCpuLevelOfDetail")
 		view.m_PixelsPerWorldUnit = TARGET_HEIGHT_PIXELS * 0.5f; // projection scale 1 at 90 degrees
 		// What the editor does every frame (EditorHost.cpp): the renderer's tolerance times the thermal factor.
 		view.m_LodMaxErrorPixels =
-			LOD_MAX_ERROR_PIXELS * platform::GetLodErrorScale(thermal, platform::ThermalPolicy{});
+			LOD_MAX_ERROR_PIXELS * platform::GetLODErrorScale(thermal, platform::ThermalPolicy{});
 
 		FrameScratch scratch;
 		DrawList stream;
@@ -949,7 +949,7 @@ TEST_CASE("ThermalPressureCoarsensTheCpuLevelOfDetail")
 			1.0f,
 			10.0f,
 			TARGET_HEIGHT_PIXELS * 0.5f,
-			LOD_MAX_ERROR_PIXELS * platform::GetLodErrorScale(thermal, platform::ThermalPolicy{})
+			LOD_MAX_ERROR_PIXELS * platform::GetLODErrorScale(thermal, platform::ThermalPolicy{})
 		);
 	};
 

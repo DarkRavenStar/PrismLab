@@ -19,7 +19,7 @@ State of every module of the library, so nothing that no program calls is mistak
 | HandlePool, SlotTable | used | graph, render tables, device |
 | BinnedHeap | used | `HeapAllocator()` back end chosen by `PRISMLAB_HEAP`; the allocator benchmark |
 | `MimallocHeap.h` | no application caller | tests |
-| ListSpan, Hash, Math, Simd, Log, Assert | used | everything |
+| ListSpan, Hash, Math, SIMD, Log, Assert | used | everything |
 | `Study/StackAllocator.h` | study | tests, allocator benchmark |
 | `Study/BlockPool.h` | study | tests, allocator benchmark |
 | `Study/Pool.h` | study | tests |
@@ -304,7 +304,7 @@ Use `std::span` for stored ranges.
 
 ```cpp
 core::StringPool pool = core::CreateStringPool(4096, core::HeapAllocator());
-core::StringId id = core::InternString(pool, "Multiply");   // same text, same id; "" is id 0
+core::StringID id = core::InternString(pool, "Multiply");   // same text, same id; "" is id 0
 std::string_view text = core::GetStringView(pool, id);        // or GetString -> const char*
 core::FindString(pool, "Add");                              // id 0 if absent, never inserts
 core::DestroyStringPool(pool);
@@ -332,7 +332,7 @@ That is xxHash 0.8.2, in [ThirdParty/xxhash](../../thirdparty/xxhash).
 The two families are never mixed in one key.
 `engine_core_tests` prints both speeds over 16 MiB (`HashThroughputFnvVersusXxh3`).
 
-## Math.h and Simd.h
+## Math.h and SIMD.h
 
 Vectors, matrices, affine transforms, spheres, boxes and frustum culling.
 Matrices are stored as rows (`m_Values[row * 4 + column]`).
@@ -370,7 +370,7 @@ The two differ only for a sphere within rounding of a plane.
 
 ### Which paths exist
 
-`Core/Simd.h` holds a 4-wide float type, `core::simd::Float4`, with one backend chosen at compile time from the compiler flags:
+`Core/SIMD.h` holds a 4-wide float type, `core::simd::Float4`, with one backend chosen at compile time from the compiler flags:
 
 | Backend | Chosen when | Used by |
 |---|---|---|
@@ -411,7 +411,7 @@ for (u32 i = 0; i + 4 <= count; i += 4)
 
 Keep the order of the additions the same as the scalar version if the two must agree.
 Math tests come in three layers, none of them depending on another math library:
-1. `Tests/SimdMathTests.cpp`: every SIMD function against the scalar path (`core::scalar`) on random inputs.
+1. `Tests/SIMDMathTests.cpp`: every SIMD function against the scalar path (`core::scalar`) on random inputs.
 2. `Tests/MathIdentityTests.cpp`: mathematical identities.
    - `M * Inverse(M) = I`
    - rotations keep lengths and angles
@@ -422,7 +422,7 @@ Math tests come in three layers, none of them depending on another math library:
    - `Inverse` reports singular matrices
 3. `Tests/MathKnownValueTests.cpp`: a small table of hand-derived values, with the derivation written next to each.
    The values cover perspective, orthographic and look-at matrices, a projected point, products, rotations, frustum planes and sphere cases.
-`Bench/SimdMathBench.cpp` (target `engine_core_simd_math_bench`, Release build) prints the scalar and the SIMD time of each function.
+`Bench/SIMDMathBench.cpp` (target `engine_core_simd_math_bench`, Release build) prints the scalar and the SIMD time of each function.
 
 ## Study/StackAllocator.h
 

@@ -20,7 +20,7 @@
 #include "Editor/NodeClipboard.h"
 #include "Editor/Tour.h"
 #include "Reflect/Registry.h"
-#include "Scene/SceneJson.h"
+#include "Scene/SceneJSON.h"
 #include "UI/Canvas.h"
 #include "UI/Theme.h"
 #include "Undo/UndoHistory.h"
@@ -3172,9 +3172,9 @@ namespace
 			return;
 		}
 
-		const std::string text = scene::SceneToJson(panel.m_Scene, *panel.m_Registry);
+		const std::string text = scene::SceneToJSON(panel.m_Scene, *panel.m_Registry);
 		scene::SceneTables loaded;
-		const scene::SceneCheck result = scene::SceneFromJson(loaded, text, *panel.m_Registry);
+		const scene::SceneCheck result = scene::SceneFromJSON(loaded, text, *panel.m_Registry);
 		scene::UpdateTransformsSerial(loaded);
 		context.m_Case.m_LinkCount = !text.empty() && result.m_IsValid &&
 				scene::NodeCount(loaded) == nodeCount && scene::SceneChecksum(loaded) == checksum

@@ -1,5 +1,5 @@
-// Source/Cli/CliOptions.cpp
-#include "CliOptions.h"
+// Source/Cli/CLIOptions.cpp
+#include "CLIOptions.h"
 
 #include "Reflect/Registry.h"
 
@@ -27,7 +27,7 @@ namespace cli
 		return FLAG_ALIASES;
 	}
 
-	bool RegisterCliReflection(reflect::Registry& registry)
+	bool RegisterCLIReflection(reflect::Registry& registry)
 	{
 		REFLECT_MODULE_FUNCTION(prismlab_cli_options)(registry);
 

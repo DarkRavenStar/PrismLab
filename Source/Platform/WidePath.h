@@ -18,7 +18,7 @@ namespace platform::detail
 {
 	// Converts into a caller-owned buffer, with no allocation (the crash handler needs that). False when the path is null,
 	// is not valid UTF-8 or does not fit `capacity` wide characters including the terminator.
-	[[nodiscard]] inline bool ConvertUtf8ToWidePath(const char* path, wchar_t* wide, int capacity)
+	[[nodiscard]] inline bool ConvertUTF8ToWidePath(const char* path, wchar_t* wide, int capacity)
 	{
 		if (path == nullptr)
 		{
@@ -29,7 +29,7 @@ namespace platform::detail
 	}
 
 	// Converts into a string of any length; false when the path is not valid UTF-8.
-	[[nodiscard]] inline bool ConvertUtf8ToWidePath(const char* path, std::wstring& wide)
+	[[nodiscard]] inline bool ConvertUTF8ToWidePath(const char* path, std::wstring& wide)
 	{
 		if (path == nullptr)
 		{

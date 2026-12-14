@@ -7,7 +7,7 @@
 #include <cstring>
 
 #include "CppScan.h"
-#include "SimdScan.h"
+#include "SIMDScan.h"
 
 namespace prismlint
 {

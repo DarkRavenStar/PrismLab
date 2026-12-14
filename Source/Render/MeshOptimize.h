@@ -123,7 +123,7 @@ namespace render
 
 	// The same choice from the errors of the levels alone (finest first), for callers that keep them in their own tables, with
 	// the tolerance in pixels as an argument (the model viewer scales LOD_MAX_ERROR_PIXELS with the thermal policy, Thermal.h
-	// GetLodErrorScale). A tolerance of 0 or less always gives the full mesh.
+	// GetLODErrorScale). A tolerance of 0 or less always gives the full mesh.
 	u32 SelectLodByErrors
 	(
 		const f32* errors,

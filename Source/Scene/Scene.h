@@ -134,8 +134,8 @@ namespace scene
 	struct SceneTables
 	{
 		u32 m_FileVersion = SCENE_FILE_VERSION;
-		// reflect::LayoutHashOf(scene::LocalTransformComponent) of the build that wrote the file (SceneToJson); 0 in files
-		// written before the hash existed. SceneFromJson compares it with its own and reports a change (SceneCheck::m_Message).
+		// reflect::LayoutHashOf(scene::LocalTransformComponent) of the build that wrote the file (SceneToJSON); 0 in files
+		// written before the hash existed. SceneFromJSON compares it with its own and reports a change (SceneCheck::m_Message).
 		u64 m_LocalsLayoutHash = 0;
 		std::vector<std::string> m_Names;
 		std::vector<u32> m_Parents; // row of the parent, NO_ROW for a root
@@ -248,7 +248,7 @@ namespace scene
 	// runtime state needed.
 	SceneCheck CheckSavedColumns(const SceneTables& scene);
 
-	// Rebuilds the runtime arrays from the saved columns (after ReadJson): validates them, sorts if needed, allocates handles
+	// Rebuilds the runtime arrays from the saved columns (after ReadJSON): validates them, sorts if needed, allocates handles
 	// (generations of earlier handles are kept, so they stay stale), marks every row dirty.
 	SceneCheck RebuildRuntime(SceneTables& scene);
 

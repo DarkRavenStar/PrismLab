@@ -187,13 +187,13 @@ namespace metagen
 	std::string EmitRegistry(std::string_view target, const std::vector<std::string>& stems);
 
 	// One .Hlsl struct for the shader include: its qualified C++ name and the generated HLSL text (the HlslSource attribute).
-	struct HlslStruct
+	struct HLSLStruct
 	{
 		std::string m_QualifiedName;
 		std::string m_Source;
 	};
 	// The text of the file written for --hlsl-header: every struct, sorted by qualified name, each after a comment naming its C++ type.
-	std::string EmitHlslHeader(std::string_view target, const std::vector<HlslStruct>& structs);
+	std::string EmitHLSLHeader(std::string_view target, const std::vector<HLSLStruct>& structs);
 
 	// "my-file.v2" -> "my_file_v2" (stable: used in function names).
 	std::string MakeIdentifier(std::string_view text);

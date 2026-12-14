@@ -1718,7 +1718,7 @@ namespace undo
 		return static_cast<u32>(history.m_Steps.size());
 	}
 
-	u32 FindStepById(const UndoHistory& history, u32 id)
+	u32 FindStepByID(const UndoHistory& history, u32 id)
 	{
 		// Rows are in creation order and ids rise with them.
 		const auto found = std::lower_bound

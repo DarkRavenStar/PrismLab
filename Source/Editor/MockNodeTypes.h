@@ -21,7 +21,7 @@ namespace editor
 		ui::ColorRgba m_Color = { 0.502f, 0.502f, 0.502f, 1.0f };
 		ui::SocketShape m_Shape = ui::SocketShape::CIRCLE;
 		bool m_HasValue = true;
-		// document type id (graph::SocketTypeId); 0xff = the numeric value of m_Type
+		// document type id (graph::SocketTypeID); 0xff = the numeric value of m_Type
 		u8 m_TypeId = 0xff;
 		// VECTOR default: x, y and z, of which the first m_ComponentCount exist (ui::SocketRow).
 		std::array<f32, ui::MAX_VECTOR_COMPONENTS> m_Vector{};

@@ -191,7 +191,7 @@ namespace
 
 	// True when every index and range of the tables stays inside them, each step's changes follow the previous step's,
 	// the tree has its parent before its children (PruneHistory and the navigation walks rely on all three) and the
-	// step ids rise with the rows and stay below the next one (FindStepById).
+	// step ids rise with the rows and stay below the next one (FindStepByID).
 	bool IsConsistent(const UndoHistory& history)
 	{
 		const u64 stepCount = history.m_Steps.size();
@@ -303,7 +303,7 @@ namespace undo
 			if (change.m_ValueType != nullptr)
 			{
 				if (context.m_Registry == nullptr ||
-					reflect::FindTypeById(*context.m_Registry, change.m_ValueType->m_Id) !=
+					reflect::FindTypeByID(*context.m_Registry, change.m_ValueType->m_Id) !=
 						change.m_ValueType)
 				{
 					return UndoFileStatus::UNKNOWN_TYPE;
@@ -564,7 +564,7 @@ namespace undo
 			if (valueTypeId != NO_ID)
 			{
 				change.m_ValueType = context.m_Registry != nullptr
-					? reflect::FindTypeById(*context.m_Registry, valueTypeId)
+					? reflect::FindTypeByID(*context.m_Registry, valueTypeId)
 					: nullptr;
 
 				if (change.m_ValueType == nullptr)
@@ -576,7 +576,7 @@ namespace undo
 			if (fieldOwnerId != NO_ID)
 			{
 				const reflect::TypeInfo* owner = context.m_Registry != nullptr
-					? reflect::FindTypeById(*context.m_Registry, fieldOwnerId)
+					? reflect::FindTypeByID(*context.m_Registry, fieldOwnerId)
 					: nullptr;
 
 				if (owner == nullptr)

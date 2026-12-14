@@ -16,7 +16,7 @@
 #include "Platform/ContentUri.h"
 #include "Platform/FileRead.h"
 #include "Platform/FileWrite.h"
-#include "Reflect/Json.h"
+#include "Reflect/JSON.h"
 
 namespace
 {
@@ -229,7 +229,7 @@ namespace
 		};
 
 		std::string text;
-		reflect::WriteJson(text, &record, *recordType, { .m_UsePrettyPrint = true });
+		reflect::WriteJSON(text, &record, *recordType, { .m_UsePrettyPrint = true });
 		const std::vector<u8> bytes(text.begin(), text.end());
 		const std::string recordPath = RecoveryRecordPath(autosavePath);
 		const platform::PlatformStatus status = platform::WriteFileAtomically
@@ -276,7 +276,7 @@ namespace
 
 		record = RecoveryRecord();
 		record.m_Version = 0; // the file has to name its version
-		const reflect::JsonResult result = reflect::ReadJson(text, &record, *recordType);
+		const reflect::JSONResult result = reflect::ReadJSON(text, &record, *recordType);
 
 		return result.m_IsOk && record.m_Version == RECOVERY_RECORD_VERSION;
 	}
@@ -686,7 +686,7 @@ namespace editor
 		}
 
 		std::string text;
-		reflect::WriteJson(text, &file, *fileType, { .m_UsePrettyPrint = true });
+		reflect::WriteJSON(text, &file, *fileType, { .m_UsePrettyPrint = true });
 		text += '\n';
 
 		return text;
@@ -713,7 +713,7 @@ namespace editor
 		// or another program's JSON would open as an empty material, and the next save would write over that file.
 		parsed.m_Version = 0;
 		parsed.m_Type.clear();
-		const reflect::JsonResult result = reflect::ReadJson(text, &parsed, *fileType);
+		const reflect::JSONResult result = reflect::ReadJSON(text, &parsed, *fileType);
 
 		if (!result.m_IsOk)
 		{

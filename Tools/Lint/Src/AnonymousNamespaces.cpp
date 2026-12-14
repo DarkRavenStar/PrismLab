@@ -7,7 +7,7 @@
 
 #include "ConfigFile.h"
 #include "FileIO.h"
-#include "SimdScan.h"
+#include "SIMDScan.h"
 
 namespace prismlint
 {

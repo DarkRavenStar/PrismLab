@@ -207,8 +207,8 @@ namespace editor
 		u32 kind,
 		const std::vector<ui::SocketRow>& outputs,
 		const std::vector<ui::SocketRow>& inputs,
-		const std::vector<graph::SocketTypeId>* outputTypes = nullptr,
-		const std::vector<graph::SocketTypeId>* inputTypes = nullptr
+		const std::vector<graph::SocketTypeID>* outputTypes = nullptr,
+		const std::vector<graph::SocketTypeID>* inputTypes = nullptr
 	);
 
 	// CreateNode for rows built from node type `typeIndex`, with its socket type ids; any other index is a reroute.

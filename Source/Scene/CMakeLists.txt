@@ -1,7 +1,7 @@
 # Source/Scene/CMakeLists.txt
 # prismlab_scene (prismlab::scene): the editor scene as data tables (hierarchy, transform propagation job, selection, history, glTF
 # and renderer links, JSON through reflection). Host-free, so it builds and tests with every preset.
-add_library(prismlab_scene STATIC Scene.cpp SceneHistory.cpp ModelScene.cpp SceneJson.cpp)
+add_library(prismlab_scene STATIC Scene.cpp SceneHistory.cpp ModelScene.cpp SceneJSON.cpp)
 add_library(prismlab::scene ALIAS prismlab_scene)
 target_include_directories(prismlab_scene PUBLIC ..)
 target_link_libraries(prismlab_scene PUBLIC prismlab::render_core engine::undo engine::core engine::jobs engine::reflect engine::platform)

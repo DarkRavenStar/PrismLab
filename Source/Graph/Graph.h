@@ -55,7 +55,7 @@ namespace graph
 	{
 		core::HandlePool<SocketTag> m_Pool;
 		std::vector<NodeHandle> m_Node;
-		std::vector<SocketTypeId> m_Type;
+		std::vector<SocketTypeID> m_Type;
 		std::vector<Direction> m_Direction;
 		std::vector<u16> m_Position;
 		std::vector<u32> m_NextSocket;
@@ -146,7 +146,7 @@ namespace graph
 		Graph& graph,
 		NodeHandle node,
 		Direction direction,
-		SocketTypeId type,
+		SocketTypeID type,
 		SocketHandle* outSocket
 	);
 

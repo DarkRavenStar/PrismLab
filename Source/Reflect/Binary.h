@@ -1,5 +1,5 @@
 // Source/Reflect/Binary.h
-// Binary write and read for reflected types, driven by the same TypeInfo / FieldInfo tables as Reflect/Json.h.
+// Binary write and read for reflected types, driven by the same TypeInfo / FieldInfo tables as Reflect/JSON.h.
 // Plain records and free functions; errors are returned as values and nothing throws on bad input.
 //
 // USAGE:

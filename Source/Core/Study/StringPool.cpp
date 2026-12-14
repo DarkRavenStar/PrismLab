@@ -10,7 +10,7 @@
 namespace
 {
 	using core::Fnv1a32;
-	using core::StringId;
+	using core::StringID;
 	using core::StringPool;
 
 	constexpr u32 INITIAL_SLOT_COUNT = 64;
@@ -26,7 +26,7 @@ namespace
 	// The longest text that can ever fit: the buffer starts with the one-byte empty string, then this string's overhead.
 	constexpr u64 MAX_TEXT_SIZE = MAX_CHARACTER_BUFFER_SIZE - 1 - STRING_OVERHEAD_SIZE;
 
-	// The stored text at `offset` (a StringId value), with its real length.
+	// The stored text at `offset` (a StringID value), with its real length.
 	std::string_view StoredText(const StringPool& pool, u32 offset)
 	{
 		u32 length = 0;
@@ -123,36 +123,36 @@ namespace core
 		pool = StringPool{};
 	}
 
-	StringId FindString(const StringPool& pool, std::string_view text)
+	StringID FindString(const StringPool& pool, std::string_view text)
 	{
 		if (text.empty() || text.size() > MAX_TEXT_SIZE || !pool.m_Slots)
 		{
-			return StringId{};
+			return StringID{};
 		}
 
-		return StringId{ .m_Value = pool.m_Slots[FindSlot(pool, text)] };
+		return StringID{ .m_Value = pool.m_Slots[FindSlot(pool, text)] };
 	}
 
-	StringId InternString(StringPool& pool, std::string_view text)
+	StringID InternString(StringPool& pool, std::string_view text)
 	{
 		if (text.empty() || text.size() > MAX_TEXT_SIZE || !pool.m_Slots)
 		{
 			// nothing to store, too long for 32-bit offsets, or the pool failed to allocate
-			return StringId{};
+			return StringID{};
 		}
 
 		u32 slot = FindSlot(pool, text);
 
 		if (pool.m_Slots[slot] != 0)
 		{
-			return StringId{ .m_Value = pool.m_Slots[slot] };
+			return StringID{ .m_Value = pool.m_Slots[slot] };
 		}
 
 		if ((pool.m_StringCount + 1) * 10 > pool.m_SlotCount * 7) // keep load factor under 0.7
 		{
 			if (!GrowSlots(pool))
 			{
-				return StringId{};
+				return StringID{};
 			}
 
 			slot = FindSlot(pool, text);
@@ -163,7 +163,7 @@ namespace core
 
 		if (neededCharacterCount > MAX_CHARACTER_BUFFER_SIZE)
 		{
-			return StringId{};
+			return StringID{};
 		}
 
 		if (neededCharacterCount > pool.m_CharacterCapacity)
@@ -196,7 +196,7 @@ namespace core
 
 			if (!grown)
 			{
-				return StringId{}; // the old buffer is still valid and still owned by the pool
+				return StringID{}; // the old buffer is still valid and still owned by the pool
 			}
 
 			if (isTextInBuffer)
@@ -217,15 +217,15 @@ namespace core
 		pool.m_Slots[slot] = offset;
 		++pool.m_StringCount;
 
-		return StringId{ .m_Value = offset };
+		return StringID{ .m_Value = offset };
 	}
 
-	const char* GetString(const StringPool& pool, StringId id)
+	const char* GetString(const StringPool& pool, StringID id)
 	{
 		return pool.m_Characters + id.m_Value;
 	}
 
-	std::string_view GetStringView(const StringPool& pool, StringId id)
+	std::string_view GetStringView(const StringPool& pool, StringID id)
 	{
 		return id.m_Value == 0 ? std::string_view() : StoredText(pool, id.m_Value);
 	}

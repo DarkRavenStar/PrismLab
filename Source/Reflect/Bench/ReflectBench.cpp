@@ -3,8 +3,8 @@
 //   register   MetaRegister + Finalize of the 200-struct fixture
 //   iterate    sum of every numeric field of 10k objects through FieldInfo tables
 //   lookup     FindField by name, 1M lookups over the 10 field names
-//   write      WriteJson of 10k objects (one vector)
-//   read       ReadJson of the same text
+//   write      WriteJSON of 10k objects (one vector)
+//   read       ReadJSON of the same text
 //   binary_write/read: WriteBinary and ReadBinary of the same 10k objects (with strings and small vectors)
 //   bulk_*: JSON and binary of 1M tightly packed points, where binary copies whole runs
 #include <algorithm>
@@ -18,7 +18,7 @@
 #include "Core/Allocator.h"
 #include "Core/Array.h"
 #include "Reflect/Binary.h"
-#include "Reflect/Json.h"
+#include "Reflect/JSON.h"
 #include "Reflect/Registry.h"
 
 REFLECT_DECLARE_MODULE(REFLECT_BENCH_MODULE);
@@ -154,12 +154,12 @@ int main()
 	);
 
 	std::string text;
-	reflect::JsonOptions jsonOptions;
+	reflect::JSONOptions jsonOptions;
 	const double writeSeconds = MeasureBestSeconds
 	(
 		[&]
 		{
-			reflect::WriteJson(text, &world, *worldType, jsonOptions);
+			reflect::WriteJSON(text, &world, *worldType, jsonOptions);
 		}
 	);
 
@@ -171,7 +171,7 @@ int main()
 		[&]
 		{
 			readBack.m_Items.clear();
-			isReadOk &= reflect::ReadJson(text, &readBack, *worldType, jsonOptions).m_IsOk;
+			isReadOk &= reflect::ReadJSON(text, &readBack, *worldType, jsonOptions).m_IsOk;
 		}
 	);
 
@@ -237,7 +237,7 @@ int main()
 	(
 		[&]
 		{
-			reflect::WriteJson(bulkText, &bulk, *bulkType, jsonOptions);
+			reflect::WriteJSON(bulkText, &bulk, *bulkType, jsonOptions);
 		}
 	);
 
@@ -248,7 +248,7 @@ int main()
 		{
 			bulkJsonReadBack.m_Points.clear();
 			isBinaryOk &=
-				reflect::ReadJson(bulkText, &bulkJsonReadBack, *bulkType, jsonOptions).m_IsOk;
+				reflect::ReadJSON(bulkText, &bulkJsonReadBack, *bulkType, jsonOptions).m_IsOk;
 		}
 	);
 

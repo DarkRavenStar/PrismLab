@@ -28,7 +28,7 @@ namespace graph
 
 	// Plain u8 on purpose (a DOD column element): a socket's type costs one byte per row.
 	// Socket type id: an index into the TypeRules table (float, vec3, colour, closure ... are defined by the user).
-	using SocketTypeId = u8;
+	using SocketTypeID = u8;
 	// one u64 bit mask per target type; raise by widening TypeRules::accepts
 	inline constexpr u32 MAX_SOCKET_TYPES = 64;
 
@@ -75,10 +75,10 @@ namespace graph
 	TypeRules MakeTypeRules(u32 typeCount, bool usesOneLinkPerInput = true);
 
 	// Allows an output of type `from` to feed an input of type `to`. Returns INVALID_ARGUMENT for an unknown type.
-	Error AllowTypeConversion(TypeRules& rules, SocketTypeId from, SocketTypeId to);
+	Error AllowTypeConversion(TypeRules& rules, SocketTypeID from, SocketTypeID to);
 
 	// Called by CanLink (before a link is added) and by Validate (to re-check existing links after the rules changed).
-	bool CanConnectTypes(const TypeRules& rules, SocketTypeId from, SocketTypeId to);
+	bool CanConnectTypes(const TypeRules& rules, SocketTypeID from, SocketTypeID to);
 
 	// Node creation: `kind` indexes the user's node catalogue, `param` is one example parameter column, the spans list
 	// the socket types in slot order.
@@ -86,8 +86,8 @@ namespace graph
 	{
 		u32 m_Type = 0;
 		f32 m_Parameter = 0.0f;
-		std::span<const SocketTypeId> m_InputTypes = {};
-		std::span<const SocketTypeId> m_OutputTypes = {};
+		std::span<const SocketTypeID> m_InputTypes = {};
+		std::span<const SocketTypeID> m_OutputTypes = {};
 	};
 
 	// Creation parameters. The capacities only pre-size the tables (they grow by doubling).
@@ -113,7 +113,7 @@ namespace graph
 	{
 		SocketHandle m_Socket = {};
 		NodeHandle m_Node = {};
-		SocketTypeId m_Type = 0;
+		SocketTypeID m_Type = 0;
 		Direction m_Direction = Direction::INPUT;
 		u16 m_Position = 0; // position among the node's sockets of the same direction
 	};

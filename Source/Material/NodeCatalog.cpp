@@ -540,12 +540,12 @@ namespace material
 			return graph::Error::INVALID_ARGUMENT;
 		}
 
-		std::vector<graph::SocketTypeId> inputs;
-		std::vector<graph::SocketTypeId> outputs;
+		std::vector<graph::SocketTypeID> inputs;
+		std::vector<graph::SocketTypeID> outputs;
 
 		for (u32 i = 0; i < catalogue.m_InputCount[kind]; ++i)
 		{
-			inputs.push_back(static_cast<graph::SocketTypeId>
+			inputs.push_back(static_cast<graph::SocketTypeID>
 			(
 				catalogue.m_Sockets.m_Type[catalogue.m_InputBegin[kind] + i]
 			));
@@ -553,7 +553,7 @@ namespace material
 
 		for (u32 i = 0; i < catalogue.m_OutputCount[kind]; ++i)
 		{
-			outputs.push_back(static_cast<graph::SocketTypeId>
+			outputs.push_back(static_cast<graph::SocketTypeID>
 			(
 				catalogue.m_Sockets.m_Type[catalogue.m_OutputBegin[kind] + i]
 			));
@@ -579,8 +579,8 @@ namespace material
 			graph::AllowTypeConversion
 			(
 				rules,
-				static_cast<graph::SocketTypeId>(from),
-				static_cast<graph::SocketTypeId>(to)
+				static_cast<graph::SocketTypeID>(from),
+				static_cast<graph::SocketTypeID>(to)
 			);
 		};
 

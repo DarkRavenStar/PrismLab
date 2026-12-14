@@ -26,7 +26,7 @@ namespace material
 		NONE, // OUTPUT
 	};
 
-	// Socket types of the catalogue; the numeric values are the graph::SocketTypeId of a material graph.
+	// Socket types of the catalogue; the numeric values are the graph::SocketTypeID of a material graph.
 	enum class SocketType : u8
 	{
 		FLOAT,

@@ -869,7 +869,7 @@ TEST_CASE("SceneBuildersMakeBlendedMaskedAndTransformedMaterials")
 	CHECK((coated == 4 && usingSecondSet == 1));
 }
 
-#include "Reflect/Json.h"
+#include "Reflect/JSON.h"
 #include "Reflect/Registry.h"
 
 REFLECT_DECLARE_MODULE(prismlab_render_core);
@@ -899,9 +899,9 @@ TEST_CASE("MaterialStructsAreReflectedAndSerialise")
 	material.m_BaseColorTexture.m_Rotation = 0.25f;
 	material.m_BaseColorTexture.m_Scale[1] = 4.0f;
 	std::string text;
-	reflect::WriteJson(text, &material, *materialType);
+	reflect::WriteJSON(text, &material, *materialType);
 	ModelMaterial back;
-	REQUIRE(reflect::ReadJson(text, &back, *materialType).m_IsOk);
+	REQUIRE(reflect::ReadJSON(text, &back, *materialType).m_IsOk);
 	CHECK((back.m_Name == "coated" && back.m_AlphaMode == AlphaMode::BLEND));
 	CHECK((back.m_ClearcoatFactor == 0.6f && back.m_Ior == 1.7f));
 	CHECK
@@ -913,9 +913,9 @@ TEST_CASE("MaterialStructsAreReflectedAndSerialise")
 	ModelSampler sampler;
 	sampler.m_WrapU = SamplerWrap::CLAMP_TO_EDGE;
 	sampler.m_UsesMips = false;
-	reflect::WriteJson(text, &sampler, *samplerType);
+	reflect::WriteJSON(text, &sampler, *samplerType);
 	ModelSampler samplerBack;
-	REQUIRE(reflect::ReadJson(text, &samplerBack, *samplerType).m_IsOk);
+	REQUIRE(reflect::ReadJSON(text, &samplerBack, *samplerType).m_IsOk);
 	CHECK((samplerBack.m_WrapU == SamplerWrap::CLAMP_TO_EDGE && !samplerBack.m_UsesMips));
 }
 

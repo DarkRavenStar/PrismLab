@@ -21,7 +21,7 @@
 #include "Material/NodeCatalog.h"
 #include "Platform/FileRead.h"
 #include "Platform/FileWrite.h"
-#include "Reflect/Json.h"
+#include "Reflect/JSON.h"
 #include "Reflect/Registry.h"
 
 #if defined(_WIN32)
@@ -218,7 +218,7 @@ namespace
 		std::string text;
 		const std::string recordPath = RecoveryRecordPath(autosavePath);
 		REQUIRE(platform::ReadWholeFile(recordPath.c_str(), text) == platform::PlatformStatus::OK);
-		REQUIRE(reflect::ReadJson(text, &record, *recordType).m_IsOk);
+		REQUIRE(reflect::ReadJSON(text, &record, *recordType).m_IsOk);
 
 		return record;
 	}
@@ -230,7 +230,7 @@ namespace
 
 		REQUIRE(recordType != nullptr);
 		std::string text;
-		reflect::WriteJson(text, &record, *recordType, { .m_UsePrettyPrint = true });
+		reflect::WriteJSON(text, &record, *recordType, { .m_UsePrettyPrint = true });
 		const std::string recordPath = RecoveryRecordPath(autosavePath);
 		REQUIRE
 		(

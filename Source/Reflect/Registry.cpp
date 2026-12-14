@@ -12,7 +12,7 @@ namespace
 	using reflect::FieldInfo;
 	using reflect::Registry;
 	using reflect::TypeCode;
-	using reflect::TypeIdFromName;
+	using reflect::TypeIDFromName;
 	using reflect::TypeInfo;
 
 	// The smallest magnitude that rounds to infinity as an f32: the largest finite f32 plus half of its last step.
@@ -23,7 +23,7 @@ namespace
 		TypeInfo type{};
 		type.m_Name = name;
 		type.m_Namespace = "";
-		type.m_Id = TypeIdFromName(name);
+		type.m_Id = TypeIDFromName(name);
 		type.m_Type = kind;
 		type.m_Size = size;
 		type.m_AlignmentBytes = align;
@@ -122,7 +122,7 @@ namespace
 		for (const Alias& alias : aliases)
 		{
 			registry.m_BuiltinIdsByAlias.FindOrInsert(alias.m_Name) =
-				TypeIdFromName(alias.m_BuiltinName);
+				TypeIDFromName(alias.m_BuiltinName);
 		}
 	}
 
@@ -316,7 +316,7 @@ namespace reflect
 			{
 				FieldInfo& field = type->m_Fields[i];
 				const TypeInfo* resolved = field.m_TypeId != 0
-					? FindTypeById(registry, field.m_TypeId)
+					? FindTypeByID(registry, field.m_TypeId)
 					: ResolveTypeBySpelledName(registry, *type, field.m_TypeName);
 
 				field.m_Type = resolved;
@@ -379,7 +379,7 @@ namespace reflect
 
 	const TypeInfo* FindType(const Registry& registry, std::string_view qualifiedName)
 	{
-		if (const TypeInfo* t = FindTypeById(registry, TypeIdFromName(qualifiedName)))
+		if (const TypeInfo* t = FindTypeByID(registry, TypeIDFromName(qualifiedName)))
 		{
 			if (std::string_view(t->m_Name) == qualifiedName)
 			{
@@ -389,10 +389,10 @@ namespace reflect
 
 		const u64* alias = registry.m_BuiltinIdsByAlias.Find(qualifiedName);
 
-		return alias != nullptr ? FindTypeById(registry, *alias) : nullptr;
+		return alias != nullptr ? FindTypeByID(registry, *alias) : nullptr;
 	}
 
-	const TypeInfo* FindTypeById(const Registry& registry, u64 id)
+	const TypeInfo* FindTypeByID(const Registry& registry, u64 id)
 	{
 		const TypeInfo* const* found = registry.m_TypesById.Find(id);
 

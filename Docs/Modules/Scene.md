@@ -20,7 +20,7 @@ The editor's Outliner panel ([Source/Editor/OutlinerPanel.h](../../Source/Editor
 | [Scene.h](../../Source/Scene/Scene.h) / [Scene.cpp](../../Source/Scene/Scene.cpp) | `SceneTables` (struct of arrays), handles, structure flush, edits, selection, `UpdateTransforms`, invariant checks |
 | [SceneHistory.h](../../Source/Scene/SceneHistory.h) / [SceneHistory.cpp](../../Source/Scene/SceneHistory.cpp) | undo / redo of rename, reparent, local transform, visibility on the undo tree (`SCENE_CHANGES`); groups |
 | [ModelScene.h](../../Source/Scene/ModelScene.h) / [ModelScene.cpp](../../Source/Scene/ModelScene.cpp) | fill the scene from a `render::ModelAsset`, push world matrices into the renderer's `InstanceTable`, export them for the model viewer |
-| [SceneJson.h](../../Source/Scene/SceneJson.h) / [SceneJson.cpp](../../Source/Scene/SceneJson.cpp) | save and load through reflection |
+| [SceneJSON.h](../../Source/Scene/SceneJSON.h) / [SceneJSON.cpp](../../Source/Scene/SceneJSON.cpp) | save and load through reflection |
 | [Tests/SceneTests.cpp](../../Source/Scene/Tests/SceneTests.cpp) | `prismlab_scene_tests` (CTest) |
 | [Bench/SceneBench.cpp](../../Source/Scene/Bench/SceneBench.cpp) | `prismlab_scene_propagation_bench` (not a CTest entry); numbers in [Benchmarks/Scene.md](../Benchmarks/Scene.md) |
 
@@ -105,16 +105,16 @@ render::ViewerSetInstanceTransforms(viewer, worlds, shown);    // the model view
 JSON through reflection:
 
 ```cpp
-#include <Scene/SceneJson.h>
+#include <Scene/SceneJSON.h>
 reflect::Registry registry = reflect::MakeRegistry();
 scene::RegisterSceneReflection(registry);  /* other modules */  reflect::FinalizeRegistry(registry, &errors);
-std::string text = scene::SceneToJson(scene, registry, /*isPretty*/ true);
-scene::SceneCheck result = scene::SceneFromJson(scene, text, registry);      // validated aside; the scene is unchanged on failure
+std::string text = scene::SceneToJSON(scene, registry, /*isPretty*/ true);
+scene::SceneCheck result = scene::SceneFromJSON(scene, text, registry);      // validated aside; the scene is unchanged on failure
 scene::SaveSceneFile(scene, registry, "scene.json", &error);  scene::LoadSceneFile(scene, registry, "scene.json", &error);
 ```
 
 `SaveSceneFile` writes through `platform::WriteFileAtomically`, so a failed save leaves the old file.
-`SceneFromJson` builds the incoming scene aside and checks it fully before it touches `scene`.
+`SceneFromJSON` builds the incoming scene aside and checks it fully before it touches `scene`.
 `error` may be null in both file functions.
 
 ## Make your own
@@ -125,7 +125,7 @@ scene::SaveSceneFile(scene, registry, "scene.json", &error);  scene::LoadSceneFi
   - Permute it in `FlushStructure` (`PermuteColumn`).
   - Clear it in `ClearScene`.
   - Size-check it in `CheckSavedColumns`.
-  - Move it in `SceneFromJson` ([SceneJson.cpp](../../Source/Scene/SceneJson.cpp)).
+  - Move it in `SceneFromJSON` ([SceneJSON.cpp](../../Source/Scene/SceneJSON.cpp)).
 - A new per-row value the propagation job should compute: add it to `SceneRuntime` and to `PropagateColumns`/`PropagateRows` in [Scene.cpp](../../Source/Scene/Scene.cpp).
   Rows of one level are independent, so a row may read its parent's row and write only its own.
 - A new undoable edit: a `SceneChangeOp` value (and its name in `SCENE_OP_NAMES`), a case in `ApplySceneChange` and an `Edit...` function in [SceneHistory.cpp](../../Source/Scene/SceneHistory.cpp).

@@ -485,7 +485,7 @@ TEST_CASE("OrthographicMapsTheBoxToTheClipCube")
 	CHECK((Near(farCorner.x, 1.0f) && Near(farCorner.y, 1.0f) && Near(farCorner.z, 1.0f)));
 }
 
-#include "Reflect/Json.h"
+#include "Reflect/JSON.h"
 #include "Reflect/Registry.h"
 
 REFLECT_DECLARE_MODULE(prismlab_render_core);
@@ -508,10 +508,10 @@ TEST_CASE("LightAndShadowSettingsAreReflectedAndSerialise")
 	shadow.m_PcfRadius = 2;
 	shadow.m_DepthBiasTexels = 3.5f;
 	std::string text;
-	reflect::WriteJson(text, &shadow, *shadowType);
+	reflect::WriteJSON(text, &shadow, *shadowType);
 	ShadowSettings restored;
 	restored.m_PcfRadius = 0;
-	REQUIRE(reflect::ReadJson(text, &restored, *shadowType).m_IsOk);
+	REQUIRE(reflect::ReadJSON(text, &restored, *shadowType).m_IsOk);
 	CHECK((restored.m_PcfRadius == 2 && restored.m_DepthBiasTexels == 3.5f));
 	LightRecord spot = MakeSpotLight
 	(
@@ -531,9 +531,9 @@ TEST_CASE("LightAndShadowSettingsAreReflectedAndSerialise")
 		12.0f
 	);
 
-	reflect::WriteJson(text, &spot, *lightType);
+	reflect::WriteJSON(text, &spot, *lightType);
 	LightRecord back;
-	REQUIRE(reflect::ReadJson(text, &back, *lightType).m_IsOk);
+	REQUIRE(reflect::ReadJSON(text, &back, *lightType).m_IsOk);
 	CHECK((back.m_Type == LightType::SPOT && back.m_Intensity == 40.0f && back.m_Range == 12.0f));
 	CHECK(back.m_OuterConeAngle == 0.5f);
 	// Vec3 members are skipped, see Lights.h

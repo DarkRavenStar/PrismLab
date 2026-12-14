@@ -736,11 +736,11 @@ TEST_CASE("TourRunsOnAFreshDocumentAndBuildsTheTreeItDescribes")
 	REQUIRE(TourNext(run, *document)); // a new branch
 	CHECK(InputValue(*document, surface, "specular_roughness") == ROUGH_ROUGHNESS);
 	const undo::UndoHistory& history = *document->History();
-	const u32 beforeGlossy = undo::FindStepById(history, run.m_StateBefore[STEP_GLOSSY]);
+	const u32 beforeGlossy = undo::FindStepByID(history, run.m_StateBefore[STEP_GLOSSY]);
 	CHECK(undo::ChildCount(history, beforeGlossy) == 2); // two values made from one state
 	REQUIRE(TourNext(run, *document)); // jump to the first branch
 	CHECK(InputValue(*document, surface, "specular_roughness") == GLOSSY_ROUGHNESS);
-	CHECK(history.m_Current == undo::FindStepById(history, run.m_StateAfter[STEP_GLOSSY]));
+	CHECK(history.m_Current == undo::FindStepByID(history, run.m_StateAfter[STEP_GLOSSY]));
 	REQUIRE(TourNext(run, *document)); // the last step: text only
 	CHECK(run.m_Status == TourStatus::FINISHED);
 	CHECK(!TourNext(run, *document));

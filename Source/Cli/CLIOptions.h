@@ -1,4 +1,4 @@
-// Source/Cli/CliOptions.h
+// Source/Cli/CLIOptions.h
 // The command line of prismlab_cli as one reflected struct: Source/Reflect turns the fields into flags
 // (--cli.import-mtlx=in.mtlx, --help). The spellings in the usage text (--import-mtlx in.mtlx, --version) are aliases listed
 // in main.cpp. Attributes read by reflect::ParseCommandLine: tooltip.
@@ -16,7 +16,7 @@
 namespace cli
 {
 	META_STRUCT(options)
-	struct CliOptions
+	struct CLIOptions
 	{
 		META_PROPERTY(tooltip = "Print the version and exit")
 		bool m_ShowsVersion = false;
@@ -62,6 +62,6 @@ namespace cli
 	// The spellings of prismlab_cli's usage text (--import-mtlx in.mtlx, --version) as aliases of the reflected --cli.* flags.
 	std::span<const reflect::CommandLineAlias> CLIFlagAliases();
 
-	// Adds CliOptions to `registry` (before FinalizeRegistry). False when the build has no reflection.
-	bool RegisterCliReflection(reflect::Registry& registry);
+	// Adds CLIOptions to `registry` (before FinalizeRegistry). False when the build has no reflection.
+	bool RegisterCLIReflection(reflect::Registry& registry);
 } // namespace cli

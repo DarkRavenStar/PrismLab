@@ -127,7 +127,7 @@ float4 PrismSwatchPS(PrismSwatchVaryings v) : SV_Target0
 }
 )";
 
-	const char* HlslType(ValueType type)
+	const char* HLSLType(ValueType type)
 	{
 		switch (type)
 		{
@@ -285,7 +285,7 @@ namespace material
 		case Op::PARAMETER: expression = ParameterExpression(places[ir.m_Immediate[i]]); break;
 		case Op::ATTRIBUTE: expression = ATTRIBUTES[ir.m_Immediate[i]]; break;
 		case Op::SPLAT:
-			expression = std::string(HlslType(type)) + "(" + argument(0) + ", " + argument(0) +
+			expression = std::string(HLSLType(type)) + "(" + argument(0) + ", " + argument(0) +
 				(type == ValueType::F2 ? "" : ", " + argument(0)) +
 				(type == ValueType::F4 ? ", " + argument(0) : "") + ")";
 			break;
@@ -293,7 +293,7 @@ namespace material
 		{
 			// The CPU's order: the upper edge, then the lower edge, then the ramp between them.
 			const std::string position = ValueName(i) + "_position";
-			out += "    " + std::string(HlslType(type)) + " " + position + " = prism_div(" +
+			out += "    " + std::string(HLSLType(type)) + " " + position + " = prism_div(" +
 				argument(0) + " - " + argument(1) + ", " + argument(2) + " - " + argument(1) +
 				");\n";
 			expression = "prism_smooth(" + argument(0) + ", " + argument(1) + ", " + argument(2) +
@@ -381,7 +381,7 @@ namespace material
 				continue;
 			}
 
-			out += "    " + std::string(HlslType(ir.m_Type[i])) + " " + ValueName(i) + " = " +
+			out += "    " + std::string(HLSLType(ir.m_Type[i])) + " " + ValueName(i) + " = " +
 				expression + ";\n";
 		}
 

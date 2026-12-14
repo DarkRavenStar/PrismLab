@@ -1,7 +1,7 @@
 // Source/Editor/DocumentFile.h
 // Save and load of a material document as versioned JSON, through Source/Reflect: the file is a reflected struct tree
 // (DocumentFile -> DocumentNode, DocumentLink, DocumentValue, DocumentFrame; NodeSettings nested in each node), written
-// and read by reflect::WriteJson / ReadJson. There is no hand-written serialiser; a new field in these structs or in
+// and read by reflect::WriteJSON / ReadJSON. There is no hand-written serialiser; a new field in these structs or in
 // NodeSettings.h is in the file after a rebuild. Reading skips unknown keys and keeps defaults for missing ones, so files of
 // older builds load; a file with a newer m_Version than this build reads is refused (ValidateDocumentFile). m_Version and
 // m_Type are required (ReadDocumentText): other JSON does not open as an empty document.

@@ -11,7 +11,7 @@
 #include "Editor/MockNodeTypes.h"
 #include "Editor/NodeSettingsInspector.h"
 #include "Editor/Workspace.h"
-#include "Reflect/Json.h"
+#include "Reflect/JSON.h"
 #include "UI/Canvas.h"
 
 namespace
@@ -102,20 +102,20 @@ namespace
 	}
 
 	// Reads past one array and gives the number of its elements; false when there is no whole array.
-	bool CountJsonElements(reflect::JsonReader& reader, std::size_t& elementCount)
+	bool CountJsonElements(reflect::JSONReader& reader, std::size_t& elementCount)
 	{
 		elementCount = 0;
 
-		if (!reflect::ExpectJsonCharacter(reader, '['))
+		if (!reflect::ExpectJSONCharacter(reader, '['))
 		{
 			return false;
 		}
 
-		while (!reflect::PeekJsonCharacter(reader, ']'))
+		while (!reflect::PeekJSONCharacter(reader, ']'))
 		{
-			const bool isSeparated = elementCount == 0 || reflect::ExpectJsonCharacter(reader, ',');
+			const bool isSeparated = elementCount == 0 || reflect::ExpectJSONCharacter(reader, ',');
 
-			if (!isSeparated || !reflect::SkipJsonValue(reader))
+			if (!isSeparated || !reflect::SkipJSONValue(reader))
 			{
 				return false;
 			}
@@ -123,13 +123,13 @@ namespace
 			++elementCount;
 		}
 
-		return reflect::ExpectJsonCharacter(reader, ']');
+		return reflect::ExpectJSONCharacter(reader, ']');
 	}
 
 	// True when the DocumentValue object the reader is at holds m_Value with exactly one number per element of the field.
-	bool HasWholeValue(reflect::JsonReader& reader)
+	bool HasWholeValue(reflect::JSONReader& reader)
 	{
-		if (!reflect::ExpectJsonCharacter(reader, '{'))
+		if (!reflect::ExpectJSONCharacter(reader, '{'))
 		{
 			return false;
 		}
@@ -137,17 +137,17 @@ namespace
 		bool hasValue = false;
 		std::string key;
 
-		for (bool isFirst = true; reflect::AdvanceToNextJsonMember(reader, isFirst);
+		for (bool isFirst = true; reflect::AdvanceToNextJSONMember(reader, isFirst);
 			 isFirst = false)
 		{
-			if (!reflect::ReadJsonKey(reader, key))
+			if (!reflect::ReadJSONKey(reader, key))
 			{
 				return false;
 			}
 
 			if (key != "m_Value")
 			{
-				if (!reflect::SkipJsonValue(reader))
+				if (!reflect::SkipJSONValue(reader))
 				{
 					return false;
 				}
@@ -174,27 +174,27 @@ namespace
 	// set numbers that nothing copied, such as the y and z of a vector.
 	bool HasWholeValues(std::string_view text)
 	{
-		reflect::JsonReader reader;
+		reflect::JSONReader reader;
 		reader.m_Text = text;
 
-		if (!reflect::ExpectJsonCharacter(reader, '{'))
+		if (!reflect::ExpectJSONCharacter(reader, '{'))
 		{
 			return false;
 		}
 
 		std::string key;
 
-		for (bool isFirst = true; reflect::AdvanceToNextJsonMember(reader, isFirst);
+		for (bool isFirst = true; reflect::AdvanceToNextJSONMember(reader, isFirst);
 			 isFirst = false)
 		{
-			if (!reflect::ReadJsonKey(reader, key))
+			if (!reflect::ReadJSONKey(reader, key))
 			{
 				return false;
 			}
 
 			if (key != "m_Values")
 			{
-				if (!reflect::SkipJsonValue(reader))
+				if (!reflect::SkipJSONValue(reader))
 				{
 					return false;
 				}
@@ -202,15 +202,15 @@ namespace
 				continue;
 			}
 
-			if (!reflect::ExpectJsonCharacter(reader, '['))
+			if (!reflect::ExpectJSONCharacter(reader, '['))
 			{
 				return false;
 			}
 
-			for (bool isFirstValue = true; !reflect::PeekJsonCharacter(reader, ']');
+			for (bool isFirstValue = true; !reflect::PeekJSONCharacter(reader, ']');
 				 isFirstValue = false)
 			{
-				const bool isSeparated = isFirstValue || reflect::ExpectJsonCharacter(reader, ',');
+				const bool isSeparated = isFirstValue || reflect::ExpectJSONCharacter(reader, ',');
 
 				if (!isSeparated || !HasWholeValue(reader))
 				{
@@ -218,7 +218,7 @@ namespace
 				}
 			}
 
-			if (!reflect::ExpectJsonCharacter(reader, ']'))
+			if (!reflect::ExpectJSONCharacter(reader, ']'))
 			{
 				return false;
 			}

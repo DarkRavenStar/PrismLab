@@ -21,15 +21,15 @@ namespace
 	using graph::LinkHandle;
 	using graph::NodeHandle;
 	using graph::SocketHandle;
-	using graph::SocketTypeId;
+	using graph::SocketTypeID;
 
-	constexpr SocketTypeId FLOAT = 0;
-	constexpr SocketTypeId VEC3 = 1;
-	constexpr SocketTypeId COLOR = 2;
+	constexpr SocketTypeID FLOAT = 0;
+	constexpr SocketTypeID VEC3 = 1;
+	constexpr SocketTypeID COLOR = 2;
 	constexpr u32 TYPE_COUNT = 3;
 
-	constexpr SocketTypeId ONE_FLOAT[] = { FLOAT };
-	constexpr SocketTypeId TWO_FLOATS[] = { FLOAT, FLOAT };
+	constexpr SocketTypeID ONE_FLOAT[] = { FLOAT };
+	constexpr SocketTypeID TWO_FLOATS[] = { FLOAT, FLOAT };
 
 	graph::TypeRules MakeTypeRules(bool oneLinkPerInput = true)
 	{
@@ -335,8 +335,8 @@ namespace
 TEST_CASE("AddNodeAndQuery")
 {
 	graph::Graph g = MakeGraph();
-	const SocketTypeId inputs[] = { FLOAT, VEC3 };
-	const SocketTypeId outputs[] = { COLOR };
+	const SocketTypeID inputs[] = { FLOAT, VEC3 };
+	const SocketTypeID outputs[] = { COLOR };
 	NodeHandle node;
 	REQUIRE
 	(
@@ -373,7 +373,7 @@ TEST_CASE("AddNodeAndQuery")
 
 	CHECK(core::IsNullHandle(In(g, node, 2)));
 	// An unknown socket type is rejected up front.
-	const SocketTypeId bad[] = { 9 };
+	const SocketTypeID bad[] = { 9 };
 	CHECK(graph::AddNode(g, { .m_InputTypes = bad }, nullptr) == Error::INVALID_ARGUMENT);
 	// AddSocket appends with the next slot index of its direction.
 	SocketHandle extra;
@@ -436,10 +436,10 @@ TEST_CASE("TopologicalOrderCheckRejectsRepeatedAndStaleNodes")
 TEST_CASE("TypeRulesAndInputRule")
 {
 	graph::Graph g = MakeGraph();
-	const SocketTypeId floatOut[] = { FLOAT };
-	const SocketTypeId vec3Out[] = { VEC3 };
-	const SocketTypeId vec3In[] = { VEC3 };
-	const SocketTypeId floatIn[] = { FLOAT };
+	const SocketTypeID floatOut[] = { FLOAT };
+	const SocketTypeID vec3Out[] = { VEC3 };
+	const SocketTypeID vec3In[] = { VEC3 };
+	const SocketTypeID floatIn[] = { FLOAT };
 	NodeHandle f, v, sinkVec, sinkFloat;
 	graph::AddNode(g, { .m_OutputTypes = floatOut }, &f);
 	graph::AddNode(g, { .m_OutputTypes = vec3Out }, &v);
@@ -996,8 +996,8 @@ TEST_CASE("ValidateReportsEachError")
 	CHECK(graph::Validate(g, nullptr, 0) == 0);
 
 	// Tightened type rules turn an existing link into a type mismatch.
-	const SocketTypeId colorOut[] = { COLOR };
-	const SocketTypeId vec3In[] = { VEC3 };
+	const SocketTypeID colorOut[] = { COLOR };
+	const SocketTypeID vec3In[] = { VEC3 };
 	NodeHandle colorNode, vecNode;
 	graph::AddNode(g, { .m_OutputTypes = colorOut }, &colorNode);
 	graph::AddNode(g, { .m_InputTypes = vec3In }, &vecNode);

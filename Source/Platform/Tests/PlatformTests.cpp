@@ -183,7 +183,7 @@ TEST_CASE("asset paths: join adds exactly one separator and checks the capacity"
 TEST_CASE("core classification: big.LITTLE splits at three quarters of the best score")
 {
 	// Prime 3000, three gold 2500, four silver 1800 (megahertz-like scores): silver is below 2250.
-	const platform::CpuCoreScore cores[] =
+	const platform::CPUCoreScore cores[] =
 	{
 		{ .m_CoreIndex = 0, .m_Score = 1800 },
 		{ .m_CoreIndex = 1, .m_Score = 1800 },
@@ -195,7 +195,7 @@ TEST_CASE("core classification: big.LITTLE splits at three quarters of the best 
 		{ .m_CoreIndex = 7, .m_Score = 3000 },
 	};
 
-	const platform::CpuTopology topology = platform::ClassifyCores(cores);
+	const platform::CPUTopology topology = platform::ClassifyCores(cores);
 	CHECK(topology.m_CoreCount == 8);
 	CHECK(topology.m_EfficiencyMask == 0x0Full);
 	CHECK(topology.m_PerformanceMask == 0xF0ull);
@@ -206,18 +206,18 @@ TEST_CASE(
 	"core classification: equal cores, one core, no cores, Windows efficiency classes, cores beyond 64"
 )
 {
-	const platform::CpuCoreScore equalCores[] =
+	const platform::CPUCoreScore equalCores[] =
 	{
 		{ .m_CoreIndex = 0, .m_Score = 2000 },
 		{ .m_CoreIndex = 1, .m_Score = 2000 },
 		{ .m_CoreIndex = 2, .m_Score = 2000 },
 	};
 
-	platform::CpuTopology topology = platform::ClassifyCores(equalCores);
+	platform::CPUTopology topology = platform::ClassifyCores(equalCores);
 	CHECK(topology.m_EfficiencyMask == 0);
 	CHECK(topology.m_PerformanceMask == 0x7ull);
 
-	const platform::CpuCoreScore oneCore[] =
+	const platform::CPUCoreScore oneCore[] =
 	{
 		{ .m_CoreIndex = 0, .m_Score = 100 },
 	};
@@ -231,7 +231,7 @@ TEST_CASE(
 	CHECK(topology.m_PerformanceMask == 0);
 
 	// Windows: EfficiencyClass 0 (E core) -> score 100, class 1 (P core) -> score 200.
-	const platform::CpuCoreScore hybrid[] =
+	const platform::CPUCoreScore hybrid[] =
 	{
 		{ .m_CoreIndex = 0, .m_Score = 200 },
 		{ .m_CoreIndex = 1, .m_Score = 200 },
@@ -244,7 +244,7 @@ TEST_CASE(
 	CHECK(topology.m_EfficiencyMask == 0xCull);
 
 	// A core index of 64 or more is counted but has no bit to live in.
-	const platform::CpuCoreScore wide[] =
+	const platform::CPUCoreScore wide[] =
 	{
 		{ .m_CoreIndex = 0, .m_Score = 100 },
 		{ .m_CoreIndex = 64, .m_Score = 100 },
@@ -389,14 +389,14 @@ TEST_CASE(
 	platform::ThermalState state;
 
 	state.m_Level = platform::ThermalLevel::UNKNOWN;
-	CHECK(platform::GetLodErrorScale(state, policy) == doctest::Approx(1.0f));
+	CHECK(platform::GetLODErrorScale(state, policy) == doctest::Approx(1.0f));
 
 	f32 previousScale = 0.0f;
 
 	for (u32 level = 0; level < platform::THERMAL_LEVEL_TABLE_SIZE; ++level)
 	{
 		state.m_Level = static_cast<platform::ThermalLevel>(level);
-		const f32 scale = platform::GetLodErrorScale(state, policy);
+		const f32 scale = platform::GetLODErrorScale(state, policy);
 		CHECK(scale >= previousScale);
 		CHECK(scale >= 1.0f);
 		CHECK(scale <= policy.m_MaximumLodErrorScale);
@@ -405,32 +405,32 @@ TEST_CASE(
 
 	// SEVERE and CRITICAL (the levels a hot phone reaches before it throttles hard) coarsen the meshes
 	state.m_Level = platform::ThermalLevel::SEVERE;
-	CHECK(platform::GetLodErrorScale(state, policy) > 1.0f);
+	CHECK(platform::GetLODErrorScale(state, policy) > 1.0f);
 	state.m_Level = platform::ThermalLevel::CRITICAL;
 	CHECK
 	(
-		platform::GetLodErrorScale(state, policy) >
+		platform::GetLODErrorScale(state, policy) >
 		policy.m_LevelLodErrorScale[static_cast<u32>(platform::ThermalLevel::SEVERE)] - 0.001f
 	);
 
 	state = platform::ThermalState{};
 	state.m_Level = platform::ThermalLevel::NONE;
 	state.m_HeadroomForecast = 0.5f; // below the soft limit: no change
-	CHECK(platform::GetLodErrorScale(state, policy) == doctest::Approx(1.0f));
+	CHECK(platform::GetLODErrorScale(state, policy) == doctest::Approx(1.0f));
 	state.m_HeadroomForecast = 1.05f; // halfway on the ramp from 0.9 to 1.2: halfway from 1 to 4
-	CHECK(platform::GetLodErrorScale(state, policy) == doctest::Approx(2.5f));
+	CHECK(platform::GetLODErrorScale(state, policy) == doctest::Approx(2.5f));
 	state.m_HeadroomForecast = 3.0f; // far above: the maximum
 	CHECK
 	(
-		platform::GetLodErrorScale(state, policy) == doctest::Approx(policy.m_MaximumLodErrorScale)
+		platform::GetLODErrorScale(state, policy) == doctest::Approx(policy.m_MaximumLodErrorScale)
 	);
 
 	state.m_HeadroomForecast = platform::THERMAL_HEADROOM_UNKNOWN;
-	CHECK(platform::GetLodErrorScale(state, policy) == doctest::Approx(1.0f));
+	CHECK(platform::GetLODErrorScale(state, policy) == doctest::Approx(1.0f));
 	state.m_PowerSaver = true;
 	CHECK
 	(
-		platform::GetLodErrorScale(state, policy) ==
+		platform::GetLODErrorScale(state, policy) ==
 		doctest::Approx(policy.m_PowerSaverLodErrorScale)
 	);
 
@@ -439,7 +439,7 @@ TEST_CASE(
 	wild.m_LevelLodErrorScale[0] = 100.0f;
 	state = platform::ThermalState{};
 	state.m_Level = platform::ThermalLevel::NONE;
-	CHECK(platform::GetLodErrorScale(state, wild) == doctest::Approx(wild.m_MaximumLodErrorScale));
+	CHECK(platform::GetLODErrorScale(state, wild) == doctest::Approx(wild.m_MaximumLodErrorScale));
 }
 
 TEST_CASE("thermal scale smoothing approaches the target without overshoot")
@@ -857,8 +857,8 @@ TEST_CASE("hint thread registry: the same thread twice counts once; the table ha
 
 TEST_CASE("CPU topology (desktop): either not supported or a consistent split")
 {
-	platform::CpuTopology topology;
-	const platform::PlatformStatus status = platform::QueryCpuTopology(topology);
+	platform::CPUTopology topology;
+	const platform::PlatformStatus status = platform::QueryCPUTopology(topology);
 	CHECK((
 		status == platform::PlatformStatus::OK || status == platform::PlatformStatus::NOT_SUPPORTED
 	));

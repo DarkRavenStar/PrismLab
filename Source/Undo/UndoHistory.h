@@ -171,7 +171,7 @@ namespace undo
 		u64 m_TimeMs = 0; // milliseconds since CreateHistory when the step was recorded
 		// equal nonzero keys on consecutive edits merge into this step
 		u64 m_CoalesceKey = NO_COALESCE_KEY;
-		// names the state while pruning renumbers the rows (FindStepById); rises with the row index
+		// names the state while pruning renumbers the rows (FindStepByID); rises with the row index
 		u32 m_Id = 0;
 	};
 
@@ -371,7 +371,7 @@ namespace undo
 
 	// The row of the step with this UndoStep::m_Id, or NO_STEP when the history no longer holds it (pruned, cleared).
 	// The id of a step that was dropped before it got a change (empty or cancelled) is given to the next new step.
-	u32 FindStepById(const UndoHistory& history, u32 id);
+	u32 FindStepByID(const UndoHistory& history, u32 id);
 
 	u32 ChildCount(const UndoHistory& history, u32 step);
 

@@ -10,7 +10,7 @@
 #include "MipFootprint.h"
 
 #include "Core/RadixSort.h"
-#include "Core/SrgbConversion.h"
+#include "Core/SRGBConversion.h"
 
 namespace
 {
@@ -277,7 +277,7 @@ namespace render
 		}
 
 		return isLinearLight
-			? core::LinearToSrgb8(linearSum / static_cast<f32>(totalWeight))
+			? core::LinearToSRGB8(linearSum / static_cast<f32>(totalWeight))
 							 : static_cast<u8>((sum + totalWeight / 2) / totalWeight);
 	}
 
@@ -319,7 +319,7 @@ namespace render
 
 		chain.m_Levels.push_back(image.m_Rgba);
 		// Looked up once, here: the jobs below only read it.
-		const std::array<f32, core::SRGB_DECODE_TABLE_SIZE>& decode = core::SrgbDecodeTable();
+		const std::array<f32, core::SRGB_DECODE_TABLE_SIZE>& decode = core::SRGBDecodeTable();
 		u32 width = image.m_Width;
 		u32 height = image.m_Height;
 

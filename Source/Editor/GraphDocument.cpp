@@ -27,8 +27,8 @@ namespace
 					graph::AllowTypeConversion
 					(
 						rules,
-						static_cast<graph::SocketTypeId>(from),
-						static_cast<graph::SocketTypeId>(to)
+						static_cast<graph::SocketTypeID>(from),
+						static_cast<graph::SocketTypeID>(to)
 					);
 				}
 			}

@@ -14,7 +14,7 @@ allow = [
     # The undo tree's recording argument: pointers to static domain and type tables, built in code per change.
     "Source/Undo/UndoHistory.h:ChangeDesc",
     "Source/Jobs/JobSystem.h:JobStats",
-    "Source/Reflect/Json.h:JsonOptions",
+    "Source/Reflect/JSON.h:JSONOptions",
     "Source/UI/Canvas.h:CanvasOptions",
     "Source/Editor/Workspace.h:WorkspaceOptions",
     # Inputs copied from the viewer and device for one background load; nothing to inspect or save.

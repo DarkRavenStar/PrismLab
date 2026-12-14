@@ -17,7 +17,7 @@
 #include "Core/Allocator.h"
 #include "Core/Array.h"
 #include "Reflect/Binary.h"
-#include "Reflect/Json.h"
+#include "Reflect/JSON.h"
 #include "Reflect/Registry.h"
 
 REFLECT_DECLARE_MODULE(REFLECT_TEST_MODULE);
@@ -128,10 +128,10 @@ namespace
 	}
 
 	template <typename T>
-	std::string ToJson(const T& object)
+	std::string ToJSON(const T& object)
 	{
 		std::string text;
-		reflect::WriteJson(text, &object, TypeInfoOf<T>());
+		reflect::WriteJSON(text, &object, TypeInfoOf<T>());
 
 		return text;
 	}
@@ -292,9 +292,9 @@ namespace
 
 	// Whether the JSON of `source` reads into `target`: what the binary reader refuses, JSON has to refuse too.
 	template <typename Source, typename Target>
-	bool CanReadAsJson(const Source& source, Target& target)
+	bool CanReadAsJSON(const Source& source, Target& target)
 	{
-		return reflect::ReadJson(ToJson(source), &target, TypeInfoOf<Target>()).m_IsOk;
+		return reflect::ReadJSON(ToJSON(source), &target, TypeInfoOf<Target>()).m_IsOk;
 	}
 } // namespace
 
@@ -313,7 +313,7 @@ TEST_CASE("binary: nested structs, arrays, vectors and strings round trip")
 
 	reflect_test::scene::Scene readBack;
 	CHECK(FromBytes(ToBytes(scene), readBack) == reflect::BinaryStatus::OK);
-	CHECK(ToJson(readBack) == ToJson(scene));
+	CHECK(ToJSON(readBack) == ToJSON(scene));
 	REQUIRE(readBack.m_Nodes.size() == 5);
 	CHECK(readBack.m_Nodes[0].m_LargeUnsigned == 18446744073709551615ULL);
 	CHECK(readBack.m_Nodes[0].m_Precise == 0.1 + 0.2);
@@ -485,7 +485,7 @@ TEST_CASE("binary: changes JSON refuses are refused too")
 		source.m_Value = "12";
 		binary::IntegerValue target;
 		CHECK(FromBytes(ToBytes(source), target) == reflect::BinaryStatus::TYPE_MISMATCH);
-		CHECK(!CanReadAsJson(source, target));
+		CHECK(!CanReadAsJSON(source, target));
 	}
 
 	SUBCASE("a value became a list")
@@ -493,7 +493,7 @@ TEST_CASE("binary: changes JSON refuses are refused too")
 		binary::IntegerValue source;
 		binary::ListValue target;
 		CHECK(FromBytes(ToBytes(source), target) == reflect::BinaryStatus::TYPE_MISMATCH);
-		CHECK(!CanReadAsJson(source, target));
+		CHECK(!CanReadAsJSON(source, target));
 	}
 
 	SUBCASE("a number too large for the new type")
@@ -502,7 +502,7 @@ TEST_CASE("binary: changes JSON refuses are refused too")
 		source.m_Value = 300;
 		binary::ByteValue target;
 		CHECK(FromBytes(ToBytes(source), target) == reflect::BinaryStatus::VALUE_OUT_OF_RANGE);
-		CHECK(!CanReadAsJson(source, target));
+		CHECK(!CanReadAsJSON(source, target));
 	}
 
 	SUBCASE("a negative number into an unsigned type")
@@ -511,7 +511,7 @@ TEST_CASE("binary: changes JSON refuses are refused too")
 		source.m_Value = -1;
 		binary::ByteValue target;
 		CHECK(FromBytes(ToBytes(source), target) == reflect::BinaryStatus::VALUE_OUT_OF_RANGE);
-		CHECK(!CanReadAsJson(source, target));
+		CHECK(!CanReadAsJSON(source, target));
 	}
 
 	SUBCASE("a fraction into an integer")
@@ -520,7 +520,7 @@ TEST_CASE("binary: changes JSON refuses are refused too")
 		source.m_Value = 1.5f;
 		binary::IntegerValue target;
 		CHECK(FromBytes(ToBytes(source), target) == reflect::BinaryStatus::VALUE_OUT_OF_RANGE);
-		CHECK(!CanReadAsJson(source, target));
+		CHECK(!CanReadAsJSON(source, target));
 	}
 
 	SUBCASE("an enum value whose name was removed")
@@ -529,7 +529,7 @@ TEST_CASE("binary: changes JSON refuses are refused too")
 		source.m_Value = binary::ModeBefore::ON;
 		binary::ModeRemovedValue target;
 		CHECK(FromBytes(ToBytes(source), target) == reflect::BinaryStatus::UNKNOWN_ENUM_VALUE);
-		CHECK(!CanReadAsJson(source, target));
+		CHECK(!CanReadAsJSON(source, target));
 	}
 
 	SUBCASE("a number beyond the range of a narrower float")
@@ -538,7 +538,7 @@ TEST_CASE("binary: changes JSON refuses are refused too")
 		source.m_Value = 1e39;
 		binary::FloatValue target;
 		CHECK(FromBytes(ToBytes(source), target) == reflect::BinaryStatus::VALUE_OUT_OF_RANGE);
-		CHECK(!CanReadAsJson(source, target));
+		CHECK(!CanReadAsJSON(source, target));
 	}
 
 	SUBCASE("a stored integer that does not fit an enum")
@@ -550,7 +550,7 @@ TEST_CASE("binary: changes JSON refuses are refused too")
 		{
 			source.m_Value = refused;
 			CHECK(FromBytes(ToBytes(source), target) == reflect::BinaryStatus::VALUE_OUT_OF_RANGE);
-			CHECK(!CanReadAsJson(source, target));
+			CHECK(!CanReadAsJSON(source, target));
 		}
 
 		source.m_Value = 2;
@@ -564,7 +564,7 @@ TEST_CASE("binary: changes JSON refuses are refused too")
 		source.m_Value = static_cast<binary::ModeWide>(300);
 		binary::ModeBeforeValue target;
 		CHECK(FromBytes(ToBytes(source), target) == reflect::BinaryStatus::VALUE_OUT_OF_RANGE);
-		CHECK(!CanReadAsJson(source, target));
+		CHECK(!CanReadAsJSON(source, target));
 	}
 
 	SUBCASE("an enum number that does not fit a renumbered narrower enum")
@@ -573,7 +573,7 @@ TEST_CASE("binary: changes JSON refuses are refused too")
 		source.m_Value = static_cast<binary::ModeAfter>(300);
 		binary::ModeBeforeValue target;
 		CHECK(FromBytes(ToBytes(source), target) == reflect::BinaryStatus::VALUE_OUT_OF_RANGE);
-		CHECK(!CanReadAsJson(source, target));
+		CHECK(!CanReadAsJSON(source, target));
 	}
 }
 
@@ -586,7 +586,7 @@ TEST_CASE("binary: an enum number without a name is kept, as in JSON")
 	CHECK(static_cast<u8>(target.m_Value) == 200);
 
 	binary::ModeRemovedValue fromJson;
-	CHECK(CanReadAsJson(source, fromJson));
+	CHECK(CanReadAsJSON(source, fromJson));
 	CHECK(static_cast<u8>(fromJson.m_Value) == 200);
 }
 
@@ -690,7 +690,7 @@ TEST_CASE("binary: recursive types and structs with no fields")
 
 		source.m_Items.resize(7);
 		CHECK(FromBytes(ToBytes(source), readBack) == reflect::BinaryStatus::TYPE_MISMATCH);
-		CHECK(!CanReadAsJson(source, readBack));
+		CHECK(!CanReadAsJSON(source, readBack));
 	}
 
 	SUBCASE("a short vector of large elements still reads")

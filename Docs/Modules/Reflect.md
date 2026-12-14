@@ -25,7 +25,7 @@ The tags are in [MetaTags.h](../../Source/Reflect/MetaTags.h).
 | Look up | `FindField(type, "m_Scale")`, `FindEnumValue(type, "RED")`, `FindAttribute(f.m_Attributes, f.m_AttributeCount, "min")` |
 | Enums as numbers | `ReadEnum(ptr, type)`, `WriteEnum(ptr, type, value)` |
 | Table records | `FindRecords(registry, "node")`, `FindEntry(record, "inputs")` ([Registry.h](../../Source/Reflect/Registry.h) `Record`, `MetaValue`) |
-| JSON | `WriteJson(text, &obj, *type, { .m_UsePrettyPrint = true })`, `ReadJson(text, &obj, *type)` returns `{ m_IsOk, m_Offset, m_Message }` ([Json.h](../../Source/Reflect/Json.h)) |
+| JSON | `WriteJSON(text, &obj, *type, { .m_UsePrettyPrint = true })`, `ReadJSON(text, &obj, *type)` returns `{ m_IsOk, m_Offset, m_Message }` ([JSON.h](../../Source/Reflect/JSON.h)) |
 | Binary | `WriteBinary(bytes, &obj, *type, { .m_DocumentVersion = 3 }, scratch)`, `ReadBinary(core::AsSpan(bytes), &obj, *type, scratch)` returns `{ m_Status, m_Offset, m_DocumentVersion }` ([Binary.h](../../Source/Reflect/Binary.h)) |
 | Hot reload | call the module's `MetaRegister_<target>` again: same ids replace the old tables; then `FinalizeRegistry` |
 
@@ -103,7 +103,7 @@ A run of structs whose memory equals their stored form is written and read as on
   Edits come back as byte records, which the undo tree ([Source/Undo](Undo.md)) records per field.
 - Command line: `reflect::ParseCommandLine` and `reflect::CommandLineHelp` ([CommandLine.h](../../Source/Reflect/CommandLine.h)) turn an options struct into flags and `--help`.
   The editor and `prismlab_cli` use it.
-- Settings and documents: `reflect::WriteJson` and `reflect::ReadJson` save and load versioned JSON.
+- Settings and documents: `reflect::WriteJSON` and `reflect::ReadJSON` save and load versioned JSON.
   Unknown fields are skipped.
 - Profile plots: `reflect::PlotStats` ([ProfileStats.h](../../Source/Reflect/ProfileStats.h)) records the `plot`-tagged fields of a statistics struct as profile counters once per frame.
 - The application creates one `reflect::Registry`, registers each module with `MetaRegister_<target>`, finalizes it and passes it down.

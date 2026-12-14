@@ -1178,7 +1178,7 @@ TEST_CASE("MalformedGraphs")
 		Fixture f; // unknown kind and wrong sockets
 		graph::NodeHandle n;
 		graph::AddNode(f.m_Graph, { .m_Type = 9999 }, &n);
-		const graph::SocketTypeId one[] = { 0 };
+		const graph::SocketTypeID one[] = { 0 };
 		graph::AddNode
 		(
 			f.m_Graph,

@@ -111,7 +111,7 @@ metagen_target(my_target HEADERS Transform.h)    # runs metagen at build time
 
 ```cpp
 #include <Reflect/Registry.h>
-#include <Reflect/Json.h>
+#include <Reflect/JSON.h>
 
 REFLECT_DECLARE_MODULE(my_target);              // declares MetaRegister_my_target
 
@@ -121,7 +121,7 @@ std::string errors;
 if (!reflect::FinalizeRegistry(registry, &errors)) { /* one line per problem */ }
 
 std::string text;
-reflect::WriteJson(text, &transform, *reflect::TypeOf<Transform>(registry));
+reflect::WriteJSON(text, &transform, *reflect::TypeOf<Transform>(registry));
 ```
 
 Cross builds run a `metagen` built for the build machine ([BUILDING.md](BUILDING.md#android)).
@@ -161,9 +161,9 @@ The material editor is built on it.
 ```cpp
 #include <Graph/Graph.h>
 
-constexpr graph::SocketTypeId FLOAT = 0;
-constexpr graph::SocketTypeId VEC3 = 1;
-constexpr graph::SocketTypeId COLOR = 2;
+constexpr graph::SocketTypeID FLOAT = 0;
+constexpr graph::SocketTypeID VEC3 = 1;
+constexpr graph::SocketTypeID COLOR = 2;
 
 graph::TypeRules rules = graph::MakeTypeRules(3);           // 3 socket types, each accepts only itself
 graph::AllowTypeConversion(rules, FLOAT, VEC3);             // a float output may feed a vec3 input

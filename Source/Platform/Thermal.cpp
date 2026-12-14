@@ -165,7 +165,7 @@ namespace platform
 		return Maximum(scale, policy.m_MinimumScale);
 	}
 
-	f32 GetLodErrorScale(const ThermalState& state, const ThermalPolicy& policy)
+	f32 GetLODErrorScale(const ThermalState& state, const ThermalPolicy& policy)
 	{
 		const u32 levelIndex = static_cast<u32>(state.m_Level);
 		f32 scale = levelIndex < THERMAL_LEVEL_TABLE_SIZE ? policy.m_LevelLodErrorScale[levelIndex]

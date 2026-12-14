@@ -292,7 +292,7 @@ Tagging a lower type is planned to put its generated table in a separate library
 - **Inspector.** One generic inspector walks a `TypeInfo` and draws a widget per field.
   It chooses the widget from the field type and the `Min`, `Max`, `Step` and `Tooltip` attributes.
   The stats, model viewer and frame graph panels still draw their own widgets (see the status table).
-- **JSON documents and settings.** Documents, user settings and scene descriptions are written and read by `reflect::WriteJson` and `ReadJson`.
+- **JSON documents and settings.** Documents, user settings and scene descriptions are written and read by `reflect::WriteJSON` and `ReadJSON`.
   Fields are matched by name, unknown fields are skipped and missing fields keep their default, so files survive added and removed fields.
   `Transient` fields are never written.
 - **Undo diffs.** An edit to a reflected field is recorded as one change in the undo tree ([Source/Undo](Modules/Undo.md)).
@@ -465,7 +465,7 @@ Metal on Apple platforms is not built and not run (there is no preset for it).
 | Reflection of the material node catalogue and node settings | implemented |
 | Comment-tag syntax with compile-time checked designators | partial |
 | Generic inspector for all reflected types | partial: `ui::BuildInspectorRows` / `ui::DrawInspector` in `Source/UI` drive the node settings panel; the stats, model viewer and frame graph panels still draw their own widgets |
-| JSON documents and settings through reflection | partial: user settings (`editor::UserSettings`) load and save as versioned JSON; documents and the scene go through `reflect::WriteJson` / `ReadJson` (`DocumentFile.cpp`, `SceneJson.cpp`) |
+| JSON documents and settings through reflection | partial: user settings (`editor::UserSettings`) load and save as versioned JSON; documents and the scene go through `reflect::WriteJSON` / `ReadJSON` (`DocumentFile.cpp`, `SceneJSON.cpp`) |
 | Field-level undo through reflection | implemented in `Source/Undo`, not called by the editor yet (node settings use `NodeFieldEdit.cpp`, scene edits `SceneHistory.cpp`): `undo::RecordReflectedDiff` and `undo::RecordFieldChange` record any reflected field into the undo tree ([Source/Undo](Modules/Undo.md)) |
 | Command-line flags from reflected options | in place for the editor (`reflect::ParseCommandLine`, `editor::AppOptions`, old flags as aliases); `prismlab_cli` uses `reflect::ParseCommandLine` too (`--cli.import-mtlx` has a CTest) |
 | MaterialX import and export | partial: node attributes live in the catalogue (`mtlx*` keys in `material_nodes.meta`); some helper nodes of the exported surface network are still written in code |

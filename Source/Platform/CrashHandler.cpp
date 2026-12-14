@@ -343,13 +343,13 @@ namespace
 		WCHAR directory[PATH_PREFIX_CAPACITY];
 		WCHAR prefix[PATH_PREFIX_CAPACITY];
 
-		if (!platform::detail::ConvertUtf8ToWidePath
+		if (!platform::detail::ConvertUTF8ToWidePath
 			(
 				desc.m_OutputDirectory,
 				directory,
 				PATH_PREFIX_CAPACITY
 			) ||
-			!platform::detail::ConvertUtf8ToWidePath
+			!platform::detail::ConvertUTF8ToWidePath
 			(
 				desc.m_FilePrefix,
 				prefix,

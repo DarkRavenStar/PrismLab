@@ -10,7 +10,7 @@
 //   if (!reflect::FinalizeRegistry(registry, &errors)) { ... }   // resolves field types, checks sizes
 //   const reflect::TypeInfo* t = reflect::TypeOf<Transform>(registry);
 //   for (const reflect::FieldInfo& f : reflect::Fields(*t)) { ... f.m_Name, f.m_Offset, f.m_Type ... }
-// CALLED BY: generated *.meta.cpp files, Reflect/Json.h, tests and tools.
+// CALLED BY: generated *.meta.cpp files, Reflect/JSON.h, tests and tools.
 // EXTENDING: a new builtin type is a TypeCode value plus a row in Registry.cpp BUILTINS (and the JSON and binary switches).
 
 #pragma once
@@ -198,7 +198,7 @@ namespace reflect
 	// spelled type and offset).
 	u64 LayoutHashOf(const TypeInfo& type);
 
-	const TypeInfo* FindTypeById(const Registry& registry, u64 id);
+	const TypeInfo* FindTypeByID(const Registry& registry, u64 id);
 
 	const FieldInfo* FindField(const TypeInfo& type, std::string_view name);
 
@@ -270,7 +270,7 @@ namespace reflect
 	// False for a finite number that an f32 would turn into infinity; infinity and NaN pass as they are.
 	bool DoesNumberFitF32(f64 number);
 
-	constexpr u64 TypeIdFromName(std::string_view qualifiedName)
+	constexpr u64 TypeIDFromName(std::string_view qualifiedName)
 	{
 		return core::Fnv1a64(qualifiedName);
 	}
@@ -339,15 +339,15 @@ template <> constexpr std::string_view TypeNameOf<std::string>() { return "std::
 	// clang-format on
 
 	template <typename T>
-	constexpr u64 TypeIdOf()
+	constexpr u64 TypeIDOf()
 	{
-		return TypeIdFromName(TypeNameOf<T>());
+		return TypeIDFromName(TypeNameOf<T>());
 	}
 
 	template <typename T>
 	const TypeInfo* TypeOf(const Registry& registry)
 	{
-		return FindTypeById(registry, TypeIdOf<T>());
+		return FindTypeByID(registry, TypeIDOf<T>());
 	}
 } // namespace reflect
 

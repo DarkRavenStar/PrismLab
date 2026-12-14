@@ -99,7 +99,7 @@ namespace
 		ReadTestFolder& operator=(const ReadTestFolder&) = delete;
 
 		// The UTF-8 form of a file in the folder, as the application receives it from the SDL file dialogs.
-		std::string FileUtf8(const char* name) const
+		std::string FileUTF8(const char* name) const
 		{
 			const std::u8string path = (m_Path / name).u8string();
 
@@ -149,7 +149,7 @@ namespace
 TEST_CASE("ReadWholeFile reads back what WriteFileAtomically wrote under a non-ASCII folder")
 {
 	ReadTestFolder folder(NON_ASCII_FOLDER_NAME);
-	const std::string path = folder.FileUtf8("round_trip.txt");
+	const std::string path = folder.FileUTF8("round_trip.txt");
 	const std::string text = "line one\nline two\n";
 	REQUIRE
 	(
@@ -173,7 +173,7 @@ TEST_CASE("ReadWholeFile reads back what WriteFileAtomically wrote under a non-A
 TEST_CASE("ReadWholeFile reads an empty file and a file larger than one read chunk")
 {
 	ReadTestFolder folder(NON_ASCII_FOLDER_NAME);
-	const std::string emptyPath = folder.FileUtf8("empty.bin");
+	const std::string emptyPath = folder.FileUTF8("empty.bin");
 	REQUIRE
 	(
 		platform::WriteFileAtomically(emptyPath.c_str(), std::string_view()) ==
@@ -191,7 +191,7 @@ TEST_CASE("ReadWholeFile reads an empty file and a file larger than one read chu
 		big[i] = static_cast<u8>(i * 31u);
 	}
 
-	const std::string bigPath = folder.FileUtf8("big.bin");
+	const std::string bigPath = folder.FileUTF8("big.bin");
 	REQUIRE(platform::WriteFileAtomically(bigPath.c_str(), big) == platform::PlatformStatus::OK);
 	std::vector<u8> readBack;
 	CHECK(platform::ReadWholeFile(bigPath.c_str(), readBack) == platform::PlatformStatus::OK);
@@ -206,14 +206,14 @@ TEST_CASE(
 	std::string text = "stale";
 	CHECK
 	(
-		platform::ReadWholeFile(folder.FileUtf8("missing.txt").c_str(), text) ==
+		platform::ReadWholeFile(folder.FileUTF8("missing.txt").c_str(), text) ==
 		platform::PlatformStatus::NOT_FOUND
 	);
 
 	CHECK(text.empty());
 	CHECK
 	(
-		platform::ReadWholeFile(folder.FileUtf8("no_folder/missing.txt").c_str(), text) ==
+		platform::ReadWholeFile(folder.FileUTF8("no_folder/missing.txt").c_str(), text) ==
 		platform::PlatformStatus::NOT_FOUND
 	);
 
@@ -222,7 +222,7 @@ TEST_CASE(
 	// A folder opens on some platforms and fails on others; it must never report OK with a bogus file.
 	CHECK
 	(
-		platform::ReadWholeFile(folder.FileUtf8("").c_str(), text) != platform::PlatformStatus::OK
+		platform::ReadWholeFile(folder.FileUTF8("").c_str(), text) != platform::PlatformStatus::OK
 	);
 }
 
@@ -230,7 +230,7 @@ TEST_CASE(
 TEST_CASE("ReadWholeFile grows an array geometrically while reading a pipe (Linux)")
 {
 	ReadTestFolder folder("prismlab_read_pipe");
-	const std::string path = folder.FileUtf8("pipe");
+	const std::string path = folder.FileUTF8("pipe");
 	REQUIRE(mkfifo(path.c_str(), S_IRUSR | S_IWUSR) == 0);
 	const std::vector<u8> sent(PIPE_TEST_BYTES, u8{ 7 });
 

@@ -18,7 +18,7 @@
 
 #include "Profile/Profile.h"
 #include "Reflect/CommandLine.h"
-#include "Reflect/Json.h"
+#include "Reflect/JSON.h"
 #include "Reflect/ProfileStats.h"
 #include "Reflect/Registry.h"
 
@@ -278,14 +278,14 @@ TEST_CASE("JsonRoundTripNested")
 
 	for (bool usePrettyPrint : { false, true })
 	{
-		reflect::JsonOptions options;
+		reflect::JSONOptions options;
 		options.m_UsePrettyPrint = usePrettyPrint;
 		std::string text;
-		reflect::WriteJson(text, &scene, *sceneType, options);
+		reflect::WriteJSON(text, &scene, *sceneType, options);
 		CHECK(text.find("m_CacheKey") == std::string::npos); // transient
 		CHECK(text.find("\"BLUE\"") != std::string::npos);
 		reflect_test::scene::Scene readBack;
-		const reflect::JsonResult result = reflect::ReadJson(text, &readBack, *sceneType, options);
+		const reflect::JSONResult result = reflect::ReadJSON(text, &readBack, *sceneType, options);
 		CHECK_MESSAGE(result.m_IsOk, result.m_Message.c_str());
 		REQUIRE(readBack.m_Nodes.size() == 3);
 		CHECK(readBack.m_Version == 42);
@@ -302,7 +302,7 @@ TEST_CASE("JsonRoundTripNested")
 		CHECK(readBack.m_Nodes[0].m_Transform.m_CacheKey == 0); // not written, not read
 		// Writing again gives the same bytes.
 		std::string again;
-		reflect::WriteJson(again, &readBack, *sceneType, options);
+		reflect::WriteJSON(again, &readBack, *sceneType, options);
 		CHECK(again == text);
 	}
 }
@@ -317,7 +317,7 @@ TEST_CASE("JsonReadIsLenient")
 	const char* text =
 		R"( { "m_Unknown": { "a": [1, 2, {"b": null}] }, "m_Channel": 1, "m_Bounds": [ {"x": 1}, {}, {"y": 9} ],
                             "m_Offset": "FORWARD", "m_CacheKey": 77 } )";
-	const reflect::JsonResult r = reflect::ReadJson(text, &transform, *t);
+	const reflect::JSONResult r = reflect::ReadJSON(text, &transform, *t);
 	CHECK_MESSAGE(r.m_IsOk, r.m_Message.c_str());
 	CHECK(transform.m_Scale == 5.0f); // missing: kept
 	CHECK(transform.m_Channel == reflect_test::Channel::GREEN); // number accepted for enums
@@ -354,7 +354,7 @@ TEST_CASE("JsonErrors")
 	for (const char* text : malformedTexts)
 	{
 		reflect_test::scene::Node n;
-		const reflect::JsonResult r = reflect::ReadJson(text, &n, *nodeType);
+		const reflect::JSONResult r = reflect::ReadJSON(text, &n, *nodeType);
 		CHECK_MESSAGE(!r.m_IsOk, text);
 	}
 
@@ -362,7 +362,7 @@ TEST_CASE("JsonErrors")
 	std::string deeplyNestedText =
 		"{\"m_Unknown\": " + std::string(10000, '[') + std::string(10000, ']') + "}";
 	reflect_test::scene::Node n;
-	CHECK(!reflect::ReadJson(deeplyNestedText, &n, *nodeType).m_IsOk);
+	CHECK(!reflect::ReadJSON(deeplyNestedText, &n, *nodeType).m_IsOk);
 }
 
 // A number that does not fit its field is an error, not another number.
@@ -386,7 +386,7 @@ TEST_CASE("JsonRefusesNumbersOutOfRange")
 	for (const char* text : refusedTexts)
 	{
 		reflect_test::scene::Node node;
-		CHECK_MESSAGE(!reflect::ReadJson(text, &node, *nodeType).m_IsOk, text);
+		CHECK_MESSAGE(!reflect::ReadJSON(text, &node, *nodeType).m_IsOk, text);
 	}
 
 	// The limits themselves read, and so does a number nothing stores.
@@ -394,7 +394,7 @@ TEST_CASE("JsonRefusesNumbersOutOfRange")
 		"{\"m_Transform\": {\"m_Channel\": 255, \"m_Offset\": -32768, \"m_Scale\": 3.4028235e+38}, "
 		"\"m_Unknown\": 1e400}";
 	reflect_test::scene::Node node;
-	const reflect::JsonResult result = reflect::ReadJson(limits, &node, *nodeType);
+	const reflect::JSONResult result = reflect::ReadJSON(limits, &node, *nodeType);
 	CHECK_MESSAGE(result.m_IsOk, result.m_Message.c_str());
 	CHECK(static_cast<u8>(node.m_Transform.m_Channel) == 255);
 	CHECK(static_cast<i16>(node.m_Transform.m_Offset) == -32768);
@@ -410,7 +410,7 @@ TEST_CASE("JsonReadsLongNumbers")
 	const std::string text =
 		"{\"m_Precise\": " + longNumber + ", \"m_Unknown\": " + longNumber + "}";
 	reflect_test::scene::Node node;
-	CHECK(reflect::ReadJson(text, &node, *nodeType).m_IsOk);
+	CHECK(reflect::ReadJSON(text, &node, *nodeType).m_IsOk);
 	CHECK(node.m_Precise == 2.5);
 }
 
@@ -430,11 +430,11 @@ TEST_CASE("JsonStringsRefuseControlCharactersAndLoneSurrogates")
 	for (const char* text : refusedTexts)
 	{
 		reflect_test::scene::Node node;
-		CHECK_MESSAGE(!reflect::ReadJson(text, &node, *nodeType).m_IsOk, text);
+		CHECK_MESSAGE(!reflect::ReadJSON(text, &node, *nodeType).m_IsOk, text);
 	}
 
 	reflect_test::scene::Node node;
-	CHECK(reflect::ReadJson("{\"m_Name\": \"\\ud83d\\ude00\\u0001\"}", &node, *nodeType).m_IsOk);
+	CHECK(reflect::ReadJSON("{\"m_Name\": \"\\ud83d\\ude00\\u0001\"}", &node, *nodeType).m_IsOk);
 	// U+1F600 in UTF-8, then the escaped control character
 	CHECK(node.m_Name == "\xf0\x9f\x98\x80\x01");
 }

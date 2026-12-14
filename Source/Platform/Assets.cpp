@@ -27,7 +27,7 @@ namespace
 #if PLATFORM_IS_WINDOWS
 		wchar_t widePath[WIDE_PATH_CAPACITY];
 
-		if (!platform::detail::ConvertUtf8ToWidePath
+		if (!platform::detail::ConvertUTF8ToWidePath
 			(
 				path,
 				widePath,

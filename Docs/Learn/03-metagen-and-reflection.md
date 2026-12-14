@@ -29,7 +29,7 @@ flowchart LR
     gen -->|"MetaRegister_target(registry)<br/>one explicit call"| reg["reflect::Registry<br/>types by name and by id"]
     reg --> fin["FinalizeRegistry<br/>field types resolved by name"]
     fin --> insp["inspector rows<br/>Source/UI/Inspector"]
-    fin --> json["JSON and binary<br/>Reflect/Json, Reflect/Binary"]
+    fin --> json["JSON and binary<br/>Reflect/JSON, Reflect/Binary"]
     fin --> flags["command-line flags"]
     gen -->|"Hlsl = true"| hlsl["HLSL struct text +<br/>static_assert of C++ offsets"]
 ```
@@ -84,7 +84,7 @@ The comment form uses designators in any order, and the generated check assigns 
 - [`EmitTableField`](../../Tools/Metagen/Src/Emit.cpp#L222) and [`EmitTableStruct`](../../Tools/Metagen/Src/Emit.cpp#L253) write one `FieldInfo` row per field and one `TypeInfo` per struct.
   Sizes and offsets are expressions (`offsetof`, `sizeof`), not numbers metagen computed, so the compiler has the last word.
 - [`EmitTagChecks`](../../Tools/Metagen/Src/Emit.cpp#L140) writes the compile-time check of comment tags.
-- [`EmitHlslLayoutChecks`](../../Tools/Metagen/Src/Emit.cpp#L169) is the GPU part: for a struct tagged `.Hlsl = true`, metagen also writes the matching HLSL struct with constant-buffer packing and `static_assert`s every C++ offset and the total size.
+- [`EmitHLSLLayoutChecks`](../../Tools/Metagen/Src/Emit.cpp#L169) is the GPU part: for a struct tagged `.Hlsl = true`, metagen also writes the matching HLSL struct with constant-buffer packing and `static_assert`s every C++ offset and the total size.
   [`InstanceGpu`](../../Source/Render/RenderTables.h#L305) in the renderer is an example: if a field order stops matching constant-buffer packing, the C++ file stops compiling, not the picture.
 
 ### The build
@@ -100,7 +100,7 @@ Registration is an explicit function, `MetaRegister_<target>(registry)`, never a
 - [`FinalizeRegistry`](../../Source/Reflect/Registry.h#L193) resolves each field's spelled type name to a `TypeInfo` and checks sizes.
 - [`FindType`](../../Source/Reflect/Registry.h#L195) looks up by qualified name; [`TypeOf`](../../Source/Reflect/Registry.h#L347) by C++ type.
 - The inspector turns a `TypeInfo` into rows with [`BuildInspectorRows`](../../Source/UI/Inspector.cpp#L580), a function with no ImGui call, so it is tested without a window.
-- JSON writing and reading walk the same fields ([Json.h](../../Source/Reflect/Json.h#L66)); the binary format is a table walk too, not per-type generated code.
+- JSON writing and reading walk the same fields ([JSON.h](../../Source/Reflect/JSON.h#L66)); the binary format is a table walk too, not per-type generated code.
 
 ## Try it
 

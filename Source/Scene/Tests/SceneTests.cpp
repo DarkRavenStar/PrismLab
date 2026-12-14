@@ -17,14 +17,14 @@
 #include "doctest/doctest.h"
 
 #include "Jobs/JobSystem.h"
-#include "Reflect/Json.h"
+#include "Reflect/JSON.h"
 #include "Reflect/Registry.h"
 #include "Render/GltfImport.h"
 #include "Render/ModelAsset.h"
 #include "Scene/ModelScene.h"
 #include "Scene/Scene.h"
 #include "Scene/SceneHistory.h"
-#include "Scene/SceneJson.h"
+#include "Scene/SceneJSON.h"
 
 using namespace scene;
 
@@ -559,10 +559,10 @@ TEST_CASE("SceneRoundTripsThroughReflectedJson")
 	UpdateTransforms(scene, jobs);
 	const u64 checksum = SceneChecksum(scene);
 
-	const std::string text = SceneToJson(scene, registry.m_Registry);
+	const std::string text = SceneToJSON(scene, registry.m_Registry);
 	REQUIRE(!text.empty());
 	SceneTables loaded;
-	const SceneCheck result = SceneFromJson(loaded, text, registry.m_Registry);
+	const SceneCheck result = SceneFromJSON(loaded, text, registry.m_Registry);
 	CHECK_MESSAGE(result.m_IsValid, result.m_Message.c_str());
 	UpdateTransforms(loaded, jobs);
 	CHECK(NodeCount(loaded) == 1000);
@@ -573,11 +573,11 @@ TEST_CASE("SceneRoundTripsThroughReflectedJson")
 	CHECK(SceneChecksum(loaded) == checksum);
 
 	CHECK(CheckInvariants(loaded).m_IsValid);
-	CHECK(SceneToJson(loaded, registry.m_Registry) == text);
+	CHECK(SceneToJSON(loaded, registry.m_Registry) == text);
 
 	// Loading into a scene that already has nodes: its old handles go stale.
 	const NodeHandle oldHandle = nodes[0];
-	CHECK(SceneFromJson(scene, text, registry.m_Registry).m_IsValid);
+	CHECK(SceneFromJSON(scene, text, registry.m_Registry).m_IsValid);
 	CHECK
 	(
 		(!IsAlive(scene, oldHandle) || RowOf(scene, oldHandle) == NO_ROW ||
@@ -593,7 +593,7 @@ TEST_CASE("SceneFileRecordsItsTransformLayout")
 	REQUIRE(registry.m_IsReady);
 	SceneTables scene;
 	CreateNode(scene, { .m_Name = "a" });
-	const std::string text = SceneToJson(scene, registry.m_Registry);
+	const std::string text = SceneToJSON(scene, registry.m_Registry);
 	const u64 layout = reflect::LayoutHashOf
 	(
 		*reflect::FindType(registry.m_Registry, "scene::LocalTransformComponent")
@@ -604,13 +604,13 @@ TEST_CASE("SceneFileRecordsItsTransformLayout")
 	REQUIRE(text.find(written) != std::string::npos);
 
 	SceneTables same;
-	const SceneCheck sameResult = SceneFromJson(same, text, registry.m_Registry);
+	const SceneCheck sameResult = SceneFromJSON(same, text, registry.m_Registry);
 	CHECK((sameResult.m_IsValid && sameResult.m_Message.empty()));
 
 	std::string changed = text;
 	changed.replace(changed.find(written), written.size(), "\"m_LocalsLayoutHash\":12345");
 	SceneTables migrated;
-	const SceneCheck changedResult = SceneFromJson(migrated, changed, registry.m_Registry);
+	const SceneCheck changedResult = SceneFromJSON(migrated, changed, registry.m_Registry);
 	CHECK(changedResult.m_IsValid);
 	CHECK(changedResult.m_Message.find("migrated") != std::string::npos);
 	CHECK(NodeCount(migrated) == 1);
@@ -619,7 +619,7 @@ TEST_CASE("SceneFileRecordsItsTransformLayout")
 	std::string old = text;
 	old.replace(old.find(written), written.size(), "\"m_LocalsLayoutHash\":0");
 	SceneTables oldFile;
-	const SceneCheck oldResult = SceneFromJson(oldFile, old, registry.m_Registry);
+	const SceneCheck oldResult = SceneFromJSON(oldFile, old, registry.m_Registry);
 	CHECK((oldResult.m_IsValid && oldResult.m_Message.empty()));
 }
 
@@ -642,7 +642,7 @@ TEST_CASE("BadSceneFilesAreRefusedAndLeaveTheSceneAlone")
 
 	for (const char* text : badFiles)
 	{
-		const SceneCheck result = SceneFromJson(scene, text, registry.m_Registry);
+		const SceneCheck result = SceneFromJSON(scene, text, registry.m_Registry);
 		CHECK_MESSAGE(!result.m_IsValid, text);
 		CHECK(IsAlive(scene, keep));
 		CHECK(NodeCount(scene) == 1);
@@ -680,10 +680,10 @@ TEST_CASE("ASceneSavedWithAZeroRotationLoadsWithTheIdentity")
 	LocalTransformComponent zero;
 	zero.m_Rotation[3] = 0.0f;
 	CreateNode(scene, { .m_Name = "zero", .m_Local = zero });
-	const std::string text = SceneToJson(scene, registry.m_Registry);
+	const std::string text = SceneToJSON(scene, registry.m_Registry);
 
 	SceneTables loaded;
-	const SceneCheck result = SceneFromJson(loaded, text, registry.m_Registry);
+	const SceneCheck result = SceneFromJSON(loaded, text, registry.m_Registry);
 	REQUIRE(result.m_IsValid);
 	REQUIRE(loaded.m_Locals.size() == 1);
 	CHECK(loaded.m_Locals[0].m_Rotation[3] == 1.0f);
@@ -702,9 +702,9 @@ TEST_CASE("NodeRecordRoundTripsThroughJson")
 	record.m_IsVisible = false;
 	record.m_ModelInstance = 3;
 	std::string text;
-	reflect::WriteJson(text, &record, *type);
+	reflect::WriteJSON(text, &record, *type);
 	NodeRecord back;
-	REQUIRE(reflect::ReadJson(text, &back, *type).m_IsOk);
+	REQUIRE(reflect::ReadJSON(text, &back, *type).m_IsOk);
 	CHECK
 	(
 		(back.m_Name == "wheel" && back.m_Local.m_Position[1] == 2.5f &&

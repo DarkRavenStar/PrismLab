@@ -1,11 +1,11 @@
 # Source/Cli/CMakeLists.txt
 # prismlab_cli: headless command line tool.
 # The options struct is reflected: the flags and --help come from its type table.
-add_library(prismlab_cli_options STATIC CliOptions.cpp)
+add_library(prismlab_cli_options STATIC CLIOptions.cpp)
 target_include_directories(prismlab_cli_options PUBLIC ..)
 target_link_libraries(prismlab_cli_options PUBLIC engine::reflect)
 engine_target_warnings(prismlab_cli_options)
-metagen_target(prismlab_cli_options HEADERS CliOptions.h INCLUDE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/..")
+metagen_target(prismlab_cli_options HEADERS CLIOptions.h INCLUDE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/..")
 
 add_executable(prismlab_cli main.cpp)
 target_link_libraries(prismlab_cli PRIVATE prismlab::app prismlab::material prismlab::render_core prismlab::scene prismlab_cli_options
@@ -24,7 +24,7 @@ endfunction()
 prismlab_add_cli_test(prismlab_cli_version 0 "^prismlab [0-9]+\\.[0-9]+\\.[0-9]+" --version)
 
 # The cache-line report reads the generated tables of the linked modules; a name that matches nothing is a failure.
-prismlab_add_cli_test(prismlab_cli_cache_lines 0 "cli::CliOptions +[0-9]+" --cache-lines cli::)
+prismlab_add_cli_test(prismlab_cli_cache_lines 0 "cli::CLIOptions +[0-9]+" --cache-lines cli::)
 prismlab_add_cli_test(prismlab_cli_cache_lines_no_match 1 "no reflected struct" --cache-lines NoSuchType)
 
 # MaterialX through the command line: export the sample, import it again (exit code, "compile: ok"), convert it back,
@@ -57,7 +57,7 @@ foreach(exampleName 01_brushed_copper 02_clearcoat_carpaint 03_emissive_energy_c
              COMMAND ${CMAKE_TEST_LAUNCHER} ${CMAKE_COMMAND}
                      "-DCOMMAND_LINE=$<TARGET_FILE:prismlab_cli>;--import-mtlx;${CMAKE_SOURCE_DIR}/Examples/${exampleName}.mtlx;--hlsl;${CMAKE_BINARY_DIR}/example_${exampleName}.hlsl"
                      -DHLSL_FILE=${CMAKE_BINARY_DIR}/example_${exampleName}.hlsl
-                     -P ${CMAKE_CURRENT_SOURCE_DIR}/Tests/ExpectHlslFile.cmake)
+                     -P ${CMAKE_CURRENT_SOURCE_DIR}/Tests/ExpectHLSLFile.cmake)
 endforeach()
 
 # The parse of the reflected options without starting the program (defaults, aliases, unknown flags); the CTest cases above run it.

@@ -13,7 +13,7 @@
 #include "Jobs/JobSystem.h"
 #include "Reflect/Registry.h"
 #include "Scene/ModelScene.h"
-#include "Scene/SceneJson.h"
+#include "Scene/SceneJSON.h"
 #include "UI/Theme.h"
 #include "UI/Tooltip.h"
 #include "Undo/UndoHistory.h"

@@ -1328,16 +1328,16 @@ TEST_CASE("AStepIdNamesTheSameStateAfterPruningAndClearing")
 	SetValue(history, counter, 4, "fourth");
 	SetValue(history, counter, 5, "fifth");
 	REQUIRE(undo::PruneHistory(history, bindings) == 2);
-	const u32 step = undo::FindStepById(history, id);
+	const u32 step = undo::FindStepByID(history, id);
 	REQUIRE(step != undo::NO_STEP);
 	CHECK(std::strcmp(history.m_Steps[step].m_Label, "remembered") == 0);
 	REQUIRE(undo::JumpToStep(history, bindings, step) == undo::UndoError::NONE);
 	CHECK(counter.m_Value == 3);
-	CHECK(undo::FindStepById(history, firstId) == undo::NO_STEP);
+	CHECK(undo::FindStepByID(history, firstId) == undo::NO_STEP);
 
 	undo::ClearHistory(history, bindings);
-	CHECK(undo::FindStepById(history, id) == undo::NO_STEP);
-	CHECK(undo::FindStepById(history, 0) == undo::NO_STEP);
+	CHECK(undo::FindStepByID(history, id) == undo::NO_STEP);
+	CHECK(undo::FindStepByID(history, 0) == undo::NO_STEP);
 	SetValue(history, counter, 6, "after clearing");
 	CHECK(history.m_Steps[1].m_Id > history.m_Steps[0].m_Id);
 }
@@ -1780,7 +1780,7 @@ TEST_CASE("SavedHistoryRefusesAChangedDocumentAnOldBuildAndDamage")
 		CHECK(undo::ReadHistory(damaged, context, target) == undo::UndoFileStatus::MALFORMED);
 	}
 
-	// A step id that does not rise with the rows would send FindStepById to the wrong state. It ends the record.
+	// A step id that does not rise with the rows would send FindStepByID to the wrong state. It ends the record.
 	damaged = bytes;
 	const std::size_t secondStepId = headerBytes + domainTableBytes + 2 * stepBytes - sizeof(u32);
 	const u32 rootId = 0;

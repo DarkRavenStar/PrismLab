@@ -48,9 +48,9 @@ namespace
 	// Per-chunk counters sit one cache line apart so two chunks never write the same line (false sharing).
 	constexpr u32 COUNTER_STRIDE = 16;
 	constexpr u32 MAX_CHUNKS = 256;
-	constexpr graph::SocketTypeId FLOAT = 0;
-	constexpr graph::SocketTypeId INPUTS[] = { FLOAT, FLOAT };
-	constexpr graph::SocketTypeId OUTPUTS[] = { FLOAT };
+	constexpr graph::SocketTypeID FLOAT = 0;
+	constexpr graph::SocketTypeID INPUTS[] = { FLOAT, FLOAT };
+	constexpr graph::SocketTypeID OUTPUTS[] = { FLOAT };
 
 	using Clock = std::chrono::steady_clock;
 

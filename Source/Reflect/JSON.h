@@ -1,10 +1,10 @@
-// Source/Reflect/Json.h
+// Source/Reflect/JSON.h
 // JSON write and read for reflected types (stdlib only, no DOM: the reader parses straight into the object).
 //
 // USAGE:
 //   std::string text;
-//   reflect::WriteJson(text, &transform, *reflect::TypeOf<Transform>(registry));
-//   reflect::JsonResult r = reflect::ReadJson(text, &transform, *type);
+//   reflect::WriteJSON(text, &transform, *reflect::TypeOf<Transform>(registry));
+//   reflect::JSONResult r = reflect::ReadJSON(text, &transform, *type);
 //   if (!r.m_IsOk) { printf("%s at offset %u\n", r.m_Message.c_str(), r.m_Offset); }
 // Format: structs are objects keyed by field name, enums are value-name strings (numbers when no name matches),
 // arrays and vectors are arrays, floats use the shortest round-trip form. Reading ignores unknown keys and keeps
@@ -19,52 +19,52 @@
 
 namespace reflect
 {
-	struct JsonOptions
+	struct JSONOptions
 	{
 		bool m_UsePrettyPrint = false;
 	};
 
-	struct JsonReader
+	struct JSONReader
 	{
 		std::string_view m_Text;
 		size_t m_Position = 0;
 		const char* m_Error = nullptr;
-		JsonOptions m_Options;
+		JSONOptions m_Options;
 		u32 m_Depth = 0; // nesting guard: input can nest std::vector<Self> without bound
 		std::string m_KeyBuffer; // key buffer reused across calls
 	};
 
-	struct JsonResult
+	struct JSONResult
 	{
 		bool m_IsOk = true;
 		u32 m_Offset = 0;
 		std::string m_Message;
 	};
 
-	void WriteJson
+	void WriteJSON
 	(
 		std::string& out,
 		const void* object,
 		const TypeInfo& type,
-		const JsonOptions& options = {}
+		const JSONOptions& options = {}
 	);
 
-	[[nodiscard]] JsonResult ReadJson
+	[[nodiscard]] JSONResult ReadJSON
 	(
 		std::string_view text,
 		void* object,
 		const TypeInfo& type,
-		const JsonOptions& options = {}
+		const JSONOptions& options = {}
 	);
 
-	bool ExpectJsonCharacter(JsonReader& reader, char character);
+	bool ExpectJSONCharacter(JSONReader& reader, char character);
 
 	// skips space; true when the next character is c (not consumed)
-	bool PeekJsonCharacter(JsonReader& reader, char c);
+	bool PeekJSONCharacter(JSONReader& reader, char c);
 
-	bool ReadJsonKey(JsonReader& reader, std::string& key); // "key" ':'
+	bool ReadJSONKey(JSONReader& reader, std::string& key); // "key" ':'
 
-	bool SkipJsonValue(JsonReader& reader);
+	bool SkipJSONValue(JSONReader& reader);
 
-	bool AdvanceToNextJsonMember(JsonReader& reader, bool isFirstMember);
+	bool AdvanceToNextJSONMember(JSONReader& reader, bool isFirstMember);
 } // namespace reflect

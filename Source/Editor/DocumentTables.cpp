@@ -25,9 +25,9 @@ namespace
 	constexpr u64 COALESCE_SOCKET_COLOR = 3ull << 40;
 	constexpr f32 FRAME_PADDING = 28.0f;
 
-	graph::SocketTypeId TypeOf(const ui::SocketRow& row)
+	graph::SocketTypeID TypeOf(const ui::SocketRow& row)
 	{
-		return static_cast<graph::SocketTypeId>(row.m_Type);
+		return static_cast<graph::SocketTypeID>(row.m_Type);
 	}
 } // namespace
 
@@ -213,12 +213,12 @@ namespace editor
 		u32 kind,
 		const std::vector<ui::SocketRow>& outputs,
 		const std::vector<ui::SocketRow>& inputs,
-		const std::vector<graph::SocketTypeId>* outputTypes,
-		const std::vector<graph::SocketTypeId>* inputTypes
+		const std::vector<graph::SocketTypeID>* outputTypes,
+		const std::vector<graph::SocketTypeID>* inputTypes
 	)
 	{
-		std::vector<graph::SocketTypeId> resolvedOutputTypes;
-		std::vector<graph::SocketTypeId> resolvedInputTypes;
+		std::vector<graph::SocketTypeID> resolvedOutputTypes;
+		std::vector<graph::SocketTypeID> resolvedInputTypes;
 
 		for (const ui::SocketRow& s : outputs)
 		{
@@ -363,8 +363,8 @@ namespace editor
 				const bool isAllowed = graph::CanConnectTypes
 				(
 					tables.m_Graph.m_TypeRules,
-					static_cast<graph::SocketTypeId>(from),
-					static_cast<graph::SocketTypeId>(to)
+					static_cast<graph::SocketTypeID>(from),
+					static_cast<graph::SocketTypeID>(to)
 				);
 
 				tables.m_View.m_TypeCompatibility[static_cast<size_t>(from) * typeCount + to] =
@@ -725,7 +725,7 @@ namespace editor
 
 		auto toTypes = [](const std::vector<SocketDeclaration>& declarations)
 		{
-			std::vector<graph::SocketTypeId> ids;
+			std::vector<graph::SocketTypeID> ids;
 
 			for (const SocketDeclaration& declaration : declarations)
 			{
@@ -733,7 +733,7 @@ namespace editor
 				(
 					declaration.m_TypeId != 0xff
 						? declaration.m_TypeId
-						: static_cast<graph::SocketTypeId>(declaration.m_Type)
+						: static_cast<graph::SocketTypeID>(declaration.m_Type)
 				);
 			}
 
@@ -741,8 +741,8 @@ namespace editor
 		};
 
 		const NodeType& nodeType = (*tables.m_Types)[typeIndex];
-		const std::vector<graph::SocketTypeId> outputTypes = toTypes(nodeType.m_Outputs);
-		const std::vector<graph::SocketTypeId> inputTypes = toTypes(nodeType.m_Inputs);
+		const std::vector<graph::SocketTypeID> outputTypes = toTypes(nodeType.m_Outputs);
+		const std::vector<graph::SocketTypeID> inputTypes = toTypes(nodeType.m_Inputs);
 
 		return CreateNode
 		(
