@@ -564,7 +564,8 @@ namespace
 		return true;
 	}
 
-	bool CreateBindlessHeap(VulkanDevice& vk)
+	// Creates the bindless set layout; its flags chain lives in this frame until the create call returns.
+	static bool CreateBindlessHeapLayout(VulkanDevice& vk)
 	{
 		const VkDescriptorBindingFlags flags =
 			VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT |
@@ -609,6 +610,16 @@ namespace
 				vk.m_AllocationCallbacks,
 				&vk.m_HeapLayout
 			) != VK_SUCCESS)
+		{
+			return false;
+		}
+
+		return true;
+	}
+
+	bool CreateBindlessHeap(VulkanDevice& vk)
+	{
+		if (!CreateBindlessHeapLayout(vk))
 		{
 			return false;
 		}
@@ -976,6 +987,44 @@ namespace
 		return (static_cast<u64>(handle.m_Generation) << 32) | handle.m_Index;
 	}
 
+	static VkImageLayout ChooseRestingLayout(const TextureDesc& desc, bool isDepth, bool isSampled)
+	{
+		if (desc.m_IsComputeWritable)
+		{
+			// written by compute and sampled, with no transition between
+			return VK_IMAGE_LAYOUT_GENERAL;
+		}
+
+		if (isSampled)
+		{
+			return VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+		}
+
+		return isDepth ? VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL
+					   : VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+	}
+
+	// The same sampler choice as the SDL GPU backend (Device.cpp), plus clamp-linear for targets SDL leaves without one.
+	static SamplerType ChooseTextureSamplerType(
+		const TextureDesc& desc,
+		bool isDepth,
+		bool isCube,
+		bool hasMips
+	)
+	{
+		if (isDepth || desc.m_IsComputeWritable)
+		{
+			return SamplerType::NEAREST_CLAMP;
+		}
+
+		if (desc.m_Format == TextureFormat::RGBA8 && !isCube)
+		{
+			return hasMips ? SamplerType::LINEAR_REPEAT_MIPS : SamplerType::LINEAR_REPEAT;
+		}
+
+		return hasMips ? SamplerType::LINEAR_CLAMP_MIPS : SamplerType::LINEAR_CLAMP;
+	}
+
 	// Finishes a texture whose image exists: views, sampler kind, resting layout, bindless slot.
 	bool FinishTexture(
 		Device& device,
@@ -996,38 +1045,8 @@ namespace
 			(desc.m_IsSampledOnly ||
 			 (isDepth ? desc.m_IsSampledDepth : desc.m_Format != TextureFormat::RGBA32F));
 
-		if (desc.m_IsComputeWritable)
-		{
-			// written by compute and sampled, with no transition between
-			texture.m_RestingLayout = VK_IMAGE_LAYOUT_GENERAL;
-		}
-		else if (isSampled)
-		{
-			texture.m_RestingLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-		}
-		else
-		{
-			texture.m_RestingLayout = isDepth ? VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL
-											  : VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-		}
-
-		// The same sampler choice as the SDL GPU backend (Device.cpp), plus clamp-linear for targets SDL leaves without one.
-		const bool hasMips = mips > 1;
-
-		if (isDepth || desc.m_IsComputeWritable)
-		{
-			texture.m_SamplerType = SamplerType::NEAREST_CLAMP;
-		}
-		else if (desc.m_Format == TextureFormat::RGBA8 && !isCube)
-		{
-			texture.m_SamplerType =
-				hasMips ? SamplerType::LINEAR_REPEAT_MIPS : SamplerType::LINEAR_REPEAT;
-		}
-		else
-		{
-			texture.m_SamplerType =
-				hasMips ? SamplerType::LINEAR_CLAMP_MIPS : SamplerType::LINEAR_CLAMP;
-		}
+		texture.m_RestingLayout = ChooseRestingLayout(desc, isDepth, isSampled);
+		texture.m_SamplerType = ChooseTextureSamplerType(desc, isDepth, isCube, mips > 1);
 
 		const VkImageViewCreateInfo viewInfo =
 		{
@@ -2039,6 +2058,137 @@ namespace render
 			return true;
 		}
 
+		// Idles the device, then destroys every live pipeline, shader, sampler, texture and buffer through the device.
+		static void DestroyDeviceResources(Device& device, VulkanDevice& vk)
+		{
+			vkDeviceWaitIdle(vk.m_Device);
+			// Idle, or lost: either way nothing the GPU was given is still in use (the Vulkan spec lets a lost device's objects be
+			// destroyed), so what was held back after a failed wait goes now.
+			vk.m_IsDeviceLost = false;
+			RunDeferredDestroys(vk, EVERY_FRAME_FINISHED);
+			SavePipelineCache(vk);
+
+			for (u32 i = 0; i < vk.m_GraphicsPipelines.size(); ++i)
+			{
+				if (vk.m_GraphicsPipelines[i].m_Pipeline != VK_NULL_HANDLE)
+				{
+					DestroyVulkanGraphicsPipeline(device, { .m_Index = i, .m_Generation = 0 });
+				}
+			}
+
+			for (u32 i = 0; i < vk.m_ComputePipelines.size(); ++i)
+			{
+				if (vk.m_ComputePipelines[i].m_Pipeline != VK_NULL_HANDLE)
+				{
+					DestroyVulkanComputePipeline(device, { .m_Index = i, .m_Generation = 0 });
+				}
+			}
+
+			for (u32 i = 0; i < vk.m_Shaders.size(); ++i)
+			{
+				if (vk.m_Shaders[i].m_Module != VK_NULL_HANDLE)
+				{
+					DestroyVulkanShader(device, { .m_Index = i, .m_Generation = 0 });
+				}
+			}
+
+			for (u32 i = 0; i < vk.m_ExplicitSamplers.size(); ++i)
+			{
+				if (vk.m_ExplicitSamplers[i] != VK_NULL_HANDLE)
+				{
+					DestroyVulkanSampler(device, { .m_Index = i, .m_Generation = 0 });
+				}
+			}
+
+			for (u32 i = 0; i < vk.m_Textures.size(); ++i)
+			{
+				if (vk.m_Textures[i].m_Image != VK_NULL_HANDLE)
+				{
+					DestroyVulkanTexture(device, { .m_Index = i, .m_Generation = 0 });
+				}
+			}
+
+			for (u32 i = 0; i < vk.m_Buffers.size(); ++i)
+			{
+				if (vk.m_Buffers[i].m_Buffer != VK_NULL_HANDLE)
+				{
+					DestroyVulkanBuffer(device, { .m_Index = i, .m_Generation = 0 });
+				}
+			}
+
+			RunDeferredDestroys(vk, EVERY_FRAME_FINISHED);
+		}
+
+		// Destroys the remaining device-owned handles, the allocator, queues and the VkDevice, in that order.
+		static void DestroyDeviceHandles(VulkanDevice& vk)
+		{
+			for (VkSampler sampler : vk.m_Samplers)
+			{
+				if (sampler != VK_NULL_HANDLE)
+				{
+					vkDestroySampler(vk.m_Device, sampler, vk.m_AllocationCallbacks);
+				}
+			}
+
+			if (vk.m_TimestampPool != VK_NULL_HANDLE)
+			{
+				vkDestroyQueryPool(vk.m_Device, vk.m_TimestampPool, vk.m_AllocationCallbacks);
+			}
+
+			if (vk.m_PipelineCache != VK_NULL_HANDLE)
+			{
+				vkDestroyPipelineCache(vk.m_Device, vk.m_PipelineCache, vk.m_AllocationCallbacks);
+			}
+
+			if (vk.m_BindlessPipelineLayout != VK_NULL_HANDLE)
+			{
+				vkDestroyPipelineLayout
+				(
+					vk.m_Device,
+					vk.m_BindlessPipelineLayout,
+					vk.m_AllocationCallbacks
+				);
+			}
+
+			core::Destroy(vk.m_CpuAllocator, vk.m_TextureIndices);
+			core::Destroy(vk.m_CpuAllocator, vk.m_BufferIndices);
+
+			if (vk.m_HeapPool != VK_NULL_HANDLE)
+			{
+				vkDestroyDescriptorPool(vk.m_Device, vk.m_HeapPool, vk.m_AllocationCallbacks);
+			}
+
+			if (vk.m_HeapLayout != VK_NULL_HANDLE)
+			{
+				vkDestroyDescriptorSetLayout
+				(
+					vk.m_Device,
+					vk.m_HeapLayout,
+					vk.m_AllocationCallbacks
+				);
+			}
+
+			for (const SetLayoutEntry& entry : vk.m_SetLayouts)
+			{
+				vkDestroyDescriptorSetLayout(vk.m_Device, entry.m_Layout, vk.m_AllocationCallbacks);
+			}
+
+			if (vk.m_CachePool != VK_NULL_HANDLE)
+			{
+				vkDestroyDescriptorPool(vk.m_Device, vk.m_CachePool, vk.m_AllocationCallbacks);
+			}
+
+			for (VulkanFrameSlot& slot : vk.m_FrameSlots)
+			{
+				DestroyFrameSlotObjects(vk, slot);
+			}
+
+			DestroyAllocator(vk);
+			DestroyQueue(vk, vk.m_Graphics);
+			DestroyQueue(vk, vk.m_Compute);
+			vkDestroyDevice(vk.m_Device, vk.m_AllocationCallbacks);
+		}
+
 		void DestroyVulkanDevice(Device& device)
 		{
 			VulkanDevice* vk = device.m_Vulkan;
@@ -2050,153 +2200,8 @@ namespace render
 
 			if (vk->m_Device != VK_NULL_HANDLE)
 			{
-				vkDeviceWaitIdle(vk->m_Device);
-				// Idle, or lost: either way nothing the GPU was given is still in use (the Vulkan spec lets a lost device's objects be
-				// destroyed), so what was held back after a failed wait goes now.
-				vk->m_IsDeviceLost = false;
-				RunDeferredDestroys(*vk, EVERY_FRAME_FINISHED);
-				SavePipelineCache(*vk);
-
-				for (u32 i = 0; i < vk->m_GraphicsPipelines.size(); ++i)
-				{
-					if (vk->m_GraphicsPipelines[i].m_Pipeline != VK_NULL_HANDLE)
-					{
-						DestroyVulkanGraphicsPipeline(device, { .m_Index = i, .m_Generation = 0 });
-					}
-				}
-
-				for (u32 i = 0; i < vk->m_ComputePipelines.size(); ++i)
-				{
-					if (vk->m_ComputePipelines[i].m_Pipeline != VK_NULL_HANDLE)
-					{
-						DestroyVulkanComputePipeline(device, { .m_Index = i, .m_Generation = 0 });
-					}
-				}
-
-				for (u32 i = 0; i < vk->m_Shaders.size(); ++i)
-				{
-					if (vk->m_Shaders[i].m_Module != VK_NULL_HANDLE)
-					{
-						DestroyVulkanShader(device, { .m_Index = i, .m_Generation = 0 });
-					}
-				}
-
-				for (u32 i = 0; i < vk->m_ExplicitSamplers.size(); ++i)
-				{
-					if (vk->m_ExplicitSamplers[i] != VK_NULL_HANDLE)
-					{
-						DestroyVulkanSampler(device, { .m_Index = i, .m_Generation = 0 });
-					}
-				}
-
-				for (u32 i = 0; i < vk->m_Textures.size(); ++i)
-				{
-					if (vk->m_Textures[i].m_Image != VK_NULL_HANDLE)
-					{
-						DestroyVulkanTexture(device, { .m_Index = i, .m_Generation = 0 });
-					}
-				}
-
-				for (u32 i = 0; i < vk->m_Buffers.size(); ++i)
-				{
-					if (vk->m_Buffers[i].m_Buffer != VK_NULL_HANDLE)
-					{
-						DestroyVulkanBuffer(device, { .m_Index = i, .m_Generation = 0 });
-					}
-				}
-
-				RunDeferredDestroys(*vk, EVERY_FRAME_FINISHED);
-
-				for (VkSampler sampler : vk->m_Samplers)
-				{
-					if (sampler != VK_NULL_HANDLE)
-					{
-						vkDestroySampler(vk->m_Device, sampler, vk->m_AllocationCallbacks);
-					}
-				}
-
-				if (vk->m_TimestampPool != VK_NULL_HANDLE)
-				{
-					vkDestroyQueryPool
-					(
-						vk->m_Device,
-						vk->m_TimestampPool,
-						vk->m_AllocationCallbacks
-					);
-				}
-
-				if (vk->m_PipelineCache != VK_NULL_HANDLE)
-				{
-					vkDestroyPipelineCache
-					(
-						vk->m_Device,
-						vk->m_PipelineCache,
-						vk->m_AllocationCallbacks
-					);
-				}
-
-				if (vk->m_BindlessPipelineLayout != VK_NULL_HANDLE)
-				{
-					vkDestroyPipelineLayout
-					(
-						vk->m_Device,
-						vk->m_BindlessPipelineLayout,
-						vk->m_AllocationCallbacks
-					);
-				}
-
-				core::Destroy(vk->m_CpuAllocator, vk->m_TextureIndices);
-				core::Destroy(vk->m_CpuAllocator, vk->m_BufferIndices);
-
-				if (vk->m_HeapPool != VK_NULL_HANDLE)
-				{
-					vkDestroyDescriptorPool
-					(
-						vk->m_Device,
-						vk->m_HeapPool,
-						vk->m_AllocationCallbacks
-					);
-				}
-
-				if (vk->m_HeapLayout != VK_NULL_HANDLE)
-				{
-					vkDestroyDescriptorSetLayout
-					(
-						vk->m_Device,
-						vk->m_HeapLayout,
-						vk->m_AllocationCallbacks
-					);
-				}
-
-				for (const SetLayoutEntry& entry : vk->m_SetLayouts)
-				{
-					vkDestroyDescriptorSetLayout
-					(
-						vk->m_Device,
-						entry.m_Layout,
-						vk->m_AllocationCallbacks
-					);
-				}
-
-				if (vk->m_CachePool != VK_NULL_HANDLE)
-				{
-					vkDestroyDescriptorPool
-					(
-						vk->m_Device,
-						vk->m_CachePool,
-						vk->m_AllocationCallbacks
-					);
-				}
-
-				for (VulkanFrameSlot& slot : vk->m_FrameSlots)
-				{
-					DestroyFrameSlotObjects(*vk, slot);
-				}
-
-				DestroyAllocator(*vk);
-				DestroyQueue(*vk, vk->m_Graphics);
-				DestroyQueue(*vk, vk->m_Compute);
-				vkDestroyDevice(vk->m_Device, vk->m_AllocationCallbacks);
+				DestroyDeviceResources(device, *vk);
+				DestroyDeviceHandles(*vk);
 			}
 
 			if (vk->m_Messenger != VK_NULL_HANDLE && vkDestroyDebugUtilsMessengerEXT != nullptr)
@@ -2243,6 +2248,85 @@ namespace render
 			vk.m_DeferredDestroyFrames.push_back(vk.m_FrameIndex);
 		}
 
+		// Destroys the Vulkan objects one queued item holds (its images and buffers, not its slots or aliasing block).
+		static void DestroyDeferredHandles(VulkanDevice& vk, const DeferredDestroy& item)
+		{
+			if (item.m_Pipeline != VK_NULL_HANDLE)
+			{
+				vkDestroyPipeline(vk.m_Device, item.m_Pipeline, vk.m_AllocationCallbacks);
+			}
+
+			if (item.m_PipelineLayout != VK_NULL_HANDLE)
+			{
+				vkDestroyPipelineLayout
+				(
+					vk.m_Device,
+					item.m_PipelineLayout,
+					vk.m_AllocationCallbacks
+				);
+			}
+
+			if (item.m_Module != VK_NULL_HANDLE)
+			{
+				vkDestroyShaderModule(vk.m_Device, item.m_Module, vk.m_AllocationCallbacks);
+			}
+
+			if (item.m_CachedSet != VK_NULL_HANDLE)
+			{
+				vkFreeDescriptorSets(vk.m_Device, vk.m_CachePool, 1, &item.m_CachedSet);
+			}
+
+			if (item.m_DescriptorPool != VK_NULL_HANDLE)
+			{
+				vkDestroyDescriptorPool
+				(
+					vk.m_Device,
+					item.m_DescriptorPool,
+					vk.m_AllocationCallbacks
+				);
+			}
+
+			if (item.m_Sampler != VK_NULL_HANDLE)
+			{
+				vkDestroySampler(vk.m_Device, item.m_Sampler, vk.m_AllocationCallbacks);
+			}
+
+			for (VkImageView view : item.m_Views)
+			{
+				if (view != VK_NULL_HANDLE)
+				{
+					vkDestroyImageView(vk.m_Device, view, vk.m_AllocationCallbacks);
+				}
+			}
+
+			if (item.m_Image != VK_NULL_HANDLE)
+			{
+				DestroyImage(vk, item.m_Image, item.m_Allocation);
+			}
+			else if (item.m_Buffer != VK_NULL_HANDLE)
+			{
+				DestroyMappedBuffer(vk, item.m_Buffer, item.m_Allocation);
+			}
+		}
+
+		// Frees the aliasing block and bindless slots one queued item holds.
+		static void FreeDeferredSlots(VulkanDevice& vk, const DeferredDestroy& item)
+		{
+			FreeAliasingBlock(vk, item.m_AliasingBlock);
+
+			if (item.m_TextureSlot != INVALID_BINDLESS_INDEX && vk.m_TextureIndices != nullptr)
+			{
+				vk.m_TextureIndices->free({ .offset = item.m_TextureSlot,
+											.metadata = item.m_TextureSlotMetadata });
+			}
+
+			if (item.m_BufferSlot != INVALID_BINDLESS_INDEX && vk.m_BufferIndices != nullptr)
+			{
+				vk.m_BufferIndices->free({ .offset = item.m_BufferSlot,
+										   .metadata = item.m_BufferSlotMetadata });
+			}
+		}
+
 		void RunDeferredDestroys(VulkanDevice& vk, u64 completedFrame)
 		{
 			if (vk.m_IsDeviceLost)
@@ -2258,82 +2342,14 @@ namespace render
 			for (u32 row = 0; row < count; ++row)
 			{
 				const DeferredDestroy& item = vk.m_DeferredDestroys[row];
-
-				if (item.m_Pipeline != VK_NULL_HANDLE)
-				{
-					vkDestroyPipeline(vk.m_Device, item.m_Pipeline, vk.m_AllocationCallbacks);
-				}
-
-				if (item.m_PipelineLayout != VK_NULL_HANDLE)
-				{
-					vkDestroyPipelineLayout
-					(
-						vk.m_Device,
-						item.m_PipelineLayout,
-						vk.m_AllocationCallbacks
-					);
-				}
-
-				if (item.m_Module != VK_NULL_HANDLE)
-				{
-					vkDestroyShaderModule(vk.m_Device, item.m_Module, vk.m_AllocationCallbacks);
-				}
-
-				if (item.m_CachedSet != VK_NULL_HANDLE)
-				{
-					vkFreeDescriptorSets(vk.m_Device, vk.m_CachePool, 1, &item.m_CachedSet);
-				}
-
-				if (item.m_DescriptorPool != VK_NULL_HANDLE)
-				{
-					vkDestroyDescriptorPool
-					(
-						vk.m_Device,
-						item.m_DescriptorPool,
-						vk.m_AllocationCallbacks
-					);
-				}
-
-				if (item.m_Sampler != VK_NULL_HANDLE)
-				{
-					vkDestroySampler(vk.m_Device, item.m_Sampler, vk.m_AllocationCallbacks);
-				}
-
-				for (VkImageView view : item.m_Views)
-				{
-					if (view != VK_NULL_HANDLE)
-					{
-						vkDestroyImageView(vk.m_Device, view, vk.m_AllocationCallbacks);
-					}
-				}
-
-				if (item.m_Image != VK_NULL_HANDLE)
-				{
-					DestroyImage(vk, item.m_Image, item.m_Allocation);
-				}
-				else if (item.m_Buffer != VK_NULL_HANDLE)
-				{
-					DestroyMappedBuffer(vk, item.m_Buffer, item.m_Allocation);
-				}
+				DestroyDeferredHandles(vk, item);
 			}
 
 			// Blocks last: the images placed in them were destroyed above (a block is queued after its images).
 			for (u32 row = 0; row < count; ++row)
 			{
 				const DeferredDestroy& item = vk.m_DeferredDestroys[row];
-				FreeAliasingBlock(vk, item.m_AliasingBlock);
-
-				if (item.m_TextureSlot != INVALID_BINDLESS_INDEX && vk.m_TextureIndices != nullptr)
-				{
-					vk.m_TextureIndices->free({ .offset = item.m_TextureSlot,
-												.metadata = item.m_TextureSlotMetadata });
-				}
-
-				if (item.m_BufferSlot != INVALID_BINDLESS_INDEX && vk.m_BufferIndices != nullptr)
-				{
-					vk.m_BufferIndices->free({ .offset = item.m_BufferSlot,
-											   .metadata = item.m_BufferSlotMetadata });
-				}
+				FreeDeferredSlots(vk, item);
 			}
 
 			vk.m_DeferredDestroys.erase
@@ -2426,6 +2442,41 @@ namespace
 		return true;
 	}
 
+	// Copies each uniform section to the same offset in the grown ring.
+	static void CopyUniformSectionsInPlace(
+		const VulkanDevice& vk,
+		const FrameDataRing& ring,
+		FrameDataRing& grown
+	)
+	{
+		for (const StageBindings& stage : vk.m_Stages)
+		{
+			for (const u32 offset : stage.m_UniformOffsets)
+			{
+				const u8* old = ring.m_Memory + offset;
+				std::memcpy(grown.m_Memory + offset, old, UNIFORM_SECTION_BYTES);
+			}
+		}
+	}
+
+	// Points every stage's uniform slots at their packed offsets and moves the frame-data cursor there.
+	static void ApplyPackedUniformOffsets(
+		VulkanDevice& vk,
+		const u32 (&packedOffsets)[SHADER_STAGE_COUNT][MAX_UNIFORM_SLOTS],
+		u64 cursor
+	)
+	{
+		for (u32 stageIndex = 0; stageIndex < SHADER_STAGE_COUNT; ++stageIndex)
+		{
+			for (u32 slot = 0; slot < MAX_UNIFORM_SLOTS; ++slot)
+			{
+				vk.m_Stages[stageIndex].m_UniformOffsets[slot] = packedOffsets[stageIndex][slot];
+			}
+		}
+
+		vk.m_FrameDataOffset = static_cast<u32>(cursor);
+	}
+
 	bool ReplaceFrameDataRing(VulkanDevice& vk, u32 capacity, bool arePackedSlots)
 	{
 		FrameDataRing grown;
@@ -2480,14 +2531,7 @@ namespace
 		}
 		else
 		{
-			for (const StageBindings& stage : vk.m_Stages)
-			{
-				for (const u32 offset : stage.m_UniformOffsets)
-				{
-					const u8* old = ring.m_Memory + offset;
-					std::memcpy(grown.m_Memory + offset, old, UNIFORM_SECTION_BYTES);
-				}
-			}
+			CopyUniformSectionsInPlace(vk, ring, grown);
 		}
 
 		grown.m_PeakBytesThisFrame = ring.m_PeakBytesThisFrame;
@@ -2503,16 +2547,7 @@ namespace
 
 		if (arePackedSlots)
 		{
-			for (u32 stageIndex = 0; stageIndex < SHADER_STAGE_COUNT; ++stageIndex)
-			{
-				for (u32 slot = 0; slot < MAX_UNIFORM_SLOTS; ++slot)
-				{
-					vk.m_Stages[stageIndex].m_UniformOffsets[slot] =
-						packedOffsets[stageIndex][slot];
-				}
-			}
-
-			vk.m_FrameDataOffset = static_cast<u32>(cursor);
+			ApplyPackedUniformOffsets(vk, packedOffsets, cursor);
 		}
 
 		u32 nextSet = 0;
@@ -2940,11 +2975,29 @@ namespace render
 			shader = VulkanShader{};
 		}
 
-		bool CreateVulkanGraphicsPipeline(
-			Device& device,
-			GraphicsPipelineHandle handle,
-			const GraphicsPipelineDesc& desc
-		)
+		// Owns every create-info the graphics pipeline chains by pointer, so they outlive the create call.
+		struct GraphicsPipelineStates
+		{
+			VkPipelineShaderStageCreateInfo m_Stages[2] = {};
+			VkVertexInputBindingDescription m_Bindings[MAX_VERTEX_SLOTS] = {};
+			VkVertexInputAttributeDescription m_Attributes[MAX_VERTEX_ATTRIBUTES] = {};
+			VkPipelineVertexInputStateCreateInfo m_VertexInput = {};
+			VkPipelineInputAssemblyStateCreateInfo m_InputAssembly = {};
+			VkPipelineViewportStateCreateInfo m_Viewport = {};
+			VkPipelineRasterizationStateCreateInfo m_Rasterization = {};
+			VkPipelineMultisampleStateCreateInfo m_Multisample = {};
+			VkPipelineDepthStencilStateCreateInfo m_DepthStencil = {};
+			VkPipelineColorBlendAttachmentState m_BlendAttachment = {};
+			VkPipelineColorBlendStateCreateInfo m_Blend = {};
+			VkDynamicState m_DynamicStates[2] = {};
+			VkPipelineDynamicStateCreateInfo m_Dynamic = {};
+			VkFormat m_ColorFormat = VK_FORMAT_UNDEFINED;
+			VkPipelineRenderingCreateInfo m_Rendering = {};
+			VkGraphicsPipelineCreateInfo m_Info = {};
+		};
+
+		// Validates the bindless tier and shader modules; logs and returns false when the pipeline cannot be made.
+		static bool ValidateGraphicsPipelineDesc(Device& device, const GraphicsPipelineDesc& desc)
 		{
 			VulkanDevice& vk = *device.m_Vulkan;
 
@@ -2974,119 +3027,135 @@ namespace render
 				return false;
 			}
 
-			VulkanGraphicsPipeline& pipeline = vk.m_GraphicsPipelines[handle.m_Index];
-			pipeline = VulkanGraphicsPipeline{};
-			pipeline.m_IsBindless = desc.m_IsBindless;
+			return true;
+		}
+
+		// Fills the compat set keys and builds the layout; false (row cleared) when the layouts fail.
+		static bool CreateGraphicsPipelineLayout(
+			VulkanDevice& vk,
+			VulkanGraphicsPipeline& pipeline,
+			const GraphicsPipelineDesc& desc
+		)
+		{
+			const VulkanShader& vertex = vk.m_Shaders[desc.m_VertexShader.m_Index];
+			const bool hasFragment = !core::IsNullHandle(desc.m_FragmentShader);
+			const VulkanShader& fragment =
+				vk.m_Shaders[hasFragment ? desc.m_FragmentShader.m_Index : 0];
 
 			if (desc.m_IsBindless)
 			{
 				pipeline.m_Layout = vk.m_BindlessPipelineLayout;
-			}
-			else
-			{
-				pipeline.m_SetKeys[COMPAT_SET_VERTEX_RESOURCES] =
-				{
-					.m_SamplerCount = vertex.m_SamplerCount,
-					.m_StorageBufferCount = vertex.m_StorageBufferCount,
-					.m_Stages = VK_SHADER_STAGE_VERTEX_BIT,
-				};
 
-				pipeline.m_SetKeys[COMPAT_SET_VERTEX_UNIFORMS] =
-				{ .m_UniformCount =
-																	   vertex.m_UniformBufferCount,
-																   .m_Stages =
-																	   VK_SHADER_STAGE_VERTEX_BIT };
-
-				if (hasFragment)
-				{
-					pipeline.m_SetKeys[COMPAT_SET_FRAGMENT_RESOURCES] =
-					{
-						.m_SamplerCount = fragment.m_SamplerCount,
-						.m_StorageBufferCount = fragment.m_StorageBufferCount,
-						.m_Stages = VK_SHADER_STAGE_FRAGMENT_BIT,
-					};
-
-					pipeline.m_SetKeys[COMPAT_SET_FRAGMENT_UNIFORMS] =
-					{
-						.m_UniformCount = fragment.m_UniformBufferCount,
-						.m_Stages = VK_SHADER_STAGE_FRAGMENT_BIT,
-					};
-				}
-
-				pipeline.m_Layout = CreatePipelineSetLayouts
-				(
-					vk,
-					pipeline.m_SetKeys,
-					pipeline.m_SetLayouts,
-					COMPAT_SET_COUNT
-				);
-
-				if (pipeline.m_Layout == VK_NULL_HANDLE)
-				{
-					CORE_LOG_ERROR
-					(
-						"render: pipeline '%s' failed to make its layouts",
-						desc.m_DebugName
-					);
-
-					pipeline = VulkanGraphicsPipeline{};
-
-					return false;
-				}
+				return true;
 			}
 
-			VkPipelineShaderStageCreateInfo stages[2] =
+			pipeline.m_SetKeys[COMPAT_SET_VERTEX_RESOURCES] =
 			{
-				{ .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
-				  .stage = VK_SHADER_STAGE_VERTEX_BIT,
-				  .module = vertex.m_Module,
-				  .pName = vertex.m_EntryPoint },
-				{ .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
-				  .stage = VK_SHADER_STAGE_FRAGMENT_BIT,
-				  .module = fragment.m_Module,
-				  .pName = fragment.m_EntryPoint },
+				.m_SamplerCount = vertex.m_SamplerCount,
+				.m_StorageBufferCount = vertex.m_StorageBufferCount,
+				.m_Stages = VK_SHADER_STAGE_VERTEX_BIT,
 			};
 
-			VkVertexInputBindingDescription bindings[MAX_VERTEX_SLOTS] = {};
+			pipeline.m_SetKeys[COMPAT_SET_VERTEX_UNIFORMS] =
+			{
+				.m_UniformCount = vertex.m_UniformBufferCount,
+				.m_Stages = VK_SHADER_STAGE_VERTEX_BIT,
+			};
 
+			if (hasFragment)
+			{
+				pipeline.m_SetKeys[COMPAT_SET_FRAGMENT_RESOURCES] =
+				{
+					.m_SamplerCount = fragment.m_SamplerCount,
+					.m_StorageBufferCount = fragment.m_StorageBufferCount,
+					.m_Stages = VK_SHADER_STAGE_FRAGMENT_BIT,
+				};
+
+				pipeline.m_SetKeys[COMPAT_SET_FRAGMENT_UNIFORMS] =
+				{
+					.m_UniformCount = fragment.m_UniformBufferCount,
+					.m_Stages = VK_SHADER_STAGE_FRAGMENT_BIT,
+				};
+			}
+
+			pipeline.m_Layout = CreatePipelineSetLayouts
+			(
+				vk,
+				pipeline.m_SetKeys,
+				pipeline.m_SetLayouts,
+				COMPAT_SET_COUNT
+			);
+
+			if (pipeline.m_Layout == VK_NULL_HANDLE)
+			{
+				CORE_LOG_ERROR
+				(
+					"render: pipeline '%s' failed to make its layouts",
+					desc.m_DebugName
+				);
+
+				pipeline = VulkanGraphicsPipeline{};
+
+				return false;
+			}
+
+			return true;
+		}
+
+		// Fills the vertex slot and attribute arrays and the vertex-input state that points at them.
+		static void FillGraphicsVertexInput(
+			GraphicsPipelineStates& states,
+			VulkanGraphicsPipeline& pipeline,
+			const GraphicsPipelineDesc& desc
+		)
+		{
 			for (u32 i = 0; i < desc.m_SlotCount; ++i)
 			{
 				pipeline.m_VertexSlotMask |= 1u << i;
-				bindings[i] =
-				{ .binding = i,
-								.stride = desc.m_Slots[i].m_Stride,
-								.inputRate = desc.m_Slots[i].m_IsPerInstance
-									? VK_VERTEX_INPUT_RATE_INSTANCE
-									: VK_VERTEX_INPUT_RATE_VERTEX };
+				states.m_Bindings[i] =
+				{
+					.binding = i,
+					.stride = desc.m_Slots[i].m_Stride,
+					.inputRate = desc.m_Slots[i].m_IsPerInstance ? VK_VERTEX_INPUT_RATE_INSTANCE
+																 : VK_VERTEX_INPUT_RATE_VERTEX,
+				};
 			}
-
-			VkVertexInputAttributeDescription attributes[MAX_VERTEX_ATTRIBUTES] = {};
 
 			for (u32 i = 0; i < desc.m_AttributeCount; ++i)
 			{
-				attributes[i] =
-				{ .location = desc.m_Attributes[i].m_Location,
-								  .binding = desc.m_Attributes[i].m_Slot,
-								  .format = ToVulkanVertexFormat(desc.m_Attributes[i].m_Format),
-								  .offset = desc.m_Attributes[i].m_Offset };
+				states.m_Attributes[i] =
+				{
+					.location = desc.m_Attributes[i].m_Location,
+					.binding = desc.m_Attributes[i].m_Slot,
+					.format = ToVulkanVertexFormat(desc.m_Attributes[i].m_Format),
+					.offset = desc.m_Attributes[i].m_Offset,
+				};
 			}
 
-			const VkPipelineVertexInputStateCreateInfo vertexInput =
+			states.m_VertexInput =
 			{
 				.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO,
 				.vertexBindingDescriptionCount = desc.m_SlotCount,
-				.pVertexBindingDescriptions = bindings,
+				.pVertexBindingDescriptions = states.m_Bindings,
 				.vertexAttributeDescriptionCount = desc.m_AttributeCount,
-				.pVertexAttributeDescriptions = attributes,
+				.pVertexAttributeDescriptions = states.m_Attributes,
 			};
+		}
 
-			const VkPipelineInputAssemblyStateCreateInfo inputAssembly =
+		// Fills the fixed-function states: input assembly, viewport, raster, multisample, depth, blend, dynamic.
+		static void FillGraphicsFixedFunction(
+			GraphicsPipelineStates& states,
+			const GraphicsPipelineDesc& desc,
+			bool isDepthOnly
+		)
+		{
+			states.m_InputAssembly =
 			{
 				.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO,
 				.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST,
 			};
 
-			const VkPipelineViewportStateCreateInfo viewport =
+			states.m_Viewport =
 			{
 				.sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO,
 				.viewportCount = 1,
@@ -3094,7 +3163,7 @@ namespace render
 			};
 
 			// SDL GPU's Vulkan driver: depth clip on (no clamp), the front face as given; the viewport is flipped at bind time.
-			const VkPipelineRasterizationStateCreateInfo rasterization =
+			states.m_Rasterization =
 			{
 				.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO,
 				.polygonMode = VK_POLYGON_MODE_FILL,
@@ -3106,13 +3175,13 @@ namespace render
 				.lineWidth = 1.0f,
 			};
 
-			const VkPipelineMultisampleStateCreateInfo multisample =
+			states.m_Multisample =
 			{
 				.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO,
 				.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT,
 			};
 
-			const VkPipelineDepthStencilStateCreateInfo depthStencil =
+			states.m_DepthStencil =
 			{
 				.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO,
 				.depthTestEnable = desc.m_IsDepthTestEnabled ? VK_TRUE : VK_FALSE,
@@ -3121,7 +3190,7 @@ namespace render
 			};
 
 			// Straight alpha blending, the same factors as the SDL GPU backend (Device.cpp).
-			const VkPipelineColorBlendAttachmentState blendAttachment =
+			states.m_BlendAttachment =
 			{
 				.blendEnable = desc.m_IsBlendEnabled ? VK_TRUE : VK_FALSE,
 				.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA,
@@ -3131,60 +3200,117 @@ namespace render
 				.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA,
 				.alphaBlendOp = VK_BLEND_OP_ADD,
 				.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT |
-					VK_COLOR_COMPONENT_B_BIT |
-				VK_COLOR_COMPONENT_A_BIT,
+					VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT,
 			};
 
-			const VkPipelineColorBlendStateCreateInfo blend =
+			states.m_Blend =
 			{
 				.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO,
 				.attachmentCount = isDepthOnly ? 0u : 1u,
-				.pAttachments = &blendAttachment,
+				.pAttachments = &states.m_BlendAttachment,
 			};
 
-			const VkDynamicState dynamicStates[2] =
-			{ VK_DYNAMIC_STATE_VIEWPORT,
-													  VK_DYNAMIC_STATE_SCISSOR };
-
-			const VkPipelineDynamicStateCreateInfo dynamic =
+			states.m_DynamicStates[0] = VK_DYNAMIC_STATE_VIEWPORT;
+			states.m_DynamicStates[1] = VK_DYNAMIC_STATE_SCISSOR;
+			states.m_Dynamic =
 			{
 				.sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO,
 				.dynamicStateCount = 2,
-				.pDynamicStates = dynamicStates,
+				.pDynamicStates = states.m_DynamicStates,
+			};
+		}
+
+		// Builds every create-info into states; states must stay alive until vkCreateGraphicsPipelines returns.
+		static void FillGraphicsPipelineStates(
+			GraphicsPipelineStates& states,
+			VulkanDevice& vk,
+			VulkanGraphicsPipeline& pipeline,
+			const GraphicsPipelineDesc& desc
+		)
+		{
+			const VulkanShader& vertex = vk.m_Shaders[desc.m_VertexShader.m_Index];
+			const bool isDepthOnly = desc.m_ColorFormat == TextureFormat::NONE;
+			const bool hasFragment = !core::IsNullHandle(desc.m_FragmentShader);
+			const VulkanShader& fragment =
+				vk.m_Shaders[hasFragment ? desc.m_FragmentShader.m_Index : 0];
+
+			states.m_Stages[0] =
+			{
+				.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
+				.stage = VK_SHADER_STAGE_VERTEX_BIT,
+				.module = vertex.m_Module,
+				.pName = vertex.m_EntryPoint,
 			};
 
-			const VkFormat colorFormat = ToVulkanFormat(desc.m_ColorFormat);
-			const VkPipelineRenderingCreateInfo rendering =
+			states.m_Stages[1] =
+			{
+				.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
+				.stage = VK_SHADER_STAGE_FRAGMENT_BIT,
+				.module = fragment.m_Module,
+				.pName = fragment.m_EntryPoint,
+			};
+
+			FillGraphicsVertexInput(states, pipeline, desc);
+			FillGraphicsFixedFunction(states, desc, isDepthOnly);
+
+			states.m_ColorFormat = ToVulkanFormat(desc.m_ColorFormat);
+			states.m_Rendering =
 			{
 				.sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO,
 				.colorAttachmentCount = isDepthOnly ? 0u : 1u,
-				.pColorAttachmentFormats = &colorFormat,
+				.pColorAttachmentFormats = &states.m_ColorFormat,
 				.depthAttachmentFormat = ToVulkanFormat(desc.m_DepthFormat),
 			};
 
-			const VkGraphicsPipelineCreateInfo info =
+			states.m_Info =
 			{
 				.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO,
-				.pNext = &rendering,
+				.pNext = &states.m_Rendering,
 				.stageCount = hasFragment ? 2u : 1u,
-				.pStages = stages,
-				.pVertexInputState = &vertexInput,
-				.pInputAssemblyState = &inputAssembly,
-				.pViewportState = &viewport,
-				.pRasterizationState = &rasterization,
-				.pMultisampleState = &multisample,
-				.pDepthStencilState = &depthStencil,
-				.pColorBlendState = &blend,
-				.pDynamicState = &dynamic,
+				.pStages = states.m_Stages,
+				.pVertexInputState = &states.m_VertexInput,
+				.pInputAssemblyState = &states.m_InputAssembly,
+				.pViewportState = &states.m_Viewport,
+				.pRasterizationState = &states.m_Rasterization,
+				.pMultisampleState = &states.m_Multisample,
+				.pDepthStencilState = &states.m_DepthStencil,
+				.pColorBlendState = &states.m_Blend,
+				.pDynamicState = &states.m_Dynamic,
 				.layout = pipeline.m_Layout,
 			};
+		}
+
+		bool CreateVulkanGraphicsPipeline(
+			Device& device,
+			GraphicsPipelineHandle handle,
+			const GraphicsPipelineDesc& desc
+		)
+		{
+			VulkanDevice& vk = *device.m_Vulkan;
+
+			if (!ValidateGraphicsPipelineDesc(device, desc))
+			{
+				return false;
+			}
+
+			VulkanGraphicsPipeline& pipeline = vk.m_GraphicsPipelines[handle.m_Index];
+			pipeline = VulkanGraphicsPipeline{};
+			pipeline.m_IsBindless = desc.m_IsBindless;
+
+			if (!CreateGraphicsPipelineLayout(vk, pipeline, desc))
+			{
+				return false;
+			}
+
+			GraphicsPipelineStates states;
+			FillGraphicsPipelineStates(states, vk, pipeline, desc);
 
 			const VkResult result = vkCreateGraphicsPipelines
 			(
 				vk.m_Device,
 				vk.m_PipelineCache,
 				1,
-				&info,
+				&states.m_Info,
 				vk.m_AllocationCallbacks,
 				&pipeline.m_Pipeline
 			);
@@ -3232,26 +3358,13 @@ namespace render
 			}
 		}
 
-		bool CreateVulkanComputePipeline(
-			Device& device,
-			ComputePipelineHandle handle,
+		// Resets the row and builds the compute set layouts and pipeline layout; false (row cleared) on failure.
+		static bool CreateComputePipelineLayout(
+			VulkanDevice& vk,
+			VulkanComputePipeline& pipeline,
 			const ComputePipelineDesc& desc
 		)
 		{
-			VulkanDevice& vk = *device.m_Vulkan;
-
-			if (desc.m_Spirv == nullptr || desc.m_SpirvSize == 0)
-			{
-				CORE_LOG_ERROR
-				(
-					"render: compute pipeline '%s' has no SPIR-V blob",
-					desc.m_DebugName
-				);
-
-				return false;
-			}
-
-			VulkanComputePipeline& pipeline = vk.m_ComputePipelines[handle.m_Index];
 			pipeline = VulkanComputePipeline{};
 			pipeline.m_SetKeys[COMPUTE_SET_READ_ONLY] =
 			{ .m_SamplerCount = desc.m_SamplerCount,
@@ -3289,6 +3402,35 @@ namespace render
 
 				pipeline = VulkanComputePipeline{};
 
+				return false;
+			}
+
+			return true;
+		}
+
+		bool CreateVulkanComputePipeline(
+			Device& device,
+			ComputePipelineHandle handle,
+			const ComputePipelineDesc& desc
+		)
+		{
+			VulkanDevice& vk = *device.m_Vulkan;
+
+			if (desc.m_Spirv == nullptr || desc.m_SpirvSize == 0)
+			{
+				CORE_LOG_ERROR
+				(
+					"render: compute pipeline '%s' has no SPIR-V blob",
+					desc.m_DebugName
+				);
+
+				return false;
+			}
+
+			VulkanComputePipeline& pipeline = vk.m_ComputePipelines[handle.m_Index];
+
+			if (!CreateComputePipelineLayout(vk, pipeline, desc))
+			{
 				return false;
 			}
 

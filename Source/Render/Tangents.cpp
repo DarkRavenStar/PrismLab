@@ -111,46 +111,17 @@ namespace
 		out[2] = tangent[2];
 		out[3] = sign;
 	}
-} // namespace
 
-namespace render
-{
-	bool GenerateTangents(ModelPrimitive& primitive, u32 uvSet)
+	// One vertex (and second UV pair, when `hasSecondUv`) per index slot of `primitive`.
+	void UnindexCorners(
+		const ModelPrimitive& primitive,
+		bool hasSecondUv,
+		std::vector<Vertex>& cornerVertices,
+		std::vector<f32>& cornerSecondUv
+	)
 	{
-		MeshGeometry& mesh = primitive.m_Mesh;
+		const render::MeshGeometry& mesh = primitive.m_Mesh;
 		const size_t cornerCount = mesh.m_Indices.size();
-
-		if (cornerCount < 3 || mesh.m_Vertices.empty() || uvSet > 1 ||
-			(uvSet == 1 && primitive.m_SecondUv.size() != mesh.m_Vertices.size() * 2))
-		{
-			return false;
-		}
-
-		TangentJob job;
-		job.m_Primitive = &primitive;
-		job.m_UvSet = uvSet;
-		job.m_CornerTangents.assign(cornerCount * TANGENT_COMPONENTS, 0.0f);
-		SMikkTSpaceInterface callbacks = {};
-		callbacks.m_getNumFaces = GetFaceCount;
-		callbacks.m_getNumVerticesOfFace = GetVerticesOfFace;
-		callbacks.m_getPosition = GetPosition;
-		callbacks.m_getNormal = GetNormal;
-		callbacks.m_getTexCoord = GetTexCoord;
-		callbacks.m_setTSpaceBasic = SetTangent;
-		SMikkTSpaceContext context = {};
-		context.m_pInterface = &callbacks;
-		context.m_pUserData = &job;
-
-		if (genTangSpaceDefault(&context) == 0)
-		{
-			return false;
-		}
-
-		// Unindex: one entry per corner for every stream, then let meshoptimizer merge the corners that are identical in all of
-		// them (same vertex, same tangent frame). Corners of one vertex with different frames stay apart: that is the seam split.
-		std::vector<Vertex> cornerVertices(cornerCount);
-		std::vector<f32> cornerSecondUv;
-		const bool hasSecondUv = primitive.m_SecondUv.size() == mesh.m_Vertices.size() * 2;
 
 		if (hasSecondUv)
 		{
@@ -172,6 +143,21 @@ namespace render
 				);
 			}
 		}
+	}
+
+	// Merge the corners of `primitive` that are identical in every stream (see below) and replace its vertices, indices,
+	// tangents and second UV set by the welded ones. `cornerTangents` holds four floats per index slot.
+	void WeldCorners(ModelPrimitive& primitive, const std::vector<f32>& cornerTangents)
+	{
+		render::MeshGeometry& mesh = primitive.m_Mesh;
+		const size_t cornerCount = mesh.m_Indices.size();
+
+		// Unindex: one entry per corner for every stream, then let meshoptimizer merge the corners that are identical in all of
+		// them (same vertex, same tangent frame). Corners of one vertex with different frames stay apart: that is the seam split.
+		std::vector<Vertex> cornerVertices(cornerCount);
+		std::vector<f32> cornerSecondUv;
+		const bool hasSecondUv = primitive.m_SecondUv.size() == mesh.m_Vertices.size() * 2;
+		UnindexCorners(primitive, hasSecondUv, cornerVertices, cornerSecondUv);
 
 		meshopt_Stream streams[3] =
 		{
@@ -180,7 +166,7 @@ namespace render
 				.size = sizeof(Vertex),
 				.stride = sizeof(Vertex),
 			},
-			{ .data = job.m_CornerTangents.data(),
+			{ .data = cornerTangents.data(),
 			  .size = TANGENT_COMPONENTS * sizeof(f32),
 			  .stride = TANGENT_COMPONENTS * sizeof(f32) },
 			{
@@ -217,7 +203,7 @@ namespace render
 		meshopt_remapVertexBuffer
 		(
 			newTangents.data(),
-			job.m_CornerTangents.data(),
+			cornerTangents.data(),
 			cornerCount,
 			TANGENT_COMPONENTS * sizeof(f32),
 			remap.data()
@@ -245,6 +231,43 @@ namespace render
 		// Levels of detail (if any) index the old vertices: they are rebuilt by the optimisation step that follows an import.
 		primitive.m_Lods.clear();
 		primitive.m_LodIndices.clear();
+	}
+} // namespace
+
+namespace render
+{
+	bool GenerateTangents(ModelPrimitive& primitive, u32 uvSet)
+	{
+		MeshGeometry& mesh = primitive.m_Mesh;
+		const size_t cornerCount = mesh.m_Indices.size();
+
+		if (cornerCount < 3 || mesh.m_Vertices.empty() || uvSet > 1 ||
+			(uvSet == 1 && primitive.m_SecondUv.size() != mesh.m_Vertices.size() * 2))
+		{
+			return false;
+		}
+
+		TangentJob job;
+		job.m_Primitive = &primitive;
+		job.m_UvSet = uvSet;
+		job.m_CornerTangents.assign(cornerCount * TANGENT_COMPONENTS, 0.0f);
+		SMikkTSpaceInterface callbacks = {};
+		callbacks.m_getNumFaces = GetFaceCount;
+		callbacks.m_getNumVerticesOfFace = GetVerticesOfFace;
+		callbacks.m_getPosition = GetPosition;
+		callbacks.m_getNormal = GetNormal;
+		callbacks.m_getTexCoord = GetTexCoord;
+		callbacks.m_setTSpaceBasic = SetTangent;
+		SMikkTSpaceContext context = {};
+		context.m_pInterface = &callbacks;
+		context.m_pUserData = &job;
+
+		if (genTangSpaceDefault(&context) == 0)
+		{
+			return false;
+		}
+
+		WeldCorners(primitive, job.m_CornerTangents);
 
 		return true;
 	}

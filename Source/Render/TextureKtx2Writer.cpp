@@ -42,6 +42,34 @@ namespace
 			bytes[offset + i] = static_cast<u8>(value >> (8 * i));
 		}
 	}
+
+	// The key/value pairs as KTX key/value data (malloc'd, the caller frees); empty when there are none.
+	bool SerializeKeyValues(
+		const std::vector<render::Ktx2KeyValue>& keyValues,
+		unsigned int& keyValueBytes,
+		unsigned char*& keyValueData
+	)
+	{
+		ktxHashList list;
+		ktxHashList_Construct(&list);
+		bool ok = true;
+
+		for (const render::Ktx2KeyValue& pair : keyValues)
+		{
+			ok = ok &&
+				ktxHashList_AddKVPair(&list, pair.m_Key, pair.m_ValueSize, pair.m_Value) ==
+					KTX_SUCCESS;
+		}
+
+		if (ok && !keyValues.empty())
+		{
+			ok = ktxHashList_Serialize(&list, &keyValueBytes, &keyValueData) == KTX_SUCCESS;
+		}
+
+		ktxHashList_Destruct(&list);
+
+		return ok;
+	}
 } // namespace
 
 namespace render
@@ -73,26 +101,9 @@ namespace render
 		// the first word is the total size, itself included
 		const u32 descriptorBytes = descriptor[0];
 
-		ktxHashList list;
-		ktxHashList_Construct(&list);
-		bool ok = true;
-
-		for (const Ktx2KeyValue& pair : keyValues)
-		{
-			ok = ok &&
-				ktxHashList_AddKVPair(&list, pair.m_Key, pair.m_ValueSize, pair.m_Value) ==
-					KTX_SUCCESS;
-		}
-
 		unsigned int keyValueBytes = 0;
 		unsigned char* keyValueData = nullptr;
-
-		if (ok && !keyValues.empty())
-		{
-			ok = ktxHashList_Serialize(&list, &keyValueBytes, &keyValueData) == KTX_SUCCESS;
-		}
-
-		ktxHashList_Destruct(&list);
+		const bool ok = SerializeKeyValues(keyValues, keyValueBytes, keyValueData);
 
 		if (!ok)
 		{

@@ -373,112 +373,81 @@ namespace render
 			: 0;
 	}
 
-	bool CreateDevice(Device& device, const DeviceDesc& desc)
+	static void ResetDeviceKeepingVideo(Device& device, u32 requestedSlots)
 	{
+		const bool ownsVideo = device.m_OwnsVideoSubsystem;
 		device = Device{};
-		// The environment wins over the description, so a whole test run can be switched (as PRISMLAB_PLANNED_BARRIERS).
-		const char* frameSlots = SDL_getenv(FRAME_SLOTS_ENVIRONMENT);
-		const u32 requestedSlots = frameSlots != nullptr
-			? static_cast<u32>(SDL_strtoul(frameSlots, nullptr, 10))
-			: desc.m_FrameSlotCount;
+		device.m_OwnsVideoSubsystem = ownsVideo;
 		device.m_FrameSlotCount = ClampFrameSlotCount(requestedSlots);
+	}
 
-		// Vulkan needs the video subsystem for its loader even when no window is ever created.
-		if (!SDL_InitSubSystem(SDL_INIT_VIDEO))
+	// Tries the native Vulkan backend; on success the device is fully set up (pools, barrier mode), on failure the caller
+	// resets it. fallbackReason says why it failed.
+	static bool CreateNativeVulkanDevice(
+		Device& device,
+		const DeviceDesc& desc,
+		[[maybe_unused]] u32 requestedSlots,
+		char* fallbackReason,
+		u32 reasonSize
+	)
+	{
+		bool created = vulkan::CreateVulkanDevice(device, desc, fallbackReason, reasonSize);
+#ifdef __OHOS__
+		if (!created)
 		{
-			CORE_LOG_ERROR("render: SDL video init failed: %s", SDL_GetError());
+			ResetDeviceKeepingVideo(device, requestedSlots);
+			char systemReason[sizeof device.m_Capabilities.m_FallbackReason];
+			SDL_strlcpy(systemReason, fallbackReason, sizeof systemReason);
+			vulkan::SetDirectDriver("libvk_swiftshader.so");
+			created = vulkan::CreateVulkanDevice(device, desc, fallbackReason, reasonSize);
 
+			if (created)
+			{
+				CORE_LOG_INFO("render: using packaged SwiftShader Vulkan driver");
+			}
+			else
+			{
+				CORE_LOG_INFO
+				(
+					"render: packaged SwiftShader driver unavailable (%s); system Vulkan failed (%s)",
+					fallbackReason,
+					systemReason
+				);
+
+				vulkan::SetDirectDriver(nullptr);
+			}
+		}
+#endif
+		if (!created)
+		{
 			return false;
 		}
 
-		device.m_OwnsVideoSubsystem = true;
-		// Backend: "vulkan" = native Vulkan only; no name = native Vulkan when the probe passes, else SDL GPU. An adopted SDL GPU
-		// device decides alone: the name is not read.
-		const bool adoptsExternal = desc.m_ExternalSdlGpuDevice != nullptr;
-		const char* backend = adoptsExternal ? nullptr : desc.m_Backend;
-		const bool isNamed = backend != nullptr && backend[0] != 0;
-		char fallbackReason[sizeof device.m_Capabilities.m_FallbackReason] = {};
+		device.m_Backend = DeviceBackend::VULKAN;
+		CreatePools(device, desc.m_Allocator);
+		const char* plannedBarriers = SDL_getenv(PLANNED_BARRIERS_ENVIRONMENT);
+		device.m_ShouldUsePlannedBarriers = desc.m_ShouldUsePlannedBarriers &&
+			!(plannedBarriers != nullptr && std::strcmp(plannedBarriers, "0") == 0);
 
-		if (!adoptsExternal && (!isNamed || std::strcmp(backend, "vulkan") == 0))
-		{
-			bool created =
-				vulkan::CreateVulkanDevice(device, desc, fallbackReason, sizeof fallbackReason);
-#ifdef __OHOS__
-			if (!created)
-			{
-				const bool ownsVideo = device.m_OwnsVideoSubsystem;
-				device = Device{};
-				device.m_OwnsVideoSubsystem = ownsVideo;
-				device.m_FrameSlotCount = ClampFrameSlotCount(requestedSlots);
-				char systemReason[sizeof fallbackReason];
-				SDL_strlcpy(systemReason, fallbackReason, sizeof systemReason);
-				vulkan::SetDirectDriver("libvk_swiftshader.so");
-				created =
-					vulkan::CreateVulkanDevice(device, desc, fallbackReason, sizeof fallbackReason);
+		CORE_LOG_INFO
+		(
+			"render: native Vulkan on %s (api %u.%u, tiers 0x%x of 0x%x)",
+			device.m_Capabilities.m_DeviceName,
+			VK_API_VERSION_MAJOR(device.m_Capabilities.m_ApiVersion),
+			VK_API_VERSION_MINOR(device.m_Capabilities.m_ApiVersion),
+			device.m_Capabilities.m_Tiers,
+			device.m_Capabilities.m_ProbedTiers
+		);
 
-				if (created)
-				{
-					CORE_LOG_INFO("render: using packaged SwiftShader Vulkan driver");
-				}
-				else
-				{
-					CORE_LOG_INFO
-					(
-						"render: packaged SwiftShader driver unavailable (%s); system Vulkan failed (%s)",
-						fallbackReason,
-						systemReason
-					);
+		CORE_LOG_INFO("render: %u frame slot(s)", device.m_FrameSlotCount);
 
-					vulkan::SetDirectDriver(nullptr);
-				}
-			}
-#endif
-			if (created)
-			{
-				device.m_Backend = DeviceBackend::VULKAN;
-				CreatePools(device, desc.m_Allocator);
-				const char* plannedBarriers = SDL_getenv(PLANNED_BARRIERS_ENVIRONMENT);
-				device.m_ShouldUsePlannedBarriers = desc.m_ShouldUsePlannedBarriers &&
-					!(plannedBarriers != nullptr && std::strcmp(plannedBarriers, "0") == 0);
+		return true;
+	}
 
-				CORE_LOG_INFO
-				(
-					"render: native Vulkan on %s (api %u.%u, tiers 0x%x of 0x%x)",
-					device.m_Capabilities.m_DeviceName,
-					VK_API_VERSION_MAJOR(device.m_Capabilities.m_ApiVersion),
-					VK_API_VERSION_MINOR(device.m_Capabilities.m_ApiVersion),
-					device.m_Capabilities.m_Tiers,
-					device.m_Capabilities.m_ProbedTiers
-				);
-
-				CORE_LOG_INFO("render: %u frame slot(s)", device.m_FrameSlotCount);
-
-				return true;
-			}
-
-			const bool ownsVideo = device.m_OwnsVideoSubsystem;
-			device = Device{};
-			device.m_OwnsVideoSubsystem = ownsVideo;
-			device.m_FrameSlotCount = ClampFrameSlotCount(requestedSlots);
-
-			if (isNamed)
-			{
-				CORE_LOG_ERROR("render: native Vulkan unavailable: %s", fallbackReason);
-
-				if (ownsVideo)
-				{
-					SDL_QuitSubSystem(SDL_INIT_VIDEO);
-				}
-
-				device = Device{};
-
-				return false;
-			}
-
-			CORE_LOG_INFO("render: native Vulkan not used (%s); SDL GPU instead", fallbackReason);
-		}
-
-		const char* sdlDriver = nullptr; // "sdlgpu" (or the fallback): SDL's choice
+	// Maps a backend name to the SDL GPU driver name (nullptr = SDL's choice); false for an unknown name.
+	static bool ResolveSdlDriver(const char* backend, bool isNamed, const char*& sdlDriver)
+	{
+		sdlDriver = nullptr; // "sdlgpu" (or the fallback): SDL's choice
 
 		if (isNamed && std::strcmp(backend, "direct3d12") == 0)
 		{
@@ -496,31 +465,16 @@ namespace render
 				backend
 			);
 
-			if (device.m_OwnsVideoSubsystem)
-			{
-				SDL_QuitSubSystem(SDL_INIT_VIDEO);
-			}
-
-			device = Device{};
-
 			return false;
 		}
 
-		std::memcpy(device.m_Capabilities.m_FallbackReason, fallbackReason, sizeof fallbackReason);
-		device.m_Backend = DeviceBackend::SDL_GPU;
+		return true;
+	}
 
-		if (device.m_FrameSlotCount > DEFAULT_FRAME_SLOT_COUNT)
-		{
-			CORE_LOG_INFO
-			(
-				"render: SDL GPU keeps one frame slot (requested %u)",
-				device.m_FrameSlotCount
-			);
-		}
-
-		device.m_FrameSlotCount = DEFAULT_FRAME_SLOT_COUNT;
-
-		if (adoptsExternal)
+	// Creates (or adopts) the SDL GPU device and reads its driver and shader formats; false when there is none.
+	static bool OpenSdlNativeDevice(Device& device, const DeviceDesc& desc, const char* sdlDriver)
+	{
+		if (desc.m_ExternalSdlGpuDevice != nullptr)
 		{
 			device.m_Native = desc.m_ExternalSdlGpuDevice;
 			device.m_OwnsNativeDevice = false;
@@ -565,31 +519,12 @@ namespace render
 		device.m_Capabilities.m_SupportsSpirv = (formats & SDL_GPU_SHADERFORMAT_SPIRV) != 0;
 		device.m_Capabilities.m_SupportsDxil = (formats & SDL_GPU_SHADERFORMAT_DXIL) != 0;
 
-		if (!device.m_Capabilities.m_SupportsSpirv && !device.m_Capabilities.m_SupportsDxil)
-		{
-			// Only an adopted device can get here (a created one was asked for these formats): the shader blobs need one.
-			CORE_LOG_ERROR
-			(
-				"render: the adopted GPU device on %s takes neither SPIR-V nor DXIL",
-				device.m_Capabilities.m_Driver
-			);
+		return true;
+	}
 
-			if (device.m_OwnsNativeDevice)
-			{
-				SDL_DestroyGPUDevice(device.m_Native);
-			}
-
-			const bool ownsVideo = device.m_OwnsVideoSubsystem;
-			device = Device{}; // nothing was made on it yet (no pools, no ring)
-
-			if (ownsVideo)
-			{
-				SDL_QuitSubSystem(SDL_INIT_VIDEO);
-			}
-
-			return false;
-		}
-
+	// Probes the texture formats the SDL GPU device can use (ChooseTextureFormat reads only these flags).
+	static void ProbeSdlTextureFormats(Device& device)
+	{
 		constexpr SDL_GPUTextureUsageFlags COLOR_USAGE =
 			SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
 		device.m_Capabilities.m_SupportsRgba8Color = SDL_GPUTextureSupportsFormat
@@ -624,7 +559,7 @@ namespace render
 			COLOR_USAGE
 		);
 
-		// Compressed texture formats (sampled 2D). This is the whole probe: ChooseTextureFormat reads only these flags.
+		// Compressed texture formats (sampled 2D).
 		const auto supportsSampled = [&](SDL_GPUTextureFormat format)
 		{
 			return SDL_GPUTextureSupportsFormat
@@ -645,7 +580,12 @@ namespace render
 		device.m_Capabilities.m_SupportsAstc4x4 =
 			supportsSampled(SDL_GPU_TEXTUREFORMAT_ASTC_4x4_UNORM) &&
 			supportsSampled(SDL_GPU_TEXTUREFORMAT_ASTC_4x4_UNORM_SRGB);
+	}
 
+	// Probes the formats, makes the pools and the upload ring, and logs the result; false when the ring fails.
+	static bool FinishSdlDeviceCreation(Device& device, const DeviceDesc& desc)
+	{
+		ProbeSdlTextureFormats(device);
 		CreatePools(device, desc.m_Allocator);
 		const SDL_GPUTransferBufferCreateInfo ringInfo =
 		{ .usage =
@@ -680,6 +620,143 @@ namespace render
 		CORE_LOG_INFO("render: %u frame slot(s)", device.m_FrameSlotCount);
 
 		return true;
+	}
+
+	// An adopted device may take neither shader format: the shader blobs need one. Tears the device down and returns true then.
+	static bool RejectUnusableAdoptedDevice(Device& device)
+	{
+		if (device.m_Capabilities.m_SupportsSpirv || device.m_Capabilities.m_SupportsDxil)
+		{
+			return false;
+		}
+
+		// Only an adopted device can get here (a created one was asked for these formats): the shader blobs need one.
+		CORE_LOG_ERROR
+		(
+			"render: the adopted GPU device on %s takes neither SPIR-V nor DXIL",
+			device.m_Capabilities.m_Driver
+		);
+
+		if (device.m_OwnsNativeDevice)
+		{
+			SDL_DestroyGPUDevice(device.m_Native);
+		}
+
+		const bool ownsVideo = device.m_OwnsVideoSubsystem;
+		device = Device{}; // nothing was made on it yet (no pools, no ring)
+
+		if (ownsVideo)
+		{
+			SDL_QuitSubSystem(SDL_INIT_VIDEO);
+		}
+
+		return true;
+	}
+	// SDL GPU has one frame slot: a larger request is logged and cut.
+	static void LimitToOneFrameSlot(Device& device)
+	{
+		if (device.m_FrameSlotCount > DEFAULT_FRAME_SLOT_COUNT)
+		{
+			CORE_LOG_INFO
+			(
+				"render: SDL GPU keeps one frame slot (requested %u)",
+				device.m_FrameSlotCount
+			);
+		}
+
+		device.m_FrameSlotCount = DEFAULT_FRAME_SLOT_COUNT;
+	}
+
+	bool CreateDevice(Device& device, const DeviceDesc& desc)
+	{
+		device = Device{};
+		// The environment wins over the description, so a whole test run can be switched (as PRISMLAB_PLANNED_BARRIERS).
+		const char* frameSlots = SDL_getenv(FRAME_SLOTS_ENVIRONMENT);
+		const u32 requestedSlots = frameSlots != nullptr
+			? static_cast<u32>(SDL_strtoul(frameSlots, nullptr, 10))
+			: desc.m_FrameSlotCount;
+		device.m_FrameSlotCount = ClampFrameSlotCount(requestedSlots);
+
+		// Vulkan needs the video subsystem for its loader even when no window is ever created.
+		if (!SDL_InitSubSystem(SDL_INIT_VIDEO))
+		{
+			CORE_LOG_ERROR("render: SDL video init failed: %s", SDL_GetError());
+
+			return false;
+		}
+
+		device.m_OwnsVideoSubsystem = true;
+		// Backend: "vulkan" = native Vulkan only; no name = native Vulkan when the probe passes, else SDL GPU. An adopted SDL GPU
+		// device decides alone: the name is not read.
+		const bool adoptsExternal = desc.m_ExternalSdlGpuDevice != nullptr;
+		const char* backend = adoptsExternal ? nullptr : desc.m_Backend;
+		const bool isNamed = backend != nullptr && backend[0] != 0;
+		char fallbackReason[sizeof device.m_Capabilities.m_FallbackReason] = {};
+
+		if (!adoptsExternal && (!isNamed || std::strcmp(backend, "vulkan") == 0))
+		{
+			if (CreateNativeVulkanDevice
+				(
+					device,
+					desc,
+					requestedSlots,
+					fallbackReason,
+					sizeof fallbackReason
+				))
+			{
+				return true;
+			}
+
+			const bool ownsVideo = device.m_OwnsVideoSubsystem;
+			ResetDeviceKeepingVideo(device, requestedSlots);
+
+			if (isNamed)
+			{
+				CORE_LOG_ERROR("render: native Vulkan unavailable: %s", fallbackReason);
+
+				if (ownsVideo)
+				{
+					SDL_QuitSubSystem(SDL_INIT_VIDEO);
+				}
+
+				device = Device{};
+
+				return false;
+			}
+
+			CORE_LOG_INFO("render: native Vulkan not used (%s); SDL GPU instead", fallbackReason);
+		}
+
+		const char* sdlDriver = nullptr;
+
+		if (!ResolveSdlDriver(backend, isNamed, sdlDriver))
+		{
+			if (device.m_OwnsVideoSubsystem)
+			{
+				SDL_QuitSubSystem(SDL_INIT_VIDEO);
+			}
+
+			device = Device{};
+
+			return false;
+		}
+
+		std::memcpy(device.m_Capabilities.m_FallbackReason, fallbackReason, sizeof fallbackReason);
+		device.m_Backend = DeviceBackend::SDL_GPU;
+
+		LimitToOneFrameSlot(device);
+
+		if (!OpenSdlNativeDevice(device, desc, sdlDriver))
+		{
+			return false;
+		}
+
+		if (RejectUnusableAdoptedDevice(device))
+		{
+			return false;
+		}
+
+		return FinishSdlDeviceCreation(device, desc);
 	}
 
 	void DestroyDevice(Device& device)
@@ -854,45 +931,35 @@ namespace render
 		}
 	}
 
-	TextureHandle CreateTexture(Device& device, const TextureDesc& desc)
+	static TextureHandle CreateVulkanTextureHandle(Device& device, const TextureDesc& desc)
 	{
-		if (IsVulkan(device))
-		{
-			const TextureHandle handle = core::AllocateHandle
-			(
-				device.m_Textures,
-				TextureResource{ .m_Width = desc.m_Width,
-								 .m_Height = desc.m_Height,
-								 .m_MipLevels = std::max(1u, desc.m_MipLevels),
-								 .m_Format = desc.m_Format,
-								 .m_Type = desc.m_Type }
-			);
-
-			if (!core::IsNullHandle(handle) && !vulkan::CreateVulkanTexture(device, handle, desc))
-			{
-				core::FreeHandle(device.m_Textures, handle);
-
-				return {};
-			}
-
-			return handle;
-		}
-
-		const bool isDepth = IsDepthFormat(desc.m_Format);
-		const SDL_PropertiesID properties = SDL_CreateProperties();
-		SDL_SetStringProperty
+		const TextureHandle handle = core::AllocateHandle
 		(
-			properties,
-			SDL_PROP_GPU_TEXTURE_CREATE_NAME_STRING,
-			desc.m_DebugName
+			device.m_Textures,
+			TextureResource{ .m_Width = desc.m_Width,
+							 .m_Height = desc.m_Height,
+							 .m_MipLevels = std::max(1u, desc.m_MipLevels),
+							 .m_Format = desc.m_Format,
+							 .m_Type = desc.m_Type }
 		);
 
+		if (!core::IsNullHandle(handle) && !vulkan::CreateVulkanTexture(device, handle, desc))
+		{
+			core::FreeHandle(device.m_Textures, handle);
+
+			return {};
+		}
+
+		return handle;
+	}
+
+	static SDL_GPUTextureUsageFlags ChooseSdlTextureUsage(const TextureDesc& desc, bool isDepth)
+	{
 		// 32-bit float targets are not filterable everywhere: colour target only.
 		const SDL_GPUTextureUsageFlags colorUsage = desc.m_Format == TextureFormat::RGBA32F
 			? SDL_GPU_TEXTUREUSAGE_COLOR_TARGET
 			: (SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER);
 
-		const bool isCube = desc.m_Type == TextureType::TEXTURE_CUBE;
 		// Depth targets are sampled only when asked (shadow maps, Hi-Z build); the Hi-Z pyramid levels are compute storage textures.
 		const SDL_GPUTextureUsageFlags depthUsage = SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET |
 			(desc.m_IsSampledDepth ? SDL_GPU_TEXTUREUSAGE_SAMPLER : 0);
@@ -911,35 +978,17 @@ namespace render
 			usage = computeWritableUsage;
 		}
 
-		const SDL_GPUTextureCreateInfo info =
-		{ .type = isCube ? SDL_GPU_TEXTURETYPE_CUBE
-															   : SDL_GPU_TEXTURETYPE_2D,
-												.format = ToSdl(desc.m_Format),
-												.usage = usage,
-												.width = desc.m_Width,
-												.height = desc.m_Height,
-												.layer_count_or_depth = isCube ? 6u : 1u,
-												.num_levels = std::max(1u, desc.m_MipLevels),
-												.sample_count = SDL_GPU_SAMPLECOUNT_1,
-												.props = properties };
+		return usage;
+	}
 
-		SDL_GPUTexture* native = SDL_CreateGPUTexture(device.m_Native, &info);
-		SDL_DestroyProperties(properties);
-
-		if (native == nullptr)
-		{
-			CORE_LOG_ERROR
-			(
-				"render: texture '%s' (%ux%u) failed: %s",
-				desc.m_DebugName,
-				desc.m_Width,
-				desc.m_Height,
-				SDL_GetError()
-			);
-
-			return {};
-		}
-
+	// The sampler every sampled SDL GPU texture gets (nullptr for a plain depth target).
+	static SDL_GPUSampler* CreateSdlTextureSampler(
+		Device& device,
+		const TextureDesc& desc,
+		bool isDepth
+	)
+	{
+		const bool isCube = desc.m_Type == TextureType::TEXTURE_CUBE;
 		SDL_GPUSampler* sampler = nullptr;
 
 		if ((isDepth && desc.m_IsSampledDepth) || desc.m_IsComputeWritable)
@@ -976,6 +1025,52 @@ namespace render
 			sampler = SDL_CreateGPUSampler(device.m_Native, &samplerInfo);
 		}
 
+		return sampler;
+	}
+
+	static TextureHandle CreateSdlTexture(Device& device, const TextureDesc& desc)
+	{
+		const bool isDepth = IsDepthFormat(desc.m_Format);
+		const SDL_PropertiesID properties = SDL_CreateProperties();
+		SDL_SetStringProperty
+		(
+			properties,
+			SDL_PROP_GPU_TEXTURE_CREATE_NAME_STRING,
+			desc.m_DebugName
+		);
+
+		const bool isCube = desc.m_Type == TextureType::TEXTURE_CUBE;
+		const SDL_GPUTextureCreateInfo info =
+		{ .type = isCube ? SDL_GPU_TEXTURETYPE_CUBE
+															   : SDL_GPU_TEXTURETYPE_2D,
+												.format = ToSdl(desc.m_Format),
+												.usage = ChooseSdlTextureUsage(desc, isDepth),
+												.width = desc.m_Width,
+												.height = desc.m_Height,
+												.layer_count_or_depth = isCube ? 6u : 1u,
+												.num_levels = std::max(1u, desc.m_MipLevels),
+												.sample_count = SDL_GPU_SAMPLECOUNT_1,
+												.props = properties };
+
+		SDL_GPUTexture* native = SDL_CreateGPUTexture(device.m_Native, &info);
+		SDL_DestroyProperties(properties);
+
+		if (native == nullptr)
+		{
+			CORE_LOG_ERROR
+			(
+				"render: texture '%s' (%ux%u) failed: %s",
+				desc.m_DebugName,
+				desc.m_Width,
+				desc.m_Height,
+				SDL_GetError()
+			);
+
+			return {};
+		}
+
+		SDL_GPUSampler* sampler = CreateSdlTextureSampler(device, desc, isDepth);
+
 		const TextureHandle handle = core::AllocateHandle
 		(
 			device.m_Textures,
@@ -995,6 +1090,12 @@ namespace render
 		}
 
 		return handle;
+	}
+
+	TextureHandle CreateTexture(Device& device, const TextureDesc& desc)
+	{
+		return IsVulkan(device) ? CreateVulkanTextureHandle(device, desc)
+								: CreateSdlTexture(device, desc);
 	}
 
 	void DestroyTexture(Device& device, TextureHandle handle)
@@ -1115,38 +1216,92 @@ namespace render
 		}
 	}
 
-	GraphicsPipelineHandle CreateGraphicsPipeline(Device& device, const GraphicsPipelineDesc& desc)
+	static GraphicsPipelineHandle CreateVulkanPipelineHandle(
+		Device& device,
+		const GraphicsPipelineDesc& desc
+	)
 	{
-		if (IsVulkan(device))
+		// A destroyed handle's slot may hold another shader by now, so both handles are checked against their pool; only a
+		// depth-only pipeline may leave the fragment shader out.
+		const bool isFragmentLeftOut =
+			core::IsNullHandle(desc.m_FragmentShader) && desc.m_ColorFormat == TextureFormat::NONE;
+
+		if (core::FindHandlePoolItem(device.m_Shaders, desc.m_VertexShader) == nullptr ||
+			(!isFragmentLeftOut &&
+			 core::FindHandlePoolItem(device.m_Shaders, desc.m_FragmentShader) == nullptr))
 		{
-			// A destroyed handle's slot may hold another shader by now, so both handles are checked against their pool; only a
-			// depth-only pipeline may leave the fragment shader out.
-			const bool isFragmentLeftOut = core::IsNullHandle(desc.m_FragmentShader) &&
-				desc.m_ColorFormat == TextureFormat::NONE;
+			CORE_LOG_ERROR("render: pipeline '%s' needs valid shaders", desc.m_DebugName);
 
-			if (core::FindHandlePoolItem(device.m_Shaders, desc.m_VertexShader) == nullptr ||
-				(!isFragmentLeftOut &&
-				 core::FindHandlePoolItem(device.m_Shaders, desc.m_FragmentShader) == nullptr))
-			{
-				CORE_LOG_ERROR("render: pipeline '%s' needs valid shaders", desc.m_DebugName);
-
-				return {};
-			}
-
-			const GraphicsPipelineHandle handle =
-				core::AllocateHandle(device.m_GraphicsPipelines, GraphicsPipelineResource{});
-
-			if (!core::IsNullHandle(handle) &&
-				!vulkan::CreateVulkanGraphicsPipeline(device, handle, desc))
-			{
-				core::FreeHandle(device.m_GraphicsPipelines, handle);
-
-				return {};
-			}
-
-			return handle;
+			return {};
 		}
 
+		const GraphicsPipelineHandle handle =
+			core::AllocateHandle(device.m_GraphicsPipelines, GraphicsPipelineResource{});
+
+		if (!core::IsNullHandle(handle) &&
+			!vulkan::CreateVulkanGraphicsPipeline(device, handle, desc))
+		{
+			core::FreeHandle(device.m_GraphicsPipelines, handle);
+
+			return {};
+		}
+
+		return handle;
+	}
+
+	static void FillSdlVertexInput(
+		SDL_GPUVertexBufferDescription (&slots)[MAX_VERTEX_SLOTS],
+		SDL_GPUVertexAttribute (&attributes)[MAX_VERTEX_ATTRIBUTES],
+		const GraphicsPipelineDesc& desc
+	)
+	{
+		for (u32 i = 0; i < desc.m_SlotCount; ++i)
+		{
+			slots[i] =
+			{ .slot = i,
+						 .pitch = desc.m_Slots[i].m_Stride,
+						 .input_rate = desc.m_Slots[i].m_IsPerInstance
+							 ? SDL_GPU_VERTEXINPUTRATE_INSTANCE
+							 : SDL_GPU_VERTEXINPUTRATE_VERTEX,
+						 .instance_step_rate = 0 };
+		}
+
+		for (u32 i = 0; i < desc.m_AttributeCount; ++i)
+		{
+			attributes[i] =
+			{ .location = desc.m_Attributes[i].m_Location,
+							  .buffer_slot = desc.m_Attributes[i].m_Slot,
+							  .format = ToSdl(desc.m_Attributes[i].m_Format),
+							  .offset = desc.m_Attributes[i].m_Offset };
+		}
+	}
+
+	static SDL_GPUColorTargetDescription MakeSdlColorTarget(const GraphicsPipelineDesc& desc)
+	{
+		SDL_GPUColorTargetDescription color = {};
+		color.format = ToSdl(desc.m_ColorFormat);
+		color.blend_state.color_write_mask = SDL_GPU_COLORCOMPONENT_R | SDL_GPU_COLORCOMPONENT_G |
+			SDL_GPU_COLORCOMPONENT_B | SDL_GPU_COLORCOMPONENT_A;
+
+		if (desc.m_IsBlendEnabled)
+		{
+			color.blend_state.enable_blend = true;
+			color.blend_state.src_color_blendfactor = SDL_GPU_BLENDFACTOR_SRC_ALPHA;
+			color.blend_state.dst_color_blendfactor = SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
+			color.blend_state.color_blend_op = SDL_GPU_BLENDOP_ADD;
+			color.blend_state.src_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
+			color.blend_state.dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
+			color.blend_state.alpha_blend_op = SDL_GPU_BLENDOP_ADD;
+		}
+
+		return color;
+	}
+
+	static GraphicsPipelineHandle CreateSdlGraphicsPipeline(
+		Device& device,
+		const GraphicsPipelineDesc& desc
+	)
+	{
 		if (desc.m_IsBindless)
 		{
 			CORE_LOG_ERROR
@@ -1175,44 +1330,9 @@ namespace render
 		}
 
 		SDL_GPUVertexBufferDescription slots[MAX_VERTEX_SLOTS] = {};
-
-		for (u32 i = 0; i < desc.m_SlotCount; ++i)
-		{
-			slots[i] =
-			{ .slot = i,
-						 .pitch = desc.m_Slots[i].m_Stride,
-						 .input_rate = desc.m_Slots[i].m_IsPerInstance
-							 ? SDL_GPU_VERTEXINPUTRATE_INSTANCE
-							 : SDL_GPU_VERTEXINPUTRATE_VERTEX,
-						 .instance_step_rate = 0 };
-		}
-
 		SDL_GPUVertexAttribute attributes[MAX_VERTEX_ATTRIBUTES] = {};
-
-		for (u32 i = 0; i < desc.m_AttributeCount; ++i)
-		{
-			attributes[i] =
-			{ .location = desc.m_Attributes[i].m_Location,
-							  .buffer_slot = desc.m_Attributes[i].m_Slot,
-							  .format = ToSdl(desc.m_Attributes[i].m_Format),
-							  .offset = desc.m_Attributes[i].m_Offset };
-		}
-
-		SDL_GPUColorTargetDescription color = {};
-		color.format = ToSdl(desc.m_ColorFormat);
-		color.blend_state.color_write_mask = SDL_GPU_COLORCOMPONENT_R | SDL_GPU_COLORCOMPONENT_G |
-			SDL_GPU_COLORCOMPONENT_B | SDL_GPU_COLORCOMPONENT_A;
-
-		if (desc.m_IsBlendEnabled)
-		{
-			color.blend_state.enable_blend = true;
-			color.blend_state.src_color_blendfactor = SDL_GPU_BLENDFACTOR_SRC_ALPHA;
-			color.blend_state.dst_color_blendfactor = SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
-			color.blend_state.color_blend_op = SDL_GPU_BLENDOP_ADD;
-			color.blend_state.src_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
-			color.blend_state.dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
-			color.blend_state.alpha_blend_op = SDL_GPU_BLENDOP_ADD;
-		}
+		FillSdlVertexInput(slots, attributes, desc);
+		SDL_GPUColorTargetDescription color = MakeSdlColorTarget(desc);
 
 		SDL_GPUGraphicsPipelineCreateInfo info = {};
 		info.vertex_shader = vertex->m_Native;
@@ -1260,6 +1380,12 @@ namespace render
 		}
 
 		return handle;
+	}
+
+	GraphicsPipelineHandle CreateGraphicsPipeline(Device& device, const GraphicsPipelineDesc& desc)
+	{
+		return IsVulkan(device) ? CreateVulkanPipelineHandle(device, desc)
+								: CreateSdlGraphicsPipeline(device, desc);
 	}
 
 	void DestroyGraphicsPipeline(Device& device, GraphicsPipelineHandle handle)
@@ -2077,6 +2203,228 @@ namespace
 namespace render
 {
 
+	// Records one download per queued texture readback in one copy pass. A slot stays (nullptr) for a skipped request so
+	// index i still matches m_TextureReadbacks[i].
+	static void RecordTextureDownloads(
+		Device& device,
+		std::vector<SDL_GPUTransferBuffer*>& textureDownloads,
+		std::vector<u32>& textureDownloadBytes,
+		bool& areReadbacksComplete
+	)
+	{
+		SDL_GPUCopyPass* pass = SDL_BeginGPUCopyPass(device.m_CommandBuffer);
+
+		for (const TextureReadback& readback : device.m_TextureReadbacks)
+		{
+			// A texture destroyed since the request is skipped; the size fit in u32 when it was queued (QueueTextureReadback).
+			const TextureResource* texture =
+				core::FindHandlePoolItem(device.m_Textures, readback.m_Source);
+
+			const u32 bytes = texture != nullptr
+				? static_cast<u32>(
+					  TextureLevelBytes(texture->m_Format, texture->m_Width, texture->m_Height)
+				  )
+				: 0;
+			SDL_GPUTransferBuffer* transfer = CreateReadbackTransferBuffer(device, bytes);
+
+			textureDownloads.push_back(transfer);
+			textureDownloadBytes.push_back(bytes);
+
+			if (transfer == nullptr)
+			{
+				areReadbacksComplete = false; // the source is gone, or no transfer buffer
+				continue;
+			}
+
+			SDL_GPUTextureRegion region = {};
+			region.texture = texture->m_Native;
+			region.w = texture->m_Width;
+			region.h = texture->m_Height;
+			region.d = 1;
+			const SDL_GPUTextureTransferInfo destination =
+			{
+				.transfer_buffer = transfer,
+				.offset = 0,
+				.pixels_per_row = texture->m_Width,
+				.rows_per_layer = texture->m_Height,
+			};
+
+			SDL_DownloadFromGPUTexture(pass, &region, &destination);
+		}
+
+		SDL_EndGPUCopyPass(pass);
+	}
+
+	// Records one download per queued buffer readback in one copy pass.
+	static void RecordBufferDownloads(
+		Device& device,
+		std::vector<SDL_GPUTransferBuffer*>& bufferDownloads,
+		bool& areReadbacksComplete
+	)
+	{
+		SDL_GPUCopyPass* pass = SDL_BeginGPUCopyPass(device.m_CommandBuffer);
+
+		for (const BufferReadback& readback : device.m_BufferReadbacks)
+		{
+			const SDL_GPUTransferBufferCreateInfo info =
+			{
+				.usage = SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD,
+				.size = readback.m_Size,
+				.props = 0,
+			};
+
+			// Same skip rules as native Vulkan (VulkanCommands.cpp): a source destroyed since the request, an empty size or a
+			// transfer buffer that failed record nothing. The slot stays (nullptr) so index i still matches the request.
+			SDL_GPUBuffer* sourceNative = GetNative(device, readback.m_Source);
+			SDL_GPUTransferBuffer* transfer = sourceNative != nullptr && readback.m_Size != 0
+				? SDL_CreateGPUTransferBuffer(device.m_Native, &info)
+				: nullptr;
+			bufferDownloads.push_back(transfer);
+
+			if (transfer == nullptr)
+			{
+				CORE_LOG_ERROR
+				(
+					"render: a buffer readback of %u bytes was skipped",
+					readback.m_Size
+				);
+
+				// nothing was asked for
+				areReadbacksComplete = areReadbacksComplete && readback.m_Size == 0;
+				continue;
+			}
+
+			const SDL_GPUBufferRegion source =
+			{
+				.buffer = sourceNative,
+				.offset = 0,
+				.size = readback.m_Size,
+			};
+
+			const SDL_GPUTransferBufferLocation destination =
+			{ .transfer_buffer = transfer,
+																.offset = 0 };
+
+			SDL_DownloadFromGPUBuffer(pass, &source, &destination);
+		}
+
+		SDL_EndGPUCopyPass(pass);
+	}
+
+	// Submits the command buffer and waits for its fence; true when the frame ran.
+	static bool SubmitAndWaitForFrame(Device& device)
+	{
+		SDL_GPUFence* fence = SDL_SubmitGPUCommandBufferAndAcquireFence(device.m_CommandBuffer);
+		device.m_CommandBuffer = nullptr;
+		bool isSubmitted = fence != nullptr;
+
+		if (isSubmitted)
+		{
+			isSubmitted = SDL_WaitForGPUFences(device.m_Native, true, &fence, 1);
+			SDL_ReleaseGPUFence(device.m_Native, fence);
+		}
+
+		if (isSubmitted)
+		{
+			device.m_CompletedFrameNumber = device.m_FrameNumber;
+		}
+
+		return isSubmitted;
+	}
+
+	static void DeliverBufferDownloads(
+		Device& device,
+		const std::vector<SDL_GPUTransferBuffer*>& bufferDownloads,
+		bool isSubmitted,
+		bool& areReadbacksComplete
+	)
+	{
+		for (size_t i = 0; i < bufferDownloads.size(); ++i)
+		{
+			const BufferReadback& readback = device.m_BufferReadbacks[i];
+
+			if (bufferDownloads[i] == nullptr)
+			{
+				continue; // skipped above
+			}
+
+			if (isSubmitted && readback.m_Destination != nullptr)
+			{
+				const void* mapped =
+					SDL_MapGPUTransferBuffer(device.m_Native, bufferDownloads[i], false);
+
+				if (mapped != nullptr)
+				{
+					readback.m_Destination->assign
+					(
+						static_cast<const u8*>(mapped),
+						static_cast<const u8*>(mapped) + readback.m_Size
+					);
+
+					SDL_UnmapGPUTransferBuffer(device.m_Native, bufferDownloads[i]);
+				}
+				else
+				{
+					CORE_LOG_ERROR
+					(
+						"render: a buffer readback could not be mapped: %s",
+						SDL_GetError()
+					);
+
+					areReadbacksComplete = false;
+				}
+			}
+
+			SDL_ReleaseGPUTransferBuffer(device.m_Native, bufferDownloads[i]);
+		}
+	}
+
+	static void DeliverTextureDownloads(
+		Device& device,
+		const std::vector<SDL_GPUTransferBuffer*>& textureDownloads,
+		const std::vector<u32>& textureDownloadBytes,
+		bool isSubmitted,
+		bool& areReadbacksComplete
+	)
+	{
+		for (size_t i = 0; i < textureDownloads.size(); ++i)
+		{
+			if (textureDownloads[i] == nullptr)
+			{
+				continue; // skipped above
+			}
+
+			if (isSubmitted)
+			{
+				const void* mapped =
+					SDL_MapGPUTransferBuffer(device.m_Native, textureDownloads[i], false);
+
+				if (mapped != nullptr)
+				{
+					device.m_TextureReadbacks[i].m_Destination->assign
+					(
+						static_cast<const u8*>(mapped),
+						static_cast<const u8*>(mapped) + textureDownloadBytes[i]
+					);
+
+					SDL_UnmapGPUTransferBuffer(device.m_Native, textureDownloads[i]);
+				}
+				else
+				{
+					CORE_LOG_ERROR
+					(
+						"render: a texture readback could not be mapped: %s",
+						SDL_GetError()
+					);
+
+					areReadbacksComplete = false;
+				}
+			}
+
+			SDL_ReleaseGPUTransferBuffer(device.m_Native, textureDownloads[i]);
+		}
+	}
+
 	bool EndFrame(Device& device, TextureHandle readTexture, std::vector<u8>* colorReadback)
 	{
 		PROFILE_ZONE("render::EndFrame");
@@ -2120,54 +2468,19 @@ namespace render
 		UnmapRing(device);
 		// every queued readback was recorded, mapped and copied out
 		bool areReadbacksComplete = true;
-		// Queued texture readbacks: one download transfer buffer each, copied in one copy pass after every pass of the frame. A
-		// slot stays (nullptr) for a skipped request so index i still matches m_TextureReadbacks[i].
+		// Queued texture readbacks: one download transfer buffer each, copied in one copy pass after every pass of the frame.
 		std::vector<SDL_GPUTransferBuffer*> textureDownloads;
 		std::vector<u32> textureDownloadBytes;
 
 		if (!device.m_TextureReadbacks.empty())
 		{
-			SDL_GPUCopyPass* pass = SDL_BeginGPUCopyPass(device.m_CommandBuffer);
-
-			for (const TextureReadback& readback : device.m_TextureReadbacks)
-			{
-				// A texture destroyed since the request is skipped; the size fit in u32 when it was queued (QueueTextureReadback).
-				const TextureResource* texture =
-					core::FindHandlePoolItem(device.m_Textures, readback.m_Source);
-
-				const u32 bytes = texture != nullptr
-					? static_cast<u32>(
-						  TextureLevelBytes(texture->m_Format, texture->m_Width, texture->m_Height)
-					  )
-					: 0;
-				SDL_GPUTransferBuffer* transfer = CreateReadbackTransferBuffer(device, bytes);
-
-				textureDownloads.push_back(transfer);
-				textureDownloadBytes.push_back(bytes);
-
-				if (transfer == nullptr)
-				{
-					areReadbacksComplete = false; // the source is gone, or no transfer buffer
-					continue;
-				}
-
-				SDL_GPUTextureRegion region = {};
-				region.texture = texture->m_Native;
-				region.w = texture->m_Width;
-				region.h = texture->m_Height;
-				region.d = 1;
-				const SDL_GPUTextureTransferInfo destination =
-				{
-					.transfer_buffer = transfer,
-					.offset = 0,
-					.pixels_per_row = texture->m_Width,
-					.rows_per_layer = texture->m_Height,
-				};
-
-				SDL_DownloadFromGPUTexture(pass, &region, &destination);
-			}
-
-			SDL_EndGPUCopyPass(pass);
+			RecordTextureDownloads
+			(
+				device,
+				textureDownloads,
+				textureDownloadBytes,
+				areReadbacksComplete
+			);
 		}
 
 		// Queued buffer readbacks: one download transfer buffer each, copied in one copy pass.
@@ -2175,147 +2488,20 @@ namespace render
 
 		if (!device.m_BufferReadbacks.empty())
 		{
-			SDL_GPUCopyPass* pass = SDL_BeginGPUCopyPass(device.m_CommandBuffer);
-
-			for (const BufferReadback& readback : device.m_BufferReadbacks)
-			{
-				const SDL_GPUTransferBufferCreateInfo info =
-				{
-					.usage = SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD,
-					.size = readback.m_Size,
-					.props = 0,
-				};
-
-				// Same skip rules as native Vulkan (VulkanCommands.cpp): a source destroyed since the request, an empty size or a
-				// transfer buffer that failed record nothing. The slot stays (nullptr) so index i still matches the request.
-				SDL_GPUBuffer* sourceNative = GetNative(device, readback.m_Source);
-				SDL_GPUTransferBuffer* transfer = sourceNative != nullptr && readback.m_Size != 0
-					? SDL_CreateGPUTransferBuffer(device.m_Native, &info)
-					: nullptr;
-				bufferDownloads.push_back(transfer);
-
-				if (transfer == nullptr)
-				{
-					CORE_LOG_ERROR
-					(
-						"render: a buffer readback of %u bytes was skipped",
-						readback.m_Size
-					);
-
-					// nothing was asked for
-					areReadbacksComplete = areReadbacksComplete && readback.m_Size == 0;
-					continue;
-				}
-
-				const SDL_GPUBufferRegion source =
-				{
-					.buffer = sourceNative,
-					.offset = 0,
-					.size = readback.m_Size,
-				};
-
-				const SDL_GPUTransferBufferLocation destination =
-				{ .transfer_buffer = transfer,
-																	.offset = 0 };
-
-				SDL_DownloadFromGPUBuffer(pass, &source, &destination);
-			}
-
-			SDL_EndGPUCopyPass(pass);
+			RecordBufferDownloads(device, bufferDownloads, areReadbacksComplete);
 		}
 
-		SDL_GPUFence* fence = SDL_SubmitGPUCommandBufferAndAcquireFence(device.m_CommandBuffer);
-		device.m_CommandBuffer = nullptr;
-		bool isSubmitted = fence != nullptr;
-
-		if (isSubmitted)
-		{
-			isSubmitted = SDL_WaitForGPUFences(device.m_Native, true, &fence, 1);
-			SDL_ReleaseGPUFence(device.m_Native, fence);
-		}
-
-		if (isSubmitted)
-		{
-			device.m_CompletedFrameNumber = device.m_FrameNumber;
-		}
-
-		for (size_t i = 0; i < bufferDownloads.size(); ++i)
-		{
-			const BufferReadback& readback = device.m_BufferReadbacks[i];
-
-			if (bufferDownloads[i] == nullptr)
-			{
-				continue; // skipped above
-			}
-
-			if (isSubmitted && readback.m_Destination != nullptr)
-			{
-				const void* mapped =
-					SDL_MapGPUTransferBuffer(device.m_Native, bufferDownloads[i], false);
-
-				if (mapped != nullptr)
-				{
-					readback.m_Destination->assign
-					(
-						static_cast<const u8*>(mapped),
-						static_cast<const u8*>(mapped) + readback.m_Size
-					);
-
-					SDL_UnmapGPUTransferBuffer(device.m_Native, bufferDownloads[i]);
-				}
-				else
-				{
-					CORE_LOG_ERROR
-					(
-						"render: a buffer readback could not be mapped: %s",
-						SDL_GetError()
-					);
-
-					areReadbacksComplete = false;
-				}
-			}
-
-			SDL_ReleaseGPUTransferBuffer(device.m_Native, bufferDownloads[i]);
-		}
-
+		const bool isSubmitted = SubmitAndWaitForFrame(device);
+		DeliverBufferDownloads(device, bufferDownloads, isSubmitted, areReadbacksComplete);
 		device.m_BufferReadbacks.clear();
-
-		for (size_t i = 0; i < textureDownloads.size(); ++i)
-		{
-			if (textureDownloads[i] == nullptr)
-			{
-				continue; // skipped above
-			}
-
-			if (isSubmitted)
-			{
-				const void* mapped =
-					SDL_MapGPUTransferBuffer(device.m_Native, textureDownloads[i], false);
-
-				if (mapped != nullptr)
-				{
-					device.m_TextureReadbacks[i].m_Destination->assign
-					(
-						static_cast<const u8*>(mapped),
-						static_cast<const u8*>(mapped) + textureDownloadBytes[i]
-					);
-
-					SDL_UnmapGPUTransferBuffer(device.m_Native, textureDownloads[i]);
-				}
-				else
-				{
-					CORE_LOG_ERROR
-					(
-						"render: a texture readback could not be mapped: %s",
-						SDL_GetError()
-					);
-
-					areReadbacksComplete = false;
-				}
-			}
-
-			SDL_ReleaseGPUTransferBuffer(device.m_Native, textureDownloads[i]);
-		}
+		DeliverTextureDownloads
+		(
+			device,
+			textureDownloads,
+			textureDownloadBytes,
+			isSubmitted,
+			areReadbacksComplete
+		);
 
 		device.m_TextureReadbacks.clear();
 

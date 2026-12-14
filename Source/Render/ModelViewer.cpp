@@ -784,20 +784,13 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 
 namespace render
 {
-	bool CreateModelViewer(
+	static void LoadViewerModelShaders(
 		ModelViewer& viewer,
 		Device& device,
-		u32 width,
-		u32 height,
 		const char* shaderDirectory,
 		core::Allocator allocator
 	)
 	{
-		viewer = ModelViewer{};
-		viewer.m_Device = &device;
-		viewer.m_Width = width;
-		viewer.m_ShaderDirectory = shaderDirectory;
-		viewer.m_Height = height;
 		viewer.m_ModelVertexShader = LoadShader
 		(
 			device,
@@ -877,7 +870,16 @@ namespace render
 			1,
 			VIEWER_TEXTURE_SLOT_COUNT
 		);
+	}
 
+	static void LoadViewerPostShaders(
+		ModelViewer& viewer,
+		Device& device,
+		const char* shaderDirectory,
+		u32 width,
+		u32 height
+	)
+	{
 		viewer.m_ColorTarget = CreateViewerColorTarget(device, width, height);
 		viewer.m_PostVertexShader =
 			LoadShader(device, shaderDirectory, "VSPost", ShaderStage::VERTEX, 0, 0, 0, "Post");
@@ -953,7 +955,10 @@ namespace render
 			0,
 			"Post"
 		);
+	}
 
+	static void CreateViewerPostPipelines(ModelViewer& viewer, Device& device)
+	{
 		viewer.m_PostSampler = CreateSampler
 		(
 			device,
@@ -991,6 +996,10 @@ namespace render
 		postPipeline.m_FragmentShader = viewer.m_CompositeFragment;
 		postPipeline.m_ColorFormat = TextureFormat::RGBA8;
 		viewer.m_CompositePipeline = CreateGraphicsPipeline(device, postPipeline);
+	}
+
+	static void CreateViewerModelPipelines(ModelViewer& viewer, Device& device)
+	{
 		GraphicsPipelineDesc modelPipeline;
 		modelPipeline.m_DebugName = "pbr model";
 		// linear light; Post.hlsl makes the picture
@@ -1068,6 +1077,10 @@ namespace render
 		modelPipeline.m_IsFrontFaceClockwise = true;
 		modelPipeline.m_DebugName = "pbr model transmission mirrored";
 		viewer.m_TransmissionPipelineMirrored = CreateGraphicsPipeline(device, modelPipeline);
+	}
+
+	static void CreateViewerBackgroundAndDefaults(ModelViewer& viewer, Device& device)
+	{
 		GraphicsPipelineDesc background;
 		background.m_DebugName = "pbr background";
 		background.m_ColorFormat = VIEWER_HDR_FORMAT;
@@ -1079,8 +1092,11 @@ namespace render
 		viewer.m_BackgroundPipeline = CreateGraphicsPipeline(device, background);
 		viewer.m_DefaultWhite = CreateSolidTexture(viewer, "ViewerWhite");
 		viewer.m_DefaultNormal = CreateSolidTexture(viewer, "ViewerFlatNormal");
-		// The pixels of the default textures are uploaded by ViewerSetModel.
-		const bool ok = !core::IsNullHandle(viewer.m_ModelVertexShader) &&
+	}
+
+	static bool HasAllViewerResources(const ModelViewer& viewer)
+	{
+		return !core::IsNullHandle(viewer.m_ModelVertexShader) &&
 			!core::IsNullHandle(viewer.m_ModelFragment) &&
 			!core::IsNullHandle(viewer.m_BackgroundVertex) &&
 			!core::IsNullHandle(viewer.m_BackgroundFragment) &&
@@ -1108,6 +1124,29 @@ namespace render
 			!core::IsNullHandle(viewer.m_TransmissionPipelineMirrored) &&
 			!core::IsNullHandle(viewer.m_SceneDownPipeline) &&
 			!core::IsNullHandle(viewer.m_SceneAtlasPipeline);
+	}
+
+	bool CreateModelViewer(
+		ModelViewer& viewer,
+		Device& device,
+		u32 width,
+		u32 height,
+		const char* shaderDirectory,
+		core::Allocator allocator
+	)
+	{
+		viewer = ModelViewer{};
+		viewer.m_Device = &device;
+		viewer.m_Width = width;
+		viewer.m_ShaderDirectory = shaderDirectory;
+		viewer.m_Height = height;
+		LoadViewerModelShaders(viewer, device, shaderDirectory, allocator);
+		LoadViewerPostShaders(viewer, device, shaderDirectory, width, height);
+		CreateViewerPostPipelines(viewer, device);
+		CreateViewerModelPipelines(viewer, device);
+		CreateViewerBackgroundAndDefaults(viewer, device);
+		// The pixels of the default textures are uploaded by ViewerSetModel.
+		const bool ok = HasAllViewerResources(viewer);
 
 		if (!ok)
 		{
@@ -1236,6 +1275,295 @@ namespace render
 			GrowViewerBoundingSphere(viewer.m_BoundingSphere, viewer.m_Draws);
 	}
 
+	// Appends every primitive's indices (and its simplified levels) to one index buffer; returns the largest vertex count of
+	// any primitive.
+	static size_t BuildModelIndices(
+		ModelViewer& viewer,
+		const ModelAsset& model,
+		const core::Array<u32>& baseVertices,
+		std::vector<u32>& indices,
+		std::vector<ViewerDraw>& primitiveSlices
+	)
+	{
+		size_t largestVertexCount = 0;
+
+		for (size_t p = 0; p < model.m_Primitives.size(); ++p)
+		{
+			const MeshGeometry& mesh = model.m_Primitives[p].m_Mesh;
+			largestVertexCount = std::max(largestVertexCount, mesh.m_Vertices.size());
+			primitiveSlices[p].m_BaseVertex = static_cast<i32>(baseVertices[p]);
+			primitiveSlices[p].m_FirstIndex = static_cast<u32>(indices.size());
+			primitiveSlices[p].m_IndexCount = static_cast<u32>(mesh.m_Indices.size());
+			indices.insert(indices.end(), mesh.m_Indices.begin(), mesh.m_Indices.end());
+			// Simplified levels (MeshOptimize.h) follow the full mesh in the shared index buffer and use the same vertices.
+			const ModelPrimitive& source = model.m_Primitives[p];
+			primitiveSlices[p].m_FirstLod = static_cast<u32>(viewer.m_LodRanges.size());
+			primitiveSlices[p].m_LodCount = static_cast<u32>(source.m_Lods.size());
+			const u32 lodBase = static_cast<u32>(indices.size());
+			indices.insert(indices.end(), source.m_LodIndices.begin(), source.m_LodIndices.end());
+
+			for (const MeshLOD& lod : source.m_Lods)
+			{
+				viewer.m_LodRanges.push_back({ .m_FirstIndex = lodBase + lod.m_FirstIndex,
+											   .m_IndexCount = lod.m_IndexCount,
+											   .m_Error = lod.m_Error });
+
+				viewer.m_LodErrors.push_back(lod.m_Error);
+			}
+		}
+
+		return largestVertexCount;
+	}
+
+	// Creates the model's four buffers; false when one is past the buffer size limit or fails to create.
+	static bool CreateModelBuffers(
+		ModelViewer& viewer,
+		const ModelAsset& model,
+		u64 vertexBytes,
+		size_t indexCount
+	)
+	{
+		Device& device = *viewer.m_Device;
+		// A buffer size is a u32: a model past 4 GiB of vertices or indices is refused, not truncated.
+		const u64 instanceBytes =
+			static_cast<u64>(model.m_Instances.size()) * sizeof(DrawConstantsVertex);
+
+		const u64 instanceIndexBytes = static_cast<u64>(model.m_Instances.size()) *
+			INSTANCE_INDICES_PER_DRAW * INSTANCE_INDEX_STRIDE;
+		const u64 indexBytesTotal = static_cast<u64>(indexCount) * IndexBytes(viewer.m_IndexType);
+
+		const u64 largestBufferBytes =
+			std::max({ vertexBytes, indexBytesTotal, instanceBytes, instanceIndexBytes });
+
+		if (largestBufferBytes > UINT32_MAX)
+		{
+			CORE_LOG_ERROR
+			(
+				"render: the model needs a %llu-byte buffer, more than a buffer can hold",
+				static_cast<unsigned long long>(largestBufferBytes)
+			);
+
+			return false;
+		}
+
+		viewer.m_Vertices = CreateBuffer
+		(
+			device,
+			{ .m_DebugName = "ViewerVertices",
+			  .m_Size = static_cast<u32>(vertexBytes),
+			  .m_Usage = BUFFER_USAGE_VERTEX }
+		);
+
+		viewer.m_Indices = CreateBuffer
+		(
+			device,
+			{ .m_DebugName = "ViewerIndices",
+			  .m_Size = static_cast<u32>(indexCount * IndexBytes(viewer.m_IndexType)),
+			  .m_Usage = BUFFER_USAGE_INDEX }
+		);
+
+		viewer.m_InstanceBuffer = CreateBuffer
+		(
+			device,
+			{ .m_DebugName = "ViewerInstances",
+			  .m_Size = static_cast<u32>(instanceBytes),
+			  .m_Usage = BUFFER_USAGE_STORAGE_READ }
+		);
+
+		viewer.m_InstanceIndexBuffer = CreateBuffer
+		(
+			device,
+			{ .m_DebugName = "ViewerInstanceIndices",
+			  .m_Size = static_cast<u32>(instanceIndexBytes),
+			  .m_Usage = BUFFER_USAGE_VERTEX }
+		);
+
+		return !core::IsNullHandle(viewer.m_Vertices) && !core::IsNullHandle(viewer.m_Indices) &&
+			!core::IsNullHandle(viewer.m_InstanceBuffer) &&
+			!core::IsNullHandle(viewer.m_InstanceIndexBuffer);
+	}
+
+	// Uploads the vertices, the indices and the default textures, and creates the model's image textures (into imageTextures).
+	static bool UploadModelGeometryAndImages(
+		ModelViewer& viewer,
+		const ModelAsset& model,
+		const core::Array<PackedVertex>& packedVertices,
+		const std::vector<u32>& indices,
+		jobs::JobSystem* jobs,
+		const std::vector<PreparedModelImage>* prepared,
+		std::vector<TextureHandle>& imageTextures
+	)
+	{
+		Device& device = *viewer.m_Device;
+		const std::vector<TextureRole> imageRoles = ClassifyModelImages(model);
+		bool isUploaded = UploadToBuffer
+		(
+			device,
+			viewer.m_Vertices,
+			0,
+			packedVertices.m_Items,
+			static_cast<u32>(static_cast<u64>(packedVertices.m_Count) * sizeof(PackedVertex))
+		);
+
+		const std::vector<u8> indexBytes = PackIndices(indices, viewer.m_IndexType);
+		isUploaded = UploadToBuffer
+					 (
+						 device,
+						 viewer.m_Indices,
+						 0,
+						 indexBytes.data(),
+						 static_cast<u32>(indexBytes.size())
+					 ) &&
+			isUploaded;
+		// The default textures are uploaded again here (cheap) so they are on the GPU before the first draw.
+		const u8 white[4] = { 255, 255, 255, 255 };
+		const u8 flat[4] = { 128, 128, 255, 255 };
+		isUploaded = UploadToTexture(device, viewer.m_DefaultWhite, white, 1, 1) && isUploaded;
+		isUploaded = UploadToTexture(device, viewer.m_DefaultNormal, flat, 1, 1) && isUploaded;
+
+		for (size_t i = 0; i < model.m_Images.size(); ++i)
+		{
+			const ModelImage& image = model.m_Images[i];
+
+			if (!image.m_Rgba.empty())
+			{
+				const PreparedModelImage* const ready =
+					prepared != nullptr && i < prepared->size() ? &(*prepared)[i] : nullptr;
+				imageTextures[i] = CreateImageTexture(viewer, image, imageRoles[i], jobs, ready);
+				viewer.m_ModelTextures.push_back(imageTextures[i]);
+			}
+		}
+
+		return isUploaded;
+	}
+
+	// Textures that a slot does not fill read a neutral texture: flat for normal maps, white for everything else.
+	static void FillMaterialTextures(
+		const ModelViewer& viewer,
+		const ModelAsset& model,
+		const std::vector<TextureHandle>& imageTextures,
+		u32 defaultSampler,
+		ViewerMaterial& target,
+		const ModelMaterial& source
+	)
+	{
+		for (u32 slot = 0; slot < PBR_TEXTURE_SLOT_COUNT; ++slot)
+		{
+			const ModelTextureSlot& texture = PBRSlotOf(source, slot);
+			const bool isNormal = slot == PBR_SLOT_NORMAL || slot == PBR_SLOT_CLEARCOAT_NORMAL;
+			const bool hasImage = texture.m_Image != NO_INDEX &&
+				texture.m_Image < imageTextures.size() &&
+				!core::IsNullHandle(imageTextures[texture.m_Image]);
+
+			const auto fallbackTexture = isNormal ? viewer.m_DefaultNormal : viewer.m_DefaultWhite;
+			target.m_Textures[slot] = hasImage ? imageTextures[texture.m_Image] : fallbackTexture;
+			target.m_Samplers[slot] =
+				texture.m_Sampler < model.m_Samplers.size()
+				? texture.m_Sampler
+				: defaultSampler;
+		}
+	}
+
+	// Creates the samplers and the viewer materials of the model; returns the index of the appended fallback material.
+	static u32 BuildViewerMaterials(
+		ModelViewer& viewer,
+		const ModelAsset& model,
+		const std::vector<TextureHandle>& imageTextures
+	)
+	{
+		Device& device = *viewer.m_Device;
+
+		// Samplers: one per glTF sampler of the file, then the default (repeat, linear, mips) for textures without one.
+		for (const ModelSampler& source : model.m_Samplers)
+		{
+			viewer.m_Samplers.push_back(CreateViewerSampler(device, source));
+		}
+
+		const u32 defaultSampler = static_cast<u32>(viewer.m_Samplers.size());
+		viewer.m_Samplers.push_back(CreateViewerSampler(device, ModelSampler{}));
+		viewer.m_Materials.reserve(model.m_Materials.size() + 1);
+
+		for (const ModelMaterial& source : model.m_Materials)
+		{
+			ViewerMaterial material;
+			material.m_Constants = PackPBRMaterial(source);
+			FillMaterialTextures(viewer, model, imageTextures, defaultSampler, material, source);
+			material.m_AlphaMode = source.m_AlphaMode;
+			material.m_IsDoubleSided = source.m_IsDoubleSided;
+			material.m_IsTransmissive = source.m_TransmissionFactor > 0.0f;
+			viewer.m_Materials.push_back(material);
+		}
+
+		// The material for primitives that name none: a neutral dielectric, so a file without materials looks reasonable (the glTF
+		// default, white and fully metallic and rough, would be harsh).
+		ModelMaterial neutral;
+		neutral.m_Name = "default";
+		neutral.m_BaseColor[0] = neutral.m_BaseColor[1] = neutral.m_BaseColor[2] = 0.8f;
+		neutral.m_Metallic = 0.0f;
+		neutral.m_Roughness = 0.5f;
+		ViewerMaterial fallback;
+		fallback.m_Constants = PackPBRMaterial(neutral);
+		FillMaterialTextures(viewer, model, imageTextures, defaultSampler, fallback, neutral);
+		const u32 fallbackIndex = static_cast<u32>(viewer.m_Materials.size());
+		viewer.m_Materials.push_back(fallback);
+
+		return fallbackIndex;
+	}
+
+	// One draw per model instance, from its primitive's slice.
+	static void BuildViewerDraws(
+		ModelViewer& viewer,
+		const ModelAsset& model,
+		const std::vector<ViewerDraw>& primitiveSlices,
+		u32 fallbackIndex
+	)
+	{
+		for (const ModelInstance& instance : model.m_Instances)
+		{
+			ViewerDraw draw = primitiveSlices[instance.m_Primitive];
+			const u32 materialIndex = instance.m_Material != NO_INDEX
+				? instance.m_Material
+				: model.m_Primitives[instance.m_Primitive].m_Material;
+			draw.m_Material = materialIndex != NO_INDEX && materialIndex < fallbackIndex
+				? materialIndex
+				: fallbackIndex;
+			draw.m_WorldFromLocal = instance.m_WorldFromLocal;
+			draw.m_WorldScale = core::MaxAxisScale(instance.m_WorldFromLocal);
+			draw.m_LocalCenter =
+				model.m_Primitives[instance.m_Primitive].m_Mesh.m_BoundingSphere.m_Center;
+			draw.m_LocalRadius =
+				model.m_Primitives[instance.m_Primitive].m_Mesh.m_BoundingSphere.m_Radius;
+			draw.m_WorldCenter =
+				core::TransformPoint(instance.m_WorldFromLocal, draw.m_LocalCenter);
+
+			ComputeNormalRows(instance.m_WorldFromLocal, draw.m_NormalRows);
+			viewer.m_Draws.push_back(draw);
+		}
+	}
+
+	// Removes the replaced model's lights and adds the new model's.
+	static void ReplaceModelLights(
+		ModelViewer& viewer,
+		const LoadedModel& oldModel,
+		const ModelAsset& model
+	)
+	{
+		for (const LightHandle light : oldModel.m_ModelLights)
+		{
+			RemoveLight(viewer.m_Lights, light);
+		}
+
+		for (const LightRecord& light : model.m_Lights)
+		{
+			const LightHandle handle = AddLight(viewer.m_Lights, light);
+
+			if (!core::IsNullHandle(handle))
+			{
+				viewer.m_ModelLights.push_back(handle);
+			}
+		}
+	}
+
 	bool ViewerSetModel(
 		ModelViewer& viewer,
 		const ModelAsset& model,
@@ -1273,220 +1601,36 @@ namespace render
 		std::vector<u32> indices;
 		std::vector<ViewerDraw> primitiveSlices(model.m_Primitives.size());
 		// Indices count from their primitive's first vertex: the largest primitive decides the whole buffer's type.
-		size_t largestVertexCount = 0;
-
-		for (size_t p = 0; p < model.m_Primitives.size(); ++p)
-		{
-			const MeshGeometry& mesh = model.m_Primitives[p].m_Mesh;
-			largestVertexCount = std::max(largestVertexCount, mesh.m_Vertices.size());
-			primitiveSlices[p].m_BaseVertex = static_cast<i32>(baseVertices[p]);
-			primitiveSlices[p].m_FirstIndex = static_cast<u32>(indices.size());
-			primitiveSlices[p].m_IndexCount = static_cast<u32>(mesh.m_Indices.size());
-			indices.insert(indices.end(), mesh.m_Indices.begin(), mesh.m_Indices.end());
-			// Simplified levels (MeshOptimize.h) follow the full mesh in the shared index buffer and use the same vertices.
-			const ModelPrimitive& source = model.m_Primitives[p];
-			primitiveSlices[p].m_FirstLod = static_cast<u32>(viewer.m_LodRanges.size());
-			primitiveSlices[p].m_LodCount = static_cast<u32>(source.m_Lods.size());
-			const u32 lodBase = static_cast<u32>(indices.size());
-			indices.insert(indices.end(), source.m_LodIndices.begin(), source.m_LodIndices.end());
-
-			for (const MeshLOD& lod : source.m_Lods)
-			{
-				viewer.m_LodRanges.push_back({ .m_FirstIndex = lodBase + lod.m_FirstIndex,
-											   .m_IndexCount = lod.m_IndexCount,
-											   .m_Error = lod.m_Error });
-
-				viewer.m_LodErrors.push_back(lod.m_Error);
-			}
-		}
+		const size_t largestVertexCount =
+			BuildModelIndices(viewer, model, baseVertices, indices, primitiveSlices);
 
 		viewer.m_IndexType = ChooseIndexType(largestVertexCount);
-		// A buffer size is a u32: a model past 4 GiB of vertices or indices is refused, not truncated.
 		const u64 vertexBytes = static_cast<u64>(packedVertices.m_Count) * sizeof(PackedVertex);
-		const u64 instanceBytes =
-			static_cast<u64>(model.m_Instances.size()) * sizeof(DrawConstantsVertex);
 
-		const u64 instanceIndexBytes = static_cast<u64>(model.m_Instances.size()) *
-			INSTANCE_INDICES_PER_DRAW * INSTANCE_INDEX_STRIDE;
-		const u64 indexBytesTotal =
-			static_cast<u64>(indices.size()) * IndexBytes(viewer.m_IndexType);
-
-		const u64 largestBufferBytes =
-			std::max({ vertexBytes, indexBytesTotal, instanceBytes, instanceIndexBytes });
-
-		if (largestBufferBytes > UINT32_MAX)
-		{
-			CORE_LOG_ERROR
-			(
-				"render: the model needs a %llu-byte buffer, more than a buffer can hold",
-				static_cast<unsigned long long>(largestBufferBytes)
-			);
-
-			return fail();
-		}
-
-		viewer.m_Vertices = CreateBuffer
-		(
-			device,
-			{ .m_DebugName = "ViewerVertices",
-			  .m_Size = static_cast<u32>(vertexBytes),
-			  .m_Usage = BUFFER_USAGE_VERTEX }
-		);
-
-		viewer.m_Indices = CreateBuffer
-		(
-			device,
-			{ .m_DebugName = "ViewerIndices",
-			  .m_Size = static_cast<u32>(indices.size() * IndexBytes(viewer.m_IndexType)),
-			  .m_Usage = BUFFER_USAGE_INDEX }
-		);
-
-		viewer.m_InstanceBuffer = CreateBuffer
-		(
-			device,
-			{ .m_DebugName = "ViewerInstances",
-			  .m_Size = static_cast<u32>(instanceBytes),
-			  .m_Usage = BUFFER_USAGE_STORAGE_READ }
-		);
-
-		viewer.m_InstanceIndexBuffer = CreateBuffer
-		(
-			device,
-			{ .m_DebugName = "ViewerInstanceIndices",
-			  .m_Size = static_cast<u32>(instanceIndexBytes),
-			  .m_Usage = BUFFER_USAGE_VERTEX }
-		);
-
-		if (core::IsNullHandle(viewer.m_Vertices) || core::IsNullHandle(viewer.m_Indices) ||
-			core::IsNullHandle(viewer.m_InstanceBuffer) ||
-			core::IsNullHandle(viewer.m_InstanceIndexBuffer))
+		if (!CreateModelBuffers(viewer, model, vertexBytes, indices.size()))
 		{
 			return fail();
 		}
-
-		const std::vector<TextureRole> imageRoles = ClassifyModelImages(model);
 
 		if (!BeginFrame(device))
 		{
 			return fail();
 		}
 
-		bool isUploaded = UploadToBuffer
+		std::vector<TextureHandle> imageTextures(model.m_Images.size());
+		bool isUploaded = UploadModelGeometryAndImages
 		(
-			device,
-			viewer.m_Vertices,
-			0,
-			packedVertices.m_Items,
-			static_cast<u32>(vertexBytes)
+			viewer,
+			model,
+			packedVertices,
+			indices,
+			jobs,
+			prepared,
+			imageTextures
 		);
 
-		const std::vector<u8> indexBytes = PackIndices(indices, viewer.m_IndexType);
-		isUploaded = UploadToBuffer
-					 (
-						 device,
-						 viewer.m_Indices,
-						 0,
-						 indexBytes.data(),
-						 static_cast<u32>(indexBytes.size())
-					 ) &&
-			isUploaded;
-		// The default textures are uploaded again here (cheap) so they are on the GPU before the first draw.
-		const u8 white[4] = { 255, 255, 255, 255 };
-		const u8 flat[4] = { 128, 128, 255, 255 };
-		isUploaded = UploadToTexture(device, viewer.m_DefaultWhite, white, 1, 1) && isUploaded;
-		isUploaded = UploadToTexture(device, viewer.m_DefaultNormal, flat, 1, 1) && isUploaded;
-		std::vector<TextureHandle> imageTextures(model.m_Images.size());
-
-		for (size_t i = 0; i < model.m_Images.size(); ++i)
-		{
-			const ModelImage& image = model.m_Images[i];
-
-			if (!image.m_Rgba.empty())
-			{
-				const PreparedModelImage* const ready =
-					prepared != nullptr && i < prepared->size() ? &(*prepared)[i] : nullptr;
-				imageTextures[i] = CreateImageTexture(viewer, image, imageRoles[i], jobs, ready);
-				viewer.m_ModelTextures.push_back(imageTextures[i]);
-			}
-		}
-
-		// Samplers: one per glTF sampler of the file, then the default (repeat, linear, mips) for textures without one.
-		for (const ModelSampler& source : model.m_Samplers)
-		{
-			viewer.m_Samplers.push_back(CreateViewerSampler(device, source));
-		}
-
-		const u32 defaultSampler = static_cast<u32>(viewer.m_Samplers.size());
-		viewer.m_Samplers.push_back(CreateViewerSampler(device, ModelSampler{}));
-		// Textures that a slot does not fill read a neutral texture: flat for normal maps, white for everything else.
-		const auto fillTextures = [&](ViewerMaterial& target, const ModelMaterial& source)
-		{
-			for (u32 slot = 0; slot < PBR_TEXTURE_SLOT_COUNT; ++slot)
-			{
-				const ModelTextureSlot& texture = PBRSlotOf(source, slot);
-				const bool isNormal = slot == PBR_SLOT_NORMAL || slot == PBR_SLOT_CLEARCOAT_NORMAL;
-				const bool hasImage = texture.m_Image != NO_INDEX &&
-					texture.m_Image < imageTextures.size() &&
-					!core::IsNullHandle(imageTextures[texture.m_Image]);
-
-				const auto fallbackTexture =
-					isNormal ? viewer.m_DefaultNormal : viewer.m_DefaultWhite;
-				target.m_Textures[slot] =
-					hasImage ? imageTextures[texture.m_Image] : fallbackTexture;
-				target.m_Samplers[slot] = texture.m_Sampler < model.m_Samplers.size()
-					? texture.m_Sampler
-					: defaultSampler;
-			}
-		};
-
-		viewer.m_Materials.reserve(model.m_Materials.size() + 1);
-
-		for (const ModelMaterial& source : model.m_Materials)
-		{
-			ViewerMaterial material;
-			material.m_Constants = PackPBRMaterial(source);
-			fillTextures(material, source);
-			material.m_AlphaMode = source.m_AlphaMode;
-			material.m_IsDoubleSided = source.m_IsDoubleSided;
-			material.m_IsTransmissive = source.m_TransmissionFactor > 0.0f;
-			viewer.m_Materials.push_back(material);
-		}
-
-		// The material for primitives that name none: a neutral dielectric, so a file without materials looks reasonable (the glTF
-		// default, white and fully metallic and rough, would be harsh).
-		ModelMaterial neutral;
-		neutral.m_Name = "default";
-		neutral.m_BaseColor[0] = neutral.m_BaseColor[1] = neutral.m_BaseColor[2] = 0.8f;
-		neutral.m_Metallic = 0.0f;
-		neutral.m_Roughness = 0.5f;
-		ViewerMaterial fallback;
-		fallback.m_Constants = PackPBRMaterial(neutral);
-		fillTextures(fallback, neutral);
-		const u32 fallbackIndex = static_cast<u32>(viewer.m_Materials.size());
-		viewer.m_Materials.push_back(fallback);
-
-		for (const ModelInstance& instance : model.m_Instances)
-		{
-			ViewerDraw draw = primitiveSlices[instance.m_Primitive];
-			const u32 materialIndex = instance.m_Material != NO_INDEX
-				? instance.m_Material
-				: model.m_Primitives[instance.m_Primitive].m_Material;
-			draw.m_Material = materialIndex != NO_INDEX && materialIndex < fallbackIndex
-				? materialIndex
-				: fallbackIndex;
-			draw.m_WorldFromLocal = instance.m_WorldFromLocal;
-			draw.m_WorldScale = core::MaxAxisScale(instance.m_WorldFromLocal);
-			draw.m_LocalCenter =
-				model.m_Primitives[instance.m_Primitive].m_Mesh.m_BoundingSphere.m_Center;
-			draw.m_LocalRadius =
-				model.m_Primitives[instance.m_Primitive].m_Mesh.m_BoundingSphere.m_Radius;
-			draw.m_WorldCenter =
-				core::TransformPoint(instance.m_WorldFromLocal, draw.m_LocalCenter);
-
-			ComputeNormalRows(instance.m_WorldFromLocal, draw.m_NormalRows);
-			viewer.m_Draws.push_back(draw);
-		}
-
+		const u32 fallbackIndex = BuildViewerMaterials(viewer, model, imageTextures);
+		BuildViewerDraws(viewer, model, primitiveSlices, fallbackIndex);
 		isUploaded =
 			UploadInstanceRows(device, viewer.m_InstanceBuffer, viewer.m_Draws) && isUploaded;
 		viewer.m_IsInstanceBufferDirty = false;
@@ -1499,21 +1643,7 @@ namespace render
 			return fail();
 		}
 
-		for (const LightHandle light : oldModel.m_ModelLights)
-		{
-			RemoveLight(viewer.m_Lights, light);
-		}
-
-		for (const LightRecord& light : model.m_Lights)
-		{
-			const LightHandle handle = AddLight(viewer.m_Lights, light);
-
-			if (!core::IsNullHandle(handle))
-			{
-				viewer.m_ModelLights.push_back(handle);
-			}
-		}
-
+		ReplaceModelLights(viewer, oldModel, model);
 		viewer.m_BoundingSphere = model.m_BoundingSphere;
 		viewer.m_GrownBoundingSphere = viewer.m_BoundingSphere;
 		++viewer.m_ContentRevision;

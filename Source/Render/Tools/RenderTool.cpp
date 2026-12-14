@@ -320,6 +320,299 @@ namespace
 		}
 	}
 
+	// The options that take no value.
+	bool ParseFlagOption(FormatOptions& options, const std::string& arg)
+	{
+		if (arg == "--caps")
+		{
+			options.m_PrintCapabilities = true;
+		}
+		else if (arg == "--ibl-bench")
+		{
+			options.m_IsIBLBenchmark = true;
+		}
+		else if (arg == "--write")
+		{
+			options.m_ShouldWriteGolden = true;
+		}
+		else if (arg == "--frame-graph")
+		{
+			options.m_PrintFrameGraph = true;
+		}
+		else if (arg == "--bench")
+		{
+			options.m_IsBenchmark = true;
+		}
+		else
+		{
+			return false;
+		}
+
+		return true;
+	}
+
+	// The options that name a golden image to compare with (or write).
+	bool ParseGoldenPathOption(FormatOptions& options, const std::string& arg, const char* value)
+	{
+		if (arg == "--golden-check")
+		{
+			options.m_GoldenPath = value;
+		}
+		else if (arg == "--viewer-golden")
+		{
+			options.m_ViewerGoldenPath = value;
+		}
+		else if (arg == "--viewer-studio-golden")
+		{
+			options.m_ViewerStudioGoldenPath = value;
+		}
+		else if (arg == "--viewer-lights-golden")
+		{
+			options.m_ViewerLightsGoldenPath = value;
+		}
+		else if (arg == "--viewer-alpha-golden")
+		{
+			options.m_ViewerAlphaGoldenPath = value;
+		}
+		else if (arg == "--viewer-coat-golden")
+		{
+			options.m_ViewerCoatGoldenPath = value;
+		}
+		else if (arg == "--viewer-normal-golden")
+		{
+			options.m_ViewerNormalGoldenPath = value;
+		}
+		else
+		{
+			return false;
+		}
+
+		return true;
+	}
+
+	// The options whose value is text: a path, a name or a mode.
+	bool ParseStringOption(FormatOptions& options, const std::string& arg, const char* value)
+	{
+		if (arg == "--preview")
+		{
+			options.m_PreviewPath = value;
+		}
+		else if (arg == "--models")
+		{
+			options.m_Models = value;
+		}
+		else if (arg == "--viewer")
+		{
+			options.m_ViewerModel = value;
+		}
+		else if (arg == "--turntable")
+		{
+			options.m_TurntableDirectory = value;
+		}
+		else if (arg == "--light")
+		{
+			options.m_Light = value;
+		}
+		else if (arg == "--env")
+		{
+			options.m_Environment = value;
+			options.m_HasEnvironment = true;
+		}
+		else if (arg == "--scene")
+		{
+			options.m_Scene = value;
+		}
+		else if (arg == "--screenshot")
+		{
+			options.m_ScreenshotPath = value;
+		}
+		else if (arg == "--backend")
+		{
+			options.m_Backend = value;
+		}
+		else if (arg == "--stdout-file")
+		{
+			// handled in main()
+		}
+		else if (arg == "--actual-dir")
+		{
+			g_ActualDirectory = value;
+		}
+		else if (arg == "--shaders")
+		{
+			options.m_ShaderDirectory = value;
+		}
+		else if (arg == "--shape")
+		{
+			options.m_Shape = value;
+		}
+		else
+		{
+			return false;
+		}
+
+		return true;
+	}
+
+	// The options whose value is a count or a size.
+	bool ParseCountOption(FormatOptions& options, const std::string& arg, const char* value)
+	{
+		if (arg == "--particles")
+		{
+			options.m_ParticleCount = static_cast<u32>(std::atoi(value));
+		}
+		else if (arg == "--meshes")
+		{
+			options.m_MeshCount = static_cast<u32>(std::atoi(value));
+			options.m_WasMeshesSpecified = true;
+		}
+		else if (arg == "--material-variants")
+		{
+			options.m_MaterialVariants = static_cast<u32>(std::atoi(value));
+		}
+		else if (arg == "--background-size")
+		{
+			options.m_BackgroundSize = static_cast<u32>(std::atoi(value));
+		}
+		else if (arg == "--ibl-size")
+		{
+			options.m_IBLSize = static_cast<u32>(std::atoi(value));
+		}
+		else if (arg == "--lods")
+		{
+			options.m_LodCount = static_cast<u32>(std::atoi(value));
+		}
+		else if (arg == "--shadow-size")
+		{
+			options.m_ShadowSize = static_cast<u32>(std::atoi(value));
+		}
+		else if (arg == "--frame-slots")
+		{
+			options.m_FrameSlotCount = static_cast<u32>(std::strtoul(value, nullptr, 10));
+		}
+		else if (arg == "--disable-tier")
+		{
+			options.m_DisabledTiers |= ParseTierList(value);
+		}
+		else if (arg == "--size")
+		{
+			std::sscanf(value, "%ux%u", &options.m_Width, &options.m_Height);
+			options.m_Size = options.m_Width;
+		}
+		else if (arg == "--instances")
+		{
+			options.m_HasBadInstanceCount |= !ParseInstanceCount(value, options.m_InstanceCount);
+
+			options.m_HasInstanceCount = true;
+		}
+		else if (arg == "--frames")
+		{
+			options.m_FrameCount = static_cast<u32>(std::max(std::atoi(value), 1));
+		}
+		else if (arg == "--supersample")
+		{
+			options.m_Supersample =
+				static_cast<u32>(std::clamp(std::atoi(value), 1, static_cast<int>(MAX_SUPERSAMPLE))
+				);
+		}
+		else
+		{
+			return false;
+		}
+
+		return true;
+	}
+
+	// The options whose value is a number, a colour or an on|off switch.
+	bool ParseNumberOption(FormatOptions& options, const std::string& arg, const char* value)
+	{
+		if (arg == "--bloom")
+		{
+			options.m_IsBloomEnabled = std::strcmp(value, "off") != 0;
+		}
+		else if (arg == "--bloom-intensity")
+		{
+			options.m_BloomIntensity = static_cast<f32>(std::atof(value));
+		}
+		else if (arg == "--distance-scale")
+		{
+			options.m_DistanceScale = static_cast<f32>(std::atof(value));
+		}
+		else if (arg == "--exposure")
+		{
+			options.m_Exposure = static_cast<f32>(std::atof(value));
+		}
+		else if (arg == "--env-yaw")
+		{
+			options.m_EnvironmentYaw = static_cast<f32>(std::atof(value));
+		}
+		else if (arg == "--background-peak")
+		{
+			options.m_BackgroundPeak = static_cast<f32>(std::atof(value));
+		}
+		else if (arg == "--shadow")
+		{
+			options.m_IsShadowEnabled = std::strcmp(value, "off") != 0;
+		}
+		else if (arg == "--sun-scale")
+		{
+			options.m_SunScale = static_cast<f32>(std::atof(value));
+		}
+		else if (arg == "--tangents")
+		{
+			options.m_AreTangentsGenerated = std::strcmp(value, "off") != 0;
+		}
+		else if (arg == "--yaw")
+		{
+			options.m_Yaw = static_cast<f32>(std::atof(value));
+		}
+		else if (arg == "--pitch")
+		{
+			options.m_Pitch = static_cast<f32>(std::atof(value));
+		}
+		else if (arg == "--animate")
+		{
+			options.m_AnimatePercent = static_cast<f32>(std::atof(value));
+		}
+		else if (arg == "--color")
+		{
+			std::sscanf
+			(
+				value,
+				"%f,%f,%f",
+				&options.m_Material.m_BaseColor[0],
+				&options.m_Material.m_BaseColor[1],
+				&options.m_Material.m_BaseColor[2]
+			);
+		}
+		else if (arg == "--metallic")
+		{
+			options.m_Material.m_Metallic = static_cast<f32>(std::atof(value));
+		}
+		else if (arg == "--roughness")
+		{
+			options.m_Material.m_Roughness = static_cast<f32>(std::atof(value));
+		}
+		else if (arg == "--cull" || arg == "--occlusion" || arg == "--packed-instances")
+		{
+			ParseStressPathOption(options, arg, value);
+		}
+		else
+		{
+			return false;
+		}
+
+		return true;
+	}
+
+	// The option `arg` with its `value`: false when `arg` is not an option that takes one.
+	bool ParseValueOption(FormatOptions& options, const std::string& arg, const char* value)
+	{
+		return ParseGoldenPathOption(options, arg, value) ||
+			ParseStringOption(options, arg, value) || ParseCountOption(options, arg, value) ||
+			ParseNumberOption(options, arg, value);
+	}
+
 	FormatOptions ParseOptions(int argc, char** argv)
 	{
 		FormatOptions options;
@@ -331,238 +624,16 @@ namespace
 			// must not swallow --caps, so --frames is incomplete (a usage error).
 			const bool hasValue = i + 1 < argc && std::strncmp(argv[i + 1], "--", 2) != 0;
 
-			if (arg == "--caps")
+			if (ParseFlagOption(options, arg))
 			{
-				options.m_PrintCapabilities = true;
+				continue;
 			}
-			else if (arg == "--preview" && hasValue)
-			{
-				options.m_PreviewPath = argv[++i];
-			}
-			else if (arg == "--golden-check" && hasValue)
-			{
-				options.m_GoldenPath = argv[++i];
-			}
-			else if (arg == "--particles" && hasValue)
-			{
-				options.m_ParticleCount = static_cast<u32>(std::atoi(argv[++i]));
-			}
-			else if (arg == "--models" && hasValue)
-			{
-				options.m_Models = argv[++i];
-			}
-			else if (arg == "--meshes" && hasValue)
-			{
-				options.m_MeshCount = static_cast<u32>(std::atoi(argv[++i]));
-				options.m_WasMeshesSpecified = true;
-			}
-			else if (arg == "--viewer" && hasValue)
-			{
-				options.m_ViewerModel = argv[++i];
-			}
-			else if (arg == "--viewer-golden" && hasValue)
-			{
-				options.m_ViewerGoldenPath = argv[++i];
-			}
-			else if (arg == "--viewer-studio-golden" && hasValue)
-			{
-				options.m_ViewerStudioGoldenPath = argv[++i];
-			}
-			else if (arg == "--bloom" && hasValue)
-			{
-				options.m_IsBloomEnabled = std::strcmp(argv[++i], "off") != 0;
-			}
-			else if (arg == "--bloom-intensity" && hasValue)
-			{
-				options.m_BloomIntensity = static_cast<f32>(std::atof(argv[++i]));
-			}
-			else if (arg == "--distance-scale" && hasValue)
-			{
-				options.m_DistanceScale = static_cast<f32>(std::atof(argv[++i]));
-			}
-			else if (arg == "--exposure" && hasValue)
-			{
-				options.m_Exposure = static_cast<f32>(std::atof(argv[++i]));
-			}
-			else if (arg == "--material-variants" && hasValue)
-			{
-				options.m_MaterialVariants = static_cast<u32>(std::atoi(argv[++i]));
-			}
-			else if (arg == "--turntable" && hasValue)
-			{
-				options.m_TurntableDirectory = argv[++i];
-			}
-			else if (arg == "--env-yaw" && hasValue)
-			{
-				options.m_EnvironmentYaw = static_cast<f32>(std::atof(argv[++i]));
-			}
-			else if (arg == "--background-peak" && hasValue)
-			{
-				options.m_BackgroundPeak = static_cast<f32>(std::atof(argv[++i]));
-			}
-			else if (arg == "--background-size" && hasValue)
-			{
-				options.m_BackgroundSize = static_cast<u32>(std::atoi(argv[++i]));
-			}
-			else if (arg == "--ibl-bench")
-			{
-				options.m_IsIBLBenchmark = true;
-			}
-			else if (arg == "--ibl-size" && hasValue)
-			{
-				options.m_IBLSize = static_cast<u32>(std::atoi(argv[++i]));
-			}
-			else if (arg == "--viewer-lights-golden" && hasValue)
-			{
-				options.m_ViewerLightsGoldenPath = argv[++i];
-			}
-			else if (arg == "--viewer-alpha-golden" && hasValue)
-			{
-				options.m_ViewerAlphaGoldenPath = argv[++i];
-			}
-			else if (arg == "--viewer-coat-golden" && hasValue)
-			{
-				options.m_ViewerCoatGoldenPath = argv[++i];
-			}
-			else if (arg == "--light" && hasValue)
-			{
-				options.m_Light = argv[++i];
-			}
-			else if (arg == "--shadow" && hasValue)
-			{
-				options.m_IsShadowEnabled = std::strcmp(argv[++i], "off") != 0;
-			}
-			else if (arg == "--sun-scale" && hasValue)
-			{
-				options.m_SunScale = static_cast<f32>(std::atof(argv[++i]));
-			}
-			else if (arg == "--tangents" && hasValue)
-			{
-				options.m_AreTangentsGenerated = std::strcmp(argv[++i], "off") != 0;
-			}
-			else if (arg == "--viewer-normal-golden" && hasValue)
-			{
-				options.m_ViewerNormalGoldenPath = argv[++i];
-			}
-			else if (arg == "--lods" && hasValue)
-			{
-				options.m_LodCount = static_cast<u32>(std::atoi(argv[++i]));
-			}
-			else if (arg == "--shadow-size" && hasValue)
-			{
-				options.m_ShadowSize = static_cast<u32>(std::atoi(argv[++i]));
-			}
-			else if (arg == "--env" && hasValue)
-			{
-				options.m_Environment = argv[++i];
-				options.m_HasEnvironment = true;
-			}
-			else if (arg == "--yaw" && hasValue)
-			{
-				options.m_Yaw = static_cast<f32>(std::atof(argv[++i]));
-			}
-			else if (arg == "--pitch" && hasValue)
-			{
-				options.m_Pitch = static_cast<f32>(std::atof(argv[++i]));
-			}
-			else if (arg == "--write")
-			{
-				options.m_ShouldWriteGolden = true;
-			}
-			else if (arg == "--scene" && hasValue)
-			{
-				options.m_Scene = argv[++i];
-			}
-			else if (arg == "--screenshot" && hasValue)
-			{
-				options.m_ScreenshotPath = argv[++i];
-			}
-			else if (arg == "--backend" && hasValue)
-			{
-				options.m_Backend = argv[++i];
-			}
-			else if (arg == "--stdout-file" && hasValue)
-			{
-				++i; // handled in main()
-			}
-			else if (arg == "--actual-dir" && hasValue)
-			{
-				g_ActualDirectory = argv[++i];
-			}
-			else if (arg == "--frame-slots" && hasValue)
-			{
-				options.m_FrameSlotCount = static_cast<u32>(std::strtoul(argv[++i], nullptr, 10));
-			}
-			else if (arg == "--disable-tier" && hasValue)
-			{
-				options.m_DisabledTiers |= ParseTierList(argv[++i]);
-			}
-			else if (arg == "--shaders" && hasValue)
-			{
-				options.m_ShaderDirectory = argv[++i];
-			}
-			else if (arg == "--shape" && hasValue)
-			{
-				options.m_Shape = argv[++i];
-			}
-			else if (arg == "--size" && hasValue)
-			{
-				std::sscanf(argv[++i], "%ux%u", &options.m_Width, &options.m_Height);
-				options.m_Size = options.m_Width;
-			}
-			else if (arg == "--instances" && hasValue)
-			{
-				options.m_HasBadInstanceCount |=
-					!ParseInstanceCount(argv[++i], options.m_InstanceCount);
 
-				options.m_HasInstanceCount = true;
-			}
-			else if (arg == "--frames" && hasValue)
+			const char* value = hasValue ? argv[i + 1] : nullptr;
+
+			if (value != nullptr && ParseValueOption(options, arg, value))
 			{
-				options.m_FrameCount = static_cast<u32>(std::max(std::atoi(argv[++i]), 1));
-			}
-			else if (arg == "--supersample" && hasValue)
-			{
-				options.m_Supersample = static_cast<u32>
-				(
-					std::clamp(std::atoi(argv[++i]), 1, static_cast<int>(MAX_SUPERSAMPLE))
-				);
-			}
-			else if (arg == "--animate" && hasValue)
-			{
-				options.m_AnimatePercent = static_cast<f32>(std::atof(argv[++i]));
-			}
-			else if ((arg == "--cull" || arg == "--occlusion" || arg == "--packed-instances") &&
-					 hasValue)
-			{
-				ParseStressPathOption(options, arg, argv[++i]);
-			}
-			else if (arg == "--frame-graph")
-			{
-				options.m_PrintFrameGraph = true;
-			}
-			else if (arg == "--bench")
-			{
-				options.m_IsBenchmark = true;
-			}
-			else if (arg == "--color" && hasValue)
-			{
-				std::sscanf
-				(
-					argv[++i],
-					"%f,%f,%f",
-					&options.m_Material.m_BaseColor[0],
-					&options.m_Material.m_BaseColor[1],
-					&options.m_Material.m_BaseColor[2]
-				);
-			}
-			else if (arg == "--metallic" && hasValue)
-			{
-				options.m_Material.m_Metallic = static_cast<f32>(std::atof(argv[++i]));
-			}
-			else if (arg == "--roughness" && hasValue)
-			{
-				options.m_Material.m_Roughness = static_cast<f32>(std::atof(argv[++i]));
+				++i;
 			}
 			else
 			{
@@ -1322,63 +1393,14 @@ namespace
 			options.m_ViewerNormalGoldenPath != nullptr;
 	}
 
-	// Renders `modelName` ("grid" or a glTF file) in `environment` into `rgba` (size x size). With `benchmark` it renders the
-	// benchmark's frames instead of one picture.
-	int RenderViewer(
+	// Fills `model` from `modelName`: a built-in scene or a glTF file. False (after reporting it) when the file cannot be imported.
+	bool LoadViewerModel(
 		const FormatOptions& options,
 		const char* modelName,
-		const char* environment,
-		u32 size,
-		std::vector<u8>& rgba,
-		std::string& backend,
-		ViewerBenchRun* benchmark = nullptr
+		jobs::JobSystem& jobSystem,
+		ModelAsset& model
 	)
 	{
-		Device device;
-
-		if (!CreateDevice
-			(
-				device,
-				{
-					.m_Backend = options.m_Backend,
-					.m_DisabledTiers = options.m_DisabledTiers,
-					.m_IsDebugMode = false,
-					.m_FrameSlotCount = options.m_FrameSlotCount,
-				}
-			))
-		{
-			std::printf
-			(
-				"SKIP: no GPU device%s%s\n",
-				options.m_Backend ? " for backend " : "",
-				options.m_Backend ? options.m_Backend : ""
-			);
-
-			return EXIT_SKIPPED;
-		}
-
-		char defaultDir[512];
-		DefaultShaderDirectory(defaultDir, sizeof defaultDir);
-		ModelViewer viewer;
-
-		if (!CreateModelViewer
-			(
-				viewer,
-				device,
-				size,
-				size,
-				options.m_ShaderDirectory ? options.m_ShaderDirectory : defaultDir
-			))
-		{
-			DestroyDevice(device);
-
-			return ReportMissingShaders();
-		}
-
-		// The app owns the job system: image decoding and mip generation of the model run on it.
-		jobs::JobSystem jobSystem({ .m_WorkerThreadCount = VIEWER_WORKER_THREADS });
-		ModelAsset model;
-
 		if (std::strcmp(modelName, "grid") == 0)
 		{
 			model = MakeMaterialGridModel(VIEWER_GRID_COLUMNS, VIEWER_GRID_ROWS);
@@ -1418,10 +1440,8 @@ namespace
 			if (!ImportGltfFile(modelName, model, report, importOptions))
 			{
 				std::fprintf(stderr, "prismlab_render: %s\n", report.m_Error.c_str());
-				DestroyModelViewer(viewer);
-				DestroyDevice(device);
 
-				return 1;
+				return false;
 			}
 
 			for (const std::string& warning : report.m_Warnings)
@@ -1441,16 +1461,45 @@ namespace
 			);
 		}
 
-		if (benchmark != nullptr)
-		{
-			if (options.m_HasInstanceCount)
-			{
-				RepeatModelInstances(model, std::max(options.m_InstanceCount, 1u));
-			}
+		return true;
+	}
 
-			benchmark->m_InstanceCount = static_cast<u32>(model.m_Instances.size());
+	// Opens the device for the viewer. False (after reporting the skip) when there is none.
+	bool CreateViewerDevice(const FormatOptions& options, Device& device)
+	{
+		if (!CreateDevice
+			(
+				device,
+				{
+					.m_Backend = options.m_Backend,
+					.m_DisabledTiers = options.m_DisabledTiers,
+					.m_IsDebugMode = false,
+					.m_FrameSlotCount = options.m_FrameSlotCount,
+				}
+			))
+		{
+			std::printf
+			(
+				"SKIP: no GPU device%s%s\n",
+				options.m_Backend ? " for backend " : "",
+				options.m_Backend ? options.m_Backend : ""
+			);
+
+			return false;
 		}
 
+		return true;
+	}
+
+	// Bakes the environment and gives the viewer its model, environment and bloom. False when any of that fails.
+	bool SetUpViewerScene(
+		const FormatOptions& options,
+		const char* environment,
+		const ModelAsset& model,
+		jobs::JobSystem& jobSystem,
+		ModelViewer& viewer
+	)
+	{
 		const bool isStoredGolden = IsStoredGoldenRun(options);
 		viewer.m_IsTextureCompressionEnabled = !isStoredGolden;
 		BakedIBL ibl;
@@ -1477,6 +1526,92 @@ namespace
 		}
 
 		ViewerSetBloom(viewer, bloom);
+
+		return ready;
+	}
+
+	// Renders what the options ask for: the benchmark frames, a turntable, or one picture.
+	bool RenderViewerOutput(
+		const FormatOptions& options,
+		ModelViewer& viewer,
+		const ViewerCamera& view,
+		std::vector<u8>& rgba,
+		ViewerBenchRun* benchmark
+	)
+	{
+		if (benchmark != nullptr)
+		{
+			return RenderViewerBenchFrames(options, viewer, view, rgba, *benchmark);
+		}
+
+		if (options.m_TurntableDirectory != nullptr)
+		{
+			return RenderViewerTurntable(options, viewer, view, rgba);
+		}
+
+		return ViewerRender(viewer, view, &rgba);
+	}
+
+	// Renders `modelName` ("grid" or a glTF file) in `environment` into `rgba` (size x size). With `benchmark` it renders the
+	// benchmark's frames instead of one picture.
+	int RenderViewer(
+		const FormatOptions& options,
+		const char* modelName,
+		const char* environment,
+		u32 size,
+		std::vector<u8>& rgba,
+		std::string& backend,
+		ViewerBenchRun* benchmark = nullptr
+	)
+	{
+		Device device;
+
+		if (!CreateViewerDevice(options, device))
+		{
+			return EXIT_SKIPPED;
+		}
+
+		char defaultDir[512];
+		DefaultShaderDirectory(defaultDir, sizeof defaultDir);
+		ModelViewer viewer;
+
+		if (!CreateModelViewer
+			(
+				viewer,
+				device,
+				size,
+				size,
+				options.m_ShaderDirectory ? options.m_ShaderDirectory : defaultDir
+			))
+		{
+			DestroyDevice(device);
+
+			return ReportMissingShaders();
+		}
+
+		// The app owns the job system: image decoding and mip generation of the model run on it.
+		jobs::JobSystem jobSystem({ .m_WorkerThreadCount = VIEWER_WORKER_THREADS });
+		ModelAsset model;
+
+		if (!LoadViewerModel(options, modelName, jobSystem, model))
+		{
+			DestroyModelViewer(viewer);
+			DestroyDevice(device);
+
+			return 1;
+		}
+
+		if (benchmark != nullptr)
+		{
+			if (options.m_HasInstanceCount)
+			{
+				RepeatModelInstances(model, std::max(options.m_InstanceCount, 1u));
+			}
+
+			benchmark->m_InstanceCount = static_cast<u32>(model.m_Instances.size());
+		}
+
+		const bool ready = SetUpViewerScene(options, environment, model, jobSystem, viewer);
 		ViewerCamera view;
 		view.m_Yaw = options.m_Yaw;
 		view.m_EnvironmentRotation = options.m_EnvironmentYaw;
@@ -1497,20 +1632,8 @@ namespace
 
 		if (ok)
 		{
-			if (benchmark != nullptr)
-			{
-				ok = RenderViewerBenchFrames(options, viewer, view, rgba, *benchmark);
-			}
-			else if (options.m_TurntableDirectory != nullptr)
-			{
-				ok = RenderViewerTurntable(options, viewer, view, rgba);
-			}
-			else
-			{
-				ok = ViewerRender(viewer, view, &rgba);
-			}
-
-			ok = ok && IsDeviceRunClean(device);
+			ok = RenderViewerOutput(options, viewer, view, rgba, benchmark) &&
+				IsDeviceRunClean(device);
 		}
 
 		backend = GetBackendName(device);
@@ -1915,39 +2038,10 @@ namespace
 		{ .m_Name = "total", .m_Milliseconds = &ViewerFrameCost::m_TotalMs },
 	};
 
-	int RunViewerBench(const FormatOptions& options)
+	// The viewer benchmark's table: median and p95 of each CPU stage over the measured frames, then the last frame's counters.
+	void PrintViewerBenchStages(const ViewerBenchRun& run)
 	{
-		std::vector<u8> rgba;
-		std::string backend;
-		ViewerBenchRun run;
-
-		if (const int code = RenderViewer
-			(
-				options,
-				options.m_ViewerModel,
-				options.m_Environment,
-				options.m_Size,
-				rgba,
-				backend,
-				&run
-			))
-		{
-			return code;
-		}
-
 		const ViewerFrameCost& last = run.m_Frames.back(); // --frames is at least 1
-		std::printf
-		(
-			"viewer bench %s on %s: %u x %u pixels, %u instances, %u frames after %u warm-up frames\n",
-			options.m_ViewerModel,
-			backend.c_str(),
-			options.m_Size,
-			options.m_Size,
-			run.m_InstanceCount,
-			static_cast<u32>(run.m_Frames.size()),
-			BENCH_WARMUP_FRAMES
-		);
-
 		std::printf("| CPU stage | median ms | p95 ms |\n");
 		std::printf("|---|---:|---:|\n");
 		std::vector<f32> values;
@@ -1978,9 +2072,11 @@ namespace
 			static_cast<unsigned long long>(last.m_VertexUniformBytes),
 			static_cast<unsigned long long>(last.m_FragmentUniformBytes)
 		);
+	}
 
-		const FrameStats& frameData = run.m_FrameDataStats;
-
+	// The frame-data buffers' peaks per slot and over the run's lifetime.
+	void PrintViewerBenchFrameData(const FrameStats& frameData)
+	{
 		for (u32 slot = 0; slot < frameData.m_FrameDataSlotCount; ++slot)
 		{
 			std::printf
@@ -2003,6 +2099,42 @@ namespace
 				frameData.m_FrameDataLifetimePeakRollovers
 			);
 		}
+	}
+
+	int RunViewerBench(const FormatOptions& options)
+	{
+		std::vector<u8> rgba;
+		std::string backend;
+		ViewerBenchRun run;
+
+		if (const int code = RenderViewer
+			(
+				options,
+				options.m_ViewerModel,
+				options.m_Environment,
+				options.m_Size,
+				rgba,
+				backend,
+				&run
+			))
+		{
+			return code;
+		}
+
+		std::printf
+		(
+			"viewer bench %s on %s: %u x %u pixels, %u instances, %u frames after %u warm-up frames\n",
+			options.m_ViewerModel,
+			backend.c_str(),
+			options.m_Size,
+			options.m_Size,
+			run.m_InstanceCount,
+			static_cast<u32>(run.m_Frames.size()),
+			BENCH_WARMUP_FRAMES
+		);
+
+		PrintViewerBenchStages(run);
+		PrintViewerBenchFrameData(run.m_FrameDataStats);
 
 		if (options.m_ScreenshotPath != nullptr)
 		{
@@ -2360,132 +2492,120 @@ namespace
 		}
 	}
 
-	int RunStressGPU(const FormatOptions& options)
+	// What the stress GPU run measured: the last frame's numbers, the per-frame timings after the warm-up, and the picture.
+	struct StressRun
 	{
-		Device device;
-		ShaderBlobs blobs;
+		std::vector<u8> m_Pixels;
+		FrameStats m_Stats;
+		std::vector<f32> m_CpuMs;
+		std::vector<f32> m_UploadMs;
+		std::vector<f32> m_GPUFrameMs;
+		std::vector<f32> m_GPUTimestampMs;
+		std::vector<f32> m_HizGPUMs;
+		u32 m_DrawCommands = 0;
+	};
 
-		if (const int code = OpenDeviceAndShaders(options, device, blobs))
-		{
-			return code;
-		}
+	// --env: image based lighting and the backdrop. False (after reporting it) when the environment cannot be used.
+	bool SetupStressEnvironment(
+		const FormatOptions& options,
+		jobs::JobSystem& jobSystem,
+		Renderer& renderer
+	)
+	{
+		char defaultDir[512];
+		DefaultShaderDirectory(defaultDir, sizeof defaultDir);
+		BakedIBL ibl;
 
-		const StressDesc desc = MakeStressDesc(options);
-		const f32 aspect = static_cast<f32>(options.m_Width) / static_cast<f32>(options.m_Height);
-		StressScene scene;
-
-		if (const int code = MakeSceneForRun(options, scene, desc, aspect))
-		{
-			return code;
-		}
-
-		jobs::JobSystem jobSystem(TOOL_WORKER_COUNT);
-		Renderer renderer;
-
-		if (!CreateRenderer
+		if (!BuildEnvironment
+			(
+				options.m_Environment,
+				nullptr,
+				true,
+				options.m_IBLSize,
+				options.m_BackgroundSize,
+				jobSystem,
+				ibl
+			) ||
+			!SetRendererEnvironment
 			(
 				renderer,
-				device,
-				options.m_Width * options.m_Supersample,
-				options.m_Height * options.m_Supersample,
-				blobs,
-				{ .m_Jobs = &jobSystem }
+				ibl,
+				options.m_ShaderDirectory ? options.m_ShaderDirectory : defaultDir
 			))
 		{
-			DestroyStressScene(scene);
-			DestroyDevice(device);
+			std::fprintf
+			(
+				stderr,
+				"prismlab_render: the environment %s could not be used\n",
+				options.m_Environment
+			);
 
-			return 1;
+			return false;
 		}
 
-		ConfigureStressCullMode(renderer, device, options);
+		renderer.m_EnvironmentSettings =
+		{ .m_Yaw = options.m_EnvironmentYaw,
+										   .m_Exposure = options.m_Exposure,
+										   .m_BackgroundPeak = options.m_BackgroundPeak };
 
-		// --env: image based lighting and the backdrop. Without it the scene keeps its single directional light.
-		if (options.m_HasEnvironment)
+		return true;
+	}
+
+	// --particles N: a fountain of N GPU particles in the middle of the lattice, scaled to its size.
+	void SetupStressParticles(
+		const FormatOptions& options,
+		const StressDesc& desc,
+		Device& device,
+		Renderer& renderer,
+		ParticleSystem& particles
+	)
+	{
+		char defaultDir[512];
+		DefaultShaderDirectory(defaultDir, sizeof defaultDir);
+		const f32 extent =
+			std::ceil(std::cbrt(static_cast<f32>(std::max(desc.m_InstanceCount, 1u)))) *
+			desc.m_Spacing;
+		const ParticleDesc particleDesc =
 		{
-			char defaultDir[512];
-			DefaultShaderDirectory(defaultDir, sizeof defaultDir);
-			BakedIBL ibl;
+			.m_Capacity = options.m_ParticleCount,
+			.m_EmitterPosition = { 0.0f, -extent * 0.15f, 0.0f },
+			.m_SpawnRadius = extent * 0.06f,
+			.m_Gravity = { 0.0f, -extent * 0.06f, 0.0f },
+			.m_Lifetime = 4.0f,
+			.m_Speed = extent * 0.11f,
+			.m_RespawnProbability = 0.05f,
+			.m_HalfSize = extent * 0.0025f,
+		};
 
-			if (!BuildEnvironment
-				(
-					options.m_Environment,
-					nullptr,
-					true,
-					options.m_IBLSize,
-					options.m_BackgroundSize,
-					jobSystem,
-					ibl
-				) ||
-				!SetRendererEnvironment
-				(
-					renderer,
-					ibl,
-					options.m_ShaderDirectory ? options.m_ShaderDirectory : defaultDir
-				))
-			{
-				std::fprintf
-				(
-					stderr,
-					"prismlab_render: the environment %s could not be used\n",
-					options.m_Environment
-				);
-
-				DestroyRenderer(renderer);
-				DestroyStressScene(scene);
-				DestroyDevice(device);
-
-				return 1;
-			}
-
-			renderer.m_EnvironmentSettings =
-			{ .m_Yaw = options.m_EnvironmentYaw,
-											   .m_Exposure = options.m_Exposure,
-											   .m_BackgroundPeak = options.m_BackgroundPeak };
-		}
-
-		// --particles N: a fountain of N GPU particles in the middle of the lattice, scaled to its size.
-		ParticleSystem particles;
-
-		if (options.m_ParticleCount > 0)
+		if (!CreateParticles
+			(
+				particles,
+				device,
+				particleDesc,
+				options.m_ShaderDirectory ? options.m_ShaderDirectory : defaultDir
+			))
 		{
-			char defaultDir[512];
-			DefaultShaderDirectory(defaultDir, sizeof defaultDir);
-			const f32 extent =
-				std::ceil(std::cbrt(static_cast<f32>(std::max(desc.m_InstanceCount, 1u)))) *
-				desc.m_Spacing;
-			const ParticleDesc particleDesc =
-			{
-				.m_Capacity = options.m_ParticleCount,
-				.m_EmitterPosition = { 0.0f, -extent * 0.15f, 0.0f },
-				.m_SpawnRadius = extent * 0.06f,
-				.m_Gravity = { 0.0f, -extent * 0.06f, 0.0f },
-				.m_Lifetime = 4.0f,
-				.m_Speed = extent * 0.11f,
-				.m_RespawnProbability = 0.05f,
-				.m_HalfSize = extent * 0.0025f,
-			};
-
-			if (!CreateParticles
-				(
-					particles,
-					device,
-					particleDesc,
-					options.m_ShaderDirectory ? options.m_ShaderDirectory : defaultDir
-				))
-			{
-				std::fprintf(stderr, "prismlab_render: particle shaders not found\n");
-			}
-			else
-			{
-				renderer.m_Particles = &particles;
-			}
+			std::fprintf(stderr, "prismlab_render: particle shaders not found\n");
 		}
+		else
+		{
+			renderer.m_Particles = &particles;
+		}
+	}
 
-		std::vector<u8> rgba;
-		FrameStats stats;
-		std::vector<f32> cpuMs, upload, gpuFrameMs, gpuTimestampMs, hizGpuMs;
-		u32 drawCommands = 0;
+	// Renders the stress scene for the requested frames, collecting the timings after the warm-up into `run`.
+	bool RunStressFrames(
+		const FormatOptions& options,
+		const StressDesc& desc,
+		f32 aspect,
+		Device& device,
+		Renderer& renderer,
+		StressScene& scene,
+		StressRun& run
+	)
+	{
+		std::vector<u8>& rgba = run.m_Pixels;
+		FrameStats& stats = run.m_Stats;
 		bool ok = true;
 
 		for (u32 frame = 0; frame < options.m_FrameCount && ok; ++frame)
@@ -2535,14 +2655,187 @@ namespace
 
 			if (frame >= BENCH_WARMUP_FRAMES)
 			{
-				cpuMs.push_back(stats.m_CpuMs);
-				upload.push_back(stats.m_UploadMs);
-				gpuFrameMs.push_back(stats.m_GpuMs);
-				gpuTimestampMs.push_back(stats.m_GpuTimestampMs);
-				drawCommands = device.m_DrawCallsThisFrame;
-				AppendHizGPUTimings(device, hizGpuMs);
+				run.m_CpuMs.push_back(stats.m_CpuMs);
+				run.m_UploadMs.push_back(stats.m_UploadMs);
+				run.m_GPUFrameMs.push_back(stats.m_GpuMs);
+				run.m_GPUTimestampMs.push_back(stats.m_GpuTimestampMs);
+				run.m_DrawCommands = device.m_DrawCallsThisFrame;
+				AppendHizGPUTimings(device, run.m_HizGPUMs);
 			}
 		}
+
+		return ok;
+	}
+
+	// The run's summary lines: the last frame's counters, then the medians and 95th percentiles of the measured frames.
+	void PrintStressReport(
+		const FormatOptions& options,
+		const Device& device,
+		const Renderer& renderer,
+		const StressRun& run
+	)
+	{
+		const FrameStats& stats = run.m_Stats;
+		const std::vector<f32>& cpuMs = run.m_CpuMs;
+		const std::vector<f32>& upload = run.m_UploadMs;
+		const std::vector<f32>& gpuFrameMs = run.m_GPUFrameMs;
+		const std::vector<f32>& gpuTimestampMs = run.m_GPUTimestampMs;
+		const std::vector<f32>& hizGpuMs = run.m_HizGPUMs;
+		const u32 drawCommands = run.m_DrawCommands;
+
+		std::printf
+		(
+			"stress %u instances on %s: visible %u, draws %u, triangles %llu, uploaded %u rows (%u KiB) in the last "
+			"frame\n",
+			options.m_InstanceCount,
+			GetBackendName(device),
+			stats.m_InstancesVisible,
+			stats.m_DrawCalls,
+			static_cast<unsigned long long>(stats.m_TrianglesSubmitted),
+			stats.m_DirtyRowsUploaded,
+			stats.m_BytesUploaded / 1024
+		);
+
+		std::printf
+		(
+			"frame graph: %u render pass(es), %u compute pass(es), %llu attachment bytes per frame\n",
+			stats.m_RenderPasses,
+			stats.m_ComputePasses,
+			static_cast<unsigned long long>(stats.m_AttachmentBytes)
+		);
+
+		if (renderer.m_Occlusion.m_IsEnabled)
+		{
+			std::printf
+			(
+				"occlusion (Hi-Z, two-phase): %u drawn, %u hidden by this frame depth\n",
+				stats.m_InstancesVisible,
+				stats.m_InstancesOccluded
+			);
+
+			// The pyramid build alone (timestamps tier, native Vulkan): median and p95 over the measured frames.
+			if (!hizGpuMs.empty())
+			{
+				std::printf
+				(
+					"Hi-Z pyramid GPU median %.4f ms, p95 %.4f ms over %zu frames\n",
+					Median(hizGpuMs),
+					Percentile95(hizGpuMs),
+					hizGpuMs.size()
+				);
+			}
+		}
+
+		std::printf
+		(
+			"median CPU %.3f ms (cull %.3f, sort %.3f, stream %.3f in the last frame), sync+upload %.3f ms, frame wall "
+			"time %.3f ms\n",
+			Median(cpuMs),
+			stats.m_CullMs,
+			stats.m_SortMs,
+			stats.m_StreamMs,
+			Median(upload),
+			Median(gpuFrameMs)
+		);
+
+		// 0.000 for the GPU on a backend without timestamps.
+		std::printf
+		(
+			"p95 CPU %.3f ms, frame wall time %.3f ms, GPU %.3f ms\n",
+			Percentile95(cpuMs),
+			Percentile95(gpuFrameMs),
+			Percentile95(gpuTimestampMs)
+		);
+
+		// GPU time between the first and last command of the frame (timestamps tier); "n/a" without timestamps (SDL GPU).
+		if (HasTier(device.m_Capabilities, DEVICE_TIER_TIMESTAMPS))
+		{
+			std::printf
+			(
+				"median GPU %.3f ms (timestamps), draw commands recorded %u\n",
+				Median(gpuTimestampMs),
+				drawCommands
+			);
+		}
+		else
+		{
+			std::printf
+			(
+				"median GPU n/a (no timestamps on this backend), draw commands recorded %u\n",
+				drawCommands
+			);
+		}
+	}
+
+	// The screenshot of the last frame (down-sampled when rendered with supersampling) as a PNG; false when it cannot be saved.
+	bool SaveStressScreenshot(const FormatOptions& options, std::vector<u8>& rgba)
+	{
+		if (options.m_Supersample > 1)
+		{
+			rgba =
+				DownsamplePicture(rgba, options.m_Width, options.m_Height, options.m_Supersample);
+		}
+
+		const bool ok = SavePNG(options.m_ScreenshotPath, rgba, options.m_Width, options.m_Height);
+		std::printf("screenshot %s\n", options.m_ScreenshotPath);
+
+		return ok;
+	}
+
+	int RunStressGPU(const FormatOptions& options)
+	{
+		Device device;
+		ShaderBlobs blobs;
+
+		if (const int code = OpenDeviceAndShaders(options, device, blobs))
+		{
+			return code;
+		}
+
+		const StressDesc desc = MakeStressDesc(options);
+		const f32 aspect = static_cast<f32>(options.m_Width) / static_cast<f32>(options.m_Height);
+		StressScene scene;
+
+		if (const int code = MakeSceneForRun(options, scene, desc, aspect))
+		{
+			return code;
+		}
+
+		jobs::JobSystem jobSystem(TOOL_WORKER_COUNT);
+		Renderer renderer;
+
+		if (!CreateRenderer
+			(
+				renderer,
+				device,
+				options.m_Width * options.m_Supersample,
+				options.m_Height * options.m_Supersample,
+				blobs,
+				{ .m_Jobs = &jobSystem }
+			))
+		{
+			DestroyStressScene(scene);
+			DestroyDevice(device);
+
+			return 1;
+		}
+
+		ConfigureStressCullMode(renderer, device, options);
+
+		if (options.m_HasEnvironment && !SetupStressEnvironment(options, jobSystem, renderer))
+		{
+			DestroyRenderer(renderer);
+			DestroyStressScene(scene);
+			DestroyDevice(device);
+
+			return 1;
+		}
+
+		ParticleSystem particles;
+		SetupStressParticles(options, desc, device, renderer, particles);
+
+		StressRun run;
+		bool ok = RunStressFrames(options, desc, aspect, device, renderer, scene, run);
 
 		if (ok && options.m_PrintFrameGraph)
 		{
@@ -2551,104 +2844,11 @@ namespace
 
 		if (ok)
 		{
-			std::printf
-			(
-				"stress %u instances on %s: visible %u, draws %u, triangles %llu, uploaded %u rows (%u KiB) in the last "
-				"frame\n",
-				options.m_InstanceCount,
-				GetBackendName(device),
-				stats.m_InstancesVisible,
-				stats.m_DrawCalls,
-				static_cast<unsigned long long>(stats.m_TrianglesSubmitted),
-				stats.m_DirtyRowsUploaded,
-				stats.m_BytesUploaded / 1024
-			);
-
-			std::printf
-			(
-				"frame graph: %u render pass(es), %u compute pass(es), %llu attachment bytes per frame\n",
-				stats.m_RenderPasses,
-				stats.m_ComputePasses,
-				static_cast<unsigned long long>(stats.m_AttachmentBytes)
-			);
-
-			if (renderer.m_Occlusion.m_IsEnabled)
-			{
-				std::printf
-				(
-					"occlusion (Hi-Z, two-phase): %u drawn, %u hidden by this frame depth\n",
-					stats.m_InstancesVisible,
-					stats.m_InstancesOccluded
-				);
-
-				// The pyramid build alone (timestamps tier, native Vulkan): median and p95 over the measured frames.
-				if (!hizGpuMs.empty())
-				{
-					std::printf
-					(
-						"Hi-Z pyramid GPU median %.4f ms, p95 %.4f ms over %zu frames\n",
-						Median(hizGpuMs),
-						Percentile95(hizGpuMs),
-						hizGpuMs.size()
-					);
-				}
-			}
-
-			std::printf
-			(
-				"median CPU %.3f ms (cull %.3f, sort %.3f, stream %.3f in the last frame), sync+upload %.3f ms, frame wall "
-				"time %.3f ms\n",
-				Median(cpuMs),
-				stats.m_CullMs,
-				stats.m_SortMs,
-				stats.m_StreamMs,
-				Median(upload),
-				Median(gpuFrameMs)
-			);
-
-			// 0.000 for the GPU on a backend without timestamps.
-			std::printf
-			(
-				"p95 CPU %.3f ms, frame wall time %.3f ms, GPU %.3f ms\n",
-				Percentile95(cpuMs),
-				Percentile95(gpuFrameMs),
-				Percentile95(gpuTimestampMs)
-			);
-
-			// GPU time between the first and last command of the frame (timestamps tier); "n/a" without timestamps (SDL GPU).
-			if (HasTier(device.m_Capabilities, DEVICE_TIER_TIMESTAMPS))
-			{
-				std::printf
-				(
-					"median GPU %.3f ms (timestamps), draw commands recorded %u\n",
-					Median(gpuTimestampMs),
-					drawCommands
-				);
-			}
-			else
-			{
-				std::printf
-				(
-					"median GPU n/a (no timestamps on this backend), draw commands recorded %u\n",
-					drawCommands
-				);
-			}
+			PrintStressReport(options, device, renderer, run);
 
 			if (options.m_ScreenshotPath != nullptr)
 			{
-				if (options.m_Supersample > 1)
-				{
-					rgba = DownsamplePicture
-					(
-						rgba,
-						options.m_Width,
-						options.m_Height,
-						options.m_Supersample
-					);
-				}
-
-				ok = SavePNG(options.m_ScreenshotPath, rgba, options.m_Width, options.m_Height);
-				std::printf("screenshot %s\n", options.m_ScreenshotPath);
+				ok = SaveStressScreenshot(options, run.m_Pixels);
 			}
 		}
 
@@ -2715,6 +2915,104 @@ namespace
 		return 0;
 	}
 
+	// --caps: prints the capabilities of the device; exit code 0, or EXIT_SKIPPED without a device.
+	int RunCapabilities(const FormatOptions& options)
+	{
+		Device device;
+
+		if (!CreateDevice
+			(
+				device,
+				{
+					.m_Backend = options.m_Backend,
+					.m_DisabledTiers = options.m_DisabledTiers,
+					.m_IsDebugMode = false,
+					.m_FrameSlotCount = options.m_FrameSlotCount,
+				}
+			))
+		{
+			std::printf("SKIP: no GPU device: %s\n", SDL_GetError());
+
+			return EXIT_SKIPPED;
+		}
+
+		PrintCapabilities(device);
+		DestroyDevice(device);
+
+		return 0;
+	}
+
+	// The golden runs: true, with their exit code in `code`, when the command line asks for one.
+	bool TryRunGoldenMode(const FormatOptions& options, int& code)
+	{
+		if (options.m_GoldenPath != nullptr)
+		{
+			code = RunGoldenCheck(options);
+
+			return true;
+		}
+
+		if (options.m_ViewerLightsGoldenPath != nullptr)
+		{
+			code = RunViewerLightsGolden(options);
+
+			return true;
+		}
+
+		if (options.m_ViewerAlphaGoldenPath != nullptr)
+		{
+			code = RunViewerSceneGolden
+			(
+				options,
+				"alpha-blend",
+				options.m_ViewerAlphaGoldenPath,
+				ALPHA_GOLDEN_YAW,
+				ALPHA_GOLDEN_PITCH,
+				"sun"
+			);
+
+			return true;
+		}
+
+		if (options.m_ViewerNormalGoldenPath != nullptr)
+		{
+			code = RunViewerNormalMapGolden(options);
+
+			return true;
+		}
+
+		if (options.m_ViewerCoatGoldenPath != nullptr)
+		{
+			code = RunViewerSceneGolden
+			(
+				options,
+				"clearcoat-transform",
+				options.m_ViewerCoatGoldenPath,
+				COAT_GOLDEN_YAW,
+				COAT_GOLDEN_PITCH,
+				"sun"
+			);
+
+			return true;
+		}
+
+		if (options.m_ViewerGoldenPath != nullptr)
+		{
+			code = RunViewerGolden(options);
+
+			return true;
+		}
+
+		if (options.m_ViewerStudioGoldenPath != nullptr)
+		{
+			code = RunViewerStudioGolden(options);
+
+			return true;
+		}
+
+		return false;
+	}
+
 	// --scene stress: the GPU path, or with --bench (and no --screenshot) the CPU benchmark, which opens no device and so
 	// refuses an option of the GPU path (`gpuOnlyOption`) instead of silently dropping it.
 	int RunStressScene(const FormatOptions& options, const char* gpuOnlyOption)
@@ -2752,79 +3050,14 @@ int RunTool(int argc, char** argv)
 
 	if (options.m_PrintCapabilities)
 	{
-		Device device;
-
-		if (!CreateDevice
-			(
-				device,
-				{
-					.m_Backend = options.m_Backend,
-					.m_DisabledTiers = options.m_DisabledTiers,
-					.m_IsDebugMode = false,
-					.m_FrameSlotCount = options.m_FrameSlotCount,
-				}
-			))
-		{
-			std::printf("SKIP: no GPU device: %s\n", SDL_GetError());
-
-			return EXIT_SKIPPED;
-		}
-
-		PrintCapabilities(device);
-		DestroyDevice(device);
-
-		return 0;
+		return RunCapabilities(options);
 	}
 
-	if (options.m_GoldenPath != nullptr)
-	{
-		return RunGoldenCheck(options);
-	}
+	int goldenCode = 0;
 
-	if (options.m_ViewerLightsGoldenPath != nullptr)
+	if (TryRunGoldenMode(options, goldenCode))
 	{
-		return RunViewerLightsGolden(options);
-	}
-
-	if (options.m_ViewerAlphaGoldenPath != nullptr)
-	{
-		return RunViewerSceneGolden
-		(
-			options,
-			"alpha-blend",
-			options.m_ViewerAlphaGoldenPath,
-			ALPHA_GOLDEN_YAW,
-			ALPHA_GOLDEN_PITCH,
-			"sun"
-		);
-	}
-
-	if (options.m_ViewerNormalGoldenPath != nullptr)
-	{
-		return RunViewerNormalMapGolden(options);
-	}
-
-	if (options.m_ViewerCoatGoldenPath != nullptr)
-	{
-		return RunViewerSceneGolden
-		(
-			options,
-			"clearcoat-transform",
-			options.m_ViewerCoatGoldenPath,
-			COAT_GOLDEN_YAW,
-			COAT_GOLDEN_PITCH,
-			"sun"
-		);
-	}
-
-	if (options.m_ViewerGoldenPath != nullptr)
-	{
-		return RunViewerGolden(options);
-	}
-
-	if (options.m_ViewerStudioGoldenPath != nullptr)
-	{
-		return RunViewerStudioGolden(options);
+		return goldenCode;
 	}
 
 	if (options.m_IsIBLBenchmark)

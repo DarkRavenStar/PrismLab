@@ -99,33 +99,13 @@ namespace
 
 namespace render
 {
-	bool CreateParticles(
+	// One compute pipeline per kernel; false when a shader blob is missing or a pipeline does not build.
+	static bool CreateParticleKernels(
 		ParticleSystem& system,
 		Device& device,
-		const ParticleDesc& desc,
 		const char* shaderDirectory
 	)
 	{
-		system = ParticleSystem{};
-		system.m_Device = &device;
-		system.m_Desc = desc;
-
-		// Before the buffer sizes below: capacity * PARTICLE_BYTES wraps in u32 for a large capacity, and the kernels
-		// would then write past a small buffer.
-		if (desc.m_Capacity > MAX_PARTICLES)
-		{
-			CORE_LOG_ERROR
-			(
-				"render: %u particles asked for, at most %u are possible",
-				desc.m_Capacity,
-				MAX_PARTICLES
-			);
-
-			DestroyParticles(system);
-
-			return false;
-		}
-
 		const bool usesWaveOps = HasTier(device.m_Capabilities, DEVICE_TIER_WAVE_OPS);
 
 		for (u32 k = 0; k < PARTICLE_KERNEL_COUNT; ++k)
@@ -145,8 +125,6 @@ namespace render
 					dxil
 				))
 			{
-				DestroyParticles(system);
-
 				return false;
 			}
 
@@ -169,25 +147,17 @@ namespace render
 
 			if (core::IsNullHandle(system.m_Kernels[k]))
 			{
-				DestroyParticles(system);
-
 				return false;
 			}
 		}
 
-		system.m_VertexShader =
-			LoadShader(device, shaderDirectory, "VSParticle", ShaderStage::VERTEX, 2, 1);
+		return true;
+	}
 
-		system.m_FragmentShader =
-			LoadShader(device, shaderDirectory, "PSParticle", ShaderStage::FRAGMENT, 0, 0);
-
-		GraphicsPipelineDesc pipeline;
-		pipeline.m_DebugName = "particles";
-		pipeline.m_VertexShader = system.m_VertexShader;
-		pipeline.m_FragmentShader = system.m_FragmentShader;
-		pipeline.m_IsBackFaceCullingEnabled = false;
-		system.m_Pipeline = CreateGraphicsPipeline(device, pipeline);
-		const u32 capacity = std::max(desc.m_Capacity, 1u);
+	// The particle, alive-list, counter, draw-argument and quad-index buffers; a failed one stays null.
+	static void CreateParticleBuffers(ParticleSystem& system, Device& device, u32 requestedCapacity)
+	{
+		const u32 capacity = std::max(requestedCapacity, 1u);
 		const u32 bothUsages = BUFFER_USAGE_COMPUTE_WRITE | BUFFER_USAGE_STORAGE_READ;
 		system.m_Particles = CreateBuffer
 		(
@@ -236,6 +206,55 @@ namespace render
 				.m_Usage = BUFFER_USAGE_INDEX,
 			}
 		);
+	}
+
+	bool CreateParticles(
+		ParticleSystem& system,
+		Device& device,
+		const ParticleDesc& desc,
+		const char* shaderDirectory
+	)
+	{
+		system = ParticleSystem{};
+		system.m_Device = &device;
+		system.m_Desc = desc;
+
+		// Before the buffer sizes below: capacity * PARTICLE_BYTES wraps in u32 for a large capacity, and the kernels
+		// would then write past a small buffer.
+		if (desc.m_Capacity > MAX_PARTICLES)
+		{
+			CORE_LOG_ERROR
+			(
+				"render: %u particles asked for, at most %u are possible",
+				desc.m_Capacity,
+				MAX_PARTICLES
+			);
+
+			DestroyParticles(system);
+
+			return false;
+		}
+
+		if (!CreateParticleKernels(system, device, shaderDirectory))
+		{
+			DestroyParticles(system);
+
+			return false;
+		}
+
+		system.m_VertexShader =
+			LoadShader(device, shaderDirectory, "VSParticle", ShaderStage::VERTEX, 2, 1);
+
+		system.m_FragmentShader =
+			LoadShader(device, shaderDirectory, "PSParticle", ShaderStage::FRAGMENT, 0, 0);
+
+		GraphicsPipelineDesc pipeline;
+		pipeline.m_DebugName = "particles";
+		pipeline.m_VertexShader = system.m_VertexShader;
+		pipeline.m_FragmentShader = system.m_FragmentShader;
+		pipeline.m_IsBackFaceCullingEnabled = false;
+		system.m_Pipeline = CreateGraphicsPipeline(device, pipeline);
+		CreateParticleBuffers(system, device, desc.m_Capacity);
 
 		const bool ok = !core::IsNullHandle(system.m_VertexShader) &&
 			!core::IsNullHandle(system.m_FragmentShader) &&

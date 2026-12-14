@@ -1432,6 +1432,31 @@ namespace
 		);
 	}
 
+	// Whether the compiled pass starts `texture` without loading it (a clear or a don't-care load).
+	static bool IsDiscardedAttachment(
+		const FrameGraph& graph,
+		const FrameGraphCompiledPass& compiledPass,
+		FrameGraphTexture texture
+	)
+	{
+		for (const FrameGraphAttachmentPlan& attachment :
+			 GetRows(graph.m_CompiledColorAttachments, compiledPass.m_ColorAttachments))
+		{
+			if (SameTexture(attachment.m_Texture, texture))
+			{
+				return attachment.m_LoadOp != LoadOp::LOAD;
+			}
+		}
+
+		if (compiledPass.m_HasDepth &&
+			SameTexture(compiledPass.m_DepthAttachment.m_Texture, texture))
+		{
+			return compiledPass.m_DepthAttachment.m_LoadOp != LoadOp::LOAD;
+		}
+
+		return false;
+	}
+
 	// Every use of a resource by the declared passes of one compiled pass, combined per resource. False when `needs` is out of memory.
 	bool CollectNeeds(
 		const FrameGraph& graph,
@@ -1441,25 +1466,6 @@ namespace
 	{
 		core::Clear(needs);
 		bool isOk = true;
-		const auto isDiscard = [&](FrameGraphTexture texture)
-		{
-			for (const FrameGraphAttachmentPlan& attachment :
-				 GetRows(graph.m_CompiledColorAttachments, compiledPass.m_ColorAttachments))
-			{
-				if (SameTexture(attachment.m_Texture, texture))
-				{
-					return attachment.m_LoadOp != LoadOp::LOAD;
-				}
-			}
-
-			if (compiledPass.m_HasDepth &&
-				SameTexture(compiledPass.m_DepthAttachment.m_Texture, texture))
-			{
-				return compiledPass.m_DepthAttachment.m_LoadOp != LoadOp::LOAD;
-			}
-
-			return false;
-		};
 
 		for (const u32 passIndex :
 			 GetRows(graph.m_CompiledDeclaredPasses, compiledPass.m_DeclaredPasses))
@@ -1478,7 +1484,7 @@ namespace
 					false,
 					color.m_Texture.m_Index,
 					usage,
-					isDiscard(color.m_Texture)
+					IsDiscardedAttachment(graph, compiledPass, color.m_Texture)
 				);
 			}
 
@@ -1490,7 +1496,7 @@ namespace
 					false,
 					pass.m_DepthAttachment.m_Texture.m_Index,
 					FrameGraphUsage::DEPTH_ATTACHMENT,
-					isDiscard(pass.m_DepthAttachment.m_Texture)
+					IsDiscardedAttachment(graph, compiledPass, pass.m_DepthAttachment.m_Texture)
 				);
 			}
 
@@ -2984,7 +2990,8 @@ namespace render
 	}
 
 	// ------------------------------------------------------------------------------------------------ looking at it
-	u64 HashFrameGraphPlan(const FrameGraph& graph)
+	// The steps of HashFrameGraphPlan, in the order it folds them.
+	static u64 HashPlanCounts(const FrameGraph& graph)
 	{
 		const FrameGraphStats& stats = graph.m_Stats;
 		const u64 planValues[] =
@@ -3013,8 +3020,11 @@ namespace render
 			stats.m_ErrorCount,
 		};
 
-		u64 hash = HashNumbers(planValues, 0);
+		return HashNumbers(planValues, 0);
+	}
 
+	static u64 HashDiagnostics(const FrameGraph& graph, u64 hash)
+	{
 		for (const FrameGraphDiagnostic& diagnostic : graph.m_Diagnostics)
 		{
 			const u64 code[] = { static_cast<u64>(diagnostic.m_Code) };
@@ -3024,52 +3034,57 @@ namespace render
 			hash = HashName(diagnostic.m_Message, hash);
 		}
 
-		for (const FrameGraphPassRecord& pass : graph.m_Passes)
+		return hash;
+	}
+
+	static u64 HashPassRecord(const FrameGraph& graph, const FrameGraphPassRecord& pass, u64 hash)
+	{
+		hash = HashName(pass.m_Name, hash);
+		const u64 passValues[] =
 		{
-			hash = HashName(pass.m_Name, hash);
-			const u64 passValues[] =
-			{
-				static_cast<u64>(pass.m_Type),
-				pass.m_IsCulled,
-				static_cast<u64>(pass.m_CompiledPass),
-				pass.m_ColorAttachments.m_Count,
-				pass.m_DepthAttachment.m_Texture.m_Index,
-				pass.m_DepthAttachment.m_Desc.m_KeepsContents,
-				pass.m_ReadbackSource.m_Index,
-			};
+			static_cast<u64>(pass.m_Type),
+			pass.m_IsCulled,
+			static_cast<u64>(pass.m_CompiledPass),
+			pass.m_ColorAttachments.m_Count,
+			pass.m_DepthAttachment.m_Texture.m_Index,
+			pass.m_DepthAttachment.m_Desc.m_KeepsContents,
+			pass.m_ReadbackSource.m_Index,
+		};
 
-			hash = HashNumbers(passValues, hash);
+		hash = HashNumbers(passValues, hash);
 
-			for (const FrameGraphAttachment& attachment :
-				 GetRows(graph.m_PassColorAttachments, pass.m_ColorAttachments))
-			{
-				// A kept attachment is listed among the reads of the pass.
-				const u64 attachmentValues[] =
-				{ attachment.m_Texture.m_Index,
-												 attachment.m_Desc.m_KeepsContents };
+		for (const FrameGraphAttachment& attachment :
+			 GetRows(graph.m_PassColorAttachments, pass.m_ColorAttachments))
+		{
+			// A kept attachment is listed among the reads of the pass.
+			const u64 attachmentValues[] =
+			{ attachment.m_Texture.m_Index,
+											 attachment.m_Desc.m_KeepsContents };
 
-				hash = HashNumbers(attachmentValues, hash);
-			}
-
-			hash =
-				HashIndexRows(GetRows(graph.m_PassSampledTextures, pass.m_SampledTextures), hash);
-
-			hash = HashIndexRows
-			(
-				GetRows(graph.m_PassStorageReadTextures, pass.m_StorageReadTextures),
-				hash
-			);
-
-			hash = HashIndexRows
-			(
-				GetRows(graph.m_PassStorageWriteTextures, pass.m_StorageWriteTextures),
-				hash
-			);
-
-			hash = HashIndexRows(GetRows(graph.m_PassReadBuffers, pass.m_ReadBuffers), hash);
-			hash = HashIndexRows(GetRows(graph.m_PassWriteBuffers, pass.m_WriteBuffers), hash);
+			hash = HashNumbers(attachmentValues, hash);
 		}
 
+		hash = HashIndexRows(GetRows(graph.m_PassSampledTextures, pass.m_SampledTextures), hash);
+
+		hash = HashIndexRows
+		(
+			GetRows(graph.m_PassStorageReadTextures, pass.m_StorageReadTextures),
+			hash
+		);
+
+		hash = HashIndexRows
+		(
+			GetRows(graph.m_PassStorageWriteTextures, pass.m_StorageWriteTextures),
+			hash
+		);
+
+		hash = HashIndexRows(GetRows(graph.m_PassReadBuffers, pass.m_ReadBuffers), hash);
+
+		return HashIndexRows(GetRows(graph.m_PassWriteBuffers, pass.m_WriteBuffers), hash);
+	}
+
+	static u64 HashTextureRecords(const FrameGraph& graph, u64 hash)
+	{
 		for (const FrameGraphTextureRecord& texture : graph.m_Textures)
 		{
 			hash = HashName(texture.m_Desc.m_DebugName, hash);
@@ -3088,6 +3103,11 @@ namespace render
 			hash = HashNumbers(textureValues, hash);
 		}
 
+		return hash;
+	}
+
+	static u64 HashBufferRecords(const FrameGraph& graph, u64 hash)
+	{
 		for (const FrameGraphBufferRecord& buffer : graph.m_Buffers)
 		{
 			hash = HashName(buffer.m_Desc.m_DebugName, hash);
@@ -3102,6 +3122,11 @@ namespace render
 			hash = HashNumbers(bufferValues, hash);
 		}
 
+		return hash;
+	}
+
+	static u64 HashBarriers(const FrameGraph& graph, u64 hash)
+	{
 		for (const FrameGraphBarrier& barrier : graph.m_Barriers)
 		{
 			const u64 barrierValues[] =
@@ -3116,53 +3141,80 @@ namespace render
 			hash = HashNumbers(barrierValues, hash);
 		}
 
-		for (const FrameGraphCompiledPass& compiledPass : graph.m_CompiledPasses)
+		return hash;
+	}
+
+	static u64 HashAttachmentPlan(const FrameGraphAttachmentPlan& attachment, u64 hash)
+	{
+		const u64 attachmentValues[] =
 		{
-			const u64 compiledValues[] =
-			{
-				static_cast<u64>(compiledPass.m_Type),
-				compiledPass.m_ColorAttachments.m_Count,
-				compiledPass.m_HasDepth,
-			};
+			attachment.m_Texture.m_Index,
+			static_cast<u64>(attachment.m_LoadOp),
+			static_cast<u64>(attachment.m_StoreOp),
+		};
 
-			hash = HashNumbers(compiledValues, hash);
-			hash = HashIndexRows
-			(
-				GetRows(graph.m_CompiledDeclaredPasses, compiledPass.m_DeclaredPasses),
-				hash
-			);
+		return HashNumbers(attachmentValues, hash);
+	}
 
-			const auto hashAttachment = [&](const FrameGraphAttachmentPlan& attachment)
-			{
-				const u64 attachmentValues[] =
-				{
-					attachment.m_Texture.m_Index,
-					static_cast<u64>(attachment.m_LoadOp),
-					static_cast<u64>(attachment.m_StoreOp),
-				};
+	static u64 HashCompiledPass(
+		const FrameGraph& graph,
+		const FrameGraphCompiledPass& compiledPass,
+		u64 hash
+	)
+	{
+		const u64 compiledValues[] =
+		{
+			static_cast<u64>(compiledPass.m_Type),
+			compiledPass.m_ColorAttachments.m_Count,
+			compiledPass.m_HasDepth,
+		};
 
-				hash = HashNumbers(attachmentValues, hash);
-			};
+		hash = HashNumbers(compiledValues, hash);
+		hash = HashIndexRows
+		(
+			GetRows(graph.m_CompiledDeclaredPasses, compiledPass.m_DeclaredPasses),
+			hash
+		);
 
-			for (const FrameGraphAttachmentPlan& attachment :
-				 GetRows(graph.m_CompiledColorAttachments, compiledPass.m_ColorAttachments))
-			{
-				hashAttachment(attachment);
-			}
+		for (const FrameGraphAttachmentPlan& attachment :
+			 GetRows(graph.m_CompiledColorAttachments, compiledPass.m_ColorAttachments))
+		{
+			hash = HashAttachmentPlan(attachment, hash);
+		}
 
-			if (compiledPass.m_HasDepth)
-			{
-				hashAttachment(compiledPass.m_DepthAttachment);
-			}
+		if (compiledPass.m_HasDepth)
+		{
+			hash = HashAttachmentPlan(compiledPass.m_DepthAttachment, hash);
 		}
 
 		return hash;
 	}
 
-	FrameGraphDebugView BuildDebugView(const FrameGraph& graph)
+	u64 HashFrameGraphPlan(const FrameGraph& graph)
 	{
-		FrameGraphDebugView view;
-		view.m_Stats = graph.m_Stats;
+		u64 hash = HashPlanCounts(graph);
+		hash = HashDiagnostics(graph, hash);
+
+		for (const FrameGraphPassRecord& pass : graph.m_Passes)
+		{
+			hash = HashPassRecord(graph, pass, hash);
+		}
+
+		hash = HashTextureRecords(graph, hash);
+		hash = HashBufferRecords(graph, hash);
+		hash = HashBarriers(graph, hash);
+
+		for (const FrameGraphCompiledPass& compiledPass : graph.m_CompiledPasses)
+		{
+			hash = HashCompiledPass(graph, compiledPass, hash);
+		}
+
+		return hash;
+	}
+
+	// The steps of BuildDebugView.
+	static void AppendDebugDiagnostics(const FrameGraph& graph, FrameGraphDebugView& view)
+	{
 		view.m_Diagnostics.reserve(graph.m_Diagnostics.size());
 
 		for (const FrameGraphDiagnostic& d : graph.m_Diagnostics)
@@ -3172,80 +3224,85 @@ namespace render
 										   .m_TextureName = d.m_TextureName,
 										   .m_Message = d.m_Message });
 		}
+	}
 
-		core::Array<FrameGraphTexture> list(core::HeapAllocator());
-
-		for (const FrameGraphPassRecord& passRecord : graph.m_Passes)
+	// The debug names of the textures in `list`, appended to `names`.
+	static void AppendTextureNames(
+		const FrameGraph& graph,
+		const core::Array<FrameGraphTexture>& list,
+		std::vector<std::string>& names
+	)
+	{
+		for (const FrameGraphTexture textureRecord : list)
 		{
-			FrameGraphDebugPass debugPass;
-			debugPass.m_Name = passRecord.m_Name;
-			debugPass.m_Type = passRecord.m_Type;
-			debugPass.m_IsCulled = passRecord.m_IsCulled;
-			debugPass.m_CompiledPass = passRecord.m_CompiledPass;
-
-			if (passRecord.m_CompiledPass >= 0 &&
-				static_cast<size_t>(passRecord.m_CompiledPass) < graph.m_CompiledPasses.size())
+			if (textureRecord.m_Index < graph.m_Textures.size())
 			{
-				debugPass.m_IsMergedIntoEarlier =
-					graph.m_CompiledDeclaredPasses
-						[graph.m_CompiledPasses[static_cast<size_t>(passRecord.m_CompiledPass)]
-							 .m_DeclaredPasses.m_First] !=
-					static_cast<u32>(&passRecord - graph.m_Passes.data());
+				names.push_back(graph.m_Textures[textureRecord.m_Index].m_Desc.m_DebugName);
 			}
+		}
+	}
 
-			CollectWrittenTextures(graph, passRecord, list);
-
-			for (const FrameGraphTexture textureRecord : list)
+	// The debug names of the buffers in `rows`, appended to `names`.
+	static void AppendBufferNames(
+		const FrameGraph& graph,
+		std::span<const FrameGraphBuffer> rows,
+		std::vector<std::string>& names
+	)
+	{
+		for (const FrameGraphBuffer bufferRecord : rows)
+		{
+			if (bufferRecord.m_Index < graph.m_Buffers.size())
 			{
-				if (textureRecord.m_Index < graph.m_Textures.size())
-				{
-					debugPass.m_Writes.push_back
-					(
-						graph.m_Textures[textureRecord.m_Index].m_Desc.m_DebugName
-					);
-				}
+				names.push_back(graph.m_Buffers[bufferRecord.m_Index].m_Desc.m_DebugName);
 			}
+		}
+	}
 
-			for (const FrameGraphBuffer bufferRecord :
-				 GetRows(graph.m_PassWriteBuffers, passRecord.m_WriteBuffers))
-			{
-				if (bufferRecord.m_Index < graph.m_Buffers.size())
-				{
-					debugPass.m_Writes.push_back
-					(
-						graph.m_Buffers[bufferRecord.m_Index].m_Desc.m_DebugName
-					);
-				}
-			}
+	static FrameGraphDebugPass BuildDebugPass(
+		const FrameGraph& graph,
+		const FrameGraphPassRecord& passRecord,
+		core::Array<FrameGraphTexture>& list
+	)
+	{
+		FrameGraphDebugPass debugPass;
+		debugPass.m_Name = passRecord.m_Name;
+		debugPass.m_Type = passRecord.m_Type;
+		debugPass.m_IsCulled = passRecord.m_IsCulled;
+		debugPass.m_CompiledPass = passRecord.m_CompiledPass;
 
-			CollectReadTextures(graph, passRecord, list);
-
-			for (const FrameGraphTexture textureRecord : list)
-			{
-				if (textureRecord.m_Index < graph.m_Textures.size())
-				{
-					debugPass.m_Reads.push_back
-					(
-						graph.m_Textures[textureRecord.m_Index].m_Desc.m_DebugName
-					);
-				}
-			}
-
-			for (const FrameGraphBuffer bufferRecord :
-				 GetRows(graph.m_PassReadBuffers, passRecord.m_ReadBuffers))
-			{
-				if (bufferRecord.m_Index < graph.m_Buffers.size())
-				{
-					debugPass.m_Reads.push_back
-					(
-						graph.m_Buffers[bufferRecord.m_Index].m_Desc.m_DebugName
-					);
-				}
-			}
-
-			view.m_Passes.push_back(std::move(debugPass));
+		if (passRecord.m_CompiledPass >= 0 &&
+			static_cast<size_t>(passRecord.m_CompiledPass) < graph.m_CompiledPasses.size())
+		{
+			debugPass.m_IsMergedIntoEarlier =
+				graph.m_CompiledDeclaredPasses
+					[graph.m_CompiledPasses[static_cast<size_t>(passRecord.m_CompiledPass)]
+						 .m_DeclaredPasses.m_First] !=
+				static_cast<u32>(&passRecord - graph.m_Passes.data());
 		}
 
+		CollectWrittenTextures(graph, passRecord, list);
+		AppendTextureNames(graph, list, debugPass.m_Writes);
+		AppendBufferNames
+		(
+			graph,
+			GetRows(graph.m_PassWriteBuffers, passRecord.m_WriteBuffers),
+			debugPass.m_Writes
+		);
+
+		CollectReadTextures(graph, passRecord, list);
+		AppendTextureNames(graph, list, debugPass.m_Reads);
+		AppendBufferNames
+		(
+			graph,
+			GetRows(graph.m_PassReadBuffers, passRecord.m_ReadBuffers),
+			debugPass.m_Reads
+		);
+
+		return debugPass;
+	}
+
+	static void AppendDebugTextures(const FrameGraph& graph, FrameGraphDebugView& view)
+	{
 		for (size_t i = 0; i < graph.m_Textures.size(); ++i)
 		{
 			const FrameGraphTextureRecord& textureRecord = graph.m_Textures[i];
@@ -3268,7 +3325,10 @@ namespace render
 
 			view.m_Textures.push_back(std::move(r));
 		}
+	}
 
+	static void AppendDebugBuffersAndBarriers(const FrameGraph& graph, FrameGraphDebugView& view)
+	{
 		for (const FrameGraphBufferRecord& bufferRecord : graph.m_Buffers)
 		{
 			view.m_Buffers.push_back({ .m_Name = bufferRecord.m_Desc.m_DebugName,
@@ -3289,54 +3349,80 @@ namespace render
 										.m_ToCompiledPass = barrier.m_ToCompiledPass,
 										.m_Hazard = barrier.m_Hazard });
 		}
+	}
+
+	static void AddDebugAttachment(
+		const FrameGraph& graph,
+		const FrameGraphAttachmentPlan& a,
+		FrameGraphDebugCompiledPass& debugCompiledPass
+	)
+	{
+		const FrameGraphTextureRecord& textureRecord = graph.m_Textures[a.m_Texture.m_Index];
+		const u64 bytes = TextureBytes(textureRecord.m_Desc);
+		debugCompiledPass.m_Attachments.push_back
+		(
+			{ .m_TextureName = textureRecord.m_Desc.m_DebugName,
+			  .m_LoadOp = a.m_LoadOp,
+			  .m_StoreOp = a.m_StoreOp,
+			  .m_Bytes = (a.m_LoadOp == LoadOp::LOAD ? bytes : 0) +
+				  (a.m_StoreOp == StoreOp::STORE ? bytes : 0) }
+		);
+	}
+
+	static FrameGraphDebugCompiledPass BuildDebugCompiledPass(
+		const FrameGraph& graph,
+		const FrameGraphCompiledPass& compiledPass
+	)
+	{
+		FrameGraphDebugCompiledPass debugCompiledPass;
+		debugCompiledPass.m_Type = compiledPass.m_Type;
+
+		for (const u32 passRecord :
+			 GetRows(graph.m_CompiledDeclaredPasses, compiledPass.m_DeclaredPasses))
+		{
+			debugCompiledPass.m_PassNames.push_back(graph.m_Passes[passRecord].m_Name);
+		}
+
+		for (const FrameGraphAttachmentPlan& c :
+			 GetRows(graph.m_CompiledColorAttachments, compiledPass.m_ColorAttachments))
+		{
+			AddDebugAttachment(graph, c, debugCompiledPass);
+		}
+
+		if (compiledPass.m_HasDepth)
+		{
+			AddDebugAttachment(graph, compiledPass.m_DepthAttachment, debugCompiledPass);
+		}
+
+		return debugCompiledPass;
+	}
+
+	FrameGraphDebugView BuildDebugView(const FrameGraph& graph)
+	{
+		FrameGraphDebugView view;
+		view.m_Stats = graph.m_Stats;
+		AppendDebugDiagnostics(graph, view);
+		core::Array<FrameGraphTexture> list(core::HeapAllocator());
+
+		for (const FrameGraphPassRecord& passRecord : graph.m_Passes)
+		{
+			view.m_Passes.push_back(BuildDebugPass(graph, passRecord, list));
+		}
+
+		AppendDebugTextures(graph, view);
+		AppendDebugBuffersAndBarriers(graph, view);
 
 		for (const FrameGraphCompiledPass& compiledPass : graph.m_CompiledPasses)
 		{
-			FrameGraphDebugCompiledPass debugCompiledPass;
-			debugCompiledPass.m_Type = compiledPass.m_Type;
-
-			for (const u32 passRecord :
-				 GetRows(graph.m_CompiledDeclaredPasses, compiledPass.m_DeclaredPasses))
-			{
-				debugCompiledPass.m_PassNames.push_back(graph.m_Passes[passRecord].m_Name);
-			}
-
-			const auto addAttachment = [&](const FrameGraphAttachmentPlan& a)
-			{
-				const FrameGraphTextureRecord& textureRecord =
-					graph.m_Textures[a.m_Texture.m_Index];
-				const u64 bytes = TextureBytes(textureRecord.m_Desc);
-				debugCompiledPass.m_Attachments.push_back
-				(
-					{ .m_TextureName = textureRecord.m_Desc.m_DebugName,
-					  .m_LoadOp = a.m_LoadOp,
-					  .m_StoreOp = a.m_StoreOp,
-					  .m_Bytes = (a.m_LoadOp == LoadOp::LOAD ? bytes : 0) +
-						  (a.m_StoreOp == StoreOp::STORE ? bytes : 0) }
-				);
-			};
-
-			for (const FrameGraphAttachmentPlan& c :
-				 GetRows(graph.m_CompiledColorAttachments, compiledPass.m_ColorAttachments))
-			{
-				addAttachment(c);
-			}
-
-			if (compiledPass.m_HasDepth)
-			{
-				addAttachment(compiledPass.m_DepthAttachment);
-			}
-
-			view.m_CompiledPasses.push_back(std::move(debugCompiledPass));
+			view.m_CompiledPasses.push_back(BuildDebugCompiledPass(graph, compiledPass));
 		}
 
 		return view;
 	}
 
-	std::string DescribeFrameGraph(const FrameGraph& graph)
+	// The steps of DescribeFrameGraph: each appends its lines to `out`.
+	static void DescribePasses(const FrameGraphDebugView& view, std::string& out)
 	{
-		const FrameGraphDebugView view = BuildDebugView(graph);
-		std::string out;
 		char line[320];
 
 		for (const FrameGraphDebugPass& p : view.m_Passes)
@@ -3384,6 +3470,11 @@ namespace render
 
 			out += "\n";
 		}
+	}
+
+	static void DescribeCompiledPasses(const FrameGraphDebugView& view, std::string& out)
+	{
+		char line[320];
 
 		for (size_t g = 0; g < view.m_CompiledPasses.size(); ++g)
 		{
@@ -3409,6 +3500,11 @@ namespace render
 
 			out += "\n";
 		}
+	}
+
+	static void DescribeResources(const FrameGraphDebugView& view, std::string& out)
+	{
+		char line[320];
 
 		for (const FrameGraphDebugTexture& r : view.m_Textures)
 		{
@@ -3470,6 +3566,11 @@ namespace render
 
 			out += line;
 		}
+	}
+
+	static void DescribeTransitions(const FrameGraph& graph, std::string& out)
+	{
+		char line[320];
 
 		for (u32 row = 0; row < graph.m_Transitions.size(); ++row)
 		{
@@ -3515,8 +3616,11 @@ namespace render
 
 			out += line;
 		}
+	}
 
-		const FrameGraphStats& stats = view.m_Stats;
+	static void DescribeStats(const FrameGraphStats& stats, std::string& out)
+	{
+		char line[320];
 		std::snprintf
 		(
 			line,
@@ -3541,6 +3645,17 @@ namespace render
 		);
 
 		out += line;
+	}
+
+	std::string DescribeFrameGraph(const FrameGraph& graph)
+	{
+		const FrameGraphDebugView view = BuildDebugView(graph);
+		std::string out;
+		DescribePasses(view, out);
+		DescribeCompiledPasses(view, out);
+		DescribeResources(view, out);
+		DescribeTransitions(graph, out);
+		DescribeStats(view.m_Stats, out);
 
 		for (const FrameGraphDebugDiagnostic& d : view.m_Diagnostics)
 		{

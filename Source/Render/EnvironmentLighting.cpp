@@ -70,93 +70,74 @@ namespace render
 		textures = {};
 	}
 
-	bool CreateEnvironmentTextures(
+	// The backdrop cube as half floats; false when it has data but did not create or upload.
+	static bool UploadBackgroundCube(
 		Device& device,
 		const BakedIBL& ibl,
 		EnvironmentTextures& textures
 	)
 	{
-		textures.m_SpecularCube = CreateTexture
-		(
-			device,
-			{ .m_DebugName = "EnvironmentSpecular",
-			  .m_Width = ibl.m_SpecularSize,
-			  .m_Height = ibl.m_SpecularSize,
-			  .m_Format = TextureFormat::RG11B10F,
-			  .m_Type = TextureType::TEXTURE_CUBE,
-			  .m_MipLevels = ibl.m_SpecularMipCount,
-			  .m_IsSampledOnly = true }
-		);
-
-		textures.m_BrdfLut = CreateTexture
-		(
-			device,
-			{ .m_DebugName = "BrdfTable",
-			  .m_Width = ibl.m_LutSize,
-			  .m_Height = ibl.m_LutSize,
-			  .m_Format = TextureFormat::RG16F,
-			  .m_IsSampledOnly = true }
-		);
-
-		if (core::IsNullHandle(textures.m_SpecularCube) || core::IsNullHandle(textures.m_BrdfLut) ||
-			!BeginFrame(device))
+		if (ibl.m_BackgroundSize == 0 ||
+			ibl.m_Background.size() < static_cast<size_t>(CUBE_FACE_COUNT) * ibl.m_BackgroundSize *
+					ibl.m_BackgroundSize * 4)
 		{
-			DestroyEnvironmentTextures(device, textures);
-
-			return false;
+			return true;
 		}
 
 		bool isUploaded = true;
+		// Half floats, not RG11B10F: a backdrop is seen close up, and the packed format's 5 to 6 mantissa bits show as bands
+		// in a smooth sky.
+		textures.m_BackgroundCube = CreateTexture
+		(
+			device,
+			{ .m_DebugName = "EnvironmentBackground",
+			  .m_Width = ibl.m_BackgroundSize,
+			  .m_Height = ibl.m_BackgroundSize,
+			  .m_Format = TextureFormat::RGBA16F,
+			  .m_Type = TextureType::TEXTURE_CUBE,
+			  .m_MipLevels = 1,
+			  .m_IsSampledOnly = true }
+		);
 
-		if (ibl.m_BackgroundSize != 0 &&
-			ibl.m_Background.size() >= static_cast<size_t>(CUBE_FACE_COUNT) * ibl.m_BackgroundSize *
-					ibl.m_BackgroundSize * 4)
+		const size_t backgroundFaceTexels =
+			static_cast<size_t>(ibl.m_BackgroundSize) * ibl.m_BackgroundSize;
+		std::vector<u16> backgroundHalf(backgroundFaceTexels * 4);
+
+		for (u32 face = 0; face < CUBE_FACE_COUNT && !core::IsNullHandle(textures.m_BackgroundCube);
+			 ++face)
 		{
-			// Half floats, not RG11B10F: a backdrop is seen close up, and the packed format's 5 to 6 mantissa bits show as bands
-			// in a smooth sky.
-			textures.m_BackgroundCube = CreateTexture
-			(
-				device,
-				{ .m_DebugName = "EnvironmentBackground",
-				  .m_Width = ibl.m_BackgroundSize,
-				  .m_Height = ibl.m_BackgroundSize,
-				  .m_Format = TextureFormat::RGBA16F,
-				  .m_Type = TextureType::TEXTURE_CUBE,
-				  .m_MipLevels = 1,
-				  .m_IsSampledOnly = true }
-			);
+			const f32* source = ibl.m_Background.data() + backgroundFaceTexels * 4 * face;
 
-			const size_t backgroundFaceTexels =
-				static_cast<size_t>(ibl.m_BackgroundSize) * ibl.m_BackgroundSize;
-			std::vector<u16> backgroundHalf(backgroundFaceTexels * 4);
-
-			for (u32 face = 0;
-				 face < CUBE_FACE_COUNT && !core::IsNullHandle(textures.m_BackgroundCube);
-				 ++face)
+			for (size_t i = 0; i < backgroundHalf.size(); ++i)
 			{
-				const f32* source = ibl.m_Background.data() + backgroundFaceTexels * 4 * face;
-
-				for (size_t i = 0; i < backgroundHalf.size(); ++i)
-				{
-					backgroundHalf[i] = core::FloatToHalf(source[i]);
-				}
-
-				isUploaded = UploadToTextureLevel
-							 (
-								 device,
-								 textures.m_BackgroundCube,
-								 backgroundHalf.data(),
-								 static_cast<u32>(backgroundHalf.size() * sizeof(u16)),
-								 ibl.m_BackgroundSize,
-								 ibl.m_BackgroundSize,
-								 0,
-								 face
-							 ) &&
-					isUploaded;
+				backgroundHalf[i] = core::FloatToHalf(source[i]);
 			}
 
-			isUploaded = !core::IsNullHandle(textures.m_BackgroundCube) && isUploaded;
+			isUploaded = UploadToTextureLevel
+						 (
+							 device,
+							 textures.m_BackgroundCube,
+							 backgroundHalf.data(),
+							 static_cast<u32>(backgroundHalf.size() * sizeof(u16)),
+							 ibl.m_BackgroundSize,
+							 ibl.m_BackgroundSize,
+							 0,
+							 face
+						 ) &&
+				isUploaded;
 		}
+
+		return !core::IsNullHandle(textures.m_BackgroundCube) && isUploaded;
+	}
+
+	// Every mip and face of the prefiltered specular cube, packed to RG11B10F.
+	static bool UploadSpecularMips(
+		Device& device,
+		const BakedIBL& ibl,
+		EnvironmentTextures& textures
+	)
+	{
+		bool isUploaded = true;
 
 		// one RG11B10F word per texel of a face; the source's fourth float is not stored
 		std::vector<u32> packed;
@@ -193,6 +174,12 @@ namespace render
 			}
 		}
 
+		return isUploaded;
+	}
+
+	// The BRDF table as half floats.
+	static bool UploadBRDFLut(Device& device, const BakedIBL& ibl, EnvironmentTextures& textures)
+	{
 		// scale and bias of each texel, the table's own layout
 		std::vector<u16> half(ibl.m_BrdfLut.size());
 
@@ -201,18 +188,58 @@ namespace render
 			half[i] = core::FloatToHalf(ibl.m_BrdfLut[i]);
 		}
 
-		isUploaded = UploadToTextureLevel
-					 (
-						 device,
-						 textures.m_BrdfLut,
-						 half.data(),
-						 static_cast<u32>(half.size() * sizeof(u16)),
-						 ibl.m_LutSize,
-						 ibl.m_LutSize,
-						 0,
-						 0
-					 ) &&
-			isUploaded;
+		return UploadToTextureLevel
+		(
+			device,
+			textures.m_BrdfLut,
+			half.data(),
+			static_cast<u32>(half.size() * sizeof(u16)),
+			ibl.m_LutSize,
+			ibl.m_LutSize,
+			0,
+			0
+		);
+	}
+
+	bool CreateEnvironmentTextures(
+		Device& device,
+		const BakedIBL& ibl,
+		EnvironmentTextures& textures
+	)
+	{
+		textures.m_SpecularCube = CreateTexture
+		(
+			device,
+			{ .m_DebugName = "EnvironmentSpecular",
+			  .m_Width = ibl.m_SpecularSize,
+			  .m_Height = ibl.m_SpecularSize,
+			  .m_Format = TextureFormat::RG11B10F,
+			  .m_Type = TextureType::TEXTURE_CUBE,
+			  .m_MipLevels = ibl.m_SpecularMipCount,
+			  .m_IsSampledOnly = true }
+		);
+
+		textures.m_BrdfLut = CreateTexture
+		(
+			device,
+			{ .m_DebugName = "BrdfTable",
+			  .m_Width = ibl.m_LutSize,
+			  .m_Height = ibl.m_LutSize,
+			  .m_Format = TextureFormat::RG16F,
+			  .m_IsSampledOnly = true }
+		);
+
+		if (core::IsNullHandle(textures.m_SpecularCube) || core::IsNullHandle(textures.m_BrdfLut) ||
+			!BeginFrame(device))
+		{
+			DestroyEnvironmentTextures(device, textures);
+
+			return false;
+		}
+
+		bool isUploaded = UploadBackgroundCube(device, ibl, textures);
+		isUploaded = UploadSpecularMips(device, ibl, textures) && isUploaded;
+		isUploaded = UploadBRDFLut(device, ibl, textures) && isUploaded;
 		const bool isSubmitted = EndFrame(device, {}, nullptr);
 
 		if (!isUploaded || !isSubmitted)

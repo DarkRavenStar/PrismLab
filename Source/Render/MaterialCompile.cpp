@@ -30,6 +30,25 @@ namespace
 		compile.m_ParameterPlaces = compile.m_PendingParameterPlaces;
 		compile.m_HasPendingParameters = false;
 	}
+
+	// Copies the message of a failed part when it is a newer one than the one already shown.
+	void RefreshFailedError(render::MaterialCompile& compile, u32 failedPart)
+	{
+		material::ShaderResult failed;
+		material::QueryShader
+		(
+			*compile.m_Service,
+			PartKey(compile, failedPart),
+			compile.m_Target,
+			&failed
+		);
+
+		if (failed.m_State == material::ShaderState::FAILED)
+		{
+			compile.m_Error = std::move(failed.m_Error);
+			compile.m_ErrorRevision = failed.m_Revision;
+		}
+	}
 } // namespace
 
 namespace render
@@ -135,20 +154,7 @@ namespace render
 
 		if (hasFailed && statuses[failedPart].m_Revision != compile.m_ErrorRevision)
 		{
-			material::ShaderResult failed;
-			material::QueryShader
-			(
-				*compile.m_Service,
-				PartKey(compile, failedPart),
-				compile.m_Target,
-				&failed
-			);
-
-			if (failed.m_State == material::ShaderState::FAILED)
-			{
-				compile.m_Error = std::move(failed.m_Error);
-				compile.m_ErrorRevision = failed.m_Revision;
-			}
+			RefreshFailedError(compile, failedPart);
 		}
 
 		if (isCompiling)

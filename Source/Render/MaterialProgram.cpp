@@ -429,25 +429,13 @@ namespace render
 		);
 	}
 
-	MaterialProgramState PollMaterial(MaterialProgram& program)
+	// The lit pass's two shaders and its pipeline; false when the pipeline did not build.
+	static bool BuildLitPipeline(
+		Device& device,
+		const material::ShaderResult* results,
+		MaterialPipelines& candidate
+	)
 	{
-		if (!PollMaterialCompile(program.m_Compile))
-		{
-			return program.m_Compile.m_State;
-		}
-
-		// Something new to build from: now the blobs are copied.
-		material::ShaderResult results[PART_COUNT];
-
-		if (!CopyMaterialCompileResults(program.m_Compile, results))
-		{
-			return program.m_Compile.m_State; // changed since the poll: the next one starts over
-		}
-
-		Device& device = *program.m_Device;
-		const bool wantsSurfaceDump = program.m_Compile.m_PartCount > PART_DUMP_VERTEX;
-		// built beside the set in use, which stays until every new object exists
-		MaterialPipelines candidate;
 		candidate.m_LitVertexShader = MakeShader
 		(
 			device,
@@ -513,45 +501,79 @@ namespace render
 
 		lit.m_AttributeCount = 4;
 		candidate.m_LitPipeline = CreateGraphicsPipeline(device, lit);
-		bool ok = !core::IsNullHandle(candidate.m_LitPipeline);
+
+		return !core::IsNullHandle(candidate.m_LitPipeline);
+	}
+
+	// The surface dump pass's two shaders and its pipeline; false when the pipeline did not build.
+	static bool BuildDumpPipeline(
+		Device& device,
+		const material::ShaderResult* results,
+		MaterialPipelines& candidate
+	)
+	{
+		candidate.m_DumpVertexShader = MakeShader
+		(
+			device,
+			results[PART_DUMP_VERTEX].m_Blob,
+			ShaderStage::VERTEX,
+			"MaterialDumpVS",
+			"VSDump",
+			0,
+			0,
+			0
+		);
+
+		candidate.m_DumpFragmentShader = MakeShader
+		(
+			device,
+			results[PART_DUMP_PIXEL].m_Blob,
+			ShaderStage::FRAGMENT,
+			"MaterialDumpPS",
+			"DumpPS",
+			0,
+			2,
+			TEXTURE_SLOT_COUNT
+		);
+
+		GraphicsPipelineDesc dump;
+		dump.m_DebugName = "materialDump";
+		dump.m_VertexShader = candidate.m_DumpVertexShader;
+		dump.m_FragmentShader = candidate.m_DumpFragmentShader;
+		dump.m_ColorFormat = TextureFormat::RGBA32F;
+		dump.m_DepthFormat = TextureFormat::NONE;
+		dump.m_IsDepthTestEnabled = false;
+		dump.m_IsDepthWriteEnabled = false;
+		dump.m_IsBackFaceCullingEnabled = false;
+		candidate.m_DumpPipeline = CreateGraphicsPipeline(device, dump);
+
+		return !core::IsNullHandle(candidate.m_DumpPipeline);
+	}
+
+	MaterialProgramState PollMaterial(MaterialProgram& program)
+	{
+		if (!PollMaterialCompile(program.m_Compile))
+		{
+			return program.m_Compile.m_State;
+		}
+
+		// Something new to build from: now the blobs are copied.
+		material::ShaderResult results[PART_COUNT];
+
+		if (!CopyMaterialCompileResults(program.m_Compile, results))
+		{
+			return program.m_Compile.m_State; // changed since the poll: the next one starts over
+		}
+
+		Device& device = *program.m_Device;
+		const bool wantsSurfaceDump = program.m_Compile.m_PartCount > PART_DUMP_VERTEX;
+		// built beside the set in use, which stays until every new object exists
+		MaterialPipelines candidate;
+		bool ok = BuildLitPipeline(device, results, candidate);
 
 		if (wantsSurfaceDump)
 		{
-			candidate.m_DumpVertexShader = MakeShader
-			(
-				device,
-				results[PART_DUMP_VERTEX].m_Blob,
-				ShaderStage::VERTEX,
-				"MaterialDumpVS",
-				"VSDump",
-				0,
-				0,
-				0
-			);
-
-			candidate.m_DumpFragmentShader = MakeShader
-			(
-				device,
-				results[PART_DUMP_PIXEL].m_Blob,
-				ShaderStage::FRAGMENT,
-				"MaterialDumpPS",
-				"DumpPS",
-				0,
-				2,
-				TEXTURE_SLOT_COUNT
-			);
-
-			GraphicsPipelineDesc dump;
-			dump.m_DebugName = "materialDump";
-			dump.m_VertexShader = candidate.m_DumpVertexShader;
-			dump.m_FragmentShader = candidate.m_DumpFragmentShader;
-			dump.m_ColorFormat = TextureFormat::RGBA32F;
-			dump.m_DepthFormat = TextureFormat::NONE;
-			dump.m_IsDepthTestEnabled = false;
-			dump.m_IsDepthWriteEnabled = false;
-			dump.m_IsBackFaceCullingEnabled = false;
-			candidate.m_DumpPipeline = CreateGraphicsPipeline(device, dump);
-			ok &= !core::IsNullHandle(candidate.m_DumpPipeline);
+			ok &= BuildDumpPipeline(device, results, candidate);
 		}
 
 		if (ok)
@@ -708,6 +730,108 @@ namespace render
 		return inputs;
 	}
 
+	// Renders one dump mode over the target and reads it back into that mode's slot of `channels`.
+	static bool RenderDumpMode(
+		MaterialProgram& program,
+		TextureHandle target,
+		u32 mode,
+		u32 size,
+		std::vector<f32>& channels
+	)
+	{
+		Device& device = *program.m_Device;
+
+		if (!BeginFrame(device))
+		{
+			return false;
+		}
+
+		RenderPassDesc passDesc;
+		passDesc.m_DebugName = "SurfaceDump";
+		passDesc.m_ColorCount = 1;
+		passDesc.m_Colors[0] =
+		{
+			.m_Texture = target,
+			.m_LoadOp = LoadOp::CLEAR,
+			.m_StoreOp = StoreOp::STORE,
+		};
+
+		if (!BeginRenderPass(device, passDesc))
+		{
+			EndFrame(device, {}, nullptr);
+
+			return false;
+		}
+
+		BindGraphicsPipeline(device, program.m_Pipelines.m_DumpPipeline);
+		PushFragmentUniforms
+		(
+			device,
+			0,
+			program.m_Compile.m_Parameters.data(),
+			static_cast<u32>(program.m_Compile.m_Parameters.size() * sizeof(f32))
+		);
+
+		const f32 constants[4] = { static_cast<f32>(mode), 0.0f, 0.0f, 0.0f };
+		PushFragmentUniforms(device, 1, constants, sizeof constants);
+		TextureHandle textures[TEXTURE_SLOT_COUNT];
+
+		for (u32 slot = 0; slot < TEXTURE_SLOT_COUNT; ++slot)
+		{
+			textures[slot] = core::IsNullHandle(program.m_Textures[slot])
+				? program.m_WhiteTexture
+				: program.m_Textures[slot];
+		}
+
+		BindFragmentTextures(device, 0, textures, TEXTURE_SLOT_COUNT);
+		Draw(device, 3, 1, 0, 0);
+		EndRenderPass(device);
+		std::vector<u8> bytes;
+
+		if (!EndFrame(device, target, &bytes) ||
+			bytes.size() != channels.size() / SURFACE_DUMP_MODE_COUNT * sizeof(f32))
+		{
+			return false;
+		}
+
+		const f32* pixels = reinterpret_cast<const f32*>(bytes.data());
+		StoreDumpModePixels(channels, pixels, static_cast<size_t>(size) * size, mode);
+
+		return true;
+	}
+
+	// Splits the interleaved mode channels into one sample per pixel.
+	static void UnpackSurfaceSamples(
+		const std::vector<f32>& channels,
+		u32 size,
+		std::vector<SurfaceSample>& out
+	)
+	{
+		out.resize(static_cast<size_t>(size) * size);
+
+		for (size_t p = 0; p < out.size(); ++p)
+		{
+			const f32* m0 = &channels[(p * SURFACE_DUMP_MODE_COUNT + 0) * DUMP_CHANNELS];
+			const f32* m1 = &channels[(p * SURFACE_DUMP_MODE_COUNT + 1) * DUMP_CHANNELS];
+			const f32* m2 = &channels[(p * SURFACE_DUMP_MODE_COUNT + 2) * DUMP_CHANNELS];
+			const f32* m3 = &channels[(p * SURFACE_DUMP_MODE_COUNT + 3) * DUMP_CHANNELS];
+			SurfaceSample& sample = out[p];
+			sample.m_BaseColor[0] = m0[0];
+			sample.m_BaseColor[1] = m0[1];
+			sample.m_BaseColor[2] = m0[2];
+			sample.m_Metalness = m0[3];
+			sample.m_Roughness = m1[0];
+			sample.m_Ior = m1[1];
+			sample.m_Opacity = m1[2];
+			sample.m_Emission[0] = m1[3];
+			sample.m_Emission[1] = m2[0];
+			sample.m_Emission[2] = m2[1];
+			sample.m_Normal[0] = m2[2];
+			sample.m_Normal[1] = m2[3];
+			sample.m_Normal[2] = m3[0];
+		}
+	}
+
 	bool DumpSurface(MaterialProgram& program, u32 size, std::vector<SurfaceSample>& out)
 	{
 		PROFILE_ZONE("render::DumpSurface");
@@ -745,62 +869,7 @@ namespace render
 
 		for (u32 mode = 0; mode < SURFACE_DUMP_MODE_COUNT && ok; ++mode)
 		{
-			ok = BeginFrame(device);
-
-			if (!ok)
-			{
-				break;
-			}
-
-			RenderPassDesc passDesc;
-			passDesc.m_DebugName = "SurfaceDump";
-			passDesc.m_ColorCount = 1;
-			passDesc.m_Colors[0] =
-			{
-				.m_Texture = target,
-				.m_LoadOp = LoadOp::CLEAR,
-				.m_StoreOp = StoreOp::STORE,
-			};
-
-			if (!BeginRenderPass(device, passDesc))
-			{
-				EndFrame(device, {}, nullptr);
-				ok = false;
-				break;
-			}
-
-			BindGraphicsPipeline(device, program.m_Pipelines.m_DumpPipeline);
-			PushFragmentUniforms
-			(
-				device,
-				0,
-				program.m_Compile.m_Parameters.data(),
-				static_cast<u32>(program.m_Compile.m_Parameters.size() * sizeof(f32))
-			);
-
-			const f32 constants[4] = { static_cast<f32>(mode), 0.0f, 0.0f, 0.0f };
-			PushFragmentUniforms(device, 1, constants, sizeof constants);
-			TextureHandle textures[TEXTURE_SLOT_COUNT];
-
-			for (u32 slot = 0; slot < TEXTURE_SLOT_COUNT; ++slot)
-			{
-				textures[slot] = core::IsNullHandle(program.m_Textures[slot])
-					? program.m_WhiteTexture
-					: program.m_Textures[slot];
-			}
-
-			BindFragmentTextures(device, 0, textures, TEXTURE_SLOT_COUNT);
-			Draw(device, 3, 1, 0, 0);
-			EndRenderPass(device);
-			std::vector<u8> bytes;
-			ok = EndFrame(device, target, &bytes) &&
-				bytes.size() == channels.size() / SURFACE_DUMP_MODE_COUNT * sizeof(f32);
-
-			if (ok)
-			{
-				const f32* pixels = reinterpret_cast<const f32*>(bytes.data());
-				StoreDumpModePixels(channels, pixels, static_cast<size_t>(size) * size, mode);
-			}
+			ok = RenderDumpMode(program, target, mode, size, channels);
 		}
 
 		DestroyTexture(device, target);
@@ -810,29 +879,7 @@ namespace render
 			return false;
 		}
 
-		out.resize(static_cast<size_t>(size) * size);
-
-		for (size_t p = 0; p < out.size(); ++p)
-		{
-			const f32* m0 = &channels[(p * SURFACE_DUMP_MODE_COUNT + 0) * DUMP_CHANNELS];
-			const f32* m1 = &channels[(p * SURFACE_DUMP_MODE_COUNT + 1) * DUMP_CHANNELS];
-			const f32* m2 = &channels[(p * SURFACE_DUMP_MODE_COUNT + 2) * DUMP_CHANNELS];
-			const f32* m3 = &channels[(p * SURFACE_DUMP_MODE_COUNT + 3) * DUMP_CHANNELS];
-			SurfaceSample& sample = out[p];
-			sample.m_BaseColor[0] = m0[0];
-			sample.m_BaseColor[1] = m0[1];
-			sample.m_BaseColor[2] = m0[2];
-			sample.m_Metalness = m0[3];
-			sample.m_Roughness = m1[0];
-			sample.m_Ior = m1[1];
-			sample.m_Opacity = m1[2];
-			sample.m_Emission[0] = m1[3];
-			sample.m_Emission[1] = m2[0];
-			sample.m_Emission[2] = m2[1];
-			sample.m_Normal[0] = m2[2];
-			sample.m_Normal[1] = m2[3];
-			sample.m_Normal[2] = m3[0];
-		}
+		UnpackSurfaceSamples(channels, size, out);
 
 		return true;
 	}

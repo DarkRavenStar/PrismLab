@@ -14,6 +14,9 @@ namespace
 {
 	using render::DefaultShaderDirectory;
 	using render::EditorPreview;
+	using render::EditorPreviewInput;
+	using render::UploadRGBAToSdlTexture;
+	using render::WrapSdlGPUTexture;
 
 	// the editor has one preview material; new versions supersede each other
 	constexpr u64 PREVIEW_MATERIAL_KEY = 1;
@@ -65,6 +68,110 @@ namespace
 		}
 
 		preview.m_OwnsGpu = true;
+	}
+
+	// Draws the preview and wraps its colour target in an SDL texture (no readback, no upload).
+	bool RenderPreviewZeroReadback(
+		EditorPreview& preview,
+		SDL_Renderer* renderer,
+		u32 width,
+		u32 height
+	)
+	{
+		if (!preview.m_UsesZeroReadback && preview.m_Texture != nullptr)
+		{
+			// a copy from the readback path: replaced by the wrapper
+			SDL_DestroyTexture(preview.m_Texture);
+
+			preview.m_Texture = nullptr;
+		}
+
+		const bool isShown = RenderPreview(preview.m_Preview, nullptr) &&
+			WrapSdlGPUTexture(renderer,
+							  preview.m_Texture,
+							  GetNativeSdlGPUTexture
+							  (
+								  *preview.m_Device,
+								  preview.m_Preview.m_Renderer.m_ColorTarget
+							  ),
+							  width,
+							  height);
+
+		// m_Texture is a wrapper or nothing, also after a failed render
+		preview.m_UsesZeroReadback = true;
+
+		return isShown;
+	}
+
+	// Draws the preview, reads the pixels back and uploads them to an SDL texture of the preview's own.
+	bool RenderPreviewReadback(
+		EditorPreview& preview,
+		SDL_Renderer* renderer,
+		u32 width,
+		u32 height
+	)
+	{
+		if (preview.m_UsesZeroReadback && preview.m_Texture != nullptr)
+		{
+			// a wrapper: the readback path needs a texture of its own
+			SDL_DestroyTexture(preview.m_Texture);
+
+			preview.m_Texture = nullptr;
+		}
+
+		const bool isShown = RenderPreview(preview.m_Preview, &preview.m_Pixels) &&
+			UploadRGBAToSdlTexture
+			(
+								 renderer,
+								 preview.m_Texture,
+								 preview.m_Pixels.data(),
+								 width,
+								 height
+			);
+
+		preview.m_UsesZeroReadback = false;
+
+		return isShown;
+	}
+
+	// True when the shown texture no longer matches the input, the program or the size.
+	bool IsPreviewStale(
+		const EditorPreview& preview,
+		const EditorPreviewInput& input,
+		u32 width,
+		u32 height,
+		u32 stamp
+	)
+	{
+		return preview.m_RenderedVersion != input.m_Version ||
+			stamp != preview.m_RenderedPipelineStamp ||
+			preview.m_RenderedParameters != preview.m_Program.m_Compile.m_Parameters ||
+			preview.m_RenderedYaw != input.m_Yaw || preview.m_RenderedCamera != input.m_Camera ||
+			preview.m_RenderedShape != input.m_Shape || preview.m_Width != width ||
+			preview.m_Height != height || preview.m_Texture == nullptr;
+	}
+
+	// Releases a wrapper over the colour target the resize replaces, then resizes the preview to the tracked panel size.
+	void ApplyPreviewResize(EditorPreview& preview)
+	{
+		const bool isResizeDue =
+			preview.m_SizeTracker.m_CurrentWidth != preview.m_Preview.m_Renderer.m_Width ||
+			preview.m_SizeTracker.m_CurrentHeight != preview.m_Preview.m_Renderer.m_Height;
+
+		if (isResizeDue && preview.m_UsesZeroReadback && preview.m_Texture != nullptr)
+		{
+			// The wrapper shows the colour target the resize releases: it goes first (a null texture renders again below).
+			SDL_DestroyTexture(preview.m_Texture);
+			preview.m_Texture = nullptr;
+		}
+
+		// No-op while the size is the same; a failed resize keeps the old size and is tried again next frame.
+		ResizeMaterialPreview
+		(
+			preview.m_Preview,
+			preview.m_SizeTracker.m_CurrentWidth,
+			preview.m_SizeTracker.m_CurrentHeight
+		);
 	}
 } // namespace
 
@@ -168,36 +275,14 @@ namespace render
 		SDL_GPUDevice* const rendererDevice = GetSdlRendererGPUDevice(renderer);
 		const bool canZeroReadback =
 			rendererDevice != nullptr && GetNativeSdlGPUDevice(*preview.m_Device) == rendererDevice;
-		const bool isResizeDue =
-			preview.m_SizeTracker.m_CurrentWidth != preview.m_Preview.m_Renderer.m_Width ||
-			preview.m_SizeTracker.m_CurrentHeight != preview.m_Preview.m_Renderer.m_Height;
-
-		if (isResizeDue && preview.m_UsesZeroReadback && preview.m_Texture != nullptr)
-		{
-			// The wrapper shows the colour target the resize releases: it goes first (a null texture renders again below).
-			SDL_DestroyTexture(preview.m_Texture);
-			preview.m_Texture = nullptr;
-		}
-
-		// No-op while the size is the same; a failed resize keeps the old size and is tried again next frame.
-		ResizeMaterialPreview
-		(
-			preview.m_Preview,
-			preview.m_SizeTracker.m_CurrentWidth,
-			preview.m_SizeTracker.m_CurrentHeight
-		);
+		ApplyPreviewResize(preview);
 
 		const u32 width = preview.m_Preview.m_Renderer.m_Width;
 		const u32 height = preview.m_Preview.m_Renderer.m_Height;
 		// The pipeline stamp changes when a compile finished (the new pipelines read the new parameter layout).
 		const u32 stamp = preview.m_Program.m_Pipelines.m_LitPipeline.m_Index * 4096u +
 			preview.m_Program.m_Pipelines.m_LitPipeline.m_Generation;
-		const bool changed = preview.m_RenderedVersion != input.m_Version ||
-			stamp != preview.m_RenderedPipelineStamp ||
-			preview.m_RenderedParameters != preview.m_Program.m_Compile.m_Parameters ||
-			preview.m_RenderedYaw != input.m_Yaw || preview.m_RenderedCamera != input.m_Camera ||
-			preview.m_RenderedShape != input.m_Shape || preview.m_Width != width ||
-			preview.m_Height != height || preview.m_Texture == nullptr;
+		const bool changed = IsPreviewStale(preview, input, width, height, stamp);
 
 		if (!changed)
 		{
@@ -206,57 +291,9 @@ namespace render
 
 		SetPreviewYaw(preview.m_Preview, input.m_Yaw);
 		SetPreviewCamera(preview.m_Preview, input.m_Camera);
-		bool isShown = false;
-
-		if (canZeroReadback)
-		{
-			if (!preview.m_UsesZeroReadback && preview.m_Texture != nullptr)
-			{
-				// a copy from the readback path: replaced by the wrapper
-				SDL_DestroyTexture(preview.m_Texture);
-
-				preview.m_Texture = nullptr;
-			}
-
-			isShown = RenderPreview(preview.m_Preview, nullptr) &&
-				WrapSdlGPUTexture
-				(
-						  renderer,
-						  preview.m_Texture,
-						  GetNativeSdlGPUTexture
-						  (
-							  *preview.m_Device,
-							  preview.m_Preview.m_Renderer.m_ColorTarget
-						  ),
-						  width,
-						  height
-				);
-
-			// m_Texture is a wrapper or nothing, also after a failed render
-			preview.m_UsesZeroReadback = true;
-		}
-		else
-		{
-			if (preview.m_UsesZeroReadback && preview.m_Texture != nullptr)
-			{
-				// a wrapper: the readback path needs a texture of its own
-				SDL_DestroyTexture(preview.m_Texture);
-
-				preview.m_Texture = nullptr;
-			}
-
-			isShown = RenderPreview(preview.m_Preview, &preview.m_Pixels) &&
-				UploadRGBAToSdlTexture
-				(
-						  renderer,
-						  preview.m_Texture,
-						  preview.m_Pixels.data(),
-						  width,
-						  height
-				);
-
-			preview.m_UsesZeroReadback = false;
-		}
+		const bool isShown = canZeroReadback
+			? RenderPreviewZeroReadback(preview, renderer, width, height)
+			: RenderPreviewReadback(preview, renderer, width, height);
 
 		if (isShown)
 		{

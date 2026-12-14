@@ -663,19 +663,10 @@ namespace render
 		return model;
 	}
 
-	ModelAsset MakeAlphaBlendModel()
+	// The sphere, plane and cube primitives (in that order) every test scene below indexes by 0, 1 and 2.
+	static void AddShapePrimitives(ModelAsset& model, u32 sphereDetail)
 	{
-		constexpr f32 GROUND_HEIGHT = -0.8f;
-		constexpr f32 GROUND_SIZE = 5.0f;
-		constexpr f32 PANE_THICKNESS = 0.04f;
-		const u8 orange[3] = { 240, 130, 40 };
-		const u8 cream[3] = { 250, 240, 220 };
-		ModelAsset model;
-		model.m_Name = "alpha blend";
-		const u32 sphere = 0;
-		const u32 plane = 1;
-		const u32 box = 2;
-		model.m_Primitives.push_back({ .m_Mesh = MakeMesh(MeshShape::SPHERE, 2),
+		model.m_Primitives.push_back({ .m_Mesh = MakeMesh(MeshShape::SPHERE, sphereDetail),
 									   .m_Material = NO_INDEX });
 
 		model.m_Primitives.push_back({ .m_Mesh = MakeMesh(MeshShape::PLANE),
@@ -683,14 +674,23 @@ namespace render
 
 		model.m_Primitives.push_back({ .m_Mesh = MakeMesh(MeshShape::CUBE), .m_Material = NO_INDEX }
 		);
+	}
 
-		model.m_Images.push_back(MakeCheckerImage(64, 4, orange, cream, true));
-
+	// A double-sided rough ground plane at `height`, `size` wide.
+	static void AddGroundPlane(
+		ModelAsset& model,
+		u32 plane,
+		const f32 (&color)[3],
+		f32 roughness,
+		f32 height,
+		f32 size
+	)
+	{
 		ModelMaterial ground;
 		ground.m_Name = "ground";
-		SetColor(ground, 0.12f, 0.12f, 0.13f);
+		SetColor(ground, color[0], color[1], color[2]);
 		ground.m_Metallic = 0.0f;
-		ground.m_Roughness = 0.9f;
+		ground.m_Roughness = roughness;
 		ground.m_IsDoubleSided = true;
 		AddInstance
 		(
@@ -701,16 +701,19 @@ namespace render
 			(
 				{
 					.x = 0.0f,
-					.y = GROUND_HEIGHT,
+					.y = height,
 					.z = 0.0f,
 				},
 				0.0f,
-				GROUND_SIZE
+				size
 			)
 		);
+	}
 
-		// Opaque spheres behind the panes.
-		const f32 sphereColors[3][3] =
+	// Opaque spheres behind the panes.
+	static void AddAlphaBlendSpheres(ModelAsset& model, u32 sphere)
+	{
+		static constexpr f32 SPHERE_COLORS[3][3] =
 		{
 			{ 0.9f, 0.2f, 0.15f },
 			{ 0.95f, 0.85f, 0.2f },
@@ -721,7 +724,7 @@ namespace render
 		{
 			ModelMaterial material;
 			material.m_Name = "sphere";
-			SetColor(material, sphereColors[i][0], sphereColors[i][1], sphereColors[i][2]);
+			SetColor(material, SPHERE_COLORS[i][0], SPHERE_COLORS[i][1], SPHERE_COLORS[i][2]);
 			material.m_Metallic = 0.0f;
 			material.m_Roughness = 0.35f;
 			AddInstance
@@ -741,27 +744,32 @@ namespace render
 				)
 			);
 		}
+	}
 
-		// Three panes of different tint and alpha in front of them, overlapping each other. The nearest is added first on purpose:
-		// the renderer must sort them, the order of the instances is not the drawing order.
-		const Pane panes[3] =
-		{ {
-									.x = 0.0f,
-									.z = 1.0f,
-									.m_Color = { 0.15f, 0.7f, 0.25f, 0.45f },
-								},
-								{
-									.x = 0.6f,
-									.z = 0.7f,
-									.m_Color = { 0.9f, 0.2f, 0.2f, 0.5f },
-								},
-								{
-									.x = -0.6f,
-									.z = 0.4f,
-									.m_Color = { 0.2f, 0.3f, 0.95f, 0.55f },
-								} };
+	// Three panes of different tint and alpha in front of the spheres, overlapping each other. The nearest is added first on
+	// purpose: the renderer must sort them, the order of the instances is not the drawing order.
+	static void AddAlphaBlendPanes(ModelAsset& model, u32 box, f32 thickness)
+	{
+		static constexpr Pane PANES[3] =
+		{
+			{
+				.x = 0.0f,
+				.z = 1.0f,
+				.m_Color = { 0.15f, 0.7f, 0.25f, 0.45f },
+			},
+			{
+				.x = 0.6f,
+				.z = 0.7f,
+				.m_Color = { 0.9f, 0.2f, 0.2f, 0.5f },
+			},
+			{
+				.x = -0.6f,
+				.z = 0.4f,
+				.m_Color = { 0.2f, 0.3f, 0.95f, 0.55f },
+			},
+		};
 
-		for (const Pane& pane : panes)
+		for (const Pane& pane : PANES)
 		{
 			ModelMaterial material;
 			material.m_Name = "glass";
@@ -785,11 +793,31 @@ namespace render
 					{
 						.x = 1.3f,
 						.y = 1.6f,
-						.z = PANE_THICKNESS,
+						.z = thickness,
 					}
 				)
 			);
 		}
+	}
+
+	ModelAsset MakeAlphaBlendModel()
+	{
+		constexpr f32 GROUND_HEIGHT = -0.8f;
+		constexpr f32 GROUND_SIZE = 5.0f;
+		constexpr f32 PANE_THICKNESS = 0.04f;
+		const u8 orange[3] = { 240, 130, 40 };
+		const u8 cream[3] = { 250, 240, 220 };
+		const f32 groundColor[3] = { 0.12f, 0.12f, 0.13f };
+		ModelAsset model;
+		model.m_Name = "alpha blend";
+		const u32 sphere = 0;
+		const u32 plane = 1;
+		const u32 box = 2;
+		AddShapePrimitives(model, 2);
+		model.m_Images.push_back(MakeCheckerImage(64, 4, orange, cream, true));
+		AddGroundPlane(model, plane, groundColor, 0.9f, GROUND_HEIGHT, GROUND_SIZE);
+		AddAlphaBlendSpheres(model, sphere);
+		AddAlphaBlendPanes(model, box, PANE_THICKNESS);
 
 		// An alpha-masked card: the transparent cells are cut out and do not cast a shadow.
 		ModelMaterial card;
@@ -824,53 +852,13 @@ namespace render
 		return model;
 	}
 
-	ModelAsset MakeTransmissionModel()
+	// A backdrop of upright coloured stripes: whatever the glass shows through is easy to tell from where it comes.
+	static void AddTransmissionStripes(ModelAsset& model, u32 box)
 	{
 		constexpr u32 STRIPE_COUNT = 6;
 		constexpr f32 STRIPE_WIDTH = 1.0f;
 		constexpr f32 BACKDROP_DEPTH = -1.6f;
-		constexpr f32 GROUND_HEIGHT = -0.9f;
-		constexpr f32 GROUND_SIZE = 6.0f;
-		constexpr f32 SPHERE_SPACING = 1.25f;
-		ModelAsset model;
-		model.m_Name = "transmission";
-		const u32 sphere = 0;
-		const u32 plane = 1;
-		const u32 box = 2;
-		model.m_Primitives.push_back({ .m_Mesh = MakeMesh(MeshShape::SPHERE, 3),
-									   .m_Material = NO_INDEX });
-
-		model.m_Primitives.push_back({ .m_Mesh = MakeMesh(MeshShape::PLANE),
-									   .m_Material = NO_INDEX });
-
-		model.m_Primitives.push_back({ .m_Mesh = MakeMesh(MeshShape::CUBE), .m_Material = NO_INDEX }
-		);
-
-		ModelMaterial ground;
-		ground.m_Name = "ground";
-		SetColor(ground, 0.5f, 0.5f, 0.52f);
-		ground.m_Metallic = 0.0f;
-		ground.m_Roughness = 0.8f;
-		ground.m_IsDoubleSided = true;
-		AddInstance
-		(
-			model,
-			plane,
-			AddMaterial(model, ground),
-			core::MakeAffine
-			(
-				{
-					.x = 0.0f,
-					.y = GROUND_HEIGHT,
-					.z = 0.0f,
-				},
-				0.0f,
-				GROUND_SIZE
-			)
-		);
-
-		// A backdrop of upright coloured stripes: whatever the glass shows through is easy to tell from where it comes.
-		const f32 stripeColors[STRIPE_COUNT][3] =
+		static constexpr f32 STRIPE_COLORS[STRIPE_COUNT][3] =
 		{
 			{ 0.9f, 0.15f, 0.12f },
 			{ 0.95f, 0.75f, 0.1f },
@@ -884,7 +872,7 @@ namespace render
 		{
 			ModelMaterial stripe;
 			stripe.m_Name = "stripe";
-			SetColor(stripe, stripeColors[i][0], stripeColors[i][1], stripeColors[i][2]);
+			SetColor(stripe, STRIPE_COLORS[i][0], STRIPE_COLORS[i][1], STRIPE_COLORS[i][2]);
 			stripe.m_Metallic = 0.0f;
 			stripe.m_Roughness = 0.7f;
 			const f32 x =
@@ -909,10 +897,14 @@ namespace render
 				)
 			);
 		}
+	}
 
-		// Five spheres in front: clear glass, tinted glass (volume attenuation), frosted glass (rough), a thin pane that bends
-		// nothing, and an opaque white sphere for comparison.
-		const Glass glasses[5] =
+	// Five spheres in front: clear glass, tinted glass (volume attenuation), frosted glass (rough), a thin pane that bends
+	// nothing, and an opaque white sphere for comparison.
+	static void AddTransmissionGlasses(ModelAsset& model, u32 sphere, u32 box)
+	{
+		constexpr f32 SPHERE_SPACING = 1.25f;
+		static constexpr Glass GLASSES[5] =
 		{
 			{
 				.m_Transmission = 1.0f,
@@ -960,47 +952,55 @@ namespace render
 		{
 			ModelMaterial material;
 			material.m_Name = "glass";
-			SetColor(material, glasses[i].m_Color[0], glasses[i].m_Color[1], glasses[i].m_Color[2]);
+			SetColor(material, GLASSES[i].m_Color[0], GLASSES[i].m_Color[1], GLASSES[i].m_Color[2]);
 			material.m_Metallic = 0.0f;
-			material.m_Roughness = glasses[i].m_Roughness;
-			material.m_TransmissionFactor = glasses[i].m_Transmission;
-			material.m_ThicknessFactor = glasses[i].m_Thickness;
-			material.m_AttenuationDistance = glasses[i].m_AttenuationDistance;
+			material.m_Roughness = GLASSES[i].m_Roughness;
+			material.m_TransmissionFactor = GLASSES[i].m_Transmission;
+			material.m_ThicknessFactor = GLASSES[i].m_Thickness;
+			material.m_AttenuationDistance = GLASSES[i].m_AttenuationDistance;
 			std::memcpy
 			(
 				material.m_AttenuationColor,
-				glasses[i].m_AttenuationColor,
+				GLASSES[i].m_AttenuationColor,
 				sizeof material.m_AttenuationColor
 			);
 
+			const core::Vec3 position =
+			{
+				.x = (static_cast<f32>(i) - 2.0f) * SPHERE_SPACING,
+				.y = 0.0f,
+				.z = 0.0f,
+			};
+
 			const u32 shape = i == 3 ? box : sphere;
-			const core::Affine world = i == 3
-				? MakeBoxAffine(
-					  {
-						  .x = (static_cast<f32>(i) - 2.0f) * SPHERE_SPACING,
-						  .y = 0.0f,
-						  .z = 0.0f,
-					  },
-					  {
-						  .x = 0.9f,
-						  .y = 1.4f,
-						  .z = 0.04f,
-					  }
-				  )
-				: core::MakeAffine
-				  (
-					  {
-						  .x = (static_cast<f32>(i) - 2.0f) * SPHERE_SPACING,
-						  .y = 0.0f,
-						  .z = 0.0f,
-					  },
-					  0.0f,
-					  0.55f
-				  );
+			const core::Affine world = i == 3 ? MakeBoxAffine(
+													position,
+													{
+														.x = 0.9f,
+														.y = 1.4f,
+														.z = 0.04f,
+													}
+												)
+											  : core::MakeAffine(position, 0.0f, 0.55f);
 
 			AddInstance(model, shape, AddMaterial(model, material), world);
 		}
+	}
 
+	ModelAsset MakeTransmissionModel()
+	{
+		constexpr f32 GROUND_HEIGHT = -0.9f;
+		constexpr f32 GROUND_SIZE = 6.0f;
+		const f32 groundColor[3] = { 0.5f, 0.5f, 0.52f };
+		ModelAsset model;
+		model.m_Name = "transmission";
+		const u32 sphere = 0;
+		const u32 plane = 1;
+		const u32 box = 2;
+		AddShapePrimitives(model, 3);
+		AddGroundPlane(model, plane, groundColor, 0.8f, GROUND_HEIGHT, GROUND_SIZE);
+		AddTransmissionStripes(model, box);
+		AddTransmissionGlasses(model, sphere, box);
 		ComputeModelBounds(model);
 
 		return model;
@@ -1081,33 +1081,10 @@ namespace render
 		return model;
 	}
 
-	ModelAsset MakeClearcoatTransformModel()
+	// Top row: the checker under five texture transforms.
+	static void AddTextureTransformRow(ModelAsset& model, u32 columns, f32 spacing)
 	{
-		constexpr u32 COLUMNS = 5;
-		constexpr f32 SPACING = 1.15f;
-		const u8 blue[3] = { 40, 90, 220 };
-		const u8 cream[3] = { 250, 240, 220 };
-		ModelAsset model;
-		model.m_Name = "clearcoat and texture transform";
-		model.m_Primitives.push_back({ .m_Mesh = MakeMesh(MeshShape::SPHERE, 2),
-									   .m_Material = NO_INDEX });
-
-		// The sphere that reads UV set 1: the same mesh with the UVs turned a quarter (v, 1 - u), so the marker corner moves.
-		ModelPrimitive turned = model.m_Primitives[0];
-
-		for (const Vertex& vertex : turned.m_Mesh.m_Vertices)
-		{
-			turned.m_SecondUv.push_back(vertex.m_Uv[1]);
-			turned.m_SecondUv.push_back(1.0f - vertex.m_Uv[0]);
-		}
-
-		model.m_Primitives.push_back(turned);
-		model.m_Images.push_back(MakeCheckerImage(64, 4, blue, cream, false));
-		model.m_Samplers.push_back({ .m_WrapU = SamplerWrap::MIRRORED_REPEAT,
-									 .m_WrapV = SamplerWrap::CLAMP_TO_EDGE });
-
-		// Top row: the checker under five texture transforms.
-		for (u32 column = 0; column < COLUMNS; ++column)
+		for (u32 column = 0; column < columns; ++column)
 		{
 			ModelMaterial material;
 			material.m_Name = "transform";
@@ -1138,7 +1115,7 @@ namespace render
 			}
 
 			const f32 x =
-				(static_cast<f32>(column) - 0.5f * static_cast<f32>(COLUMNS - 1)) * SPACING;
+				(static_cast<f32>(column) - 0.5f * static_cast<f32>(columns - 1)) * spacing;
 			AddInstance
 			(
 				model,
@@ -1148,7 +1125,7 @@ namespace render
 				(
 					{
 						.x = x,
-						.y = 0.6f * SPACING,
+						.y = 0.6f * spacing,
 						.z = 0.0f,
 					},
 					0.0f,
@@ -1156,19 +1133,22 @@ namespace render
 				)
 			);
 		}
+	}
 
-		// Bottom row: a rough red base under a clearcoat of growing weight (the last one with a rougher coat).
-		for (u32 column = 0; column < COLUMNS; ++column)
+	// Bottom row: a rough red base under a clearcoat of growing weight (the last one with a rougher coat).
+	static void AddClearcoatRow(ModelAsset& model, u32 columns, f32 spacing)
+	{
+		for (u32 column = 0; column < columns; ++column)
 		{
 			ModelMaterial material;
 			material.m_Name = "clearcoat";
 			SetColor(material, 0.55f, 0.03f, 0.03f);
 			material.m_Metallic = 0.0f;
 			material.m_Roughness = 0.8f;
-			material.m_ClearcoatFactor = static_cast<f32>(column) / static_cast<f32>(COLUMNS - 1);
-			material.m_ClearcoatRoughness = column == COLUMNS - 1 ? 0.25f : 0.03f;
+			material.m_ClearcoatFactor = static_cast<f32>(column) / static_cast<f32>(columns - 1);
+			material.m_ClearcoatRoughness = column == columns - 1 ? 0.25f : 0.03f;
 			const f32 x =
-				(static_cast<f32>(column) - 0.5f * static_cast<f32>(COLUMNS - 1)) * SPACING;
+				(static_cast<f32>(column) - 0.5f * static_cast<f32>(columns - 1)) * spacing;
 			AddInstance
 			(
 				model,
@@ -1178,7 +1158,7 @@ namespace render
 				(
 					{
 						.x = x,
-						.y = -0.6f * SPACING,
+						.y = -0.6f * spacing,
 						.z = 0.0f,
 					},
 					0.0f,
@@ -1186,7 +1166,35 @@ namespace render
 				)
 			);
 		}
+	}
 
+	ModelAsset MakeClearcoatTransformModel()
+	{
+		constexpr u32 COLUMNS = 5;
+		constexpr f32 SPACING = 1.15f;
+		const u8 blue[3] = { 40, 90, 220 };
+		const u8 cream[3] = { 250, 240, 220 };
+		ModelAsset model;
+		model.m_Name = "clearcoat and texture transform";
+		model.m_Primitives.push_back({ .m_Mesh = MakeMesh(MeshShape::SPHERE, 2),
+									   .m_Material = NO_INDEX });
+
+		// The sphere that reads UV set 1: the same mesh with the UVs turned a quarter (v, 1 - u), so the marker corner moves.
+		ModelPrimitive turned = model.m_Primitives[0];
+
+		for (const Vertex& vertex : turned.m_Mesh.m_Vertices)
+		{
+			turned.m_SecondUv.push_back(vertex.m_Uv[1]);
+			turned.m_SecondUv.push_back(1.0f - vertex.m_Uv[0]);
+		}
+
+		model.m_Primitives.push_back(turned);
+		model.m_Images.push_back(MakeCheckerImage(64, 4, blue, cream, false));
+		model.m_Samplers.push_back({ .m_WrapU = SamplerWrap::MIRRORED_REPEAT,
+									 .m_WrapV = SamplerWrap::CLAMP_TO_EDGE });
+
+		AddTextureTransformRow(model, COLUMNS, SPACING);
+		AddClearcoatRow(model, COLUMNS, SPACING);
 		ComputeModelBounds(model);
 
 		return model;

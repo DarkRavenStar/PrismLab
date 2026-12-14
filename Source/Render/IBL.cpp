@@ -1002,15 +1002,14 @@ namespace render
 		return offset;
 	}
 
-	void BuildIBL(
+	// Diffuse: the 9 SH coefficients of the cosine-convolved irradiance of the source.
+	static void ProjectShIrradiance(
 		const EnvironmentCube& source,
-		const IBLDesc& desc,
 		BakedIBL& out,
 		jobs::JobSystem* jobSystem
 	)
 	{
-		out = BakedIBL{};
-		// Diffuse: project the radiance onto the 9 SH basis functions (weighted by solid angle), then fold in the cosine lobe
+		// Project the radiance onto the 9 SH basis functions (weighted by solid angle), then fold in the cosine lobe
 		// (A0 = pi, A1 = 2 pi / 3, A2 = pi / 4) and the Lambert 1 / pi, so the shader only evaluates sum(c_i * basis_i(n)).
 		// One partial sum per face (a job each), added in face order afterwards: the same result for any thread count.
 		// r, g, b and an unused lane
@@ -1055,30 +1054,11 @@ namespace render
 				out.m_ShIrradiance[i][c] = projected[i][c] * lobe[i] / core::PI;
 			}
 		}
+	}
 
-		// Specular: mip 0 is the mirror (the source resampled), the others are GGX-filtered for rising roughness.
-		out.m_SpecularSize = desc.m_SpecularSize;
-		out.m_SpecularMipCount = std::max(1u, desc.m_SpecularMipCount);
-		out.m_PrefilteredSpecular.assign(SpecularMipOffset(out, out.m_SpecularMipCount), 0.0f);
-		SourceMips sourceMips;
-		BuildSourceMips(source, sourceMips, jobSystem);
-
-		for (u32 mip = 0; mip < out.m_SpecularMipCount; ++mip)
-		{
-			const f32 roughness = out.m_SpecularMipCount > 1
-				? static_cast<f32>(mip) / static_cast<f32>(out.m_SpecularMipCount - 1)
-				: 0.0f;
-			PrefilterMip
-			(
-				sourceMips,
-				roughness,
-				SpecularMipSize(out, mip),
-				roughness == 0.0f ? 1u : desc.m_SpecularSampleCount,
-				out.m_PrefilteredSpecular.data() + SpecularMipOffset(out, mip),
-				jobSystem
-			);
-		}
-
+	// The BRDF table (scale and bias per texel), integrated one row per job.
+	static void BuildBRDFLut(const IBLDesc& desc, BakedIBL& out, jobs::JobSystem* jobSystem)
+	{
 		// The BRDF table: row = NdotV, column = roughness, texel centres.
 		out.m_LutSize = desc.m_LutSize;
 		out.m_BrdfLut.assign(static_cast<size_t>(desc.m_LutSize) * desc.m_LutSize * 2, 0.0f);
@@ -1114,6 +1094,42 @@ namespace render
 		};
 
 		jobs::ParallelFor(jobSystem, "IBLBrdfTable", desc.m_LutSize, ROWS_PER_JOB, integrateRows);
+	}
+
+	void BuildIBL(
+		const EnvironmentCube& source,
+		const IBLDesc& desc,
+		BakedIBL& out,
+		jobs::JobSystem* jobSystem
+	)
+	{
+		out = BakedIBL{};
+		ProjectShIrradiance(source, out, jobSystem);
+
+		// Specular: mip 0 is the mirror (the source resampled), the others are GGX-filtered for rising roughness.
+		out.m_SpecularSize = desc.m_SpecularSize;
+		out.m_SpecularMipCount = std::max(1u, desc.m_SpecularMipCount);
+		out.m_PrefilteredSpecular.assign(SpecularMipOffset(out, out.m_SpecularMipCount), 0.0f);
+		SourceMips sourceMips;
+		BuildSourceMips(source, sourceMips, jobSystem);
+
+		for (u32 mip = 0; mip < out.m_SpecularMipCount; ++mip)
+		{
+			const f32 roughness = out.m_SpecularMipCount > 1
+				? static_cast<f32>(mip) / static_cast<f32>(out.m_SpecularMipCount - 1)
+				: 0.0f;
+			PrefilterMip
+			(
+				sourceMips,
+				roughness,
+				SpecularMipSize(out, mip),
+				roughness == 0.0f ? 1u : desc.m_SpecularSampleCount,
+				out.m_PrefilteredSpecular.data() + SpecularMipOffset(out, mip),
+				jobSystem
+			);
+		}
+
+		BuildBRDFLut(desc, out, jobSystem);
 	}
 
 } // namespace render

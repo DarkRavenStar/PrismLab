@@ -209,6 +209,135 @@ namespace render
 		);
 	}
 
+	// u32 counts of every pass's digits for one chunk
+	static constexpr u32 CHUNK_HISTOGRAM_SIZE = SORT_PASS_COUNT * SORT_DIGIT_COUNT;
+
+	// Parallel: the histograms of every pass for every chunk in one scan.
+	static void CountAllPassHistograms(
+		jobs::JobSystem& jobs,
+		const std::vector<DrawItem>& items,
+		u32 itemCount,
+		u32 minimumItemsPerJob,
+		std::vector<u32>& histograms
+	)
+	{
+		jobs::ParallelFor
+		(
+			jobs,
+			"render.sort.histogram",
+			itemCount,
+			minimumItemsPerJob,
+			[&](u32 begin, u32 end, u32 chunk)
+			{
+				u32* histogram = &histograms[static_cast<size_t>(chunk) * CHUNK_HISTOGRAM_SIZE];
+
+				for (u32 i = begin; i < end; ++i)
+				{
+					const u64 key = items[i].m_Key;
+
+					for (u32 pass = 0; pass < SORT_PASS_COUNT; ++pass)
+					{
+						++histogram[pass * SORT_DIGIT_COUNT + DigitOf(key, pass)];
+					}
+				}
+			}
+		);
+	}
+
+	// One pass's per-chunk digit counts, counted again over `from` in its current order (parallel).
+	static void RecountPassHistogram(
+		jobs::JobSystem& jobs,
+		const std::vector<DrawItem>& from,
+		u32 itemCount,
+		u32 minimumItemsPerJob,
+		u32 chunkCount,
+		u32 pass,
+		std::vector<u32>& histograms
+	)
+	{
+		for (u32 chunk = 0; chunk < chunkCount; ++chunk)
+		{
+			std::memset
+			(
+				&histograms
+					[static_cast<size_t>(chunk) * CHUNK_HISTOGRAM_SIZE +
+						pass * SORT_DIGIT_COUNT],
+				0,
+				SORT_DIGIT_COUNT * sizeof(u32)
+			);
+		}
+
+		jobs::ParallelFor
+		(
+			jobs,
+			"render.sort.histogram.pass",
+			itemCount,
+			minimumItemsPerJob,
+			[&](u32 begin, u32 end, u32 chunk)
+			{
+				u32* histogram = &histograms
+									 [static_cast<size_t>(chunk) * CHUNK_HISTOGRAM_SIZE +
+									  pass * SORT_DIGIT_COUNT];
+
+				for (u32 i = begin; i < end; ++i)
+				{
+					++histogram[DigitOf(from[i].m_Key, pass)];
+				}
+			}
+		);
+	}
+
+	// Serial prefix over digit x chunk: the part that does not shrink with more workers.
+	static void BuildPassOffsets(
+		const std::vector<u32>& histograms,
+		u32 chunkCount,
+		u32 pass,
+		std::vector<u32>& offsets
+	)
+	{
+		u32 running = 0;
+
+		for (u32 digit = 0; digit < SORT_DIGIT_COUNT; ++digit)
+		{
+			for (u32 chunk = 0; chunk < chunkCount; ++chunk)
+			{
+				offsets[static_cast<size_t>(chunk) * SORT_DIGIT_COUNT + digit] = running;
+				running += histograms
+					[static_cast<size_t>(chunk) * CHUNK_HISTOGRAM_SIZE + pass * SORT_DIGIT_COUNT +
+					 digit];
+			}
+		}
+	}
+
+	// Parallel stable scatter of `source` into `target` by one digit.
+	static void ScatterPass(
+		jobs::JobSystem& jobs,
+		const std::vector<DrawItem>& source,
+		std::vector<DrawItem>& target,
+		u32 itemCount,
+		u32 minimumItemsPerJob,
+		u32 pass,
+		std::vector<u32>& offsets
+	)
+	{
+		jobs::ParallelFor
+		(
+			jobs,
+			"render.sort.scatter",
+			itemCount,
+			minimumItemsPerJob,
+			[&](u32 begin, u32 end, u32 chunk)
+			{
+				u32* chunkOffsets = &offsets[static_cast<size_t>(chunk) * SORT_DIGIT_COUNT];
+
+				for (u32 i = begin; i < end; ++i)
+				{
+					target[chunkOffsets[DigitOf(source[i].m_Key, pass)]++] = source[i];
+				}
+			}
+		);
+	}
+
 	void SortSystem(
 		const RenderContext& context,
 		std::vector<DrawItem>& items,
@@ -235,35 +364,13 @@ namespace render
 
 		const u32 minimumItemsPerJob = (itemCount + chunkTarget - 1) / chunkTarget;
 		const u32 chunkCount = (itemCount + minimumItemsPerJob - 1) / minimumItemsPerJob;
-		constexpr u32 CHUNK_HISTOGRAM_SIZE = SORT_PASS_COUNT * SORT_DIGIT_COUNT;
 		scratch.m_SortHistograms.assign(static_cast<size_t>(chunkCount) * CHUNK_HISTOGRAM_SIZE, 0);
 		scratch.m_SortOffsets.resize(static_cast<size_t>(chunkCount) * SORT_DIGIT_COUNT);
 		std::vector<u32>& histograms = scratch.m_SortHistograms;
 		std::vector<u32>& offsets = scratch.m_SortOffsets;
 		std::vector<DrawItem>* from = &items;
 		std::vector<DrawItem>* to = &scratchItems;
-		// Parallel: the histograms of every pass for every chunk in one scan.
-		jobs::ParallelFor
-		(
-			jobs,
-			"render.sort.histogram",
-			itemCount,
-			minimumItemsPerJob,
-			[&](u32 begin, u32 end, u32 chunk)
-			{
-				u32* histogram = &histograms[static_cast<size_t>(chunk) * CHUNK_HISTOGRAM_SIZE];
-
-				for (u32 i = begin; i < end; ++i)
-				{
-					const u64 key = items[i].m_Key;
-
-					for (u32 pass = 0; pass < SORT_PASS_COUNT; ++pass)
-					{
-						++histogram[pass * SORT_DIGIT_COUNT + DigitOf(key, pass)];
-					}
-				}
-			}
-		);
+		CountAllPassHistograms(jobs, items, itemCount, minimumItemsPerJob, histograms);
 
 		// Until a scatter has run, `from` holds the items in the order of the first scan, so its per-chunk counts still fit.
 		bool hasMovedItems = false;
@@ -289,71 +396,20 @@ namespace render
 			{
 				// A scatter changed which keys each chunk of `from` holds, so this pass's per-chunk histogram is counted
 				// again on the current order (parallel, one digit only).
-				for (u32 chunk = 0; chunk < chunkCount; ++chunk)
-				{
-					std::memset
-					(
-						&histograms
-							[static_cast<size_t>(chunk) * CHUNK_HISTOGRAM_SIZE +
-							 pass * SORT_DIGIT_COUNT],
-						0,
-						SORT_DIGIT_COUNT * sizeof(u32)
-					);
-				}
-
-				jobs::ParallelFor
+				RecountPassHistogram
 				(
 					jobs,
-					"render.sort.histogram.pass",
+					*from,
 					itemCount,
 					minimumItemsPerJob,
-					[&](u32 begin, u32 end, u32 chunk)
-					{
-						u32* histogram = &histograms
-											 [static_cast<size_t>(chunk) * CHUNK_HISTOGRAM_SIZE +
-											  pass * SORT_DIGIT_COUNT];
-
-						for (u32 i = begin; i < end; ++i)
-						{
-							++histogram[DigitOf((*from)[i].m_Key, pass)];
-						}
-					}
+					chunkCount,
+					pass,
+					histograms
 				);
 			}
 
-			// Serial prefix over digit x chunk: the part that does not shrink with more workers.
-			u32 running = 0;
-
-			for (u32 digit = 0; digit < SORT_DIGIT_COUNT; ++digit)
-			{
-				for (u32 chunk = 0; chunk < chunkCount; ++chunk)
-				{
-					offsets[static_cast<size_t>(chunk) * SORT_DIGIT_COUNT + digit] = running;
-					running += histograms
-						[static_cast<size_t>(chunk) * CHUNK_HISTOGRAM_SIZE +
-						 pass * SORT_DIGIT_COUNT + digit];
-				}
-			}
-
-			const std::vector<DrawItem>& source = *from;
-			std::vector<DrawItem>& target = *to;
-			jobs::ParallelFor
-			(
-				jobs,
-				"render.sort.scatter",
-				itemCount,
-				minimumItemsPerJob,
-				[&](u32 begin, u32 end, u32 chunk)
-				{
-					u32* chunkOffsets = &offsets[static_cast<size_t>(chunk) * SORT_DIGIT_COUNT];
-
-					for (u32 i = begin; i < end; ++i)
-					{
-						target[chunkOffsets[DigitOf(source[i].m_Key, pass)]++] = source[i];
-					}
-				}
-			);
-
+			BuildPassOffsets(histograms, chunkCount, pass, offsets);
+			ScatterPass(jobs, *from, *to, itemCount, minimumItemsPerJob, pass, offsets);
 			std::swap(from, to);
 			hasMovedItems = true;
 		}
