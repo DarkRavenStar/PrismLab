@@ -89,7 +89,7 @@ namespace editor
 		SDL_Renderer* renderer,
 		const render::EditorPreviewInput& input,
 		render::MaterialProgramState& state,
-		std::string& error
+		const std::string*& error
 	)
 	{
 		if (!preview.m_HasTriedCreate && render::BeginEditorPreviewCreate(preview) &&
@@ -107,7 +107,7 @@ namespace editor
 
 		SDL_Texture* texture = render::UpdateEditorPreview(preview, renderer, input);
 		state = preview.m_Program.m_Compile.m_State;
-		error = preview.m_Program.m_Compile.m_Error;
+		error = &preview.m_Program.m_Compile.m_Error;
 
 		return texture;
 	}

@@ -22,6 +22,7 @@
 #include "Editor/Tour.h"
 #include "Editor/ViewportSlot.h"
 #include "UI/Canvas.h"
+#include "UI/Inspector.h"
 #include "Undo/HistoryRows.h"
 
 namespace editor
@@ -125,6 +126,16 @@ namespace editor
 		ui::Rect m_InspectorSocketRect;
 	};
 
+	// Vectors the panels refill every frame; they keep their capacity, so a warm frame allocates nothing.
+	struct PanelScratch
+	{
+		std::vector<u32> m_SelectedNodes;
+		std::vector<u8> m_LinkedInputs;
+		std::vector<u32> m_ResettableInputs;
+		std::vector<u32> m_SocketsToReset;
+		std::vector<ui::FieldEdit> m_FieldEdits;
+	};
+
 	struct Workspace
 	{
 		std::unique_ptr<IDocument> m_Document;
@@ -136,6 +147,14 @@ namespace editor
 		std::vector<std::string> m_RecentFiles;
 		// AUTOSAVE_OFF: none; a user setting
 		u32 m_AutosaveIntervalSeconds = DEFAULT_AUTOSAVE_INTERVAL_SECONDS;
+		// Edit > Preferences. Power-save: the frame limiter and the idle redraw gate rest an idle editor (15 FPS); the host reads it every
+		// frame. A user setting.
+		bool m_IsIdlePowerSaveEnabled = true;
+		// set by the host each frame: the idle rest is throttling this frame (the Performance HUD and panel say so)
+		bool m_IsIdleThrottled = false;
+		// the UI scale the user chose (Edit > Preferences); 0 = automatic (the display's). The host applies it between frames. A user setting.
+		f32 m_UIScaleSetting = 0.0f;
+		bool m_IsPreferencesOpen = false;
 		bool m_ShowTooltips = true; // every tooltip of the editor (View > Tooltips); a user setting
 		AutosaveState m_Autosave; // writes nothing until EnableAutosave names a folder
 		ui::CanvasState m_Canvas;
@@ -145,6 +164,8 @@ namespace editor
 		// the application's job system and reflection registry (not owned)
 		app::EngineContext m_Engine;
 		NodeSettingsInspector m_NodeSettingsInspector; // bound to m_Engine.m_Registry at start-up
+
+		PanelScratch m_Scratch;
 
 		std::vector<LogLine> m_Log;
 		bool m_ShouldScrollLogToEnd = true;
@@ -309,6 +330,10 @@ namespace editor
 	// Reads a tour file and starts it: asks to save first when the open document has unsaved changes (popup), then opens a
 	// fresh document of the tour's scene. False when the file cannot be read (reason in the log).
 	bool StartTourFromPath(Workspace& workspace, const char* path);
+
+	// True when every whitespace-separated token of `query` is in `name`, ignoring case ("perf hud" finds "View: Toggle Performance
+	// HUD"); an empty query matches everything. The command palette's match.
+	bool MatchesCommandQuery(const char* name, const char* query);
 
 	// The bundled tour "Node editor basics" (<m_TourFolder>/node_editor_basics.tour.json).
 	bool StartDefaultTour(Workspace& workspace);

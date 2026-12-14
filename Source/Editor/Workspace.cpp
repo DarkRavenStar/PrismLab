@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>
@@ -30,6 +31,7 @@
 #include "Editor/NavigationSelection.h"
 #include "Editor/NodeClipboard.h"
 #include "Editor/NodeSettingsInspector.h"
+#include "Editor/UIScale.h"
 #include "Profile/Profile.h"
 #include "Render/ModelAsset.h"
 #include "UI/Theme.h"
@@ -54,6 +56,8 @@ namespace editor
 		constexpr f32 SEARCH_WIDTH = 340.0f; // the add-node search popup, pixels at UI scale 1
 		constexpr u32 SEARCH_VISIBLE_ROWS = 10;
 		constexpr std::size_t LIBRARY_TOOLTIP_CAPACITY = 512;
+		// room for every ui::NodeCategory value in the library's per-category counts
+		constexpr u32 LIBRARY_CATEGORY_SLOTS = static_cast<u32>(ui::NodeCategory::COUNT);
 		constexpr const char* PREVIEW_NODE_TOOLTIP =
 			"Make this the preview node, one at a time (Ctrl+Shift+click on the canvas). "
 			"The viewport of a material graph keeps showing the material.";
@@ -171,8 +175,28 @@ namespace editor
 			OPEN_DOCUMENT,
 			SAVE_DOCUMENT,
 			SAVE_DOCUMENT_AS,
+			PREFERENCES,
+			TOGGLE_IDLE_POWER_SAVE,
+			TOGGLE_PERFORMANCE_HUD,
+			SHOW_PERFORMANCE,
+			UI_SCALE_INCREASE,
+			UI_SCALE_DECREASE,
+			UI_SCALE_RESET,
+			// BUNDLED_TOURS[1] .. BUNDLED_TOURS[8] (the first is START_TOUR): keep these in the tours' order
+			START_TOUR_2,
+			START_TOUR_3,
+			START_TOUR_4,
+			START_TOUR_5,
+			START_TOUR_6,
+			START_TOUR_7,
+			START_TOUR_8,
+			START_TOUR_9,
 			COUNT,
 		};
+
+		// One step of View: UI Scale Increase / Decrease, in scale units (1 = 100 %).
+		constexpr f32 UI_SCALE_COMMAND_STEP = 0.25f;
+		constexpr f32 DEFAULT_PREFERENCES_UI_SCALE = 1.0f;
 
 		struct CommandEntry
 		{
@@ -331,7 +355,7 @@ namespace editor
 			},
 			{
 				.m_Command = Command::RESET_LAYOUT,
-				.m_Name = "View: Reset panel layout",
+				.m_Name = "View: Reset Dock Layout",
 				.m_Shortcut = "",
 				.m_Tooltip = "Put the panels back into the default dock layout.",
 			},
@@ -409,6 +433,107 @@ namespace editor
 				.m_Tooltip =
 					"Save the open material graph to another .prismdoc file, which Save then writes to (Ctrl+Shift+S).",
 			},
+			{
+				.m_Command = Command::PREFERENCES,
+				.m_Name = "Edit: Preferences",
+				.m_Shortcut = "",
+				.m_Tooltip =
+					"Open the preferences: idle power-save, Performance HUD, UI scale and autosave.",
+			},
+			{
+				.m_Command = Command::TOGGLE_IDLE_POWER_SAVE,
+				.m_Name = "View: Toggle Idle Power-Save",
+				.m_Shortcut = "",
+				.m_Tooltip =
+					"Rest at 15 frames per second while nothing changes, or draw at the full rate always.",
+			},
+			{
+				.m_Command = Command::TOGGLE_PERFORMANCE_HUD,
+				.m_Name = "View: Toggle Performance HUD",
+				.m_Shortcut = "",
+				.m_Tooltip = "Show or hide the live frame numbers over the node canvas.",
+			},
+			{
+				.m_Command = Command::SHOW_PERFORMANCE,
+				.m_Name = "View: Performance",
+				.m_Shortcut = "",
+				.m_Tooltip =
+					"Bring the Performance tab to the front: frame times, CPU and GPU time, draws, memory.",
+			},
+			{
+				.m_Command = Command::UI_SCALE_INCREASE,
+				.m_Name = "View: UI Scale Increase",
+				.m_Shortcut = "",
+				.m_Tooltip = "Make the interface 25 % larger (at most 400 %).",
+			},
+			{
+				.m_Command = Command::UI_SCALE_DECREASE,
+				.m_Name = "View: UI Scale Decrease",
+				.m_Shortcut = "",
+				.m_Tooltip = "Make the interface 25 % smaller (at least 50 %).",
+			},
+			{
+				.m_Command = Command::UI_SCALE_RESET,
+				.m_Name = "View: UI Scale Reset",
+				.m_Shortcut = "",
+				.m_Tooltip = "Set the interface scale back to 100 %.",
+			},
+			{
+				.m_Command = Command::START_TOUR_2,
+				.m_Name = "Help: Tour - brushed copper PBR material",
+				.m_Shortcut = "",
+				.m_Tooltip =
+					"Start this guided tour in a fresh document; asks first when yours has unsaved changes.",
+			},
+			{
+				.m_Command = Command::START_TOUR_3,
+				.m_Name = "Help: Tour - clearcoat car paint PBR material",
+				.m_Shortcut = "",
+				.m_Tooltip =
+					"Start this guided tour in a fresh document; asks first when yours has unsaved changes.",
+			},
+			{
+				.m_Command = Command::START_TOUR_4,
+				.m_Name = "Help: Tour - emissive energy core PBR material",
+				.m_Shortcut = "",
+				.m_Tooltip =
+					"Start this guided tour in a fresh document; asks first when yours has unsaved changes.",
+			},
+			{
+				.m_Command = Command::START_TOUR_5,
+				.m_Name = "Help: Tour - matte ceramic PBR material",
+				.m_Shortcut = "",
+				.m_Tooltip =
+					"Start this guided tour in a fresh document; asks first when yours has unsaved changes.",
+			},
+			{
+				.m_Command = Command::START_TOUR_6,
+				.m_Name = "Help: Tour - procedural anodized metal PBR material",
+				.m_Shortcut = "",
+				.m_Tooltip =
+					"Start this guided tour in a fresh document; asks first when yours has unsaved changes.",
+			},
+			{
+				.m_Command = Command::START_TOUR_7,
+				.m_Name = "Help: Tour - model viewer, outliner and lights",
+				.m_Shortcut = "",
+				.m_Tooltip =
+					"Start this guided tour in a fresh document; asks first when yours has unsaved changes.",
+			},
+			{
+				.m_Command = Command::START_TOUR_8,
+				.m_Name = "Help: Tour - renderer stress and Frame Graph",
+				.m_Shortcut = "",
+				.m_Tooltip =
+					"Start this guided tour in a fresh document; asks first when yours has unsaved changes.",
+			},
+			{
+				.m_Command = Command::START_TOUR_9,
+				.m_Name = "Help: Tour - complete feature showcase",
+				.m_Shortcut = "",
+				.m_Tooltip =
+					"Start this guided tour in a fresh document; asks first when yours has unsaved changes.",
+			},
 		};
 		static_assert(std::size(COMMANDS) == static_cast<std::size_t>(Command::COUNT));
 
@@ -451,6 +576,87 @@ namespace editor
 			}
 		}
 
+		// The UI scale the user sees now: their setting, else the automatic one in use.
+		f32 CurrentUIScale(const Workspace& workspace)
+		{
+			return workspace.m_UIScaleSetting > 0.0f ? workspace.m_UIScaleSetting : ui::UIScale();
+		}
+
+		void StepUIScale(Workspace& workspace, f32 delta)
+		{
+			workspace.m_UIScaleSetting =
+				std::clamp(CurrentUIScale(workspace) + delta, MIN_UI_SCALE, MAX_UI_SCALE);
+		}
+
+		// Earlier / Later state: one step along the undo history, logged, with the selection following what changed.
+		void StepHistory(Workspace& workspace, bool isEarlier)
+		{
+			IDocument& document = *workspace.m_Document;
+			ui::CanvasState& canvas = workspace.m_Canvas;
+			const undo::UndoHistory* history = document.History();
+
+			if (history != nullptr)
+			{
+				const u32 current = history->m_Current;
+
+				if (isEarlier ? current > 0 : current + 1 < history->m_Steps.size())
+				{
+					const u32 target = isEarlier ? current - 1 : current + 1;
+					LogToWorkspace
+					(
+						workspace,
+						LogLevel::INFO,
+						"%s: state %u (%s)",
+						isEarlier ? "Earlier" : "Later",
+						target,
+						history->m_Steps[target].m_Label
+					);
+
+					NavigationSnapshot before;
+					CaptureNavigationSnapshot(before, document.View(), canvas);
+					document.JumpToStep(target);
+					SelectNavigationChanges(before, document.View(), canvas);
+				}
+			}
+		}
+
+		// The commands of Edit > Preferences, the View settings and the bundled tours after the first.
+		void RunSettingsCommand(Workspace& workspace, Command command)
+		{
+			switch (command)
+			{
+			case Command::PREFERENCES: workspace.m_IsPreferencesOpen = true; break;
+			case Command::TOGGLE_IDLE_POWER_SAVE:
+				workspace.m_IsIdlePowerSaveEnabled = !workspace.m_IsIdlePowerSaveEnabled;
+				break;
+			case Command::TOGGLE_PERFORMANCE_HUD:
+				workspace.m_PerformancePanel.m_IsHUDVisible =
+					!workspace.m_PerformancePanel.m_IsHUDVisible;
+				break;
+			case Command::SHOW_PERFORMANCE: ImGui::SetWindowFocus("Performance"); break;
+			case Command::UI_SCALE_INCREASE: StepUIScale(workspace, UI_SCALE_COMMAND_STEP); break;
+			case Command::UI_SCALE_DECREASE: StepUIScale(workspace, -UI_SCALE_COMMAND_STEP); break;
+			case Command::UI_SCALE_RESET:
+				workspace.m_UIScaleSetting = DEFAULT_PREFERENCES_UI_SCALE;
+				break;
+			case Command::START_TOUR_2:
+			case Command::START_TOUR_3:
+			case Command::START_TOUR_4:
+			case Command::START_TOUR_5:
+			case Command::START_TOUR_6:
+			case Command::START_TOUR_7:
+			case Command::START_TOUR_8:
+			case Command::START_TOUR_9:
+			{
+				const u32 tour =
+					static_cast<u32>(command) - static_cast<u32>(Command::START_TOUR_2) + 1;
+				StartBundledTour(workspace, BUNDLED_TOURS[tour].m_FileStem);
+				break;
+			}
+			default: break;
+			}
+		}
+
 		void RunCommand(Workspace& workspace, Command command)
 		{
 			IDocument& document = *workspace.m_Document;
@@ -481,37 +687,7 @@ namespace editor
 
 				break;
 			case Command::EARLIER:
-			case Command::LATER:
-			{
-				const undo::UndoHistory* history = document.History();
-
-				if (history != nullptr)
-				{
-					const u32 current = history->m_Current;
-					const bool isEarlier = command == Command::EARLIER;
-
-					if (isEarlier ? current > 0 : current + 1 < history->m_Steps.size())
-					{
-						const u32 target = isEarlier ? current - 1 : current + 1;
-						LogToWorkspace
-						(
-							workspace,
-							LogLevel::INFO,
-							"%s: state %u (%s)",
-							isEarlier ? "Earlier" : "Later",
-							target,
-							history->m_Steps[target].m_Label
-						);
-
-						NavigationSnapshot before;
-						CaptureNavigationSnapshot(before, document.View(), canvas);
-						document.JumpToStep(target);
-						SelectNavigationChanges(before, document.View(), canvas);
-					}
-				}
-
-				break;
-			}
+			case Command::LATER: StepHistory(workspace, command == Command::EARLIER); break;
 			case Command::SHOW_HISTORY: ImGui::SetWindowFocus("History"); break;
 			case Command::START_TOUR: StartDefaultTour(workspace); break;
 			case Command::SHOW_SHORTCUTS: workspace.m_IsShortcutsWindowOpen = true; break;
@@ -610,7 +786,7 @@ namespace editor
 			case Command::SAVE_DOCUMENT_AS:
 				workspace.m_FileRequest = FileRequest::SAVE_DOCUMENT;
 				break;
-			case Command::COUNT: break;
+			default: RunSettingsCommand(workspace, command); break;
 			}
 		}
 
@@ -918,6 +1094,22 @@ namespace editor
 			ImGui::EndMenu();
 		}
 
+		// Edit menu after the undo items: the node clipboard, selection and deletion, then the preferences.
+		template <typename MenuItem>
+		void DrawEditNodeItems(const MenuItem& menuItem)
+		{
+			menuItem("Cut", Command::CUT, "Ctrl+X");
+			menuItem("Copy", Command::COPY, "Ctrl+C");
+			menuItem("Paste", Command::PASTE, "Ctrl+V");
+			menuItem("Duplicate", Command::DUPLICATE, "Shift+D");
+			ImGui::Separator();
+			menuItem("Select all", Command::SELECT_ALL, "A");
+			menuItem("Delete", Command::DELETE_SELECTION, "X");
+			menuItem("Delete and reconnect", Command::DELETE_AND_RECONNECT, "Ctrl+Delete");
+			ImGui::Separator();
+			menuItem("Preferences...", Command::PREFERENCES, "");
+		}
+
 		void DrawMenuBar(Workspace& workspace)
 		{
 			if (!ImGui::BeginMainMenuBar())
@@ -1054,14 +1246,7 @@ namespace editor
 				menuItem("Earlier state", Command::EARLIER, "Ctrl+Alt+Z");
 				menuItem("Later state", Command::LATER, "Ctrl+Alt+Shift+Z");
 				ImGui::Separator();
-				menuItem("Cut", Command::CUT, "Ctrl+X");
-				menuItem("Copy", Command::COPY, "Ctrl+C");
-				menuItem("Paste", Command::PASTE, "Ctrl+V");
-				menuItem("Duplicate", Command::DUPLICATE, "Shift+D");
-				ImGui::Separator();
-				menuItem("Select all", Command::SELECT_ALL, "A");
-				menuItem("Delete", Command::DELETE_SELECTION, "X");
-				menuItem("Delete and reconnect", Command::DELETE_AND_RECONNECT, "Ctrl+Delete");
+				DrawEditNodeItems(menuItem);
 				ImGui::EndMenu();
 			}
 			else
@@ -1323,6 +1508,53 @@ namespace editor
 		// ---------------------------------------------------------------------------------------------------------------------
 		// Panels
 
+		const std::vector<ShortcutRow>& CachedKeyboardShortcutRows()
+		{
+			// The COMMANDS table and the gestures never change at run time: built and sorted once, on first use.
+			static const std::vector<ShortcutRow> rows = KeyboardShortcutRows();
+
+			return rows;
+		}
+
+		// One filter pass over the kinds counts every category (`filter` null: no filter).
+		void CountLibraryCategories(
+			const std::vector<NodeType>& kinds,
+			const char* filter,
+			u32 (&counts)[LIBRARY_CATEGORY_SLOTS]
+		)
+		{
+			for (const NodeType& kind : kinds)
+			{
+				const u32 slot = static_cast<u32>(kind.m_Category);
+
+				if (slot < LIBRARY_CATEGORY_SLOTS &&
+					(filter == nullptr || TypeMatches(kind, filter)))
+				{
+					++counts[slot];
+				}
+			}
+		}
+
+		// The tooltip of the library row just drawn; its 512-byte text is formatted only for the row under the pointer.
+		void DrawLibraryTooltip(const NodeType& kind)
+		{
+			if (!ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+			{
+				return;
+			}
+
+			char tooltip[LIBRARY_TOOLTIP_CAPACITY];
+			std::snprintf
+			(
+				tooltip,
+				sizeof(tooltip),
+				"%s\nClick to add it at the centre of the graph view, or drag it onto the graph.",
+				kind.m_Description
+			);
+
+			ui::ItemTooltip(tooltip);
+		}
+
 		void DrawLibrary(Workspace& workspace)
 		{
 			if (!ImGui::Begin("Library"))
@@ -1358,17 +1590,18 @@ namespace editor
 
 			ImGui::BeginChild("##library_list", ImVec2(0, 0), ImGuiChildFlags_None);
 
+			u32 categoryCounts[LIBRARY_CATEGORY_SLOTS] = {};
+			CountLibraryCategories
+			(
+				kinds,
+				isFiltering ? workspace.m_LibraryFilter : nullptr,
+				categoryCounts
+			);
+
 			for (ui::NodeCategory category : CATEGORY_ORDER)
 			{
-				u32 count = 0;
-
-				for (const NodeType& kind : kinds)
-				{
-					count += (kind.m_Category == category &&
-							  (!isFiltering || TypeMatches(kind, workspace.m_LibraryFilter)))
-						? 1u
-						: 0u;
-				}
+				const u32 slot = static_cast<u32>(category);
+				const u32 count = slot < LIBRARY_CATEGORY_SLOTS ? categoryCounts[slot] : 0u;
 
 				if (count == 0)
 				{
@@ -1455,16 +1688,7 @@ namespace editor
 						ImGui::EndDragDropSource();
 					}
 
-					char tooltip[LIBRARY_TOOLTIP_CAPACITY];
-					std::snprintf
-					(
-						tooltip,
-						sizeof(tooltip),
-						"%s\nClick to add it at the centre of the graph view, or drag it onto the graph.",
-						kind.m_Description
-					);
-
-					ui::ItemTooltip(tooltip);
+					DrawLibraryTooltip(kind);
 					ImDrawList* rowDrawList = ImGui::GetWindowDrawList();
 					const f32 centerY = rowMin.y + ui::Scaled(ROW_HEIGHT - 2.0f) * 0.5f;
 					rowDrawList->AddText
@@ -1746,6 +1970,27 @@ namespace editor
 			ImGui::PopID();
 		}
 
+		// The Inspector's per-frame lists for `node`, in the workspace's reused scratch: which inputs are linked, which can be reset.
+		void RefreshResettableInputs(
+			const IDocument& document,
+			const ui::GraphView& view,
+			u32 node,
+			PanelScratch& scratch
+		)
+		{
+			FindLinkedInputs(view, node, scratch.m_LinkedInputs);
+			FindResettableInputs
+			(
+				document,
+				view,
+				node,
+				scratch.m_LinkedInputs,
+				scratch.m_ResettableInputs
+			);
+
+			scratch.m_SocketsToReset.clear();
+		}
+
 		void DrawInspector(Workspace& workspace)
 		{
 			if (workspace.m_Probe != nullptr)
@@ -1761,7 +2006,7 @@ namespace editor
 			}
 
 			const ui::GraphView view = workspace.m_Document->View();
-			std::vector<u32> selectedNodes;
+			std::vector<u32>& selectedNodes = workspace.m_Scratch.m_SelectedNodes;
 			CollectSelectedNodes(workspace.m_Canvas, selectedNodes);
 
 			// The selection is sized by the canvas: with the Graph panel hidden it can still name nodes that are gone.
@@ -1784,11 +2029,9 @@ namespace editor
 			const u32 node = selectedNodes.front();
 			const ui::NodeRow& row = view.m_Nodes[node];
 			// Asked before any widget below can edit the document.
-			const std::vector<u8> linkedInputs = FindLinkedInputs(view, node);
-			const std::vector<u32> changedInputs =
-				FindResettableInputs(*workspace.m_Document, view, node, linkedInputs);
-
-			std::vector<u32> socketsToReset;
+			PanelScratch& scratch = workspace.m_Scratch;
+			RefreshResettableInputs(*workspace.m_Document, view, node, scratch);
+			const std::vector<u32>& changedInputs = scratch.m_ResettableInputs;
 			InspectorReset fieldReset;
 			const ui::Fonts& fonts = ui::GetFonts();
 			// Title band in the category colour.
@@ -1856,7 +2099,8 @@ namespace editor
 			{
 				// Generated from the NodeSettings type table (Source/Reflect): add a tagged field there and it shows up here.
 				NodeSettings settings = ReadNodeSettings(row);
-				std::vector<ui::FieldEdit> edits;
+				std::vector<ui::FieldEdit>& edits = scratch.m_FieldEdits;
+				edits.clear();
 				const bool isNodeSectionOpen =
 					ImGui::CollapsingHeader("Node", ImGuiTreeNodeFlags_DefaultOpen);
 
@@ -1929,7 +2173,7 @@ namespace editor
 						view,
 						socket,
 						true,
-						linkedInputs[s] != 0,
+						scratch.m_LinkedInputs[s] != 0,
 						fieldReset
 					);
 
@@ -1946,7 +2190,7 @@ namespace editor
 
 					if (ImGui::Button(RESET_BUTTON_LABEL, ImVec2(0.0f, widgetHeight)))
 					{
-						socketsToReset.push_back(socket);
+						scratch.m_SocketsToReset.push_back(socket);
 					}
 
 					RecordResetButton(workspace, socket);
@@ -1960,7 +2204,7 @@ namespace editor
 
 					if (ImGui::Button("Reset all inputs"))
 					{
-						socketsToReset = changedInputs;
+						scratch.m_SocketsToReset = changedInputs;
 					}
 
 					RecordResetButton(workspace, ui::INVALID_INDEX);
@@ -1993,9 +2237,9 @@ namespace editor
 				}
 			}
 
-			if (!socketsToReset.empty())
+			if (!scratch.m_SocketsToReset.empty())
 			{
-				workspace.m_Document->ResetSocketsToDefault(socketsToReset);
+				workspace.m_Document->ResetSocketsToDefault(scratch.m_SocketsToReset);
 			}
 
 			if (fieldReset.m_Socket != ui::INVALID_INDEX)
@@ -2269,13 +2513,25 @@ namespace editor
 			ImGui::BeginChild("##log_lines", ImVec2(0, 0), ImGuiChildFlags_None);
 			ImGui::PushFont(ui::GetFonts().m_Monospace, 14.0f);
 
-			for (const LogLine& line : workspace.m_Log)
+			// Every line is one text row of the same height, so only the rows in view cost anything (up to LOG_CAPACITY = 400).
+			ImGuiListClipper clipper;
+			clipper.Begin
+			(
+				static_cast<int>(workspace.m_Log.size()),
+				ImGui::GetTextLineHeightWithSpacing()
+			);
+
+			while (clipper.Step())
 			{
-				ImGui::PushStyleColor(ImGuiCol_Text, LogLevelColor(line.m_Level));
-				ImGui::Text("%-5s", LOG_LEVEL_NAMES[static_cast<u32>(line.m_Level)]);
-				ImGui::PopStyleColor();
-				ImGui::SameLine();
-				ImGui::TextUnformatted(line.m_Text.c_str());
+				for (int row = clipper.DisplayStart; row < clipper.DisplayEnd; ++row)
+				{
+					const LogLine& line = workspace.m_Log[static_cast<size_t>(row)];
+					ImGui::PushStyleColor(ImGuiCol_Text, LogLevelColor(line.m_Level));
+					ImGui::Text("%-5s", LOG_LEVEL_NAMES[static_cast<u32>(line.m_Level)]);
+					ImGui::PopStyleColor();
+					ImGui::SameLine();
+					ImGui::TextUnformatted(line.m_Text.c_str());
+				}
 			}
 
 			ImGui::PopFont();
@@ -2469,8 +2725,8 @@ namespace editor
 			const u32 socket = workspace.m_ContextMenuSocket;
 			const u32 component = workspace.m_ContextMenuComponent;
 			const u32 node = workspace.m_ContextMenuNode;
-			const std::vector<u32> changedInputs =
-				FindResettableInputs(document, view, node, FindLinkedInputs(view, node));
+			RefreshResettableInputs(document, view, node, workspace.m_Scratch);
+			const std::vector<u32>& changedInputs = workspace.m_Scratch.m_ResettableInputs;
 
 			const bool canReset = std::find(changedInputs.begin(), changedInputs.end(), socket) !=
 				changedInputs.end();
@@ -2961,6 +3217,116 @@ namespace editor
 			workspace.m_IsSearchOpen = keepOpen;
 		}
 
+		constexpr f32 PREFERENCES_WIDTH = 420.0f; // pixels at UI scale 1
+		constexpr f32 PREFERENCES_SLIDER_WIDTH = 220.0f;
+		constexpr i32 AUTOSAVE_STEP_SECONDS = 10;
+
+		// Edit > Preferences: the settings that are saved in the settings file and act at once.
+		void DrawPreferencesWindow(Workspace& workspace)
+		{
+			if (!workspace.m_IsPreferencesOpen)
+			{
+				return;
+			}
+
+			ImGui::SetNextWindowSize
+			(
+				ImVec2(ui::Scaled(PREFERENCES_WIDTH), 0.0f),
+				ImGuiCond_FirstUseEver
+			);
+
+			if (!ImGui::Begin("Preferences", &workspace.m_IsPreferencesOpen))
+			{
+				ImGui::End();
+
+				return;
+			}
+
+			ImGui::Checkbox
+			(
+				"Idle power-save (15 FPS when idle)",
+				&workspace.m_IsIdlePowerSaveEnabled
+			);
+
+			ui::ItemTooltip
+			(
+				"Rest at 15 frames per second while nothing changes, to save power and heat. Any input ends the rest at once."
+			);
+
+			ImGui::Checkbox("Performance HUD", &workspace.m_PerformancePanel.m_IsHUDVisible);
+			ui::ItemTooltip
+			(
+				"Show the live frame numbers over the node canvas; drag it where you want it."
+			);
+
+			// the slider keeps its value while it is dragged; the scale changes when it is let go (the layout is rebuilt)
+			const ImGuiID scaleId = ImGui::GetID("##ui_scale");
+			f32& draft = *ImGui::GetStateStorage()->GetFloatRef(scaleId, CurrentUIScale(workspace));
+
+			if (ImGui::GetActiveID() != scaleId)
+			{
+				draft = CurrentUIScale(workspace);
+			}
+
+			ImGui::SetNextItemWidth(ui::Scaled(PREFERENCES_SLIDER_WIDTH));
+			ImGui::SliderFloat("##ui_scale", &draft, MIN_UI_SCALE, MAX_UI_SCALE, "UI scale %.2f");
+
+			if (ImGui::IsItemDeactivatedAfterEdit())
+			{
+				workspace.m_UIScaleSetting = std::clamp(draft, MIN_UI_SCALE, MAX_UI_SCALE);
+			}
+
+			ui::ItemTooltip
+			(
+				"Size of the text and the controls (0.5 to 4). Applied when you let go of the slider."
+			);
+
+			ImGui::SameLine();
+
+			if (ImGui::Button("Reset"))
+			{
+				workspace.m_UIScaleSetting = DEFAULT_PREFERENCES_UI_SCALE;
+				draft = DEFAULT_PREFERENCES_UI_SCALE;
+			}
+
+			ui::ItemTooltip("Set the UI scale back to 1.0.");
+			i32 seconds = static_cast<i32>(workspace.m_AutosaveIntervalSeconds);
+			ImGui::SetNextItemWidth(ui::Scaled(PREFERENCES_SLIDER_WIDTH));
+
+			if (ImGui::InputInt
+				(
+					"Autosave (seconds, 0 = off)",
+					&seconds,
+					AUTOSAVE_STEP_SECONDS,
+					AUTOSAVE_STEP_SECONDS * 6,
+					ImGuiInputTextFlags_EnterReturnsTrue
+				))
+			{
+				workspace.m_AutosaveIntervalSeconds =
+					ValidAutosaveInterval(static_cast<u32>(std::max(seconds, 0)));
+			}
+
+			ui::ItemTooltip
+			(
+				"Seconds between autosaves of unsaved changes (at least 10); 0 turns autosave off. Press Enter to apply."
+			);
+
+			ImGui::End();
+		}
+
+		// The Preferences window and the Performance HUD, which is first placed in the top-right corner of the Node Graph canvas (the
+		// canvas of this frame, when it is shown).
+		void DrawPreferencesAndHUD(Workspace& workspace)
+		{
+			DrawPreferencesWindow(workspace);
+			PerformancePanel& performance = workspace.m_PerformancePanel;
+			const ui::CanvasState& canvas = workspace.m_Canvas;
+			performance.m_HasHUDAnchor = canvas.m_ScreenSize.x > 0.0f;
+			performance.m_HUDAnchorX = canvas.m_ScreenOrigin.x + canvas.m_ScreenSize.x;
+			performance.m_HUDAnchorY = canvas.m_ScreenOrigin.y;
+			DrawPerformanceHUD(performance);
+		}
+
 		void DrawCommandPalette(Workspace& workspace)
 		{
 			if (!workspace.m_IsPaletteOpen)
@@ -2995,7 +3361,7 @@ namespace editor
 
 				for (u32 i = 0; i < sizeof(COMMANDS) / sizeof(COMMANDS[0]); ++i)
 				{
-					if (ContainsIgnoreCase(COMMANDS[i].m_Name, workspace.m_PaletteQuery))
+					if (MatchesCommandQuery(COMMANDS[i].m_Name, workspace.m_PaletteQuery))
 					{
 						hits.push_back(i);
 					}
@@ -3026,7 +3392,7 @@ namespace editor
 
 				ui::ItemTooltip
 				(
-					"Type part of a command name. Up and Down choose, Enter runs, Escape closes."
+					"Type words of a command name, in any order (\"perf hud\"). Up and Down choose, Enter runs, Escape closes."
 				);
 
 				ImGui::PopFont();
@@ -4172,6 +4538,42 @@ namespace editor
 		}
 	} // namespace
 
+	bool MatchesCommandQuery(const char* name, const char* query)
+	{
+		constexpr std::size_t MAX_TOKEN_LENGTH = 64; // longer than any word of a command name
+		const char* cursor = query;
+
+		while (*cursor != '\0')
+		{
+			while (*cursor != '\0' && std::isspace(static_cast<unsigned char>(*cursor)))
+			{
+				++cursor;
+			}
+
+			char token[MAX_TOKEN_LENGTH + 1];
+			std::size_t length = 0;
+
+			while (*cursor != '\0' && !std::isspace(static_cast<unsigned char>(*cursor)))
+			{
+				if (length < MAX_TOKEN_LENGTH)
+				{
+					token[length++] = *cursor;
+				}
+
+				++cursor;
+			}
+
+			token[length] = '\0';
+
+			if (length > 0 && !ContainsIgnoreCase(name, token))
+			{
+				return false;
+			}
+		}
+
+		return true;
+	}
+
 	bool StartTourFromPath(Workspace& workspace, const char* path)
 	{
 		if (workspace.m_Engine.m_Registry == nullptr)
@@ -4779,6 +5181,7 @@ namespace editor
 		UpdateOutliner(workspace.m_OutlinerPanel);
 		DrawOutlinerPanel(workspace.m_OutlinerPanel);
 		DrawHistoryWindow(workspace);
+		workspace.m_PerformancePanel.m_IsIdleThrottled = workspace.m_IsIdleThrottled;
 		DrawPerformancePanel(workspace.m_PerformancePanel);
 		HandleGlobalShortcuts(workspace);
 
@@ -4801,11 +5204,10 @@ namespace editor
 
 		if (workspace.m_IsShortcutsWindowOpen)
 		{
-			const std::vector<ShortcutRow> shortcutRows = KeyboardShortcutRows();
-			DrawShortcutsWindow(workspace.m_IsShortcutsWindowOpen, shortcutRows);
+			DrawShortcutsWindow(workspace.m_IsShortcutsWindowOpen, CachedKeyboardShortcutRows());
 		}
 
-		DrawPerformanceHUD(workspace.m_PerformancePanel);
+		DrawPreferencesAndHUD(workspace);
 		DrawTourOverlay(workspace);
 		DrawDiscardQuestion(workspace);
 		DrawRecoveryQuestion(workspace);

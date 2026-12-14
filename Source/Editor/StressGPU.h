@@ -19,9 +19,11 @@
 
 #pragma once
 
+#include <bit>
 #include <vector>
 
 #include "Core/BasicTypes.h"
+#include "Core/Hash.h"
 #include "Editor/EditorGpu.h"
 #include "Editor/StressPanel.h"
 #include "Render/Renderer.h"
@@ -31,6 +33,40 @@ struct SDL_Texture;
 
 namespace editor
 {
+	// Everything the picture of UpdateStressGPU depends on. While none of it changes the picture on the texture is still right, so the
+	// renderer is not run and nothing is read back or uploaded (the readback waits for the GPU's fence). The scene's instances do not
+	// move after a build (StressPanel::m_SceneSerial names the build), so the camera, the size and the LOD error are all there is.
+	struct StressPictureKey
+	{
+		u32 m_SceneSerial = 0;
+		u32 m_InstanceCount = 0;
+		f32 m_OrbitAngle = 0.0f;
+		u32 m_Width = 0;
+		u32 m_Height = 0;
+		f32 m_CpuLodMaxErrorPixels = 0.0f; // the thermal scale of the host changes them
+		f32 m_GpuLodMaxErrorPixels = 0.0f;
+		// counts the renderers made: a new one has drawn nothing yet
+		u32 m_RendererSerial = 0;
+	};
+
+	// 64-bit hash of every field (bit patterns for the floats), equal for equal keys.
+	inline u64 HashStressPicture(const StressPictureKey& key)
+	{
+		const u32 words[] =
+		{
+			key.m_SceneSerial,
+			key.m_InstanceCount,
+			std::bit_cast<u32>(key.m_OrbitAngle),
+			key.m_Width,
+			key.m_Height,
+			std::bit_cast<u32>(key.m_CpuLodMaxErrorPixels),
+			std::bit_cast<u32>(key.m_GpuLodMaxErrorPixels),
+			key.m_RendererSerial,
+		};
+
+		return core::Fnv1a64(words, sizeof words);
+	}
+
 	struct StressGPU
 	{
 		// creation was attempted (a failure is not retried every frame)
@@ -52,7 +88,19 @@ namespace editor
 		// the renderer's own numbers for the last picture (draws, GPU time)
 		render::FrameStats m_Stats;
 		u32 m_PictureCount = 0;
+		// The picture m_Texture holds: HashStressPicture of the key it was rendered for. A frame whose key hashes the same renders nothing.
+		bool m_HasPicture = false;
+		u64 m_PictureHash = 0;
+		// frames that kept the picture without rendering it
+		u32 m_SkippedPictureCount = 0;
+		u32 m_RendererSerial = 0;
 	};
+
+	// True when the picture on the texture is already the one for `key`.
+	inline bool IsStressPictureCurrent(const StressGPU& gpu, const StressPictureKey& key)
+	{
+		return gpu.m_HasPicture && gpu.m_PictureHash == HashStressPicture(key);
+	}
 
 	// Renders one picture of `panel`'s scene at the tracked size for `request` (StressPictureRequest; 0 x 0 keeps the current
 	// size) and returns the texture, m_Width x m_Height (nullptr without a GPU, or while the panel has no scene).

@@ -51,12 +51,20 @@ namespace editor
 
 		// built lazily when the panel is visible
 		u32 m_BuiltInstanceCount = 0;
+		// counts the scene builds: the host's picture (StressGPU.h) is drawn again when it moves
+		u32 m_SceneSerial = 0;
 		render::StressScene m_Scene;
 		// of m_Scene, measured when it is built: its instances do not move afterwards
 		StressMapBounds m_MapBounds;
 		render::FrameScratch m_Scratch;
 		render::DrawList m_DrawStream;
+		// True while m_DrawStream is not the cull of the current camera and scene: the 3D picture replaced the CPU cull. The Map
+		// needs the rows, so the first frame without the picture culls once more even while Run is off.
+		bool m_IsDrawStreamStale = true;
 		render::FrameStats m_Stats;
+		// The renderer's own numbers for the 3D picture, copied by the host (EditorHost.cpp) after each picture. While the panel
+		// shows that picture (IsStressPictureShown) they replace the CPU cull below, which would repeat the renderer's work.
+		render::FrameStats m_PictureStats;
 
 		// timeline
 		f32 m_OrbitAngle = 0.0f;
@@ -67,6 +75,13 @@ namespace editor
 	};
 
 	void DrawStressPanel(StressPanel& panel);
+
+	// True when this panel shows the renderer's 3D picture (3D mode and a texture): its numbers come from the renderer
+	// (m_PictureStats) and the panel's own cull / sort / stream of the instances is skipped.
+	inline bool IsStressPictureShown(const StressPanel& panel)
+	{
+		return panel.m_DisplayMode == 1 && panel.m_TextureId != 0;
+	}
 
 	// A picture size in pixels; 0 x 0 = unknown.
 	struct StressPictureSize

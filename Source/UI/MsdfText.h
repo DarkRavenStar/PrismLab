@@ -40,6 +40,8 @@ namespace ui
 	// msdfgen: an outline turning more than this is a corner
 	inline constexpr f32 DEFAULT_CORNER_ANGLE_DEGREES = 3.0f;
 	inline constexpr u32 DEFAULT_MAX_ATLAS_SIZE = 2048;
+	// the largest width or height of a sheet that PackMSDFAtlases makes (what every GPU API offers for a 2D texture)
+	inline constexpr u32 MAX_PACKED_SHEET_SIDE = 16384;
 	inline constexpr u32 VERTICES_PER_GLYPH = 4;
 	inline constexpr u32 INDICES_PER_GLYPH = 6;
 	// below one the edge ramp is wider than a pixel and text would blur (msdfgen README)
@@ -114,6 +116,18 @@ namespace ui
 		f32 m_AdvanceEm = 0.0f;
 	};
 
+	// Code points below this are found by one array index (MsdfAtlas::m_ByteGlyphIndex): ASCII and the Latin-1 supplement.
+	inline constexpr u32 DIRECT_GLYPH_TABLE_SIZE = 256;
+	inline constexpr u16 NO_GLYPH_INDEX = 0xffffu;
+	inline constexpr u64 EMPTY_KERNING_KEY = ~0ull;
+
+	// One slot of the kerning hash (open addressing, linear probing, power-of-two capacity, half full at most).
+	struct KerningSlot
+	{
+		u64 m_Key = EMPTY_KERNING_KEY; // left code point in the high 32 bits, right in the low 32
+		f32 m_AdvanceEm = 0.0f;
+	};
+
 	// The generated atlas. Plain data: build it once, upload m_Pixels to a texture, keep it for the layout.
 	struct MsdfAtlas
 	{
@@ -128,7 +142,28 @@ namespace ui
 		f32 m_AscentEm = 0.0f;
 		f32 m_DescentEm = 0.0f; // negative
 		f32 m_LineGapEm = 0.0f;
+		// Lookup tables of the layout, made by BuildGlyphLookup (BuildMsdfAtlas calls it). FindGlyph and the kerning read them only
+		// while their m_Lookup*Count still equals the size of m_Glyphs / m_Kerning, so an atlas filled by hand (tests) or edited
+		// afterwards stays correct through the binary search until BuildGlyphLookup runs again. A glyph hit is also checked against
+		// its codepoint. Contract: code that changes m_Kerning advances or the codepoints of m_Glyphs / m_Kerning in place, without
+		// changing their size, must call BuildGlyphLookup afterwards (the kerning table cannot see an in-place value edit).
+		u32 m_LookupGlyphCount = 0;
+		u32 m_LookupKerningCount = 0;
+		// index into m_Glyphs of each code point below DIRECT_GLYPH_TABLE_SIZE, NO_GLYPH_INDEX when the atlas has none
+		u16 m_ByteGlyphIndex[DIRECT_GLYPH_TABLE_SIZE] = {};
+		// every kerning pair, hashed; capacity 0 when there are no pairs
+		std::vector<KerningSlot> m_KerningTable;
 	};
+
+	// Fills the direct glyph table and the kerning hash from m_Glyphs and m_Kerning (O(glyphs + pairs), once per atlas).
+	void BuildGlyphLookup(MsdfAtlas& atlas);
+
+	// Stacks the glyph sheets of several fonts into one texture, so that text of every font draws with one texture bind.
+	// `fonts` are atlases made with the same FontSettings pixel size and field range (false otherwise, or when the sheet would
+	// pass MAX_PACKED_SHEET_SIDE; nothing is changed then). On success `sheet` holds the combined RGBA8 pixels, its size and the
+	// shared metrics; every font keeps its glyph and kerning tables, with glyph rectangles and width / height now in sheet
+	// coordinates (so AppendTextQuads gives uvs into the sheet), and gives up its own m_Pixels.
+	bool PackMSDFAtlases(MsdfAtlas* const* fonts, u32 fontCount, MsdfAtlas& sheet);
 
 	// Builds the atlas from the TrueType/OpenType file in memory (TrueType outlines and CFF outlines both work). The glyph fields are
 	// generated in parallel on `jobs` (the caller's job system; nullptr = on the calling thread). The result does not depend on the

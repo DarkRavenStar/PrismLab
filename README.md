@@ -133,6 +133,7 @@ Start at [Docs/README.md](Docs/README.md):
 | Page | What it covers |
 |---|---|
 | [Building](Docs/BUILDING.md) | Prerequisites, CMake presets, Windows, Linux, Android, OpenHarmony, build options |
+| [Shortcuts](Docs/SHORTCUTS.md) | Every keyboard shortcut, mouse and touch gesture, and command-palette action of the editor |
 | [Running](Docs/RUNNING.md) | Editor scenes, headless & screenshot modes, `prismlab_render`, `prismlab_cli`, profiling |
 | [Testing](Docs/TESTING.md) | `Tools/check.py`, CTest, GPU tests, golden images, sanitizers, benchmarks |
 | [Engine layers](Docs/ENGINE_LAYERS.md) | Each layer with minimal examples and module documentation links |

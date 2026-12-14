@@ -41,7 +41,8 @@ namespace ui
 		mutable std::vector<TextVertex> m_Scratch;
 	};
 
-	// Fonts one batch holds before it must be flushed (the canvas uses three: regular, bold, monospace).
+	// Draw states (texture + callbacks) one batch holds before it must be flushed. Fonts whose backends share a texture and callbacks
+	// share one run: the editor packs regular, bold and monospace into one sheet, so a whole layer's text is ONE run.
 	inline constexpr u32 MSDF_TEXT_BATCH_MAX_FONTS = 4;
 
 	// The queue of glyph quads that FlushMSDFTextBatch draws in one go: QueueMSDFText adds a string's clipped quads to the run of its
@@ -50,7 +51,7 @@ namespace ui
 	// vectors keep their capacity between frames, so a warm batch allocates nothing.
 	struct MSDFTextBatch
 	{
-		// the font of each run, in the order of its first string
+		// the first backend of each run (what its begin callback receives), in the order of the first string
 		const MsdfTextBackend* m_Backends[MSDF_TEXT_BATCH_MAX_FONTS] = {};
 		// the run of each font: 4 vertices per glyph (indices 0 1 2 0 2 3), already cut at their clip rectangles
 		std::vector<TextVertex> m_Vertices[MSDF_TEXT_BATCH_MAX_FONTS];
@@ -91,8 +92,8 @@ namespace ui
 		const ImVec4* clip
 	);
 
-	// Draws everything queued, in queue order of the fonts: per font its begin callback, then its glyphs in one draw command
-	// (split only where 16-bit indices run out); after the last font one end callback. Empties the batch (keeping its memory)
+	// Draws everything queued: per run its begin callback, then its glyphs in one draw command (split only where 16-bit indices
+	// run out; never with 32-bit ones); after the last run one end callback. Empties the batch (keeping its memory)
 	// and returns the number of glyphs drawn.
 	u32 FlushMSDFTextBatch(MSDFTextBatch& batch, ImDrawList* drawList);
 } // namespace ui

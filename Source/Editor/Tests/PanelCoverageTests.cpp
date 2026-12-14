@@ -25,8 +25,10 @@
 #include "Editor/NodeSettingsInspector.h"
 #include "Editor/OutlinerPanel.h"
 #include "Editor/PerformancePanel.h"
+#include "Editor/StressGPU.h"
 #include "Editor/StressPanel.h"
 #include "Editor/Workspace.h"
+#include "Jobs/JobSystem.h"
 #include "Material/NodeCatalog.h"
 #include "Reflect/Registry.h"
 #include "Scene/Scene.h"
@@ -1113,6 +1115,130 @@ TEST_CASE("StressPanelControlsWriteTheirChoices")
 	CHECK(panel.m_InstanceCountIndex >= 3);
 }
 
+TEST_CASE("StressPictureIsRenderedAgainOnlyWhenSomethingItDependsOnChanges")
+{
+	StressGPU gpu;
+	StressPictureKey key =
+	{
+		.m_SceneSerial = 1,
+		.m_InstanceCount = 10000,
+		.m_OrbitAngle = 0.5f,
+		.m_Width = 1920,
+		.m_Height = 1080,
+		.m_CpuLodMaxErrorPixels = 2.0f,
+		.m_GpuLodMaxErrorPixels = 2.0f,
+		.m_RendererSerial = 1,
+	};
+
+	// nothing rendered yet: never current
+	CHECK_FALSE(IsStressPictureCurrent(gpu, key));
+	gpu.m_HasPicture = true;
+	gpu.m_PictureHash = HashStressPicture(key);
+	// an idle frame (Run off or Orbit off) asks for the same picture: kept, no readback and no upload
+	CHECK(IsStressPictureCurrent(gpu, key));
+
+	const StressPictureKey base = key;
+	auto changed = [&](auto edit)
+	{
+		StressPictureKey other = base;
+		edit(other);
+
+		return !IsStressPictureCurrent(gpu, other);
+	};
+
+	CHECK(changed([](StressPictureKey& k) { k.m_SceneSerial = 2; }));
+
+	CHECK(changed([](StressPictureKey& k) { k.m_InstanceCount = 50000; }));
+
+	CHECK(changed([](StressPictureKey& k) { k.m_OrbitAngle = 0.504f; }));
+
+	CHECK(changed([](StressPictureKey& k) { k.m_Width = 3840; }));
+
+	CHECK(changed([](StressPictureKey& k) { k.m_Height = 2160; }));
+
+	CHECK(changed([](StressPictureKey& k) { k.m_CpuLodMaxErrorPixels = 3.0f; }));
+
+	CHECK(changed([](StressPictureKey& k) { k.m_GpuLodMaxErrorPixels = 3.0f; }));
+
+	CHECK(changed([](StressPictureKey& k) { k.m_RendererSerial = 2; }));
+
+	// a renderer that was just made, or a resize, drops the picture
+	gpu.m_HasPicture = false;
+	CHECK_FALSE(IsStressPictureCurrent(gpu, key));
+}
+
+TEST_CASE("StressPanelSkipsItsOwnCullWhileTheRendererPictureIsShown")
+{
+	const HeadlessUI headless;
+	jobs::JobSystem jobSystem(0);
+	StressPanel panel;
+	panel.m_Context = { .m_Jobs = &jobSystem };
+	panel.m_DisplayMode = 1;
+
+	for (u32 settle = 0; settle < FIRST_FRAMES; ++settle)
+	{
+		DrawStressFrame(panel);
+	}
+
+	// no picture yet: the panel culls the lattice itself (the map needs the visible rows)
+	CHECK_FALSE(IsStressPictureShown(panel));
+	CHECK(panel.m_DrawStream.m_InstanceRows.size() > 0);
+	CHECK(panel.m_Stats.m_InstancesTotal > 0);
+
+	// the host shows a renderer picture: the panel takes the renderer's numbers and does not cull again
+	panel.m_DrawStream.m_InstanceRows.clear();
+	panel.m_TextureId = 1;
+	panel.m_PictureStats.m_InstancesTotal = 777;
+	panel.m_PictureStats.m_InstancesVisible = 123;
+	panel.m_PictureStats.m_CpuMs = 0.25f;
+	CHECK(IsStressPictureShown(panel));
+	DrawStressFrame(panel);
+	CHECK(panel.m_Stats.m_InstancesTotal == 777);
+	CHECK(panel.m_Stats.m_InstancesVisible == 123);
+	CHECK(panel.m_DrawStream.m_InstanceRows.empty());
+	CHECK(std::strstr(panel.m_OverlayText, "visible 123") != nullptr);
+	DestroyStressPanel(panel);
+}
+
+TEST_CASE("StressPanelCullsOnceForTheMapAfterThe3DPictureLeftItsDrawStreamStale")
+{
+	const HeadlessUI headless;
+	jobs::JobSystem jobSystem(0);
+	StressPanel panel;
+	panel.m_Context = { .m_Jobs = &jobSystem };
+	panel.m_DisplayMode = 1;
+
+	for (u32 settle = 0; settle < FIRST_FRAMES; ++settle)
+	{
+		DrawStressFrame(panel);
+	}
+
+	// the 3D picture is shown and Run is off: the CPU cull is skipped, so the draw stream no longer matches the camera
+	panel.m_IsRunning = false;
+	panel.m_TextureId = 1;
+	DrawStressFrame(panel);
+	CHECK(panel.m_IsDrawStreamStale);
+	panel.m_DrawStream.m_InstanceRows.clear();
+
+	// back to the Map with Run still off: one cull refreshes the rows
+	panel.m_DisplayMode = 0;
+	panel.m_TextureId = 0;
+	DrawStressFrame(panel);
+	CHECK_FALSE(panel.m_IsDrawStreamStale);
+	CHECK(panel.m_DrawStream.m_InstanceRows.size() > 0);
+	DestroyStressPanel(panel);
+}
+
+TEST_CASE("CommandPaletteQueryMatchesEveryWordInAnyOrderIgnoringCase")
+{
+	CHECK(MatchesCommandQuery("View: Toggle Performance HUD", "perf hud"));
+	CHECK(MatchesCommandQuery("View: Toggle Performance HUD", "HUD   toggle"));
+	CHECK(MatchesCommandQuery("View: Toggle Performance HUD", ""));
+	CHECK(MatchesCommandQuery("View: Toggle Performance HUD", "  "));
+	CHECK_FALSE(MatchesCommandQuery("View: Toggle Performance HUD", "perf grid"));
+	CHECK_FALSE(MatchesCommandQuery("Edit: Undo", "perf hud"));
+}
+
 // ---- the Performance panel and HUD ---------------------------------------------------------------------------------------
 
 namespace
@@ -1169,6 +1295,24 @@ TEST_CASE("PerformanceHistoryKeeps120FramesWithNearestRankPercentiles")
 	CHECK(AverageFramesPerSecond(panel) == doctest::Approx(120.0f * 1000.0f / 1560.0f));
 	CHECK(FRAME_BUDGET_120_FPS_MS == doctest::Approx(8.333f).epsilon(0.001));
 	CHECK(FRAME_BUDGET_60_FPS_MS == doctest::Approx(16.667f).epsilon(0.001));
+}
+
+TEST_CASE("PerformancePercentilesAreSortedOncePerSampleNotOncePerCall")
+{
+	PerformancePanel panel;
+	FillHistory(panel, PERFORMANCE_HISTORY_FRAMES);
+	const FrameTimePercentiles first = ComputeFrameTimePercentiles(panel);
+	// made for the current sample count: the next calls (the panel, then the HUD, in the same frame) read the cache
+	CHECK(panel.m_PercentilesSerial == panel.m_SampleSerial);
+	panel.m_CachedPercentiles.m_P50 = 99.0f; // a marker: a recomputation would overwrite it
+	CHECK(ComputeFrameTimePercentiles(panel).m_P50 == 99.0f);
+	panel.m_CachedPercentiles = first;
+
+	// a new sample invalidates the cache and the numbers follow it
+	PushPerformanceSample(panel, MakeSample(SLOW_FRAME_MS));
+	CHECK(panel.m_PercentilesSerial != panel.m_SampleSerial);
+	CHECK(ComputeFrameTimePercentiles(panel).m_P95 == doctest::Approx(SLOW_FRAME_MS));
+	CHECK(panel.m_PercentilesSerial == panel.m_SampleSerial);
 }
 
 TEST_CASE("PerformancePanelShowsOnlyMeasuredNumbers")

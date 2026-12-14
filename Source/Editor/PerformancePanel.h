@@ -85,8 +85,24 @@ namespace editor
 		u32 m_Next = 0;
 		u32 m_Count = 0; // samples in m_FrameMs, up to PERFORMANCE_HISTORY_FRAMES
 		PerformanceSample m_Last;
+		// Counts the pushed samples; the percentiles below are recomputed (one sort of the history) only when it moved since
+		// they were made, so the panel and the HUD drawn in the same frame, and every frame without a new sample, sort nothing.
+		u64 m_SampleSerial = 0;
+		mutable u64 m_PercentilesSerial = ~0ull;
+		mutable FrameTimePercentiles m_CachedPercentiles;
 		PerformanceContext m_Context;
 		bool m_IsHUDVisible = false; // View > Performance HUD, --perf-hud
+		// The host says each frame that the idle power-save rest is throttling the frame rate (15 FPS): the HUD and the panel then
+		// show "IDLE (power-save)" so a low idle rate is not mistaken for low performance.
+		bool m_IsIdleThrottled = false;
+		// Top-right corner of the Node Graph canvas in screen pixels, set by the workspace while the canvas is shown: where the HUD
+		// first appears (it can be dragged away). Without it the HUD starts in the corner of the main viewport.
+		bool m_HasHUDAnchor = false;
+		f32 m_HUDAnchorX = 0.0f;
+		f32 m_HUDAnchorY = 0.0f;
+		// frames the HUD has been drawn: the first few place it every frame, because the dock layout (and so the canvas corner) is still
+		// settling then; after them only the user's drag moves it
+		u32 m_HUDFrameCount = 0;
 	};
 
 	void PushPerformanceSample(PerformancePanel& panel, const PerformanceSample& sample);
@@ -103,6 +119,7 @@ namespace editor
 	// The "Performance" dock window.
 	void DrawPerformancePanel(const PerformancePanel& panel);
 
-	// The compact HUD in the top-right corner of the main viewport (below the menu bar); draws nothing while hidden.
-	void DrawPerformanceHUD(const PerformancePanel& panel);
+	// The compact HUD, first placed in the top-right corner of the Node Graph canvas (m_HasHUDAnchor) or of the main viewport (below the
+	// menu bar); the user can drag it. Draws nothing while hidden.
+	void DrawPerformanceHUD(PerformancePanel& panel);
 } // namespace editor

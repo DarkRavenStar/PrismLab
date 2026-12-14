@@ -386,6 +386,19 @@ namespace editor
 		std::span<const u8> linkedInputs
 	);
 
+	// The same two searches into caller-owned vectors (cleared first), so a per-frame caller reuses their memory and a warm
+	// frame allocates nothing.
+	void FindLinkedInputs(const ui::GraphView& view, u32 node, std::vector<u8>& linkedInputs);
+
+	void FindResettableInputs
+	(
+		const IDocument& document,
+		const ui::GraphView& view,
+		u32 node,
+		std::span<const u8> linkedInputs,
+		std::vector<u32>& sockets
+	);
+
 	// The link from `fromSocket` to view node `node`: to its first socket on the other side that fits. False when none
 	// does, or when `fromSocket` is not a socket of another node.
 	bool FindLinkToNode(const ui::GraphView& view, u32 node, u32 fromSocket, ui::LinkRow& link);

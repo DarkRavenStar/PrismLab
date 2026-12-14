@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <limits>
 #include <memory>
 #include <mutex>
 #include <span>
@@ -496,6 +497,14 @@ namespace
 		// Idle redraw gate (Platform/IdleRedraw.h): an idle editor waits for the next event instead of drawing the same frame.
 		platform::IdleRedrawConfig m_IdleRedrawConfig;
 		platform::IdleRedrawState m_IdleRedrawState;
+		// whether the run may use the idle redraw gate at all (ConfigureIdleRedraw); Edit > Preferences can only turn it off
+		bool m_IsIdleRedrawAllowed = false;
+		// the frame limiter's idle frame count before Preferences turned the power-save off
+		u32 m_DefaultIdleAfterFrames = platform::FrameLimiterConfig{}.m_IdleAfterFrames;
+		// Edit > Preferences' UI scale as the host last applied it; the first frame only notes it (--ui-scale still wins until the user
+		// changes it)
+		bool m_HasSeenUIScaleSetting = false;
+		f32 m_AppliedUIScaleSetting = 0.0f;
 		// On the heap: a dialog still showing at quit may answer after this function's locals are gone.
 		std::unique_ptr<FileDialogResult> m_FileDialogOwner = std::make_unique<FileDialogResult>();
 		editor::PreviewView m_PreviewView;
@@ -848,14 +857,15 @@ namespace
 
 	// The UI scale (Editor/UIScale.h) applied to the ImGui style and fonts and to the application's UI context, which the
 	// canvas and the panels read. Logs the numbers it came from, so a blurry capture can be traced.
-	void ApplyHostUIScale(EditorApplication& application, const HostRun& host)
+	// `userScale` > 0 is the scale chosen in Edit > Preferences: it goes before --ui-scale and the display's.
+	void ApplyHostUIScale(EditorApplication& application, const HostRun& host, f32 userScale = 0.0f)
 	{
 		SDL_Window* window = host.m_Window.m_Window;
 		const f32 displayScale = SDL_GetWindowDisplayScale(window);
 		const f32 pixelDensity = SDL_GetWindowPixelDensity(window);
 		const f32 scale = editor::ResolveUIScale
 		(
-			host.m_Options.m_UIScale,
+			editor::IsValidUIScale(userScale) ? userScale : host.m_Options.m_UIScale,
 			host.m_IsHeadless,
 			displayScale,
 			pixelDensity
@@ -872,7 +882,9 @@ namespace
 		(
 			"UI scale %.2f (%s): window %d x %d, framebuffer %d x %d, display scale %.2f, pixel density %.2f",
 			static_cast<double>(scale),
-			editor::IsValidUIScale(host.m_Options.m_UIScale)
+			editor::IsValidUIScale(userScale)
+				? "preferences"
+				: editor::IsValidUIScale(host.m_Options.m_UIScale)
 				? "--ui-scale"
 				: (host.m_IsHeadless ? "headless" : "display"),
 			width,
@@ -1057,7 +1069,8 @@ namespace
 	void ConfigureIdleRedraw(const HostRun& host, FrameLoop& loop)
 	{
 		const HostArguments& options = host.m_Options;
-		loop.m_IdleRedrawConfig.m_IsEnabled = loop.m_FrameLimiterConfig.m_IsEnabled &&
+		loop.m_DefaultIdleAfterFrames = loop.m_FrameLimiterConfig.m_IdleAfterFrames;
+		loop.m_IsIdleRedrawAllowed = loop.m_FrameLimiterConfig.m_IsEnabled &&
 			platform::IsIdleRedrawAllowed({
 				.m_IsHeadless = host.m_IsHeadless,
 				.m_IsScripted = options.m_DemoName[0] != '\0' || options.m_IsSelfTest ||
@@ -1068,6 +1081,44 @@ namespace
 					options.m_ShouldReportTiming || options.m_ZoneSummaryPath != nullptr,
 				.m_IsBenchmark = options.m_ShouldDisableFrameLimit,
 			});
+
+		loop.m_IdleRedrawConfig.m_IsEnabled = loop.m_IsIdleRedrawAllowed;
+	}
+
+	// Edit > Preferences, live: the idle power-save (frame limiter idle rate and idle redraw gate), whether this frame is throttled by
+	// it (the Performance HUD says so), and the UI scale. Called between frames, before the ImGui frame starts.
+	void ApplyPreferences(HostRun& host, FrameLoop& loop, bool hasInputEvent)
+	{
+		editor::Workspace& workspace = host.m_Application->m_Workspace;
+		const bool isPowerSave = workspace.m_IsIdlePowerSaveEnabled;
+		// no idle frame count is ever reached with the power-save off
+		loop.m_FrameLimiterConfig.m_IdleAfterFrames =
+			isPowerSave ? loop.m_DefaultIdleAfterFrames : std::numeric_limits<u32>::max();
+
+		loop.m_IdleRedrawConfig.m_IsEnabled = isPowerSave && loop.m_IsIdleRedrawAllowed;
+		workspace.m_IsIdleThrottled = isPowerSave && loop.m_FrameLimiterConfig.m_IsEnabled &&
+			!hasInputEvent &&
+			loop.m_FrameLimiterState.m_UnchangedFrameCount >=
+				loop.m_FrameLimiterConfig.m_IdleAfterFrames;
+
+		const f32 setting = workspace.m_UIScaleSetting;
+
+		if (!loop.m_HasSeenUIScaleSetting)
+		{
+			loop.m_HasSeenUIScaleSetting = true;
+			loop.m_AppliedUIScaleSetting = setting;
+
+			if (editor::IsValidUIScale(setting) && !host.m_IsHeadless &&
+				!editor::IsValidUIScale(host.m_Options.m_UIScale))
+			{
+				ApplyHostUIScale(*host.m_Application, host, setting);
+			}
+		}
+		else if (setting != loop.m_AppliedUIScaleSetting)
+		{
+			loop.m_AppliedUIScaleSetting = setting;
+			ApplyHostUIScale(*host.m_Application, host, setting);
+		}
 	}
 
 	// Sets the frame loop up as it is when the first frame starts: frame target, background loads, frame limiter, GPU.
@@ -1279,10 +1330,13 @@ namespace
 
 		// The window moved to a display with another scale: without --ui-scale the UI follows it (from the unscaled style
 		// again, so the scales never multiply).
+		const f32 userScale = host.m_Application->m_Workspace.m_UIScaleSetting;
+
 		if (event.type == SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED && !host.m_IsHeadless &&
-			!editor::IsValidUIScale(host.m_Options.m_UIScale))
+			(!editor::IsValidUIScale(host.m_Options.m_UIScale) || editor::IsValidUIScale(userScale)
+			))
 		{
-			ApplyHostUIScale(*host.m_Application, host);
+			ApplyHostUIScale(*host.m_Application, host, userScale);
 		}
 
 		if (event.type == SDL_EVENT_RENDER_TARGETS_RESET ||
@@ -1712,6 +1766,7 @@ namespace
 		);
 
 		stress.m_TextureId = static_cast<u64>(reinterpret_cast<std::uintptr_t>(picture));
+		stress.m_PictureStats = application.m_StressGPU.m_Stats;
 		stress.m_TextureWidth = picture ? application.m_StressGPU.m_Width : 0;
 		stress.m_TextureHeight = picture ? application.m_StressGPU.m_Height : 0;
 	}
@@ -1770,7 +1825,7 @@ namespace
 		input.m_TargetWidth = slot.m_PanelWidth;
 		input.m_TargetHeight = slot.m_PanelHeight;
 		render::MaterialProgramState programState = render::MaterialProgramState::EMPTY;
-		std::string programError;
+		const std::string* programError = nullptr;
 		SDL_Texture* texture = editor::UpdateEditorPreviewGpu
 		(
 			application.m_EditorGpu,
@@ -1800,14 +1855,14 @@ namespace
 		slot.m_Width = texture ? editorPreview.m_Width : 0;
 		slot.m_Height = texture ? editorPreview.m_Height : 0;
 
-		if (programState == render::MaterialProgramState::FAILED && !programError.empty())
+		if (programState == render::MaterialProgramState::FAILED && !programError->empty())
 		{
 			std::snprintf
 			(
 				slot.m_OverlayText,
 				sizeof slot.m_OverlayText,
 				"%s",
-				programError.c_str()
+				programError->c_str()
 			);
 		}
 
@@ -1817,7 +1872,7 @@ namespace
 
 		if (programState == render::MaterialProgramState::FAILED)
 		{
-			LogMaterialShaderFailure(loop, workspace, material, programError);
+			LogMaterialShaderFailure(loop, workspace, material, *programError);
 		}
 
 		if (editorPreview.m_IsReady && loop.m_FrameCount % FRAME_GRAPH_REFRESH_FRAMES == 0)
@@ -2329,6 +2384,7 @@ namespace
 		editor::Workspace& workspace = host.m_Application->m_Workspace;
 		FileDialogResult& fileDialog = *loop.m_FileDialogOwner;
 		FrameInfo frame = BeginFrame(host, loop);
+		ApplyPreferences(host, loop, hasInputEvent);
 		StartImGuiFrame(host, loop);
 		PrepareFrameWindows(host, loop);
 		editor::DrawWorkspace(workspace, loop.m_SmoothedFramesPerSecond);

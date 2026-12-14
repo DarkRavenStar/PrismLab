@@ -65,6 +65,8 @@ namespace
 		}
 
 		gpu.m_RendererInstanceCount = instanceCount;
+		++gpu.m_RendererSerial;
+		gpu.m_HasPicture = false; // the new renderer has drawn nothing
 
 		return true;
 	}
@@ -99,9 +101,91 @@ namespace
 		}
 
 		gpu.m_RefusedSize = {};
+		gpu.m_HasPicture = false; // the target changed
 		CORE_LOG_INFO("stress picture: %u x %u pixels", width, height);
 		gpu.m_Width = width;
 		gpu.m_Height = height;
+	}
+
+	// What the picture for the panel's present state depends on.
+	StressPictureKey MakeStressPictureKey(const StressGPU& gpu, const StressPanel& panel)
+	{
+		return
+		{
+			.m_SceneSerial = panel.m_SceneSerial,
+			.m_InstanceCount = panel.m_BuiltInstanceCount,
+			.m_OrbitAngle = panel.m_OrbitAngle,
+			.m_Width = gpu.m_Width,
+			.m_Height = gpu.m_Height,
+			.m_CpuLodMaxErrorPixels = gpu.m_Renderer.m_CpuLodMaxErrorPixels,
+			.m_GpuLodMaxErrorPixels = gpu.m_Renderer.m_GpuCuller.m_LodMaxErrorPixels,
+			.m_RendererSerial = gpu.m_RendererSerial,
+		};
+	}
+
+	// One RenderScene of the panel's scene from its orbiting camera, read back and uploaded to the texture; remembers the key it
+	// drew for (gpu.m_PictureHash) once the upload worked.
+	void RenderStressPicture(
+		StressGPU& gpu,
+		StressPanel& panel,
+		SDL_Renderer* renderer,
+		const StressPictureKey& pictureKey
+	)
+	{
+		const f32 aspect = static_cast<f32>(gpu.m_Width) / static_cast<f32>(gpu.m_Height);
+
+		const render::StressCameraState camera = render::MakeStressCamera
+		(
+			panel.m_BuiltInstanceCount,
+			STRESS_LATTICE_SPACING,
+			aspect,
+			panel.m_OrbitAngle
+		);
+
+		const render::CullView cullView = render::MakeCullView
+		(
+			camera.m_ViewProjection,
+			camera.m_Position,
+			camera.m_FarDistance,
+			render::PassType::FORWARD
+		);
+
+		render::ViewParameters viewParameters;
+		viewParameters.m_ViewProjection = camera.m_ViewProjection;
+		viewParameters.m_CameraPosition = camera.m_Position;
+		const bool drawn = render::RenderScene
+		(
+			gpu.m_Renderer,
+			panel.m_Scene.m_Meshes,
+			panel.m_Scene.m_Materials,
+			panel.m_Scene.m_Instances,
+			cullView,
+			viewParameters,
+			gpu.m_Stats,
+			&gpu.m_Pixels
+		);
+
+		if (drawn)
+		{
+			if (render::UploadRgbaToSdlTextureDeferringOld
+				(
+					renderer,
+					gpu.m_Texture,
+					gpu.m_RetiredTexture,
+					gpu.m_Pixels.data(),
+					gpu.m_Width,
+					gpu.m_Height
+				))
+			{
+				++gpu.m_PictureCount;
+				gpu.m_HasPicture = true;
+				gpu.m_PictureHash = HashStressPicture(pictureKey);
+			}
+			else
+			{
+				CORE_LOG_WARNING("stress picture: texture upload failed: %s", SDL_GetError());
+			}
+		}
 	}
 } // namespace
 
@@ -149,58 +233,18 @@ namespace editor
 			return gpu.m_Texture;
 		}
 
-		const f32 aspect = static_cast<f32>(gpu.m_Width) / static_cast<f32>(gpu.m_Height);
+		const StressPictureKey pictureKey = MakeStressPictureKey(gpu, panel);
 
-		const render::StressCameraState camera = render::MakeStressCamera
-		(
-			panel.m_BuiltInstanceCount,
-			STRESS_LATTICE_SPACING,
-			aspect,
-			panel.m_OrbitAngle
-		);
-
-		const render::CullView cullView = render::MakeCullView
-		(
-			camera.m_ViewProjection,
-			camera.m_Position,
-			camera.m_FarDistance,
-			render::PassType::FORWARD
-		);
-
-		render::ViewParameters viewParameters;
-		viewParameters.m_ViewProjection = camera.m_ViewProjection;
-		viewParameters.m_CameraPosition = camera.m_Position;
-		const bool drawn = render::RenderScene
-		(
-			gpu.m_Renderer,
-			panel.m_Scene.m_Meshes,
-			panel.m_Scene.m_Materials,
-			panel.m_Scene.m_Instances,
-			cullView,
-			viewParameters,
-			gpu.m_Stats,
-			&gpu.m_Pixels
-		);
-
-		if (drawn)
+		// Only a stopped panel (Run off) keeps an unchanged picture: no render, no fence-wait readback, no re-upload. While Run is
+		// on every frame renders, so a fixed-camera benchmark (Orbit off) still measures real frames.
+		if (!panel.m_IsRunning && IsStressPictureCurrent(gpu, pictureKey))
 		{
-			if (render::UploadRgbaToSdlTextureDeferringOld
-				(
-					renderer,
-					gpu.m_Texture,
-					gpu.m_RetiredTexture,
-					gpu.m_Pixels.data(),
-					gpu.m_Width,
-					gpu.m_Height
-				))
-			{
-				++gpu.m_PictureCount;
-			}
-			else
-			{
-				CORE_LOG_WARNING("stress picture: texture upload failed: %s", SDL_GetError());
-			}
+			++gpu.m_SkippedPictureCount;
+
+			return gpu.m_Texture;
 		}
+
+		RenderStressPicture(gpu, panel, renderer, pictureKey);
 
 		return gpu.m_Texture;
 	}

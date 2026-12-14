@@ -172,6 +172,14 @@ namespace ui
 		u32 m_OutputSocket = INVALID_INDEX;
 	};
 
+	// A one-pixel line drawn over queued text (a bypassed card's title is struck through): screen endpoints and colour.
+	struct StrikeLine
+	{
+		ImVec2 m_From;
+		ImVec2 m_To;
+		u32 m_Color = 0;
+	};
+
 	struct CanvasState
 	{
 		View m_View;
@@ -250,6 +258,8 @@ namespace ui
 		Rect m_MinimapWorld;
 		// MSDF text of the frame being drawn, flushed per layer (CanvasDraw.cpp); kept so its memory is reused
 		MSDFTextBatch m_TextBatch;
+		// strike-through lines of bypassed card titles, drawn right after the text flush that puts the titles on screen
+		std::vector<StrikeLine> m_StrikeLines;
 		CanvasStats m_Stats;
 	};
 

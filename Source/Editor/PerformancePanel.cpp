@@ -6,6 +6,7 @@
 #include "imgui.h"
 
 #include "UI/Theme.h"
+#include "UI/Tooltip.h"
 
 namespace
 {
@@ -18,6 +19,8 @@ namespace
 	constexpr f32 HUD_SPARKLINE_HEIGHT = 40.0f;
 	constexpr f32 HUD_MARGIN = 8.0f; // from the corner of the work area
 	constexpr f32 HUD_BACKGROUND_ALPHA = 0.8f;
+	constexpr u32 HUD_PLACEMENT_SETTLE_FRAMES = 4; // the dock layout takes a few frames to settle
+	constexpr const char* IDLE_POWER_SAVE_LABEL = "IDLE (power-save)";
 	// The sparkline's top: at least this much above the 60 FPS line, so both budget lines show on a fast frame.
 	constexpr f32 SPARKLINE_HEADROOM = 1.25f;
 	// ... and at most this many 60 FPS budgets high: slower frames are drawn at the top edge, so the budget lines keep
@@ -202,6 +205,7 @@ namespace editor
 		panel.m_FrameMs[panel.m_Next] = sample.m_FrameMs;
 		panel.m_Next = (panel.m_Next + 1) % PERFORMANCE_HISTORY_FRAMES;
 		panel.m_Count = std::min(panel.m_Count + 1, PERFORMANCE_HISTORY_FRAMES);
+		++panel.m_SampleSerial;
 	}
 
 	FrameTimePercentiles ComputeFrameTimePercentiles(const PerformancePanel& panel)
@@ -211,15 +215,23 @@ namespace editor
 			return {};
 		}
 
+		if (panel.m_PercentilesSerial == panel.m_SampleSerial)
+		{
+			return panel.m_CachedPercentiles;
+		}
+
 		f32 sorted[PERFORMANCE_HISTORY_FRAMES];
 		const u32 count = CopyHistoryInOrder(panel, sorted);
 		std::sort(sorted, sorted + count);
-
-		return
+		panel.m_CachedPercentiles =
 		{
 			.m_P50 = NearestRank(sorted, count, PERCENTILE_50),
 			.m_P95 = NearestRank(sorted, count, PERCENTILE_95),
 		};
+
+		panel.m_PercentilesSerial = panel.m_SampleSerial;
+
+		return panel.m_CachedPercentiles;
 	}
 
 	f32 AverageFramesPerSecond(const PerformancePanel& panel)
@@ -264,6 +276,22 @@ namespace editor
 		const FrameTimePercentiles percentiles = ComputeFrameTimePercentiles(panel);
 		ImGui::SeparatorText("Frame");
 		ImGui::Text("FPS: %.1f", static_cast<double>(AverageFramesPerSecond(panel)));
+
+		if (panel.m_IsIdleThrottled)
+		{
+			ImGui::TextColored
+			(
+				ImGui::ColorConvertU32ToFloat4(ui::ThemeColor(ui::ColorRole::STATUS_WARNING)),
+				"%s",
+				IDLE_POWER_SAVE_LABEL
+			);
+
+			ui::ItemTooltip
+			(
+				"Nothing changed, so the editor rests at a low frame rate. Move the mouse to leave it."
+			);
+		}
+
 		ImGui::Text
 		(
 			"Frame ms: %.2f (p50 %.2f, p95 %.2f over %u frames)",
@@ -305,7 +333,7 @@ namespace editor
 		ImGui::End();
 	}
 
-	void DrawPerformanceHUD(const PerformancePanel& panel)
+	void DrawPerformanceHUD(PerformancePanel& panel)
 	{
 		if (!panel.m_IsHUDVisible)
 		{
@@ -314,14 +342,21 @@ namespace editor
 
 		const ImGuiViewport* viewport = ImGui::GetMainViewport();
 		const f32 margin = ui::Scaled(HUD_MARGIN);
+		const ImVec2 corner = panel.m_HasHUDAnchor
+			? ImVec2(panel.m_HUDAnchorX - margin, panel.m_HUDAnchorY + margin)
+			: ImVec2
+			  (
+				  viewport->WorkPos.x + viewport->WorkSize.x - margin,
+				  viewport->WorkPos.y + margin
+			  );
+
+		// First use only: after that the user's drag decides. The first frames follow the corner while the layout settles.
+		const bool isSettling = panel.m_HUDFrameCount < HUD_PLACEMENT_SETTLE_FRAMES;
+		++panel.m_HUDFrameCount;
 		ImGui::SetNextWindowPos
 		(
-			ImVec2
-			(
-				viewport->WorkPos.x + viewport->WorkSize.x - margin,
-				viewport->WorkPos.y + margin
-			),
-			ImGuiCond_Always,
+			corner,
+			isSettling ? ImGuiCond_Always : ImGuiCond_FirstUseEver,
 			ImVec2(1.0f, 0.0f)
 		);
 
@@ -329,13 +364,23 @@ namespace editor
 		ImGui::SetNextWindowBgAlpha(HUD_BACKGROUND_ALPHA);
 		const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoDocking |
 			ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings |
-			ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav |
-			ImGuiWindowFlags_NoInputs;
+			ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav;
 
 		if (ImGui::Begin("Performance HUD", nullptr, flags))
 		{
 			const PerformanceSample& sample = panel.m_Last;
 			const FrameTimePercentiles percentiles = ComputeFrameTimePercentiles(panel);
+
+			if (panel.m_IsIdleThrottled)
+			{
+				ImGui::TextColored
+				(
+					ImGui::ColorConvertU32ToFloat4(ui::ThemeColor(ui::ColorRole::STATUS_WARNING)),
+					"%s",
+					IDLE_POWER_SAVE_LABEL
+				);
+			}
+
 			ImGui::Text
 			(
 				"%.0f FPS  %.2f ms (p95 %.2f)",

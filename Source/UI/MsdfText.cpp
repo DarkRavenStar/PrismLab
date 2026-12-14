@@ -44,13 +44,40 @@ namespace ui
 			return value < 0.0f ? -value : value;
 		}
 
-		f32 KerningBetween(const MsdfAtlas& atlas, u32 left, u32 right)
+		// Golden-ratio multiplier of Fibonacci hashing: spreads the pair keys over the slots.
+		constexpr u64 KERNING_HASH_MULTIPLIER = 0x9e3779b97f4a7c15ull;
+		constexpr u32 KERNING_HASH_WORD_BITS = 64;
+		constexpr u32 KERNING_MIN_CAPACITY = 16;
+
+		u64 KerningKey(u32 left, u32 right)
 		{
-			if (atlas.m_Kerning.empty())
+			return (static_cast<u64>(left) << 32) | right;
+		}
+
+		// The first slot to probe for `key` in a table of 2^tableBits slots.
+		size_t KerningHomeSlot(u64 key, u32 tableBits)
+		{
+			return static_cast<size_t>
+			(
+				(key * KERNING_HASH_MULTIPLIER) >> (KERNING_HASH_WORD_BITS - tableBits)
+			);
+		}
+
+		u32 KerningTableBits(size_t capacity)
+		{
+			u32 bits = 0;
+
+			while ((size_t{ 1 } << bits) < capacity)
 			{
-				return 0.0f;
+				++bits;
 			}
 
+			return bits;
+		}
+
+		// Kerning by binary search over the sorted pairs: atlases without a built lookup (filled by hand).
+		f32 KerningBySearch(const MsdfAtlas& atlas, u32 left, u32 right)
+		{
 			const auto it = std::lower_bound
 			(
 				atlas.m_Kerning.begin(),
@@ -70,6 +97,37 @@ namespace ui
 				it->m_RightCodepoint == right)
 			{
 				return it->m_AdvanceEm;
+			}
+
+			return 0.0f;
+		}
+
+		f32 KerningBetween(const MsdfAtlas& atlas, u32 left, u32 right)
+		{
+			if (atlas.m_Kerning.empty())
+			{
+				return 0.0f;
+			}
+
+			if (atlas.m_LookupKerningCount != atlas.m_Kerning.size() ||
+				atlas.m_KerningTable.empty())
+			{
+				return KerningBySearch(atlas, left, right);
+			}
+
+			// O(1): hash the pair, probe until the key or an empty slot
+			const u64 key = KerningKey(left, right);
+			const size_t mask = atlas.m_KerningTable.size() - 1;
+			size_t slot = KerningHomeSlot(key, KerningTableBits(atlas.m_KerningTable.size()));
+
+			while (atlas.m_KerningTable[slot].m_Key != EMPTY_KERNING_KEY)
+			{
+				if (atlas.m_KerningTable[slot].m_Key == key)
+				{
+					return atlas.m_KerningTable[slot].m_AdvanceEm;
+				}
+
+				slot = (slot + 1) & mask;
 			}
 
 			return 0.0f;
@@ -160,8 +218,80 @@ namespace ui
 																	   : codepoint;
 	}
 
+	void BuildGlyphLookup(MsdfAtlas& atlas)
+	{
+		for (u16& index : atlas.m_ByteGlyphIndex)
+		{
+			index = NO_GLYPH_INDEX;
+		}
+
+		for (size_t i = 0; i < atlas.m_Glyphs.size() && i < NO_GLYPH_INDEX; ++i)
+		{
+			const u32 codepoint = atlas.m_Glyphs[i].m_Codepoint;
+
+			if (codepoint < DIRECT_GLYPH_TABLE_SIZE)
+			{
+				atlas.m_ByteGlyphIndex[codepoint] = static_cast<u16>(i);
+			}
+		}
+
+		atlas.m_LookupGlyphCount = static_cast<u32>(atlas.m_Glyphs.size());
+
+		// at most half full, so a probe always meets an empty slot
+		size_t capacity = KERNING_MIN_CAPACITY;
+
+		while (capacity < atlas.m_Kerning.size() * 2)
+		{
+			capacity *= 2;
+		}
+
+		atlas.m_KerningTable.clear();
+
+		if (!atlas.m_Kerning.empty())
+		{
+			atlas.m_KerningTable.assign(capacity, KerningSlot{});
+			const size_t mask = capacity - 1;
+			const u32 tableBits = KerningTableBits(capacity);
+
+			for (const KerningPair& pair : atlas.m_Kerning)
+			{
+				const u64 key = KerningKey(pair.m_LeftCodepoint, pair.m_RightCodepoint);
+				size_t slot = KerningHomeSlot(key, tableBits);
+
+				while (atlas.m_KerningTable[slot].m_Key != EMPTY_KERNING_KEY &&
+					   atlas.m_KerningTable[slot].m_Key != key)
+				{
+					slot = (slot + 1) & mask;
+				}
+
+				atlas.m_KerningTable[slot] =
+					KerningSlot{ .m_Key = key, .m_AdvanceEm = pair.m_AdvanceEm };
+			}
+		}
+
+		atlas.m_LookupKerningCount = static_cast<u32>(atlas.m_Kerning.size());
+	}
+
 	const GlyphRecord* FindGlyph(const MsdfAtlas& atlas, u32 codepoint)
 	{
+		// O(1) for ASCII and Latin-1 once the lookup is built; a stale or missing table falls back to the search
+		if (atlas.m_LookupGlyphCount == atlas.m_Glyphs.size() && !atlas.m_Glyphs.empty() &&
+			codepoint < DIRECT_GLYPH_TABLE_SIZE)
+		{
+			const u16 index = atlas.m_ByteGlyphIndex[codepoint];
+
+			if (index == NO_GLYPH_INDEX)
+			{
+				return nullptr;
+			}
+
+			// a same-size edit of m_Glyphs (codepoints changed in place) must not return another glyph: check the hit, else search
+			if (index < atlas.m_Glyphs.size() && atlas.m_Glyphs[index].m_Codepoint == codepoint)
+			{
+				return &atlas.m_Glyphs[index];
+			}
+		}
+
 		const auto it = std::lower_bound
 		(
 			atlas.m_Glyphs.begin(),

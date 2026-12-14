@@ -519,11 +519,18 @@ namespace ui
 				continue;
 			}
 
-			const Bezier curve = MakeLinkCurve
-			(
-				state.m_SocketPositions[link.m_FromSocket],
-				state.m_SocketPositions[link.m_ToSocket]
-			);
+			// AABB pre-filter on the endpoints, before any curve is built: the handles of a link curve are horizontal, so its
+			// y extent is exactly the span of its two end points. A link wholly above or below the card cannot cross it.
+			const Vec2 fromPosition = state.m_SocketPositions[link.m_FromSocket];
+			const Vec2 toPosition = state.m_SocketPositions[link.m_ToSocket];
+
+			if (std::max(fromPosition.y, toPosition.y) < nodeRect.min.y ||
+				std::min(fromPosition.y, toPosition.y) > nodeRect.max.y)
+			{
+				continue;
+			}
+
+			const Bezier curve = MakeLinkCurve(fromPosition, toPosition);
 
 			if (!DoRectsOverlap(BezierBounds(curve), nodeRect) ||
 				!DoesBezierCrossRect(curve, nodeRect, INSERT_CURVE_SEGMENTS))

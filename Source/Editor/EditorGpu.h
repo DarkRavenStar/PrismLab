@@ -61,7 +61,8 @@ namespace editor
 	material::ShaderService& EnsureEditorShaderService(EditorGpu& gpu);
 
 	// render::UpdateEditorPreview with `preview` on the shared device and shader service: the first call creates it on them.
-	// A preview that cannot compile (no DXC) asks for no device.
+	// A preview that cannot compile (no DXC) asks for no device. `error` is set to the preview's own compile error text (no copy;
+	// valid until the next call).
 	SDL_Texture* UpdateEditorPreviewGpu
 	(
 		EditorGpu& gpu,
@@ -69,7 +70,7 @@ namespace editor
 		SDL_Renderer* renderer,
 		const render::EditorPreviewInput& input,
 		render::MaterialProgramState& state,
-		std::string& error
+		const std::string*& error
 	);
 
 	// The shader service, then the device. Destroy every panel's GPU state before this.

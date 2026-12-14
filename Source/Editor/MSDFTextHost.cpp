@@ -69,9 +69,9 @@ namespace editor
 			return SDL_CreateGPUShader(device, &info);
 		}
 
-		const MsdfHostFont* HostFont(const ImDrawCmd* command)
+		const MSDFTextHost* HostOf(const ImDrawCmd* command)
 		{
-			return static_cast<const MsdfHostFont*>
+			return static_cast<const MSDFTextHost*>
 			(
 				static_cast<const ui::MsdfTextBackend*>(command->UserCallbackData)->m_HostData
 			);
@@ -80,9 +80,9 @@ namespace editor
 		void BeginMsdf(const ImDrawList* drawList, const ImDrawCmd* command)
 		{
 			MARK_UNUSED(drawList);
-			const MsdfHostFont* font = HostFont(command);
+			const MSDFTextHost* host = HostOf(command);
 
-			if (!SDL_SetGPURenderState(font->m_Renderer, font->m_State))
+			if (!SDL_SetGPURenderState(host->m_Renderer, host->m_State))
 			{
 				CORE_LOG_WARNING("MSDF text: SDL_SetGPURenderState failed: %s", SDL_GetError());
 			}
@@ -91,44 +91,96 @@ namespace editor
 		void EndMsdf(const ImDrawList* drawList, const ImDrawCmd* command)
 		{
 			MARK_UNUSED(drawList);
-			const MsdfHostFont* font = HostFont(command);
-			SDL_SetGPURenderState(font->m_Renderer, nullptr);
+			const MSDFTextHost* host = HostOf(command);
+			SDL_SetGPURenderState(host->m_Renderer, nullptr);
 		}
 
-		// Frees what one font holds and leaves it empty.
-		void ReleaseFont(MsdfHostFont& font)
+		// Frees the texture, the render state and the sheet's pixels, and forgets the fonts.
+		void ReleaseSheet(MSDFTextHost& host)
 		{
-			if (font.m_State != nullptr)
+			if (host.m_State != nullptr)
 			{
-				SDL_DestroyGPURenderState(font.m_State);
+				SDL_DestroyGPURenderState(host.m_State);
 			}
 
-			if (font.m_Texture != nullptr)
+			if (host.m_Texture != nullptr)
 			{
-				SDL_DestroyTexture(font.m_Texture);
+				SDL_DestroyTexture(host.m_Texture);
 			}
 
-			font = MsdfHostFont{};
+			host.m_State = nullptr;
+			host.m_Texture = nullptr;
+			host.m_Sheet = ui::MsdfAtlas{};
+
+			for (MsdfHostFont& font : host.m_Fonts)
+			{
+				font = MsdfHostFont{};
+			}
 		}
 
-		// Uploads the text uniforms of a font whose atlas, texture and render state are ready, and points its ImGui backend at it.
-		void ConnectFontBackend(MsdfHostFont& font, const ui::TextStyle& style)
+		// The sheet as one linear RGBA8 texture. False (nothing left allocated here) when SDL refuses it.
+		bool CreateSheetTexture(MSDFTextHost& host)
 		{
-			const ui::TextUniforms uniforms = ui::BuildTextUniforms(font.m_Atlas, style);
-			SDL_SetGPURenderStateFragmentUniforms
+			host.m_Texture = SDL_CreateTexture
 			(
-				font.m_State,
+				host.m_Renderer,
+				SDL_PIXELFORMAT_RGBA32,
+				SDL_TEXTUREACCESS_STATIC,
+				static_cast<int>(host.m_Sheet.m_Width),
+				static_cast<int>(host.m_Sheet.m_Height)
+			);
+
+			if (host.m_Texture == nullptr ||
+				!SDL_UpdateTexture
+				(
+					host.m_Texture,
+					nullptr,
+					host.m_Sheet.m_Pixels.data(),
+					static_cast<int>(host.m_Sheet.m_Width * 4)
+				))
+			{
+				return false;
+			}
+
+			SDL_SetTextureScaleMode(host.m_Texture, SDL_SCALEMODE_LINEAR);
+			SDL_SetTextureBlendMode(host.m_Texture, SDL_BLENDMODE_BLEND);
+
+			return true;
+		}
+
+		// The one render state and its uniforms: the sheet's size and the style are the same for every font (the fonts share
+		// pixels per em and field range, which ui::PackMSDFAtlases checks).
+		bool CreateSheetState(MSDFTextHost& host, const ui::TextStyle& style)
+		{
+			SDL_GPURenderStateCreateInfo stateInfo = {};
+			stateInfo.fragment_shader = host.m_Shader;
+			host.m_State = SDL_CreateGPURenderState(host.m_Renderer, &stateInfo);
+
+			if (host.m_State == nullptr)
+			{
+				return false;
+			}
+
+			const ui::TextUniforms uniforms = ui::BuildTextUniforms(host.m_Sheet, style);
+
+			return SDL_SetGPURenderStateFragmentUniforms
+			(
+				host.m_State,
 				UNIFORM_SLOT,
 				&uniforms,
 				sizeof uniforms
 			);
+		}
 
+		// Points the ImGui backend of a built font at the shared texture, callbacks and host.
+		void ConnectFontBackend(MSDFTextHost& host, MsdfHostFont& font, const ui::TextStyle& style)
+		{
 			font.m_Backend.m_Atlas = &font.m_Atlas;
-			font.m_Backend.m_AtlasTexture = reinterpret_cast<ImTextureID>(font.m_Texture);
+			font.m_Backend.m_AtlasTexture = reinterpret_cast<ImTextureID>(host.m_Texture);
 			font.m_Backend.m_BeginCallback = BeginMsdf;
 			font.m_Backend.m_EndCallback = EndMsdf;
 			font.m_Backend.m_Style = style;
-			font.m_Backend.m_HostData = &font;
+			font.m_Backend.m_HostData = &host;
 		}
 	} // namespace
 
@@ -148,6 +200,7 @@ namespace editor
 			return false;
 		}
 
+		host.m_Renderer = renderer;
 		host.m_Device = static_cast<SDL_GPUDevice*>(SDL_GetPointerProperty
 		(
 			SDL_GetRendererProperties(renderer),
@@ -164,78 +217,54 @@ namespace editor
 			return false;
 		}
 
+		ui::MsdfAtlas* builtAtlases[MSDF_FONT_COUNT] = {};
+		bool isBuilt[MSDF_FONT_COUNT] = {};
+		u32 builtCount = 0;
+
 		for (u32 i = 0; i < MSDF_FONT_COUNT; ++i)
 		{
-			MsdfHostFont& font = host.m_Fonts[i];
-			font.m_Renderer = renderer;
-
-			if (fonts[i].m_Data == nullptr ||
-				!ui::BuildMsdfAtlas
+			// a font that cannot be built stays on ImGui's bitmap glyphs
+			isBuilt[i] = fonts[i].m_Data != nullptr &&
+				ui::BuildMsdfAtlas
 				(
-					fonts[i].m_Data,
-					fonts[i].m_Size,
-					ui::FontSettings{},
-					jobs,
-					font.m_Atlas,
-					core::HeapAllocator()
-				))
+							 fonts[i].m_Data,
+							 fonts[i].m_Size,
+							 ui::FontSettings{},
+							 jobs,
+							 host.m_Fonts[i].m_Atlas,
+							 core::HeapAllocator()
+				);
+
+			if (isBuilt[i])
 			{
-				ReleaseFont(font); // this font stays on ImGui's bitmap glyphs
-				continue;
+				builtAtlases[builtCount++] = &host.m_Fonts[i].m_Atlas;
 			}
-
-			font.m_Texture = SDL_CreateTexture
-			(
-				renderer,
-				SDL_PIXELFORMAT_RGBA32,
-				SDL_TEXTUREACCESS_STATIC,
-				static_cast<int>(font.m_Atlas.m_Width),
-				static_cast<int>(font.m_Atlas.m_Height)
-			);
-
-			if (font.m_Texture == nullptr ||
-				!SDL_UpdateTexture
-				(
-					font.m_Texture,
-					nullptr,
-					font.m_Atlas.m_Pixels.data(),
-					static_cast<int>(font.m_Atlas.m_Width * 4)
-				))
-			{
-				ReleaseFont(font);
-				continue;
-			}
-
-			SDL_SetTextureScaleMode(font.m_Texture, SDL_SCALEMODE_LINEAR);
-			SDL_SetTextureBlendMode(font.m_Texture, SDL_BLENDMODE_BLEND);
-			SDL_GPURenderStateCreateInfo stateInfo = {};
-			stateInfo.fragment_shader = host.m_Shader;
-			font.m_State = SDL_CreateGPURenderState(renderer, &stateInfo);
-
-			if (font.m_State == nullptr)
-			{
-				ReleaseFont(font);
-				continue;
-			}
-
-			ConnectFontBackend(font, style);
-			host.m_IsActive = true;
 		}
 
-		if (!host.m_IsActive)
+		if (builtCount == 0 || !ui::PackMSDFAtlases(builtAtlases, builtCount, host.m_Sheet) ||
+			!CreateSheetTexture(host) || !CreateSheetState(host, style))
 		{
 			ShutdownMsdfTextHost(host);
+
+			return false;
 		}
 
-		return host.m_IsActive;
+		for (u32 i = 0; i < MSDF_FONT_COUNT; ++i)
+		{
+			if (isBuilt[i])
+			{
+				ConnectFontBackend(host, host.m_Fonts[i], style);
+			}
+		}
+
+		host.m_IsActive = true;
+
+		return true;
 	}
 
 	void ShutdownMsdfTextHost(MSDFTextHost& host)
 	{
-		for (MsdfHostFont& font : host.m_Fonts)
-		{
-			ReleaseFont(font);
-		}
+		ReleaseSheet(host);
 
 		if (host.m_Shader != nullptr && host.m_Device != nullptr)
 		{

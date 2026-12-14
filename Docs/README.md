@@ -24,6 +24,7 @@ Start with the task you have; each page links on to the detail.
 | write code in the house style | [style/README.md](Style/README.md): the coding standard, as code that compiles and runs as a test |
 | learn one part of the code step by step | [learn/README.md](Learn/README.md) |
 | write a guided tour for the editor | [WRITING_TOURS.md](WRITING_TOURS.md) |
+| look up a keyboard shortcut, gesture or command-palette action | [SHORTCUTS.md](SHORTCUTS.md) |
 
 ## Module documentation
 

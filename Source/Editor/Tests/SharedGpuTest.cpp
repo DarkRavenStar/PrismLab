@@ -85,7 +85,7 @@ namespace
 		render::EditorPreview m_Preview;
 		// What the preview's last update said about its shader.
 		render::MaterialProgramState m_PreviewState = render::MaterialProgramState::EMPTY;
-		std::string m_PreviewError;
+		const std::string* m_PreviewError = nullptr;
 	};
 
 	struct PanelPictures
@@ -306,7 +306,7 @@ namespace
 			Check
 			(
 				panels->m_PreviewState == render::MaterialProgramState::READY &&
-					panels->m_PreviewError.empty(),
+					(panels->m_PreviewError == nullptr || panels->m_PreviewError->empty()),
 				"the preview reports its shader as ready"
 			);
 		}

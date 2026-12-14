@@ -1,8 +1,10 @@
 // Source/UI/CanvasDraw.cpp
 // DrawCanvas: input handling and ImDrawList drawing of the node canvas (grid, frames, links, cards, overlays).
-// Draw order: grid, frames, links, cards, live link, overlays.
-// MSDF text is queued (CanvasState::m_TextBatch) and drawn in one batch per layer: after the frames, and after the cards, or earlier
-// when a card about to be drawn overlaps a card whose text is still queued (RectOverlapGrid), so the order on screen stays exact.
+// Draw order (layers, each one a section of DrawCanvasLayers): background and grid; frame chrome; frame text; links; card chrome;
+// card text; bypassed titles' strike-through lines; live link, selection box, hint, overlay buttons and minimap with their text.
+// MSDF text is queued (CanvasState::m_TextBatch) and drawn in one batch per layer (Painter::FlushText), so a layer's text is one
+// begin callback, one draw and one end callback: after the frames, after the cards, and after the overlays. A layer splits earlier
+// only when a shape about to be drawn overlaps a shape whose text is still queued (RectOverlapGrid), so the order on screen stays exact.
 #include <algorithm>
 #include <array>
 #include <cfloat>
@@ -112,6 +114,8 @@ namespace
 		MSDFTextBatch* m_TextBatch = nullptr;
 		// screen rectangles of the shapes whose text is in m_TextBatch
 		RectOverlapGrid* m_QueuedTextOwners = nullptr;
+		// strike-through lines waiting for the text flush (null: drawn at once)
+		std::vector<StrikeLine>* m_PendingStrikes = nullptr;
 		// screen rectangle of queued text that sticks out of its card (grown by IncludeTextBounds, taken by EndTextOwner)
 		mutable Rect m_ProtrudingTextBounds{ .min = Vec2{ FLT_MAX, FLT_MAX },
 											 .max = Vec2{ -FLT_MAX, -FLT_MAX } };
@@ -165,7 +169,32 @@ namespace
 			{
 				FlushMSDFTextBatch(*m_TextBatch, m_DrawList);
 				ResetRectOverlapGrid(*m_QueuedTextOwners);
+
+				// the strike-through layer: over the text that was just drawn
+				for (const StrikeLine& line : *m_PendingStrikes)
+				{
+					m_DrawList->AddLine(line.m_From, line.m_To, line.m_Color, 1.0f);
+				}
+
+				m_PendingStrikes->clear();
 			}
+		}
+
+		// A one-pixel line over text queued earlier: drawn after the next text flush (at once when text is not batched).
+		void StrikeThrough(ImVec2 from, ImVec2 to, u32 color) const
+		{
+			if (m_TextBatch == nullptr)
+			{
+				m_DrawList->AddLine(from, to, color, 1.0f);
+
+				return;
+			}
+
+			m_PendingStrikes->push_back(StrikeLine{
+				.m_From = from,
+				.m_To = to,
+				.m_Color = color,
+			});
 		}
 
 		// Call before drawing a shape that covers the screen rectangle `a`-`b`: flushes the queued text first when the shape
@@ -1325,20 +1354,17 @@ namespace
 
 		if (isBypassed)
 		{
-			painter.FlushText(); // the line goes over the queued title
-
 			const f32 tw = std::min
 			(
 				painter.TextWidth(painter.m_Fonts->m_Bold, TITLE_FONT_SIZE, node.m_Title),
 				titleRight - a.x - painter.ToScreenLength(26.0f)
 			);
 
-			painter.m_DrawList->AddLine
+			painter.StrikeThrough
 			(
 				ImVec2(a.x + painter.ToScreenLength(26.0f), cy),
 				ImVec2(a.x + painter.ToScreenLength(26.0f) + tw, cy),
-				titleColor,
-				1.0f
+				titleColor
 			);
 		}
 	}
@@ -3861,14 +3887,18 @@ namespace
 			}
 
 			++visibleNodeCount;
-			// text queued for a card below must not show through this one
+			const bool isReroute = (graphView.m_Nodes[i].m_Flags & NODE_REROUTE) != 0;
+			// Text queued for a card below must not show through this one. A card hides text only where its body is: its
+			// faint shadow and glow (CARD_DRAW_REACH) over a neighbour's text do not justify a flush, so a canvas of
+			// non-overlapping cards queues all card text and draws it once. A reroute is a small disc with a ring: its reach counts.
+			const Rect& occluderWorldRect = isReroute ? drawnWorldRect : worldRect;
 			painter.BeginTextOccluder
 			(
-				painter.ToScreen(drawnWorldRect.min),
-				painter.ToScreen(drawnWorldRect.max)
+				painter.ToScreen(occluderWorldRect.min),
+				painter.ToScreen(occluderWorldRect.max)
 			);
 
-			if (graphView.m_Nodes[i].m_Flags & NODE_REROUTE)
+			if (isReroute)
 			{
 				DrawReroute(painter, i);
 			}
@@ -4077,6 +4107,8 @@ namespace
 
 			painter.m_TextBatch = &frame.m_State.m_TextBatch;
 			painter.m_QueuedTextOwners = &queuedTextOwners;
+			painter.m_PendingStrikes = &frame.m_State.m_StrikeLines;
+			frame.m_State.m_StrikeLines.clear();
 		}
 
 		DrawFrames(painter);
@@ -4100,6 +4132,7 @@ namespace
 		painter.FlushText(); // anything queued by the overlays
 		painter.m_TextBatch = nullptr;
 		painter.m_QueuedTextOwners = nullptr;
+		painter.m_PendingStrikes = nullptr;
 		drawList->PopClipRect();
 	}
 

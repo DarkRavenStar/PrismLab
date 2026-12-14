@@ -87,6 +87,21 @@ namespace
 			panel.m_OrbitAngle += ORBIT_RADIANS_PER_FRAME;
 		}
 
+		// The renderer culls, sorts and streams the same 10k to 100k instances for its picture: do not do it twice. Its stats
+		// (cull / sort / stream ms, draws) are the ones shown.
+		if (IsStressPictureShown(panel))
+		{
+			panel.m_IsDrawStreamStale = true;
+			panel.m_Stats = panel.m_PictureStats;
+			FormatOverlay(panel);
+			panel.m_History[panel.m_HistoryWriteIndex % STRESS_HISTORY_LENGTH] =
+				panel.m_Stats.m_CpuMs;
+			++panel.m_HistoryWriteIndex;
+			++panel.m_FrameCount;
+
+			return;
+		}
+
 		const render::StressCameraState camera = render::MakeStressCamera
 		(
 			panel.m_BuiltInstanceCount,
@@ -115,11 +130,30 @@ namespace
 			stats
 		);
 
+		panel.m_IsDrawStreamStale = false;
 		panel.m_Stats = stats;
 		FormatOverlay(panel);
 		panel.m_History[panel.m_HistoryWriteIndex % STRESS_HISTORY_LENGTH] = stats.m_CpuMs;
 		++panel.m_HistoryWriteIndex;
 		++panel.m_FrameCount;
+	}
+
+	// One frame of the panel's numbers: every frame while Run is on, else only the first, after a rebuild, and once for the Map when the
+	// 3D picture had replaced the CPU cull of its draw stream.
+	void StepStressPanel(StressPanel& panel)
+	{
+		if (IsStressPictureShown(panel))
+		{
+			// no CPU cull while the renderer's picture is shown, even with Run off: the Map needs a fresh one when it comes back
+			panel.m_IsDrawStreamStale = true;
+		}
+
+		if (panel.m_IsRunning || panel.m_FrameCount == 0 ||
+			(panel.m_IsDrawStreamStale && !IsStressPictureShown(panel)) ||
+			panel.m_BuiltInstanceCount != STRESS_INSTANCE_COUNTS[panel.m_InstanceCountIndex])
+		{
+			StepStressFrame(panel);
+		}
 	}
 
 	void DrawMap(const StressPanel& panel, ImVec2 origin, ImVec2 size)
@@ -361,11 +395,7 @@ namespace editor
 		ui::ItemTooltip("Also show the 3D picture, with its statistics, in the Viewport panel.");
 		panel.m_WantsPicture = panel.m_DisplayMode == 1 || panel.m_ShowsInViewport;
 
-		if (panel.m_IsRunning || panel.m_FrameCount == 0 ||
-			panel.m_BuiltInstanceCount != STRESS_INSTANCE_COUNTS[panel.m_InstanceCountIndex])
-		{
-			StepStressFrame(panel);
-		}
+		StepStressPanel(panel);
 
 		const render::FrameStats& s = panel.m_Stats;
 		// Wrapped: the dock is often narrower than these two lines.
@@ -460,6 +490,7 @@ namespace editor
 		panel.m_BuildMs = static_cast<f32>(NowMs() - startMs);
 		panel.m_MapBounds = MeasureMapBounds(panel.m_Scene.m_SourceInstances);
 		panel.m_BuiltInstanceCount = count;
+		++panel.m_SceneSerial;
 		panel.m_HistoryWriteIndex = 0;
 		std::fill(std::begin(panel.m_History), std::end(panel.m_History), 0.0f);
 	}

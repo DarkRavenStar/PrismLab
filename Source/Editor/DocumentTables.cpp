@@ -191,21 +191,39 @@ namespace editor
 		return row;
 	}
 
-	void EnsureView(const DocumentTables& tables)
+	// The sockets of `node` by slot, in one walk of its socket list: outputs[slot] and inputs[slot] (a null handle where the
+	// node has none). graph::FindSocket walks the list for every socket, which is O(sockets^2) for a node.
+	void CollectNodeSockets(
+		const graph::Graph& graph,
+		graph::NodeHandle node,
+		const ui::NodeRow& row,
+		std::vector<graph::SocketHandle>& outputs,
+		std::vector<graph::SocketHandle>& inputs
+	)
 	{
-		if (tables.m_View.m_BuiltRevision == tables.m_Revision)
-		{
-			return;
-		}
+		outputs.assign(row.m_OutputCount, graph::SocketHandle{});
+		inputs.assign(row.m_InputCount, graph::SocketHandle{});
 
-		tables.m_View.m_BuiltRevision = tables.m_Revision;
-		tables.m_View.m_Nodes.clear();
-		tables.m_View.m_Sockets.clear();
-		tables.m_View.m_Links.clear();
-		tables.m_View.m_NodeHandles.clear();
-		tables.m_View.m_SocketHandles.clear();
-		tables.m_View.m_LinkHandles.clear();
-		tables.m_View.m_NodeTypes.clear();
+		for (u32 s = graph.m_Nodes.m_FirstSocket[node.m_Index]; s != graph::INVALID_SLOT_INDEX;
+			 s = graph.m_Sockets.m_NextSocket[s])
+		{
+			const bool isOutput = graph.m_Sockets.m_Direction[s] == graph::Direction::OUTPUT;
+			std::vector<graph::SocketHandle>& bySlot = isOutput ? outputs : inputs;
+			const u32 slot = graph.m_Sockets.m_Position[s];
+
+			if (slot < bySlot.size())
+			{
+				bySlot[slot] = graph::SocketHandle{
+					.m_Index = s,
+					.m_Generation = core::GetSlotGeneration(graph.m_Sockets.m_Pool.m_Slots, s),
+				};
+			}
+		}
+	}
+
+	// The view's matrix of which socket type may feed which (row = from, column = to).
+	void FillTypeCompatibility(const DocumentTables& tables)
+	{
 		const u32 typeCount = tables.m_Graph.m_TypeRules.m_TypeCount;
 		tables.m_View.m_TypeCompatibility.assign(static_cast<size_t>(typeCount) * typeCount, 0);
 
@@ -224,6 +242,24 @@ namespace editor
 					isAllowed ? 1 : 0;
 			}
 		}
+	}
+
+	void EnsureView(const DocumentTables& tables)
+	{
+		if (tables.m_View.m_BuiltRevision == tables.m_Revision)
+		{
+			return;
+		}
+
+		tables.m_View.m_BuiltRevision = tables.m_Revision;
+		tables.m_View.m_Nodes.clear();
+		tables.m_View.m_Sockets.clear();
+		tables.m_View.m_Links.clear();
+		tables.m_View.m_NodeHandles.clear();
+		tables.m_View.m_SocketHandles.clear();
+		tables.m_View.m_LinkHandles.clear();
+		tables.m_View.m_NodeTypes.clear();
+		FillTypeCompatibility(tables);
 
 		graph::ListNodes(tables.m_Graph, tables.m_View.m_NodeHandles);
 		std::vector<u32> socketToView
@@ -232,15 +268,18 @@ namespace editor
 			ui::INVALID_INDEX
 		);
 
+		std::vector<graph::SocketHandle> outputSockets;
+		std::vector<graph::SocketHandle> inputSockets;
+
 		for (graph::NodeHandle handle : tables.m_View.m_NodeHandles)
 		{
 			ui::NodeRow row = tables.m_Sidecar.m_Nodes[handle.m_Index];
 			row.m_FirstSocket = static_cast<u32>(tables.m_View.m_Sockets.size());
+			CollectNodeSockets(tables.m_Graph, handle, row, outputSockets, inputSockets);
 
 			for (u32 s = 0; s < row.m_OutputCount; ++s)
 			{
-				const graph::SocketHandle socket =
-					graph::FindSocket(tables.m_Graph, handle, graph::Direction::OUTPUT, s);
+				const graph::SocketHandle socket = outputSockets[s];
 
 				socketToView[socket.m_Index] = static_cast<u32>(tables.m_View.m_Sockets.size());
 				tables.m_View.m_Sockets.push_back(ViewSocketRow(tables, socket));
@@ -249,8 +288,7 @@ namespace editor
 
 			for (u32 s = 0; s < row.m_InputCount; ++s)
 			{
-				const graph::SocketHandle socket =
-					graph::FindSocket(tables.m_Graph, handle, graph::Direction::INPUT, s);
+				const graph::SocketHandle socket = inputSockets[s];
 
 				socketToView[socket.m_Index] = static_cast<u32>(tables.m_View.m_Sockets.size());
 				tables.m_View.m_Sockets.push_back(ViewSocketRow(tables, socket));

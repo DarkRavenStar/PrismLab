@@ -2,12 +2,12 @@
 # not grow past its count; lower a count when the function shrinks and drop the row when it fits. Never add rows.
 Source/Editor/MockNodeTypes.cpp	BuildMockNodeTypes	588
 Source/Render/ModelViewer.cpp	CreateModelViewer	324
-Source/Editor/Workspace.cpp	DrawMenuBar	322
+Source/Editor/Workspace.cpp	DrawMenuBar	315
 Source/Render/Tools/RenderTool.cpp	RunStressGPU	311
 Source/Render/Device.cpp	CreateDevice	307
 Source/Render/ModelViewer.cpp	ViewerSetModel	278
 Source/Material/Compiler.cpp	EvaluateOp	275
-Source/Editor/Workspace.cpp	DrawInspector	269
+Source/Editor/Workspace.cpp	DrawInspector	268
 Source/Render/Vulkan/VulkanDevice.cpp	CreateVulkanGraphicsPipeline	268
 Source/Render/Tools/RenderTool.cpp	ParseOptions	251
 Source/Render/Device.cpp	EndFrame	248
@@ -40,7 +40,7 @@ Source/Render/GpuCuller.cpp	UploadCullTables	176
 Source/Undo/UndoHistory.cpp	PruneHistory	176
 Source/Editor/SelfTest.cpp	PostPaletteCommand	175
 Source/Editor/Workspace.cpp	DrawGraph	174
-Source/Editor/Workspace.cpp	DrawLibrary	174
+Source/Editor/Workspace.cpp	DrawLibrary	166
 Source/Render/FrameGraph/FrameGraph.cpp	HashFrameGraphPlan	173
 Source/Render/FrameGraph/FrameGraph.cpp	BuildDebugView	172
 Source/Material/NodeCatalog.cpp	AddNodeType	171
@@ -51,7 +51,7 @@ Source/Editor/MaterialDocument.cpp	MaterialDocument::BuildThumbnails	166
 Source/Editor/OutlinerPanel.cpp	DrawToolbar	164
 Source/Editor/Workspace.cpp	ApplyCanvasEvents	164
 Source/Render/GltfImport.cpp	ImportMaterials	162
-Source/Editor/Workspace.cpp	RunCommand	161
+Source/Editor/Workspace.cpp	RunCommand	131
 Source/Render/EditorPreview.cpp	UpdateEditorPreview	160
 Source/Render/ModelAsset.cpp	MakeAlphaBlendModel	159
 Source/Editor/Tour.cpp	ApplyTourCommand	155
@@ -67,8 +67,8 @@ Source/Render/Device.cpp	CreateGraphicsPipeline	145
 Source/Render/MaterialProgram.cpp	PollMaterial	144
 Source/Scene/Scene.cpp	FlushStructure	144
 Source/Render/Device.cpp	CreateTexture	141
-Source/Editor/StressPanel.cpp	DrawStressPanel	137
-Source/UI/MsdfAtlas.cpp	BuildMsdfAtlas	137
+Source/Editor/StressPanel.cpp	DrawStressPanel	133
+Source/UI/MsdfAtlas.cpp	BuildMsdfAtlas	130
 Source/Material/HlslBackend.cpp	EmitHlsl	136
 Source/Editor/MaterialDocument.cpp	MaterialDocument::Update	132
 Source/Material/MaterialXMapping.cpp	MakeSampleDescription	132

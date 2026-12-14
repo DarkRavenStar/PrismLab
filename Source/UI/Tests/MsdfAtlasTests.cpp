@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <cstring>
 #include <limits>
+#include <string>
 #include <vector>
 
 #include "doctest/doctest.h"
@@ -812,4 +813,264 @@ TEST_CASE("FreeTypeRejectsGarbageAndTruncatedFonts")
 	);
 
 	CHECK(core::GetAllocationStats(tracker).m_LiveCount == 0);
+}
+
+namespace
+{
+	// past the direct table (256 entries) so both paths are compared
+	constexpr u32 LATIN_1_END = 300;
+	// a smaller second atlas, still the same pixel size and field range
+	constexpr u32 SECOND_FONT_LAST_CODEPOINT = 100;
+	constexpr f32 PIXELS_PER_EM_FOR_WIDTH = 16.0f;
+
+	// The reference: a binary search over the sorted glyph table, what FindGlyph did before the direct table.
+	const ui::GlyphRecord* FindGlyphBySearch(const ui::MsdfAtlas& atlas, u32 codepoint)
+	{
+		const auto it = std::lower_bound
+		(
+			atlas.m_Glyphs.begin(),
+			atlas.m_Glyphs.end(),
+			codepoint,
+			[](const ui::GlyphRecord& glyph, u32 value)
+			{
+				return glyph.m_Codepoint < value;
+			}
+		);
+
+		return it != atlas.m_Glyphs.end() && it->m_Codepoint == codepoint ? &*it : nullptr;
+	}
+} // namespace
+
+TEST_CASE("DirectGlyphTableAndKerningHashGiveTheSameAnswersAsTheBinarySearch")
+{
+	std::vector<u8> font;
+
+	if (!LoadFont(font))
+	{
+		return;
+	}
+
+	ui::MsdfAtlas atlas;
+	REQUIRE(ui::BuildMsdfAtlas
+	(
+		font.data(),
+		font.size(),
+		ui::FontSettings{},
+		nullptr,
+		atlas,
+		core::HeapAllocator()
+	));
+
+	// built by BuildMsdfAtlas: 256 direct entries for code points below 256
+	CHECK(atlas.m_LookupGlyphCount == atlas.m_Glyphs.size());
+	CHECK(atlas.m_LookupKerningCount == atlas.m_Kerning.size());
+
+	for (u32 codepoint = 0; codepoint < LATIN_1_END; ++codepoint)
+	{
+		CHECK(ui::FindGlyph(atlas, codepoint) == FindGlyphBySearch(atlas, codepoint));
+	}
+
+	// every kerning pair is in the hash with its value: the widths of strings made of all pairs agree with the table
+	const std::string text = "AVATAR To Wa. Yo, T/A fi 1/4";
+	const f32 withLookup = ui::MeasureTextWidth(atlas, text.c_str(), PIXELS_PER_EM_FOR_WIDTH);
+	ui::MsdfAtlas stale = atlas;
+	// as an atlas filled by hand: the layout falls back to the binary searches
+	stale.m_LookupGlyphCount = 0;
+	stale.m_LookupKerningCount = 0;
+	CHECK(ui::MeasureTextWidth(stale, text.c_str(), PIXELS_PER_EM_FOR_WIDTH) == withLookup);
+
+	for (const ui::KerningPair& pair : atlas.m_Kerning)
+	{
+		const std::string pairText = std::string(1, static_cast<char>(pair.m_LeftCodepoint)) +
+			static_cast<char>(pair.m_RightCodepoint);
+
+		if (pair.m_LeftCodepoint < ui::DIRECT_GLYPH_TABLE_SIZE &&
+			pair.m_RightCodepoint < ui::DIRECT_GLYPH_TABLE_SIZE && pair.m_LeftCodepoint < 128 &&
+			pair.m_RightCodepoint < 128)
+		{
+			CHECK
+			(
+				ui::MeasureTextWidth(atlas, pairText.c_str(), 1.0f) ==
+				doctest::Approx(ui::MeasureTextWidth(stale, pairText.c_str(), 1.0f))
+			);
+		}
+	}
+}
+
+TEST_CASE("PackedAtlasesShareOneSheetWhoseCellsAreTheFontsOwnPixels")
+{
+	std::vector<u8> font;
+
+	if (!LoadFont(font))
+	{
+		return;
+	}
+
+	ui::FontSettings small;
+	small.m_LastCodepoint = SECOND_FONT_LAST_CODEPOINT;
+	small.m_ExtraFirstCodepoint = 0;
+	small.m_ExtraLastCodepoint = 0;
+	ui::MsdfAtlas first;
+	ui::MsdfAtlas second;
+	REQUIRE(ui::BuildMsdfAtlas
+	(
+		font.data(),
+		font.size(),
+		ui::FontSettings{},
+		nullptr,
+		first,
+		core::HeapAllocator()
+	));
+
+	REQUIRE
+	(
+		ui::BuildMsdfAtlas(font.data(), font.size(), small, nullptr, second, core::HeapAllocator())
+	);
+
+	const ui::MsdfAtlas firstBefore = first;
+	const ui::MsdfAtlas secondBefore = second;
+
+	ui::MsdfAtlas* fonts[] = { &first, &second };
+	ui::MsdfAtlas sheet;
+	REQUIRE(ui::PackMSDFAtlases(fonts, 2, sheet));
+	CHECK(sheet.m_Pixels.size() == static_cast<size_t>(sheet.m_Width) * sheet.m_Height * 4);
+	CHECK(sheet.m_Width >= std::max(firstBefore.m_Width, secondBefore.m_Width));
+	CHECK(sheet.m_Height >= firstBefore.m_Height + secondBefore.m_Height);
+	CHECK((first.m_Width == sheet.m_Width && first.m_Height == sheet.m_Height));
+	CHECK((second.m_Width == sheet.m_Width && second.m_Height == sheet.m_Height));
+	CHECK((first.m_Pixels.empty() && second.m_Pixels.empty())); // the sheet owns the pixels
+
+	// every glyph cell of each font, read at its new place in the sheet, is the pixels it had in its own atlas
+	const ui::MsdfAtlas* befores[] = { &firstBefore, &secondBefore };
+	u32 comparedCells = 0;
+
+	for (u32 fontIndex = 0; fontIndex < 2; ++fontIndex)
+	{
+		const ui::MsdfAtlas& before = *befores[fontIndex];
+		const ui::MsdfAtlas& after = *fonts[fontIndex];
+		REQUIRE(before.m_Glyphs.size() == after.m_Glyphs.size());
+
+		for (size_t i = 0; i < before.m_Glyphs.size(); ++i)
+		{
+			const ui::GlyphRecord& was = before.m_Glyphs[i];
+			const ui::GlyphRecord& now = after.m_Glyphs[i];
+			CHECK(was.m_AtlasX == now.m_AtlasX);
+
+			for (u32 row = 0; row < was.m_AtlasHeight; ++row)
+			{
+				const u8* source = &before.m_Pixels
+										[(static_cast<size_t>(was.m_AtlasY + row) * before.m_Width +
+										  was.m_AtlasX) *
+										 4];
+				const u8* target =
+					&sheet.m_Pixels
+						 [(static_cast<size_t>(now.m_AtlasY + row) * sheet.m_Width + now.m_AtlasX) *
+						  4];
+				CHECK(std::memcmp(source, target, static_cast<size_t>(was.m_AtlasWidth) * 4) == 0);
+			}
+
+			comparedCells += was.m_AtlasWidth > 0 ? 1u : 0u;
+		}
+	}
+
+	CHECK(comparedCells > 100);
+
+	// text laid out with a font's own (shifted) glyph table and shaded from the sheet looks like the unpacked atlas alone
+	std::vector<ui::TextVertex> quadsPacked;
+	std::vector<ui::TextVertex> quadsAlone;
+	ui::AppendTextQuads
+	(
+		second,
+		"Pack",
+		UI_FONT_SIZE,
+		4.0f,
+		UI_FONT_SIZE,
+		0xffffffffu,
+		0.0f,
+		quadsPacked
+	);
+
+	ui::AppendTextQuads
+	(
+		secondBefore,
+		"Pack",
+		UI_FONT_SIZE,
+		4.0f,
+		UI_FONT_SIZE,
+		0xffffffffu,
+		0.0f,
+		quadsAlone
+	);
+
+	std::vector<u8> imagePacked(IMAGE_SIZE * IMAGE_SIZE * 4, 0);
+	std::vector<u8> imageAlone(IMAGE_SIZE * IMAGE_SIZE * 4, 0);
+	ui::RasterizeTextQuads
+	(
+		sheet,
+		ui::TextStyle{},
+		quadsPacked,
+		IMAGE_SIZE,
+		IMAGE_SIZE,
+		imagePacked.data()
+	);
+
+	ui::RasterizeTextQuads
+	(
+		secondBefore,
+		ui::TextStyle{},
+		quadsAlone,
+		IMAGE_SIZE,
+		IMAGE_SIZE,
+		imageAlone.data()
+	);
+
+	CHECK(quadsPacked.size() == quadsAlone.size());
+	CHECK(quadsPacked.size() > 0);
+
+	// bilinear taps at a cell edge see the same neighbours in the sheet except next to a slice border, which is zero padded
+	u32 differingBytes = 0;
+
+	for (size_t i = 0; i < imagePacked.size(); ++i)
+	{
+		differingBytes += imagePacked[i] != imageAlone[i] ? 1u : 0u;
+	}
+
+	CHECK(differingBytes == 0);
+}
+
+TEST_CASE("PackMSDFAtlasesRefusesFontsOfDifferentFieldSettingsAndChangesNothing")
+{
+	std::vector<u8> font;
+
+	if (!LoadFont(font))
+	{
+		return;
+	}
+
+	ui::FontSettings other;
+	other.m_FieldRangePixels = ui::DEFAULT_FIELD_RANGE_PIXELS + 2.0f;
+	ui::MsdfAtlas first;
+	ui::MsdfAtlas second;
+	REQUIRE(ui::BuildMsdfAtlas
+	(
+		font.data(),
+		font.size(),
+		ui::FontSettings{},
+		nullptr,
+		first,
+		core::HeapAllocator()
+	));
+
+	REQUIRE
+	(
+		ui::BuildMsdfAtlas(font.data(), font.size(), other, nullptr, second, core::HeapAllocator())
+	);
+
+	const size_t firstPixels = first.m_Pixels.size();
+	ui::MsdfAtlas* fonts[] = { &first, &second };
+	ui::MsdfAtlas sheet;
+	CHECK_FALSE(ui::PackMSDFAtlases(fonts, 2, sheet));
+	CHECK(first.m_Pixels.size() == firstPixels);
+	CHECK(sheet.m_Pixels.empty());
+	CHECK_FALSE(ui::PackMSDFAtlases(fonts, 0, sheet));
 }

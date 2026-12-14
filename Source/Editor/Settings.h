@@ -36,6 +36,18 @@ namespace editor
 		META_PROPERTY(tooltip = "Show a short explanation when the pointer rests on a control")
 		bool m_ShowTooltips = true;
 
+		META_PROPERTY
+		(
+			tooltip = "Rest to 15 frames per second while nothing changes, to save power and heat"
+		)
+		bool m_IsIdlePowerSaveEnabled = true;
+
+		META_PROPERTY(tooltip = "Show the live frame numbers HUD over the node canvas")
+		bool m_ShowPerformanceHUD = false;
+
+		META_PROPERTY(tooltip = "UI scale, 0.5 to 4; 0 follows the display")
+		f32 m_UIScale = 0.0f;
+
 		META_PROPERTY(tooltip = "Documents opened or saved, newest first (File > Open recent)")
 		std::vector<std::string> m_RecentFiles;
 

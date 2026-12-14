@@ -8,9 +8,20 @@ namespace ui
 {
 	namespace
 	{
-		// Glyphs per PrimReserve: at 4 vertices each a reserve stays under the 65,536 vertices that one draw with 16-bit
-		// indices can address, so ImDrawList moves to a new vertex offset (a new draw command) only between reserves.
-		constexpr size_t MAX_GLYPHS_PER_RESERVE = 8192;
+		// Glyphs per PrimReserve. With 16-bit indices a reserve stays under the 65,536 vertices that one draw can address (at 4
+		// vertices each), so ImDrawList moves to a new vertex offset (a new draw command) only between reserves. With 32-bit
+		// indices (ThirdParty/imgui_user_config.h) nothing splits, and a whole layer's text is one reserve.
+		constexpr size_t MAX_GLYPHS_PER_RESERVE =
+			sizeof(ImDrawIdx) >= 4 ? static_cast<size_t>(1) << 24 : 8192;
+
+		// True when text of `a` and `b` can share one begin callback, texture bind and draw: the backends point at the same
+		// texture, callbacks and host (the editor packs all its fonts into one sheet, so they do).
+		bool SharesDrawState(const MsdfTextBackend& a, const MsdfTextBackend& b)
+		{
+			return &a == &b ||
+				(a.m_AtlasTexture == b.m_AtlasTexture && a.m_BeginCallback == b.m_BeginCallback &&
+				 a.m_EndCallback == b.m_EndCallback && a.m_HostData == b.m_HostData);
+		}
 
 		// Cuts an axis-aligned glyph quad (vertices 0 top-left, 2 bottom-right) at a clip rectangle into `out` (which may be
 		// `quad` itself). Returns false when nothing is left.
@@ -246,7 +257,7 @@ namespace ui
 	{
 		u32 font = 0;
 
-		while (font < batch.m_FontCount && batch.m_Backends[font] != &backend)
+		while (font < batch.m_FontCount && !SharesDrawState(*batch.m_Backends[font], backend))
 		{
 			++font;
 		}

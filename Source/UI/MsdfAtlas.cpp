@@ -37,6 +37,8 @@ namespace ui
 		constexpr f32 DEGREES_TO_RADIANS = PI / 180.0f;
 		constexpr u32 MAX_CODEPOINT = 0x10ffffu;
 		constexpr u8 OPAQUE_ALPHA = 255;
+		// zero rows between the fonts of a packed sheet, so linear filtering at a cell's edge never reads the next font
+		constexpr u32 PACKED_SLICE_GAP_TEXELS = 2;
 		constexpr f32 BYTE_MAX = 255.0f;
 		constexpr f32 MIN_PIXELS_PER_EM = 4.0f;
 		// msdfgen README: the range must be at least 2 pixels for anti-aliasing
@@ -185,6 +187,24 @@ namespace ui
 					target[3] = OPAQUE_ALPHA;
 				}
 			}
+		}
+
+		// The atlas's glyph and kerning tables from the loaded font, and the layout's lookup tables over them.
+		void FinishAtlasTables(
+			const std::vector<GlyphWork>& works,
+			std::vector<KerningPair>&& kerning,
+			MsdfAtlas& atlas
+		)
+		{
+			atlas.m_Glyphs.reserve(works.size());
+
+			for (const GlyphWork& work : works)
+			{
+				atlas.m_Glyphs.push_back(work.m_Record);
+			}
+
+			atlas.m_Kerning = std::move(kerning);
+			BuildGlyphLookup(atlas);
 		}
 	} // namespace
 
@@ -463,14 +483,85 @@ namespace ui
 
 		jobs::ParallelFor(jobs, "ui.msdf_atlas", glyphCount, 1, generateRange);
 
-		atlas.m_Glyphs.reserve(works.size());
+		FinishAtlasTables(works, std::move(loaded.m_Kerning), atlas);
 
-		for (const GlyphWork& work : works)
+		return true;
+	}
+
+	bool PackMSDFAtlases(MsdfAtlas* const* fonts, u32 fontCount, MsdfAtlas& sheet)
+	{
+		if (fontCount == 0 || fonts == nullptr)
 		{
-			atlas.m_Glyphs.push_back(work.m_Record);
+			return false;
 		}
 
-		atlas.m_Kerning = std::move(loaded.m_Kerning);
+		u64 sheetWidth = 0;
+		u64 sheetHeight = 0;
+
+		for (u32 i = 0; i < fontCount; ++i)
+		{
+			const MsdfAtlas& font = *fonts[i];
+
+			if (font.m_Width == 0 || font.m_Height == 0 ||
+				font.m_Pixels.size() != static_cast<size_t>(font.m_Width) * font.m_Height * 4 ||
+				font.m_PixelsPerEm != fonts[0]->m_PixelsPerEm ||
+				font.m_FieldRangePixels != fonts[0]->m_FieldRangePixels)
+			{
+				return false;
+			}
+
+			sheetWidth = std::max<u64>(sheetWidth, font.m_Width);
+			sheetHeight += font.m_Height + (i > 0 ? PACKED_SLICE_GAP_TEXELS : 0);
+		}
+
+		if (sheetWidth > MAX_PACKED_SHEET_SIDE || sheetHeight > MAX_PACKED_SHEET_SIDE)
+		{
+			return false;
+		}
+
+		sheet = MsdfAtlas{};
+		sheet.m_Width = static_cast<u32>(sheetWidth);
+		sheet.m_Height = static_cast<u32>(sheetHeight);
+		sheet.m_PixelsPerEm = fonts[0]->m_PixelsPerEm;
+		sheet.m_FieldRangePixels = fonts[0]->m_FieldRangePixels;
+		sheet.m_AscentEm = fonts[0]->m_AscentEm;
+		sheet.m_DescentEm = fonts[0]->m_DescentEm;
+		sheet.m_LineGapEm = fonts[0]->m_LineGapEm;
+		// 0 = far outside in every channel, the value the cells' margins and gaps already hold; A = 255 like the fonts' own atlases
+		sheet.m_Pixels.assign(static_cast<size_t>(sheet.m_Width) * sheet.m_Height * 4, 0);
+
+		for (size_t i = 3; i < sheet.m_Pixels.size(); i += 4)
+		{
+			sheet.m_Pixels[i] = OPAQUE_ALPHA;
+		}
+
+		u32 rowOffset = 0;
+
+		for (u32 i = 0; i < fontCount; ++i)
+		{
+			MsdfAtlas& font = *fonts[i];
+			const size_t sourceRowBytes = static_cast<size_t>(font.m_Width) * 4;
+
+			for (u32 row = 0; row < font.m_Height; ++row)
+			{
+				std::memcpy
+				(
+					&sheet.m_Pixels[(static_cast<size_t>(rowOffset) + row) * sheet.m_Width * 4],
+					&font.m_Pixels[static_cast<size_t>(row) * sourceRowBytes],
+					sourceRowBytes
+				);
+			}
+
+			for (GlyphRecord& glyph : font.m_Glyphs)
+			{
+				glyph.m_AtlasY = static_cast<u16>(glyph.m_AtlasY + rowOffset);
+			}
+
+			rowOffset += font.m_Height + PACKED_SLICE_GAP_TEXELS;
+			font.m_Width = sheet.m_Width;
+			font.m_Height = sheet.m_Height;
+			std::vector<u8>().swap(font.m_Pixels); // the sheet owns the pixels now
+		}
 
 		return true;
 	}

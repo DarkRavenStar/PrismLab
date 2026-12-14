@@ -3873,7 +3873,7 @@ namespace
 		}
 		else if constexpr (CASE == CommandCase::RESET_LAYOUT)
 		{
-			return "View: Reset panel layout";
+			return "View: Reset Dock Layout";
 		}
 		else if constexpr (CASE == CommandCase::START_TOUR)
 		{
@@ -4575,7 +4575,7 @@ namespace
 		  .m_FrameCount = COMMAND_CASE_FRAMES,
 		  .m_Pre = PreCommand<CommandCase::SHOW_HISTORY>,
 		  .m_Post = PostCommand<CommandCase::SHOW_HISTORY> },
-		{ .m_Name = "palette: View: Reset panel layout docks a floating panel again",
+		{ .m_Name = "palette: View: Reset Dock Layout docks a floating panel again",
 		  .m_FrameCount = COMMAND_CASE_FRAMES,
 		  .m_Pre = PreCommand<CommandCase::RESET_LAYOUT>,
 		  .m_Post = PostCommand<CommandCase::RESET_LAYOUT> },

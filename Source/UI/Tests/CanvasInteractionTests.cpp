@@ -1951,6 +1951,117 @@ TEST_CASE("MSDF text batch reports a full font table and draws again after a flu
 	ImGui::Render();
 }
 
+namespace
+{
+	// 80,000 vertices: past the 65,536 a 16-bit index reaches
+	constexpr u32 BIG_BATCH_GLYPHS = 20000;
+	constexpr u32 FIRST_16_BIT_OVERFLOW_VERTEX = 65536;
+
+	// Draw commands of the list that draw elements with `texture` (callbacks excluded).
+	u32 CountTextureDraws(const ImDrawList& drawList, ImTextureID texture)
+	{
+		u32 count = 0;
+
+		for (const ImDrawCmd& command : drawList.CmdBuffer)
+		{
+			count += (command.UserCallback == nullptr && command.ElemCount > 0 &&
+					  command.GetTexID() == texture)
+				? 1u
+				: 0u;
+		}
+
+		return count;
+	}
+} // namespace
+
+TEST_CASE(
+	"MSDF text of fonts that share one texture and callbacks is one begin, one draw and one end"
+)
+{
+	HeadlessCanvas canvas;
+	const ui::MsdfAtlas atlas = MakeQuestionMarkAtlas();
+	// regular, bold and monospace of the editor: three backends, one packed sheet, one render state (the host)
+	int hostData = 0;
+	ui::MsdfTextBackend fonts[3];
+
+	for (ui::MsdfTextBackend& font : fonts)
+	{
+		font = MakeTestBackend(atlas, REGULAR_ATLAS_TEXTURE);
+		font.m_HostData = &hostData;
+	}
+
+	ui::MSDFTextBatch batch;
+	ImGui::NewFrame();
+	ImGui::Begin("MSDF shared sheet");
+	ImDrawList* drawList = ImGui::GetWindowDrawList();
+	const u32 beginsBefore = CountCallbacks(*drawList, BeginTestMSDF);
+	const u32 endsBefore = CountCallbacks(*drawList, EndTestMSDF);
+
+	for (const ui::MsdfTextBackend& font : fonts)
+	{
+		CHECK(ui::QueueMSDFText
+		(
+			batch,
+			font,
+			TEST_LINE_HEIGHT,
+			ImVec2(0, 0),
+			OPAQUE_WHITE,
+			"???",
+			nullptr
+		));
+	}
+
+	CHECK(batch.m_FontCount == 1); // one run for all three
+	CHECK(ui::FlushMSDFTextBatch(batch, drawList) == 9);
+	CHECK(CountCallbacks(*drawList, BeginTestMSDF) == beginsBefore + 1);
+	CHECK(CountCallbacks(*drawList, EndTestMSDF) == endsBefore + 1);
+	CHECK(CountTextureDraws(*drawList, REGULAR_ATLAS_TEXTURE) == 1);
+	ImGui::End();
+	ImGui::Render();
+}
+
+TEST_CASE(
+	"Dear ImGui draws with 32-bit indices, so 80,000 glyph vertices are one draw with no vertex-offset split"
+)
+{
+	static_assert(
+		sizeof(ImDrawIdx) == 4,
+		"ThirdParty/imgui_user_config.h must make ImDrawIdx 32-bit"
+	);
+	HeadlessCanvas canvas;
+	const ui::MsdfAtlas atlas = MakeQuestionMarkAtlas();
+	const ui::MsdfTextBackend backend = MakeTestBackend(atlas, REGULAR_ATLAS_TEXTURE);
+	const std::string text(BIG_BATCH_GLYPHS, '?');
+	ui::MSDFTextBatch batch;
+	ImGui::NewFrame();
+	ImGui::Begin("MSDF 32-bit");
+	ImDrawList* drawList = ImGui::GetWindowDrawList();
+	CHECK(ui::QueueMSDFText
+	(
+		batch,
+		backend,
+		TEST_LINE_HEIGHT,
+		ImVec2(0, 0),
+		OPAQUE_WHITE,
+		text.c_str(),
+		nullptr
+	));
+
+	CHECK(ui::FlushMSDFTextBatch(batch, drawList) == BIG_BATCH_GLYPHS);
+	CHECK(CountTextureDraws(*drawList, REGULAR_ATLAS_TEXTURE) == 1);
+
+	for (const ImDrawCmd& command : drawList->CmdBuffer)
+	{
+		CHECK(command.VtxOffset == 0);
+	}
+
+	// the last glyph's indices name vertices beyond 16 bits
+	CHECK(drawList->VtxBuffer.Size >= static_cast<int>(BIG_BATCH_GLYPHS * ui::VERTICES_PER_GLYPH));
+	CHECK(drawList->IdxBuffer.back() >= FIRST_16_BIT_OVERFLOW_VERTEX);
+	ImGui::End();
+	ImGui::Render();
+}
+
 TEST_CASE("Canvas MSDF text costs the same draw commands for 2 cards and for 26 separate cards")
 {
 	HeadlessCanvas canvas;
@@ -1983,6 +2094,44 @@ TEST_CASE("Canvas MSDF text costs the same draw commands for 2 cards and for 26 
 	REQUIRE(canvas.m_State.m_Stats.m_VisibleNodeCount == canvas.m_Nodes.size());
 	CHECK(manyCardFlushes == 1);
 	CHECK(canvas.m_State.m_Stats.m_DrawCommandCount == twoCardCommands);
+	ui::SetMsdfText(canvas.m_Ui, nullptr, nullptr, nullptr);
+}
+
+// The draw-call budget of a full canvas: the "stress" scene is 200 separate cards, and they must stay a handful of draw commands (one
+// per layer and texture), never one per card.
+TEST_CASE("Canvas of 200 separate cards stays within the draw command budget")
+{
+	constexpr u32 STRESS_COLUMNS = 20;
+	constexpr u32 STRESS_ROWS = 10;
+	constexpr f32 STRESS_ZOOM = 0.07f; // shows the whole grid
+	constexpr u32 MAX_DRAW_COMMANDS = 20;
+
+	HeadlessCanvas canvas;
+	const ui::MsdfAtlas atlas = MakeQuestionMarkAtlas();
+	const ui::MsdfTextBackend backend = MakeTestBackend(atlas, REGULAR_ATLAS_TEXTURE);
+	ui::SetMsdfText(canvas.m_Ui, &backend, &backend, &backend);
+	canvas.m_State.m_View.m_Zoom = STRESS_ZOOM;
+	const size_t startCards = canvas.m_Nodes.size(); // the canvas starts with two
+
+	for (u32 column = 0; column < STRESS_COLUMNS; ++column)
+	{
+		for (u32 row = 0; row < STRESS_ROWS; ++row)
+		{
+			AddCardAt
+			(
+				canvas,
+				ui::Vec2{
+					.x = static_cast<f32>(column) * SEPARATE_CARD_SPACING,
+					.y = SEPARATE_CARD_SPACING + static_cast<f32>(row) * SEPARATE_CARD_SPACING,
+				}
+			);
+		}
+	}
+
+	DrawCanvasWithMSDFText(canvas);
+	REQUIRE(canvas.m_Nodes.size() == startCards + STRESS_COLUMNS * STRESS_ROWS);
+	CHECK(canvas.m_State.m_Stats.m_VisibleNodeCount == canvas.m_Nodes.size());
+	CHECK(canvas.m_State.m_Stats.m_DrawCommandCount <= MAX_DRAW_COMMANDS);
 	ui::SetMsdfText(canvas.m_Ui, nullptr, nullptr, nullptr);
 }
 
@@ -2072,7 +2221,9 @@ TEST_CASE(
 	ui::SetMsdfText(canvas.m_Ui, nullptr, nullptr, nullptr);
 }
 
-TEST_CASE("Canvas strike-through of a bypassed card is drawn after its MSDF title")
+TEST_CASE(
+	"Canvas strike-through of a bypassed card is drawn after the one text flush, not in the middle of it"
+)
 {
 	HeadlessCanvas canvas;
 	const ui::MsdfAtlas atlas = MakeQuestionMarkAtlas();
@@ -2081,46 +2232,38 @@ TEST_CASE("Canvas strike-through of a bypassed card is drawn after its MSDF titl
 	canvas.m_Nodes[SOURCE_NODE].m_Flags = ui::NODE_BYPASSED;
 	canvas.m_Nodes[TARGET_NODE].m_Position.y = FAR_BELOW_VIEW; // only the bypassed card is drawn
 
-	// the title is flushed before the strike-through line, the rest of the card's text after it
-	CHECK(DrawCanvasWithMSDFText(canvas) == 2);
+	// the title and the rest of the card's text are one flush; the line follows it (it used to force a second flush)
+	CHECK(DrawCanvasWithMSDFText(canvas) == 1);
 	const ImDrawList* cardList = nullptr;
 
 	for (const ImDrawList* candidate : ImGui::GetDrawData()->CmdLists)
 	{
-		if (CountCallbacks(*candidate, BeginTestMSDF) == 2)
+		if (CountCallbacks(*candidate, BeginTestMSDF) == 1)
 		{
 			cardList = candidate;
 		}
 	}
 
 	REQUIRE(cardList != nullptr);
-	int firstEnd = -1;
-	int secondBegin = -1;
+	int end = -1;
 
 	for (int command = 0; command < cardList->CmdBuffer.Size; ++command)
 	{
-		const ImDrawCallback callback = cardList->CmdBuffer[command].UserCallback;
-
-		if (callback == EndTestMSDF && firstEnd < 0)
+		if (cardList->CmdBuffer[command].UserCallback == EndTestMSDF)
 		{
-			firstEnd = command;
-		}
-		else if (callback == BeginTestMSDF && firstEnd >= 0)
-		{
-			secondBegin = command;
+			end = command;
 		}
 	}
 
-	REQUIRE(firstEnd >= 0);
-	REQUIRE(secondBegin > firstEnd);
-	u32 elementsBetween = 0;
+	REQUIRE(end >= 0);
+	u32 elementsAfter = 0;
 
-	for (int command = firstEnd + 1; command < secondBegin; ++command)
+	for (int command = end + 1; command < cardList->CmdBuffer.Size; ++command)
 	{
-		elementsBetween += cardList->CmdBuffer[command].ElemCount;
+		elementsAfter += cardList->CmdBuffer[command].ElemCount;
 	}
 
-	CHECK(elementsBetween > 0); // the strike-through line
+	CHECK(elementsAfter > 0); // the strike-through line
 	ui::SetMsdfText(canvas.m_Ui, nullptr, nullptr, nullptr);
 }
 

@@ -368,11 +368,11 @@ namespace editor
 		}
 	}
 
-	std::vector<u8> FindLinkedInputs(const ui::GraphView& view, u32 node)
+	void FindLinkedInputs(const ui::GraphView& view, u32 node, std::vector<u8>& linkedInputs)
 	{
 		const ui::NodeRow& row = view.m_Nodes[node];
 		const u32 firstInput = row.m_FirstSocket + row.m_OutputCount;
-		std::vector<u8> linkedInputs(row.m_InputCount, 0);
+		linkedInputs.assign(row.m_InputCount, 0);
 
 		for (const ui::LinkRow& link : view.m_Links)
 		{
@@ -381,19 +381,26 @@ namespace editor
 				linkedInputs[link.m_ToSocket - firstInput] = 1;
 			}
 		}
+	}
+
+	std::vector<u8> FindLinkedInputs(const ui::GraphView& view, u32 node)
+	{
+		std::vector<u8> linkedInputs;
+		FindLinkedInputs(view, node, linkedInputs);
 
 		return linkedInputs;
 	}
 
-	std::vector<u32> FindResettableInputs(
+	void FindResettableInputs(
 		const IDocument& document,
 		const ui::GraphView& view,
 		u32 node,
-		std::span<const u8> linkedInputs
+		std::span<const u8> linkedInputs,
+		std::vector<u32>& sockets
 	)
 	{
 		const ui::NodeRow& row = view.m_Nodes[node];
-		std::vector<u32> sockets;
+		sockets.clear();
 
 		for (u32 input = 0; input < row.m_InputCount && input < linkedInputs.size(); ++input)
 		{
@@ -408,6 +415,17 @@ namespace editor
 				sockets.push_back(socket);
 			}
 		}
+	}
+
+	std::vector<u32> FindResettableInputs(
+		const IDocument& document,
+		const ui::GraphView& view,
+		u32 node,
+		std::span<const u8> linkedInputs
+	)
+	{
+		std::vector<u32> sockets;
+		FindResettableInputs(document, view, node, linkedInputs, sockets);
 
 		return sockets;
 	}
