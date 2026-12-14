@@ -395,19 +395,19 @@ TEST_CASE("ExrHeaderLargerThanTheImageLimitIsRefused")
 	};
 
 	const std::vector<u8> atTheLimit = makeHeader(8192, 8192);
-	CHECK(render::IsExrWithinPixelLimit(atTheLimit.data(), atTheLimit.size()));
+	CHECK(render::IsEXRWithinPixelLimit(atTheLimit.data(), atTheLimit.size()));
 	const std::vector<u8> oneRowMore = makeHeader(8192, 8193);
-	CHECK(!render::IsExrWithinPixelLimit(oneRowMore.data(), oneRowMore.size()));
+	CHECK(!render::IsEXRWithinPixelLimit(oneRowMore.data(), oneRowMore.size()));
 
 	const std::vector<u8> huge = makeHeader(100000, 100000);
-	CHECK(!render::IsExrWithinPixelLimit(huge.data(), huge.size()));
+	CHECK(!render::IsEXRWithinPixelLimit(huge.data(), huge.size()));
 	u32 width = 0;
 	u32 height = 0;
 	std::vector<f32> rgb;
-	CHECK(!render::DecodeExrImage(huge.data(), huge.size(), width, height, rgb));
+	CHECK(!render::DecodeEXRImage(huge.data(), huge.size(), width, height, rgb));
 	CHECK(rgb.empty());
 
-	CHECK(!render::IsExrWithinPixelLimit(nullptr, 0));
+	CHECK(!render::IsEXRWithinPixelLimit(nullptr, 0));
 }
 
 TEST_CASE("BakingOnTheJobSystemGivesTheSameBytesAsOnOneThread")

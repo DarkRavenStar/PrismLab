@@ -416,9 +416,9 @@ namespace render
 	};
 
 	// One named GPU time scope of the last finished frame (timestamps tier).
-	struct GpuTiming
+	struct GPUTiming
 	{
-		// the string given to BeginGpuTimer (must outlive the frame: a literal)
+		// the string given to BeginGPUTimer (must outlive the frame: a literal)
 		const char* m_Name = "";
 		double m_Milliseconds = 0.0;
 	};
@@ -470,7 +470,7 @@ namespace render
 
 		// Timestamps tier: GPU time of the last finished frame (BeginFrame to EndFrame) and of its named scopes.
 		double m_LastFrameGpuMilliseconds = 0.0;
-		std::vector<GpuTiming> m_LastFrameGpuTimings;
+		std::vector<GPUTiming> m_LastFrameGpuTimings;
 
 		// Planned barriers (DeviceDesc::m_ShouldUsePlannedBarriers). The mismatch count grows when a planned transition's before
 		// layout is not the layout the backend tracked for the texture (the backend then trusts its own; tests expect 0).
@@ -498,7 +498,7 @@ namespace render
 		u32 m_FrameSlotCount = 0;
 		// Not null: the device adopts this SDL GPU device (not owned; it must outlive the Device) instead of creating one,
 		// on the SDL GPU backend whatever m_Backend says. The editor passes the device of SDL's "gpu" renderer here, so that
-		// a colour target can be drawn by that renderer with no readback (GetNativeSdlGpuTexture, UI/SdlTextureUpload.h).
+		// a colour target can be drawn by that renderer with no readback (GetNativeSdlGPUTexture, UI/SdlTextureUpload.h).
 		SDL_GPUDevice* m_ExternalSdlGpuDevice = nullptr;
 		// Native Vulkan: the folder of vk_pipeline_cache.bin (the VkPipelineCache saved at shutdown and loaded at start).
 		// nullptr or empty = the application's preference folder. The copy is taken inside CreateDevice.
@@ -523,7 +523,7 @@ namespace render
 	bool UsesSpirvShaders(const Device& device);
 
 	// The SDL GPU device behind `device` (owned or adopted); nullptr on native Vulkan or without a device.
-	SDL_GPUDevice* GetNativeSdlGpuDevice(const Device& device);
+	SDL_GPUDevice* GetNativeSdlGPUDevice(const Device& device);
 
 	BufferHandle CreateBuffer(Device& device, const BufferDesc& desc);
 
@@ -535,7 +535,7 @@ namespace render
 
 	// The SDL GPU texture of `handle` (SDL GPU backend only): valid until DestroyTexture of the handle. nullptr on native Vulkan
 	// or for a handle that holds no texture.
-	SDL_GPUTexture* GetNativeSdlGpuTexture(const Device& device, TextureHandle handle);
+	SDL_GPUTexture* GetNativeSdlGPUTexture(const Device& device, TextureHandle handle);
 
 	ShaderHandle CreateShader(Device& device, const ShaderDesc& desc);
 
@@ -867,7 +867,7 @@ namespace render
 	u32 GetValidationMessageCount(const Device& device);
 
 	// True when the validation layer is loaded and its message callback is installed on this native Vulkan device. A count of 0
-	// from GetValidationMessageCount proves "nothing reported" only when this is true (ValidationProbeGpuTest.cpp shows that the
+	// from GetValidationMessageCount proves "nothing reported" only when this is true (ValidationProbeGPUTest.cpp shows that the
 	// layer reports a deliberate fault).
 	bool IsValidationActive(const Device& device);
 
@@ -897,7 +897,7 @@ namespace render
 	void RecordTransitions(Device& device, const ResourceTransition* transitions, u32 count);
 
 	// Timestamps tier: a named GPU time scope (outside passes). Results are in Device::m_LastFrameGpuTimings after EndFrame.
-	void BeginGpuTimer(Device& device, const char* name);
+	void BeginGPUTimer(Device& device, const char* name);
 
-	void EndGpuTimer(Device& device);
+	void EndGPUTimer(Device& device);
 } // namespace render

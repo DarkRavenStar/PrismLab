@@ -1,4 +1,4 @@
-// Source/Render/GpuCuller.h
+// Source/Render/GPUCuller.h
 // GPU-driven culling: four compute kernels (Shaders/Cull.hlsl) cull the instance table on the GPU, compact the
 // visible rows per mesh and write one indexed indirect draw per mesh slot, so the CPU never sees the visible set. It is the
 // capability tier: the CPU path (Cull.h) stays the default, and the same visible set comes out of both (tested).
@@ -57,13 +57,13 @@ namespace render
 	inline constexpr u32 CULL_STATE_DRAW_COUNT = 3;
 
 	// Buckets (and indirect draws) of `meshSlotCount` mesh slots.
-	constexpr u32 GpuCullBucketCount(u32 meshSlotCount)
+	constexpr u32 GPUCullBucketCount(u32 meshSlotCount)
 	{
 		return meshSlotCount * MAX_GPU_LOD_COUNT;
 	}
 
 	// Where the extra word `word` (CULL_STATE_TOTAL ...) is in a state buffer; with CULL_STATE_EXTRA_WORDS, the word count.
-	constexpr u32 GpuCullStateExtraWord(u32 bucketCount, u32 word)
+	constexpr u32 GPUCullStateExtraWord(u32 bucketCount, u32 word)
 	{
 		return bucketCount * CULL_STATE_WORDS_PER_SLOT + word;
 	}
@@ -80,7 +80,7 @@ namespace render
 	// measured crossover, see Docs/Benchmarks/Render.md
 	inline constexpr u32 GPU_CULL_MIN_INSTANCES = 30000;
 
-	struct GpuCullingProbe
+	struct GPUCullingProbe
 	{
 		bool m_IsSupported = false; // the compute pipelines were created on this device
 		// supported, with indirect draw: the GPU path is the better default
@@ -91,7 +91,7 @@ namespace render
 	};
 
 	// Which test a culling phase applies (CullParameters::mode in Cull.hlsl).
-	enum class GpuCullPhase : u32
+	enum class GPUCullPhase : u32
 	{
 		FRUSTUM_ONLY = 0, // the plain tier: frustum and pass mask
 		OCCLUSION_PHASE_1 = 1, // frustum and drawn last frame
@@ -100,14 +100,14 @@ namespace render
 
 	// The uniform block of the culling kernels: the ONE definition on the C++ side, mirrored by `CullParameters` in
 	// Shaders/Cull.hlsl (same field order; a float4 array packs like f32[4 * n]). The offsets are checked here; change both together.
-	struct GpuCullParameters
+	struct GPUCullParameters
 	{
 		f32 m_Planes[24]; // six planes (a, b, c, d)
 		f32 m_ViewProjectionRows[16]; // row-major view-projection
 		u32 m_InstanceCount;
 		u32 m_MeshSlotCount;
 		u32 m_PassBit;
-		u32 m_Mode; // GpuCullPhase
+		u32 m_Mode; // GPUCullPhase
 		u32 m_DepthWidth;
 		u32 m_DepthHeight;
 		u32 m_LevelCount;
@@ -117,28 +117,28 @@ namespace render
 		f32 m_LodMaxErrorPixels; // 0 = always the full mesh
 		u32 m_Padding[3];
 	};
-	static_assert(sizeof(GpuCullParameters) == 224, "Cull.hlsl CullParameters is 224 bytes");
+	static_assert(sizeof(GPUCullParameters) == 224, "Cull.hlsl CullParameters is 224 bytes");
 	static_assert(
-		offsetof(GpuCullParameters, m_ViewProjectionRows) == 96,
+		offsetof(GPUCullParameters, m_ViewProjectionRows) == 96,
 		"after six float4 planes"
 	);
 	static_assert(
-		offsetof(GpuCullParameters, m_InstanceCount) == 160,
+		offsetof(GPUCullParameters, m_InstanceCount) == 160,
 		"after four float4 matrix rows"
 	);
-	static_assert(offsetof(GpuCullParameters, m_DepthWidth) == 176, "second float4 of scalars");
-	static_assert(offsetof(GpuCullParameters, m_DepthBias) == 188, "last scalar");
+	static_assert(offsetof(GPUCullParameters, m_DepthWidth) == 176, "second float4 of scalars");
+	static_assert(offsetof(GPUCullParameters, m_DepthBias) == 188, "last scalar");
 	static_assert(
-		offsetof(GpuCullParameters, m_CameraPosition) == 192,
+		offsetof(GPUCullParameters, m_CameraPosition) == 192,
 		"float3 and a scalar share a register"
 	);
 	static_assert(
-		offsetof(GpuCullParameters, m_LodMaxErrorPixels) == 208,
+		offsetof(GPUCullParameters, m_LodMaxErrorPixels) == 208,
 		"after the projection scale"
 	);
 
 	// What one phase produces: the counters, the compacted rows and the indirect draws.
-	struct GpuCullOutputs
+	struct GPUCullOutputs
 	{
 		// counts and offsets per mesh slot, then the extra words (CULL_STATE_TOTAL ...)
 		BufferHandle m_State;
@@ -147,7 +147,7 @@ namespace render
 	};
 
 	// The depth pyramid the occlusion test reads (the levels are the frame graph's transient textures of this frame).
-	struct GpuCullPyramid
+	struct GPUCullPyramid
 	{
 		TextureHandle m_Levels[HIZ_MAX_LEVELS];
 		u32 m_LevelCount = 0;
@@ -156,17 +156,17 @@ namespace render
 		f32 m_DepthBias = HIZ_DEPTH_BIAS; // OcclusionSettings::m_DepthBias
 	};
 
-	struct GpuCuller
+	struct GPUCuller
 	{
 		Device* m_Device = nullptr;
 		// reset, count, offsets, scatter, history
 		ComputePipelineHandle m_Kernels[CULL_KERNEL_COUNT];
 		// up to HIZ_LEVELS_PER_PASS pyramid levels (Hiz.hlsl CSBuildLevels)
 		ComputePipelineHandle m_HizKernel;
-		BufferHandle m_CullRecords; // CullRecordGpu per instance row
-		BufferHandle m_MeshRecords; // MeshRecordGpu per mesh slot
+		BufferHandle m_CullRecords; // CullRecordGPU per instance row
+		BufferHandle m_MeshRecords; // MeshRecordGPU per mesh slot
 		// [0]: the single phase or phase 1, [1]: phase 2 (created on demand)
-		GpuCullOutputs m_Outputs[CULL_OUTPUT_SET_COUNT];
+		GPUCullOutputs m_Outputs[CULL_OUTPUT_SET_COUNT];
 		// one u32 per instance row: 1 = drawn / visible last frame (zeroed when created)
 		BufferHandle m_History;
 		// Two u32 per instance row: the row's bucket and its position in it, kept by the count kernel for the scatter kernel of
@@ -178,13 +178,13 @@ namespace render
 		TextureHandle m_HizSpareLevels[HIZ_LEVELS_PER_PASS - 1];
 		u32 m_RecordCapacity = 0; // rows
 		u32 m_MeshSlotCount = 0;
-		u32 m_BucketCount = 0; // GpuCullBucketCount(m_MeshSlotCount)
+		u32 m_BucketCount = 0; // GPUCullBucketCount(m_MeshSlotCount)
 		u32 m_RowCount = 0; // rows uploaded
 		// The view the level of detail is chosen for: the target height in pixels (set by the renderer each frame) and the largest
 		// error in pixels a simplified level may show (0 = always the full mesh).
 		u32 m_ViewportHeight = 1080;
 		f32 m_LodMaxErrorPixels = GPU_LOD_MAX_ERROR_PIXELS;
-		std::vector<MeshRecordGpu> m_MeshStaging;
+		std::vector<MeshRecordGPU> m_MeshStaging;
 		u32 m_MeshVersion = 0xffffffffu;
 		// MeshTable::m_TableId the mesh records were packed from (0 = none yet)
 		u64 m_MeshTableId = 0;
@@ -192,22 +192,22 @@ namespace render
 
 	// Loads Cull.CS*.{spv,dxil} and Hiz.CSBuildLevels.{spv,dxil} from `shaderDir` and creates the pipelines. False (nothing created) when the blobs or the
 	// pipelines are missing: the capability probe uses this.
-	bool CreateGpuCuller(GpuCuller& culler, Device& device, const char* shaderDirectory);
+	bool CreateGPUCuller(GPUCuller& culler, Device& device, const char* shaderDirectory);
 
 	// Capability probe: tries to create the compute pipelines, then RecommendGPUCulling with the device's indirect draw support.
-	GpuCullingProbe ProbeGpuCulling(Device& device, const char* shaderDir);
+	GPUCullingProbe ProbeGPUCulling(Device& device, const char* shaderDir);
 
 	// The probe's verdict once the compute pipelines exist: supported and recommended with indirect draw, on desktop and on
 	// mobile (Android, OpenHarmony, iOS: measured faster than the CPU path on a ARM Mali GPU at 10,000 instances); without
 	// indirect draw the GPU path cannot draw. `platform` is SDL_GetPlatform()'s name (may be null).
-	GpuCullingProbe RecommendGPUCulling(bool supportsIndirectDraw, const char* platform);
+	GPUCullingProbe RecommendGPUCulling(bool supportsIndirectDraw, const char* platform);
 
 	// The culling path for a request ("cpu", "gpu" or "auto"; anything else is taken as "auto") on a device `probe` describes:
 	// cpu and gpu are taken as asked. auto follows the probe: not recommended, the CPU path; recommended, the GPU path (GPU on
 	// a device where it is faster at any size, mobile; AUTO elsewhere, which switches at GPU_CULL_MIN_INSTANCES).
-	CullMode ChooseCullMode(const char* request, const GpuCullingProbe& probe);
+	CullMode ChooseCullMode(const char* request, const GPUCullingProbe& probe);
 
-	void DestroyGpuCuller(GpuCuller& culler);
+	void DestroyGPUCuller(GPUCuller& culler);
 
 	// Uploads the cull records of `ranges` (all rows when `allRows`) and the mesh infos, growing the GPU buffers as needed. Needs
 	// a frame (BeginFrame). `meshVersion` is MeshTable::m_GeometryVersion.
@@ -216,7 +216,7 @@ namespace render
 	// failed table is uploaded, so do not record the cull.
 	bool UploadCullTables
 	(
-		GpuCuller& culler,
+		GPUCuller& culler,
 		const MeshTable& meshes,
 		const InstanceTable& instances,
 		bool uploadsAllRows,
@@ -227,20 +227,20 @@ namespace render
 	// Records the four compute passes (reset, count, offsets, scatter) of one phase into the frame's command buffer; the result is in
 	// culler.m_Outputs[0] (phases FRUSTUM_ONLY and OCCLUSION_PHASE_1) or [1] (OCCLUSION_PHASE_2). Does not flush uploads (the frame
 	// graph's transfer pass does). `pyramid` is read by phase 2 only (null = none: every instance passes).
-	bool RecordGpuCullPhase
+	bool RecordGPUCullPhase
 	(
-		GpuCuller& culler,
+		GPUCuller& culler,
 		const CullView& view,
-		GpuCullPhase phase,
-		const GpuCullPyramid* pyramid
+		GPUCullPhase phase,
+		const GPUCullPyramid* pyramid
 	);
 
 	// The history kernel: after phase 2, with the final pyramid. Writes culler.m_History and the counters in outputs [1].
-	bool RecordGpuCullHistory
+	bool RecordGPUCullHistory
 	(
-		GpuCuller& culler,
+		GPUCuller& culler,
 		const CullView& view,
-		const GpuCullPyramid& pyramid
+		const GPUCullPyramid& pyramid
 	);
 
 	// One compute dispatch that builds pyramid levels firstLevel .. firstLevel + levelCount - 1 (levelCount 1 .. HIZ_LEVELS_PER_PASS)
@@ -249,7 +249,7 @@ namespace render
 	// exactly as BuildHizPyramid.
 	bool RecordHizPass
 	(
-		GpuCuller& culler,
+		GPUCuller& culler,
 		TextureHandle source,
 		u32 depthWidth,
 		u32 depthHeight,
@@ -261,7 +261,7 @@ namespace render
 	// The whole pyramid of `levelCount` levels from `depth`: HizPassCount(levelCount) passes of RecordHizPass.
 	bool RecordHizPyramid
 	(
-		GpuCuller& culler,
+		GPUCuller& culler,
 		TextureHandle depth,
 		u32 depthWidth,
 		u32 depthHeight,
@@ -270,13 +270,13 @@ namespace render
 	);
 
 	// The single-phase tier in one call: uploads flushed, then FRUSTUM_ONLY (what the test and the first version used).
-	bool RecordGpuCull(GpuCuller& culler, const CullView& view);
+	bool RecordGPUCull(GPUCuller& culler, const CullView& view);
 
 	// Byte offset of the GPU-written draw count inside an output set's m_State (the count buffer of DrawIndexedIndirectCount).
-	u32 GpuCullDrawCountOffset(const GpuCuller& culler);
+	u32 GPUCullDrawCountOffset(const GPUCuller& culler);
 
 	// What a readback of the result contains (tests, statistics).
-	struct GpuCullReadback
+	struct GPUCullReadback
 	{
 		// per mesh slot, level 0 (the whole count of a mesh without levels)
 		std::vector<u32> m_Counts;
@@ -293,17 +293,17 @@ namespace render
 		std::vector<u32> m_DrawInstanceCounts; // per mesh slot, level 0
 		std::vector<u32> m_DrawFirstInstances;
 	};
-	// Queues the readbacks; the data arrives in `raw` after EndFrame, DecodeGpuCull turns it into a GpuCullReadback.
-	struct GpuCullReadbackBytes
+	// Queues the readbacks; the data arrives in `raw` after EndFrame, DecodeGPUCull turns it into a GPUCullReadback.
+	struct GPUCullReadbackBytes
 	{
 		std::vector<u8> m_State;
 		std::vector<u8> m_Visible;
 		std::vector<u8> m_DrawArguments;
 	};
-	void QueueGpuCullReadback(GpuCuller& culler, GpuCullReadbackBytes& raw, u32 outputSet = 0);
+	void QueueGPUCullReadback(GPUCuller& culler, GPUCullReadbackBytes& raw, u32 outputSet = 0);
 
 	// Visibility history of the instance rows (1 = drawn / visible), for tests.
-	void QueueHistoryReadback(GpuCuller& culler, std::vector<u8>* destination);
+	void QueueHistoryReadback(GPUCuller& culler, std::vector<u8>* destination);
 
-	GpuCullReadback DecodeGpuCull(const GpuCuller& culler, const GpuCullReadbackBytes& raw);
+	GPUCullReadback DecodeGPUCull(const GPUCuller& culler, const GPUCullReadbackBytes& raw);
 } // namespace render

@@ -64,7 +64,7 @@ namespace material
 		// `mtlx_type`: MaterialX type of the node's output
 		std::vector<std::string> m_MaterialXType;
 		std::vector<MaterialXForm> m_MaterialXForm; // `mtlx_form`
-		std::vector<Op> m_NodeOp; // the node's op (Value, Rgb use Op::PASS_THROUGH)
+		std::vector<Op> m_NodeOp; // the node's op (Value, RGB use Op::PASS_THROUGH)
 		SocketTable m_Sockets;
 
 		u32 Count() const

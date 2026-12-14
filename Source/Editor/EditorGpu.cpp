@@ -10,7 +10,7 @@ namespace editor
 {
 	void AttachEditorGpuRenderer(EditorGpu& gpu, SDL_Renderer* renderer)
 	{
-		gpu.m_ExternalSdlGpuDevice = render::GetSdlRendererGpuDevice(renderer);
+		gpu.m_ExternalSdlGpuDevice = render::GetSdlRendererGPUDevice(renderer);
 	}
 
 	bool EnsureEditorGpu(EditorGpu& gpu)

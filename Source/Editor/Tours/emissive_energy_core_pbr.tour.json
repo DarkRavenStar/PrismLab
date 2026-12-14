@@ -11,9 +11,9 @@
     },
     {
       "m_Title": "The shell colour",
-      "m_Text": "Rgb is a constant colour (MaterialX constant). This first one is the colour of the core's casing.",
+      "m_Text": "RGB is a constant colour (MaterialX constant). This first one is the colour of the core's casing.",
       "m_Command": "ADD_NODE",
-      "m_NodeType": "Rgb",
+      "m_NodeType": "RGB",
       "m_Position": [0.0, 0.0],
       "m_Highlight": "library"
     },
@@ -29,9 +29,9 @@
     },
     {
       "m_Title": "The glow colour",
-      "m_Text": "A second Rgb holds the colour of the light the core gives off.",
+      "m_Text": "A second RGB holds the colour of the light the core gives off.",
       "m_Command": "ADD_NODE",
-      "m_NodeType": "Rgb",
+      "m_NodeType": "RGB",
       "m_Position": [0.0, 360.0],
       "m_Highlight": "node:1"
     },

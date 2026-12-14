@@ -1,7 +1,7 @@
 // Source/Editor/MSDFTextHost.h
 // Editor side of the crisp canvas text: builds the MSDF atlases of the bundled fonts, packs them into one sheet, uploads it as one SDL texture and gives the canvas
 // (ui::Fonts::m_MsdfRegular and its siblings) backends whose draw callbacks switch SDL's GPU renderer to the MSDF fragment shader
-// (Source/Render/Shaders/MsdfText.hlsl, entry PSMsdfTextSdl) through SDL_GPURenderState and back.
+// (Source/Render/Shaders/MSDFText.hlsl, entry PSMsdfTextSdl) through SDL_GPURenderState and back.
 // Only the renderer named "gpu" can do this; every other renderer keeps ImGui's bitmap glyphs (InitMsdfTextHost returns false).
 // The editor starts the GPU renderer with `--renderer gpu`.
 

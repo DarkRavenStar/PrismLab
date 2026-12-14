@@ -12,7 +12,7 @@
 #include "EnvironmentLighting.h"
 #include "FrameGraph/FrameGraph.h"
 #include "FrameGraph/FrameGraphExecutor.h"
-#include "GpuCuller.h"
+#include "GPUCuller.h"
 #include "RenderSystems.h"
 #include "RenderTables.h"
 
@@ -105,9 +105,9 @@ namespace render
 		// the bindless pipeline reads the tables through buffer addresses
 		bool m_UsesBufferAddresses = false;
 		BufferHandle m_FrameData; // the frame constants as a storage buffer (bindless pipeline)
-		// Experiment switch, off by default: upload the 32-byte InstancePackedGpu instead of the 64-byte InstanceGpu and draw
+		// Experiment switch, off by default: upload the 32-byte InstancePackedGPU instead of the 64-byte InstanceGPU and draw
 		// with ForwardPacked.VSMainPacked. Used only by the fixed-shader pipeline (m_Pipeline): the bindless pipeline and a
-		// compiled material read InstanceGpu, so those frames keep the 64-byte record whatever this says.
+		// compiled material read InstanceGPU, so those frames keep the 64-byte record whatever this says.
 		bool m_UsesPackedInstances = false;
 		ShaderHandle m_PackedVertexShader;
 		// m_Pipeline with the packed vertex shader (null when its blob is missing)
@@ -135,18 +135,18 @@ namespace render
 		u64 m_MaterialTableId = 0; // the same for MaterialTable and m_MaterialVersion
 		FrameGraph m_FrameGraph; // rebuilt every frame
 		FrameGraphPool m_FrameGraphPool; // transient texture slots, persists across frames
-		FrameGraphGpuPool m_FrameGraphGpuPool; // their GPU textures
+		FrameGraphGPUPool m_FrameGraphGpuPool; // their GPU textures
 		// prepare jobs the last RenderScene ran: 1 on the CPU path (Forward builds its stream), 0 on the GPU path
 		u32 m_LastPreparedPassCount = 0;
 		// optional (ParticleSystem.h): simulated before and drawn inside the forward pass
 		struct ParticleSystem* m_Particles = nullptr;
-		GpuCuller m_GpuCuller; // compute culling, created by EnableGpuCulling
+		GPUCuller m_GpuCuller; // compute culling, created by EnableGPUCulling
 		// Level-of-detail error tolerance of the CPU path in pixels (CullView::m_LodMaxErrorPixels; the GPU path reads
 		// m_GpuCuller.m_LodMaxErrorPixels): 0 = always the full mesh. The editor scales both with the thermal policy.
 		f32 m_CpuLodMaxErrorPixels = GPU_LOD_MAX_ERROR_PIXELS;
 		bool m_IsGpuCullingReady = false;
 		CullMode m_CullMode = CullMode::CPU;
-		// GPU culling only: two-phase Hi-Z occlusion (GpuCuller.h) when m_Occlusion.m_IsEnabled
+		// GPU culling only: two-phase Hi-Z occlusion (GPUCuller.h) when m_Occlusion.m_IsEnabled
 		OcclusionSettings m_Occlusion;
 		std::vector<u8> m_SecondStateReadback; // counters of the occlusion phase 2
 		// an upload failed part way: the next frame uploads every instance row
@@ -165,7 +165,7 @@ namespace render
 		FrameScratch m_Scratch;
 		DrawList m_DrawStream;
 		std::vector<RowRange> m_RowRanges;
-		std::vector<MaterialGpu> m_MaterialStaging;
+		std::vector<MaterialGPU> m_MaterialStaging;
 	};
 
 	// What the shader needs besides the tables.
@@ -195,7 +195,7 @@ namespace render
 
 	// Creates the GPU culling pipelines (Cull.CS*.spv / .dxil in `shaderDir`); false when they are not available. Then
 	// renderer.m_CullMode = CullMode::GPU or AUTO selects the GPU-driven path.
-	bool EnableGpuCulling(Renderer& renderer, const char* shaderDirectory);
+	bool EnableGPUCulling(Renderer& renderer, const char* shaderDirectory);
 
 	void DestroyRenderer(Renderer& renderer);
 

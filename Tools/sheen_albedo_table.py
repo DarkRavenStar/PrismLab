@@ -1,9 +1,9 @@
 # Tools/sheen_albedo_table.py
-# Prints the directional albedo table of the KHR_materials_sheen lobe that Source/Render/Shaders/PbrLighting.hlsli embeds
+# Prints the directional albedo table of the KHR_materials_sheen lobe that Source/Render/Shaders/PBRLighting.hlsli embeds
 # (SHEEN_ALBEDO), and checks that the shader's copy matches.
 """Usage:
   python -I Tools/sheen_albedo_table.py           print the table as HLSL (paste it over SHEEN_ALBEDO)
-  python -I Tools/sheen_albedo_table.py --check   exit 1 when PbrLighting.hlsli holds other values (rounded to 4 decimals)
+  python -I Tools/sheen_albedo_table.py --check   exit 1 when PBRLighting.hlsli holds other values (rounded to 4 decimals)
 
 The sheen lobe is the one of the KHR_materials_sheen specification and the Khronos glTF sample viewer: the "Charlie"
 distribution (Estevez and Kulla, "Production Friendly Microfacet Sheen BRDF", Sony Imageworks 2017) with the visibility of
@@ -22,7 +22,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SHADER = ROOT / "Source" / "Render" / "Shaders" / "PbrLighting.hlsli"
+SHADER = ROOT / "Source" / "Render" / "Shaders" / "PBRLighting.hlsli"
 SIZE = 16  # entries per axis; matches SHEEN_ALBEDO_SIZE in the shader
 THETA_STEPS = 192  # midpoint steps of the light's polar angle
 PHI_STEPS = 96  # midpoint steps of its azimuth over [0, pi] (the lobe is symmetric in phi)

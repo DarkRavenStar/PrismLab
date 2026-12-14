@@ -1,4 +1,4 @@
-// Source/Render/Tests/FrameGraphPrepareGpuTest.cpp
+// Source/Render/Tests/FrameGraphPrepareGPUTest.cpp
 // CPU preparation through the real executor and the real renderer: prepare jobs finish before the first command is recorded, a
 // culled pass neither prepares nor records, passes record in plan order on the device thread, and RenderScene's CPU path builds
 // its draw stream in the Forward pass's prepare job (the check fails if that work moves back in front of the graph). Every readback
@@ -9,7 +9,7 @@
 #include <cstring>
 #include <vector>
 
-#include "GpuTestSupport.h"
+#include "GPUTestSupport.h"
 
 #include "Jobs/JobSystem.h"
 #include "Render/Device.h"
@@ -27,7 +27,7 @@ using namespace render;
 namespace
 {
 	constexpr bool ARE_SHADER_BLOBS_REQUIRED = PRISMLAB_HAS_SHADER_BLOBS != 0;
-	// CTest SKIP_RETURN_CODE (GpuTestSupport.h)
+	// CTest SKIP_RETURN_CODE (GPUTestSupport.h)
 	constexpr int EXIT_SKIPPED = render::gputest::EXIT_SKIPPED;
 	constexpr u32 TEST_WORKER_COUNT = 2; // workers of the test's own job system
 	constexpr u32 TARGET_SIZE = 64;
@@ -80,7 +80,7 @@ namespace
 
 		FrameGraph graph;
 		FrameGraphPool pool;
-		FrameGraphGpuPool gpuPool;
+		FrameGraphGPUPool gpuPool;
 		const FrameGraphTextureDesc desc =
 		{ .m_DebugName = "Target",
 											 .m_Width = TARGET_SIZE,
@@ -197,7 +197,7 @@ namespace
 		Check(recordOrder == std::vector<u32>{ 0, 1 }, "recording follows the plan order");
 		Check(recordedOnDeviceThread, "recording stayed on the device thread");
 		Check(preparesDoneBeforeRecording, "every prepare finished before the first command");
-		DestroyGpuPool(gpuPool, device);
+		DestroyGPUPool(gpuPool, device);
 		DestroyTexture(device, firstTarget);
 		DestroyTexture(device, secondTarget);
 	}
@@ -240,7 +240,7 @@ namespace
 
 		FrameGraph graph;
 		FrameGraphPool pool;
-		FrameGraphGpuPool gpuPool;
+		FrameGraphGPUPool gpuPool;
 		FrameGraphTexture first = {};
 		AddPass
 		(
@@ -354,7 +354,7 @@ namespace
 		);
 
 		Check(device.m_TextureReadbacks.empty(), "EndFrame emptied the texture readback queue");
-		DestroyGpuPool(gpuPool, device);
+		DestroyGPUPool(gpuPool, device);
 		DestroyTexture(device, importedTarget);
 	}
 

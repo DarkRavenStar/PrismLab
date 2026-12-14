@@ -1,7 +1,7 @@
-// Source/Render/GpuCuller.cpp
+// Source/Render/GPUCuller.cpp
 // GPU frustum and Hi-Z occlusion culling and compaction on compute (both backends), with compacted draws and a GPU-written
 // draw count.
-#include "GpuCuller.h"
+#include "GPUCuller.h"
 
 #include <algorithm>
 #include <cmath>
@@ -29,12 +29,12 @@ namespace
 	using render::CullView;
 	using render::Device;
 	using render::DrawIndexedArguments;
-	using render::GpuCuller;
-	using render::GpuCullOutputs;
-	using render::GpuCullParameters;
-	using render::GpuCullPhase;
-	using render::GpuCullPyramid;
-	using render::GpuCullStateExtraWord;
+	using render::GPUCuller;
+	using render::GPUCullOutputs;
+	using render::GPUCullParameters;
+	using render::GPUCullPhase;
+	using render::GPUCullPyramid;
+	using render::GPUCullStateExtraWord;
 	using render::HIZ_DEPTH_BIAS;
 	using render::HIZ_LEVELS_PER_PASS;
 	using render::HIZ_MAX_LEVELS;
@@ -97,7 +97,7 @@ namespace
 
 	// Zeroes a new history buffer: nothing was drawn "last frame". When the upload fails the buffer is released, so the next
 	// frame creates and zeroes it again; a kept one would stay undefined memory.
-	bool ZeroNewHistory(GpuCuller& culler)
+	bool ZeroNewHistory(GPUCuller& culler)
 	{
 		Device& device = *culler.m_Device;
 		// The record exists: GrowBuffer just made it.
@@ -125,13 +125,13 @@ namespace
 		return false;
 	}
 
-	u32 StateWords(const GpuCuller& culler)
+	u32 StateWords(const GPUCuller& culler)
 	{
-		return GpuCullStateExtraWord(culler.m_BucketCount, CULL_STATE_EXTRA_WORDS);
+		return GPUCullStateExtraWord(culler.m_BucketCount, CULL_STATE_EXTRA_WORDS);
 	}
 
 	// False when one of the three could not be grown.
-	bool EnsureOutputs(GpuCuller& culler, GpuCullOutputs& outputs, u32 rows, const char* suffix)
+	bool EnsureOutputs(GPUCuller& culler, GPUCullOutputs& outputs, u32 rows, const char* suffix)
 	{
 		Device& device = *culler.m_Device;
 		char name[48];
@@ -170,7 +170,7 @@ namespace
 			arguments != core::BufferGrowth::FAILED;
 	}
 
-	void DestroyOutputs(Device& device, GpuCullOutputs& outputs)
+	void DestroyOutputs(Device& device, GPUCullOutputs& outputs)
 	{
 		DestroyBuffer(device, outputs.m_State);
 		DestroyBuffer(device, outputs.m_VisibleRows);
@@ -179,8 +179,8 @@ namespace
 
 	// Fills the 12 pyramid sampler slots: the frame's levels, the dummy texture where there is none.
 	void FillPyramidBindings(
-		const GpuCuller& culler,
-		const GpuCullPyramid* pyramid,
+		const GPUCuller& culler,
+		const GPUCullPyramid* pyramid,
 		TextureHandle (&bindings)[HIZ_MAX_LEVELS]
 	)
 	{
@@ -196,17 +196,17 @@ namespace
 
 	// Records one compute pass per listed kernel over the culler's resources.
 	bool RecordKernels(
-		GpuCuller& culler,
+		GPUCuller& culler,
 		const CullView& view,
-		GpuCullPhase phase,
-		const GpuCullPyramid* pyramid,
-		const GpuCullOutputs& outputs,
+		GPUCullPhase phase,
+		const GPUCullPyramid* pyramid,
+		const GPUCullOutputs& outputs,
 		const u32* kernels,
 		u32 kernelCount
 	)
 	{
 		Device& device = *culler.m_Device;
-		GpuCullParameters parameters = {};
+		GPUCullParameters parameters = {};
 		parameters.m_DepthBias = HIZ_DEPTH_BIAS;
 		std::memcpy(parameters.m_Planes, view.m_Frustum.m_Planes, sizeof parameters.m_Planes);
 		std::memcpy
@@ -304,7 +304,7 @@ namespace
 
 	// The Hi-Z pyramid kernel (Hiz.hlsl CSBuildLevels), its dummy level and the spare levels of a short pass. False when one
 	// is missing; the caller destroys the half-made culler.
-	bool CreateHizResources(GpuCuller& culler, Device& device, const char* shaderDir)
+	bool CreateHizResources(GPUCuller& culler, Device& device, const char* shaderDir)
 	{
 		std::vector<u8> spirv;
 		std::vector<u8> dxil;
@@ -378,9 +378,9 @@ namespace
 
 namespace render
 {
-	bool CreateGpuCuller(GpuCuller& culler, Device& device, const char* shaderDir)
+	bool CreateGPUCuller(GPUCuller& culler, Device& device, const char* shaderDir)
 	{
-		culler = GpuCuller{};
+		culler = GPUCuller{};
 		culler.m_Device = &device;
 		const bool usesWaveOps = HasTier(device.m_Capabilities, DEVICE_TIER_WAVE_OPS);
 
@@ -401,7 +401,7 @@ namespace render
 					dxil
 				))
 			{
-				DestroyGpuCuller(culler);
+				DestroyGPUCuller(culler);
 
 				return false;
 			}
@@ -429,7 +429,7 @@ namespace render
 
 			if (core::IsNullHandle(culler.m_Kernels[k]))
 			{
-				DestroyGpuCuller(culler);
+				DestroyGPUCuller(culler);
 
 				return false;
 			}
@@ -437,7 +437,7 @@ namespace render
 
 		if (!CreateHizResources(culler, device, shaderDir))
 		{
-			DestroyGpuCuller(culler);
+			DestroyGPUCuller(culler);
 
 			return false;
 		}
@@ -445,11 +445,11 @@ namespace render
 		return true;
 	}
 
-	GpuCullingProbe ProbeGpuCulling(Device& device, const char* shaderDir)
+	GPUCullingProbe ProbeGPUCulling(Device& device, const char* shaderDir)
 	{
-		GpuCuller probe;
+		GPUCuller probe;
 
-		if (!CreateGpuCuller(probe, device, shaderDir))
+		if (!CreateGPUCuller(probe, device, shaderDir))
 		{
 			return
 			{ .m_IsSupported = false,
@@ -457,12 +457,12 @@ namespace render
 					 .m_Reason = "compute culling shaders or compute pipelines are not available" };
 		}
 
-		DestroyGpuCuller(probe);
+		DestroyGPUCuller(probe);
 
 		return RecommendGPUCulling(device.m_Capabilities.m_SupportsIndirectDraw, SDL_GetPlatform());
 	}
 
-	GpuCullingProbe RecommendGPUCulling(bool supportsIndirectDraw, const char* platform)
+	GPUCullingProbe RecommendGPUCulling(bool supportsIndirectDraw, const char* platform)
 	{
 		// The GPU path draws from the culling pass's indirect arguments (DrawIndexedIndirectCount; without the
 		// indirect-count tier every bucket is drawn with its GPU-written instance count).
@@ -502,7 +502,7 @@ namespace render
 		};
 	}
 
-	CullMode ChooseCullMode(const char* request, const GpuCullingProbe& probe)
+	CullMode ChooseCullMode(const char* request, const GPUCullingProbe& probe)
 	{
 		if (request != nullptr && std::strcmp(request, "cpu") == 0)
 		{
@@ -522,7 +522,7 @@ namespace render
 		return probe.m_IsFasterAtAnySize ? CullMode::GPU : CullMode::AUTO;
 	}
 
-	void DestroyGpuCuller(GpuCuller& culler)
+	void DestroyGPUCuller(GPUCuller& culler)
 	{
 		if (culler.m_Device != nullptr)
 		{
@@ -544,18 +544,18 @@ namespace render
 			DestroyBuffer(*culler.m_Device, culler.m_History);
 			DestroyBuffer(*culler.m_Device, culler.m_BucketPositions);
 
-			for (GpuCullOutputs& outputs : culler.m_Outputs)
+			for (GPUCullOutputs& outputs : culler.m_Outputs)
 			{
 				DestroyOutputs(*culler.m_Device, outputs);
 			}
 		}
 
-		culler = GpuCuller{};
+		culler = GPUCuller{};
 	}
 
 	// Packs the instance rows of `ranges` (every row when `allRows`) into the cull-record buffer, through the upload ring.
 	static bool UploadCullRecords(
-		GpuCuller& culler,
+		GPUCuller& culler,
 		const InstanceTable& instances,
 		bool allRows,
 		const std::vector<RowRange>& ranges,
@@ -574,7 +574,7 @@ namespace render
 			rangesToUpload = &full;
 		}
 
-		constexpr u32 PIECE_ROWS = UPLOAD_RING_BYTES / sizeof(CullRecordGpu) / 2;
+		constexpr u32 PIECE_ROWS = UPLOAD_RING_BYTES / sizeof(CullRecordGPU) / 2;
 
 		for (const RowRange& range : *rangesToUpload)
 		{
@@ -588,8 +588,8 @@ namespace render
 				(
 					device,
 					culler.m_CullRecords,
-					piece.m_First * static_cast<u32>(sizeof(CullRecordGpu)),
-					piece.m_Count * static_cast<u32>(sizeof(CullRecordGpu))
+					piece.m_First * static_cast<u32>(sizeof(CullRecordGPU)),
+					piece.m_Count * static_cast<u32>(sizeof(CullRecordGPU))
 				);
 
 				if (target == nullptr)
@@ -598,7 +598,7 @@ namespace render
 					return false;
 				}
 
-				PackCullRecords(instances, piece, static_cast<CullRecordGpu*>(target));
+				PackCullRecords(instances, piece, static_cast<CullRecordGPU*>(target));
 			}
 		}
 
@@ -606,7 +606,7 @@ namespace render
 	}
 
 	// Repacks and uploads the mesh records when the mesh table or its geometry changed.
-	static bool UploadMeshRecords(GpuCuller& culler, const MeshTable& meshes)
+	static bool UploadMeshRecords(GPUCuller& culler, const MeshTable& meshes)
 	{
 		if (culler.m_MeshTableId == meshes.m_TableId &&
 			culler.m_MeshVersion == meshes.m_GeometryVersion)
@@ -615,10 +615,10 @@ namespace render
 		}
 
 		Device& device = *culler.m_Device;
-		PackMeshRecordsGpu(meshes, culler.m_MeshStaging);
+		PackMeshRecordsGPU(meshes, culler.m_MeshStaging);
 		culler.m_MeshSlotCount = static_cast<u32>(culler.m_MeshStaging.size());
-		culler.m_BucketCount = GpuCullBucketCount(culler.m_MeshSlotCount);
-		const u64 meshBytes = static_cast<u64>(culler.m_MeshSlotCount) * sizeof(MeshRecordGpu);
+		culler.m_BucketCount = GPUCullBucketCount(culler.m_MeshSlotCount);
+		const u64 meshBytes = static_cast<u64>(culler.m_MeshSlotCount) * sizeof(MeshRecordGPU);
 
 		if (EnsureBuffer
 			(
@@ -651,7 +651,7 @@ namespace render
 	}
 
 	// The history buffer: full size (zeroed when new) for the second phase, else a small zeroed one the kernels still bind.
-	static bool EnsureCullHistory(GpuCuller& culler, u32 rows, bool needsSecondPhase)
+	static bool EnsureCullHistory(GPUCuller& culler, u32 rows, bool needsSecondPhase)
 	{
 		Device& device = *culler.m_Device;
 
@@ -693,7 +693,7 @@ namespace render
 	}
 
 	bool UploadCullTables(
-		GpuCuller& culler,
+		GPUCuller& culler,
 		const MeshTable& meshes,
 		const InstanceTable& instances,
 		bool allRows,
@@ -722,7 +722,7 @@ namespace render
 		(
 			device,
 			culler.m_CullRecords,
-			static_cast<u64>(rows) * sizeof(CullRecordGpu),
+			static_cast<u64>(rows) * sizeof(CullRecordGPU),
 			BUFFER_USAGE_COMPUTE_READ,
 			"CullRecords"
 		);
@@ -767,17 +767,17 @@ namespace render
 			EnsureCullHistory(culler, rows, needsSecondPhase);
 	}
 
-	bool RecordGpuCullPhase(
-		GpuCuller& culler,
+	bool RecordGPUCullPhase(
+		GPUCuller& culler,
 		const CullView& view,
-		GpuCullPhase phase,
-		const GpuCullPyramid* pyramid
+		GPUCullPhase phase,
+		const GPUCullPyramid* pyramid
 	)
 	{
-		PROFILE_ZONE("render::RecordGpuCullPhase");
+		PROFILE_ZONE("render::RecordGPUCullPhase");
 		const u32 kernels[CULL_PHASE_KERNEL_COUNT] = { 0, 1, KERNEL_OFFSETS, 3 };
-		const GpuCullOutputs& outputs =
-			culler.m_Outputs[phase == GpuCullPhase::OCCLUSION_PHASE_2 ? 1 : 0];
+		const GPUCullOutputs& outputs =
+			culler.m_Outputs[phase == GPUCullPhase::OCCLUSION_PHASE_2 ? 1 : 0];
 
 		return RecordKernels
 		(
@@ -791,20 +791,20 @@ namespace render
 		);
 	}
 
-	bool RecordGpuCullHistory(
-		GpuCuller& culler,
+	bool RecordGPUCullHistory(
+		GPUCuller& culler,
 		const CullView& view,
-		const GpuCullPyramid& pyramid
+		const GPUCullPyramid& pyramid
 	)
 	{
-		PROFILE_ZONE("render::RecordGpuCullHistory");
+		PROFILE_ZONE("render::RecordGPUCullHistory");
 		const u32 kernels[1] = { KERNEL_HISTORY };
 
 		return RecordKernels
 		(
 			culler,
 			view,
-			GpuCullPhase::OCCLUSION_PHASE_2,
+			GPUCullPhase::OCCLUSION_PHASE_2,
 			&pyramid,
 			culler.m_Outputs[1],
 			kernels,
@@ -813,7 +813,7 @@ namespace render
 	}
 
 	bool RecordHizPass(
-		GpuCuller& culler,
+		GPUCuller& culler,
 		TextureHandle source,
 		u32 depthWidth,
 		u32 depthHeight,
@@ -884,7 +884,7 @@ namespace render
 	}
 
 	bool RecordHizPyramid(
-		GpuCuller& culler,
+		GPUCuller& culler,
 		TextureHandle depth,
 		u32 depthWidth,
 		u32 depthHeight,
@@ -915,24 +915,24 @@ namespace render
 		return true;
 	}
 
-	bool RecordGpuCull(GpuCuller& culler, const CullView& view)
+	bool RecordGPUCull(GPUCuller& culler, const CullView& view)
 	{
 		// the tables must be on the GPU before the compute passes read them
 		FlushUploads(*culler.m_Device);
 
-		return RecordGpuCullPhase(culler, view, GpuCullPhase::FRUSTUM_ONLY, nullptr);
+		return RecordGPUCullPhase(culler, view, GPUCullPhase::FRUSTUM_ONLY, nullptr);
 	}
 
-	u32 GpuCullDrawCountOffset(const GpuCuller& culler)
+	u32 GPUCullDrawCountOffset(const GPUCuller& culler)
 	{
-		return GpuCullStateExtraWord(culler.m_BucketCount, CULL_STATE_DRAW_COUNT) *
+		return GPUCullStateExtraWord(culler.m_BucketCount, CULL_STATE_DRAW_COUNT) *
 			static_cast<u32>(sizeof(u32));
 	}
 
-	void QueueGpuCullReadback(GpuCuller& culler, GpuCullReadbackBytes& raw, u32 outputSet)
+	void QueueGPUCullReadback(GPUCuller& culler, GPUCullReadbackBytes& raw, u32 outputSet)
 	{
 		Device& device = *culler.m_Device;
-		const GpuCullOutputs& outputs = culler.m_Outputs[outputSet];
+		const GPUCullOutputs& outputs = culler.m_Outputs[outputSet];
 		QueueBufferReadback(device, outputs.m_State, StateWords(culler) * 4, &raw.m_State);
 		QueueBufferReadback
 		(
@@ -951,7 +951,7 @@ namespace render
 		);
 	}
 
-	void QueueHistoryReadback(GpuCuller& culler, std::vector<u8>* destination)
+	void QueueHistoryReadback(GPUCuller& culler, std::vector<u8>* destination)
 	{
 		QueueBufferReadback
 		(
@@ -962,9 +962,9 @@ namespace render
 		);
 	}
 
-	GpuCullReadback DecodeGpuCull(const GpuCuller& culler, const GpuCullReadbackBytes& raw)
+	GPUCullReadback DecodeGPUCull(const GPUCuller& culler, const GPUCullReadbackBytes& raw)
 	{
-		GpuCullReadback out;
+		GPUCullReadback out;
 		const u32 slots = culler.m_MeshSlotCount;
 		const u32 buckets = culler.m_BucketCount;
 		const u32* state = reinterpret_cast<const u32*>(raw.m_State.data());
@@ -975,11 +975,11 @@ namespace render
 			out.m_Counts.assign(state, state + slots);
 			out.m_Offsets.assign(state + buckets, state + buckets + slots);
 			out.m_LodCounts.assign(state, state + buckets);
-			out.m_Total = state[GpuCullStateExtraWord(buckets, CULL_STATE_TOTAL)];
-			out.m_FrustumCount = state[GpuCullStateExtraWord(buckets, CULL_STATE_FRUSTUM_COUNT)];
+			out.m_Total = state[GPUCullStateExtraWord(buckets, CULL_STATE_TOTAL)];
+			out.m_FrustumCount = state[GPUCullStateExtraWord(buckets, CULL_STATE_FRUSTUM_COUNT)];
 			out.m_NotOccludedCount =
-				state[GpuCullStateExtraWord(buckets, CULL_STATE_NOT_OCCLUDED_COUNT)];
-			out.m_DrawCount = state[GpuCullStateExtraWord(buckets, CULL_STATE_DRAW_COUNT)];
+				state[GPUCullStateExtraWord(buckets, CULL_STATE_NOT_OCCLUDED_COUNT)];
+			out.m_DrawCount = state[GPUCullStateExtraWord(buckets, CULL_STATE_DRAW_COUNT)];
 		}
 
 		const u32* visible = reinterpret_cast<const u32*>(raw.m_Visible.data());

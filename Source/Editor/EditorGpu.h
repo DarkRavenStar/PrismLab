@@ -9,7 +9,7 @@
 // GPU state first, then call DestroyEditorGpu, which destroys the shader service and then the device (before the SDL_Renderer).
 //
 // Zero readback: with SDL's "gpu" renderer the device adopts that renderer's SDL_GPUDevice, so the panels hand their colour
-// targets straight to ImGui (render::WrapSdlGpuTexture). Any other renderer keeps a device of its own and the readback path.
+// targets straight to ImGui (render::WrapSdlGPUTexture). Any other renderer keeps a device of its own and the readback path.
 
 #pragma once
 

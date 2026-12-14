@@ -1,7 +1,7 @@
-// Source/Render/PbrConstants.h
-// The fragment constants of one glTF material as the PBR shader (Shaders/Pbr.hlsl, struct MaterialConstants) reads them, and the
+// Source/Render/PBRConstants.h
+// The fragment constants of one glTF material as the PBR shader (Shaders/PBR.hlsl, struct MaterialConstants) reads them, and the
 // packing from a ModelMaterial (host-free, tested on every compiler). This struct is the one definition on the C++ side; the HLSL
-// mirror in Pbr.hlsl lists the same members in the same order, and the static_asserts below pin every offset and the size to what
+// mirror in PBR.hlsl lists the same members in the same order, and the static_asserts below pin every offset and the size to what
 // DXC lays out for it (float4 members, 16-byte aligned).
 
 #pragma once
@@ -15,8 +15,8 @@
 namespace render
 {
 	// The texture slots of a material, in the order the shader samples them. Slots 0..4 are the glTF core textures and keep the
-	// register numbers t0..t4; the environment owns t5..t7 (PbrLighting.hlsli); the extension textures follow from t8.
-	enum PbrTextureSlot : u32
+	// register numbers t0..t4; the environment owns t5..t7 (PBRLighting.hlsli); the extension textures follow from t8.
+	enum PBRTextureSlot : u32
 	{
 		PBR_SLOT_BASE_COLOR,
 		PBR_SLOT_METALLIC_ROUGHNESS,
@@ -51,13 +51,13 @@ namespace render
 	inline constexpr f32 NO_ALPHA_TEST = -1.0f;
 
 	// Register (and sampler binding index) of a material texture slot.
-	constexpr u32 PbrRegisterOfSlot(u32 slot)
+	constexpr u32 PBRRegisterOfSlot(u32 slot)
 	{
 		return slot < PBR_CORE_TEXTURE_COUNT ? slot : slot + PBR_ENVIRONMENT_REGISTER_COUNT;
 	}
 
-	// The parts of a material the pixel shader has to work for, one bit each, stored in PbrMaterialConstants::m_Dielectric[3].
-	// With a bit clear Pbr.hlsl (which declares the same constants) skips the texture samples and the tangent frame of that part.
+	// The parts of a material the pixel shader has to work for, one bit each, stored in PBRMaterialConstants::m_Dielectric[3].
+	// With a bit clear PBR.hlsl (which declares the same constants) skips the texture samples and the tangent frame of that part.
 	inline constexpr u32 PBR_FEATURE_NORMAL_MAP = 1; // the normal slot names an image
 	// the specular strength or the specular colour slot names an image
 	inline constexpr u32 PBR_FEATURE_SPECULAR = 2;
@@ -77,7 +77,7 @@ namespace render
 	// the transmission slot's green is the thickness (otherwise the factor alone)
 	inline constexpr u32 PBR_FEATURE_THICKNESS_MAP = 512;
 
-	struct PbrMaterialConstants
+	struct PBRMaterialConstants
 	{
 		f32 m_BaseColor[4];
 		f32 m_MetalRoughNormalOcclusion[4]; // metallic, roughness, normal scale, occlusion strength
@@ -95,26 +95,26 @@ namespace render
 		f32 m_UvMatrix[PBR_TEXTURE_SLOT_COUNT][4]; // per slot: (m0, m1, m3, m4)
 		f32 m_UvTranslation[(PBR_TEXTURE_SLOT_COUNT + 1) / 2][4]; // two (tx, ty) pairs per float4
 	};
-	static_assert(offsetof(PbrMaterialConstants, m_MetalRoughNormalOcclusion) == 16);
-	static_assert(offsetof(PbrMaterialConstants, m_EmissiveCutoff) == 32);
-	static_assert(offsetof(PbrMaterialConstants, m_Dielectric) == 48);
-	static_assert(offsetof(PbrMaterialConstants, m_SpecularColor) == 64);
-	static_assert(offsetof(PbrMaterialConstants, m_Clearcoat) == 80);
-	static_assert(offsetof(PbrMaterialConstants, m_Transmission) == 96);
-	static_assert(offsetof(PbrMaterialConstants, m_Attenuation) == 112);
-	static_assert(offsetof(PbrMaterialConstants, m_Sheen) == 128);
-	static_assert(offsetof(PbrMaterialConstants, m_UvMatrix) == 144);
+	static_assert(offsetof(PBRMaterialConstants, m_MetalRoughNormalOcclusion) == 16);
+	static_assert(offsetof(PBRMaterialConstants, m_EmissiveCutoff) == 32);
+	static_assert(offsetof(PBRMaterialConstants, m_Dielectric) == 48);
+	static_assert(offsetof(PBRMaterialConstants, m_SpecularColor) == 64);
+	static_assert(offsetof(PBRMaterialConstants, m_Clearcoat) == 80);
+	static_assert(offsetof(PBRMaterialConstants, m_Transmission) == 96);
+	static_assert(offsetof(PBRMaterialConstants, m_Attenuation) == 112);
+	static_assert(offsetof(PBRMaterialConstants, m_Sheen) == 128);
+	static_assert(offsetof(PBRMaterialConstants, m_UvMatrix) == 144);
 	static_assert(
-		offsetof(PbrMaterialConstants, m_UvTranslation) == 144 + PBR_TEXTURE_SLOT_COUNT * 16
+		offsetof(PBRMaterialConstants, m_UvTranslation) == 144 + PBR_TEXTURE_SLOT_COUNT * 16
 	);
 	static_assert(
-		sizeof(PbrMaterialConstants) ==
+		sizeof(PBRMaterialConstants) ==
 		144 + PBR_TEXTURE_SLOT_COUNT * 16 + (PBR_TEXTURE_SLOT_COUNT + 1) / 2 * 16
 	);
 
-	const ModelTextureSlot& PbrSlotOf(const ModelMaterial& material, u32 slot);
+	const ModelTextureSlot& PBRSlotOf(const ModelMaterial& material, u32 slot);
 
 	// Fills every member from the material (factors, IOR to reflectance, emissive strength, alpha mode, feature bits,
 	// per-slot UV transform).
-	PbrMaterialConstants PackPbrMaterial(const ModelMaterial& material);
+	PBRMaterialConstants PackPBRMaterial(const ModelMaterial& material);
 } // namespace render

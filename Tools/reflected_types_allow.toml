@@ -20,7 +20,7 @@ allow = [
     # Inputs copied from the viewer and device for one background load; nothing to inspect or save.
     "Source/Editor/ModelLoad.h:ModelLoadSettings",
     "Source/Material/Compiler.h:LowerOptions",
-    "Source/Material/HlslBackend.h:HlslOptions",
+    "Source/Material/HLSLBackend.h:HLSLOptions",
     "Source/Material/MaterialX.h:ImportOptions",
     "Source/Render/Device.h:BufferDesc",
     "Source/Render/Device.h:TextureDesc",

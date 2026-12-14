@@ -1,4 +1,4 @@
-// Source/Material/HlslBackend.h
+// Source/Material/HLSLBackend.h
 // HLSL backend: one self-contained HLSL text per material IR. Contract with the renderer (README.md, "Shader API"):
 //   struct MaterialInputs  { float2 uv; float3 normal; float3 position; float3 view; };
 //   struct MaterialSurface { float3 base_color; float base_metalness; float specular_roughness; float specular_ior;
@@ -19,7 +19,7 @@ namespace material
 {
 	inline constexpr const char* SWATCH_ENTRY = "PrismSwatchPS";
 
-	struct HlslOptions
+	struct HLSLOptions
 	{
 		// emit PrismSwatchPS; false: only the functions (the renderer includes the text)
 		bool m_HasSwatchEntry = true;
@@ -28,5 +28,5 @@ namespace material
 		bool m_DeclareTextures = false;
 	};
 
-	std::string EmitHlsl(const IR& ir, const HlslOptions& options = {});
+	std::string EmitHLSL(const IR& ir, const HLSLOptions& options = {});
 } // namespace material

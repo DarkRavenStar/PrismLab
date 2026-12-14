@@ -1202,9 +1202,9 @@ namespace
 	}
 
 	// Ends every open GPU timer scope here (its end timestamp is written now) and leaves the scopes open without a timer, so the
-	// matching EndGpuTimer calls write nothing. Used before the graphics command buffer is submitted mid-frame: a scope that
+	// matching EndGPUTimer calls write nothing. Used before the graphics command buffer is submitted mid-frame: a scope that
 	// ended on the compute queue would never write its end query.
-	void CloseOpenGpuTimers(VulkanDevice& vk)
+	void CloseOpenGPUTimers(VulkanDevice& vk)
 	{
 		if (vk.m_CommandBuffer == VK_NULL_HANDLE)
 		{
@@ -1236,7 +1236,7 @@ namespace
 namespace
 {
 	// Reads the finished frame's timestamp queries into the device's GPU timings (whole frame and each timer scope).
-	void ReadFrameGpuTimings(Device& device, const VulkanDevice& vk)
+	void ReadFrameGPUTimings(Device& device, const VulkanDevice& vk)
 	{
 		// Each query is read as a (value, available) pair, without WAIT_BIT: the frame's wait already finished every written
 		// query, and a query that was never written (a scope cut short) must read as missing, not block forever.
@@ -1903,7 +1903,7 @@ namespace render
 
 			while (vk.m_TimerDepth > 0)
 			{
-				EndVulkanGpuTimer(device);
+				EndVulkanGPUTimer(device);
 			}
 
 			if (vk.m_TimestampPool != VK_NULL_HANDLE)
@@ -1972,7 +1972,7 @@ namespace render
 
 			if (isDone && vk.m_TimestampPool != VK_NULL_HANDLE)
 			{
-				ReadFrameGpuTimings(device, vk);
+				ReadFrameGPUTimings(device, vk);
 			}
 
 			RunDeferredDestroys(vk, vk.m_CompletedFrameIndex);
@@ -2767,7 +2767,7 @@ namespace render
 				return;
 			}
 
-			CloseOpenGpuTimers(vk);
+			CloseOpenGPUTimers(vk);
 			// Uploads recorded so far go with the graphics work the compute queue waits for.
 			FlushVulkanUploads(device);
 
@@ -2853,7 +2853,7 @@ namespace render
 			}
 		}
 
-		void BeginVulkanGpuTimer(Device& device, const char* name)
+		void BeginVulkanGPUTimer(Device& device, const char* name)
 		{
 			VulkanDevice& vk = *device.m_Vulkan;
 
@@ -2861,7 +2861,7 @@ namespace render
 				vk.m_TimerDepth >= MAX_GPU_TIMERS || vk.m_RecordingQueue != &vk.m_Graphics ||
 				vk.m_CommandBuffer == VK_NULL_HANDLE)
 			{
-				// Not timed, but still counted so the matching EndGpuTimer pops this scope and no other. Deeper than the stack holds,
+				// Not timed, but still counted so the matching EndGPUTimer pops this scope and no other. Deeper than the stack holds,
 				// only the depth counts (the open scope at the top of the stack keeps its timer).
 				if (vk.m_TimerDepth < MAX_GPU_TIMERS)
 				{
@@ -2885,7 +2885,7 @@ namespace render
 			);
 		}
 
-		void EndVulkanGpuTimer(Device& device)
+		void EndVulkanGPUTimer(Device& device)
 		{
 			VulkanDevice& vk = *device.m_Vulkan;
 

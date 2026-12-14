@@ -1,4 +1,4 @@
-// Source/Render/Tests/GpuCullTest.cpp
+// Source/Render/Tests/GPUCullTest.cpp
 // The GPU-driven tier against the CPU path: for the stress scene, the compute culling must produce the same visible
 // set as render::CullInstances, the same per-mesh counts, offsets that are the prefix sum of those counts, and one indirect
 // draw per mesh slot that points at its bucket. The same per mesh for the rows of both occlusion phases (with a depth test
@@ -13,11 +13,11 @@
 #include <iterator>
 #include <vector>
 
-#include "GpuTestSupport.h"
+#include "GPUTestSupport.h"
 
 #include "Render/Cull.h"
 #include "Render/Device.h"
-#include "Render/GpuCuller.h"
+#include "Render/GPUCuller.h"
 #include "Render/ParticleSystem.h"
 #include "Render/Renderer.h"
 #include "Render/StressScene.h"
@@ -26,11 +26,11 @@ using namespace render;
 
 namespace
 {
-	// CTest SKIP_RETURN_CODE (GpuTestSupport.h)
+	// CTest SKIP_RETURN_CODE (GPUTestSupport.h)
 	constexpr int EXIT_SKIPPED = render::gputest::EXIT_SKIPPED;
 	u32 g_FailureCount = 0;
 	constexpr u32 DEFAULT_INSTANCE_COUNT = 20000; // scene size without --instances
-	// the output set occlusion phase 2 writes (GpuCuller::m_Outputs)
+	// the output set occlusion phase 2 writes (GPUCuller::m_Outputs)
 	constexpr u32 PHASE_2_OUTPUT_SET = 1;
 
 	void Check(bool ok, const char* what)
@@ -40,12 +40,12 @@ namespace
 	}
 
 	// Runs the GPU cull for `view` over the scene and returns the decoded result.
-	bool RunGpuCull(
+	bool RunGPUCull(
 		Device& device,
-		GpuCuller& culler,
+		GPUCuller& culler,
 		const StressScene& scene,
 		const CullView& view,
-		GpuCullReadback& out
+		GPUCullReadback& out
 	)
 	{
 		if (!BeginFrame(device))
@@ -55,17 +55,17 @@ namespace
 
 		std::vector<RowRange> noDirtyRanges;
 		UploadCullTables(culler, scene.m_Meshes, scene.m_Instances, true, noDirtyRanges);
-		GpuCullReadbackBytes rawReadback;
-		const bool recorded = RecordGpuCull(culler, view);
-		QueueGpuCullReadback(culler, rawReadback);
+		GPUCullReadbackBytes rawReadback;
+		const bool recorded = RecordGPUCull(culler, view);
+		QueueGPUCullReadback(culler, rawReadback);
 		const bool done = EndFrame(device, {}, nullptr);
-		out = DecodeGpuCull(culler, rawReadback);
+		out = DecodeGPUCull(culler, rawReadback);
 
 		return recorded && done;
 	}
 
 	// The occlusion phases here run with a depth bias no stored depth can exceed, so the Hi-Z test hides nothing and every set
-	// is known from the frustum and the history alone. What the pyramid hides is OcclusionGpuTest.cpp's subject.
+	// is known from the frustum and the history alone. What the pyramid hides is OcclusionGPUTest.cpp's subject.
 	constexpr f32 HIDES_NOTHING_DEPTH_BIAS = 1e9f;
 	// depth buffer size the phases are told; no level texture is bound
 	constexpr u32 UNREAD_DEPTH_SIZE = 64;
@@ -129,10 +129,10 @@ namespace
 	// One occlusion frame without drawing: phase 1, phase 2, then the history kernel; `out` holds the two output sets.
 	bool RunOcclusionCull(
 		Device& device,
-		GpuCuller& culler,
+		GPUCuller& culler,
 		const StressScene& scene,
 		const CullView& view,
-		GpuCullReadback (&out)[CULL_OUTPUT_SET_COUNT]
+		GPUCullReadback (&out)[CULL_OUTPUT_SET_COUNT]
 	)
 	{
 		if (!BeginFrame(device))
@@ -140,7 +140,7 @@ namespace
 			return false;
 		}
 
-		GpuCullPyramid pyramid;
+		GPUCullPyramid pyramid;
 		pyramid.m_LevelCount = 1;
 		pyramid.m_DepthWidth = UNREAD_DEPTH_SIZE;
 		pyramid.m_DepthHeight = UNREAD_DEPTH_SIZE;
@@ -151,22 +151,22 @@ namespace
 
 		FlushUploads(device);
 		isRecorded = isRecorded &&
-			RecordGpuCullPhase(culler, view, GpuCullPhase::OCCLUSION_PHASE_1, nullptr) &&
-			RecordGpuCullPhase(culler, view, GpuCullPhase::OCCLUSION_PHASE_2, &pyramid) &&
-			RecordGpuCullHistory(culler, view, pyramid);
+			RecordGPUCullPhase(culler, view, GPUCullPhase::OCCLUSION_PHASE_1, nullptr) &&
+			RecordGPUCullPhase(culler, view, GPUCullPhase::OCCLUSION_PHASE_2, &pyramid) &&
+			RecordGPUCullHistory(culler, view, pyramid);
 
-		GpuCullReadbackBytes rawReadbacks[CULL_OUTPUT_SET_COUNT];
+		GPUCullReadbackBytes rawReadbacks[CULL_OUTPUT_SET_COUNT];
 
 		for (u32 set = 0; set < CULL_OUTPUT_SET_COUNT && isRecorded; ++set)
 		{
-			QueueGpuCullReadback(culler, rawReadbacks[set], set);
+			QueueGPUCullReadback(culler, rawReadbacks[set], set);
 		}
 
 		const bool isDone = EndFrame(device, {}, nullptr);
 
 		for (u32 set = 0; set < CULL_OUTPUT_SET_COUNT && isRecorded; ++set)
 		{
-			out[set] = DecodeGpuCull(culler, rawReadbacks[set]);
+			out[set] = DecodeGPUCull(culler, rawReadbacks[set]);
 		}
 
 		return isRecorded && isDone;
@@ -175,10 +175,10 @@ namespace
 	// Occlusion phase 2 alone, with no pyramid; `out` holds its output set.
 	bool RunPhase2WithoutPyramid(
 		Device& device,
-		GpuCuller& culler,
+		GPUCuller& culler,
 		const StressScene& scene,
 		const CullView& view,
-		GpuCullReadback& out
+		GPUCullReadback& out
 	)
 	{
 		if (!BeginFrame(device))
@@ -192,20 +192,20 @@ namespace
 
 		FlushUploads(device);
 		isRecorded = isRecorded &&
-			RecordGpuCullPhase(culler, view, GpuCullPhase::OCCLUSION_PHASE_2, nullptr);
+			RecordGPUCullPhase(culler, view, GPUCullPhase::OCCLUSION_PHASE_2, nullptr);
 
-		GpuCullReadbackBytes rawReadback;
+		GPUCullReadbackBytes rawReadback;
 
 		if (isRecorded)
 		{
-			QueueGpuCullReadback(culler, rawReadback, PHASE_2_OUTPUT_SET);
+			QueueGPUCullReadback(culler, rawReadback, PHASE_2_OUTPUT_SET);
 		}
 
 		const bool isDone = EndFrame(device, {}, nullptr);
 
 		if (isRecorded)
 		{
-			out = DecodeGpuCull(culler, rawReadback);
+			out = DecodeGPUCull(culler, rawReadback);
 		}
 
 		return isRecorded && isDone;
@@ -214,7 +214,7 @@ namespace
 	// True when the result holds exactly `expectedRows` (ascending), each in the bucket of its mesh, with the draw arguments of
 	// that bucket.
 	bool IsSameVisibleSet(
-		const GpuCullReadback& result,
+		const GPUCullReadback& result,
 		const InstanceTable& instances,
 		const std::vector<u32>& expectedRows
 	)
@@ -323,9 +323,9 @@ namespace
 			);
 		}
 
-		GpuCuller culler; // its own: the history starts empty
+		GPUCuller culler; // its own: the history starts empty
 
-		if (!CreateGpuCuller(culler, device, shaderDirectory))
+		if (!CreateGPUCuller(culler, device, shaderDirectory))
 		{
 			Check(false, "culler for the occlusion phases created");
 
@@ -333,7 +333,7 @@ namespace
 		}
 
 		// First, while the history is still empty (this phase does not write it): without a pyramid every row of the view passes.
-		GpuCullReadback withoutPyramid;
+		GPUCullReadback withoutPyramid;
 		Check
 		(
 			RunPhase2WithoutPyramid(device, culler, scene, view, withoutPyramid),
@@ -346,7 +346,7 @@ namespace
 			"phase 2 without a pyramid hides nothing"
 		);
 
-		GpuCullReadback first[CULL_OUTPUT_SET_COUNT];
+		GPUCullReadback first[CULL_OUTPUT_SET_COUNT];
 		Check
 		(
 			RunOcclusionCull(device, culler, scene, narrowView, first),
@@ -365,7 +365,7 @@ namespace
 			"phase 2 draws the CPU's visible rows, mesh by mesh"
 		);
 
-		GpuCullReadback second[CULL_OUTPUT_SET_COUNT];
+		GPUCullReadback second[CULL_OUTPUT_SET_COUNT];
 		Check
 		(
 			RunOcclusionCull(device, culler, scene, view, second),
@@ -384,7 +384,7 @@ namespace
 			"phase 2 draws the other visible rows, mesh by mesh"
 		);
 
-		DestroyGpuCuller(culler);
+		DestroyGPUCuller(culler);
 	}
 
 	// Per-instance materials through both paths: the 32 material variants of the stress scene are chosen per instance by the
@@ -408,7 +408,7 @@ namespace
 
 		if (!LoadShaderBlobs(shaderDirectory, UsesSpirvShaders(device), blobs) ||
 			!CreateRenderer(renderer, device, SIZE, SIZE, blobs, renderContext) ||
-			!EnableGpuCulling(renderer, shaderDirectory))
+			!EnableGPUCulling(renderer, shaderDirectory))
 		{
 			Check(false, "renderer with GPU culling created");
 
@@ -638,7 +638,7 @@ namespace
 
 		if (!core::IsNullHandle(renderer.m_BindlessPipeline))
 		{
-			// The bindless pipeline reads InstanceGpu, so the switch has no effect on this backend.
+			// The bindless pipeline reads InstanceGPU, so the switch has no effect on this backend.
 			std::printf("    skipped: the bindless pipeline draws this backend's frames\n");
 			DestroyRenderer(renderer);
 
@@ -734,8 +734,8 @@ namespace
 			mean,
 			OFF_PIXEL_THRESHOLD,
 			offPixelCount / pixels * 100.0,
-			static_cast<u32>(rowCount * sizeof(InstanceGpu)),
-			static_cast<u32>(rowCount * sizeof(InstancePackedGpu))
+			static_cast<u32>(rowCount * sizeof(InstanceGPU)),
+			static_cast<u32>(rowCount * sizeof(InstancePackedGPU))
 		);
 
 		Check
@@ -955,7 +955,7 @@ namespace
 	}
 
 	// A table of one row more than a dispatch covers is refused before anything is grown or uploaded.
-	void CheckTooManyRowsAreRefused(Device& device, GpuCuller& culler, const MeshTable& meshes)
+	void CheckTooManyRowsAreRefused(Device& device, GPUCuller& culler, const MeshTable& meshes)
 	{
 		constexpr u32 ROW_COUNT = MAX_CULL_ROWS + 1;
 		InstanceTable instances;
@@ -1016,9 +1016,9 @@ int main(int argc, char** argv)
 
 	char shaderDirectory[512];
 	DefaultShaderDirectory(shaderDirectory, sizeof shaderDirectory);
-	GpuCuller culler;
+	GPUCuller culler;
 
-	if (!CreateGpuCuller(culler, device, shaderDirectory))
+	if (!CreateGPUCuller(culler, device, shaderDirectory))
 	{
 		std::printf("SKIP: compute culling shaders missing or compute pipelines not available\n");
 		DestroyDevice(device);
@@ -1057,10 +1057,10 @@ int main(int argc, char** argv)
 		cpuPerMesh[scene.m_Instances.m_Mesh[row]].push_back(row);
 	}
 
-	GpuCullReadback gpuReadback;
+	GPUCullReadback gpuReadback;
 	Check
 	(
-		RunGpuCull(device, culler, scene, view, gpuReadback),
+		RunGPUCull(device, culler, scene, view, gpuReadback),
 		"four compute passes recorded, submitted and read back"
 	);
 
@@ -1139,10 +1139,10 @@ int main(int argc, char** argv)
 		PassType::DEPTH
 	);
 
-	GpuCullReadback emptyReadback;
+	GPUCullReadback emptyReadback;
 	Check
 	(
-		RunGpuCull(device, culler, scene, depthView, emptyReadback) && emptyReadback.m_Total == 0,
+		RunGPUCull(device, culler, scene, depthView, emptyReadback) && emptyReadback.m_Total == 0,
 		"a pass mask nobody has draws nothing"
 	);
 
@@ -1156,7 +1156,7 @@ int main(int argc, char** argv)
 
 	Check
 	(
-		RunGpuCull(device, culler, scene, emptyView, emptyReadback) && emptyReadback.m_Total == 0,
+		RunGPUCull(device, culler, scene, emptyView, emptyReadback) && emptyReadback.m_Total == 0,
 		"an empty frustum draws nothing"
 	);
 
@@ -1170,10 +1170,10 @@ int main(int argc, char** argv)
 
 	std::vector<u32> cpuAfter;
 	CullInstances(scene.m_Instances, view, cpuAfter);
-	GpuCullReadback after;
+	GPUCullReadback after;
 	Check
 	(
-		RunGpuCull(device, culler, scene, view, after) && after.m_Total == cpuAfter.size(),
+		RunGPUCull(device, culler, scene, view, after) && after.m_Total == cpuAfter.size(),
 		"after removing a third of the rows the counts still agree"
 	);
 
@@ -1191,7 +1191,7 @@ int main(int argc, char** argv)
 	);
 
 	DestroyStressScene(scene);
-	DestroyGpuCuller(culler);
+	DestroyGPUCuller(culler);
 	DestroyDevice(device);
 
 	return render::gputest::FinishTest(g_FailureCount);

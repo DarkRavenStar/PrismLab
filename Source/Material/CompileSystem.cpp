@@ -2,7 +2,7 @@
 #include "CompileSystem.h"
 
 #include "Core/MemoryContext.h"
-#include "Material/HlslBackend.h"
+#include "Material/HLSLBackend.h"
 #include "Profile/Profile.h"
 
 namespace material
@@ -62,7 +62,7 @@ namespace material
 			return;
 		}
 
-		result.m_Hlsl = EmitHlsl(result.m_IR);
+		result.m_Hlsl = EmitHLSL(result.m_IR);
 	}
 
 	void CompileMaterials(

@@ -296,7 +296,7 @@ namespace
 	}
 
 	// KHR_materials_sheen: colour (rgb of sheenColorTexture) and roughness (alpha of sheenRoughnessTexture) in the material's
-	// one sheen slot (PbrConstants.h), packed into one image when the file names two.
+	// one sheen slot (PBRConstants.h), packed into one image when the file names two.
 	void ImportSheen(ImportContext& context, const cgltf_material& source, ModelMaterial& material)
 	{
 		if (!source.has_sheen)

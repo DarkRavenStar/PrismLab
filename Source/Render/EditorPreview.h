@@ -7,7 +7,7 @@
 // version changes, rewrites only the parameter block when only values changed, renders when something changed, and returns
 // the texture. Without a GPU (headless runs, no driver, no DXC) it returns nullptr and the panel keeps its placeholder.
 // When the SDL_Renderer is SDL's "gpu" renderer on the preview's own SDL_GPUDevice (the editor's device adopted it), nothing
-// is read back: m_Texture wraps the preview's colour target (WrapSdlGpuTexture, UI/SdlTextureUpload.h).
+// is read back: m_Texture wraps the preview's colour target (WrapSdlGPUTexture, UI/SdlTextureUpload.h).
 //
 // USE with a device and service of its own (after DrawWorkspace of the previous frame):
 //   static render::EditorPreview preview;                               // Create on first use, Destroy at exit
@@ -45,7 +45,7 @@ namespace render
 	struct EditorPreviewInput
 	{
 		u64 m_Version = 0; // editor::MaterialResult::m_Version
-		// MaterialResult::m_Hlsl (EmitHlsl text, swatch entry included)
+		// MaterialResult::m_Hlsl (EmitHLSL text, swatch entry included)
 		const std::string* m_Hlsl = nullptr;
 		// MaterialResult::m_Parameters, 4 floats per slot
 		const std::vector<f32>* m_Parameters = nullptr;

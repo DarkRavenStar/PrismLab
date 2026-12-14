@@ -38,7 +38,7 @@ namespace render
 	);
 
 	// Linear float RGB (3 floats per pixel, row 0 on top) from a Radiance .hdr file's bytes; false otherwise.
-	bool DecodeHdrImage
+	bool DecodeHDRImage
 	(
 		const u8* data,
 		u64 size,
@@ -50,9 +50,9 @@ namespace render
 
 	// True when the bytes start with an OpenEXR header whose data window holds at most MAX_DECODED_IMAGE_PIXELS pixels.
 	// Reads the header only.
-	bool IsExrWithinPixelLimit(const u8* data, u64 size);
+	bool IsEXRWithinPixelLimit(const u8* data, u64 size);
 
 	// Linear float RGB from an OpenEXR file's bytes (scanline or tiled, ZIP/PIZ/RLE/none; half or float channels); false
 	// otherwise, and for an image with more than MAX_DECODED_IMAGE_PIXELS pixels (checked from the header).
-	bool DecodeExrImage(const u8* data, u64 size, u32& width, u32& height, std::vector<f32>& rgb);
+	bool DecodeEXRImage(const u8* data, u64 size, u32& width, u32& height, std::vector<f32>& rgb);
 } // namespace render

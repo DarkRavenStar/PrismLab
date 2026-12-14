@@ -2,7 +2,7 @@
 // The material of a loaded model as plain, reflected data (host-free): glTF metallic-roughness plus the extensions the renderer
 // understands (KHR_texture_transform, KHR_materials_emissive_strength / ior / specular / clearcoat / transmission / volume) and the texture samplers.
 // Every struct here carries metagen tags, so the inspector and the JSON code read them without hand-written lists.
-// The GPU mirror of a material (the constants Pbr.hlsl reads) is PbrConstants.h.
+// The GPU mirror of a material (the constants PBR.hlsl reads) is PBRConstants.h.
 
 #pragma once
 
@@ -196,7 +196,7 @@ namespace render
 		bool m_IsSheenRoughnessInTexture = false;
 		// m_TransmissionTexture holds the transmission (red, KHR_materials_transmission) and/or the thickness (green,
 		// KHR_materials_volume), packed into one image like the sheen when the file names two, so the transmission pass has a
-		// sampler register left for the sheen texture (PbrConstants.h).
+		// sampler register left for the sheen texture (PBRConstants.h).
 		bool m_IsTransmissionInTexture = false;
 		bool m_IsThicknessInTexture = false;
 

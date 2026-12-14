@@ -1,6 +1,6 @@
 // Source/Material/Compiler.h
 // Material compiler front and middle: engine::graph document -> IR (Lower) -> checks (ValidateIR) -> Optimize
-// (constant folding, CSE, DCE) -> CPU interpreter (Interpret, reference) or HLSL (HlslBackend.h).
+// (constant folding, CSE, DCE) -> CPU interpreter (Interpret, reference) or HLSL (HLSLBackend.h).
 // USAGE:
 //   material::SocketDefaults defaults;                       // values the user typed into unlinked inputs (by socket slot)
 //   material::IR ir; std::vector<material::Diagnostic> diags;
@@ -98,7 +98,7 @@ namespace material
 	bool ValidateIR(const IR& ir, std::string* error);
 
 	// Adds one NON_FINITE_CONSTANT diagnostic per constant or parameter that is infinite or NaN, on the node it came from.
-	// Run it after Optimize (folding creates most of them; dead constants are gone by then) and before EmitHlsl: the HLSL text
+	// Run it after Optimize (folding creates most of them; dead constants are gone by then) and before EmitHLSL: the HLSL text
 	// has no spelling for those values. True when every constant is finite.
 	bool CheckFiniteConstants(const IR& ir, std::vector<Diagnostic>& diagnostics);
 
@@ -123,7 +123,7 @@ namespace material
 	// ---- CPU reference interpreter
 
 	// An RGBA8 image for the interpreter's TEXTURE op: rows top to bottom, uv (0, 0) = first texel (as on the GPU).
-	struct Rgba8Image
+	struct RGBA8Image
 	{
 		// m_Width * m_Height * 4 bytes; nullptr = the renderer's 1 x 1 white
 		const u8* m_Rgba8 = nullptr;
@@ -132,7 +132,7 @@ namespace material
 	};
 
 	// Bilinear, repeat, texel centres at (i + 0.5) / size: the renderer's linear / repeat sampler. Values 0..1 (x = red).
-	Vec4 SampleTexture(const Rgba8Image& texture, f32 u, f32 v);
+	Vec4 SampleTexture(const RGBA8Image& texture, f32 u, f32 v);
 
 	struct MaterialInputs
 	{
@@ -141,7 +141,7 @@ namespace material
 		Vec4 m_Position; // xyz
 		Vec4 m_ViewDirection; // xyz, normalised
 		// TEXTURE_SLOT_COUNT entries bound to the slots; nullptr = every slot white
-		const Rgba8Image* m_Textures = nullptr;
+		const RGBA8Image* m_Textures = nullptr;
 	};
 
 	struct MaterialSurface

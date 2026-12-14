@@ -3,7 +3,7 @@
 // it into the picture. Bloom is a bright-pass, a chain of 13-tap downsamples and a chain of tent-filtered upsamples that add each
 // finer level back; the composite adds the result to the scene, applies exposure and the filmic curve, and encodes sRGB into the
 // RGBA8 target the editor shows and the screenshots read.
-// Resource slots follow the SDL GPU convention (see Pbr.hlsl): fragment samplers t/s space2, fragment uniforms b space3.
+// Resource slots follow the SDL GPU convention (see PBR.hlsl): fragment samplers t/s space2, fragment uniforms b space3.
 //
 // shader: VSPost vs
 // shader: PSBloomBright ps

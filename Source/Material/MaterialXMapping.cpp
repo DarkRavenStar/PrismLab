@@ -641,7 +641,7 @@ namespace material
 		}
 
 		const char* kinds[] =
-		{ "TextureCoordinate", "CheckerTexture", "Rgb",
+		{ "TextureCoordinate", "CheckerTexture", "RGB",
 								"Fresnel",           "MixColor",       "Value",
 								"OpenPbrSurface",    "MaterialOutput" };
 

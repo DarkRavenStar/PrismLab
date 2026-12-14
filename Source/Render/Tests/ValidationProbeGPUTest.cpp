@@ -1,4 +1,4 @@
-// Source/Render/Tests/ValidationProbeGpuTest.cpp
+// Source/Render/Tests/ValidationProbeGPUTest.cpp
 // Proof that the native Vulkan validation layer is active: every other GPU test passes when the layer reports nothing, which
 // is also what a layer that never loaded reports. This program makes the layer report two deliberate faults and checks that
 // GetValidationMessageCount grows, and that a correct use of the same calls adds nothing:
@@ -13,7 +13,7 @@
 
 #include "SDL3/SDL.h"
 
-#include "GpuTestSupport.h"
+#include "GPUTestSupport.h"
 
 #include "Render/Device.h"
 #include "Render/Vulkan/VulkanDevice.h"

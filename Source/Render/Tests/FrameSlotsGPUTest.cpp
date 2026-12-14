@@ -1,4 +1,4 @@
-// Source/Render/Tests/FrameSlotsGpuTest.cpp
+// Source/Render/Tests/FrameSlotsGPUTest.cpp
 // Slot selection and completion tracking on a real device, per backend.
 #include <array>
 #include <cstdio>
@@ -6,7 +6,7 @@
 
 #include "SDL3/SDL.h"
 
-#include "GpuTestSupport.h"
+#include "GPUTestSupport.h"
 
 #include "Render/Device.h"
 #include "Render/Vulkan/VulkanDevice.h"

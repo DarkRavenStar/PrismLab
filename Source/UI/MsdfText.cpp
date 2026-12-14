@@ -1,5 +1,5 @@
 // Source/UI/MsdfText.cpp
-// Text layout on the MSDF atlas, the text style, and the C++ twin of the text fragment shader (Source/Render/Shaders/MsdfText.hlsl).
+// Text layout on the MSDF atlas, the text style, and the C++ twin of the text fragment shader (Source/Render/Shaders/MSDFText.hlsl).
 // Keep ShadeMsdfPixel and the shader in step: the GPU golden test compares them.
 #include "UI/MsdfText.h"
 

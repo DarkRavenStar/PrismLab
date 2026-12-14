@@ -65,7 +65,7 @@
     <input name="uvtiling" type="vector2" value="6, 6" />
     <input name="uvoffset" type="vector2" value="0, 0" />
   </checkerboard>
-  <constant name="Rgb_2" type="color3" xpos="1.5" ypos="1.45">
+  <constant name="RGB_2" type="color3" xpos="1.5" ypos="1.45">
     <input name="value" type="color3" value="0.851, 0.451, 0.227" />
   </constant>
   <normal name="Fresnel_3__attr_normal" type="vector3">
@@ -86,7 +86,7 @@
   <mix name="MixColor_4" type="color3" xpos="3.1" ypos="0.2">
     <input name="mix" type="float" value="0.35" />
     <input name="bg" type="color3" nodename="CheckerTexture_1" />
-    <input name="fg" type="color3" nodename="Rgb_2" />
+    <input name="fg" type="color3" nodename="RGB_2" />
   </mix>
   <constant name="Value_5" type="float" xpos="3.1" ypos="1.65">
     <input name="value" type="float" value="0.35" />

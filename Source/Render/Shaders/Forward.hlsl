@@ -10,20 +10,20 @@
 #include "ForwardInterface.hlsli"
 #include "ForwardShading.hlsli"
 
-// InstanceGpu (m_Row0..m_Row2: the 3x4 world-from-local transform, translation in .w; m_Material) and MaterialGpu
+// InstanceGPU (m_Row0..m_Row2: the 3x4 world-from-local transform, translation in .w; m_Material) and MaterialGPU
 // (m_BaseColorMetallic, m_RoughnessPadding) come from the C++ structs in RenderTables.h: metagen writes them to GpuStructs.generated.hlsli.
 #include "GpuStructs.generated.hlsli"
 
-[[vk::binding(0, 0)]] StructuredBuffer<InstanceGpu> g_Instances : register(t0, space0);
+[[vk::binding(0, 0)]] StructuredBuffer<InstanceGPU> g_Instances : register(t0, space0);
 
 // The same constants are pushed to both stages; SDL puts fragment uniforms in a different set / space than vertex ones.
 [[vk::binding(0, 1)]] ConstantBuffer<FrameConstants> g_Frame : register(b0, space1);
 [[vk::binding(0, 3)]] ConstantBuffer<FrameConstants> g_FrameFragment : register(b0, space3);
-[[vk::binding(0, 2)]] StructuredBuffer<MaterialGpu> g_Materials : register(t0, space2);
+[[vk::binding(0, 2)]] StructuredBuffer<MaterialGPU> g_Materials : register(t0, space2);
 
 VertexOutput VSMain(VertexInput input)
 {
-	const InstanceGpu instance = g_Instances[input.instanceRow];
+	const InstanceGPU instance = g_Instances[input.instanceRow];
 	const float4 local = float4(input.position, 1.0);
 	const float3 world = float3
 	(
@@ -52,7 +52,7 @@ VertexOutput VSMain(VertexInput input)
 float4 PSMain(VertexOutput input)
 	: SV_Target0
 {
-	const MaterialGpu material = g_Materials[input.material];
+	const MaterialGPU material = g_Materials[input.material];
 	return ShadeForward
 	(
 		material.m_BaseColorMetallic.rgb,

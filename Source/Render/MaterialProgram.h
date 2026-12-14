@@ -73,14 +73,14 @@ namespace render
 	material::ShaderTarget MaterialShaderTarget(const Device& device);
 
 	// The HLSL text the service compiles: generated material text plus the renderer's wrapper (exposed for tests and tools).
-	std::string BuildMaterialHlsl(const material::IR& ir);
+	std::string BuildMaterialHLSL(const material::IR& ir);
 
 	// Wrap already generated material HLSL exactly as the preview does.
-	std::string WrapMaterialHlsl(const std::string& materialHlsl);
+	std::string WrapMaterialHLSL(const std::string& materialHlsl);
 
-	// The same with the material HLSL given as text (EmitHlsl without the swatch entry, or hand-written against the contract),
+	// The same with the material HLSL given as text (EmitHLSL without the swatch entry, or hand-written against the contract),
 	// and the initial parameter values, one per slot, with the places the text reads them from (material::PlaceParameters).
-	void SubmitMaterialHlsl
+	void SubmitMaterialHLSL
 	(
 		MaterialProgram& program,
 		Device& device,
@@ -130,7 +130,7 @@ namespace render
 		u64 m_Version = 0; // the last version submitted; 0 = none yet
 	};
 
-	// `hlsl` may include the swatch entry (EmitHlsl default); the wrapper names do not clash with it. Empty `hlsl` = nothing to
+	// `hlsl` may include the swatch entry (EmitHLSL default); the wrapper names do not clash with it. Empty `hlsl` = nothing to
 	// do yet. `params` is 4 floats per slot, `parameterPlaces` where `hlsl` reads each slot. Returns the program state.
 	MaterialProgramState SyncMaterial
 	(

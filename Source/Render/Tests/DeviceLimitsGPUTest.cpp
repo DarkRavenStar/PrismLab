@@ -1,4 +1,4 @@
-// Source/Render/Tests/DeviceLimitsGpuTest.cpp
+// Source/Render/Tests/DeviceLimitsGPUTest.cpp
 // Resource caps and lifetimes on a real device, per backend:
 //   - caps: 200 sampled textures and 200 storage buffers live at once (the caps were 64 each, below one glTF scene's images);
 //   - bindless slots: textures destroyed inside a frame give their heap slots back only after the frame's wait, so the
@@ -45,7 +45,7 @@
 #include <string>
 #include <vector>
 
-#include "GpuTestSupport.h"
+#include "GPUTestSupport.h"
 
 #include "Material/ShaderService.h"
 #include "Render/Device.h"
@@ -66,7 +66,7 @@ using namespace render;
 namespace
 {
 	constexpr bool ARE_SHADER_BLOBS_REQUIRED = PRISMLAB_HAS_SHADER_BLOBS != 0;
-	// CTest SKIP_RETURN_CODE (GpuTestSupport.h)
+	// CTest SKIP_RETURN_CODE (GPUTestSupport.h)
 	constexpr int EXIT_SKIPPED = render::gputest::EXIT_SKIPPED;
 	constexpr u32 RESOURCE_COUNT = 200; // above the old caps of 64, well below the new ones
 	constexpr u32 TEXTURE_SIZE = 4;
@@ -2208,14 +2208,14 @@ namespace
 
 		MaterialProgram program;
 		device.m_Vulkan->m_Faults.m_ShouldFailGraphicsSubmit = true;
-		SubmitMaterialHlsl(program, device, *service, 1, "", {}, {}, false);
+		SubmitMaterialHLSL(program, device, *service, 1, "", {}, {}, false);
 		Check
 		(
 			core::IsNullHandle(program.m_WhiteTexture),
 			"a white texture without its pixel is dropped"
 		);
 
-		SubmitMaterialHlsl(program, device, *service, 1, "", {}, {}, false);
+		SubmitMaterialHLSL(program, device, *service, 1, "", {}, {}, false);
 		Check(!core::IsNullHandle(program.m_WhiteTexture), "the next submit makes it again");
 		DestroyMaterial(program);
 		material::ShaderServiceDestroy(service);

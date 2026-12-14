@@ -1,4 +1,4 @@
-// Source/Render/Tests/GpuLayoutTests.cpp
+// Source/Render/Tests/GPULayoutTests.cpp
 // The GPU record structs (RenderTables.h, Device.h) are tagged for metagen: the generated file static_asserts every member offset
 // and the size against the HLSL layout, the type table carries the HLSL text (attribute HlslSource), and the build writes every
 // such text to GpuStructs.generated.hlsli, which the shaders include. This test checks the tags exist and that no shader declares a hand
@@ -99,7 +99,7 @@ namespace
 		return false;
 	}
 
-	struct GpuStructCase
+	struct GPUStructCase
 	{
 		const char* m_CppName; // reflected name
 		const char* m_HlslName;
@@ -130,21 +130,21 @@ TEST_CASE("GpuRecordStructsComeFromTheGeneratedInclude")
 	REQUIRE(render::RegisterRenderReflection(registry));
 	std::string errors;
 	REQUIRE(reflect::FinalizeRegistry(registry, &errors));
-	const GpuStructCase cases[] =
+	const GPUStructCase cases[] =
 	{
-		{ .m_CppName = "render::InstanceGpu",
-		  .m_HlslName = "InstanceGpu",
+		{ .m_CppName = "render::InstanceGPU",
+		  .m_HlslName = "InstanceGPU",
 		  .m_ShaderFile = "Forward.hlsl",
 		  .m_ExpectedSize = 64 },
-		{ .m_CppName = "render::MaterialGpu",
-		  .m_HlslName = "MaterialGpu",
+		{ .m_CppName = "render::MaterialGPU",
+		  .m_HlslName = "MaterialGPU",
 		  .m_ShaderFile = "Forward.hlsl",
 		  .m_ExpectedSize = 32 },
-		{ .m_CppName = "render::CullRecordGpu",
+		{ .m_CppName = "render::CullRecordGPU",
 		  .m_HlslName = "CullRecord",
 		  .m_ShaderFile = "Cull.hlsl",
 		  .m_ExpectedSize = 32 },
-		{ .m_CppName = "render::MeshRecordGpu",
+		{ .m_CppName = "render::MeshRecordGPU",
 		  .m_HlslName = "MeshRecord",
 		  .m_ShaderFile = "Cull.hlsl",
 		  .m_ExpectedSize = 64 },
@@ -158,7 +158,7 @@ TEST_CASE("GpuRecordStructsComeFromTheGeneratedInclude")
 		  .m_ExpectedSize = 20 },
 	};
 
-	for (const GpuStructCase& entry : cases)
+	for (const GPUStructCase& entry : cases)
 	{
 		const reflect::TypeInfo* type = reflect::FindType(registry, entry.m_CppName);
 		REQUIRE(type != nullptr);

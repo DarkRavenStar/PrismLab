@@ -172,7 +172,7 @@ TEST_CASE("LodLevelsShrinkAndStayValid")
 	u32 previousCount = static_cast<u32>(primitive.m_Mesh.m_Indices.size());
 	f32 previousError = 0.0f;
 
-	for (const MeshLod& lod : primitive.m_Lods)
+	for (const MeshLOD& lod : primitive.m_Lods)
 	{
 		CHECK((lod.m_IndexCount < previousCount && lod.m_IndexCount % 3 == 0));
 		CHECK(lod.m_Error >= previousError);
@@ -192,7 +192,7 @@ TEST_CASE("LodLevelsShrinkAndStayValid")
 
 	std::printf("sphere LODs: %zu indices, levels:", primitive.m_Mesh.m_Indices.size());
 
-	for (const MeshLod& lod : primitive.m_Lods)
+	for (const MeshLOD& lod : primitive.m_Lods)
 	{
 		std::printf(" %u (error %.3f)", lod.m_IndexCount, lod.m_Error);
 	}
@@ -236,20 +236,20 @@ TEST_CASE("SelectLodUsesTheCoarsestLevelUnderThePixelError")
 
 	const f32 pixelsPerUnit = 1000.0f; // a 1080-line view with a 55 degree field of view
 	// near: even the first level shows an error of 10 pixels
-	CHECK(SelectLod(primitive, 1.0f, 1.0f, pixelsPerUnit) == 0);
+	CHECK(SelectLOD(primitive, 1.0f, 1.0f, pixelsPerUnit) == 0);
 	// 0.01 * 1000 / 12 = 0.8 px, 0.05 -> 4 px
-	CHECK(SelectLod(primitive, 1.0f, 12.0f, pixelsPerUnit) == 1);
+	CHECK(SelectLOD(primitive, 1.0f, 12.0f, pixelsPerUnit) == 1);
 
-	CHECK(SelectLod(primitive, 1.0f, 60.0f, pixelsPerUnit) == 2);
-	CHECK(SelectLod(primitive, 1.0f, 1000.0f, pixelsPerUnit) == 3); // far: the coarsest
+	CHECK(SelectLOD(primitive, 1.0f, 60.0f, pixelsPerUnit) == 2);
+	CHECK(SelectLOD(primitive, 1.0f, 1000.0f, pixelsPerUnit) == 3); // far: the coarsest
 	CHECK
 	(
-		SelectLod(primitive, 4.0f, 60.0f, pixelsPerUnit) <
-		SelectLod(primitive, 1.0f, 60.0f, pixelsPerUnit) + 1
+		SelectLOD(primitive, 4.0f, 60.0f, pixelsPerUnit) <
+		SelectLOD(primitive, 1.0f, 60.0f, pixelsPerUnit) + 1
 	);
 
 	ModelPrimitive none;
-	CHECK(SelectLod(none, 1.0f, 100.0f, pixelsPerUnit) == 0);
+	CHECK(SelectLOD(none, 1.0f, 100.0f, pixelsPerUnit) == 0);
 }
 
 TEST_CASE("ModelOptimizationGivesTheSameResultWithAndWithoutJobs")

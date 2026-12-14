@@ -10,7 +10,7 @@
 #include <limits>
 
 #include "MipFootprint.h"
-#include "PbrConstants.h"
+#include "PBRConstants.h"
 #include "TextureEncoders.h"
 
 #include "Core/SRGBConversion.h"
@@ -326,7 +326,7 @@ namespace render
 					use = USE_OCCLUSION;
 				}
 
-				mark(PbrSlotOf(material, slot).m_Image, use);
+				mark(PBRSlotOf(material, slot).m_Image, use);
 			}
 		}
 
@@ -485,7 +485,7 @@ namespace render
 
 			if (index + 1 < mipCount)
 			{
-				mip = Downsample(mip, role, IsSrgbFormat(format));
+				mip = Downsample(mip, role, IsSRGBFormat(format));
 			}
 		}
 

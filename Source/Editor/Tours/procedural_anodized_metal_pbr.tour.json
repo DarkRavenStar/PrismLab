@@ -47,9 +47,9 @@
     },
     {
       "m_Title": "The alloy colour",
-      "m_Text": "Rgb is a constant colour (MaterialX constant). It holds the bare aluminium alloy under the coloured oxide.",
+      "m_Text": "RGB is a constant colour (MaterialX constant). It holds the bare aluminium alloy under the coloured oxide.",
       "m_Command": "ADD_NODE",
-      "m_NodeType": "Rgb",
+      "m_NodeType": "RGB",
       "m_Position": [320.0, 400.0],
       "m_Highlight": "node:2"
     },

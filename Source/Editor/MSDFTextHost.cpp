@@ -42,7 +42,7 @@ namespace
 		(
 			blobName,
 			sizeof blobName,
-			"MsdfText.%s.%s",
+			"MSDFText.%s.%s",
 			FRAGMENT_ENTRY,
 			useSpirv ? "spv" : "dxil"
 		);

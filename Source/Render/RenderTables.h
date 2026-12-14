@@ -27,7 +27,7 @@ namespace render
 	// ------------------------------------------------------------------------------------------------ table identity
 	// A number no table had before, from one counter shared by all tables. A GPU mirror remembers it beside the version
 	// it copied: versions count the changes of one table and say nothing about another.
-	u64 NextTableId();
+	u64 NextTableID();
 
 	// Which passes draw an instance: a bit per PassType in InstanceTable::m_PassMask.
 	enum class PassType : u8
@@ -55,7 +55,7 @@ namespace render
 	inline constexpr u32 MAX_GPU_LOD_COUNT = 4;
 
 	// One simplified level of a mesh: indices into the mesh's own vertices, and how far it may stray from the full mesh.
-	struct MeshLodSource
+	struct MeshLODSource
 	{
 		const u32* m_Indices = nullptr;
 		u32 m_IndexCount = 0;
@@ -63,7 +63,7 @@ namespace render
 	};
 
 	// Where a simplified level lives in the shared index array (right after the full mesh's indices).
-	struct MeshLodRange
+	struct MeshLODRange
 	{
 		u32 m_FirstIndex = 0;
 		u32 m_IndexCount = 0;
@@ -84,7 +84,7 @@ namespace render
 		// Simplified levels, finest first (level k + 1 is m_Lods[k]); the full mesh is level 0. Their indices follow the full
 		// mesh's in the index array, so the mesh owns m_TotalIndexCount indices from m_FirstIndex.
 		u32 m_LodCount = 0;
-		MeshLodRange m_Lods[MAX_GPU_LOD_COUNT - 1];
+		MeshLODRange m_Lods[MAX_GPU_LOD_COUNT - 1];
 		u32 m_TotalIndexCount = 0;
 	};
 
@@ -103,7 +103,7 @@ namespace render
 
 	struct MeshTable
 	{
-		u64 m_TableId = NextTableId(); // a table rebuilt or swapped in takes another one
+		u64 m_TableId = NextTableID(); // a table rebuilt or swapped in takes another one
 		core::HandlePool<MeshRecord> m_Pool;
 		// all meshes, back to back; ranges of removed meshes are holes listed in m_FreeVertices
 		std::vector<Vertex> m_Vertices;
@@ -131,11 +131,11 @@ namespace render
 	void DestroyMeshTable(MeshTable& table);
 
 	// Level k of a mesh: 0 is the full mesh, k > 0 is m_Lods[k - 1].
-	inline u32 MeshLodIndexCount(const MeshRecord& mesh, u32 lod)
+	inline u32 MeshLODIndexCount(const MeshRecord& mesh, u32 lod)
 	{
 		return lod == 0 ? mesh.m_IndexCount : mesh.m_Lods[lod - 1].m_IndexCount;
 	}
-	inline u32 MeshLodFirstIndex(const MeshRecord& mesh, u32 lod)
+	inline u32 MeshLODFirstIndex(const MeshRecord& mesh, u32 lod)
 	{
 		return lod == 0 ? mesh.m_FirstIndex : mesh.m_Lods[lod - 1].m_FirstIndex;
 	}
@@ -146,7 +146,7 @@ namespace render
 	(
 		MeshTable& table,
 		const MeshGeometry& data,
-		const std::vector<MeshLodSource>& lods = {}
+		const std::vector<MeshLODSource>& lods = {}
 	);
 
 	// Frees the slot and returns the vertex and index ranges to the free lists. Instances still using the handle are
@@ -168,7 +168,7 @@ namespace render
 
 	struct MaterialTable
 	{
-		u64 m_TableId = NextTableId();
+		u64 m_TableId = NextTableID();
 		core::HandlePool<MaterialRecord> m_Pool;
 		// bumped on every add / change: the GPU copy is re-uploaded whole (materials are few)
 		u32 m_Version = 0;
@@ -194,7 +194,7 @@ namespace render
 	{
 		// Names this table's lifetime: a table rebuilt at the same address (`rows = DirtyRows{}`) takes a new one, so no
 		// reader of the earlier table counts as a reader of this one, even after another reader moved the version on.
-		u64 m_TableId = NextTableId();
+		u64 m_TableId = NextTableID();
 		// Per block of DIRTY_BLOCK_ROWS rows: the m_Version at which a row of the block last changed (0 = no change pending).
 		std::vector<u64> m_BlockVersions;
 		// stamped by MarkDirty; MarkDirtyRowsSeen moves it on, so later changes carry a higher version
@@ -306,7 +306,7 @@ namespace render
 	// ------------------------------------------------------------------------------------------------ GPU records
 	// 64 bytes per instance: the 3x4 transform as three float4 rows, then the material id (the rest is padding).
 	//[[meta::struct[.Hlsl = true]]]
-	struct InstanceGpu
+	struct InstanceGPU
 	{
 		f32 m_Row0[4];
 		f32 m_Row1[4];
@@ -314,47 +314,47 @@ namespace render
 		u32 m_Material;
 		u32 m_Padding[3];
 	};
-	static_assert(sizeof(InstanceGpu) == 64);
+	static_assert(sizeof(InstanceGPU) == 64);
 
-	// 32 bytes per instance, the packed alternative to InstanceGpu (Renderer::m_UsesPackedInstances, off by default): the 3x3
+	// 32 bytes per instance, the packed alternative to InstanceGPU (Renderer::m_UsesPackedInstances, off by default): the 3x3
 	// linear part as nine halves, two per word in row order (m00 m01 | m02 m10 | m11 m12 | m20 m21), the translation as three
 	// floats, then m22 in the low half of the last word and the material id in its high half (16 bits: MAX_MATERIALS).
 	// The linear part keeps a half's 11-bit mantissa (about 3 decimal digits), the translation full float precision.
 	// Member order follows the HLSL packing rules: the uint4 fills one 16-byte register, the float3 and the last uint the next.
 	//[[meta::struct[.Hlsl = true]]]
-	struct InstancePackedGpu
+	struct InstancePackedGPU
 	{
 		u32 m_LinearHalves[4];
 		f32 m_Translation[3];
 		u32 m_LastLinearAndMaterial;
 	};
-	static_assert(sizeof(InstancePackedGpu) == 32);
+	static_assert(sizeof(InstancePackedGPU) == 32);
 	static_assert(MAX_MATERIALS <= 65536, "the packed record keeps the material id in 16 bits");
 
 	// 32 bytes per material: base colour + metallic, roughness + padding.
 	//[[meta::struct[.Hlsl = true]]]
-	struct MaterialGpu
+	struct MaterialGPU
 	{
 		f32 m_BaseColorMetallic[4];
 		f32 m_RoughnessPadding[4];
 	};
-	static_assert(sizeof(MaterialGpu) == 32);
+	static_assert(sizeof(MaterialGPU) == 32);
 
 	// 32 bytes per instance for the GPU culling kernels (Shaders/Cull.hlsl): world-space bounding sphere, mesh pool slot, pass mask.
 	//[[meta::struct[.Hlsl = true, .HlslName = "CullRecord"]]]
-	struct CullRecordGpu
+	struct CullRecordGPU
 	{
 		f32 m_Sphere[4];
 		u32 m_Mesh;
 		u32 m_PassMask;
 		u32 m_Padding[2];
 	};
-	static_assert(sizeof(CullRecordGpu) == 32);
+	static_assert(sizeof(CullRecordGPU) == 32);
 
 	// 64 bytes per mesh pool slot: what the indirect draws of that mesh need (m_IsValid 0 = free slot, drawn with 0 indices), then
 	// the simplified levels (index range and error relative to the bounding radius; m_LodCount of them are in use).
 	//[[meta::struct[.Hlsl = true, .HlslName = "MeshRecord"]]]
-	struct MeshRecordGpu
+	struct MeshRecordGPU
 	{
 		u32 m_IndexCount;
 		u32 m_FirstIndex;
@@ -373,19 +373,19 @@ namespace render
 		f32 m_Lod3Error;
 		f32 m_PaddingError;
 	};
-	static_assert(sizeof(MeshRecordGpu) == 64);
-	static_assert(MAX_GPU_LOD_COUNT == 4, "MeshRecordGpu holds three simplified levels");
+	static_assert(sizeof(MeshRecordGPU) == 64);
+	static_assert(MAX_GPU_LOD_COUNT == 4, "MeshRecordGPU holds three simplified levels");
 
-	void PackInstancesGpu(const InstanceTable& table, RowRange range, InstanceGpu* out);
+	void PackInstancesGPU(const InstanceTable& table, RowRange range, InstanceGPU* out);
 
-	void PackInstancesPackedGpu(const InstanceTable& table, RowRange range, InstancePackedGpu* out);
+	void PackInstancesPackedGPU(const InstanceTable& table, RowRange range, InstancePackedGPU* out);
 
-	void PackCullRecords(const InstanceTable& table, RowRange range, CullRecordGpu* out);
+	void PackCullRecords(const InstanceTable& table, RowRange range, CullRecordGPU* out);
 
-	// One MeshRecordGpu per pool slot up to the highest slot in use.
-	void PackMeshRecordsGpu(const MeshTable& meshes, std::vector<MeshRecordGpu>& out);
+	// One MeshRecordGPU per pool slot up to the highest slot in use.
+	void PackMeshRecordsGPU(const MeshTable& meshes, std::vector<MeshRecordGPU>& out);
 
 	// Packs the material slots in pool order up to the highest one in use (free slots stay zero), so that a material id is its
 	// pool index.
-	void PackMaterialsGpu(const MaterialTable& table, std::vector<MaterialGpu>& out);
+	void PackMaterialsGPU(const MaterialTable& table, std::vector<MaterialGPU>& out);
 } // namespace render

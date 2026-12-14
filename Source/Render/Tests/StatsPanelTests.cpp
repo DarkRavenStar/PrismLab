@@ -102,7 +102,7 @@ TEST_CASE("PreviewPixelsUploadToAnSdlTexture")
 	REQUIRE(renderer != nullptr);
 	std::vector<u8> rgba(4 * 4 * 4, 200);
 	SDL_Texture* texture = nullptr;
-	CHECK(UploadRgbaToSdlTexture(renderer, texture, rgba.data(), 4, 4));
+	CHECK(UploadRGBAToSdlTexture(renderer, texture, rgba.data(), 4, 4));
 	REQUIRE(texture != nullptr);
 	float width = 0.0f;
 	float height = 0.0f;
@@ -110,7 +110,7 @@ TEST_CASE("PreviewPixelsUploadToAnSdlTexture")
 	CHECK((width == 4.0f && height == 4.0f));
 	rgba.assign(8 * 2 * 4, 10);
 	// a new size recreates the texture
-	CHECK(UploadRgbaToSdlTexture(renderer, texture, rgba.data(), 8, 2));
+	CHECK(UploadRGBAToSdlTexture(renderer, texture, rgba.data(), 8, 2));
 
 	SDL_GetTextureSize(texture, &width, &height);
 	CHECK((width == 8.0f && height == 2.0f));
@@ -132,14 +132,14 @@ TEST_CASE("AResizedTextureOutlivesTheFrameThatRecordedIt")
 	std::vector<u8> rgba(4 * 4 * 4, 200);
 	SDL_Texture* texture = nullptr;
 	SDL_Texture* retired = nullptr;
-	REQUIRE(UploadRgbaToSdlTextureDeferringOld(renderer, texture, retired, rgba.data(), 4, 4));
+	REQUIRE(UploadRGBAToSdlTextureDeferringOld(renderer, texture, retired, rgba.data(), 4, 4));
 	CHECK(retired == nullptr);
 
 	// frame 2: recorded with the frame-1 texture, then the panel resizes, then the draw data renders
 	SDL_Texture* recorded = texture;
 	ReleaseRetiredSdlTexture(retired);
 	rgba.assign(8 * 2 * 4, 10);
-	REQUIRE(UploadRgbaToSdlTextureDeferringOld(renderer, texture, retired, rgba.data(), 8, 2));
+	REQUIRE(UploadRGBAToSdlTextureDeferringOld(renderer, texture, retired, rgba.data(), 8, 2));
 	CHECK(texture != recorded);
 	CHECK(retired == recorded);
 	float width = 0.0f;
@@ -155,7 +155,7 @@ TEST_CASE("AResizedTextureOutlivesTheFrameThatRecordedIt")
 
 	// a texture kept at its size is updated in place, nothing retired
 	SDL_Texture* kept = texture;
-	REQUIRE(UploadRgbaToSdlTextureDeferringOld(renderer, texture, retired, rgba.data(), 8, 2));
+	REQUIRE(UploadRGBAToSdlTextureDeferringOld(renderer, texture, retired, rgba.data(), 8, 2));
 	CHECK(texture == kept);
 	CHECK(retired == nullptr);
 	SDL_DestroyTexture(texture);

@@ -12,7 +12,7 @@
 // USAGE
 //   render::GetTextureFormatInfo(render::TextureFormat::BC7).m_BytesPerBlock   // 16
 //   render::TextureLevelBytes(render::TextureFormat::RGBA16F, 256, 256)        // 512 KiB
-//   render::IsDepthFormat(format), render::IsSrgbFormat(format), render::TextureFormatName(format)
+//   render::IsDepthFormat(format), render::IsSRGBFormat(format), render::TextureFormatName(format)
 // Adding a format: one enumerator here and one row in TEXTURE_FORMAT_INFO (the static_asserts fail until both exist), then
 // the backends' native mappings (ToSdlFormat in Device.cpp, ToVulkanFormat in Vulkan/VulkanDevice.cpp).
 
@@ -215,7 +215,7 @@ namespace render
 		return GetTextureFormatInfo(format).m_IsDepth;
 	}
 
-	constexpr bool IsSrgbFormat(TextureFormat format)
+	constexpr bool IsSRGBFormat(TextureFormat format)
 	{
 		return GetTextureFormatInfo(format).m_IsSrgb;
 	}

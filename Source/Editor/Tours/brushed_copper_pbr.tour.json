@@ -47,9 +47,9 @@
     },
     {
       "m_Title": "The copper colour",
-      "m_Text": "Rgb is a constant colour (MaterialX constant). It will hold the copper tint.",
+      "m_Text": "RGB is a constant colour (MaterialX constant). It will hold the copper tint.",
       "m_Command": "ADD_NODE",
-      "m_NodeType": "Rgb",
+      "m_NodeType": "RGB",
       "m_Position": [300.0, 480.0],
       "m_Highlight": "node:2"
     },

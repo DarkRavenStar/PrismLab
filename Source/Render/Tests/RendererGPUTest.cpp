@@ -1,4 +1,4 @@
-// Source/Render/Tests/RendererGpuTest.cpp
+// Source/Render/Tests/RendererGPUTest.cpp
 // What a frame of the renderer owes its GPU copies and its barriers, per backend:
 //   - the frame graph knows the particle buffers, so the forward pass's draw reads them behind a planned barrier;
 //   - a renderer handed the tables of another scene uploads them, although their versions equal the old ones;
@@ -7,7 +7,7 @@
 //   - the model viewer draws repeated meshes as instanced batches, with no per-draw uniform push, and the same picture as
 //     one draw per instance; a camera-only frame uploads no transforms;
 //   - zero readback: on a device that adopted the SDL "gpu" renderer's SDL_GPUDevice, the model viewer's colour target is
-//     shown by that renderer with no readback (WrapSdlGpuTexture), also after a resize, and the device leaves the renderer's
+//     shown by that renderer with no readback (WrapSdlGPUTexture), also after a resize, and the device leaves the renderer's
 //     GPU device alive; then a benchmark of readback + upload against zero readback ("zero-readback benchmark:" lines).
 //     Skipped (not failed) where SDL has no "gpu" renderer.
 // With PRISMLAB_PLANNED_BARRIERS=1 and synchronisation validation (a CTest entry on native Vulkan) the renderer's two parts
@@ -20,7 +20,7 @@
 
 #include "SDL3/SDL.h"
 
-#include "GpuTestSupport.h"
+#include "GPUTestSupport.h"
 
 #include "Jobs/JobSystem.h"
 #include "Render/Device.h"
@@ -44,7 +44,7 @@ using namespace render;
 namespace
 {
 	constexpr bool ARE_SHADER_BLOBS_REQUIRED = PRISMLAB_HAS_SHADER_BLOBS != 0;
-	// CTest SKIP_RETURN_CODE (GpuTestSupport.h)
+	// CTest SKIP_RETURN_CODE (GPUTestSupport.h)
 	constexpr int EXIT_SKIPPED = render::gputest::EXIT_SKIPPED;
 	constexpr u32 TEST_WORKER_COUNT = 2; // workers of the test's own job system
 	constexpr u32 TARGET_SIZE = 96;
@@ -397,7 +397,7 @@ namespace
 		}
 
 		if (cullMode == CullMode::GPU &&
-			(!EnableGpuCulling(reused, shaderDirectory) || !EnableGpuCulling(fresh, shaderDirectory)
+			(!EnableGPUCulling(reused, shaderDirectory) || !EnableGPUCulling(fresh, shaderDirectory)
 			))
 		{
 			ReportMissingShaderBlobs();
@@ -687,7 +687,7 @@ namespace
 		constexpr u32 GRID_MATERIALS = GRID_SIDE * GRID_SIDE;
 		constexpr u32 COPIES = 4;
 		constexpr u32 INSTANCES = GRID_MATERIALS * COPIES;
-		constexpr u64 VIEW_CONSTANT_BYTES = 128; // ViewConstantsVertex of Shaders/Pbr.hlsl
+		constexpr u64 VIEW_CONSTANT_BYTES = 128; // ViewConstantsVertex of Shaders/PBR.hlsl
 		constexpr u64 INSTANCE_ROW_BYTES = 96; // a DrawConstantsVertex row of the instance buffer
 		constexpr f64 OTHER_PICTURE_BAD_FRACTION = 0.05;
 		constexpr f32 ORBIT_YAW = 0.4f; // radians: a second view of the same scene
@@ -1006,7 +1006,7 @@ namespace
 
 	// HDR scene colour and bloom (Post.hlsl): the forward passes keep light above 1 in an RGBA16F target, so a brighter emitter
 	// spreads more light around itself, and with bloom off the glow is gone while the rest of the picture is the same.
-	void CheckHdrBloom(Device& device, const char* shaderDirectory, jobs::JobSystem& jobSystem)
+	void CheckHDRBloom(Device& device, const char* shaderDirectory, jobs::JobSystem& jobSystem)
 	{
 		std::printf("Model viewer HDR bloom\n");
 		constexpr u32 SIZE = 128;
@@ -1292,11 +1292,11 @@ namespace
 	// Wraps the viewer's colour target for `renderer`: true when the last ViewerRender's picture can be drawn with no copy.
 	bool WrapViewerTarget(SDL_Renderer* renderer, const ModelViewer& viewer, SDL_Texture*& wrapped)
 	{
-		return WrapSdlGpuTexture
+		return WrapSdlGPUTexture
 		(
 			renderer,
 			wrapped,
-			GetNativeSdlGpuTexture(*viewer.m_Device, viewer.m_ColorTarget),
+			GetNativeSdlGPUTexture(*viewer.m_Device, viewer.m_ColorTarget),
 			viewer.m_Width,
 			viewer.m_Height
 		);
@@ -1383,7 +1383,7 @@ namespace
 				? ViewerRender(viewer, view, nullptr) &&
 					WrapViewerTarget(renderer, viewer, textures.m_Wrapped)
 				: ViewerRender(viewer, view, &textures.m_Pixels) &&
-					UploadRgbaToSdlTexture
+					UploadRGBAToSdlTexture
 					(
 						renderer,
 						textures.m_Uploaded,
@@ -1442,8 +1442,8 @@ namespace
 
 			std::printf
 			(
-				"  zero-readback benchmark: %ux%u, %u frames: readback + UploadRgbaToSdlTexture %.3f ms/frame, "
-				"zero-readback + WrapSdlGpuTexture %.3f ms/frame (%.2fx, %.3f ms saved per frame)\n",
+				"  zero-readback benchmark: %ux%u, %u frames: readback + UploadRGBAToSdlTexture %.3f ms/frame, "
+				"zero-readback + WrapSdlGPUTexture %.3f ms/frame (%.2fx, %.3f ms saved per frame)\n",
 				size.m_Width,
 				size.m_Height,
 				BENCHMARK_FRAME_COUNT,
@@ -1480,7 +1480,7 @@ namespace
 
 		SDL_Renderer* renderer =
 			window != nullptr ? SDL_CreateRenderer(window, GPU_RENDERER_NAME) : nullptr;
-		SDL_GPUDevice* const gpuDevice = GetSdlRendererGpuDevice(renderer);
+		SDL_GPUDevice* const gpuDevice = GetSdlRendererGPUDevice(renderer);
 		Device device;
 		ModelViewer viewer;
 		bool hasViewer = false;
@@ -1511,7 +1511,7 @@ namespace
 			hasViewer = true;
 			Check
 			(
-				GetNativeSdlGpuDevice(device) == gpuDevice && !device.m_OwnsNativeDevice,
+				GetNativeSdlGPUDevice(device) == gpuDevice && !device.m_OwnsNativeDevice,
 				"the device adopts the renderer's GPU device without owning it"
 			);
 
@@ -1609,7 +1609,7 @@ namespace
 				SDL_RenderClear(renderer) ? SDL_RenderReadPixels(renderer, &pixel) : nullptr;
 			Check
 			(
-				afterwards != nullptr && GetSdlRendererGpuDevice(renderer) == gpuDevice,
+				afterwards != nullptr && GetSdlRendererGPUDevice(renderer) == gpuDevice,
 				"the renderer's GPU device outlives the device that adopted it"
 			);
 
@@ -1662,7 +1662,7 @@ int main(int argc, char** argv)
 		CheckNormalScale(device, shaderDirectory, jobSystem);
 		CheckInstancedViewer(device, shaderDirectory, jobSystem);
 		CheckResizedViewer(device, shaderDirectory, jobSystem);
-		CheckHdrBloom(device, shaderDirectory, jobSystem);
+		CheckHDRBloom(device, shaderDirectory, jobSystem);
 		CheckResizedMaterialPreview(device, shaderDirectory, jobSystem);
 		Check
 		(

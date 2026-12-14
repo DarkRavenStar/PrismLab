@@ -8,13 +8,13 @@
 # The sources of each library are listed in its add_library call.
 add_library(
     prismlab_render_core STATIC
-    Mesh.cpp RenderTables.cpp Cull.cpp RenderSystems.cpp RenderReflection.cpp Occlusion.cpp StressScene.cpp FrameGraph/FrameGraph.cpp ModelAsset.cpp PbrConstants.cpp GraphMaterialPipelines.cpp Lights.cpp TextureFormatInfo.cpp ViewerDrawLists.cpp DescriptorSetCache.cpp CameraControls.cpp
+    Mesh.cpp RenderTables.cpp Cull.cpp RenderSystems.cpp RenderReflection.cpp Occlusion.cpp StressScene.cpp FrameGraph/FrameGraph.cpp ModelAsset.cpp PBRConstants.cpp GraphMaterialPipelines.cpp Lights.cpp TextureFormatInfo.cpp ViewerDrawLists.cpp DescriptorSetCache.cpp CameraControls.cpp
 )
 add_library(prismlab::render_core ALIAS prismlab_render_core)
 target_include_directories(prismlab_render_core PUBLIC ..)
 add_library(
     prismlab_render_import STATIC
-    GltfImport.cpp GltfMeshopt.cpp ImageDecode.cpp ImageDecodeExr.cpp Tangents.cpp MeshOptimize.cpp ModelShowcase.cpp TextureCompression.cpp TextureEncoders.cpp TextureCache.cpp IBL.cpp PackedVertex.cpp
+    GltfImport.cpp GltfMeshopt.cpp ImageDecode.cpp ImageDecodeEXR.cpp Tangents.cpp MeshOptimize.cpp ModelShowcase.cpp TextureCompression.cpp TextureEncoders.cpp TextureCache.cpp IBL.cpp PackedVertex.cpp
 )
 add_library(prismlab::render_import ALIAS prismlab_render_import)
 target_link_libraries(prismlab_render_import PUBLIC prismlab::render_core)
@@ -41,7 +41,7 @@ if(PRISMLAB_BUILD_APPS)
     # GPU side: Device (native Vulkan and SDL GPU backends), the forward renderer, the material preview.
     add_library(
         prismlab_render_gpu STATIC
-        Device.cpp ShaderBlobs.cpp Renderer.cpp MaterialPreview.cpp MaterialCompile.cpp MaterialProgram.cpp EditorPreview.cpp UI/SdlTextureUpload.cpp FrameGraph/FrameGraphExecutor.cpp GpuCuller.cpp ModelViewer.cpp ParticleSystem.cpp UI/MsdfTextRenderer.cpp TextureUpload.cpp BufferGrowth.cpp EnvironmentLighting.cpp RendererEnvironment.cpp
+        Device.cpp ShaderBlobs.cpp Renderer.cpp MaterialPreview.cpp MaterialCompile.cpp MaterialProgram.cpp EditorPreview.cpp UI/SdlTextureUpload.cpp FrameGraph/FrameGraphExecutor.cpp GPUCuller.cpp ModelViewer.cpp ParticleSystem.cpp UI/MSDFTextRenderer.cpp TextureUpload.cpp BufferGrowth.cpp EnvironmentLighting.cpp RendererEnvironment.cpp
         Vulkan/VulkanLoader.cpp Vulkan/VulkanPipelineCacheFile.cpp Vulkan/VulkanDevice.cpp Vulkan/VulkanCommands.cpp Vulkan/VulkanMemory.cpp
     )
     add_library(prismlab::render_gpu ALIAS prismlab_render_gpu)
@@ -72,8 +72,8 @@ if(PRISMLAB_BUILD_APPS)
     engine_target_warnings(prismlab_render_ui)
 
     # What the GPU test programs and the prismlab_render tool share: the skip exit code, --backend / --disable-tier,
-    # device creation with the skip message, SavePng, picture comparison, the closing PASS / FAIL line.
-    add_library(prismlab_render_gpu_test_support STATIC Tests/GpuTestSupport.cpp)
+    # device creation with the skip message, SavePNG, picture comparison, the closing PASS / FAIL line.
+    add_library(prismlab_render_gpu_test_support STATIC Tests/GPUTestSupport.cpp)
     target_include_directories(prismlab_render_gpu_test_support PUBLIC tests)
     target_link_libraries(prismlab_render_gpu_test_support PUBLIC prismlab::render_gpu PRIVATE ${PRISMLAB_SDL_TARGET})
     engine_target_warnings(prismlab_render_gpu_test_support)

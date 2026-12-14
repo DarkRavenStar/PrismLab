@@ -11,9 +11,9 @@
     },
     {
       "m_Title": "The clay colour",
-      "m_Text": "Rgb is a constant colour (MaterialX constant). It will hold the tint of the fired clay.",
+      "m_Text": "RGB is a constant colour (MaterialX constant). It will hold the tint of the fired clay.",
       "m_Command": "ADD_NODE",
-      "m_NodeType": "Rgb",
+      "m_NodeType": "RGB",
       "m_Position": [0.0, 80.0],
       "m_Highlight": "library"
     },

@@ -1,7 +1,7 @@
 // Source/Render/Lights.h
 // Direct lights (host-free): the light table, the glTF KHR_lights_punctual light math (attenuation, cone), the packing the shaders
 // read, and the fit of a directional light's shadow map to a bounding sphere. The GPU side is in ModelViewer.h and
-// Shaders/PbrLighting.hlsli; this file is tested on every compiler (Tests/LightTests.cpp).
+// Shaders/PBRLighting.hlsli; this file is tested on every compiler (Tests/LightTests.cpp).
 //
 // Units follow glTF: directional lights in lux (lm/m^2), point and spot lights in candela (lm/sr), colour linear RGBA (alpha unused).
 // The shader treats lux as irradiance on a surface facing the light, so a Lambert surface of albedo a returns a * lux / pi * N.L,
@@ -150,7 +150,7 @@ namespace render
 	bool LightIrradianceAt(const LightRecord& light, core::Vec3 point, f32 (&rgb)[3]);
 
 	// ------------------------------------------------------------------------------------------------ shader packing
-	// One light as the fragment constants hold it (4 float4, 64 bytes; PbrLighting.hlsli declares the same layout).
+	// One light as the fragment constants hold it (4 float4, 64 bytes; PBRLighting.hlsli declares the same layout).
 	struct ShaderLight
 	{
 		f32 m_PositionRange[4]; // xyz position, w range (0 = unlimited)

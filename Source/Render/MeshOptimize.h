@@ -12,7 +12,7 @@
 // USAGE:
 //   MeshOptimizeOptions options;  options.m_LodCount = 3;
 //   OptimizeReport report = OptimizeModel(model, options, &jobSystem);     // report.m_Before / m_After: ACMR, overfetch
-//   u32 level = SelectLod(primitive, worldScale, distanceToCamera, pixelsPerWorldUnitAtOne);   // 0 = full detail
+//   u32 level = SelectLOD(primitive, worldScale, distanceToCamera, pixelsPerWorldUnitAtOne);   // 0 = full detail
 
 #pragma once
 
@@ -113,7 +113,7 @@ namespace render
 	// largest axis scale of the instance), `distance` is the eye to the instance centre, `pixelsPerWorldUnit` the pixels one world
 	// unit covers at distance 1 (viewport height / (2 tan(fov / 2))). The coarsest level whose error stays under
 	// LOD_MAX_ERROR_PIXELS wins.
-	u32 SelectLod
+	u32 SelectLOD
 	(
 		const ModelPrimitive& primitive,
 		f32 worldScale,
@@ -124,7 +124,7 @@ namespace render
 	// The same choice from the errors of the levels alone (finest first), for callers that keep them in their own tables, with
 	// the tolerance in pixels as an argument (the model viewer scales LOD_MAX_ERROR_PIXELS with the thermal policy, Thermal.h
 	// GetLODErrorScale). A tolerance of 0 or less always gives the full mesh.
-	u32 SelectLodByErrors
+	u32 SelectLODByErrors
 	(
 		const f32* errors,
 		u32 levelCount,

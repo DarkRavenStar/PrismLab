@@ -13,7 +13,7 @@ namespace
 {
 	using render::InstanceTable;
 	using render::MeshHandle;
-	using render::MeshLodSource;
+	using render::MeshLODSource;
 	using render::MeshRecord;
 	using render::MeshTable;
 	using render::RowRange;
@@ -116,7 +116,7 @@ namespace
 	// A simplified level is taken only when its indices form whole triangles of existing vertices and its error is finite, not
 	// negative and not below the error of the level before (the shader stops at the first level over the limit, so the errors
 	// must not decrease).
-	bool IsValidLodSource(const MeshLodSource& lod, size_t vertexCount, f32 previousError)
+	bool IsValidLODSource(const MeshLODSource& lod, size_t vertexCount, f32 previousError)
 	{
 		if (lod.m_Indices == nullptr || lod.m_IndexCount < 3 || lod.m_IndexCount % 3 != 0)
 		{
@@ -143,7 +143,7 @@ namespace
 namespace render
 {
 	// ------------------------------------------------------------------------------------------------ table identity
-	u64 NextTableId()
+	u64 NextTableID()
 	{
 		return g_NextTableId.fetch_add(1, std::memory_order_relaxed);
 	}
@@ -166,7 +166,7 @@ namespace render
 	MeshHandle AddMesh(
 		MeshTable& table,
 		const MeshGeometry& data,
-		const std::vector<MeshLodSource>& lods
+		const std::vector<MeshLODSource>& lods
 	)
 	{
 		MeshRecord record;
@@ -179,14 +179,14 @@ namespace render
 		const f32 inverseRadius = 1.0f / std::max(data.m_BoundingSphere.m_Radius, 1e-6f);
 		f32 previousError = 0.0f;
 
-		for (const MeshLodSource& lod : lods)
+		for (const MeshLODSource& lod : lods)
 		{
 			if (record.m_LodCount == MAX_GPU_LOD_COUNT - 1)
 			{
 				break;
 			}
 
-			if (!IsValidLodSource(lod, data.m_Vertices.size(), previousError))
+			if (!IsValidLODSource(lod, data.m_Vertices.size(), previousError))
 			{
 				continue;
 			}
@@ -583,13 +583,13 @@ namespace render
 	}
 
 	// ------------------------------------------------------------------------------------------------ GPU records
-	void PackInstancesGpu(const InstanceTable& table, RowRange range, InstanceGpu* out)
+	void PackInstancesGPU(const InstanceTable& table, RowRange range, InstanceGPU* out)
 	{
 		for (u32 i = 0; i < range.m_Count; ++i)
 		{
 			const u32 row = range.m_First + i;
 			const f32* m = table.m_WorldFromLocal[row].m_Values;
-			InstanceGpu& gpu = out[i];
+			InstanceGPU& gpu = out[i];
 			std::memcpy(gpu.m_Row0, m, sizeof(gpu.m_Row0));
 			std::memcpy(gpu.m_Row1, m + 4, sizeof(gpu.m_Row1));
 			std::memcpy(gpu.m_Row2, m + 8, sizeof(gpu.m_Row2));
@@ -598,7 +598,7 @@ namespace render
 		}
 	}
 
-	void PackInstancesPackedGpu(const InstanceTable& table, RowRange range, InstancePackedGpu* out)
+	void PackInstancesPackedGPU(const InstanceTable& table, RowRange range, InstancePackedGPU* out)
 	{
 		const auto pair = [](f32 low, f32 high)
 		{
@@ -611,7 +611,7 @@ namespace render
 			const u32 row = range.m_First + i;
 			// three rows of four: linear part, then translation in .w
 			const f32* m = table.m_WorldFromLocal[row].m_Values;
-			InstancePackedGpu& gpu = out[i];
+			InstancePackedGPU& gpu = out[i];
 			gpu.m_Translation[0] = m[3];
 			gpu.m_Translation[1] = m[7];
 			gpu.m_Translation[2] = m[11];
@@ -624,12 +624,12 @@ namespace render
 		}
 	}
 
-	void PackCullRecords(const InstanceTable& table, RowRange range, CullRecordGpu* out)
+	void PackCullRecords(const InstanceTable& table, RowRange range, CullRecordGPU* out)
 	{
 		for (u32 i = 0; i < range.m_Count; ++i)
 		{
 			const u32 row = range.m_First + i;
-			CullRecordGpu& record = out[i];
+			CullRecordGPU& record = out[i];
 			record.m_Sphere[0] = table.m_BoundsX[row];
 			record.m_Sphere[1] = table.m_BoundsY[row];
 			record.m_Sphere[2] = table.m_BoundsZ[row];
@@ -640,7 +640,7 @@ namespace render
 		}
 	}
 
-	void PackMeshRecordsGpu(const MeshTable& meshes, std::vector<MeshRecordGpu>& out)
+	void PackMeshRecordsGPU(const MeshTable& meshes, std::vector<MeshRecordGPU>& out)
 	{
 		u32 slots = 0;
 
@@ -649,7 +649,7 @@ namespace render
 			slots = core::IsSlotInUse(meshes.m_Pool.m_Slots, i) ? i + 1 : slots;
 		}
 
-		out.assign(slots, MeshRecordGpu{});
+		out.assign(slots, MeshRecordGPU{});
 
 		for (u32 i = 0; i < slots; ++i)
 		{
@@ -688,7 +688,7 @@ namespace render
 		}
 	}
 
-	void PackMaterialsGpu(const MaterialTable& table, std::vector<MaterialGpu>& out)
+	void PackMaterialsGPU(const MaterialTable& table, std::vector<MaterialGPU>& out)
 	{
 		// one past the highest slot in use: the GPU array need not cover the whole pool capacity
 		u32 used = 0;
@@ -698,7 +698,7 @@ namespace render
 			used = core::IsSlotInUse(table.m_Pool.m_Slots, i) ? i + 1 : used;
 		}
 
-		out.assign(used, MaterialGpu{});
+		out.assign(used, MaterialGPU{});
 
 		for (u32 i = 0; i < used; ++i)
 		{

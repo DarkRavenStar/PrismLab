@@ -211,14 +211,14 @@ TEST_CASE("TextureFormat_DesktopPrefersBlockCodecs")
 		TextureFormat::BC7
 	);
 
-	CHECK(IsSrgbFormat(ChooseTextureFormat(DESKTOP, TextureRole::COLOR, true, size, size)));
+	CHECK(IsSRGBFormat(ChooseTextureFormat(DESKTOP, TextureRole::COLOR, true, size, size)));
 	CHECK
 	(
 		LinearFormat(ChooseTextureFormat(DESKTOP, TextureRole::DATA, false, size, size)) ==
 		TextureFormat::BC7
 	);
 
-	CHECK(!IsSrgbFormat(ChooseTextureFormat(DESKTOP, TextureRole::DATA, false, size, size)));
+	CHECK(!IsSRGBFormat(ChooseTextureFormat(DESKTOP, TextureRole::DATA, false, size, size)));
 	CHECK
 	(
 		LinearFormat(ChooseTextureFormat(DESKTOP, TextureRole::NORMAL, false, size, size)) ==
@@ -248,7 +248,7 @@ TEST_CASE("TextureFormat_MobileUsesAstc")
 		);
 	}
 
-	CHECK(IsSrgbFormat(ChooseTextureFormat(MOBILE, TextureRole::COLOR, true, size, size)));
+	CHECK(IsSRGBFormat(ChooseTextureFormat(MOBILE, TextureRole::COLOR, true, size, size)));
 }
 
 TEST_CASE("TextureFormat_BlockCodecsWinWhenBothExist")
@@ -272,7 +272,7 @@ TEST_CASE("TextureFormat_FallsBackWhenUnsupportedOrUnaligned")
 	// Nothing supported: RGBA8, sRGB kept for colour.
 	const TextureFormat none = ChooseTextureFormat(NO_CODECS, TextureRole::COLOR, true, 256, 256);
 	CHECK(LinearFormat(none) == TextureFormat::RGBA8);
-	CHECK(IsSrgbFormat(none));
+	CHECK(IsSRGBFormat(none));
 	// Sizes that are not whole blocks stay uncompressed on every device.
 	CHECK
 	(
@@ -321,7 +321,7 @@ TEST_CASE("TextureFormat_FallsBackWhenUnsupportedOrUnaligned")
 	);
 
 	// sRGB is only for colour: a normal map flagged sRGB by mistake is linear.
-	CHECK(!IsSrgbFormat(ChooseTextureFormat(DESKTOP, TextureRole::NORMAL, true, 64, 64)));
+	CHECK(!IsSRGBFormat(ChooseTextureFormat(DESKTOP, TextureRole::NORMAL, true, 64, 64)));
 }
 
 TEST_CASE("TextureSizes_BlocksAndMips")

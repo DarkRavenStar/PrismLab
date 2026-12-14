@@ -293,7 +293,7 @@ namespace render
 		return report;
 	}
 
-	u32 SelectLod(
+	u32 SelectLOD(
 		const ModelPrimitive& primitive,
 		f32 worldScale,
 		f32 distance,
@@ -302,12 +302,12 @@ namespace render
 	{
 		std::vector<f32> errors;
 
-		for (const MeshLod& lod : primitive.m_Lods)
+		for (const MeshLOD& lod : primitive.m_Lods)
 		{
 			errors.push_back(lod.m_Error);
 		}
 
-		return SelectLodByErrors
+		return SelectLODByErrors
 		(
 			errors.data(),
 			static_cast<u32>(errors.size()),
@@ -317,7 +317,7 @@ namespace render
 		);
 	}
 
-	u32 SelectLodByErrors(
+	u32 SelectLODByErrors(
 		const f32* errors,
 		u32 levelCount,
 		f32 worldScale,

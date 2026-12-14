@@ -469,7 +469,7 @@ namespace render
 		const TextureFormat format = contexts.m_Format;
 		const TextureRole role = contexts.m_Role;
 		const CompressionQuality quality = contexts.m_Quality;
-		const bool isSrgb = IsSrgbFormat(format);
+		const bool isSrgb = IsSRGBFormat(format);
 
 		if (format == TextureFormat::ASTC_4X4 || format == TextureFormat::ASTC_4X4_SRGB)
 		{
@@ -527,7 +527,7 @@ namespace render
 			return false;
 		}
 
-		const bool isSrgb = IsSrgbFormat(format);
+		const bool isSrgb = IsSRGBFormat(format);
 
 		if (format == TextureFormat::ASTC_4X4 || format == TextureFormat::ASTC_4X4_SRGB)
 		{

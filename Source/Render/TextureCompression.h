@@ -36,7 +36,7 @@ namespace render
 	{
 		COLOR, // base colour, emissive: sRGB-encoded, four channels
 		DATA, // linear four-channel data: metallic-roughness, occlusion packed with others, anything unknown
-		NORMAL, // tangent-space normal: red and green are x and y, the shader rebuilds z (Pbr.hlsl reads .xy)
+		NORMAL, // tangent-space normal: red and green are x and y, the shader rebuilds z (PBR.hlsl reads .xy)
 		SINGLE_CHANNEL, // one channel in red (an occlusion map that no other slot shares)
 	};
 

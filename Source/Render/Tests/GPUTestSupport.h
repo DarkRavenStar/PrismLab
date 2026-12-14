@@ -1,6 +1,6 @@
-// Source/Render/Tests/GpuTestSupport.h
+// Source/Render/Tests/GPUTestSupport.h
 // What every GPU test program and the prismlab_render tool shared as copies: the skip exit code, the
-// --backend / --disable-tier options, device creation with the skip message, SavePng, picture comparison and the closing
+// --backend / --disable-tier options, device creation with the skip message, SavePNG, picture comparison and the closing
 // PASS / FAIL line. Linked as prismlab_render_gpu_test_support (Source/Render/CMakeLists.txt).
 
 #pragma once
@@ -34,7 +34,7 @@ namespace render::gputest
 	int FinishTest(u32 failureCount);
 
 	// Writes RGBA8 pixels as a PNG; false (with the SDL message on stderr) when the file cannot be written.
-	bool SavePng(const std::string& path, const std::vector<u8>& rgba, u32 width, u32 height);
+	bool SavePNG(const std::string& path, const std::vector<u8>& rgba, u32 width, u32 height);
 
 	// Difference of two RGBA8 pictures over their colour channels (alpha is ignored).
 	struct PictureDifference

@@ -14,7 +14,7 @@ namespace
 
 namespace render
 {
-	bool UploadRgbaToSdlTexture(
+	bool UploadRGBAToSdlTexture(
 		SDL_Renderer* renderer,
 		SDL_Texture*& texture,
 		const u8* rgba,
@@ -59,7 +59,7 @@ namespace render
 		return SDL_UpdateTexture(texture, nullptr, rgba, static_cast<int>(width * 4));
 	}
 
-	bool UploadRgbaToSdlTextureDeferringOld(
+	bool UploadRGBAToSdlTextureDeferringOld(
 		SDL_Renderer* renderer,
 		SDL_Texture*& texture,
 		SDL_Texture*& retiredTexture,
@@ -83,7 +83,7 @@ namespace render
 			}
 		}
 
-		return UploadRgbaToSdlTexture(renderer, texture, rgba, width, height);
+		return UploadRGBAToSdlTexture(renderer, texture, rgba, width, height);
 	}
 
 	void ReleaseRetiredSdlTexture(SDL_Texture*& retiredTexture)
@@ -95,7 +95,7 @@ namespace render
 		}
 	}
 
-	bool WrapSdlGpuTexture(
+	bool WrapSdlGPUTexture(
 		SDL_Renderer* renderer,
 		SDL_Texture*& texture,
 		SDL_GPUTexture* gpuTexture,
@@ -163,7 +163,7 @@ namespace render
 		return true;
 	}
 
-	SDL_GPUDevice* GetSdlRendererGpuDevice(SDL_Renderer* renderer)
+	SDL_GPUDevice* GetSdlRendererGPUDevice(SDL_Renderer* renderer)
 	{
 		if (renderer == nullptr)
 		{

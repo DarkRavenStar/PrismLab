@@ -24,7 +24,7 @@ namespace render
 		core::Vec3 m_CameraPosition;
 		f32 m_FarDistance = 1000.0f; // depth bits of the sort key quantize distance / m_FarDistance
 		PassType m_Pass = PassType::FORWARD;
-		// Level of detail of the CPU path (SelectInstanceLod): the mesh table that holds the levels (null = always the full mesh),
+		// Level of detail of the CPU path (SelectInstanceLOD): the mesh table that holds the levels (null = always the full mesh),
 		// the largest error in pixels a level may show (0 = always the full mesh; the thermal policy raises it, Thermal.h
 		// GetLODErrorScale) and the pixels one world unit covers at depth 1. RenderScene fills them from the renderer.
 		const MeshTable* m_Meshes = nullptr;
@@ -86,7 +86,7 @@ namespace render
 	{
 		return static_cast<u32>(key >> KEY_SHIFT_MESH) & ((1u << KEY_BITS_MESH) - 1u);
 	}
-	inline u32 SortKeyLod(u64 key)
+	inline u32 SortKeyLOD(u64 key)
 	{
 		return static_cast<u32>(key >> KEY_SHIFT_LOD) & ((1u << KEY_BITS_LOD) - 1u);
 	}
@@ -95,7 +95,7 @@ namespace render
 	// view.m_LodMaxErrorPixels, the same choice as SelectLevel in Shaders/Cull.hlsl (depth of the sphere's nearest point along the
 	// view axis, error relative to the bounding radius). 0 without view.m_Meshes, with a tolerance of 0, or when the sphere
 	// reaches the camera plane.
-	u32 SelectInstanceLod(const InstanceTable& table, const CullView& view, u32 row);
+	u32 SelectInstanceLOD(const InstanceTable& table, const CullView& view, u32 row);
 
 	struct DrawItem
 	{
@@ -107,7 +107,7 @@ namespace render
 	// One 32-bit word per command: op in the top byte, argument in the low 24 bits. The state commands are emitted only when
 	// the state changes from the previous draw; DRAW carries the instance count only, because the first instance is the running
 	// total of the previous draws (delta encoding). SET_MESH carries the mesh in its low KEY_BITS_MESH bits and the level of
-	// detail above them (EncodeMeshLod).
+	// detail above them (EncodeMeshLOD).
 	enum class DrawOp : u8
 	{
 		SET_PIPELINE = 1,
@@ -124,7 +124,7 @@ namespace render
 			(argument & STREAM_ARGUMENT_MASK);
 	}
 
-	inline u32 EncodeMeshLod(u32 mesh, u32 lod)
+	inline u32 EncodeMeshLOD(u32 mesh, u32 lod)
 	{
 		return (mesh & ((1u << KEY_BITS_MESH) - 1u)) | (lod << KEY_BITS_MESH);
 	}
@@ -132,7 +132,7 @@ namespace render
 	{
 		return argument & ((1u << KEY_BITS_MESH) - 1u);
 	}
-	inline u32 LodOfDrawArgument(u32 argument)
+	inline u32 LODOfDrawArgument(u32 argument)
 	{
 		return argument >> KEY_BITS_MESH;
 	}
@@ -147,7 +147,7 @@ namespace render
 		u32 m_MeshChanges = 0; // mesh or level-of-detail changes (SET_MESH words)
 	};
 
-	// Receives the decoded commands: SetPipeline(id), SetMesh(EncodeMeshLod(mesh, lod)), Draw(firstInstance, instanceCount).
+	// Receives the decoded commands: SetPipeline(id), SetMesh(EncodeMeshLOD(mesh, lod)), Draw(firstInstance, instanceCount).
 	template <typename Sink>
 	void RunDrawList(const DrawList& stream, Sink& sink)
 	{

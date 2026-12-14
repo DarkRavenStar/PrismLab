@@ -13,7 +13,7 @@
 
 #include "Jobs/JobSystem.h"
 #include "Material/Compiler.h"
-#include "Material/HlslBackend.h"
+#include "Material/HLSLBackend.h"
 #include "Material/NodeCatalog.h"
 #include "Material/ShaderService.h"
 #include "Reflect/Registry.h"
@@ -106,7 +106,7 @@ int main(int argc, char** argv)
 			double t1 = NowSeconds();
 			Optimize(ir);
 			double t2 = NowSeconds();
-			const std::string text = EmitHlsl(ir, { .m_DeclareTextures = true });
+			const std::string text = EmitHLSL(ir, { .m_DeclareTextures = true });
 			double t3 = NowSeconds();
 			lower = std::min(lower, t1 - t0);
 			optimizeSeconds = std::min(optimizeSeconds, t2 - t1);

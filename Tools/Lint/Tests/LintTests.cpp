@@ -719,10 +719,10 @@ TEST_CASE("acronyms")
 	(
 		AcronymNames
 		(
-			"extern \"C\" void LoadPng(int a);\ntemplate <class T>\nT ReadJson(const char* a);\n"
+			"extern \"C\" void LoadPNG(int a);\ntemplate <class T>\nT ReadJson(const char* a);\n"
 		) ==
 		Names{
-			{ "function", "LoadPng" },
+			{ "function", "LoadPNG" },
 			{ "function", "ReadJson" },
 		}
 	);

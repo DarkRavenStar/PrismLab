@@ -355,7 +355,7 @@ namespace render
 		return IsVulkan(device) || IsDriver(device, "vulkan");
 	}
 
-	SDL_GPUDevice* GetNativeSdlGpuDevice(const Device& device)
+	SDL_GPUDevice* GetNativeSdlGPUDevice(const Device& device)
 	{
 		return device.m_Backend == DeviceBackend::SDL_GPU ? device.m_Native : nullptr;
 	}
@@ -1018,7 +1018,7 @@ namespace render
 		}
 	}
 
-	SDL_GPUTexture* GetNativeSdlGpuTexture(const Device& device, TextureHandle handle)
+	SDL_GPUTexture* GetNativeSdlGPUTexture(const Device& device, TextureHandle handle)
 	{
 		return device.m_Backend == DeviceBackend::SDL_GPU ? GetNative(device, handle) : nullptr;
 	}
@@ -3009,19 +3009,19 @@ namespace render
 		SDL_PopGPUDebugGroup(device.m_CommandBuffer);
 	}
 
-	void BeginGpuTimer(Device& device, const char* name)
+	void BeginGPUTimer(Device& device, const char* name)
 	{
 		if (IsVulkan(device))
 		{
-			vulkan::BeginVulkanGpuTimer(device, name);
+			vulkan::BeginVulkanGPUTimer(device, name);
 		}
 	}
 
-	void EndGpuTimer(Device& device)
+	void EndGPUTimer(Device& device)
 	{
 		if (IsVulkan(device))
 		{
-			vulkan::EndVulkanGpuTimer(device);
+			vulkan::EndVulkanGPUTimer(device);
 		}
 	}
 

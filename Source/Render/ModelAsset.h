@@ -31,7 +31,7 @@ namespace render
 	};
 
 	// One simplified level of a primitive (MeshOptimize.h): its triangles index the same vertex array as the full mesh.
-	struct MeshLod
+	struct MeshLOD
 	{
 		u32 m_FirstIndex = 0; // into ModelPrimitive::m_LodIndices
 		u32 m_IndexCount = 0;
@@ -48,7 +48,7 @@ namespace render
 		// four floats per vertex (xyz, bitangent sign): from the file or MikkTSpace (Tangents.h); empty = none
 		std::vector<f32> m_Tangents = {};
 		// simplified levels, finest first (empty = the full mesh only)
-		std::vector<MeshLod> m_Lods = {};
+		std::vector<MeshLOD> m_Lods = {};
 		std::vector<u32> m_LodIndices = {}; // the indices of every level, back to back
 	};
 

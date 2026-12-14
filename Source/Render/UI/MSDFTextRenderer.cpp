@@ -1,6 +1,6 @@
-// Source/Render/UI/MsdfTextRenderer.cpp
-// GPU side of the MSDF text on the Device command API (both backends): see MsdfTextRenderer.h and Shaders/MsdfText.hlsl.
-#include "Render/UI/MsdfTextRenderer.h"
+// Source/Render/UI/MSDFTextRenderer.cpp
+// GPU side of the MSDF text on the Device command API (both backends): see MSDFTextRenderer.h and Shaders/MSDFText.hlsl.
+#include "Render/UI/MSDFTextRenderer.h"
 
 #include <cstdio>
 
@@ -18,7 +18,7 @@ namespace
 	using render::DestroyBuffer;
 	using render::Device;
 	using render::INITIAL_GLYPH_CAPACITY;
-	using render::MsdfTextRenderer;
+	using render::MSDFTextRenderer;
 	using render::ReadShaderBlobForBackend;
 	using render::ShaderHandle;
 	using render::ShaderStage;
@@ -45,7 +45,7 @@ namespace
 		if (!ReadShaderBlobForBackend
 			(
 				directory,
-				"MsdfText",
+				"MSDFText",
 				entry,
 				UsesSpirvShaders(device),
 				spirv,
@@ -70,7 +70,7 @@ namespace
 		);
 	}
 
-	bool EnsureCapacity(MsdfTextRenderer& renderer, u32 glyphCount)
+	bool EnsureCapacity(MSDFTextRenderer& renderer, u32 glyphCount)
 	{
 		if (glyphCount <= renderer.m_GlyphCapacity && !core::IsNullHandle(renderer.m_Vertices) &&
 			!core::IsNullHandle(renderer.m_Indices))
@@ -118,15 +118,15 @@ namespace
 
 namespace render
 {
-	bool CreateMsdfTextRenderer(
+	bool CreateMSDFTextRenderer(
 		Device& device,
 		const char* shaderDirectory,
 		const ui::MsdfAtlas& atlas,
 		TextureFormat targetFormat,
-		MsdfTextRenderer& renderer
+		MSDFTextRenderer& renderer
 	)
 	{
-		renderer = MsdfTextRenderer{};
+		renderer = MSDFTextRenderer{};
 		renderer.m_Device = &device;
 		renderer.m_Atlas = &atlas;
 		renderer.m_VertexShader =
@@ -139,7 +139,7 @@ namespace render
 			core::IsNullHandle(renderer.m_FragmentShader))
 		{
 			CORE_LOG_ERROR("render: MSDF text shaders not found in '%s'", shaderDirectory);
-			DestroyMsdfTextRenderer(renderer);
+			DestroyMSDFTextRenderer(renderer);
 
 			return false;
 		}
@@ -189,7 +189,7 @@ namespace render
 		if (core::IsNullHandle(renderer.m_Pipeline) ||
 			core::IsNullHandle(renderer.m_AtlasTexture) || !BeginFrame(device))
 		{
-			DestroyMsdfTextRenderer(renderer);
+			DestroyMSDFTextRenderer(renderer);
 
 			return false;
 		}
@@ -207,7 +207,7 @@ namespace render
 		return EndFrame(device, {}, nullptr);
 	}
 
-	void DestroyMsdfTextRenderer(MsdfTextRenderer& renderer)
+	void DestroyMSDFTextRenderer(MSDFTextRenderer& renderer)
 	{
 		if (renderer.m_Device != nullptr)
 		{
@@ -220,11 +220,11 @@ namespace render
 			DestroyShader(device, renderer.m_FragmentShader);
 		}
 
-		renderer = MsdfTextRenderer{};
+		renderer = MSDFTextRenderer{};
 	}
 
-	bool DrawMsdfText(
-		MsdfTextRenderer& renderer,
+	bool DrawMSDFText(
+		MSDFTextRenderer& renderer,
 		TextureHandle target,
 		const f32 clearColor[4],
 		const std::vector<ui::TextVertex>& vertices,

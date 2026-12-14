@@ -42,7 +42,7 @@ namespace material
 	{
 		bool m_IsOk = false;
 		IR m_IR; // optimised
-		std::string m_Hlsl; // EmitHlsl(m_IR), empty when not ok
+		std::string m_Hlsl; // EmitHLSL(m_IR), empty when not ok
 		std::vector<Diagnostic> m_Diagnostics;
 	};
 

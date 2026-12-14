@@ -442,7 +442,7 @@ namespace
 	}
 
 	// Split-sum environment BRDF for one (NdotV, roughness): the scale and bias applied to F0.
-	void IntegrateBrdf(f32 normalDotView, f32 roughness, u32 sampleCount, f32& scale, f32& bias)
+	void IntegrateBRDF(f32 normalDotView, f32 roughness, u32 sampleCount, f32& scale, f32& bias)
 	{
 		const core::Vec3 view =
 		{ .x = std::sqrt(1.0f - normalDotView * normalDotView),
@@ -929,7 +929,7 @@ namespace render
 		u32 height = 0;
 
 		if (platform::ReadWholeFile(path, bytes) != platform::PlatformStatus::OK ||
-			!(DecodeHdrImage
+			!(DecodeHDRImage
 			  (
 				  bytes.data(),
 				  bytes.size(),
@@ -938,7 +938,7 @@ namespace render
 				  rgb,
 				  core::HeapAllocator()
 			  ) ||
-			  DecodeExrImage(bytes.data(), bytes.size(), width, height, rgb)))
+			  DecodeEXRImage(bytes.data(), bytes.size(), width, height, rgb)))
 		{
 			CORE_LOG_ERROR
 			(
@@ -1104,7 +1104,7 @@ namespace render
 
 					f32 scale = 0.0f;
 					f32 bias = 0.0f;
-					IntegrateBrdf(normalDotView, roughness, desc.m_BrdfLutSampleCount, scale, bias);
+					IntegrateBRDF(normalDotView, roughness, desc.m_BrdfLutSampleCount, scale, bias);
 					out.m_BrdfLut[(static_cast<size_t>(row) * desc.m_LutSize + column) * 2 + 0] =
 						scale;
 					out.m_BrdfLut[(static_cast<size_t>(row) * desc.m_LutSize + column) * 2 + 1] =

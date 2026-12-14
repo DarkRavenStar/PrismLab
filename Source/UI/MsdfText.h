@@ -7,7 +7,7 @@
 // distance into coverage with a smooth step that is exactly one screen pixel wide, so edges stay sharp at 0.25x and at 8x
 // with the same atlas. Corners stay sharp because the three channels see different parts of the outline.
 //
-// Host-free: no Dear ImGui and no GPU here. The GPU shader is Source/Render/Shaders/MsdfText.hlsl; ShadeMsdfPixel below is the
+// Host-free: no Dear ImGui and no GPU here. The GPU shader is Source/Render/Shaders/MSDFText.hlsl; ShadeMsdfPixel below is the
 // same math in C++ (the tests compare the two). The Dear ImGui adapter is UI/MSDFCanvasText.h.
 //
 // Usage:
@@ -224,7 +224,7 @@ namespace ui
 	u32 DecodeUtf8(const char*& text);
 
 	// ------------------------------------------------------------------------------------------------ shader math
-	// The fragment shader's inputs that depend on the atlas and the style, laid out as the constant buffer of MsdfText.hlsl
+	// The fragment shader's inputs that depend on the atlas and the style, laid out as the constant buffer of MSDFText.hlsl
 	// (every row is 16 bytes). BuildTextUniforms fills it; the shader and ShadeMsdfPixel read the same numbers.
 	struct TextUniforms
 	{

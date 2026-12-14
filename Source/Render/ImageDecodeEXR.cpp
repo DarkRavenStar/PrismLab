@@ -1,4 +1,4 @@
-// Source/Render/ImageDecodeExr.cpp
+// Source/Render/ImageDecodeEXR.cpp
 // OpenEXR decoding on tinyexr (vendored, see ThirdParty/tinyexr/README.md); the one place that compiles it.
 #include <algorithm>
 #include <cstdio>
@@ -19,7 +19,7 @@ namespace
 {
 	// The value of the header's `compression` attribute (OpenEXR's numbering, 0 NONE to 9 DWAB), -1 when it is not found. The
 	// attribute is "compression", 0, "compression", 0, an int size of 1, one byte; tinyexr itself only says "Unknown compression type".
-	i32 FindExrCompression(const u8* data, u64 size)
+	i32 FindEXRCompression(const u8* data, u64 size)
 	{
 		constexpr char NEEDLE[] = "compression\0compression\0";
 		constexpr size_t NEEDLE_LENGTH = sizeof NEEDLE - 1;
@@ -40,7 +40,7 @@ namespace
 		return -1;
 	}
 
-	const char* ExrCompressionName(i32 compression)
+	const char* EXRCompressionName(i32 compression)
 	{
 		constexpr const char* NAMES[] =
 		{ "NONE",  "RLE", "ZIPS", "ZIP",  "PIZ",
@@ -54,7 +54,7 @@ namespace
 
 namespace render
 {
-	bool IsExrWithinPixelLimit(const u8* data, u64 size)
+	bool IsEXRWithinPixelLimit(const u8* data, u64 size)
 	{
 		EXRVersion version;
 
@@ -79,7 +79,7 @@ namespace render
 		{
 			CORE_LOG_ERROR("render: EXR header not read: %s", error);
 			FreeEXRErrorMessage(error);
-			const i32 compression = FindExrCompression(data, size);
+			const i32 compression = FindEXRCompression(data, size);
 
 			if (compression > TINYEXR_COMPRESSIONTYPE_PIZ)
 			{
@@ -87,7 +87,7 @@ namespace render
 				(
 					"render: the file is %s compressed; the vendored tinyexr reads NONE, RLE, ZIPS, ZIP and PIZ "
 					"(Source/Render/Environments/convert_exr.py re-saves a file losslessly)",
-					ExrCompressionName(compression)
+					EXRCompressionName(compression)
 				);
 			}
 		}
@@ -99,7 +99,7 @@ namespace render
 			height <= PIXEL_LIMIT && width * height <= PIXEL_LIMIT;
 	}
 
-	bool DecodeExrImage(const u8* data, u64 size, u32& width, u32& height, std::vector<f32>& rgb)
+	bool DecodeEXRImage(const u8* data, u64 size, u32& width, u32& height, std::vector<f32>& rgb)
 	{
 		float* rgba = nullptr;
 		int w = 0;
@@ -107,7 +107,7 @@ namespace render
 		const char* error = nullptr;
 
 		// tinyexr limits each side only and allocates from the header's size.
-		if (!IsExrWithinPixelLimit(data, size))
+		if (!IsEXRWithinPixelLimit(data, size))
 		{
 			CORE_LOG_ERROR
 			(

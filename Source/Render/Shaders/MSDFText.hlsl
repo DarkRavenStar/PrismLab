@@ -1,4 +1,4 @@
-// Source/Render/Shaders/MsdfText.hlsl
+// Source/Render/Shaders/MSDFText.hlsl
 // Text from a multi-channel signed distance field atlas (Source/UI/MsdfText.h). One textured quad per glyph.
 // The edge is a smooth step exactly one screen pixel wide (screenPxRange from fwidth of the uv), so glyphs stay sharp at any zoom
 // with the same atlas; the median of the three channels keeps corners sharp. Weight, outline and shadow are offsets of the same

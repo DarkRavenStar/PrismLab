@@ -1,6 +1,6 @@
 // Source/Render/Shaders/ForwardEnvironment.hlsl
 // The forward renderer with an environment attached (Renderer.h SetRendererEnvironment): the instances of Forward.hlsl lit by
-// image based lighting only (PbrLighting.hlsli), and the environment drawn behind them. Both write display values (exposure,
+// image based lighting only (PBRLighting.hlsli), and the environment drawn behind them. Both write display values (exposure,
 // filmic curve, sRGB) straight into the RGBA8 target. The surface pixel shader pairs with VSMain of Forward.hlsl.
 // Resource slots (SDL GPU convention): specular cube t0 and BRDF table t1 in space2, materials t2/space2, fragment
 // constants b0/space3, sky vertex constants b0/space1.
@@ -12,10 +12,10 @@
 #define PRISMLAB_PBR_IBL_ONLY
 #include "ForwardInterface.hlsli"
 #include "GpuStructs.generated.hlsli"
-#include "PbrLighting.hlsli"
+#include "PBRLighting.hlsli"
 #include "ToneMapping.hlsli"
 
-[[vk::binding(2, 2)]] StructuredBuffer<MaterialGpu> g_Materials : register(t2, space2);
+[[vk::binding(2, 2)]] StructuredBuffer<MaterialGPU> g_Materials : register(t2, space2);
 
 static const float DIELECTRIC_F0 = 0.04;
 static const float MIN_ROUGHNESS = 0.04;
@@ -44,7 +44,7 @@ float4 ToDisplay(float3 radiance)
 float4 PSEnvironment(VertexOutput input)
 	: SV_Target0
 {
-	const MaterialGpu material = g_Materials[input.material];
+	const MaterialGPU material = g_Materials[input.material];
 	const float3 normal = normalize(input.worldNormal);
 	const float3 view = normalize(g_Frame.cameraPosition.xyz - input.worldPosition);
 	const float roughness =

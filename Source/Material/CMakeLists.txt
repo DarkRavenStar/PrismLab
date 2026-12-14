@@ -1,7 +1,7 @@
 # Source/Material/CMakeLists.txt
 # prismlab_material: node catalogue (Nodes/*.meta through metagen), graph -> IR lowering, optimiser, CPU interpreter,
 # HLSL backend, DXC shader service with cache. Tests and the compile benchmark are host-only (they need metagen).
-add_library(prismlab_material STATIC NodeCatalog.cpp CompileSystem.cpp IR.cpp Compiler.cpp HlslBackend.cpp ShaderService.cpp ShaderCache.cpp DxcInProcess.cpp GlslangCompiler.cpp
+add_library(prismlab_material STATIC NodeCatalog.cpp CompileSystem.cpp IR.cpp Compiler.cpp HLSLBackend.cpp ShaderService.cpp ShaderCache.cpp DxcInProcess.cpp GlslangCompiler.cpp
     MaterialXDocument.cpp MaterialXMapping.cpp MaterialXExport.cpp MaterialXImport.cpp MaterialXBatch.cpp)
 add_library(prismlab::material ALIAS prismlab_material)
 target_include_directories(prismlab_material PUBLIC ..)

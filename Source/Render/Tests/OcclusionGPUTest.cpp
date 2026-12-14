@@ -1,4 +1,4 @@
-// Source/Render/Tests/OcclusionGpuTest.cpp
+// Source/Render/Tests/OcclusionGPUTest.cpp
 // Hi-Z occlusion culling on the GPU is conservative: it never culls an instance the picture shows.
 // A wall of cubes hides a field of spheres that reaches far past the wall's edges; the camera turns frame by frame, so hidden
 // spheres come into view (disocclusion) while the visibility history is stale. Two renderers draw the same frames, one with
@@ -20,12 +20,12 @@
 #include <cstring>
 #include <vector>
 
-#include "GpuTestSupport.h"
+#include "GPUTestSupport.h"
 
 #include "Jobs/JobSystem.h"
 #include "Render/Cull.h"
 #include "Render/Device.h"
-#include "Render/GpuCuller.h"
+#include "Render/GPUCuller.h"
 #include "Render/Mesh.h"
 #include "Render/Occlusion.h"
 #include "Render/RenderSystems.h"
@@ -36,7 +36,7 @@ using namespace render;
 
 namespace
 {
-	// CTest SKIP_RETURN_CODE (GpuTestSupport.h)
+	// CTest SKIP_RETURN_CODE (GPUTestSupport.h)
 	constexpr int EXIT_SKIPPED = render::gputest::EXIT_SKIPPED;
 	constexpr u32 TEST_WORKER_COUNT = 2; // workers of the test's own job system
 	constexpr u32 IMAGE_SIZE = 192;
@@ -114,7 +114,7 @@ namespace
 	}
 
 	// True when every level the compute kernel builds for a depth buffer of this size equals BuildHizPyramid's.
-	bool IsGpuPyramidEqualToCpu(Device& device, GpuCuller& culler, const DepthSize& size)
+	bool IsGPUPyramidEqualToCPU(Device& device, GPUCuller& culler, const DepthSize& size)
 	{
 		const std::vector<f32> depth = MakeDepthPattern(size.m_Width, size.m_Height);
 		HizPyramid reference;
@@ -212,11 +212,11 @@ namespace
 		return isOk;
 	}
 
-	void CheckGpuPyramids(Device& device, const char* shaderDirectory)
+	void CheckGPUPyramids(Device& device, const char* shaderDirectory)
 	{
-		GpuCuller culler;
+		GPUCuller culler;
 
-		if (!CreateGpuCuller(culler, device, shaderDirectory))
+		if (!CreateGPUCuller(culler, device, shaderDirectory))
 		{
 			Check(false, "culler for the pyramid comparison created");
 
@@ -227,11 +227,11 @@ namespace
 
 		for (const DepthSize& size : PYRAMID_TEST_SIZES)
 		{
-			areAllEqual &= IsGpuPyramidEqualToCpu(device, culler, size);
+			areAllEqual &= IsGPUPyramidEqualToCPU(device, culler, size);
 		}
 
 		Check(areAllEqual, "every GPU pyramid level equals the CPU's, at odd and even depth sizes");
-		DestroyGpuCuller(culler);
+		DestroyGPUCuller(culler);
 	}
 
 	struct OcclusionScene
@@ -387,7 +387,7 @@ namespace
 
 		if (!LoadShaderBlobs(shaderDirectory, UsesSpirvShaders(device), blobs) ||
 			!CreateRenderer(renderer, device, IMAGE_SIZE, IMAGE_SIZE, blobs, context) ||
-			!EnableGpuCulling(renderer, shaderDirectory))
+			!EnableGPUCulling(renderer, shaderDirectory))
 		{
 			return false;
 		}
@@ -492,7 +492,7 @@ int main(int argc, char** argv)
 	);
 
 	std::printf("Hi-Z occlusion on %s\n", GetBackendName(device));
-	CheckGpuPyramids(device, shaderDirectory);
+	CheckGPUPyramids(device, shaderDirectory);
 	OcclusionScene scene;
 	BuildScene(scene);
 

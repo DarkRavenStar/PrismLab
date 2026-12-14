@@ -12,7 +12,7 @@
 #include "SDL3/SDL_gpu.h"
 
 #include "Core/Log.h"
-#include "Material/HlslBackend.h"
+#include "Material/HLSLBackend.h"
 #include "Profile/Profile.h"
 
 namespace
@@ -29,7 +29,7 @@ namespace
 	// the lit pass and the dump pass live in one text; DXC compiles one entry point at a time and drops what it does not use.
 	const char* const MATERIAL_WRAPPER_HLSL = R"(
 // ---------------------------------------------------------------- renderer wrapper (Source/Render/MaterialProgram.cpp)
-struct InstanceGpu
+struct InstanceGPU
 {
     float4 row0;
     float4 row1;
@@ -47,7 +47,7 @@ struct FrameConstants
     float4 ambientColor;
 };
 
-[[vk::binding(0, 0)]] StructuredBuffer<InstanceGpu> g_Instances : register(t0, space0);
+[[vk::binding(0, 0)]] StructuredBuffer<InstanceGPU> g_Instances : register(t0, space0);
 // A cbuffer around the struct preserves its matrix layout in both DXC and glslang.
 [[vk::binding(0, 1)]] cbuffer FrameBlock : register(b0, space1) { FrameConstants g_Frame; };
 [[vk::binding(1, 3)]] cbuffer FragmentBlock : register(b1, space3) { FrameConstants g_FrameFragment; };
@@ -70,7 +70,7 @@ struct LitVaryings
 
 LitVaryings VSLit(LitVertexInput input)
 {
-    const InstanceGpu instance = g_Instances[input.instanceRow];
+    const InstanceGPU instance = g_Instances[input.instanceRow];
     const float4 local = float4(input.position, 1.0);
     const float3 world = float3(dot(instance.row0, local), dot(instance.row1, local), dot(instance.row2, local));
     const float3 normal = float3(dot(instance.row0.xyz, input.normal), dot(instance.row1.xyz, input.normal), dot(instance.row2.xyz, input.normal));
@@ -315,15 +315,15 @@ namespace render
 		return TargetFor(device);
 	}
 
-	std::string WrapMaterialHlsl(const std::string& materialHlsl)
+	std::string WrapMaterialHLSL(const std::string& materialHlsl)
 	{
 		return std::string(TEXTURE_DECLARATIONS_HLSL) + materialHlsl + MATERIAL_WRAPPER_HLSL;
 	}
 
-	std::string BuildMaterialHlsl(const material::IR& ir)
+	std::string BuildMaterialHLSL(const material::IR& ir)
 	{
 		return std::string(TEXTURE_DECLARATIONS_HLSL) +
-			material::EmitHlsl(ir, { .m_HasSwatchEntry = false }) + MATERIAL_WRAPPER_HLSL;
+			material::EmitHLSL(ir, { .m_HasSwatchEntry = false }) + MATERIAL_WRAPPER_HLSL;
 	}
 
 	void SubmitMaterial(
@@ -349,13 +349,13 @@ namespace render
 			return;
 		}
 
-		SubmitMaterialHlsl
+		SubmitMaterialHLSL
 		(
 			program,
 			device,
 			service,
 			key,
-			material::EmitHlsl(ir, { .m_HasSwatchEntry = false }),
+			material::EmitHLSL(ir, { .m_HasSwatchEntry = false }),
 			ir.m_Parameters,
 			core::AsSpan(parameterPlaces),
 			withDump,
@@ -363,7 +363,7 @@ namespace render
 		);
 	}
 
-	void SubmitMaterialHlsl(
+	void SubmitMaterialHLSL(
 		MaterialProgram& program,
 		Device& device,
 		material::ShaderService& service,
@@ -413,7 +413,7 @@ namespace render
 			}
 		}
 
-		const std::string hlsl = WrapMaterialHlsl(materialHlsl);
+		const std::string hlsl = WrapMaterialHLSL(materialHlsl);
 		SubmitMaterialCompile
 		(
 			program.m_Compile,
@@ -611,7 +611,7 @@ namespace render
 				slots[i] = SlotValue(params, i);
 			}
 
-			SubmitMaterialHlsl(program, device, service, key, hlsl, slots, parameterPlaces, false);
+			SubmitMaterialHLSL(program, device, service, key, hlsl, slots, parameterPlaces, false);
 			feed.m_Version = version;
 		}
 		else

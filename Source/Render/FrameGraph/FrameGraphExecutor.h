@@ -36,11 +36,11 @@ namespace render
 		// aliasing tier: PlanAliasing's output, reused each frame
 		FrameGraphAliasingPlan m_AliasingPlan;
 		FrameGraphAliasingScratch m_AliasingScratch; // and its working arrays
-		std::vector<u32> m_ReleasedSlots; // TrimGpuPool: the pool slots TrimPool released
+		std::vector<u32> m_ReleasedSlots; // TrimGPUPool: the pool slots TrimPool released
 	};
 
 	// The GPU textures of the pool slots, parallel to FrameGraphPool::m_Slots.
-	struct FrameGraphGpuPool
+	struct FrameGraphGPUPool
 	{
 		std::vector<TextureHandle> m_Textures;
 		std::vector<FrameGraphTextureDesc> m_Descs; // what each texture was created for
@@ -89,7 +89,7 @@ namespace render
 	(
 		const FrameGraph& graph,
 		FrameGraphPool& pool,
-		FrameGraphGpuPool& gpuPool,
+		FrameGraphGPUPool& gpuPool,
 		Device& device,
 		const RenderContext& context
 	);
@@ -105,7 +105,7 @@ namespace render
 	);
 
 	// TrimPool, then destroys the GPU textures of the released slots.
-	void TrimGpuPool(FrameGraphPool& pool, FrameGraphGpuPool& gpuPool, Device& device);
+	void TrimGPUPool(FrameGraphPool& pool, FrameGraphGPUPool& gpuPool, Device& device);
 
-	void DestroyGpuPool(FrameGraphGpuPool& gpuPool, Device& device);
+	void DestroyGPUPool(FrameGraphGPUPool& gpuPool, Device& device);
 } // namespace render

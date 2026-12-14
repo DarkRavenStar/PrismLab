@@ -466,7 +466,7 @@ namespace render
 	};
 
 	// What the executor hands to a pass's execute callback.
-	struct FrameGraphGpuPool;
+	struct FrameGraphGPUPool;
 
 	struct FrameGraphPassContext
 	{
@@ -474,7 +474,7 @@ namespace render
 		u32 m_PassIndex = 0;
 		// Resolves transient textures: ResolveGraphTexture (FrameGraphExecutor.h). Passes record through the Device command API
 		// (the executor has begun the render pass of a render pass; compute and transfer passes begin their own work).
-		const FrameGraphGpuPool* m_GpuPool = nullptr;
+		const FrameGraphGPUPool* m_GpuPool = nullptr;
 	};
 
 	// ------------------------------------------------------------------------------------------------ declaring

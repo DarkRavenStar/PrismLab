@@ -1,6 +1,6 @@
 // Source/Render/ModelViewer.h
 // PBR model viewer: a ModelAsset (glTF or built in) drawn with metallic-roughness PBR and image based lighting
-// (Shaders/Pbr.hlsl), an orbit camera and a switchable environment, offscreen like every other renderer entry point.
+// (Shaders/PBR.hlsl), an orbit camera and a switchable environment, offscreen like every other renderer entry point.
 // One frame graph pass draws the environment as the background and then every opaque and alpha-masked instance; a second
 // pass (merged into the same render pass) draws the alpha-blended instances back to front without writing depth.
 //
@@ -28,7 +28,7 @@
 #include "MaterialProgram.h"
 #include "MeshOptimize.h"
 #include "ModelAsset.h"
-#include "PbrConstants.h"
+#include "PBRConstants.h"
 #include "Renderer.h" // DefaultShaderDirectory: the folder of the compiled shaders next to the executable
 #include "TextureCache.h"
 #include "TextureCompression.h"
@@ -43,7 +43,7 @@ namespace render
 {
 	// graph material and background: base colour, metal-rough, normal, occlusion, emissive, specular cube, BRDF table, shadow map
 	inline constexpr u32 VIEWER_TEXTURE_SLOT_COUNT = 8;
-	// The model pixel shader (Pbr.hlsl) has PBR_MODEL_SAMPLER_COUNT (PbrConstants.h): the same first eight plus the extension textures.
+	// The model pixel shader (PBR.hlsl) has PBR_MODEL_SAMPLER_COUNT (PBRConstants.h): the same first eight plus the extension textures.
 	inline constexpr u32 SAMPLER_SLOT_SHADOW = 7;
 
 	// The colour format the forward passes draw into: linear HDR light, kept above 1 for bloom and exposure. The post pass
@@ -65,7 +65,7 @@ namespace render
 	};
 
 	// One simplified level of a primitive in the viewer's index buffer (MeshOptimize.h builds them at import).
-	struct ViewerLodRange
+	struct ViewerLODRange
 	{
 		u32 m_FirstIndex = 0; // into the shared index buffer
 		u32 m_IndexCount = 0;
@@ -114,7 +114,7 @@ namespace render
 		GraphicsPipelineHandle m_ModelPipelineMirrored;
 		GraphicsPipelineHandle m_BlendPipelineMirrored;
 		GraphicsPipelineHandle m_BackgroundPipeline;
-		// Transmissive materials (KHR_materials_transmission, Shaders/Pbr.hlsl PSModelTransmission): drawn after the opaque pass with
+		// Transmissive materials (KHR_materials_transmission, Shaders/PBR.hlsl PSModelTransmission): drawn after the opaque pass with
 		// the opaque scene as a blurred, atlas-packed texture to refract (SceneColorAtlas.h). No blending: the surface adds the scene
 		// it shows through itself. Same single-sided / mirrored / double-sided trio as the other model pipelines.
 		ShaderHandle m_TransmissionFragment;
@@ -144,7 +144,7 @@ namespace render
 		std::vector<LightHandle> m_ModelLights;
 		ShadowSettings m_Shadow;
 		TextureHandle m_ShadowMap; // D16 depth target, sampled by the forward pass
-		// compares with the shadow map's depths (PbrLighting.hlsli, ShadowVisibility)
+		// compares with the shadow map's depths (PBRLighting.hlsli, ShadowVisibility)
 		SamplerHandle m_ShadowSampler;
 		ShaderHandle m_ShadowVertexShader;
 		ShaderHandle m_ShadowFragmentShader;
@@ -156,7 +156,7 @@ namespace render
 		TextureHandle m_ColorTarget;
 		FrameGraph m_FrameGraph;
 		FrameGraphPool m_FrameGraphPool;
-		FrameGraphGpuPool m_FrameGraphGpuPool;
+		FrameGraphGPUPool m_FrameGraphGpuPool;
 		// Model.
 		BufferHandle m_Vertices; // PackedVertex (PackedVertex.h), the primitives back to back
 		BufferHandle m_Indices;
@@ -173,12 +173,12 @@ namespace render
 		IndexType m_IndexType = IndexType::UINT32;
 		// one per ModelAsset sampler, then the default; owned, destroyed with the model
 		std::vector<SamplerHandle> m_Samplers;
-		std::vector<ViewerLodRange> m_LodRanges; // the levels of every primitive, back to back
-		// m_Error of each range, in the same order (SelectLodByErrors)
+		std::vector<ViewerLODRange> m_LodRanges; // the levels of every primitive, back to back
+		// m_Error of each range, in the same order (SelectLODByErrors)
 		std::vector<f32> m_LodErrors;
 		// pick a level per draw by its screen-space error; false always draws the full mesh
 		bool m_UsesLods = true;
-		// the largest screen-space error in pixels a level may show (SelectLodByErrors); the editor scales it with the thermal
+		// the largest screen-space error in pixels a level may show (SelectLODByErrors); the editor scales it with the thermal
 		// policy (Thermal.h GetLODErrorScale)
 		f32 m_LodMaxErrorPixels = LOD_MAX_ERROR_PIXELS;
 		std::vector<ViewerDraw> m_Draws;
@@ -271,10 +271,10 @@ namespace render
 	bool ViewerSetEnvironment(ModelViewer& viewer, const BakedIBL& ibl);
 
 	// ---- material graph: replaces the model's own materials with a compiled graph (Source/Material), lit by the environment.
-	// `materialHlsl` is material::EmitHlsl text (swatch entry or not), `params` one value per slot, `parameterPlaces` where
+	// `materialHlsl` is material::EmitHLSL text (swatch entry or not), `params` one value per slot, `parameterPlaces` where
 	// the text reads each (material::PlaceParameters). The compile runs on the
 	// service's threads; the previous pipeline (or the model's own materials) keeps drawing until the new one is ready. Needs the
-	// shader directory of CreateModelViewer to contain PbrLighting.hlsli (compile_shaders.py copies it there).
+	// shader directory of CreateModelViewer to contain PBRLighting.hlsli (compile_shaders.py copies it there).
 	void ViewerSetGraphMaterial
 	(
 		ModelViewer& viewer,

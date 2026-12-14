@@ -27,7 +27,7 @@ TEST_CASE("LodValidationAndIntegerPacking")
 	MeshTable meshes = CreateMeshTable(4);
 	const MeshGeometry cube = MakeMesh(MeshShape::CUBE);
 	const u32 indices[] = { 0, 1, 2 };
-	const std::vector<MeshLodSource> lods =
+	const std::vector<MeshLODSource> lods =
 	{
 		{
 			.m_Indices = indices,
@@ -63,8 +63,8 @@ TEST_CASE("LodValidationAndIntegerPacking")
 	REQUIRE(record->m_LodCount == 2);
 	record->m_Lods[0].m_FirstIndex = 16777217u;
 	record->m_Lods[1].m_FirstIndex = 16777219u;
-	std::vector<MeshRecordGpu> packed;
-	PackMeshRecordsGpu(meshes, packed);
+	std::vector<MeshRecordGPU> packed;
+	PackMeshRecordsGPU(meshes, packed);
 	REQUIRE(mesh.m_Index < packed.size());
 	CHECK(packed[mesh.m_Index].m_Lod1FirstIndex == 16777217u);
 	CHECK(packed[mesh.m_Index].m_Lod2FirstIndex == 16777219u);
@@ -94,8 +94,8 @@ TEST_CASE("RemovingHighMeshSlotWithHiddenRows")
 	REQUIRE(row != INVALID_ROW);
 	REQUIRE(RemoveMesh(meshes, high));
 	HideInstancesOfRemovedMeshes(instances, meshes);
-	std::vector<MeshRecordGpu> packed;
-	PackMeshRecordsGpu(meshes, packed);
+	std::vector<MeshRecordGPU> packed;
+	PackMeshRecordsGPU(meshes, packed);
 	CHECK(packed.size() == high.m_Index);
 	CHECK(instances.m_PassMask[row] == 0);
 	HideInstancesOfRemovedMeshes(instances, meshes);
@@ -623,7 +623,7 @@ TEST_CASE("RowsOfARemovedMeshAreNotDrawn")
 	std::vector<RowRange> dirtyRanges;
 	CollectDirtyRanges(instances.m_DirtyRows, reader, InstanceRowCount(instances), dirtyRanges);
 	CHECK_FALSE(dirtyRanges.empty());
-	CullRecordGpu records[2] = {};
+	CullRecordGPU records[2] = {};
 	PackCullRecords(instances, { .m_First = 0, .m_Count = 2 }, records);
 	CHECK(records[stale].m_PassMask == 0);
 	CHECK(records[live].m_PassMask == PassBit(PassType::FORWARD));
@@ -868,7 +868,7 @@ TEST_CASE("ThermalPressureCoarsensTheCpuLevelOfDetail")
 	constexpr f32 TARGET_HEIGHT_PIXELS = 1000.0f;
 	MeshTable meshes = CreateMeshTable(4);
 	const u32 indices[] = { 0, 1, 2, 0, 2, 3 };
-	const std::vector<MeshLodSource> lods =
+	const std::vector<MeshLODSource> lods =
 	{
 		{
 			.m_Indices = indices,
@@ -919,7 +919,7 @@ TEST_CASE("ThermalPressureCoarsensTheCpuLevelOfDetail")
 		triangles = CountStreamTriangles(stream, meshes);
 		REQUIRE(scratch.m_Items.size() == 1);
 
-		return SortKeyLod(scratch.m_Items[0].m_Key);
+		return SortKeyLOD(scratch.m_Items[0].m_Key);
 	};
 
 	platform::ThermalState cool;
@@ -938,11 +938,11 @@ TEST_CASE("ThermalPressureCoarsensTheCpuLevelOfDetail")
 	CHECK(severeTriangles == 1);
 	CHECK(emergencyTriangles == 1);
 
-	// The model viewer's choice (SelectLodByErrors) follows the same factor: relative errors of a unit-radius mesh at distance 10.
+	// The model viewer's choice (SelectLODByErrors) follows the same factor: relative errors of a unit-radius mesh at distance 10.
 	const f32 relativeErrors[] = { 0.012f, 0.03f, 0.06f };
 	const auto viewerLevel = [&](const platform::ThermalState& thermal)
 	{
-		return SelectLodByErrors
+		return SelectLODByErrors
 		(
 			relativeErrors,
 			3,
@@ -958,9 +958,9 @@ TEST_CASE("ThermalPressureCoarsensTheCpuLevelOfDetail")
 	CHECK(viewerLevel(emergency) == 3);
 	// Without the mesh table or with a zero tolerance the CPU path keeps the full mesh, as before.
 	CullView fullView = MakeTestView();
-	CHECK(SelectInstanceLod(instances, fullView, row) == 0);
+	CHECK(SelectInstanceLOD(instances, fullView, row) == 0);
 	fullView.m_Meshes = &meshes;
-	CHECK(SelectInstanceLod(instances, fullView, row) == 0);
+	CHECK(SelectInstanceLOD(instances, fullView, row) == 0);
 	DestroyMaterialTable(materials);
 	DestroyMeshTable(meshes);
 }
@@ -1058,8 +1058,8 @@ TEST_CASE("StressSceneCanSplitShapesAcrossMeshSlots")
 		1.0f
 	);
 
-	std::vector<MeshRecordGpu> packedMeshes;
-	PackMeshRecordsGpu(scene.m_Meshes, packedMeshes);
+	std::vector<MeshRecordGPU> packedMeshes;
+	PackMeshRecordsGPU(scene.m_Meshes, packedMeshes);
 	REQUIRE(packedMeshes.size() == MESH_COUNT);
 
 	for (u32 row = 0; row < INSTANCE_COUNT; ++row)
@@ -1399,9 +1399,9 @@ TEST_CASE("PackedInstanceRecordKeepsTranslationMaterialAndLinearPart")
 	);
 
 	const u32 rowCount = InstanceRowCount(scene.m_Instances);
-	std::vector<InstancePackedGpu> packed(rowCount);
-	PackInstancesPackedGpu(scene.m_Instances, { .m_First = 0, .m_Count = rowCount }, packed.data());
-	// Where each linear element sits: word, and 0 for the low half or 16 for the high half (RenderTables.h InstancePackedGpu).
+	std::vector<InstancePackedGPU> packed(rowCount);
+	PackInstancesPackedGPU(scene.m_Instances, { .m_First = 0, .m_Count = rowCount }, packed.data());
+	// Where each linear element sits: word, and 0 for the low half or 16 for the high half (RenderTables.h InstancePackedGPU).
 	constexpr u32 LINEAR_INDEX[9] = { 0, 1, 2, 4, 5, 6, 8, 9, 10 };
 	bool isTranslationExact = true;
 	bool isMaterialKept = true;
@@ -1410,7 +1410,7 @@ TEST_CASE("PackedInstanceRecordKeepsTranslationMaterialAndLinearPart")
 	for (u32 row = 0; row < rowCount; ++row)
 	{
 		const f32* m = scene.m_Instances.m_WorldFromLocal[row].m_Values;
-		const InstancePackedGpu& record = packed[row];
+		const InstancePackedGPU& record = packed[row];
 		isTranslationExact = isTranslationExact && record.m_Translation[0] == m[3] &&
 			record.m_Translation[1] == m[7] && record.m_Translation[2] == m[11];
 		isMaterialKept = isMaterialKept &&

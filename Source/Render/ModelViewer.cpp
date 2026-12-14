@@ -69,7 +69,7 @@ namespace
 	using render::PBR_SLOT_SPECULAR;
 	using render::PBR_TEXTURE_SLOT_COUNT;
 	using render::PBR_TRANSMISSION_SAMPLER_COUNT;
-	using render::PbrRegisterOfSlot;
+	using render::PBRRegisterOfSlot;
 	using render::PreparedModelImage;
 	using render::PrepareModelImage;
 	using render::PushFragmentUniforms;
@@ -87,7 +87,7 @@ namespace
 	using render::SceneColorAtlasWidth;
 	using render::SceneColorLevelCount;
 	using render::SceneColorLevelExtent;
-	using render::SelectLodByErrors;
+	using render::SelectLODByErrors;
 	using render::ShaderHandle;
 	using render::ShaderLights;
 	using render::ShaderStage;
@@ -109,7 +109,7 @@ namespace
 	using render::ViewerDrawLists;
 	using render::ViewerFrameCost;
 	using render::ViewerIndexRange;
-	using render::ViewerLodRange;
+	using render::ViewerLODRange;
 	using render::ViewerMaterial;
 	using render::ViewerPipelineVariant;
 	using render::WriteDepthAttachment;
@@ -142,11 +142,11 @@ namespace
 	constexpr u32 VERTEX_UNIFORM_SLOT_VIEW = 0;
 	// view constants; the instance transforms are in the instance buffer
 	constexpr u32 VERTEX_UNIFORM_COUNT_MODEL = 1;
-	constexpr u32 VERTEX_STORAGE_SLOT_INSTANCES = 0; // g_Instances of Shaders/Pbr.hlsl
+	constexpr u32 VERTEX_STORAGE_SLOT_INSTANCES = 0; // g_Instances of Shaders/PBR.hlsl
 	constexpr u32 VERTEX_STORAGE_COUNT_MODEL = 1;
 	// the per-instance stream of rows of the instance buffer
 	constexpr u32 VERTEX_SLOT_INSTANCE_INDEX = 1;
-	// VertexInput.instanceIndex (TEXCOORD5) of Shaders/Pbr.hlsl
+	// VertexInput.instanceIndex (TEXCOORD5) of Shaders/PBR.hlsl
 	constexpr u32 VERTEX_LOCATION_INSTANCE_INDEX = 5;
 	constexpr u32 INSTANCE_INDEX_STRIDE = sizeof(u32);
 	// Instance indices of one frame at most: every draw once as a shadow caster and once in the opaque or blended pass.
@@ -160,7 +160,7 @@ namespace
 	constexpr u32 SAMPLER_SLOT_SPECULAR = 5;
 	constexpr u32 SAMPLER_SLOT_BRDF = 6;
 
-	// Layouts of the constant buffers in Pbr.hlsl.
+	// Layouts of the constant buffers in PBR.hlsl.
 	struct ViewConstantsVertex
 	{
 		core::Mat4 m_ViewProjection;
@@ -181,8 +181,8 @@ namespace
 	// t8
 	constexpr u32 SAMPLER_SLOT_FIRST_EXTENSION =
 		PBR_ENVIRONMENT_FIRST_REGISTER + PBR_ENVIRONMENT_REGISTER_COUNT;
-	static_assert(PbrRegisterOfSlot(PBR_SLOT_SPECULAR) == SAMPLER_SLOT_FIRST_EXTENSION);
-	static_assert(PbrRegisterOfSlot(PBR_SLOT_SHEEN) + 1 == PBR_MODEL_SAMPLER_COUNT);
+	static_assert(PBRRegisterOfSlot(PBR_SLOT_SPECULAR) == SAMPLER_SLOT_FIRST_EXTENSION);
+	static_assert(PBRRegisterOfSlot(PBR_SLOT_SHEEN) + 1 == PBR_MODEL_SAMPLER_COUNT);
 	constexpr u32 FRAGMENT_UNIFORM_COUNT_MODEL = 2; // frame constants, material constants
 	// the transmission pass's own constants
 	constexpr u32 FRAGMENT_UNIFORM_SLOT_TRANSMISSION = 2;
@@ -192,7 +192,7 @@ namespace
 	constexpr u32 SCENE_ATLAS_SAMPLER_COUNT = 2 + SCENE_COLOR_MAX_LEVELS - 1;
 	constexpr u32 SCENE_ATLAS_FIRST_LEVEL_SLOT = 2;
 
-	// Mirror of TransmissionConstants in Shaders/Pbr.hlsl: what the transmission pass needs to find a refracted ray's pixel.
+	// Mirror of TransmissionConstants in Shaders/PBR.hlsl: what the transmission pass needs to find a refracted ray's pixel.
 	struct TransmissionConstants
 	{
 		core::Mat4 m_ViewProjection;
@@ -212,7 +212,7 @@ namespace
 	}
 
 	// The vertex layout of every pipeline that uses VSModel / VSShadow / VSShadowMask: one stream of PackedVertex and one
-	// per-instance stream of instance buffer rows, the attributes at the locations of VertexInput in Shaders/Pbr.hlsl.
+	// per-instance stream of instance buffer rows, the attributes at the locations of VertexInput in Shaders/PBR.hlsl.
 	void FillModelVertexLayout(GraphicsPipelineDesc& desc)
 	{
 		desc.m_Slots[0] = { .m_Stride = sizeof(PackedVertex), .m_IsPerInstance = false };
@@ -302,7 +302,7 @@ namespace
 		u32 uniforms,
 		u32 samplers,
 		u32 storageBuffers = 0,
-		const char* shaderFile = "Pbr"
+		const char* shaderFile = "PBR"
 	)
 	{
 		std::vector<u8> spirv;
@@ -541,7 +541,7 @@ namespace
 		IndexType m_IndexType = IndexType::UINT32;
 		std::vector<SamplerHandle> m_Samplers;
 		std::vector<ViewerDraw> m_Draws;
-		std::vector<ViewerLodRange> m_LodRanges;
+		std::vector<ViewerLODRange> m_LodRanges;
 		std::vector<f32> m_LodErrors;
 		std::vector<ViewerMaterial> m_Materials;
 		std::vector<LightHandle> m_ModelLights;
@@ -673,7 +673,7 @@ namespace
 namespace
 {
 	// Appended to the generated material HLSL. Uses MaterialInputs / MaterialSurface / EvaluateMaterial from it and ShadePbr from
-	// PbrLighting.hlsli; the varyings match VSModel of Pbr.hlsl, which is the vertex shader of the graph pipeline too.
+	// PBRLighting.hlsli; the varyings match VSModel of PBR.hlsl, which is the vertex shader of the graph pipeline too.
 	const char* const GRAPH_MATERIAL_WRAPPER_HLSL = R"(
 // ---------------------------------------------------------------- model viewer wrapper (Source/Render/ModelViewer.cpp)
 struct GraphVaryings
@@ -747,7 +747,7 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 	{
 		if (viewer.m_UsesLods && draw.m_LodCount > 0)
 		{
-			const u32 level = SelectLodByErrors
+			const u32 level = SelectLODByErrors
 			(
 				viewer.m_LodErrors.data() + draw.m_FirstLod,
 				draw.m_LodCount,
@@ -759,7 +759,7 @@ float4 PSGraph(GraphVaryings v) : SV_Target0
 
 			if (level > 0)
 			{
-				const ViewerLodRange& range = viewer.m_LodRanges[draw.m_FirstLod + level - 1];
+				const ViewerLODRange& range = viewer.m_LodRanges[draw.m_FirstLod + level - 1];
 
 				return { .m_FirstIndex = range.m_FirstIndex,
 					.m_IndexCount = range.m_IndexCount };
@@ -1206,7 +1206,7 @@ namespace render
 			DestroyShader(device, viewer.m_BloomDownFragment);
 			DestroyShader(device, viewer.m_BloomUpFragment);
 			DestroyShader(device, viewer.m_CompositeFragment);
-			DestroyGpuPool(viewer.m_FrameGraphGpuPool, device);
+			DestroyGPUPool(viewer.m_FrameGraphGpuPool, device);
 		}
 
 		viewer = ModelViewer{};
@@ -1290,7 +1290,7 @@ namespace render
 			const u32 lodBase = static_cast<u32>(indices.size());
 			indices.insert(indices.end(), source.m_LodIndices.begin(), source.m_LodIndices.end());
 
-			for (const MeshLod& lod : source.m_Lods)
+			for (const MeshLOD& lod : source.m_Lods)
 			{
 				viewer.m_LodRanges.push_back({ .m_FirstIndex = lodBase + lod.m_FirstIndex,
 											   .m_IndexCount = lod.m_IndexCount,
@@ -1423,7 +1423,7 @@ namespace render
 		{
 			for (u32 slot = 0; slot < PBR_TEXTURE_SLOT_COUNT; ++slot)
 			{
-				const ModelTextureSlot& texture = PbrSlotOf(source, slot);
+				const ModelTextureSlot& texture = PBRSlotOf(source, slot);
 				const bool isNormal = slot == PBR_SLOT_NORMAL || slot == PBR_SLOT_CLEARCOAT_NORMAL;
 				const bool hasImage = texture.m_Image != NO_INDEX &&
 					texture.m_Image < imageTextures.size() &&
@@ -1444,7 +1444,7 @@ namespace render
 		for (const ModelMaterial& source : model.m_Materials)
 		{
 			ViewerMaterial material;
-			material.m_Constants = PackPbrMaterial(source);
+			material.m_Constants = PackPBRMaterial(source);
 			fillTextures(material, source);
 			material.m_AlphaMode = source.m_AlphaMode;
 			material.m_IsDoubleSided = source.m_IsDoubleSided;
@@ -1460,7 +1460,7 @@ namespace render
 		neutral.m_Metallic = 0.0f;
 		neutral.m_Roughness = 0.5f;
 		ViewerMaterial fallback;
-		fallback.m_Constants = PackPbrMaterial(neutral);
+		fallback.m_Constants = PackPBRMaterial(neutral);
 		fillTextures(fallback, neutral);
 		const u32 fallbackIndex = static_cast<u32>(viewer.m_Materials.size());
 		viewer.m_Materials.push_back(fallback);
@@ -1561,12 +1561,12 @@ namespace render
 
 		std::string lighting;
 
-		if (!ReadTextFile(viewer.m_ShaderDirectory + "/PbrLighting.hlsli", lighting))
+		if (!ReadTextFile(viewer.m_ShaderDirectory + "/PBRLighting.hlsli", lighting))
 		{
 			SetMaterialCompileFailure
 			(
 				viewer.m_GraphCompile,
-				"PbrLighting.hlsli not found in the shader directory"
+				"PBRLighting.hlsli not found in the shader directory"
 			);
 
 			return;
@@ -2619,8 +2619,8 @@ namespace
 
 		for (u32 slot = 0; slot < PBR_TEXTURE_SLOT_COUNT; ++slot)
 		{
-			bindings[PbrRegisterOfSlot(slot)] = material.m_Textures[slot];
-			samplers[PbrRegisterOfSlot(slot)] = viewer.m_Samplers[material.m_Samplers[slot]];
+			bindings[PBRRegisterOfSlot(slot)] = material.m_Textures[slot];
+			samplers[PBRRegisterOfSlot(slot)] = viewer.m_Samplers[material.m_Samplers[slot]];
 		}
 
 		FillEnvironmentBindings(viewer, bindings, samplers);
@@ -3286,7 +3286,7 @@ namespace
 				RenderContext{}
 			);
 
-			TrimGpuPool(viewer.m_FrameGraphPool, viewer.m_FrameGraphGpuPool, device);
+			TrimGPUPool(viewer.m_FrameGraphPool, viewer.m_FrameGraphGpuPool, device);
 		}
 		else
 		{

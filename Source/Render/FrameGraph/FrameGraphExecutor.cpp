@@ -21,7 +21,7 @@ namespace
 	using render::FrameGraphAttachmentPlan;
 	using render::FrameGraphCompiledPass;
 	using render::FrameGraphExecutorScratch;
-	using render::FrameGraphGpuPool;
+	using render::FrameGraphGPUPool;
 	using render::FrameGraphPassContext;
 	using render::FrameGraphPassRecord;
 	using render::FrameGraphPool;
@@ -142,9 +142,9 @@ namespace
 				 .m_IsTransient = isTransient };
 	}
 
-	TextureHandle FindGpuTexture(
+	TextureHandle FindGPUTexture(
 		const FrameGraph& graph,
-		const FrameGraphGpuPool& gpuPool,
+		const FrameGraphGPUPool& gpuPool,
 		FrameGraphTexture texture
 	)
 	{
@@ -162,7 +162,7 @@ namespace
 	// Destroys the textures of the slots [0, slotCount) that were placed in the aliasing block (offset != NOT_IN_BLOCK).
 	void DestroyPlacedTextures(
 		Device& device,
-		FrameGraphGpuPool& gpuPool,
+		FrameGraphGPUPool& gpuPool,
 		const std::vector<u64>& offsets,
 		size_t slotCount
 	)
@@ -185,7 +185,7 @@ namespace
 	bool PlaceAliasedSlots(
 		const FrameGraph& graph,
 		FrameGraphPool& pool,
-		FrameGraphGpuPool& gpuPool,
+		FrameGraphGPUPool& gpuPool,
 		Device& device,
 		const std::vector<u8>& needsMemory
 	)
@@ -334,7 +334,7 @@ namespace
 	}
 
 	// Calls the execute function of declared pass `passIndex` (a pass without one records nothing).
-	void RunPassExecute(const FrameGraph& graph, const FrameGraphGpuPool& gpuPool, u32 passIndex)
+	void RunPassExecute(const FrameGraph& graph, const FrameGraphGPUPool& gpuPool, u32 passIndex)
 	{
 		const FrameGraphPassRecord& pass = graph.m_Passes[passIndex];
 
@@ -356,7 +356,7 @@ namespace
 	// plan owes that pass no barrier.
 	void RecordPlannedTransitions(
 		const FrameGraph& graph,
-		const FrameGraphGpuPool& gpuPool,
+		const FrameGraphGPUPool& gpuPool,
 		Device& device,
 		u32 first,
 		u32 count,
@@ -382,7 +382,7 @@ namespace
 			else
 			{
 				resolved.m_Texture =
-					FindGpuTexture(graph, gpuPool, { .m_Index = transition.m_Resource });
+					FindGPUTexture(graph, gpuPool, { .m_Index = transition.m_Resource });
 			}
 
 			scratch.push_back(resolved);
@@ -429,7 +429,7 @@ namespace render
 			return {};
 		}
 
-		return FindGpuTexture(*context.m_Graph, *context.m_GpuPool, texture);
+		return FindGPUTexture(*context.m_Graph, *context.m_GpuPool, texture);
 	}
 
 	BufferHandle ResolveGraphBuffer(const FrameGraphPassContext& context, FrameGraphBuffer buffer)
@@ -445,7 +445,7 @@ namespace render
 	FrameGraphExecuteResult ExecuteFrameGraph(
 		const FrameGraph& graph,
 		FrameGraphPool& pool,
-		FrameGraphGpuPool& gpuPool,
+		FrameGraphGPUPool& gpuPool,
 		Device& device,
 		const RenderContext& context
 	)
@@ -559,7 +559,7 @@ namespace render
 			if (group.m_Type == FrameGraphPassType::COPY)
 			{
 				// The copies are recorded by EndFrame (QueueFrameGraphReadbacks queues them all); the callback runs here.
-				result.m_ReadbackTexture = FindGpuTexture(graph, gpuPool, group.m_ReadbackSource);
+				result.m_ReadbackTexture = FindGPUTexture(graph, gpuPool, group.m_ReadbackSource);
 				result.m_ReadbackTextures.push_back(result.m_ReadbackTexture);
 			}
 
@@ -593,7 +593,7 @@ namespace render
 			{
 				const FrameGraphAttachmentPlan& a = colors[c];
 				ColorAttachment& color = passDesc.m_Colors[c];
-				color.m_Texture = FindGpuTexture(graph, gpuPool, a.m_Texture);
+				color.m_Texture = FindGPUTexture(graph, gpuPool, a.m_Texture);
 
 				for (u32 channel = 0; channel < 4; ++channel)
 				{
@@ -609,7 +609,7 @@ namespace render
 			if (group.m_HasDepth)
 			{
 				passDesc.m_Depth.m_Texture =
-					FindGpuTexture(graph, gpuPool, group.m_DepthAttachment.m_Texture);
+					FindGPUTexture(graph, gpuPool, group.m_DepthAttachment.m_Texture);
 
 				passDesc.m_Depth.m_ClearDepth = group.m_DepthAttachment.m_ClearValue.m_Value[0];
 				passDesc.m_Depth.m_LoadOp = group.m_DepthAttachment.m_LoadOp;
@@ -670,7 +670,7 @@ namespace render
 		}
 	}
 
-	void TrimGpuPool(FrameGraphPool& pool, FrameGraphGpuPool& gpuPool, Device& device)
+	void TrimGPUPool(FrameGraphPool& pool, FrameGraphGPUPool& gpuPool, Device& device)
 	{
 		std::vector<u32>& released = gpuPool.m_Scratch.m_ReleasedSlots;
 		TrimPool(pool, released);
@@ -686,7 +686,7 @@ namespace render
 		}
 	}
 
-	void DestroyGpuPool(FrameGraphGpuPool& gpuPool, Device& device)
+	void DestroyGPUPool(FrameGraphGPUPool& gpuPool, Device& device)
 	{
 		for (TextureHandle& texture : gpuPool.m_Textures)
 		{
@@ -694,6 +694,6 @@ namespace render
 		}
 
 		DestroyAliasingBlock(device, gpuPool.m_Block);
-		gpuPool = FrameGraphGpuPool{};
+		gpuPool = FrameGraphGPUPool{};
 	}
 } // namespace render

@@ -3,7 +3,7 @@
 // rectangle with its nearest depth, the pyramid level choice, and a CPU reference of the whole test. The compute kernels follow
 // these functions: Shaders/Cull.hlsl (CSCount, CSHistory) line by line, Shaders/Hiz.hlsl (CSBuildLevel) with one gather per
 // 2 x 2 block of BuildHizPyramid.
-// Tests/OcclusionTests.cpp checks the maths here; Tests/OcclusionGpuTest.cpp compares the GPU's pyramid with this one byte for
+// Tests/OcclusionTests.cpp checks the maths here; Tests/OcclusionGPUTest.cpp compares the GPU's pyramid with this one byte for
 // byte and checks that GPU culling is conservative.
 //
 // The pyramid: level 0 is half the depth resolution (each texel holds the FARTHEST depth of a 2x2 block of the depth buffer),

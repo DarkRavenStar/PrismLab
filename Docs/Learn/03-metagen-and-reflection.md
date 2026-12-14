@@ -55,7 +55,7 @@ The preferred spelling is a comment tag with real field names, which the generat
 
 ```cpp
 //[[meta::struct[.Hlsl = true]]]
-struct InstanceGpu { ... };            // a misspelt designator or a wrong value type fails to compile
+struct InstanceGPU { ... };            // a misspelt designator or a wrong value type fails to compile
 ```
 
 For the first struct, the generated file contains rows like this ([the expected output](../../Tools/Metagen/Tests/Golden/components.h.table.expected#L53)):
@@ -85,7 +85,7 @@ The comment form uses designators in any order, and the generated check assigns 
   Sizes and offsets are expressions (`offsetof`, `sizeof`), not numbers metagen computed, so the compiler has the last word.
 - [`EmitTagChecks`](../../Tools/Metagen/Src/Emit.cpp#L140) writes the compile-time check of comment tags.
 - [`EmitHLSLLayoutChecks`](../../Tools/Metagen/Src/Emit.cpp#L169) is the GPU part: for a struct tagged `.Hlsl = true`, metagen also writes the matching HLSL struct with constant-buffer packing and `static_assert`s every C++ offset and the total size.
-  [`InstanceGpu`](../../Source/Render/RenderTables.h#L305) in the renderer is an example: if a field order stops matching constant-buffer packing, the C++ file stops compiling, not the picture.
+  [`InstanceGPU`](../../Source/Render/RenderTables.h#L305) in the renderer is an example: if a field order stops matching constant-buffer packing, the C++ file stops compiling, not the picture.
 
 ### The build
 

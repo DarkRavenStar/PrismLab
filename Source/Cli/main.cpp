@@ -14,7 +14,7 @@
 #include "App/Version.h"
 #include "Cli/CLIOptions.h"
 #include "Material/Compiler.h"
-#include "Material/HlslBackend.h"
+#include "Material/HLSLBackend.h"
 #include "Material/MaterialX.h"
 #include "Material/NodeCatalog.h"
 #include "Platform/FileRead.h"
@@ -137,7 +137,7 @@ namespace
 
 		if (isOk)
 		{
-			hlsl = material::EmitHlsl(ir);
+			hlsl = material::EmitHLSL(ir);
 		}
 
 		graph::DestroyGraph(g);

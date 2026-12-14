@@ -2028,7 +2028,7 @@ TEST_CASE("EveryExampleTourBuildsItsExample")
 		if (tourName == "brushed_copper_pbr")
 		{
 			// The typed colour step is one undo step and lands exactly.
-			CHECK(actual.m_Inputs.at("Rgb.color") == "color 0.9200 0.5000 0.3000");
+			CHECK(actual.m_Inputs.at("RGB.color") == "color 0.9200 0.5000 0.3000");
 		}
 	}
 }

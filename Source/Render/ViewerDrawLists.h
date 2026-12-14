@@ -9,7 +9,7 @@
 
 #include "Device.h"
 #include "ModelAsset.h"
-#include "PbrConstants.h"
+#include "PBRConstants.h"
 
 #include "Core/BasicTypes.h"
 #include "Core/Math.h"
@@ -37,7 +37,7 @@ namespace render
 
 	struct ViewerMaterial
 	{
-		PbrMaterialConstants m_Constants; // what the shader reads (PackPbrMaterial)
+		PBRMaterialConstants m_Constants; // what the shader reads (PackPBRMaterial)
 		// per slot; the defaults when the model has none
 		TextureHandle m_Textures[PBR_TEXTURE_SLOT_COUNT];
 		u32 m_Samplers[PBR_TEXTURE_SLOT_COUNT] = {}; // per slot: index into ModelViewer::m_Samplers
@@ -66,7 +66,7 @@ namespace render
 
 	// One instanced draw: m_InstanceCount draws of the same index range and vertices, with the same pipeline and material.
 	// Instance i reads its transform from row ViewerDrawLists::m_InstanceIndices[m_FirstInstance + i] of the viewer's
-	// instance buffer (the per-instance vertex stream of Shaders/Pbr.hlsl), so m_FirstInstance is the firstInstance argument of
+	// instance buffer (the per-instance vertex stream of Shaders/PBR.hlsl), so m_FirstInstance is the firstInstance argument of
 	// DrawIndexed.
 	struct ViewerDrawBatch
 	{

@@ -1,4 +1,4 @@
-// Source/Render/Tests/MaterialGpuTest.cpp
+// Source/Render/Tests/MaterialGPUTest.cpp
 // Golden comparison of the material compiler's two evaluators: the CPU interpreter (material::Interpret) against
 // the generated HLSL running on the GPU, per fixture, on both backends. For each fixture the material graph is lowered and
 // optimised, compiled by DXC through the shader service, evaluated on a 32 x 32 grid by the dump pass, and every surface field
@@ -16,13 +16,13 @@
 
 #include "SDL3/SDL.h"
 
-#include "GpuTestSupport.h"
+#include "GPUTestSupport.h"
 
 #include "Core/Arena.h"
 #include "Core/Log.h"
 #include "Core/Study/TrackingAllocator.h"
 #include "Material/Compiler.h"
-#include "Material/HlslBackend.h"
+#include "Material/HLSLBackend.h"
 #include "Material/NodeCatalog.h"
 #include "Material/ShaderService.h"
 #include "Reflect/Registry.h"
@@ -42,7 +42,7 @@ using namespace render;
 
 namespace
 {
-	// CTest SKIP_RETURN_CODE (GpuTestSupport.h)
+	// CTest SKIP_RETURN_CODE (GPUTestSupport.h)
 	constexpr int EXIT_SKIPPED = render::gputest::EXIT_SKIPPED;
 	constexpr u32 GRID_SIZE = 32;
 	// The interpreter and the GPU use the same formulas; the differences left are rounding of pow / normalize / interpolation.
@@ -151,13 +151,13 @@ namespace
 	void BuildOrangeMetal(Fixture& fixture)
 	{
 		fixture.m_Name = "orange_metal";
-		const graph::NodeHandle base = fixture.AddNode("Rgb");
+		const graph::NodeHandle base = fixture.AddNode("RGB");
 		fixture.SetInputDefault(base, 0, 0.9f, 0.4f, 0.1f);
 		const graph::NodeHandle metal = fixture.AddNode("Value");
 		fixture.SetInputDefault(metal, 0, 1.0f);
 		const graph::NodeHandle rough = fixture.AddNode("Value");
 		fixture.SetInputDefault(rough, 0, 0.3f);
-		const graph::NodeHandle emission = fixture.AddNode("Rgb");
+		const graph::NodeHandle emission = fixture.AddNode("RGB");
 		fixture.SetInputDefault(emission, 0, 0.0f, 0.0f, 0.0f);
 		fixture.AddSurfaceAndOutput(base, metal, rough, emission);
 	}
@@ -180,7 +180,7 @@ namespace
 		const graph::NodeHandle rough = fixture.AddNode("Multiply");
 		fixture.AddLink(split, 1, rough, 0);
 		fixture.SetInputDefault(rough, 1, 0.8f);
-		const graph::NodeHandle emission = fixture.AddNode("Rgb");
+		const graph::NodeHandle emission = fixture.AddNode("RGB");
 		fixture.SetInputDefault(emission, 0, 0.0f, 0.0f, 0.0f);
 		fixture.AddSurfaceAndOutput(texture, metal, rough, emission);
 	}
@@ -195,7 +195,7 @@ namespace
 		fixture.SetInputDefault(tex, 1, 8.0f);
 		const graph::NodeHandle fresnel = fixture.AddNode("Fresnel");
 		fixture.SetInputDefault(fresnel, 0, 1.45f);
-		const graph::NodeHandle tint = fixture.AddNode("Rgb");
+		const graph::NodeHandle tint = fixture.AddNode("RGB");
 		fixture.SetInputDefault(tint, 0, 0.1f, 0.5f, 0.9f);
 		const graph::NodeHandle mix = fixture.AddNode("MixColor");
 		fixture.AddLink(fresnel, 0, mix, 0);
@@ -209,7 +209,7 @@ namespace
 		const graph::NodeHandle rough = fixture.AddNode("Multiply"); // roughness = n.z * 0.5
 		fixture.AddLink(split, 2, rough, 0);
 		fixture.SetInputDefault(rough, 1, 0.5f);
-		const graph::NodeHandle emission = fixture.AddNode("Rgb");
+		const graph::NodeHandle emission = fixture.AddNode("RGB");
 		fixture.SetInputDefault(emission, 0, 0.0f, 0.0f, 0.0f);
 		fixture.AddSurfaceAndOutput(mix, metal, rough, emission);
 	}
@@ -224,7 +224,7 @@ namespace
 		fixture.AddLink(uv, 0, tex, 0);
 		fixture.SetInputDefault(tex, 1, 4.0f);
 		const graph::NodeHandle fresnel = fixture.AddNode("Fresnel");
-		const graph::NodeHandle red = fixture.AddNode("Rgb");
+		const graph::NodeHandle red = fixture.AddNode("RGB");
 		fixture.SetInputDefault(red, 0, 1.0f, 0.0f, 0.0f);
 		const graph::NodeHandle mix = fixture.AddNode("MixColor");
 		fixture.AddLink(fresnel, 0, mix, 0);
@@ -589,7 +589,7 @@ namespace
 		const material::IR& ir,
 		const std::vector<f32>& gpuParameters,
 		const std::vector<SurfaceSample>& gpu,
-		const material::Rgba8Image* textures,
+		const material::RGBA8Image* textures,
 		bool report = true
 	)
 	{
@@ -777,7 +777,7 @@ namespace
 		TextureHandle m_Texture; // bound to slot 0 of every program
 		std::vector<u8> m_TexturePixels; // its 4 x 4 RGBA8 contents
 		// the same image for the interpreter
-		material::Rgba8Image m_CpuTextures[material::TEXTURE_SLOT_COUNT] = {};
+		material::RGBA8Image m_CpuTextures[material::TEXTURE_SLOT_COUNT] = {};
 		u32 m_FailureCount = 0;
 	};
 
@@ -972,7 +972,7 @@ namespace
 
 			if (!context.m_OutputDirectory.empty())
 			{
-				render::gputest::SavePng
+				render::gputest::SavePNG
 				(
 					context.m_OutputDirectory + "/material_" + fixture.m_Name +
 						(bakeDefaults ? "_baked" : "") + "_" + GetBackendName(*context.m_Device) +
@@ -1022,7 +1022,7 @@ namespace
 		}
 
 		material::Optimize(ir);
-		std::string hlsl = material::EmitHlsl(ir, { .m_HasSwatchEntry = false });
+		std::string hlsl = material::EmitHLSL(ir, { .m_HasSwatchEntry = false });
 		const std::string marker = "MaterialSurface EvaluateMaterial(MaterialInputs input)";
 		const size_t markerOffset = hlsl.find(marker);
 		Check
@@ -1049,7 +1049,7 @@ namespace
 				"    s.base_color = prism_texture(0, input.uv).rgb;\n"
 				"    return s;\n}\n";
 		MaterialProgram program;
-		SubmitMaterialHlsl
+		SubmitMaterialHLSL
 		(
 			program,
 			*context.m_Device,
@@ -1194,7 +1194,7 @@ namespace
 
 		material::Optimize(ir);
 		// with the swatch entry, as the editor publishes it
-		const std::string hlsl = material::EmitHlsl(ir);
+		const std::string hlsl = material::EmitHLSL(ir);
 
 		std::vector<f32> params;
 
@@ -1397,7 +1397,7 @@ namespace
 		}
 
 		material::Optimize(ir);
-		const std::string hlsl = material::EmitHlsl(ir);
+		const std::string hlsl = material::EmitHLSL(ir);
 		std::vector<f32> params;
 
 		for (const material::Vec4& p : ir.m_Parameters)
@@ -1596,7 +1596,7 @@ namespace
 
 		// This model casts no shadow and has nothing blended: one camera push; the instance transforms are in the viewer's
 		// instance buffer. Every sphere of the grid has its own material, so each is a batch of one instance.
-		constexpr u64 VIEW_CONSTANT_BYTES = 128; // ViewConstantsVertex of Shaders/Pbr.hlsl
+		constexpr u64 VIEW_CONSTANT_BYTES = 128; // ViewConstantsVertex of Shaders/PBR.hlsl
 		const u64 instances = grid.m_Instances.size();
 		Check
 		(
@@ -1617,7 +1617,7 @@ namespace
 			viewer,
 			*context.m_ShaderService,
 			4242,
-			material::EmitHlsl(ir, { .m_HasSwatchEntry = false }),
+			material::EmitHLSL(ir, { .m_HasSwatchEntry = false }),
 			ir.m_Parameters,
 			material::PlaceParameters(ir)
 		);
@@ -2144,7 +2144,7 @@ namespace
 
 		FrameGraph graph;
 		FrameGraphPool pool;
-		FrameGraphGpuPool gpuPool;
+		FrameGraphGPUPool gpuPool;
 		const FrameGraphTextureDesc desc =
 		{ .m_DebugName = "T",
 											 .m_Width = SIZE,
@@ -2305,7 +2305,7 @@ namespace
 					EndFrame(device, {}, nullptr);
 				}
 
-				DestroyGpuPool(gpuPool, device);
+				DestroyGPUPool(gpuPool, device);
 				DestroyTexture(device, target);
 
 				return;
@@ -2351,7 +2351,7 @@ namespace
 			}
 		}
 
-		DestroyGpuPool(gpuPool, device);
+		DestroyGPUPool(gpuPool, device);
 		DestroyTexture(device, target);
 	}
 } // namespace

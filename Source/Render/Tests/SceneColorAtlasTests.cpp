@@ -1,7 +1,7 @@
 // Source/Render/Tests/SceneColorAtlasTests.cpp
 // Host-free tests of the scene colour atlas layout (SceneColorAtlas.h): how many levels a picture gets, where each level sits in
 // the atlas, and that no two levels overlap or leave the texture. The shaders repeat this arithmetic; a change here shows as
-// a failure of the GPU test (TransmissionGpuTest.cpp) too.
+// a failure of the GPU test (TransmissionGPUTest.cpp) too.
 #include <vector>
 
 #include "doctest/doctest.h"

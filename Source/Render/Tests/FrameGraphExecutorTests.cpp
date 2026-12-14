@@ -81,7 +81,7 @@ TEST_CASE("EveryReadbackPassRunsItsCallbackAndIsReported")
 {
 	FrameGraph graph;
 	FrameGraphPool pool;
-	FrameGraphGpuPool gpuPool;
+	FrameGraphGPUPool gpuPool;
 	Device device; // no backend: the walk below must not reach it
 	ResetFrameGraph(graph);
 	const FrameGraphTexture first =

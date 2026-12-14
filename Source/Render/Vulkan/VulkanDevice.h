@@ -650,9 +650,9 @@ namespace render
 
 		void PopVulkanDebugGroup(Device& device);
 
-		void BeginVulkanGpuTimer(Device& device, const char* name);
+		void BeginVulkanGPUTimer(Device& device, const char* name);
 
-		void EndVulkanGpuTimer(Device& device);
+		void EndVulkanGPUTimer(Device& device);
 
 		void BeginVulkanPlannedBarriers(Device& device);
 

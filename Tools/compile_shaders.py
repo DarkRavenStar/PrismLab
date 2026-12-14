@@ -156,7 +156,7 @@ def main():
     stamp = build_stamp(dxc, args.include_dir, args.spirv_only)
     is_stamp_current = stamp_path.is_file() and stamp_path.read_text(encoding="utf-8") == stamp
     force = args.force or not is_stamp_current
-    # Include files stay readable at run time: the model viewer prepends PbrLighting.hlsli to generated material shaders.
+    # Include files stay readable at run time: the model viewer prepends PBRLighting.hlsli to generated material shaders.
     for include in sorted(Path(args.source_dir).glob("*.hlsli")):
         (out_dir / include.name).write_bytes(include.read_bytes())
     sources = sorted(Path(args.source_dir).glob("*.hlsl"))

@@ -24,7 +24,7 @@
 
 namespace
 {
-	using render::BeginGpuTimer;
+	using render::BeginGPUTimer;
 	using render::BindGraphicsPipeline;
 	using render::BindIndexBuffer;
 	using render::BUFFER_USAGE_INDEX;
@@ -56,11 +56,11 @@ namespace
 	using render::GeometryChange;
 	using render::GetTimeInSeconds;
 	using render::GPU_CULL_MIN_INSTANCES;
-	using render::GpuCuller;
-	using render::GpuCullOutputs;
-	using render::GpuCullPhase;
-	using render::GpuCullPyramid;
-	using render::GpuCullStateExtraWord;
+	using render::GPUCuller;
+	using render::GPUCullOutputs;
+	using render::GPUCullPhase;
+	using render::GPUCullPyramid;
+	using render::GPUCullStateExtraWord;
 	using render::GraphicsPipelineDesc;
 	using render::GraphicsPipelineHandle;
 	using render::GrowBuffer;
@@ -72,17 +72,17 @@ namespace
 	using render::HizLevelExtent;
 	using render::HizPassCount;
 	using render::IndexType;
-	using render::InstanceGpu;
-	using render::InstancePackedGpu;
+	using render::InstanceGPU;
+	using render::InstancePackedGPU;
 	using render::InstanceRowCount;
 	using render::InstanceTable;
-	using render::LodOfDrawArgument;
+	using render::LODOfDrawArgument;
 	using render::MATERIAL_TEXTURE_SLOT_COUNT;
-	using render::MaterialGpu;
+	using render::MaterialGPU;
 	using render::MaterialTable;
 	using render::MAX_CULL_ROWS;
-	using render::MeshLodFirstIndex;
-	using render::MeshLodIndexCount;
+	using render::MeshLODFirstIndex;
+	using render::MeshLODIndexCount;
 	using render::MeshOfDrawArgument;
 	using render::MeshRecord;
 	using render::MeshTable;
@@ -90,7 +90,7 @@ namespace
 	using render::NO_MATERIAL_VERSION;
 	using render::PackBufferHandle;
 	using render::ParticleSystem;
-	using render::RecordGpuCullPhase;
+	using render::RecordGPUCullPhase;
 	using render::Renderer;
 	using render::ResolveGraphTexture;
 	using render::RowRange;
@@ -137,16 +137,16 @@ namespace
 	static_assert(sizeof(FrameConstants) == 128);
 
 	// ForwardBindless.hlsl reads the three tables as raw bytes at the offsets of BindlessTableLayout.hlsli.
-	static_assert(sizeof(InstanceGpu) == BINDLESS_INSTANCE_BYTES);
-	static_assert(offsetof(InstanceGpu, m_Row0) == BINDLESS_INSTANCE_ROW0_OFFSET);
-	static_assert(offsetof(InstanceGpu, m_Row1) == BINDLESS_INSTANCE_ROW1_OFFSET);
-	static_assert(offsetof(InstanceGpu, m_Row2) == BINDLESS_INSTANCE_ROW2_OFFSET);
-	static_assert(offsetof(InstanceGpu, m_Material) == BINDLESS_INSTANCE_MATERIAL_OFFSET);
-	static_assert(sizeof(MaterialGpu) == BINDLESS_MATERIAL_BYTES);
+	static_assert(sizeof(InstanceGPU) == BINDLESS_INSTANCE_BYTES);
+	static_assert(offsetof(InstanceGPU, m_Row0) == BINDLESS_INSTANCE_ROW0_OFFSET);
+	static_assert(offsetof(InstanceGPU, m_Row1) == BINDLESS_INSTANCE_ROW1_OFFSET);
+	static_assert(offsetof(InstanceGPU, m_Row2) == BINDLESS_INSTANCE_ROW2_OFFSET);
+	static_assert(offsetof(InstanceGPU, m_Material) == BINDLESS_INSTANCE_MATERIAL_OFFSET);
+	static_assert(sizeof(MaterialGPU) == BINDLESS_MATERIAL_BYTES);
 	static_assert(
-		offsetof(MaterialGpu, m_BaseColorMetallic) == BINDLESS_MATERIAL_BASE_COLOR_METALLIC_OFFSET
+		offsetof(MaterialGPU, m_BaseColorMetallic) == BINDLESS_MATERIAL_BASE_COLOR_METALLIC_OFFSET
 	);
-	static_assert(offsetof(MaterialGpu, m_RoughnessPadding) == BINDLESS_MATERIAL_ROUGHNESS_OFFSET);
+	static_assert(offsetof(MaterialGPU, m_RoughnessPadding) == BINDLESS_MATERIAL_ROUGHNESS_OFFSET);
 	static_assert(sizeof(FrameConstants) == BINDLESS_FRAME_BYTES);
 	static_assert(
 		offsetof(FrameConstants, m_ViewProjection) == BINDLESS_FRAME_VIEW_PROJECTION_OFFSET
@@ -280,28 +280,28 @@ namespace
 	}
 
 	// Receives the decoded draw stream and records the draws.
-	struct GpuDrawSink
+	struct GPUDrawSink
 	{
 		Device* m_Device = nullptr;
 		const MeshTable* m_Meshes = nullptr;
 		const MeshRecord* m_Mesh = nullptr;
-		u32 m_Lod = 0; // level of detail of m_Mesh (Cull.h EncodeMeshLod)
+		u32 m_Lod = 0; // level of detail of m_Mesh (Cull.h EncodeMeshLOD)
 
 		void SetPipeline(u32) {
 		} // one pipeline; the pipeline switch is a no-op until materials bring permutations
 		void SetMesh(u32 argument)
 		{
 			m_Mesh = &m_Meshes->m_Pool.m_Items[MeshOfDrawArgument(argument)];
-			m_Lod = LodOfDrawArgument(argument);
+			m_Lod = LODOfDrawArgument(argument);
 		}
 		void Draw(u32 firstInstance, u32 instanceCount)
 		{
 			DrawIndexed
 			(
 				*m_Device,
-				MeshLodIndexCount(*m_Mesh, m_Lod),
+				MeshLODIndexCount(*m_Mesh, m_Lod),
 				instanceCount,
-				MeshLodFirstIndex(*m_Mesh, m_Lod),
+				MeshLODFirstIndex(*m_Mesh, m_Lod),
 				m_Mesh->m_BaseVertex,
 				firstInstance
 			);
@@ -410,7 +410,7 @@ namespace
 			  InstanceRowCount(frame.m_Instances) >= GPU_CULL_MIN_INSTANCES));
 
 		frame.m_UsesOcclusion = frame.m_UsesGpuCulling && renderer.m_Occlusion.m_IsEnabled;
-		// The CPU path's view: the caller's plus the level-of-detail inputs (the same projection scale as GpuCuller.cpp).
+		// The CPU path's view: the caller's plus the level-of-detail inputs (the same projection scale as GPUCuller.cpp).
 		frame.m_CpuCullView.m_Meshes = &frame.m_Meshes;
 		frame.m_CpuCullView.m_LodMaxErrorPixels = renderer.m_CpuLodMaxErrorPixels;
 		const f32* row = frame.m_CullView.m_ViewProjection.m_Values + 4;
@@ -423,7 +423,7 @@ namespace
 			core::IsNullHandle(renderer.m_MaterialBinding.m_Pipeline);
 
 		// The packed instance record only where the fixed-shader pipeline draws: the bindless pipeline, the environment's
-		// pipeline and a compiled material read the 64-byte InstanceGpu.
+		// pipeline and a compiled material read the 64-byte InstanceGPU.
 		frame.m_UsesPackedInstances = renderer.m_UsesPackedInstances && !frame.m_UsesEnvironment &&
 			!core::IsNullHandle(renderer.m_PackedPipeline) &&
 			core::IsNullHandle(renderer.m_BindlessPipeline) &&
@@ -584,8 +584,8 @@ namespace
 			return true;
 		}
 
-		PackMaterialsGpu(materials, renderer.m_MaterialStaging);
-		const u64 bytes = static_cast<u64>(renderer.m_MaterialStaging.size()) * sizeof(MaterialGpu);
+		PackMaterialsGPU(materials, renderer.m_MaterialStaging);
+		const u64 bytes = static_cast<u64>(renderer.m_MaterialStaging.size()) * sizeof(MaterialGPU);
 
 		const core::BufferGrowth growth = GrowBuffer
 		(
@@ -658,16 +658,16 @@ namespace
 
 				if (frame.m_UsesPackedInstances)
 				{
-					PackInstancesPackedGpu
+					PackInstancesPackedGPU
 					(
 						instances,
 						piece,
-						static_cast<InstancePackedGpu*>(target)
+						static_cast<InstancePackedGPU*>(target)
 					);
 				}
 				else
 				{
-					PackInstancesGpu(instances, piece, static_cast<InstanceGpu*>(target));
+					PackInstancesGPU(instances, piece, static_cast<InstanceGPU*>(target));
 				}
 			}
 
@@ -687,7 +687,7 @@ namespace
 		const bool usesPackedInstances = frame.m_UsesPackedInstances;
 		const u32 rowCount = InstanceRowCount(instances);
 		const u32 recordBytes =
-			static_cast<u32>(usesPackedInstances ? sizeof(InstancePackedGpu) : sizeof(InstanceGpu));
+			static_cast<u32>(usesPackedInstances ? sizeof(InstancePackedGPU) : sizeof(InstanceGPU));
 
 		const u64 needBytes = static_cast<u64>(rowCount) * recordBytes;
 		const core::BufferGrowth instanceGrowth = GrowBuffer
@@ -734,7 +734,7 @@ namespace
 	}
 
 	// Uploads the tables the GPU culler reads. False means the frame must be abandoned.
-	bool UploadGpuCullerTables(SceneFrame& frame, bool recreated)
+	bool UploadGPUCullerTables(SceneFrame& frame, bool recreated)
 	{
 		CORE_ASSERT_MESSAGE(frame.m_UsesGpuCulling, "only the GPU path has cull tables");
 		Renderer& renderer = frame.m_Renderer;
@@ -802,7 +802,7 @@ namespace
 			return false;
 		}
 
-		if (frame.m_UsesGpuCulling && !UploadGpuCullerTables(frame, recreated))
+		if (frame.m_UsesGpuCulling && !UploadGPUCullerTables(frame, recreated))
 		{
 			return false;
 		}
@@ -910,7 +910,7 @@ namespace
 	void ImportCullBuffers(SceneFrame& frame)
 	{
 		CORE_ASSERT_MESSAGE(frame.m_UsesGpuCulling, "only the GPU path has cull buffers");
-		const GpuCuller& culler = frame.m_Renderer.m_GpuCuller;
+		const GPUCuller& culler = frame.m_Renderer.m_GpuCuller;
 		frame.m_CullRecordsBuffer =
 			ImportFrameBuffer(frame, "CullRecords", culler.m_CullRecords, true);
 
@@ -1185,7 +1185,7 @@ namespace
 	// Binds the vertex and index buffers and issues the draws, from one phase's indirect draws or from the CPU stream.
 	void DrawForwardGeometry(
 		SceneFrame& frame,
-		const GpuCullOutputs* gpuOutputs,
+		const GPUCullOutputs* gpuOutputs,
 		bool drawsParticles
 	)
 	{
@@ -1213,7 +1213,7 @@ namespace
 				gpuOutputs->m_DrawArguments,
 				0,
 				gpuOutputs->m_State,
-				GpuCullDrawCountOffset(renderer.m_GpuCuller),
+				GPUCullDrawCountOffset(renderer.m_GpuCuller),
 				std::min
 				(
 					renderer.m_GpuCuller.m_BucketCount,
@@ -1223,7 +1223,7 @@ namespace
 		}
 		else
 		{
-			GpuDrawSink sink = { .m_Device = &device, .m_Meshes = &frame.m_Meshes };
+			GPUDrawSink sink = { .m_Device = &device, .m_Meshes = &frame.m_Meshes };
 			RunDrawList(renderer.m_DrawStream, sink);
 		}
 
@@ -1243,7 +1243,7 @@ namespace
 	// The forward body: binds the tables and draws, from the CPU stream or from one phase's indirect draws.
 	void RecordForwardPass(
 		SceneFrame& frame,
-		const GpuCullOutputs* gpuOutputs,
+		const GPUCullOutputs* gpuOutputs,
 		bool isFirst,
 		bool drawsParticles
 	)
@@ -1272,7 +1272,7 @@ namespace
 
 	// CPU path: cull, sort and stream are the Forward pass's prepare job; it writes the scratch, the stream and these stats, which
 	// only this pass's recording reads.
-	void PrepareCpuDrawStream(SceneFrame& frame)
+	void PrepareCPUDrawStream(SceneFrame& frame)
 	{
 		Renderer& renderer = frame.m_Renderer;
 		PrepareDrawStreamSystem
@@ -1367,7 +1367,7 @@ namespace
 			SetPassPrepare
 			(
 				builder,
-				[&frame]() { PrepareCpuDrawStream(frame); }
+				[&frame]() { PrepareCPUDrawStream(frame); }
 			);
 		}
 	}
@@ -1391,7 +1391,7 @@ namespace
 			},
 			[&frame, isFirst, phaseSet, drawsParticles](const FrameGraphPassContext&)
 			{
-				const GpuCullOutputs* outputs =
+				const GPUCullOutputs* outputs =
 					phaseSet >= 0 ? &frame.m_Renderer.m_GpuCuller.m_Outputs[phaseSet] : nullptr;
 				RecordForwardPass(frame, outputs, isFirst, drawsParticles);
 			}
@@ -1399,20 +1399,20 @@ namespace
 	}
 
 	// Records one culling phase and adds its recording time to the stats.
-	void RecordCull(SceneFrame& frame, GpuCullPhase phase, const GpuCullPyramid* levels)
+	void RecordCull(SceneFrame& frame, GPUCullPhase phase, const GPUCullPyramid* levels)
 	{
 		const f64 cullStart = GetTimeInSeconds();
-		RecordGpuCullPhase(frame.m_Renderer.m_GpuCuller, frame.m_CullView, phase, levels);
+		RecordGPUCullPhase(frame.m_Renderer.m_GpuCuller, frame.m_CullView, phase, levels);
 		// recording the compute passes
 		frame.m_Stats.m_CullMs += static_cast<f32>((GetTimeInSeconds() - cullStart) * 1000.0);
 		frame.m_Stats.m_CpuMs = frame.m_Stats.m_CullMs;
 	}
 
 	// The pyramid of this frame as the culling kernels bind it (the levels are pool textures, resolved at execution).
-	GpuCullPyramid ResolvePyramid(const SceneFrame& frame, const FrameGraphPassContext& context)
+	GPUCullPyramid ResolvePyramid(const SceneFrame& frame, const FrameGraphPassContext& context)
 	{
 		const Renderer& renderer = frame.m_Renderer;
-		GpuCullPyramid resolved;
+		GPUCullPyramid resolved;
 		resolved.m_LevelCount = HizLevelCount
 		(
 			renderer.m_Width,
@@ -1463,7 +1463,7 @@ namespace
 			},
 			[&frame](const FrameGraphPassContext&)
 			{
-				RecordCull(frame, GpuCullPhase::FRUSTUM_ONLY, nullptr);
+				RecordCull(frame, GPUCullPhase::FRUSTUM_ONLY, nullptr);
 			}
 		);
 
@@ -1520,7 +1520,7 @@ namespace
 				// One GPU time scope over the whole pyramid (timestamps tier): Device::m_LastFrameGpuTimings "HiZ".
 				if (pass == 0)
 				{
-					BeginGpuTimer(frame.m_Device, HIZ_GPU_TIMER_NAME);
+					BeginGPUTimer(frame.m_Device, HIZ_GPU_TIMER_NAME);
 				}
 
 				TextureHandle levels[HIZ_LEVELS_PER_PASS];
@@ -1548,7 +1548,7 @@ namespace
 
 				if (pass + 1 == hizPassCount)
 				{
-					EndGpuTimer(frame.m_Device);
+					EndGPUTimer(frame.m_Device);
 				}
 
 				frame.m_Stats.m_CullMs += static_cast<f32>((GetTimeInSeconds() - start) * 1000.0);
@@ -1584,8 +1584,8 @@ namespace
 			},
 			[&frame](const FrameGraphPassContext& context)
 			{
-				const GpuCullPyramid resolved = ResolvePyramid(frame, context);
-				RecordCull(frame, GpuCullPhase::OCCLUSION_PHASE_2, &resolved);
+				const GPUCullPyramid resolved = ResolvePyramid(frame, context);
+				RecordCull(frame, GPUCullPhase::OCCLUSION_PHASE_2, &resolved);
 			}
 		);
 	}
@@ -1613,9 +1613,9 @@ namespace
 			},
 			[&frame](const FrameGraphPassContext& context)
 			{
-				const GpuCullPyramid resolved = ResolvePyramid(frame, context);
+				const GPUCullPyramid resolved = ResolvePyramid(frame, context);
 				const f64 start = GetTimeInSeconds();
-				RecordGpuCullHistory(frame.m_Renderer.m_GpuCuller, frame.m_CullView, resolved);
+				RecordGPUCullHistory(frame.m_Renderer.m_GpuCuller, frame.m_CullView, resolved);
 				frame.m_Stats.m_CullMs += static_cast<f32>((GetTimeInSeconds() - start) * 1000.0);
 
 				frame.m_Stats.m_CpuMs = frame.m_Stats.m_CullMs;
@@ -1649,7 +1649,7 @@ namespace
 			},
 			[&frame](const FrameGraphPassContext&)
 			{
-				RecordCull(frame, GpuCullPhase::OCCLUSION_PHASE_1, nullptr);
+				RecordCull(frame, GPUCullPhase::OCCLUSION_PHASE_1, nullptr);
 			}
 		);
 
@@ -1758,7 +1758,7 @@ namespace
 			);
 
 			renderer.m_LastPreparedPassCount = executed.m_PreparedPassCount;
-			TrimGpuPool(renderer.m_FrameGraphPool, renderer.m_FrameGraphGpuPool, frame.m_Device);
+			TrimGPUPool(renderer.m_FrameGraphPool, renderer.m_FrameGraphGpuPool, frame.m_Device);
 		}
 		else
 		{
@@ -1806,7 +1806,7 @@ namespace
 		FrameStats& stats = frame.m_Stats;
 		const u32 slots = frame.m_Renderer.m_GpuCuller.m_MeshSlotCount;
 		const u32 buckets = frame.m_Renderer.m_GpuCuller.m_BucketCount;
-		stats.m_InstancesVisible += state[GpuCullStateExtraWord(buckets, CULL_STATE_TOTAL)];
+		stats.m_InstancesVisible += state[GPUCullStateExtraWord(buckets, CULL_STATE_TOTAL)];
 
 		// a bucket is (level, mesh slot): level * slots + slot
 		for (u32 bucket = 0; bucket < buckets && slots > 0; ++bucket)
@@ -1814,7 +1814,7 @@ namespace
 			stats.m_DrawCalls += state[bucket] != 0 ? 1u : 0u;
 			stats.m_TrianglesSubmitted += static_cast<u64>
 										  (
-											  MeshLodIndexCount
+											  MeshLODIndexCount
 											  (
 												  frame.m_Meshes.m_Pool.m_Items[bucket % slots],
 												  bucket / slots
@@ -1827,8 +1827,8 @@ namespace
 		if (set == 1)
 		{
 			stats.m_InstancesOccluded =
-				state[GpuCullStateExtraWord(buckets, CULL_STATE_FRUSTUM_COUNT)] -
-				state[GpuCullStateExtraWord(buckets, CULL_STATE_NOT_OCCLUDED_COUNT)];
+				state[GPUCullStateExtraWord(buckets, CULL_STATE_FRUSTUM_COUNT)] -
+				state[GPUCullStateExtraWord(buckets, CULL_STATE_NOT_OCCLUDED_COUNT)];
 		}
 	}
 
@@ -2070,10 +2070,10 @@ namespace render
 		return ok;
 	}
 
-	bool EnableGpuCulling(Renderer& renderer, const char* shaderDir)
+	bool EnableGPUCulling(Renderer& renderer, const char* shaderDir)
 	{
 		renderer.m_IsGpuCullingReady =
-			CreateGpuCuller(renderer.m_GpuCuller, *renderer.m_Device, shaderDir);
+			CreateGPUCuller(renderer.m_GpuCuller, *renderer.m_Device, shaderDir);
 
 		return renderer.m_IsGpuCullingReady;
 	}
@@ -2099,8 +2099,8 @@ namespace render
 			DestroyShader(device, renderer.m_VertexShader);
 			DestroyShader(device, renderer.m_FragmentShader);
 			DestroyTexture(device, renderer.m_ColorTarget);
-			DestroyGpuPool(renderer.m_FrameGraphGpuPool, device);
-			DestroyGpuCuller(renderer.m_GpuCuller);
+			DestroyGPUPool(renderer.m_FrameGraphGpuPool, device);
+			DestroyGPUCuller(renderer.m_GpuCuller);
 		}
 
 		renderer = Renderer{};
@@ -2162,7 +2162,7 @@ namespace render
 	// Where: the stress tool, the preview and the editor feed call it; it is the only place that both reads the tables and talks
 	// to the device, so the table code (RenderTables.cpp, Cull.cpp) stays host-free and testable without a GPU.
 	// The steps, in order:
-	//   1. choose the culling path (DOD CPU path: CullInstances + sort + draw stream; or the GPU-driven tier, GpuCuller.cpp);
+	//   1. choose the culling path (DOD CPU path: CullInstances + sort + draw stream; or the GPU-driven tier, GPUCuller.cpp);
 	//   2. sync the GPU mirror of the tables, uploading only what changed (geometry/material version numbers, dirty row blocks);
 	//   3. build the frame graph (Forward pass writing the colour target, optional Readback pass) and execute it; on the CPU path
 	//      the Forward pass's prepare job does the cull, sort and stream, and the Uploads pass then uploads the row list it built;
@@ -2225,7 +2225,7 @@ namespace render
 		BuildFrameGraph(frame, readback != nullptr);
 		const FrameGraphExecuteResult executed = ExecuteSceneGraph(frame);
 		const u32 stateBytes =
-			GpuCullStateExtraWord(renderer.m_GpuCuller.m_BucketCount, CULL_STATE_EXTRA_WORDS) *
+			GPUCullStateExtraWord(renderer.m_GpuCuller.m_BucketCount, CULL_STATE_EXTRA_WORDS) *
 			static_cast<u32>(sizeof(u32));
 
 		if (frame.m_UsesGpuCulling)

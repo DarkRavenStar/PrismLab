@@ -19,7 +19,7 @@
 
 #include "Jobs/JobSystem.h"
 #include "Material/Compiler.h"
-#include "Material/HlslBackend.h"
+#include "Material/HLSLBackend.h"
 #include "Material/NodeCatalog.h"
 #include "Material/ShaderService.h"
 #include "Reflect/Registry.h"
@@ -151,10 +151,10 @@ int main(int argc, char** argv)
 	}
 
 	Optimize(ir);
-	HlslOptions options;
+	HLSLOptions options;
 	// self-contained text: the renderer's own declarations are not here
 	options.m_DeclareTextures = true;
-	const std::string hlsl = EmitHlsl(ir, options);
+	const std::string hlsl = EmitHLSL(ir, options);
 	graph::DestroyGraph(g);
 	std::printf
 	(

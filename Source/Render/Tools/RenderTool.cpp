@@ -53,7 +53,7 @@
 
 #include "SDL3/SDL.h"
 
-#include "GpuTestSupport.h"
+#include "GPUTestSupport.h"
 #ifdef __ANDROID__
 // On Android this file is the SDL main library of a render-only APK: SDL_main.h turns main() into SDL_main(), which SDL's
 // Java host calls (Tools/android.py render). SDL needs that Java VM; a plain executable cannot use SDL on Android.
@@ -70,8 +70,8 @@
 #include "Render/Cull.h"
 #include "Render/Device.h"
 #include "Render/FrameGraph/FrameGraph.h"
+#include "Render/GPUCuller.h"
 #include "Render/GltfImport.h"
-#include "Render/GpuCuller.h"
 #include "Render/IBL.h"
 #include "Render/ImageDecode.h"
 #include "Render/MaterialPreview.h"
@@ -92,7 +92,7 @@ using namespace render;
 namespace
 {
 	constexpr int EXIT_SKIPPED = render::gputest::EXIT_SKIPPED; // CTest SKIP_RETURN_CODE
-	using render::gputest::SavePng; // shared with the GPU tests (Tests/GpuTestSupport.h)
+	using render::gputest::SavePNG; // shared with the GPU tests (Tests/GPUTestSupport.h)
 	constexpr u32 GOLDEN_SIZE = 256;
 	constexpr f32 GOLDEN_YAW = 0.6f;
 	// Golden comparison tolerance: D3D12 and Vulkan rasterize and round differently at triangle edges and in the pow() of the
@@ -573,7 +573,7 @@ namespace
 		return options;
 	}
 
-	bool LoadPng(const char* path, std::vector<u8>& rgba, u32& width, u32& height)
+	bool LoadPNG(const char* path, std::vector<u8>& rgba, u32& width, u32& height)
 	{
 		SDL_Surface* loaded = SDL_LoadPNG(path);
 
@@ -788,7 +788,7 @@ namespace
 		SetPreviewYaw(preview, GOLDEN_YAW);
 		std::vector<u8> rgba;
 		const bool ok = RenderPreview(preview, rgba) &&
-			SavePng(outputPath, rgba, options.m_Size, options.m_Size) && IsDeviceRunClean(device);
+			SavePNG(outputPath, rgba, options.m_Size, options.m_Size) && IsDeviceRunClean(device);
 
 		if (options.m_PrintFrameGraph)
 		{
@@ -852,7 +852,7 @@ namespace
 	{
 		if (shouldWrite)
 		{
-			const bool ok = SavePng(goldenPath, image, size, size);
+			const bool ok = SavePNG(goldenPath, image, size, size);
 			std::printf("golden written to %s from %s\n", goldenPath, backend.c_str());
 
 			return ok ? 0 : 1;
@@ -862,7 +862,7 @@ namespace
 		u32 width = 0;
 		u32 height = 0;
 
-		if (!LoadPng(goldenPath, golden, width, height) || width != size || height != size)
+		if (!LoadPNG(goldenPath, golden, width, height) || width != size || height != size)
 		{
 			std::printf("FAIL: golden image %s missing or not %ux%u\n", goldenPath, size, size);
 
@@ -885,7 +885,7 @@ namespace
 			const std::string actualPath = g_ActualDirectory + "/" +
 				goldenName.substr(nameStart, goldenName.size() - nameStart - 4) + "." + backend +
 				".png";
-			SavePng(actualPath.c_str(), image, size, size);
+			SavePNG(actualPath.c_str(), image, size, size);
 			std::printf("rendered image saved to %s\n", actualPath.c_str());
 		}
 
@@ -916,7 +916,7 @@ namespace
 				backend.c_str()
 			);
 
-			SavePng(actualImagePath, image, size, size);
+			SavePNG(actualImagePath, image, size, size);
 			std::printf("actual image written to %s\n", actualImagePath);
 		}
 
@@ -1255,7 +1255,7 @@ namespace
 			);
 
 			if (!ViewerRender(viewer, view, &rgba) ||
-				!SavePng(path, rgba, options.m_Size, options.m_Size))
+				!SavePNG(path, rgba, options.m_Size, options.m_Size))
 			{
 				std::fprintf
 				(
@@ -1570,7 +1570,7 @@ namespace
 			options.m_ScreenshotPath
 		);
 
-		return SavePng(options.m_ScreenshotPath, rgba, options.m_Size, options.m_Size) ? 0 : 1;
+		return SavePNG(options.m_ScreenshotPath, rgba, options.m_Size, options.m_Size) ? 0 : 1;
 	}
 
 	int RunViewerGolden(const FormatOptions& options)
@@ -2006,7 +2006,7 @@ namespace
 
 		if (options.m_ScreenshotPath != nullptr)
 		{
-			if (!SavePng(options.m_ScreenshotPath, rgba, options.m_Size, options.m_Size))
+			if (!SavePNG(options.m_ScreenshotPath, rgba, options.m_Size, options.m_Size))
 			{
 				std::fprintf
 				(
@@ -2301,7 +2301,7 @@ namespace
 		char defaultDir[512];
 		DefaultShaderDirectory(defaultDir, sizeof defaultDir);
 		const char* shaderDir = options.m_ShaderDirectory ? options.m_ShaderDirectory : defaultDir;
-		const GpuCullingProbe probe = ProbeGpuCulling(device, shaderDir);
+		const GPUCullingProbe probe = ProbeGPUCulling(device, shaderDir);
 		std::printf
 		(
 			"GPU-driven probe: supported %d, recommended %d (%s)\n",
@@ -2320,7 +2320,7 @@ namespace
 				: (renderer.m_CullMode == CullMode::AUTO ? "auto (gpu from the crossover)" : "cpu")
 		);
 
-		if (renderer.m_CullMode != CullMode::CPU && !EnableGpuCulling(renderer, shaderDir))
+		if (renderer.m_CullMode != CullMode::CPU && !EnableGPUCulling(renderer, shaderDir))
 		{
 			std::printf("GPU culling not available, using the CPU path\n");
 		}
@@ -2349,9 +2349,9 @@ namespace
 	}
 
 	// Appends the Hi-Z pyramid timer results of the device's last frame to `hizGpuMs`.
-	void AppendHizGpuTimings(const Device& device, std::vector<f32>& hizGpuMs)
+	void AppendHizGPUTimings(const Device& device, std::vector<f32>& hizGpuMs)
 	{
-		for (const GpuTiming& timing : device.m_LastFrameGpuTimings)
+		for (const GPUTiming& timing : device.m_LastFrameGpuTimings)
 		{
 			if (std::strcmp(timing.m_Name, HIZ_GPU_TIMER_NAME) == 0)
 			{
@@ -2540,7 +2540,7 @@ namespace
 				gpuFrameMs.push_back(stats.m_GpuMs);
 				gpuTimestampMs.push_back(stats.m_GpuTimestampMs);
 				drawCommands = device.m_DrawCallsThisFrame;
-				AppendHizGpuTimings(device, hizGpuMs);
+				AppendHizGPUTimings(device, hizGpuMs);
 			}
 		}
 
@@ -2647,7 +2647,7 @@ namespace
 					);
 				}
 
-				ok = SavePng(options.m_ScreenshotPath, rgba, options.m_Width, options.m_Height);
+				ok = SavePNG(options.m_ScreenshotPath, rgba, options.m_Width, options.m_Height);
 				std::printf("screenshot %s\n", options.m_ScreenshotPath);
 			}
 		}

@@ -4,7 +4,7 @@
 # Variables and targets of the parent folder that this file uses: PRISMLAB_RENDER_SOURCE_DIRECTORY, prismlab::render_gpu,
 # prismlab_render_gpu_test_support, prismlab_render, prismlab_render_shaders (set or created before add_subdirectory(Tests)).
 if(PRISMLAB_BUILD_TESTS)
-    engine_add_tests(prismlab_render_tests SOURCES RenderCoreTests.cpp FrameGraphTests.cpp FrameGraphComputeTests.cpp FrameGraphPrepareTests.cpp OcclusionTests.cpp GltfImportTests.cpp GltfMeshoptTests.cpp GraphMaterialPipelinesTests.cpp IBLTests.cpp LightTests.cpp MaterialTests.cpp ViewerDrawSortParityTests.cpp MeshOptimizeTests.cpp TangentTests.cpp RenderSystemsTests.cpp AssetJobTests.cpp ReflectedTypesTests.cpp GpuLayoutTests.cpp TextureCompressionTests.cpp PendingSlotsTests.cpp DescriptorSetCacheTests.cpp FrameDataRingTests.cpp FrameSlotTests.cpp CameraControlsTests.cpp PanelRenderSizeTests.cpp SceneColorAtlasTests.cpp LIBS prismlab::render_import engine::core_study engine::graph prismlab_meshoptimizer)
+    engine_add_tests(prismlab_render_tests SOURCES RenderCoreTests.cpp FrameGraphTests.cpp FrameGraphComputeTests.cpp FrameGraphPrepareTests.cpp OcclusionTests.cpp GltfImportTests.cpp GltfMeshoptTests.cpp GraphMaterialPipelinesTests.cpp IBLTests.cpp LightTests.cpp MaterialTests.cpp ViewerDrawSortParityTests.cpp MeshOptimizeTests.cpp TangentTests.cpp RenderSystemsTests.cpp AssetJobTests.cpp ReflectedTypesTests.cpp GPULayoutTests.cpp TextureCompressionTests.cpp PendingSlotsTests.cpp DescriptorSetCacheTests.cpp FrameDataRingTests.cpp FrameSlotTests.cpp CameraControlsTests.cpp PanelRenderSizeTests.cpp SceneColorAtlasTests.cpp LIBS prismlab::render_import engine::core_study engine::graph prismlab_meshoptimizer)
     target_compile_definitions(prismlab_render_tests PRIVATE PRISMLAB_SHADER_SOURCE_DIR="${PRISMLAB_RENDER_SOURCE_DIRECTORY}/Shaders")
     # Its own executable because it replaces the global operator new: a repeated frame of the model viewer's draw lists allocates nothing.
     if(NOT "thread" IN_LIST PRISMLAB_SANITIZE)  # Cmake/Sanitizers.cmake
@@ -20,7 +20,7 @@ if(PRISMLAB_BUILD_TESTS)
                 "${PRISMLAB_RENDER_SOURCE_DIRECTORY}/FrameGraph/framegraph.natvis"
                 "${PRISMLAB_RENDER_SOURCE_DIRECTORY}/rendertables.natvis"
     )
-    # The sheen albedo table in PbrLighting.hlsli is the integral Tools/sheen_albedo_table.py computes (KHR_materials_sheen).
+    # The sheen albedo table in PBRLighting.hlsli is the integral Tools/sheen_albedo_table.py computes (KHR_materials_sheen).
     add_test(NAME prismlab_render_sheen_albedo_table COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/Tools/sheen_albedo_table.py" --check)
     set_tests_properties(prismlab_render_sheen_albedo_table PROPERTIES TIMEOUT 300)
 
@@ -161,19 +161,19 @@ if(PRISMLAB_BUILD_APPS)
 
             # Compiled materials: the CPU interpreter against the generated HLSL on the GPU, per fixture (needs metagen, DXC, a GPU).
             prismlab_add_gpu_test(
-                prismlab_render_material_gpu_tests SOURCES MaterialGpuTest.cpp NAME_PREFIX prismlab_render_material_golden
+                prismlab_render_material_gpu_tests SOURCES MaterialGPUTest.cpp NAME_PREFIX prismlab_render_material_golden
                 LIBS engine::core_study
             )
             # GPU-driven culling against the CPU path, per backend.
-            prismlab_add_gpu_test(prismlab_render_gpu_cull_gpu_tests SOURCES GpuCullTest.cpp NAME_PREFIX prismlab_render_gpu_cull)
+            prismlab_add_gpu_test(prismlab_render_gpu_cull_gpu_tests SOURCES GPUCullTest.cpp NAME_PREFIX prismlab_render_gpu_cull)
             # Uploads through the ring (bands larger than the ring, many recycles, RGBA16F and BC7 readback, stale destinations), per backend.
-            prismlab_add_gpu_test(prismlab_render_upload_gpu_tests SOURCES UploadGpuTest.cpp NAME_PREFIX prismlab_render_upload)
+            prismlab_add_gpu_test(prismlab_render_upload_gpu_tests SOURCES UploadGPUTest.cpp NAME_PREFIX prismlab_render_upload)
             # Frame graph prepare jobs through the executor and RenderScene: job counts, culled passes, plan order, device thread; per backend.
             prismlab_add_gpu_test(
-                prismlab_render_frame_prepare_gpu_tests SOURCES FrameGraphPrepareGpuTest.cpp NAME_PREFIX prismlab_render_frame_prepare
+                prismlab_render_frame_prepare_gpu_tests SOURCES FrameGraphPrepareGPUTest.cpp NAME_PREFIX prismlab_render_frame_prepare
             )
             prismlab_add_gpu_test(
-                prismlab_render_frame_slots_gpu_tests SOURCES FrameSlotsGpuTest.cpp NAME_PREFIX prismlab_render_frame_slots
+                prismlab_render_frame_slots_gpu_tests SOURCES FrameSlotsGPUTest.cpp NAME_PREFIX prismlab_render_frame_slots
                 LIBS prismlab_vulkan_thirdparty
             )
             prismlab_add_gpu_case(
@@ -194,14 +194,14 @@ if(PRISMLAB_BUILD_APPS)
             # The validation layer reports a deliberate fault (a buffer of size 0, a write-after-write hazard) and stays silent on the
             # corrected one: a clean run of the other tests means the layer was active. Skips when the layer is not installed.
             # Native Vulkan only (no case for the other backends: a skipped GPU test fails a run that requires a GPU).
-            add_executable(prismlab_render_validation_probe_gpu_tests ValidationProbeGpuTest.cpp)
+            add_executable(prismlab_render_validation_probe_gpu_tests ValidationProbeGPUTest.cpp)
             target_link_libraries(
                 prismlab_render_validation_probe_gpu_tests
                 PRIVATE engine::quiet_crash_dialogs prismlab::render_gpu prismlab_render_gpu_test_support prismlab_vulkan_thirdparty
             )
             # Vulkan create-info structs are filled with designated initializers that leave pNext and other fields zero on purpose.
             set_source_files_properties(
-                ValidationProbeGpuTest.cpp PROPERTIES COMPILE_OPTIONS "$<$<CXX_COMPILER_ID:Clang,GNU>:-Wno-missing-field-initializers>"
+                ValidationProbeGPUTest.cpp PROPERTIES COMPILE_OPTIONS "$<$<CXX_COMPILER_ID:Clang,GNU>:-Wno-missing-field-initializers>"
             )
             engine_target_warnings(prismlab_render_validation_probe_gpu_tests)
             engine_embed_manifest(prismlab_render_validation_probe_gpu_tests)
@@ -234,7 +234,7 @@ if(PRISMLAB_BUILD_APPS)
             )
             # Resource caps, bindless slot lifetime inside a frame and the validation message count, per backend.
             prismlab_add_gpu_test(
-                prismlab_render_device_limits_gpu_tests SOURCES DeviceLimitsGpuTest.cpp NAME_PREFIX prismlab_render_device_limits
+                prismlab_render_device_limits_gpu_tests SOURCES DeviceLimitsGPUTest.cpp NAME_PREFIX prismlab_render_device_limits
                 LIBS prismlab_vulkan_thirdparty
             )
             # The same on native Vulkan with the validation layer loaded when installed; any message it reports fails the test.
@@ -251,13 +251,13 @@ if(PRISMLAB_BUILD_APPS)
             # CPU culling with particles (the barriers between their compute passes and the draw) and the tables of two scenes,
             # per backend; on native Vulkan again with the planned barriers under synchronisation validation.
             prismlab_add_gpu_test(
-                prismlab_render_renderer_gpu_tests SOURCES RendererGpuTest.cpp NAME_PREFIX prismlab_render_renderer
+                prismlab_render_renderer_gpu_tests SOURCES RendererGPUTest.cpp NAME_PREFIX prismlab_render_renderer
             )
             # KHR_materials_transmission / volume: a glass sphere shows, bends and absorbs the backdrop behind it, per backend; on native
             # Vulkan again with the validation layer and the planned barriers: the copy of the opaque scene is sampled and then drawn
             # into again, so every transition has to be right.
             prismlab_add_gpu_test(
-                prismlab_render_transmission_gpu_tests SOURCES TransmissionGpuTest.cpp NAME_PREFIX prismlab_render_transmission
+                prismlab_render_transmission_gpu_tests SOURCES TransmissionGPUTest.cpp NAME_PREFIX prismlab_render_transmission
             )
             prismlab_add_gpu_case(
                 prismlab_render_transmission_vulkan_sync_validation COMMAND prismlab_render_transmission_gpu_tests --backend vulkan
@@ -270,7 +270,7 @@ if(PRISMLAB_BUILD_APPS)
             # The model showcase lit by an environment, with the debug layers on, per backend; on native Vulkan again with planned
             # barriers under synchronisation validation. A message of a layer fails the run, whichever way it is reported.
             prismlab_add_gpu_test(
-                prismlab_render_showcase_environment_gpu_tests SOURCES ShowcaseEnvironmentGpuTest.cpp
+                prismlab_render_showcase_environment_gpu_tests SOURCES ShowcaseEnvironmentGPUTest.cpp
                 NAME_PREFIX prismlab_render_showcase_environment
             )
             prismlab_add_gpu_case(
@@ -317,10 +317,10 @@ if(PRISMLAB_BUILD_APPS)
                 ENVIRONMENT PRISMLAB_PLANNED_BARRIERS=1 ${PRISMLAB_GPU_SYNC_VALIDATION_ENVIRONMENT}
             )
             # Hi-Z occlusion culling: conservative (never culls what the picture shows), per backend.
-            prismlab_add_gpu_test(prismlab_render_occlusion_gpu_tests SOURCES OcclusionGpuTest.cpp NAME_PREFIX prismlab_render_occlusion)
+            prismlab_add_gpu_test(prismlab_render_occlusion_gpu_tests SOURCES OcclusionGPUTest.cpp NAME_PREFIX prismlab_render_occlusion)
             # MSDF canvas text at 0.25x, 1x and 8x: CPU reference, GPU and stored goldens, per backend.
             prismlab_add_gpu_test(
-                prismlab_render_text_gpu_tests SOURCES MsdfTextGpuTest.cpp NAME_PREFIX prismlab_render_text_golden LIBS engine::jobs
+                prismlab_render_text_gpu_tests SOURCES MSDFTextGPUTest.cpp NAME_PREFIX prismlab_render_text_golden LIBS engine::jobs
                 DEFINITIONS
                     PRISMLAB_TEST_FONT="${CMAKE_SOURCE_DIR}/thirdparty/fonts/NotoSans-Regular.ttf"
                     PRISMLAB_TEXT_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/Golden"

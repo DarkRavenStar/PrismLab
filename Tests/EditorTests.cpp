@@ -670,7 +670,7 @@ TEST_CASE("EditorMaterialEditsRecompileAndOnlyDirtyThumbnailsAreEvaluated")
 	doc->Update();
 	const u64 version = doc->Material()->m_Version;
 	const f32 redBefore = doc->Material()->m_BaseColor[0];
-	// Edit the tint colour input of the Rgb node (view index 2): the value edit goes through the document.
+	// Edit the tint colour input of the RGB node (view index 2): the value edit goes through the document.
 	const ui::GraphView view = doc->View();
 	const u32 tintColorSocket = view.m_Nodes[2].m_FirstSocket + view.m_Nodes[2].m_OutputCount;
 	doc->SetSocketColor(tintColorSocket, { 0.125f, 0.251f, 0.376f, 1.0f });

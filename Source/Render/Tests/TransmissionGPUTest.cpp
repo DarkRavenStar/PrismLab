@@ -1,4 +1,4 @@
-// Source/Render/Tests/TransmissionGpuTest.cpp
+// Source/Render/Tests/TransmissionGPUTest.cpp
 // KHR_materials_transmission and KHR_materials_volume in the model viewer, per backend: a glass sphere in front of a backdrop of
 // a red and a blue half shows the backdrop through itself, which an opaque sphere of the same colour does not;
 //   - transmission: the pixels left and right of the sphere's centre take the red and the blue of the backdrop, the opaque sphere
@@ -16,7 +16,7 @@
 #include <string>
 #include <vector>
 
-#include "GpuTestSupport.h"
+#include "GPUTestSupport.h"
 
 #include "Jobs/JobSystem.h"
 #include "Render/Device.h"
@@ -166,7 +166,7 @@ namespace
 	{
 		if (!g_SaveDirectory.empty())
 		{
-			render::gputest::SavePng
+			render::gputest::SavePNG
 			(
 				g_SaveDirectory + "/transmission_" + std::to_string(g_SavedCount++) + ".png",
 				pixels,
@@ -209,7 +209,7 @@ namespace
 		return probe;
 	}
 
-	struct Rgb
+	struct RGB
 	{
 		int m_R = 0;
 		int m_G = 0;
@@ -217,7 +217,7 @@ namespace
 	};
 
 	// The colour of the picture at the sphere's centre row, `fraction` of the radius right (positive) or left (negative) of its centre.
-	Rgb PixelAt(const std::vector<u8>& pixels, u32 width, const Probe& probe, f32 fraction)
+	RGB PixelAt(const std::vector<u8>& pixels, u32 width, const Probe& probe, f32 fraction)
 	{
 		const u32 x =
 			static_cast<u32>(std::lround(probe.m_CenterX + fraction * probe.m_Radius - 0.5f));
@@ -234,17 +234,17 @@ namespace
 	}
 
 	// Positive: redder than blue, negative: bluer. Glass also reflects the sky, which lifts all channels alike.
-	int RedMinusBlue(const Rgb& color)
+	int RedMinusBlue(const RGB& color)
 	{
 		return color.m_R - color.m_B;
 	}
 
-	bool IsRedder(const Rgb& color)
+	bool IsRedder(const RGB& color)
 	{
 		return RedMinusBlue(color) > SEPARATION_MARGIN;
 	}
 
-	bool IsBluer(const Rgb& color)
+	bool IsBluer(const RGB& color)
 	{
 		return RedMinusBlue(color) < -SEPARATION_MARGIN;
 	}
@@ -358,10 +358,10 @@ namespace
 
 		if (areRendered)
 		{
-			const Rgb thinLeft =
+			const RGB thinLeft =
 				PixelAt(thinPictures.m_With, PICTURE_SIZE, thinPictures.m_Sphere, -0.5f);
 
-			const Rgb thinRight =
+			const RGB thinRight =
 				PixelAt(thinPictures.m_With, PICTURE_SIZE, thinPictures.m_Sphere, 0.5f);
 
 			std::printf
@@ -381,10 +381,10 @@ namespace
 				"a thin glass sphere shows the red half left and the blue half right"
 			);
 
-			const Rgb solidLeft =
+			const RGB solidLeft =
 				PixelAt(opaquePictures.m_With, PICTURE_SIZE, opaquePictures.m_Sphere, -0.5f);
 
-			const Rgb solidRight =
+			const RGB solidRight =
 				PixelAt(opaquePictures.m_With, PICTURE_SIZE, opaquePictures.m_Sphere, 0.5f);
 
 			std::printf
@@ -412,10 +412,10 @@ namespace
 
 		if (RenderPictures(viewer, thick, jobSystem, thickPictures))
 		{
-			const Rgb right =
+			const RGB right =
 				PixelAt(thickPictures.m_With, PICTURE_SIZE, thickPictures.m_Sphere, 0.7f);
 
-			const Rgb thinRight =
+			const RGB thinRight =
 				PixelAt(thinPictures.m_With, PICTURE_SIZE, thinPictures.m_Sphere, 0.7f);
 
 			std::printf
@@ -454,10 +454,10 @@ namespace
 		if (RenderPictures(viewer, clear, jobSystem, clearPictures) &&
 			RenderPictures(viewer, tinted, jobSystem, tintedPictures))
 		{
-			const Rgb plain =
+			const RGB plain =
 				PixelAt(clearPictures.m_With, PICTURE_SIZE, clearPictures.m_Sphere, 0.3f);
 
-			const Rgb absorbed =
+			const RGB absorbed =
 				PixelAt(tintedPictures.m_With, PICTURE_SIZE, tintedPictures.m_Sphere, 0.3f);
 
 			std::printf
@@ -489,10 +489,10 @@ namespace
 
 		if (RenderPictures(viewer, frosted, jobSystem, frostedPictures))
 		{
-			const Rgb sharp =
+			const RGB sharp =
 				PixelAt(thinPictures.m_With, PICTURE_SIZE, thinPictures.m_Sphere, 0.1f);
 
-			const Rgb blurred =
+			const RGB blurred =
 				PixelAt(frostedPictures.m_With, PICTURE_SIZE, frostedPictures.m_Sphere, 0.1f);
 
 			std::printf

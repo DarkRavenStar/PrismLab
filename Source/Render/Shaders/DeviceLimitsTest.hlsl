@@ -1,5 +1,5 @@
 // Source/Render/Shaders/DeviceLimitsTest.hlsl
-// A kernel of the device limits GPU test (Tests/DeviceLimitsGpuTest.cpp), no part of the renderer: it copies its constants
+// A kernel of the device limits GPU test (Tests/DeviceLimitsGPUTest.cpp), no part of the renderer: it copies its constants
 // into a buffer, so the test can read back what a dispatch recorded before a growth of the frame-data ring really read.
 // Resource slots follow SDL GPU's compute convention: read-write storage u0 space1, uniforms b0 space2.
 //

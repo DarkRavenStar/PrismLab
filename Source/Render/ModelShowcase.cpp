@@ -13,8 +13,8 @@ namespace
 	using render::MaterialTable;
 	using render::MAX_GPU_LOD_COUNT;
 	using render::MeshHandle;
-	using render::MeshLod;
-	using render::MeshLodSource;
+	using render::MeshLOD;
+	using render::MeshLODSource;
 	using render::MeshOptimizeOptions;
 	using render::ModelAsset;
 	using render::ModelImage;
@@ -66,7 +66,7 @@ namespace
 
 	// The simplified levels of `primitive`: its own when the importer made them, else built here (meshoptimizer, the vertices
 	// and the full mesh stay as they are). `built` keeps the indices the returned views point into.
-	std::vector<MeshLodSource> LevelsOf(const ModelPrimitive& primitive, ModelPrimitive& built)
+	std::vector<MeshLODSource> LevelsOf(const ModelPrimitive& primitive, ModelPrimitive& built)
 	{
 		const ModelPrimitive* source = &primitive;
 
@@ -83,11 +83,11 @@ namespace
 			source = &built;
 		}
 
-		std::vector<MeshLodSource> levels;
+		std::vector<MeshLODSource> levels;
 		const u64 lodIndexTotal = source->m_LodIndices.size();
 		f32 previousError = 0.0f;
 
-		for (const MeshLod& lod : source->m_Lods)
+		for (const MeshLOD& lod : source->m_Lods)
 		{
 			// whole triangles inside m_LodIndices, finite non-negative errors that do not shrink (AddMesh checks the vertices)
 			const u64 lodEnd = static_cast<u64>(lod.m_FirstIndex) + lod.m_IndexCount;

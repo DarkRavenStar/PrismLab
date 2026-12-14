@@ -18,8 +18,8 @@
 #include "Render/GltfImport.h"
 #include "Render/IBL.h"
 #include "Render/ModelAsset.h"
+#include "Render/PBRConstants.h"
 #include "Render/PackedVertex.h"
-#include "Render/PbrConstants.h"
 
 using namespace render;
 
@@ -315,10 +315,10 @@ TEST_CASE("PackedConstantsCarryTheMaterial")
 	ModelAsset model;
 	GltfReport report;
 	REQUIRE(ImportText(MaterialsGltf(), model, report));
-	const PbrMaterialConstants plain = PackPbrMaterial(model.m_Materials[0]);
+	const PBRMaterialConstants plain = PackPBRMaterial(model.m_Materials[0]);
 	CHECK(Near(plain.m_Dielectric[0], 0.04f, 1e-6f)); // IOR 1.5
 	CHECK((plain.m_EmissiveCutoff[3] == NO_ALPHA_TEST && plain.m_Dielectric[2] == 0.0f));
-	const PbrMaterialConstants cutout = PackPbrMaterial(model.m_Materials[1]);
+	const PBRMaterialConstants cutout = PackPBRMaterial(model.m_Materials[1]);
 	CHECK((Near(cutout.m_EmissiveCutoff[3], 0.3f) && cutout.m_Dielectric[2] == 0.0f));
 	// Slot 0 is the base colour: matrix rows, then translation and the UV set flag.
 	CHECK
@@ -334,7 +334,7 @@ TEST_CASE("PackedConstantsCarryTheMaterial")
 	);
 
 	CHECK((std::bit_cast<u32>(plain.m_Clearcoat[3]) & 1u) == 0); // UV set 0
-	const PbrMaterialConstants glass = PackPbrMaterial(model.m_Materials[2]);
+	const PBRMaterialConstants glass = PackPBRMaterial(model.m_Materials[2]);
 	CHECK((
 		Near(glass.m_Dielectric[0], DielectricF0FromIor(1.33f)) && Near(glass.m_Dielectric[1], 0.5f)
 	));
@@ -352,7 +352,7 @@ TEST_CASE("PackedConstantsCarryTheMaterial")
 	);
 
 	// The feature bits: what the pixel shader may skip. A base colour texture asks for none of them.
-	const auto featuresOf = [](const PbrMaterialConstants& constants)
+	const auto featuresOf = [](const PBRMaterialConstants& constants)
 	{
 		return std::bit_cast<u32>(constants.m_Dielectric[3]);
 	};
@@ -374,39 +374,39 @@ TEST_CASE("PackedConstantsCarryTheMaterial")
 	// Each bit on its own, on a material that has nothing else.
 	ModelMaterial single = model.m_Materials[0];
 	single.m_NormalTexture.m_Image = 0;
-	CHECK(featuresOf(PackPbrMaterial(single)) == PBR_FEATURE_NORMAL_MAP);
+	CHECK(featuresOf(PackPBRMaterial(single)) == PBR_FEATURE_NORMAL_MAP);
 	single = model.m_Materials[0];
 	single.m_SpecularColorTexture.m_Image = 0;
-	CHECK(featuresOf(PackPbrMaterial(single)) == PBR_FEATURE_SPECULAR);
+	CHECK(featuresOf(PackPBRMaterial(single)) == PBR_FEATURE_SPECULAR);
 	single = model.m_Materials[0];
 	single.m_SpecularTexture.m_Image = 0;
-	CHECK(featuresOf(PackPbrMaterial(single)) == PBR_FEATURE_SPECULAR);
+	CHECK(featuresOf(PackPBRMaterial(single)) == PBR_FEATURE_SPECULAR);
 	// A coat normal map without a coat asks for nothing; with a coat factor it asks for both.
 	single = model.m_Materials[0];
 	single.m_ClearcoatNormalTexture.m_Image = 0;
-	CHECK(featuresOf(PackPbrMaterial(single)) == 0);
+	CHECK(featuresOf(PackPBRMaterial(single)) == 0);
 	single.m_ClearcoatFactor = 0.5f;
 	CHECK
 	(
-		featuresOf(PackPbrMaterial(single)) ==
+		featuresOf(PackPBRMaterial(single)) ==
 		(PBR_FEATURE_CLEARCOAT | PBR_FEATURE_CLEARCOAT_NORMAL)
 	);
 
 	single.m_ClearcoatNormalTexture.m_Image = NO_INDEX;
-	CHECK(featuresOf(PackPbrMaterial(single)) == PBR_FEATURE_CLEARCOAT);
+	CHECK(featuresOf(PackPBRMaterial(single)) == PBR_FEATURE_CLEARCOAT);
 	// The register of each texture slot: core slots keep t0..t4, the environment owns t5..t7, extensions follow.
-	CHECK((PbrRegisterOfSlot(PBR_SLOT_EMISSIVE) == 4 && PbrRegisterOfSlot(PBR_SLOT_SPECULAR) == 8));
+	CHECK((PBRRegisterOfSlot(PBR_SLOT_EMISSIVE) == 4 && PBRRegisterOfSlot(PBR_SLOT_SPECULAR) == 8));
 	CHECK
 	(
-		(PbrRegisterOfSlot(PBR_SLOT_CLEARCOAT_NORMAL) == 12 &&
-		 PbrRegisterOfSlot(PBR_SLOT_TRANSMISSION) == 13)
+		(PBRRegisterOfSlot(PBR_SLOT_CLEARCOAT_NORMAL) == 12 &&
+		 PBRRegisterOfSlot(PBR_SLOT_TRANSMISSION) == 13)
 	);
 
 	// The sheen slot takes t14, so the transmission shader reads it too and the scene atlas after it, at t15 (the last of SDL
 	// GPU's 16).
 	CHECK
 	(
-		(PbrRegisterOfSlot(PBR_SLOT_SHEEN) == 14 && PBR_MODEL_SAMPLER_COUNT == 15 &&
+		(PBRRegisterOfSlot(PBR_SLOT_SHEEN) == 14 && PBR_MODEL_SAMPLER_COUNT == 15 &&
 		 PBR_SCENE_COLOR_REGISTER == 15 && PBR_TRANSMISSION_SAMPLER_COUNT == 16)
 	);
 }
@@ -417,7 +417,7 @@ TEST_CASE("PackedTextureTransformsCoverEverySlot")
 
 	for (u32 slot = 0; slot < PBR_TEXTURE_SLOT_COUNT; ++slot)
 	{
-		ModelTextureSlot& texture = const_cast<ModelTextureSlot&>(PbrSlotOf(material, slot));
+		ModelTextureSlot& texture = const_cast<ModelTextureSlot&>(PBRSlotOf(material, slot));
 		texture.m_Offset[0] = static_cast<f32>(slot) + 0.25f;
 		texture.m_Offset[1] = -static_cast<f32>(slot) - 0.5f;
 		texture.m_Scale[0] = static_cast<f32>(slot) + 1.0f;
@@ -426,12 +426,12 @@ TEST_CASE("PackedTextureTransformsCoverEverySlot")
 		texture.m_TexCoord = slot % 2;
 	}
 
-	const PbrMaterialConstants constants = PackPbrMaterial(material);
+	const PBRMaterialConstants constants = PackPBRMaterial(material);
 	const u32 uvSetBits = std::bit_cast<u32>(constants.m_Clearcoat[3]);
 
 	for (u32 slot = 0; slot < PBR_TEXTURE_SLOT_COUNT; ++slot)
 	{
-		const ModelTextureSlot& texture = PbrSlotOf(material, slot);
+		const ModelTextureSlot& texture = PBRSlotOf(material, slot);
 		f32 matrix[6];
 		TextureTransformMatrix(texture, matrix);
 		const f32* rows = constants.m_UvMatrix[slot];
@@ -1000,7 +1000,7 @@ namespace
 
 	u32 FeaturesOf(const ModelMaterial& material)
 	{
-		return std::bit_cast<u32>(PackPbrMaterial(material).m_Dielectric[3]);
+		return std::bit_cast<u32>(PackPBRMaterial(material).m_Dielectric[3]);
 	}
 } // namespace
 
@@ -1062,7 +1062,7 @@ TEST_CASE("PackedConstantsCarryTheSheen")
 	ModelAsset model;
 	GltfReport report;
 	REQUIRE(ImportText(SheenGltf(), model, report));
-	const PbrMaterialConstants fabric = PackPbrMaterial(model.m_Materials[0]);
+	const PBRMaterialConstants fabric = PackPBRMaterial(model.m_Materials[0]);
 	CHECK((
 		Near(fabric.m_Sheen[0], 1.0f) && fabric.m_Sheen[1] == 0.0f && Near(fabric.m_Sheen[3], 0.5f)
 	));

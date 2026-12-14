@@ -58,9 +58,9 @@
     },
     {
       "m_Title": "A colour node",
-      "m_Text": "Rgb is a constant colour (MaterialX constant).",
+      "m_Text": "RGB is a constant colour (MaterialX constant).",
       "m_Command": "ADD_NODE",
-      "m_NodeType": "Rgb",
+      "m_NodeType": "RGB",
       "m_Position": [
         300.0,
         480.0

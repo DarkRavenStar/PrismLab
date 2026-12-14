@@ -165,9 +165,9 @@ namespace render
 		}
 
 		// The window renderer can draw the preview's colour target itself (same SDL_GPUDevice): no readback, no upload.
-		SDL_GPUDevice* const rendererDevice = GetSdlRendererGpuDevice(renderer);
+		SDL_GPUDevice* const rendererDevice = GetSdlRendererGPUDevice(renderer);
 		const bool canZeroReadback =
-			rendererDevice != nullptr && GetNativeSdlGpuDevice(*preview.m_Device) == rendererDevice;
+			rendererDevice != nullptr && GetNativeSdlGPUDevice(*preview.m_Device) == rendererDevice;
 		const bool isResizeDue =
 			preview.m_SizeTracker.m_CurrentWidth != preview.m_Preview.m_Renderer.m_Width ||
 			preview.m_SizeTracker.m_CurrentHeight != preview.m_Preview.m_Renderer.m_Height;
@@ -219,11 +219,11 @@ namespace render
 			}
 
 			isShown = RenderPreview(preview.m_Preview, nullptr) &&
-				WrapSdlGpuTexture
+				WrapSdlGPUTexture
 				(
 						  renderer,
 						  preview.m_Texture,
-						  GetNativeSdlGpuTexture
+						  GetNativeSdlGPUTexture
 						  (
 							  *preview.m_Device,
 							  preview.m_Preview.m_Renderer.m_ColorTarget
@@ -246,7 +246,7 @@ namespace render
 			}
 
 			isShown = RenderPreview(preview.m_Preview, &preview.m_Pixels) &&
-				UploadRgbaToSdlTexture
+				UploadRGBAToSdlTexture
 				(
 						  renderer,
 						  preview.m_Texture,

@@ -26,7 +26,7 @@
 #include "Material/CompileSystem.h"
 #include "Material/Compiler.h"
 #include "Material/GlslangCompiler.h"
-#include "Material/HlslBackend.h"
+#include "Material/HLSLBackend.h"
 #include "Material/MaterialX.h"
 #include "Material/NodeCatalog.h"
 #include "Material/ShaderCache.h"
@@ -143,7 +143,7 @@ namespace
 		// f0 0.04, cos 0.8: 0.04 + 0.96 * 0.2^5 = 0.0403072
 		const graph::NodeHandle fresnel = f.AddNode("Fresnel");
 
-		const graph::NodeHandle red = f.AddNode("Rgb");
+		const graph::NodeHandle red = f.AddNode("RGB");
 		f.SetInputDefault(red, 0, 1.0f, 0.0f, 0.0f);
 		const graph::NodeHandle mix = f.AddNode("MixColor"); // lerp(0.8 grey, red, F)
 		f.Link(fresnel, 0, mix, 0);
@@ -916,7 +916,7 @@ TEST_CASE("OptimizerFoldsMergesAndRemoves")
 	const OptimizeStats liveStats = Optimize(live);
 	CHECK(liveStats.m_ParametersRemoved > 0); // the unused Multiply's second input
 	CHECK(MatchesGolden("full_parameters.opt.ir", DumpIR(live)));
-	CHECK(MatchesGolden("full_parameters.hlsl", EmitHlsl(live)));
+	CHECK(MatchesGolden("full_parameters.hlsl", EmitHLSL(live)));
 }
 
 TEST_CASE("ParameterEditNeedsNoRecompile")
@@ -927,7 +927,7 @@ TEST_CASE("ParameterEditNeedsNoRecompile")
 	std::vector<Diagnostic> diagnostics;
 	REQUIRE(Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics));
 	Optimize(ir);
-	// Find the slot that edits the Rgb node's colour and change it to green.
+	// Find the slot that edits the RGB node's colour and change it to green.
 	std::vector<Vec4> params = ir.m_Parameters;
 	const graph::NodeHandle red{ 3, 1 }; // fourth node added in BuildFullGraph (slot 3)
 	bool found = false;
@@ -1019,7 +1019,7 @@ TEST_CASE("ParametersPackByConstantBufferRows")
 	std::vector<f32> block = PackParameterBlock(places, ir.m_Parameters);
 	const std::vector<f32> packed = { 1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 0.0f, 0.0f, 0.0f };
 	CHECK(block == packed);
-	const std::string hlsl = EmitHlsl(ir);
+	const std::string hlsl = EmitHLSL(ir);
 	CHECK(hlsl.find("float4 g_MaterialParams[2];") != std::string::npos);
 	CHECK(hlsl.find("float v0 = g_MaterialParams[0].x;") != std::string::npos);
 	CHECK(hlsl.find("float3 v1 = g_MaterialParams[0].yzw;") != std::string::npos);
@@ -1054,7 +1054,7 @@ TEST_CASE("ParametersPackByConstantBufferRows")
 	CHECK(straddlingPlaces[1].m_FirstFloat == 4u);
 	CHECK(straddlingPlaces[2].m_FirstFloat == 8u);
 	CHECK(ParameterRowCount(straddlingPlaces) == 3u);
-	CHECK(EmitHlsl(straddling).find("float4 v2 = g_MaterialParams[2];") != std::string::npos);
+	CHECK(EmitHLSL(straddling).find("float4 v2 = g_MaterialParams[2];") != std::string::npos);
 
 	CHECK(ParameterRowCount(PlaceParameters(IR{})) == 1u);
 	CHECK(PackParameterBlock({}, {}).size() == PARAMETER_ROW_FLOATS);
@@ -1580,7 +1580,7 @@ TEST_CASE("TextureOpSamplesItsSlot")
 {
 	// Sampler by hand: texel centres at 0.25 / 0.75; (0.5, 0.25) lies halfway between red and green on the top row;
 	// (0.5, 0.5) is the average of all four; (1.25, -0.75) wraps to (0.25, 0.25) = red; empty texture = white.
-	const Rgba8Image texture{
+	const RGBA8Image texture{
 		.m_Rgba8 = TEXELS,
 		.m_Width = 2,
 		.m_Height = 2,
@@ -1600,7 +1600,7 @@ TEST_CASE("TextureOpSamplesItsSlot")
 	CHECK(IsNearlyEqual(mid.w, (3.0f + 128.0f / 255.0f) / 4.0f));
 	const Vec4 wrapped = SampleTexture(texture, 1.25f, -0.75f);
 	CHECK((IsNearlyEqual(wrapped.x, 1.0f) && wrapped.y == 0.0f && wrapped.z == 0.0f));
-	const Vec4 white = SampleTexture(Rgba8Image{}, 0.3f, 0.7f);
+	const Vec4 white = SampleTexture(RGBA8Image{}, 0.3f, 0.7f);
 	CHECK((white.x == 1.0f && white.y == 1.0f && white.z == 1.0f && white.w == 1.0f));
 
 	for (bool bake : { false, true })
@@ -1642,12 +1642,12 @@ TEST_CASE("TextureOpSamplesItsSlot")
 			CHECK(MatchesGolden
 			(
 				"texture_baked.hlsl",
-				EmitHlsl(ir, { .m_HasSwatchEntry = false, .m_DeclareTextures = true })
+				EmitHLSL(ir, { .m_HasSwatchEntry = false, .m_DeclareTextures = true })
 			));
 		}
 
 		// uv (0.25, 0.125) * scale 2 = (0.5, 0.25): halfway between red and green. The texture sits in slot 2 only.
-		Rgba8Image slots[TEXTURE_SLOT_COUNT] = {};
+		RGBA8Image slots[TEXTURE_SLOT_COUNT] = {};
 		slots[2] = texture;
 		MaterialInputs inputSlot;
 		inputSlot.m_Uv =
@@ -1694,10 +1694,10 @@ TEST_CASE("TextureOpSamplesItsSlot")
 	std::vector<Diagnostic> diagnostics;
 	REQUIRE(Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics));
 	Optimize(ir);
-	const std::string plain = EmitHlsl(ir);
+	const std::string plain = EmitHLSL(ir);
 	CHECK(plain.find("prism_texture(2, ") != std::string::npos);
 	CHECK(plain.find("register(t0, space2)") == std::string::npos);
-	const std::string declared = EmitHlsl(ir, { .m_DeclareTextures = true });
+	const std::string declared = EmitHLSL(ir, { .m_DeclareTextures = true });
 	CHECK(declared.find("Texture2D g_Texture2 : register(t2, space2)") != std::string::npos);
 	CHECK(declared.find("SamplerState g_Sampler2 : register(s2, space2)") != std::string::npos);
 	CHECK(declared.find("#ifndef PRISMLAB_TEXTURE_SLOTS_DECLARED") != std::string::npos);
@@ -1881,7 +1881,7 @@ TEST_CASE("DxcAndGlslangCompileMaterialGraphWithMatchingInterface")
 	REQUIRE(Lower(fixture.m_Graph, TestCatalog(), fixture.m_Defaults, {}, ir, diagnostics));
 	Optimize(ir);
 	ShaderRequest request;
-	request.m_Hlsl = EmitHlsl(ir);
+	request.m_Hlsl = EmitHLSL(ir);
 	const auto glslang = CompileGlslang(request);
 	REQUIRE_MESSAGE(glslang.m_IsOk, glslang.m_Message);
 	jobs::JobSystem jobs(1);
@@ -1920,7 +1920,7 @@ TEST_CASE("DxcCompilesDxilAndSpirvWithCache")
 	std::vector<Diagnostic> diagnostics;
 	REQUIRE(Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics));
 	Optimize(ir);
-	const std::string hlsl = EmitHlsl(ir);
+	const std::string hlsl = EmitHLSL(ir);
 	// A folder per run: a fixed name made parallel runs (CTest jobs, several check.py trees) delete each other's cache.
 	std::random_device entropy;
 	const fs::path cache =
@@ -2050,7 +2050,7 @@ TEST_CASE("DxcCompilesDxilAndSpirvWithCache")
 		));
 
 		Optimize(tir);
-		const std::string textured = EmitHlsl(tir, { .m_DeclareTextures = true });
+		const std::string textured = EmitHLSL(tir, { .m_DeclareTextures = true });
 
 		for (ShaderTarget target : { ShaderTarget::DXIL, ShaderTarget::SPIRV })
 		{
@@ -2503,7 +2503,7 @@ TEST_CASE("MathNodesAreSpelledInHlsl")
 	std::vector<Diagnostic> diagnostics;
 	REQUIRE(Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics));
 	Optimize(ir);
-	const std::string hlsl = EmitHlsl(ir);
+	const std::string hlsl = EmitHLSL(ir);
 	const char* const spellings[] =
 	{
 		" = abs(",
@@ -2593,7 +2593,7 @@ TEST_CASE("CompileMaterialsMatchesTheSerialPipelineAndUsesTheJobSystem")
 	));
 
 	Optimize(referenceIR);
-	const std::string referenceHlsl = EmitHlsl(referenceIR);
+	const std::string referenceHlsl = EmitHLSL(referenceIR);
 	const std::string referenceDump = DumpIR(referenceIR);
 
 	for (const u32 workers : WORKER_COUNTS)
@@ -2648,7 +2648,7 @@ TEST_CASE("CompileMaterialsUsesPerThreadScratchArenasAndRewindsThem")
 	));
 
 	Optimize(referenceIR);
-	const std::string referenceHlsl = EmitHlsl(referenceIR);
+	const std::string referenceHlsl = EmitHLSL(referenceIR);
 
 	for (const u32 workers : WORKER_COUNTS)
 	{
@@ -2809,7 +2809,7 @@ TEST_CASE("InProcessDxcMatchesTheChildProcess")
 	std::vector<Diagnostic> diagnostics;
 	REQUIRE(Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics));
 	Optimize(ir);
-	const std::string hlsl = EmitHlsl(ir);
+	const std::string hlsl = EmitHLSL(ir);
 	jobs::JobSystem jobSystem({ .m_WorkerThreadCount = 1, .m_BlockingThreadCount = 4 });
 	ShaderService* process = ShaderServiceCreate({ .m_UseInProcessCompiler = false }, &jobSystem);
 	ShaderService* inProcess = ShaderServiceCreate({ .m_UseInProcessCompiler = true }, &jobSystem);

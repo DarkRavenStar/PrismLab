@@ -201,7 +201,7 @@ python -I Tools/encode_tour.py build\selftest-frames\frame build\selftest.mp4 --
 
 ## 6. Material editor and renderer
 
-In the editor (`--scene pbr`), select the Rgb or Value node and change its colour or value in the Inspector.
+In the editor (`--scene pbr`), select the RGB or Value node and change its colour or value in the Inspector.
 The chip at the top right shows the compile result (`Compile: OK ... ms`).
 The editor compiles the material graph.
 The scene `pbr` is the default of `--smoke`. It shows 8 nodes: OpenPbrSurface, MixColor, Fresnel and so on.

@@ -25,7 +25,7 @@
 #include <unistd.h>
 #endif
 
-#include "GpuTestSupport.h"
+#include "GPUTestSupport.h"
 
 #include "Render/Device.h"
 #include "Render/ModelViewer.h"

@@ -1,12 +1,12 @@
-// Source/Render/PbrConstants.cpp
-#include "PbrConstants.h"
+// Source/Render/PBRConstants.cpp
+#include "PBRConstants.h"
 
 #include <bit>
 #include <cstring>
 
 namespace
 {
-	u32 PbrFeaturesOf(const render::ModelMaterial& material)
+	u32 PBRFeaturesOf(const render::ModelMaterial& material)
 	{
 		u32 features = 0;
 
@@ -71,7 +71,7 @@ namespace
 
 namespace render
 {
-	const ModelTextureSlot& PbrSlotOf(const ModelMaterial& material, u32 slot)
+	const ModelTextureSlot& PBRSlotOf(const ModelMaterial& material, u32 slot)
 	{
 		switch (slot)
 		{
@@ -90,9 +90,9 @@ namespace render
 		}
 	}
 
-	PbrMaterialConstants PackPbrMaterial(const ModelMaterial& material)
+	PBRMaterialConstants PackPBRMaterial(const ModelMaterial& material)
 	{
-		PbrMaterialConstants constants = {};
+		PBRMaterialConstants constants = {};
 		std::memcpy(constants.m_BaseColor, material.m_BaseColor, sizeof constants.m_BaseColor);
 		constants.m_MetalRoughNormalOcclusion[0] = material.m_Metallic;
 		constants.m_MetalRoughNormalOcclusion[1] = material.m_Roughness;
@@ -111,7 +111,7 @@ namespace render
 		constants.m_Dielectric[1] = material.m_SpecularFactor;
 		constants.m_Dielectric[2] = material.m_AlphaMode == AlphaMode::BLEND ? 1.0f : 0.0f;
 		// The bits travel as they are: nothing computes with this float, the shader reads it back with asuint.
-		constants.m_Dielectric[3] = std::bit_cast<f32>(PbrFeaturesOf(material));
+		constants.m_Dielectric[3] = std::bit_cast<f32>(PBRFeaturesOf(material));
 		std::memcpy
 		(
 			constants.m_SpecularColor,
@@ -139,7 +139,7 @@ namespace render
 
 		for (u32 slot = 0; slot < PBR_TEXTURE_SLOT_COUNT; ++slot)
 		{
-			const ModelTextureSlot& texture = PbrSlotOf(material, slot);
+			const ModelTextureSlot& texture = PBRSlotOf(material, slot);
 			f32 matrix[6];
 			TextureTransformMatrix(texture, matrix);
 			f32* rows = constants.m_UvMatrix[slot];

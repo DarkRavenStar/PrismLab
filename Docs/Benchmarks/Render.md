@@ -42,7 +42,7 @@ These numbers entered this page with commit `fe405fa9`; the page does not record
 
 ## Memory per instance row
 
-Computed from the element sizes of the columns in [RenderTables.h](../../Source/Render/RenderTables.h) and of the buffers in [GpuCuller.cpp](../../Source/Render/GpuCuller.cpp), not measured at run time.
+Computed from the element sizes of the columns in [RenderTables.h](../../Source/Render/RenderTables.h) and of the buffers in [GPUCuller.cpp](../../Source/Render/GPUCuller.cpp), not measured at run time.
 The sizes of the two GPU records are fixed by `static_assert`.
 Vectors and buffers can hold more capacity than the rows in use.
 
@@ -62,8 +62,8 @@ GPU:
 
 | buffer | used by | bytes per row |
 |---|---|---:|
-| instance records (`InstanceGpu`) | both paths | 64 |
-| cull records (`CullRecordGpu`) | GPU culling | 32 |
+| instance records (`InstanceGPU`) | both paths | 64 |
+| cull records (`CullRecordGPU`) | GPU culling | 32 |
 | bucket positions | GPU culling | 4 |
 | visible row list | GPU culling | 4 |
 | second visible row list and visibility history | GPU culling with occlusion | 8 |
@@ -177,7 +177,7 @@ It is not a different rule.
   - One indirect command per mesh slot even when that mesh is not visible, so zero-instance draws are issued (SDL GPU, and native Vulkan without the `indirect-count` tier).
   - An extra culling table on the GPU, 32 bytes per instance, and 4 bytes per instance for its position in its mesh bucket.
 - Mobile: measured on a Pixel 6 Pro (ARM Mali GPU, Android 16, Vulkan 1.3.283), stress scene at 10,000 instances, GPU against CPU culling: 3.6x faster wall time, 5.45x faster GPU time and 29.4x less CPU time per frame.
-  The probe therefore recommends the GPU path on Android, OpenHarmony and iOS as on desktop, whenever the compute pipelines are created and the device has indirect draw (`RecommendGPUCulling` in [GpuCuller.h](../../Source/Render/GpuCuller.h)).
+  The probe therefore recommends the GPU path on Android, OpenHarmony and iOS as on desktop, whenever the compute pipelines are created and the device has indirect draw (`RecommendGPUCulling` in [GPUCuller.h](../../Source/Render/GPUCuller.h)).
   The non-zero `first_instance` of the indirect draws needs `drawIndirectFirstInstance`, which is optional on Vulkan; the native Vulkan backend enables it at device creation, and the ARM Mali GPU has it.
 
 ### What SDL GPU cannot express (needs a native Vulkan backend)

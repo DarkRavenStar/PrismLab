@@ -1,4 +1,4 @@
-// Source/Render/Tests/ShowcaseEnvironmentGpuTest.cpp
+// Source/Render/Tests/ShowcaseEnvironmentGPUTest.cpp
 // The model showcase lit by an environment (Renderer.h SetRendererEnvironment), per backend, with the debug layers on:
 //   - the environment draws a backdrop where no instance is and lights the instances;
 //   - GPU culling with Hi-Z occlusion stays on: it keeps the same instances as without the environment, and its picture
@@ -13,7 +13,7 @@
 #include <cstring>
 #include <vector>
 
-#include "GpuTestSupport.h"
+#include "GPUTestSupport.h"
 
 #include "Jobs/JobSystem.h"
 #include "Render/Device.h"
@@ -318,7 +318,7 @@ int main(int argc, char** argv)
 		Renderer renderer;
 		hasShaders = LoadShaderBlobs(shaderDirectory, UsesSpirvShaders(device), blobs) &&
 			CreateRenderer(renderer, device, WIDTH, HEIGHT, blobs, { .m_Jobs = &jobSystem }) &&
-			EnableGpuCulling(renderer, shaderDirectory);
+			EnableGPUCulling(renderer, shaderDirectory);
 
 		if (hasShaders)
 		{

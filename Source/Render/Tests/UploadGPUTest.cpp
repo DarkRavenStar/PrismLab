@@ -1,4 +1,4 @@
-// Source/Render/Tests/UploadGpuTest.cpp
+// Source/Render/Tests/UploadGPUTest.cpp
 // Uploads through the device's upload ring, per backend, read back and compared byte for byte:
 //   - a 4096x4096 RGBA8 mip chain (mip 0 alone is 64 MiB, twice the ring): it must reach the GPU in bands, not be dropped;
 //   - one buffer uploaded 20 times in one frame, each upload larger than half the ring, so the ring is recycled 20 times
@@ -17,7 +17,7 @@
 #include <cstring>
 #include <vector>
 
-#include "GpuTestSupport.h"
+#include "GPUTestSupport.h"
 
 #include "Render/Device.h"
 #include "Render/IBL.h" // CUBE_FACE_COUNT
@@ -27,7 +27,7 @@ using namespace render;
 
 namespace
 {
-	// CTest SKIP_RETURN_CODE (GpuTestSupport.h)
+	// CTest SKIP_RETURN_CODE (GPUTestSupport.h)
 	constexpr int EXIT_SKIPPED = render::gputest::EXIT_SKIPPED;
 	constexpr u32 LARGE_TEXTURE_SIZE = 4096;
 	// more than the 16 command buffers native Vulkan has per frame

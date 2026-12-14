@@ -1,4 +1,4 @@
-// Source/Render/Tests/MsdfTextGpuTest.cpp
+// Source/Render/Tests/MSDFTextGPUTest.cpp
 // Golden test of the MSDF text path at three zoom levels (0.25x, 1x, 8x) on the Direct3D 12 and the Vulkan backend.
 // Three checks per scene: the CPU reference (ui::RasterizeTextQuads) against the stored golden PNG, the GPU image against the
 // same golden, and the GPU image against the CPU reference. The goldens are written from the CPU reference, so they do not depend on a
@@ -15,19 +15,19 @@
 
 #include "SDL3/SDL.h"
 
-#include "GpuTestSupport.h"
+#include "GPUTestSupport.h"
 
 #include "Jobs/JobSystem.h"
 #include "Render/Device.h"
 #include "Render/Renderer.h"
-#include "Render/UI/MsdfTextRenderer.h"
+#include "Render/UI/MSDFTextRenderer.h"
 #include "UI/MsdfText.h"
 
 using namespace render;
 
 namespace
 {
-	// CTest SKIP_RETURN_CODE (GpuTestSupport.h)
+	// CTest SKIP_RETURN_CODE (GPUTestSupport.h)
 	constexpr int EXIT_SKIPPED = render::gputest::EXIT_SKIPPED;
 	constexpr u32 ATLAS_WORKERS = 3;
 	constexpr f32 UI_FONT_SIZE = 16.0f; // world size of node text; the zoom scales it
@@ -84,7 +84,7 @@ namespace
 		bool m_ShouldWrite = false;
 	};
 
-	bool LoadPng(const std::string& path, std::vector<u8>& rgba, u32& width, u32& height)
+	bool LoadPNG(const std::string& path, std::vector<u8>& rgba, u32& width, u32& height)
 	{
 		SDL_Surface* loaded = SDL_LoadPNG(path.c_str());
 
@@ -179,7 +179,7 @@ namespace
 		return vertices;
 	}
 
-	std::vector<u8> RenderOnCpu(const ui::MsdfAtlas& atlas, const Scene& scene)
+	std::vector<u8> RenderOnCPU(const ui::MsdfAtlas& atlas, const Scene& scene)
 	{
 		const ui::TextStyle style = StyleOf(scene);
 		std::vector<u8> image(static_cast<size_t>(scene.m_Width) * scene.m_Height * 4);
@@ -205,9 +205,9 @@ namespace
 		return image;
 	}
 
-	bool RenderOnGpu(
+	bool RenderOnGPU(
 		Device& device,
-		MsdfTextRenderer& renderer,
+		MSDFTextRenderer& renderer,
 		const ui::MsdfAtlas& atlas,
 		const Scene& scene,
 		std::vector<u8>& pixels
@@ -228,7 +228,7 @@ namespace
 		}
 
 		const ui::TextStyle style = StyleOf(scene);
-		const bool drawn = DrawMsdfText
+		const bool drawn = DrawMSDFText
 		(
 			renderer,
 			target,
@@ -345,12 +345,12 @@ int main(int argc, char** argv)
 
 	for (const Scene& scene : SCENES)
 	{
-		cpuImages.push_back(RenderOnCpu(atlas, scene));
+		cpuImages.push_back(RenderOnCPU(atlas, scene));
 		const std::string goldenPath = options.m_GoldenDir + "/" + scene.m_Name + ".png";
 
 		if (options.m_ShouldWrite)
 		{
-			ok &= render::gputest::SavePng
+			ok &= render::gputest::SavePNG
 			(
 				goldenPath,
 				cpuImages.back(),
@@ -366,7 +366,7 @@ int main(int argc, char** argv)
 		u32 width = 0;
 		u32 height = 0;
 
-		if (!LoadPng(goldenPath, golden, width, height) || width != scene.m_Width ||
+		if (!LoadPNG(goldenPath, golden, width, height) || width != scene.m_Width ||
 			height != scene.m_Height)
 		{
 			std::printf
@@ -405,9 +405,9 @@ int main(int argc, char** argv)
 
 	char shaderDirectory[512];
 	DefaultShaderDirectory(shaderDirectory, sizeof shaderDirectory);
-	MsdfTextRenderer renderer;
+	MSDFTextRenderer renderer;
 
-	if (!CreateMsdfTextRenderer(device, shaderDirectory, atlas, TextureFormat::RGBA8, renderer))
+	if (!CreateMSDFTextRenderer(device, shaderDirectory, atlas, TextureFormat::RGBA8, renderer))
 	{
 		std::printf("SKIP: MSDF text shaders missing (no DXC) or pipeline not available\n");
 		DestroyDevice(device);
@@ -422,7 +422,7 @@ int main(int argc, char** argv)
 		const Scene& scene = SCENES[s];
 		std::vector<u8> gpu;
 
-		if (!RenderOnGpu(device, renderer, atlas, scene, gpu))
+		if (!RenderOnGPU(device, renderer, atlas, scene, gpu))
 		{
 			std::printf("FAIL: %s did not render\n", scene.m_Name);
 			ok = false;
@@ -431,7 +431,7 @@ int main(int argc, char** argv)
 
 		if (!options.m_OutDirectory.empty())
 		{
-			render::gputest::SavePng
+			render::gputest::SavePNG
 			(
 				options.m_OutDirectory + "/" + scene.m_Name + "." + GetBackendName(device) + ".png",
 				gpu,
@@ -445,7 +445,7 @@ int main(int argc, char** argv)
 		u32 height = 0;
 		const std::string goldenPath = options.m_GoldenDir + "/" + scene.m_Name + ".png";
 
-		if (LoadPng(goldenPath, golden, width, height) && width == scene.m_Width &&
+		if (LoadPNG(goldenPath, golden, width, height) && width == scene.m_Width &&
 			height == scene.m_Height)
 		{
 			ok &= Check
@@ -468,7 +468,7 @@ int main(int argc, char** argv)
 		);
 	}
 
-	DestroyMsdfTextRenderer(renderer);
+	DestroyMSDFTextRenderer(renderer);
 	DestroyDevice(device);
 	std::printf("%s\n", ok ? "PASS" : "FAIL");
 

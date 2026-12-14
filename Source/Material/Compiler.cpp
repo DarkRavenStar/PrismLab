@@ -1,7 +1,7 @@
 // Source/Material/Compiler.cpp
 // Lowering (graph -> IR), IR validation, optimisation (constant folding + CSE in one forward pass, then DCE with
 // compaction) and the CPU reference interpreter. EvaluateOp is the single definition of every op's arithmetic:
-// folding uses it, the interpreter uses it, and HlslBackend.cpp mirrors it line by line (tests compare both).
+// folding uses it, the interpreter uses it, and HLSLBackend.cpp mirrors it line by line (tests compare both).
 #include "Material/Compiler.h"
 
 #include <cmath>
@@ -1684,7 +1684,7 @@ namespace material
 		return MaskToType(result, type);
 	}
 
-	Vec4 SampleTexture(const Rgba8Image& texture, f32 u, f32 v)
+	Vec4 SampleTexture(const RGBA8Image& texture, f32 u, f32 v)
 	{
 		if (!texture.m_Rgba8 || texture.m_Width == 0 || texture.m_Height == 0)
 		{
@@ -1781,8 +1781,8 @@ namespace material
 			case Op::TEXTURE:
 			{
 				const Vec4& uv = values[Argument(ir, i, 0)];
-				const Rgba8Image white{};
-				const Rgba8Image& texture =
+				const RGBA8Image white{};
+				const RGBA8Image& texture =
 					inputs.m_Textures ? inputs.m_Textures[ir.m_Immediate[i]] : white;
 				values[i] = MaskToType(SampleTexture(texture, uv.x, uv.y), type);
 				break;

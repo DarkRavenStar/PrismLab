@@ -8,7 +8,7 @@ The renderer tests cover GPU execution and golden images. They use the API below
 
 ```text
 engine::graph Graph + SocketDefaults --Lower--> IR (SSA, SOA) --Optimize (fold, CSE, DCE)--> +--> Interpret (CPU reference)
-                                                                                             +--> EmitHlsl --ShaderService (DXC)--> DXIL | SPIR-V
+                                                                                             +--> EmitHLSL --ShaderService (DXC)--> DXIL | SPIR-V
 ```
 
 ## Node catalogue (data)
@@ -19,7 +19,7 @@ engine::graph Graph + SocketDefaults --Lower--> IR (SSA, SOA) --Optimize (fold, 
 - `material::FindNodeType(catalogue, "MixColor")` gives the row, which is the graph node's `m_Type`.
 Types:
 
-- Value, Rgb, TextureCoordinate, GeometryNormal, ViewDirection.
+- Value, RGB, TextureCoordinate, GeometryNormal, ViewDirection.
 - Add, Subtract, Multiply, Divide, Power, Clamp, Mix, MixColor, MultiplyColor.
 - Absolute, Minimum, Maximum, SquareRoot, Sine, Cosine, Floor, Fraction, SmoothStep, Remap.
 - DotProduct, Length, Normalize, CombineXyz, SeparateXyz.
@@ -29,7 +29,7 @@ Types:
 - OpenPbrSurface, with the inputs base_color, base_metalness, specular_roughness, specular_ior, emission_color, geometry_normal and geometry_opacity.
 - MaterialOutput.
 
-A new node that lowers to existing ops is one record. A new op touches [IR.h](../../Source/Material/IR.h), [IR.cpp](../../Source/Material/IR.cpp) (its name), the shape check in [NodeCatalog.cpp](../../Source/Material/NodeCatalog.cpp), `ValidateIR` and `EvaluateOp` ([Compiler.cpp](../../Source/Material/Compiler.cpp)) (`Lower` too when it needs more than its arguments), and [HlslBackend.cpp](../../Source/Material/HlslBackend.cpp).
+A new node that lowers to existing ops is one record. A new op touches [IR.h](../../Source/Material/IR.h), [IR.cpp](../../Source/Material/IR.cpp) (its name), the shape check in [NodeCatalog.cpp](../../Source/Material/NodeCatalog.cpp), `ValidateIR` and `EvaluateOp` ([Compiler.cpp](../../Source/Material/Compiler.cpp)) (`Lower` too when it needs more than its arguments), and [HLSLBackend.cpp](../../Source/Material/HLSLBackend.cpp).
 
 ## Building a material graph
 
@@ -49,7 +49,7 @@ std::vector<material::Diagnostic> diags;   // code, node, input slot, message: s
 if (material::Lower(g, catalogue, defaults, { .m_BakeDefaults = false }, ir, diags))
 {
     material::Optimize(ir);                // constant folding, CSE, DCE; renumbers values and parameter slots
-    std::string hlsl = material::EmitHlsl(ir);
+    std::string hlsl = material::EmitHLSL(ir);
 }
 ```
 
@@ -61,7 +61,7 @@ if (material::Lower(g, catalogue, defaults, { .m_BakeDefaults = false }, ir, dia
   `PlaceParameters` and `PackParameterBlock` can fill a `core::Array` you pass in, so the memory comes from your allocator; the forms that return a `std::vector` use the heap.
 - `m_BakeDefaults = true` (final build): defaults are constants and fold away.
 - Diagnostics: `UNKNOWN_TYPE`, `SOCKET_MISMATCH`, `NO_OUTPUT`, `MULTIPLE_OUTPUTS`, `REQUIRED_INPUT_UNLINKED`, `TYPE_MISMATCH`, `CYCLE`, `INVALID_IR`, `NOT_CONSTANT` (a link into ImageTexture's `slot`), `NON_FINITE_CONSTANT`, `OUT_OF_MEMORY`.
-- `material::CheckFiniteConstants(ir, diags)` runs after `Optimize` and before `EmitHlsl`.
+- `material::CheckFiniteConstants(ir, diags)` runs after `Optimize` and before `EmitHLSL`.
   A folded value such as `0 ^ -1` is infinite, and HLSL text has no spelling for it.
   The check adds one `NON_FINITE_CONSTANT` diagnostic on the node the value came from. `CompileMaterials` and the CLI run it.
 - `ValidateIR` checks the argument count of every operation and the immediate of attributes, components, builtins and slots.
@@ -70,11 +70,11 @@ if (material::Lower(g, catalogue, defaults, { .m_BakeDefaults = false }, ir, dia
 ## CPU reference
 
 `material::Interpret(ir, inputs, params, values, &surface)` evaluates every instruction (`values[i]` = value of instruction `i`, for the term inspector) and fills a `MaterialSurface`. `params` empty = `ir.m_Parameters`.
-Textures: `inputs.m_Textures` points at `material::TEXTURE_SLOT_COUNT` `material::Rgba8Image` entries. They are RGBA8, rows top to bottom.
+Textures: `inputs.m_Textures` points at `material::TEXTURE_SLOT_COUNT` `material::RGBA8Image` entries. They are RGBA8, rows top to bottom.
 `nullptr`, or an entry without pixels, reads white like the renderer's empty slots.
 `material::SampleTexture(texture, u, v)` is the sampler. It is bilinear with repeat, and texel centres are at `(i + 0.5) / size`.
 `EvaluateOp` is the only definition of each op.
-`HlslBackend.cpp` writes the same arithmetic:
+`HLSLBackend.cpp` writes the same arithmetic:
 
 - Division by zero gives 0.
 - `pow` clamps the base to >= 0, and an exponent of 0 gives 1.
@@ -96,21 +96,21 @@ struct MaterialSurface { float3 base_color; float base_metalness; float specular
 cbuffer MaterialParams : register(b0, space3) { float4 g_MaterialParams[N]; };   // N = ParameterRowCount(PlaceParameters(ir))
 MaterialSurface EvaluateMaterial(MaterialInputs input);
 float4 prism_texture(uint slot, float2 uv);   // called by the TEXTURE op; declared by the host or by m_DeclareTextures
-float4 PrismSwatchPS(PrismSwatchVaryings v) : SV_Target0;   // preview entry: one light + ambient (HlslOptions::m_HasSwatchEntry)
+float4 PrismSwatchPS(PrismSwatchVaryings v) : SV_Target0;   // preview entry: one light + ambient (HLSLOptions::m_HasSwatchEntry)
 // PrismSwatchVaryings: SV_Position, TEXCOORD0 uv, TEXCOORD1 normal, TEXCOORD2 worldPosition, TEXCOORD3 view
 ```
 
 - `register(b0, space3)` follows SDL GPU's fragment-shader convention for uniform buffers. It is DXIL space3, and DXC maps it to SPIR-V set 3, binding 0.
   The renderer tests check this at run time against SDL main at commit dedb925 (2026-10-25).
   The expected call is `SDL_PushGPUFragmentUniformData(cmd, 0, params, size)`.
-- The renderer can include the text without the swatch entry (`EmitHlsl(ir, { .m_HasSwatchEntry = false })`) and write its own pixel shader around `EvaluateMaterial`.
+- The renderer can include the text without the swatch entry (`EmitHLSL(ir, { .m_HasSwatchEntry = false })`) and write its own pixel shader around `EvaluateMaterial`.
 - Textures: each material has four Texture2D + sampler pairs in fragment set 2.
   The renderer's layout is in [../Render/MaterialProgram.h](../../Source/Render/MaterialProgram.h).
   `ImageTexture` lowers to `uv * scale` and `Op::TEXTURE`, with `m_Immediate` = slot and one f2 argument. It is emitted as `prism_texture(slot, uv).xyz`.
   Its `slot` input (0..3, clamped) is read at compile time: never a parameter, a link is `NOT_CONSTANT`, infinity or NaN is `NON_FINITE_CONSTANT`, changing it changes the text and recompiles.
   The slots are `Texture2D g_Texture0..3 : register(t0..t3, space2)` with `SamplerState g_Sampler0..3 : register(s0..s3, space2)` (combined image samplers in SPIR-V).
-  `EmitHlsl` leaves them out by default, because the renderer puts its own declarations ahead of the text.
-  `HlslOptions::m_DeclareTextures = true` adds the same block, guarded by `PRISMLAB_TEXTURE_SLOTS_DECLARED`.
+  `EmitHLSL` leaves them out by default, because the renderer puts its own declarations ahead of the text.
+  `HLSLOptions::m_DeclareTextures = true` adds the same block, guarded by `PRISMLAB_TEXTURE_SLOTS_DECLARED`.
   Use it for a self-contained text, as in tests and tools.
   `CheckerTexture` is the procedural checker the old `ImageTexture` stub drew.
 
@@ -217,7 +217,7 @@ A new form needs a case in the writer and the reader.
 
 | PrismLab kind | MaterialX | Notes |
 |---|---|---|
-| `Value`, `Rgb` | `constant` (float, color3) | |
+| `Value`, `RGB` | `constant` (float, color3) | |
 | `TextureCoordinate` | `texcoord` (vector2, index 0) | other indices read set 0 with a warning |
 | `GeometryNormal` | `normal` (vector3, space world) | model and object space read as world with a warning, and so does a `normal` without `space` (MaterialX's default is object) |
 | `ViewDirection` | `viewdirection` (vector3, space world) times -1 | MaterialX points from the eye to the surface, PrismLab to the camera: written as a `viewdirection` named `<node>__raw` and a `multiply` (vector3 by float -1) with the node's name; a `viewdirection` read without that multiply gets a `MultiplyColor` by -1 |

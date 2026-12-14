@@ -11,7 +11,7 @@
 #include "Core/Hash.h"
 #include "Editor/DocumentFile.h"
 #include "Jobs/JobSystem.h"
-#include "Material/HlslBackend.h"
+#include "Material/HLSLBackend.h"
 #include "Material/MaterialX.h"
 #include "Profile/Profile.h"
 #include "Reflect/Registry.h"
@@ -753,8 +753,8 @@ namespace editor
 			BuildThumbnails(ir);
 
 			material::Optimize(ir, scratch.m_Allocator);
-			material::HlslOptions options;
-			std::string hlsl = material::EmitHlsl(ir, options);
+			material::HLSLOptions options;
+			std::string hlsl = material::EmitHLSL(ir, options);
 			// value edits change m_Parameters only: the renderer keeps its pipeline
 			const bool hasTextChanged = hlsl != m_Result.m_Hlsl;
 			m_Result.m_Parameters.clear();
@@ -835,7 +835,7 @@ namespace editor
 
 		const u32 uv = document->AddSceneNode("TextureCoordinate", { .x = 0.0f, .y = 60.0f });
 		const u32 checker = document->AddSceneNode("CheckerTexture", { .x = 300.0f, .y = -10.0f });
-		const u32 tint = document->AddSceneNode("Rgb", { .x = 300.0f, .y = 290.0f });
+		const u32 tint = document->AddSceneNode("RGB", { .x = 300.0f, .y = 290.0f });
 		const u32 fresnel = document->AddSceneNode("Fresnel", { .x = 300.0f, .y = 540.0f });
 		const u32 mix = document->AddSceneNode("MixColor", { .x = 620.0f, .y = 40.0f });
 		const u32 roughness = document->AddSceneNode("Value", { .x = 620.0f, .y = 330.0f });

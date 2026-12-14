@@ -64,7 +64,7 @@ A font without a backend keeps Dear ImGui's bitmap glyphs.
 Sizes are Dear ImGui's: a font size is the height of one line, the number `ImDrawList::AddText` takes.
 
 The editor does this for SDL's GPU renderer: start it with `prismlab_editor --renderer gpu` (`Source/Editor/MSDFTextHost.cpp`).
-The callbacks switch SDL to `PSMsdfTextSdl` of `Source/Render/Shaders/MsdfText.hlsl` through `SDL_GPURenderState` and back.
+The callbacks switch SDL to `PSMsdfTextSdl` of `Source/Render/Shaders/MSDFText.hlsl` through `SDL_GPURenderState` and back.
 `ui::BuildTextUniforms` fills its constant buffer.
 Other renderers (software, Direct3D 11) cannot run the shader, so they draw with the bitmap fonts.
 
@@ -73,11 +73,11 @@ Other renderers (software, Direct3D 11) cannot run the shader, so they draw with
 ```cpp
 std::vector<ui::TextVertex> vertices;
 ui::AppendTextQuads(atlas, "Roughness", 16.0f * zoom, x, baselineY, 0xfff2f2f2u, ui::StyleReachEm(style), vertices);
-// 4 vertices per glyph, indices 0 1 2 0 2 3; draw with MsdfText.hlsl (VSMsdfText / PSMsdfText)
+// 4 vertices per glyph, indices 0 1 2 0 2 3; draw with MSDFText.hlsl (VSMsdfText / PSMsdfText)
 ```
 
-`render::MsdfTextRenderer` does this on a `render::Device` (the SDL GPU backend on Direct3D 12 or Vulkan, and the native Vulkan backend).
-It lives in `Source/Render/UI/MsdfTextRenderer.h`.
+`render::MSDFTextRenderer` does this on a `render::Device` (the SDL GPU backend on Direct3D 12 or Vulkan, and the native Vulkan backend).
+It lives in `Source/Render/UI/MSDFTextRenderer.h`.
 `ui::RasterizeTextQuads` draws the same quads on the CPU with the same math as the shader (`ui::ShadeMsdfPixel`), for tests and tools without a GPU.
 
 ### Style

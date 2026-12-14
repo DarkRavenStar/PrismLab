@@ -452,7 +452,7 @@ TEST_CASE("ExportConvertsTypesAndWarnsForUnknownNodes")
 	MaterialDescription description;
 	const u32 value = FindNodeType(Catalog(), "Value");
 	const u32 normalize = FindNodeType(Catalog(), "Normalize");
-	const u32 rgb = FindNodeType(Catalog(), "Rgb");
+	const u32 rgb = FindNodeType(Catalog(), "RGB");
 	const u32 multiplyColor = FindNodeType(Catalog(), "MultiplyColor");
 	description.m_Nodes =
 	{
@@ -579,7 +579,7 @@ TEST_CASE("ImportsOpenPbrFixture")
 
 	CHECK(LinkedFrom(d, image, 0) == uv);
 	CHECK((ValueIs(d, image, 1, 3.0f) && ValueIs(d, image, 2, 0.0f)));
-	CHECK((LinkedFrom(d, tinted, 0) == image && LinkedFrom(d, tinted, 1) == FindNode(d, "Rgb")));
+	CHECK((LinkedFrom(d, tinted, 0) == image && LinkedFrom(d, tinted, 1) == FindNode(d, "RGB")));
 	CHECK((LinkedFrom(d, surface, 0) == tinted && LinkedFrom(d, output, 0) == surface));
 	CHECK
 	(
@@ -614,11 +614,11 @@ TEST_CASE("ImportsStandardSurfaceThroughNodegraph")
 	REQUIRE((surface != 0xffffffffu && weight != 0xffffffffu));
 	CHECK
 	(
-		(LinkedFrom(d, surface, 0) == weight && LinkedFrom(d, weight, 0) == FindNode(d, "Rgb") &&
+		(LinkedFrom(d, surface, 0) == weight && LinkedFrom(d, weight, 0) == FindNode(d, "RGB") &&
 		 ValueIs(d, weight, 1, 0.5f, 0.5f, 0.5f))
 	);
 
-	CHECK(ValueIs(d, FindNode(d, "Rgb"), 0, 0.2f, 0.4f, 0.8f));
+	CHECK(ValueIs(d, FindNode(d, "RGB"), 0, 0.2f, 0.4f, 0.8f));
 	CHECK
 	(
 		(ValueIs(d, surface, 1, 1.0f) && ValueIs(d, surface, 2, 0.4f) &&

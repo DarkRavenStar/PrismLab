@@ -307,7 +307,7 @@ Tagging a lower type is planned to put its generated table in a separate library
   The generator maps `f32` to `float`, `core::Vec4` to `float4` and `Mat4` to `float4x4`.
   It lays members out in constant-buffer rows, or tightly with `.HlslStructured = true`.
   The same pass emits `static_assert` lines for size and offsets, so a reordered or resized member fails the build.
-  A host test (`GpuLayoutTests.cpp`) checks that the shaders include the file.
+  A host test (`GPULayoutTests.cpp`) checks that the shaders include the file.
 
 ## Profiling
 
@@ -361,7 +361,7 @@ The two scene paths ask different things of the device.
 - **`Renderer`** ([Renderer.cpp](../Source/Render/Renderer.cpp), the stress and showcase scenes) has the GPU-driven path.
   Its full form needs the native Vulkan 1.3 backend.
   - Bindless forward pipeline: used when the device has `DEVICE_TIER_BINDLESS` and the bindless shaders are present; otherwise the slot-bound pipeline draws.
-  - GPU frustum culling and two-phase Hi-Z occlusion culling: opt-in (`EnableGpuCulling`, then `CullMode::GPU` or `AUTO`).
+  - GPU frustum culling and two-phase Hi-Z occlusion culling: opt-in (`EnableGPUCulling`, then `CullMode::GPU` or `AUTO`).
     The default is `CullMode::CPU`, and `AUTO` stays on the CPU below `GPU_CULL_MIN_INSTANCES`.
     `prismlab_render` picks with `ChooseCullMode` from the probe: `--cull auto` (its default) takes `GPU` on mobile, `AUTO` on desktop, `CPU` where the probe does not recommend the GPU path.
     The tests and `prismlab_render` enable it; the editor does not.
@@ -370,7 +370,7 @@ The two scene paths ask different things of the device.
   - CPU path: `CullSystem` and `RunDrawList`, used when GPU culling is not enabled or not available, or when the instance rows exceed one dispatch.
 - **`ModelViewer`** ([ModelViewer.cpp](../Source/Render/ModelViewer.cpp), the glTF and material viewport) stays on the portable feature set, the same on native Vulkan and SDL GPU.
   It draws instanced batches (`BuildViewerDrawBatchesSystem` in [ViewerDrawLists.cpp](../Source/Render/ViewerDrawLists.cpp)).
-  [Pbr.hlsl](../Source/Render/Shaders/Pbr.hlsl) reads a `StructuredBuffer<DrawConstantsVertex>`, indexed by a per-instance `UINT1` vertex stream.
+  [PBR.hlsl](../Source/Render/Shaders/PBR.hlsl) reads a `StructuredBuffer<DrawConstantsVertex>`, indexed by a per-instance `UINT1` vertex stream.
   For 100 spheres in 25 materials with shadows this takes 27 draw calls instead of 201 (7.44x fewer).
   A GPU test checks the 27 calls and that no pixel differs from the unbatched picture by more than 2 channel levels.
 
@@ -390,7 +390,7 @@ Two frames in flight are deferred until profiling shows that this serialisation 
 ### Viewport display without readback
 
 With `--renderer gpu`, `EditorGpu` ([EditorGpu.cpp](../Source/Editor/EditorGpu.cpp)) adopts the SDL renderer's `SDL_GPUDevice` when a panel first needs a device (`DeviceDesc::m_ExternalSdlGpuDevice`, not owned).
-The model viewer and the material preview then wrap their colour target in an `SDL_Texture` (`WrapSdlGpuTexture` in [SdlTextureUpload.cpp](../Source/Render/UI/SdlTextureUpload.cpp), using `SDL_PROP_TEXTURE_CREATE_GPU_TEXTURE_POINTER`).
+The model viewer and the material preview then wrap their colour target in an `SDL_Texture` (`WrapSdlGPUTexture` in [SdlTextureUpload.cpp](../Source/Render/UI/SdlTextureUpload.cpp), using `SDL_PROP_TEXTURE_CREATE_GPU_TEXTURE_POINTER`).
 No pixels travel to the CPU and back.
 
 | Target size | Readback and upload | Zero readback | Speed-up |
@@ -400,7 +400,7 @@ No pixels travel to the CPU and back.
 
 Measured on an RTX 4070.
 
-Other SDL renderers (such as `software` for headless screenshots and the self-test), or a renderer on a different device, use readback and `UploadRgbaToSdlTexture`.
+Other SDL renderers (such as `software` for headless screenshots and the self-test), or a renderer on a different device, use readback and `UploadRGBAToSdlTexture`.
 If the SDL device cannot be adopted, the editor creates its own.
 The stress panel still reads back.
 

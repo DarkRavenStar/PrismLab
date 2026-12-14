@@ -11,7 +11,7 @@
 //
 // shader: CSBuildLevels cs
 
-// Mirrors of GpuCuller.cpp's constants: HIZ_THREAD_GROUP_SIZE threads per side, HIZ_PASS_TILE texels of the first level per side.
+// Mirrors of GPUCuller.cpp's constants: HIZ_THREAD_GROUP_SIZE threads per side, HIZ_PASS_TILE texels of the first level per side.
 #define HIZ_THREAD_GROUP_SIZE 8
 #define HIZ_TEXELS_PER_THREAD 4 // per side, of the first level
 

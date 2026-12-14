@@ -5,7 +5,7 @@
 // functions, no objects per instance. The table is cheap to build and simple to hand to the GPU (Docs/Benchmarks/Render.md).
 // A frame runs these steps, in order, each in its own function so it can be timed (PROFILE_ZONE) and tested alone:
 //   CullInstances -> BuildDrawItems -> SortDrawItems -> BuildDrawStream   (PrepareDrawStream chains them and fills FrameStats)
-// The GPU-driven tier (GpuCuller.cpp, Shaders/Cull.hlsl) replaces the first three with compute kernels and gives the same set.
+// The GPU-driven tier (GPUCuller.cpp, Shaders/Cull.hlsl) replaces the first three with compute kernels and gives the same set.
 #include "Cull.h"
 
 #include <algorithm>
@@ -17,8 +17,8 @@
 
 namespace
 {
-	using render::LodOfDrawArgument;
-	using render::MeshLodIndexCount;
+	using render::LODOfDrawArgument;
+	using render::MeshLODIndexCount;
 	using render::MeshOfDrawArgument;
 	using render::MeshTable;
 
@@ -35,12 +35,12 @@ namespace
 		void SetMesh(u32 argument)
 		{
 			m_Mesh = MeshOfDrawArgument(argument);
-			m_Lod = LodOfDrawArgument(argument);
+			m_Lod = LODOfDrawArgument(argument);
 		}
 		void Draw(u32, u32 instanceCount)
 		{
 			m_Triangles +=
-				static_cast<u64>(MeshLodIndexCount(m_Meshes->m_Pool.m_Items[m_Mesh], m_Lod) / 3) *
+				static_cast<u64>(MeshLODIndexCount(m_Meshes->m_Pool.m_Items[m_Mesh], m_Lod) / 3) *
 				instanceCount;
 		}
 	};
@@ -89,7 +89,7 @@ namespace render
 			(depthBits << KEY_SHIFT_DEPTH);
 	}
 
-	u32 SelectInstanceLod(const InstanceTable& table, const CullView& view, u32 row)
+	u32 SelectInstanceLOD(const InstanceTable& table, const CullView& view, u32 row)
 	{
 		// Shaders/Cull.hlsl LOD_MIN_NEAR_DEPTH: a nearer sphere keeps the full mesh
 		constexpr f32 LOD_MIN_NEAR_DEPTH = 1e-3f;
@@ -146,7 +146,7 @@ namespace render
 	// What: writes the table rows whose bounding sphere is inside all six frustum planes and whose pass mask has this pass.
 	// Where: called once per pass by PrepareDrawStream; reads only the five arrays it needs (x, y, z, radius, mask).
 	// The struct-of-arrays layout lets the loop read 20 bytes per row instead of whole instances.
-	// The result is in row order (stable), which the CPU/GPU equality test (GpuCullTest.cpp) relies on.
+	// The result is in row order (stable), which the CPU/GPU equality test (GPUCullTest.cpp) relies on.
 	void CullInstances(
 		const InstanceTable& table,
 		const CullView& view,
@@ -205,7 +205,7 @@ namespace render
 										   .m_Pipeline =
 											   materials.m_Pool.m_Items[materialIndex].m_Pipeline,
 										   .m_Mesh = table.m_Mesh[row],
-										   .m_Lod = SelectInstanceLod(table, view, row),
+										   .m_Lod = SelectInstanceLOD(table, view, row),
 										   .m_Material = materialIndex,
 										   .m_NormalizedDepth = Length(delta) * inverseFar }),
 						 .m_InstanceRow = row };
@@ -339,7 +339,7 @@ namespace render
 			{
 				runGroup = group;
 				const u32 itemPipeline = SortKeyPipeline(item.m_Key);
-				const u32 itemMesh = EncodeMeshLod(SortKeyMesh(item.m_Key), SortKeyLod(item.m_Key));
+				const u32 itemMesh = EncodeMeshLOD(SortKeyMesh(item.m_Key), SortKeyLOD(item.m_Key));
 
 				if (itemPipeline != pipeline)
 				{

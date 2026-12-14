@@ -124,7 +124,7 @@ namespace render
 		return true;
 	}
 
-	bool DecodeHdrImage(
+	bool DecodeHDRImage(
 		const u8* data,
 		u64 size,
 		u32& width,

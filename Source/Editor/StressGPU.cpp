@@ -167,7 +167,7 @@ namespace
 
 		if (drawn)
 		{
-			if (render::UploadRgbaToSdlTextureDeferringOld
+			if (render::UploadRGBAToSdlTextureDeferringOld
 				(
 					renderer,
 					gpu.m_Texture,

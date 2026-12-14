@@ -42,7 +42,7 @@
 
 // ---- inputs
 @node Value { category: Input, outputs: [value: float], inputs: [value: float = 0.5], op: PASS_THROUGH, doc: "A constant float", mtlx: constant, mtlx_type: float, mtlx_form: constant, mtlx_inputs: [value: value] }
-@node Rgb { category: Input, outputs: [color: color], inputs: [color: color = 0.8], op: PASS_THROUGH, doc: "A constant colour", mtlx: constant, mtlx_type: color3, mtlx_form: constant, mtlx_inputs: [color: value] }
+@node RGB { category: Input, outputs: [color: color], inputs: [color: color = 0.8], op: PASS_THROUGH, doc: "A constant colour", mtlx: constant, mtlx_type: color3, mtlx_form: constant, mtlx_inputs: [color: value] }
 @node TextureCoordinate { category: Input, outputs: [uv: vec2], op: ATTRIBUTE, attr: uv, doc: "Mesh UV set 0", mtlx: texcoord, mtlx_type: vector2, mtlx_form: texcoord }
 @node GeometryNormal { category: Input, outputs: [normal: vec3], op: ATTRIBUTE, attr: normal, doc: "Interpolated surface normal (world space)", mtlx: normal, mtlx_type: vector3, mtlx_form: geometry }
 @node ViewDirection { category: Input, outputs: [view: vec3], op: ATTRIBUTE, attr: view_direction, doc: "Direction from the surface to the camera", mtlx: viewdirection, mtlx_type: vector3, mtlx_form: geometry }

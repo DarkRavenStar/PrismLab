@@ -1,4 +1,4 @@
-// Source/Render/Shaders/Pbr.hlsl
+// Source/Render/Shaders/PBR.hlsl
 // Metallic-roughness PBR with image based lighting, for the model viewer (ModelViewer.h): glTF material textures, the
 // environment as irradiance (9 spherical-harmonics coefficients), a GGX-prefiltered specular cube map and the split-sum BRDF
 // table. The passes write linear HDR light (an RGBA16F target); exposure, bloom, the filmic tone curve and the display encoding
@@ -16,7 +16,7 @@
 // shader: VSBackground vs
 // shader: PSBackground ps
 
-#include "PbrLighting.hlsli"
+#include "PBRLighting.hlsli"
 
 // Pushed once per pass: the camera, or in the shadow pass the light's view-projection (the inverse is the background's).
 struct ViewConstantsVertex
@@ -37,10 +37,10 @@ struct DrawConstantsVertex
 	float4 normalRow2;
 };
 
-// Mirror of PbrMaterialConstants in PbrConstants.h (offsets pinned there by static_asserts).
+// Mirror of PBRMaterialConstants in PBRConstants.h (offsets pinned there by static_asserts).
 #define PBR_TEXTURE_SLOT_COUNT 12
 
-// Mirrors of the PBR_FEATURE_* bits of PbrConstants.h, read from dielectric.w. A material without a bit skips that part's
+// Mirrors of the PBR_FEATURE_* bits of PBRConstants.h, read from dielectric.w. A material without a bit skips that part's
 // texture samples and tangent frame.
 static const uint PBR_FEATURE_NORMAL_MAP = 1;
 static const uint PBR_FEATURE_SPECULAR = 2;
@@ -86,7 +86,7 @@ struct MaterialConstants
 [[vk::combinedImageSampler]] SamplerState g_OcclusionSampler : register(s3, space2);
 [[vk::combinedImageSampler]] Texture2D g_Emissive : register(t4, space2);
 [[vk::combinedImageSampler]] SamplerState g_EmissiveSampler : register(s4, space2);
-// t5..t7 belong to the environment (PbrLighting.hlsli); the extension textures follow.
+// t5..t7 belong to the environment (PBRLighting.hlsli); the extension textures follow.
 [[vk::combinedImageSampler]] Texture2D g_SpecularStrength : register(t8, space2);
 [[vk::combinedImageSampler]] SamplerState g_SpecularStrengthSampler : register(s8, space2);
 [[vk::combinedImageSampler]] Texture2D g_SpecularColor : register(t9, space2);

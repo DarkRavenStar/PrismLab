@@ -1,6 +1,6 @@
-// Source/Render/Shaders/PbrLighting.hlsli
+// Source/Render/Shaders/PBRLighting.hlsli
 // Image based lighting plus direct lights (directional, point, spot; GGX specular and Lambert diffuse) with one shadow-mapped
-// directional light, shared by Pbr.hlsl (glTF materials) and the material-graph pixel shader that the model viewer builds at
+// directional light, shared by PBR.hlsl (glTF materials) and the material-graph pixel shader that the model viewer builds at
 // run time (ModelViewer.cpp prepends this file's text to the generated material HLSL, so it must stay free of #include).
 // Fragment resources, SDL GPU convention: constants set 3, samplers set 2. A user of this file may define PRISMLAB_PBR_FRAME_REGISTER /
 // PRISMLAB_PBR_FRAME_BINDING (default b0 / 0) before including it, when slot 0 is taken by another constant buffer. With

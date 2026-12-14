@@ -20,7 +20,7 @@
 // the bucket of (level, mesh slot) is level * meshSlotCount + mesh slot, so level 0 (the full meshes, and every mesh with one
 // level only) fills the first meshSlotCount buckets exactly like a cull without levels.
 // The order of rows inside a bucket is not deterministic (atomics); the SET of rows per mesh is.
-// CullParameters is mirrored by GpuCullParameters in GpuCuller.h (the one definition, with size and offset checks).
+// CullParameters is mirrored by GPUCullParameters in GPUCuller.h (the one definition, with size and offset checks).
 // Resource slots follow SDL GPU's compute convention: sampled textures t0.. space0 then read-only storage buffers (the numbering
 // continues: the 12 pyramid levels are t0..t11, the buffers t12, t13), read-write storage u0.. space1, uniform buffers b0.. space2.
 //
@@ -63,13 +63,13 @@ static const uint MODE_PHASE_2 = 2;
 static const uint HIZ_BASE_SHIFT = 1;
 // Occlusion.h: a sphere needing more texels per axis counts as visible
 static const int HIZ_MAX_SAMPLES_PER_AXIS = 4;
-// The state buffer: one count and one offset per mesh slot, then the extra words (GpuCuller.h holds the same numbers).
+// The state buffer: one count and one offset per mesh slot, then the extra words (GPUCuller.h holds the same numbers).
 static const uint STATE_WORDS_PER_SLOT = 2;
 // Levels per mesh, full mesh included (RenderTables.h MAX_GPU_LOD_COUNT).
 static const uint LOD_COUNT = 4;
 // A level is only picked when the sphere's nearest point is farther than this in front of the camera (world units).
 static const float LOD_MIN_NEAR_DEPTH = 1e-3;
-// CSOffsets threads (GpuCuller.cpp CULL_OFFSETS_THREADS)
+// CSOffsets threads (GPUCuller.cpp CULL_OFFSETS_THREADS)
 static const uint OFFSETS_GROUP_SIZE = 256;
 static const uint STATE_EXTRA_WORDS = 4;
 static const uint STATE_TOTAL = 0; // the extra words, counted from the end of the offsets
@@ -147,7 +147,7 @@ float LodError(MeshRecord mesh, uint lod)
 	return lod == 2 ? mesh.m_Lod2Error : mesh.m_Lod3Error;
 }
 
-// The coarsest level whose projected error stays under lodMaxErrorPixels (a copy of render::SelectLodByErrors; the errors grow
+// The coarsest level whose projected error stays under lodMaxErrorPixels (a copy of render::SelectLODByErrors; the errors grow
 // with the level, so the first level over the limit ends the search). 0 when the mesh has one level only.
 uint SelectLevel(CullRecord record)
 {
@@ -399,7 +399,7 @@ void StoreBucketPosition(uint row, uint bucket, uint position)
 	StoreBucketPosition(id.x, bucket, position);
 }
 
-	// The same with one atomic per distinct bucket of the wave (devices with the wave-ops tier, selected by GpuCuller.cpp).
+	// The same with one atomic per distinct bucket of the wave (devices with the wave-ops tier, selected by GPUCuller.cpp).
 	[numthreads(64, 1, 1)] void CSCountWave(uint3 id : SV_DispatchThreadID)
 {
 	// No early return: the wave operations below need every lane of the wave to reach them.

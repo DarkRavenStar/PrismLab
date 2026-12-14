@@ -1,5 +1,5 @@
-// Source/Render/Tests/GpuTestSupport.cpp: see GpuTestSupport.h.
-#include "GpuTestSupport.h"
+// Source/Render/Tests/GPUTestSupport.cpp: see GPUTestSupport.h.
+#include "GPUTestSupport.h"
 
 #include <algorithm>
 #include <cmath>
@@ -75,7 +75,7 @@ namespace render::gputest
 		return failureCount == 0 ? 0 : 1;
 	}
 
-	bool SavePng(const std::string& path, const std::vector<u8>& rgba, u32 width, u32 height)
+	bool SavePNG(const std::string& path, const std::vector<u8>& rgba, u32 width, u32 height)
 	{
 		SDL_Surface* surface = SDL_CreateSurfaceFrom
 		(
