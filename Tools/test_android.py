@@ -2,6 +2,7 @@
 # Focused tests for Android render output cleanup and timeouts, fixed shader bundling and compile_shaders.py --spirv-only.
 import contextlib
 import importlib.util
+import inspect
 import io
 import os
 import sys
@@ -231,6 +232,22 @@ class BuildApkTests(unittest.TestCase):
     def test_render_app_skips_editor_shaders(self):
         for shaders in (None, "desktop-shaders"):
             self.assertEqual(self.build(render_app=True, shaders=shaders), [mock.call.gradle("assembleDebug", "gradle-x86_64.log")])
+
+
+class BundledContentTests(unittest.TestCase):
+    def test_tours_and_examples_are_copied_into_assets(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            assets = Path(temporary_directory) / "assets"
+            android.copy_bundled_content(assets)
+            tours = sorted(path.name for path in (assets / "tours").iterdir())
+            examples = sorted(path.name for path in (assets / "examples").iterdir())
+            self.assertIn("node_editor_basics.tour.json", tours)
+            self.assertTrue(all(name.endswith(".tour.json") for name in tours))
+            self.assertIn("01_brushed_copper.mtlx", examples)
+            self.assertTrue(all(name.endswith(".mtlx") for name in examples))
+
+    def test_generate_host_copies_them(self):
+        self.assertIn("copy_bundled_content(host / ", inspect.getsource(android.generate_host))
 
 
 class ManifestOrientationTests(unittest.TestCase):

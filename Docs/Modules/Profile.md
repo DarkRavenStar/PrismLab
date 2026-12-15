@@ -65,6 +65,8 @@ How the client is configured, and why (see [Cmake/TracyClient.cmake](../../Cmake
 - It listens on 127.0.0.1 only and does not announce itself on the network.
 - Crash handling, kernel event tracing and call-stack sampling are off.
   The engine handles crashes itself, and the other two need administrator rights on Windows.
+  Configure with `-DENGINE_PROFILE_TRACY_SAMPLING=ON` to turn kernel event tracing and call-stack sampling on
+  (Tracy samples every thread at about 10 kHz); on Windows start the program elevated.
 
 ## Zone statistics
 

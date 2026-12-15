@@ -1,6 +1,8 @@
 // Source/Platform/Tests/FrameLimiterTests.cpp
 // Tests for the frame limiter: rest arithmetic, rate choice (normal, thermal, idle) and EndFrame against a fake clock,
 // plus one run against the real clock that checks only a loose lower bound (a rest is never shorter than asked).
+#include <limits>
+
 #include "doctest/doctest.h"
 
 #include "Platform/FrameLimiter.h"
@@ -266,4 +268,21 @@ TEST_CASE("frame limiter: the real clock rests at least the asked time")
 	// 1 ms for the first partial frame; no upper bound, CI is slow
 	CHECK(elapsed >= FRAME_COUNT * 10 * MILLISECOND - MILLISECOND);
 	platform::DestroyFrameLimiter(state);
+}
+
+TEST_CASE("frame limiter: the active rate follows the display refresh rate, clamped")
+{
+	CHECK(platform::GetTargetFramesPerSecondForRefreshRate(120.0f) == 120.0f);
+	CHECK(platform::GetTargetFramesPerSecondForRefreshRate(59.94f) == 60.0f); // never below 60
+	CHECK(platform::GetTargetFramesPerSecondForRefreshRate(30.0f) == 60.0f);
+	CHECK(platform::GetTargetFramesPerSecondForRefreshRate(1000.0f) == 240.0f);
+	// headless / dummy driver
+	CHECK(platform::GetTargetFramesPerSecondForRefreshRate(0.0f) == 60.0f);
+
+	CHECK(platform::GetTargetFramesPerSecondForRefreshRate(-1.0f) == 60.0f);
+	CHECK
+	(
+		platform::GetTargetFramesPerSecondForRefreshRate(std::numeric_limits<f32>::quiet_NaN()) ==
+		60.0f
+	);
 }

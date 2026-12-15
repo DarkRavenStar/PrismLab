@@ -86,6 +86,22 @@ namespace
 
 namespace platform
 {
+	f32 GetTargetFramesPerSecondForRefreshRate(f32 refreshRateHz)
+	{
+		if (!(refreshRateHz > 0.0f))
+		{
+			return DEFAULT_TARGET_FRAMES_PER_SECOND;
+		}
+
+		if (refreshRateHz < MIN_TARGET_FRAMES_PER_SECOND)
+		{
+			return MIN_TARGET_FRAMES_PER_SECOND;
+		}
+
+		return refreshRateHz > MAX_TARGET_FRAMES_PER_SECOND ? MAX_TARGET_FRAMES_PER_SECOND
+															: refreshRateHz;
+	}
+
 	u64 GetFrameNanoseconds(f32 framesPerSecond)
 	{
 		if (!(framesPerSecond > 0.0f))

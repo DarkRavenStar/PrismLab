@@ -52,6 +52,16 @@ namespace platform
 		void* m_UserData = nullptr;
 	};
 
+	// Range of display refresh rates the active frame target follows (a 120 Hz panel runs at 120 FPS), and the rate used when
+	// the display reports nothing (headless, a dummy driver: 0 Hz).
+	inline constexpr f32 MIN_TARGET_FRAMES_PER_SECOND = 60.0f;
+	inline constexpr f32 MAX_TARGET_FRAMES_PER_SECOND = 240.0f;
+	inline constexpr f32 DEFAULT_TARGET_FRAMES_PER_SECOND = 60.0f;
+
+	// The active frame rate for a display refresh rate in Hz: clamped to MIN..MAX_TARGET_FRAMES_PER_SECOND, and
+	// DEFAULT_TARGET_FRAMES_PER_SECOND when the rate is zero, negative or NaN.
+	f32 GetTargetFramesPerSecondForRefreshRate(f32 refreshRateHz);
+
 	// The frame time for a rate; a rate of zero or less (or NaN) gives 0, meaning no limit.
 	u64 GetFrameNanoseconds(f32 framesPerSecond);
 

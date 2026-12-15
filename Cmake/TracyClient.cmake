@@ -13,7 +13,12 @@
 #   TRACY_NO_BROADCAST    no UDP announcements on the local network; the viewer connects to 127.0.0.1 by address.
 #   TRACY_NO_CRASH_HANDLER Source/Platform owns crash handling (CrashHandler.h, quiet dialogs in tests).
 #   TRACY_NO_SYSTEM_TRACING, TRACY_NO_SAMPLING: no kernel event tracing and no call-stack sampling; both need
-#                         administrator rights on Windows, and our executables run as the invoking user.
+#                         administrator rights on Windows, and our executables run as the invoking user. Configure with
+#                         -DENGINE_PROFILE_TRACY_SAMPLING=ON to leave both defines out: Tracy then samples call stacks of every
+#                         thread (about 10 kHz, no instrumentation needed) and records context switches; on Windows start the
+#                         program elevated (system tracing needs administrator rights).
+option(ENGINE_PROFILE_TRACY_SAMPLING "Enable Tracy ETW/callstack sampling (requires elevated launch on Windows)" OFF)
+
 function(engine_add_tracy_client target tracyDir)
     if(NOT EXISTS "${tracyDir}/public/TracyClient.cpp")
         message(FATAL_ERROR "Tracy client not found: ${tracyDir}/public/TracyClient.cpp (set ENGINE_PROFILER=off to build without a profiler)")
@@ -28,9 +33,10 @@ function(engine_add_tracy_client target tracyDir)
         TRACY_ON_DEMAND
         TRACY_ONLY_LOCALHOST
         TRACY_NO_BROADCAST
-        TRACY_NO_CRASH_HANDLER
-        TRACY_NO_SYSTEM_TRACING
-        TRACY_NO_SAMPLING)
+        TRACY_NO_CRASH_HANDLER)
+    if(NOT ENGINE_PROFILE_TRACY_SAMPLING)
+        target_compile_definitions(${target} PUBLIC TRACY_NO_SYSTEM_TRACING TRACY_NO_SAMPLING)
+    endif()
     if(WIN32)
         # MSVC finds these through #pragma comment(lib) in Tracy's sources; MinGW (zig) ignores those pragmas, so they
         # are named here too (secur32 for GetUserNameExA, as in Tracy's own CMakeLists.txt).

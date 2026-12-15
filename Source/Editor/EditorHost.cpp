@@ -1064,6 +1064,22 @@ namespace
 		return targetFrameCount;
 	}
 
+	// The active rate is the display's own (120 Hz panels run at 120 FPS); 60 when the display reports nothing. Called at start
+	// and when the window moves to another display or its display changes mode.
+	void RefreshFrameLimiterTarget(const HostRun& host, FrameLoop& loop)
+	{
+		if (host.m_Window.m_Window == nullptr)
+		{
+			return;
+		}
+
+		const SDL_DisplayMode* mode =
+			SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(host.m_Window.m_Window));
+
+		loop.m_FrameLimiterConfig.m_TargetFramesPerSecond =
+			platform::GetTargetFramesPerSecondForRefreshRate(mode ? mode->refresh_rate : 0.0f);
+	}
+
 	// The idle redraw gate is on only in an interactive window with the frame limiter: never in a headless, scripted (demo, tour,
 	// self test) or frame-counted run (smoke, screenshot, timing report, benchmark), which must draw every frame.
 	void ConfigureIdleRedraw(const HostRun& host, FrameLoop& loop)
@@ -1153,6 +1169,9 @@ namespace
 		// Off for headless runs (they must finish fast), scripted demos and --no-frame-limit (benchmarks).
 		loop.m_FrameLimiterConfig.m_IsEnabled = !host.m_IsHeadless &&
 			!options.m_ShouldDisableFrameLimit && options.m_DemoName[0] == '\0';
+
+		RefreshFrameLimiterTarget(host, loop);
+
 		platform::CreateFrameLimiter(loop.m_FrameLimiterState);
 		loop.m_FrameClock = platform::GetSystemFrameClock(loop.m_FrameLimiterState);
 		ConfigureIdleRedraw(host, loop);
@@ -1337,6 +1356,12 @@ namespace
 			))
 		{
 			ApplyHostUIScale(*host.m_Application, host, userScale);
+		}
+
+		if (event.type == SDL_EVENT_WINDOW_DISPLAY_CHANGED ||
+			event.type == SDL_EVENT_DISPLAY_CURRENT_MODE_CHANGED)
+		{
+			RefreshFrameLimiterTarget(host, loop);
 		}
 
 		if (event.type == SDL_EVENT_RENDER_TARGETS_RESET ||

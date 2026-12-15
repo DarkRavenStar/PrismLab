@@ -102,7 +102,7 @@ Cancelling can be refused, for example when the group also holds changes of a do
 ### Guided tours
 
 A tour is a list of steps played on a fresh document, and it uses the tree directly: going back one tour step is `JumpToStep` to the state before it.
-[`StartTour`](../../Source/Editor/Tour.cpp#L583) refuses with `NEEDS_SAVE_DECISION` when the document has unsaved changes, because a tour replaces the document.
+[`StartTour`](../../Source/Editor/Tour.cpp#L568) refuses with `NEEDS_SAVE_DECISION` when the document has unsaved changes, because a tour replaces the document.
 The state is `IsModified` against `m_Saved`.
 
 ## Try it

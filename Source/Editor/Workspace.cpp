@@ -1159,6 +1159,36 @@ namespace
 		menuItem("Preferences...", Command::PREFERENCES, "");
 	}
 
+	// File > Bundled Examples: the five MaterialX examples of Examples/ (assets/examples on Android), opened without a file dialog.
+	void DrawBundledExamplesMenu(Workspace& workspace)
+	{
+		static constexpr const char* BUNDLED_EXAMPLES[] =
+		{
+			"01_brushed_copper.mtlx",
+			"02_clearcoat_carpaint.mtlx",
+			"03_emissive_energy_core.mtlx",
+			"04_matte_ceramic.mtlx",
+			"05_procedural_anodized_metal.mtlx",
+		};
+
+		if (!ImGui::BeginMenu("Bundled Examples"))
+		{
+			return;
+		}
+
+		for (const char* example : BUNDLED_EXAMPLES)
+		{
+			if (ImGui::MenuItem(example))
+			{
+				ImportMaterialXFile(workspace, (std::string("Examples/") + example).c_str());
+			}
+
+			ui::ItemTooltip("Import this MaterialX example into the open graph.");
+		}
+
+		ImGui::EndMenu();
+	}
+
 	template <typename MenuItem>
 	static void DrawFileMenu(Workspace& workspace, const MenuItem& menuItem)
 	{
@@ -1177,6 +1207,7 @@ namespace
 			DrawAutosaveMenu(workspace);
 			ImGui::Separator();
 			menuItem("Import MaterialX...", Command::IMPORT_MATERIALX, "");
+			DrawBundledExamplesMenu(workspace);
 			menuItem("Export MaterialX...", Command::EXPORT_MATERIALX, "");
 			ImGui::Separator();
 

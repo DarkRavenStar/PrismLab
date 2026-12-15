@@ -233,6 +233,16 @@ def host_metagen():
     return path
 
 
+def copy_bundled_content(assets):
+    """Packs the guided tours (Help > Tours, --tour) into assets/tours and the MaterialX examples into assets/examples; the editor
+    reads them with SDL_LoadFile (Editor/BundledFile.h). The .glb models stay out: they are 0.1-10 MB each and the APK stays small."""
+    for source, folder, pattern in ((ROOT / "Source" / "Editor" / "Tours", "tours", "*.tour.json"),
+                                    (ROOT / "Examples", "examples", "*.mtlx")):
+        (assets / folder).mkdir(parents=True, exist_ok=True)
+        for file in sorted(source.glob(pattern)):
+            shutil.copyfile(file, assets / folder / file.name)
+
+
 def generate_host(abi, found, render_app=False):
     need = missing(found, ("sdk", "ndk", "jdk"))
     if need:
@@ -275,6 +285,7 @@ def generate_host(abi, found, render_app=False):
     manifest.write_text(lock_editor_orientation(manifest.read_text(encoding="utf-8")), encoding="utf-8", newline="")
     # Bundled fonts: SDL_LoadFile("fonts/...") reads them from the APK assets on Android.
     shutil.copytree(ROOT / "ThirdParty" / "fonts", host / "app" / "src" / "main" / "Assets" / "fonts", dirs_exist_ok=True)
+    copy_bundled_content(host / "app" / "src" / "main" / "assets")
     print(f"generated {abi} host: {host}")
     return host
 

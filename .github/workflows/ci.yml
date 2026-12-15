@@ -49,6 +49,33 @@ jobs:
             - name: Documentation links
               run: python -IB Tools/check_doc_links.py
 
+    linux-asan-ubsan:
+        # CPU unit tests under AddressSanitizer + UBSan: the preset sets PRISMLAB_SANITIZE="address;undefined" (Cmake/Sanitizers.cmake).
+        runs-on: ubuntu-latest
+        timeout-minutes: 120
+        env:
+            SDL_VIDEODRIVER: dummy
+            SDL_AUDIODRIVER: dummy
+            ASAN_OPTIONS: detect_container_overflow=0:abort_on_error=0 # the same options Tools/sanitize.py uses
+            UBSAN_OPTIONS: print_stacktrace=1
+        steps:
+            - uses: actions/checkout@v4
+              with:
+                  submodules: recursive
+            - uses: actions/setup-python@v5
+              with:
+                  python-version: "3.12"
+            - name: Install build dependencies
+              run: |
+                  sudo apt-get update
+                  sudo apt-get install -y cmake ninja-build clang libx11-dev libxext-dev libxrandr-dev libxcursor-dev                       libxi-dev libxss-dev libxfixes-dev libwayland-dev libxkbcommon-dev libegl1-mesa-dev libgl1-mesa-dev                       libasound2-dev libpulse-dev libdrm-dev libgbm-dev libudev-dev
+            - name: Configure (linux-clang-asan-ubsan)
+              run: cmake --preset linux-clang-asan-ubsan
+            - name: Build
+              run: cmake --build --preset linux-clang-asan-ubsan
+            - name: Test (CPU and headless; GPU tests excluded)
+              run: ctest --preset linux-clang-asan-ubsan -E "gpu" --output-on-failure
+
     windows-msvc:
         runs-on: windows-2022 # pinned: the presets use the "Visual Studio 17 2022" generator
         timeout-minutes: 120

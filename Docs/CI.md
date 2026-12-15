@@ -7,7 +7,7 @@ Public repositories use GitHub-hosted runners at no cost; a private repository s
 
 | File | Runs on | Does |
 | --- | --- | --- |
-| [ci.yml](../.github/workflows/ci.yml) | push to `main`, pull requests, manual | `linux-gcc` and `windows-msvc` jobs: build, CPU and headless `ctest` (GPU tests excluded with `-E gpu`; they exit 77 without a GPU), `Tools/lint.py`, `Tools/check_doc_links.py`, and on Linux `Tools/format.py --all --check` |
+| [ci.yml](../.github/workflows/ci.yml) | push to `main`, pull requests, manual | `linux-gcc`, `linux-asan-ubsan` (the same tests under AddressSanitizer + UBSan) and `windows-msvc` jobs: build, CPU and headless `ctest` (GPU tests excluded with `-E gpu`; they exit 77 without a GPU), `Tools/lint.py`, `Tools/check_doc_links.py`, and on Linux `Tools/format.py --all --check` |
 | [release.yml](../.github/workflows/release.yml) | tag `v*`, manual | `Tools/package_release.py --smoke-test` on Windows and Linux; a tag attaches the archives and `SHA256SUMS*.txt` to the GitHub Release (`softprops/action-gh-release@v2`), a manual run keeps them as workflow artifacts |
 
 Cut a release: `git tag v0.1.0; git push origin v0.1.0`.

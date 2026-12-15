@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <vector>
 
+#include "Editor/BundledFile.h"
 #include "Editor/MaterialDocument.h"
 #include "Editor/Workspace.h"
 #include "Material/MaterialX.h"
@@ -176,7 +177,7 @@ namespace editor
 	{
 		std::string text;
 
-		if (!platform::TryReadWholeFile(path, text))
+		if (!ReadBundledText(path, text))
 		{
 			LogToWorkspace(workspace, LogLevel::ERR, "MaterialX import: cannot read %s", path);
 

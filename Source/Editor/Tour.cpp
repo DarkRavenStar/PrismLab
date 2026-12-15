@@ -7,6 +7,7 @@
 #include <cstring>
 #include <utility>
 
+#include "Editor/BundledFile.h"
 #include "Editor/Document.h"
 #include "Editor/MockNodeTypes.h"
 #include "Reflect/JSON.h"
@@ -537,31 +538,9 @@ namespace editor
 		std::string* error
 	)
 	{
-		std::FILE* stream = std::fopen(path, "rb");
-
-		if (stream == nullptr)
-		{
-			if (error != nullptr)
-			{
-				*error = std::string("cannot open ") + path;
-			}
-
-			return false;
-		}
-
 		std::string text;
-		char buffer[4096];
-		std::size_t count = 0;
 
-		while ((count = std::fread(buffer, 1, sizeof(buffer), stream)) > 0)
-		{
-			text.append(buffer, count);
-		}
-
-		const bool hasReadError = std::ferror(stream) != 0;
-		std::fclose(stream);
-
-		if (hasReadError)
+		if (!ReadBundledText(path, text))
 		{
 			if (error != nullptr)
 			{
