@@ -11,8 +11,10 @@
 
 #include "Core/Log.h"
 #include "Jobs/JobSystem.h"
+#include "Profile/Profile.h"
 #include "Render/Renderer.h"
 #include "Render/ShaderBlobs.h"
+#include "UI/MSDFAtlasCache.h"
 
 namespace
 {
@@ -173,6 +175,47 @@ namespace
 		);
 	}
 
+	// The folder the atlas cache files live in: the caller's, or (nullptr) the per-user preference folder, created when missing.
+	// Path() is "" without a folder, which makes BuildMSDFAtlasCached bake without files.
+	class PreferenceFolder
+	{
+	public:
+		explicit PreferenceFolder(const char* given)
+		{
+			if (given == nullptr)
+			{
+				m_Owned = SDL_GetPrefPath("PrismLab", "PrismLab");
+				m_Path = m_Owned != nullptr ? m_Owned : "";
+			}
+			else
+			{
+				m_Path = given;
+
+				if (given[0] != '\0')
+				{
+					MARK_UNUSED(SDL_CreateDirectory(given));
+				}
+			}
+		}
+
+		~PreferenceFolder()
+		{
+			SDL_free(m_Owned);
+		}
+
+		PreferenceFolder(const PreferenceFolder&) = delete;
+		PreferenceFolder& operator=(const PreferenceFolder&) = delete;
+
+		const char* Path() const
+		{
+			return m_Path;
+		}
+
+	private:
+		char* m_Owned = nullptr;
+		const char* m_Path = "";
+	};
+
 	// Points the ImGui backend of a built font at the shared texture, callbacks and host.
 	void ConnectFontBackend(MSDFTextHost& host, MSDFHostFont& font, const ui::TextStyle& style)
 	{
@@ -192,7 +235,8 @@ namespace editor
 		SDL_Renderer* renderer,
 		const MSDFFontBytes (&fonts)[MSDF_FONT_COUNT],
 		const ui::TextStyle& style,
-		jobs::JobSystem* jobs
+		jobs::JobSystem* jobs,
+		const char* cacheDirectory
 	)
 	{
 		host = MSDFTextHost{};
@@ -223,19 +267,24 @@ namespace editor
 		ui::MSDFAtlas* builtAtlases[MSDF_FONT_COUNT] = {};
 		bool isBuilt[MSDF_FONT_COUNT] = {};
 		u32 builtCount = 0;
+		// the whole bake-or-load of every font: the wall time of this start-up step, cold or warm
+		PROFILE_ZONE("ui.msdf_atlas_init");
+		const PreferenceFolder preferences(cacheDirectory);
 
 		for (u32 i = 0; i < MSDF_FONT_COUNT; ++i)
 		{
 			// a font that cannot be built stays on ImGui's bitmap glyphs
 			isBuilt[i] = fonts[i].m_Data != nullptr &&
-				ui::BuildMSDFAtlas
+				ui::BuildMSDFAtlasCached
 				(
 							 fonts[i].m_Data,
 							 fonts[i].m_Size,
 							 ui::FontSettings{},
 							 jobs,
 							 host.m_Fonts[i].m_Atlas,
-							 core::HeapAllocator()
+							 core::HeapAllocator(),
+							 preferences.Path(),
+							 i
 				);
 
 			if (isBuilt[i])

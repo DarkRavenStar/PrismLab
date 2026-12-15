@@ -1795,25 +1795,66 @@ namespace
 	{
 		MaterialDescription& description = importer.m_Description;
 		const u32 count = static_cast<u32>(description.m_Nodes.size());
-		std::vector<u32> depth(count, 0);
 
-		for (u32 pass = 0; pass < count; ++pass)
+		if (std::all_of
+			(
+				importer.m_HasPosition.begin(),
+				importer.m_HasPosition.end(),
+				[](auto isSet) { return isSet; }
+			))
 		{
-			bool isChanged = false;
+			return; // the file placed every node: nothing to compute
+		}
 
-			for (const DescriptionLink& link : description.m_Links)
+		// Longest-path depth in O(V + E): Kahn's order over the links (a CSR of the outgoing links per node). Nodes on
+		// a cycle never reach in-degree 0; they keep the depth their processed predecessors gave them.
+		std::vector<u32> depth(count, 0);
+		std::vector<u32> inDegree(count, 0);
+		std::vector<u32> firstOut(count + 1, 0);
+
+		for (const DescriptionLink& link : description.m_Links)
+		{
+			++inDegree[link.m_ToNode];
+			++firstOut[link.m_FromNode + 1];
+		}
+
+		for (u32 node = 0; node < count; ++node)
+		{
+			firstOut[node + 1] += firstOut[node];
+		}
+
+		std::vector<u32> outTargets(description.m_Links.size());
+		std::vector<u32> fill(firstOut.begin(), firstOut.end() - 1);
+
+		for (const DescriptionLink& link : description.m_Links)
+		{
+			outTargets[fill[link.m_FromNode]++] = link.m_ToNode;
+		}
+
+		std::vector<u32> ready;
+
+		for (u32 node = 0; node < count; ++node)
+		{
+			if (inDegree[node] == 0)
 			{
-				if (depth[link.m_ToNode] < depth[link.m_FromNode] + 1 &&
-					depth[link.m_FromNode] + 1 <= count)
-				{
-					depth[link.m_ToNode] = depth[link.m_FromNode] + 1;
-					isChanged = true;
-				}
+				ready.push_back(node);
 			}
+		}
 
-			if (!isChanged)
+		while (!ready.empty())
+		{
+			const u32 from = ready.back();
+			ready.pop_back();
+
+			for (u32 edge = firstOut[from]; edge < firstOut[from + 1]; ++edge)
 			{
-				break;
+				const u32 to = outTargets[edge];
+				depth[to] = std::max(depth[to], std::min(depth[from] + 1, count));
+
+				if (--inDegree[to] == 0)
+				{
+					ready.push_back(to);
+				}
 			}
 		}
 

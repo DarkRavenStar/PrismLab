@@ -49,7 +49,8 @@ namespace
 			const bool isInUse = core::IsSlotInUse(slots, slot);
 			const bool isRetired = slots.m_Rows[slot].m_NextFreeOrState == core::SLOT_STATE_RETIRED;
 
-			if (isRetired || isInUse != (slot < slots.m_Count) || core::GetSlotGeneration(slots, slot) != 1)
+			if (isRetired || isInUse != (slot < slots.m_Count) ||
+				core::GetSlotGeneration(slots, slot) != 1)
 			{
 				return false;
 			}

@@ -25,6 +25,7 @@
 #if defined(__OHOS__) && !defined(PRISMLAB_OHOS_APP)
 // A plain executable on OpenHarmony: main stays main.
 #define SDL_MAIN_HANDLED
+#include "SDL3/SDL_main.h"
 #endif
 
 #include "imgui.h"

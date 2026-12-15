@@ -24,7 +24,7 @@ include(thirdparty.cmake)  # miniz, bc7enc, astcenc, libktx, our KTX2 writer, Mi
 # prismlab_miniz (EXR deflate) reaches render_import through prismlab_libktx, which links it once.
 target_link_libraries(prismlab_render_import PRIVATE prismlab_bc7enc prismlab_astcenc prismlab_ktx2_writer prismlab_libktx)
 target_link_libraries(prismlab_render_import PRIVATE prismlab_meshoptimizer prismlab_mikktspace)
-target_link_libraries(prismlab_render_core PUBLIC engine::core engine::jobs engine::profile engine::reflect engine::platform)
+target_link_libraries(prismlab_render_core PUBLIC engine::core engine::jobs engine::profile engine::reflect PRIVATE engine::platform)
 # The debugger views of the frame graph's transition rows and of the instance table's rows: an INTERFACE link option (/NATVIS)
 # reaches every executable that links render_core.
 engine_target_natvis(

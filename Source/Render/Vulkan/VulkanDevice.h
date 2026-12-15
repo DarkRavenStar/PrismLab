@@ -98,6 +98,9 @@ namespace render
 			// Aliased storage textures: the frame (VulkanDevice::m_FrameIndex) of the last storage write. The first write of a frame
 			// discards the old contents (another image may have used the memory since).
 			u64 m_StorageWriteFrame = 0;
+			// Index in VulkanDevice::m_RecordedLayoutChanges of this texture's first recorded change. It goes stale when
+			// that list is cleared; SetTrackedLayout checks the entry it names (slot and image) before it trusts it.
+			u32 m_FirstLayoutChange = ~0u;
 		};
 
 		struct VulkanShader

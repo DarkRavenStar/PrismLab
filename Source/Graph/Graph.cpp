@@ -355,7 +355,9 @@ namespace
 
 	// Fills the socket's columns from a record and appends it to its node. Shared by AddNode / AddSocket (first "do")
 	// and by the revive path (undo / redo), so the first do and a redo cannot drift apart.
-	void WriteSocket(Graph& graph, const SocketRecord& record)
+	// `knownTail` is the node's current last socket when the caller tracks it (AddNode appends a run of sockets to a
+	// fresh node), making the append O(1); INVALID_SLOT_INDEX means "unknown": walk the list.
+	void WriteSocket(Graph& graph, const SocketRecord& record, u32 knownTail = INVALID_SLOT_INDEX)
 	{
 		const u32 index = record.m_Socket.m_Index;
 		graph.m_Sockets.m_Node[index] = record.m_Node;
@@ -364,7 +366,16 @@ namespace
 		graph.m_Sockets.m_Position[index] = record.m_Position;
 		graph.m_Sockets.m_FirstFromLink[index] = INVALID_SLOT_INDEX;
 		graph.m_Sockets.m_FirstToLink[index] = INVALID_SLOT_INDEX;
-		AppendSocketToNodeList(graph, record.m_Node.m_Index, index);
+
+		if (knownTail == INVALID_SLOT_INDEX)
+		{
+			AppendSocketToNodeList(graph, record.m_Node.m_Index, index);
+		}
+		else
+		{
+			graph.m_Sockets.m_NextSocket[knownTail] = index;
+			graph.m_Sockets.m_NextSocket[index] = INVALID_SLOT_INDEX;
+		}
 	}
 
 	// True when the record names a retired socket slot whose row still belongs to the record's node (a retired row keeps
@@ -1199,6 +1210,7 @@ namespace graph
 			AppendRecord(payload, record);
 		}
 
+		u32 tailSocket = INVALID_SLOT_INDEX; // the new node's last socket: keeps the appends O(1)
 		const std::span<const SocketTypeID> socketTypeLists[2] =
 		{ desc.m_InputTypes,
 																   desc.m_OutputTypes };
@@ -1216,7 +1228,8 @@ namespace graph
 					.m_Position = static_cast<u16>(position),
 				};
 
-				WriteSocket(graph, record);
+				WriteSocket(graph, record, tailSocket);
+				tailSocket = record.m_Socket.m_Index;
 
 				if (graph.m_ShouldRecordHistory)
 				{
@@ -1497,6 +1510,7 @@ namespace graph
 		.m_OpCount = static_cast<u32>(GraphOp::COUNT),
 		.m_Apply = &ApplyGraphChange,
 		.m_Release = &ReleaseGraphChange,
+		.m_Validate = &IsPayloadValid,
 	};
 
 	Error Undo(Graph& graph)

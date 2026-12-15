@@ -19,9 +19,9 @@
 
 #include "Jobs/JobSystem.h"
 #include "Material/Compiler.h"
+#include "Material/DxcInProcess.h"
 #include "Material/HLSLBackend.h"
 #include "Material/NodeCatalog.h"
-#include "Material/DxcInProcess.h"
 #include "Material/ShaderService.h"
 #include "Reflect/Registry.h"
 

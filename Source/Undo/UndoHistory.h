@@ -114,6 +114,11 @@ namespace undo
 	using ReleaseChangeFunction =
 		void (*)(void* context, const UndoHistory& history, const UndoChange& change);
 
+	// True when the payload of `change` has the shape the domain's m_Apply needs. Loading a history file runs it for every
+	// change of the domain, so a file that is well formed but holds a malformed payload is refused up front instead of
+	// failing an apply half way through a step. Optional (only a domain with its own m_Apply needs one).
+	using ValidateChangeFunction = bool (*)(const UndoHistory& history, const UndoChange& change);
+
 	// A kind of data that can be undone, as a static constant (`constexpr undo::ChangeDomain GRAPH_CHANGES = {...}`).
 	// Rows point at it, so the debugger shows m_Domain->m_Name and the op name.
 	struct ChangeDomain
@@ -126,6 +131,7 @@ namespace undo
 		ApplyChangeFunction m_Apply = nullptr;
 		ResolveTargetFunction m_Resolve = nullptr;
 		ReleaseChangeFunction m_Release = nullptr;
+		ValidateChangeFunction m_Validate = nullptr;
 	};
 
 	// The data a domain works on during one call: navigation takes a span of these, one per domain the history holds.

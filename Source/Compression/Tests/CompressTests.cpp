@@ -439,3 +439,26 @@ TEST_CASE("ReportsCompressionRatio")
 
 	CHECK(packed.size() * 4 < text.size());
 }
+
+// Decompressing a frame into the buffer that holds it must not read freed memory when `out` grows.
+TEST_CASE("DecompressIntoTheBufferHoldingTheFrameIsSafe")
+{
+	const std::vector<u8> input = MakeShaderLikeBytes(400000);
+	std::vector<u8> packed;
+	REQUIRE(Compress(input.data(), input.size(), {}, packed) == Status::OK);
+	packed.shrink_to_fit();
+	REQUIRE(packed.size() < input.size()); // so resizing to the plain size must reallocate
+	REQUIRE(Decompress(packed.data(), packed.size(), {}, packed) == Status::OK);
+	CHECK(packed == input);
+
+	// the same through the allocator-backed array
+	std::vector<u8> frame;
+	REQUIRE(Compress(input.data(), input.size(), {}, frame) == Status::OK);
+	core::Array<u8> array(core::HeapAllocator());
+	REQUIRE(core::Reserve(array, frame.size()));
+	std::memcpy(array.m_Items, frame.data(), frame.size());
+	array.m_Count = frame.size();
+	REQUIRE(Decompress(array.m_Items, array.m_Count, {}, array) == Status::OK);
+	REQUIRE(array.m_Count == input.size());
+	CHECK(std::memcmp(array.m_Items, input.data(), input.size()) == 0);
+}

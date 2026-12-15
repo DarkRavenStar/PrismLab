@@ -229,138 +229,142 @@ namespace
 	}
 
 	// writer -> later readers of the same texture: a reader is fed by the writers of its texture in the latest pass before its
-	// own (all of them when one pass writes the texture twice). The writers of each name are listed in pass order, so a reader
-	// finds them by a binary search instead of scanning every socket. Returns the pairs sorted writer-major.
+	// own (all of them when one pass writes the texture twice). One walk over the sockets, which are listed in pass order,
+	// tracks per name the latest writer and the latest writer of an earlier pass; writers of a name are chained backwards, so
+	// a reader follows the chain only over the writers it links to. Returns the pairs sorted writer-major (a counting sort
+	// by writer, stable, so readers stay ascending): O(N + E) with no binary search and no std::sort.
 	std::vector<LinkPair> FindLinkPairs(
 		const std::vector<ResourceSocket>& resourceSockets,
 		u32 nameSlots
 	)
 	{
-		std::vector<u32> writerStart(nameSlots + 1, 0);
+		constexpr u32 NO_WRITER = 0xFFFFFFFFu;
+		// newest writer of the name (in the newest writing pass)
+		std::vector<u32> latestWriter(nameSlots, NO_WRITER);
 
-		for (const ResourceSocket& socket : resourceSockets)
+		// newest writer from a pass before the one of latestWriter
+		std::vector<u32> earlierWriter(nameSlots, NO_WRITER);
+		// the writer before this one, same name
+		std::vector<u32> previousWriter(resourceSockets.size(), NO_WRITER);
+
+		std::vector<LinkPair> readerMajor;
+
+		for (u32 index = 0; index < resourceSockets.size(); ++index)
 		{
-			writerStart[socket.m_Name.m_Value + 1] += socket.m_IsOutput ? 1u : 0u;
-		}
+			const ResourceSocket& socket = resourceSockets[index];
+			const u32 name = socket.m_Name.m_Value;
+			const u32 latest = latestWriter[name];
 
-		for (u32 slot = 0; slot < nameSlots; ++slot)
-		{
-			writerStart[slot + 1] += writerStart[slot];
-		}
-
-		// by name, the writers (indices into resourceSockets) in list order, which is pass order
-		std::vector<u32> writers(writerStart[nameSlots]);
-		std::vector<u32> writerFill(writerStart.begin(), writerStart.end() - 1);
-
-		for (u32 i = 0; i < resourceSockets.size(); ++i)
-		{
-			if (resourceSockets[i].m_IsOutput)
+			if (socket.m_IsOutput)
 			{
-				writers[writerFill[resourceSockets[i].m_Name.m_Value]++] = i;
-			}
-		}
-
-		std::vector<LinkPair> linkPairs;
-
-		for (u32 readerIndex = 0; readerIndex < resourceSockets.size(); ++readerIndex)
-		{
-			const ResourceSocket& reader = resourceSockets[readerIndex];
-
-			if (reader.m_IsOutput)
-			{
-				continue;
-			}
-
-			const u32* first = writers.data() + writerStart[reader.m_Name.m_Value];
-			const u32* last = writers.data() + writerStart[reader.m_Name.m_Value + 1];
-			// the first writer at or after the reader's pass; the ones before it in the latest earlier pass feed the reader
-			const u32* end = std::partition_point
-			(
-				first,
-				last,
-				[&](u32 writer)
+				if (latest != NO_WRITER && resourceSockets[latest].m_Pass != socket.m_Pass)
 				{
-					return resourceSockets[writer].m_Pass < reader.m_Pass;
+					earlierWriter[name] = latest;
 				}
-			);
 
-			if (end == first)
+				previousWriter[index] = latest;
+				latestWriter[name] = index;
+				continue;
+			}
+
+			// the newest writer from a pass before the reader's
+			const u32 head = latest != NO_WRITER && resourceSockets[latest].m_Pass < socket.m_Pass
+				? latest
+				: earlierWriter[name];
+
+			if (head == NO_WRITER)
 			{
 				continue;
 			}
 
-			const u32 feedingPass = resourceSockets[*(end - 1)].m_Pass;
+			const u32 feedingPass = resourceSockets[head].m_Pass;
 
-			for (const u32* writer = end;
-				 writer != first && resourceSockets[*(writer - 1)].m_Pass == feedingPass;
-				 --writer)
+			for (u32 writer = head;
+				 writer != NO_WRITER && resourceSockets[writer].m_Pass == feedingPass;
+				 writer = previousWriter[writer])
 			{
-				linkPairs.push_back({ .m_Writer = *(writer - 1), .m_Reader = readerIndex });
+				readerMajor.push_back({ .m_Writer = writer, .m_Reader = index });
 			}
 		}
 
-		std::sort
-		(
-			linkPairs.begin(),
-			linkPairs.end(),
-			[](const LinkPair& a, const LinkPair& b)
-			{
-				return a.m_Writer != b.m_Writer ? a.m_Writer < b.m_Writer : a.m_Reader < b.m_Reader;
-			}
-		);
+		// stable counting sort by writer
+		std::vector<u32> start(resourceSockets.size() + 1, 0);
+
+		for (const LinkPair& pair : readerMajor)
+		{
+			++start[pair.m_Writer + 1];
+		}
+
+		for (size_t i = 0; i < resourceSockets.size(); ++i)
+		{
+			start[i + 1] += start[i];
+		}
+
+		std::vector<LinkPair> linkPairs(readerMajor.size());
+
+		for (const LinkPair& pair : readerMajor)
+		{
+			linkPairs[start[pair.m_Writer]++] = pair;
+		}
 
 		return linkPairs;
 	}
 
-	// a frame around the passes of every compiled render pass that holds more than one declared pass
+	// the bounding box of the nodes of one compiled pass
+	struct GroupBounds
+	{
+		f32 m_MinX = 0.0f;
+		f32 m_MinY = 0.0f;
+		f32 m_MaxX = 0.0f;
+		f32 m_MaxY = 0.0f;
+		u32 m_MemberCount = 0;
+	};
+
+	// a frame around the passes of every compiled render pass that holds more than one declared pass.
+	// One walk over the declared passes folds each node into the bounds of its compiled pass (O(passes)).
 	void AddMergedPassFrames(FrameGraphPanel& panel)
 	{
 		const render::FrameGraphDebugView& plan = panel.m_View;
 
-		for (u32 groupIndex = 0; groupIndex < plan.m_CompiledPasses.size(); ++groupIndex)
-		{
-			const render::FrameGraphDebugCompiledPass& group = plan.m_CompiledPasses[groupIndex];
+		std::vector<GroupBounds> bounds(plan.m_CompiledPasses.size());
 
-			if (group.m_PassNames.size() < 2)
+		for (u32 passIndex = 0; passIndex < plan.m_Passes.size(); ++passIndex)
+		{
+			const i32 groupIndex = plan.m_Passes[passIndex].m_CompiledPass;
+
+			if (groupIndex < 0 || static_cast<size_t>(groupIndex) >= bounds.size())
 			{
 				continue;
 			}
 
-			f32 minX = 0.0f;
-			f32 minY = 0.0f;
-			f32 maxX = 0.0f;
-			f32 maxY = 0.0f;
-			u32 memberCount = 0;
+			const ui::NodeRow& node = panel.m_Nodes[passIndex];
+			const f32 nodeWidth = node.m_Width > 0.0f ? node.m_Width : ui::NODE_WIDTH;
+			GroupBounds& group = bounds[static_cast<size_t>(groupIndex)];
 
-			for (u32 passIndex = 0; passIndex < plan.m_Passes.size(); ++passIndex)
+			if (group.m_MemberCount == 0)
 			{
-				if (plan.m_Passes[passIndex].m_CompiledPass != static_cast<i32>(groupIndex))
-				{
-					continue;
-				}
-
-				const ui::NodeRow& node = panel.m_Nodes[passIndex];
-				const f32 nodeWidth = node.m_Width > 0.0f ? node.m_Width : ui::NODE_WIDTH;
-
-				if (memberCount == 0)
-				{
-					minX = node.m_Position.x;
-					minY = node.m_Position.y;
-					maxX = node.m_Position.x + nodeWidth;
-					maxY = node.m_Position.y;
-				}
-				else
-				{
-					minX = std::min(minX, node.m_Position.x);
-					minY = std::min(minY, node.m_Position.y);
-					maxX = std::max(maxX, node.m_Position.x + nodeWidth);
-					maxY = std::max(maxY, node.m_Position.y);
-				}
-
-				++memberCount;
+				group.m_MinX = node.m_Position.x;
+				group.m_MinY = node.m_Position.y;
+				group.m_MaxX = node.m_Position.x + nodeWidth;
+				group.m_MaxY = node.m_Position.y;
+			}
+			else
+			{
+				group.m_MinX = std::min(group.m_MinX, node.m_Position.x);
+				group.m_MinY = std::min(group.m_MinY, node.m_Position.y);
+				group.m_MaxX = std::max(group.m_MaxX, node.m_Position.x + nodeWidth);
+				group.m_MaxY = std::max(group.m_MaxY, node.m_Position.y);
 			}
 
-			if (memberCount == 0)
+			++group.m_MemberCount;
+		}
+
+		for (u32 groupIndex = 0; groupIndex < bounds.size(); ++groupIndex)
+		{
+			const GroupBounds& group = bounds[groupIndex];
+
+			if (plan.m_CompiledPasses[groupIndex].m_PassNames.size() < 2 ||
+				group.m_MemberCount == 0)
 			{
 				continue;
 			}
@@ -369,8 +373,11 @@ namespace
 			frame.m_Title =
 				StoreName(panel, "Render pass " + std::to_string(groupIndex) + " (merged)");
 
-			frame.m_Position = { .x = minX - 24.0f, .y = minY - 60.0f };
-			frame.m_Size = { .x = (maxX - minX) + 48.0f, .y = (maxY - minY) + 250.0f };
+			frame.m_Position = { .x = group.m_MinX - 24.0f, .y = group.m_MinY - 60.0f };
+			frame.m_Size =
+			{ .x = (group.m_MaxX - group.m_MinX) + 48.0f,
+							 .y = (group.m_MaxY - group.m_MinY) + 250.0f };
+
 			frame.m_NestingDepth = static_cast<u8>(groupIndex % 3);
 			panel.m_Frames.push_back(frame);
 		}

@@ -90,7 +90,7 @@ for (const material::Message& m : report.m_Messages) { /* every unmapped node or
 - [`ReadDocument`](../../Source/Material/MaterialXDocument.h#L65) is the boundary with the library.
   The library parses, upgrades older versions to 1.39 and validates against the standard definitions; its exceptions are caught in one file and turned into report messages.
   What comes out is a [`Document`](../../Source/Material/MaterialXDocument.h#L54): one [`Element`](../../Source/Material/MaterialXDocument.h#L44) row per XML element, parents before children, which the debugger shows as plain rows.
-- [`ImportMaterialX`](../../Source/Material/MaterialXImport.cpp#L2246) reads only that table and maps standard nodes and the `open_pbr_surface` surface node to the node catalogue (`standard_surface` and `gltf_pbr` are read too).
+- [`ImportMaterialX`](../../Source/Material/MaterialXImport.cpp#L2281) reads only that table and maps standard nodes and the `open_pbr_surface` surface node to the node catalogue (`standard_surface` and `gltf_pbr` are read too).
   Every node, input or value without an equivalent adds a warning to the [`Report`](../../Source/Material/MaterialX.h#L76); nothing is dropped silently.
 - [`MaterialDescription`](../../Source/Material/MaterialX.h#L56) is the one shape shared by the editor document, a bare graph and files, so import, export and the command line tool take one path.
   [`BuildGraph`](../../Source/Material/MaterialX.h#L180) makes a `graph::Graph` from it (an out-of-range link is an error, never an out-of-range read), and [`DescribeGraph`](../../Source/Material/MaterialX.h#L167) goes the other way.

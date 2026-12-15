@@ -4,18 +4,24 @@
 // The tests load the font named by ENGINE_UI_TEST_FONT; without one they print a message and the run reports a skip
 // (exit code 77), and they fail when the named file cannot be read.
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <limits>
 #include <string>
 #include <vector>
 
 #include "doctest/doctest.h"
 
+#include "Core/Hash.h"
 #include "Core/TrackingAllocator.h"
 #include "Jobs/JobSystem.h"
+#include "Platform/FileRead.h"
+#include "Platform/FileWrite.h"
 #include "Test/TestSkip.h"
+#include "UI/MSDFAtlasCache.h"
 #include "UI/MSDFText.h"
 
 namespace
@@ -1073,4 +1079,556 @@ TEST_CASE("PackMSDFAtlasesRefusesFontsOfDifferentFieldSettingsAndChangesNothing"
 	CHECK(first.m_Pixels.size() == firstPixels);
 	CHECK(sheet.m_Pixels.empty());
 	CHECK_FALSE(ui::PackMSDFAtlases(fonts, 0, sheet));
+}
+
+// ---------------------------------------------------------------------------------------------------- on-disk atlas cache
+namespace
+{
+	constexpr u64 TEST_CACHE_KEY = 0x1234abcd5678ef01ull;
+
+	// A folder of its own under the system temporary folder; removed with the object, so no test touches the user's preference folder.
+	struct TemporaryFolder
+	{
+		std::filesystem::path m_Path;
+		bool m_Created = false;
+
+		// `name` is a prefix; the folder is made unique (time token + counter) and created with create_directory,
+		// which fails on an existing one, so a folder that is not ours is never reused or deleted.
+		explicit TemporaryFolder(const char* name)
+		{
+			static unsigned counter = 0;
+			const std::filesystem::path root = std::filesystem::temp_directory_path();
+			const auto token = std::chrono::steady_clock::now().time_since_epoch().count();
+
+			for (unsigned attempt = 0; attempt < 100; ++attempt)
+			{
+				const std::filesystem::path candidate = root /
+					(std::string(name) + "_" + std::to_string(token) + "_" +
+					 std::to_string(counter++));
+
+				std::error_code error;
+
+				if (std::filesystem::create_directory(candidate, error) && !error)
+				{
+					m_Path = candidate;
+					m_Created = true;
+					break;
+				}
+			}
+
+			REQUIRE(m_Created);
+		}
+
+		~TemporaryFolder()
+		{
+			if (m_Created)
+			{
+				std::error_code ignored;
+				std::filesystem::remove_all(m_Path, ignored);
+			}
+		}
+
+		TemporaryFolder(const TemporaryFolder&) = delete;
+		TemporaryFolder& operator=(const TemporaryFolder&) = delete;
+
+		std::string Directory() const
+		{
+			return m_Path.generic_string();
+		}
+	};
+
+	// A small hand-made atlas: two glyphs, two kerning pairs, a gradient for pixels.
+	ui::MSDFAtlas MakeCacheTestAtlas()
+	{
+		ui::MSDFAtlas atlas;
+		atlas.m_Width = 8;
+		atlas.m_Height = 4;
+		atlas.m_Pixels.resize(8u * 4u * 4u);
+
+		for (size_t i = 0; i < atlas.m_Pixels.size(); ++i)
+		{
+			atlas.m_Pixels[i] = static_cast<u8>(i * 7u);
+		}
+
+		atlas.m_Glyphs =
+		{
+			{ .m_Codepoint = 'A',
+			  .m_AdvanceEm = 0.6f,
+			  .m_LeftEm = -0.1f,
+			  .m_BottomEm = -0.1f,
+			  .m_RightEm = 0.5f,
+			  .m_TopEm = 0.8f,
+			  .m_AtlasX = 0,
+			  .m_AtlasY = 0,
+			  .m_AtlasWidth = 4,
+			  .m_AtlasHeight = 4 },
+			{ .m_Codepoint = 'B',
+			  .m_AdvanceEm = 0.5f,
+			  .m_LeftEm = -0.1f,
+			  .m_BottomEm = -0.1f,
+			  .m_RightEm = 0.4f,
+			  .m_TopEm = 0.8f,
+			  .m_AtlasX = 4,
+			  .m_AtlasY = 0,
+			  .m_AtlasWidth = 4,
+			  .m_AtlasHeight = 4 },
+		};
+
+		atlas.m_Kerning =
+		{
+			{ 'A', 'B', -0.05f },
+			{ 'B', 'A', -0.02f },
+		};
+
+		atlas.m_AscentEm = 0.9f;
+		atlas.m_DescentEm = -0.2f;
+		atlas.m_LineGapEm = 0.1f;
+		ui::BuildGlyphLookup(atlas);
+
+		return atlas;
+	}
+
+	// Every stored field equal, bit for bit.
+	void CheckSameAtlas(const ui::MSDFAtlas& a, const ui::MSDFAtlas& b)
+	{
+		CHECK(a.m_Width == b.m_Width);
+		CHECK(a.m_Height == b.m_Height);
+		CHECK(a.m_Pixels == b.m_Pixels);
+		REQUIRE(a.m_Glyphs.size() == b.m_Glyphs.size());
+		REQUIRE(a.m_Kerning.size() == b.m_Kerning.size());
+		CHECK
+		(
+			std::memcmp
+			(
+				a.m_Glyphs.data(),
+				b.m_Glyphs.data(),
+				a.m_Glyphs.size() * sizeof(ui::GlyphRecord)
+			) == 0
+		);
+
+		CHECK
+		(
+			std::memcmp
+			(
+				a.m_Kerning.data(),
+				b.m_Kerning.data(),
+				a.m_Kerning.size() * sizeof(ui::KerningPair)
+			) == 0
+		);
+
+		CHECK(a.m_PixelsPerEm == b.m_PixelsPerEm);
+		CHECK(a.m_FieldRangePixels == b.m_FieldRangePixels);
+		CHECK(a.m_AscentEm == b.m_AscentEm);
+		CHECK(a.m_DescentEm == b.m_DescentEm);
+		CHECK(a.m_LineGapEm == b.m_LineGapEm);
+		CHECK(a.m_LookupGlyphCount == b.m_LookupGlyphCount);
+		CHECK(a.m_LookupKerningCount == b.m_LookupKerningCount);
+		CHECK(std::memcmp(a.m_ByteGlyphIndex, b.m_ByteGlyphIndex, sizeof a.m_ByteGlyphIndex) == 0);
+		REQUIRE(a.m_KerningTable.size() == b.m_KerningTable.size());
+
+		// slot by slot: a KerningSlot has padding bytes, which memcmp must not compare
+		for (size_t i = 0; i < a.m_KerningTable.size(); ++i)
+		{
+			CHECK(a.m_KerningTable[i].m_Key == b.m_KerningTable[i].m_Key);
+			CHECK(a.m_KerningTable[i].m_AdvanceEm == b.m_KerningTable[i].m_AdvanceEm);
+		}
+	}
+
+	// Rewrites the footer so that a file damaged on purpose still passes the integrity check: the field checks must stand on their own.
+	void ResealFooter(std::vector<u8>& file)
+	{
+		const size_t bodySize = file.size() - ui::ATLAS_CACHE_FOOTER_BYTES;
+		const u64 hash = core::HashBytes64(file.data(), bodySize);
+		std::memcpy(file.data() + bodySize, &hash, sizeof hash);
+	}
+} // namespace
+
+TEST_CASE("AtlasCacheFileRoundTripsABakedAtlasBitForBit")
+{
+	const ui::MSDFAtlas atlas = MakeCacheTestAtlas();
+	const std::vector<u8> file = ui::EncodeMSDFAtlasCache(atlas, TEST_CACHE_KEY);
+	ui::MSDFAtlas loaded;
+	REQUIRE(ui::DecodeMSDFAtlasCache(file, TEST_CACHE_KEY, loaded));
+	CheckSameAtlas(atlas, loaded);
+	REQUIRE(ui::FindGlyph(loaded, 'B') != nullptr);
+	CHECK(ui::FindGlyph(loaded, 'B')->m_AtlasX == 4);
+}
+
+TEST_CASE("AtlasCacheFileRoundTripsWithAnEmptyKerningTable")
+{
+	ui::MSDFAtlas atlas = MakeCacheTestAtlas();
+	atlas.m_Kerning.clear();
+	atlas.m_Kerning.shrink_to_fit();
+	ui::BuildGlyphLookup(atlas);
+	const std::vector<u8> file = ui::EncodeMSDFAtlasCache(atlas, TEST_CACHE_KEY);
+	ui::MSDFAtlas loaded;
+	REQUIRE(ui::DecodeMSDFAtlasCache(file, TEST_CACHE_KEY, loaded));
+	CHECK(loaded.m_Kerning.empty());
+	CheckSameAtlas(atlas, loaded);
+
+	// no glyphs either
+	atlas.m_Glyphs.clear();
+	atlas.m_Glyphs.shrink_to_fit();
+	ui::BuildGlyphLookup(atlas);
+	REQUIRE(ui::DecodeMSDFAtlasCache
+	(
+		ui::EncodeMSDFAtlasCache(atlas, TEST_CACHE_KEY),
+		TEST_CACHE_KEY,
+		loaded
+	));
+
+	CHECK(loaded.m_Glyphs.empty());
+}
+
+TEST_CASE("AtlasCacheFileIsRefusedWhenCutDamagedOrOfAnotherVersionKeyOrLayout")
+{
+	const ui::MSDFAtlas atlas = MakeCacheTestAtlas();
+	const std::vector<u8> good = ui::EncodeMSDFAtlasCache(atlas, TEST_CACHE_KEY);
+	ui::MSDFAtlas sentinel = MakeCacheTestAtlas();
+	sentinel.m_Width = 99; // a refused file must leave the output untouched
+	ui::MSDFAtlas out = sentinel;
+
+	SUBCASE("truncated by one byte, by the footer, to nothing")
+	{
+		for (const size_t cut :
+			 { size_t{ 1 }, size_t{ ui::ATLAS_CACHE_FOOTER_BYTES }, good.size() })
+		{
+			const std::vector<u8> shorter
+			(
+				good.begin(),
+				good.end() - static_cast<std::ptrdiff_t>(cut)
+			);
+
+			CHECK_FALSE(ui::DecodeMSDFAtlasCache(shorter, TEST_CACHE_KEY, out));
+		}
+	}
+
+	SUBCASE("one flipped byte anywhere is caught by the footer")
+	{
+		for (const size_t at : { size_t{ 0 },
+								 size_t{ 20 },
+								 size_t{ ui::ATLAS_CACHE_HEADER_BYTES + 5 },
+								 good.size() - 12,
+								 good.size() - 1 })
+		{
+			std::vector<u8> damaged = good;
+			damaged[at] ^= 0x40u;
+			CHECK_FALSE(ui::DecodeMSDFAtlasCache(damaged, TEST_CACHE_KEY, out));
+		}
+	}
+
+	SUBCASE("bad magic and another format version, footer valid")
+	{
+		std::vector<u8> badMagic = good;
+		badMagic[0] ^= 0xffu;
+		ResealFooter(badMagic);
+		CHECK_FALSE(ui::DecodeMSDFAtlasCache(badMagic, TEST_CACHE_KEY, out));
+
+		std::vector<u8> badVersion = good;
+		badVersion[4] += 1;
+		ResealFooter(badVersion);
+		CHECK_FALSE(ui::DecodeMSDFAtlasCache(badVersion, TEST_CACHE_KEY, out));
+	}
+
+	SUBCASE("another key")
+	{
+		CHECK_FALSE(ui::DecodeMSDFAtlasCache(good, TEST_CACHE_KEY + 1, out));
+	}
+
+	SUBCASE("counts that do not fit the file size, footer valid")
+	{
+		std::vector<u8> wrongCount = good;
+		// glyph count, after magic 4 + version 4 + key 8 + size 8 + five floats 20
+		wrongCount[44] += 1;
+		ResealFooter(wrongCount);
+		CHECK_FALSE(ui::DecodeMSDFAtlasCache(wrongCount, TEST_CACHE_KEY, out));
+	}
+
+	SUBCASE("a glyph cell outside the atlas, footer valid")
+	{
+		ui::MSDFAtlas outside = atlas;
+		outside.m_Glyphs[1].m_AtlasX = 6; // 6 + 4 > width 8
+		std::vector<u8> file = ui::EncodeMSDFAtlasCache(outside, TEST_CACHE_KEY);
+		CHECK_FALSE(ui::DecodeMSDFAtlasCache(file, TEST_CACHE_KEY, out));
+	}
+
+	SUBCASE("glyphs out of code point order, footer valid")
+	{
+		ui::MSDFAtlas unsorted = atlas;
+		std::swap(unsorted.m_Glyphs[0], unsorted.m_Glyphs[1]);
+		CHECK_FALSE(ui::DecodeMSDFAtlasCache
+		(
+			ui::EncodeMSDFAtlasCache(unsorted, TEST_CACHE_KEY),
+			TEST_CACHE_KEY,
+			out
+		));
+	}
+
+	CHECK(out.m_Width == sentinel.m_Width);
+	CHECK(ui::DecodeMSDFAtlasCache(good, TEST_CACHE_KEY, out)); // the intact file still loads
+}
+
+TEST_CASE("AtlasCacheFilesAreWrittenAtomicallyAndOnlyReadWhenIntact")
+{
+	const TemporaryFolder folder("prismlab_msdf_cache_files");
+	const std::string path = ui::MakeMSDFAtlasCachePath(folder.Directory().c_str(), 2);
+	CHECK(path.find("msdf_atlas_2.bin") != std::string::npos);
+	CHECK(ui::MakeMSDFAtlasCachePath("", 0).empty());
+	CHECK(ui::MakeMSDFAtlasCachePath(nullptr, 0).empty());
+
+	const ui::MSDFAtlas atlas = MakeCacheTestAtlas();
+	ui::MSDFAtlas loaded;
+	CHECK_FALSE(ui::LoadMSDFAtlasCache(path, TEST_CACHE_KEY, loaded)); // missing file
+	REQUIRE(ui::SaveMSDFAtlasCache(path, TEST_CACHE_KEY, atlas));
+	CHECK_FALSE(std::filesystem::exists(path + ".tmp")); // renamed away
+	REQUIRE(ui::LoadMSDFAtlasCache(path, TEST_CACHE_KEY, loaded));
+	CheckSameAtlas(atlas, loaded);
+
+	std::vector<u8> bytes;
+	REQUIRE(platform::TryReadWholeFile(path.c_str(), bytes));
+	bytes.resize(bytes.size() / 2);
+	REQUIRE(platform::WriteFileAtomically(path.c_str(), bytes) == platform::PlatformStatus::OK);
+	CHECK_FALSE(ui::LoadMSDFAtlasCache(path, TEST_CACHE_KEY, loaded)); // cut file
+	CHECK_FALSE(ui::SaveMSDFAtlasCache
+	(
+		(folder.m_Path / "missing_folder" / "a.bin").generic_string(),
+		TEST_CACHE_KEY,
+		atlas
+	));
+
+	CHECK_FALSE(ui::SaveMSDFAtlasCache("", TEST_CACHE_KEY, atlas));
+}
+
+TEST_CASE("AtlasCacheKeyFollowsTheFontBytesAndEverySettingThatChangesTheAtlas")
+{
+	const std::vector<u8> font = { 1, 2, 3, 4, 5, 6, 7, 8 };
+	const ui::FontSettings base;
+	const u64 key = ui::MakeMSDFAtlasCacheKey(font.data(), font.size(), base);
+	CHECK(key == ui::MakeMSDFAtlasCacheKey(font.data(), font.size(), base));
+
+	std::vector<u8> otherFont = font;
+	otherFont[3] ^= 1u;
+	CHECK(key != ui::MakeMSDFAtlasCacheKey(otherFont.data(), otherFont.size(), base));
+	CHECK(key != ui::MakeMSDFAtlasCacheKey(font.data(), font.size() - 1, base));
+
+	ui::FontSettings changed = base;
+	changed.m_PixelsPerEm += 1.0f;
+	CHECK(key != ui::MakeMSDFAtlasCacheKey(font.data(), font.size(), changed));
+	changed = base;
+	changed.m_FieldRangePixels += 1.0f;
+	CHECK(key != ui::MakeMSDFAtlasCacheKey(font.data(), font.size(), changed));
+	changed = base;
+	changed.m_LastCodepoint += 1;
+	CHECK(key != ui::MakeMSDFAtlasCacheKey(font.data(), font.size(), changed));
+	changed = base;
+	changed.m_MaxAtlasSize /= 2;
+	CHECK(key != ui::MakeMSDFAtlasCacheKey(font.data(), font.size(), changed));
+	changed = base;
+	changed.m_OutlineBackend = ui::GlyphOutlineBackend::STB_TRUETYPE;
+	CHECK(key != ui::MakeMSDFAtlasCacheKey(font.data(), font.size(), changed));
+}
+
+TEST_CASE("BakedAtlasLoadsFromTheCacheBitForBitAndABadFileFallsBackToBaking")
+{
+	std::vector<u8> font;
+
+	if (!LoadFont(font))
+	{
+		return;
+	}
+
+	const TemporaryFolder folder("prismlab_msdf_cache_bake");
+	const std::string directoryText = folder.Directory();
+	const char* directory = directoryText.c_str();
+	const ui::FontSettings settings;
+	const core::Allocator heap = core::HeapAllocator();
+	ui::MSDFAtlas cold;
+	ui::MSDFAtlas warm;
+	bool fromCache = true;
+
+	REQUIRE(ui::BuildMSDFAtlasCached
+	(
+		font.data(),
+		font.size(),
+		settings,
+		nullptr,
+		cold,
+		heap,
+		directory,
+		0,
+		&fromCache
+	));
+
+	CHECK_FALSE(fromCache); // cold: baked, file written
+	const std::string path = ui::MakeMSDFAtlasCachePath(directory, 0);
+	REQUIRE(std::filesystem::exists(path));
+
+	REQUIRE(ui::BuildMSDFAtlasCached
+	(
+		font.data(),
+		font.size(),
+		settings,
+		nullptr,
+		warm,
+		heap,
+		directory,
+		0,
+		&fromCache
+	));
+
+	CHECK(fromCache); // warm: loaded
+	CheckSameAtlas(cold, warm);
+
+	// the cache gives what a plain bake gives
+	ui::MSDFAtlas plain;
+	REQUIRE(ui::BuildMSDFAtlas(font.data(), font.size(), settings, nullptr, plain, heap));
+	CheckSameAtlas(plain, warm);
+
+	// another font key (changed settings) does not read the old file; it bakes and replaces it
+	ui::FontSettings other = settings;
+	other.m_FieldRangePixels += 2.0f;
+	ui::MSDFAtlas rebaked;
+	REQUIRE(ui::BuildMSDFAtlasCached
+	(
+		font.data(),
+		font.size(),
+		other,
+		nullptr,
+		rebaked,
+		heap,
+		directory,
+		0,
+		&fromCache
+	));
+
+	CHECK_FALSE(fromCache);
+	CHECK(rebaked.m_FieldRangePixels == other.m_FieldRangePixels);
+
+	// a flipped byte in the file: baked again, same result, file repaired
+	std::vector<u8> bytes;
+	REQUIRE(platform::TryReadWholeFile(path.c_str(), bytes));
+	bytes[bytes.size() / 2] ^= 0x10u;
+	REQUIRE(platform::WriteFileAtomically(path.c_str(), bytes) == platform::PlatformStatus::OK);
+	ui::MSDFAtlas repaired;
+	REQUIRE(ui::BuildMSDFAtlasCached
+	(
+		font.data(),
+		font.size(),
+		other,
+		nullptr,
+		repaired,
+		heap,
+		directory,
+		0,
+		&fromCache
+	));
+
+	CHECK_FALSE(fromCache);
+	CheckSameAtlas(rebaked, repaired);
+	REQUIRE(ui::BuildMSDFAtlasCached
+	(
+		font.data(),
+		font.size(),
+		other,
+		nullptr,
+		repaired,
+		heap,
+		directory,
+		0,
+		&fromCache
+	));
+
+	CHECK(fromCache);
+
+	// no directory: bakes, writes nothing
+	REQUIRE(ui::BuildMSDFAtlasCached
+	(
+		font.data(),
+		font.size(),
+		settings,
+		nullptr,
+		plain,
+		heap,
+		"",
+		0,
+		&fromCache
+	));
+
+	CHECK_FALSE(fromCache);
+}
+
+// Prints the cold bake and the warm load of the fonts that lie beside the configured test font (the editor's three faces when the
+// test font is one of ThirdParty/fonts), in ms. Only the order is checked: the numbers depend on the machine.
+TEST_CASE("AtlasCacheWarmLoadIsFasterThanTheColdBake")
+{
+	std::vector<u8> first;
+
+	if (!LoadFont(first))
+	{
+		return;
+	}
+
+	const std::filesystem::path directory =
+		std::filesystem::path(ENGINE_UI_TEST_FONT).parent_path();
+
+	std::vector<std::vector<u8>> fonts = { first };
+
+	for (const char* name : { "NotoSans-Bold.ttf", "CascadiaCode.ttf" })
+	{
+		std::vector<u8> bytes;
+
+		if (platform::TryReadWholeFile((directory / name).generic_string().c_str(), bytes))
+		{
+			fonts.push_back(std::move(bytes));
+		}
+	}
+
+	const TemporaryFolder folder("prismlab_msdf_cache_timing");
+	const std::string directoryText = folder.Directory();
+	const ui::FontSettings settings;
+	jobs::JobSystem jobSystem(WORKER_COUNT);
+	std::vector<ui::MSDFAtlas> atlases(fonts.size());
+	const auto bake = [&](bool expectFromCache)
+	{
+		const auto begin = std::chrono::steady_clock::now();
+
+		for (u32 i = 0; i < fonts.size(); ++i)
+		{
+			bool fromCache = false;
+			REQUIRE(ui::BuildMSDFAtlasCached
+			(
+				fonts[i].data(),
+				fonts[i].size(),
+				settings,
+				&jobSystem,
+				atlases[i],
+				core::HeapAllocator(),
+				directoryText.c_str(),
+				i,
+				&fromCache
+			));
+
+			CHECK(fromCache == expectFromCache);
+		}
+
+		return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin)
+			.count();
+	};
+
+	const double coldMs = bake(false);
+	// the first read of files just written (the OS may still scan them)
+	const double warmMs = bake(true);
+
+	const double repeatMs = bake(true);
+	std::printf
+	(
+		"MSDF atlas cache, %zu font(s), %u worker(s): cold bake %.2f ms, warm load %.2f ms (first), %.2f ms (repeated)\n",
+		fonts.size(),
+		WORKER_COUNT,
+		coldMs,
+		warmMs,
+		repeatMs
+	);
+
+	CHECK(warmMs < coldMs);
 }

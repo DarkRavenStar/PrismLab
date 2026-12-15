@@ -73,7 +73,8 @@ namespace
 	{
 		for (u32 slot = 0; slot < render::MATERIAL_TEXTURE_SLOT_COUNT; ++slot)
 		{
-			const bool hasImage = slot < model.m_Images.size() && !model.m_Images[slot].m_Rgba.empty();
+			const bool hasImage =
+				slot < model.m_Images.size() && !model.m_Images[slot].m_Rgba.empty();
 
 			if (hasImage)
 			{

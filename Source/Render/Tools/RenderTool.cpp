@@ -2172,8 +2172,13 @@ namespace
 
 	CullView MakeOrbitCullView(u32 count, f32 spacing, f32 aspect, u32 frame)
 	{
-		const StressCameraState camera =
-			MakeStressCamera(count, spacing, aspect, BENCH_ORBIT_PER_FRAME * static_cast<f32>(frame));
+		const StressCameraState camera = MakeStressCamera
+		(
+			count,
+			spacing,
+			aspect,
+			BENCH_ORBIT_PER_FRAME * static_cast<f32>(frame)
+		);
 
 		return MakeCullView
 		(
@@ -2604,14 +2609,13 @@ namespace
 				AnimateStressScene(scene, frame, options.m_AnimatePercent);
 			}
 
-			const StressCameraState camera =
-				MakeStressCamera
-				(
-					desc.m_InstanceCount,
-					desc.m_Spacing,
-					aspect,
-					BENCH_ORBIT_PER_FRAME * static_cast<f32>(frame)
-				);
+			const StressCameraState camera = MakeStressCamera
+			(
+				desc.m_InstanceCount,
+				desc.m_Spacing,
+				aspect,
+				BENCH_ORBIT_PER_FRAME * static_cast<f32>(frame)
+			);
 
 			const CullView cull = MakeCullView
 			(

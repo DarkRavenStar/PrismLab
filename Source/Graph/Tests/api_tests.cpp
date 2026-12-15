@@ -13,6 +13,7 @@
 
 #include "Graph/Graph.h"
 #include "Graph/HandlePoolLifecycle.h"
+#include "Undo/UndoFile.h"
 
 namespace
 {
@@ -893,6 +894,35 @@ TEST_CASE("DamagedGraphChangesAreRefused")
 	graph::DestroyGraph(g);
 }
 
+// A history file whose graph change has a payload of the wrong size, in the same step as a valid change, is refused whole
+// when it is read: the GRAPH_CHANGES domain's m_Validate runs for every change, so no step is half replayed later.
+TEST_CASE("UndoFileWithAMalformedGraphChangeIsRefusedOnLoad")
+{
+	graph::Graph g = MakeGraph();
+	graph::BeginCommandGroup(g);
+	const NodeHandle a = AddMath(g); // a valid ADD_NODE change
+	const u8 shortPayload[1] = { 7 };
+	undo::ChangeDesc desc;
+	desc.m_Domain = &graph::GRAPH_CHANGES;
+	desc.m_Op = static_cast<u16>(graph::GraphOp::ADD_LINK); // needs a whole LinkRecord
+	undo::RecordChange(g.m_History, desc, {}, shortPayload);
+	REQUIRE(graph::EndCommandGroup(g) == Error::NONE);
+	CHECK(graph::IsValid(g, a));
+
+	const undo::ChangeDomain* const domains[] = { &graph::GRAPH_CHANGES };
+	const undo::UndoFileContext context = { .m_Domains = domains, .m_DocumentHash = 11 };
+	std::vector<u8> bytes;
+	REQUIRE(undo::WriteHistory(g.m_History, context, bytes) == undo::UndoFileStatus::OK);
+
+	undo::UndoHistory loaded = undo::CreateHistory();
+	CHECK(undo::ReadHistory(bytes, context, loaded) == undo::UndoFileStatus::MALFORMED);
+	CHECK(undo::StepCount(loaded) == 1); // untouched: only the root
+	CHECK(graph::IsValid(g, a)); // reading never touches the graph
+	CHECK(graph::NodeCount(g) == 1);
+	CHECK(graph::Validate(g, nullptr, 0) == 0);
+	graph::DestroyGraph(g);
+}
+
 TEST_CASE("RefusedNodeReviveLeavesTheGraphUnchanged")
 {
 	graph::Graph g = MakeGraph();
@@ -1038,5 +1068,67 @@ TEST_CASE("TablesGrowAndKeepHandles")
 	REQUIRE(graph::TopologicalOrder(g, &order) == Error::NONE);
 	CHECK(IsTopologicalOrder(g, order));
 	CHECK(graph::Validate(g, nullptr, 0) == 0);
+	graph::DestroyGraph(g);
+}
+
+TEST_CASE("AddNodeWithManySocketsKeepsCreationOrder")
+{
+	// A node with thousands of sockets must append them in O(1) each, in creation order (inputs, then outputs).
+	constexpr u32 SOCKETS_PER_DIRECTION = 3000;
+	graph::Graph g = MakeGraph(true, true, 1);
+	const std::vector<SocketTypeID> inputs(SOCKETS_PER_DIRECTION, FLOAT);
+	const std::vector<SocketTypeID> outputs(SOCKETS_PER_DIRECTION, VEC3);
+	NodeHandle node;
+	const graph::NodeDesc desc =
+	{
+		.m_Type = 1,
+		.m_InputTypes = inputs,
+		.m_OutputTypes = outputs,
+	};
+
+	REQUIRE(graph::AddNode(g, desc, &node) == Error::NONE);
+	CHECK(graph::SocketCount(g) == SOCKETS_PER_DIRECTION * 2);
+
+	for (const u32 position : { 0u, 1u, 1499u, SOCKETS_PER_DIRECTION - 1 })
+	{
+		graph::SocketRecord record;
+		const SocketHandle in = graph::FindSocket(g, node, Direction::INPUT, position);
+		REQUIRE(graph::GetSocket(g, in, &record) == Error::NONE);
+		CHECK((record.m_Type == FLOAT && record.m_Position == position));
+		const SocketHandle out = graph::FindSocket(g, node, Direction::OUTPUT, position);
+		REQUIRE(graph::GetSocket(g, out, &record) == Error::NONE);
+		CHECK((record.m_Type == VEC3 && record.m_Position == position));
+	}
+
+	// The per-node list is still consistent after an undo / redo round trip.
+	const auto checkOrder = [&](bool isPresent)
+	{
+		CHECK(graph::NodeCount(g) == (isPresent ? 1u : 0u));
+		CHECK(graph::SocketCount(g) == (isPresent ? SOCKETS_PER_DIRECTION * 2 : 0u));
+		CHECK(graph::Validate(g, nullptr, 0) == 0);
+
+		if (!isPresent)
+		{
+			return;
+		}
+
+		for (const Direction direction : { Direction::INPUT, Direction::OUTPUT })
+		{
+			for (u32 position = 0; position < SOCKETS_PER_DIRECTION; ++position)
+			{
+				graph::SocketRecord record;
+				const SocketHandle socket = graph::FindSocket(g, node, direction, position);
+				REQUIRE(graph::GetSocket(g, socket, &record) == Error::NONE);
+				REQUIRE(record.m_Position == position);
+				REQUIRE(record.m_Type == (direction == Direction::INPUT ? FLOAT : VEC3));
+			}
+		}
+	};
+
+	checkOrder(true);
+	REQUIRE(graph::Undo(g) == Error::NONE);
+	checkOrder(false);
+	REQUIRE(graph::Redo(g) == Error::NONE);
+	checkOrder(true);
 	graph::DestroyGraph(g);
 }

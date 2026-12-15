@@ -217,3 +217,46 @@ TEST_CASE("FrameGraphPanelEmptyTextureNameStaysATexture")
 	CHECK(emptySockets == 2);
 	CheckLinksMatchScan(panel);
 }
+
+// A frame wraps the nodes of each compiled pass that merged several declared passes; single passes and passes that
+// belong to no compiled pass get none. Many merged passes stay one frame each.
+TEST_CASE("FrameGraphPanelFramesOnlyMergedCompiledPasses")
+{
+	constexpr u32 MERGED_GROUPS = 400;
+	render::FrameGraphDebugView view;
+
+	for (u32 group = 0; group < MERGED_GROUPS; ++group)
+	{
+		view.m_CompiledPasses.emplace_back().m_PassNames = { "a", "b" };
+
+		for (u32 member = 0; member < 2; ++member)
+		{
+			render::FrameGraphDebugPass& pass = view.m_Passes.emplace_back();
+			pass.m_Name = "pass" + std::to_string(group * 2 + member);
+			pass.m_CompiledPass = static_cast<i32>(group);
+		}
+	}
+
+	view.m_CompiledPasses.emplace_back().m_PassNames = { "alone" }; // one declared pass: no frame
+	view.m_Passes.emplace_back().m_CompiledPass = static_cast<i32>(MERGED_GROUPS);
+	view.m_Passes.emplace_back().m_CompiledPass = -1; // in no compiled pass
+
+	editor::FrameGraphPanel panel;
+	editor::SetFrameGraph(panel, view, false);
+	REQUIRE(panel.m_Frames.size() == MERGED_GROUPS);
+	CHECK(std::string(panel.m_Frames[0].m_Title) == "Render pass 0 (merged)");
+	CHECK(std::string(panel.m_Frames[MERGED_GROUPS - 1].m_Title) == "Render pass 399 (merged)");
+
+	// each frame covers both of its nodes
+	for (u32 group = 0; group < MERGED_GROUPS; ++group)
+	{
+		const ui::FrameRow& frame = panel.m_Frames[group];
+
+		for (u32 member = 0; member < 2; ++member)
+		{
+			const ui::NodeRow& node = panel.m_Nodes[group * 2 + member];
+			CHECK(node.m_Position.x >= frame.m_Position.x);
+			CHECK(node.m_Position.y >= frame.m_Position.y);
+		}
+	}
+}

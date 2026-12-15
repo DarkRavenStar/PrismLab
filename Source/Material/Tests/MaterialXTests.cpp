@@ -1402,3 +1402,45 @@ TEST_CASE("CatalogueCarriesTheMaterialXMapping")
 		CHECK_MESSAGE(c.m_MaterialXForm[kind] != MaterialXForm::NONE, c.m_Name[kind].c_str());
 	}
 }
+
+// A long chain written last-to-first gets one column per node (depth is a longest path, not file order).
+TEST_CASE("ImportLaysOutAReverseOrderedChainByDepth")
+{
+	constexpr u32 CHAIN_LENGTH = 600;
+	constexpr f32 COLUMN_WIDTH = 320.0f; // LAYOUT_COLUMN_WIDTH in MaterialXImport.cpp
+	std::string text = "<materialx version=\"1.39\">";
+
+	// m<CHAIN_LENGTH - 1> comes first in the file and m0 last; every node reads the one before it.
+	for (u32 i = CHAIN_LENGTH; i-- > 0;)
+	{
+		text += "<multiply name=\"m" + std::to_string(i) + "\" type=\"color3\">";
+
+		if (i > 0)
+		{
+			text += "<input name=\"in1\" type=\"color3\" nodename=\"m" + std::to_string(i - 1) +
+				"\" />";
+		}
+		else
+		{
+			text += "<input name=\"in1\" type=\"color3\" value=\"0.5, 0.5, 0.5\" />";
+		}
+
+		text += "<input name=\"in2\" type=\"color3\" value=\"0.9, 0.9, 0.9\" /></multiply>";
+	}
+
+	text += "<open_pbr_surface name=\"s\" type=\"surfaceshader\">"
+			"<input name=\"base_color\" type=\"color3\" nodename=\"m" +
+		std::to_string(CHAIN_LENGTH - 1) + "\" /></open_pbr_surface></materialx>";
+	MaterialDescription d;
+	Report report;
+	REQUIRE(ImportMaterialX(text, Catalog(), {}, d, report));
+	f32 farthest = 0.0f;
+
+	for (const auto& node : d.m_Nodes)
+	{
+		farthest = std::max(farthest, node.m_Position.x);
+	}
+
+	CHECK(d.m_Nodes.size() >= CHAIN_LENGTH);
+	CHECK(farthest >= static_cast<f32>(CHAIN_LENGTH - 1) * COLUMN_WIDTH);
+}

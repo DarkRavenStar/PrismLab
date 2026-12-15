@@ -426,6 +426,53 @@ namespace
 		return static_cast<u32>(std::clamp(count, 0.0f, static_cast<f32>(MAX_GRID_DOTS_PER_AXIS)));
 	}
 
+	// One column or row of grid dots: its screen position (snapped to a pixel centre) and whether it is a major line. A dot's position and
+	// major test depend on its column and its row alone (the view is a scale and a shift), so they are made once per column and per row
+	// instead of once per dot.
+	struct GridLine
+	{
+		f32 m_Screen = 0.0f;
+		bool m_IsMajor = false;
+	};
+
+	struct GridDotStyle
+	{
+		u32 m_MinorColor = 0;
+		u32 m_MajorColor = 0;
+		f32 m_MinorHalfSize = 0.9f;
+		f32 m_MajorHalfSize = 1.3f;
+	};
+
+	bool IsGridMajor(f32 position, f32 spacing, i32 majorStep)
+	{
+		return static_cast<i32>(std::lround(position / spacing)) % majorStep == 0;
+	}
+
+	// One row of dots. AddRectFilled, not PrimRect: the dots lie on pixel centres with a half size of 0.9 / 1.3 px, so Dear ImGui draws them
+	// anti-aliased (a fringe around the rectangle: 8 vertices and 18 indices a dot), and that look is kept. Writing those triangles is
+	// most of the cost of the grid (about 13 ns a dot, measured: copying a recorded dot's triangles instead was slower).
+	void WriteGridRow(
+		ImDrawList& drawList,
+		const GridLine& row,
+		const GridLine* columns,
+		u32 columnCount,
+		const GridDotStyle& style
+	)
+	{
+		for (u32 column = 0; column < columnCount; ++column)
+		{
+			const bool isMajor = row.m_IsMajor && columns[column].m_IsMajor;
+			const f32 halfSize = isMajor ? style.m_MajorHalfSize : style.m_MinorHalfSize;
+			const f32 x = columns[column].m_Screen;
+			drawList.AddRectFilled
+			(
+				ImVec2(x - halfSize, row.m_Screen - halfSize),
+				ImVec2(x + halfSize, row.m_Screen + halfSize),
+				isMajor ? style.m_MajorColor : style.m_MinorColor
+			);
+		}
+	}
+
 	void DrawGrid(const Painter& painter)
 	{
 		PROFILE_ZONE("ui.grid");
@@ -452,33 +499,38 @@ namespace
 		// Counted loops: far from the origin a step can be too small to change an f32 position.
 		const u32 columnCount = GridDotCount(startX, visible.max.x, spacing);
 		const u32 rowCount = GridDotCount(startY, visible.max.y, spacing);
-		const u32 dotColor = ThemeColor(ColorRole::CANVAS_DOT);
-		const u32 majorDotColor = ThemeColor(ColorRole::CANVAS_DOT_MAJOR);
-		const f32 minorDotHalfSize = 0.9f;
-		const f32 majorDotHalfSize = 1.3f;
+		GridDotStyle style;
+		style.m_MinorColor = ThemeColor(ColorRole::CANVAS_DOT);
+		style.m_MajorColor = ThemeColor(ColorRole::CANVAS_DOT_MAJOR);
+
+		if ((style.m_MinorColor & IM_COL32_A_MASK) == 0 &&
+			(style.m_MajorColor & IM_COL32_A_MASK) == 0)
+		{
+			return;
+		}
+
+		GridLine columns[MAX_GRID_DOTS_PER_AXIS];
+		GridLine rows[MAX_GRID_DOTS_PER_AXIS];
+		const i32 majorStep = static_cast<i32>(majorEvery);
+
+		for (u32 column = 0; column < columnCount; ++column)
+		{
+			const f32 x = startX + static_cast<f32>(column) * spacing;
+			columns[column].m_Screen =
+				std::floor(painter.ToScreen({ .x = x, .y = startY }).x) + 0.5f;
+			columns[column].m_IsMajor = IsGridMajor(x, spacing, majorStep);
+		}
 
 		for (u32 row = 0; row < rowCount; ++row)
 		{
 			const f32 y = startY + static_cast<f32>(row) * spacing;
-			const i32 gridY = static_cast<i32>(std::lround(y / spacing));
+			rows[row].m_Screen = std::floor(painter.ToScreen({ .x = startX, .y = y }).y) + 0.5f;
+			rows[row].m_IsMajor = IsGridMajor(y, spacing, majorStep);
+		}
 
-			for (u32 column = 0; column < columnCount; ++column)
-			{
-				const f32 x = startX + static_cast<f32>(column) * spacing;
-				const i32 gridX = static_cast<i32>(std::lround(x / spacing));
-				const bool isMajor = gridX % static_cast<i32>(majorEvery) == 0 &&
-					gridY % static_cast<i32>(majorEvery) == 0;
-				ImVec2 screen = painter.ToScreen({ .x = x, .y = y });
-				screen.x = std::floor(screen.x) + 0.5f;
-				screen.y = std::floor(screen.y) + 0.5f;
-				const f32 halfSize = isMajor ? majorDotHalfSize : minorDotHalfSize;
-				painter.m_DrawList->AddRectFilled
-				(
-					ImVec2(screen.x - halfSize, screen.y - halfSize),
-					ImVec2(screen.x + halfSize, screen.y + halfSize),
-					isMajor ? majorDotColor : dotColor
-				);
-			}
+		for (u32 row = 0; row < rowCount; ++row)
+		{
+			WriteGridRow(*painter.m_DrawList, rows[row], columns, columnCount, style);
 		}
 	}
 

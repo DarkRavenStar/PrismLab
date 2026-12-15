@@ -1,0 +1,370 @@
+// Source/UI/MSDFAtlasCache.cpp
+// See MSDFAtlasCache.h.
+#include "UI/MSDFAtlasCache.h"
+
+#include <bit>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <filesystem>
+#include <system_error>
+#include <type_traits>
+#include <utility>
+
+#include "Core/Hash.h"
+#include "Platform/FileRead.h"
+#include "Platform/FileWrite.h"
+
+namespace
+{
+	using ui::ATLAS_CACHE_FOOTER_BYTES;
+	using ui::ATLAS_CACHE_HEADER_BYTES;
+	using ui::GlyphRecord;
+	using ui::KerningPair;
+	using ui::MSDFAtlas;
+
+	// glyph rectangles are 16-bit (GlyphRecord), so an atlas side never exceeds this
+	constexpr u32 MAXIMUM_ATLAS_SIDE = 0xffffu;
+	constexpr u32 BYTES_PER_TEXEL = 4;
+
+	// The file's first bytes. Every field is 4 or 8 bytes wide and in order, so the struct has no padding and is the file's layout.
+	struct CacheHeader
+	{
+		u32 m_Magic = ui::ATLAS_CACHE_MAGIC;
+		u32 m_FormatVersion = ui::ATLAS_CACHE_FORMAT_VERSION;
+		u64 m_Key = 0;
+		u32 m_Width = 0;
+		u32 m_Height = 0;
+		f32 m_PixelsPerEm = 0.0f;
+		f32 m_FieldRangePixels = 0.0f;
+		f32 m_AscentEm = 0.0f;
+		f32 m_DescentEm = 0.0f;
+		f32 m_LineGapEm = 0.0f;
+		u32 m_GlyphCount = 0;
+		u32 m_KerningCount = 0;
+		u32 m_Reserved = 0; // zero; keeps the size a multiple of 8
+	};
+
+	static_assert(sizeof(CacheHeader) == ATLAS_CACHE_HEADER_BYTES);
+	static_assert(std::is_trivially_copyable_v<GlyphRecord> && sizeof(GlyphRecord) == 32);
+	static_assert(std::is_trivially_copyable_v<KerningPair> && sizeof(KerningPair) == 12);
+
+	template <typename T>
+	void Append(std::vector<u8>& file, const T* items, size_t count)
+	{
+		const size_t bytes = count * sizeof(T);
+
+		if (bytes != 0)
+		{
+			const size_t offset = file.size();
+			file.resize(offset + bytes);
+			std::memcpy(file.data() + offset, items, bytes);
+		}
+	}
+
+	bool AreMetricsFinite(const CacheHeader& header)
+	{
+		return std::isfinite(header.m_PixelsPerEm) && header.m_PixelsPerEm > 0.0f &&
+			std::isfinite(header.m_FieldRangePixels) && std::isfinite(header.m_AscentEm) &&
+			std::isfinite(header.m_DescentEm) && std::isfinite(header.m_LineGapEm);
+	}
+
+	// Glyph cells inside the atlas, code points strictly increasing (BuildGlyphLookup and the binary search need that), finite metrics.
+	bool AreGlyphsConsistent(const std::vector<GlyphRecord>& glyphs, u32 width, u32 height)
+	{
+		for (size_t i = 0; i < glyphs.size(); ++i)
+		{
+			const GlyphRecord& glyph = glyphs[i];
+
+			if ((i > 0 && glyph.m_Codepoint <= glyphs[i - 1].m_Codepoint) ||
+				static_cast<u32>(glyph.m_AtlasX) + glyph.m_AtlasWidth > width ||
+				static_cast<u32>(glyph.m_AtlasY) + glyph.m_AtlasHeight > height ||
+				!std::isfinite(glyph.m_AdvanceEm) || !std::isfinite(glyph.m_LeftEm) ||
+				!std::isfinite(glyph.m_BottomEm) || !std::isfinite(glyph.m_RightEm) ||
+				!std::isfinite(glyph.m_TopEm))
+			{
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	// Pairs sorted by (left, right), strictly: the same order BuildMSDFAtlas gives.
+	bool IsKerningConsistent(const std::vector<KerningPair>& kerning)
+	{
+		for (size_t i = 0; i < kerning.size(); ++i)
+		{
+			if (!std::isfinite(kerning[i].m_AdvanceEm))
+			{
+				return false;
+			}
+
+			if (i > 0)
+			{
+				const KerningPair& before = kerning[i - 1];
+				const KerningPair& pair = kerning[i];
+
+				if (pair.m_LeftCodepoint < before.m_LeftCodepoint ||
+					(pair.m_LeftCodepoint == before.m_LeftCodepoint &&
+					 pair.m_RightCodepoint <= before.m_RightCodepoint))
+				{
+					return false;
+				}
+			}
+		}
+
+		return true;
+	}
+} // namespace
+
+namespace ui
+{
+	u64 MakeMSDFAtlasCacheKey(const void* fontData, size_t fontSize, const FontSettings& settings)
+	{
+		// the font's bytes, then the values that decide the atlas as 32-bit words, chained through the seed
+		const u64 fontHash = core::HashBytes64(fontData, fontSize);
+		const u32 words[] =
+		{
+			ATLAS_GENERATOR_REVISION,
+			static_cast<u32>(fontSize),
+			static_cast<u32>(settings.m_OutlineBackend),
+			std::bit_cast<u32>(settings.m_PixelsPerEm),
+			std::bit_cast<u32>(settings.m_FieldRangePixels),
+			std::bit_cast<u32>(settings.m_CornerAngleDegrees),
+			settings.m_FirstCodepoint,
+			settings.m_LastCodepoint,
+			settings.m_ExtraFirstCodepoint,
+			settings.m_ExtraLastCodepoint,
+			settings.m_MaxAtlasSize,
+		};
+
+		return core::HashBytes64(words, sizeof words, fontHash);
+	}
+
+	std::string MakeMSDFAtlasCachePath(const char* directory, u32 slot)
+	{
+		if (directory == nullptr || directory[0] == '\0')
+		{
+			return {};
+		}
+
+		std::string path = directory;
+
+		// Only Windows treats a backslash as a separator; on POSIX it is a valid file-name character.
+#ifdef _WIN32
+		const bool isSeparator = path.back() == '/' || path.back() == '\\';
+#else
+		const bool isSeparator = path.back() == '/';
+#endif
+
+		if (!isSeparator)
+		{
+			path += '/';
+		}
+
+		char name[48];
+		std::snprintf(name, sizeof name, "msdf_atlas_%u.bin", slot);
+
+		return path + name;
+	}
+
+	std::vector<u8> EncodeMSDFAtlasCache(const MSDFAtlas& atlas, u64 key)
+	{
+		CacheHeader header;
+		header.m_Key = key;
+		header.m_Width = atlas.m_Width;
+		header.m_Height = atlas.m_Height;
+		header.m_PixelsPerEm = atlas.m_PixelsPerEm;
+		header.m_FieldRangePixels = atlas.m_FieldRangePixels;
+		header.m_AscentEm = atlas.m_AscentEm;
+		header.m_DescentEm = atlas.m_DescentEm;
+		header.m_LineGapEm = atlas.m_LineGapEm;
+		header.m_GlyphCount = static_cast<u32>(atlas.m_Glyphs.size());
+		header.m_KerningCount = static_cast<u32>(atlas.m_Kerning.size());
+
+		std::vector<u8> file;
+		file.reserve
+		(
+			sizeof header + atlas.m_Pixels.size() + atlas.m_Glyphs.size() * sizeof(GlyphRecord) +
+			atlas.m_Kerning.size() * sizeof(KerningPair) + ATLAS_CACHE_FOOTER_BYTES
+		);
+
+		Append(file, &header, 1);
+		Append(file, atlas.m_Pixels.data(), atlas.m_Pixels.size());
+		Append(file, atlas.m_Glyphs.data(), atlas.m_Glyphs.size());
+		Append(file, atlas.m_Kerning.data(), atlas.m_Kerning.size());
+		const u64 hash = core::HashBytes64(file.data(), file.size());
+		Append(file, &hash, 1);
+
+		return file;
+	}
+
+	bool DecodeMSDFAtlasCache(std::span<const u8> file, u64 key, MSDFAtlas& atlas)
+	{
+		if (file.size() < ATLAS_CACHE_HEADER_BYTES + ATLAS_CACHE_FOOTER_BYTES)
+		{
+			return false;
+		}
+
+		const size_t bodySize = file.size() - ATLAS_CACHE_FOOTER_BYTES;
+		u64 stored = 0;
+		std::memcpy(&stored, file.data() + bodySize, sizeof stored);
+
+		if (stored != core::HashBytes64(file.data(), bodySize))
+		{
+			return false;
+		}
+
+		CacheHeader header;
+		std::memcpy(&header, file.data(), sizeof header);
+
+		if (header.m_Magic != ATLAS_CACHE_MAGIC ||
+			header.m_FormatVersion != ATLAS_CACHE_FORMAT_VERSION || header.m_Key != key ||
+			header.m_Reserved != 0 || header.m_Width == 0 || header.m_Height == 0 ||
+			header.m_Width > MAXIMUM_ATLAS_SIDE || header.m_Height > MAXIMUM_ATLAS_SIDE ||
+			!AreMetricsFinite(header))
+		{
+			return false;
+		}
+
+		// 64-bit sums: the counts come from the file (at most 2^32 x 32 bytes + 2^32 x 12 bytes, no overflow)
+		const u64 pixelBytes = static_cast<u64>(header.m_Width) * header.m_Height * BYTES_PER_TEXEL;
+		const u64 glyphBytes = static_cast<u64>(header.m_GlyphCount) * sizeof(GlyphRecord);
+		const u64 kerningBytes = static_cast<u64>(header.m_KerningCount) * sizeof(KerningPair);
+
+		if (ATLAS_CACHE_HEADER_BYTES + pixelBytes + glyphBytes + kerningBytes != bodySize)
+		{
+			return false;
+		}
+
+		MSDFAtlas loaded;
+		loaded.m_Width = header.m_Width;
+		loaded.m_Height = header.m_Height;
+		loaded.m_PixelsPerEm = header.m_PixelsPerEm;
+		loaded.m_FieldRangePixels = header.m_FieldRangePixels;
+		loaded.m_AscentEm = header.m_AscentEm;
+		loaded.m_DescentEm = header.m_DescentEm;
+		loaded.m_LineGapEm = header.m_LineGapEm;
+		const u8* cursor = file.data() + ATLAS_CACHE_HEADER_BYTES;
+		loaded.m_Glyphs.resize(header.m_GlyphCount);
+		loaded.m_Kerning.resize(header.m_KerningCount);
+		cursor += pixelBytes; // the pixels are copied last, once the tables are known to be good
+
+		// an empty table's data() may be null; memcpy(nullptr, ..., 0) is undefined
+		if (glyphBytes > 0)
+		{
+			std::memcpy(loaded.m_Glyphs.data(), cursor, glyphBytes);
+		}
+
+		cursor += glyphBytes;
+
+		if (kerningBytes > 0)
+		{
+			std::memcpy(loaded.m_Kerning.data(), cursor, kerningBytes);
+		}
+
+		if (!AreGlyphsConsistent(loaded.m_Glyphs, loaded.m_Width, loaded.m_Height) ||
+			!IsKerningConsistent(loaded.m_Kerning))
+		{
+			return false;
+		}
+
+		loaded.m_Pixels.assign
+		(
+			file.data() + ATLAS_CACHE_HEADER_BYTES,
+			file.data() + ATLAS_CACHE_HEADER_BYTES + pixelBytes
+		);
+
+		BuildGlyphLookup(loaded);
+		atlas = std::move(loaded);
+
+		return true;
+	}
+
+	bool LoadMSDFAtlasCache(const std::string& path, u64 key, MSDFAtlas& atlas)
+	{
+		if (path.empty())
+		{
+			return false;
+		}
+
+		// refuse an unreadable or oversized file before allocating anything for it
+		std::error_code sizeError;
+		const std::uintmax_t fileBytes = std::filesystem::file_size(path, sizeError);
+
+		if (sizeError || fileBytes > MAX_MSDF_ATLAS_CACHE_BYTES)
+		{
+			return false;
+		}
+
+		std::vector<u8> file;
+
+		return platform::TryReadWholeFile(path.c_str(), file) &&
+			file.size() <= MAX_MSDF_ATLAS_CACHE_BYTES && DecodeMSDFAtlasCache(file, key, atlas);
+	}
+
+	bool SaveMSDFAtlasCache(const std::string& path, u64 key, const MSDFAtlas& atlas)
+	{
+		if (path.empty() || atlas.m_Pixels.empty())
+		{
+			return false;
+		}
+
+		const std::vector<u8> file = EncodeMSDFAtlasCache(atlas, key);
+
+		return platform::WriteFileAtomically
+			   (
+				   path.c_str(),
+				   file,
+				   platform::FailedReplaceOp::REMOVE_TEMPORARY
+			   ) == platform::PlatformStatus::OK;
+	}
+
+	bool BuildMSDFAtlasCached(
+		const void* fontData,
+		size_t fontSize,
+		const FontSettings& settings,
+		jobs::JobSystem* jobs,
+		MSDFAtlas& atlas,
+		core::Allocator allocator,
+		const char* cacheDirectory,
+		u32 slot,
+		bool* isFromCache
+	)
+	{
+		if (isFromCache != nullptr)
+		{
+			*isFromCache = false;
+		}
+
+		const std::string path = MakeMSDFAtlasCachePath(cacheDirectory, slot);
+
+		if (path.empty() || fontData == nullptr || fontSize == 0)
+		{
+			return BuildMSDFAtlas(fontData, fontSize, settings, jobs, atlas, allocator);
+		}
+
+		const u64 key = MakeMSDFAtlasCacheKey(fontData, fontSize, settings);
+
+		if (LoadMSDFAtlasCache(path, key, atlas))
+		{
+			if (isFromCache != nullptr)
+			{
+				*isFromCache = true;
+			}
+
+			return true;
+		}
+
+		if (!BuildMSDFAtlas(fontData, fontSize, settings, jobs, atlas, allocator))
+		{
+			return false;
+		}
+
+		// a failed save only means the next start bakes again
+		MARK_UNUSED(SaveMSDFAtlasCache(path, key, atlas));
+
+		return true;
+	}
+} // namespace ui

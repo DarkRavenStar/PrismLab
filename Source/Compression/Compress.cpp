@@ -470,6 +470,20 @@ namespace compress
 		return Status::OK;
 	}
 
+	// True when [frame, frame + frameSize) lies in [storage, storage + capacity): `out` growing would free the frame.
+	static bool IsFrameInside(const void* frame, u64 frameSize, const u8* storage, u64 capacity)
+	{
+		if (storage == nullptr || frame == nullptr || frameSize == 0)
+		{
+			return false;
+		}
+
+		const std::uintptr_t begin = reinterpret_cast<std::uintptr_t>(frame);
+		const std::uintptr_t storageBegin = reinterpret_cast<std::uintptr_t>(storage);
+
+		return begin < storageBegin + capacity && begin + frameSize > storageBegin;
+	}
+
 	Status Decompress(
 		const void* frame,
 		u64 frameSize,
@@ -477,6 +491,17 @@ namespace compress
 		std::vector<u8>& out
 	)
 	{
+		// The caller may decompress a frame in place of the buffer that holds it (Decompress(p.data(), p.size(), o, p)):
+		// keep a private copy, since out.resize() can free the frame before DecodeBlocks has read it.
+		std::vector<u8> frameCopy;
+
+		if (IsFrameInside(frame, frameSize, out.data(), out.capacity()))
+		{
+			const u8* bytes = static_cast<const u8*>(frame);
+			frameCopy.assign(bytes, bytes + frameSize);
+			frame = frameCopy.data();
+		}
+
 		out.clear();
 		FrameLayout layout;
 
@@ -510,6 +535,15 @@ namespace compress
 		core::Array<u8>& out
 	)
 	{
+		std::vector<u8> frameCopy; // see the std::vector overload: the frame may live inside `out`
+
+		if (IsFrameInside(frame, frameSize, out.m_Items, out.m_Capacity))
+		{
+			const u8* bytes = static_cast<const u8*>(frame);
+			frameCopy.assign(bytes, bytes + frameSize);
+			frame = frameCopy.data();
+		}
+
 		core::Clear(out);
 		FrameLayout layout;
 

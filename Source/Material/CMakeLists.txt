@@ -5,7 +5,7 @@ add_library(prismlab_material STATIC NodeCatalog.cpp CompileSystem.cpp IR.cpp Co
     MaterialXDocument.cpp MaterialXMapping.cpp MaterialXExport.cpp MaterialXImport.cpp MaterialXBatch.cpp)
 add_library(prismlab::material ALIAS prismlab_material)
 target_include_directories(prismlab_material PUBLIC ..)
-target_link_libraries(prismlab_material PUBLIC engine::graph engine::reflect engine::core engine::jobs engine::profile engine::compress engine::platform)
+target_link_libraries(prismlab_material PUBLIC engine::graph engine::reflect engine::core engine::jobs engine::profile PRIVATE engine::compress engine::platform)
 engine_target_warnings(prismlab_material)
 
 # glslang 15.4.0: HLSL and SPIR-V only, with no tools, tests, optimizer or install rules.

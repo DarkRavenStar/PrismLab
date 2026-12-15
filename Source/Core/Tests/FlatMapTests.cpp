@@ -72,3 +72,26 @@ TEST_CASE("FlatMapMovedFromMapsCanBeReused")
 	moved.FindOrInsert(9u) = 44;
 	CHECK(*moved.Find(9u) == 44);
 }
+
+TEST_CASE("FlatMapFindOrInsertSurvivesKeyAliasingItsOwnStorage")
+{
+	// The key argument lives inside the map's slots, which a growth step frees.
+	core::FlatMap<u32, u32> map;
+	constexpr u32 ALIAS_BASE = 5000;
+
+	for (u32 key = 1; key <= 300; ++key)
+	{
+		map.FindOrInsert(key) = ALIAS_BASE + key;
+		bool inserted = false;
+		map.FindOrInsert(*map.Find(key), inserted) = key;
+		CHECK(inserted);
+	}
+
+	CHECK(map.Size() == 600);
+
+	for (u32 key = 1; key <= 300; ++key)
+	{
+		REQUIRE(map.Find(ALIAS_BASE + key) != nullptr);
+		CHECK(*map.Find(ALIAS_BASE + key) == key);
+	}
+}

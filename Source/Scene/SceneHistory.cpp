@@ -179,6 +179,24 @@ namespace
 
 		return undo::UndoError::APPLY_FAILED;
 	}
+
+	// True when both sides of the change have the size ApplySceneChange needs for its op (a loaded file may hold anything).
+	bool IsScenePayloadValid(const undo::UndoHistory& history, const undo::UndoChange& change)
+	{
+		std::size_t expectedSize = 0;
+
+		switch (static_cast<SceneChangeOp>(change.m_Op))
+		{
+		case SceneChangeOp::RENAME: return true; // any bytes are a name
+		case SceneChangeOp::REPARENT: expectedSize = sizeof(NodeHandle); break;
+		case SceneChangeOp::SET_LOCAL: expectedSize = sizeof(LocalTransformComponent); break;
+		case SceneChangeOp::SET_VISIBLE: expectedSize = 1; break;
+		case SceneChangeOp::COUNT: return false;
+		}
+
+		return undo::OldBytes(history, change).size() == expectedSize &&
+			undo::NewBytes(history, change).size() == expectedSize;
+	}
 } // namespace
 
 namespace scene
@@ -189,6 +207,7 @@ namespace scene
 		.m_OpNames = SCENE_OP_NAMES,
 		.m_OpCount = static_cast<u32>(SceneChangeOp::COUNT),
 		.m_Apply = &ApplySceneChange,
+		.m_Validate = &IsScenePayloadValid,
 	};
 
 	void BeginHistoryGroup(SceneHistory& history)

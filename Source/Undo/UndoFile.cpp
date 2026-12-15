@@ -235,6 +235,8 @@ namespace
 				static_cast<u64>(change.m_NewBegin) + change.m_NewSize > byteCount ||
 				change.m_Encoding > PayloadEncoding::VECTOR || !IsVectorPayloadValid(change) ||
 				!IsFieldPayloadValid(change) ||
+				(change.m_Domain->m_Validate != nullptr &&
+				 !change.m_Domain->m_Validate(history, change)) ||
 				(change.m_Domain->m_OpCount > 0 && change.m_Op >= change.m_Domain->m_OpCount))
 			{
 				return false;

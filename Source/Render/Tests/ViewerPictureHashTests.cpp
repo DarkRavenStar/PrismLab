@@ -313,7 +313,12 @@ TEST_CASE("GraphMaterialChangesChangeThePictureHash")
 	(
 		[](HashedViewer& hashed, ViewerCamera&)
 		{
-			SetMaterialCompileParameter(hashed.m_Viewer.m_GraphCompile, 0, { 0.0f, 0.5f, 0.25f, 1.0f });
+			SetMaterialCompileParameter
+			(
+				hashed.m_Viewer.m_GraphCompile,
+				0,
+				{ 0.0f, 0.5f, 0.25f, 1.0f }
+			);
 		}
 	));
 

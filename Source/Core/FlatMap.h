@@ -154,31 +154,14 @@ namespace core
 		{
 			if ((m_Count + 1) * LOAD_DENOMINATOR >= m_Slots.size() * LOAD_NUMERATOR)
 			{
+				// `key` may refer into this map's own storage, which Reserve frees.
+				const Key keyCopy = key;
 				Reserve(m_Count + 1);
+
+				return FindOrInsertNoGrow(keyCopy, isNew);
 			}
 
-			const u64 mask = m_Slots.size() - 1;
-			u64 index = Hash{}(key)&mask;
-
-			while (m_Slots[index].m_IsUsed)
-			{
-				if (m_Slots[index].m_Key == key)
-				{
-					isNew = false;
-
-					return m_Slots[index].m_Value;
-				}
-
-				index = (index + 1) & mask;
-			}
-
-			Slot& slot = m_Slots[index];
-			slot.m_IsUsed = true;
-			slot.m_Key = key;
-			++m_Count;
-			isNew = true;
-
-			return slot.m_Value;
+			return FindOrInsertNoGrow(key, isNew);
 		}
 
 		// Calls visit(key, value) for every entry.
@@ -206,6 +189,32 @@ namespace core
 		}
 
 	private:
+		Value& FindOrInsertNoGrow(const Key& key, bool& isNew)
+		{
+			const u64 mask = m_Slots.size() - 1;
+			u64 index = Hash{}(key)&mask;
+
+			while (m_Slots[index].m_IsUsed)
+			{
+				if (m_Slots[index].m_Key == key)
+				{
+					isNew = false;
+
+					return m_Slots[index].m_Value;
+				}
+
+				index = (index + 1) & mask;
+			}
+
+			Slot& slot = m_Slots[index];
+			slot.m_IsUsed = true;
+			slot.m_Key = key;
+			++m_Count;
+			isNew = true;
+
+			return slot.m_Value;
+		}
+
 		struct Slot
 		{
 			Key m_Key{};

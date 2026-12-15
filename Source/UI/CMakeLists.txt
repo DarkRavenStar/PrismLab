@@ -31,13 +31,13 @@ target_include_directories(engine_freetype SYSTEM PUBLIC "${ENGINE_FREETYPE_DIR}
 target_compile_definitions(engine_freetype PRIVATE FT2_BUILD_LIBRARY)
 set_target_properties(engine_freetype PROPERTIES POSITION_INDEPENDENT_CODE ON)  # linked into the Android .so
 
-add_library(engine_ui_text STATIC GlyphPacking.cpp MSDFAtlas.cpp FreeTypeFont.cpp MSDFText.cpp)
+add_library(engine_ui_text STATIC GlyphPacking.cpp MSDFAtlas.cpp MSDFAtlasCache.cpp FreeTypeFont.cpp MSDFText.cpp)
 add_library(engine::ui_text ALIAS engine_ui_text)
 target_include_directories(engine_ui_text PUBLIC ..)
 # stb_truetype (public domain / MIT, ThirdParty/stb_truetype): outlines and metrics only.
 target_include_directories(engine_ui_text SYSTEM PRIVATE "${ENGINE_THIRDPARTY_DIR}/stb_truetype")
 target_compile_features(engine_ui_text PUBLIC cxx_std_20)
-target_link_libraries(engine_ui_text PUBLIC engine::core engine::reflect PRIVATE engine::jobs engine_msdfgen engine_freetype)
+target_link_libraries(engine_ui_text PUBLIC engine::core engine::reflect PRIVATE engine::jobs engine::platform engine_msdfgen engine_freetype)
 engine_target_warnings(engine_ui_text)
 # FontSettings and TextStyle are reflected (inspector, JSON).
 metagen_target(engine_ui_text HEADERS MSDFText.h INCLUDE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/..")

@@ -280,8 +280,9 @@ namespace
 		return UndoError::NONE;
 	}
 
-	// Reverts the changes, newest first. They are checked first, so a failure here is a domain bug: it is asserted and
-	// the walk stops (no rollback: a rollback could fail the same way).
+	// Reverts the changes, newest first. They are checked first, but a domain's own m_Apply may still refuse one (a
+	// well sized payload that names an invalid target). The walk then stops and the changes already reverted are applied
+	// again, so a failed step leaves the state as it found it. The rollback is best effort and returns no error of its own.
 	UndoError RevertChanges(
 		const UndoHistory& history,
 		std::span<const DomainBinding> bindings,
@@ -293,10 +294,13 @@ namespace
 			const UndoError error =
 				ApplyChange(history, bindings, changes[i - 1], ApplyDirection::REVERT);
 
-			CORE_ASSERT(error == UndoError::NONE);
-
 			if (error != UndoError::NONE)
 			{
+				for (std::size_t done = i; done < changes.size(); ++done)
+				{
+					ApplyChange(history, bindings, changes[done], ApplyDirection::APPLY);
+				}
+
 				return error;
 			}
 		}
@@ -304,21 +308,25 @@ namespace
 		return UndoError::NONE;
 	}
 
-	// Applies the changes, oldest first (same failure rule as RevertChanges).
+	// Applies the changes, oldest first (same failure rule as RevertChanges: the ones already applied are reverted again).
 	UndoError ApplyChanges(
 		const UndoHistory& history,
 		std::span<const DomainBinding> bindings,
 		std::span<const UndoChange> changes
 	)
 	{
-		for (const UndoChange& change : changes)
+		for (std::size_t i = 0; i < changes.size(); ++i)
 		{
-			const UndoError error = ApplyChange(history, bindings, change, ApplyDirection::APPLY);
-
-			CORE_ASSERT(error == UndoError::NONE);
+			const UndoError error =
+				ApplyChange(history, bindings, changes[i], ApplyDirection::APPLY);
 
 			if (error != UndoError::NONE)
 			{
+				for (std::size_t done = i; done > 0; --done)
+				{
+					ApplyChange(history, bindings, changes[done - 1], ApplyDirection::REVERT);
+				}
+
 				return error;
 			}
 		}

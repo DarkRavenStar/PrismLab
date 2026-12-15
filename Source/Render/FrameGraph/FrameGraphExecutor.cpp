@@ -560,6 +560,12 @@ namespace render
 		if (group.m_Type == FrameGraphPassType::COPY)
 		{
 			// The copies are recorded by EndFrame (QueueFrameGraphReadbacks queues them all); the callback runs here.
+			// KNOWN LIMIT: a readback therefore captures the texture as it is at the END of the frame, not as it was
+			// at this copy pass. Two readbacks of one texture that is rewritten between them (clear red, read back,
+			// clear blue, read back) both see the final contents. A faithful readback needs a staging copy recorded
+			// here, in pass order, and Device has no mid-frame copy-to-staging-buffer call: QueueTextureReadback only
+			// queues work for EndFrame, on both backends. Adding one is a Device / backend API change (a recorded
+			// texture-to-buffer copy with its own barriers and buffer lifetime), not done in this function.
 			result.m_ReadbackTexture = FindGPUTexture(graph, gpuPool, group.m_ReadbackSource);
 			result.m_ReadbackTextures.push_back(result.m_ReadbackTexture);
 		}

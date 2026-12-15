@@ -55,13 +55,16 @@ namespace editor
 	// Builds the atlases (in parallel on `jobs`, nullptr = on this thread), packs them into one sheet, makes the texture and the
 	// render state. A font whose atlas fails stays on bitmap glyphs. False (nothing is left allocated) when the renderer is not
 	// "gpu", the shader is missing, no font could be built or the sheet, texture or state fails.
+	// Each baked atlas is kept in `cacheDirectory` (ui::BuildMSDFAtlasCached), so the next start loads instead of baking:
+	// nullptr = the per-user preference folder (SDL_GetPrefPath), "" = no cache files.
 	bool InitMSDFTextHost
 	(
 		MSDFTextHost& host,
 		SDL_Renderer* renderer,
 		const MSDFFontBytes (&fonts)[MSDF_FONT_COUNT],
 		const ui::TextStyle& style,
-		jobs::JobSystem* jobs
+		jobs::JobSystem* jobs,
+		const char* cacheDirectory = nullptr
 	);
 
 	void ShutdownMSDFTextHost(MSDFTextHost& host);

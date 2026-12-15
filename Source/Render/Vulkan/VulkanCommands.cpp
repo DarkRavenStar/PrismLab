@@ -128,9 +128,14 @@ namespace
 	{
 		const u32 textureSlot = static_cast<u32>(&texture - vk.m_Textures.data());
 
-		for (const RecordedLayoutChange& change : vk.m_RecordedLayoutChanges)
+		// Only the first change of a texture is kept (it holds the layout to restore). The texture names that entry, so
+		// the lookup is O(1); a stale index (the list was cleared since) does not name an entry of this slot and image.
+		if (texture.m_FirstLayoutChange < vk.m_RecordedLayoutChanges.size())
 		{
-			if (change.m_TextureSlot == textureSlot && change.m_Image == texture.m_Image)
+			const RecordedLayoutChange& first =
+				vk.m_RecordedLayoutChanges[texture.m_FirstLayoutChange];
+
+			if (first.m_TextureSlot == textureSlot && first.m_Image == texture.m_Image)
 			{
 				texture.m_Layout = layout;
 
@@ -138,6 +143,7 @@ namespace
 			}
 		}
 
+		texture.m_FirstLayoutChange = static_cast<u32>(vk.m_RecordedLayoutChanges.size());
 		vk.m_RecordedLayoutChanges.push_back({
 			.m_TextureSlot = textureSlot,
 			.m_Image = texture.m_Image,

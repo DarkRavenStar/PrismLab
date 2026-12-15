@@ -25,6 +25,7 @@
 #include "Scene/Scene.h"
 #include "Scene/SceneHistory.h"
 #include "Scene/SceneJSON.h"
+#include "Undo/UndoFile.h"
 
 using namespace scene;
 
@@ -1015,6 +1016,126 @@ TEST_CASE("RefusedReparentRecordsNothing")
 	CHECK(undo::StepCount(history.m_Undo) == 1);
 }
 
+// A correctly sized REPARENT whose parent would make a cycle is refused by ApplySceneChange half way through a step. The
+// valid change applied before it is rolled back: Undo and Redo return APPLY_FAILED, assert nothing, and leave the scene
+// and the history position exactly as they were.
+TEST_CASE("FailedSceneStepIsRolledBackAndLeavesTheStateUnchanged")
+{
+	SceneTables scene;
+	SceneHistory history;
+	const NodeHandle a = CreateNode(scene, { .m_Name = "a" });
+	const NodeHandle b = CreateNode(scene, { .m_Parent = a, .m_Name = "b" });
+	const NodeHandle c = CreateNode(scene, { .m_Name = "c" });
+	LocalTransformComponent before;
+	LocalTransformComponent after;
+	after.m_Position[0] = 5.0f;
+	SetLocal(scene, c, after);
+
+	const auto bytesOf = [](const auto& value)
+	{
+		std::vector<u8> bytes(sizeof(value));
+		std::memcpy(bytes.data(), &value, sizeof(value));
+
+		return bytes;
+	};
+
+	const auto record =
+		[&](undo::ChangeDesc desc, const std::vector<u8>& oldBytes, const std::vector<u8>& newBytes)
+	{
+		desc.m_Domain = &SCENE_CHANGES;
+		undo::RecordChange(history.m_Undo, desc, oldBytes, newBytes);
+	};
+
+	// One step: a reparent of `a` under its own child `b` (cycle, on REVERT and on APPLY), then a valid SET_LOCAL.
+	// Reverting runs the SET_LOCAL first (newest first), so the failing reparent comes after an applied change.
+	undo::BeginStep(history.m_Undo, "Corrupt");
+	record
+	(
+		{ .m_Op = static_cast<u16>(SceneChangeOp::REPARENT),
+		  .m_TargetIndex = a.m_Index,
+		  .m_TargetGeneration = a.m_Generation },
+		bytesOf(b),
+		bytesOf(b)
+	);
+
+	record
+	(
+		{ .m_Op = static_cast<u16>(SceneChangeOp::SET_LOCAL),
+		  .m_TargetIndex = c.m_Index,
+		  .m_TargetGeneration = c.m_Generation },
+		bytesOf(before),
+		bytesOf(after)
+	);
+
+	undo::EndStep(history.m_Undo);
+	REQUIRE(undo::StepCount(history.m_Undo) == 2);
+
+	const undo::DomainBinding bindings[] =
+	{
+		{ .m_Domain = &SCENE_CHANGES,
+			.m_Context = &scene },
+	};
+
+	const auto localOfC = [&]
+	{
+		NodeRecord node;
+		REQUIRE(GetNodeRecord(scene, c, node));
+
+		return node.m_Local.m_Position[0];
+	};
+
+	// Undo: SET_LOCAL reverts (x -> 0), then the reparent fails; the x is put back.
+	CHECK(undo::Undo(history.m_Undo, bindings) == undo::UndoError::APPLY_FAILED);
+	CHECK(localOfC() == 5.0f);
+	CHECK(ParentOf(scene, a).m_Index == NodeHandle{}.m_Index);
+	CHECK(ParentOf(scene, b).m_Index == a.m_Index);
+
+	CHECK(history.m_Undo.m_Current == 1);
+
+	// Redo: a second step whose SET_LOCAL applies and whose reparent then fails (APPLY side); its REVERT side is valid.
+	const auto recordStep =
+		[&](SceneHistory& target, const char* label, NodeHandle oldParent, NodeHandle newParent)
+	{
+		undo::BeginStep(target.m_Undo, label);
+		undo::RecordChange
+		(
+			target.m_Undo,
+			{ .m_Domain = &SCENE_CHANGES,
+			  .m_Op = static_cast<u16>(SceneChangeOp::SET_LOCAL),
+			  .m_TargetIndex = c.m_Index,
+			  .m_TargetGeneration = c.m_Generation },
+			bytesOf(before),
+			bytesOf(after)
+		);
+
+		undo::RecordChange
+		(
+			target.m_Undo,
+			{ .m_Domain = &SCENE_CHANGES,
+			  .m_Op = static_cast<u16>(SceneChangeOp::REPARENT),
+			  .m_TargetIndex = a.m_Index,
+			  .m_TargetGeneration = a.m_Generation },
+			bytesOf(oldParent),
+			bytesOf(newParent)
+		);
+
+		undo::EndStep(target.m_Undo);
+	};
+
+	SceneHistory redoHistory;
+	recordStep(redoHistory, "CyclicRedo", NodeHandle{}, b);
+	const undo::DomainBinding redoBindings[] =
+	{ { .m_Domain = &SCENE_CHANGES,
+												   .m_Context = &scene } };
+
+	REQUIRE(undo::Undo(redoHistory.m_Undo, redoBindings) == undo::UndoError::NONE);
+	CHECK(localOfC() == 0.0f);
+	CHECK(undo::Redo(redoHistory.m_Undo, redoBindings) == undo::UndoError::APPLY_FAILED);
+	CHECK(localOfC() == 0.0f); // the SET_LOCAL that did apply was reverted again
+	CHECK(ParentOf(scene, a).m_Index == NodeHandle{}.m_Index);
+	CHECK(redoHistory.m_Undo.m_Current == 0);
+}
+
 // ------------------------------------------------------------------------------------------------ model links
 TEST_CASE("DecomposeAffineInvertsTheLocalMatrix")
 {
@@ -1192,4 +1313,45 @@ TEST_CASE("ExtractionAddsMovesAndRemovesInstanceRows")
 	CHECK((stats.m_Removed == 1 && render::LiveInstanceCount(instances) == 1));
 	render::DestroyMaterialTable(materials);
 	render::DestroyMeshTable(meshes);
+}
+
+// A history file with a valid checksum but a truncated reparent payload is refused when it is read, so no undo can reach
+// ApplySceneChange half way through a step.
+TEST_CASE("UndoFileWithATruncatedReparentPayloadIsRefusedOnLoad")
+{
+	SceneTables scene;
+	SceneHistory history;
+	const NodeHandle a = CreateNode(scene, { .m_Name = "a" });
+	const NodeHandle b = CreateNode(scene, { .m_Name = "b" });
+	REQUIRE(EditReparent(scene, history, b, a) == SceneResult::OK);
+
+	// One step with a good reparent, then a reparent whose bytes are shorter than a NodeHandle.
+	const u8 truncated[3] = { 1, 2, 3 };
+	undo::ChangeDesc desc;
+	desc.m_Domain = &SCENE_CHANGES;
+	desc.m_Op = static_cast<u16>(SceneChangeOp::REPARENT);
+	desc.m_TargetIndex = b.m_Index;
+	desc.m_TargetGeneration = b.m_Generation;
+	undo::BeginStep(history.m_Undo, "Corrupt");
+	undo::RecordChange(history.m_Undo, desc, truncated, std::span<const u8>(truncated, 2));
+	undo::EndStep(history.m_Undo);
+
+	const undo::ChangeDomain* const domains[] = { &SCENE_CHANGES };
+	const undo::UndoFileContext context = { .m_Domains = domains, .m_DocumentHash = 7 };
+	std::vector<u8> bytes;
+	REQUIRE(undo::WriteHistory(history.m_Undo, context, bytes) == undo::UndoFileStatus::OK);
+
+	undo::UndoHistory loaded = undo::CreateHistory();
+	CHECK(undo::ReadHistory(bytes, context, loaded) == undo::UndoFileStatus::MALFORMED);
+	CHECK(undo::StepCount(loaded) == 1); // untouched: only the root
+
+	// A well formed reparent still loads and undoes.
+	SceneTables cleanScene;
+	SceneHistory cleanHistory;
+	const NodeHandle p = CreateNode(cleanScene, { .m_Name = "p" });
+	const NodeHandle c = CreateNode(cleanScene, { .m_Name = "c" });
+	REQUIRE(EditReparent(cleanScene, cleanHistory, c, p) == SceneResult::OK);
+	REQUIRE(undo::WriteHistory(cleanHistory.m_Undo, context, bytes) == undo::UndoFileStatus::OK);
+	CHECK(undo::ReadHistory(bytes, context, loaded) == undo::UndoFileStatus::OK);
+	CHECK(undo::StepCount(loaded) == 2);
 }
