@@ -52,8 +52,6 @@ namespace render
 
 	void SetPreviewShape(MaterialPreview& preview, MeshShape shape);
 
-	void SetPreviewMaterial(MaterialPreview& preview, const MaterialRecord& material);
-
 	void SetPreviewYaw(MaterialPreview& preview, f32 yaw);
 
 	// Tilt, zoom and pan from the shape's resting view (CameraControls.h).

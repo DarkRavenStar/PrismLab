@@ -253,5 +253,18 @@ class ManifestOrientationTests(unittest.TestCase):
             android.lock_editor_orientation('<manifest><activity android:name="Other"/></manifest>')
 
 
+class EditorActivitySourceTests(unittest.TestCase):
+    SOURCE = (android.ROOT / "Platform" / "Android" / "EditorActivity.java").read_text(encoding="utf-8")
+
+    def test_activity_prefers_the_highest_refresh_rate_mode(self):
+        self.assertIn("preferredDisplayModeId", self.SOURCE)
+        self.assertIn("Build.VERSION_CODES.M", self.SOURCE)
+        self.assertIn("getRefreshRate()", self.SOURCE)
+
+    def test_activity_stays_sensor_landscape(self):
+        self.assertIn("SCREEN_ORIENTATION_SENSOR_LANDSCAPE", self.SOURCE)
+        self.assertIn("sensorLandscape", android.lock_editor_orientation(ManifestOrientationTests.MANIFEST))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -147,9 +147,6 @@ namespace material
 	// (with a job system at most its blocking threads; without one, one per calling thread).
 	u32 InProcessInstanceCount(const ShaderService& service);
 
-	// True when this build can compile in process (DXC API header found at configure time).
-	bool IsInProcessBuilt();
-
 	// Wall time of `dxc -?` (process start, library load, print help, exit) in milliseconds; negative when it cannot run.
 	// Splits a child-process compile into start-up cost and compile time (benchmark).
 	double MeasureDxcStartup(const std::string& dxcPath);

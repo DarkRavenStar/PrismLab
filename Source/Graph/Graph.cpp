@@ -109,12 +109,6 @@ namespace
 		table.m_NextToLink.resize(size, INVALID_SLOT_INDEX);
 	}
 
-	// Generation-checked liveness: a retired, freed or reused slot reads as invalid.
-	bool IsSocketValid(const Graph& graph, SocketHandle socket)
-	{
-		return core::IsHandleValid(graph.m_Sockets.m_Pool, socket);
-	}
-
 	// ---- Adjacency lists -----------------------------------------------------------------------------------------------
 
 	// Appends at the END of the node's list (a walk), so sockets stay in creation order: FindSocket and the slot numbers
@@ -156,13 +150,13 @@ namespace
 		graph.m_Links.m_NextFromLink[linkIndex] = INVALID_SLOT_INDEX;
 		graph.m_Links.m_NextToLink[linkIndex] = INVALID_SLOT_INDEX;
 
-		if (IsSocketValid(graph, from))
+		if (IsValid(graph, from))
 		{
 			graph.m_Links.m_NextFromLink[linkIndex] = graph.m_Sockets.m_FirstFromLink[from.m_Index];
 			graph.m_Sockets.m_FirstFromLink[from.m_Index] = linkIndex;
 		}
 
-		if (IsSocketValid(graph, to))
+		if (IsValid(graph, to))
 		{
 			graph.m_Links.m_NextToLink[linkIndex] = graph.m_Sockets.m_FirstToLink[to.m_Index];
 			graph.m_Sockets.m_FirstToLink[to.m_Index] = linkIndex;
@@ -176,7 +170,7 @@ namespace
 		const SocketHandle from = graph.m_Links.m_FromSocket[linkIndex];
 		const SocketHandle to = graph.m_Links.m_ToSocket[linkIndex];
 
-		if (IsSocketValid(graph, from))
+		if (IsValid(graph, from))
 		{
 			u32* next = &graph.m_Sockets.m_FirstFromLink[from.m_Index];
 
@@ -191,7 +185,7 @@ namespace
 			}
 		}
 
-		if (IsSocketValid(graph, to))
+		if (IsValid(graph, to))
 		{
 			u32* next = &graph.m_Sockets.m_FirstToLink[to.m_Index];
 
@@ -618,7 +612,7 @@ namespace
 		}
 		else
 		{
-			if (!IsSocketValid(graph, socket.m_Socket))
+			if (!IsValid(graph, socket.m_Socket))
 			{
 				return undo::UndoError::APPLY_FAILED;
 			}
@@ -820,7 +814,7 @@ namespace
 			{
 				const SocketHandle to = graph.m_Links.m_ToSocket[linkSlot];
 
-				if (!IsSocketValid(graph, to))
+				if (!IsValid(graph, to))
 				{
 					continue;
 				}
@@ -883,7 +877,7 @@ namespace
 			{
 				const SocketHandle to = graph.m_Links.m_ToSocket[l];
 
-				if (!IsSocketValid(graph, to))
+				if (!IsValid(graph, to))
 				{
 					continue;
 				}
@@ -928,7 +922,7 @@ namespace
 			const SocketHandle from = graph.m_Links.m_FromSocket[l];
 			const SocketHandle to = graph.m_Links.m_ToSocket[l];
 
-			if (IsSocketValid(graph, from) && IsSocketValid(graph, to))
+			if (IsValid(graph, from) && IsValid(graph, to))
 			{
 				++topologicalOrder.m_InDegree[graph.m_Sockets.m_Node[to.m_Index].m_Index];
 			}
@@ -1096,7 +1090,7 @@ namespace
 			{
 				const SocketHandle to = graph.m_Links.m_ToSocket[l];
 
-				if (IsSocketValid(graph, to))
+				if (IsValid(graph, to))
 				{
 					u32& targetLevel = level[graph.m_Sockets.m_Node[to.m_Index].m_Index];
 					targetLevel = std::max(targetLevel, level[slot] + 1);
@@ -1397,7 +1391,7 @@ namespace graph
 	// check only touches scratch stamps), so a rejected link leaves the graph and its versions untouched.
 	Error CanLink(Graph& graph, SocketHandle from, SocketHandle to)
 	{
-		if (!IsSocketValid(graph, from) || !IsSocketValid(graph, to))
+		if (!IsValid(graph, from) || !IsValid(graph, to))
 		{
 			return Error::STALE_HANDLE;
 		}
@@ -1869,7 +1863,7 @@ namespace graph
 			const SocketHandle from = graph.m_Links.m_FromSocket[l];
 			const SocketHandle to = graph.m_Links.m_ToSocket[l];
 
-			if (!IsSocketValid(graph, from) || !IsSocketValid(graph, to))
+			if (!IsValid(graph, from) || !IsValid(graph, to))
 			{
 				report(Error::DANGLING_LINK, link, NodeHandle{});
 			}

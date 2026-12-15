@@ -1042,11 +1042,6 @@ namespace material
 		return service.m_Library ? DxcInstanceCount(*service.m_Library) : 0;
 	}
 
-	bool IsInProcessBuilt()
-	{
-		return IsDxcLibraryBuilt();
-	}
-
 	double MeasureDxcStartup(const std::string& dxcPath)
 	{
 		if (dxcPath.empty())

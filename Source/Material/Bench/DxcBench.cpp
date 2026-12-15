@@ -21,6 +21,7 @@
 #include "Material/Compiler.h"
 #include "Material/HLSLBackend.h"
 #include "Material/NodeCatalog.h"
+#include "Material/DxcInProcess.h"
 #include "Material/ShaderService.h"
 #include "Reflect/Registry.h"
 
@@ -165,7 +166,7 @@ int main(int argc, char** argv)
 	);
 
 	std::printf("dxc: %s\n", dxc.c_str());
-	std::printf("in-process DXC built: %s\n\n", IsInProcessBuilt() ? "yes" : "no");
+	std::printf("in-process DXC built: %s\n\n", IsDxcLibraryBuilt() ? "yes" : "no");
 
 	// Process start-up alone: `dxc -?` loads dxcompiler.dll, prints the help and exits.
 	std::vector<double> startups;
@@ -200,7 +201,7 @@ int main(int argc, char** argv)
 
 	for (const bool isInProcess : { false, true })
 	{
-		if (isInProcess && !IsInProcessBuilt())
+		if (isInProcess && !IsDxcLibraryBuilt())
 		{
 			continue;
 		}

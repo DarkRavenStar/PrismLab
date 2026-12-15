@@ -300,9 +300,6 @@ namespace render
 	// Unbinds the graph texture slot: it reads white again.
 	void ViewerClearGraphTexture(ModelViewer& viewer, u32 slot);
 
-	// A value edit of the graph's parameter block: no recompile.
-	void ViewerSetGraphParameter(ModelViewer& viewer, u32 slot, const material::Vec4& value);
-
 	// true = draw with the graph material (once its pipeline is ready), false = the model's own materials.
 	void ViewerUseGraphMaterial(ModelViewer& viewer, bool isUsed);
 

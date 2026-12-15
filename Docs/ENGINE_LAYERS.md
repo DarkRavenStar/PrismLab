@@ -192,7 +192,7 @@ render::LoadShaderBlobs("<program folder>/shaders", render::UsesSpirvShaders(dev
 render::MaterialPreview preview;
 render::RenderContext renderContext{ .m_Jobs = &jobSystem };   // the application's job system
 render::CreateMaterialPreview(preview, device, blobs, 256, renderContext);
-render::SetPreviewMaterial(preview, { .m_BaseColor = { 0.8f, 0.3f, 0.2f }, .m_Metallic = 0.0f, .m_Roughness = 0.4f });
+render::SetMaterial(preview.m_Materials, preview.m_Material, { .m_BaseColor = { 0.8f, 0.3f, 0.2f }, .m_Metallic = 0.0f, .m_Roughness = 0.4f });
 std::vector<u8> rgba;
 render::RenderPreview(preview, rgba);                    // 256 x 256 x 4
 ```

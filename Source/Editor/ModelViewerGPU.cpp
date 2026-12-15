@@ -418,9 +418,9 @@ namespace
 			for (u32 slot = 0; slot < material->m_Parameters.size() / 4; ++slot)
 			{
 				const f32* value = &material->m_Parameters[slot * 4];
-				render::ViewerSetGraphParameter
+				render::SetMaterialCompileParameter
 				(
-					gpu.m_Viewer,
+					gpu.m_Viewer.m_GraphCompile,
 					slot,
 					{
 						.x = value[0],

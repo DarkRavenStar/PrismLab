@@ -855,7 +855,7 @@ namespace
 		}
 
 		SetPreviewShape(preview, ParseShape(options.m_Shape));
-		SetPreviewMaterial(preview, options.m_Material);
+		SetMaterial(preview.m_Materials, preview.m_Material, options.m_Material);
 		SetPreviewYaw(preview, GOLDEN_YAW);
 		std::vector<u8> rgba;
 		const bool ok = RenderPreview(preview, rgba) &&
@@ -903,7 +903,7 @@ namespace
 		material.m_Metallic = 0.2f;
 		material.m_Roughness = 0.35f;
 		SetPreviewShape(preview, MeshShape::SPHERE);
-		SetPreviewMaterial(preview, material);
+		SetMaterial(preview.m_Materials, preview.m_Material, material);
 		SetPreviewYaw(preview, GOLDEN_YAW);
 		const bool ok = RenderPreview(preview, rgba);
 		stats = preview.m_Stats;
@@ -2170,21 +2170,10 @@ namespace
 		u32 m_StreamBytes = 0;
 	};
 
-	// The stress camera, orbited around the lattice centre so the visible set changes from frame to frame.
-	StressCameraState MakeOrbitCamera(u32 count, f32 spacing, f32 aspect, u32 frame)
-	{
-		return MakeStressCamera
-		(
-			count,
-			spacing,
-			aspect,
-			BENCH_ORBIT_PER_FRAME * static_cast<f32>(frame)
-		);
-	}
-
 	CullView MakeOrbitCullView(u32 count, f32 spacing, f32 aspect, u32 frame)
 	{
-		const StressCameraState camera = MakeOrbitCamera(count, spacing, aspect, frame);
+		const StressCameraState camera =
+			MakeStressCamera(count, spacing, aspect, BENCH_ORBIT_PER_FRAME * static_cast<f32>(frame));
 
 		return MakeCullView
 		(
@@ -2616,7 +2605,13 @@ namespace
 			}
 
 			const StressCameraState camera =
-				MakeOrbitCamera(desc.m_InstanceCount, desc.m_Spacing, aspect, frame);
+				MakeStressCamera
+				(
+					desc.m_InstanceCount,
+					desc.m_Spacing,
+					aspect,
+					BENCH_ORBIT_PER_FRAME * static_cast<f32>(frame)
+				);
 
 			const CullView cull = MakeCullView
 			(

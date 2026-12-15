@@ -7,14 +7,17 @@
 package org.prismlab.editor;
 
 import android.content.pm.ActivityInfo;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.util.DisplayMetrics;
 import android.util.Log;
 import android.view.InputDevice;
+import android.view.Display;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.WindowManager;
 import org.libsdl.app.SDLActivity;
 
 public class EditorActivity extends SDLActivity {
@@ -40,6 +43,7 @@ public class EditorActivity extends SDLActivity {
     protected void onCreate(android.os.Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+        preferHighestRefreshRate();
         if (getIntent().getBooleanExtra("touchtest", false)) {
             new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
                 @Override
@@ -48,6 +52,26 @@ public class EditorActivity extends SDLActivity {
                 }
             }, START_DELAY_MILLIS);
         }
+    }
+
+    // Asks for the display mode with the highest refresh rate at the current resolution (a 120 Hz phone such as the Pixel 6 Pro
+    // otherwise stays at 60 Hz). Display.Mode needs API 23.
+    private void preferHighestRefreshRate() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+            return;
+        }
+        Display display = getWindowManager().getDefaultDisplay();
+        Display.Mode current = display.getMode();
+        Display.Mode best = current;
+        for (Display.Mode mode : display.getSupportedModes()) {
+            if (mode.getPhysicalWidth() == current.getPhysicalWidth() && mode.getPhysicalHeight() == current.getPhysicalHeight()
+                && mode.getRefreshRate() > best.getRefreshRate()) {
+                best = mode;
+            }
+        }
+        WindowManager.LayoutParams params = getWindow().getAttributes();
+        params.preferredDisplayModeId = best.getModeId();
+        getWindow().setAttributes(params);
     }
 
     private MotionEvent event(long downTime, int action, int count, float x0, float y0, float x1, float y1) {

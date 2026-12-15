@@ -27,7 +27,7 @@ render::LoadShaderBlobs("<exe folder>/shaders", render::UsesSpirvShaders(device)
 render::MaterialPreview preview;
 render::CreateMaterialPreview(preview, device, blobs, 256, { .m_Jobs = &jobSystem });
 render::SetPreviewShape(preview, render::MeshShape::SPHERE);
-render::SetPreviewMaterial(preview, { .m_BaseColor = { 0.8f, 0.3f, 0.2f }, .m_Metallic = 0.0f, .m_Roughness = 0.4f });
+render::SetMaterial(preview.m_Materials, preview.m_Material, { .m_BaseColor = { 0.8f, 0.3f, 0.2f }, .m_Metallic = 0.0f, .m_Roughness = 0.4f });
 std::vector<u8> rgba;                                    // 256 x 256 x 4, top row first
 render::RenderPreview(preview, rgba);
 ```
@@ -483,7 +483,7 @@ The result is one pixel shader, `PSGraph`, built on the shader service's threads
 `ViewerUseGraphMaterial` switches the draw to it.
 An edit builds its pipelines beside the ones in use and swaps only when all of them exist ([GraphMaterialPipelines.h](../../Source/Render/GraphMaterialPipelines.h)).
 A failed build leaves the last good material on screen, and the compile step ([MaterialCompile.h](../../Source/Render/MaterialCompile.h)) does not offer the failed shader again.
-`ViewerSetGraphParameter` edits values without a recompile.
+`SetMaterialCompileParameter` on the viewer's `m_GraphCompile` edits values without a recompile.
 `ViewerSetGraphTexture` fills the `prism_texture` slots.
 `HashViewerPicture` is a number over everything the picture depends on ([ModelViewer.h](../../Source/Render/ModelViewer.h) lists the inputs).
 The editor renders, reads back and uploads the viewer's picture only when that number changes.

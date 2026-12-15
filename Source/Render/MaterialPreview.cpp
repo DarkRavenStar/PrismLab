@@ -163,11 +163,6 @@ namespace render
 		PlaceShape(preview);
 	}
 
-	void SetPreviewMaterial(MaterialPreview& preview, const MaterialRecord& material)
-	{
-		SetMaterial(preview.m_Materials, preview.m_Material, material);
-	}
-
 	void SetPreviewProgram(MaterialPreview& preview, const MaterialProgram* program)
 	{
 		preview.m_Program = program;

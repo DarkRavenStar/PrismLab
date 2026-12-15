@@ -30,6 +30,7 @@
 #include "Material/MaterialX.h"
 #include "Material/NodeCatalog.h"
 #include "Material/ShaderCache.h"
+#include "Material/DxcInProcess.h"
 #include "Material/ShaderService.h"
 #include "Reflect/Registry.h"
 #include "Test/TestSkip.h"
@@ -2791,7 +2792,7 @@ TEST_CASE("InProcessDxcMatchesTheChildProcess")
 		return;
 	}
 
-	if (!IsInProcessBuilt())
+	if (!IsDxcLibraryBuilt())
 	{
 		std::printf("  skipped: the in-process DXC API is not available in this build\n");
 		engine::test::MarkTestSkipped();

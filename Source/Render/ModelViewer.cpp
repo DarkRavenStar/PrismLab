@@ -1720,11 +1720,6 @@ namespace render
 		);
 	}
 
-	void ViewerSetGraphParameter(ModelViewer& viewer, u32 slot, const material::Vec4& value)
-	{
-		SetMaterialCompileParameter(viewer.m_GraphCompile, slot, value);
-	}
-
 	void ViewerUseGraphMaterial(ModelViewer& viewer, bool use)
 	{
 		viewer.m_UsesGraphMaterial = use;

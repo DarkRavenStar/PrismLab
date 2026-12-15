@@ -1668,9 +1668,9 @@ namespace
 		// A value edit: every parameter slot to 0.3 changes the picture; the pipeline stays (no recompile).
 		for (u32 slot = 0; slot < ir.m_Parameters.size(); ++slot)
 		{
-			ViewerSetGraphParameter
+			SetMaterialCompileParameter
 			(
-				viewer,
+				viewer.m_GraphCompile,
 				slot,
 				{
 					.x = 0.3f,
