@@ -11,6 +11,7 @@
 #include "doctest/doctest.h"
 
 #include "Material/GlslangCompiler.h"
+#include "Material/ShaderService.h"
 
 namespace
 {

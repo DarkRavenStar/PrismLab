@@ -66,13 +66,38 @@ namespace editor_host
 		workspace.m_ShouldShowPerformanceHUD = storage.m_ShouldShowPerformanceHUD;
 	}
 
-	// --size, --fullscreen and --ui-scale: the window and the scale of its contents. False (with *exitCode 2) for a bad value.
+	// A build without SelfTest.cpp (ENGINE_EDITOR_SELFTEST=OFF, the release packages) refuses --selftest: false with *exitCode 2.
+	bool IsSelfTestAllowed(bool isSelfTestRequested, int* exitCode)
+	{
+		if (isSelfTestRequested && !PRISMLAB_EDITOR_SELFTEST)
+		{
+			std::fprintf
+			(
+				stderr,
+				"prismlab_editor: --selftest is not built into this binary (configured with ENGINE_EDITOR_SELFTEST=OFF)\n"
+			);
+
+			*exitCode = 2;
+
+			return false;
+		}
+
+		return true;
+	}
+
+	// --size, --fullscreen and --ui-scale: the window and the scale of its contents; also refuses --selftest in a build without it.
+	// False (with *exitCode 2) for a bad value.
 	bool ParseWindowOptions(
 		const editor::AppOptions& storage,
 		HostArguments& options,
 		int* exitCode
 	)
 	{
+		if (!IsSelfTestAllowed(storage.m_IsSelfTest, exitCode))
+		{
+			return false;
+		}
+
 		if (storage.m_IsFullscreen && !storage.m_Size.empty())
 		{
 			std::fprintf(stderr, "prismlab_editor: --size and --fullscreen cannot be combined\n");

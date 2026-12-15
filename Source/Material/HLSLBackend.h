@@ -13,10 +13,10 @@
 
 #include <string>
 
-#include "Material/IR.h"
-
 namespace material
 {
+	struct IR;
+
 	inline constexpr const char* SWATCH_ENTRY = "PrismSwatchPS";
 
 	struct HLSLOptions

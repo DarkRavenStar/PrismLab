@@ -17,7 +17,7 @@
 
 #include "doctest/doctest.h"
 
-#include "Core/Study/TrackingAllocator.h"
+#include "Core/TrackingAllocator.h"
 #include "Render/Cull.h"
 #include "Render/GltfImport.h"
 #include "Render/ImageDecode.h"

@@ -26,8 +26,8 @@ namespace editor
 	};
 
 	// Adds the editor's reflected types to `registry` (the application calls this once at start-up, before Finalize).
-	// Always true: the generated registration code is part of every build.
-	bool RegisterEditorReflection(reflect::Registry& registry);
+	// The generated registration code is part of every build, so this cannot fail.
+	void RegisterEditorReflection(reflect::Registry& registry);
 
 	// Looks the NodeSettings type up in a finalized registry. False when the type is missing from the registry.
 	bool BindNodeSettingsInspector

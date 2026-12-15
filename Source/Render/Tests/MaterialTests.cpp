@@ -13,7 +13,7 @@
 #include "doctest/doctest.h"
 
 #include "Core/Arena.h"
-#include "Core/Study/TrackingAllocator.h"
+#include "Core/TrackingAllocator.h"
 #include "Jobs/JobSystem.h"
 #include "Render/GltfImport.h"
 #include "Render/IBL.h"

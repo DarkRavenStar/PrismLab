@@ -1730,7 +1730,26 @@ namespace render
 		viewer.m_UsesGraphMaterial = use;
 	}
 
-	bool ViewerSetGraphTexture(ModelViewer& viewer, u32 slot, const u8* rgba, u32 width, u32 height)
+	void ViewerClearGraphTexture(ModelViewer& viewer, u32 slot)
+	{
+		if (viewer.m_Device == nullptr || slot >= MATERIAL_TEXTURE_SLOT_COUNT)
+		{
+			return;
+		}
+
+		++viewer.m_ContentRevision;
+		DestroyTexture(*viewer.m_Device, viewer.m_GraphTextures[slot]);
+		viewer.m_GraphTextures[slot] = TextureHandle{};
+	}
+
+	bool ViewerSetGraphTexture(
+		ModelViewer& viewer,
+		u32 slot,
+		const u8* rgba,
+		u32 width,
+		u32 height,
+		bool isSrgb
+	)
 	{
 		if (viewer.m_Device == nullptr || rgba == nullptr || width == 0 || height == 0 ||
 			slot >= MATERIAL_TEXTURE_SLOT_COUNT)
@@ -1739,30 +1758,45 @@ namespace render
 		}
 
 		Device& device = *viewer.m_Device;
-		++viewer.m_ContentRevision;
-		DestroyTexture(device, viewer.m_GraphTextures[slot]);
-		viewer.m_GraphTextures[slot] = CreateTexture
+		const TextureHandle texture = CreateTexture
 		(
 			device,
 			{
 				.m_DebugName = "GraphTexture",
 				.m_Width = width,
 				.m_Height = height,
-				.m_Format = TextureFormat::RGBA8,
+				.m_Format = isSrgb ? TextureFormat::RGBA8_SRGB : TextureFormat::RGBA8,
 			}
 		);
 
-		if (core::IsNullHandle(viewer.m_GraphTextures[slot]) || !BeginFrame(device))
+		if (core::IsNullHandle(texture))
 		{
 			return false;
 		}
 
-		const bool isUploaded =
-			UploadToTexture(device, viewer.m_GraphTextures[slot], rgba, width, height);
+		// The slot keeps its previous texture until the new one is uploaded.
+		if (!BeginFrame(device))
+		{
+			DestroyTexture(device, texture);
 
+			return false;
+		}
+
+		const bool isUploaded = UploadToTexture(device, texture, rgba, width, height);
 		const bool isEnded = EndFrame(device, {}, nullptr);
 
-		return isUploaded && isEnded;
+		if (!isUploaded || !isEnded)
+		{
+			DestroyTexture(device, texture);
+
+			return false;
+		}
+
+		++viewer.m_ContentRevision;
+		DestroyTexture(device, viewer.m_GraphTextures[slot]);
+		viewer.m_GraphTextures[slot] = texture;
+
+		return true;
 	}
 
 	MaterialProgramState ViewerPollGraphMaterial(ModelViewer& viewer)

@@ -388,7 +388,7 @@ TEST_CASE("the TOML reader takes the lint_rules.toml subset and refuses the rest
 	CHECK(a->Find("z")->m_String == "raw\\");
 	CHECK(a->Find("l")->m_Items.size() == 2);
 	CHECK(a->Find("t")->Find("k:F")->Find("max")->m_Integer == 2);
-	CHECK(a->Find("b")->m_Kind == TomlKind::Boolean);
+	CHECK(a->Find("b")->m_Type == TomlType::Boolean);
 	CHECK(document.Find("r")->m_Items.size() == 2);
 	CHECK(document.Find("r")->m_Items[1].Find("id")->m_String == "two");
 
@@ -1081,7 +1081,12 @@ TEST_CASE("nested_anonymous_namespaces counts the files codeformat's pass would 
 		"Tools/lint_rules.toml from 3 to 2\n"
 	);
 
-	REQUIRE_MESSAGE(RunTree(tree, rules(1), { "nested_anonymous_namespaces" }, report, error), error);
+	REQUIRE_MESSAGE
+	(
+		RunTree(tree, rules(1), { "nested_anonymous_namespaces" }, report, error),
+		error
+	);
+
 	CHECK(report.m_FailedRules == 1);
 	CHECK
 	(
@@ -1693,7 +1698,8 @@ TEST_CASE(
 	CHECK(fs::exists(baseline));
 }
 
-TEST_CASE("nested_anonymous_namespaces counts a block inside a namespace with an inline specifier after ::"
+TEST_CASE(
+	"nested_anonymous_namespaces counts a block inside a namespace with an inline specifier after ::"
 )
 {
 	TempTree tree;

@@ -17,7 +17,7 @@ using namespace render;
 TEST_CASE("RendererTypesAreRegisteredAndFinalize")
 {
 	reflect::Registry registry = reflect::MakeRegistry();
-	REQUIRE(RegisterRenderReflection(registry));
+	RegisterRenderReflection(registry);
 	std::string errors;
 	const bool isFinalized = reflect::FinalizeRegistry(registry, &errors);
 	CHECK_MESSAGE(isFinalized, errors.c_str());

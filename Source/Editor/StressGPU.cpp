@@ -7,6 +7,7 @@
 
 #include "Core/Assert.h"
 #include "Core/Log.h"
+#include "Editor/EditorGPU.h"
 #include "Render/Cull.h"
 #include "Render/UI/SdlTextureUpload.h"
 

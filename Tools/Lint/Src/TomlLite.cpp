@@ -384,7 +384,7 @@ namespace prismlint
 				return Fail("unexpected text after a boolean");
 			}
 
-			value.m_Kind = TomlKind::Boolean;
+			value.m_Type = TomlType::Boolean;
 			value.m_Boolean = isTrue;
 
 			return true;
@@ -429,7 +429,7 @@ namespace prismlint
 				return Fail("floats, dates and non-decimal integers are not supported");
 			}
 
-			value.m_Kind = TomlKind::Integer;
+			value.m_Type = TomlType::Integer;
 			value.m_Integer = isNegative ? -number : number;
 
 			return true;
@@ -437,7 +437,7 @@ namespace prismlint
 
 		bool TomlParser::ParseArray(TomlValue& value)
 		{
-			value.m_Kind = TomlKind::Array;
+			value.m_Type = TomlType::Array;
 			++m_Pos;
 
 			while (true)
@@ -499,7 +499,7 @@ namespace prismlint
 
 		bool TomlParser::ParseInlineTable(TomlValue& value)
 		{
-			value.m_Kind = TomlKind::Table;
+			value.m_Type = TomlType::Table;
 			++m_Pos;
 			SkipBlanks();
 
@@ -542,7 +542,7 @@ namespace prismlint
 
 			if (c == '"' || c == '\'')
 			{
-				value.m_Kind = TomlKind::String;
+				value.m_Type = TomlType::String;
 
 				return c == '"' ? ParseBasicString(value.m_String)
 								: ParseLiteralString(value.m_String);
@@ -638,7 +638,7 @@ namespace prismlint
 			if (existing == nullptr)
 			{
 				TomlValue fresh;
-				fresh.m_Kind = isArray ? TomlKind::Array : TomlKind::Table;
+				fresh.m_Type = isArray ? TomlType::Array : TomlType::Table;
 				fresh.m_IsArrayOfTables = isArray;
 				fresh.m_IsDefinedByHeader = !isArray;
 				AddKey(root, name, std::move(fresh));

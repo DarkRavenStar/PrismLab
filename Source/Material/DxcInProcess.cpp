@@ -2,6 +2,8 @@
 // In-process DXC (see DxcInProcess.h).
 #include "Material/DxcInProcess.h"
 
+#include "Material/ShaderService.h"
+
 #if defined(PRISMLAB_HAS_DXC_API) && defined(_WIN32)
 
 #include <mutex>

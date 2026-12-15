@@ -51,7 +51,7 @@ TEST_CASE("StatsPanelDrawsAFrame")
 TEST_CASE("StatsPanelListsFrameStatsFromTheRegistry")
 {
 	reflect::Registry registry = reflect::MakeRegistry();
-	REQUIRE(RegisterRenderReflection(registry));
+	RegisterRenderReflection(registry);
 	std::string errors;
 	REQUIRE(reflect::FinalizeRegistry(registry, &errors));
 	StatsRows rows;

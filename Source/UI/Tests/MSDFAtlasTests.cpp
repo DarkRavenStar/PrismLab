@@ -13,7 +13,7 @@
 
 #include "doctest/doctest.h"
 
-#include "Core/Study/TrackingAllocator.h"
+#include "Core/TrackingAllocator.h"
 #include "Jobs/JobSystem.h"
 #include "Test/TestSkip.h"
 #include "UI/MSDFText.h"

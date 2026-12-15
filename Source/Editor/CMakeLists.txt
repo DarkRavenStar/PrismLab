@@ -9,12 +9,21 @@ engine_target_warnings(prismlab_editor_lib)
 # The inspector, the command line, the settings and document files and the tours are generated from these reflected types.
 metagen_target(prismlab_editor_lib HEADERS NodeSettings.h AppOptions.h Settings.h DocumentFile.h Tour.h INCLUDE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/..")
 
+# --selftest and the --demo scripts (SelfTest.cpp, 4,700 lines of scripted input) are test code: a release build leaves them out
+# (ENGINE_EDITOR_SELFTEST=OFF) and links SelfTestDisabled.cpp, whose stubs make the editor refuse --selftest and every demo.
+option(ENGINE_EDITOR_SELFTEST "Build --selftest and --demo into prismlab_editor" ON)
+if(ENGINE_EDITOR_SELFTEST)
+    set(PRISMLAB_SELFTEST_SOURCE SelfTest.cpp)
+else()
+    set(PRISMLAB_SELFTEST_SOURCE SelfTestDisabled.cpp)
+endif()
+
 if(ANDROID OR PRISMLAB_OHOS_APP)
     # The SDL host of the app package loads libmain.so and calls SDL_main (main() with SDL_main.h).
-    add_library(prismlab_editor SHARED main.cpp EditorHost.cpp EditorArguments.cpp EditorInput.cpp FrameSequence.cpp Screenshot.cpp SelfTest.cpp MSDFTextHost.cpp EditorGPU.cpp StressGPU.cpp ModelViewerGPU.cpp)
+    add_library(prismlab_editor SHARED main.cpp EditorHost.cpp EditorArguments.cpp EditorInput.cpp FrameSequence.cpp Screenshot.cpp ${PRISMLAB_SELFTEST_SOURCE} MSDFTextHost.cpp EditorGPU.cpp StressGPU.cpp ModelViewerGPU.cpp)
     set_target_properties(prismlab_editor PROPERTIES OUTPUT_NAME main)
 else()
-    add_executable(prismlab_editor main.cpp EditorHost.cpp EditorArguments.cpp EditorInput.cpp FrameSequence.cpp Screenshot.cpp SelfTest.cpp MSDFTextHost.cpp EditorGPU.cpp StressGPU.cpp ModelViewerGPU.cpp)
+    add_executable(prismlab_editor main.cpp EditorHost.cpp EditorArguments.cpp EditorInput.cpp FrameSequence.cpp Screenshot.cpp ${PRISMLAB_SELFTEST_SOURCE} MSDFTextHost.cpp EditorGPU.cpp StressGPU.cpp ModelViewerGPU.cpp)
 endif()
 if(NOT ANDROID AND NOT PRISMLAB_OHOS_APP)
     add_executable(prismlab_preview_cache PreviewCacheTool.cpp)
@@ -31,8 +40,9 @@ endif()
 if(PRISMLAB_OHOS_APP)
     target_compile_definitions(prismlab_editor PRIVATE PRISMLAB_OHOS_APP)
 endif()
-target_link_libraries(prismlab_editor PRIVATE prismlab::editor prismlab::render_gpu engine::core_study engine::profile engine::jobs engine::platform imgui ${PRISMLAB_SDL_TARGET})
+target_link_libraries(prismlab_editor PRIVATE prismlab::editor prismlab::render_gpu engine::profile engine::jobs engine::platform imgui ${PRISMLAB_SDL_TARGET})
 engine_target_warnings(prismlab_editor)
+target_compile_definitions(prismlab_editor PRIVATE PRISMLAB_EDITOR_SELFTEST=$<BOOL:${ENGINE_EDITOR_SELFTEST}>)
 if(PRISMLAB_OHOS_APP)
     # The package takes the fonts and tours from beside the library.
     add_custom_command(TARGET prismlab_editor POST_BUILD
@@ -46,7 +56,9 @@ elseif(NOT ANDROID)
     engine_embed_manifest(prismlab_editor)
     add_test(NAME prismlab_editor_smoke COMMAND prismlab_editor --smoke)
     # One headless smoke run per demo scene; the screenshot test also proves the PNG path works.
-    add_test(NAME prismlab_editor_selftest COMMAND prismlab_editor --selftest --scene material)
+    if(ENGINE_EDITOR_SELFTEST)
+        add_test(NAME prismlab_editor_selftest COMMAND prismlab_editor --selftest --scene material)
+    endif()
     # --perf-hud: the flag parses and the Performance HUD draws over a headless run.
     add_test(NAME prismlab_editor_smoke_perf_hud COMMAND prismlab_editor --smoke --perf-hud --ui-scale 2)
     foreach(scene material stress showcase empty)
@@ -62,7 +74,10 @@ elseif(NOT ANDROID)
     add_test(NAME prismlab_editor_screenshot
              COMMAND prismlab_editor --screenshot ${CMAKE_BINARY_DIR}/smoke_screenshot.png --after 6 --scene material --size 960x600)
     # The editor tests may create a GPU device (preview, stress scene): one at a time, like the render tests (RESOURCE_LOCK gpu).
-    set_tests_properties(prismlab_editor_smoke prismlab_editor_selftest prismlab_editor_screenshot PROPERTIES RESOURCE_LOCK gpu)
+    set_tests_properties(prismlab_editor_smoke prismlab_editor_screenshot PROPERTIES RESOURCE_LOCK gpu)
+    if(ENGINE_EDITOR_SELFTEST)
+        set_tests_properties(prismlab_editor_selftest PROPERTIES RESOURCE_LOCK gpu)
+    endif()
     foreach(scene material stress showcase empty)
         set_tests_properties(prismlab_editor_smoke_${scene} PROPERTIES RESOURCE_LOCK gpu)
     endforeach()
@@ -102,30 +117,40 @@ elseif(NOT ANDROID)
              COMMAND ${CMAKE_TEST_LAUNCHER} ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=2 "-DEXPECTED_OUTPUT=--ui-scale expects"
                      "-DCOMMAND_LINE=$<TARGET_FILE:prismlab_editor>;--smoke;--ui-scale;9"
                      -P ${CMAKE_SOURCE_DIR}/Source/Cli/Tests/ExpectExitCode.cmake)
-    add_test(NAME prismlab_editor_selftest_other_scene_exits_2
-             COMMAND ${CMAKE_TEST_LAUNCHER} ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=2 "-DEXPECTED_OUTPUT=material scene only"
-                     "-DCOMMAND_LINE=$<TARGET_FILE:prismlab_editor>;--selftest;--scene;empty"
-                     -P ${CMAKE_SOURCE_DIR}/Source/Cli/Tests/ExpectExitCode.cmake)
-    add_test(NAME prismlab_editor_demo_other_scene_exits_2
-             COMMAND ${CMAKE_TEST_LAUNCHER} ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=2 "-DEXPECTED_OUTPUT=material scene only"
-                     "-DCOMMAND_LINE=$<TARGET_FILE:prismlab_editor>;--smoke;--demo;link;--scene;empty"
-                     -P ${CMAKE_SOURCE_DIR}/Source/Cli/Tests/ExpectExitCode.cmake)
-    add_test(NAME prismlab_editor_unknown_demo_exits_2
-             COMMAND ${CMAKE_TEST_LAUNCHER} ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=2 "-DEXPECTED_OUTPUT=unknown demo"
-                     "-DCOMMAND_LINE=$<TARGET_FILE:prismlab_editor>;--smoke;--demo;no-such-demo"
-                     -P ${CMAKE_SOURCE_DIR}/Source/Cli/Tests/ExpectExitCode.cmake)
-    # Every scripted demo (the mouse input of the manual's pictures) runs headless on the material scene to its end.
-    foreach(demo link box hover menu)
-        add_test(NAME prismlab_editor_demo_${demo} COMMAND prismlab_editor --smoke --demo ${demo} --scene material)
-        set_tests_properties(prismlab_editor_demo_${demo} PROPERTIES TIMEOUT 120 RESOURCE_LOCK gpu)
-    endforeach()
+    if(ENGINE_EDITOR_SELFTEST)
+        add_test(NAME prismlab_editor_selftest_other_scene_exits_2
+                 COMMAND ${CMAKE_TEST_LAUNCHER} ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=2 "-DEXPECTED_OUTPUT=material scene only"
+                         "-DCOMMAND_LINE=$<TARGET_FILE:prismlab_editor>;--selftest;--scene;empty"
+                         -P ${CMAKE_SOURCE_DIR}/Source/Cli/Tests/ExpectExitCode.cmake)
+    else()
+        # A release build refuses --selftest (and any --demo) instead of running it.
+        add_test(NAME prismlab_editor_selftest_disabled_exits_2
+                 COMMAND ${CMAKE_TEST_LAUNCHER} ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=2 "-DEXPECTED_OUTPUT=ENGINE_EDITOR_SELFTEST"
+                         "-DCOMMAND_LINE=$<TARGET_FILE:prismlab_editor>;--selftest;--scene;material"
+                         -P ${CMAKE_SOURCE_DIR}/Source/Cli/Tests/ExpectExitCode.cmake)
+    endif()
+    if(ENGINE_EDITOR_SELFTEST)
+        add_test(NAME prismlab_editor_demo_other_scene_exits_2
+                 COMMAND ${CMAKE_TEST_LAUNCHER} ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=2 "-DEXPECTED_OUTPUT=material scene only"
+                         "-DCOMMAND_LINE=$<TARGET_FILE:prismlab_editor>;--smoke;--demo;link;--scene;empty"
+                         -P ${CMAKE_SOURCE_DIR}/Source/Cli/Tests/ExpectExitCode.cmake)
+        add_test(NAME prismlab_editor_unknown_demo_exits_2
+                 COMMAND ${CMAKE_TEST_LAUNCHER} ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=2 "-DEXPECTED_OUTPUT=unknown demo"
+                         "-DCOMMAND_LINE=$<TARGET_FILE:prismlab_editor>;--smoke;--demo;no-such-demo"
+                         -P ${CMAKE_SOURCE_DIR}/Source/Cli/Tests/ExpectExitCode.cmake)
+        # Every scripted demo (the mouse input of the manual's pictures) runs headless on the material scene to its end.
+        foreach(demo link box hover menu)
+            add_test(NAME prismlab_editor_demo_${demo} COMMAND prismlab_editor --smoke --demo ${demo} --scene material)
+            set_tests_properties(prismlab_editor_demo_${demo} PROPERTIES TIMEOUT 120 RESOURCE_LOCK gpu)
+        endforeach()
+    endif()
 endif()
 
 # Headless tests of the document file, of field-level undo (they need the generated node catalogue) and of the Outliner tree.
 if(PRISMLAB_BUILD_TESTS AND NOT ANDROID)
     engine_add_tests(prismlab_editor_document_tests SOURCES Tests/DocumentTests.cpp Tests/HistoryTourTests.cpp Tests/OutlinerPanelTests.cpp Tests/TouchpadWheelTests.cpp Tests/ModelLoadTests.cpp
         Tests/PreviewHashTests.cpp Tests/FileHandlingTests.cpp Tests/ModelViewerPanelTests.cpp Tests/NodeClipboardTests.cpp Tests/FrameGraphPanelTests.cpp Tests/UIScaleTests.cpp Tests/PanelCoverageTests.cpp
-        LIBS prismlab::editor engine::core_study)
+        LIBS prismlab::editor)
     # Not a CTest test: the cost of rebuilding the Frame Graph panel's rows when the plan changes.
     engine_add_benchmark(prismlab_frame_graph_panel_bench SOURCES Bench/FrameGraphPanelBench.cpp LIBS prismlab::editor)
     # The tour tests read the bundled tours from the source tree (a build-time path, not a committed one).

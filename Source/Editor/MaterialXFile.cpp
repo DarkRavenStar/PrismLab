@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "Editor/MaterialDocument.h"
+#include "Editor/Workspace.h"
 #include "Material/MaterialX.h"
 #include "Platform/FileRead.h"
 #include "Platform/FileWrite.h"

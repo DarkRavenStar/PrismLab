@@ -24,7 +24,7 @@ State of every module of the library, so nothing that no program calls is mistak
 | `Study/BlockPool.h` | study | tests, allocator benchmark |
 | `Study/Pool.h` | study | tests |
 | `Study/StringPool.h` | study | tests |
-| `Study/TrackingAllocator.h` | study | tests (leak and byte counting for every module that takes an allocator), allocator benchmark |
+| `TrackingAllocator.h` | used | the editor's allocator report; tests (leak and byte counting for every module that takes an allocator), allocator benchmark |
 
 ## BasicTypes.h
 
@@ -81,7 +81,7 @@ void* grown = core::Reallocate(allocator, p, oldSize, newSize, 16);    // in pla
 | `StackFrontAllocator`, `StackBackAllocator` | Study/StackAllocator.h | one block from both ends: persistent at the front, temporaries at the back | no |
 | `BlockPoolAllocator(pool)` | Study/BlockPool.h | many objects of one size; O(1) free list | no |
 | `FrameAllocator(frames)` | MemoryContext.h | per-frame data, double-buffered for the GPU | no |
-| `TrackingAllocator(tracker)` | Study/TrackingAllocator.h | wraps any of the above: counts, peak, leak report, guard bytes | optional |
+| `TrackingAllocator(tracker)` | TrackingAllocator.h | wraps any of the above: counts, peak, leak report, guard bytes | optional |
 
 ### Containers
 
@@ -449,7 +449,7 @@ core::DestroyBlockPool(pool);
 
 `FreeBlock` ignores a block that was just freed again, and debug builds assert on any block that is already free.
 
-## Study/TrackingAllocator.h
+## TrackingAllocator.h
 
 ```cpp
 core::AllocationTracker tracker{ .m_Parent = core::HeapAllocator(), .m_Name = "import", .m_GuardSize = 16 };

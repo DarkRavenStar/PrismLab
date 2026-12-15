@@ -34,7 +34,7 @@ allow = [
     "Source/Scene/Scene.h:NodeDesc",
     "Source/Scene/ModelScene.h:ExtractStats",
     # Nested in a namespace. Counters a study allocator and each job worker keep for their callers, read in code and tests.
-    "Source/Core/Study/TrackingAllocator.h:AllocationStats",
+    "Source/Core/TrackingAllocator.h:AllocationStats",
     "Source/Jobs/JobSystemTypes.h:JobThreadStats",
     # Platform set-up records with function pointers or borrowed text, filled in code at start-up.
     "Source/Platform/CrashHandler.h:CrashHandlerDesc",

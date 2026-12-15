@@ -62,6 +62,6 @@ namespace cli
 	// The spellings of prismlab_cli's usage text (--import-mtlx in.mtlx, --version) as aliases of the reflected --cli.* flags.
 	std::span<const reflect::CommandLineAlias> CLIFlagAliases();
 
-	// Adds CLIOptions to `registry` (before FinalizeRegistry). False when the build has no reflection.
-	bool RegisterCLIReflection(reflect::Registry& registry);
+	// Adds CLIOptions to `registry` (before FinalizeRegistry); the generated registration code is part of every build.
+	void RegisterCLIReflection(reflect::Registry& registry);
 } // namespace cli

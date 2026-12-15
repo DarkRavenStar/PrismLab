@@ -487,11 +487,9 @@ namespace
 
 namespace material
 {
-	bool RegisterNodeRecords(reflect::Registry& registry)
+	void RegisterNodeRecords(reflect::Registry& registry)
 	{
 		MetaRegister_prismlab_material(registry);
-
-		return true;
 	}
 
 	bool BuildNodeCatalog(const reflect::Registry& registry, NodeCatalog& out, std::string* errors)

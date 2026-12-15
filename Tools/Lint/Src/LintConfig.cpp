@@ -140,9 +140,17 @@ namespace prismlint
 		// Names a [[regex_rules]] id may not take: the built-in rules and their aliases.
 		constexpr std::string_view RESERVED_RULE_NAMES[] =
 		{
-			RULE_HOT_CONTAINERS, RULE_FUNCTION_LENGTH,      RULE_LOCAL_TYPES, RULE_CONTROL_NESTING,
-			RULE_ACRONYMS,       RULE_ANONYMOUS_NAMESPACES, "functions",      "nesting",
-			"anonymous", "nested", "anonymous_namespaces",
+			RULE_HOT_CONTAINERS,
+			RULE_FUNCTION_LENGTH,
+			RULE_LOCAL_TYPES,
+			RULE_CONTROL_NESTING,
+			RULE_ACRONYMS,
+			RULE_ANONYMOUS_NAMESPACES,
+			"functions",
+			"nesting",
+			"anonymous",
+			"nested",
+			"anonymous_namespaces",
 		};
 
 		struct RuleAlias
@@ -188,14 +196,14 @@ namespace prismlint
 		// Python's repr of a parsed value, for "must be a ..., not <value>" messages.
 		std::string Describe(const TomlValue& value)
 		{
-			switch (value.m_Kind)
+			switch (value.m_Type)
 			{
-			case TomlKind::String: return "'" + value.m_String + "'";
-			case TomlKind::Integer: return std::to_string(value.m_Integer);
-			case TomlKind::Boolean: return value.m_Boolean ? "True" : "False";
-			case TomlKind::Array:
+			case TomlType::String: return "'" + value.m_String + "'";
+			case TomlType::Integer: return std::to_string(value.m_Integer);
+			case TomlType::Boolean: return value.m_Boolean ? "True" : "False";
+			case TomlType::Array:
 				return "a list of " + std::to_string(value.m_Items.size()) + " items";
-			case TomlKind::Table: return "a table";
+			case TomlType::Table: return "a table";
 			}
 
 			return "a value";
@@ -203,12 +211,12 @@ namespace prismlint
 
 		bool IsStringList(const TomlValue& value)
 		{
-			return value.m_Kind == TomlKind::Array &&
+			return value.m_Type == TomlType::Array &&
 				std::all_of
 				(
 					   value.m_Items.begin(),
 					   value.m_Items.end(),
-					   [](const TomlValue& item) { return item.m_Kind == TomlKind::String; }
+					   [](const TomlValue& item) { return item.m_Type == TomlType::String; }
 				);
 		}
 
@@ -216,9 +224,9 @@ namespace prismlint
 		{
 			switch (kind)
 			{
-			case KeyKind::String: return value.m_Kind == TomlKind::String;
-			case KeyKind::Integer: return value.m_Kind == TomlKind::Integer;
-			case KeyKind::Boolean: return value.m_Kind == TomlKind::Boolean;
+			case KeyKind::String: return value.m_Type == TomlType::String;
+			case KeyKind::Integer: return value.m_Type == TomlType::Integer;
+			case KeyKind::Boolean: return value.m_Type == TomlType::Boolean;
 			case KeyKind::Strings: return IsStringList(value);
 			default: return true;
 			}
@@ -255,7 +263,7 @@ namespace prismlint
 			const std::span<const KeySpec> keys = isMap ? std::span<const KeySpec>(ALLOWANCE_KEYS)
 														: std::span<const KeySpec>(CAP_KEYS);
 
-			if (isMap && value.m_Kind == TomlKind::Table)
+			if (isMap && value.m_Type == TomlType::Table)
 			{
 				for (std::size_t i = 0; i < value.m_Items.size(); ++i)
 				{
@@ -271,7 +279,7 @@ namespace prismlint
 				return;
 			}
 
-			if (!isMap && value.m_Kind == TomlKind::Array)
+			if (!isMap && value.m_Type == TomlType::Array)
 			{
 				for (std::size_t i = 0; i < value.m_Items.size(); ++i)
 				{
@@ -350,7 +358,7 @@ namespace prismlint
 			std::vector<std::string>& errors
 		)
 		{
-			if (table.m_Kind != TomlKind::Table)
+			if (table.m_Type != TomlType::Table)
 			{
 				errors.push_back(where + " must be a table");
 
@@ -410,16 +418,16 @@ namespace prismlint
 			std::vector<const TomlValue*> tables;
 			const TomlValue* list = document.Find(REGEX_TABLE);
 
-			if (list == nullptr || list->m_Kind != TomlKind::Array)
+			if (list == nullptr || list->m_Type != TomlType::Array)
 			{
 				return tables;
 			}
 
 			for (const TomlValue& rule : list->m_Items)
 			{
-				const TomlValue* name = rule.m_Kind == TomlKind::Table ? rule.Find("id") : nullptr;
+				const TomlValue* name = rule.m_Type == TomlType::Table ? rule.Find("id") : nullptr;
 
-				if (name != nullptr && name->m_Kind == TomlKind::String)
+				if (name != nullptr && name->m_Type == TomlType::String)
 				{
 					tables.push_back(&rule);
 				}
@@ -524,7 +532,7 @@ namespace prismlint
 		{
 			const std::string where(spec->m_Name);
 
-			if (value.m_Kind != TomlKind::Array)
+			if (value.m_Type != TomlType::Array)
 			{
 				errors.push_back(where + " must be an array of tables");
 

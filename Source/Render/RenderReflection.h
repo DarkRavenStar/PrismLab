@@ -11,6 +11,6 @@ namespace reflect
 
 namespace render
 {
-	// Always true: the generated registration code is part of every build.
-	bool RegisterRenderReflection(reflect::Registry& registry);
+	// The generated registration code is part of every build, so this cannot fail.
+	void RegisterRenderReflection(reflect::Registry& registry);
 } // namespace render

@@ -7,8 +7,8 @@
 // m_Type are required (ReadDocumentText): other JSON does not open as an empty document.
 // Nodes are stored by catalogue name (not row), links and values by node index and socket position, so the file survives a
 // reordered catalogue. The undo history is not part of this file: UndoFilePath / SaveUndoFile / LoadUndoFile write it beside
-// the document (Vim undofile, Source/Undo/UndoFile.h). The material graph does not use them yet: its history names graph slots and
-// generations, which a document rebuilt from the file does not reproduce (see SaveUndoFile).
+// the document (Vim undofile, Source/Undo/UndoFile.h); SaveDocumentToPath and OpenDocumentFromPath call them for the material
+// graph, whose history names graph slots and generations (see SaveUndoFile).
 // Needs the material catalogue; without it every call reports why it cannot work.
 //
 // USAGE:
@@ -166,8 +166,8 @@ namespace editor
 
 	// Writes `history` next to the document (temporary file, then rename, like SaveDocumentFile). A history only fits data whose
 	// targets mean the same thing after loading: row and table targets (MockDocument, scene order) do; graph::GRAPH_CHANGES targets
-	// slots and generations of a live graph, which a graph rebuilt from the file does not have, so the material document is not
-	// saved this way until its load can restore them.
+	// slots and generations of a live graph, which a graph rebuilt from the file has only when none was ever freed, so
+	// SaveDocumentToPath writes the file for such a material graph alone.
 	bool SaveUndoFile
 	(
 		const undo::UndoHistory& history,

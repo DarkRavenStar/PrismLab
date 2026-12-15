@@ -132,11 +132,7 @@ namespace
 		MaterialNodeLibrary kit;
 		reflect::Registry registry = reflect::MakeRegistry();
 
-		if (!material::RegisterNodeRecords(registry))
-		{
-			return kit;
-		}
-
+		material::RegisterNodeRecords(registry);
 		std::string errors;
 
 		if (!material::BuildNodeCatalog(registry, kit.m_Catalogue, &errors))

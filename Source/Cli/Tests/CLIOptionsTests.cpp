@@ -28,7 +28,7 @@ namespace
 		{
 			reflect::Registry created = reflect::MakeRegistry();
 			std::string errors;
-			REQUIRE(cli::RegisterCLIReflection(created));
+			cli::RegisterCLIReflection(created);
 			REQUIRE_MESSAGE(reflect::FinalizeRegistry(created, &errors), errors);
 
 			return created;

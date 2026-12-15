@@ -285,15 +285,20 @@ namespace render
 		const std::vector<material::ParameterPlace>& parameterPlaces
 	);
 
-	// Binds an RGBA8 image to the graph texture slot 0..MATERIAL_TEXTURE_SLOT_COUNT-1 (prism_texture); runs its own short frame.
+	// Binds an RGBA8 image (RGBA8_SRGB when isSrgb) to the graph texture slot 0..MATERIAL_TEXTURE_SLOT_COUNT-1 (prism_texture); runs
+	// its own short frame. Transactional: on false (bad arguments, creation or upload failure) the slot keeps what it had.
 	bool ViewerSetGraphTexture
 	(
 		ModelViewer& viewer,
 		u32 slot,
 		const u8* rgba,
 		u32 width,
-		u32 height
+		u32 height,
+		bool isSrgb = false
 	);
+
+	// Unbinds the graph texture slot: it reads white again.
+	void ViewerClearGraphTexture(ModelViewer& viewer, u32 slot);
 
 	// A value edit of the graph's parameter block: no recompile.
 	void ViewerSetGraphParameter(ModelViewer& viewer, u32 slot, const material::Vec4& value);

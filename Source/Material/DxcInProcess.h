@@ -16,10 +16,11 @@
 #include <vector>
 
 #include "Core/BasicTypes.h"
-#include "Material/ShaderService.h"
 
 namespace material
 {
+	struct ShaderRequest;
+
 	struct DxcLibrary;
 
 	// True when this build can load the DXC library (header found, Windows).

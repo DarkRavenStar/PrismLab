@@ -18,7 +18,7 @@ through Tools/toolchains.py, which finds Visual Studio. --skip-build packs the e
 
 --smoke-test unpacks every archive into a new folder below the system temp folder (outside the repository), and runs the programs
 from there with a PATH of the Windows folders only, so a DLL found through the developer PATH, a build folder or the repository
-cannot hide a missing file: prismlab_lint --version --root . (it looks for a repository first and exits 2 without --root), codeformat --help, metagen --help, prismlab_editor --selftest --scene material.
+cannot hide a missing file: prismlab_lint --version --root . (it looks for a repository first and exits 2 without --root), codeformat --help, metagen --help, prismlab_editor --smoke --scene material (the packaged editor has no --selftest: ENGINE_EDITOR_SELFTEST=OFF).
 (codeformat has no --version; --help is its cheapest run that proves the program starts.)
 Exit codes: 0 packed (and the smoke test passed), 1 a step failed, 2 bad usage."""
 import argparse
@@ -41,7 +41,7 @@ EXE = ".exe" if IS_WINDOWS else ""
 PLATFORM = "win-x64" if IS_WINDOWS else "linux-x64"
 BUILD_TIMEOUT_SECONDS = 3 * 60 * 60  # a cold editor build
 MISSING_DLL_EXIT_CODE = 0xC0000135  # STATUS_DLL_NOT_FOUND as Windows reports it
-SMOKE_TIMEOUT_SECONDS = 120  # the headless self test
+SMOKE_TIMEOUT_SECONDS = 120  # the headless smoke run
 RUNTIME_DLL_SUFFIX = ".dll"
 GPU_SKIP_EXIT_CODE = 77  # CTest's convention in this repository: no GPU or shaders here, not a failure
 # Optional runtime files of the editor: copied when found (build folder, then the SDKs), reported when not.
@@ -51,7 +51,7 @@ SMOKE_RUNS = (
     ("tools", "prismlab_lint" + EXE, ["--version", "--root", "."]),  # without --root it looks for a repository and exits 2
     ("tools", "codeformat" + EXE, ["--help"]),
     ("tools", "metagen" + EXE, ["--help"]),
-    ("editor", "prismlab_editor" + EXE, ["--selftest", "--scene", "material"]),
+    ("editor", "prismlab_editor" + EXE, ["--smoke", "--scene", "material"]),
 )
 
 TOOLS = (  # (folder below the root, Windows preset, program); Linux configures directly (the folders' presets differ: Formatter has no gcc one)
@@ -61,6 +61,8 @@ TOOLS = (  # (folder below the root, Windows preset, program); Linux configures 
 )
 LINUX_BUILD_FOLDER = "build/linux-release"  # below each tool's folder; find_tool's build/ search finds it
 SHADER_BLOB_SUFFIXES = (".spv", ".dxil")  # compiled shaders the editor package must hold (raw HLSL alone is not enough)
+# The shipped editor leaves out --selftest and the --demo scripts (Source/Editor/SelfTestDisabled.cpp).
+EDITOR_OPTIONS = ("-DENGINE_EDITOR_SELFTEST=OFF",)
 TOOL_TEST_OPTIONS = ("-DPRISMLINT_BUILD_TESTS=OFF", "-DCODEFORMAT_BUILD_TESTS=OFF", "-DMETAGEN_BUILD_TESTS=OFF")
 
 
@@ -104,8 +106,10 @@ def build_all(tools_only):
     for folder, windows_preset, _program in TOOLS:
         build_tool(folder, windows_preset)
     if not tools_only:
-        run(under_msvc(["cmake", "--preset", "msvc"]), ROOT)
+        run(under_msvc(["cmake", "--preset", "msvc", *EDITOR_OPTIONS]), ROOT)
         run(under_msvc(["cmake", "--build", "--preset", "msvc-release"]), ROOT)
+        # build/msvc is the developer tree too: give it its selftest back (a configure only, nothing is rebuilt here).
+        run(under_msvc(["cmake", "--preset", "msvc", "-DENGINE_EDITOR_SELFTEST=ON"]), ROOT)
 
 
 def is_debug_path(path):
@@ -181,7 +185,7 @@ Assets/ Examples/     sample models, environments and .mtlx materials
 fonts/ tours/         read by the editor from beside the executable; keep them next to it
 
 Requires the Microsoft Visual C++ Redistributable 2015-2022 (x64), https://aka.ms/vs/17/release/vc_redist.x64.exe, when VCRUNTIME140.dll
-or MSVCP140.dll is reported missing. Keep the DLLs next to the executables. Check the editor without a window:  prismlab_editor.exe --selftest --scene material
+or MSVCP140.dll is reported missing. Keep the DLLs next to the executables. Check the editor without a window:  prismlab_editor.exe --smoke --scene material
 A GPU with Vulkan or Direct3D 12 is needed for the GPU renderer; without one the editor falls back to the software renderer.
 Check the download with SHA256SUMS.txt:  Get-FileHash <archive> -Algorithm SHA256
 """

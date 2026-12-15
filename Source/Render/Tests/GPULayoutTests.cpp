@@ -127,7 +127,7 @@ TEST_CASE("BindlessShaderReadsTheTablesAtTheSharedOffsets")
 TEST_CASE("GpuRecordStructsComeFromTheGeneratedInclude")
 {
 	reflect::Registry registry = reflect::MakeRegistry();
-	REQUIRE(render::RegisterRenderReflection(registry));
+	render::RegisterRenderReflection(registry);
 	std::string errors;
 	REQUIRE(reflect::FinalizeRegistry(registry, &errors));
 	const GPUStructCase cases[] =

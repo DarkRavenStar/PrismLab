@@ -20,7 +20,7 @@
 
 #include "Core/Arena.h"
 #include "Core/Log.h"
-#include "Core/Study/TrackingAllocator.h"
+#include "Core/TrackingAllocator.h"
 #include "Material/Compiler.h"
 #include "Material/HLSLBackend.h"
 #include "Material/NodeCatalog.h"
@@ -1691,6 +1691,41 @@ namespace
 		);
 
 		Check(context, edited != graphMaterialImage, "the edit changed the picture");
+
+		// A graph texture binds to its slot (the editor feeds slots from the loaded model's images); a slot past the last is refused.
+		const u8 texels[2 * 2 * 4] =
+		{ 255, 0, 0,   255, 0,   255, 0, 255,
+									   0,   0, 255, 255, 255, 255, 0, 255 };
+
+		Check
+		(
+			context,
+			ViewerSetGraphTexture(viewer, 0, texels, 2, 2),
+			"a graph texture binds to slot 0"
+		);
+
+		Check
+		(
+			context,
+			!ViewerSetGraphTexture(viewer, MATERIAL_TEXTURE_SLOT_COUNT, texels, 2, 2),
+			"a slot past the last is refused"
+		);
+
+		Check
+		(
+			context,
+			ViewerSetGraphTexture(viewer, 1, texels, 2, 2, true),
+			"an sRGB graph texture binds to slot 1"
+		);
+
+		ViewerClearGraphTexture(viewer, 1);
+
+		Check
+		(
+			context,
+			core::IsNullHandle(viewer.m_GraphTextures[1]),
+			"a cleared graph texture slot holds no texture"
+		);
 
 		// Every sphere mirrored in place: the graph material still shows their front faces.
 		std::vector<core::Affine> mirroredWorlds;

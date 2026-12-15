@@ -21,6 +21,8 @@
 #include "Editor/Document.h"
 #include "Editor/EditorGPU.h"
 #include "Editor/ModelViewerGPU.h"
+#include "Editor/ModelViewerPanel.h"
+#include "Editor/OutlinerPanel.h"
 #include "Editor/StressGPU.h"
 #include "Jobs/JobSystem.h"
 

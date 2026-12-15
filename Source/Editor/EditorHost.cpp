@@ -38,7 +38,7 @@
 #include "Core/Assert.h"
 #include "Core/Log.h"
 #include "Core/MemoryContext.h"
-#include "Core/Study/TrackingAllocator.h"
+#include "Core/TrackingAllocator.h"
 #include "Editor/AppOptions.h"
 #include "Editor/DocumentFile.h"
 #include "Editor/EditorGPU.h"

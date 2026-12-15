@@ -196,7 +196,7 @@ While pruning, `m_IsPruning` is set: a `m_Release` must keep what a surviving ch
   The reader also checks every index and range of the tables and, for a domain without `m_Apply`, that both payloads of a change suit its field in their encoding (`MALFORMED` otherwise).
   Offsets are checked when a change is applied, because the file does not say what the target is.
   The values themselves are not checked: bytes patched into a `bool`, an enum or a domain's own rows are written as the file holds them.
-  The editor has helpers beside the document file, called only by its tests so far (`editor::SaveUndoFile`, `LoadUndoFile`: `wall.prismdoc.undo`); the material graph does not use them yet, because its changes name graph slots and generations that a graph rebuilt from the file does not reproduce.
+  File > Save and File > Open of the editor use them (`editor::SaveUndoFile`, `LoadUndoFile`: `wall.prismdoc.undo` beside the document, [DocumentFile.cpp](../../Source/Editor/DocumentFile.cpp)). `UndoFileContext::m_DocumentHash` is `HashDocumentState` of the document as saved, so a file edited outside the editor refuses the history (`DOCUMENT_CHANGED`) and Open keeps the empty one. The material graph's changes name graph slots and generations, which a graph rebuilt from the file reproduces only when no node, socket or link was ever freed; Save therefore writes the undo file only for such a graph and removes an older one otherwise.
 
 ## Tests
 

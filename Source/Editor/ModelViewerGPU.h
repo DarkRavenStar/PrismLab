@@ -17,11 +17,7 @@
 #include <vector>
 
 #include "Core/BasicTypes.h"
-#include "Editor/Document.h"
-#include "Editor/EditorGPU.h"
 #include "Editor/ModelLoad.h"
-#include "Editor/ModelViewerPanel.h"
-#include "Editor/OutlinerPanel.h"
 #include "Render/ModelViewer.h"
 #include "Render/PanelRenderSize.h"
 #include "Scene/ModelScene.h"
@@ -31,6 +27,11 @@ struct SDL_Texture;
 
 namespace editor
 {
+	struct EditorGPU;
+	struct MaterialResult;
+	struct ModelViewerPanel;
+	struct OutlinerPanel;
+
 	// each side of the picture while the panel's size is unknown
 	inline constexpr u32 MODEL_VIEWER_PICTURE_SIZE = 512;
 

@@ -10,6 +10,10 @@
 
 #include "Core/Assert.h"
 #include "Core/Log.h"
+#include "Editor/Document.h"
+#include "Editor/EditorGPU.h"
+#include "Editor/ModelViewerPanel.h"
+#include "Editor/OutlinerPanel.h"
 #include "Render/GltfImport.h"
 #include "Render/IBL.h"
 #include "Render/ImageDecode.h"
@@ -62,6 +66,39 @@ namespace
 		return true;
 	}
 
+	// The graph's ImageTexture nodes name a slot, and the document holds no image of its own: slot k samples the k-th image of the
+	// loaded model (a slot without one reads white). Called once per model, after ViewerSetModel; every slot the model does not
+	// fill is cleared, so no texture of the previous model stays bound.
+	void BindModelImagesToGraph(ModelViewerGPU& gpu, const render::ModelAsset& model)
+	{
+		for (u32 slot = 0; slot < render::MATERIAL_TEXTURE_SLOT_COUNT; ++slot)
+		{
+			const bool hasImage = slot < model.m_Images.size() && !model.m_Images[slot].m_Rgba.empty();
+
+			if (hasImage)
+			{
+				const render::ModelImage& image = model.m_Images[slot];
+
+				if (render::ViewerSetGraphTexture
+					(
+						gpu.m_Viewer,
+						slot,
+						image.m_Rgba.data(),
+						image.m_Width,
+						image.m_Height,
+						image.m_IsSrgb
+					))
+				{
+					continue;
+				}
+
+				CORE_LOG_INFO("model viewer: graph texture %u was not uploaded", slot);
+			}
+
+			render::ViewerClearGraphTexture(gpu.m_Viewer, slot);
+		}
+	}
+
 	// Loads the glTF the request names, or the material grid when the path is empty; false (with panel.m_Status set) on failure.
 	bool LoadModel(ModelViewerGPU& gpu, ModelViewerPanel& panel, OutlinerPanel* outliner)
 	{
@@ -93,6 +130,8 @@ namespace
 
 			return false;
 		}
+
+		BindModelImagesToGraph(gpu, model);
 
 		if (outliner != nullptr)
 		{
@@ -183,10 +222,15 @@ namespace
 		{
 			panel.m_Status = "model: viewer rejected the model";
 		}
-		else if (outliner != nullptr)
+		else
 		{
-			SetOutlinerModel(*outliner, load.m_Model, load.m_Path.c_str());
-			outliner->m_TransformVersionSent = 0;
+			BindModelImagesToGraph(gpu, load.m_Model);
+
+			if (outliner != nullptr)
+			{
+				SetOutlinerModel(*outliner, load.m_Model, load.m_Path.c_str());
+				outliner->m_TransformVersionSent = 0;
+			}
 		}
 
 		TakeModelLoadResult(load);

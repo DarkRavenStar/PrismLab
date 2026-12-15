@@ -22,7 +22,7 @@
 #include "Core/MemoryContext.h"
 #include "Core/Study/BlockPool.h"
 #include "Core/Study/StackAllocator.h"
-#include "Core/Study/TrackingAllocator.h"
+#include "Core/TrackingAllocator.h"
 #include "Material/Compiler.h"
 #include "Material/NodeCatalog.h"
 #include "Reflect/Registry.h"

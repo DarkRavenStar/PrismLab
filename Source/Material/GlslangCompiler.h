@@ -6,10 +6,11 @@
 #include <vector>
 
 #include "Core/BasicTypes.h"
-#include "Material/ShaderService.h"
 
 namespace material
 {
+	struct ShaderRequest;
+
 	struct GlslangCompileOutput
 	{
 		bool m_IsOk = false;

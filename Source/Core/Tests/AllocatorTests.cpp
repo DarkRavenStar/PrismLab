@@ -19,7 +19,7 @@
 #include "Core/StdAllocator.h"
 #include "Core/Study/BlockPool.h"
 #include "Core/Study/StackAllocator.h"
-#include "Core/Study/TrackingAllocator.h"
+#include "Core/TrackingAllocator.h"
 #include "Core/VirtualMemory.h"
 
 using namespace core;

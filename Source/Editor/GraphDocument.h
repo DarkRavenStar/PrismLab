@@ -180,6 +180,12 @@ namespace editor
 			return m_Tables;
 		}
 
+		// The undo tree, writable: for restoring a saved one (LoadUndoFile) right after the document is built from its file.
+		undo::UndoHistory& RestorableHistory()
+		{
+			return m_Tables.m_Graph.m_History;
+		}
+
 		// The engine graph (read only), for tests and tools.
 		const graph::Graph& Graph() const
 		{

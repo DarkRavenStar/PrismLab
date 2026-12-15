@@ -16,7 +16,7 @@
 TEST_CASE("CanvasStatsAreReflectedAndPlotted")
 {
 	reflect::Registry registry = reflect::MakeRegistry();
-	REQUIRE(ui::RegisterUIReflection(registry));
+	ui::RegisterUIReflection(registry);
 	std::string errors;
 	REQUIRE(reflect::FinalizeRegistry(registry, &errors));
 	const reflect::TypeInfo* stats = reflect::FindType(registry, "ui::CanvasStats");

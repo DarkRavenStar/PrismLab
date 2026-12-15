@@ -7,6 +7,8 @@
 
 #include <cstdio>
 
+#include "Material/IR.h"
+
 namespace
 {
 	using material::Op;

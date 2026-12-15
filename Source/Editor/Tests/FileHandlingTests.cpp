@@ -15,6 +15,7 @@
 #include "Editor/Document.h"
 #include "Editor/DocumentFile.h"
 #include "Editor/FileHandling.h"
+#include "Editor/MaterialDocument.h"
 #include "Editor/NodeSettingsInspector.h"
 #include "Editor/Settings.h"
 #include "Editor/Workspace.h"
@@ -23,6 +24,7 @@
 #include "Platform/FileWrite.h"
 #include "Reflect/JSON.h"
 #include "Reflect/Registry.h"
+#include "Undo/UndoHistory.h"
 
 #if defined(_WIN32)
 #include <windows.h>
@@ -317,6 +319,99 @@ TEST_CASE("SaveAndOpenPutTheFileAtTheTopOfTheRecentList")
 	REQUIRE(OpenDocumentFromPath(*workspace, first.c_str()));
 	REQUIRE(workspace->m_RecentFiles.size() == 2);
 	CHECK(workspace->m_RecentFiles[0] == first);
+}
+
+TEST_CASE("SaveKeepsTheUndoHistoryBesideTheFileAndOpenRestoresIt")
+{
+	const TestFolder folder;
+	const std::string path = folder.File("wall.prismdoc");
+	const std::unique_ptr<Workspace> workspace = MakeFileWorkspace();
+	MoveFirstNode(*workspace);
+	const u32 savedStepCount = undo::StepCount(*workspace->m_Document->History());
+	REQUIRE(savedStepCount > 1);
+	REQUIRE(SaveDocumentToPath(*workspace, path.c_str()));
+	std::vector<u8> undoBytes;
+	REQUIRE
+	(
+		platform::ReadWholeFile(UndoFilePath(path.c_str()).c_str(), undoBytes) ==
+		platform::PlatformStatus::OK
+	);
+
+	// A later run opens the file: the history comes back, and the step that moved the node can be undone.
+	const std::unique_ptr<Workspace> reopened = MakeFileWorkspace();
+	REQUIRE(OpenDocumentFromPath(*reopened, path.c_str()));
+	CHECK(undo::StepCount(*reopened->m_Document->History()) == savedStepCount);
+	CHECK(!reopened->m_Document->IsModified());
+	REQUIRE(reopened->m_Document->CanUndo());
+	CHECK(reopened->m_Document->Undo());
+	CHECK(reopened->m_Document->IsModified());
+
+	// The file is changed outside the editor (no undo file written with it): the history no longer fits and is not loaded.
+	const std::unique_ptr<Workspace> editedElsewhere = MakeFileWorkspace();
+	MoveFirstNode(*editedElsewhere);
+	MoveFirstNode(*editedElsewhere);
+	std::string error;
+	const MaterialDocument* edited =
+		dynamic_cast<const MaterialDocument*>(editedElsewhere->m_Document.get());
+
+	REQUIRE(edited != nullptr);
+	REQUIRE(SaveDocumentFile(FileTestRegistry(), *edited, path.c_str(), &error));
+	const std::unique_ptr<Workspace> stale = MakeFileWorkspace();
+	REQUIRE(OpenDocumentFromPath(*stale, path.c_str()));
+	CHECK(undo::StepCount(*stale->m_Document->History()) == 1);
+	CHECK(!stale->m_Document->CanUndo());
+}
+
+TEST_CASE("ADocumentThatLostANodeKeepsNoUndoFileBecauseItsSlotsDoNotReload")
+{
+	const TestFolder folder;
+	const std::string path = folder.File("wall.prismdoc");
+	const std::unique_ptr<Workspace> workspace = MakeFileWorkspace();
+	REQUIRE(SaveDocumentToPath(*workspace, path.c_str()));
+	std::vector<u8> undoBytes;
+	REQUIRE
+	(
+		platform::ReadWholeFile(UndoFilePath(path.c_str()).c_str(), undoBytes) ==
+		platform::PlatformStatus::OK
+	);
+
+	ui::SelectionBitset first;
+	first.Resize(static_cast<u32>(workspace->m_Document->View().m_Nodes.size()));
+	first.Set(0);
+	workspace->m_Document->DeleteAndReconnect(first);
+	REQUIRE(SaveDocumentToPath(*workspace, path.c_str()));
+	CHECK
+	(
+		platform::ReadWholeFile(UndoFilePath(path.c_str()).c_str(), undoBytes) ==
+		platform::PlatformStatus::NOT_FOUND
+	);
+}
+
+TEST_CASE("ADocumentWithAnUndoneNodeKeepsNoUndoFileBecauseRedoCouldNotReviveItsSlot")
+{
+	const TestFolder folder;
+	const std::string path = folder.File("wall.prismdoc");
+	const std::unique_ptr<Workspace> workspace = MakeFileWorkspace();
+	const std::size_t nodeCount = workspace->m_Document->View().m_Nodes.size();
+	workspace->m_Document->AddNode(0, { .x = 800.0f, .y = 800.0f });
+	REQUIRE(workspace->m_Document->View().m_Nodes.size() == nodeCount + 1);
+	REQUIRE(workspace->m_Document->Undo());
+	REQUIRE(workspace->m_Document->View().m_Nodes.size() == nodeCount);
+	REQUIRE(SaveDocumentToPath(*workspace, path.c_str()));
+
+	// The undone node's slot is retired, which a reloaded graph cannot reproduce: no history is written, so no broken redo.
+	std::vector<u8> undoBytes;
+	CHECK
+	(
+		platform::ReadWholeFile(UndoFilePath(path.c_str()).c_str(), undoBytes) ==
+		platform::PlatformStatus::NOT_FOUND
+	);
+
+	const std::unique_ptr<Workspace> reopened = MakeFileWorkspace();
+	REQUIRE(OpenDocumentFromPath(*reopened, path.c_str()));
+	CHECK(reopened->m_Document->View().m_Nodes.size() == nodeCount);
+	CHECK(!reopened->m_Document->CanUndo());
+	CHECK(!reopened->m_Document->CanRedo());
 }
 
 TEST_CASE("ARecentFileOpensAfterTheUnsavedQuestion")

@@ -8,7 +8,7 @@
 #include "doctest/doctest.h"
 
 #include "Core/SlotTable.h"
-#include "Core/Study/TrackingAllocator.h"
+#include "Core/TrackingAllocator.h"
 
 using namespace core;
 

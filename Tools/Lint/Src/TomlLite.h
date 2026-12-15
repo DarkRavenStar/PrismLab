@@ -13,7 +13,7 @@
 
 namespace prismlint
 {
-	enum class TomlKind : std::uint8_t
+	enum class TomlType : std::uint8_t
 	{
 		String,
 		Integer,
@@ -25,7 +25,7 @@ namespace prismlint
 	// One TOML value. A table keeps its keys in file order (m_Keys[i] names m_Items[i]); an array keeps its items in m_Items.
 	struct TomlValue
 	{
-		TomlKind m_Kind = TomlKind::Table;
+		TomlType m_Type = TomlType::Table;
 		std::string m_String;
 		std::int64_t m_Integer = 0;
 		bool m_Boolean = false;

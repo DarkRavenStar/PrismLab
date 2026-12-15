@@ -3,7 +3,7 @@
 #include "doctest/doctest.h"
 
 #include "Core/Study/Pool.h"
-#include "Core/Study/TrackingAllocator.h"
+#include "Core/TrackingAllocator.h"
 
 using namespace core;
 

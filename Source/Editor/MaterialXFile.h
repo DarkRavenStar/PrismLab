@@ -6,9 +6,15 @@
 
 #pragma once
 
+#include <string>
 #include <string_view>
 
-#include "Editor/Workspace.h"
+#include "Core/BasicTypes.h"
+
+namespace editor
+{
+	struct Workspace;
+} // namespace editor
 
 namespace material
 {

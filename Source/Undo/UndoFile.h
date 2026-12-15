@@ -42,7 +42,13 @@
 #include <span>
 #include <vector>
 
-#include "Undo/UndoHistory.h"
+#include "Core/BasicTypes.h"
+
+namespace undo
+{
+	struct ChangeDomain;
+	struct UndoHistory;
+} // namespace undo
 
 namespace reflect
 {

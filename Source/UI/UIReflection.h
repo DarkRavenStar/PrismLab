@@ -10,6 +10,6 @@
 
 namespace ui
 {
-	// Always true: the generated registration code is part of every build.
-	bool RegisterUIReflection(reflect::Registry& registry);
+	// The generated registration code is part of every build, so this cannot fail.
+	void RegisterUIReflection(reflect::Registry& registry);
 } // namespace ui

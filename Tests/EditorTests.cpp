@@ -466,7 +466,7 @@ TEST_CASE("EditorNodeSettingsApplyThroughTheDocumentWithUndo")
 TEST_CASE("EditorNodeSettingsTypeTableIsGenerated")
 {
 	reflect::Registry registry = reflect::MakeRegistry();
-	REQUIRE(editor::RegisterEditorReflection(registry));
+	editor::RegisterEditorReflection(registry);
 	std::string errors;
 	REQUIRE(reflect::FinalizeRegistry(registry, &errors));
 	editor::NodeSettingsInspector inspector;
@@ -494,9 +494,9 @@ TEST_CASE("EditorInspectorsBindToIndependentRegistries")
 	reflect::Registry first = reflect::MakeRegistry();
 	reflect::Registry second = reflect::MakeRegistry();
 	std::string errors;
-	REQUIRE(editor::RegisterEditorReflection(first));
+	editor::RegisterEditorReflection(first);
 	REQUIRE(reflect::FinalizeRegistry(first, &errors));
-	REQUIRE(editor::RegisterEditorReflection(second));
+	editor::RegisterEditorReflection(second);
 	REQUIRE(reflect::FinalizeRegistry(second, &errors));
 	editor::NodeSettingsInspector firstInspector;
 	editor::NodeSettingsInspector secondInspector;
@@ -514,8 +514,8 @@ TEST_CASE("EditorInspectorsBindToIndependentRegistries")
 TEST_CASE("InspectorRowsFollowTheReflectedFields")
 {
 	reflect::Registry registry = reflect::MakeRegistry();
-	REQUIRE(editor::RegisterEditorReflection(registry));
-	REQUIRE(render::RegisterRenderReflection(registry));
+	editor::RegisterEditorReflection(registry);
+	render::RegisterRenderReflection(registry);
 	std::string errors;
 	REQUIRE(reflect::FinalizeRegistry(registry, &errors));
 
@@ -594,7 +594,7 @@ TEST_CASE("InspectorRowsFollowTheReflectedFields")
 TEST_CASE("EditorSettingsRoundTripAndTolerateChangedFiles")
 {
 	reflect::Registry registry = reflect::MakeRegistry();
-	REQUIRE(editor::RegisterEditorReflection(registry));
+	editor::RegisterEditorReflection(registry);
 	std::string errors;
 	REQUIRE(reflect::FinalizeRegistry(registry, &errors));
 

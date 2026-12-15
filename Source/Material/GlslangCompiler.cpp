@@ -1,6 +1,8 @@
 // HLSL compilation through glslang. Each call owns its shader and program; initialization is process-wide.
 #include "Material/GlslangCompiler.h"
 
+#include "Material/ShaderService.h"
+
 #ifdef PRISMLAB_HAS_GLSLANG
 #include <cstring>
 #include <limits>

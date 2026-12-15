@@ -51,7 +51,7 @@ namespace editor
 		row.m_Width = settings.m_Width;
 	}
 
-	bool RegisterEditorReflection(reflect::Registry& registry)
+	void RegisterEditorReflection(reflect::Registry& registry)
 	{
 		MetaRegister_prismlab_editor_lib(registry);
 		// CanvasStats (plotted in the trace), FontSettings, TextStyle
@@ -59,8 +59,6 @@ namespace editor
 
 		// NodeRecord, LocalTransform, SceneTables: the outliner inspector and the scene file
 		scene::RegisterSceneReflection(registry);
-
-		return true;
 	}
 
 	bool BindNodeSettingsInspector(

@@ -22,7 +22,7 @@
 
 #include "Compression/Compress.h"
 #include "Core/Arena.h"
-#include "Core/Study/TrackingAllocator.h"
+#include "Core/TrackingAllocator.h"
 #include "Material/CompileSystem.h"
 #include "Material/Compiler.h"
 #include "Material/GlslangCompiler.h"
@@ -2703,11 +2703,7 @@ TEST_CASE("ShaderServiceTypesAreReflected")
 {
 	reflect::Registry registry = reflect::MakeRegistry();
 
-	if (!RegisterNodeRecords(registry))
-	{
-		return; // a build without the catalogue has no generated tables
-	}
-
+	RegisterNodeRecords(registry);
 	std::string errors;
 	REQUIRE(reflect::FinalizeRegistry(registry, &errors));
 	const reflect::TypeInfo* desc = reflect::FindType(registry, "material::ShaderServiceDesc");

@@ -36,6 +36,55 @@ namespace
 	using editor::Workspace;
 	using editor::WriteDocumentText;
 
+	// True when no slot of the pool was ever freed: the live slots are 0..count-1, every one in its first generation, and none is
+	// retired (an undone addition: redo revives it, but a rebuilt graph hands it out as free). Only then does a graph rebuilt from
+	// the file (slots handed out in file order) hold the same handles as the live one.
+	template <typename Tag>
+	bool IsPoolCompact(const core::HandlePool<Tag>& pool)
+	{
+		const core::SlotTable& slots = pool.m_Slots;
+
+		for (u32 slot = 0; slot < slots.m_Capacity; ++slot)
+		{
+			const bool isInUse = core::IsSlotInUse(slots, slot);
+			const bool isRetired = slots.m_Rows[slot].m_NextFreeOrState == core::SLOT_STATE_RETIRED;
+
+			if (isRetired || isInUse != (slot < slots.m_Count) || core::GetSlotGeneration(slots, slot) != 1)
+			{
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	// An undo history targets graph slots and generations, which only a compact graph reproduces on load (see SaveUndoFile).
+	bool IsGraphLayoutReproducible(const graph::Graph& graph)
+	{
+		return IsPoolCompact(graph.m_Nodes.m_Pool) && IsPoolCompact(graph.m_Sockets.m_Pool) &&
+			IsPoolCompact(graph.m_Links.m_Pool);
+	}
+
+	// What this build can load from an undo file of a material document.
+	undo::UndoFileContext MakeMaterialUndoContext(
+		const reflect::Registry& registry,
+		u64 documentHash
+	)
+	{
+		static const undo::ChangeDomain* const DOMAINS[] =
+		{
+			&graph::GRAPH_CHANGES,
+			&editor::GRAPH_DOCUMENT_CHANGES,
+		};
+
+		return
+		{
+			.m_Domains = DOMAINS,
+			.m_Registry = &registry,
+			.m_DocumentHash = documentHash,
+		};
+	}
+
 	// documents keep the pointer
 	const char* const LOADED_DOCUMENT_NAME = "Material: opened document";
 	// No document has this serial: the name a recovered autosave file moves to is not the one of a document's autosave.
@@ -1075,6 +1124,74 @@ namespace editor
 			dynamic_cast<const MaterialDocument*>(workspace.m_Document.get()) != nullptr;
 	}
 
+	// Writes the undo tree beside the saved file, so the history survives a restart. The hash is of the document as saved: an edit
+	// made outside the editor makes the file stale and the next Open refuses it. A graph that was ever edited by deleting leaves
+	// slots a rebuilt graph does not have, so its history is not saved (and an older undo file is removed).
+	static void SaveUndoBesideDocument(
+		Workspace& workspace,
+		const MaterialDocument& document,
+		const char* path
+	)
+	{
+		const reflect::Registry& registry = *workspace.m_Engine.m_Registry;
+
+		if (!IsGraphLayoutReproducible(document.Graph()))
+		{
+			std::error_code ignored;
+			std::filesystem::remove(MakeFilePath(UndoFilePath(path)), ignored);
+
+			return;
+		}
+
+		const u64 hash = HashDocumentState(registry, DescribeDocumentFile(document));
+		const undo::UndoFileContext context = MakeMaterialUndoContext(registry, hash);
+		std::string error;
+
+		if (!SaveUndoFile(document.Graph().m_History, context, path, &error))
+		{
+			LogToWorkspace
+			(
+				workspace,
+				LogLevel::WARN,
+				"Save: undo history not kept: %s",
+				error.c_str()
+			);
+		}
+	}
+
+	// Restores the undo tree saved beside `path` into a document just built from that file. Silent when there is none; a stale or
+	// foreign file is reported and the document keeps its empty history.
+	static void LoadUndoBesideDocument(
+		Workspace& workspace,
+		MaterialDocument& document,
+		const char* path
+	)
+	{
+		std::vector<u8> probe;
+
+		if (platform::ReadWholeFile(UndoFilePath(path).c_str(), probe) ==
+			platform::PlatformStatus::NOT_FOUND)
+		{
+			return;
+		}
+
+		const reflect::Registry& registry = *workspace.m_Engine.m_Registry;
+		const u64 hash = HashDocumentState(registry, DescribeDocumentFile(document));
+		const undo::UndoFileContext context = MakeMaterialUndoContext(registry, hash);
+		std::string error;
+
+		if (!LoadUndoFile(document.RestorableHistory(), context, path, &error))
+		{
+			LogToWorkspace
+			(
+				workspace,
+				LogLevel::WARN,
+				"Open: undo history not restored: %s",
+				error.c_str()
+			);
+		}
+	}
+
 	bool SaveDocumentToPath(Workspace& workspace, const char* path)
 	{
 		const MaterialDocument* document =
@@ -1104,6 +1221,7 @@ namespace editor
 		// the undo tree remembers the saved state: IsModified() is false until the next edit
 		workspace.m_Document->MarkSaved();
 		LogToWorkspace(workspace, LogLevel::OK, "Saved %s", path);
+		SaveUndoBesideDocument(workspace, *document, path);
 		// Last: `path` may be the text of m_DocumentPath itself.
 		workspace.m_DocumentPath = std::string(path);
 		AddRecentFile(workspace.m_RecentFiles, workspace.m_DocumentPath);
@@ -1169,6 +1287,7 @@ namespace editor
 
 		// Copied first: `path` may be the text of m_DocumentPath, which ReplaceDocument clears.
 		const std::string openedPath = path;
+		LoadUndoBesideDocument(workspace, *document, openedPath.c_str());
 		ReplaceDocument(workspace, std::move(document));
 		LogToWorkspace(workspace, LogLevel::OK, "Opened %s", openedPath.c_str());
 		AddRecentFile(workspace.m_RecentFiles, openedPath);

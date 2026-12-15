@@ -6,7 +6,7 @@
 
 #include "doctest/doctest.h"
 
-#include "Core/Study/TrackingAllocator.h"
+#include "Core/TrackingAllocator.h"
 #include "Graph/Graph.h"
 #include "Render/Lights.h"
 #include "Render/RenderTables.h"

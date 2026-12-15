@@ -7,7 +7,7 @@ There is no project-wide prefix: the module name is the namespace.
 
 | Target | Folder | Namespace | What |
 |---|---|---|---|
-| `engine::core` | [Core](Core.md) | `core::` | types, assert, log, Arena, Array, HandlePool, ListSpan, FNV-1a (names), XXH3 (byte ranges); `engine::core_study` holds the stack and block allocators, Pool, StringPool and the tracking allocator (tests and benchmarks only) |
+| `engine::core` | [Core](Core.md) | `core::` | types, assert, log, Arena, Array, HandlePool, ListSpan, FNV-1a (names), XXH3 (byte ranges); `engine::core_study` holds the stack and block allocators, Pool and StringPool (tests and benchmarks only) |
 | `engine::doctest` | [Test](Test.md) | doctest | `TEST_CASE`, `CHECK`, `REQUIRE` and one shared `main` ([doctest](https://github.com/doctest/doctest)); every test executable uses it through `engine_add_tests`; exit code 0, 1, or 77 when a test marked itself skipped |
 | `engine::platform` | [Platform](Platform.md) | `platform::` | thread roles and core placement, system trace markers, thermal state, bundled assets, virtual memory, file change notification, crash files (Windows, Linux, Android, HarmonyOS) |
 | `engine::profile` | [Profile](Profile.md) | `profile::` | zones, frame marks, plots through Tracy; in-process zone statistics |

@@ -7,7 +7,7 @@
 #include "doctest/doctest.h"
 #include "meshoptimizer.h"
 
-#include "Core/Study/TrackingAllocator.h"
+#include "Core/TrackingAllocator.h"
 #include "Render/GltfImport.h"
 #include "Render/GltfMeshopt.h"
 

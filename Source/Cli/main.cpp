@@ -234,8 +234,9 @@ namespace
 		material::NodeCatalog catalogue;
 		std::string errors;
 
-		if (!material::RegisterNodeRecords(registry) ||
-			!material::BuildNodeCatalog(registry, catalogue, &errors))
+		material::RegisterNodeRecords(registry);
+
+		if (!material::BuildNodeCatalog(registry, catalogue, &errors))
 		{
 			std::fprintf
 			(
@@ -286,10 +287,11 @@ namespace
 		reflect::Registry registry = reflect::MakeRegistry();
 		std::string errors;
 		scene::RegisterSceneReflection(registry);
+		cli::RegisterCLIReflection(registry);
+		material::RegisterNodeRecords(registry);
+		render::RegisterRenderReflection(registry);
 
-		if (!cli::RegisterCLIReflection(registry) || !material::RegisterNodeRecords(registry) ||
-			!render::RegisterRenderReflection(registry) ||
-			!reflect::FinalizeRegistry(registry, &errors))
+		if (!reflect::FinalizeRegistry(registry, &errors))
 		{
 			std::fprintf(stderr, "error: reflection registry: %s\n", errors.c_str());
 
@@ -320,7 +322,9 @@ namespace
 		reflect::Registry registry = reflect::MakeRegistry();
 		std::string errors;
 
-		if (!cli::RegisterCLIReflection(registry) || !reflect::FinalizeRegistry(registry, &errors))
+		cli::RegisterCLIReflection(registry);
+
+		if (!reflect::FinalizeRegistry(registry, &errors))
 		{
 			std::fprintf(stderr, "error: reflection registry: %s\n", errors.c_str());
 

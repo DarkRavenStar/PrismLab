@@ -11,7 +11,7 @@
 
 #include "Compression/Compress.h"
 #include "Core/Array.h"
-#include "Core/Study/TrackingAllocator.h"
+#include "Core/TrackingAllocator.h"
 #include "Jobs/JobSystem.h"
 
 using namespace compress;

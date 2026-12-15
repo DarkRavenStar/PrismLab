@@ -25,7 +25,7 @@
 
 #include "doctest/doctest.h"
 
-#include "Core/Study/TrackingAllocator.h"
+#include "Core/TrackingAllocator.h"
 #include "Editor/DocumentFile.h"
 #include "Editor/FileHandling.h"
 #include "Editor/GraphDocument.h"
@@ -38,6 +38,7 @@
 #include "Editor/NodeSettings.h"
 #include "Editor/NodeSettingsInspector.h"
 #include "Editor/Settings.h"
+#include "Editor/Workspace.h"
 #include "Graph/GraphTypes.h"
 #include "Material/IR.h"
 #include "Material/MaterialX.h"

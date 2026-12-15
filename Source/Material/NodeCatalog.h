@@ -73,8 +73,8 @@ namespace material
 		}
 	};
 
-	// Adds the generated typed @node rows of Nodes/*.meta to `registry`. Always true: the generated records are part of every build.
-	bool RegisterNodeRecords(reflect::Registry& registry);
+	// Adds the generated typed @node rows of Nodes/*.meta to `registry`; the generated records are part of every build, so this cannot fail.
+	void RegisterNodeRecords(reflect::Registry& registry);
 
 	bool BuildNodeCatalog
 	(
