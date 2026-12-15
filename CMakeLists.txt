@@ -32,7 +32,7 @@ include(Cmake/Deps.cmake)
 option(ENGINE_WARNINGS_AS_ERRORS "Treat warnings in engine targets as errors" ON)
 set(ENGINE_BUILD_TESTS ${PRISMLAB_BUILD_TESTS} CACHE BOOL "" FORCE)  # engine tests run in this tree too, with every compiler
 set(ENGINE_BUILD_UI ${PRISMLAB_BUILD_APPS} CACHE BOOL "" FORCE)  # engine::ui needs the imgui target defined below
-set(ENGINE_UI_TEST_FONT "${CMAKE_SOURCE_DIR}/thirdparty/fonts/NotoSans-Regular.ttf" CACHE FILEPATH "" FORCE)  # the MSDF atlas tests load this font
+set(ENGINE_UI_TEST_FONT "${CMAKE_SOURCE_DIR}/ThirdParty/fonts/NotoSans-Regular.ttf" CACHE FILEPATH "" FORCE)  # the MSDF atlas tests load this font
 # Profiler behind PROFILE_ZONE / PROFILE_FRAME / PROFILE_PLOT (Source/Profile/README.md):
 #   tracy   the Tracy client is compiled in and idle until profile::StartProfiler() (default);
 #   native  no Tracy: zones and plots reach only the system tracer (ATrace, HiTrace, PIX) and the zone statistics.
@@ -75,7 +75,7 @@ find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND AND NOT ANDROID)
     foreach(lint check_layers check_integration check_reflected_types)
         add_test(NAME prismlab_${lint}
-                 COMMAND ${CMAKE_TEST_LAUNCHER} "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/tools/${lint}.py" --selftest)
+                 COMMAND ${CMAKE_TEST_LAUNCHER} "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/Tools/${lint}.py" --selftest)
     endforeach()
 endif()
 

@@ -10,7 +10,7 @@ The old `engine::test` registry (`TEST_CHECK`, `TestFramework.*`) was deleted wh
 2. `#include <doctest/doctest.h>`, then `TEST_CASE("Name") { CHECK(a == b); REQUIRE(ptr != nullptr); }`.
    A condition with `&&` or `||` needs a second pair of parentheses: `CHECK((a && b))`.
    Split it into two checks when you want the operand values in the failure text; keep it together when the second part depends on the first.
-3. Build with `ENGINE_DOCTEST_DIR` set: the engine presets set it to `../thirdparty/doctest`, the copy the application build uses too.
+3. Build with `ENGINE_DOCTEST_DIR` set: the engine presets set it to `../ThirdParty/doctest`, the copy the application build uses too.
 4. Run the executable: it prints the number of test cases and assertions.
    `--help` lists the filters (`-tc=<name>`, `-ltc` to list), and `--reporters=junit` writes XML.
 5. Useful: `CHECK(x == doctest::Approx(1.0))`, `SUBCASE("name")` for shared setup, `TEST_CASE_TEMPLATE` for several types.

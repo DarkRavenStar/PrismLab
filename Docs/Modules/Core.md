@@ -327,7 +327,7 @@ core::Hash128 id = core::HashBytes128(bytes, size);    // 128 bit, for content a
 
 Names known at compile time keep FNV-1a, which is `constexpr`.
 Bytes read at run time use XXH3.
-That is xxHash 0.8.2, in [ThirdParty/xxhash](../../thirdparty/xxhash).
+That is xxHash 0.8.2, in [ThirdParty/xxhash](../../ThirdParty/xxhash).
 `Hash.cpp` uses it as one header with the streaming API compiled out, so it allocates nothing and starts no threads.
 The two families are never mixed in one key.
 `engine_core_tests` prints both speeds over 16 MiB (`HashThroughputFnvVersusXxh3`).

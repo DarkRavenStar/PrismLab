@@ -5,7 +5,7 @@ Code says what to time with three macros; two receivers sit behind them.
 
 - [Tracy](https://github.com/wolfpld/tracy) is the profiler you look at.
   It shows a timeline of every thread with its zones, the frames, and the plots, live while the program runs or from a saved `.tracy` file.
-  It is compiled in by default and vendored in [ThirdParty/tracy](../../thirdparty/tracy).
+  It is compiled in by default and vendored in [ThirdParty/tracy](../../ThirdParty/tracy).
 - Zone statistics are our own small recorder for the one thing Tracy cannot do inside the process.
   A test or a benchmark asks "how long did each job take" and gets a table back: count, total, minimum, median, 99th percentile and maximum per zone name.
   Tracy keeps its data in a separate viewer process reached over a socket, so it cannot answer that from inside the program.

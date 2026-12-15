@@ -1,7 +1,7 @@
 # Source/Compression (`compress::`)
 
 Block-parallel compression on zstd 1.5.7, behind plain structs and free functions.
-The zstd copy is in [ThirdParty/zstd](../../thirdparty/zstd) under BSD-3-Clause.
+The zstd copy is in [ThirdParty/zstd](../../ThirdParty/zstd) under BSD-3-Clause.
 The API is [Compress.h](../../Source/Compression/Compress.h).
 
 ```cpp

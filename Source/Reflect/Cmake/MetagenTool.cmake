@@ -11,7 +11,7 @@
 set(ENGINE_METAGEN_DIR "" CACHE PATH "Tools/Metagen source folder; empty = Tools/Metagen of this repository")
 set(metagenDir "${ENGINE_METAGEN_DIR}")
 if(NOT metagenDir)
-    foreach(candidate "${CMAKE_SOURCE_DIR}/tools/metagen")
+    foreach(candidate "${CMAKE_SOURCE_DIR}/Tools/Metagen")
         if(EXISTS "${candidate}/CMakeLists.txt")
             get_filename_component(metagenDir "${candidate}" ABSOLUTE)
             break()

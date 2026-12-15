@@ -34,7 +34,7 @@ endif()
 # library (MATERIALX_BUILD_SHARED_LIBS stays undefined, so its export macros are empty). Generated.h is configured here
 # the way the upstream CMakeLists does it (version and the versioned namespace MaterialX_v1_39_5).
 # The library reports errors by throwing; only MaterialXDocument.cpp calls it, and catches everything (MaterialXDocument.h).
-set(PRISMLAB_MATERIALX_DIR ${CMAKE_SOURCE_DIR}/thirdparty/materialx/source)
+set(PRISMLAB_MATERIALX_DIR ${CMAKE_SOURCE_DIR}/ThirdParty/materialx/source)
 set(MATERIALX_MAJOR_VERSION 1)
 set(MATERIALX_MINOR_VERSION 39)
 set(MATERIALX_BUILD_VERSION 5)
@@ -45,7 +45,7 @@ file(GLOB PRISMLAB_MATERIALX_SOURCES CONFIGURE_DEPENDS
     ${PRISMLAB_MATERIALX_DIR}/MaterialXFormat/External/PugiXML/pugixml.cpp)
 # The standard library definitions (libraries/stdlib/stdlib_defs.mtlx: nodedefs and geompropdefs such as Nworld) are
 # compiled in as a byte array, so validation knows the standard nodes on every platform without shipping data files.
-set(PRISMLAB_MATERIALX_STDLIB ${CMAKE_SOURCE_DIR}/thirdparty/materialx/libraries/stdlib/stdlib_defs.mtlx)
+set(PRISMLAB_MATERIALX_STDLIB ${CMAKE_SOURCE_DIR}/ThirdParty/materialx/libraries/stdlib/stdlib_defs.mtlx)
 set(PRISMLAB_MATERIALX_STDLIB_CPP ${CMAKE_CURRENT_BINARY_DIR}/materialx/MaterialXStandardDefinitions.cpp)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${PRISMLAB_MATERIALX_STDLIB})
 file(READ ${PRISMLAB_MATERIALX_STDLIB} PRISMLAB_MATERIALX_STDLIB_HEX HEX)

@@ -118,9 +118,9 @@ Dear ImGui's own Alt (a hundred times finer) and its keyboard tweaking are uncha
 
 ### Third-party code
 
-- [msdfgen](../../thirdparty/msdfgen): MIT, generator only.
-- [FreeType](../../thirdparty/freetype): FTL. It provides glyph outlines and metrics, and is the default source.
-- [stb_truetype](../../thirdparty/stb_truetype): public domain or MIT. It does the same job and is kept beside FreeType.
+- [msdfgen](../../ThirdParty/msdfgen): MIT, generator only.
+- [FreeType](../../ThirdParty/freetype): FTL. It provides glyph outlines and metrics, and is the default source.
+- [stb_truetype](../../ThirdParty/stb_truetype): public domain or MIT. It does the same job and is kept beside FreeType.
 
 See [ThirdParty/ENGINE_UI.md](../../ThirdParty/ENGINE_UI.md).
 

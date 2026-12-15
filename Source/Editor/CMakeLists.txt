@@ -46,12 +46,12 @@ target_compile_definitions(prismlab_editor PRIVATE PRISMLAB_EDITOR_SELFTEST=$<BO
 if(PRISMLAB_OHOS_APP)
     # The package takes the fonts and tours from beside the library.
     add_custom_command(TARGET prismlab_editor POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/thirdparty/fonts" "$<TARGET_FILE_DIR:prismlab_editor>/fonts"
+        COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/ThirdParty/fonts" "$<TARGET_FILE_DIR:prismlab_editor>/fonts"
         COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/Tours" "$<TARGET_FILE_DIR:prismlab_editor>/tours")
 elseif(NOT ANDROID)
     # Bundled fonts (ThirdParty/fonts, SIL OFL) next to the executable: the editor reads <exe folder>/fonts/.
     add_custom_command(TARGET prismlab_editor POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/thirdparty/fonts" "$<TARGET_FILE_DIR:prismlab_editor>/fonts"
+        COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/ThirdParty/fonts" "$<TARGET_FILE_DIR:prismlab_editor>/fonts"
         COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/Tours" "$<TARGET_FILE_DIR:prismlab_editor>/tours")
     engine_embed_manifest(prismlab_editor)
     add_test(NAME prismlab_editor_smoke COMMAND prismlab_editor --smoke)

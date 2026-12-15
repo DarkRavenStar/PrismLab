@@ -322,7 +322,7 @@ if(PRISMLAB_BUILD_APPS)
             prismlab_add_gpu_test(
                 prismlab_render_text_gpu_tests SOURCES MSDFTextGPUTest.cpp NAME_PREFIX prismlab_render_text_golden LIBS engine::jobs
                 DEFINITIONS
-                    PRISMLAB_TEST_FONT="${CMAKE_SOURCE_DIR}/thirdparty/fonts/NotoSans-Regular.ttf"
+                    PRISMLAB_TEST_FONT="${CMAKE_SOURCE_DIR}/ThirdParty/fonts/NotoSans-Regular.ttf"
                     PRISMLAB_TEXT_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/Golden"
             )
             # GPU culling and Hi-Z occlusion with the frame graph's planned barriers (native Vulkan): the same checks must pass.

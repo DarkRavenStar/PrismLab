@@ -873,9 +873,9 @@ render::ViewerSetModel(viewer, model, &jobs);          // blocks are compressed 
 
 Libraries, all vendored (see [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md)):
 
-- [bc7enc_rdo](../../thirdparty/bc7enc_rdo) for BC7, BC4 and BC5 (MIT or public domain).
-- [astcenc](../../thirdparty/astcenc) 5.3.0 for ASTC 4x4 (Apache-2.0).
-- [libktx](../../thirdparty/libktx) 4.4.2 with zstd 1.5.7 for the KTX2 cache container (Apache-2.0 and BSD-3-Clause).
+- [bc7enc_rdo](../../ThirdParty/bc7enc_rdo) for BC7, BC4 and BC5 (MIT or public domain).
+- [astcenc](../../ThirdParty/astcenc) 5.3.0 for ASTC 4x4 (Apache-2.0).
+- [libktx](../../ThirdParty/libktx) 4.4.2 with zstd 1.5.7 for the KTX2 cache container (Apache-2.0 and BSD-3-Clause).
 
 astcenc is built without SIMD, so one build serves every platform and compiler.
 It is the slowest of the encoders, which the cache hides after the first load.

@@ -19,7 +19,7 @@ add_library(
 add_library(prismlab::render_import ALIAS prismlab_render_import)
 target_link_libraries(prismlab_render_import PUBLIC prismlab::render_core)
 # cgltf and stb_image: vendored single headers (ThirdParty/cgltf, ThirdParty/stb), their warnings are not ours.
-target_include_directories(prismlab_render_import SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/thirdparty ${CMAKE_SOURCE_DIR}/thirdparty/miniz)
+target_include_directories(prismlab_render_import SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/ThirdParty ${CMAKE_SOURCE_DIR}/ThirdParty/miniz)
 include(thirdparty.cmake)  # miniz, bc7enc, astcenc, libktx, our KTX2 writer, MikkTSpace, meshoptimizer
 # prismlab_miniz (EXR deflate) reaches render_import through prismlab_libktx, which links it once.
 target_link_libraries(prismlab_render_import PRIVATE prismlab_bc7enc prismlab_astcenc prismlab_ktx2_writer prismlab_libktx)
@@ -50,10 +50,10 @@ if(PRISMLAB_BUILD_APPS)
     # ThirdParty/vma); volk loads the entry points at run time from the loader SDL opens (VK_NO_PROTOTYPES), so nothing links
     # against a Vulkan library. Third-party Vulkan plumbing, compiled without our warning flags (versions in
     # THIRD_PARTY_NOTICES.md): volk (entry points), OffsetAllocator (Aaltonen's O(1) allocator, for bindless heap ranges).
-    add_library(prismlab_vulkan_thirdparty STATIC ${CMAKE_SOURCE_DIR}/thirdparty/volk/volk.c ${CMAKE_SOURCE_DIR}/thirdparty/offset_allocator/offsetAllocator.cpp)
+    add_library(prismlab_vulkan_thirdparty STATIC ${CMAKE_SOURCE_DIR}/ThirdParty/volk/volk.c ${CMAKE_SOURCE_DIR}/ThirdParty/offset_allocator/offsetAllocator.cpp)
     target_include_directories(
         prismlab_vulkan_thirdparty SYSTEM PUBLIC
-        ${CMAKE_SOURCE_DIR}/thirdparty/vulkan/include ${CMAKE_SOURCE_DIR}/thirdparty/volk ${CMAKE_SOURCE_DIR}/thirdparty/offset_allocator ${CMAKE_SOURCE_DIR}/thirdparty/vma
+        ${CMAKE_SOURCE_DIR}/ThirdParty/vulkan/include ${CMAKE_SOURCE_DIR}/ThirdParty/volk ${CMAKE_SOURCE_DIR}/ThirdParty/offset_allocator ${CMAKE_SOURCE_DIR}/ThirdParty/vma
     )
     target_compile_definitions(prismlab_vulkan_thirdparty PUBLIC VK_NO_PROTOTYPES)
     target_link_libraries(prismlab_render_gpu PRIVATE prismlab_vulkan_thirdparty)
@@ -74,7 +74,7 @@ if(PRISMLAB_BUILD_APPS)
     # What the GPU test programs and the prismlab_render tool share: the skip exit code, --backend / --disable-tier,
     # device creation with the skip message, SavePNG, picture comparison, the closing PASS / FAIL line.
     add_library(prismlab_render_gpu_test_support STATIC Tests/GPUTestSupport.cpp)
-    target_include_directories(prismlab_render_gpu_test_support PUBLIC tests)
+    target_include_directories(prismlab_render_gpu_test_support PUBLIC Tests)
     target_link_libraries(prismlab_render_gpu_test_support PUBLIC prismlab::render_gpu PRIVATE ${PRISMLAB_SDL_TARGET})
     engine_target_warnings(prismlab_render_gpu_test_support)
 
@@ -114,10 +114,10 @@ if(PRISMLAB_BUILD_APPS)
             get_target_property(PRISMLAB_GPU_STRUCTS_DIRECTORY prismlab_render_core METAGEN_OUTPUT_DIRECTORY)
             add_custom_target(
                 prismlab_render_shaders ALL
-                COMMAND ${Python3_EXECUTABLE} -I "${CMAKE_SOURCE_DIR}/tools/compile_shaders.py"
+                COMMAND ${Python3_EXECUTABLE} -I "${CMAKE_SOURCE_DIR}/Tools/compile_shaders.py"
                         "${CMAKE_CURRENT_SOURCE_DIR}/Shaders" "${PRISMLAB_SHADER_OUTPUT}" ${PRISMLAB_DXC_MISSING_ARGUMENT}
                         --include-dir "${PRISMLAB_GPU_STRUCTS_DIRECTORY}"
-                DEPENDS ${PRISMLAB_SHADER_SOURCES} "${PRISMLAB_GPU_STRUCTS_DIRECTORY}/GpuStructs.generated.hlsli" "${CMAKE_SOURCE_DIR}/tools/compile_shaders.py"
+                DEPENDS ${PRISMLAB_SHADER_SOURCES} "${PRISMLAB_GPU_STRUCTS_DIRECTORY}/GpuStructs.generated.hlsli" "${CMAKE_SOURCE_DIR}/Tools/compile_shaders.py"
                 COMMENT "Compiling shaders (DXC)"
                 VERBATIM
             )
