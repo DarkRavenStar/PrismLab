@@ -1660,6 +1660,25 @@ namespace
 
 namespace reflect
 {
+	const char* GetBinaryStatusName(BinaryStatus status)
+	{
+		switch (status)
+		{
+		case BinaryStatus::OK: return "OK";
+		case BinaryStatus::OUT_OF_MEMORY: return "OUT_OF_MEMORY";
+		case BinaryStatus::BAD_MAGIC: return "BAD_MAGIC";
+		case BinaryStatus::UNSUPPORTED_FORMAT_VERSION: return "UNSUPPORTED_FORMAT_VERSION";
+		case BinaryStatus::TRUNCATED: return "TRUNCATED";
+		case BinaryStatus::MALFORMED: return "MALFORMED";
+		case BinaryStatus::TYPE_MISMATCH: return "TYPE_MISMATCH";
+		case BinaryStatus::VALUE_OUT_OF_RANGE: return "VALUE_OUT_OF_RANGE";
+		case BinaryStatus::UNKNOWN_ENUM_VALUE: return "UNKNOWN_ENUM_VALUE";
+		case BinaryStatus::NESTING_TOO_DEEP: return "NESTING_TOO_DEEP";
+		}
+
+		return "UNKNOWN";
+	}
+
 	BinaryStatus WriteBinary(
 		core::Array<u8>& output,
 		const void* object,

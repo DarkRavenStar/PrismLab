@@ -56,6 +56,8 @@ namespace core
 	// Takes `capacity` bytes from `backing` (default: the heap). Empty stack (m_Base == nullptr) when that fails.
 	[[nodiscard]] StackAllocator CreateStackAllocator(u64 capacity, Allocator backing);
 
+	[[nodiscard]] StackAllocator CreateStackAllocatorFromBuffer(void* memory, u64 size);
+
 	void DestroyStackAllocator(StackAllocator& stack);
 
 	// Not zeroed. nullptr when the two ends would overlap.

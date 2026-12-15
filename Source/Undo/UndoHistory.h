@@ -391,6 +391,8 @@ namespace undo
 		ApplyDirection direction
 	);
 
+	const char* OpName(const UndoChange& change); // the domain's name of m_Op, or ""
+
 	u64 NowMs(const UndoHistory& history); // milliseconds since CreateHistory
 
 	// NowMs less the duration; 0 for a younger history

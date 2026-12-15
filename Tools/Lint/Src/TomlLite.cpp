@@ -713,4 +713,18 @@ namespace prismlint
 
 		return false;
 	}
+
+	const char* TomlTypeName(TomlType type)
+	{
+		switch (type)
+		{
+		case TomlType::String: return "a string";
+		case TomlType::Integer: return "an integer";
+		case TomlType::Boolean: return "a boolean";
+		case TomlType::Array: return "an array";
+		case TomlType::Table: return "a table";
+		}
+
+		return "a value";
+	}
 } // namespace prismlint

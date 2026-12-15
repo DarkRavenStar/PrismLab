@@ -60,4 +60,7 @@ namespace core
 
 	// Scans the guards of every live block; returns how many blocks have a damaged guard (also added to the stats).
 	u64 CheckGuards(AllocationTracker& tracker);
+
+	// Forgets the live list and zeroes the stats; use after the parent was reset (an arena) so nothing is freed twice.
+	void ResetAllocationTracker(AllocationTracker& tracker);
 } // namespace core

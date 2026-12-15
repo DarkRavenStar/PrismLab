@@ -302,5 +302,8 @@ namespace render
 	};
 	void QueueGPUCullReadback(GPUCuller& culler, GPUCullReadbackBytes& raw, u32 outputSet = 0);
 
+	// Visibility history of the instance rows (1 = drawn / visible), for tests.
+	void QueueHistoryReadback(GPUCuller& culler, std::vector<u8>* destination);
+
 	GPUCullReadback DecodeGPUCull(const GPUCuller& culler, const GPUCullReadbackBytes& raw);
 } // namespace render

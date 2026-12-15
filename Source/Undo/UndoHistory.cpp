@@ -1859,6 +1859,17 @@ namespace undo
 												   : NewBytes(history, change);
 	}
 
+	const char* OpName(const UndoChange& change)
+	{
+		if (change.m_Domain == nullptr || change.m_Domain->m_OpNames == nullptr ||
+			change.m_Op >= change.m_Domain->m_OpCount)
+		{
+			return "";
+		}
+
+		return change.m_Domain->m_OpNames[change.m_Op];
+	}
+
 	u64 NowMs(const UndoHistory& history)
 	{
 		return SteadyMs() - history.m_StartTicks;

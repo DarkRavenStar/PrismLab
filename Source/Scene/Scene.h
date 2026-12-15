@@ -199,6 +199,9 @@ namespace scene
 	// ------------------------------------------------------------------------------------------------ edits
 	bool GetNodeRecord(SceneTables& scene, NodeHandle node, NodeRecord& out);
 
+	// Writes name, local transform and visibility (the model links too); marks the row dirty.
+	bool SetNodeRecord(SceneTables& scene, NodeHandle node, const NodeRecord& record);
+
 	bool SetName(SceneTables& scene, NodeHandle node, std::string name);
 
 	bool SetLocal(SceneTables& scene, NodeHandle node, const LocalTransformComponent& local);

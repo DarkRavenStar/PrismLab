@@ -351,6 +351,20 @@ namespace
 
 namespace compress
 {
+	const char* StatusName(Status status)
+	{
+		switch (status)
+		{
+		case Status::OK: return "ok";
+		case Status::OUT_OF_MEMORY: return "out of memory";
+		case Status::NOT_A_FRAME: return "not a compressed frame";
+		case Status::CORRUPT: return "corrupt frame";
+		case Status::OUTPUT_TOO_LARGE: return "output larger than the caller allows";
+		}
+
+		return "?";
+	}
+
 	const char* ZstdVersionString()
 	{
 		return ZSTD_versionString();

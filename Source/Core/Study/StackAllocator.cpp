@@ -134,6 +134,15 @@ namespace core
 		return stack;
 	}
 
+	StackAllocator CreateStackAllocatorFromBuffer(void* memory, u64 size)
+	{
+		StackAllocator stack;
+		stack.m_Base = static_cast<u8*>(memory);
+		stack.m_Capacity = size;
+
+		return stack;
+	}
+
 	void DestroyStackAllocator(StackAllocator& stack)
 	{
 		if (IsValid(stack.m_Backing))
