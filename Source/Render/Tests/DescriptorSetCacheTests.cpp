@@ -71,7 +71,7 @@ TEST_CASE("DescriptorSetCacheStaysAtItsCapacityOverManyDistinctSets")
 		REQUIRE(FindCachedSet(cache, key, frame) == NO_CACHED_SET);
 
 		// What the backend does on a miss.
-		if (cache.m_FreeCachedSets.empty() && EvictOldestCachedSet(cache, frame) == NO_CACHED_SET)
+		if (cache.m_FreeCachedSets.empty() && EvictOldestCachedSet(cache, frame - 1) == NO_CACHED_SET)
 		{
 			++uncachedCount;
 			continue;
@@ -96,7 +96,7 @@ TEST_CASE("DescriptorSetCacheGivesUpTheSetUnusedLongestButNoneOfTheOpenFrame")
 {
 	DescriptorSetCache cache;
 	CreateDescriptorSetCache(cache, SMALL_CAPACITY);
-	CHECK(EvictOldestCachedSet(cache, 1) == NO_CACHED_SET); // empty
+	CHECK(EvictOldestCachedSet(cache, 0) == NO_CACHED_SET); // empty
 
 	u32 rows[SMALL_CAPACITY] = {};
 
@@ -105,23 +105,45 @@ TEST_CASE("DescriptorSetCacheGivesUpTheSetUnusedLongestButNoneOfTheOpenFrame")
 		rows[i] = AddCachedSet(cache, MakeKey(0, i), 1);
 	}
 
-	CHECK(EvictOldestCachedSet(cache, 1) == NO_CACHED_SET);
+	CHECK(EvictOldestCachedSet(cache, 0) == NO_CACHED_SET);
 	CHECK(AddCachedSet(cache, MakeKey(0, SMALL_CAPACITY), 1) == NO_CACHED_SET);
 	CHECK(GetCachedSetCount(cache) == SMALL_CAPACITY);
 
 	// Frame 2 uses sets 2 and 0, in that order: 1 and then 3 have gone unused longest.
 	CHECK(FindCachedSet(cache, MakeKey(0, 2), 2) == rows[2]);
 	CHECK(FindCachedSet(cache, MakeKey(0, 0), 2) == rows[0]);
-	CHECK(EvictOldestCachedSet(cache, 2) == rows[1]);
-	CHECK(EvictOldestCachedSet(cache, 2) == rows[3]);
-	CHECK(EvictOldestCachedSet(cache, 2) == NO_CACHED_SET);
+	CHECK(EvictOldestCachedSet(cache, 1) == rows[1]);
+	CHECK(EvictOldestCachedSet(cache, 1) == rows[3]);
+	CHECK(EvictOldestCachedSet(cache, 1) == NO_CACHED_SET);
 	CHECK(FindCachedSet(cache, MakeKey(0, 1), 2) == NO_CACHED_SET);
 	CHECK(FindCachedSet(cache, MakeKey(0, 3), 2) == NO_CACHED_SET);
 
 	// A later frame may take them, the one used first before the other.
-	CHECK(EvictOldestCachedSet(cache, 3) == rows[2]);
-	CHECK(EvictOldestCachedSet(cache, 3) == rows[0]);
+	CHECK(EvictOldestCachedSet(cache, 2) == rows[2]);
+	CHECK(EvictOldestCachedSet(cache, 2) == rows[0]);
 	CHECK(GetCachedSetCount(cache) == 0);
+}
+
+TEST_CASE("DescriptorSetCacheKeepsRowsOfFramesStillInFlight")
+{
+	DescriptorSetCache cache;
+	CreateDescriptorSetCache(cache, SMALL_CAPACITY);
+	// Frames 1 and 2 each use two sets; frame 3 is recording. Only frame 1 has completed.
+	const u32 first = AddCachedSet(cache, MakeKey(0, 0), 1);
+	const u32 second = AddCachedSet(cache, MakeKey(0, 1), 1);
+	const u32 third = AddCachedSet(cache, MakeKey(0, 2), 2);
+	const u32 fourth = AddCachedSet(cache, MakeKey(0, 3), 2);
+	CHECK(EvictOldestCachedSet(cache, 0) == NO_CACHED_SET); // nothing has completed
+	CHECK(EvictOldestCachedSet(cache, 1) == first);
+	CHECK(EvictOldestCachedSet(cache, 1) == second);
+	// Frame 2 is still on the GPU: its rows stay, and the row is not freed behind its back.
+	CHECK(EvictOldestCachedSet(cache, 1) == NO_CACHED_SET);
+	CHECK(GetCachedSetCount(cache) == 2);
+	// A row bound again by frame 3 is younger than the completed frame 2 and stays too.
+	CHECK(FindCachedSet(cache, MakeKey(0, 2), 3) == third);
+	CHECK(EvictOldestCachedSet(cache, 2) == fourth);
+	CHECK(EvictOldestCachedSet(cache, 2) == NO_CACHED_SET);
+	CHECK(FindCachedSet(cache, MakeKey(0, 2), 3) == third);
 }
 
 TEST_CASE("DescriptorSetCacheTellsKeysApartByLayoutAndResourceCount")
@@ -194,7 +216,7 @@ TEST_CASE("DescriptorSetCacheAgreesWithAPlainListThroughAddsAndRemovals")
 					}
 				}
 
-				REQUIRE(EvictOldestCachedSet(cache, step) == rowOfKey[oldestKey]);
+				REQUIRE(EvictOldestCachedSet(cache, step - 1) == rowOfKey[oldestKey]);
 				rowOfKey[oldestKey] = NO_CACHED_SET;
 			}
 

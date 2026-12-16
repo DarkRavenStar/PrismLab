@@ -18,6 +18,7 @@
 #include "Core/Assert.h"
 #include "Profile/Profile.h"
 #include "UI/Canvas.h"
+#include "UI/CanvasGPUBuild.h"
 #include "UI/MSDFCanvasText.h"
 #include "UI/RectOverlapGrid.h"
 #include "UI/Theme.h"
@@ -29,20 +30,20 @@ namespace
 	// screen pixels of one wheel notch of a two-finger scroll
 	constexpr f32 TOUCHPAD_PAN_PIXELS_PER_NOTCH = 40.0f;
 	constexpr f32 PI = 3.14159265f;
-	constexpr f32 GRID_MIN_SCREEN_SPACING = 14.0f;
-	constexpr u32 GRID_MAJOR_INTERVAL = 4;
+	constexpr f32 GRID_MIN_SCREEN_SPACING = ui::CANVAS_GRID_MIN_SCREEN_SPACING;
+	constexpr u32 GRID_MAJOR_INTERVAL = ui::CANVAS_GRID_MAJOR_INTERVAL;
 	// More than a screen holds at GRID_MIN_SCREEN_SPACING; it ends the grid loops for any view.
 	constexpr u32 MAX_GRID_DOTS_PER_AXIS = 1024;
 	constexpr f32 CLICK_THRESHOLD_PIXELS = 4.0f;
-	constexpr f32 LINK_WIDTH = 2.2f;
+	constexpr f32 LINK_WIDTH = ui::CANVAS_LINK_WIDTH;
 	constexpr f32 LINK_HOVER_DISTANCE = 7.0f;
 	// Extra reach of the link cells, in pixels: covers the rounding of the world to screen round trip, so a cell never misses a link the
 	// exact test would take.
 	constexpr f32 LINK_GRID_SLACK_PIXELS = 2.0f;
 	constexpr u32 LINK_HOVER_SEGMENTS = 20;
-	constexpr u32 LINK_ALPHA = 205;
+	constexpr u32 LINK_ALPHA = ui::CANVAS_LINK_ALPHA;
 	// pixels an outline adds to the width of a marked link
-	constexpr f32 SELECTED_LINK_OUTLINE_WIDTH = 5.0f;
+	constexpr f32 SELECTED_LINK_OUTLINE_WIDTH = ui::CANVAS_SELECTED_LINK_OUTLINE_WIDTH;
 	constexpr f32 MINIMAP_WIDTH = 210.0f;
 	constexpr f32 MINIMAP_HEIGHT = 140.0f;
 	constexpr f32 MINIMAP_WORLD_PADDING = 30.0f; // world units around what the minimap shows
@@ -125,6 +126,69 @@ namespace
 		bool m_IsLinkFromOutput = true;
 		// below CANVAS_LOD_LOW_ZOOM: simplified cards and links (see Canvas.h)
 		bool m_IsLowZoomLod = false;
+		// GPU-driven chrome (CanvasGPU.h): the grid, card bodies, sockets and links are drawn by callbacks from the tables of m_GpuScene
+		ui::CanvasGPUScene* m_GpuScene = nullptr;
+		const ui::CanvasGPUHost* m_GpuOptions = nullptr;
+		// screen rectangles (grown by a socket's reach) of the cards of the open GPU batch
+		ui::RectOverlapGrid* m_GpuOwners = nullptr;
+		mutable u32 m_GpuBatchCommand = ui::INVALID_INDEX; // command of the open batch, INVALID_INDEX when none
+		mutable u32 m_GpuBatchFirst = 0;
+		mutable u32 m_GpuBatchEnd = 0;
+
+		bool IsGPU() const
+		{
+			return m_GpuScene != nullptr;
+		}
+
+		// Adds a callback command that runs `command` on the GPU at this point of the draw order; returns its index.
+		u32 AddGPUCommand(const ui::CanvasGPUCommand& command) const
+		{
+			const u32 index = static_cast<u32>(m_GpuScene->m_Commands.size());
+			m_GpuScene->m_Commands.push_back(command);
+			ui::CanvasGPUCallbackData data{ .m_Scene = m_GpuScene,
+											.m_Context = m_GpuOptions->m_Context,
+											.m_CommandIndex = index };
+
+			m_DrawList->AddCallback(m_GpuOptions->m_DrawCallback, &data, sizeof data);
+			m_DrawList->AddCallback(ImDrawCallback_ResetRenderState, nullptr, 0);
+
+			return index;
+		}
+
+		// Cards [first, first + count) are drawn by the open batch; opens one at card `index` when none is open.
+		void ExtendGPUBatch(u32 index) const
+		{
+			if (m_GpuBatchCommand == ui::INVALID_INDEX)
+			{
+				m_GpuBatchFirst = index;
+				m_GpuBatchCommand =
+					AddGPUCommand(ui::CanvasGPUCommand{ .m_Kind = ui::CanvasGPUCommandKind::NODES, .m_First = index });
+			}
+
+			m_GpuBatchEnd = index + 1;
+		}
+
+		// Ends the open batch: the cards (and their pins) it covers are final, a later card starts a new command.
+		void CloseGPUBatch() const
+		{
+			if (m_GpuOwners != nullptr)
+			{
+				ui::ResetRectOverlapGrid(*m_GpuOwners);
+			}
+
+			if (m_GpuBatchCommand == ui::INVALID_INDEX)
+			{
+				return;
+			}
+
+			const ui::CanvasGPUTable<ui::NodeGPU>& nodes = m_GpuScene->m_Nodes;
+			ui::CanvasGPUCommand& command = m_GpuScene->m_Commands[m_GpuBatchCommand];
+			const ui::NodeGPU& last = nodes.m_Records[m_GpuBatchEnd - 1];
+			command.m_Count = m_GpuBatchEnd - m_GpuBatchFirst;
+			command.m_FirstPin = nodes.m_Records[m_GpuBatchFirst].m_FirstPin;
+			command.m_PinCount = last.m_FirstPin + last.m_PinCount - command.m_FirstPin;
+			m_GpuBatchCommand = ui::INVALID_INDEX;
+		}
 
 		ImVec2 ToScreen(core::Vec2 world) const
 		{
@@ -203,10 +267,21 @@ namespace
 		// would otherwise be drawn over text that belongs below it.
 		void BeginTextOccluder(ImVec2 a, ImVec2 b) const
 		{
-			if (m_TextBatch != nullptr &&
-				ui::DoesRectOverlapGrid(*m_QueuedTextOwners, ui::Rect{ .min = FromImVec2(a), .max = FromImVec2(b) }))
+			const ui::Rect shape{ .min = FromImVec2(a), .max = FromImVec2(b) };
+
+			if (m_TextBatch != nullptr && ui::DoesRectOverlapGrid(*m_QueuedTextOwners, shape))
 			{
 				FlushText();
+			}
+
+			// a card over cards of the open GPU batch: their contents must come before it, so the batch ends here. The card's shadow
+			// and glow reach past its body and are drawn with the batch, so they count: they must not land on an earlier card's pin.
+			constexpr f32 CARD_SHADOW_REACH = 8.0f; // world units: the contact shadow's lowest edge
+			const ui::Rect reached = ui::ExpandRect(shape, ToScreenLength(CARD_SHADOW_REACH));
+
+			if (m_GpuOwners != nullptr && ui::DoesRectOverlapGrid(*m_GpuOwners, reached))
+			{
+				CloseGPUBatch();
 			}
 		}
 
@@ -230,6 +305,18 @@ namespace
 			if (m_TextBatch != nullptr && !ui::AddRectToGrid(*m_QueuedTextOwners, owner))
 			{
 				FlushText(); // the grid is full: draw what is queued now
+			}
+
+			if (m_GpuOwners != nullptr)
+			{
+				constexpr f32 PIN_REACH = 10.0f; // a pin sticks out of its card's edge
+				const f32 reach = ToScreenLength(PIN_REACH);
+				const ui::Rect reached = ui::ExpandRect(owner, reach);
+
+				if (!ui::AddRectToGrid(*m_GpuOwners, reached))
+				{
+					CloseGPUBatch(); // the grid is full
+				}
 			}
 		}
 
@@ -446,6 +533,17 @@ namespace
 	void DrawGrid(const Painter& painter)
 	{
 		PROFILE_ZONE("ui.grid");
+
+		if (painter.IsGPU())
+		{
+			if (painter.m_GpuScene->m_View.m_ShowsGrid != 0)
+			{
+				painter.AddGPUCommand(ui::CanvasGPUCommand{ .m_Kind = ui::CanvasGPUCommandKind::GRID });
+			}
+
+			return;
+		}
+
 		f32 spacing = ui::GRID_SPACING;
 		u32 majorEvery = GRID_MAJOR_INTERVAL;
 
@@ -1034,36 +1132,9 @@ namespace
 	// Outline colour by priority: selected, error, active, search match, hover, normal.
 	CardOutline PickCardOutline(const ui::NodeRow& node, const CardLayout& card)
 	{
-		CardOutline outline;
-		outline.m_Color = ui::ThemeColor(ui::ColorRole::NODE_BORDER);
-		outline.m_Width = 1.0f;
+		const ui::NodeOutline outline = ui::PickNodeOutline(node, card.m_IsSelected, card.m_IsHovered);
 
-		if (card.m_IsSelected)
-		{
-			outline.m_Color = ui::ThemeColor(ui::ColorRole::SELECTION);
-			outline.m_Width = 2.0f;
-		}
-		else if (node.m_Flags & ui::NODE_ERROR)
-		{
-			outline.m_Color = ui::ThemeColor(ui::ColorRole::STATUS_ERROR);
-			outline.m_Width = 2.0f;
-		}
-		else if (node.m_Flags & ui::NODE_ACTIVE)
-		{
-			outline.m_Color = ui::ThemeColor(ui::ColorRole::ACTIVE_NODE);
-			outline.m_Width = 2.0f;
-		}
-		else if (node.m_Flags & ui::NODE_SEARCH_MATCH)
-		{
-			outline.m_Color = ui::ThemeColor(ui::ColorRole::ACCENT);
-			outline.m_Width = 2.0f;
-		}
-		else if (card.m_IsHovered)
-		{
-			outline.m_Color = ui::ThemeColor(ui::ColorRole::ACCENT_HOVERED);
-		}
-
-		return outline;
+		return CardOutline{ .m_Color = outline.m_Color, .m_Width = outline.m_Width };
 	}
 
 	// The two drop shadows under a card.
@@ -1439,7 +1510,7 @@ namespace
 
 		const bool isDimmed = highlight.m_IsDimmed;
 
-		if (highlight.m_IsGlowing)
+		if (highlight.m_IsGlowing && !painter.IsGPU())
 		{
 			painter.m_DrawList->AddCircle
 			(
@@ -1451,15 +1522,18 @@ namespace
 			);
 		}
 
-		DrawSocketShape
-		(
-			painter,
-			socketScreenPosition,
-			painter.ToScreenLength(ui::SOCKET_RADIUS),
-			socket,
-			isSocketHovered,
-			isDimmed
-		);
+		if (!painter.IsGPU())
+		{
+			DrawSocketShape
+			(
+				painter,
+				socketScreenPosition,
+				painter.ToScreenLength(ui::SOCKET_RADIUS),
+				socket,
+				isSocketHovered,
+				isDimmed
+			);
+		}
 
 		const f32 labelY = socketScreenPosition.y - FontPixelSize(LABEL_FONT_SIZE, painter.m_Zoom) * 0.5f - 0.5f;
 		const u32 labelColor =
@@ -1612,6 +1686,33 @@ namespace
 		}
 	}
 
+	// The low-zoom card: on the CPU its glow, blocks and drop targets, then the title; the GPU tables hold everything but the title.
+	void DrawLowZoomCardContents(
+		const Painter& painter,
+		const CardLayout& card,
+		const ui::NodeRow& node,
+		const CardOutline& outline
+	)
+	{
+		if (painter.IsGPU())
+		{
+			if (FontPixelSize(TITLE_FONT_SIZE, painter.m_Zoom) >= ui::CANVAS_LOD_MIN_READABLE_PIXELS)
+			{
+				DrawCardTitle(painter, card, node, card.m_B.x - painter.ToScreenLength(10.0f));
+			}
+
+			return;
+		}
+
+		if (card.m_IsSelected)
+		{
+			DrawCardGlow(painter, card);
+		}
+
+		DrawLowZoomCard(painter, card, node, outline);
+		DrawLowZoomDropTargets(painter, card, node);
+	}
+
 	void DrawCard(const Painter& painter, u32 nodeIndex)
 	{
 		CORE_ASSERT(nodeIndex < painter.m_Graph->m_Nodes.size());
@@ -1622,25 +1723,23 @@ namespace
 
 		if (painter.m_IsLowZoomLod)
 		{
+			DrawLowZoomCardContents(painter, card, node, outline);
+
+			return;
+		}
+
+		if (!painter.IsGPU())
+		{
+			DrawCardShadow(painter, card);
+
 			if (card.m_IsSelected)
 			{
 				DrawCardGlow(painter, card);
 			}
 
-			DrawLowZoomCard(painter, card, node, outline);
-			DrawLowZoomDropTargets(painter, card, node);
-
-			return;
+			DrawCardBody(painter, card, node, outline);
 		}
 
-		DrawCardShadow(painter, card);
-
-		if (card.m_IsSelected)
-		{
-			DrawCardGlow(painter, card);
-		}
-
-		DrawCardBody(painter, card, node, outline);
 		DrawCardChevron(painter, card);
 
 		f32 titleRight = DrawCardBadge(painter, card, node);
@@ -1662,6 +1761,11 @@ namespace
 
 	void DrawReroute(const Painter& painter, u32 index)
 	{
+		if (painter.IsGPU())
+		{
+			return; // a disc with a ring: the GPU table holds all of it
+		}
+
 		const ui::CanvasState& canvasState = *painter.m_State;
 		const ui::NodeRow& node = painter.m_Graph->m_Nodes[index];
 		const ImVec2 c = painter.ToScreen(ui::RectCenter(canvasState.m_NodeLayouts[index].m_Rect));
@@ -1692,20 +1796,6 @@ namespace
 				1.5f
 			);
 		}
-	}
-
-	// Thicker when hovered or selected, a little thicker when a node at one end is selected.
-	f32 LinkWidthScale(bool isHot, bool isHighlighted)
-	{
-		constexpr f32 HOT_WIDTH_SCALE = 1.6f;
-		constexpr f32 HIGHLIGHTED_WIDTH_SCALE = 1.3f;
-
-		if (isHot)
-		{
-			return HOT_WIDTH_SCALE;
-		}
-
-		return isHighlighted ? HIGHLIGHTED_WIDTH_SCALE : 1.0f;
 	}
 
 	// Bezier segments of a link: 0 lets Dear ImGui pick, a few at low zoom.
@@ -1775,7 +1865,7 @@ namespace
 		const u32 toNode = canvasState.m_SocketOwnerNodes[link.m_ToSocket];
 		const bool isHighlighted = canvasState.m_IsNodeSelected[fromNode] || canvasState.m_IsNodeSelected[toNode];
 		const u32 alpha = hot || isHighlighted ? 255 : LINK_ALPHA;
-		const f32 linkWidthScale = LinkWidthScale(hot, isHighlighted);
+		const f32 linkWidthScale = ui::LinkWidthScale(hot, isHighlighted);
 		const f32 baseWidth =
 			painter.m_IsLowZoomLod
 			? painter.Px(ui::CANVAS_LOD_LINK_WIDTH)
@@ -1840,7 +1930,19 @@ namespace
 			}
 
 			++visibleLinkCount;
-			StrokeLink(painter, canvasState, curve, linkIndex, selectedLink);
+
+			if (!painter.IsGPU())
+			{
+				StrokeLink(painter, canvasState, curve, linkIndex, selectedLink);
+			}
+		}
+
+		if (painter.IsGPU() && !graphView.m_Links.empty())
+		{
+			painter.AddGPUCommand(ui::CanvasGPUCommand{
+				.m_Kind = ui::CanvasGPUCommandKind::WIRES,
+				.m_Count = static_cast<u32>(graphView.m_Links.size()),
+			});
 		}
 
 		canvasState.m_Stats.m_VisibleLinkCount = visibleLinkCount;
@@ -3136,6 +3238,12 @@ namespace
 		painter.m_VisibleWorldRect = ui::VisibleWorldRect(canvasState.m_View, canvasState.m_ScreenSize);
 		painter.m_TimeSeconds = static_cast<f32>(ImGui::GetTime());
 		painter.m_MousePosition = frame.m_Io.MousePos;
+
+		if (frame.m_Options.m_Gpu.m_DrawCallback != nullptr)
+		{
+			painter.m_GpuScene = &frame.m_State.m_GpuScene;
+			painter.m_GpuOptions = &frame.m_Options.m_Gpu;
+		}
 	}
 
 	// Finds the socket, node, value field, frame and link under the cursor.
@@ -3906,6 +4014,11 @@ namespace
 			const ui::Rect& occluderWorldRect = isReroute ? drawnWorldRect : worldRect;
 			painter.BeginTextOccluder(painter.ToScreen(occluderWorldRect.min), painter.ToScreen(occluderWorldRect.max));
 
+			if (painter.IsGPU())
+			{
+				painter.ExtendGPUBatch(i);
+			}
+
 			if (isReroute)
 			{
 				DrawReroute(painter, i);
@@ -3915,6 +4028,11 @@ namespace
 				DrawCard(painter, i);
 				painter.EndTextOwner(painter.ToScreen(worldRect.min), painter.ToScreen(worldRect.max));
 			}
+		}
+
+		if (painter.IsGPU())
+		{
+			painter.CloseGPUBatch();
 		}
 
 		painter.FlushText(); // card text under the live link, the selection box and the overlays
@@ -4054,6 +4172,29 @@ namespace
 			ImVec2(origin.x + canvasSize.x, origin.y + canvasSize.y),
 			ui::ThemeColor(ui::ColorRole::CANVAS_BACKGROUND)
 		);
+
+		ui::RectOverlapGrid gpuOwners;
+
+		if (painter.IsGPU())
+		{
+			BeginDraggedLinkHighlight(frame, painter);
+			ui::CanvasGPUBuildInput input;
+			input.m_Origin = frame.m_State.m_ScreenOrigin;
+			input.m_ScreenSize = frame.m_State.m_ScreenSize;
+			input.m_IsLowZoom = painter.m_IsLowZoomLod;
+			input.m_ShowsGrid = frame.m_Options.m_ShowGrid;
+			input.m_DraggedLinkType = painter.m_DraggedLinkType;
+			input.m_IsLinkFromOutput = painter.m_IsLinkFromOutput;
+			ui::BuildCanvasGPUScene(frame.m_State, frame.m_Graph, input);
+			ui::InitRectOverlapGrid
+			(
+				gpuOwners,
+				ui::Rect{ .min = FromImVec2(origin),
+						  .max = core::Vec2{ .x = origin.x + canvasSize.x, .y = origin.y + canvasSize.y } }
+			);
+
+			painter.m_GpuOwners = &gpuOwners;
+		}
 
 		if (frame.m_Options.m_ShowGrid)
 		{

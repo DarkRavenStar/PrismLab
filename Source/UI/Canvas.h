@@ -9,6 +9,7 @@
 
 #include "Core/BasicTypes.h"
 #include "Reflect/MetaTags.h"
+#include "UI/CanvasGPU.h"
 #include "UI/CanvasMath.h"
 #include "UI/GraphView.h"
 #include "UI/MSDFCanvasText.h"
@@ -81,6 +82,8 @@ namespace ui
 		// hover tests read the hit grid (BuildHitGrid); off, they test every card and link (tests turn it off to compare)
 		bool m_IsHitGridEnabled = true;
 		const char* m_EmptyHint = "Double-click or press Shift+A to add a node";
+		// GPU-driven drawing of the grid, cards, reroutes, sockets and links (CanvasGPU.h); callback null = tessellate on the CPU
+		CanvasGPUHost m_Gpu;
 	};
 
 	enum class DragType : u8
@@ -302,6 +305,8 @@ namespace ui
 		// strike-through lines of bypassed card titles, drawn right after the text flush that puts the titles on screen
 		std::vector<StrikeLine> m_StrikeLines;
 		CanvasStats m_Stats;
+		// Records and camera of the GPU-driven drawing (filled only when CanvasOptions::m_Gpu is set)
+		CanvasGPUScene m_GpuScene;
 	};
 
 	struct LinkMove

@@ -415,18 +415,26 @@ namespace
 		vk.m_RecordedLayoutChanges.clear();
 		queue.m_TimelineValue = signalValue;
 
+		// the open frame's slot learns what to wait for before it is reused (only an accepted submit has a value to wait for)
+		if (vk.m_IsFrameOpen)
+		{
+			render::vulkan::VulkanFrameSlot& slot = vk.m_FrameSlots[vk.m_CurrentFrameSlot];
+			(isCompute ? slot.m_ComputeToken : slot.m_GraphicsToken) = signalValue;
+			slot.m_FrameIndex = vk.m_FrameIndex;
+		}
+
 		return true;
 	}
 
 	// Waits until the queue has finished everything submitted to it. On failure the device is marked lost: the deferred
 	// destroys are held back (RunDeferredDestroys) because the GPU may still read those objects.
-	bool WaitForQueue(render::vulkan::VulkanDevice& vk, const render::vulkan::CommandQueue& queue)
+	bool WaitForQueueValue(render::vulkan::VulkanDevice& vk, const render::vulkan::CommandQueue& queue, u64 value)
 	{
 		const VkSemaphoreWaitInfo info =
 		{ .sType = VK_STRUCTURE_TYPE_SEMAPHORE_WAIT_INFO,
 										   .semaphoreCount = 1,
 										   .pSemaphores = &queue.m_Timeline,
-										   .pValues = &queue.m_TimelineValue };
+										   .pValues = &value };
 
 		const VkResult waited = vkWaitSemaphores(vk.m_Device, &info, WAIT_FOREVER);
 
@@ -446,9 +454,73 @@ namespace
 		return true;
 	}
 
+	bool WaitForQueue(render::vulkan::VulkanDevice& vk, const render::vulkan::CommandQueue& queue)
+	{
+		return WaitForQueueValue(vk, queue, queue.m_TimelineValue);
+	}
+
 	bool WaitForGraphics(render::vulkan::VulkanDevice& vk)
 	{
 		return WaitForQueue(vk, vk.m_Graphics);
+	}
+
+	// True when `queue`'s timeline has reached `token` (0 = nothing was submitted).
+	bool HasReachedToken(render::vulkan::VulkanDevice& vk, const render::vulkan::CommandQueue& queue, u64 token)
+	{
+		if (token == 0 || queue.m_Timeline == VK_NULL_HANDLE)
+		{
+			return true;
+		}
+
+		u64 value = 0;
+		const VkResult result = vkGetSemaphoreCounterValue(vk.m_Device, queue.m_Timeline, &value);
+
+		return result == VK_SUCCESS && value >= token;
+	}
+
+	// True when frame `frame` (not the open one) has finished: its slot reached both tokens, or no slot holds it any more
+	// (a newer frame reused the slot only after waiting for it, or the frame submitted nothing).
+	bool IsFrameComplete(render::vulkan::VulkanDevice& vk, u64 frame)
+	{
+		for (const render::vulkan::VulkanFrameSlot& slot : vk.m_FrameSlots)
+		{
+			if (slot.m_FrameIndex == frame)
+			{
+				return HasReachedToken(vk, vk.m_Graphics, slot.m_GraphicsToken) &&
+					HasReachedToken(vk, vk.m_Compute, slot.m_ComputeToken);
+			}
+		}
+
+		return true;
+	}
+
+	// Moves m_CompletedFrameIndex over every frame whose slot has reached both of its tokens, oldest first, and stops at the first
+	// frame still in flight: the index stays contiguous. The open frame never counts. Never blocks.
+	void AdvanceCompletedFrames(render::vulkan::VulkanDevice& vk)
+	{
+		while (true)
+		{
+			const u64 next = vk.m_CompletedFrameIndex + 1;
+			const bool isClosed = next < vk.m_FrameIndex || (next == vk.m_FrameIndex && !vk.m_IsFrameOpen);
+
+			if (!isClosed || !IsFrameComplete(vk, next))
+			{
+				return;
+			}
+
+			vk.m_CompletedFrameIndex = next;
+		}
+	}
+
+	// Blocks until both tokens of `slot` are reached, so its pools, rings and query range may be reset. False (device marked lost) when
+	// a wait fails: the slot must not be reset then.
+	bool WaitForSlotTokens(render::vulkan::VulkanDevice& vk, const render::vulkan::VulkanFrameSlot& slot)
+	{
+		const bool isGraphicsDone = slot.m_GraphicsToken == 0 ||
+			WaitForQueueValue(vk, vk.m_Graphics, slot.m_GraphicsToken);
+
+		return isGraphicsDone &&
+			(slot.m_ComputeToken == 0 || WaitForQueueValue(vk, vk.m_Compute, slot.m_ComputeToken));
 	}
 
 	void ResetBindings(render::vulkan::VulkanDevice& vk)
@@ -535,13 +607,14 @@ namespace
 	}
 
 	// Frees the cached set that has gone unused longest, which gives back its row and its room in the cache pool. False
-	// when the open frame has used every cached set.
-	// Invariant: a set the open frame has bound is neither freed nor rewritten before the GPU has finished that frame.
-	// The set freed here was last bound in an earlier frame, and with one frame in flight a frame records only after
-	// every earlier one was waited for (EndVulkanFrame; no frame begins after a failed wait).
+	// when that set was last bound by a frame that has not completed yet (the open frame, or one still in flight).
+	// Invariant: a set a pending frame has bound is neither freed nor rewritten before the GPU has finished that frame.
+	// The cache decides by the completion watermark m_CompletedFrameIndex (contiguous, advanced from the slots' timeline
+	// tokens), not by "not the current frame": with more than one frame in flight an earlier frame may still read the set.
+	// The caller then falls back to a set of the slot's own transient pools.
 	bool EvictCachedSet(render::vulkan::VulkanDevice& vk)
 	{
-		const u32 row = EvictOldestCachedSet(vk.m_DescriptorSetCache, vk.m_FrameIndex);
+		const u32 row = EvictOldestCachedSet(vk.m_DescriptorSetCache, vk.m_CompletedFrameIndex);
 
 		if (row == render::NO_CACHED_SET)
 		{
@@ -554,8 +627,9 @@ namespace
 		return true;
 	}
 
-	// Takes the cached sets of every destroyed resource out of the table in one pass and queues them: the open frame may
-	// have bound one, so they are freed after its wait. Runs before every lookup, so no destroyed resource's set is
+	// Takes the cached sets of every destroyed resource out of the table in one pass and queues them: the open frame or a frame
+	// in flight may have bound one, so QueueDeferredDestroy tags each with the open frame and it is freed only once that frame
+	// (and every earlier one, m_CompletedFrameIndex) has completed. Runs before every lookup, so no destroyed resource's set is
 	// bound again.
 	void SweepCachedSets(render::vulkan::VulkanDevice& vk)
 	{
@@ -601,6 +675,7 @@ namespace
 		// The pool can fill before the table does: it counts descriptors, and sets differ in how many they hold.
 		VkDescriptorSet set = TryAllocateSet(vk, vk.m_CachePool, layout);
 
+		// Each eviction can free more pool room; a refusal (the oldest set is still pending) ends the loop at once.
 		for (u32 i = 0; i < MAX_EVICTIONS_PER_ALLOCATION && set == VK_NULL_HANDLE && EvictCachedSet(vk); ++i)
 		{
 			set = TryAllocateSet(vk, vk.m_CachePool, layout);
@@ -1514,6 +1589,33 @@ namespace render
 		}
 
 		// ------------------------------------------------------------------------------------------------ frame
+		// Resets the slot's timestamp queries and writes the frame-start one (nothing without a timestamp pool).
+		static void WriteFrameStartTimestamp(render::vulkan::VulkanDevice& vk, const render::vulkan::VulkanFrameSlot& slot)
+		{
+			if (vk.m_TimestampPool == VK_NULL_HANDLE)
+			{
+				return;
+			}
+
+			vkCmdResetQueryPool
+			(
+				vk.m_CommandBuffer,
+				vk.m_TimestampPool,
+				slot.m_TimestampFirstQuery,
+				render::vulkan::TIMESTAMP_QUERY_COUNT
+			);
+
+			vkCmdWriteTimestamp2
+			(
+				vk.m_CommandBuffer,
+				VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT,
+				vk.m_TimestampPool,
+				GetSlotQuery(vk, 0)
+			);
+
+			vk.m_TimestampCount = 1;
+		}
+
 		bool BeginVulkanFrame(render::Device& device)
 		{
 			render::vulkan::VulkanDevice& vk = *device.m_Vulkan;
@@ -1526,11 +1628,24 @@ namespace render
 			}
 
 			SweepCachedSets(vk); // before the destroys run, so the swept sets are freed with them
+			AdvanceCompletedFrames(vk);
 			RunDeferredDestroys(vk, vk.m_CompletedFrameIndex);
+			// Only this frame's slot starts over, once the frame that used it last has finished: the wait is over at once while
+			// EndFrame still waits for its own frame, and blocks only when frames overlap. A failed wait leaves the slot alone.
+			render::vulkan::VulkanFrameSlot& slot = vk.m_FrameSlots[device.m_CurrentFrameSlot];
+
+			if (!WaitForSlotTokens(vk, slot))
+			{
+				CORE_LOG_ERROR("render: the frame slot's previous frame could not be waited for; no new frame");
+
+				return false;
+			}
+
 			++vk.m_FrameIndex;
-			// Only this frame's slot starts over; EndFrame has waited for the frame that used it last.
 			vk.m_CurrentFrameSlot = device.m_CurrentFrameSlot;
-			render::vulkan::VulkanFrameSlot& slot = vk.m_FrameSlots[vk.m_CurrentFrameSlot];
+			slot.m_GraphicsToken = 0;
+			slot.m_ComputeToken = 0;
+			slot.m_FrameIndex = vk.m_FrameIndex;
 			device.m_UploadRingMemory = slot.m_UploadRingMemory;
 			ResetFrameCommands(vk, slot.m_GraphicsCommands);
 
@@ -1571,30 +1686,17 @@ namespace render
 			}
 
 			vk.m_IsFrameOpen = true;
-			// The earlier frames' accesses finish before this frame's begin: every frame reuses the same cull outputs, indirect
-			// arguments and aliased transient textures, which no pass orders against another frame.
-			FullBarrier(vk.m_CommandBuffer);
 
-			if (vk.m_TimestampPool != VK_NULL_HANDLE)
+			// Every frame reuses the same cull outputs, indirect arguments and aliased transient textures, which no pass orders
+			// against another frame. When every earlier frame has completed (the host waited on its timeline value before this
+			// submission, which orders and makes visible all of its accesses) nothing is left to order; while an earlier frame is
+			// still in flight the barrier keeps ordering the shared objects.
+			if (vk.m_CompletedFrameIndex + 1 < vk.m_FrameIndex)
 			{
-				vkCmdResetQueryPool
-				(
-					vk.m_CommandBuffer,
-					vk.m_TimestampPool,
-					slot.m_TimestampFirstQuery,
-					render::vulkan::TIMESTAMP_QUERY_COUNT
-				);
-
-				vkCmdWriteTimestamp2
-				(
-					vk.m_CommandBuffer,
-					VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT,
-					vk.m_TimestampPool,
-					GetSlotQuery(vk, 0)
-				);
-
-				vk.m_TimestampCount = 1;
+				FullBarrier(vk.m_CommandBuffer);
 			}
+
+			WriteFrameStartTimestamp(vk, slot);
 
 			return true;
 		}
@@ -1710,7 +1812,7 @@ namespace render
 				return false;
 			}
 
-			vk.m_CompletedFrameIndex = vk.m_FrameIndex - 1;
+			AdvanceCompletedFrames(vk);
 			// Everything this queue was given this frame is finished, so its command buffers can be reused: a frame may recycle the
 			// ring any number of times (each recycle took one of the MAX_COMMAND_BUFFERS_PER_FRAME before). The timestamp reset and
 			// the frame-start timestamp were in the first buffer and have executed; later timestamps go into the new buffers.

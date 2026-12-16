@@ -83,7 +83,7 @@ namespace core
 		SetLogSink(g_DefaultContext, sink, userData);
 	}
 
-	const char* core::LogLevelName(core::LogLevel level)
+	const char* LogLevelName(core::LogLevel level)
 	{
 		switch (level)
 		{

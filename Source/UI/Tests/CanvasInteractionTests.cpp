@@ -3019,3 +3019,215 @@ TEST_CASE("HitGridMicrobenchmarkAt200And2000Nodes")
 		}
 	}
 }
+
+// ---- GPU-driven canvas (CanvasGPU.h) ------------------------------------------------------------------------------------------
+
+namespace
+{
+	// Stands for the host's draw callback: the tests read the commands the canvas records, nothing is drawn.
+	void NoOpGPUCallback(const ImDrawList*, const ImDrawCmd*) {}
+
+	void EnableGPUCanvas(HeadlessCanvas& canvas)
+	{
+		canvas.m_Options.m_Gpu.m_DrawCallback = NoOpGPUCallback;
+	}
+
+	// Empties the pending ranges the way a host that uploaded every frame slot does.
+	void ConsumePendingRanges(ui::CanvasGPUScene& scene)
+	{
+		for (u32 slot = 0; slot < ui::CANVAS_GPU_FRAME_SLOTS; ++slot)
+		{
+			scene.m_Nodes.m_Pending[slot].clear();
+			scene.m_Wires.m_Pending[slot].clear();
+			scene.m_Pins.m_Pending[slot].clear();
+		}
+	}
+
+	u32 PendingRangeCount(const ui::CanvasGPUScene& scene)
+	{
+		u32 count = 0;
+
+		for (u32 slot = 0; slot < ui::CANVAS_GPU_FRAME_SLOTS; ++slot)
+		{
+			count += static_cast<u32>
+			(
+				scene.m_Nodes.m_Pending[slot].size() + scene.m_Wires.m_Pending[slot].size() +
+				scene.m_Pins.m_Pending[slot].size()
+			);
+		}
+
+		return count;
+	}
+
+	u32 CountGPUCommands(const ui::CanvasGPUScene& scene, ui::CanvasGPUCommandKind kind)
+	{
+		u32 count = 0;
+
+		for (const ui::CanvasGPUCommand& command : scene.m_Commands)
+		{
+			count += command.m_Kind == kind ? 1u : 0u;
+		}
+
+		return count;
+	}
+
+	constexpr f32 PAN_STEP = 37.0f; // world units
+	constexpr f32 ZOOM_FACTOR = 1.5f;
+} // namespace
+
+TEST_CASE("GPU canvas records have the std430 sizes and offsets of the shader")
+{
+	CHECK(sizeof(ui::NodeGPU) == 64);
+	CHECK(sizeof(ui::WireGPU) == 64);
+	CHECK(sizeof(ui::PinGPU) == 48);
+	CHECK(offsetof(ui::NodeGPU, m_BodyColor) == 32);
+	CHECK(offsetof(ui::NodeGPU, m_Flags) == 48);
+	CHECK(offsetof(ui::WireGPU, m_FromColor) == 48);
+	CHECK(offsetof(ui::PinGPU, m_Flags) == 32);
+}
+
+TEST_CASE("GPU canvas draws the grid and the cards through callbacks, without CPU grid dots")
+{
+	HeadlessCanvas cpuCanvas;
+	cpuCanvas.DrawFrame();
+	const u32 dotColor = ui::ThemeColor(ui::ColorRole::CANVAS_DOT);
+	const int cpuDots = CountVerticesOfColor(dotColor);
+	REQUIRE(cpuDots > 0);
+
+	HeadlessCanvas canvas;
+	EnableGPUCanvas(canvas);
+	canvas.DrawFrame();
+	const ui::CanvasGPUScene& scene = canvas.m_State.m_GpuScene;
+	CHECK(CountVerticesOfColor(dotColor) == 0);
+	CHECK(CountGPUCommands(scene, ui::CanvasGPUCommandKind::GRID) == 1);
+	CHECK(CountGPUCommands(scene, ui::CanvasGPUCommandKind::WIRES) == 1);
+	CHECK(CountGPUCommands(scene, ui::CanvasGPUCommandKind::NODES) == 1);
+	CHECK(scene.m_Nodes.m_Records.size() == canvas.m_Nodes.size());
+	CHECK(scene.m_Wires.m_Records.size() == canvas.m_Links.size());
+	REQUIRE(scene.m_Commands.size() == 3);
+	// grid, then links, then cards; the one card batch covers every card and every pin
+	CHECK(scene.m_Commands[0].m_Kind == ui::CanvasGPUCommandKind::GRID);
+	CHECK(scene.m_Commands[1].m_Kind == ui::CanvasGPUCommandKind::WIRES);
+	CHECK(scene.m_Commands[2].m_Kind == ui::CanvasGPUCommandKind::NODES);
+	CHECK(scene.m_Commands[2].m_Count == canvas.m_Nodes.size());
+	CHECK(scene.m_Commands[2].m_PinCount == scene.m_Pins.m_Records.size());
+}
+
+TEST_CASE("GPU canvas pan and zoom change only the camera: no record is written")
+{
+	HeadlessCanvas canvas;
+	EnableGPUCanvas(canvas);
+	canvas.DrawFrame();
+	canvas.DrawFrame();
+	ui::CanvasGPUScene& scene = canvas.m_State.m_GpuScene;
+	REQUIRE(PendingRangeCount(scene) > 0); // the first upload
+	ConsumePendingRanges(scene);
+	const f32 translateBefore = scene.m_View.m_TranslateX;
+	const f32 scaleBefore = scene.m_View.m_Scale;
+
+	canvas.m_State.m_View.m_Pan.x += PAN_STEP;
+	canvas.DrawFrame();
+	canvas.m_State.m_View.m_Zoom *= ZOOM_FACTOR;
+	canvas.DrawFrame();
+
+	CHECK(PendingRangeCount(scene) == 0); // 0 bytes of nodes, wires and pins
+	CHECK(scene.m_View.m_TranslateX != translateBefore);
+	CHECK(scene.m_View.m_Scale != scaleBefore);
+}
+
+TEST_CASE("GPU canvas writes only the records a graph edit changed")
+{
+	HeadlessCanvas canvas;
+	EnableGPUCanvas(canvas);
+	canvas.DrawFrame();
+	canvas.DrawFrame();
+	ui::CanvasGPUScene& scene = canvas.m_State.m_GpuScene;
+	ConsumePendingRanges(scene);
+
+	canvas.m_Nodes[SOURCE_NODE].m_Flags = ui::NODE_BYPASSED;
+	++canvas.m_Revision;
+	canvas.DrawFrame();
+
+	REQUIRE(scene.m_Nodes.m_Pending[0].size() == 1);
+	CHECK(scene.m_Nodes.m_Pending[0][0].m_First == SOURCE_NODE);
+	CHECK(scene.m_Nodes.m_Pending[0][0].m_Count == 1);
+	CHECK(scene.m_Wires.m_Pending[0].empty());
+	CHECK(scene.m_Nodes.m_Pending[0].size() == scene.m_Nodes.m_Pending[1].size());
+}
+
+TEST_CASE("GPU canvas ends a card batch where a later card covers an earlier one")
+{
+	HeadlessCanvas canvas;
+	EnableGPUCanvas(canvas);
+	// on top of SOURCE_NODE, a little lower, as in the MSDF overlap test
+	AddCardAt(canvas, ui::Vec2{ .x = 20.0f, .y = 30.0f });
+	canvas.DrawFrame();
+	const ui::CanvasGPUScene& scene = canvas.m_State.m_GpuScene;
+	std::vector<ui::CanvasGPUCommand> batches;
+
+	for (const ui::CanvasGPUCommand& command : scene.m_Commands)
+	{
+		if (command.m_Kind == ui::CanvasGPUCommandKind::NODES)
+		{
+			batches.push_back(command);
+		}
+	}
+
+	// every card exactly once, in index order, and the covering card (the last) starts a batch after the card it covers
+	REQUIRE(batches.size() >= 2);
+	u32 next = 0;
+
+	for (const ui::CanvasGPUCommand& batch : batches)
+	{
+		CHECK(batch.m_First == next);
+		CHECK(batch.m_Count > 0);
+		next = batch.m_First + batch.m_Count;
+	}
+
+	CHECK(next == canvas.m_Nodes.size());
+	CHECK(batches.back().m_First + batches.back().m_Count == canvas.m_Nodes.size());
+	CHECK(batches.back().m_First > SOURCE_NODE);
+}
+
+TEST_CASE("GPU canvas keeps the MSDF text flush order of a card covered by a later card")
+{
+	HeadlessCanvas canvas;
+	EnableGPUCanvas(canvas);
+	const ui::MSDFAtlas atlas = MakeQuestionMarkAtlas();
+	const ui::MSDFTextBackend backend = MakeTestBackend(atlas, REGULAR_ATLAS_TEXTURE);
+	ui::SetMSDFText(canvas.m_Ui, &backend, &backend, &backend);
+	AddCardAt(canvas, ui::Vec2{ .x = 20.0f, .y = 30.0f });
+	// the source card's text is flushed before the covering card's shapes, as without the GPU path
+	CHECK(DrawCanvasWithMSDFText(canvas) == 2);
+	CHECK(CountGPUCommands(canvas.m_State.m_GpuScene, ui::CanvasGPUCommandKind::NODES) >= 2);
+	ui::SetMSDFText(canvas.m_Ui, nullptr, nullptr, nullptr);
+}
+
+TEST_CASE("GPU canvas pending ranges that collapse still cover edits made out of order")
+{
+	constexpr u32 HIGH_RECORD = 1000;
+	constexpr u32 SCATTERED_RECORDS = ui::CANVAS_GPU_MAX_RANGES + 6;
+	std::vector<ui::CanvasGPURange> ranges;
+	ui::AddPendingRange(ranges, HIGH_RECORD, 1);
+
+	// separate low records after a high one: more ranges than the bound, so they collapse into one cover
+	for (u32 index = 0; index < SCATTERED_RECORDS; ++index)
+	{
+		ui::AddPendingRange(ranges, index * 2, 1);
+	}
+
+	REQUIRE(!ranges.empty());
+	CHECK(ranges.size() <= ui::CANVAS_GPU_MAX_RANGES);
+
+	for (u32 record = 0; record < SCATTERED_RECORDS * 2; record += 2)
+	{
+		bool isCovered = false;
+
+		for (const ui::CanvasGPURange& range : ranges)
+		{
+			isCovered = isCovered || (record >= range.m_First && record < range.m_First + range.m_Count);
+		}
+
+		CHECK(isCovered);
+	}
+}

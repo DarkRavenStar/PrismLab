@@ -8,10 +8,11 @@
 // empty bucket). Removing a row moves the later rows of its probe run back, so no tombstones pile up. The rows in use are
 // also linked from the newest use to the oldest.
 //
-// The rule the backend relies on: a row used in the frame being recorded is never given up (EvictOldestCachedSet refuses).
-// Its descriptor set is bound in command buffers the GPU has not finished, so it must stay as it was written. The backend
-// has one frame in flight: when a frame records, every earlier frame has been waited for, so a row last used earlier may
-// go at once.
+// The rule the backend relies on: a row is given up only when the frame that last used it has COMPLETED on the GPU
+// (EvictOldestCachedSet takes the newest completed frame and refuses a row used after it). A row used by the frame being
+// recorded, or by a frame still in flight, has its descriptor set bound in command buffers the GPU has not finished, so it
+// must stay as it was written. With one frame in flight the completed frame is the one before the open frame; with more,
+// it is the newest frame that finished contiguously (the backend's VulkanDevice::m_CompletedFrameIndex).
 //
 // A destroyed resource is only listed (RetireCachedResource), and the rows that name it leave together in one sweep, so
 // destroying many resources does not walk the table once for each. Such a row must never be found again, so the owner
@@ -90,9 +91,10 @@ namespace render
 	// Nothing changes when the row holds no set.
 	void RemoveCachedSet(DescriptorSetCache& cache, u32 row);
 
-	// Removes the row used longest ago and returns its number; NO_CACHED_SET when `frame` has used every row in the table
-	// (or the table is empty).
-	u32 EvictOldestCachedSet(DescriptorSetCache& cache, u64 frame);
+	// Removes the row used longest ago and returns its number, when the GPU has finished the frame that used it
+	// (m_LastUsedFrame <= `completedFrame`, the newest frame whose work, partial submissions included, has completed).
+	// NO_CACHED_SET when that row is still in flight or being recorded (every younger row is too), or the table is empty.
+	u32 EvictOldestCachedSet(DescriptorSetCache& cache, u64 completedFrame);
 
 	// Lists a destroyed resource (the word a key holds for it). True when the list is full: sweep before listing another.
 	bool RetireCachedResource(DescriptorSetCache& cache, u64 resource);

@@ -52,7 +52,7 @@ if(ENGINE_BUILD_TESTS)
 endif()
 
 if(ENGINE_BUILD_UI)
-    add_library(engine_ui STATIC Color.cpp Theme.cpp CanvasMath.cpp Canvas.cpp CanvasDraw.cpp MSDFCanvasText.cpp RectOverlapGrid.cpp Inspector.cpp Tooltip.cpp ValueDrag.cpp)
+    add_library(engine_ui STATIC Color.cpp Theme.cpp CanvasMath.cpp Canvas.cpp CanvasDraw.cpp CanvasGPUBuild.cpp MSDFCanvasText.cpp RectOverlapGrid.cpp Inspector.cpp Tooltip.cpp ValueDrag.cpp)
     add_library(engine::ui ALIAS engine_ui)
     target_include_directories(engine_ui PUBLIC ..)
     target_compile_features(engine_ui PUBLIC cxx_std_20)

@@ -2,11 +2,13 @@
 // Editor side of the crisp canvas text: builds the MSDF atlases of the bundled fonts, packs them into one sheet, uploads it as one SDL texture and gives the canvas
 // (ui::Fonts::m_MsdfRegular and its siblings) backends whose draw callbacks switch SDL's GPU renderer to the MSDF fragment shader
 // (Source/Render/Shaders/MSDFText.hlsl, entry PSMsdfTextSdl) through SDL_GPURenderState and back.
-// Only the renderer named "gpu" can do this; every other renderer keeps ImGui's bitmap glyphs (InitMSDFTextHost returns false).
-// The editor starts the GPU renderer with `--renderer gpu`.
+// The renderer named "gpu" does this through SDL (InitMSDFTextHost; `--renderer gpu`). The unified native Vulkan editor
+// (`--renderer vulkan-native`) does it through its own pipeline between two ImGui draw commands (InitMSDFTextHostVulkan,
+// MSDFTextVulkan.h). Every other renderer keeps ImGui's bitmap glyphs (both Init functions return false).
 
 #pragma once
 
+#include "Editor/MSDFTextVulkan.h"
 #include "UI/MSDFCanvasText.h"
 
 struct SDL_Renderer;
@@ -49,6 +51,8 @@ namespace editor
 		SDL_GPURenderState* m_State = nullptr;
 		SDL_GPUDevice* m_Device = nullptr;
 		SDL_GPUShader* m_Shader = nullptr;
+		// the native Vulkan resources (the atlas image, uniforms and pipeline); m_IsReady only when the Vulkan path is the active one
+		MSDFVulkanText m_Vulkan;
 		bool m_IsActive = false;
 	};
 
@@ -66,6 +70,26 @@ namespace editor
 		jobs::JobSystem* jobs,
 		const char* cacheDirectory = nullptr
 	);
+
+	// The same on the native Vulkan editor: the text is drawn by Shaders/MSDFTextImGui.hlsl through draw callbacks that switch the
+	// ImGui Vulkan backend's pipeline. Call it once the Vulkan device and the ImGui Vulkan backend are initialised
+	// (InitVulkanUIHost), and ShutdownMSDFTextHost BEFORE ShutdownVulkanUIHost. `colorFormat` is the swapchain format.
+	// The same fallback rules as InitMSDFTextHost: false leaves nothing allocated and the bitmap glyphs stay.
+	bool InitMSDFTextHostVulkan
+	(
+		MSDFTextHost& host,
+		const render::VulkanPresentationHandles& handles,
+		VkFormat colorFormat,
+		const MSDFFontBytes (&fonts)[MSDF_FONT_COUNT],
+		const ui::TextStyle& style,
+		jobs::JobSystem* jobs,
+		const char* cacheDirectory = nullptr
+	);
+
+	// Rebuilds the Vulkan pipeline when the swapchain format changed; call before the UI frame is recorded. A no-op (true) on other
+	// hosts. False when the pipeline could not be rebuilt: the caller must stop using the canvas backends (ui::SetMSDFText with
+	// nullptrs) before the next frame.
+	bool SyncMSDFTextVulkanFormat(MSDFTextHost& host, VkFormat colorFormat);
 
 	void ShutdownMSDFTextHost(MSDFTextHost& host);
 

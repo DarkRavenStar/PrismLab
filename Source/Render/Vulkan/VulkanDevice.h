@@ -276,6 +276,13 @@ namespace render
 			u8* m_UploadRingMemory = nullptr;
 			// the slot's TIMESTAMP_QUERY_COUNT queries of VulkanDevice::m_TimestampPool
 			u32 m_TimestampFirstQuery = 0;
+			// Completion tokens of the frame that recorded into the slot last: the timeline value of the last ACCEPTED graphics and
+			// compute submission (0 = none), set only after vkQueueSubmit2 succeeded, never for a failed submit. The slot's pools and
+			// rings may be reset once both values are reached (WaitForSlotTokens); m_FrameIndex is that frame's
+			// VulkanDevice::m_FrameIndex, which AdvanceCompletedFrames turns into m_CompletedFrameIndex.
+			u64 m_GraphicsToken = 0;
+			u64 m_ComputeToken = 0;
+			u64 m_FrameIndex = 0;
 		};
 
 		struct VulkanDevice
@@ -409,7 +416,10 @@ namespace render
 			TextureHandle m_ComputeReadWriteTextures[MAX_BOUND_STORAGE_TEXTURES];
 			u32 m_ComputeReadWriteTextureCount = 0;
 			u64 m_FrameIndex = 0; // counts BeginVulkanFrame calls
-			u64 m_CompletedFrameIndex = 0; // newest m_FrameIndex whose work the CPU saw finish
+			// newest m_FrameIndex such that it and EVERY earlier frame have finished (all their accepted graphics and compute
+			// submissions, partial ones included). Contiguous, not merely the newest finished: cached descriptor sets, deferred destroys
+			// and rings are released against it.
+			u64 m_CompletedFrameIndex = 0;
 			std::vector<DeferredDestroy> m_DeferredDestroys;
 			// Per row of m_DeferredDestroys: the m_FrameIndex after whose completion the row may go (never decreasing).
 			std::vector<u64> m_DeferredDestroyFrames;

@@ -273,6 +273,11 @@ namespace
 			};
 
 			ImGui_ImplVulkan_CreateMainPipeline(&pipelineInfo);
+
+			if (host.m_FormatChanged != nullptr)
+			{
+				host.m_FormatChanged(host.m_FormatChangedContext, host.m_SwapchainFormat);
+			}
 		}
 	}
 
@@ -535,7 +540,7 @@ namespace
 	}
 
 	bool RecordImGuiPass(
-		const editor::VulkanUIHost& host,
+		editor::VulkanUIHost& host,
 		const editor::VulkanUIFrameSlot& slot,
 		u32 imageIndex,
 		const float clearColor[4]
@@ -597,7 +602,9 @@ namespace
 		};
 
 		vkCmdBeginRendering(slot.m_CommandBuffer, &renderingInfo);
+		editor::BeginVulkanCanvasFrame(host.m_Canvas, host.m_FrameSlot, host.m_SwapchainFormat);
 		ImGui_ImplVulkan_RenderDrawData(ImGui::GetDrawData(), slot.m_CommandBuffer);
+		editor::EndVulkanCanvasFrame(host.m_Canvas);
 		vkCmdEndRendering(slot.m_CommandBuffer);
 
 		TransitionSwapchainImage
@@ -639,7 +646,8 @@ namespace
 		{
 			.sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO,
 			.semaphore = host.m_RenderFinishedSemaphores[imageIndex],
-			.stageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+			// the present transition is the last write of the image and runs after the colour output stage: the signal must cover it
+			.stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
 		};
 
 		const VkSubmitInfo2 submitInfo =
@@ -877,6 +885,17 @@ namespace editor
 
 		host.m_IsImGuiVulkanInitialized = true;
 		host.m_IsReady = true;
+		MARK_UNUSED(editor::InitVulkanCanvas
+		(
+			host.m_Canvas,
+			host.m_Handles.m_Instance,
+			host.m_Handles.m_PhysicalDevice,
+			host.m_Handles.m_Device,
+			host.m_Handles.m_PipelineCache,
+			host.m_Handles.m_AllocationCallbacks,
+			host.m_SwapchainFormat
+		));
+
 		CORE_LOG_INFO
 		(
 			"vulkan ui: unified native Vulkan swapchain %ux%u (%zu images, format %d, present mode %d)",
@@ -898,6 +917,7 @@ namespace editor
 		}
 
 		FlushRetiredDescriptors(host);
+		editor::ShutdownVulkanCanvas(host.m_Canvas);
 
 		if (host.m_IsImGuiVulkanInitialized)
 		{
@@ -918,6 +938,19 @@ namespace editor
 		}
 
 		host = editor::VulkanUIHost{};
+	}
+
+	ui::CanvasGPUHost GetVulkanCanvasOptions(editor::VulkanUIHost& host)
+	{
+		ui::CanvasGPUHost options;
+
+		if (host.m_IsReady && host.m_Canvas.m_IsReady)
+		{
+			options.m_DrawCallback = editor::VulkanCanvasDrawCallback;
+			options.m_Context = &host.m_Canvas;
+		}
+
+		return options;
 	}
 
 	void NewVulkanUIFrame(editor::VulkanUIHost& host)

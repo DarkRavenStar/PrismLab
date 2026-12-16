@@ -209,12 +209,12 @@ namespace render
 		cache.m_FreeCachedSets.push_back(row);
 	}
 
-	u32 EvictOldestCachedSet(render::DescriptorSetCache& cache, u64 frame)
+	u32 EvictOldestCachedSet(render::DescriptorSetCache& cache, u64 completedFrame)
 	{
-		// The use order follows the frames: when the oldest row belongs to `frame`, every row does.
+		// The use order follows the frames: when the oldest row is not complete yet, no younger row is either.
 		const u32 row = cache.m_OldestRow;
 
-		if (row == render::NO_CACHED_SET || cache.m_Rows[row].m_LastUsedFrame == frame)
+		if (row == render::NO_CACHED_SET || cache.m_Rows[row].m_LastUsedFrame > completedFrame)
 		{
 			return render::NO_CACHED_SET;
 		}

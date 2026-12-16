@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "Core/BasicTypes.h"
+#include "Editor/VulkanCanvas.h"
 #include "Render/Device.h"
 #include "Render/Vulkan/VulkanPresentation.h"
 
@@ -16,6 +17,10 @@ struct SDL_Window;
 namespace editor
 {
 	inline constexpr u32 VULKAN_UI_FRAMES_IN_FLIGHT = 2;
+	static_assert(
+		VULKAN_UI_FRAMES_IN_FLIGHT == ui::CANVAS_GPU_FRAME_SLOTS,
+		"the canvas tables keep one pending list per frame slot"
+	);
 
 	struct VulkanUIFrameSlot
 	{
@@ -32,6 +37,10 @@ namespace editor
 		VkImageView m_View = VK_NULL_HANDLE;
 		VkDescriptorSet m_DescriptorSet = VK_NULL_HANDLE;
 	};
+
+	// Called when the swapchain's colour format changed, before the next UI frame is recorded: whoever owns a pipeline that draws
+	// inside the ImGui pass (the MSDF text) rebuilds it for `format`.
+	using VulkanFormatChangedFunction = void (*)(void* context, VkFormat format);
 
 	struct VulkanUIHost
 	{
@@ -51,6 +60,8 @@ namespace editor
 		std::vector<VkSemaphore> m_RenderFinishedSemaphores;
 		// Descriptors retired during panel resize/recreate; freed after the current UI submission completes.
 		std::vector<VkDescriptorSet> m_RetiredDescriptors;
+		// The GPU-driven canvas pass that runs inside the ImGui pass (VulkanCanvas.h)
+		VulkanCanvasRenderer m_Canvas;
 		VulkanUIFrameSlot m_Frames[VULKAN_UI_FRAMES_IN_FLIGHT];
 		u32 m_FrameSlot = 0;
 		u32 m_AcquiredImageIndex = ~0u;
@@ -60,6 +71,8 @@ namespace editor
 		bool m_IsImGuiVulkanInitialized = false;
 		bool m_IsImGuiSDLInitialized = false;
 		bool m_IsReady = false;
+		VulkanFormatChangedFunction m_FormatChanged = nullptr;
+		void* m_FormatChangedContext = nullptr;
 	};
 
 	// Initializes the swapchain, frame synchronization objects, ImGui_ImplSDL3 (Vulkan) and ImGui_ImplVulkan.
@@ -71,6 +84,9 @@ namespace editor
 	void ShutdownVulkanUIHost(VulkanUIHost& host);
 
 	void NewVulkanUIFrame(VulkanUIHost& host);
+
+	// How a canvas draws through the GPU-driven pass; an empty set of options (callback null) when the pass could not be created.
+	ui::CanvasGPUHost GetVulkanCanvasOptions(VulkanUIHost& host);
 
 	// Acquires a swapchain image, records dynamic rendering + ImGui_ImplVulkan_RenderDrawData and submits.
 	// Returns false when the frame was skipped (minimized window or OUT_OF_DATE); PresentVulkanUIFrame is then a no-op.

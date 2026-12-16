@@ -85,6 +85,7 @@
 namespace
 {
 	constexpr int SMOKE_FRAME_COUNT = 3;
+	constexpr const char* CPU_CANVAS_ENVIRONMENT = "PRISMLAB_CPU_CANVAS";
 	constexpr int TOUR_STEP_FRAME_INTERVAL = 120; // Recorded frames between tour steps.
 	constexpr float FPS_SMOOTHING_WEIGHT = 0.1f; // Weight of the latest frame in the FPS estimate.
 	// Keep polling lifecycle events without rendering.
@@ -911,6 +912,24 @@ namespace
 		}
 	}
 
+	// The swapchain format changed: the MSDF text pipeline is rebuilt for it (VulkanUIHost::m_FormatChanged). When that fails the
+	// canvas goes back to the bitmap glyphs: its MSDF quads would otherwise be drawn with ImGui's own pipeline.
+	void RebuildMSDFTextForFormat(void* context, VkFormat format)
+	{
+		EditorApplication& application = *static_cast<EditorApplication*>(context);
+
+		if (!editor::SyncMSDFTextVulkanFormat(application.m_MsdfText, format))
+		{
+			CORE_LOG_ERROR
+			(
+				"canvas text: the MSDF pipeline could not be rebuilt for swapchain format %d",
+				static_cast<int>(format)
+			);
+
+			ui::SetMSDFText(application.m_Ui, nullptr, nullptr, nullptr);
+		}
+	}
+
 	// Crisp canvas text at any zoom: only with SDL's GPU renderer (`--renderer gpu`); other renderers keep the bitmap glyphs.
 	void InitCanvasMSDFText(HostRun& host)
 	{
@@ -943,6 +962,56 @@ namespace
 
 			CORE_LOG_INFO("canvas text: MSDF on the GPU renderer");
 		}
+	}
+
+	// Crisp canvas text on the unified native Vulkan editor: the MSDF atlas image and pipeline live on the Vulkan UI host's device,
+	// so this runs after InitFrameLoop created it. Without the shaders or on any failure the bitmap glyphs stay.
+	void InitCanvasMSDFTextVulkan(HostRun& host)
+	{
+		CORE_ASSERT_MESSAGE
+		(
+			host.m_Fonts != nullptr && host.m_Application != nullptr && host.m_Jobs != nullptr,
+			"fonts, application and job system exist before the MSDF text starts"
+		);
+
+		EditorApplication& application = *host.m_Application;
+		const BundledFonts& fonts = *host.m_Fonts;
+		editor::MSDFTextHost& msdfText = application.m_MsdfText;
+		editor::VulkanUIHost& vulkanUi = application.m_VulkanUi;
+		const editor::MSDFFontBytes msdfFonts[editor::MSDF_FONT_COUNT] =
+		{
+			{ .m_Data = fonts.m_UiData, .m_Size = fonts.m_UiSize },
+			{ .m_Data = fonts.m_BoldData, .m_Size = fonts.m_BoldSize },
+			{ .m_Data = fonts.m_MonoData, .m_Size = fonts.m_MonoSize },
+		};
+
+		const bool isStarted = vulkanUi.m_IsReady &&
+			editor::InitMSDFTextHostVulkan
+			(
+								   msdfText,
+								   vulkanUi.m_Handles,
+								   vulkanUi.m_SwapchainFormat,
+								   msdfFonts,
+								   ui::TextStyle{},
+								   host.m_Jobs
+			);
+
+		if (!isStarted)
+		{
+			return;
+		}
+
+		vulkanUi.m_FormatChanged = RebuildMSDFTextForFormat;
+		vulkanUi.m_FormatChangedContext = &application;
+		ui::SetMSDFText
+		(
+			application.m_Ui,
+			editor::MSDFBackend(msdfText, 0),
+			editor::MSDFBackend(msdfText, 1),
+			editor::MSDFBackend(msdfText, 2)
+		);
+
+		CORE_LOG_INFO("canvas text: MSDF on the native Vulkan renderer");
 	}
 
 	// Persistent user settings (Editor/Settings.h): loaded now, saved at exit. Headless runs never read or write the file.
@@ -1427,6 +1496,13 @@ namespace
 		if (host.m_Window.m_IsNativeVulkan)
 		{
 			editor::NewVulkanUIFrame(host.m_Application->m_VulkanUi);
+			// The node canvases draw their grid, cards, sockets and links through the GPU-driven pass; PRISMLAB_CPU_CANVAS=1 keeps the
+			// CPU tessellation (to compare the two).
+			const bool isCpuCanvas = SDL_getenv(CPU_CANVAS_ENVIRONMENT) != nullptr;
+			const ui::CanvasGPUHost gpuOptions =
+				isCpuCanvas ? ui::CanvasGPUHost{} : editor::GetVulkanCanvasOptions(host.m_Application->m_VulkanUi);
+			workspace.m_CanvasOptions.m_Gpu = gpuOptions;
+			workspace.m_FrameGraphPanel.m_Options.m_Gpu = gpuOptions;
 		}
 		else
 		{
@@ -2498,6 +2574,23 @@ namespace
 			loop.m_UiDrawCommandCount,
 			loop.m_CanvasDrawCommandCount
 		);
+
+		if (host.m_Window.m_IsNativeVulkan && host.m_Application->m_VulkanUi.m_Canvas.m_IsReady)
+		{
+			const editor::VulkanCanvasRenderer& canvas = host.m_Application->m_VulkanUi.m_Canvas;
+			const ui::CanvasGPUScene& scene = workspace.m_Canvas.m_GpuScene;
+			std::printf
+			(
+				"  GPU canvas pass (last frame): %u vkCmdDraw, %zu callback commands, table upload %llu bytes "
+				"(%zu nodes, %zu pins, %zu wires)\n",
+				canvas.m_LastDrawCalls,
+				scene.m_Commands.size(),
+				static_cast<unsigned long long>(canvas.m_LastUploadBytes),
+				scene.m_Nodes.m_Records.size(),
+				scene.m_Pins.m_Records.size(),
+				scene.m_Wires.m_Records.size()
+			);
+		}
 	}
 
 	// What the editor does when the frame loop ends: clears its recovery records after a clean exit and lets go of a file
@@ -2534,6 +2627,10 @@ namespace
 		if (host.m_Window.m_IsNativeVulkan)
 		{
 			render::WaitVulkanDeviceIdle(editorGpu.m_Device);
+			// the canvas stops using the atlas, then its image and pipeline go while the ImGui Vulkan backend (which owns the
+			// atlas descriptor set) and the device are still alive
+			ui::SetMSDFText(application.m_Ui, nullptr, nullptr, nullptr);
+			editor::ShutdownMSDFTextHost(application.m_MsdfText);
 			editor::ReleaseVulkanPanelTexture(application.m_VulkanUi, application.m_ModelViewerVulkanTexture);
 
 			editor::ReleaseVulkanPanelTexture(application.m_VulkanUi, application.m_StressVulkanTexture);
@@ -2546,8 +2643,6 @@ namespace
 			editor::DestroyStressPanel(workspace.m_StressPanel);
 			render::DestroyEditorPreview(application.m_EditorPreview);
 			editor::DestroyEditorGPU(editorGpu);
-			ui::SetMSDFText(application.m_Ui, nullptr, nullptr, nullptr);
-			editor::ShutdownMSDFTextHost(application.m_MsdfText);
 		}
 		else
 		{
@@ -2667,6 +2762,11 @@ namespace
 			ShutdownEditor(host, loop, settingsPath);
 
 			return host.m_IsHeadless ? EXIT_SKIPPED : 1;
+		}
+
+		if (host.m_Window.m_IsNativeVulkan)
+		{
+			InitCanvasMSDFTextVulkan(host);
 		}
 
 		editor::InitFrameSequenceWriter(loop.m_FrameSequence, host.m_Jobs);

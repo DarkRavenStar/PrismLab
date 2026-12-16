@@ -1,6 +1,8 @@
 // Source/Editor/MSDFTextHost.cpp
 // See MSDFTextHost.h. SDL contract used here: the draw texture (our atlas) is bound at fragment sampler 0, SDL's vertex shader outputs
 // COLOR0 and TEXCOORD0, and a render state's fragment uniform buffer at slot 0 reaches the shader.
+// Native Vulkan contract (MSDFTextVulkan.h): the begin callback binds our pipeline; the draw command that follows it makes the ImGui
+// backend bind the atlas (the texture id is its set 0 descriptor); the end callback is the backend's own reset-render-state callback.
 #include "MSDFTextHost.h"
 
 #include <cstdio>
@@ -8,6 +10,9 @@
 #include <vector>
 
 #include "SDL3/SDL.h"
+#include "imgui.h"
+
+#include "imgui_impl_vulkan.h"
 
 #include "Core/Log.h"
 #include "Jobs/JobSystem.h"
@@ -83,6 +88,21 @@ namespace
 		MARK_UNUSED(drawList);
 		const editor::MSDFTextHost* host = HostOf(command);
 		SDL_SetGPURenderState(host->m_Renderer, nullptr);
+	}
+
+	// Switches the ImGui Vulkan backend to the MSDF pipeline for the draw commands that follow. The render state and the draw data are
+	// only valid while the backend records the draw data, which is when it calls this.
+	void BeginMSDFVulkan(const ImDrawList* drawList, const ImDrawCmd* command)
+	{
+		MARK_UNUSED(drawList);
+		const editor::MSDFTextHost* host = HostOf(command);
+		const ImGui_ImplVulkan_RenderState* state = ImGui_ImplVulkan_GetRenderState();
+		const ImDrawData* drawData = ImGui::GetDrawData();
+
+		if (state != nullptr && drawData != nullptr && host->m_Vulkan.m_IsReady)
+		{
+			editor::RecordMSDFVulkanBegin(host->m_Vulkan, *state, *drawData);
+		}
 	}
 
 	// Frees the texture, the render state and the sheet's pixels, and forgets the fonts.
@@ -197,15 +217,85 @@ namespace
 		const char* m_Path = "";
 	};
 
+	// What a font's canvas backend draws with: the texture id the draw commands carry and the two callbacks around them.
+	struct BackendBinding
+	{
+		ImTextureID m_Texture = 0;
+		ImDrawCallback m_Begin = nullptr;
+		ImDrawCallback m_End = nullptr;
+	};
+
 	// Points the ImGui backend of a built font at the shared texture, callbacks and host.
-	void ConnectFontBackend(editor::MSDFTextHost& host, editor::MSDFHostFont& font, const ui::TextStyle& style)
+	void ConnectFontBackend(
+		editor::MSDFTextHost& host,
+		editor::MSDFHostFont& font,
+		const ui::TextStyle& style,
+		const BackendBinding& binding
+	)
 	{
 		font.m_Backend.m_Atlas = &font.m_Atlas;
-		font.m_Backend.m_AtlasTexture = reinterpret_cast<ImTextureID>(host.m_Texture);
-		font.m_Backend.m_BeginCallback = BeginMSDF;
-		font.m_Backend.m_EndCallback = EndMSDF;
+		font.m_Backend.m_AtlasTexture = binding.m_Texture;
+		font.m_Backend.m_BeginCallback = binding.m_Begin;
+		font.m_Backend.m_EndCallback = binding.m_End;
 		font.m_Backend.m_Style = style;
 		font.m_Backend.m_HostData = &host;
+	}
+
+	// Bakes (or loads) the atlas of every font that has bytes and packs the built ones into host.m_Sheet. `isBuilt` says which fonts
+	// made it. False when no font did or the pack fails.
+	bool BuildSheet(
+		editor::MSDFTextHost& host,
+		const editor::MSDFFontBytes (&fonts)[editor::MSDF_FONT_COUNT],
+		jobs::JobSystem* jobs,
+		const char* cacheDirectory,
+		bool (&isBuilt)[editor::MSDF_FONT_COUNT]
+	)
+	{
+		ui::MSDFAtlas* builtAtlases[editor::MSDF_FONT_COUNT] = {};
+		u32 builtCount = 0;
+		// the whole bake-or-load of every font: the wall time of this start-up step, cold or warm
+		PROFILE_ZONE("ui.msdf_atlas_init");
+		const PreferenceFolder preferences(cacheDirectory);
+
+		for (u32 i = 0; i < editor::MSDF_FONT_COUNT; ++i)
+		{
+			// a font that cannot be built stays on ImGui's bitmap glyphs
+			isBuilt[i] = fonts[i].m_Data != nullptr &&
+				ui::BuildMSDFAtlasCached
+				(
+							 fonts[i].m_Data,
+							 fonts[i].m_Size,
+							 ui::FontSettings{},
+							 jobs,
+							 host.m_Fonts[i].m_Atlas,
+							 core::HeapAllocator(),
+							 preferences.Path(),
+							 i
+				);
+
+			if (isBuilt[i])
+			{
+				builtAtlases[builtCount++] = &host.m_Fonts[i].m_Atlas;
+			}
+		}
+
+		return builtCount > 0 && ui::PackMSDFAtlases(builtAtlases, builtCount, host.m_Sheet);
+	}
+
+	void ConnectBuiltFonts(
+		editor::MSDFTextHost& host,
+		const ui::TextStyle& style,
+		const bool (&isBuilt)[editor::MSDF_FONT_COUNT],
+		const BackendBinding& binding
+	)
+	{
+		for (u32 i = 0; i < editor::MSDF_FONT_COUNT; ++i)
+		{
+			if (isBuilt[i])
+			{
+				ConnectFontBackend(host, host.m_Fonts[i], style, binding);
+			}
+		}
 	}
 } // namespace
 
@@ -249,41 +339,8 @@ namespace editor
 			return false;
 		}
 
-		ui::MSDFAtlas* builtAtlases[MSDF_FONT_COUNT] = {};
 		bool isBuilt[MSDF_FONT_COUNT] = {};
-		u32 builtCount = 0;
-		// the whole bake-or-load of every font: the wall time of this start-up step, cold or warm
-		PROFILE_ZONE("ui.msdf_atlas_init");
-		const PreferenceFolder preferences(cacheDirectory);
-
-		for (u32 i = 0; i < MSDF_FONT_COUNT; ++i)
-		{
-			// a font that cannot be built stays on ImGui's bitmap glyphs
-			isBuilt[i] = fonts[i].m_Data != nullptr &&
-				ui::BuildMSDFAtlasCached
-				(
-							 fonts[i].m_Data,
-							 fonts[i].m_Size,
-							 ui::FontSettings{},
-							 jobs,
-							 host.m_Fonts[i].m_Atlas,
-							 core::HeapAllocator(),
-							 preferences.Path(),
-							 i
-				);
-
-			if (isBuilt[i])
-			{
-				builtAtlases[builtCount++] = &host.m_Fonts[i].m_Atlas;
-			}
-		}
-
-		bool isSheetReady = builtCount > 0;
-
-		if (isSheetReady)
-		{
-			isSheetReady = ui::PackMSDFAtlases(builtAtlases, builtCount, host.m_Sheet);
-		}
+		bool isSheetReady = BuildSheet(host, fonts, jobs, cacheDirectory, isBuilt);
 
 		if (isSheetReady)
 		{
@@ -302,22 +359,64 @@ namespace editor
 			return false;
 		}
 
-		for (u32 i = 0; i < MSDF_FONT_COUNT; ++i)
-		{
-			if (isBuilt[i])
-			{
-				ConnectFontBackend(host, host.m_Fonts[i], style);
-			}
-		}
+		const BackendBinding binding = { reinterpret_cast<ImTextureID>(host.m_Texture), BeginMSDF, EndMSDF };
+		ConnectBuiltFonts(host, style, isBuilt, binding);
 
 		host.m_IsActive = true;
 
 		return true;
 	}
 
+	bool InitMSDFTextHostVulkan(
+		editor::MSDFTextHost& host,
+		const render::VulkanPresentationHandles& handles,
+		VkFormat colorFormat,
+		const MSDFFontBytes (&fonts)[MSDF_FONT_COUNT],
+		const ui::TextStyle& style,
+		jobs::JobSystem* jobs,
+		const char* cacheDirectory
+	)
+	{
+		host = editor::MSDFTextHost{};
+		bool isBuilt[MSDF_FONT_COUNT] = {};
+		bool isReady = BuildSheet(host, fonts, jobs, cacheDirectory, isBuilt) &&
+			CreateMSDFVulkanText(host.m_Vulkan, handles, colorFormat, host.m_Sheet, style);
+
+		if (!isReady)
+		{
+			ShutdownMSDFTextHost(host);
+
+			return false;
+		}
+
+		// the reset callback is the backend's own; its ImGui context and Vulkan backend are alive here
+		const BackendBinding binding =
+		{
+			reinterpret_cast<ImTextureID>(host.m_Vulkan.m_AtlasDescriptor),
+			BeginMSDFVulkan,
+			ImGui::GetPlatformIO().DrawCallback_ResetRenderState,
+		};
+
+		ConnectBuiltFonts(host, style, isBuilt, binding);
+		host.m_IsActive = true;
+
+		return true;
+	}
+
+	bool SyncMSDFTextVulkanFormat(editor::MSDFTextHost& host, VkFormat colorFormat)
+	{
+		if (!host.m_Vulkan.m_IsReady)
+		{
+			return true;
+		}
+
+		return RecreateMSDFVulkanPipeline(host.m_Vulkan, colorFormat);
+	}
+
 	void ShutdownMSDFTextHost(editor::MSDFTextHost& host)
 	{
 		ReleaseSheet(host);
+		DestroyMSDFVulkanText(host.m_Vulkan);
 
 		if (host.m_Shader != nullptr && host.m_Device != nullptr)
 		{
