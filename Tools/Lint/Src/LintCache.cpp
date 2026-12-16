@@ -20,7 +20,7 @@ namespace prismlint
 	{
 		constexpr std::string_view MAGIC = "PRLCACHE";
 		// Bumped whenever the layout of the file or the meaning of a record changes.
-		constexpr std::uint32_t FORMAT_VERSION = 1;
+		constexpr std::uint32_t FORMAT_VERSION = 2;
 		constexpr std::size_t HEADER_BYTES = 8 + 4 + 4 + 8 + 8 + 8 + 8;
 		// the smallest encoded items, to refuse a count that cannot fit in what is left
 		constexpr std::size_t MIN_FUNCTION_BYTES = 6 * 4;
@@ -255,6 +255,7 @@ namespace prismlint
 		Put<std::uint64_t>(out, stamp.m_Size);
 		Put<std::uint8_t>(out, kind.m_Computed);
 		Put<std::uint8_t>(out, findings.m_HasMovableAnonymous ? 1 : 0);
+		Put<std::uint8_t>(out, findings.m_HasHeaderCommentViolation ? 1 : 0);
 		Put<std::uint16_t>(out, static_cast<std::uint16_t>(kind.m_RegexPositions.size()));
 		static const std::vector<std::uint32_t> NO_LINES;
 
@@ -381,6 +382,7 @@ namespace prismlint
 		reader.Get<std::uint64_t>();
 		const std::uint8_t computed = reader.Get<std::uint8_t>();
 		out.m_HasMovableAnonymous = reader.Get<std::uint8_t>() != 0;
+		out.m_HasHeaderCommentViolation = reader.Get<std::uint8_t>() != 0;
 		const std::size_t regexCount = reader.Get<std::uint16_t>();
 
 		if (!reader.IsOk() || computed != kind.m_Computed || regexCount != kind.m_RegexPositions.size())

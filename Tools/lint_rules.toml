@@ -114,12 +114,9 @@ pattern = '(?:^|\n)[ \t]*using\s+(?:namespace\s+[\w:]+|(?!std::swap\b)[A-Za-z_]\
 message = "using-declaration or using-directive in Source/: qualify the symbol (editor::, render::, ui::, ...)"
 max_uses = 0
 
-[[regex_rules]]
-id = "header_comment_spacing"
-description = "a leading line-comment block is followed by a blank line"
+[header_comment_spacing]
+# A leading line-comment block must be followed by a blank line (or end of file).
 dirs = ["Source"]
 suffixes = [".h", ".cpp", ".hlsl", ".hlsli"]
 exempt_parts = ["ThirdParty", "thirdparty", "build", "Golden", "Malformed"]
-pattern = '^(?://[^\n]*\n)+(?![ \t]*\n|//|$)'
-code_only = false
-message = "add a blank line after the header comment"
+max_uses = 0

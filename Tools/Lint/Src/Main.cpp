@@ -65,7 +65,7 @@ namespace
 		"--no-cache neither reads nor writes Tools/bin/.lint_cache.bin (the findings of unchanged files): a full cold run.\n"
 		"--update-baseline rewrites the baselines of the selected rules (rows only shrink or go; a missing file is an error);\n"
 		"--init-baseline also creates a missing one. Both read the whole tree (no --file / --staged).\n"
-		"Runs hot_containers, function_length, local_types, control_nesting, acronyms, [[regex_rules]] and\n"
+		"Runs hot_containers, function_length, local_types, control_nesting, acronyms, header_comment_spacing, [[regex_rules]] and\n"
 		"nested_anonymous_namespaces (codeformat's pass, linked in) of Tools/lint_rules.toml.\n"
 		"Exit codes: 0 pass, 1 lint failures, 2 configuration or usage error.\n";
 

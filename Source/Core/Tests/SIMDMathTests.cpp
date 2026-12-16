@@ -347,7 +347,7 @@ TEST_CASE("TransformSphereCoversAShearedSphere")
 {
 	// A rotation of 45 degrees about Y under a parent that scales X by 2: the columns are no longer perpendicular and
 	// the longest one is 1.58, while the unit sphere reaches 2 along X.
-	Affine sheared = core::MakeAffine
+	core::Affine sheared = core::MakeAffine
 	(
 		{
 			.x = 0,

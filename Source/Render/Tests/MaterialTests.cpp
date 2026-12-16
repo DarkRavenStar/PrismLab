@@ -780,7 +780,7 @@ TEST_CASE("BlendedDrawsSortBackToFront")
 
 TEST_CASE("SceneBuildersMakeBlendedMaskedAndTransformedMaterials")
 {
-	const render::ModelAsset alpha = MakeAlphaBlendModel();
+	const render::ModelAsset alpha = render::MakeAlphaBlendModel();
 	u32 blended = 0;
 	u32 masked = 0;
 
@@ -792,7 +792,7 @@ TEST_CASE("SceneBuildersMakeBlendedMaskedAndTransformedMaterials")
 	}
 
 	CHECK((blended == 3 && masked == 1));
-	const render::ModelAsset coat = MakeClearcoatTransformModel();
+	const render::ModelAsset coat = render::MakeClearcoatTransformModel();
 	u32 coated = 0;
 	u32 usingSecondSet = 0;
 

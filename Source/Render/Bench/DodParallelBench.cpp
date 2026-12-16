@@ -151,7 +151,11 @@ namespace
 					const render::StressInstance& source = scene.m_SourceInstances[row];
 					const render::MeshHandle mesh = scene.m_Shapes[source.m_Shape];
 					const core::Sphere bounds =
-						TransformSphere(scene.m_Meshes.m_Pool.m_Items[mesh.m_Index].m_BoundingSphere, source.m_WorldFromLocal);
+						core::TransformSphere
+						(
+							scene.m_Meshes.m_Pool.m_Items[mesh.m_Index].m_BoundingSphere,
+							source.m_WorldFromLocal
+						);
 
 					table.m_BoundsX[row] = bounds.m_Center.x;
 					table.m_BoundsY[row] = bounds.m_Center.y;
@@ -415,7 +419,7 @@ int main(int argc, char** argv)
 		}
 
 		// The whole frame: parallel cull, items and sort; the stream stays the library's serial function.
-		DrawList parallelStream;
+		render::DrawList parallelStream;
 		const f64 frameMs = BestOf
 		(
 			repeat,

@@ -208,7 +208,7 @@ namespace
 	{
 		undo::UndoHistory history = undo::CreateHistory();
 		undo::ChangeDesc desc;
-		desc.m_Domain = &GRAPH_DOCUMENT_CHANGES;
+		desc.m_Domain = &editor::GRAPH_DOCUMENT_CHANGES;
 		desc.m_Op = static_cast<u16>(op);
 		desc.m_Offset = static_cast<u32>(offset);
 		undo::RecordChange(history, desc, payload, payload);
@@ -344,7 +344,7 @@ TEST_CASE("DocumentFileReadingFollowsTheJsonRules")
 	CHECK(file.m_Nodes[0].m_Settings.m_Width == DEFAULT_WIDTH);
 	CHECK(file.m_Type == editor::DOCUMENT_TYPE_MATERIAL);
 	// Truncated and malformed text is an error with a position, and the output object is untouched.
-	DocumentFile untouched;
+	editor::DocumentFile untouched;
 	untouched.m_Nodes.resize(2);
 	CHECK(!editor::ReadDocumentText(registry, R"({"m_Nodes":[{"m_Type":)", untouched, &error));
 	CHECK(!error.empty());
@@ -1160,7 +1160,7 @@ TEST_CASE("DocumentValidationRejectsDoubleInputsAndCycles")
 	std::string error;
 
 	// A second link into an input that already has one must not load as "OK" with the last link winning.
-	DocumentFile doubled = good;
+	editor::DocumentFile doubled = good;
 	editor::DocumentLink extra = good.m_Links[0];
 	extra.m_FromNode = (extra.m_FromNode + 1) % static_cast<u32>(good.m_Nodes.size());
 	doubled.m_Links.push_back(extra);
@@ -1169,7 +1169,7 @@ TEST_CASE("DocumentValidationRejectsDoubleInputsAndCycles")
 	CHECK(editor::BuildDocumentFromFile(doubled, "x", &error) == nullptr);
 
 	// A cycle: two MixColor nodes feeding each other (output 0 into input 0 both ways; the ranges are valid).
-	DocumentFile loop;
+	editor::DocumentFile loop;
 	loop.m_Nodes.resize(2);
 	loop.m_Nodes[0].m_Type = "MixColor";
 	loop.m_Nodes[1].m_Type = "MixColor";

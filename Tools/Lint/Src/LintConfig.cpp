@@ -89,6 +89,14 @@ namespace prismlint
 			{ "enabled", KeyKind::Boolean, false },
 			{ "exempt_parts", KeyKind::Strings, false },
 		};
+		constexpr KeySpec HEADER_COMMENT_KEYS[] =
+		{
+			{ "dirs", KeyKind::Strings, true },
+			{ "suffixes", KeyKind::Strings, true },
+			{ "enabled", KeyKind::Boolean, false },
+			{ "exempt_parts", KeyKind::Strings, false },
+			{ "max_uses", KeyKind::Integer, false },
+		};
 		constexpr KeySpec FORMAT_KEYS[] =
 		{
 			{ "dirs", KeyKind::Strings, true },
@@ -130,6 +138,7 @@ namespace prismlint
 			{ RULE_LOCAL_TYPES, LOCAL_TYPES_KEYS, false },
 			{ RULE_HOT_CONTAINERS, HOT_CONTAINERS_KEYS, false },
 			{ RULE_ANONYMOUS_NAMESPACES, ANONYMOUS_KEYS, false },
+			{ RULE_HEADER_COMMENT, HEADER_COMMENT_KEYS, false },
 			{ "format", FORMAT_KEYS, false },
 			{ REGEX_TABLE, REGEX_KEYS, true },
 		};
@@ -146,6 +155,7 @@ namespace prismlint
 			RULE_CONTROL_NESTING,
 			RULE_ACRONYMS,
 			RULE_ANONYMOUS_NAMESPACES,
+			RULE_HEADER_COMMENT,
 			"functions",
 			"nesting",
 			"anonymous",
@@ -687,6 +697,13 @@ namespace prismlint
 		ReadAcronyms(document, config.m_Acronyms);
 		ReadFunctionLength(document, config.m_FunctionLength);
 		ReadHotContainers(document, config.m_HotContainers);
+		if (const TomlValue* table = ReadSwitch(document, RULE_HEADER_COMMENT, config.m_HeaderComment))
+		{
+			config.m_HeaderComment.m_Dirs = ReadStrings(*table, "dirs");
+			config.m_HeaderComment.m_Suffixes = ReadStrings(*table, "suffixes");
+			config.m_HeaderComment.m_ExemptParts = ReadStrings(*table, "exempt_parts");
+			config.m_HeaderComment.m_MaxUses = ReadInteger(*table, "max_uses", 0);
+		}
 
 		if (const TomlValue* table = ReadSwitch(document, RULE_ANONYMOUS_NAMESPACES, config.m_AnonymousNamespaces))
 		{

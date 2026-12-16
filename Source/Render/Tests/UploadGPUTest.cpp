@@ -160,7 +160,7 @@ namespace
 			{
 				.m_DebugName = "UploadTestRecycles",
 				.m_Size = RECYCLE_UPLOAD_BYTES,
-				.m_Usage = BUFFER_USAGE_STORAGE_READ,
+				.m_Usage = render::BUFFER_USAGE_STORAGE_READ,
 			}
 		);
 
@@ -320,7 +320,7 @@ namespace
 			{
 				.m_DebugName = "UploadTestStale",
 				.m_Size = 256,
-				.m_Usage = BUFFER_USAGE_STORAGE_READ,
+				.m_Usage = render::BUFFER_USAGE_STORAGE_READ,
 			}
 		);
 
@@ -457,7 +457,7 @@ namespace
 			{
 				.m_DebugName = "UploadTestRange",
 				.m_Size = BUFFER_BYTES,
-				.m_Usage = BUFFER_USAGE_STORAGE_READ,
+				.m_Usage = render::BUFFER_USAGE_STORAGE_READ,
 			}
 		);
 
@@ -509,7 +509,7 @@ namespace
 			{
 				.m_DebugName = "UploadTestGoneBuffer",
 				.m_Size = BUFFER_BYTES,
-				.m_Usage = BUFFER_USAGE_STORAGE_READ,
+				.m_Usage = render::BUFFER_USAGE_STORAGE_READ,
 			}
 		);
 

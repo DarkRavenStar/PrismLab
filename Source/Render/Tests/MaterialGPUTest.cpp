@@ -33,7 +33,7 @@
 #include "Render/IBL.h"
 #include "Render/MaterialPreview.h"
 #include "Render/MaterialProgram.h"
-#include "Render/render::ModelAsset.h"
+#include "Render/ModelAsset.h"
 #include "Render/ModelViewer.h"
 #include "Render/Renderer.h"
 #include "Render/Tangents.h"
@@ -1786,7 +1786,7 @@ namespace
 			render::FrameGraphTexture b;
 			render::FrameGraphTexture c;
 			u32 executedPassCount = 0;
-			AddPass
+			render::AddPass
 			(
 				graph,
 				"P1",
@@ -1812,7 +1812,7 @@ namespace
 				}
 			);
 
-			AddPass
+			render::AddPass
 			(
 				graph,
 				"P2",
@@ -1839,7 +1839,7 @@ namespace
 				}
 			);
 
-			AddPass
+			render::AddPass
 			(
 				graph,
 				"P3",
@@ -1866,7 +1866,7 @@ namespace
 				}
 			);
 
-			AddPass
+			render::AddPass
 			(
 				graph,
 				"P4",
@@ -1892,7 +1892,7 @@ namespace
 				}
 			);
 
-			AddPass
+			render::AddPass
 			(
 				graph,
 				"Readback",

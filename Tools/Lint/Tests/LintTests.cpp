@@ -796,17 +796,39 @@ TEST_CASE("header comments require a blank line")
 	tree.Write("Source/Bad.cpp", "// header\n// details\n#include <x>\n");
 	tree.Write("Source/Good.cpp", "// header\n// details\n\n#include <x>\n");
 	tree.Write("Source/NoHeader.cpp", "#include <x>\n");
+	tree.Write("Source/BadCRLF.h", "// header\r\n// details\r\nint x;\r\n");
+	tree.Write("Source/GoodCRLF.hlsl", "// header\r\n \t\r\ncode\r\n");
+	tree.Write("Source/Bad.hlsli", "// header\ncode\n");
+	tree.Write("Source/End.cpp", "// header\n// last");
+	tree.Write("Source/EndNewline.cpp", "// header\n");
+	tree.Write("Source/Indented.cpp", " // not a header\ncode\n");
+	tree.Write("Source/ThirdParty/Skip.cpp", "// header\ncode\n");
+	tree.Write("Source/thirdparty/Skip.cpp", "// header\ncode\n");
+	tree.Write("Source/build/Skip.cpp", "// header\ncode\n");
+	tree.Write("Source/Golden/Skip.cpp", "// header\ncode\n");
+	tree.Write("Source/Malformed/Skip.cpp", "// header\ncode\n");
+	tree.Write("Source/Skip.hpp", "// header\ncode\n");
 	const std::string rules =
-		"[[regex_rules]]\nid = \"header_comment_spacing\"\ndirs = [\"Source\"]\nsuffixes = [\".cpp\"]\n"
-		R"(pattern = '^(?://[^\n]*\n)+(?![ \t]*\n|//|$)')"
-		"\ncode_only = false\nmessage = \"header\"\n";
+		"[header_comment_spacing]\ndirs = [\"Source\"]\nsuffixes = [\".h\", \".cpp\", \".hlsl\", \".hlsli\"]\n"
+		"exempt_parts = [\"ThirdParty\", \"thirdparty\", \"build\", \"Golden\", \"Malformed\"]\n";
 	RunReport report;
 	std::string error;
 	REQUIRE_MESSAGE(RunTree(tree, rules, {}, report, error), error);
 	CHECK(report.m_FailedRules == 1);
-	CHECK(Has(report.m_Output, "Source/Bad.cpp"));
+	CHECK(Has(report.m_Output, "Source/Bad.cpp:1: add a blank line after the header comment"));
+	CHECK(Has(report.m_Output, "Source/BadCRLF.h:1:"));
+	CHECK(Has(report.m_Output, "Source/Bad.hlsli:1:"));
+	CHECK(Has(report.m_Output, "header_comment_spacing: 3 matches (0 allowed)"));
 	CHECK_FALSE(Has(report.m_Output, "Source/Good.cpp"));
 	CHECK_FALSE(Has(report.m_Output, "Source/NoHeader.cpp"));
+	CHECK_FALSE(Has(report.m_Output, "Skip"));
+	CHECK_FALSE(Has(report.m_Output, "Source/End"));
+	CHECK_FALSE(Has(report.m_Output, "Source/GoodCRLF"));
+	CHECK_FALSE(Has(report.m_Output, "Source/Indented"));
+	REQUIRE_MESSAGE(RunTree(tree, rules, { "header_comment_spacing" }, report, error), error);
+	CHECK(report.m_FailedRules == 1);
+	CHECK_FALSE(RunTree(tree, rules + "enabled = false\n", { "header_comment_spacing" }, report, error));
+	CHECK(Has(error, "disabled"));
 }
 
 TEST_CASE("baseline counts are whole decimal numbers")
@@ -1255,6 +1277,26 @@ namespace
 		return tree.m_Root / "Tools/bin/.lint_cache.bin";
 	}
 } // namespace
+
+TEST_CASE("header comment findings survive the cache")
+{
+	TempTree tree;
+	WriteCachedTree(tree);
+	tree.Write("Source/Header.cpp", "// header\r\nint x;\r\n");
+	const std::string rules = CACHE_RULES +
+		"[header_comment_spacing]\ndirs = [\"Source\"]\nsuffixes = [\".cpp\"]\n";
+	RunReport cold;
+	RunReport first;
+	RunReport warm;
+	std::string error;
+	REQUIRE_MESSAGE(RunCached(tree, rules, false, cold, error), error);
+	REQUIRE_MESSAGE(RunCached(tree, rules, true, first, error), error);
+	REQUIRE_MESSAGE(RunCached(tree, rules, true, warm, error), error);
+	CHECK(Has(cold.m_Output, "Source/Header.cpp:1: add a blank line after the header comment"));
+	CHECK(warm.m_Output == cold.m_Output);
+	CHECK(warm.m_CacheMisses == 0);
+	CHECK(warm.m_CacheHits > 0);
+}
 
 TEST_CASE("a warm cached run reports exactly like a run without the cache and opens no unchanged file")
 {

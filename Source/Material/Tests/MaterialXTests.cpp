@@ -231,7 +231,7 @@ namespace
 		graph::Graph g = graph::CreateGraph({ .m_TypeRules = material::MakeTypeRules() });
 		material::SocketDefaults defaults;
 		bool isOk = material::BuildGraph(description, Catalog(), g, defaults) == graph::Error::NONE;
-		IR ir;
+		material::IR ir;
 		std::vector<material::Diagnostic> diagnostics;
 		isOk = isOk && material::Lower(g, Catalog(), defaults, { .m_BakeDefaults = true }, ir, diagnostics);
 
@@ -327,7 +327,7 @@ TEST_CASE("MaterialXDocumentReadsWritesAndRejects")
 	CHECK(document.m_Elements[document.m_Root].m_Children.size() == 1);
 
 	// MaterialX 1.38 is upgraded by the library on read.
-	Report oldReport;
+	material::Report oldReport;
 	REQUIRE(mtlx::ReadDocument
 	(
 		"<materialx version=\"1.38\"><constant name=\"c\" type=\"float\" /></materialx>",
@@ -394,7 +394,7 @@ TEST_CASE("SampleRoundTripsAndEvaluatesTheSame")
 TEST_CASE("ExportConvertsTypesAndWarnsForUnknownNodes")
 {
 	// float -> colour and colour -> vec3 links need MaterialX convert nodes; a node without a mapping is reported.
-	MaterialDescription description;
+	material::MaterialDescription description;
 	const u32 value = material::FindNodeType(Catalog(), "Value");
 	const u32 normalize = material::FindNodeType(Catalog(), "Normalize");
 	const u32 rgb = material::FindNodeType(Catalog(), "RGB");
@@ -449,7 +449,7 @@ TEST_CASE("ExportConvertsTypesAndWarnsForUnknownNodes")
 	);
 
 	// A catalogue row without a mapping.
-	NodeCatalog extended = Catalog();
+	material::NodeCatalog extended = Catalog();
 	extended.m_Name.push_back("Mystery");
 	extended.m_Category.push_back("Math");
 	extended.m_Description.push_back("");
@@ -476,7 +476,7 @@ TEST_CASE("ExportConvertsTypesAndWarnsForUnknownNodes")
 	CHECK(material::ExportMaterialX(withMystery, extended, text, mysteryReport));
 	CHECK(HasMessage(mysteryReport, material::Severity::WARNING, "no MaterialX equivalent"));
 	// Invalid links are an ERROR, not a crash.
-	MaterialDescription broken;
+	material::MaterialDescription broken;
 	broken.m_Nodes =
 	{
 		{

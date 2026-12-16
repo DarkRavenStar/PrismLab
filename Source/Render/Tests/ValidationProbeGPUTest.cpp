@@ -6,8 +6,8 @@
 //   - a synchronization hazard (two transfer writes to one buffer in one command buffer with no barrier between them),
 //     proving synchronization validation, with the same two writes and a barrier between them as the control.
 // It sets the validation environment itself, so every run of it checks the layer; with --use-environment it sets nothing and
-// checks the environment it was started with (the CTest entry that gives it PRISMLAB_GPU_SYNC_VALIDATION_ENVIRONMENT). It skips (exit code 77) when the layer is not
-// installed, so a machine without it never counts this program as passed.
+// checks the environment it was started with (the CTest entry gives it PRISMLAB_GPU_SYNC_VALIDATION_ENVIRONMENT). It skips
+// (exit code 77) when the layer is not installed, so a machine without it never counts this program as passed.
 
 #include <cstdio>
 #include <cstring>
@@ -66,7 +66,7 @@ namespace
 		return render::GetValidationMessageCount(device) - before;
 	}
 
-	// Records two transfer writes to the same bytes in one command buffer, with a barrier between them when `isBarrierRecorded`,
+	// Records two transfer writes to the same bytes in one command buffer, with a barrier when `isBarrierRecorded`,
 	// and returns how many messages the layer reported while it was recording (nothing is submitted).
 	u32 MessagesFromTwoWrites(render::Device& device, bool isBarrierRecorded)
 	{
@@ -154,7 +154,7 @@ namespace
 int main(int argc, char** argv)
 {
 	std::setvbuf(stdout, nullptr, _IONBF, 0);
-	gputest::CommonOptions options;
+	render::gputest::CommonOptions options;
 	// --use-environment: the caller's environment alone (CTest's), nothing set here
 	bool isEnvironmentGiven = false;
 
@@ -166,14 +166,14 @@ int main(int argc, char** argv)
 			continue;
 		}
 
-		gputest::ParseCommonOption(argc, argv, i, options);
+		render::gputest::ParseCommonOption(argc, argv, i, options);
 	}
 
 	if (options.m_Backend == nullptr || std::strcmp(options.m_Backend, "vulkan") != 0)
 	{
 		std::printf("SKIP: the validation layer belongs to native Vulkan (--backend vulkan)\n");
 
-		return gputest::EXIT_SKIPPED;
+		return render::gputest::EXIT_SKIPPED;
 	}
 
 	// Synchronization validation: the loader-wide feature list (VK_LAYER_ENABLES) and the layer's own setting.
@@ -189,9 +189,9 @@ int main(int argc, char** argv)
 
 	render::Device device;
 
-	if (!gputest::CreateTestDevice(device, options))
+	if (!render::gputest::CreateTestDevice(device, options))
 	{
-		return gputest::EXIT_SKIPPED;
+		return render::gputest::EXIT_SKIPPED;
 	}
 
 	if (!render::IsValidationActive(device))
@@ -200,7 +200,7 @@ int main(int argc, char** argv)
 
 		render::DestroyDevice(device);
 
-		return gputest::EXIT_SKIPPED;
+		return render::gputest::EXIT_SKIPPED;
 	}
 
 	Check(true, "validation layer loaded with its message callback");
@@ -220,5 +220,5 @@ int main(int argc, char** argv)
 
 	render::DestroyDevice(device);
 
-	return gputest::FinishTest(g_FailureCount);
+	return render::gputest::FinishTest(g_FailureCount);
 }

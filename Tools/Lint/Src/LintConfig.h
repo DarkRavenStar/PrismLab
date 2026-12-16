@@ -92,6 +92,14 @@ namespace prismlint
 		std::int64_t m_MaxAllowed = 0;
 	};
 
+	struct HeaderCommentRule : RuleSwitch
+	{
+		std::vector<std::string> m_Dirs;
+		std::vector<std::string> m_Suffixes;
+		std::vector<std::string> m_ExemptParts;
+		std::int64_t m_MaxUses = 0;
+	};
+
 	struct RegexRule : RuleSwitch
 	{
 		std::string m_Name; // the rule's id
@@ -112,6 +120,7 @@ namespace prismlint
 		LocalTypesRule m_LocalTypes;
 		HotContainersRule m_HotContainers;
 		AnonymousNamespacesRule m_AnonymousNamespaces;
+		HeaderCommentRule m_HeaderComment;
 		std::vector<RegexRule> m_RegexRules;
 		// FNV-1a of the lint_rules.toml bytes LoadConfig read (0 for a config built from a document): part of the cache identity
 		std::uint64_t m_SourceHash = 0;
@@ -123,6 +132,7 @@ namespace prismlint
 	inline constexpr std::string_view RULE_LOCAL_TYPES = "local_types";
 	inline constexpr std::string_view RULE_CONTROL_NESTING = "control_nesting";
 	inline constexpr std::string_view RULE_ACRONYMS = "acronyms";
+	inline constexpr std::string_view RULE_HEADER_COMMENT = "header_comment_spacing";
 	inline constexpr std::string_view RULE_ANONYMOUS_NAMESPACES = "nested_anonymous_namespaces";
 
 	// Every schema problem of a parsed document, as Tools/lint.py validate_rules words them ("" when it is valid). `root`

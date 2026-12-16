@@ -1338,7 +1338,7 @@ TEST_CASE("PerformancePanelShowsOnlyMeasuredNumbers")
 	CHECK(Contains(measured, "Resolution: 3840 x 2160 px, UI scale 2.00"));
 	CHECK(Contains(measured, "Thermal: moderate"));
 	// the sparkline marks both frame budgets (drawn as lines with labels, not as logged text)
-	REQUIRE(std::size(FRAME_BUDGET_LINES) == 2);
+	REQUIRE(std::size(ed::FRAME_BUDGET_LINES) == 2);
 	CHECK(ed::FRAME_BUDGET_LINES[0].m_Milliseconds == ed::FRAME_BUDGET_120_FPS_MS);
 	CHECK(std::strcmp(ed::FRAME_BUDGET_LINES[0].m_Label, "8.33 ms (120 FPS)") == 0);
 	CHECK(ed::FRAME_BUDGET_LINES[1].m_Milliseconds == ed::FRAME_BUDGET_60_FPS_MS);

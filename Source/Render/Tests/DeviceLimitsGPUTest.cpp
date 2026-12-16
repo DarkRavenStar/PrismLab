@@ -446,7 +446,7 @@ namespace
 	}
 
 	// The Particles.hlsl kernel with PARTICLE_READ_WRITE_BUFFER_COUNT read-write buffers and one uniform slot.
-	ComputePipelineDesc MakeResetPipelineDesc(const std::vector<u8>& spirv, const std::vector<u8>& dxil)
+	render::ComputePipelineDesc MakeResetPipelineDesc(const std::vector<u8>& spirv, const std::vector<u8>& dxil)
 	{
 		return
 		{
@@ -791,7 +791,7 @@ namespace
 				Check(isDrawRecorded(true), "a good vertex buffer lets them run again");
 
 				// The command buffer keeps the earlier buffers across passes, so a failed bind still counts in the next one.
-				BindVertexBuffers(device, 0, &dead, 1, nullptr);
+				render::BindVertexBuffers(device, 0, &dead, 1, nullptr);
 				render::BindIndexBuffer(device, dead, render::IndexType::UINT16);
 				render::EndRenderPass(device);
 
@@ -943,7 +943,7 @@ namespace
 
 		Check(RecordDistinctSets(device, pipeline, buffers), "a frame with more sets than the cache holds");
 
-		const u32 cachedCount = GetCachedSetCount(vk.m_DescriptorSetCache);
+		const u32 cachedCount = render::GetCachedSetCount(vk.m_DescriptorSetCache);
 		Check(cachedCount <= render::vulkan::CACHED_DESCRIPTOR_SETS, "the cache stays within its capacity");
 		Check(device.m_DescriptorSetCacheMissesThisFrame == DISTINCT_SET_COUNT, "every distinct set is a miss");
 
@@ -956,7 +956,7 @@ namespace
 		const std::size_t poolCount = CountFramePools(vk);
 		Check(RecordDistinctSets(device, pipeline, buffers), "the same frame again");
 		Check(device.m_DescriptorSetCacheHitsThisFrame == cachedCount, "every cached set is hit");
-		Check(GetCachedSetCount(vk.m_DescriptorSetCache) == cachedCount, "the cache did not grow");
+		Check(render::GetCachedSetCount(vk.m_DescriptorSetCache) == cachedCount, "the cache did not grow");
 		Check(CountFramePools(vk) == poolCount, "the repeated frame creates no descriptor pool");
 
 		for (const render::BufferHandle buffer : buffers)
@@ -966,13 +966,13 @@ namespace
 
 		// Every set names a buffer destroyed just now.
 		Check(render::BeginFrame(device) && render::EndFrame(device, {}, nullptr), "the frame after the destroys");
-		Check(GetCachedSetCount(vk.m_DescriptorSetCache) == 0, "destroyed buffers leave no cached set");
+		Check(render::GetCachedSetCount(vk.m_DescriptorSetCache) == 0, "destroyed buffers leave no cached set");
 
 		render::DestroyComputePipeline(device, pipeline);
 	}
 
 	// The DeviceLimitsTest.hlsl kernel: one read-write buffer and one uniform slot.
-	ComputePipelineDesc MakeCopyPipelineDesc(const std::vector<u8>& spirv, const std::vector<u8>& dxil)
+	render::ComputePipelineDesc MakeCopyPipelineDesc(const std::vector<u8>& spirv, const std::vector<u8>& dxil)
 	{
 		return
 		{
@@ -1522,7 +1522,7 @@ namespace
 		const u32 firstSlot = render::GetCurrentFrameSlot(device);
 		const VkCommandBuffer firstCommandBuffer = vk.m_CommandBuffer;
 		// EndFrame does not submit this frame, so its pushes are flushed here (FlushUploads has flushed its uploads).
-		vulkan::FlushMapped(vk, render::vulkan::GetCurrentFrameDataRing(vk).m_Allocation, 0, vk.m_FrameDataOffset);
+		render::vulkan::FlushMapped(vk, render::vulkan::GetCurrentFrameDataRing(vk).m_Allocation, 0, vk.m_FrameDataOffset);
 
 		const bool isSecondRecorded = render::BeginFrame(device) && RecordSlotData(device, copyPipeline, frames[1]);
 

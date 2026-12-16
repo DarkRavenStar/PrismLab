@@ -131,7 +131,7 @@ namespace
 	}
 
 	// The bundled tour `fileStem`, read and checked; an empty file (with the reason printed) when it cannot be read.
-	TourFile LoadBundledTour(const char* fileStem)
+	editor::TourFile LoadBundledTour(const char* fileStem)
 	{
 		editor::TourFile file;
 		std::string error;
@@ -388,7 +388,7 @@ namespace
 
 		bool InsertNodeInLink(const ui::LinkInsert& insert, ui::Vec2 delta) override
 		{
-			editor::MoveSelection(std::span<const u32>(&insert.m_Node, 1), {}, delta);
+			editor::GraphDocument::MoveSelection(std::span<const u32>(&insert.m_Node, 1), {}, delta);
 
 			return false;
 		}
@@ -674,13 +674,13 @@ TEST_CASE("TourFileReadsAndChecksItsSteps")
 	);
 
 	// A step that names a node no earlier step added is refused with the step in the message.
-	TourFile broken = file;
+	editor::TourFile broken = file;
 	broken.m_Steps[3].m_ToNode = 9;
 	std::string error;
 	CHECK(!editor::ReadTourText(Registry(), editor::WriteTourText(Registry(), broken), broken, &error));
 	CHECK(error.find("step 3") != std::string::npos);
 	// The writer and the reader agree: the text written from the file reads back into the same steps.
-	TourFile again;
+	editor::TourFile again;
 	REQUIRE(editor::ReadTourText(Registry(), editor::WriteTourText(Registry(), file), again, &error));
 	CHECK((again.m_Steps.size() == file.m_Steps.size() && again.m_Steps[5].m_Input == "base_color"));
 }
@@ -1277,7 +1277,7 @@ TEST_CASE("QuitAsksAboutUnsavedOutlinerEdits")
 	CHECK(workspace->m_IsQuitRequested);
 	workspace->m_IsQuitRequested = false;
 	// With an unsaved document that cannot be saved too, Save writes the scene and the question stays.
-	OutlinerAddNode(outliner, {}, "again");
+	editor::OutlinerAddNode(outliner, {}, "again");
 	const u32 node = 0;
 	workspace->m_Document->MoveSelection(std::span<const u32>(&node, 1), {}, { .x = 10.0f, .y = 0.0f });
 
@@ -1324,7 +1324,7 @@ TEST_CASE("AQuitQuestionSurvivesANewDocumentThatWasAllowedBefore")
 	CHECK(!editor::IsReplacementStillAllowed(*workspace, editor::DiscardAction::OPEN_DOCUMENT));
 	CHECK(workspace->m_PendingDiscard == editor::DiscardAction::QUIT);
 	// A new scene was allowed, and the window is closed before the frame that would load it.
-	AnswerDiscardQuestion(*workspace, editor::DiscardAnswer::CANCEL);
+	editor::AnswerDiscardQuestion(*workspace, editor::DiscardAnswer::CANCEL);
 	CHECK(!editor::RequestDiscard(*workspace, editor::DiscardAction::NEW_SCENE, "empty"));
 	editor::AnswerDiscardQuestion(*workspace, editor::DiscardAnswer::DISCARD);
 	CHECK(!editor::RequestDiscard(*workspace, editor::DiscardAction::QUIT, ""));
@@ -2042,7 +2042,7 @@ TEST_CASE("TourFileRefusesBadValuesHighlightsAndPanelSetups")
 	CHECK(refuses(unknownSetup, "is no panel setup"));
 
 	// Every panel target and setup is accepted; node:0 on the step that adds node 0 is too.
-	TourFile accepted = file;
+	editor::TourFile accepted = file;
 	accepted.m_Steps[0].m_Highlight = "node:0";
 
 	for (const editor::TourPanelTarget& target : editor::TOUR_PANEL_TARGETS)

@@ -37,6 +37,9 @@ max_depth = 3
 dirs = ["Source"]
 suffixes = [".cpp"]
 banned = ["map"]
+[header_comment_spacing]
+dirs = ["Source"]
+suffixes = [".cpp"]
 [nested_anonymous_namespaces]
 dirs = ["Source"]
 pass_name = "move-anonymous-namespace"
@@ -93,7 +96,8 @@ def repository_expectations(engine):
         ("the repository passes", (direct.returncode, lines[-1] if lines else ""), (0, "lint: PASS (0 failed rules)")),
         ("the launcher prints the engine's report unchanged", (launched.returncode, launched.stdout), (0, direct.stdout)),
         ("every enabled rule reports", [line.split(":")[0] for line in lines[:-1]],
-         ["hot containers", "functions", "local types", "control nesting", "acronyms", "anonymous namespaces"]),
+         ["hot containers", "functions", "local types", "control nesting", "acronyms", "header_comment_spacing",
+          "no_std_node_containers", "no_using_declarations", "anonymous namespaces"]),
         ("--benchmark breaks the wall time into phases", ["phases (wall ms): config" in benchmark.stdout,
                                                          "discovery" in benchmark.stdout, "nested_anonymous_namespaces" in benchmark.stdout,
                                                          "read" in benchmark.stdout], [True] * 4),

@@ -7,7 +7,7 @@
 //   header  : magic[8] "PRLCACHE", u32 format version, u32 protocol, u64 FNV-1a of lint_rules.toml, u64 FNV-1a of every
 //             .codeformat the run can find, u64 engine stamp, u64 record count
 //   record  : u32 payload bytes, then the payload: u32 path length, path, u64 mtime_ns, u64 size, u8 computed mask, u8 has-movable-
-//             anonymous, u16 regex count { u16 position, u32 line count, u32 lines... }, then per `computed` bit the sections
+//             anonymous, u8 header-comment violation, u16 regex count { u16 position, u32 line count, u32 lines... }, then per `computed` bit the sections
 //             FUNCTIONS { u32 count { name, u32 first, u32 last, u32 depth, u32 line offset, u32 type count, names } },
 //             HOT { u32 count { name, u32 line } }, ACRONYMS { u32 count { kind, name, u32 line, problem } }
 //             (a string is u32 length + bytes).
@@ -61,6 +61,7 @@ namespace prismlint
 		std::vector<AcronymFinding> m_Acronyms;
 		// per selected [[regex_rules]] position: the matching lines
 		std::vector<std::vector<std::uint32_t>> m_RegexLines;
+		bool m_HasHeaderCommentViolation = false;
 		bool m_HasMovableAnonymous = false; // nested_anonymous_namespaces counts the file
 		std::string m_Error;
 	};
@@ -80,6 +81,7 @@ namespace prismlint
 	inline constexpr std::uint8_t COMPUTED_NESTING = 16; // with FUNCTIONS: the nesting of each body
 	// with FUNCTIONS: the local types of each body
 	inline constexpr std::uint8_t COMPUTED_LOCAL_TYPES = 32;
+	inline constexpr std::uint8_t COMPUTED_HEADER_COMMENT = 64;
 
 	struct FindingsKind
 	{

@@ -657,12 +657,12 @@ TEST_CASE("RotationsFromFilesAreRefusedOrRepaired")
 	CHECK(scene::CheckSavedColumns(scene).m_IsValid); // zero: a load repairs it
 
 	f32 offUnit[4] = { 0.5f, 0.0f, 0.0f, 0.5f };
-	RepairRotation(offUnit);
+	scene::RepairRotation(offUnit);
 	CHECK(offUnit[0] == doctest::Approx(0.70710678f));
 	CHECK(offUnit[3] == doctest::Approx(0.70710678f));
 
 	f32 noRotation[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
-	RepairRotation(noRotation);
+	scene::RepairRotation(noRotation);
 	CHECK(noRotation[3] == 1.0f);
 }
 

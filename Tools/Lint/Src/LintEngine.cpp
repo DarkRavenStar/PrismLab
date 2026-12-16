@@ -41,6 +41,7 @@ namespace prismlint
 		constexpr std::uint8_t NEEDS_ACRONYMS = COMPUTED_ACRONYMS;
 		// nested_anonymous_namespaces (the .cpp files of its dirs)
 		constexpr std::uint8_t NEEDS_ANONYMOUS = COMPUTED_ANONYMOUS;
+		constexpr std::uint8_t NEEDS_HEADER_COMMENT = COMPUTED_HEADER_COMMENT;
 		constexpr std::string_view CODEFORMAT_FILE_NAME = ".codeformat";
 		constexpr std::string_view ANONYMOUS_SUFFIX = ".cpp";
 		constexpr std::string_view ANONYMOUS_NAMESPACE_LINE = "anonymous namespaces: ";
@@ -64,6 +65,7 @@ namespace prismlint
 			bool m_Nesting = false;
 			bool m_Acronyms = false;
 			bool m_Anonymous = false;
+			bool m_HeaderComment = false;
 			std::vector<std::size_t> m_Regex;
 
 			bool NeedsFunctionRows() const
@@ -478,6 +480,7 @@ namespace prismlint
 			std::vector<std::uint32_t> m_FunctionFiles;
 			std::vector<std::uint32_t> m_AcronymFiles;
 			std::vector<std::uint32_t> m_AnonymousFiles;
+			std::vector<std::uint32_t> m_HeaderCommentFiles;
 			AnonymousNamespaceCheck m_AnonymousCheck;
 			std::vector<std::vector<std::uint32_t>> m_RegexFiles; // per selected regex position
 			std::vector<CompiledRegex> m_Regex;
@@ -533,6 +536,7 @@ namespace prismlint
 				{ RULE_LOCAL_TYPES, &config.m_LocalTypes },
 				{ RULE_CONTROL_NESTING, &config.m_ControlNesting },
 				{ RULE_ACRONYMS, &config.m_Acronyms },
+				{ RULE_HEADER_COMMENT, &config.m_HeaderComment },
 			};
 
 			for (const auto& [name, rule] : builtIns)
@@ -635,6 +639,7 @@ namespace prismlint
 			selection.m_Nesting = Contains(names, RULE_CONTROL_NESTING);
 			selection.m_Acronyms = Contains(names, RULE_ACRONYMS);
 			selection.m_Anonymous = Contains(names, RULE_ANONYMOUS_NAMESPACES);
+			selection.m_HeaderComment = Contains(names, RULE_HEADER_COMMENT);
 
 			for (std::size_t i = 0; i < config.m_RegexRules.size(); ++i)
 			{
@@ -922,6 +927,10 @@ namespace prismlint
 			{
 				add(config.m_AnonymousNamespaces.m_Dirs);
 			}
+			if (selection.m_HeaderComment)
+			{
+				add(config.m_HeaderComment.m_Dirs);
+			}
 
 			for (const std::size_t rule : selection.m_Regex)
 			{
@@ -989,7 +998,39 @@ namespace prismlint
 				return false;
 			}
 
+			const HeaderCommentRule& header = config.m_HeaderComment;
+			if (selection.m_HeaderComment &&
+				!AddRuleFiles(root, inputs, header.m_Dirs, header.m_Suffixes, header.m_ExemptParts,
+					NEEDS_HEADER_COMMENT, inputs.m_HeaderCommentFiles, error))
+			{
+				return false;
+			}
+
 			return AddRegexRules(config, root, inputs, error);
+		}
+
+		bool HasHeaderCommentViolation(std::string_view text)
+		{
+			std::size_t pos = 0;
+			while (text.substr(pos, 2) == "//")
+			{
+				const std::size_t end = text.find('\n', pos);
+				if (end == std::string_view::npos)
+				{
+					return false;
+				}
+				pos = end + 1;
+			}
+			if (pos == 0 || pos == text.size())
+			{
+				return false;
+			}
+			while (pos < text.size() && (text[pos] == ' ' || text[pos] == '\t'))
+			{
+				++pos;
+			}
+			return pos == text.size() || (text[pos] != '\n' &&
+				!(text[pos] == '\r' && pos + 1 < text.size() && text[pos + 1] == '\n'));
 		}
 
 		void RunRegex(
@@ -1147,6 +1188,10 @@ namespace prismlint
 			}
 
 			Clock::time_point stepStart = Clock::now();
+			if ((needs & NEEDS_HEADER_COMMENT) != 0)
+			{
+				findings.m_HasHeaderCommentViolation = HasHeaderCommentViolation(bytes);
+			}
 			file.m_Text = NormalizeSource(bytes);
 			const std::uint8_t needsStructure = needs & (NEEDS_FUNCTIONS | NEEDS_ACRONYMS | NEEDS_ANONYMOUS);
 
@@ -1179,7 +1224,7 @@ namespace prismlint
 				inputs.m_AnonymousNs += ElapsedNs(stepStart);
 			}
 
-			if ((needs & ~NEEDS_ANONYMOUS) == 0 && regexRules.empty())
+			if ((needs & ~(NEEDS_ANONYMOUS | NEEDS_HEADER_COMMENT)) == 0 && regexRules.empty())
 			{
 				return;
 			}
@@ -1967,6 +2012,31 @@ namespace prismlint
 			);
 		}
 
+		void ReportHeaderComment(const LintConfig& config, const RunInputs& inputs, const std::vector<FileFindings>& findings, RunReport& report)
+		{
+			RuleReport out;
+			std::vector<std::string> found;
+			for (const std::uint32_t file : inputs.m_HeaderCommentFiles)
+			{
+				if (findings[file].m_HasHeaderCommentViolation)
+				{
+					found.push_back(inputs.m_Files.m_Paths[file] + ":1: add a blank line after the header comment");
+				}
+			}
+			const std::int64_t maxUses = config.m_HeaderComment.m_MaxUses;
+			if (found.size() > static_cast<std::size_t>(std::max<std::int64_t>(maxUses, 0)))
+			{
+				out.m_Failures = found;
+			}
+			else if (found.size() < static_cast<std::size_t>(std::max<std::int64_t>(maxUses, 0)))
+			{
+				out.m_Notes.push_back("header_comment_spacing: " + std::to_string(found.size()) +
+					" matches now: lower its max_uses from " + std::to_string(maxUses));
+			}
+			Emit(report, out, "header_comment_spacing: " + std::to_string(found.size()) + " matches (" +
+				std::to_string(maxUses) + " allowed)");
+		}
+
 		void ReportRegex(
 			const RunInputs& inputs,
 			const std::vector<FileFindings>& findings,
@@ -2296,6 +2366,11 @@ namespace prismlint
 			if (selection.m_Acronyms)
 			{
 				ReportAcronyms(config, inputs, findings, acronymBaseline, report);
+			}
+
+			if (selection.m_HeaderComment)
+			{
+				ReportHeaderComment(config, inputs, findings, report);
 			}
 
 			for (std::size_t position = 0; position < inputs.m_Regex.size(); ++position)

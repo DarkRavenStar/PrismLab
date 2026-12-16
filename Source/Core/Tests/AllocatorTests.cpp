@@ -919,7 +919,7 @@ TEST_CASE("UnsizedBlocksRememberTheirSize")
 	core::ResetArena(arena);
 
 	// Tracked parent: every library-style block comes back, sizes match (the tracker asserts sized frees).
-	AllocationTracker tracker{ .m_Parent = core::HeapAllocator() };
+	core::AllocationTracker tracker{ .m_Parent = core::HeapAllocator() };
 	core::LibraryAllocator adaptor{ .m_Allocator = core::TrackingAllocator(tracker) };
 	void* cgltf = core::CgltfAllocate(&adaptor, 300);
 	void* imgui = core::ImGuiAllocate(40, &adaptor);

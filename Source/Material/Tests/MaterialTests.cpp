@@ -368,7 +368,7 @@ TEST_CASE("CatalogueRejectsBadRecords")
 	};
 
 	// Rows are filled by assignment: designated initializers that skip a member warn under clang (-Werror).
-	NodeRecord records[3];
+	material::NodeRecord records[3];
 	records[0].m_Name = "BadType";
 	records[0].m_SourceFile = "test.meta";
 	records[0].m_Line = 1;
@@ -403,7 +403,7 @@ TEST_CASE("InterpreterMatchesHandComputedValues")
 	{
 		for (bool optimize : { false, true })
 		{
-			IR ir;
+			material::IR ir;
 			std::vector<material::Diagnostic> diagnostics;
 			REQUIRE(material::Lower(f.m_Graph, TestCatalog(), f.m_Defaults, { .m_BakeDefaults = bake }, ir, diagnostics));
 
@@ -823,7 +823,7 @@ TEST_CASE("MathNodesEvaluateZeroAndNegativeInputs")
 		{
 			for (bool optimize : { false, true })
 			{
-				IR ir;
+				material::IR ir;
 				std::vector<material::Diagnostic> diagnostics;
 				REQUIRE(material::Lower(f.m_Graph, TestCatalog(), f.m_Defaults, { .m_BakeDefaults = bake }, ir, diagnostics));
 
@@ -853,7 +853,7 @@ TEST_CASE("OptimizerFoldsMergesAndRemoves")
 {
 	Fixture f;
 	BuildFullGraph(f);
-	IR ir;
+	material::IR ir;
 	std::vector<material::Diagnostic> diagnostics;
 	REQUIRE(material::Lower(f.m_Graph, TestCatalog(), f.m_Defaults, { .m_BakeDefaults = true }, ir, diagnostics));
 
@@ -866,7 +866,7 @@ TEST_CASE("OptimizerFoldsMergesAndRemoves")
 	CHECK(MatchesGolden("full_baked.opt.ir", material::DumpIR(ir)));
 
 	// Editor mode: defaults stay parameters, so their arithmetic is not folded; unused parameter slots go.
-	IR live;
+	material::IR live;
 	REQUIRE(material::Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, live, diagnostics));
 	CHECK(MatchesGolden("full_parameters.ir", material::DumpIR(live)));
 	const material::OptimizeStats liveStats = material::Optimize(live);
@@ -879,7 +879,7 @@ TEST_CASE("ParameterEditNeedsNoRecompile")
 {
 	Fixture f;
 	BuildFullGraph(f);
-	IR ir;
+	material::IR ir;
 	std::vector<material::Diagnostic> diagnostics;
 	REQUIRE(material::Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics));
 	material::Optimize(ir);
@@ -915,13 +915,13 @@ TEST_CASE("ParameterEditNeedsNoRecompile")
 
 TEST_CASE("ParametersPackByConstantBufferRows")
 {
-	const auto appendParameter = [](IR& ir, material::ValueType type, const material::Vec4& value)
+	const auto appendParameter = [](material::IR& ir, material::ValueType type, const material::Vec4& value)
 	{
 		ir.m_Parameters.push_back(value);
 		material::AppendInstruction(ir, material::Op::PARAMETER, type, {}, static_cast<u32>(ir.m_Parameters.size() - 1), {});
 	};
 
-	IR ir;
+	material::IR ir;
 	appendParameter
 	(
 		ir,
@@ -994,7 +994,7 @@ TEST_CASE("ParametersPackByConstantBufferRows")
 	CHECK(middle.w == 0.0f);
 
 	// A value that does not fit in the rest of a row starts the next one; a whole row is read without a swizzle.
-	IR straddling;
+	material::IR straddling;
 	appendParameter(straddling, material::ValueType::F3, {});
 	appendParameter(straddling, material::ValueType::F2, {});
 	appendParameter(straddling, material::ValueType::F4, {});
@@ -1004,13 +1004,13 @@ TEST_CASE("ParametersPackByConstantBufferRows")
 	CHECK(material::ParameterRowCount(straddlingPlaces) == 3u);
 	CHECK(material::EmitHLSL(straddling).find("float4 v2 = g_MaterialParams[2];") != std::string::npos);
 
-	CHECK(material::ParameterRowCount(material::PlaceParameters(IR{})) == 1u);
+	CHECK(material::ParameterRowCount(material::PlaceParameters(material::IR{})) == 1u);
 	CHECK(material::PackParameterBlock({}, {}).size() == material::PARAMETER_ROW_FLOATS);
 }
 
 TEST_CASE("ParameterPackingUsesThePassedAllocator")
 {
-	IR ir;
+	material::IR ir;
 	const material::ValueType types[] = { material::ValueType::F1, material::ValueType::F3, material::ValueType::F2 };
 
 	for (const material::ValueType type : types)
@@ -1071,7 +1071,7 @@ TEST_CASE("SourceMappingPointsAtNodes")
 {
 	Fixture f;
 	BuildFullGraph(f);
-	IR ir;
+	material::IR ir;
 	std::vector<material::Diagnostic> diagnostics;
 	REQUIRE(material::Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics));
 
@@ -1086,7 +1086,7 @@ TEST_CASE("MalformedGraphs")
 	{
 		Fixture f; // no output
 		f.AddNode("Value");
-		IR ir;
+		material::IR ir;
 		std::vector<material::Diagnostic> diagnostics;
 		CHECK
 		(
@@ -1100,7 +1100,7 @@ TEST_CASE("MalformedGraphs")
 		const graph::NodeHandle a = f.AddNode("MaterialOutput");
 		f.Link(surface, 0, a, 0);
 		f.AddNode("MaterialOutput");
-		IR ir;
+		material::IR ir;
 		std::vector<material::Diagnostic> diagnostics;
 		CHECK(!material::Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics));
 		CHECK(HasCode(diagnostics, material::DiagnosticCode::REQUIRED_INPUT_UNLINKED));
@@ -1113,7 +1113,7 @@ TEST_CASE("MalformedGraphs")
 		f.Link(surface, 0, first, 0);
 		f.Link(surface, 0, second, 0);
 		REQUIRE(f.m_AllSucceeded);
-		IR ir;
+		material::IR ir;
 		std::vector<material::Diagnostic> diagnostics;
 		CHECK(!material::Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics));
 		CHECK(HasCode(diagnostics, material::DiagnosticCode::MULTIPLE_OUTPUTS));
@@ -1134,7 +1134,7 @@ TEST_CASE("MalformedGraphs")
 			&n
 		);
 
-		IR ir;
+		material::IR ir;
 		std::vector<material::Diagnostic> diagnostics;
 		CHECK(!material::Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics));
 		CHECK((HasCode(diagnostics, material::DiagnosticCode::UNKNOWN_TYPE) &&
@@ -1154,7 +1154,7 @@ TEST_CASE("MalformedGraphs")
 			nullptr
 		);
 
-		IR ir;
+		material::IR ir;
 		std::vector<material::Diagnostic> diagnostics;
 		CHECK
 		(
@@ -1177,7 +1177,7 @@ TEST_CASE("MalformedGraphs")
 			nullptr
 		);
 
-		IR ir;
+		material::IR ir;
 		std::vector<material::Diagnostic> diagnostics;
 		CHECK
 		(
@@ -1260,7 +1260,7 @@ TEST_CASE("ValidateIRRejectsBadImmediatesAndArity")
 
 	for (const Case& testCase : cases)
 	{
-		IR ir;
+		material::IR ir;
 		ir.m_Constants.push_back({
 			.x = 1.0f,
 			.y = 2.0f,
@@ -1289,7 +1289,7 @@ TEST_CASE("ValidateIRRejectsSurfaceArithmetic")
 {
 	for (material::Op op : { material::Op::LENGTH, material::Op::ADD })
 	{
-		IR ir;
+		material::IR ir;
 		ir.m_Constants.push_back({});
 		material::AppendInstruction(ir, material::Op::CONSTANT, material::ValueType::SURFACE, {}, 0, {});
 
@@ -1359,7 +1359,7 @@ TEST_CASE("PowerAndFresnelStayFiniteOnSingularInputs")
 		const graph::NodeHandle output = f.AddNode("MaterialOutput");
 		f.Link(surface, 0, output, 0);
 		REQUIRE(f.m_AllSucceeded);
-		IR ir;
+		material::IR ir;
 		std::vector<material::Diagnostic> diagnostics;
 		REQUIRE(material::Lower(f.m_Graph, TestCatalog(), f.m_Defaults, { .m_BakeDefaults = true }, ir, diagnostics));
 
@@ -1380,7 +1380,7 @@ TEST_CASE("PowerAndFresnelStayFiniteOnSingularInputs")
 		const graph::NodeHandle output = f.AddNode("MaterialOutput");
 		f.Link(surface, 0, output, 0);
 		REQUIRE(f.m_AllSucceeded);
-		IR ir;
+		material::IR ir;
 		std::vector<material::Diagnostic> diagnostics;
 		REQUIRE(material::Lower(f.m_Graph, TestCatalog(), f.m_Defaults, { .m_BakeDefaults = true }, ir, diagnostics));
 
@@ -1425,7 +1425,7 @@ TEST_CASE("BypassedNodePassesThroughMatchingInput")
 
 	// Active: Mix evaluates to B (0.9, 0.1, 0.1).
 	{
-		IR ir;
+		material::IR ir;
 		std::vector<material::Diagnostic> diagnostics;
 		REQUIRE(material::Lower(f.m_Graph, TestCatalog(), f.m_Defaults, { .m_BakeDefaults = true }, ir, diagnostics));
 
@@ -1439,7 +1439,7 @@ TEST_CASE("BypassedNodePassesThroughMatchingInput")
 	{
 		std::vector<u8> isBypassed(static_cast<size_t>(mix.m_Index) + 1, 0);
 		isBypassed[mix.m_Index] = 1;
-		IR ir;
+		material::IR ir;
 		std::vector<material::Diagnostic> diagnostics;
 		REQUIRE(material::Lower
 		(
@@ -1512,7 +1512,7 @@ TEST_CASE("TextureOpSamplesItsSlot")
 		Fixture f;
 		BuildTextured(f);
 		REQUIRE(f.m_AllSucceeded);
-		IR ir;
+		material::IR ir;
 		std::vector<material::Diagnostic> diagnostics;
 		REQUIRE(material::Lower(f.m_Graph, TestCatalog(), f.m_Defaults, { .m_BakeDefaults = bake }, ir, diagnostics));
 
@@ -1539,7 +1539,7 @@ TEST_CASE("TextureOpSamplesItsSlot")
 		}
 
 		// uv (0.25, 0.125) * scale 2 = (0.5, 0.25): halfway between red and green. The texture sits in slot 2 only.
-		RGBA8Image slots[material::TEXTURE_SLOT_COUNT] = {};
+		material::RGBA8Image slots[material::TEXTURE_SLOT_COUNT] = {};
 		slots[2] = texture;
 		material::MaterialInputs inputSlot;
 		inputSlot.m_Uv =
@@ -1578,7 +1578,7 @@ TEST_CASE("TextureOpSamplesItsSlot")
 	// HLSL: the call names the slot; declarations only on request, guarded for a host that declares them too.
 	Fixture f;
 	BuildTextured(f);
-	IR ir;
+	material::IR ir;
 	std::vector<material::Diagnostic> diagnostics;
 	REQUIRE(material::Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics));
 	material::Optimize(ir);
@@ -1598,7 +1598,7 @@ TEST_CASE("TextureSlotMustBeTyped")
 	const graph::NodeHandle value = f.AddNode("Value");
 	f.Link(value, 0, tex, 2);
 	REQUIRE(f.m_AllSucceeded);
-	IR ir;
+	material::IR ir;
 	std::vector<material::Diagnostic> diagnostics;
 	CHECK
 	(
@@ -1611,7 +1611,7 @@ TEST_CASE("TextureSlotMustBeTyped")
 	Fixture clampFixture; // slot 9 clamps to the last slot; the slot never becomes a parameter
 	const graph::NodeHandle t2 = BuildTextured(clampFixture);
 	clampFixture.SetInputDefault(t2, 2, 9.0f);
-	IR ir2;
+	material::IR ir2;
 	std::vector<material::Diagnostic> diags2;
 	REQUIRE(material::Lower(clampFixture.m_Graph, TestCatalog(), clampFixture.m_Defaults, {}, ir2, diags2));
 	u32 textureCount = 0;
@@ -1641,7 +1641,7 @@ TEST_CASE("TextureSlotMustBeTyped")
 		Fixture badFixture;
 		const graph::NodeHandle t3 = BuildTextured(badFixture);
 		badFixture.SetInputDefault(t3, 2, badSlot);
-		IR ir3;
+		material::IR ir3;
 		std::vector<material::Diagnostic> diags3;
 		CHECK(!material::Lower(badFixture.m_Graph, TestCatalog(), badFixture.m_Defaults, {}, ir3, diags3));
 		REQUIRE(HasCode(diags3, material::DiagnosticCode::NON_FINITE_CONSTANT));
@@ -1759,7 +1759,7 @@ TEST_CASE("DxcAndGlslangCompileMaterialGraphWithMatchingInterface")
 	Fixture fixture;
 	BuildFullGraph(fixture);
 	REQUIRE(fixture.m_AllSucceeded);
-	IR ir;
+	material::IR ir;
 	std::vector<material::Diagnostic> diagnostics;
 	REQUIRE(material::Lower(fixture.m_Graph, TestCatalog(), fixture.m_Defaults, {}, ir, diagnostics));
 	material::Optimize(ir);
@@ -1799,7 +1799,7 @@ TEST_CASE("DxcCompilesDxilAndSpirvWithCache")
 
 	Fixture f;
 	BuildFullGraph(f);
-	IR ir;
+	material::IR ir;
 	std::vector<material::Diagnostic> diagnostics;
 	REQUIRE(material::Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics));
 	material::Optimize(ir);
@@ -1843,7 +1843,7 @@ TEST_CASE("DxcCompilesDxilAndSpirvWithCache")
 	}
 
 	// Same text again (another key): served from the cache, no DXC run.
-	SubmitShader
+	material::SubmitShader
 	(
 		*service,
 		{
@@ -1858,7 +1858,7 @@ TEST_CASE("DxcCompilesDxilAndSpirvWithCache")
 	CHECK((again.m_State == material::ShaderState::READY && again.m_IsFromCache));
 
 	// Broken HLSL: FAILED with DXC's message, the last good blob stays.
-	SubmitShader
+	material::SubmitShader
 	(
 		*service,
 		{
@@ -1914,7 +1914,7 @@ TEST_CASE("DxcCompilesDxilAndSpirvWithCache")
 	{
 		Fixture texturedFixture;
 		BuildTextured(texturedFixture);
-		IR tir;
+		material::IR tir;
 		std::vector<material::Diagnostic> tdiags;
 		REQUIRE(material::Lower(texturedFixture.m_Graph, TestCatalog(), texturedFixture.m_Defaults, {}, tir, tdiags));
 
@@ -1969,7 +1969,7 @@ TEST_CASE("DxcCompilesDxilAndSpirvWithCache")
 TEST_CASE("ShaderStatusRevisionChangesOnlyWithTheResult")
 {
 	// A DXC path that cannot start: with no job system every compile fails at once on this thread, so no DXC is needed.
-	ShaderService* service =
+	material::ShaderService* service =
 		material::ShaderServiceCreate({ .m_DxcPath = "prismlab_no_such_dxc", .m_UseInProcessCompiler = false }, nullptr);
 
 	const material::ShaderRequest first =
@@ -2011,7 +2011,7 @@ TEST_CASE("ShaderStatusRevisionChangesOnlyWithTheResult")
 		material::ShaderTarget::SPIRV).m_Revision != failed.m_Revision);
 
 	// The same text again fails the same way and still counts as a new result.
-	SubmitShader(*service, first);
+	material::SubmitShader(*service, first);
 	CHECK(material::QueryShaderStatus(*service, { .m_Material = 1 },
 		material::ShaderTarget::SPIRV).m_Revision != failed.m_Revision);
 
@@ -2063,7 +2063,7 @@ TEST_CASE("ShaderStatusRevisionChangesOnACacheHit")
 	CHECK(first.m_State == material::ShaderState::READY);
 	CHECK(first.m_Revision != 0);
 	// A hit on the same text again: state and hash stay, only the revision tells a poll that the result was written.
-	SubmitShader(*service, request);
+	material::SubmitShader(*service, request);
 	const material::ShaderStatus second = material::QueryShaderStatus(*service, { .m_Material = 1 },
 		material::ShaderTarget::SPIRV);
 
@@ -2080,7 +2080,7 @@ TEST_CASE("ShaderStatusRevisionChangesOnACacheHit")
 TEST_CASE("ShaderKeysThatDifferInOneFieldKeepTheirOwnResults")
 {
 	// A DXC path that cannot start and no job system, as above: every submit fails at once and writes its own result.
-	ShaderService* service =
+	material::ShaderService* service =
 		material::ShaderServiceCreate({ .m_DxcPath = "prismlab_no_such_dxc", .m_UseInProcessCompiler = false }, nullptr);
 
 	// Part 2 of material 1 of the material programs and material 3 of the model viewer were both the number 6 while the
@@ -2194,7 +2194,7 @@ namespace
 
 			for (u32 i = 0; i < 2; ++i)
 			{
-				IR ir;
+				material::IR ir;
 				std::vector<material::Diagnostic> diagnostics;
 				REQUIRE
 				(
@@ -2246,7 +2246,7 @@ TEST_CASE("MaterialXRoundTripRemainingMathNodes")
 	f.Link(surface, 0, output, 0);
 	REQUIRE(f.m_AllSucceeded);
 
-	IR ir;
+	material::IR ir;
 	std::vector<material::Diagnostic> diagnostics;
 	REQUIRE(material::Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics));
 	material::Optimize(ir);
@@ -2316,7 +2316,7 @@ TEST_CASE("MathNodesAreSpelledInHlsl")
 	Fixture f;
 	BuildMathGraph(f);
 	REQUIRE(f.m_AllSucceeded);
-	IR ir;
+	material::IR ir;
 	std::vector<material::Diagnostic> diagnostics;
 	REQUIRE(material::Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics));
 	material::Optimize(ir);
@@ -2349,7 +2349,7 @@ TEST_CASE("MaterialXRoundTripNewMathNodes")
 	BuildMathGraph(f);
 	REQUIRE(f.m_AllSucceeded);
 
-	IR ir;
+	material::IR ir;
 	std::vector<material::Diagnostic> diagnostics;
 	REQUIRE(material::Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics));
 	material::Optimize(ir);
@@ -2397,7 +2397,7 @@ TEST_CASE("CompileMaterialsMatchesTheSerialPipelineAndUsesTheJobSystem")
 		});
 	}
 
-	IR referenceIR;
+	material::IR referenceIR;
 	std::vector<material::Diagnostic> referenceDiagnostics;
 	REQUIRE(material::Lower(fixtures[0]->m_Graph, TestCatalog(), fixtures[0]->m_Defaults, {}, referenceIR, referenceDiagnostics));
 
@@ -2446,7 +2446,7 @@ TEST_CASE("CompileMaterialsUsesPerThreadScratchArenasAndRewindsThem")
 		});
 	}
 
-	IR referenceIR;
+	material::IR referenceIR;
 	std::vector<material::Diagnostic> referenceDiagnostics;
 	REQUIRE(material::Lower(fixtures[0]->m_Graph, TestCatalog(), fixtures[0]->m_Defaults, {}, referenceIR, referenceDiagnostics));
 
@@ -2516,7 +2516,7 @@ TEST_CASE("InterpretImageMatchesPerPixelInterpretAndUsesTheJobSystem")
 	constexpr u32 WORKER_COUNTS[] = { 0, 1, 8 };
 	Fixture fixture;
 	BuildFullGraph(fixture);
-	IR ir;
+	material::IR ir;
 	std::vector<material::Diagnostic> diagnostics;
 	REQUIRE(material::Lower(fixture.m_Graph, TestCatalog(), fixture.m_Defaults, {}, ir, diagnostics));
 	material::Optimize(ir);
@@ -2586,7 +2586,7 @@ TEST_CASE("InProcessDxcMatchesTheChildProcess")
 
 	Fixture f;
 	BuildFullGraph(f);
-	IR ir;
+	material::IR ir;
 	std::vector<material::Diagnostic> diagnostics;
 	REQUIRE(material::Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics));
 	material::Optimize(ir);
@@ -2637,7 +2637,7 @@ TEST_CASE("InProcessDxcMatchesTheChildProcess")
 	}
 
 	// A failing compile reports the compiler's message and keeps no blob.
-	SubmitShader
+	material::SubmitShader
 	(
 		*inProcess,
 		{
@@ -2735,7 +2735,7 @@ TEST_CASE("DxilFolderIsFoundAndHandedOnWithoutEditingPath")
 	material::ShaderServiceDestroy(service);
 	// The child process path with a folder to hand on: the environment of the child is built before the start is tried, so
 	// this runs without DXC.
-	ShaderService* child = material::ShaderServiceCreate
+	material::ShaderService* child = material::ShaderServiceCreate
 	(
 		{
 			.m_DxcPath = "prismlab_no_such_dxc",

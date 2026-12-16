@@ -200,7 +200,7 @@ namespace
 	};
 
 	// The recovery record beside the autosave file at `autosavePath`.
-	RecoveryRecord ReadTestRecord(const std::string& autosavePath)
+	editor::RecoveryRecord ReadTestRecord(const std::string& autosavePath)
 	{
 		editor::RecoveryRecord record;
 		const reflect::TypeInfo* recordType = reflect::FindType(FileTestRegistry(), "editor::RecoveryRecord");
@@ -237,7 +237,7 @@ TEST_CASE("TheRecentListKeepsTheNewestFirstWithoutRepeats")
 	CHECK(recentFiles[1] == "folder/second.prismdoc");
 
 	// An entry of the list itself moves to the front.
-	AddRecentFile(recentFiles, recentFiles[1]);
+	editor::AddRecentFile(recentFiles, recentFiles[1]);
 	REQUIRE(recentFiles.size() == 2);
 	CHECK(recentFiles[0] == "folder/second.prismdoc");
 
@@ -418,7 +418,7 @@ TEST_CASE("AMissingRecentFileLeavesTheListAndTheDocumentStays")
 	CHECK(workspace->m_Log.size() == logSize + 1);
 
 	// Gone between the answer and the open.
-	AddRecentFile(workspace->m_RecentFiles, path);
+	editor::AddRecentFile(workspace->m_RecentFiles, path);
 	CHECK(!editor::OpenRecentDocument(*workspace, path.c_str()));
 	CHECK(workspace->m_RecentFiles.empty());
 	CHECK(workspace->m_Document.get() == before);
@@ -438,7 +438,7 @@ TEST_CASE("TheRecentListGoesThroughTheSettingsFile")
 	CHECK(read->m_RecentFiles == written->m_RecentFiles);
 
 	// A settings file without the field gives an empty list.
-	UserSettings older;
+	editor::UserSettings older;
 	REQUIRE(editor::ReadSettingsText(FileTestRegistry(), R"({"m_Version": 1, "m_Settings": {}})", older, &error));
 
 	CHECK(older.m_RecentFiles.empty());
@@ -532,7 +532,7 @@ TEST_CASE("OnlyASaveOfItsDocumentGivesUpAnAutosaveFile")
 	CHECK(editor::TakeAutosaveToRemove(state, 2, "work/wall") == "folder/copy");
 	CHECK(editor::TakeAutosaveToRemove(state, 2, "work/wall").empty());
 	// Saved over the autosave file itself: it stays.
-	RecordAutosave(state, document, "folder/copy");
+	editor::RecordAutosave(state, document, "folder/copy");
 	CHECK(editor::TakeAutosaveToRemove(state, 2, "folder/copy").empty());
 }
 
@@ -736,7 +736,7 @@ TEST_CASE("AnAutosaveLeftBehindIsRecoveredAsAnUnsavedChangeOfItsFile")
 	CHECK(!editor::IsFileMissing(editor::RecoveryRecordPath(takenPath).c_str()));
 
 	// The save takes the autosave file and its record with it.
-	SaveOpenDocument(*next);
+	editor::SaveOpenDocument(*next);
 	CHECK(!next->m_Document->IsModified());
 	CHECK(editor::IsFileMissing(takenPath.c_str()));
 	CHECK(editor::IsFileMissing(editor::RecoveryRecordPath(takenPath).c_str()));
@@ -953,7 +953,7 @@ TEST_CASE("TheAutosaveIntervalGoesThroughTheSettingsFile")
 	CHECK(read->m_AutosaveIntervalSeconds == editor::AUTOSAVE_OFF);
 
 	// A settings file without the field gives the default.
-	UserSettings older;
+	editor::UserSettings older;
 	REQUIRE(editor::ReadSettingsText(FileTestRegistry(), R"({"m_Version": 1, "m_Settings": {}})", older, &error));
 
 	CHECK(older.m_AutosaveIntervalSeconds == editor::DEFAULT_AUTOSAVE_INTERVAL_SECONDS);
@@ -972,7 +972,7 @@ TEST_CASE("TheTooltipSwitchGoesThroughTheSettingsFile")
 	CHECK_FALSE(read->m_ShowTooltips);
 
 	// A settings file without the field leaves tooltips on.
-	UserSettings older;
+	editor::UserSettings older;
 	REQUIRE(editor::ReadSettingsText(FileTestRegistry(), R"({"m_Version": 1, "m_Settings": {}})", older, &error));
 
 	CHECK(older.m_ShowTooltips);
