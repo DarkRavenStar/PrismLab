@@ -421,10 +421,11 @@ TEST_CASE("FrustumPlanesContainTheirCornerPoints")
 			continue; // looking nearly straight up or down: the look-at basis is poorly conditioned
 		}
 
-		const core::Mat4 viewProjection =
-			core::Multiply(
-				core::Perspective(random.Range(0.5f, 1.8f), random.Range(0.7f, 2.0f), 0.5f, 50.0f),
-				core::LookAt(eye, target, up));
+		const core::Mat4 viewProjection = core::Multiply
+		(
+			core::Perspective(random.Range(0.5f, 1.8f), random.Range(0.7f, 2.0f), 0.5f, 50.0f),
+			core::LookAt(eye, target, up)
+		);
 
 		const core::Frustum frustum = core::ExtractFrustum(viewProjection);
 		core::Mat4 inverse;
@@ -434,9 +435,9 @@ TEST_CASE("FrustumPlanesContainTheirCornerPoints")
 		{
 			const core::Vec4 clip =
 			{ .x = (corner & 1u) ? 1.0f : -1.0f,
-								.y = (corner & 2u) ? 1.0f : -1.0f,
-								.z = (corner & 4u) ? 1.0f : 0.0f,
-								.w = 1.0f };
+									  .y = (corner & 2u) ? 1.0f : -1.0f,
+									  .z = (corner & 4u) ? 1.0f : 0.0f,
+									  .w = 1.0f };
 
 			const core::Vec4 world = core::Multiply(inverse, clip);
 			const core::Vec3 point =

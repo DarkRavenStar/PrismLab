@@ -271,8 +271,14 @@ TEST_CASE("ImporterGeneratesTangentsOrKeepsTheFilesOwn")
 		generatedReport
 	));
 
-	REQUIRE(render::ImportGltfMemory(
-		reinterpret_cast<const u8*>(withTangents.data()), withTangents.size(), "", fromFile, fileReport));
+	REQUIRE(render::ImportGltfMemory
+	(
+		reinterpret_cast<const u8*>(withTangents.data()),
+		withTangents.size(),
+		"",
+		fromFile,
+		fileReport
+	));
 
 	REQUIRE(render::ImportGltfMemory
 	(

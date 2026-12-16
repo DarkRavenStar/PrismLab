@@ -12,7 +12,6 @@
 
 namespace rg = render;
 
-
 namespace
 {
 	constexpr u32 TEXTURE_WIDTH = 256;
@@ -148,8 +147,11 @@ TEST_CASE("HizFrameDerivesOrderBarriersAndAttachmentOps")
 	// Depth: the first pass stores it (the pyramid reads it), the second one loads it.
 	CHECK(graph.m_CompiledPasses[0].m_DepthAttachment.m_StoreOp == rg::StoreOp::STORE);
 	CHECK(graph.m_CompiledPasses[4].m_DepthAttachment.m_LoadOp == rg::LoadOp::LOAD);
-	CHECK(rg::GetRows(graph.m_CompiledColorAttachments,
-		graph.m_CompiledPasses[4].m_ColorAttachments)[0].m_LoadOp == rg::LoadOp::LOAD);
+	CHECK
+	(
+		rg::GetRows(graph.m_CompiledColorAttachments, graph.m_CompiledPasses[4].m_ColorAttachments)[0].m_LoadOp ==
+		rg::LoadOp::LOAD
+	);
 
 	// What the order owes: read after write along the chain, and the draw arguments from the culling pass to the draw.
 	CHECK(HasBarrier(graph, false, "Depth", 0, 1, rg::FrameGraphHazard::READ_AFTER_WRITE));
@@ -180,8 +182,8 @@ TEST_CASE("ComputePassesAreCulledUnlessTheyWriteSomethingThatLives")
 		[&](rg::FrameGraphPassBuilder& builder)
 		{
 			rg::SetPassType(builder, rg::FrameGraphPassType::COMPUTE);
-			const rg::FrameGraphTexture unused = rg::CreateTransientTexture(builder,
-				MakeTextureDesc("Unused", rg::TextureFormat::R32F));
+			const rg::FrameGraphTexture unused =
+				rg::CreateTransientTexture(builder, MakeTextureDesc("Unused", rg::TextureFormat::R32F));
 
 			rg::WriteStorageTexture(builder, unused);
 		},
@@ -302,8 +304,8 @@ TEST_CASE("ASampledTextureThatTheSamePassStorageWritesIsAFeedbackLoop")
 		{
 			rg::SetPassType(builder, rg::FrameGraphPassType::COMPUTE);
 			rg::MarkSideEffect(builder);
-			const rg::FrameGraphTexture level = rg::CreateTransientTexture(builder,
-				MakeTextureDesc("Level", rg::TextureFormat::R32F));
+			const rg::FrameGraphTexture level =
+				rg::CreateTransientTexture(builder, MakeTextureDesc("Level", rg::TextureFormat::R32F));
 
 			rg::WriteStorageTexture(builder, level);
 			rg::SampleTexture(builder, level);

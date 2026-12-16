@@ -20,7 +20,6 @@
 
 #include "Render/ViewerDrawLists.h"
 
-
 namespace
 {
 	constexpr u32 RANDOM_SEED = 20261212;
@@ -181,9 +180,8 @@ namespace
 				.m_Material = draws[item.m_Draw].m_Material,
 				.m_InstanceCount = 1,
 				.m_Order = item.m_Position,
-				.m_Variant =
-					isShadow ? render::ViewerPipelineVariant::SINGLE_SIDED
-					: static_cast<render::ViewerPipelineVariant>(item.m_KeyFlags),
+				.m_Variant = isShadow ? render::ViewerPipelineVariant::SINGLE_SIDED
+									  : static_cast<render::ViewerPipelineVariant>(item.m_KeyFlags),
 				.m_IsMasked = isShadow && (item.m_KeyFlags & SHADOW_KEY_MASKED) != 0,
 			});
 
@@ -372,7 +370,7 @@ namespace
 				? render::ViewerPipelineVariant::DOUBLE_SIDED
 				: core::LinearDeterminant(draw.m_WorldFromLocal) < 0.0f
 				? render::ViewerPipelineVariant::MIRRORED
-																		   : render::ViewerPipelineVariant::SINGLE_SIDED;
+																		: render::ViewerPipelineVariant::SINGLE_SIDED;
 
 			const render::ViewerIndexRange range = usesDrawRanges
 				? lists.m_DrawRanges[drawIndex]

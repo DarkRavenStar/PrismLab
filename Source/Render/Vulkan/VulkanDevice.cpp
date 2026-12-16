@@ -1852,12 +1852,7 @@ namespace render
 			return VK_FORMAT_UNDEFINED;
 		}
 
-		void SetObjectName(
-			const render::vulkan::VulkanDevice& vk,
-			VkObjectType type,
-			u64 object,
-			const char* name
-		)
+		void SetObjectName(const render::vulkan::VulkanDevice& vk, VkObjectType type, u64 object, const char* name)
 		{
 			if (!vk.m_HasDebugUtils || name == nullptr || name[0] == 0 || vk.m_Device == VK_NULL_HANDLE)
 			{

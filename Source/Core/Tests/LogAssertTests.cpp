@@ -9,7 +9,6 @@
 #include "Core/Assert.h"
 #include "Core/Log.h"
 
-
 namespace
 {
 	// Compiles only without -Wunused-parameter / -Wunused-variable errors (warnings are errors in every preset).

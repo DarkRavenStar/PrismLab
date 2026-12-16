@@ -12,7 +12,6 @@
 #include "Render/Device.h"
 #include "Render/Vulkan/VulkanDevice.h"
 
-
 namespace r = render;
 
 namespace

@@ -57,7 +57,6 @@
 #include "Render/Vulkan/VulkanDevice.h"
 #include "Render/Vulkan/VulkanMemory.h"
 
-
 // 1 where the build has to make the shader blobs (Tests/CMakeLists.txt).
 #ifndef PRISMLAB_HAS_SHADER_BLOBS
 #define PRISMLAB_HAS_SHADER_BLOBS 0
@@ -369,7 +368,15 @@ namespace
 		std::vector<u8> spirv;
 		std::vector<u8> dxil;
 
-		if (!render::ReadShaderBlobForBackend(shaderDirectory, "Particles", "CSReset", render::UsesSpirvShaders(device), spirv, dxil))
+		if (!render::ReadShaderBlobForBackend
+			(
+				shaderDirectory,
+				"Particles",
+				"CSReset",
+				render::UsesSpirvShaders(device),
+				spirv,
+				dxil
+			))
 		{
 			ReportMissingShaderBlobs();
 
@@ -408,7 +415,15 @@ namespace
 		std::vector<u8> spirv;
 		std::vector<u8> dxil;
 
-		if (!render::ReadShaderBlobForBackend(shaderDirectory, "Particles", "CSReset", render::UsesSpirvShaders(device), spirv, dxil))
+		if (!render::ReadShaderBlobForBackend
+			(
+				shaderDirectory,
+				"Particles",
+				"CSReset",
+				render::UsesSpirvShaders(device),
+				spirv,
+				dxil
+			))
 		{
 			ReportMissingShaderBlobs();
 
@@ -550,7 +565,15 @@ namespace
 		const bool usesSpirv = render::UsesSpirvShaders(device);
 
 		if (!render::ReadShaderBlobForBackend(shaderDirectory, "Particles", "VSParticle", usesSpirv, vertexSpirv, vertexDxil) ||
-			!render::ReadShaderBlobForBackend(shaderDirectory, "Particles", "PSParticle", usesSpirv, fragmentSpirv, fragmentDxil))
+			!render::ReadShaderBlobForBackend
+			(
+				shaderDirectory,
+				"Particles",
+				"PSParticle",
+				usesSpirv,
+				fragmentSpirv,
+				fragmentDxil
+			))
 		{
 			ReportMissingShaderBlobs();
 
@@ -688,8 +711,15 @@ namespace
 		std::vector<u8> spirv;
 		std::vector<u8> dxil;
 
-		if (!render::ReadShaderBlobForBackend(shaderDirectory, "Particles", "VSParticle",
-			render::UsesSpirvShaders(device), spirv, dxil))
+		if (!render::ReadShaderBlobForBackend
+			(
+				shaderDirectory,
+				"Particles",
+				"VSParticle",
+				render::UsesSpirvShaders(device),
+				spirv,
+				dxil
+			))
 		{
 			ReportMissingShaderBlobs();
 
@@ -854,8 +884,11 @@ namespace
 	}
 	// One frame of DISTINCT_SET_COUNT compute passes, each with its own pair of read-write buffers, so each dispatch
 	// asks for another resource set. The dispatches have no work groups: only the sets and the barriers are recorded.
-	bool RecordDistinctSets(render::Device& device, render::ComputePipelineHandle pipeline,
-		const std::vector<render::BufferHandle>& buffers)
+	bool RecordDistinctSets(
+		render::Device& device,
+		render::ComputePipelineHandle pipeline,
+		const std::vector<render::BufferHandle>& buffers
+	)
 	{
 		if (!render::BeginFrame(device))
 		{
@@ -924,7 +957,8 @@ namespace
 		}
 
 		const render::vulkan::VulkanDevice& vk = *device.m_Vulkan;
-		const render::ComputePipelineHandle pipeline = render::CreateComputePipeline(device, MakeResetPipelineDesc(spirv, dxil));
+		const render::ComputePipelineHandle pipeline =
+			render::CreateComputePipeline(device, MakeResetPipelineDesc(spirv, dxil));
 
 		std::vector<render::BufferHandle> buffers;
 
@@ -1120,10 +1154,11 @@ namespace
 		render::Dispatch(device, 0, 0, 0);
 		render::EndComputePass(device);
 
-		const render::BufferHandle lateBound[PARTICLE_READ_WRITE_BUFFER_COUNT] = { lateBuffer,
-			lateBuffer,
-			lateBuffer,
-			lateBuffer };
+		const render::BufferHandle lateBound[PARTICLE_READ_WRITE_BUFFER_COUNT] =
+		{ lateBuffer,
+																				   lateBuffer,
+																				   lateBuffer,
+																				   lateBuffer };
 
 		if (!render::BeginComputePass(device, nullptr, 0, lateBound, PARTICLE_READ_WRITE_BUFFER_COUNT))
 		{
@@ -1198,7 +1233,11 @@ namespace
 		vk.m_FrameDataOffset = render::vulkan::MAX_FRAME_DATA_RING_BYTES;
 		const u32 uniform = 1;
 		render::PushComputeUniforms(device, 0, &uniform, sizeof uniform);
-		Check(vk.m_Stages[render::vulkan::STAGE_COMPUTE].m_LostUniformSlots == 1u, "an impossible rollover marks its slot lost");
+		Check
+		(
+			vk.m_Stages[render::vulkan::STAGE_COMPUTE].m_LostUniformSlots == 1u,
+			"an impossible rollover marks its slot lost"
+		);
 
 		Check(ring.m_Buffer == oldBuffer, "a failed replacement keeps the ring buffer");
 		ring.m_Capacity = savedCapacity;
@@ -1278,8 +1317,11 @@ namespace
 	// More rollovers in one frame than MAX_FRAME_DATA_ROLLOVERS, one in each pass: a pass that begins after a rollover submits
 	// the recorded work, waits for it and frees the replaced rings, so the count starts again and no push is lost. Before, the
 	// first rollover past the limit lost its push and EndFrame returned false.
-	void CheckRolloversAcrossPasses(render::Device& device, render::ComputePipelineHandle copyPipeline,
-		render::BufferHandle buffer)
+	void CheckRolloversAcrossPasses(
+		render::Device& device,
+		render::ComputePipelineHandle copyPipeline,
+		render::BufferHandle buffer
+	)
 	{
 		render::vulkan::VulkanDevice& vk = *device.m_Vulkan;
 
@@ -1361,7 +1403,15 @@ namespace
 		const bool usesSpirv = render::UsesSpirvShaders(device);
 
 		if (!render::ReadShaderBlobForBackend(shaderDirectory, "Particles", "CSReset", usesSpirv, spirv, dxil) ||
-			!render::ReadShaderBlobForBackend(shaderDirectory, "DeviceLimitsTest", "CSCopyConstants", usesSpirv, copySpirv, copyDxil))
+			!render::ReadShaderBlobForBackend
+			(
+				shaderDirectory,
+				"DeviceLimitsTest",
+				"CSCopyConstants",
+				usesSpirv,
+				copySpirv,
+				copyDxil
+			))
 		{
 			ReportMissingShaderBlobs();
 
@@ -1369,10 +1419,11 @@ namespace
 		}
 
 		render::vulkan::VulkanDevice& vk = *device.m_Vulkan;
-		const render::ComputePipelineHandle pipeline = render::CreateComputePipeline(device, MakeResetPipelineDesc(spirv, dxil));
+		const render::ComputePipelineHandle pipeline =
+			render::CreateComputePipeline(device, MakeResetPipelineDesc(spirv, dxil));
 
-		const render::ComputePipelineHandle copyPipeline = render::CreateComputePipeline(device,
-			MakeCopyPipelineDesc(copySpirv, copyDxil));
+		const render::ComputePipelineHandle copyPipeline =
+			render::CreateComputePipeline(device, MakeCopyPipelineDesc(copySpirv, copyDxil));
 
 		const render::BufferHandle buffer = render::CreateBuffer
 		(
@@ -1434,7 +1485,11 @@ namespace
 			"the same frame again"
 		);
 
-		Check(render::vulkan::GetCurrentFrameDataRing(vk).m_Capacity == grownCapacity, "the repeated frame keeps the ring capacity");
+		Check
+		(
+			render::vulkan::GetCurrentFrameDataRing(vk).m_Capacity == grownCapacity,
+			"the repeated frame keeps the ring capacity"
+		);
 
 		CheckLostFrameDataPush(device, pipeline, buffer);
 		CheckRolloversAcrossPasses(device, copyPipeline, buffer);
@@ -1506,8 +1561,11 @@ namespace
 
 	// Records the first frame, then the second one, and only then runs the first. With rings the two shared, the second
 	// frame's writes would be what the first frame reads.
-	void RunSlotDataFrames(render::Device& device, render::ComputePipelineHandle copyPipeline,
-		SlotDataFrame (&frames)[SLOT_DATA_FRAME_COUNT])
+	void RunSlotDataFrames(
+		render::Device& device,
+		render::ComputePipelineHandle copyPipeline,
+		SlotDataFrame (&frames)[SLOT_DATA_FRAME_COUNT]
+	)
 	{
 		render::vulkan::VulkanDevice& vk = *device.m_Vulkan;
 		const bool isFirstRecorded = render::BeginFrame(device) && RecordSlotData(device, copyPipeline, frames[0]);
@@ -1618,7 +1676,8 @@ namespace
 			return;
 		}
 
-		const render::ComputePipelineHandle copyPipeline = render::CreateComputePipeline(device, MakeCopyPipelineDesc(spirv, dxil));
+		const render::ComputePipelineHandle copyPipeline =
+			render::CreateComputePipeline(device, MakeCopyPipelineDesc(spirv, dxil));
 
 		Check(!core::IsNullHandle(copyPipeline), "compute pipeline created");
 		SlotDataFrame frames[SLOT_DATA_FRAME_COUNT];
@@ -1669,7 +1728,15 @@ namespace
 		const bool usesSpirv = render::UsesSpirvShaders(device);
 
 		if (!render::ReadShaderBlobForBackend(shaderDirectory, "Particles", "VSParticle", usesSpirv, vertexSpirv, vertexDxil) ||
-			!render::ReadShaderBlobForBackend(shaderDirectory, "Particles", "PSParticle", usesSpirv, fragmentSpirv, fragmentDxil))
+			!render::ReadShaderBlobForBackend
+			(
+				shaderDirectory,
+				"Particles",
+				"PSParticle",
+				usesSpirv,
+				fragmentSpirv,
+				fragmentDxil
+			))
 		{
 			ReportMissingShaderBlobs();
 

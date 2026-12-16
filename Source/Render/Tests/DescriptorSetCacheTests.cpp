@@ -7,7 +7,6 @@
 
 #include "Render/DescriptorSetCache.h"
 
-
 namespace
 {
 	constexpr u32 SMALL_CAPACITY = 4;

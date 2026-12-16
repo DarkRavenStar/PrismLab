@@ -165,7 +165,8 @@ namespace
 			);
 
 			render::FlushUploads(device);
-			isOk = isOk &&
+			isOk =
+				isOk &&
 				render::RecordHizPyramid(culler, source, size.m_Width, size.m_Height, levels, reference.m_LevelCount);
 
 			isOk = render::EndFrame(device, {}, nullptr) && isOk;

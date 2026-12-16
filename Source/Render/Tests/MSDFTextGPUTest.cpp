@@ -26,7 +26,6 @@
 #include "Render/UI/MSDFTextRenderer.h"
 #include "UI/MSDFText.h"
 
-
 namespace r = render;
 
 namespace
@@ -221,10 +220,16 @@ namespace
 		}
 
 		const ui::TextStyle style = StyleOf(scene);
-		const bool drawn =
-			r::DrawMSDFText(
-				renderer, target, BACKGROUND, LayoutScene(atlas, scene, style), style, scene.m_Width, scene.m_Height
-			);
+		const bool drawn = r::DrawMSDFText
+		(
+			renderer,
+			target,
+			BACKGROUND,
+			LayoutScene(atlas, scene, style),
+			style,
+			scene.m_Width,
+			scene.m_Height
+		);
 
 		const bool ended = render::EndFrame(device, target, &pixels);
 		render::DestroyTexture(device, target);

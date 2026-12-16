@@ -23,7 +23,6 @@
 namespace fs = std::filesystem;
 namespace mtlx = material::mtlx;
 
-
 namespace
 {
 	constexpr f32 TOLERANCE = 1e-5f;
@@ -295,7 +294,11 @@ TEST_CASE("MaterialXDocumentReadsWritesAndRejects")
 	for (const char* text : bad)
 	{
 		material::Report badReport;
-		CHECK_MESSAGE((!mtlx::ReadDocument(text, document, badReport) && badReport.Count(material::Severity::ERROR) == 1), text);
+		CHECK_MESSAGE
+		(
+			(!mtlx::ReadDocument(text, document, badReport) && badReport.Count(material::Severity::ERROR) == 1),
+			text
+		);
 	}
 
 	std::string deep = "<materialx version=\"1.39\">";
@@ -321,8 +324,12 @@ TEST_CASE("MaterialXDocumentReadsWritesAndRejects")
 	REQUIRE(mtlx::ReadDocument(skipped, document, skippedReport));
 	CHECK(HasMessage(skippedReport, material::Severity::WARNING, "xi:include 'C:/secret/other.mtlx' is not followed"));
 
-	CHECK(HasMessage(skippedReport, material::Severity::WARNING,
-		"constant 'twice' in <materialx> has the name of an earlier element"));
+	CHECK(HasMessage
+	(
+		skippedReport,
+		material::Severity::WARNING,
+		"constant 'twice' in <materialx> has the name of an earlier element"
+	));
 
 	CHECK(document.m_Elements[document.m_Root].m_Children.size() == 1);
 
@@ -496,8 +503,10 @@ TEST_CASE("ExportConvertsTypesAndWarnsForUnknownNodes")
 	};
 
 	material::Report brokenReport;
-	CHECK((!material::ExportMaterialX(broken, Catalog(), text, brokenReport) &&
-		brokenReport.Count(material::Severity::ERROR) == 1));
+	CHECK((
+		!material::ExportMaterialX(broken, Catalog(), text, brokenReport) &&
+			brokenReport.Count(material::Severity::ERROR) == 1
+	));
 }
 
 TEST_CASE("ImportsOpenPbrFixture")
@@ -602,30 +611,45 @@ TEST_CASE("ImportReportsUnsupportedNodes")
 
 	material::MaterialDescription second;
 	material::Report secondReport;
-	REQUIRE(material::ImportMaterialX(Fixture("unsupported_nodes.mtlx"), Catalog(), { .m_MaterialName = "M_b" },
-		second, secondReport));
+	REQUIRE(material::ImportMaterialX
+	(
+		Fixture("unsupported_nodes.mtlx"),
+		Catalog(),
+		{ .m_MaterialName = "M_b" },
+		second,
+		secondReport
+	));
 
 	CHECK((second.m_Nodes.size() == 2 &&
 		ValueIs(second, FindNode(second, "OpenPbrSurface"), 0, 0.0f, 1.0f, 0.0f)));
 
 	material::Report missingReport;
-	CHECK(!material::ImportMaterialX(Fixture("unsupported_nodes.mtlx"), Catalog(), { .m_MaterialName = "nope" },
-		second, missingReport));
+	CHECK(!material::ImportMaterialX
+	(
+		Fixture("unsupported_nodes.mtlx"),
+		Catalog(),
+		{ .m_MaterialName = "nope" },
+		second,
+		missingReport
+	));
 }
 
 TEST_CASE("ImportRejectsMalformedAndSurvivesTruncation")
 {
 	material::MaterialDescription d;
 	material::Report report;
-	CHECK((!material::ImportMaterialX("not xml at all", Catalog(), {}, d, report) &&
-		HasMessage(report, material::Severity::ERROR, "not valid XML"))
+	CHECK
+	(
+		(!material::ImportMaterialX("not xml at all", Catalog(), {}, d, report) &&
+		 HasMessage(report, material::Severity::ERROR, "not valid XML"))
 	);
 
 	material::Report rootReport;
-	CHECK((
-		!material::ImportMaterialX("<other/>", Catalog(), {}, d, rootReport) &&
-			HasMessage(rootReport, material::Severity::ERROR, "not <materialx>")
-	));
+	CHECK
+	(
+		(!material::ImportMaterialX("<other/>", Catalog(), {}, d, rootReport) &&
+		 HasMessage(rootReport, material::Severity::ERROR, "not <materialx>"))
+	);
 
 	material::Report emptyReport;
 	CHECK
@@ -654,8 +678,8 @@ TEST_CASE("ImportRejectsMalformedAndSurvivesTruncation")
 	{
 		material::Report truncatedReport;
 		material::MaterialDescription truncated;
-		const bool isOk = material::ImportMaterialX(std::string_view(text).substr(0, length), Catalog(), {}, truncated,
-			truncatedReport);
+		const bool isOk =
+			material::ImportMaterialX(std::string_view(text).substr(0, length), Catalog(), {}, truncated, truncatedReport);
 
 		CHECK((isOk || truncatedReport.Count(material::Severity::ERROR) > 0));
 	}
@@ -687,8 +711,11 @@ TEST_CASE("ImportReadsBooleansAndRejectsNonFiniteNumbers")
 		material::MaterialDescription d;
 		material::Report report;
 		REQUIRE(importMetalness("boolean", "false", d, report));
-		CHECK((report.Count(material::Severity::WARNING) == 0 &&
-			ValueIs(d, FindNode(d, "OpenPbrSurface"), metalnessInput, 0.0f)));
+		CHECK
+		(
+			(report.Count(material::Severity::WARNING) == 0 &&
+				ValueIs(d, FindNode(d, "OpenPbrSurface"), metalnessInput, 0.0f))
+		);
 	}
 	for (const char* value : { "nan", "inf", "-inf", "infinity", "0x1p3", "1.5abc", "1e999" })
 	{
@@ -698,8 +725,10 @@ TEST_CASE("ImportReadsBooleansAndRejectsNonFiniteNumbers")
 		CHECK(HasMessage(report, material::Severity::WARNING, "cannot be read"));
 		// The rejected value leaves the input at its catalogue default.
 		const material::Vec4 defaultValue =
-			Catalog().m_Sockets.m_Default[Catalog().m_InputBegin[material::FindNodeType(Catalog(), "OpenPbrSurface")] +
-				metalnessInput];
+			Catalog()
+				.m_Sockets
+				.m_Default[Catalog().m_InputBegin[material::FindNodeType(Catalog(), "OpenPbrSurface")] +
+					metalnessInput];
 		CHECK(ValueIs(d, FindNode(d, "OpenPbrSurface"), metalnessInput, defaultValue.x));
 	}
 
@@ -924,7 +953,8 @@ TEST_CASE("ImportReportsWhatItDropsAndTheRestRoundTrips")
 	CHECK(HasMessage(report, material::Severity::WARNING, "multiply 'tint': input 'in3' has no equivalent"));
 	CHECK(HasMessage(report, material::Severity::WARNING, "surfacematerial 'm': input 'displacementshader' has no equivalent"));
 
-	CHECK(HasMessage(report, material::Severity::WARNING, "reads output 'outw' of separate3 'split', which has no such output"));
+	CHECK(HasMessage(report, material::Severity::WARNING, "reads output 'outw' of separate3 'split', which has no such output")
+	);
 
 	CHECK(HasMessage(report, material::Severity::WARNING, "'prismlab-slot-12.png' names a texture slot past the last one"));
 

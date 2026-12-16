@@ -6,7 +6,6 @@
 
 #include "Render/GraphMaterialPipelines.h"
 
-
 namespace
 {
 	// Handles as the device would return them; generation 0 is the null handle.
@@ -15,9 +14,8 @@ namespace
 		render::GraphMaterialPipelines set;
 		set.m_FragmentShader = { .m_Index = firstIndex, .m_Generation = 1 };
 		set.m_Pipeline = { .m_Index = firstIndex + 1, .m_Generation = 1 };
-		set.m_PipelineBothSides =
-			hasBothSides ? render::GraphicsPipelineHandle{ .m_Index = firstIndex + 2, .m_Generation = 1 }
-				: render::GraphicsPipelineHandle{};
+		set.m_PipelineBothSides = hasBothSides ? render::GraphicsPipelineHandle{ .m_Index = firstIndex + 2, .m_Generation = 1 }
+											   : render::GraphicsPipelineHandle{};
 		set.m_BlobHash = blobHash;
 
 		return set;

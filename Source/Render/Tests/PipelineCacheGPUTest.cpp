@@ -119,8 +119,11 @@ namespace
 		Check(render::vulkan::ToVulkanLoadOp(render::LoadOp::DONT_CARE) == VK_ATTACHMENT_LOAD_OP_DONT_CARE, "DONT_CARE load");
 
 		Check(render::vulkan::ToVulkanStoreOp(render::StoreOp::STORE) == VK_ATTACHMENT_STORE_OP_STORE, "STORE");
-		Check(render::vulkan::ToVulkanStoreOp(render::StoreOp::DONT_CARE) == VK_ATTACHMENT_STORE_OP_DONT_CARE,
-			"DONT_CARE store");
+		Check
+		(
+			render::vulkan::ToVulkanStoreOp(render::StoreOp::DONT_CARE) == VK_ATTACHMENT_STORE_OP_DONT_CARE,
+			"DONT_CARE store"
+		);
 
 		// A depth attachment is created with the DONT_CARE store of Device.h's default: never stored unless the graph says so.
 		Check(render::DepthAttachment{}.m_StoreOp == render::StoreOp::DONT_CARE, "depth attachment stores nothing by default");
@@ -140,11 +143,17 @@ namespace
 
 		Check(!render::vulkan::HasLazilyAllocatedMemory(desktop), "desktop memory layout has no lazy type");
 		Check(render::vulkan::HasLazilyAllocatedMemory(tiler), "tile GPU memory layout has a lazy type");
-		Check(!render::vulkan::IsLazilyAllocated(true, render::vulkan::HasLazilyAllocatedMemory(desktop)),
-			"transient falls back to device-local on desktop");
+		Check
+		(
+			!render::vulkan::IsLazilyAllocated(true, render::vulkan::HasLazilyAllocatedMemory(desktop)),
+			"transient falls back to device-local on desktop"
+		);
 
-		Check(render::vulkan::IsLazilyAllocated(true, render::vulkan::HasLazilyAllocatedMemory(tiler)),
-			"transient is lazy on a tile GPU");
+		Check
+		(
+			render::vulkan::IsLazilyAllocated(true, render::vulkan::HasLazilyAllocatedMemory(tiler)),
+			"transient is lazy on a tile GPU"
+		);
 
 		Check(!render::vulkan::IsLazilyAllocated(false, true), "a texture that is read later is never lazy");
 	}

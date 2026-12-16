@@ -26,7 +26,6 @@
 #include "Render/IBL.h"
 #include "Render/ModelViewer.h"
 
-
 #ifndef PRISMLAB_HAS_SHADER_BLOBS
 #define PRISMLAB_HAS_SHADER_BLOBS 0
 #endif
@@ -93,7 +92,7 @@ namespace
 		model.m_Primitives.push_back({ .m_Mesh = render::MakeMesh(render::MeshShape::CUBE), .m_Material = render::NO_INDEX });
 
 		model.m_Primitives.push_back({ .m_Mesh = render::MakeMesh(render::MeshShape::SPHERE, 3),
-			.m_Material = render::NO_INDEX });
+									   .m_Material = render::NO_INDEX });
 
 		const f32 wallColors[2][3] =
 		{

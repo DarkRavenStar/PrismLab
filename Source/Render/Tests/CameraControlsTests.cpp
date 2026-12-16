@@ -81,7 +81,9 @@ TEST_CASE("PreviewPlacementMatchesHandWorkedViews")
 	CHECK(IsNear(sphere.m_Target.y, 0.0f));
 	CHECK(IsNear(sphere.m_Target.z, 0.0f));
 
-	const render::CameraPlacement plane = render::PlacePreviewCamera(render::PreviewRestingEye(render::MeshShape::PLANE), farther);
+	const render::CameraPlacement plane =
+		render::PlacePreviewCamera(render::PreviewRestingEye(render::MeshShape::PLANE), farther);
+
 	CHECK(IsNear(plane.m_Eye.x, 0.0f));
 	CHECK(IsNear(plane.m_Eye.y, 3.0f));
 	CHECK(IsNear(plane.m_Eye.z, 4.6f));
@@ -90,6 +92,7 @@ TEST_CASE("PreviewPlacementMatchesHandWorkedViews")
 	tilted.m_Pitch = 0.5f;
 	const render::CameraPlacement raised =
 		render::PlacePreviewCamera(render::PreviewRestingEye(render::MeshShape::SPHERE), tilted);
+
 	CHECK(IsNear(raised.m_Eye.x, 0.0f));
 	CHECK(IsNear(raised.m_Eye.y, 1.7771194f));
 	CHECK(IsNear(raised.m_Eye.z, 2.1057889f));
@@ -173,7 +176,8 @@ TEST_CASE("PreviewZoomStaysInItsRange")
 	render::PreviewCamera camera;
 	render::ZoomPreviewCamera(camera, 1.0f);
 	CHECK(camera.m_DistanceScale < 1.0f);
-	CHECK(IsNear(
+	CHECK(IsNear
+	(
 		core::Length(render::PlacePreviewCamera(restingEye, camera).m_Eye),
 		core::Length(restingEye) * camera.m_DistanceScale
 	));

@@ -23,7 +23,6 @@
 #include "Render/Renderer.h"
 #include "Render/StressScene.h"
 
-
 namespace r = render;
 
 namespace
@@ -43,7 +42,11 @@ namespace
 
 	// Runs the GPU cull for `view` over the scene and returns the decoded result.
 	bool RunGPUCull(
-		r::Device& device, r::GPUCuller& culler, const r::StressScene& scene, const r::CullView& view, r::GPUCullReadback& out
+		r::Device& device,
+		r::GPUCuller& culler,
+		const r::StressScene& scene,
+		const r::CullView& view,
+		r::GPUCullReadback& out
 	)
 	{
 		if (!render::BeginFrame(device))
@@ -209,7 +212,9 @@ namespace
 	// True when the result holds exactly `expectedRows` (ascending), each in the bucket of its mesh, with the draw arguments of
 	// that bucket.
 	bool IsSameVisibleSet(
-		const r::GPUCullReadback& result, const r::InstanceTable& instances, const std::vector<u32>& expectedRows
+		const r::GPUCullReadback& result,
+		const r::InstanceTable& instances,
+		const std::vector<u32>& expectedRows
 	)
 	{
 		const size_t meshSlotCount = result.m_Counts.size();
@@ -265,7 +270,10 @@ namespace
 	// The sets of both occlusion phases against the CPU cull. A first frame sees a narrower view and writes its history, so in
 	// the second frame the full view's buckets are split between phase 1 (the narrow view's rows) and phase 2 (the others).
 	void CheckOcclusionPhaseSets(
-		r::Device& device, const char* shaderDirectory, const r::StressScene& scene, const r::CullView& view
+		r::Device& device,
+		const char* shaderDirectory,
+		const r::StressScene& scene,
+		const r::CullView& view
 	)
 	{
 		render::CullView narrowView = view;
@@ -469,8 +477,16 @@ namespace
 		std::vector<u8> secondImage;
 		const auto draw = [&](render::Renderer& renderer, std::vector<u8>& image)
 		{
-			return r::RenderScene(
-				renderer, scene.m_Meshes, scene.m_Materials, scene.m_Instances, cullView, view, stats, &image
+			return r::RenderScene
+			(
+				renderer,
+				scene.m_Meshes,
+				scene.m_Materials,
+				scene.m_Instances,
+				cullView,
+				view,
+				stats,
+				&image
 			);
 		};
 
@@ -553,8 +569,16 @@ namespace
 		{
 			renderer.m_UsesPackedInstances = usesPackedInstances;
 
-			return r::RenderScene(
-				renderer, scene.m_Meshes, scene.m_Materials, scene.m_Instances, cullView, view, stats, &image
+			return r::RenderScene
+			(
+				renderer,
+				scene.m_Meshes,
+				scene.m_Materials,
+				scene.m_Instances,
+				cullView,
+				view,
+				stats,
+				&image
 			);
 		};
 
@@ -621,9 +645,13 @@ namespace
 		{
 			render::ParticleSystem particles;
 
-			if (!r::CreateParticles(
-				particles, device, { .m_Capacity = CAPACITY, .m_RespawnProbability = 0.2f }, shaderDirectory
-			))
+			if (!r::CreateParticles
+				(
+					particles,
+					device,
+					{ .m_Capacity = CAPACITY, .m_RespawnProbability = 0.2f },
+					shaderDirectory
+				))
 			{
 				Check(false, "particle system created");
 

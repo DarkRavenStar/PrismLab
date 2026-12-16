@@ -13,7 +13,6 @@
 #include "UI/SdlTextureUpload.h"
 #include "UI/StatsPanel.h"
 
-
 TEST_CASE("StatsPanelDrawsAFrame")
 {
 	ImGuiContext* context = ImGui::CreateContext();

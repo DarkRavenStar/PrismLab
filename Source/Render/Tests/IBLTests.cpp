@@ -176,7 +176,8 @@ TEST_CASE("SkyIrradianceIsBrighterTowardsTheSkyThanTowardsTheGround")
 	for (u32 mip = 0; mip < 4; ++mip)
 	{
 		const f32* texels = ibl.m_PrefilteredSpecular.data() + r::SpecularMipOffset(ibl, mip);
-		const size_t count = static_cast<size_t>(r::CUBE_FACE_COUNT) * r::SpecularMipSize(ibl, mip) * r::SpecularMipSize(ibl, mip);
+		const size_t count =
+			static_cast<size_t>(r::CUBE_FACE_COUNT) * r::SpecularMipSize(ibl, mip) * r::SpecularMipSize(ibl, mip);
 
 		for (size_t i = 0; i < count; ++i)
 		{
@@ -411,11 +412,11 @@ TEST_CASE("BakingOnTheJobSystemGivesTheSameBytesAsOnOneThread")
 
 	// A larger and a smaller desc: mips that split into several jobs and mips of a single row per face.
 	for (const r::IBLDesc& desc : { MakeSmallIBLDesc(),
-								 r::IBLDesc{ .m_SpecularSize = 32,
-										  .m_SpecularMipCount = 6,
-										  .m_SpecularSampleCount = 24,
-										  .m_LutSize = 12,
-										  .m_BrdfLutSampleCount = 24 } })
+									r::IBLDesc{ .m_SpecularSize = 32,
+												.m_SpecularMipCount = 6,
+												.m_SpecularSampleCount = 24,
+												.m_LutSize = 12,
+												.m_BrdfLutSampleCount = 24 } })
 	{
 		r::BakedIBL serial;
 		r::BuildIBL(cube, desc, serial);
@@ -452,10 +453,10 @@ TEST_CASE("TinyOddCubesWithBrightEdgesBakeIdentically")
 		}
 
 		const r::IBLDesc desc{ .m_SpecularSize = size,
-							.m_SpecularMipCount = 3,
-							.m_SpecularSampleCount = 16,
-							.m_LutSize = size,
-							.m_BrdfLutSampleCount = 16 };
+							   .m_SpecularMipCount = 3,
+							   .m_SpecularSampleCount = 16,
+							   .m_LutSize = size,
+							   .m_BrdfLutSampleCount = 16 };
 
 		r::BakedIBL serial;
 		r::BakedIBL parallel;

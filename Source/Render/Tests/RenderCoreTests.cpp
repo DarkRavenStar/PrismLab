@@ -1,6 +1,7 @@
 // Source/Render/Tests/RenderCoreTests.cpp
 // Host-free tests (no GPU, no window): meshes, frustum, culling, sort keys, draw stream, dirty rows, texture format sizes,
 // upload bands and buffer growth.
+
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -781,8 +782,8 @@ TEST_CASE("CullMatchesTheBruteForceTest")
 {
 	rg::StressScene scene;
 	rg::CreateStressScene(scene, { .m_InstanceCount = TEST_INSTANCE_COUNT }, 1.0f);
-	const rg::CullView view = rg::MakeCullView(scene.m_ViewProjection, scene.m_CameraPosition,
-		scene.m_FarDistance, rg::PassType::FORWARD);
+	const rg::CullView view =
+		rg::MakeCullView(scene.m_ViewProjection, scene.m_CameraPosition, scene.m_FarDistance, rg::PassType::FORWARD);
 
 	std::vector<u32> visible;
 	rg::CullInstances(scene.m_Instances, view, visible);
@@ -816,8 +817,8 @@ TEST_CASE("PassMaskFiltersInstances")
 {
 	rg::StressScene scene;
 	rg::CreateStressScene(scene, { .m_InstanceCount = 500 }, 1.0f);
-	const rg::CullView depth = rg::MakeCullView(scene.m_ViewProjection, scene.m_CameraPosition,
-		scene.m_FarDistance, rg::PassType::DEPTH);
+	const rg::CullView depth =
+		rg::MakeCullView(scene.m_ViewProjection, scene.m_CameraPosition, scene.m_FarDistance, rg::PassType::DEPTH);
 
 	std::vector<u32> visible;
 	rg::CullInstances(scene.m_Instances, depth, visible);
@@ -840,13 +841,16 @@ TEST_CASE("SortKeyFieldsRoundTrip")
 	CHECK
 	(
 		rg::MakeSortKey({ .m_Mesh = 1 }) > rg::MakeSortKey({
-										   .m_Mesh = 0,
-										   .m_Material = 65535,
-										   .m_NormalizedDepth = 1.0f,
-									   })
+											   .m_Mesh = 0,
+											   .m_Material = 65535,
+											   .m_NormalizedDepth = 1.0f,
+										   })
 	); // mesh outranks material and depth
-	CHECK(rg::MakeSortKey({ .m_NormalizedDepth = 0.2f }) <
-		rg::MakeSortKey({ .m_NormalizedDepth = 0.3f })); // nearer sorts first
+
+	CHECK
+	(
+		rg::MakeSortKey({ .m_NormalizedDepth = 0.2f }) < rg::MakeSortKey({ .m_NormalizedDepth = 0.3f })
+	); // nearer sorts first
 }
 
 TEST_CASE("ThermalPressureCoarsensTheCpuLevelOfDetail")
@@ -995,8 +999,8 @@ TEST_CASE("DrawStreamGroupsByMeshAndIsDeltaEncoded")
 {
 	rg::StressScene scene;
 	rg::CreateStressScene(scene, { .m_InstanceCount = TEST_INSTANCE_COUNT }, 1.0f);
-	const rg::CullView view = rg::MakeCullView(scene.m_ViewProjection, scene.m_CameraPosition,
-		scene.m_FarDistance, rg::PassType::FORWARD);
+	const rg::CullView view =
+		rg::MakeCullView(scene.m_ViewProjection, scene.m_CameraPosition, scene.m_FarDistance, rg::PassType::FORWARD);
 
 	rg::FrameScratch scratch;
 	rg::DrawList stream;
@@ -1047,8 +1051,9 @@ TEST_CASE("StressSceneCanSplitShapesAcrossMeshSlots")
 		const rg::MeshGeometry shapeGeometry = rg::MakeMesh(static_cast<rg::MeshShape>(shape));
 		CHECK(scene.m_Meshes.m_Pool.m_Items[mesh].m_IndexCount == shapeGeometry.m_Indices.size());
 	}
-	rg::CullView view = rg::MakeCullView(scene.m_ViewProjection, scene.m_CameraPosition, scene.m_FarDistance,
-		rg::PassType::FORWARD);
+
+	rg::CullView view =
+		rg::MakeCullView(scene.m_ViewProjection, scene.m_CameraPosition, scene.m_FarDistance, rg::PassType::FORWARD);
 
 	for (u32 plane = 0; plane < 6; ++plane)
 	{
@@ -1081,8 +1086,8 @@ TEST_CASE("EmptyViewMakesAnEmptyStream")
 {
 	rg::StressScene scene;
 	rg::CreateStressScene(scene, { .m_InstanceCount = 100 }, 1.0f);
-	rg::CullView view = rg::MakeCullView(scene.m_ViewProjection, scene.m_CameraPosition, scene.m_FarDistance,
-		rg::PassType::FORWARD);
+	rg::CullView view =
+		rg::MakeCullView(scene.m_ViewProjection, scene.m_CameraPosition, scene.m_FarDistance, rg::PassType::FORWARD);
 
 	for (u32 p = 0; p < 6; ++p)
 	{

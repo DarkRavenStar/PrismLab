@@ -13,6 +13,7 @@
 // With PRISMLAB_PLANNED_BARRIERS=1 and synchronisation validation (a CTest entry on native Vulkan) the renderer's two parts
 // also have to run without a validation message.
 //   prismlab_render_renderer_gpu_tests [--backend direct3d12|sdlgpu-vulkan|vulkan]     exit 0 = pass, 1 = fail, 77 = skipped
+
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -100,8 +101,11 @@ namespace
 	// ------------------------------------------------------------------------------------------------ particles
 	// The graph's transition of `buffer` before the compiled pass that holds the pass called `passName`; null when there is
 	// none, or the graph does not know the buffer.
-	const rg::FrameGraphTransition* FindBufferTransition(const rg::FrameGraph& graph, const char* passName,
-		rg::BufferHandle buffer)
+	const rg::FrameGraphTransition* FindBufferTransition(
+		const rg::FrameGraph& graph,
+		const char* passName,
+		rg::BufferHandle buffer
+	)
 	{
 		for (const rg::FrameGraphCompiledPass& compiledPass : graph.m_CompiledPasses)
 		{
@@ -290,14 +294,28 @@ namespace
 		const rg::CullView cullView = rg::MakeCullView(view.m_ViewProjection, eye, FAR_DISTANCE, rg::PassType::FORWARD);
 
 		rg::FrameStats stats;
-		return rg::RenderScene(renderer, scene.m_Meshes, scene.m_Materials, scene.m_Instances, cullView, view,
-			stats, &pixels) &&
+
+		return rg::RenderScene
+			   (
+				   renderer,
+				   scene.m_Meshes,
+				   scene.m_Materials,
+				   scene.m_Instances,
+				   cullView,
+				   view,
+				   stats,
+				   &pixels
+			   ) &&
 			pixels.size() == TARGET_BYTES;
 	}
 
 	// A renderer that drew the first scene draws the second as a renderer that never saw another one does.
-	void CheckTablesOfAnotherScene(rg::Device& device, const char* shaderDirectory,
-		jobs::JobSystem& jobSystem, rg::CullMode cullMode)
+	void CheckTablesOfAnotherScene(
+		rg::Device& device,
+		const char* shaderDirectory,
+		jobs::JobSystem& jobSystem,
+		rg::CullMode cullMode
+	)
 	{
 		std::printf("Tables of another scene, %s culling\n", cullMode == rg::CullMode::GPU ? "GPU" : "CPU");
 
@@ -449,8 +467,8 @@ namespace
 
 	bool RenderModel(rg::ModelViewer& viewer, const rg::ModelAsset& model, jobs::JobSystem& jobSystem, std::vector<u8>& pixels)
 	{
-		return rg::ViewerSetModel(viewer, model, &jobSystem) && rg::ViewerRender(viewer, {},
-			&pixels) && pixels.size() == TARGET_BYTES;
+		return rg::ViewerSetModel(viewer, model, &jobSystem) && rg::ViewerRender(viewer, {}, &pixels) &&
+			pixels.size() == TARGET_BYTES;
 	}
 
 	void CheckNormalScale(rg::Device& device, const char* shaderDirectory, jobs::JobSystem& jobSystem)
@@ -1178,10 +1196,10 @@ namespace
 					WrapViewerTarget(renderer, viewer, textures.m_Wrapped)
 													 : rg::ViewerRender(viewer, view, &textures.m_Pixels) &&
 					rg::UploadRGBAToSdlTexture(renderer,
-										   textures.m_Uploaded,
-										   textures.m_Pixels.data(),
-										   viewer.m_Width,
-										   viewer.m_Height);
+											   textures.m_Uploaded,
+											   textures.m_Pixels.data(),
+											   viewer.m_Width,
+											   viewer.m_Height);
 
 			SDL_Texture* const shown = isZeroReadback ? textures.m_Wrapped : textures.m_Uploaded;
 			const bool isDrawn = isHandedOver && SDL_RenderClear(renderer) &&
@@ -1328,8 +1346,8 @@ namespace
 			Check
 			(
 				rg::ViewerRender(viewer, {}, &readBack) &&
-					rg::gputest::ComparePictures(readBack, shown,
-						PICTURE_THRESHOLD).m_BadFraction <= SHOWN_PICTURE_BAD_FRACTION,
+					rg::gputest::ComparePictures(readBack, shown, PICTURE_THRESHOLD).m_BadFraction <=
+						SHOWN_PICTURE_BAD_FRACTION,
 				"and it is the picture the readback path gives"
 			);
 

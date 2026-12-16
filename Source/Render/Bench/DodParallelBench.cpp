@@ -39,7 +39,6 @@
 #include "Render/RenderTables.h"
 #include "Render/StressScene.h"
 
-
 namespace
 {
 	constexpr u32 DEFAULT_INSTANCE_COUNT = 100000;
@@ -150,12 +149,11 @@ namespace
 				{
 					const render::StressInstance& source = scene.m_SourceInstances[row];
 					const render::MeshHandle mesh = scene.m_Shapes[source.m_Shape];
-					const core::Sphere bounds =
-						core::TransformSphere
-						(
-							scene.m_Meshes.m_Pool.m_Items[mesh.m_Index].m_BoundingSphere,
-							source.m_WorldFromLocal
-						);
+					const core::Sphere bounds = core::TransformSphere
+					(
+						scene.m_Meshes.m_Pool.m_Items[mesh.m_Index].m_BoundingSphere,
+						source.m_WorldFromLocal
+					);
 
 					table.m_BoundsX[row] = bounds.m_Center.x;
 					table.m_BoundsY[row] = bounds.m_Center.y;
@@ -246,10 +244,11 @@ int main(int argc, char** argv)
 	desc.m_InstanceCount = instanceCount;
 	render::StressScene scene;
 	render::CreateStressScene(scene, desc, STRESS_ASPECT);
-	const render::StressCameraState camera = render::MakeStressCamera(desc.m_InstanceCount, desc.m_Spacing, STRESS_ASPECT, 0.0f);
+	const render::StressCameraState camera =
+		render::MakeStressCamera(desc.m_InstanceCount, desc.m_Spacing, STRESS_ASPECT, 0.0f);
 
-	const render::CullView view = render::MakeCullView(camera.m_ViewProjection, camera.m_Position,
-		camera.m_FarDistance, render::PassType::FORWARD);
+	const render::CullView view =
+		render::MakeCullView(camera.m_ViewProjection, camera.m_Position, camera.m_FarDistance, render::PassType::FORWARD);
 
 	const auto none = []()
 	{

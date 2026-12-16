@@ -11,7 +11,6 @@
 #include "Core/SlotTable.h"
 #include "Core/TrackingAllocator.h"
 
-
 namespace
 {
 	struct SlotHandle
@@ -216,13 +215,19 @@ TEST_CASE("SlotTableTakesEveryByteFromItsAllocator")
 {
 	core::AllocationTracker tracker{ .m_Parent = core::HeapAllocator(), .m_Name = "slot table test" };
 	core::SlotTable table = core::CreateSlotTable(8, core::TrackingAllocator(tracker));
-	CHECK(core::GetAllocationStats(tracker).m_LiveBytes ==
-		8 * sizeof(core::SlotRow) + core::GetSlotBitsetAllocationWords(8) * sizeof(u64));
+	CHECK
+	(
+		core::GetAllocationStats(tracker).m_LiveBytes ==
+		8 * sizeof(core::SlotRow) + core::GetSlotBitsetAllocationWords(8) * sizeof(u64)
+	);
 
 	REQUIRE(core::GrowSlotTable(table, 20));
 	// the old rows and bitset were returned
-	CHECK(core::GetAllocationStats(tracker).m_LiveBytes ==
-		20 * sizeof(core::SlotRow) + core::GetSlotBitsetAllocationWords(20) * sizeof(u64));
+	CHECK
+	(
+		core::GetAllocationStats(tracker).m_LiveBytes ==
+		20 * sizeof(core::SlotRow) + core::GetSlotBitsetAllocationWords(20) * sizeof(u64)
+	);
 
 	core::DestroySlotTable(table);
 	CHECK(core::GetAllocationStats(tracker).m_LiveBytes == 0);

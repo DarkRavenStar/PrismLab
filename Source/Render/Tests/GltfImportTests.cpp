@@ -24,7 +24,6 @@
 #include "Render/ImageDecode.h"
 #include "Render/ModelShowcase.h"
 
-
 namespace r = render;
 
 namespace

@@ -6,7 +6,6 @@
 #include "Core/HandlePool.h"
 #include "Core/TrackingAllocator.h"
 
-
 namespace
 {
 	struct Thing

@@ -291,7 +291,11 @@ namespace editor
 		ImGui::SetNextWindowPos(centre, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
 		ImGui::SetNextWindowSize
 		(
-			ImVec2(std::min(ui::Scaled(WINDOW_WIDTH), viewport->WorkSize.x), std::min(ui::Scaled(WINDOW_HEIGHT), viewport->WorkSize.y)),
+			ImVec2
+			(
+				std::min(ui::Scaled(WINDOW_WIDTH), viewport->WorkSize.x),
+				std::min(ui::Scaled(WINDOW_HEIGHT), viewport->WorkSize.y)
+			),
 			ImGuiCond_Appearing
 		);
 

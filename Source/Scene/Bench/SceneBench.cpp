@@ -27,7 +27,6 @@
 #include "Jobs/JobSystem.h"
 #include "Scene/Scene.h"
 
-
 namespace
 {
 	constexpr u32 DEFAULT_REPEAT = 7;

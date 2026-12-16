@@ -15,7 +15,6 @@
 
 #include "Render/ViewerDrawLists.h"
 
-
 namespace
 {
 	// Indices into the material list of MakeMaterials.

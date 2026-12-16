@@ -1046,8 +1046,18 @@ namespace
 			"same version: no compile started"
 		);
 
-		render::SyncMaterial(program, feed, *context.m_Device, *context.m_ShaderService, KEY, 2, "this is not hlsl", edited,
-			places);
+		render::SyncMaterial
+		(
+			program,
+			feed,
+			*context.m_Device,
+			*context.m_ShaderService,
+			KEY,
+			2,
+			"this is not hlsl",
+			edited,
+			places
+		);
 
 		material::WaitIdle(*context.m_ShaderService);
 		const render::MaterialProgramState failedState = render::SyncMaterial
@@ -1264,8 +1274,12 @@ namespace
 
 		const render::BakedIBL ibl = BuildViewerEnvironment();
 		const render::ModelAsset grid = render::MakeMaterialGridModel(3, 3);
-		Check(context, render::ViewerSetModel(viewer, grid) && render::ViewerSetEnvironment(viewer, ibl),
-			"model and environment uploaded");
+		Check
+		(
+			context,
+			render::ViewerSetModel(viewer, grid) && render::ViewerSetEnvironment(viewer, ibl),
+			"model and environment uploaded"
+		);
 
 		render::ViewerCamera view;
 		std::vector<u8> ownMaterialsImage;
@@ -1546,8 +1560,12 @@ namespace
 	// A frame without work: what was destroyed before it has given its places back when it returns.
 	void RunEmptyFrame(TestContext& context)
 	{
-		Check(context, render::BeginFrame(*context.m_Device) && render::EndFrame(*context.m_Device, {}, nullptr),
-			"empty frame");
+		Check
+		(
+			context,
+			render::BeginFrame(*context.m_Device) && render::EndFrame(*context.m_Device, {}, nullptr),
+			"empty frame"
+		);
 	}
 
 	// What the viewer cannot create or upload is reported, and nothing half made is kept. The failures come from full
@@ -1759,9 +1777,9 @@ namespace
 		render::FrameGraphGPUPool gpuPool;
 		const render::FrameGraphTextureDesc desc =
 		{ .m_DebugName = "T",
-											 .m_Width = SIZE,
-											 .m_Height = SIZE,
-											 .m_Format = render::TextureFormat::RGBA8 };
+													 .m_Width = SIZE,
+													 .m_Height = SIZE,
+													 .m_Format = render::TextureFormat::RGBA8 };
 
 		std::vector<render::TextureHandle> firstFrameTextures;
 
@@ -1923,8 +1941,8 @@ namespace
 				return;
 			}
 
-			const render::FrameGraphExecuteResult result = render::ExecuteFrameGraph(graph, pool, gpuPool, device,
-				render::RenderContext{});
+			const render::FrameGraphExecuteResult result =
+				render::ExecuteFrameGraph(graph, pool, gpuPool, device, render::RenderContext{});
 
 			std::vector<u8> pixels;
 			const bool submitted = render::EndFrame(device, result.m_ReadbackTexture, &pixels);
@@ -2017,8 +2035,12 @@ int main(int argc, char** argv)
 		&compileJobs
 	);
 
-	std::printf("material golden on %s, DXC %s\n", render::GetBackendName(device),
-		material::DxcPath(*context.m_ShaderService).c_str());
+	std::printf
+	(
+		"material golden on %s, DXC %s\n",
+		render::GetBackendName(device),
+		material::DxcPath(*context.m_ShaderService).c_str()
+	);
 
 	// A 4 x 4 image with distinct texels, bound to slot 0 of every program (the interpreter gets the same pixels).
 	context.m_TexturePixels.resize(4 * 4 * 4);

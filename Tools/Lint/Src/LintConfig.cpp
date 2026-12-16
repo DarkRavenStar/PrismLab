@@ -697,6 +697,7 @@ namespace prismlint
 		ReadAcronyms(document, config.m_Acronyms);
 		ReadFunctionLength(document, config.m_FunctionLength);
 		ReadHotContainers(document, config.m_HotContainers);
+
 		if (const TomlValue* table = ReadSwitch(document, RULE_HEADER_COMMENT, config.m_HeaderComment))
 		{
 			config.m_HeaderComment.m_Dirs = ReadStrings(*table, "dirs");

@@ -12,7 +12,6 @@
 #include "Core/Hash.h"
 #include "Core/StringID.h"
 
-
 TEST_CASE("StringIDInternsEqualTextOnce")
 {
 	core::StringTable table;

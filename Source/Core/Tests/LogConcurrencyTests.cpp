@@ -13,7 +13,6 @@
 
 #include "Core/Log.h"
 
-
 namespace
 {
 	constexpr u32 THREAD_COUNT = 8;

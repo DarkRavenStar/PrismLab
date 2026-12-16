@@ -72,7 +72,12 @@ namespace
 	}
 
 	graph::Error Link(
-		graph::Graph& g, graph::NodeHandle from, graph::NodeHandle to, u32 inputSlot = 0, graph::LinkHandle* out = nullptr)
+		graph::Graph& g,
+		graph::NodeHandle from,
+		graph::NodeHandle to,
+		u32 inputSlot = 0,
+		graph::LinkHandle* out = nullptr
+	)
 	{
 		return graph::AddLink(g, Out(g, from), In(g, to, inputSlot), out);
 	}
@@ -342,8 +347,11 @@ TEST_CASE("AddNodeAndQuery")
 	CHECK((record.m_Type == 7 && record.m_Parameter == 0.5f));
 	graph::SocketRecord socket;
 	REQUIRE(graph::GetSocket(g, In(g, node, 1), &socket) == graph::Error::NONE);
-	CHECK((socket.m_Node == node && socket.m_Type == VEC3 && socket.m_Direction == graph::Direction::INPUT
-		&& socket.m_Position == 1));
+	CHECK
+	(
+		(socket.m_Node == node && socket.m_Type == VEC3 && socket.m_Direction == graph::Direction::INPUT &&
+		 socket.m_Position == 1)
+	);
 
 	REQUIRE(graph::GetSocket(g, Out(g, node), &socket) == graph::Error::NONE);
 	CHECK((socket.m_Type == COLOR && socket.m_Direction == graph::Direction::OUTPUT && socket.m_Position == 0));

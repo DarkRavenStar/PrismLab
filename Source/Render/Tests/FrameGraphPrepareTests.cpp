@@ -19,7 +19,6 @@
 
 namespace rg = render;
 
-
 namespace
 {
 	constexpr u32 TEXTURE_SIZE = 64;

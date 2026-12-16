@@ -22,7 +22,6 @@
 
 namespace rg = render;
 
-
 // 1 where the build has to make the shader blobs (Tests/CMakeLists.txt).
 #ifndef PRISMLAB_HAS_SHADER_BLOBS
 #define PRISMLAB_HAS_SHADER_BLOBS 0
@@ -91,9 +90,9 @@ namespace
 		rg::FrameGraphGPUPool gpuPool;
 		const rg::FrameGraphTextureDesc desc =
 		{ .m_DebugName = "Target",
-											 .m_Width = TARGET_SIZE,
-											 .m_Height = TARGET_SIZE,
-											 .m_Format = rg::TextureFormat::RGBA8 };
+												 .m_Width = TARGET_SIZE,
+												 .m_Height = TARGET_SIZE,
+												 .m_Format = rg::TextureFormat::RGBA8 };
 
 		const rg::FrameGraphTexture first = rg::ImportTexture(graph, desc, false, rg::PackTextureHandle(firstTarget));
 

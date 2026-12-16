@@ -23,7 +23,6 @@
 #include "Core/TrackingAllocator.h"
 #include "Core/VirtualMemory.h"
 
-
 namespace
 {
 	bool IsAligned(const void* memory, u64 alignment)
@@ -565,8 +564,8 @@ TEST_CASE("ArrayGrowsInPlaceOnAnArenaAndFreesOnTheHeap")
 	for (core::AllocatorMode mode : { core::AllocatorMode::PASSED, core::AllocatorMode::GLOBAL })
 	{
 		CAPTURE(core::AllocatorModeName(mode));
-		const core::Allocator allocator = mode == core::AllocatorMode::PASSED
-			? core::ArenaAllocator(arena) : core::TrackingAllocator(heapTracker);
+		const core::Allocator allocator =
+			mode == core::AllocatorMode::PASSED ? core::ArenaAllocator(arena) : core::TrackingAllocator(heapTracker);
 
 		{
 			core::Array<u32> values(allocator);
@@ -683,9 +682,13 @@ TEST_CASE("StdAllocatorDrivesStdContainers")
 {
 	core::Arena arena = core::CreateArena(core::HeapAllocator(), 1 << 20);
 	{
-		core::StdUnorderedMap<u64, u32>
-			seen(16, std::hash<u64>{}, std::equal_to<u64>{},
-				core::StdAllocator<std::pair<const u64, u32>>(core::ArenaAllocator(arena)));
+		core::StdUnorderedMap<u64, u32> seen
+		(
+			16,
+			std::hash<u64>{},
+			std::equal_to<u64>{},
+			core::StdAllocator<std::pair<const u64, u32>>(core::ArenaAllocator(arena))
+		);
 
 		for (u32 i = 0; i < 100; ++i)
 		{
@@ -1126,10 +1129,11 @@ TEST_CASE("AllocateZeroedArrayUsesTheZeroedEntryWhenTheAllocatorHasOne")
 
 TEST_CASE("EveryHeapGivesZeroedMemoryAtEveryAlignment")
 {
-	const core::Allocator heaps[] = { core::HeapAllocator(),
-		core::CrtHeapAllocator(),
-		core::MimallocHeapAllocator(),
-		core::PageAllocator() };
+	const core::Allocator heaps[] =
+	{ core::HeapAllocator(),
+									  core::CrtHeapAllocator(),
+									  core::MimallocHeapAllocator(),
+									  core::PageAllocator() };
 
 	constexpr u64 SIZE = 4096;
 

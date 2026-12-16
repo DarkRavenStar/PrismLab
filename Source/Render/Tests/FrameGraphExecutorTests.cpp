@@ -13,7 +13,6 @@
 
 namespace rg = render;
 
-
 namespace
 {
 	constexpr u32 TEXTURE_SIZE = 16;
@@ -51,8 +50,13 @@ namespace
 		);
 	}
 
-	void AddReadbackPass(rg::FrameGraph& graph, const char* name, rg::FrameGraphTexture texture,
-		std::vector<u32>& order, u32 id)
+	void AddReadbackPass(
+		rg::FrameGraph& graph,
+		const char* name,
+		rg::FrameGraphTexture texture,
+		std::vector<u32>& order,
+		u32 id
+	)
 	{
 		rg::AddPass
 		(
@@ -77,11 +81,11 @@ TEST_CASE("EveryReadbackPassRunsItsCallbackAndIsReported")
 	rg::FrameGraphGPUPool gpuPool;
 	rg::Device device; // no backend: the walk below must not reach it
 	rg::ResetFrameGraph(graph);
-	const rg::FrameGraphTexture first = rg::ImportTexture(graph, MakeTextureDesc("First"), false,
-		rg::PackTextureHandle(FIRST_HANDLE));
+	const rg::FrameGraphTexture first =
+		rg::ImportTexture(graph, MakeTextureDesc("First"), false, rg::PackTextureHandle(FIRST_HANDLE));
 
-	const rg::FrameGraphTexture second = rg::ImportTexture(graph, MakeTextureDesc("Second"), false,
-		rg::PackTextureHandle(SECOND_HANDLE));
+	const rg::FrameGraphTexture second =
+		rg::ImportTexture(graph, MakeTextureDesc("Second"), false, rg::PackTextureHandle(SECOND_HANDLE));
 
 	constexpr u32 WRITE_FIRST = 1;
 	constexpr u32 READ_FIRST = 2;

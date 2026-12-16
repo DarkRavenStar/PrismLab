@@ -38,7 +38,6 @@
 
 namespace fs = std::filesystem;
 
-
 namespace
 {
 	constexpr f32 EPSILON = 1e-6f;
@@ -89,7 +88,8 @@ namespace
 		{
 			graph::NodeHandle n;
 			m_AllSucceeded &=
-				material::AddMaterialNode(m_Graph, TestCatalog(), material::FindNodeType(TestCatalog(), kind), &n) == graph::Error::NONE;
+				material::AddMaterialNode(m_Graph, TestCatalog(), material::FindNodeType(TestCatalog(), kind), &n) ==
+				graph::Error::NONE;
 
 			return n;
 		}
@@ -1137,8 +1137,11 @@ TEST_CASE("MalformedGraphs")
 		material::IR ir;
 		std::vector<material::Diagnostic> diagnostics;
 		CHECK(!material::Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics));
-		CHECK((HasCode(diagnostics, material::DiagnosticCode::UNKNOWN_TYPE) &&
-			HasCode(diagnostics, material::DiagnosticCode::SOCKET_MISMATCH)));
+		CHECK
+		(
+			(HasCode(diagnostics, material::DiagnosticCode::UNKNOWN_TYPE) &&
+			 HasCode(diagnostics, material::DiagnosticCode::SOCKET_MISMATCH))
+		);
 
 		CHECK(diagnostics[0].m_Message.size() > 10);
 	}
@@ -1182,7 +1185,7 @@ TEST_CASE("MalformedGraphs")
 		CHECK
 		(
 			(!material::Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics) &&
-				HasCode(diagnostics, material::DiagnosticCode::CYCLE))
+			 HasCode(diagnostics, material::DiagnosticCode::CYCLE))
 		);
 	}
 }
@@ -1535,7 +1538,11 @@ TEST_CASE("TextureOpSamplesItsSlot")
 		if (bake)
 		{
 			CHECK(MatchesGolden("texture_baked.opt.ir", material::DumpIR(ir)));
-			CHECK(MatchesGolden("texture_baked.hlsl", material::EmitHLSL(ir, { .m_HasSwatchEntry = false, .m_DeclareTextures = true })));
+			CHECK(MatchesGolden
+			(
+				"texture_baked.hlsl",
+				material::EmitHLSL(ir, { .m_HasSwatchEntry = false, .m_DeclareTextures = true })
+			));
 		}
 
 		// uv (0.25, 0.125) * scale 2 = (0.5, 0.25): halfway between red and green. The texture sits in slot 2 only.
@@ -1986,12 +1993,20 @@ TEST_CASE("ShaderStatusRevisionChangesOnlyWithTheResult")
 		.m_Target = material::ShaderTarget::SPIRV,
 	};
 
-	CHECK(material::QueryShaderStatus(*service, { .m_Material = 1 },
-		material::ShaderTarget::SPIRV).m_Revision == 0); // never submitted
+	CHECK
+	(
+		material::QueryShaderStatus
+		(
+			*service,
+			{ .m_Material = 1 },
+			material::ShaderTarget::SPIRV
+		)
+			.m_Revision == 0
+	); // never submitted
 
 	material::SubmitShader(*service, first);
-	const material::ShaderStatus failed = material::QueryShaderStatus(*service, { .m_Material = 1 },
-		material::ShaderTarget::SPIRV);
+	const material::ShaderStatus failed =
+		material::QueryShaderStatus(*service, { .m_Material = 1 }, material::ShaderTarget::SPIRV);
 
 	material::ShaderResult result;
 	REQUIRE(material::QueryShader(*service, { .m_Material = 1 }, material::ShaderTarget::SPIRV, &result));
@@ -2000,20 +2015,32 @@ TEST_CASE("ShaderStatusRevisionChangesOnlyWithTheResult")
 	CHECK((result.m_State == failed.m_State && result.m_Hash == failed.m_Hash));
 	CHECK(result.m_Revision == failed.m_Revision);
 	// Nothing happened between two polls, and another key's submit leaves this one alone.
-	CHECK(material::QueryShaderStatus(*service, { .m_Material = 1 },
-		material::ShaderTarget::SPIRV).m_Revision == failed.m_Revision);
+	CHECK
+	(
+		material::QueryShaderStatus(*service, { .m_Material = 1 }, material::ShaderTarget::SPIRV).m_Revision ==
+		failed.m_Revision
+	);
 
 	material::SubmitShader(*service, second);
-	CHECK(material::QueryShaderStatus(*service, { .m_Material = 1 },
-		material::ShaderTarget::SPIRV).m_Revision == failed.m_Revision);
+	CHECK
+	(
+		material::QueryShaderStatus(*service, { .m_Material = 1 }, material::ShaderTarget::SPIRV).m_Revision ==
+		failed.m_Revision
+	);
 
-	CHECK(material::QueryShaderStatus(*service, { .m_Material = 2 },
-		material::ShaderTarget::SPIRV).m_Revision != failed.m_Revision);
+	CHECK
+	(
+		material::QueryShaderStatus(*service, { .m_Material = 2 }, material::ShaderTarget::SPIRV).m_Revision !=
+		failed.m_Revision
+	);
 
 	// The same text again fails the same way and still counts as a new result.
 	material::SubmitShader(*service, first);
-	CHECK(material::QueryShaderStatus(*service, { .m_Material = 1 },
-		material::ShaderTarget::SPIRV).m_Revision != failed.m_Revision);
+	CHECK
+	(
+		material::QueryShaderStatus(*service, { .m_Material = 1 }, material::ShaderTarget::SPIRV).m_Revision !=
+		failed.m_Revision
+	);
 
 	material::ShaderServiceDestroy(service);
 }
@@ -2044,8 +2071,13 @@ TEST_CASE("ShaderStatusRevisionChangesOnACacheHit")
 
 	// The service names a cache file after the request's hash (16 hex digits) and the target.
 	char fileName[32] = {};
-	std::snprintf(fileName, sizeof fileName, "%016llx.spv",
-		static_cast<unsigned long long>(material::ShaderHash(*service, request)));
+	std::snprintf
+	(
+		fileName,
+		sizeof fileName,
+		"%016llx.spv",
+		static_cast<unsigned long long>(material::ShaderHash(*service, request))
+	);
 
 	const std::vector<u8> blob = { 1, 2, 3, 4 };
 	std::vector<u8> packed;
@@ -2058,14 +2090,15 @@ TEST_CASE("ShaderStatusRevisionChangesOnACacheHit")
 	}
 
 	material::SubmitShader(*service, request);
-	const material::ShaderStatus first = material::QueryShaderStatus(*service, { .m_Material = 1 }, material::ShaderTarget::SPIRV);
+	const material::ShaderStatus first =
+		material::QueryShaderStatus(*service, { .m_Material = 1 }, material::ShaderTarget::SPIRV);
 
 	CHECK(first.m_State == material::ShaderState::READY);
 	CHECK(first.m_Revision != 0);
 	// A hit on the same text again: state and hash stay, only the revision tells a poll that the result was written.
 	material::SubmitShader(*service, request);
-	const material::ShaderStatus second = material::QueryShaderStatus(*service, { .m_Material = 1 },
-		material::ShaderTarget::SPIRV);
+	const material::ShaderStatus second =
+		material::QueryShaderStatus(*service, { .m_Material = 1 }, material::ShaderTarget::SPIRV);
 
 	CHECK((second.m_State == first.m_State && second.m_Hash == first.m_Hash));
 	CHECK(second.m_Revision != first.m_Revision);
@@ -2164,7 +2197,8 @@ namespace
 	void CheckMaterialXRoundTrip(Fixture& original)
 	{
 		REQUIRE(original.m_AllSucceeded);
-		const material::MaterialDescription before = material::DescribeGraph(original.m_Graph, TestCatalog(), original.m_Defaults);
+		const material::MaterialDescription before =
+			material::DescribeGraph(original.m_Graph, TestCatalog(), original.m_Defaults);
 
 		std::string text;
 		material::Report report;
@@ -2196,10 +2230,15 @@ namespace
 			{
 				material::IR ir;
 				std::vector<material::Diagnostic> diagnostics;
-				REQUIRE
+				REQUIRE(material::Lower
 				(
-					material::Lower(graphs[i]->m_Graph, TestCatalog(), graphs[i]->m_Defaults, { .m_BakeDefaults = bake }, ir, diagnostics)
-				);
+					graphs[i]->m_Graph,
+					TestCatalog(),
+					graphs[i]->m_Defaults,
+					{ .m_BakeDefaults = bake },
+					ir,
+					diagnostics
+				));
 
 				material::Optimize(ir);
 				std::vector<material::Vec4> values;
@@ -2399,7 +2438,8 @@ TEST_CASE("CompileMaterialsMatchesTheSerialPipelineAndUsesTheJobSystem")
 
 	material::IR referenceIR;
 	std::vector<material::Diagnostic> referenceDiagnostics;
-	REQUIRE(material::Lower(fixtures[0]->m_Graph, TestCatalog(), fixtures[0]->m_Defaults, {}, referenceIR, referenceDiagnostics));
+	REQUIRE(material::Lower(fixtures[0]->m_Graph, TestCatalog(), fixtures[0]->m_Defaults, {}, referenceIR, referenceDiagnostics)
+	);
 
 	material::Optimize(referenceIR);
 	const std::string referenceHlsl = material::EmitHLSL(referenceIR);
@@ -2448,7 +2488,8 @@ TEST_CASE("CompileMaterialsUsesPerThreadScratchArenasAndRewindsThem")
 
 	material::IR referenceIR;
 	std::vector<material::Diagnostic> referenceDiagnostics;
-	REQUIRE(material::Lower(fixtures[0]->m_Graph, TestCatalog(), fixtures[0]->m_Defaults, {}, referenceIR, referenceDiagnostics));
+	REQUIRE(material::Lower(fixtures[0]->m_Graph, TestCatalog(), fixtures[0]->m_Defaults, {}, referenceIR, referenceDiagnostics)
+	);
 
 	material::Optimize(referenceIR);
 	const std::string referenceHlsl = material::EmitHLSL(referenceIR);

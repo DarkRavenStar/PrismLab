@@ -24,7 +24,6 @@
 #include "Render/IBL.h" // CUBE_FACE_COUNT
 #include "Render/TextureFormatInfo.h"
 
-
 namespace
 {
 	// CTest SKIP_RETURN_CODE (GPUTestSupport.h)
@@ -107,9 +106,17 @@ namespace
 		{
 			const u32 size = LARGE_TEXTURE_SIZE >> mip;
 			FillLevelPattern(pixels, size, size, mip);
-			isEveryLevelAccepted =
-				render::UploadToTextureLevel(
-					device, texture, pixels.data(), static_cast<u32>(pixels.size()), size, size, mip, 0) &&
+			isEveryLevelAccepted = render::UploadToTextureLevel
+								   (
+									   device,
+									   texture,
+									   pixels.data(),
+									   static_cast<u32>(pixels.size()),
+									   size,
+									   size,
+									   mip,
+									   0
+								   ) &&
 				isEveryLevelAccepted;
 
 			if (mip == 0)
@@ -223,8 +230,8 @@ namespace
 			Check(record != nullptr && record->m_Sampler != nullptr, "an RGBA16F colour target has a sampler");
 		}
 
-		const u32 bytes = static_cast<u32>(
-			render::TextureLevelBytes(render::TextureFormat::RGBA16F, SMALL_TEXTURE_SIZE, SMALL_TEXTURE_SIZE));
+		const u32 bytes =
+			static_cast<u32>(render::TextureLevelBytes(render::TextureFormat::RGBA16F, SMALL_TEXTURE_SIZE, SMALL_TEXTURE_SIZE));
 
 		std::vector<u8> pixels(bytes);
 
@@ -293,9 +300,17 @@ namespace
 				blocks[i] = static_cast<u8>(i * 13 + mip);
 			}
 
-			isEveryLevelAccepted =
-				render::UploadToTextureLevel(
-					device, texture, blocks.data(), static_cast<u32>(blocks.size()), width, height, mip, 0) &&
+			isEveryLevelAccepted = render::UploadToTextureLevel
+								   (
+									   device,
+									   texture,
+									   blocks.data(),
+									   static_cast<u32>(blocks.size()),
+									   width,
+									   height,
+									   mip,
+									   0
+								   ) &&
 				isEveryLevelAccepted;
 
 			if (mip == 0)
@@ -483,9 +498,11 @@ namespace
 
 		Check(render::BeginUploadToBuffer(device, buffer, 0xfffffff0u, 0x20) == nullptr, "offset + size does not wrap around");
 
-		Check(
+		Check
+		(
 			render::UploadToBuffer(device, buffer, 0, bytes.data(), BUFFER_BYTES),
-			"an upload of the whole buffer is accepted");
+			"an upload of the whole buffer is accepted"
+		);
 
 		std::vector<u8> tooBig(1, 0x77);
 		render::QueueBufferReadback(device, buffer, BUFFER_BYTES * 16, &tooBig);

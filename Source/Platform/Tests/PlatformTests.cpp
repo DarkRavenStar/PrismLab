@@ -25,7 +25,6 @@
 
 TEST_CASE("ContentUriHandlersCanBeReplacedAndClearedRepeatedly")
 {
-
 	std::vector<u8> stored;
 	const platform::ContentUriHandler handler{
 		.m_Read =
@@ -34,7 +33,7 @@ TEST_CASE("ContentUriHandlersCanBeReplacedAndClearedRepeatedly")
 			const auto& bytes = *static_cast<std::vector<u8>*>(user);
 
 			return append(destination, bytes.data(), bytes.size()) ? platform::PlatformStatus::OK
-				: platform::PlatformStatus::OUT_OF_MEMORY;
+																   : platform::PlatformStatus::OUT_OF_MEMORY;
 		},
 		.m_Write =
 			[](const char*, std::span<const u8> bytes, void* user)
@@ -126,7 +125,6 @@ namespace
 
 TEST_CASE("asset paths: accepted and rejected forms")
 {
-
 	CHECK(platform::IsValidAssetPath("shaders/pbr.hlsl"));
 	CHECK(platform::IsValidAssetPath("NotoSans-Regular.ttf"));
 	CHECK(platform::IsValidAssetPath("a/b/c.d.e"));
@@ -256,13 +254,14 @@ TEST_CASE("core score parser reads sysfs text")
 
 TEST_CASE("thread role policy: every role has a row and the order of importance holds")
 {
-
-
 	CHECK(platform::GetThreadRolePolicy(platform::ThreadRole::MAIN).m_Priority == platform::ThreadPriority::USER_INTERACTIVE);
 
 	CHECK(platform::GetThreadRolePolicy(platform::ThreadRole::RENDER).m_Priority == platform::ThreadPriority::USER_INTERACTIVE);
 
-	CHECK(platform::GetThreadRolePolicy(platform::ThreadRole::JOB_WORKER).m_Priority == platform::ThreadPriority::USER_INITIATED);
+	CHECK
+	(
+		platform::GetThreadRolePolicy(platform::ThreadRole::JOB_WORKER).m_Priority == platform::ThreadPriority::USER_INITIATED
+	);
 
 	CHECK(platform::GetThreadRolePolicy(platform::ThreadRole::BACKGROUND).m_Priority == platform::ThreadPriority::BACKGROUND);
 
@@ -271,7 +270,10 @@ TEST_CASE("thread role policy: every role has a row and the order of importance 
 	CHECK(platform::GetThreadRolePolicy(platform::ThreadRole::BACKGROUND).m_AllowPowerThrottling);
 	CHECK_FALSE(platform::GetThreadRolePolicy(platform::ThreadRole::RENDER).m_AllowPowerThrottling);
 	// A value outside the enum gives the default row instead of reading past the table.
-	CHECK(platform::GetThreadRolePolicy(platform::ThreadRole::THREAD_ROLE_COUNT).m_Priority == platform::ThreadPriority::DEFAULT);
+	CHECK
+	(
+		platform::GetThreadRolePolicy(platform::ThreadRole::THREAD_ROLE_COUNT).m_Priority == platform::ThreadPriority::DEFAULT
+	);
 }
 
 TEST_CASE("frame target from refresh rate")
@@ -284,7 +286,6 @@ TEST_CASE("frame target from refresh rate")
 
 TEST_CASE("thermal level mapping")
 {
-
 	CHECK(platform::GetThermalLevelFromAndroidStatus(0) == platform::ThermalLevel::NONE);
 	CHECK(platform::GetThermalLevelFromAndroidStatus(3) == platform::ThermalLevel::SEVERE);
 	CHECK(platform::GetThermalLevelFromAndroidStatus(6) == platform::ThermalLevel::SHUTDOWN);

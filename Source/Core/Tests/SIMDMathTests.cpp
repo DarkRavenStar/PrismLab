@@ -14,7 +14,6 @@
 
 #include "Core/Math.h"
 
-
 namespace
 {
 	constexpr f32 MAX_ULP_OF_MAGNITUDE = 4.0f;
@@ -138,8 +137,11 @@ namespace
 
 TEST_CASE("SimdBackendIsNamed")
 {
-	MESSAGE("SIMD backend: " << core::simd::LevelName(core::simd::ACTIVE_LEVEL)
-		<< ", bitwise exact: " << core::simd::IS_BITWISE_EXACT);
+	MESSAGE
+	(
+		"SIMD backend: " << core::simd::LevelName(core::simd::ACTIVE_LEVEL)
+						 << ", bitwise exact: " << core::simd::IS_BITWISE_EXACT
+	);
 
 	CHECK(std::string(core::simd::LevelName(core::simd::ACTIVE_LEVEL)).size() > 0);
 }
@@ -161,9 +163,16 @@ TEST_CASE("SimdVectorOperationsMatchScalarMath")
 	CHECK((out[0] == 2.0f && out[1] == 3.0f && out[2] == 0.0f && out[3] == 1.5f));
 	// GreaterEqual: lanes 0, 2 and 3 true (1.5 >= -0.5, 0.25 >= 0.25, 8 >= -8); lane 1 false (-2 < 4).
 	CHECK(core::simd::MoveMask(core::simd::GreaterEqual(core::simd::Load(a), core::simd::Load(b))) == 13u);
-	core::simd::Store(out, core::simd::Select(
-		core::simd::GreaterEqual(core::simd::Load(a), core::simd::Load(b)),
-		core::simd::Splat(1.0f), core::simd::Splat(2.0f)));
+	core::simd::Store
+	(
+		out,
+		core::simd::Select
+		(
+			core::simd::GreaterEqual(core::simd::Load(a), core::simd::Load(b)),
+			core::simd::Splat(1.0f),
+			core::simd::Splat(2.0f)
+		)
+	);
 
 	CHECK((out[0] == 1.0f && out[1] == 2.0f && out[2] == 1.0f && out[3] == 1.0f));
 	// Greater: lanes 0 and 3 (1.5 > -0.5, 8 > -8); Less: lane 1 only (-2 < 4). Equal lanes (lane 2) and NaN are false for both.
@@ -220,9 +229,9 @@ TEST_CASE("SimdMat4TimesVec4MatchesScalar")
 		const core::Mat4 m = RandomMat4(random);
 		const core::Vec4 v =
 		{ .x = random.Range(-9, 9),
-						 .y = random.Range(-9, 9),
-						 .z = random.Range(-9, 9),
-						 .w = random.Range(-9, 9) };
+							   .y = random.Range(-9, 9),
+							   .z = random.Range(-9, 9),
+							   .w = random.Range(-9, 9) };
 
 		const core::Vec4 fast = core::Multiply(m, v);
 		const core::Vec4 reference = core::scalar::Multiply(m, v);

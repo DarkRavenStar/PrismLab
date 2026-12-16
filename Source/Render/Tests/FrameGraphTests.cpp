@@ -15,7 +15,6 @@
 
 namespace rg = render;
 
-
 namespace
 {
 #if !defined(PRISMLAB_THREAD_SANITIZER_BUILD)
@@ -105,8 +104,8 @@ namespace
 			[&](rg::FrameGraphPassBuilder& builder)
 			{
 				rg::WriteColorAttachment(builder, target, { .m_HasClear = true });
-				const rg::FrameGraphTexture depth = rg::CreateTransientTexture(builder,
-					MakeTextureDesc("Depth", rg::TextureFormat::D32F));
+				const rg::FrameGraphTexture depth =
+					rg::CreateTransientTexture(builder, MakeTextureDesc("Depth", rg::TextureFormat::D32F));
 
 				rg::WriteDepthAttachment
 				(
@@ -229,7 +228,8 @@ TEST_CASE("PreviewIsOneRenderPassAndStoresOnlyTheColour")
 	);
 
 	CHECK((group.m_DepthAttachment.m_LoadOp == rg::LoadOp::CLEAR &&
-		group.m_DepthAttachment.m_StoreOp == rg::StoreOp::DONT_CARE));
+		group.m_DepthAttachment.m_StoreOp == rg::StoreOp::DONT_CARE)
+	);
 
 	CHECK((group.m_Width == TEXTURE_WIDTH && group.m_Height == TEXTURE_HEIGHT));
 	CHECK((stats.m_TransientTextureCount == 1 && stats.m_UsedPoolSlotCount == 1));
@@ -357,14 +357,14 @@ TEST_CASE("AProducerOfAnOutputsInputSurvives")
 	CHECK(graph.m_Stats.m_AttachmentBytes == RGBA16F_BYTES + RGBA8_BYTES);
 	CHECK
 	(
-		rg::GetRows(graph.m_CompiledColorAttachments,
-			graph.m_CompiledPasses[0].m_ColorAttachments)[0].m_StoreOp == rg::StoreOp::STORE
+		rg::GetRows(graph.m_CompiledColorAttachments, graph.m_CompiledPasses[0].m_ColorAttachments)[0].m_StoreOp ==
+		rg::StoreOp::STORE
 	);
 
 	CHECK
 	(
 		rg::GetRows(graph.m_CompiledColorAttachments, graph.m_CompiledPasses[1].m_ColorAttachments)[0].m_LoadOp ==
-			rg::LoadOp::DONT_CARE
+		rg::LoadOp::DONT_CARE
 	);
 }
 
@@ -457,8 +457,11 @@ TEST_CASE("LoadingATextureNobodyWroteIsAnError")
 	);
 
 	CHECK(rg::CompileFrameGraph(graph, pool));
-	CHECK(rg::GetRows(graph.m_CompiledColorAttachments,
-		graph.m_CompiledPasses[0].m_ColorAttachments)[0].m_LoadOp == rg::LoadOp::LOAD);
+	CHECK
+	(
+		rg::GetRows(graph.m_CompiledColorAttachments, graph.m_CompiledPasses[0].m_ColorAttachments)[0].m_LoadOp ==
+		rg::LoadOp::LOAD
+	);
 
 	CHECK(graph.m_Stats.m_AttachmentBytes == 2 * RGBA8_BYTES); // loaded and stored
 }
@@ -799,8 +802,8 @@ TEST_CASE("ADeclarationAfterTheNextPassBeganFailsCompile")
 	rg::ReadBuffer(first, rows);
 	CHECK(graph.m_PassReadBuffers.empty()); // the late row is dropped, not given to another pass
 	CHECK_FALSE(rg::CompileFrameGraph(graph, pool));
-	const rg::FrameGraphDiagnostic* diagnostic = FindDiagnostic(graph,
-		rg::FrameGraphDiagnostic::Code::DECLARATION_OUTSIDE_SETUP);
+	const rg::FrameGraphDiagnostic* diagnostic =
+		FindDiagnostic(graph, rg::FrameGraphDiagnostic::Code::DECLARATION_OUTSIDE_SETUP);
 
 	REQUIRE(diagnostic != nullptr);
 	CHECK(std::strcmp(diagnostic->m_PassName, "First") == 0);
@@ -1089,8 +1092,12 @@ TEST_CASE("TheDebugViewListsPassesResourcesAndLifetimes")
 		"Unused",
 		[&](rg::FrameGraphPassBuilder& builder)
 		{
-			rg::WriteColorAttachment(builder, rg::CreateTransientTexture(builder,
-				MakeTextureDesc("Nothing")), { .m_HasClear = true });
+			rg::WriteColorAttachment
+			(
+				builder,
+				rg::CreateTransientTexture(builder, MakeTextureDesc("Nothing")),
+				{ .m_HasClear = true }
+			);
 		},
 		[](const rg::FrameGraphPassContext&)
 		{
@@ -1160,20 +1167,20 @@ namespace
 	// Hand-written states, spelled out (not read from the usage table) so the tests check the table as well as the walk.
 	constexpr rg::ResourceState ENTRY_DISCARDED =
 	{ .m_Stages = Stage::ALL_COMMANDS,
-												.m_Access = Access::MEMORY_WRITE,
-												.m_Layout = Layout::UNDEFINED };
+													.m_Access = Access::MEMORY_WRITE,
+													.m_Layout = Layout::UNDEFINED };
 	constexpr rg::ResourceState IMPORTED_ENTRY =
 	{ .m_Stages = Stage::ALL_COMMANDS,
-											   .m_Access = Access::MEMORY_WRITE,
-											   .m_Layout = Layout::EXTERNAL };
+												   .m_Access = Access::MEMORY_WRITE,
+												   .m_Layout = Layout::EXTERNAL };
 	constexpr rg::ResourceState EXIT =
 	{ .m_Stages = Stage::ALL_COMMANDS,
-									 .m_Access = Access::MEMORY_READ | Access::MEMORY_WRITE,
-									 .m_Layout = Layout::EXTERNAL };
+										 .m_Access = Access::MEMORY_READ | Access::MEMORY_WRITE,
+										 .m_Layout = Layout::EXTERNAL };
 	constexpr rg::ResourceState BUFFER_EXIT =
 	{ .m_Stages = Stage::ALL_COMMANDS,
-											.m_Access = Access::MEMORY_READ | Access::MEMORY_WRITE,
-											.m_Layout = Layout::UNDEFINED };
+												.m_Access = Access::MEMORY_READ | Access::MEMORY_WRITE,
+												.m_Layout = Layout::UNDEFINED };
 	constexpr rg::ResourceState DEPTH_TEST =
 	{
 		.m_Stages = Stage::EARLY_FRAGMENT_TESTS | Stage::LATE_FRAGMENT_TESTS,
@@ -1183,35 +1190,35 @@ namespace
 	};
 	constexpr rg::ResourceState COLOR_WRITE =
 	{ .m_Stages = Stage::COLOR_ATTACHMENT_OUTPUT,
-											.m_Access = Access::COLOR_ATTACHMENT_WRITE,
-											.m_Layout = Layout::COLOR_ATTACHMENT };
+												.m_Access = Access::COLOR_ATTACHMENT_WRITE,
+												.m_Layout = Layout::COLOR_ATTACHMENT };
 	constexpr rg::ResourceState SAMPLED_BY_COMPUTE =
 	{ .m_Stages = Stage::COMPUTE_SHADER,
-												   .m_Access = Access::SHADER_SAMPLED_READ,
-												   .m_Layout = Layout::SHADER_READ };
+													   .m_Access = Access::SHADER_SAMPLED_READ,
+													   .m_Layout = Layout::SHADER_READ };
 	constexpr rg::ResourceState SAMPLED_BY_DRAW =
 	{ .m_Stages =
 		Stage::VERTEX_SHADER | Stage::FRAGMENT_SHADER,
-												.m_Access = Access::SHADER_SAMPLED_READ,
-												.m_Layout = Layout::SHADER_READ };
+													.m_Access = Access::SHADER_SAMPLED_READ,
+													.m_Layout = Layout::SHADER_READ };
 	constexpr rg::ResourceState STORAGE_WRITTEN =
 	{ .m_Stages = Stage::COMPUTE_SHADER,
-												.m_Access = Access::SHADER_STORAGE_WRITE,
-												.m_Layout = Layout::STORAGE };
+													.m_Access = Access::SHADER_STORAGE_WRITE,
+													.m_Layout = Layout::STORAGE };
 	constexpr Stage DRAW_READ_STAGES =
 		Stage::DRAW_INDIRECT | Stage::VERTEX_INPUT | Stage::VERTEX_SHADER | Stage::FRAGMENT_SHADER;
 	constexpr Access DRAW_READ_ACCESS = Access::INDIRECT_COMMAND_READ | Access::INDEX_READ | Access::VERTEX_ATTRIBUTE_READ |
 		Access::UNIFORM_READ | Access::SHADER_STORAGE_READ;
 	constexpr rg::ResourceState BUFFER_READ_BY_DRAW =
 	{ .m_Stages = DRAW_READ_STAGES,
-													.m_Access = DRAW_READ_ACCESS,
-													.m_Layout = Layout::UNDEFINED };
+														.m_Access = DRAW_READ_ACCESS,
+														.m_Layout = Layout::UNDEFINED };
 	constexpr rg::ResourceState BUFFER_WRITTEN_BY_COMPUTE =
 	{ .m_Stages = Stage::COMPUTE_SHADER,
-														  .m_Access =
-															  Access::SHADER_STORAGE_READ |
+															  .m_Access =
+																  Access::SHADER_STORAGE_READ |
 		Access::SHADER_STORAGE_WRITE,
-														  .m_Layout = Layout::UNDEFINED };
+															  .m_Layout = Layout::UNDEFINED };
 
 	struct ExpectedTransition
 	{
@@ -1689,9 +1696,9 @@ TEST_CASE("MergedPassesShareOneSetOfTransitions")
 	REQUIRE(graph.m_CompiledPasses.size() == 1);
 	const rg::ResourceState colorReadWrite =
 	{ .m_Stages = Stage::COLOR_ATTACHMENT_OUTPUT,
-										   .m_Access = Access::COLOR_ATTACHMENT_READ |
+											   .m_Access = Access::COLOR_ATTACHMENT_READ |
 		Access::COLOR_ATTACHMENT_WRITE,
-										   .m_Layout = Layout::COLOR_ATTACHMENT };
+											   .m_Layout = Layout::COLOR_ATTACHMENT };
 
 	const ExpectedTransition expected[] =
 	{

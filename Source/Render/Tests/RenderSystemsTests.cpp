@@ -2,6 +2,7 @@
 // Proves the render systems are real users of the shared job system: results byte-equal to the serial reference at every
 // worker count and steal seed, and the job system's ParallelFor item counter moves by exactly the rows the system owns.
 // A system that looped on its own instead of calling ParallelFor would leave the counter at zero and fail here.
+
 #include <cmath>
 #include <vector>
 
@@ -74,8 +75,13 @@ namespace
 		SystemFixture()
 		{
 			rg::CreateStressScene(m_Scene, { .m_InstanceCount = SYSTEM_TEST_INSTANCE_COUNT }, 1.0f);
-			m_View = rg::MakeCullView(m_Scene.m_ViewProjection, m_Scene.m_CameraPosition,
-				m_Scene.m_FarDistance, rg::PassType::FORWARD);
+			m_View = rg::MakeCullView
+			(
+				m_Scene.m_ViewProjection,
+				m_Scene.m_CameraPosition,
+				m_Scene.m_FarDistance,
+				rg::PassType::FORWARD
+			);
 		}
 		~SystemFixture()
 		{

@@ -27,7 +27,6 @@
 #include "Material/ShaderService.h"
 #include "Reflect/Registry.h"
 
-
 namespace mat = material;
 
 namespace
@@ -52,8 +51,13 @@ namespace
 	};
 
 	// Compiles `count` distinct texts at the same time (as many as the service's blocking threads allow).
-	BatchTiming CompileBatch(mat::ShaderService& service, const std::string& hlsl, mat::ShaderTarget target,
-		u32 count, u32 seed)
+	BatchTiming CompileBatch(
+		mat::ShaderService& service,
+		const std::string& hlsl,
+		mat::ShaderTarget target,
+		u32 count,
+		u32 seed
+	)
 	{
 		const double start = mat::bench::NowSeconds();
 

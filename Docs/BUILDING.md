@@ -126,6 +126,14 @@ The project's C++ formatter lives directly in `Tools/CodeFormat` (no separate su
 `deps.py init` can copy the objects from local reference clones instead of the network.
 Name them in the untracked file `deps.local.tsv` (lines `name<TAB>folder`) or in the environment variable `PRISMLAB_REF_<NAME>`, for example `PRISMLAB_REF_SDL`.
 
+To build and start the editor in one step, press F5 in VS Code, run the Zed task `Run Editor`, or run:
+
+```powershell
+python -I Tools/run_editor.py --release --run
+```
+
+It fetches missing submodules and configures the preset first (Windows: `msvc`; Linux: `linux-gcc`).
+
 ## Presets
 
 | Preset | Compiler | Generator | Host | Runs here |

@@ -64,8 +64,10 @@ TEST_CASE("SpotConeIsOneInsideTheInnerAndZeroOutsideTheOuterCone")
 	const f32 middle = render::SpotConeAttenuation(std::cos(0.45f), inner, outer);
 	CHECK((middle > 0.0f && middle < 1.0f));
 	// Monotonic across the ramp.
-	CHECK(render::SpotConeAttenuation(std::cos(0.4f), inner, outer) >
-		render::SpotConeAttenuation(std::cos(0.5f), inner, outer));
+	CHECK
+	(
+		render::SpotConeAttenuation(std::cos(0.4f), inner, outer) > render::SpotConeAttenuation(std::cos(0.5f), inner, outer)
+	);
 
 	// An inner angle equal to the outer one is a hard edge, not a division by zero.
 	CHECK(std::isfinite(render::SpotConeAttenuation(std::cos(0.5f), 0.5f, 0.5f)));

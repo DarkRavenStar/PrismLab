@@ -36,7 +36,6 @@
 #include "UI/Theme.h"
 #include "Undo/UndoHistory.h"
 
-
 namespace ed = editor;
 
 namespace

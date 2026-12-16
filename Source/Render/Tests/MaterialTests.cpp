@@ -149,8 +149,12 @@ namespace
 		return text;
 	}
 
-	bool ImportText(const std::string& text, render::ModelAsset& model, render::GltfReport& report,
-		const render::GltfImportOptions& options = {})
+	bool ImportText(
+		const std::string& text,
+		render::ModelAsset& model,
+		render::GltfReport& report,
+		const render::GltfImportOptions& options = {}
+	)
 	{
 		return render::ImportGltfMemory(reinterpret_cast<const u8*>(text.data()), text.size(), "", model, report, options);
 	}
@@ -321,8 +325,7 @@ TEST_CASE("PackedConstantsCarryTheMaterial")
 	(
 		featuresOf(glass) ==
 		(render::PBR_FEATURE_SPECULAR | render::PBR_FEATURE_CLEARCOAT | render::PBR_FEATURE_CLEARCOAT_NORMAL |
-			render::PBR_FEATURE_TRANSMISSION |
-		 render::PBR_FEATURE_TRANSMISSION_MAP | render::PBR_FEATURE_THICKNESS_MAP)
+		 render::PBR_FEATURE_TRANSMISSION | render::PBR_FEATURE_TRANSMISSION_MAP | render::PBR_FEATURE_THICKNESS_MAP)
 	);
 
 	// Transmission and volume travel as factors: transmission, thickness, attenuation distance, IOR, then the attenuation
@@ -346,24 +349,33 @@ TEST_CASE("PackedConstantsCarryTheMaterial")
 	single.m_ClearcoatNormalTexture.m_Image = 0;
 	CHECK(featuresOf(render::PackPBRMaterial(single)) == 0);
 	single.m_ClearcoatFactor = 0.5f;
-	CHECK(featuresOf(render::PackPBRMaterial(single)) == (render::PBR_FEATURE_CLEARCOAT |
-		render::PBR_FEATURE_CLEARCOAT_NORMAL));
+	CHECK
+	(
+		featuresOf(render::PackPBRMaterial(single)) == (render::PBR_FEATURE_CLEARCOAT |
+			render::PBR_FEATURE_CLEARCOAT_NORMAL)
+	);
 
 	single.m_ClearcoatNormalTexture.m_Image = render::NO_INDEX;
 	CHECK(featuresOf(render::PackPBRMaterial(single)) == render::PBR_FEATURE_CLEARCOAT);
 	// The register of each texture slot: core slots keep t0..t4, the environment owns t5..t7, extensions follow.
-	CHECK((render::PBRRegisterOfSlot(render::PBR_SLOT_EMISSIVE) == 4 &&
-		render::PBRRegisterOfSlot(render::PBR_SLOT_SPECULAR) == 8));
-	CHECK((render::PBRRegisterOfSlot(render::PBR_SLOT_CLEARCOAT_NORMAL) == 12 &&
-		render::PBRRegisterOfSlot(render::PBR_SLOT_TRANSMISSION) == 13));
+	CHECK
+	(
+		(render::PBRRegisterOfSlot(render::PBR_SLOT_EMISSIVE) == 4 &&
+			render::PBRRegisterOfSlot(render::PBR_SLOT_SPECULAR) == 8)
+	);
+
+	CHECK
+	(
+		(render::PBRRegisterOfSlot(render::PBR_SLOT_CLEARCOAT_NORMAL) == 12 &&
+		 render::PBRRegisterOfSlot(render::PBR_SLOT_TRANSMISSION) == 13)
+	);
 
 	// The sheen slot takes t14, so the transmission shader reads it too and the scene atlas after it, at t15 (the last of SDL
 	// GPU's 16).
 	CHECK
 	(
 		(render::PBRRegisterOfSlot(render::PBR_SLOT_SHEEN) == 14 && render::PBR_MODEL_SAMPLER_COUNT == 15 &&
-			render::PBR_SCENE_COLOR_REGISTER == 15 &&
-		 render::PBR_TRANSMISSION_SAMPLER_COUNT == 16)
+		 render::PBR_SCENE_COLOR_REGISTER == 15 && render::PBR_TRANSMISSION_SAMPLER_COUNT == 16)
 	);
 }
 
@@ -616,7 +628,8 @@ TEST_CASE("PackedVertexKeepsDirectionsAndBitangentSigns")
 			largestError = std::max(largestError, AngleInDegrees(direction, render::DecodeOctahedral(packed.m_Tangent)));
 
 			wrongSigns += ((packed.m_Tangent[1] & 1) != 0) == (bitangentSign < 0.0f) ? 0u : 1u;
-			lostTangents += packed.m_Tangent[0] == render::PACKED_NO_TANGENT && packed.m_Tangent[1] == render::PACKED_NO_TANGENT
+			lostTangents +=
+				packed.m_Tangent[0] == render::PACKED_NO_TANGENT && packed.m_Tangent[1] == render::PACKED_NO_TANGENT
 				? 1u
 				: 0u;
 		}
@@ -705,7 +718,8 @@ TEST_CASE("PackedModelVerticesHoldEveryPrimitiveAndMarkWhatItLacks")
 			}
 
 			const bool hasTangent = p == 2 && v > 0;
-			const bool isMarkedAsNone = vertex.m_Tangent[0] == render::PACKED_NO_TANGENT &&
+			const bool isMarkedAsNone =
+				vertex.m_Tangent[0] == render::PACKED_NO_TANGENT &&
 				vertex.m_Tangent[1] == render::PACKED_NO_TANGENT;
 			CHECK(isMarkedAsNone != hasTangent);
 
@@ -955,8 +969,10 @@ TEST_CASE("ImportReadsSheen")
 	const render::ModelMaterial& fabric = model.m_Materials[0];
 	CHECK((Near(fabric.m_SheenColor[0], 1.0f) && fabric.m_SheenColor[1] == 0.0f && Near(fabric.m_SheenRoughness, 0.5f)));
 
-	CHECK((fabric.m_SheenTexture.m_Image == render::NO_INDEX && !fabric.m_IsSheenColorInTexture &&
-		!fabric.m_IsSheenRoughnessInTexture)
+	CHECK
+	(
+		(fabric.m_SheenTexture.m_Image == render::NO_INDEX && !fabric.m_IsSheenColorInTexture &&
+		 !fabric.m_IsSheenRoughnessInTexture)
 	);
 
 	const render::ModelMaterial& velvet = model.m_Materials[1];
@@ -990,14 +1006,14 @@ TEST_CASE("PackedConstantsCarryTheSheen")
 	CHECK(FeaturesOf(model.m_Materials[0]) == render::PBR_FEATURE_SHEEN);
 	CHECK
 	(
-		FeaturesOf(model.m_Materials[1]) == (render::PBR_FEATURE_SHEEN | render::PBR_FEATURE_SHEEN_COLOR_MAP |
-			render::PBR_FEATURE_SHEEN_ROUGHNESS_MAP)
+		FeaturesOf(model.m_Materials[1]) ==
+		(render::PBR_FEATURE_SHEEN | render::PBR_FEATURE_SHEEN_COLOR_MAP | render::PBR_FEATURE_SHEEN_ROUGHNESS_MAP)
 	);
 
 	CHECK
 	(
-		FeaturesOf(model.m_Materials[2]) == (render::PBR_FEATURE_SHEEN | render::PBR_FEATURE_SHEEN_COLOR_MAP |
-			render::PBR_FEATURE_SHEEN_ROUGHNESS_MAP)
+		FeaturesOf(model.m_Materials[2]) ==
+		(render::PBR_FEATURE_SHEEN | render::PBR_FEATURE_SHEEN_COLOR_MAP | render::PBR_FEATURE_SHEEN_ROUGHNESS_MAP)
 	);
 
 	CHECK(FeaturesOf(model.m_Materials[3]) == (render::PBR_FEATURE_SHEEN | render::PBR_FEATURE_SHEEN_ROUGHNESS_MAP));
@@ -1096,8 +1112,11 @@ TEST_CASE("ImportPacksSeparateSheenColorAndRoughnessTextures")
 		CHECK(packed.m_Rgba[texel * 4 + 3] == ONE_TEXEL_ALPHA);
 	}
 
-	CHECK(FeaturesOf(cloth) == (render::PBR_FEATURE_SHEEN | render::PBR_FEATURE_SHEEN_COLOR_MAP |
-		render::PBR_FEATURE_SHEEN_ROUGHNESS_MAP));
+	CHECK
+	(
+		FeaturesOf(cloth) ==
+		(render::PBR_FEATURE_SHEEN | render::PBR_FEATURE_SHEEN_COLOR_MAP | render::PBR_FEATURE_SHEEN_ROUGHNESS_MAP)
+	);
 
 	// Same UV set and transform: nothing to warn about. A roughness texture with its own transform is read with the colour's.
 	const render::ModelMaterial& shifted = model.m_Materials[2];
@@ -1134,8 +1153,7 @@ TEST_CASE("ImportPacksSeparateTransmissionAndThicknessTextures")
 	(
 		FeaturesOf(glass) ==
 		(render::PBR_FEATURE_TRANSMISSION | render::PBR_FEATURE_TRANSMISSION_MAP | render::PBR_FEATURE_THICKNESS_MAP |
-			render::PBR_FEATURE_SHEEN |
-		 render::PBR_FEATURE_SHEEN_COLOR_MAP)
+		 render::PBR_FEATURE_SHEEN | render::PBR_FEATURE_SHEEN_COLOR_MAP)
 	);
 
 	// A thickness texture alone: the slot holds only the green part, the transmission is its factor.

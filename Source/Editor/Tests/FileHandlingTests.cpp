@@ -35,7 +35,6 @@
 #include <unistd.h>
 #endif
 
-
 namespace
 {
 	constexpr u32 TEST_INTERVAL_SECONDS = 30;
@@ -356,8 +355,10 @@ TEST_CASE("ADocumentThatLostANodeKeepsNoUndoFileBecauseItsSlotsDoNotReload")
 	first.Set(0);
 	workspace->m_Document->DeleteAndReconnect(first);
 	REQUIRE(editor::SaveDocumentToPath(*workspace, path.c_str()));
-	CHECK(platform::ReadWholeFile(editor::UndoFilePath(path.c_str()).c_str(), undoBytes)
-		== platform::PlatformStatus::NOT_FOUND);
+	CHECK
+	(
+		platform::ReadWholeFile(editor::UndoFilePath(path.c_str()).c_str(), undoBytes) == platform::PlatformStatus::NOT_FOUND
+	);
 }
 
 TEST_CASE("ADocumentWithAnUndoneNodeKeepsNoUndoFileBecauseRedoCouldNotReviveItsSlot")
@@ -374,8 +375,10 @@ TEST_CASE("ADocumentWithAnUndoneNodeKeepsNoUndoFileBecauseRedoCouldNotReviveItsS
 
 	// The undone node's slot is retired, which a reloaded graph cannot reproduce: no history is written, so no broken redo.
 	std::vector<u8> undoBytes;
-	CHECK(platform::ReadWholeFile(editor::UndoFilePath(path.c_str()).c_str(), undoBytes)
-		== platform::PlatformStatus::NOT_FOUND);
+	CHECK
+	(
+		platform::ReadWholeFile(editor::UndoFilePath(path.c_str()).c_str(), undoBytes) == platform::PlatformStatus::NOT_FOUND
+	);
 
 	const std::unique_ptr<editor::Workspace> reopened = MakeFileWorkspace();
 	REQUIRE(editor::OpenDocumentFromPath(*reopened, path.c_str()));
@@ -980,14 +983,20 @@ TEST_CASE("TheTooltipSwitchGoesThroughTheSettingsFile")
 
 TEST_CASE("ControlWithNOrOOrSNamesAFileCommand")
 {
-	CHECK(editor::ChooseFileShortcut({ .m_IsControlDown = true, .m_WasNewPressed = true })
-		== editor::FileShortcut::NEW_DOCUMENT);
+	CHECK
+	(
+		editor::ChooseFileShortcut({ .m_IsControlDown = true, .m_WasNewPressed = true }) == editor::FileShortcut::NEW_DOCUMENT
+	);
 
-	CHECK(editor::ChooseFileShortcut({ .m_IsControlDown = true, .m_WasOpenPressed = true })
-		== editor::FileShortcut::OPEN_DOCUMENT);
+	CHECK
+	(
+		editor::ChooseFileShortcut({ .m_IsControlDown = true, .m_WasOpenPressed = true }) == editor::FileShortcut::OPEN_DOCUMENT
+	);
 
-	CHECK(editor::ChooseFileShortcut({ .m_IsControlDown = true, .m_WasSavePressed = true })
-		== editor::FileShortcut::SAVE_DOCUMENT);
+	CHECK
+	(
+		editor::ChooseFileShortcut({ .m_IsControlDown = true, .m_WasSavePressed = true }) == editor::FileShortcut::SAVE_DOCUMENT
+	);
 
 	CHECK(editor::ChooseFileShortcut({ .m_IsControlDown = true }) == editor::FileShortcut::NONE);
 	CHECK(editor::ChooseFileShortcut({ .m_WasSavePressed = true }) == editor::FileShortcut::NONE);

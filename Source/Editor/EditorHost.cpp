@@ -2916,8 +2916,11 @@ namespace
 		{
 			CORE_LOG_ERROR("SDL_Init failed: %s", SDL_GetError());
 
-			// A headless GPU run on a machine with no video device (a Linux container) is skipped, like a missing GPU (CTest SKIP_RETURN_CODE).
-			if (isHeadless && options.m_RendererName != nullptr)
+			// A headless GPU run on a machine with no video device (a Linux container) is skipped, like a missing GPU (CTest
+			// SKIP_RETURN_CODE). Every other SDL failure stays a failure.
+			const bool hasNoVideoDevice = std::strstr(SDL_GetError(), "No available video device") != nullptr;
+
+			if (isHeadless && options.m_RendererName != nullptr && hasNoVideoDevice)
 			{
 				return EXIT_SKIPPED;
 			}

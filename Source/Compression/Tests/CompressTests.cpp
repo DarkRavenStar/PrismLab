@@ -17,7 +17,6 @@
 
 namespace c = compress;
 
-
 namespace
 {
 	// Text with the repetition of generated HLSL, long enough for many blocks.

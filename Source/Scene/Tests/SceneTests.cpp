@@ -1038,8 +1038,8 @@ TEST_CASE("FailedSceneStepIsRolledBackAndLeavesTheStateUnchanged")
 	record
 	(
 		{ .m_Op = static_cast<u16>(scene::SceneChangeOp::REPARENT),
-		.m_TargetIndex = a.m_Index,
-		.m_TargetGeneration = a.m_Generation },
+		  .m_TargetIndex = a.m_Index,
+		  .m_TargetGeneration = a.m_Generation },
 		bytesOf(b),
 		bytesOf(b)
 	);

@@ -7,7 +7,6 @@
 
 #include "Core/Arena.h"
 
-
 TEST_CASE("AllocateFromArenaAlignsAndZeroes")
 {
 	core::Arena arena = core::CreateArena(core::HeapAllocator(), 256);

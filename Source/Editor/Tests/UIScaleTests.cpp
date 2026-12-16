@@ -20,7 +20,6 @@
 #include "UI/CanvasMath.h"
 #include "UI/Theme.h"
 
-
 namespace
 {
 	constexpr f32 EPSILON = 1.0e-4f;
@@ -239,7 +238,8 @@ TEST_CASE("StressPictureSizeFollowsItsAreaUpTo4KWithHysteresis")
 	CHECK(tracker.m_CurrentHeight == editor::STRESS_PICTURE_HEIGHT);
 
 	// A 4K Viewport is taken 1:1 once it has settled, not on its first frame.
-	CHECK_FALSE(render::UpdatePanelRenderSize(tracker, 3840, 2160, editor::STRESS_PICTURE_WIDTH, editor::STRESS_PICTURE_HEIGHT));
+	CHECK_FALSE(render::UpdatePanelRenderSize(tracker, 3840, 2160, editor::STRESS_PICTURE_WIDTH, editor::STRESS_PICTURE_HEIGHT)
+	);
 
 	Settle(tracker, 3840, 2160, render::PANEL_RENDER_SETTLE_FRAMES);
 	CHECK(tracker.m_CurrentWidth == 3840);

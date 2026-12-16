@@ -48,7 +48,6 @@
 #include "UI/Canvas.h"
 #include "Undo/UndoHistory.h"
 
-
 namespace
 {
 	constexpr f32 WIDTH_A = 300.0f;
@@ -570,8 +569,8 @@ TEST_CASE("FlagEditsReachTheSelectionAndActiveIsExclusive")
 	CHECK(!document->StoredNodeSettings(2).m_IsBypassed);
 
 	const ui::SelectionBitset none;
-	const ui::FieldEdit makeFirstActive = FlagEdit(
-		editor::ACTIVE_FIELD_PATH, offsetof(editor::NodeSettings, m_IsActive), false, true);
+	const ui::FieldEdit makeFirstActive =
+		FlagEdit(editor::ACTIVE_FIELD_PATH, offsetof(editor::NodeSettings, m_IsActive), false, true);
 
 	document->EditNodeFields(0, none, std::span<const ui::FieldEdit>(&makeFirstActive, 1));
 	document->EditNodeFields(1, none, std::span<const ui::FieldEdit>(&makeFirstActive, 1));
@@ -606,11 +605,8 @@ TEST_CASE("NodeFieldChangesStoreOnlyTheChangedBytes")
 	CHECK(rows[1].m_Width == DEFAULT_WIDTH);
 	// An edit that changes nothing plans nothing.
 	const ui::FieldEdit same = WidthEdit(DEFAULT_WIDTH, DEFAULT_WIDTH);
-	CHECK
-	(
-		editor::PlanNodeFieldChanges(
-			rows, live, 1, std::span<const u32>(), std::span<const ui::FieldEdit>(&same, 1)).m_Changes.empty()
-	);
+	CHECK(editor::PlanNodeFieldChanges(rows, live, 1, std::span<const u32>(), std::span<const ui::FieldEdit>(&same, 1))
+			  .m_Changes.empty());
 }
 
 TEST_CASE("TwoMaterialDocumentsNeverShareAResultVersion")
@@ -641,8 +637,7 @@ TEST_CASE("PreviewTitleNamesALastGoodCompileOnlyWhenThereIsOne")
 	REQUIRE(document != nullptr);
 	document->Update();
 	REQUIRE(document->Material()->m_IsOk);
-	CHECK(std::string(editor::MaterialPreviewTitle(*document->Material()))
-		== "material result");
+	CHECK(std::string(editor::MaterialPreviewTitle(*document->Material())) == "material result");
 
 	// Unlink the material output (the scene's active node): the compile fails and the earlier result stays.
 	const ui::GraphView view = document->View();
@@ -678,14 +673,18 @@ TEST_CASE("MaterialGpuPreviewWordsCoverEveryProgramState")
 {
 	editor::MaterialResult result;
 	result.m_IsOk = true;
-	CHECK(std::string(editor::MaterialGPUPreviewTitle(result, render::MaterialProgramState::EMPTY, false))
-		== "material result");
+	CHECK
+	(
+		std::string(editor::MaterialGPUPreviewTitle(result, render::MaterialProgramState::EMPTY, false)) == "material result"
+	);
 
-	CHECK(std::string(editor::MaterialGPUPreviewTitle(result, render::MaterialProgramState::COMPILING, false))
-		== "shader compiling");
+	CHECK
+	(
+		std::string(editor::MaterialGPUPreviewTitle(result, render::MaterialProgramState::COMPILING, false)) ==
+		"shader compiling"
+	);
 
-	CHECK(std::string(editor::MaterialGPUPreviewTitle(result, render::MaterialProgramState::READY, true))
-		== "material result");
+	CHECK(std::string(editor::MaterialGPUPreviewTitle(result, render::MaterialProgramState::READY, true)) == "material result");
 
 	CHECK(std::string(editor::MaterialGPUPreviewTitle(result, render::MaterialProgramState::FAILED, false)) == "shader failed");
 
@@ -703,8 +702,8 @@ TEST_CASE("MaterialGpuPreviewWordsCoverEveryProgramState")
 
 	CHECK
 	(
-		std::string(editor::MaterialPlaceholderFooter(render::MaterialProgramState::COMPILING))
-			== "CPU placeholder (shader compiling)"
+		std::string(editor::MaterialPlaceholderFooter(render::MaterialProgramState::COMPILING)) ==
+		"CPU placeholder (shader compiling)"
 	);
 
 	CHECK
@@ -713,8 +712,11 @@ TEST_CASE("MaterialGpuPreviewWordsCoverEveryProgramState")
 		"CPU placeholder (no GPU preview available)"
 	);
 
-	CHECK(std::string(editor::MaterialPlaceholderFooter(render::MaterialProgramState::FAILED))
-		== "CPU placeholder (shader failed)");
+	CHECK
+	(
+		std::string(editor::MaterialPlaceholderFooter(render::MaterialProgramState::FAILED)) ==
+		"CPU placeholder (shader failed)"
+	);
 }
 
 TEST_CASE("MockDocumentAppliesFieldEdits")
@@ -1108,8 +1110,8 @@ TEST_CASE("AFailedSaveLeavesTheFileAndItsBackupAsTheyWere")
 	const std::string folder = UniqueTestFolder("document_tests_backup_failure");
 	const std::string path = folder + "/backup.prismdoc";
 	const std::string backupPath = path + editor::BACKUP_FILE_SUFFIX;
-	const std::string setAsidePath = path + editor::SET_ASIDE_BACKUP_SUFFIX + "."
-		+ std::to_string(editor::CurrentProcessNumber());
+	const std::string setAsidePath =
+		path + editor::SET_ASIDE_BACKUP_SUFFIX + "." + std::to_string(editor::CurrentProcessNumber());
 
 	const bool wasCreated = std::filesystem::create_directory(folder);
 	REQUIRE(wasCreated);
@@ -1334,8 +1336,8 @@ TEST_CASE("AVectorInputKeepsEveryComponent")
 	REQUIRE(document != nullptr);
 
 	std::string error;
-	std::unique_ptr<editor::MaterialDocument> loaded = editor::BuildDocumentFromFile(
-		editor::DescribeDocumentFile(*document), "loaded", &error);
+	std::unique_ptr<editor::MaterialDocument> loaded =
+		editor::BuildDocumentFromFile(editor::DescribeDocumentFile(*document), "loaded", &error);
 
 	REQUIRE(loaded != nullptr);
 	const material::Vec4 saved = material::EffectiveValue(loaded->Describe(), catalogue, 0, 0);
@@ -2099,9 +2101,13 @@ TEST_CASE("DocumentUndoRefusesASettingsPatchPastTheSettings")
 	// The change targets node slot 0: inside the settings it is written.
 	CHECK
 	(
-		ApplyDocumentPayload(
-			*document, editor::GraphDocumentOp::NODE_SETTINGS, offsetof(editor::NodeSettings, m_Width), payload) ==
-		undo::UndoError::NONE
+		ApplyDocumentPayload
+		(
+			*document,
+			editor::GraphDocumentOp::NODE_SETTINGS,
+			offsetof(editor::NodeSettings, m_Width),
+			payload
+		) == undo::UndoError::NONE
 	);
 
 	CHECK(document->StoredNodeSettingsOfSlot(0).m_Width == WIDTH_B);
@@ -2958,7 +2964,10 @@ namespace
 
 	// The search that FindInputDefault did before it used the sorted socket blocks: every node until one owns the socket.
 	const editor::SocketDeclaration* FindInputDefaultByScan(
-		const editor::IDocument& document, const ui::GraphView& view, u32 socket)
+		const editor::IDocument& document,
+		const ui::GraphView& view,
+		u32 socket
+	)
 	{
 		for (u32 node = 0; node < view.m_Nodes.size(); ++node)
 		{
@@ -3004,8 +3013,8 @@ TEST_CASE("EditorMicrobenchmarkAt2000Nodes")
 
 		for (u32 i = 0; i < NODES; ++i)
 		{
-			nodes.push_back(document->AddNode(editor::FindNodeType("Math"),
-				{ .x = 300.0f * (i % 50), .y = 200.0f * (i / 50) }));
+			nodes.push_back(document->AddNode(editor::FindNodeType("Math"), { .x = 300.0f * (i % 50), .y = 200.0f * (i / 50) })
+			);
 		}
 
 		for (u32 i = 0; i + 1 < nodes.size(); ++i)
@@ -3059,8 +3068,8 @@ TEST_CASE("EditorMicrobenchmarkAt2000Nodes")
 
 		for (u32 i = 0; i < NODES; ++i)
 		{
-			const u32 node = document->AddNode(editor::FindNodeType("Math"),
-				{ .x = 300.0f * (i % 50), .y = 200.0f * (i / 50) });
+			const u32 node =
+				document->AddNode(editor::FindNodeType("Math"), { .x = 300.0f * (i % 50), .y = 200.0f * (i / 50) });
 
 			if (i < RESET_SOCKETS)
 			{
@@ -3134,8 +3143,7 @@ TEST_CASE("EditorMicrobenchmarkAt2000Nodes")
 
 		for (u32 i = 0; i < NODES; ++i)
 		{
-			(void)document->AddNode(editor::FindNodeType("Math"),
-				{ .x = 300.0f * (i % 50), .y = 200.0f * (i / 50) });
+			(void)document->AddNode(editor::FindNodeType("Math"), { .x = 300.0f * (i % 50), .y = 200.0f * (i / 50) });
 		}
 
 		for (u32 i = 0; i + 1 < NODES; ++i)

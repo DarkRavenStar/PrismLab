@@ -75,8 +75,12 @@ namespace
 
 			if (meshA.m_Vertices.size() != meshB.m_Vertices.size() ||
 				meshA.m_Indices != meshB.m_Indices ||
-				std::memcmp(meshA.m_Vertices.data(), meshB.m_Vertices.data(),
-					meshA.m_Vertices.size() * sizeof(render::Vertex)) != 0)
+				std::memcmp
+				(
+					meshA.m_Vertices.data(),
+					meshB.m_Vertices.data(),
+					meshA.m_Vertices.size() * sizeof(render::Vertex)
+				) != 0)
 			{
 				return false;
 			}

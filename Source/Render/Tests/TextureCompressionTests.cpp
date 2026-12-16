@@ -3,6 +3,7 @@
 // round-trip quality per codec (PSNR thresholds on synthetic fixtures), parallel = serial output, and the cache file.
 // Thresholds are deliberately loose (about 6 dB under what the encoders reach on these smooth fixtures); the verification
 // build prints the measured values (PRISMLAB_TEXTURE_TEST_VERBOSE=1) so they can be tightened.
+
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -208,20 +209,24 @@ TEST_CASE("TextureFormat_DesktopPrefersBlockCodecs")
 
 	CHECK(!rg::IsSRGBFormat(rg::ChooseTextureFormat(DESKTOP, rg::TextureRole::DATA, false, size, size)));
 	CHECK(LinearFormat(rg::ChooseTextureFormat(DESKTOP, rg::TextureRole::NORMAL, false, size, size)) == rg::TextureFormat::BC5);
-	CHECK(LinearFormat(rg::ChooseTextureFormat(DESKTOP, rg::TextureRole::SINGLE_CHANNEL, false, size,
-		size)) == rg::TextureFormat::BC4);
+	CHECK
+	(
+		LinearFormat(rg::ChooseTextureFormat(DESKTOP, rg::TextureRole::SINGLE_CHANNEL, false, size, size)) ==
+		rg::TextureFormat::BC4
+	);
 }
 
 TEST_CASE("TextureFormat_MobileUsesAstc")
 {
 	const u32 size = 256;
-	for (const rg::TextureRole role : { rg::TextureRole::COLOR, rg::TextureRole::DATA,
-		rg::TextureRole::NORMAL, rg::TextureRole::SINGLE_CHANNEL })
+
+	for (const rg::TextureRole role :
+		 { rg::TextureRole::COLOR, rg::TextureRole::DATA, rg::TextureRole::NORMAL, rg::TextureRole::SINGLE_CHANNEL })
 	{
 		CHECK
 		(
-			LinearFormat(rg::ChooseTextureFormat(MOBILE, role, role == rg::TextureRole::COLOR, size,
-				size)) == rg::TextureFormat::ASTC_4X4
+			LinearFormat(rg::ChooseTextureFormat(MOBILE, role, role == rg::TextureRole::COLOR, size, size)) ==
+			rg::TextureFormat::ASTC_4X4
 		);
 	}
 
@@ -258,8 +263,10 @@ TEST_CASE("TextureFormat_FallsBackWhenUnsupportedOrUnaligned")
 	// A device without BC5 / BC4 but with BC7 compresses normals and single channels as BC7.
 	const rg::TextureCodecSupport bc7Only = { .m_HasBC7 = true };
 	CHECK(LinearFormat(rg::ChooseTextureFormat(bc7Only, rg::TextureRole::NORMAL, false, 64, 64)) == rg::TextureFormat::BC7);
-	CHECK(LinearFormat(rg::ChooseTextureFormat(bc7Only, rg::TextureRole::SINGLE_CHANNEL, false, 64,
-		64)) == rg::TextureFormat::BC7);
+	CHECK
+	(
+		LinearFormat(rg::ChooseTextureFormat(bc7Only, rg::TextureRole::SINGLE_CHANNEL, false, 64, 64)) == rg::TextureFormat::BC7
+	);
 
 	// sRGB is only for colour: a normal map flagged sRGB by mistake is linear.
 	CHECK(!rg::IsSRGBFormat(rg::ChooseTextureFormat(DESKTOP, rg::TextureRole::NORMAL, true, 64, 64)));
@@ -475,15 +482,29 @@ TEST_CASE("TextureRoundTrip_Bc5Normal")
 TEST_CASE("TextureRoundTrip_Bc4SingleChannel")
 {
 	const std::vector<u8> source = MakeSingleChannelFixture(FIXTURE_SIZE, FIXTURE_SIZE);
-	CheckRoundTrip("BC4 one channel", source, rg::TextureRole::SINGLE_CHANNEL, rg::TextureFormat::BC4,
-		CHANNELS_R, MIN_PSNR_BC4);
+	CheckRoundTrip
+	(
+		"BC4 one channel",
+		source,
+		rg::TextureRole::SINGLE_CHANNEL,
+		rg::TextureFormat::BC4,
+		CHANNELS_R,
+		MIN_PSNR_BC4
+	);
 }
 
 TEST_CASE("TextureRoundTrip_Astc")
 {
 	const std::vector<u8> color = MakeColorFixture(FIXTURE_SIZE, FIXTURE_SIZE);
-	CheckRoundTrip("ASTC sRGB colour", color, rg::TextureRole::COLOR, rg::TextureFormat::ASTC_4X4_SRGB,
-		CHANNELS_RGBA, MIN_PSNR_ASTC);
+	CheckRoundTrip
+	(
+		"ASTC sRGB colour",
+		color,
+		rg::TextureRole::COLOR,
+		rg::TextureFormat::ASTC_4X4_SRGB,
+		CHANNELS_RGBA,
+		MIN_PSNR_ASTC
+	);
 
 	CheckRoundTrip("ASTC linear data", color, rg::TextureRole::DATA, rg::TextureFormat::ASTC_4X4, CHANNELS_RGBA, MIN_PSNR_ASTC);
 
@@ -514,17 +535,22 @@ TEST_CASE("TextureRoundTrip_Rgba8FallbackIsExact")
 {
 	const std::vector<u8> source = MakeColorFixture(FIXTURE_SIZE, FIXTURE_SIZE);
 	rg::CompressedTexture texture;
-	REQUIRE
+	REQUIRE(rg::CompressTexture
 	(
-		rg::CompressTexture(source.data(), FIXTURE_SIZE, FIXTURE_SIZE, rg::TextureRole::COLOR,
-			rg::TextureFormat::RGBA8_SRGB, {}, texture)
-	);
+		source.data(),
+		FIXTURE_SIZE,
+		FIXTURE_SIZE,
+		rg::TextureRole::COLOR,
+		rg::TextureFormat::RGBA8_SRGB,
+		{},
+		texture
+	));
 
 	std::vector<u8> decoded;
 	REQUIRE(rg::DecompressLevel(texture, 0, decoded));
 	CHECK(decoded == source);
-	const std::vector<rg::MipImage> expected = rg::BuildMipChain(source.data(), FIXTURE_SIZE, FIXTURE_SIZE,
-		rg::TextureRole::COLOR, true);
+	const std::vector<rg::MipImage> expected =
+		rg::BuildMipChain(source.data(), FIXTURE_SIZE, FIXTURE_SIZE, rg::TextureRole::COLOR, true);
 
 	REQUIRE(texture.m_Levels.size() == expected.size());
 
@@ -602,14 +628,24 @@ TEST_CASE("TextureCache_SerializeParseRoundTrip")
 	CHECK(parsed.m_Role == rg::TextureRole::NORMAL);
 	CHECK((parsed.m_Width == FIXTURE_SIZE && parsed.m_Height == FIXTURE_SIZE));
 	// Another image, role, format or quality gives another key.
-	CHECK(key != rg::MakeTextureCacheKey(source.data(), FIXTURE_SIZE, FIXTURE_SIZE, rg::TextureRole::DATA,
-		format, options.m_Quality));
+	CHECK
+	(
+		key !=
+		rg::MakeTextureCacheKey(source.data(), FIXTURE_SIZE, FIXTURE_SIZE, rg::TextureRole::DATA, format, options.m_Quality)
+	);
 
 	CHECK
 	(
 		key !=
-		rg::MakeTextureCacheKey(source.data(), FIXTURE_SIZE, FIXTURE_SIZE, rg::TextureRole::NORMAL, format,
-			rg::CompressionQuality::HIGH)
+		rg::MakeTextureCacheKey
+		(
+			source.data(),
+			FIXTURE_SIZE,
+			FIXTURE_SIZE,
+			rg::TextureRole::NORMAL,
+			format,
+			rg::CompressionQuality::HIGH
+		)
 	);
 }
 

@@ -12,7 +12,6 @@
 #include "Render/GltfImport.h"
 #include "Render/GltfMeshopt.h"
 
-
 namespace r = render;
 
 namespace

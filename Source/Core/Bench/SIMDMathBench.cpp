@@ -101,9 +101,11 @@ int main(int argc, char** argv)
 	}
 
 	const core::Affine transform = RandomAffine();
-	const core::Frustum frustum =
-		core::ExtractFrustum(core::Multiply(
-			core::Perspective(core::PI * 0.4f, 1.6f, 0.5f, 150.0f), core::LookAt({ 0, 0, 120 }, { 0, 0, 0 }, { 0, 1, 0 })));
+	const core::Frustum frustum = core::ExtractFrustum(core::Multiply
+	(
+		core::Perspective(core::PI * 0.4f, 1.6f, 0.5f, 150.0f),
+		core::LookAt({ 0, 0, 120 }, { 0, 0, 0 }, { 0, 1, 0 })
+	));
 
 	{ // 4x4 product chain: each result feeds the next, so the multiply latency counts
 		core::Mat4 start;
@@ -417,9 +419,18 @@ int main(int argc, char** argv)
 			elements,
 			[&]
 			{
-				visibleSimd =
-					core::CullSpheres(
-						frustum, x.data(), y.data(), z.data(), radius.data(), mask.data(), 1u, elements, rows.data());
+				visibleSimd = core::CullSpheres
+				(
+					frustum,
+					x.data(),
+					y.data(),
+					z.data(),
+					radius.data(),
+					mask.data(),
+					1u,
+					elements,
+					rows.data()
+				);
 
 				g_Sink += static_cast<f32>(visibleSimd);
 			}

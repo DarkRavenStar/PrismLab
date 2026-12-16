@@ -44,7 +44,6 @@
 #include "UI/Theme.h"
 #include "Undo/UndoHistory.h"
 
-
 namespace
 {
 	// GraphDocument (engine::graph), MockDocument (plain arrays)
@@ -847,9 +846,10 @@ TEST_CASE("ReplacingTheDocumentStopsABegunTour")
 {
 	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
 	editor::LoadScene(*workspace, "empty");
-	constexpr editor::TourStatus BEGUN[] = { editor::TourStatus::RUNNING,
-		editor::TourStatus::FINISHED,
-		editor::TourStatus::NEEDS_SAVE_DECISION };
+	constexpr editor::TourStatus BEGUN[] =
+	{ editor::TourStatus::RUNNING,
+											 editor::TourStatus::FINISHED,
+											 editor::TourStatus::NEEDS_SAVE_DECISION };
 
 	for (const editor::TourStatus status : BEGUN)
 	{

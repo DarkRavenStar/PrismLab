@@ -5,7 +5,6 @@
 
 #include "Core/Math.h"
 
-
 TEST_CASE("CrossAndDotOfAxes")
 {
 	const core::Vec3 z = core::Cross

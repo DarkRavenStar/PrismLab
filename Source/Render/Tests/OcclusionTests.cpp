@@ -80,8 +80,11 @@ TEST_CASE("PyramidLevelSizesFollowTheDepthBuffer")
 	CHECK(r::HizLevelCount(5, 3) == 3);
 	CHECK((r::HizLevelCount(1, 1) == 1 && r::HizLevelCount(2, 2) == 1));
 	CHECK(r::HizLevelCount(1280, 720) == 11); // 640, 320, ... 5, 3, 2, 1
-	CHECK((r::HizLevelExtent(1280, r::HizLevelCount(1280, 720) - 1) == 1 &&
-		r::HizLevelExtent(720, r::HizLevelCount(1280, 720) - 1) == 1));
+	CHECK
+	(
+		(r::HizLevelExtent(1280, r::HizLevelCount(1280, 720) - 1) == 1 &&
+		 r::HizLevelExtent(720, r::HizLevelCount(1280, 720) - 1) == 1)
+	);
 
 	CHECK(r::HizLevelCount(100000, 100000) == r::HIZ_MAX_LEVELS);
 }
@@ -426,9 +429,9 @@ TEST_CASE("OccludedMeansBehindEveryPixelOfTheRectangle")
 			{
 				for (i32 x = bounds.m_MinX; x <= bounds.m_MaxX; ++x)
 				{
-					isConservative &=
-						depth[static_cast<size_t>(y) * WIDTH + static_cast<size_t>(x)] +
-						r::HIZ_DEPTH_BIAS < bounds.m_NearestDepth;
+					isConservative &= depth[static_cast<size_t>(y) * WIDTH + static_cast<size_t>(x)] +
+						r::HIZ_DEPTH_BIAS <
+						bounds.m_NearestDepth;
 				}
 			}
 		}
@@ -469,7 +472,8 @@ TEST_CASE("PyramidOnTheJobSystemEqualsTheSerialBuild")
 
 TEST_CASE("FewerPyramidLevelsStillNeverCullAVisibleSphere")
 {
-	CHECK((r::HizLevelCount(1280, 720, 4) == 4 && r::HizLevelCount(1280, 720, 0) == 1 && r::HizLevelCount(1280, 720, 99) == 11));
+	CHECK((r::HizLevelCount(1280, 720, 4) == 4 && r::HizLevelCount(1280, 720, 0) == 1 && r::HizLevelCount(1280, 720, 99) == 11)
+	);
 
 	constexpr u32 WIDTH = 160;
 	constexpr u32 HEIGHT = 90;

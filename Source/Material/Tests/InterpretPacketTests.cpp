@@ -15,7 +15,6 @@
 #include "Material/Compiler.h"
 #include "Material/InterpretPacket.h"
 
-
 namespace mat = material;
 
 namespace
@@ -77,15 +76,36 @@ namespace
 
 		const u32 uv =
 			mat::AppendInstruction(ir, mat::Op::ATTRIBUTE, mat::ValueType::F2, {}, static_cast<u32>(mat::Attribute::UV), {});
-		const u32 position =
-			mat::AppendInstruction(ir, mat::Op::ATTRIBUTE, mat::ValueType::F3, {},
-			static_cast<u32>(mat::Attribute::POSITION), {});
-		const u32 normal =
-			mat::AppendInstruction(ir, mat::Op::ATTRIBUTE, mat::ValueType::F3, {},
-			static_cast<u32>(mat::Attribute::NORMAL), {});
-		const u32 view =
-			mat::AppendInstruction(ir, mat::Op::ATTRIBUTE, mat::ValueType::F3, {},
-				static_cast<u32>(mat::Attribute::VIEW_DIRECTION), {});
+
+		const u32 position = mat::AppendInstruction
+		(
+			ir,
+			mat::Op::ATTRIBUTE,
+			mat::ValueType::F3,
+			{},
+			static_cast<u32>(mat::Attribute::POSITION),
+			{}
+		);
+
+		const u32 normal = mat::AppendInstruction
+		(
+			ir,
+			mat::Op::ATTRIBUTE,
+			mat::ValueType::F3,
+			{},
+			static_cast<u32>(mat::Attribute::NORMAL),
+			{}
+		);
+
+		const u32 view = mat::AppendInstruction
+		(
+			ir,
+			mat::Op::ATTRIBUTE,
+			mat::ValueType::F3,
+			{},
+			static_cast<u32>(mat::Attribute::VIEW_DIRECTION),
+			{}
+		);
 
 		const u32 u = mat::AppendInstruction(ir, mat::Op::EXTRACT, mat::ValueType::F1, { uv }, 0, {});
 		const u32 v = mat::AppendInstruction(ir, mat::Op::EXTRACT, mat::ValueType::F1, { uv }, 1, {});
@@ -93,6 +113,7 @@ namespace
 		const u32 varying = mat::AppendInstruction(ir, mat::Op::SPLAT, mat::ValueType::F4, { u }, NO_ARGUMENT_IMMEDIATE, {});
 		const u32 mixed =
 			mat::AppendInstruction(ir, mat::Op::COMBINE_XYZ, mat::ValueType::F3, { u, v, wLane }, NO_ARGUMENT_IMMEDIATE, {});
+
 		const u32 plain = AddConstant
 		(
 			ir,
@@ -158,12 +179,16 @@ namespace
 		const u32 parameter = mat::AppendInstruction(ir, mat::Op::PARAMETER, mat::ValueType::F4, {}, 0, {});
 		const u32 missingParameter = mat::AppendInstruction(ir, mat::Op::PARAMETER, mat::ValueType::F4, {}, 5, {});
 		const u32 inputs[] = { varying, plain, special, zeros, parameter, missingParameter, edgeLow };
-		const mat::Op binaryOps[] = { mat::Op::ADD, mat::Op::SUBTRACT, mat::Op::MULTIPLY, mat::Op::DIVIDE,
-			mat::Op::POWER, mat::Op::MINIMUM, mat::Op::MAXIMUM };
+		const mat::Op binaryOps[] =
+		{ mat::Op::ADD,   mat::Op::SUBTRACT, mat::Op::MULTIPLY, mat::Op::DIVIDE,
+									  mat::Op::POWER, mat::Op::MINIMUM,  mat::Op::MAXIMUM };
+
 		const mat::Op unaryOps[] =
-		{ mat::Op::SATURATE, mat::Op::ABSOLUTE, mat::Op::SQUARE_ROOT, mat::Op::SINE,     mat::Op::COSINE,
-								mat::Op::FLOOR,    mat::Op::FRACTION,
-			mat::Op::LENGTH,      mat::Op::NORMALIZE };
+		{ mat::Op::SATURATE, mat::Op::ABSOLUTE, mat::Op::SQUARE_ROOT,
+									 mat::Op::SINE,     mat::Op::COSINE,
+			mat::Op::FLOOR,
+									 mat::Op::FRACTION,
+			mat::Op::LENGTH,   mat::Op::NORMALIZE };
 
 		const mat::ValueType types[] = { mat::ValueType::F4, mat::ValueType::F3, mat::ValueType::F2, mat::ValueType::F1 };
 
@@ -184,10 +209,26 @@ namespace
 
 				mat::AppendInstruction(ir, mat::Op::DOT, type, { a, plain }, NO_ARGUMENT_IMMEDIATE, {});
 				mat::AppendInstruction(ir, mat::Op::SMOOTH_STEP, type, { a, edgeLow, edgeHigh }, NO_ARGUMENT_IMMEDIATE, {});
-				mat::AppendInstruction(ir, mat::Op::SMOOTH_STEP, type, { varying, edgeLow, edgeLow },
-					NO_ARGUMENT_IMMEDIATE, {});
-				mat::AppendInstruction(ir, mat::Op::REMAP, type, { a, edgeLow, edgeHigh, plain, varying },
-					NO_ARGUMENT_IMMEDIATE, {});
+				mat::AppendInstruction
+				(
+					ir,
+					mat::Op::SMOOTH_STEP,
+					type,
+					{ varying, edgeLow, edgeLow },
+					NO_ARGUMENT_IMMEDIATE,
+					{}
+				);
+
+				mat::AppendInstruction
+				(
+					ir,
+					mat::Op::REMAP,
+					type,
+					{ a, edgeLow, edgeHigh, plain, varying },
+					NO_ARGUMENT_IMMEDIATE,
+					{}
+				);
+
 				mat::AppendInstruction(ir, mat::Op::MIX, type, { u, a, plain }, NO_ARGUMENT_IMMEDIATE, {});
 				mat::AppendInstruction(ir, mat::Op::MIX, type, { ior, a, varying }, NO_ARGUMENT_IMMEDIATE, {});
 				mat::AppendInstruction(ir, mat::Op::SPLAT, type, { u }, NO_ARGUMENT_IMMEDIATE, {});
@@ -201,14 +242,36 @@ namespace
 		}
 
 		mat::AppendInstruction(ir, mat::Op::COMBINE_XYZ, mat::ValueType::F3, { u, ior, scale }, NO_ARGUMENT_IMMEDIATE, {});
-		const u32 checker =
-			mat::AppendInstruction(ir, mat::Op::CALL, mat::ValueType::F3, { uv, scale },
-				static_cast<u32>(mat::Builtin::CHECKER), {});
+		const u32 checker = mat::AppendInstruction
+		(
+			ir,
+			mat::Op::CALL,
+			mat::ValueType::F3,
+			{ uv, scale },
+			static_cast<u32>(mat::Builtin::CHECKER),
+			{}
+		);
 
-		mat::AppendInstruction(ir, mat::Op::CALL, mat::ValueType::F1, { ior, normal, view },
-			static_cast<u32>(mat::Builtin::FRESNEL_SCHLICK), {});
-		mat::AppendInstruction(ir, mat::Op::CALL, mat::ValueType::F1, { u, position, mixed },
-			static_cast<u32>(mat::Builtin::FRESNEL_SCHLICK), {});
+		mat::AppendInstruction
+		(
+			ir,
+			mat::Op::CALL,
+			mat::ValueType::F1,
+			{ ior, normal, view },
+			static_cast<u32>(mat::Builtin::FRESNEL_SCHLICK),
+			{}
+		);
+
+		mat::AppendInstruction
+		(
+			ir,
+			mat::Op::CALL,
+			mat::ValueType::F1,
+			{ u, position, mixed },
+			static_cast<u32>(mat::Builtin::FRESNEL_SCHLICK),
+			{}
+		);
+
 		const u32 texture = mat::AppendInstruction(ir, mat::Op::TEXTURE, mat::ValueType::F4, { uv }, 1, {});
 		mat::AppendInstruction(ir, mat::Op::TEXTURE, mat::ValueType::F3, { uv }, 0, {});
 		const u32 opaque = AddConstant(ir, mat::ValueType::F1, { .x = 1.0f });

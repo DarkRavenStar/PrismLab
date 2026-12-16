@@ -8,7 +8,6 @@
 
 #include "Core/PendingSlots.h"
 
-
 namespace
 {
 	constexpr u32 TABLE_SIZE = 8;

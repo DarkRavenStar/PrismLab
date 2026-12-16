@@ -26,7 +26,6 @@
 #include "UI/Canvas.h"
 #include "Undo/UndoHistory.h"
 
-
 namespace ed = editor;
 
 namespace
@@ -204,16 +203,19 @@ namespace
 	}
 
 	// Copies the marked nodes of `source` through the clipboard text into `target`.
-	ed::InsertionResult CopyThroughText(const ed::IDocument& source, const ui::SelectionBitset& selection,
-		ed::IDocument& target)
+	ed::InsertionResult CopyThroughText(
+		const ed::IDocument& source,
+		const ui::SelectionBitset& selection,
+		ed::IDocument& target
+	)
 	{
 		const std::string text = TextOf(ed::CopyNodes(source, selection));
 		ed::DocumentFile file;
 		std::string error;
 		REQUIRE(ed::ReadClipboardText(TestRegistry(), text, ed::ClipboardType(target), file, &error));
 		std::vector<std::string> skippedTypes;
-		const ed::NodeInsertion insertion = ed::PlanNodeInsertion(
-			file, target.NodeTypes(), target.CanAddReroute(), skippedTypes);
+		const ed::NodeInsertion insertion =
+			ed::PlanNodeInsertion(file, target.NodeTypes(), target.CanAddReroute(), skippedTypes);
 
 		REQUIRE(skippedTypes.empty());
 
@@ -440,8 +442,9 @@ TEST_CASE("AClipboardValueWithAWrongNumberOfComponentsIsRefused")
 {
 	ed::DocumentFile read;
 	std::string error;
-	REQUIRE(ed::ReadClipboardText(TestRegistry(), TextWithValue(R"(, "m_Value": [1, 2, 3, 0])"),
-		GRAPH_CLIPBOARD_TYPE, read, &error)
+	REQUIRE
+	(
+		ed::ReadClipboardText(TestRegistry(), TextWithValue(R"(, "m_Value": [1, 2, 3, 0])"), GRAPH_CLIPBOARD_TYPE, read, &error)
 	);
 
 	CHECK(IsRefused(TextWithValue("")));
