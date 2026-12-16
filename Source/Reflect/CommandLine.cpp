@@ -643,7 +643,7 @@ namespace
 
 namespace reflect
 {
-	std::string reflect::FlagNameOfField(std::string_view fieldName)
+	std::string FlagNameOfField(std::string_view fieldName)
 	{
 		if (fieldName.substr(0, 2) == "m_")
 		{

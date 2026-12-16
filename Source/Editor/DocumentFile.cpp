@@ -376,7 +376,7 @@ namespace editor
 			: NodeSettings{}.m_Width;
 	}
 
-	editor::DocumentFile editor::DescribeDocumentFile(const editor::MaterialDocument& document)
+	editor::DocumentFile DescribeDocumentFile(const editor::MaterialDocument& document)
 	{
 		const material::NodeCatalog& catalogue = MaterialCatalogue();
 		const material::MaterialDescription description = document.Describe();
@@ -717,7 +717,7 @@ namespace editor
 		return document;
 	}
 
-	std::string editor::WriteDocumentText(const reflect::Registry& registry, const editor::DocumentFile& file)
+	std::string WriteDocumentText(const reflect::Registry& registry, const editor::DocumentFile& file)
 	{
 		const reflect::TypeInfo* fileType = reflect::FindType(registry, "editor::DocumentFile");
 

@@ -466,7 +466,7 @@ namespace compress
 		return AssembleFrame(size, blockSize, blockCount, slotBytes, scratch, compressedSizes, out);
 	}
 
-	compress::Status compress::GetDecompressedSize(const void* frame, u64 frameSize, u64& size)
+	compress::Status GetDecompressedSize(const void* frame, u64 frameSize, u64& size)
 	{
 		const u8* bytes = static_cast<const u8*>(frame);
 

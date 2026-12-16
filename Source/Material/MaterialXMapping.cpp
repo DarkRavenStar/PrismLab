@@ -270,7 +270,7 @@ namespace material::mtlx
 
 namespace material
 {
-	material::Vec4 material::EffectiveValue(
+	material::Vec4 EffectiveValue(
 		const material::MaterialDescription& description,
 		const material::NodeCatalog& catalogue,
 		u32 node,

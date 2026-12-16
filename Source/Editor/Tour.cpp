@@ -728,7 +728,7 @@ namespace editor
 			: nullptr;
 	}
 
-	const TourPanelTarget* editor::FindTourPanelTarget(std::string_view name)
+	const TourPanelTarget* FindTourPanelTarget(std::string_view name)
 	{
 		for (const TourPanelTarget& target : TOUR_PANEL_TARGETS)
 		{
@@ -741,7 +741,7 @@ namespace editor
 		return nullptr;
 	}
 
-	bool editor::IsTourPanelSetup(std::string_view name)
+	bool IsTourPanelSetup(std::string_view name)
 	{
 		for (const char* setup : TOUR_PANEL_SETUPS)
 		{

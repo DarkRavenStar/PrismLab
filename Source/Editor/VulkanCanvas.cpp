@@ -18,9 +18,6 @@
 namespace
 {
 	constexpr const char* SHADER_NAME = "CanvasSSBO";
-	constexpr u32 TABLE_NODES = 0;
-	constexpr u32 TABLE_WIRES = 1;
-	constexpr u32 TABLE_PINS = 2;
 	constexpr VkDeviceSize MIN_TABLE_CAPACITY = 4096;
 	constexpr u32 TRIANGLE_STRIP_QUAD_VERTICES = 4;
 	constexpr u32 FLAG_LOW_ZOOM = 1u;

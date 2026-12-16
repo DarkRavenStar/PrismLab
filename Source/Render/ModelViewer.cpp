@@ -1730,7 +1730,7 @@ namespace render
 		viewer.m_Bloom = clamped;
 	}
 
-	u32 render::ViewerBloomLevelCount(u32 width, u32 height, u32 requested)
+	u32 ViewerBloomLevelCount(u32 width, u32 height, u32 requested)
 	{
 		const u32 shortEdge = std::min(width, height);
 		u32 count = 0;

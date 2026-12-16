@@ -25,6 +25,12 @@ if(ANDROID OR PRISMLAB_OHOS_APP)
 else()
     add_executable(prismlab_editor main.cpp EditorHost.cpp EditorArguments.cpp EditorInput.cpp FrameSequence.cpp Screenshot.cpp ${PRISMLAB_SELFTEST_SOURCE} MSDFTextHost.cpp MSDFTextVulkan.cpp EditorGPU.cpp StressGPU.cpp ModelViewerGPU.cpp VulkanUIHost.cpp VulkanCanvas.cpp)
 endif()
+# Vulkan create-info structs are filled with designated initializers that leave pNext and other fields zero on purpose;
+# GCC and clang -Wextra would flag every one of them (same rule as Source/Render/CMakeLists.txt).
+set_source_files_properties(
+    MSDFTextVulkan.cpp VulkanUIHost.cpp VulkanCanvas.cpp
+    PROPERTIES COMPILE_OPTIONS "$<$<CXX_COMPILER_ID:Clang,GNU>:-Wno-missing-field-initializers>"
+)
 if(NOT ANDROID AND NOT PRISMLAB_OHOS_APP)
     add_executable(prismlab_preview_cache PreviewCacheTool.cpp)
     target_link_libraries(prismlab_preview_cache PRIVATE prismlab::editor prismlab::render_gpu)

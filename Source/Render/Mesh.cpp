@@ -393,7 +393,7 @@ namespace
 
 namespace render
 {
-	void render::ComputeBoundingSphere(render::MeshGeometry& mesh)
+	void ComputeBoundingSphere(render::MeshGeometry& mesh)
 	{
 		if (mesh.m_Vertices.empty())
 		{

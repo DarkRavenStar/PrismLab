@@ -1826,7 +1826,7 @@ namespace render
 {
 	namespace vulkan
 	{
-		VkFormat render::vulkan::ToVulkanFormat(render::TextureFormat format)
+		VkFormat ToVulkanFormat(render::TextureFormat format)
 		{
 			switch (format)
 			{
@@ -1851,7 +1851,7 @@ namespace render
 			return VK_FORMAT_UNDEFINED;
 		}
 
-		void render::vulkan::SetObjectName(
+		void SetObjectName(
 			const render::vulkan::VulkanDevice& vk,
 			VkObjectType type,
 			u64 object,

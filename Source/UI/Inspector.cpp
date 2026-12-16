@@ -484,7 +484,7 @@ namespace
 
 namespace ui
 {
-	std::string ui::InspectorLabel(const char* fieldName)
+	std::string InspectorLabel(const char* fieldName)
 	{
 		std::string name = fieldName;
 

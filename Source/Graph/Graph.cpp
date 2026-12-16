@@ -1472,7 +1472,7 @@ namespace graph
 		"ADD_NODE", "REMOVE_NODE", "ADD_SOCKET", "ADD_LINK", "REMOVE_LINK", "SET_NODE_DATA",
 	};
 
-	const undo::ChangeDomain graph::GRAPH_CHANGES =
+	const undo::ChangeDomain GRAPH_CHANGES =
 	{
 		.m_Name = "graph",
 		.m_OpNames = GRAPH_OP_NAMES,
@@ -1482,7 +1482,7 @@ namespace graph
 		.m_Validate = &IsPayloadValid,
 	};
 
-	graph::Error graph::Undo(graph::Graph& graph)
+	graph::Error Undo(graph::Graph& graph)
 	{
 		const undo::DomainBinding bindings[] =
 		{

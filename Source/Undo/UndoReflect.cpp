@@ -154,7 +154,7 @@ namespace
 
 namespace undo
 {
-	bool undo::IsTriviallyCopyable(const reflect::TypeInfo& type)
+	bool IsTriviallyCopyable(const reflect::TypeInfo& type)
 	{
 		switch (type.m_Type)
 		{

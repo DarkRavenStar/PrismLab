@@ -672,7 +672,7 @@ namespace render
 		return color + Vec3Of(sky.m_SunRadiance) * sun;
 	}
 
-	core::Vec3 render::CubeDirection(u32 face, u32 column, u32 row, u32 size)
+	core::Vec3 CubeDirection(u32 face, u32 column, u32 row, u32 size)
 	{
 		const f32 u = 2.0f * (static_cast<f32>(column) + 0.5f) / static_cast<f32>(size) - 1.0f;
 		const f32 v = 2.0f * (static_cast<f32>(row) + 0.5f) / static_cast<f32>(size) - 1.0f;
@@ -891,7 +891,7 @@ namespace render
 				 .m_BrdfLutSampleCount = 128 };
 	}
 
-	void render::EvaluateShBasis(core::Vec3 direction, f32 (&basis)[render::SH_COEFFICIENT_COUNT])
+	void EvaluateShBasis(core::Vec3 direction, f32 (&basis)[render::SH_COEFFICIENT_COUNT])
 	{
 		basis[0] = 0.282095f;
 		basis[1] = 0.488603f * direction.y;

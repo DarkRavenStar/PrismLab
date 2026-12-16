@@ -103,7 +103,7 @@ namespace platform
 {
 	struct FileWatcherNative
 	{
-		explicit platform::FileWatcherNative(core::Allocator allocator)
+		explicit FileWatcherNative(core::Allocator allocator)
 			: m_Allocator(allocator)
 			, m_Text(allocator)
 			, m_Pending(allocator)

@@ -406,7 +406,7 @@ namespace render
 		return (static_cast<u64>(handle.m_Generation) << 32) | handle.m_Index;
 	}
 
-	render::TextureHandle render::UnpackTextureHandle(u64 userData)
+	render::TextureHandle UnpackTextureHandle(u64 userData)
 	{
 		return { .m_Index = static_cast<u32>(userData & 0xffffffffu),
 			.m_Generation = static_cast<u32>(userData >> 32) };
@@ -417,7 +417,7 @@ namespace render
 		return (static_cast<u64>(handle.m_Generation) << 32) | handle.m_Index;
 	}
 
-	BufferHandle render::UnpackBufferHandle(u64 userData)
+	BufferHandle UnpackBufferHandle(u64 userData)
 	{
 		return { .m_Index = static_cast<u32>(userData & 0xffffffffu),
 			.m_Generation = static_cast<u32>(userData >> 32) };

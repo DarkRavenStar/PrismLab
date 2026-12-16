@@ -1833,7 +1833,7 @@ namespace undo
 		return history.m_Saved != history.m_Current;
 	}
 
-	undo::UndoError undo::ApplyFieldChange(
+	undo::UndoError ApplyFieldChange(
 		const undo::PatchTarget& target,
 		const undo::UndoHistory& history,
 		const undo::UndoChange& change,

@@ -669,7 +669,7 @@ namespace render
 		return "?";
 	}
 
-	render::ResourceState render::GetUsageState(render::FrameGraphUsage usage)
+	render::ResourceState GetUsageState(render::FrameGraphUsage usage)
 	{
 		const u32 index = static_cast<u32>(usage);
 

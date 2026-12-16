@@ -179,7 +179,7 @@ namespace
 
 namespace scene
 {
-	const undo::ChangeDomain scene::SCENE_CHANGES =
+	const undo::ChangeDomain SCENE_CHANGES =
 	{
 		.m_Name = "scene",
 		.m_OpNames = SCENE_OP_NAMES,

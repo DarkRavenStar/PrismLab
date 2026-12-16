@@ -1701,7 +1701,7 @@ namespace render
 			return true;
 		}
 
-		void render::vulkan::FlushVulkanUploads(render::Device& device)
+		void FlushVulkanUploads(render::Device& device)
 		{
 			render::vulkan::VulkanDevice& vk = *device.m_Vulkan;
 

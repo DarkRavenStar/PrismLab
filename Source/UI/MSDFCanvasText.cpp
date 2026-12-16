@@ -184,7 +184,7 @@ namespace ui
 		return true;
 	}
 
-	f32 ui::PixelsPerEmForLineHeight(const ui::MSDFAtlas& atlas, f32 lineHeight)
+	f32 PixelsPerEmForLineHeight(const ui::MSDFAtlas& atlas, f32 lineHeight)
 	{
 		const f32 heightEm = atlas.m_AscentEm - atlas.m_DescentEm;
 

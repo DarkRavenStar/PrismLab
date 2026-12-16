@@ -4403,7 +4403,7 @@ namespace
 
 namespace editor
 {
-	bool editor::MatchesCommandQuery(const char* name, const char* query)
+	bool MatchesCommandQuery(const char* name, const char* query)
 	{
 		constexpr std::size_t MAX_TOKEN_LENGTH = 64; // longer than any word of a command name
 		const char* cursor = query;
@@ -4480,7 +4480,7 @@ namespace editor
 		return true;
 	}
 
-	bool editor::StartBundledTour(editor::Workspace& workspace, const char* fileStem)
+	bool StartBundledTour(editor::Workspace& workspace, const char* fileStem)
 	{
 		const std::string path = std::string(workspace.m_Options.m_TourFolder) + fileStem + TOUR_FILE_EXTENSION;
 
@@ -4537,7 +4537,7 @@ namespace editor
 		}
 	}
 
-	void editor::LogToWorkspace(editor::Workspace& workspace, editor::LogLevel level, const char* format, ...)
+	void LogToWorkspace(editor::Workspace& workspace, editor::LogLevel level, const char* format, ...)
 	{
 		char text[256];
 		std::va_list args;
@@ -4570,7 +4570,7 @@ namespace editor
 		return rows;
 	}
 
-	std::vector<editor::ShortcutRow> editor::KeyboardShortcutRows()
+	std::vector<editor::ShortcutRow> KeyboardShortcutRows()
 	{
 		std::vector<editor::ShortcutRow> rows = CommandShortcutRows();
 		std::erase_if
@@ -4586,7 +4586,7 @@ namespace editor
 		return rows;
 	}
 
-	bool editor::DrawPathMenuItem(const char* path)
+	bool DrawPathMenuItem(const char* path)
 	{
 		// ImGui::MenuItem takes "##" in its label as the start of a hidden id and cuts the path there. So the item is a
 		// selectable with a fixed id and the flags of a menu item, and the path is drawn over it as plain text.
@@ -4634,7 +4634,7 @@ namespace editor
 		document.MoveSelection(events.m_MovedNodes, events.m_MovedFrames, events.m_MoveDelta);
 	}
 
-	bool editor::RequestDiscard(editor::Workspace& workspace, editor::DiscardAction action, const char* target)
+	bool RequestDiscard(editor::Workspace& workspace, editor::DiscardAction action, const char* target)
 	{
 		if (workspace.m_Options.m_IsScripted || !HasUnsavedWork(workspace, action))
 		{
@@ -4660,7 +4660,7 @@ namespace editor
 		return false;
 	}
 
-	void editor::AnswerDiscardQuestion(editor::Workspace& workspace, editor::DiscardAnswer answer)
+	void AnswerDiscardQuestion(editor::Workspace& workspace, editor::DiscardAnswer answer)
 	{
 		if (workspace.m_PendingDiscard == editor::DiscardAction::NONE)
 		{
@@ -4769,7 +4769,7 @@ namespace editor
 		ui::RequestDragCancel(workspace.m_FrameGraphPanel.m_Canvas);
 	}
 
-	bool editor::CanDeleteSelection(const editor::Workspace& workspace)
+	bool CanDeleteSelection(const editor::Workspace& workspace)
 	{
 		const ui::CanvasState& canvas = workspace.m_Canvas;
 		const bool hasSelectedNodes = ui::SelectedNodeCount(canvas) > 0;
@@ -4840,7 +4840,7 @@ namespace editor
 		}
 	}
 
-	bool editor::LoadScene(editor::Workspace& workspace, const char* name)
+	bool LoadScene(editor::Workspace& workspace, const char* name)
 	{
 		std::unique_ptr<editor::IDocument> document = MakeScene(name);
 
