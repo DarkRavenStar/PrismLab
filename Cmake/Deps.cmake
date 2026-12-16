@@ -39,16 +39,17 @@ macro(prismlab_add_sdl)
     add_subdirectory("${SDL_DIR}" ThirdParty/sdl EXCLUDE_FROM_ALL)
 endmacro()
 
-# Dear ImGui (docking) core + SDL3 platform backend + SDL_Renderer backend as target `imgui`.
+# Dear ImGui (docking) core + SDL3 platform backend + SDL_Renderer and Vulkan renderer backends as target `imgui`.
 macro(prismlab_add_imgui)
     prismlab_dep_dir(imgui IMGUI_DIR)
     add_library(imgui STATIC
         "${IMGUI_DIR}/imgui.cpp" "${IMGUI_DIR}/imgui_draw.cpp" "${IMGUI_DIR}/imgui_tables.cpp"
         "${IMGUI_DIR}/imgui_widgets.cpp" "${IMGUI_DIR}/imgui_demo.cpp"
-        "${IMGUI_DIR}/backends/imgui_impl_sdl3.cpp" "${IMGUI_DIR}/backends/imgui_impl_sdlrenderer3.cpp")
-    target_include_directories(imgui SYSTEM PUBLIC "${IMGUI_DIR}" "${IMGUI_DIR}/backends")
+        "${IMGUI_DIR}/backends/imgui_impl_sdl3.cpp" "${IMGUI_DIR}/backends/imgui_impl_sdlrenderer3.cpp"
+        "${IMGUI_DIR}/backends/imgui_impl_vulkan.cpp")
+    target_include_directories(imgui SYSTEM PUBLIC "${IMGUI_DIR}" "${IMGUI_DIR}/backends" "${CMAKE_SOURCE_DIR}/ThirdParty/vulkan/include")
     # our config (32-bit ImDrawIdx), see ThirdParty/imgui_user_config.h; PUBLIC: every includer of imgui.h must see the same index type
-    target_compile_definitions(imgui PUBLIC IMGUI_USER_CONFIG="${CMAKE_SOURCE_DIR}/ThirdParty/imgui_user_config.h")
+    target_compile_definitions(imgui PUBLIC IMGUI_USER_CONFIG="${CMAKE_SOURCE_DIR}/ThirdParty/imgui_user_config.h" IMGUI_IMPL_VULKAN_NO_PROTOTYPES)
     target_link_libraries(imgui PUBLIC ${PRISMLAB_SDL_TARGET})
     target_compile_features(imgui PUBLIC cxx_std_17)
     if(PRISMLAB_ZIG)

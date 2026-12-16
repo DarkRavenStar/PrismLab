@@ -603,6 +603,13 @@ namespace editor
 		panel.m_Links.clear();
 		panel.m_Frames.clear();
 		core::ClearStringTable(panel.m_Names);
+		++panel.m_GraphRevision;
+
+		if (panel.m_GraphRevision == 0)
+		{
+			panel.m_GraphRevision = 1;
+		}
+
 		const render::FrameGraphDebugView& plan = panel.m_View;
 		const std::vector<u32> textureByName = MapTexturesByName(panel);
 		std::vector<ResourceSocket> resourceSockets;
@@ -880,7 +887,7 @@ namespace editor
 								   .m_Frames = std::span<const ui::FrameRow>(panel.m_Frames),
 								   .m_TypeCompatibility = {},
 								   .m_TypeCount = 0,
-								   .m_Revision = 0 };
+								   .m_Revision = panel.m_GraphRevision };
 
 		// read only: the events are ignored
 		ui::DrawCanvas(panel.m_Canvas, graph, panel.m_Options, panel.m_Events);

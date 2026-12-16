@@ -22,6 +22,7 @@
 #include "Render/RenderSystems.h"
 #include "Render/Renderer.h"
 
+struct SDL_Window;
 struct SDL_GPUDevice;
 struct SDL_Renderer;
 struct SDL_Texture;
@@ -35,6 +36,9 @@ namespace editor
 		// The SDL renderer's own GPU device when it is the "gpu" renderer (AttachEditorGPURenderer), adopted by m_Device on
 		// creation; nullptr = m_Device creates (and owns) a device of its own. Not owned.
 		SDL_GPUDevice* m_ExternalSdlGpuDevice = nullptr;
+		// When non-null (AttachEditorGPUWindow), m_Device is created as native Vulkan with presentation enabled for this
+		// SDL_WINDOW_VULKAN window. Not owned; must outlive EditorGPU.
+		SDL_Window* m_PresentationWindow = nullptr;
 		render::Device m_Device;
 		// compiles material HLSL on the job system's blocking lane
 		material::ShaderService* m_ShaderService = nullptr;
@@ -50,6 +54,9 @@ namespace editor
 	// Remembers the GPU device of `renderer` when it is SDL's "gpu" renderer, for the device to adopt when the first panel asks
 	// for it (nothing is created here). The renderer must outlive the EditorGPU (DestroyEditorGPU first).
 	void AttachEditorGPURenderer(EditorGPU& gpu, SDL_Renderer* renderer);
+
+	// Remembers the SDL_WINDOW_VULKAN window for unified native Vulkan presentation. The window must outlive EditorGPU.
+	void AttachEditorGPUWindow(EditorGPU& gpu, SDL_Window* window);
 
 	// Creates the device on the first call; false when it could not be created.
 	bool EnsureEditorGPU(EditorGPU& gpu);

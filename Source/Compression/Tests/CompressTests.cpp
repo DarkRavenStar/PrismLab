@@ -462,3 +462,59 @@ TEST_CASE("DecompressIntoTheBufferHoldingTheFrameIsSafe")
 	REQUIRE(array.m_Count == input.size());
 	CHECK(std::memcmp(array.m_Items, input.data(), input.size()) == 0);
 }
+
+// Malformed in-place decompression must fail header validation before allocating a temporary copy,
+// and a valid in-place decompression must route its temporary copy through CompressOptions::m_Allocator.
+TEST_CASE("InPlaceDecompressValidatesBeforeCopyingAndUsesOptionsAllocator")
+{
+	core::AllocationTracker tracker{ .m_Parent = core::HeapAllocator(), .m_GuardSize = 16 };
+	const CompressOptions tracked = { .m_Allocator = core::TrackingAllocator(tracker) };
+
+	// Malformed frame inside `out`: CheckFrame fails before any allocator call, and `out` is cleared.
+	std::vector<u8> garbage(128, u8{ 0x5au });
+	CHECK(Decompress(garbage.data(), garbage.size(), tracked, garbage) == Status::NOT_A_FRAME);
+	CHECK(garbage.empty());
+	CHECK(core::GetAllocationStats(tracker).m_AllocationCount == 0);
+
+	core::Array<u8> garbageArray(core::HeapAllocator());
+	REQUIRE(core::Reserve(garbageArray, 128));
+	std::memset(garbageArray.m_Items, 0x5a, 128);
+	garbageArray.m_Count = 128;
+	CHECK
+	(
+		Decompress(garbageArray.m_Items, garbageArray.m_Count, tracked, garbageArray) ==
+		Status::NOT_A_FRAME
+	);
+
+	CHECK(garbageArray.m_Count == 0);
+	CHECK(core::GetAllocationStats(tracker).m_AllocationCount == 0);
+
+	// Valid in-place frame with an OOM allocator: fails cleanly with OUT_OF_MEMORY instead of throwing.
+	const std::vector<u8> input = MakeShaderLikeBytes(8192);
+	std::vector<u8> packed;
+	REQUIRE(Compress(input.data(), input.size(), {}, packed) == Status::OK);
+
+	AllocationBudget budget{ .m_AllocationsLeft = 0 };
+	const CompressOptions oomOptions = { .m_Allocator = BudgetAllocator(budget) };
+
+	std::vector<u8> inPlaceVec = packed;
+	CHECK
+	(
+		Decompress(inPlaceVec.data(), inPlaceVec.size(), oomOptions, inPlaceVec) ==
+		Status::OUT_OF_MEMORY
+	);
+
+	CHECK(inPlaceVec.empty());
+
+	core::Array<u8> inPlaceArray(core::HeapAllocator());
+	REQUIRE(core::Reserve(inPlaceArray, packed.size()));
+	std::memcpy(inPlaceArray.m_Items, packed.data(), packed.size());
+	inPlaceArray.m_Count = packed.size();
+	CHECK
+	(
+		Decompress(inPlaceArray.m_Items, inPlaceArray.m_Count, oomOptions, inPlaceArray) ==
+		Status::OUT_OF_MEMORY
+	);
+
+	CHECK(inPlaceArray.m_Count == 0);
+}

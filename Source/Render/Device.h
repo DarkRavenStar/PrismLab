@@ -28,6 +28,7 @@
 #include "Core/BasicTypes.h"
 #include "Core/HandlePool.h"
 
+struct SDL_Window;
 struct SDL_GPUDevice;
 struct SDL_GPUBuffer;
 struct SDL_GPUTexture;
@@ -503,6 +504,10 @@ namespace render
 		// Native Vulkan: the folder of vk_pipeline_cache.bin (the VkPipelineCache saved at shutdown and loaded at start).
 		// nullptr or empty = the application's preference folder. The copy is taken inside CreateDevice.
 		const char* m_PipelineCacheDirectory = nullptr;
+		// Native Vulkan: when non-null, enables SDL's Vulkan instance extensions, creates a VkSurfaceKHR for this
+		// SDL_WINDOW_VULKAN window, requires a physical device and graphics queue supporting presentation, and enables
+		// VK_KHR_swapchain. Not owned; the window must outlive the Device.
+		SDL_Window* m_PresentationWindow = nullptr;
 	};
 
 	// Returns false (and logs) when no GPU device could be created.

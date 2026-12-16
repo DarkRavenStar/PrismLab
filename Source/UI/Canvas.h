@@ -272,9 +272,20 @@ namespace ui
 		u32 m_HoveredValueSocket = INVALID_INDEX; // input whose value field is under the cursor
 		u32 m_HoveredValueComponent = 0; // and which of its fields
 
-		// Per-frame caches (rebuilt by ComputeLayout).
-		// The cells that the hit tests read (BuildHitGrid); ComputeLayout empties them when it changes a card, socket, link or frame. A fixed table of about 20 KB inside the
-		// state: building it allocates nothing.
+		// Per-frame caches (rebuilt by ComputeLayout when revision or drag state changes).
+		struct LayoutCache
+		{
+			bool m_IsValid = false;
+			u32 m_Revision = 0;
+			DragType m_DragType = DragType::NONE;
+			const NodeRow* m_NodesPtr = nullptr;
+			u32 m_NodeCount = 0;
+			u32 m_SocketCount = 0;
+			u32 m_LinkCount = 0;
+			u32 m_FrameCount = 0;
+		};
+		LayoutCache m_LayoutCache;
+		// The cells that the hit tests read (BuildHitGrid); ComputeLayout empties them when it changes a card, socket, link or frame.
 		HitGrid m_HitGrid;
 		HitGridInputs m_HitGridInputs;
 		std::vector<NodeLayout> m_NodeLayouts;

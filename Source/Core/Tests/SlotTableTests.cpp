@@ -120,14 +120,50 @@ TEST_CASE("SlotTableFreedSlotChangesGenerationAndIsReused")
 	DestroySlotTable(table);
 }
 
-TEST_CASE("SlotTableGenerationSkipsZeroWhenItWraps")
+TEST_CASE("SlotTablePermanentlyRetiresSlotWhenGenerationWraps")
 {
+	// Seed generation to UINT32_MAX - 1: first FreeSlot advances to UINT32_MAX and keeps the slot reusable;
+	// second FreeSlot wraps ++gen to 0 and permanently retires the slot off the free list.
 	SlotTable table = CreateSlotTable(1, HeapAllocator());
-	table.m_Rows[0].m_Generation = 0xffffffffu;
-	const SlotHandle handle = Allocate(table);
-	CHECK(FreeSlot(table, handle.m_Slot, handle.m_Generation));
-	CHECK(GetSlotGeneration(table, 0) == 1);
+	table.m_Rows[0].m_Generation = 0xfffffffeu;
+	const SlotHandle penultimate = Allocate(table);
+	REQUIRE(penultimate.m_Slot == 0);
+	CHECK(penultimate.m_Generation == 0xfffffffeu);
+	CHECK(FreeSlot(table, penultimate.m_Slot, penultimate.m_Generation));
+	CHECK(GetSlotGeneration(table, 0) == 0xffffffffu);
+
+	const SlotHandle last = Allocate(table);
+	REQUIRE(last.m_Slot == 0);
+	CHECK(last.m_Generation == 0xffffffffu);
+	CHECK(FreeSlot(table, last.m_Slot, last.m_Generation));
+	CHECK(GetSlotGeneration(table, 0) == 0);
+	CHECK(table.m_Rows[0].m_NextFreeOrState == SLOT_STATE_EXHAUSTED);
+	CHECK(table.m_Count == 0);
+	CHECK(AllocateSlot(table) == SLOT_INDEX_NONE);
+	CHECK(!IsSlotLive(table, 0, 0));
+	CHECK(!IsSlotLive(table, 0, 1));
+	CHECK(!IsSlotLive(table, 0, 0xffffffffu));
+	CHECK(!ReviveSlot(table, 0, 0));
+	CHECK(!ReleaseSlot(table, 0, 0));
 	DestroySlotTable(table);
+
+	// Same permanent retirement via RetireSlot + ReleaseSlot.
+	SlotTable retiredTable = CreateSlotTable(1, HeapAllocator());
+	retiredTable.m_Rows[0].m_Generation = 0xfffffffeu;
+	const SlotHandle first = Allocate(retiredTable);
+	REQUIRE(RetireSlot(retiredTable, first.m_Slot, first.m_Generation));
+	REQUIRE(ReleaseSlot(retiredTable, first.m_Slot, first.m_Generation));
+	const SlotHandle finalHandle = Allocate(retiredTable);
+	REQUIRE(finalHandle.m_Slot == 0);
+	CHECK(finalHandle.m_Generation == 0xffffffffu);
+	REQUIRE(RetireSlot(retiredTable, finalHandle.m_Slot, finalHandle.m_Generation));
+	REQUIRE(ReleaseSlot(retiredTable, finalHandle.m_Slot, finalHandle.m_Generation));
+	CHECK(GetSlotGeneration(retiredTable, 0) == 0);
+	CHECK(retiredTable.m_Rows[0].m_NextFreeOrState == SLOT_STATE_EXHAUSTED);
+	CHECK(AllocateSlot(retiredTable) == SLOT_INDEX_NONE);
+	CHECK(!ReviveSlot(retiredTable, 0, 0));
+	CHECK(!ReleaseSlot(retiredTable, 0, 0));
+	DestroySlotTable(retiredTable);
 }
 
 TEST_CASE("SlotTableRetireReviveAndRelease")

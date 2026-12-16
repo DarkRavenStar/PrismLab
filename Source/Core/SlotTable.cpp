@@ -7,14 +7,6 @@
 
 namespace
 {
-	// Generation after `generation`: the next one, skipping 0 (the null handle) when it wraps around.
-	u32 NextGeneration(u32 generation)
-	{
-		const u32 next = generation + 1;
-
-		return next == 0 ? 1 : next;
-	}
-
 	// Marks `slot` IN USE in the live bitset (and its word in the summary).
 	void SetLiveBit(core::SlotTable& table, u32 slot)
 	{
@@ -42,6 +34,23 @@ namespace
 	{
 		table.m_Rows[slot].m_NextFreeOrState = table.m_FreeHead;
 		table.m_FreeHead = slot;
+	}
+
+	// Advances `slot`'s generation and returns it to the free list, or permanently retires it when ++generation wraps to 0.
+	void AdvanceGenerationOrExhaust(core::SlotTable& table, u32 slot, u32 generation)
+	{
+		const u32 next = generation + 1;
+
+		if (next == 0)
+		{
+			table.m_Rows[slot].m_Generation = 0;
+			table.m_Rows[slot].m_NextFreeOrState = core::SLOT_STATE_EXHAUSTED;
+
+			return;
+		}
+
+		table.m_Rows[slot].m_Generation = next;
+		PushFree(table, slot);
 	}
 } // namespace
 
@@ -204,8 +213,7 @@ namespace core
 			return false;
 		}
 
-		table.m_Rows[slot].m_Generation = NextGeneration(generation);
-		PushFree(table, slot);
+		AdvanceGenerationOrExhaust(table, slot, generation);
 		ClearLiveBit(table, slot);
 		--table.m_Count;
 
@@ -251,8 +259,7 @@ namespace core
 			return false;
 		}
 
-		table.m_Rows[slot].m_Generation = NextGeneration(generation);
-		PushFree(table, slot);
+		AdvanceGenerationOrExhaust(table, slot, generation);
 
 		return true;
 	}

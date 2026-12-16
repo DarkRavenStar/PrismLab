@@ -591,6 +591,15 @@ namespace editor
 		bool canZeroReadback
 	)
 	{
+		// Unified native Vulkan UI (renderer == nullptr): render straight into m_ColorTarget with zero readback.
+		if (renderer == nullptr)
+		{
+			gpu.m_HasPicture = render::ViewerRender(gpu.m_Viewer, view, nullptr);
+			gpu.m_UsesZeroReadback = true;
+
+			return;
+		}
+
 		// A failed render, wrap or upload leaves m_HasPicture false: the next frame tries again.
 		if (canZeroReadback)
 		{

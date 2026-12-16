@@ -6,10 +6,18 @@
 
 #pragma once
 
+#include <cstring>
+
 namespace editor
 {
 	inline constexpr const char* GPU_RENDERER_NAME = "gpu";
 	inline constexpr const char* SOFTWARE_RENDERER_NAME = "software";
+	inline constexpr const char* NATIVE_VULKAN_RENDERER_NAME = "vulkan-native";
+
+	inline bool IsNativeVulkanRenderer(const char* requested)
+	{
+		return requested != nullptr && std::strcmp(requested, NATIVE_VULKAN_RENDERER_NAME) == 0;
+	}
 
 #ifdef __ANDROID__
 	inline constexpr bool IS_GPU_RENDERER_DEFAULT = true;

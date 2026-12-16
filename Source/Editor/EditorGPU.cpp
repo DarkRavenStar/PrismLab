@@ -13,13 +13,27 @@ namespace editor
 		gpu.m_ExternalSdlGpuDevice = render::GetSdlRendererGPUDevice(renderer);
 	}
 
+	void AttachEditorGPUWindow(EditorGPU& gpu, SDL_Window* window)
+	{
+		gpu.m_PresentationWindow = window;
+		gpu.m_ExternalSdlGpuDevice = nullptr;
+	}
+
 	bool EnsureEditorGPU(EditorGPU& gpu)
 	{
 		if (!gpu.m_HasTriedCreate)
 		{
 			gpu.m_HasTriedCreate = true;
 			++gpu.m_DeviceCreateCount;
-			const render::DeviceDesc desc{ .m_ExternalSdlGpuDevice = gpu.m_ExternalSdlGpuDevice };
+			render::DeviceDesc desc;
+			desc.m_ExternalSdlGpuDevice = gpu.m_ExternalSdlGpuDevice;
+
+			if (gpu.m_PresentationWindow != nullptr)
+			{
+				desc.m_Backend = "vulkan";
+				desc.m_PresentationWindow = gpu.m_PresentationWindow;
+			}
+
 			gpu.m_IsReady = render::CreateDevice(gpu.m_Device, desc);
 
 			if (!gpu.m_IsReady && gpu.m_ExternalSdlGpuDevice != nullptr)

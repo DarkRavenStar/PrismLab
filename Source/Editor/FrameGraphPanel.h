@@ -52,6 +52,8 @@ namespace editor
 		std::vector<ui::LinkRow> m_Links;
 		std::vector<ui::FrameRow> m_Frames;
 		core::StringTable m_Names;
+		// monotonic revision incremented by SetFrameGraph so CanvasState::LayoutCache never serves stale plans
+		u32 m_GraphRevision = 1;
 	};
 
 	// Replaces the plan and rebuilds the canvas rows and texts; the view is fitted again.

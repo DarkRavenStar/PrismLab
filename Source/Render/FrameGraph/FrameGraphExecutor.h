@@ -33,6 +33,10 @@ namespace render
 		std::vector<u64> m_SlotOffsets; // aliasing tier: per pool slot, its offset in the block
 		// planned barriers: one compiled pass's rows, resolved to device handles
 		std::vector<ResourceTransition> m_Transitions;
+		// aliasing tier: physical-memory handoff barriers per compiled pass
+		std::vector<FrameGraphAliasBarrier> m_AliasBarriers;
+		// early BeginRenderPass failure: prefix exit transitions
+		std::vector<FrameGraphTransition> m_PrefixExitTransitions;
 		// aliasing tier: PlanAliasing's output, reused each frame
 		FrameGraphAliasingPlan m_AliasingPlan;
 		FrameGraphAliasingScratch m_AliasingScratch; // and its working arrays

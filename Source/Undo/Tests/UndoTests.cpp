@@ -2415,3 +2415,45 @@ TEST_CASE("AWholeTableOfPartRowsIsRefused")
 
 	CHECK(rows.size() == 4);
 }
+
+// A checksum-valid file whose parent/child links disagree (an orphaned non-root step not listed in its parent's
+// m_FirstChild / m_NextSibling chain, or a m_RedoChild outside that chain) must be rejected without touching `target`.
+TEST_CASE("SavedHistoryRefusesOrphanedChildAndDisconnectedRedoChild")
+{
+	undo::UndoHistory history = undo::CreateHistory();
+	Counter counter;
+	SetValue(history, counter, 10, "only");
+	const undo::ChangeDomain* const domains[] = { &undo::OBJECT_FIELDS };
+	const undo::UndoFileContext context = { .m_Domains = domains, .m_DocumentHash = 42 };
+	std::vector<u8> bytes;
+	REQUIRE(undo::WriteHistory(history, context, bytes) == undo::UndoFileStatus::OK);
+
+	// Layout of step 0 in UndoFile: header (4 + 4 + 8 + 8*4 = 48 B) + domain table (4 + len(name)) + step 0 label (64 B)
+	// followed by u32 m_Parent, m_FirstChild, m_NextSibling, m_RedoChild.
+	const std::size_t headerBytes = 4 + 4 + 8 + 4 * 8;
+	const std::size_t domainTableBytes = sizeof(u32) + std::strlen(undo::OBJECT_FIELDS.m_Name);
+	const std::size_t rootFirstChildOffset =
+		headerBytes + domainTableBytes + undo::LABEL_CAPACITY + sizeof(u32);
+
+	const std::size_t rootRedoChildOffset = rootFirstChildOffset + 2 * sizeof(u32);
+
+	undo::UndoHistory target = undo::CreateHistory();
+	SetValue(target, counter, 99, "kept");
+
+	// Exact 2-step orphan-child counterexample: root has m_FirstChild = NO_STEP and m_RedoChild = NO_STEP,
+	// while step 1 still has m_Parent = 0 and m_Depth = 1.
+	std::vector<u8> orphan = bytes;
+	const u32 noStep = undo::NO_STEP;
+	std::memcpy(orphan.data() + rootFirstChildOffset, &noStep, sizeof(noStep));
+	std::memcpy(orphan.data() + rootRedoChildOffset, &noStep, sizeof(noStep));
+	SealUndoFile(orphan);
+	CHECK(undo::ReadHistory(orphan, context, target) == undo::UndoFileStatus::MALFORMED);
+	CHECK(undo::StepCount(target) == 2); // untouched on failure
+
+	// Disconnected m_RedoChild: root has m_FirstChild = NO_STEP but m_RedoChild = 1.
+	std::vector<u8> badRedo = bytes;
+	std::memcpy(badRedo.data() + rootFirstChildOffset, &noStep, sizeof(noStep));
+	SealUndoFile(badRedo);
+	CHECK(undo::ReadHistory(badRedo, context, target) == undo::UndoFileStatus::MALFORMED);
+	CHECK(undo::StepCount(target) == 2);
+}

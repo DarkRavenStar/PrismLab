@@ -91,3 +91,14 @@ skip_folders = ["ThirdParty", "thirdparty", "build", "node_modules", "Golden", "
 # pattern = '\b(?:std::)?printf\s*\('
 # message = "printf in the renderer: use the log layer"
 # max_uses = 0
+
+[[regex_rules]]
+id = "no_std_node_containers"
+description = "production code uses contiguous containers (core::FlatMap, core::Array, std::vector) instead of node-based std containers"
+dirs = ["Source"]
+suffixes = [".h", ".hpp", ".cpp", ".inl"]
+exempt_parts = ["Tests", "Bench", "ThirdParty", "thirdparty"]
+pattern = '\b(?:std::(?:unordered_map|unordered_multimap|unordered_set|unordered_multiset|map|multimap|set|multiset|list|forward_list)|(?:core::)?StdUnorderedMap)\s*<'
+message = "node-based std container in production Source/: use core::FlatMap, core::Array, or std::vector"
+# 1 existing use: Source/Core/StdAllocator.h defines the StdUnorderedMap alias itself (matching [hot_containers]).
+max_uses = 1

@@ -42,6 +42,38 @@ namespace
 		return true;
 	}
 
+	// Moves `gpu.m_Texture` into `gpu.m_RetiredTexture` so the current frame's already-recorded ImGui draw data can
+	// still present it; the next UpdateStressGPU destroys `m_RetiredTexture` before mutating the backing target.
+	void DeferRetireTexture(StressGPU& gpu)
+	{
+		if (gpu.m_Texture != nullptr)
+		{
+			render::ReleaseRetiredSdlTexture(gpu.m_RetiredTexture);
+			gpu.m_RetiredTexture = gpu.m_Texture;
+			gpu.m_Texture = nullptr;
+			gpu.m_HasPicture = false;
+		}
+	}
+
+	// True when a pending resize or renderer recreation needs the zero-readback wrapper retired first.
+	bool ShouldDeferForZeroReadbackWrapper(const StressGPU& gpu, u32 requestedInstanceCount)
+	{
+		if (!gpu.m_UsesZeroReadback || gpu.m_Texture == nullptr)
+		{
+			return false;
+		}
+
+		const u32 width = gpu.m_SizeTracker.m_CurrentWidth;
+		const u32 height = gpu.m_SizeTracker.m_CurrentHeight;
+		const bool needsResize = width != 0 && height != 0 &&
+			(width != gpu.m_Width || height != gpu.m_Height) &&
+			render::ShouldTryRenderSize(gpu.m_RefusedSize, width, height);
+
+		const bool needsRecreate = gpu.m_RendererInstanceCount != requestedInstanceCount;
+
+		return needsResize || needsRecreate;
+	}
+
 	// The renderer keeps GPU copies of the mesh, material and instance tables; a new scene needs a new renderer.
 	bool RecreateRenderer(StressGPU& gpu, EditorGPU& editorGpu, u32 instanceCount)
 	{
@@ -124,17 +156,82 @@ namespace
 		};
 	}
 
-	// One RenderScene of the panel's scene from its orbiting camera, read back and uploaded to the texture; remembers the key it
-	// drew for (gpu.m_PictureHash) once the upload worked.
-	void RenderStressPicture(
+	// Returns true when the zero-readback path succeeded (or rendered nothing to fall back from); false when wrapping
+	// failed and the caller should fall back to CPU readback + upload.
+	bool RenderStressPictureZeroReadback(
 		StressGPU& gpu,
+		EditorGPU& editorGpu,
 		StressPanel& panel,
 		SDL_Renderer* renderer,
+		const render::CullView& cullView,
+		const render::ViewParameters& viewParameters,
 		const StressPictureKey& pictureKey
 	)
 	{
-		const f32 aspect = static_cast<f32>(gpu.m_Width) / static_cast<f32>(gpu.m_Height);
+		if (!gpu.m_UsesZeroReadback && gpu.m_Texture != nullptr)
+		{
+			DeferRetireTexture(gpu);
+		}
 
+		const bool drawn = render::RenderScene
+		(
+			gpu.m_Renderer,
+			panel.m_Scene.m_Meshes,
+			panel.m_Scene.m_Materials,
+			panel.m_Scene.m_Instances,
+			cullView,
+			viewParameters,
+			gpu.m_Stats,
+			nullptr
+		);
+
+		if (!drawn)
+		{
+			gpu.m_UsesZeroReadback = true;
+
+			return true;
+		}
+
+		if (render::WrapSdlGPUTexture
+			(
+				renderer,
+				gpu.m_Texture,
+				render::GetNativeSdlGPUTexture(editorGpu.m_Device, gpu.m_Renderer.m_ColorTarget),
+				gpu.m_Width,
+				gpu.m_Height
+			))
+		{
+			++gpu.m_PictureCount;
+			gpu.m_HasPicture = true;
+			gpu.m_PictureHash = HashStressPicture(pictureKey);
+			gpu.m_UsesZeroReadback = true;
+
+			return true;
+		}
+
+		CORE_LOG_WARNING
+		(
+			"stress picture: texture wrap failed (%s), falling back to CPU readback",
+			SDL_GetError()
+		);
+
+		gpu.m_IsZeroReadbackDisabled = true;
+
+		return false;
+	}
+
+	// One RenderScene of the panel's scene from its orbiting camera, wrapped zero-readback on a shared SDL_GPUDevice
+	// or read back and uploaded when devices differ; remembers the key it drew for (gpu.m_PictureHash) on success.
+	void RenderStressPicture(
+		StressGPU& gpu,
+		EditorGPU& editorGpu,
+		StressPanel& panel,
+		SDL_Renderer* renderer,
+		const StressPictureKey& pictureKey,
+		bool canZeroReadback
+	)
+	{
+		const f32 aspect = static_cast<f32>(gpu.m_Width) / static_cast<f32>(gpu.m_Height);
 		const render::StressCameraState camera = render::MakeStressCamera
 		(
 			panel.m_BuiltInstanceCount,
@@ -154,6 +251,29 @@ namespace
 		render::ViewParameters viewParameters;
 		viewParameters.m_ViewProjection = camera.m_ViewProjection;
 		viewParameters.m_CameraPosition = camera.m_Position;
+
+		if (canZeroReadback && !gpu.m_IsZeroReadbackDisabled &&
+			RenderStressPictureZeroReadback
+			(
+				gpu,
+				editorGpu,
+				panel,
+				renderer,
+				cullView,
+				viewParameters,
+				pictureKey
+			))
+		{
+			return;
+		}
+
+		if (gpu.m_UsesZeroReadback && gpu.m_Texture != nullptr)
+		{
+			DeferRetireTexture(gpu);
+		}
+
+		// Unified native Vulkan UI (renderer == nullptr): render straight into m_ColorTarget with zero CPU readback.
+		std::vector<u8>* const readbackTarget = renderer != nullptr ? &gpu.m_Pixels : nullptr;
 		const bool drawn = render::RenderScene
 		(
 			gpu.m_Renderer,
@@ -163,20 +283,26 @@ namespace
 			cullView,
 			viewParameters,
 			gpu.m_Stats,
-			&gpu.m_Pixels
+			readbackTarget
 		);
 
 		if (drawn)
 		{
-			if (render::UploadRGBAToSdlTextureDeferringOld
-				(
-					renderer,
-					gpu.m_Texture,
-					gpu.m_RetiredTexture,
-					gpu.m_Pixels.data(),
-					gpu.m_Width,
-					gpu.m_Height
-				))
+			if (renderer == nullptr)
+			{
+				++gpu.m_PictureCount;
+				gpu.m_HasPicture = true;
+				gpu.m_PictureHash = HashStressPicture(pictureKey);
+			}
+			else if (render::UploadRGBAToSdlTextureDeferringOld
+					 (
+						 renderer,
+						 gpu.m_Texture,
+						 gpu.m_RetiredTexture,
+						 gpu.m_Pixels.data(),
+						 gpu.m_Width,
+						 gpu.m_Height
+					 ))
 			{
 				++gpu.m_PictureCount;
 				gpu.m_HasPicture = true;
@@ -187,6 +313,8 @@ namespace
 				CORE_LOG_WARNING("stress picture: texture upload failed: %s", SDL_GetError());
 			}
 		}
+
+		gpu.m_UsesZeroReadback = false;
 	}
 } // namespace
 
@@ -223,6 +351,15 @@ namespace editor
 			return gpu.m_Texture;
 		}
 
+		// If a zero-readback wrapper is live, this frame's already-recorded ImGui draw data may still reference it:
+		// retire the wrapper for one frame (keeping the backing colour target alive) and perform the resize/recreate next frame.
+		if (ShouldDeferForZeroReadbackWrapper(gpu, panel.m_BuiltInstanceCount))
+		{
+			DeferRetireTexture(gpu);
+
+			return nullptr;
+		}
+
 		// before a renderer is (re)made, so that a new one starts at the tracked size
 		ResizeStressPicture(gpu);
 
@@ -245,7 +382,10 @@ namespace editor
 			return gpu.m_Texture;
 		}
 
-		RenderStressPicture(gpu, panel, renderer, pictureKey);
+		SDL_GPUDevice* const rendererDevice = render::GetSdlRendererGPUDevice(renderer);
+		const bool canZeroReadback = renderer != nullptr && rendererDevice != nullptr &&
+			render::GetNativeSdlGPUDevice(editorGpu.m_Device) == rendererDevice;
+		RenderStressPicture(gpu, editorGpu, panel, renderer, pictureKey, canZeroReadback);
 
 		return gpu.m_Texture;
 	}

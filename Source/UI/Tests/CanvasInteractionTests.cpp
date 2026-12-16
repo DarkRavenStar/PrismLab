@@ -2562,6 +2562,7 @@ namespace
 		std::vector<ui::LinkRow> m_Links;
 		std::vector<ui::FrameRow> m_Frames;
 		u32 m_Columns = 1;
+		u32 m_Revision = 1;
 
 		ui::GraphView View() const
 		{
@@ -2570,7 +2571,7 @@ namespace
 			view.m_Sockets = m_Sockets;
 			view.m_Links = m_Links;
 			view.m_Frames = m_Frames;
-			view.m_Revision = 1;
+			view.m_Revision = m_Revision;
 
 			return view;
 		}
@@ -2907,7 +2908,7 @@ TEST_CASE("HitGridGivesTheBruteForceAnswerOnADenseCanvas")
 	HitScene scene;
 	scene.Prepare(288, 24, false, 1.0f, { .x = -50.0f, .y = -50.0f });
 	REQUIRE(scene.m_Grid.m_HitGrid.m_Cards.m_IsReady);
-	CHECK(scene.m_Grid.m_HitGrid.m_EntryCount <= ui::HIT_GRID_MAX_ENTRIES);
+	CHECK(scene.m_Grid.m_HitGrid.m_EntryCount > 0);
 	CHECK(!scene.m_Brute.m_HitGrid.m_Cards.m_IsReady);
 
 	const HitCounts counts = CompareAllHitTests(scene);
@@ -2957,14 +2958,15 @@ TEST_CASE("HitGridGivesTheBruteForceAnswerWhenTheWholeGraphIsShown")
 	}
 }
 
-TEST_CASE("HitGridFallsBackToBruteForceWhenItDoesNotFit")
+TEST_CASE("HitGridGrowsToIndexDense9000NodeCanvas")
 {
-	// a zoomed-out canvas of 9000 cards cannot be held in HIT_GRID_MAX_ENTRIES: the grid says not ready and every test still answers
+	// a zoomed-out canvas of 9000 cards grows the hit grid instead of falling back to brute-force scans
 	HitScene scene;
 	scene.Prepare(HIT_TOO_MANY_NODES, 90, true, 1.0f, {});
-	CHECK(!scene.m_Grid.m_HitGrid.m_Cards.m_IsReady);
-	CHECK(!scene.m_Grid.m_HitGrid.m_Links.m_IsReady);
+	CHECK(scene.m_Grid.m_HitGrid.m_Cards.m_IsReady);
 	const HitCounts counts = CompareAllHitTests(scene);
+	CHECK(scene.m_Grid.m_HitGrid.m_Links.m_IsReady);
+	CHECK(scene.m_Grid.m_HitGrid.m_EntryCount > 8192);
 	CHECK(counts.m_Mismatches == 0);
 	CHECK(counts.m_Nodes > 1000);
 }
@@ -2974,7 +2976,7 @@ TEST_CASE("HitGridSurvivesAnUnchangedLayoutAndIsEmptiedByAChangedOne")
 	HitScene scene;
 	scene.Prepare(288, 24, false, 1.0f, { .x = -50.0f, .y = -50.0f });
 	REQUIRE(scene.m_Grid.m_HitGrid.m_Cards.m_IsReady);
-	const u16 firstEntry = scene.m_Grid.m_HitGrid.m_Entries[0];
+	const u32 firstEntry = scene.m_Grid.m_HitGrid.m_Entries[0];
 
 	// the same layout again (the mouse moved over a still canvas): the grid is kept, and building again changes nothing
 	ui::ComputeLayout(scene.m_Grid, scene.m_Graph.View());
@@ -2985,6 +2987,7 @@ TEST_CASE("HitGridSurvivesAnUnchangedLayoutAndIsEmptiedByAChangedOne")
 	// a card moved: the grid is emptied, and the hit tests find the card where it is now
 	const ui::Vec2 oldCenter = ui::RectCenter(scene.m_Grid.m_NodeLayouts[3].m_Rect);
 	scene.m_Graph.m_Nodes[3].m_Position.x += 5.0f;
+	++scene.m_Graph.m_Revision;
 	ui::ComputeLayout(scene.m_Grid, scene.m_Graph.View());
 	CHECK(!scene.m_Grid.m_HitGrid.m_Cards.m_IsReady);
 	scene.BuildGrid();
@@ -2998,20 +3001,26 @@ TEST_CASE("HitGridSurvivesAnUnchangedLayoutAndIsEmptiedByAChangedOne")
 	// a link changed: the grid is emptied, link layer included
 	CHECK(scene.m_Grid.m_HitGrid.m_WasBuilt);
 	scene.m_Graph.m_Links.pop_back();
+	++scene.m_Graph.m_Revision;
 	ui::ComputeLayout(scene.m_Grid, scene.m_Graph.View());
 	CHECK(!scene.m_Grid.m_HitGrid.m_WasBuilt);
 }
 
-TEST_CASE("HitGridTakesAbout20KBAndNeverGrowsTheState")
+TEST_CASE("HitGridReusesStorageAcrossSteadyRebuilds")
 {
-	CHECK(sizeof(ui::HitGrid) < 21 * 1024);
-	CHECK(sizeof(ui::HitGrid) > 18 * 1024);
-
 	HitScene scene;
 	scene.Prepare(288, 24, false, 1.0f, { .x = -50.0f, .y = -50.0f });
-	const void* const entries = scene.m_Grid.m_HitGrid.m_Entries;
+	(void)ui::HitTestLink
+	(
+		scene.m_Grid,
+		scene.m_Graph.View(),
+		scene.m_Options,
+		{ .x = 400.0f, .y = 300.0f }
+	);
 
-	// building again, any number of times, reuses the table in the state
+	const void* const entries = scene.m_Grid.m_HitGrid.m_Entries.data();
+
+	// building again, any number of times, reuses the retained entry vector without reallocating
 	for (u32 i = 0; i < 50; ++i)
 	{
 		scene.BuildGrid();
@@ -3024,7 +3033,7 @@ TEST_CASE("HitGridTakesAbout20KBAndNeverGrowsTheState")
 		);
 	}
 
-	CHECK(scene.m_Grid.m_HitGrid.m_Entries == entries);
+	CHECK(scene.m_Grid.m_HitGrid.m_Entries.data() == entries);
 	CHECK(scene.m_Grid.m_HitGrid.m_Cards.m_IsReady);
 }
 
@@ -3138,7 +3147,7 @@ TEST_CASE("HitGridMicrobenchmarkAt200And2000Nodes")
 
 		std::printf
 		(
-			"hit grid benchmark, %u nodes, %zu links, zoom %.3f, cards %s, links %s (%u of %u cell entries)\n"
+			"hit grid benchmark, %u nodes, %zu links, zoom %.3f, cards %s, links %s (%u / %zu cell entries)\n"
 			"  node test   brute %8.1f ns   grid %8.1f ns   %6.1fx\n"
 			"  socket test brute %8.1f ns   grid %8.1f ns   %6.1fx\n"
 			"  frame test  brute %8.1f ns   grid %8.1f ns   %6.1fx\n"
@@ -3150,7 +3159,7 @@ TEST_CASE("HitGridMicrobenchmarkAt200And2000Nodes")
 			scene.m_Grid.m_HitGrid.m_Cards.m_IsReady ? "indexed" : "brute force",
 			scene.m_Grid.m_HitGrid.m_Links.m_IsReady ? "indexed" : "brute force",
 			scene.m_Grid.m_HitGrid.m_EntryCount,
-			ui::HIT_GRID_MAX_ENTRIES,
+			scene.m_Grid.m_HitGrid.m_Entries.capacity(),
 			nodeBrute,
 			nodeGrid,
 			nodeBrute / nodeGrid,

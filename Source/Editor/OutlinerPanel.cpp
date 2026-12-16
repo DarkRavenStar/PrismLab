@@ -764,7 +764,7 @@ namespace
 	// step; consecutive changes of the same widget (a drag) share one.
 	void DrawNodeInspector(editor::OutlinerPanel& panel)
 	{
-		scene::NodeRecord record;
+		scene::NodeRecord& record = panel.m_InspectorRecord;
 		const reflect::TypeInfo* type = panel.m_NodeRecordType;
 
 		if (type == nullptr || !scene::GetNodeRecord(panel.m_Scene, panel.m_Active, record))
@@ -775,8 +775,9 @@ namespace
 			return;
 		}
 
-		const scene::NodeRecord before = record;
-		std::vector<ui::FieldEdit> edits;
+		const bool wasVisible = record.m_IsVisible;
+		std::vector<ui::FieldEdit>& edits = panel.m_InspectorEdits;
+		edits.clear();
 		ui::DrawInspector(panel.m_NodeRecordRows, &record, type->m_Id, edits);
 
 		for (const ui::FieldEdit& edit : edits)
@@ -799,7 +800,7 @@ namespace
 				isContinuation
 			);
 
-			if (record.m_IsVisible != before.m_IsVisible)
+			if (record.m_IsVisible != wasVisible)
 			{
 				scene::EditSetVisible
 				(

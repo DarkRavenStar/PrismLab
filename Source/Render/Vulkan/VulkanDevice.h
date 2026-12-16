@@ -282,6 +282,7 @@ namespace render
 		{
 			VkInstance m_Instance = VK_NULL_HANDLE;
 			VkDebugUtilsMessengerEXT m_Messenger = VK_NULL_HANDLE;
+			VkSurfaceKHR m_Surface = VK_NULL_HANDLE;
 			VkPhysicalDevice m_PhysicalDevice = VK_NULL_HANDLE;
 			VkDevice m_Device = VK_NULL_HANDLE;
 			VmaAllocator m_Allocator = nullptr;
@@ -417,6 +418,7 @@ namespace render
 			bool m_IsInPlannedBarriers = false;
 			bool m_IsPassEntryPlanned = false;
 			// scratch of RecordVulkanTransitions, kept to reuse its memory
+			std::vector<VkMemoryBarrier2> m_PlannedMemoryBarriers;
 			std::vector<VkImageMemoryBarrier2> m_PlannedImageBarriers;
 			std::vector<VkBufferMemoryBarrier2> m_PlannedBufferBarriers;
 		};

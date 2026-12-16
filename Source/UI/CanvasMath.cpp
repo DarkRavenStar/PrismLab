@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace
 {
@@ -210,7 +211,7 @@ namespace ui
 						  .y = std::max(std::max(c.p0.y, c.p1.y), std::max(c.p2.y, c.p3.y)) } };
 	}
 
-	f32 DistanceToSegment(Vec2 p, Vec2 a, Vec2 b)
+	static f32 DistanceSquaredToSegment(Vec2 p, Vec2 a, Vec2 b)
 	{
 		const Vec2 segment = b - a;
 		const f32 lengthSquared = segment.x * segment.x + segment.y * segment.y;
@@ -219,13 +220,18 @@ namespace ui
 			: 0.0f;
 		const Vec2 offset = p - (a + segment * t);
 
-		return std::sqrt(offset.x * offset.x + offset.y * offset.y);
+		return offset.x * offset.x + offset.y * offset.y;
+	}
+
+	f32 DistanceToSegment(Vec2 p, Vec2 a, Vec2 b)
+	{
+		return std::sqrt(DistanceSquaredToSegment(p, a, b));
 	}
 
 	f32 DistanceToBezier(const Bezier& curve, Vec2 p, u32 segments)
 	{
 		const u32 sampleCount = std::max(segments, 1u);
-		f32 bestDistance = 1.0e30f;
+		f32 bestDistanceSq = std::numeric_limits<f32>::infinity();
 		Vec2 previous = curve.p0;
 
 		for (u32 i = 1; i <= sampleCount; ++i)
@@ -233,11 +239,11 @@ namespace ui
 			const Vec2 next =
 				EvaluateBezier(curve, static_cast<f32>(i) / static_cast<f32>(sampleCount));
 
-			bestDistance = std::min(bestDistance, DistanceToSegment(p, previous, next));
+			bestDistanceSq = std::min(bestDistanceSq, DistanceSquaredToSegment(p, previous, next));
 			previous = next;
 		}
 
-		return bestDistance;
+		return std::sqrt(bestDistanceSq);
 	}
 
 	bool DoesBezierCrossRect(const Bezier& curve, const Rect& rect, u32 segmentCount)

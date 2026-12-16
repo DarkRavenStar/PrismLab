@@ -107,9 +107,9 @@ namespace
 	}
 
 	// The ids of the node run of a cell (nodes come first, ascending) end where the frame run starts.
-	const u16* EndOfNodeRun(const HitCell& cell)
+	const u32* EndOfNodeRun(const HitCell& cell)
 	{
-		const u16* end = cell.m_Begin;
+		const u32* end = cell.m_Begin;
 
 		while (end != cell.m_End && *end < HIT_ID_FRAME)
 		{
@@ -452,6 +452,19 @@ namespace ui
 	{
 		const u32 nodeCount = static_cast<u32>(graph.m_Nodes.size());
 		const u32 socketCount = static_cast<u32>(graph.m_Sockets.size());
+		const u32 linkCount = static_cast<u32>(graph.m_Links.size());
+		const u32 frameCount = static_cast<u32>(graph.m_Frames.size());
+		const CanvasState::LayoutCache& cache = state.m_LayoutCache;
+
+		if (cache.m_IsValid && graph.m_Revision != 0 && cache.m_Revision == graph.m_Revision &&
+			state.m_DragType != DragType::MOVE && cache.m_DragType != DragType::MOVE &&
+			cache.m_NodesPtr == graph.m_Nodes.data() && cache.m_NodeCount == nodeCount &&
+			cache.m_SocketCount == socketCount && cache.m_LinkCount == linkCount &&
+			cache.m_FrameCount == frameCount)
+		{
+			return;
+		}
+
 		state.m_NodeLayouts.resize(nodeCount);
 		state.m_SocketPositions.assign(socketCount, {});
 		state.m_SocketOwnerNodes.assign(socketCount, INVALID_INDEX);
@@ -502,6 +515,18 @@ namespace ui
 		}
 
 		state.m_Bounds = bounds;
+		state.m_LayoutCache =
+		{
+			.m_IsValid = graph.m_Revision != 0,
+			.m_Revision = graph.m_Revision,
+			.m_DragType = state.m_DragType,
+			.m_NodesPtr = graph.m_Nodes.data(),
+			.m_NodeCount = nodeCount,
+			.m_SocketCount = socketCount,
+			.m_LinkCount = linkCount,
+			.m_FrameCount = frameCount,
+		};
+
 		EmptyHitGridIfChanged(state, graph);
 	}
 
@@ -571,12 +596,12 @@ namespace ui
 		// descending, so each cell ends up ascending: nodes first, then frames
 		for (u32 f = frameCount; f-- > 0;)
 		{
-			builder.Place(static_cast<u16>(HIT_ID_FRAME | f), headerRect(f));
+			builder.Place(HIT_ID_FRAME | f, headerRect(f));
 		}
 
 		for (u32 i = nodeCount; i-- > 0;)
 		{
-			builder.Place(static_cast<u16>(HIT_ID_NODE | i), nodeRect(i));
+			builder.Place(HIT_ID_NODE | i, nodeRect(i));
 		}
 
 		builder.Finish();
@@ -592,7 +617,7 @@ namespace ui
 		}
 
 		// the cell holds every node whose expanded rectangle touches it, so the topmost node under `world` is among them
-		for (const u16* id = EndOfNodeRun(cell); id != cell.m_Begin;)
+		for (const u32* id = EndOfNodeRun(cell); id != cell.m_Begin;)
 		{
 			const u32 node = *--id;
 
@@ -622,7 +647,7 @@ namespace ui
 			return bestSocket;
 		}
 
-		for (const u16* id = EndOfNodeRun(cell); id != cell.m_Begin;)
+		for (const u32* id = EndOfNodeRun(cell); id != cell.m_Begin;)
 		{
 			TestNodeSockets(state, graph, *--id, world, radius, bestSocket, bestDistanceSquared);
 		}
@@ -831,7 +856,7 @@ namespace ui
 		}
 
 		// the frame run is the tail of the cell, ascending: topmost first from the end
-		for (const u16* id = cell.m_End; id != cell.m_Begin && *(id - 1) >= HIT_ID_FRAME;)
+		for (const u32* id = cell.m_End; id != cell.m_Begin && *(id - 1) >= HIT_ID_FRAME;)
 		{
 			const u32 frame = *--id & HIT_ID_INDEX_MASK;
 

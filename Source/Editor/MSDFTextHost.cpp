@@ -240,6 +240,12 @@ namespace editor
 	)
 	{
 		host = MSDFTextHost{};
+
+		if (renderer == nullptr)
+		{
+			return false;
+		}
+
 		const char* name = SDL_GetRendererName(renderer);
 
 		if (name == nullptr || std::strcmp(name, GPU_RENDERER_NAME) != 0)

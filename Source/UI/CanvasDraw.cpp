@@ -2119,7 +2119,7 @@ namespace
 			{
 				builder.Place
 				(
-					static_cast<u16>(l),
+					l,
 					LinkHoverBounds(canvasState, graphView.m_Links[l], grid.m_LinkMargin)
 				);
 			}
@@ -2207,7 +2207,7 @@ namespace
 		}
 
 		// the cell holds every link whose curve can come within the hover distance of the cursor
-		for (const u16* id = cell.m_Begin; id != cell.m_End; ++id)
+		for (const u32* id = cell.m_Begin; id != cell.m_End; ++id)
 		{
 			TestLinkHover(painter, canvasState, *id, bestLink, bestDistance);
 		}
@@ -3389,7 +3389,6 @@ namespace
 	void ApplyWheelNavigation(CanvasFrame& frame)
 	{
 		CanvasState& canvasState = frame.m_State;
-		const GraphView& graphView = frame.m_Graph;
 		const ImGuiIO& io = frame.m_Io;
 		const Vec2 mouseScreen = frame.m_MouseScreen;
 		// --- touchpad pan -----------------------------------------------------------------------------------------
@@ -3413,8 +3412,6 @@ namespace
 				canvasState,
 				wheelPan * ScaledPixels(canvasState.m_View, TOUCHPAD_PAN_PIXELS_PER_NOTCH)
 			);
-
-			ComputeLayout(canvasState, graphView);
 		}
 
 		// --- zoom -------------------------------------------------------------------------------------------------
@@ -3427,8 +3424,6 @@ namespace
 				mouseScreen,
 				wheelZoom
 			);
-
-			ComputeLayout(canvasState, graphView);
 		}
 
 		// Before the cursor's world position is read, so that what is being dragged stays with the cursor.

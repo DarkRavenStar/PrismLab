@@ -355,6 +355,9 @@ namespace editor
 		FileRequest m_FileRequest = FileRequest::NONE;
 		f32 m_FramesPerSecond = 0.0f;
 		u64 m_FrameIndex = 0;
+		// retained popup hit lists so open search / command palette avoid per-frame vector allocations
+		std::vector<u32> m_SearchHits;
+		std::vector<u32> m_PaletteHits;
 	};
 
 	// `engine` must outlive the workspace; its registry must be finalized with the editor module registered.

@@ -699,6 +699,8 @@ namespace render
 		std::vector<u32> m_Order; // slots to place, largest first
 		std::vector<u32> m_Placed;
 		std::vector<u64> m_Candidates;
+		std::vector<ResourceState> m_SlotStates; // working state for PlanAliasingBarriers
+		std::vector<u8> m_SlotHasState;
 	};
 	// `slotBytes` and `slotAlignments` per pool slot (from the device's memory requirements); 0 bytes keeps a slot out.
 	// Writes into `plan` (its arrays are reused) with the working arrays in `scratch`.
@@ -723,6 +725,47 @@ namespace render
 
 		return plan;
 	}
+
+	// Physical-memory aliasing handoff barrier emitted before `m_CompiledPass` when a placed pool slot
+	// reuses bytes of the aliasing block previously occupied by an earlier placed slot.
+	struct FrameGraphAliasBarrier
+	{
+		u32 m_CompiledPass = 0;
+		ResourceState m_Before;
+		ResourceState m_After;
+	};
+
+	// Computes physical-memory aliasing handoff barriers for `plan` / `slotBytes` against a compiled graph,
+	// reusing the working arrays in `scratch` so steady frames allocate nothing.
+	void PlanAliasingBarriers
+	(
+		const FrameGraph& graph,
+		const FrameGraphAliasingPlan& plan,
+		const std::vector<u64>& slotBytes,
+		FrameGraphAliasingScratch& scratch,
+		std::vector<FrameGraphAliasBarrier>& out
+	);
+
+	// Convenience overload for tests and one-off callers.
+	inline void PlanAliasingBarriers(
+		const FrameGraph& graph,
+		const FrameGraphAliasingPlan& plan,
+		const std::vector<u64>& slotBytes,
+		std::vector<FrameGraphAliasBarrier>& out
+	)
+	{
+		FrameGraphAliasingScratch scratch;
+		PlanAliasingBarriers(graph, plan, slotBytes, scratch, out);
+	}
+
+	// Computes imported-resource exit transitions from the recorded prefix of `recordedTransitionGroupCount`
+	// compiled passes (used when an early BeginRenderPass failure aborts the remaining groups).
+	void PlanPrefixExitTransitions
+	(
+		const FrameGraph& graph,
+		u32 recordedTransitionGroupCount,
+		std::vector<FrameGraphTransition>& out
+	);
 
 	// ------------------------------------------------------------------------------------------------ looking at it
 	// Plain data for a UI: passes, resources and lifetimes. The editor draws it later; nothing here depends on ImGui.

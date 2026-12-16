@@ -140,15 +140,19 @@ namespace
 		const EditorPreviewInput& input,
 		u32 width,
 		u32 height,
-		u32 stamp
+		u32 stamp,
+		bool isNativeVulkanUI
 	)
 	{
+		const bool missingPicture =
+			isNativeVulkanUI ? (preview.m_RenderCount == 0) : (preview.m_Texture == nullptr);
+
 		return preview.m_RenderedVersion != input.m_Version ||
 			stamp != preview.m_RenderedPipelineStamp ||
 			preview.m_RenderedParameters != preview.m_Program.m_Compile.m_Parameters ||
 			preview.m_RenderedYaw != input.m_Yaw || preview.m_RenderedCamera != input.m_Camera ||
 			preview.m_RenderedShape != input.m_Shape || preview.m_Width != width ||
-			preview.m_Height != height || preview.m_Texture == nullptr;
+			preview.m_Height != height || missingPicture;
 	}
 
 	// Releases a wrapper over the colour target the resize replaces, then resizes the preview to the tracked panel size.
@@ -272,7 +276,10 @@ namespace render
 		}
 
 		// The window renderer can draw the preview's colour target itself (same SDL_GPUDevice): no readback, no upload.
-		SDL_GPUDevice* const rendererDevice = GetSdlRendererGPUDevice(renderer);
+		const bool isNativeVulkanUI = renderer == nullptr;
+		SDL_GPUDevice* const rendererDevice =
+			isNativeVulkanUI ? nullptr : GetSdlRendererGPUDevice(renderer);
+
 		const bool canZeroReadback =
 			rendererDevice != nullptr && GetNativeSdlGPUDevice(*preview.m_Device) == rendererDevice;
 		ApplyPreviewResize(preview);
@@ -282,7 +289,7 @@ namespace render
 		// The pipeline stamp changes when a compile finished (the new pipelines read the new parameter layout).
 		const u32 stamp = preview.m_Program.m_Pipelines.m_LitPipeline.m_Index * 4096u +
 			preview.m_Program.m_Pipelines.m_LitPipeline.m_Generation;
-		const bool changed = IsPreviewStale(preview, input, width, height, stamp);
+		const bool changed = IsPreviewStale(preview, input, width, height, stamp, isNativeVulkanUI);
 
 		if (!changed)
 		{
@@ -291,9 +298,10 @@ namespace render
 
 		SetPreviewYaw(preview.m_Preview, input.m_Yaw);
 		SetPreviewCamera(preview.m_Preview, input.m_Camera);
-		const bool isShown = canZeroReadback
-			? RenderPreviewZeroReadback(preview, renderer, width, height)
-			: RenderPreviewReadback(preview, renderer, width, height);
+		const bool isShown = isNativeVulkanUI
+			? RenderPreview(preview.m_Preview, nullptr)
+			: (canZeroReadback ? RenderPreviewZeroReadback(preview, renderer, width, height)
+							   : RenderPreviewReadback(preview, renderer, width, height));
 
 		if (isShown)
 		{

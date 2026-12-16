@@ -410,6 +410,290 @@ namespace render
 		}
 	}
 
+	static void UpdateTrackedState(ResourceState& state, const ResourceState& after, bool isBuffer)
+	{
+		if (HasWriteAccess(after.m_Access))
+		{
+			state = after;
+
+			return;
+		}
+
+		state.m_Stages = state.m_Stages | after.m_Stages;
+		state.m_Access = state.m_Access | after.m_Access;
+
+		if (!isBuffer)
+		{
+			state.m_Layout = after.m_Layout;
+		}
+	}
+
+	static bool AccumulateAliasedPriorState(
+		const FrameGraphAliasingPlan& plan,
+		const std::vector<u64>& slotBytes,
+		const std::vector<i32>& lastPass,
+		const std::vector<ResourceState>& slotState,
+		const std::vector<u8>& slotHasState,
+		u32 slot,
+		i32 compiledPass,
+		ResourceState& aliasBefore
+	)
+	{
+		const u64 begin = plan.m_Offsets[slot];
+		const u64 end = begin + slotBytes[slot];
+		bool hasOverlap = false;
+
+		for (u32 other = 0; other < slotBytes.size(); ++other)
+		{
+			if (slotHasState[other] == 0)
+			{
+				continue;
+			}
+
+			const bool isSameSlotReuse = other == slot;
+			const bool isCrossSlotAlias = !isSameSlotReuse && lastPass[other] < compiledPass &&
+				plan.m_IsPlaced[other] != 0 && plan.m_Offsets[other] < end &&
+				begin < plan.m_Offsets[other] + slotBytes[other];
+
+			if (isSameSlotReuse || isCrossSlotAlias)
+			{
+				aliasBefore.m_Stages = aliasBefore.m_Stages | slotState[other].m_Stages;
+				aliasBefore.m_Access = aliasBefore.m_Access | slotState[other].m_Access;
+				hasOverlap = true;
+			}
+		}
+
+		return hasOverlap;
+	}
+
+	static void GatherPassAliasHandoff(
+		const FrameGraph& graph,
+		const FrameGraphAliasingPlan& plan,
+		const std::vector<u64>& slotBytes,
+		const std::vector<i32>& lastPass,
+		const std::vector<ResourceState>& slotState,
+		const std::vector<u8>& slotHasState,
+		u32 compiledPass,
+		ResourceState& aliasBefore,
+		ResourceState& aliasAfter
+	)
+	{
+		const FrameGraphCompiledPass& group = graph.m_CompiledPasses[compiledPass];
+		const u32 endRow = std::min<u32>
+		(
+			group.m_FirstTransition + group.m_TransitionCount,
+			static_cast<u32>(graph.m_Transitions.size())
+		);
+
+		for (u32 row = group.m_FirstTransition; row < endRow; ++row)
+		{
+			const FrameGraphTransition& tr = graph.m_Transitions[row];
+
+			if (tr.m_IsBuffer || tr.m_Resource >= graph.m_Textures.size())
+			{
+				continue;
+			}
+
+			const FrameGraphTextureRecord& tex = graph.m_Textures[tr.m_Resource];
+
+			if (tex.m_PoolSlot < 0 || static_cast<size_t>(tex.m_PoolSlot) >= slotBytes.size() ||
+				tex.m_FirstCompiledPass != static_cast<i32>(compiledPass))
+			{
+				continue;
+			}
+
+			const u32 slot = static_cast<u32>(tex.m_PoolSlot);
+
+			if (plan.m_IsPlaced[slot] != 0 &&
+				AccumulateAliasedPriorState
+				(
+					plan,
+					slotBytes,
+					lastPass,
+					slotState,
+					slotHasState,
+					slot,
+					static_cast<i32>(compiledPass),
+					aliasBefore
+				))
+			{
+				aliasAfter.m_Stages = aliasAfter.m_Stages | tr.m_After.m_Stages;
+				aliasAfter.m_Access = aliasAfter.m_Access | tr.m_After.m_Access;
+			}
+		}
+	}
+
+	void PlanAliasingBarriers(
+		const FrameGraph& graph,
+		const FrameGraphAliasingPlan& plan,
+		const std::vector<u64>& slotBytes,
+		FrameGraphAliasingScratch& scratch,
+		std::vector<FrameGraphAliasBarrier>& out
+	)
+	{
+		out.clear();
+
+		if (plan.m_TotalBytes == 0 || graph.m_CompiledPasses.empty() || slotBytes.empty() ||
+			plan.m_IsPlaced.size() < slotBytes.size() || plan.m_Offsets.size() < slotBytes.size())
+		{
+			return;
+		}
+
+		const size_t slotCount = slotBytes.size();
+		std::vector<i32>& lastPass = scratch.m_LastCompiledPass;
+		lastPass.assign(slotCount, -1);
+
+		for (const FrameGraphTextureRecord& record : graph.m_Textures)
+		{
+			if (record.m_PoolSlot >= 0 && static_cast<size_t>(record.m_PoolSlot) < slotCount &&
+				record.m_FirstCompiledPass >= 0)
+			{
+				const size_t slot = static_cast<size_t>(record.m_PoolSlot);
+				lastPass[slot] = std::max(lastPass[slot], record.m_LastCompiledPass);
+			}
+		}
+
+		std::vector<ResourceState>& slotState = scratch.m_SlotStates;
+		std::vector<u8>& slotHasState = scratch.m_SlotHasState;
+		slotState.assign(slotCount, ResourceState{});
+		slotHasState.assign(slotCount, 0);
+
+		for (u32 p = 0; p < graph.m_CompiledPasses.size(); ++p)
+		{
+			ResourceState aliasBefore;
+			ResourceState aliasAfter;
+			GatherPassAliasHandoff
+			(
+				graph,
+				plan,
+				slotBytes,
+				lastPass,
+				slotState,
+				slotHasState,
+				p,
+				aliasBefore,
+				aliasAfter
+			);
+
+			if (aliasBefore.m_Stages != PipelineStageFlags::NONE &&
+				aliasAfter.m_Stages != PipelineStageFlags::NONE)
+			{
+				out.push_back({
+					.m_CompiledPass = p,
+					.m_Before = aliasBefore,
+					.m_After = aliasAfter,
+				});
+			}
+
+			const FrameGraphCompiledPass& group = graph.m_CompiledPasses[p];
+			const u32 endRow = std::min<u32>
+			(
+				group.m_FirstTransition + group.m_TransitionCount,
+				static_cast<u32>(graph.m_Transitions.size())
+			);
+
+			for (u32 row = group.m_FirstTransition; row < endRow; ++row)
+			{
+				const FrameGraphTransition& tr = graph.m_Transitions[row];
+
+				if (tr.m_IsBuffer || tr.m_Resource >= graph.m_Textures.size())
+				{
+					continue;
+				}
+
+				const i32 slot = graph.m_Textures[tr.m_Resource].m_PoolSlot;
+
+				if (slot >= 0 && static_cast<size_t>(slot) < slotCount &&
+					plan.m_IsPlaced[slot] != 0)
+				{
+					slotHasState[static_cast<size_t>(slot)] = 1;
+					UpdateTrackedState(slotState[static_cast<size_t>(slot)], tr.m_After, false);
+				}
+			}
+		}
+	}
+
+	void PlanPrefixExitTransitions(
+		const FrameGraph& graph,
+		u32 recordedTransitionGroupCount,
+		std::vector<FrameGraphTransition>& out
+	)
+	{
+		out.clear();
+
+		const u32 groupCount = std::min<u32>
+		(
+			recordedTransitionGroupCount,
+			static_cast<u32>(graph.m_CompiledPasses.size())
+		);
+
+		std::vector<ResourceState> textureStates
+		(
+			graph.m_Textures.size(),
+			FRAME_GRAPH_IMPORTED_ENTRY_STATE
+		);
+
+		std::vector<u8> textureTouched(graph.m_Textures.size(), 0);
+		ResourceState bufferInit = FRAME_GRAPH_IMPORTED_ENTRY_STATE;
+		bufferInit.m_Layout = TextureLayout::UNDEFINED;
+		std::vector<ResourceState> bufferStates(graph.m_Buffers.size(), bufferInit);
+		std::vector<u8> bufferTouched(graph.m_Buffers.size(), 0);
+
+		for (u32 g = 0; g < groupCount; ++g)
+		{
+			const FrameGraphCompiledPass& group = graph.m_CompiledPasses[g];
+			const u32 endRow = std::min<u32>
+			(
+				group.m_FirstTransition + group.m_TransitionCount,
+				static_cast<u32>(graph.m_Transitions.size())
+			);
+
+			for (u32 row = group.m_FirstTransition; row < endRow; ++row)
+			{
+				const FrameGraphTransition& tr = graph.m_Transitions[row];
+
+				if (tr.m_IsBuffer && tr.m_Resource < graph.m_Buffers.size())
+				{
+					bufferTouched[tr.m_Resource] = 1;
+					UpdateTrackedState(bufferStates[tr.m_Resource], tr.m_After, true);
+				}
+				else if (!tr.m_IsBuffer && tr.m_Resource < graph.m_Textures.size())
+				{
+					textureTouched[tr.m_Resource] = 1;
+					UpdateTrackedState(textureStates[tr.m_Resource], tr.m_After, false);
+				}
+			}
+		}
+
+		for (u32 t = 0; t < graph.m_Textures.size(); ++t)
+		{
+			const ResourceState& current = textureStates[t];
+
+			if (graph.m_Textures[t].m_IsImported && textureTouched[t] != 0 &&
+				(current.m_Layout != TextureLayout::EXTERNAL || HasWriteAccess(current.m_Access)))
+			{
+				out.push_back({ .m_IsBuffer = false,
+								.m_Resource = t,
+								.m_Before = current,
+								.m_After = FRAME_GRAPH_IMPORTED_EXIT_STATE });
+			}
+		}
+
+		ResourceState bufferExit = FRAME_GRAPH_IMPORTED_EXIT_STATE;
+		bufferExit.m_Layout = TextureLayout::UNDEFINED;
+
+		for (u32 b = 0; b < graph.m_Buffers.size(); ++b)
+		{
+			if (bufferTouched[b] != 0 && HasWriteAccess(bufferStates[b].m_Access))
+			{
+				out.push_back({ .m_IsBuffer = true,
+								.m_Resource = b,
+								.m_Before = bufferStates[b],
+								.m_After = bufferExit });
+			}
+		}
+	}
+
 	const char* LoadOpName(LoadOp op)
 	{
 		switch (op)

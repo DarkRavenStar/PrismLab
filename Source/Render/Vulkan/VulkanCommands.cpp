@@ -3136,17 +3136,20 @@ namespace render
 			return true;
 		}
 
-		// Plans the buffer barrier of a buffer row; a row naming no live buffer plans nothing.
-		static void PlanBufferBarrier(
+		// Plans the buffer barrier of a buffer row; returns true if the row named a buffer handle.
+		static bool PlanBufferBarrier(
 			Device& device,
 			const ResourceTransition& transition,
 			const TransitionScope& scope
 		)
 		{
+			if (core::IsNullHandle(transition.m_Buffer))
+			{
+				return false;
+			}
+
 			VulkanDevice& vk = *device.m_Vulkan;
-			VulkanBuffer* buffer = core::IsNullHandle(transition.m_Buffer)
-				? nullptr
-				: FindBuffer(device, transition.m_Buffer);
+			VulkanBuffer* buffer = FindBuffer(device, transition.m_Buffer);
 
 			if (buffer != nullptr)
 			{
@@ -3164,6 +3167,24 @@ namespace render
 					  .size = VK_WHOLE_SIZE }
 				);
 			}
+
+			return true;
+		}
+
+		// Plans a global memory barrier when a transition names neither texture nor buffer (e.g. physical memory aliasing).
+		static void PlanMemoryBarrier(VulkanDevice& vk, const TransitionScope& scope)
+		{
+			if (scope.m_SrcStages == VK_PIPELINE_STAGE_2_NONE &&
+				scope.m_DstStages == VK_PIPELINE_STAGE_2_NONE)
+			{
+				return;
+			}
+
+			vk.m_PlannedMemoryBarriers.push_back({ .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
+												   .srcStageMask = scope.m_SrcStages,
+												   .srcAccessMask = scope.m_SrcAccess,
+												   .dstStageMask = scope.m_DstStages,
+												   .dstAccessMask = scope.m_DstAccess });
 		}
 
 		void RecordVulkanTransitions(
@@ -3188,6 +3209,7 @@ namespace render
 
 			// even with no rows: the plan says the next pass needs no barrier
 			vk.m_IsPassEntryPlanned = true;
+			vk.m_PlannedMemoryBarriers.clear();
 			vk.m_PlannedImageBarriers.clear();
 			vk.m_PlannedBufferBarriers.clear();
 
@@ -3202,9 +3224,49 @@ namespace render
 					.m_DstAccess = ToVulkanAccess(transition.m_After.m_Access),
 				};
 
-				if (!PlanTextureBarrier(device, transition, scope))
+				if (!PlanTextureBarrier(device, transition, scope) &&
+					!PlanBufferBarrier(device, transition, scope) &&
+					core::IsNullHandle(transition.m_Texture) &&
+					core::IsNullHandle(transition.m_Buffer))
 				{
-					PlanBufferBarrier(device, transition, scope);
+					PlanMemoryBarrier(vk, scope);
+				}
+			}
+
+			if (vk.m_PlannedMemoryBarriers.empty() && vk.m_PlannedImageBarriers.empty() &&
+				vk.m_PlannedBufferBarriers.empty())
+			{
+				return;
+			}
+
+			// Emit physical-memory aliasing barriers BEFORE image/buffer barriers so a new aliased image's
+			// UNDEFINED layout transition is strictly ordered after the prior occupant's accesses.
+			if (!vk.m_PlannedMemoryBarriers.empty())
+			{
+				const VkDependencyInfo memoryDependency =
+				{
+					.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO,
+					.memoryBarrierCount = static_cast<u32>(vk.m_PlannedMemoryBarriers.size()),
+					.pMemoryBarriers = vk.m_PlannedMemoryBarriers.data(),
+				};
+
+				vkCmdPipelineBarrier2(vk.m_CommandBuffer, &memoryDependency);
+
+				VkPipelineStageFlags2 aliasDstStages = VK_PIPELINE_STAGE_2_NONE;
+
+				for (const VkMemoryBarrier2& barrier : vk.m_PlannedMemoryBarriers)
+				{
+					aliasDstStages |= barrier.dstStageMask;
+				}
+
+				for (VkImageMemoryBarrier2& imageBarrier : vk.m_PlannedImageBarriers)
+				{
+					if (imageBarrier.srcStageMask == VK_PIPELINE_STAGE_2_NONE)
+					{
+						imageBarrier.srcStageMask = aliasDstStages != VK_PIPELINE_STAGE_2_NONE
+							? aliasDstStages
+							: VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+					}
 				}
 			}
 

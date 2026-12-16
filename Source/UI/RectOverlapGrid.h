@@ -13,6 +13,8 @@
 
 #pragma once
 
+#include <vector>
+
 #include "Core/BasicTypes.h"
 #include "UI/CanvasMath.h"
 
@@ -66,20 +68,21 @@ namespace ui
 	// cannot hold (more than HIT_GRID_MAX_ENTRIES cell entries, an index past HIT_ID_INDEX_MASK, a point outside the area) is left
 	// to the caller's brute-force test, so a hit test gives the same result with or without it.
 	//
-	// Two layers share the entry array: cards (node and frame ids, built together) and links (built when the first link test asks).
-	inline constexpr u32 HIT_GRID_MAX_ENTRIES = 8192;
+	// Two layers share the retained entry vector: cards (node and frame ids, built together) and links (built when the first link
+	// test asks). Storage grows as needed and is reused across frames so dense graphs stay indexed instead of falling back to
+	// brute-force scans.
 	// ids of a card layer: the kind in the top two bits, the index in the rest
-	inline constexpr u32 HIT_ID_INDEX_BITS = 14;
+	inline constexpr u32 HIT_ID_INDEX_BITS = 30;
 	inline constexpr u32 HIT_ID_INDEX_MASK = (1u << HIT_ID_INDEX_BITS) - 1;
-	inline constexpr u16 HIT_ID_NODE = 0;
-	inline constexpr u16 HIT_ID_FRAME = static_cast<u16>(1u << HIT_ID_INDEX_BITS);
+	inline constexpr u32 HIT_ID_NODE = 0u;
+	inline constexpr u32 HIT_ID_FRAME = 1u << HIT_ID_INDEX_BITS;
 
 	struct HitLayer
 	{
-		// false until built; also false when the layer did not fit and its tests stay brute force
+		// false until built
 		bool m_IsReady = false;
 		// First entry of each cell; cell c holds m_Entries[m_Starts[c] .. m_Starts[c + 1]).
-		u16 m_Starts[RECT_GRID_CELL_COUNT + 1] = {};
+		u32 m_Starts[RECT_GRID_CELL_COUNT + 1] = {};
 	};
 
 	struct HitGrid
@@ -91,13 +94,13 @@ namespace ui
 		// Links are filed expanded by this (the link hover distance in world units, plus a margin).
 		f32 m_LinkMargin = 0.0f;
 		u32 m_EntryCount = 0;
-		// the cards were built (or found not to fit) for m_Area, m_PinRadius and m_LinkMargin
+		// the cards were built for m_Area, m_PinRadius and m_LinkMargin
 		bool m_WasBuilt = false;
-		// the link layer was tried since the grid was last emptied (it stays not ready when it did not fit; do not retry)
+		// the link layer was tried since the grid was last emptied
 		bool m_WasLinkLayerTried = false;
 		HitLayer m_Cards;
 		HitLayer m_Links;
-		u16 m_Entries[HIT_GRID_MAX_ENTRIES] = {};
+		std::vector<u32> m_Entries;
 	};
 
 	// Empties both layers without touching the area: the cards they were built from moved.
@@ -107,8 +110,7 @@ namespace ui
 	void InitHitGrid(HitGrid& grid, const Rect& area, f32 pinRadius, f32 linkMargin);
 
 	// Fills one layer: Count every item (the same items, the same rectangles) and Seal, then Place every item in descending
-	// id order and Finish. Items that do not touch the grid area are skipped by both. Seal says false when the layer does
-	// not fit; the layer is then left not ready and nothing else may be called on the builder.
+	// id order and Finish. Items that do not touch the grid area are skipped by both.
 	class HitLayerBuilder
 	{
 	public:
@@ -118,22 +120,22 @@ namespace ui
 
 		bool Seal();
 
-		void Place(u16 id, const Rect& rect);
+		void Place(u32 id, const Rect& rect);
 
 		void Finish();
 
 	private:
 		HitGrid& m_Grid;
 		HitLayer& m_Layer;
-		u32 m_Total = 0;
+		u64 m_Total = 0;
 	};
 
 	// The ids filed in the cell of `world`, ascending; false (and no ids) when the layer is not ready or `world` is outside the
 	// area, so the caller must test everything.
 	struct HitCell
 	{
-		const u16* m_Begin = nullptr;
-		const u16* m_End = nullptr;
+		const u32* m_Begin = nullptr;
+		const u32* m_End = nullptr;
 	};
 
 	bool FindHitCell(const HitGrid& grid, const HitLayer& layer, Vec2 world, HitCell& cell);

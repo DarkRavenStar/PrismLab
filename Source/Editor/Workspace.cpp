@@ -3494,7 +3494,8 @@ namespace
 		ResolveSearchLink(workspace, view, filterByLink, linkType, linkDisplayType, fromOutput);
 
 		const std::vector<NodeType>& kinds = workspace.m_Document->NodeTypes();
-		std::vector<u32> hits;
+		std::vector<u32>& hits = workspace.m_SearchHits;
+		hits.clear();
 
 		CollectSearchHits(workspace, view, filterByLink, linkType, fromOutput, kinds, hits);
 
@@ -3805,7 +3806,8 @@ namespace
 
 		if (ImGui::Begin("##command_palette", &keepOpen, flags))
 		{
-			std::vector<u32> hits;
+			std::vector<u32>& hits = workspace.m_PaletteHits;
+			hits.clear();
 
 			CollectPaletteHits(workspace, hits);
 

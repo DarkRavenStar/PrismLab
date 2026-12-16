@@ -10,10 +10,12 @@
 #include <utility>
 
 #include "SDL3/SDL.h"
+#include "SDL3/SDL_vulkan.h"
 
 #include "../FrameDataRing.h"
 #include "VulkanMemory.h"
 #include "VulkanPipelineCacheFile.h"
+#include "VulkanPresentation.h"
 #include "VulkanTilePolicy.h"
 #include "offsetAllocator.hpp"
 
@@ -173,7 +175,7 @@ namespace
 		u32 m_GraphicsTimestampBits = 0;
 	};
 
-	QueueChoice ChooseQueues(VkPhysicalDevice physicalDevice)
+	QueueChoice ChooseQueues(VkPhysicalDevice physicalDevice, VkSurfaceKHR surface = VK_NULL_HANDLE)
 	{
 		u32 count = 0;
 		vkGetPhysicalDeviceQueueFamilyProperties(physicalDevice, &count, nullptr);
@@ -189,8 +191,25 @@ namespace
 
 			if (isGraphics && choice.m_Graphics == ~0u)
 			{
-				choice.m_Graphics = i;
-				choice.m_GraphicsTimestampBits = families[i].timestampValidBits;
+				VkBool32 canPresent = VK_TRUE;
+
+				if (surface != VK_NULL_HANDLE)
+				{
+					canPresent = VK_FALSE;
+					MARK_UNUSED(vkGetPhysicalDeviceSurfaceSupportKHR
+					(
+						physicalDevice,
+						i,
+						surface,
+						&canPresent
+					));
+				}
+
+				if (canPresent == VK_TRUE)
+				{
+					choice.m_Graphics = i;
+					choice.m_GraphicsTimestampBits = families[i].timestampValidBits;
+				}
 			}
 
 			if ((flags & VK_QUEUE_COMPUTE_BIT) != 0 && (flags & VK_QUEUE_GRAPHICS_BIT) == 0 &&
@@ -1205,10 +1224,61 @@ namespace
 		return true;
 	}
 
-	// vkCreateInstance with the probed layer and extension; false (after logging) when it fails.
-	bool CreateInstance(VulkanDevice& vk, const InstanceProbe& probe)
+	// Appends `name` to `list` only when not already present.
+	void AppendUniqueExtension(std::vector<const char*>& list, const char* name)
 	{
-		const char* enabledInstanceExtensions[1] = { VK_EXT_DEBUG_UTILS_EXTENSION_NAME };
+		if (name == nullptr)
+		{
+			return;
+		}
+
+		for (const char* existing : list)
+		{
+			if (std::strcmp(existing, name) == 0)
+			{
+				return;
+			}
+		}
+
+		list.push_back(name);
+	}
+
+	// vkCreateInstance with the probed layer, debug extension and (when presenting) SDL's surface extensions.
+	bool CreateInstance(
+		VulkanDevice& vk,
+		const InstanceProbe& probe,
+		SDL_Window* presentationWindow
+	)
+	{
+		std::vector<const char*> enabledInstanceExtensions;
+
+		if (presentationWindow != nullptr)
+		{
+			Uint32 sdlExtensionCount = 0;
+			const char* const* sdlExtensions = SDL_Vulkan_GetInstanceExtensions(&sdlExtensionCount);
+
+			if (sdlExtensions == nullptr || sdlExtensionCount == 0)
+			{
+				CORE_LOG_INFO
+				(
+					"render: SDL_Vulkan_GetInstanceExtensions failed: %s",
+					SDL_GetError()
+				);
+
+				return false;
+			}
+
+			for (Uint32 i = 0; i < sdlExtensionCount; ++i)
+			{
+				AppendUniqueExtension(enabledInstanceExtensions, sdlExtensions[i]);
+			}
+		}
+
+		if (probe.m_UseDebugUtils)
+		{
+			AppendUniqueExtension(enabledInstanceExtensions, VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
+		}
+
 		const VkApplicationInfo application =
 		{ .sType = VK_STRUCTURE_TYPE_APPLICATION_INFO,
 												.pApplicationName = "PrismLab",
@@ -1223,8 +1293,9 @@ namespace
 			.pApplicationInfo = &application,
 			.enabledLayerCount = probe.m_HasValidation ? 1u : 0u,
 			.ppEnabledLayerNames = &VALIDATION_LAYER,
-			.enabledExtensionCount = probe.m_UseDebugUtils ? 1u : 0u,
-			.ppEnabledExtensionNames = enabledInstanceExtensions,
+			.enabledExtensionCount = static_cast<u32>(enabledInstanceExtensions.size()),
+			.ppEnabledExtensionNames =
+				enabledInstanceExtensions.empty() ? nullptr : enabledInstanceExtensions.data(),
 		};
 
 		const VkResult instanceResult =
@@ -1303,9 +1374,70 @@ namespace
 		}
 	}
 
+	// True when `candidate` supports VK_KHR_swapchain and `graphicsFamily` can present to `surface`.
+	bool SupportsSurfacePresentation(
+		VkPhysicalDevice candidate,
+		u32 graphicsFamily,
+		VkSurfaceKHR surface,
+		const char*& rejection
+	)
+	{
+		u32 extensionCount = 0;
+		vkEnumerateDeviceExtensionProperties(candidate, nullptr, &extensionCount, nullptr);
+		std::vector<VkExtensionProperties> extensions(extensionCount);
+		vkEnumerateDeviceExtensionProperties
+		(
+			candidate,
+			nullptr,
+			&extensionCount,
+			extensions.data()
+		);
+
+		if (!HasExtension(extensions, VK_KHR_SWAPCHAIN_EXTENSION_NAME))
+		{
+			rejection = "no device supports VK_KHR_swapchain";
+
+			return false;
+		}
+
+		VkBool32 isPresentSupported = VK_FALSE;
+
+		if (vkGetPhysicalDeviceSurfaceSupportKHR
+			(
+				candidate,
+				graphicsFamily,
+				surface,
+				&isPresentSupported
+			) != VK_SUCCESS ||
+			isPresentSupported != VK_TRUE)
+		{
+			rejection = "graphics queue family cannot present to the window surface";
+
+			return false;
+		}
+
+		u32 formatCount = 0;
+		u32 presentModeCount = 0;
+		vkGetPhysicalDeviceSurfaceFormatsKHR(candidate, surface, &formatCount, nullptr);
+		vkGetPhysicalDeviceSurfacePresentModesKHR(candidate, surface, &presentModeCount, nullptr);
+
+		if (formatCount == 0 || presentModeCount == 0)
+		{
+			rejection = "window surface reports no formats or present modes";
+
+			return false;
+		}
+
+		return true;
+	}
+
 	// Physical device: the first discrete GPU that meets the baseline, else the first integrated one that does.
 	// Returns VK_NULL_HANDLE and the reason of the last rejection when none qualifies.
-	VkPhysicalDevice ChoosePhysicalDevice(VkInstance instance, const char*& rejection)
+	VkPhysicalDevice ChoosePhysicalDevice(
+		VkInstance instance,
+		VkSurfaceKHR surface,
+		const char*& rejection
+	)
 	{
 		CORE_ASSERT(instance != VK_NULL_HANDLE);
 
@@ -1342,9 +1474,19 @@ namespace
 				continue;
 			}
 
-			if (ChooseQueues(candidate).m_Graphics == ~0u)
+			const QueueChoice queues = ChooseQueues(candidate, surface);
+
+			if (queues.m_Graphics == ~0u)
 			{
-				rejection = "no device has a graphics and compute queue";
+				rejection = surface != VK_NULL_HANDLE
+					? "no device has a graphics, compute and present queue"
+					: "no device has a graphics and compute queue";
+				continue;
+			}
+
+			if (surface != VK_NULL_HANDLE &&
+				!SupportsSurfacePresentation(candidate, queues.m_Graphics, surface, rejection))
+			{
 				continue;
 			}
 
@@ -1545,7 +1687,8 @@ namespace
 		const FeatureChain& enabled,
 		const QueueChoice& queues,
 		bool useAsyncCompute,
-		bool enableLocalRead
+		bool enableLocalRead,
+		bool enableSwapchain
 	)
 	{
 		CORE_ASSERT(vk.m_PhysicalDevice != VK_NULL_HANDLE);
@@ -1565,10 +1708,19 @@ namespace
 			  .pQueuePriorities = &priority },
 		};
 
-		const char* enabledDeviceExtensions[1] =
+		const char* enabledDeviceExtensions[2] = {};
+		u32 enabledExtensionCount = 0;
+
+		if (enableLocalRead)
 		{
-			VK_KHR_DYNAMIC_RENDERING_LOCAL_READ_EXTENSION_NAME,
-		};
+			enabledDeviceExtensions[enabledExtensionCount++] =
+				VK_KHR_DYNAMIC_RENDERING_LOCAL_READ_EXTENSION_NAME;
+		}
+
+		if (enableSwapchain)
+		{
+			enabledDeviceExtensions[enabledExtensionCount++] = VK_KHR_SWAPCHAIN_EXTENSION_NAME;
+		}
 
 		const VkDeviceCreateInfo deviceInfo =
 		{
@@ -1576,8 +1728,9 @@ namespace
 			.pNext = &enabled.m_Features2,
 			.queueCreateInfoCount = useAsyncCompute ? 2u : 1u,
 			.pQueueCreateInfos = queueInfos,
-			.enabledExtensionCount = enableLocalRead ? 1u : 0u,
-			.ppEnabledExtensionNames = enabledDeviceExtensions,
+			.enabledExtensionCount = enabledExtensionCount,
+			.ppEnabledExtensionNames =
+				enabledExtensionCount > 0 ? enabledDeviceExtensions : nullptr,
 		};
 
 		return vkCreateDevice
@@ -1587,6 +1740,29 @@ namespace
 				   vk.m_AllocationCallbacks,
 				   &vk.m_Device
 			   ) == VK_SUCCESS;
+	}
+
+	bool CreatePresentationSurface(VulkanDevice& vk, SDL_Window* window)
+	{
+		if (window == nullptr)
+		{
+			return true;
+		}
+
+		if (!SDL_Vulkan_CreateSurface
+			(
+				window,
+				vk.m_Instance,
+				vk.m_AllocationCallbacks,
+				&vk.m_Surface
+			))
+		{
+			CORE_LOG_INFO("render: SDL_Vulkan_CreateSurface failed: %s", SDL_GetError());
+
+			return false;
+		}
+
+		return true;
 	}
 
 	// Creates the queues and the allocator; returns the failure reason, or nullptr on success.
@@ -1951,6 +2127,57 @@ namespace render
 			vkSetDebugUtilsObjectNameEXT(vk.m_Device, &info);
 		}
 
+		// Creates logical device, queues, allocator, frame pools, caches, heap and default resources; returns failure reason or nullptr.
+		static const char* InitVulkanDeviceObjects(
+			Device& device,
+			VulkanDevice& vk,
+			const DeviceDesc& desc,
+			const QueueChoice& queues,
+			const DeviceSupport& support,
+			u32 tiers
+		)
+		{
+			FeatureChain enabled;
+			const bool enableLocalRead = (tiers & DEVICE_TIER_LOCAL_READ) != 0;
+			LinkFeatureChain(enabled, enableLocalRead);
+			BuildEnabledFeatures(enabled, support.m_Features, tiers, enableLocalRead);
+			const bool useAsyncCompute = (tiers & DEVICE_TIER_ASYNC_COMPUTE) != 0;
+			const bool enableSwapchain = vk.m_Surface != VK_NULL_HANDLE;
+
+			if (!CreateLogicalDevice
+				(
+					vk,
+					enabled,
+					queues,
+					useAsyncCompute,
+					enableLocalRead,
+					enableSwapchain
+				))
+			{
+				return "vkCreateDevice failed";
+			}
+
+			if (const char* why = CreateQueuesAndAllocator(vk, queues, tiers))
+			{
+				return why;
+			}
+
+			if (const char* why = CreateFramePools(device, vk, queues, useAsyncCompute))
+			{
+				return why;
+			}
+
+			if (const char* why = CreateCachesAndHeap(device, vk, tiers))
+			{
+				return why;
+			}
+
+			CreateDeviceResources(vk, tiers, desc.m_PipelineCacheDirectory);
+			FillCapabilities(device.m_Capabilities, vk);
+
+			return nullptr;
+		}
+
 		// ------------------------------------------------------------------------------------------------ device
 		bool CreateVulkanDevice(
 			Device& device,
@@ -1999,14 +2226,21 @@ namespace render
 				return false;
 			};
 
-			if (!CreateInstance(*vk, probe))
+			if (!CreateInstance(*vk, probe, desc.m_PresentationWindow))
 			{
 				return fail("vkCreateInstance failed for Vulkan 1.3");
 			}
 
 			SetupValidation(*vk, probe);
+
+			if (!CreatePresentationSurface(*vk, desc.m_PresentationWindow))
+			{
+				return fail("SDL_Vulkan_CreateSurface failed");
+			}
+
 			const char* rejection = nullptr;
-			const VkPhysicalDevice chosen = ChoosePhysicalDevice(vk->m_Instance, rejection);
+			const VkPhysicalDevice chosen =
+				ChoosePhysicalDevice(vk->m_Instance, vk->m_Surface, rejection);
 
 			if (chosen == VK_NULL_HANDLE)
 			{
@@ -2019,41 +2253,22 @@ namespace render
 
 			DeviceSupport support;
 			QueryDeviceSupport(chosen, support);
-			const QueueChoice queues = ChooseQueues(chosen);
+			const QueueChoice queues = ChooseQueues(chosen, vk->m_Surface);
 			const u32 probed = ProbeTiers(*vk, support, queues, probe.m_UseDebugUtils);
-			Capabilities& capabilities = device.m_Capabilities;
-			ResolveTiers(capabilities, probed, desc.m_DisabledTiers);
-			const u32 tiers = capabilities.m_Tiers;
+			ResolveTiers(device.m_Capabilities, probed, desc.m_DisabledTiers);
 
-			// Device: the baseline plus the features of the tiers that are on.
-			FeatureChain enabled;
-			const bool enableLocalRead = (tiers & DEVICE_TIER_LOCAL_READ) != 0;
-			LinkFeatureChain(enabled, enableLocalRead);
-			BuildEnabledFeatures(enabled, support.m_Features, tiers, enableLocalRead);
-			const bool useAsyncCompute = (tiers & DEVICE_TIER_ASYNC_COMPUTE) != 0;
-
-			if (!CreateLogicalDevice(*vk, enabled, queues, useAsyncCompute, enableLocalRead))
-			{
-				return fail("vkCreateDevice failed");
-			}
-
-			if (const char* why = CreateQueuesAndAllocator(*vk, queues, tiers))
+			if (const char* why = InitVulkanDeviceObjects
+				(
+					device,
+					*vk,
+					desc,
+					queues,
+					support,
+					device.m_Capabilities.m_Tiers
+				))
 			{
 				return fail(why);
 			}
-
-			if (const char* why = CreateFramePools(device, *vk, queues, useAsyncCompute))
-			{
-				return fail(why);
-			}
-
-			if (const char* why = CreateCachesAndHeap(device, *vk, tiers))
-			{
-				return fail(why);
-			}
-
-			CreateDeviceResources(*vk, tiers, desc.m_PipelineCacheDirectory);
-			FillCapabilities(capabilities, *vk);
 
 			return true;
 		}
@@ -2202,6 +2417,12 @@ namespace render
 			{
 				DestroyDeviceResources(device, *vk);
 				DestroyDeviceHandles(*vk);
+			}
+
+			if (vk->m_Surface != VK_NULL_HANDLE && vk->m_Instance != VK_NULL_HANDLE)
+			{
+				SDL_Vulkan_DestroySurface(vk->m_Instance, vk->m_Surface, vk->m_AllocationCallbacks);
+				vk->m_Surface = VK_NULL_HANDLE;
 			}
 
 			if (vk->m_Messenger != VK_NULL_HANDLE && vkDestroyDebugUtilsMessengerEXT != nullptr)
@@ -3599,4 +3820,59 @@ namespace render
 			}
 		}
 	} // namespace vulkan
+
+	bool GetVulkanPresentationHandles(const Device& device, VulkanPresentationHandles& handles)
+	{
+		handles = VulkanPresentationHandles{};
+
+		if (device.m_Backend != DeviceBackend::VULKAN || device.m_Vulkan == nullptr ||
+			device.m_Vulkan->m_Surface == VK_NULL_HANDLE)
+		{
+			return false;
+		}
+
+		const vulkan::VulkanDevice& vk = *device.m_Vulkan;
+		handles.m_Instance = vk.m_Instance;
+		handles.m_PhysicalDevice = vk.m_PhysicalDevice;
+		handles.m_Device = vk.m_Device;
+		handles.m_Surface = vk.m_Surface;
+		handles.m_GraphicsQueue = vk.m_Graphics.m_Queue;
+		handles.m_GraphicsQueueFamily = vk.m_Graphics.m_Family;
+		handles.m_PipelineCache = vk.m_PipelineCache;
+		handles.m_AllocationCallbacks = vk.m_AllocationCallbacks;
+		handles.m_ApiVersion = vk.m_Properties.apiVersion;
+
+		return true;
+	}
+
+	VkImageView GetVulkanTextureView(const Device& device, TextureHandle handle)
+	{
+		if (device.m_Backend != DeviceBackend::VULKAN || device.m_Vulkan == nullptr ||
+			!core::IsHandleValid(device.m_Textures, handle))
+		{
+			return VK_NULL_HANDLE;
+		}
+
+		return device.m_Vulkan->m_Textures[handle.m_Index].m_View;
+	}
+
+	VkImageLayout GetVulkanTextureLayout(const Device& device, TextureHandle handle)
+	{
+		if (device.m_Backend != DeviceBackend::VULKAN || device.m_Vulkan == nullptr ||
+			!core::IsHandleValid(device.m_Textures, handle))
+		{
+			return VK_IMAGE_LAYOUT_UNDEFINED;
+		}
+
+		return device.m_Vulkan->m_Textures[handle.m_Index].m_Layout;
+	}
+
+	void WaitVulkanDeviceIdle(Device& device)
+	{
+		if (device.m_Backend == DeviceBackend::VULKAN && device.m_Vulkan != nullptr &&
+			device.m_Vulkan->m_Device != VK_NULL_HANDLE)
+		{
+			vkDeviceWaitIdle(device.m_Vulkan->m_Device);
+		}
+	}
 } // namespace render

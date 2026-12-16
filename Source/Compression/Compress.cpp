@@ -473,15 +473,46 @@ namespace compress
 	// True when [frame, frame + frameSize) lies in [storage, storage + capacity): `out` growing would free the frame.
 	static bool IsFrameInside(const void* frame, u64 frameSize, const u8* storage, u64 capacity)
 	{
-		if (storage == nullptr || frame == nullptr || frameSize == 0)
+		if (storage == nullptr || frame == nullptr || frameSize == 0 || capacity == 0)
 		{
 			return false;
 		}
 
 		const std::uintptr_t begin = reinterpret_cast<std::uintptr_t>(frame);
 		const std::uintptr_t storageBegin = reinterpret_cast<std::uintptr_t>(storage);
+		const u64 storageSpan =
+			std::min<u64>(capacity, std::numeric_limits<std::uintptr_t>::max() - storageBegin);
 
-		return begin < storageBegin + capacity && begin + frameSize > storageBegin;
+		const u64 frameSpan =
+			std::min<u64>(frameSize, std::numeric_limits<std::uintptr_t>::max() - begin);
+
+		return begin < storageBegin + storageSpan && begin + frameSpan > storageBegin;
+	}
+
+	// Keeps a private copy of `frame` through `options.m_Allocator` when `frame` aliases `out`'s storage.
+	static bool CopyFrameIfInside(
+		const void*& frame,
+		u64 frameSize,
+		const u8* storage,
+		u64 capacity,
+		core::Array<u8>& frameCopy
+	)
+	{
+		if (!IsFrameInside(frame, frameSize, storage, capacity))
+		{
+			return true;
+		}
+
+		if (frameSize > SIZE_MAX || !core::Reserve(frameCopy, frameSize))
+		{
+			return false;
+		}
+
+		std::memcpy(frameCopy.m_Items, frame, static_cast<size_t>(frameSize));
+		frameCopy.m_Count = frameSize;
+		frame = frameCopy.m_Items;
+
+		return true;
 	}
 
 	Status Decompress(
@@ -491,31 +522,35 @@ namespace compress
 		std::vector<u8>& out
 	)
 	{
-		// The caller may decompress a frame in place of the buffer that holds it (Decompress(p.data(), p.size(), o, p)):
-		// keep a private copy, since out.resize() can free the frame before DecodeBlocks has read it.
-		std::vector<u8> frameCopy;
-
-		if (IsFrameInside(frame, frameSize, out.data(), out.capacity()))
-		{
-			const u8* bytes = static_cast<const u8*>(frame);
-			frameCopy.assign(bytes, bytes + frameSize);
-			frame = frameCopy.data();
-		}
-
-		out.clear();
 		FrameLayout layout;
 
 		if (const Status status = CheckFrame(frame, frameSize, options, layout);
 			status != Status::OK)
 		{
+			out.clear();
+
 			return status;
 		}
 
 		if (layout.m_Size > out.max_size())
 		{
+			out.clear();
+
 			return Status::OUT_OF_MEMORY; // a 32-bit host and a raised maximum
 		}
 
+		// The caller may decompress a frame in place of the buffer that holds it (Decompress(p.data(), p.size(), o, p)):
+		// keep a private copy after CheckFrame succeeds, since out.resize() can free the frame before DecodeBlocks reads it.
+		core::Array<u8> frameCopy(options.m_Allocator);
+
+		if (!CopyFrameIfInside(frame, frameSize, out.data(), out.capacity(), frameCopy))
+		{
+			out.clear();
+
+			return Status::OUT_OF_MEMORY;
+		}
+
+		out.clear();
 		out.resize(static_cast<size_t>(layout.m_Size));
 		const Status status =
 			DecodeBlocks(static_cast<const u8*>(frame), layout, options, out.data());
@@ -535,25 +570,35 @@ namespace compress
 		core::Array<u8>& out
 	)
 	{
-		std::vector<u8> frameCopy; // see the std::vector overload: the frame may live inside `out`
-
-		if (IsFrameInside(frame, frameSize, out.m_Items, out.m_Capacity))
-		{
-			const u8* bytes = static_cast<const u8*>(frame);
-			frameCopy.assign(bytes, bytes + frameSize);
-			frame = frameCopy.data();
-		}
-
-		core::Clear(out);
 		FrameLayout layout;
 
 		if (const Status status = CheckFrame(frame, frameSize, options, layout);
 			status != Status::OK)
 		{
+			core::Clear(out);
+
 			return status;
 		}
 
-		if (layout.m_Size > SIZE_MAX || !core::Reserve(out, layout.m_Size))
+		if (layout.m_Size > SIZE_MAX)
+		{
+			core::Clear(out);
+
+			return Status::OUT_OF_MEMORY;
+		}
+
+		core::Array<u8> frameCopy(options.m_Allocator);
+
+		if (!CopyFrameIfInside(frame, frameSize, out.m_Items, out.m_Capacity, frameCopy))
+		{
+			core::Clear(out);
+
+			return Status::OUT_OF_MEMORY;
+		}
+
+		core::Clear(out);
+
+		if (!core::Reserve(out, layout.m_Size))
 		{
 			return Status::OUT_OF_MEMORY;
 		}

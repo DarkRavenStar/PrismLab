@@ -190,7 +190,7 @@ namespace ui
 		, m_Layer(layer)
 	{
 		layer.m_IsReady = false;
-		std::fill(std::begin(layer.m_Starts), std::end(layer.m_Starts), u16(0));
+		std::fill(std::begin(layer.m_Starts), std::end(layer.m_Starts), u32(0));
 	}
 
 	void HitLayerBuilder::Count(const Rect& rect)
@@ -203,8 +203,7 @@ namespace ui
 		const CellRange cells = HitCellsOf(m_Grid, rect);
 		m_Total += CellCount(cells);
 
-		// Per-cell counts are kept only while the layer can still fit: u16 cannot overflow below the capacity.
-		if (m_Total > HIT_GRID_MAX_ENTRIES)
+		if (m_Total > UINT32_MAX)
 		{
 			return;
 		}
@@ -220,9 +219,16 @@ namespace ui
 
 	bool HitLayerBuilder::Seal()
 	{
-		if (m_Grid.m_EntryCount + m_Total > HIT_GRID_MAX_ENTRIES)
+		const u64 required = static_cast<u64>(m_Grid.m_EntryCount) + m_Total;
+
+		if (required > UINT32_MAX)
 		{
 			return false;
+		}
+
+		if (required > m_Grid.m_Entries.size())
+		{
+			m_Grid.m_Entries.resize(static_cast<size_t>(required));
 		}
 
 		// counts to the end (exclusive) of each cell's range; Place then moves each start down to the cell's first entry
@@ -231,15 +237,15 @@ namespace ui
 		for (u32 cell = 0; cell < RECT_GRID_CELL_COUNT; ++cell)
 		{
 			end += m_Layer.m_Starts[cell];
-			m_Layer.m_Starts[cell] = static_cast<u16>(end);
+			m_Layer.m_Starts[cell] = end;
 		}
 
-		m_Layer.m_Starts[RECT_GRID_CELL_COUNT] = static_cast<u16>(end);
+		m_Layer.m_Starts[RECT_GRID_CELL_COUNT] = end;
 
 		return true;
 	}
 
-	void HitLayerBuilder::Place(u16 id, const Rect& rect)
+	void HitLayerBuilder::Place(u32 id, const Rect& rect)
 	{
 		if (!DoRectsOverlap(rect, m_Grid.m_Area))
 		{
@@ -259,7 +265,7 @@ namespace ui
 
 	void HitLayerBuilder::Finish()
 	{
-		m_Grid.m_EntryCount += m_Total;
+		m_Grid.m_EntryCount += static_cast<u32>(m_Total);
 		m_Layer.m_IsReady = true;
 	}
 
@@ -273,8 +279,8 @@ namespace ui
 		const u32 x = CellOf(world.x, grid.m_Area.min.x, grid.m_CellsPerUnit.x);
 		const u32 y = CellOf(world.y, grid.m_Area.min.y, grid.m_CellsPerUnit.y);
 		const u32 index = y * RECT_GRID_CELLS_PER_AXIS + x;
-		cell.m_Begin = grid.m_Entries + layer.m_Starts[index];
-		cell.m_End = grid.m_Entries + layer.m_Starts[index + 1];
+		cell.m_Begin = grid.m_Entries.data() + layer.m_Starts[index];
+		cell.m_End = grid.m_Entries.data() + layer.m_Starts[index + 1];
 
 		return true;
 	}

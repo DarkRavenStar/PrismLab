@@ -151,6 +151,42 @@ namespace
 		return isChild(step.m_FirstChild) && isChild(step.m_RedoChild) && isSiblingValid;
 	}
 
+	// Every non-root step must appear exactly once in its parent's m_FirstChild / m_NextSibling chain,
+	// and m_RedoChild (when present) must belong to that chain. Assumes IsTreeLinkValid has already passed
+	// so every sibling link strictly decreases and cannot cycle.
+	bool AreChildChainsComplete(const std::vector<UndoStep>& steps)
+	{
+		const u32 stepCount = static_cast<u32>(steps.size());
+		std::vector<u8> visited(stepCount, 0);
+		u32 visitedCount = 0;
+
+		for (u32 parent = 0; parent < stepCount; ++parent)
+		{
+			const u32 redoChild = steps[parent].m_RedoChild;
+			bool foundRedo = redoChild == NO_STEP;
+
+			for (u32 child = steps[parent].m_FirstChild; child != NO_STEP;
+				 child = steps[child].m_NextSibling)
+			{
+				if (visited[child] != 0)
+				{
+					return false;
+				}
+
+				visited[child] = 1;
+				++visitedCount;
+				foundRedo = foundRedo || child == redoChild;
+			}
+
+			if (!foundRedo)
+			{
+				return false;
+			}
+		}
+
+		return visitedCount == stepCount - 1;
+	}
+
 	// A vector payload holds whole elements; another size would be written past the end of the resized vector.
 	bool IsVectorPayloadValid(const UndoChange& change)
 	{
@@ -224,7 +260,7 @@ namespace
 			changesBefore += step.m_ChangeCount;
 		}
 
-		if (changesBefore != changeCount)
+		if (changesBefore != changeCount || !AreChildChainsComplete(history.m_Steps))
 		{
 			return false;
 		}

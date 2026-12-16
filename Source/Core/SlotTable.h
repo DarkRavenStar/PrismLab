@@ -9,10 +9,12 @@
 // the summary bit when its word turns empty or non-empty).
 //
 // States of one row (m_NextFreeOrState):
-//   a slot index below SLOT_STATE_RETIRED   FREE: it is on the free list and holds the next free slot (or SLOT_INDEX_NONE)
+//   a slot index below SLOT_STATE_EXHAUSTED FREE: it is on the free list and holds the next free slot (or SLOT_INDEX_NONE)
 //   SLOT_STATE_IN_USE                       IN USE: handles with the current generation are valid
 //   SLOT_STATE_RETIRED                      RETIRED: handles read as stale, the slot is kept off the free list; ReviveSlot
 //                                           brings it back with the same handle (undo), ReleaseSlot frees it for good
+//   SLOT_STATE_EXHAUSTED                    EXHAUSTED: generation wrapped past UINT32_MAX; slot is permanently retired off
+//                                           the free list so no freed handle can ever revalidate
 //
 // USAGE:
 //   core::SlotTable slots = core::CreateSlotTable(1024, allocator);       // m_Rows == nullptr when out of memory
@@ -36,8 +38,9 @@ namespace core
 	inline constexpr u32 SLOT_INDEX_NONE = 0xffffffffu; // end of the free list, or "no slot"
 	inline constexpr u32 SLOT_STATE_IN_USE = 0xfffffffeu;
 	inline constexpr u32 SLOT_STATE_RETIRED = 0xfffffffdu;
+	inline constexpr u32 SLOT_STATE_EXHAUSTED = 0xfffffffcu;
 	// slot indices stay below the state values
-	inline constexpr u32 SLOT_MAXIMUM_CAPACITY = SLOT_STATE_RETIRED;
+	inline constexpr u32 SLOT_MAXIMUM_CAPACITY = SLOT_STATE_EXHAUSTED;
 	// slots per word of the live bitset, and words per summary word
 	inline constexpr u32 SLOT_BITS_PER_WORD = 64;
 
@@ -130,7 +133,7 @@ namespace core
 		}
 	}
 
-	// IN USE -> FREE with the generation bumped (it skips 0 when it wraps). False for a stale or null handle.
+	// IN USE -> FREE with the generation bumped, or permanently EXHAUSTED if ++generation wraps to 0. False for a stale or null handle.
 	bool FreeSlot(SlotTable& table, u32 slot, u32 generation);
 
 	// IN USE -> RETIRED: the handle reads as stale but the slot is kept. False for a stale handle.
@@ -139,7 +142,7 @@ namespace core
 	// RETIRED -> IN USE with the same handle. False when the slot is not retired or the generation is from another life.
 	bool ReviveSlot(SlotTable& table, u32 slot, u32 generation);
 
-	// RETIRED -> FREE with the generation bumped, so the handle stays stale for good. False when the slot is not retired or
-	// the generation is from another life.
+	// RETIRED -> FREE with the generation bumped, or permanently EXHAUSTED if ++generation wraps to 0, so the handle stays
+	// stale for good. False when the slot is not retired or the generation is from another life.
 	bool ReleaseSlot(SlotTable& table, u32 slot, u32 generation);
 } // namespace core

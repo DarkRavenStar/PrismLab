@@ -95,6 +95,11 @@ namespace editor
 		// frames that kept the picture without rendering it
 		u32 m_SkippedPictureCount = 0;
 		u32 m_RendererSerial = 0;
+		// m_Texture wraps the renderer's colour target (render::WrapSdlGPUTexture) instead of holding a CPU readback copy:
+		// it must be retired for one frame before resizing or destroying m_Renderer so ImGui never reads a freed texture.
+		bool m_UsesZeroReadback = false;
+		// set if WrapSdlGPUTexture fails on this renderer so subsequent frames use the CPU readback fallback directly
+		bool m_IsZeroReadbackDisabled = false;
 	};
 
 	// True when the picture on the texture is already the one for `key`.

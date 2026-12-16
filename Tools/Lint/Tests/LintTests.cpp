@@ -1721,3 +1721,52 @@ TEST_CASE(
 		Has(report.m_Output, "anonymous namespaces: 1 .cpp files have one inside a named namespace")
 	);
 }
+
+TEST_CASE("no_std_node_containers flags production Source/ and exempts Tests, Bench, ThirdParty")
+{
+	TempTree tree;
+	tree.Write
+	(
+		"Source/Mod/Prod.cpp",
+		"// std::unordered_map<int, int> in comment\n"
+		"const char* text = \"std::map<int, int>\";\n"
+		"std::unordered_map<int, int> a;\n"
+		"std::map<int, int> b;\n"
+		"std::set<int> c;\n"
+		"std::list<int> d;\n"
+		"core::StdUnorderedMap<int, int> e;\n"
+		"std::multimap<int, int> f;\n"
+		"std::unordered_set<int> g;\n"
+	);
+
+	tree.Write("Source/Mod/Tests/Unit.cpp", "std::unordered_map<int, int> ok;\n");
+	tree.Write("Source/Mod/Bench/Micro.cpp", "std::map<int, int> ok;\n");
+	tree.Write("Source/ThirdParty/Vendor.h", "std::set<int> ok;\nstd::list<int> ok2;\n");
+
+	const std::string rules =
+		"[[regex_rules]]\n"
+		"id = \"no_std_node_containers\"\n"
+		"dirs = [\"Source\"]\n"
+		"suffixes = [\".h\", \".hpp\", \".cpp\", \".inl\"]\n"
+		"exempt_parts = [\"Tests\", \"Bench\", \"ThirdParty\", \"thirdparty\"]\n"
+		"pattern = '\\b(?:std::(?:unordered_map|unordered_multimap|unordered_set|unordered_multiset|map|multimap|set|multiset|list|forward_list)|(?:core::)?StdUnorderedMap)\\s*<'\n"
+		"message = \"node-based std container in production Source/\"\n"
+		"max_uses = 0\n";
+
+	RunReport report;
+	std::string error;
+	REQUIRE_MESSAGE(RunTree(tree, rules, {}, report, error), error);
+	CHECK(report.m_FailedRules == 1);
+	CHECK(Has(report.m_Output, "Source/Mod/Prod.cpp:3:"));
+	CHECK(Has(report.m_Output, "Source/Mod/Prod.cpp:4:"));
+	CHECK(Has(report.m_Output, "Source/Mod/Prod.cpp:5:"));
+	CHECK(Has(report.m_Output, "Source/Mod/Prod.cpp:6:"));
+	CHECK(Has(report.m_Output, "Source/Mod/Prod.cpp:7:"));
+	CHECK(Has(report.m_Output, "Source/Mod/Prod.cpp:8:"));
+	CHECK(Has(report.m_Output, "Source/Mod/Prod.cpp:9:"));
+	CHECK_FALSE(Has(report.m_Output, "Prod.cpp:1:"));
+	CHECK_FALSE(Has(report.m_Output, "Prod.cpp:2:"));
+	CHECK_FALSE(Has(report.m_Output, "Unit.cpp"));
+	CHECK_FALSE(Has(report.m_Output, "Micro.cpp"));
+	CHECK_FALSE(Has(report.m_Output, "Vendor.h"));
+}

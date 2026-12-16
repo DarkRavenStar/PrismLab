@@ -2045,3 +2045,174 @@ TEST_CASE("ASteadyFrameDeclaresAndCompilesWithoutHeapAllocations")
 	core::DestroyArena(frameArena);
 }
 #endif
+
+// Two distinct pool slots placed at overlapping offsets inside one aliasing block must produce an explicit
+// physical-memory handoff barrier when the later slot begins executing.
+TEST_CASE("PlanAliasingBarriersEmitsHandoffForOverlappingPhysicalSlots")
+{
+	FrameGraph graph;
+	FrameGraphPool pool;
+	ResetFrameGraph(graph);
+	const FrameGraphTexture output = ImportTexture(graph, MakeTextureDesc("Output"), false, 1);
+	MarkOutput(graph, output);
+	FrameGraphTexture first;
+	FrameGraphTexture second;
+	const auto noExecute = [](const FrameGraphPassContext&)
+	{
+	};
+
+	// Pass 0 writes `first` (RGBA8, 256x256); pass 1 samples `first` and writes `second` (RGBA16F, 256x256, different slot).
+	// Wait: to keep `first` and `second` strictly disjoint in compiled-pass lifetimes so they alias in memory,
+	// pass 1 writes a bridge to `output`, pass 2 writes `second`, and pass 3 samples `second` into `output`.
+	AddPass
+	(
+		graph,
+		"WriteFirst",
+		[&](FrameGraphPassBuilder& b)
+		{
+			first = CreateTransientTexture(b, MakeTextureDesc("First", TextureFormat::RGBA8));
+			WriteColorAttachment(b, first, { .m_HasClear = true });
+		},
+		noExecute
+	);
+
+	AddPass
+	(
+		graph,
+		"ConsumeFirst",
+		[&](FrameGraphPassBuilder& b)
+		{
+			SampleTexture(b, first);
+			WriteColorAttachment(b, output, { .m_HasClear = true });
+		},
+		noExecute
+	);
+
+	AddPass
+	(
+		graph,
+		"WriteSecond",
+		[&](FrameGraphPassBuilder& b)
+		{
+			second = CreateTransientTexture(b, MakeTextureDesc("Second", TextureFormat::RGBA16F));
+			WriteColorAttachment(b, second, { .m_HasClear = true });
+		},
+		noExecute
+	);
+
+	AddPass
+	(
+		graph,
+		"ConsumeSecond",
+		[&](FrameGraphPassBuilder& b)
+		{
+			SampleTexture(b, second);
+			WriteColorAttachment(b, output, {});
+		},
+		noExecute
+	);
+
+	REQUIRE(CompileFrameGraph(graph, pool));
+	REQUIRE(pool.m_Slots.size() == 2);
+	const std::vector<u64> slotBytes = { RGBA8_BYTES, RGBA16F_BYTES };
+	const std::vector<u64> slotAlignments = { 4096ull, 4096ull };
+	const FrameGraphAliasingPlan plan = PlanAliasing(graph, slotBytes, slotAlignments);
+	REQUIRE(plan.m_Offsets[0] == 0);
+	REQUIRE(plan.m_Offsets[1] == 0);
+
+	std::vector<FrameGraphAliasBarrier> barriers;
+	PlanAliasingBarriers(graph, plan, slotBytes, barriers);
+	REQUIRE(barriers.size() == 1);
+	CHECK(barriers[0].m_CompiledPass == 2);
+	CHECK(HasFlag(barriers[0].m_Before.m_Stages, PipelineStageFlags::FRAGMENT_SHADER));
+	CHECK(HasFlag(barriers[0].m_Before.m_Access, AccessFlags::SHADER_SAMPLED_READ));
+	CHECK(HasFlag(barriers[0].m_After.m_Stages, PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT));
+	CHECK(HasFlag(barriers[0].m_After.m_Access, AccessFlags::COLOR_ATTACHMENT_WRITE));
+}
+
+// Early BeginRenderPass failure aborts later compiled groups; prefix exit transitions must reflect only the
+// transitions already recorded and must omit untouched imported resources.
+TEST_CASE("PlanPrefixExitTransitionsMatchesRecordedPrefixOnEarlyFailure")
+{
+	FrameGraph graph;
+	FrameGraphPool pool;
+	ResetFrameGraph(graph);
+	const FrameGraphTexture texA = ImportTexture(graph, MakeTextureDesc("TexA"), false, 1);
+	const FrameGraphTexture texB = ImportTexture(graph, MakeTextureDesc("TexB"), false, 2);
+	const FrameGraphBuffer buf =
+		ImportBuffer(graph, { .m_DebugName = "Buf", .m_Size = 256 }, false, 3);
+
+	MarkOutput(graph, texA);
+	MarkOutput(graph, texB);
+	const auto noExecute = [](const FrameGraphPassContext&)
+	{
+	};
+
+	// Group 0: writes texA (COLOR_ATTACHMENT).
+	AddPass
+	(
+		graph,
+		"Pass0",
+		[&](FrameGraphPassBuilder& b)
+		{
+			WriteColorAttachment(b, texA, { .m_HasClear = true });
+		},
+		noExecute
+	);
+
+	// Group 1: samples texA (SHADER_READ) and writes texB (COLOR_ATTACHMENT).
+	AddPass
+	(
+		graph,
+		"Pass1",
+		[&](FrameGraphPassBuilder& b)
+		{
+			SampleTexture(b, texA);
+			WriteColorAttachment(b, texB, { .m_HasClear = true });
+		},
+		noExecute
+	);
+
+	// Group 2 (compute): writes buf.
+	AddPass
+	(
+		graph,
+		"Pass2",
+		[&](FrameGraphPassBuilder& b)
+		{
+			SetPassType(b, FrameGraphPassType::COMPUTE);
+			WriteBuffer(b, buf);
+			MarkSideEffect(b);
+		},
+		noExecute
+	);
+
+	REQUIRE(CompileFrameGraph(graph, pool));
+	REQUIRE(graph.m_CompiledPasses.size() == 3);
+
+	std::vector<FrameGraphTransition> prefix;
+
+	// Failure on group 0 (after group 0's entry transitions were recorded): only texA needs exit from COLOR_ATTACHMENT.
+	PlanPrefixExitTransitions(graph, 1, prefix);
+	REQUIRE(prefix.size() == 1);
+	CHECK(!prefix[0].m_IsBuffer);
+	CHECK(prefix[0].m_Resource == texA.m_Index);
+	CHECK(prefix[0].m_Before.m_Layout == TextureLayout::COLOR_ATTACHMENT);
+	CHECK(prefix[0].m_After == FRAME_GRAPH_IMPORTED_EXIT_STATE);
+
+	// Failure on group 1: texA is in SHADER_READ, texB is in COLOR_ATTACHMENT, buf untouched.
+	PlanPrefixExitTransitions(graph, 2, prefix);
+	REQUIRE(prefix.size() == 2);
+	CHECK(prefix[0].m_Resource == texA.m_Index);
+	CHECK(prefix[0].m_Before.m_Layout == TextureLayout::SHADER_READ);
+	CHECK(prefix[1].m_Resource == texB.m_Index);
+	CHECK(prefix[1].m_Before.m_Layout == TextureLayout::COLOR_ATTACHMENT);
+
+	// Full prefix (3 groups): matches the compiled graph's exit transitions (texA, texB, buf).
+	PlanPrefixExitTransitions(graph, 3, prefix);
+	const u32 fullExitCount =
+		static_cast<u32>(graph.m_Transitions.size()) - graph.m_FirstExitTransition;
+	REQUIRE(prefix.size() == fullExitCount);
+	CHECK(prefix[2].m_IsBuffer);
+	CHECK(prefix[2].m_Resource == buf.m_Index);
+}

@@ -10,7 +10,7 @@
 
 #include "Core/Array.h"
 #include "Core/Assert.h"
-#include "Core/StdAllocator.h"
+#include "Core/FlatMap.h"
 
 namespace
 {
@@ -174,15 +174,6 @@ namespace
 
 		return true;
 	}
-
-	// Hash of the CSE key bytes (std::hash has no specialisation for strings with another allocator).
-	struct ByteKeyHash
-	{
-		size_t operator()(const core::StdString& key) const
-		{
-			return std::hash<std::string_view>{}(std::string_view(key.data(), key.size()));
-		}
-	};
 } // namespace
 
 namespace
@@ -1304,7 +1295,7 @@ namespace material
 	}
 
 	// Builds the common-subexpression key: op, type, immediate (constant value for CONSTANT) and arguments.
-	static void BuildCSEKey(const IR& ir, u32 i, core::StdString& key)
+	static void BuildCSEKey(const IR& ir, u32 i, std::string& key)
 	{
 		key.assign(reinterpret_cast<const char*>(&ir.m_Op[i]), 1);
 		key.append(reinterpret_cast<const char*>(&ir.m_Type[i]), 1);
@@ -1422,15 +1413,9 @@ namespace material
 			return stats; // out of scratch memory: the IR is left unoptimised (still valid)
 		}
 
-		core::StdUnorderedMap<core::StdString, u32, ByteKeyHash> seen
-		(
-			count,
-			ByteKeyHash{},
-			std::equal_to<core::StdString>{},
-			core::StdAllocator<std::pair<const core::StdString, u32>>(scratch)
-		);
-
-		core::StdString key{ core::StdAllocator<char>(scratch) };
+		core::FlatMap<std::string, u32, core::StringHash> seen;
+		seen.Reserve(count);
+		std::string key;
 
 		for (u32 i = 0; i < count; ++i)
 		{
@@ -1451,12 +1436,15 @@ namespace material
 			}
 
 			BuildCSEKey(ir, i, key);
-			auto [it, inserted] = seen.emplace(key, i);
 
-			if (!inserted)
+			if (const u32* existing = seen.Find(std::string_view(key)))
 			{
-				remap[i] = it->second;
+				remap[i] = *existing;
 				++stats.m_Merged;
+			}
+			else
+			{
+				seen.FindOrInsert(key) = i;
 			}
 		}
 

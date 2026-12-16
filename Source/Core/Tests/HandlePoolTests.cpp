@@ -52,13 +52,16 @@ TEST_CASE("HandlePoolFullReturnsInvalidHandle")
 	DestroyHandlePool(pool);
 }
 
-TEST_CASE("HandleGenerationWrapSkipsZero")
+TEST_CASE("HandleGenerationWrapPermanentlyRetiresSlot")
 {
 	HandlePool<Thing> pool = CreateHandlePool<Thing>(1, HeapAllocator());
 	pool.m_Slots.m_Rows[0].m_Generation = 0xffffffffu;
 	Handle<Thing> a = AllocateHandle(pool);
 	CHECK(FreeHandle(pool, a));
-	CHECK(pool.m_Slots.m_Rows[0].m_Generation == 1); // wrapped past 0, which means "null"
+	CHECK(pool.m_Slots.m_Rows[0].m_Generation == 0);
+	CHECK(pool.m_Slots.m_Rows[0].m_NextFreeOrState == SLOT_STATE_EXHAUSTED);
+	CHECK(IsNullHandle(AllocateHandle(pool)));
+	CHECK(!IsSlotLive(pool.m_Slots, a.m_Index, a.m_Generation));
 	DestroyHandlePool(pool);
 }
 

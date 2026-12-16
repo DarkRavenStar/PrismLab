@@ -56,6 +56,7 @@
 #include "Editor/TouchGestures.h"
 #include "Editor/TouchpadWheel.h"
 #include "Editor/UIScale.h"
+#include "Editor/VulkanUIHost.h"
 #ifdef _WIN32
 #include "Editor/WindowsTouchpad.h"
 #endif
@@ -390,6 +391,10 @@ namespace
 		render::EditorPreview m_EditorPreview; // the material preview of the Viewport
 		editor::StressGPU m_StressGPU; // the stress scene's 3D picture
 		editor::ModelViewerGPU m_ModelViewerGpu; // the Model Viewer panel's picture
+		editor::VulkanUIHost m_VulkanUi; // unified native Vulkan swapchain + ImGui_ImplVulkan
+		editor::VulkanPanelTexture m_StressVulkanTexture;
+		editor::VulkanPanelTexture m_ModelViewerVulkanTexture;
+		editor::VulkanPanelTexture m_PreviewVulkanTexture;
 	};
 
 	// Per-thread scratch memory for the temporaries of one job or one function (Core/MemoryContext.h): one table sized for the
@@ -435,6 +440,7 @@ namespace
 		SDL_Renderer* m_Renderer = nullptr;
 		int m_Width = 0;
 		int m_Height = 0;
+		bool m_IsNativeVulkan = false;
 	};
 
 	// The long-lived owners the startup stages borrow from; each stage fills in what it owns, and the owners themselves stay
@@ -727,12 +733,36 @@ namespace
 			windowFlags = HEADLESS_WINDOW_FLAGS;
 		}
 
+		const bool isNativeVulkan = editor::IsNativeVulkanRenderer(options.m_RendererName);
+
+		if (isNativeVulkan)
+		{
+			windowFlags |= SDL_WINDOW_VULKAN;
+		}
+
 #ifdef __ANDROID__
 		// Landscape only, turning between the two landscape sides (sensorLandscape, as EditorActivity.java asks).
 		SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
 #endif
 		SDL_Window* window =
 			SDL_CreateWindow("PrismLab", result.m_Width, result.m_Height, windowFlags);
+
+		if (isNativeVulkan)
+		{
+			if (!window)
+			{
+				CORE_LOG_ERROR("Vulkan window creation failed: %s", SDL_GetError());
+				SDL_Quit();
+
+				return false;
+			}
+
+			result.m_Window = window;
+			result.m_Renderer = nullptr;
+			result.m_IsNativeVulkan = true;
+
+			return true;
+		}
 
 		const char* const rendererName = editor::PickRendererName
 		(
@@ -783,8 +813,8 @@ namespace
 	{
 		CORE_ASSERT_MESSAGE
 		(
-			window.m_Window != nullptr && window.m_Renderer != nullptr,
-			"the window and its renderer exist before ImGui starts"
+			window.m_Window != nullptr && (window.m_Renderer != nullptr || window.m_IsNativeVulkan),
+			"the window and its renderer (or native Vulkan mode) exist before ImGui starts"
 		);
 
 		IMGUI_CHECKVERSION();
@@ -801,6 +831,12 @@ namespace
 		io.IniFilename = nullptr;
 #endif
 		ui::ApplyStyle(ImGui::GetStyle());
+
+		if (window.m_IsNativeVulkan)
+		{
+			// ImGui_ImplSDL3_InitForVulkan and ImGui_ImplVulkan_Init run in InitFrameLoop once EditorGPU creates VkDevice.
+			return true;
+		}
 
 		if (!ImGui_ImplSDL3_InitForSDLRenderer(window.m_Window, window.m_Renderer))
 		{
@@ -1138,13 +1174,13 @@ namespace
 	}
 
 	// Sets the frame loop up as it is when the first frame starts: frame target, background loads, frame limiter, GPU.
-	void InitFrameLoop(HostRun& host, FrameLoop& loop, reflect::PlotNames& plotNames)
+	bool InitFrameLoop(HostRun& host, FrameLoop& loop, reflect::PlotNames& plotNames)
 	{
 		CORE_ASSERT_MESSAGE
 		(
 			host.m_Application != nullptr && host.m_Jobs != nullptr &&
-				host.m_Window.m_Renderer != nullptr,
-			"application, job system and renderer exist before the frame loop"
+				(host.m_Window.m_Renderer != nullptr || host.m_Window.m_IsNativeVulkan),
+			"application, job system and renderer (or native Vulkan mode) exist before the frame loop"
 		);
 
 		const HostArguments& options = host.m_Options;
@@ -1177,12 +1213,36 @@ namespace
 		ConfigureIdleRedraw(host, loop);
 		editor::EditorGPU& editorGpu = application.m_EditorGpu;
 		editorGpu.m_Context = { .m_Jobs = host.m_Jobs, .m_Allocator = host.m_Allocator };
-		// "gpu" renderer: the panels' pictures need no readback
-		editor::AttachEditorGPURenderer(editorGpu, host.m_Window.m_Renderer);
+
+		if (host.m_Window.m_IsNativeVulkan)
+		{
+			editor::AttachEditorGPUWindow(editorGpu, host.m_Window.m_Window);
+
+			if (!editor::EnsureEditorGPU(editorGpu) ||
+				!editor::InitVulkanUIHost
+				(
+					application.m_VulkanUi,
+					host.m_Window.m_Window,
+					editorGpu.m_Device,
+					options.m_ShouldDisableFrameLimit
+				))
+			{
+				CORE_LOG_ERROR("vulkan ui: unified native Vulkan initialization failed");
+
+				return false;
+			}
+		}
+		else
+		{
+			// "gpu" renderer: the panels' pictures need no readback
+			editor::AttachEditorGPURenderer(editorGpu, host.m_Window.m_Renderer);
+		}
+
 		loop.m_LoggedView = application.m_Workspace.m_Canvas.m_View;
 #ifdef _WIN32
 		loop.m_WheelMarkerEvent = editor::InstallWindowsTouchpadHook(loop.m_WheelHold);
 #endif
+		return true;
 	}
 
 #ifdef _WIN32
@@ -1364,6 +1424,11 @@ namespace
 			RefreshFrameLimiterTarget(host, loop);
 		}
 
+		if (event.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED && host.m_Window.m_IsNativeVulkan)
+		{
+			editor::MarkVulkanSwapchainDirty(host.m_Application->m_VulkanUi);
+		}
+
 		if (event.type == SDL_EVENT_RENDER_TARGETS_RESET ||
 			event.type == SDL_EVENT_RENDER_DEVICE_RESET)
 		{
@@ -1438,7 +1503,16 @@ namespace
 	{
 		const HostArguments& options = host.m_Options;
 		editor::Workspace& workspace = host.m_Application->m_Workspace;
-		ImGui_ImplSDLRenderer3_NewFrame();
+
+		if (host.m_Window.m_IsNativeVulkan)
+		{
+			editor::NewVulkanUIFrame(host.m_Application->m_VulkanUi);
+		}
+		else
+		{
+			ImGui_ImplSDLRenderer3_NewFrame();
+		}
+
 		ImGui_ImplSDL3_NewFrame();
 
 		if (options.m_IsSelfTest || options.m_TourFramePrefix)
@@ -1760,11 +1834,30 @@ namespace
 				static_cast<f32>(modelViewerGpu.m_Viewer.m_Device->m_LastFrameGpuMilliseconds);
 		}
 
-		modelViewer.m_Texture = static_cast<u64>(reinterpret_cast<std::uintptr_t>(modelPicture));
+		if (host.m_Window.m_IsNativeVulkan)
+		{
+			const u64 textureId = modelViewerGpu.m_HasPicture
+				? editor::SyncVulkanPanelTexture(
+					  application.m_VulkanUi,
+					  application.m_ModelViewerVulkanTexture,
+					  application.m_EditorGpu.m_Device,
+					  modelViewerGpu.m_Viewer.m_ColorTarget
+				  )
+				: 0;
+			modelViewer.m_Texture = textureId;
+			modelViewer.m_IsRendererAvailable = modelViewerGpu.m_IsReady;
+			modelViewer.m_TextureWidth = textureId != 0 ? modelViewerGpu.m_Width : 0;
+			modelViewer.m_TextureHeight = textureId != 0 ? modelViewerGpu.m_Height : 0;
+		}
+		else
+		{
+			modelViewer.m_Texture =
+				static_cast<u64>(reinterpret_cast<std::uintptr_t>(modelPicture));
 
-		modelViewer.m_IsRendererAvailable = modelViewerGpu.m_IsReady;
-		modelViewer.m_TextureWidth = modelPicture ? modelViewerGpu.m_Width : 0;
-		modelViewer.m_TextureHeight = modelPicture ? modelViewerGpu.m_Height : 0;
+			modelViewer.m_IsRendererAvailable = modelViewerGpu.m_IsReady;
+			modelViewer.m_TextureWidth = modelPicture ? modelViewerGpu.m_Width : 0;
+			modelViewer.m_TextureHeight = modelPicture ? modelViewerGpu.m_Height : 0;
+		}
 	}
 
 	// Renders the stress scene's 3D picture, when the panel wants one.
@@ -1790,10 +1883,28 @@ namespace
 			editor::StressPictureRequest(stress, slot.m_PanelWidth, slot.m_PanelHeight)
 		);
 
-		stress.m_TextureId = static_cast<u64>(reinterpret_cast<std::uintptr_t>(picture));
-		stress.m_PictureStats = application.m_StressGPU.m_Stats;
-		stress.m_TextureWidth = picture ? application.m_StressGPU.m_Width : 0;
-		stress.m_TextureHeight = picture ? application.m_StressGPU.m_Height : 0;
+		if (host.m_Window.m_IsNativeVulkan)
+		{
+			const u64 textureId = application.m_StressGPU.m_HasPicture
+				? editor::SyncVulkanPanelTexture(
+					  application.m_VulkanUi,
+					  application.m_StressVulkanTexture,
+					  application.m_EditorGpu.m_Device,
+					  application.m_StressGPU.m_Renderer.m_ColorTarget
+				  )
+				: 0;
+			stress.m_TextureId = textureId;
+			stress.m_PictureStats = application.m_StressGPU.m_Stats;
+			stress.m_TextureWidth = textureId != 0 ? application.m_StressGPU.m_Width : 0;
+			stress.m_TextureHeight = textureId != 0 ? application.m_StressGPU.m_Height : 0;
+		}
+		else
+		{
+			stress.m_TextureId = static_cast<u64>(reinterpret_cast<std::uintptr_t>(picture));
+			stress.m_PictureStats = application.m_StressGPU.m_Stats;
+			stress.m_TextureWidth = picture ? application.m_StressGPU.m_Width : 0;
+			stress.m_TextureHeight = picture ? application.m_StressGPU.m_Height : 0;
+		}
 	}
 
 	// Writes a new shader failure to the Log panel (each failure once).
@@ -1871,14 +1982,31 @@ namespace
 		const bool isPictureOfThisDocument =
 			loop.m_PreviewDocumentSerial == workspace.m_DocumentSerial;
 
-		if (!isPictureOfThisDocument)
+		if (host.m_Window.m_IsNativeVulkan)
 		{
-			texture = nullptr;
+			const u64 textureId = isPictureOfThisDocument && editorPreview.m_RenderCount > 0
+				? editor::SyncVulkanPanelTexture(
+					  application.m_VulkanUi,
+					  application.m_PreviewVulkanTexture,
+					  application.m_EditorGpu.m_Device,
+					  editorPreview.m_Preview.m_Renderer.m_ColorTarget
+				  )
+				: 0;
+			slot.m_TextureId = textureId;
+			slot.m_Width = textureId != 0 ? editorPreview.m_Width : 0;
+			slot.m_Height = textureId != 0 ? editorPreview.m_Height : 0;
 		}
+		else
+		{
+			if (!isPictureOfThisDocument)
+			{
+				texture = nullptr;
+			}
 
-		slot.m_TextureId = static_cast<u64>(reinterpret_cast<std::uintptr_t>(texture));
-		slot.m_Width = texture ? editorPreview.m_Width : 0;
-		slot.m_Height = texture ? editorPreview.m_Height : 0;
+			slot.m_TextureId = static_cast<u64>(reinterpret_cast<std::uintptr_t>(texture));
+			slot.m_Width = texture ? editorPreview.m_Width : 0;
+			slot.m_Height = texture ? editorPreview.m_Height : 0;
+		}
 
 		if (programState == render::MaterialProgramState::FAILED && !programError->empty())
 		{
@@ -2062,7 +2190,10 @@ namespace
 	{
 		const editor::EditorGPU& editorGpu = host.m_Application->m_EditorGpu;
 		const render::Capabilities& capabilities = editorGpu.m_Device.m_Capabilities;
-		const char* rendererName = SDL_GetRendererName(host.m_Window.m_Renderer);
+		const char* rendererName = host.m_Window.m_IsNativeVulkan
+			? editor::NATIVE_VULKAN_RENDERER_NAME
+			: SDL_GetRendererName(host.m_Window.m_Renderer);
+
 		const bool hasGpuDriver = editorGpu.m_IsReady && capabilities.m_Driver[0] != '\0';
 		std::snprintf
 		(
@@ -2083,7 +2214,18 @@ namespace
 
 		int pixelWidth = 0;
 		int pixelHeight = 0;
-		MARK_UNUSED(SDL_GetRenderOutputSize(host.m_Window.m_Renderer, &pixelWidth, &pixelHeight));
+
+		if (host.m_Window.m_IsNativeVulkan)
+		{
+			MARK_UNUSED(SDL_GetWindowSizeInPixels(host.m_Window.m_Window, &pixelWidth, &pixelHeight)
+			);
+		}
+		else
+		{
+			MARK_UNUSED(SDL_GetRenderOutputSize(host.m_Window.m_Renderer, &pixelWidth, &pixelHeight)
+			);
+		}
+
 		context.m_PixelWidth = static_cast<u32>(std::max(pixelWidth, 0));
 		context.m_PixelHeight = static_cast<u32>(std::max(pixelHeight, 0));
 		context.m_UIScale = ui::UIScale();
@@ -2197,13 +2339,23 @@ namespace
 
 	// Renders ImGui's draw data into the window's renderer; returns the CPU time of the frame so far, the UI's
 	// draw recording included (the present and its vsync wait are not).
-	f32 RenderImGuiFrame(SDL_Renderer* renderer, u64 startMicros)
+	f32 RenderImGuiFrame(HostRun& host, u64 startMicros)
 	{
 		ImGui::Render();
 		const ImVec4 clearColor = ImGui::GetStyle().Colors[ImGuiCol_DockingEmptyBg];
-		SDL_SetRenderDrawColorFloat(renderer, clearColor.x, clearColor.y, clearColor.z, 1.0f);
-		SDL_RenderClear(renderer);
-		ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), renderer);
+
+		if (host.m_Window.m_IsNativeVulkan)
+		{
+			const float rgba[4] = { clearColor.x, clearColor.y, clearColor.z, 1.0f };
+			MARK_UNUSED(editor::RenderVulkanUIFrame(host.m_Application->m_VulkanUi, rgba));
+		}
+		else
+		{
+			SDL_Renderer* renderer = host.m_Window.m_Renderer;
+			SDL_SetRenderDrawColorFloat(renderer, clearColor.x, clearColor.y, clearColor.z, 1.0f);
+			SDL_RenderClear(renderer);
+			ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), renderer);
+		}
 
 		return static_cast<f32>(profile::CurrentTimeMicroseconds() - startMicros) * 0.001f;
 	}
@@ -2239,7 +2391,14 @@ namespace
 			return;
 		}
 
-		if (editor::SaveScreenshot(host.m_Window.m_Renderer, options.m_ScreenshotPath))
+		const bool saved = host.m_Window.m_IsNativeVulkan
+			? editor::SaveVulkanUIScreenshot(
+				  host.m_Application->m_VulkanUi,
+				  options.m_ScreenshotPath
+			  )
+			: editor::SaveScreenshot(host.m_Window.m_Renderer, options.m_ScreenshotPath);
+
+		if (saved)
 		{
 			std::printf
 			(
@@ -2356,7 +2515,15 @@ namespace
 	// Presents the frame, then rests to the target rate when the frame limiter is on.
 	void PresentFrame(HostRun& host, FrameLoop& loop, bool hasInputEvent)
 	{
-		SDL_RenderPresent(host.m_Window.m_Renderer);
+		if (host.m_Window.m_IsNativeVulkan)
+		{
+			editor::PresentVulkanUIFrame(host.m_Application->m_VulkanUi);
+		}
+		else
+		{
+			SDL_RenderPresent(host.m_Window.m_Renderer);
+		}
+
 		PROFILE_FRAME();
 
 		if (!loop.m_FrameLimiterConfig.m_IsEnabled)
@@ -2423,7 +2590,7 @@ namespace
 		}
 
 		FinishSelfTestFrame(host, loop, frame);
-		const f32 cpuMillis = RenderImGuiFrame(host.m_Window.m_Renderer, frame.m_StartMicros);
+		const f32 cpuMillis = RenderImGuiFrame(host, frame.m_StartMicros);
 		PushPerformanceFrame(host, loop, cpuMillis);
 		++loop.m_FrameCount;
 		LogCanvasViewChange(loop, workspace);
@@ -2458,7 +2625,8 @@ namespace
 				"rendered %d frames: video driver %s, renderer %s",
 				loop.m_FrameCount,
 				SDL_GetCurrentVideoDriver(),
-				SDL_GetRendererName(host.m_Window.m_Renderer)
+				host.m_Window.m_IsNativeVulkan ? editor::NATIVE_VULKAN_RENDERER_NAME
+											   : SDL_GetRendererName(host.m_Window.m_Renderer)
 			);
 		}
 
@@ -2573,21 +2741,61 @@ namespace
 		EditorApplication& application = *host.m_Application;
 		editor::Workspace& workspace = application.m_Workspace;
 		editor::EditorGPU& editorGpu = application.m_EditorGpu;
-		editor::DestroyModelViewerGPU(application.m_ModelViewerGpu, editorGpu, loop.m_LoadJobs);
-		editor::DestroyStressGPU(application.m_StressGPU, editorGpu);
-		editor::DestroyStressPanel(workspace.m_StressPanel);
-		render::DestroyEditorPreview(application.m_EditorPreview);
-		// after every panel's GPU state: the shader service, then the device
-		editor::DestroyEditorGPU(editorGpu);
 
-		ui::SetMSDFText(application.m_Ui, nullptr, nullptr, nullptr);
-		editor::ShutdownMSDFTextHost(application.m_MsdfText);
-		ImGui_ImplSDLRenderer3_Shutdown();
-		ImGui_ImplSDL3_Shutdown();
+		if (host.m_Window.m_IsNativeVulkan)
+		{
+			render::WaitVulkanDeviceIdle(editorGpu.m_Device);
+			editor::ReleaseVulkanPanelTexture
+			(
+				application.m_VulkanUi,
+				application.m_ModelViewerVulkanTexture
+			);
+
+			editor::ReleaseVulkanPanelTexture
+			(
+				application.m_VulkanUi,
+				application.m_StressVulkanTexture
+			);
+
+			editor::ReleaseVulkanPanelTexture
+			(
+				application.m_VulkanUi,
+				application.m_PreviewVulkanTexture
+			);
+
+			editor::ShutdownVulkanUIHost(application.m_VulkanUi);
+			editor::DestroyModelViewerGPU(application.m_ModelViewerGpu, editorGpu, loop.m_LoadJobs);
+			editor::DestroyStressGPU(application.m_StressGPU, editorGpu);
+			editor::DestroyStressPanel(workspace.m_StressPanel);
+			render::DestroyEditorPreview(application.m_EditorPreview);
+			editor::DestroyEditorGPU(editorGpu);
+			ui::SetMSDFText(application.m_Ui, nullptr, nullptr, nullptr);
+			editor::ShutdownMSDFTextHost(application.m_MsdfText);
+		}
+		else
+		{
+			editor::DestroyModelViewerGPU(application.m_ModelViewerGpu, editorGpu, loop.m_LoadJobs);
+			editor::DestroyStressGPU(application.m_StressGPU, editorGpu);
+			editor::DestroyStressPanel(workspace.m_StressPanel);
+			render::DestroyEditorPreview(application.m_EditorPreview);
+			// after every panel's GPU state: the shader service, then the device
+			editor::DestroyEditorGPU(editorGpu);
+
+			ui::SetMSDFText(application.m_Ui, nullptr, nullptr, nullptr);
+			editor::ShutdownMSDFTextHost(application.m_MsdfText);
+			ImGui_ImplSDLRenderer3_Shutdown();
+			ImGui_ImplSDL3_Shutdown();
+		}
+
 		ImGui::DestroyContext();
 		platform::DestroyFrameLimiter(loop.m_FrameLimiterState);
 		platform::DestroyPlatformContext(*host.m_Platform);
-		SDL_DestroyRenderer(host.m_Window.m_Renderer);
+
+		if (host.m_Window.m_Renderer != nullptr)
+		{
+			SDL_DestroyRenderer(host.m_Window.m_Renderer);
+		}
+
 		SDL_DestroyWindow(host.m_Window.m_Window);
 
 		if (!settingsPath.empty())
@@ -2676,7 +2884,15 @@ namespace
 		std::string settingsPath;
 		LoadHostSettings(host, settingsPath);
 		FrameLoop loop;
-		InitFrameLoop(host, loop, plotNames);
+
+		if (!InitFrameLoop(host, loop, plotNames))
+		{
+			EndFrameLoop(host, loop);
+			ShutdownEditor(host, loop, settingsPath);
+
+			return host.m_IsHeadless ? EXIT_SKIPPED : 1;
+		}
+
 		editor::InitFrameSequenceWriter(loop.m_FrameSequence, host.m_Jobs);
 		RunFrameLoop(host, loop);
 

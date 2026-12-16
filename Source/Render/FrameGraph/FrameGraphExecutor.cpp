@@ -17,6 +17,7 @@ namespace
 	using render::Device;
 	using render::DEVICE_TIER_TRANSIENT;
 	using render::FrameGraph;
+	using render::FrameGraphAliasBarrier;
 	using render::FrameGraphAliasingPlan;
 	using render::FrameGraphAttachmentPlan;
 	using render::FrameGraphCompiledPass;
@@ -397,41 +398,59 @@ namespace
 		pass.m_Execute(passContext, pass.m_ExecuteData);
 	}
 
+	// Resolves one FrameGraphTransition row into a device ResourceTransition.
+	static ResourceTransition ResolveTransitionRow(
+		const FrameGraph& graph,
+		const FrameGraphGPUPool& gpuPool,
+		const FrameGraphTransition& transition
+	)
+	{
+		ResourceTransition resolved =
+		{ .m_Texture = {},
+										.m_Buffer = {},
+										.m_Before = transition.m_Before,
+										.m_After = transition.m_After };
+
+		if (transition.m_IsBuffer)
+		{
+			resolved.m_Buffer =
+				UnpackBufferHandle(graph.m_Buffers[transition.m_Resource].m_ExternalHandle);
+		}
+		else
+		{
+			resolved.m_Texture =
+				FindGPUTexture(graph, gpuPool, { .m_Index = transition.m_Resource });
+		}
+
+		return resolved;
+	}
+
 	// Records the planned transitions rows [first, first + count) (Device::RecordTransitions), the graph's resource indices
-	// resolved to this frame's device handles. Called for every compiled pass, also one with no rows: the device then knows the
-	// plan owes that pass no barrier.
+	// resolved to this frame's device handles, plus an optional physical-aliasing memory barrier. Called for every compiled
+	// pass, also one with no rows: the device then knows the plan owes that pass no barrier.
 	void RecordPlannedTransitions(
 		const FrameGraph& graph,
 		const FrameGraphGPUPool& gpuPool,
 		Device& device,
 		u32 first,
 		u32 count,
-		std::vector<ResourceTransition>& scratch
+		std::vector<ResourceTransition>& scratch,
+		const FrameGraphAliasBarrier* aliasBarrier = nullptr
 	)
 	{
 		scratch.clear();
 
+		if (aliasBarrier != nullptr)
+		{
+			scratch.push_back({ .m_Texture = {},
+								.m_Buffer = {},
+								.m_Before = aliasBarrier->m_Before,
+								.m_After = aliasBarrier->m_After });
+		}
+
 		for (u32 row = first; row < first + count && row < graph.m_Transitions.size(); ++row)
 		{
-			const FrameGraphTransition& transition = graph.m_Transitions[row];
-			ResourceTransition resolved =
-			{ .m_Texture = {},
-											.m_Buffer = {},
-											.m_Before = transition.m_Before,
-											.m_After = transition.m_After };
-
-			if (transition.m_IsBuffer)
-			{
-				resolved.m_Buffer =
-					UnpackBufferHandle(graph.m_Buffers[transition.m_Resource].m_ExternalHandle);
-			}
-			else
-			{
-				resolved.m_Texture =
-					FindGPUTexture(graph, gpuPool, { .m_Index = transition.m_Resource });
-			}
-
-			scratch.push_back(resolved);
+			scratch.push_back(ResolveTransitionRow(graph, gpuPool, graph.m_Transitions[row]));
 		}
 
 		RecordTransitions(device, scratch.data(), static_cast<u32>(scratch.size()));
@@ -626,24 +645,50 @@ namespace render
 	}
 
 	// The exit transitions that return the imported resources to their outside state, then the end of the planned barriers.
+	// When `isEveryPassRecorded` is false, computes exit transitions from the recorded prefix rather than the full plan.
 	static void RecordExitTransitions(
 		const FrameGraph& graph,
-		const FrameGraphGPUPool& gpuPool,
+		FrameGraphGPUPool& gpuPool,
 		Device& device,
-		std::vector<ResourceTransition>& transitionScratch
+		bool isEveryPassRecorded,
+		u32 recordedTransitionGroupCount
 	)
 	{
-		const u32 exitCount =
-			static_cast<u32>(graph.m_Transitions.size()) - graph.m_FirstExitTransition;
-		RecordPlannedTransitions
-		(
-			graph,
-			gpuPool,
-			device,
-			graph.m_FirstExitTransition,
-			exitCount,
-			transitionScratch
-		);
+		std::vector<ResourceTransition>& transitionScratch = gpuPool.m_Scratch.m_Transitions;
+
+		if (isEveryPassRecorded)
+		{
+			const u32 exitCount =
+				static_cast<u32>(graph.m_Transitions.size()) - graph.m_FirstExitTransition;
+			RecordPlannedTransitions
+			(
+				graph,
+				gpuPool,
+				device,
+				graph.m_FirstExitTransition,
+				exitCount,
+				transitionScratch
+			);
+		}
+		else
+		{
+			std::vector<FrameGraphTransition>& prefixExits =
+				gpuPool.m_Scratch.m_PrefixExitTransitions;
+			PlanPrefixExitTransitions(graph, recordedTransitionGroupCount, prefixExits);
+			transitionScratch.clear();
+
+			for (const FrameGraphTransition& transition : prefixExits)
+			{
+				transitionScratch.push_back(ResolveTransitionRow(graph, gpuPool, transition));
+			}
+
+			RecordTransitions
+			(
+				device,
+				transitionScratch.data(),
+				static_cast<u32>(transitionScratch.size())
+			);
+		}
 
 		EndPlannedBarriers(device);
 	}
@@ -655,6 +700,82 @@ namespace render
 		gpuPool.m_Descs.resize(pool.m_Slots.size());
 		gpuPool.m_DebugNames.resize(pool.m_Slots.size());
 		gpuPool.m_IsTransient.resize(pool.m_Slots.size(), 0);
+	}
+
+	// Records all compiled passes in plan order; returns true if every pass succeeded, and writes how many
+	// groups had their planned entry transitions recorded into `recordedTransitionGroupCount`.
+	static bool RecordCompiledPasses(
+		const FrameGraph& graph,
+		FrameGraphGPUPool& gpuPool,
+		Device& device,
+		bool isPlanned,
+		FrameGraphExecuteResult& result,
+		u32& recordedTransitionGroupCount
+	)
+	{
+		std::vector<ResourceTransition>& transitionScratch = gpuPool.m_Scratch.m_Transitions;
+		const std::vector<FrameGraphAliasBarrier>& aliasBarriers =
+			gpuPool.m_Scratch.m_AliasBarriers;
+		size_t aliasBarrierCursor = 0;
+
+		for (u32 groupIndex = 0; groupIndex < graph.m_CompiledPasses.size(); ++groupIndex)
+		{
+			const FrameGraphCompiledPass& group = graph.m_CompiledPasses[groupIndex];
+
+			if (isPlanned)
+			{
+				const FrameGraphAliasBarrier* aliasBarrier = nullptr;
+
+				if (aliasBarrierCursor < aliasBarriers.size() &&
+					aliasBarriers[aliasBarrierCursor].m_CompiledPass == groupIndex)
+				{
+					aliasBarrier = &aliasBarriers[aliasBarrierCursor++];
+				}
+
+				RecordPlannedTransitions
+				(
+					graph,
+					gpuPool,
+					device,
+					group.m_FirstTransition,
+					group.m_TransitionCount,
+					transitionScratch,
+					aliasBarrier
+				);
+
+				recordedTransitionGroupCount = groupIndex + 1;
+			}
+
+			if (group.m_Type == FrameGraphPassType::COPY ||
+				group.m_Type == FrameGraphPassType::COMPUTE ||
+				group.m_Type == FrameGraphPassType::TRANSFER)
+			{
+				RecordNonRenderGroup(graph, gpuPool, group, result);
+
+				continue;
+			}
+
+			const std::span<const u32> declaredPasses =
+				GetRows(graph.m_CompiledDeclaredPasses, group.m_DeclaredPasses);
+
+			const RenderPassDesc passDesc = MakeGroupPassDesc(graph, gpuPool, group);
+
+			if (!BeginRenderPass(device, passDesc))
+			{
+				CORE_LOG_ERROR("render: frame graph render pass failed");
+
+				return false;
+			}
+
+			for (const u32 passIndex : declaredPasses)
+			{
+				RunPassExecute(graph, gpuPool, passIndex);
+			}
+
+			EndRenderPass(device);
+		}
+
+		return true;
 	}
 
 	FrameGraphExecuteResult ExecuteFrameGraph(
@@ -697,66 +818,47 @@ namespace render
 		// After the pool, so a frame that cannot get its textures does no CPU work; before the first command, so recording reads
 		// finished data.
 		result.m_PreparedPassCount = RunFrameGraphPrepares(graph, context);
-		// Planned barriers (native Vulkan, DeviceDesc::m_ShouldUsePlannedBarriers): before each compiled pass, its transitions;
-		// after the last, the exit transitions. Otherwise the device places its own barriers at every pass boundary.
 		const bool isPlanned = IsUsingPlannedBarriers(device);
-		std::vector<ResourceTransition>& transitionScratch = gpuPool.m_Scratch.m_Transitions;
+		gpuPool.m_Scratch.m_AliasBarriers.clear();
 
 		if (isPlanned)
 		{
-			BeginPlannedBarriers(device);
-		}
-
-		bool isEveryPassRecorded = true;
-
-		for (const FrameGraphCompiledPass& group : graph.m_CompiledPasses)
-		{
-			if (isPlanned)
+			if (gpuPool.m_AliasedBytes > 0)
 			{
-				RecordPlannedTransitions
+				PlanAliasingBarriers
 				(
 					graph,
-					gpuPool,
-					device,
-					group.m_FirstTransition,
-					group.m_TransitionCount,
-					transitionScratch
+					gpuPool.m_Scratch.m_AliasingPlan,
+					gpuPool.m_Scratch.m_SlotBytes,
+					gpuPool.m_Scratch.m_AliasingScratch,
+					gpuPool.m_Scratch.m_AliasBarriers
 				);
 			}
 
-			if (group.m_Type == FrameGraphPassType::COPY ||
-				group.m_Type == FrameGraphPassType::COMPUTE ||
-				group.m_Type == FrameGraphPassType::TRANSFER)
-			{
-				RecordNonRenderGroup(graph, gpuPool, group, result);
-
-				continue;
-			}
-
-			const std::span<const u32> declaredPasses =
-				GetRows(graph.m_CompiledDeclaredPasses, group.m_DeclaredPasses);
-
-			const RenderPassDesc passDesc = MakeGroupPassDesc(graph, gpuPool, group);
-
-			if (!BeginRenderPass(device, passDesc))
-			{
-				// The later passes are dropped, but the exit transitions below still run: the next frame starts from them.
-				CORE_LOG_ERROR("render: frame graph render pass failed");
-				isEveryPassRecorded = false;
-				break;
-			}
-
-			for (const u32 passIndex : declaredPasses)
-			{
-				RunPassExecute(graph, gpuPool, passIndex);
-			}
-
-			EndRenderPass(device);
+			BeginPlannedBarriers(device);
 		}
+
+		u32 recordedTransitionGroupCount = 0;
+		const bool isEveryPassRecorded = RecordCompiledPasses
+		(
+			graph,
+			gpuPool,
+			device,
+			isPlanned,
+			result,
+			recordedTransitionGroupCount
+		);
 
 		if (isPlanned)
 		{
-			RecordExitTransitions(graph, gpuPool, device, transitionScratch);
+			RecordExitTransitions
+			(
+				graph,
+				gpuPool,
+				device,
+				isEveryPassRecorded,
+				recordedTransitionGroupCount
+			);
 		}
 
 		result.m_Ok = isEveryPassRecorded;
