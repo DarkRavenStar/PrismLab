@@ -67,32 +67,19 @@ namespace core
 		return Fnv1a64Number(alignment, Fnv1a64Number(size, FNV1A_64_OFFSET_BASIS));
 	}
 
-	constexpr u64 LayoutHashField(
-		u64 hash,
-		std::string_view name,
-		std::string_view type,
-		u64 offset
-	)
+	constexpr u64 LayoutHashField(u64 hash, std::string_view name, std::string_view type, u64 offset)
 	{
 		return Fnv1a64Number(offset, Fnv1a64(type, Fnv1a64(name, hash)));
 	}
 
 	inline u32 Fnv1a32(const void* data, u64 size, u32 seed = FNV1A_32_OFFSET_BASIS)
 	{
-		return Fnv1a32
-		(
-			std::string_view(static_cast<const char*>(data), static_cast<std::size_t>(size)),
-			seed
-		);
+		return Fnv1a32(std::string_view(static_cast<const char*>(data), static_cast<std::size_t>(size)), seed);
 	}
 
 	inline u64 Fnv1a64(const void* data, u64 size, u64 seed = FNV1A_64_OFFSET_BASIS)
 	{
-		return Fnv1a64
-		(
-			std::string_view(static_cast<const char*>(data), static_cast<std::size_t>(size)),
-			seed
-		);
+		return Fnv1a64(std::string_view(static_cast<const char*>(data), static_cast<std::size_t>(size)), seed);
 	}
 
 	// XXH3 64-bit hash of a byte range, seeded. Same value on every platform and compiler (it does not depend on endianness or SIMD level).

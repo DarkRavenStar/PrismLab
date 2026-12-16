@@ -135,11 +135,7 @@ TEST_CASE("CLIOptions --help is reported, not an error")
 		},
 	};
 
-	CHECK
-	(
-		reflect::CommandLineHelp(CommandLineRegistry(), targets).find("--cli.import-mtlx") !=
-		std::string::npos
-	);
+	CHECK(reflect::CommandLineHelp(CommandLineRegistry(), targets).find("--cli.import-mtlx") != std::string::npos);
 }
 
 TEST_CASE("CLIOptions an unknown flag fails the parse and names the flag (main exits with 2)")

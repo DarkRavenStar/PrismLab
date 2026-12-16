@@ -36,11 +36,8 @@ namespace core
 			const u32 remainder = mantissa & ((1u << shift) - 1u);
 			const u32 halfway = 1u << (shift - 1u);
 
-			return static_cast<u16>
-			(
-				sign |
-				(half + ((remainder > halfway || (remainder == halfway && (half & 1u))) ? 1u : 0u))
-			);
+			return static_cast<u16>(sign |
+				(half + ((remainder > halfway || (remainder == halfway && (half & 1u))) ? 1u : 0u)));
 		}
 
 		u32 half = sign | (static_cast<u32>(exponent) << 10) | (mantissa >> 13);

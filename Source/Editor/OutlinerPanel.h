@@ -141,12 +141,7 @@ namespace editor
 
 	// Replaces the scene with the nodes of `model` and clears the history and selection. `key` names the model (its path); the call is
 	// a no-op when the scene was already filled from the same key, so an edited scene survives the viewer re-reading the same file.
-	bool SetOutlinerModel
-	(
-		OutlinerPanel& panel,
-		const render::ModelAsset& model,
-		const std::string& key
-	);
+	bool SetOutlinerModel(OutlinerPanel& panel, const render::ModelAsset& model, const std::string& key);
 
 	// The host asks every frame before it loads the model `key`; `isLoadDue` says that it has not tried that key yet.
 	// True: load it now. False when no load is due, and while the load would drop unsaved edits: the toolbar then
@@ -164,19 +159,9 @@ namespace editor
 	// applies m_RenameBuffer through the history; false when nothing changed
 	bool OutlinerCommitRename(OutlinerPanel& panel);
 
-	scene::SceneResult OutlinerReparent
-	(
-		OutlinerPanel& panel,
-		scene::NodeHandle node,
-		scene::NodeHandle newParent
-	);
+	scene::SceneResult OutlinerReparent(OutlinerPanel& panel, scene::NodeHandle node, scene::NodeHandle newParent);
 
-	scene::NodeHandle OutlinerAddNode
-	(
-		OutlinerPanel& panel,
-		scene::NodeHandle parent,
-		const std::string& name
-	);
+	scene::NodeHandle OutlinerAddNode(OutlinerPanel& panel, scene::NodeHandle parent, const std::string& name);
 
 	// destroys the selected subtrees; the history is cleared (handles die)
 	void OutlinerDeleteSelection(OutlinerPanel& panel);

@@ -8,8 +8,6 @@
 
 namespace
 {
-	using namespace ui;
-
 	// The cells a rectangle touches, inclusive.
 	struct CellRange
 	{
@@ -22,12 +20,12 @@ namespace
 	u32 CellOf(f32 position, f32 areaStart, f32 cellsPerPixel)
 	{
 		const f32 cell = (position - areaStart) * cellsPerPixel;
-		const f32 lastCell = static_cast<f32>(RECT_GRID_CELLS_PER_AXIS - 1);
+		const f32 lastCell = static_cast<f32>(ui::RECT_GRID_CELLS_PER_AXIS - 1);
 
 		return static_cast<u32>(std::clamp(cell, 0.0f, lastCell));
 	}
 
-	CellRange CellsOf(const RectOverlapGrid& grid, const Rect& rect)
+	CellRange CellsOf(const ui::RectOverlapGrid& grid, const ui::Rect& rect)
 	{
 		return CellRange{
 			.m_FirstX = CellOf(rect.min.x, grid.m_Area.min.x, grid.m_CellsPerPixel.x),
@@ -43,17 +41,16 @@ namespace
 	}
 
 	// True when a rectangle filed in `cell` overlaps `rect`.
-	bool DoesCellHoldOverlap(const RectOverlapGrid& grid, u32 cell, const Rect& rect)
+	bool DoesCellHoldOverlap(const ui::RectOverlapGrid& grid, u32 cell, const ui::Rect& rect)
 	{
 		if (grid.m_CellGenerations[cell] != grid.m_Generation)
 		{
 			return false;
 		}
 
-		for (u16 entry = grid.m_CellFirstEntries[cell]; entry != RECT_GRID_NO_ENTRY;
-			 entry = grid.m_EntryNext[entry])
+		for (u16 entry = grid.m_CellFirstEntries[cell]; entry != ui::RECT_GRID_NO_ENTRY; entry = grid.m_EntryNext[entry])
 		{
-			if (DoRectsOverlap(grid.m_Rects[grid.m_EntryRects[entry]], rect))
+			if (ui::DoRectsOverlap(grid.m_Rects[grid.m_EntryRects[entry]], rect))
 			{
 				return true;
 			}
@@ -62,7 +59,7 @@ namespace
 		return false;
 	}
 
-	CellRange HitCellsOf(const HitGrid& grid, const Rect& rect)
+	CellRange HitCellsOf(const ui::HitGrid& grid, const ui::Rect& rect)
 	{
 		return CellRange{
 			.m_FirstX = CellOf(rect.min.x, grid.m_Area.min.x, grid.m_CellsPerUnit.x),
@@ -111,8 +108,7 @@ namespace ui
 	{
 		const CellRange cells = CellsOf(grid, rect);
 
-		if (grid.m_RectCount == RECT_GRID_MAX_RECTS ||
-			grid.m_EntryCount + CellCount(cells) > RECT_GRID_MAX_ENTRIES)
+		if (grid.m_RectCount == RECT_GRID_MAX_RECTS || grid.m_EntryCount + CellCount(cells) > RECT_GRID_MAX_ENTRIES)
 		{
 			return false;
 		}
@@ -128,8 +124,7 @@ namespace ui
 				const u16 entry = static_cast<u16>(grid.m_EntryCount++);
 				const bool isCellCurrent = grid.m_CellGenerations[cell] == grid.m_Generation;
 				grid.m_EntryRects[entry] = rectIndex;
-				grid.m_EntryNext[entry] =
-					isCellCurrent ? grid.m_CellFirstEntries[cell] : RECT_GRID_NO_ENTRY;
+				grid.m_EntryNext[entry] = isCellCurrent ? grid.m_CellFirstEntries[cell] : RECT_GRID_NO_ENTRY;
 				grid.m_CellFirstEntries[cell] = entry;
 				grid.m_CellGenerations[cell] = grid.m_Generation;
 			}

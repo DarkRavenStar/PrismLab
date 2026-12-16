@@ -32,7 +32,7 @@ namespace render
 	constexpr u32 IndexBytes(IndexType type)
 	{
 		return type == IndexType::UINT16 ? static_cast<u32>(sizeof(u16))
-										 : static_cast<u32>(sizeof(u32));
+			: static_cast<u32>(sizeof(u32));
 	}
 
 	// The buffer contents of `indices` in the layout of `type`. For UINT16 every index must be below the restart value;

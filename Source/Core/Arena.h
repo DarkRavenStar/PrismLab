@@ -45,20 +45,10 @@ namespace core
 	void DestroyArena(Arena& arena);
 
 	// Returns `size` zeroed bytes aligned to `alignment` (power of two), or nullptr when the arena is full.
-	[[nodiscard]] void* AllocateFromArena
-	(
-		Arena& arena,
-		u64 size,
-		u64 alignment = ARENA_DEFAULT_ALIGNMENT
-	);
+	[[nodiscard]] void* AllocateFromArena(Arena& arena, u64 size, u64 alignment = ARENA_DEFAULT_ALIGNMENT);
 
 	// Same without zeroing (what the Allocator interface returns).
-	[[nodiscard]] void* AllocateFromArenaUninitialized
-	(
-		Arena& arena,
-		u64 size,
-		u64 alignment = ARENA_DEFAULT_ALIGNMENT
-	);
+	[[nodiscard]] void* AllocateFromArenaUninitialized(Arena& arena, u64 size, u64 alignment = ARENA_DEFAULT_ALIGNMENT);
 
 	// Typed array of `count` zeroed elements; T must be trivially destructible (the arena never runs destructors).
 	// nullptr when the arena is full or sizeof(T) * count does not fit in 64 bits.

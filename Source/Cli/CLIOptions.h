@@ -24,11 +24,7 @@ namespace cli
 		META_PROPERTY(tooltip = "MaterialX file to read, compile and report on")
 		std::string m_ImportMtlx;
 
-		META_PROPERTY
-		(
-			tooltip =
-				"Write the material as MaterialX (a conversion to open_pbr_surface) to this file"
-		)
+		META_PROPERTY(tooltip = "Write the material as MaterialX (a conversion to open_pbr_surface) to this file")
 		std::string m_ExportMtlx;
 
 		META_PROPERTY(tooltip = "Write the compiled HLSL text to this file")
@@ -40,11 +36,7 @@ namespace cli
 		META_PROPERTY(tooltip = "Built-in sample material to export when no file is imported")
 		std::string m_Sample = "copper";
 
-		META_PROPERTY
-		(
-			tooltip =
-				"Report the cache-line use of reflected structs whose name holds this text, or of all"
-		)
+		META_PROPERTY(tooltip = "Report the cache-line use of reflected structs whose name holds this text, or of all")
 		std::string m_CacheLines;
 
 		META_PROPERTY(tooltip = "Cache line size of the report, in bytes")

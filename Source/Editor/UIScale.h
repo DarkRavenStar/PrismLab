@@ -37,11 +37,5 @@ namespace editor
 
 	// The scale the editor runs at: `requested` (NO_UI_SCALE = not given), else HEADLESS_UI_SCALE for a headless run, else
 	// DisplayUIScale of the window.
-	f32 ResolveUIScale
-	(
-		f32 requested,
-		bool isHeadless,
-		f32 windowDisplayScale,
-		f32 windowPixelDensity
-	);
+	f32 ResolveUIScale(f32 requested, bool isHeadless, f32 windowDisplayScale, f32 windowPixelDensity);
 } // namespace editor

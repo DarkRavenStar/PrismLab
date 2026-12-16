@@ -80,13 +80,7 @@ namespace prismlint
 
 	// Runs the rules. False with `error` set for a usage or input problem (an unknown or disabled rule in m_Only, a baseline
 	// row with the wrong number of fields, a file that cannot be read).
-	bool RunLint
-	(
-		const LintConfig& config,
-		const RunOptions& options,
-		RunReport& report,
-		std::string& error
-	);
+	bool RunLint(const LintConfig& config, const RunOptions& options, RunReport& report, std::string& error);
 
 	// A baseline count field: optional '-' then decimal digits, the whole field, within int64. False for '999junk', '', '+1'
 	// or an overflow (never throws).

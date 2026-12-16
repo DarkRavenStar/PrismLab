@@ -151,12 +151,7 @@ namespace profile
 
 			if (m_StartMicroseconds != 0)
 			{
-				RecordZone
-				(
-					m_Name,
-					m_StartMicroseconds,
-					CurrentTimeMicroseconds() - m_StartMicroseconds
-				);
+				RecordZone(m_Name, m_StartMicroseconds, CurrentTimeMicroseconds() - m_StartMicroseconds);
 			}
 		}
 
@@ -238,8 +233,7 @@ namespace profile
 #if defined(PROFILE_TRACY)
 // Tracy is started by hand (TRACY_MANUAL_LIFETIME), so every Tracy call checks IsProfilerRunning first.
 // The zone variable is named after the line, so two zones may share a scope.
-#define PROFILE_TRACY_ZONE(name) \
-	ZoneNamedN(PROFILE_CONCAT(profileTracyZone_, __LINE__), name, ::profile::IsProfilerRunning())
+#define PROFILE_TRACY_ZONE(name) ZoneNamedN(PROFILE_CONCAT(profileTracyZone_, __LINE__), name, ::profile::IsProfilerRunning())
 #define PROFILE_TRACY_FRAME()           \
 	if (::profile::IsProfilerRunning()) \
 	{                                   \

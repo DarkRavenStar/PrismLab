@@ -38,9 +38,7 @@ TEST_CASE("gpu culling probe: no indirect draw means no GPU path, on any platfor
 	}
 }
 
-TEST_CASE(
-	"gpu culling probe: auto and the default follow the recommendation, explicit cpu and gpu win"
-)
+TEST_CASE("gpu culling probe: auto and the default follow the recommendation, explicit cpu and gpu win")
 {
 	using render::CullMode;
 	const render::GPUCullingProbe mobile = render::RecommendGPUCulling(true, "Android");

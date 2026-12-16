@@ -42,8 +42,7 @@ struct SimulationParameters
 [[vk::binding(0, 1)]] RWStructuredBuffer<Particle> g_Particles : register(u0, space1);
 [[vk::binding(1, 1)]] RWStructuredBuffer<uint> g_LiveIndices : register(u1, space1);
 [[vk::binding(2, 1)]] RWStructuredBuffer<uint> g_Counter : register(u2, space1);
-[[vk::binding(3, 1)]] RWStructuredBuffer<DrawIndexedArguments> g_DrawArguments
-	: register(u3, space1);
+[[vk::binding(3, 1)]] RWStructuredBuffer<DrawIndexedArguments> g_DrawArguments : register(u3, space1);
 [[vk::binding(0, 2)]] ConstantBuffer<SimulationParameters> g_CullParameters : register(b0, space2);
 
 // A cheap integer hash to uniform floats in [0, 1): deterministic from (particle, step, salt), so a run is reproducible.
@@ -60,8 +59,7 @@ uint Hash(uint x)
 
 float Random(uint particle, uint tick, uint salt)
 {
-	return float(Hash(particle * 747796405u + tick * 2891336453u + salt * 277803737u) & 0xffffffu) /
-		16777216.0;
+	return float(Hash(particle * 747796405u + tick * 2891336453u + salt * 277803737u) & 0xffffffu) / 16777216.0;
 }
 
 [numthreads(1, 1, 1)] void CSReset(uint3 id : SV_DispatchThreadID)
@@ -98,21 +96,17 @@ bool StepParticle(uint index)
 	{
 		// Respawn on a disc around the emitter, thrown upwards in a cone.
 		const float angle = 6.2831853 * Random(index, g_CullParameters.tick, 1);
-		const float radius =
-			g_CullParameters.emitter.w * sqrt(Random(index, g_CullParameters.tick, 2));
+		const float radius = g_CullParameters.emitter.w * sqrt(Random(index, g_CullParameters.tick, 2));
 
 		const float spread = 6.2831853 * Random(index, g_CullParameters.tick, 3);
 		const float tilt = 0.45 * Random(index, g_CullParameters.tick, 4);
-		particle.position =
-			g_CullParameters.emitter.xyz + float3(cos(angle) * radius, 0.0, sin(angle) * radius);
+		particle.position = g_CullParameters.emitter.xyz + float3(cos(angle) * radius, 0.0, sin(angle) * radius);
 
-		particle.velocity = g_CullParameters.spawn.y *
-			(0.6 + 0.8 * Random(index, g_CullParameters.tick, 5)) *
+		particle.velocity = g_CullParameters.spawn.y * (0.6 + 0.8 * Random(index, g_CullParameters.tick, 5)) *
 			float3(sin(tilt) * cos(spread), cos(tilt), sin(tilt) * sin(spread));
 
 		particle.age = 0.0;
-		particle.lifetime =
-			g_CullParameters.spawn.x * (0.5 + Random(index, g_CullParameters.tick, 6));
+		particle.lifetime = g_CullParameters.spawn.x * (0.5 + Random(index, g_CullParameters.tick, 6));
 	}
 
 	g_Particles[index] = particle;
@@ -201,7 +195,8 @@ ParticleVaryings VSParticle(uint corner : SV_VertexID, uint instance : SV_Instan
 {
 	const Particle p = g_DrawParticles[g_DrawLiveIndices[instance]];
 	const float2 offset = float2((corner & 1) ? 1.0 : -1.0, (corner & 2) ? 1.0 : -1.0);
-	const float3 world = p.position +
+	const float3 world =
+		p.position +
 		(g_Draw.cameraRight.xyz * offset.x + g_Draw.cameraUp.xyz * offset.y) * g_Draw.cameraRight.w;
 	const float t = saturate(p.age / max(p.lifetime, 1e-4));
 	// White-hot to orange to dark red over the lifetime.

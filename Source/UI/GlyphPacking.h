@@ -24,13 +24,5 @@ namespace ui
 
 	// The smallest size of the ladder 256x256, 512x256, 512x512, 1024x512, ... (width doubles first) up to `maxSize` in which all
 	// rectangles fit; the rectangles are left packed at that size. Returns false when even maxSize x maxSize is too small.
-	bool PackRectsGrowing
-	(
-		PackRect* rects,
-		u32 count,
-		u32 spacing,
-		u32 maxSize,
-		u32& atlasWidth,
-		u32& atlasHeight
-	);
+	bool PackRectsGrowing(PackRect* rects, u32 count, u32 spacing, u32 maxSize, u32& atlasWidth, u32& atlasHeight);
 } // namespace ui

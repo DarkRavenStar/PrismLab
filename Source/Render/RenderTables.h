@@ -122,11 +122,7 @@ namespace render
 		u64 m_RemovalCount = 0;
 	};
 
-	MeshTable CreateMeshTable
-	(
-		u32 capacity = MAX_MESHES,
-		core::Allocator allocator = core::HeapAllocator()
-	);
+	MeshTable CreateMeshTable(u32 capacity = MAX_MESHES, core::Allocator allocator = core::HeapAllocator());
 
 	void DestroyMeshTable(MeshTable& table);
 
@@ -142,12 +138,7 @@ namespace render
 
 	// Reuses a hole left by RemoveMesh when one is big enough (first fit), else appends. `lods` (finest first, at most
 	// MAX_GPU_LOD_COUNT - 1 used, empty ones skipped) are stored behind the full mesh for the GPU culler's level choice.
-	MeshHandle AddMesh
-	(
-		MeshTable& table,
-		const MeshGeometry& data,
-		const std::vector<MeshLODSource>& lods = {}
-	);
+	MeshHandle AddMesh(MeshTable& table, const MeshGeometry& data, const std::vector<MeshLODSource>& lods = {});
 
 	// Frees the slot and returns the vertex and index ranges to the free lists. Instances still using the handle are
 	// rejected by AddInstance/SetTransform from then on (stale handle) and hidden by HideInstancesOfRemovedMeshes;
@@ -174,11 +165,7 @@ namespace render
 		u32 m_Version = 0;
 	};
 
-	MaterialTable CreateMaterialTable
-	(
-		u32 capacity = MAX_MATERIALS,
-		core::Allocator allocator = core::HeapAllocator()
-	);
+	MaterialTable CreateMaterialTable(u32 capacity = MAX_MATERIALS, core::Allocator allocator = core::HeapAllocator());
 
 	void DestroyMaterialTable(MaterialTable& table);
 
@@ -219,13 +206,7 @@ namespace render
 
 	// The blocks `reader` has not seen yet, neighbours merged into runs of rows, clipped to `rowCount` (every row for a new
 	// reader, see IsNewDirtyRowsReader). Reads only.
-	void CollectDirtyRanges
-	(
-		const DirtyRows& dirty,
-		const DirtyRowsReader& reader,
-		u32 rowCount,
-		std::vector<RowRange>& ranges
-	);
+	void CollectDirtyRanges(const DirtyRows& dirty, const DirtyRowsReader& reader, u32 rowCount, std::vector<RowRange>& ranges);
 
 	// `reader` has copied every change so far: its next CollectDirtyRanges returns only what changes after this call. Other
 	// readers are not affected. Skip it when the copy failed, so the next read returns the same rows again.
@@ -276,13 +257,7 @@ namespace render
 	// Skips a row that is out of range or free, and a row whose mesh was removed (stale handle): the row keeps its old
 	// transform and bounds. A hidden row (pass mask 0) is written, so it is in place when it is shown again. A row index
 	// carries no generation, so a row that was freed and handed out again is written.
-	void SetTransform
-	(
-		InstanceTable& table,
-		const MeshTable& meshes,
-		u32 row,
-		const core::Affine& worldFromLocal
-	);
+	void SetTransform(InstanceTable& table, const MeshTable& meshes, u32 row, const core::Affine& worldFromLocal);
 
 	// The same for `count` rows at once: rows[i] gets worldFromLocal[i]. Same result as `count` SetTransform calls (the same
 	// rows are skipped); the bounds of up to 64 rows are computed together with core::TransformSpheres.

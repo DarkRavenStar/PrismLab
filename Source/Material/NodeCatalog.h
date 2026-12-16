@@ -76,12 +76,7 @@ namespace material
 	// Adds the generated typed @node rows of Nodes/*.meta to `registry`; the generated records are part of every build, so this cannot fail.
 	void RegisterNodeRecords(reflect::Registry& registry);
 
-	bool BuildNodeCatalog
-	(
-		const reflect::Registry& registry,
-		NodeCatalog& catalog,
-		std::string* errors
-	);
+	bool BuildNodeCatalog(const reflect::Registry& registry, NodeCatalog& catalog, std::string* errors);
 
 	u32 FindNodeType(const NodeCatalog& catalogue, std::string_view name);
 
@@ -90,13 +85,7 @@ namespace material
 	const char* SocketTypeName(SocketType type);
 
 	// Adds a node of catalogue row `kind` with its sockets in catalogue order (the shape Lower expects).
-	graph::Error AddMaterialNode
-	(
-		graph::Graph& graph,
-		const NodeCatalog& catalogue,
-		u32 kind,
-		graph::NodeHandle* outNode
-	);
+	graph::Error AddMaterialNode(graph::Graph& graph, const NodeCatalog& catalogue, u32 kind, graph::NodeHandle* outNode);
 
 	// Socket type rules for material graphs: each type accepts itself; float feeds vec2, vec3 and color (broadcast);
 	// color and vec3 feed each other.

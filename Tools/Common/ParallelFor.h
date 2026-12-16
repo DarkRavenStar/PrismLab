@@ -17,10 +17,7 @@ namespace toolscommon
 		const unsigned hardware = std::max(1u, std::thread::hardware_concurrency());
 		const unsigned wanted = requestedWorkerCount == 0 ? hardware : requestedWorkerCount;
 
-		return static_cast<unsigned>
-		(
-			std::max<std::size_t>(1, std::min<std::size_t>(wanted, itemCount))
-		);
+		return static_cast<unsigned>(std::max<std::size_t>(1, std::min<std::size_t>(wanted, itemCount)));
 	}
 
 	// Calls body(index, workerIndex) for every index in [0, count). One worker runs inline on the calling thread.

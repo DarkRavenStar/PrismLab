@@ -74,8 +74,7 @@ namespace metagen
 
 		bool IsWordCharacter(char c)
 		{
-			return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
-				c == '_';
+			return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_';
 		}
 
 		// Splits `a = 1, b = "x,y", c = f(1, 2)` at the commas outside strings and brackets.
@@ -162,8 +161,7 @@ namespace metagen
 			}
 			else
 			{
-				return "unknown tag meta::" + out.m_Name +
-					" (known: meta::struct, meta::enum, meta::property)";
+				return "unknown tag meta::" + out.m_Name + " (known: meta::struct, meta::enum, meta::property)";
 			}
 
 			text = TrimSpaces(text.substr(nameEnd));
@@ -175,8 +173,7 @@ namespace metagen
 
 			if (text.front() != '[' || text.back() != ']')
 			{
-				return "expected meta::" + out.m_Name +
-					"[.Designator = value, ...] or just meta::" + out.m_Name;
+				return "expected meta::" + out.m_Name + "[.Designator = value, ...] or just meta::" + out.m_Name;
 			}
 
 			const std::string_view body = TrimSpaces(text.substr(1, text.size() - 2));
@@ -192,8 +189,7 @@ namespace metagen
 
 				if (item.empty() || item.front() != '.')
 				{
-					return "meta::" + out.m_Name +
-						" items are designators like .Name = value, found '" + std::string(item) +
+					return "meta::" + out.m_Name + " items are designators like .Name = value, found '" + std::string(item) +
 						"'";
 				}
 
@@ -206,11 +202,9 @@ namespace metagen
 
 				const std::string_view rest = TrimSpaces(item.substr(keyEnd));
 
-				if (keyEnd == 1 || rest.empty() || rest.front() != '=' ||
-					TrimSpaces(rest.substr(1)).empty())
+				if (keyEnd == 1 || rest.empty() || rest.front() != '=' || TrimSpaces(rest.substr(1)).empty())
 				{
-					return "designator '" + std::string(item) +
-						"' needs a name and a value: .Name = value";
+					return "designator '" + std::string(item) + "' needs a name and a value: .Name = value";
 				}
 
 				Attribute designator;
@@ -245,8 +239,7 @@ namespace metagen
 				Attribute attribute = designator;
 				const std::string& value = designator.m_Value;
 
-				if (designator.m_Key == "Type" && value.size() >= 2 && value.front() == '"' &&
-					value.back() == '"')
+				if (designator.m_Key == "Type" && value.size() >= 2 && value.front() == '"' && value.back() == '"')
 				{
 					attribute.m_Key = "type";
 					attribute.m_Value = value.substr(1, value.size() - 2);
@@ -335,9 +328,8 @@ namespace metagen
 		// A C array of 2 to 4 scalars (`f32 m_Row0[4]`) is the HLSL vector of that width: the bytes are the same. 0 otherwise.
 		uint32_t HLSLArrayVectorWidth(const FieldDeclaration& field)
 		{
-			if (field.m_ContainerType == ContainerType::ARRAY &&
-				field.m_CountExpression.size() == 1 && field.m_CountExpression[0] >= '2' &&
-				field.m_CountExpression[0] <= '4')
+			if (field.m_ContainerType == ContainerType::ARRAY && field.m_CountExpression.size() == 1 &&
+				field.m_CountExpression[0] >= '2' && field.m_CountExpression[0] <= '4')
 			{
 				return static_cast<uint32_t>(field.m_CountExpression[0] - '0');
 			}
@@ -362,9 +354,8 @@ namespace metagen
 		{
 			const size_t typeLength = static_cast<size_t>(typeEnd - typeBegin);
 
-			return typeLength >= STD_CONTAINER_MIN_TOKENS && typeBegin[0].Is("std") &&
-				typeBegin[1].Is("::") && typeBegin[2].Is(name) && typeBegin[3].Is('<') &&
-				typeEnd[-1].Is('>');
+			return typeLength >= STD_CONTAINER_MIN_TOKENS && typeBegin[0].Is("std") && typeBegin[1].Is("::") &&
+				typeBegin[2].Is(name) && typeBegin[3].Is('<') && typeEnd[-1].Is('>');
 		}
 
 		// The first '=' token in [begin, end), or nullptr.
@@ -534,8 +525,7 @@ namespace metagen
 					ReportError
 					(
 						tag,
-						std::string(tag.m_Text) + " needs an argument list, e.g. " +
-							std::string(tag.m_Text) + "()"
+						std::string(tag.m_Text) + " needs an argument list, e.g. " + std::string(tag.m_Text) + "()"
 					);
 
 					return false;
@@ -546,11 +536,7 @@ namespace metagen
 
 				if (m_Tokens[close].m_Type == TokenType::END_OF_TEXT)
 				{
-					ReportError
-					(
-						tag,
-						"unbalanced parentheses in " + std::string(tag.m_Text) + "(...)"
-					);
+					ReportError(tag, "unbalanced parentheses in " + std::string(tag.m_Text) + "(...)");
 
 					m_Position = close;
 
@@ -592,12 +578,7 @@ namespace metagen
 			}
 
 			// Reads the tokens [first, last) as `key` or `key = value` and appends the attribute to `out`; an empty key is an error.
-			void ReadTagArgument(
-				const Token& tag,
-				size_t first,
-				size_t last,
-				std::vector<Attribute>& out
-			)
+			void ReadTagArgument(const Token& tag, size_t first, size_t last, std::vector<Attribute>& out)
 			{
 				const Token* firstToken = &m_Tokens[first];
 				const Token* lastToken = &m_Tokens[last];
@@ -616,11 +597,7 @@ namespace metagen
 
 				if (attribute.m_Key.empty())
 				{
-					ReportError
-					(
-						*firstToken,
-						"empty attribute name in " + std::string(tag.m_Text) + "(...)"
-					);
+					ReportError(*firstToken, "empty attribute name in " + std::string(tag.m_Text) + "(...)");
 
 					return;
 				}
@@ -661,27 +638,12 @@ namespace metagen
 				std::string& source
 			);
 			void BuildHLSL(const Token& tag, TypeDeclaration& declaration);
-			void FinishTaggedDeclaration
-			(
-				const Token& tag,
-				const std::string& tagName,
-				TypeDeclaration& declaration
-			);
+			void FinishTaggedDeclaration(const Token& tag, const std::string& tagName, TypeDeclaration& declaration);
 			bool CheckStructKeyword(const Token& tag);
 			bool ParseStructName(TypeDeclaration& declaration);
-			void ReadCommentPropertyTag
-			(
-				const Token& token,
-				const TypeDeclaration& declaration,
-				PendingProperty& pending
-			);
+			void ReadCommentPropertyTag(const Token& token, const TypeDeclaration& declaration, PendingProperty& pending);
 			size_t ReadMacroPropertyTag(size_t index, PendingProperty& pending);
-			bool ConsumeStructBodyNoise
-			(
-				size_t& index,
-				const TypeDeclaration& declaration,
-				PendingProperty& pending
-			);
+			bool ConsumeStructBodyNoise(size_t& index, const TypeDeclaration& declaration, PendingProperty& pending);
 			MemberExtent ScanMemberExtent(size_t begin, size_t close) const;
 			void FinishMemberDeclaration
 			(
@@ -690,21 +652,10 @@ namespace metagen
 				TypeDeclaration& declaration,
 				PendingProperty& pending
 			);
-			void ParseStructMembers
-			(
-				size_t open,
-				size_t close,
-				TypeDeclaration& declaration,
-				PendingProperty& pending
-			);
+			void ParseStructMembers(size_t open, size_t close, TypeDeclaration& declaration, PendingProperty& pending);
 			void ParseTaggedStruct(const Token& tag, TypeDeclaration& declaration);
 			size_t SkipLeadingAttributes(size_t begin, size_t end) const;
-			bool IsNestedTypeDefinition
-			(
-				size_t begin,
-				size_t end,
-				const TypeDeclaration& declaration
-			);
+			bool IsNestedTypeDefinition(size_t begin, size_t end, const TypeDeclaration& declaration);
 			MemberStatus ClassifyMemberStart
 			(
 				size_t& typeStart,
@@ -713,19 +664,8 @@ namespace metagen
 				const TypeDeclaration& declaration
 			);
 			bool ReportDecltypeMember(size_t begin, size_t end, const TypeDeclaration& declaration);
-			bool FindDeclaratorEnd
-			(
-				size_t begin,
-				size_t end,
-				const TypeDeclaration& declaration,
-				size_t& declaratorEnd
-			);
-			bool ReportInitializerComma
-			(
-				size_t declaratorEnd,
-				size_t end,
-				const TypeDeclaration& declaration
-			);
+			bool FindDeclaratorEnd(size_t begin, size_t end, const TypeDeclaration& declaration, size_t& declaratorEnd);
+			bool ReportInitializerComma(size_t declaratorEnd, size_t end, const TypeDeclaration& declaration);
 			bool ReadArraySuffix
 			(
 				size_t typeStart,
@@ -833,14 +773,10 @@ namespace metagen
 			}
 
 			TypeDeclaration declaration;
-			declaration.m_RecordType =
-				parsed.m_Name == "struct" ? DeclarationType::STRUCT : DeclarationType::ENUM;
+			declaration.m_RecordType = parsed.m_Name == "struct" ? DeclarationType::STRUCT : DeclarationType::ENUM;
 			declaration.m_Line = tag.m_Line;
 			declaration.m_Attributes = DesignatorsToAttributes(parsed.m_Designators);
-			declaration.m_TagChecks.push_back
-			(
-				TagCheck{ parsed.m_Type, parsed.m_Designators, tag.m_Line }
-			);
+			declaration.m_TagChecks.push_back(TagCheck{ parsed.m_Type, parsed.m_Designators, tag.m_Line });
 
 			FinishTaggedDeclaration(tag, "meta::" + parsed.m_Name, declaration);
 		}
@@ -862,19 +798,13 @@ namespace metagen
 			if (tag.m_Text != TAG_STRUCT && tag.m_Text != TAG_ENUM)
 			{
 				// Our tag namespace: a typo like META_STRCT must not pass silently.
-				ReportError
-				(
-					tag,
-					"unknown tag " + std::string(tag.m_Text) +
-						" (known: META_STRUCT, META_ENUM, META_PROPERTY)"
-				);
+				ReportError(tag, "unknown tag " + std::string(tag.m_Text) + " (known: META_STRUCT, META_ENUM, META_PROPERTY)");
 
 				return;
 			}
 
 			TypeDeclaration declaration;
-			declaration.m_RecordType =
-				tag.m_Text == TAG_STRUCT ? DeclarationType::STRUCT : DeclarationType::ENUM;
+			declaration.m_RecordType = tag.m_Text == TAG_STRUCT ? DeclarationType::STRUCT : DeclarationType::ENUM;
 			declaration.m_Line = tag.m_Line;
 
 			if (!ParseTagArguments(tag, declaration.m_Attributes))
@@ -918,7 +848,7 @@ namespace metagen
 					ParseTopLevelCommentTag(token);
 				}
 				else if (token.m_Type == TokenType::IDENTIFIER &&
-						 token.m_Text.substr(0, TAG_PREFIX.size()) == TAG_PREFIX)
+					token.m_Text.substr(0, TAG_PREFIX.size()) == TAG_PREFIX)
 				{
 					ParseTopLevelMacroTag(token);
 				}
@@ -961,8 +891,8 @@ namespace metagen
 				ReportError
 				(
 					tag,
-					"Hlsl struct " + declaration.m_Name + ": member " + field.m_Name +
-						" has type " + field.m_Type + ", which has no HLSL mapping"
+					"Hlsl struct " + declaration.m_Name + ": member " + field.m_Name + " has type " + field.m_Type +
+						", which has no HLSL mapping"
 				);
 
 				return false;
@@ -978,8 +908,7 @@ namespace metagen
 					ReportError
 					(
 						tag,
-						"Hlsl struct " + declaration.m_Name + ": member " + field.m_Name +
-							" is an array of " + field.m_Type +
+						"Hlsl struct " + declaration.m_Name + ": member " + field.m_Name + " is an array of " + field.m_Type +
 							", only f32, i32 and u32 arrays map to vectors"
 					);
 
@@ -994,7 +923,7 @@ namespace metagen
 
 			if (!isStructured &&
 				(memberSize >= HLSL_ROW_SIZE ||
-				 (rowOffset != 0 && rowOffset + memberSize > HLSL_ROW_SIZE)))
+				(rowOffset != 0 && rowOffset + memberSize > HLSL_ROW_SIZE)))
 			{
 				offset = RoundUpToHLSLRow(offset);
 			}
@@ -1063,20 +992,12 @@ namespace metagen
 			declaration.m_Attributes.push_back(std::move(generated));
 		}
 
-		void HeaderParser::FinishTaggedDeclaration(
-			const Token& tag,
-			const std::string& tagName,
-			TypeDeclaration& declaration
-		)
+		void HeaderParser::FinishTaggedDeclaration(const Token& tag, const std::string& tagName, TypeDeclaration& declaration)
 		{
 			if (!IsAtNamespaceScope())
 			{
-				ReportError
-				(
-					tag,
-					tagName +
-						" inside a type or function body: tagged types must be declared at namespace scope"
-				);
+				ReportError(tag, tagName +
+					" inside a type or function body: tagged types must be declared at namespace scope");
 
 				return;
 			}
@@ -1138,12 +1059,8 @@ namespace metagen
 
 			if (next.m_Type == TokenType::PREPROCESSOR)
 			{
-				ReportError
-				(
-					next,
-					m_TagName +
-						" must be followed by a struct or class definition, found a preprocessor line"
-				);
+				ReportError(next, m_TagName +
+					" must be followed by a struct or class definition, found a preprocessor line");
 
 				return false;
 			}
@@ -1165,8 +1082,7 @@ namespace metagen
 				ReportError
 				(
 					next,
-					m_TagName + " must be followed by a struct or class definition, found '" +
-						std::string(next.m_Text) +
+					m_TagName + " must be followed by a struct or class definition, found '" + std::string(next.m_Text) +
 						"' (a macro that expands to a type cannot be reflected)"
 				);
 
@@ -1186,11 +1102,7 @@ namespace metagen
 
 			if (Peek().m_Type != TokenType::IDENTIFIER)
 			{
-				ReportError
-				(
-					Peek(),
-					"expected the struct name after '" + std::string(keyword.m_Text) + "'"
-				);
+				ReportError(Peek(), "expected the struct name after '" + std::string(keyword.m_Text) + "'");
 
 				return false;
 			}
@@ -1220,8 +1132,7 @@ namespace metagen
 				ReportError
 				(
 					Peek(),
-					m_TagName + " on a forward declaration of '" + declaration.m_Name +
-						"': tag the definition"
+					m_TagName + " on a forward declaration of '" + declaration.m_Name + "': tag the definition"
 				);
 
 				return false;
@@ -1284,10 +1195,7 @@ namespace metagen
 				pending.m_Attributes.push_back(std::move(attribute));
 			}
 
-			pending.m_TagChecks.push_back
-			(
-				TagCheck{ parsed.m_Type, parsed.m_Designators, token.m_Line }
-			);
+			pending.m_TagChecks.push_back(TagCheck{ parsed.m_Type, parsed.m_Designators, token.m_Line });
 
 			pending.m_HasTag = true;
 			pending.m_Tag = &token;
@@ -1317,11 +1225,7 @@ namespace metagen
 
 		// Handles the tokens of a struct body that are not part of a member declaration (preprocessor lines, access specifiers,
 		// stray ';', property tags, nested tagged types). Returns true when the token at `index` was consumed.
-		bool HeaderParser::ConsumeStructBodyNoise(
-			size_t& index,
-			const TypeDeclaration& declaration,
-			PendingProperty& pending
-		)
+		bool HeaderParser::ConsumeStructBodyNoise(size_t& index, const TypeDeclaration& declaration, PendingProperty& pending)
 		{
 			const Token& token = m_Tokens[index];
 
@@ -1404,8 +1308,8 @@ namespace metagen
 			{
 				const Token& scanToken = m_Tokens[scanIndex];
 
-				if (scanToken.m_Type == TokenType::PREPROCESSOR ||
-					scanToken.m_Type == TokenType::COMMENT_TAG || scanToken.Is(';'))
+				if (scanToken.m_Type == TokenType::PREPROCESSOR || scanToken.m_Type == TokenType::COMMENT_TAG ||
+					scanToken.Is(';'))
 				{
 					extent.m_End = scanIndex;
 					break;
@@ -1438,12 +1342,11 @@ namespace metagen
 				{
 					// `alignas(16)` and `decltype(expr)` are part of a member's declaration, not a function's parameter list:
 					// counting them made every alignas member (the usual spelling on SIMD and GPU structs) look like a function.
-					const bool isDeclarationSpecifier = scanIndex > begin &&
-						(m_Tokens[scanIndex - 1].Is("alignas") ||
-						 m_Tokens[scanIndex - 1].Is("decltype"));
+					const bool isDeclarationSpecifier =
+						scanIndex > begin && (m_Tokens[scanIndex - 1].Is("alignas") ||
+							m_Tokens[scanIndex - 1].Is("decltype"));
 
-					if (!hasAssignment && angleDepth == 0 && !hasParenthesis &&
-						!isDeclarationSpecifier)
+					if (!hasAssignment && angleDepth == 0 && !hasParenthesis && !isDeclarationSpecifier)
 					{
 						hasParenthesis = true;
 					}
@@ -1461,8 +1364,8 @@ namespace metagen
 				if (scanToken.Is('{'))
 				{
 					const Token& prev = m_Tokens[scanIndex - 1];
-					const bool isBody = hasParenthesis && !hasAssignment &&
-						(!isInMemberInitializers || prev.Is(')') || prev.Is('}'));
+					const bool isBody =
+						hasParenthesis && !hasAssignment && (!isInMemberInitializers || prev.Is(')') || prev.Is('}'));
 
 					scanIndex = FindClosingBracket(scanIndex) + 1;
 
@@ -1497,11 +1400,7 @@ namespace metagen
 			{
 				if (pending.m_HasTag)
 				{
-					ReportError
-					(
-						*pending.m_Tag,
-						pending.m_TagName + " must be followed by a data member, found a function"
-					);
+					ReportError(*pending.m_Tag, pending.m_TagName + " must be followed by a data member, found a function");
 
 					pending.m_HasTag = false;
 				}
@@ -1519,11 +1418,7 @@ namespace metagen
 			if (!ParseMember(begin, extent.m_End, pending.m_Attributes, declaration) &&
 				pending.m_HasTag)
 			{
-				ReportError
-				(
-					*pending.m_Tag,
-					pending.m_TagName + " must be followed by a data member"
-				);
+				ReportError(*pending.m_Tag, pending.m_TagName + " must be followed by a data member");
 			}
 
 			if (declaration.m_Fields.size() > fieldsBefore)
@@ -1538,12 +1433,7 @@ namespace metagen
 
 		// Members: splits the struct body (tokens open+1 .. close-1) into declarations at top-level ';' (function bodies and
 		// nested braces skipped) and parses each one.
-		void HeaderParser::ParseStructMembers(
-			size_t open,
-			size_t close,
-			TypeDeclaration& declaration,
-			PendingProperty& pending
-		)
+		void HeaderParser::ParseStructMembers(size_t open, size_t close, TypeDeclaration& declaration, PendingProperty& pending)
 		{
 			size_t i = open + 1;
 
@@ -1565,8 +1455,7 @@ namespace metagen
 				ReportError
 				(
 					*pending.m_Tag,
-					pending.m_TagName + " at the end of struct " + declaration.m_Name +
-						": no member follows"
+					pending.m_TagName + " at the end of struct " + declaration.m_Name + ": no member follows"
 				);
 			}
 		}
@@ -1609,8 +1498,8 @@ namespace metagen
 			size_t index = begin;
 
 			while (index < end &&
-				   ((m_Tokens[index].Is('[') && m_Tokens[index + 1].Is('[')) ||
-					m_Tokens[index].Is("alignas")))
+				((m_Tokens[index].Is('[') && m_Tokens[index + 1].Is('[')) ||
+				m_Tokens[index].Is("alignas")))
 			{
 				const size_t openIndex = m_Tokens[index].Is("alignas") ? index + 1 : index;
 				index = FindClosingBracket(openIndex) + 1;
@@ -1620,11 +1509,7 @@ namespace metagen
 		}
 
 		// True when a `{` in begin..end opens a nested type definition; reports when a declarator follows its closing brace.
-		bool HeaderParser::IsNestedTypeDefinition(
-			size_t begin,
-			size_t end,
-			const TypeDeclaration& declaration
-		)
+		bool HeaderParser::IsNestedTypeDefinition(size_t begin, size_t end, const TypeDeclaration& declaration)
 		{
 			for (size_t k = begin; k < end; ++k)
 			{
@@ -1706,8 +1591,7 @@ namespace metagen
 				ReportError
 				(
 					first,
-					"'" + std::string(first.m_Text) + "' members cannot be reflected (" +
-						declaration.m_Name + ")"
+					"'" + std::string(first.m_Text) + "' members cannot be reflected (" + declaration.m_Name + ")"
 				);
 
 				return MemberStatus::FINISHED;
@@ -1717,11 +1601,7 @@ namespace metagen
 		}
 
 		// Reports a decltype in the type part of a member (before any initializer); returns true when it did.
-		bool HeaderParser::ReportDecltypeMember(
-			size_t begin,
-			size_t end,
-			const TypeDeclaration& declaration
-		)
+		bool HeaderParser::ReportDecltypeMember(size_t begin, size_t end, const TypeDeclaration& declaration)
 		{
 			for (size_t k = begin; k < end; ++k)
 			{
@@ -1784,19 +1664,14 @@ namespace metagen
 					ReportError
 					(
 						token,
-						"several members in one declaration in " + declaration.m_Name +
-							": declare one member per line"
+						"several members in one declaration in " + declaration.m_Name + ": declare one member per line"
 					);
 
 					return false;
 				}
 				else if (angle == 0 && token.Is(':'))
 				{
-					ReportError
-					(
-						token,
-						"bit-field members cannot be reflected (" + declaration.m_Name + ")"
-					);
+					ReportError(token, "bit-field members cannot be reflected (" + declaration.m_Name + ")");
 
 					return false;
 				}
@@ -1808,11 +1683,7 @@ namespace metagen
 		// `float m_A = 0.0f, m_B = 0.0f;` : the first scan stops at the first '=' or '{', so the second declarator would be dropped
 		// silently. Looks for a ',' at the top level of the initializer (brackets and template angles are skipped); returns true
 		// when it reported one.
-		bool HeaderParser::ReportInitializerComma(
-			size_t declaratorEnd,
-			size_t end,
-			const TypeDeclaration& declaration
-		)
+		bool HeaderParser::ReportInitializerComma(size_t declaratorEnd, size_t end, const TypeDeclaration& declaration)
 		{
 			int initializerAngle = 0;
 
@@ -1824,8 +1695,7 @@ namespace metagen
 				{
 					k = FindClosingBracket(k);
 				}
-				else if (token.Is('<') && k > declaratorEnd &&
-						 m_Tokens[k - 1].m_Type == TokenType::IDENTIFIER)
+				else if (token.Is('<') && k > declaratorEnd && m_Tokens[k - 1].m_Type == TokenType::IDENTIFIER)
 				{
 					// `Foo<1, 2>::value`: the comma belongs to the template arguments
 					++initializerAngle;
@@ -1839,8 +1709,7 @@ namespace metagen
 					ReportError
 					(
 						token,
-						"several members in one declaration in " + declaration.m_Name +
-							": declare one member per line"
+						"several members in one declaration in " + declaration.m_Name + ": declare one member per line"
 					);
 
 					return true;
@@ -1869,22 +1738,14 @@ namespace metagen
 			if (!m_Tokens[open].Is('['))
 			{
 				// A `]` with no `[` in this member: without this check the count below would be read backwards.
-				ReportError
-				(
-					m_Tokens[nameIndex],
-					"unbalanced ']' in a member of " + declaration.m_Name
-				);
+				ReportError(m_Tokens[nameIndex], "unbalanced ']' in a member of " + declaration.m_Name);
 
 				return false;
 			}
 
 			if (open > typeStart && m_Tokens[open - 1].Is(']'))
 			{
-				ReportError
-				(
-					m_Tokens[open],
-					"multi-dimensional arrays cannot be reflected (" + declaration.m_Name + ")"
-				);
+				ReportError(m_Tokens[open], "multi-dimensional arrays cannot be reflected (" + declaration.m_Name + ")");
 
 				return false;
 			}
@@ -1923,14 +1784,13 @@ namespace metagen
 				return false;
 			}
 
-			if (nameIndex < typeStart || nameIndex >= end ||
-				m_Tokens[nameIndex].m_Type != TokenType::IDENTIFIER || nameIndex == typeStart)
+			if (nameIndex < typeStart || nameIndex >= end || m_Tokens[nameIndex].m_Type != TokenType::IDENTIFIER ||
+				nameIndex == typeStart)
 			{
 				ReportError
 				(
 					m_Tokens[typeStart],
-					"cannot read this member declaration in " + declaration.m_Name +
-						" (expected `Type m_Name;`)"
+					"cannot read this member declaration in " + declaration.m_Name + " (expected `Type m_Name;`)"
 				);
 
 				return false;
@@ -1957,8 +1817,8 @@ namespace metagen
 					ReportError
 					(
 						m_Tokens[k],
-						"pointer and reference members cannot be reflected: " + declaration.m_Name +
-							"::" + field.m_Name + " (tag it META_PROPERTY(skip))"
+						"pointer and reference members cannot be reflected: " + declaration.m_Name + "::" + field.m_Name +
+							" (tag it META_PROPERTY(skip))"
 					);
 
 					return false;
@@ -1966,12 +1826,7 @@ namespace metagen
 
 				if (m_Tokens[k].Is("const") || m_Tokens[k].Is("volatile"))
 				{
-					ReportError
-					(
-						m_Tokens[k],
-						"const members cannot be reflected: " + declaration.m_Name +
-							"::" + field.m_Name
-					);
+					ReportError(m_Tokens[k], "const members cannot be reflected: " + declaration.m_Name + "::" + field.m_Name);
 
 					return false;
 				}
@@ -2009,12 +1864,7 @@ namespace metagen
 
 			if (!comma)
 			{
-				ReportError
-				(
-					*typeBegin,
-					"cannot read std::array arguments of " + declaration.m_Name +
-						"::" + field.m_Name
-				);
+				ReportError(*typeBegin, "cannot read std::array arguments of " + declaration.m_Name + "::" + field.m_Name);
 
 				return false;
 			}
@@ -2057,8 +1907,7 @@ namespace metagen
 				ReportError
 				(
 					*typeBegin,
-					"arrays of std::vector cannot be reflected (" + declaration.m_Name +
-						"::" + field.m_Name + ")"
+					"arrays of std::vector cannot be reflected (" + declaration.m_Name + "::" + field.m_Name + ")"
 				);
 
 				return false;
@@ -2083,8 +1932,7 @@ namespace metagen
 				ReportError
 				(
 					*typeBegin,
-					"template type '" + field.m_Type + "' in " + declaration.m_Name +
-						"::" + field.m_Name +
+					"template type '" + field.m_Type + "' in " + declaration.m_Name + "::" + field.m_Name +
 						" cannot be reflected (supported containers: std::vector, std::array; tag it META_PROPERTY(skip))"
 				);
 
@@ -2149,8 +1997,7 @@ namespace metagen
 				ReportError
 				(
 					next,
-					m_TagName + " must be followed by an enum definition, found '" +
-						std::string(next.m_Text) + "'"
+					m_TagName + " must be followed by an enum definition, found '" + std::string(next.m_Text) + "'"
 				);
 
 				return false;
@@ -2185,8 +2032,7 @@ namespace metagen
 					++m_Position;
 				}
 
-				declaration.m_UnderlyingType =
-					JoinTokens(&m_Tokens[typeBegin], &m_Tokens[m_Position]);
+				declaration.m_UnderlyingType = JoinTokens(&m_Tokens[typeBegin], &m_Tokens[m_Position]);
 			}
 
 			if (Peek().Is(';'))
@@ -2194,8 +2040,7 @@ namespace metagen
 				ReportError
 				(
 					Peek(),
-					m_TagName + " on an opaque declaration of '" + declaration.m_Name +
-						"': tag the definition"
+					m_TagName + " on an opaque declaration of '" + declaration.m_Name + "': tag the definition"
 				);
 
 				return false;
@@ -2238,11 +2083,7 @@ namespace metagen
 
 				if (token.m_Type == TokenType::PREPROCESSOR)
 				{
-					ReportError
-					(
-						token,
-						"preprocessor directive inside " + m_TagName + " " + declaration.m_Name
-					);
+					ReportError(token, "preprocessor directive inside " + m_TagName + " " + declaration.m_Name);
 
 					++i;
 					continue;
@@ -2253,8 +2094,7 @@ namespace metagen
 					ReportError
 					(
 						token,
-						"expected an enumerator name in " + declaration.m_Name + ", found '" +
-							std::string(token.m_Text) + "'"
+						"expected an enumerator name in " + declaration.m_Name + ", found '" + std::string(token.m_Text) + "'"
 					);
 
 					break;
@@ -2290,11 +2130,7 @@ namespace metagen
 
 			if (!Peek().Is(';'))
 			{
-				ReportError
-				(
-					Peek(),
-					"expected ';' after the definition of enum " + declaration.m_Name
-				);
+				ReportError(Peek(), "expected ';' after the definition of enum " + declaration.m_Name);
 			}
 		}
 	} // namespace
@@ -2307,8 +2143,7 @@ namespace metagen
 
 		while (p + TAG_PREFIX.size() <= end)
 		{
-			const void* hit =
-				std::memchr(p, 'M', static_cast<size_t>(end - p) - (TAG_PREFIX.size() - 1));
+			const void* hit = std::memchr(p, 'M', static_cast<size_t>(end - p) - (TAG_PREFIX.size() - 1));
 
 			if (!hit)
 			{

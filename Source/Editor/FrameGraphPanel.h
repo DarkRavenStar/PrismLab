@@ -57,12 +57,7 @@ namespace editor
 	};
 
 	// Replaces the plan and rebuilds the canvas rows and texts; the view is fitted again.
-	void SetFrameGraph
-	(
-		FrameGraphPanel& panel,
-		const render::FrameGraphDebugView& view,
-		bool isLive
-	);
+	void SetFrameGraph(FrameGraphPanel& panel, const render::FrameGraphDebugView& view, bool isLive);
 
 	// Shows the compiled plan of a running renderer. Builds nothing when that plan is the live one already shown, or when
 	// `graph` has no pass. True when the panel was rebuilt.

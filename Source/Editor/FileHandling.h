@@ -128,21 +128,10 @@ namespace editor
 
 	// Adds `elapsedSeconds` and returns true when an autosave is due: the interval has passed while the document had
 	// unsaved changes that the autosave file does not hold. The wait then starts again.
-	bool AdvanceAutosaveTimer
-	(
-		AutosaveState& state,
-		const AutosaveDocument& document,
-		u32 intervalSeconds,
-		f32 elapsedSeconds
-	);
+	bool AdvanceAutosaveTimer(AutosaveState& state, const AutosaveDocument& document, u32 intervalSeconds, f32 elapsedSeconds);
 
 	// What a successful autosave leaves behind.
-	void RecordAutosave
-	(
-		AutosaveState& state,
-		const AutosaveDocument& document,
-		std::string_view path
-	);
+	void RecordAutosave(AutosaveState& state, const AutosaveDocument& document, std::string_view path);
 
 	// "<folder>/<document name or untitled>_<session>-<serial>_autosave.prismdoc", and with a `repeat` above 0
 	// "..._<session>-<serial>-<repeat>_autosave.prismdoc".
@@ -157,22 +146,11 @@ namespace editor
 
 	// The first of those paths, `repeat` counting up, where there is no file: an autosave never takes the place of a file
 	// that is there already, such as one of an earlier run. Empty when all AUTOSAVE_NAME_ATTEMPTS are taken.
-	std::string FreeAutosaveFilePath
-	(
-		std::string_view folder,
-		std::string_view documentPath,
-		u64 sessionId,
-		u32 documentSerial
-	);
+	std::string FreeAutosaveFilePath(std::string_view folder, std::string_view documentPath, u64 sessionId, u32 documentSerial);
 
 	// After a save of the document `documentSerial` to `savedPath`: the autosave file to remove, which the state then
 	// forgets. Empty when that document has none, or when the save went to the autosave file itself.
-	std::string TakeAutosaveToRemove
-	(
-		AutosaveState& state,
-		u32 documentSerial,
-		std::string_view savedPath
-	);
+	std::string TakeAutosaveToRemove(AutosaveState& state, u32 documentSerial, std::string_view savedPath);
 
 	// ---- Recovery -----------------------------------------------------------------------------------------------------------
 	// Each autosave file has a record beside it that says which document it is of and which run wrote it. A save of that

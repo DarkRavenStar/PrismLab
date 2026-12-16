@@ -28,8 +28,7 @@ namespace
 		platform::ThermalLevel::CRITICAL, // 5 WARNING
 		platform::ThermalLevel::EMERGENCY, // 6 EMERGENCY
 	};
-	constexpr i32 HARMONY_LEVEL_COUNT =
-		static_cast<i32>(sizeof(HARMONY_LEVELS) / sizeof(HARMONY_LEVELS[0]));
+	constexpr i32 HARMONY_LEVEL_COUNT = static_cast<i32>(sizeof(HARMONY_LEVELS) / sizeof(HARMONY_LEVELS[0]));
 
 	// how far ahead the system is asked to predict
 	[[maybe_unused]] constexpr f32 HEADROOM_FORECAST_SECONDS = 10.0f;
@@ -61,8 +60,7 @@ namespace
 		state.m_Level = platform::ThermalLevel::UNKNOWN;
 		state.m_OnBattery = power.ACLineStatus == 0;
 		state.m_PowerSaver = (power.SystemStatusFlag & 1) != 0; // 1 = battery saver on
-		state.m_BatteryPercent =
-			power.BatteryLifePercent == POWER_STATUS_UNKNOWN ? -1 : power.BatteryLifePercent;
+		state.m_BatteryPercent = power.BatteryLifePercent == POWER_STATUS_UNKNOWN ? -1 : power.BatteryLifePercent;
 		return true;
 #elif PLATFORM_IS_ANDROID
 		if (context.m_ThermalManager == nullptr)
@@ -75,18 +73,15 @@ namespace
 
 		if (__builtin_available(android 30, *))
 		{
-			state.m_Level = platform::GetThermalLevelFromAndroidStatus
-			(
-				static_cast<i32>(AThermal_getCurrentThermalStatus(manager))
-			);
+			state.m_Level =
+				platform::GetThermalLevelFromAndroidStatus(static_cast<i32>(AThermal_getCurrentThermalStatus(manager)));
 
 			didRead = true;
 		}
 
 		if (__builtin_available(android 31, *))
 		{
-			const f32 headroom =
-				AThermal_getThermalHeadroom(manager, static_cast<int>(HEADROOM_FORECAST_SECONDS));
+			const f32 headroom = AThermal_getThermalHeadroom(manager, static_cast<int>(HEADROOM_FORECAST_SECONDS));
 
 			// NaN means "unsupported on this device" or "asked again too soon" (faster than about once per second), so the
 			// last forecast stays; on a device without support that is the unknown marker the state starts with.
@@ -142,7 +137,7 @@ namespace platform
 	{
 		const u32 levelIndex = static_cast<u32>(state.m_Level);
 		f32 scale = levelIndex < THERMAL_LEVEL_TABLE_SIZE ? policy.m_LevelScale[levelIndex]
-														  : policy.m_LevelScale[0];
+			: policy.m_LevelScale[0];
 
 		const bool hasHeadroom = state.m_HeadroomForecast >= 0.0f;
 
@@ -168,8 +163,9 @@ namespace platform
 	f32 GetLODErrorScale(const ThermalState& state, const ThermalPolicy& policy)
 	{
 		const u32 levelIndex = static_cast<u32>(state.m_Level);
-		f32 scale = levelIndex < THERMAL_LEVEL_TABLE_SIZE ? policy.m_LevelLodErrorScale[levelIndex]
-														  : policy.m_LevelLodErrorScale[0];
+		f32 scale =
+			levelIndex < THERMAL_LEVEL_TABLE_SIZE ? policy.m_LevelLodErrorScale[levelIndex]
+			: policy.m_LevelLodErrorScale[0];
 
 		const bool hasHeadroom = state.m_HeadroomForecast >= 0.0f;
 
@@ -180,8 +176,7 @@ namespace platform
 			const f32 ramp = (state.m_HeadroomForecast - policy.m_HeadroomSoftLimit) /
 				(policy.m_HeadroomHardLimit - policy.m_HeadroomSoftLimit);
 
-			const f32 rampScale =
-				1.0f + Minimum(ramp, 1.0f) * (policy.m_MaximumLodErrorScale - 1.0f);
+			const f32 rampScale = 1.0f + Minimum(ramp, 1.0f) * (policy.m_MaximumLodErrorScale - 1.0f);
 
 			scale = Maximum(scale, rampScale);
 		}
@@ -227,7 +222,7 @@ namespace platform
 			state = context.m_LastThermalState;
 
 			return context.m_Type == PlatformType::HARMONY_OS ? PlatformStatus::UNAVAILABLE
-															  : PlatformStatus::NOT_SUPPORTED;
+				: PlatformStatus::NOT_SUPPORTED;
 		}
 
 		const bool didChange = HasThermalStateChanged(context.m_LastThermalState, polled);

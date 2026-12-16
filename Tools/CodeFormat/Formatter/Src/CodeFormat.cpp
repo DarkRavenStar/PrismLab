@@ -145,8 +145,7 @@ namespace codeformat
 				{
 					if (*m_Position == '\\' && m_Position + 1 < m_End &&
 						(m_Position[1] == '\n' ||
-						 (m_Position[1] == '\r' && m_Position + 2 < m_End && m_Position[2] == '\n')
-						))
+							(m_Position[1] == '\r' && m_Position + 2 < m_End && m_Position[2] == '\n')))
 					{
 						m_Position += m_Position[1] == '\n' ? 2 : 3;
 						++line;
@@ -181,7 +180,7 @@ namespace codeformat
 			TokenType LexWord(const char* start)
 			{
 				while (m_Position < m_End &&
-					   IsIdentifierCharacter(static_cast<unsigned char>(*m_Position)))
+					IsIdentifierCharacter(static_cast<unsigned char>(*m_Position)))
 				{
 					++m_Position;
 				}
@@ -203,8 +202,7 @@ namespace codeformat
 					return TokenType::STRING;
 				}
 
-				if (m_Position < m_End && *m_Position == '\'' && IsStringPrefix(start, n, raw) &&
-					!raw)
+				if (m_Position < m_End && *m_Position == '\'' && IsStringPrefix(start, n, raw) && !raw)
 				{
 					SkipQuoted();
 
@@ -220,10 +218,7 @@ namespace codeformat
 				if (m_Position == m_Begin)
 				{
 					// Skipped, not lexed: the first line still starts here, so a `#` after the mark opens a directive.
-					m_Position += toolscommon::ByteOrderMarkLength
-					(
-						{ m_Begin, static_cast<std::size_t>(m_End - m_Begin) }
-					);
+					m_Position += toolscommon::ByteOrderMarkLength({ m_Begin, static_cast<std::size_t>(m_End - m_Begin) });
 				}
 
 				while (m_Position < m_End)
@@ -282,8 +277,7 @@ namespace codeformat
 						kind = TokenType::CHARACTER;
 					}
 					else if (IsDigit(c) ||
-							 (c == '.' && m_Position + 1 < m_End &&
-							  IsDigit(static_cast<unsigned char>(m_Position[1]))))
+							 (c == '.' && m_Position + 1 < m_End && IsDigit(static_cast<unsigned char>(m_Position[1]))))
 					{
 						SkipNumber();
 						kind = TokenType::NUMBER;
@@ -350,20 +344,17 @@ namespace codeformat
 	{
 		// Statement state packed into a frame word: kind(8) | flags(8) | parenDepth(16).
 		constexpr u32 BRACE_TYPE_MASK = 0xFF;
-		constexpr u32 FLAG_TYPE_KEYWORD = 1u
-			<< 8; // struct/class/union/enum/namespace/extern seen in this statement
+		constexpr u32 FLAG_TYPE_KEYWORD = 1u << 8; // struct/class/union/enum/namespace/extern seen in this statement
 		constexpr u32 FLAG_ENUM_KEYWORD = 1u << 9;
-		constexpr u32 FLAG_PAREN_CLOSED = 1u
-			<< 10; // a ( ... ) at depth 0 closed in this statement (function-like)
+		constexpr u32 FLAG_PAREN_CLOSED = 1u << 10; // a ( ... ) at depth 0 closed in this statement (function-like)
 		constexpr u32 DEPTH_SHIFT = 16;
 		constexpr u32 PAREN_DEPTH_UNIT = 1u << DEPTH_SHIFT;
 		constexpr u32 DEPTH_MAX = 0xFFFF;
 
 		bool IsBlockLeadKeyword(std::string_view s)
 		{
-			return s == "else" || s == "do" || s == "try" || s == "const" || s == "override" ||
-				s == "final" || s == "noexcept" || s == "mutable" || s == "volatile" ||
-				s == "consteval" || s == "__try" || s == "__finally";
+			return s == "else" || s == "do" || s == "try" || s == "const" || s == "override" || s == "final" ||
+				s == "noexcept" || s == "mutable" || s == "volatile" || s == "consteval" || s == "__try" || s == "__finally";
 		}
 
 		// Called for every identifier, so it dispatches on the length before comparing.
@@ -381,7 +372,7 @@ namespace codeformat
 		char PunctuationAt(const SourceText& source, const TokenTable& tokens, u32 i)
 		{
 			return tokens.m_Types[i] == TokenType::PUNCTUATION ? source.m_Text[tokens.m_Offsets[i]]
-															   : '\0';
+				: '\0';
 		}
 
 		bool IsCommentType(TokenType kind)
@@ -414,7 +405,7 @@ namespace codeformat
 
 					while (before > 0 &&
 						   (IsCommentType(tokens.m_Types[before - 1]) ||
-							tokens.m_Types[before - 1] == TokenType::PREPROCESSOR))
+						   	tokens.m_Types[before - 1] == TokenType::PREPROCESSOR))
 					{
 						--before;
 					}
@@ -446,11 +437,7 @@ namespace codeformat
 				if (tokens.m_Types[previousToken] == TokenType::IDENTIFIER)
 				{
 					isIdentifierLike = true;
-					previousWord = source.m_Text.substr
-					(
-						tokens.m_Offsets[previousToken],
-						tokens.m_Lengths[previousToken]
-					);
+					previousWord = source.m_Text.substr(tokens.m_Offsets[previousToken], tokens.m_Lengths[previousToken]);
 				}
 				else if (previousPunctuation == '>')
 				{
@@ -458,8 +445,7 @@ namespace codeformat
 				}
 			}
 
-			if (previousPunctuation == '=' || previousPunctuation == '(' ||
-				previousPunctuation == ',')
+			if (previousPunctuation == '=' || previousPunctuation == '(' || previousPunctuation == ',')
 			{
 				return StructureTable::BRACE_LIST;
 			}
@@ -467,7 +453,7 @@ namespace codeformat
 			if (previousPunctuation == '{')
 			{
 				return parentBraceType == StructureTable::BRACE_LIST ? StructureTable::BRACE_LIST
-																	 : StructureTable::BRACE_BLOCK;
+					: StructureTable::BRACE_BLOCK;
 			}
 
 			if (!isIdentifierLike)
@@ -481,8 +467,7 @@ namespace codeformat
 			}
 
 			if (IsBlockLeadKeyword(previousWord) ||
-				(previousPunctuation == '>' && EndsLambdaTemplateList(source, tokens, previousToken)
-				))
+				(previousPunctuation == '>' && EndsLambdaTemplateList(source, tokens, previousToken)))
 			{
 				return StructureTable::BRACE_BLOCK;
 			}
@@ -492,8 +477,8 @@ namespace codeformat
 				return StructureTable::BRACE_ENUM;
 			}
 
-			if (!(statementState & FLAG_TYPE_KEYWORD) && (statementState & FLAG_PAREN_CLOSED) &&
-				previousWord.size() > 0 && tokenBeforePrevious != INVALID_INDEX)
+			if (!(statementState & FLAG_TYPE_KEYWORD) && (statementState & FLAG_PAREN_CLOSED) && previousWord.size() > 0 &&
+				tokenBeforePrevious != INVALID_INDEX)
 			{
 				// `Foo() : m_A{ ... }, m_B{ ... }`: a member initializer, not the function body.
 				const char before = PunctuationAt(source, tokens, tokenBeforePrevious);
@@ -575,7 +560,8 @@ namespace codeformat
 			u32& state
 		)
 		{
-			const u32 parent = work.m_BraceFrames.empty()
+			const u32 parent =
+				work.m_BraceFrames.empty()
 				? u32(StructureTable::BRACE_BLOCK)
 				: (work.m_BraceFrames.back() & BRACE_TYPE_MASK);
 
@@ -609,9 +595,7 @@ namespace codeformat
 			const u32 frame = work.m_BraceFrames.back();
 			work.m_BraceFrames.pop_back();
 			// A list is part of the statement around it; blocks and enum bodies end the statement.
-			state = (out.m_BraceTypes[open] == StructureTable::BRACE_LIST)
-				? (frame & ~BRACE_TYPE_MASK)
-				: 0;
+			state = (out.m_BraceTypes[open] == StructureTable::BRACE_LIST) ? (frame & ~BRACE_TYPE_MASK) : 0;
 		}
 
 		// A punctuation token at `i` of the forward scan: tracks brackets, paren depth, statement ends and brace types.
@@ -656,12 +640,7 @@ namespace codeformat
 		}
 	} // namespace
 
-	void AnalyzeStructure(
-		const SourceText& source,
-		const TokenTable& tokens,
-		StructureTable& out,
-		Workspace& work
-	)
+	void AnalyzeStructure(const SourceText& source, const TokenTable& tokens, StructureTable& out, Workspace& work)
 	{
 		const u32 count = tokens.Count();
 		out.m_PartnerTokens.assign(count, INVALID_INDEX);
@@ -684,10 +663,7 @@ namespace codeformat
 
 			if (kind == TokenType::IDENTIFIER)
 			{
-				state |= StatementFlagsForWord
-				(
-					source.m_Text.substr(tokens.m_Offsets[i], tokens.m_Lengths[i])
-				);
+				state |= StatementFlagsForWord(source.m_Text.substr(tokens.m_Offsets[i], tokens.m_Lengths[i]));
 			}
 			else if (kind == TokenType::PUNCTUATION)
 			{
@@ -881,16 +857,13 @@ namespace codeformat
 			firstLine = std::min(firstLine, range.first);
 			// A range end close to the largest line number stays "to the end": adding the slack must not wrap around.
 			const bool reachesTheEnd = range.last >= INVALID_INDEX - RANGE_SLACK_LINES;
-			lastLine =
-				std::max(lastLine, reachesTheEnd ? INVALID_INDEX : range.last + RANGE_SLACK_LINES);
+			lastLine = std::max(lastLine, reachesTheEnd ? INVALID_INDEX : range.last + RANGE_SLACK_LINES);
 		}
 
 		const u32* lines = tokens.m_Lines.begin();
-		scope.first =
-			static_cast<u32>(std::lower_bound(lines, lines + tokens.Count(), firstLine) - lines);
+		scope.first = static_cast<u32>(std::lower_bound(lines, lines + tokens.Count(), firstLine) - lines);
 
-		scope.last =
-			static_cast<u32>(std::upper_bound(lines, lines + tokens.Count(), lastLine) - lines);
+		scope.last = static_cast<u32>(std::upper_bound(lines, lines + tokens.Count(), lastLine) - lines);
 
 		return scope;
 	}
@@ -898,18 +871,12 @@ namespace codeformat
 	namespace
 	{
 		// Lexes `text` and lets every enabled pass append its edits to `edits`; returns the text with its line ending.
-		SourceText CollectEdits(
-			std::string_view text,
-			const FormatOptions& options,
-			Workspace& work,
-			EditTable& edits
-		)
+		SourceText CollectEdits(std::string_view text, const FormatOptions& options, Workspace& work, EditTable& edits)
 		{
 			SourceText source{ text, "\n" };
 			const std::size_t firstBreak = text.find('\n');
 
-			if (firstBreak != std::string_view::npos && firstBreak > 0 &&
-				text[firstBreak - 1] == '\r')
+			if (firstBreak != std::string_view::npos && firstBreak > 0 && text[firstBreak - 1] == '\r')
 			{
 				source.m_LineEnding = "\r\n";
 			}
@@ -927,7 +894,7 @@ namespace codeformat
 
 			const StructureQuery query = local
 				? MakeLocalQuery(source, work.tokens, work.m_LocalMemo)
-				: MakeFullQuery(source, work.tokens, work.m_Structure);
+											   : MakeFullQuery(source, work.tokens, work.m_Structure);
 
 			for (std::size_t i = 0; i < PassCount(); ++i)
 			{
@@ -943,12 +910,7 @@ namespace codeformat
 		}
 	} // namespace
 
-	bool Format(
-		std::string_view text,
-		const FormatOptions& options,
-		Workspace& work,
-		std::string& out
-	)
+	bool Format(std::string_view text, const FormatOptions& options, Workspace& work, std::string& out)
 	{
 		const SourceText source = CollectEdits(text, options, work, work.m_Edits);
 
@@ -961,12 +923,10 @@ namespace codeformat
 
 		// An edit that overlapped another one is made again from the new text, so one call leaves nothing for a second run.
 		// Only for whole files: ranges are line numbers of the input. m_Edits keeps the first round (--report counts it).
-		for (u32 round = 1; hasSkippedEdits && options.ranges.empty() && round < MAX_OVERLAP_ROUNDS;
-			 ++round)
+		for (u32 round = 1; hasSkippedEdits && options.ranges.empty() && round < MAX_OVERLAP_ROUNDS; ++round)
 		{
 			work.m_RoundText = out;
-			const SourceText roundSource =
-				CollectEdits(work.m_RoundText, options, work, work.m_RoundEdits);
+			const SourceText roundSource = CollectEdits(work.m_RoundText, options, work, work.m_RoundEdits);
 
 			hasSkippedEdits = ApplyEdits(roundSource, work.m_RoundEdits, options, work, out);
 		}

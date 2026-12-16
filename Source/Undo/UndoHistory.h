@@ -90,12 +90,8 @@ namespace undo
 	struct UndoChange;
 
 	// Writes one side of `change` into the data of the domain. `context` is the pointer bound to the domain for this call.
-	using ApplyChangeFunction = UndoError (*)(
-		void* context,
-		const UndoHistory& history,
-		const UndoChange& change,
-		ApplyDirection direction
-	);
+	using ApplyChangeFunction =
+		UndoError (*)(void* context, const UndoHistory& history, const UndoChange& change, ApplyDirection direction);
 	// The object a generic patch may write. Nothing outside its m_Size bytes is written.
 	struct PatchTarget
 	{
@@ -111,8 +107,7 @@ namespace undo
 	// Called for every change the history forgets (ClearHistory, CancelStep), after it was reverted when it was applied,
 	// and for the changes of a step DropUnchangedStep takes out, whose two sides are equal: the place to release what
 	// only the history kept alive (the graph frees retired rows here). Optional.
-	using ReleaseChangeFunction =
-		void (*)(void* context, const UndoHistory& history, const UndoChange& change);
+	using ReleaseChangeFunction = void (*)(void* context, const UndoHistory& history, const UndoChange& change);
 
 	// True when the payload of `change` has the shape the domain's m_Apply needs. Loading a history file runs it for every
 	// change of the domain, so a file that is well formed but holds a malformed payload is refused up front instead of
@@ -146,11 +141,7 @@ namespace undo
 
 	// The binding of such a domain to `object`; `type` is its reflected type, needed for string and vector changes.
 	template <typename T>
-	DomainBinding BindObject(
-		const ChangeDomain* domain,
-		T& object,
-		const reflect::TypeInfo* type = nullptr
-	)
+	DomainBinding BindObject(const ChangeDomain* domain, T& object, const reflect::TypeInfo* type = nullptr)
 	{
 		return
 		{
@@ -333,13 +324,7 @@ namespace undo
 	// patch of the target is written into it, one that reaches outside is appended as a patch covering both (as it was
 	// recorded when the two name different fields). A change of a whole table (UndoRows.h, WHOLE_TABLE) and a change of
 	// one row of the same domain and op keep their order: nothing merges back past the other.
-	void RecordChange
-	(
-		UndoHistory& history,
-		const ChangeDesc& desc,
-		std::span<const u8> oldBytes,
-		std::span<const u8> newBytes
-	);
+	void RecordChange(UndoHistory& history, const ChangeDesc& desc, std::span<const u8> oldBytes, std::span<const u8> newBytes);
 
 	// ---- Navigation (Vim's model) --------------------------------------------------------------------------------------
 	// u: to the parent
@@ -390,12 +375,7 @@ namespace undo
 	std::span<const u8> NewBytes(const UndoHistory& history, const UndoChange& change);
 
 	// The side `direction` writes: old bytes for REVERT, new bytes for APPLY.
-	std::span<const u8> BytesToWrite
-	(
-		const UndoHistory& history,
-		const UndoChange& change,
-		ApplyDirection direction
-	);
+	std::span<const u8> BytesToWrite(const UndoHistory& history, const UndoChange& change, ApplyDirection direction);
 
 	const char* OpName(const UndoChange& change); // the domain's name of m_Op, or ""
 

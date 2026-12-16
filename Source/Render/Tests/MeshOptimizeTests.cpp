@@ -34,19 +34,11 @@ namespace
 			for (size_t corner = 0; corner < 3; ++corner)
 			{
 				const Vertex& vertex = mesh.m_Vertices[mesh.m_Indices[i + corner]];
-				triangle[corner] =
-				{ vertex.m_Position[0],
-									 vertex.m_Position[1],
-									 vertex.m_Position[2] };
+				triangle[corner] = { vertex.m_Position[0], vertex.m_Position[1], vertex.m_Position[2] };
 			}
 
 			// Rotate so the smallest corner comes first: a triangle keeps its winding, only the starting corner is free.
-			std::rotate
-			(
-				triangle.begin(),
-				std::min_element(triangle.begin(), triangle.end()),
-				triangle.end()
-			);
+			std::rotate(triangle.begin(), std::min_element(triangle.begin(), triangle.end()), triangle.end());
 
 			triangles.insert(triangle);
 		}
@@ -180,10 +172,7 @@ TEST_CASE("LodLevelsShrinkAndStayValid")
 
 		for (u32 i = 0; i < lod.m_IndexCount; ++i)
 		{
-			CHECK
-			(
-				primitive.m_LodIndices[lod.m_FirstIndex + i] < primitive.m_Mesh.m_Vertices.size()
-			);
+			CHECK(primitive.m_LodIndices[lod.m_FirstIndex + i] < primitive.m_Mesh.m_Vertices.size());
 		}
 
 		previousCount = lod.m_IndexCount;
@@ -242,11 +231,7 @@ TEST_CASE("SelectLodUsesTheCoarsestLevelUnderThePixelError")
 
 	CHECK(SelectLOD(primitive, 1.0f, 60.0f, pixelsPerUnit) == 2);
 	CHECK(SelectLOD(primitive, 1.0f, 1000.0f, pixelsPerUnit) == 3); // far: the coarsest
-	CHECK
-	(
-		SelectLOD(primitive, 4.0f, 60.0f, pixelsPerUnit) <
-		SelectLOD(primitive, 1.0f, 60.0f, pixelsPerUnit) + 1
-	);
+	CHECK(SelectLOD(primitive, 4.0f, 60.0f, pixelsPerUnit) < SelectLOD(primitive, 1.0f, 60.0f, pixelsPerUnit) + 1);
 
 	ModelPrimitive none;
 	CHECK(SelectLOD(none, 1.0f, 100.0f, pixelsPerUnit) == 0);
@@ -283,16 +268,11 @@ TEST_CASE("ModelOptimizationGivesTheSameResultWithAndWithoutJobs")
 		CHECK(serial.m_Primitives[i].m_SecondUv == parallel.m_Primitives[i].m_SecondUv);
 	}
 
-	CHECK
-	(
-		serialReport.m_After.m_AverageCacheMissRatio ==
-		parallelReport.m_After.m_AverageCacheMissRatio
-	);
+	CHECK(serialReport.m_After.m_AverageCacheMissRatio == parallelReport.m_After.m_AverageCacheMissRatio);
 
 	CHECK
 	(
-		(serialReport.m_Before.m_AverageCacheMissRatio >
-			 serialReport.m_After.m_AverageCacheMissRatio &&
+		(serialReport.m_Before.m_AverageCacheMissRatio > serialReport.m_After.m_AverageCacheMissRatio &&
 		 serialReport.m_LodLevelCount > 0)
 	);
 }
@@ -301,8 +281,7 @@ namespace
 {
 	std::string Base64(const std::vector<u8>& bytes)
 	{
-		static const char ALPHABET[] =
-			"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+		static const char ALPHABET[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 		std::string text;
 
 		for (size_t i = 0; i < bytes.size(); i += 3)
@@ -344,15 +323,9 @@ TEST_CASE("ImporterOptimizesMeshesUnlessAskedNot")
 	GltfReport plainReport;
 	const u8* bytes = reinterpret_cast<const u8*>(quad.data());
 	REQUIRE(ImportGltfMemory(bytes, quad.size(), "", optimized, optimizedReport));
-	REQUIRE
-	(
-		ImportGltfMemory(bytes, quad.size(), "", plain, plainReport, { .m_IsMeshOptimized = false })
-	);
+	REQUIRE(ImportGltfMemory(bytes, quad.size(), "", plain, plainReport, { .m_IsMeshOptimized = false }));
 
-	CHECK
-	(
-		TriangleSet(optimized.m_Primitives[0].m_Mesh) == TriangleSet(plain.m_Primitives[0].m_Mesh)
-	);
+	CHECK(TriangleSet(optimized.m_Primitives[0].m_Mesh) == TriangleSet(plain.m_Primitives[0].m_Mesh));
 
 	CHECK(optimizedReport.m_MeshOptimization.m_PrimitiveCount == 1);
 	CHECK(plainReport.m_MeshOptimization.m_PrimitiveCount == 0); // not run

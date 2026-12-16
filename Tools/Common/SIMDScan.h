@@ -68,12 +68,7 @@ namespace simdscan
 	namespace scalar
 	{
 		// Offset of the first byte at or after `from` that is in `set`, or `size` when there is none.
-		inline std::size_t FindFirstOf(
-			const char* data,
-			std::size_t size,
-			std::size_t from,
-			const ByteSet& set
-		)
+		inline std::size_t FindFirstOf(const char* data, std::size_t size, std::size_t from, const ByteSet& set)
 		{
 			for (std::size_t i = from; i < size; ++i)
 			{
@@ -105,12 +100,7 @@ namespace simdscan
 		}
 
 		// Offset of the first occurrence of `needle` at or after `from`, or `size` when there is none.
-		inline std::size_t FindSequence(
-			const char* data,
-			std::size_t size,
-			std::size_t from,
-			std::string_view needle
-		)
+		inline std::size_t FindSequence(const char* data, std::size_t size, std::size_t from, std::string_view needle)
 		{
 			const std::size_t found = std::string_view(data, size).find(needle, from);
 
@@ -296,12 +286,7 @@ namespace simdscan
 	// The vector implementation: whole blocks with Lanes, the tail with the scalar reference.
 	namespace wide
 	{
-		inline std::size_t FindFirstOf(
-			const char* data,
-			std::size_t size,
-			std::size_t from,
-			const ByteSet& set
-		)
+		inline std::size_t FindFirstOf(const char* data, std::size_t size, std::size_t from, const ByteSet& set)
 		{
 			const SplatSet splats(set);
 			std::size_t i = from;
@@ -335,8 +320,7 @@ namespace simdscan
 			{
 				for (std::uint64_t mask = splats.Match(data + i); mask != 0;)
 				{
-					const unsigned lane =
-						static_cast<unsigned>(std::countr_zero(mask)) / Lanes::BITS_PER_BYTE;
+					const unsigned lane = static_cast<unsigned>(std::countr_zero(mask)) / Lanes::BITS_PER_BYTE;
 					out.push_back(static_cast<std::uint32_t>(base + i + lane));
 					mask &= ~(Lanes::BYTE_BITS << (lane * Lanes::BITS_PER_BYTE));
 				}
@@ -347,12 +331,7 @@ namespace simdscan
 
 		// Both the first and the last byte of the needle must line up in a block before the bytes in between are compared, which
 		// skips almost every block of ordinary text.
-		inline std::size_t FindSequence(
-			const char* data,
-			std::size_t size,
-			std::size_t from,
-			std::string_view needle
-		)
+		inline std::size_t FindSequence(const char* data, std::size_t size, std::size_t from, std::string_view needle)
 		{
 			if (needle.size() < 2 || needle.size() > size)
 			{
@@ -366,16 +345,12 @@ namespace simdscan
 
 			for (; i + tail + Lanes::WIDTH <= size; i += Lanes::WIDTH)
 			{
-				const Lanes::Register hits = Lanes::And
-				(
-					Lanes::Equal(Lanes::Load(data + i), first),
-					Lanes::Equal(Lanes::Load(data + i + tail), last)
-				);
+				const Lanes::Register hits =
+					Lanes::And(Lanes::Equal(Lanes::Load(data + i), first), Lanes::Equal(Lanes::Load(data + i + tail), last));
 
 				for (std::uint64_t mask = Lanes::Mask(hits); mask != 0;)
 				{
-					const unsigned lane =
-						static_cast<unsigned>(std::countr_zero(mask)) / Lanes::BITS_PER_BYTE;
+					const unsigned lane = static_cast<unsigned>(std::countr_zero(mask)) / Lanes::BITS_PER_BYTE;
 
 					if (std::string_view(data + i + lane, needle.size()) == needle)
 					{
@@ -398,8 +373,7 @@ namespace simdscan
 
 			for (; i + Lanes::WIDTH <= size; i += Lanes::WIDTH)
 			{
-				count += static_cast<std::size_t>(std::popcount(splats.Match(data + i))) /
-					Lanes::BITS_PER_BYTE;
+				count += static_cast<std::size_t>(std::popcount(splats.Match(data + i))) / Lanes::BITS_PER_BYTE;
 			}
 
 			return count + scalar::CountByte(data + i, size - i, value);
@@ -419,11 +393,7 @@ namespace simdscan
 		return active::FindFirstOf(text.data(), text.size(), from, set);
 	}
 
-	inline void CollectPositions(
-		std::string_view text,
-		const ByteSet& set,
-		std::vector<std::uint32_t>& out
-	)
+	inline void CollectPositions(std::string_view text, const ByteSet& set, std::vector<std::uint32_t>& out)
 	{
 		active::CollectPositions(text.data(), text.size(), set, out);
 	}
@@ -434,11 +404,7 @@ namespace simdscan
 	}
 
 	// Offset of the first `needle` at or after `from`, or text.size() when there is none (an empty needle is found at `from`).
-	inline std::size_t FindSequence(
-		std::string_view text,
-		std::size_t from,
-		std::string_view needle
-	)
+	inline std::size_t FindSequence(std::string_view text, std::size_t from, std::string_view needle)
 	{
 		return active::FindSequence(text.data(), text.size(), from, needle);
 	}

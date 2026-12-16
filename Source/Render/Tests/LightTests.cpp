@@ -65,11 +65,7 @@ TEST_CASE("SpotConeIsOneInsideTheInnerAndZeroOutsideTheOuterCone")
 	const f32 middle = SpotConeAttenuation(std::cos(0.45f), inner, outer);
 	CHECK((middle > 0.0f && middle < 1.0f));
 	// Monotonic across the ramp.
-	CHECK
-	(
-		SpotConeAttenuation(std::cos(0.4f), inner, outer) >
-		SpotConeAttenuation(std::cos(0.5f), inner, outer)
-	);
+	CHECK(SpotConeAttenuation(std::cos(0.4f), inner, outer) > SpotConeAttenuation(std::cos(0.5f), inner, outer));
 
 	// An inner angle equal to the outer one is a hard edge, not a division by zero.
 	CHECK(std::isfinite(SpotConeAttenuation(std::cos(0.5f), 0.5f, 0.5f)));
@@ -302,30 +298,20 @@ TEST_CASE("ShadowFitContainsTheBoundingSphere")
 
 	for (const core::Vec3& axis : axes)
 	{
-		const core::Vec3 ndc = core::ProjectPoint
-		(
-			fit.m_ViewProjection,
-			bounds.m_Center + axis * bounds.m_Radius * 0.999f
-		);
+		const core::Vec3 ndc = core::ProjectPoint(fit.m_ViewProjection, bounds.m_Center + axis * bounds.m_Radius * 0.999f);
 
 		CHECK((std::fabs(ndc.x) <= 1.0f && std::fabs(ndc.y) <= 1.0f));
 		CHECK((ndc.z >= 0.0f && ndc.z <= 1.0f));
 	}
 
 	// Depth increases away from the light.
-	const core::Vec3 nearPoint =
-		core::ProjectPoint(fit.m_ViewProjection, bounds.m_Center - direction * bounds.m_Radius);
+	const core::Vec3 nearPoint = core::ProjectPoint(fit.m_ViewProjection, bounds.m_Center - direction * bounds.m_Radius);
 
-	const core::Vec3 farPoint =
-		core::ProjectPoint(fit.m_ViewProjection, bounds.m_Center + direction * bounds.m_Radius);
+	const core::Vec3 farPoint = core::ProjectPoint(fit.m_ViewProjection, bounds.m_Center + direction * bounds.m_Radius);
 
 	CHECK(nearPoint.z < farPoint.z);
 	// Casters between the light and the sphere (one radius in front) are still inside the depth range.
-	const core::Vec3 caster = core::ProjectPoint
-	(
-		fit.m_ViewProjection,
-		bounds.m_Center - direction * bounds.m_Radius * 1.9f
-	);
+	const core::Vec3 caster = core::ProjectPoint(fit.m_ViewProjection, bounds.m_Center - direction * bounds.m_Radius * 1.9f);
 
 	CHECK(caster.z >= 0.0f);
 	CHECK(Near(fit.m_DepthRange, bounds.m_Radius * (3.0f + SHADOW_DEPTH_MARGIN - 1.0f), 1e-3f));
@@ -367,13 +353,14 @@ TEST_CASE("ShadowFitKeepsTheSphereInsideWhereverTheCentreFalls")
 		// The light looks straight down, so the silhouette of the sphere is its circle in the xz plane.
 		for (u32 point = 0; point < RING_POINT_COUNT; ++point)
 		{
-			const f32 angle =
-				FULL_TURN * static_cast<f32>(point) / static_cast<f32>(RING_POINT_COUNT);
+			const f32 angle = FULL_TURN * static_cast<f32>(point) / static_cast<f32>(RING_POINT_COUNT);
 
 			const core::Vec3 onRing = bounds.m_Center +
-				core::Vec3{ .x = std::cos(angle) * radius,
-							.y = 0.0f,
-							.z = std::sin(angle) * radius };
+				core::Vec3{
+					.x = std::cos(angle) * radius,
+					.y = 0.0f,
+					.z = std::sin(angle) * radius,
+				};
 
 			const core::Vec3 ndc = core::ProjectPoint(fit.m_ViewProjection, onRing);
 			CHECK(std::fabs(ndc.x) <= 1.0f + TOLERANCE);
@@ -543,7 +530,7 @@ TEST_CASE("LightAndShadowSettingsAreReflectedAndSerialise")
 TEST_CASE("GraphAndRenderTablesReportTrackedPoolAllocations")
 {
 	core::AllocationTracker tracker{ .m_Parent = core::HeapAllocator(),
-									 .m_Name = "graph and render tables" };
+		.m_Name = "graph and render tables" };
 
 	const core::Allocator allocator = core::TrackingAllocator(tracker);
 	graph::Graph graph = graph::CreateGraph({ .m_Allocator = allocator });

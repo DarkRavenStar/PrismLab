@@ -36,8 +36,7 @@ namespace editor
 			}
 
 			const bool isPan =
-				std::find(input.m_PanEventIds.begin(), input.m_PanEventIds.end(), event.EventId) !=
-				input.m_PanEventIds.end();
+				std::find(input.m_PanEventIds.begin(), input.m_PanEventIds.end(), event.EventId) != input.m_PanEventIds.end();
 
 			if (isPan)
 			{
@@ -97,15 +96,14 @@ namespace editor
 
 		return event.m_Message == WheelMessage::HORIZONTAL || isPartNotch
 			? WheelGesture::TOUCHPAD_PAN
-			: WheelGesture::MOUSE_WHEEL;
+																		  : WheelGesture::MOUSE_WHEEL;
 	}
 
 	void AddWheelEvent(WheelGestureHold& hold, const WheelEvent& event)
 	{
 		const WheelGesture gesture = ClassifyWheel(event);
-		const bool isContinuedPan = gesture == WheelGesture::MOUSE_WHEEL &&
-			event.m_Device == WheelDevice::UNKNOWN && !event.m_IsControlKeyDown &&
-			hold.m_Gesture == WheelGesture::TOUCHPAD_PAN && IsHeld(hold, event.m_Milliseconds);
+		const bool isContinuedPan = gesture == WheelGesture::MOUSE_WHEEL && event.m_Device == WheelDevice::UNKNOWN &&
+			!event.m_IsControlKeyDown && hold.m_Gesture == WheelGesture::TOUCHPAD_PAN && IsHeld(hold, event.m_Milliseconds);
 
 		if (!isContinuedPan)
 		{

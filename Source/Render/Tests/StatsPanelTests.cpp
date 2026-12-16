@@ -35,8 +35,7 @@ TEST_CASE("StatsPanelDrawsAFrame")
 	PushStats(history, stats);
 	Capabilities capabilities;
 
-	for (int frame = 0; frame < 3;
-		 ++frame) // a new window draws nothing on its first frame (it sizes itself first)
+	for (int frame = 0; frame < 3; ++frame) // a new window draws nothing on its first frame (it sizes itself first)
 	{
 		ImGui::NewFrame();
 		DrawStatsWindow("Renderer stats", nullptr, stats, &capabilities, &history);

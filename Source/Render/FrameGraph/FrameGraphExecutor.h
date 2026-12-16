@@ -81,11 +81,7 @@ namespace render
 	BufferHandle UnpackBufferHandle(u64 userData);
 
 	// Inside a pass callback: the GPU object behind a graph handle (a pool slot's texture, an imported texture or buffer).
-	TextureHandle ResolveGraphTexture
-	(
-		const FrameGraphPassContext& context,
-		FrameGraphTexture texture
-	);
+	TextureHandle ResolveGraphTexture(const FrameGraphPassContext& context, FrameGraphTexture texture);
 
 	BufferHandle ResolveGraphBuffer(const FrameGraphPassContext& context, FrameGraphBuffer buffer);
 
@@ -101,12 +97,7 @@ namespace render
 	// Queues every readback texture of `result` (QueueTextureReadback) in plan order: after EndFrame, `pixels[i]` holds the tightly
 	// packed mip 0 of result.m_ReadbackTextures[i]. `pixels` is resized first and must not change size until EndFrame (the device
 	// keeps pointers to its rows). Call between ExecuteFrameGraph and EndFrame.
-	void QueueFrameGraphReadbacks
-	(
-		Device& device,
-		const FrameGraphExecuteResult& result,
-		std::vector<std::vector<u8>>& pixels
-	);
+	void QueueFrameGraphReadbacks(Device& device, const FrameGraphExecuteResult& result, std::vector<std::vector<u8>>& pixels);
 
 	// TrimPool, then destroys the GPU textures of the released slots.
 	void TrimGPUPool(FrameGraphPool& pool, FrameGraphGPUPool& gpuPool, Device& device);

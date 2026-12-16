@@ -6,8 +6,7 @@
 #include "Core/BasicTypes.h"
 
 #if defined(__GNUC__) || defined(__clang__)
-#define CORE_PRINTF_CHECK(formatIndex, firstArgumentIndex) \
-	__attribute__((format(printf, formatIndex, firstArgumentIndex)))
+#define CORE_PRINTF_CHECK(formatIndex, firstArgumentIndex) __attribute__((format(printf, formatIndex, firstArgumentIndex)))
 #else
 #define CORE_PRINTF_CHECK(formatIndex, firstArgumentIndex)
 #endif
@@ -55,11 +54,9 @@ namespace core
 	const char* LogLevelName(LogLevel level);
 
 	// Formats one line and gives it to the context's sink when `level` passes its minimum.
-	void LogTo(const LogContext& context, LogLevel level, const char* format, ...)
-		CORE_PRINTF_CHECK(3, 4);
+	void LogTo(const LogContext& context, LogLevel level, const char* format, ...) CORE_PRINTF_CHECK(3, 4);
 
-	void Log(LogLevel level, const char* file, int line, const char* format, ...)
-		CORE_PRINTF_CHECK(4, 5);
+	void Log(LogLevel level, const char* file, int line, const char* format, ...) CORE_PRINTF_CHECK(4, 5);
 } // namespace core
 
 #define CORE_LOG(level, ...) ::core::Log((level), __FILE__, __LINE__, __VA_ARGS__)

@@ -13,8 +13,7 @@
 // Built with ENGINE_JOBS_MUTEX_QUEUES=ON the spin queue uses std::mutex (README "Measurements").
 // It also checks the results, so a scheduling bug prints WRONG RESULT instead of a fast but meaningless number.
 #if !JOBS_ENABLE_VARIANTS
-#error \
-	"This benchmark compares the benchmark-only job methods: build with ENGINE_JOBS_ENABLE_VARIANTS=ON"
+#error "This benchmark compares the benchmark-only job methods: build with ENGINE_JOBS_ENABLE_VARIANTS=ON"
 #endif
 
 #include <algorithm>
@@ -33,8 +32,7 @@ namespace
 // Per-thread counters for tiny-own, one cache line each so the job body touches no shared line.
 #if defined(_MSC_VER)
 #pragma warning(push)
-#pragma warning(disable : 4324 \
-) // "structure was padded due to alignment specifier": the padding is intentional
+#pragma warning(disable : 4324) // "structure was padded due to alignment specifier": the padding is intentional
 #endif
 	struct alignas(jobs::CACHE_LINE_BYTES) PaddedJobCounter
 	{
@@ -332,11 +330,7 @@ int main(int argc, char** argv)
 					&counter,
 					[&fanSink, round, j]()
 					{
-						fanSink.fetch_add
-						(
-							BusyWork(round * FAN_JOB_COUNT + j) & 1,
-							std::memory_order_relaxed
-						);
+						fanSink.fetch_add(BusyWork(round * FAN_JOB_COUNT + j) & 1, std::memory_order_relaxed);
 					}
 				);
 			}
@@ -355,8 +349,7 @@ int main(int argc, char** argv)
 			bestFibonacci = std::min(bestFibonacci, SecondsSince(start));
 		}
 
-		if (fibonacciResult != FIBONACCI_RESULT || sum.load() != 2ull * JOB_COUNT ||
-			ownTotal != 2ull * JOB_COUNT)
+		if (fibonacciResult != FIBONACCI_RESULT || sum.load() != 2ull * JOB_COUNT || ownTotal != 2ull * JOB_COUNT)
 		{
 			std::printf("WRONG RESULT\n");
 
@@ -370,35 +363,15 @@ int main(int argc, char** argv)
 	const double batched = bestBatch * 1e9 / JOB_COUNT;
 	const double perChunk = bestParallelFor * 1e9 / chunkCount;
 	const double fan = bestFan * 1e6 / FAN_ROUND_COUNT;
-	const double fibonacciNanosecondsPerJob =
-		shouldRunFibonacci ? bestFibonacci * 1e9 / FIBONACCI_JOB_COUNT : -1.0;
+	const double fibonacciNanosecondsPerJob = shouldRunFibonacci ? bestFibonacci * 1e9 / FIBONACCI_JOB_COUNT : -1.0;
 	const double fibonacciMilliseconds = shouldRunFibonacci ? bestFibonacci * 1e3 : -1.0;
 	std::printf("tiny        %u jobs : %8.2f ms  %7.1f ns/job\n", JOB_COUNT, bestTiny * 1e3, tiny);
 	std::printf("tiny-own    %u jobs : %8.2f ms  %7.1f ns/job\n", JOB_COUNT, bestOwn * 1e3, own);
-	std::printf
-	(
-		"tiny-batch  %u jobs : %8.2f ms  %7.1f ns/job\n",
-		JOB_COUNT,
-		bestBatch * 1e3,
-		batched
-	);
+	std::printf("tiny-batch  %u jobs : %8.2f ms  %7.1f ns/job\n", JOB_COUNT, bestBatch * 1e3, batched);
 
-	std::printf
-	(
-		"ParallelFor %.0f chunks : %8.2f ms  %7.1f ns/chunk\n",
-		chunkCount,
-		bestParallelFor * 1e3,
-		perChunk
-	);
+	std::printf("ParallelFor %.0f chunks : %8.2f ms  %7.1f ns/chunk\n", chunkCount, bestParallelFor * 1e3, perChunk);
 
-	std::printf
-	(
-		"fan-out/in  %u x %u jobs : %8.2f ms  %7.2f us/round\n",
-		FAN_ROUND_COUNT,
-		FAN_JOB_COUNT,
-		bestFan * 1e3,
-		fan
-	);
+	std::printf("fan-out/in  %u x %u jobs : %8.2f ms  %7.2f us/round\n", FAN_ROUND_COUNT, FAN_JOB_COUNT, bestFan * 1e3, fan);
 
 	if (shouldRunFibonacci)
 	{
@@ -412,11 +385,7 @@ int main(int argc, char** argv)
 	}
 	else
 	{
-		std::printf
-		(
-			"fork-join fib(%u) : skipped (SharedCircularQueue cannot run recursive fork-join)\n",
-			FIBONACCI_INDEX
-		);
+		std::printf("fork-join fib(%u) : skipped (SharedCircularQueue cannot run recursive fork-join)\n", FIBONACCI_INDEX);
 	}
 
 	const jobs::JobStats stats = jobs::GetJobStats(system);

@@ -24,9 +24,8 @@ namespace
 	{
 		const u32 slot = AllocateSlot(table);
 
-		return
-		{ .m_Slot = slot,
-				 .m_Generation = slot == SLOT_INDEX_NONE ? 0 : GetSlotGeneration(table, slot) };
+		return { .m_Slot = slot,
+			.m_Generation = slot == SLOT_INDEX_NONE ? 0 : GetSlotGeneration(table, slot) };
 	}
 	std::vector<u32> LiveByForEach(const SlotTable& table)
 	{
@@ -47,8 +46,7 @@ namespace
 	{
 		std::vector<u32> slots;
 
-		for (u32 slot = NextLiveSlot(table, 0); slot != SLOT_INDEX_NONE;
-			 slot = NextLiveSlot(table, slot + 1))
+		for (u32 slot = NextLiveSlot(table, 0); slot != SLOT_INDEX_NONE; slot = NextLiveSlot(table, slot + 1))
 		{
 			slots.push_back(slot);
 		}
@@ -83,8 +81,7 @@ namespace
 
 		for (u32 word = 0; word < wordCount; ++word)
 		{
-			const bool isMarked =
-				(table.m_LiveSummary[word / SLOT_BITS_PER_WORD] >> (word % SLOT_BITS_PER_WORD)) & 1;
+			const bool isMarked = (table.m_LiveSummary[word / SLOT_BITS_PER_WORD] >> (word % SLOT_BITS_PER_WORD)) & 1;
 
 			CHECK(isMarked == (table.m_LiveWords[word] != 0));
 		}
@@ -218,19 +215,11 @@ TEST_CASE("SlotTableTakesEveryByteFromItsAllocator")
 {
 	AllocationTracker tracker{ .m_Parent = HeapAllocator(), .m_Name = "slot table test" };
 	SlotTable table = CreateSlotTable(8, TrackingAllocator(tracker));
-	CHECK
-	(
-		GetAllocationStats(tracker).m_LiveBytes ==
-		8 * sizeof(SlotRow) + GetSlotBitsetAllocationWords(8) * sizeof(u64)
-	);
+	CHECK(GetAllocationStats(tracker).m_LiveBytes == 8 * sizeof(SlotRow) + GetSlotBitsetAllocationWords(8) * sizeof(u64));
 
 	REQUIRE(GrowSlotTable(table, 20));
 	// the old rows and bitset were returned
-	CHECK
-	(
-		GetAllocationStats(tracker).m_LiveBytes ==
-		20 * sizeof(SlotRow) + GetSlotBitsetAllocationWords(20) * sizeof(u64)
-	);
+	CHECK(GetAllocationStats(tracker).m_LiveBytes == 20 * sizeof(SlotRow) + GetSlotBitsetAllocationWords(20) * sizeof(u64));
 
 	DestroySlotTable(table);
 	CHECK(GetAllocationStats(tracker).m_LiveBytes == 0);
@@ -311,8 +300,7 @@ TEST_CASE("SlotTableAgreesWithAModelOverARandomRun")
 
 		for (const Issued& entry : issued)
 		{
-			const bool isLive =
-				IsSlotLive(table, entry.m_Handle.m_Slot, entry.m_Handle.m_Generation);
+			const bool isLive = IsSlotLive(table, entry.m_Handle.m_Slot, entry.m_Handle.m_Generation);
 
 			CHECK(isLive == (entry.m_State == State::IN_USE));
 			inUseCount += entry.m_State == State::IN_USE ? 1 : 0;

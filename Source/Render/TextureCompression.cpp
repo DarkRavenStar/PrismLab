@@ -51,16 +51,13 @@ namespace
 				const u32 sourceY = rows.m_First + dy;
 				const f32 weight = static_cast<f32>(rows.m_Weights[dy] * columns.m_Weights[dx]);
 
-				const u8* texel =
-					&source.m_Rgba[(static_cast<size_t>(sourceY) * source.m_Width + sourceX) * 4];
+				const u8* texel = &source.m_Rgba[(static_cast<size_t>(sourceY) * source.m_Width + sourceX) * 4];
 
 				for (u32 c = 0; c < CHANNEL_COUNT; ++c)
 				{
 					const bool decodeChannel = linearLight && c < 3;
-					sum[c] += weight *
-						(decodeChannel ? decode[texel[c]]
-							: static_cast<f32>(texel[c]) / CHANNEL_MAX
-						);
+					sum[c] += weight * (decodeChannel ? decode[texel[c]]
+						: static_cast<f32>(texel[c]) / CHANNEL_MAX);
 				}
 			}
 		}
@@ -78,8 +75,7 @@ namespace
 			vector[c] = average[c] * 2.0f - 1.0f;
 		}
 
-		const f32 length =
-			std::sqrt(vector[0] * vector[0] + vector[1] * vector[1] + vector[2] * vector[2]);
+		const f32 length = std::sqrt(vector[0] * vector[0] + vector[1] * vector[1] + vector[2] * vector[2]);
 
 		if (!(length > 1e-6f)) // also skips a NaN
 		{
@@ -94,11 +90,7 @@ namespace
 
 	// One level down: a box filter over each texel's footprint (MipFootprint.h), in linear light for sRGB colour,
 	// renormalised for normals.
-	render::MipImage Downsample(
-		const render::MipImage& source,
-		render::TextureRole role,
-		bool isSrgb
-	)
+	render::MipImage Downsample(const render::MipImage& source, render::TextureRole role, bool isSrgb)
 	{
 		render::MipImage next;
 		next.m_Width = std::max(1u, source.m_Width / 2);
@@ -117,8 +109,7 @@ namespace
 				f32 sum[CHANNEL_COUNT] = {};
 				AccumulateFootprint(source, rows, columns, linearLight, decode, sum);
 
-				const f32 totalWeight =
-					static_cast<f32>(rows.m_TotalWeight * columns.m_TotalWeight);
+				const f32 totalWeight = static_cast<f32>(rows.m_TotalWeight * columns.m_TotalWeight);
 
 				u8* destination = &next.m_Rgba[(static_cast<size_t>(y) * next.m_Width + x) * 4];
 				f32 average[CHANNEL_COUNT];
@@ -127,7 +118,7 @@ namespace
 				{
 					average[c] = sum[c] / totalWeight;
 					destination[c] = (linearLight && c < 3) ? core::LinearToSRGB8(average[c])
-															: ToByte(average[c]);
+						: ToByte(average[c]);
 				}
 
 				if (role == render::TextureRole::NORMAL)
@@ -171,12 +162,9 @@ namespace
 		u8* destination
 	)
 	{
-		const u32 blockRows =
-			(mip.m_Height + render::BLOCK_DIMENSION - 1) / render::BLOCK_DIMENSION;
-		const u32 blocksPerRow =
-			(mip.m_Width + render::BLOCK_DIMENSION - 1) / render::BLOCK_DIMENSION;
-		const size_t rowBytes = static_cast<size_t>(blocksPerRow) *
-			render::GetTextureFormatInfo(format).m_BytesPerBlock;
+		const u32 blockRows = (mip.m_Height + render::BLOCK_DIMENSION - 1) / render::BLOCK_DIMENSION;
+		const u32 blocksPerRow = (mip.m_Width + render::BLOCK_DIMENSION - 1) / render::BLOCK_DIMENSION;
+		const size_t rowBytes = static_cast<size_t>(blocksPerRow) * render::GetTextureFormatInfo(format).m_BytesPerBlock;
 		std::atomic<bool> allSucceeded{ true };
 		const auto encodeRows = [&](u32 begin, u32 end, u32 chunk)
 		{
@@ -203,14 +191,7 @@ namespace
 			}
 		};
 
-		jobs::ParallelFor
-		(
-			options.m_Jobs,
-			"CompressTextureLevel",
-			blockRows,
-			render::BLOCK_ROWS_PER_JOB,
-			encodeRows
-		);
+		jobs::ParallelFor(options.m_Jobs, "CompressTextureLevel", blockRows, render::BLOCK_ROWS_PER_JOB, encodeRows);
 
 		const bool didAllSucceed = allSucceeded.load();
 
@@ -241,17 +222,11 @@ namespace render
 
 	bool CanBlockCompress(u32 width, u32 height)
 	{
-		return width >= BLOCK_DIMENSION && height >= BLOCK_DIMENSION &&
-			width % BLOCK_DIMENSION == 0 && height % BLOCK_DIMENSION == 0;
+		return width >= BLOCK_DIMENSION && height >= BLOCK_DIMENSION && width % BLOCK_DIMENSION == 0 &&
+			height % BLOCK_DIMENSION == 0;
 	}
 
-	TextureFormat ChooseTextureFormat(
-		const TextureCodecSupport& support,
-		TextureRole role,
-		bool isSrgb,
-		u32 width,
-		u32 height
-	)
+	TextureFormat ChooseTextureFormat(const TextureCodecSupport& support, TextureRole role, bool isSrgb, u32 width, u32 height)
 	{
 		const bool isColor = isSrgb && role == TextureRole::COLOR;
 		// The sRGB variant of a colour image; BC5 and BC4 have none (never chosen for COLOR).
@@ -321,8 +296,8 @@ namespace render
 				// metallic-roughness, specular, clearcoat and roughness stay four-channel data
 				u32 use = USE_DATA;
 
-				if (slot == PBR_SLOT_BASE_COLOR || slot == PBR_SLOT_EMISSIVE ||
-					slot == PBR_SLOT_SPECULAR_COLOR || slot == PBR_SLOT_SHEEN)
+				if (slot == PBR_SLOT_BASE_COLOR || slot == PBR_SLOT_EMISSIVE || slot == PBR_SLOT_SPECULAR_COLOR ||
+					slot == PBR_SLOT_SHEEN)
 				{
 					use = USE_COLOR;
 				}
@@ -360,13 +335,7 @@ namespace render
 		return roles;
 	}
 
-	std::vector<MipImage> BuildMipChain(
-		const u8* rgba,
-		u32 width,
-		u32 height,
-		TextureRole role,
-		bool isSrgb
-	)
+	std::vector<MipImage> BuildMipChain(const u8* rgba, u32 width, u32 height, TextureRole role, bool isSrgb)
 	{
 		std::vector<MipImage> chain;
 
@@ -413,8 +382,7 @@ namespace render
 			return false;
 		}
 
-		const bool isUncompressed =
-			format == TextureFormat::RGBA8 || format == TextureFormat::RGBA8_SRGB;
+		const bool isUncompressed = format == TextureFormat::RGBA8 || format == TextureFormat::RGBA8_SRGB;
 
 		if (!isUncompressed && (!IsBlockCompressed(format) || !CanBlockCompress(width, height)))
 		{
@@ -426,17 +394,9 @@ namespace render
 		result.m_Width = width;
 		result.m_Height = height;
 		// Encoder state for this call only: one slot per job-system thread, plus one for a calling thread outside the system.
-		const u32 encoderSlotCount =
-			options.m_Jobs != nullptr ? jobs::ScratchSlotCount(*options.m_Jobs) + 1 : 1;
+		const u32 encoderSlotCount = options.m_Jobs != nullptr ? jobs::ScratchSlotCount(*options.m_Jobs) + 1 : 1;
 		TextureEncoderContexts encoderContexts;
-		PrepareTextureEncoderContexts
-		(
-			encoderContexts,
-			format,
-			role,
-			options.m_Quality,
-			encoderSlotCount
-		);
+		PrepareTextureEncoderContexts(encoderContexts, format, role, options.m_Quality, encoderSlotCount);
 
 		u64 totalBytes = 0;
 		u32 mipWidth = width;
@@ -477,15 +437,7 @@ namespace render
 			{
 				std::memcpy(destination, mip.m_Rgba.data(), mip.m_Rgba.size());
 			}
-			else if (!EncodeLevelBlocks
-					 (
-						 encoderContexts,
-						 encoderSlotCount,
-						 options,
-						 format,
-						 mip,
-						 destination
-					 ))
+			else if (!EncodeLevelBlocks(encoderContexts, encoderSlotCount, options, format, mip, destination))
 			{
 				result = {};
 
@@ -524,8 +476,7 @@ namespace render
 		}
 
 		const size_t rgbaBytes = static_cast<size_t>(pixelCount * CHANNEL_COUNT);
-		const u64 expectedEncodedBytes =
-			TextureLevelBytes(texture.m_Format, info.m_Width, info.m_Height);
+		const u64 expectedEncodedBytes = TextureLevelBytes(texture.m_Format, info.m_Width, info.m_Height);
 
 		if (expectedEncodedBytes == 0 || info.m_Size != expectedEncodedBytes)
 		{
@@ -547,16 +498,7 @@ namespace render
 			return true;
 		}
 
-		return DecodeLevel
-		(
-			texture.m_Format,
-			texture.m_Role,
-			source,
-			info.m_Size,
-			info.m_Width,
-			info.m_Height,
-			rgba.data()
-		);
+		return DecodeLevel(texture.m_Format, texture.m_Role, source, info.m_Size, info.m_Width, info.m_Height, rgba.data());
 	}
 
 	f64 PeakSignalToNoise(const u8* expected, const u8* actual, u64 pixelCount, u32 channelMask)
@@ -570,8 +512,7 @@ namespace render
 			{
 				if ((channelMask & (1u << c)) != 0)
 				{
-					const f64 difference = static_cast<f64>(expected[pixel * 4 + c]) -
-						static_cast<f64>(actual[pixel * 4 + c]);
+					const f64 difference = static_cast<f64>(expected[pixel * 4 + c]) - static_cast<f64>(actual[pixel * 4 + c]);
 
 					squaredError += difference * difference;
 					++samples;

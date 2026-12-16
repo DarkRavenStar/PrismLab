@@ -14,31 +14,28 @@
 
 namespace
 {
-	using editor::LogLevel;
-	using editor::MaterialDocument;
-	using editor::Workspace;
 
 	// documents keep the pointer
 	const char* const IMPORTED_DOCUMENT_NAME = "Material: imported MaterialX";
 
-	MaterialDocument* AsMaterialDocument(Workspace& workspace)
+	editor::MaterialDocument* AsMaterialDocument(editor::Workspace& workspace)
 	{
-		return dynamic_cast<MaterialDocument*>(workspace.m_Document.get());
+		return dynamic_cast<editor::MaterialDocument*>(workspace.m_Document.get());
 	}
 
-	void LogReport(Workspace& workspace, const char* label, const material::Report& report)
+	void LogReport(editor::Workspace& workspace, const char* label, const material::Report& report)
 	{
 		for (const material::Message& message : report.m_Messages)
 		{
-			LogLevel level = LogLevel::INFO;
+			editor::LogLevel level = editor::LogLevel::INFO;
 
 			if (message.m_Severity == material::Severity::ERROR)
 			{
-				level = LogLevel::ERR;
+				level = editor::LogLevel::ERR;
 			}
 			else if (message.m_Severity == material::Severity::WARNING)
 			{
-				level = LogLevel::WARN;
+				level = editor::LogLevel::WARN;
 			}
 
 			LogToWorkspace(workspace, level, "MaterialX %s: %s", label, message.m_Text.c_str());
@@ -47,37 +44,30 @@ namespace
 
 	bool WriteFile(const char* path, const std::string& text)
 	{
-		return platform::WriteFileAtomically(path, std::string_view(text)) ==
-			platform::PlatformStatus::OK;
+		return platform::WriteFileAtomically(path, std::string_view(text)) == platform::PlatformStatus::OK;
 	}
 }  // namespace
 
 namespace editor
 {
-	bool CanExportMaterialX(const Workspace& workspace)
+	bool CanExportMaterialX(const editor::Workspace& workspace)
 	{
 		return workspace.m_Document &&
-			dynamic_cast<const MaterialDocument*>(workspace.m_Document.get()) != nullptr;
+			dynamic_cast<const editor::MaterialDocument*>(workspace.m_Document.get()) != nullptr;
 	}
 
-	bool ImportMaterialXText(Workspace& workspace, std::string_view text, const char* label)
+	bool ImportMaterialXText(editor::Workspace& workspace, std::string_view text, const char* label)
 	{
 		if (!IsMaterialSceneAvailable())
 		{
-			LogToWorkspace
-			(
-				workspace,
-				LogLevel::ERR,
-				"MaterialX import: this build has no material node catalogue"
-			);
+			LogToWorkspace(workspace, editor::LogLevel::ERR, "MaterialX import: this build has no material node catalogue");
 
 			return false;
 		}
 
 		material::MaterialDescription description;
 		material::Report report;
-		const bool isImported =
-			material::ImportMaterialX(text, MaterialCatalogue(), {}, description, report);
+		const bool isImported = material::ImportMaterialX(text, MaterialCatalogue(), {}, description, report);
 
 		LogReport(workspace, label, report);
 
@@ -86,34 +76,23 @@ namespace editor
 			return false;
 		}
 
-		return OpenImportedMaterial
-		(
-			workspace,
-			description,
-			label,
-			report.Count(material::Severity::WARNING)
-		);
+		return OpenImportedMaterial(workspace, description, label, report.Count(material::Severity::WARNING));
 	}
 
 	bool OpenImportedMaterial(
-		Workspace& workspace,
+		editor::Workspace& workspace,
 		const material::MaterialDescription& description,
 		const char* label,
 		u32 warningCount
 	)
 	{
 		u32 skippedLinkCount = 0;
-		std::unique_ptr<MaterialDocument> document =
+		std::unique_ptr<editor::MaterialDocument> document =
 			MakeMaterialDocument(description, IMPORTED_DOCUMENT_NAME, &skippedLinkCount);
 
 		if (!document)
 		{
-			LogToWorkspace
-			(
-				workspace,
-				LogLevel::ERR,
-				"MaterialX import: the document could not be created"
-			);
+			LogToWorkspace(workspace, editor::LogLevel::ERR, "MaterialX import: the document could not be created");
 
 			return false;
 		}
@@ -125,7 +104,7 @@ namespace editor
 			LogToWorkspace
 			(
 				workspace,
-				LogLevel::WARN,
+				editor::LogLevel::WARN,
 				"MaterialX %s: %u link(s) were left out because the graph refuses them",
 				label,
 				skippedLinkCount
@@ -137,7 +116,7 @@ namespace editor
 		LogToWorkspace
 		(
 			workspace,
-			warningCount > 0 ? LogLevel::WARN : LogLevel::OK,
+			warningCount > 0 ? editor::LogLevel::WARN : editor::LogLevel::OK,
 			"MaterialX %s imported: %u nodes, %u links, %u warnings",
 			label,
 			static_cast<unsigned>(description.m_Nodes.size()),
@@ -148,16 +127,16 @@ namespace editor
 		return true;
 	}
 
-	bool ExportMaterialXText(Workspace& workspace, std::string& text)
+	bool ExportMaterialXText(editor::Workspace& workspace, std::string& text)
 	{
-		MaterialDocument* document = AsMaterialDocument(workspace);
+		editor::MaterialDocument* document = AsMaterialDocument(workspace);
 
 		if (!document)
 		{
 			LogToWorkspace
 			(
 				workspace,
-				LogLevel::ERR,
+				editor::LogLevel::ERR,
 				"MaterialX export: the open document is not a material graph (File > New: Material scene)"
 			);
 
@@ -165,21 +144,20 @@ namespace editor
 		}
 
 		material::Report report;
-		const bool isExported =
-			material::ExportMaterialX(document->Describe(), MaterialCatalogue(), text, report);
+		const bool isExported = material::ExportMaterialX(document->Describe(), MaterialCatalogue(), text, report);
 
 		LogReport(workspace, "export", report);
 
 		return isExported;
 	}
 
-	bool ImportMaterialXFile(Workspace& workspace, const char* path)
+	bool ImportMaterialXFile(editor::Workspace& workspace, const char* path)
 	{
 		std::string text;
 
 		if (!ReadBundledText(path, text))
 		{
-			LogToWorkspace(workspace, LogLevel::ERR, "MaterialX import: cannot read %s", path);
+			LogToWorkspace(workspace, editor::LogLevel::ERR, "MaterialX import: cannot read %s", path);
 
 			return false;
 		}
@@ -187,7 +165,7 @@ namespace editor
 		return ImportMaterialXText(workspace, text, path);
 	}
 
-	bool ExportMaterialXFile(Workspace& workspace, const char* path)
+	bool ExportMaterialXFile(editor::Workspace& workspace, const char* path)
 	{
 		std::string text;
 
@@ -198,12 +176,12 @@ namespace editor
 
 		if (!WriteFile(path, text))
 		{
-			LogToWorkspace(workspace, LogLevel::ERR, "MaterialX export: cannot write %s", path);
+			LogToWorkspace(workspace, editor::LogLevel::ERR, "MaterialX export: cannot write %s", path);
 
 			return false;
 		}
 
-		LogToWorkspace(workspace, LogLevel::OK, "MaterialX written: %s", path);
+		LogToWorkspace(workspace, editor::LogLevel::OK, "MaterialX written: %s", path);
 
 		return true;
 	}

@@ -127,12 +127,7 @@ namespace prismlint
 
 	// Every schema problem of a parsed document, as Tools/lint.py validate_rules words them ("" when it is valid). `root`
 	// (when not empty) also checks that every dirs / scan_dirs folder exists; `requiresEveryTable` asks for all tables.
-	std::string ValidateRules
-	(
-		const TomlValue& document,
-		const std::filesystem::path& root,
-		bool requiresEveryTable
-	);
+	std::string ValidateRules(const TomlValue& document, const std::filesystem::path& root, bool requiresEveryTable);
 
 	// The typed tables of a document that ValidateRules accepted.
 	LintConfig BuildConfig(const TomlValue& document);

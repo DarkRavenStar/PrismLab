@@ -44,10 +44,5 @@ namespace render::gputest
 		f64 m_BadFraction = 0.0;
 		u32 m_MaxDifference = 0; // worst single channel difference
 	};
-	PictureDifference ComparePictures
-	(
-		const std::vector<u8>& a,
-		const std::vector<u8>& b,
-		u32 badThreshold
-	);
+	PictureDifference ComparePictures(const std::vector<u8>& a, const std::vector<u8>& b, u32 badThreshold);
 } // namespace render::gputest

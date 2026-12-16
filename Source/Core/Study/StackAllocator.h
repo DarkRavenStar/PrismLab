@@ -61,18 +61,12 @@ namespace core
 	void DestroyStackAllocator(StackAllocator& stack);
 
 	// Not zeroed. nullptr when the two ends would overlap.
-	[[nodiscard]] void* AllocateFromStack
-	(
-		StackAllocator& stack,
-		StackEnd end,
-		u64 size,
-		u64 alignment = MALLOC_ALIGNMENT
-	);
+	[[nodiscard]] void* AllocateFromStack(StackAllocator& stack, StackEnd end, u64 size, u64 alignment = MALLOC_ALIGNMENT);
 
 	inline StackMark GetStackMark(const StackAllocator& stack, StackEnd end)
 	{
 		return StackMark{ .m_End = end,
-						  .m_Size = end == StackEnd::FRONT ? stack.m_FrontSize : stack.m_BackSize };
+			.m_Size = end == StackEnd::FRONT ? stack.m_FrontSize : stack.m_BackSize };
 	}
 
 	void RewindStack(StackAllocator& stack, StackMark mark);

@@ -49,13 +49,7 @@ namespace render
 
 	// Loads Particles.{CSReset,CSSimulate,CSDrawArguments,VSParticle,PSParticle}.{spv,dxil} from `shaderDirectory`; false when missing.
 	// With the wave-ops tier (native Vulkan) CSSimulateWave.spv takes CSSimulate's place.
-	bool CreateParticles
-	(
-		ParticleSystem& system,
-		Device& device,
-		const ParticleDesc& desc,
-		const char* shaderDirectory
-	);
+	bool CreateParticles(ParticleSystem& system, Device& device, const ParticleDesc& desc, const char* shaderDirectory);
 
 	void DestroyParticles(ParticleSystem& system);
 
@@ -83,11 +77,5 @@ namespace render
 	u32 ParticleLiveCount(const ParticleSystem& system);
 
 	// Camera axes for a camera at `position` looking at `target` with +Y up: for the billboards.
-	void ComputeCameraAxes
-	(
-		core::Vec3 position,
-		core::Vec3 target,
-		core::Vec3& right,
-		core::Vec3& up
-	);
+	void ComputeCameraAxes(core::Vec3 position, core::Vec3 target, core::Vec3& right, core::Vec3& up);
 } // namespace render

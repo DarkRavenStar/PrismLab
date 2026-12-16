@@ -99,12 +99,7 @@ namespace editor
 	};
 
 	// Lists `folder` into `names`: files whose extension is one of `extensions` (lower case, with the dot), sorted by name.
-	void ScanAssetFolder
-	(
-		const char* folder,
-		const std::vector<std::string>& extensions,
-		std::vector<std::string>& names
-	);
+	void ScanAssetFolder(const char* folder, const std::vector<std::string>& extensions, std::vector<std::string>& names);
 
 	// Joins a folder and a file name with one forward slash into `out`; returns false when it does not fit.
 	bool JoinAssetPath(const char* folder, const char* name, char* path, u32 capacity);

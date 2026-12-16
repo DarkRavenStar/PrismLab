@@ -81,13 +81,7 @@ namespace render
 	};
 
 	// Reads `path` (a .gltf or .glb); external files are looked up next to it.
-	bool ImportGltfFile
-	(
-		const char* path,
-		ModelAsset& model,
-		GltfReport& report,
-		const GltfImportOptions& options = {}
-	);
+	bool ImportGltfFile(const char* path, ModelAsset& model, GltfReport& report, const GltfImportOptions& options = {});
 
 	// Reads a .glb or .gltf held in memory; `baseDirectory` resolves external files (may be empty when everything is embedded).
 	bool ImportGltfMemory

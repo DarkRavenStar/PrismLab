@@ -50,7 +50,7 @@ namespace render
 		u32 levels = 1;
 
 		while (levels < limit &&
-			   (HizLevelExtent(width, levels - 1) > 1 || HizLevelExtent(height, levels - 1) > 1))
+			(HizLevelExtent(width, levels - 1) > 1 || HizLevelExtent(height, levels - 1) > 1))
 		{
 			++levels;
 		}
@@ -58,12 +58,7 @@ namespace render
 		return levels;
 	}
 
-	SphereScreenBounds ProjectSphere(
-		const core::Mat4& viewProjection,
-		const core::Sphere& sphere,
-		u32 width,
-		u32 height
-	)
+	SphereScreenBounds ProjectSphere(const core::Mat4& viewProjection, const core::Sphere& sphere, u32 width, u32 height)
 	{
 		SphereScreenBounds bounds;
 		const f32* m = viewProjection.m_Values;
@@ -133,13 +128,7 @@ namespace render
 		return level;
 	}
 
-	void BuildHizPyramid(
-		const f32* depth,
-		u32 width,
-		u32 height,
-		HizPyramid& pyramid,
-		jobs::JobSystem* jobs
-	)
+	void BuildHizPyramid(const f32* depth, u32 width, u32 height, HizPyramid& pyramid, jobs::JobSystem* jobs)
 	{
 		pyramid = HizPyramid{};
 		pyramid.m_LevelCount = HizLevelCount(width, height);
@@ -164,8 +153,7 @@ namespace render
 				{
 					for (u32 x = 0; x < levelWidth; ++x)
 					{
-						const f32 farthest =
-							FarthestOfBlock(source, sourceWidth, sourceHeight, x, y);
+						const f32 farthest = FarthestOfBlock(source, sourceWidth, sourceHeight, x, y);
 
 						destination[static_cast<size_t>(y) * levelWidth + x] = farthest;
 					}
@@ -187,11 +175,7 @@ namespace render
 			{
 				const u32 cx = std::min(static_cast<u32>(x), pyramid.m_Width[level] - 1);
 				const u32 cy = std::min(static_cast<u32>(y), pyramid.m_Height[level] - 1);
-				farthest = std::max
-				(
-					farthest,
-					pyramid.m_Levels[level][static_cast<size_t>(cy) * pyramid.m_Width[level] + cx]
-				);
+				farthest = std::max(farthest, pyramid.m_Levels[level][static_cast<size_t>(cy) * pyramid.m_Width[level] + cx]);
 			}
 		}
 

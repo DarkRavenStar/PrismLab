@@ -104,7 +104,7 @@ namespace render
 		for (const CompressedLevel& source : texture.m_Levels)
 		{
 			levels.push_back({ .m_Data = texture.m_Data.data() + source.m_Offset,
-							   .m_Size = source.m_Size });
+				.m_Size = source.m_Size });
 		}
 
 		const u8 role = static_cast<u8>(texture.m_Role);
@@ -158,31 +158,22 @@ namespace render
 		}
 
 		ktxTexture2* ktx = nullptr;
-		const ktx_error_code_e created = ktxTexture2_CreateFromMemory
-		(
-			bytes,
-			static_cast<ktx_size_t>(size),
-			KTX_TEXTURE_CREATE_LOAD_IMAGE_DATA_BIT,
-			&ktx
-		);
+		const ktx_error_code_e created =
+			ktxTexture2_CreateFromMemory(bytes, static_cast<ktx_size_t>(size), KTX_TEXTURE_CREATE_LOAD_IMAGE_DATA_BIT, &ktx);
 
 		if (created != KTX_SUCCESS)
 		{
 			return false;
 		}
 
-		bool ok = ktx->supercompressionScheme == KTX_SS_NONE && !ktx->isArray && !ktx->isCubemap &&
-			ktx->numDimensions == 2 && ktx->numLayers == 1 && ktx->numFaces == 1 &&
-			ktx->baseWidth > 0 && ktx->baseHeight > 0 &&
-			ktx->numLevels == FullMipCount(ktx->baseWidth, ktx->baseHeight) &&
-			FromVkFormat(ktx->vkFormat, texture.m_Format);
+		bool ok = ktx->supercompressionScheme == KTX_SS_NONE && !ktx->isArray && !ktx->isCubemap && ktx->numDimensions == 2 &&
+			ktx->numLayers == 1 && ktx->numFaces == 1 && ktx->baseWidth > 0 && ktx->baseHeight > 0 &&
+			ktx->numLevels == FullMipCount(ktx->baseWidth, ktx->baseHeight) && FromVkFormat(ktx->vkFormat, texture.m_Format);
 
 		void* value = nullptr;
 		u32 valueSize = 0;
-		ok = ok &&
-			ktxHashList_FindValue(&ktx->kvDataHead, ROLE_ENTRY, &valueSize, &value) ==
-				KTX_SUCCESS &&
-			valueSize == 1 && static_cast<const u8*>(value)[0] <= ROLE_LAST;
+		ok = ok && ktxHashList_FindValue(&ktx->kvDataHead, ROLE_ENTRY, &valueSize, &value) == KTX_SUCCESS && valueSize == 1 &&
+			static_cast<const u8*>(value)[0] <= ROLE_LAST;
 
 		if (ok)
 		{
@@ -215,18 +206,13 @@ namespace render
 			info.m_Size = TextureLevelBytes(texture.m_Format, info.m_Width, info.m_Height);
 			ktx_size_t offset = 0;
 			ok = ktxTexture_GetImageOffset(ktxTexture(ktx), level, 0, 0, &offset) == KTX_SUCCESS &&
-				ktxTexture_GetImageSize(ktxTexture(ktx), level) == info.m_Size &&
-				offset <= ktx->dataSize && info.m_Size <= ktx->dataSize - offset;
+				ktxTexture_GetImageSize(ktxTexture(ktx), level) == info.m_Size && offset <= ktx->dataSize &&
+				info.m_Size <= ktx->dataSize - offset;
 
 			if (ok)
 			{
 				info.m_Offset = texture.m_Data.size();
-				texture.m_Data.insert
-				(
-					texture.m_Data.end(),
-					ktx->pData + offset,
-					ktx->pData + offset + info.m_Size
-				);
+				texture.m_Data.insert(texture.m_Data.end(), ktx->pData + offset, ktx->pData + offset + info.m_Size);
 
 				texture.m_Levels.push_back(info);
 			}
@@ -267,12 +253,8 @@ namespace render
 		}
 
 		// Atomic: a crash while saving never leaves a half-written entry that the cache would then trust.
-		return platform::WriteFileAtomically
-			   (
-				   path.c_str(),
-				   bytes,
-				   platform::FailedReplaceOp::REMOVE_TEMPORARY
-			   ) == platform::PlatformStatus::OK;
+		return platform::WriteFileAtomically(path.c_str(), bytes, platform::FailedReplaceOp::REMOVE_TEMPORARY) ==
+			platform::PlatformStatus::OK;
 	}
 
 	bool ReadTextureCacheFile(const std::string& path, u64 expectedKey, CompressedTexture& texture)
@@ -371,8 +353,7 @@ namespace render
 			return prepared;
 		}
 
-		const TextureFormat format =
-			ChooseTextureFormat(support, role, image.m_IsSrgb, image.m_Width, image.m_Height);
+		const TextureFormat format = ChooseTextureFormat(support, role, image.m_IsSrgb, image.m_Width, image.m_Height);
 
 		const bool isCompressedFormat = IsBlockCompressed(format);
 

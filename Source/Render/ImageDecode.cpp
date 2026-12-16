@@ -87,14 +87,7 @@ namespace render
 		return true;
 	}
 
-	bool DecodeLdrImage(
-		const u8* data,
-		u64 size,
-		u32& width,
-		u32& height,
-		std::vector<u8>& rgba,
-		core::Allocator allocator
-	)
+	bool DecodeLdrImage(const u8* data, u64 size, u32& width, u32& height, std::vector<u8>& rgba, core::Allocator allocator)
 	{
 		u32 headerWidth = 0;
 		u32 headerHeight = 0;
@@ -124,14 +117,7 @@ namespace render
 		return true;
 	}
 
-	bool DecodeHDRImage(
-		const u8* data,
-		u64 size,
-		u32& width,
-		u32& height,
-		std::vector<f32>& rgb,
-		core::Allocator allocator
-	)
+	bool DecodeHDRImage(const u8* data, u64 size, u32& width, u32& height, std::vector<f32>& rgb, core::Allocator allocator)
 	{
 		if (data == nullptr || size == 0 || size > INT_MAX) // stb_image takes the length as an int
 		{

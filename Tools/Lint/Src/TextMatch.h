@@ -94,8 +94,7 @@ namespace prismlint::textmatch
 		{
 			const std::size_t attribute = AttributeEnd(text, at);
 			const std::size_t open = SkipSpaces(text, at + 7);
-			const std::size_t close =
-				CharAt(text, open, '(') ? text.find_first_of("()", open + 1) : NPOS;
+			const std::size_t close = CharAt(text, open, '(') ? text.find_first_of("()", open + 1) : NPOS;
 
 			if (attribute != NPOS)
 			{
@@ -131,11 +130,7 @@ namespace prismlint::textmatch
 	// SIMD, one pass per word over the whole text), not every byte that a word's first letter could be. Same calls to `match` as
 	// FindAll makes where a word starts; the other offsets of FindAll are misses there, so the results are equal.
 	template <std::size_t WordCount, class Match>
-	void FindAllWords(
-		std::string_view text,
-		const std::string_view (&words)[WordCount],
-		Match&& match
-	)
+	void FindAllWords(std::string_view text, const std::string_view (&words)[WordCount], Match&& match)
 	{
 		std::size_t next[WordCount];
 		std::size_t from = 0;

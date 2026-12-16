@@ -58,12 +58,7 @@ namespace render
 		)
 		f32 m_Scatter = 0.75f;
 
-		META_PROPERTY
-		(
-			min = 1,
-			max = 6,
-			tooltip = "Halved levels of the blur; fewer when the picture is too small"
-		)
+		META_PROPERTY(min = 1, max = 6, tooltip = "Halved levels of the blur; fewer when the picture is too small")
 		u32 m_LevelCount = 5;
 	};
 } // namespace render

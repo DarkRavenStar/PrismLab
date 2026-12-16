@@ -9,42 +9,6 @@
 
 namespace
 {
-	using material::Attribute;
-	using material::DefaultType;
-	using material::DescriptionLink;
-	using material::EffectiveValue;
-	using material::MaterialDescription;
-	using material::NodeCatalog;
-	using material::Report;
-	using material::Severity;
-	using material::SocketType;
-	using material::Vec2;
-	using material::Vec4;
-	using material::mtlx::AddElement;
-	using material::mtlx::CHECKER_DARK;
-	using material::mtlx::CHECKER_LIGHT;
-	using material::mtlx::COMMENT_CATEGORY;
-	using material::mtlx::COMMENT_TEXT_ATTRIBUTE;
-	using material::mtlx::ComponentCount;
-	using material::mtlx::Document;
-	using material::mtlx::FindKindByForm;
-	using material::mtlx::Form;
-	using material::mtlx::FormatFloat;
-	using material::mtlx::FormatValue;
-	using material::mtlx::FRESNEL_NODEDEF;
-	using material::mtlx::FRESNEL_NODEGRAPH;
-	using material::mtlx::HELPER_MARK;
-	using material::mtlx::IsSameType;
-	using material::mtlx::KindMapping;
-	using material::mtlx::MakeDocument;
-	using material::mtlx::MappingFor;
-	using material::mtlx::POSITION_UNIT;
-	using material::mtlx::SetAttribute;
-	using material::mtlx::TEXTURE_FILE_PREFIX;
-	using material::mtlx::TEXTURE_FILE_SUFFIX;
-	using material::mtlx::TypeName;
-	using material::mtlx::VIEW_DIRECTION_CATEGORY;
-	using material::mtlx::VIEW_FLIP;
 
 	constexpr u32 NO_LINK = 0xffffffffu;
 	constexpr u32 IMAGE_UV_INPUT = 0;
@@ -57,18 +21,18 @@ namespace
 
 	struct Writer
 	{
-		const MaterialDescription& m_Description;
-		const NodeCatalog& m_Catalogue;
-		Report& m_Report;
+		const material::MaterialDescription& m_Description;
+		const material::NodeCatalog& m_Catalogue;
+		material::Report& m_Report;
 		// the file as the plain element table; the MaterialX library writes it (MaterialXDocument.h)
-		Document m_Document;
+		material::mtlx::Document m_Document;
 		std::vector<std::string> m_Names; // by node
-		std::vector<KindMapping> m_Mapping; // by node, form NONE = not written
+		std::vector<material::mtlx::KindMapping> m_Mapping; // by node, form NONE = not written
 		std::vector<u32> m_InputBase; // by node: first entry in m_IncomingLink
 		std::vector<u32> m_IncomingLink; // by input base + position: link index or NO_LINK
 	};
 
-	const KindMapping& MappingOf(const Writer& writer, u32 node)
+	const material::mtlx::KindMapping& MappingOf(const Writer& writer, u32 node)
 	{
 		return writer.m_Mapping[node];
 	}
@@ -78,22 +42,19 @@ namespace
 		return writer.m_Description.m_Nodes[node].m_Type;
 	}
 
-	SocketType InputType(const Writer& writer, u32 node, u32 input)
+	material::SocketType InputType(const Writer& writer, u32 node, u32 input)
 	{
-		return writer.m_Catalogue.m_Sockets
-			.m_Type[writer.m_Catalogue.m_InputBegin[KindOf(writer, node)] + input];
+		return writer.m_Catalogue.m_Sockets.m_Type[writer.m_Catalogue.m_InputBegin[KindOf(writer, node)] + input];
 	}
 
-	SocketType OutputType(const Writer& writer, u32 node, u32 output)
+	material::SocketType OutputType(const Writer& writer, u32 node, u32 output)
 	{
-		return writer.m_Catalogue.m_Sockets
-			.m_Type[writer.m_Catalogue.m_OutputBegin[KindOf(writer, node)] + output];
+		return writer.m_Catalogue.m_Sockets.m_Type[writer.m_Catalogue.m_OutputBegin[KindOf(writer, node)] + output];
 	}
 
-	DefaultType InputDefaultKind(const Writer& writer, u32 node, u32 input)
+	material::DefaultType InputDefaultKind(const Writer& writer, u32 node, u32 input)
 	{
-		return writer.m_Catalogue.m_Sockets
-			.m_DefaultType[writer.m_Catalogue.m_InputBegin[KindOf(writer, node)] + input];
+		return writer.m_Catalogue.m_Sockets.m_DefaultType[writer.m_Catalogue.m_InputBegin[KindOf(writer, node)] + input];
 	}
 
 	u32 IncomingLink(const Writer& writer, u32 node, u32 input)
@@ -102,27 +63,21 @@ namespace
 	}
 
 	// The type the MaterialX node declares for this input (the socket type, except the checkerboard's vector2 tiling).
-	SocketType DeclaredType(const Writer& writer, u32 node, u32 input)
+	material::SocketType DeclaredType(const Writer& writer, u32 node, u32 input)
 	{
-		if (MappingOf(writer, node).m_Form == Form::CHECKER && input == CHECKER_SCALE_INPUT)
+		if (MappingOf(writer, node).m_Form == material::mtlx::Form::CHECKER && input == CHECKER_SCALE_INPUT)
 		{
-			return SocketType::VEC2;
+			return material::SocketType::VEC2;
 		}
 
 		return InputType(writer, node, input);
 	}
 
 	// <category name type> under `parent`.
-	u32 AddTypedElement(
-		Writer& writer,
-		u32 parent,
-		std::string_view category,
-		std::string_view name,
-		std::string_view type
-	)
+	u32 AddTypedElement(Writer& writer, u32 parent, std::string_view category, std::string_view name, std::string_view type)
 	{
-		const u32 element = AddElement(writer.m_Document, parent, category, name);
-		SetAttribute(writer.m_Document, element, "type", type);
+		const u32 element = material::mtlx::AddElement(writer.m_Document, parent, category, name);
+		material::mtlx::SetAttribute(writer.m_Document, element, "type", type);
 
 		return element;
 	}
@@ -132,12 +87,18 @@ namespace
 		Writer& writer,
 		u32 parent,
 		std::string_view name,
-		SocketType type,
-		const Vec4& value
+		material::SocketType type,
+		const material::Vec4& value
 	)
 	{
-		const u32 input = AddTypedElement(writer, parent, "input", name, TypeName(type));
-		SetAttribute(writer.m_Document, input, "value", FormatValue(value, ComponentCount(type)));
+		const u32 input = AddTypedElement(writer, parent, "input", name, material::mtlx::TypeName(type));
+		material::mtlx::SetAttribute
+		(
+			writer.m_Document,
+			input,
+			"value",
+			material::mtlx::FormatValue(value, material::mtlx::ComponentCount(type))
+		);
 	}
 
 	void AddFloatInput(Writer& writer, u32 parent, std::string_view name, f32 value)
@@ -147,7 +108,7 @@ namespace
 			writer,
 			parent,
 			name,
-			SocketType::FLOAT,
+			material::SocketType::FLOAT,
 			{
 				.x = value,
 				.y = 0.0f,
@@ -158,39 +119,27 @@ namespace
 	}
 
 	// <input name type value/> for an input whose value is text ("space", "uaddressmode", "file", "index").
-	void AddTextInput(
-		Writer& writer,
-		u32 parent,
-		std::string_view name,
-		std::string_view type,
-		std::string_view value
-	)
+	void AddTextInput(Writer& writer, u32 parent, std::string_view name, std::string_view type, std::string_view value)
 	{
 		const u32 input = AddTypedElement(writer, parent, "input", name, type);
-		SetAttribute(writer.m_Document, input, "value", value);
+		material::mtlx::SetAttribute(writer.m_Document, input, "value", value);
 	}
 
 	// <input name type nodename/> connected to the element `nodeName`.
-	u32 AddLinkedInput(
-		Writer& writer,
-		u32 parent,
-		std::string_view name,
-		std::string_view type,
-		std::string_view nodeName
-	)
+	u32 AddLinkedInput(Writer& writer, u32 parent, std::string_view name, std::string_view type, std::string_view nodeName)
 	{
 		const u32 input = AddTypedElement(writer, parent, "input", name, type);
-		SetAttribute(writer.m_Document, input, "nodename", nodeName);
+		material::mtlx::SetAttribute(writer.m_Document, input, "nodename", nodeName);
 
 		return input;
 	}
 
 	// The `output` attribute a link from a multioutput node needs (nothing for single-output nodes).
-	void SetSourceOutput(Writer& writer, u32 input, const DescriptionLink& link)
+	void SetSourceOutput(Writer& writer, u32 input, const material::DescriptionLink& link)
 	{
-		if (MappingOf(writer, link.m_FromNode).m_Form == Form::SEPARATE)
+		if (MappingOf(writer, link.m_FromNode).m_Form == material::mtlx::Form::SEPARATE)
 		{
-			SetAttribute
+			material::mtlx::SetAttribute
 			(
 				writer.m_Document,
 				input,
@@ -202,7 +151,7 @@ namespace
 
 	std::string ConvertName(const Writer& writer, u32 node, u32 input)
 	{
-		return writer.m_Names[node] + HELPER_MARK + "convert_" + std::to_string(input);
+		return writer.m_Names[node] + material::mtlx::HELPER_MARK + "convert_" + std::to_string(input);
 	}
 
 	// Adds `<convert>` helper nodes for every link whose source type differs from the declared input type: MaterialX
@@ -220,11 +169,11 @@ namespace
 				continue;
 			}
 
-			const DescriptionLink& link = writer.m_Description.m_Links[linkIndex];
-			const SocketType from = OutputType(writer, link.m_FromNode, link.m_FromOutput);
-			const SocketType to = DeclaredType(writer, node, input);
+			const material::DescriptionLink& link = writer.m_Description.m_Links[linkIndex];
+			const material::SocketType from = OutputType(writer, link.m_FromNode, link.m_FromOutput);
+			const material::SocketType to = DeclaredType(writer, node, input);
 
-			if (IsSameType(from, to) || to == SocketType::SURFACE)
+			if (material::mtlx::IsSameType(from, to) || to == material::SocketType::SURFACE)
 			{
 				continue;
 			}
@@ -235,17 +184,11 @@ namespace
 				writer.m_Document.m_Root,
 				"convert",
 				ConvertName(writer, node, input),
-				TypeName(to)
+				material::mtlx::TypeName(to)
 			);
 
-			const u32 in = AddLinkedInput
-			(
-				writer,
-				convert,
-				"in",
-				TypeName(from),
-				writer.m_Names[link.m_FromNode]
-			);
+			const u32 in =
+				AddLinkedInput(writer, convert, "in", material::mtlx::TypeName(from), writer.m_Names[link.m_FromNode]);
 
 			SetSourceOutput(writer, in, link);
 		}
@@ -256,35 +199,29 @@ namespace
 	u32 EmitViewDirection(Writer& writer, std::string_view name, std::string_view sourceName)
 	{
 		const u32 root = writer.m_Document.m_Root;
-		const u32 source =
-			AddTypedElement(writer, root, VIEW_DIRECTION_CATEGORY, sourceName, "vector3");
+		const u32 source = AddTypedElement(writer, root, material::mtlx::VIEW_DIRECTION_CATEGORY, sourceName, "vector3");
 
 		AddTextInput(writer, source, "space", "string", "world");
 		const u32 flip = AddTypedElement(writer, root, "multiply", name, "vector3");
 		AddLinkedInput(writer, flip, "in1", "vector3", sourceName);
-		AddFloatInput(writer, flip, "in2", VIEW_FLIP);
+		AddFloatInput(writer, flip, "in2", material::mtlx::VIEW_FLIP);
 
 		return flip;
 	}
 
-	void EmitAttributeHelper(Writer& writer, std::string_view name, Attribute attribute)
+	void EmitAttributeHelper(Writer& writer, std::string_view name, material::Attribute attribute)
 	{
 		switch (attribute)
 		{
-		case Attribute::UV:
-			AddTypedElement(writer, writer.m_Document.m_Root, "texcoord", name, "vector2");
-			break;
-		case Attribute::VIEW_DIRECTION:
-			EmitViewDirection(writer, name, std::string(name) + "_raw");
-			break;
-		case Attribute::NORMAL:
-		case Attribute::POSITION:
-		case Attribute::COUNT:
+		case material::Attribute::UV: AddTypedElement(writer, writer.m_Document.m_Root, "texcoord", name, "vector2"); break;
+		case material::Attribute::VIEW_DIRECTION: EmitViewDirection(writer, name, std::string(name) + "_raw"); break;
+		case material::Attribute::NORMAL:
+		case material::Attribute::POSITION:
+		case material::Attribute::COUNT:
 		default:
 		{
-			const char* category = attribute == Attribute::NORMAL ? "normal" : "position";
-			const u32 helper =
-				AddTypedElement(writer, writer.m_Document.m_Root, category, name, "vector3");
+			const char* category = attribute == material::Attribute::NORMAL ? "normal" : "position";
+			const u32 helper = AddTypedElement(writer, writer.m_Document.m_Root, category, name, "vector3");
 
 			AddTextInput(writer, helper, "space", "string", "world");
 			break;
@@ -295,27 +232,19 @@ namespace
 	// The <input> element for input `input` of `node`, written under `parent` as MaterialX input `name`:
 	// a link (through the convert helper when the types differ), else the stored or default value.
 	// Unlinked inputs whose default is a shader attribute write `attributeNode` when given, else nothing.
-	void WriteInput(
-		Writer& writer,
-		u32 parent,
-		u32 node,
-		u32 input,
-		std::string_view name,
-		std::string_view attributeNode = {}
-	)
+	void WriteInput(Writer& writer, u32 parent, u32 node, u32 input, std::string_view name, std::string_view attributeNode = {})
 	{
-		const SocketType declared = DeclaredType(writer, node, input);
+		const material::SocketType declared = DeclaredType(writer, node, input);
 		const u32 linkIndex = IncomingLink(writer, node, input);
 
 		if (linkIndex != NO_LINK)
 		{
-			const DescriptionLink& link = writer.m_Description.m_Links[linkIndex];
-			const SocketType from = OutputType(writer, link.m_FromNode, link.m_FromOutput);
-			const bool isConverted = !IsSameType(from, declared) && declared != SocketType::SURFACE;
-			const std::string source =
-				isConverted ? ConvertName(writer, node, input)
+			const material::DescriptionLink& link = writer.m_Description.m_Links[linkIndex];
+			const material::SocketType from = OutputType(writer, link.m_FromNode, link.m_FromOutput);
+			const bool isConverted = !material::mtlx::IsSameType(from, declared) && declared != material::SocketType::SURFACE;
+			const std::string source = isConverted ? ConvertName(writer, node, input)
 				: writer.m_Names[link.m_FromNode];
-			const u32 element = AddLinkedInput(writer, parent, name, TypeName(declared), source);
+			const u32 element = AddLinkedInput(writer, parent, name, material::mtlx::TypeName(declared), source);
 
 			if (!isConverted)
 			{
@@ -325,25 +254,25 @@ namespace
 			return;
 		}
 
-		if (InputDefaultKind(writer, node, input) == DefaultType::ATTRIBUTE)
+		if (InputDefaultKind(writer, node, input) == material::DefaultType::ATTRIBUTE)
 		{
 			if (!attributeNode.empty())
 			{
-				AddLinkedInput(writer, parent, name, TypeName(declared), attributeNode);
+				AddLinkedInput(writer, parent, name, material::mtlx::TypeName(declared), attributeNode);
 			}
 
 			return;
 		}
 
-		if (declared == SocketType::SURFACE)
+		if (declared == material::SocketType::SURFACE)
 		{
 			return;
 		}
 
-		Vec4 value = EffectiveValue(writer.m_Description, writer.m_Catalogue, node, input);
+		material::Vec4 value = material::EffectiveValue(writer.m_Description, writer.m_Catalogue, node, input);
 
-		if (InputType(writer, node, input) == SocketType::FLOAT &&
-			declared != SocketType::FLOAT)
+		if (InputType(writer, node, input) == material::SocketType::FLOAT &&
+			declared != material::SocketType::FLOAT)
 		{
 			// PrismLab broadcasts a float into vectors and colours
 			value =
@@ -361,17 +290,28 @@ namespace
 	// The canvas position of `node` on its element (xpos / ypos in MaterialX node graph editor units).
 	void SetPosition(Writer& writer, u32 element, u32 node)
 	{
-		const Vec2 position = writer.m_Description.m_Nodes[node].m_Position;
-		SetAttribute(writer.m_Document, element, "xpos", FormatFloat(position.x / POSITION_UNIT));
+		const material::Vec2 position = writer.m_Description.m_Nodes[node].m_Position;
+		material::mtlx::SetAttribute
+		(
+			writer.m_Document,
+			element,
+			"xpos",
+			material::mtlx::FormatFloat(position.x / material::mtlx::POSITION_UNIT)
+		);
 
-		SetAttribute(writer.m_Document, element, "ypos", FormatFloat(position.y / POSITION_UNIT));
+		material::mtlx::SetAttribute
+		(
+			writer.m_Document,
+			element,
+			"ypos",
+			material::mtlx::FormatFloat(position.y / material::mtlx::POSITION_UNIT)
+		);
 	}
 
 	// The node element of `node` with its canvas position.
 	u32 OpenNode(Writer& writer, u32 node, const char* category, const char* type)
 	{
-		const u32 element =
-			AddTypedElement(writer, writer.m_Document.m_Root, category, writer.m_Names[node], type);
+		const u32 element = AddTypedElement(writer, writer.m_Document.m_Root, category, writer.m_Names[node], type);
 
 		SetPosition(writer, element, node);
 
@@ -380,49 +320,43 @@ namespace
 
 	void WriteImage(Writer& writer, u32 node)
 	{
-		const f32 slotValue =
-			EffectiveValue(writer.m_Description, writer.m_Catalogue, node, IMAGE_SLOT_INPUT).x;
+		const f32 slotValue = material::EffectiveValue(writer.m_Description, writer.m_Catalogue, node, IMAGE_SLOT_INPUT).x;
 
 		if (IncomingLink(writer, node, IMAGE_SLOT_INPUT) != NO_LINK)
 		{
 			writer.m_Report.Add
 			(
-				Severity::WARNING,
-				writer.m_Names[node] +
-					": the texture slot is read at compile time, a link into it is not exported (slot " +
-					FormatFloat(slotValue) + " written)"
+				material::Severity::WARNING,
+				writer.m_Names[node] + ": the texture slot is read at compile time, a link into it is not exported (slot " +
+					material::mtlx::FormatFloat(slotValue) + " written)"
 			);
 		}
 
-		const u32 slot = static_cast<u32>
-		(
-			std::clamp(std::lround(slotValue), 0l, static_cast<long>(TEXTURE_SLOT_COUNT_LIMIT - 1))
-		);
+		const u32 slot =
+			static_cast<u32>(std::clamp(std::lround(slotValue), 0l, static_cast<long>(TEXTURE_SLOT_COUNT_LIMIT - 1)));
 
 		const bool isScaleLinked = IncomingLink(writer, node, IMAGE_SCALE_INPUT) != NO_LINK;
-		const f32 scale =
-			EffectiveValue(writer.m_Description, writer.m_Catalogue, node, IMAGE_SCALE_INPUT).x;
+		const f32 scale = material::EffectiveValue(writer.m_Description, writer.m_Catalogue, node, IMAGE_SCALE_INPUT).x;
 		const bool isScaled = isScaleLinked || scale != 1.0f;
 		const bool isUvLinked = IncomingLink(writer, node, IMAGE_UV_INPUT) != NO_LINK;
-		const std::string scaleName = writer.m_Names[node] + HELPER_MARK + "uvscale";
-		const std::string uvName = writer.m_Names[node] + HELPER_MARK + "attr_uv";
+		const std::string scaleName = writer.m_Names[node] + material::mtlx::HELPER_MARK + "uvscale";
+		const std::string uvName = writer.m_Names[node] + material::mtlx::HELPER_MARK + "attr_uv";
 		EmitConversions(writer, node);
 
 		if (isScaled)
 		{
 			if (!isUvLinked)
 			{
-				EmitAttributeHelper(writer, uvName, Attribute::UV);
+				EmitAttributeHelper(writer, uvName, material::Attribute::UV);
 			}
 
-			const u32 multiply =
-				AddTypedElement(writer, writer.m_Document.m_Root, "multiply", scaleName, "vector2");
+			const u32 multiply = AddTypedElement(writer, writer.m_Document.m_Root, "multiply", scaleName, "vector2");
 
 			WriteInput(writer, multiply, node, IMAGE_UV_INPUT, "in1", uvName);
 			WriteInput(writer, multiply, node, IMAGE_SCALE_INPUT, "in2");
 		}
 
-		const KindMapping& mapping = MappingOf(writer, node);
+		const material::mtlx::KindMapping& mapping = MappingOf(writer, node);
 		const u32 image = OpenNode(writer, node, mapping.m_Category, mapping.m_Type);
 		AddTextInput
 		(
@@ -430,7 +364,7 @@ namespace
 			image,
 			"file",
 			"filename",
-			TEXTURE_FILE_PREFIX + std::to_string(slot) + TEXTURE_FILE_SUFFIX
+			material::mtlx::TEXTURE_FILE_PREFIX + std::to_string(slot) + material::mtlx::TEXTURE_FILE_SUFFIX
 		);
 
 		if (isScaled)
@@ -447,11 +381,11 @@ namespace
 		AddTextInput(writer, image, "filtertype", "string", "linear");
 	}
 
-	void WriteGeometryNode(Writer& writer, u32 node, const KindMapping& mapping)
+	void WriteGeometryNode(Writer& writer, u32 node, const material::mtlx::KindMapping& mapping)
 	{
-		if (std::string_view(mapping.m_Category) == VIEW_DIRECTION_CATEGORY)
+		if (std::string_view(mapping.m_Category) == material::mtlx::VIEW_DIRECTION_CATEGORY)
 		{
-			const std::string sourceName = writer.m_Names[node] + HELPER_MARK + "raw";
+			const std::string sourceName = writer.m_Names[node] + material::mtlx::HELPER_MARK + "raw";
 			const u32 flip = EmitViewDirection(writer, writer.m_Names[node], sourceName);
 			SetPosition(writer, flip, node);
 
@@ -462,7 +396,7 @@ namespace
 		AddTextInput(writer, element, "space", "string", "world");
 	}
 
-	void WriteCheckerNode(Writer& writer, u32 node, const KindMapping& mapping)
+	void WriteCheckerNode(Writer& writer, u32 node, const material::mtlx::KindMapping& mapping)
 	{
 		// MaterialX paints the tile at the origin (even floor(u) + floor(v)) with color2: the dark one, as in Compiler.cpp.
 		EmitConversions(writer, node);
@@ -472,11 +406,11 @@ namespace
 			writer,
 			element,
 			"color1",
-			SocketType::COLOR,
+			material::SocketType::COLOR,
 			{
-				.x = CHECKER_LIGHT,
-				.y = CHECKER_LIGHT,
-				.z = CHECKER_LIGHT,
+				.x = material::mtlx::CHECKER_LIGHT,
+				.y = material::mtlx::CHECKER_LIGHT,
+				.z = material::mtlx::CHECKER_LIGHT,
 				.w = 0.0f,
 			}
 		);
@@ -486,54 +420,37 @@ namespace
 			writer,
 			element,
 			"color2",
-			SocketType::COLOR,
+			material::SocketType::COLOR,
 			{
-				.x = CHECKER_DARK,
-				.y = CHECKER_DARK,
-				.z = CHECKER_DARK,
+				.x = material::mtlx::CHECKER_DARK,
+				.y = material::mtlx::CHECKER_DARK,
+				.z = material::mtlx::CHECKER_DARK,
 				.w = 0.0f,
 			}
 		);
 
 		WriteInput(writer, element, node, CHECKER_UV_INPUT, mapping.InputName(CHECKER_UV_INPUT));
 
-		WriteInput
-		(
-			writer,
-			element,
-			node,
-			CHECKER_SCALE_INPUT,
-			mapping.InputName(CHECKER_SCALE_INPUT)
-		);
+		WriteInput(writer, element, node, CHECKER_SCALE_INPUT, mapping.InputName(CHECKER_SCALE_INPUT));
 
-		AddValueInput(writer, element, "uvoffset", SocketType::VEC2, {});
+		AddValueInput(writer, element, "uvoffset", material::SocketType::VEC2, {});
 	}
 
-	void WriteFresnelNode(Writer& writer, u32 node, const KindMapping& mapping, u32 kind)
+	void WriteFresnelNode(Writer& writer, u32 node, const material::mtlx::KindMapping& mapping, u32 kind)
 	{
 		const u32 firstOutput = writer.m_Catalogue.m_InputBegin[kind];
-		const std::string normalName = writer.m_Names[node] + HELPER_MARK + "attr_normal";
-		const std::string viewName = writer.m_Names[node] + HELPER_MARK + "attr_view";
+		const std::string normalName = writer.m_Names[node] + material::mtlx::HELPER_MARK + "attr_normal";
+		const std::string viewName = writer.m_Names[node] + material::mtlx::HELPER_MARK + "attr_view";
 		EmitConversions(writer, node);
 
 		if (IncomingLink(writer, node, 1) == NO_LINK)
 		{
-			EmitAttributeHelper
-			(
-				writer,
-				normalName,
-				writer.m_Catalogue.m_Sockets.m_Attribute[firstOutput + 1]
-			);
+			EmitAttributeHelper(writer, normalName, writer.m_Catalogue.m_Sockets.m_Attribute[firstOutput + 1]);
 		}
 
 		if (IncomingLink(writer, node, 2) == NO_LINK)
 		{
-			EmitAttributeHelper
-			(
-				writer,
-				viewName,
-				writer.m_Catalogue.m_Sockets.m_Attribute[firstOutput + 2]
-			);
+			EmitAttributeHelper(writer, viewName, writer.m_Catalogue.m_Sockets.m_Attribute[firstOutput + 2]);
 		}
 
 		const u32 element = OpenNode(writer, node, mapping.m_Category, mapping.m_Type);
@@ -542,7 +459,7 @@ namespace
 		WriteInput(writer, element, node, 2, mapping.InputName(2), viewName);
 	}
 
-	void WriteSurfaceNode(Writer& writer, u32 node, const KindMapping& mapping)
+	void WriteSurfaceNode(Writer& writer, u32 node, const material::mtlx::KindMapping& mapping)
 	{
 		// OpenPBR: emission = emission_luminance * emission_color, and the nodedef default for the luminance is 0,
 		// so it is always written as 1 (PrismLab's emission_color is the radiance itself).
@@ -560,27 +477,27 @@ namespace
 
 	void WriteNode(Writer& writer, u32 node)
 	{
-		const KindMapping& mapping = MappingOf(writer, node);
+		const material::mtlx::KindMapping& mapping = MappingOf(writer, node);
 		const u32 kind = KindOf(writer, node);
 
 		switch (mapping.m_Form)
 		{
-		case Form::CONSTANT:
+		case material::mtlx::Form::CONSTANT:
 		{
 			EmitConversions(writer, node);
 			const u32 element = OpenNode(writer, node, mapping.m_Category, mapping.m_Type);
 			WriteInput(writer, element, node, 0, mapping.InputName(0));
 			break;
 		}
-		case Form::TEXCOORD:
+		case material::mtlx::Form::TEXCOORD:
 		{
 			const u32 element = OpenNode(writer, node, mapping.m_Category, mapping.m_Type);
 			AddTextInput(writer, element, "index", "integer", "0");
 			break;
 		}
-		case Form::GEOMETRY: WriteGeometryNode(writer, node, mapping); break;
-		case Form::DIRECT:
-		case Form::SEPARATE:
+		case material::mtlx::Form::GEOMETRY: WriteGeometryNode(writer, node, mapping); break;
+		case material::mtlx::Form::DIRECT:
+		case material::mtlx::Form::SEPARATE:
 		{
 			EmitConversions(writer, node);
 			const u32 element = OpenNode(writer, node, mapping.m_Category, mapping.m_Type);
@@ -592,7 +509,7 @@ namespace
 
 			break;
 		}
-		case Form::CLAMP:
+		case material::mtlx::Form::CLAMP:
 		{
 			EmitConversions(writer, node);
 			const u32 element = OpenNode(writer, node, mapping.m_Category, mapping.m_Type);
@@ -601,17 +518,17 @@ namespace
 			AddFloatInput(writer, element, "high", 1.0f);
 			break;
 		}
-		case Form::IMAGE: WriteImage(writer, node); break;
-		case Form::CHECKER: WriteCheckerNode(writer, node, mapping); break;
-		case Form::FRESNEL: WriteFresnelNode(writer, node, mapping, kind); break;
-		case Form::SURFACE: WriteSurfaceNode(writer, node, mapping); break;
-		case Form::OUTPUT:
+		case material::mtlx::Form::IMAGE: WriteImage(writer, node); break;
+		case material::mtlx::Form::CHECKER: WriteCheckerNode(writer, node, mapping); break;
+		case material::mtlx::Form::FRESNEL: WriteFresnelNode(writer, node, mapping, kind); break;
+		case material::mtlx::Form::SURFACE: WriteSurfaceNode(writer, node, mapping); break;
+		case material::mtlx::Form::OUTPUT:
 		{
 			const u32 element = OpenNode(writer, node, mapping.m_Category, mapping.m_Type);
 			WriteInput(writer, element, node, 0, mapping.InputName(0));
 			break;
 		}
-		case Form::NONE:
+		case material::mtlx::Form::NONE:
 		default: break;
 		}
 	}
@@ -627,37 +544,37 @@ namespace
 	// The Fresnel nodedef and the nodegraph element that holds its standard nodes; returns the nodegraph element.
 	u32 AddFresnelDefinitionElements(Writer& writer)
 	{
-		Document& document = writer.m_Document;
+		material::mtlx::Document& document = writer.m_Document;
 		const u32 root = document.m_Root;
-		const u32 fresnelKind = FindKindByForm(writer.m_Catalogue, Form::FRESNEL);
-		const u32 comment = AddElement(document, root, COMMENT_CATEGORY, "");
-		SetAttribute
+		const u32 fresnelKind = material::mtlx::FindKindByForm(writer.m_Catalogue, material::mtlx::Form::FRESNEL);
+		const u32 comment = material::mtlx::AddElement(document, root, material::mtlx::COMMENT_CATEGORY, "");
+		material::mtlx::SetAttribute
 		(
 			document,
 			comment,
-			COMMENT_TEXT_ATTRIBUTE,
+			material::mtlx::COMMENT_TEXT_ATTRIBUTE,
 			" PrismLab Fresnel (Schlick from the index of refraction) as a nodedef with a standard-node nodegraph "
 		);
 
-		const u32 definition = AddElement(document, root, "nodedef", FRESNEL_NODEDEF);
-		SetAttribute
+		const u32 definition = material::mtlx::AddElement(document, root, "nodedef", material::mtlx::FRESNEL_NODEDEF);
+		material::mtlx::SetAttribute
 		(
 			document,
 			definition,
 			"node",
-			MappingFor(writer.m_Catalogue, fresnelKind).m_Category
+			material::mtlx::MappingFor(writer.m_Catalogue, fresnelKind).m_Category
 		);
 
 		AddFloatInput(writer, definition, "ior", 1.5f);
 		const u32 normal = AddTypedElement(writer, definition, "input", "normal", "vector3");
-		SetAttribute(document, normal, "defaultgeomprop", "Nworld");
+		material::mtlx::SetAttribute(document, normal, "defaultgeomprop", "Nworld");
 		const u32 view = AddTypedElement(writer, definition, "input", "view", "vector3");
-		SetAttribute(document, view, "value", "0, 0, 1");
+		material::mtlx::SetAttribute(document, view, "value", "0, 0, 1");
 		const u32 out = AddTypedElement(writer, definition, "output", "out", "float");
-		SetAttribute(document, out, "default", "0");
+		material::mtlx::SetAttribute(document, out, "default", "0");
 
-		const u32 graph = AddElement(document, root, "nodegraph", FRESNEL_NODEGRAPH);
-		SetAttribute(document, graph, "nodedef", FRESNEL_NODEDEF);
+		const u32 graph = material::mtlx::AddElement(document, root, "nodegraph", material::mtlx::FRESNEL_NODEGRAPH);
+		material::mtlx::SetAttribute(document, graph, "nodedef", material::mtlx::FRESNEL_NODEDEF);
 
 		return graph;
 	}
@@ -666,7 +583,7 @@ namespace
 	//   f0 = ((ior - 1) / (ior + 1))^2;  result = f0 + (1 - f0) * (1 - clamp(dot(normal, view), 0, 1))^5
 	void WriteFresnelDefinition(Writer& writer)
 	{
-		Document& document = writer.m_Document;
+		material::mtlx::Document& document = writer.m_Document;
 
 		const u32 graph = AddFresnelDefinitionElements(writer);
 		auto addOperand = [&](u32 node, const char* input, const char* type, const Operand& operand)
@@ -674,7 +591,7 @@ namespace
 			if (operand.m_Interface)
 			{
 				const u32 element = AddTypedElement(writer, node, "input", input, type);
-				SetAttribute(document, element, "interfacename", operand.m_Interface);
+				material::mtlx::SetAttribute(document, element, "interfacename", operand.m_Interface);
 			}
 			else if (operand.m_Node)
 			{
@@ -716,14 +633,7 @@ namespace
 		binary("add", "ior_plus_one", interfaceName("ior"), constant(1.0f));
 		binary("divide", "ratio", nodeName("ior_minus_one"), nodeName("ior_plus_one"));
 		binary("multiply", "f0", nodeName("ratio"), nodeName("ratio"));
-		binary
-		(
-			"dotproduct",
-			"cosine_raw",
-			interfaceName("normal"),
-			interfaceName("view"),
-			"vector3"
-		);
+		binary("dotproduct", "cosine_raw", interfaceName("normal"), interfaceName("view"), "vector3");
 
 		const u32 clamp = AddTypedElement(writer, graph, "clamp", "cosine", "float");
 		AddLinkedInput(writer, clamp, "in", "float", "cosine_raw");
@@ -735,15 +645,15 @@ namespace
 		binary("multiply", "scaled", nodeName("one_minus_f0"), nodeName("fifth_power"));
 		binary("add", "result", nodeName("f0"), nodeName("scaled"));
 		const u32 output = AddTypedElement(writer, graph, "output", "out", "float");
-		SetAttribute(document, output, "nodename", "result");
+		material::mtlx::SetAttribute(document, output, "nodename", "result");
 	}
 
 	// Names, mappings and incoming links of the description; false (reported) when a node kind or a link is invalid.
 	bool IndexWriter(Writer& writer)
 	{
-		const MaterialDescription& description = writer.m_Description;
-		const NodeCatalog& catalogue = writer.m_Catalogue;
-		Report& report = writer.m_Report;
+		const material::MaterialDescription& description = writer.m_Description;
+		const material::NodeCatalog& catalogue = writer.m_Catalogue;
+		material::Report& report = writer.m_Report;
 
 		const u32 nodeCount = static_cast<u32>(description.m_Nodes.size());
 		writer.m_Names.resize(nodeCount);
@@ -759,7 +669,7 @@ namespace
 			{
 				report.Add
 				(
-					Severity::ERROR,
+					material::Severity::ERROR,
 					"MaterialX export: node " + std::to_string(node) + " has an invalid kind"
 				);
 
@@ -767,15 +677,15 @@ namespace
 			}
 
 			writer.m_Names[node] = catalogue.m_Name[kind] + "_" + std::to_string(node);
-			writer.m_Mapping[node] = MappingFor(catalogue, kind);
+			writer.m_Mapping[node] = material::mtlx::MappingFor(catalogue, kind);
 			writer.m_InputBase[node] = inputTotal;
 			inputTotal += catalogue.m_InputCount[kind];
 
-			if (writer.m_Mapping[node].m_Form == Form::NONE)
+			if (writer.m_Mapping[node].m_Form == material::mtlx::Form::NONE)
 			{
 				report.Add
 				(
-					Severity::WARNING,
+					material::Severity::WARNING,
 					"node " + writer.m_Names[node] + " (" + catalogue.m_Name[kind] +
 						") has no MaterialX equivalent: not exported, links through it are cut"
 				);
@@ -786,25 +696,23 @@ namespace
 
 		for (u32 i = 0; i < description.m_Links.size(); ++i)
 		{
-			const DescriptionLink& link = description.m_Links[i];
+			const material::DescriptionLink& link = description.m_Links[i];
 
 			if (link.m_FromNode >= nodeCount || link.m_ToNode >= nodeCount ||
-				link.m_FromOutput >=
-					catalogue.m_OutputCount[description.m_Nodes[link.m_FromNode].m_Type] ||
+				link.m_FromOutput >= catalogue.m_OutputCount[description.m_Nodes[link.m_FromNode].m_Type] ||
 				link.m_ToInput >= catalogue.m_InputCount[description.m_Nodes[link.m_ToNode].m_Type])
 			{
 				report.Add
 				(
-					Severity::ERROR,
-					"MaterialX export: link " + std::to_string(i) +
-						" refers to a node or socket that does not exist"
+					material::Severity::ERROR,
+					"MaterialX export: link " + std::to_string(i) + " refers to a node or socket that does not exist"
 				);
 
 				return false;
 			}
 
-			if (writer.m_Mapping[link.m_FromNode].m_Form == Form::NONE ||
-				writer.m_Mapping[link.m_ToNode].m_Form == Form::NONE)
+			if (writer.m_Mapping[link.m_FromNode].m_Form == material::mtlx::Form::NONE ||
+				writer.m_Mapping[link.m_ToNode].m_Form == material::mtlx::Form::NONE)
 			{
 				continue; // already reported with the node
 			}
@@ -820,17 +728,17 @@ namespace material
 {
 
 	bool ExportMaterialX(
-		const MaterialDescription& description,
-		const NodeCatalog& catalogue,
+		const material::MaterialDescription& description,
+		const material::NodeCatalog& catalogue,
 		std::string& text,
-		Report& report
+		material::Report& report
 	)
 	{
 		text.clear();
 
 		if (catalogue.Count() == 0)
 		{
-			report.Add(Severity::ERROR, "MaterialX export: the node catalogue is empty");
+			report.Add(material::Severity::ERROR, "MaterialX export: the node catalogue is empty");
 
 			return false;
 		}
@@ -839,7 +747,7 @@ namespace material
 			.m_Description = description,
 			.m_Catalogue = catalogue,
 			.m_Report = report,
-			.m_Document = MakeDocument(),
+			.m_Document = material::mtlx::MakeDocument(),
 			.m_Names = {},
 			.m_Mapping = {},
 			.m_InputBase = {},
@@ -853,14 +761,14 @@ namespace material
 			return false;
 		}
 
-		SetAttribute(writer.m_Document, writer.m_Document.m_Root, "colorspace", "lin_rec709");
+		material::mtlx::SetAttribute(writer.m_Document, writer.m_Document.m_Root, "colorspace", "lin_rec709");
 		const bool hasFresnel = std::any_of
 		(
 			writer.m_Mapping.begin(),
 			writer.m_Mapping.end(),
-			[](const KindMapping& mapping)
+			[](const material::mtlx::KindMapping& mapping)
 			{
-				return mapping.m_Form == Form::FRESNEL;
+				return mapping.m_Form == material::mtlx::Form::FRESNEL;
 			}
 		);
 
@@ -871,7 +779,7 @@ namespace material
 
 		for (u32 node = 0; node < nodeCount; ++node)
 		{
-			if (writer.m_Mapping[node].m_Form != Form::NONE)
+			if (writer.m_Mapping[node].m_Form != material::mtlx::Form::NONE)
 			{
 				WriteNode(writer, node);
 			}

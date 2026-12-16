@@ -78,12 +78,7 @@ namespace platform
 	);
 
 	// Time left until the frame is due: target minus the time the frame took, 0 when it already took longer.
-	u64 GetRestNanoseconds
-	(
-		u64 targetFrameNanoseconds,
-		u64 frameStartNanoseconds,
-		u64 nowNanoseconds
-	);
+	u64 GetRestNanoseconds(u64 targetFrameNanoseconds, u64 frameStartNanoseconds, u64 nowNanoseconds);
 
 	struct RestPlan
 	{

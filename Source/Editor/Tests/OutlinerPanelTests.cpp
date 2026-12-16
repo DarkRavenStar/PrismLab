@@ -81,11 +81,7 @@ namespace
 	{
 		std::ifstream stream(path, std::ios::binary);
 
-		return std::string
-		(
-			std::istreambuf_iterator<char>(stream),
-			std::istreambuf_iterator<char>()
-		);
+		return std::string(std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>());
 	}
 } // namespace
 
@@ -180,8 +176,7 @@ TEST_CASE("OutlinerVisibilityCheckboxTakesTheClick")
 	const editor::OutlinerRowRect rect = panel.m_RowRects.front();
 	const ImGuiStyle& style = ImGui::GetStyle();
 	const f32 checkboxHalfSize = (ImGui::GetFontSize() + style.FramePadding.y * 2.0f) * 0.5f;
-	const f32 checkboxLeft =
-		rect.m_MaxX + style.WindowPadding.x - VISIBILITY_COLUMN - style.ScrollbarSize;
+	const f32 checkboxLeft = rect.m_MaxX + style.WindowPadding.x - VISIBILITY_COLUMN - style.ScrollbarSize;
 	ClickAt(panel, ImVec2(checkboxLeft + checkboxHalfSize, (rect.m_MinY + rect.m_MaxY) * 0.5f));
 
 	scene::NodeRecord record;
@@ -414,8 +409,7 @@ TEST_CASE("OutlinerShowsImportLinksReadOnly")
 
 	for (const ui::InspectorRow& row : panel.m_NodeRecordRows)
 	{
-		const bool isLink =
-			row.m_FieldPath == "m_ModelInstance" || row.m_FieldPath == "m_SourceNode";
+		const bool isLink = row.m_FieldPath == "m_ModelInstance" || row.m_FieldPath == "m_SourceNode";
 		linkRowCount += isLink ? 1 : 0;
 
 		if (row.m_Widget != ui::InspectorWidget::GROUP_END)

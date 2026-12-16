@@ -128,11 +128,7 @@ namespace
 		return count;
 	}
 
-	bool IsEveryRowFromTheAllocator(
-		jobs::JobWaitType waitType,
-		const char* waitName,
-		u64 allocationsPerThread
-	)
+	bool IsEveryRowFromTheAllocator(jobs::JobWaitType waitType, const char* waitName, u64 allocationsPerThread)
 	{
 		jobs::JobSystem system;
 		jobs::JobSystemDesc desc;
@@ -274,15 +270,10 @@ void operator delete[](void* memory, std::align_val_t alignment, const std::noth
 int main()
 {
 	const u64 allocationsPerThread = CountThreadStartAllocations();
-	const bool isHelpClean =
-		IsEveryRowFromTheAllocator(jobs::JobWaitType::HELP, "help", allocationsPerThread);
+	const bool isHelpClean = IsEveryRowFromTheAllocator(jobs::JobWaitType::HELP, "help", allocationsPerThread);
 
-	const bool isFiberClean = IsEveryRowFromTheAllocator
-	(
-		jobs::JobWaitType::SUSPEND_FIBER,
-		"suspend fiber",
-		allocationsPerThread
-	);
+	const bool isFiberClean =
+		IsEveryRowFromTheAllocator(jobs::JobWaitType::SUSPEND_FIBER, "suspend fiber", allocationsPerThread);
 
 	return isHelpClean && isFiberClean ? 0 : 1;
 }

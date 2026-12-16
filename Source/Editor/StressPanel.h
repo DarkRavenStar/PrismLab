@@ -110,12 +110,7 @@ namespace editor
 	// The size the 3D picture should be rendered at so that it is shown 1:1: the larger (by area) of the panel's picture area
 	// in 3D mode and the Viewport panel's area (`viewportWidth` x `viewportHeight`, ViewportSlot::m_PanelWidth / Height) when
 	// the picture is shown there too. 0 x 0 when neither shows it or their size is not known yet.
-	StressPictureSize StressPictureRequest
-	(
-		const StressPanel& panel,
-		u32 viewportWidth,
-		u32 viewportHeight
-	);
+	StressPictureSize StressPictureRequest(const StressPanel& panel, u32 viewportWidth, u32 viewportHeight);
 
 	// Replaces the scene with one of the chosen instance count and clears the timing history (the draw does it when needed).
 	void RebuildStressScene(StressPanel& panel);

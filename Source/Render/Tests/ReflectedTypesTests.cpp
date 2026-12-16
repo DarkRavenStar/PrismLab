@@ -26,9 +26,7 @@ TEST_CASE("RendererTypesAreRegisteredAndFinalize")
 	const reflect::TypeInfo* graphStats = reflect::FindType(registry, "render::FrameGraphStats");
 	const reflect::TypeInfo* stressDesc = reflect::FindType(registry, "render::StressDesc");
 	const reflect::TypeInfo* shadow = reflect::FindType(registry, "render::ShadowSettings");
-	REQUIRE((
-		frameStats != nullptr && graphStats != nullptr && stressDesc != nullptr && shadow != nullptr
-	));
+	REQUIRE((frameStats != nullptr && graphStats != nullptr && stressDesc != nullptr && shadow != nullptr));
 
 	// every FrameStats member is a field: adding one needs no table edit
 	CHECK(reflect::FindField(*frameStats, "m_InstancesOccluded") != nullptr);
@@ -36,19 +34,12 @@ TEST_CASE("RendererTypesAreRegisteredAndFinalize")
 	const reflect::FieldInfo* cpu = reflect::FindField(*frameStats, "m_CpuMs");
 	REQUIRE(cpu != nullptr);
 	CHECK(reflect::FindAttribute(cpu->m_Attributes, cpu->m_AttributeCount, "plot") != nullptr);
-	CHECK
-	(
-		reflect::FindAttribute(frameStats->m_Attributes, frameStats->m_AttributeCount, "stats") !=
-		nullptr
-	);
+	CHECK(reflect::FindAttribute(frameStats->m_Attributes, frameStats->m_AttributeCount, "stats") != nullptr);
 
 	CHECK(reflect::FindField(*graphStats, "m_AttachmentBytes") != nullptr);
 	CHECK(reflect::FindField(*stressDesc, "m_InstanceCount") != nullptr);
 	const reflect::TypeInfo* iblDesc = reflect::FindType(registry, "render::IBLDesc");
 	REQUIRE(iblDesc != nullptr);
-	CHECK
-	(
-		(iblDesc->m_FieldCount == 5 &&
-		 reflect::FindField(*iblDesc, "m_SpecularSampleCount") != nullptr)
-	);
+	CHECK((iblDesc->m_FieldCount == 5 &&
+		reflect::FindField(*iblDesc, "m_SpecularSampleCount") != nullptr));
 }

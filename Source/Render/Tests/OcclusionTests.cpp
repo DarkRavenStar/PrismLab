@@ -71,22 +71,15 @@ namespace
 
 TEST_CASE("PyramidLevelSizesFollowTheDepthBuffer")
 {
-	CHECK
-	(
-		(HizLevelExtent(1280, 0) == 640 && HizLevelExtent(1280, 1) == 320 &&
-		 HizLevelExtent(720, 0) == 360)
-	);
+	CHECK((HizLevelExtent(1280, 0) == 640 && HizLevelExtent(1280, 1) == 320 && HizLevelExtent(720, 0) == 360));
 
 	CHECK((HizLevelExtent(5, 0) == 3 && HizLevelExtent(5, 1) == 2 && HizLevelExtent(5, 2) == 1));
 	CHECK((HizLevelExtent(1, 0) == 1 && HizLevelExtent(1, 5) == 1));
 	CHECK(HizLevelCount(5, 3) == 3);
 	CHECK((HizLevelCount(1, 1) == 1 && HizLevelCount(2, 2) == 1));
 	CHECK(HizLevelCount(1280, 720) == 11); // 640, 320, ... 5, 3, 2, 1
-	CHECK
-	(
-		(HizLevelExtent(1280, HizLevelCount(1280, 720) - 1) == 1 &&
-		 HizLevelExtent(720, HizLevelCount(1280, 720) - 1) == 1)
-	);
+	CHECK((HizLevelExtent(1280, HizLevelCount(1280, 720) - 1) == 1 &&
+		HizLevelExtent(720, HizLevelCount(1280, 720) - 1) == 1));
 
 	CHECK(HizLevelCount(100000, 100000) == HIZ_MAX_LEVELS);
 }
@@ -126,9 +119,7 @@ TEST_CASE("PyramidTexelsAreTheFarthestDepthOfTheirBlock")
 					}
 				}
 
-				areAllTexelsRight &=
-					pyramid.m_Levels[level][static_cast<size_t>(y) * pyramid.m_Width[level] + x] ==
-					farthest;
+				areAllTexelsRight &= pyramid.m_Levels[level][static_cast<size_t>(y) * pyramid.m_Width[level] + x] == farthest;
 			}
 		}
 	}
@@ -239,11 +230,8 @@ TEST_CASE("SphereProjectionGivesTheRectangleAndTheNearestDepth")
 		HEIGHT
 	);
 
-	CHECK
-	(
-		(far.m_MaxX - far.m_MinX < centered.m_MaxX - centered.m_MinX &&
-		 far.m_NearestDepth > centered.m_NearestDepth)
-	);
+	CHECK((far.m_MaxX - far.m_MinX < centered.m_MaxX - centered.m_MinX &&
+		far.m_NearestDepth > centered.m_NearestDepth));
 
 	// A box that reaches the camera plane cannot be bounded; behind the camera likewise.
 	CHECK(!ProjectSphere
@@ -438,8 +426,7 @@ TEST_CASE("OccludedMeansBehindEveryPixelOfTheRectangle")
 				{
 					isConservative &=
 						depth[static_cast<size_t>(y) * WIDTH + static_cast<size_t>(x)] +
-							HIZ_DEPTH_BIAS <
-						bounds.m_NearestDepth;
+						HIZ_DEPTH_BIAS < bounds.m_NearestDepth;
 				}
 			}
 		}
@@ -480,11 +467,7 @@ TEST_CASE("PyramidOnTheJobSystemEqualsTheSerialBuild")
 
 TEST_CASE("FewerPyramidLevelsStillNeverCullAVisibleSphere")
 {
-	CHECK
-	(
-		(HizLevelCount(1280, 720, 4) == 4 && HizLevelCount(1280, 720, 0) == 1 &&
-		 HizLevelCount(1280, 720, 99) == 11)
-	);
+	CHECK((HizLevelCount(1280, 720, 4) == 4 && HizLevelCount(1280, 720, 0) == 1 && HizLevelCount(1280, 720, 99) == 11));
 
 	constexpr u32 WIDTH = 160;
 	constexpr u32 HEIGHT = 90;
@@ -519,8 +502,7 @@ TEST_CASE("FewerPyramidLevelsStillNeverCullAVisibleSphere")
 	};
 
 	const bool isHiddenByDefault = IsSphereOccluded(pyramid, camera, behindWall, WIDTH, HEIGHT);
-	const bool isHiddenWithHugeBias =
-		IsSphereOccluded(pyramid, camera, behindWall, WIDTH, HEIGHT, 1.0f);
+	const bool isHiddenWithHugeBias = IsSphereOccluded(pyramid, camera, behindWall, WIDTH, HEIGHT, 1.0f);
 
 	CHECK((isHiddenByDefault && !isHiddenWithHugeBias));
 }
@@ -549,8 +531,7 @@ TEST_CASE("ASphereNeedingTooManyTexelsCountsAsVisible")
 	CHECK(IsSphereOccluded(pyramid, camera, large, WIDTH, HEIGHT));
 	const SphereScreenBounds bounds = ProjectSphere(camera, large, WIDTH, HEIGHT);
 	REQUIRE(bounds.m_IsValid);
-	const i32 levelZeroTexels =
-		(bounds.m_MaxX >> HIZ_BASE_SHIFT) - (bounds.m_MinX >> HIZ_BASE_SHIFT) + 1;
+	const i32 levelZeroTexels = (bounds.m_MaxX >> HIZ_BASE_SHIFT) - (bounds.m_MinX >> HIZ_BASE_SHIFT) + 1;
 	REQUIRE(levelZeroTexels > static_cast<i32>(HIZ_MAX_SAMPLES_PER_AXIS));
 	pyramid.m_LevelCount = 1; // the "Most pyramid levels" setting at its lowest
 	CHECK(!IsSphereOccluded(pyramid, camera, large, WIDTH, HEIGHT));

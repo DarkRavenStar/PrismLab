@@ -12,17 +12,12 @@
 
 namespace
 {
-	using render::DefaultShaderDirectory;
-	using render::EditorPreview;
-	using render::EditorPreviewInput;
-	using render::UploadRGBAToSdlTexture;
-	using render::WrapSdlGPUTexture;
 
 	// the editor has one preview material; new versions supersede each other
 	constexpr u64 PREVIEW_MATERIAL_KEY = 1;
 
 	// A device, the fixed shaders and a shader service of the preview's own, then the preview on them.
-	void CreateStandaloneEditorPreview(EditorPreview& preview)
+	void CreateStandaloneEditorPreview(render::EditorPreview& preview)
 	{
 		const bool canCreate = BeginEditorPreviewCreate(preview);
 
@@ -39,36 +34,21 @@ namespace
 		}
 
 		char shaderDirectory[512];
-		DefaultShaderDirectory(shaderDirectory, sizeof shaderDirectory);
+		render::DefaultShaderDirectory(shaderDirectory, sizeof shaderDirectory);
 
-		if (!LoadShaderBlobs
-			(
-				shaderDirectory,
-				UsesSpirvShaders(preview.m_OwnDevice),
-				preview.m_OwnBlobs
-			))
+		if (!LoadShaderBlobs(shaderDirectory, UsesSpirvShaders(preview.m_OwnDevice), preview.m_OwnBlobs))
 		{
 			DestroyDevice(preview.m_OwnDevice);
 
 			return;
 		}
 
-		material::ShaderService* service = material::ShaderServiceCreate
-		(
-			{ .m_DxilFolder = material::FindDxilFolder() },
-			preview.m_Context.m_Jobs
-		);
+		material::ShaderService* service =
+			material::ShaderServiceCreate({ .m_DxilFolder = material::FindDxilFolder() }, preview.m_Context.m_Jobs);
 #if defined(__ANDROID__) || defined(__OHOS__)
 		material::SetPackagedShaderReader(*service, render::ReadPackagedPreviewShader);
 #endif
-		if (!CreateEditorPreview
-			(
-				preview,
-				preview.m_OwnDevice,
-				preview.m_OwnBlobs,
-				*service,
-				preview.m_Context
-			))
+		if (!CreateEditorPreview(preview, preview.m_OwnDevice, preview.m_OwnBlobs, *service, preview.m_Context))
 		{
 			material::ShaderServiceDestroy(service);
 			DestroyDevice(preview.m_OwnDevice);
@@ -80,12 +60,7 @@ namespace
 	}
 
 	// Draws the preview and wraps its colour target in an SDL texture (no readback, no upload).
-	bool RenderPreviewZeroReadback(
-		EditorPreview& preview,
-		SDL_Renderer* renderer,
-		u32 width,
-		u32 height
-	)
+	bool RenderPreviewZeroReadback(render::EditorPreview& preview, SDL_Renderer* renderer, u32 width, u32 height)
 	{
 		if (!preview.m_UsesZeroReadback && preview.m_Texture != nullptr)
 		{
@@ -96,15 +71,14 @@ namespace
 		}
 
 		const bool isShown = RenderPreview(preview.m_Preview, nullptr) &&
-			WrapSdlGPUTexture(renderer,
-							  preview.m_Texture,
-							  GetNativeSdlGPUTexture
-							  (
-								  *preview.m_Device,
-								  preview.m_Preview.m_Renderer.m_ColorTarget
-							  ),
-							  width,
-							  height);
+			render::WrapSdlGPUTexture
+			(
+								 renderer,
+								 preview.m_Texture,
+								 GetNativeSdlGPUTexture(*preview.m_Device, preview.m_Preview.m_Renderer.m_ColorTarget),
+								 width,
+								 height
+			);
 
 		// m_Texture is a wrapper or nothing, also after a failed render
 		preview.m_UsesZeroReadback = true;
@@ -113,12 +87,7 @@ namespace
 	}
 
 	// Draws the preview, reads the pixels back and uploads them to an SDL texture of the preview's own.
-	bool RenderPreviewReadback(
-		EditorPreview& preview,
-		SDL_Renderer* renderer,
-		u32 width,
-		u32 height
-	)
+	bool RenderPreviewReadback(render::EditorPreview& preview, SDL_Renderer* renderer, u32 width, u32 height)
 	{
 		if (preview.m_UsesZeroReadback && preview.m_Texture != nullptr)
 		{
@@ -129,14 +98,7 @@ namespace
 		}
 
 		const bool isShown = RenderPreview(preview.m_Preview, &preview.m_Pixels) &&
-			UploadRGBAToSdlTexture
-			(
-								 renderer,
-								 preview.m_Texture,
-								 preview.m_Pixels.data(),
-								 width,
-								 height
-			);
+			render::UploadRGBAToSdlTexture(renderer, preview.m_Texture, preview.m_Pixels.data(), width, height);
 
 		preview.m_UsesZeroReadback = false;
 
@@ -145,30 +107,26 @@ namespace
 
 	// True when the shown texture no longer matches the input, the program or the size.
 	bool IsPreviewStale(
-		const EditorPreview& preview,
-		const EditorPreviewInput& input,
+		const render::EditorPreview& preview,
+		const render::EditorPreviewInput& input,
 		u32 width,
 		u32 height,
 		u32 stamp,
 		bool isNativeVulkanUI
 	)
 	{
-		const bool missingPicture =
-			isNativeVulkanUI ? (preview.m_RenderCount == 0) : (preview.m_Texture == nullptr);
+		const bool missingPicture = isNativeVulkanUI ? (preview.m_RenderCount == 0) : (preview.m_Texture == nullptr);
 
-		return preview.m_RenderedVersion != input.m_Version ||
-			stamp != preview.m_RenderedPipelineStamp ||
-			preview.m_RenderedParameters != preview.m_Program.m_Compile.m_Parameters ||
-			preview.m_RenderedYaw != input.m_Yaw || preview.m_RenderedCamera != input.m_Camera ||
-			preview.m_RenderedShape != input.m_Shape || preview.m_Width != width ||
-			preview.m_Height != height || missingPicture;
+		return preview.m_RenderedVersion != input.m_Version || stamp != preview.m_RenderedPipelineStamp ||
+			preview.m_RenderedParameters != preview.m_Program.m_Compile.m_Parameters || preview.m_RenderedYaw != input.m_Yaw ||
+			preview.m_RenderedCamera != input.m_Camera || preview.m_RenderedShape != input.m_Shape ||
+			preview.m_Width != width || preview.m_Height != height || missingPicture;
 	}
 
 	// Releases a wrapper over the colour target the resize replaces, then resizes the preview to the tracked panel size.
-	void ApplyPreviewResize(EditorPreview& preview)
+	void ApplyPreviewResize(render::EditorPreview& preview)
 	{
-		const bool isResizeDue =
-			preview.m_SizeTracker.m_CurrentWidth != preview.m_Preview.m_Renderer.m_Width ||
+		const bool isResizeDue = preview.m_SizeTracker.m_CurrentWidth != preview.m_Preview.m_Renderer.m_Width ||
 			preview.m_SizeTracker.m_CurrentHeight != preview.m_Preview.m_Renderer.m_Height;
 
 		if (isResizeDue && preview.m_UsesZeroReadback && preview.m_Texture != nullptr)
@@ -179,18 +137,13 @@ namespace
 		}
 
 		// No-op while the size is the same; a failed resize keeps the old size and is tried again next frame.
-		ResizeMaterialPreview
-		(
-			preview.m_Preview,
-			preview.m_SizeTracker.m_CurrentWidth,
-			preview.m_SizeTracker.m_CurrentHeight
-		);
+		ResizeMaterialPreview(preview.m_Preview, preview.m_SizeTracker.m_CurrentWidth, preview.m_SizeTracker.m_CurrentHeight);
 	}
 } // namespace
 
 namespace render
 {
-	bool BeginEditorPreviewCreate(EditorPreview& preview)
+	bool BeginEditorPreviewCreate(render::EditorPreview& preview)
 	{
 		preview.m_HasTriedCreate = true;
 
@@ -198,7 +151,7 @@ namespace render
 	}
 
 	bool CreateEditorPreview(
-		EditorPreview& preview,
+		render::EditorPreview& preview,
 		Device& device,
 		const ShaderBlobs& blobs,
 		material::ShaderService& service,
@@ -208,14 +161,7 @@ namespace render
 		preview.m_HasTriedCreate = true;
 		preview.m_Context = context;
 
-		if (!CreateMaterialPreview
-			(
-				preview.m_Preview,
-				device,
-				blobs,
-				EDITOR_PREVIEW_SIZE,
-				preview.m_Context
-			))
+		if (!CreateMaterialPreview(preview.m_Preview, device, blobs, EDITOR_PREVIEW_SIZE, preview.m_Context))
 		{
 			return false;
 		}
@@ -229,9 +175,9 @@ namespace render
 	}
 
 	SDL_Texture* UpdateEditorPreview(
-		EditorPreview& preview,
+		render::EditorPreview& preview,
 		SDL_Renderer* renderer,
-		const EditorPreviewInput& input
+		const render::EditorPreviewInput& input
 	)
 	{
 		if (!preview.m_HasTriedCreate)
@@ -286,11 +232,9 @@ namespace render
 
 		// The window renderer can draw the preview's colour target itself (same SDL_GPUDevice): no readback, no upload.
 		const bool isNativeVulkanUI = renderer == nullptr;
-		SDL_GPUDevice* const rendererDevice =
-			isNativeVulkanUI ? nullptr : GetSdlRendererGPUDevice(renderer);
+		SDL_GPUDevice* const rendererDevice = isNativeVulkanUI ? nullptr : GetSdlRendererGPUDevice(renderer);
 
-		const bool canZeroReadback =
-			rendererDevice != nullptr && GetNativeSdlGPUDevice(*preview.m_Device) == rendererDevice;
+		const bool canZeroReadback = rendererDevice != nullptr && GetNativeSdlGPUDevice(*preview.m_Device) == rendererDevice;
 		ApplyPreviewResize(preview);
 
 		const u32 width = preview.m_Preview.m_Renderer.m_Width;
@@ -309,8 +253,8 @@ namespace render
 		SetPreviewCamera(preview.m_Preview, input.m_Camera);
 		const bool isShown = isNativeVulkanUI
 			? RenderPreview(preview.m_Preview, nullptr)
-			: (canZeroReadback ? RenderPreviewZeroReadback(preview, renderer, width, height)
-							   : RenderPreviewReadback(preview, renderer, width, height));
+											  : (canZeroReadback ? RenderPreviewZeroReadback(preview, renderer, width, height)
+																 : RenderPreviewReadback(preview, renderer, width, height));
 
 		if (isShown)
 		{
@@ -328,7 +272,7 @@ namespace render
 		return preview.m_Texture;
 	}
 
-	void DestroyEditorPreview(EditorPreview& preview)
+	void DestroyEditorPreview(render::EditorPreview& preview)
 	{
 		if (preview.m_Texture != nullptr)
 		{
@@ -348,6 +292,6 @@ namespace render
 			}
 		}
 
-		preview = EditorPreview{};
+		preview = render::EditorPreview{};
 	}
 } // namespace render

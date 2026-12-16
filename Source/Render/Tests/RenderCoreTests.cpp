@@ -35,11 +35,11 @@ TEST_CASE("LodValidationAndIntegerPacking")
 			.m_Error = -1.0f,
 		},
 		{ .m_Indices = indices,
-		  .m_IndexCount = 3,
-		  .m_Error = std::numeric_limits<f32>::infinity() },
+			.m_IndexCount = 3,
+			.m_Error = std::numeric_limits<f32>::infinity() },
 		{ .m_Indices = indices,
-		  .m_IndexCount = 3,
-		  .m_Error = std::numeric_limits<f32>::quiet_NaN() },
+			.m_IndexCount = 3,
+			.m_Error = std::numeric_limits<f32>::quiet_NaN() },
 		{
 			.m_Indices = indices,
 			.m_IndexCount = 3,
@@ -85,10 +85,12 @@ TEST_CASE("RemovingHighMeshSlotWithHiddenRows")
 	(
 		instances,
 		meshes,
-		{ .m_Mesh = high,
-		  .m_Material = material,
-		  .m_WorldFromLocal = core::Affine{},
-		  .m_PassMask = 0 }
+		{
+			.m_Mesh = high,
+			.m_Material = material,
+			.m_WorldFromLocal = core::Affine{},
+			.m_PassMask = 0,
+		}
 	);
 
 	REQUIRE(row != INVALID_ROW);
@@ -204,14 +206,13 @@ TEST_CASE("MeshesAreWellFormed")
 
 			CHECK(std::fabs(Length(n) - 1.0f) < 1e-3f);
 			const core::Vec3 p =
-			{ .x = v.m_Position[0],
-								   .y = v.m_Position[1],
-								   .z = v.m_Position[2] };
+			{
+				.x = v.m_Position[0],
+				.y = v.m_Position[1],
+				.z = v.m_Position[2],
+			};
 
-			CHECK
-			(
-				Length(p - mesh.m_BoundingSphere.m_Center) <= mesh.m_BoundingSphere.m_Radius + 1e-4f
-			);
+			CHECK(Length(p - mesh.m_BoundingSphere.m_Center) <= mesh.m_BoundingSphere.m_Radius + 1e-4f);
 		}
 	}
 }
@@ -229,19 +230,25 @@ TEST_CASE("MeshWindingFacesOutwards")
 			const Vertex& b = mesh.m_Vertices[mesh.m_Indices[i + 1]];
 			const Vertex& c = mesh.m_Vertices[mesh.m_Indices[i + 2]];
 			const core::Vec3 pa =
-			{ .x = a.m_Position[0],
-									.y = a.m_Position[1],
-									.z = a.m_Position[2] };
+			{
+				.x = a.m_Position[0],
+				.y = a.m_Position[1],
+				.z = a.m_Position[2],
+			};
 
 			const core::Vec3 pb =
-			{ .x = b.m_Position[0],
-									.y = b.m_Position[1],
-									.z = b.m_Position[2] };
+			{
+				.x = b.m_Position[0],
+				.y = b.m_Position[1],
+				.z = b.m_Position[2],
+			};
 
 			const core::Vec3 pc =
-			{ .x = c.m_Position[0],
-									.y = c.m_Position[1],
-									.z = c.m_Position[2] };
+			{
+				.x = c.m_Position[0],
+				.y = c.m_Position[1],
+				.z = c.m_Position[2],
+			};
 
 			const core::Vec3 geometric = Cross(pb - pa, pc - pa);
 
@@ -729,10 +736,7 @@ TEST_CASE("RemovedMeshGeometryIsReused")
 	const MeshGeometry sphere = MakeMesh(MeshShape::SPHERE);
 	REQUIRE(sphere.m_Vertices.size() > cube.m_Vertices.size());
 	const MeshHandle large = AddMesh(meshes, sphere);
-	CHECK
-	(
-		core::FindHandlePoolItem(meshes.m_Pool, large)->m_BaseVertex == static_cast<i32>(vertexRows)
-	);
+	CHECK(core::FindHandlePoolItem(meshes.m_Pool, large)->m_BaseVertex == static_cast<i32>(vertexRows));
 
 	DestroyMeshTable(meshes);
 }
@@ -749,11 +753,8 @@ TEST_CASE("NeighbouringFreedMeshRangesMerge")
 	CHECK(meshes.m_FreeVertices.size() == 2);
 	CHECK(RemoveMesh(meshes, b)); // joins both neighbours into one hole
 	REQUIRE(meshes.m_FreeVertices.size() == 1);
-	CHECK
-	(
-		(meshes.m_FreeVertices[0].m_First == 0 &&
-		 meshes.m_FreeVertices[0].m_Count == 3 * cube.m_Vertices.size())
-	);
+	CHECK((meshes.m_FreeVertices[0].m_First == 0 &&
+		meshes.m_FreeVertices[0].m_Count == 3 * cube.m_Vertices.size()));
 
 	REQUIRE(meshes.m_FreeIndices.size() == 1);
 	CHECK(meshes.m_FreeIndices[0].m_Count == 3 * cube.m_Indices.size());
@@ -780,13 +781,7 @@ TEST_CASE("CullMatchesTheBruteForceTest")
 {
 	StressScene scene;
 	CreateStressScene(scene, { .m_InstanceCount = TEST_INSTANCE_COUNT }, 1.0f);
-	const CullView view = MakeCullView
-	(
-		scene.m_ViewProjection,
-		scene.m_CameraPosition,
-		scene.m_FarDistance,
-		PassType::FORWARD
-	);
+	const CullView view = MakeCullView(scene.m_ViewProjection, scene.m_CameraPosition, scene.m_FarDistance, PassType::FORWARD);
 
 	std::vector<u32> visible;
 	CullInstances(scene.m_Instances, view, visible);
@@ -820,13 +815,7 @@ TEST_CASE("PassMaskFiltersInstances")
 {
 	StressScene scene;
 	CreateStressScene(scene, { .m_InstanceCount = 500 }, 1.0f);
-	const CullView depth = MakeCullView
-	(
-		scene.m_ViewProjection,
-		scene.m_CameraPosition,
-		scene.m_FarDistance,
-		PassType::DEPTH
-	);
+	const CullView depth = MakeCullView(scene.m_ViewProjection, scene.m_CameraPosition, scene.m_FarDistance, PassType::DEPTH);
 
 	std::vector<u32> visible;
 	CullInstances(scene.m_Instances, depth, visible);
@@ -855,10 +844,7 @@ TEST_CASE("SortKeyFieldsRoundTrip")
 									   })
 	); // mesh outranks material and depth
 
-	CHECK
-	(
-		MakeSortKey({ .m_NormalizedDepth = 0.2f }) < MakeSortKey({ .m_NormalizedDepth = 0.3f })
-	); // nearer sorts first
+	CHECK(MakeSortKey({ .m_NormalizedDepth = 0.2f }) < MakeSortKey({ .m_NormalizedDepth = 0.3f })); // nearer sorts first
 }
 
 TEST_CASE("ThermalPressureCoarsensTheCpuLevelOfDetail")
@@ -909,8 +895,7 @@ TEST_CASE("ThermalPressureCoarsensTheCpuLevelOfDetail")
 		view.m_Meshes = &meshes;
 		view.m_PixelsPerWorldUnit = TARGET_HEIGHT_PIXELS * 0.5f; // projection scale 1 at 90 degrees
 		// What the editor does every frame (EditorHost.cpp): the renderer's tolerance times the thermal factor.
-		view.m_LodMaxErrorPixels =
-			LOD_MAX_ERROR_PIXELS * platform::GetLODErrorScale(thermal, platform::ThermalPolicy{});
+		view.m_LodMaxErrorPixels = LOD_MAX_ERROR_PIXELS * platform::GetLODErrorScale(thermal, platform::ThermalPolicy{});
 
 		FrameScratch scratch;
 		DrawList stream;
@@ -975,7 +960,7 @@ TEST_CASE("RadixSortIsStableAndMatchesStdSort")
 		state = state * 1664525u + 1013904223u;
 		// Few distinct keys, so ties are common and stability matters; high bits set to exercise every digit.
 		items.push_back({ .m_Key = (static_cast<u64>(state >> 20) << 40) | (state & 0xff),
-						  .m_InstanceRow = i });
+			.m_InstanceRow = i });
 	}
 
 	std::vector<DrawItem> expected = items;
@@ -996,8 +981,7 @@ TEST_CASE("RadixSortIsStableAndMatchesStdSort")
 
 	for (size_t i = 0; i < items.size(); ++i)
 	{
-		same = same && items[i].m_Key == expected[i].m_Key &&
-			items[i].m_InstanceRow == expected[i].m_InstanceRow;
+		same = same && items[i].m_Key == expected[i].m_Key && items[i].m_InstanceRow == expected[i].m_InstanceRow;
 	}
 
 	CHECK(same);
@@ -1007,13 +991,7 @@ TEST_CASE("DrawStreamGroupsByMeshAndIsDeltaEncoded")
 {
 	StressScene scene;
 	CreateStressScene(scene, { .m_InstanceCount = TEST_INSTANCE_COUNT }, 1.0f);
-	const CullView view = MakeCullView
-	(
-		scene.m_ViewProjection,
-		scene.m_CameraPosition,
-		scene.m_FarDistance,
-		PassType::FORWARD
-	);
+	const CullView view = MakeCullView(scene.m_ViewProjection, scene.m_CameraPosition, scene.m_FarDistance, PassType::FORWARD);
 
 	FrameScratch scratch;
 	DrawList stream;
@@ -1051,12 +1029,7 @@ TEST_CASE("StressSceneCanSplitShapesAcrossMeshSlots")
 	constexpr u32 INSTANCE_COUNT = 2000;
 	constexpr u32 MESH_COUNT = 64;
 	StressScene scene;
-	CreateStressScene
-	(
-		scene,
-		{ .m_InstanceCount = INSTANCE_COUNT, .m_MeshCount = MESH_COUNT },
-		1.0f
-	);
+	CreateStressScene(scene, { .m_InstanceCount = INSTANCE_COUNT, .m_MeshCount = MESH_COUNT }, 1.0f);
 
 	std::vector<MeshRecordGPU> packedMeshes;
 	PackMeshRecordsGPU(scene.m_Meshes, packedMeshes);
@@ -1070,13 +1043,7 @@ TEST_CASE("StressSceneCanSplitShapesAcrossMeshSlots")
 		CHECK(scene.m_Meshes.m_Pool.m_Items[mesh].m_IndexCount == shapeGeometry.m_Indices.size());
 	}
 
-	CullView view = MakeCullView
-	(
-		scene.m_ViewProjection,
-		scene.m_CameraPosition,
-		scene.m_FarDistance,
-		PassType::FORWARD
-	);
+	CullView view = MakeCullView(scene.m_ViewProjection, scene.m_CameraPosition, scene.m_FarDistance, PassType::FORWARD);
 
 	for (u32 plane = 0; plane < 6; ++plane)
 	{
@@ -1092,13 +1059,7 @@ TEST_CASE("StressSceneCanSplitShapesAcrossMeshSlots")
 	DestroyStressScene(scene);
 
 	CreateStressScene(scene, { .m_InstanceCount = INSTANCE_COUNT, .m_MeshCount = 0 }, 1.0f);
-	view = MakeCullView
-	(
-		scene.m_ViewProjection,
-		scene.m_CameraPosition,
-		scene.m_FarDistance,
-		PassType::FORWARD
-	);
+	view = MakeCullView(scene.m_ViewProjection, scene.m_CameraPosition, scene.m_FarDistance, PassType::FORWARD);
 
 	for (u32 plane = 0; plane < 6; ++plane)
 	{
@@ -1115,13 +1076,7 @@ TEST_CASE("EmptyViewMakesAnEmptyStream")
 {
 	StressScene scene;
 	CreateStressScene(scene, { .m_InstanceCount = 100 }, 1.0f);
-	CullView view = MakeCullView
-	(
-		scene.m_ViewProjection,
-		scene.m_CameraPosition,
-		scene.m_FarDistance,
-		PassType::FORWARD
-	);
+	CullView view = MakeCullView(scene.m_ViewProjection, scene.m_CameraPosition, scene.m_FarDistance, PassType::FORWARD);
 
 	for (u32 p = 0; p < 6; ++p)
 	{
@@ -1161,8 +1116,7 @@ TEST_CASE("SortDrawItemsUsesTheCallersHistogramAndMatchesTheOtherOverload")
 
 	for (size_t i = 0; same && i < first.size(); ++i)
 	{
-		same =
-			first[i].m_Key == second[i].m_Key && first[i].m_InstanceRow == second[i].m_InstanceRow;
+		same = first[i].m_Key == second[i].m_Key && first[i].m_InstanceRow == second[i].m_InstanceRow;
 	}
 
 	CHECK(same);
@@ -1189,9 +1143,8 @@ namespace
 		for (const TextureUploadRegion& region : regions)
 		{
 			const u32 blockRows = (region.m_RowCount + info.m_BlockHeight - 1) / info.m_BlockHeight;
-			const bool isOk = region.m_FirstRow == nextRow &&
-				region.m_FirstRow % info.m_BlockHeight == 0 && region.m_RowCount > 0 &&
-				region.m_Bytes <= ringBytes && region.m_SourceOffset == nextOffset &&
+			const bool isOk = region.m_FirstRow == nextRow && region.m_FirstRow % info.m_BlockHeight == 0 &&
+				region.m_RowCount > 0 && region.m_Bytes <= ringBytes && region.m_SourceOffset == nextOffset &&
 				region.m_Bytes == blockRows * BlockRowBytes(format, width);
 
 			if (!isOk)
@@ -1236,11 +1189,8 @@ TEST_CASE("TextureLevelBytesRoundUpToBlocksAndDoNotWrap")
 	CHECK(TextureLevelBytes(TextureFormat::BC4, 1, 1) == 8); // a 1x1 mip is still one whole block
 	CHECK(TextureLevelBytes(TextureFormat::ASTC_4X4, 8, 8) == 4 * 16);
 	CHECK(BlockRowBytes(TextureFormat::BC5, 10) == 3 * 16);
-	CHECK
-	(
-		(IsBlockCompressed(TextureFormat::ASTC_4X4_SRGB) &&
-		 !IsBlockCompressed(TextureFormat::RGBA16F))
-	);
+	CHECK((IsBlockCompressed(TextureFormat::ASTC_4X4_SRGB) &&
+		!IsBlockCompressed(TextureFormat::RGBA16F)));
 }
 
 TEST_CASE("UploadBandsCoverA4kLevelInPiecesThatFitTheRing")
@@ -1253,8 +1203,7 @@ TEST_CASE("UploadBandsCoverA4kLevelInPiecesThatFitTheRing")
 	CHECK(regions.size() == 4);
 	CHECK(BandsCoverTheLevel(regions, 4096, 4096, TextureFormat::RGBA16F, TEST_RING_BYTES));
 	PlanTextureUploadRegions(16, 16, TextureFormat::RGBA8, TEST_RING_BYTES, regions);
-	CHECK((regions.size() == 1 && regions[0].m_RowCount == 16 && regions[0].m_Bytes == 16 * 16 * 4)
-	);
+	CHECK((regions.size() == 1 && regions[0].m_RowCount == 16 && regions[0].m_Bytes == 16 * 16 * 4));
 }
 
 TEST_CASE("UploadBandsKeepWholeBlockRowsAndEndAtTheEdge")
@@ -1265,8 +1214,7 @@ TEST_CASE("UploadBandsKeepWholeBlockRowsAndEndAtTheEdge")
 	PlanTextureUploadRegions(125, 30, TextureFormat::BC7, SMALL_RING_BYTES, regions);
 	CHECK(BandsCoverTheLevel(regions, 125, 30, TextureFormat::BC7, SMALL_RING_BYTES));
 	REQUIRE(regions.size() == 3); // 8 block rows in bands of 3, 3, 2
-	CHECK((regions[0].m_RowCount == 12 && regions[1].m_FirstRow == 12 && regions[2].m_RowCount == 6)
-	); // 30 - 24
+	CHECK((regions[0].m_RowCount == 12 && regions[1].m_FirstRow == 12 && regions[2].m_RowCount == 6)); // 30 - 24
 
 	// One block row larger than the ring: nothing can be planned.
 	PlanTextureUploadRegions(125, 30, TextureFormat::BC7, 256, regions);
@@ -1281,11 +1229,7 @@ TEST_CASE("BufferGrowthIsIntegerAndDoesNotWrap")
 	CHECK(core::ComputeGrownCapacity(0) == core::MIN_GROWN_BUFFER_BYTES);
 	CHECK(core::ComputeGrownCapacity(1000) == 1500);
 	// 16 MiB + 1: exact in integers (a float multiply rounds above 16 Mi).
-	CHECK
-	(
-		core::ComputeGrownCapacity(16ull * 1024 * 1024 + 1) ==
-		16ull * 1024 * 1024 + 1 + (16ull * 1024 * 1024 + 1) / 2
-	);
+	CHECK(core::ComputeGrownCapacity(16ull * 1024 * 1024 + 1) == 16ull * 1024 * 1024 + 1 + (16ull * 1024 * 1024 + 1) / 2);
 
 	// 3 GiB: half again is 4.5 GiB, above a u32 buffer size: capped, but never below the request (it did wrap in u32).
 	const u64 grown = core::ComputeGrownCapacity(3 * GIB);
@@ -1360,8 +1304,8 @@ TEST_CASE("RepeatedModelInstancesStandApart")
 
 			for (const u32 element : { 3u, 7u, 11u }) // the translation of the 3x4 matrix
 			{
-				const f32 offset = instance.m_WorldFromLocal.m_Values[element] -
-					model.m_Instances[other].m_WorldFromLocal.m_Values[element];
+				const f32 offset =
+					instance.m_WorldFromLocal.m_Values[element] - model.m_Instances[other].m_WorldFromLocal.m_Values[element];
 				squaredDistance += offset * offset;
 			}
 			CHECK(std::sqrt(squaredDistance) >= originalRadius * 2.0f);
@@ -1384,19 +1328,14 @@ TEST_CASE("PackedInstanceRecordKeepsTranslationMaterialAndLinearPart")
 		const f32 mantissa = static_cast<f32>(half & 0x3ffu);
 
 		return exponent == 0 ? sign * std::ldexp(mantissa, -24)
-							 : sign * std::ldexp(1024.0f + mantissa, exponent - 25);
+			: sign * std::ldexp(1024.0f + mantissa, exponent - 25);
 	};
 
 	constexpr f32 HALF_RELATIVE_ERROR = 1.0f / 2048.0f; // half of the 10-bit mantissa step
 	// 2^-14: FloatToHalf may flush smaller values to zero
 	constexpr f32 HALF_SMALLEST_NORMAL = 6.103515625e-5f;
 	StressScene scene;
-	CreateStressScene
-	(
-		scene,
-		{ .m_InstanceCount = TEST_INSTANCE_COUNT, .m_MaterialVariantCount = 32 },
-		1.0f
-	);
+	CreateStressScene(scene, { .m_InstanceCount = TEST_INSTANCE_COUNT, .m_MaterialVariantCount = 32 }, 1.0f);
 
 	const u32 rowCount = InstanceRowCount(scene.m_Instances);
 	std::vector<InstancePackedGPU> packed(rowCount);
@@ -1411,8 +1350,8 @@ TEST_CASE("PackedInstanceRecordKeepsTranslationMaterialAndLinearPart")
 	{
 		const f32* m = scene.m_Instances.m_WorldFromLocal[row].m_Values;
 		const InstancePackedGPU& record = packed[row];
-		isTranslationExact = isTranslationExact && record.m_Translation[0] == m[3] &&
-			record.m_Translation[1] == m[7] && record.m_Translation[2] == m[11];
+		isTranslationExact = isTranslationExact && record.m_Translation[0] == m[3] && record.m_Translation[1] == m[7] &&
+			record.m_Translation[2] == m[11];
 		isMaterialKept = isMaterialKept &&
 			(record.m_LastLinearAndMaterial >> 16) == scene.m_Instances.m_Material[row];
 
@@ -1422,8 +1361,7 @@ TEST_CASE("PackedInstanceRecordKeepsTranslationMaterialAndLinearPart")
 			const u32 half = e < 8 && (e % 2) == 1 ? word >> 16 : word & 0xffffu;
 			const f32 expected = m[LINEAR_INDEX[e]];
 			isLinearClose = isLinearClose &&
-				std::fabs(halfToFloat(half) - expected) <=
-					std::fabs(expected) * HALF_RELATIVE_ERROR + HALF_SMALLEST_NORMAL;
+				std::fabs(halfToFloat(half) - expected) <= std::fabs(expected) * HALF_RELATIVE_ERROR + HALF_SMALLEST_NORMAL;
 		}
 	}
 

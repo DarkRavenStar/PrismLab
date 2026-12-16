@@ -98,8 +98,7 @@ TEST_CASE("HashThroughputFnvVersusXxh3")
 		volatile u64 sink = hash();
 		MARK_UNUSED(sink);
 
-		return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin)
-			.count();
+		return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin).count();
 	};
 
 	const double fnvMs = timeMs

@@ -24,8 +24,7 @@ using namespace render;
 namespace
 {
 	constexpr const char* ENVIRONMENT_ENABLED = "1";
-	constexpr const char* SYNC_VALIDATION_FEATURE =
-		"VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT";
+	constexpr const char* SYNC_VALIDATION_FEATURE = "VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT";
 	constexpr VkDeviceSize PROBE_BUFFER_BYTES = 256;
 	constexpr u32 FILL_VALUE_FIRST = 0x11111111u;
 	constexpr u32 FILL_VALUE_SECOND = 0x22222222u;
@@ -76,14 +75,7 @@ namespace
 		VkBuffer buffer = VK_NULL_HANDLE;
 		VmaAllocation allocation = nullptr;
 
-		if (!vulkan::CreateDeviceBuffer
-			(
-				vk,
-				PROBE_BUFFER_BYTES,
-				VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-				&buffer,
-				&allocation
-			))
+		if (!vulkan::CreateDeviceBuffer(vk, PROBE_BUFFER_BYTES, VK_BUFFER_USAGE_TRANSFER_DST_BIT, &buffer, &allocation))
 		{
 			return ~0u;
 		}
@@ -98,8 +90,7 @@ namespace
 		VkCommandBuffer commands = VK_NULL_HANDLE;
 		u32 messages = ~0u;
 
-		if (vkCreateCommandPool(vk.m_Device, &poolInfo, vk.m_AllocationCallbacks, &pool) ==
-			VK_SUCCESS)
+		if (vkCreateCommandPool(vk.m_Device, &poolInfo, vk.m_AllocationCallbacks, &pool) == VK_SUCCESS)
 		{
 			const VkCommandBufferAllocateInfo allocate =
 			{
@@ -206,10 +197,7 @@ int main(int argc, char** argv)
 
 	if (!IsValidationActive(device))
 	{
-		std::printf
-		(
-			"SKIP: the Khronos validation layer is not installed or has no message callback\n"
-		);
+		std::printf("SKIP: the Khronos validation layer is not installed or has no message callback\n");
 
 		DestroyDevice(device);
 
@@ -229,11 +217,7 @@ int main(int argc, char** argv)
 
 	const u32 hazardMessages = MessagesFromTwoWrites(device, false);
 	std::printf("  two writes, no barrier: %u message(s)\n", hazardMessages);
-	Check
-	(
-		hazardMessages >= 1 && hazardMessages != ~0u,
-		"synchronization validation reports a write-after-write hazard"
-	);
+	Check(hazardMessages >= 1 && hazardMessages != ~0u, "synchronization validation reports a write-after-write hazard");
 
 	DestroyDevice(device);
 

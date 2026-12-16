@@ -108,8 +108,7 @@ TEST_CASE("PoolOutOfMemoryFromItsAllocatorGivesAnEmptyPool")
 		},
 	};
 
-	Pool<Item> pool =
-		CreatePool<Item>(4, Allocator{ .m_Context = nullptr, .m_Functions = &REFUSE });
+	Pool<Item> pool = CreatePool<Item>(4, Allocator{ .m_Context = nullptr, .m_Functions = &REFUSE });
 
 	CHECK(pool.m_Items == nullptr);
 	CHECK(pool.m_Capacity == 0);

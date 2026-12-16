@@ -20,31 +20,24 @@ static const uint LOW_HALF_MASK = 0xffffu;
 VertexOutput VSMainPacked(VertexInput input)
 {
 	const InstancePackedGPU instance = g_PackedInstances[input.instanceRow];
-	const float2 m00m01 =
-		f16tof32(uint2(instance.m_LinearHalves[0], instance.m_LinearHalves[0] >> 16));
+	const float2 m00m01 = f16tof32(uint2(instance.m_LinearHalves[0], instance.m_LinearHalves[0] >> 16));
 
-	const float2 m02m10 =
-		f16tof32(uint2(instance.m_LinearHalves[1], instance.m_LinearHalves[1] >> 16));
+	const float2 m02m10 = f16tof32(uint2(instance.m_LinearHalves[1], instance.m_LinearHalves[1] >> 16));
 
-	const float2 m11m12 =
-		f16tof32(uint2(instance.m_LinearHalves[2], instance.m_LinearHalves[2] >> 16));
+	const float2 m11m12 = f16tof32(uint2(instance.m_LinearHalves[2], instance.m_LinearHalves[2] >> 16));
 
-	const float2 m20m21 =
-		f16tof32(uint2(instance.m_LinearHalves[3], instance.m_LinearHalves[3] >> 16));
+	const float2 m20m21 = f16tof32(uint2(instance.m_LinearHalves[3], instance.m_LinearHalves[3] >> 16));
 
 	const float m22 = f16tof32(instance.m_LastLinearAndMaterial & LOW_HALF_MASK);
 	const float3 row0 = float3(m00m01, m02m10.x);
 	const float3 row1 = float3(m02m10.y, m11m12);
 	const float3 row2 = float3(m20m21, m22);
-	const float3 translation =
-		float3(instance.m_Translation[0], instance.m_Translation[1], instance.m_Translation[2]);
+	const float3 translation = float3(instance.m_Translation[0], instance.m_Translation[1], instance.m_Translation[2]);
 
-	const float3 world =
-		float3(dot(row0, input.position), dot(row1, input.position), dot(row2, input.position)) +
+	const float3 world = float3(dot(row0, input.position), dot(row1, input.position), dot(row2, input.position)) +
 		translation;
 	// Rotation and uniform scale only: the normal uses the same linear part and is renormalized by the pixel shader.
-	const float3 normal =
-		float3(dot(row0, input.normal), dot(row1, input.normal), dot(row2, input.normal));
+	const float3 normal = float3(dot(row0, input.normal), dot(row1, input.normal), dot(row2, input.normal));
 
 	VertexOutput output;
 	output.clip = mul(g_Frame.viewProjection, float4(world, 1.0));

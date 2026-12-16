@@ -20,23 +20,22 @@ namespace prismlint
 
 		constexpr std::string_view ACCESS_WORDS[] = { "public", "private", "protected" };
 		constexpr std::string_view RECORD_WORDS[] = { "struct", "class", "union" };
-		constexpr std::string_view SCOPE_WORDS[] =
-		{ "namespace",
-													 "struct",
-													 "class",
-													 "union",
-													 "enum" };
+		constexpr std::string_view SCOPE_WORDS[] = { "namespace",
+			"struct",
+			"class",
+			"union",
+			"enum" };
 		constexpr std::string_view LOOP_WORDS[] = { "for", "while", "switch" };
-		constexpr std::string_view TRAILER_WORDS[] =
-		{ "const",    "volatile", "noexcept",
-													   "override", "final",
+		constexpr std::string_view TRAILER_WORDS[] = { "const", "volatile", "noexcept",
+			"override", "final",
 			"mutable" };
 		constexpr std::string_view PURE_TAILS[] = { "0", "default", "delete" };
 		constexpr std::string_view CONTROL_WORDS[] =
 		{
-			"if",       "for",      "while",      "switch",        "catch",         "return",
-			"sizeof",   "decltype", "alignof",    "alignas",       "static_assert", "noexcept",
-			"requires", "throw",    "__declspec", "__attribute__",
+			"if",      "for",     "while",         "switch",   "catch",    "return",
+			"sizeof",     "decltype",
+			"alignof", "alignas", "static_assert", "noexcept",
+			"requires", "throw",  "__declspec", "__attribute__",
 		};
 		constexpr std::string_view OPERATOR_WORD = "operator";
 
@@ -68,8 +67,7 @@ namespace prismlint
 			for (std::string_view word : ACCESS_WORDS)
 			{
 				const std::size_t colon = SkipSpaces(head, at + word.size());
-				const bool isAccess = StartsAt(head, at, word) && StartsAt(head, colon, ":") &&
-					!StartsAt(head, colon, "::");
+				const bool isAccess = StartsAt(head, at, word) && StartsAt(head, colon, ":") && !StartsAt(head, colon, "::");
 
 				if (isAccess)
 				{
@@ -200,8 +198,7 @@ namespace prismlint
 		{
 			const std::size_t afterInline = IsSpaceAt(head, 6) ? SkipSpaces(head, 6) : NPOS;
 
-			if (StartsAt(head, 0, "inline") && afterInline != NPOS &&
-				WordAt(head, afterInline, "namespace"))
+			if (StartsAt(head, 0, "inline") && afterInline != NPOS && WordAt(head, afterInline, "namespace"))
 			{
 				return true;
 			}
@@ -319,19 +316,16 @@ namespace prismlint
 			}
 
 			const std::size_t symbol = SkipSpaces(text, at + OPERATOR_WORD.size());
-			const std::size_t callClose =
-				StartsAt(text, symbol, "(") ? SkipSpaces(text, symbol + 1) : NPOS;
+			const std::size_t callClose = StartsAt(text, symbol, "(") ? SkipSpaces(text, symbol + 1) : NPOS;
 
-			if (callClose != NPOS && StartsAt(text, callClose, ")") &&
-				SkipSpaces(text, callClose + 1) == text.size())
+			if (callClose != NPOS && StartsAt(text, callClose, ")") && SkipSpaces(text, callClose + 1) == text.size())
 			{
 				return callClose + 1;
 			}
 
 			std::size_t end = symbol;
 
-			while (end < text.size() && text[end] != '(' &&
-				   !IsSpace(static_cast<unsigned char>(text[end])))
+			while (end < text.size() && text[end] != '(' && !IsSpace(static_cast<unsigned char>(text[end])))
 			{
 				++end;
 			}
@@ -370,7 +364,8 @@ namespace prismlint
 		{
 			for (std::size_t at = 0; at < trailer.size(); ++at)
 			{
-				const bool isWord = BoundaryBefore(trailer, at) &&
+				const bool isWord =
+					BoundaryBefore(trailer, at) &&
 					(StartsAt(trailer, at, "noexcept") || StartsAt(trailer, at, "requires"));
 
 				if (isWord && StartsAt(trailer, SkipSpaces(trailer, at + 8), "("))
@@ -458,8 +453,7 @@ namespace prismlint
 		bool IsStatementName(std::string_view last)
 		{
 			const bool isControl =
-				std::find(std::begin(CONTROL_WORDS), std::end(CONTROL_WORDS), last) !=
-				std::end(CONTROL_WORDS);
+				std::find(std::begin(CONTROL_WORDS), std::end(CONTROL_WORDS), last) != std::end(CONTROL_WORDS);
 
 			return isControl || (last.size() > 1 && IsUpperName(last));
 		}
@@ -473,8 +467,7 @@ namespace prismlint
 			for (auto group = groups.rbegin(); group != groups.rend(); ++group)
 			{
 				const std::string_view prefix = RightStrip(declarator.substr(0, group->first));
-				const std::string_view trailer =
-					CutSpecificationClause(declarator.substr(group->second + 1));
+				const std::string_view trailer = CutSpecificationClause(declarator.substr(group->second + 1));
 
 				std::string name;
 
@@ -605,16 +598,14 @@ namespace prismlint
 		// '(' or NPOS.
 		std::size_t ControlKeywordEnd(std::string_view head)
 		{
-			const std::size_t at =
-				StartsAt(head, 0, "else") && IsSpaceAt(head, 4) ? SkipSpaces(head, 4) : 0;
+			const std::size_t at = StartsAt(head, 0, "else") && IsSpaceAt(head, 4) ? SkipSpaces(head, 4) : 0;
 
 			if (StartsAt(head, at, "if"))
 			{
 				const std::size_t constexprAt = SkipSpaces(head, at + 2);
 				const std::size_t afterConstexpr = SkipSpaces(head, constexprAt + 9);
 
-				if (constexprAt > at + 2 && StartsAt(head, constexprAt, "constexpr") &&
-					StartsAt(head, afterConstexpr, "("))
+				if (constexprAt > at + 2 && StartsAt(head, constexprAt, "constexpr") && StartsAt(head, afterConstexpr, "("))
 				{
 					return afterConstexpr + 1;
 				}
@@ -666,13 +657,7 @@ namespace prismlint
 		return out;
 	}
 
-	std::size_t MatchingClose(
-		std::string_view text,
-		std::size_t start,
-		std::size_t stop,
-		char open,
-		char close
-	)
+	std::size_t MatchingClose(std::string_view text, std::size_t start, std::size_t stop, char open, char close)
 	{
 		int depth = 0;
 

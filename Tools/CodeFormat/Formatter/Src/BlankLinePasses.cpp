@@ -29,14 +29,14 @@ namespace codeformat
 		char PunctuationAt(const SourceText& source, const TokenTable& tokens, u32 i)
 		{
 			return tokens.m_Types[i] == TokenType::PUNCTUATION ? source.m_Text[tokens.m_Offsets[i]]
-															   : NO_PUNCTUATION;
+				: NO_PUNCTUATION;
 		}
 
 		std::string_view WordAt(const SourceText& source, const TokenTable& tokens, u32 i)
 		{
 			return tokens.m_Types[i] == TokenType::IDENTIFIER
 				? source.m_Text.substr(tokens.m_Offsets[i], tokens.m_Lengths[i])
-				: std::string_view();
+															  : std::string_view();
 		}
 
 		u32 LineStartOffset(const SourceText& source, u32 offset)
@@ -68,8 +68,7 @@ namespace codeformat
 			u32 first = statement;
 
 			while (first > 0 && IsComment(tokens.m_Types[first - 1]) &&
-				   tokens.m_EndLines[first - 1] + 1 == tokens.m_Lines[first] &&
-				   StartsLine(tokens, first - 1))
+				   tokens.m_EndLines[first - 1] + 1 == tokens.m_Lines[first] && StartsLine(tokens, first - 1))
 			{
 				--first;
 			}
@@ -78,30 +77,14 @@ namespace codeformat
 		}
 
 		// A blank line in front of the line that holds token `first`.
-		void AddBlankLineBefore(
-			const SourceText& source,
-			const TokenTable& tokens,
-			u32 first,
-			EditTable& edits
-		)
+		void AddBlankLineBefore(const SourceText& source, const TokenTable& tokens, u32 first, EditTable& edits)
 		{
-			edits.Add
-			(
-				LineStartOffset(source, tokens.m_Offsets[first]),
-				0,
-				tokens.m_Lines[first],
-				source.m_LineEnding
-			);
+			edits.Add(LineStartOffset(source, tokens.m_Offsets[first]), 0, tokens.m_Lines[first], source.m_LineEnding);
 		}
 
 		// Adds the blank line in front of the statement that starts at token `statement` (with its leading comments) unless
 		// one is there already or the statement does not start its line.
-		void SeparateStatement(
-			const SourceText& source,
-			const TokenTable& tokens,
-			u32 statement,
-			EditTable& edits
-		)
+		void SeparateStatement(const SourceText& source, const TokenTable& tokens, u32 statement, EditTable& edits)
 		{
 			const u32 first = StartOfLeadingComments(tokens, statement);
 
@@ -116,7 +99,7 @@ namespace codeformat
 		u32 EndOfScope(const TokenRange& scope, const TokenTable& tokens)
 		{
 			return scope.last == INVALID_INDEX ? tokens.Count()
-											   : std::min(scope.last, tokens.Count());
+				: std::min(scope.last, tokens.Count());
 		}
 	} // namespace
 
@@ -150,8 +133,7 @@ namespace codeformat
 		}
 
 		// `#pragma once`, with any spacing around the words.
-		std::string_view directive =
-			source.m_Text.substr(tokens.m_Offsets[next], tokens.m_Lengths[next]);
+		std::string_view directive = source.m_Text.substr(tokens.m_Offsets[next], tokens.m_Lengths[next]);
 
 		const auto skipSpaces = [&]()
 		{
@@ -267,12 +249,7 @@ namespace codeformat
 
 		// The token index where the `template < ... >` argument list that starts at `angleOpen` ends (its closing `>`, or
 		// `limit` when there is none before it).
-		u32 SkipTemplateArguments(
-			const SourceText& source,
-			const TokenTable& tokens,
-			u32 angleOpen,
-			u32 limit
-		)
+		u32 SkipTemplateArguments(const SourceText& source, const TokenTable& tokens, u32 angleOpen, u32 limit)
 		{
 			u32 depth = 0;
 			u32 i = angleOpen;
@@ -294,8 +271,7 @@ namespace codeformat
 		// Is `word` a keyword that opens a scope whose statements are declarations?
 		bool IsScopeKeyword(std::string_view word)
 		{
-			return word == "namespace" || word == "class" || word == "struct" || word == "union" ||
-				word == "extern";
+			return word == "namespace" || word == "class" || word == "struct" || word == "union" || word == "extern";
 		}
 
 		// Does the text in front of a `{` (from `statementStart`) open a namespace, class, struct, union or extern block?
@@ -327,8 +303,7 @@ namespace codeformat
 
 				const std::string_view word = WordAt(source, tokens, i);
 
-				if (word == "template" && i + 1 < open &&
-					PunctuationAt(source, tokens, i + 1) == '<')
+				if (word == "template" && i + 1 < open && PunctuationAt(source, tokens, i + 1) == '<')
 				{
 					i = SkipTemplateArguments(source, tokens, i + 1, open);
 					continue;
@@ -432,9 +407,8 @@ namespace codeformat
 					return true; // `-> type`: the rest is the return type
 				}
 
-				const bool isQualifier = word == "const" || word == "volatile" ||
-					word == "noexcept" || word == "override" || word == "final" ||
-					word == "default" || word == "delete";
+				const bool isQualifier = word == "const" || word == "volatile" || word == "noexcept" || word == "override" ||
+					word == "final" || word == "default" || word == "delete";
 				const bool isPure = c == '=' || c == '&' || tokens.m_Types[i] == TokenType::NUMBER;
 
 				if (!isQualifier && !isPure)
@@ -458,14 +432,12 @@ namespace codeformat
 		{
 			const std::string_view first = WordAt(source, tokens, head);
 
-			if (first == "using" || first == "typedef" || first == "static_assert" ||
-				first == "return" || first == "namespace")
+			if (first == "using" || first == "typedef" || first == "static_assert" || first == "return" || first == "namespace")
 			{
 				return false;
 			}
 
-			if (IsConstantName(first) && head + 1 < semicolon &&
-				PunctuationAt(source, tokens, head + 1) == '(')
+			if (IsConstantName(first) && head + 1 < semicolon && PunctuationAt(source, tokens, head + 1) == '(')
 			{
 				return false; // a macro call such as `PROFILE_ZONE(name);`
 			}
@@ -515,8 +487,7 @@ namespace codeformat
 				++head;
 			}
 
-			if (!level.m_IsScope || head >= semicolon ||
-				!IsFunctionDeclaration(source, tokens, query, head, semicolon))
+			if (!level.m_IsScope || head >= semicolon || !IsFunctionDeclaration(source, tokens, query, head, semicolon))
 			{
 				level.m_PreviousDeclarationEnd = INVALID_INDEX;
 
@@ -526,8 +497,7 @@ namespace codeformat
 			const u32 previous = level.m_PreviousDeclarationEnd;
 			level.m_PreviousDeclarationEnd = semicolon;
 
-			if (previous == INVALID_INDEX ||
-				tokens.m_Lines[first] > tokens.m_EndLines[previous] + 1)
+			if (previous == INVALID_INDEX || tokens.m_Lines[first] > tokens.m_EndLines[previous] + 1)
 			{
 				return;
 			}
@@ -636,12 +606,7 @@ namespace codeformat
 	namespace
 	{
 		// Is the `{` at `open` the body of an if/else/for/while/switch/do/try/catch (what blank-between-blocks separates)?
-		bool IsControlBlock(
-			const SourceText& source,
-			const TokenTable& tokens,
-			const StructureQuery& query,
-			u32 open
-		)
+		bool IsControlBlock(const SourceText& source, const TokenTable& tokens, const StructureQuery& query, u32 open)
 		{
 			if (open == 0)
 			{
@@ -670,8 +635,7 @@ namespace codeformat
 
 			const std::string_view keyword = WordAt(source, tokens, paren - 1);
 
-			return keyword == "if" || keyword == "for" || keyword == "while" ||
-				keyword == "switch" || keyword == "catch";
+			return keyword == "if" || keyword == "for" || keyword == "while" || keyword == "switch" || keyword == "catch";
 		}
 
 		// The `;` that ends the `return` statement at token `returnIndex`, skipping bracketed groups. Stops early on an
@@ -708,12 +672,7 @@ namespace codeformat
 		}
 
 		// Is the `}` at token `closeBrace` the end of a control block that blank-between-blocks separates?
-		bool EndsControlBlock(
-			const SourceText& source,
-			const TokenTable& tokens,
-			const StructureQuery& query,
-			u32 closeBrace
-		)
+		bool EndsControlBlock(const SourceText& source, const TokenTable& tokens, const StructureQuery& query, u32 closeBrace)
 		{
 			const u32 open = query.FindPartnerBracket(closeBrace);
 
@@ -788,8 +747,7 @@ namespace codeformat
 				continue;
 			}
 
-			if (previous == '}' && options.m_BlankBetweenBlocks &&
-				EndsControlBlock(source, tokens, query, before - 1))
+			if (previous == '}' && options.m_BlankBetweenBlocks && EndsControlBlock(source, tokens, query, before - 1))
 			{
 				continue;
 			}
@@ -805,8 +763,7 @@ namespace codeformat
 	{
 		bool IsBlockStartKeyword(std::string_view word)
 		{
-			return word == "if" || word == "for" || word == "while" || word == "switch" ||
-				word == "try" || word == "do";
+			return word == "if" || word == "for" || word == "while" || word == "switch" || word == "try" || word == "do";
 		}
 
 		// The offsets where an edit already inserts a line ending (no bytes removed), for the "already queued" test.
@@ -819,9 +776,7 @@ namespace codeformat
 				for (u32 e = firstEdit; e < edits.Count(); ++e)
 				{
 					if (edits.m_RemoveLengths[e] == 0 &&
-						std::string_view(edits.m_TextPool)
-								.substr(edits.m_TextOffsets[e], edits.m_TextLengths[e]) ==
-							lineEnding)
+						std::string_view(edits.m_TextPool).substr(edits.m_TextOffsets[e], edits.m_TextLengths[e]) == lineEnding)
 					{
 						m_Offsets.insert(edits.offset[e]);
 					}
@@ -850,12 +805,7 @@ namespace codeformat
 
 		// Is the `while` at token `i` the tail of a braceless `do x; while (c);` (its `)` is followed by `;`)? Comments
 		// between the words and the brackets are skipped.
-		bool IsDoWhileTail(
-			const SourceText& source,
-			const TokenTable& tokens,
-			const StructureQuery& query,
-			u32 i
-		)
+		bool IsDoWhileTail(const SourceText& source, const TokenTable& tokens, const StructureQuery& query, u32 i)
 		{
 			const u32 open = SkipComments(tokens, i + 1);
 

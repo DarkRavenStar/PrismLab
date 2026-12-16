@@ -60,15 +60,7 @@ namespace core
 #if defined(_WIN32)
 		return VirtualAlloc(nullptr, static_cast<SIZE_T>(bytes), MEM_RESERVE, PAGE_NOACCESS);
 #else
-		void* memory = mmap
-		(
-			nullptr,
-			static_cast<size_t>(bytes),
-			PROT_NONE,
-			MAP_PRIVATE | MAP_ANONYMOUS,
-			-1,
-			0
-		);
+		void* memory = mmap(nullptr, static_cast<size_t>(bytes), PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
 
 		return memory == MAP_FAILED ? nullptr : memory;
 #endif
@@ -83,8 +75,7 @@ namespace core
 
 		const u64 bytes = AlignUp(size, GetPageSize());
 #if defined(_WIN32)
-		return VirtualAlloc(memory, static_cast<SIZE_T>(bytes), MEM_COMMIT, PAGE_READWRITE) !=
-			nullptr;
+		return VirtualAlloc(memory, static_cast<SIZE_T>(bytes), MEM_COMMIT, PAGE_READWRITE) != nullptr;
 #else
 		return mprotect(memory, static_cast<size_t>(bytes), PROT_READ | PROT_WRITE) == 0;
 #endif
@@ -183,15 +174,7 @@ namespace core
 #else
 		constexpr int GUARDED_MAP_FLAGS = MAP_PRIVATE | MAP_ANONYMOUS;
 #endif
-		void* memory = mmap
-		(
-			nullptr,
-			static_cast<size_t>(totalSize),
-			PROT_READ | PROT_WRITE,
-			GUARDED_MAP_FLAGS,
-			-1,
-			0
-		);
+		void* memory = mmap(nullptr, static_cast<size_t>(totalSize), PROT_READ | PROT_WRITE, GUARDED_MAP_FLAGS, -1, 0);
 
 		if (memory == MAP_FAILED)
 		{

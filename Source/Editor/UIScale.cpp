@@ -44,12 +44,7 @@ namespace editor
 		return std::clamp(displayScale / pixelDensity, MIN_UI_SCALE, MAX_UI_SCALE);
 	}
 
-	f32 ResolveUIScale(
-		f32 requested,
-		bool isHeadless,
-		f32 windowDisplayScale,
-		f32 windowPixelDensity
-	)
+	f32 ResolveUIScale(f32 requested, bool isHeadless, f32 windowDisplayScale, f32 windowPixelDensity)
 	{
 		if (IsValidUIScale(requested))
 		{

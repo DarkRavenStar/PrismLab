@@ -68,13 +68,11 @@ namespace
 	constexpr u64 FILETIME_TICKS_TO_UNIX_EPOCH = 116444736000000000;
 	constexpr MINIDUMP_TYPE MINIMAL_DUMP_TYPE = static_cast<MINIDUMP_TYPE>
 	(
-		MiniDumpWithThreadInfo | MiniDumpWithUnloadedModules |
-		MiniDumpWithIndirectlyReferencedMemory
+		MiniDumpWithThreadInfo | MiniDumpWithUnloadedModules | MiniDumpWithIndirectlyReferencedMemory
 	);
 	constexpr MINIDUMP_TYPE FULL_DUMP_TYPE = static_cast<MINIDUMP_TYPE>
 	(
-		MiniDumpWithFullMemory | MiniDumpWithHandleData | MiniDumpWithThreadInfo |
-		MiniDumpWithUnloadedModules
+		MiniDumpWithFullMemory | MiniDumpWithHandleData | MiniDumpWithThreadInfo | MiniDumpWithUnloadedModules
 	);
 #elif PLATFORM_HAS_LINUX_KERNEL
 	constexpr int FATAL_SIGNALS[] = { SIGSEGV, SIGBUS, SIGFPE, SIGILL, SIGABRT, SIGTRAP };
@@ -178,8 +176,6 @@ namespace platform
 
 namespace
 {
-	using platform::CrashHandlerState;
-	using platform::PlatformStatus;
 
 #if PLATFORM_IS_WINDOWS
 	u32 AppendWideText(WCHAR* buffer, u32 position, const WCHAR* text)
@@ -209,7 +205,7 @@ namespace
 		return AppendWideText(buffer, position, digits + index);
 	}
 
-	void WriteDumpFile(CrashHandlerState& state)
+	void WriteDumpFile(platform::CrashHandlerState& state)
 	{
 		FILETIME now = {};
 		GetSystemTimeAsFileTime(&now);
@@ -224,16 +220,7 @@ namespace
 		position = AppendWideDecimal(path, position, GetCurrentProcessId());
 		AppendWideText(path, position, L".dmp");
 
-		HANDLE file = CreateFileW
-		(
-			path,
-			GENERIC_WRITE,
-			0,
-			nullptr,
-			CREATE_ALWAYS,
-			FILE_ATTRIBUTE_NORMAL,
-			nullptr
-		);
+		HANDLE file = CreateFileW(path, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
 
 		if (file == INVALID_HANDLE_VALUE)
 		{
@@ -244,23 +231,14 @@ namespace
 		exception.ThreadId = state.m_CrashingThreadId;
 		exception.ExceptionPointers = state.m_Exception;
 		exception.ClientPointers = FALSE;
-		state.m_WriteDump
-		(
-			GetCurrentProcess(),
-			GetCurrentProcessId(),
-			file,
-			state.m_DumpType,
-			&exception,
-			nullptr,
-			nullptr
-		);
+		state.m_WriteDump(GetCurrentProcess(), GetCurrentProcessId(), file, state.m_DumpType, &exception, nullptr, nullptr);
 
 		CloseHandle(file);
 	}
 
 	DWORD WINAPI DumpThreadMain(void* parameter)
 	{
-		WriteDumpFile(*static_cast<CrashHandlerState*>(parameter));
+		WriteDumpFile(*static_cast<platform::CrashHandlerState*>(parameter));
 
 		return 0;
 	}
@@ -269,7 +247,7 @@ namespace
 	// MiniDumpWriteDump warns against calling it on the thread being described. The helper exists only during the crash.
 	LONG WINAPI OnUnhandledException(EXCEPTION_POINTERS* exception)
 	{
-		CrashHandlerState* state = g_ActiveState.load(std::memory_order_acquire);
+		platform::CrashHandlerState* state = g_ActiveState.load(std::memory_order_acquire);
 
 		if (state == nullptr)
 		{
@@ -286,15 +264,8 @@ namespace
 
 		state->m_Exception = exception;
 		state->m_CrashingThreadId = GetCurrentThreadId();
-		HANDLE thread = CreateThread
-		(
-			nullptr,
-			DUMP_THREAD_STACK_BYTES,
-			&DumpThreadMain,
-			state,
-			STACK_SIZE_PARAM_IS_A_RESERVATION,
-			nullptr
-		);
+		HANDLE thread =
+			CreateThread(nullptr, DUMP_THREAD_STACK_BYTES, &DumpThreadMain, state, STACK_SIZE_PARAM_IS_A_RESERVATION, nullptr);
 
 		if (thread != nullptr)
 		{
@@ -338,40 +309,31 @@ namespace
 	}
 #endif
 
-	PlatformStatus InstallNative(const platform::CrashHandlerDesc& desc, CrashHandlerState& state)
+	platform::PlatformStatus InstallNative(const platform::CrashHandlerDesc& desc, platform::CrashHandlerState& state)
 	{
 		WCHAR directory[PATH_PREFIX_CAPACITY];
 		WCHAR prefix[PATH_PREFIX_CAPACITY];
 
-		const bool isDirectoryConverted = platform::detail::ConvertUTF8ToWidePath
-		(
-			desc.m_OutputDirectory,
-			directory,
-			PATH_PREFIX_CAPACITY
-		);
+		const bool isDirectoryConverted =
+			platform::detail::ConvertUTF8ToWidePath(desc.m_OutputDirectory, directory, PATH_PREFIX_CAPACITY);
 
 		if (!isDirectoryConverted)
 		{
-			return PlatformStatus::INVALID_ARGUMENT;
+			return platform::PlatformStatus::INVALID_ARGUMENT;
 		}
 
-		const bool isPrefixConverted = platform::detail::ConvertUTF8ToWidePath
-		(
-			desc.m_FilePrefix,
-			prefix,
-			PATH_PREFIX_CAPACITY
-		);
+		const bool isPrefixConverted = platform::detail::ConvertUTF8ToWidePath(desc.m_FilePrefix, prefix, PATH_PREFIX_CAPACITY);
 
 		if (!isPrefixConverted)
 		{
-			return PlatformStatus::INVALID_ARGUMENT;
+			return platform::PlatformStatus::INVALID_ARGUMENT;
 		}
 
 		const DWORD attributes = GetFileAttributesW(directory);
 
 		if (attributes == INVALID_FILE_ATTRIBUTES || (attributes & FILE_ATTRIBUTE_DIRECTORY) == 0)
 		{
-			return PlatformStatus::NOT_FOUND;
+			return platform::PlatformStatus::NOT_FOUND;
 		}
 
 		u32 position = AppendWideText(state.m_PathPrefix, 0, directory);
@@ -383,27 +345,24 @@ namespace
 
 		if (state.m_DbgHelp == nullptr)
 		{
-			return PlatformStatus::NOT_SUPPORTED;
+			return platform::PlatformStatus::NOT_SUPPORTED;
 		}
 
-		void* writeDump =
-			reinterpret_cast<void*>(GetProcAddress(state.m_DbgHelp, "MiniDumpWriteDump"));
+		void* writeDump = reinterpret_cast<void*>(GetProcAddress(state.m_DbgHelp, "MiniDumpWriteDump"));
 
 		if (writeDump == nullptr)
 		{
-			return PlatformStatus::NOT_SUPPORTED;
+			return platform::PlatformStatus::NOT_SUPPORTED;
 		}
 
 		state.m_WriteDump = reinterpret_cast<MiniDumpWriteDumpFunction>(writeDump);
 		state.m_DumpType = desc.m_WithFullMemory ? FULL_DUMP_TYPE : MINIMAL_DUMP_TYPE;
 
 		// No Windows Error Reporting or C runtime dialog: the process may run with nobody watching.
-		state.m_PreviousErrorMode =
-			SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);
+		state.m_PreviousErrorMode = SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);
 #if defined(_MSC_VER)
 		_set_error_mode(_OUT_TO_STDERR);
-		state.m_PreviousAbortBehavior =
-			_set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
+		state.m_PreviousAbortBehavior = _set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
 
 		_CrtSetReportMode(_CRT_ASSERT, _CRTDBG_MODE_DEBUG);
 		_CrtSetReportMode(_CRT_ERROR, _CRTDBG_MODE_DEBUG);
@@ -413,10 +372,10 @@ namespace
 		state.m_PreviousAbortSignal = signal(SIGABRT, &OnAbortSignal);
 		state.m_PreviousFilter = SetUnhandledExceptionFilter(&OnUnhandledException);
 
-		return PlatformStatus::OK;
+		return platform::PlatformStatus::OK;
 	}
 
-	void UninstallNative(CrashHandlerState& state)
+	void UninstallNative(platform::CrashHandlerState& state)
 	{
 		if (state.m_WriteDump != nullptr)
 		{
@@ -426,11 +385,7 @@ namespace
 #if defined(_MSC_VER)
 			_set_invalid_parameter_handler(state.m_PreviousInvalidParameter);
 			_set_purecall_handler(state.m_PreviousPureCall);
-			_set_abort_behavior
-			(
-				state.m_PreviousAbortBehavior,
-				_WRITE_ABORT_MSG | _CALL_REPORTFAULT
-			);
+			_set_abort_behavior(state.m_PreviousAbortBehavior, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
 #endif
 		}
 
@@ -440,14 +395,14 @@ namespace
 		}
 	}
 
-	PlatformStatus RegisterThreadNative(CrashHandlerState&)
+	platform::PlatformStatus RegisterThreadNative(platform::CrashHandlerState&)
 	{
 		ULONG guarantee = STACK_GUARANTEE_BYTES;
 
-		return SetThreadStackGuarantee(&guarantee) ? PlatformStatus::OK : PlatformStatus::IO_ERROR;
+		return SetThreadStackGuarantee(&guarantee) ? platform::PlatformStatus::OK : platform::PlatformStatus::IO_ERROR;
 	}
 
-	void UnregisterThreadNative(CrashHandlerState&) {}
+	void UnregisterThreadNative(platform::CrashHandlerState&) {}
 #elif PLATFORM_HAS_LINUX_KERNEL
 	// Reads memory that may be unmapped without faulting: the kernel checks the address and reports EFAULT.
 	bool ReadMemorySafely(u64 address, void* target, u64 bytes)
@@ -462,18 +417,13 @@ namespace
 		return process_vm_readv(getpid(), &local, 1, &remote, 1, 0) == static_cast<ssize_t>(bytes);
 	}
 
-	void FlushReport(CrashHandlerState& state)
+	void FlushReport(platform::CrashHandlerState& state)
 	{
 		u32 written = 0;
 
 		while (written < state.m_ReportBytesUsed)
 		{
-			const ssize_t result = write
-			(
-				state.m_ReportFile,
-				state.m_ReportBuffer + written,
-				state.m_ReportBytesUsed - written
-			);
+			const ssize_t result = write(state.m_ReportFile, state.m_ReportBuffer + written, state.m_ReportBytesUsed - written);
 
 			if (result <= 0)
 			{
@@ -491,7 +441,7 @@ namespace
 		state.m_ReportBytesUsed = 0;
 	}
 
-	void ReportText(CrashHandlerState& state, const char* text)
+	void ReportText(platform::CrashHandlerState& state, const char* text)
 	{
 		while (*text != '\0')
 		{
@@ -504,7 +454,7 @@ namespace
 		}
 	}
 
-	void ReportHex(CrashHandlerState& state, u64 value)
+	void ReportHex(platform::CrashHandlerState& state, u64 value)
 	{
 		char text[19] = "0x0000000000000000";
 		static const char HEX_DIGITS[] = "0123456789abcdef";
@@ -517,7 +467,7 @@ namespace
 		ReportText(state, text);
 	}
 
-	void ReportDecimal(CrashHandlerState& state, u64 value)
+	void ReportDecimal(platform::CrashHandlerState& state, u64 value)
 	{
 		char digits[DECIMAL_DIGITS_U64 + 1];
 		u32 index = DECIMAL_DIGITS_U64;
@@ -532,7 +482,7 @@ namespace
 		ReportText(state, digits + index);
 	}
 
-	void ReportHexLine(CrashHandlerState& state, const char* key, u64 value)
+	void ReportHexLine(platform::CrashHandlerState& state, const char* key, u64 value)
 	{
 		ReportText(state, key);
 		ReportText(state, " ");
@@ -540,7 +490,7 @@ namespace
 		ReportText(state, "\n");
 	}
 
-	void ReportDecimalLine(CrashHandlerState& state, const char* key, u64 value)
+	void ReportDecimalLine(platform::CrashHandlerState& state, const char* key, u64 value)
 	{
 		ReportText(state, key);
 		ReportText(state, " ");
@@ -617,8 +567,7 @@ namespace
 
 			if (programHeader.p_type == PT_LOAD && !hasFirstLoad)
 			{
-				module.m_LoadBias =
-					module.m_Base - (programHeader.p_vaddr & ~PAGE_OFFSET_MASK_MINIMUM);
+				module.m_LoadBias = module.m_Base - (programHeader.p_vaddr & ~PAGE_OFFSET_MASK_MINIMUM);
 
 				hasFirstLoad = true;
 			}
@@ -656,8 +605,7 @@ namespace
 				}
 
 				const u64 nameAddress = noteAddress + sizeof(note);
-				const u64 descriptionAddress =
-					nameAddress + ((static_cast<u64>(note.n_namesz) + 3) & ~3ull);
+				const u64 descriptionAddress = nameAddress + ((static_cast<u64>(note.n_namesz) + 3) & ~3ull);
 
 				char name[4] = {};
 				const bool isBuildId = note.n_type == NT_GNU_BUILD_ID &&
@@ -679,7 +627,7 @@ namespace
 	}
 
 	// One /proc/self/maps line: "start-end perms offset dev inode   path".
-	void HandleMapsLine(CrashHandlerState& state, const char* line)
+	void HandleMapsLine(platform::CrashHandlerState& state, const char* line)
 	{
 		const char* cursor = line;
 		const u64 start = ParseHexText(cursor);
@@ -743,7 +691,7 @@ namespace
 		ReadElfInformation(module);
 	}
 
-	void CollectModules(CrashHandlerState& state)
+	void CollectModules(platform::CrashHandlerState& state)
 	{
 		const int file = open("/proc/self/maps", O_RDONLY | O_CLOEXEC);
 
@@ -788,7 +736,7 @@ namespace
 		close(file);
 	}
 
-	const ModuleRow* FindModule(const CrashHandlerState& state, u64 address, u32& moduleIndex)
+	const ModuleRow* FindModule(const platform::CrashHandlerState& state, u64 address, u32& moduleIndex)
 	{
 		for (u32 i = 0; i < state.m_ModuleCount; ++i)
 		{
@@ -803,7 +751,7 @@ namespace
 		return nullptr;
 	}
 
-	void ReportAddress(CrashHandlerState& state, const char* key, u32 index, u64 address)
+	void ReportAddress(platform::CrashHandlerState& state, const char* key, u32 index, u64 address)
 	{
 		ReportText(state, key);
 		ReportText(state, " ");
@@ -828,14 +776,11 @@ namespace
 		RegisterSet registers;
 		const ucontext_t* userContext = static_cast<const ucontext_t*>(context);
 #if defined(__x86_64__)
-		registers.m_ProgramCounter =
-			static_cast<u64>(userContext->uc_mcontext.gregs[X86_64_GREG_RIP]);
+		registers.m_ProgramCounter = static_cast<u64>(userContext->uc_mcontext.gregs[X86_64_GREG_RIP]);
 
-		registers.m_StackPointer =
-			static_cast<u64>(userContext->uc_mcontext.gregs[X86_64_GREG_RSP]);
+		registers.m_StackPointer = static_cast<u64>(userContext->uc_mcontext.gregs[X86_64_GREG_RSP]);
 
-		registers.m_FramePointer =
-			static_cast<u64>(userContext->uc_mcontext.gregs[X86_64_GREG_RBP]);
+		registers.m_FramePointer = static_cast<u64>(userContext->uc_mcontext.gregs[X86_64_GREG_RBP]);
 #elif defined(__aarch64__)
 		registers.m_ProgramCounter = userContext->uc_mcontext.pc;
 		registers.m_StackPointer = userContext->uc_mcontext.sp;
@@ -847,7 +792,7 @@ namespace
 		return registers;
 	}
 
-	u32 WalkFramePointers(CrashHandlerState& state, const RegisterSet& registers)
+	u32 WalkFramePointers(platform::CrashHandlerState& state, const RegisterSet& registers)
 	{
 		u32 frameCount = 0;
 		state.m_Frames[frameCount++] = registers.m_ProgramCounter;
@@ -860,8 +805,7 @@ namespace
 
 		u64 framePointer = registers.m_FramePointer;
 
-		while (frameCount < MAX_FRAMES && framePointer != 0 &&
-			   (framePointer & STACK_WORD_ALIGNMENT_MASK) == 0)
+		while (frameCount < MAX_FRAMES && framePointer != 0 && (framePointer & STACK_WORD_ALIGNMENT_MASK) == 0)
 		{
 			u64 frameRecord[2] = {};
 
@@ -873,8 +817,7 @@ namespace
 
 			state.m_Frames[frameCount++] = frameRecord[1];
 
-			if (frameRecord[0] <=
-				framePointer) // stacks grow down, so the saved frame must be higher
+			if (frameRecord[0] <= framePointer) // stacks grow down, so the saved frame must be higher
 			{
 				break;
 			}
@@ -885,7 +828,7 @@ namespace
 		return frameCount;
 	}
 
-	void ReportStackCandidates(CrashHandlerState& state, const RegisterSet& registers)
+	void ReportStackCandidates(platform::CrashHandlerState& state, const RegisterSet& registers)
 	{
 		u32 candidateCount = 0;
 
@@ -893,12 +836,7 @@ namespace
 		{
 			u64 word = 0;
 
-			if (!ReadMemorySafely
-				(
-					registers.m_StackPointer + static_cast<u64>(i) * sizeof(u64),
-					&word,
-					sizeof(word)
-				))
+			if (!ReadMemorySafely(registers.m_StackPointer + static_cast<u64>(i) * sizeof(u64), &word, sizeof(word)))
 			{
 				break;
 			}
@@ -913,7 +851,7 @@ namespace
 	}
 
 	// One module line of the report. Only ReportText, ReportDecimal, ReportHex and FlushReport: async-signal-safe, no allocation.
-	static void ReportModule(CrashHandlerState& state, u32 i)
+	static void ReportModule(platform::CrashHandlerState& state, u32 i)
 	{
 		const ModuleRow& module = state.m_Modules[i];
 		ReportText(state, "module ");
@@ -935,10 +873,7 @@ namespace
 
 		for (u32 k = 0; k < module.m_BuildIdBytes; ++k)
 		{
-			const char text[3] =
-			{ HEX_DIGITS[module.m_BuildId[k] >> 4],
-								   HEX_DIGITS[module.m_BuildId[k] & 0xF],
-								   '\0' };
+			const char text[3] = { HEX_DIGITS[module.m_BuildId[k] >> 4], HEX_DIGITS[module.m_BuildId[k] & 0xF], '\0' };
 
 			ReportText(state, text);
 		}
@@ -953,12 +888,7 @@ namespace
 		}
 	}
 
-	void WriteReport(
-		CrashHandlerState& state,
-		int signalNumber,
-		const siginfo_t* information,
-		const void* context
-	)
+	void WriteReport(platform::CrashHandlerState& state, int signalNumber, const siginfo_t* information, const void* context)
 	{
 		timespec now = {};
 		clock_gettime(CLOCK_REALTIME, &now);
@@ -986,8 +916,7 @@ namespace
 		appendDecimal(static_cast<u64>(getpid()));
 		std::memcpy(path + position, ".txt", 5);
 
-		state.m_ReportFile =
-			open(path, O_CREAT | O_TRUNC | O_WRONLY | O_CLOEXEC, S_IRUSR | S_IWUSR | S_IRGRP);
+		state.m_ReportFile = open(path, O_CREAT | O_TRUNC | O_WRONLY | O_CLOEXEC, S_IRUSR | S_IWUSR | S_IRGRP);
 
 		if (state.m_ReportFile < 0)
 		{
@@ -1006,12 +935,7 @@ namespace
 		ReportText(state, GetSignalName(signalNumber));
 		ReportText(state, "\n");
 		ReportDecimalLine(state, "code", static_cast<u64>(static_cast<i64>(information->si_code)));
-		ReportHexLine
-		(
-			state,
-			"fault_address",
-			static_cast<u64>(reinterpret_cast<uintptr_t>(information->si_addr))
-		);
+		ReportHexLine(state, "fault_address", static_cast<u64>(reinterpret_cast<uintptr_t>(information->si_addr)));
 
 		ReportHexLine(state, "pc", registers.m_ProgramCounter);
 		ReportHexLine(state, "sp", registers.m_StackPointer);
@@ -1036,7 +960,7 @@ namespace
 		close(state.m_ReportFile);
 	}
 
-	void RestorePreviousHandlers(CrashHandlerState& state)
+	void RestorePreviousHandlers(platform::CrashHandlerState& state)
 	{
 		// Only the slots install filled: restoring an unsaved (zeroed) slot would reset a handler another library installed.
 		for (u32 i = 0; i < state.m_InstalledSignalCount; ++i)
@@ -1049,7 +973,7 @@ namespace
 
 	void OnFatalSignal(int signalNumber, siginfo_t* information, void* context)
 	{
-		CrashHandlerState* state = g_ActiveState.load(std::memory_order_acquire);
+		platform::CrashHandlerState* state = g_ActiveState.load(std::memory_order_acquire);
 
 		if (state != nullptr)
 		{
@@ -1075,7 +999,7 @@ namespace
 		}
 	}
 
-	PlatformStatus RegisterThreadNative(CrashHandlerState& state)
+	platform::PlatformStatus RegisterThreadNative(platform::CrashHandlerState& state)
 	{
 		stack_t current = {};
 
@@ -1084,10 +1008,9 @@ namespace
 			const u8* address = static_cast<const u8*>(current.ss_sp);
 
 			if (address >= state.m_AlternateStacks &&
-				address < state.m_AlternateStacks +
-						static_cast<u64>(state.m_MaxThreads) * ALTERNATE_STACK_BYTES)
+				address < state.m_AlternateStacks + static_cast<u64>(state.m_MaxThreads) * ALTERNATE_STACK_BYTES)
 			{
-				return PlatformStatus::OK; // already registered
+				return platform::PlatformStatus::OK; // already registered
 			}
 		}
 
@@ -1095,8 +1018,7 @@ namespace
 		{
 			u32 expected = 0;
 
-			if (!state.m_SlotInUse[i]
-					 .compare_exchange_strong(expected, 1, std::memory_order_acq_rel))
+			if (!state.m_SlotInUse[i].compare_exchange_strong(expected, 1, std::memory_order_acq_rel))
 			{
 				continue;
 			}
@@ -1107,7 +1029,7 @@ namespace
 			{
 				state.m_SlotInUse[i].store(0, std::memory_order_release);
 
-				return PlatformStatus::IO_ERROR;
+				return platform::PlatformStatus::IO_ERROR;
 			}
 
 			stack_t alternate = {};
@@ -1118,18 +1040,18 @@ namespace
 			{
 				state.m_SlotInUse[i].store(0, std::memory_order_release);
 
-				return PlatformStatus::IO_ERROR;
+				return platform::PlatformStatus::IO_ERROR;
 			}
 
 			state.m_PreviousAlternateStacks[i] = previous;
 
-			return PlatformStatus::OK;
+			return platform::PlatformStatus::OK;
 		}
 
-		return PlatformStatus::OUT_OF_MEMORY;
+		return platform::PlatformStatus::OUT_OF_MEMORY;
 	}
 
-	void UnregisterThreadNative(CrashHandlerState& state)
+	void UnregisterThreadNative(platform::CrashHandlerState& state)
 	{
 		stack_t current = {};
 
@@ -1141,26 +1063,24 @@ namespace
 		const u8* address = static_cast<const u8*>(current.ss_sp);
 
 		if (address < state.m_AlternateStacks ||
-			address >= state.m_AlternateStacks +
-					static_cast<u64>(state.m_MaxThreads) * ALTERNATE_STACK_BYTES)
+			address >= state.m_AlternateStacks + static_cast<u64>(state.m_MaxThreads) * ALTERNATE_STACK_BYTES)
 		{
 			return;
 		}
 
-		const u64 slot =
-			static_cast<u64>(address - state.m_AlternateStacks) / ALTERNATE_STACK_BYTES;
+		const u64 slot = static_cast<u64>(address - state.m_AlternateStacks) / ALTERNATE_STACK_BYTES;
 		sigaltstack(&state.m_PreviousAlternateStacks[slot], nullptr);
 		state.m_SlotInUse[slot].store(0, std::memory_order_release);
 	}
 
-	PlatformStatus InstallNative(const platform::CrashHandlerDesc& desc, CrashHandlerState& state)
+	platform::PlatformStatus InstallNative(const platform::CrashHandlerDesc& desc, platform::CrashHandlerState& state)
 	{
 		const size_t directoryLength = std::strlen(desc.m_OutputDirectory);
 		const size_t prefixLength = std::strlen(desc.m_FilePrefix);
 
 		if (directoryLength + 1 + prefixLength + 1 > sizeof(state.m_PathPrefix))
 		{
-			return PlatformStatus::INVALID_ARGUMENT;
+			return platform::PlatformStatus::INVALID_ARGUMENT;
 		}
 
 		struct stat information;
@@ -1169,14 +1089,14 @@ namespace
 
 		if (!hasInformation)
 		{
-			return PlatformStatus::NOT_FOUND;
+			return platform::PlatformStatus::NOT_FOUND;
 		}
 
 		const bool isDirectory = S_ISDIR(information.st_mode);
 
 		if (!isDirectory)
 		{
-			return PlatformStatus::NOT_FOUND;
+			return platform::PlatformStatus::NOT_FOUND;
 		}
 
 		std::memcpy(state.m_PathPrefix, desc.m_OutputDirectory, directoryLength);
@@ -1185,22 +1105,16 @@ namespace
 		state.m_PathPrefixLength = static_cast<u32>(directoryLength + 1 + prefixLength);
 
 		state.m_MaxThreads = desc.m_MaxThreads == 0 ? 1 : desc.m_MaxThreads;
-		state.m_AlternateStacks = static_cast<u8*>(core::Allocate
-		(
-			desc.m_Allocator,
-			static_cast<u64>(state.m_MaxThreads) * ALTERNATE_STACK_BYTES
-		));
+		state.m_AlternateStacks =
+			static_cast<u8*>(core::Allocate(desc.m_Allocator, static_cast<u64>(state.m_MaxThreads) * ALTERNATE_STACK_BYTES));
 
-		state.m_SlotInUse =
-			core::AllocateArray<std::atomic<u32>>(desc.m_Allocator, state.m_MaxThreads);
+		state.m_SlotInUse = core::AllocateArray<std::atomic<u32>>(desc.m_Allocator, state.m_MaxThreads);
 
-		state.m_PreviousAlternateStacks =
-			core::AllocateArray<stack_t>(desc.m_Allocator, state.m_MaxThreads);
+		state.m_PreviousAlternateStacks = core::AllocateArray<stack_t>(desc.m_Allocator, state.m_MaxThreads);
 
-		if (state.m_AlternateStacks == nullptr || state.m_SlotInUse == nullptr ||
-			state.m_PreviousAlternateStacks == nullptr)
+		if (state.m_AlternateStacks == nullptr || state.m_SlotInUse == nullptr || state.m_PreviousAlternateStacks == nullptr)
 		{
-			return PlatformStatus::OUT_OF_MEMORY;
+			return platform::PlatformStatus::OUT_OF_MEMORY;
 		}
 
 		struct sigaction action = {};
@@ -1213,16 +1127,16 @@ namespace
 			if (sigaction(FATAL_SIGNALS[i], &action, &state.m_PreviousActions[i]) != 0)
 			{
 				// the caller uninstalls: it restores the i signals saved so far
-				return PlatformStatus::IO_ERROR;
+				return platform::PlatformStatus::IO_ERROR;
 			}
 
 			state.m_InstalledSignalCount = i + 1;
 		}
 
-		return PlatformStatus::OK;
+		return platform::PlatformStatus::OK;
 	}
 
-	void UninstallNative(CrashHandlerState& state)
+	void UninstallNative(platform::CrashHandlerState& state)
 	{
 		if (state.m_AlternateStacks != nullptr && state.m_SlotInUse != nullptr)
 		{
@@ -1240,8 +1154,7 @@ namespace
 		{
 			for (u32 i = 0; i < state.m_MaxThreads; ++i)
 			{
-				areStacksFree =
-					areStacksFree && state.m_SlotInUse[i].load(std::memory_order_acquire) == 0;
+				areStacksFree = areStacksFree && state.m_SlotInUse[i].load(std::memory_order_acquire) == 0;
 			}
 		}
 
@@ -1259,67 +1172,60 @@ namespace
 		core::FreeArray(state.m_Allocator, state.m_PreviousAlternateStacks, state.m_MaxThreads);
 	}
 #else
-	PlatformStatus InstallNative(const platform::CrashHandlerDesc&, CrashHandlerState&)
+	platform::PlatformStatus InstallNative(const platform::CrashHandlerDesc&, platform::CrashHandlerState&)
 	{
-		return PlatformStatus::NOT_SUPPORTED;
+		return platform::PlatformStatus::NOT_SUPPORTED;
 	}
 
-	void UninstallNative(CrashHandlerState&) {}
+	void UninstallNative(platform::CrashHandlerState&) {}
 
-	PlatformStatus RegisterThreadNative(CrashHandlerState&)
+	platform::PlatformStatus RegisterThreadNative(platform::CrashHandlerState&)
 	{
-		return PlatformStatus::NOT_SUPPORTED;
+		return platform::PlatformStatus::NOT_SUPPORTED;
 	}
 
-	void UnregisterThreadNative(CrashHandlerState&) {}
+	void UnregisterThreadNative(platform::CrashHandlerState&) {}
 #endif
 } // namespace
 
 namespace platform
 {
-	PlatformStatus InstallCrashHandler(const CrashHandlerDesc& desc, CrashHandler& handler)
+	platform::PlatformStatus InstallCrashHandler(const CrashHandlerDesc& desc, CrashHandler& handler)
 	{
-		if (desc.m_OutputDirectory == nullptr || desc.m_FilePrefix == nullptr ||
-			!core::IsValid(desc.m_Allocator))
+		if (desc.m_OutputDirectory == nullptr || desc.m_FilePrefix == nullptr || !core::IsValid(desc.m_Allocator))
 		{
-			return PlatformStatus::INVALID_ARGUMENT;
+			return platform::PlatformStatus::INVALID_ARGUMENT;
 		}
 
 		void* memory =
-			core::Allocate(desc.m_Allocator, sizeof(CrashHandlerState), alignof(CrashHandlerState));
+			core::Allocate(desc.m_Allocator, sizeof(platform::CrashHandlerState), alignof(platform::CrashHandlerState));
 
 		if (memory == nullptr)
 		{
-			return PlatformStatus::OUT_OF_MEMORY;
+			return platform::PlatformStatus::OUT_OF_MEMORY;
 		}
 
-		CrashHandlerState* state = new (memory) CrashHandlerState();
+		platform::CrashHandlerState* state = new (memory) platform::CrashHandlerState();
 		state->m_Allocator = desc.m_Allocator;
-		CrashHandlerState* expected = nullptr;
+		platform::CrashHandlerState* expected = nullptr;
 
 		if (!g_ActiveState.compare_exchange_strong(expected, state, std::memory_order_acq_rel))
 		{
 			state->~CrashHandlerState();
-			core::Free
-			(
-				desc.m_Allocator,
-				state,
-				sizeof(CrashHandlerState),
-				alignof(CrashHandlerState)
-			);
+			core::Free(desc.m_Allocator, state, sizeof(platform::CrashHandlerState), alignof(platform::CrashHandlerState));
 
-			return PlatformStatus::UNAVAILABLE;
+			return platform::PlatformStatus::UNAVAILABLE;
 		}
 
-		PlatformStatus status = InstallNative(desc, *state);
+		platform::PlatformStatus status = InstallNative(desc, *state);
 
-		if (status == PlatformStatus::OK)
+		if (status == platform::PlatformStatus::OK)
 		{
 			handler.m_State = state;
 			status = RegisterThreadNative(*state);
 		}
 
-		if (status != PlatformStatus::OK)
+		if (status != platform::PlatformStatus::OK)
 		{
 			handler.m_State = state;
 			UninstallCrashHandler(handler);
@@ -1335,19 +1241,19 @@ namespace platform
 			return;
 		}
 
-		CrashHandlerState* state = handler.m_State;
+		platform::CrashHandlerState* state = handler.m_State;
 		UninstallNative(*state);
 		g_ActiveState.store(nullptr, std::memory_order_release);
 		const core::Allocator allocator = state->m_Allocator;
 		state->~CrashHandlerState();
-		core::Free(allocator, state, sizeof(CrashHandlerState), alignof(CrashHandlerState));
+		core::Free(allocator, state, sizeof(platform::CrashHandlerState), alignof(platform::CrashHandlerState));
 		handler.m_State = nullptr;
 	}
 
-	PlatformStatus RegisterThreadForCrashHandling(CrashHandler& handler)
+	platform::PlatformStatus RegisterThreadForCrashHandling(CrashHandler& handler)
 	{
 		return handler.m_State != nullptr ? RegisterThreadNative(*handler.m_State)
-										  : PlatformStatus::INVALID_ARGUMENT;
+			: platform::PlatformStatus::INVALID_ARGUMENT;
 	}
 
 	void UnregisterThreadFromCrashHandling(CrashHandler& handler)

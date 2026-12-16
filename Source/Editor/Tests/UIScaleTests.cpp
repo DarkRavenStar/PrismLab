@@ -38,14 +38,7 @@ namespace
 	{
 		for (u32 i = 0; i < frames; ++i)
 		{
-			render::UpdatePanelRenderSize
-			(
-				tracker,
-				width,
-				height,
-				STRESS_PICTURE_WIDTH,
-				STRESS_PICTURE_HEIGHT
-			);
+			render::UpdatePanelRenderSize(tracker, width, height, STRESS_PICTURE_WIDTH, STRESS_PICTURE_HEIGHT);
 		}
 	}
 } // namespace
@@ -86,11 +79,7 @@ TEST_CASE("UIScaleAppliesTheDisplayScaleOnceAndHeadlessRunsStayAtOne")
 	CHECK(IsNear(DisplayUIScale(WINDOWS_150_PERCENT, 1.0f), WINDOWS_150_PERCENT));
 	// macOS / Wayland HiDPI: the density is already applied through the framebuffer scale, so it is divided out.
 	CHECK(IsNear(DisplayUIScale(RETINA_DENSITY, RETINA_DENSITY), 1.0f));
-	CHECK(IsNear
-	(
-		DisplayUIScale(RETINA_DENSITY * WINDOWS_150_PERCENT, RETINA_DENSITY),
-		WINDOWS_150_PERCENT
-	));
+	CHECK(IsNear(DisplayUIScale(RETINA_DENSITY * WINDOWS_150_PERCENT, RETINA_DENSITY), WINDOWS_150_PERCENT));
 
 	// Nonsense from the platform counts as 1; the result stays in range.
 	CHECK(IsNear(DisplayUIScale(0.0f, 0.0f), 1.0f));
@@ -102,8 +91,7 @@ TEST_CASE("UIScaleAppliesTheDisplayScaleOnceAndHeadlessRunsStayAtOne")
 	CHECK(IsNear(ResolveUIScale(SCALE_4K, true, WINDOWS_150_PERCENT, 1.0f), SCALE_4K));
 	CHECK(IsNear(ResolveUIScale(SCALE_4K, false, WINDOWS_150_PERCENT, 1.0f), SCALE_4K));
 	CHECK(IsNear(ResolveUIScale(NO_UI_SCALE, true, WINDOWS_150_PERCENT, 1.0f), HEADLESS_UI_SCALE));
-	CHECK(IsNear(ResolveUIScale(NO_UI_SCALE, false, WINDOWS_150_PERCENT, 1.0f), WINDOWS_150_PERCENT)
-	);
+	CHECK(IsNear(ResolveUIScale(NO_UI_SCALE, false, WINDOWS_150_PERCENT, 1.0f), WINDOWS_150_PERCENT));
 }
 
 TEST_CASE("ScaledStyleStartsFromTheUnscaledBaselineEveryTime")
@@ -182,14 +170,15 @@ TEST_CASE("CanvasViewAtAPixelScaleDrawsLargerAndHitsTheSamePoints")
 TEST_CASE("CanvasFitAt4KScaleTwoMatches1080pScaleOne")
 {
 	const ui::Rect graph =
-	{ .min = { .x = -200.0f, .y = -100.0f },
-							 .max = { .x = 1400.0f, .y = 600.0f } };
+	{
+		.min = { .x = -200.0f, .y = -100.0f },
+		.max = { .x = 1400.0f, .y = 600.0f },
+	};
 
 	const f32 margin = 48.0f;
 	const ui::Vec2 screen1080 = { .x = 1200.0f, .y = 700.0f };
 	const ui::View fit1080 = ui::FitViewToRect(graph, screen1080, margin, 1.0f);
-	const ui::View fit4K =
-		ui::FitViewToRect(graph, screen1080 * SCALE_4K, margin * SCALE_4K, 1.0f, SCALE_4K);
+	const ui::View fit4K = ui::FitViewToRect(graph, screen1080 * SCALE_4K, margin * SCALE_4K, 1.0f, SCALE_4K);
 
 	// Same logical zoom and pan: the graph fills the 4K canvas exactly as it fills the 1080p one.
 	CHECK(IsNear(fit4K.m_PixelScale, SCALE_4K));
@@ -244,34 +233,20 @@ TEST_CASE("StressPictureSizeFollowsItsAreaUpTo4KWithHysteresis")
 {
 	render::PanelRenderSizeTracker tracker = MakeStressPictureSizeTracker();
 	// Unknown area: the default 640 x 360.
-	CHECK(render::UpdatePanelRenderSize(tracker, 0, 0, STRESS_PICTURE_WIDTH, STRESS_PICTURE_HEIGHT)
-	);
+	CHECK(render::UpdatePanelRenderSize(tracker, 0, 0, STRESS_PICTURE_WIDTH, STRESS_PICTURE_HEIGHT));
 
 	CHECK(tracker.m_CurrentWidth == STRESS_PICTURE_WIDTH);
 	CHECK(tracker.m_CurrentHeight == STRESS_PICTURE_HEIGHT);
 
 	// A 4K Viewport is taken 1:1 once it has settled, not on its first frame.
-	CHECK_FALSE(render::UpdatePanelRenderSize
-	(
-		tracker,
-		3840,
-		2160,
-		STRESS_PICTURE_WIDTH,
-		STRESS_PICTURE_HEIGHT
-	));
+	CHECK_FALSE(render::UpdatePanelRenderSize(tracker, 3840, 2160, STRESS_PICTURE_WIDTH, STRESS_PICTURE_HEIGHT));
 
 	Settle(tracker, 3840, 2160, render::PANEL_RENDER_SETTLE_FRAMES);
 	CHECK(tracker.m_CurrentWidth == 3840);
 	CHECK(tracker.m_CurrentHeight == 2160);
 
 	// A splitter jiggle smaller than the hysteresis changes nothing.
-	Settle
-	(
-		tracker,
-		3840 - render::PANEL_RENDER_HYSTERESIS_PIXELS / 2,
-		2160,
-		render::PANEL_RENDER_SETTLE_FRAMES * 2
-	);
+	Settle(tracker, 3840 - render::PANEL_RENDER_HYSTERESIS_PIXELS / 2, 2160, render::PANEL_RENDER_SETTLE_FRAMES * 2);
 
 	CHECK(tracker.m_CurrentWidth == 3840);
 

@@ -32,10 +32,7 @@ namespace
 
 	const UnsizedHeader* HeaderOf(const void* memory)
 	{
-		return reinterpret_cast<const UnsizedHeader*>
-		(
-			static_cast<const u8*>(memory) - sizeof(UnsizedHeader)
-		);
+		return reinterpret_cast<const UnsizedHeader*>(static_cast<const u8*>(memory) - sizeof(UnsizedHeader));
 	}
 
 	core::Allocator AllocatorOf(void* user)
@@ -108,23 +105,12 @@ namespace core
 		}
 
 		UnsizedHeader* header = HeaderOf(memory);
-		CORE_ASSERT_MESSAGE
-		(
-			header->m_Alignment == BlockAlignment(alignment),
-			"realloc with another alignment"
-		);
+		CORE_ASSERT_MESSAGE(header->m_Alignment == BlockAlignment(alignment), "realloc with another alignment");
 
 		u8* raw = static_cast<u8*>(memory) - header->m_PrefixSize;
 
 		if (newSize <= ~0ull - header->m_PrefixSize &&
-			Resize
-			(
-				allocator,
-				raw,
-				header->m_PrefixSize + header->m_Size,
-				header->m_PrefixSize + newSize,
-				header->m_Alignment
-			))
+			Resize(allocator, raw, header->m_PrefixSize + header->m_Size, header->m_PrefixSize + newSize, header->m_Alignment))
 		{
 			header->m_Size = newSize;
 
@@ -138,12 +124,7 @@ namespace core
 			return nullptr;
 		}
 
-		std::memcpy
-		(
-			moved,
-			memory,
-			static_cast<size_t>(header->m_Size < newSize ? header->m_Size : newSize)
-		);
+		std::memcpy(moved, memory, static_cast<size_t>(header->m_Size < newSize ? header->m_Size : newSize));
 
 		FreeUnsized(allocator, memory);
 

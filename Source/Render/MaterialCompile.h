@@ -105,11 +105,7 @@ namespace render
 
 	// The results of all parts, in the order they were submitted (`results` holds at least m_PartCount). False when one of
 	// them changed since the poll: the next poll starts over.
-	bool CopyMaterialCompileResults
-	(
-		const MaterialCompile& compile,
-		std::span<material::ShaderResult> results
-	);
+	bool CopyMaterialCompileResults(const MaterialCompile& compile, std::span<material::ShaderResult> results);
 
 	// Records how building from `results` went. Built: they are what is in use now, with the parameters of the newest submit.
 	// Not built: FAILED with `buildError`, and the same shaders are not offered again.
@@ -122,10 +118,5 @@ namespace render
 	);
 
 	// A value edit, no recompile: written into the block in use and into the pending one, each at its own places.
-	void SetMaterialCompileParameter
-	(
-		MaterialCompile& compile,
-		u32 slot,
-		const material::Vec4& value
-	);
+	void SetMaterialCompileParameter(MaterialCompile& compile, u32 slot, const material::Vec4& value);
 } // namespace render

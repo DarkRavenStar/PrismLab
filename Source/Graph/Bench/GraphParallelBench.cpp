@@ -152,12 +152,7 @@ namespace
 			{
 				++issues;
 			}
-			else if (!graph::CanConnectTypes
-					 (
-						 g.m_TypeRules,
-						 g.m_Sockets.m_Type[from.m_Index],
-						 g.m_Sockets.m_Type[to.m_Index]
-					 ))
+			else if (!graph::CanConnectTypes(g.m_TypeRules, g.m_Sockets.m_Type[from.m_Index], g.m_Sockets.m_Type[to.m_Index]))
 			{
 				++issues;
 			}
@@ -206,12 +201,7 @@ namespace
 			system,
 			"graph.scan.links",
 			g.m_Links.m_Pool.m_Slots.m_Capacity,
-			ChooseMinimumItemsPerJob
-			(
-				g.m_Links.m_Pool.m_Slots.m_Capacity,
-				threadCount,
-				MINIMUM_ITEMS_PER_JOB
-			),
+			ChooseMinimumItemsPerJob(g.m_Links.m_Pool.m_Slots.m_Capacity, threadCount, MINIMUM_ITEMS_PER_JOB),
 			[&](u32 begin, u32 end, u32 chunk)
 			{
 				chunkIssueCounts[chunk * COUNTER_STRIDE] = CountLinkIssues(g, begin, end);
@@ -231,12 +221,7 @@ namespace
 			system,
 			"graph.scan.sockets",
 			g.m_Sockets.m_Pool.m_Slots.m_Capacity,
-			ChooseMinimumItemsPerJob
-			(
-				g.m_Sockets.m_Pool.m_Slots.m_Capacity,
-				threadCount,
-				MINIMUM_ITEMS_PER_JOB
-			),
+			ChooseMinimumItemsPerJob(g.m_Sockets.m_Pool.m_Slots.m_Capacity, threadCount, MINIMUM_ITEMS_PER_JOB),
 			[&](u32 begin, u32 end, u32 chunk)
 			{
 				chunkIssueCounts[chunk * COUNTER_STRIDE] = CountSocketIssues(g, begin, end);
@@ -261,7 +246,7 @@ namespace
 		const graph::SocketHandle to = g.m_Links.m_ToSocket[link];
 
 		return core::IsHandleValid(g.m_Sockets.m_Pool, to) ? g.m_Sockets.m_Node[to.m_Index].m_Index
-														   : graph::INVALID_SLOT_INDEX;
+			: graph::INVALID_SLOT_INDEX;
 	}
 
 	// Atomic updates of plain counters. Why not std::atomic_ref alone: the libc++ of some mobile toolchains does not
@@ -306,11 +291,7 @@ namespace
 
 	// Many links point at one node, so two chunks can hit the same counter: the increment is atomic (relaxed: only the final
 	// value after the join matters, and the join is an acquire/release fence).
-	void ComputeInDegreeParallel(
-		jobs::JobSystem& system,
-		const graph::Graph& g,
-		std::vector<u32>& inDegree
-	)
+	void ComputeInDegreeParallel(jobs::JobSystem& system, const graph::Graph& g, std::vector<u32>& inDegree)
 	{
 		inDegree.assign(g.m_Nodes.m_Pool.m_Slots.m_Capacity, 0);
 		jobs::ParallelFor
@@ -318,12 +299,7 @@ namespace
 			system,
 			"graph.indegree",
 			g.m_Links.m_Pool.m_Slots.m_Capacity,
-			ChooseMinimumItemsPerJob
-			(
-				g.m_Links.m_Pool.m_Slots.m_Capacity,
-				jobs::ThreadCount(system),
-				MINIMUM_ITEMS_PER_JOB
-			),
+			ChooseMinimumItemsPerJob(g.m_Links.m_Pool.m_Slots.m_Capacity, jobs::ThreadCount(system), MINIMUM_ITEMS_PER_JOB),
 			[&](u32 begin, u32 end, u32)
 			{
 				for (u32 l = begin; l < end; ++l)
@@ -355,11 +331,7 @@ namespace
 	};
 
 	// Node slots whose in-degree is zero and that are alive, ascending.
-	void CollectSources(
-		const graph::Graph& g,
-		const std::vector<u32>& inDegree,
-		std::vector<u32>& out
-	)
+	void CollectSources(const graph::Graph& g, const std::vector<u32>& inDegree, std::vector<u32>& out)
 	{
 		out.clear();
 
@@ -406,16 +378,10 @@ namespace
 		while (!scratch.m_Frontier.empty())
 		{
 			++scratch.m_LevelCount;
-			scratch.m_Order.insert
-			(
-				scratch.m_Order.end(),
-				scratch.m_Frontier.begin(),
-				scratch.m_Frontier.end()
-			);
+			scratch.m_Order.insert(scratch.m_Order.end(), scratch.m_Frontier.begin(), scratch.m_Frontier.end());
 
 			const u32 frontierCount = static_cast<u32>(scratch.m_Frontier.size());
-			const u32 minimumItemsPerJob =
-				ChooseMinimumItemsPerJob(frontierCount, threads, minimumFrontierItemsPerJob);
+			const u32 minimumItemsPerJob = ChooseMinimumItemsPerJob(frontierCount, threads, minimumFrontierItemsPerJob);
 
 			const u32 chunkCount = (frontierCount + minimumItemsPerJob - 1) / minimumItemsPerJob;
 
@@ -441,8 +407,7 @@ namespace
 						for (u32 s = g.m_Nodes.m_FirstSocket[node]; s != graph::INVALID_SLOT_INDEX;
 							 s = g.m_Sockets.m_NextSocket[s])
 						{
-							for (u32 l = g.m_Sockets.m_FirstFromLink[s];
-								 l != graph::INVALID_SLOT_INDEX;
+							for (u32 l = g.m_Sockets.m_FirstFromLink[s]; l != graph::INVALID_SLOT_INDEX;
 								 l = g.m_Links.m_NextFromLink[l])
 							{
 								const u32 target = LinkTargetNode(g, l);
@@ -634,11 +599,8 @@ namespace
 		);
 
 		// ---- parallel variants ----
-		std::printf
-		(
-			"\nworkers | scan (A) | validate = scan(A)+Kahn | speed-up | in-degree | speed-up | Kahn levels (par "
-			"indeg) | vs serial | levels\n"
-		);
+		std::printf("\nworkers | scan (A) | validate = scan(A)+Kahn | speed-up | in-degree | speed-up | Kahn levels (par "
+					"indeg) | vs serial | levels\n");
 
 		for (const u32 workerCount : WORKER_COUNTS)
 		{

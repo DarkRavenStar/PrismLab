@@ -165,12 +165,7 @@ namespace metagen
 		std::string m_Tables; // list arrays and row arrays, for the anonymous namespace
 		std::vector<TypedTableRegistration> m_Registrations;
 	};
-	TypedRecordEmit EmitTypedRecords
-	(
-		const FileModel& model,
-		const std::string& stem,
-		const std::string& sourcePath
-	);
+	TypedRecordEmit EmitTypedRecords(const FileModel& model, const std::string& stem, const std::string& sourcePath);
 
 	struct EmitOptions
 	{

@@ -54,10 +54,7 @@ namespace render::vulkan
 		return path;
 	}
 
-	bool IsPipelineCacheBlobUsable(
-		std::span<const u8> blob,
-		const VkPhysicalDeviceProperties& properties
-	)
+	bool IsPipelineCacheBlobUsable(std::span<const u8> blob, const VkPhysicalDeviceProperties& properties)
 	{
 		if (blob.size() < sizeof(VkPipelineCacheHeaderVersionOne))
 		{
@@ -68,8 +65,8 @@ namespace render::vulkan
 		std::memcpy(&header, blob.data(), sizeof header);
 
 		return header.headerSize >= sizeof header && header.headerSize <= blob.size() &&
-			header.headerVersion == VK_PIPELINE_CACHE_HEADER_VERSION_ONE &&
-			header.vendorID == properties.vendorID && header.deviceID == properties.deviceID &&
+			header.headerVersion == VK_PIPELINE_CACHE_HEADER_VERSION_ONE && header.vendorID == properties.vendorID &&
+			header.deviceID == properties.deviceID &&
 			std::memcmp(header.pipelineCacheUUID, properties.pipelineCacheUUID, VK_UUID_SIZE) == 0;
 	}
 
@@ -97,10 +94,7 @@ namespace render::vulkan
 		return stored == core::Fnv1a64(blob.data(), blob.size()) ? blob : std::span<const u8>{};
 	}
 
-	std::vector<u8> LoadPipelineCacheBlob(
-		const std::string& path,
-		const VkPhysicalDeviceProperties& properties
-	)
+	std::vector<u8> LoadPipelineCacheBlob(const std::string& path, const VkPhysicalDeviceProperties& properties)
 	{
 		std::vector<u8> blob;
 
@@ -114,8 +108,7 @@ namespace render::vulkan
 
 		if (file != nullptr)
 		{
-			const std::span<const u8> bytes =
-				DecodePipelineCacheFile({ static_cast<const u8*>(file), size });
+			const std::span<const u8> bytes = DecodePipelineCacheFile({ static_cast<const u8*>(file), size });
 
 			if (IsPipelineCacheBlobUsable(bytes, properties))
 			{
@@ -137,11 +130,7 @@ namespace render::vulkan
 
 		const std::vector<u8> file = EncodePipelineCacheFile(blob);
 
-		return platform::WriteFileAtomically
-			   (
-				   path.c_str(),
-				   file,
-				   platform::FailedReplaceOp::REMOVE_TEMPORARY
-			   ) == platform::PlatformStatus::OK;
+		return platform::WriteFileAtomically(path.c_str(), file, platform::FailedReplaceOp::REMOVE_TEMPORARY) ==
+			platform::PlatformStatus::OK;
 	}
 } // namespace render::vulkan

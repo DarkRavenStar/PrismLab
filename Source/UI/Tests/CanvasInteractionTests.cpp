@@ -43,10 +43,8 @@ namespace
 	// Dear ImGui's frame time while a test sets none
 	constexpr f32 TEST_FRAME_SECONDS = 1.0f / 60.0f;
 	// Frames that end well before, and well after, the stay in an edge zone after which the view pans.
-	constexpr u32 FRAMES_BEFORE_EDGE_PAN =
-		static_cast<u32>(ui::EDGE_PAN_DELAY_SECONDS * 0.5f / TEST_FRAME_SECONDS);
-	constexpr u32 FRAMES_PAST_EDGE_PAN_DELAY =
-		static_cast<u32>(ui::EDGE_PAN_DELAY_SECONDS * 2.0f / TEST_FRAME_SECONDS);
+	constexpr u32 FRAMES_BEFORE_EDGE_PAN = static_cast<u32>(ui::EDGE_PAN_DELAY_SECONDS * 0.5f / TEST_FRAME_SECONDS);
+	constexpr u32 FRAMES_PAST_EDGE_PAN_DELAY = static_cast<u32>(ui::EDGE_PAN_DELAY_SECONDS * 2.0f / TEST_FRAME_SECONDS);
 	// an inset from a canvas edge that lies outside the canvas
 	constexpr f32 BEYOND_EDGE = -DRAG_PIXELS;
 	// the popup opens, appears and gives its text input the keyboard
@@ -155,12 +153,7 @@ namespace
 			ImGui::NewFrame();
 			ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
 			ImGui::SetNextWindowSize(ImVec2(DISPLAY_WIDTH, DISPLAY_HEIGHT));
-			ImGui::Begin
-			(
-				"Canvas",
-				nullptr,
-				ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove
-			);
+			ImGui::Begin("Canvas", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove);
 
 			ui::DrawCanvas(m_State, View(), m_Options, m_Events);
 			ImGui::End();
@@ -182,11 +175,8 @@ namespace
 				m_ContextMenuComponent = m_Events.m_ContextMenuComponent;
 			}
 
-			m_ChangedLinkCount += static_cast<u32>
-			(
-				m_Events.m_AddedLinks.size() + m_Events.m_RemovedLinks.size() +
-				m_Events.m_MovedLinks.size()
-			);
+			m_ChangedLinkCount +=
+				static_cast<u32>(m_Events.m_AddedLinks.size() + m_Events.m_RemovedLinks.size() + m_Events.m_MovedLinks.size());
 
 			m_EmptyDropCount += m_Events.m_WasLinkDroppedOnEmpty ? 1 : 0;
 			m_DeleteRequestCount += m_Events.m_IsDeleteRequested ? 1 : 0;
@@ -203,12 +193,7 @@ namespace
 				m_PastePosition = m_Events.m_ClickWorldPosition;
 			}
 
-			m_RemovedLinks.insert
-			(
-				m_RemovedLinks.end(),
-				m_Events.m_RemovedLinks.begin(),
-				m_Events.m_RemovedLinks.end()
-			);
+			m_RemovedLinks.insert(m_RemovedLinks.end(), m_Events.m_RemovedLinks.begin(), m_Events.m_RemovedLinks.end());
 
 			if (m_Events.m_EditedValueSocket != ui::INVALID_INDEX)
 			{
@@ -307,12 +292,7 @@ namespace
 			ImGui::NewFrame();
 			ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
 			ImGui::SetNextWindowSize(ImVec2(DISPLAY_WIDTH, DISPLAY_HEIGHT));
-			ImGui::Begin
-			(
-				"Widget",
-				nullptr,
-				ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove
-			);
+			ImGui::Begin("Widget", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove);
 
 			const ui::ValueDragInput dragInput = ui::BeginValueDragWidget();
 			ImGui::DragFloat("##value", &value, 1.0f);
@@ -375,7 +355,7 @@ namespace
 		canvas.DrawFrame();
 		const ui::Vec2 corner = canvas.m_State.m_ScreenOrigin + canvas.m_State.m_ScreenSize -
 			ui::Vec2{ .x = MINIMAP_MARGIN + MINIMAP_CORNER_INSET,
-					  .y = MINIMAP_MARGIN + MINIMAP_CORNER_INSET };
+				.y = MINIMAP_MARGIN + MINIMAP_CORNER_INSET };
 
 		canvas.MoveMouse(corner);
 		canvas.SetButton(LEFT_BUTTON, true);
@@ -458,8 +438,7 @@ namespace
 	{
 		const ui::Vec2 pan = canvas.m_State.m_View.m_Pan;
 
-		return std::isfinite(pan.x) && std::isfinite(pan.y) && std::fabs(pan.x) <= limit &&
-			std::fabs(pan.y) <= limit;
+		return std::isfinite(pan.x) && std::isfinite(pan.y) && std::fabs(pan.x) <= limit && std::fabs(pan.y) <= limit;
 	}
 
 	// Turns the free input of TARGET_NODE into a vector whose components all start at FREE_FLOAT_START.
@@ -482,11 +461,7 @@ TEST_CASE("UiEscapeCancelsANodeDrag")
 	canvas.TapKey(ImGuiKey_Escape);
 	canvas.SetButton(LEFT_BUTTON, false);
 	CHECK(canvas.m_MovedNodeCount == 0);
-	CHECK
-	(
-		canvas.m_State.m_NodeLayouts[SOURCE_NODE].m_Rect.min ==
-		canvas.m_Nodes[SOURCE_NODE].m_Position
-	);
+	CHECK(canvas.m_State.m_NodeLayouts[SOURCE_NODE].m_Rect.min == canvas.m_Nodes[SOURCE_NODE].m_Position);
 }
 
 TEST_CASE("UiARequestedCancelDropsANodeDrag")
@@ -618,8 +593,7 @@ TEST_CASE("UiZoomingDuringANodeDragKeepsTheNodeUnderTheCursor")
 	canvas.DrawFrame();
 	canvas.DrawFrame();
 	REQUIRE(canvas.m_State.m_View.m_Zoom < 1.0f);
-	const ui::Vec2 endWorld =
-		ui::ScreenToWorld(canvas.m_State.m_View, canvas.m_State.m_ScreenOrigin, end);
+	const ui::Vec2 endWorld = ui::ScreenToWorld(canvas.m_State.m_View, canvas.m_State.m_ScreenOrigin, end);
 
 	canvas.SetButton(LEFT_BUTTON, false);
 
@@ -681,15 +655,9 @@ TEST_CASE("UiMouseAndSpaceDragsPanWithoutOpeningTheContextMenu")
 	}
 
 	CHECK(canvas.m_State.m_View.m_Zoom == before.m_Zoom);
-	CHECK
-	(
-		std::fabs(canvas.m_State.m_View.m_Pan.x - (before.m_Pan.x - DRAG_PIXELS)) < WORLD_TOLERANCE
-	);
+	CHECK(std::fabs(canvas.m_State.m_View.m_Pan.x - (before.m_Pan.x - DRAG_PIXELS)) < WORLD_TOLERANCE);
 
-	CHECK
-	(
-		std::fabs(canvas.m_State.m_View.m_Pan.y - (before.m_Pan.y - DRAG_PIXELS)) < WORLD_TOLERANCE
-	);
+	CHECK(std::fabs(canvas.m_State.m_View.m_Pan.y - (before.m_Pan.y - DRAG_PIXELS)) < WORLD_TOLERANCE);
 
 	CHECK(canvas.m_State.m_DragType == ui::DragType::NONE);
 	CHECK(canvas.m_ContextMenuCount == 0);
@@ -779,8 +747,7 @@ TEST_CASE("UiMakingAnUnselectedNodeActiveDragsNothing")
 TEST_CASE("UiEscapeDuringAValueDragReportsTheStartValue")
 {
 	HeadlessCanvas canvas;
-	const ui::Vec2 start =
-		canvas.ScreenPoint(ui::RectCenter(ui::ValueFieldRect(canvas.m_State, FREE_FLOAT_SOCKET)));
+	const ui::Vec2 start = canvas.ScreenPoint(ui::RectCenter(ui::ValueFieldRect(canvas.m_State, FREE_FLOAT_SOCKET)));
 
 	canvas.MoveMouse(start);
 	canvas.SetButton(LEFT_BUTTON, true);
@@ -795,8 +762,7 @@ TEST_CASE("UiEscapeDuringAValueDragReportsTheStartValue")
 TEST_CASE("UiShiftMakesACardValueDragTenTimesFiner")
 {
 	HeadlessCanvas canvas;
-	const ui::Vec2 start =
-		canvas.ScreenPoint(ui::RectCenter(ui::ValueFieldRect(canvas.m_State, FREE_FLOAT_SOCKET)));
+	const ui::Vec2 start = canvas.ScreenPoint(ui::RectCenter(ui::ValueFieldRect(canvas.m_State, FREE_FLOAT_SOCKET)));
 
 	canvas.SetKey(ImGuiMod_Shift, true);
 	canvas.MoveMouse(start);
@@ -808,17 +774,13 @@ TEST_CASE("UiShiftMakesACardValueDragTenTimesFiner")
 
 	canvas.MoveMouse(start);
 	canvas.SetButton(LEFT_BUTTON, false);
-	CHECK
-	(
-		std::fabs(canvas.m_Sockets[FREE_FLOAT_SOCKET].m_Value - FREE_FLOAT_START) < VALUE_TOLERANCE
-	);
+	CHECK(std::fabs(canvas.m_Sockets[FREE_FLOAT_SOCKET].m_Value - FREE_FLOAT_START) < VALUE_TOLERANCE);
 }
 
 TEST_CASE("UiACardValueDraggedBackEndsOnExactlyItsStart")
 {
 	HeadlessCanvas canvas;
-	const ui::Vec2 start =
-		canvas.ScreenPoint(ui::RectCenter(ui::ValueFieldRect(canvas.m_State, FREE_FLOAT_SOCKET)));
+	const ui::Vec2 start = canvas.ScreenPoint(ui::RectCenter(ui::ValueFieldRect(canvas.m_State, FREE_FLOAT_SOCKET)));
 
 	canvas.MoveMouse(start);
 	canvas.SetButton(LEFT_BUTTON, true);
@@ -851,9 +813,7 @@ TEST_CASE("UiAVectorComponentDragsOnItsOwnAndEscapeRestoresIt")
 	HeadlessCanvas canvas;
 	MakeFreeSocketVector(canvas);
 	const ui::SocketRow& socket = canvas.m_Sockets[FREE_FLOAT_SOCKET];
-	const ui::Vec2 start =
-		canvas.ScreenPoint(ui::RectCenter(ui::ValueFieldRect(canvas.m_State, FREE_FLOAT_SOCKET, 2))
-		);
+	const ui::Vec2 start = canvas.ScreenPoint(ui::RectCenter(ui::ValueFieldRect(canvas.m_State, FREE_FLOAT_SOCKET, 2)));
 
 	canvas.MoveMouse(start);
 	canvas.SetButton(LEFT_BUTTON, true);
@@ -871,10 +831,7 @@ TEST_CASE("UiATypedValueGoesIntoTheVectorComponentThatWasDoubleClicked")
 {
 	HeadlessCanvas canvas;
 	MakeFreeSocketVector(canvas);
-	canvas.MoveMouse
-	(
-		canvas.ScreenPoint(ui::RectCenter(ui::ValueFieldRect(canvas.m_State, FREE_FLOAT_SOCKET, 1)))
-	);
+	canvas.MoveMouse(canvas.ScreenPoint(ui::RectCenter(ui::ValueFieldRect(canvas.m_State, FREE_FLOAT_SOCKET, 1))));
 
 	for (u32 click = 0; click < 2; ++click) // a double click opens the typed input
 	{
@@ -902,10 +859,7 @@ TEST_CASE("UiARightClickOnAVectorFieldNamesItsComponent")
 {
 	HeadlessCanvas canvas;
 	MakeFreeSocketVector(canvas);
-	canvas.MoveMouse
-	(
-		canvas.ScreenPoint(ui::RectCenter(ui::ValueFieldRect(canvas.m_State, FREE_FLOAT_SOCKET, 1)))
-	);
+	canvas.MoveMouse(canvas.ScreenPoint(ui::RectCenter(ui::ValueFieldRect(canvas.m_State, FREE_FLOAT_SOCKET, 1))));
 
 	canvas.SetButton(RIGHT_BUTTON, true);
 	canvas.SetButton(RIGHT_BUTTON, false);
@@ -945,9 +899,9 @@ TEST_CASE("UiAPickedUpLinkDroppedOnAnOverlayOrOutsideTheCanvasStays")
 	canvas.m_Options.m_ShowMinimap = true;
 	canvas.DrawFrame();
 	const ui::Vec2 canvasEnd = canvas.m_State.m_ScreenOrigin + canvas.m_State.m_ScreenSize;
-	const ui::Vec2 onMinimap = canvasEnd -
-		ui::Vec2{ .x = MINIMAP_MARGIN + MINIMAP_CORNER_INSET,
-				  .y = MINIMAP_MARGIN + MINIMAP_CORNER_INSET };
+	const ui::Vec2 onMinimap =
+		canvasEnd - ui::Vec2{ .x = MINIMAP_MARGIN + MINIMAP_CORNER_INSET,
+			.y = MINIMAP_MARGIN + MINIMAP_CORNER_INSET };
 
 	const ui::Vec2 outside = canvasEnd + ui::Vec2{ .x = DRAG_PIXELS, .y = DRAG_PIXELS };
 
@@ -1127,10 +1081,7 @@ TEST_CASE("UiNoClipboardKeyActsDuringANodeDrag")
 TEST_CASE("UiNoClipboardKeyActsWhileAValueIsTyped")
 {
 	HeadlessCanvas canvas;
-	canvas.MoveMouse
-	(
-		canvas.ScreenPoint(ui::RectCenter(ui::ValueFieldRect(canvas.m_State, FREE_FLOAT_SOCKET)))
-	);
+	canvas.MoveMouse(canvas.ScreenPoint(ui::RectCenter(ui::ValueFieldRect(canvas.m_State, FREE_FLOAT_SOCKET))));
 
 	for (u32 click = 0; click < 2; ++click) // a double click opens the typed input
 	{
@@ -1494,10 +1445,7 @@ TEST_CASE("UiClickingAwayFromATypedValueCommitsItAndKeepsTheSelection")
 {
 	HeadlessCanvas canvas;
 	canvas.m_State.m_IsNodeSelected = { 1, 1 };
-	canvas.MoveMouse
-	(
-		canvas.ScreenPoint(ui::RectCenter(ui::ValueFieldRect(canvas.m_State, FREE_FLOAT_SOCKET)))
-	);
+	canvas.MoveMouse(canvas.ScreenPoint(ui::RectCenter(ui::ValueFieldRect(canvas.m_State, FREE_FLOAT_SOCKET))));
 
 	for (u32 click = 0; click < 2; ++click) // a double click opens the typed input
 	{
@@ -1527,10 +1475,7 @@ TEST_CASE("UiAPressOnACardValueSelectsItsNode")
 {
 	HeadlessCanvas canvas;
 	canvas.m_State.m_IsNodeSelected = { 1, 0 };
-	canvas.MoveMouse
-	(
-		canvas.ScreenPoint(ui::RectCenter(ui::ValueFieldRect(canvas.m_State, FREE_FLOAT_SOCKET)))
-	);
+	canvas.MoveMouse(canvas.ScreenPoint(ui::RectCenter(ui::ValueFieldRect(canvas.m_State, FREE_FLOAT_SOCKET))));
 
 	canvas.SetButton(LEFT_BUTTON, true);
 	CHECK(canvas.m_State.m_DragType == ui::DragType::VALUE);
@@ -1815,49 +1760,13 @@ TEST_CASE("MSDF text batch draws each font's queued strings in one draw after on
 	// no glyph of a string at the origin reaches it
 	const ImVec4 outside(100.0f, 100.0f, 200.0f, 200.0f);
 
-	CHECK(ui::QueueMSDFText
-	(
-		batch,
-		regular,
-		TEST_LINE_HEIGHT,
-		ImVec2(0, 0),
-		OPAQUE_WHITE,
-		"ab",
-		nullptr
-	));
+	CHECK(ui::QueueMSDFText(batch, regular, TEST_LINE_HEIGHT, ImVec2(0, 0), OPAQUE_WHITE, "ab", nullptr));
 
-	CHECK(ui::QueueMSDFText
-	(
-		batch,
-		bold,
-		TEST_LINE_HEIGHT,
-		ImVec2(0, 20),
-		OPAQUE_WHITE,
-		"xyz",
-		nullptr
-	));
+	CHECK(ui::QueueMSDFText(batch, bold, TEST_LINE_HEIGHT, ImVec2(0, 20), OPAQUE_WHITE, "xyz", nullptr));
 
-	CHECK(ui::QueueMSDFText
-	(
-		batch,
-		regular,
-		TEST_LINE_HEIGHT,
-		ImVec2(0, 40),
-		OPAQUE_WHITE,
-		"c",
-		nullptr
-	));
+	CHECK(ui::QueueMSDFText(batch, regular, TEST_LINE_HEIGHT, ImVec2(0, 40), OPAQUE_WHITE, "c", nullptr));
 
-	CHECK(ui::QueueMSDFText
-	(
-		batch,
-		regular,
-		TEST_LINE_HEIGHT,
-		ImVec2(0, 0),
-		OPAQUE_WHITE,
-		"dropped",
-		&outside
-	));
+	CHECK(ui::QueueMSDFText(batch, regular, TEST_LINE_HEIGHT, ImVec2(0, 0), OPAQUE_WHITE, "dropped", &outside));
 
 	// queuing draws nothing yet
 	CHECK(drawList->VtxBuffer.Size == firstVertex);
@@ -1927,29 +1836,14 @@ TEST_CASE("MSDF text batch reports a full font table and draws again after a flu
 
 	for (u32 i = 0; i < ui::MSDF_TEXT_BATCH_MAX_FONTS; ++i)
 	{
-		CHECK(ui::QueueMSDFText
-		(
-			batch,
-			backends[i],
-			TEST_LINE_HEIGHT,
-			ImVec2(0, 0),
-			OPAQUE_WHITE,
-			"a",
-			nullptr
-		));
+		CHECK(ui::QueueMSDFText(batch, backends[i], TEST_LINE_HEIGHT, ImVec2(0, 0), OPAQUE_WHITE, "a", nullptr));
 	}
 
 	const ui::MSDFTextBackend& extra = backends[ui::MSDF_TEXT_BATCH_MAX_FONTS];
-	CHECK_FALSE
-	(
-		ui::QueueMSDFText(batch, extra, TEST_LINE_HEIGHT, ImVec2(0, 0), OPAQUE_WHITE, "a", nullptr)
-	);
+	CHECK_FALSE(ui::QueueMSDFText(batch, extra, TEST_LINE_HEIGHT, ImVec2(0, 0), OPAQUE_WHITE, "a", nullptr));
 
 	CHECK(ui::FlushMSDFTextBatch(batch, drawList) == ui::MSDF_TEXT_BATCH_MAX_FONTS);
-	CHECK
-	(
-		ui::QueueMSDFText(batch, extra, TEST_LINE_HEIGHT, ImVec2(0, 0), OPAQUE_WHITE, "a", nullptr)
-	);
+	CHECK(ui::QueueMSDFText(batch, extra, TEST_LINE_HEIGHT, ImVec2(0, 0), OPAQUE_WHITE, "a", nullptr));
 
 	CHECK(ui::FlushMSDFTextBatch(batch, drawList) == 1);
 	ImGui::End();
@@ -1969,8 +1863,8 @@ namespace
 
 		for (const ImDrawCmd& command : drawList.CmdBuffer)
 		{
-			count += (command.UserCallback == nullptr && command.ElemCount > 0 &&
-					  command.TexRef.GetTexID() == texture)
+			count +=
+				(command.UserCallback == nullptr && command.ElemCount > 0 && command.TexRef.GetTexID() == texture)
 				? 1u
 				: 0u;
 		}
@@ -1979,9 +1873,7 @@ namespace
 	}
 } // namespace
 
-TEST_CASE(
-	"MSDF text of fonts that share one texture and callbacks is one begin, one draw and one end"
-)
+TEST_CASE("MSDF text of fonts that share one texture and callbacks is one begin, one draw and one end")
 {
 	HeadlessCanvas canvas;
 	const ui::MSDFAtlas atlas = MakeQuestionMarkAtlas();
@@ -2004,16 +1896,7 @@ TEST_CASE(
 
 	for (const ui::MSDFTextBackend& font : fonts)
 	{
-		CHECK(ui::QueueMSDFText
-		(
-			batch,
-			font,
-			TEST_LINE_HEIGHT,
-			ImVec2(0, 0),
-			OPAQUE_WHITE,
-			"???",
-			nullptr
-		));
+		CHECK(ui::QueueMSDFText(batch, font, TEST_LINE_HEIGHT, ImVec2(0, 0), OPAQUE_WHITE, "???", nullptr));
 	}
 
 	CHECK(batch.m_FontCount == 1); // one run for all three
@@ -2025,14 +1908,9 @@ TEST_CASE(
 	ImGui::Render();
 }
 
-TEST_CASE(
-	"Dear ImGui draws with 32-bit indices, so 80,000 glyph vertices are one draw with no vertex-offset split"
-)
+TEST_CASE("Dear ImGui draws with 32-bit indices, so 80,000 glyph vertices are one draw with no vertex-offset split")
 {
-	static_assert(
-		sizeof(ImDrawIdx) == 4,
-		"ThirdParty/imgui_user_config.h must make ImDrawIdx 32-bit"
-	);
+	static_assert(sizeof(ImDrawIdx) == 4, "ThirdParty/imgui_user_config.h must make ImDrawIdx 32-bit");
 	HeadlessCanvas canvas;
 	const ui::MSDFAtlas atlas = MakeQuestionMarkAtlas();
 	const ui::MSDFTextBackend backend = MakeTestBackend(atlas, REGULAR_ATLAS_TEXTURE);
@@ -2041,16 +1919,7 @@ TEST_CASE(
 	ImGui::NewFrame();
 	ImGui::Begin("MSDF 32-bit");
 	ImDrawList* drawList = ImGui::GetWindowDrawList();
-	CHECK(ui::QueueMSDFText
-	(
-		batch,
-		backend,
-		TEST_LINE_HEIGHT,
-		ImVec2(0, 0),
-		OPAQUE_WHITE,
-		text.c_str(),
-		nullptr
-	));
+	CHECK(ui::QueueMSDFText(batch, backend, TEST_LINE_HEIGHT, ImVec2(0, 0), OPAQUE_WHITE, text.c_str(), nullptr));
 
 	CHECK(ui::FlushMSDFTextBatch(batch, drawList) == BIG_BATCH_GLYPHS);
 	CHECK(CountTextureDraws(*drawList, REGULAR_ATLAS_TEXTURE) == 1);
@@ -2161,7 +2030,7 @@ namespace
 		if (previousOutputSocket != ui::INVALID_INDEX)
 		{
 			canvas.m_Links.push_back({ .m_FromSocket = previousOutputSocket,
-									   .m_ToSocket = outputSocket + 1 });
+				.m_ToSocket = outputSocket + 1 });
 		}
 
 		++canvas.m_Revision;
@@ -2197,9 +2066,7 @@ namespace
 
 // Level of detail: zoomed out, 200 cards and their links are drawn as blocks and short lines, with at least half the vertices of
 // the full drawing, and the draw commands stay a handful.
-TEST_CASE(
-	"CanvasLod at low zoom draws a 200-node grid with at least half the vertices in few draw commands"
-)
+TEST_CASE("CanvasLod at low zoom draws a 200-node grid with at least half the vertices in few draw commands")
 {
 	constexpr f32 LOD_ZOOM = 0.17f;
 	constexpr u32 MAX_DRAW_COMMANDS = 20;
@@ -2222,11 +2089,7 @@ TEST_CASE(
 	DrawCanvasWithMSDFText(canvas);
 	const int lodVertices = ImGui::GetDrawData()->TotalVtxCount;
 
-	MESSAGE
-	(
-		"vertices at zoom " << LOD_ZOOM << ": full " << fullVertices << ", level of detail "
-							<< lodVertices
-	);
+	MESSAGE("vertices at zoom " << LOD_ZOOM << ": full " << fullVertices << ", level of detail " << lodVertices);
 
 	REQUIRE(fullVisibleNodes > 100); // the view shows most of the 200 cards
 	CHECK(canvas.m_State.m_Stats.m_VisibleNodeCount == fullVisibleNodes);
@@ -2255,8 +2118,7 @@ TEST_CASE("CanvasLod keeps hit testing and selection of cards at low zoom")
 		canvas.m_State.m_View.m_Zoom = LOD_ZOOM;
 		canvas.DrawFrame();
 		REQUIRE(canvas.m_State.m_Stats.m_VisibleNodeCount == canvas.m_Nodes.size());
-		const ui::Vec2 center =
-			canvas.ScreenPoint(ui::RectCenter(canvas.m_State.m_NodeLayouts[TARGET_NODE].m_Rect));
+		const ui::Vec2 center = canvas.ScreenPoint(ui::RectCenter(canvas.m_State.m_NodeLayouts[TARGET_NODE].m_Rect));
 
 		canvas.MoveMouse(center);
 		CHECK(canvas.m_State.m_HoveredNode == TARGET_NODE);
@@ -2333,9 +2195,7 @@ namespace
 	constexpr f32 FAR_BELOW_VIEW = 2000.0f; // world units
 } // namespace
 
-TEST_CASE(
-	"Canvas MSDF text that sticks out of its card is drawn before a later card that covers the label"
-)
+TEST_CASE("Canvas MSDF text that sticks out of its card is drawn before a later card that covers the label")
 {
 	HeadlessCanvas canvas;
 	const ui::MSDFAtlas atlas = MakeQuestionMarkAtlas();
@@ -2352,9 +2212,7 @@ TEST_CASE(
 	ui::SetMSDFText(canvas.m_Ui, nullptr, nullptr, nullptr);
 }
 
-TEST_CASE(
-	"Canvas strike-through of a bypassed card is drawn after the one text flush, not in the middle of it"
-)
+TEST_CASE("Canvas strike-through of a bypassed card is drawn after the one text flush, not in the middle of it")
 {
 	HeadlessCanvas canvas;
 	const ui::MSDFAtlas atlas = MakeQuestionMarkAtlas();
@@ -2592,9 +2450,9 @@ namespace
 			node.m_Position =
 			{
 				.x = static_cast<f32>(i % columns) * HIT_COLUMN_SPACING +
-					(random.Next() - 0.5f) * 2.0f * HIT_JITTER,
+				(random.Next() - 0.5f) * 2.0f * HIT_JITTER,
 				.y = static_cast<f32>(i / columns) * HIT_ROW_SPACING +
-					(random.Next() - 0.5f) * 2.0f * HIT_JITTER,
+				(random.Next() - 0.5f) * 2.0f * HIT_JITTER,
 			};
 
 			node.m_FirstSocket = static_cast<u32>(graph.m_Sockets.size());
@@ -2631,13 +2489,13 @@ namespace
 			if (i + 1 < nodeCount && (i + 1) % columns != 0)
 			{
 				graph.m_Links.push_back({ .m_FromSocket = outputSocket,
-										  .m_ToSocket = inputOf(i + 1, 0) });
+					.m_ToSocket = inputOf(i + 1, 0) });
 			}
 
 			if (i + columns < nodeCount && graph.m_Nodes[i + columns].m_InputCount > 1)
 			{
 				graph.m_Links.push_back({ .m_FromSocket = outputSocket,
-										  .m_ToSocket = inputOf(i + columns, 1) });
+					.m_ToSocket = inputOf(i + columns, 1) });
 			}
 		}
 
@@ -2734,13 +2592,11 @@ namespace
 		counts.m_Mismatches += node != ui::HitTestNode(scene.m_Brute, view, world) ? 1 : 0;
 
 		// the radius of the grid, a smaller one, and one the grid does not cover (tested the old way)
-		for (const f32 radius :
-			 { scene.m_PinRadius, scene.m_PinRadius * 0.5f, scene.m_PinRadius * 1.7f })
+		for (const f32 radius : { scene.m_PinRadius, scene.m_PinRadius * 0.5f, scene.m_PinRadius * 1.7f })
 		{
 			const u32 socket = ui::HitTestSocket(scene.m_Grid, view, world, radius);
 			counts.m_Sockets += socket != ui::INVALID_INDEX ? 1 : 0;
-			counts.m_Mismatches +=
-				socket != ui::HitTestSocket(scene.m_Brute, view, world, radius) ? 1 : 0;
+			counts.m_Mismatches += socket != ui::HitTestSocket(scene.m_Brute, view, world, radius) ? 1 : 0;
 		}
 
 		const u32 frame = ui::HitTestFrameHeader(scene.m_Grid, view, world);
@@ -2752,25 +2608,20 @@ namespace
 		u32 bruteComponent = 99;
 		const u32 field = ui::HitTestValueField(scene.m_Grid, view, world, &gridComponent);
 		counts.m_Fields += field != ui::INVALID_INDEX ? 1 : 0;
-		counts.m_Mismatches +=
-			field != ui::HitTestValueField(scene.m_Brute, view, world, &bruteComponent) ? 1 : 0;
-		counts.m_Mismatches +=
-			field != ui::INVALID_INDEX && gridComponent != bruteComponent ? 1 : 0;
+		counts.m_Mismatches += field != ui::HitTestValueField(scene.m_Brute, view, world, &bruteComponent) ? 1 : 0;
+		counts.m_Mismatches += field != ui::INVALID_INDEX && gridComponent != bruteComponent ? 1 : 0;
 
 		const u32 link = ui::HitTestLink(scene.m_Grid, view, scene.m_Options, screen);
 		counts.m_Links += link != ui::INVALID_INDEX ? 1 : 0;
-		counts.m_Mismatches +=
-			link != ui::HitTestLink(scene.m_Brute, view, scene.m_Options, screen) ? 1 : 0;
+		counts.m_Mismatches += link != ui::HitTestLink(scene.m_Brute, view, scene.m_Options, screen) ? 1 : 0;
 	}
 
 	// Points at random over the screen (and a margin around it, outside the grid's area), then on and around every card edge, socket
 	// and link curve: the places a test changes its answer.
 	HitCounts CompareAllHitTests(HitScene& scene)
 	{
-		const u32 nodeStride =
-			static_cast<u32>(scene.m_Graph.m_Nodes.size()) / HIT_MAX_EDGE_CASES + 1;
-		const u32 linkStride =
-			static_cast<u32>(scene.m_Graph.m_Links.size()) / HIT_MAX_EDGE_CASES + 1;
+		const u32 nodeStride = static_cast<u32>(scene.m_Graph.m_Nodes.size()) / HIT_MAX_EDGE_CASES + 1;
+		const u32 linkStride = static_cast<u32>(scene.m_Graph.m_Links.size()) / HIT_MAX_EDGE_CASES + 1;
 		HitCounts counts;
 		HitRandom random;
 		const ui::GraphView view = scene.m_Graph.View();
@@ -2828,7 +2679,7 @@ namespace
 				(
 					scene,
 					{ .x = frame.m_Position.x + 5.0f,
-					  .y = frame.m_Position.y + ui::FRAME_HEADER_HEIGHT + dy },
+					.y = frame.m_Position.y + ui::FRAME_HEADER_HEIGHT + dy },
 					counts
 				);
 
@@ -2836,7 +2687,7 @@ namespace
 				(
 					scene,
 					{ .x = frame.m_Position.x + frame.m_Size.x + dy,
-					  .y = frame.m_Position.y + 5.0f },
+					.y = frame.m_Position.y + 5.0f },
 					counts
 				);
 			}
@@ -2866,12 +2717,8 @@ namespace
 
 				for (const f32 offset : { 0.0f, 3.0f, -3.0f, 6.9f, 7.1f, -7.1f, 8.9f, 12.0f })
 				{
-					const ui::Vec2 world = ui::ScreenToWorld
-					(
-						scene.m_Grid.m_View,
-						scene.m_Grid.m_ScreenOrigin,
-						{ .x = on.x, .y = on.y + offset }
-					);
+					const ui::Vec2 world =
+						ui::ScreenToWorld(scene.m_Grid.m_View, scene.m_Grid.m_ScreenOrigin, { .x = on.x, .y = on.y + offset });
 
 					CompareHitTests(scene, world, counts);
 				}
@@ -2893,10 +2740,7 @@ namespace
 
 		const auto end = std::chrono::steady_clock::now();
 
-		return static_cast<f64>
-			   (
-				   std::chrono::duration_cast<std::chrono::nanoseconds>(end - start).count()
-			   ) /
+		return static_cast<f64>(std::chrono::duration_cast<std::chrono::nanoseconds>(end - start).count()) /
 			(static_cast<f64>(repeats) * callsPerRepeat);
 	}
 }
@@ -3010,13 +2854,7 @@ TEST_CASE("HitGridReusesStorageAcrossSteadyRebuilds")
 {
 	HitScene scene;
 	scene.Prepare(288, 24, false, 1.0f, { .x = -50.0f, .y = -50.0f });
-	(void)ui::HitTestLink
-	(
-		scene.m_Grid,
-		scene.m_Graph.View(),
-		scene.m_Options,
-		{ .x = 400.0f, .y = 300.0f }
-	);
+	(void)ui::HitTestLink(scene.m_Grid, scene.m_Graph.View(), scene.m_Options, { .x = 400.0f, .y = 300.0f });
 
 	const void* const entries = scene.m_Grid.m_HitGrid.m_Entries.data();
 
@@ -3024,13 +2862,7 @@ TEST_CASE("HitGridReusesStorageAcrossSteadyRebuilds")
 	for (u32 i = 0; i < 50; ++i)
 	{
 		scene.BuildGrid();
-		(void)ui::HitTestLink
-		(
-			scene.m_Grid,
-			scene.m_Graph.View(),
-			scene.m_Options,
-			{ .x = 400.0f, .y = 300.0f }
-		);
+		(void)ui::HitTestLink(scene.m_Grid, scene.m_Graph.View(), scene.m_Options, { .x = 400.0f, .y = 300.0f });
 	}
 
 	CHECK(scene.m_Grid.m_HitGrid.m_Entries.data() == entries);
@@ -3064,7 +2896,7 @@ TEST_CASE("HitGridMicrobenchmarkAt200And2000Nodes")
 		for (u32 i = 0; i < QUERIES; ++i)
 		{
 			points.push_back({ .x = visible.min.x + random.Next() * size.x,
-							   .y = visible.min.y + random.Next() * size.y });
+				.y = visible.min.y + random.Next() * size.y });
 		}
 
 		u32 sink = 0; // keeps the calls from being removed

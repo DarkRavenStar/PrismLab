@@ -6,13 +6,10 @@
 
 namespace
 {
-	using scene::LocalTransformComponent;
-	using scene::ModelBinding;
-	using scene::RepairRotation;
 
-	LocalTransformComponent LocalFromNode(const render::ModelNode& node)
+	scene::LocalTransformComponent LocalFromNode(const render::ModelNode& node)
 	{
-		LocalTransformComponent local;
+		scene::LocalTransformComponent local;
 
 		for (u32 i = 0; i < 3; ++i)
 		{
@@ -25,42 +22,36 @@ namespace
 			local.m_Rotation[i] = node.m_Rotation[i];
 		}
 
-		RepairRotation(local.m_Rotation);
+		scene::RepairRotation(local.m_Rotation);
 
 		return local;
 	}
 
-	LocalTransformComponent LocalFromAffine(const core::Affine& matrix)
+	scene::LocalTransformComponent LocalFromAffine(const core::Affine& matrix)
 	{
-		LocalTransformComponent local;
+		scene::LocalTransformComponent local;
 		render::DecomposeAffine(matrix, local.m_Position, local.m_Rotation, local.m_Scale);
 
 		return local;
 	}
 
-	render::MaterialHandle MaterialOf(
-		const ModelBinding& binding,
-		const render::ModelInstance& instance
-	)
+	render::MaterialHandle MaterialOf(const scene::ModelBinding& binding, const render::ModelInstance& instance)
 	{
 		const render::ModelAsset& model = *binding.m_Model;
-		const u32 index = instance.m_Material != render::NO_INDEX
+		const u32 index =
+			instance.m_Material != render::NO_INDEX
 			? instance.m_Material
 			: model.m_Primitives[instance.m_Primitive].m_Material;
 
 		return index != render::NO_INDEX && index < binding.m_Materials.size()
 			? binding.m_Materials[index]
-			: binding.m_DefaultMaterial;
+																			   : binding.m_DefaultMaterial;
 	}
 }  // namespace
 
 namespace scene
 {
-	u32 FillSceneFromModel(
-		SceneTables& scene,
-		const render::ModelAsset& model,
-		std::vector<NodeHandle>* handles
-	)
+	u32 FillSceneFromModel(SceneTables& scene, const render::ModelAsset& model, std::vector<NodeHandle>* handles)
 	{
 		const u32 firstRow = static_cast<u32>(scene.m_Parents.size());
 		std::vector<NodeHandle> nodeHandles(model.m_Nodes.size());
@@ -154,7 +145,7 @@ namespace scene
 
 	ExtractStats ExtractToInstances(
 		SceneTables& scene,
-		const ModelBinding& binding,
+		const scene::ModelBinding& binding,
 		render::InstanceTable& instances,
 		const render::MeshTable& meshes
 	)
@@ -251,12 +242,7 @@ namespace scene
 		return stats;
 	}
 
-	void ExportInstanceWorlds(
-		SceneTables& scene,
-		u32 instanceCount,
-		std::vector<core::Affine>& worlds,
-		std::vector<u8>& shown
-	)
+	void ExportInstanceWorlds(SceneTables& scene, u32 instanceCount, std::vector<core::Affine>& worlds, std::vector<u8>& shown)
 	{
 		FlushStructure(scene);
 		worlds.assign(instanceCount, core::Affine{});

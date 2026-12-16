@@ -57,9 +57,7 @@ namespace
 		{
 			const auto start = std::chrono::steady_clock::now();
 			work(i);
-			samples[i] =
-				std::chrono::duration<f64, std::nano>(std::chrono::steady_clock::now() - start)
-					.count() /
+			samples[i] = std::chrono::duration<f64, std::nano>(std::chrono::steady_clock::now() - start).count() /
 				static_cast<f64>(operations);
 		}
 
@@ -362,8 +360,7 @@ namespace
 
 			const u64 mask = m_Slots.size() - 1;
 
-			for (u64 next = (hole + 1) & mask; m_Slots[next].m_Distance > 1;
-				 next = (next + 1) & mask)
+			for (u64 next = (hole + 1) & mask; m_Slots[next].m_Distance > 1; next = (next + 1) & mask)
 			{
 				m_Slots[hole] = m_Slots[next];
 				--m_Slots[hole].m_Distance;
@@ -399,10 +396,7 @@ namespace
 	// Empty or deleted: the control bytes with the top bit set.
 	u32 MatchFree(const i8* group)
 	{
-		return static_cast<u32>
-		(
-			_mm_movemask_epi8(_mm_loadu_si128(reinterpret_cast<const __m128i*>(group)))
-		);
+		return static_cast<u32>(_mm_movemask_epi8(_mm_loadu_si128(reinterpret_cast<const __m128i*>(group))));
 	}
 
 	struct SwissMap
@@ -500,8 +494,7 @@ namespace
 
 				for (u32 match = MatchMask(control, fragment); match != 0; match &= match - 1)
 				{
-					const u64 slot =
-						group * GROUP_WIDTH + static_cast<u32>(std::countr_zero(match));
+					const u64 slot = group * GROUP_WIDTH + static_cast<u32>(std::countr_zero(match));
 
 					if (m_Slots[slot].m_Key == key)
 					{
@@ -690,22 +683,9 @@ namespace
 
 	void MeasureMaps()
 	{
-		std::printf
-		(
-			"u64 -> u32 maps, ns per operation (churn: per erase+insert pair), median of %u samples\n",
-			SAMPLE_COUNT
-		);
+		std::printf("u64 -> u32 maps, ns per operation (churn: per erase+insert pair), median of %u samples\n", SAMPLE_COUNT);
 
-		std::printf
-		(
-			"%10s %-8s %10s %10s %10s %10s\n",
-			"entries",
-			"map",
-			"insert",
-			"hit",
-			"miss",
-			"churn"
-		);
+		std::printf("%10s %-8s %10s %10s %10s %10s\n", "entries", "map", "insert", "hit", "miss", "churn");
 
 		std::mt19937_64 random(RANDOM_SEED);
 
@@ -820,13 +800,7 @@ namespace
 	// Leaves `live` slots in use, chosen at random and freed in random order (the free list then hands slots out
 	// scattered); returns the live slots.
 	template <typename Allocate, typename Free>
-	std::vector<u32> FillThenThin(
-		u32 capacity,
-		u32 live,
-		std::mt19937& random,
-		Allocate allocate,
-		Free free
-	)
+	std::vector<u32> FillThenThin(u32 capacity, u32 live, std::mt19937& random, Allocate allocate, Free free)
 	{
 		for (u32 i = 0; i < capacity; ++i)
 		{
@@ -1038,8 +1012,7 @@ namespace
 			for (const u32 percent : OCCUPANCY_PERCENTS)
 			{
 				const u32 live = capacity / PERCENT * percent;
-				core::HandlePool<PoolItem> pool =
-					core::CreateHandlePool<PoolItem>(capacity, core::HeapAllocator());
+				core::HandlePool<PoolItem> pool = core::CreateHandlePool<PoolItem>(capacity, core::HeapAllocator());
 
 				std::vector<core::Handle<PoolItem>> handles;
 
@@ -1110,14 +1083,7 @@ namespace
 					}
 				);
 
-				std::printf
-				(
-					"%9u %6u%% %14.2f %14.2f\n",
-					capacity,
-					percent,
-					visitRows,
-					visitForEach
-				);
+				std::printf("%9u %6u%% %14.2f %14.2f\n", capacity, percent, visitRows, visitForEach);
 
 				core::DestroyHandlePool(pool);
 			}

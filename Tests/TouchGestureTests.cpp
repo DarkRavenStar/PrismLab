@@ -25,10 +25,7 @@ TEST_CASE("TwoFingersStartAGestureAtTheirCentre")
 	UpdateTouch(state, 1, TouchPhase::DOWN, 100.0f, 200.0f, 0);
 	TouchResult start = UpdateTouch(state, 2, TouchPhase::DOWN, 200.0f, 200.0f, 0);
 	REQUIRE(start.m_HasGestureStarted);
-	CHECK
-	(
-		(std::fabs(start.m_CenterX - 150.0f) < 0.01f && std::fabs(start.m_CenterY - 200.0f) < 0.01f)
-	);
+	CHECK((std::fabs(start.m_CenterX - 150.0f) < 0.01f && std::fabs(start.m_CenterY - 200.0f) < 0.01f));
 }
 
 TEST_CASE("PinchScaleBecomesWheelNotches")
@@ -51,8 +48,7 @@ TEST_CASE("PanMovesCentre")
 	UpdateTouch(state, 1, TouchPhase::MOVE, 130.0f, 140.0f, 0);
 	TouchResult move = UpdateTouch(state, 2, TouchPhase::MOVE, 230.0f, 140.0f, 0);
 	CHECK(move.m_IsGestureActive);
-	CHECK((std::fabs(move.m_CenterX - 180.0f) < 0.01f && std::fabs(move.m_CenterY - 140.0f) < 0.01f)
-	);
+	CHECK((std::fabs(move.m_CenterX - 180.0f) < 0.01f && std::fabs(move.m_CenterY - 140.0f) < 0.01f));
 }
 
 TEST_CASE("GestureEndsWhenAFingerLeavesAndThirdFingerIsIgnored")
@@ -74,10 +70,7 @@ TEST_CASE("TouchLongPressRequiresAStillSingleFingerForTheHold")
 {
 	TouchState state;
 	UpdateTouch(state, 1, TouchPhase::DOWN, 20.0f, 30.0f, 100);
-	CHECK_FALSE
-	(
-		UpdateTouchTime(state, 100 + TOUCH_LONG_PRESS_MILLISECONDS - 1).m_HasLongPressStarted
-	);
+	CHECK_FALSE(UpdateTouchTime(state, 100 + TOUCH_LONG_PRESS_MILLISECONDS - 1).m_HasLongPressStarted);
 
 	CHECK(UpdateTouchTime(state, 100 + TOUCH_LONG_PRESS_MILLISECONDS).m_HasLongPressStarted);
 	CHECK(state.m_IsLongPressActive);
@@ -89,29 +82,15 @@ TEST_CASE("TouchMovementAndSecondFingerCancelLongPress")
 {
 	TouchState movedState;
 	UpdateTouch(movedState, 1, TouchPhase::DOWN, 0.0f, 0.0f, 100);
-	UpdateTouch
-	(
-		movedState,
-		1,
-		TouchPhase::MOVE,
-		TOUCH_LONG_PRESS_MOVEMENT_THRESHOLD + 1.0f,
-		0.0f,
-		200
-	);
+	UpdateTouch(movedState, 1, TouchPhase::MOVE, TOUCH_LONG_PRESS_MOVEMENT_THRESHOLD + 1.0f, 0.0f, 200);
 
-	CHECK_FALSE
-	(
-		UpdateTouchTime(movedState, 100 + TOUCH_LONG_PRESS_MILLISECONDS).m_HasLongPressStarted
-	);
+	CHECK_FALSE(UpdateTouchTime(movedState, 100 + TOUCH_LONG_PRESS_MILLISECONDS).m_HasLongPressStarted);
 
 	TouchState gestureState;
 	UpdateTouch(gestureState, 1, TouchPhase::DOWN, 0.0f, 0.0f, 100);
 	const TouchResult gesture = UpdateTouch(gestureState, 2, TouchPhase::DOWN, 50.0f, 0.0f, 200);
 	CHECK(gesture.m_HasGestureStarted);
-	CHECK_FALSE
-	(
-		UpdateTouchTime(gestureState, 100 + TOUCH_LONG_PRESS_MILLISECONDS).m_HasLongPressStarted
-	);
+	CHECK_FALSE(UpdateTouchTime(gestureState, 100 + TOUCH_LONG_PRESS_MILLISECONDS).m_HasLongPressStarted);
 }
 
 TEST_CASE("LongPressRequestsCancelOnBothWorkspaceCanvases")

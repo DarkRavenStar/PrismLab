@@ -178,14 +178,7 @@ namespace reflect
 	void AddRecords(Registry& registry, const Record* records, u32 count);
 
 	// Adds one typed table; a table with the same rows pointer is replaced (hot reload re-runs the registration).
-	void AddTypedRecords
-	(
-		Registry& registry,
-		const char* kind,
-		const void* rows,
-		u32 count,
-		u32 rowSize
-	);
+	void AddTypedRecords(Registry& registry, const char* kind, const void* rows, u32 count, u32 rowSize);
 
 	// Resolves every field's element type (by id, else by spelled name searched from the owner's namespace outwards,
 	// like C++ lookup) and checks element sizes against the resolved types. Returns false and appends one line per
@@ -215,22 +208,13 @@ namespace reflect
 
 	// Every typed table of `kind`, in registration order. The row type must be the one the generated code was built with:
 	// a row size mismatch returns no tables (the layout hash would be overkill for a struct compiled from the same header).
-	std::vector<TypedRecords> FindTypedTables
-	(
-		const Registry& registry,
-		std::string_view kind,
-		u32 rowSize
-	);
+	std::vector<TypedRecords> FindTypedTables(const Registry& registry, std::string_view kind, u32 rowSize);
 	template <typename Row>
-	std::vector<std::span<const Row>> FindTypedRecords(
-		const Registry& registry,
-		std::string_view kind
-	)
+	std::vector<std::span<const Row>> FindTypedRecords(const Registry& registry, std::string_view kind)
 	{
 		std::vector<std::span<const Row>> spans;
 
-		for (const TypedRecords& table :
-			 FindTypedTables(registry, kind, static_cast<u32>(sizeof(Row))))
+		for (const TypedRecords& table : FindTypedTables(registry, kind, static_cast<u32>(sizeof(Row))))
 		{
 			spans.emplace_back(static_cast<const Row*>(table.m_Rows), table.m_RowCount);
 		}
@@ -291,14 +275,12 @@ namespace reflect
 		// Offsets of the type name inside RawSignature, measured on a known type.
 		inline constexpr std::string_view PROBE_SIGNATURE = RawSignature<double>();
 		inline constexpr size_t PROBE_PREFIX_LENGTH = PROBE_SIGNATURE.find("double");
-		inline constexpr size_t PROBE_SUFFIX_LENGTH =
-			PROBE_SIGNATURE.size() - PROBE_PREFIX_LENGTH - 6;
+		inline constexpr size_t PROBE_SUFFIX_LENGTH = PROBE_SIGNATURE.size() - PROBE_PREFIX_LENGTH - 6;
 
 		constexpr std::string_view StripKeyword(std::string_view name)
 		{
-			for (std::string_view keyword : { std::string_view("struct "),
-											  std::string_view("class "),
-											  std::string_view("enum ") })
+			for (std::string_view keyword :
+				 { std::string_view("struct "), std::string_view("class "), std::string_view("enum ") })
 			{
 				if (name.substr(0, keyword.size()) == keyword)
 				{
@@ -356,5 +338,4 @@ template <> constexpr std::string_view TypeNameOf<std::string>() { return "std::
 #define REFLECT_DETAIL_CONCAT_INNER(a, b) a ## b
 #define REFLECT_DETAIL_CONCAT(a, b) REFLECT_DETAIL_CONCAT_INNER(a, b)
 #define REFLECT_MODULE_FUNCTION(name) REFLECT_DETAIL_CONCAT(MetaRegister_, name)
-#define REFLECT_DECLARE_MODULE(name) \
-	void REFLECT_MODULE_FUNCTION(name)(::reflect::Registry & registry)
+#define REFLECT_DECLARE_MODULE(name) void REFLECT_MODULE_FUNCTION(name)(::reflect::Registry & registry)

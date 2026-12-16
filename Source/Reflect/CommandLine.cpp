@@ -8,14 +8,6 @@
 
 namespace
 {
-	using reflect::Attribute;
-	using reflect::ContainerType;
-	using reflect::DoesNumberFitF32;
-	using reflect::FieldInfo;
-	using reflect::Fields;
-	using reflect::FlagNameOfField;
-	using reflect::TypeCode;
-	using reflect::TypeInfo;
 
 	char LowerAscii(char c)
 	{
@@ -62,23 +54,23 @@ namespace
 		return parts;
 	}
 
-	bool IsSettable(const FieldInfo& field)
+	bool IsSettable(const reflect::FieldInfo& field)
 	{
-		return field.m_Container == ContainerType::NONE && field.m_Type != nullptr &&
+		return field.m_Container == reflect::ContainerType::NONE && field.m_Type != nullptr &&
 			(field.m_Flags & reflect::field_flags::TRANSIENT) == 0;
 	}
 
 	// A field located by a flag path: where it lives inside the target object, and its description.
 	struct FoundField
 	{
-		const FieldInfo* m_Field = nullptr;
+		const reflect::FieldInfo* m_Field = nullptr;
 		void* m_Address = nullptr;
 	};
 
 	// Walks `path` (kebab-case segments) from `type` at `object`. Null field when a segment does not exist, or the walk ends on
 	// a struct or an unsupported container.
 	FoundField ResolvePath(
-		const TypeInfo& type,
+		const reflect::TypeInfo& type,
 		void* object,
 		std::span<const std::string_view> path,
 		std::string* problem
@@ -91,34 +83,32 @@ namespace
 			return {};
 		}
 
-		for (const FieldInfo& field : Fields(type))
+		for (const reflect::FieldInfo& field : reflect::Fields(type))
 		{
-			if (FlagNameOfField(field.m_Name) != path[0])
+			if (reflect::FlagNameOfField(field.m_Name) != path[0])
 			{
 				continue;
 			}
 
 			void* address = static_cast<unsigned char*>(object) + field.m_Offset;
 
-			if (field.m_Container != ContainerType::NONE)
+			if (field.m_Container != reflect::ContainerType::NONE)
 			{
-				*problem = std::string("flag for ") + field.m_Name +
-					": arrays and vectors are not supported";
+				*problem = std::string("flag for ") + field.m_Name + ": arrays and vectors are not supported";
 
 				return {};
 			}
 
 			if (field.m_Type == nullptr)
 			{
-				*problem = std::string("flag for ") + field.m_Name +
-					": type not resolved (registry not finalized?)";
+				*problem = std::string("flag for ") + field.m_Name + ": type not resolved (registry not finalized?)";
 
 				return {};
 			}
 
 			if (path.size() > 1)
 			{
-				if (field.m_Type->m_Type != TypeCode::STRUCT)
+				if (field.m_Type->m_Type != reflect::TypeCode::STRUCT)
 				{
 					*problem = std::string(field.m_Name) + " has no sub-fields";
 
@@ -128,7 +118,7 @@ namespace
 				return ResolvePath(*field.m_Type, address, path.subspan(1), problem);
 			}
 
-			if (field.m_Type->m_Type == TypeCode::STRUCT)
+			if (field.m_Type->m_Type == reflect::TypeCode::STRUCT)
 			{
 				*problem = std::string(field.m_Name) + " is a struct: name one of its fields";
 
@@ -197,9 +187,9 @@ namespace
 	}
 
 	// Attribute value such as "160.0f" as a double (the C++ suffix is ignored).
-	bool AttributeNumber(const FieldInfo& field, const char* key, double* out)
+	bool AttributeNumber(const reflect::FieldInfo& field, const char* key, double* out)
 	{
-		const Attribute* attribute = FindAttribute(field.m_Attributes, field.m_AttributeCount, key);
+		const reflect::Attribute* attribute = FindAttribute(field.m_Attributes, field.m_AttributeCount, key);
 
 		if (attribute == nullptr || attribute->m_Value[0] == '\0')
 		{
@@ -211,19 +201,19 @@ namespace
 		return true;
 	}
 
-	bool IsFlagIntegerType(TypeCode kind)
+	bool IsFlagIntegerType(reflect::TypeCode kind)
 	{
-		return kind >= TypeCode::I8 && kind <= TypeCode::U64;
+		return kind >= reflect::TypeCode::I8 && kind <= reflect::TypeCode::U64;
 	}
 
-	bool IsSignedType(TypeCode kind)
+	bool IsSignedType(reflect::TypeCode kind)
 	{
-		return kind >= TypeCode::I8 && kind <= TypeCode::I64;
+		return kind >= reflect::TypeCode::I8 && kind <= reflect::TypeCode::I64;
 	}
 
 	// Smallest / largest value an integer kind holds, as doubles for the range message and long long / unsigned long long
 	// comparisons below.
-	bool FitsInteger(TypeCode kind, u32 size, bool isNegative, unsigned long long magnitude)
+	bool FitsInteger(reflect::TypeCode kind, u32 size, bool isNegative, unsigned long long magnitude)
 	{
 		const unsigned bits = size * 8;
 
@@ -282,7 +272,7 @@ namespace
 	struct TextConversion
 	{
 		const FoundField& m_Found;
-		const TypeInfo& m_Type;
+		const reflect::TypeInfo& m_Type;
 		std::string_view m_Text;
 		std::string m_ValueText; // NUL-terminated for strtod / strtoll
 		std::string m_Label;
@@ -312,10 +302,10 @@ namespace
 				conversion,
 				"is outside [" +
 					(conversion.m_HasMinimum ? std::to_string(conversion.m_Minimum)
-											 : std::string("-inf")) +
+					: std::string("-inf")) +
 					", " +
 					(conversion.m_HasMaximum ? std::to_string(conversion.m_Maximum)
-											 : std::string("inf")) +
+						: std::string("inf")) +
 					"]"
 			);
 		}
@@ -355,15 +345,11 @@ namespace
 			return false;
 		}
 
-		if (conversion.m_Type.m_Type == TypeCode::F32)
+		if (conversion.m_Type.m_Type == reflect::TypeCode::F32)
 		{
-			if (!DoesNumberFitF32(value))
+			if (!reflect::DoesNumberFitF32(value))
 			{
-				return FailConversion
-				(
-					conversion,
-					std::string("does not fit ") + conversion.m_Type.m_Name
-				);
+				return FailConversion(conversion, std::string("does not fit ") + conversion.m_Type.m_Name);
 			}
 
 			const f32 stored = static_cast<f32>(value);
@@ -379,7 +365,7 @@ namespace
 
 	bool StoreEnumText(const TextConversion& conversion)
 	{
-		const TypeInfo& type = conversion.m_Type;
+		const reflect::TypeInfo& type = conversion.m_Type;
 		const std::string& valueText = conversion.m_ValueText;
 
 		for (u32 i = 0; i < type.m_EnumValueCount; ++i)
@@ -390,7 +376,7 @@ namespace
 			{
 				isMatch = EqualsIgnoreCase
 				(
-					FlagNameOfField(std::string("m_") + type.m_EnumValues[i].m_Name),
+					reflect::FlagNameOfField(std::string("m_") + type.m_EnumValues[i].m_Name),
 					conversion.m_Text
 				);
 			}
@@ -406,8 +392,7 @@ namespace
 		char* end = nullptr;
 		const long long number = std::strtoll(valueText.c_str(), &end, 10);
 
-		if (!valueText.empty() && end == valueText.c_str() + valueText.size() &&
-			FindEnumValue(type, static_cast<i64>(number)))
+		if (!valueText.empty() && end == valueText.c_str() + valueText.size() && FindEnumValue(type, static_cast<i64>(number)))
 		{
 			WriteEnum(conversion.m_Found.m_Address, type, static_cast<i64>(number));
 
@@ -419,7 +404,7 @@ namespace
 
 	bool StoreIntegerText(const TextConversion& conversion)
 	{
-		const TypeInfo& type = conversion.m_Type;
+		const reflect::TypeInfo& type = conversion.m_Type;
 		const std::string& valueText = conversion.m_ValueText;
 		const bool isNegative = !valueText.empty() && valueText[0] == '-';
 		const bool hasSign = isNegative || (!valueText.empty() && valueText[0] == '+');
@@ -440,8 +425,7 @@ namespace
 			return FailConversion(conversion, std::string("does not fit ") + type.m_Name);
 		}
 
-		const double asDouble =
-			isNegative ? -static_cast<double>(magnitude) : static_cast<double>(magnitude);
+		const double asDouble = isNegative ? -static_cast<double>(magnitude) : static_cast<double>(magnitude);
 
 		if (!IsInRange(conversion, asDouble))
 		{
@@ -457,8 +441,8 @@ namespace
 	// Converts `text` and writes it into the field. On failure writes a one-line reason to `problem`.
 	bool SetFieldFromText(const FoundField& found, std::string_view text, std::string* problem)
 	{
-		const FieldInfo& field = *found.m_Field;
-		const TypeInfo& type = *field.m_Type;
+		const reflect::FieldInfo& field = *found.m_Field;
+		const reflect::TypeInfo& type = *field.m_Type;
 		TextConversion conversion =
 		{
 			found,
@@ -478,16 +462,16 @@ namespace
 
 		switch (type.m_Type)
 		{
-		case TypeCode::BOOL: return StoreBoolText(conversion);
-		case TypeCode::F32:
-		case TypeCode::F64: return StoreFloatText(conversion);
-		case TypeCode::STRING:
+		case reflect::TypeCode::BOOL: return StoreBoolText(conversion);
+		case reflect::TypeCode::F32:
+		case reflect::TypeCode::F64: return StoreFloatText(conversion);
+		case reflect::TypeCode::STRING:
 		{
 			*static_cast<std::string*>(found.m_Address) = conversion.m_ValueText;
 
 			return true;
 		}
-		case TypeCode::ENUM: return StoreEnumText(conversion);
+		case reflect::TypeCode::ENUM: return StoreEnumText(conversion);
 		default: break;
 		}
 
@@ -501,18 +485,18 @@ namespace
 		return false;
 	}
 
-	void AppendHelp(const TypeInfo& type, const std::string& path, std::string& out)
+	void AppendHelp(const reflect::TypeInfo& type, const std::string& path, std::string& out)
 	{
-		for (const FieldInfo& field : Fields(type))
+		for (const reflect::FieldInfo& field : reflect::Fields(type))
 		{
 			if (!IsSettable(field))
 			{
 				continue;
 			}
 
-			const std::string name = path + "." + FlagNameOfField(field.m_Name);
+			const std::string name = path + "." + reflect::FlagNameOfField(field.m_Name);
 
-			if (field.m_Type->m_Type == TypeCode::STRUCT)
+			if (field.m_Type->m_Type == reflect::TypeCode::STRUCT)
 			{
 				AppendHelp(*field.m_Type, name, out);
 				continue;
@@ -526,12 +510,11 @@ namespace
 
 			if (hasMinimum || hasMaximum)
 			{
-				out += "  [" + (hasMinimum ? std::to_string(minimum) : std::string("-inf")) +
-					" .. " + (hasMaximum ? std::to_string(maximum) : std::string("inf")) + "]";
+				out += "  [" + (hasMinimum ? std::to_string(minimum) : std::string("-inf")) + " .. " +
+					(hasMaximum ? std::to_string(maximum) : std::string("inf")) + "]";
 			}
 
-			const Attribute* tooltip =
-				FindAttribute(field.m_Attributes, field.m_AttributeCount, "tooltip");
+			const reflect::Attribute* tooltip = FindAttribute(field.m_Attributes, field.m_AttributeCount, "tooltip");
 
 			if (tooltip != nullptr && tooltip->m_Value[0] != '\0')
 			{
@@ -551,10 +534,7 @@ namespace
 		bool m_HasValue = false;
 	};
 
-	FlagText SplitFlag(
-		std::string_view argument,
-		std::span<const reflect::CommandLineAlias> aliases
-	)
+	FlagText SplitFlag(std::string_view argument, std::span<const reflect::CommandLineAlias> aliases)
 	{
 		FlagText flag;
 		flag.m_Name = argument;
@@ -612,7 +592,7 @@ namespace
 			return false;
 		}
 
-		const TypeInfo* type = FindType(registry, target->m_TypeName);
+		const reflect::TypeInfo* type = FindType(registry, target->m_TypeName);
 
 		if (type == nullptr)
 		{
@@ -622,13 +602,8 @@ namespace
 		}
 
 		std::string problem;
-		const FoundField found = ResolvePath
-		(
-			*type,
-			target->m_Object,
-			std::span<const std::string_view>(path).subspan(1),
-			&problem
-		);
+		const FoundField found =
+			ResolvePath(*type, target->m_Object, std::span<const std::string_view>(path).subspan(1), &problem);
 
 		if (found.m_Field == nullptr)
 		{
@@ -639,7 +614,7 @@ namespace
 
 		if (!flag.m_HasValue)
 		{
-			if (found.m_Field->m_Type->m_Type == TypeCode::BOOL)
+			if (found.m_Field->m_Type->m_Type == reflect::TypeCode::BOOL)
 			{
 				flag.m_Value = "true";
 			}
@@ -668,7 +643,7 @@ namespace
 
 namespace reflect
 {
-	std::string FlagNameOfField(std::string_view fieldName)
+	std::string reflect::FlagNameOfField(std::string_view fieldName)
 	{
 		if (fieldName.substr(0, 2) == "m_")
 		{
@@ -682,8 +657,7 @@ namespace reflect
 			const char c = fieldName[i];
 			// A capital starts a word after a lower-case letter or digit, or as the last capital of an acronym ("UIScale").
 			const bool isAfterAcronym = i > 0 && IsUpperAscii(fieldName[i - 1]);
-			const bool isBeforeLowerCase =
-				i + 1 < fieldName.size() && fieldName[i + 1] >= 'a' && fieldName[i + 1] <= 'z';
+			const bool isBeforeLowerCase = i + 1 < fieldName.size() && fieldName[i + 1] >= 'a' && fieldName[i + 1] <= 'z';
 			const bool startsWord = IsUpperAscii(c) && (!isAfterAcronym || isBeforeLowerCase);
 
 			if (startsWord && !name.empty() && name.back() != '-')
@@ -739,16 +713,13 @@ namespace reflect
 		return result;
 	}
 
-	std::string CommandLineHelp(
-		const Registry& registry,
-		std::span<const CommandLineTarget> targets
-	)
+	std::string CommandLineHelp(const Registry& registry, std::span<const CommandLineTarget> targets)
 	{
 		std::string text = "options:\n";
 
 		for (const CommandLineTarget& target : targets)
 		{
-			const TypeInfo* type = FindType(registry, target.m_TypeName);
+			const reflect::TypeInfo* type = FindType(registry, target.m_TypeName);
 
 			if (type != nullptr)
 			{

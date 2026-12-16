@@ -6,7 +6,7 @@
 Version: 1
 ClangFormat: .clang-format
 MaxRounds: 4                        # at most this many clang-format + codeformat rounds until the text stops changing
-ColumnLimit: 100                    # measures lines for TrailingCommentAbove; keep equal to .clang-format
+ColumnLimit: 128                    # measures lines for TrailingCommentAbove; keep equal to .clang-format
 TabWidth: 4                         # columns a tab counts for when measuring; keep equal to .clang-format
 ParenOwnLine: CallsAndDeclarations  # '(' of a wrapped call or declaration on its own line (Calls | CallsAndDeclarations | Off)
 ParenOwnLineMinArguments: 0         # every multi-line call, declaration, or macro puts its '(' on its own line

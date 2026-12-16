@@ -11,12 +11,6 @@
 
 namespace
 {
-	using render::InstanceTable;
-	using render::MeshHandle;
-	using render::MeshLODSource;
-	using render::MeshRecord;
-	using render::MeshTable;
-	using render::RowRange;
 
 	// Source of the m_TableId of every table; 0 is never handed out, so a reader that read nothing matches no table.
 	std::atomic<u64> g_NextTableId{ 1 };
@@ -25,11 +19,11 @@ namespace
 namespace
 {
 	// First fit: carves `count` rows out of the first hole that holds them. False when no hole is big enough.
-	bool TakeFreeRange(std::vector<RowRange>& freeRanges, u32 count, u32& first)
+	bool TakeFreeRange(std::vector<render::RowRange>& freeRanges, u32 count, u32& first)
 	{
 		for (size_t i = 0; i < freeRanges.size(); ++i)
 		{
-			RowRange& hole = freeRanges[i];
+			render::RowRange& hole = freeRanges[i];
 
 			if (hole.m_Count < count)
 			{
@@ -53,7 +47,7 @@ namespace
 
 	// Inserts a hole in first-row order and merges it with touching neighbours, so a freed run next to a freed run becomes one
 	// bigger hole that a larger mesh can reuse.
-	void ReleaseRange(std::vector<RowRange>& freeRanges, RowRange range)
+	void ReleaseRange(std::vector<render::RowRange>& freeRanges, render::RowRange range)
 	{
 		if (range.m_Count == 0)
 		{
@@ -69,15 +63,13 @@ namespace
 
 		freeRanges.insert(freeRanges.begin() + static_cast<std::ptrdiff_t>(at), range);
 
-		if (at + 1 < freeRanges.size() &&
-			freeRanges[at].m_First + freeRanges[at].m_Count == freeRanges[at + 1].m_First)
+		if (at + 1 < freeRanges.size() && freeRanges[at].m_First + freeRanges[at].m_Count == freeRanges[at + 1].m_First)
 		{
 			freeRanges[at].m_Count += freeRanges[at + 1].m_Count;
 			freeRanges.erase(freeRanges.begin() + static_cast<std::ptrdiff_t>(at) + 1);
 		}
 
-		if (at > 0 &&
-			freeRanges[at - 1].m_First + freeRanges[at - 1].m_Count == freeRanges[at].m_First)
+		if (at > 0 && freeRanges[at - 1].m_First + freeRanges[at - 1].m_Count == freeRanges[at].m_First)
 		{
 			freeRanges[at - 1].m_Count += freeRanges[at].m_Count;
 			freeRanges.erase(freeRanges.begin() + static_cast<std::ptrdiff_t>(at));
@@ -86,23 +78,14 @@ namespace
 
 	// Copies `source` into the first hole that fits, else onto the end of `rows`; returns the first row used.
 	template <typename T>
-	u32 PlaceRows(
-		std::vector<T>& rows,
-		std::vector<RowRange>& freeRanges,
-		const std::vector<T>& source
-	)
+	u32 PlaceRows(std::vector<T>& rows, std::vector<render::RowRange>& freeRanges, const std::vector<T>& source)
 	{
 		const u32 count = static_cast<u32>(source.size());
 		u32 first = 0;
 
 		if (TakeFreeRange(freeRanges, count, first))
 		{
-			std::copy
-			(
-				source.begin(),
-				source.end(),
-				rows.begin() + static_cast<std::ptrdiff_t>(first)
-			);
+			std::copy(source.begin(), source.end(), rows.begin() + static_cast<std::ptrdiff_t>(first));
 
 			return first;
 		}
@@ -116,7 +99,7 @@ namespace
 	// A simplified level is taken only when its indices form whole triangles of existing vertices and its error is finite, not
 	// negative and not below the error of the level before (the shader stops at the first level over the limit, so the errors
 	// must not decrease).
-	bool IsValidLODSource(const MeshLODSource& lod, size_t vertexCount, f32 previousError)
+	bool IsValidLODSource(const render::MeshLODSource& lod, size_t vertexCount, f32 previousError)
 	{
 		if (lod.m_Indices == nullptr || lod.m_IndexCount < 3 || lod.m_IndexCount % 3 != 0)
 		{
@@ -149,27 +132,27 @@ namespace render
 	}
 
 	// ------------------------------------------------------------------------------------------------ meshes
-	MeshTable CreateMeshTable(u32 capacity, core::Allocator allocator)
+	render::MeshTable CreateMeshTable(u32 capacity, core::Allocator allocator)
 	{
-		MeshTable table;
-		table.m_Pool = core::CreateHandlePool<MeshRecord>(capacity, allocator);
+		render::MeshTable table;
+		table.m_Pool = core::CreateHandlePool<render::MeshRecord>(capacity, allocator);
 
 		return table;
 	}
 
-	void DestroyMeshTable(MeshTable& table)
+	void DestroyMeshTable(render::MeshTable& table)
 	{
 		core::DestroyHandlePool(table.m_Pool);
-		table = MeshTable{};
+		table = render::MeshTable{};
 	}
 
-	MeshHandle AddMesh(
-		MeshTable& table,
+	render::MeshHandle AddMesh(
+		render::MeshTable& table,
 		const MeshGeometry& data,
-		const std::vector<MeshLODSource>& lods
+		const std::vector<render::MeshLODSource>& lods
 	)
 	{
-		MeshRecord record;
+		render::MeshRecord record;
 		record.m_IndexCount = static_cast<u32>(data.m_Indices.size());
 		record.m_VertexCount = static_cast<u32>(data.m_Vertices.size());
 		record.m_BoundingSphere = data.m_BoundingSphere;
@@ -179,7 +162,7 @@ namespace render
 		const f32 inverseRadius = 1.0f / std::max(data.m_BoundingSphere.m_Radius, 1e-6f);
 		f32 previousError = 0.0f;
 
-		for (const MeshLODSource& lod : lods)
+		for (const render::MeshLODSource& lod : lods)
 		{
 			if (record.m_LodCount == MAX_GPU_LOD_COUNT - 1)
 			{
@@ -201,7 +184,7 @@ namespace render
 
 			record.m_Lods[record.m_LodCount++] =
 			{ .m_FirstIndex =
-													   static_cast<u32>(withLods.size()),
+				static_cast<u32>(withLods.size()),
 												   .m_IndexCount = lod.m_IndexCount,
 												   .m_RelativeError = lod.m_Error * inverseRadius };
 
@@ -209,7 +192,7 @@ namespace render
 		}
 
 		record.m_TotalIndexCount = static_cast<u32>(indices->size());
-		const MeshHandle handle = core::AllocateHandle(table.m_Pool, record);
+		const render::MeshHandle handle = core::AllocateHandle(table.m_Pool, record);
 
 		if (core::IsNullHandle(handle))
 		{
@@ -219,7 +202,7 @@ namespace render
 		// The geometry is placed after the slot is taken, so a full pool leaves the arrays untouched.
 		const u32 firstVertex = PlaceRows(table.m_Vertices, table.m_FreeVertices, data.m_Vertices);
 		const u32 firstIndex = PlaceRows(table.m_Indices, table.m_FreeIndices, *indices);
-		MeshRecord* stored = core::FindHandlePoolItem(table.m_Pool, handle);
+		render::MeshRecord* stored = core::FindHandlePoolItem(table.m_Pool, handle);
 		stored->m_BaseVertex = static_cast<i32>(firstVertex);
 		stored->m_FirstIndex = firstIndex;
 
@@ -238,19 +221,16 @@ namespace render
 			table.m_GeometryChanges.erase(table.m_GeometryChanges.begin());
 		}
 
-		table.m_GeometryChanges.push_back
-		(
-			{ .m_Version = table.m_GeometryVersion,
-			  .m_Vertices = { .m_First = firstVertex, .m_Count = record.m_VertexCount },
-			  .m_Indices = { .m_First = firstIndex, .m_Count = record.m_TotalIndexCount } }
-		);
+		table.m_GeometryChanges.push_back({ .m_Version = table.m_GeometryVersion,
+											.m_Vertices = { .m_First = firstVertex, .m_Count = record.m_VertexCount },
+											.m_Indices = { .m_First = firstIndex, .m_Count = record.m_TotalIndexCount } });
 
 		return handle;
 	}
 
-	bool RemoveMesh(MeshTable& table, MeshHandle handle)
+	bool RemoveMesh(render::MeshTable& table, render::MeshHandle handle)
 	{
-		const MeshRecord* record = core::FindHandlePoolItem(table.m_Pool, handle);
+		const render::MeshRecord* record = core::FindHandlePoolItem(table.m_Pool, handle);
 
 		if (record == nullptr)
 		{
@@ -265,11 +245,7 @@ namespace render
 			{ .m_First = static_cast<u32>(record->m_BaseVertex), .m_Count = record->m_VertexCount }
 		);
 
-		ReleaseRange
-		(
-			table.m_FreeIndices,
-			{ .m_First = record->m_FirstIndex, .m_Count = record->m_TotalIndexCount }
-		);
+		ReleaseRange(table.m_FreeIndices, { .m_First = record->m_FirstIndex, .m_Count = record->m_TotalIndexCount });
 
 		core::FreeHandle(table.m_Pool, handle);
 		++table.m_GeometryVersion;
@@ -327,15 +303,14 @@ namespace render
 		// The id tells a table rebuilt at the same address; the address tells a copy, which carries the id. A reader of this
 		// table has always seen less than the version it stamps now, so one that claims more saw a later state of a table
 		// that an older copy was since assigned over.
-		return reader.m_Table != &dirty || reader.m_TableId != dirty.m_TableId ||
-			reader.m_SeenVersion >= dirty.m_Version;
+		return reader.m_Table != &dirty || reader.m_TableId != dirty.m_TableId || reader.m_SeenVersion >= dirty.m_Version;
 	}
 
 	void CollectDirtyRanges(
 		const DirtyRows& dirty,
 		const DirtyRowsReader& reader,
 		u32 rowCount,
-		std::vector<RowRange>& ranges
+		std::vector<render::RowRange>& ranges
 	)
 	{
 		ranges.clear();
@@ -356,8 +331,8 @@ namespace render
 
 		for (u32 block = 0; block <= blockCount; ++block)
 		{
-			const bool isDirty = block < blockCount && block < storedBlocks &&
-				dirty.m_BlockVersions[block] > reader.m_SeenVersion;
+			const bool isDirty =
+				block < blockCount && block < storedBlocks && dirty.m_BlockVersions[block] > reader.m_SeenVersion;
 
 			if (isDirty && runStart == INVALID_ROW)
 			{
@@ -393,12 +368,7 @@ namespace render
 
 namespace
 {
-	void WriteRow(
-		InstanceTable& table,
-		const MeshRecord& mesh,
-		u32 row,
-		const core::Affine& transform
-	)
+	void WriteRow(render::InstanceTable& table, const render::MeshRecord& mesh, u32 row, const core::Affine& transform)
 	{
 		const core::Sphere bounds = TransformSphere(mesh.m_BoundingSphere, transform);
 		table.m_BoundsX[row] = bounds.m_Center.x;
@@ -410,9 +380,9 @@ namespace
 	}
 
 	// The mesh a live row draws, or nullptr when that mesh was removed (its slot may hold another mesh by now).
-	const MeshRecord* FindInstanceMesh(const InstanceTable& table, const MeshTable& meshes, u32 row)
+	const render::MeshRecord* FindInstanceMesh(const render::InstanceTable& table, const render::MeshTable& meshes, u32 row)
 	{
-		const MeshHandle handle{
+		const render::MeshHandle handle{
 			.m_Index = table.m_Mesh[row],
 			.m_Generation = table.m_MeshGeneration[row],
 		};
@@ -424,9 +394,9 @@ namespace
 namespace render
 {
 
-	u32 AddInstance(InstanceTable& table, const MeshTable& meshes, const InstanceDesc& desc)
+	u32 AddInstance(render::InstanceTable& table, const render::MeshTable& meshes, const InstanceDesc& desc)
 	{
-		const MeshRecord* mesh = core::FindHandlePoolItem(meshes.m_Pool, desc.m_Mesh);
+		const render::MeshRecord* mesh = core::FindHandlePoolItem(meshes.m_Pool, desc.m_Mesh);
 
 		if (mesh == nullptr)
 		{
@@ -463,7 +433,7 @@ namespace render
 		return row;
 	}
 
-	void RemoveInstance(InstanceTable& table, u32 row)
+	void RemoveInstance(render::InstanceTable& table, u32 row)
 	{
 		// The generation says whether the row is free; the pass mask cannot, a hidden row has mask 0 as well.
 		if (row >= InstanceRowCount(table) || table.m_MeshGeneration[row] == 0)
@@ -479,8 +449,8 @@ namespace render
 	}
 
 	void SetTransform(
-		InstanceTable& table,
-		const MeshTable& meshes,
+		render::InstanceTable& table,
+		const render::MeshTable& meshes,
 		u32 row,
 		const core::Affine& worldFromLocal
 	)
@@ -491,7 +461,7 @@ namespace render
 			return;
 		}
 
-		const MeshRecord* mesh = FindInstanceMesh(table, meshes, row);
+		const render::MeshRecord* mesh = FindInstanceMesh(table, meshes, row);
 
 		if (mesh == nullptr)
 		{
@@ -502,8 +472,8 @@ namespace render
 	}
 
 	void SetTransforms(
-		InstanceTable& table,
-		const MeshTable& meshes,
+		render::InstanceTable& table,
+		const render::MeshTable& meshes,
 		const u32* rows,
 		const core::Affine* worldFromLocal,
 		u32 count
@@ -530,7 +500,7 @@ namespace render
 					continue;
 				}
 
-				const MeshRecord* mesh = FindInstanceMesh(table, meshes, row);
+				const render::MeshRecord* mesh = FindInstanceMesh(table, meshes, row);
 
 				if (mesh == nullptr)
 				{
@@ -558,7 +528,7 @@ namespace render
 		}
 	}
 
-	void HideInstancesOfRemovedMeshes(InstanceTable& table, const MeshTable& meshes)
+	void HideInstancesOfRemovedMeshes(render::InstanceTable& table, const render::MeshTable& meshes)
 	{
 		if (table.m_SeenMeshRemovalCount == meshes.m_RemovalCount)
 		{
@@ -577,13 +547,13 @@ namespace render
 		table.m_SeenMeshRemovalCount = meshes.m_RemovalCount;
 	}
 
-	u32 LiveInstanceCount(const InstanceTable& table)
+	u32 LiveInstanceCount(const render::InstanceTable& table)
 	{
 		return InstanceRowCount(table) - static_cast<u32>(table.m_FreeRows.size());
 	}
 
 	// ------------------------------------------------------------------------------------------------ GPU records
-	void PackInstancesGPU(const InstanceTable& table, RowRange range, InstanceGPU* out)
+	void PackInstancesGPU(const render::InstanceTable& table, render::RowRange range, InstanceGPU* out)
 	{
 		for (u32 i = 0; i < range.m_Count; ++i)
 		{
@@ -598,7 +568,7 @@ namespace render
 		}
 	}
 
-	void PackInstancesPackedGPU(const InstanceTable& table, RowRange range, InstancePackedGPU* out)
+	void PackInstancesPackedGPU(const render::InstanceTable& table, render::RowRange range, InstancePackedGPU* out)
 	{
 		const auto pair = [](f32 low, f32 high)
 		{
@@ -621,12 +591,11 @@ namespace render
 			gpu.m_LinearHalves[1] = pair(m[2], m[4]);
 			gpu.m_LinearHalves[2] = pair(m[5], m[6]);
 			gpu.m_LinearHalves[3] = pair(m[8], m[9]);
-			gpu.m_LastLinearAndMaterial =
-				static_cast<u32>(core::FloatToHalf(m[10])) | (table.m_Material[row] << 16);
+			gpu.m_LastLinearAndMaterial = static_cast<u32>(core::FloatToHalf(m[10])) | (table.m_Material[row] << 16);
 		}
 	}
 
-	void PackCullRecords(const InstanceTable& table, RowRange range, CullRecordGPU* out)
+	void PackCullRecords(const render::InstanceTable& table, render::RowRange range, CullRecordGPU* out)
 	{
 		for (u32 i = 0; i < range.m_Count; ++i)
 		{
@@ -642,7 +611,7 @@ namespace render
 		}
 	}
 
-	void PackMeshRecordsGPU(const MeshTable& meshes, std::vector<MeshRecordGPU>& out)
+	void PackMeshRecordsGPU(const render::MeshTable& meshes, std::vector<MeshRecordGPU>& out)
 	{
 		u32 slots = 0;
 
@@ -657,7 +626,7 @@ namespace render
 		{
 			if (core::IsSlotInUse(meshes.m_Pool.m_Slots, i))
 			{
-				const MeshRecord& record = meshes.m_Pool.m_Items[i];
+				const render::MeshRecord& record = meshes.m_Pool.m_Items[i];
 				out[i].m_IndexCount = record.m_IndexCount;
 				out[i].m_FirstIndex = record.m_FirstIndex;
 				out[i].m_BaseVertex = record.m_BaseVertex;
@@ -675,10 +644,7 @@ namespace render
 														 &out[i].m_Lod2IndexCount,
 														 &out[i].m_Lod3IndexCount };
 
-				f32* lodError[MAX_GPU_LOD_COUNT - 1] =
-				{ &out[i].m_Lod1Error,
-														 &out[i].m_Lod2Error,
-														 &out[i].m_Lod3Error };
+				f32* lodError[MAX_GPU_LOD_COUNT - 1] = { &out[i].m_Lod1Error, &out[i].m_Lod2Error, &out[i].m_Lod3Error };
 
 				for (u32 k = 0; k < record.m_LodCount; ++k)
 				{

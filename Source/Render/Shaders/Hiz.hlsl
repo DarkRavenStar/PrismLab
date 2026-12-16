@@ -27,14 +27,10 @@ struct PassParameters
 
 [[vk::combinedImageSampler]] Texture2D<float> g_Source : register(t0, space0);
 [[vk::combinedImageSampler]] SamplerState g_SourceSampler : register(s0, space0);
-[[vk::image_format("r32f")]] [[vk::binding(0, 1)]] RWTexture2D<float> g_Level0
-	: register(u0, space1);
-[[vk::image_format("r32f")]] [[vk::binding(1, 1)]] RWTexture2D<float> g_Level1
-	: register(u1, space1);
-[[vk::image_format("r32f")]] [[vk::binding(2, 1)]] RWTexture2D<float> g_Level2
-	: register(u2, space1);
-[[vk::image_format("r32f")]] [[vk::binding(3, 1)]] RWTexture2D<float> g_Level3
-	: register(u3, space1);
+[[vk::image_format("r32f")]] [[vk::binding(0, 1)]] RWTexture2D<float> g_Level0 : register(u0, space1);
+[[vk::image_format("r32f")]] [[vk::binding(1, 1)]] RWTexture2D<float> g_Level1 : register(u1, space1);
+[[vk::image_format("r32f")]] [[vk::binding(2, 1)]] RWTexture2D<float> g_Level2 : register(u2, space1);
+[[vk::image_format("r32f")]] [[vk::binding(3, 1)]] RWTexture2D<float> g_Level3 : register(u3, space1);
 [[vk::binding(0, 2)]] ConstantBuffer<PassParameters> g_Pass : register(b0, space2);
 
 // The identity of max(): a texel outside its level takes this, so a block at the edge takes the farthest of the texels that

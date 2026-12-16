@@ -13,40 +13,39 @@ namespace render
 	{
 		const f32* a = m.m_Values;
 		f32 inverse[16];
-		inverse[0] = a[5] * a[10] * a[15] - a[5] * a[11] * a[14] - a[9] * a[6] * a[15] +
-			a[9] * a[7] * a[14] + a[13] * a[6] * a[11] - a[13] * a[7] * a[10];
-		inverse[4] = -a[4] * a[10] * a[15] + a[4] * a[11] * a[14] + a[8] * a[6] * a[15] -
-			a[8] * a[7] * a[14] - a[12] * a[6] * a[11] + a[12] * a[7] * a[10];
-		inverse[8] = a[4] * a[9] * a[15] - a[4] * a[11] * a[13] - a[8] * a[5] * a[15] +
-			a[8] * a[7] * a[13] + a[12] * a[5] * a[11] - a[12] * a[7] * a[9];
-		inverse[12] = -a[4] * a[9] * a[14] + a[4] * a[10] * a[13] + a[8] * a[5] * a[14] -
-			a[8] * a[6] * a[13] - a[12] * a[5] * a[10] + a[12] * a[6] * a[9];
-		inverse[1] = -a[1] * a[10] * a[15] + a[1] * a[11] * a[14] + a[9] * a[2] * a[15] -
-			a[9] * a[3] * a[14] - a[13] * a[2] * a[11] + a[13] * a[3] * a[10];
-		inverse[5] = a[0] * a[10] * a[15] - a[0] * a[11] * a[14] - a[8] * a[2] * a[15] +
-			a[8] * a[3] * a[14] + a[12] * a[2] * a[11] - a[12] * a[3] * a[10];
-		inverse[9] = -a[0] * a[9] * a[15] + a[0] * a[11] * a[13] + a[8] * a[1] * a[15] -
-			a[8] * a[3] * a[13] - a[12] * a[1] * a[11] + a[12] * a[3] * a[9];
-		inverse[13] = a[0] * a[9] * a[14] - a[0] * a[10] * a[13] - a[8] * a[1] * a[14] +
-			a[8] * a[2] * a[13] + a[12] * a[1] * a[10] - a[12] * a[2] * a[9];
-		inverse[2] = a[1] * a[6] * a[15] - a[1] * a[7] * a[14] - a[5] * a[2] * a[15] +
-			a[5] * a[3] * a[14] + a[13] * a[2] * a[7] - a[13] * a[3] * a[6];
-		inverse[6] = -a[0] * a[6] * a[15] + a[0] * a[7] * a[14] + a[4] * a[2] * a[15] -
-			a[4] * a[3] * a[14] - a[12] * a[2] * a[7] + a[12] * a[3] * a[6];
-		inverse[10] = a[0] * a[5] * a[15] - a[0] * a[7] * a[13] - a[4] * a[1] * a[15] +
-			a[4] * a[3] * a[13] + a[12] * a[1] * a[7] - a[12] * a[3] * a[5];
-		inverse[14] = -a[0] * a[5] * a[14] + a[0] * a[6] * a[13] + a[4] * a[1] * a[14] -
-			a[4] * a[2] * a[13] - a[12] * a[1] * a[6] + a[12] * a[2] * a[5];
-		inverse[3] = -a[1] * a[6] * a[11] + a[1] * a[7] * a[10] + a[5] * a[2] * a[11] -
-			a[5] * a[3] * a[10] - a[9] * a[2] * a[7] + a[9] * a[3] * a[6];
-		inverse[7] = a[0] * a[6] * a[11] - a[0] * a[7] * a[10] - a[4] * a[2] * a[11] +
-			a[4] * a[3] * a[10] + a[8] * a[2] * a[7] - a[8] * a[3] * a[6];
-		inverse[11] = -a[0] * a[5] * a[11] + a[0] * a[7] * a[9] + a[4] * a[1] * a[11] -
-			a[4] * a[3] * a[9] - a[8] * a[1] * a[7] + a[8] * a[3] * a[5];
-		inverse[15] = a[0] * a[5] * a[10] - a[0] * a[6] * a[9] - a[4] * a[1] * a[10] +
-			a[4] * a[2] * a[9] + a[8] * a[1] * a[6] - a[8] * a[2] * a[5];
-		const f32 determinant =
-			a[0] * inverse[0] + a[1] * inverse[4] + a[2] * inverse[8] + a[3] * inverse[12];
+		inverse[0] = a[5] * a[10] * a[15] - a[5] * a[11] * a[14] - a[9] * a[6] * a[15] + a[9] * a[7] * a[14] +
+			a[13] * a[6] * a[11] - a[13] * a[7] * a[10];
+		inverse[4] = -a[4] * a[10] * a[15] + a[4] * a[11] * a[14] + a[8] * a[6] * a[15] - a[8] * a[7] * a[14] -
+			a[12] * a[6] * a[11] + a[12] * a[7] * a[10];
+		inverse[8] = a[4] * a[9] * a[15] - a[4] * a[11] * a[13] - a[8] * a[5] * a[15] + a[8] * a[7] * a[13] +
+			a[12] * a[5] * a[11] - a[12] * a[7] * a[9];
+		inverse[12] = -a[4] * a[9] * a[14] + a[4] * a[10] * a[13] + a[8] * a[5] * a[14] - a[8] * a[6] * a[13] -
+			a[12] * a[5] * a[10] + a[12] * a[6] * a[9];
+		inverse[1] = -a[1] * a[10] * a[15] + a[1] * a[11] * a[14] + a[9] * a[2] * a[15] - a[9] * a[3] * a[14] -
+			a[13] * a[2] * a[11] + a[13] * a[3] * a[10];
+		inverse[5] = a[0] * a[10] * a[15] - a[0] * a[11] * a[14] - a[8] * a[2] * a[15] + a[8] * a[3] * a[14] +
+			a[12] * a[2] * a[11] - a[12] * a[3] * a[10];
+		inverse[9] = -a[0] * a[9] * a[15] + a[0] * a[11] * a[13] + a[8] * a[1] * a[15] - a[8] * a[3] * a[13] -
+			a[12] * a[1] * a[11] + a[12] * a[3] * a[9];
+		inverse[13] = a[0] * a[9] * a[14] - a[0] * a[10] * a[13] - a[8] * a[1] * a[14] + a[8] * a[2] * a[13] +
+			a[12] * a[1] * a[10] - a[12] * a[2] * a[9];
+		inverse[2] = a[1] * a[6] * a[15] - a[1] * a[7] * a[14] - a[5] * a[2] * a[15] + a[5] * a[3] * a[14] +
+			a[13] * a[2] * a[7] - a[13] * a[3] * a[6];
+		inverse[6] = -a[0] * a[6] * a[15] + a[0] * a[7] * a[14] + a[4] * a[2] * a[15] - a[4] * a[3] * a[14] -
+			a[12] * a[2] * a[7] + a[12] * a[3] * a[6];
+		inverse[10] = a[0] * a[5] * a[15] - a[0] * a[7] * a[13] - a[4] * a[1] * a[15] + a[4] * a[3] * a[13] +
+			a[12] * a[1] * a[7] - a[12] * a[3] * a[5];
+		inverse[14] = -a[0] * a[5] * a[14] + a[0] * a[6] * a[13] + a[4] * a[1] * a[14] - a[4] * a[2] * a[13] -
+			a[12] * a[1] * a[6] + a[12] * a[2] * a[5];
+		inverse[3] = -a[1] * a[6] * a[11] + a[1] * a[7] * a[10] + a[5] * a[2] * a[11] - a[5] * a[3] * a[10] -
+			a[9] * a[2] * a[7] + a[9] * a[3] * a[6];
+		inverse[7] = a[0] * a[6] * a[11] - a[0] * a[7] * a[10] - a[4] * a[2] * a[11] + a[4] * a[3] * a[10] +
+			a[8] * a[2] * a[7] - a[8] * a[3] * a[6];
+		inverse[11] = -a[0] * a[5] * a[11] + a[0] * a[7] * a[9] + a[4] * a[1] * a[11] - a[4] * a[3] * a[9] -
+			a[8] * a[1] * a[7] + a[8] * a[3] * a[5];
+		inverse[15] = a[0] * a[5] * a[10] - a[0] * a[6] * a[9] - a[4] * a[1] * a[10] + a[4] * a[2] * a[9] + a[8] * a[1] * a[6] -
+			a[8] * a[2] * a[5];
+		const f32 determinant = a[0] * inverse[0] + a[1] * inverse[4] + a[2] * inverse[8] + a[3] * inverse[12];
 		core::Mat4 out;
 
 		if (std::fabs(determinant) < 1e-20f)
@@ -71,15 +70,10 @@ namespace render
 	}
 
 	// The backdrop cube as half floats; false when it has data but did not create or upload.
-	static bool UploadBackgroundCube(
-		Device& device,
-		const BakedIBL& ibl,
-		EnvironmentTextures& textures
-	)
+	static bool UploadBackgroundCube(Device& device, const BakedIBL& ibl, EnvironmentTextures& textures)
 	{
 		if (ibl.m_BackgroundSize == 0 ||
-			ibl.m_Background.size() < static_cast<size_t>(CUBE_FACE_COUNT) * ibl.m_BackgroundSize *
-					ibl.m_BackgroundSize * 4)
+			ibl.m_Background.size() < static_cast<size_t>(CUBE_FACE_COUNT) * ibl.m_BackgroundSize * ibl.m_BackgroundSize * 4)
 		{
 			return true;
 		}
@@ -99,12 +93,10 @@ namespace render
 			  .m_IsSampledOnly = true }
 		);
 
-		const size_t backgroundFaceTexels =
-			static_cast<size_t>(ibl.m_BackgroundSize) * ibl.m_BackgroundSize;
+		const size_t backgroundFaceTexels = static_cast<size_t>(ibl.m_BackgroundSize) * ibl.m_BackgroundSize;
 		std::vector<u16> backgroundHalf(backgroundFaceTexels * 4);
 
-		for (u32 face = 0; face < CUBE_FACE_COUNT && !core::IsNullHandle(textures.m_BackgroundCube);
-			 ++face)
+		for (u32 face = 0; face < CUBE_FACE_COUNT && !core::IsNullHandle(textures.m_BackgroundCube); ++face)
 		{
 			const f32* source = ibl.m_Background.data() + backgroundFaceTexels * 4 * face;
 
@@ -131,11 +123,7 @@ namespace render
 	}
 
 	// Every mip and face of the prefiltered specular cube, packed to RG11B10F.
-	static bool UploadSpecularMips(
-		Device& device,
-		const BakedIBL& ibl,
-		EnvironmentTextures& textures
-	)
+	static bool UploadSpecularMips(Device& device, const BakedIBL& ibl, EnvironmentTextures& textures)
 	{
 		bool isUploaded = true;
 
@@ -150,13 +138,11 @@ namespace render
 
 			for (u32 face = 0; face < CUBE_FACE_COUNT; ++face)
 			{
-				const f32* source = ibl.m_PrefilteredSpecular.data() + SpecularMipOffset(ibl, mip) +
-					faceTexels * 4 * face;
+				const f32* source = ibl.m_PrefilteredSpecular.data() + SpecularMipOffset(ibl, mip) + faceTexels * 4 * face;
 
 				for (size_t i = 0; i < faceTexels; ++i)
 				{
-					packed[i] =
-						PackRg11B10(source[i * 4 + 0], source[i * 4 + 1], source[i * 4 + 2]);
+					packed[i] = PackRg11B10(source[i * 4 + 0], source[i * 4 + 1], source[i * 4 + 2]);
 				}
 
 				isUploaded = UploadToTextureLevel
@@ -201,11 +187,7 @@ namespace render
 		);
 	}
 
-	bool CreateEnvironmentTextures(
-		Device& device,
-		const BakedIBL& ibl,
-		EnvironmentTextures& textures
-	)
+	bool CreateEnvironmentTextures(Device& device, const BakedIBL& ibl, EnvironmentTextures& textures)
 	{
 		textures.m_SpecularCube = CreateTexture
 		(

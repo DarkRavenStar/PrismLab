@@ -74,13 +74,7 @@ namespace
 		SystemFixture()
 		{
 			CreateStressScene(m_Scene, { .m_InstanceCount = SYSTEM_TEST_INSTANCE_COUNT }, 1.0f);
-			m_View = MakeCullView
-			(
-				m_Scene.m_ViewProjection,
-				m_Scene.m_CameraPosition,
-				m_Scene.m_FarDistance,
-				PassType::FORWARD
-			);
+			m_View = MakeCullView(m_Scene.m_ViewProjection, m_Scene.m_CameraPosition, m_Scene.m_FarDistance, PassType::FORWARD);
 		}
 		~SystemFixture()
 		{
@@ -163,8 +157,7 @@ TEST_CASE("CullSystemKeepsEveryVisibleRowInOrderForUnalignedCountsAndPassMasks")
 			const InstanceTable table = MakeCullTestTable(count);
 
 			// No row carries the SWATCH_ENTRY_SOURCE bit: that pass must come out empty.
-			for (const PassType pass :
-				 { PassType::FORWARD, PassType::DEPTH, PassType::SWATCH_ENTRY_SOURCE })
+			for (const PassType pass : { PassType::FORWARD, PassType::DEPTH, PassType::SWATCH_ENTRY_SOURCE })
 			{
 				CAPTURE(workers);
 				CAPTURE(count);
@@ -195,15 +188,7 @@ TEST_CASE("RenderSystemsMatchTheSerialReferenceAtEveryWorkerCountAndSeed")
 	FrameScratch referenceScratch;
 	DrawList referenceStream;
 	FrameStats referenceStats;
-	PrepareDrawStream
-	(
-		table,
-		materials,
-		fixture.m_View,
-		referenceScratch,
-		referenceStream,
-		referenceStats
-	);
+	PrepareDrawStream(table, materials, fixture.m_View, referenceScratch, referenceStream, referenceStats);
 
 	REQUIRE(referenceStats.m_InstancesVisible > 0);
 
@@ -216,16 +201,7 @@ TEST_CASE("RenderSystemsMatchTheSerialReferenceAtEveryWorkerCountAndSeed")
 			FrameScratch scratch;
 			DrawList stream;
 			FrameStats stats;
-			PrepareDrawStreamSystem
-			(
-				context,
-				table,
-				materials,
-				fixture.m_View,
-				scratch,
-				stream,
-				stats
-			);
+			PrepareDrawStreamSystem(context, table, materials, fixture.m_View, scratch, stream, stats);
 
 			CHECK(scratch.m_VisibleRows == referenceScratch.m_VisibleRows);
 			CHECK(SameItems(scratch.m_Items, referenceScratch.m_Items));
@@ -247,7 +223,7 @@ TEST_CASE("SortSystemCountsAPassAgainOnlyAfterAScatter")
 		// The first pass is skipped: the one moving pass still uses the counts of the first scan.
 		{ .m_KeyMask = DIGIT_MASK << (3 * SORT_BITS_PER_PASS), .m_MovingPassCount = 1 },
 		{ .m_KeyMask = DIGIT_MASK | (DIGIT_MASK << (2 * SORT_BITS_PER_PASS)),
-		  .m_MovingPassCount = 2 },
+			.m_MovingPassCount = 2 },
 		{ .m_KeyMask = ~0ull, .m_MovingPassCount = SORT_PASS_COUNT },
 	};
 
@@ -287,11 +263,7 @@ TEST_CASE("SortSystemCountsAPassAgainOnlyAfterAScatter")
 			const u32 moving = sortCase.m_MovingPassCount;
 			const u32 calls = moving == 0 ? 1 : 2 * moving;
 			CHECK(after.m_ParallelForCallCount - before.m_ParallelForCallCount == calls);
-			CHECK
-			(
-				after.m_ParallelForItemCount - before.m_ParallelForItemCount ==
-				static_cast<u64>(calls) * ITEM_COUNT
-			);
+			CHECK(after.m_ParallelForItemCount - before.m_ParallelForItemCount == static_cast<u64>(calls) * ITEM_COUNT);
 		}
 	}
 }
@@ -314,26 +286,14 @@ TEST_CASE("RenderSystemsCountTheirRowsInTheJobSystem")
 		const jobs::JobStats afterCull = jobs::GetJobStats(jobSystem);
 		const u32 minimumItemsPerJob = CullMinimumItemsPerJob(rows, jobs::ThreadCount(jobSystem));
 		const u32 chunks = (rows + minimumItemsPerJob - 1) / minimumItemsPerJob;
-		CHECK
-		(
-			afterCull.m_ParallelForItemCount - beforeCull.m_ParallelForItemCount ==
-			static_cast<u64>(rows) + chunks
-		);
+		CHECK(afterCull.m_ParallelForItemCount - beforeCull.m_ParallelForItemCount == static_cast<u64>(rows) + chunks);
 
 		CHECK(afterCull.m_ParallelForCallCount - beforeCull.m_ParallelForCallCount == 2);
 
 		// Keys: one item per visible row.
 		const u32 visibleCount = static_cast<u32>(scratch.m_VisibleRows.size());
 		REQUIRE(visibleCount > 0);
-		DrawItemSystem
-		(
-			context,
-			table,
-			fixture.m_Scene.m_Materials,
-			fixture.m_View,
-			scratch.m_VisibleRows,
-			scratch.m_Items
-		);
+		DrawItemSystem(context, table, fixture.m_Scene.m_Materials, fixture.m_View, scratch.m_VisibleRows, scratch.m_Items);
 
 		const jobs::JobStats afterItems = jobs::GetJobStats(jobSystem);
 		CHECK(afterItems.m_ParallelForItemCount - afterCull.m_ParallelForItemCount == visibleCount);

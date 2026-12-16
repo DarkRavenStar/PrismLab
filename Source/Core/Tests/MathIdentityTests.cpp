@@ -47,9 +47,11 @@ namespace
 		for (;;)
 		{
 			const Vec3 v =
-			{ .x = random.Range(-1, 1),
-							 .y = random.Range(-1, 1),
-							 .z = random.Range(-1, 1) };
+			{
+				.x = random.Range(-1, 1),
+				.y = random.Range(-1, 1),
+				.z = random.Range(-1, 1),
+			};
 
 			const f32 length = Length(v);
 
@@ -62,8 +64,7 @@ namespace
 
 	Mat4 RandomRotation(RandomSource& random, f32 maxAngle)
 	{
-		return QuatToMat4(QuatFromAxisAngle(RandomUnitVector(random), random.Range(0.0f, maxAngle))
-		);
+		return QuatToMat4(QuatFromAxisAngle(RandomUnitVector(random), random.Range(0.0f, maxAngle)));
 	}
 
 	// A random matrix that is safely invertible: a rotation, a scale between 0.5 and 3 per axis, and a translation.
@@ -108,11 +109,7 @@ namespace
 		{
 			for (u32 column = 0; column < 4; ++column)
 			{
-				CHECK
-				(
-					std::fabs(m.m_Values[row * 4 + column] - (row == column ? 1.0f : 0.0f)) <=
-					tolerance
-				);
+				CHECK(std::fabs(m.m_Values[row * 4 + column] - (row == column ? 1.0f : 0.0f)) <= tolerance);
 			}
 		}
 	}
@@ -193,14 +190,18 @@ TEST_CASE("RotationsKeepLengthsAndAngles")
 	{
 		const Mat4 rotation = RandomRotation(random, PI);
 		const Vec3 a =
-		{ .x = random.Range(-9, 9),
-						 .y = random.Range(-9, 9),
-						 .z = random.Range(-9, 9) };
+		{
+			.x = random.Range(-9, 9),
+			.y = random.Range(-9, 9),
+			.z = random.Range(-9, 9),
+		};
 
 		const Vec3 b =
-		{ .x = random.Range(-9, 9),
-						 .y = random.Range(-9, 9),
-						 .z = random.Range(-9, 9) };
+		{
+			.x = random.Range(-9, 9),
+			.y = random.Range(-9, 9),
+			.z = random.Range(-9, 9),
+		};
 
 		const Vec3 ra = RotateDirection(rotation, a);
 		const Vec3 rb = RotateDirection(rotation, b);
@@ -266,11 +267,10 @@ TEST_CASE("QuaternionMatrixQuaternionRoundTrip")
 		const f32 angle = random.Range(0.0f, 2.0f * PI);
 		const Quat q = QuatFromAxisAngle(axis, angle);
 		const Quat back = Mat4ToQuat(QuatToMat4(q));
-		const f32 same = std::fabs(q.x - back.x) + std::fabs(q.y - back.y) +
-			std::fabs(q.z - back.z) + std::fabs(q.w - back.w);
+		const f32 same = std::fabs(q.x - back.x) + std::fabs(q.y - back.y) + std::fabs(q.z - back.z) + std::fabs(q.w - back.w);
 
-		const f32 negated = std::fabs(q.x + back.x) + std::fabs(q.y + back.y) +
-			std::fabs(q.z + back.z) + std::fabs(q.w + back.w);
+		const f32 negated =
+			std::fabs(q.x + back.x) + std::fabs(q.y + back.y) + std::fabs(q.z + back.z) + std::fabs(q.w + back.w);
 
 		CHECK(std::fmin(same, negated) <= 1e-4f); // q and -q are the same rotation
 		// The matrix built from the recovered quaternion is the same matrix.
@@ -321,8 +321,7 @@ TEST_CASE("PerspectiveMapsNearToDepthZeroAndFarToDepthOne")
 	{
 		const f32 nearPlane = random.Range(0.05f, 2.0f);
 		const f32 farPlane = random.Range(10.0f, 500.0f);
-		const Mat4 projection =
-			Perspective(random.Range(0.3f, 2.2f), random.Range(0.5f, 2.5f), nearPlane, farPlane);
+		const Mat4 projection = Perspective(random.Range(0.3f, 2.2f), random.Range(0.5f, 2.5f), nearPlane, farPlane);
 
 		const Vec3 onNear = ProjectPoint
 		(
@@ -403,9 +402,11 @@ TEST_CASE("FrustumPlanesContainTheirCornerPoints")
 	for (u32 round = 0; round < ROUNDS; ++round)
 	{
 		const Vec3 eye =
-		{ .x = random.Range(-10, 10),
-						   .y = random.Range(-10, 10),
-						   .z = random.Range(-10, 10) };
+		{
+			.x = random.Range(-10, 10),
+			.y = random.Range(-10, 10),
+			.z = random.Range(-10, 10),
+		};
 
 		const Vec3 target = eye + RandomUnitVector(random) * random.Range(1.0f, 5.0f);
 		const Vec3 up =
@@ -420,11 +421,8 @@ TEST_CASE("FrustumPlanesContainTheirCornerPoints")
 			continue; // looking nearly straight up or down: the look-at basis is poorly conditioned
 		}
 
-		const Mat4 viewProjection = Multiply
-		(
-			Perspective(random.Range(0.5f, 1.8f), random.Range(0.7f, 2.0f), 0.5f, 50.0f),
-			LookAt(eye, target, up)
-		);
+		const Mat4 viewProjection =
+			Multiply(Perspective(random.Range(0.5f, 1.8f), random.Range(0.7f, 2.0f), 0.5f, 50.0f), LookAt(eye, target, up));
 
 		const Frustum frustum = ExtractFrustum(viewProjection);
 		Mat4 inverse;
@@ -440,16 +438,17 @@ TEST_CASE("FrustumPlanesContainTheirCornerPoints")
 
 			const Vec4 world = Multiply(inverse, clip);
 			const Vec3 point =
-			{ .x = world.x / world.w,
-								 .y = world.y / world.w,
-								 .z = world.z / world.w };
+			{
+				.x = world.x / world.w,
+				.y = world.y / world.w,
+				.z = world.z / world.w,
+			};
 
 			u32 planesThrough = 0;
 
 			for (const auto& plane : frustum.m_Planes)
 			{
-				const f32 distance =
-					plane[0] * point.x + plane[1] * point.y + plane[2] * point.z + plane[3];
+				const f32 distance = plane[0] * point.x + plane[1] * point.y + plane[2] * point.z + plane[3];
 				CHECK(distance >= -CORNER_TOLERANCE); // inside or on every plane
 				planesThrough += std::fabs(distance) <= CORNER_TOLERANCE ? 1u : 0u;
 			}

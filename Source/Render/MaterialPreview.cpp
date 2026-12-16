@@ -4,23 +4,16 @@
 
 namespace
 {
-	using render::CameraPlacement;
-	using render::INVALID_ROW;
-	using render::MakeCullView;
-	using render::MaterialPreview;
-	using render::MeshShape;
-	using render::PassType;
-	using render::SetTransform;
 
 	constexpr f32 PREVIEW_FIELD_OF_VIEW_Y = 32.0f * core::PI / 180.0f;
 	constexpr f32 PREVIEW_NEAR = 0.1f;
 	constexpr f32 PREVIEW_FAR = 20.0f;
 
-	core::Affine ShapeTransform(MeshShape shape, f32 yaw)
+	core::Affine ShapeTransform(render::MeshShape shape, f32 yaw)
 	{
 		switch (shape)
 		{
-		case MeshShape::PLANE:
+		case render::MeshShape::PLANE:
 			return core::MakeAffine
 			(
 				{
@@ -31,7 +24,7 @@ namespace
 				yaw,
 				1.3f
 			);
-		case MeshShape::TORUS:
+		case render::MeshShape::TORUS:
 			return core::MakeAffine
 			(
 				{
@@ -56,13 +49,11 @@ namespace
 		}
 	}
 
-	void UpdateCamera(MaterialPreview& preview)
+	void UpdateCamera(render::MaterialPreview& preview)
 	{
-		const CameraPlacement camera =
-			PlacePreviewCamera(PreviewRestingEye(preview.m_Shape), preview.m_Camera);
+		const render::CameraPlacement camera = PlacePreviewCamera(PreviewRestingEye(preview.m_Shape), preview.m_Camera);
 
-		const f32 aspect = static_cast<f32>(preview.m_Renderer.m_Width) /
-			static_cast<f32>(preview.m_Renderer.m_Height);
+		const f32 aspect = static_cast<f32>(preview.m_Renderer.m_Width) / static_cast<f32>(preview.m_Renderer.m_Height);
 
 		const core::Mat4 viewProjection = Multiply
 		(
@@ -81,13 +72,12 @@ namespace
 
 		preview.m_View.m_ViewProjection = viewProjection;
 		preview.m_View.m_CameraPosition = camera.m_Eye;
-		preview.m_CullView =
-			MakeCullView(viewProjection, camera.m_Eye, PREVIEW_FAR, PassType::FORWARD);
+		preview.m_CullView = render::MakeCullView(viewProjection, camera.m_Eye, PREVIEW_FAR, render::PassType::FORWARD);
 	}
 
-	void PlaceShape(MaterialPreview& preview)
+	void PlaceShape(render::MaterialPreview& preview)
 	{
-		if (preview.m_InstanceRow != INVALID_ROW)
+		if (preview.m_InstanceRow != render::INVALID_ROW)
 		{
 			RemoveInstance(preview.m_Instances, preview.m_InstanceRow);
 		}
@@ -108,14 +98,14 @@ namespace
 namespace render
 {
 	bool CreateMaterialPreview(
-		MaterialPreview& preview,
+		render::MaterialPreview& preview,
 		Device& device,
 		const ShaderBlobs& blobs,
 		u32 size,
 		const RenderContext& context
 	)
 	{
-		preview = MaterialPreview{};
+		preview = render::MaterialPreview{};
 
 		if (!CreateRenderer(preview.m_Renderer, device, size, size, blobs, context))
 		{
@@ -127,8 +117,7 @@ namespace render
 
 		for (u32 shape = 0; shape < COUNT; ++shape)
 		{
-			preview.m_Shapes[shape] =
-				AddMesh(preview.m_Meshes, MakeMesh(static_cast<MeshShape>(shape), 2));
+			preview.m_Shapes[shape] = AddMesh(preview.m_Meshes, MakeMesh(static_cast<render::MeshShape>(shape), 2));
 		}
 
 		preview.m_Material = AddMaterial(preview.m_Materials, MaterialRecord{});
@@ -137,15 +126,15 @@ namespace render
 		return true;
 	}
 
-	void DestroyMaterialPreview(MaterialPreview& preview)
+	void DestroyMaterialPreview(render::MaterialPreview& preview)
 	{
 		DestroyRenderer(preview.m_Renderer);
 		DestroyMeshTable(preview.m_Meshes);
 		DestroyMaterialTable(preview.m_Materials);
-		preview = MaterialPreview{};
+		preview = render::MaterialPreview{};
 	}
 
-	bool ResizeMaterialPreview(MaterialPreview& preview, u32 width, u32 height)
+	bool ResizeMaterialPreview(render::MaterialPreview& preview, u32 width, u32 height)
 	{
 		if (!ResizeRenderer(preview.m_Renderer, width, height))
 		{
@@ -157,21 +146,21 @@ namespace render
 		return true;
 	}
 
-	void SetPreviewShape(MaterialPreview& preview, MeshShape shape)
+	void SetPreviewShape(render::MaterialPreview& preview, render::MeshShape shape)
 	{
 		preview.m_Shape = shape;
 		PlaceShape(preview);
 	}
 
-	void SetPreviewProgram(MaterialPreview& preview, const MaterialProgram* program)
+	void SetPreviewProgram(render::MaterialPreview& preview, const MaterialProgram* program)
 	{
 		preview.m_Program = program;
 	}
 
-	void SetPreviewYaw(MaterialPreview& preview, f32 yaw)
+	void SetPreviewYaw(render::MaterialPreview& preview, f32 yaw)
 	{
 		preview.m_Yaw = yaw;
-		SetTransform
+		render::SetTransform
 		(
 			preview.m_Instances,
 			preview.m_Meshes,
@@ -180,25 +169,24 @@ namespace render
 		);
 	}
 
-	void SetPreviewCamera(MaterialPreview& preview, const PreviewCamera& camera)
+	void SetPreviewCamera(render::MaterialPreview& preview, const PreviewCamera& camera)
 	{
 		preview.m_Camera = camera;
 		UpdateCamera(preview);
 	}
 
-	bool RenderPreview(MaterialPreview& preview, std::vector<u8>& rgba)
+	bool RenderPreview(render::MaterialPreview& preview, std::vector<u8>& rgba)
 	{
 		return RenderPreview(preview, &rgba);
 	}
 
-	bool RenderPreview(MaterialPreview& preview, std::vector<u8>* rgba)
+	bool RenderPreview(render::MaterialPreview& preview, std::vector<u8>* rgba)
 	{
 		// The override is refreshed every frame: the program's parameter block may have been reallocated or edited.
-		const bool useProgram = preview.m_Program != nullptr &&
-			!core::IsNullHandle(preview.m_Program->m_Pipelines.m_LitPipeline);
+		const bool useProgram =
+			preview.m_Program != nullptr && !core::IsNullHandle(preview.m_Program->m_Pipelines.m_LitPipeline);
 
-		preview.m_Renderer.m_MaterialBinding =
-			useProgram ? MakeMaterialBinding(*preview.m_Program) : MaterialBinding{};
+		preview.m_Renderer.m_MaterialBinding = useProgram ? MakeMaterialBinding(*preview.m_Program) : MaterialBinding{};
 
 		return RenderScene
 		(

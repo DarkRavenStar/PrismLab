@@ -32,8 +32,7 @@
 #define JOBS_FIBER_BACKEND JOBS_FIBER_BACKEND_NONE
 #elif defined(_WIN32)
 #define JOBS_FIBER_BACKEND JOBS_FIBER_BACKEND_WINDOWS
-#elif (defined(__linux__) || defined(__ANDROID__) || defined(__OHOS__)) && \
-	(defined(__x86_64__) || defined(__aarch64__))
+#elif (defined(__linux__) || defined(__ANDROID__) || defined(__OHOS__)) && (defined(__x86_64__) || defined(__aarch64__))
 #define JOBS_FIBER_BACKEND JOBS_FIBER_BACKEND_ASSEMBLY
 #elif defined(__linux__) && defined(__GLIBC__)
 #define JOBS_FIBER_BACKEND JOBS_FIBER_BACKEND_UCONTEXT
@@ -43,9 +42,8 @@
 #define JOBS_HAS_FIBERS (JOBS_FIBER_BACKEND != JOBS_FIBER_BACKEND_NONE)
 // The backends that allocate fiber stacks themselves map an inaccessible page below each one. Windows does the same
 // inside CreateFiberEx, so an overflow faults on every backend instead of overwriting the memory below the stack.
-#define JOBS_FIBER_HAS_STACK_GUARD                        \
-	(JOBS_FIBER_BACKEND == JOBS_FIBER_BACKEND_ASSEMBLY || \
-	 JOBS_FIBER_BACKEND == JOBS_FIBER_BACKEND_UCONTEXT)
+#define JOBS_FIBER_HAS_STACK_GUARD \
+	(JOBS_FIBER_BACKEND == JOBS_FIBER_BACKEND_ASSEMBLY || JOBS_FIBER_BACKEND == JOBS_FIBER_BACKEND_UCONTEXT)
 
 namespace jobs::fiber
 {
@@ -73,13 +71,7 @@ namespace jobs::fiber
 	// A new fiber with `stackSize` bytes of stack (address space; pages are committed as the stack grows). It first
 	// runs when something switches to it. The record comes from `allocator`, the stack from the operating system.
 	// Returns null when either cannot be allocated.
-	[[nodiscard]] FiberContext* CreateFiberContext
-	(
-		core::Allocator allocator,
-		u32 stackSize,
-		FiberEntry entry,
-		void* argument
-	);
+	[[nodiscard]] FiberContext* CreateFiberContext(core::Allocator allocator, u32 stackSize, FiberEntry entry, void* argument);
 
 	// Frees a fiber that is not running.
 	void DestroyFiberContext(FiberContext* context);

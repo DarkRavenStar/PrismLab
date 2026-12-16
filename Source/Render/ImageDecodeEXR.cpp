@@ -42,9 +42,8 @@ namespace
 
 	const char* EXRCompressionName(i32 compression)
 	{
-		constexpr const char* NAMES[] =
-		{ "NONE",  "RLE", "ZIPS", "ZIP",  "PIZ",
-										  "PXR24", "B44", "B44A", "DWAA", "DWAB" };
+		constexpr const char* NAMES[] = { "NONE", "RLE", "ZIPS", "ZIP", "PIZ",
+			"PXR24", "B44", "B44A", "DWAA", "DWAB" };
 
 		return compression >= 0 && compression < static_cast<i32>(std::size(NAMES))
 			? NAMES[compression]
@@ -68,8 +67,7 @@ namespace render
 		InitEXRHeader(&header);
 		const char* error = nullptr;
 		const bool isParsed =
-			ParseEXRHeaderFromMemory(&header, &version, data, static_cast<size_t>(size), &error) ==
-			TINYEXR_SUCCESS;
+			ParseEXRHeaderFromMemory(&header, &version, data, static_cast<size_t>(size), &error) == TINYEXR_SUCCESS;
 		// In 64 bits: the corners are 32-bit, so a side can be larger than an int holds.
 		const i64 width = i64{ header.data_window.max_x } - header.data_window.min_x + 1;
 		const i64 height = i64{ header.data_window.max_y } - header.data_window.min_y + 1;
@@ -95,8 +93,8 @@ namespace render
 		constexpr i64 PIXEL_LIMIT = static_cast<i64>(MAX_DECODED_IMAGE_PIXELS);
 
 		// Each side first, so the product cannot overflow.
-		return isParsed && width > 0 && height > 0 && width <= PIXEL_LIMIT &&
-			height <= PIXEL_LIMIT && width * height <= PIXEL_LIMIT;
+		return isParsed && width > 0 && height > 0 && width <= PIXEL_LIMIT && height <= PIXEL_LIMIT &&
+			width * height <= PIXEL_LIMIT;
 	}
 
 	bool DecodeEXRImage(const u8* data, u64 size, u32& width, u32& height, std::vector<f32>& rgb)
@@ -109,16 +107,12 @@ namespace render
 		// tinyexr limits each side only and allocates from the header's size.
 		if (!IsEXRWithinPixelLimit(data, size))
 		{
-			CORE_LOG_ERROR
-			(
-				"render: EXR refused: no readable header, or more pixels than a decode accepts"
-			);
+			CORE_LOG_ERROR("render: EXR refused: no readable header, or more pixels than a decode accepts");
 
 			return false;
 		}
 
-		if (LoadEXRFromMemory(&rgba, &w, &h, data, static_cast<size_t>(size), &error) !=
-			TINYEXR_SUCCESS)
+		if (LoadEXRFromMemory(&rgba, &w, &h, data, static_cast<size_t>(size), &error) != TINYEXR_SUCCESS)
 		{
 			if (error != nullptr)
 			{

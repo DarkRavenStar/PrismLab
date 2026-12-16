@@ -124,11 +124,7 @@ namespace render
 			}
 			else
 			{
-				CORE_LOG_WARNING
-				(
-					"render: more than %u Vulkan instances at once",
-					MAX_LIVE_INSTANCES
-				);
+				CORE_LOG_WARNING("render: more than %u Vulkan instances at once", MAX_LIVE_INSTANCES);
 			}
 
 			volkLoadInstance(instance);

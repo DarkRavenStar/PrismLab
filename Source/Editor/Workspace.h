@@ -361,12 +361,7 @@ namespace editor
 	};
 
 	// `engine` must outlive the workspace; its registry must be finalized with the editor module registered.
-	void InitializeWorkspace
-	(
-		Workspace& workspace,
-		const WorkspaceOptions& options,
-		const app::EngineContext& engine
-	);
+	void InitializeWorkspace(Workspace& workspace, const WorkspaceOptions& options, const app::EngineContext& engine);
 
 	// Submits every panel for one ImGui frame. `framesPerSecond` is shown in the status bar.
 	void DrawWorkspace(Workspace& workspace, f32 framesPerSecond);

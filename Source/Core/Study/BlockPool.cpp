@@ -159,8 +159,7 @@ namespace core
 		const u8* bytes = static_cast<const u8*>(memory);
 		const u8* end = pool.m_Blocks + pool.m_BlockSize * pool.m_BlockCount;
 
-		return bytes >= pool.m_Blocks && bytes < end &&
-			static_cast<u64>(bytes - pool.m_Blocks) % pool.m_BlockSize == 0;
+		return bytes >= pool.m_Blocks && bytes < end && static_cast<u64>(bytes - pool.m_Blocks) % pool.m_BlockSize == 0;
 	}
 
 	Allocator BlockPoolAllocator(BlockPool& pool)

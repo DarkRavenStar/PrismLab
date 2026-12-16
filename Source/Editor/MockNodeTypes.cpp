@@ -10,14 +10,8 @@
 
 namespace
 {
-	using namespace editor;
 
-	using ui::ColorRGBA;
-	using ui::NodeCategory;
-	using ui::SocketShape;
-	using ui::SocketType;
-
-	constexpr ColorRGBA DEFAULT_SOCKET_COLOR =
+	constexpr ui::ColorRGBA DEFAULT_SOCKET_COLOR =
 	{
 		.r = 0.502f,
 		.g = 0.502f,
@@ -25,125 +19,116 @@ namespace
 		.a = 1.0f,
 	};
 
-	SocketDeclaration FloatSocket(const char* name, f32 value = 0.0f, bool varying = false)
+	editor::SocketDeclaration FloatSocket(const char* name, f32 value = 0.0f, bool varying = false)
 	{
 		return
 		{
 			.m_Name = name,
-			.m_Type = SocketType::FLOAT,
+			.m_Type = ui::SocketType::FLOAT,
 			.m_Value = value,
 			.m_Color = DEFAULT_SOCKET_COLOR,
-			.m_Shape = varying ? SocketShape::DIAMOND : SocketShape::CIRCLE,
+			.m_Shape = varying ? ui::SocketShape::DIAMOND : ui::SocketShape::CIRCLE,
 			.m_HasValue = true,
 		};
 	}
 
-	SocketDeclaration IntSocket(const char* name, f32 value = 0.0f)
+	editor::SocketDeclaration IntSocket(const char* name, f32 value = 0.0f)
 	{
 		return
 		{ .m_Name = name,
-				 .m_Type = SocketType::INT,
+				 .m_Type = ui::SocketType::INT,
 				 .m_Value = value,
 				 .m_Color = DEFAULT_SOCKET_COLOR,
-				 .m_Shape = SocketShape::CIRCLE,
+				 .m_Shape = ui::SocketShape::CIRCLE,
 				 .m_HasValue = true };
 	}
 
-	SocketDeclaration BoolSocket(const char* name, bool value = false)
+	editor::SocketDeclaration BoolSocket(const char* name, bool value = false)
 	{
 		return
 		{
 			.m_Name = name,
-			.m_Type = SocketType::BOOL,
+			.m_Type = ui::SocketType::BOOL,
 			.m_Value = value ? 1.0f : 0.0f,
 			.m_Color = DEFAULT_SOCKET_COLOR,
-			.m_Shape = SocketShape::CIRCLE,
+			.m_Shape = ui::SocketShape::CIRCLE,
 			.m_HasValue = true,
 		};
 	}
 
-	SocketDeclaration VectorSocket(
-		const char* name,
-		f32 value = 0.0f,
-		bool varying = true,
-		bool hasValue = true
-	)
+	editor::SocketDeclaration VectorSocket(const char* name, f32 value = 0.0f, bool varying = true, bool hasValue = true)
 	{
 		return
 		{
 			.m_Name = name,
-			.m_Type = SocketType::VECTOR,
-			.m_Shape = varying ? SocketShape::DIAMOND : SocketShape::CIRCLE,
+			.m_Type = ui::SocketType::VECTOR,
+			.m_Shape = varying ? ui::SocketShape::DIAMOND : ui::SocketShape::CIRCLE,
 			.m_HasValue = hasValue,
 			.m_Vector = { value, value, value },
 		};
 	}
 
-	SocketDeclaration ColorSocket(
-		const char* name,
-		ColorRGBA color = DEFAULT_SOCKET_COLOR,
-		bool varying = false
-	)
+	editor::SocketDeclaration ColorSocket(const char* name, ui::ColorRGBA color = DEFAULT_SOCKET_COLOR, bool varying = false)
 	{
 		return
 		{ .m_Name = name,
-				 .m_Type = SocketType::COLOR,
+				 .m_Type = ui::SocketType::COLOR,
 				 .m_Value = 0.0f,
 				 .m_Color = color,
-				 .m_Shape = varying ? SocketShape::DIAMOND : SocketShape::CIRCLE,
+				 .m_Shape = varying ? ui::SocketShape::DIAMOND : ui::SocketShape::CIRCLE,
 				 .m_HasValue = true };
 	}
 
-	SocketDeclaration ShaderSocket(const char* name)
+	editor::SocketDeclaration ShaderSocket(const char* name)
 	{
 		return
 		{ .m_Name = name,
-				 .m_Type = SocketType::SHADER,
+				 .m_Type = ui::SocketType::SHADER,
 				 .m_Value = 0.0f,
 				 .m_Color = DEFAULT_SOCKET_COLOR,
-				 .m_Shape = SocketShape::CIRCLE,
+				 .m_Shape = ui::SocketShape::CIRCLE,
 				 .m_HasValue = false };
 	}
-	SocketDeclaration MaskSocket(const char* name, bool varying = true)
+	editor::SocketDeclaration MaskSocket(const char* name, bool varying = true)
 	{
 		return
 		{
 			.m_Name = name,
-			.m_Type = SocketType::MASK,
+			.m_Type = ui::SocketType::MASK,
 			.m_Value = 0.0f,
 			.m_Color = DEFAULT_SOCKET_COLOR,
-			.m_Shape = varying ? SocketShape::DIAMOND : SocketShape::CIRCLE,
+			.m_Shape = varying ? ui::SocketShape::DIAMOND : ui::SocketShape::CIRCLE,
 			.m_HasValue = false,
 		};
 	}
-	SocketDeclaration TextureSocket(const char* name)
+	editor::SocketDeclaration TextureSocket(const char* name)
 	{
 		return
 		{
 			.m_Name = name,
-			.m_Type = SocketType::TEXTURE,
+			.m_Type = ui::SocketType::TEXTURE,
 			.m_Value = 0.0f,
 			.m_Color = DEFAULT_SOCKET_COLOR,
-			.m_Shape = SocketShape::SQUARE,
+			.m_Shape = ui::SocketShape::SQUARE,
 			.m_HasValue = false,
 		};
 	}
-	SocketDeclaration StringSocket(const char* name)
+	editor::SocketDeclaration StringSocket(const char* name)
 	{
 		return
 		{ .m_Name = name,
-				 .m_Type = SocketType::STRING,
+				 .m_Type = ui::SocketType::STRING,
 				 .m_Value = 0.0f,
 				 .m_Color = DEFAULT_SOCKET_COLOR,
-				 .m_Shape = SocketShape::CIRCLE,
+				 .m_Shape = ui::SocketShape::CIRCLE,
 				 .m_HasValue = false };
 	}
 
-	static void AddInputNodeTypes(std::vector<NodeType>& kinds)
+	static void AddInputNodeTypes(std::vector<editor::NodeType>& kinds)
 	{
 		const u32 previewFlag = ui::NODE_SHOW_PREVIEW;
 		kinds.push_back({ .m_Name = "Texture Coordinate",
-						  .m_Category = NodeCategory::INPUT,
+						  .m_Category = ui::NodeCategory::INPUT,
 						  .m_Description = "UV, object and camera coordinates",
 						  .m_Outputs =
 						  { VectorSocket("UV", 0, true, false),
@@ -160,7 +145,7 @@ namespace
 						  } });
 
 		kinds.push_back({ .m_Name = "Time",
-						  .m_Category = NodeCategory::INPUT,
+						  .m_Category = ui::NodeCategory::INPUT,
 						  .m_Description = "Seconds since start",
 						  .m_Outputs = { FloatSocket("Seconds") },
 						  .m_Inputs = {},
@@ -174,7 +159,7 @@ namespace
 						  } });
 
 		kinds.push_back({ .m_Name = "Value",
-						  .m_Category = NodeCategory::INPUT,
+						  .m_Category = ui::NodeCategory::INPUT,
 						  .m_Description = "A constant number",
 						  .m_Outputs = { FloatSocket("Value") },
 						  .m_Inputs = { FloatSocket("Value", 0.5f) },
@@ -182,7 +167,7 @@ namespace
 						  .m_PreviewColor = DEFAULT_SOCKET_COLOR });
 
 		kinds.push_back({ .m_Name = "RGB",
-						  .m_Category = NodeCategory::INPUT,
+						  .m_Category = ui::NodeCategory::INPUT,
 						  .m_Description = "A constant colour",
 						  .m_Outputs = { ColorSocket("Color") },
 						  .m_Inputs =
@@ -206,11 +191,11 @@ namespace
 						  } });
 	}
 
-	static void AddTextureNodeTypesA(std::vector<NodeType>& kinds)
+	static void AddTextureNodeTypesA(std::vector<editor::NodeType>& kinds)
 	{
 		const u32 previewFlag = ui::NODE_SHOW_PREVIEW;
 		kinds.push_back({ .m_Name = "Noise Texture",
-						  .m_Category = NodeCategory::TEXTURE,
+						  .m_Category = ui::NodeCategory::TEXTURE,
 						  .m_Description = "Fractal noise",
 						  .m_Outputs =
 						  { FloatSocket("Fac", 0, true),
@@ -231,7 +216,7 @@ namespace
 						  .m_Badge = "GPU" });
 
 		kinds.push_back({ .m_Name = "Image Texture",
-						  .m_Category = NodeCategory::TEXTURE,
+						  .m_Category = ui::NodeCategory::TEXTURE,
 						  .m_Description = "Sample an image",
 						  .m_Outputs =
 						  { ColorSocket("Color", DEFAULT_SOCKET_COLOR, true),
@@ -250,15 +235,14 @@ namespace
 						  .m_Badge = "GPU" });
 	}
 
-	static void AddTextureNodeTypesB(std::vector<NodeType>& kinds)
+	static void AddTextureNodeTypesB(std::vector<editor::NodeType>& kinds)
 	{
 		const u32 previewFlag = ui::NODE_SHOW_PREVIEW;
 		kinds.push_back({ .m_Name = "Checker Texture",
-						  .m_Category = NodeCategory::TEXTURE,
+						  .m_Category = ui::NodeCategory::TEXTURE,
 						  .m_Description = "Two-colour checker",
-						  .m_Outputs =
-						  { ColorSocket("Color", DEFAULT_SOCKET_COLOR, true),
-										 FloatSocket("Fac", 0, true) },
+						  .m_Outputs = { ColorSocket("Color", DEFAULT_SOCKET_COLOR, true),
+						  	FloatSocket("Fac", 0, true) },
 						  .m_Inputs =
 						  { VectorSocket("Vector", 0, true, false),
 										ColorSocket
@@ -292,11 +276,10 @@ namespace
 						  } });
 
 		kinds.push_back({ .m_Name = "Gradient Texture",
-						  .m_Category = NodeCategory::TEXTURE,
+						  .m_Category = ui::NodeCategory::TEXTURE,
 						  .m_Description = "Linear gradient",
-						  .m_Outputs =
-						  { ColorSocket("Color", DEFAULT_SOCKET_COLOR, true),
-										 FloatSocket("Fac", 0, true) },
+						  .m_Outputs = { ColorSocket("Color", DEFAULT_SOCKET_COLOR, true),
+						  	FloatSocket("Fac", 0, true) },
 						  .m_Inputs = { VectorSocket("Vector", 0, true, false) },
 						  .m_Flags = previewFlag,
 						  .m_PreviewColor =
@@ -308,7 +291,7 @@ namespace
 						  } });
 
 		kinds.push_back({ .m_Name = "Voronoi Texture",
-						  .m_Category = NodeCategory::TEXTURE,
+						  .m_Category = ui::NodeCategory::TEXTURE,
 						  .m_Description = "Cellular noise",
 						  .m_Outputs =
 						  { FloatSocket("Distance", 0, true),
@@ -328,11 +311,11 @@ namespace
 						  .m_Badge = "GPU" });
 	}
 
-	static void AddColorNodeTypes(std::vector<NodeType>& kinds)
+	static void AddColorNodeTypes(std::vector<editor::NodeType>& kinds)
 	{
 		const u32 previewFlag = ui::NODE_SHOW_PREVIEW;
 		kinds.push_back({ .m_Name = "Mix Color",
-						  .m_Category = NodeCategory::COLOR,
+						  .m_Category = ui::NodeCategory::COLOR,
 						  .m_Description = "Blend two colours",
 						  .m_Outputs = { ColorSocket("Result", DEFAULT_SOCKET_COLOR, true) },
 						  .m_Inputs =
@@ -367,11 +350,10 @@ namespace
 						  } });
 
 		kinds.push_back({ .m_Name = "Color Ramp",
-						  .m_Category = NodeCategory::COLOR,
+						  .m_Category = ui::NodeCategory::COLOR,
 						  .m_Description = "Map a value to a gradient",
-						  .m_Outputs =
-						  { ColorSocket("Color", DEFAULT_SOCKET_COLOR, true),
-										 FloatSocket("Alpha", 0, true) },
+						  .m_Outputs = { ColorSocket("Color", DEFAULT_SOCKET_COLOR, true),
+						  	FloatSocket("Alpha", 0, true) },
 						  .m_Inputs = { FloatSocket("Fac", 0.5f, true) },
 						  .m_Flags = previewFlag,
 						  .m_PreviewColor =
@@ -383,7 +365,7 @@ namespace
 						  } });
 
 		kinds.push_back({ .m_Name = "Hue Saturation",
-						  .m_Category = NodeCategory::COLOR,
+						  .m_Category = ui::NodeCategory::COLOR,
 						  .m_Description = "Adjust hue, saturation, value",
 						  .m_Outputs = { ColorSocket("Color", DEFAULT_SOCKET_COLOR, true) },
 						  .m_Inputs =
@@ -401,7 +383,7 @@ namespace
 						  } });
 
 		kinds.push_back({ .m_Name = "Invert",
-						  .m_Category = NodeCategory::COLOR,
+						  .m_Category = ui::NodeCategory::COLOR,
 						  .m_Description = "Invert a colour",
 						  .m_Outputs = { ColorSocket("Color", DEFAULT_SOCKET_COLOR, true) },
 						  .m_Inputs = { FloatSocket("Fac", 1.0f), ColorSocket("Color") },
@@ -415,10 +397,10 @@ namespace
 						  } });
 	}
 
-	static void AddVectorNodeTypes(std::vector<NodeType>& kinds)
+	static void AddVectorNodeTypes(std::vector<editor::NodeType>& kinds)
 	{
 		kinds.push_back({ .m_Name = "Mapping",
-						  .m_Category = NodeCategory::VECTOR,
+						  .m_Category = ui::NodeCategory::VECTOR,
 						  .m_Description = "Translate, rotate and scale coordinates",
 						  .m_Outputs = { VectorSocket("Vector") },
 						  .m_Inputs =
@@ -436,7 +418,7 @@ namespace
 						  } });
 
 		kinds.push_back({ .m_Name = "Normal Map",
-						  .m_Category = NodeCategory::VECTOR,
+						  .m_Category = ui::NodeCategory::VECTOR,
 						  .m_Description = "Convert a normal map to a normal",
 						  .m_Outputs = { VectorSocket("Normal") },
 						  .m_Inputs =
@@ -462,12 +444,11 @@ namespace
 						  } });
 
 		kinds.push_back({ .m_Name = "Vector Math",
-						  .m_Category = NodeCategory::VECTOR,
+						  .m_Category = ui::NodeCategory::VECTOR,
 						  .m_Description = "Operate on vectors",
 						  .m_Outputs = { VectorSocket("Result"), FloatSocket("Value", 0, true) },
-						  .m_Inputs =
-						  { VectorSocket("A", 0.0f, true),
-										VectorSocket("B", 1.0f, true) },
+						  .m_Inputs = { VectorSocket("A", 0.0f, true),
+						  	VectorSocket("B", 1.0f, true) },
 						  .m_Flags = 0,
 						  .m_PreviewColor =
 						  {
@@ -478,7 +459,7 @@ namespace
 						  } });
 
 		kinds.push_back({ .m_Name = "Bump",
-						  .m_Category = NodeCategory::VECTOR,
+						  .m_Category = ui::NodeCategory::VECTOR,
 						  .m_Description = "Perturb the normal from a height",
 						  .m_Outputs = { VectorSocket("Normal") },
 						  .m_Inputs =
@@ -495,11 +476,11 @@ namespace
 						  } });
 	}
 
-	static void AddShaderNodeTypesA(std::vector<NodeType>& kinds)
+	static void AddShaderNodeTypesA(std::vector<editor::NodeType>& kinds)
 	{
 		const u32 previewFlag = ui::NODE_SHOW_PREVIEW;
 		kinds.push_back({ .m_Name = "Principled BSDF",
-						  .m_Category = NodeCategory::SHADER,
+						  .m_Category = ui::NodeCategory::SHADER,
 						  .m_Description = "Physically based surface",
 						  .m_Outputs = { ShaderSocket("BSDF") },
 						  .m_Inputs =
@@ -538,7 +519,7 @@ namespace
 						  .m_Badge = "GPU" });
 
 		kinds.push_back({ .m_Name = "Diffuse BSDF",
-						  .m_Category = NodeCategory::SHADER,
+						  .m_Category = ui::NodeCategory::SHADER,
 						  .m_Description = "Lambert diffuse",
 						  .m_Outputs = { ShaderSocket("BSDF") },
 						  .m_Inputs =
@@ -564,11 +545,11 @@ namespace
 						  } });
 	}
 
-	static void AddShaderNodeTypesB(std::vector<NodeType>& kinds)
+	static void AddShaderNodeTypesB(std::vector<editor::NodeType>& kinds)
 	{
 		const u32 previewFlag = ui::NODE_SHOW_PREVIEW;
 		kinds.push_back({ .m_Name = "Emission",
-						  .m_Category = NodeCategory::SHADER,
+						  .m_Category = ui::NodeCategory::SHADER,
 						  .m_Description = "Light-emitting surface",
 						  .m_Outputs = { ShaderSocket("Emission") },
 						  .m_Inputs =
@@ -593,13 +574,12 @@ namespace
 						  } });
 
 		kinds.push_back({ .m_Name = "Mix Shader",
-						  .m_Category = NodeCategory::SHADER,
+						  .m_Category = ui::NodeCategory::SHADER,
 						  .m_Description = "Blend two shaders",
 						  .m_Outputs = { ShaderSocket("Shader") },
-						  .m_Inputs =
-						  { FloatSocket("Fac", 0.5f),
-										ShaderSocket("Shader"),
-										ShaderSocket("Shader") },
+						  .m_Inputs = { FloatSocket("Fac", 0.5f),
+						  	ShaderSocket("Shader"),
+						  	ShaderSocket("Shader") },
 						  .m_Flags = 0,
 						  .m_PreviewColor =
 						  {
@@ -610,10 +590,10 @@ namespace
 						  } });
 	}
 
-	static void AddUtilityNodeTypes(std::vector<NodeType>& kinds)
+	static void AddUtilityNodeTypes(std::vector<editor::NodeType>& kinds)
 	{
 		kinds.push_back({ .m_Name = "Math",
-						  .m_Category = NodeCategory::UTILITY,
+						  .m_Category = ui::NodeCategory::UTILITY,
 						  .m_Description = "Operate on numbers",
 						  .m_Outputs = { FloatSocket("Value") },
 						  .m_Inputs = { FloatSocket("A", 0.5f), FloatSocket("B", 0.5f) },
@@ -627,7 +607,7 @@ namespace
 						  } });
 
 		kinds.push_back({ .m_Name = "Map Range",
-						  .m_Category = NodeCategory::UTILITY,
+						  .m_Category = ui::NodeCategory::UTILITY,
 						  .m_Description = "Remap a value between ranges",
 						  .m_Outputs = { FloatSocket("Result") },
 						  .m_Inputs =
@@ -645,7 +625,7 @@ namespace
 						  } });
 
 		kinds.push_back({ .m_Name = "Integer",
-						  .m_Category = NodeCategory::UTILITY,
+						  .m_Category = ui::NodeCategory::UTILITY,
 						  .m_Description = "A constant integer",
 						  .m_Outputs = { IntSocket("Integer") },
 						  .m_Inputs = { IntSocket("Integer", 3) },
@@ -659,7 +639,7 @@ namespace
 						  } });
 
 		kinds.push_back({ .m_Name = "Boolean Math",
-						  .m_Category = NodeCategory::UTILITY,
+						  .m_Category = ui::NodeCategory::UTILITY,
 						  .m_Description = "Operate on booleans",
 						  .m_Outputs = { BoolSocket("Boolean") },
 						  .m_Inputs = { BoolSocket("A", true), BoolSocket("B", false) },
@@ -673,12 +653,11 @@ namespace
 						  } });
 
 		kinds.push_back({ .m_Name = "Threshold",
-						  .m_Category = NodeCategory::UTILITY,
+						  .m_Category = ui::NodeCategory::UTILITY,
 						  .m_Description = "Turn a value into a mask",
 						  .m_Outputs = { MaskSocket("Mask") },
-						  .m_Inputs =
-						  { FloatSocket("Value", 0.5f, true),
-										FloatSocket("Threshold", 0.5f) },
+						  .m_Inputs = { FloatSocket("Value", 0.5f, true),
+						  	FloatSocket("Threshold", 0.5f) },
 						  .m_Flags = 0,
 						  .m_PreviewColor =
 						  {
@@ -689,7 +668,7 @@ namespace
 						  } });
 
 		kinds.push_back({ .m_Name = "Sampler",
-						  .m_Category = NodeCategory::UTILITY,
+						  .m_Category = ui::NodeCategory::UTILITY,
 						  .m_Description = "A texture sampler resource",
 						  .m_Outputs = { TextureSocket("Sampler") },
 						  .m_Inputs = { StringSocket("Name") },
@@ -703,11 +682,11 @@ namespace
 						  } });
 	}
 
-	static void AddOutputNodeTypes(std::vector<NodeType>& kinds)
+	static void AddOutputNodeTypes(std::vector<editor::NodeType>& kinds)
 	{
 		const u32 previewFlag = ui::NODE_SHOW_PREVIEW;
 		kinds.push_back({ .m_Name = "Material Output",
-						  .m_Category = NodeCategory::OUTPUT,
+						  .m_Category = ui::NodeCategory::OUTPUT,
 						  .m_Description = "The material result",
 						  .m_Outputs = {},
 						  .m_Inputs =
@@ -724,7 +703,7 @@ namespace
 						  } });
 
 		kinds.push_back({ .m_Name = "Preview",
-						  .m_Category = NodeCategory::OUTPUT,
+						  .m_Category = ui::NodeCategory::OUTPUT,
 						  .m_Description = "Show a value in the preview",
 						  .m_Outputs = {},
 						  .m_Inputs =
@@ -749,9 +728,9 @@ namespace
 						  } });
 	}
 
-	std::vector<NodeType> BuildMockNodeTypes()
+	std::vector<editor::NodeType> BuildMockNodeTypes()
 	{
-		std::vector<NodeType> kinds;
+		std::vector<editor::NodeType> kinds;
 		AddInputNodeTypes(kinds);
 		AddTextureNodeTypesA(kinds);
 		AddTextureNodeTypesB(kinds);
@@ -837,19 +816,14 @@ namespace editor
 		return ui::INVALID_INDEX;
 	}
 
-	bool TypeAcceptsLink(
-		const NodeType& kind,
-		u32 typeId,
-		bool fromOutput,
-		const ui::GraphView& view
-	)
+	bool TypeAcceptsLink(const NodeType& kind, u32 typeId, bool fromOutput, const ui::GraphView& view)
 	{
-		const std::vector<SocketDeclaration>& candidateSockets =
-			fromOutput ? kind.m_Inputs : kind.m_Outputs;
+		const std::vector<SocketDeclaration>& candidateSockets = fromOutput ? kind.m_Inputs : kind.m_Outputs;
 
 		for (const SocketDeclaration& declaration : candidateSockets)
 		{
-			const u32 declarationTypeId = declaration.m_TypeId != 0xff
+			const u32 declarationTypeId =
+				declaration.m_TypeId != 0xff
 				? declaration.m_TypeId
 				: static_cast<u32>(declaration.m_Type);
 
@@ -865,56 +839,45 @@ namespace editor
 
 	bool AreMockSocketTypesCompatible(ui::SocketType from, ui::SocketType to)
 	{
-		using ui::SocketType;
-		const auto isNumeric = [](SocketType type)
+		const auto isNumeric = [](ui::SocketType type)
 		{
-			return type == SocketType::FLOAT || type == SocketType::INT ||
-				type == SocketType::BOOL || type == SocketType::MASK;
+			return type == ui::SocketType::FLOAT || type == ui::SocketType::INT || type == ui::SocketType::BOOL ||
+				type == ui::SocketType::MASK;
 		};
 
-		const auto isVectorLike = [](SocketType type)
+		const auto isVectorLike = [](ui::SocketType type)
 		{
-			return type == SocketType::VECTOR || type == SocketType::COLOR;
+			return type == ui::SocketType::VECTOR || type == ui::SocketType::COLOR;
 		};
 
-		if (from == SocketType::UNKNOWN || to == SocketType::UNKNOWN)
+		if (from == ui::SocketType::UNKNOWN || to == ui::SocketType::UNKNOWN)
 		{
 			return false;
 		}
 
-		if (from == to || (isNumeric(from) && isNumeric(to)) ||
-			(isVectorLike(from) && isVectorLike(to)))
+		if (from == to || (isNumeric(from) && isNumeric(to)) || (isVectorLike(from) && isVectorLike(to)))
 		{
 			return true;
 		}
 
     // A scalar broadcasts to a vector or colour; a texture sampler yields a colour.
-		return (isNumeric(from) && isVectorLike(to)) ||
-			(from == SocketType::TEXTURE && isVectorLike(to));
+		return (isNumeric(from) && isVectorLike(to)) || (from == ui::SocketType::TEXTURE && isVectorLike(to));
 	}
 
 	std::span<const u8> MockSocketCompatibilityTable()
 	{
 		static const std::vector<u8> table = []
 		{
-			std::vector<u8> built
-			(
-				static_cast<size_t>(MOCK_SOCKET_TYPE_COUNT) * MOCK_SOCKET_TYPE_COUNT,
-				0
-			);
+			std::vector<u8> built(static_cast<size_t>(MOCK_SOCKET_TYPE_COUNT) * MOCK_SOCKET_TYPE_COUNT, 0);
 
 			for (u32 from = 0; from < MOCK_SOCKET_TYPE_COUNT; ++from)
 			{
 				for (u32 to = 0; to < MOCK_SOCKET_TYPE_COUNT; ++to)
 				{
-					const bool isCompatible = AreMockSocketTypesCompatible
-					(
-						static_cast<ui::SocketType>(from),
-						static_cast<ui::SocketType>(to)
-					);
+					const bool isCompatible =
+						AreMockSocketTypesCompatible(static_cast<ui::SocketType>(from), static_cast<ui::SocketType>(to));
 
-					built[static_cast<size_t>(from) * MOCK_SOCKET_TYPE_COUNT + to] =
-						isCompatible ? 1 : 0;
+					built[static_cast<size_t>(from) * MOCK_SOCKET_TYPE_COUNT + to] = isCompatible ? 1 : 0;
 				}
 			}
 
@@ -933,8 +896,7 @@ namespace editor
 			return true;
 		}
 
-		const bool matchesCategory =
-			ContainsIgnoreCase(ui::NodeCategoryName(kind.m_Category), query);
+		const bool matchesCategory = ContainsIgnoreCase(ui::NodeCategoryName(kind.m_Category), query);
 
 		if (matchesCategory)
 		{

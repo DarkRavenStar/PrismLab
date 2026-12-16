@@ -30,8 +30,7 @@ namespace
 
 		for (material::ParameterPlace& place : places)
 		{
-			const u32 componentCount =
-				place.m_ComponentCount != 0 ? place.m_ComponentCount : ROW_FLOATS;
+			const u32 componentCount = place.m_ComponentCount != 0 ? place.m_ComponentCount : ROW_FLOATS;
 
 			if (nextFloat % ROW_FLOATS + componentCount > ROW_FLOATS)
 			{
@@ -63,8 +62,7 @@ namespace
 
 	size_t ParameterBlockFloats(std::span<const material::ParameterPlace> places)
 	{
-		return static_cast<size_t>(material::ParameterRowCount(places)) *
-			material::PARAMETER_ROW_FLOATS;
+		return static_cast<size_t>(material::ParameterRowCount(places)) * material::PARAMETER_ROW_FLOATS;
 	}
 } // namespace
 
@@ -99,8 +97,7 @@ namespace material
 
 		const ParameterPlace& last = places.back();
 
-		return (last.m_FirstFloat + last.m_ComponentCount + PARAMETER_ROW_FLOATS - 1) /
-			PARAMETER_ROW_FLOATS;
+		return (last.m_FirstFloat + last.m_ComponentCount + PARAMETER_ROW_FLOATS - 1) / PARAMETER_ROW_FLOATS;
 	}
 
 	void WriteParameter(std::span<f32> block, ParameterPlace place, const Vec4& value)
@@ -111,12 +108,7 @@ namespace material
 		}
 
 		const f32 components[PARAMETER_ROW_FLOATS] = { value.x, value.y, value.z, value.w };
-		std::copy
-		(
-			components,
-			components + place.m_ComponentCount,
-			block.begin() + place.m_FirstFloat
-		);
+		std::copy(components, components + place.m_ComponentCount, block.begin() + place.m_FirstFloat);
 	}
 
 	Vec4 ReadParameter(std::span<const f32> block, ParameterPlace place)
@@ -137,11 +129,7 @@ namespace material
 		};
 	}
 
-	bool PackParameterBlock(
-		std::span<const ParameterPlace> places,
-		std::span<const Vec4> values,
-		core::Array<f32>& block
-	)
+	bool PackParameterBlock(std::span<const ParameterPlace> places, std::span<const Vec4> values, core::Array<f32>& block)
 	{
 		const size_t floatCount = ParameterBlockFloats(places);
 
@@ -162,10 +150,7 @@ namespace material
 		return true;
 	}
 
-	std::vector<f32> PackParameterBlock(
-		const std::vector<ParameterPlace>& places,
-		const std::vector<Vec4>& values
-	)
+	std::vector<f32> PackParameterBlock(const std::vector<ParameterPlace>& places, const std::vector<Vec4>& values)
 	{
 		std::vector<f32> block(ParameterBlockFloats(places), 0.0f);
 		FillParameterBlock(places, values, block);
@@ -239,15 +224,7 @@ namespace material
 		return NAMES[static_cast<u32>(type)];
 	}
 
-	u32 EmitArgs(
-		IR& ir,
-		Op op,
-		ValueType type,
-		const u32* args,
-		u32 argCount,
-		u32 immediate,
-		SourceRef source
-	)
+	u32 EmitArgs(IR& ir, Op op, ValueType type, const u32* args, u32 argCount, u32 immediate, SourceRef source)
 	{
 		const u32 id = ir.Count();
 		ir.m_Op.push_back(op);
@@ -261,25 +238,9 @@ namespace material
 		return id;
 	}
 
-	u32 AppendInstruction(
-		IR& ir,
-		Op op,
-		ValueType type,
-		std::initializer_list<u32> args,
-		u32 immediate,
-		SourceRef source
-	)
+	u32 AppendInstruction(IR& ir, Op op, ValueType type, std::initializer_list<u32> args, u32 immediate, SourceRef source)
 	{
-		return EmitArgs
-		(
-			ir,
-			op,
-			type,
-			args.begin(),
-			static_cast<u32>(args.size()),
-			immediate,
-			source
-		);
+		return EmitArgs(ir, op, type, args.begin(), static_cast<u32>(args.size()), immediate, source);
 	}
 
 	std::string DumpIR(const IR& ir)
@@ -289,15 +250,7 @@ namespace material
 
 		for (u32 i = 0; i < ir.Count(); ++i)
 		{
-			std::snprintf
-			(
-				line,
-				sizeof(line),
-				"%%%u = %s %s",
-				i,
-				OpKeyword(ir.m_Op[i]),
-				ValueTypeName(ir.m_Type[i])
-			);
+			std::snprintf(line, sizeof(line), "%%%u = %s %s", i, OpKeyword(ir.m_Op[i]), ValueTypeName(ir.m_Type[i]));
 
 			out += line;
 
@@ -312,21 +265,11 @@ namespace material
 			if (op == Op::CONSTANT)
 			{
 				const Vec4& constant = ir.m_Constants[ir.m_Immediate[i]];
-				std::snprintf
-				(
-					line,
-					sizeof(line),
-					" (%g, %g, %g, %g)",
-					constant.x,
-					constant.y,
-					constant.z,
-					constant.w
-				);
+				std::snprintf(line, sizeof(line), " (%g, %g, %g, %g)", constant.x, constant.y, constant.z, constant.w);
 
 				out += line;
 			}
-			else if (op == Op::PARAMETER || op == Op::ATTRIBUTE || op == Op::EXTRACT ||
-					 op == Op::CALL || op == Op::TEXTURE)
+			else if (op == Op::PARAMETER || op == Op::ATTRIBUTE || op == Op::EXTRACT || op == Op::CALL || op == Op::TEXTURE)
 			{
 				std::snprintf(line, sizeof(line), " #%u", ir.m_Immediate[i]);
 				out += line;

@@ -210,9 +210,7 @@ TEST_CASE("RandomScenesKeepTheHierarchyInvariants")
 	for (u32 step = 0; step < 300; ++step)
 	{
 		const NodeHandle child = nodes[random.Below(static_cast<u32>(nodes.size()))];
-		const NodeHandle parent = random.Below(8) == 0
-			? NodeHandle{}
-			: nodes[random.Below(static_cast<u32>(nodes.size()))];
+		const NodeHandle parent = random.Below(8) == 0 ? NodeHandle{} : nodes[random.Below(static_cast<u32>(nodes.size()))];
 		okCount += SetParent(scene, child, parent) == SceneResult::OK ? 1 : 0;
 
 		if (step % 25 == 0)
@@ -457,11 +455,8 @@ TEST_CASE("SelectionFollowsRowsThroughReorders")
 	std::vector<NodeHandle> selected;
 	CollectSelection(scene, selected);
 	REQUIRE(selected.size() == 2);
-	CHECK
-	(
-		((selected[0] == nodes[3] && selected[1] == nodes[150]) ||
-		 (selected[0] == nodes[150] && selected[1] == nodes[3]))
-	);
+	CHECK(((selected[0] == nodes[3] && selected[1] == nodes[150]) ||
+		(selected[0] == nodes[150] && selected[1] == nodes[3])));
 
 	CHECK(IsSelected(scene, nodes[3]));
 	ClearSelection(scene);
@@ -595,10 +590,7 @@ TEST_CASE("SceneFileRecordsItsTransformLayout")
 	SceneTables scene;
 	CreateNode(scene, { .m_Name = "a" });
 	const std::string text = SceneToJSON(scene, registry.m_Registry);
-	const u64 layout = reflect::LayoutHashOf
-	(
-		*reflect::FindType(registry.m_Registry, "scene::LocalTransformComponent")
-	);
+	const u64 layout = reflect::LayoutHashOf(*reflect::FindType(registry.m_Registry, "scene::LocalTransformComponent"));
 
 	CHECK(scene.m_LocalsLayoutHash == layout);
 	const std::string written = "\"m_LocalsLayoutHash\":" + std::to_string(layout);
@@ -706,11 +698,7 @@ TEST_CASE("NodeRecordRoundTripsThroughJson")
 	reflect::WriteJSON(text, &record, *type);
 	NodeRecord back;
 	REQUIRE(reflect::ReadJSON(text, &back, *type).m_IsOk);
-	CHECK
-	(
-		(back.m_Name == "wheel" && back.m_Local.m_Position[1] == 2.5f &&
-		 back.m_Local.m_Rotation[2] == 0.5f)
-	);
+	CHECK((back.m_Name == "wheel" && back.m_Local.m_Position[1] == 2.5f && back.m_Local.m_Rotation[2] == 0.5f));
 
 	CHECK((!back.m_IsVisible && back.m_ModelInstance == 3 && back.m_SourceNode == NO_LINK));
 }
@@ -726,8 +714,8 @@ namespace
 #else
 		const std::filesystem::path locked = target.parent_path();
 #endif
-		const std::filesystem::perms writeBits = std::filesystem::perms::owner_write |
-			std::filesystem::perms::group_write | std::filesystem::perms::others_write;
+		const std::filesystem::perms writeBits =
+			std::filesystem::perms::owner_write | std::filesystem::perms::group_write | std::filesystem::perms::others_write;
 		std::error_code ignored; // nothing to unlock before the first save
 		std::filesystem::permissions
 		(
@@ -752,8 +740,7 @@ namespace
 	{
 		std::vector<std::filesystem::path> temporaryFiles;
 
-		for (const std::filesystem::directory_entry& entry :
-			 std::filesystem::directory_iterator(folder))
+		for (const std::filesystem::directory_entry& entry : std::filesystem::directory_iterator(folder))
 		{
 			if (entry.path().extension() == ".tmp")
 			{
@@ -771,8 +758,7 @@ namespace
 	{
 		u32 count = 0;
 
-		for (const std::filesystem::directory_entry& entry :
-			 std::filesystem::directory_iterator(folder))
+		for (const std::filesystem::directory_entry& entry : std::filesystem::directory_iterator(folder))
 		{
 			static_cast<void>(entry);
 			++count;
@@ -1039,8 +1025,7 @@ TEST_CASE("FailedSceneStepIsRolledBackAndLeavesTheStateUnchanged")
 		return bytes;
 	};
 
-	const auto record =
-		[&](undo::ChangeDesc desc, const std::vector<u8>& oldBytes, const std::vector<u8>& newBytes)
+	const auto record = [&](undo::ChangeDesc desc, const std::vector<u8>& oldBytes, const std::vector<u8>& newBytes)
 	{
 		desc.m_Domain = &SCENE_CHANGES;
 		undo::RecordChange(history.m_Undo, desc, oldBytes, newBytes);
@@ -1052,8 +1037,8 @@ TEST_CASE("FailedSceneStepIsRolledBackAndLeavesTheStateUnchanged")
 	record
 	(
 		{ .m_Op = static_cast<u16>(SceneChangeOp::REPARENT),
-		  .m_TargetIndex = a.m_Index,
-		  .m_TargetGeneration = a.m_Generation },
+		.m_TargetIndex = a.m_Index,
+		.m_TargetGeneration = a.m_Generation },
 		bytesOf(b),
 		bytesOf(b)
 	);
@@ -1093,8 +1078,7 @@ TEST_CASE("FailedSceneStepIsRolledBackAndLeavesTheStateUnchanged")
 	CHECK(history.m_Undo.m_Current == 1);
 
 	// Redo: a second step whose SET_LOCAL applies and whose reparent then fails (APPLY side); its REVERT side is valid.
-	const auto recordStep =
-		[&](SceneHistory& target, const char* label, NodeHandle oldParent, NodeHandle newParent)
+	const auto recordStep = [&](SceneHistory& target, const char* label, NodeHandle oldParent, NodeHandle newParent)
 	{
 		undo::BeginStep(target.m_Undo, label);
 		undo::RecordChange
@@ -1125,8 +1109,10 @@ TEST_CASE("FailedSceneStepIsRolledBackAndLeavesTheStateUnchanged")
 	SceneHistory redoHistory;
 	recordStep(redoHistory, "CyclicRedo", NodeHandle{}, b);
 	const undo::DomainBinding redoBindings[] =
-	{ { .m_Domain = &SCENE_CHANGES,
-												   .m_Context = &scene } };
+	{
+		{ .m_Domain = &SCENE_CHANGES,
+			.m_Context = &scene },
+	};
 
 	REQUIRE(undo::Undo(redoHistory.m_Undo, redoBindings) == undo::UndoError::NONE);
 	CHECK(localOfC() == 0.0f);
@@ -1174,9 +1160,7 @@ TEST_CASE("GltfNodesFillTheSceneAndMatchTheImportedWorlds")
 
 	NodeRecord record;
 	GetNodeRecord(scene, handles[2], record);
-	CHECK((
-		record.m_Name == "spinner" && record.m_SourceNode == 2 && record.m_ModelInstance == NO_LINK
-	));
+	CHECK((record.m_Name == "spinner" && record.m_SourceNode == 2 && record.m_ModelInstance == NO_LINK));
 
 	CHECK(std::fabs(record.m_Local.m_Rotation[1] - 0.7071068f) < MATRIX_TOLERANCE);
 }
@@ -1252,9 +1236,11 @@ TEST_CASE("ExtractionAddsMovesAndRemovesInstanceRows")
 
 	const render::MaterialHandle material = render::AddMaterial(materials, {});
 	const ModelBinding binding =
-	{ .m_Model = &model,
-								   .m_PrimitiveMeshes = primitiveMeshes,
-								   .m_DefaultMaterial = material };
+	{
+		.m_Model = &model,
+		.m_PrimitiveMeshes = primitiveMeshes,
+		.m_DefaultMaterial = material,
+	};
 
 	render::InstanceTable instances;
 

@@ -21,7 +21,7 @@ Run `python -I sync.py` to update them.
 | `AllowShortFunctionsOnASingleLine: Empty`, `SplitEmptyFunction/Record: false` | an empty body is `{}`, a non-empty body is never on one line |
 | `AlignConsecutive*: None`, `AlignArrayOfStructures: None` | fields not column-aligned |
 | `BreakConstructorInitializers: BeforeComma`, `PackConstructorInitializers: Never` | leading-comma initializers |
-| `ColumnLimit: 100` | column limit |
+| `ColumnLimit: 128` | column limit |
 | `QualifierAlignment: Custom`, `QualifierOrder` | `friend inline static constexpr const volatile restrict`, then the type: `static constexpr const T` |
 | `AllowShortCaseLabelsOnASingleLine: true` | `case X: return y;` stays on one line |
 | `PointerAlignment: Left`, `ReferenceAlignment: Pointer` | `T* p`, `T& r` |
@@ -46,7 +46,7 @@ clang-format cannot do these; codeformat does, as set in `.codeformat`:
 | `TemplateArgsOwnLine` | a wrapped template argument list is `name` / `<` / one argument per line / `>` |
 | `KeepAuthorBreaks`, `OneOperandPerLine` | the line breaks the author chose in chains, ternaries, method chains, one-line lambdas and plain-value lists are kept (whole-file runs only) |
 | `TokenPasteSpaces` | one space on each side of `##` |
-| `TrailingCommentAbove` | a trailing comment that makes a line longer than 100 columns moves above its statement |
+| `TrailingCommentAbove` | a trailing comment that makes a line longer than 128 columns moves above its statement |
 | `BlankLineGroups`, `BlankBetweenBlocks` | a blank line after a multi-line statement and after an `if` / `for` / `while` / `switch` / `try` block when another statement follows |
 | `BlankAfterFileHeader` | a blank line between the header comment at the top of a header and `#pragma once` |
 | `BlankBetweenMetaProperties` | a blank line between two `META_PROPERTY(...)` + member pairs |

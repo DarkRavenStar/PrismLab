@@ -71,10 +71,7 @@ namespace jobs
 			nullptr,
 		};
 	};
-	static_assert(
-		sizeof(void*) != 8 || sizeof(Counter) == 16,
-		"a counter stays two words: many are made per frame"
-	);
+	static_assert(sizeof(void*) != 8 || sizeof(Counter) == 16, "a counter stays two words: many are made per frame");
 	// Far above any real job count, so the flag never mixes with the count of jobs.
 	inline constexpr i32 COUNTER_WAITER_BIT = 1 << 30;
 	// JobWaitType::SUSPEND_FIBER only: set beside COUNTER_WAITER_BIT while one job resumes the parked waiter. Jobs added
@@ -99,8 +96,7 @@ namespace jobs
 		SPIN_LOCKED_DEQUE =
 			0, // one ring deque per thread behind a test-and-set lock; thieves only try-lock (the original design)
 #endif
-		CHASE_LEV_DEQUE =
-			1, // one lock-free work-stealing deque per thread (Chase-Lev 2005 in the C11 form of Le et al. 2013)
+		CHASE_LEV_DEQUE = 1, // one lock-free work-stealing deque per thread (Chase-Lev 2005 in the C11 form of Le et al. 2013)
 #if JOBS_ENABLE_VARIANTS
 		// One bounded lock-free MPMC ring shared by all threads (Vyukov), FIFO, nothing to steal.
 		// Not for recursive fork-join (jobs that submit and Wait, like fib): Wait() helps by taking the OLDEST queued job,
@@ -115,25 +111,21 @@ namespace jobs
 	enum class JobWakeType : u8
 	{
 #if JOBS_ENABLE_VARIANTS
-		CONDITION_VARIABLE =
-			0, // mutex + condition variable with a 2 ms timeout as a backstop (the original design)
+		CONDITION_VARIABLE = 0, // mutex + condition variable with a 2 ms timeout as a backstop (the original design)
 #endif
-		WAIT_ON_ADDRESS =
-			1, // std::atomic wait / notify on a wake epoch (WaitOnAddress on Windows, futex on Linux), no mutex
+		WAIT_ON_ADDRESS = 1, // std::atomic wait / notify on a wake epoch (WaitOnAddress on Windows, futex on Linux), no mutex
 	};
 
 	// How ParallelFor hands out its chunks.
 	enum class ParallelForType : u8
 	{
 #if JOBS_ENABLE_VARIANTS
-		ONE_JOB_PER_CHUNK =
-			0, // the caller submits one job per chunk, then waits (the original design)
+		ONE_JOB_PER_CHUNK = 0, // the caller submits one job per chunk, then waits (the original design)
 #endif
 		LAZY_BINARY_SPLITTING =
 			1, // lazy binary splitting: a range gives away its upper half whenever its thread's queue is empty
 #if JOBS_ENABLE_VARIANTS
-		ONE_JOB_PER_CHUNK_BATCHED =
-			2, // one job per chunk like ONE_JOB_PER_CHUNK, submitted 64 at a time through SubmitBatch
+		ONE_JOB_PER_CHUNK_BATCHED = 2, // one job per chunk like ONE_JOB_PER_CHUNK, submitted 64 at a time through SubmitBatch
 #endif
 	};
 
@@ -434,10 +426,7 @@ namespace jobs
 			"job captures too much: capture a pointer to a struct instead"
 		);
 		static_assert(alignof(Function) <= alignof(void*), "job state is over-aligned");
-		static_assert(
-			std::is_trivially_copyable_v<Function>,
-			"job state is moved with memcpy between queues"
-		);
+		static_assert(std::is_trivially_copyable_v<Function>, "job state is moved with memcpy between queues");
 		job.m_Name = name;
 		job.m_Counter = counter;
 		job.m_RunFunction = [](void* payload)
@@ -503,12 +492,7 @@ namespace jobs
 	}
 
 	template <typename Function>
-	bool TrySubmitBackground(
-		JobSystem& system,
-		const char* name,
-		Counter* counter,
-		Function function
-	)
+	bool TrySubmitBackground(JobSystem& system, const char* name, Counter* counter, Function function)
 	{
 		Job job;
 		FillJob(job, name, counter, function);
@@ -561,13 +545,7 @@ namespace jobs
 	// The pointer form is for modules whose context may carry no job system (tools, unit tests): they call it with that
 	// pointer and need no null check of their own.
 	template <typename Function>
-	void ParallelFor(
-		JobSystem* system,
-		const char* name,
-		u32 count,
-		u32 minimumItemsPerJob,
-		Function&& function
-	)
+	void ParallelFor(JobSystem* system, const char* name, u32 count, u32 minimumItemsPerJob, Function&& function)
 	{
 		ParallelForErased
 		(
@@ -584,13 +562,7 @@ namespace jobs
 	}
 
 	template <typename Function>
-	void ParallelFor(
-		JobSystem& system,
-		const char* name,
-		u32 count,
-		u32 minimumItemsPerJob,
-		Function&& function
-	)
+	void ParallelFor(JobSystem& system, const char* name, u32 count, u32 minimumItemsPerJob, Function&& function)
 	{
 		ParallelFor(&system, name, count, minimumItemsPerJob, static_cast<Function&&>(function));
 	}

@@ -29,7 +29,7 @@ namespace
 		}
 
 		return source.deviceType == IMDT_MOUSE ? editor::WheelDevice::MOUSE
-											   : editor::WheelDevice::UNKNOWN;
+			: editor::WheelDevice::UNKNOWN;
 	}
 
 	bool SDLCALL ReadWheelMessage(void* userData, MSG* message)
@@ -37,8 +37,9 @@ namespace
 		if (message->message == WM_MOUSEWHEEL || message->message == WM_MOUSEHWHEEL)
 		{
 			const editor::WheelEvent event{
-				.m_Message = message->message == WM_MOUSEHWHEEL ? editor::WheelMessage::HORIZONTAL
-																: editor::WheelMessage::VERTICAL,
+				.m_Message =
+					message->message == WM_MOUSEHWHEEL ? editor::WheelMessage::HORIZONTAL
+				: editor::WheelMessage::VERTICAL,
 				.m_Device = CurrentMessageDevice(),
 				.m_Delta = GET_WHEEL_DELTA_WPARAM(message->wParam),
 				.m_HasControlFlag = (GET_KEYSTATE_WPARAM(message->wParam) & MK_CONTROL) != 0,

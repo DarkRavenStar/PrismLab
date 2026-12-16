@@ -65,23 +65,11 @@ struct VertexOutput
 	nointerpolation uint material : TEXCOORD2;
 };
 
-VertexOutput TransformVertex(
-	VertexInput input,
-	float4 row0,
-	float4 row1,
-	float4 row2,
-	uint material,
-	float4x4 viewProjection
-)
+VertexOutput TransformVertex(VertexInput input, float4 row0, float4 row1, float4 row2, uint material, float4x4 viewProjection)
 {
 	const float4 local = float4(input.position, 1.0);
 	const float3 world = float3(dot(row0, local), dot(row1, local), dot(row2, local));
-	const float3 normal = float3
-	(
-		dot(row0.xyz, input.normal),
-		dot(row1.xyz, input.normal),
-		dot(row2.xyz, input.normal)
-	);
+	const float3 normal = float3(dot(row0.xyz, input.normal), dot(row1.xyz, input.normal), dot(row2.xyz, input.normal));
 
 	VertexOutput output;
 	output.clip = mul(viewProjection, float4(world, 1.0));
@@ -104,21 +92,9 @@ VertexOutput VSBindlessHeap(VertexInput input)
 	const float4x4 viewProjection = float4x4
 	(
 		LoadHeap(g_Push.frameBuffer, BINDLESS_FRAME_VIEW_PROJECTION_OFFSET),
-		LoadHeap
-		(
-			g_Push.frameBuffer,
-			BINDLESS_FRAME_VIEW_PROJECTION_OFFSET + BINDLESS_MATRIX_ROW_BYTES
-		),
-		LoadHeap
-		(
-			g_Push.frameBuffer,
-			BINDLESS_FRAME_VIEW_PROJECTION_OFFSET + 2 * BINDLESS_MATRIX_ROW_BYTES
-		),
-		LoadHeap
-		(
-			g_Push.frameBuffer,
-			BINDLESS_FRAME_VIEW_PROJECTION_OFFSET + 3 * BINDLESS_MATRIX_ROW_BYTES
-		)
+		LoadHeap(g_Push.frameBuffer, BINDLESS_FRAME_VIEW_PROJECTION_OFFSET + BINDLESS_MATRIX_ROW_BYTES),
+		LoadHeap(g_Push.frameBuffer, BINDLESS_FRAME_VIEW_PROJECTION_OFFSET + 2 * BINDLESS_MATRIX_ROW_BYTES),
+		LoadHeap(g_Push.frameBuffer, BINDLESS_FRAME_VIEW_PROJECTION_OFFSET + 3 * BINDLESS_MATRIX_ROW_BYTES)
 	);
 
 	return TransformVertex
@@ -138,21 +114,9 @@ VertexOutput VSBindlessAddress(VertexInput input)
 	const float4x4 viewProjection = float4x4
 	(
 		LoadAddress(g_Push.frame, BINDLESS_FRAME_VIEW_PROJECTION_OFFSET),
-		LoadAddress
-		(
-			g_Push.frame,
-			BINDLESS_FRAME_VIEW_PROJECTION_OFFSET + BINDLESS_MATRIX_ROW_BYTES
-		),
-		LoadAddress
-		(
-			g_Push.frame,
-			BINDLESS_FRAME_VIEW_PROJECTION_OFFSET + 2 * BINDLESS_MATRIX_ROW_BYTES
-		),
-		LoadAddress
-		(
-			g_Push.frame,
-			BINDLESS_FRAME_VIEW_PROJECTION_OFFSET + 3 * BINDLESS_MATRIX_ROW_BYTES
-		)
+		LoadAddress(g_Push.frame, BINDLESS_FRAME_VIEW_PROJECTION_OFFSET + BINDLESS_MATRIX_ROW_BYTES),
+		LoadAddress(g_Push.frame, BINDLESS_FRAME_VIEW_PROJECTION_OFFSET + 2 * BINDLESS_MATRIX_ROW_BYTES),
+		LoadAddress(g_Push.frame, BINDLESS_FRAME_VIEW_PROJECTION_OFFSET + 3 * BINDLESS_MATRIX_ROW_BYTES)
 	);
 
 	return TransformVertex
@@ -170,11 +134,9 @@ float4 PSBindlessHeap(VertexOutput input)
 	: SV_Target0
 {
 	const uint material = MaterialOffset(input.material);
-	const float4 baseColorMetallic =
-		LoadHeap(g_Push.materialBuffer, material + BINDLESS_MATERIAL_BASE_COLOR_METALLIC_OFFSET);
+	const float4 baseColorMetallic = LoadHeap(g_Push.materialBuffer, material + BINDLESS_MATERIAL_BASE_COLOR_METALLIC_OFFSET);
 
-	const float4 roughnessPadding =
-		LoadHeap(g_Push.materialBuffer, material + BINDLESS_MATERIAL_ROUGHNESS_OFFSET);
+	const float4 roughnessPadding = LoadHeap(g_Push.materialBuffer, material + BINDLESS_MATERIAL_ROUGHNESS_OFFSET);
 
 	return ShadeForward
 	(
@@ -194,11 +156,9 @@ float4 PSBindlessAddress(VertexOutput input)
 	: SV_Target0
 {
 	const uint material = MaterialOffset(input.material);
-	const float4 baseColorMetallic =
-		LoadAddress(g_Push.materials, material + BINDLESS_MATERIAL_BASE_COLOR_METALLIC_OFFSET);
+	const float4 baseColorMetallic = LoadAddress(g_Push.materials, material + BINDLESS_MATERIAL_BASE_COLOR_METALLIC_OFFSET);
 
-	const float4 roughnessPadding =
-		LoadAddress(g_Push.materials, material + BINDLESS_MATERIAL_ROUGHNESS_OFFSET);
+	const float4 roughnessPadding = LoadAddress(g_Push.materials, material + BINDLESS_MATERIAL_ROUGHNESS_OFFSET);
 
 	return ShadeForward
 	(

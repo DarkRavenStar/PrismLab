@@ -18,8 +18,7 @@ namespace
 	}
 } // namespace
 
-TEST_CASE("idle redraw: no wait before m_IdleAfterFrames unchanged frames, then the keep-alive wait"
-)
+TEST_CASE("idle redraw: no wait before m_IdleAfterFrames unchanged frames, then the keep-alive wait")
 {
 	const platform::IdleRedrawConfig config;
 	platform::IdleRedrawState state;
@@ -89,9 +88,7 @@ TEST_CASE("idle redraw: the unchanged count saturates")
 	CHECK(platform::GetIdleWaitMilliseconds({}, state) > 0);
 }
 
-TEST_CASE(
-	"idle redraw: an idle minute draws far fewer frames than the frame limiter's idle rate alone"
-)
+TEST_CASE("idle redraw: an idle minute draws far fewer frames than the frame limiter's idle rate alone")
 {
 	// The frame limiter's idle rate is 15 frames per second (FrameLimiterConfig): a frame every 66 ms.
 	constexpr u32 LIMITER_IDLE_FRAME_MILLISECONDS = 66;
@@ -99,11 +96,9 @@ TEST_CASE(
 	platform::IdleRedrawConfig gated;
 	platform::IdleRedrawConfig ungated;
 	ungated.m_IsEnabled = false;
-	const u64 withoutGate =
-		platform::CountIdleFrames(ungated, LIMITER_IDLE_FRAME_MILLISECONDS, IDLE_MILLISECONDS);
+	const u64 withoutGate = platform::CountIdleFrames(ungated, LIMITER_IDLE_FRAME_MILLISECONDS, IDLE_MILLISECONDS);
 
-	const u64 withGate =
-		platform::CountIdleFrames(gated, LIMITER_IDLE_FRAME_MILLISECONDS, IDLE_MILLISECONDS);
+	const u64 withGate = platform::CountIdleFrames(gated, LIMITER_IDLE_FRAME_MILLISECONDS, IDLE_MILLISECONDS);
 
 	CHECK(withoutGate == IDLE_MILLISECONDS / LIMITER_IDLE_FRAME_MILLISECONDS); // 909
 	// 120 busy frames (7.92 s), then one frame per 250 + 66 ms: 120 + 164 = 284, under a third
@@ -114,9 +109,7 @@ TEST_CASE(
 	CHECK(platform::CountIdleFrames(gated, 0, IDLE_MILLISECONDS) == 0);
 }
 
-TEST_CASE(
-	"idle redraw: allowed only in an interactive run, never in a scripted or frame-counted one"
-)
+TEST_CASE("idle redraw: allowed only in an interactive run, never in a scripted or frame-counted one")
 {
 	CHECK(platform::IsIdleRedrawAllowed({}));
 	// Each kind of non-interactive run alone turns the gate off: screenshot, tour, smoke, self test, demo, timing, benchmark.

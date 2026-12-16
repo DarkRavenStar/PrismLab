@@ -14,26 +14,6 @@
 
 namespace
 {
-	using material::AppendInstruction;
-	using material::Builtin;
-	using material::DefaultType;
-	using material::Diagnostic;
-	using material::DiagnosticCode;
-	using material::INVALID_VALUE;
-	using material::IR;
-	using material::LowerOptions;
-	using material::NodeCatalog;
-	using material::Op;
-	using material::REMAP_ARGUMENT_COUNT;
-	using material::SocketDefaults;
-	using material::SocketType;
-	using material::SocketTypeName;
-	using material::SourceRef;
-	using material::SURFACE_FIELD_COUNT;
-	using material::TEXTURE_SLOT_COUNT;
-	using material::ValueType;
-	using material::ValueTypeOf;
-	using material::Vec4;
 
 	constexpr f32 CHECKER_DARK = 0.2f;
 	constexpr f32 CHECKER_LIGHT = 0.8f;
@@ -45,14 +25,14 @@ namespace
 	constexpr f32 BYTE_MAX = 255.0f;
 
 	void AddDiagnostic(
-		std::vector<Diagnostic>& diagnostics,
-		DiagnosticCode code,
+		std::vector<material::Diagnostic>& diagnostics,
+		material::DiagnosticCode code,
 		graph::NodeHandle node,
 		u32 slot,
 		std::string message
 	)
 	{
-		Diagnostic diagnostic;
+		material::Diagnostic diagnostic;
 		diagnostic.m_Code = code;
 		diagnostic.m_Node = node;
 		diagnostic.m_Slot = slot;
@@ -60,18 +40,18 @@ namespace
 		diagnostics.push_back(std::move(diagnostic));
 	}
 
-	f32 Component(const Vec4& v, u32 i)
+	f32 Component(const material::Vec4& v, u32 i)
 	{
 		return i == 0 ? v.x : i == 1 ? v.y : i == 2 ? v.z : v.w;
 	}
 
-	void SetComponent(Vec4& v, u32 i, f32 value)
+	void SetComponent(material::Vec4& v, u32 i, f32 value)
 	{
 		(i == 0 ? v.x : i == 1 ? v.y : i == 2 ? v.z : v.w) = value;
 	}
 
 	// Zeroes the components a type does not have, so DOT and NORMALIZE can work on all four.
-	Vec4 MaskToType(Vec4 v, ValueType type)
+	material::Vec4 MaskToType(material::Vec4 v, material::ValueType type)
 	{
 		const u32 n = ComponentCount(type);
 
@@ -84,18 +64,18 @@ namespace
 	}
 
 	template <typename F>
-	Vec4 PerComponent(const Vec4& a, F f)
+	material::Vec4 PerComponent(const material::Vec4& a, F f)
 	{
 		return { f(a.x), f(a.y), f(a.z), f(a.w) };
 	}
 
 	template <typename F>
-	Vec4 PerComponent(const Vec4& a, const Vec4& b, F f)
+	material::Vec4 PerComponent(const material::Vec4& a, const material::Vec4& b, F f)
 	{
 		return { f(a.x, b.x), f(a.y, b.y), f(a.z, b.z), f(a.w, b.w) };
 	}
 
-	f32 Dot4(const Vec4& a, const Vec4& b)
+	f32 Dot4(const material::Vec4& a, const material::Vec4& b)
 	{
 		return a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w;
 	}
@@ -182,14 +162,14 @@ namespace
 	struct LowerState
 	{
 		graph::Graph& m_Graph;
-		const NodeCatalog& m_Catalog;
-		const SocketDefaults& m_Defaults;
-		const LowerOptions& m_Options;
-		IR& m_Ir;
-		std::vector<Diagnostic>& m_Diagnostics;
+		const material::NodeCatalog& m_Catalog;
+		const material::SocketDefaults& m_Defaults;
+		const material::LowerOptions& m_Options;
+		material::IR& m_Ir;
+		std::vector<material::Diagnostic>& m_Diagnostics;
 		LinkIndex m_Links;
 		core::Array<u32> m_ValueOfOutput; // by output socket slot
-		core::Array<SocketType> m_TypeOfOutput;
+		core::Array<material::SocketType> m_TypeOfOutput;
 		core::Array<graph::SocketHandle> m_InputSockets;
 		core::Array<graph::SocketHandle> m_OutputSockets;
 		core::Array<u32> m_Arguments;
@@ -215,16 +195,9 @@ namespace
 	};
 
 	// Adds the out-of-scratch-memory diagnostic and returns false.
-	bool ReportOutOfMemory(std::vector<Diagnostic>& diagnostics)
+	bool ReportOutOfMemory(std::vector<material::Diagnostic>& diagnostics)
 	{
-		AddDiagnostic
-		(
-			diagnostics,
-			DiagnosticCode::OUT_OF_MEMORY,
-			{},
-			0,
-			"out of scratch memory while lowering"
-		);
+		AddDiagnostic(diagnostics, material::DiagnosticCode::OUT_OF_MEMORY, {}, 0, "out of scratch memory while lowering");
 
 		return false;
 	}
@@ -234,32 +207,24 @@ namespace
 	{
 		return inputSocket.m_Index < state.m_Links.m_From.m_Count
 			? state.m_Links.m_From[inputSocket.m_Index]
-			: graph::SocketHandle{};
+																  : graph::SocketHandle{};
 	}
 
 	// The "input 'x' of kind <tail>" message shared by the per-input diagnostics.
 	std::string InputMessage(const LowerState& state, const NodeKind& nk, u32 row, const char* tail)
 	{
-		return std::string("input '") + state.m_Catalog.m_Sockets.m_Name[row] + "' of " +
-			state.m_Catalog.m_Name[nk.m_Kind] + tail;
+		return std::string("input '") + state.m_Catalog.m_Sockets.m_Name[row] + "' of " + state.m_Catalog.m_Name[nk.m_Kind] +
+			tail;
 	}
 
 	// Finds the sockets of a node and checks that they match its kind: count and types, slot by slot.
 	StepResult ResolveSockets(LowerState& state, const NodeKind& nk)
 	{
 		graph::Graph& g = state.m_Graph;
-		const NodeCatalog& catalog = state.m_Catalog;
+		const material::NodeCatalog& catalog = state.m_Catalog;
 		const graph::NodeHandle node = nk.m_Node;
-		bool isShapeValid = !graph::IsValid
-							(
-								g,
-								graph::FindSocket(g, node, graph::Direction::INPUT, nk.m_InputCount)
-							) &&
-			!graph::IsValid
-			(
-				g,
-				graph::FindSocket(g, node, graph::Direction::OUTPUT, nk.m_OutputCount)
-			);
+		bool isShapeValid = !graph::IsValid(g, graph::FindSocket(g, node, graph::Direction::INPUT, nk.m_InputCount)) &&
+			!graph::IsValid(g, graph::FindSocket(g, node, graph::Direction::OUTPUT, nk.m_OutputCount));
 
 		core::Clear(state.m_InputSockets);
 		core::Clear(state.m_OutputSockets);
@@ -283,28 +248,17 @@ namespace
 			state.m_InputSockets[slot] = graph::FindSocket(g, node, graph::Direction::INPUT, slot);
 
 			graph::SocketRecord socketRecord;
-			isShapeValid = graph::GetSocket(g, state.m_InputSockets[slot], &socketRecord) ==
-					graph::Error::NONE &&
-				socketRecord.m_Type ==
-					static_cast<graph::SocketTypeID>
-					(
-						catalog.m_Sockets.m_Type[nk.m_InputBegin + slot]
-					);
+			isShapeValid = graph::GetSocket(g, state.m_InputSockets[slot], &socketRecord) == graph::Error::NONE &&
+				socketRecord.m_Type == static_cast<graph::SocketTypeID>(catalog.m_Sockets.m_Type[nk.m_InputBegin + slot]);
 		}
 
 		for (u32 slot = 0; slot < nk.m_OutputCount && isShapeValid; ++slot)
 		{
-			state.m_OutputSockets[slot] =
-				graph::FindSocket(g, node, graph::Direction::OUTPUT, slot);
+			state.m_OutputSockets[slot] = graph::FindSocket(g, node, graph::Direction::OUTPUT, slot);
 
 			graph::SocketRecord socketRecord;
-			isShapeValid = graph::GetSocket(g, state.m_OutputSockets[slot], &socketRecord) ==
-					graph::Error::NONE &&
-				socketRecord.m_Type ==
-					static_cast<graph::SocketTypeID>
-					(
-						catalog.m_Sockets.m_Type[nk.m_OutputBegin + slot]
-					);
+			isShapeValid = graph::GetSocket(g, state.m_OutputSockets[slot], &socketRecord) == graph::Error::NONE &&
+				socketRecord.m_Type == static_cast<graph::SocketTypeID>(catalog.m_Sockets.m_Type[nk.m_OutputBegin + slot]);
 		}
 
 		if (!isShapeValid)
@@ -312,7 +266,7 @@ namespace
 			AddDiagnostic
 			(
 				state.m_Diagnostics,
-				DiagnosticCode::SOCKET_MISMATCH,
+				material::DiagnosticCode::SOCKET_MISMATCH,
 				node,
 				0,
 				"the sockets of this node do not match its kind " + catalog.m_Name[nk.m_Kind]
@@ -328,7 +282,7 @@ namespace
 	bool ReadTextureSlot(LowerState& state, const NodeKind& nk, u32 slot, u32& textureSlot)
 	{
 		CORE_ASSERT(slot < state.m_InputSockets.m_Count);
-		const NodeCatalog& catalog = state.m_Catalog;
+		const material::NodeCatalog& catalog = state.m_Catalog;
 		const u32 row = nk.m_InputBegin + slot;
 		const graph::SocketHandle socket = state.m_InputSockets[slot];
 
@@ -338,16 +292,10 @@ namespace
 			AddDiagnostic
 			(
 				state.m_Diagnostics,
-				DiagnosticCode::NOT_CONSTANT,
+				material::DiagnosticCode::NOT_CONSTANT,
 				nk.m_Node,
 				slot,
-				InputMessage
-				(
-					state,
-					nk,
-					row,
-					" is read when compiling; type a number instead of linking it"
-				)
+				InputMessage(state, nk, row, " is read when compiling; type a number instead of linking it")
 			);
 
 			return false;
@@ -355,8 +303,7 @@ namespace
 
 		const bool isSet = socket.m_Index < state.m_Defaults.m_IsSet.size() &&
 			state.m_Defaults.m_IsSet[socket.m_Index];
-		const f32 typed =
-			isSet ? state.m_Defaults.m_Value[socket.m_Index].x
+		const f32 typed = isSet ? state.m_Defaults.m_Value[socket.m_Index].x
 			: catalog.m_Sockets.m_Default[row].x;
 
 		if (!std::isfinite(typed))
@@ -365,7 +312,7 @@ namespace
 			AddDiagnostic
 			(
 				state.m_Diagnostics,
-				DiagnosticCode::NON_FINITE_CONSTANT,
+				material::DiagnosticCode::NON_FINITE_CONSTANT,
 				nk.m_Node,
 				slot,
 				InputMessage(state, nk, row, " is infinite or NaN; type a slot number")
@@ -375,9 +322,9 @@ namespace
 		}
 
 		const f32 value = std::round(typed);
-		textureSlot = value <= 0.0f           ? 0u
-			: value >= TEXTURE_SLOT_COUNT - 1 ? TEXTURE_SLOT_COUNT - 1
-											  : static_cast<u32>(value);
+		textureSlot = value <= 0.0f                     ? 0u
+			: value >= material::TEXTURE_SLOT_COUNT - 1 ? material::TEXTURE_SLOT_COUNT - 1
+														: static_cast<u32>(value);
 
 		return true;
 	}
@@ -387,38 +334,39 @@ namespace
 	{
 		CORE_ASSERT(slot < state.m_Arguments.m_Count);
 		const u32 row = nk.m_InputBegin + slot;
-		const SocketType wantedType = state.m_Catalog.m_Sockets.m_Type[row];
-		const SourceRef source{ .m_Node = nk.m_Node,
-								.m_IsOutput = 0,
-								.m_Slot = static_cast<u8>(slot) };
+		const material::SocketType wantedType = state.m_Catalog.m_Sockets.m_Type[row];
+		const material::SourceRef source{ .m_Node = nk.m_Node,
+			.m_IsOutput = 0,
+			.m_Slot = static_cast<u8>(slot) };
 
-		const u32 linkedValue = from.m_Index < state.m_ValueOfOutput.m_Count
+		const u32 linkedValue =
+			from.m_Index < state.m_ValueOfOutput.m_Count
 			? state.m_ValueOfOutput[from.m_Index]
-			: INVALID_VALUE;
+			: material::INVALID_VALUE;
 
-		if (linkedValue == INVALID_VALUE)
+		if (linkedValue == material::INVALID_VALUE)
 		{
 			return false; // the source node failed; it has its own diagnostic
 		}
 
-		const ValueType linkedType = ValueTypeOf(state.m_TypeOfOutput[from.m_Index]);
-		const ValueType neededType = ValueTypeOf(wantedType);
+		const material::ValueType linkedType = material::ValueTypeOf(state.m_TypeOfOutput[from.m_Index]);
+		const material::ValueType neededType = material::ValueTypeOf(wantedType);
 
 		if (linkedType == neededType)
 		{
 			state.m_Arguments[slot] = linkedValue;
 		}
-		else if (linkedType == ValueType::F1 && ComponentCount(neededType) > 1)
+		else if (linkedType == material::ValueType::F1 && ComponentCount(neededType) > 1)
 		{
 			state.m_Arguments[slot] =
-				AppendInstruction(state.m_Ir, Op::SPLAT, neededType, { linkedValue }, 0, source);
+				material::AppendInstruction(state.m_Ir, material::Op::SPLAT, neededType, { linkedValue }, 0, source);
 		}
 		else
 		{
 			AddDiagnostic
 			(
 				state.m_Diagnostics,
-				DiagnosticCode::TYPE_MISMATCH,
+				material::DiagnosticCode::TYPE_MISMATCH,
 				nk.m_Node,
 				slot,
 				InputMessage
@@ -427,8 +375,7 @@ namespace
 					nk,
 					row,
 					(std::string(" cannot take a ") +
-					 SocketTypeName(state.m_TypeOfOutput[from.m_Index]))
-						.c_str()
+						material::SocketTypeName(state.m_TypeOfOutput[from.m_Index])).c_str()
 				)
 			);
 
@@ -442,59 +389,59 @@ namespace
 	bool LowerUnlinkedInput(LowerState& state, const NodeKind& nk, u32 slot)
 	{
 		CORE_ASSERT(slot < state.m_Arguments.m_Count);
-		const NodeCatalog& catalog = state.m_Catalog;
-		IR& ir = state.m_Ir;
+		const material::NodeCatalog& catalog = state.m_Catalog;
+		material::IR& ir = state.m_Ir;
 		const u32 row = nk.m_InputBegin + slot;
-		const SocketType wantedType = catalog.m_Sockets.m_Type[row];
-		const SourceRef source{ .m_Node = nk.m_Node,
-								.m_IsOutput = 0,
-								.m_Slot = static_cast<u8>(slot) };
+		const material::SocketType wantedType = catalog.m_Sockets.m_Type[row];
+		const material::SourceRef source{ .m_Node = nk.m_Node,
+			.m_IsOutput = 0,
+			.m_Slot = static_cast<u8>(slot) };
 
 		switch (catalog.m_Sockets.m_DefaultType[row])
 		{
-		case DefaultType::LINK_REQUIRED:
+		case material::DefaultType::LINK_REQUIRED:
 			AddDiagnostic
 			(
 				state.m_Diagnostics,
-				DiagnosticCode::REQUIRED_INPUT_UNLINKED,
+				material::DiagnosticCode::REQUIRED_INPUT_UNLINKED,
 				nk.m_Node,
 				slot,
 				InputMessage(state, nk, row, " must be connected")
 			);
 
 			return false;
-		case DefaultType::ATTRIBUTE:
-			state.m_Arguments[slot] = AppendInstruction
+		case material::DefaultType::ATTRIBUTE:
+			state.m_Arguments[slot] = material::AppendInstruction
 			(
 				ir,
-				Op::ATTRIBUTE,
-				ValueTypeOf(wantedType),
+				material::Op::ATTRIBUTE,
+				material::ValueTypeOf(wantedType),
 				{},
 				static_cast<u32>(catalog.m_Sockets.m_Attribute[row]),
 				source
 			);
 
 			break;
-		case DefaultType::VALUE:
+		case material::DefaultType::VALUE:
 		{
 			const graph::SocketHandle socket = state.m_InputSockets[slot];
 			const bool isSet = socket.m_Index < state.m_Defaults.m_IsSet.size() &&
 				state.m_Defaults.m_IsSet[socket.m_Index];
-			const Vec4 value = MaskToType
+			const material::Vec4 value = MaskToType
 			(
 				isSet ? state.m_Defaults.m_Value[socket.m_Index]
 					: catalog.m_Sockets.m_Default[row],
-				ValueTypeOf(wantedType)
+				material::ValueTypeOf(wantedType)
 			);
 
 			if (state.m_Options.m_BakeDefaults)
 			{
 				ir.m_Constants.push_back(value);
-				state.m_Arguments[slot] = AppendInstruction
+				state.m_Arguments[slot] = material::AppendInstruction
 				(
 					ir,
-					Op::CONSTANT,
-					ValueTypeOf(wantedType),
+					material::Op::CONSTANT,
+					material::ValueTypeOf(wantedType),
 					{},
 					static_cast<u32>(ir.m_Constants.size() - 1),
 					source
@@ -504,11 +451,11 @@ namespace
 			{
 				ir.m_Parameters.push_back(value);
 				ir.m_ParameterSource.push_back(source);
-				state.m_Arguments[slot] = AppendInstruction
+				state.m_Arguments[slot] = material::AppendInstruction
 				(
 					ir,
-					Op::PARAMETER,
-					ValueTypeOf(wantedType),
+					material::Op::PARAMETER,
+					material::ValueTypeOf(wantedType),
 					{},
 					static_cast<u32>(ir.m_Parameters.size() - 1),
 					source
@@ -527,7 +474,7 @@ namespace
 	{
 		core::Clear(state.m_Arguments);
 
-		if (!core::SetCount(state.m_Arguments, nk.m_InputCount, INVALID_VALUE))
+		if (!core::SetCount(state.m_Arguments, nk.m_InputCount, material::INVALID_VALUE))
 		{
 			return StepResult::OUT_OF_MEMORY;
 		}
@@ -539,7 +486,7 @@ namespace
 		{
 			const graph::SocketHandle from = LinkedFrom(state, state.m_InputSockets[slot]);
 
-			if (state.m_Catalog.m_NodeOp[nk.m_Kind] == Op::TEXTURE &&
+			if (state.m_Catalog.m_NodeOp[nk.m_Kind] == material::Op::TEXTURE &&
 				slot == TEXTURE_SLOT_INPUT)
 			{
 				areInputsValid = ReadTextureSlot(state, nk, slot, textureSlot) && areInputsValid;
@@ -565,11 +512,11 @@ namespace
 			// the first output node's value is read below
 			CORE_ASSERT(state.m_Arguments.m_Count > 0);
 
-			AppendInstruction
+			material::AppendInstruction
 			(
 				state.m_Ir,
-				Op::OUTPUT,
-				ValueType::NONE,
+				material::Op::OUTPUT,
+				material::ValueType::NONE,
 				{ state.m_Arguments[0] },
 				0,
 				{
@@ -584,7 +531,7 @@ namespace
 			AddDiagnostic
 			(
 				state.m_Diagnostics,
-				DiagnosticCode::MULTIPLE_OUTPUTS,
+				material::DiagnosticCode::MULTIPLE_OUTPUTS,
 				node,
 				0,
 				"more than one MaterialOutput node"
@@ -594,19 +541,19 @@ namespace
 
 	// Prefer the first linked input with a matching value type, then the first unlinked input of the
 	// same type. Nodes with no compatible input (generators, surface shaders) evaluate normally.
-	u32 FindBypassValue(const LowerState& state, const NodeKind& nk, ValueType type)
+	u32 FindBypassValue(const LowerState& state, const NodeKind& nk, material::ValueType type)
 	{
-		u32 linkedValue = INVALID_VALUE;
-		u32 fallbackInput = INVALID_VALUE;
+		u32 linkedValue = material::INVALID_VALUE;
+		u32 fallbackInput = material::INVALID_VALUE;
 
 		for (u32 inputSlot = 0; inputSlot < nk.m_InputCount; ++inputSlot)
 		{
-			if (state.m_Arguments[inputSlot] == INVALID_VALUE)
+			if (state.m_Arguments[inputSlot] == material::INVALID_VALUE)
 			{
 				continue;
 			}
 
-			if (ValueTypeOf(state.m_Catalog.m_Sockets.m_Type[nk.m_InputBegin + inputSlot]) != type)
+			if (material::ValueTypeOf(state.m_Catalog.m_Sockets.m_Type[nk.m_InputBegin + inputSlot]) != type)
 			{
 				continue;
 			}
@@ -619,13 +566,13 @@ namespace
 				break;
 			}
 
-			if (fallbackInput == INVALID_VALUE)
+			if (fallbackInput == material::INVALID_VALUE)
 			{
 				fallbackInput = state.m_Arguments[inputSlot];
 			}
 		}
 
-		if (linkedValue == INVALID_VALUE)
+		if (linkedValue == material::INVALID_VALUE)
 		{
 			linkedValue = fallbackInput;
 		}
@@ -636,51 +583,51 @@ namespace
 	// Emits the instruction(s) computing one output socket of a node and returns its value.
 	u32 EmitOutputValue(LowerState& state, const NodeKind& nk, u32 slot, u32 textureSlot)
 	{
-		const NodeCatalog& catalog = state.m_Catalog;
-		IR& ir = state.m_Ir;
+		const material::NodeCatalog& catalog = state.m_Catalog;
+		material::IR& ir = state.m_Ir;
 		const u32 row = nk.m_OutputBegin + slot;
-		const Op op = catalog.m_Sockets.m_Op[row];
-		const ValueType type = ValueTypeOf(catalog.m_Sockets.m_Type[row]);
-		const SourceRef source{ .m_Node = nk.m_Node,
-								.m_IsOutput = 1,
-								.m_Slot = static_cast<u8>(slot) };
+		const material::Op op = catalog.m_Sockets.m_Op[row];
+		const material::ValueType type = material::ValueTypeOf(catalog.m_Sockets.m_Type[row]);
+		const material::SourceRef source{ .m_Node = nk.m_Node,
+			.m_IsOutput = 1,
+			.m_Slot = static_cast<u8>(slot) };
 
-		if (op == Op::PASS_THROUGH)
+		if (op == material::Op::PASS_THROUGH)
 		{
 			return state.m_Arguments[0];
 		}
 
-		if (op == Op::TEXTURE)
+		if (op == material::Op::TEXTURE)
 		{
-			const u32 scale = AppendInstruction
+			const u32 scale = material::AppendInstruction
 			(
 				ir,
-				Op::SPLAT,
-				ValueType::F2,
+				material::Op::SPLAT,
+				material::ValueType::F2,
 				{ state.m_Arguments[TEXTURE_SCALE_INPUT] },
 				0,
 				source
 			);
 
-			const u32 uv = AppendInstruction
+			const u32 uv = material::AppendInstruction
 			(
 				ir,
-				Op::MULTIPLY,
-				ValueType::F2,
+				material::Op::MULTIPLY,
+				material::ValueType::F2,
 				{ state.m_Arguments[TEXTURE_UV_INPUT], scale },
 				0,
 				source
 			);
 
-			return AppendInstruction(ir, Op::TEXTURE, type, { uv }, textureSlot, source);
+			return material::AppendInstruction(ir, material::Op::TEXTURE, type, { uv }, textureSlot, source);
 		}
 
-		if (op == Op::ATTRIBUTE)
+		if (op == material::Op::ATTRIBUTE)
 		{
-			return AppendInstruction
+			return material::AppendInstruction
 			(
 				ir,
-				Op::ATTRIBUTE,
+				material::Op::ATTRIBUTE,
 				type,
 				{},
 				catalog.m_Sockets.m_Immediate[row],
@@ -688,12 +635,12 @@ namespace
 			);
 		}
 
-		if (op == Op::EXTRACT)
+		if (op == material::Op::EXTRACT)
 		{
-			return AppendInstruction
+			return material::AppendInstruction
 			(
 				ir,
-				Op::EXTRACT,
+				material::Op::EXTRACT,
 				type,
 				{ state.m_Arguments[0] },
 				catalog.m_Sockets.m_Immediate[row],
@@ -701,38 +648,29 @@ namespace
 			);
 		}
 
-		return EmitArgs
-		(
-			ir,
-			op,
-			type,
-			state.m_Arguments.m_Items,
-			nk.m_InputCount,
-			catalog.m_Sockets.m_Immediate[row],
-			source
-		);
+		return EmitArgs(ir, op, type, state.m_Arguments.m_Items, nk.m_InputCount, catalog.m_Sockets.m_Immediate[row], source);
 	}
 
 	// Lowers every output socket of a node and records its value and type; false when scratch memory runs out.
 	bool LowerOutputs(LowerState& state, const NodeKind& nk, u32 textureSlot)
 	{
 		CORE_ASSERT(state.m_OutputSockets.m_Count == nk.m_OutputCount);
-		const bool isNodeBypassed = nk.m_Node.m_Index < state.m_Options.m_IsBypassed.size() &&
+		const bool isNodeBypassed =
+			nk.m_Node.m_Index < state.m_Options.m_IsBypassed.size() &&
 			state.m_Options.m_IsBypassed[nk.m_Node.m_Index] != 0;
 
 		for (u32 slot = 0; slot < nk.m_OutputCount; ++slot)
 		{
 			const u32 row = nk.m_OutputBegin + slot;
-			u32 linkedValue = INVALID_VALUE;
+			u32 linkedValue = material::INVALID_VALUE;
 
 			if (isNodeBypassed)
 			{
-				linkedValue =
-					FindBypassValue(state, nk, ValueTypeOf(state.m_Catalog.m_Sockets.m_Type[row]));
+				linkedValue = FindBypassValue(state, nk, material::ValueTypeOf(state.m_Catalog.m_Sockets.m_Type[row]));
 			}
 
 			// bypassed with a compatible input: pass it straight through
-			if (linkedValue == INVALID_VALUE)
+			if (linkedValue == material::INVALID_VALUE)
 			{
 				linkedValue = EmitOutputValue(state, nk, slot, textureSlot);
 			}
@@ -740,8 +678,8 @@ namespace
 			const u32 outputIndex = state.m_OutputSockets[slot].m_Index;
 
 			if (state.m_ValueOfOutput.m_Count <= outputIndex &&
-				(!core::SetCount(state.m_ValueOfOutput, outputIndex + 1, INVALID_VALUE) ||
-				 !core::SetCount(state.m_TypeOfOutput, outputIndex + 1, SocketType::FLOAT)))
+				(!core::SetCount(state.m_ValueOfOutput, outputIndex + 1, material::INVALID_VALUE) ||
+				 !core::SetCount(state.m_TypeOfOutput, outputIndex + 1, material::SocketType::FLOAT)))
 			{
 				return false;
 			}
@@ -758,14 +696,14 @@ namespace
 	{
 		graph::NodeRecord nodeRecord;
 		graph::GetNode(state.m_Graph, node, &nodeRecord);
-		const NodeCatalog& catalog = state.m_Catalog;
+		const material::NodeCatalog& catalog = state.m_Catalog;
 
 		if (nodeRecord.m_Type >= catalog.Count())
 		{
 			AddDiagnostic
 			(
 				state.m_Diagnostics,
-				DiagnosticCode::UNKNOWN_TYPE,
+				material::DiagnosticCode::UNKNOWN_TYPE,
 				node,
 				0,
 				"node kind " + std::to_string(nodeRecord.m_Type) + " is not in the catalogue"
@@ -789,7 +727,7 @@ namespace
 			u32 textureSlot = 0;
 			step = LowerInputs(state, nk, textureSlot);
 
-			if (step == StepResult::OK && catalog.m_NodeOp[kind] == Op::OUTPUT)
+			if (step == StepResult::OK && catalog.m_NodeOp[kind] == material::Op::OUTPUT)
 			{
 				LowerOutputNode(state, node);
 			}
@@ -809,48 +747,48 @@ namespace
 	constexpr u32 NO_ARGUMENT_COUNT = 0xffffffffu;
 
 	// The number of arguments an operation takes, from the operation and (for a call) its builtin.
-	u32 ExpectedArgumentCount(Op op, u32 immediate)
+	u32 ExpectedArgumentCount(material::Op op, u32 immediate)
 	{
 		switch (op)
 		{
-		case Op::CONSTANT:
-		case Op::PARAMETER:
-		case Op::ATTRIBUTE: return 0;
-		case Op::SPLAT:
-		case Op::SATURATE:
-		case Op::ABSOLUTE:
-		case Op::SQUARE_ROOT:
-		case Op::SINE:
-		case Op::COSINE:
-		case Op::FLOOR:
-		case Op::FRACTION:
-		case Op::LENGTH:
-		case Op::NORMALIZE:
-		case Op::EXTRACT:
-		case Op::OUTPUT:
-		case Op::TEXTURE: return 1;
-		case Op::ADD:
-		case Op::SUBTRACT:
-		case Op::MULTIPLY:
-		case Op::DIVIDE:
-		case Op::POWER:
-		case Op::MINIMUM:
-		case Op::MAXIMUM:
-		case Op::DOT: return 2;
-		case Op::SMOOTH_STEP:
-		case Op::MIX:
-		case Op::COMBINE_XYZ: return 3;
-		case Op::REMAP: return REMAP_ARGUMENT_COUNT;
-		case Op::SURFACE: return SURFACE_FIELD_COUNT;
-		case Op::CALL:
+		case material::Op::CONSTANT:
+		case material::Op::PARAMETER:
+		case material::Op::ATTRIBUTE: return 0;
+		case material::Op::SPLAT:
+		case material::Op::SATURATE:
+		case material::Op::ABSOLUTE:
+		case material::Op::SQUARE_ROOT:
+		case material::Op::SINE:
+		case material::Op::COSINE:
+		case material::Op::FLOOR:
+		case material::Op::FRACTION:
+		case material::Op::LENGTH:
+		case material::Op::NORMALIZE:
+		case material::Op::EXTRACT:
+		case material::Op::OUTPUT:
+		case material::Op::TEXTURE: return 1;
+		case material::Op::ADD:
+		case material::Op::SUBTRACT:
+		case material::Op::MULTIPLY:
+		case material::Op::DIVIDE:
+		case material::Op::POWER:
+		case material::Op::MINIMUM:
+		case material::Op::MAXIMUM:
+		case material::Op::DOT: return 2;
+		case material::Op::SMOOTH_STEP:
+		case material::Op::MIX:
+		case material::Op::COMBINE_XYZ: return 3;
+		case material::Op::REMAP: return material::REMAP_ARGUMENT_COUNT;
+		case material::Op::SURFACE: return material::SURFACE_FIELD_COUNT;
+		case material::Op::CALL:
 			// FRESNEL_SCHLICK: ior, normal, view
-			return immediate == static_cast<u32>(Builtin::CHECKER) ? 2 : 3;
+			return immediate == static_cast<u32>(material::Builtin::CHECKER) ? 2 : 3;
 		default: return NO_ARGUMENT_COUNT;
 		}
 	}
 
 	// Whether every argument of instruction `i` has the value type `type`.
-	bool AllArgumentsHaveType(const IR& ir, u32 i, ValueType type)
+	bool AllArgumentsHaveType(const material::IR& ir, u32 i, material::ValueType type)
 	{
 		for (u32 a = 0; a < ir.m_ArgumentCount[i]; ++a)
 		{
@@ -866,7 +804,7 @@ namespace
 
 namespace material
 {
-	const char* DiagnosticCodeName(DiagnosticCode code)
+	const char* DiagnosticCodeName(material::DiagnosticCode code)
 	{
 		static const char* const NAMES[] =
 		{
@@ -884,14 +822,13 @@ namespace material
 		};
 
 		static_assert(
-			sizeof(NAMES) / sizeof(NAMES[0]) ==
-			static_cast<size_t>(DiagnosticCode::NON_FINITE_CONSTANT) + 1
+			sizeof(NAMES) / sizeof(NAMES[0]) == static_cast<size_t>(material::DiagnosticCode::NON_FINITE_CONSTANT) + 1
 		);
 
 		return NAMES[static_cast<u32>(code)];
 	}
 
-	void SetDefault(SocketDefaults& defaults, graph::SocketHandle socket, Vec4 value)
+	void SetDefault(material::SocketDefaults& defaults, graph::SocketHandle socket, material::Vec4 value)
 	{
 		if (defaults.m_Value.size() <= socket.m_Index)
 		{
@@ -905,21 +842,21 @@ namespace material
 
 	bool Lower(
 		graph::Graph& g,
-		const NodeCatalog& catalog,
-		const SocketDefaults& defaults,
-		const LowerOptions& options,
-		IR& ir,
-		std::vector<Diagnostic>& diagnostics,
+		const material::NodeCatalog& catalog,
+		const material::SocketDefaults& defaults,
+		const material::LowerOptions& options,
+		material::IR& ir,
+		std::vector<material::Diagnostic>& diagnostics,
 		core::Allocator scratch
 	)
 	{
-		ir = IR{};
+		ir = material::IR{};
 		const size_t errorsBefore = diagnostics.size();
 		std::span<const graph::NodeHandle> order;
 
 		if (graph::TopologicalOrder(g, &order) != graph::Error::NONE)
 		{
-			AddDiagnostic(diagnostics, DiagnosticCode::CYCLE, {}, 0, "the graph has a cycle");
+			AddDiagnostic(diagnostics, material::DiagnosticCode::CYCLE, {}, 0, "the graph has a cycle");
 
 			return false;
 		}
@@ -933,7 +870,7 @@ namespace material
 						  .m_Diagnostics = diagnostics,
 						  .m_Links = { .m_From = core::Array<graph::SocketHandle>(scratch) },
 						  .m_ValueOfOutput = core::Array<u32>(scratch),
-						  .m_TypeOfOutput = core::Array<SocketType>(scratch),
+						  .m_TypeOfOutput = core::Array<material::SocketType>(scratch),
 						  .m_InputSockets = core::Array<graph::SocketHandle>(scratch),
 						  .m_OutputSockets = core::Array<graph::SocketHandle>(scratch),
 						  .m_Arguments = core::Array<u32>(scratch) };
@@ -953,14 +890,7 @@ namespace material
 
 		if (state.m_OutputNodeCount == 0)
 		{
-			AddDiagnostic
-			(
-				diagnostics,
-				DiagnosticCode::NO_OUTPUT,
-				{},
-				0,
-				"the material has no MaterialOutput node"
-			);
+			AddDiagnostic(diagnostics, material::DiagnosticCode::NO_OUTPUT, {}, 0, "the material has no MaterialOutput node");
 		}
 
 		if (diagnostics.size() == errorsBefore)
@@ -969,48 +899,49 @@ namespace material
 
 			if (!ValidateIR(ir, &error))
 			{
-				AddDiagnostic(diagnostics, DiagnosticCode::INVALID_IR, {}, 0, error);
+				AddDiagnostic(diagnostics, material::DiagnosticCode::INVALID_IR, {}, 0, error);
 			}
 		}
 
 		return diagnostics.size() == errorsBefore;
 	}
 
-	static bool IsArithmeticOp(Op op)
+	static bool IsArithmeticOp(material::Op op)
 	{
-		return op == Op::ADD || op == Op::SUBTRACT || op == Op::MULTIPLY || op == Op::DIVIDE ||
-			op == Op::POWER || op == Op::MINIMUM || op == Op::MAXIMUM || op == Op::ABSOLUTE ||
-			op == Op::SQUARE_ROOT || op == Op::SINE || op == Op::COSINE || op == Op::FLOOR ||
-			op == Op::FRACTION || op == Op::SMOOTH_STEP || op == Op::REMAP;
+		return op == material::Op::ADD || op == material::Op::SUBTRACT || op == material::Op::MULTIPLY ||
+			op == material::Op::DIVIDE || op == material::Op::POWER || op == material::Op::MINIMUM ||
+			op == material::Op::MAXIMUM || op == material::Op::ABSOLUTE || op == material::Op::SQUARE_ROOT ||
+			op == material::Op::SINE || op == material::Op::COSINE || op == material::Op::FLOOR ||
+			op == material::Op::FRACTION || op == material::Op::SMOOTH_STEP || op == material::Op::REMAP;
 	}
 
 	// Per-op checks for ops whose immediate indexes a table. Returns nullptr when valid.
-	static const char* ValidateIndexOp(const IR& ir, u32 i)
+	static const char* ValidateIndexOp(const material::IR& ir, u32 i)
 	{
 		switch (ir.m_Op[i])
 		{
-		case Op::ATTRIBUTE:
+		case material::Op::ATTRIBUTE:
 			if (ir.m_Immediate[i] >= static_cast<u32>(Attribute::COUNT))
 			{
 				return "attribute index out of range";
 			}
 
 			break;
-		case Op::EXTRACT:
+		case material::Op::EXTRACT:
 			if (ir.m_Immediate[i] >= ComponentCount(ir.m_Type[Argument(ir, i, 0)]))
 			{
 				return "component outside the argument's vector";
 			}
 
 			break;
-		case Op::CONSTANT:
+		case material::Op::CONSTANT:
 			if (ir.m_Immediate[i] >= ir.m_Constants.size())
 			{
 				return "constant index out of range";
 			}
 
 			break;
-		case Op::PARAMETER:
+		case material::Op::PARAMETER:
 			if (ir.m_Immediate[i] >= ir.m_Parameters.size())
 			{
 				return "parameter slot out of range";
@@ -1024,21 +955,21 @@ namespace material
 	}
 
 	// Per-op checks for arithmetic ops. Returns nullptr when valid.
-	static const char* ValidateArithmeticOp(const IR& ir, u32 i)
+	static const char* ValidateArithmeticOp(const material::IR& ir, u32 i)
 	{
-		const ValueType type = ir.m_Type[i];
+		const material::ValueType type = ir.m_Type[i];
 		const bool hasOne = ir.m_ArgumentCount[i] == 1;
 		const bool hasTwo = ir.m_ArgumentCount[i] == 2;
 
 		switch (ir.m_Op[i])
 		{
-		case Op::ADD:
-		case Op::SUBTRACT:
-		case Op::MULTIPLY:
-		case Op::DIVIDE:
-		case Op::POWER:
-		case Op::MINIMUM:
-		case Op::MAXIMUM:
+		case material::Op::ADD:
+		case material::Op::SUBTRACT:
+		case material::Op::MULTIPLY:
+		case material::Op::DIVIDE:
+		case material::Op::POWER:
+		case material::Op::MINIMUM:
+		case material::Op::MAXIMUM:
 		{
 			if (!hasTwo)
 			{
@@ -1061,20 +992,20 @@ namespace material
 
 			break;
 		}
-		case Op::ABSOLUTE:
-		case Op::SQUARE_ROOT:
-		case Op::SINE:
-		case Op::COSINE:
-		case Op::FLOOR:
-		case Op::FRACTION:
+		case material::Op::ABSOLUTE:
+		case material::Op::SQUARE_ROOT:
+		case material::Op::SINE:
+		case material::Op::COSINE:
+		case material::Op::FLOOR:
+		case material::Op::FRACTION:
 			if (!hasOne || ir.m_Type[Argument(ir, i, 0)] != type)
 			{
 				return "needs one argument of the result type";
 			}
 
 			break;
-		case Op::SMOOTH_STEP:
-		case Op::REMAP:
+		case material::Op::SMOOTH_STEP:
+		case material::Op::REMAP:
 			if (!AllArgumentsHaveType(ir, i, type))
 			{
 				return "needs arguments of the result type";
@@ -1087,15 +1018,15 @@ namespace material
 		return nullptr;
 	}
 
-	static bool IsValidMixOp(const IR& ir, u32 i)
+	static bool IsValidMixOp(const material::IR& ir, u32 i)
 	{
 		if (ir.m_ArgumentCount[i] != 3)
 		{
 			return false;
 		}
 
-		const ValueType type = ir.m_Type[i];
-		const bool hasFactor = ir.m_Type[Argument(ir, i, 0)] == ValueType::F1;
+		const material::ValueType type = ir.m_Type[i];
+		const bool hasFactor = ir.m_Type[Argument(ir, i, 0)] == material::ValueType::F1;
 
 		if (!hasFactor)
 		{
@@ -1114,85 +1045,85 @@ namespace material
 		return hasMatchingSecond;
 	}
 
-	static bool IsValidDotOp(const IR& ir, u32 i)
+	static bool IsValidDotOp(const material::IR& ir, u32 i)
 	{
 		if (ir.m_ArgumentCount[i] != 2)
 		{
 			return false;
 		}
 
-		if (ir.m_Type[i] != ValueType::F1)
+		if (ir.m_Type[i] != material::ValueType::F1)
 		{
 			return false;
 		}
 
-		const ValueType firstType = ir.m_Type[Argument(ir, i, 0)];
+		const material::ValueType firstType = ir.m_Type[Argument(ir, i, 0)];
 
-		if (firstType == ValueType::SURFACE)
+		if (firstType == material::ValueType::SURFACE)
 		{
 			return false;
 		}
 
-		const ValueType secondType = ir.m_Type[Argument(ir, i, 1)];
+		const material::ValueType secondType = ir.m_Type[Argument(ir, i, 1)];
 
 		return firstType == secondType;
 	}
 
 	// Per-op checks for vector, texture, surface and output ops. Returns nullptr when valid.
-	static const char* ValidateVectorOp(const IR& ir, u32 i)
+	static const char* ValidateVectorOp(const material::IR& ir, u32 i)
 	{
-		const ValueType type = ir.m_Type[i];
+		const material::ValueType type = ir.m_Type[i];
 		const u32 argumentCount = ir.m_ArgumentCount[i];
 
 		switch (ir.m_Op[i])
 		{
-		case Op::LENGTH:
-			if (argumentCount != 1 || type != ValueType::F1 ||
-				ir.m_Type[Argument(ir, i, 0)] == ValueType::SURFACE)
+		case material::Op::LENGTH:
+			if (argumentCount != 1 || type != material::ValueType::F1 ||
+				ir.m_Type[Argument(ir, i, 0)] == material::ValueType::SURFACE)
 			{
 				return "needs one vector argument and an f1 result";
 			}
 
 			break;
-		case Op::MIX:
+		case material::Op::MIX:
 			if (!IsValidMixOp(ir, i))
 			{
 				return "needs (f1 factor, a, b) of the result type";
 			}
 
 			break;
-		case Op::DOT:
+		case material::Op::DOT:
 			if (!IsValidDotOp(ir, i))
 			{
 				return "needs two equal vector arguments and an f1 result";
 			}
 
 			break;
-		case Op::SPLAT:
-			if (argumentCount != 1 || ir.m_Type[Argument(ir, i, 0)] != ValueType::F1)
+		case material::Op::SPLAT:
+			if (argumentCount != 1 || ir.m_Type[Argument(ir, i, 0)] != material::ValueType::F1)
 			{
 				return "needs one f1 argument";
 			}
 
 			break;
-		case Op::SURFACE:
-			if (argumentCount != SURFACE_FIELD_COUNT || type != ValueType::SURFACE)
+		case material::Op::SURFACE:
+			if (argumentCount != material::SURFACE_FIELD_COUNT || type != material::ValueType::SURFACE)
 			{
 				return "needs the surface fields";
 			}
 
 			break;
-		case Op::TEXTURE:
-			if (argumentCount != 1 || ir.m_Type[Argument(ir, i, 0)] != ValueType::F2 ||
-				ir.m_Immediate[i] >= TEXTURE_SLOT_COUNT ||
-				(type != ValueType::F3 && type != ValueType::F4))
+		case material::Op::TEXTURE:
+			if (argumentCount != 1 || ir.m_Type[Argument(ir, i, 0)] != material::ValueType::F2 ||
+				ir.m_Immediate[i] >= material::TEXTURE_SLOT_COUNT ||
+				(type != material::ValueType::F3 && type != material::ValueType::F4))
 			{
 				return "needs one f2 uv, a slot below TEXTURE_SLOT_COUNT and an f3 / f4 result";
 			}
 
 			break;
-		case Op::OUTPUT:
-			if (argumentCount != 1 || ir.m_Type[Argument(ir, i, 0)] != ValueType::SURFACE)
+		case material::Op::OUTPUT:
+			if (argumentCount != 1 || ir.m_Type[Argument(ir, i, 0)] != material::ValueType::SURFACE)
 			{
 				return "needs one surface argument";
 			}
@@ -1205,9 +1136,9 @@ namespace material
 	}
 
 	// Validates one instruction; returns nullptr when valid, otherwise the failure reason.
-	static const char* ValidateInstruction(const IR& ir, u32 i)
+	static const char* ValidateInstruction(const material::IR& ir, u32 i)
 	{
-		const Op op = ir.m_Op[i];
+		const material::Op op = ir.m_Op[i];
 
 		for (u32 a = 0; a < ir.m_ArgumentCount[i]; ++a)
 		{
@@ -1218,12 +1149,12 @@ namespace material
 		}
 
 		// The immediate of a call selects its arity, so it is checked before the arity.
-		if (op == Op::CALL && ir.m_Immediate[i] >= static_cast<u32>(Builtin::COUNT))
+		if (op == material::Op::CALL && ir.m_Immediate[i] >= static_cast<u32>(material::Builtin::COUNT))
 		{
 			return "builtin index out of range";
 		}
 
-		if (IsArithmeticOp(op) && ir.m_Type[i] == ValueType::SURFACE)
+		if (IsArithmeticOp(op) && ir.m_Type[i] == material::ValueType::SURFACE)
 		{
 			return "arithmetic operations cannot produce a surface";
 		}
@@ -1249,7 +1180,7 @@ namespace material
 		return ValidateVectorOp(ir, i);
 	}
 
-	bool ValidateIR(const IR& ir, std::string* error)
+	bool ValidateIR(const material::IR& ir, std::string* error)
 	{
 		u32 outputCount = 0;
 
@@ -1259,14 +1190,13 @@ namespace material
 			{
 				if (error)
 				{
-					*error = "instruction %" + std::to_string(i) + " (" + OpKeyword(ir.m_Op[i]) +
-						"): " + what;
+					*error = "instruction %" + std::to_string(i) + " (" + OpKeyword(ir.m_Op[i]) + "): " + what;
 				}
 
 				return false;
 			}
 
-			if (ir.m_Op[i] == Op::OUTPUT)
+			if (ir.m_Op[i] == material::Op::OUTPUT)
 			{
 				++outputCount;
 			}
@@ -1285,25 +1215,24 @@ namespace material
 		return true;
 	}
 
-	bool CheckFiniteConstants(const IR& ir, std::vector<Diagnostic>& diagnostics)
+	bool CheckFiniteConstants(const material::IR& ir, std::vector<material::Diagnostic>& diagnostics)
 	{
-		const auto isFinite = [](const Vec4& value)
+		const auto isFinite = [](const material::Vec4& value)
 		{
-			return std::isfinite(value.x) && std::isfinite(value.y) && std::isfinite(value.z) &&
-				std::isfinite(value.w);
+			return std::isfinite(value.x) && std::isfinite(value.y) && std::isfinite(value.z) && std::isfinite(value.w);
 		};
 
 		const size_t errorsBefore = diagnostics.size();
 
 		for (u32 i = 0; i < ir.Count(); ++i)
 		{
-			if (ir.m_Op[i] == Op::CONSTANT && !isFinite(ir.m_Constants[ir.m_Immediate[i]]))
+			if (ir.m_Op[i] == material::Op::CONSTANT && !isFinite(ir.m_Constants[ir.m_Immediate[i]]))
 			{
 				// An output slot is reported as slot 0: the diagnostic's slot is an input slot, and the node is what matters.
 				AddDiagnostic
 				(
 					diagnostics,
-					DiagnosticCode::NON_FINITE_CONSTANT,
+					material::DiagnosticCode::NON_FINITE_CONSTANT,
 					ir.m_Source[i].m_Node,
 					ir.m_Source[i].m_IsOutput ? 0 : ir.m_Source[i].m_Slot,
 					"the value is infinite or not a number (for example 0 raised to a negative power)"
@@ -1318,7 +1247,7 @@ namespace material
 				AddDiagnostic
 				(
 					diagnostics,
-					DiagnosticCode::NON_FINITE_CONSTANT,
+					material::DiagnosticCode::NON_FINITE_CONSTANT,
 					ir.m_ParameterSource[p].m_Node,
 					ir.m_ParameterSource[p].m_Slot,
 					"this input holds a value that is infinite or not a number"
@@ -1330,16 +1259,17 @@ namespace material
 	}
 
 	// Replaces instruction i by a constant when it is pure arithmetic over constant arguments.
-	static void FoldIfConstant(IR& ir, u32 i, OptimizeStats& stats)
+	static void FoldIfConstant(material::IR& ir, u32 i, OptimizeStats& stats)
 	{
-		const Op op = ir.m_Op[i];
-		const bool isFoldable = op != Op::CONSTANT && op != Op::PARAMETER && op != Op::ATTRIBUTE &&
-			op != Op::SURFACE && op != Op::OUTPUT && op != Op::TEXTURE && ir.m_ArgumentCount[i] > 0;
+		const material::Op op = ir.m_Op[i];
+		const bool isFoldable = op != material::Op::CONSTANT && op != material::Op::PARAMETER &&
+			op != material::Op::ATTRIBUTE && op != material::Op::SURFACE && op != material::Op::OUTPUT &&
+			op != material::Op::TEXTURE && ir.m_ArgumentCount[i] > 0;
 		bool areArgumentsConstant = isFoldable;
 
 		for (u32 a = 0; a < ir.m_ArgumentCount[i] && areArgumentsConstant; ++a)
 		{
-			areArgumentsConstant = ir.m_Op[Argument(ir, i, a)] == Op::CONSTANT;
+			areArgumentsConstant = ir.m_Op[Argument(ir, i, a)] == material::Op::CONSTANT;
 		}
 
 		if (!areArgumentsConstant)
@@ -1347,37 +1277,30 @@ namespace material
 			return;
 		}
 
-		Vec4 args[SURFACE_FIELD_COUNT];
+		material::Vec4 args[material::SURFACE_FIELD_COUNT];
 
 		for (u32 a = 0; a < ir.m_ArgumentCount[i]; ++a)
 		{
 			args[a] = ir.m_Constants[ir.m_Immediate[Argument(ir, i, a)]];
 		}
 
-		ir.m_Constants.push_back
-		(
-			EvaluateOp(op, ir.m_Type[i], ir.m_Immediate[i], args, ir.m_ArgumentCount[i])
-		);
+		ir.m_Constants.push_back(EvaluateOp(op, ir.m_Type[i], ir.m_Immediate[i], args, ir.m_ArgumentCount[i]));
 
-		ir.m_Op[i] = Op::CONSTANT;
+		ir.m_Op[i] = material::Op::CONSTANT;
 		ir.m_Immediate[i] = static_cast<u32>(ir.m_Constants.size() - 1);
 		ir.m_ArgumentCount[i] = 0;
 		++stats.m_Folded;
 	}
 
 	// Builds the common-subexpression key: op, type, immediate (constant value for CONSTANT) and arguments.
-	static void BuildCSEKey(const IR& ir, u32 i, std::string& key)
+	static void BuildCSEKey(const material::IR& ir, u32 i, std::string& key)
 	{
 		key.assign(reinterpret_cast<const char*>(&ir.m_Op[i]), 1);
 		key.append(reinterpret_cast<const char*>(&ir.m_Type[i]), 1);
 
-		if (ir.m_Op[i] == Op::CONSTANT)
+		if (ir.m_Op[i] == material::Op::CONSTANT)
 		{
-			key.append
-			(
-				reinterpret_cast<const char*>(&ir.m_Constants[ir.m_Immediate[i]]),
-				sizeof(Vec4)
-			);
+			key.append(reinterpret_cast<const char*>(&ir.m_Constants[ir.m_Immediate[i]]), sizeof(material::Vec4));
 		}
 		else
 		{
@@ -1392,11 +1315,11 @@ namespace material
 	}
 
 	// DCE: live = reachable from OUTPUT.
-	static void MarkLiveInstructions(const IR& ir, core::Array<u8>& live)
+	static void MarkLiveInstructions(const material::IR& ir, core::Array<u8>& live)
 	{
 		for (u32 i = ir.Count(); i-- > 0;)
 		{
-			if (ir.m_Op[i] == Op::OUTPUT)
+			if (ir.m_Op[i] == material::Op::OUTPUT)
 			{
 				live[i] = 1;
 			}
@@ -1413,11 +1336,11 @@ namespace material
 
 	// Copies the live instructions of ir into out, compacting values, constants and parameter slots.
 	static void CompactLiveInstructions(
-		const IR& ir,
+		const material::IR& ir,
 		const core::Array<u8>& live,
 		core::Array<u32>& newId,
 		core::Array<u32>& newParameterSlot,
-		IR& out,
+		material::IR& out,
 		OptimizeStats& stats
 	)
 	{
@@ -1431,14 +1354,14 @@ namespace material
 
 			u32 immediate = ir.m_Immediate[i];
 
-			if (ir.m_Op[i] == Op::CONSTANT)
+			if (ir.m_Op[i] == material::Op::CONSTANT)
 			{
 				out.m_Constants.push_back(ir.m_Constants[immediate]);
 				immediate = static_cast<u32>(out.m_Constants.size() - 1);
 			}
-			else if (ir.m_Op[i] == Op::PARAMETER)
+			else if (ir.m_Op[i] == material::Op::PARAMETER)
 			{
-				if (newParameterSlot[immediate] == INVALID_VALUE)
+				if (newParameterSlot[immediate] == material::INVALID_VALUE)
 				{
 					newParameterSlot[immediate] = static_cast<u32>(out.m_Parameters.size());
 					out.m_Parameters.push_back(ir.m_Parameters[immediate]);
@@ -1448,27 +1371,18 @@ namespace material
 				immediate = newParameterSlot[immediate];
 			}
 
-			u32 args[SURFACE_FIELD_COUNT];
+			u32 args[material::SURFACE_FIELD_COUNT];
 
 			for (u32 a = 0; a < ir.m_ArgumentCount[i]; ++a)
 			{
 				args[a] = newId[Argument(ir, i, a)];
 			}
 
-			newId[i] = EmitArgs
-			(
-				out,
-				ir.m_Op[i],
-				ir.m_Type[i],
-				args,
-				ir.m_ArgumentCount[i],
-				immediate,
-				ir.m_Source[i]
-			);
+			newId[i] = EmitArgs(out, ir.m_Op[i], ir.m_Type[i], args, ir.m_ArgumentCount[i], immediate, ir.m_Source[i]);
 		}
 	}
 
-	OptimizeStats Optimize(IR& ir, core::Allocator scratch)
+	OptimizeStats Optimize(material::IR& ir, core::Allocator scratch)
 	{
 		OptimizeStats stats;
 		const u32 count = ir.Count();
@@ -1491,15 +1405,14 @@ namespace material
 			return stats;
 		}
 
-		const bool hasNewId = core::SetCount(newId, count, INVALID_VALUE);
+		const bool hasNewId = core::SetCount(newId, count, material::INVALID_VALUE);
 
 		if (!hasNewId)
 		{
 			return stats;
 		}
 
-		const bool hasNewParameterSlot =
-			core::SetCount(newParameterSlot, ir.m_Parameters.size(), INVALID_VALUE);
+		const bool hasNewParameterSlot = core::SetCount(newParameterSlot, ir.m_Parameters.size(), material::INVALID_VALUE);
 
 		if (!hasNewParameterSlot)
 		{
@@ -1523,7 +1436,7 @@ namespace material
 			FoldIfConstant(ir, i, stats);
 
 			// CSE: same op, type, immediate and arguments.
-			if (ir.m_Op[i] == Op::OUTPUT || ir.m_Op[i] == Op::PARAMETER)
+			if (ir.m_Op[i] == material::Op::OUTPUT || ir.m_Op[i] == material::Op::PARAMETER)
 			{
 				continue; // parameters are separate edit slots even with equal values
 			}
@@ -1543,12 +1456,11 @@ namespace material
 
 		MarkLiveInstructions(ir, live);
 
-		IR out;
+		material::IR out;
 		out.m_Op.reserve(count);
 		CompactLiveInstructions(ir, live, newId, newParameterSlot, out, stats);
 
-		stats.m_ParametersRemoved =
-			static_cast<u32>(ir.m_Parameters.size() - out.m_Parameters.size());
+		stats.m_ParametersRemoved = static_cast<u32>(ir.m_Parameters.size() - out.m_Parameters.size());
 
 		ir = std::move(out);
 
@@ -1556,21 +1468,23 @@ namespace material
 	}
 
 	// Splat, power and the minimum / maximum ops.
-	static Vec4 EvaluateBinaryMathOp(Op op, const Vec4* arguments)
+	static material::Vec4 EvaluateBinaryMathOp(material::Op op, const material::Vec4* arguments)
 	{
-		Vec4 result;
+		material::Vec4 result;
 
 		switch (op)
 		{
-		case Op::SPLAT:
+		case material::Op::SPLAT:
 			result =
-			{ .x = arguments[0].x,
-					   .y = arguments[0].x,
-					   .z = arguments[0].x,
-					   .w = arguments[0].x };
+			{
+				.x = arguments[0].x,
+				.y = arguments[0].x,
+				.z = arguments[0].x,
+				.w = arguments[0].x,
+			};
 
 			break;
-		case Op::POWER:
+		case material::Op::POWER:
 			result = PerComponent
 			(
 				arguments[0],
@@ -1582,7 +1496,7 @@ namespace material
 			);
 
 			break;
-		case Op::MINIMUM:
+		case material::Op::MINIMUM:
 			result = PerComponent
 			(
 				arguments[0],
@@ -1594,7 +1508,7 @@ namespace material
 			);
 
 			break;
-		case Op::MAXIMUM:
+		case material::Op::MAXIMUM:
 			result = PerComponent
 			(
 				arguments[0],
@@ -1613,13 +1527,13 @@ namespace material
 	}
 
 	// The basic arithmetic binary per-component ops.
-	static Vec4 EvaluateBinaryOp(Op op, const Vec4* arguments)
+	static material::Vec4 EvaluateBinaryOp(material::Op op, const material::Vec4* arguments)
 	{
-		Vec4 result;
+		material::Vec4 result;
 
 		switch (op)
 		{
-		case Op::ADD:
+		case material::Op::ADD:
 			result = PerComponent
 			(
 				arguments[0],
@@ -1631,7 +1545,7 @@ namespace material
 			);
 
 			break;
-		case Op::SUBTRACT:
+		case material::Op::SUBTRACT:
 			result = PerComponent
 			(
 				arguments[0],
@@ -1643,7 +1557,7 @@ namespace material
 			);
 
 			break;
-		case Op::MULTIPLY:
+		case material::Op::MULTIPLY:
 			result = PerComponent
 			(
 				arguments[0],
@@ -1655,7 +1569,7 @@ namespace material
 			);
 
 			break;
-		case Op::DIVIDE:
+		case material::Op::DIVIDE:
 			result = PerComponent
 			(
 				arguments[0],
@@ -1674,13 +1588,13 @@ namespace material
 	}
 
 	// The unary per-component ops.
-	static Vec4 EvaluateUnaryOp(Op op, const Vec4* arguments)
+	static material::Vec4 EvaluateUnaryOp(material::Op op, const material::Vec4* arguments)
 	{
-		Vec4 result;
+		material::Vec4 result;
 
 		switch (op)
 		{
-		case Op::SATURATE:
+		case material::Op::SATURATE:
 			result =
 			{ .x = Saturate(arguments[0].x),
 					   .y = Saturate(arguments[0].y),
@@ -1688,7 +1602,7 @@ namespace material
 					   .w = Saturate(arguments[0].w) };
 
 			break;
-		case Op::ABSOLUTE:
+		case material::Op::ABSOLUTE:
 			result = PerComponent
 			(
 				arguments[0],
@@ -1699,8 +1613,8 @@ namespace material
 			);
 
 			break;
-		case Op::SQUARE_ROOT: result = PerComponent(arguments[0], SquareRootOrZero); break;
-		case Op::SINE:
+		case material::Op::SQUARE_ROOT: result = PerComponent(arguments[0], SquareRootOrZero); break;
+		case material::Op::SINE:
 			result = PerComponent
 			(
 				arguments[0],
@@ -1711,7 +1625,7 @@ namespace material
 			);
 
 			break;
-		case Op::COSINE:
+		case material::Op::COSINE:
 			result = PerComponent
 			(
 				arguments[0],
@@ -1722,7 +1636,7 @@ namespace material
 			);
 
 			break;
-		case Op::FLOOR:
+		case material::Op::FLOOR:
 			result = PerComponent
 			(
 				arguments[0],
@@ -1733,7 +1647,7 @@ namespace material
 			);
 
 			break;
-		case Op::FRACTION: result = PerComponent(arguments[0], Fraction); break;
+		case material::Op::FRACTION: result = PerComponent(arguments[0], Fraction); break;
 		default: break;
 		}
 
@@ -1741,13 +1655,13 @@ namespace material
 	}
 
 	// The interpolation and range-mapping ops.
-	static Vec4 EvaluateRangeOp(Op op, const Vec4* arguments)
+	static material::Vec4 EvaluateRangeOp(material::Op op, const material::Vec4* arguments)
 	{
-		Vec4 result;
+		material::Vec4 result;
 
 		switch (op)
 		{
-		case Op::SMOOTH_STEP:
+		case material::Op::SMOOTH_STEP:
 			for (u32 i = 0; i < 4; ++i)
 			{
 				const f32 value = Component(arguments[0], i);
@@ -1757,7 +1671,7 @@ namespace material
 			}
 
 			break;
-		case Op::REMAP:
+		case material::Op::REMAP:
 			for (u32 i = 0; i < 4; ++i)
 			{
 				const f32 value = Component(arguments[0], i);
@@ -1769,7 +1683,7 @@ namespace material
 			}
 
 			break;
-		case Op::MIX:
+		case material::Op::MIX:
 		{
 			const f32 t = arguments[0].x;
 			result = PerComponent
@@ -1791,13 +1705,13 @@ namespace material
 	}
 
 	// The vector ops that reduce to a scalar or rearrange components.
-	static Vec4 EvaluateVectorOp(Op op, u32 immediate, const Vec4* arguments)
+	static material::Vec4 EvaluateVectorOp(material::Op op, u32 immediate, const material::Vec4* arguments)
 	{
-		Vec4 result;
+		material::Vec4 result;
 
 		switch (op)
 		{
-		case Op::DOT:
+		case material::Op::DOT:
 			result =
 			{
 				.x = Dot4(arguments[0], arguments[1]),
@@ -1807,25 +1721,27 @@ namespace material
 			};
 
 			break;
-		case Op::LENGTH:
+		case material::Op::LENGTH:
 			result =
-			{ .x = std::sqrt(Dot4(arguments[0], arguments[0])),
-					   .y = 0.0f,
-					   .z = 0.0f,
-					   .w = 0.0f };
+			{
+				.x = std::sqrt(Dot4(arguments[0], arguments[0])),
+				.y = 0.0f,
+				.z = 0.0f,
+				.w = 0.0f,
+			};
 
 			break;
-		case Op::NORMALIZE:
+		case material::Op::NORMALIZE:
 		{
 			const f32 length = std::sqrt(Dot4(arguments[0], arguments[0]));
-			result = length > 0.0f ? Vec4{ .x = arguments[0].x / length,
-										   .y = arguments[0].y / length,
-										   .z = arguments[0].z / length,
-										   .w = arguments[0].w / length }
-								   : Vec4{};
+			result = length > 0.0f ? material::Vec4{ .x = arguments[0].x / length,
+													 .y = arguments[0].y / length,
+													 .z = arguments[0].z / length,
+													 .w = arguments[0].w / length }
+								   : material::Vec4{};
 			break;
 		}
-		case Op::COMBINE_XYZ:
+		case material::Op::COMBINE_XYZ:
 			result =
 			{
 				.x = arguments[0].x,
@@ -1835,7 +1751,7 @@ namespace material
 			};
 
 			break;
-		case Op::EXTRACT:
+		case material::Op::EXTRACT:
 			result =
 			{
 				.x = Component(arguments[0], immediate),
@@ -1852,17 +1768,16 @@ namespace material
 	}
 
 	// The builtin function call op (checker pattern and Fresnel).
-	static Vec4 EvaluateCallOp(u32 immediate, const Vec4* arguments)
+	static material::Vec4 EvaluateCallOp(u32 immediate, const material::Vec4* arguments)
 	{
-		Vec4 result;
+		material::Vec4 result;
 
-		if (immediate == static_cast<u32>(Builtin::CHECKER))
+		if (immediate == static_cast<u32>(material::Builtin::CHECKER))
 		{
 			const f32 scale = arguments[1].x;
 			const f32 sum = std::floor(arguments[0].x * scale) + std::floor(arguments[0].y * scale);
 
-			const f32 c =
-				(sum - 2.0f * std::floor(sum * 0.5f)) > 0.5f ? CHECKER_LIGHT : CHECKER_DARK;
+			const f32 c = (sum - 2.0f * std::floor(sum * 0.5f)) > 0.5f ? CHECKER_LIGHT : CHECKER_DARK;
 			result =
 			{
 				.x = c,
@@ -1880,58 +1795,60 @@ namespace material
 			const f32 oneMinusCos = 1.0f - cosTheta;
 			const f32 oneMinusCos2 = oneMinusCos * oneMinusCos;
 			result =
-			{ .x = f0 + (1.0f - f0) * (oneMinusCos2 * oneMinusCos2 * oneMinusCos),
-					   .y = 0.0f,
-					   .z = 0.0f,
-					   .w = 0.0f };
+			{
+				.x = f0 + (1.0f - f0) * (oneMinusCos2 * oneMinusCos2 * oneMinusCos),
+				.y = 0.0f,
+				.z = 0.0f,
+				.w = 0.0f,
+			};
 		}
 
 		return result;
 	}
 
-	Vec4 EvaluateOp(
-		Op op,
-		ValueType type,
+	material::Vec4 EvaluateOp(
+		material::Op op,
+		material::ValueType type,
 		u32 immediate,
-		const Vec4* arguments,
+		const material::Vec4* arguments,
 		u32 /*argCount: each op knows its arity*/
 	)
 	{
-		Vec4 result;
+		material::Vec4 result;
 
 		switch (op)
 		{
-		case Op::ADD:
-		case Op::SUBTRACT:
-		case Op::MULTIPLY:
-		case Op::DIVIDE: result = EvaluateBinaryOp(op, arguments); break;
-		case Op::SPLAT:
-		case Op::POWER:
-		case Op::MINIMUM:
-		case Op::MAXIMUM: result = EvaluateBinaryMathOp(op, arguments); break;
-		case Op::SATURATE:
-		case Op::ABSOLUTE:
-		case Op::SQUARE_ROOT:
-		case Op::SINE:
-		case Op::COSINE:
-		case Op::FLOOR:
-		case Op::FRACTION: result = EvaluateUnaryOp(op, arguments); break;
-		case Op::SMOOTH_STEP:
-		case Op::REMAP:
-		case Op::MIX: result = EvaluateRangeOp(op, arguments); break;
-		case Op::DOT:
-		case Op::LENGTH:
-		case Op::NORMALIZE:
-		case Op::COMBINE_XYZ:
-		case Op::EXTRACT: result = EvaluateVectorOp(op, immediate, arguments); break;
-		case Op::CALL: result = EvaluateCallOp(immediate, arguments); break;
+		case material::Op::ADD:
+		case material::Op::SUBTRACT:
+		case material::Op::MULTIPLY:
+		case material::Op::DIVIDE: result = EvaluateBinaryOp(op, arguments); break;
+		case material::Op::SPLAT:
+		case material::Op::POWER:
+		case material::Op::MINIMUM:
+		case material::Op::MAXIMUM: result = EvaluateBinaryMathOp(op, arguments); break;
+		case material::Op::SATURATE:
+		case material::Op::ABSOLUTE:
+		case material::Op::SQUARE_ROOT:
+		case material::Op::SINE:
+		case material::Op::COSINE:
+		case material::Op::FLOOR:
+		case material::Op::FRACTION: result = EvaluateUnaryOp(op, arguments); break;
+		case material::Op::SMOOTH_STEP:
+		case material::Op::REMAP:
+		case material::Op::MIX: result = EvaluateRangeOp(op, arguments); break;
+		case material::Op::DOT:
+		case material::Op::LENGTH:
+		case material::Op::NORMALIZE:
+		case material::Op::COMBINE_XYZ:
+		case material::Op::EXTRACT: result = EvaluateVectorOp(op, immediate, arguments); break;
+		case material::Op::CALL: result = EvaluateCallOp(immediate, arguments); break;
 		default: break;
 		}
 
 		return MaskToType(result, type);
 	}
 
-	Vec4 SampleTexture(const RGBA8Image& texture, f32 u, f32 v)
+	material::Vec4 SampleTexture(const RGBA8Image& texture, f32 u, f32 v)
 	{
 		if (!texture.m_Rgba8 || texture.m_Width == 0 || texture.m_Height == 0)
 		{
@@ -1987,55 +1904,54 @@ namespace material
 	}
 
 	void Interpret(
-		const IR& ir,
+		const material::IR& ir,
 		const MaterialInputs& inputs,
-		const std::vector<Vec4>& params,
-		std::vector<Vec4>& values,
+		const std::vector<material::Vec4>& params,
+		std::vector<material::Vec4>& values,
 		MaterialSurface* surface
 	)
 	{
-		const std::vector<Vec4>& parameterValues = params.empty() ? ir.m_Parameters : params;
-		values.assign(ir.Count(), Vec4{});
-		Vec4 args[SURFACE_FIELD_COUNT];
+		const std::vector<material::Vec4>& parameterValues = params.empty() ? ir.m_Parameters : params;
+		values.assign(ir.Count(), material::Vec4{});
+		material::Vec4 args[material::SURFACE_FIELD_COUNT];
 
 		for (u32 i = 0; i < ir.Count(); ++i)
 		{
-			const Op op = ir.m_Op[i];
-			const ValueType type = ir.m_Type[i];
+			const material::Op op = ir.m_Op[i];
+			const material::ValueType type = ir.m_Type[i];
 
 			switch (op)
 			{
-			case Op::CONSTANT: values[i] = ir.m_Constants[ir.m_Immediate[i]]; break;
-			case Op::PARAMETER:
+			case material::Op::CONSTANT: values[i] = ir.m_Constants[ir.m_Immediate[i]]; break;
+			case material::Op::PARAMETER:
 				values[i] = MaskToType
 				(
 					ir.m_Immediate[i] < parameterValues.size() ? parameterValues[ir.m_Immediate[i]]
-															   : Vec4{},
+						: material::Vec4{},
 					type
 				);
 
 				break;
-			case Op::ATTRIBUTE:
+			case material::Op::ATTRIBUTE:
 			{
 				const Attribute attribute = static_cast<Attribute>(ir.m_Immediate[i]);
-				const Vec4& v = attribute == Attribute::UV ? inputs.m_Uv
-					: attribute == Attribute::NORMAL       ? inputs.m_Normal
-					: attribute == Attribute::POSITION     ? inputs.m_Position
-														   : inputs.m_ViewDirection;
+				const material::Vec4& v = attribute == Attribute::UV ? inputs.m_Uv
+					: attribute == Attribute::NORMAL                 ? inputs.m_Normal
+					: attribute == Attribute::POSITION               ? inputs.m_Position
+																	 : inputs.m_ViewDirection;
 				values[i] = MaskToType(v, type);
 				break;
 			}
-			case Op::TEXTURE:
+			case material::Op::TEXTURE:
 			{
-				const Vec4& uv = values[Argument(ir, i, 0)];
+				const material::Vec4& uv = values[Argument(ir, i, 0)];
 				const RGBA8Image white{};
-				const RGBA8Image& texture =
-					inputs.m_Textures ? inputs.m_Textures[ir.m_Immediate[i]] : white;
+				const RGBA8Image& texture = inputs.m_Textures ? inputs.m_Textures[ir.m_Immediate[i]] : white;
 				values[i] = MaskToType(SampleTexture(texture, uv.x, uv.y), type);
 				break;
 			}
-			case Op::SURFACE:
-			case Op::OUTPUT: break; // records, not values
+			case material::Op::SURFACE:
+			case material::Op::OUTPUT: break; // records, not values
 			default:
 				for (u32 a = 0; a < ir.m_ArgumentCount[i]; ++a)
 				{
@@ -2046,7 +1962,7 @@ namespace material
 				break;
 			}
 
-			if (op == Op::OUTPUT && surface)
+			if (op == material::Op::OUTPUT && surface)
 			{
 				const u32 surfaceValue = Argument(ir, i, 0);
 				auto field = [&](SurfaceField f)

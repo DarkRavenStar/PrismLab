@@ -32,11 +32,8 @@ TEST_CASE("GraphPoolGrowKeepsHandles")
 	}
 
 	CHECK((pool.m_Slots.m_Capacity >= 41 && pool.m_Slots.m_Count == 41));
-	CHECK
-	(
-		(core::FindHandlePoolItem(pool, b)->value == 2 &&
-		 core::FindHandlePoolItem(pool, a) == nullptr)
-	);
+	CHECK((core::FindHandlePoolItem(pool, b)->value == 2 &&
+		core::FindHandlePoolItem(pool, a) == nullptr));
 
 	core::DestroyHandlePool(pool);
 }

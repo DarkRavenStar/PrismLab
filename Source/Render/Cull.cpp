@@ -17,16 +17,12 @@
 
 namespace
 {
-	using render::LODOfDrawArgument;
-	using render::MeshLODIndexCount;
-	using render::MeshOfDrawArgument;
-	using render::MeshTable;
 
 	// A "backend" for RunDrawList that draws nothing and only adds up triangles: proves the stream is replayable without a
 	// GPU and gives the tests an independent triangle count to compare with the statistics.
 	struct TriangleCounter
 	{
-		const MeshTable* m_Meshes = nullptr;
+		const render::MeshTable* m_Meshes = nullptr;
 		u32 m_Mesh = 0;
 		u32 m_Lod = 0;
 		u64 m_Triangles = 0;
@@ -34,14 +30,13 @@ namespace
 		void SetPipeline(u32) {}
 		void SetMesh(u32 argument)
 		{
-			m_Mesh = MeshOfDrawArgument(argument);
-			m_Lod = LODOfDrawArgument(argument);
+			m_Mesh = render::MeshOfDrawArgument(argument);
+			m_Lod = render::LODOfDrawArgument(argument);
 		}
 		void Draw(u32, u32 instanceCount)
 		{
 			m_Triangles +=
-				static_cast<u64>(MeshLODIndexCount(m_Meshes->m_Pool.m_Items[m_Mesh], m_Lod) / 3) *
-				instanceCount;
+				static_cast<u64>(render::MeshLODIndexCount(m_Meshes->m_Pool.m_Items[m_Mesh], m_Lod) / 3) * instanceCount;
 		}
 	};
 } // namespace
@@ -55,12 +50,7 @@ namespace render
 		return std::chrono::duration<f64>(Clock::now().time_since_epoch()).count();
 	}
 
-	CullView MakeCullView(
-		const core::Mat4& viewProjection,
-		core::Vec3 cameraPosition,
-		f32 farDistance,
-		PassType pass
-	)
+	CullView MakeCullView(const core::Mat4& viewProjection, core::Vec3 cameraPosition, f32 farDistance, PassType pass)
 	{
 		return
 		{ .m_Frustum = ExtractFrustum(viewProjection),
@@ -117,8 +107,8 @@ namespace render
 		// The w of the clip position (the fourth row of the view-projection) is the depth along the view axis.
 		const f32* depthRow = view.m_ViewProjection.m_Values + 12;
 		const f32 radius = table.m_BoundsRadius[row];
-		const f32 viewDepth = depthRow[0] * table.m_BoundsX[row] +
-			depthRow[1] * table.m_BoundsY[row] + depthRow[2] * table.m_BoundsZ[row] + depthRow[3];
+		const f32 viewDepth = depthRow[0] * table.m_BoundsX[row] + depthRow[1] * table.m_BoundsY[row] +
+			depthRow[2] * table.m_BoundsZ[row] + depthRow[3];
 
 		const f32 nearestDepth = viewDepth - radius;
 
@@ -147,11 +137,7 @@ namespace render
 	// Where: called once per pass by PrepareDrawStream; reads only the five arrays it needs (x, y, z, radius, mask).
 	// The struct-of-arrays layout lets the loop read 20 bytes per row instead of whole instances.
 	// The result is in row order (stable), which the CPU/GPU equality test (GPUCullTest.cpp) relies on.
-	void CullInstances(
-		const InstanceTable& table,
-		const CullView& view,
-		std::vector<u32>& visibleRows
-	)
+	void CullInstances(const InstanceTable& table, const CullView& view, std::vector<u32>& visibleRows)
 	{
 		PROFILE_ZONE("render::CullInstances");
 		const u32 count = InstanceRowCount(table);
@@ -200,14 +186,12 @@ namespace render
 
 			const u32 materialIndex = table.m_Material[row];
 			items[i] =
-			{ .m_Key =
-							 MakeSortKey({ .m_Pass = pass,
-										   .m_Pipeline =
-											   materials.m_Pool.m_Items[materialIndex].m_Pipeline,
-										   .m_Mesh = table.m_Mesh[row],
-										   .m_Lod = SelectInstanceLOD(table, view, row),
-										   .m_Material = materialIndex,
-										   .m_NormalizedDepth = Length(delta) * inverseFar }),
+			{ .m_Key = MakeSortKey({ .m_Pass = pass,
+												.m_Pipeline = materials.m_Pool.m_Items[materialIndex].m_Pipeline,
+												.m_Mesh = table.m_Mesh[row],
+												.m_Lod = SelectInstanceLOD(table, view, row),
+												.m_Material = materialIndex,
+												.m_NormalizedDepth = Length(delta) * inverseFar }),
 						 .m_InstanceRow = row };
 		}
 	}
@@ -222,11 +206,7 @@ namespace render
 		SortDrawItems(items, scratch, histogram);
 	}
 
-	void SortDrawItems(
-		std::vector<DrawItem>& items,
-		std::vector<DrawItem>& scratch,
-		std::vector<u32>& histogram
-	)
+	void SortDrawItems(std::vector<DrawItem>& items, std::vector<DrawItem>& scratch, std::vector<u32>& histogram)
 	{
 		PROFILE_ZONE("render::SortDrawItems");
 		constexpr u32 DIGIT_BITS = 11;
@@ -249,10 +229,7 @@ namespace render
 			{
 				++histogram
 					[radixPass * DIGIT_COUNT +
-					 static_cast<u32>
-					 (
-						 (item.m_Key >> (radixPass * DIGIT_BITS)) & (DIGIT_COUNT - 1)
-					 )];
+						static_cast<u32>((item.m_Key >> (radixPass * DIGIT_BITS)) & (DIGIT_COUNT - 1))];
 			}
 		}
 
@@ -262,10 +239,7 @@ namespace render
 		for (u32 radixPass = 0; radixPass < RADIX_PASS_COUNT; ++radixPass)
 		{
 			u32* counts = &histogram[radixPass * DIGIT_COUNT];
-			const u32 firstDigit = static_cast<u32>
-			(
-				((*from)[0].m_Key >> (radixPass * DIGIT_BITS)) & (DIGIT_COUNT - 1)
-			);
+			const u32 firstDigit = static_cast<u32>(((*from)[0].m_Key >> (radixPass * DIGIT_BITS)) & (DIGIT_COUNT - 1));
 
 			if (counts[firstDigit] == n)
 			{
@@ -283,8 +257,7 @@ namespace render
 
 			for (const DrawItem& item : *from)
 			{
-				const u32 digit =
-					static_cast<u32>((item.m_Key >> (radixPass * DIGIT_BITS)) & (DIGIT_COUNT - 1));
+				const u32 digit = static_cast<u32>((item.m_Key >> (radixPass * DIGIT_BITS)) & (DIGIT_COUNT - 1));
 
 				(*to)[counts[digit]++] = item;
 			}
@@ -343,8 +316,7 @@ namespace render
 
 				if (itemPipeline != pipeline)
 				{
-					stream.m_Words.push_back(EncodeDrawListEntry(DrawOp::SET_PIPELINE, itemPipeline)
-					);
+					stream.m_Words.push_back(EncodeDrawListEntry(DrawOp::SET_PIPELINE, itemPipeline));
 
 					pipeline = itemPipeline;
 					++stream.m_PipelineChanges;
@@ -397,7 +369,7 @@ namespace render
 		stats.m_CpuMs = static_cast<f32>((t3 - t0) * 1000.0);
 	}
 
-	u64 CountStreamTriangles(const DrawList& stream, const MeshTable& meshes)
+	u64 CountStreamTriangles(const DrawList& stream, const render::MeshTable& meshes)
 	{
 		TriangleCounter counter{ .m_Meshes = &meshes };
 		RunDrawList(stream, counter);

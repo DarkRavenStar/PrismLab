@@ -23,21 +23,15 @@ namespace core
 {
 	namespace vulkan_detail
 	{
-		inline void* VKAPI_PTR
-		Allocate(void* user, size_t size, size_t alignment, VkSystemAllocationScope scope)
+		inline void* VKAPI_PTR Allocate(void* user, size_t size, size_t alignment, VkSystemAllocationScope scope)
 		{
 			MARK_UNUSED(scope);
 
 			return CallbackAlignedMalloc(user, size, alignment);
 		}
 
-		inline void* VKAPI_PTR Reallocate(
-			void* user,
-			void* original,
-			size_t size,
-			size_t alignment,
-			VkSystemAllocationScope scope
-		)
+		inline void* VKAPI_PTR
+		Reallocate(void* user, void* original, size_t size, size_t alignment, VkSystemAllocationScope scope)
 		{
 			MARK_UNUSED(scope);
 

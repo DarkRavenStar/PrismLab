@@ -114,26 +114,14 @@ namespace platform
 
 	// Creates the session over the registered threads (Android 13, API 33). UNAVAILABLE when no thread is registered,
 	// NOT_SUPPORTED below API 33 or when the device has no hint manager.
-	[[nodiscard]] PlatformStatus CreateFrameHintSession
-	(
-		PlatformContext& context,
-		i64 targetFrameNanoseconds
-	);
+	[[nodiscard]] PlatformStatus CreateFrameHintSession(PlatformContext& context, i64 targetFrameNanoseconds);
 
 	// Re-sends the registered thread list to an existing session (API 34); NOT_SUPPORTED below that.
 	[[nodiscard]] PlatformStatus RefreshFrameHintSessionThreads(PlatformContext& context);
 
 	// Call once per frame with the measured time of the frame (CPU side). The system uses it to pick core and frequency.
-	[[nodiscard]] PlatformStatus ReportFrameDuration
-	(
-		PlatformContext& context,
-		i64 actualFrameNanoseconds
-	);
+	[[nodiscard]] PlatformStatus ReportFrameDuration(PlatformContext& context, i64 actualFrameNanoseconds);
 
 	// Prefer low power over speed on the session threads (Android 15, API 35); NOT_SUPPORTED below that.
-	[[nodiscard]] PlatformStatus SetFrameHintPowerEfficiency
-	(
-		PlatformContext& context,
-		bool preferPowerEfficiency
-	);
+	[[nodiscard]] PlatformStatus SetFrameHintPowerEfficiency(PlatformContext& context, bool preferPowerEfficiency);
 } // namespace platform

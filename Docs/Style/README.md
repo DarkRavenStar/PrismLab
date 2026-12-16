@@ -14,7 +14,7 @@ This page summarises the rules and says what enforces each.
 | constructor init lists | leading commas (`: m_Begin(first)` / `, m_End(last)`); avoid constructors in DOD code unless needed; prefer deterministic free functions over member helpers | `.clang-format` `BreakConstructorInitializers: BeforeComma` |
 | short functions | only an empty body shares its line; getters only when they contain logic worth containing | `.clang-format` |
 | `ListSpan<T>` | available in `Source/Core` | - |
-| column limit | 100 | `.clang-format` |
+| column limit | 128 | `.clang-format` |
 | pointers | `T* p`, `T& r` | `.clang-format` |
 | long designated initializers | a wrapped call is the function name, `(`, one argument per line, `)` on its own line; when it wraps past the column limit `(` goes on its own line too (codeformat pass `paren-own-line`; clangd semantic highlighting colours the call even with `(` on the next line); the `AlignAfterOpenBracket: BlockIndent` layout, aligned `=` and named-descriptor variants are also allowed | clang-format, codeformat for the `(` placement |
 | hover | the struct type of an anonymous `{ ... }` argument is visible through clangd hover and parameter-name inlay hints; the Code Formatter extension adds a type inlay hint before `{` | extension |

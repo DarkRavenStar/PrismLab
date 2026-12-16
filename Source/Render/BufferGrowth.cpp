@@ -35,11 +35,8 @@ namespace render
 		}
 
 		// The new buffer first: when it cannot be created, the old one (and the data in it) is still there.
-		const BufferHandle grown = CreateBuffer
-		(
-			device,
-			{ .m_DebugName = name, .m_Size = static_cast<u32>(capacity), .m_Usage = usage }
-		);
+		const BufferHandle grown =
+			CreateBuffer(device, { .m_DebugName = name, .m_Size = static_cast<u32>(capacity), .m_Usage = usage });
 
 		if (core::FindHandlePoolItem(device.m_Buffers, grown) == nullptr)
 		{

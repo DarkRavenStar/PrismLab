@@ -22,20 +22,16 @@ namespace
 	FrameGraphTextureDesc MakeTextureDesc(const char* name)
 	{
 		return
-		{ .m_DebugName = name,
-				 .m_Width = TEXTURE_SIZE,
-				 .m_Height = TEXTURE_SIZE,
-				 .m_Format = TextureFormat::RGBA8 };
+		{
+			.m_DebugName = name,
+			.m_Width = TEXTURE_SIZE,
+			.m_Height = TEXTURE_SIZE,
+			.m_Format = TextureFormat::RGBA8,
+		};
 	}
 
 	// A compute pass that writes `texture` as a storage image and records nothing (no device call).
-	void AddWritePass(
-		FrameGraph& graph,
-		const char* name,
-		FrameGraphTexture texture,
-		std::vector<u32>& order,
-		u32 id
-	)
+	void AddWritePass(FrameGraph& graph, const char* name, FrameGraphTexture texture, std::vector<u32>& order, u32 id)
 	{
 		AddPass
 		(
@@ -53,13 +49,7 @@ namespace
 		);
 	}
 
-	void AddReadbackPass(
-		FrameGraph& graph,
-		const char* name,
-		FrameGraphTexture texture,
-		std::vector<u32>& order,
-		u32 id
-	)
+	void AddReadbackPass(FrameGraph& graph, const char* name, FrameGraphTexture texture, std::vector<u32>& order, u32 id)
 	{
 		AddPass
 		(
@@ -84,11 +74,9 @@ TEST_CASE("EveryReadbackPassRunsItsCallbackAndIsReported")
 	FrameGraphGPUPool gpuPool;
 	Device device; // no backend: the walk below must not reach it
 	ResetFrameGraph(graph);
-	const FrameGraphTexture first =
-		ImportTexture(graph, MakeTextureDesc("First"), false, PackTextureHandle(FIRST_HANDLE));
+	const FrameGraphTexture first = ImportTexture(graph, MakeTextureDesc("First"), false, PackTextureHandle(FIRST_HANDLE));
 
-	const FrameGraphTexture second =
-		ImportTexture(graph, MakeTextureDesc("Second"), false, PackTextureHandle(SECOND_HANDLE));
+	const FrameGraphTexture second = ImportTexture(graph, MakeTextureDesc("Second"), false, PackTextureHandle(SECOND_HANDLE));
 
 	constexpr u32 WRITE_FIRST = 1;
 	constexpr u32 READ_FIRST = 2;
@@ -101,17 +89,13 @@ TEST_CASE("EveryReadbackPassRunsItsCallbackAndIsReported")
 	AddReadbackPass(graph, "ReadSecond", second, order, READ_SECOND);
 	REQUIRE(CompileFrameGraph(graph, pool));
 	REQUIRE(graph.m_Stats.m_CopyPassCount == 2);
-	const FrameGraphExecuteResult result =
-		ExecuteFrameGraph(graph, pool, gpuPool, device, RenderContext{});
+	const FrameGraphExecuteResult result = ExecuteFrameGraph(graph, pool, gpuPool, device, RenderContext{});
 
 	CHECK(result.m_Ok);
 	CHECK((order == std::vector<u32>{ WRITE_FIRST, READ_FIRST, WRITE_SECOND, READ_SECOND }));
 	REQUIRE(result.m_ReadbackTextures.size() == 2);
-	CHECK
-	(
-		(result.m_ReadbackTextures[0] == FIRST_HANDLE &&
-		 result.m_ReadbackTextures[1] == SECOND_HANDLE)
-	);
+	CHECK((result.m_ReadbackTextures[0] == FIRST_HANDLE &&
+		result.m_ReadbackTextures[1] == SECOND_HANDLE));
 
 	// what EndFrame copies: the last one, as before
 	CHECK(result.m_ReadbackTexture == SECOND_HANDLE);
@@ -122,8 +106,7 @@ TEST_CASE("BufferReadbackWithoutADestinationIsNotQueued")
 	Device device; // no backend: queueing a readback only looks the buffer up
 	constexpr u32 BUFFER_BYTES = 16;
 	device.m_Buffers = core::CreateHandlePool<BufferResource>(1, core::HeapAllocator());
-	const BufferHandle buffer =
-		core::AllocateHandle(device.m_Buffers, BufferResource{ .m_Size = BUFFER_BYTES });
+	const BufferHandle buffer = core::AllocateHandle(device.m_Buffers, BufferResource{ .m_Size = BUFFER_BYTES });
 
 	REQUIRE_FALSE(core::IsNullHandle(buffer));
 	QueueBufferReadback(device, buffer, BUFFER_BYTES, nullptr);

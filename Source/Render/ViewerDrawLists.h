@@ -178,9 +178,5 @@ namespace render
 	);
 
 	// Encloses visible draw spheres while preserving the original sphere exactly when it already contains them.
-	core::Sphere GrowViewerBoundingSphere
-	(
-		core::Sphere modelSphere,
-		std::span<const ViewerDraw> draws
-	);
+	core::Sphere GrowViewerBoundingSphere(core::Sphere modelSphere, std::span<const ViewerDraw> draws);
 } // namespace render

@@ -22,20 +22,17 @@
 
 namespace
 {
-	using namespace editor;
-
 	constexpr f32 ORBIT_RADIANS_PER_SECOND = 0.5f;
 	constexpr f32 DEGREES_TO_RADIANS = 3.14159265f / 180.0f;
 	constexpr const char* NO_MODEL_PATH = "\x01"; // as m_LoadedModelPath: matches no requested path
-	constexpr const char* MODEL_WAITING_STATUS =
-		"model: the Outliner has unsaved edits, save or discard them there";
+	constexpr const char* MODEL_WAITING_STATUS = "model: the Outliner has unsaved edits, save or discard them there";
 	constexpr const char* MODEL_LOADING_STATUS = "Loading model...";
 
-	bool CreateModelViewerGPU(ModelViewerGPU& gpu, EditorGPU& editorGpu)
+	bool CreateModelViewerGPU(editor::ModelViewerGPU& gpu, editor::EditorGPU& editorGpu)
 	{
 		gpu.m_HasTriedCreate = true;
 
-		if (!EnsureEditorGPU(editorGpu))
+		if (!editor::EnsureEditorGPU(editorGpu))
 		{
 			CORE_LOG_INFO("model viewer: no GPU device");
 
@@ -69,12 +66,11 @@ namespace
 	// The graph's ImageTexture nodes name a slot, and the document holds no image of its own: slot k samples the k-th image of the
 	// loaded model (a slot without one reads white). Called once per model, after ViewerSetModel; every slot the model does not
 	// fill is cleared, so no texture of the previous model stays bound.
-	void BindModelImagesToGraph(ModelViewerGPU& gpu, const render::ModelAsset& model)
+	void BindModelImagesToGraph(editor::ModelViewerGPU& gpu, const render::ModelAsset& model)
 	{
 		for (u32 slot = 0; slot < render::MATERIAL_TEXTURE_SLOT_COUNT; ++slot)
 		{
-			const bool hasImage =
-				slot < model.m_Images.size() && !model.m_Images[slot].m_Rgba.empty();
+			const bool hasImage = slot < model.m_Images.size() && !model.m_Images[slot].m_Rgba.empty();
 
 			if (hasImage)
 			{
@@ -101,7 +97,7 @@ namespace
 	}
 
 	// Loads the glTF the request names, or the material grid when the path is empty; false (with panel.m_Status set) on failure.
-	bool LoadModel(ModelViewerGPU& gpu, ModelViewerPanel& panel, OutlinerPanel* outliner)
+	bool LoadModel(editor::ModelViewerGPU& gpu, editor::ModelViewerPanel& panel, editor::OutlinerPanel* outliner)
 	{
 		panel.m_Status.clear();
 		render::ModelAsset model;
@@ -109,7 +105,7 @@ namespace
 
 		if (path[0] == '\0')
 		{
-			model = render::MakeMaterialGridModel(MATERIAL_GRID_COLUMNS, MATERIAL_GRID_ROWS);
+			model = render::MakeMaterialGridModel(editor::MATERIAL_GRID_COLUMNS, editor::MATERIAL_GRID_ROWS);
 		}
 		else
 		{
@@ -137,7 +133,7 @@ namespace
 		if (outliner != nullptr)
 		{
 			// The outliner shows (and edits) the model's node hierarchy; its world matrices are sent to the viewer every frame they change.
-			SetOutlinerModel(*outliner, model, path);
+			editor::SetOutlinerModel(*outliner, model, path);
 			outliner->m_TransformVersionSent = 0;
 		}
 
@@ -145,32 +141,31 @@ namespace
 	}
 
 	// Starts (or replaces) the background load of the request's model file.
-	void StartModelLoad(ModelViewerGPU& gpu, ModelViewerPanel& panel)
+	void StartModelLoad(editor::ModelViewerGPU& gpu, editor::ModelViewerPanel& panel)
 	{
 		if (gpu.m_ModelLoad == nullptr)
 		{
-			gpu.m_ModelLoad = std::make_unique<ModelLoad>();
+			gpu.m_ModelLoad = std::make_unique<editor::ModelLoad>();
 		}
 
-		ModelLoadSettings settings;
+		editor::ModelLoadSettings settings;
 		settings.m_CacheDirectory = gpu.m_Viewer.m_TextureCacheDirectory;
 		settings.m_Quality = gpu.m_Viewer.m_TextureQuality;
 
 		if (gpu.m_Viewer.m_IsTextureCompressionEnabled)
 		{
-			settings.m_Support =
-				render::QueryTextureCodecSupport(gpu.m_Viewer.m_Device->m_Capabilities);
+			settings.m_Support = render::QueryTextureCodecSupport(gpu.m_Viewer.m_Device->m_Capabilities);
 		}
 
-		RequestModelLoad(*gpu.m_ModelLoad, panel.m_Request.m_ModelPath, settings);
+		editor::RequestModelLoad(*gpu.m_ModelLoad, panel.m_Request.m_ModelPath, settings);
 		panel.m_Status = MODEL_LOADING_STATUS;
 	}
 
 	// Once per frame: advances the load and, when it is ready and still wanted, uploads it on this thread. Never waits.
 	void UpdateBackgroundLoad(
-		ModelViewerGPU& gpu,
-		ModelViewerPanel& panel,
-		OutlinerPanel* outliner,
+		editor::ModelViewerGPU& gpu,
+		editor::ModelViewerPanel& panel,
+		editor::OutlinerPanel* outliner,
 		jobs::JobSystem& jobSystem
 	)
 	{
@@ -179,47 +174,39 @@ namespace
 			return;
 		}
 
-		ModelLoad& load = *gpu.m_ModelLoad;
-		UpdateModelLoad(load, jobSystem);
+		editor::ModelLoad& load = *gpu.m_ModelLoad;
+		editor::UpdateModelLoad(load, jobSystem);
 
-		if (load.m_Stage != ModelLoadStage::READY && load.m_Stage != ModelLoadStage::FAILED)
+		if (load.m_Stage != editor::ModelLoadStage::READY && load.m_Stage != editor::ModelLoadStage::FAILED)
 		{
 			return;
 		}
 
 		if (load.m_Path != panel.m_Request.m_ModelPath)
 		{
-			TakeModelLoadResult(load); // another model was chosen meanwhile
+			editor::TakeModelLoadResult(load); // another model was chosen meanwhile
 
 			return;
 		}
 
-		if (load.m_Stage == ModelLoadStage::FAILED)
+		if (load.m_Stage == editor::ModelLoadStage::FAILED)
 		{
 			panel.m_Status = "model: " + load.m_Report.m_Error;
-			TakeModelLoadResult(load);
+			editor::TakeModelLoadResult(load);
 
 			return;
 		}
 
 		// The Outliner gate is asked now, not when the load started: edits made while loading must not be lost.
 		if (outliner != nullptr &&
-			!OutlinerMayTakeModel(*outliner, panel.m_Request.m_ModelPath, true))
+			!editor::OutlinerMayTakeModel(*outliner, panel.m_Request.m_ModelPath, true))
 		{
 			return;
 		}
 
-		panel.m_Status =
-			load.m_Report.m_Warnings.empty() ? std::string() : load.m_Report.m_Warnings.front();
+		panel.m_Status = load.m_Report.m_Warnings.empty() ? std::string() : load.m_Report.m_Warnings.front();
 
-		if (!render::ViewerSetModel
-			(
-				gpu.m_Viewer,
-				load.m_Model,
-				nullptr,
-				&load.m_Prepared,
-				gpu.m_Allocator
-			))
+		if (!render::ViewerSetModel(gpu.m_Viewer, load.m_Model, nullptr, &load.m_Prepared, gpu.m_Allocator))
 		{
 			panel.m_Status = "model: viewer rejected the model";
 		}
@@ -229,17 +216,17 @@ namespace
 
 			if (outliner != nullptr)
 			{
-				SetOutlinerModel(*outliner, load.m_Model, load.m_Path.c_str());
+				editor::SetOutlinerModel(*outliner, load.m_Model, load.m_Path.c_str());
 				outliner->m_TransformVersionSent = 0;
 			}
 		}
 
-		TakeModelLoadResult(load);
+		editor::TakeModelLoadResult(load);
 	}
 
 	// The environment the request names: a Radiance .hdr file, or the procedural sky when the path is empty. false (with
 	// panel.m_Status set) when the file cannot be read; the previous environment then stays.
-	bool LoadEnvironment(ModelViewerGPU& gpu, ModelViewerPanel& panel)
+	bool LoadEnvironment(editor::ModelViewerGPU& gpu, editor::ModelViewerPanel& panel)
 	{
 		constexpr u32 SKY_CUBE_SIZE = 256;
 		constexpr u32 HDR_CUBE_SIZE = 128;
@@ -272,21 +259,12 @@ namespace
 
 			if (!decoded)
 			{
-				panel.m_Status =
-					std::string("environment: cannot read ") + path + " (Radiance .hdr only)";
+				panel.m_Status = std::string("environment: cannot read ") + path + " (Radiance .hdr only)";
 
 				return false;
 			}
 
-			render::ConvertEquirectangularToCube
-			(
-				rgbPixels.data(),
-				width,
-				height,
-				0.0f,
-				HDR_CUBE_SIZE,
-				cube
-			);
+			render::ConvertEquirectangularToCube(rgbPixels.data(), width, height, 0.0f, HDR_CUBE_SIZE, cube);
 		}
 
 		render::BakedIBL ibl;
@@ -296,7 +274,7 @@ namespace
 	}
 
 	// The panel's lights as renderer lights: rebuilt every frame (a handful of records), so an edit takes effect at once.
-	void UpdateLights(ModelViewerGPU& gpu, const ModelViewerRequest& request)
+	void UpdateLights(editor::ModelViewerGPU& gpu, const editor::ModelViewerRequest& request)
 	{
 		constexpr f32 SPOT_INNER_FRACTION = 0.7f; // inner cone as a fraction of the outer cone
 
@@ -312,7 +290,7 @@ namespace
 		const core::Sphere bounds = gpu.m_Viewer.m_BoundingSphere;
 		const f32 radius = std::fmax(bounds.m_Radius, 1e-3f);
 
-		for (const PanelLight& light : request.m_Lights)
+		for (const editor::PanelLight& light : request.m_Lights)
 		{
 			if (!light.m_IsEnabled)
 			{
@@ -326,25 +304,19 @@ namespace
 											  .y = std::sin(elevation),
 											  .z = std::cos(elevation) * std::cos(azimuth) };
 
-			const core::Vec3 position =
-				bounds.m_Center + towardsLight * (radius * light.m_DistanceRadii);
+			const core::Vec3 position = bounds.m_Center + towardsLight * (radius * light.m_DistanceRadii);
 
 			const f32 candela = light.m_Intensity * radius * radius;
 			render::LightRecord record;
 
 			switch (light.m_Type)
 			{
-			case PanelLightType::DIRECTIONAL:
-				record = render::MakeDirectionalLight
-				(
-					towardsLight * -1.0f,
-					light.m_Intensity,
-					light.m_CastsShadow
-				);
+			case editor::PanelLightType::DIRECTIONAL:
+				record = render::MakeDirectionalLight(towardsLight * -1.0f, light.m_Intensity, light.m_CastsShadow);
 
 				break;
-			case PanelLightType::POINT: record = render::MakePointLight(position, candela); break;
-			case PanelLightType::SPOT:
+			case editor::PanelLightType::POINT: record = render::MakePointLight(position, candela); break;
+			case editor::PanelLightType::SPOT:
 				record = render::MakeSpotLight
 				(
 					position,
@@ -376,14 +348,13 @@ namespace
 
 	// Hands the open document's compiled material to the viewer: a recompile for new HLSL, a plain value update for edits.
 	void UpdateGraphMaterial(
-		ModelViewerGPU& gpu,
-		EditorGPU& editorGpu,
-		ModelViewerPanel& panel,
-		const MaterialResult* material
+		editor::ModelViewerGPU& gpu,
+		editor::EditorGPU& editorGpu,
+		editor::ModelViewerPanel& panel,
+		const editor::MaterialResult* material
 	)
 	{
-		const bool usesGraphMaterial =
-			panel.m_Request.m_UsesGraphMaterial && material != nullptr && material->m_Version != 0;
+		const bool usesGraphMaterial = panel.m_Request.m_UsesGraphMaterial && material != nullptr && material->m_Version != 0;
 
 		if (usesGraphMaterial && material->m_Version != gpu.m_GraphVersion)
 		{
@@ -404,7 +375,7 @@ namespace
 			render::ViewerSetGraphMaterial
 			(
 				gpu.m_Viewer,
-				EnsureEditorShaderService(editorGpu),
+				editor::EnsureEditorShaderService(editorGpu),
 				material->m_Version,
 				material->m_Hlsl,
 				parameters,
@@ -471,8 +442,8 @@ namespace editor
 
 		// A new model replaces the Outliner scene: over unsaved edits it waits until the user saves or discards them.
 		else if (outliner == nullptr
-					 ? isLoadDue
-					 : OutlinerMayTakeModel(*outliner, request.m_ModelPath, isLoadDue))
+			? isLoadDue
+			: OutlinerMayTakeModel(*outliner, request.m_ModelPath, isLoadDue))
 		{
 			// set before loading: a bad file is not retried every frame
 			gpu.m_LoadedModelPath = request.m_ModelPath;
@@ -516,13 +487,7 @@ namespace editor
 		}
 
 		// The scene (UpdateOutliner ran this frame) is the source of the draw matrices and visibility.
-		scene::ExportInstanceWorlds
-		(
-			outliner->m_Scene,
-			outliner->m_ModelInstanceCount,
-			gpu.m_SceneWorlds,
-			gpu.m_SceneShown
-		);
+		scene::ExportInstanceWorlds(outliner->m_Scene, outliner->m_ModelInstanceCount, gpu.m_SceneWorlds, gpu.m_SceneShown);
 
 		render::ViewerSetInstanceTransforms(gpu.m_Viewer, gpu.m_SceneWorlds, gpu.m_SceneShown);
 		outliner->m_TransformVersionSent = outliner->m_Scene.m_Runtime.m_TransformVersion;
@@ -545,12 +510,7 @@ namespace editor
 			gpu.m_HasPicture = false;
 		}
 
-		render::ResizeModelViewer
-		(
-			gpu.m_Viewer,
-			gpu.m_SizeTracker.m_CurrentWidth,
-			gpu.m_SizeTracker.m_CurrentHeight
-		);
+		render::ResizeModelViewer(gpu.m_Viewer, gpu.m_SizeTracker.m_CurrentWidth, gpu.m_SizeTracker.m_CurrentHeight);
 
 		if (gpu.m_Viewer.m_Width != oldWidth || gpu.m_Viewer.m_Height != oldHeight)
 		{
@@ -563,8 +523,7 @@ namespace editor
 	{
 		const ModelViewerRequest& request = panel.m_Request;
 		const u64 now = SDL_GetTicks();
-		const f32 seconds =
-			gpu.m_LastTicks == 0 ? 0.0f : static_cast<f32>(now - gpu.m_LastTicks) * 0.001f;
+		const f32 seconds = gpu.m_LastTicks == 0 ? 0.0f : static_cast<f32>(now - gpu.m_LastTicks) * 0.001f;
 		gpu.m_LastTicks = now;
 
 		if (request.m_IsOrbiting && !panel.m_IsPictureHeld)
@@ -611,15 +570,14 @@ namespace editor
 				gpu.m_Texture = nullptr;
 			}
 
-			gpu.m_HasPicture =
-				render::ViewerRender(gpu.m_Viewer, view, nullptr) &&
+			gpu.m_HasPicture = render::ViewerRender(gpu.m_Viewer, view, nullptr) &&
 				render::WrapSdlGPUTexture
 				(
-					renderer,
-					gpu.m_Texture,
-					render::GetNativeSdlGPUTexture(editorGpu.m_Device, gpu.m_Viewer.m_ColorTarget),
-					gpu.m_Viewer.m_Width,
-					gpu.m_Viewer.m_Height
+								   renderer,
+								   gpu.m_Texture,
+								   render::GetNativeSdlGPUTexture(editorGpu.m_Device, gpu.m_Viewer.m_ColorTarget),
+								   gpu.m_Viewer.m_Width,
+								   gpu.m_Viewer.m_Height
 				);
 
 			// Whatever m_Texture holds now is a wrapper (or nothing), also after a failed render that kept the old one.
@@ -688,7 +646,8 @@ namespace editor
 
 		// The window renderer can draw the viewer's colour target itself (same SDL_GPUDevice): no readback, no upload.
 		SDL_GPUDevice* const rendererDevice = render::GetSdlRendererGPUDevice(renderer);
-		const bool canZeroReadback = rendererDevice != nullptr &&
+		const bool canZeroReadback =
+			rendererDevice != nullptr &&
 			render::GetNativeSdlGPUDevice(editorGpu.m_Device) == rendererDevice;
 		ResizeViewerToPanel(gpu);
 		UpdateLights(gpu, panel.m_Request);

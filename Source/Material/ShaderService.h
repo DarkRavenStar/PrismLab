@@ -102,9 +102,8 @@ namespace material
 
 		META_PROPERTY
 		(
-			tooltip =
-				"Compile inside this process with dxcompiler (about twice as fast as starting dxc, "
-				"Docs/Benchmarks/Material.md); falls back to the dxc process when the library is not available"
+			tooltip = "Compile inside this process with dxcompiler (about twice as fast as starting dxc, "
+					  "Docs/Benchmarks/Material.md); falls back to the dxc process when the library is not available"
 		)
 		bool m_UseInProcessCompiler = true;
 
@@ -159,21 +158,10 @@ namespace material
 	void SubmitShader(ShaderService& service, const ShaderRequest& request);
 
 	// Copies the whole result, blob and error text included; false (and an empty result) for a key never submitted.
-	bool QueryShader
-	(
-		const ShaderService& service,
-		const ShaderKey& key,
-		ShaderTarget target,
-		ShaderResult* out
-	);
+	bool QueryShader(const ShaderService& service, const ShaderKey& key, ShaderTarget target, ShaderResult* out);
 
 	// The same lookup under the same lock, copying only the state, hash and revision (no allocation): for per-frame polls.
-	ShaderStatus QueryShaderStatus
-	(
-		const ShaderService& service,
-		const ShaderKey& key,
-		ShaderTarget target
-	);
+	ShaderStatus QueryShaderStatus(const ShaderService& service, const ShaderKey& key, ShaderTarget target);
 
 	// Blocks until no request is queued or running (tests, tools).
 	void WaitIdle(ShaderService& service);

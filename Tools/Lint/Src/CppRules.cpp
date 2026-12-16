@@ -86,20 +86,19 @@ namespace prismlint
 			}
 		}
 
-		std::size_t FunctionScanner::OnOpenBrace(
-			std::size_t headStart,
-			std::size_t at,
-			std::size_t stop
-		)
+		std::size_t FunctionScanner::OnOpenBrace(std::size_t headStart, std::size_t at, std::size_t stop)
 		{
 			const std::size_t end = MatchingBrace(m_File, at, stop);
 			HeadClass head = ClassifyHead(m_Code.substr(headStart, at - headStart));
 
 			if (head.m_Kind == HeadKind::Function)
 			{
-				m_Definitions.push_back({ Qualify(head.m_Name),
-										  static_cast<std::uint32_t>(at),
-										  static_cast<std::uint32_t>(end) });
+				m_Definitions.push_back
+				(
+					{ Qualify(head.m_Name),
+					static_cast<std::uint32_t>(at),
+					static_cast<std::uint32_t>(end) }
+				);
 			}
 			else if (head.m_Kind == HeadKind::Scope)
 			{
@@ -178,11 +177,7 @@ namespace prismlint
 		};
 
 		// The depth inside the block opened at `at`: one more when its head is control flow.
-		std::uint32_t NestingWalker::BlockDepth(
-			std::size_t headStart,
-			std::size_t at,
-			std::uint32_t depth
-		)
+		std::uint32_t NestingWalker::BlockDepth(std::size_t headStart, std::size_t at, std::uint32_t depth)
 		{
 			if (!IsControlHead(m_Code.substr(headStart, at - headStart)))
 			{
@@ -246,8 +241,7 @@ namespace prismlint
 					return i + 1;
 				}
 
-				const std::size_t inner =
-					text[i] == '(' ? text.find_first_of(STRUCTURE_SPECIALS, i + 1) : NPOS;
+				const std::size_t inner = text[i] == '(' ? text.find_first_of(STRUCTURE_SPECIALS, i + 1) : NPOS;
 
 				if (inner == NPOS || text[inner] != ')')
 				{
@@ -348,8 +342,8 @@ namespace prismlint
 		// The lookahead of TYPE_DECLARATION after a name: { ; a ':' that is not '::', or `final`.
 		bool IsDeclarationEnd(std::string_view code, std::size_t at)
 		{
-			return CharAt(code, at, '{') || CharAt(code, at, ';') ||
-				(CharAt(code, at, ':') && !StartsAt(code, at, "::")) || WordAt(code, at, "final");
+			return CharAt(code, at, '{') || CharAt(code, at, ';') || (CharAt(code, at, ':') && !StartsAt(code, at, "::")) ||
+				WordAt(code, at, "final");
 		}
 
 		struct DeclarationMatch
@@ -377,8 +371,7 @@ namespace prismlint
 
 			const bool isFinalSuffix = end - at > 5 && code.substr(end - 5, 5) == "final";
 
-			return isFinalSuffix ? DeclarationMatch{ end - 5, code.substr(at, end - 5 - at) }
-								 : DeclarationMatch{};
+			return isFinalSuffix ? DeclarationMatch{ end - 5, code.substr(at, end - 5 - at) } : DeclarationMatch{};
 		}
 
 		// The part of TYPE_DECLARATION after the keyword: \s+ [attributes] [EXPORT_MACRO\s+] Name.
@@ -402,8 +395,7 @@ namespace prismlint
 
 			if (macroEnd > nameStart && IsSpaceAt(code, macroEnd))
 			{
-				const DeclarationMatch afterMacro =
-					MatchDeclaredName(code, SkipSpaces(code, macroEnd));
+				const DeclarationMatch afterMacro = MatchDeclaredName(code, SkipSpaces(code, macroEnd));
 
 				if (afterMacro.m_End != NPOS)
 				{
@@ -425,11 +417,9 @@ namespace prismlint
 			if (StartsAt(code, at, "enum") && IsSpaceAt(code, at + 4))
 			{
 				const std::size_t inner = SkipSpaces(code, at + 4);
-				const std::size_t length =
-					StartsAt(code, inner, "class") ? 5 : (StartsAt(code, inner, "struct") ? 6 : 0);
+				const std::size_t length = StartsAt(code, inner, "class") ? 5 : (StartsAt(code, inner, "struct") ? 6 : 0);
 
-				const DeclarationMatch scoped =
-					length > 0 ? MatchTypeTail(code, inner + length) : DeclarationMatch{};
+				const DeclarationMatch scoped = length > 0 ? MatchTypeTail(code, inner + length) : DeclarationMatch{};
 
 				if (scoped.m_End != NPOS)
 				{
@@ -437,10 +427,8 @@ namespace prismlint
 				}
 			}
 
-			for (std::string_view word : { std::string_view("class"),
-										   std::string_view("struct"),
-										   std::string_view("union"),
-										   std::string_view("enum") })
+			for (std::string_view word :
+				 { std::string_view("class"), std::string_view("struct"), std::string_view("union"), std::string_view("enum") })
 			{
 				if (StartsAt(code, at, word))
 				{
@@ -462,15 +450,13 @@ namespace prismlint
 				--end;
 			}
 
-			return end >= window + 6 && code.substr(end - 6, 6) == "friend" &&
-				BoundaryBefore(code, end - 6);
+			return end >= window + 6 && code.substr(end - 6, 6) == "friend" && BoundaryBefore(code, end - 6);
 		}
 
 		// ALIAS_DECLARATION at `at`: \b(?:using|concept)\s+(Name)\s*=
 		DeclarationMatch MatchAlias(std::string_view code, std::size_t at)
 		{
-			const std::size_t length =
-				StartsAt(code, at, "using") ? 5 : (StartsAt(code, at, "concept") ? 7 : 0);
+			const std::size_t length = StartsAt(code, at, "using") ? 5 : (StartsAt(code, at, "concept") ? 7 : 0);
 
 			if (length == 0 || !BoundaryBefore(code, at) || !IsSpaceAt(code, at + length))
 			{
@@ -502,8 +488,7 @@ namespace prismlint
 			const std::size_t part = SkipSpaces(code, colons + 2);
 			const std::size_t afterInline = SkipSpaces(code, part + 6);
 
-			if (StartsAt(code, part, "inline") && IsSpaceAt(code, part + 6) &&
-				IsIdentifierStartAt(code, afterInline))
+			if (StartsAt(code, part, "inline") && IsSpaceAt(code, part + 6) && IsIdentifierStartAt(code, afterInline))
 			{
 				return WordEnd(code, afterInline);
 			}
@@ -514,16 +499,14 @@ namespace prismlint
 		// NAMESPACE_DECLARATION at `at`: \bnamespace\s+ [[attributes]] A::inline B::C, then { or = (the name is the whole chain).
 		DeclarationMatch MatchNamespace(std::string_view code, std::size_t at)
 		{
-			if (!BoundaryBefore(code, at) || !StartsAt(code, at, "namespace") ||
-				!IsSpaceAt(code, at + 9))
+			if (!BoundaryBefore(code, at) || !StartsAt(code, at, "namespace") || !IsSpaceAt(code, at + 9))
 			{
 				return {};
 			}
 
 			std::size_t nameStart = SkipSpaces(code, at + 9);
 
-			for (std::size_t end = AttributeEnd(code, nameStart); end != NPOS;
-				 end = AttributeEnd(code, nameStart))
+			for (std::size_t end = AttributeEnd(code, nameStart); end != NPOS; end = AttributeEnd(code, nameStart))
 			{
 				nameStart = SkipSpaces(code, end);
 			}
@@ -535,8 +518,7 @@ namespace prismlint
 
 			std::size_t nameEnd = WordEnd(code, nameStart);
 
-			for (std::size_t next = NamespacePartEnd(code, nameEnd); next != NPOS;
-				 next = NamespacePartEnd(code, nameEnd))
+			for (std::size_t next = NamespacePartEnd(code, nameEnd); next != NPOS; next = NamespacePartEnd(code, nameEnd))
 			{
 				nameEnd = next;
 			}
@@ -565,11 +547,7 @@ namespace prismlint
 		}
 
 		// Every part of a namespace chain, each stripped and without a leading `inline `.
-		void AddNamespaceParts(
-			std::size_t offset,
-			std::string_view chain,
-			std::vector<NamedDeclaration>& named
-		)
+		void AddNamespaceParts(std::size_t offset, std::string_view chain, std::vector<NamedDeclaration>& named)
 		{
 			for (std::size_t start = 0; start <= chain.size();)
 			{
@@ -611,8 +589,7 @@ namespace prismlint
 				[](char c) { return IsUpper(c) || IsLower(c) || IsAsciiDigit(c); }
 			);
 
-			return !name.empty() && IsUpper(name[0]) && isAlphanumeric &&
-				std::any_of(name.begin() + 1, name.end(), IsLower);
+			return !name.empty() && IsUpper(name[0]) && isAlphanumeric && std::any_of(name.begin() + 1, name.end(), IsLower);
 		}
 
 		std::size_t RunEnd(std::string_view name, std::size_t at, bool (*isClass)(char))
@@ -664,17 +641,14 @@ namespace prismlint
 				const char c = out[i];
 				out[i] = isUpperWanted && IsLower(c)
 					? static_cast<char>(c - 'a' + 'A')
-					: (!isUpperWanted && IsUpper(c) ? static_cast<char>(c - 'A' + 'a') : c);
+													 : (!isUpperWanted && IsUpper(c) ? static_cast<char>(c - 'A' + 'a') : c);
 			}
 
 			return out;
 		}
 
 		// The acronym a title-case word stands for (the last preferred one whose capitalized form it is), or "".
-		std::string_view PreferredSpelling(
-			std::string_view word,
-			const std::vector<std::string>& preferred
-		)
+		std::string_view PreferredSpelling(std::string_view word, const std::vector<std::string>& preferred)
 		{
 			std::string_view found;
 
@@ -705,15 +679,11 @@ namespace prismlint
 		return walker.m_Deepest;
 	}
 
-	std::vector<std::string> LocalTypeNames(
-		const SourceFile& file,
-		const FunctionDefinition& function
-	)
+	std::vector<std::string> LocalTypeNames(const SourceFile& file, const FunctionDefinition& function)
 	{
 		// The body without its `{`, up to and with its `}`: the text the Python pattern searches.
 		const std::string_view text =
-			std::string_view(file.m_Stripped)
-				.substr(function.m_Open + 1, function.m_Close - function.m_Open);
+			std::string_view(file.m_Stripped).substr(function.m_Open + 1, function.m_Close - function.m_Open);
 
 		std::vector<std::string> names;
 
@@ -737,10 +707,7 @@ namespace prismlint
 		return names;
 	}
 
-	std::vector<ContainerUse> FindContainerUses(
-		const SourceFile& file,
-		const std::vector<std::string>& banned
-	)
+	std::vector<ContainerUse> FindContainerUses(const SourceFile& file, const std::vector<std::string>& banned)
 	{
 		const std::string_view code = file.m_Code;
 		std::vector<ContainerUse> uses;
@@ -754,14 +721,10 @@ namespace prismlint
 				const std::size_t colons = SkipSpaces(code, at + 3);
 				const std::size_t nameStart = SkipSpaces(code, colons + 2);
 				const std::size_t nameEnd = WordEnd(code, nameStart);
-				const std::string_view name = code.substr
-				(
-					std::min(nameStart, code.size()),
-					nameEnd - std::min(nameStart, nameEnd)
-				);
+				const std::string_view name =
+					code.substr(std::min(nameStart, code.size()), nameEnd - std::min(nameStart, nameEnd));
 
-				const bool isUse = StartsAt(code, at, "std") && BoundaryBefore(code, at) &&
-					StartsAt(code, colons, "::") &&
+				const bool isUse = StartsAt(code, at, "std") && BoundaryBefore(code, at) && StartsAt(code, colons, "::") &&
 					std::find(banned.begin(), banned.end(), name) != banned.end();
 
 				if (!isUse)
@@ -801,8 +764,8 @@ namespace prismlint
 			}
 
 			seen.push_back(word);
-			problem += (problem.empty() ? "" : ", ") + std::string("write ") +
-				std::string(acronym) + ", not " + std::string(word);
+			problem +=
+				(problem.empty() ? "" : ", ") + std::string("write ") + std::string(acronym) + ", not " + std::string(word);
 		}
 
 		return problem;
@@ -811,8 +774,7 @@ namespace prismlint
 	std::string FileStem(std::string_view relative)
 	{
 		const std::size_t slash = relative.rfind('/');
-		const std::string_view name =
-			slash == std::string_view::npos ? relative : relative.substr(slash + 1);
+		const std::string_view name = slash == std::string_view::npos ? relative : relative.substr(slash + 1);
 
 		return std::string(name.substr(0, name.find('.')));
 	}
@@ -820,8 +782,7 @@ namespace prismlint
 	std::string_view FileSuffix(std::string_view relative)
 	{
 		const std::size_t slash = relative.rfind('/');
-		const std::string_view name =
-			slash == std::string_view::npos ? relative : relative.substr(slash + 1);
+		const std::string_view name = slash == std::string_view::npos ? relative : relative.substr(slash + 1);
 
 		const std::size_t dot = name.rfind('.');
 

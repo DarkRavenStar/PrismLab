@@ -263,19 +263,9 @@ namespace codeformat
 		}
 	};
 
-	StructureQuery MakeFullQuery
-	(
-		const SourceText& source,
-		const TokenTable& tokens,
-		const StructureTable& annotation
-	);
+	StructureQuery MakeFullQuery(const SourceText& source, const TokenTable& tokens, const StructureTable& annotation);
 
-	StructureQuery MakeLocalQuery
-	(
-		const SourceText& source,
-		const TokenTable& tokens,
-		LocalQueryMemo& scratch
-	);
+	StructureQuery MakeLocalQuery(const SourceText& source, const TokenTable& tokens, LocalQueryMemo& scratch);
 
 	struct PassInfo
 	{
@@ -303,13 +293,7 @@ namespace codeformat
 		void* context
 	);
 
-	void AnalyzeStructure
-	(
-		const SourceText& source,
-		const TokenTable& tokens,
-		StructureTable& out,
-		Workspace& workspace
-	);
+	void AnalyzeStructure(const SourceText& source, const TokenTable& tokens, StructureTable& out, Workspace& workspace);
 
 	// Writes the source with the edits (those on the requested lines) applied; true when one overlapped another and was left.
 	bool ApplyEdits
@@ -556,20 +540,10 @@ namespace codeformat
 	};
 
 	// Notes the author's layout of `original` (options.m_OneOperandPerLine lists the chain operators besides `|`).
-	void RecordAuthorBreaks
-	(
-		std::string_view original,
-		const FormatOptions& options,
-		AuthorBreaks& out
-	);
+	void RecordAuthorBreaks(std::string_view original, const FormatOptions& options, AuthorBreaks& out);
 
 	// Puts the recorded breaks into `formatted` wherever the same tokens appear; true when `out` differs from `formatted`.
-	bool RestoreAuthorBreaks
-	(
-		std::string_view formatted,
-		const AuthorBreaks& breaks,
-		std::string& out
-	);
+	bool RestoreAuthorBreaks(std::string_view formatted, const AuthorBreaks& breaks, std::string& out);
 
 	// A document kept between requests (editor server): tokens survive edits, so a small edit re-lexes only the damaged
 	// tokens, and range formatting scans only around the requested lines. Text offsets are bytes.
@@ -592,12 +566,6 @@ namespace codeformat
 	TokenRange TokenRangeForLines(const TokenTable& tokens, const FormatOptions& options);
 
 	// Formats text; returns true when the output differs from the input. `out` is overwritten.
-	bool Format
-	(
-		std::string_view text,
-		const FormatOptions& options,
-		Workspace& work,
-		std::string& out
-	);
+	bool Format(std::string_view text, const FormatOptions& options, Workspace& work, std::string& out);
 
 } // namespace codeformat

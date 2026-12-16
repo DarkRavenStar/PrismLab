@@ -72,8 +72,7 @@ TEST_CASE("PreviewPlacementMatchesHandWorkedViews")
 {
 	PreviewCamera farther;
 	farther.m_DistanceScale = 2.0f;
-	const CameraPlacement sphere =
-		PlacePreviewCamera(PreviewRestingEye(MeshShape::SPHERE), farther);
+	const CameraPlacement sphere = PlacePreviewCamera(PreviewRestingEye(MeshShape::SPHERE), farther);
 
 	CHECK(IsNear(sphere.m_Eye.x, 0.0f));
 	CHECK(IsNear(sphere.m_Eye.y, 1.1f));
@@ -113,10 +112,7 @@ TEST_CASE("PreviewPanMovesEyeAndTargetAlongTheCameraAxes")
 	CHECK(placement.m_Target.y > 0.0f);
 	CHECK(placement.m_Target.z < 0.0f);
 	CHECK(IsNear(core::Dot(placement.m_Target, offset), 0.0f));
-	CHECK
-	(
-		IsNear(core::Length(placement.m_Target), std::hypot(DRAG_X, DRAG_Y) * PREVIEW_PAN_PER_PIXEL)
-	);
+	CHECK(IsNear(core::Length(placement.m_Target), std::hypot(DRAG_X, DRAG_Y) * PREVIEW_PAN_PER_PIXEL));
 }
 
 TEST_CASE("PreviewPanStopsAtItsLimit")
@@ -144,11 +140,7 @@ TEST_CASE("PreviewTiltStopsShortOfVertical")
 		const core::Vec3 restingEye = PreviewRestingEye(shape);
 		PreviewCamera camera;
 		TiltPreviewCamera(camera, restingEye, FAR_DRAG);
-		CHECK(IsNear
-		(
-			ElevationOfPlacement(PlacePreviewCamera(restingEye, camera)),
-			CAMERA_ELEVATION_LIMIT
-		));
+		CHECK(IsNear(ElevationOfPlacement(PlacePreviewCamera(restingEye, camera)), CAMERA_ELEVATION_LIMIT));
 
 		// One pixel back acts at once: nothing was stored past the limit.
 		TiltPreviewCamera(camera, restingEye, -1.0f);
@@ -159,11 +151,7 @@ TEST_CASE("PreviewTiltStopsShortOfVertical")
 		));
 
 		TiltPreviewCamera(camera, restingEye, -FAR_DRAG);
-		CHECK(IsNear
-		(
-			ElevationOfPlacement(PlacePreviewCamera(restingEye, camera)),
-			-CAMERA_ELEVATION_LIMIT
-		));
+		CHECK(IsNear(ElevationOfPlacement(PlacePreviewCamera(restingEye, camera)), -CAMERA_ELEVATION_LIMIT));
 	}
 }
 
@@ -184,11 +172,8 @@ TEST_CASE("PreviewZoomStaysInItsRange")
 	PreviewCamera camera;
 	ZoomPreviewCamera(camera, 1.0f);
 	CHECK(camera.m_DistanceScale < 1.0f);
-	CHECK(IsNear
-	(
-		core::Length(PlacePreviewCamera(restingEye, camera).m_Eye),
-		core::Length(restingEye) * camera.m_DistanceScale
-	));
+	CHECK(IsNear(core::Length(PlacePreviewCamera(restingEye, camera).m_Eye), core::Length(restingEye) * camera.m_DistanceScale)
+	);
 
 	ZoomPreviewCamera(camera, FAR_WHEEL);
 	CHECK(camera.m_DistanceScale == PREVIEW_MIN_DISTANCE_SCALE);

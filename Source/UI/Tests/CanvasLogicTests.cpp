@@ -122,22 +122,9 @@ TEST_CASE("UiHitTestNodeSocketFrame")
 	CHECK(ui::HitTestNode(state, g.View(), { 500.0f, 10.0f }) == 1);
 	CHECK(ui::HitTestNode(state, g.View(), { 300.0f, 250.0f }) == ui::INVALID_INDEX);
 	const ui::Vec2 outputPosition = state.m_SocketPositions[0];
-	CHECK
-	(
-		ui::HitTestSocket
-		(
-			state,
-			g.View(),
-			{ outputPosition.x + 4.0f, outputPosition.y + 3.0f },
-			10.0f
-		) == 0
-	);
+	CHECK(ui::HitTestSocket(state, g.View(), { outputPosition.x + 4.0f, outputPosition.y + 3.0f }, 10.0f) == 0);
 
-	CHECK
-	(
-		ui::HitTestSocket(state, g.View(), { outputPosition.x + 40.0f, outputPosition.y }, 10.0f) ==
-		ui::INVALID_INDEX
-	);
+	CHECK(ui::HitTestSocket(state, g.View(), { outputPosition.x + 40.0f, outputPosition.y }, 10.0f) == ui::INVALID_INDEX);
 
 	CHECK(ui::HitTestFrameHeader(g.View(), { 100.0f, -40.0f }) == 0);
 	CHECK(ui::HitTestFrameHeader(g.View(), { 100.0f, 100.0f }) == ui::INVALID_INDEX);
@@ -294,15 +281,10 @@ TEST_CASE("UiValueFieldsBelongToUnlinkedInputsWithAValue")
 	const ui::Rect& card = state.m_NodeLayouts[1].m_Rect;
 	CHECK(field.min.x > ui::RectCenter(card).x - ui::NODE_WIDTH * 0.1f);
 	CHECK(field.max.x == card.max.x - ui::VALUE_FIELD_RIGHT_MARGIN);
-	CHECK((field.min.y < state.m_SocketPositions[2].y && field.max.y > state.m_SocketPositions[2].y)
-	);
+	CHECK((field.min.y < state.m_SocketPositions[2].y && field.max.y > state.m_SocketPositions[2].y));
 
 	CHECK(ui::HitTestValueField(state, graph.View(), ui::RectCenter(field)) == 2u);
-	CHECK
-	(
-		ui::HitTestValueField(state, graph.View(), { card.min.x + 20.0f, field.min.y }) ==
-		ui::INVALID_INDEX
-	);
+	CHECK(ui::HitTestValueField(state, graph.View(), { card.min.x + 20.0f, field.min.y }) == ui::INVALID_INDEX);
 
 	state.m_View.m_Zoom = 0.1f;
 	CHECK(ui::HitTestValueField(state, graph.View(), ui::RectCenter(field)) == 2u);
@@ -360,10 +342,7 @@ TEST_CASE("UiAnUnlinkedVectorInputTakesOneCardRowPerComponent")
 	graph.m_Sockets[2].m_Type = ui::SocketType::VECTOR;
 	ui::ComputeLayout(state, graph.View());
 	CHECK(mixHeight() == numberHeight + 2.0f * ui::NODE_ROW_HEIGHT);
-	CHECK
-	(
-		ui::NodeCardHeight(graph.View(), graph.m_Nodes[1], state.m_IsSocketLinked) == mixHeight()
-	);
+	CHECK(ui::NodeCardHeight(graph.View(), graph.m_Nodes[1], state.m_IsSocketLinked) == mixHeight());
 
 	graph.m_Sockets[2].m_ComponentCount = 2;
 	ui::ComputeLayout(state, graph.View());
@@ -379,10 +358,7 @@ TEST_CASE("UiAnUnlinkedVectorInputTakesOneCardRowPerComponent")
 	ui::GraphView unlinked = graph.View();
 	unlinked.m_Links = {};
 	ui::ComputeLayout(state, unlinked);
-	CHECK
-	(
-		state.m_SocketPositions[2].y - state.m_SocketPositions[1].y == 3.0f * ui::NODE_ROW_HEIGHT
-	);
+	CHECK(state.m_SocketPositions[2].y - state.m_SocketPositions[1].y == 3.0f * ui::NODE_ROW_HEIGHT);
 }
 
 TEST_CASE("UiEveryVectorComponentHasItsOwnValueField")
@@ -398,10 +374,7 @@ TEST_CASE("UiEveryVectorComponentHasItsOwnValueField")
 		CAPTURE(component);
 		const ui::Rect field = ui::ValueFieldRect(state, 2, component);
 		u32 hitComponent = ui::MAX_VECTOR_COMPONENTS;
-		CHECK
-		(
-			ui::HitTestValueField(state, graph.View(), ui::RectCenter(field), &hitComponent) == 2u
-		);
+		CHECK(ui::HitTestValueField(state, graph.View(), ui::RectCenter(field), &hitComponent) == 2u);
 
 		CHECK(hitComponent == component);
 		CHECK(field.max.y < state.m_NodeLayouts[1].m_Rect.max.y);
@@ -453,17 +426,10 @@ TEST_CASE("UiPaletteSemantics")
 	CHECK(((accent >> 16) & 0xffu) > (accent & 0xffu));
 	const u32 error = ui::ThemeColor(ui::ColorRole::STATUS_ERROR);
 	CHECK((error & 0xffu) > ((error >> 16) & 0xffu));
-	CHECK
-	(
-		ui::PackColor({ 0x11 / 255.0f, 0x22 / 255.0f, 0x33 / 255.0f, 0x44 / 255.0f }) == 0x44332211u
-	);
+	CHECK(ui::PackColor({ 0x11 / 255.0f, 0x22 / 255.0f, 0x33 / 255.0f, 0x44 / 255.0f }) == 0x44332211u);
 
 	CHECK(ui::SocketColor(ui::SocketType::FLOAT) != ui::SocketColor(ui::SocketType::VECTOR));
-	CHECK
-	(
-		ui::MixColors(ui::PACKED_BLACK, ui::PACKED_WHITE, 0.5f) ==
-		ui::PackColor({ 0.502f, 0.502f, 0.502f, 1.0f })
-	);
+	CHECK(ui::MixColors(ui::PACKED_BLACK, ui::PACKED_WHITE, 0.5f) == ui::PackColor({ 0.502f, 0.502f, 0.502f, 1.0f }));
 
 	CHECK
 	(

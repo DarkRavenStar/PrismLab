@@ -13,22 +13,20 @@
 
 namespace
 {
-	using namespace editor;
-
 	constexpr f32 STRESS_LATTICE_SPACING = 2.0f; // lattice spacing the panel builds its scene with
 
-	bool CreateStressGPU(StressGPU& gpu, EditorGPU& editorGpu)
+	bool CreateStressGPU(editor::StressGPU& gpu, editor::EditorGPU& editorGpu)
 	{
 		gpu.m_HasTriedCreate = true;
 
-		if (!EnsureEditorGPU(editorGpu))
+		if (!editor::EnsureEditorGPU(editorGpu))
 		{
 			CORE_LOG_INFO("stress picture: no GPU device, the panel keeps the top-down map");
 
 			return false;
 		}
 
-		if (!EnsureEditorShaderBlobs(editorGpu))
+		if (!editor::EnsureEditorShaderBlobs(editorGpu))
 		{
 			char shaderDirectory[512];
 			render::DefaultShaderDirectory(shaderDirectory, sizeof shaderDirectory);
@@ -44,7 +42,7 @@ namespace
 
 	// Moves `gpu.m_Texture` into `gpu.m_RetiredTexture` so the current frame's already-recorded ImGui draw data can
 	// still present it; the next UpdateStressGPU destroys `m_RetiredTexture` before mutating the backing target.
-	void DeferRetireTexture(StressGPU& gpu)
+	void DeferRetireTexture(editor::StressGPU& gpu)
 	{
 		if (gpu.m_Texture != nullptr)
 		{
@@ -56,7 +54,7 @@ namespace
 	}
 
 	// True when a pending resize or renderer recreation needs the zero-readback wrapper retired first.
-	bool ShouldDeferForZeroReadbackWrapper(const StressGPU& gpu, u32 requestedInstanceCount)
+	bool ShouldDeferForZeroReadbackWrapper(const editor::StressGPU& gpu, u32 requestedInstanceCount)
 	{
 		if (!gpu.m_UsesZeroReadback || gpu.m_Texture == nullptr)
 		{
@@ -65,8 +63,7 @@ namespace
 
 		const u32 width = gpu.m_SizeTracker.m_CurrentWidth;
 		const u32 height = gpu.m_SizeTracker.m_CurrentHeight;
-		const bool needsResize = width != 0 && height != 0 &&
-			(width != gpu.m_Width || height != gpu.m_Height) &&
+		const bool needsResize = width != 0 && height != 0 && (width != gpu.m_Width || height != gpu.m_Height) &&
 			render::ShouldTryRenderSize(gpu.m_RefusedSize, width, height);
 
 		const bool needsRecreate = gpu.m_RendererInstanceCount != requestedInstanceCount;
@@ -75,7 +72,7 @@ namespace
 	}
 
 	// The renderer keeps GPU copies of the mesh, material and instance tables; a new scene needs a new renderer.
-	bool RecreateRenderer(StressGPU& gpu, EditorGPU& editorGpu, u32 instanceCount)
+	bool RecreateRenderer(editor::StressGPU& gpu, editor::EditorGPU& editorGpu, u32 instanceCount)
 	{
 		if (gpu.m_RendererInstanceCount != 0)
 		{
@@ -106,7 +103,7 @@ namespace
 
 	// Takes the tracked size: the renderer's colour target follows it (a renderer made later is made at it). A target that
 	// cannot be made at the new size keeps the old one.
-	void ResizeStressPicture(StressGPU& gpu)
+	void ResizeStressPicture(editor::StressGPU& gpu)
 	{
 		const u32 width = gpu.m_SizeTracker.m_CurrentWidth;
 		const u32 height = gpu.m_SizeTracker.m_CurrentHeight;
@@ -141,7 +138,7 @@ namespace
 	}
 
 	// What the picture for the panel's present state depends on.
-	StressPictureKey MakeStressPictureKey(const StressGPU& gpu, const StressPanel& panel)
+	editor::StressPictureKey MakeStressPictureKey(const editor::StressGPU& gpu, const editor::StressPanel& panel)
 	{
 		return
 		{
@@ -159,13 +156,13 @@ namespace
 	// Returns true when the zero-readback path succeeded (or rendered nothing to fall back from); false when wrapping
 	// failed and the caller should fall back to CPU readback + upload.
 	bool RenderStressPictureZeroReadback(
-		StressGPU& gpu,
-		EditorGPU& editorGpu,
-		StressPanel& panel,
+		editor::StressGPU& gpu,
+		editor::EditorGPU& editorGpu,
+		editor::StressPanel& panel,
 		SDL_Renderer* renderer,
 		const render::CullView& cullView,
 		const render::ViewParameters& viewParameters,
-		const StressPictureKey& pictureKey
+		const editor::StressPictureKey& pictureKey
 	)
 	{
 		if (!gpu.m_UsesZeroReadback && gpu.m_Texture != nullptr)
@@ -203,17 +200,13 @@ namespace
 		{
 			++gpu.m_PictureCount;
 			gpu.m_HasPicture = true;
-			gpu.m_PictureHash = HashStressPicture(pictureKey);
+			gpu.m_PictureHash = editor::HashStressPicture(pictureKey);
 			gpu.m_UsesZeroReadback = true;
 
 			return true;
 		}
 
-		CORE_LOG_WARNING
-		(
-			"stress picture: texture wrap failed (%s), falling back to CPU readback",
-			SDL_GetError()
-		);
+		CORE_LOG_WARNING("stress picture: texture wrap failed (%s), falling back to CPU readback", SDL_GetError());
 
 		gpu.m_IsZeroReadbackDisabled = true;
 
@@ -223,46 +216,27 @@ namespace
 	// One RenderScene of the panel's scene from its orbiting camera, wrapped zero-readback on a shared SDL_GPUDevice
 	// or read back and uploaded when devices differ; remembers the key it drew for (gpu.m_PictureHash) on success.
 	void RenderStressPicture(
-		StressGPU& gpu,
-		EditorGPU& editorGpu,
-		StressPanel& panel,
+		editor::StressGPU& gpu,
+		editor::EditorGPU& editorGpu,
+		editor::StressPanel& panel,
 		SDL_Renderer* renderer,
-		const StressPictureKey& pictureKey,
+		const editor::StressPictureKey& pictureKey,
 		bool canZeroReadback
 	)
 	{
 		const f32 aspect = static_cast<f32>(gpu.m_Width) / static_cast<f32>(gpu.m_Height);
-		const render::StressCameraState camera = render::MakeStressCamera
-		(
-			panel.m_BuiltInstanceCount,
-			STRESS_LATTICE_SPACING,
-			aspect,
-			panel.m_OrbitAngle
-		);
+		const render::StressCameraState camera =
+			render::MakeStressCamera(panel.m_BuiltInstanceCount, STRESS_LATTICE_SPACING, aspect, panel.m_OrbitAngle);
 
-		const render::CullView cullView = render::MakeCullView
-		(
-			camera.m_ViewProjection,
-			camera.m_Position,
-			camera.m_FarDistance,
-			render::PassType::FORWARD
-		);
+		const render::CullView cullView =
+			render::MakeCullView(camera.m_ViewProjection, camera.m_Position, camera.m_FarDistance, render::PassType::FORWARD);
 
 		render::ViewParameters viewParameters;
 		viewParameters.m_ViewProjection = camera.m_ViewProjection;
 		viewParameters.m_CameraPosition = camera.m_Position;
 
 		if (canZeroReadback && !gpu.m_IsZeroReadbackDisabled &&
-			RenderStressPictureZeroReadback
-			(
-				gpu,
-				editorGpu,
-				panel,
-				renderer,
-				cullView,
-				viewParameters,
-				pictureKey
-			))
+			RenderStressPictureZeroReadback(gpu, editorGpu, panel, renderer, cullView, viewParameters, pictureKey))
 		{
 			return;
 		}
@@ -292,7 +266,7 @@ namespace
 			{
 				++gpu.m_PictureCount;
 				gpu.m_HasPicture = true;
-				gpu.m_PictureHash = HashStressPicture(pictureKey);
+				gpu.m_PictureHash = editor::HashStressPicture(pictureKey);
 			}
 			else if (render::UploadRGBAToSdlTextureDeferringOld
 					 (
@@ -306,7 +280,7 @@ namespace
 			{
 				++gpu.m_PictureCount;
 				gpu.m_HasPicture = true;
-				gpu.m_PictureHash = HashStressPicture(pictureKey);
+				gpu.m_PictureHash = editor::HashStressPicture(pictureKey);
 			}
 			else
 			{

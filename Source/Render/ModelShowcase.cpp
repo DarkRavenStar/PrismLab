@@ -8,26 +8,9 @@
 
 namespace
 {
-	using render::MaterialHandle;
-	using render::MaterialRecord;
-	using render::MaterialTable;
-	using render::MAX_GPU_LOD_COUNT;
-	using render::MeshHandle;
-	using render::MeshLOD;
-	using render::MeshLODSource;
-	using render::MeshOptimizeOptions;
-	using render::ModelAsset;
-	using render::ModelImage;
-	using render::ModelInstance;
-	using render::ModelMaterial;
-	using render::ModelPrimitive;
-	using render::ModelTextureSlot;
-	using render::NO_INDEX;
-	using render::OptimizePrimitive;
-	using render::StressScene;
 
 	// Model space to a unit-sized, centred model: scale to a bounding sphere of radius 0.5, move the centre to the origin.
-	core::Affine NormalizingTransform(const ModelAsset& model)
+	core::Affine NormalizingTransform(const render::ModelAsset& model)
 	{
 		const f32 scale = 0.5f / std::fmax(model.m_BoundingSphere.m_Radius, 1e-4f);
 		core::Affine normalizingTransform = core::MakeAffine({}, 0.0f, scale);
@@ -44,7 +27,7 @@ namespace
 		static const f32 PATTERN[8][3] =
 		{ { 1.0f, 1.0f, 1.0f },
 		{ 1.0f, 0.55f, 0.45f },
-										   { 0.5f, 0.85f, 0.5f },
+		{ 0.5f, 0.85f, 0.5f },
 										   { 0.5f, 0.6f, 1.0f },
 										   { 1.0f, 0.9f, 0.4f },
 										   { 0.9f, 0.5f, 0.9f },
@@ -58,7 +41,7 @@ namespace
 	}
 
 	// Levels the showcase builds for a primitive that came without any: the GPU culler picks per instance by screen-space error.
-	constexpr u32 SHOWCASE_LOD_COUNT = MAX_GPU_LOD_COUNT - 1;
+	constexpr u32 SHOWCASE_LOD_COUNT = render::MAX_GPU_LOD_COUNT - 1;
 	// each level keeps about this share of the indices of the one before; the error limit is MeshOptimizeOptions' default
 	constexpr f32 SHOWCASE_LOD_INDEX_RATIO = 0.25f;
 	// below this many indices a mesh is not worth simplifying
@@ -66,34 +49,34 @@ namespace
 
 	// The simplified levels of `primitive`: its own when the importer made them, else built here (meshoptimizer, the vertices
 	// and the full mesh stay as they are). `built` keeps the indices the returned views point into.
-	std::vector<MeshLODSource> LevelsOf(const ModelPrimitive& primitive, ModelPrimitive& built)
+	std::vector<render::MeshLODSource> LevelsOf(const render::ModelPrimitive& primitive, render::ModelPrimitive& built)
 	{
-		const ModelPrimitive* source = &primitive;
+		const render::ModelPrimitive* source = &primitive;
 
 		if (primitive.m_Lods.empty() &&
 			primitive.m_Mesh.m_Indices.size() >= MIN_INDICES_FOR_LODS)
 		{
-			MeshOptimizeOptions options;
+			render::MeshOptimizeOptions options;
 			options.m_IsCacheOptimized = false;
 			options.m_IsFetchOptimized = false;
 			options.m_LodCount = SHOWCASE_LOD_COUNT;
 			options.m_LodIndexRatio = SHOWCASE_LOD_INDEX_RATIO;
 			built.m_Mesh = primitive.m_Mesh;
-			OptimizePrimitive(built, options);
+			render::OptimizePrimitive(built, options);
 			source = &built;
 		}
 
-		std::vector<MeshLODSource> levels;
+		std::vector<render::MeshLODSource> levels;
 		const u64 lodIndexTotal = source->m_LodIndices.size();
 		f32 previousError = 0.0f;
 
-		for (const MeshLOD& lod : source->m_Lods)
+		for (const render::MeshLOD& lod : source->m_Lods)
 		{
 			// whole triangles inside m_LodIndices, finite non-negative errors that do not shrink (AddMesh checks the vertices)
 			const u64 lodEnd = static_cast<u64>(lod.m_FirstIndex) + lod.m_IndexCount;
 
-			if (lod.m_IndexCount < 3 || lod.m_IndexCount % 3 != 0 || lodEnd > lodIndexTotal ||
-				!std::isfinite(lod.m_Error) || lod.m_Error < previousError)
+			if (lod.m_IndexCount < 3 || lod.m_IndexCount % 3 != 0 || lodEnd > lodIndexTotal || !std::isfinite(lod.m_Error) ||
+				lod.m_Error < previousError)
 			{
 				continue;
 			}
@@ -117,7 +100,7 @@ namespace
 	// below it the sRGB curve is a straight line
 	constexpr f64 SRGB_LINEAR_SEGMENT_END = 0.04045;
 
-	ImageMean MeanOfImage(const ModelImage& image)
+	ImageMean MeanOfImage(const render::ModelImage& image)
 	{
 		ImageMean mean;
 		const u64 texelCount = static_cast<u64>(image.m_Width) * image.m_Height;
@@ -161,13 +144,13 @@ namespace
 	// The mean of the image a texture slot reads, or white when the slot has no usable image. Each image is reduced once and the
 	// result is shared by every material (and every tint variant, and so every copy) that reads it.
 	ImageMean SharedMean(
-		const ModelAsset& model,
+		const render::ModelAsset& model,
 		std::vector<ImageMean>& cache,
 		std::vector<u8>& isCached,
-		const ModelTextureSlot& slot
+		const render::ModelTextureSlot& slot
 	)
 	{
-		if (slot.m_Image == NO_INDEX || slot.m_Image >= model.m_Images.size())
+		if (slot.m_Image == render::NO_INDEX || slot.m_Image >= model.m_Images.size())
 		{
 			return {};
 		}
@@ -184,36 +167,34 @@ namespace
 	// Per model: a mesh per primitive, a material per (model material, tint variant) plus one default per variant.
 	struct ModelHandles
 	{
-		std::vector<MeshHandle> m_Meshes;
+		std::vector<render::MeshHandle> m_Meshes;
 		// [(material index) * variants + variant]; the last block is the default
-		std::vector<MaterialHandle> m_Materials;
+		std::vector<render::MaterialHandle> m_Materials;
 		core::Affine m_NormalizingTransform;
 	};
 
 	// The record for one (model material, tint variant) pair; `material` equal to the material count is the default one.
-	MaterialRecord MakeShowcaseMaterialRecord(
-		const ModelAsset& model,
+	render::MaterialRecord MakeShowcaseMaterialRecord(
+		const render::ModelAsset& model,
 		size_t material,
 		u32 variant,
 		std::vector<ImageMean>& imageMeans,
 		std::vector<u8>& isMeanCached
 	)
 	{
-		MaterialRecord record;
+		render::MaterialRecord record;
 
 		if (material >= model.m_Materials.size())
 		{
 			return record;
 		}
 
-		const ModelMaterial& source = model.m_Materials[material];
+		const render::ModelMaterial& source = model.m_Materials[material];
 		f32 tint[3];
 		TintFor(variant, tint);
-		const ImageMean baseMean =
-			SharedMean(model, imageMeans, isMeanCached, source.m_BaseColorTexture);
+		const ImageMean baseMean = SharedMean(model, imageMeans, isMeanCached, source.m_BaseColorTexture);
 
-		const ImageMean metalRoughMean =
-			SharedMean(model, imageMeans, isMeanCached, source.m_MetallicRoughnessTexture);
+		const ImageMean metalRoughMean = SharedMean(model, imageMeans, isMeanCached, source.m_MetallicRoughnessTexture);
 
 		for (u32 c = 0; c < 3; ++c)
 		{
@@ -230,8 +211,8 @@ namespace
 
 	// Adds every (material, variant) record of one model to the table and keeps the handles; false when the table is full.
 	bool AddModelMaterials(
-		MaterialTable& materials,
-		const ModelAsset& model,
+		render::MaterialTable& materials,
+		const render::ModelAsset& model,
 		u32 variants,
 		std::vector<ImageMean>& imageMeans,
 		std::vector<u8>& isMeanCached,
@@ -242,10 +223,10 @@ namespace
 		{
 			for (u32 variant = 0; variant < variants; ++variant)
 			{
-				const MaterialRecord record =
+				const render::MaterialRecord record =
 					MakeShowcaseMaterialRecord(model, material, variant, imageMeans, isMeanCached);
 
-				const MaterialHandle handle = AddMaterial(materials, record);
+				const render::MaterialHandle handle = AddMaterial(materials, record);
 
 				if (core::IsNullHandle(handle))
 				{
@@ -262,8 +243,8 @@ namespace
 	// Adds the instance rows of one copy of `model` at `placement`: one row per node, the placement applied to every node
 	// transform in one batch, and records each row's transform below the placement for AnimateStressScene.
 	void AddModelCopy(
-		StressScene& scene,
-		const ModelAsset& model,
+		render::StressScene& scene,
+		const render::ModelAsset& model,
 		const ModelHandles& modelHandles,
 		const core::Affine& placement,
 		u32 variant,
@@ -281,30 +262,21 @@ namespace
 			composed[n] = model.m_Instances[n].m_WorldFromLocal;
 		}
 
-		core::ComposeAffines
-		(
-			outer,
-			composed.data(),
-			static_cast<u32>(composed.size()),
-			composed.data()
-		);
+		core::ComposeAffines(outer, composed.data(), static_cast<u32>(composed.size()), composed.data());
 
 		size_t nodeIndex = 0;
 
-		for (const ModelInstance& instance : model.m_Instances)
+		for (const render::ModelInstance& instance : model.m_Instances)
 		{
-			const u32 materialIndex = instance.m_Material != NO_INDEX
+			const u32 materialIndex = instance.m_Material != render::NO_INDEX
 				? instance.m_Material
 				: model.m_Primitives[instance.m_Primitive].m_Material;
-			const u32 block = materialIndex != NO_INDEX && materialIndex < model.m_Materials.size()
+			const u32 block = materialIndex != render::NO_INDEX && materialIndex < model.m_Materials.size()
 				? materialIndex
 				: static_cast<u32>(model.m_Materials.size());
 
 			// below the placement: what AnimateStressScene composes a moved placement with (node scale included)
-			scene.m_RowFromPlacement.push_back
-			(
-				core::Compose(modelHandles.m_NormalizingTransform, instance.m_WorldFromLocal)
-			);
+			scene.m_RowFromPlacement.push_back(core::Compose(modelHandles.m_NormalizingTransform, instance.m_WorldFromLocal));
 
 			AddInstance
 			(
@@ -321,14 +293,14 @@ namespace
 namespace render
 {
 	bool CreateModelShowcase(
-		StressScene& scene,
-		const std::vector<const ModelAsset*>& models,
+		render::StressScene& scene,
+		const std::vector<const render::ModelAsset*>& models,
 		const StressDesc& desc,
 		f32 aspect,
 		core::Allocator allocator
 	)
 	{
-		scene = StressScene{};
+		scene = render::StressScene{};
 
 		if (models.empty())
 		{
@@ -342,18 +314,17 @@ namespace render
 
 		for (size_t m = 0; m < models.size(); ++m)
 		{
-			const ModelAsset& model = *models[m];
+			const render::ModelAsset& model = *models[m];
 			handles[m].m_NormalizingTransform = NormalizingTransform(model);
 			// The tables hold no textures (ModelShowcase.h), so a textured material is stood in for by the mean of its textures:
 			// a leather helmet is brown, not white.
 			std::vector<ImageMean> imageMeans(model.m_Images.size());
 			std::vector<u8> isMeanCached(model.m_Images.size(), 0);
 
-			for (const ModelPrimitive& primitive : model.m_Primitives)
+			for (const render::ModelPrimitive& primitive : model.m_Primitives)
 			{
-				ModelPrimitive builtLevels;
-				const MeshHandle mesh =
-					AddMesh(scene.m_Meshes, primitive.m_Mesh, LevelsOf(primitive, builtLevels));
+				render::ModelPrimitive builtLevels;
+				const render::MeshHandle mesh = AddMesh(scene.m_Meshes, primitive.m_Mesh, LevelsOf(primitive, builtLevels));
 
 				if (core::IsNullHandle(mesh))
 				{
@@ -363,15 +334,7 @@ namespace render
 				handles[m].m_Meshes.push_back(mesh);
 			}
 
-			if (!AddModelMaterials
-				(
-					scene.m_Materials,
-					model,
-					variants,
-					imageMeans,
-					isMeanCached,
-					handles[m]
-				))
+			if (!AddModelMaterials(scene.m_Materials, model, variants, imageMeans, isMeanCached, handles[m]))
 			{
 				return false;
 			}
@@ -402,8 +365,7 @@ namespace render
 
 		scene.m_PlacementFirstRow.push_back(InstanceRowCount(scene.m_Instances));
 
-		const StressCameraState camera =
-			MakeStressCamera(desc.m_InstanceCount, desc.m_Spacing, aspect, 0.0f);
+		const StressCameraState camera = MakeStressCamera(desc.m_InstanceCount, desc.m_Spacing, aspect, 0.0f);
 
 		scene.m_ViewProjection = camera.m_ViewProjection;
 		scene.m_CameraPosition = camera.m_Position;

@@ -108,12 +108,7 @@ namespace
 	}
 
 	// One application frame of the panels named in `panelBits`, in the order main.cpp updates them.
-	void UpdatePanels(
-		Panels& panels,
-		editor::EditorGPU& editorGpu,
-		const SharedInputs& inputs,
-		u32 panelBits
-	)
+	void UpdatePanels(Panels& panels, editor::EditorGPU& editorGpu, const SharedInputs& inputs, u32 panelBits)
 	{
 		if ((panelBits & MODEL_VIEWER_BIT) != 0)
 		{
@@ -129,14 +124,7 @@ namespace
 
 		if ((panelBits & STRESS_BIT) != 0)
 		{
-			editor::UpdateStressGPU
-			(
-				panels.m_StressGPU,
-				editorGpu,
-				inputs.m_Renderer,
-				panels.m_Stress,
-				panels.m_StressRequest
-			);
+			editor::UpdateStressGPU(panels.m_StressGPU, editorGpu, inputs.m_Renderer, panels.m_Stress, panels.m_StressRequest);
 		}
 
 		if ((panelBits & PREVIEW_BIT) != 0)
@@ -162,8 +150,7 @@ namespace
 	bool AreDrawn(const Panels& panels, u32 panelBits)
 	{
 		const bool isViewerDrawn = panels.m_ModelViewerGpu.m_HasPicture &&
-			panels.m_ModelViewerGpu.m_Viewer.m_GraphCompile.m_State ==
-				render::MaterialProgramState::READY;
+			panels.m_ModelViewerGpu.m_Viewer.m_GraphCompile.m_State == render::MaterialProgramState::READY;
 
 		return ((panelBits & MODEL_VIEWER_BIT) == 0 || isViewerDrawn) &&
 			((panelBits & STRESS_BIT) == 0 || panels.m_StressGPU.m_PictureCount > 0) &&
@@ -201,16 +188,13 @@ namespace
 
 			if (recorded != nullptr)
 			{
-				isRecordedTextureAlive = isRecordedTextureAlive &&
+				isRecordedTextureAlive =
+					isRecordedTextureAlive &&
 					SDL_RenderTexture(inputs.m_Renderer, recorded, nullptr, nullptr);
 			}
 		}
 
-		Check
-		(
-			isRecordedTextureAlive,
-			"the texture ImGui recorded before a resize still renders after it"
-		);
+		Check(isRecordedTextureAlive, "the texture ImGui recorded before a resize still renders after it");
 
 		const editor::StressGPU& gpu = panels.m_StressGPU;
 		f32 textureWidth = 0.0f;
@@ -226,8 +210,7 @@ namespace
 		(
 			gpu.m_Width == area.m_Width && gpu.m_Height == area.m_Height &&
 				gpu.m_Pixels.size() == static_cast<size_t>(area.m_Width) * area.m_Height * 4 &&
-				static_cast<u32>(textureWidth) == area.m_Width &&
-				static_cast<u32>(textureHeight) == area.m_Height,
+				static_cast<u32>(textureWidth) == area.m_Width && static_cast<u32>(textureHeight) == area.m_Height,
 			what
 		);
 	}
@@ -252,23 +235,9 @@ namespace
 			"the stress picture starts at its default size"
 		);
 
-		CheckStressPictureSize
-		(
-			*panels,
-			editorGpu,
-			inputs,
-			STRESS_AREA_720P,
-			"a 1280 x 720 area is rendered 1:1"
-		);
+		CheckStressPictureSize(*panels, editorGpu, inputs, STRESS_AREA_720P, "a 1280 x 720 area is rendered 1:1");
 
-		CheckStressPictureSize
-		(
-			*panels,
-			editorGpu,
-			inputs,
-			STRESS_AREA_4K,
-			"a 3840 x 2160 area is rendered 1:1"
-		);
+		CheckStressPictureSize(*panels, editorGpu, inputs, STRESS_AREA_4K, "a 3840 x 2160 area is rendered 1:1");
 
 		DestroyPanels(*panels, editorGpu);
 	}
@@ -317,11 +286,7 @@ namespace
 	}
 
 	// A picture was drawn (not empty, not one flat colour) and both runs drew the same bytes.
-	void CheckSamePicture(
-		const std::vector<u8>& shared,
-		const std::vector<u8>& alone,
-		const char* what
-	)
+	void CheckSamePicture(const std::vector<u8>& shared, const std::vector<u8>& alone, const char* what)
 	{
 		bool isFlat = true;
 
@@ -332,21 +297,11 @@ namespace
 
 		std::printf("%s: %zu and %zu bytes\n", what, shared.size(), alone.size());
 		Check(!shared.empty() && !isFlat, "the picture is not empty and not one colour");
-		Check
-		(
-			shared == alone,
-			"the shared device draws the same bytes as a device of the panel's own"
-		);
+		Check(shared == alone, "the shared device draws the same bytes as a device of the panel's own");
 	}
 
 	// RGBA8 rows, top row first, as the panels read their pictures back.
-	void SavePicture(
-		const char* folder,
-		const char* name,
-		std::vector<u8>& rgba,
-		u32 width,
-		u32 height
-	)
+	void SavePicture(const char* folder, const char* name, std::vector<u8>& rgba, u32 width, u32 height)
 	{
 		const std::string path = std::string(folder) + "/" + name;
 		SDL_Surface* surface = nullptr;
@@ -384,16 +339,12 @@ namespace
 			UpdatePanels(*panels, editorGpu, inputs, ALL_PANEL_BITS);
 		}
 
-		Check
-		(
-			g_LoggedDeviceCount == 0u && editorGpu.m_DeviceCreateCount == 0,
-			"no panel creates a device"
-		);
+		Check(g_LoggedDeviceCount == 0u && editorGpu.m_DeviceCreateCount == 0, "no panel creates a device");
 
 		Check
 		(
-			panels->m_ModelViewerGpu.m_Texture == nullptr &&
-				panels->m_StressGPU.m_Texture == nullptr && panels->m_Preview.m_Texture == nullptr,
+			panels->m_ModelViewerGpu.m_Texture == nullptr && panels->m_StressGPU.m_Texture == nullptr &&
+				panels->m_Preview.m_Texture == nullptr,
 			"no panel has a texture"
 		);
 
@@ -406,8 +357,7 @@ namespace
 
 		Check
 		(
-			!panels->m_ModelViewerGpu.m_IsReady && !panels->m_StressGPU.m_IsReady &&
-				!panels->m_Preview.m_IsReady,
+			!panels->m_ModelViewerGpu.m_IsReady && !panels->m_StressGPU.m_IsReady && !panels->m_Preview.m_IsReady,
 			"no panel is ready"
 		);
 
@@ -437,8 +387,7 @@ namespace
 		char shaderDirectory[512];
 		render::DefaultShaderDirectory(shaderDirectory, sizeof shaderDirectory);
 		render::ShaderBlobs blobs;
-		const bool hasShaders =
-			render::LoadShaderBlobs(shaderDirectory, render::UsesSpirvShaders(device), blobs);
+		const bool hasShaders = render::LoadShaderBlobs(shaderDirectory, render::UsesSpirvShaders(device), blobs);
 
 		render::DestroyDevice(device);
 
@@ -487,11 +436,7 @@ int main(int argumentCount, char** arguments)
 	};
 
 	Check(renderer != nullptr, "software renderer on a surface (no window)");
-	Check
-	(
-		inputs.m_Material != nullptr && inputs.m_Material->m_Version != 0,
-		"the pbr scene compiles its material"
-	);
+	Check(inputs.m_Material != nullptr && inputs.m_Material->m_Version != 0, "the pbr scene compiles its material");
 
 	if (g_FailureCount != 0)
 	{
@@ -524,23 +469,9 @@ int main(int argumentCount, char** arguments)
 			editor::MODEL_VIEWER_PICTURE_SIZE
 		);
 
-		SavePicture
-		(
-			folder,
-			"stress.bmp",
-			shared.m_Stress,
-			editor::STRESS_PICTURE_WIDTH,
-			editor::STRESS_PICTURE_HEIGHT
-		);
+		SavePicture(folder, "stress.bmp", shared.m_Stress, editor::STRESS_PICTURE_WIDTH, editor::STRESS_PICTURE_HEIGHT);
 
-		SavePicture
-		(
-			folder,
-			"material_preview.bmp",
-			shared.m_Preview,
-			render::EDITOR_PREVIEW_SIZE,
-			render::EDITOR_PREVIEW_SIZE
-		);
+		SavePicture(folder, "material_preview.bmp", shared.m_Preview, render::EDITOR_PREVIEW_SIZE, render::EDITOR_PREVIEW_SIZE);
 	}
 
 	std::printf("stress picture follows its area\n");

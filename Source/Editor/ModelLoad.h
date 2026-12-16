@@ -29,12 +29,8 @@ namespace editor
 		render::CompressionQuality m_Quality;
 	};
 
-	using ModelImportFunction = bool (*)(
-		const char* path,
-		render::ModelAsset& model,
-		render::GltfReport& report,
-		void* userData
-	);
+	using ModelImportFunction =
+		bool (*)(const char* path, render::ModelAsset& model, render::GltfReport& report, void* userData);
 
 	struct ModelLoad
 	{

@@ -47,23 +47,11 @@ namespace
 		}
 		else if (seconds < SECONDS_PER_HOUR)
 		{
-			std::snprintf
-			(
-				text,
-				size,
-				"%llu min",
-				static_cast<unsigned long long>(seconds / SECONDS_PER_MINUTE)
-			);
+			std::snprintf(text, size, "%llu min", static_cast<unsigned long long>(seconds / SECONDS_PER_MINUTE));
 		}
 		else
 		{
-			std::snprintf
-			(
-				text,
-				size,
-				"%llu h",
-				static_cast<unsigned long long>(seconds / SECONDS_PER_HOUR)
-			);
+			std::snprintf(text, size, "%llu h", static_cast<unsigned long long>(seconds / SECONDS_PER_HOUR));
 		}
 	}
 
@@ -115,23 +103,9 @@ namespace
 		const bool canRedo = undo::CanRedo(history);
 		const bool canLater = history.m_Current + 1 < history.m_Steps.size();
 
-		DrawHistoryButton
-		(
-			result,
-			"Undo",
-			canUndo,
-			editor::HistoryAction::UNDO,
-			"Back to the parent state (Ctrl+Z)"
-		);
+		DrawHistoryButton(result, "Undo", canUndo, editor::HistoryAction::UNDO, "Back to the parent state (Ctrl+Z)");
 
-		DrawHistoryButton
-		(
-			result,
-			"Redo",
-			canRedo,
-			editor::HistoryAction::REDO,
-			"Down the branch undone last (Ctrl+Shift+Z)"
-		);
+		DrawHistoryButton(result, "Redo", canRedo, editor::HistoryAction::REDO, "Down the branch undone last (Ctrl+Shift+Z)");
 
 		DrawHistoryButton
 		(
@@ -206,12 +180,7 @@ namespace
 		}
 	}
 
-	void DrawHistoryDot(
-		ImDrawList* drawList,
-		const undo::HistoryRow& row,
-		const ImVec2& dot,
-		const HistoryGeometry& geometry
-	)
+	void DrawHistoryDot(ImDrawList* drawList, const undo::HistoryRow& row, const ImVec2& dot, const HistoryGeometry& geometry)
 	{
 		if (row.m_IsCurrent)
 		{
@@ -279,13 +248,7 @@ namespace
 
 		ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(textColor));
 
-		if (ImGui::Selectable
-			(
-				label,
-				row.m_IsCurrent,
-				ImGuiSelectableFlags_None,
-				ImVec2(0.0f, 0.0f)
-			) &&
+		if (ImGui::Selectable(label, row.m_IsCurrent, ImGuiSelectableFlags_None, ImVec2(0.0f, 0.0f)) &&
 			!row.m_IsCurrent)
 		{
 			result.m_Action = editor::HistoryAction::JUMP;
@@ -310,10 +273,7 @@ namespace
 
 namespace editor
 {
-	HistoryPanelResult DrawHistoryPanel(
-		const undo::UndoHistory& history,
-		undo::HistoryLayout& layout
-	)
+	HistoryPanelResult DrawHistoryPanel(const undo::UndoHistory& history, undo::HistoryLayout& layout)
 	{
 		HistoryPanelResult result;
 		DrawHistoryButtons(history, result);
@@ -333,7 +293,7 @@ namespace editor
 			.m_Origin = ImGui::GetCursorScreenPos(),
 			.m_RowHeight = ImGui::GetTextLineHeightWithSpacing(),
 			.m_GraphWidth =
-				static_cast<f32>(layout.m_ColumnCount) * ColumnWidth() + ColumnWidth() * 0.5f,
+			static_cast<f32>(layout.m_ColumnCount) * ColumnWidth() + ColumnWidth() * 0.5f,
 			.m_LineColor = ui::ThemeColor(ui::ColorRole::TEXT_DIMMED),
 			.m_CurrentColor = ui::ThemeColor(ui::ColorRole::ACCENT),
 		};
@@ -347,21 +307,10 @@ namespace editor
 
 		while (clipper.Step())
 		{
-			for (u32 r = static_cast<u32>(clipper.DisplayStart);
-				 r < static_cast<u32>(clipper.DisplayEnd);
-				 ++r)
+			for (u32 r = static_cast<u32>(clipper.DisplayStart); r < static_cast<u32>(clipper.DisplayEnd); ++r)
 			{
 				const undo::HistoryRow& row = rows[r];
-				DrawHistoryRow
-				(
-					row,
-					history.m_Steps[row.m_Step],
-					r,
-					now,
-					geometry,
-					drawList,
-					result
-				);
+				DrawHistoryRow(row, history.m_Steps[row.m_Step], r, now, geometry, drawList, result);
 			}
 		}
 

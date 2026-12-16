@@ -39,8 +39,7 @@ namespace render
 	inline constexpr u32 PBR_ENVIRONMENT_REGISTER_COUNT = 3;
 	inline constexpr u32 PBR_CORE_TEXTURE_COUNT = 5;
 	// Fragment sampler count of the model pixel shader: registers t0..t14.
-	inline constexpr u32 PBR_MODEL_SAMPLER_COUNT =
-		PBR_TEXTURE_SLOT_COUNT + PBR_ENVIRONMENT_REGISTER_COUNT;
+	inline constexpr u32 PBR_MODEL_SAMPLER_COUNT = PBR_TEXTURE_SLOT_COUNT + PBR_ENVIRONMENT_REGISTER_COUNT;
 	inline constexpr u32 PBR_MAX_FRAGMENT_SAMPLERS = 16; // SDL GPU's limit per shader stage
 	// The transmission pixel shader reads every material texture (the sheen too) and, after them, the mipped copy of the opaque
 	// scene (t15): one register more than the model shader, the most SDL GPU allows in one stage.
@@ -104,13 +103,8 @@ namespace render
 	static_assert(offsetof(PBRMaterialConstants, m_Attenuation) == 112);
 	static_assert(offsetof(PBRMaterialConstants, m_Sheen) == 128);
 	static_assert(offsetof(PBRMaterialConstants, m_UvMatrix) == 144);
-	static_assert(
-		offsetof(PBRMaterialConstants, m_UvTranslation) == 144 + PBR_TEXTURE_SLOT_COUNT * 16
-	);
-	static_assert(
-		sizeof(PBRMaterialConstants) ==
-		144 + PBR_TEXTURE_SLOT_COUNT * 16 + (PBR_TEXTURE_SLOT_COUNT + 1) / 2 * 16
-	);
+	static_assert(offsetof(PBRMaterialConstants, m_UvTranslation) == 144 + PBR_TEXTURE_SLOT_COUNT * 16);
+	static_assert(sizeof(PBRMaterialConstants) == 144 + PBR_TEXTURE_SLOT_COUNT * 16 + (PBR_TEXTURE_SLOT_COUNT + 1) / 2 * 16);
 
 	const ModelTextureSlot& PBRSlotOf(const ModelMaterial& material, u32 slot);
 

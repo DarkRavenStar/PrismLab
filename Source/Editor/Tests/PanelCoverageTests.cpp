@@ -289,12 +289,7 @@ namespace
 
 	void StartWorkspace(Workspace& workspace, const char* scene)
 	{
-		InitializeWorkspace
-		(
-			workspace,
-			{ .m_Scene = scene, .m_IsScripted = true },
-			{ .m_Registry = &Registry() }
-		);
+		InitializeWorkspace(workspace, { .m_Scene = scene, .m_IsScripted = true }, { .m_Registry = &Registry() });
 
 		for (u32 frame = 0; frame < SETTLE_FRAMES; ++frame)
 		{
@@ -405,11 +400,7 @@ TEST_CASE("HistoryPanelButtonsAndRowsMoveTheDocument")
 	const u32 rowCount = static_cast<u32>(history.m_Steps.size());
 	const auto rowOfStep = [&](u32 step)
 	{
-		return ImVec2
-		(
-			rowX,
-			rows->Pos.y + (static_cast<f32>(rowCount - 1 - step) + 0.5f) * rowHeight
-		);
+		return ImVec2(rowX, rows->Pos.y + (static_cast<f32>(rowCount - 1 - step) + 0.5f) * rowHeight);
 	};
 
 	REQUIRE(rowOfStep(0).y < rows->Pos.y + rows->Size.y);
@@ -457,13 +448,7 @@ TEST_CASE("CompileChipCountsTheErrorsOfABrokenMaterial")
 	REQUIRE(workspace->m_Document->Material() != nullptr);
 	REQUIRE(!workspace->m_Document->Material()->m_IsOk);
 	char expected[32];
-	std::snprintf
-	(
-		expected,
-		sizeof(expected),
-		"Compile: %u error(s)",
-		workspace->m_Document->Material()->m_ErrorCount
-	);
+	std::snprintf(expected, sizeof(expected), "Compile: %u error(s)", workspace->m_Document->Material()->m_ErrorCount);
 
 	const std::string text = ReadEditorText(*workspace, "Log");
 	CHECK(Contains(text, expected));
@@ -510,11 +495,7 @@ namespace
 	void BuildOutlinerFixture(OutlinerFixture& fixture)
 	{
 		fixture.m_Rig = scene::CreateNode(fixture.m_Panel.m_Scene, { .m_Name = "rig" });
-		fixture.m_Arm = scene::CreateNode
-		(
-			fixture.m_Panel.m_Scene,
-			{ .m_Parent = fixture.m_Rig, .m_Name = "arm" }
-		);
+		fixture.m_Arm = scene::CreateNode(fixture.m_Panel.m_Scene, { .m_Parent = fixture.m_Rig, .m_Name = "arm" });
 	}
 
 	void DrawOutlinerFrame(OutlinerPanel& panel)
@@ -532,11 +513,7 @@ namespace
 		{
 			if (rect.m_Node == node)
 			{
-				return ImVec2
-				(
-					(rect.m_MinX + rect.m_MaxX) * 0.5f,
-					(rect.m_MinY + rect.m_MaxY) * 0.5f
-				);
+				return ImVec2((rect.m_MinX + rect.m_MaxX) * 0.5f, (rect.m_MinY + rect.m_MaxY) * 0.5f);
 			}
 		}
 
@@ -545,12 +522,7 @@ namespace
 
 	// Right-clicks a row and scans the context menu that opens; the menu is the topmost open popup.
 	template <typename Frame>
-	ItemMap OpenRowMenu(
-		Frame& frame,
-		const OutlinerPanel& panel,
-		scene::NodeHandle node,
-		ImGuiWindow*& menu
-	)
+	ItemMap OpenRowMenu(Frame& frame, const OutlinerPanel& panel, scene::NodeHandle node, ImGuiWindow*& menu)
 	{
 		ClickAt(frame, RowCenter(panel, node), ImGuiMouseButton_Right);
 		const ImGuiContext& context = *ImGui::GetCurrentContext();
@@ -838,11 +810,7 @@ TEST_CASE("ModelViewerSlidersAndTogglesWriteTheRequest")
 	(
 		frame,
 		ImVec2(controls->Pos.x + SCAN_INSET, items.at(controls->GetID("Model materials")).y),
-		ImVec2
-		(
-			controls->Pos.x + controls->Size.x,
-			items.at(controls->GetID("Model materials")).y + 1.0f
-		),
+		ImVec2(controls->Pos.x + controls->Size.x, items.at(controls->GetID("Model materials")).y + 1.0f),
 		VIEWER_SCAN_STEP_X * 0.25f,
 		SCAN_STEP_Y
 	);
@@ -947,7 +915,7 @@ namespace
 									.m_Hazard = render::FrameGraphHazard::READ_AFTER_WRITE });
 
 		view.m_Diagnostics.push_back({ .m_Code =
-										   render::FrameGraphDiagnostic::Code::READ_BEFORE_WRITE,
+			render::FrameGraphDiagnostic::Code::READ_BEFORE_WRITE,
 									   .m_PassName = "shade",
 									   .m_TextureName = "color",
 									   .m_Message = "reads color before any pass writes it" });
@@ -1269,11 +1237,7 @@ namespace
 	{
 		for (u32 i = 0; i < frames; ++i)
 		{
-			PushPerformanceSample
-			(
-				panel,
-				MakeSample(i % SLOW_FRAME_EVERY == 0 ? SLOW_FRAME_MS : STEADY_FRAME_MS)
-			);
+			PushPerformanceSample(panel, MakeSample(i % SLOW_FRAME_EVERY == 0 ? SLOW_FRAME_MS : STEADY_FRAME_MS));
 		}
 	}
 } // namespace

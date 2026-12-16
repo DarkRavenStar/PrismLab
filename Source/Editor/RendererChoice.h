@@ -26,11 +26,7 @@ namespace editor
 #endif
 
 	// nullptr = SDL's default renderer.
-	constexpr const char* PickRendererName(
-		const char* requested,
-		bool isHeadless,
-		bool isGpuDefault
-	)
+	constexpr const char* PickRendererName(const char* requested, bool isHeadless, bool isGpuDefault)
 	{
 		if (requested != nullptr)
 		{

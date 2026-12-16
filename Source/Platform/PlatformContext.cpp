@@ -46,8 +46,7 @@ namespace platform
 
 	PlatformStatus CreatePlatformContext(const PlatformDesc& desc, PlatformContext& context)
 	{
-		const char* assetRoot =
-			desc.m_AssetRootDirectory != nullptr ? desc.m_AssetRootDirectory : "";
+		const char* assetRoot = desc.m_AssetRootDirectory != nullptr ? desc.m_AssetRootDirectory : "";
 		const std::size_t assetRootLength = std::strlen(assetRoot);
 
 		if (assetRootLength >= ASSET_ROOT_CAPACITY)
@@ -91,10 +90,7 @@ namespace platform
 		{
 			if (__builtin_available(android 33, *))
 			{
-				APerformanceHint_closeSession
-				(
-					static_cast<APerformanceHintSession*>(context.m_PerformanceHintSession)
-				);
+				APerformanceHint_closeSession(static_cast<APerformanceHintSession*>(context.m_PerformanceHintSession));
 			}
 		}
 

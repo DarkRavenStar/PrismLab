@@ -151,11 +151,7 @@ TEST_CASE("ReadWholeFile reads back what WriteFileAtomically wrote under a non-A
 	ReadTestFolder folder(NON_ASCII_FOLDER_NAME);
 	const std::string path = folder.FileUTF8("round_trip.txt");
 	const std::string text = "line one\nline two\n";
-	REQUIRE
-	(
-		platform::WriteFileAtomically(path.c_str(), std::string_view(text)) ==
-		platform::PlatformStatus::OK
-	);
+	REQUIRE(platform::WriteFileAtomically(path.c_str(), std::string_view(text)) == platform::PlatformStatus::OK);
 
 	std::string readText;
 	CHECK(platform::ReadWholeFile(path.c_str(), readText) == platform::PlatformStatus::OK);
@@ -174,11 +170,7 @@ TEST_CASE("ReadWholeFile reads an empty file and a file larger than one read chu
 {
 	ReadTestFolder folder(NON_ASCII_FOLDER_NAME);
 	const std::string emptyPath = folder.FileUTF8("empty.bin");
-	REQUIRE
-	(
-		platform::WriteFileAtomically(emptyPath.c_str(), std::string_view()) ==
-		platform::PlatformStatus::OK
-	);
+	REQUIRE(platform::WriteFileAtomically(emptyPath.c_str(), std::string_view()) == platform::PlatformStatus::OK);
 
 	std::vector<u8> bytes = { 1, 2, 3 };
 	CHECK(platform::ReadWholeFile(emptyPath.c_str(), bytes) == platform::PlatformStatus::OK);
@@ -198,32 +190,22 @@ TEST_CASE("ReadWholeFile reads an empty file and a file larger than one read chu
 	CHECK(readBack == big);
 }
 
-TEST_CASE(
-	"ReadWholeFile reports a missing file, a folder and a bad path, and leaves the buffer empty"
-)
+TEST_CASE("ReadWholeFile reports a missing file, a folder and a bad path, and leaves the buffer empty")
 {
 	ReadTestFolder folder(NON_ASCII_FOLDER_NAME);
 	std::string text = "stale";
-	CHECK
-	(
-		platform::ReadWholeFile(folder.FileUTF8("missing.txt").c_str(), text) ==
-		platform::PlatformStatus::NOT_FOUND
-	);
+	CHECK(platform::ReadWholeFile(folder.FileUTF8("missing.txt").c_str(), text) == platform::PlatformStatus::NOT_FOUND);
 
 	CHECK(text.empty());
 	CHECK
 	(
-		platform::ReadWholeFile(folder.FileUTF8("no_folder/missing.txt").c_str(), text) ==
-		platform::PlatformStatus::NOT_FOUND
+		platform::ReadWholeFile(folder.FileUTF8("no_folder/missing.txt").c_str(), text) == platform::PlatformStatus::NOT_FOUND
 	);
 
 	CHECK(platform::ReadWholeFile("", text) == platform::PlatformStatus::INVALID_ARGUMENT);
 	CHECK(platform::ReadWholeFile(nullptr, text) == platform::PlatformStatus::INVALID_ARGUMENT);
 	// A folder opens on some platforms and fails on others; it must never report OK with a bogus file.
-	CHECK
-	(
-		platform::ReadWholeFile(folder.FileUTF8("").c_str(), text) != platform::PlatformStatus::OK
-	);
+	CHECK(platform::ReadWholeFile(folder.FileUTF8("").c_str(), text) != platform::PlatformStatus::OK);
 }
 
 #if PLATFORM_HAS_LINUX_KERNEL
@@ -264,11 +246,7 @@ TEST_CASE("ReadWholeFile grows an array geometrically while reading a pipe (Linu
 TEST_CASE("ReadWholeFile rejects a path that is not valid UTF-8 (Windows)")
 {
 	std::string text;
-	CHECK
-	(
-		platform::ReadWholeFile("bad_\xFF_name.txt", text) ==
-		platform::PlatformStatus::INVALID_ARGUMENT
-	);
+	CHECK(platform::ReadWholeFile("bad_\xFF_name.txt", text) == platform::PlatformStatus::INVALID_ARGUMENT);
 }
 #endif
 
@@ -290,24 +268,15 @@ TEST_CASE("ReadWholeFile on a content:// URI without a handler is not supported"
 	platform::SetContentUriHandler({});
 
 	std::string text = "stale";
-	CHECK
-	(
-		platform::ReadWholeFile(TEST_CONTENT_URI, text) == platform::PlatformStatus::NOT_SUPPORTED
-	);
+	CHECK(platform::ReadWholeFile(TEST_CONTENT_URI, text) == platform::PlatformStatus::NOT_SUPPORTED);
 
 	CHECK(text.empty());
 	std::vector<u8> bytes = { 1 };
-	CHECK
-	(
-		platform::ReadWholeFile(TEST_CONTENT_URI, bytes) == platform::PlatformStatus::NOT_SUPPORTED
-	);
+	CHECK(platform::ReadWholeFile(TEST_CONTENT_URI, bytes) == platform::PlatformStatus::NOT_SUPPORTED);
 
 	CHECK(bytes.empty());
 	core::Array<u8> array(core::HeapAllocator());
-	CHECK
-	(
-		platform::ReadWholeFile(TEST_CONTENT_URI, array) == platform::PlatformStatus::NOT_SUPPORTED
-	);
+	CHECK(platform::ReadWholeFile(TEST_CONTENT_URI, array) == platform::PlatformStatus::NOT_SUPPORTED);
 
 	CHECK(array.m_Count == 0);
 }

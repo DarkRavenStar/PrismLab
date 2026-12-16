@@ -18,8 +18,6 @@
 
 namespace
 {
-	using editor::MSDFHostFont;
-	using editor::MSDFTextHost;
 
 	constexpr const char* GPU_RENDERER_NAME = "gpu";
 	constexpr const char* FRAGMENT_ENTRY = "PSMsdfTextSdl";
@@ -40,22 +38,11 @@ namespace
 
 		std::vector<u8> code;
 		char blobName[128];
-		std::snprintf
-		(
-			blobName,
-			sizeof blobName,
-			"MSDFText.%s.%s",
-			FRAGMENT_ENTRY,
-			useSpirv ? "spv" : "dxil"
-		);
+		std::snprintf(blobName, sizeof blobName, "MSDFText.%s.%s", FRAGMENT_ENTRY, useSpirv ? "spv" : "dxil");
 
 		if (!render::ReadShaderBlob(directory, blobName, code))
 		{
-			CORE_LOG_WARNING
-			(
-				"MSDF text: shader blob not found in %s (build the prismlab_render_shaders target)",
-				directory
-			);
+			CORE_LOG_WARNING("MSDF text: shader blob not found in %s (build the prismlab_render_shaders target)", directory);
 
 			return nullptr;
 		}
@@ -72,9 +59,9 @@ namespace
 		return SDL_CreateGPUShader(device, &info);
 	}
 
-	const MSDFTextHost* HostOf(const ImDrawCmd* command)
+	const editor::MSDFTextHost* HostOf(const ImDrawCmd* command)
 	{
-		return static_cast<const MSDFTextHost*>
+		return static_cast<const editor::MSDFTextHost*>
 		(
 			static_cast<const ui::MSDFTextBackend*>(command->UserCallbackData)->m_HostData
 		);
@@ -83,7 +70,7 @@ namespace
 	void BeginMSDF(const ImDrawList* drawList, const ImDrawCmd* command)
 	{
 		MARK_UNUSED(drawList);
-		const MSDFTextHost* host = HostOf(command);
+		const editor::MSDFTextHost* host = HostOf(command);
 
 		if (!SDL_SetGPURenderState(host->m_Renderer, host->m_State))
 		{
@@ -94,12 +81,12 @@ namespace
 	void EndMSDF(const ImDrawList* drawList, const ImDrawCmd* command)
 	{
 		MARK_UNUSED(drawList);
-		const MSDFTextHost* host = HostOf(command);
+		const editor::MSDFTextHost* host = HostOf(command);
 		SDL_SetGPURenderState(host->m_Renderer, nullptr);
 	}
 
 	// Frees the texture, the render state and the sheet's pixels, and forgets the fonts.
-	void ReleaseSheet(MSDFTextHost& host)
+	void ReleaseSheet(editor::MSDFTextHost& host)
 	{
 		if (host.m_State != nullptr)
 		{
@@ -115,14 +102,14 @@ namespace
 		host.m_Texture = nullptr;
 		host.m_Sheet = ui::MSDFAtlas{};
 
-		for (MSDFHostFont& font : host.m_Fonts)
+		for (editor::MSDFHostFont& font : host.m_Fonts)
 		{
-			font = MSDFHostFont{};
+			font = editor::MSDFHostFont{};
 		}
 	}
 
 	// The sheet as one linear RGBA8 texture. False (nothing left allocated here) when SDL refuses it.
-	bool CreateSheetTexture(MSDFTextHost& host)
+	bool CreateSheetTexture(editor::MSDFTextHost& host)
 	{
 		host.m_Texture = SDL_CreateTexture
 		(
@@ -153,7 +140,7 @@ namespace
 
 	// The one render state and its uniforms: the sheet's size and the style are the same for every font (the fonts share
 	// pixels per em and field range, which ui::PackMSDFAtlases checks).
-	bool CreateSheetState(MSDFTextHost& host, const ui::TextStyle& style)
+	bool CreateSheetState(editor::MSDFTextHost& host, const ui::TextStyle& style)
 	{
 		SDL_GPURenderStateCreateInfo stateInfo = {};
 		stateInfo.fragment_shader = host.m_Shader;
@@ -166,13 +153,7 @@ namespace
 
 		const ui::TextUniforms uniforms = ui::BuildTextUniforms(host.m_Sheet, style);
 
-		return SDL_SetGPURenderStateFragmentUniforms
-		(
-			host.m_State,
-			UNIFORM_SLOT,
-			&uniforms,
-			sizeof uniforms
-		);
+		return SDL_SetGPURenderStateFragmentUniforms(host.m_State, UNIFORM_SLOT, &uniforms, sizeof uniforms);
 	}
 
 	// The folder the atlas cache files live in: the caller's, or (nullptr) the per-user preference folder, created when missing.
@@ -217,7 +198,7 @@ namespace
 	};
 
 	// Points the ImGui backend of a built font at the shared texture, callbacks and host.
-	void ConnectFontBackend(MSDFTextHost& host, MSDFHostFont& font, const ui::TextStyle& style)
+	void ConnectFontBackend(editor::MSDFTextHost& host, editor::MSDFHostFont& font, const ui::TextStyle& style)
 	{
 		font.m_Backend.m_Atlas = &font.m_Atlas;
 		font.m_Backend.m_AtlasTexture = reinterpret_cast<ImTextureID>(host.m_Texture);
@@ -231,7 +212,7 @@ namespace
 namespace editor
 {
 	bool InitMSDFTextHost(
-		MSDFTextHost& host,
+		editor::MSDFTextHost& host,
 		SDL_Renderer* renderer,
 		const MSDFFontBytes (&fonts)[MSDF_FONT_COUNT],
 		const ui::TextStyle& style,
@@ -239,7 +220,7 @@ namespace editor
 		const char* cacheDirectory
 	)
 	{
-		host = MSDFTextHost{};
+		host = editor::MSDFTextHost{};
 
 		if (renderer == nullptr)
 		{
@@ -254,12 +235,10 @@ namespace editor
 		}
 
 		host.m_Renderer = renderer;
-		host.m_Device = static_cast<SDL_GPUDevice*>(SDL_GetPointerProperty
+		host.m_Device = static_cast<SDL_GPUDevice*>
 		(
-			SDL_GetRendererProperties(renderer),
-			SDL_PROP_RENDERER_GPU_DEVICE_POINTER,
-			nullptr
-		));
+			SDL_GetPointerProperty(SDL_GetRendererProperties(renderer), SDL_PROP_RENDERER_GPU_DEVICE_POINTER, nullptr)
+		);
 
 		host.m_Shader = host.m_Device != nullptr ? CreateFragmentShader(host.m_Device) : nullptr;
 
@@ -336,7 +315,7 @@ namespace editor
 		return true;
 	}
 
-	void ShutdownMSDFTextHost(MSDFTextHost& host)
+	void ShutdownMSDFTextHost(editor::MSDFTextHost& host)
 	{
 		ReleaseSheet(host);
 
@@ -349,10 +328,9 @@ namespace editor
 		host.m_IsActive = false;
 	}
 
-	const ui::MSDFTextBackend* MSDFBackend(const MSDFTextHost& host, u32 index)
+	const ui::MSDFTextBackend* MSDFBackend(const editor::MSDFTextHost& host, u32 index)
 	{
-		if (!host.m_IsActive || index >= MSDF_FONT_COUNT ||
-			host.m_Fonts[index].m_Backend.m_BeginCallback == nullptr)
+		if (!host.m_IsActive || index >= MSDF_FONT_COUNT || host.m_Fonts[index].m_Backend.m_BeginCallback == nullptr)
 		{
 			return nullptr;
 		}

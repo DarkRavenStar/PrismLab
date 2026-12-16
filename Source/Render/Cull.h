@@ -32,13 +32,7 @@ namespace render
 		f32 m_PixelsPerWorldUnit = 0.0f;
 	};
 
-	CullView MakeCullView
-	(
-		const core::Mat4& viewProjection,
-		core::Vec3 cameraPosition,
-		f32 farDistance,
-		PassType pass
-	);
+	CullView MakeCullView(const core::Mat4& viewProjection, core::Vec3 cameraPosition, f32 farDistance, PassType pass);
 
 	// ------------------------------------------------------------------------------------------------ sort key
 	// 64-bit key, most significant first: pass | pipeline | mesh | level of detail | material | depth (front to back).
@@ -48,11 +42,7 @@ namespace render
 	inline constexpr u32 KEY_BITS_LOD = 2; // level 0 (full mesh) .. MAX_GPU_LOD_COUNT - 1
 	inline constexpr u32 KEY_BITS_MATERIAL = 16;
 	inline constexpr u32 KEY_BITS_DEPTH = 22;
-	static_assert(
-		KEY_BITS_PASS + KEY_BITS_PIPELINE + KEY_BITS_MESH + KEY_BITS_LOD + KEY_BITS_MATERIAL +
-			KEY_BITS_DEPTH ==
-		64
-	);
+	static_assert(KEY_BITS_PASS + KEY_BITS_PIPELINE + KEY_BITS_MESH + KEY_BITS_LOD + KEY_BITS_MATERIAL + KEY_BITS_DEPTH == 64);
 	static_assert((1u << KEY_BITS_LOD) >= MAX_GPU_LOD_COUNT, "every level fits the key");
 	inline constexpr u32 KEY_SHIFT_DEPTH = 0;
 	inline constexpr u32 KEY_SHIFT_MATERIAL = KEY_BITS_DEPTH;
@@ -171,12 +161,7 @@ namespace render
 
 	// ------------------------------------------------------------------------------------------------ steps
 	// Row indices of the instances that draw in the view's pass and are inside the frustum, in row order.
-	void CullInstances
-	(
-		const InstanceTable& table,
-		const CullView& view,
-		std::vector<u32>& visibleRows
-	);
+	void CullInstances(const InstanceTable& table, const CullView& view, std::vector<u32>& visibleRows);
 
 	// One DrawItem per visible row, with its sort key.
 	void BuildDrawItems
@@ -190,12 +175,7 @@ namespace render
 
 	// Stable LSD radix sort by key (ties keep their input order, so the result is deterministic).
 	// `histogram` is the counting scratch (resized here, kept by the caller so a frame allocates nothing once warm; FrameScratch::m_SortHistogram).
-	void SortDrawItems
-	(
-		std::vector<DrawItem>& items,
-		std::vector<DrawItem>& scratch,
-		std::vector<u32>& histogram
-	);
+	void SortDrawItems(std::vector<DrawItem>& items, std::vector<DrawItem>& scratch, std::vector<u32>& histogram);
 
 	// Same with a histogram of its own (one allocation per call): for tests and tools.
 	void SortDrawItems(std::vector<DrawItem>& items, std::vector<DrawItem>& scratch);

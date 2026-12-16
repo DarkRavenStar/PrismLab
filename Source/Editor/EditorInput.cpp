@@ -7,12 +7,7 @@ namespace editor_host
 	// One finger stays with SDL's touch-to-mouse mapping (left button). While a gesture runs, SDL's synthesized mouse
 	// events are dropped so they do not fight the gesture. A gesture takes back what the first finger was dragging on the
 	// canvas. Returns true when the event was consumed.
-	bool HandleTouch(
-		editor::TouchState& touch,
-		const SDL_Event& event,
-		ImGuiIO& io,
-		editor::Workspace& workspace
-	)
+	bool HandleTouch(editor::TouchState& touch, const SDL_Event& event, ImGuiIO& io, editor::Workspace& workspace)
 	{
 		const auto applyLongPress = [&](const editor::TouchResult& result)
 		{
@@ -43,11 +38,11 @@ namespace editor_host
 			return false;
 		case SDL_EVENT_MOUSE_MOTION:
 			return event.motion.which == SDL_TOUCH_MOUSEID &&
-				(touch.m_IsGestureActive || touch.m_IsLongPressActive);
+			(touch.m_IsGestureActive || touch.m_IsLongPressActive);
 		case SDL_EVENT_MOUSE_BUTTON_DOWN:
 		case SDL_EVENT_MOUSE_BUTTON_UP:
 			return event.button.which == SDL_TOUCH_MOUSEID &&
-				(touch.m_IsGestureActive || touch.m_IsLongPressActive);
+			(touch.m_IsGestureActive || touch.m_IsLongPressActive);
 		default: return false;
 		}
 

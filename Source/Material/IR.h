@@ -189,11 +189,7 @@ namespace material
 		core::Array<f32>& block
 	);
 
-	std::vector<f32> PackParameterBlock
-	(
-		const std::vector<ParameterPlace>& places,
-		const std::vector<Vec4>& values
-	);
+	std::vector<f32> PackParameterBlock(const std::vector<ParameterPlace>& places, const std::vector<Vec4>& values);
 
 	u32 Argument(const IR& ir, u32 value, u32 index);
 
@@ -204,26 +200,9 @@ namespace material
 	const char* ValueTypeName(ValueType type);
 
 	// Appends one instruction; returns its value id.
-	u32 AppendInstruction
-	(
-		IR& ir,
-		Op op,
-		ValueType type,
-		std::initializer_list<u32> arguments,
-		u32 immediate,
-		SourceRef source
-	);
+	u32 AppendInstruction(IR& ir, Op op, ValueType type, std::initializer_list<u32> arguments, u32 immediate, SourceRef source);
 
-	u32 EmitArgs
-	(
-		IR& ir,
-		Op op,
-		ValueType type,
-		const u32* arguments,
-		u32 argumentCount,
-		u32 immediate,
-		SourceRef source
-	);
+	u32 EmitArgs(IR& ir, Op op, ValueType type, const u32* arguments, u32 argumentCount, u32 immediate, SourceRef source);
 
 	// Stable text form (golden tests, the term inspector's "show IR"): one line per instruction,
 	// `%3 = mul f3 %1 %2 ; node 4 out 0`.

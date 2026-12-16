@@ -23,8 +23,7 @@ namespace prismlint
 
 		bool IsBareKeyCharacter(char c)
 		{
-			return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
-				c == '_' || c == '-';
+			return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-';
 		}
 
 		bool IsDigit(char c)
@@ -205,11 +204,7 @@ namespace prismlint
 
 			if (Peek() != '\n')
 			{
-				return Fail
-				(
-					std::string("unexpected '") + Peek() +
-					"' after a value (one key = value per line)"
-				);
+				return Fail(std::string("unexpected '") + Peek() + "' after a value (one key = value per line)");
 			}
 
 			++m_Pos;
@@ -545,7 +540,7 @@ namespace prismlint
 				value.m_Type = TomlType::String;
 
 				return c == '"' ? ParseBasicString(value.m_String)
-								: ParseLiteralString(value.m_String);
+					: ParseLiteralString(value.m_String);
 			}
 
 			if (c == '[')
@@ -599,8 +594,7 @@ namespace prismlint
 			SkipBlanks();
 			TomlValue value;
 
-			return ParseValue(value) && AddKey(table, std::move(key), std::move(value)) &&
-				SkipLineEnd();
+			return ParseValue(value) && AddKey(table, std::move(key), std::move(value)) && SkipLineEnd();
 		}
 
 		bool TomlParser::ParseHeader(TomlValue& root, TomlValue*& current)
@@ -670,8 +664,7 @@ namespace prismlint
 					return true;
 				}
 
-				const bool isParsed =
-					Peek() == '[' ? ParseHeader(root, current) : ParseKeyValue(*current);
+				const bool isParsed = Peek() == '[' ? ParseHeader(root, current) : ParseKeyValue(*current);
 
 				if (!isParsed)
 				{

@@ -23,12 +23,11 @@ namespace platform_test
 #else
 		const auto processNumber = getpid();
 #endif
-		const std::string folderName = std::string(name) + "_" + std::to_string(processNumber) +
-			"_" + std::to_string(clockValue) + "_" + std::to_string(value);
+		const std::string folderName = std::string(name) + "_" + std::to_string(processNumber) + "_" +
+			std::to_string(clockValue) + "_" + std::to_string(value);
 
 		// `name` is UTF-8: a narrow string would be read in the system code page on Windows.
 		return std::filesystem::temp_directory_path() /
-			std::filesystem::path(std::u8string(reinterpret_cast<const char8_t*>(folderName.c_str())
-			));
+			std::filesystem::path(std::u8string(reinterpret_cast<const char8_t*>(folderName.c_str())));
 	}
 }

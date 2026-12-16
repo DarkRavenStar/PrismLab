@@ -12,15 +12,13 @@
 
 namespace
 {
-	using namespace render;
-
 	constexpr u32 ENVIRONMENT_SAMPLER_COUNT = 2; // specular cube, BRDF table
 
-	ShaderHandle LoadEnvironmentShader(
-		Device& device,
+	render::ShaderHandle LoadEnvironmentShader(
+		render::Device& device,
 		const char* directory,
 		const char* entry,
-		ShaderStage stage,
+		render::ShaderStage stage,
 		u32 storageBufferCount,
 		u32 samplerCount
 	)
@@ -28,12 +26,12 @@ namespace
 		std::vector<u8> spirv;
 		std::vector<u8> dxil;
 
-		if (!ReadShaderBlobForBackend
+		if (!render::ReadShaderBlobForBackend
 			(
 				directory,
 				"ForwardEnvironment",
 				entry,
-				UsesSpirvShaders(device),
+				render::UsesSpirvShaders(device),
 				spirv,
 				dxil
 			))
@@ -43,7 +41,7 @@ namespace
 			return {};
 		}
 
-		return CreateShader
+		return render::CreateShader
 		(
 			device,
 			{ .m_DebugName = entry,
@@ -59,32 +57,24 @@ namespace
 		);
 	}
 
-	bool CreateEnvironmentPipelines(Renderer& renderer, const char* directory)
+	bool CreateEnvironmentPipelines(render::Renderer& renderer, const char* directory)
 	{
-		Device& device = *renderer.m_Device;
-		RendererEnvironment& environment = renderer.m_Environment;
+		render::Device& device = *renderer.m_Device;
+		render::RendererEnvironment& environment = renderer.m_Environment;
 		environment.m_SurfaceShader = LoadEnvironmentShader
 		(
 			device,
 			directory,
 			"PSEnvironment",
-			ShaderStage::FRAGMENT,
+			render::ShaderStage::FRAGMENT,
 			1,
 			ENVIRONMENT_SAMPLER_COUNT
 		);
 
-		environment.m_SkyVertexShader =
-			LoadEnvironmentShader(device, directory, "VSSky", ShaderStage::VERTEX, 0, 0);
+		environment.m_SkyVertexShader = LoadEnvironmentShader(device, directory, "VSSky", render::ShaderStage::VERTEX, 0, 0);
 
-		environment.m_SkyFragmentShader = LoadEnvironmentShader
-		(
-			device,
-			directory,
-			"PSSky",
-			ShaderStage::FRAGMENT,
-			0,
-			ENVIRONMENT_SAMPLER_COUNT
-		);
+		environment.m_SkyFragmentShader =
+			LoadEnvironmentShader(device, directory, "PSSky", render::ShaderStage::FRAGMENT, 0, ENVIRONMENT_SAMPLER_COUNT);
 
 		if (core::IsNullHandle(environment.m_SurfaceShader) ||
 			core::IsNullHandle(environment.m_SkyVertexShader) ||
@@ -93,41 +83,40 @@ namespace
 			return false;
 		}
 
-		GraphicsPipelineDesc surface =
-			MakeForwardPipelineDesc(renderer.m_VertexShader, environment.m_SurfaceShader);
+		render::GraphicsPipelineDesc surface =
+			render::MakeForwardPipelineDesc(renderer.m_VertexShader, environment.m_SurfaceShader);
 
 		surface.m_DebugName = "forwardEnvironment";
-		environment.m_SurfacePipeline = CreateGraphicsPipeline(device, surface);
+		environment.m_SurfacePipeline = render::CreateGraphicsPipeline(device, surface);
 
 		// Drawn first in the forward pass, so the geometry covers it: it neither tests nor writes the pass's depth.
-		GraphicsPipelineDesc sky;
+		render::GraphicsPipelineDesc sky;
 		sky.m_DebugName = "forwardSky";
 		sky.m_VertexShader = environment.m_SkyVertexShader;
 		sky.m_FragmentShader = environment.m_SkyFragmentShader;
 		sky.m_IsDepthTestEnabled = false;
 		sky.m_IsDepthWriteEnabled = false;
 		sky.m_IsBackFaceCullingEnabled = false;
-		environment.m_SkyPipeline = CreateGraphicsPipeline(device, sky);
+		environment.m_SkyPipeline = render::CreateGraphicsPipeline(device, sky);
 
 		return !core::IsNullHandle(environment.m_SurfacePipeline) &&
 			!core::IsNullHandle(environment.m_SkyPipeline);
 	}
 
-	FrameConstantsFragment MakeEnvironmentConstants(
-		const Renderer& renderer,
-		const ViewParameters& view
+	render::FrameConstantsFragment MakeEnvironmentConstants(
+		const render::Renderer& renderer,
+		const render::ViewParameters& view
 	)
 	{
-		const RendererEnvironment& environment = renderer.m_Environment;
-		const RendererEnvironmentSettings& settings = renderer.m_EnvironmentSettings;
-		FrameConstantsFragment constants = {};
+		const render::RendererEnvironment& environment = renderer.m_Environment;
+		const render::RendererEnvironmentSettings& settings = renderer.m_EnvironmentSettings;
+		render::FrameConstantsFragment constants = {};
 		constants.m_CameraPosition[0] = view.m_CameraPosition.x;
 		constants.m_CameraPosition[1] = view.m_CameraPosition.y;
 		constants.m_CameraPosition[2] = view.m_CameraPosition.z;
 		std::memcpy(constants.m_Sh, environment.m_ShIrradiance, sizeof constants.m_Sh);
 		constants.m_ExposureAndSpecularMip[0] = settings.m_Exposure;
-		constants.m_ExposureAndSpecularMip[1] =
-			static_cast<f32>(environment.m_SpecularMipCount - 1);
+		constants.m_ExposureAndSpecularMip[1] = static_cast<f32>(environment.m_SpecularMipCount - 1);
 
 		constants.m_ExposureAndSpecularMip[2] = settings.m_Yaw;
 		constants.m_ExposureAndSpecularMip[3] = settings.m_BackgroundPeak;
@@ -161,11 +150,7 @@ namespace render
 		environment = RendererEnvironment{};
 	}
 
-	bool SetRendererEnvironment(
-		Renderer& renderer,
-		const BakedIBL& ibl,
-		const char* shaderDirectory
-	)
+	bool SetRendererEnvironment(Renderer& renderer, const BakedIBL& ibl, const char* shaderDirectory)
 	{
 		PROFILE_ZONE("render::SetRendererEnvironment");
 		ClearRendererEnvironment(renderer);
@@ -186,8 +171,7 @@ namespace render
 			return false;
 		}
 
-		const bool hasTextures =
-			CreateEnvironmentTextures(*renderer.m_Device, ibl, renderer.m_Environment.m_Textures);
+		const bool hasTextures = CreateEnvironmentTextures(*renderer.m_Device, ibl, renderer.m_Environment.m_Textures);
 
 		if (!hasTextures)
 		{
@@ -196,12 +180,7 @@ namespace render
 			return false;
 		}
 
-		std::memcpy
-		(
-			renderer.m_Environment.m_ShIrradiance,
-			ibl.m_ShIrradiance,
-			sizeof ibl.m_ShIrradiance
-		);
+		std::memcpy(renderer.m_Environment.m_ShIrradiance, ibl.m_ShIrradiance, sizeof ibl.m_ShIrradiance);
 
 		renderer.m_Environment.m_SpecularMipCount = ibl.m_SpecularMipCount;
 
@@ -218,7 +197,7 @@ namespace render
 		const TextureHandle bindings[ENVIRONMENT_SAMPLER_COUNT] =
 		{
 			core::IsNullHandle(textures.m_BackgroundCube) ? textures.m_SpecularCube
-														  : textures.m_BackgroundCube,
+			: textures.m_BackgroundCube,
 			textures.m_BrdfLut,
 		};
 
@@ -234,9 +213,8 @@ namespace render
 		Device& device = *renderer.m_Device;
 		const EnvironmentTextures& textures = renderer.m_Environment.m_Textures;
 		const FrameConstantsFragment constants = MakeEnvironmentConstants(renderer, view);
-		const TextureHandle bindings[ENVIRONMENT_SAMPLER_COUNT] =
-		{ textures.m_SpecularCube,
-																	textures.m_BrdfLut };
+		const TextureHandle bindings[ENVIRONMENT_SAMPLER_COUNT] = { textures.m_SpecularCube,
+			textures.m_BrdfLut };
 
 		PushFragmentUniforms(device, 0, &constants, sizeof constants);
 		BindFragmentTextures(device, 0, bindings, ENVIRONMENT_SAMPLER_COUNT);

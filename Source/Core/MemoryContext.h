@@ -73,25 +73,14 @@ namespace core
 
 	// Fills `scratch`: the two tables come from `tables`, every arena reserves `reservePerArena` bytes of address space.
 	// Returns false (and leaves `scratch` empty, everything released) when a table or a reservation fails.
-	[[nodiscard]] bool CreateScratchArenas
-	(
-		ScratchArenas& scratch,
-		Allocator tables,
-		u32 slotCount,
-		u64 reservePerArena
-	);
+	[[nodiscard]] bool CreateScratchArenas(ScratchArenas& scratch, Allocator tables, u32 slotCount, u64 reservePerArena);
 
 	void DestroyScratchArenas(ScratchArenas& scratch);
 
 	// The calling thread's scratch arena that is not `conflict` (pass the arena behind the scratch allocator you were
 	// given, or nullptr). Only the thread `threadIndex` may use the result: with asserts on, it asserts that the slot
 	// is in the table and that no other thread has a ScratchScope open on it.
-	Arena& GetScratchArena
-	(
-		ScratchArenas& scratch,
-		u32 threadIndex,
-		const Arena* conflict = nullptr
-	);
+	Arena& GetScratchArena(ScratchArenas& scratch, u32 threadIndex, const Arena* conflict = nullptr);
 
 	// Scope counts are tracked in every build; the slot ownership check is a no-op when asserts are off. The first
 	// scope on a slot claims it for the thread until its last scope ends; GetScratchArena catches other threads.
@@ -136,8 +125,7 @@ namespace core
 	{
 		ScratchScope(const MemoryContext& memory, u32 threadIndex, const Arena* conflict = nullptr)
 		{
-			if (memory.m_Mode == AllocatorMode::GLOBAL || !memory.m_Scratch ||
-				threadIndex == NO_SCRATCH_SLOT)
+			if (memory.m_Mode == AllocatorMode::GLOBAL || !memory.m_Scratch || threadIndex == NO_SCRATCH_SLOT)
 			{
 				m_Allocator = GetPersistentAllocator(memory);
 

@@ -51,8 +51,7 @@ namespace
 
 	std::string Base64(const std::vector<u8>& bytes)
 	{
-		static const char ALPHABET[] =
-			"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+		static const char ALPHABET[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 		std::string text;
 
 		for (size_t i = 0; i < bytes.size(); i += 3)
@@ -145,22 +144,9 @@ namespace
 		return text;
 	}
 
-	bool ImportText(
-		const std::string& text,
-		ModelAsset& model,
-		GltfReport& report,
-		const GltfImportOptions& options = {}
-	)
+	bool ImportText(const std::string& text, ModelAsset& model, GltfReport& report, const GltfImportOptions& options = {})
 	{
-		return ImportGltfMemory
-		(
-			reinterpret_cast<const u8*>(text.data()),
-			text.size(),
-			"",
-			model,
-			report,
-			options
-		);
+		return ImportGltfMemory(reinterpret_cast<const u8*>(text.data()), text.size(), "", model, report, options);
 	}
 
 	bool HasWarning(const GltfReport& report, const char* part)
@@ -184,17 +170,11 @@ TEST_CASE("ImportReadsAlphaModes")
 	REQUIRE(ImportText(MaterialsGltf(), model, report));
 	REQUIRE(model.m_Materials.size() == 3);
 	CHECK(model.m_Materials[0].m_AlphaMode == AlphaMode::OPAQUE_SURFACE);
-	CHECK
-	(
-		(model.m_Materials[1].m_AlphaMode == AlphaMode::MASK &&
-		 Near(model.m_Materials[1].m_AlphaCutoff, 0.3f))
-	);
+	CHECK((model.m_Materials[1].m_AlphaMode == AlphaMode::MASK &&
+		Near(model.m_Materials[1].m_AlphaCutoff, 0.3f)));
 
-	CHECK
-	(
-		(model.m_Materials[2].m_AlphaMode == AlphaMode::BLEND &&
-		 Near(model.m_Materials[2].m_BaseColor[3], 0.4f))
-	);
+	CHECK((model.m_Materials[2].m_AlphaMode == AlphaMode::BLEND &&
+		Near(model.m_Materials[2].m_BaseColor[3], 0.4f)));
 
 	CHECK((model.m_Materials[1].m_IsDoubleSided && !model.m_Materials[0].m_IsDoubleSided));
 }
@@ -207,26 +187,18 @@ TEST_CASE("ImportReadsTextureTransformSamplersAndSecondUvSet")
 	const ModelTextureSlot& slot = model.m_Materials[1].m_BaseColorTexture;
 	CHECK((slot.m_Image == 0 && slot.m_Sampler == 0));
 	CHECK(slot.m_TexCoord == 1); // the transform's texCoord overrides the material's texCoord 0
-	CHECK((
-		Near(slot.m_Offset[0], 0.1f) && Near(slot.m_Offset[1], 0.2f) && Near(slot.m_Rotation, 0.5f)
-	));
+	CHECK((Near(slot.m_Offset[0], 0.1f) && Near(slot.m_Offset[1], 0.2f) && Near(slot.m_Rotation, 0.5f)));
 
 	CHECK((Near(slot.m_Scale[0], 2.0f) && Near(slot.m_Scale[1], 3.0f)));
 	CHECK(model.m_Images[0].m_IsSrgb); // used as base colour
 
 	REQUIRE(model.m_Samplers.size() == 2);
 	const ModelSampler& mirrored = model.m_Samplers[0];
-	CHECK
-	(
-		(mirrored.m_WrapU == SamplerWrap::MIRRORED_REPEAT &&
-		 mirrored.m_WrapV == SamplerWrap::CLAMP_TO_EDGE)
-	);
+	CHECK((mirrored.m_WrapU == SamplerWrap::MIRRORED_REPEAT &&
+		mirrored.m_WrapV == SamplerWrap::CLAMP_TO_EDGE));
 
-	CHECK
-	(
-		(mirrored.m_MagFilter == SamplerFilter::NEAREST &&
-		 mirrored.m_MinFilter == SamplerFilter::LINEAR)
-	);
+	CHECK((mirrored.m_MagFilter == SamplerFilter::NEAREST &&
+		mirrored.m_MinFilter == SamplerFilter::LINEAR));
 
 	// LINEAR_MIPMAP_NEAREST
 	CHECK((mirrored.m_MipFilter == SamplerFilter::NEAREST && mirrored.m_UsesMips));
@@ -239,11 +211,8 @@ TEST_CASE("ImportReadsTextureTransformSamplersAndSecondUvSet")
 	// TEXCOORD_1 arrives on the primitives that have it, empty on the one that does not.
 	REQUIRE(model.m_Primitives.size() == 3);
 	REQUIRE(model.m_Primitives[0].m_SecondUv.size() == 6);
-	CHECK
-	(
-		(Near(model.m_Primitives[0].m_SecondUv[0], 0.25f) &&
-		 Near(model.m_Primitives[0].m_SecondUv[5], 1.0f))
-	);
+	CHECK((Near(model.m_Primitives[0].m_SecondUv[0], 0.25f) &&
+		Near(model.m_Primitives[0].m_SecondUv[5], 1.0f)));
 
 	CHECK(model.m_Primitives[2].m_SecondUv.empty());
 }
@@ -280,16 +249,11 @@ TEST_CASE("ImportReadsMaterialExtensions")
 	CHECK((Near(glass.m_SpecularFactor, 0.5f) && Near(glass.m_SpecularColor[1], 0.8f)));
 	CHECK(glass.m_SpecularTexture.m_Image == 1);
 	CHECK((Near(glass.m_ClearcoatFactor, 0.8f) && Near(glass.m_ClearcoatRoughness, 0.1f)));
-	CHECK((glass.m_ClearcoatNormalTexture.m_Image == 1 && Near(glass.m_ClearcoatNormalScale, 0.7f))
-	);
+	CHECK((glass.m_ClearcoatNormalTexture.m_Image == 1 && Near(glass.m_ClearcoatNormalScale, 0.7f)));
 
 	// Defaults of a material without the extensions.
 	const ModelMaterial& plain = model.m_Materials[0];
-	CHECK
-	(
-		(Near(plain.m_Ior, DEFAULT_IOR) && Near(plain.m_EmissiveStrength, 1.0f) &&
-		 plain.m_ClearcoatFactor == 0.0f)
-	);
+	CHECK((Near(plain.m_Ior, DEFAULT_IOR) && Near(plain.m_EmissiveStrength, 1.0f) && plain.m_ClearcoatFactor == 0.0f));
 
 	CHECK((Near(plain.m_SpecularFactor, 1.0f) && Near(plain.m_SpecularColor[0], 1.0f)));
 	// Transmission and volume are imported, so the importer has nothing to warn about for them.
@@ -303,11 +267,8 @@ TEST_CASE("ImportReadsMaterialExtensions")
 	CHECK(!HasWarning(report, "KHR_materials_volume"));
 	// A material without the extensions: nothing passes light, nothing absorbs it.
 	CHECK((plain.m_TransmissionFactor == 0.0f && plain.m_ThicknessFactor == 0.0f));
-	CHECK
-	(
-		(plain.m_AttenuationDistance == NO_ATTENUATION_DISTANCE &&
-		 plain.m_AttenuationColor[2] == 1.0f)
-	);
+	CHECK((plain.m_AttenuationDistance == NO_ATTENUATION_DISTANCE &&
+		plain.m_AttenuationColor[2] == 1.0f));
 }
 
 TEST_CASE("PackedConstantsCarryTheMaterial")
@@ -321,11 +282,8 @@ TEST_CASE("PackedConstantsCarryTheMaterial")
 	const PBRMaterialConstants cutout = PackPBRMaterial(model.m_Materials[1]);
 	CHECK((Near(cutout.m_EmissiveCutoff[3], 0.3f) && cutout.m_Dielectric[2] == 0.0f));
 	// Slot 0 is the base colour: matrix rows, then translation and the UV set flag.
-	CHECK
-	(
-		(Near(cutout.m_UvMatrix[0][0], std::cos(0.5f) * 2.0f) &&
-		 Near(cutout.m_UvMatrix[0][1], std::sin(0.5f) * 3.0f))
-	);
+	CHECK((Near(cutout.m_UvMatrix[0][0], std::cos(0.5f) * 2.0f) &&
+		Near(cutout.m_UvMatrix[0][1], std::sin(0.5f) * 3.0f)));
 
 	CHECK
 	(
@@ -335,9 +293,7 @@ TEST_CASE("PackedConstantsCarryTheMaterial")
 
 	CHECK((std::bit_cast<u32>(plain.m_Clearcoat[3]) & 1u) == 0); // UV set 0
 	const PBRMaterialConstants glass = PackPBRMaterial(model.m_Materials[2]);
-	CHECK((
-		Near(glass.m_Dielectric[0], DielectricF0FromIor(1.33f)) && Near(glass.m_Dielectric[1], 0.5f)
-	));
+	CHECK((Near(glass.m_Dielectric[0], DielectricF0FromIor(1.33f)) && Near(glass.m_Dielectric[1], 0.5f)));
 
 	// blended, not tested
 	CHECK((glass.m_Dielectric[2] == 1.0f && glass.m_EmissiveCutoff[3] == NO_ALPHA_TEST));
@@ -345,11 +301,7 @@ TEST_CASE("PackedConstantsCarryTheMaterial")
 	// factor x strength 3
 	CHECK((Near(glass.m_EmissiveCutoff[0], 1.5f) && Near(glass.m_EmissiveCutoff[1], 0.75f)));
 
-	CHECK
-	(
-		(Near(glass.m_SpecularColor[2], 0.7f) && Near(glass.m_Clearcoat[0], 0.8f) &&
-		 Near(glass.m_Clearcoat[2], 0.7f))
-	);
+	CHECK((Near(glass.m_SpecularColor[2], 0.7f) && Near(glass.m_Clearcoat[0], 0.8f) && Near(glass.m_Clearcoat[2], 0.7f)));
 
 	// The feature bits: what the pixel shader may skip. A base colour texture asks for none of them.
 	const auto featuresOf = [](const PBRMaterialConstants& constants)
@@ -362,8 +314,8 @@ TEST_CASE("PackedConstantsCarryTheMaterial")
 	CHECK
 	(
 		featuresOf(glass) ==
-		(PBR_FEATURE_SPECULAR | PBR_FEATURE_CLEARCOAT | PBR_FEATURE_CLEARCOAT_NORMAL |
-		 PBR_FEATURE_TRANSMISSION | PBR_FEATURE_TRANSMISSION_MAP | PBR_FEATURE_THICKNESS_MAP)
+		(PBR_FEATURE_SPECULAR | PBR_FEATURE_CLEARCOAT | PBR_FEATURE_CLEARCOAT_NORMAL | PBR_FEATURE_TRANSMISSION |
+		 PBR_FEATURE_TRANSMISSION_MAP | PBR_FEATURE_THICKNESS_MAP)
 	);
 
 	// Transmission and volume travel as factors: transmission, thickness, attenuation distance, IOR, then the attenuation colour.
@@ -386,28 +338,21 @@ TEST_CASE("PackedConstantsCarryTheMaterial")
 	single.m_ClearcoatNormalTexture.m_Image = 0;
 	CHECK(featuresOf(PackPBRMaterial(single)) == 0);
 	single.m_ClearcoatFactor = 0.5f;
-	CHECK
-	(
-		featuresOf(PackPBRMaterial(single)) ==
-		(PBR_FEATURE_CLEARCOAT | PBR_FEATURE_CLEARCOAT_NORMAL)
-	);
+	CHECK(featuresOf(PackPBRMaterial(single)) == (PBR_FEATURE_CLEARCOAT | PBR_FEATURE_CLEARCOAT_NORMAL));
 
 	single.m_ClearcoatNormalTexture.m_Image = NO_INDEX;
 	CHECK(featuresOf(PackPBRMaterial(single)) == PBR_FEATURE_CLEARCOAT);
 	// The register of each texture slot: core slots keep t0..t4, the environment owns t5..t7, extensions follow.
 	CHECK((PBRRegisterOfSlot(PBR_SLOT_EMISSIVE) == 4 && PBRRegisterOfSlot(PBR_SLOT_SPECULAR) == 8));
-	CHECK
-	(
-		(PBRRegisterOfSlot(PBR_SLOT_CLEARCOAT_NORMAL) == 12 &&
-		 PBRRegisterOfSlot(PBR_SLOT_TRANSMISSION) == 13)
-	);
+	CHECK((PBRRegisterOfSlot(PBR_SLOT_CLEARCOAT_NORMAL) == 12 &&
+		PBRRegisterOfSlot(PBR_SLOT_TRANSMISSION) == 13));
 
 	// The sheen slot takes t14, so the transmission shader reads it too and the scene atlas after it, at t15 (the last of SDL
 	// GPU's 16).
 	CHECK
 	(
-		(PBRRegisterOfSlot(PBR_SLOT_SHEEN) == 14 && PBR_MODEL_SAMPLER_COUNT == 15 &&
-		 PBR_SCENE_COLOR_REGISTER == 15 && PBR_TRANSMISSION_SAMPLER_COUNT == 16)
+		(PBRRegisterOfSlot(PBR_SLOT_SHEEN) == 14 && PBR_MODEL_SAMPLER_COUNT == 15 && PBR_SCENE_COLOR_REGISTER == 15 &&
+		 PBR_TRANSMISSION_SAMPLER_COUNT == 16)
 	);
 }
 
@@ -554,8 +499,7 @@ TEST_CASE("MipChainsHalveDownToOnePixelAndAreIdenticalWithJobs")
 			const u32 sourceX = tall.m_Width - 3 + dx;
 			const u32 sourceY = tall.m_Height - 3 + dy;
 			const size_t source = (static_cast<size_t>(sourceY) * tall.m_Width + sourceX) * 4;
-			weightedSum +=
-				static_cast<u64>(tall.m_Rgba[source]) * columnWeights[dx] * rowWeights[dy];
+			weightedSum += static_cast<u64>(tall.m_Rgba[source]) * columnWeights[dx] * rowWeights[dy];
 		}
 	}
 
@@ -592,8 +536,7 @@ TEST_CASE("PackedVertexKeepsDirectionsAndBitangentSigns")
 
 	for (u32 i = 0; i < SPHERE_DIRECTIONS; ++i)
 	{
-		const f32 z =
-			1.0f - 2.0f * (static_cast<f32>(i) + 0.5f) / static_cast<f32>(SPHERE_DIRECTIONS);
+		const f32 z = 1.0f - 2.0f * (static_cast<f32>(i) + 0.5f) / static_cast<f32>(SPHERE_DIRECTIONS);
 
 		const f32 radius = std::sqrt(1.0f - z * z);
 		const f32 angle = static_cast<f32>(i) * GOLDEN_ANGLE;
@@ -651,28 +594,18 @@ TEST_CASE("PackedVertexKeepsDirectionsAndBitangentSigns")
 			vertex.m_Normal[0] = direction.x;
 			vertex.m_Normal[1] = direction.y;
 			vertex.m_Normal[2] = direction.z;
-			const f32 tangent[MODEL_TANGENT_FLOATS] =
-			{ direction.x,
-														direction.y,
-														direction.z,
-														bitangentSign };
+			const f32 tangent[MODEL_TANGENT_FLOATS] = { direction.x,
+				direction.y,
+				direction.z,
+				bitangentSign };
 
 			const PackedVertex packed = PackVertex(vertex, nullptr, tangent);
-			largestError = std::max
-			(
-				largestError,
-				AngleInDegrees(direction, DecodeOctahedral(packed.m_Normal))
-			);
+			largestError = std::max(largestError, AngleInDegrees(direction, DecodeOctahedral(packed.m_Normal)));
 
-			largestError = std::max
-			(
-				largestError,
-				AngleInDegrees(direction, DecodeOctahedral(packed.m_Tangent))
-			);
+			largestError = std::max(largestError, AngleInDegrees(direction, DecodeOctahedral(packed.m_Tangent)));
 
 			wrongSigns += ((packed.m_Tangent[1] & 1) != 0) == (bitangentSign < 0.0f) ? 0u : 1u;
-			lostTangents +=
-				packed.m_Tangent[0] == PACKED_NO_TANGENT && packed.m_Tangent[1] == PACKED_NO_TANGENT
+			lostTangents += packed.m_Tangent[0] == PACKED_NO_TANGENT && packed.m_Tangent[1] == PACKED_NO_TANGENT
 				? 1u
 				: 0u;
 		}
@@ -723,12 +656,8 @@ TEST_CASE("PackedModelVerticesHoldEveryPrimitiveAndMarkWhatItLacks")
 	for (u32 v = 0; v < vertexCounts[2]; ++v)
 	{
 		const f32 tangent[MODEL_TANGENT_FLOATS] = { 1.0f, 0.0f, 0.0f, -1.0f };
-		model.m_Primitives[2].m_Tangents.insert
-		(
-			model.m_Primitives[2].m_Tangents.end(),
-			tangent,
-			tangent + MODEL_TANGENT_FLOATS
-		);
+		model.m_Primitives[2]
+			.m_Tangents.insert(model.m_Primitives[2].m_Tangents.end(), tangent, tangent + MODEL_TANGENT_FLOATS);
 	}
 
 	// A tangent without a length is none.
@@ -748,17 +677,16 @@ TEST_CASE("PackedModelVerticesHoldEveryPrimitiveAndMarkWhatItLacks")
 			const PackedVertex& vertex = packed.m_Vertices[packed.m_BaseVertices[p] + v];
 			CHECK(std::memcmp(vertex.m_Position, source.m_Position, sizeof vertex.m_Position) == 0);
 			CHECK(AngleInDegrees(DecodeOctahedral(vertex.m_Normal), { 0.0f, 1.0f, 0.0f }) < 0.01);
-			CHECK
-			(
-				(vertex.m_Uv0[0] == core::FloatToHalf(source.m_Uv[0]) &&
-				 vertex.m_Uv0[1] == core::FloatToHalf(source.m_Uv[1]))
+			CHECK((vertex.m_Uv0[0] == core::FloatToHalf(source.m_Uv[0]) &&
+				vertex.m_Uv0[1] == core::FloatToHalf(source.m_Uv[1]))
 			);
 
 			const bool hasSecondUv = !primitive.m_SecondUv.empty();
 
 			for (u32 axis = 0; axis < MODEL_SECOND_UV_FLOATS; ++axis)
 			{
-				const u16 expected = hasSecondUv
+				const u16 expected =
+					hasSecondUv
 					? core::FloatToHalf(primitive.m_SecondUv[v * MODEL_SECOND_UV_FLOATS + axis])
 					: u16{ 0 };
 
@@ -772,10 +700,7 @@ TEST_CASE("PackedModelVerticesHoldEveryPrimitiveAndMarkWhatItLacks")
 
 			if (hasTangent)
 			{
-				CHECK
-				(
-					AngleInDegrees(DecodeOctahedral(vertex.m_Tangent), { 1.0f, 0.0f, 0.0f }) < 0.01
-				);
+				CHECK(AngleInDegrees(DecodeOctahedral(vertex.m_Tangent), { 1.0f, 0.0f, 0.0f }) < 0.01);
 
 				CHECK((vertex.m_Tangent[1] & 1) != 0);
 			}
@@ -927,7 +852,7 @@ TEST_CASE("PackedModelVerticesUseThePassedAllocator")
 	model.m_Primitives[1].m_Mesh.m_Vertices.resize(1);
 	model.m_Primitives[1].m_Mesh.m_Vertices[0].m_Position[0] = 7.0f;
 	core::AllocationTracker tracker{ .m_Parent = core::HeapAllocator(),
-									 .m_Name = "packed vertices" };
+		.m_Name = "packed vertices" };
 
 	{
 		core::Array<PackedVertex> vertices(core::TrackingAllocator(tracker));
@@ -1014,44 +939,26 @@ TEST_CASE("ImportReadsSheen")
 	CHECK(!HasWarning(report, "which is not imported"));
 
 	const ModelMaterial& fabric = model.m_Materials[0];
-	CHECK
-	(
-		(Near(fabric.m_SheenColor[0], 1.0f) && fabric.m_SheenColor[1] == 0.0f &&
-		 Near(fabric.m_SheenRoughness, 0.5f))
-	);
+	CHECK((Near(fabric.m_SheenColor[0], 1.0f) && fabric.m_SheenColor[1] == 0.0f && Near(fabric.m_SheenRoughness, 0.5f)));
 
-	CHECK
-	(
-		(fabric.m_SheenTexture.m_Image == NO_INDEX && !fabric.m_IsSheenColorInTexture &&
-		 !fabric.m_IsSheenRoughnessInTexture)
+	CHECK((fabric.m_SheenTexture.m_Image == NO_INDEX && !fabric.m_IsSheenColorInTexture && !fabric.m_IsSheenRoughnessInTexture)
 	);
 
 	const ModelMaterial& velvet = model.m_Materials[1];
-	CHECK
-	(
-		(velvet.m_SheenTexture.m_Image == 0 && velvet.m_IsSheenColorInTexture &&
-		 velvet.m_IsSheenRoughnessInTexture)
-	);
+	CHECK((velvet.m_SheenTexture.m_Image == 0 && velvet.m_IsSheenColorInTexture && velvet.m_IsSheenRoughnessInTexture));
 
 	// the colour is sRGB, the alpha is not converted
 	CHECK(model.m_Images[velvet.m_SheenTexture.m_Image].m_IsSrgb);
 
 	// two images: a packed one after the file's two, holding both
 	const ModelMaterial& split = model.m_Materials[2];
-	CHECK
-	(
-		(split.m_SheenTexture.m_Image == 2 && split.m_IsSheenColorInTexture &&
-		 split.m_IsSheenRoughnessInTexture)
-	);
+	CHECK((split.m_SheenTexture.m_Image == 2 && split.m_IsSheenColorInTexture && split.m_IsSheenRoughnessInTexture));
 
 	CHECK(model.m_Images.size() == 3);
 	CHECK(!HasWarning(report, "different UV sets"));
 
 	const ModelMaterial& roughOnly = model.m_Materials[3];
-	CHECK
-	(
-		(roughOnly.m_SheenTexture.m_Image == 1 && !roughOnly.m_IsSheenColorInTexture &&
-		 roughOnly.m_IsSheenRoughnessInTexture)
+	CHECK((roughOnly.m_SheenTexture.m_Image == 1 && !roughOnly.m_IsSheenColorInTexture && roughOnly.m_IsSheenRoughnessInTexture)
 	);
 
 	CHECK(Near(roughOnly.m_SheenRoughness, 1.0f)); // clamped to [0, 1]
@@ -1063,27 +970,20 @@ TEST_CASE("PackedConstantsCarryTheSheen")
 	GltfReport report;
 	REQUIRE(ImportText(SheenGltf(), model, report));
 	const PBRMaterialConstants fabric = PackPBRMaterial(model.m_Materials[0]);
-	CHECK((
-		Near(fabric.m_Sheen[0], 1.0f) && fabric.m_Sheen[1] == 0.0f && Near(fabric.m_Sheen[3], 0.5f)
-	));
+	CHECK((Near(fabric.m_Sheen[0], 1.0f) && fabric.m_Sheen[1] == 0.0f && Near(fabric.m_Sheen[3], 0.5f)));
 
 	CHECK(FeaturesOf(model.m_Materials[0]) == PBR_FEATURE_SHEEN);
 	CHECK
 	(
-		FeaturesOf(model.m_Materials[1]) ==
-		(PBR_FEATURE_SHEEN | PBR_FEATURE_SHEEN_COLOR_MAP | PBR_FEATURE_SHEEN_ROUGHNESS_MAP)
+		FeaturesOf(model.m_Materials[1]) == (PBR_FEATURE_SHEEN | PBR_FEATURE_SHEEN_COLOR_MAP | PBR_FEATURE_SHEEN_ROUGHNESS_MAP)
 	);
 
 	CHECK
 	(
-		FeaturesOf(model.m_Materials[2]) ==
-		(PBR_FEATURE_SHEEN | PBR_FEATURE_SHEEN_COLOR_MAP | PBR_FEATURE_SHEEN_ROUGHNESS_MAP)
+		FeaturesOf(model.m_Materials[2]) == (PBR_FEATURE_SHEEN | PBR_FEATURE_SHEEN_COLOR_MAP | PBR_FEATURE_SHEEN_ROUGHNESS_MAP)
 	);
 
-	CHECK
-	(
-		FeaturesOf(model.m_Materials[3]) == (PBR_FEATURE_SHEEN | PBR_FEATURE_SHEEN_ROUGHNESS_MAP)
-	);
+	CHECK(FeaturesOf(model.m_Materials[3]) == (PBR_FEATURE_SHEEN | PBR_FEATURE_SHEEN_ROUGHNESS_MAP));
 
 	// Black sheen is no sheen layer: no bit, so the shader runs the code of a material without the extension.
 	ModelMaterial black = model.m_Materials[1];
@@ -1164,8 +1064,7 @@ TEST_CASE("ImportPacksSeparateSheenColorAndRoughnessTextures")
 	const ModelImage& packed = model.m_Images[cloth.m_SheenTexture.m_Image];
 	// the colour is sRGB, the roughness in the alpha is not converted
 	CHECK(packed.m_IsSrgb);
-	REQUIRE((packed.m_Width == 2 && packed.m_Height == 2 && packed.m_Rgba.size() == RAMP_TEXELS * 4)
-	);
+	REQUIRE((packed.m_Width == 2 && packed.m_Height == 2 && packed.m_Rgba.size() == RAMP_TEXELS * 4));
 
 	const ModelImage& ramp = model.m_Images[0];
 
@@ -1177,11 +1076,7 @@ TEST_CASE("ImportPacksSeparateSheenColorAndRoughnessTextures")
 		CHECK(packed.m_Rgba[texel * 4 + 3] == ONE_TEXEL_ALPHA);
 	}
 
-	CHECK
-	(
-		FeaturesOf(cloth) ==
-		(PBR_FEATURE_SHEEN | PBR_FEATURE_SHEEN_COLOR_MAP | PBR_FEATURE_SHEEN_ROUGHNESS_MAP)
-	);
+	CHECK(FeaturesOf(cloth) == (PBR_FEATURE_SHEEN | PBR_FEATURE_SHEEN_COLOR_MAP | PBR_FEATURE_SHEEN_ROUGHNESS_MAP));
 
 	// Same UV set and transform: nothing to warn about. A roughness texture with its own transform is read with the colour's.
 	const ModelMaterial& shifted = model.m_Materials[2];
@@ -1200,8 +1095,7 @@ TEST_CASE("ImportPacksSeparateTransmissionAndThicknessTextures")
 	REQUIRE(glass.m_TransmissionTexture.m_Image >= 2);
 	const ModelImage& packed = model.m_Images[glass.m_TransmissionTexture.m_Image];
 	CHECK(!packed.m_IsSrgb);
-	REQUIRE((packed.m_Width == 2 && packed.m_Height == 2 && packed.m_Rgba.size() == RAMP_TEXELS * 4)
-	);
+	REQUIRE((packed.m_Width == 2 && packed.m_Height == 2 && packed.m_Rgba.size() == RAMP_TEXELS * 4));
 
 	const ModelImage& ramp = model.m_Images[0];
 
@@ -1218,8 +1112,8 @@ TEST_CASE("ImportPacksSeparateTransmissionAndThicknessTextures")
 	CHECK
 	(
 		FeaturesOf(glass) ==
-		(PBR_FEATURE_TRANSMISSION | PBR_FEATURE_TRANSMISSION_MAP | PBR_FEATURE_THICKNESS_MAP |
-		 PBR_FEATURE_SHEEN | PBR_FEATURE_SHEEN_COLOR_MAP)
+		(PBR_FEATURE_TRANSMISSION | PBR_FEATURE_TRANSMISSION_MAP | PBR_FEATURE_THICKNESS_MAP | PBR_FEATURE_SHEEN |
+		 PBR_FEATURE_SHEEN_COLOR_MAP)
 	);
 
 	// A thickness texture alone: the slot holds only the green part, the transmission is its factor.

@@ -119,11 +119,7 @@ namespace
 	}
 
 	// Fills the level of every listed node by slot index; each live handle must appear exactly once (no repeat, no stale one).
-	void CollectLevels(
-		graph::Graph& g,
-		const graph::NodeLevels& levels,
-		std::vector<u32>& levelOfSlot
-	)
+	void CollectLevels(graph::Graph& g, const graph::NodeLevels& levels, std::vector<u32>& levelOfSlot)
 	{
 		for (u32 level = 0; level < graph::LevelCount(levels); ++level)
 		{
@@ -239,8 +235,7 @@ namespace
 		}
 
 		const NodeHandle node = nodes[fixture.m_Random.Below(static_cast<u32>(nodes.size()))];
-		const Direction direction =
-			fixture.m_Random.Below(2) == 0 ? Direction::INPUT : Direction::OUTPUT;
+		const Direction direction = fixture.m_Random.Below(2) == 0 ? Direction::INPUT : Direction::OUTPUT;
 		const auto type = static_cast<graph::SocketTypeID>(fixture.m_Random.Below(TYPE_COUNT));
 		SocketHandle socket;
 		REQUIRE(graph::AddSocket(fixture.m_Graph, node, direction, type, &socket) == Error::NONE);

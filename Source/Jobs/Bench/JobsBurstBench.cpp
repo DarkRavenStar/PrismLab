@@ -7,8 +7,7 @@
 // fully asleep workers. It produced the "before / after" numbers of the m_WakePending fix, recorded in
 // Source/Jobs/README.md ("Wake-up cost: burst latency and its fix").
 #if !JOBS_ENABLE_VARIANTS
-#error \
-	"This benchmark compares the benchmark-only job methods: build with ENGINE_JOBS_ENABLE_VARIANTS=ON"
+#error "This benchmark compares the benchmark-only job methods: build with ENGINE_JOBS_ENABLE_VARIANTS=ON"
 #endif
 
 #include <algorithm>
@@ -63,8 +62,7 @@ namespace
 int main(int argc, char** argv)
 {
 	const u32 workerCount = argc > 1 ? static_cast<u32>(std::atoi(argv[1])) : DEFAULT_WORKER_COUNT;
-	const int requestedRoundCount =
-		argc > 2 ? std::atoi(argv[2]) : static_cast<int>(DEFAULT_ROUND_COUNT);
+	const int requestedRoundCount = argc > 2 ? std::atoi(argv[2]) : static_cast<int>(DEFAULT_ROUND_COUNT);
 
 	if (requestedRoundCount <= 0)
 	{

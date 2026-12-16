@@ -13,12 +13,7 @@ namespace graph
 {
 	// fn(NodeHandle node, u32 level) is called once per node. `minimumItemsPerJob` is the smallest number of nodes one job takes.
 	template <typename Function>
-	void ForEachNodeByLevel(
-		jobs::JobSystem& jobSystem,
-		const NodeLevels& levels,
-		u32 minimumItemsPerJob,
-		Function&& function
-	)
+	void ForEachNodeByLevel(jobs::JobSystem& jobSystem, const NodeLevels& levels, u32 minimumItemsPerJob, Function&& function)
 	{
 		const u32 levelCount = LevelCount(levels);
 

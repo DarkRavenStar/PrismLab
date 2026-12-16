@@ -71,11 +71,7 @@ namespace platform
 	};
 
 	// NOT_FOUND when the root does not exist; NOT_SUPPORTED on a platform with no watcher.
-	[[nodiscard]] PlatformStatus CreateFileWatcher
-	(
-		const FileWatcherDesc& desc,
-		FileWatcher& watcher
-	);
+	[[nodiscard]] PlatformStatus CreateFileWatcher(const FileWatcherDesc& desc, FileWatcher& watcher);
 
 	void DestroyFileWatcher(FileWatcher& watcher);
 

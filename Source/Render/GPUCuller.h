@@ -118,24 +118,12 @@ namespace render
 		u32 m_Padding[3];
 	};
 	static_assert(sizeof(GPUCullParameters) == 224, "Cull.hlsl CullParameters is 224 bytes");
-	static_assert(
-		offsetof(GPUCullParameters, m_ViewProjectionRows) == 96,
-		"after six float4 planes"
-	);
-	static_assert(
-		offsetof(GPUCullParameters, m_InstanceCount) == 160,
-		"after four float4 matrix rows"
-	);
+	static_assert(offsetof(GPUCullParameters, m_ViewProjectionRows) == 96, "after six float4 planes");
+	static_assert(offsetof(GPUCullParameters, m_InstanceCount) == 160, "after four float4 matrix rows");
 	static_assert(offsetof(GPUCullParameters, m_DepthWidth) == 176, "second float4 of scalars");
 	static_assert(offsetof(GPUCullParameters, m_DepthBias) == 188, "last scalar");
-	static_assert(
-		offsetof(GPUCullParameters, m_CameraPosition) == 192,
-		"float3 and a scalar share a register"
-	);
-	static_assert(
-		offsetof(GPUCullParameters, m_LodMaxErrorPixels) == 208,
-		"after the projection scale"
-	);
+	static_assert(offsetof(GPUCullParameters, m_CameraPosition) == 192, "float3 and a scalar share a register");
+	static_assert(offsetof(GPUCullParameters, m_LodMaxErrorPixels) == 208, "after the projection scale");
 
 	// What one phase produces: the counters, the compacted rows and the indirect draws.
 	struct GPUCullOutputs
@@ -227,21 +215,10 @@ namespace render
 	// Records the four compute passes (reset, count, offsets, scatter) of one phase into the frame's command buffer; the result is in
 	// culler.m_Outputs[0] (phases FRUSTUM_ONLY and OCCLUSION_PHASE_1) or [1] (OCCLUSION_PHASE_2). Does not flush uploads (the frame
 	// graph's transfer pass does). `pyramid` is read by phase 2 only (null = none: every instance passes).
-	bool RecordGPUCullPhase
-	(
-		GPUCuller& culler,
-		const CullView& view,
-		GPUCullPhase phase,
-		const GPUCullPyramid* pyramid
-	);
+	bool RecordGPUCullPhase(GPUCuller& culler, const CullView& view, GPUCullPhase phase, const GPUCullPyramid* pyramid);
 
 	// The history kernel: after phase 2, with the final pyramid. Writes culler.m_History and the counters in outputs [1].
-	bool RecordGPUCullHistory
-	(
-		GPUCuller& culler,
-		const CullView& view,
-		const GPUCullPyramid& pyramid
-	);
+	bool RecordGPUCullHistory(GPUCuller& culler, const CullView& view, const GPUCullPyramid& pyramid);
 
 	// One compute dispatch that builds pyramid levels firstLevel .. firstLevel + levelCount - 1 (levelCount 1 .. HIZ_LEVELS_PER_PASS)
 	// of a depth buffer depthWidth x depthHeight into `levels` (one texture per level, sized HizLevelExtent). `source` is the depth

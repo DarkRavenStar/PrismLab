@@ -77,23 +77,12 @@ namespace ui
 	// The text a read-only row shows for `object`: the value, a container as the list "[a, b]" (ending in "..." when it
 	// does not fit `buffer`), "(TypeName)" for a type without a text form. The result points into `buffer`, into a string
 	// of the object or to constant text. Takes nothing from the heap.
-	const char* InspectorValueText
-	(
-		const InspectorRow& row,
-		const void* object,
-		std::span<char> buffer
-	);
+	const char* InspectorValueText(const InspectorRow& row, const void* object, std::span<char> buffer);
 
 	// Writes the new (isForward) or old bytes of `edit` into `object`.
 	void ApplyFieldEdit(void* object, const FieldEdit& edit, bool isForward);
 
 	// Draws the rows for `object` (ImGui, inside a window). Appends one FieldEdit per widget the user changed this frame to
 	// `edits`; `object` itself is not modified. Returns true when something was appended. `rootTypeId` fills FieldEdit::m_TypeId.
-	bool DrawInspector
-	(
-		std::span<const InspectorRow> rows,
-		const void* object,
-		u64 rootTypeId,
-		std::vector<FieldEdit>& edits
-	);
+	bool DrawInspector(std::span<const InspectorRow> rows, const void* object, u64 rootTypeId, std::vector<FieldEdit>& edits);
 } // namespace ui

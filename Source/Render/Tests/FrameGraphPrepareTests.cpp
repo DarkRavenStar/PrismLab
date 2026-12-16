@@ -26,21 +26,18 @@ namespace
 	FrameGraphTextureDesc MakeTargetDesc(const char* name)
 	{
 		return
-		{ .m_DebugName = name,
-				 .m_Width = TEXTURE_SIZE,
-				 .m_Height = TEXTURE_SIZE,
-				 .m_Format = TextureFormat::RGBA8 };
+		{
+			.m_DebugName = name,
+			.m_Width = TEXTURE_SIZE,
+			.m_Height = TEXTURE_SIZE,
+			.m_Format = TextureFormat::RGBA8,
+		};
 	}
 
 	void DoNotRecord(const FrameGraphPassContext&) {}
 
 	// A pass drawing to its own imported target, which is marked as an output when `isOutput` (otherwise nothing reads the pass and it is culled).
-	void AddTargetPass(
-		FrameGraph& graph,
-		const char* name,
-		bool isOutput,
-		const std::function<void()>& prepare
-	)
+	void AddTargetPass(FrameGraph& graph, const char* name, bool isOutput, const std::function<void()>& prepare)
 	{
 		const FrameGraphTexture target = ImportTexture(graph, MakeTargetDesc(name), false, 1);
 

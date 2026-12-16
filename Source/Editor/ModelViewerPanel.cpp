@@ -57,12 +57,7 @@ namespace
 	void RescanAssetFolders(editor::ModelViewerPanel& panel)
 	{
 		editor::ScanAssetFolder(panel.m_ModelFolder, MODEL_EXTENSIONS, panel.m_ModelFileNames);
-		editor::ScanAssetFolder
-		(
-			panel.m_EnvironmentFolder,
-			ENVIRONMENT_EXTENSIONS,
-			panel.m_EnvironmentFileNames
-		);
+		editor::ScanAssetFolder(panel.m_EnvironmentFolder, ENVIRONMENT_EXTENSIONS, panel.m_EnvironmentFileNames);
 
 		panel.m_ModelIndex = -1;
 		panel.m_EnvironmentIndex = -1;
@@ -107,13 +102,7 @@ namespace
 			if (ImGui::Selectable(names[entry].c_str(), selected))
 			{
 				index = static_cast<i32>(entry);
-				editor::JoinAssetPath
-				(
-					folder,
-					names[entry].c_str(),
-					path,
-					editor::ASSET_PATH_CAPACITY
-				);
+				editor::JoinAssetPath(folder, names[entry].c_str(), path, editor::ASSET_PATH_CAPACITY);
 			}
 
 			ui::ItemTooltip(tooltip);
@@ -128,8 +117,7 @@ namespace
 	{
 		ImGui::SetCursorScreenPos(origin);
 		ImGui::InvisibleButton("##picture_camera", size);
-		ui::ItemTooltip("Drag to orbit the camera, wheel to zoom, double-click for the first view."
-		);
+		ui::ItemTooltip("Drag to orbit the camera, wheel to zoom, double-click for the first view.");
 
 		ImGui::SetItemKeyOwner(ImGuiKey_MouseWheelY);
 		const ImGuiIO& io = ImGui::GetIO();
@@ -172,20 +160,14 @@ namespace
 					type = choice;
 				}
 
-				ui::ItemTooltip
-				(
-					"Directional light is measured in lux; point and spot lights in candela."
-				);
+				ui::ItemTooltip("Directional light is measured in lux; point and spot lights in candela.");
 			}
 
 			ImGui::EndCombo();
 		}
 		else
 		{
-			ui::ItemTooltip
-			(
-				"Directional light is measured in lux; point and spot lights in candela."
-			);
+			ui::ItemTooltip("Directional light is measured in lux; point and spot lights in candela.");
 		}
 
 		light.m_Type = static_cast<editor::PanelLightType>(type);
@@ -196,28 +178,17 @@ namespace
 	{
 		DrawLightTypeCombo(light);
 		const ui::ValueDragInput colorDragInput = ui::BeginValueDragWidget();
-		ImGui::ColorEdit4
-		(
-			"Colour",
-			light.m_Color,
-			ImGuiColorEditFlags_NoAlpha | ImGuiColorEditFlags_Float
-		);
+		ImGui::ColorEdit4("Colour", light.m_Color, ImGuiColorEditFlags_NoAlpha | ImGuiColorEditFlags_Float);
 
 		ui::EndValueDragWidget(colorDragInput);
 		ui::ValueDragTooltip("Colour of the light as linear RGB.");
 		const ui::ValueDragInput intensityDragInput = ui::BeginValueDragWidget();
 		ImGui::DragFloat("Intensity", &light.m_Intensity, 0.05f, 0.0f, 1000.0f, "%.2f");
 		ui::EndValueDragWidget(intensityDragInput);
-		ui::ValueDragTooltip
-		(
-			"0 to 1000: lux for a directional light, otherwise candela per squared radius of the model."
-		);
+		ui::ValueDragTooltip("0 to 1000: lux for a directional light, otherwise candela per squared radius of the model.");
 
 		ImGui::SliderFloat("Azimuth", &light.m_AzimuthDegrees, 0.0f, 360.0f, "%.0f deg");
-		ui::ItemTooltip
-		(
-			"Direction of the light around the up axis, 0 to 360 degrees: 0 is +Z, 90 is +X."
-		);
+		ui::ItemTooltip("Direction of the light around the up axis, 0 to 360 degrees: 0 is +Z, 90 is +X.");
 
 		ImGui::SliderFloat("Elevation", &light.m_ElevationDegrees, -89.0f, 89.0f, "%.0f deg");
 
@@ -233,19 +204,13 @@ namespace
 		if (light.m_Type == editor::PanelLightType::SPOT)
 		{
 			ImGui::SliderFloat("Cone", &light.m_OuterConeDegrees, 5.0f, 80.0f, "%.0f deg");
-			ui::ItemTooltip
-			(
-				"Outer half-angle of the spot cone, 5 to 80 degrees; the inner cone is 0.7 of it."
-			);
+			ui::ItemTooltip("Outer half-angle of the spot cone, 5 to 80 degrees; the inner cone is 0.7 of it.");
 		}
 
 		if (light.m_Type == editor::PanelLightType::DIRECTIONAL)
 		{
 			ImGui::Checkbox("Casts shadows", &light.m_CastsShadow);
-			ui::ItemTooltip
-			(
-				"Let this light cast the shadow; the first directional light that asks for it gets it."
-			);
+			ui::ItemTooltip("Let this light cast the shadow; the first directional light that asks for it gets it.");
 		}
 	}
 
@@ -261,10 +226,7 @@ namespace
 		}
 
 		ImGui::Checkbox("Use the model's lights", &request.m_UsesModelLights);
-		ui::ItemTooltip
-		(
-			"Light the model with the lights stored in its glTF file (KHR_lights_punctual)."
-		);
+		ui::ItemTooltip("Light the model with the lights stored in its glTF file (KHR_lights_punctual).");
 
 		for (u32 index = 0; index < editor::PANEL_LIGHT_COUNT; ++index)
 		{
@@ -291,39 +253,16 @@ namespace
 		ImGui::Checkbox("Shadows", &request.m_IsShadowEnabled);
 		ui::ItemTooltip("Draw shadows; the settings below apply to them.");
 		ImGui::BeginDisabled(!request.m_IsShadowEnabled);
-		ImGui::SliderFloat
-		(
-			"Depth bias (texels)",
-			&request.m_ShadowDepthBiasTexels,
-			0.0f,
-			8.0f,
-			"%.1f"
-		);
+		ImGui::SliderFloat("Depth bias (texels)", &request.m_ShadowDepthBiasTexels, 0.0f, 8.0f, "%.1f");
 
-		ui::ItemTooltip
-		(
-			"Move the shadow test toward the light, 0 to 8 shadow map texels, against self-shadowing."
-		);
+		ui::ItemTooltip("Move the shadow test toward the light, 0 to 8 shadow map texels, against self-shadowing.");
 
-		ImGui::SliderFloat
-		(
-			"Normal bias (texels)",
-			&request.m_ShadowNormalBiasTexels,
-			0.0f,
-			8.0f,
-			"%.1f"
-		);
+		ImGui::SliderFloat("Normal bias (texels)", &request.m_ShadowNormalBiasTexels, 0.0f, 8.0f, "%.1f");
 
-		ui::ItemTooltip
-		(
-			"Move the shadow test along the surface normal, 0 to 8 shadow map texels, against self-shadowing."
-		);
+		ui::ItemTooltip("Move the shadow test along the surface normal, 0 to 8 shadow map texels, against self-shadowing.");
 
 		ImGui::SliderInt("Filter radius (texels)", &request.m_ShadowPcfRadius, 0, 3);
-		ui::ItemTooltip
-		(
-			"Soften shadow edges: radius 0 to 3 texels, with (2 x radius + 1) squared samples."
-		);
+		ui::ItemTooltip("Soften shadow edges: radius 0 to 3 texels, with (2 x radius + 1) squared samples.");
 
 		ImGui::EndDisabled();
 	}
@@ -331,11 +270,7 @@ namespace
 
 namespace editor
 {
-	void ScanAssetFolder(
-		const char* folder,
-		const std::vector<std::string>& extensions,
-		std::vector<std::string>& names
-	)
+	void ScanAssetFolder(const char* folder, const std::vector<std::string>& extensions, std::vector<std::string>& names)
 	{
 		names.clear();
 
@@ -377,8 +312,7 @@ namespace editor
 		// A narrow dock stacks the picture above the scrollable controls.
 		const ImVec2 available = ImGui::GetContentRegionAvail();
 		// Stacked only in a tall, narrow dock; otherwise the picture is at the left, at least as wide as the dock is high.
-		const bool stackControls = available.x < ui::Scaled(CONTROLS_WIDTH + MIN_PICTURE_WIDTH) &&
-			available.y > available.x;
+		const bool stackControls = available.x < ui::Scaled(CONTROLS_WIDTH + MIN_PICTURE_WIDTH) && available.y > available.x;
 
 		if (stackControls)
 		{
@@ -386,27 +320,22 @@ namespace editor
 		}
 		else
 		{
-			const f32 besideControls =
-				available.x - ui::Scaled(CONTROLS_WIDTH) - ImGui::GetStyle().ItemSpacing.x;
+			const f32 besideControls = available.x - ui::Scaled(CONTROLS_WIDTH) - ImGui::GetStyle().ItemSpacing.x;
 			const f32 square = std::min(available.y, available.x * 0.45f);
 			ImGui::BeginChild("picture", ImVec2(std::max(besideControls, square), 0.0f));
 		}
 
 		const ImVec2 pictureAvailable = ImGui::GetContentRegionAvail();
 		const ImVec2 framebufferScale = ImGui::GetIO().DisplayFramebufferScale;
-		panel.m_PanelWidth =
-			static_cast<u32>(std::max(pictureAvailable.x * framebufferScale.x, 0.0f));
+		panel.m_PanelWidth = static_cast<u32>(std::max(pictureAvailable.x * framebufferScale.x, 0.0f));
 
-		panel.m_PanelHeight =
-			static_cast<u32>(std::max(pictureAvailable.y * framebufferScale.y, 0.0f));
+		panel.m_PanelHeight = static_cast<u32>(std::max(pictureAvailable.y * framebufferScale.y, 0.0f));
 
 		if (panel.m_Texture != 0 && panel.m_TextureWidth != 0 && panel.m_TextureHeight != 0)
 		{
-			const f32 aspect =
-				static_cast<f32>(panel.m_TextureWidth) / static_cast<f32>(panel.m_TextureHeight);
+			const f32 aspect = static_cast<f32>(panel.m_TextureWidth) / static_cast<f32>(panel.m_TextureHeight);
 
-			const f32 width =
-				std::max(std::min(pictureAvailable.x, pictureAvailable.y * aspect), 1.0f);
+			const f32 width = std::max(std::min(pictureAvailable.x, pictureAvailable.y * aspect), 1.0f);
 
 			const ImVec2 size(width, width / aspect);
 			const ImVec2 origin = ImGui::GetCursorScreenPos();
@@ -419,7 +348,7 @@ namespace editor
 			(
 				"%s",
 				panel.m_IsRendererAvailable ? "waiting for the first picture"
-											: "no 3D picture: GPU or shaders unavailable"
+					: "no 3D picture: GPU or shaders unavailable"
 			);
 		}
 
@@ -430,8 +359,7 @@ namespace editor
 
 	static void DrawFolderInputs(ModelViewerPanel& panel)
 	{
-		bool folderEdited =
-			ImGui::InputText("Model folder", panel.m_ModelFolder, ASSET_PATH_CAPACITY);
+		bool folderEdited = ImGui::InputText("Model folder", panel.m_ModelFolder, ASSET_PATH_CAPACITY);
 
 		if (panel.m_ModelFolderRect != nullptr)
 		{
@@ -444,14 +372,10 @@ namespace editor
 			};
 		}
 
-		ui::ItemTooltip
-		(
-			"Folder searched for .gltf and .glb files (starts as PRISMLAB_MODELS). Editing it goes back to the "
-			"built-in model and sky."
-		);
+		ui::ItemTooltip("Folder searched for .gltf and .glb files (starts as PRISMLAB_MODELS). Editing it goes back to the "
+						"built-in model and sky.");
 
-		folderEdited |=
-			ImGui::InputText("Environment folder", panel.m_EnvironmentFolder, ASSET_PATH_CAPACITY);
+		folderEdited |= ImGui::InputText("Environment folder", panel.m_EnvironmentFolder, ASSET_PATH_CAPACITY);
 
 		ui::ItemTooltip
 		(
@@ -473,41 +397,17 @@ namespace editor
 		ui::ItemTooltip("Shade the model with its own materials.");
 		ImGui::SameLine();
 		ImGui::RadioButton("Open material graph", &materialSource, 1);
-		ui::ItemTooltip
-		(
-			"Shade the model with the open material graph; needs a compiled material graph."
-		);
+		ui::ItemTooltip("Shade the model with the open material graph; needs a compiled material graph.");
 
 		request.m_UsesGraphMaterial = materialSource == 1;
 		ImGui::EndDisabled();
-		ImGui::SliderFloat
-		(
-			"Exposure",
-			&request.m_Exposure,
-			0.1f,
-			8.0f,
-			"%.2f",
-			ImGuiSliderFlags_Logarithmic
-		);
+		ImGui::SliderFloat("Exposure", &request.m_Exposure, 0.1f, 8.0f, "%.2f", ImGuiSliderFlags_Logarithmic);
 
-		ui::ItemTooltip
-		(
-			"Brightness factor applied before the tone curve, 0.1 to 8 on a logarithmic scale; 1 is the default."
-		);
+		ui::ItemTooltip("Brightness factor applied before the tone curve, 0.1 to 8 on a logarithmic scale; 1 is the default.");
 
-		ImGui::SliderFloat
-		(
-			"Environment rotation",
-			&request.m_EnvironmentRotation,
-			0.0f,
-			360.0f,
-			"%.0f deg"
-		);
+		ImGui::SliderFloat("Environment rotation", &request.m_EnvironmentRotation, 0.0f, 360.0f, "%.0f deg");
 
-		ui::ItemTooltip
-		(
-			"Rotate the background and image-based lighting around the model, 0 to 360 degrees."
-		);
+		ui::ItemTooltip("Rotate the background and image-based lighting around the model, 0 to 360 degrees.");
 
 		ImGui::Checkbox("Orbit", &request.m_IsOrbiting);
 		ui::ItemTooltip
@@ -536,12 +436,7 @@ namespace editor
 		if (!panel.m_IsScanned)
 		{
 			CopyText(panel.m_ModelFolder, ASSET_PATH_CAPACITY, SDL_getenv("PRISMLAB_MODELS"));
-			CopyText
-			(
-				panel.m_EnvironmentFolder,
-				ASSET_PATH_CAPACITY,
-				SDL_getenv("PRISMLAB_ENVIRONMENTS")
-			);
+			CopyText(panel.m_EnvironmentFolder, ASSET_PATH_CAPACITY, SDL_getenv("PRISMLAB_ENVIRONMENTS"));
 
 			RescanAssetFolders(panel);
 		}
@@ -585,10 +480,7 @@ namespace editor
 
 		if (panel.m_ModelFileNames.empty() && panel.m_EnvironmentFileNames.empty())
 		{
-			ImGui::TextDisabled
-			(
-				"Set PRISMLAB_MODELS / PRISMLAB_ENVIRONMENTS or type a folder above."
-			);
+			ImGui::TextDisabled("Set PRISMLAB_MODELS / PRISMLAB_ENVIRONMENTS or type a folder above.");
 		}
 
 		if (!panel.m_Status.empty())

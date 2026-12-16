@@ -61,8 +61,7 @@ namespace core::simd
 
 // True when a multiply-add written as `a * b + c` may be fused by the compiler for the scalar reference (then results can
 // differ from the vector code by an ULP or two; otherwise they are bit-identical). x86 without FMA never fuses.
-#if defined(PRISMLAB_SIMD_X86) && !defined(__FMA__) && \
-	!(defined(_MSC_VER) && !defined(__clang__) && defined(__AVX2__))
+#if defined(PRISMLAB_SIMD_X86) && !defined(__FMA__) && !(defined(_MSC_VER) && !defined(__clang__) && defined(__AVX2__))
 	inline constexpr bool IS_BITWISE_EXACT = true;
 #else
 	inline constexpr bool IS_BITWISE_EXACT = false;
@@ -161,8 +160,8 @@ namespace core::simd
 		{
 			_mm_or_ps
 			(
-				_mm_and_ps(mask.m_Native, whenTrue.m_Native),
-				_mm_andnot_ps(mask.m_Native, whenFalse.m_Native)
+			_mm_and_ps(mask.m_Native, whenTrue.m_Native),
+			_mm_andnot_ps(mask.m_Native, whenFalse.m_Native)
 			),
 		};
 #endif
@@ -237,11 +236,10 @@ namespace core::simd
 	}
 	inline Float4 And(Float4 a, Float4 b)
 	{
-		return
-		{ vreinterpretq_f32_u32
-		(
+		return { vreinterpretq_f32_u32
+			(
 			vandq_u32(vreinterpretq_u32_f32(a.m_Native), vreinterpretq_u32_f32(b.m_Native))
-		) };
+			) };
 	}
 	inline u32 MoveMask(Float4 mask)
 	{
@@ -267,17 +265,13 @@ namespace core::simd
 		const float32x4_t t1 = vtrn2q_f32(r0.m_Native, r1.m_Native); // r0[1] r1[1] r0[3] r1[3]
 		const float32x4_t t2 = vtrn1q_f32(r2.m_Native, r3.m_Native);
 		const float32x4_t t3 = vtrn2q_f32(r2.m_Native, r3.m_Native);
-		r0.m_Native =
-			vreinterpretq_f32_f64(vzip1q_f64(vreinterpretq_f64_f32(t0), vreinterpretq_f64_f32(t2)));
+		r0.m_Native = vreinterpretq_f32_f64(vzip1q_f64(vreinterpretq_f64_f32(t0), vreinterpretq_f64_f32(t2)));
 
-		r1.m_Native =
-			vreinterpretq_f32_f64(vzip1q_f64(vreinterpretq_f64_f32(t1), vreinterpretq_f64_f32(t3)));
+		r1.m_Native = vreinterpretq_f32_f64(vzip1q_f64(vreinterpretq_f64_f32(t1), vreinterpretq_f64_f32(t3)));
 
-		r2.m_Native =
-			vreinterpretq_f32_f64(vzip2q_f64(vreinterpretq_f64_f32(t0), vreinterpretq_f64_f32(t2)));
+		r2.m_Native = vreinterpretq_f32_f64(vzip2q_f64(vreinterpretq_f64_f32(t0), vreinterpretq_f64_f32(t2)));
 
-		r3.m_Native =
-			vreinterpretq_f32_f64(vzip2q_f64(vreinterpretq_f64_f32(t1), vreinterpretq_f64_f32(t3)));
+		r3.m_Native = vreinterpretq_f32_f64(vzip2q_f64(vreinterpretq_f64_f32(t1), vreinterpretq_f64_f32(t3)));
 	}
 
 #else // scalar backend
@@ -479,8 +473,7 @@ namespace core::simd
 
 		for (u32 column = 0; column < 4; ++column)
 		{
-			*rows[column] =
-				Set(values[0][column], values[1][column], values[2][column], values[3][column]);
+			*rows[column] = Set(values[0][column], values[1][column], values[2][column], values[3][column]);
 		}
 	}
 
@@ -498,16 +491,7 @@ namespace core::simd
 
 	// out[i] = ((c0[i] * s0 + c1[i] * s1) + c2[i] * s2) + c3[i] * s3, with the columns given as vectors: the matrix-times-vector
 	// product of a matrix stored as rows after Transpose4x4. The fixed summation order is the scalar code's order.
-	inline Float4 DotColumns(
-		Float4 c0,
-		Float4 c1,
-		Float4 c2,
-		Float4 c3,
-		Float4 s0,
-		Float4 s1,
-		Float4 s2,
-		Float4 s3
-	)
+	inline Float4 DotColumns(Float4 c0, Float4 c1, Float4 c2, Float4 c3, Float4 s0, Float4 s1, Float4 s2, Float4 s3)
 	{
 		return Add(Add(Add(Mul(c0, s0), Mul(c1, s1)), Mul(c2, s2)), Mul(c3, s3));
 	}

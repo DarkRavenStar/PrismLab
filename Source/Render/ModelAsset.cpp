@@ -14,9 +14,6 @@
 
 namespace
 {
-	using render::ModelAsset;
-	using render::ModelImage;
-	using render::ModelMaterial;
 
 	constexpr f32 REPEAT_SPACING_IN_DIAMETERS = 1.1f; // between the copies of RepeatModelInstances
 
@@ -77,8 +74,7 @@ namespace
 				std::memcpy(&distanceBits, &distance, sizeof(distanceBits));
 			}
 
-			keys[i] =
-				(static_cast<u64>(distanceBits ^ flipBits) << DRAW_ORDER_KEY_SHIFT) | drawIndex;
+			keys[i] = (static_cast<u64>(distanceBits ^ flipBits) << DRAW_ORDER_KEY_SHIFT) | drawIndex;
 		}
 
 		const u64* sorted = keys;
@@ -92,7 +88,7 @@ namespace
 				size_t j = i;
 
 				while (j > 0 &&
-					   (keys[j - 1] >> DRAW_ORDER_KEY_SHIFT) > (item >> DRAW_ORDER_KEY_SHIFT))
+					(keys[j - 1] >> DRAW_ORDER_KEY_SHIFT) > (item >> DRAW_ORDER_KEY_SHIFT))
 				{
 					keys[j] = keys[j - 1];
 					--j;
@@ -161,15 +157,9 @@ namespace
 
 	// A square-pattern image: `squares` x `squares` cells alternate between `colorA` and `colorB`; the first cell (top left) is
 	// darkened so a rotation or a mirrored UV set is visible. When `holes` is set, colorB cells are fully transparent.
-	ModelImage MakeCheckerImage(
-		u32 size,
-		u32 squares,
-		const u8 (&colorA)[3],
-		const u8 (&colorB)[3],
-		bool holes
-	)
+	render::ModelImage MakeCheckerImage(u32 size, u32 squares, const u8 (&colorA)[3], const u8 (&colorB)[3], bool holes)
 	{
-		ModelImage image;
+		render::ModelImage image;
 		image.m_Width = size;
 		image.m_Height = size;
 		image.m_IsSrgb = true;
@@ -199,14 +189,14 @@ namespace
 		return image;
 	}
 
-	u32 AddMaterial(ModelAsset& model, const ModelMaterial& material)
+	u32 AddMaterial(render::ModelAsset& model, const render::ModelMaterial& material)
 	{
 		model.m_Materials.push_back(material);
 
 		return static_cast<u32>(model.m_Materials.size() - 1);
 	}
 
-	void AddInstance(ModelAsset& model, u32 primitive, u32 material, const core::Affine& transform)
+	void AddInstance(render::ModelAsset& model, u32 primitive, u32 material, const core::Affine& transform)
 	{
 		model.m_Instances.push_back({
 			.m_Primitive = primitive,
@@ -215,7 +205,7 @@ namespace
 		});
 	}
 
-	void SetColor(ModelMaterial& material, f32 red, f32 green, f32 blue, f32 alpha = 1.0f)
+	void SetColor(render::ModelMaterial& material, f32 red, f32 green, f32 blue, f32 alpha = 1.0f)
 	{
 		material.m_BaseColor[0] = red;
 		material.m_BaseColor[1] = green;
@@ -268,9 +258,8 @@ namespace render
 				const u32 sourceX = columns.m_First + dx;
 				const u32 sourceY = rows.m_First + dy;
 				const u32 weight = rows.m_Weights[dy] * columns.m_Weights[dx];
-				const u8 value =
-					current[(static_cast<size_t>(sourceY) * width + sourceX) * 4 +
-						channel];
+				const u8 value = current[(static_cast<size_t>(sourceY) * width + sourceX) * 4 +
+					channel];
 				sum += static_cast<u64>(value) * weight;
 				linearSum += static_cast<f32>(weight) * decode[value];
 			}
@@ -283,7 +272,7 @@ namespace render
 
 	// One row `y` of the next mip level, filtered from `current` (a level of `width` x `height`).
 	void FilterMipRow(
-		const ModelImage& image,
+		const render::ModelImage& image,
 		const std::vector<u8>& current,
 		u32 width,
 		u32 height,
@@ -308,7 +297,7 @@ namespace render
 		}
 	}
 
-	ImageMipChain BuildImageMipChain(const ModelImage& image, jobs::JobSystem* jobs)
+	ImageMipChain BuildImageMipChain(const render::ModelImage& image, jobs::JobSystem* jobs)
 	{
 		ImageMipChain chain;
 
@@ -376,12 +365,7 @@ namespace render
 		SortDrawOrderByDistance(drawOrder, centers, eye, false, sortScratch);
 	}
 
-	void DecomposeAffine(
-		const core::Affine& matrix,
-		f32 (&translation)[3],
-		f32 (&rotation)[4],
-		f32 (&scale)[3]
-	)
+	void DecomposeAffine(const core::Affine& matrix, f32 (&translation)[3], f32 (&rotation)[4], f32 (&scale)[3])
 	{
 		const f32* v = matrix.m_Values;
 		translation[0] = v[3];
@@ -448,7 +432,7 @@ namespace render
 		}
 	}
 
-	void ComputeModelBounds(ModelAsset& model)
+	void ComputeModelBounds(render::ModelAsset& model)
 	{
 		if (model.m_Instances.empty())
 		{
@@ -473,11 +457,8 @@ namespace render
 
 		for (const ModelInstance& instance : model.m_Instances)
 		{
-			const core::Sphere sphere = TransformSphere
-			(
-				model.m_Primitives[instance.m_Primitive].m_Mesh.m_BoundingSphere,
-				instance.m_WorldFromLocal
-			);
+			const core::Sphere sphere =
+				TransformSphere(model.m_Primitives[instance.m_Primitive].m_Mesh.m_BoundingSphere, instance.m_WorldFromLocal);
 
 			low =
 			{ .x = std::fmin(low.x, sphere.m_Center.x - sphere.m_Radius),
@@ -495,11 +476,8 @@ namespace render
 
 		for (const ModelInstance& instance : model.m_Instances)
 		{
-			const core::Sphere sphere = TransformSphere
-			(
-				model.m_Primitives[instance.m_Primitive].m_Mesh.m_BoundingSphere,
-				instance.m_WorldFromLocal
-			);
+			const core::Sphere sphere =
+				TransformSphere(model.m_Primitives[instance.m_Primitive].m_Mesh.m_BoundingSphere, instance.m_WorldFromLocal);
 
 			radius = std::fmax(radius, Length(sphere.m_Center - centre) + sphere.m_Radius);
 		}
@@ -507,7 +485,7 @@ namespace render
 		model.m_BoundingSphere = { .m_Center = centre, .m_Radius = radius };
 	}
 
-	void RepeatModelInstances(ModelAsset& model, u32 instanceCount)
+	void RepeatModelInstances(render::ModelAsset& model, u32 instanceCount)
 	{
 		const size_t baseCount = model.m_Instances.size();
 
@@ -524,8 +502,7 @@ namespace render
 			++side;
 		}
 
-		const f32 spacing =
-			std::fmax(model.m_BoundingSphere.m_Radius, 1e-3f) * 2.0f * REPEAT_SPACING_IN_DIAMETERS;
+		const f32 spacing = std::fmax(model.m_BoundingSphere.m_Radius, 1e-3f) * 2.0f * REPEAT_SPACING_IN_DIAMETERS;
 		model.m_Instances.reserve(instanceCount);
 
 		for (size_t i = baseCount; i < instanceCount; ++i)
@@ -534,8 +511,7 @@ namespace render
 			ModelInstance instance = model.m_Instances[i % baseCount];
 			instance.m_WorldFromLocal.m_Values[3] += spacing * static_cast<f32>(copy % side);
 			instance.m_WorldFromLocal.m_Values[7] += spacing * static_cast<f32>(copy / side % side);
-			instance.m_WorldFromLocal.m_Values[11] +=
-				spacing * static_cast<f32>(copy / (side * side));
+			instance.m_WorldFromLocal.m_Values[11] += spacing * static_cast<f32>(copy / (side * side));
 
 			model.m_Instances.push_back(instance);
 		}
@@ -544,7 +520,7 @@ namespace render
 		ComputeModelBounds(model);
 	}
 
-	ModelAsset MakeLitGridModel(u32 columns, u32 rows)
+	render::ModelAsset MakeLitGridModel(u32 columns, u32 rows)
 	{
 		constexpr f32 GRID_SPACING = 1.15f; // MakeMaterialGridModel's sphere spacing
 		constexpr f32 SPHERE_RADIUS = 0.5f;
@@ -553,20 +529,18 @@ namespace render
 		constexpr f32 CUBE_SIZE = 0.9f;
 		constexpr f32 CUBE_YAW = 0.5f;
 		constexpr f32 CUBE_FRONT_OFFSET = 1.8f; // towards the camera from the plane of the spheres
-		ModelAsset model = MakeMaterialGridModel(columns, rows);
+		render::ModelAsset model = MakeMaterialGridModel(columns, rows);
 		model.m_Name = "lit material grid";
-		const f32 groundHeight =
-			-(0.5f * static_cast<f32>(rows - 1) * GRID_SPACING + SPHERE_RADIUS + GROUND_CLEARANCE);
+		const f32 groundHeight = -(0.5f * static_cast<f32>(rows - 1) * GRID_SPACING + SPHERE_RADIUS + GROUND_CLEARANCE);
 
 		const u32 planePrimitive = static_cast<u32>(model.m_Primitives.size());
 		model.m_Primitives.push_back({ .m_Mesh = MakeMesh(MeshShape::PLANE),
-									   .m_Material = NO_INDEX });
+			.m_Material = NO_INDEX });
 
 		const u32 cubePrimitive = static_cast<u32>(model.m_Primitives.size());
-		model.m_Primitives.push_back({ .m_Mesh = MakeMesh(MeshShape::CUBE), .m_Material = NO_INDEX }
-		);
+		model.m_Primitives.push_back({ .m_Mesh = MakeMesh(MeshShape::CUBE), .m_Material = NO_INDEX });
 
-		ModelMaterial ground;
+		render::ModelMaterial ground;
 		ground.m_Name = "ground";
 		ground.m_BaseColor[0] = ground.m_BaseColor[1] = ground.m_BaseColor[2] = 0.15f;
 		ground.m_Metallic = 0.0f;
@@ -574,7 +548,7 @@ namespace render
 		ground.m_IsDoubleSided = true;
 		const u32 groundMaterial = static_cast<u32>(model.m_Materials.size());
 		model.m_Materials.push_back(ground);
-		ModelMaterial block = ground;
+		render::ModelMaterial block = ground;
 		block.m_Name = "block";
 		block.m_BaseColor[0] = 0.25f;
 		block.m_BaseColor[1] = 0.45f;
@@ -613,24 +587,22 @@ namespace render
 		return model;
 	}
 
-	ModelAsset MakeMaterialGridModel(u32 columns, u32 rows)
+	render::ModelAsset MakeMaterialGridModel(u32 columns, u32 rows)
 	{
 		constexpr f32 SPACING = 1.15f;
 		constexpr f32 MIN_ROUGHNESS = 0.05f;
-		ModelAsset model;
+		render::ModelAsset model;
 		model.m_Name = "material grid";
 		model.m_Primitives.push_back({ .m_Mesh = MakeMesh(MeshShape::SPHERE, 2),
-									   .m_Material = NO_INDEX });
+			.m_Material = NO_INDEX });
 
 		for (u32 row = 0; row < rows; ++row)
 		{
 			for (u32 column = 0; column < columns; ++column)
 			{
-				const f32 roughnessT =
-					columns > 1 ? static_cast<f32>(column) / static_cast<f32>(columns - 1) : 0.5f;
-				const f32 metallicT =
-					rows > 1 ? static_cast<f32>(row) / static_cast<f32>(rows - 1) : 0.0f;
-				ModelMaterial material;
+				const f32 roughnessT = columns > 1 ? static_cast<f32>(column) / static_cast<f32>(columns - 1) : 0.5f;
+				const f32 metallicT = rows > 1 ? static_cast<f32>(row) / static_cast<f32>(rows - 1) : 0.0f;
+				render::ModelMaterial material;
 				material.m_Name = "grid";
 				material.m_BaseColor[0] = 0.9f;
 				material.m_BaseColor[1] = 0.35f;
@@ -646,7 +618,7 @@ namespace render
 				(
 					{
 						.x = (static_cast<f32>(column) - 0.5f * static_cast<f32>(columns - 1)) *
-							SPACING,
+					SPACING,
 						.y = (0.5f * static_cast<f32>(rows - 1) - static_cast<f32>(row)) * SPACING,
 						.z = 0.0f,
 					},
@@ -664,29 +636,21 @@ namespace render
 	}
 
 	// The sphere, plane and cube primitives (in that order) every test scene below indexes by 0, 1 and 2.
-	static void AddShapePrimitives(ModelAsset& model, u32 sphereDetail)
+	static void AddShapePrimitives(render::ModelAsset& model, u32 sphereDetail)
 	{
 		model.m_Primitives.push_back({ .m_Mesh = MakeMesh(MeshShape::SPHERE, sphereDetail),
-									   .m_Material = NO_INDEX });
+			.m_Material = NO_INDEX });
 
 		model.m_Primitives.push_back({ .m_Mesh = MakeMesh(MeshShape::PLANE),
-									   .m_Material = NO_INDEX });
+			.m_Material = NO_INDEX });
 
-		model.m_Primitives.push_back({ .m_Mesh = MakeMesh(MeshShape::CUBE), .m_Material = NO_INDEX }
-		);
+		model.m_Primitives.push_back({ .m_Mesh = MakeMesh(MeshShape::CUBE), .m_Material = NO_INDEX });
 	}
 
 	// A double-sided rough ground plane at `height`, `size` wide.
-	static void AddGroundPlane(
-		ModelAsset& model,
-		u32 plane,
-		const f32 (&color)[3],
-		f32 roughness,
-		f32 height,
-		f32 size
-	)
+	static void AddGroundPlane(render::ModelAsset& model, u32 plane, const f32 (&color)[3], f32 roughness, f32 height, f32 size)
 	{
-		ModelMaterial ground;
+		render::ModelMaterial ground;
 		ground.m_Name = "ground";
 		SetColor(ground, color[0], color[1], color[2]);
 		ground.m_Metallic = 0.0f;
@@ -711,7 +675,7 @@ namespace render
 	}
 
 	// Opaque spheres behind the panes.
-	static void AddAlphaBlendSpheres(ModelAsset& model, u32 sphere)
+	static void AddAlphaBlendSpheres(render::ModelAsset& model, u32 sphere)
 	{
 		static constexpr f32 SPHERE_COLORS[3][3] =
 		{
@@ -722,7 +686,7 @@ namespace render
 
 		for (u32 i = 0; i < 3; ++i)
 		{
-			ModelMaterial material;
+			render::ModelMaterial material;
 			material.m_Name = "sphere";
 			SetColor(material, SPHERE_COLORS[i][0], SPHERE_COLORS[i][1], SPHERE_COLORS[i][2]);
 			material.m_Metallic = 0.0f;
@@ -748,7 +712,7 @@ namespace render
 
 	// Three panes of different tint and alpha in front of the spheres, overlapping each other. The nearest is added first on
 	// purpose: the renderer must sort them, the order of the instances is not the drawing order.
-	static void AddAlphaBlendPanes(ModelAsset& model, u32 box, f32 thickness)
+	static void AddAlphaBlendPanes(render::ModelAsset& model, u32 box, f32 thickness)
 	{
 		static constexpr Pane PANES[3] =
 		{
@@ -771,7 +735,7 @@ namespace render
 
 		for (const Pane& pane : PANES)
 		{
-			ModelMaterial material;
+			render::ModelMaterial material;
 			material.m_Name = "glass";
 			SetColor(material, pane.m_Color[0], pane.m_Color[1], pane.m_Color[2], pane.m_Color[3]);
 			material.m_Metallic = 0.0f;
@@ -800,7 +764,7 @@ namespace render
 		}
 	}
 
-	ModelAsset MakeAlphaBlendModel()
+	render::ModelAsset MakeAlphaBlendModel()
 	{
 		constexpr f32 GROUND_HEIGHT = -0.8f;
 		constexpr f32 GROUND_SIZE = 5.0f;
@@ -808,7 +772,7 @@ namespace render
 		const u8 orange[3] = { 240, 130, 40 };
 		const u8 cream[3] = { 250, 240, 220 };
 		const f32 groundColor[3] = { 0.12f, 0.12f, 0.13f };
-		ModelAsset model;
+		render::ModelAsset model;
 		model.m_Name = "alpha blend";
 		const u32 sphere = 0;
 		const u32 plane = 1;
@@ -820,7 +784,7 @@ namespace render
 		AddAlphaBlendPanes(model, box, PANE_THICKNESS);
 
 		// An alpha-masked card: the transparent cells are cut out and do not cast a shadow.
-		ModelMaterial card;
+		render::ModelMaterial card;
 		card.m_Name = "masked card";
 		card.m_BaseColorTexture.m_Image = 0;
 		card.m_Metallic = 0.0f;
@@ -853,7 +817,7 @@ namespace render
 	}
 
 	// A backdrop of upright coloured stripes: whatever the glass shows through is easy to tell from where it comes.
-	static void AddTransmissionStripes(ModelAsset& model, u32 box)
+	static void AddTransmissionStripes(render::ModelAsset& model, u32 box)
 	{
 		constexpr u32 STRIPE_COUNT = 6;
 		constexpr f32 STRIPE_WIDTH = 1.0f;
@@ -870,13 +834,12 @@ namespace render
 
 		for (u32 i = 0; i < STRIPE_COUNT; ++i)
 		{
-			ModelMaterial stripe;
+			render::ModelMaterial stripe;
 			stripe.m_Name = "stripe";
 			SetColor(stripe, STRIPE_COLORS[i][0], STRIPE_COLORS[i][1], STRIPE_COLORS[i][2]);
 			stripe.m_Metallic = 0.0f;
 			stripe.m_Roughness = 0.7f;
-			const f32 x =
-				(static_cast<f32>(i) - 0.5f * static_cast<f32>(STRIPE_COUNT - 1)) * STRIPE_WIDTH;
+			const f32 x = (static_cast<f32>(i) - 0.5f * static_cast<f32>(STRIPE_COUNT - 1)) * STRIPE_WIDTH;
 			AddInstance
 			(
 				model,
@@ -901,7 +864,7 @@ namespace render
 
 	// Five spheres in front: clear glass, tinted glass (volume attenuation), frosted glass (rough), a thin pane that bends
 	// nothing, and an opaque white sphere for comparison.
-	static void AddTransmissionGlasses(ModelAsset& model, u32 sphere, u32 box)
+	static void AddTransmissionGlasses(render::ModelAsset& model, u32 sphere, u32 box)
 	{
 		constexpr f32 SPHERE_SPACING = 1.25f;
 		static constexpr Glass GLASSES[5] =
@@ -950,7 +913,7 @@ namespace render
 
 		for (u32 i = 0; i < 5; ++i)
 		{
-			ModelMaterial material;
+			render::ModelMaterial material;
 			material.m_Name = "glass";
 			SetColor(material, GLASSES[i].m_Color[0], GLASSES[i].m_Color[1], GLASSES[i].m_Color[2]);
 			material.m_Metallic = 0.0f;
@@ -958,12 +921,7 @@ namespace render
 			material.m_TransmissionFactor = GLASSES[i].m_Transmission;
 			material.m_ThicknessFactor = GLASSES[i].m_Thickness;
 			material.m_AttenuationDistance = GLASSES[i].m_AttenuationDistance;
-			std::memcpy
-			(
-				material.m_AttenuationColor,
-				GLASSES[i].m_AttenuationColor,
-				sizeof material.m_AttenuationColor
-			);
+			std::memcpy(material.m_AttenuationColor, GLASSES[i].m_AttenuationColor, sizeof material.m_AttenuationColor);
 
 			const core::Vec3 position =
 			{
@@ -987,12 +945,12 @@ namespace render
 		}
 	}
 
-	ModelAsset MakeTransmissionModel()
+	render::ModelAsset MakeTransmissionModel()
 	{
 		constexpr f32 GROUND_HEIGHT = -0.9f;
 		constexpr f32 GROUND_SIZE = 6.0f;
 		const f32 groundColor[3] = { 0.5f, 0.5f, 0.52f };
-		ModelAsset model;
+		render::ModelAsset model;
 		model.m_Name = "transmission";
 		const u32 sphere = 0;
 		const u32 plane = 1;
@@ -1006,16 +964,16 @@ namespace render
 		return model;
 	}
 
-	ModelAsset MakeNormalMapModel()
+	render::ModelAsset MakeNormalMapModel()
 	{
 		constexpr u32 IMAGE_SIZE = 128;
 		constexpr u32 CELL_SIZE = 16; // one dome per cell
 		// how far the dome edge tilts the normal (1 = 45 degrees at the rim)
 		constexpr f32 DOME_SLOPE = 0.9f;
-		ModelAsset model;
+		render::ModelAsset model;
 		model.m_Name = "normal map";
 		model.m_Primitives.push_back({ .m_Mesh = MakeMesh(MeshShape::SPHERE, 4), .m_Material = 0 });
-		ModelImage image;
+		render::ModelImage image;
 		image.m_Width = IMAGE_SIZE;
 		image.m_Height = IMAGE_SIZE;
 		image.m_IsSrgb = false; // normals are data, not colour
@@ -1052,7 +1010,7 @@ namespace render
 		}
 
 		model.m_Images.push_back(image);
-		ModelMaterial material;
+		render::ModelMaterial material;
 		material.m_Name = "bumps";
 		SetColor(material, 0.8f, 0.55f, 0.25f);
 		material.m_Metallic = 0.0f;
@@ -1082,11 +1040,11 @@ namespace render
 	}
 
 	// Top row: the checker under five texture transforms.
-	static void AddTextureTransformRow(ModelAsset& model, u32 columns, f32 spacing)
+	static void AddTextureTransformRow(render::ModelAsset& model, u32 columns, f32 spacing)
 	{
 		for (u32 column = 0; column < columns; ++column)
 		{
-			ModelMaterial material;
+			render::ModelMaterial material;
 			material.m_Name = "transform";
 			material.m_Metallic = 0.0f;
 			material.m_Roughness = 0.5f;
@@ -1114,8 +1072,7 @@ namespace render
 			default: break;
 			}
 
-			const f32 x =
-				(static_cast<f32>(column) - 0.5f * static_cast<f32>(columns - 1)) * spacing;
+			const f32 x = (static_cast<f32>(column) - 0.5f * static_cast<f32>(columns - 1)) * spacing;
 			AddInstance
 			(
 				model,
@@ -1136,19 +1093,18 @@ namespace render
 	}
 
 	// Bottom row: a rough red base under a clearcoat of growing weight (the last one with a rougher coat).
-	static void AddClearcoatRow(ModelAsset& model, u32 columns, f32 spacing)
+	static void AddClearcoatRow(render::ModelAsset& model, u32 columns, f32 spacing)
 	{
 		for (u32 column = 0; column < columns; ++column)
 		{
-			ModelMaterial material;
+			render::ModelMaterial material;
 			material.m_Name = "clearcoat";
 			SetColor(material, 0.55f, 0.03f, 0.03f);
 			material.m_Metallic = 0.0f;
 			material.m_Roughness = 0.8f;
 			material.m_ClearcoatFactor = static_cast<f32>(column) / static_cast<f32>(columns - 1);
 			material.m_ClearcoatRoughness = column == columns - 1 ? 0.25f : 0.03f;
-			const f32 x =
-				(static_cast<f32>(column) - 0.5f * static_cast<f32>(columns - 1)) * spacing;
+			const f32 x = (static_cast<f32>(column) - 0.5f * static_cast<f32>(columns - 1)) * spacing;
 			AddInstance
 			(
 				model,
@@ -1168,16 +1124,16 @@ namespace render
 		}
 	}
 
-	ModelAsset MakeClearcoatTransformModel()
+	render::ModelAsset MakeClearcoatTransformModel()
 	{
 		constexpr u32 COLUMNS = 5;
 		constexpr f32 SPACING = 1.15f;
 		const u8 blue[3] = { 40, 90, 220 };
 		const u8 cream[3] = { 250, 240, 220 };
-		ModelAsset model;
+		render::ModelAsset model;
 		model.m_Name = "clearcoat and texture transform";
 		model.m_Primitives.push_back({ .m_Mesh = MakeMesh(MeshShape::SPHERE, 2),
-									   .m_Material = NO_INDEX });
+			.m_Material = NO_INDEX });
 
 		// The sphere that reads UV set 1: the same mesh with the UVs turned a quarter (v, 1 - u), so the marker corner moves.
 		ModelPrimitive turned = model.m_Primitives[0];
@@ -1191,7 +1147,7 @@ namespace render
 		model.m_Primitives.push_back(turned);
 		model.m_Images.push_back(MakeCheckerImage(64, 4, blue, cream, false));
 		model.m_Samplers.push_back({ .m_WrapU = SamplerWrap::MIRRORED_REPEAT,
-									 .m_WrapV = SamplerWrap::CLAMP_TO_EDGE });
+			.m_WrapV = SamplerWrap::CLAMP_TO_EDGE });
 
 		AddTextureTransformRow(model, COLUMNS, SPACING);
 		AddClearcoatRow(model, COLUMNS, SPACING);

@@ -120,8 +120,7 @@ TEST_CASE("frame limiter: the slowest applicable rate wins (thermal, idle, disab
 	state.m_UnchangedFrameCount = config.m_IdleAfterFrames;
 	CHECK
 	(
-		platform::GetTargetFrameNanoseconds(config, state, cool) ==
-		platform::GetFrameNanoseconds(config.m_IdleFramesPerSecond)
+		platform::GetTargetFrameNanoseconds(config, state, cool) == platform::GetFrameNanoseconds(config.m_IdleFramesPerSecond)
 	);
 
 	state.m_UnchangedFrameCount = config.m_IdleAfterFrames - 1;
@@ -226,11 +225,7 @@ TEST_CASE("frame limiter: thermal headroom lowers the rate from 60 to 30")
 	thermal.m_HeadroomForecast = 1.0f;
 	MARK_UNUSED(platform::EndFrame(config, state, clock, thermal, true));
 	fake.m_Now += 2 * MILLISECOND;
-	CHECK
-	(
-		platform::EndFrame(config, state, clock, thermal, true) ==
-		FRAME_30_NANOSECONDS - 2 * MILLISECOND
-	);
+	CHECK(platform::EndFrame(config, state, clock, thermal, true) == FRAME_30_NANOSECONDS - 2 * MILLISECOND);
 }
 
 TEST_CASE("frame limiter: disabled never rests")
@@ -280,9 +275,5 @@ TEST_CASE("frame limiter: the active rate follows the display refresh rate, clam
 	CHECK(platform::GetTargetFramesPerSecondForRefreshRate(0.0f) == 60.0f);
 
 	CHECK(platform::GetTargetFramesPerSecondForRefreshRate(-1.0f) == 60.0f);
-	CHECK
-	(
-		platform::GetTargetFramesPerSecondForRefreshRate(std::numeric_limits<f32>::quiet_NaN()) ==
-		60.0f
-	);
+	CHECK(platform::GetTargetFramesPerSecondForRefreshRate(std::numeric_limits<f32>::quiet_NaN()) == 60.0f);
 }

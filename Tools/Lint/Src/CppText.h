@@ -24,8 +24,7 @@ namespace prismlint
 	// Python \w: letters, digits, underscore; any byte of a multi-byte UTF-8 character counts as a letter.
 	inline bool IsWord(unsigned char c)
 	{
-		return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
-			c == '_' || c >= 0x80;
+		return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c >= 0x80;
 	}
 
 	// [A-Za-z_]: the first character of an identifier in the Python patterns.

@@ -44,12 +44,7 @@ namespace editor
 		// distinct thumbnails kept before the cache starts again
 		static constexpr u32 THUMBNAIL_CACHE_LIMIT = 4096;
 
-		MaterialDocument
-		(
-			const char* name,
-			const std::vector<NodeType>* kinds,
-			const graph::TypeRules* rules
-		);
+		MaterialDocument(const char* name, const std::vector<NodeType>* kinds, const graph::TypeRules* rules);
 
 		const char* TypeName() const override;
 
@@ -97,8 +92,7 @@ namespace editor
 		}
 
 	protected:
-		void DecorateViewNode(u32 viewIndex, graph::NodeHandle node, ui::NodeRow& row)
-			const override;
+		void DecorateViewNode(u32 viewIndex, graph::NodeHandle node, ui::NodeRow& row) const override;
 
 	private:
 		material::SocketDefaults BuildDefaults() const; // values typed into unlinked inputs

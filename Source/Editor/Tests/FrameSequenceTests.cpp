@@ -24,8 +24,7 @@ namespace
 	// A picture whose red channel names it (picture index) and whose alpha is not opaque (the writer drops it).
 	SDL_Surface* MakePicture(u32 index)
 	{
-		SDL_Surface* surface =
-			SDL_CreateSurface(PICTURE_WIDTH, PICTURE_HEIGHT, SDL_PIXELFORMAT_RGBA32);
+		SDL_Surface* surface = SDL_CreateSurface(PICTURE_WIDTH, PICTURE_HEIGHT, SDL_PIXELFORMAT_RGBA32);
 
 		REQUIRE(surface != nullptr);
 
@@ -96,10 +95,7 @@ namespace
 			SDL_DestroySurface(rgba);
 		}
 
-		CHECK_FALSE
-		(
-			std::filesystem::exists(FramePath(prefix, PICTURE_COUNT * COPIES_PER_PICTURE + 1))
-		);
+		CHECK_FALSE(std::filesystem::exists(FramePath(prefix, PICTURE_COUNT * COPIES_PER_PICTURE + 1)));
 
 		std::filesystem::remove_all(folder);
 	}
@@ -121,9 +117,7 @@ TEST_CASE("frame sequence: a file that cannot be written fails the sequence")
 	jobs::JobSystem system(TEST_WORKER_COUNT);
 	editor::FrameSequenceWriter writer;
 	editor::InitFrameSequenceWriter(writer, &system);
-	const std::string prefix =
-		(std::filesystem::temp_directory_path() / "prismlab_no_such_folder" / "sub" / "frame_")
-			.string();
+	const std::string prefix = (std::filesystem::temp_directory_path() / "prismlab_no_such_folder" / "sub" / "frame_").string();
 
 	for (u32 picture = 0; picture < PICTURE_COUNT; ++picture)
 	{

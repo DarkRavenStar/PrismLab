@@ -440,13 +440,7 @@ namespace render
 		// ------------------------------------------------------------------------------------------------ VulkanDevice.cpp
 		// Creates the instance and device, probes the baseline and the tiers into device.m_Capabilities. On failure writes the
 		// reason (shown by --caps when the probe falls back to SDL GPU) and leaves the device empty.
-		bool CreateVulkanDevice
-		(
-			Device& device,
-			const DeviceDesc& desc,
-			char* reason,
-			u32 reasonSize
-		);
+		bool CreateVulkanDevice(Device& device, const DeviceDesc& desc, char* reason, u32 reasonSize);
 
 		void DestroyVulkanDevice(Device& device);
 
@@ -477,21 +471,11 @@ namespace render
 
 		void DestroyVulkanShader(Device& device, ShaderHandle handle);
 
-		bool CreateVulkanGraphicsPipeline
-		(
-			Device& device,
-			GraphicsPipelineHandle handle,
-			const GraphicsPipelineDesc& desc
-		);
+		bool CreateVulkanGraphicsPipeline(Device& device, GraphicsPipelineHandle handle, const GraphicsPipelineDesc& desc);
 
 		void DestroyVulkanGraphicsPipeline(Device& device, GraphicsPipelineHandle handle);
 
-		bool CreateVulkanComputePipeline
-		(
-			Device& device,
-			ComputePipelineHandle handle,
-			const ComputePipelineDesc& desc
-		);
+		bool CreateVulkanComputePipeline(Device& device, ComputePipelineHandle handle, const ComputePipelineDesc& desc);
 
 		bool CreateVulkanSampler(Device& device, SamplerHandle handle, const SamplerDesc& desc);
 
@@ -499,8 +483,7 @@ namespace render
 		// The cache key word of an explicit sampler (textures and buffers have their own tags).
 		inline u64 PackSampler(SamplerHandle handle)
 		{
-			return (u64{ 1 } << 62) | (static_cast<u64>(handle.m_Generation) << 32) |
-				handle.m_Index;
+			return (u64{ 1 } << 62) | (static_cast<u64>(handle.m_Generation) << 32) | handle.m_Index;
 		}
 		void DestroyVulkanComputePipeline(Device& device, ComputePipelineHandle handle);
 
@@ -563,14 +546,7 @@ namespace render
 
 		void BindVulkanIndexBuffer(Device& device, BufferHandle buffer, IndexType indexType);
 
-		void BindVulkanStorageBuffers
-		(
-			Device& device,
-			StageIndex stage,
-			u32 firstSlot,
-			const BufferHandle* buffers,
-			u32 count
-		);
+		void BindVulkanStorageBuffers(Device& device, StageIndex stage, u32 firstSlot, const BufferHandle* buffers, u32 count);
 
 		// `samplers` may be nullptr (every texture with its own sampler kind).
 		void BindVulkanTextures
@@ -583,26 +559,12 @@ namespace render
 			u32 count
 		);
 
-		void PushVulkanUniforms
-		(
-			Device& device,
-			StageIndex stage,
-			u32 slot,
-			const void* data,
-			u32 size
-		);
+		void PushVulkanUniforms(Device& device, StageIndex stage, u32 slot, const void* data, u32 size);
 
 		void PushVulkanConstants(Device& device, const void* data, u32 size);
 
 		// The draws return false when nothing was recorded (a broken binding, no pipeline, a lost uniform slot).
-		bool VulkanDraw
-		(
-			Device& device,
-			u32 vertexCount,
-			u32 instanceCount,
-			u32 firstVertex,
-			u32 firstInstance
-		);
+		bool VulkanDraw(Device& device, u32 vertexCount, u32 instanceCount, u32 firstVertex, u32 firstInstance);
 
 		bool VulkanDrawIndexed
 		(
@@ -614,13 +576,7 @@ namespace render
 			u32 firstInstance
 		);
 
-		bool VulkanDrawIndexedIndirect
-		(
-			Device& device,
-			BufferHandle arguments,
-			u32 offset,
-			u32 drawCount
-		);
+		bool VulkanDrawIndexedIndirect(Device& device, BufferHandle arguments, u32 offset, u32 drawCount);
 
 		bool VulkanDrawIndexedIndirectCount
 		(
@@ -663,12 +619,7 @@ namespace render
 
 		void EndVulkanPlannedBarriers(Device& device);
 
-		void RecordVulkanTransitions
-		(
-			Device& device,
-			const ResourceTransition* transitions,
-			u32 count
-		);
+		void RecordVulkanTransitions(Device& device, const ResourceTransition* transitions, u32 count);
 
 		// Called when a resource (packed handle) is destroyed: empties the stage and compute read-write slots that hold it,
 		// marks their stages dirty and lists it for the cache's next sweep, which removes the cached descriptor sets naming it

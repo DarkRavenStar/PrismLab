@@ -27,11 +27,7 @@ namespace render::vulkan
 
 	// True when the blob is a Vulkan pipeline cache header version one of this device (vendor, device, UUID) with the
 	// header's own size inside the blob. The driver validates the rest.
-	bool IsPipelineCacheBlobUsable
-	(
-		std::span<const u8> blob,
-		const VkPhysicalDeviceProperties& properties
-	);
+	bool IsPipelineCacheBlobUsable(std::span<const u8> blob, const VkPhysicalDeviceProperties& properties);
 
 	// blob + footer, the bytes of the file
 	std::vector<u8> EncodePipelineCacheFile(std::span<const u8> blob);
@@ -40,11 +36,7 @@ namespace render::vulkan
 	std::span<const u8> DecodePipelineCacheFile(std::span<const u8> file);
 
 	// The usable blob of the file at `path`, empty when it is missing, damaged or another device's.
-	std::vector<u8> LoadPipelineCacheBlob
-	(
-		const std::string& path,
-		const VkPhysicalDeviceProperties& properties
-	);
+	std::vector<u8> LoadPipelineCacheBlob(const std::string& path, const VkPhysicalDeviceProperties& properties);
 
 	// False when `path` is empty, the blob is empty or the atomic write failed.
 	bool SavePipelineCacheBlob(const std::string& path, std::span<const u8> blob);

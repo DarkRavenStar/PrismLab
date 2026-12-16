@@ -62,8 +62,7 @@ namespace ui
 	{
 		META_PROPERTY
 		(
-			tooltip =
-				"Where glyph outlines come from: FreeType (default), or stb_truetype kept as the small alternative"
+			tooltip = "Where glyph outlines come from: FreeType (default), or stb_truetype kept as the small alternative"
 		)
 		GlyphOutlineBackend m_OutlineBackend = GlyphOutlineBackend::FREETYPE;
 		f32 m_PixelsPerEm = DEFAULT_GLYPH_PIXELS_PER_EM;
@@ -243,10 +242,7 @@ namespace ui
 		f32 m_OutlineColor[4] = {};
 		f32 m_ShadowColor[4] = {};
 	};
-	static_assert(
-		sizeof(TextUniforms) == 80,
-		"TextUniforms mirrors the HLSL constant buffer: five rows of 16 bytes"
-	);
+	static_assert(sizeof(TextUniforms) == 80, "TextUniforms mirrors the HLSL constant buffer: five rows of 16 bytes");
 
 	TextUniforms BuildTextUniforms(const MSDFAtlas& atlas, const TextStyle& style);
 

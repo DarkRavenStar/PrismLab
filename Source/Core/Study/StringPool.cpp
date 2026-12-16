@@ -9,9 +9,6 @@
 
 namespace
 {
-	using core::Fnv1a32;
-	using core::StringPool;
-	using core::StringPoolID;
 
 	constexpr u32 INITIAL_SLOT_COUNT = 64;
 	constexpr u32 MIN_CHARACTER_CAPACITY = 16;
@@ -27,7 +24,7 @@ namespace
 	constexpr u64 MAX_TEXT_SIZE = MAX_CHARACTER_BUFFER_SIZE - 1 - STRING_OVERHEAD_SIZE;
 
 	// The stored text at `offset` (a StringPoolID value), with its real length.
-	std::string_view StoredText(const StringPool& pool, u32 offset)
+	std::string_view StoredText(const core::StringPool& pool, u32 offset)
 	{
 		u32 length = 0;
 		std::memcpy(&length, pool.m_Characters + offset - LENGTH_PREFIX_SIZE, sizeof(length));
@@ -36,10 +33,10 @@ namespace
 	}
 
 	// Linear probe for `text`; returns the slot holding it, or the empty slot where it would go.
-	u32 FindSlot(const StringPool& pool, std::string_view text)
+	u32 FindSlot(const core::StringPool& pool, std::string_view text)
 	{
 		const u32 mask = pool.m_SlotCount - 1;
-		u32 slot = Fnv1a32(text) & mask;
+		u32 slot = core::Fnv1a32(text) & mask;
 
 		while (pool.m_Slots[slot] != 0)
 		{
@@ -55,7 +52,7 @@ namespace
 	}
 
 	// Doubles the slot table. False (pool unchanged) when the table is at its largest size or memory runs out.
-	bool GrowSlots(StringPool& pool)
+	bool GrowSlots(core::StringPool& pool)
 	{
 		if (pool.m_SlotCount >= MAX_SLOT_COUNT)
 		{
@@ -91,11 +88,12 @@ namespace
 
 namespace core
 {
-	StringPool CreateStringPool(u32 initialCharacterCapacity, Allocator allocator)
+	core::StringPool CreateStringPool(u32 initialCharacterCapacity, Allocator allocator)
 	{
-		StringPool pool;
+		core::StringPool pool;
 		pool.m_Allocator = allocator;
-		pool.m_CharacterCapacity = initialCharacterCapacity < MIN_CHARACTER_CAPACITY
+		pool.m_CharacterCapacity =
+			initialCharacterCapacity < MIN_CHARACTER_CAPACITY
 			? MIN_CHARACTER_CAPACITY
 			: initialCharacterCapacity;
 		pool.m_Characters = AllocateZeroedArray<char>(allocator, pool.m_CharacterCapacity);
@@ -112,7 +110,7 @@ namespace core
 		return pool;
 	}
 
-	void DestroyStringPool(StringPool& pool)
+	void DestroyStringPool(core::StringPool& pool)
 	{
 		if (IsValid(pool.m_Allocator))
 		{
@@ -120,50 +118,49 @@ namespace core
 			FreeArray(pool.m_Allocator, pool.m_Slots, pool.m_SlotCount);
 		}
 
-		pool = StringPool{};
+		pool = core::StringPool{};
 	}
 
-	StringPoolID FindString(const StringPool& pool, std::string_view text)
+	core::StringPoolID FindString(const core::StringPool& pool, std::string_view text)
 	{
 		if (text.empty() || text.size() > MAX_TEXT_SIZE || !pool.m_Slots)
 		{
-			return StringPoolID{};
+			return core::StringPoolID{};
 		}
 
-		return StringPoolID{ .m_Value = pool.m_Slots[FindSlot(pool, text)] };
+		return core::StringPoolID{ .m_Value = pool.m_Slots[FindSlot(pool, text)] };
 	}
 
-	StringPoolID InternString(StringPool& pool, std::string_view text)
+	core::StringPoolID InternString(core::StringPool& pool, std::string_view text)
 	{
 		if (text.empty() || text.size() > MAX_TEXT_SIZE || !pool.m_Slots)
 		{
 			// nothing to store, too long for 32-bit offsets, or the pool failed to allocate
-			return StringPoolID{};
+			return core::StringPoolID{};
 		}
 
 		u32 slot = FindSlot(pool, text);
 
 		if (pool.m_Slots[slot] != 0)
 		{
-			return StringPoolID{ .m_Value = pool.m_Slots[slot] };
+			return core::StringPoolID{ .m_Value = pool.m_Slots[slot] };
 		}
 
 		if ((pool.m_StringCount + 1) * 10 > pool.m_SlotCount * 7) // keep load factor under 0.7
 		{
 			if (!GrowSlots(pool))
 			{
-				return StringPoolID{};
+				return core::StringPoolID{};
 			}
 
 			slot = FindSlot(pool, text);
 		}
 		// 64-bit sum: the 32-bit one could wrap and pass the capacity test with a buffer that is far too small.
-		const u64 neededCharacterCount =
-			pool.m_UsedCharacterCount + STRING_OVERHEAD_SIZE + text.size();
+		const u64 neededCharacterCount = pool.m_UsedCharacterCount + STRING_OVERHEAD_SIZE + text.size();
 
 		if (neededCharacterCount > MAX_CHARACTER_BUFFER_SIZE)
 		{
-			return StringPoolID{};
+			return core::StringPoolID{};
 		}
 
 		if (neededCharacterCount > pool.m_CharacterCapacity)
@@ -183,20 +180,13 @@ namespace core
 			// `text` may be a view into this buffer, which growing can move: keep its place and point at it again.
 			const uintptr_t bufferStart = reinterpret_cast<uintptr_t>(pool.m_Characters);
 			const uintptr_t textStart = reinterpret_cast<uintptr_t>(text.data());
-			const bool isTextInBuffer =
-				textStart >= bufferStart && textStart - bufferStart < pool.m_CharacterCapacity;
-			char* grown = static_cast<char*>(Reallocate
-			(
-				pool.m_Allocator,
-				pool.m_Characters,
-				pool.m_CharacterCapacity,
-				capacity,
-				1
-			));
+			const bool isTextInBuffer = textStart >= bufferStart && textStart - bufferStart < pool.m_CharacterCapacity;
+			char* grown =
+				static_cast<char*>(Reallocate(pool.m_Allocator, pool.m_Characters, pool.m_CharacterCapacity, capacity, 1));
 
 			if (!grown)
 			{
-				return StringPoolID{}; // the old buffer is still valid and still owned by the pool
+				return core::StringPoolID{}; // the old buffer is still valid and still owned by the pool
 			}
 
 			if (isTextInBuffer)
@@ -217,15 +207,15 @@ namespace core
 		pool.m_Slots[slot] = offset;
 		++pool.m_StringCount;
 
-		return StringPoolID{ .m_Value = offset };
+		return core::StringPoolID{ .m_Value = offset };
 	}
 
-	const char* GetString(const StringPool& pool, StringPoolID id)
+	const char* GetString(const core::StringPool& pool, core::StringPoolID id)
 	{
 		return pool.m_Characters + id.m_Value;
 	}
 
-	std::string_view GetStringView(const StringPool& pool, StringPoolID id)
+	std::string_view GetStringView(const core::StringPool& pool, core::StringPoolID id)
 	{
 		return id.m_Value == 0 ? std::string_view() : StoredText(pool, id.m_Value);
 	}

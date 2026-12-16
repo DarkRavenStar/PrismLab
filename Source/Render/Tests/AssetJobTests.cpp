@@ -24,8 +24,7 @@ namespace
 	// A scene of TRIANGLE_MESH_COUNT triangle meshes (one node each, spread along x), then one line mesh that is skipped.
 	std::string MakeManyPrimitivesGltf()
 	{
-		std::string text =
-			R"({ "asset": { "version": "2.0" }, "scene": 0, "scenes": [ { "nodes": [)";
+		std::string text = R"({ "asset": { "version": "2.0" }, "scene": 0, "scenes": [ { "nodes": [)";
 		const u32 nodeCount = TRIANGLE_MESH_COUNT + 1;
 
 		for (u32 i = 0; i < nodeCount; ++i)
@@ -37,8 +36,8 @@ namespace
 
 		for (u32 i = 0; i < nodeCount; ++i)
 		{
-			text += std::string(i == 0 ? " " : ", ") + "{ \"mesh\": " + std::to_string(i) +
-				", \"translation\": [ " + std::to_string(i) + ", 0, 0 ] }";
+			text += std::string(i == 0 ? " " : ", ") + "{ \"mesh\": " + std::to_string(i) + ", \"translation\": [ " +
+				std::to_string(i) + ", 0, 0 ] }";
 		}
 
 		text += " ], \"meshes\": [";
@@ -77,12 +76,7 @@ namespace
 
 			if (meshA.m_Vertices.size() != meshB.m_Vertices.size() ||
 				meshA.m_Indices != meshB.m_Indices ||
-				std::memcmp
-				(
-					meshA.m_Vertices.data(),
-					meshB.m_Vertices.data(),
-					meshA.m_Vertices.size() * sizeof(Vertex)
-				) != 0)
+				std::memcmp(meshA.m_Vertices.data(), meshB.m_Vertices.data(), meshA.m_Vertices.size() * sizeof(Vertex)) != 0)
 			{
 				return false;
 			}
@@ -91,12 +85,7 @@ namespace
 		for (size_t i = 0; i < a.m_Instances.size(); ++i)
 		{
 			if (a.m_Instances[i].m_Primitive != b.m_Instances[i].m_Primitive ||
-				std::memcmp
-				(
-					&a.m_Instances[i].m_WorldFromLocal,
-					&b.m_Instances[i].m_WorldFromLocal,
-					sizeof(core::Affine)
-				) != 0)
+				std::memcmp(&a.m_Instances[i].m_WorldFromLocal, &b.m_Instances[i].m_WorldFromLocal, sizeof(core::Affine)) != 0)
 			{
 				return false;
 			}
@@ -143,10 +132,6 @@ TEST_CASE("GltfPrimitivesConvertOnTheJobSystemAndEqualTheInlineImport")
 		CHECK(report.m_Warnings == referenceReport.m_Warnings);
 		// One item per unique primitive for the conversion, the skipped one included; the file has no images and no normal maps (no
 		// tangent tasks); the mesh optimisation then adds one item per primitive that was kept.
-		CHECK
-		(
-			after.m_ParallelForItemCount - before.m_ParallelForItemCount ==
-			TRIANGLE_MESH_COUNT + 1 + TRIANGLE_MESH_COUNT
-		);
+		CHECK(after.m_ParallelForItemCount - before.m_ParallelForItemCount == TRIANGLE_MESH_COUNT + 1 + TRIANGLE_MESH_COUNT);
 	}
 }

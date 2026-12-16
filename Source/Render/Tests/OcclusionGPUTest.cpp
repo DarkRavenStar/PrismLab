@@ -85,8 +85,8 @@ namespace
 		{ .m_Width = 181, .m_Height = 113 }, // odd and even levels mixed
 		{ .m_Width = 192, .m_Height = 192 }, // even for six levels
 		{ .m_Width = 33,
-		  .m_Height =
-			  31 }, // level 0 one texel past a group tile (32) on one side, inside it on the other
+			.m_Height =
+			31 }, // level 0 one texel past a group tile (32) on one side, inside it on the other
 		{ .m_Width = 129, .m_Height = 65 }, // the second pass starts from an odd level 3 (9 x 5)
 		// Full chains: 11 levels (passes of 4, 4 and 3: the last pass binds a spare texture) and 12 levels (three full passes), odd
 		// on every level of the second.
@@ -164,15 +164,7 @@ namespace
 
 			FlushUploads(device);
 			isOk = isOk &&
-				RecordHizPyramid
-				(
-					   culler,
-					   source,
-					   size.m_Width,
-					   size.m_Height,
-					   levels,
-					   reference.m_LevelCount
-				);
+				RecordHizPyramid(culler, source, size.m_Width, size.m_Height, levels, reference.m_LevelCount);
 
 			isOk = EndFrame(device, {}, nullptr) && isOk;
 		}
@@ -192,13 +184,7 @@ namespace
 
 			if (!isOk)
 			{
-				std::printf
-				(
-					"    depth %u x %u: level %u differs\n",
-					size.m_Width,
-					size.m_Height,
-					level
-				);
+				std::printf("    depth %u x %u: level %u differs\n", size.m_Width, size.m_Height, level);
 			}
 		}
 
@@ -278,14 +264,14 @@ namespace
 					{ .m_Mesh = cube,
 					  .m_Material = wall,
 					  .m_WorldFromLocal = MakeBox
-					  (
-						  column * 3.0f,
-						  row * 3.0f + 1.5f,
-						  -WALL_DISTANCE,
-						  3.0f,
-						  3.0f,
-						  1.0f
-					  ) }
+						(
+						column * 3.0f,
+						row * 3.0f + 1.5f,
+						-WALL_DISTANCE,
+						3.0f,
+						3.0f,
+						1.0f
+						) }
 				);
 
 				++scene.m_WallCount;
@@ -307,14 +293,14 @@ namespace
 						  .m_Material = red,
 						  .m_WorldFromLocal =
 							MakeBox
-						  (
-							  column * 7.0f,
-							  row * 6.0f,
-							  -22.0f - 12.0f * layer,
-							  2.0f,
-							  2.0f,
-							  2.0f
-						  ) }
+							(
+							column * 7.0f,
+							row * 6.0f,
+							-22.0f - 12.0f * layer,
+							2.0f,
+							2.0f,
+							2.0f
+							) }
 					);
 
 					++scene.m_HiddenCount;
@@ -333,14 +319,14 @@ namespace
 				{ .m_Mesh = sphere,
 				  .m_Material = green,
 				  .m_WorldFromLocal = MakeBox
-				  (
-					  2.5f * std::cos(angle),
-					  2.0f * std::sin(angle),
-					  -5.0f,
-					  1.0f,
-					  1.0f,
-					  1.0f
-				  ) }
+					(
+					2.5f * std::cos(angle),
+					2.0f * std::sin(angle),
+					-5.0f,
+					1.0f,
+					1.0f,
+					1.0f
+					) }
 			);
 		}
 	}
@@ -355,9 +341,11 @@ namespace
 		};
 
 		const core::Vec3 target =
-		{ .x = std::sin(yaw) * 10.0f,
-									.y = 0.0f,
-									.z = -std::cos(yaw) * 10.0f };
+		{
+			.x = std::sin(yaw) * 10.0f,
+			.y = 0.0f,
+			.z = -std::cos(yaw) * 10.0f,
+		};
 
 		return core::Multiply
 		(
@@ -485,11 +473,7 @@ int main(int argc, char** argv)
 		return EXIT_SKIPPED;
 	}
 
-	Check
-	(
-		MakeRenderer(occluding, device, shaderDirectory, true, renderContext),
-		"renderer with occlusion culling created"
-	);
+	Check(MakeRenderer(occluding, device, shaderDirectory, true, renderContext), "renderer with occlusion culling created");
 
 	std::printf("Hi-Z occlusion on %s\n", GetBackendName(device));
 	CheckGPUPyramids(device, shaderDirectory);
@@ -559,13 +543,11 @@ int main(int argc, char** argv)
 		isEveryFrameCulling &= frame == 0 || s.m_InstancesOccluded > 0;
 		areCountsConsistent &= reference.m_Stats.m_InstancesVisible == test.m_FrustumCount;
 		areCountsConsistent &=
-			s.m_InstancesVisible + s.m_InstancesOccluded >= test.m_FrustumCount &&
-			s.m_InstancesVisible <= test.m_FrustumCount;
+			s.m_InstancesVisible + s.m_InstancesOccluded >= test.m_FrustumCount && s.m_InstancesVisible <= test.m_FrustumCount;
 
 		if (frame == 0)
 		{
-			isFirstFrameDrawingAll &=
-				s.m_InstancesVisible == test.m_FrustumCount && s.m_InstancesOccluded == 0;
+			isFirstFrameDrawingAll &= s.m_InstancesVisible == test.m_FrustumCount && s.m_InstancesOccluded == 0;
 		}
 		else if (steps[frame].m_IsRepeat && frame >= 2)
 		{
@@ -577,11 +559,7 @@ int main(int argc, char** argv)
 		totalFrustum += test.m_FrustumCount;
 	}
 
-	Check
-	(
-		isEveryPictureEqual,
-		"every picture equals the frustum-only picture (nothing visible was culled)"
-	);
+	Check(isEveryPictureEqual, "every picture equals the frustum-only picture (nothing visible was culled)");
 
 	std::printf
 	(
@@ -596,11 +574,7 @@ int main(int argc, char** argv)
 		"drawn instances lie between 'frustum - occluded' and 'frustum', and match the CPU's frustum count"
 	);
 
-	Check
-	(
-		isFirstFrameDrawingAll,
-		"frame 0 (no history, no depth yet) draws everything in the frustum and hides nothing"
-	);
+	Check(isFirstFrameDrawingAll, "frame 0 (no history, no depth yet) draws everything in the frustum and hides nothing");
 
 	Check
 	(
@@ -608,32 +582,14 @@ int main(int argc, char** argv)
 		"repeated frames from the third of a static view: drawn + occluded equals the frustum-visible count exactly"
 	);
 
-	Check
-	(
-		isEveryFrameCulling,
-		"the test culls: every frame after the first has occluded instances"
-	);
+	Check(isEveryFrameCulling, "the test culls: every frame after the first has occluded instances");
 
-	std::printf
-	(
-		"    over all frames: frustum %u, drawn %u, occluded %u\n",
-		totalFrustum,
-		totalDrawn,
-		totalOccluded
-	);
+	std::printf("    over all frames: frustum %u, drawn %u, occluded %u\n", totalFrustum, totalDrawn, totalOccluded);
 
-	Check
-	(
-		totalDrawn < totalFrustum,
-		"with occlusion fewer instances are drawn than the frustum alone passes"
-	);
+	Check(totalDrawn < totalFrustum, "with occlusion fewer instances are drawn than the frustum alone passes");
 
 	// PRISMLAB_PLANNED_BARRIERS=1 (the *_planned test): every planned layout agreed with the backend's own tracking.
-	Check
-	(
-		device.m_PlannedLayoutMismatchCount == 0,
-		"planned transitions agree with the backend's texture layouts"
-	);
+	Check(device.m_PlannedLayoutMismatchCount == 0, "planned transitions agree with the backend's texture layouts");
 
 	DestroyRenderer(occluding);
 	DestroyRenderer(plain);

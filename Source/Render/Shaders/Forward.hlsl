@@ -25,12 +25,7 @@ VertexOutput VSMain(VertexInput input)
 {
 	const InstanceGPU instance = g_Instances[input.instanceRow];
 	const float4 local = float4(input.position, 1.0);
-	const float3 world = float3
-	(
-		dot(instance.m_Row0, local),
-		dot(instance.m_Row1, local),
-		dot(instance.m_Row2, local)
-	);
+	const float3 world = float3(dot(instance.m_Row0, local), dot(instance.m_Row1, local), dot(instance.m_Row2, local));
 
 	// Rotation and uniform scale only: the normal uses the same linear part and is renormalized.
 	const float3 normal = float3

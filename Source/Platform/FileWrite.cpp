@@ -25,7 +25,6 @@
 
 namespace
 {
-	using platform::PlatformStatus;
 
 	// Numbers the saves of this process, so that two threads saving one path never share a temporary file.
 	std::atomic<u32> s_TemporarySequence = 0;
@@ -49,18 +48,18 @@ namespace
 	constexpr u32 TEMPORARY_NAME_ATTEMPTS = 64;
 
 	// Maps the errno of a failed open to the module's status values.
-	PlatformStatus StatusFromOpenError(int error)
+	platform::PlatformStatus StatusFromOpenError(int error)
 	{
 		switch (error)
 		{
-		case EINVAL: return PlatformStatus::INVALID_ARGUMENT;
+		case EINVAL: return platform::PlatformStatus::INVALID_ARGUMENT;
 		case ENOENT:
-		case ENOTDIR: return PlatformStatus::NOT_FOUND;
+		case ENOTDIR: return platform::PlatformStatus::NOT_FOUND;
 		case EACCES:
 		case EPERM:
 		case EROFS:
-		case EISDIR: return PlatformStatus::PERMISSION_DENIED;
-		default: return PlatformStatus::IO_ERROR;
+		case EISDIR: return platform::PlatformStatus::PERMISSION_DENIED;
+		default: return platform::PlatformStatus::IO_ERROR;
 		}
 	}
 
@@ -77,12 +76,7 @@ namespace
 			return nullptr;
 		}
 
-		const int descriptor = _wopen
-		(
-			widePath.c_str(),
-			_O_CREAT | _O_EXCL | _O_WRONLY | _O_BINARY,
-			_S_IREAD | _S_IWRITE
-		);
+		const int descriptor = _wopen(widePath.c_str(), _O_CREAT | _O_EXCL | _O_WRONLY | _O_BINARY, _S_IREAD | _S_IWRITE);
 
 		if (descriptor < 0)
 		{
@@ -125,42 +119,35 @@ namespace
 		}
 	}
 
-	PlatformStatus ReplaceTarget(const std::string& temporaryPath, const std::string& path)
+	platform::PlatformStatus ReplaceTarget(const std::string& temporaryPath, const std::string& path)
 	{
 		std::wstring wideTemporary;
 		std::wstring widePath;
 
-		const bool isTemporaryConverted =
-			platform::detail::ConvertUTF8ToWidePath(temporaryPath.c_str(), wideTemporary);
+		const bool isTemporaryConverted = platform::detail::ConvertUTF8ToWidePath(temporaryPath.c_str(), wideTemporary);
 
 		if (!isTemporaryConverted)
 		{
-			return PlatformStatus::INVALID_ARGUMENT;
+			return platform::PlatformStatus::INVALID_ARGUMENT;
 		}
 
-		const bool isPathConverted =
-			platform::detail::ConvertUTF8ToWidePath(path.c_str(), widePath);
+		const bool isPathConverted = platform::detail::ConvertUTF8ToWidePath(path.c_str(), widePath);
 
 		if (!isPathConverted)
 		{
-			return PlatformStatus::INVALID_ARGUMENT;
+			return platform::PlatformStatus::INVALID_ARGUMENT;
 		}
 
-		if (MoveFileExW
-			(
-				wideTemporary.c_str(),
-				widePath.c_str(),
-				MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH
-			) != 0)
+		if (MoveFileExW(wideTemporary.c_str(), widePath.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0)
 		{
-			return PlatformStatus::OK;
+			return platform::PlatformStatus::OK;
 		}
 
 		const DWORD error = GetLastError();
 
 		return error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND
-			? PlatformStatus::NOT_FOUND
-			: PlatformStatus::PERMISSION_DENIED;
+			? platform::PlatformStatus::NOT_FOUND
+																			  : platform::PlatformStatus::PERMISSION_DENIED;
 	}
 #else
 	constexpr mode_t PERMISSION_BITS = 07777; // read, write, execute, set-id and sticky bits
@@ -230,8 +217,7 @@ namespace
 	void FlushParentFolder(const std::string& path)
 	{
 		const std::size_t lastSlash = path.find_last_of('/');
-		const std::string folder =
-			lastSlash == std::string::npos ? std::string(".") : path.substr(0, lastSlash + 1);
+		const std::string folder = lastSlash == std::string::npos ? std::string(".") : path.substr(0, lastSlash + 1);
 
 		const int folderDescriptor = open(folder.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
 
@@ -242,13 +228,13 @@ namespace
 		}
 	}
 
-	PlatformStatus ReplaceTarget(const std::string& temporaryPath, const std::string& path)
+	platform::PlatformStatus ReplaceTarget(const std::string& temporaryPath, const std::string& path)
 	{
 		if (std::rename(temporaryPath.c_str(), path.c_str()) == 0)
 		{
 			FlushParentFolder(path);
 
-			return PlatformStatus::OK;
+			return platform::PlatformStatus::OK;
 		}
 
 		return StatusFromOpenError(errno);
@@ -258,15 +244,11 @@ namespace
 
 namespace platform
 {
-	PlatformStatus WriteFileAtomically(
-		const char* path,
-		std::span<const u8> bytes,
-		FailedReplaceOp failedReplace
-	)
+	platform::PlatformStatus WriteFileAtomically(const char* path, std::span<const u8> bytes, FailedReplaceOp failedReplace)
 	{
 		if (path == nullptr || path[0] == '\0')
 		{
-			return PlatformStatus::INVALID_ARGUMENT;
+			return platform::PlatformStatus::INVALID_ARGUMENT;
 		}
 
 		if (IsContentUri(path))
@@ -275,7 +257,7 @@ namespace platform
 
 			if (handler.m_Write == nullptr)
 			{
-				return PlatformStatus::NOT_SUPPORTED;
+				return platform::PlatformStatus::NOT_SUPPORTED;
 			}
 
 			// An Android SAF content:// URI can neither take a sibling .tmp file nor be renamed over: the handler writes
@@ -307,8 +289,7 @@ namespace platform
 #if !PLATFORM_IS_WINDOWS
 		CopyPermissions(target, file);
 #endif
-		const bool isWritten =
-			bytes.empty() || std::fwrite(bytes.data(), 1, bytes.size(), file) == bytes.size();
+		const bool isWritten = bytes.empty() || std::fwrite(bytes.data(), 1, bytes.size(), file) == bytes.size();
 
 		const bool isFlushed = isWritten && FlushToDisk(file);
 		const bool isClosed = std::fclose(file) == 0;
@@ -317,12 +298,12 @@ namespace platform
 		{
 			RemoveFile(temporary);
 
-			return PlatformStatus::IO_ERROR;
+			return platform::PlatformStatus::IO_ERROR;
 		}
 
-		const PlatformStatus replaced = ReplaceTarget(temporary, target);
+		const platform::PlatformStatus replaced = ReplaceTarget(temporary, target);
 
-		if (replaced != PlatformStatus::OK && failedReplace == FailedReplaceOp::REMOVE_TEMPORARY)
+		if (replaced != platform::PlatformStatus::OK && failedReplace == FailedReplaceOp::REMOVE_TEMPORARY)
 		{
 			RemoveFile(temporary);
 		}
@@ -330,12 +311,8 @@ namespace platform
 		return replaced;
 	}
 
-	PlatformStatus WriteFileAtomically(const char* path, std::string_view text)
+	platform::PlatformStatus WriteFileAtomically(const char* path, std::string_view text)
 	{
-		return WriteFileAtomically
-		(
-			path,
-			std::span<const u8>(reinterpret_cast<const u8*>(text.data()), text.size())
-		);
+		return WriteFileAtomically(path, std::span<const u8>(reinterpret_cast<const u8*>(text.data()), text.size()));
 	}
 } // namespace platform

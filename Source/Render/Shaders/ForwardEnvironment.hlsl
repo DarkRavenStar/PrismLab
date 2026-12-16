@@ -28,8 +28,7 @@ float FilteredRoughness(float roughness, float3 normal)
 {
 	const float3 dx = ddx(normal);
 	const float3 dy = ddy(normal);
-	const float kernel =
-		min(SPECULAR_AA_VARIANCE_SCALE * (dot(dx, dx) + dot(dy, dy)), SPECULAR_AA_MAX_KERNEL);
+	const float kernel = min(SPECULAR_AA_VARIANCE_SCALE * (dot(dx, dx) + dot(dy, dy)), SPECULAR_AA_MAX_KERNEL);
 
 	const float alpha = roughness * roughness;
 
@@ -47,8 +46,7 @@ float4 PSEnvironment(VertexOutput input)
 	const MaterialGPU material = g_Materials[input.material];
 	const float3 normal = normalize(input.worldNormal);
 	const float3 view = normalize(g_Frame.cameraPosition.xyz - input.worldPosition);
-	const float roughness =
-		FilteredRoughness(clamp(material.m_RoughnessPadding.x, MIN_ROUGHNESS, 1.0), normal);
+	const float roughness = FilteredRoughness(clamp(material.m_RoughnessPadding.x, MIN_ROUGHNESS, 1.0), normal);
 
 	return ToDisplay(ShadePbr
 	(

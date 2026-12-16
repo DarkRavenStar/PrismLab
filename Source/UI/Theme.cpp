@@ -10,9 +10,7 @@
 
 namespace
 {
-	using namespace ui;
-
-	constexpr ColorRGBA PALETTE[static_cast<u32>(ColorRole::COUNT)] =
+	constexpr ui::ColorRGBA PALETTE[static_cast<u32>(ui::ColorRole::COUNT)] =
 	{
 		{
 			.r = 0.078f,
@@ -178,7 +176,7 @@ namespace
 		}, // OVERLAY_BG
 	};
 
-	constexpr ColorRGBA SOCKET_COLORS[static_cast<u32>(SocketType::COUNT)] =
+	constexpr ui::ColorRGBA SOCKET_COLORS[static_cast<u32>(ui::SocketType::COUNT)] =
 	{
 		{
 			.r = 0.631f,
@@ -242,7 +240,7 @@ namespace
 		}, // UNKNOWN
 	};
 
-	constexpr ColorRGBA CATEGORY_COLORS[static_cast<u32>(NodeCategory::COUNT)] =
+	constexpr ui::ColorRGBA CATEGORY_COLORS[static_cast<u32>(ui::NodeCategory::COUNT)] =
 	{
 		{
 			.r = 0.541f,
@@ -295,7 +293,7 @@ namespace
 	};
 
 	constexpr u32 FRAME_COLOR_COUNT = 3;
-	constexpr ColorRGBA FRAME_COLORS[FRAME_COLOR_COUNT] =
+	constexpr ui::ColorRGBA FRAME_COLORS[FRAME_COLOR_COUNT] =
 	{
 		{
 			.r = 0.561f,
@@ -317,12 +315,12 @@ namespace
 		},
 	};
 
-	constexpr const char* SOCKET_TYPE_NAMES[static_cast<u32>(SocketType::COUNT)] =
+	constexpr const char* SOCKET_TYPE_NAMES[static_cast<u32>(ui::SocketType::COUNT)] =
 	{
 		"Float", "Vector", "Color", "Int", "Bool", "Shader", "Texture", "Mask", "String", "Unknown",
 	};
 
-	constexpr const char* CATEGORY_NAMES[static_cast<u32>(NodeCategory::COUNT)] =
+	constexpr const char* CATEGORY_NAMES[static_cast<u32>(ui::NodeCategory::COUNT)] =
 	{
 		"Output", "Input", "Texture", "Color", "Vector", "Shader", "Utility", "Layout",
 	};
@@ -330,15 +328,15 @@ namespace
 	// The calls that take no ui::Context use the current one, as Dear ImGui's calls use ImGui's: draw code deep inside a
 	// panel has no context to pass on. An application owns its context and makes it current (SetCurrentContext); the
 	// built-in one serves tools and tests that never do. UI thread only.
-	Context g_BuiltInContext;
-	Context* g_CurrentContext = nullptr; // nullptr: g_BuiltInContext
+	ui::Context g_BuiltInContext;
+	ui::Context* g_CurrentContext = nullptr; // nullptr: g_BuiltInContext
 
-	ImVec4 ToImVec4(ColorRole role)
+	ImVec4 ToImVec4(ui::ColorRole role)
 	{
-		return ImGui::ColorConvertU32ToFloat4(ThemeColor(role));
+		return ImGui::ColorConvertU32ToFloat4(ui::ThemeColor(role));
 	}
 
-	ImVec4 ToImVec4(ColorRole role, f32 alpha)
+	ImVec4 ToImVec4(ui::ColorRole role, f32 alpha)
 	{
 		ImVec4 color = ToImVec4(role);
 		color.w = alpha;
@@ -357,8 +355,7 @@ namespace
 		ImFontConfig config;
 		config.FontDataOwnedByAtlas = false;
 
-		return ImGui::GetIO()
-			.Fonts->AddFontFromMemoryTTF(const_cast<void*>(data), size, 0.0f, &config);
+		return ImGui::GetIO().Fonts->AddFontFromMemoryTTF(const_cast<void*>(data), size, 0.0f, &config);
 	}
 } // namespace
 
@@ -450,11 +447,7 @@ namespace ui
 		return context.m_Fonts;
 	}
 
-	void SetMSDFText(
-		const MSDFTextBackend* regular,
-		const MSDFTextBackend* bold,
-		const MSDFTextBackend* monospace
-	)
+	void SetMSDFText(const MSDFTextBackend* regular, const MSDFTextBackend* bold, const MSDFTextBackend* monospace)
 	{
 		SetMSDFText(GetCurrentContext(), regular, bold, monospace);
 	}

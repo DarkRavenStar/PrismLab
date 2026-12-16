@@ -60,8 +60,7 @@ void operator delete(void* memory, size_t size) noexcept
 
 namespace
 {
-	constexpr u64 SCRATCH_RESERVE = 1ull
-		<< 30; // address space per scratch arena; committed as used
+	constexpr u64 SCRATCH_RESERVE = 1ull << 30; // address space per scratch arena; committed as used
 	constexpr u64 FRAME_RESERVE = 256ull << 20;
 	constexpr u32 SCRATCH_THREAD = 0; // the main thread's slot
 	constexpr u32 FRAME_GRAPH_PASS_COUNT = 64;
@@ -73,8 +72,7 @@ namespace
 
 	double NowSeconds()
 	{
-		return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch())
-			.count();
+		return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
 	}
 
 	struct Timing
@@ -186,11 +184,7 @@ namespace
 		linkSockets(surface, 0, output, 0);
 	}
 
-	bool CompileMaterial(
-		graph::Graph& g,
-		const material::NodeCatalog& catalog,
-		core::Allocator scratch
-	)
+	bool CompileMaterial(graph::Graph& g, const material::NodeCatalog& catalog, core::Allocator scratch)
 	{
 		material::IR ir;
 		std::vector<material::Diagnostic> diagnostics;
@@ -369,14 +363,13 @@ int main(int argc, char** argv)
 	for (u32 nodes : { 200u, 2000u })
 	{
 		graph::Graph g = graph::CreateGraph({ .m_TypeRules = material::MakeTypeRules(),
-											  .m_ShouldRecordHistory = false });
+			.m_ShouldRecordHistory = false });
 
 		BuildChain(g, catalogue, nodes);
 		char name[64];
 		std::snprintf(name, sizeof(name), "material Lower+Optimize %u nodes", nodes);
 
-		for (core::AllocatorMode mode :
-			 { core::AllocatorMode::PASSED, core::AllocatorMode::GLOBAL })
+		for (core::AllocatorMode mode : { core::AllocatorMode::PASSED, core::AllocatorMode::GLOBAL })
 		{
 			const core::MemoryContext memory{ .m_Mode = mode,
 											  .m_Persistent = core::HeapAllocator(),
@@ -413,8 +406,7 @@ int main(int argc, char** argv)
 		render::FrameGraph graph;
 		render::FrameGraphPool pool;
 
-		for (core::AllocatorMode mode :
-			 { core::AllocatorMode::PASSED, core::AllocatorMode::GLOBAL })
+		for (core::AllocatorMode mode : { core::AllocatorMode::PASSED, core::AllocatorMode::GLOBAL })
 		{
 			const core::MemoryContext memory{ .m_Mode = mode,
 											  .m_Persistent = core::HeapAllocator(),
@@ -428,8 +420,7 @@ int main(int argc, char** argv)
 				[&]
 				{
 					core::BeginFrame(frameArenas);
-					isOk =
-						render::CompileFrameGraph(graph, pool, core::GetFrameAllocator(memory)) &&
+					isOk = render::CompileFrameGraph(graph, pool, core::GetFrameAllocator(memory)) &&
 						isOk;
 				}
 			);
@@ -557,10 +548,7 @@ int main(int argc, char** argv)
 	(
 		"scratch arena peak %.1f KiB, frame arena peak %.1f KiB\n",
 		static_cast<double>(scratchArenas.m_Arenas[0].m_PeakUsedSize) / 1024.0,
-		static_cast<double>
-		(
-			std::max(frameArenas.m_Arenas[0].m_PeakUsedSize, frameArenas.m_Arenas[1].m_PeakUsedSize)
-		) / 1024.0
+		static_cast<double>(std::max(frameArenas.m_Arenas[0].m_PeakUsedSize, frameArenas.m_Arenas[1].m_PeakUsedSize)) / 1024.0
 	);
 
 	core::DestroyFrameArenas(frameArenas);

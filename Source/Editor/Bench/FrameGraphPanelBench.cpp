@@ -32,8 +32,7 @@ namespace
 
 			for (u32 write = 0; write < WRITES_PER_PASS; ++write)
 			{
-				const std::string name =
-					"bloom_mip_" + std::to_string(pass) + "_attachment_" + std::to_string(write);
+				const std::string name = "bloom_mip_" + std::to_string(pass) + "_attachment_" + std::to_string(write);
 
 				debugPass.m_Writes.push_back(name);
 				view.m_Textures.push_back({
@@ -49,8 +48,7 @@ namespace
 				const u32 source = pass - 1 - (read * 3) % std::min(pass, READ_DISTANCE);
 				debugPass.m_Reads.push_back
 				(
-					"bloom_mip_" + std::to_string(source) + "_attachment_" +
-					std::to_string(read % WRITES_PER_PASS)
+					"bloom_mip_" + std::to_string(source) + "_attachment_" + std::to_string(read % WRITES_PER_PASS)
 				);
 			}
 		}
@@ -75,10 +73,7 @@ namespace
 				editor::SetFrameGraph(panel, view, true);
 			}
 
-			sample =
-				std::chrono::duration<f64, std::micro>(std::chrono::steady_clock::now() - start)
-					.count() /
-				iterations;
+			sample = std::chrono::duration<f64, std::micro>(std::chrono::steady_clock::now() - start).count() / iterations;
 		}
 
 		std::sort(samples, samples + SAMPLE_COUNT);

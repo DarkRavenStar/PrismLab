@@ -50,22 +50,12 @@ namespace material
 	std::string PortableShaderCacheName(const ShaderRequest& request)
 	{
 		char name[32];
-		std::snprintf
-		(
-			name,
-			sizeof name,
-			"%016llx.bin",
-			static_cast<unsigned long long>(PortableShaderHash(request))
-		);
+		std::snprintf(name, sizeof name, "%016llx.bin", static_cast<unsigned long long>(PortableShaderHash(request)));
 
 		return name;
 	}
 
-	bool EncodePortableShader(
-		const ShaderRequest& request,
-		std::span<const u8> blob,
-		std::vector<u8>& data
-	)
+	bool EncodePortableShader(const ShaderRequest& request, std::span<const u8> blob, std::vector<u8>& data)
 	{
 		data.clear();
 
@@ -83,11 +73,7 @@ namespace material
 		return true;
 	}
 
-	bool DecodePortableShader(
-		const ShaderRequest& request,
-		std::span<const u8> data,
-		std::vector<u8>& blob
-	)
+	bool DecodePortableShader(const ShaderRequest& request, std::span<const u8> data, std::vector<u8>& blob)
 	{
 		blob.clear();
 
@@ -127,11 +113,7 @@ namespace material
 		return true;
 	}
 
-	bool StorePortableShader(
-		const char* directory,
-		const ShaderRequest& request,
-		std::span<const u8> blob
-	)
+	bool StorePortableShader(const char* directory, const ShaderRequest& request, std::span<const u8> blob)
 	{
 		std::vector<u8> data;
 		const std::string path = std::string(directory) + "/" + PortableShaderCacheName(request);
@@ -143,21 +125,13 @@ namespace material
 			return false;
 		}
 
-		const platform::PlatformStatus writeStatus = platform::WriteFileAtomically
-		(
-			path.c_str(),
-			data,
-			platform::FailedReplaceOp::REMOVE_TEMPORARY
-		);
+		const platform::PlatformStatus writeStatus =
+			platform::WriteFileAtomically(path.c_str(), data, platform::FailedReplaceOp::REMOVE_TEMPORARY);
 
 		return writeStatus == platform::PlatformStatus::OK;
 	}
 
-	bool LoadPortableShader(
-		const char* directory,
-		const ShaderRequest& request,
-		std::vector<u8>& blob
-	)
+	bool LoadPortableShader(const char* directory, const ShaderRequest& request, std::vector<u8>& blob)
 	{
 		std::vector<u8> data;
 		const std::string path = std::string(directory) + "/" + PortableShaderCacheName(request);

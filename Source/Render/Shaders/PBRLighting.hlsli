@@ -107,12 +107,7 @@ float3 EnvironmentDirection(float3 direction)
 	const float sine = sin(g_Frame.exposureAndSpecularMip.z);
 	const float cosine = cos(g_Frame.exposureAndSpecularMip.z);
 
-	return float3
-	(
-		cosine * direction.x - sine * direction.z,
-		direction.y,
-		sine * direction.x + cosine * direction.z
-	);
+	return float3(cosine * direction.x - sine * direction.z, direction.y, sine * direction.x + cosine * direction.z);
 }
 
 // The environment seen along a view ray. A peak above zero keeps a very bright part of the backdrop (a sunlit wall, the sun)
@@ -120,9 +115,7 @@ float3 EnvironmentDirection(float3 direction)
 // uncompressed environment.
 float3 BackdropRadiance(float3 direction)
 {
-	float3 radiance =
-		g_Specular.SampleLevel(g_SpecularSampler, EnvironmentDirection(normalize(direction)), 0)
-			.rgb;
+	float3 radiance = g_Specular.SampleLevel(g_SpecularSampler, EnvironmentDirection(normalize(direction)), 0).rgb;
 	const float peak = g_Frame.exposureAndSpecularMip.w;
 
 	if (peak > 0.0)
@@ -151,8 +144,7 @@ float ShadowVisibility(float3 worldPosition, float3 normal, float3 toLight)
 	}
 
 	const float normalDotLight = saturate(dot(normal, toLight));
-	const float3 offsetPosition =
-		worldPosition + normal * (g_Frame.shadowParameters.y * (1.0 - normalDotLight));
+	const float3 offsetPosition = worldPosition + normal * (g_Frame.shadowParameters.y * (1.0 - normalDotLight));
 
 	const float4 clip = mul(g_Frame.shadowViewProjection, float4(offsetPosition, 1.0));
 	const float2 uv = clip.xy * float2(0.5, -0.5) + 0.5;
@@ -179,13 +171,10 @@ float ShadowVisibility(float3 worldPosition, float3 normal, float3 toLight)
 			const float hasSecondColumn = x < radius ? 1.0 : 0.0;
 			// The corner the four texels share: half a texel from each of their centres, so rounding cannot pick others.
 			const float2 corner = (centerTexel + float2(x, y) + 1.0) * g_Frame.shadowParameters.z;
-			const float4 passed =
-				g_ShadowMap.GatherCmpRed(g_ShadowMapSampler, corner, receiverDepth);
+			const float4 passed = g_ShadowMap.GatherCmpRed(g_ShadowMapSampler, corner, receiverDepth);
 
 			// Gather order as (column, row) of the block: x (0, 1), y (1, 1), z (1, 0), w (0, 0).
-			lit +=
-				dot(passed,
-					float4(hasSecondRow, hasSecondColumn * hasSecondRow, hasSecondColumn, 1.0));
+			lit += dot(passed, float4(hasSecondRow, hasSecondColumn * hasSecondRow, hasSecondColumn, 1.0));
 		}
 	}
 
@@ -265,19 +254,13 @@ static const float SHEEN_ALBEDO[256] =
 // E(cos theta_v, r) interpolated bilinearly from SHEEN_ALBEDO.
 float SheenAlbedo(float normalDotView, float roughness)
 {
-	const float2 position =
-		saturate(float2(normalDotView, roughness)) * (float)(SHEEN_ALBEDO_SIZE - 1);
+	const float2 position = saturate(float2(normalDotView, roughness)) * (float)(SHEEN_ALBEDO_SIZE - 1);
 
 	const uint2 low = min((uint2)position, SHEEN_ALBEDO_SIZE - 2);
 	const float2 blend = position - (float2)low;
 	const uint row = low.y * SHEEN_ALBEDO_SIZE + low.x;
 	const float top = lerp(SHEEN_ALBEDO[row], SHEEN_ALBEDO[row + 1], blend.x);
-	const float bottom = lerp
-	(
-		SHEEN_ALBEDO[row + SHEEN_ALBEDO_SIZE],
-		SHEEN_ALBEDO[row + SHEEN_ALBEDO_SIZE + 1],
-		blend.x
-	);
+	const float bottom = lerp(SHEEN_ALBEDO[row + SHEEN_ALBEDO_SIZE], SHEEN_ALBEDO[row + SHEEN_ALBEDO_SIZE + 1], blend.x);
 
 	return lerp(top, bottom, blend.y);
 }
@@ -308,14 +291,13 @@ float SheenLambda(float cosine, float alpha)
 {
 	return cosine < 0.5
 		? exp(SheenLambdaFit(cosine, alpha))
-		: exp(2.0 * SheenLambdaFit(0.5, alpha) - SheenLambdaFit(1.0 - cosine, alpha));
+						: exp(2.0 * SheenLambdaFit(0.5, alpha) - SheenLambdaFit(1.0 - cosine, alpha));
 }
 
 float SheenVisibility(float normalDotLight, float normalDotView, float roughness)
 {
 	const float alpha = roughness * roughness;
-	const float lambdas =
-		1.0 + SheenLambda(normalDotView, alpha) + SheenLambda(normalDotLight, alpha);
+	const float lambdas = 1.0 + SheenLambda(normalDotView, alpha) + SheenLambda(normalDotLight, alpha);
 
 	return saturate(1.0 / (lambdas * (4.0 * normalDotView * normalDotLight)));
 }
@@ -340,11 +322,9 @@ float3 DirectSpecular(
 	const float alphaSquared = alpha * alpha;
 	const float denominator = normalDotHalf * normalDotHalf * (alphaSquared - 1.0) + 1.0;
 	const float distribution = alphaSquared / (PI * denominator * denominator);
-	const float visibilityView =
-		normalDotLight * sqrt(normalDotView * normalDotView * (1.0 - alphaSquared) + alphaSquared);
+	const float visibilityView = normalDotLight * sqrt(normalDotView * normalDotView * (1.0 - alphaSquared) + alphaSquared);
 
-	const float visibilityLight =
-		normalDotView * sqrt(normalDotLight * normalDotLight * (1.0 - alphaSquared) + alphaSquared);
+	const float visibilityLight = normalDotView * sqrt(normalDotLight * normalDotLight * (1.0 - alphaSquared) + alphaSquared);
 
 	const float visibility = 0.5 / max(visibilityView + visibilityLight, 1e-5);
 	const min16float3 fresnel = FresnelSchlick((min16float3)f0, (min16float3)f90, viewDotHalf);
@@ -429,19 +409,16 @@ DirectLighting ShadeDirectLights(
 
 			if (type == 2)
 			{
-				const float cone = saturate
-				(
-					dot(-toLight, light.directionType.xyz) * light.spotScaleOffset.x +
-					light.spotScaleOffset.y
-				);
+				const float cone =
+					saturate(dot(-toLight, light.directionType.xyz) * light.spotScaleOffset.x +
+						light.spotScaleOffset.y);
 
 				attenuation *= cone * cone;
 			}
 		}
 
 		const float normalDotLight = saturate(dot(normal, toLight));
-		const float coatNormalDotLight =
-			surface.clearcoat > 0.0 ? saturate(dot(surface.clearcoatNormal, toLight)) : 0.0;
+		const float coatNormalDotLight = surface.clearcoat > 0.0 ? saturate(dot(surface.clearcoatNormal, toLight)) : 0.0;
 
 		if ((normalDotLight <= 0.0 && coatNormalDotLight <= 0.0) || attenuation <= 0.0)
 		{
@@ -462,16 +439,8 @@ DirectLighting ShadeDirectLights(
 		if (normalDotLight > 0.0)
 		{
 			const float normalDotHalf = saturate(dot(normal, halfVector));
-			const float3 specular = DirectSpecular
-			(
-				f0,
-				f90,
-				surface.roughness,
-				normalDotView,
-				normalDotLight,
-				normalDotHalf,
-				viewDotHalf
-			);
+			const float3 specular =
+				DirectSpecular(f0, f90, surface.roughness, normalDotView, normalDotLight, normalDotHalf, viewDotHalf);
 
 			result.base += (diffuseColor / PI + specular) * lightColor * normalDotLight;
 
@@ -510,23 +479,15 @@ DirectLighting ShadeDirectLights(
 // (split sum), times occlusion, plus the direct lights (the occlusion map does not dim them) and emission. The clear coat, when
 // present, adds its own specular and dims everything below it by (1 - coat weight x coat Fresnel). Returns linear radiance
 // before exposure.
-float3 ShadePbrSurfaceWeighted(
-	PbrSurface surface,
-	float3 worldPosition,
-	float3 normal,
-	float3 view,
-	float diffuseWeight
-)
+float3 ShadePbrSurfaceWeighted(PbrSurface surface, float3 worldPosition, float3 normal, float3 view, float diffuseWeight)
 {
 	const float normalDotView = max(dot(normal, view), 1e-4);
 	const min16float metallic = (min16float)surface.metallic;
 	const min16float3 baseColor = (min16float3)surface.baseColor;
 	const min16float3 f0Half = lerp((min16float3)surface.dielectricF0, baseColor, metallic);
-	const min16float3 f90Half =
-		lerp((min16float3)surface.dielectricF90, (min16float3)1.0, metallic);
+	const min16float3 f90Half = lerp((min16float3)surface.dielectricF90, (min16float3)1.0, metallic);
 
-	const min16float3 diffuseHalf =
-		baseColor * (((min16float)1.0 - metallic) * (min16float)diffuseWeight);
+	const min16float3 diffuseHalf = baseColor * (((min16float)1.0 - metallic) * (min16float)diffuseWeight);
 
 	const float3 f0 = (float3)f0Half;
 	const float3 f90 = (float3)f90Half;
@@ -542,15 +503,12 @@ float3 ShadePbrSurfaceWeighted(
 								   )
 								   .rgb;
 	// The split-sum scale and bias are in [0, 1]: the weight of the prefiltered radiance is computed in half precision.
-	const min16float2 brdf = (min16float2
-	)g_BrdfLut.SampleLevel(g_BrdfLutSampler, float2(surface.roughness, normalDotView), 0)
-								 .rg;
+	const min16float2 brdf =
+		(min16float2)g_BrdfLut.SampleLevel(g_BrdfLutSampler, float2(surface.roughness, normalDotView), 0).rg;
 	const float3 specular = prefiltered * (float3)(f0Half * brdf.x + f90Half * brdf.y);
-	const DirectLighting direct =
-		ShadeDirectLights(surface, diffuseColor, f0, f90, worldPosition, normal, view);
+	const DirectLighting direct = ShadeDirectLights(surface, diffuseColor, f0, f90, worldPosition, normal, view);
 
-	const float3 reflectedBase =
-		(diffuseColor * irradiance + specular) * surface.occlusion + direct.base;
+	const float3 reflectedBase = (diffuseColor * irradiance + specular) * surface.occlusion + direct.base;
 	float3 baseLayer = reflectedBase + surface.emissive;
 
 	if (HasSheen(surface))
@@ -560,8 +518,7 @@ float3 ShadePbrSurfaceWeighted(
 		// roughness, times the sheen colour and E.
 		const float sheenRoughness = max(surface.sheenRoughness, SHEEN_MIN_ROUGHNESS);
 		const float sheenAlbedo = SheenAlbedo(normalDotView, sheenRoughness);
-		const float sheenMax =
-			max(surface.sheenColor.r, max(surface.sheenColor.g, surface.sheenColor.b));
+		const float sheenMax = max(surface.sheenColor.r, max(surface.sheenColor.g, surface.sheenColor.b));
 
 		const float3 sheenPrefiltered = g_Specular
 											.SampleLevel
@@ -571,12 +528,10 @@ float3 ShadePbrSurfaceWeighted(
 												sheenRoughness * g_Frame.exposureAndSpecularMip.y
 											)
 											.rgb;
-		const float3 sheenLight =
-			sheenPrefiltered * surface.sheenColor * (sheenAlbedo * surface.occlusion) +
+		const float3 sheenLight = sheenPrefiltered * surface.sheenColor * (sheenAlbedo * surface.occlusion) +
 			direct.sheen;
 
-		baseLayer =
-			reflectedBase * saturate(1.0 - sheenMax * sheenAlbedo) + sheenLight + surface.emissive;
+		baseLayer = reflectedBase * saturate(1.0 - sheenMax * sheenAlbedo) + sheenLight + surface.emissive;
 	}
 
 	if (surface.clearcoat <= 0.0)
@@ -586,25 +541,22 @@ float3 ShadePbrSurfaceWeighted(
 
 	const float coatNormalDotView = max(dot(surface.clearcoatNormal, view), 1e-4);
 	const float3 coatReflection = reflect(-view, surface.clearcoatNormal);
-	const float3 coatPrefiltered =
-		g_Specular
-			.SampleLevel
-			(
-				g_SpecularSampler,
-				EnvironmentDirection(coatReflection),
-				surface.clearcoatRoughness * g_Frame.exposureAndSpecularMip.y
-			)
-			.rgb;
+	const float3 coatPrefiltered = g_Specular
+									   .SampleLevel
+									   (
+										   g_SpecularSampler,
+										   EnvironmentDirection(coatReflection),
+										   surface.clearcoatRoughness * g_Frame.exposureAndSpecularMip.y
+									   )
+									   .rgb;
 	const float2 coatBrdf =
 		g_BrdfLut
-			.SampleLevel(g_BrdfLutSampler, float2(surface.clearcoatRoughness, coatNormalDotView), 0)
-			.rg;
-	const float3 coatSpecular = coatPrefiltered * (CLEARCOAT_F0 * coatBrdf.x + coatBrdf.y) *
-		(surface.clearcoat * surface.occlusion);
+		.SampleLevel(g_BrdfLutSampler, float2(surface.clearcoatRoughness, coatNormalDotView), 0)
+		.rg;
+	const float3 coatSpecular =
+		coatPrefiltered * (CLEARCOAT_F0 * coatBrdf.x + coatBrdf.y) * (surface.clearcoat * surface.occlusion);
 
-	const float coatFresnel = (float
-	)FresnelSchlick((min16float3)CLEARCOAT_F0, (min16float3)1.0, saturate(coatNormalDotView))
-								  .x;
+	const float coatFresnel = (float)FresnelSchlick((min16float3)CLEARCOAT_F0, (min16float3)1.0, saturate(coatNormalDotView)).x;
 
 	return baseLayer * (1.0 - surface.clearcoat * coatFresnel) + coatSpecular + direct.coat;
 }

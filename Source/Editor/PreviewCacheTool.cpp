@@ -15,8 +15,7 @@ namespace
 		material::ShaderResult& shader
 	)
 	{
-		const bool isQueried =
-			material::QueryShader(service, request.m_Key, request.m_Target, &shader);
+		const bool isQueried = material::QueryShader(service, request.m_Key, request.m_Target, &shader);
 
 		if (!isQueried)
 		{
@@ -107,13 +106,7 @@ int main(int argc, char** argv)
 
 			if (!isStored)
 			{
-				std::fprintf
-				(
-					stderr,
-					"preview cache: %s: %s\n",
-					entries[part],
-					shader.m_Error.c_str()
-				);
+				std::fprintf(stderr, "preview cache: %s: %s\n", entries[part], shader.m_Error.c_str());
 
 				ok = false;
 				break;

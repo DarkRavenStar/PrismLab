@@ -32,8 +32,7 @@ namespace
 
 	double NowSeconds()
 	{
-		return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch())
-			.count();
+		return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
 	}
 
 	template <typename Body>
@@ -134,9 +133,8 @@ int main()
 		}
 	);
 
-	const char* const names[] =
-	{ "m_A", "m_B", "m_C", "m_D", "m_E",
-								  "m_F", "m_G", "m_H", "m_I", "m_J" };
+	const char* const names[] = { "m_A", "m_B", "m_C", "m_D", "m_E",
+		"m_F", "m_G", "m_H", "m_I", "m_J" };
 
 	const double lookupSeconds = MeasureBestSeconds
 	(
@@ -185,8 +183,7 @@ int main()
 	(
 		[&]
 		{
-			isBinaryOk &= reflect::WriteBinary(binaryBytes, &world, *worldType, {}, allocator) ==
-				reflect::BinaryStatus::OK;
+			isBinaryOk &= reflect::WriteBinary(binaryBytes, &world, *worldType, {}, allocator) == reflect::BinaryStatus::OK;
 		}
 	);
 
@@ -196,19 +193,13 @@ int main()
 		[&]
 		{
 			binaryReadBack.m_Items.clear();
-			isBinaryOk &= reflect::ReadBinary
-						  (
-							  core::AsSpan(std::as_const(binaryBytes)),
-							  &binaryReadBack,
-							  *worldType,
-							  allocator
-						  )
+			isBinaryOk &= reflect::ReadBinary(core::AsSpan(std::as_const(binaryBytes)), &binaryReadBack, *worldType, allocator)
 							  .m_Status == reflect::BinaryStatus::OK;
 		}
 	);
 
-	isBinaryOk = isBinaryOk && binaryReadBack.m_Items.size() == world.m_Items.size() &&
-		binaryReadBack.m_Items[9999].m_F == "item 9999";
+	isBinaryOk =
+		isBinaryOk && binaryReadBack.m_Items.size() == world.m_Items.size() && binaryReadBack.m_Items[9999].m_F == "item 9999";
 
 	const reflect::TypeInfo* bulkType = reflect::TypeOf<bench::BulkWorld>(registry);
 
@@ -225,11 +216,10 @@ int main()
 	for (int i = 0; i < BULK_POINT_COUNT; ++i)
 	{
 		const f32 value = static_cast<f32>(i) * 0.25f;
-		bulk.m_Points[static_cast<size_t>(i)] =
-		{ value,
-												  value + 1.5f,
-												  value * 3.0f,
-												  static_cast<u32>(i) };
+		bulk.m_Points[static_cast<size_t>(i)] = { value,
+			value + 1.5f,
+			value * 3.0f,
+			static_cast<u32>(i) };
 	}
 
 	std::string bulkText;
@@ -247,8 +237,7 @@ int main()
 		[&]
 		{
 			bulkJsonReadBack.m_Points.clear();
-			isBinaryOk &=
-				reflect::ReadJSON(bulkText, &bulkJsonReadBack, *bulkType, jsonOptions).m_IsOk;
+			isBinaryOk &= reflect::ReadJSON(bulkText, &bulkJsonReadBack, *bulkType, jsonOptions).m_IsOk;
 		}
 	);
 
@@ -257,8 +246,7 @@ int main()
 	(
 		[&]
 		{
-			isBinaryOk &= reflect::WriteBinary(bulkBytes, &bulk, *bulkType, {}, allocator) ==
-				reflect::BinaryStatus::OK;
+			isBinaryOk &= reflect::WriteBinary(bulkBytes, &bulk, *bulkType, {}, allocator) == reflect::BinaryStatus::OK;
 		}
 	);
 
@@ -268,13 +256,7 @@ int main()
 		[&]
 		{
 			bulkBinaryReadBack.m_Points.clear();
-			isBinaryOk &= reflect::ReadBinary
-						  (
-							  core::AsSpan(std::as_const(bulkBytes)),
-							  &bulkBinaryReadBack,
-							  *bulkType,
-							  allocator
-						  )
+			isBinaryOk &= reflect::ReadBinary(core::AsSpan(std::as_const(bulkBytes)), &bulkBinaryReadBack, *bulkType, allocator)
 							  .m_Status == reflect::BinaryStatus::OK;
 		}
 	);

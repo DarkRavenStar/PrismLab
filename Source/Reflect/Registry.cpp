@@ -9,21 +9,16 @@
 
 namespace
 {
-	using reflect::FieldInfo;
-	using reflect::Registry;
-	using reflect::TypeCode;
-	using reflect::TypeIDFromName;
-	using reflect::TypeInfo;
 
 	// The smallest magnitude that rounds to infinity as an f32: the largest finite f32 plus half of its last step.
 	constexpr f64 F32_OVERFLOW_MAGNITUDE = 0x1.ffffffp+127;
 
-	constexpr TypeInfo MakeBuiltinType(const char* name, TypeCode kind, u32 size, u32 align)
+	constexpr reflect::TypeInfo MakeBuiltinType(const char* name, reflect::TypeCode kind, u32 size, u32 align)
 	{
-		TypeInfo type{};
+		reflect::TypeInfo type{};
 		type.m_Name = name;
 		type.m_Namespace = "";
-		type.m_Id = TypeIDFromName(name);
+		type.m_Id = reflect::TypeIDFromName(name);
 		type.m_Type = kind;
 		type.m_Size = size;
 		type.m_AlignmentBytes = align;
@@ -32,23 +27,23 @@ namespace
 	}
 
 	// Builtin element types, constant data (no mutable global; the registry points at these rows). The names are the ones TypeNameOf<T>() gives (Registry.h).
-	constexpr TypeInfo BUILTIN_TYPES[] =
+	constexpr reflect::TypeInfo BUILTIN_TYPES[] =
 	{
-		MakeBuiltinType("bool", TypeCode::BOOL, sizeof(bool), alignof(bool)),
-		MakeBuiltinType("i8", TypeCode::I8, 1, 1),
-		MakeBuiltinType("i16", TypeCode::I16, 2, 2),
-		MakeBuiltinType("i32", TypeCode::I32, 4, 4),
-		MakeBuiltinType("i64", TypeCode::I64, 8, alignof(i64)),
-		MakeBuiltinType("u8", TypeCode::U8, 1, 1),
-		MakeBuiltinType("u16", TypeCode::U16, 2, 2),
-		MakeBuiltinType("u32", TypeCode::U32, 4, 4),
-		MakeBuiltinType("u64", TypeCode::U64, 8, alignof(u64)),
-		MakeBuiltinType("f32", TypeCode::F32, 4, 4),
-		MakeBuiltinType("f64", TypeCode::F64, 8, alignof(f64)),
+		MakeBuiltinType("bool", reflect::TypeCode::BOOL, sizeof(bool), alignof(bool)),
+		MakeBuiltinType("i8", reflect::TypeCode::I8, 1, 1),
+		MakeBuiltinType("i16", reflect::TypeCode::I16, 2, 2),
+		MakeBuiltinType("i32", reflect::TypeCode::I32, 4, 4),
+		MakeBuiltinType("i64", reflect::TypeCode::I64, 8, alignof(i64)),
+		MakeBuiltinType("u8", reflect::TypeCode::U8, 1, 1),
+		MakeBuiltinType("u16", reflect::TypeCode::U16, 2, 2),
+		MakeBuiltinType("u32", reflect::TypeCode::U32, 4, 4),
+		MakeBuiltinType("u64", reflect::TypeCode::U64, 8, alignof(u64)),
+		MakeBuiltinType("f32", reflect::TypeCode::F32, 4, 4),
+		MakeBuiltinType("f64", reflect::TypeCode::F64, 8, alignof(f64)),
 		MakeBuiltinType
 		(
 		"std::string",
-		TypeCode::STRING,
+		reflect::TypeCode::STRING,
 		sizeof(std::string),
 		alignof(std::string)
 		),
@@ -72,9 +67,9 @@ namespace
 		const char* m_BuiltinName;
 	};
 
-	void AddBuiltins(Registry& registry)
+	void AddBuiltins(reflect::Registry& registry)
 	{
-		for (const TypeInfo& builtin : BUILTIN_TYPES)
+		for (const reflect::TypeInfo& builtin : BUILTIN_TYPES)
 		{
 			registry.m_TypesById.FindOrInsert(builtin.m_Id) = &builtin;
 		}
@@ -112,23 +107,22 @@ namespace
 				.m_BuiltinName = IntegerTypeName(false, sizeof(unsigned)) },
 			{ .m_Name = "long", .m_BuiltinName = IntegerTypeName(true, sizeof(long)) },
 			{ .m_Name = "unsigned long",
-			  .m_BuiltinName = IntegerTypeName(false, sizeof(unsigned long)) },
+				.m_BuiltinName = IntegerTypeName(false, sizeof(unsigned long)) },
 			{ .m_Name = "long long",
-			  	.m_BuiltinName = IntegerTypeName(true, sizeof(long long)) },
+				.m_BuiltinName = IntegerTypeName(true, sizeof(long long)) },
 			{ .m_Name = "unsigned long long",
-			  .m_BuiltinName = IntegerTypeName(false, sizeof(unsigned long long)) },
+				.m_BuiltinName = IntegerTypeName(false, sizeof(unsigned long long)) },
 		};
 
 		for (const Alias& alias : aliases)
 		{
-			registry.m_BuiltinIdsByAlias.FindOrInsert(alias.m_Name) =
-				TypeIDFromName(alias.m_BuiltinName);
+			registry.m_BuiltinIdsByAlias.FindOrInsert(alias.m_Name) = reflect::TypeIDFromName(alias.m_BuiltinName);
 		}
 	}
 
-	const TypeInfo* ResolveTypeBySpelledName(
-		const Registry& registry,
-		const TypeInfo& owner,
+	const reflect::TypeInfo* ResolveTypeBySpelledName(
+		const reflect::Registry& registry,
+		const reflect::TypeInfo& owner,
 		std::string_view spelledName
 	)
 	{
@@ -152,7 +146,7 @@ namespace
 
 			candidate += spelledName;
 
-			if (const TypeInfo* t = FindType(registry, candidate))
+			if (const reflect::TypeInfo* t = FindType(registry, candidate))
 			{
 				return t;
 			}
@@ -164,14 +158,14 @@ namespace
 
 			const size_t separatorIndex = scope.rfind("::");
 			scope = separatorIndex == std::string_view::npos ? std::string_view()
-															 : scope.substr(0, separatorIndex);
+				: scope.substr(0, separatorIndex);
 		}
 	}
 
 	void AppendError(
 		std::string* errors,
-		const TypeInfo& owner,
-		const FieldInfo& field,
+		const reflect::TypeInfo& owner,
+		const reflect::FieldInfo& field,
 		const std::string& message
 	)
 	{
@@ -202,10 +196,8 @@ namespace
 
 		for (size_t i = 0; i < a.size(); ++i)
 		{
-			const char x =
-				(a[i] >= 'A' && a[i] <= 'Z') ? static_cast<char>(a[i] - 'A' + 'a') : a[i];
-			const char y =
-				(b[i] >= 'A' && b[i] <= 'Z') ? static_cast<char>(b[i] - 'A' + 'a') : b[i];
+			const char x = (a[i] >= 'A' && a[i] <= 'Z') ? static_cast<char>(a[i] - 'A' + 'a') : a[i];
+			const char y = (b[i] >= 'A' && b[i] <= 'Z') ? static_cast<char>(b[i] - 'A' + 'a') : b[i];
 
 			if (x != y)
 			{
@@ -219,21 +211,21 @@ namespace
 
 namespace reflect
 {
-	Registry MakeRegistry()
+	reflect::Registry MakeRegistry()
 	{
-		Registry registry;
+		reflect::Registry registry;
 		AddBuiltins(registry);
 
 		return registry;
 	}
 
-	void AddType(Registry& registry, TypeInfo* type)
+	void AddType(reflect::Registry& registry, reflect::TypeInfo* type)
 	{
-		const TypeInfo** found = registry.m_TypesById.Find(type->m_Id);
+		const reflect::TypeInfo** found = registry.m_TypesById.Find(type->m_Id);
 
 		if (found != nullptr)
 		{
-			for (TypeInfo*& registeredType : registry.m_Types)
+			for (reflect::TypeInfo*& registeredType : registry.m_Types)
 			{
 				if (registeredType == *found)
 				{
@@ -253,7 +245,7 @@ namespace reflect
 		registry.m_IsFinalized = false;
 	}
 
-	void AddRecords(Registry& registry, const Record* records, u32 count)
+	void AddRecords(reflect::Registry& registry, const Record* records, u32 count)
 	{
 		for (u32 i = 0; i < count; ++i)
 		{
@@ -282,23 +274,19 @@ namespace reflect
 		}
 	}
 
-	void AddTypedRecords(
-		Registry& registry,
-		const char* kind,
-		const void* rows,
-		u32 count,
-		u32 rowSize
-	)
+	void AddTypedRecords(reflect::Registry& registry, const char* kind, const void* rows, u32 count, u32 rowSize)
 	{
 		for (TypedRecords& table : registry.m_TypedRecords)
 		{
 			if (table.m_Rows == rows)
 			{
 				table =
-				{ .m_Kind = kind,
-						  .m_Rows = rows,
-						  .m_RowCount = count,
-						  .m_RowSize = rowSize };
+				{
+					.m_Kind = kind,
+					.m_Rows = rows,
+					.m_RowCount = count,
+					.m_RowSize = rowSize,
+				};
 
 				return;
 			}
@@ -312,16 +300,16 @@ namespace reflect
 		});
 	}
 
-	bool FinalizeRegistry(Registry& registry, std::string* errors)
+	bool FinalizeRegistry(reflect::Registry& registry, std::string* errors)
 	{
 		bool isValid = true;
 
-		for (TypeInfo* type : registry.m_Types)
+		for (reflect::TypeInfo* type : registry.m_Types)
 		{
 			for (u32 i = 0; i < type->m_FieldCount; ++i)
 			{
-				FieldInfo& field = type->m_Fields[i];
-				const TypeInfo* resolved = field.m_TypeId != 0
+				reflect::FieldInfo& field = type->m_Fields[i];
+				const reflect::TypeInfo* resolved = field.m_TypeId != 0
 					? FindTypeByID(registry, field.m_TypeId)
 					: ResolveTypeBySpelledName(registry, *type, field.m_TypeName);
 
@@ -351,9 +339,8 @@ namespace reflect
 						errors,
 						*type,
 						field,
-						"size " + std::to_string(field.m_ElementSize) + " does not match type '" +
-							resolved->m_Name + "' of size " + std::to_string(resolved->m_Size) +
-							" (spelled '" + field.m_TypeName + "')"
+						"size " + std::to_string(field.m_ElementSize) + " does not match type '" + resolved->m_Name +
+							"' of size " + std::to_string(resolved->m_Size) + " (spelled '" + field.m_TypeName + "')"
 					);
 				}
 
@@ -370,22 +357,22 @@ namespace reflect
 		return isValid;
 	}
 
-	u64 LayoutHashOf(const TypeInfo& type)
+	u64 LayoutHashOf(const reflect::TypeInfo& type)
 	{
 		u64 hash = core::LayoutHashBegin(type.m_Size, type.m_AlignmentBytes);
 
 		for (u32 i = 0; i < type.m_FieldCount; ++i)
 		{
-			const FieldInfo& field = type.m_Fields[i];
+			const reflect::FieldInfo& field = type.m_Fields[i];
 			hash = core::LayoutHashField(hash, field.m_Name, field.m_TypeName, field.m_Offset);
 		}
 
 		return hash;
 	}
 
-	const TypeInfo* FindType(const Registry& registry, std::string_view qualifiedName)
+	const reflect::TypeInfo* FindType(const reflect::Registry& registry, std::string_view qualifiedName)
 	{
-		if (const TypeInfo* t = FindTypeByID(registry, TypeIDFromName(qualifiedName)))
+		if (const reflect::TypeInfo* t = FindTypeByID(registry, reflect::TypeIDFromName(qualifiedName)))
 		{
 			if (std::string_view(t->m_Name) == qualifiedName)
 			{
@@ -398,20 +385,20 @@ namespace reflect
 		return alias != nullptr ? FindTypeByID(registry, *alias) : nullptr;
 	}
 
-	const TypeInfo* FindTypeByID(const Registry& registry, u64 id)
+	const reflect::TypeInfo* FindTypeByID(const reflect::Registry& registry, u64 id)
 	{
-		const TypeInfo* const* found = registry.m_TypesById.Find(id);
+		const reflect::TypeInfo* const* found = registry.m_TypesById.Find(id);
 
 		return found != nullptr ? *found : nullptr;
 	}
 
-	const FieldInfo* FindField(const TypeInfo& type, std::string_view name)
+	const reflect::FieldInfo* FindField(const reflect::TypeInfo& type, std::string_view name)
 	{
 		const u64 nameHash = core::Fnv1a64(name);
 
 		for (u32 i = 0; i < type.m_FieldCount; ++i)
 		{
-			const FieldInfo& field = type.m_Fields[i];
+			const reflect::FieldInfo& field = type.m_Fields[i];
 
 			if (field.m_NameHash == nameHash && name == field.m_Name)
 			{
@@ -422,7 +409,7 @@ namespace reflect
 		return nullptr;
 	}
 
-	const EnumValue* FindEnumValue(const TypeInfo& type, std::string_view name)
+	const EnumValue* FindEnumValue(const reflect::TypeInfo& type, std::string_view name)
 	{
 		for (u32 i = 0; i < type.m_EnumValueCount; ++i)
 		{
@@ -435,7 +422,7 @@ namespace reflect
 		return nullptr;
 	}
 
-	const EnumValue* FindEnumValue(const TypeInfo& type, i64 value)
+	const EnumValue* FindEnumValue(const reflect::TypeInfo& type, i64 value)
 	{
 		for (u32 i = 0; i < type.m_EnumValueCount; ++i)
 		{
@@ -461,7 +448,7 @@ namespace reflect
 		return nullptr;
 	}
 
-	std::vector<const Record*> FindRecords(const Registry& registry, std::string_view kind)
+	std::vector<const Record*> FindRecords(const reflect::Registry& registry, std::string_view kind)
 	{
 		std::vector<const Record*> matchingRecords;
 
@@ -476,11 +463,7 @@ namespace reflect
 		return matchingRecords;
 	}
 
-	std::vector<TypedRecords> FindTypedTables(
-		const Registry& registry,
-		std::string_view kind,
-		u32 rowSize
-	)
+	std::vector<TypedRecords> FindTypedTables(const reflect::Registry& registry, std::string_view kind, u32 rowSize)
 	{
 		std::vector<TypedRecords> tables;
 
@@ -508,7 +491,7 @@ namespace reflect
 		return nullptr;
 	}
 
-	i64 ReadEnum(const void* value, const TypeInfo& type)
+	i64 ReadEnum(const void* value, const reflect::TypeInfo& type)
 	{
 		switch (type.m_Size)
 		{
@@ -518,7 +501,7 @@ namespace reflect
 			std::memcpy(&bits, value, 1);
 
 			return type.m_IsEnumSigned ? static_cast<i64>(static_cast<i8>(bits))
-									   : static_cast<i64>(bits);
+				: static_cast<i64>(bits);
 		}
 		case 2:
 		{
@@ -526,7 +509,7 @@ namespace reflect
 			std::memcpy(&bits, value, 2);
 
 			return type.m_IsEnumSigned ? static_cast<i64>(static_cast<i16>(bits))
-									   : static_cast<i64>(bits);
+				: static_cast<i64>(bits);
 		}
 		case 4:
 		{
@@ -534,7 +517,7 @@ namespace reflect
 			std::memcpy(&bits, value, 4);
 
 			return type.m_IsEnumSigned ? static_cast<i64>(static_cast<i32>(bits))
-									   : static_cast<i64>(bits);
+				: static_cast<i64>(bits);
 		}
 		default:
 		{
@@ -546,13 +529,13 @@ namespace reflect
 		}
 	}
 
-	void WriteEnum(void* value, const TypeInfo& type, i64 number)
+	void WriteEnum(void* value, const reflect::TypeInfo& type, i64 number)
 	{
 		// Little-endian on every target we build for: the low bytes are the value.
 		std::memcpy(value, &number, type.m_Size <= 8 ? type.m_Size : 8);
 	}
 
-	bool DoesNumberFitEnum(const TypeInfo& type, i64 number)
+	bool DoesNumberFitEnum(const reflect::TypeInfo& type, i64 number)
 	{
 		if (type.m_Size >= sizeof(i64))
 		{
@@ -561,8 +544,7 @@ namespace reflect
 
 		const u32 bits = type.m_Size * 8;
 		const i64 minimum = type.m_IsEnumSigned ? -(i64{ 1 } << (bits - 1)) : 0;
-		const i64 maximum =
-			type.m_IsEnumSigned ? (i64{ 1 } << (bits - 1)) - 1 : (i64{ 1 } << bits) - 1;
+		const i64 maximum = type.m_IsEnumSigned ? (i64{ 1 } << (bits - 1)) - 1 : (i64{ 1 } << bits) - 1;
 
 		return number >= minimum && number <= maximum;
 	}

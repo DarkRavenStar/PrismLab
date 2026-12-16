@@ -33,48 +33,19 @@ namespace render
 	META_STRUCT(inspect)
 	struct SkyDesc
 	{
-		META_PROPERTY
-		(
-			ui.drag,
-			min = 0.0f,
-			step = 0.01f,
-			tooltip = "Linear RGB radiance straight up"
-		)
+		META_PROPERTY(ui.drag, min = 0.0f, step = 0.01f, tooltip = "Linear RGB radiance straight up")
 		f32 m_Zenith[3] = { 0.10f, 0.25f, 0.60f };
 
-		META_PROPERTY
-		(
-			ui.drag,
-			min = 0.0f,
-			step = 0.01f,
-			tooltip = "Linear RGB radiance at the horizon"
-		)
+		META_PROPERTY(ui.drag, min = 0.0f, step = 0.01f, tooltip = "Linear RGB radiance at the horizon")
 		f32 m_Horizon[3] = { 0.65f, 0.75f, 0.90f };
 
-		META_PROPERTY
-		(
-			ui.drag,
-			min = 0.0f,
-			step = 0.01f,
-			tooltip = "Linear RGB radiance straight down"
-		)
+		META_PROPERTY(ui.drag, min = 0.0f, step = 0.01f, tooltip = "Linear RGB radiance straight down")
 		f32 m_Ground[3] = { 0.12f, 0.10f, 0.08f };
 
-		META_PROPERTY
-		(
-			ui.drag,
-			step = 0.01f,
-			tooltip = "Direction towards the sun; normalised on use"
-		)
+		META_PROPERTY(ui.drag, step = 0.01f, tooltip = "Direction towards the sun; normalised on use")
 		f32 m_SunDirection[3] = { 0.4f, 0.7f, 0.3f };
 
-		META_PROPERTY
-		(
-			ui.drag,
-			min = 0.0f,
-			step = 0.5f,
-			tooltip = "Linear RGB radiance of the sun disc"
-		)
+		META_PROPERTY(ui.drag, min = 0.0f, step = 0.5f, tooltip = "Linear RGB radiance of the sun disc")
 		f32 m_SunRadiance[3] = { 40.0f, 36.0f, 30.0f };
 
 		META_PROPERTY
@@ -143,14 +114,7 @@ namespace render
 	// Reads a Radiance .hdr or an OpenEXR file (either is recognised by its bytes) as an equirectangular image and converts it to a
 	// cube of `size` (ConvertEquirectangularToCube, `yawRadians` turns it around +Y). False, with a message on stderr, when the
 	// file cannot be read or decoded; `cube` is then unchanged.
-	bool LoadEnvironmentCube
-	(
-		const char* path,
-		f32 yawRadians,
-		u32 size,
-		EnvironmentCube& cube,
-		bool isSmooth = false
-	);
+	bool LoadEnvironmentCube(const char* path, f32 yawRadians, u32 size, EnvironmentCube& cube, bool isSmooth = false);
 
 	META_STRUCT(inspect)
 	struct IBLDesc
@@ -159,12 +123,7 @@ namespace render
 		u32 m_SpecularSize = 128;
 
 		// mip i is prefiltered for roughness i / (m_SpecularMipCount - 1); 8 reaches 1 texel from 128
-		META_PROPERTY
-		(
-			min = 1,
-			max = 12,
-			tooltip = "Mip i is prefiltered for roughness i / (count - 1)"
-		)
+		META_PROPERTY(min = 1, max = 12, tooltip = "Mip i is prefiltered for roughness i / (count - 1)")
 		u32 m_SpecularMipCount = 8;
 
 		META_PROPERTY(min = 1, max = 4096, tooltip = "GGX importance samples per texel")
@@ -201,13 +160,7 @@ namespace render
 	// Builds irradiance SH, prefiltered specular mips and the BRDF table from `source`. With `jobSystem` the work runs on it (SH
 	// projection per face, specular mips by cube lines, BRDF table by rows); without, on the calling thread. Both give the same
 	// bytes: every output value is written by one job and the SH partial sums are added in a fixed order.
-	void BuildIBL
-	(
-		const EnvironmentCube& source,
-		const IBLDesc& desc,
-		BakedIBL& out,
-		jobs::JobSystem* jobSystem = nullptr
-	);
+	void BuildIBL(const EnvironmentCube& source, const IBLDesc& desc, BakedIBL& out, jobs::JobSystem* jobSystem = nullptr);
 
 	// A larger bake for pictures that are looked at closely (the render tool's captures, the README showcase): a 256 texel
 	// specular cube with the 9 mips down to 1 texel, 128 GGX samples per texel. Baked on a job system it takes a fraction of a second.

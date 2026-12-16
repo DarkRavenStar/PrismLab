@@ -309,25 +309,18 @@ namespace render
 	// fallback (tests run every golden with each tier off). The SDL GPU backend has none of them.
 	enum DeviceFeature : u32
 	{
-		DEVICE_TIER_BINDLESS = 1u
-			<< 0, // descriptor indexing: one global heap of textures, samplers and storage buffers
-		DEVICE_TIER_BUFFER_ADDRESS = 1u
-			<< 1, // buffer device address: shaders read tables through 64-bit pointers
-		DEVICE_TIER_INDIRECT_COUNT = 1u
-			<< 2, // vkCmdDrawIndexedIndirectCount: the GPU writes the draw count
-		DEVICE_TIER_LOCAL_READ = 1u
-			<< 3, // VK_KHR_dynamic_rendering_local_read: merged passes read attachments in tile memory
-		DEVICE_TIER_TRANSIENT = 1u
-			<< 4, // lazily allocated memory for attachments that never leave a render pass
-		DEVICE_TIER_ALIASING =
-			1u << 5, // frame-graph textures with disjoint lifetimes placed in one memory block
-		DEVICE_TIER_ASYNC_COMPUTE = 1u
-			<< 6, // a compute-only queue family: culling submitted on it, joined by timeline semaphores
+		DEVICE_TIER_BINDLESS = 1u << 0, // descriptor indexing: one global heap of textures, samplers and storage buffers
+		DEVICE_TIER_BUFFER_ADDRESS = 1u << 1, // buffer device address: shaders read tables through 64-bit pointers
+		DEVICE_TIER_INDIRECT_COUNT = 1u << 2, // vkCmdDrawIndexedIndirectCount: the GPU writes the draw count
+		DEVICE_TIER_LOCAL_READ = 1u << 3, // VK_KHR_dynamic_rendering_local_read: merged passes read attachments in tile memory
+		DEVICE_TIER_TRANSIENT = 1u << 4, // lazily allocated memory for attachments that never leave a render pass
+		DEVICE_TIER_ALIASING = 1u << 5, // frame-graph textures with disjoint lifetimes placed in one memory block
+		DEVICE_TIER_ASYNC_COMPUTE =
+			1u << 6, // a compute-only queue family: culling submitted on it, joined by timeline semaphores
 		DEVICE_TIER_TIMESTAMPS = 1u << 7, // GPU timestamps: frame and scope times
 		DEVICE_TIER_PIPELINE_CACHE = 1u << 8, // VkPipelineCache loaded from and saved to disk
 		DEVICE_TIER_DEBUG_LABELS = 1u << 9, // VK_EXT_debug_utils object names and command labels
-		DEVICE_TIER_WAVE_OPS = 1u
-			<< 10, // basic and ballot subgroup operations in compute shaders (HLSL wave functions)
+		DEVICE_TIER_WAVE_OPS = 1u << 10, // basic and ballot subgroup operations in compute shaders (HLSL wave functions)
 		DEVICE_TIER_COUNT = 11,
 	};
 
@@ -559,13 +552,7 @@ namespace render
 	void DestroySampler(Device& device, SamplerHandle handle);
 
 	// Copies the first `size` bytes of `source` into `*out` when EndFrame has waited for the GPU (the frame's work is done by then).
-	void QueueBufferReadback
-	(
-		Device& device,
-		BufferHandle source,
-		u32 size,
-		std::vector<u8>* destination
-	);
+	void QueueBufferReadback(Device& device, BufferHandle source, u32 size, std::vector<u8>* destination);
 
 	// Copies the tightly packed pixels of mip 0 of `source` (the layout of EndFrame's colour readback) into `*destination` when
 	// EndFrame has waited for the GPU. Every queued texture is copied after the frame's passes, in queue order, so a frame may
@@ -601,25 +588,12 @@ namespace render
 	// Zero size without the tier.
 	TextureMemoryRequirements GetTextureMemoryRequirements(Device& device, const TextureDesc& desc);
 
-	bool CreateAliasingBlock
-	(
-		Device& device,
-		u64 size,
-		u64 alignment,
-		u32 memoryTypeBits,
-		AliasingBlock& block
-	);
+	bool CreateAliasingBlock(Device& device, u64 size, u64 alignment, u32 memoryTypeBits, AliasingBlock& block);
 
 	// Freed after the GPU is done with the frame (like every destroy inside a frame). Destroy the textures placed in it first.
 	void DestroyAliasingBlock(Device& device, AliasingBlock& block);
 
-	TextureHandle CreateAliasedTexture
-	(
-		Device& device,
-		const TextureDesc& desc,
-		const AliasingBlock& block,
-		u64 offset
-	);
+	TextureHandle CreateAliasedTexture(Device& device, const TextureDesc& desc, const AliasingBlock& block, u64 offset);
 
 	// ------------------------------------------------------------------------------------------------ frame
 	bool BeginFrame(Device& device);
@@ -627,28 +601,14 @@ namespace render
 	// On native Vulkan, a frame that loses recorded work delivers no readbacks.
 	// Copies `size` bytes into `destination` at `offset`, through the upload ring. When the ring is full the pending copies are
 	// executed first (one extra copy pass) and the ring starts over.
-	bool UploadToBuffer
-	(
-		Device& device,
-		BufferHandle destination,
-		u32 offset,
-		const void* data,
-		u32 size
-	);
+	bool UploadToBuffer(Device& device, BufferHandle destination, u32 offset, const void* data, u32 size);
 
 	// Gives the caller `size` bytes of the ring to fill in place (pack straight into it, no staging vector), recorded as a copy
 	// to `destination`. Returns nullptr when `size` exceeds the whole ring.
 	void* BeginUploadToBuffer(Device& device, BufferHandle destination, u32 offset, u32 size);
 
 	// Copies tightly packed RGBA8 pixels into mip 0 of an RGBA8 texture through the ring (UploadToTextureLevel).
-	bool UploadToTexture
-	(
-		Device& device,
-		TextureHandle destination,
-		const u8* rgba,
-		u32 width,
-		u32 height
-	);
+	bool UploadToTexture(Device& device, TextureHandle destination, const u8* rgba, u32 width, u32 height);
 
 	// One mip level of one layer (cube face): `size` bytes of tightly packed pixels (or blocks) of the texture's format, at least
 	// TextureLevelBytes (TextureFormatInfo.h). A level larger than the ring goes in bands of rows, the ring recycled between them.
@@ -735,30 +695,12 @@ namespace render
 
 	void BindIndexBuffer(Device& device, BufferHandle buffer, IndexType indexType);
 
-	void BindVertexStorageBuffers
-	(
-		Device& device,
-		u32 firstSlot,
-		const BufferHandle* buffers,
-		u32 count
-	);
+	void BindVertexStorageBuffers(Device& device, u32 firstSlot, const BufferHandle* buffers, u32 count);
 
-	void BindFragmentStorageBuffers
-	(
-		Device& device,
-		u32 firstSlot,
-		const BufferHandle* buffers,
-		u32 count
-	);
+	void BindFragmentStorageBuffers(Device& device, u32 firstSlot, const BufferHandle* buffers, u32 count);
 
 	// Each texture with its own sampler (TextureResource::m_Sampler on SDL GPU; the same sampler kinds on Vulkan).
-	void BindFragmentTextures
-	(
-		Device& device,
-		u32 firstSlot,
-		const TextureHandle* textures,
-		u32 count
-	);
+	void BindFragmentTextures(Device& device, u32 firstSlot, const TextureHandle* textures, u32 count);
 
 	// The same with explicit samplers: `samplers[i]` samples `textures[i]`; an invalid handle keeps the texture's own sampler.
 	void BindFragmentTextures
@@ -780,24 +722,9 @@ namespace render
 	// Bindless pipelines only: up to PUSH_CONSTANT_BYTES for every stage.
 	void PushConstants(Device& device, const void* data, u32 size);
 
-	void Draw
-	(
-		Device& device,
-		u32 vertexCount,
-		u32 instanceCount,
-		u32 firstVertex,
-		u32 firstInstance
-	);
+	void Draw(Device& device, u32 vertexCount, u32 instanceCount, u32 firstVertex, u32 firstInstance);
 
-	void DrawIndexed
-	(
-		Device& device,
-		u32 indexCount,
-		u32 instanceCount,
-		u32 firstIndex,
-		i32 vertexOffset,
-		u32 firstInstance
-	);
+	void DrawIndexed(Device& device, u32 indexCount, u32 instanceCount, u32 firstIndex, i32 vertexOffset, u32 firstInstance);
 
 	// `drawCount` tightly packed indexed draws (index count, instance count, first index, vertex offset, first instance).
 	void DrawIndexedIndirect(Device& device, BufferHandle arguments, u32 offset, u32 drawCount);
@@ -824,32 +751,16 @@ namespace render
 		const BufferHandle* readWriteBuffers,
 		u32 readWriteBufferCount
 	);
-	inline bool BeginComputePass(
-		Device& device,
-		const BufferHandle* readWriteBuffers,
-		u32 readWriteBufferCount
-	)
+	inline bool BeginComputePass(Device& device, const BufferHandle* readWriteBuffers, u32 readWriteBufferCount)
 	{
 		return BeginComputePass(device, nullptr, 0, readWriteBuffers, readWriteBufferCount);
 	}
 	void BindComputePipeline(Device& device, ComputePipelineHandle pipeline);
 
 	// Sampled textures of a compute shader (set 0, before the read-only buffers), each with its own sampler.
-	void BindComputeTextures
-	(
-		Device& device,
-		u32 firstSlot,
-		const TextureHandle* textures,
-		u32 count
-	);
+	void BindComputeTextures(Device& device, u32 firstSlot, const TextureHandle* textures, u32 count);
 
-	void BindComputeStorageBuffers
-	(
-		Device& device,
-		u32 firstSlot,
-		const BufferHandle* readOnly,
-		u32 count
-	);
+	void BindComputeStorageBuffers(Device& device, u32 firstSlot, const BufferHandle* readOnly, u32 count);
 
 	void Dispatch(Device& device, u32 groupCountX, u32 groupCountY, u32 groupCountZ);
 

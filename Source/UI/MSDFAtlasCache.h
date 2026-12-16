@@ -44,8 +44,8 @@ namespace ui
 	inline constexpr u64 MAX_CACHED_GLYPHS = 0x110000;
 	inline constexpr u64 MAX_CACHED_KERNING_PAIRS = u64{ 1 } << 20;
 	inline constexpr u64 MAX_MSDF_ATLAS_CACHE_BYTES = ATLAS_CACHE_HEADER_BYTES +
-		MAX_SUPPORTED_ATLAS_SIDE * MAX_SUPPORTED_ATLAS_SIDE * 4 + MAX_CACHED_GLYPHS * 32 +
-		MAX_CACHED_KERNING_PAIRS * 12 + ATLAS_CACHE_FOOTER_BYTES;
+		MAX_SUPPORTED_ATLAS_SIDE * MAX_SUPPORTED_ATLAS_SIDE * 4 + MAX_CACHED_GLYPHS * 32 + MAX_CACHED_KERNING_PAIRS * 12 +
+		ATLAS_CACHE_FOOTER_BYTES;
 
 	// FNV-1a 64 over the font bytes, the generator revision and the FontSettings values that decide the atlas.
 	u64 MakeMSDFAtlasCacheKey(const void* fontData, size_t fontSize, const FontSettings& settings);

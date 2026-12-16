@@ -127,12 +127,7 @@ namespace jobs::fiber
 	void FinishSanitizerSwitch(void* fakeStack)
 	{
 		FiberContext* previous = g_PreviousFiber;
-		__sanitizer_finish_switch_fiber
-		(
-			fakeStack,
-			&previous->m_StackBottom,
-			&previous->m_StackSize
-		);
+		__sanitizer_finish_switch_fiber(fakeStack, &previous->m_StackBottom, &previous->m_StackSize);
 	}
 #endif
 
@@ -189,12 +184,7 @@ namespace jobs::fiber
 		core::Destroy(context->m_Allocator, context);
 	}
 
-	FiberContext* CreateFiberContext(
-		core::Allocator allocator,
-		u32 stackSize,
-		FiberEntry entry,
-		void* argument
-	)
+	FiberContext* CreateFiberContext(core::Allocator allocator, u32 stackSize, FiberEntry entry, void* argument)
 	{
 		FiberContext* context = core::Create<FiberContext>(allocator);
 
@@ -208,8 +198,7 @@ namespace jobs::fiber
 		context->m_Argument = argument;
 #if JOBS_FIBER_BACKEND == JOBS_FIBER_BACKEND_WINDOWS
 		// Commit 0 = the executable's default first commit; the rest of `stackSize` is only reserved address space.
-		context->m_Handle =
-			CreateFiberEx(0, stackSize, FIBER_FLAG_FLOAT_SWITCH, RunFiberEntry, context);
+		context->m_Handle = CreateFiberEx(0, stackSize, FIBER_FLAG_FLOAT_SWITCH, RunFiberEntry, context);
 
 		if (context->m_Handle == nullptr)
 		{
@@ -228,8 +217,7 @@ namespace jobs::fiber
 		// Build the frame JobsFiberSwitch pops, so that the first switch to this fiber "returns" into the trampoline
 		// with the context in a callee-saved register. The top keeps 16 spare bytes and stays 16-byte aligned, so the
 		// trampoline starts with an aligned stack (it calls JobsFiberStart without pushing anything first).
-		const std::uintptr_t usableEnd =
-			reinterpret_cast<std::uintptr_t>(context->m_StackMapping.m_Usable) +
+		const std::uintptr_t usableEnd = reinterpret_cast<std::uintptr_t>(context->m_StackMapping.m_Usable) +
 			static_cast<std::uintptr_t>(context->m_StackMapping.m_UsableSize);
 
 		const std::uintptr_t top = (usableEnd - STACK_ALIGNMENT) & ~(STACK_ALIGNMENT - 1);
@@ -240,8 +228,7 @@ namespace jobs::fiber
 			frame[i] = 0;
 		}
 #if defined(__x86_64__)
-		frame[0] =
-			static_cast<u64>(DEFAULT_MXCSR) | (static_cast<u64>(DEFAULT_X87_CONTROL_WORD) << 32);
+		frame[0] = static_cast<u64>(DEFAULT_MXCSR) | (static_cast<u64>(DEFAULT_X87_CONTROL_WORD) << 32);
 
 		frame[FRAME_SLOT_RBX] = reinterpret_cast<std::uintptr_t>(context);
 		frame[FRAME_SLOT_RETURN_ADDRESS] = reinterpret_cast<std::uintptr_t>(&JobsFiberTrampoline);
@@ -267,8 +254,7 @@ namespace jobs::fiber
 		}
 
 		context->m_Context.uc_stack.ss_sp = context->m_StackMapping.m_Usable;
-		context->m_Context.uc_stack.ss_size =
-			static_cast<std::size_t>(context->m_StackMapping.m_UsableSize);
+		context->m_Context.uc_stack.ss_size = static_cast<std::size_t>(context->m_StackMapping.m_UsableSize);
 
 		context->m_Context.uc_link = nullptr;  // the entry never returns (see FiberEntry)
 		const auto address = reinterpret_cast<std::uintptr_t>(context);
@@ -356,8 +342,7 @@ namespace
 #if JOBS_FIBER_BACKEND == JOBS_FIBER_BACKEND_WINDOWS
 	VOID WINAPI RunFiberEntry(LPVOID parameter)
 	{
-		const jobs::fiber::FiberContext* context =
-			static_cast<const jobs::fiber::FiberContext*>(parameter);
+		const jobs::fiber::FiberContext* context = static_cast<const jobs::fiber::FiberContext*>(parameter);
 
 		context->m_Entry(context->m_Argument);
 	}
@@ -367,13 +352,10 @@ namespace
 #if defined(PRISMLAB_ADDRESS_SANITIZER_BUILD)
 		jobs::fiber::FinishSanitizerSwitch(nullptr); // a first run: no fake stack yet
 #endif
-		const std::uintptr_t address = static_cast<std::uintptr_t>
-		(
-			(static_cast<u64>(static_cast<u32>(highBits)) << 32) | static_cast<u32>(lowBits)
-		);
+		const std::uintptr_t address =
+			static_cast<std::uintptr_t>((static_cast<u64>(static_cast<u32>(highBits)) << 32) | static_cast<u32>(lowBits));
 
-		const jobs::fiber::FiberContext* context =
-			reinterpret_cast<const jobs::fiber::FiberContext*>(address);
+		const jobs::fiber::FiberContext* context = reinterpret_cast<const jobs::fiber::FiberContext*>(address);
 
 		context->m_Entry(context->m_Argument);
 	}
@@ -388,8 +370,7 @@ extern "C" void JobsFiberStart(void* context)
 #if defined(PRISMLAB_ADDRESS_SANITIZER_BUILD)
 	jobs::fiber::FinishSanitizerSwitch(nullptr); // a first run: no fake stack yet
 #endif
-	const jobs::fiber::FiberContext* fiberContext =
-		static_cast<const jobs::fiber::FiberContext*>(context);
+	const jobs::fiber::FiberContext* fiberContext = static_cast<const jobs::fiber::FiberContext*>(context);
 
 	fiberContext->m_Entry(fiberContext->m_Argument);
 	std::abort();

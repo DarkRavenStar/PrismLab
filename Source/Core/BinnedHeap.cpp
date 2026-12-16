@@ -102,10 +102,7 @@ namespace
 
 				capacity = heap.m_SpanCapacity ? heap.m_SpanCapacity * 2 : INITIAL_SPAN_CAPACITY;
 			}
-			void** grown = static_cast<void**>
-			(
-				core::Allocate(core::PageAllocator(), sizeof(void*) * capacity, alignof(void*))
-			);
+			void** grown = static_cast<void**>(core::Allocate(core::PageAllocator(), sizeof(void*) * capacity, alignof(void*)));
 
 			if (!grown)
 			{
@@ -138,13 +135,7 @@ namespace
 			}
 			else if (replaced)
 			{
-				core::Free
-				(
-					core::PageAllocator(),
-					replaced,
-					sizeof(void*) * replacedCapacity,
-					alignof(void*)
-				);
+				core::Free(core::PageAllocator(), replaced, sizeof(void*) * replacedCapacity, alignof(void*));
 			}
 		}
 	}
@@ -152,8 +143,7 @@ namespace
 	// Takes a fresh span from the OS (no lock held) and records it. nullptr when the OS is out of memory.
 	u8* TakeNewSpan(core::BinnedHeap& heap)
 	{
-		u8* span =
-			static_cast<u8*>(core::Allocate(core::PageAllocator(), core::BINNED_HEAP_SPAN_SIZE, 1));
+		u8* span = static_cast<u8*>(core::Allocate(core::PageAllocator(), core::BINNED_HEAP_SPAN_SIZE, 1));
 
 		if (span && !RecordSpan(heap, span))
 		{
@@ -221,8 +211,7 @@ namespace
 			if (!sizeClass.m_FreeHead && sizeClass.m_SpanCursor == sizeClass.m_SpanEnd)
 			{
 				sizeClass.m_SpanCursor = span;
-				sizeClass.m_SpanEnd = span + core::BINNED_HEAP_SPAN_SIZE -
-					core::BINNED_HEAP_SPAN_SIZE % sizeClass.m_BlockSize;
+				sizeClass.m_SpanEnd = span + core::BINNED_HEAP_SPAN_SIZE - core::BINNED_HEAP_SPAN_SIZE % sizeClass.m_BlockSize;
 			}
 
 			// Otherwise another thread refilled the class first: this span stays recorded (released at destroy) and the

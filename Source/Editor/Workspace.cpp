@@ -41,66 +41,6 @@
 
 namespace
 {
-	using editor::AnswerDiscardQuestion;
-	using editor::AUTOSAVE_OFF;
-	using editor::BUNDLED_TOURS;
-	using editor::CanDeleteSelection;
-	using editor::CanExportMaterialX;
-	using editor::CanSaveDocument;
-	using editor::ChooseFileShortcut;
-	using editor::DEFAULT_AUTOSAVE_INTERVAL_SECONDS;
-	using editor::DiscardAction;
-	using editor::DiscardAnswer;
-	using editor::DrawHistoryPanel;
-	using editor::DrawPathMenuItem;
-	using editor::DrawPerformanceHUD;
-	using editor::FileRequest;
-	using editor::FileShortcut;
-	using editor::FileShortcutKeys;
-	using editor::FindLinkedInputs;
-	using editor::FindTourPanelTarget;
-	using editor::HasGoodCompile;
-	using editor::HistoryAction;
-	using editor::HistoryPanelResult;
-	using editor::IDocument;
-	using editor::IsTourPanelSetup;
-	using editor::KeyboardShortcutRows;
-	using editor::LoadScene;
-	using editor::LogLevel;
-	using editor::LogLine;
-	using editor::LogToWorkspace;
-	using editor::MatchesCommandQuery;
-	using editor::MaterialGPUPreviewTitle;
-	using editor::MaterialPlaceholderFooter;
-	using editor::MaterialResult;
-	using editor::MAX_UI_SCALE;
-	using editor::MIN_UI_SCALE;
-	using editor::NavigationSnapshot;
-	using editor::NEW_DOCUMENT_SCENE;
-	using editor::NO_TOUR_INDEX;
-	using editor::NodeSettings;
-	using editor::NodeType;
-	using editor::OutlinerPanel;
-	using editor::OutlinerWouldReplaceForeignFile;
-	using editor::PanelScratch;
-	using editor::PerformancePanel;
-	using editor::ReadNodeSettings;
-	using editor::RecoveryOffer;
-	using editor::RequestDiscard;
-	using editor::SaveOpenDocument;
-	using editor::ShortcutRow;
-	using editor::ShownTourStep;
-	using editor::StartBundledTour;
-	using editor::StopTour;
-	using editor::TourPanelTarget;
-	using editor::TourRun;
-	using editor::TourStatus;
-	using editor::TourStep;
-	using editor::TypeMatches;
-	using editor::ValidAutosaveInterval;
-	using editor::ViewportInput;
-	using editor::ViewportSlot;
-	using editor::Workspace;
 
 	constexpr f32 DOCK_LEFT_FRACTION = 0.19f;
 	// Library above, Outliner below, in the left dock
@@ -116,9 +56,8 @@ namespace
 	constexpr std::size_t LIBRARY_TOOLTIP_CAPACITY = 512;
 	// room for every ui::NodeCategory value in the library's per-category counts
 	constexpr u32 LIBRARY_CATEGORY_SLOTS = static_cast<u32>(ui::NodeCategory::COUNT);
-	constexpr const char* PREVIEW_NODE_TOOLTIP =
-		"Make this the preview node, one at a time (Ctrl+Shift+click on the canvas). "
-		"The viewport of a material graph keeps showing the material.";
+	constexpr const char* PREVIEW_NODE_TOOLTIP = "Make this the preview node, one at a time (Ctrl+Shift+click on the canvas). "
+												 "The viewport of a material graph keeps showing the material.";
 	constexpr f32 HEADING_FONT_SIZE = 15.0f;
 	constexpr f32 ROW_HEIGHT = 26.0f;
 	constexpr const char* RESET_BUTTON_LABEL = "Reset";
@@ -163,14 +102,14 @@ namespace
 
 	const char* const LOG_LEVEL_NAMES[] = { "INFO", "OK", "WARN", "ERROR" };
 
-	u32 LogLevelColor(LogLevel level)
+	u32 LogLevelColor(editor::LogLevel level)
 	{
 		switch (level)
 		{
-		case LogLevel::OK: return ui::ThemeColor(ui::ColorRole::STATUS_OK);
-		case LogLevel::WARN: return ui::ThemeColor(ui::ColorRole::STATUS_WARNING);
-		case LogLevel::ERR: return ui::ThemeColor(ui::ColorRole::STATUS_ERROR);
-		case LogLevel::INFO:
+		case editor::LogLevel::OK: return ui::ThemeColor(ui::ColorRole::STATUS_OK);
+		case editor::LogLevel::WARN: return ui::ThemeColor(ui::ColorRole::STATUS_WARNING);
+		case editor::LogLevel::ERR: return ui::ThemeColor(ui::ColorRole::STATUS_ERROR);
+		case editor::LogLevel::INFO:
 		default: return ui::ThemeColor(ui::ColorRole::TEXT_DIMMED);
 		}
 	}
@@ -181,7 +120,7 @@ namespace
 	}
 
 	// Where a node of the document stands; the origin for a node it does not have.
-	ui::Vec2 NodePosition(const IDocument& document, u32 node)
+	ui::Vec2 NodePosition(const editor::IDocument& document, u32 node)
 	{
 		const ui::GraphView view = document.View();
 
@@ -282,7 +221,7 @@ namespace
 			.m_Name = "Edit: Later state (any branch)",
 			.m_Shortcut = "Ctrl+Alt+Shift+Z",
 			.m_Tooltip =
-				"Go to the state made after this one, on any undo branch (Ctrl+Alt+Shift+Z).",
+			"Go to the state made after this one, on any undo branch (Ctrl+Alt+Shift+Z).",
 		},
 		{
 			.m_Command = Command::SHOW_HISTORY,
@@ -295,8 +234,8 @@ namespace
 			.m_Name = "Help: Tour - node editor basics",
 			.m_Shortcut = "",
 			.m_Tooltip =
-				"Start the guided tour that builds a graph step by step in a fresh document; asks first when yours "
-				"has unsaved changes.",
+			"Start the guided tour that builds a graph step by step in a fresh document; asks first when yours "
+						 "has unsaved changes.",
 		},
 		{
 			.m_Command = Command::SHOW_SHORTCUTS,
@@ -309,60 +248,60 @@ namespace
 			.m_Name = "Node: Add node...",
 			.m_Shortcut = "Shift+A",
 			.m_Tooltip =
-				"Search the node catalogue and add the chosen node to the graph (Shift+A).",
+			"Search the node catalogue and add the chosen node to the graph (Shift+A).",
 		},
 		{
 			.m_Command = Command::DELETE_SELECTION,
 			.m_Name = "Node: Delete selection",
 			.m_Shortcut = "X",
 			.m_Tooltip =
-				"Remove the selected link, or the selected frames and nodes with their links (X or Delete).",
+			"Remove the selected link, or the selected frames and nodes with their links (X or Delete).",
 		},
 		{
 			.m_Command = Command::DELETE_AND_RECONNECT,
 			.m_Name = "Node: Delete and reconnect",
 			.m_Shortcut = "Ctrl+Delete",
 			.m_Tooltip =
-				"Remove the selected nodes and link what fed them to what they fed, where the types fit (Ctrl+Delete "
-				"or Ctrl+Backspace).",
+			"Remove the selected nodes and link what fed them to what they fed, where the types fit (Ctrl+Delete "
+						 "or Ctrl+Backspace).",
 		},
 		{
 			.m_Command = Command::CUT,
 			.m_Name = "Edit: Cut nodes",
 			.m_Shortcut = "Ctrl+X",
 			.m_Tooltip =
-				"Move the selected nodes, with the links among them, to the clipboard (Ctrl+X).",
+			"Move the selected nodes, with the links among them, to the clipboard (Ctrl+X).",
 		},
 		{
 			.m_Command = Command::COPY,
 			.m_Name = "Edit: Copy nodes",
 			.m_Shortcut = "Ctrl+C",
 			.m_Tooltip =
-				"Copy the selected nodes, with the links among them, to the clipboard (Ctrl+C).",
+			"Copy the selected nodes, with the links among them, to the clipboard (Ctrl+C).",
 		},
 		{
 			.m_Command = Command::PASTE,
 			.m_Name = "Edit: Paste nodes",
 			.m_Shortcut = "Ctrl+V",
 			.m_Tooltip =
-				"Add the copied nodes: at the pointer when it is over the graph, beside the originals otherwise "
-				"(Ctrl+V).",
+			"Add the copied nodes: at the pointer when it is over the graph, beside the originals otherwise "
+						 "(Ctrl+V).",
 		},
 		{
 			.m_Command = Command::DUPLICATE,
 			.m_Name = "Node: Duplicate selection",
 			.m_Shortcut = "Shift+D",
 			.m_Tooltip =
-				"Copy the selected nodes, with the links among them, beside themselves; the clipboard stays as it is "
-				"(Shift+D or Ctrl+D).",
+			"Copy the selected nodes, with the links among them, beside themselves; the clipboard stays as it is "
+						 "(Shift+D or Ctrl+D).",
 		},
 		{
 			.m_Command = Command::BYPASS,
 			.m_Name = "Node: Bypass selection",
 			.m_Shortcut = "M",
 			.m_Tooltip =
-				"Toggle the bypass mark of the selected nodes: the cards are dimmed; the compiled material does "
-				"not change yet (M).",
+			"Toggle the bypass mark of the selected nodes: the cards are dimmed; the compiled material does "
+						 "not change yet (M).",
 		},
 		{
 			.m_Command = Command::FRAME_SELECTION,
@@ -381,15 +320,15 @@ namespace
 			.m_Name = "View: Fit all",
 			.m_Shortcut = "Home",
 			.m_Tooltip =
-				"Move and zoom the graph view to show every node and frame, at 100 percent zoom at most (Home).",
+			"Move and zoom the graph view to show every node and frame, at 100 percent zoom at most (Home).",
 		},
 		{
 			.m_Command = Command::FIT_SELECTION,
 			.m_Name = "View: Fit selection",
 			.m_Shortcut = ".",
 			.m_Tooltip =
-				"Move and zoom the graph view to show the selected nodes, at 100 percent zoom at most (period "
-				"key).",
+			"Move and zoom the graph view to show the selected nodes, at 100 percent zoom at most (period "
+						 "key).",
 		},
 		{
 			.m_Command = Command::TOGGLE_MINIMAP,
@@ -414,38 +353,38 @@ namespace
 			.m_Name = "Scene: Material (copper)",
 			.m_Shortcut = "",
 			.m_Tooltip =
-				"Replace the open document with the copper material graph; asks first when there are unsaved "
-				"changes.",
+			"Replace the open document with the copper material graph; asks first when there are unsaved "
+						 "changes.",
 		},
 		{
 			.m_Command = Command::SCENE_STRESS,
 			.m_Name = "Scene: Stress (200 nodes)",
 			.m_Shortcut = "",
 			.m_Tooltip =
-				"Replace the open document with a 200-node test graph; asks first when there are unsaved changes.",
+			"Replace the open document with a 200-node test graph; asks first when there are unsaved changes.",
 		},
 		{
 			.m_Command = Command::SCENE_SHOWCASE,
 			.m_Name = "Scene: Showcase (card states)",
 			.m_Shortcut = "",
 			.m_Tooltip =
-				"Replace the open document with a graph that shows the node card states; asks first when there are "
-				"unsaved changes.",
+			"Replace the open document with a graph that shows the node card states; asks first when there are "
+						 "unsaved changes.",
 		},
 		{
 			.m_Command = Command::SCENE_EMPTY,
 			.m_Name = "Scene: Empty",
 			.m_Shortcut = "",
 			.m_Tooltip =
-				"Replace the open document with an empty graph; asks first when there are unsaved changes.",
+			"Replace the open document with an empty graph; asks first when there are unsaved changes.",
 		},
 		{
 			.m_Command = Command::IMPORT_MATERIALX,
 			.m_Name = "File: Import MaterialX...",
 			.m_Shortcut = "",
 			.m_Tooltip =
-				"Open a MaterialX file (.mtlx) as a new material graph; what cannot be mapped is listed in the "
-				"Log.",
+			"Open a MaterialX file (.mtlx) as a new material graph; what cannot be mapped is listed in the "
+						 "Log.",
 		},
 		{
 			.m_Command = Command::EXPORT_MATERIALX,
@@ -458,44 +397,44 @@ namespace
 			.m_Name = "File: New document",
 			.m_Shortcut = "Ctrl+N",
 			.m_Tooltip =
-				"Replace the open document with a new material graph (a surface and the output); asks first when "
-				"there are unsaved changes (Ctrl+N).",
+			"Replace the open document with a new material graph (a surface and the output); asks first when "
+						 "there are unsaved changes (Ctrl+N).",
 		},
 		{
 			.m_Command = Command::OPEN_DOCUMENT,
 			.m_Name = "File: Open document...",
 			.m_Shortcut = "Ctrl+O",
 			.m_Tooltip =
-				"Open a saved material graph (.prismdoc); asks first when there are unsaved changes (Ctrl+O).",
+			"Open a saved material graph (.prismdoc); asks first when there are unsaved changes (Ctrl+O).",
 		},
 		{
 			.m_Command = Command::SAVE_DOCUMENT,
 			.m_Name = "File: Save document",
 			.m_Shortcut = "Ctrl+S",
 			.m_Tooltip =
-				"Save the open material graph to its file; the first save asks for a name. Other graphs cannot be "
-				"saved (Ctrl+S).",
+			"Save the open material graph to its file; the first save asks for a name. Other graphs cannot be "
+						 "saved (Ctrl+S).",
 		},
 		{
 			.m_Command = Command::SAVE_DOCUMENT_AS,
 			.m_Name = "File: Save document as...",
 			.m_Shortcut = "Ctrl+Shift+S",
 			.m_Tooltip =
-				"Save the open material graph to another .prismdoc file, which Save then writes to (Ctrl+Shift+S).",
+			"Save the open material graph to another .prismdoc file, which Save then writes to (Ctrl+Shift+S).",
 		},
 		{
 			.m_Command = Command::PREFERENCES,
 			.m_Name = "Edit: Preferences",
 			.m_Shortcut = "",
 			.m_Tooltip =
-				"Open the preferences: idle power-save, Performance HUD, UI scale and autosave.",
+			"Open the preferences: idle power-save, Performance HUD, UI scale and autosave.",
 		},
 		{
 			.m_Command = Command::TOGGLE_IDLE_POWER_SAVE,
 			.m_Name = "View: Toggle Idle Power-Save",
 			.m_Shortcut = "",
 			.m_Tooltip =
-				"Rest at 15 frames per second while nothing changes, or draw at the full rate always.",
+			"Rest at 15 frames per second while nothing changes, or draw at the full rate always.",
 		},
 		{
 			.m_Command = Command::TOGGLE_PERFORMANCE_HUD,
@@ -508,7 +447,7 @@ namespace
 			.m_Name = "View: Performance",
 			.m_Shortcut = "",
 			.m_Tooltip =
-				"Bring the Performance tab to the front: frame times, CPU and GPU time, draws, memory.",
+			"Bring the Performance tab to the front: frame times, CPU and GPU time, draws, memory.",
 		},
 		{
 			.m_Command = Command::UI_SCALE_INCREASE,
@@ -533,56 +472,56 @@ namespace
 			.m_Name = "Help: Tour - brushed copper PBR material",
 			.m_Shortcut = "",
 			.m_Tooltip =
-				"Start this guided tour in a fresh document; asks first when yours has unsaved changes.",
+			"Start this guided tour in a fresh document; asks first when yours has unsaved changes.",
 		},
 		{
 			.m_Command = Command::START_TOUR_3,
 			.m_Name = "Help: Tour - clearcoat car paint PBR material",
 			.m_Shortcut = "",
 			.m_Tooltip =
-				"Start this guided tour in a fresh document; asks first when yours has unsaved changes.",
+			"Start this guided tour in a fresh document; asks first when yours has unsaved changes.",
 		},
 		{
 			.m_Command = Command::START_TOUR_4,
 			.m_Name = "Help: Tour - emissive energy core PBR material",
 			.m_Shortcut = "",
 			.m_Tooltip =
-				"Start this guided tour in a fresh document; asks first when yours has unsaved changes.",
+			"Start this guided tour in a fresh document; asks first when yours has unsaved changes.",
 		},
 		{
 			.m_Command = Command::START_TOUR_5,
 			.m_Name = "Help: Tour - matte ceramic PBR material",
 			.m_Shortcut = "",
 			.m_Tooltip =
-				"Start this guided tour in a fresh document; asks first when yours has unsaved changes.",
+			"Start this guided tour in a fresh document; asks first when yours has unsaved changes.",
 		},
 		{
 			.m_Command = Command::START_TOUR_6,
 			.m_Name = "Help: Tour - procedural anodized metal PBR material",
 			.m_Shortcut = "",
 			.m_Tooltip =
-				"Start this guided tour in a fresh document; asks first when yours has unsaved changes.",
+			"Start this guided tour in a fresh document; asks first when yours has unsaved changes.",
 		},
 		{
 			.m_Command = Command::START_TOUR_7,
 			.m_Name = "Help: Tour - model viewer, outliner and lights",
 			.m_Shortcut = "",
 			.m_Tooltip =
-				"Start this guided tour in a fresh document; asks first when yours has unsaved changes.",
+			"Start this guided tour in a fresh document; asks first when yours has unsaved changes.",
 		},
 		{
 			.m_Command = Command::START_TOUR_8,
 			.m_Name = "Help: Tour - renderer stress and Frame Graph",
 			.m_Shortcut = "",
 			.m_Tooltip =
-				"Start this guided tour in a fresh document; asks first when yours has unsaved changes.",
+			"Start this guided tour in a fresh document; asks first when yours has unsaved changes.",
 		},
 		{
 			.m_Command = Command::START_TOUR_9,
 			.m_Name = "Help: Tour - complete feature showcase",
 			.m_Shortcut = "",
 			.m_Tooltip =
-				"Start this guided tour in a fresh document; asks first when yours has unsaved changes.",
+			"Start this guided tour in a fresh document; asks first when yours has unsaved changes.",
 		},
 	};
 	static_assert(std::size(COMMANDS) == static_cast<std::size_t>(Command::COUNT));
@@ -601,7 +540,7 @@ namespace
 		return "";
 	}
 
-	void OpenSearch(Workspace& workspace, ui::Vec2 worldPosition, u32 fromSocket)
+	void OpenSearch(editor::Workspace& workspace, ui::Vec2 worldPosition, u32 fromSocket)
 	{
 		workspace.m_IsSearchOpen = true;
 		workspace.m_WasSearchJustOpened = true;
@@ -611,33 +550,29 @@ namespace
 		workspace.m_SearchFromSocket = fromSocket;
 	}
 
-	void SelectOnly(Workspace& workspace, u32 node)
+	void SelectOnly(editor::Workspace& workspace, u32 node)
 	{
 		ui::ClearSelection(workspace.m_Canvas);
-		workspace.m_Canvas.m_IsNodeSelected.Resize
-		(
-			static_cast<u32>(workspace.m_Document->View().m_Nodes.size())
-		);
+		workspace.m_Canvas.m_IsNodeSelected.Resize(static_cast<u32>(workspace.m_Document->View().m_Nodes.size()));
 
 		workspace.m_Canvas.m_IsNodeSelected.Set(node);
 	}
 
 	// The UI scale the user sees now: their setting, else the automatic one in use.
-	f32 CurrentUIScale(const Workspace& workspace)
+	f32 CurrentUIScale(const editor::Workspace& workspace)
 	{
 		return workspace.m_UIScaleSetting > 0.0f ? workspace.m_UIScaleSetting : ui::UIScale();
 	}
 
-	void StepUIScale(Workspace& workspace, f32 delta)
+	void StepUIScale(editor::Workspace& workspace, f32 delta)
 	{
-		workspace.m_UIScaleSetting =
-			std::clamp(CurrentUIScale(workspace) + delta, MIN_UI_SCALE, MAX_UI_SCALE);
+		workspace.m_UIScaleSetting = std::clamp(CurrentUIScale(workspace) + delta, editor::MIN_UI_SCALE, editor::MAX_UI_SCALE);
 	}
 
 	// Earlier / Later state: one step along the undo history, logged, with the selection following what changed.
-	void StepHistory(Workspace& workspace, bool isEarlier)
+	void StepHistory(editor::Workspace& workspace, bool isEarlier)
 	{
-		IDocument& document = *workspace.m_Document;
+		editor::IDocument& document = *workspace.m_Document;
 		ui::CanvasState& canvas = workspace.m_Canvas;
 		const undo::UndoHistory* history = document.History();
 
@@ -648,17 +583,17 @@ namespace
 			if (isEarlier ? current > 0 : current + 1 < history->m_Steps.size())
 			{
 				const u32 target = isEarlier ? current - 1 : current + 1;
-				LogToWorkspace
+				editor::LogToWorkspace
 				(
 					workspace,
-					LogLevel::INFO,
+					editor::LogLevel::INFO,
 					"%s: state %u (%s)",
 					isEarlier ? "Earlier" : "Later",
 					target,
 					history->m_Steps[target].m_Label
 				);
 
-				NavigationSnapshot before;
+				editor::NavigationSnapshot before;
 				CaptureNavigationSnapshot(before, document.View(), canvas);
 				document.JumpToStep(target);
 				SelectNavigationChanges(before, document.View(), canvas);
@@ -667,24 +602,19 @@ namespace
 	}
 
 	// The commands of Edit > Preferences, the View settings and the bundled tours after the first.
-	void RunSettingsCommand(Workspace& workspace, Command command)
+	void RunSettingsCommand(editor::Workspace& workspace, Command command)
 	{
 		switch (command)
 		{
 		case Command::PREFERENCES: workspace.m_IsPreferencesOpen = true; break;
-		case Command::TOGGLE_IDLE_POWER_SAVE:
-			workspace.m_IsIdlePowerSaveEnabled = !workspace.m_IsIdlePowerSaveEnabled;
-			break;
+		case Command::TOGGLE_IDLE_POWER_SAVE: workspace.m_IsIdlePowerSaveEnabled = !workspace.m_IsIdlePowerSaveEnabled; break;
 		case Command::TOGGLE_PERFORMANCE_HUD:
-			workspace.m_PerformancePanel.m_IsHUDVisible =
-				!workspace.m_PerformancePanel.m_IsHUDVisible;
+			workspace.m_PerformancePanel.m_IsHUDVisible = !workspace.m_PerformancePanel.m_IsHUDVisible;
 			break;
 		case Command::SHOW_PERFORMANCE: ImGui::SetWindowFocus("Performance"); break;
 		case Command::UI_SCALE_INCREASE: StepUIScale(workspace, UI_SCALE_COMMAND_STEP); break;
 		case Command::UI_SCALE_DECREASE: StepUIScale(workspace, -UI_SCALE_COMMAND_STEP); break;
-		case Command::UI_SCALE_RESET:
-			workspace.m_UIScaleSetting = DEFAULT_PREFERENCES_UI_SCALE;
-			break;
+		case Command::UI_SCALE_RESET: workspace.m_UIScaleSetting = DEFAULT_PREFERENCES_UI_SCALE; break;
 		case Command::START_TOUR_2:
 		case Command::START_TOUR_3:
 		case Command::START_TOUR_4:
@@ -694,48 +624,47 @@ namespace
 		case Command::START_TOUR_8:
 		case Command::START_TOUR_9:
 		{
-			const u32 tour =
-				static_cast<u32>(command) - static_cast<u32>(Command::START_TOUR_2) + 1;
-			StartBundledTour(workspace, BUNDLED_TOURS[tour].m_FileStem);
+			const u32 tour = static_cast<u32>(command) - static_cast<u32>(Command::START_TOUR_2) + 1;
+			editor::StartBundledTour(workspace, editor::BUNDLED_TOURS[tour].m_FileStem);
 			break;
 		}
 		default: break;
 		}
 	}
 
-	static void RunUndo(Workspace& workspace)
+	static void RunUndo(editor::Workspace& workspace)
 	{
-		IDocument& document = *workspace.m_Document;
+		editor::IDocument& document = *workspace.m_Document;
 		ui::CanvasState& canvas = workspace.m_Canvas;
 
 		if (document.CanUndo())
 		{
-			LogToWorkspace(workspace, LogLevel::INFO, "Undo: %s", document.UndoLabel());
-			NavigationSnapshot before;
+			editor::LogToWorkspace(workspace, editor::LogLevel::INFO, "Undo: %s", document.UndoLabel());
+			editor::NavigationSnapshot before;
 			CaptureNavigationSnapshot(before, document.View(), canvas);
 			document.Undo();
 			SelectNavigationChanges(before, document.View(), canvas);
 		}
 	}
 
-	static void RunRedo(Workspace& workspace)
+	static void RunRedo(editor::Workspace& workspace)
 	{
-		IDocument& document = *workspace.m_Document;
+		editor::IDocument& document = *workspace.m_Document;
 		ui::CanvasState& canvas = workspace.m_Canvas;
 
 		if (document.CanRedo())
 		{
-			LogToWorkspace(workspace, LogLevel::INFO, "Redo: %s", document.RedoLabel());
-			NavigationSnapshot before;
+			editor::LogToWorkspace(workspace, editor::LogLevel::INFO, "Redo: %s", document.RedoLabel());
+			editor::NavigationSnapshot before;
 			CaptureNavigationSnapshot(before, document.View(), canvas);
 			document.Redo();
 			SelectNavigationChanges(before, document.View(), canvas);
 		}
 	}
 
-	static void DeleteSelectedItems(Workspace& workspace)
+	static void DeleteSelectedItems(editor::Workspace& workspace)
 	{
-		IDocument& document = *workspace.m_Document;
+		editor::IDocument& document = *workspace.m_Document;
 		ui::CanvasState& canvas = workspace.m_Canvas;
 
 		const u32 selectedLink = ui::SelectedLink(canvas, document.View());
@@ -748,13 +677,7 @@ namespace
 		{
 			if (ui::SelectedNodeCount(canvas) > 0)
 			{
-				LogToWorkspace
-				(
-					workspace,
-					LogLevel::INFO,
-					"Deleted %u node(s)",
-					ui::SelectedNodeCount(canvas)
-				);
+				editor::LogToWorkspace(workspace, editor::LogLevel::INFO, "Deleted %u node(s)", ui::SelectedNodeCount(canvas));
 			}
 
 			document.DeleteSelection(canvas.m_IsNodeSelected, canvas.m_IsFrameSelected);
@@ -763,18 +686,18 @@ namespace
 		ui::ClearSelection(canvas);
 	}
 
-	static void DeleteSelectedNodesAndReconnect(Workspace& workspace)
+	static void DeleteSelectedNodesAndReconnect(editor::Workspace& workspace)
 	{
-		IDocument& document = *workspace.m_Document;
+		editor::IDocument& document = *workspace.m_Document;
 		ui::CanvasState& canvas = workspace.m_Canvas;
 
 		// With no node selected there is nothing to do, and a selected link or frame stays selected.
 		if (ui::SelectedNodeCount(canvas) > 0)
 		{
-			LogToWorkspace
+			editor::LogToWorkspace
 			(
 				workspace,
-				LogLevel::INFO,
+				editor::LogLevel::INFO,
 				"Deleted %u node(s) and reconnected around them",
 				ui::SelectedNodeCount(canvas)
 			);
@@ -784,9 +707,9 @@ namespace
 		}
 	}
 
-	void RunCommand(Workspace& workspace, Command command)
+	void RunCommand(editor::Workspace& workspace, Command command)
 	{
-		IDocument& document = *workspace.m_Document;
+		editor::IDocument& document = *workspace.m_Document;
 		ui::CanvasState& canvas = workspace.m_Canvas;
 
 		switch (command)
@@ -807,59 +730,35 @@ namespace
 		case Command::COPY: CopySelectedNodes(workspace); break;
 		case Command::PASTE: PasteClipboardNodes(workspace, nullptr); break;
 		case Command::DUPLICATE: DuplicateSelectedNodes(workspace); break;
-		case Command::BYPASS:
-			document.ToggleFlag(canvas.m_IsNodeSelected, ui::NODE_BYPASSED);
-			break;
-		case Command::FRAME_SELECTION:
-			document.WrapInFrame(canvas.m_IsNodeSelected, "Frame");
-			break;
-		case Command::ADD_NODE:
-			OpenSearch(workspace, workspace.m_GraphCenterWorld, ui::INVALID_INDEX);
-			break;
-		case Command::TOGGLE_MINIMAP:
-			workspace.m_CanvasOptions.m_ShowMinimap = !workspace.m_CanvasOptions.m_ShowMinimap;
-			break;
-		case Command::TOGGLE_GRID:
-			workspace.m_CanvasOptions.m_ShowGrid = !workspace.m_CanvasOptions.m_ShowGrid;
-			break;
+		case Command::BYPASS: document.ToggleFlag(canvas.m_IsNodeSelected, ui::NODE_BYPASSED); break;
+		case Command::FRAME_SELECTION: document.WrapInFrame(canvas.m_IsNodeSelected, "Frame"); break;
+		case Command::ADD_NODE: OpenSearch(workspace, workspace.m_GraphCenterWorld, ui::INVALID_INDEX); break;
+		case Command::TOGGLE_MINIMAP: workspace.m_CanvasOptions.m_ShowMinimap = !workspace.m_CanvasOptions.m_ShowMinimap; break;
+		case Command::TOGGLE_GRID: workspace.m_CanvasOptions.m_ShowGrid = !workspace.m_CanvasOptions.m_ShowGrid; break;
 		case Command::RESET_LAYOUT: workspace.m_ShouldResetLayout = true; break;
-		case Command::SCENE_MATERIAL:
-			RequestDiscard(workspace, DiscardAction::NEW_SCENE, "material");
-			break;
-		case Command::SCENE_STRESS:
-			RequestDiscard(workspace, DiscardAction::NEW_SCENE, "stress");
-			break;
-		case Command::SCENE_SHOWCASE:
-			RequestDiscard(workspace, DiscardAction::NEW_SCENE, "showcase");
-			break;
-		case Command::SCENE_EMPTY:
-			RequestDiscard(workspace, DiscardAction::NEW_SCENE, "empty");
-			break;
-		case Command::IMPORT_MATERIALX:
-			RequestDiscard(workspace, DiscardAction::IMPORT_MATERIALX, "");
-			break;
-		case Command::EXPORT_MATERIALX:
-			workspace.m_FileRequest = FileRequest::EXPORT_MATERIALX;
-			break;
+		case Command::SCENE_MATERIAL: editor::RequestDiscard(workspace, editor::DiscardAction::NEW_SCENE, "material"); break;
+		case Command::SCENE_STRESS: editor::RequestDiscard(workspace, editor::DiscardAction::NEW_SCENE, "stress"); break;
+		case Command::SCENE_SHOWCASE: editor::RequestDiscard(workspace, editor::DiscardAction::NEW_SCENE, "showcase"); break;
+		case Command::SCENE_EMPTY: editor::RequestDiscard(workspace, editor::DiscardAction::NEW_SCENE, "empty"); break;
+		case Command::IMPORT_MATERIALX: editor::RequestDiscard(workspace, editor::DiscardAction::IMPORT_MATERIALX, ""); break;
+		case Command::EXPORT_MATERIALX: workspace.m_FileRequest = editor::FileRequest::EXPORT_MATERIALX; break;
 		case Command::NEW_DOCUMENT:
-			RequestDiscard(workspace, DiscardAction::NEW_SCENE, NEW_DOCUMENT_SCENE);
+			editor::RequestDiscard(workspace, editor::DiscardAction::NEW_SCENE, editor::NEW_DOCUMENT_SCENE);
 			break;
-		case Command::OPEN_DOCUMENT:
-			RequestDiscard(workspace, DiscardAction::OPEN_DOCUMENT, "");
-			break;
-		case Command::SAVE_DOCUMENT: SaveOpenDocument(workspace); break;
-		case Command::SAVE_DOCUMENT_AS: workspace.m_FileRequest = FileRequest::SAVE_DOCUMENT; break;
+		case Command::OPEN_DOCUMENT: editor::RequestDiscard(workspace, editor::DiscardAction::OPEN_DOCUMENT, ""); break;
+		case Command::SAVE_DOCUMENT: editor::SaveOpenDocument(workspace); break;
+		case Command::SAVE_DOCUMENT_AS: workspace.m_FileRequest = editor::FileRequest::SAVE_DOCUMENT; break;
 		default: RunSettingsCommand(workspace, command); break;
 		}
 	}
 
-	bool IsCommandEnabled(const Workspace& workspace, Command command)
+	bool IsCommandEnabled(const editor::Workspace& workspace, Command command)
 	{
 		switch (command)
 		{
 		case Command::UNDO: return workspace.m_Document->CanUndo();
 		case Command::REDO: return workspace.m_Document->CanRedo();
-		case Command::DELETE_SELECTION: return CanDeleteSelection(workspace);
+		case Command::DELETE_SELECTION: return editor::CanDeleteSelection(workspace);
 		case Command::DELETE_AND_RECONNECT:
 		case Command::CUT:
 		case Command::COPY:
@@ -867,9 +766,9 @@ namespace
 		case Command::BYPASS:
 		case Command::FRAME_SELECTION:
 		case Command::FIT_SELECTION: return ui::SelectedNodeCount(workspace.m_Canvas) > 0;
-		case Command::EXPORT_MATERIALX: return CanExportMaterialX(workspace);
+		case Command::EXPORT_MATERIALX: return editor::CanExportMaterialX(workspace);
 		case Command::SAVE_DOCUMENT:
-		case Command::SAVE_DOCUMENT_AS: return CanSaveDocument(workspace);
+		case Command::SAVE_DOCUMENT_AS: return editor::CanSaveDocument(workspace);
 		case Command::OPEN_DOCUMENT: return workspace.m_Engine.m_Registry != nullptr;
 		default: return true;
 		}
@@ -877,7 +776,7 @@ namespace
 
 	// View menu: the tooltips switch and the panels it brings forward or shows (History, Performance, the HUD).
 	template <typename MenuItem>
-	void DrawViewMenuPanelItems(Workspace& workspace, const MenuItem& menuItem)
+	void DrawViewMenuPanelItems(editor::Workspace& workspace, const MenuItem& menuItem)
 	{
 		ImGui::MenuItem("Tooltips", nullptr, &workspace.m_ShowTooltips);
 
@@ -890,10 +789,7 @@ namespace
 			};
 		}
 
-		ui::ItemTooltip
-		(
-			"Show or hide these explanations everywhere in the editor. Turn them on again here."
-		);
+		ui::ItemTooltip("Show or hide these explanations everywhere in the editor. Turn them on again here.");
 
 		menuItem("History (undo tree)", Command::SHOW_HISTORY, "");
 
@@ -902,37 +798,31 @@ namespace
 			ImGui::SetWindowFocus("Performance");
 		}
 
-		ui::ItemTooltip
-		(
-			"Bring the Performance tab to the front: frame times, CPU and GPU time, draws, memory."
-		);
+		ui::ItemTooltip("Bring the Performance tab to the front: frame times, CPU and GPU time, draws, memory.");
 
 		ImGui::MenuItem("Performance HUD", nullptr, &workspace.m_PerformancePanel.m_IsHUDVisible);
 
-		ui::ItemTooltip
-		(
-			"Show or hide the live frame numbers in the top-right corner (--perf-hud at start)."
-		);
+		ui::ItemTooltip("Show or hide the live frame numbers in the top-right corner (--perf-hud at start).");
 	}
 
 	// Writes a new compile result (or a new error count) of the document's material to the Log once.
-	void LogMaterialCompile(Workspace& workspace)
+	void LogMaterialCompile(editor::Workspace& workspace)
 	{
-		const MaterialResult* material = workspace.m_Document->Material();
+		const editor::MaterialResult* material = workspace.m_Document->Material();
 
 		if (material == nullptr ||
 			(material->m_Version == workspace.m_LastCompileVersion &&
-			 material->m_ErrorCount == workspace.m_LastErrorCount))
+				material->m_ErrorCount == workspace.m_LastErrorCount))
 		{
 			return;
 		}
 
 		if (material->m_IsOk)
 		{
-			LogToWorkspace
+			editor::LogToWorkspace
 			(
 				workspace,
-				LogLevel::OK,
+				editor::LogLevel::OK,
 				"Compiled material: %u instructions, %.2f ms",
 				material->m_InstructionCount,
 				static_cast<double>(material->m_CompileMs)
@@ -940,13 +830,13 @@ namespace
 		}
 		else if (material->m_ErrorCount > 0)
 		{
-			LogToWorkspace
+			editor::LogToWorkspace
 			(
 				workspace,
-				LogLevel::ERR,
+				editor::LogLevel::ERR,
 				"Material does not compile: %u diagnostic(s)%s",
 				material->m_ErrorCount,
-				HasGoodCompile(*material) ? ", showing the last good result" : ""
+				editor::HasGoodCompile(*material) ? ", showing the last good result" : ""
 			);
 		}
 
@@ -963,14 +853,7 @@ namespace
 		ImGui::DockBuilderAddNode(dockspace, ImGuiDockNodeFlags_DockSpace);
 		ImGui::DockBuilderSetNodeSize(dockspace, viewport->WorkSize);
 		ImGuiID center = dockspace;
-		const ImGuiID left = ImGui::DockBuilderSplitNode
-		(
-			center,
-			ImGuiDir_Left,
-			DOCK_LEFT_FRACTION,
-			nullptr,
-			&center
-		);
+		const ImGuiID left = ImGui::DockBuilderSplitNode(center, ImGuiDir_Left, DOCK_LEFT_FRACTION, nullptr, &center);
 
 		const ImGuiID right = ImGui::DockBuilderSplitNode
 		(
@@ -981,27 +864,12 @@ namespace
 			&center
 		);
 
-		ImGuiID bottom =
-			ImGui::DockBuilderSplitNode(center, ImGuiDir_Down, bottomFraction, nullptr, &center);
+		ImGuiID bottom = ImGui::DockBuilderSplitNode(center, ImGuiDir_Down, bottomFraction, nullptr, &center);
 
-		const ImGuiID bottomLeft = ImGui::DockBuilderSplitNode
-		(
-			bottom,
-			ImGuiDir_Left,
-			DOCK_PREVIEW_FRACTION,
-			nullptr,
-			&bottom
-		);
+		const ImGuiID bottomLeft = ImGui::DockBuilderSplitNode(bottom, ImGuiDir_Left, DOCK_PREVIEW_FRACTION, nullptr, &bottom);
 
 		ImGuiID leftBottom = left;
-		const ImGuiID leftTop = ImGui::DockBuilderSplitNode
-		(
-			left,
-			ImGuiDir_Up,
-			DOCK_LEFT_TOP_FRACTION,
-			nullptr,
-			&leftBottom
-		);
+		const ImGuiID leftTop = ImGui::DockBuilderSplitNode(left, ImGuiDir_Up, DOCK_LEFT_TOP_FRACTION, nullptr, &leftBottom);
 
 		ImGui::DockBuilderDockWindow("Library", leftTop);
 		ImGui::DockBuilderDockWindow("Outliner", leftBottom);
@@ -1021,7 +889,7 @@ namespace
 			node->SetLocalFlags(static_cast<ImGuiDockNodeFlags>
 			(
 				static_cast<int>(ImGuiDockNodeFlags_HiddenTabBar) |
-				static_cast<int>(ImGuiDockNodeFlags_NoUndocking)
+					static_cast<int>(ImGuiDockNodeFlags_NoUndocking)
 			));
 		}
 
@@ -1040,9 +908,9 @@ namespace
 	// The intervals of File > Autosave. The settings file takes any number of seconds.
 	constexpr AutosaveChoice AUTOSAVE_CHOICES[] =
 	{
-		{ .m_Label = "Off", .m_Seconds = AUTOSAVE_OFF },
+		{ .m_Label = "Off", .m_Seconds = editor::AUTOSAVE_OFF },
 		{ .m_Label = "Every minute", .m_Seconds = 60 },
-		{ .m_Label = "Every 2 minutes", .m_Seconds = DEFAULT_AUTOSAVE_INTERVAL_SECONDS },
+		{ .m_Label = "Every 2 minutes", .m_Seconds = editor::DEFAULT_AUTOSAVE_INTERVAL_SECONDS },
 		{ .m_Label = "Every 5 minutes", .m_Seconds = 5 * 60 },
 		{ .m_Label = "Every 10 minutes", .m_Seconds = 10 * 60 },
 	};
@@ -1050,7 +918,7 @@ namespace
 		"How often unsaved changes of a material graph are copied to an autosave file; the Log names the file. "
 		"Your own file is only written by Save.";
 
-	void DrawAutosaveMenu(Workspace& workspace)
+	void DrawAutosaveMenu(editor::Workspace& workspace)
 	{
 		if (!ImGui::BeginMenu("Autosave"))
 		{
@@ -1075,10 +943,9 @@ namespace
 	}
 
 	// File > Open recent: one item per file, newest first.
-	void DrawRecentFilesMenu(Workspace& workspace)
+	void DrawRecentFilesMenu(editor::Workspace& workspace)
 	{
-		const bool isEnabled =
-			!workspace.m_RecentFiles.empty() &&
+		const bool isEnabled = !workspace.m_RecentFiles.empty() &&
 			IsCommandEnabled(workspace, Command::OPEN_DOCUMENT);
 
 		if (!ImGui::BeginMenu("Open recent", isEnabled))
@@ -1095,7 +962,7 @@ namespace
 		{
 			ImGui::PushID(static_cast<int>(i));
 
-			if (DrawPathMenuItem(workspace.m_RecentFiles[i].c_str()))
+			if (editor::DrawPathMenuItem(workspace.m_RecentFiles[i].c_str()))
 			{
 				chosenPath = workspace.m_RecentFiles[i];
 			}
@@ -1125,19 +992,16 @@ namespace
 	}
 
 	// Help > Tours after the first entry (its command): every other bundled tour (Tour.h BUNDLED_TOURS), then the menu's end.
-	void EndToursMenu(Workspace& workspace)
+	void EndToursMenu(editor::Workspace& workspace)
 	{
-		for (u32 i = 1; i < std::size(BUNDLED_TOURS); ++i)
+		for (u32 i = 1; i < std::size(editor::BUNDLED_TOURS); ++i)
 		{
-			if (ImGui::MenuItem(BUNDLED_TOURS[i].m_MenuName))
+			if (ImGui::MenuItem(editor::BUNDLED_TOURS[i].m_MenuName))
 			{
-				StartBundledTour(workspace, BUNDLED_TOURS[i].m_FileStem);
+				editor::StartBundledTour(workspace, editor::BUNDLED_TOURS[i].m_FileStem);
 			}
 
-			ui::ItemTooltip
-			(
-				"Start this guided tour in a fresh document; asks first when yours has unsaved changes."
-			);
+			ui::ItemTooltip("Start this guided tour in a fresh document; asks first when yours has unsaved changes.");
 		}
 
 		ImGui::EndMenu();
@@ -1160,7 +1024,7 @@ namespace
 	}
 
 	// File > Bundled Examples: the five MaterialX examples of Examples/ (assets/examples on Android), opened without a file dialog.
-	void DrawBundledExamplesMenu(Workspace& workspace)
+	void DrawBundledExamplesMenu(editor::Workspace& workspace)
 	{
 		static constexpr const char* BUNDLED_EXAMPLES[] =
 		{
@@ -1190,7 +1054,7 @@ namespace
 	}
 
 	template <typename MenuItem>
-	static void DrawFileMenu(Workspace& workspace, const MenuItem& menuItem)
+	static void DrawFileMenu(editor::Workspace& workspace, const MenuItem& menuItem)
 	{
 		if (ImGui::BeginMenu("File"))
 		{
@@ -1213,27 +1077,22 @@ namespace
 
 			if (ImGui::MenuItem("Quit", "Alt+F4"))
 			{
-				RequestDiscard(workspace, DiscardAction::QUIT, "");
+				editor::RequestDiscard(workspace, editor::DiscardAction::QUIT, "");
 			}
 
-			ui::ItemTooltip
-			(
-				"Close the editor; asks first when the document or the Outliner scene has unsaved changes (Alt+F4)."
+			ui::ItemTooltip("Close the editor; asks first when the document or the Outliner scene has unsaved changes (Alt+F4)."
 			);
 
 			ImGui::EndMenu();
 		}
 		else
 		{
-			ui::ItemTooltip
-			(
-				"New, open and save a material graph, MaterialX import and export, quit."
-			);
+			ui::ItemTooltip("New, open and save a material graph, MaterialX import and export, quit.");
 		}
 	}
 
 	template <typename MenuItem>
-	static void DrawEditMenu(Workspace& workspace, const MenuItem& menuItem)
+	static void DrawEditMenu(editor::Workspace& workspace, const MenuItem& menuItem)
 	{
 		const bool isEditMenuOpen = ImGui::BeginMenu("Edit");
 
@@ -1305,15 +1164,12 @@ namespace
 		}
 		else
 		{
-			ui::ItemTooltip
-			(
-				"Undo, redo, move through the undo tree, copy and paste nodes, select and delete."
-			);
+			ui::ItemTooltip("Undo, redo, move through the undo tree, copy and paste nodes, select and delete.");
 		}
 	}
 
 	template <typename MenuItem>
-	static void DrawViewMenu(Workspace& workspace, const MenuItem& menuItem)
+	static void DrawViewMenu(editor::Workspace& workspace, const MenuItem& menuItem)
 	{
 		const bool isViewMenuOpen = ImGui::BeginMenu("View");
 
@@ -1353,12 +1209,7 @@ namespace
 			}
 
 			ui::ItemTooltip(CommandTooltip(Command::TOGGLE_GRID));
-			ImGui::MenuItem
-			(
-				"Zoom controls and status",
-				nullptr,
-				&workspace.m_CanvasOptions.m_ShowOverlays
-			);
+			ImGui::MenuItem("Zoom controls and status", nullptr, &workspace.m_CanvasOptions.m_ShowOverlays);
 
 			if (workspace.m_Probe != nullptr)
 			{
@@ -1378,15 +1229,12 @@ namespace
 		}
 		else
 		{
-			ui::ItemTooltip
-			(
-				"Fit the graph view, show or hide the canvas helpers, reset the panel layout."
-			);
+			ui::ItemTooltip("Fit the graph view, show or hide the canvas helpers, reset the panel layout.");
 		}
 	}
 
 	template <typename MenuItem>
-	static void DrawNodeMenu(Workspace& workspace, const MenuItem& menuItem)
+	static void DrawNodeMenu(editor::Workspace& workspace, const MenuItem& menuItem)
 	{
 		const bool isNodeMenuOpen = ImGui::BeginMenu("Node");
 
@@ -1411,7 +1259,7 @@ namespace
 	}
 
 	template <typename MenuItem>
-	static void DrawHelpMenu(Workspace& workspace, const MenuItem& menuItem)
+	static void DrawHelpMenu(editor::Workspace& workspace, const MenuItem& menuItem)
 	{
 		if (ImGui::BeginMenu("Help"))
 		{
@@ -1427,7 +1275,7 @@ namespace
 
 			if (ImGui::BeginMenu("Tours"))
 			{
-				menuItem(BUNDLED_TOURS[0].m_MenuName, Command::START_TOUR, "");
+				menuItem(editor::BUNDLED_TOURS[0].m_MenuName, Command::START_TOUR, "");
 				EndToursMenu(workspace);
 			}
 			else
@@ -1443,13 +1291,13 @@ namespace
 		}
 	}
 
-	static void DrawCompileStatusChip(Workspace& workspace)
+	static void DrawCompileStatusChip(editor::Workspace& workspace)
 	{
 		// right side: compile status chip
 		char chipText[96] = "Compile: not a material graph";
 		u32 chipColor = ui::ThemeColor(ui::ColorRole::TEXT_DIMMED);
 
-		if (const MaterialResult* material = workspace.m_Document->Material())
+		if (const editor::MaterialResult* material = workspace.m_Document->Material())
 		{
 			if (material->m_IsOk)
 			{
@@ -1465,13 +1313,7 @@ namespace
 			}
 			else
 			{
-				std::snprintf
-				(
-					chipText,
-					sizeof(chipText),
-					"Compile: %u error(s)",
-					material->m_ErrorCount
-				);
+				std::snprintf(chipText, sizeof(chipText), "Compile: %u error(s)", material->m_ErrorCount);
 
 				chipColor = ui::ThemeColor(ui::ColorRole::STATUS_ERROR);
 			}
@@ -1482,19 +1324,13 @@ namespace
 		ImGui::SetCursorPosX(ImGui::GetWindowWidth() - chipWidth - 12.0f);
 		const ImVec2 origin = ImGui::GetCursorScreenPos();
 		ImDrawList* drawList = ImGui::GetWindowDrawList();
-		DrawDot
-		(
-			drawList,
-			ImVec2(origin.x + 6.0f, origin.y + ImGui::GetTextLineHeight() * 0.5f + 3.0f),
-			3.5f,
-			chipColor
-		);
+		DrawDot(drawList, ImVec2(origin.x + 6.0f, origin.y + ImGui::GetTextLineHeight() * 0.5f + 3.0f), 3.5f, chipColor);
 
 		ImGui::SetCursorPosX(ImGui::GetCursorPosX() + 18.0f);
 		ImGui::TextDisabled("%s", chip);
 	}
 
-	void DrawMenuBar(Workspace& workspace)
+	void DrawMenuBar(editor::Workspace& workspace)
 	{
 		if (!ImGui::BeginMainMenuBar())
 		{
@@ -1541,17 +1377,12 @@ namespace
 		ImGui::EndMainMenuBar();
 	}
 
-	void DrawStatusBar(Workspace& workspace)
+	void DrawStatusBar(editor::Workspace& workspace)
 	{
 		PushScaledWindowPadding(14.0f, 5.0f);
-		ImGui::PushStyleColor
-		(
-			ImGuiCol_WindowBg,
-			ToImVec4(ui::ThemeColor(ui::ColorRole::TITLE_BACKGROUND))
-		);
+		ImGui::PushStyleColor(ImGuiCol_WindowBg, ToImVec4(ui::ThemeColor(ui::ColorRole::TITLE_BACKGROUND)));
 
-		const ImGuiWindowFlags flags =
-			ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoSavedSettings;
+		const ImGuiWindowFlags flags = ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoSavedSettings;
 		const bool isOpen = ImGui::BeginViewportSideBar
 		(
 			"##statusbar",
@@ -1576,12 +1407,7 @@ namespace
 			ImGui::SetCursorPosX(ImGui::GetCursorPosX() + 16.0f);
 			ImGui::TextUnformatted("Ready");
 			ImGui::SameLine();
-			ImGui::TextDisabled
-			(
-				"   %s%s",
-				workspace.m_Document->Name(),
-				workspace.m_Document->IsModified() ? " *" : ""
-			);
+			ImGui::TextDisabled("   %s%s", workspace.m_Document->Name(), workspace.m_Document->IsModified() ? " *" : "");
 
 			const u32 selectedCount = ui::SelectedNodeCount(workspace.m_Canvas);
 
@@ -1606,10 +1432,7 @@ namespace
 			);
 
 			ImGui::SameLine();
-			ImGui::SetCursorPosX
-			(
-				ImGui::GetWindowWidth() - ImGui::CalcTextSize(rightText).x - 14.0f
-			);
+			ImGui::SetCursorPosX(ImGui::GetWindowWidth() - ImGui::CalcTextSize(rightText).x - 14.0f);
 
 			ImGui::TextDisabled("%s", rightText);
 		}
@@ -1622,27 +1445,27 @@ namespace
 	// ---------------------------------------------------------------------------------------------------------------------
 	// Panels
 
-	const std::vector<ShortcutRow>& CachedKeyboardShortcutRows()
+	const std::vector<editor::ShortcutRow>& CachedKeyboardShortcutRows()
 	{
 		// The COMMANDS table and the gestures never change at run time: built and sorted once, on first use.
-		static const std::vector<ShortcutRow> rows = KeyboardShortcutRows();
+		static const std::vector<editor::ShortcutRow> rows = editor::KeyboardShortcutRows();
 
 		return rows;
 	}
 
 	// One filter pass over the kinds counts every category (`filter` null: no filter).
 	void CountLibraryCategories(
-		const std::vector<NodeType>& kinds,
+		const std::vector<editor::NodeType>& kinds,
 		const char* filter,
 		u32 (&counts)[LIBRARY_CATEGORY_SLOTS]
 	)
 	{
-		for (const NodeType& kind : kinds)
+		for (const editor::NodeType& kind : kinds)
 		{
 			const u32 slot = static_cast<u32>(kind.m_Category);
 
 			if (slot < LIBRARY_CATEGORY_SLOTS &&
-				(filter == nullptr || TypeMatches(kind, filter)))
+				(filter == nullptr || editor::TypeMatches(kind, filter)))
 			{
 				++counts[slot];
 			}
@@ -1650,7 +1473,7 @@ namespace
 	}
 
 	// The tooltip of the library row just drawn; its 512-byte text is formatted only for the row under the pointer.
-	void DrawLibraryTooltip(const NodeType& kind)
+	void DrawLibraryTooltip(const editor::NodeType& kind)
 	{
 		if (!ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
 		{
@@ -1690,8 +1513,7 @@ namespace
 		const bool isOpen = ImGui::TreeNodeEx
 		(
 			header,
-			ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_Framed |
-				ImGuiTreeNodeFlags_SpanAvailWidth
+			ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_Framed | ImGuiTreeNodeFlags_SpanAvailWidth
 		);
 
 		const ImVec2 itemMin = ImGui::GetItemRectMin();
@@ -1705,32 +1527,23 @@ namespace
 			3.0f
 		);
 
-		ui::ItemTooltip
-		(
-			"Show or hide the nodes of this category; while a search is typed, matching categories stay open."
-		);
+		ui::ItemTooltip("Show or hide the nodes of this category; while a search is typed, matching categories stay open.");
 
 		return isOpen;
 	}
 
-	static void DrawLibraryRow(Workspace& workspace, const NodeType& kind, u32 i)
+	static void DrawLibraryRow(editor::Workspace& workspace, const editor::NodeType& kind, u32 i)
 	{
 		ImGui::PushID(static_cast<int>(i));
 		const ImVec2 rowMin = ImGui::GetCursorScreenPos();
 		const f32 rowWidth = ImGui::GetContentRegionAvail().x;
 
-		if (ImGui::Selectable
-			(
-				"##kind",
-				false,
-				ImGuiSelectableFlags_None,
-				ImVec2(0.0f, ui::Scaled(ROW_HEIGHT - 2.0f))
-			))
+		if (ImGui::Selectable("##kind", false, ImGuiSelectableFlags_None, ImVec2(0.0f, ui::Scaled(ROW_HEIGHT - 2.0f))))
 		{
 			const u32 node = workspace.m_Document->AddNode(i, workspace.m_GraphCenterWorld);
 
 			SelectOnly(workspace, node);
-			LogToWorkspace(workspace, LogLevel::INFO, "Added %s", kind.m_Name);
+			editor::LogToWorkspace(workspace, editor::LogLevel::INFO, "Added %s", kind.m_Name);
 		}
 
 		if (ImGui::BeginDragDropSource(ImGuiDragDropFlags_SourceAllowNullID))
@@ -1754,13 +1567,7 @@ namespace
 
 		for (std::size_t o = kind.m_Outputs.size(); o-- > 0;)
 		{
-			DrawDot
-			(
-				rowDrawList,
-				ImVec2(dotX, centerY),
-				3.5f,
-				ui::SocketColor(kind.m_Outputs[o].m_Type)
-			);
+			DrawDot(rowDrawList, ImVec2(dotX, centerY), 3.5f, ui::SocketColor(kind.m_Outputs[o].m_Type));
 
 			dotX -= 11.0f;
 		}
@@ -1768,7 +1575,7 @@ namespace
 		ImGui::PopID();
 	}
 
-	void DrawLibrary(Workspace& workspace)
+	void DrawLibrary(editor::Workspace& workspace)
 	{
 		if (!ImGui::Begin("Library"))
 		{
@@ -1786,30 +1593,23 @@ namespace
 			sizeof(workspace.m_LibraryFilter)
 		);
 
-		ui::ItemTooltip
-		(
-			"List only the nodes whose name, category or description contains this text; letter case is ignored."
-		);
+		ui::ItemTooltip("List only the nodes whose name, category or description contains this text; letter case is ignored.");
 
 		ImGui::Spacing();
-		const std::vector<NodeType>& kinds = workspace.m_Document->NodeTypes();
+		const std::vector<editor::NodeType>& kinds = workspace.m_Document->NodeTypes();
 		const bool isFiltering = workspace.m_LibraryFilter[0] != '\0';
 		static const ui::NodeCategory CATEGORY_ORDER[] =
 		{
 			ui::NodeCategory::INPUT,  ui::NodeCategory::TEXTURE, ui::NodeCategory::COLOR,
-			ui::NodeCategory::VECTOR, ui::NodeCategory::SHADER,  ui::NodeCategory::UTILITY,
+			ui::NodeCategory::VECTOR,
+			ui::NodeCategory::SHADER, ui::NodeCategory::UTILITY,
 			ui::NodeCategory::OUTPUT,
 		};
 
 		ImGui::BeginChild("##library_list", ImVec2(0, 0), ImGuiChildFlags_None);
 
 		u32 categoryCounts[LIBRARY_CATEGORY_SLOTS] = {};
-		CountLibraryCategories
-		(
-			kinds,
-			isFiltering ? workspace.m_LibraryFilter : nullptr,
-			categoryCounts
-		);
+		CountLibraryCategories(kinds, isFiltering ? workspace.m_LibraryFilter : nullptr, categoryCounts);
 
 		for (ui::NodeCategory category : CATEGORY_ORDER)
 		{
@@ -1830,10 +1630,10 @@ namespace
 
 			for (u32 i = 0; i < kinds.size(); ++i)
 			{
-				const NodeType& kind = kinds[i];
+				const editor::NodeType& kind = kinds[i];
 
 				if (kind.m_Category != category ||
-					(isFiltering && !TypeMatches(kind, workspace.m_LibraryFilter)))
+					(isFiltering && !editor::TypeMatches(kind, workspace.m_LibraryFilter)))
 				{
 					continue;
 				}
@@ -1848,20 +1648,19 @@ namespace
 		ImGui::End();
 	}
 
-	void RecordResetButton(Workspace& workspace, u32 socket)
+	void RecordResetButton(editor::Workspace& workspace, u32 socket)
 	{
 		if (workspace.m_Probe != nullptr)
 		{
 			workspace.m_Probe->m_ResetButtonRects.push_back({
 				.m_Socket = socket,
-				.m_Rect =
-				{ .min = FromImVec2(ImGui::GetItemRectMin()),
-							.max = FromImVec2(ImGui::GetItemRectMax()) },
+				.m_Rect = { .min = FromImVec2(ImGui::GetItemRectMin()),
+					.max = FromImVec2(ImGui::GetItemRectMax()) },
 			});
 		}
 	}
 
-	void RecordInspectorSocket(Workspace& workspace, u32 socket, u32 component)
+	void RecordInspectorSocket(editor::Workspace& workspace, u32 socket, u32 component)
 	{
 		if (workspace.m_Probe != nullptr && workspace.m_Probe->m_InspectorSocket == socket &&
 			workspace.m_Probe->m_InspectorComponent == component)
@@ -1877,12 +1676,7 @@ namespace
 	// The fields of an unlinked vector input, one per component under each other. Each has the context menu of a value
 	// field on a card; what it chooses goes into `reset`, for after all rows are drawn. The fields are one group, so
 	// that what the caller puts beside them stands beside all of them.
-	void DrawInspectorVector(
-		Workspace& workspace,
-		const ui::GraphView& view,
-		u32 socketIndex,
-		InspectorReset& reset
-	)
+	void DrawInspectorVector(editor::Workspace& workspace, const ui::GraphView& view, u32 socketIndex, InspectorReset& reset)
 	{
 		const ui::SocketRow socket = view.m_Sockets[socketIndex];
 		const f32 fieldWidth = ImGui::CalcItemWidth();
@@ -1894,15 +1688,7 @@ namespace
 			ImGui::PushID(static_cast<int>(component));
 			f32 value = socket.m_Vector[component];
 			const ui::ValueDragInput dragInput = ui::BeginValueDragWidget();
-			const bool isDragged = ImGui::DragFloat
-			(
-				"##v",
-				&value,
-				0.005f,
-				0.0f,
-				0.0f,
-				COMPONENT_FIELD_FORMATS[component]
-			);
+			const bool isDragged = ImGui::DragFloat("##v", &value, 0.005f, 0.0f, 0.0f, COMPONENT_FIELD_FORMATS[component]);
 
 			RecordInspectorSocket(workspace, socketIndex, component);
 			ui::EndValueDragWidget(dragInput);
@@ -1912,44 +1698,27 @@ namespace
 				workspace.m_Document->SetSocketComponent(socketIndex, component, value);
 			}
 
-			ui::ValueDragTooltip
-			(
-				"Component of this unlinked input; drag to change it in steps of 0.005, double-click to type, "
-				"right-click to reset. No range limit."
-			);
+			ui::ValueDragTooltip("Component of this unlinked input; drag to change it in steps of 0.005, double-click to type, "
+								 "right-click to reset. No range limit.");
 
 			if (ImGui::BeginPopupContextItem())
 			{
-				const IDocument& document = *workspace.m_Document;
-				const bool canResetComponent =
-					CanResetSocketComponent(document, view, socketIndex, component);
+				const editor::IDocument& document = *workspace.m_Document;
+				const bool canResetComponent = CanResetSocketComponent(document, view, socketIndex, component);
 
-				if (ImGui::MenuItem
-					(
-						COMPONENT_RESET_LABELS[component],
-						nullptr,
-						false,
-						canResetComponent
-					))
+				if (ImGui::MenuItem(COMPONENT_RESET_LABELS[component], nullptr, false, canResetComponent))
 				{
 					reset = { .m_Socket = socketIndex, .m_Component = component };
 				}
 
 				ui::ItemTooltip("Put this one component back to the node type's default.");
 
-				if (ImGui::MenuItem
-					(
-						"Reset to default",
-						nullptr,
-						false,
-						CanResetSocket(document, view, socketIndex)
-					))
+				if (ImGui::MenuItem("Reset to default", nullptr, false, CanResetSocket(document, view, socketIndex)))
 				{
 					reset = { .m_Socket = socketIndex, .m_IsWholeSocket = true };
 				}
 
-				ui::ItemTooltip("Put every component of this input back to the node type's default."
-				);
+				ui::ItemTooltip("Put every component of this input back to the node type's default.");
 
 				ImGui::EndPopup();
 			}
@@ -1960,20 +1729,11 @@ namespace
 		ImGui::EndGroup();
 	}
 
-	static void DrawInspectorColorValue(
-		Workspace& workspace,
-		const ui::SocketRow& socket,
-		u32 socketIndex
-	)
+	static void DrawInspectorColorValue(editor::Workspace& workspace, const ui::SocketRow& socket, u32 socketIndex)
 	{
 		f32 channels[3] = { socket.m_Color.r, socket.m_Color.g, socket.m_Color.b };
 		const ui::ValueDragInput dragInput = ui::BeginValueDragWidget();
-		const bool isPicked = ImGui::ColorEdit3
-		(
-			"##c",
-			channels,
-			ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_NoLabel
-		);
+		const bool isPicked = ImGui::ColorEdit3("##c", channels, ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_NoLabel);
 
 		RecordInspectorSocket(workspace, socketIndex, 0);
 		ui::EndValueDragWidget(dragInput);
@@ -1995,11 +1755,7 @@ namespace
 		ui::ItemTooltip("Colour of this unlinked input; click to open the colour picker.");
 	}
 
-	static void DrawInspectorBoolValue(
-		Workspace& workspace,
-		const ui::SocketRow& socket,
-		u32 socketIndex
-	)
+	static void DrawInspectorBoolValue(editor::Workspace& workspace, const ui::SocketRow& socket, u32 socketIndex)
 	{
 		bool isOn = socket.m_Value > 0.5f;
 		const bool isChanged = ImGui::Checkbox("##b", &isOn);
@@ -2013,11 +1769,7 @@ namespace
 		ui::ItemTooltip("Value of this unlinked input: on or off.");
 	}
 
-	static void DrawInspectorIntValue(
-		Workspace& workspace,
-		const ui::SocketRow& socket,
-		u32 socketIndex
-	)
+	static void DrawInspectorIntValue(editor::Workspace& workspace, const ui::SocketRow& socket, u32 socketIndex)
 	{
 		int value = static_cast<int>(socket.m_Value);
 		const ui::ValueDragInput dragInput = ui::BeginValueDragWidget();
@@ -2030,17 +1782,10 @@ namespace
 			workspace.m_Document->SetSocketValue(socketIndex, static_cast<f32>(value));
 		}
 
-		ui::ValueDragTooltip
-		(
-			"Whole number of this unlinked input; drag to change it, double-click to type. No range limit."
-		);
+		ui::ValueDragTooltip("Whole number of this unlinked input; drag to change it, double-click to type. No range limit.");
 	}
 
-	static void DrawInspectorFloatValue(
-		Workspace& workspace,
-		const ui::SocketRow& socket,
-		u32 socketIndex
-	)
+	static void DrawInspectorFloatValue(editor::Workspace& workspace, const ui::SocketRow& socket, u32 socketIndex)
 	{
 		f32 value = socket.m_Value;
 		const ui::ValueDragInput dragInput = ui::BeginValueDragWidget();
@@ -2061,7 +1806,7 @@ namespace
 	}
 
 	void DrawInspectorSocket(
-		Workspace& workspace,
+		editor::Workspace& workspace,
 		const ui::GraphView& view,
 		u32 socketIndex,
 		bool isInput,
@@ -2086,8 +1831,7 @@ namespace
 		ImGui::TextUnformatted(socket.m_Name);
 		ImGui::SameLine(ImGui::GetContentRegionAvail().x * 0.42f + 20.0f);
 		// Inputs keep room for the reset button, so a widget does not change width when the button appears.
-		const f32 resetWidth =
-			ImGui::CalcTextSize(RESET_BUTTON_LABEL).x + ImGui::GetStyle().FramePadding.x * 2.0f;
+		const f32 resetWidth = ImGui::CalcTextSize(RESET_BUTTON_LABEL).x + ImGui::GetStyle().FramePadding.x * 2.0f;
 		ImGui::SetNextItemWidth(isInput ? -(resetWidth + ImGui::GetStyle().ItemSpacing.x) : -1.0f);
 
 		if (!isInput)
@@ -2128,21 +1872,14 @@ namespace
 
 	// The Inspector's per-frame lists for `node`, in the workspace's reused scratch: which inputs are linked, which can be reset.
 	void RefreshResettableInputs(
-		const IDocument& document,
+		const editor::IDocument& document,
 		const ui::GraphView& view,
 		u32 node,
-		PanelScratch& scratch
+		editor::PanelScratch& scratch
 	)
 	{
-		FindLinkedInputs(view, node, scratch.m_LinkedInputs);
-		FindResettableInputs
-		(
-			document,
-			view,
-			node,
-			scratch.m_LinkedInputs,
-			scratch.m_ResettableInputs
-		);
+		editor::FindLinkedInputs(view, node, scratch.m_LinkedInputs);
+		FindResettableInputs(document, view, node, scratch.m_LinkedInputs, scratch.m_ResettableInputs);
 
 		scratch.m_SocketsToReset.clear();
 	}
@@ -2152,11 +1889,8 @@ namespace
 		ImGui::Spacing();
 		ImGui::TextDisabled("No node selected");
 		ImGui::Spacing();
-		ImGui::TextWrapped
-		(
-			"Click a node to edit its inputs here. Drag from a socket onto empty canvas to create a connected "
-			"node."
-		);
+		ImGui::TextWrapped("Click a node to edit its inputs here. Drag from a socket onto empty canvas to create a connected "
+						   "node.");
 	}
 
 	static void DrawInspectorTitleBand(const ui::NodeRow& row, const ui::Fonts& fonts)
@@ -2173,22 +1907,13 @@ namespace
 		);
 
 		ImGui::PushFont(fonts.m_Bold, HEADING_FONT_SIZE);
-		drawList->AddText
-		(
-			ImVec2(bandOrigin.x + 12.0f, bandOrigin.y + 8.0f),
-			ui::ThemeColor(ui::ColorRole::TEXT),
-			row.m_Title
-		);
+		drawList->AddText(ImVec2(bandOrigin.x + 12.0f, bandOrigin.y + 8.0f), ui::ThemeColor(ui::ColorRole::TEXT), row.m_Title);
 
 		ImGui::PopFont();
 		const char* categoryName = ui::NodeCategoryName(row.m_Category);
 		drawList->AddText
 		(
-			ImVec2
-			(
-				bandOrigin.x + w - ImGui::CalcTextSize(categoryName).x - 12.0f,
-				bandOrigin.y + 9.0f
-			),
+			ImVec2(bandOrigin.x + w - ImGui::CalcTextSize(categoryName).x - 12.0f, bandOrigin.y + 9.0f),
 			ui::WithAlpha(ui::ThemeColor(ui::ColorRole::TEXT), 170),
 			categoryName
 		);
@@ -2197,20 +1922,19 @@ namespace
 	}
 
 	static void DrawNodeSettingsSection(
-		Workspace& workspace,
+		editor::Workspace& workspace,
 		const ui::NodeRow& row,
 		u32 node,
-		PanelScratch& scratch
+		editor::PanelScratch& scratch
 	)
 	{
 		if (IsReflectionAvailable(workspace.m_NodeSettingsInspector))
 		{
 			// Generated from the NodeSettings type table (Source/Reflect): add a tagged field there and it shows up here.
-			NodeSettings settings = ReadNodeSettings(row);
+			editor::NodeSettings settings = editor::ReadNodeSettings(row);
 			std::vector<ui::FieldEdit>& edits = scratch.m_FieldEdits;
 			edits.clear();
-			const bool isNodeSectionOpen =
-				ImGui::CollapsingHeader("Node", ImGuiTreeNodeFlags_DefaultOpen);
+			const bool isNodeSectionOpen = ImGui::CollapsingHeader("Node", ImGuiTreeNodeFlags_DefaultOpen);
 
 			ui::ItemTooltip("Show or hide the settings of the node itself.");
 
@@ -2218,8 +1942,7 @@ namespace
 				DrawNodeSettingsInspector(workspace.m_NodeSettingsInspector, settings, edits))
 			{
 				// Field-level undo: the document keeps the bytes of each changed field (flags reach the whole selection).
-				workspace.m_Document
-					->EditNodeFields(node, workspace.m_Canvas.m_IsNodeSelected, edits);
+				workspace.m_Document->EditNodeFields(node, workspace.m_Canvas.m_IsNodeSelected, edits);
 			}
 		}
 		else
@@ -2230,11 +1953,7 @@ namespace
 
 			if (ImGui::Checkbox("Thumbnail", &preview))
 			{
-				workspace.m_Document->ToggleFlag
-				(
-					workspace.m_Canvas.m_IsNodeSelected,
-					ui::NODE_SHOW_PREVIEW
-				);
+				workspace.m_Document->ToggleFlag(workspace.m_Canvas.m_IsNodeSelected, ui::NODE_SHOW_PREVIEW);
 			}
 
 			ui::ItemTooltip("Show a thumbnail inside the card of each selected node.");
@@ -2242,11 +1961,7 @@ namespace
 
 			if (ImGui::Checkbox("Bypass", &bypass))
 			{
-				workspace.m_Document->ToggleFlag
-				(
-					workspace.m_Canvas.m_IsNodeSelected,
-					ui::NODE_BYPASSED
-				);
+				workspace.m_Document->ToggleFlag(workspace.m_Canvas.m_IsNodeSelected, ui::NODE_BYPASSED);
 			}
 
 			ui::ItemTooltip(CommandTooltip(Command::BYPASS));
@@ -2262,10 +1977,10 @@ namespace
 	}
 
 	static void DrawInspectorInputs(
-		Workspace& workspace,
+		editor::Workspace& workspace,
 		const ui::GraphView& view,
 		const ui::NodeRow& row,
-		PanelScratch& scratch,
+		editor::PanelScratch& scratch,
 		InspectorReset& fieldReset
 	)
 	{
@@ -2275,24 +1990,14 @@ namespace
 		{
 			const bool isOpen = ImGui::CollapsingHeader("Inputs", ImGuiTreeNodeFlags_DefaultOpen);
 
-			ui::ItemTooltip("Show or hide the inputs; a linked input takes its value from the link."
-			);
+			ui::ItemTooltip("Show or hide the inputs; a linked input takes its value from the link.");
 
 			for (u32 s = 0; isOpen && s < row.m_InputCount; ++s)
 			{
 				const u32 socket = row.m_FirstSocket + row.m_OutputCount + s;
-				DrawInspectorSocket
-				(
-					workspace,
-					view,
-					socket,
-					true,
-					scratch.m_LinkedInputs[s] != 0,
-					fieldReset
-				);
+				DrawInspectorSocket(workspace, view, socket, true, scratch.m_LinkedInputs[s] != 0, fieldReset);
 
-				if (std::find(changedInputs.begin(), changedInputs.end(), socket) ==
-					changedInputs.end())
+				if (std::find(changedInputs.begin(), changedInputs.end(), socket) == changedInputs.end())
 				{
 					continue;
 				}
@@ -2323,16 +2028,13 @@ namespace
 
 				RecordResetButton(workspace, ui::INVALID_INDEX);
 				ImGui::EndDisabled();
-				ui::ItemTooltip
-				(
-					"Put every unlinked input of this node back to its default, as one undo step."
-				);
+				ui::ItemTooltip("Put every unlinked input of this node back to its default, as one undo step.");
 			}
 		}
 	}
 
 	static void DrawInspectorOutputs(
-		Workspace& workspace,
+		editor::Workspace& workspace,
 		const ui::GraphView& view,
 		const ui::NodeRow& row,
 		InspectorReset& fieldReset
@@ -2346,24 +2048,12 @@ namespace
 
 			for (u32 s = 0; isOpen && s < row.m_OutputCount; ++s)
 			{
-				DrawInspectorSocket
-				(
-					workspace,
-					view,
-					row.m_FirstSocket + s,
-					false,
-					false,
-					fieldReset
-				);
+				DrawInspectorSocket(workspace, view, row.m_FirstSocket + s, false, false, fieldReset);
 			}
 		}
 	}
 
-	static void ApplyInspectorResets(
-		Workspace& workspace,
-		PanelScratch& scratch,
-		InspectorReset& fieldReset
-	)
+	static void ApplyInspectorResets(editor::Workspace& workspace, editor::PanelScratch& scratch, InspectorReset& fieldReset)
 	{
 		if (!scratch.m_SocketsToReset.empty())
 		{
@@ -2378,16 +2068,12 @@ namespace
 			}
 			else
 			{
-				workspace.m_Document->ResetSocketComponent
-				(
-					fieldReset.m_Socket,
-					fieldReset.m_Component
-				);
+				workspace.m_Document->ResetSocketComponent(fieldReset.m_Socket, fieldReset.m_Component);
 			}
 		}
 	}
 
-	void DrawInspector(Workspace& workspace)
+	void DrawInspector(editor::Workspace& workspace)
 	{
 		if (workspace.m_Probe != nullptr)
 		{
@@ -2418,7 +2104,7 @@ namespace
 		const u32 node = selectedNodes.front();
 		const ui::NodeRow& row = view.m_Nodes[node];
 		// Asked before any widget below can edit the document.
-		PanelScratch& scratch = workspace.m_Scratch;
+		editor::PanelScratch& scratch = workspace.m_Scratch;
 		RefreshResettableInputs(*workspace.m_Document, view, node, scratch);
 		InspectorReset fieldReset;
 		const ui::Fonts& fonts = ui::GetFonts();
@@ -2427,11 +2113,7 @@ namespace
 
 		if (selectedNodes.size() > 1)
 		{
-			ImGui::TextDisabled
-			(
-				"+ %u more selected",
-				static_cast<unsigned>(selectedNodes.size() - 1)
-			);
+			ImGui::TextDisabled("+ %u more selected", static_cast<unsigned>(selectedNodes.size() - 1));
 		}
 
 		if (const char* message = workspace.m_Document->NodeDiagnostic(node))
@@ -2464,8 +2146,8 @@ namespace
 	}
 
 	static const char* DrawViewportImage(
-		Workspace& workspace,
-		const ViewportSlot& slot,
+		editor::Workspace& workspace,
+		const editor::ViewportSlot& slot,
 		ImDrawList* drawList,
 		const ImVec2& origin,
 		const ImVec2& available
@@ -2474,23 +2156,11 @@ namespace
 		const char* title = "renderer";
 
 		// letterbox: keep the aspect ratio, centre the image
-		const f32 scale = std::min
-		(
-			available.x / static_cast<f32>(slot.m_Width),
-			available.y / static_cast<f32>(slot.m_Height)
-		);
+		const f32 scale = std::min(available.x / static_cast<f32>(slot.m_Width), available.y / static_cast<f32>(slot.m_Height));
 
-		const ImVec2 size
-		(
-			static_cast<f32>(slot.m_Width) * scale,
-			static_cast<f32>(slot.m_Height) * scale
-		);
+		const ImVec2 size(static_cast<f32>(slot.m_Width) * scale, static_cast<f32>(slot.m_Height) * scale);
 
-		const ImVec2 imageOrigin
-		(
-			origin.x + (available.x - size.x) * 0.5f,
-			origin.y + (available.y - size.y) * 0.5f
-		);
+		const ImVec2 imageOrigin(origin.x + (available.x - size.x) * 0.5f, origin.y + (available.y - size.y) * 0.5f);
 
 		drawList->AddImage
 		(
@@ -2500,27 +2170,21 @@ namespace
 		);
 
 		title = "renderer";
-		const bool isShaderNotReady =
-			slot.m_MaterialProgramState == render::MaterialProgramState::COMPILING ||
+		const bool isShaderNotReady = slot.m_MaterialProgramState == render::MaterialProgramState::COMPILING ||
 			slot.m_MaterialProgramState == render::MaterialProgramState::FAILED;
-		const MaterialResult* material = workspace.m_Document->Material();
+		const editor::MaterialResult* material = workspace.m_Document->Material();
 
 		if (isShaderNotReady && material != nullptr)
 		{
-			title = MaterialGPUPreviewTitle
-			(
-				*material,
-				slot.m_MaterialProgramState,
-				slot.m_HasMaterialPipeline
-			);
+			title = editor::MaterialGPUPreviewTitle(*material, slot.m_MaterialProgramState, slot.m_HasMaterialPipeline);
 		}
 
 		return title;
 	}
 
 	static const char* ChoosePlaceholderBaseColor(
-		Workspace& workspace,
-		const ViewportSlot& slot,
+		editor::Workspace& workspace,
+		const editor::ViewportSlot& slot,
 		ui::ColorRGBA& baseColor
 	)
 	{
@@ -2545,7 +2209,7 @@ namespace
 			}
 		}
 
-		if (const MaterialResult* material = workspace.m_Document->Material())
+		if (const editor::MaterialResult* material = workspace.m_Document->Material())
 		{
 			// The material's own surface, evaluated by the CPU interpreter, until the renderer publishes a texture.
 			auto encode = [](f32 discCenter)
@@ -2559,19 +2223,14 @@ namespace
 						  .b = encode(material->m_BaseColor[2]),
 						  .a = 1.0f };
 
-			title = MaterialGPUPreviewTitle
-			(
-				*material,
-				slot.m_MaterialProgramState,
-				slot.m_HasMaterialPipeline
-			);
+			title = editor::MaterialGPUPreviewTitle(*material, slot.m_MaterialProgramState, slot.m_HasMaterialPipeline);
 		}
 
 		return title;
 	}
 
 	static void DrawPlaceholderSphere(
-		const ViewportSlot& slot,
+		const editor::ViewportSlot& slot,
 		ImDrawList* drawList,
 		const ImVec2& origin,
 		const ImVec2& available,
@@ -2590,12 +2249,8 @@ namespace
 			const f32 discRadius = radius * (1.0f - t * 0.92f);
 			const ImVec2 discCenter(center.x - radius * 0.28f * t, center.y - radius * 0.32f * t);
 
-			const u32 color = ui::MixColors
-			(
-				ui::ScaleBrightness(basePacked, 0.35f),
-				ui::MixColors(basePacked, ui::PACKED_WHITE, 0.55f),
-				t
-			);
+			const u32 color =
+				ui::MixColors(ui::ScaleBrightness(basePacked, 0.35f), ui::MixColors(basePacked, ui::PACKED_WHITE, 0.55f), t);
 
 			drawList->AddCircleFilled(discCenter, discRadius, color, 48);
 		}
@@ -2605,15 +2260,11 @@ namespace
 		(
 			ImVec2(origin.x + 12.0f, origin.y + available.y - 24.0f),
 			ui::WithAlpha(ui::ThemeColor(ui::ColorRole::TEXT_DIMMED), 150),
-			MaterialPlaceholderFooter(slot.m_MaterialProgramState)
+			editor::MaterialPlaceholderFooter(slot.m_MaterialProgramState)
 		);
 	}
 
-	static void DrawViewportOverlayText(
-		const ViewportSlot& slot,
-		ImDrawList* drawList,
-		const ImVec2& origin
-	)
+	static void DrawViewportOverlayText(const editor::ViewportSlot& slot, ImDrawList* drawList, const ImVec2& origin)
 	{
 		if (slot.m_OverlayText[0] != '\0')
 		{
@@ -2636,23 +2287,21 @@ namespace
 		}
 	}
 
-	static void UpdateViewportInput(ViewportSlot& slot, const ImGuiIO& io, const ImVec2& origin)
+	static void UpdateViewportInput(editor::ViewportSlot& slot, const ImGuiIO& io, const ImVec2& origin)
 	{
-		ViewportInput& inputs = slot.m_Input;
+		editor::ViewportInput& inputs = slot.m_Input;
 		const bool isHovered = ImGui::IsItemHovered();
 		inputs.m_IsHovered = isHovered;
 		inputs.m_IsFocused = ImGui::IsWindowFocused();
-		inputs.m_MousePosition =
-			ui::Vec2{ .x = io.MousePos.x - origin.x, .y = io.MousePos.y - origin.y };
+		inputs.m_MousePosition = ui::Vec2{ .x = io.MousePos.x - origin.x, .y = io.MousePos.y - origin.y };
 
 		inputs.m_MouseDelta = ui::Vec2{ .x = io.MouseDelta.x, .y = io.MouseDelta.y };
 		inputs.m_WheelNotches = isHovered ? io.MouseWheel : 0.0f;
 		inputs.m_WasDoubleClicked = isHovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
 
-		constexpr int BUTTONS[3] =
-		{ ImGuiMouseButton_Left,
-									 ImGuiMouseButton_Right,
-									 ImGuiMouseButton_Middle };
+		constexpr int BUTTONS[3] = { ImGuiMouseButton_Left,
+			ImGuiMouseButton_Right,
+			ImGuiMouseButton_Middle };
 
 		for (int b = 0; b < 3; ++b)
 		{
@@ -2671,7 +2320,7 @@ namespace
 		}
 	}
 
-	void DrawViewport(Workspace& workspace)
+	void DrawViewport(editor::Workspace& workspace)
 	{
 		if (!ImGui::Begin("Viewport"))
 		{
@@ -2680,16 +2329,14 @@ namespace
 			return;
 		}
 
-		ViewportSlot& slot = workspace.m_Viewport;
+		editor::ViewportSlot& slot = workspace.m_Viewport;
 		ImGuiIO& io = ImGui::GetIO();
 		const ImVec2 origin = ImGui::GetCursorScreenPos();
 		const ImVec2 available = ImGui::GetContentRegionAvail();
 		slot.m_PanelOrigin = ui::Vec2{ .x = origin.x, .y = origin.y };
-		slot.m_PanelWidth =
-			static_cast<u32>(std::max(available.x * io.DisplayFramebufferScale.x, 0.0f));
+		slot.m_PanelWidth = static_cast<u32>(std::max(available.x * io.DisplayFramebufferScale.x, 0.0f));
 
-		slot.m_PanelHeight =
-			static_cast<u32>(std::max(available.y * io.DisplayFramebufferScale.y, 0.0f));
+		slot.m_PanelHeight = static_cast<u32>(std::max(available.y * io.DisplayFramebufferScale.y, 0.0f));
 
 		ImDrawList* drawList = ImGui::GetWindowDrawList();
 		drawList->AddRectFilled
@@ -2713,12 +2360,7 @@ namespace
 			DrawPlaceholderSphere(slot, drawList, origin, available, baseColor);
 		}
 
-		drawList->AddText
-		(
-			ImVec2(origin.x + 12.0f, origin.y + 10.0f),
-			ui::ThemeColor(ui::ColorRole::TEXT_DIMMED),
-			title
-		);
+		drawList->AddText(ImVec2(origin.x + 12.0f, origin.y + 10.0f), ui::ThemeColor(ui::ColorRole::TEXT_DIMMED), title);
 
 		DrawViewportOverlayText(slot, drawList, origin);
 
@@ -2727,8 +2369,7 @@ namespace
 		(
 			"##viewport_input",
 			ImVec2(std::max(available.x, 1.0f), std::max(available.y, 1.0f)),
-			ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight |
-				ImGuiButtonFlags_MouseButtonMiddle
+			ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight | ImGuiButtonFlags_MouseButtonMiddle
 		);
 
 		UpdateViewportInput(slot, io, origin);
@@ -2736,7 +2377,7 @@ namespace
 		ImGui::End();
 	}
 
-	void DrawLog(Workspace& workspace)
+	void DrawLog(editor::Workspace& workspace)
 	{
 		if (!ImGui::Begin("Log"))
 		{
@@ -2757,17 +2398,13 @@ namespace
 
 		// Every line is one text row of the same height, so only the rows in view cost anything (up to LOG_CAPACITY = 400).
 		ImGuiListClipper clipper;
-		clipper.Begin
-		(
-			static_cast<int>(workspace.m_Log.size()),
-			ImGui::GetTextLineHeightWithSpacing()
-		);
+		clipper.Begin(static_cast<int>(workspace.m_Log.size()), ImGui::GetTextLineHeightWithSpacing());
 
 		while (clipper.Step())
 		{
 			for (int row = clipper.DisplayStart; row < clipper.DisplayEnd; ++row)
 			{
-				const LogLine& line = workspace.m_Log[static_cast<size_t>(row)];
+				const editor::LogLine& line = workspace.m_Log[static_cast<size_t>(row)];
 				ImGui::PushStyleColor(ImGuiCol_Text, LogLevelColor(line.m_Level));
 				ImGui::Text("%-5s", LOG_LEVEL_NAMES[static_cast<u32>(line.m_Level)]);
 				ImGui::PopStyleColor();
@@ -2791,17 +2428,12 @@ namespace
 	// ---------------------------------------------------------------------------------------------------------------------
 	// Graph panel: canvas, drag and drop, context menu, event handling
 
-	static void ApplyEditedValues(ui::CanvasEvents& events, IDocument& document)
+	static void ApplyEditedValues(ui::CanvasEvents& events, editor::IDocument& document)
 	{
 		// Values edited on a card first: their socket indices belong to the view that was drawn.
 		if (events.m_EditedValueSocket != ui::INVALID_INDEX)
 		{
-			document.SetSocketComponent
-			(
-				events.m_EditedValueSocket,
-				events.m_EditedValueComponent,
-				events.m_EditedValue
-			);
+			document.SetSocketComponent(events.m_EditedValueSocket, events.m_EditedValueComponent, events.m_EditedValue);
 		}
 
 		if (events.m_EditedColorSocket != ui::INVALID_INDEX)
@@ -2810,20 +2442,20 @@ namespace
 		}
 	}
 
-	static void ApplyMovedLinks(Workspace& workspace, ui::CanvasEvents& events, IDocument& document)
+	static void ApplyMovedLinks(editor::Workspace& workspace, ui::CanvasEvents& events, editor::IDocument& document)
 	{
 		for (const ui::LinkMove& move : events.m_MovedLinks)
 		{
 			if (document.MoveLink(move.m_Link, move.m_FromSocket, move.m_ToSocket))
 			{
-				LogToWorkspace(workspace, LogLevel::INFO, "Moved link");
+				editor::LogToWorkspace(workspace, editor::LogLevel::INFO, "Moved link");
 			}
 			else
 			{
-				LogToWorkspace
+				editor::LogToWorkspace
 				(
 					workspace,
-					LogLevel::WARN,
+					editor::LogLevel::WARN,
 					"The link was not moved: the target refused it, the old link stays"
 				);
 			}
@@ -2831,9 +2463,9 @@ namespace
 	}
 
 	static void ApplyAddedLinks(
-		Workspace& workspace,
+		editor::Workspace& workspace,
 		ui::CanvasEvents& events,
-		IDocument& document,
+		editor::IDocument& document,
 		const ui::GraphView& viewAtDraw
 	)
 	{
@@ -2841,19 +2473,14 @@ namespace
 		{
 			if (!document.Connect(connection.m_FromSocket, connection.m_ToSocket))
 			{
-				LogToWorkspace
-				(
-					workspace,
-					LogLevel::WARN,
-					"Connection refused: the sockets do not fit"
-				);
+				editor::LogToWorkspace(workspace, editor::LogLevel::WARN, "Connection refused: the sockets do not fit");
 			}
 			else
 			{
-				LogToWorkspace
+				editor::LogToWorkspace
 				(
 					workspace,
-					LogLevel::INFO,
+					editor::LogLevel::INFO,
 					"Connected %s -> %s",
 					ui::SocketTypeName(viewAtDraw.m_Sockets[connection.m_FromSocket].m_Type),
 					ui::SocketTypeName(viewAtDraw.m_Sockets[connection.m_ToSocket].m_Type)
@@ -2862,7 +2489,7 @@ namespace
 		}
 	}
 
-	static void ApplyRequestedCommands(Workspace& workspace, ui::CanvasEvents& events)
+	static void ApplyRequestedCommands(editor::Workspace& workspace, ui::CanvasEvents& events)
 	{
 		if (events.m_IsDeleteRequested)
 		{
@@ -2896,11 +2523,7 @@ namespace
 
 		if (events.m_IsPasteRequested)
 		{
-			PasteClipboardNodes
-			(
-				workspace,
-				events.m_IsPointerOnCanvas ? &events.m_ClickWorldPosition : nullptr
-			);
+			PasteClipboardNodes(workspace, events.m_IsPointerOnCanvas ? &events.m_ClickWorldPosition : nullptr);
 		}
 
 		if (events.m_IsDuplicateRequested)
@@ -2909,10 +2532,10 @@ namespace
 		}
 	}
 
-	void ApplyCanvasEvents(Workspace& workspace, const ui::GraphView& viewAtDraw)
+	void ApplyCanvasEvents(editor::Workspace& workspace, const ui::GraphView& viewAtDraw)
 	{
 		ui::CanvasEvents& events = workspace.m_Events;
-		IDocument& document = *workspace.m_Document;
+		editor::IDocument& document = *workspace.m_Document;
 		ui::CanvasState& canvas = workspace.m_Canvas;
 
 		ApplyEditedValues(events, document);
@@ -2930,12 +2553,7 @@ namespace
 			OpenSearch
 			(
 				workspace,
-				ui::ScreenToWorld
-				(
-					canvas.m_View,
-					canvas.m_ScreenOrigin,
-					FromImVec2(ImGui::GetIO().MousePos)
-				),
+				ui::ScreenToWorld(canvas.m_View, canvas.m_ScreenOrigin, FromImVec2(ImGui::GetIO().MousePos)),
 				events.m_DroppedLinkSocket
 			);
 		}
@@ -2953,10 +2571,10 @@ namespace
 		if (events.m_NewActiveNode != ui::INVALID_INDEX)
 		{
 			document.SetActiveNode(events.m_NewActiveNode);
-			LogToWorkspace
+			editor::LogToWorkspace
 			(
 				workspace,
-				LogLevel::INFO,
+				editor::LogLevel::INFO,
 				"Preview shows %s",
 				viewAtDraw.m_Nodes[events.m_NewActiveNode].m_Title
 			);
@@ -2984,19 +2602,18 @@ namespace
 
 	// The context menu of a value field on a card: the Inspector's reset actions. A field of a vector input also
 	// offers to reset its own component.
-	void RecordContextItem(Workspace& workspace, const char* label);
+	void RecordContextItem(editor::Workspace& workspace, const char* label);
 
-	void DrawResetMenuItems(Workspace& workspace, const ui::GraphView& view)
+	void DrawResetMenuItems(editor::Workspace& workspace, const ui::GraphView& view)
 	{
-		IDocument& document = *workspace.m_Document;
+		editor::IDocument& document = *workspace.m_Document;
 		const u32 socket = workspace.m_ContextMenuSocket;
 		const u32 component = workspace.m_ContextMenuComponent;
 		const u32 node = workspace.m_ContextMenuNode;
 		RefreshResettableInputs(document, view, node, workspace.m_Scratch);
 		const std::vector<u32>& changedInputs = workspace.m_Scratch.m_ResettableInputs;
 
-		const bool canReset =
-			std::find(changedInputs.begin(), changedInputs.end(), socket) != changedInputs.end();
+		const bool canReset = std::find(changedInputs.begin(), changedInputs.end(), socket) != changedInputs.end();
 
 		bool isComponentResetChosen = false;
 
@@ -3004,16 +2621,9 @@ namespace
 			view.m_Sockets[socket].m_Type == ui::SocketType::VECTOR &&
 			component < ui::MAX_VECTOR_COMPONENTS)
 		{
-			const bool canResetComponent =
-				CanResetSocketComponent(document, view, socket, component);
+			const bool canResetComponent = CanResetSocketComponent(document, view, socket, component);
 
-			isComponentResetChosen = ImGui::MenuItem
-			(
-				COMPONENT_RESET_LABELS[component],
-				nullptr,
-				false,
-				canResetComponent
-			);
+			isComponentResetChosen = ImGui::MenuItem(COMPONENT_RESET_LABELS[component], nullptr, false, canResetComponent);
 
 			ui::ItemTooltip("Put this component back to the default of its node type.");
 		}
@@ -3030,14 +2640,10 @@ namespace
 		}
 
 		ui::ItemTooltip("Put this value back to the default of its node type.");
-		const bool isResetAllChosen =
-			ImGui::MenuItem("Reset all inputs", nullptr, false, !changedInputs.empty());
+		const bool isResetAllChosen = ImGui::MenuItem("Reset all inputs", nullptr, false, !changedInputs.empty());
 
 		RecordContextItem(workspace, "Reset all inputs");
-		ui::ItemTooltip
-		(
-			"Put every unlinked input of this node back to its default, as one undo step."
-		);
+		ui::ItemTooltip("Put every unlinked input of this node back to its default, as one undo step.");
 
 		ImGui::Separator();
 
@@ -3057,7 +2663,7 @@ namespace
 		}
 	}
 
-	void RecordContextItem(Workspace& workspace, const char* label)
+	void RecordContextItem(editor::Workspace& workspace, const char* label)
 	{
 		if (workspace.m_Probe != nullptr && workspace.m_Probe->m_ContextItemLabel != nullptr &&
 			std::strcmp(workspace.m_Probe->m_ContextItemLabel, label) == 0)
@@ -3069,7 +2675,7 @@ namespace
 		}
 	}
 
-	static void AcceptNodeTypeDrop(Workspace& workspace)
+	static void AcceptNodeTypeDrop(editor::Workspace& workspace)
 	{
 		if (ImGui::BeginDragDropTarget())
 		{
@@ -3086,10 +2692,10 @@ namespace
 
 				const u32 node = workspace.m_Document->AddNode(kind, world);
 				SelectOnly(workspace, node);
-				LogToWorkspace
+				editor::LogToWorkspace
 				(
 					workspace,
-					LogLevel::INFO,
+					editor::LogLevel::INFO,
 					"Added %s",
 					workspace.m_Document->NodeTypes()[kind].m_Name
 				);
@@ -3099,7 +2705,7 @@ namespace
 		}
 	}
 
-	static void DrawContextNodeItems(Workspace& workspace, bool isOnNode)
+	static void DrawContextNodeItems(editor::Workspace& workspace, bool isOnNode)
 	{
 		if (ImGui::MenuItem("Add node...", "Shift+A"))
 		{
@@ -3144,7 +2750,7 @@ namespace
 		ImGui::Separator();
 	}
 
-	static void DrawContextEditItems(Workspace& workspace, bool isOnNode)
+	static void DrawContextEditItems(editor::Workspace& workspace, bool isOnNode)
 	{
 		if (ImGui::MenuItem("Cut", "Ctrl+X", false, isOnNode))
 		{
@@ -3195,21 +2801,16 @@ namespace
 		ui::ItemTooltip(CommandTooltip(Command::DELETE_AND_RECONNECT));
 	}
 
-	void DrawGraph(Workspace& workspace)
+	void DrawGraph(editor::Workspace& workspace)
 	{
 		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
-		ImGui::PushStyleColor
-		(
-			ImGuiCol_WindowBg,
-			ToImVec4(ui::ThemeColor(ui::ColorRole::CANVAS_BACKGROUND))
-		);
+		ImGui::PushStyleColor(ImGuiCol_WindowBg, ToImVec4(ui::ThemeColor(ui::ColorRole::CANVAS_BACKGROUND)));
 
 		const bool isOpen = ImGui::Begin
 		(
 			"Graph",
 			nullptr,
-			ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse |
-				ImGuiWindowFlags_NoNavInputs
+			ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoNavInputs
 		);
 
 		ImGui::PopStyleColor();
@@ -3264,7 +2865,7 @@ namespace
 	// Popups: add-node search and the command palette
 
 	static void ResolveSearchLink(
-		const Workspace& workspace,
+		const editor::Workspace& workspace,
 		const ui::GraphView& view,
 		bool filterByLink,
 		u32& linkType,
@@ -3280,29 +2881,27 @@ namespace
 			for (const ui::NodeRow& node : view.m_Nodes)
 			{
 				if (workspace.m_SearchFromSocket >= node.m_FirstSocket &&
-					workspace.m_SearchFromSocket <
-						node.m_FirstSocket + node.m_OutputCount + node.m_InputCount)
+					workspace.m_SearchFromSocket < node.m_FirstSocket + node.m_OutputCount + node.m_InputCount)
 				{
-					fromOutput =
-						(workspace.m_SearchFromSocket - node.m_FirstSocket) < node.m_OutputCount;
+					fromOutput = (workspace.m_SearchFromSocket - node.m_FirstSocket) < node.m_OutputCount;
 				}
 			}
 		}
 	}
 
 	static void CollectSearchHits(
-		Workspace& workspace,
+		editor::Workspace& workspace,
 		const ui::GraphView& view,
 		bool filterByLink,
 		u32 linkType,
 		bool fromOutput,
-		const std::vector<NodeType>& kinds,
+		const std::vector<editor::NodeType>& kinds,
 		std::vector<u32>& hits
 	)
 	{
 		for (u32 i = 0; i < kinds.size(); ++i)
 		{
-			const bool matchesQuery = TypeMatches(kinds[i], workspace.m_SearchQuery);
+			const bool matchesQuery = editor::TypeMatches(kinds[i], workspace.m_SearchQuery);
 
 			if (!matchesQuery)
 			{
@@ -3327,7 +2926,7 @@ namespace
 			: std::clamp(workspace.m_SearchIndex, 0, static_cast<i32>(hits.size()) - 1);
 	}
 
-	static void PlaceSearchWindow(const Workspace& workspace, const ImVec2& mouse)
+	static void PlaceSearchWindow(const editor::Workspace& workspace, const ImVec2& mouse)
 	{
 		if (workspace.m_WasSearchJustOpened)
 		{
@@ -3345,11 +2944,7 @@ namespace
 		}
 	}
 
-	static void DrawSearchHeading(
-		bool filterByLink,
-		ui::SocketType linkDisplayType,
-		bool fromOutput
-	)
+	static void DrawSearchHeading(bool filterByLink, ui::SocketType linkDisplayType, bool fromOutput)
 	{
 		ImGui::PushFont(ui::GetFonts().m_Bold, HEADING_FONT_SIZE);
 
@@ -3371,7 +2966,7 @@ namespace
 		ImGui::PopFont();
 	}
 
-	static void DrawSearchInput(Workspace& workspace, size_t hitCount)
+	static void DrawSearchInput(editor::Workspace& workspace, size_t hitCount)
 	{
 		if (workspace.m_WasSearchJustOpened)
 		{
@@ -3380,27 +2975,17 @@ namespace
 
 		ImGui::SetNextItemWidth(-1.0f);
 
-		if (ImGui::InputTextWithHint
-			(
-				"##q",
-				"Type to search...",
-				workspace.m_SearchQuery,
-				sizeof(workspace.m_SearchQuery)
-			))
+		if (ImGui::InputTextWithHint("##q", "Type to search...", workspace.m_SearchQuery, sizeof(workspace.m_SearchQuery)))
 		{
 			workspace.m_SearchIndex = 0;
 		}
 
-		ui::ItemTooltip
-		(
-			"Type part of a node's name, category or description. Up and Down choose, Enter adds, Escape "
-			"closes."
-		);
+		ui::ItemTooltip("Type part of a node's name, category or description. Up and Down choose, Enter adds, Escape "
+						"closes.");
 
 		if (ImGui::IsKeyPressed(ImGuiKey_DownArrow))
 		{
-			workspace.m_SearchIndex =
-				std::min(workspace.m_SearchIndex + 1, static_cast<i32>(hitCount) - 1);
+			workspace.m_SearchIndex = std::min(workspace.m_SearchIndex + 1, static_cast<i32>(hitCount) - 1);
 		}
 
 		if (ImGui::IsKeyPressed(ImGuiKey_UpArrow))
@@ -3410,14 +2995,14 @@ namespace
 	}
 
 	static void DrawSearchRow(
-		Workspace& workspace,
-		const std::vector<NodeType>& kinds,
+		editor::Workspace& workspace,
+		const std::vector<editor::NodeType>& kinds,
 		const std::vector<u32>& hits,
 		u32 row,
 		i32& chosen
 	)
 	{
-		const NodeType& kind = kinds[hits[row]];
+		const editor::NodeType& kind = kinds[hits[row]];
 		ImGui::PushID(static_cast<int>(row));
 		const ImVec2 origin = ImGui::GetCursorScreenPos();
 
@@ -3466,8 +3051,8 @@ namespace
 	}
 
 	static void AddSearchedNode(
-		Workspace& workspace,
-		const std::vector<NodeType>& kinds,
+		editor::Workspace& workspace,
+		const std::vector<editor::NodeType>& kinds,
 		const std::vector<u32>& hits,
 		i32 chosen,
 		bool filterByLink,
@@ -3483,14 +3068,13 @@ namespace
 			position.x -= ui::NODE_WIDTH;
 		}
 
-		const u32 node =
-			workspace.m_Document->AddLinkedNode(kindIndex, position, workspace.m_SearchFromSocket);
+		const u32 node = workspace.m_Document->AddLinkedNode(kindIndex, position, workspace.m_SearchFromSocket);
 
 		SelectOnly(workspace, node);
-		LogToWorkspace(workspace, LogLevel::INFO, "Added %s", kinds[kindIndex].m_Name);
+		editor::LogToWorkspace(workspace, editor::LogLevel::INFO, "Added %s", kinds[kindIndex].m_Name);
 	}
 
-	void DrawSearchPopup(Workspace& workspace)
+	void DrawSearchPopup(editor::Workspace& workspace)
 	{
 		if (!workspace.m_IsSearchOpen)
 		{
@@ -3501,12 +3085,12 @@ namespace
 		bool fromOutput = true;
 		u32 linkType = static_cast<u32>(ui::SocketType::FLOAT); // the document's type id
 		ui::SocketType linkDisplayType = ui::SocketType::FLOAT; // its colour and name
-		const bool filterByLink = workspace.m_SearchFromSocket != ui::INVALID_INDEX &&
-			workspace.m_SearchFromSocket < view.m_Sockets.size();
+		const bool filterByLink =
+			workspace.m_SearchFromSocket != ui::INVALID_INDEX && workspace.m_SearchFromSocket < view.m_Sockets.size();
 
 		ResolveSearchLink(workspace, view, filterByLink, linkType, linkDisplayType, fromOutput);
 
-		const std::vector<NodeType>& kinds = workspace.m_Document->NodeTypes();
+		const std::vector<editor::NodeType>& kinds = workspace.m_Document->NodeTypes();
 		std::vector<u32>& hits = workspace.m_SearchHits;
 		hits.clear();
 
@@ -3519,8 +3103,7 @@ namespace
 		ImGui::SetNextWindowSize(ImVec2(ui::Scaled(SEARCH_WIDTH), 0.0f));
 		PushScaledWindowPadding(8.0f, 8.0f);
 		const ImGuiWindowFlags flags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
-			ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings |
-			ImGuiWindowFlags_NoDocking;
+			ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking;
 		bool keepOpen = true;
 
 		if (ImGui::Begin("##add_node_search", &keepOpen, flags))
@@ -3530,10 +3113,8 @@ namespace
 			DrawSearchInput(workspace, hits.size());
 
 			i32 chosen = -1;
-			const u32 first = static_cast<u32>
-			(
-				std::max(workspace.m_SearchIndex - static_cast<i32>(SEARCH_VISIBLE_ROWS) + 1, 0)
-			);
+			const u32 first =
+				static_cast<u32>(std::max(workspace.m_SearchIndex - static_cast<i32>(SEARCH_VISIBLE_ROWS) + 1, 0));
 
 			for (u32 row = first; row < hits.size() && row < first + SEARCH_VISIBLE_ROWS; ++row)
 			{
@@ -3579,18 +3160,14 @@ namespace
 	constexpr i32 AUTOSAVE_STEP_SECONDS = 10;
 
 	// Edit > Preferences: the settings that are saved in the settings file and act at once.
-	void DrawPreferencesWindow(Workspace& workspace)
+	void DrawPreferencesWindow(editor::Workspace& workspace)
 	{
 		if (!workspace.m_IsPreferencesOpen)
 		{
 			return;
 		}
 
-		ImGui::SetNextWindowSize
-		(
-			ImVec2(ui::Scaled(PREFERENCES_WIDTH), 0.0f),
-			ImGuiCond_FirstUseEver
-		);
+		ImGui::SetNextWindowSize(ImVec2(ui::Scaled(PREFERENCES_WIDTH), 0.0f), ImGuiCond_FirstUseEver);
 
 		if (!ImGui::Begin("Preferences", &workspace.m_IsPreferencesOpen))
 		{
@@ -3607,10 +3184,7 @@ namespace
 		);
 
 		ImGui::Checkbox("Performance HUD", &workspace.m_PerformancePanel.m_IsHUDVisible);
-		ui::ItemTooltip
-		(
-			"Show the live frame numbers over the node canvas; drag it where you want it."
-		);
+		ui::ItemTooltip("Show the live frame numbers over the node canvas; drag it where you want it.");
 
 		// the slider keeps its value while it is dragged; the scale changes when it is let go (the layout is rebuilt)
 		const ImGuiID scaleId = ImGui::GetID("##ui_scale");
@@ -3622,17 +3196,14 @@ namespace
 		}
 
 		ImGui::SetNextItemWidth(ui::Scaled(PREFERENCES_SLIDER_WIDTH));
-		ImGui::SliderFloat("##ui_scale", &draft, MIN_UI_SCALE, MAX_UI_SCALE, "UI scale %.2f");
+		ImGui::SliderFloat("##ui_scale", &draft, editor::MIN_UI_SCALE, editor::MAX_UI_SCALE, "UI scale %.2f");
 
 		if (ImGui::IsItemDeactivatedAfterEdit())
 		{
-			workspace.m_UIScaleSetting = std::clamp(draft, MIN_UI_SCALE, MAX_UI_SCALE);
+			workspace.m_UIScaleSetting = std::clamp(draft, editor::MIN_UI_SCALE, editor::MAX_UI_SCALE);
 		}
 
-		ui::ItemTooltip
-		(
-			"Size of the text and the controls (0.5 to 4). Applied when you let go of the slider."
-		);
+		ui::ItemTooltip("Size of the text and the controls (0.5 to 4). Applied when you let go of the slider.");
 
 		ImGui::SameLine();
 
@@ -3655,8 +3226,7 @@ namespace
 				ImGuiInputTextFlags_EnterReturnsTrue
 			))
 		{
-			workspace.m_AutosaveIntervalSeconds =
-				ValidAutosaveInterval(static_cast<u32>(std::max(seconds, 0)));
+			workspace.m_AutosaveIntervalSeconds = editor::ValidAutosaveInterval(static_cast<u32>(std::max(seconds, 0)));
 		}
 
 		ui::ItemTooltip
@@ -3669,15 +3239,15 @@ namespace
 
 	// The Preferences window and the Performance HUD, which is first placed in the top-right corner of the Node Graph canvas (the
 	// canvas of this frame, when it is shown).
-	void DrawPreferencesAndHUD(Workspace& workspace)
+	void DrawPreferencesAndHUD(editor::Workspace& workspace)
 	{
 		DrawPreferencesWindow(workspace);
-		PerformancePanel& performance = workspace.m_PerformancePanel;
+		editor::PerformancePanel& performance = workspace.m_PerformancePanel;
 		const ui::CanvasState& canvas = workspace.m_Canvas;
 		performance.m_HasHUDAnchor = canvas.m_ScreenSize.x > 0.0f;
 		performance.m_HUDAnchorX = canvas.m_ScreenOrigin.x + canvas.m_ScreenSize.x;
 		performance.m_HUDAnchorY = canvas.m_ScreenOrigin.y;
-		DrawPerformanceHUD(performance);
+		editor::DrawPerformanceHUD(performance);
 	}
 
 	static void PushPaletteWindowStyle()
@@ -3700,33 +3270,28 @@ namespace
 		ImGui::PushStyleColor(ImGuiCol_Border, ToImVec4(ui::ThemeColor(ui::ColorRole::ACCENT)));
 	}
 
-	static void CollectPaletteHits(Workspace& workspace, std::vector<u32>& hits)
+	static void CollectPaletteHits(editor::Workspace& workspace, std::vector<u32>& hits)
 	{
 		for (u32 i = 0; i < sizeof(COMMANDS) / sizeof(COMMANDS[0]); ++i)
 		{
-			if (MatchesCommandQuery(COMMANDS[i].m_Name, workspace.m_PaletteQuery))
+			if (editor::MatchesCommandQuery(COMMANDS[i].m_Name, workspace.m_PaletteQuery))
 			{
 				hits.push_back(i);
 			}
 		}
 
-		workspace.m_PaletteIndex = hits.empty()
+		workspace.m_PaletteIndex =
+			hits.empty()
 			? 0
 			: std::clamp(workspace.m_PaletteIndex, 0, static_cast<i32>(hits.size()) - 1);
 	}
 
-	static void DrawPaletteQueryInput(Workspace& workspace)
+	static void DrawPaletteQueryInput(editor::Workspace& workspace)
 	{
 		ImGui::PushFont(ui::GetFonts().m_Regular, 18.0f);
 		ImGui::SetNextItemWidth(-1.0f);
 
-		if (ImGui::InputTextWithHint
-			(
-				"##pq",
-				"Type a command...",
-				workspace.m_PaletteQuery,
-				sizeof(workspace.m_PaletteQuery)
-			))
+		if (ImGui::InputTextWithHint("##pq", "Type a command...", workspace.m_PaletteQuery, sizeof(workspace.m_PaletteQuery)))
 		{
 			workspace.m_PaletteIndex = 0;
 		}
@@ -3739,12 +3304,7 @@ namespace
 		ImGui::PopFont();
 	}
 
-	static void DrawPaletteRow(
-		Workspace& workspace,
-		const std::vector<u32>& hits,
-		u32 row,
-		i32& chosen
-	)
+	static void DrawPaletteRow(editor::Workspace& workspace, const std::vector<u32>& hits, u32 row, i32& chosen)
 	{
 		const CommandEntry& command = COMMANDS[hits[row]];
 		const bool isEnabled = IsCommandEnabled(workspace, command.m_Command);
@@ -3766,7 +3326,8 @@ namespace
 		ui::ItemTooltip(command.m_Tooltip);
 		ImDrawList* drawList = ImGui::GetWindowDrawList();
 		const f32 centerY = origin.y + (RowHeight() - ImGui::GetFontSize()) * 0.5f;
-		const u32 textColor = isEnabled
+		const u32 textColor =
+			isEnabled
 			? ui::ThemeColor(ui::ColorRole::TEXT)
 			: ui::WithAlpha(ui::ThemeColor(ui::ColorRole::TEXT_DIMMED), 110);
 
@@ -3775,20 +3336,12 @@ namespace
 		if (command.m_Shortcut[0])
 		{
 			const f32 shortcutWidth = ImGui::CalcTextSize(command.m_Shortcut).x;
-			const ImVec2 shortcutOrigin
-			(
-				origin.x + ImGui::GetContentRegionAvail().x - shortcutWidth - 16.0f,
-				centerY - 2.0f
-			);
+			const ImVec2 shortcutOrigin(origin.x + ImGui::GetContentRegionAvail().x - shortcutWidth - 16.0f, centerY - 2.0f);
 
 			drawList->AddRectFilled
 			(
 				shortcutOrigin,
-				ImVec2
-				(
-					shortcutOrigin.x + shortcutWidth + 12.0f,
-					shortcutOrigin.y + ImGui::GetFontSize() + 4.0f
-				),
+				ImVec2(shortcutOrigin.x + shortcutWidth + 12.0f, shortcutOrigin.y + ImGui::GetFontSize() + 4.0f),
 				ui::ThemeColor(ui::ColorRole::WIDGET_BACKGROUND),
 				5.0f
 			);
@@ -3804,7 +3357,7 @@ namespace
 		ImGui::PopID();
 	}
 
-	void DrawCommandPalette(Workspace& workspace)
+	void DrawCommandPalette(editor::Workspace& workspace)
 	{
 		if (!workspace.m_IsPaletteOpen)
 		{
@@ -3813,8 +3366,8 @@ namespace
 
 		PushPaletteWindowStyle();
 		const ImGuiWindowFlags flags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
-			ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings |
-			ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoMove;
+			ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking |
+			ImGuiWindowFlags_NoMove;
 		bool keepOpen = true;
 
 		if (ImGui::Begin("##command_palette", &keepOpen, flags))
@@ -3833,8 +3386,7 @@ namespace
 
 			if (ImGui::IsKeyPressed(ImGuiKey_DownArrow))
 			{
-				workspace.m_PaletteIndex =
-					std::min(workspace.m_PaletteIndex + 1, static_cast<i32>(hits.size()) - 1);
+				workspace.m_PaletteIndex = std::min(workspace.m_PaletteIndex + 1, static_cast<i32>(hits.size()) - 1);
 			}
 
 			if (ImGui::IsKeyPressed(ImGuiKey_UpArrow))
@@ -3844,10 +3396,8 @@ namespace
 
 			i32 chosen = -1;
 			const u32 PALETTE_VISIBLE_ROWS = 12;
-			const u32 first = static_cast<u32>
-			(
-				std::max(workspace.m_PaletteIndex - static_cast<i32>(PALETTE_VISIBLE_ROWS) + 1, 0)
-			);
+			const u32 first =
+				static_cast<u32>(std::max(workspace.m_PaletteIndex - static_cast<i32>(PALETTE_VISIBLE_ROWS) + 1, 0));
 
 			for (u32 row = first; row < hits.size() && row < first + PALETTE_VISIBLE_ROWS; ++row)
 			{
@@ -3863,8 +3413,7 @@ namespace
 
 			if (shouldRunSelected)
 			{
-				const Command selectedCommand =
-					COMMANDS[hits[static_cast<u32>(workspace.m_PaletteIndex)]].m_Command;
+				const Command selectedCommand = COMMANDS[hits[static_cast<u32>(workspace.m_PaletteIndex)]].m_Command;
 				shouldRunSelected = IsCommandEnabled(workspace, selectedCommand);
 			}
 
@@ -3883,8 +3432,7 @@ namespace
 
 			if (!shouldClosePalette && !workspace.m_WasPaletteJustOpened)
 			{
-				const bool isFocused =
-					ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
+				const bool isFocused = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
 
 				shouldClosePalette = !isFocused;
 			}
@@ -3903,7 +3451,7 @@ namespace
 	}
 
 	// `command` is one of the two save commands.
-	void RunSaveShortcut(Workspace& workspace, Command command)
+	void RunSaveShortcut(editor::Workspace& workspace, Command command)
 	{
 		if (IsCommandEnabled(workspace, command))
 		{
@@ -3911,16 +3459,16 @@ namespace
 		}
 		else
 		{
-			LogToWorkspace(workspace, LogLevel::WARN, "Save: only a material graph can be saved");
+			editor::LogToWorkspace(workspace, editor::LogLevel::WARN, "Save: only a material graph can be saved");
 		}
 	}
 
 	// Ctrl+S, Ctrl+O and Ctrl+N (ChooseFileShortcut) and Ctrl+Shift+S. Open and new ask about unsaved changes like the
 	// menu items.
-	void HandleFileShortcuts(Workspace& workspace, bool isQuestionOpen)
+	void HandleFileShortcuts(editor::Workspace& workspace, bool isQuestionOpen)
 	{
 		const ImGuiIO& io = ImGui::GetIO();
-		const FileShortcutKeys keys{
+		const editor::FileShortcutKeys keys{
 			.m_IsControlDown = io.KeyCtrl,
 			.m_IsShiftDown = io.KeyShift,
 			.m_IsAltDown = io.KeyAlt,
@@ -3932,8 +3480,7 @@ namespace
 		};
 
 		// ChooseFileShortcut takes chords of Ctrl alone.
-		const bool isSaveAsChord = keys.m_IsControlDown && keys.m_IsShiftDown &&
-			!keys.m_IsAltDown && keys.m_WasSavePressed;
+		const bool isSaveAsChord = keys.m_IsControlDown && keys.m_IsShiftDown && !keys.m_IsAltDown && keys.m_WasSavePressed;
 
 		if (isSaveAsChord && !keys.m_IsTextInputActive && !keys.m_IsQuestionOpen)
 		{
@@ -3942,29 +3489,29 @@ namespace
 			return;
 		}
 
-		switch (ChooseFileShortcut(keys))
+		switch (editor::ChooseFileShortcut(keys))
 		{
-		case FileShortcut::NEW_DOCUMENT: RunCommand(workspace, Command::NEW_DOCUMENT); break;
-		case FileShortcut::OPEN_DOCUMENT:
+		case editor::FileShortcut::NEW_DOCUMENT: RunCommand(workspace, Command::NEW_DOCUMENT); break;
+		case editor::FileShortcut::OPEN_DOCUMENT:
 			if (IsCommandEnabled(workspace, Command::OPEN_DOCUMENT))
 			{
 				RunCommand(workspace, Command::OPEN_DOCUMENT);
 			}
 
 			break;
-		case FileShortcut::SAVE_DOCUMENT: RunSaveShortcut(workspace, Command::SAVE_DOCUMENT); break;
-		case FileShortcut::NONE: break;
+		case editor::FileShortcut::SAVE_DOCUMENT: RunSaveShortcut(workspace, Command::SAVE_DOCUMENT); break;
+		case editor::FileShortcut::NONE: break;
 		}
 	}
 
-	void HandleGlobalShortcuts(Workspace& workspace)
+	void HandleGlobalShortcuts(editor::Workspace& workspace)
 	{
 		ImGuiIO& io = ImGui::GetIO();
 		const bool isTourQuestionOpen =
-			workspace.m_Tour.m_Status == TourStatus::NEEDS_SAVE_DECISION &&
+			workspace.m_Tour.m_Status == editor::TourStatus::NEEDS_SAVE_DECISION &&
 			!workspace.m_IsTourWaitingForSave;
-		const bool isQuestionOpen = workspace.m_PendingDiscard != DiscardAction::NONE ||
-			isTourQuestionOpen || !workspace.m_Autosave.m_RecoveryOffers.empty();
+		const bool isQuestionOpen = workspace.m_PendingDiscard != editor::DiscardAction::NONE || isTourQuestionOpen ||
+			!workspace.m_Autosave.m_RecoveryOffers.empty();
 
 		HandleFileShortcuts(workspace, isQuestionOpen);
 
@@ -3986,8 +3533,7 @@ namespace
 		const bool isHistoryKeyConsumed = workspace.m_OutlinerPanel.m_IsHistoryKeyConsumed;
 		workspace.m_OutlinerPanel.m_IsHistoryKeyConsumed = false;
 
-		if (!isHistoryKeyConsumed && io.KeyCtrl && io.KeyAlt &&
-			ImGui::IsKeyPressed(ImGuiKey_Z, false))
+		if (!isHistoryKeyConsumed && io.KeyCtrl && io.KeyAlt && ImGui::IsKeyPressed(ImGuiKey_Z, false))
 		{
 			// Vim's g+ / g-
 			RunCommand(workspace, io.KeyShift ? Command::LATER : Command::EARLIER);
@@ -4014,7 +3560,7 @@ namespace
 	// The names ApplyStartupOptions acts on ("" asks for nothing). Checked before the first frame, so that a short
 	// run cannot pass over a name nobody handles.
 	// Opens a panel in a mode (TOUR_PANEL_SETUPS: --app.open-panel and a tour step's m_OpenPanel) and brings it to the front.
-	void ApplyPanelSetup(Workspace& workspace, std::string_view setup)
+	void ApplyPanelSetup(editor::Workspace& workspace, std::string_view setup)
 	{
 		if (setup == "framegraph")
 		{
@@ -4030,8 +3576,7 @@ namespace
 		}
 		else if (setup.starts_with("model-viewer"))
 		{
-			workspace.m_ModelViewerPanel.m_Request.m_UsesGraphMaterial =
-				setup == "model-viewer-graph";
+			workspace.m_ModelViewerPanel.m_Request.m_UsesGraphMaterial = setup == "model-viewer-graph";
 			ImGui::SetWindowFocus("Model Viewer");
 		}
 		else if (setup.starts_with("stress"))
@@ -4074,7 +3619,7 @@ namespace
 	constexpr u64 STARTUP_OPTIONS_FRAME = 2;
 
 	// Selection and view requests from the command line, applied once the canvas knows its size (STARTUP_OPTIONS_FRAME).
-	void ApplyStartupOptions(Workspace& workspace)
+	void ApplyStartupOptions(editor::Workspace& workspace)
 	{
 		const ui::GraphView view = workspace.m_Document->View();
 		workspace.m_Canvas.m_IsNodeSelected.Assign(static_cast<u32>(view.m_Nodes.size()), false);
@@ -4118,17 +3663,12 @@ namespace
 			}
 
 			workspace.m_Canvas.m_View.m_Zoom = workspace.m_Options.m_Zoom;
-			workspace.m_Canvas.m_View = ui::CenterViewOn
-			(
-				workspace.m_Canvas.m_View,
-				workspace.m_Canvas.m_ScreenSize,
-				target
-			);
+			workspace.m_Canvas.m_View = ui::CenterViewOn(workspace.m_Canvas.m_View, workspace.m_Canvas.m_ScreenSize, target);
 
 			workspace.m_Canvas.m_IsFitPending = false;
 		}
 
-		if (IsTourPanelSetup(workspace.m_Options.m_OpenPanel))
+		if (editor::IsTourPanelSetup(workspace.m_Options.m_OpenPanel))
 		{
 			ApplyPanelSetup(workspace, workspace.m_Options.m_OpenPanel);
 		}
@@ -4147,7 +3687,7 @@ namespace
 	// ---------------------------------------------------------------------------------------------------------------------
 	// History panel and guided tour
 
-	void DrawHistoryWindow(Workspace& workspace)
+	void DrawHistoryWindow(editor::Workspace& workspace)
 	{
 		if (!ImGui::Begin("History"))
 		{
@@ -4156,7 +3696,7 @@ namespace
 			return;
 		}
 
-		IDocument& document = *workspace.m_Document;
+		editor::IDocument& document = *workspace.m_Document;
 		const undo::UndoHistory* history = document.History();
 
 		if (history == nullptr)
@@ -4167,38 +3707,38 @@ namespace
 			return;
 		}
 
-		const HistoryPanelResult result = DrawHistoryPanel(*history, workspace.m_HistoryLayout);
+		const editor::HistoryPanelResult result = editor::DrawHistoryPanel(*history, workspace.m_HistoryLayout);
 		ImGui::End();
 
 		switch (result.m_Action)
 		{
-		case HistoryAction::JUMP:
+		case editor::HistoryAction::JUMP:
 		{
-			LogToWorkspace
+			editor::LogToWorkspace
 			(
 				workspace,
-				LogLevel::INFO,
+				editor::LogLevel::INFO,
 				"History: state %u (%s)",
 				result.m_Step,
 				history->m_Steps[result.m_Step].m_Label
 			);
 
-			NavigationSnapshot before;
+			editor::NavigationSnapshot before;
 			CaptureNavigationSnapshot(before, document.View(), workspace.m_Canvas);
 			document.JumpToStep(result.m_Step);
 			SelectNavigationChanges(before, document.View(), workspace.m_Canvas);
 			break;
 		}
-		case HistoryAction::UNDO: RunCommand(workspace, Command::UNDO); break;
-		case HistoryAction::REDO: RunCommand(workspace, Command::REDO); break;
-		case HistoryAction::EARLIER: RunCommand(workspace, Command::EARLIER); break;
-		case HistoryAction::LATER: RunCommand(workspace, Command::LATER); break;
-		case HistoryAction::NONE: break;
+		case editor::HistoryAction::UNDO: RunCommand(workspace, Command::UNDO); break;
+		case editor::HistoryAction::REDO: RunCommand(workspace, Command::REDO); break;
+		case editor::HistoryAction::EARLIER: RunCommand(workspace, Command::EARLIER); break;
+		case editor::HistoryAction::LATER: RunCommand(workspace, Command::LATER); break;
+		case editor::HistoryAction::NONE: break;
 		}
 	}
 
 	// The id of the undo-tree state the document is in; 0 for a document without history.
-	u32 CurrentHistoryState(const IDocument& document)
+	u32 CurrentHistoryState(const editor::IDocument& document)
 	{
 		const undo::UndoHistory* history = document.History();
 
@@ -4206,29 +3746,29 @@ namespace
 	}
 
 	// Opens the tour's fresh document (the scene the tour names) and starts it on its first state.
-	void BeginPendingTour(Workspace& workspace)
+	void BeginPendingTour(editor::Workspace& workspace)
 	{
 		workspace.m_IsTourStartPending = false;
-		TourRun& run = workspace.m_Tour;
+		editor::TourRun& run = workspace.m_Tour;
 
-		if (run.m_Status != TourStatus::READY)
+		if (run.m_Status != editor::TourStatus::READY)
 		{
 			return;
 		}
 
-		if (!LoadScene(workspace, run.m_File.m_Scene.c_str()))
+		if (!editor::LoadScene(workspace, run.m_File.m_Scene.c_str()))
 		{
-			StopTour(run); // without its fresh document the tour would edit the open one
+			editor::StopTour(run); // without its fresh document the tour would edit the open one
 
 			return;
 		}
 
 		BeginTour(run, *workspace.m_Document);
-		workspace.m_TourFocusedStep = NO_TOUR_INDEX;
-		LogToWorkspace
+		workspace.m_TourFocusedStep = editor::NO_TOUR_INDEX;
+		editor::LogToWorkspace
 		(
 			workspace,
-			LogLevel::OK,
+			editor::LogLevel::OK,
 			"Tour '%s': %u steps",
 			run.m_File.m_Name.c_str(),
 			static_cast<u32>(run.m_File.m_Steps.size())
@@ -4236,14 +3776,9 @@ namespace
 	}
 
 	// Screen rectangle of a highlight target ("library", "node:2", ...); false when it is not on screen.
-	bool HighlightRect(
-		const Workspace& workspace,
-		const std::string& target,
-		ImVec2& min,
-		ImVec2& max
-	)
+	bool HighlightRect(const editor::Workspace& workspace, const std::string& target, ImVec2& min, ImVec2& max)
 	{
-		if (const TourPanelTarget* panel = FindTourPanelTarget(target))
+		if (const editor::TourPanelTarget* panel = editor::FindTourPanelTarget(target))
 		{
 			const ImGuiWindow* window = ImGui::FindWindowByName(panel->m_WindowName);
 
@@ -4261,12 +3796,7 @@ namespace
 		if (target.rfind("node:", 0) == 0)
 		{
 			const u32 number = static_cast<u32>(std::strtoul(target.c_str() + 5, nullptr, 10));
-			const u32 viewIndex = TourNodeViewIndex
-			(
-				workspace.m_Tour,
-				*workspace.m_Document,
-				static_cast<i32>(number)
-			);
+			const u32 viewIndex = TourNodeViewIndex(workspace.m_Tour, *workspace.m_Document, static_cast<i32>(number));
 
 			if (viewIndex >= workspace.m_Canvas.m_NodeLayouts.size())
 			{
@@ -4274,19 +3804,9 @@ namespace
 			}
 
 			const ui::Rect& rect = workspace.m_Canvas.m_NodeLayouts[viewIndex].m_Rect;
-			const ui::Vec2 a = ui::WorldToScreen
-			(
-				workspace.m_Canvas.m_View,
-				workspace.m_Canvas.m_ScreenOrigin,
-				rect.min
-			);
+			const ui::Vec2 a = ui::WorldToScreen(workspace.m_Canvas.m_View, workspace.m_Canvas.m_ScreenOrigin, rect.min);
 
-			const ui::Vec2 b = ui::WorldToScreen
-			(
-				workspace.m_Canvas.m_View,
-				workspace.m_Canvas.m_ScreenOrigin,
-				rect.max
-			);
+			const ui::Vec2 b = ui::WorldToScreen(workspace.m_Canvas.m_View, workspace.m_Canvas.m_ScreenOrigin, rect.max);
 
 			min = ImVec2(a.x, a.y);
 			max = ImVec2(b.x, b.y);
@@ -4299,14 +3819,14 @@ namespace
 
 	// Once per shown step: its panel setup, then the panel its highlight names brought to the front (a docked tab may be
 	// hidden behind another).
-	void FocusHighlightedPanel(Workspace& workspace, const TourStep& step)
+	void FocusHighlightedPanel(editor::Workspace& workspace, const editor::TourStep& step)
 	{
 		if (!step.m_OpenPanel.empty())
 		{
 			ApplyPanelSetup(workspace, step.m_OpenPanel);
 		}
 
-		const TourPanelTarget* panel = FindTourPanelTarget(step.m_Highlight);
+		const editor::TourPanelTarget* panel = editor::FindTourPanelTarget(step.m_Highlight);
 
 		if (panel != nullptr && panel->m_IsFocused)
 		{
@@ -4332,7 +3852,7 @@ namespace
 	// The top-right corner of the Tour window: inside the graph canvas when it is wide enough, so the window covers only
 	// the drawing and never part of a text panel (over the Inspector, its clipped lines showed at the window's edges);
 	// else the top right of the main viewport.
-	ImVec2 TourWindowCorner(const Workspace& workspace)
+	ImVec2 TourWindowCorner(const editor::Workspace& workspace)
 	{
 		const ui::CanvasState& canvas = workspace.m_Canvas;
 
@@ -4341,25 +3861,17 @@ namespace
 
 		if (canvas.m_ScreenSize.x >= width + margin * 2.0f && canvas.m_ScreenSize.y > margin * 2.0f)
 		{
-			return ImVec2
-			(
-				canvas.m_ScreenOrigin.x + canvas.m_ScreenSize.x - margin,
-				canvas.m_ScreenOrigin.y + margin
-			);
+			return ImVec2(canvas.m_ScreenOrigin.x + canvas.m_ScreenSize.x - margin, canvas.m_ScreenOrigin.y + margin);
 		}
 
 		const ImGuiViewport* viewport = ImGui::GetMainViewport();
 
-		return ImVec2
-		(
-			viewport->WorkPos.x + viewport->WorkSize.x - margin,
-			viewport->WorkPos.y + margin * 2.0f
-		);
+		return ImVec2(viewport->WorkPos.x + viewport->WorkSize.x - margin, viewport->WorkPos.y + margin * 2.0f);
 	}
 
-	static void DrawTourStartQuestion(Workspace& workspace)
+	static void DrawTourStartQuestion(editor::Workspace& workspace)
 	{
-		TourRun& run = workspace.m_Tour;
+		editor::TourRun& run = workspace.m_Tour;
 
 		if (workspace.m_ShouldOpenTourQuestion)
 		{
@@ -4372,7 +3884,7 @@ namespace
 			ImGui::TextUnformatted("The open document has unsaved changes.");
 			ImGui::TextUnformatted("The tour opens a fresh document; save yours first?");
 			ImGui::Spacing();
-			ImGui::BeginDisabled(!CanSaveDocument(workspace));
+			ImGui::BeginDisabled(!editor::CanSaveDocument(workspace));
 
 			if (ImGui::Button("Save first"))
 			{
@@ -4381,11 +3893,8 @@ namespace
 			}
 
 			ImGui::EndDisabled();
-			ui::ItemTooltip
-			(
-				"Save the open document (a document without a file asks for a name), then start the tour. Only a "
-				"material graph can be saved."
-			);
+			ui::ItemTooltip("Save the open document (a document without a file asks for a name), then start the tour. Only a "
+							"material graph can be saved.");
 
 			ImGui::SameLine();
 
@@ -4417,28 +3926,18 @@ namespace
 		}
 	}
 
-	static void DrawTourStepText(TourRun& run)
+	static void DrawTourStepText(editor::TourRun& run)
 	{
-		const TourStep* step = ShownTourStep(run);
+		const editor::TourStep* step = editor::ShownTourStep(run);
 		const u32 stepCount = static_cast<u32>(run.m_File.m_Steps.size());
 		const ui::Fonts& fonts = ui::GetFonts();
-		ImGui::TextDisabled
-		(
-			"%s   %u / %u",
-			run.m_File.m_Name.c_str(),
-			step == nullptr ? 0 : run.m_ShownStep + 1,
-			stepCount
-		);
+		ImGui::TextDisabled("%s   %u / %u", run.m_File.m_Name.c_str(), step == nullptr ? 0 : run.m_ShownStep + 1, stepCount);
 
 		ImGui::PushFont(fonts.m_Bold, HEADING_FONT_SIZE);
 		ImGui::TextUnformatted(step == nullptr ? run.m_File.m_Name.c_str() : step->m_Title.c_str());
 
 		ImGui::PopFont();
-		ImGui::TextWrapped
-		(
-			"%s",
-			step == nullptr ? run.m_File.m_Description.c_str() : step->m_Text.c_str()
-		);
+		ImGui::TextWrapped("%s", step == nullptr ? run.m_File.m_Description.c_str() : step->m_Text.c_str());
 
 		if (!run.m_Error.empty())
 		{
@@ -4452,9 +3951,9 @@ namespace
 	}
 
 	static void DrawTourNavigation(
-		Workspace& workspace,
-		TourRun& run,
-		IDocument& document,
+		editor::Workspace& workspace,
+		editor::TourRun& run,
+		editor::IDocument& document,
 		bool isOffPath
 	)
 	{
@@ -4473,14 +3972,11 @@ namespace
 				ui::ClearSelection(workspace.m_Canvas);
 			}
 
-			ui::ItemTooltip
-			(
-				"Go back to the state the shown step made; your edits stay in the History."
-			);
+			ui::ItemTooltip("Go back to the state the shown step made; your edits stay in the History.");
 		}
 		else
 		{
-			ImGui::BeginDisabled(run.m_ShownStep == NO_TOUR_INDEX);
+			ImGui::BeginDisabled(run.m_ShownStep == editor::NO_TOUR_INDEX);
 
 			if (ImGui::Button("Back"))
 			{
@@ -4489,15 +3985,12 @@ namespace
 			}
 
 			ImGui::EndDisabled();
-			ui::ItemTooltip
-			(
-				"Return the graph to the state before the shown step and show the step before it."
-			);
+			ui::ItemTooltip("Return the graph to the state before the shown step and show the step before it.");
 
 			ImGui::SameLine();
-			ImGui::BeginDisabled(run.m_Status == TourStatus::FINISHED);
+			ImGui::BeginDisabled(run.m_Status == editor::TourStatus::FINISHED);
 
-			if (ImGui::Button(run.m_ShownStep == NO_TOUR_INDEX ? "Start" : "Next"))
+			if (ImGui::Button(run.m_ShownStep == editor::NO_TOUR_INDEX ? "Start" : "Next"))
 			{
 				TourNext(run, document);
 				ui::ClearSelection(workspace.m_Canvas);
@@ -4508,11 +4001,11 @@ namespace
 		}
 	}
 
-	static void DrawTourHighlight(Workspace& workspace, TourRun& run)
+	static void DrawTourHighlight(editor::Workspace& workspace, editor::TourRun& run)
 	{
 		// The buttons above may have moved the tour to another step or ended it, which frees its steps: read the shown
 		// step again.
-		const TourStep* step = ShownTourStep(run);
+		const editor::TourStep* step = editor::ShownTourStep(run);
 
 		// The highlight: a pulsing outline over the panel or node the step talks about, drawn above every window.
 		if (step != nullptr && workspace.m_TourFocusedStep != run.m_ShownStep)
@@ -4529,8 +4022,7 @@ namespace
 			if (HighlightRect(workspace, step->m_Highlight, min, max))
 			{
 				const f32 wave = 0.5f +
-					0.5f *
-						static_cast<f32>(std::sin(ImGui::GetTime() * HIGHLIGHT_PULSE_HZ * TWO_PI));
+					0.5f * static_cast<f32>(std::sin(ImGui::GetTime() * HIGHLIGHT_PULSE_HZ * TWO_PI));
 
 				const f32 pulse = HIGHLIGHT_MIN_ALPHA + (1.0f - HIGHLIGHT_MIN_ALPHA) * wave;
 				ImVec4 color = ToImVec4(ui::ThemeColor(ui::ColorRole::ACCENT));
@@ -4548,15 +4040,15 @@ namespace
 		}
 	}
 
-	void DrawTourOverlay(Workspace& workspace)
+	void DrawTourOverlay(editor::Workspace& workspace)
 	{
-		TourRun& run = workspace.m_Tour;
+		editor::TourRun& run = workspace.m_Tour;
 
 		DrawTourStartQuestion(workspace);
 
 		FinishTourAfterSave(workspace);
 
-		if (run.m_Status != TourStatus::RUNNING && run.m_Status != TourStatus::FINISHED &&
+		if (run.m_Status != editor::TourStatus::RUNNING && run.m_Status != editor::TourStatus::FINISHED &&
 			!workspace.m_IsTourWaitingForSave)
 		{
 			return;
@@ -4565,9 +4057,8 @@ namespace
 		ImGui::SetNextWindowPos(TourWindowCorner(workspace), ImGuiCond_Always, ImVec2(1.0f, 0.0f));
 
 		ImGui::SetNextWindowSize(ImVec2(ui::Scaled(TOUR_WINDOW_WIDTH), 0.0f), ImGuiCond_Always);
-		const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDocking |
-			ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoCollapse |
-			ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoResize;
+		const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoSavedSettings |
+			ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoResize;
 		bool isOpen = true;
 
 		if (!ImGui::Begin("Tour", &isOpen, flags))
@@ -4595,20 +4086,19 @@ namespace
 
 		DrawTourStepText(run);
 
-		IDocument& document = *workspace.m_Document;
+		editor::IDocument& document = *workspace.m_Document;
 		const bool isOffPath = IsTourOffPath(run, document);
 
 		DrawTourNavigation(workspace, run, document, isOffPath);
 
 		ImGui::SameLine();
-		const bool isStopPressed =
-			ImGui::Button(run.m_Status == TourStatus::FINISHED ? "Close" : "Stop");
+		const bool isStopPressed = ImGui::Button(run.m_Status == editor::TourStatus::FINISHED ? "Close" : "Stop");
 
 		ui::ItemTooltip("End the tour and close its window; the graph stays as it is.");
 
 		if (isStopPressed || !isOpen)
 		{
-			StopTour(run);
+			editor::StopTour(run);
 		}
 
 		ImGui::End();
@@ -4619,20 +4109,20 @@ namespace
 	constexpr const char* DISCARD_POPUP_TITLE = "Unsaved changes";
 	constexpr const char* RECOVERY_POPUP_TITLE = "Recover last session";
 
-	void ClearDiscardQuestion(Workspace& workspace)
+	void ClearDiscardQuestion(editor::Workspace& workspace)
 	{
-		workspace.m_PendingDiscard = DiscardAction::NONE;
+		workspace.m_PendingDiscard = editor::DiscardAction::NONE;
 		workspace.m_PendingDiscardTarget.clear();
 		workspace.m_IsDiscardWaitingForSave = false;
 	}
 
 	// The Outliner scene is lost by a quit only: a new, opened or imported document leaves it alone.
-	bool IsOutlinerSceneAtStake(const Workspace& workspace, DiscardAction action)
+	bool IsOutlinerSceneAtStake(const editor::Workspace& workspace, editor::DiscardAction action)
 	{
-		return action == DiscardAction::QUIT && workspace.m_OutlinerPanel.m_HasUnsavedEdits;
+		return action == editor::DiscardAction::QUIT && workspace.m_OutlinerPanel.m_HasUnsavedEdits;
 	}
 
-	bool HasUnsavedWork(const Workspace& workspace, DiscardAction action)
+	bool HasUnsavedWork(const editor::Workspace& workspace, editor::DiscardAction action)
 	{
 		const bool isDocumentModified = workspace.m_Document->IsModified();
 		const bool isOutlinerAtStake = IsOutlinerSceneAtStake(workspace, action);
@@ -4641,29 +4131,25 @@ namespace
 	}
 
 	// Runs a request that was allowed: nothing is unsaved, or the user answered.
-	void PerformDiscard(Workspace& workspace, DiscardAction action, const std::string& target)
+	void PerformDiscard(editor::Workspace& workspace, editor::DiscardAction action, const std::string& target)
 	{
 		workspace.m_DiscardAllowedRevision = workspace.m_Document->Revision();
 		workspace.m_DiscardAllowedSerial = workspace.m_DocumentSerial;
 
 		switch (action)
 		{
-		case DiscardAction::QUIT: workspace.m_IsQuitRequested = true; break;
-		case DiscardAction::NEW_SCENE: workspace.m_PendingScene = target; break;
-		case DiscardAction::OPEN_DOCUMENT:
-			workspace.m_FileRequest = FileRequest::OPEN_DOCUMENT;
-			break;
-		case DiscardAction::OPEN_RECENT_DOCUMENT: workspace.m_PendingOpenPath = target; break;
-		case DiscardAction::IMPORT_MATERIALX:
-			workspace.m_FileRequest = FileRequest::IMPORT_MATERIALX;
-			break;
-		case DiscardAction::NONE: break;
+		case editor::DiscardAction::QUIT: workspace.m_IsQuitRequested = true; break;
+		case editor::DiscardAction::NEW_SCENE: workspace.m_PendingScene = target; break;
+		case editor::DiscardAction::OPEN_DOCUMENT: workspace.m_FileRequest = editor::FileRequest::OPEN_DOCUMENT; break;
+		case editor::DiscardAction::OPEN_RECENT_DOCUMENT: workspace.m_PendingOpenPath = target; break;
+		case editor::DiscardAction::IMPORT_MATERIALX: workspace.m_FileRequest = editor::FileRequest::IMPORT_MATERIALX; break;
+		case editor::DiscardAction::NONE: break;
 		}
 	}
 
-	void RunPendingDiscard(Workspace& workspace)
+	void RunPendingDiscard(editor::Workspace& workspace)
 	{
-		const DiscardAction action = workspace.m_PendingDiscard;
+		const editor::DiscardAction action = workspace.m_PendingDiscard;
 		const std::string target = workspace.m_PendingDiscardTarget;
 		ClearDiscardQuestion(workspace);
 		PerformDiscard(workspace, action, target);
@@ -4671,11 +4157,11 @@ namespace
 
 	// The line of the discard question that names the file a Save writes the Outliner scene to, and the Outliner's last
 	// save message (the Outliner is behind the popup).
-	void DrawDiscardSceneTarget(const OutlinerPanel& outliner)
+	void DrawDiscardSceneTarget(const editor::OutlinerPanel& outliner)
 	{
 		ImGui::Text
 		(
-			OutlinerWouldReplaceForeignFile(outliner)
+			editor::OutlinerWouldReplaceForeignFile(outliner)
 				? "Save replaces the file %s, which the Outliner did not load or write."
 				: "Save writes the scene to %s",
 			outliner.m_ScenePath
@@ -4688,9 +4174,9 @@ namespace
 	}
 
 	// The modal that stands between unsaved changes and a quit, new scene, open or import.
-	void DrawDiscardQuestion(Workspace& workspace)
+	void DrawDiscardQuestion(editor::Workspace& workspace)
 	{
-		if (workspace.m_PendingDiscard == DiscardAction::NONE)
+		if (workspace.m_PendingDiscard == editor::DiscardAction::NONE)
 		{
 			return;
 		}
@@ -4700,23 +4186,17 @@ namespace
 			ImGui::OpenPopup(DISCARD_POPUP_TITLE);
 		}
 
-		if (!ImGui::BeginPopupModal
-			(
-				DISCARD_POPUP_TITLE,
-				nullptr,
-				ImGuiWindowFlags_AlwaysAutoResize
-			))
+		if (!ImGui::BeginPopupModal(DISCARD_POPUP_TITLE, nullptr, ImGuiWindowFlags_AlwaysAutoResize))
 		{
 			return;
 		}
 
 		FinishDiscardAfterSave(workspace);
 
-		if (workspace.m_PendingDiscard != DiscardAction::NONE)
+		if (workspace.m_PendingDiscard != editor::DiscardAction::NONE)
 		{
 			const bool isDocumentUnsaved = workspace.m_Document->IsModified();
-			const bool isSceneUnsaved =
-				IsOutlinerSceneAtStake(workspace, workspace.m_PendingDiscard);
+			const bool isSceneUnsaved = IsOutlinerSceneAtStake(workspace, workspace.m_PendingDiscard);
 
 			const char* unsaved = "The open document has unsaved changes.";
 
@@ -4724,7 +4204,7 @@ namespace
 			{
 				unsaved = isDocumentUnsaved
 					? "The open document and the Outliner scene have unsaved changes."
-					: "The Outliner scene has unsaved changes.";
+											: "The Outliner scene has unsaved changes.";
 			}
 
 			ImGui::TextUnformatted(unsaved);
@@ -4734,7 +4214,7 @@ namespace
 				DrawDiscardSceneTarget(workspace.m_OutlinerPanel);
 			}
 
-			const char* question = workspace.m_PendingDiscard == DiscardAction::QUIT
+			const char* question = workspace.m_PendingDiscard == editor::DiscardAction::QUIT
 				? "Save before the editor closes?"
 				: "Save them before the document is closed?";
 
@@ -4745,11 +4225,11 @@ namespace
 
 			ImGui::TextUnformatted(question);
 			ImGui::Spacing();
-			ImGui::BeginDisabled(!isSceneUnsaved && !CanSaveDocument(workspace));
+			ImGui::BeginDisabled(!isSceneUnsaved && !editor::CanSaveDocument(workspace));
 
 			if (ImGui::Button("Save"))
 			{
-				AnswerDiscardQuestion(workspace, DiscardAnswer::SAVE);
+				editor::AnswerDiscardQuestion(workspace, editor::DiscardAnswer::SAVE);
 			}
 
 			ImGui::EndDisabled();
@@ -4758,7 +4238,7 @@ namespace
 
 			if (ImGui::Button("Discard"))
 			{
-				AnswerDiscardQuestion(workspace, DiscardAnswer::DISCARD);
+				editor::AnswerDiscardQuestion(workspace, editor::DiscardAnswer::DISCARD);
 			}
 
 			ui::ItemTooltip("Carry on and lose the unsaved changes.");
@@ -4768,11 +4248,11 @@ namespace
 
 			if (isCancelPressed || ImGui::IsKeyPressed(ImGuiKey_Escape, false))
 			{
-				AnswerDiscardQuestion(workspace, DiscardAnswer::CANCEL);
+				editor::AnswerDiscardQuestion(workspace, editor::DiscardAnswer::CANCEL);
 			}
 		}
 
-		if (workspace.m_PendingDiscard == DiscardAction::NONE)
+		if (workspace.m_PendingDiscard == editor::DiscardAction::NONE)
 		{
 			ImGui::CloseCurrentPopup();
 		}
@@ -4782,13 +4262,12 @@ namespace
 
 	// The modal that offers the unsaved changes an earlier run left, one autosave file at a time. The questions about
 	// the open document come first.
-	void DrawRecoveryQuestion(Workspace& workspace)
+	void DrawRecoveryQuestion(editor::Workspace& workspace)
 	{
-		const bool isTourQuestionOpen =
-			workspace.m_Tour.m_Status == TourStatus::NEEDS_SAVE_DECISION;
+		const bool isTourQuestionOpen = workspace.m_Tour.m_Status == editor::TourStatus::NEEDS_SAVE_DECISION;
 
-		if (workspace.m_Autosave.m_RecoveryOffers.empty() ||
-			workspace.m_PendingDiscard != DiscardAction::NONE || isTourQuestionOpen)
+		if (workspace.m_Autosave.m_RecoveryOffers.empty() || workspace.m_PendingDiscard != editor::DiscardAction::NONE ||
+			isTourQuestionOpen)
 		{
 			return;
 		}
@@ -4798,31 +4277,20 @@ namespace
 			ImGui::OpenPopup(RECOVERY_POPUP_TITLE);
 		}
 
-		if (!ImGui::BeginPopupModal
-			(
-				RECOVERY_POPUP_TITLE,
-				nullptr,
-				ImGuiWindowFlags_AlwaysAutoResize
-			))
+		if (!ImGui::BeginPopupModal(RECOVERY_POPUP_TITLE, nullptr, ImGuiWindowFlags_AlwaysAutoResize))
 		{
 			return;
 		}
 
-		const RecoveryOffer& offer = workspace.m_Autosave.m_RecoveryOffers.front();
+		const editor::RecoveryOffer& offer = workspace.m_Autosave.m_RecoveryOffers.front();
 		ImGui::TextUnformatted("The editor did not close cleanly. There are unsaved changes of:");
 
-		ImGui::TextUnformatted
-		(
-			offer.m_DocumentPath.empty() ? "a document that was never saved"
-										 : offer.m_DocumentPath.c_str()
-		);
+		ImGui::TextUnformatted(offer.m_DocumentPath.empty() ? "a document that was never saved"
+			: offer.m_DocumentPath.c_str());
 
 		ImGui::Spacing();
 		const bool isRecoverPressed = ImGui::Button("Recover");
-		ui::ItemTooltip
-		(
-			"Open the autosaved content as unsaved changes. The file changes only when you save."
-		);
+		ui::ItemTooltip("Open the autosaved content as unsaved changes. The file changes only when you save.");
 
 		ImGui::SameLine();
 		const bool isDiscardPressed = ImGui::Button("Discard");
@@ -4842,8 +4310,7 @@ namespace
 		else if (ImGui::IsKeyPressed(ImGuiKey_Escape, false))
 		{
 			// Dismiss for this session; keep the recovery record for the next launch.
-			workspace.m_Autosave.m_RecoveryOffers.erase(workspace.m_Autosave.m_RecoveryOffers.begin(
-			));
+			workspace.m_Autosave.m_RecoveryOffers.erase(workspace.m_Autosave.m_RecoveryOffers.begin());
 
 			ImGui::CloseCurrentPopup();
 		}
@@ -4852,23 +4319,22 @@ namespace
 	}
 
 	// Presses Next up to m_TourStepCount times; logs the step that fails and keeps a failure unless the tour just ended early.
-	void RunStartupTourSteps(Workspace& workspace)
+	void RunStartupTourSteps(editor::Workspace& workspace)
 	{
 		for (i32 i = 0; i < workspace.m_Options.m_TourStepCount; ++i)
 		{
 			if (!TourNext(workspace.m_Tour, *workspace.m_Document))
 			{
-				LogToWorkspace
+				editor::LogToWorkspace
 				(
 					workspace,
-					LogLevel::ERR,
+					editor::LogLevel::ERR,
 					"Tour step %d: %s",
 					i,
 					workspace.m_Tour.m_Error.c_str()
 				);
 
-				if (!workspace.m_Tour.m_Error.empty(
-					)) // empty: the tour has fewer steps than asked for
+				if (!workspace.m_Tour.m_Error.empty()) // empty: the tour has fewer steps than asked for
 				{
 					workspace.m_StartupFailure = workspace.m_Log.back().m_Text;
 				}
@@ -4878,7 +4344,7 @@ namespace
 	}
 
 	// --app.tour-path: start the tour on the first frame and press Next m_TourStepCount times (screenshots).
-	void ApplyStartupTour(Workspace& workspace)
+	void ApplyStartupTour(editor::Workspace& workspace)
 	{
 		if (workspace.m_Options.m_TourPath[0] == '\0' || workspace.m_FrameIndex != 1)
 		{
@@ -4893,7 +4359,7 @@ namespace
 		{
 			BeginPendingTour(workspace);
 
-			if (workspace.m_Tour.m_Status == TourStatus::IDLE)
+			if (workspace.m_Tour.m_Status == editor::TourStatus::IDLE)
 			{
 				// the tour's scene did not load
 				workspace.m_StartupFailure = workspace.m_Log.back().m_Text;
@@ -4906,7 +4372,7 @@ namespace
 	}
 
 	// --app.import-path: import the MaterialX file on the first frame; a file that does not import fails a scripted run.
-	void ApplyStartupImport(Workspace& workspace)
+	void ApplyStartupImport(editor::Workspace& workspace)
 	{
 		if (workspace.m_Options.m_ImportPath[0] == '\0' || workspace.m_FrameIndex != 1)
 		{
@@ -4919,13 +4385,12 @@ namespace
 		}
 
 		// the import writes its reason to the log
-		workspace.m_StartupFailure = workspace.m_Log.empty()
-			? std::string("MaterialX import failed")
-			: workspace.m_Log.back().m_Text;
+		workspace.m_StartupFailure =
+			workspace.m_Log.empty() ? std::string("MaterialX import failed") : workspace.m_Log.back().m_Text;
 	}
 
 	// The files the command line names for the first frame: the MaterialX import, then the tour (which makes its own document).
-	void ApplyStartupFiles(Workspace& workspace)
+	void ApplyStartupFiles(editor::Workspace& workspace)
 	{
 		ApplyStartupImport(workspace);
 		ApplyStartupTour(workspace);
@@ -4938,7 +4403,7 @@ namespace
 
 namespace editor
 {
-	bool MatchesCommandQuery(const char* name, const char* query)
+	bool editor::MatchesCommandQuery(const char* name, const char* query)
 	{
 		constexpr std::size_t MAX_TOKEN_LENGTH = 64; // longer than any word of a command name
 		const char* cursor = query;
@@ -4974,14 +4439,14 @@ namespace editor
 		return true;
 	}
 
-	bool StartTourFromPath(Workspace& workspace, const char* path)
+	bool StartTourFromPath(editor::Workspace& workspace, const char* path)
 	{
 		if (workspace.m_Engine.m_Registry == nullptr)
 		{
-			LogToWorkspace
+			editor::LogToWorkspace
 			(
 				workspace,
-				LogLevel::ERR,
+				editor::LogLevel::ERR,
 				"Tour: this build has no reflection, tours cannot be read"
 			);
 
@@ -4993,7 +4458,7 @@ namespace editor
 
 		if (!ReadTourFile(*workspace.m_Engine.m_Registry, path, file, &error))
 		{
-			LogToWorkspace(workspace, LogLevel::ERR, "Tour: %s", error.c_str());
+			editor::LogToWorkspace(workspace, editor::LogLevel::ERR, "Tour: %s", error.c_str());
 
 			return false;
 		}
@@ -5003,8 +4468,7 @@ namespace editor
 		workspace.m_IsTourWaitingForSave = false;
 		workspace.m_ShouldOpenTourQuestion = false;
 
-		if (StartTour(workspace.m_Tour, file, workspace.m_Document->IsModified()) ==
-			TourStatus::NEEDS_SAVE_DECISION)
+		if (StartTour(workspace.m_Tour, file, workspace.m_Document->IsModified()) == editor::TourStatus::NEEDS_SAVE_DECISION)
 		{
 			workspace.m_ShouldOpenTourQuestion = true;
 		}
@@ -5016,31 +4480,30 @@ namespace editor
 		return true;
 	}
 
-	bool StartBundledTour(Workspace& workspace, const char* fileStem)
+	bool editor::StartBundledTour(editor::Workspace& workspace, const char* fileStem)
 	{
-		const std::string path =
-			std::string(workspace.m_Options.m_TourFolder) + fileStem + TOUR_FILE_EXTENSION;
+		const std::string path = std::string(workspace.m_Options.m_TourFolder) + fileStem + TOUR_FILE_EXTENSION;
 
 		return StartTourFromPath(workspace, path.c_str());
 	}
 
-	bool StartDefaultTour(Workspace& workspace)
+	bool StartDefaultTour(editor::Workspace& workspace)
 	{
-		return StartBundledTour(workspace, BUNDLED_TOURS[0].m_FileStem);
+		return editor::StartBundledTour(workspace, editor::BUNDLED_TOURS[0].m_FileStem);
 	}
 
-	void SaveBeforeTour(Workspace& workspace)
+	void SaveBeforeTour(editor::Workspace& workspace)
 	{
 		workspace.m_IsTourWaitingForSave = true;
 		workspace.m_ShouldOpenTourQuestion = false;
 		workspace.m_TourSaveState = CurrentHistoryState(*workspace.m_Document);
-		SaveOpenDocument(workspace);
+		editor::SaveOpenDocument(workspace);
 	}
 
-	void FinishTourAfterSave(Workspace& workspace)
+	void FinishTourAfterSave(editor::Workspace& workspace)
 	{
 		if (!workspace.m_IsTourWaitingForSave ||
-			workspace.m_Tour.m_Status != TourStatus::NEEDS_SAVE_DECISION)
+			workspace.m_Tour.m_Status != editor::TourStatus::NEEDS_SAVE_DECISION)
 		{
 			return;
 		}
@@ -5065,16 +4528,16 @@ namespace editor
 		}
 		else
 		{
-			LogToWorkspace
+			editor::LogToWorkspace
 			(
 				workspace,
-				LogLevel::WARN,
+				editor::LogLevel::WARN,
 				"Tour not started: the history moved while it waited for the save"
 			);
 		}
 	}
 
-	void LogToWorkspace(Workspace& workspace, LogLevel level, const char* format, ...)
+	void editor::LogToWorkspace(editor::Workspace& workspace, editor::LogLevel level, const char* format, ...)
 	{
 		char text[256];
 		std::va_list args;
@@ -5086,10 +4549,10 @@ namespace editor
 		workspace.m_ShouldScrollLogToEnd = true;
 	}
 
-	std::vector<ShortcutRow> CommandShortcutRows()
+	std::vector<editor::ShortcutRow> CommandShortcutRows()
 	{
 		constexpr std::string_view AREA_SEPARATOR = ": "; // between the halves of a command's name
-		std::vector<ShortcutRow> rows;
+		std::vector<editor::ShortcutRow> rows;
 		rows.reserve(std::size(COMMANDS));
 
 		for (const CommandEntry& entry : COMMANDS)
@@ -5107,44 +4570,44 @@ namespace editor
 		return rows;
 	}
 
-	std::vector<ShortcutRow> KeyboardShortcutRows()
+	std::vector<editor::ShortcutRow> editor::KeyboardShortcutRows()
 	{
-		std::vector<ShortcutRow> rows = CommandShortcutRows();
+		std::vector<editor::ShortcutRow> rows = CommandShortcutRows();
 		std::erase_if
 		(
 			rows,
-			[](const ShortcutRow& row) { return row.m_Keys.empty(); }
+			[](const editor::ShortcutRow& row) { return row.m_Keys.empty(); }
 		);
 
-		const std::span<const ShortcutRow> gestures = GestureShortcutRows();
+		const std::span<const editor::ShortcutRow> gestures = GestureShortcutRows();
 		rows.insert(rows.end(), gestures.begin(), gestures.end());
-		std::ranges::stable_sort(rows, {}, &ShortcutRow::m_Area);
+		std::ranges::stable_sort(rows, {}, &editor::ShortcutRow::m_Area);
 
 		return rows;
 	}
 
-	bool DrawPathMenuItem(const char* path)
+	bool editor::DrawPathMenuItem(const char* path)
 	{
 		// ImGui::MenuItem takes "##" in its label as the start of a hidden id and cuts the path there. So the item is a
 		// selectable with a fixed id and the flags of a menu item, and the path is drawn over it as plain text.
 		const ImVec2 textPosition = ImGui::GetCursorScreenPos();
 		const ImVec2 textSize = ImGui::CalcTextSize(path);
-		const ImGuiSelectableFlags flags = ImGuiSelectableFlags_SelectOnRelease |
-			ImGuiSelectableFlags_SetNavIdOnHover | ImGuiSelectableFlags_SpanAvailWidth;
+		const ImGuiSelectableFlags flags =
+			ImGuiSelectableFlags_SelectOnRelease | ImGuiSelectableFlags_SetNavIdOnHover | ImGuiSelectableFlags_SpanAvailWidth;
 		const bool isChosen = ImGui::Selectable("##path", false, flags, textSize);
 		ImGui::GetWindowDrawList()->AddText(textPosition, ImGui::GetColorU32(ImGuiCol_Text), path);
 
 		return isChosen;
 	}
 
-	void ApplyNodeMove(Workspace& workspace, const ui::CanvasEvents& events)
+	void ApplyNodeMove(editor::Workspace& workspace, const ui::CanvasEvents& events)
 	{
 		if (events.m_MovedNodes.empty() && events.m_MovedFrames.empty())
 		{
 			return;
 		}
 
-		IDocument& document = *workspace.m_Document;
+		editor::IDocument& document = *workspace.m_Document;
 
 		if (events.m_NodeInsert.m_Link != ui::INVALID_INDEX)
 		{
@@ -5155,10 +4618,10 @@ namespace editor
 				return;
 			}
 
-			LogToWorkspace
+			editor::LogToWorkspace
 			(
 				workspace,
-				LogLevel::WARN,
+				editor::LogLevel::WARN,
 				"The node was not put into the link: the document refused it"
 			);
 
@@ -5171,7 +4634,7 @@ namespace editor
 		document.MoveSelection(events.m_MovedNodes, events.m_MovedFrames, events.m_MoveDelta);
 	}
 
-	bool RequestDiscard(Workspace& workspace, DiscardAction action, const char* target)
+	bool editor::RequestDiscard(editor::Workspace& workspace, editor::DiscardAction action, const char* target)
 	{
 		if (workspace.m_Options.m_IsScripted || !HasUnsavedWork(workspace, action))
 		{
@@ -5182,7 +4645,7 @@ namespace editor
 		}
 
 		// An unanswered tour question gives way: two popups cannot both be asked.
-		if (workspace.m_Tour.m_Status == TourStatus::NEEDS_SAVE_DECISION)
+		if (workspace.m_Tour.m_Status == editor::TourStatus::NEEDS_SAVE_DECISION)
 		{
 			AnswerSaveDecision(workspace.m_Tour, false);
 			workspace.m_IsTourWaitingForSave = false;
@@ -5197,30 +4660,29 @@ namespace editor
 		return false;
 	}
 
-	void AnswerDiscardQuestion(Workspace& workspace, DiscardAnswer answer)
+	void editor::AnswerDiscardQuestion(editor::Workspace& workspace, editor::DiscardAnswer answer)
 	{
-		if (workspace.m_PendingDiscard == DiscardAction::NONE)
+		if (workspace.m_PendingDiscard == editor::DiscardAction::NONE)
 		{
 			return;
 		}
 
 		switch (answer)
 		{
-		case DiscardAnswer::SAVE:
+		case editor::DiscardAnswer::SAVE:
 		{
 			// The scene has a path of its own and is written at once; so is a document with a file, any other document
 			// needs the host's save dialog.
 			const bool isSceneSaved =
-				IsOutlinerSceneAtStake(workspace, workspace.m_PendingDiscard) &&
-				OutlinerSave(workspace.m_OutlinerPanel);
+				IsOutlinerSceneAtStake(workspace, workspace.m_PendingDiscard) && OutlinerSave(workspace.m_OutlinerPanel);
 
 			const bool isDocumentModified = workspace.m_Document->IsModified();
-			const bool canSave = CanSaveDocument(workspace);
+			const bool canSave = editor::CanSaveDocument(workspace);
 
 			if (isDocumentModified && canSave)
 			{
 				workspace.m_IsDiscardWaitingForSave = true;
-				SaveOpenDocument(workspace);
+				editor::SaveOpenDocument(workspace);
 			}
 			else if (isSceneSaved && !isDocumentModified)
 			{
@@ -5230,12 +4692,12 @@ namespace editor
 
 			break;
 		}
-		case DiscardAnswer::DISCARD: RunPendingDiscard(workspace); break;
-		case DiscardAnswer::CANCEL: ClearDiscardQuestion(workspace); break;
+		case editor::DiscardAnswer::DISCARD: RunPendingDiscard(workspace); break;
+		case editor::DiscardAnswer::CANCEL: ClearDiscardQuestion(workspace); break;
 		}
 	}
 
-	void FinishDiscardAfterSave(Workspace& workspace)
+	void FinishDiscardAfterSave(editor::Workspace& workspace)
 	{
 		if (workspace.m_IsDiscardWaitingForSave &&
 			!HasUnsavedWork(workspace, workspace.m_PendingDiscard))
@@ -5244,77 +4706,70 @@ namespace editor
 		}
 	}
 
-	bool IsReplacementStillAllowed(Workspace& workspace, DiscardAction action)
+	bool IsReplacementStillAllowed(editor::Workspace& workspace, editor::DiscardAction action)
 	{
 		// A new document would drop the question, and with it the quit.
-		if (workspace.m_PendingDiscard == DiscardAction::QUIT)
+		if (workspace.m_PendingDiscard == editor::DiscardAction::QUIT)
 		{
-			LogToWorkspace
-			(
-				workspace,
-				LogLevel::WARN,
-				"File not read: the editor is asking whether to quit"
-			);
+			editor::LogToWorkspace(workspace, editor::LogLevel::WARN, "File not read: the editor is asking whether to quit");
 
 			return false;
 		}
 
-		const bool isAllowedState =
-			workspace.m_DocumentSerial == workspace.m_DiscardAllowedSerial &&
+		const bool isAllowedState = workspace.m_DocumentSerial == workspace.m_DiscardAllowedSerial &&
 			workspace.m_Document->Revision() == workspace.m_DiscardAllowedRevision;
 
-		if (workspace.m_Options.m_IsScripted || !workspace.m_Document->IsModified() ||
-			isAllowedState)
+		if (workspace.m_Options.m_IsScripted || !workspace.m_Document->IsModified() || isAllowedState)
 		{
 			return true;
 		}
 
-		LogToWorkspace
+		editor::LogToWorkspace
 		(
 			workspace,
-			LogLevel::WARN,
+			editor::LogLevel::WARN,
 			"The document changed while the file dialog was open: answer again"
 		);
 
-		RequestDiscard(workspace, action, "");
+		editor::RequestDiscard(workspace, action, "");
 
 		return false;
 	}
 
-	FileRequest TakeFileRequest(Workspace& workspace, bool isDialogBusy)
+	editor::FileRequest TakeFileRequest(editor::Workspace& workspace, bool isDialogBusy)
 	{
 		if (isDialogBusy)
 		{
-			return FileRequest::NONE;
+			return editor::FileRequest::NONE;
 		}
 
-		return std::exchange(workspace.m_FileRequest, FileRequest::NONE);
+		return std::exchange(workspace.m_FileRequest, editor::FileRequest::NONE);
 	}
 
-	bool IsSaveStillAllowed(Workspace& workspace, u32 documentSerial)
+	bool IsSaveStillAllowed(editor::Workspace& workspace, u32 documentSerial)
 	{
 		if (documentSerial == workspace.m_DocumentSerial)
 		{
 			return true;
 		}
 
-		LogToWorkspace
+		editor::LogToWorkspace
 		(
 			workspace,
-			LogLevel::WARN,
+			editor::LogLevel::WARN,
 			"Nothing written: another document was opened while the file dialog was open"
 		);
 
 		return false;
 	}
 
-	void RequestWorkspaceDragCancel(Workspace& workspace)
+	void RequestWorkspaceDragCancel(editor::Workspace& workspace)
 	{
 		ui::RequestDragCancel(workspace.m_Canvas);
 		ui::RequestDragCancel(workspace.m_FrameGraphPanel.m_Canvas);
 	}
 
-	bool CanDeleteSelection(const Workspace& workspace)
+	bool editor::CanDeleteSelection(const editor::Workspace& workspace)
 	{
 		const ui::CanvasState& canvas = workspace.m_Canvas;
 		const bool hasSelectedNodes = ui::SelectedNodeCount(canvas) > 0;
@@ -5336,19 +4791,15 @@ namespace editor
 		return selectedLink != ui::INVALID_INDEX;
 	}
 
-	bool IsContextMenuCurrent(const Workspace& workspace)
+	bool IsContextMenuCurrent(const editor::Workspace& workspace)
 	{
 		return workspace.m_Document->Revision() == workspace.m_ContextMenuRevision;
 	}
 
-	void ReplaceDocument(Workspace& workspace, std::unique_ptr<IDocument> document)
+	void ReplaceDocument(editor::Workspace& workspace, std::unique_ptr<editor::IDocument> document)
 	{
 		// The changes of the document that goes are given up: no later start may offer them.
-		RemoveOwnRecoveryRecord
-		(
-			workspace,
-			FindWrittenAutosave(workspace.m_Autosave, workspace.m_DocumentSerial)
-		);
+		RemoveOwnRecoveryRecord(workspace, FindWrittenAutosave(workspace.m_Autosave, workspace.m_DocumentSerial));
 
 		workspace.m_Document = std::move(document);
 		++workspace.m_DocumentSerial;
@@ -5358,10 +4809,10 @@ namespace editor
 		ClearDiscardQuestion(workspace); // the question was about the document that is gone
 
 		// So was a save or export that still waits for its dialog.
-		if (workspace.m_FileRequest == FileRequest::SAVE_DOCUMENT ||
-			workspace.m_FileRequest == FileRequest::EXPORT_MATERIALX)
+		if (workspace.m_FileRequest == editor::FileRequest::SAVE_DOCUMENT ||
+			workspace.m_FileRequest == editor::FileRequest::EXPORT_MATERIALX)
 		{
-			workspace.m_FileRequest = FileRequest::NONE;
+			workspace.m_FileRequest = editor::FileRequest::NONE;
 		}
 
 		workspace.m_Canvas.m_IsNodeSelected.Resize(0);
@@ -5380,22 +4831,22 @@ namespace editor
 
 		// A tour keeps node indices and history states of the document it runs on. A READY tour has not begun yet: this
 		// replacement is the fresh document it asked for.
-		if (workspace.m_Tour.m_Status != TourStatus::READY)
+		if (workspace.m_Tour.m_Status != editor::TourStatus::READY)
 		{
-			StopTour(workspace.m_Tour);
+			editor::StopTour(workspace.m_Tour);
 			workspace.m_IsTourStartPending = false;
 			workspace.m_IsTourWaitingForSave = false;
 			workspace.m_ShouldOpenTourQuestion = false;
 		}
 	}
 
-	bool LoadScene(Workspace& workspace, const char* name)
+	bool editor::LoadScene(editor::Workspace& workspace, const char* name)
 	{
-		std::unique_ptr<IDocument> document = MakeScene(name);
+		std::unique_ptr<editor::IDocument> document = MakeScene(name);
 
 		if (!document)
 		{
-			LogToWorkspace(workspace, LogLevel::ERR, "Unknown scene '%s'", name);
+			editor::LogToWorkspace(workspace, editor::LogLevel::ERR, "Unknown scene '%s'", name);
 
 			return false;
 		}
@@ -5408,10 +4859,10 @@ namespace editor
 		}
 
 		const ui::GraphView view = workspace.m_Document->View();
-		LogToWorkspace
+		editor::LogToWorkspace
 		(
 			workspace,
-			LogLevel::OK,
+			editor::LogLevel::OK,
 			"Scene '%s' loaded: %u nodes, %u links, %u frames",
 			name,
 			static_cast<unsigned>(view.m_Nodes.size()),
@@ -5422,11 +4873,7 @@ namespace editor
 		return true;
 	}
 
-	void InitializeWorkspace(
-		Workspace& workspace,
-		const WorkspaceOptions& options,
-		const app::EngineContext& engine
-	)
+	void InitializeWorkspace(editor::Workspace& workspace, const WorkspaceOptions& options, const app::EngineContext& engine)
 	{
 		workspace.m_Options = options;
 		workspace.m_Engine = engine;
@@ -5439,18 +4886,18 @@ namespace editor
 
 		workspace.m_ShouldResetLayout = options.m_ShouldResetLayout;
 		workspace.m_PerformancePanel.m_IsHUDVisible = options.m_ShouldShowPerformanceHUD;
-		LogToWorkspace(workspace, LogLevel::INFO, "PrismLab editor started");
-		LogToWorkspace
+		editor::LogToWorkspace(workspace, editor::LogLevel::INFO, "PrismLab editor started");
+		editor::LogToWorkspace
 		(
 			workspace,
-			LogLevel::INFO,
+			editor::LogLevel::INFO,
 			"Document: engine::graph with a UI sidecar, one undo tree for both (View > History)"
 		);
 
-		LogToWorkspace
+		editor::LogToWorkspace
 		(
 			workspace,
-			LogLevel::INFO,
+			editor::LogLevel::INFO,
 			"Viewport: live GPU preview when a GPU and DXC are available, else a CPU placeholder"
 		);
 
@@ -5467,46 +4914,41 @@ namespace editor
 		if (engine.m_Registry &&
 			BindNodeSettingsInspector(workspace.m_NodeSettingsInspector, *engine.m_Registry))
 		{
-			LogToWorkspace
-			(
-				workspace,
-				LogLevel::OK,
-				"Inspector: generated from Source/Reflect type tables"
-			);
+			editor::LogToWorkspace(workspace, editor::LogLevel::OK, "Inspector: generated from Source/Reflect type tables");
 		}
 		else
 		{
-			LogToWorkspace
+			editor::LogToWorkspace
 			(
 				workspace,
-				LogLevel::WARN,
+				editor::LogLevel::WARN,
 				"Inspector: reflection not built in, using the hand-written panel"
 			);
 		}
 
 		if (!IsStartupPanelName(options.m_OpenPanel))
 		{
-			LogToWorkspace(workspace, LogLevel::ERR, "Unknown panel '%s'", options.m_OpenPanel);
+			editor::LogToWorkspace(workspace, editor::LogLevel::ERR, "Unknown panel '%s'", options.m_OpenPanel);
 			workspace.m_StartupFailure = workspace.m_Log.back().m_Text;
 		}
 
-		LoadScene(workspace, options.m_Scene);
+		editor::LoadScene(workspace, options.m_Scene);
 
 		if (!workspace.m_Document)
 		{
-			LoadScene(workspace, "material");
+			editor::LoadScene(workspace, "material");
 		}
 	}
 
-	static void ApplyPendingDocumentRequests(Workspace& workspace)
+	static void ApplyPendingDocumentRequests(editor::Workspace& workspace)
 	{
 		// A quit may be asked about between the answer that allowed a new document and this frame: the document waits, as
 		// replacing it would drop the question.
-		const bool isQuitAsked = workspace.m_PendingDiscard == DiscardAction::QUIT;
+		const bool isQuitAsked = workspace.m_PendingDiscard == editor::DiscardAction::QUIT;
 
 		if (!isQuitAsked && !workspace.m_PendingScene.empty())
 		{
-			LoadScene(workspace, workspace.m_PendingScene.c_str());
+			editor::LoadScene(workspace, workspace.m_PendingScene.c_str());
 			workspace.m_PendingScene.clear();
 		}
 
@@ -5522,7 +4964,7 @@ namespace editor
 		}
 	}
 
-	static void SetUpDockSpace(Workspace& workspace)
+	static void SetUpDockSpace(editor::Workspace& workspace)
 	{
 		const ImGuiViewport* viewport = ImGui::GetMainViewport();
 		const ImGuiID dockspace = ImGui::GetID("PrismLabDock");
@@ -5553,7 +4995,7 @@ namespace editor
 		}
 	}
 
-	static void DrawDockedPanels(Workspace& workspace)
+	static void DrawDockedPanels(editor::Workspace& workspace)
 	{
 		DrawGraph(workspace);
 		DrawLibrary(workspace);
@@ -5562,8 +5004,7 @@ namespace editor
 		DrawLog(workspace);
 		DrawFrameGraphPanel(workspace.m_FrameGraphPanel);
 		DrawStressPanel(workspace.m_StressPanel);
-		workspace.m_ModelViewerPanel.m_HasGraphMaterial =
-			workspace.m_Document->Material() != nullptr;
+		workspace.m_ModelViewerPanel.m_HasGraphMaterial = workspace.m_Document->Material() != nullptr;
 		workspace.m_ModelViewerPanel.m_ModelFolderRect =
 			workspace.m_Probe != nullptr ? &workspace.m_Probe->m_ModelFolderRect : nullptr;
 		DrawModelViewerPanel(workspace.m_ModelViewerPanel);
@@ -5574,7 +5015,7 @@ namespace editor
 		DrawPerformancePanel(workspace.m_PerformancePanel);
 	}
 
-	void DrawWorkspace(Workspace& workspace, f32 framesPerSecond)
+	void DrawWorkspace(editor::Workspace& workspace, f32 framesPerSecond)
 	{
 		PROFILE_ZONE("DrawWorkspace");
 		workspace.m_FramesPerSecond = framesPerSecond;

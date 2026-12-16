@@ -125,13 +125,7 @@ namespace editor
 	// Pretty-printed JSON text; empty when the registry has no editor::DocumentFile.
 	std::string WriteDocumentText(const reflect::Registry& registry, const DocumentFile& file);
 
-	bool ReadDocumentText
-	(
-		const reflect::Registry& registry,
-		std::string_view text,
-		DocumentFile& file,
-		std::string* error
-	);
+	bool ReadDocumentText(const reflect::Registry& registry, std::string_view text, DocumentFile& file, std::string* error);
 
 	// Writes a temporary file and renames it over `path`. A file that is there already is first kept as the backup
 	// `path` + BACKUP_FILE_SUFFIX (FileHandling.h), in place of the backup before. A failed save leaves the old file and the

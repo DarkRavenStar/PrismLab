@@ -62,11 +62,7 @@ namespace reflect
 	);
 
 	// One line per settable flag: "--prefix.name=<type>  tooltip [min..max]", recursing into nested structs.
-	std::string CommandLineHelp
-	(
-		const Registry& registry,
-		std::span<const CommandLineTarget> targets
-	);
+	std::string CommandLineHelp(const Registry& registry, std::span<const CommandLineTarget> targets);
 
 	// "m_WorkerThreadCount" -> "worker-thread-count"; an acronym stays one word: "m_UIScale" -> "ui-scale", "m_HasBC7" -> "has-bc7".
 	std::string FlagNameOfField(std::string_view fieldName);

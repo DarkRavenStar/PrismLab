@@ -66,10 +66,5 @@ namespace platform
 	// Frames an idle loop draws in `idleMilliseconds` after its last change, when every frame takes `frameMilliseconds` (the
 	// frame limiter's idle rest included) and no event arrives: the busy frames until m_IdleAfterFrames, then one frame per
 	// keep-alive wait. Pure arithmetic for budgets and tests.
-	u64 CountIdleFrames
-	(
-		const IdleRedrawConfig& config,
-		u32 frameMilliseconds,
-		u64 idleMilliseconds
-	);
+	u64 CountIdleFrames(const IdleRedrawConfig& config, u32 frameMilliseconds, u64 idleMilliseconds);
 } // namespace platform

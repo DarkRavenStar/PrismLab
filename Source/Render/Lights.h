@@ -83,10 +83,7 @@ namespace render
 	static_assert(sizeof(LightRecord) == 64, "four 16-byte rows");
 	static_assert(offsetof(LightRecord, m_Position) == 16, "position starts the second row");
 	static_assert(offsetof(LightRecord, m_Direction) == 32, "direction starts the third row");
-	static_assert(
-		offsetof(LightRecord, m_InnerConeAngle) == 48,
-		"cone angles and flags in the fourth row"
-	);
+	static_assert(offsetof(LightRecord, m_InnerConeAngle) == 48, "cone angles and flags in the fourth row");
 
 	using LightHandle = core::Handle<LightRecord>;
 
@@ -95,11 +92,7 @@ namespace render
 		core::HandlePool<LightRecord> m_Pool;
 	};
 
-	LightTable CreateLightTable
-	(
-		u32 capacity = MAX_LIGHTS,
-		core::Allocator allocator = core::HeapAllocator()
-	);
+	LightTable CreateLightTable(u32 capacity = MAX_LIGHTS, core::Allocator allocator = core::HeapAllocator());
 
 	void DestroyLightTable(LightTable& table);
 
@@ -117,13 +110,7 @@ namespace render
 
 	// A directional light that matches a disc of radiance `radiance` (linear RGB, as in IBL.h SkyDesc) seen under `angularRadius`
 	// radians: illuminance = radiance x solid angle of the disc. `towardsSun` points from the surface to the sun.
-	LightRecord MakeSunLight
-	(
-		core::Vec3 towardsSun,
-		core::Vec3 radiance,
-		f32 angularRadius,
-		bool castsShadow = true
-	);
+	LightRecord MakeSunLight(core::Vec3 towardsSun, core::Vec3 radiance, f32 angularRadius, bool castsShadow = true);
 
 	LightRecord MakePointLight(core::Vec3 position, f32 candela, f32 range = 0.0f);
 
@@ -180,10 +167,7 @@ namespace render
 	META_STRUCT(inspect)
 	struct ShadowSettings
 	{
-		META_PROPERTY
-		(
-			tooltip = "Render the shadow map of the first shadow-casting directional light"
-		)
+		META_PROPERTY(tooltip = "Render the shadow map of the first shadow-casting directional light")
 		bool m_IsEnabled = true;
 
 		META_PROPERTY(min = 64, max = 8192, tooltip = "Shadow map size in texels")
@@ -199,14 +183,7 @@ namespace render
 		)
 		f32 m_DepthBiasTexels = 2.0f;
 
-		META_PROPERTY
-		(
-			ui.drag,
-			min = 0.0f,
-			max = 8.0f,
-			step = 0.1f,
-			tooltip = "Receiver pushed along its normal, in texels"
-		)
+		META_PROPERTY(ui.drag, min = 0.0f, max = 8.0f, step = 0.1f, tooltip = "Receiver pushed along its normal, in texels")
 		f32 m_NormalBiasTexels = 2.0f;
 
 		META_PROPERTY(min = 0, max = 3, tooltip = "Filter radius in texels: a (2r+1)^2 box of taps")
@@ -238,10 +215,5 @@ namespace render
 
 	// `direction` is the way the light travels. Returns a zero ShadowFit (m_Resolution 0) for a zero direction or radius, or a
 	// resolution below MIN_SHADOW_RESOLUTION.
-	ShadowFit FitDirectionalShadow
-	(
-		core::Vec3 direction,
-		const core::Sphere& bounds,
-		u32 resolution
-	);
+	ShadowFit FitDirectionalShadow(core::Vec3 direction, const core::Sphere& bounds, u32 resolution);
 } // namespace render

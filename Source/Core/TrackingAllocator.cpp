@@ -63,11 +63,7 @@ namespace
 
 	u64 PrefixSize(const core::AllocationTracker& tracker, u64 alignment)
 	{
-		return core::AlignUp
-		(
-			sizeof(core::TrackingHeader) + tracker.m_GuardSize,
-			BlockAlignment(alignment)
-		);
+		return core::AlignUp(sizeof(core::TrackingHeader) + tracker.m_GuardSize, BlockAlignment(alignment));
 	}
 
 	u64 RawSize(const core::AllocationTracker& tracker, u64 size, u64 alignment)
@@ -83,10 +79,7 @@ namespace
 
 	core::TrackingHeader* HeaderOf(void* memory)
 	{
-		return reinterpret_cast<core::TrackingHeader*>
-		(
-			static_cast<u8*>(memory) - sizeof(core::TrackingHeader)
-		);
+		return reinterpret_cast<core::TrackingHeader*>(static_cast<u8*>(memory) - sizeof(core::TrackingHeader));
 	}
 
 	void WriteGuards(const core::AllocationTracker& tracker, u8* user, u64 size)
@@ -144,12 +137,9 @@ namespace
 
 		if (DoesRawSizeFit(tracker, size, alignment))
 		{
-			raw = static_cast<u8*>(core::Allocate
-			(
-				tracker.m_Parent,
-				RawSize(tracker, size, alignment),
-				BlockAlignment(alignment)
-			));
+			raw =
+				static_cast<u8*>(core::Allocate(tracker.m_Parent, RawSize(tracker, size, alignment), BlockAlignment(alignment))
+				);
 		}
 
 		LockGuard lock(tracker);
@@ -254,17 +244,9 @@ namespace
 		{
 			LockGuard lock(tracker);
 			core::TrackingHeader* header = HeaderOf(user);
-			CORE_ASSERT_MESSAGE
-			(
-				header->m_Size == size,
-				"Free with a different size than the allocation"
-			);
+			CORE_ASSERT_MESSAGE(header->m_Size == size, "Free with a different size than the allocation");
 
-			CORE_ASSERT_MESSAGE
-			(
-				header->m_Alignment == alignment,
-				"Free with a different alignment than the allocation"
-			);
+			CORE_ASSERT_MESSAGE(header->m_Alignment == alignment, "Free with a different alignment than the allocation");
 
 			if (!AreGuardsIntact(tracker, user, header->m_Size))
 			{
@@ -304,11 +286,7 @@ namespace core
 {
 	Allocator TrackingAllocator(AllocationTracker& tracker)
 	{
-		CORE_ASSERT_MESSAGE
-		(
-			IsValid(tracker.m_Parent),
-			"AllocationTracker needs a parent allocator"
-		);
+		CORE_ASSERT_MESSAGE(IsValid(tracker.m_Parent), "AllocationTracker needs a parent allocator");
 
 		return Allocator{ .m_Context = &tracker, .m_Functions = &TRACKING_FUNCTIONS };
 	}

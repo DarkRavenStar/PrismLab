@@ -35,7 +35,8 @@ namespace prismlint
 			while (start < stop)
 			{
 				const void* const newline = std::memchr(data + start, '\n', stop - start);
-				const std::size_t lineEnd = newline == nullptr
+				const std::size_t lineEnd =
+					newline == nullptr
 					? stop
 					: static_cast<std::size_t>(static_cast<const char*>(newline) - data);
 
@@ -90,8 +91,7 @@ namespace prismlint
 			}
 
 			const std::string_view delimiter = text.substr(quote + 1, open - quote - 1);
-			const bool isValid = delimiter.size() <=
-					static_cast<std::size_t>(toolscommon::RAW_STRING_DELIMITER_MAX) &&
+			const bool isValid = delimiter.size() <= static_cast<std::size_t>(toolscommon::RAW_STRING_DELIMITER_MAX) &&
 				delimiter.find_first_of(" \n\"") == std::string_view::npos;
 
 			if (!isValid)
@@ -180,10 +180,7 @@ namespace prismlint
 
 	std::size_t FirstAtOrAfter(const std::vector<std::uint32_t>& offsets, std::size_t offset)
 	{
-		return static_cast<std::size_t>
-		(
-			std::lower_bound(offsets.begin(), offsets.end(), offset) - offsets.begin()
-		);
+		return static_cast<std::size_t>(std::lower_bound(offsets.begin(), offsets.end(), offset) - offsets.begin());
 	}
 
 	std::string NormalizeSource(std::string_view bytes)
@@ -238,8 +235,7 @@ namespace prismlint
 		while (lineStart < code.size())
 		{
 			const std::size_t end = DirectiveEnd(code, lineStart);
-			const std::size_t lineEnd =
-				end != std::string_view::npos ? end : code.find('\n', lineStart);
+			const std::size_t lineEnd = end != std::string_view::npos ? end : code.find('\n', lineStart);
 
 			if (end != std::string_view::npos)
 			{

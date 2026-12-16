@@ -47,8 +47,8 @@ namespace prismlint
 
 		if (!isFound)
 		{
-			error = "nested_anonymous_namespaces: codeformat has no pass '" + passName +
-				"' (pass_name in Tools/lint_rules.toml)";
+			error =
+				"nested_anonymous_namespaces: codeformat has no pass '" + passName + "' (pass_name in Tools/lint_rules.toml)";
 
 			return false;
 		}
@@ -65,8 +65,7 @@ namespace prismlint
 		{
 			std::error_code ignored;
 
-			for (start = std::filesystem::absolute(start, ignored).lexically_normal();
-				 !start.empty();
+			for (start = std::filesystem::absolute(start, ignored).lexically_normal(); !start.empty();
 				 start = start.parent_path())
 			{
 				const std::filesystem::path candidate = start / CONFIG_FILE_NAME;
@@ -111,11 +110,10 @@ namespace prismlint
 
 			loaded->m_Folder = config.parent_path();
 			std::error_code ignored;
-			const std::filesystem::path below =
-				loaded->m_Folder.lexically_normal().lexically_relative
-				(
-					std::filesystem::absolute(root, ignored).lexically_normal()
-				);
+			const std::filesystem::path below = loaded->m_Folder.lexically_normal().lexically_relative
+			(
+				std::filesystem::absolute(root, ignored).lexically_normal()
+			);
 
 			const std::u8string below8 = below.generic_u8string();
 			loaded->m_FolderFromRoot.assign(below8.begin(), below8.end());
@@ -146,16 +144,10 @@ namespace prismlint
 			return loaded;
 		}
 
-		std::shared_ptr<const ConfigExcludes> ExcludesFor(
-			const AnonymousNamespaceCheck& check,
-			std::string_view relativePath
-		)
+		std::shared_ptr<const ConfigExcludes> ExcludesFor(const AnonymousNamespaceCheck& check, std::string_view relativePath)
 		{
 			const std::size_t slash = relativePath.rfind('/');
-			const std::string folder
-			(
-				slash == std::string_view::npos ? std::string_view() : relativePath.substr(0, slash)
-			);
+			const std::string folder(slash == std::string_view::npos ? std::string_view() : relativePath.substr(0, slash));
 
 			{
 				const std::lock_guard<std::mutex> lock(check.m_Mutex);
@@ -168,10 +160,8 @@ namespace prismlint
 			}
 
 			// the stat calls of the search run outside the lock; two workers may both search a new folder, one result wins
-			const std::filesystem::path config = FindConfigFile
-			(
-				(check.m_Root / std::filesystem::path(std::string(relativePath))).parent_path()
-			);
+			const std::filesystem::path config =
+				FindConfigFile((check.m_Root / std::filesystem::path(std::string(relativePath))).parent_path());
 
 			const std::lock_guard<std::mutex> lock(check.m_Mutex);
 			auto found = check.m_Configs.find(config);
@@ -183,7 +173,7 @@ namespace prismlint
 							(
 								config,
 								config.empty() ? std::make_shared<const ConfigExcludes>()
-											   : LoadExcludes(config, check.m_Root)
+									: LoadExcludes(config, check.m_Root)
 							)
 							.first;
 			}
@@ -249,8 +239,7 @@ namespace prismlint
 					++next;
 				}
 
-				const bool isInlineSpecifier =
-					isAfterScope && code.substr(wordStart, next - wordStart) == INLINE_WORD;
+				const bool isInlineSpecifier = isAfterScope && code.substr(wordStart, next - wordStart) == INLINE_WORD;
 				next = SkipWhitespace(code, next);
 
 				// `namespace a::inline b {`: `inline` after a `::` is a specifier of the next name, not a name
@@ -283,10 +272,7 @@ namespace prismlint
 		}
 	} // namespace
 
-	bool MayHaveNestedAnonymousNamespace(
-		std::string_view code,
-		const std::vector<std::uint32_t>& braces
-	)
+	bool MayHaveNestedAnonymousNamespace(std::string_view code, const std::vector<std::uint32_t>& braces)
 	{
 		std::vector<NamespaceBrace> bodies;
 
@@ -352,11 +338,7 @@ namespace prismlint
 	{
 		// Whether `.codeformat` of `excludes` leaves the file alone (a path segment named in its `Exclude:`). Plain string work when
 		// the folder lies below the root; the path functions of std::filesystem otherwise.
-		bool IsExcluded(
-			const AnonymousNamespaceCheck& check,
-			const ConfigExcludes& excludes,
-			std::string_view relativePath
-		)
+		bool IsExcluded(const AnonymousNamespaceCheck& check, const ConfigExcludes& excludes, std::string_view relativePath)
 		{
 			if (excludes.m_IsUnderRoot)
 			{
@@ -379,11 +361,7 @@ namespace prismlint
 
 			std::error_code ignored;
 			const std::filesystem::path relative =
-				std::filesystem::absolute
-				(
-					check.m_Root / std::filesystem::path(std::string(relativePath)),
-					ignored
-				)
+				std::filesystem::absolute(check.m_Root / std::filesystem::path(std::string(relativePath)), ignored)
 					.lexically_normal()
 					.lexically_relative(excludes.m_Folder);
 

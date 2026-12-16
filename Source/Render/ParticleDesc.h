@@ -19,21 +19,10 @@ namespace render
 		META_PROPERTY(ui.drag, step = 0.05f, tooltip = "World position the particles spawn around")
 		f32 m_EmitterPosition[3] = { 0.0f, 0.0f, 0.0f };
 
-		META_PROPERTY
-		(
-			ui.drag,
-			min = 0.0f,
-			step = 0.05f,
-			tooltip = "Radius of the spawn volume, world units"
-		)
+		META_PROPERTY(ui.drag, min = 0.0f, step = 0.05f, tooltip = "Radius of the spawn volume, world units")
 		f32 m_SpawnRadius = 2.0f;
 
-		META_PROPERTY
-		(
-			ui.drag,
-			step = 0.05f,
-			tooltip = "Acceleration, world units per second squared"
-		)
+		META_PROPERTY(ui.drag, step = 0.05f, tooltip = "Acceleration, world units per second squared")
 		f32 m_Gravity[3] = { 0.0f, -4.0f, 0.0f };
 
 		META_PROPERTY(ui.drag, min = 0.0f, step = 0.05f, tooltip = "Mean lifetime in seconds")
@@ -55,13 +44,7 @@ namespace render
 		META_PROPERTY(ui.drag, step = 0.5f, tooltip = "Particles that fall below this height die")
 		f32 m_FloorHeight = -1e9f;
 
-		META_PROPERTY
-		(
-			ui.drag,
-			min = 0.0f,
-			step = 0.005f,
-			tooltip = "Half edge of a quad, world units"
-		)
+		META_PROPERTY(ui.drag, min = 0.0f, step = 0.005f, tooltip = "Half edge of a quad, world units")
 		f32 m_HalfSize = 0.05f;
 	};
 } // namespace render

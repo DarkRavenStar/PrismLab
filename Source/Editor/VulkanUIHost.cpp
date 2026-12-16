@@ -17,10 +17,6 @@
 
 namespace
 {
-	using editor::VULKAN_UI_FRAMES_IN_FLIGHT;
-	using editor::VulkanPanelTexture;
-	using editor::VulkanUIFrameSlot;
-	using editor::VulkanUIHost;
 
 	constexpr u32 IMGUI_DESCRIPTOR_POOL_SIZE = 64;
 	constexpr u64 FENCE_TIMEOUT_NANOSECONDS = ~0ull;
@@ -61,16 +57,10 @@ namespace
 			}
 		}
 
-		return formats.empty()
-			? VkSurfaceFormatKHR{ VK_FORMAT_B8G8R8A8_UNORM, VK_COLOR_SPACE_SRGB_NONLINEAR_KHR }
-			: formats[0];
+		return formats.empty() ? VkSurfaceFormatKHR{ VK_FORMAT_B8G8R8A8_UNORM, VK_COLOR_SPACE_SRGB_NONLINEAR_KHR } : formats[0];
 	}
 
-	VkPresentModeKHR PickPresentMode(
-		VkPhysicalDevice physicalDevice,
-		VkSurfaceKHR surface,
-		bool disableVSync
-	)
+	VkPresentModeKHR PickPresentMode(VkPhysicalDevice physicalDevice, VkSurfaceKHR surface, bool disableVSync)
 	{
 		if (!disableVSync)
 		{
@@ -121,11 +111,7 @@ namespace
 		return VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
 	}
 
-	VkExtent2D ResolveSwapchainExtent(
-		const VkSurfaceCapabilitiesKHR& capabilities,
-		int pixelWidth,
-		int pixelHeight
-	)
+	VkExtent2D ResolveSwapchainExtent(const VkSurfaceCapabilitiesKHR& capabilities, int pixelWidth, int pixelHeight)
 	{
 		if (capabilities.currentExtent.width != ~0u && capabilities.currentExtent.height != ~0u)
 		{
@@ -134,11 +120,12 @@ namespace
 
 		return
 		{
-			.width = std::clamp
+			.width =
+				std::clamp
 			(
-				static_cast<u32>(pixelWidth),
-				capabilities.minImageExtent.width,
-				capabilities.maxImageExtent.width
+			static_cast<u32>(pixelWidth),
+			capabilities.minImageExtent.width,
+			capabilities.maxImageExtent.width
 			),
 			.height = std::clamp
 			(
@@ -149,7 +136,7 @@ namespace
 		};
 	}
 
-	void FlushRetiredDescriptors(VulkanUIHost& host)
+	void FlushRetiredDescriptors(editor::VulkanUIHost& host)
 	{
 		if (host.m_RetiredDescriptors.empty() || !host.m_IsImGuiVulkanInitialized)
 		{
@@ -174,7 +161,7 @@ namespace
 		host.m_RetiredDescriptors.clear();
 	}
 
-	void DestroySwapchainViewsAndSemaphores(VulkanUIHost& host)
+	void DestroySwapchainViewsAndSemaphores(editor::VulkanUIHost& host)
 	{
 		const VkDevice device = host.m_Handles.m_Device;
 		const VkAllocationCallbacks* allocator = host.m_Handles.m_AllocationCallbacks;
@@ -201,18 +188,13 @@ namespace
 		host.m_RenderFinishedSemaphores.clear();
 	}
 
-	void DestroySwapchain(VulkanUIHost& host)
+	void DestroySwapchain(editor::VulkanUIHost& host)
 	{
 		DestroySwapchainViewsAndSemaphores(host);
 
 		if (host.m_Swapchain != VK_NULL_HANDLE)
 		{
-			vkDestroySwapchainKHR
-			(
-				host.m_Handles.m_Device,
-				host.m_Swapchain,
-				host.m_Handles.m_AllocationCallbacks
-			);
+			vkDestroySwapchainKHR(host.m_Handles.m_Device, host.m_Swapchain, host.m_Handles.m_AllocationCallbacks);
 
 			host.m_Swapchain = VK_NULL_HANDLE;
 		}
@@ -222,7 +204,7 @@ namespace
 		host.m_AcquiredImageIndex = ~0u;
 	}
 
-	bool CreateSwapchainViewsAndSemaphores(VulkanUIHost& host)
+	bool CreateSwapchainViewsAndSemaphores(editor::VulkanUIHost& host)
 	{
 		const VkDevice device = host.m_Handles.m_Device;
 		const VkAllocationCallbacks* allocator = host.m_Handles.m_AllocationCallbacks;
@@ -263,15 +245,8 @@ namespace
 				.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO,
 			};
 
-			if (vkCreateImageView(device, &viewInfo, allocator, &host.m_ImageViews[i]) !=
-					VK_SUCCESS ||
-				vkCreateSemaphore
-				(
-					device,
-					&semInfo,
-					allocator,
-					&host.m_RenderFinishedSemaphores[i]
-				) != VK_SUCCESS)
+			if (vkCreateImageView(device, &viewInfo, allocator, &host.m_ImageViews[i]) != VK_SUCCESS ||
+				vkCreateSemaphore(device, &semInfo, allocator, &host.m_RenderFinishedSemaphores[i]) != VK_SUCCESS)
 			{
 				return false;
 			}
@@ -280,7 +255,7 @@ namespace
 		return true;
 	}
 
-	void UpdateImGuiSwapchainState(VulkanUIHost& host, bool formatChanged)
+	void UpdateImGuiSwapchainState(editor::VulkanUIHost& host, bool formatChanged)
 	{
 		if (!host.m_IsImGuiVulkanInitialized)
 		{
@@ -302,7 +277,7 @@ namespace
 	}
 
 	VkSwapchainKHR CreateSwapchainHandle(
-		VulkanUIHost& host,
+		editor::VulkanUIHost& host,
 		const VkSurfaceCapabilitiesKHR& capabilities,
 		VkSurfaceFormatKHR surfaceFormat,
 		VkPresentModeKHR presentMode,
@@ -333,13 +308,7 @@ namespace
 		};
 
 		VkSwapchainKHR newSwapchain = VK_NULL_HANDLE;
-		const VkResult result = vkCreateSwapchainKHR
-		(
-			device,
-			&createInfo,
-			host.m_Handles.m_AllocationCallbacks,
-			&newSwapchain
-		);
+		const VkResult result = vkCreateSwapchainKHR(device, &createInfo, host.m_Handles.m_AllocationCallbacks, &newSwapchain);
 
 		if (oldSwapchain != VK_NULL_HANDLE)
 		{
@@ -356,13 +325,12 @@ namespace
 		return newSwapchain;
 	}
 
-	bool CreateOrRecreateSwapchain(VulkanUIHost& host)
+	bool CreateOrRecreateSwapchain(editor::VulkanUIHost& host)
 	{
 		int pixelWidth = 0;
 		int pixelHeight = 0;
 
-		if (!SDL_GetWindowSizeInPixels(host.m_Window, &pixelWidth, &pixelHeight) ||
-			pixelWidth <= 0 || pixelHeight <= 0)
+		if (!SDL_GetWindowSizeInPixels(host.m_Window, &pixelWidth, &pixelHeight) || pixelWidth <= 0 || pixelHeight <= 0)
 		{
 			return false;
 		}
@@ -371,8 +339,7 @@ namespace
 		const VkSurfaceKHR surface = host.m_Handles.m_Surface;
 		VkSurfaceCapabilitiesKHR capabilities = {};
 
-		if (vkGetPhysicalDeviceSurfaceCapabilitiesKHR(physicalDevice, surface, &capabilities) !=
-			VK_SUCCESS)
+		if (vkGetPhysicalDeviceSurfaceCapabilitiesKHR(physicalDevice, surface, &capabilities) != VK_SUCCESS)
 		{
 			return false;
 		}
@@ -386,8 +353,7 @@ namespace
 
 		vkDeviceWaitIdle(host.m_Handles.m_Device);
 		const VkSurfaceFormatKHR surfaceFormat = PickSurfaceFormat(physicalDevice, surface);
-		const VkPresentModeKHR presentMode =
-			PickPresentMode(physicalDevice, surface, host.m_DisableVSync);
+		const VkPresentModeKHR presentMode = PickPresentMode(physicalDevice, surface, host.m_DisableVSync);
 
 		u32 imageCount = std::max(capabilities.minImageCount + 1u, 3u);
 
@@ -403,24 +369,14 @@ namespace
 			usage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
 		}
 
-		host.m_Swapchain = CreateSwapchainHandle
-		(
-			host,
-			capabilities,
-			surfaceFormat,
-			presentMode,
-			extent,
-			imageCount,
-			usage
-		);
+		host.m_Swapchain = CreateSwapchainHandle(host, capabilities, surfaceFormat, presentMode, extent, imageCount, usage);
 
 		if (host.m_Swapchain == VK_NULL_HANDLE)
 		{
 			return false;
 		}
 
-		const bool formatChanged =
-			host.m_IsImGuiVulkanInitialized && host.m_SwapchainFormat != surfaceFormat.format;
+		const bool formatChanged = host.m_IsImGuiVulkanInitialized && host.m_SwapchainFormat != surfaceFormat.format;
 		host.m_SwapchainFormat = surfaceFormat.format;
 		host.m_SwapchainColorSpace = surfaceFormat.colorSpace;
 		host.m_PresentMode = presentMode;
@@ -443,12 +399,12 @@ namespace
 		return true;
 	}
 
-	bool CreateFrameSlots(VulkanUIHost& host)
+	bool CreateFrameSlots(editor::VulkanUIHost& host)
 	{
 		const VkDevice device = host.m_Handles.m_Device;
 		const VkAllocationCallbacks* allocator = host.m_Handles.m_AllocationCallbacks;
 
-		for (VulkanUIFrameSlot& slot : host.m_Frames)
+		for (editor::VulkanUIFrameSlot& slot : host.m_Frames)
 		{
 			const VkCommandPoolCreateInfo poolInfo =
 			{
@@ -468,8 +424,7 @@ namespace
 				.flags = VK_FENCE_CREATE_SIGNALED_BIT,
 			};
 
-			if (vkCreateCommandPool(device, &poolInfo, allocator, &slot.m_CommandPool) !=
-				VK_SUCCESS)
+			if (vkCreateCommandPool(device, &poolInfo, allocator, &slot.m_CommandPool) != VK_SUCCESS)
 			{
 				return false;
 			}
@@ -483,8 +438,7 @@ namespace
 			};
 
 			if (vkAllocateCommandBuffers(device, &allocInfo, &slot.m_CommandBuffer) != VK_SUCCESS ||
-				vkCreateSemaphore(device, &semInfo, allocator, &slot.m_ImageAcquired) !=
-					VK_SUCCESS ||
+				vkCreateSemaphore(device, &semInfo, allocator, &slot.m_ImageAcquired) != VK_SUCCESS ||
 				vkCreateFence(device, &fenceInfo, allocator, &slot.m_InFlight) != VK_SUCCESS)
 			{
 				return false;
@@ -494,12 +448,12 @@ namespace
 		return true;
 	}
 
-	void DestroyFrameSlots(VulkanUIHost& host)
+	void DestroyFrameSlots(editor::VulkanUIHost& host)
 	{
 		const VkDevice device = host.m_Handles.m_Device;
 		const VkAllocationCallbacks* allocator = host.m_Handles.m_AllocationCallbacks;
 
-		for (VulkanUIFrameSlot& slot : host.m_Frames)
+		for (editor::VulkanUIFrameSlot& slot : host.m_Frames)
 		{
 			if (slot.m_InFlight != VK_NULL_HANDLE)
 			{
@@ -516,15 +470,11 @@ namespace
 				vkDestroyCommandPool(device, slot.m_CommandPool, allocator);
 			}
 
-			slot = VulkanUIFrameSlot{};
+			slot = editor::VulkanUIFrameSlot{};
 		}
 	}
 
-	u32 FindHostVisibleMemoryType(
-		VkPhysicalDevice physicalDevice,
-		u32 typeFilter,
-		VkMemoryPropertyFlags properties
-	)
+	u32 FindHostVisibleMemoryType(VkPhysicalDevice physicalDevice, u32 typeFilter, VkMemoryPropertyFlags properties)
 	{
 		VkPhysicalDeviceMemoryProperties memoryProperties = {};
 		vkGetPhysicalDeviceMemoryProperties(physicalDevice, &memoryProperties);
@@ -585,8 +535,8 @@ namespace
 	}
 
 	bool RecordImGuiPass(
-		const VulkanUIHost& host,
-		const VulkanUIFrameSlot& slot,
+		const editor::VulkanUIHost& host,
+		const editor::VulkanUIFrameSlot& slot,
 		u32 imageIndex,
 		const float clearColor[4]
 	)
@@ -665,7 +615,7 @@ namespace
 		return vkEndCommandBuffer(slot.m_CommandBuffer) == VK_SUCCESS;
 	}
 
-	bool SubmitImGuiPass(const VulkanUIHost& host, const VulkanUIFrameSlot& slot, u32 imageIndex)
+	bool SubmitImGuiPass(const editor::VulkanUIHost& host, const editor::VulkanUIFrameSlot& slot, u32 imageIndex)
 	{
 		if (vkResetFences(host.m_Handles.m_Device, 1, &slot.m_InFlight) != VK_SUCCESS)
 		{
@@ -703,8 +653,7 @@ namespace
 			.pSignalSemaphoreInfos = &signalSemaphore,
 		};
 
-		const VkResult result =
-			vkQueueSubmit2(host.m_Handles.m_GraphicsQueue, 1, &submitInfo, slot.m_InFlight);
+		const VkResult result = vkQueueSubmit2(host.m_Handles.m_GraphicsQueue, 1, &submitInfo, slot.m_InFlight);
 
 		if (result != VK_SUCCESS)
 		{
@@ -736,7 +685,7 @@ namespace
 	}
 
 	bool CopySwapchainImageToBuffer(
-		const VulkanUIHost& host,
+		const editor::VulkanUIHost& host,
 		VkImage sourceImage,
 		VkBuffer stagingBuffer,
 		VkCommandPool copyPool
@@ -788,15 +737,7 @@ namespace
 			.imageExtent = { host.m_Extent.width, host.m_Extent.height, 1 },
 		};
 
-		vkCmdCopyImageToBuffer
-		(
-			copyCmd,
-			sourceImage,
-			VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-			stagingBuffer,
-			1,
-			&region
-		);
+		vkCmdCopyImageToBuffer(copyCmd, sourceImage, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, stagingBuffer, 1, &region);
 
 		TransitionSwapchainImage
 		(
@@ -828,8 +769,7 @@ namespace
 			.pCommandBufferInfos = &cmdSubmit,
 		};
 
-		if (vkQueueSubmit2(host.m_Handles.m_GraphicsQueue, 1, &submit, VK_NULL_HANDLE) !=
-			VK_SUCCESS)
+		if (vkQueueSubmit2(host.m_Handles.m_GraphicsQueue, 1, &submit, VK_NULL_HANDLE) != VK_SUCCESS)
 		{
 			return false;
 		}
@@ -839,13 +779,7 @@ namespace
 		return true;
 	}
 
-	bool WriteMappedPixelsToPNG(
-		const void* pixels,
-		u32 width,
-		u32 height,
-		SDL_PixelFormat format,
-		const char* path
-	)
+	bool WriteMappedPixelsToPNG(const void* pixels, u32 width, u32 height, SDL_PixelFormat format, const char* path)
 	{
 		SDL_Surface* raw = SDL_CreateSurfaceFrom
 		(
@@ -878,14 +812,9 @@ namespace
 
 namespace editor
 {
-	bool InitVulkanUIHost(
-		VulkanUIHost& host,
-		SDL_Window* window,
-		render::Device& device,
-		bool disableVSync
-	)
+	bool InitVulkanUIHost(editor::VulkanUIHost& host, SDL_Window* window, render::Device& device, bool disableVSync)
 	{
-		host = VulkanUIHost{};
+		host = editor::VulkanUIHost{};
 		host.m_Window = window;
 		host.m_RenderDevice = &device;
 		host.m_DisableVSync = disableVSync;
@@ -898,12 +827,7 @@ namespace editor
 		}
 
 		if (!CreateOrRecreateSwapchain(host) || !CreateFrameSlots(host) ||
-			!ImGui_ImplVulkan_LoadFunctions
-			(
-				VK_API_VERSION_1_3,
-				LoadVulkanFunction,
-				host.m_Handles.m_Instance
-			))
+			!ImGui_ImplVulkan_LoadFunctions(VK_API_VERSION_1_3, LoadVulkanFunction, host.m_Handles.m_Instance))
 		{
 			ShutdownVulkanUIHost(host);
 
@@ -966,7 +890,7 @@ namespace editor
 		return true;
 	}
 
-	void ShutdownVulkanUIHost(VulkanUIHost& host)
+	void ShutdownVulkanUIHost(editor::VulkanUIHost& host)
 	{
 		if (host.m_Handles.m_Device != VK_NULL_HANDLE)
 		{
@@ -993,10 +917,10 @@ namespace editor
 			DestroySwapchain(host);
 		}
 
-		host = VulkanUIHost{};
+		host = editor::VulkanUIHost{};
 	}
 
-	void NewVulkanUIFrame(VulkanUIHost& host)
+	void NewVulkanUIFrame(editor::VulkanUIHost& host)
 	{
 		if (!host.m_IsReady)
 		{
@@ -1007,7 +931,7 @@ namespace editor
 		ImGui_ImplVulkan_NewFrame();
 	}
 
-	bool RenderVulkanUIFrame(VulkanUIHost& host, const float clearColor[4])
+	bool RenderVulkanUIFrame(editor::VulkanUIHost& host, const float clearColor[4])
 	{
 		host.m_HasAcquiredImage = false;
 
@@ -1025,8 +949,7 @@ namespace editor
 			return false;
 		}
 
-		if (host.m_NeedsRecreate || host.m_Swapchain == VK_NULL_HANDLE ||
-			static_cast<u32>(pixelWidth) != host.m_Extent.width ||
+		if (host.m_NeedsRecreate || host.m_Swapchain == VK_NULL_HANDLE || static_cast<u32>(pixelWidth) != host.m_Extent.width ||
 			static_cast<u32>(pixelHeight) != host.m_Extent.height)
 		{
 			if (!CreateOrRecreateSwapchain(host))
@@ -1036,10 +959,9 @@ namespace editor
 		}
 
 		const VkDevice device = host.m_Handles.m_Device;
-		VulkanUIFrameSlot& slot = host.m_Frames[host.m_FrameSlot];
+		editor::VulkanUIFrameSlot& slot = host.m_Frames[host.m_FrameSlot];
 
-		if (vkWaitForFences(device, 1, &slot.m_InFlight, VK_TRUE, FENCE_TIMEOUT_NANOSECONDS) !=
-			VK_SUCCESS)
+		if (vkWaitForFences(device, 1, &slot.m_InFlight, VK_TRUE, FENCE_TIMEOUT_NANOSECONDS) != VK_SUCCESS)
 		{
 			return false;
 		}
@@ -1068,11 +990,7 @@ namespace editor
 		}
 		else if (acquireResult != VK_SUCCESS)
 		{
-			CORE_LOG_ERROR
-			(
-				"vulkan ui: vkAcquireNextImageKHR failed (%d)",
-				static_cast<int>(acquireResult)
-			);
+			CORE_LOG_ERROR("vulkan ui: vkAcquireNextImageKHR failed (%d)", static_cast<int>(acquireResult));
 
 			return false;
 		}
@@ -1091,15 +1009,14 @@ namespace editor
 		return true;
 	}
 
-	void PresentVulkanUIFrame(VulkanUIHost& host)
+	void PresentVulkanUIFrame(editor::VulkanUIHost& host)
 	{
 		if (!host.m_IsReady || !host.m_HasAcquiredImage)
 		{
 			return;
 		}
 
-		const VkSemaphore waitSemaphore =
-			host.m_RenderFinishedSemaphores[host.m_AcquiredImageIndex];
+		const VkSemaphore waitSemaphore = host.m_RenderFinishedSemaphores[host.m_AcquiredImageIndex];
 		const VkPresentInfoKHR presentInfo =
 		{
 			.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR,
@@ -1110,8 +1027,7 @@ namespace editor
 			.pImageIndices = &host.m_AcquiredImageIndex,
 		};
 
-		const VkResult presentResult =
-			vkQueuePresentKHR(host.m_Handles.m_GraphicsQueue, &presentInfo);
+		const VkResult presentResult = vkQueuePresentKHR(host.m_Handles.m_GraphicsQueue, &presentInfo);
 
 		if (presentResult == VK_ERROR_OUT_OF_DATE_KHR || presentResult == VK_SUBOPTIMAL_KHR)
 		{
@@ -1119,18 +1035,14 @@ namespace editor
 		}
 		else if (presentResult != VK_SUCCESS)
 		{
-			CORE_LOG_ERROR
-			(
-				"vulkan ui: vkQueuePresentKHR failed (%d)",
-				static_cast<int>(presentResult)
-			);
+			CORE_LOG_ERROR("vulkan ui: vkQueuePresentKHR failed (%d)", static_cast<int>(presentResult));
 		}
 
 		host.m_HasAcquiredImage = false;
-		host.m_FrameSlot = (host.m_FrameSlot + 1) % VULKAN_UI_FRAMES_IN_FLIGHT;
+		host.m_FrameSlot = (host.m_FrameSlot + 1) % editor::VULKAN_UI_FRAMES_IN_FLIGHT;
 	}
 
-	bool SaveVulkanUIScreenshot(VulkanUIHost& host, const char* path)
+	bool SaveVulkanUIScreenshot(editor::VulkanUIHost& host, const char* path)
 	{
 		SDL_PixelFormat sdlFormat = SDL_PIXELFORMAT_UNKNOWN;
 
@@ -1143,8 +1055,7 @@ namespace editor
 
 		const VkDevice device = host.m_Handles.m_Device;
 		const VkAllocationCallbacks* allocator = host.m_Handles.m_AllocationCallbacks;
-		const VkDeviceSize byteSize =
-			static_cast<VkDeviceSize>(host.m_Extent.width) * host.m_Extent.height * 4u;
+		const VkDeviceSize byteSize = static_cast<VkDeviceSize>(host.m_Extent.width) * host.m_Extent.height * 4u;
 		const VkImage sourceImage = host.m_Images[host.m_AcquiredImageIndex];
 
 		vkDeviceWaitIdle(device);
@@ -1198,14 +1109,7 @@ namespace editor
 			if (prepared &&
 				vkMapMemory(device, stagingMemory, 0, byteSize, 0, &mapped) == VK_SUCCESS)
 			{
-				saved = WriteMappedPixelsToPNG
-				(
-					mapped,
-					host.m_Extent.width,
-					host.m_Extent.height,
-					sdlFormat,
-					path
-				);
+				saved = WriteMappedPixelsToPNG(mapped, host.m_Extent.width, host.m_Extent.height, sdlFormat, path);
 
 				vkUnmapMemory(device, stagingMemory);
 			}
@@ -1229,14 +1133,14 @@ namespace editor
 		return saved;
 	}
 
-	void MarkVulkanSwapchainDirty(VulkanUIHost& host)
+	void MarkVulkanSwapchainDirty(editor::VulkanUIHost& host)
 	{
 		host.m_NeedsRecreate = true;
 	}
 
 	u64 SyncVulkanPanelTexture(
-		VulkanUIHost& host,
-		VulkanPanelTexture& slot,
+		editor::VulkanUIHost& host,
+		editor::VulkanPanelTexture& slot,
 		const render::Device& device,
 		render::TextureHandle handle
 	)
@@ -1255,14 +1159,13 @@ namespace editor
 				host.m_RetiredDescriptors.push_back(slot.m_DescriptorSet);
 			}
 
-			slot = VulkanPanelTexture{};
+			slot = editor::VulkanPanelTexture{};
 
 			return 0;
 		}
 
-		if (slot.m_Handle.m_Index == handle.m_Index &&
-			slot.m_Handle.m_Generation == handle.m_Generation && slot.m_View == view &&
-			slot.m_DescriptorSet != VK_NULL_HANDLE)
+		if (slot.m_Handle.m_Index == handle.m_Index && slot.m_Handle.m_Generation == handle.m_Generation &&
+			slot.m_View == view && slot.m_DescriptorSet != VK_NULL_HANDLE)
 		{
 			return static_cast<u64>(reinterpret_cast<std::uintptr_t>(slot.m_DescriptorSet));
 		}
@@ -1285,7 +1188,7 @@ namespace editor
 		return static_cast<u64>(reinterpret_cast<std::uintptr_t>(slot.m_DescriptorSet));
 	}
 
-	void ReleaseVulkanPanelTexture(VulkanUIHost& host, VulkanPanelTexture& slot)
+	void ReleaseVulkanPanelTexture(editor::VulkanUIHost& host, editor::VulkanPanelTexture& slot)
 	{
 		if (slot.m_DescriptorSet != VK_NULL_HANDLE && host.m_IsImGuiVulkanInitialized)
 		{
@@ -1297,6 +1200,6 @@ namespace editor
 			ImGui_ImplVulkan_RemoveTexture(slot.m_DescriptorSet);
 		}
 
-		slot = VulkanPanelTexture{};
+		slot = editor::VulkanPanelTexture{};
 	}
 } // namespace editor

@@ -35,8 +35,7 @@ namespace metagen
 		// A word or multi-character punctuation ("::"); never matches inside string literals.
 		bool Is(std::string_view word) const
 		{
-			return m_Type != TokenType::STRING && m_Type != TokenType::COMMENT_TAG &&
-				m_Text == word;
+			return m_Type != TokenType::STRING && m_Type != TokenType::COMMENT_TAG && m_Text == word;
 		}
 	};
 

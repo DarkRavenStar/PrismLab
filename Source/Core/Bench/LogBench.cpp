@@ -69,15 +69,7 @@ int main(int argc, char** argv)
 					{
 						for (u32 line = 0; line < linesPerThread; ++line)
 						{
-							core::LogTo
-							(
-								context,
-								core::LogLevel::INFO,
-								"thread %u line %u value %f",
-								t,
-								line,
-								line * HALF
-							);
+							core::LogTo(context, core::LogLevel::INFO, "thread %u line %u value %f", t, line, line * HALF);
 						}
 					}
 				);
@@ -88,12 +80,7 @@ int main(int argc, char** argv)
 				thread.join();
 			}
 
-			best = std::min
-			(
-				best,
-				std::chrono::duration<f64, std::micro>(std::chrono::steady_clock::now() - start)
-					.count()
-			);
+			best = std::min(best, std::chrono::duration<f64, std::micro>(std::chrono::steady_clock::now() - start).count());
 		}
 
 		std::printf
@@ -115,8 +102,7 @@ int main(int argc, char** argv)
 		core::LogTo(context, core::LogLevel::DEBUG, "filtered %u", i);
 	}
 
-	const f64 nanoseconds =
-		std::chrono::duration<f64, std::nano>(std::chrono::steady_clock::now() - start).count();
+	const f64 nanoseconds = std::chrono::duration<f64, std::nano>(std::chrono::steady_clock::now() - start).count();
 
 	std::printf("below the minimum level: %.2f ns per call\n", nanoseconds / FILTERED_CALLS);
 

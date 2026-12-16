@@ -51,11 +51,7 @@ namespace
 #if defined(_WIN32)
 		memory = _aligned_malloc(size == 0 ? 1 : size, alignment);
 #else
-		memory = std::aligned_alloc
-		(
-			alignment,
-			((size == 0 ? 1 : size) + alignment - 1) / alignment * alignment
-		);
+		memory = std::aligned_alloc(alignment, ((size == 0 ? 1 : size) + alignment - 1) / alignment * alignment);
 #endif
 		if (memory == nullptr)
 		{
@@ -455,8 +451,7 @@ TEST_CASE("ViewerBoundsKeepAnUnmovedSceneExactly")
 	};
 
 	draw.m_LocalRadius = 2.0f;
-	const core::Sphere grownSphere =
-		GrowViewerBoundingSphere(modelSphere, std::span<const ViewerDraw>(&draw, 1));
+	const core::Sphere grownSphere = GrowViewerBoundingSphere(modelSphere, std::span<const ViewerDraw>(&draw, 1));
 
 	CHECK(grownSphere.m_Center.x == modelSphere.m_Center.x);
 	CHECK(grownSphere.m_Center.y == modelSphere.m_Center.y);
@@ -480,15 +475,13 @@ TEST_CASE("ViewerBoundsEncloseScaledMovedAndVisibleDraws")
 	ViewerDraw draw;
 	draw.m_LocalRadius = 1.0f;
 	draw.m_WorldScale = 10.0f;
-	core::Sphere grownSphere =
-		GrowViewerBoundingSphere(modelSphere, std::span<const ViewerDraw>(&draw, 1));
+	core::Sphere grownSphere = GrowViewerBoundingSphere(modelSphere, std::span<const ViewerDraw>(&draw, 1));
 
 	CHECK(grownSphere.m_Radius >= 10.0f);
 	CHECK
 	(
 		core::Length(grownSphere.m_Center - draw.m_WorldCenter) +
-			draw.m_LocalRadius * draw.m_WorldScale <=
-		grownSphere.m_Radius
+			draw.m_LocalRadius * draw.m_WorldScale <= grownSphere.m_Radius
 	);
 
 	draw.m_WorldCenter =
@@ -500,11 +493,7 @@ TEST_CASE("ViewerBoundsEncloseScaledMovedAndVisibleDraws")
 
 	draw.m_WorldScale = 1.0f;
 	grownSphere = GrowViewerBoundingSphere(modelSphere, std::span<const ViewerDraw>(&draw, 1));
-	CHECK
-	(
-		core::Length(grownSphere.m_Center - draw.m_WorldCenter) + draw.m_LocalRadius <=
-		grownSphere.m_Radius
-	);
+	CHECK(core::Length(grownSphere.m_Center - draw.m_WorldCenter) + draw.m_LocalRadius <= grownSphere.m_Radius);
 
 	CHECK(grownSphere.m_Radius > modelSphere.m_Radius);
 
@@ -667,11 +656,7 @@ TEST_CASE("ViewerBatchesShareShadowCastersAcrossMaterialsButNotTheOpaquePass")
 	for (u32 i = 0; i < lists.m_OpaqueBatches.size(); ++i)
 	{
 		CHECK(lists.m_OpaqueBatches[i].m_InstanceCount == 1);
-		CHECK
-		(
-			(InstancesOf(lists, lists.m_OpaqueBatches[i]) ==
-			 std::vector<u32>{ lists.m_OpaqueDraws[i] })
-		);
+		CHECK((InstancesOf(lists, lists.m_OpaqueBatches[i]) == std::vector<u32>{ lists.m_OpaqueDraws[i] }));
 
 		CHECK(lists.m_OpaqueBatches[i].m_Material == lists.m_OpaqueDraws[i]);
 	}

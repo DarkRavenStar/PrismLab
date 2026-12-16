@@ -9,18 +9,6 @@
 
 namespace
 {
-	using scene::IsAlive;
-	using scene::LocalTransformComponent;
-	using scene::NodeHandle;
-	using scene::SCENE_CHANGES;
-	using scene::SceneChangeOp;
-	using scene::SceneHistory;
-	using scene::SceneResult;
-	using scene::SceneTables;
-	using scene::SetLocal;
-	using scene::SetName;
-	using scene::SetParent;
-	using scene::SetVisible;
 
 	const char* const SCENE_OP_NAMES[] = { "RENAME", "REPARENT", "SET_LOCAL", "SET_VISIBLE" };
 
@@ -37,17 +25,16 @@ namespace
 	constexpr u32 COALESCE_GENERATION_SHIFT = 32;
 	constexpr u32 COALESCE_GENERATION_MASK = 0x0fffffffu;
 
-	u64 CoalesceKey(SceneChangeOp op, NodeHandle node)
+	u64 CoalesceKey(scene::SceneChangeOp op, scene::NodeHandle node)
 	{
 		return ((static_cast<u64>(op) + 1) << COALESCE_OP_SHIFT) |
-			(static_cast<u64>(node.m_Generation & COALESCE_GENERATION_MASK)
-			 << COALESCE_GENERATION_SHIFT) |
+			(static_cast<u64>(node.m_Generation & COALESCE_GENERATION_MASK) << COALESCE_GENERATION_SHIFT) |
 			node.m_Index;
 	}
 
-	bool SameLocal(const LocalTransformComponent& a, const LocalTransformComponent& b)
+	bool SameLocal(const scene::LocalTransformComponent& a, const scene::LocalTransformComponent& b)
 	{
-		return std::memcmp(&a, &b, sizeof(LocalTransformComponent)) == 0;
+		return std::memcmp(&a, &b, sizeof(scene::LocalTransformComponent)) == 0;
 	}
 
 	std::span<const u8> BytesOf(const void* value, std::size_t size)
@@ -55,10 +42,10 @@ namespace
 		return { static_cast<const u8*>(value), size };
 	}
 
-	undo::ChangeDesc DescribeChange(SceneChangeOp op, NodeHandle node, const char* path)
+	undo::ChangeDesc DescribeChange(scene::SceneChangeOp op, scene::NodeHandle node, const char* path)
 	{
 		undo::ChangeDesc desc;
-		desc.m_Domain = &SCENE_CHANGES;
+		desc.m_Domain = &scene::SCENE_CHANGES;
 		desc.m_Op = static_cast<u16>(op);
 		desc.m_TargetIndex = node.m_Index;
 		desc.m_TargetGeneration = node.m_Generation;
@@ -67,15 +54,15 @@ namespace
 		return desc;
 	}
 
-	undo::DomainBinding Binding(SceneTables& scene)
+	undo::DomainBinding Binding(scene::SceneTables& scene)
 	{
-		return { .m_Domain = &SCENE_CHANGES, .m_Context = &scene };
+		return { .m_Domain = &scene::SCENE_CHANGES, .m_Context = &scene };
 	}
 
 	// One edit = one step holding one change. With a nonzero key the step merges with the previous one of the same key.
 	void RecordEdit(
-		SceneTables& scene,
-		SceneHistory& history,
+		scene::SceneTables& scene,
+		scene::SceneHistory& history,
 		const char* label,
 		u64 coalesceKey,
 		const undo::ChangeDesc& desc,
@@ -92,12 +79,7 @@ namespace
 	}
 
 	// The first edit of a drag must not merge into an older step of the same key: that step stops coalescing before the new one.
-	u64 PrepareCoalescing(
-		SceneHistory& history,
-		SceneChangeOp op,
-		NodeHandle node,
-		bool isContinuation
-	)
+	u64 PrepareCoalescing(scene::SceneHistory& history, scene::SceneChangeOp op, scene::NodeHandle node, bool isContinuation)
 	{
 		if (!isContinuation)
 		{
@@ -116,65 +98,59 @@ namespace
 		undo::ApplyDirection direction
 	)
 	{
-		SceneTables& scene = *static_cast<SceneTables*>(context);
-		const NodeHandle node =
-		{ .m_Index = change.m_TargetIndex,
-								  .m_Generation = change.m_TargetGeneration };
+		scene::SceneTables& scene = *static_cast<scene::SceneTables*>(context);
+		const scene::NodeHandle node = { .m_Index = change.m_TargetIndex,
+			.m_Generation = change.m_TargetGeneration };
 
-		if (!IsAlive(scene, node))
+		if (!scene::IsAlive(scene, node))
 		{
 			return undo::UndoError::NONE;
 		}
 
 		const std::span<const u8> bytes = undo::BytesToWrite(history, change, direction);
 
-		switch (static_cast<SceneChangeOp>(change.m_Op))
+		switch (static_cast<scene::SceneChangeOp>(change.m_Op))
 		{
-		case SceneChangeOp::RENAME:
-			SetName
-			(
-				scene,
-				node,
-				std::string(reinterpret_cast<const char*>(bytes.data()), bytes.size())
-			);
+		case scene::SceneChangeOp::RENAME:
+			scene::SetName(scene, node, std::string(reinterpret_cast<const char*>(bytes.data()), bytes.size()));
 
 			return undo::UndoError::NONE;
-		case SceneChangeOp::REPARENT:
+		case scene::SceneChangeOp::REPARENT:
 		{
-			if (bytes.size() != sizeof(NodeHandle))
+			if (bytes.size() != sizeof(scene::NodeHandle))
 			{
 				return undo::UndoError::APPLY_FAILED;
 			}
 
-			NodeHandle parent;
+			scene::NodeHandle parent;
 			std::memcpy(&parent, bytes.data(), sizeof(parent));
 
-			return SetParent(scene, node, parent) == SceneResult::OK
+			return scene::SetParent(scene, node, parent) == scene::SceneResult::OK
 				? undo::UndoError::NONE
-				: undo::UndoError::APPLY_FAILED;
+																				   : undo::UndoError::APPLY_FAILED;
 		}
-		case SceneChangeOp::SET_LOCAL:
+		case scene::SceneChangeOp::SET_LOCAL:
 		{
-			if (bytes.size() != sizeof(LocalTransformComponent))
+			if (bytes.size() != sizeof(scene::LocalTransformComponent))
 			{
 				return undo::UndoError::APPLY_FAILED;
 			}
 
-			LocalTransformComponent local;
+			scene::LocalTransformComponent local;
 			std::memcpy(&local, bytes.data(), sizeof(local));
-			SetLocal(scene, node, local);
+			scene::SetLocal(scene, node, local);
 
 			return undo::UndoError::NONE;
 		}
-		case SceneChangeOp::SET_VISIBLE:
+		case scene::SceneChangeOp::SET_VISIBLE:
 			if (bytes.size() != 1)
 			{
 				return undo::UndoError::APPLY_FAILED;
 			}
 
-			SetVisible(scene, node, bytes[0] != 0);
+			scene::SetVisible(scene, node, bytes[0] != 0);
 			return undo::UndoError::NONE;
-		case SceneChangeOp::COUNT: break;
+		case scene::SceneChangeOp::COUNT: break;
 		}
 
 		return undo::UndoError::APPLY_FAILED;
@@ -185,13 +161,13 @@ namespace
 	{
 		std::size_t expectedSize = 0;
 
-		switch (static_cast<SceneChangeOp>(change.m_Op))
+		switch (static_cast<scene::SceneChangeOp>(change.m_Op))
 		{
-		case SceneChangeOp::RENAME: return true; // any bytes are a name
-		case SceneChangeOp::REPARENT: expectedSize = sizeof(NodeHandle); break;
-		case SceneChangeOp::SET_LOCAL: expectedSize = sizeof(LocalTransformComponent); break;
-		case SceneChangeOp::SET_VISIBLE: expectedSize = 1; break;
-		case SceneChangeOp::COUNT: return false;
+		case scene::SceneChangeOp::RENAME: return true; // any bytes are a name
+		case scene::SceneChangeOp::REPARENT: expectedSize = sizeof(scene::NodeHandle); break;
+		case scene::SceneChangeOp::SET_LOCAL: expectedSize = sizeof(scene::LocalTransformComponent); break;
+		case scene::SceneChangeOp::SET_VISIBLE: expectedSize = 1; break;
+		case scene::SceneChangeOp::COUNT: return false;
 		}
 
 		const bool isOldSizeValid = undo::OldBytes(history, change).size() == expectedSize;
@@ -203,37 +179,37 @@ namespace
 
 namespace scene
 {
-	const undo::ChangeDomain SCENE_CHANGES =
+	const undo::ChangeDomain scene::SCENE_CHANGES =
 	{
 		.m_Name = "scene",
 		.m_OpNames = SCENE_OP_NAMES,
-		.m_OpCount = static_cast<u32>(SceneChangeOp::COUNT),
+		.m_OpCount = static_cast<u32>(scene::SceneChangeOp::COUNT),
 		.m_Apply = &ApplySceneChange,
 		.m_Validate = &IsScenePayloadValid,
 	};
 
-	void BeginHistoryGroup(SceneHistory& history)
+	void BeginHistoryGroup(scene::SceneHistory& history)
 	{
 		undo::BeginStep(history.m_Undo, LABEL_GROUP);
 	}
 
-	void EndHistoryGroup(SceneTables& scene, SceneHistory& history)
+	void EndHistoryGroup(scene::SceneTables& scene, scene::SceneHistory& history)
 	{
 		undo::EndStep(history.m_Undo);
 		const undo::DomainBinding bindings[] = { Binding(scene) };
 		undo::PruneHistory(history.m_Undo, bindings);
 	}
 
-	void ClearHistory(SceneTables& scene, SceneHistory& history)
+	void ClearHistory(scene::SceneTables& scene, scene::SceneHistory& history)
 	{
 		const undo::DomainBinding bindings[] = { Binding(scene) };
 		undo::ClearHistory(history.m_Undo, bindings);
 	}
 
 	bool EditRename(
-		SceneTables& scene,
-		SceneHistory& history,
-		NodeHandle node,
+		scene::SceneTables& scene,
+		scene::SceneHistory& history,
+		scene::NodeHandle node,
 		const std::string& name,
 		bool isContinuation
 	)
@@ -245,32 +221,32 @@ namespace scene
 			return false;
 		}
 
-		const u64 key = PrepareCoalescing(history, SceneChangeOp::RENAME, node, isContinuation);
+		const u64 key = PrepareCoalescing(history, scene::SceneChangeOp::RENAME, node, isContinuation);
 		RecordEdit
 		(
 			scene,
 			history,
 			LABEL_RENAME,
 			key,
-			DescribeChange(SceneChangeOp::RENAME, node, "name"),
+			DescribeChange(scene::SceneChangeOp::RENAME, node, "name"),
 			BytesOf(before.m_Name.data(), before.m_Name.size()),
 			BytesOf(name.data(), name.size())
 		);
 
-		return SetName(scene, node, name);
+		return scene::SetName(scene, node, name);
 	}
 
-	SceneResult EditReparent(
-		SceneTables& scene,
-		SceneHistory& history,
-		NodeHandle node,
-		NodeHandle parent
+	scene::SceneResult EditReparent(
+		scene::SceneTables& scene,
+		scene::SceneHistory& history,
+		scene::NodeHandle node,
+		scene::NodeHandle parent
 	)
 	{
-		const NodeHandle before = ParentOf(scene, node);
-		const SceneResult result = SetParent(scene, node, parent);
+		const scene::NodeHandle before = ParentOf(scene, node);
+		const scene::SceneResult result = scene::SetParent(scene, node, parent);
 
-		if (result == SceneResult::OK && !(before == parent))
+		if (result == scene::SceneResult::OK && !(before == parent))
 		{
 			RecordEdit
 			(
@@ -278,7 +254,7 @@ namespace scene
 				history,
 				LABEL_REPARENT,
 				undo::NO_COALESCE_KEY,
-				DescribeChange(SceneChangeOp::REPARENT, node, "parent"),
+				DescribeChange(scene::SceneChangeOp::REPARENT, node, "parent"),
 				BytesOf(&before, sizeof(before)),
 				BytesOf(&parent, sizeof(parent))
 			);
@@ -288,10 +264,10 @@ namespace scene
 	}
 
 	bool EditSetLocal(
-		SceneTables& scene,
-		SceneHistory& history,
-		NodeHandle node,
-		const LocalTransformComponent& local,
+		scene::SceneTables& scene,
+		scene::SceneHistory& history,
+		scene::NodeHandle node,
+		const scene::LocalTransformComponent& local,
 		bool isContinuation
 	)
 	{
@@ -311,22 +287,22 @@ namespace scene
 			return false;
 		}
 
-		const u64 key = PrepareCoalescing(history, SceneChangeOp::SET_LOCAL, node, isContinuation);
+		const u64 key = PrepareCoalescing(history, scene::SceneChangeOp::SET_LOCAL, node, isContinuation);
 		RecordEdit
 		(
 			scene,
 			history,
 			LABEL_SET_LOCAL,
 			key,
-			DescribeChange(SceneChangeOp::SET_LOCAL, node, "local"),
+			DescribeChange(scene::SceneChangeOp::SET_LOCAL, node, "local"),
 			BytesOf(&before.m_Local, sizeof(before.m_Local)),
 			BytesOf(&local, sizeof(local))
 		);
 
-		return SetLocal(scene, node, local);
+		return scene::SetLocal(scene, node, local);
 	}
 
-	bool EditSetVisible(SceneTables& scene, SceneHistory& history, NodeHandle node, bool isVisible)
+	bool EditSetVisible(scene::SceneTables& scene, scene::SceneHistory& history, scene::NodeHandle node, bool isVisible)
 	{
 		NodeRecord before;
 
@@ -343,25 +319,25 @@ namespace scene
 			history,
 			LABEL_SET_VISIBLE,
 			undo::NO_COALESCE_KEY,
-			DescribeChange(SceneChangeOp::SET_VISIBLE, node, "visible"),
+			DescribeChange(scene::SceneChangeOp::SET_VISIBLE, node, "visible"),
 			BytesOf(&oldByte, 1),
 			BytesOf(&newByte, 1)
 		);
 
-		return SetVisible(scene, node, isVisible);
+		return scene::SetVisible(scene, node, isVisible);
 	}
 
-	bool CanUndo(const SceneHistory& history)
+	bool CanUndo(const scene::SceneHistory& history)
 	{
 		return undo::CanUndo(history.m_Undo);
 	}
 
-	bool CanRedo(const SceneHistory& history)
+	bool CanRedo(const scene::SceneHistory& history)
 	{
 		return undo::CanRedo(history.m_Undo);
 	}
 
-	bool UndoEdit(SceneTables& scene, SceneHistory& history)
+	bool UndoEdit(scene::SceneTables& scene, scene::SceneHistory& history)
 	{
 		if (!undo::CanUndo(history.m_Undo))
 		{
@@ -373,7 +349,7 @@ namespace scene
 		return undo::Undo(history.m_Undo, bindings) == undo::UndoError::NONE;
 	}
 
-	bool RedoEdit(SceneTables& scene, SceneHistory& history)
+	bool RedoEdit(scene::SceneTables& scene, scene::SceneHistory& history)
 	{
 		if (!undo::CanRedo(history.m_Undo))
 		{
@@ -385,7 +361,7 @@ namespace scene
 		return undo::Redo(history.m_Undo, bindings) == undo::UndoError::NONE;
 	}
 
-	bool JumpToHistoryStep(SceneTables& scene, SceneHistory& history, u32 step)
+	bool JumpToHistoryStep(scene::SceneTables& scene, scene::SceneHistory& history, u32 step)
 	{
 		const undo::DomainBinding bindings[] = { Binding(scene) };
 

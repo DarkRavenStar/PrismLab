@@ -102,11 +102,7 @@ namespace
 	void AddClassifiedBrace(LocalQueryMemo& memo, u32 open, u8 braceType)
 	{
 		const auto at = std::lower_bound(memo.m_OpenBraces.begin(), memo.m_OpenBraces.end(), open);
-		memo.m_BraceTypes.insert
-		(
-			memo.m_BraceTypes.begin() + (at - memo.m_OpenBraces.begin()),
-			braceType
-		);
+		memo.m_BraceTypes.insert(memo.m_BraceTypes.begin() + (at - memo.m_OpenBraces.begin()), braceType);
 
 		memo.m_OpenBraces.insert(at, open);
 	}
@@ -133,9 +129,7 @@ namespace
 		prev = INVALID_INDEX;
 		beforePrev = INVALID_INDEX;
 
-		for (std::int64_t j = static_cast<std::int64_t>(open) - 1;
-			 j >= 0 && beforePrev == INVALID_INDEX;
-			 --j)
+		for (std::int64_t j = static_cast<std::int64_t>(open) - 1; j >= 0 && beforePrev == INVALID_INDEX; --j)
 		{
 			if (IsTrivia(tokens, static_cast<u32>(j)))
 			{
@@ -215,9 +209,7 @@ namespace
 			}
 
 			return WalkStep::CONTINUE;
-		case ';':
-			return walk.m_Depth == 0 && walk.m_UnmatchedParenCount == 0 ? WalkStep::BOUNDARY
-																		: WalkStep::CONTINUE;
+		case ';': return walk.m_Depth == 0 && walk.m_UnmatchedParenCount == 0 ? WalkStep::BOUNDARY : WalkStep::CONTINUE;
 		case '{': walk.m_EnclosingBrace = t; return WalkStep::BOUNDARY;
 		case '}': return StepBackOverClosingBrace(q, memo, t, j, neededBrace);
 		default: return WalkStep::CONTINUE;
@@ -251,10 +243,7 @@ namespace
 
 			if (tokens.m_Types[t] == TokenType::IDENTIFIER)
 			{
-				walk.m_State |= StatementFlagsForWord
-				(
-					source.m_Text.substr(tokens.m_Offsets[t], tokens.m_Lengths[t])
-				);
+				walk.m_State |= StatementFlagsForWord(source.m_Text.substr(tokens.m_Offsets[t], tokens.m_Lengths[t]));
 			}
 			else if (tokens.m_Types[t] == TokenType::PUNCTUATION)
 			{
@@ -333,22 +322,14 @@ namespace
 	}
 } // namespace
 
-StructureQuery MakeFullQuery(
-	const SourceText& source,
-	const TokenTable& tokens,
-	const StructureTable& annotation
-)
+StructureQuery MakeFullQuery(const SourceText& source, const TokenTable& tokens, const StructureTable& annotation)
 {
 	return StructureQuery{
 		&FindFullPartnerBracket, &GetFullBraceType, &source, &tokens, &annotation, nullptr,
 	};
 }
 
-StructureQuery MakeLocalQuery(
-	const SourceText& source,
-	const TokenTable& tokens,
-	LocalQueryMemo& scratch
-)
+StructureQuery MakeLocalQuery(const SourceText& source, const TokenTable& tokens, LocalQueryMemo& scratch)
 {
 	scratch.m_OpenBraces.clear();
 	scratch.m_BraceTypes.clear();

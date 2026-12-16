@@ -29,13 +29,7 @@ namespace metagen
 					if (static_cast<unsigned char>(character) < 0x20)
 					{
 						char buffer[8];
-						std::snprintf
-						(
-							buffer,
-							sizeof(buffer),
-							"\\x%02x",
-							static_cast<unsigned char>(character)
-						);
+						std::snprintf(buffer, sizeof(buffer), "\\x%02x", static_cast<unsigned char>(character));
 
 						out += buffer;
 					}
@@ -54,8 +48,7 @@ namespace metagen
 		// Attribute values written as a single string literal lose their quotes: `tooltip = "Scale"` stores `Scale`.
 		std::string AttributeValue(const std::string& value)
 		{
-			if (value.size() >= 2 && value.front() == '"' && value.back() == '"' &&
-				value.find('"', 1) == value.size() - 1)
+			if (value.size() >= 2 && value.front() == '"' && value.back() == '"' && value.find('"', 1) == value.size() - 1)
 			{
 				return value.substr(1, value.size() - 2);
 			}
@@ -66,13 +59,7 @@ namespace metagen
 		std::string Hex64(uint64_t value)
 		{
 			char buffer[24];
-			std::snprintf
-			(
-				buffer,
-				sizeof(buffer),
-				"0x%016llxull",
-				static_cast<unsigned long long>(value)
-			);
+			std::snprintf(buffer, sizeof(buffer), "0x%016llxull", static_cast<unsigned long long>(value));
 
 			return buffer;
 		}
@@ -127,8 +114,7 @@ namespace metagen
 
 			for (const Attribute& attribute : attributeExpression)
 			{
-				items += "{ " + Quote(attribute.m_Key) + ", " +
-					Quote(AttributeValue(attribute.m_Value)) + " }, ";
+				items += "{ " + Quote(attribute.m_Key) + ", " + Quote(AttributeValue(attribute.m_Value)) + " }, ";
 			}
 
 			return items;
@@ -137,11 +123,7 @@ namespace metagen
 		// `//[[meta::property[.Serialize = true]]]` comment tags: each becomes a compile-time check that the designators are
 		// fields of the real struct meta::Property (or Struct / Enum) and that the values have the right types. Assignments
 		// instead of a designated initializer, so the order the user wrote them in does not matter.
-		void EmitTagChecks(
-			Writer& writer,
-			const std::string& owner,
-			const std::vector<TagCheck>& checks
-		)
+		void EmitTagChecks(Writer& writer, const std::string& owner, const std::vector<TagCheck>& checks)
 		{
 			for (const TagCheck& check : checks)
 			{
@@ -154,8 +136,7 @@ namespace metagen
 
 				for (const Attribute& designator : check.m_Designators)
 				{
-					writer << "        tag." << designator.m_Key << " = " << designator.m_Value
-						   << ";\n";
+					writer << "        tag." << designator.m_Key << " = " << designator.m_Value << ";\n";
 				}
 
 				writer << "        static_cast<void>(tag);\n";
@@ -177,42 +158,34 @@ namespace metagen
 
 			for (const FieldDeclaration& field : type.m_Fields)
 			{
-				writer
-					<< "static_assert(offsetof(" << name << ", " << field.m_Name
-					<< ") == " << static_cast<uint64_t>(field.m_HlslOffset) << ", "
-					<< Quote
-					   (
-						   type.QualifiedName() + "::" + field.m_Name +
-						   ": the C++ offset differs from the HLSL constant buffer layout (add padding members)"
-					   )
-					<< ");\n";
+				writer << "static_assert(offsetof(" << name << ", " << field.m_Name
+					   << ") == " << static_cast<uint64_t>(field.m_HlslOffset) << ", "
+					   << Quote
+						  (
+							  type.QualifiedName() + "::" + field.m_Name +
+							  ": the C++ offset differs from the HLSL constant buffer layout (add padding members)"
+						  )
+					   << ");\n";
 			}
 
-			writer
-				<< "static_assert(sizeof(" << name
-				<< ") == " << static_cast<uint64_t>(type.m_HlslSize) << ", "
-				<< Quote
-				   (
-					   type.QualifiedName() +
-					   ": the C++ size differs from the HLSL constant buffer size (add padding members)"
-				   )
-				<< ");\n";
+			writer << "static_assert(sizeof(" << name << ") == " << static_cast<uint64_t>(type.m_HlslSize) << ", "
+				   << Quote
+					  (
+						  type.QualifiedName() +
+						  ": the C++ size differs from the HLSL constant buffer size (add padding members)"
+					  )
+				   << ");\n";
 		}
 
 		// Table variant: `const reflect::Attribute NAME[] = { ... };`, returns "NAME, count" or "nullptr, 0".
-		std::string EmitAttributeArray(
-			Writer& writer,
-			const std::string& name,
-			const std::vector<Attribute>& attributes
-		)
+		std::string EmitAttributeArray(Writer& writer, const std::string& name, const std::vector<Attribute>& attributes)
 		{
 			if (attributes.empty())
 			{
 				return "nullptr, 0";
 			}
 
-			writer << "const reflect::Attribute " << name << "[] = { " << AttributeItems(attributes)
-				   << "};\n";
+			writer << "const reflect::Attribute " << name << "[] = { " << AttributeItems(attributes) << "};\n";
 
 			return name + ", " + std::to_string(attributes.size());
 		}
@@ -243,23 +216,16 @@ namespace metagen
 				vectorOps = "reflect::VectorOperationsFor<decltype(" + member + ")>()";
 			}
 
-			writer << "    { " << Quote(field.m_Name) << ", " << Hex64(Fnv1a64(field.m_Name))
-				   << ", " << Quote(field.m_Type) << ", 0, " << offset << ", " << elementSize
-				   << ", " << count << ", " << ContainerName(field.m_ContainerType) << ", "
-				   << static_cast<uint64_t>(FieldFlagsOf(field)) << ", " << vectorOps << ", "
-				   << attributes << ", nullptr },\n";
+			writer << "    { " << Quote(field.m_Name) << ", " << Hex64(Fnv1a64(field.m_Name)) << ", " << Quote(field.m_Type)
+				   << ", 0, " << offset << ", " << elementSize << ", " << count << ", " << ContainerName(field.m_ContainerType)
+				   << ", " << static_cast<uint64_t>(FieldFlagsOf(field)) << ", " << vectorOps << ", " << attributes
+				   << ", nullptr },\n";
 		}
 
-		void EmitTableStruct(
-			Writer& writer,
-			const TypeDeclaration& type,
-			const std::string& id,
-			const std::string& source
-		)
+		void EmitTableStruct(Writer& writer, const TypeDeclaration& type, const std::string& id, const std::string& source)
 		{
 			const std::string qualified = "::" + type.QualifiedName();
-			const std::string typeAttributes =
-				EmitAttributeArray(writer, "ATTRIBUTES_" + id, type.m_Attributes);
+			const std::string typeAttributes = EmitAttributeArray(writer, "ATTRIBUTES_" + id, type.m_Attributes);
 
 			std::vector<std::string> fieldAttributes;
 
@@ -271,9 +237,8 @@ namespace metagen
 
 			if (!type.m_Fields.empty())
 			{
-				writer
-					<< "// name, name hash, element type, type id (0: by name), offset, element size, count, container, "
-					   "flags,\n";
+				writer << "// name, name hash, element type, type id (0: by name), offset, element size, count, container, "
+						  "flags,\n";
 				writer << "// vector ops, attributes, attribute count, resolved type\n";
 				writer << "reflect::FieldInfo FIELDS_" << id << "[] = {\n";
 
@@ -285,31 +250,25 @@ namespace metagen
 				writer << "};\n";
 			}
 
-			const std::string fields = type.m_Fields.empty()
+			const std::string fields =
+				type.m_Fields.empty()
 				? "nullptr, 0"
 				: "FIELDS_" + id + ", " + std::to_string(type.m_Fields.size());
 
 			writer << "reflect::TypeInfo TYPE_" << id << " = {\n";
-			writer << "    " << Quote(type.QualifiedName()) << ", " << Quote(type.m_Namespace)
-				   << ", " << Hex64(Fnv1a64(type.QualifiedName()))
-				   << ", reflect::TypeCode::STRUCT,\n";
-			writer << "    sizeof(" << qualified << "), alignof(" << qualified << "), " << fields
-				   << ", nullptr, 0, false, " << typeAttributes << ",\n";
+			writer << "    " << Quote(type.QualifiedName()) << ", " << Quote(type.m_Namespace) << ", "
+				   << Hex64(Fnv1a64(type.QualifiedName())) << ", reflect::TypeCode::STRUCT,\n";
+			writer << "    sizeof(" << qualified << "), alignof(" << qualified << "), " << fields << ", nullptr, 0, false, "
+				   << typeAttributes << ",\n";
 			writer << "    " << Quote(source) << ",\n";
 			writer << "};\n";
 			writer << "\n";
 		}
 
-		void EmitTableEnum(
-			Writer& writer,
-			const TypeDeclaration& type,
-			const std::string& id,
-			const std::string& source
-		)
+		void EmitTableEnum(Writer& writer, const TypeDeclaration& type, const std::string& id, const std::string& source)
 		{
 			const std::string qualified = "::" + type.QualifiedName();
-			const std::string typeAttributes =
-				EmitAttributeArray(writer, "ATTRIBUTES_" + id, type.m_Attributes);
+			const std::string typeAttributes = EmitAttributeArray(writer, "ATTRIBUTES_" + id, type.m_Attributes);
 
 			if (!type.m_Enumerators.empty())
 			{
@@ -317,25 +276,24 @@ namespace metagen
 
 				for (const EnumeratorDeclaration& value : type.m_Enumerators)
 				{
-					writer << "    { " << Quote(value.m_Name) << ", static_cast<i64>(" << qualified
-						   << "::" << value.m_Name << ") },\n";
+					writer << "    { " << Quote(value.m_Name) << ", static_cast<i64>(" << qualified << "::" << value.m_Name
+						   << ") },\n";
 				}
 
 				writer << "};\n";
 			}
 
-			const std::string values = type.m_Enumerators.empty()
+			const std::string values =
+				type.m_Enumerators.empty()
 				? "nullptr, 0"
 				: "VALUES_" + id + ", " + std::to_string(type.m_Enumerators.size());
 
-			const std::string isSigned =
-				"std::is_signed_v<std::underlying_type_t<" + qualified + ">>";
+			const std::string isSigned = "std::is_signed_v<std::underlying_type_t<" + qualified + ">>";
 			writer << "reflect::TypeInfo TYPE_" << id << " = {\n";
-			writer << "    " << Quote(type.QualifiedName()) << ", " << Quote(type.m_Namespace)
-				   << ", " << Hex64(Fnv1a64(type.QualifiedName()))
-				   << ", reflect::TypeCode::ENUM,\n";
-			writer << "    sizeof(" << qualified << "), alignof(" << qualified << "), nullptr, 0, "
-				   << values << ", " << isSigned << ", " << typeAttributes << ",\n";
+			writer << "    " << Quote(type.QualifiedName()) << ", " << Quote(type.m_Namespace) << ", "
+				   << Hex64(Fnv1a64(type.QualifiedName())) << ", reflect::TypeCode::ENUM,\n";
+			writer << "    sizeof(" << qualified << "), alignof(" << qualified << "), nullptr, 0, " << values << ", "
+				   << isSigned << ", " << typeAttributes << ",\n";
 			writer << "    " << Quote(source) << ",\n";
 			writer << "};\n";
 			writer << "\n";
@@ -375,9 +333,8 @@ namespace metagen
 					: value.m_Type == MetaValueType::OBJECT              ? "OBJECT"
 																		 : "WORD";
 				// STRING text keeps its escapes as written in the .meta file: emit it between quotes unchanged.
-				const std::string text = value.m_Type == MetaValueType::STRING
-					? "\"" + value.m_Text + "\""
-					: Quote(value.m_Text);
+				const std::string text =
+					value.m_Type == MetaValueType::STRING ? "\"" + value.m_Text + "\"" : Quote(value.m_Text);
 
 				std::string defaultText = value.m_Default;
 
@@ -386,8 +343,8 @@ namespace metagen
 					defaultText = Quote(defaultText);
 				}
 
-				writer << "    { reflect::MetaValueType::" << kind << ", " << Quote(value.m_Key)
-					   << ", " << text << ", " << defaultText << ", " << children[i] << " },\n";
+				writer << "    { reflect::MetaValueType::" << kind << ", " << Quote(value.m_Key) << ", " << text << ", "
+					   << defaultText << ", " << children[i] << " },\n";
 			}
 
 			writer << "};\n";
@@ -403,9 +360,8 @@ namespace metagen
 
 		for (char character : text)
 		{
-			const bool ok = (character >= 'a' && character <= 'z') ||
-				(character >= 'A' && character <= 'Z') || (character >= '0' && character <= '9') ||
-				character == '_';
+			const bool ok = (character >= 'a' && character <= 'z') || (character >= 'A' && character <= 'Z') ||
+				(character >= '0' && character <= '9') || character == '_';
 			out.push_back(ok ? character : '_');
 		}
 
@@ -469,8 +425,8 @@ namespace metagen
 			const IncludeNeeds& needs
 		)
 		{
-			writer << "// " << options.m_Stem << ".meta.cpp - generated by " << TOOL_VERSION
-				   << " (variant: table) from " << options.m_SourcePath << ". Do not edit.\n";
+			writer << "// " << options.m_Stem << ".meta.cpp - generated by " << TOOL_VERSION << " (variant: table) from "
+				   << options.m_SourcePath << ". Do not edit.\n";
 
 			if (!model.m_Types.empty())
 			{
@@ -515,11 +471,7 @@ namespace metagen
 		}
 
 		// The tag checks, layout checks and table of every tagged type; returns the type ids in declaration order.
-		std::vector<std::string> EmitTypeTables(
-			Writer& writer,
-			const FileModel& model,
-			const EmitOptions& options
-		)
+		std::vector<std::string> EmitTypeTables(Writer& writer, const FileModel& model, const EmitOptions& options)
 		{
 			std::vector<std::string> ids;
 
@@ -533,12 +485,7 @@ namespace metagen
 
 				for (const FieldDeclaration& field : type.m_Fields)
 				{
-					EmitTagChecks
-					(
-						writer,
-						type.QualifiedName() + "::" + field.m_Name,
-						field.m_TagChecks
-					);
+					EmitTagChecks(writer, type.QualifiedName() + "::" + field.m_Name, field.m_TagChecks);
 				}
 
 				ids.push_back(id);
@@ -580,9 +527,8 @@ namespace metagen
 			for (size_t i = 0; i < untypedRecords.size(); ++i)
 			{
 				const RecordDeclaration& record = *untypedRecords[i];
-				writer << "    { " << Quote(record.m_Type) << ", " << Quote(record.m_Name) << ", "
-					   << entries[i] << ", " << Quote(options.m_SourcePath) << ", "
-					   << static_cast<uint64_t>(record.m_Line) << " },\n";
+				writer << "    { " << Quote(record.m_Type) << ", " << Quote(record.m_Name) << ", " << entries[i] << ", "
+					   << Quote(options.m_SourcePath) << ", " << static_cast<uint64_t>(record.m_Line) << " },\n";
 			}
 
 			writer << "};\n";
@@ -631,14 +577,13 @@ namespace metagen
 		)
 		{
 			const std::string target = MakeIdentifier(options.m_Target);
-			const bool empty =
-				ids.empty() && untypedRecords.empty() && typed.m_Registrations.empty();
+			const bool empty = ids.empty() && untypedRecords.empty() && typed.m_Registrations.empty();
 
-			const char* parameter = empty
+			const char* parameter =
+				empty
 				? "reflect::Registry& /*registry: no tagged declarations in this file*/"
 				: "reflect::Registry& registry";
-			writer << "void MetaRegisterFile_" << target << "_" << options.m_Stem << "("
-				   << parameter << ")\n";
+			writer << "void MetaRegisterFile_" << target << "_" << options.m_Stem << "(" << parameter << ")\n";
 			writer << "{\n";
 
 			for (const std::string& id : ids)
@@ -654,9 +599,8 @@ namespace metagen
 
 			for (const TypedTableRegistration& registration : typed.m_Registrations)
 			{
-				writer << "    reflect::AddTypedRecords(registry, " << Quote(registration.m_Kind)
-					   << ", " << registration.m_Table << ", "
-					   << static_cast<uint64_t>(registration.m_Count) << ", sizeof("
+				writer << "    reflect::AddTypedRecords(registry, " << Quote(registration.m_Kind) << ", "
+					   << registration.m_Table << ", " << static_cast<uint64_t>(registration.m_Count) << ", sizeof("
 					   << registration.m_RowType << "));\n";
 			}
 
@@ -671,8 +615,7 @@ namespace metagen
 		const TypedRecordEmit typed = EmitTypedRecords(model, options.m_Stem, options.m_SourcePath);
 		const std::vector<const RecordDeclaration*> untypedRecords = CollectUntypedRecords(model);
 		EmitFileHeader(writer, model, options, typed, FindIncludeNeeds(model));
-		const std::vector<std::string> ids =
-			EmitTables(writer, model, options, typed, untypedRecords);
+		const std::vector<std::string> ids = EmitTables(writer, model, options, typed, untypedRecords);
 
 		if (!model.m_Types.empty())
 		{
@@ -693,22 +636,19 @@ namespace metagen
 	{
 		const std::string id = MakeIdentifier(target);
 		Writer writer;
-		writer << "// " << id << ".registry.meta.cpp - generated by " << TOOL_VERSION
-			   << ". Do not edit.\n";
+		writer << "// " << id << ".registry.meta.cpp - generated by " << TOOL_VERSION << ". Do not edit.\n";
 		writer << "// Rewritten only when files are added to or removed from the target.\n";
 		writer << "#include <Reflect/Registry.h>\n";
 		writer << "\n";
 
 		for (const std::string& stem : stems)
 		{
-			writer << "void MetaRegisterFile_" << id << "_" << stem
-				   << "(reflect::Registry& registry);\n";
+			writer << "void MetaRegisterFile_" << id << "_" << stem << "(reflect::Registry& registry);\n";
 		}
 
 		writer << "\n";
 		writer << "void MetaRegister_" << id << "(reflect::Registry& registry);\n";
-		const char* parameter =
-			stems.empty() ? "reflect::Registry& /*registry*/" : "reflect::Registry& registry";
+		const char* parameter = stems.empty() ? "reflect::Registry& /*registry*/" : "reflect::Registry& registry";
 		writer << "void MetaRegister_" << id << "(" << parameter << ")\n";
 		writer << "{\n";
 
@@ -725,8 +665,7 @@ namespace metagen
 	std::string EmitHLSLHeader(std::string_view target, const std::vector<HLSLStruct>& structs)
 	{
 		Writer writer;
-		writer << "// " << MakeIdentifier(target) << " GPU structs - generated by " << TOOL_VERSION
-			   << ". Do not edit.\n";
+		writer << "// " << MakeIdentifier(target) << " GPU structs - generated by " << TOOL_VERSION << ". Do not edit.\n";
 		writer
 			<< "// One struct per //[[meta::struct[.Hlsl = true]]] C++ struct; the C++ side static_asserts the same offsets and size.\n";
 		writer << "#ifndef PRISMLAB_GENERATED_GPU_STRUCTS\n";

@@ -12,15 +12,6 @@
 
 namespace
 {
-	using undo::ChangeDomain;
-	using undo::IsPayloadValidForField;
-	using undo::NO_STEP;
-	using undo::PayloadEncoding;
-	using undo::ROOT_STEP;
-	using undo::UndoChange;
-	using undo::UndoFileStatus;
-	using undo::UndoHistory;
-	using undo::UndoStep;
 
 	// Appends plain values to a byte vector (little-endian machines only: the same assumption as Reflect/Binary.h).
 	struct Writer
@@ -88,7 +79,7 @@ namespace
 	constexpr u64 NO_ID = 0;
 
 	// Index of `domain` in the caller's list, or the list size when it is not there.
-	u32 IndexOfDomain(std::span<const ChangeDomain* const> domains, const ChangeDomain* domain)
+	u32 IndexOfDomain(std::span<const undo::ChangeDomain* const> domains, const undo::ChangeDomain* domain)
 	{
 		for (u32 i = 0; i < domains.size(); ++i)
 		{
@@ -111,8 +102,7 @@ namespace
 	{
 		for (const reflect::TypeInfo* type : registry.m_Types)
 		{
-			if (type->m_Fields != nullptr && &field >= type->m_Fields &&
-				&field < type->m_Fields + type->m_FieldCount)
+			if (type->m_Fields != nullptr && &field >= type->m_Fields && &field < type->m_Fields + type->m_FieldCount)
 			{
 				owner = type;
 				index = static_cast<u32>(&field - type->m_Fields);
@@ -127,10 +117,10 @@ namespace
 	// True when the tree links of step `index` have the shape recording makes: a parent one level up, the children after
 	// their step, the next sibling an older child of the same parent, Redo pointing at a child. Walks that follow these
 	// links then end and stay inside the table. The parent of `index` is already known to come before it.
-	bool IsTreeLinkValid(const std::vector<UndoStep>& steps, u32 index)
+	bool IsTreeLinkValid(const std::vector<undo::UndoStep>& steps, u32 index)
 	{
-		const UndoStep& step = steps[index];
-		const bool isRoot = index == ROOT_STEP;
+		const undo::UndoStep& step = steps[index];
+		const bool isRoot = index == undo::ROOT_STEP;
 
 		if (step.m_Depth != (isRoot ? 0 : steps[step.m_Parent].m_Depth + 1))
 		{
@@ -139,14 +129,13 @@ namespace
 
 		const auto isChild = [&steps, index](u32 child)
 		{
-			return child == NO_STEP ||
+			return child == undo::NO_STEP ||
 				(child > index && child < steps.size() && steps[child].m_Parent == index);
 		};
 
 		const u32 sibling = step.m_NextSibling;
-		const bool isSiblingValid = sibling == NO_STEP ||
-			(!isRoot && sibling < index && sibling != ROOT_STEP &&
-			 steps[sibling].m_Parent == step.m_Parent);
+		const bool isSiblingValid = sibling == undo::NO_STEP ||
+			(!isRoot && sibling < index && sibling != undo::ROOT_STEP && steps[sibling].m_Parent == step.m_Parent);
 
 		return isChild(step.m_FirstChild) && isChild(step.m_RedoChild) && isSiblingValid;
 	}
@@ -154,7 +143,7 @@ namespace
 	// Every non-root step must appear exactly once in its parent's m_FirstChild / m_NextSibling chain,
 	// and m_RedoChild (when present) must belong to that chain. Assumes IsTreeLinkValid has already passed
 	// so every sibling link strictly decreases and cannot cycle.
-	bool AreChildChainsComplete(const std::vector<UndoStep>& steps)
+	bool AreChildChainsComplete(const std::vector<undo::UndoStep>& steps)
 	{
 		const u32 stepCount = static_cast<u32>(steps.size());
 		std::vector<u8> visited(stepCount, 0);
@@ -163,10 +152,9 @@ namespace
 		for (u32 parent = 0; parent < stepCount; ++parent)
 		{
 			const u32 redoChild = steps[parent].m_RedoChild;
-			bool foundRedo = redoChild == NO_STEP;
+			bool foundRedo = redoChild == undo::NO_STEP;
 
-			for (u32 child = steps[parent].m_FirstChild; child != NO_STEP;
-				 child = steps[child].m_NextSibling)
+			for (u32 child = steps[parent].m_FirstChild; child != undo::NO_STEP; child = steps[child].m_NextSibling)
 			{
 				if (visited[child] != 0)
 				{
@@ -188,9 +176,9 @@ namespace
 	}
 
 	// A vector payload holds whole elements; another size would be written past the end of the resized vector.
-	bool IsVectorPayloadValid(const UndoChange& change)
+	bool IsVectorPayloadValid(const undo::UndoChange& change)
 	{
-		if (change.m_Encoding != PayloadEncoding::VECTOR || change.m_Field == nullptr ||
+		if (change.m_Encoding != undo::PayloadEncoding::VECTOR || change.m_Field == nullptr ||
 			change.m_Field->m_VectorOperations == nullptr)
 		{
 			return true;
@@ -205,37 +193,35 @@ namespace
 	// field in their encoding; only a byte patch may go without a field, and its sides are equally long (one
 	// range is written back and forth). The place inside the target is checked when it is applied: the file does
 	// not say what the target is. A domain with m_Apply gives its payload its own meaning.
-	bool IsFieldPayloadValid(const UndoChange& change)
+	bool IsFieldPayloadValid(const undo::UndoChange& change)
 	{
 		if (change.m_Domain->m_Apply != nullptr)
 		{
 			return true;
 		}
 
-		if (change.m_Encoding == PayloadEncoding::BYTES && change.m_OldSize != change.m_NewSize)
+		if (change.m_Encoding == undo::PayloadEncoding::BYTES && change.m_OldSize != change.m_NewSize)
 		{
 			return false;
 		}
 
 		if (change.m_Field == nullptr)
 		{
-			return change.m_Encoding == PayloadEncoding::BYTES;
+			return change.m_Encoding == undo::PayloadEncoding::BYTES;
 		}
 
-		const bool isOldPayloadValid =
-			IsPayloadValidForField(*change.m_Field, change.m_Encoding, change.m_OldSize);
+		const bool isOldPayloadValid = undo::IsPayloadValidForField(*change.m_Field, change.m_Encoding, change.m_OldSize);
 
-		const bool isNewPayloadValid =
-			IsPayloadValidForField(*change.m_Field, change.m_Encoding, change.m_NewSize);
+		const bool isNewPayloadValid = undo::IsPayloadValidForField(*change.m_Field, change.m_Encoding, change.m_NewSize);
 
 		return isOldPayloadValid && isNewPayloadValid;
 	}
 
-	bool IsChangeConsistent(const UndoHistory& history, const UndoChange& change, u64 byteCount)
+	bool IsChangeConsistent(const undo::UndoHistory& history, const undo::UndoChange& change, u64 byteCount)
 	{
 		if (static_cast<u64>(change.m_OldBegin) + change.m_OldSize > byteCount ||
 			static_cast<u64>(change.m_NewBegin) + change.m_NewSize > byteCount ||
-			change.m_Encoding > PayloadEncoding::VECTOR)
+			change.m_Encoding > undo::PayloadEncoding::VECTOR)
 		{
 			return false;
 		}
@@ -275,14 +261,14 @@ namespace
 	// True when every index and range of the tables stays inside them, each step's changes follow the previous step's,
 	// the tree has its parent before its children (PruneHistory and the navigation walks rely on all three) and the
 	// step ids rise with the rows and stay below the next one (FindStepByID).
-	bool IsConsistent(const UndoHistory& history)
+	bool IsConsistent(const undo::UndoHistory& history)
 	{
 		const u64 stepCount = history.m_Steps.size();
 		const u64 changeCount = history.m_Changes.size();
 		const u64 byteCount = history.m_Bytes.size();
 
 		if (stepCount == 0 || history.m_Current >= stepCount ||
-			(history.m_Saved != NO_STEP && history.m_Saved >= stepCount))
+			(history.m_Saved != undo::NO_STEP && history.m_Saved >= stepCount))
 		{
 			return false;
 		}
@@ -291,14 +277,13 @@ namespace
 
 		for (u32 i = 0; i < stepCount; ++i)
 		{
-			const UndoStep& step = history.m_Steps[i];
-			const bool isParentValid =
-				i == ROOT_STEP ? step.m_Parent == NO_STEP : step.m_Parent < i;
-			const bool isIdValid = step.m_Id < history.m_NextStepId &&
-				(i == ROOT_STEP || step.m_Id > history.m_Steps[i - 1].m_Id);
+			const undo::UndoStep& step = history.m_Steps[i];
+			const bool isParentValid = i == undo::ROOT_STEP ? step.m_Parent == undo::NO_STEP : step.m_Parent < i;
+			const bool isIdValid =
+				step.m_Id < history.m_NextStepId &&
+				(i == undo::ROOT_STEP || step.m_Id > history.m_Steps[i - 1].m_Id);
 
-			if (!isParentValid || !isIdValid || !IsTreeLinkValid(history.m_Steps, i) ||
-				step.m_FirstChange != changesBefore)
+			if (!isParentValid || !isIdValid || !IsTreeLinkValid(history.m_Steps, i) || step.m_FirstChange != changesBefore)
 			{
 				return false;
 			}
@@ -311,7 +296,7 @@ namespace
 			return false;
 		}
 
-		for (const UndoChange& change : history.m_Changes)
+		for (const undo::UndoChange& change : history.m_Changes)
 		{
 			const bool isChangeConsistent = IsChangeConsistent(history, change, byteCount);
 
@@ -335,11 +320,7 @@ namespace
 	};
 
 	// Resolves the pointers of one change to the indices and ids the file stores.
-	UndoFileStatus ResolveChangeIDs(
-		const UndoChange& change,
-		const undo::UndoFileContext& context,
-		ChangeIds& row
-	)
+	undo::UndoFileStatus ResolveChangeIDs(const undo::UndoChange& change, const undo::UndoFileContext& context, ChangeIds& row)
 	{
 		row.m_DomainIndex = IndexOfDomain(context.m_Domains, change.m_Domain);
 
@@ -351,8 +332,7 @@ namespace
 		if (change.m_ValueType != nullptr)
 		{
 			if (context.m_Registry == nullptr ||
-				reflect::FindTypeByID(*context.m_Registry, change.m_ValueType->m_Id) !=
-					change.m_ValueType)
+				reflect::FindTypeByID(*context.m_Registry, change.m_ValueType->m_Id) != change.m_ValueType)
 			{
 				return undo::UndoFileStatus::UNKNOWN_TYPE;
 			}
@@ -378,11 +358,7 @@ namespace
 	}
 
 	// The fixed header of the file.
-	void WriteFileHeader(
-		Writer& writer,
-		const UndoHistory& history,
-		const undo::UndoFileContext& context
-	)
+	void WriteFileHeader(Writer& writer, const undo::UndoHistory& history, const undo::UndoFileContext& context)
 	{
 		writer.Put<u32>(undo::UNDO_FILE_MAGIC);
 		writer.Put<u32>(undo::UNDO_FILE_VERSION);
@@ -397,9 +373,9 @@ namespace
 		writer.Put<u32>(history.m_NextStepId);
 	}
 
-	void WriteFileSteps(Writer& writer, const UndoHistory& history)
+	void WriteFileSteps(Writer& writer, const undo::UndoHistory& history)
 	{
-		for (const UndoStep& step : history.m_Steps)
+		for (const undo::UndoStep& step : history.m_Steps)
 		{
 			writer.PutBytes(step.m_Label, undo::LABEL_CAPACITY);
 			writer.Put<u32>(step.m_Parent);
@@ -415,15 +391,11 @@ namespace
 		}
 	}
 
-	void WriteFileChanges(
-		Writer& writer,
-		const UndoHistory& history,
-		const std::vector<ChangeIds>& ids
-	)
+	void WriteFileChanges(Writer& writer, const undo::UndoHistory& history, const std::vector<ChangeIds>& ids)
 	{
 		for (std::size_t i = 0; i < history.m_Changes.size(); ++i)
 		{
-			const UndoChange& change = history.m_Changes[i];
+			const undo::UndoChange& change = history.m_Changes[i];
 			const ChangeIds& row = ids[i];
 			writer.Put<u32>(row.m_DomainIndex);
 			writer.Put<u16>(change.m_Op);
@@ -454,12 +426,12 @@ namespace
 	};
 
 	// Magic, version, length and checksum; on success `reader` covers everything but the checksum.
-	UndoFileStatus CheckFileEnvelope(Reader& reader, std::span<const u8> bytes)
+	undo::UndoFileStatus CheckFileEnvelope(Reader& reader, std::span<const u8> bytes)
 	{
 		if (reader.Get<u32>() != undo::UNDO_FILE_MAGIC)
 		{
 			return reader.m_IsFailed ? undo::UndoFileStatus::TRUNCATED
-									 : undo::UndoFileStatus::BAD_MAGIC;
+				: undo::UndoFileStatus::BAD_MAGIC;
 		}
 
 		const u32 version = reader.Get<u32>();
@@ -482,12 +454,7 @@ namespace
 		// Everything but the checksum is parsed, and only after the checksum matched it.
 		reader.m_Bytes = bytes.first(bytes.size() - undo::UNDO_FILE_CHECKSUM_BYTES);
 		u64 checksum = 0;
-		std::memcpy
-		(
-			&checksum,
-			bytes.data() + reader.m_Bytes.size(),
-			undo::UNDO_FILE_CHECKSUM_BYTES
-		);
+		std::memcpy(&checksum, bytes.data() + reader.m_Bytes.size(), undo::UNDO_FILE_CHECKSUM_BYTES);
 
 		if (checksum != core::Fnv1a64(reader.m_Bytes.data(), reader.m_Bytes.size()))
 		{
@@ -498,11 +465,11 @@ namespace
 	}
 
 	// The rest of the header after the version; also checks it is for this document and its counts are plausible.
-	UndoFileStatus ReadFileHeader(
+	undo::UndoFileStatus ReadFileHeader(
 		Reader& reader,
 		const undo::UndoFileContext& context,
 		std::size_t fileSize,
-		UndoHistory& loaded,
+		undo::UndoHistory& loaded,
 		FileCounts& counts
 	)
 	{
@@ -527,14 +494,12 @@ namespace
 		}
 
 		// The counts come from the file: bound them by the bytes that are there before reserving anything.
-		constexpr std::size_t MIN_STEP_BYTES =
-			undo::LABEL_CAPACITY + 8 * sizeof(u32) + 2 * sizeof(u64);
+		constexpr std::size_t MIN_STEP_BYTES = undo::LABEL_CAPACITY + 8 * sizeof(u32) + 2 * sizeof(u64);
 
 		constexpr std::size_t MIN_CHANGE_BYTES = undo::PATH_CAPACITY + 30;
 
-		if (counts.m_StepCount > fileSize / MIN_STEP_BYTES ||
-			counts.m_ChangeCount > fileSize / MIN_CHANGE_BYTES || counts.m_ByteCount > fileSize ||
-			counts.m_DomainCount > fileSize)
+		if (counts.m_StepCount > fileSize / MIN_STEP_BYTES || counts.m_ChangeCount > fileSize / MIN_CHANGE_BYTES ||
+			counts.m_ByteCount > fileSize || counts.m_DomainCount > fileSize)
 		{
 			return undo::UndoFileStatus::MALFORMED;
 		}
@@ -543,10 +508,10 @@ namespace
 	}
 
 	// The file's domain table, resolved against this build's list by name.
-	UndoFileStatus ReadFileDomains(
+	undo::UndoFileStatus ReadFileDomains(
 		Reader& reader,
 		const undo::UndoFileContext& context,
-		std::vector<const ChangeDomain*>& fileDomains
+		std::vector<const undo::ChangeDomain*>& fileDomains
 	)
 	{
 		for (std::size_t i = 0; i < fileDomains.size(); ++i)
@@ -565,7 +530,7 @@ namespace
 				return undo::UndoFileStatus::TRUNCATED;
 			}
 
-			for (const ChangeDomain* known : context.m_Domains)
+			for (const undo::ChangeDomain* known : context.m_Domains)
 			{
 				const bool hasMatchingLength = std::strlen(known->m_Name) == length;
 
@@ -587,9 +552,9 @@ namespace
 		return undo::UndoFileStatus::OK;
 	}
 
-	void ReadFileSteps(Reader& reader, std::vector<UndoStep>& steps)
+	void ReadFileSteps(Reader& reader, std::vector<undo::UndoStep>& steps)
 	{
-		for (UndoStep& step : steps)
+		for (undo::UndoStep& step : steps)
 		{
 			const std::span<const u8> label = reader.GetBytes(undo::LABEL_CAPACITY);
 
@@ -623,11 +588,11 @@ namespace
 	};
 
 	// Reads the plain values of one change into `change` and `raw`.
-	void ReadFileChangeValues(Reader& reader, UndoChange& change, RawChangeIDs& raw)
+	void ReadFileChangeValues(Reader& reader, undo::UndoChange& change, RawChangeIDs& raw)
 	{
 		raw.m_DomainIndex = reader.Get<u32>();
 		change.m_Op = reader.Get<u16>();
-		change.m_Encoding = static_cast<PayloadEncoding>(reader.Get<u8>());
+		change.m_Encoding = static_cast<undo::PayloadEncoding>(reader.Get<u8>());
 		change.m_TargetIndex = reader.Get<u32>();
 		change.m_TargetGeneration = reader.Get<u32>();
 		raw.m_ValueTypeID = reader.Get<u64>();
@@ -650,13 +615,14 @@ namespace
 	}
 
 	// Resolves the field of a loaded change from the registry.
-	UndoFileStatus ResolveLoadedField(
-		UndoChange& change,
+	undo::UndoFileStatus ResolveLoadedField(
+		undo::UndoChange& change,
 		const RawChangeIDs& raw,
 		const undo::UndoFileContext& context
 	)
 	{
-		const reflect::TypeInfo* owner = context.m_Registry != nullptr
+		const reflect::TypeInfo* owner =
+			context.m_Registry != nullptr
 			? reflect::FindTypeByID(*context.m_Registry, raw.m_FieldOwnerID)
 			: nullptr;
 
@@ -682,10 +648,10 @@ namespace
 	}
 
 	// Resolves the domain, value type and field of a loaded change.
-	UndoFileStatus ResolveLoadedChange(
-		UndoChange& change,
+	undo::UndoFileStatus ResolveLoadedChange(
+		undo::UndoChange& change,
 		const RawChangeIDs& raw,
-		const std::vector<const ChangeDomain*>& fileDomains,
+		const std::vector<const undo::ChangeDomain*>& fileDomains,
 		const undo::UndoFileContext& context
 	)
 	{
@@ -703,7 +669,8 @@ namespace
 
 		if (raw.m_ValueTypeID != NO_ID)
 		{
-			change.m_ValueType = context.m_Registry != nullptr
+			change.m_ValueType =
+				context.m_Registry != nullptr
 				? reflect::FindTypeByID(*context.m_Registry, raw.m_ValueTypeID)
 				: nullptr;
 
@@ -721,14 +688,14 @@ namespace
 		return undo::UndoFileStatus::OK;
 	}
 
-	UndoFileStatus ReadFileChanges(
+	undo::UndoFileStatus ReadFileChanges(
 		Reader& reader,
-		const std::vector<const ChangeDomain*>& fileDomains,
+		const std::vector<const undo::ChangeDomain*>& fileDomains,
 		const undo::UndoFileContext& context,
-		std::vector<UndoChange>& changes
+		std::vector<undo::UndoChange>& changes
 	)
 	{
-		for (UndoChange& change : changes)
+		for (undo::UndoChange& change : changes)
 		{
 			RawChangeIDs raw;
 			ReadFileChangeValues(reader, change, raw);
@@ -738,7 +705,7 @@ namespace
 				return undo::UndoFileStatus::TRUNCATED;
 			}
 
-			const UndoFileStatus status = ResolveLoadedChange(change, raw, fileDomains, context);
+			const undo::UndoFileStatus status = ResolveLoadedChange(change, raw, fileDomains, context);
 
 			if (status != undo::UndoFileStatus::OK)
 			{
@@ -752,34 +719,30 @@ namespace
 
 namespace undo
 {
-	const char* GetUndoFileStatusName(UndoFileStatus status)
+	const char* GetUndoFileStatusName(undo::UndoFileStatus status)
 	{
 		switch (status)
 		{
-		case UndoFileStatus::OK: return "OK";
-		case UndoFileStatus::STEP_IS_OPEN: return "STEP_IS_OPEN";
-		case UndoFileStatus::UNKNOWN_DOMAIN: return "UNKNOWN_DOMAIN";
-		case UndoFileStatus::UNKNOWN_TYPE: return "UNKNOWN_TYPE";
-		case UndoFileStatus::UNKNOWN_FIELD: return "UNKNOWN_FIELD";
-		case UndoFileStatus::BAD_MAGIC: return "BAD_MAGIC";
-		case UndoFileStatus::UNSUPPORTED_VERSION: return "UNSUPPORTED_VERSION";
-		case UndoFileStatus::TRUNCATED: return "TRUNCATED";
-		case UndoFileStatus::MALFORMED: return "MALFORMED";
-		case UndoFileStatus::DOCUMENT_CHANGED: return "DOCUMENT_CHANGED";
+		case undo::UndoFileStatus::OK: return "OK";
+		case undo::UndoFileStatus::STEP_IS_OPEN: return "STEP_IS_OPEN";
+		case undo::UndoFileStatus::UNKNOWN_DOMAIN: return "UNKNOWN_DOMAIN";
+		case undo::UndoFileStatus::UNKNOWN_TYPE: return "UNKNOWN_TYPE";
+		case undo::UndoFileStatus::UNKNOWN_FIELD: return "UNKNOWN_FIELD";
+		case undo::UndoFileStatus::BAD_MAGIC: return "BAD_MAGIC";
+		case undo::UndoFileStatus::UNSUPPORTED_VERSION: return "UNSUPPORTED_VERSION";
+		case undo::UndoFileStatus::TRUNCATED: return "TRUNCATED";
+		case undo::UndoFileStatus::MALFORMED: return "MALFORMED";
+		case undo::UndoFileStatus::DOCUMENT_CHANGED: return "DOCUMENT_CHANGED";
 		}
 
 		return "";
 	}
 
-	UndoFileStatus WriteHistory(
-		const UndoHistory& history,
-		const UndoFileContext& context,
-		std::vector<u8>& bytes
-	)
+	undo::UndoFileStatus WriteHistory(const undo::UndoHistory& history, const UndoFileContext& context, std::vector<u8>& bytes)
 	{
 		if (IsStepOpen(history))
 		{
-			return UndoFileStatus::STEP_IS_OPEN;
+			return undo::UndoFileStatus::STEP_IS_OPEN;
 		}
 
 		// Resolve every pointer first, so a failure leaves nothing half written.
@@ -787,9 +750,9 @@ namespace undo
 
 		for (std::size_t i = 0; i < history.m_Changes.size(); ++i)
 		{
-			const UndoFileStatus status = ResolveChangeIDs(history.m_Changes[i], context, ids[i]);
+			const undo::UndoFileStatus status = ResolveChangeIDs(history.m_Changes[i], context, ids[i]);
 
-			if (status != UndoFileStatus::OK)
+			if (status != undo::UndoFileStatus::OK)
 			{
 				return status;
 			}
@@ -799,7 +762,7 @@ namespace undo
 		Writer writer{ file };
 		WriteFileHeader(writer, history, context);
 
-		for (const ChangeDomain* domain : context.m_Domains)
+		for (const undo::ChangeDomain* domain : context.m_Domains)
 		{
 			const std::size_t length = std::strlen(domain->m_Name);
 			writer.Put<u32>(static_cast<u32>(length));
@@ -812,36 +775,32 @@ namespace undo
 		writer.Put<u64>(core::Fnv1a64(file.data(), file.size()));
 		bytes = std::move(file);
 
-		return UndoFileStatus::OK;
+		return undo::UndoFileStatus::OK;
 	}
 
-	UndoFileStatus ReadHistory(
-		std::span<const u8> bytes,
-		const UndoFileContext& context,
-		UndoHistory& history
-	)
+	undo::UndoFileStatus ReadHistory(std::span<const u8> bytes, const UndoFileContext& context, undo::UndoHistory& history)
 	{
 		Reader reader{ .m_Bytes = bytes };
-		UndoFileStatus status = CheckFileEnvelope(reader, bytes);
+		undo::UndoFileStatus status = CheckFileEnvelope(reader, bytes);
 
-		if (status != UndoFileStatus::OK)
+		if (status != undo::UndoFileStatus::OK)
 		{
 			return status;
 		}
 
-		UndoHistory loaded;
+		undo::UndoHistory loaded;
 		FileCounts counts;
 		status = ReadFileHeader(reader, context, bytes.size(), loaded, counts);
 
-		if (status != UndoFileStatus::OK)
+		if (status != undo::UndoFileStatus::OK)
 		{
 			return status;
 		}
 
-		std::vector<const ChangeDomain*> fileDomains(counts.m_DomainCount, nullptr);
+		std::vector<const undo::ChangeDomain*> fileDomains(counts.m_DomainCount, nullptr);
 		status = ReadFileDomains(reader, context, fileDomains);
 
-		if (status != UndoFileStatus::OK)
+		if (status != undo::UndoFileStatus::OK)
 		{
 			return status;
 		}
@@ -851,7 +810,7 @@ namespace undo
 		loaded.m_Changes.resize(counts.m_ChangeCount);
 		status = ReadFileChanges(reader, fileDomains, context, loaded.m_Changes);
 
-		if (status != UndoFileStatus::OK)
+		if (status != undo::UndoFileStatus::OK)
 		{
 			return status;
 		}
@@ -860,26 +819,26 @@ namespace undo
 
 		if (reader.m_IsFailed)
 		{
-			return UndoFileStatus::TRUNCATED;
+			return undo::UndoFileStatus::TRUNCATED;
 		}
 
 		if (reader.m_Position != reader.m_Bytes.size())
 		{
-			return UndoFileStatus::MALFORMED; // trailing bytes: not a file this version wrote
+			return undo::UndoFileStatus::MALFORMED; // trailing bytes: not a file this version wrote
 		}
 
 		loaded.m_Bytes.assign(payload.begin(), payload.end());
 
 		if (!IsConsistent(loaded))
 		{
-			return UndoFileStatus::MALFORMED;
+			return undo::UndoFileStatus::MALFORMED;
 		}
 
 		// A fresh clock that starts after the last saved step, so the times of old and new steps stay in order.
-		const UndoHistory fresh = CreateHistory();
+		const undo::UndoHistory fresh = CreateHistory();
 		u64 lastTimeMs = 0;
 
-		for (UndoStep& step : loaded.m_Steps)
+		for (undo::UndoStep& step : loaded.m_Steps)
 		{
 			lastTimeMs = std::max(lastTimeMs, step.m_TimeMs);
 			// the drag that could merge into it ended before the file was read
@@ -891,6 +850,6 @@ namespace undo
 		loaded.m_ByteLimit = history.m_ByteLimit;
 		history = std::move(loaded);
 
-		return UndoFileStatus::OK;
+		return undo::UndoFileStatus::OK;
 	}
 } // namespace undo

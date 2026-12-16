@@ -42,12 +42,7 @@ namespace core
 
 	// `usableSize` rounded up to whole pages above `guardPageCount` guard pages. On POSIX the usable pages are backed
 	// on first touch; on Windows they are committed at once. False (and an empty mapping) when the system refuses.
-	[[nodiscard]] bool MapGuardedMemory
-	(
-		u64 usableSize,
-		u32 guardPageCount,
-		GuardedMapping& mapping
-	);
+	[[nodiscard]] bool MapGuardedMemory(u64 usableSize, u32 guardPageCount, GuardedMapping& mapping);
 
 	// Releases the mapping and empties the struct; an empty one is ignored.
 	void UnmapGuardedMemory(GuardedMapping& mapping);

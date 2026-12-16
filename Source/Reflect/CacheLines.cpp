@@ -100,8 +100,7 @@ namespace reflect
 			use.m_ReflectedBytes += FieldBytes(field);
 		}
 
-		use.m_OtherBytes =
-			type.m_Size > use.m_ReflectedBytes ? type.m_Size - use.m_ReflectedBytes : 0;
+		use.m_OtherBytes = type.m_Size > use.m_ReflectedBytes ? type.m_Size - use.m_ReflectedBytes : 0;
 
 		return use;
 	}
@@ -143,12 +142,7 @@ namespace reflect
 		);
 
 		std::string out;
-		AppendLine
-		(
-			out,
-			"cache lines of %u B; rows back to back in an array that starts on a line boundary",
-			lineBytes
-		);
+		AppendLine(out, "cache lines of %u B; rows back to back in an array that starts on a line boundary", lineBytes);
 
 		AppendLine
 		(
@@ -173,8 +167,7 @@ namespace reflect
 				use.m_RowBytes,
 				use.m_LinesPerRow,
 				static_cast<double>(lineBytes) / static_cast<double>(use.m_RowBytes),
-				100.0 * static_cast<double>(use.m_StraddlingRows) /
-					static_cast<double>(use.m_PeriodRows),
+				100.0 * static_cast<double>(use.m_StraddlingRows) / static_cast<double>(use.m_PeriodRows),
 				use.m_OtherBytes
 			);
 

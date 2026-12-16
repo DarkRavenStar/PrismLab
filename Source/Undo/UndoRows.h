@@ -42,10 +42,7 @@ namespace undo
 		const T& after
 	)
 	{
-		static_assert(
-			std::is_trivially_copyable_v<T>,
-			"rows recorded as bytes must be trivially copyable"
-		);
+		static_assert(std::is_trivially_copyable_v<T>, "rows recorded as bytes must be trivially copyable");
 		const u8* const oldBytes = reinterpret_cast<const u8*>(&before);
 		const u8* const newBytes = reinterpret_cast<const u8*>(&after);
 		u32 first = 0;
@@ -73,30 +70,16 @@ namespace undo
 		desc.m_TargetIndex = rowIndex;
 		desc.m_Offset = first;
 		desc.m_Path = path;
-		RecordChange
-		(
-			history,
-			desc,
-			{ oldBytes + first, end - first },
-			{ newBytes + first, end - first }
-		);
+		RecordChange(history, desc, { oldBytes + first, end - first }, { newBytes + first, end - first });
 
 		return true;
 	}
 
 	// Writes one side of a RecordRowDiff change into `row`.
 	template <typename T>
-	UndoError ApplyRowChange(
-		T& row,
-		const UndoHistory& history,
-		const UndoChange& change,
-		ApplyDirection direction
-	)
+	UndoError ApplyRowChange(T& row, const UndoHistory& history, const UndoChange& change, ApplyDirection direction)
 	{
-		static_assert(
-			std::is_trivially_copyable_v<T>,
-			"rows recorded as bytes must be trivially copyable"
-		);
+		static_assert(std::is_trivially_copyable_v<T>, "rows recorded as bytes must be trivially copyable");
 		const std::span<const u8> bytes = BytesToWrite(history, change, direction);
 
 		if (change.m_Offset + bytes.size() > sizeof(T))
@@ -122,10 +105,7 @@ namespace undo
 		std::span<const T> after
 	)
 	{
-		static_assert(
-			std::is_trivially_copyable_v<T>,
-			"rows recorded as bytes must be trivially copyable"
-		);
+		static_assert(std::is_trivially_copyable_v<T>, "rows recorded as bytes must be trivially copyable");
 		ChangeDesc desc;
 		desc.m_Domain = domain;
 		desc.m_Op = op;
@@ -152,16 +132,7 @@ namespace undo
 		for (std::size_t row = 0; row < after.size(); ++row)
 		{
 			std::snprintf(path, sizeof(path), "%s[%zu]", tableName, row);
-			count += RecordRowDiff
-					 (
-						 history,
-						 domain,
-						 op,
-						 static_cast<u32>(row),
-						 path,
-						 before[row],
-						 after[row]
-					 )
+			count += RecordRowDiff(history, domain, op, static_cast<u32>(row), path, before[row], after[row])
 				? 1
 				: 0;
 		}
@@ -178,10 +149,7 @@ namespace undo
 		ApplyDirection direction
 	)
 	{
-		static_assert(
-			std::is_trivially_copyable_v<T>,
-			"rows recorded as bytes must be trivially copyable"
-		);
+		static_assert(std::is_trivially_copyable_v<T>, "rows recorded as bytes must be trivially copyable");
 		const std::span<const u8> bytes = BytesToWrite(history, change, direction);
 
 		if (change.m_TargetIndex == WHOLE_TABLE)

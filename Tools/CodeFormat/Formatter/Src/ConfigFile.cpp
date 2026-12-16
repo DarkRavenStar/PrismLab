@@ -248,8 +248,7 @@ namespace codeformat
 			// A ':' inside is plain YAML (`X:/dir/.clang-format`); only a trailing one would read as a key.
 			for (char c : text)
 			{
-				if (IsBlank(c) || c == '=' || c == ',' || c == '{' || c == '}' || c == ']' ||
-					c == '"')
+				if (IsBlank(c) || c == '=' || c == ',' || c == '{' || c == '}' || c == ']' || c == '"')
 				{
 					reason = "invalid bare scalar";
 
@@ -301,11 +300,7 @@ namespace codeformat
 			for (std::size_t start = 0; start <= text.size();)
 			{
 				const std::size_t end = text.find('\n', start);
-				lines.push_back(text.substr
-				(
-					start,
-					end == std::string_view::npos ? text.size() - start : end - start
-				));
+				lines.push_back(text.substr(start, end == std::string_view::npos ? text.size() - start : end - start));
 
 				if (end == std::string_view::npos)
 				{
@@ -442,22 +437,12 @@ namespace codeformat
 
 			if (actualIndent != state.childIndent || value.empty())
 			{
-				return Fail
-				(
-					lineNumber,
-					"only one indented `Key: scalar` level is supported",
-					error
-				);
+				return Fail(lineNumber, "only one indented `Key: scalar` level is supported", error);
 			}
 
 			if (state.IsRepeated(state.parentKey + "." + std::string(key)))
 			{
-				return Fail
-				(
-					lineNumber,
-					"duplicate key `" + state.parentKey + "." + std::string(key) + "`",
-					error
-				);
+				return Fail(lineNumber, "duplicate key `" + state.parentKey + "." + std::string(key) + "`", error);
 			}
 
 			ConfigEntry entry;
@@ -504,18 +489,12 @@ namespace codeformat
 
 			if (actualIndent == 0 && !state.parentKey.empty() && state.childIndent == 0)
 			{
-				return Fail
-				(
-					state.parentLine,
-					"expected an indented key after `" + state.parentKey + ":`",
-					error
-				);
+				return Fail(state.parentLine, "expected an indented key after `" + state.parentKey + ":`", error);
 			}
 
 			const std::size_t colon = FindUnquoted(line, ':');
 			const std::string_view key = Trim(line.substr(0, colon));
-			const std::string_view value =
-				colon == std::string_view::npos ? std::string_view() : Trim(line.substr(colon + 1));
+			const std::string_view value = colon == std::string_view::npos ? std::string_view() : Trim(line.substr(colon + 1));
 
 			if (colon == std::string_view::npos || !IsKey(key))
 			{
@@ -565,12 +544,7 @@ namespace codeformat
 
 		if (!state.parentKey.empty() && state.childIndent == 0)
 		{
-			return Fail
-			(
-				state.parentLine,
-				"expected an indented key after `" + state.parentKey + ":`",
-				error
-			);
+			return Fail(state.parentLine, "expected an indented key after `" + state.parentKey + ":`", error);
 		}
 
 		return true;
@@ -615,12 +589,7 @@ namespace codeformat
 
 			for (std::size_t at = 0; at + wanted.size() <= path.size(); ++at)
 			{
-				if (std::equal
-					(
-						wanted.begin(),
-						wanted.end(),
-						path.begin() + static_cast<std::ptrdiff_t>(at)
-					))
+				if (std::equal(wanted.begin(), wanted.end(), path.begin() + static_cast<std::ptrdiff_t>(at)))
 				{
 					return true;
 				}

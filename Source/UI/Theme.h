@@ -116,12 +116,7 @@ namespace ui
 
 	// Gives the canvas MSDF text backends (UI/MSDFCanvasText.h) for the regular, bold and monospace font; nullptr keeps ImGui's bitmap glyphs for that font.
 	// current context
-	void SetMSDFText
-	(
-		const MSDFTextBackend* regular,
-		const MSDFTextBackend* bold,
-		const MSDFTextBackend* monospace
-	);
+	void SetMSDFText(const MSDFTextBackend* regular, const MSDFTextBackend* bold, const MSDFTextBackend* monospace);
 
 	void SetMSDFText
 	(

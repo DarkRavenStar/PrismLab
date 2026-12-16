@@ -6,8 +6,6 @@
 
 namespace
 {
-	using namespace editor;
-
 	graph::TypeRules MakeTypeRules()
 	{
 		const u32 count = static_cast<u32>(ui::SocketType::COUNT);
@@ -18,11 +16,7 @@ namespace
 			for (u32 to = 0; to < count; ++to)
 			{
 				if (from != to &&
-					AreMockSocketTypesCompatible
-					(
-						static_cast<ui::SocketType>(from),
-						static_cast<ui::SocketType>(to)
-					))
+					editor::AreMockSocketTypesCompatible(static_cast<ui::SocketType>(from), static_cast<ui::SocketType>(to)))
 				{
 					graph::AllowTypeConversion
 					(
@@ -64,11 +58,7 @@ namespace editor
 
 	GraphDocument::~GraphDocument() = default;
 
-	GraphDocument::GraphDocument(
-		const char* name,
-		const MockGraphRows& source,
-		core::Allocator allocator
-	)
+	GraphDocument::GraphDocument(const char* name, const MockGraphRows& source, core::Allocator allocator)
 		: GraphDocument(name, nullptr, nullptr, allocator)
 	{
 		std::vector<graph::SocketHandle> socketHandles(source.m_Sockets.size());
@@ -91,13 +81,11 @@ namespace editor
 			const u32 slot = CreateNode(m_Tables, row, source.m_NodeTypes[i], outputs, inputs);
 			graph::NodeHandle handle;
 			handle.m_Index = slot;
-			handle.m_Generation =
-				core::GetSlotGeneration(m_Tables.m_Graph.m_Nodes.m_Pool.m_Slots, slot);
+			handle.m_Generation = core::GetSlotGeneration(m_Tables.m_Graph.m_Nodes.m_Pool.m_Slots, slot);
 
 			for (u32 s = 0; s < row.m_OutputCount; ++s)
 			{
-				socketHandles[row.m_FirstSocket + s] =
-					graph::FindSocket(m_Tables.m_Graph, handle, graph::Direction::OUTPUT, s);
+				socketHandles[row.m_FirstSocket + s] = graph::FindSocket(m_Tables.m_Graph, handle, graph::Direction::OUTPUT, s);
 			}
 
 			for (u32 s = 0; s < row.m_InputCount; ++s)
@@ -124,12 +112,7 @@ namespace editor
 		ResetDocumentHistory(m_Tables);
 	}
 
-	void GraphDocument::DecorateThroughDocument(
-		const void* context,
-		u32 viewIndex,
-		graph::NodeHandle node,
-		ui::NodeRow& row
-	)
+	void GraphDocument::DecorateThroughDocument(const void* context, u32 viewIndex, graph::NodeHandle node, ui::NodeRow& row)
 	{
 		static_cast<const GraphDocument*>(context)->DecorateViewNode(viewIndex, node, row);
 	}
@@ -159,10 +142,7 @@ namespace editor
 		return editor::AddReroute(m_Tables, pos, type);
 	}
 
-	InsertionResult GraphDocument::InsertNodes(
-		const NodeInsertion& insertion,
-		const char* undoLabel
-	)
+	InsertionResult GraphDocument::InsertNodes(const NodeInsertion& insertion, const char* undoLabel)
 	{
 		// CanInsertNodes asks the document (CanAddReroute may be overridden), so it stays here.
 		const bool canInsert = CanInsertNodes(*this, insertion);
@@ -177,11 +157,7 @@ namespace editor
 		return result;
 	}
 
-	void GraphDocument::MoveSelection(
-		std::span<const u32> nodes,
-		std::span<const u32> frames,
-		ui::Vec2 delta
-	)
+	void GraphDocument::MoveSelection(std::span<const u32> nodes, std::span<const u32> frames, ui::Vec2 delta)
 	{
 		editor::MoveSelection(m_Tables, nodes, frames, delta);
 	}
@@ -235,11 +211,7 @@ namespace editor
 		editor::SetNodeWidth(m_Tables, node, width);
 	}
 
-	void GraphDocument::EditNodeFields(
-		u32 node,
-		const ui::SelectionBitset& selection,
-		std::span<const ui::FieldEdit> edits
-	)
+	void GraphDocument::EditNodeFields(u32 node, const ui::SelectionBitset& selection, std::span<const ui::FieldEdit> edits)
 	{
 		editor::EditNodeFields(m_Tables, node, selection, edits);
 	}

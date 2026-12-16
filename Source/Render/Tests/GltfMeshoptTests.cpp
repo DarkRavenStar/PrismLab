@@ -36,12 +36,7 @@ namespace
 	constexpr u32 POSITION_BYTES = 3 * sizeof(f32);
 
 	// The extension allows version 0 of the vertex stream.
-	CompressedView AttributeView(
-		const void* elements,
-		u32 count,
-		u32 stride,
-		const char* filter = "NONE"
-	)
+	CompressedView AttributeView(const void* elements, u32 count, u32 stride, const char* filter = "NONE")
 	{
 		CompressedView view{
 			.m_Stride = stride,
@@ -50,16 +45,10 @@ namespace
 		};
 
 		view.m_Stream.resize(meshopt_encodeVertexBufferBound(count, stride));
-		view.m_Stream.resize(meshopt_encodeVertexBufferLevel
+		view.m_Stream.resize
 		(
-			view.m_Stream.data(),
-			view.m_Stream.size(),
-			elements,
-			count,
-			stride,
-			2,
-			0
-		));
+			meshopt_encodeVertexBufferLevel(view.m_Stream.data(), view.m_Stream.size(), elements, count, stride, 2, 0)
+		);
 
 		return view;
 	}
@@ -73,13 +62,10 @@ namespace
 		};
 
 		view.m_Stream.resize(meshopt_encodeIndexBufferBound(indices.size(), TRIANGLE_VERTEX_COUNT));
-		view.m_Stream.resize(meshopt_encodeIndexBuffer
+		view.m_Stream.resize
 		(
-			view.m_Stream.data(),
-			view.m_Stream.size(),
-			indices.data(),
-			indices.size()
-		));
+			meshopt_encodeIndexBuffer(view.m_Stream.data(), view.m_Stream.size(), indices.data(), indices.size())
+		);
 
 		return view;
 	}
@@ -94,28 +80,24 @@ namespace
 		};
 
 		view.m_Stream.resize(meshopt_encodeIndexSequenceBound(indices.size(), indexBound));
-		view.m_Stream.resize(meshopt_encodeIndexSequence
+		view.m_Stream.resize
 		(
-			view.m_Stream.data(),
-			view.m_Stream.size(),
-			indices.data(),
-			indices.size()
-		));
+			meshopt_encodeIndexSequence(view.m_Stream.data(), view.m_Stream.size(), indices.data(), indices.size())
+		);
 
 		return view;
 	}
 
 	std::string Base64(const std::vector<u8>& bytes)
 	{
-		const char* const digits =
-			"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+		const char* const digits = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 		std::string text;
 
 		for (size_t i = 0; i < bytes.size(); i += 3)
 		{
 			const size_t left = bytes.size() - i;
-			const u32 group = (u32{ bytes[i] } << 16) | (left > 1 ? u32{ bytes[i + 1] } << 8 : 0u) |
-				(left > 2 ? u32{ bytes[i + 2] } : 0u);
+			const u32 group =
+				(u32{ bytes[i] } << 16) | (left > 1 ? u32{ bytes[i + 1] } << 8 : 0u) | (left > 2 ? u32{ bytes[i + 2] } : 0u);
 			text += digits[(group >> 18) & 63];
 			text += digits[(group >> 12) & 63];
 			text += left > 1 ? digits[(group >> 6) & 63] : '=';
@@ -140,26 +122,21 @@ namespace
 				"{ \"buffer\": 1, \"byteOffset\": " + std::to_string(fallbackBytes) +
 				", \"byteLength\": " + std::to_string(bytes) +
 				", \"extensions\": { \"EXT_meshopt_compression\": { \"buffer\": 0, \"byteOffset\": " +
-				std::to_string(streams.size()) +
-				", \"byteLength\": " + std::to_string(view.m_Stream.size()) +
-				", \"byteStride\": " + std::to_string(view.m_Stride) +
-				", \"count\": " + std::to_string(view.m_Count) + ", \"mode\": \"" + view.m_Mode +
-				"\", \"filter\": \"" + view.m_Filter + "\" } } }";
+				std::to_string(streams.size()) + ", \"byteLength\": " + std::to_string(view.m_Stream.size()) +
+				", \"byteStride\": " + std::to_string(view.m_Stride) + ", \"count\": " + std::to_string(view.m_Count) +
+				", \"mode\": \"" + view.m_Mode + "\", \"filter\": \"" + view.m_Filter + "\" } } }";
 			fallbackBytes += (bytes + 3) / 4 * 4;
 			streams.insert(streams.end(), view.m_Stream.begin(), view.m_Stream.end());
 		}
 
-		return std::string
-			   (
-				   "{ \"asset\": { \"version\": \"2.0\" },"
-				   " \"extensionsUsed\": [ \"EXT_meshopt_compression\" ],"
-				   " \"extensionsRequired\": [ \"EXT_meshopt_compression\" ],"
-				   " \"scene\": 0, \"scenes\": [ { \"nodes\": [ 0 ] } ], \"nodes\": [ { \"mesh\": 0 } ],"
-				   " \"meshes\": [ { \"primitives\": [ { \"attributes\": { \"POSITION\": 0 }, \"indices\": 1 } ] } ],"
-				   " \"buffers\": [ { \"byteLength\": "
-			   ) +
-			std::to_string(streams.size()) + ", \"uri\": \"data:application/octet-stream;base64," +
-			Base64(streams) + "\" }, { \"byteLength\": " + std::to_string(fallbackBytes) +
+		return std::string("{ \"asset\": { \"version\": \"2.0\" },"
+						   " \"extensionsUsed\": [ \"EXT_meshopt_compression\" ],"
+						   " \"extensionsRequired\": [ \"EXT_meshopt_compression\" ],"
+						   " \"scene\": 0, \"scenes\": [ { \"nodes\": [ 0 ] } ], \"nodes\": [ { \"mesh\": 0 } ],"
+						   " \"meshes\": [ { \"primitives\": [ { \"attributes\": { \"POSITION\": 0 }, \"indices\": 1 } ] } ],"
+						   " \"buffers\": [ { \"byteLength\": ") +
+			std::to_string(streams.size()) + ", \"uri\": \"data:application/octet-stream;base64," + Base64(streams) +
+			"\" }, { \"byteLength\": " + std::to_string(fallbackBytes) +
 			", \"extensions\": { \"EXT_meshopt_compression\": { \"fallback\": true } } } ],"
 			" \"bufferViews\": [ " +
 			viewList + " ], \"accessors\": [ " + accessors + " ] }";
@@ -168,31 +145,14 @@ namespace
 	// `positionExtra` adds members to the position accessor (a "sparse" object).
 	std::string TriangleAccessors(u32 indexComponentType, const char* positionExtra = "")
 	{
-		return std::string
-			   (
-				   "{ \"bufferView\": 0, \"componentType\": 5126, \"count\": 3, \"type\": \"VEC3\""
-			   ) +
-			positionExtra +
+		return std::string("{ \"bufferView\": 0, \"componentType\": 5126, \"count\": 3, \"type\": \"VEC3\"") + positionExtra +
 			" }, { \"bufferView\": 1, \"componentType\": " + std::to_string(indexComponentType) +
 			", \"count\": 3, \"type\": \"SCALAR\" }";
 	}
 
-	bool Import(
-		const std::string& text,
-		ModelAsset& model,
-		GltfReport& report,
-		const GltfImportOptions& options
-	)
+	bool Import(const std::string& text, ModelAsset& model, GltfReport& report, const GltfImportOptions& options)
 	{
-		return ImportGltfMemory
-		(
-			reinterpret_cast<const u8*>(text.data()),
-			text.size(),
-			"",
-			model,
-			report,
-			options
-		);
+		return ImportGltfMemory(reinterpret_cast<const u8*>(text.data()), text.size(), "", model, report, options);
 	}
 
 	// Without the mesh optimisation, which reorders vertices.
@@ -215,11 +175,7 @@ namespace
 		{
 			for (u32 axis = 0; axis < 3; ++axis)
 			{
-				CHECK
-				(
-					mesh.m_Vertices[vertex].m_Position[axis] ==
-					TRIANGLE_POSITIONS[vertex * 3 + axis]
-				);
+				CHECK(mesh.m_Vertices[vertex].m_Position[axis] == TRIANGLE_POSITIONS[vertex * 3 + axis]);
 			}
 		}
 	}
@@ -228,8 +184,7 @@ namespace
 TEST_CASE("MeshoptCompressedGeometryImports")
 {
 	const std::vector<u32> indices = { 0, 1, 2 };
-	const CompressedView positions =
-		AttributeView(TRIANGLE_POSITIONS, TRIANGLE_VERTEX_COUNT, POSITION_BYTES);
+	const CompressedView positions = AttributeView(TRIANGLE_POSITIONS, TRIANGLE_VERTEX_COUNT, POSITION_BYTES);
 
 	// The exponential filter stores each float as exponent and mantissa; 0 and 1 survive it exactly.
 	constexpr int EXPONENTIAL_MANTISSA_BITS = 15;
@@ -244,17 +199,12 @@ TEST_CASE("MeshoptCompressedGeometryImports")
 		meshopt_EncodeExpSeparate
 	);
 
-	const CompressedView filteredPositions =
-		AttributeView(filtered, TRIANGLE_VERTEX_COUNT, POSITION_BYTES, "EXPONENTIAL");
+	const CompressedView filteredPositions = AttributeView(filtered, TRIANGLE_VERTEX_COUNT, POSITION_BYTES, "EXPONENTIAL");
 
 	const std::string files[] =
 	{
 		MeshoptGltf({ positions, TriangleListView(indices, 2) }, TriangleAccessors(5123)),
-		MeshoptGltf
-		(
-			{ positions, IndexSequenceView(indices, 4, TRIANGLE_VERTEX_COUNT) },
-			TriangleAccessors(5125)
-		),
+		MeshoptGltf({ positions, IndexSequenceView(indices, 4, TRIANGLE_VERTEX_COUNT) }, TriangleAccessors(5125)),
 		MeshoptGltf({ filteredPositions, TriangleListView(indices, 4) }, TriangleAccessors(5125)),
 	};
 
@@ -262,11 +212,10 @@ TEST_CASE("MeshoptCompressedGeometryImports")
 
 	for (const std::string& file : files)
 	{
-		for (jobs::JobSystem* const jobsToUse :
-			 { static_cast<jobs::JobSystem*>(nullptr), &jobSystem })
+		for (jobs::JobSystem* const jobsToUse : { static_cast<jobs::JobSystem*>(nullptr), &jobSystem })
 		{
 			core::AllocationTracker tracker{ .m_Parent = core::HeapAllocator(),
-											 .m_Name = "meshopt" };
+				.m_Name = "meshopt" };
 
 			GltfImportOptions options = PlainOptions();
 			options.m_Allocator = core::TrackingAllocator(tracker);
@@ -303,8 +252,7 @@ TEST_CASE("MeshoptDecodingSwitchedOffRefusesTheFileThatRequiresIt")
 
 TEST_CASE("MeshoptDamagedAndImpossibleViewsAreErrors")
 {
-	const CompressedView positions =
-		AttributeView(TRIANGLE_POSITIONS, TRIANGLE_VERTEX_COUNT, POSITION_BYTES);
+	const CompressedView positions = AttributeView(TRIANGLE_POSITIONS, TRIANGLE_VERTEX_COUNT, POSITION_BYTES);
 
 	const CompressedView indices = TriangleListView({ 0, 1, 2 }, 2);
 	const auto errorOf = [](const std::vector<CompressedView>& views)
@@ -335,9 +283,8 @@ TEST_CASE("MeshoptDamagedAndImpossibleViewsAreErrors")
 TEST_CASE("MeshoptSparseIndicesAreCheckedAfterDecoding")
 {
 	const f32 movedVertex[3] = { 5.0f, 0.0f, 0.0f };
-	const char* const sparse =
-		", \"sparse\": { \"count\": 1, \"indices\": { \"bufferView\": 2, \"componentType\": 5123 },"
-		" \"values\": { \"bufferView\": 3 } }";
+	const char* const sparse = ", \"sparse\": { \"count\": 1, \"indices\": { \"bufferView\": 2, \"componentType\": 5123 },"
+							   " \"values\": { \"bufferView\": 3 } }";
 	const auto fileWithSparseIndex = [&](u32 sparseIndex)
 	{
 		return MeshoptGltf
@@ -373,11 +320,7 @@ TEST_CASE("MeshoptSparseIndicesAreCheckedAfterDecoding")
 	};
 
 	replaceOnce("\"sparse\": { \"count\": 1,", "\"sparse\": { \"count\": 4611686018427387904,");
-	replaceOnce
-	(
-		"\"bufferView\": 2, \"componentType\": 5123",
-		"\"bufferView\": 2, \"componentType\": 5125"
-	);
+	replaceOnce("\"bufferView\": 2, \"componentType\": 5123", "\"bufferView\": 2, \"componentType\": 5125");
 
 	CHECK(!Import(wrapped, model, report, PlainOptions()));
 	CHECK(report.m_Error.find("failed validation") != std::string::npos);

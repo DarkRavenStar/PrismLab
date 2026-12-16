@@ -15,9 +15,8 @@ namespace
 
 	bool IsSameFrame(const editor::NavigationFrameSnapshot& before, const ui::FrameRow& after)
 	{
-		return before.m_Title == (after.m_Title ? after.m_Title : "") &&
-			before.m_Position == after.m_Position && before.m_Size == after.m_Size &&
-			before.m_NestingDepth == after.m_NestingDepth;
+		return before.m_Title == (after.m_Title ? after.m_Title : "") && before.m_Position == after.m_Position &&
+			before.m_Size == after.m_Size && before.m_NestingDepth == after.m_NestingDepth;
 	}
 
 	// How the sockets of one view are joined, found once for all its nodes. Both lists are indexed by socket.
@@ -47,11 +46,7 @@ namespace
 		for (u32 nodeIndex = 0; nodeIndex < view.m_Nodes.size(); ++nodeIndex)
 		{
 			const ui::NodeRow& node = view.m_Nodes[nodeIndex];
-			const std::size_t end = std::min
-			(
-				static_cast<std::size_t>(node.m_FirstSocket) + node.m_OutputCount,
-				socketCount
-			);
+			const std::size_t end = std::min(static_cast<std::size_t>(node.m_FirstSocket) + node.m_OutputCount, socketCount);
 
 			for (std::size_t socket = node.m_FirstSocket; socket < end; ++socket)
 			{
@@ -86,7 +81,8 @@ namespace
 		}
 
 		saved.m_IsLinked = true;
-		const u32 sourceNode = sourceSocket < connections.m_OwnerNodes.size()
+		const u32 sourceNode =
+			sourceSocket < connections.m_OwnerNodes.size()
 			? connections.m_OwnerNodes[sourceSocket]
 			: ui::INVALID_INDEX;
 
@@ -104,21 +100,18 @@ namespace
 	u32 CountNodeSockets(const ui::GraphView& view, const ui::NodeRow& node)
 	{
 		const u32 claimed = static_cast<u32>(node.m_OutputCount) + node.m_InputCount;
-		const u32 available = node.m_FirstSocket < view.m_Sockets.size()
+		const u32 available =
+			node.m_FirstSocket < view.m_Sockets.size()
 			? static_cast<u32>(view.m_Sockets.size()) - node.m_FirstSocket
 			: 0;
 
 		return std::min(claimed, available);
 	}
 
-	bool IsSameSocket(
-		const editor::NavigationSocketSnapshot& before,
-		const editor::NavigationSocketSnapshot& current
-	)
+	bool IsSameSocket(const editor::NavigationSocketSnapshot& before, const editor::NavigationSocketSnapshot& current)
 	{
-		return before.m_Value == current.m_Value && before.m_Color == current.m_Color &&
-			before.m_Vector == current.m_Vector && before.m_IsLinked == current.m_IsLinked &&
-			before.m_SourceNodeKey == current.m_SourceNodeKey &&
+		return before.m_Value == current.m_Value && before.m_Color == current.m_Color && before.m_Vector == current.m_Vector &&
+			before.m_IsLinked == current.m_IsLinked && before.m_SourceNodeKey == current.m_SourceNodeKey &&
 			before.m_SourceOutputPosition == current.m_SourceOutputPosition;
 	}
 
@@ -158,10 +151,8 @@ namespace
 		const ui::NodeRow& node = view.m_Nodes[nodeIndex];
 		const u32 socketCount = CountNodeSockets(view, node);
 
-		if (before.m_Key != node.m_Key || before.m_Position != node.m_Position ||
-			before.m_Width != node.m_Width ||
-			before.m_Flags != (node.m_Flags & ~IGNORED_NODE_FLAGS) ||
-			before.m_OutputCount != node.m_OutputCount ||
+		if (before.m_Key != node.m_Key || before.m_Position != node.m_Position || before.m_Width != node.m_Width ||
+			before.m_Flags != (node.m_Flags & ~IGNORED_NODE_FLAGS) || before.m_OutputCount != node.m_OutputCount ||
 			before.m_InputCount != node.m_InputCount || before.m_Sockets.size() != socketCount)
 		{
 			return false;
@@ -169,11 +160,7 @@ namespace
 
 		for (u32 position = 0; position < socketCount; ++position)
 		{
-			if (!IsSameSocket
-				(
-					before.m_Sockets[position],
-					SnapshotSocket(view, connections, node, position)
-				))
+			if (!IsSameSocket(before.m_Sockets[position], SnapshotSocket(view, connections, node, position)))
 			{
 				return false;
 			}
@@ -208,7 +195,7 @@ namespace
 				[](const Entry& left, const Entry& right)
 				{
 					return left.m_Key != right.m_Key ? left.m_Key < right.m_Key
-													 : left.m_Index < right.m_Index;
+						: left.m_Index < right.m_Index;
 				}
 			);
 		}
@@ -225,7 +212,7 @@ namespace
 			);
 
 			return found != m_Entries.end() && found->m_Key == key ? found->m_Index
-																   : ui::INVALID_INDEX;
+				: ui::INVALID_INDEX;
 		}
 	};
 
@@ -240,8 +227,7 @@ namespace
 	{
 		if (key == 0)
 		{
-			const bool isInPlace =
-				nodeIndex < before.m_Nodes.size() && before.m_Nodes[nodeIndex].m_Key == 0;
+			const bool isInPlace = nodeIndex < before.m_Nodes.size() && before.m_Nodes[nodeIndex].m_Key == 0;
 
 			return isInPlace ? &before.m_Nodes[nodeIndex] : nullptr;
 		}
@@ -251,12 +237,7 @@ namespace
 		return found == ui::INVALID_INDEX ? nullptr : &before.m_Nodes[found];
 	}
 
-	u64 HashFrame(
-		std::string_view title,
-		const ui::Vec2& position,
-		const ui::Vec2& size,
-		u8 nestingDepth
-	)
+	u64 HashFrame(std::string_view title, const ui::Vec2& position, const ui::Vec2& size, u8 nestingDepth)
 	{
 		// `+ 0.0f` folds -0 into +0, which compare equal and so must hash equal.
 		const f32 parts[] = { position.x + 0.0f, position.y + 0.0f, size.x + 0.0f, size.y + 0.0f };
@@ -277,13 +258,7 @@ namespace
 
 	u64 HashFrame(const ui::FrameRow& frame)
 	{
-		return HashFrame
-		(
-			frame.m_Title ? frame.m_Title : "",
-			frame.m_Position,
-			frame.m_Size,
-			frame.m_NestingDepth
-		);
+		return HashFrame(frame.m_Title ? frame.m_Title : "", frame.m_Position, frame.m_Size, frame.m_NestingDepth);
 	}
 
 	// A frame's hash and its index, for bucketing the frames of a snapshot by hash.
@@ -295,10 +270,7 @@ namespace
 
 	// Pairs every frame of `after` with the first still unpaired identical frame of `before` (ui::INVALID_INDEX = none).
 	// Frames are bucketed by hash, so the pairing is linear instead of every frame against every other.
-	std::vector<u32> MatchFrames(
-		const editor::NavigationSnapshot& before,
-		const ui::GraphView& after
-	)
+	std::vector<u32> MatchFrames(const editor::NavigationSnapshot& before, const ui::GraphView& after)
 	{
 		std::vector<FramesEntry> beforeEntries;
 		beforeEntries.reserve(before.m_Frames.size());
@@ -315,7 +287,7 @@ namespace
 			[](const FramesEntry& left, const FramesEntry& right)
 			{
 				return left.m_Hash != right.m_Hash ? left.m_Hash < right.m_Hash
-												   : left.m_Index < right.m_Index;
+					: left.m_Index < right.m_Index;
 			}
 		);
 
@@ -383,11 +355,7 @@ namespace
 
 namespace editor
 {
-	void CaptureNavigationSnapshot(
-		NavigationSnapshot& snapshot,
-		const ui::GraphView& view,
-		const ui::CanvasState& canvas
-	)
+	void CaptureNavigationSnapshot(NavigationSnapshot& snapshot, const ui::GraphView& view, const ui::CanvasState& canvas)
 	{
 		snapshot = {};
 		snapshot.m_Nodes.reserve(view.m_Nodes.size());
@@ -395,8 +363,7 @@ namespace editor
 
 		for (u32 nodeIndex = 0; nodeIndex < view.m_Nodes.size(); ++nodeIndex)
 		{
-			NavigationNodeSnapshot saved =
-				BuildNavigationNodeSnapshot(view, connections, nodeIndex);
+			NavigationNodeSnapshot saved = BuildNavigationNodeSnapshot(view, connections, nodeIndex);
 
 			saved.m_IsSelected = canvas.m_IsNodeSelected.Test(nodeIndex);
 			snapshot.m_Nodes.push_back(std::move(saved));
@@ -417,11 +384,7 @@ namespace editor
 		}
 	}
 
-	void SelectNavigationChanges(
-		const NavigationSnapshot& before,
-		const ui::GraphView& after,
-		ui::CanvasState& canvas
-	)
+	void SelectNavigationChanges(const NavigationSnapshot& before, const ui::GraphView& after, ui::CanvasState& canvas)
 	{
 		canvas.m_IsNodeSelected.Assign(static_cast<u32>(after.m_Nodes.size()), false);
 		canvas.m_IsFrameSelected.Assign(static_cast<u32>(after.m_Frames.size()), false);
@@ -467,11 +430,7 @@ namespace editor
 
 		for (u32 frameIndex = 0; frameIndex < after.m_Frames.size(); ++frameIndex)
 		{
-			canvas.m_IsFrameSelected.Set
-			(
-				frameIndex,
-				before.m_Frames[frameMatches[frameIndex]].m_IsSelected
-			);
+			canvas.m_IsFrameSelected.Set(frameIndex, before.m_Frames[frameMatches[frameIndex]].m_IsSelected);
 		}
 	}
 } // namespace editor

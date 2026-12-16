@@ -108,8 +108,7 @@ TEST_CASE("StringPoolInternsTextWithEmbeddedNulOnce")
 
 TEST_CASE("StringPoolInternsAViewOfItsOwnTextWhileGrowing")
 {
-	StringPool pool =
-		CreateStringPool(16, Allocator{ .m_Context = nullptr, .m_Functions = &MOVING_FUNCTIONS });
+	StringPool pool = CreateStringPool(16, Allocator{ .m_Context = nullptr, .m_Functions = &MOVING_FUNCTIONS });
 
 	const StringPoolID whole = InternString(pool, "abcdefghij"); // fills the 16 bytes exactly
 	REQUIRE(pool.m_UsedCharacterCount == pool.m_CharacterCapacity);

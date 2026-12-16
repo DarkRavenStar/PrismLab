@@ -18,24 +18,12 @@ namespace
 
 	void* FrontAllocate(void* context, u64 size, u64 alignment)
 	{
-		return core::AllocateFromStack
-		(
-			*static_cast<core::StackAllocator*>(context),
-			core::StackEnd::FRONT,
-			size,
-			alignment
-		);
+		return core::AllocateFromStack(*static_cast<core::StackAllocator*>(context), core::StackEnd::FRONT, size, alignment);
 	}
 
 	void* BackAllocate(void* context, u64 size, u64 alignment)
 	{
-		return core::AllocateFromStack
-		(
-			*static_cast<core::StackAllocator*>(context),
-			core::StackEnd::BACK,
-			size,
-			alignment
-		);
+		return core::AllocateFromStack(*static_cast<core::StackAllocator*>(context), core::StackEnd::BACK, size, alignment);
 	}
 
 	bool FrontResize(void* context, void* memory, u64 oldSize, u64 newSize, u64 alignment)
@@ -125,8 +113,7 @@ namespace core
 	StackAllocator CreateStackAllocator(u64 capacity, Allocator backing)
 	{
 		StackAllocator stack;
-		stack.m_Base =
-			static_cast<u8*>(Allocate(backing, capacity ? capacity : 1, MALLOC_ALIGNMENT));
+		stack.m_Base = static_cast<u8*>(Allocate(backing, capacity ? capacity : 1, MALLOC_ALIGNMENT));
 
 		stack.m_Capacity = stack.m_Base ? capacity : 0;
 		stack.m_Backing = stack.m_Base ? backing : Allocator{};
@@ -147,13 +134,7 @@ namespace core
 	{
 		if (IsValid(stack.m_Backing))
 		{
-			Free
-			(
-				stack.m_Backing,
-				stack.m_Base,
-				stack.m_Capacity ? stack.m_Capacity : 1,
-				MALLOC_ALIGNMENT
-			);
+			Free(stack.m_Backing, stack.m_Base, stack.m_Capacity ? stack.m_Capacity : 1, MALLOC_ALIGNMENT);
 		}
 
 		stack = StackAllocator{};

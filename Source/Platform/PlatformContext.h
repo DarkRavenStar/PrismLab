@@ -51,11 +51,7 @@ namespace platform
 	// Fills `context` from `desc`, reads the CPU topology and, on Android, acquires the hint and thermal managers.
 	// Missing optional facilities are not errors (the fields stay null and the calls return NOT_SUPPORTED or UNAVAILABLE).
 	// INVALID_ARGUMENT when the asset root does not fit. The context must stay at its address after this call.
-	[[nodiscard]] PlatformStatus CreatePlatformContext
-	(
-		const PlatformDesc& desc,
-		PlatformContext& context
-	);
+	[[nodiscard]] PlatformStatus CreatePlatformContext(const PlatformDesc& desc, PlatformContext& context);
 
 	// Closes the hint session and releases the managers. The context may be reused with CreatePlatformContext.
 	void DestroyPlatformContext(PlatformContext& context);

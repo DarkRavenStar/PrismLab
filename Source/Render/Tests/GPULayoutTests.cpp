@@ -44,8 +44,7 @@ namespace
 	{
 		const std::string declaration = "struct " + name;
 
-		for (size_t at = text.find(declaration); at != std::string::npos;
-			 at = text.find(declaration, at + 1))
+		for (size_t at = text.find(declaration); at != std::string::npos; at = text.find(declaration, at + 1))
 		{
 			const size_t after = at + declaration.size();
 
@@ -62,11 +61,10 @@ namespace
 	// True when a table load of the bindless shader names a number as its offset: `, 16)` or `+ 48)`.
 	bool HasLiteralOffset(const std::string& text)
 	{
-		const char* const loads[] =
-		{ "LoadHeap(",
-									  "LoadHeapUint(",
-									  "LoadAddress(",
-									  "LoadAddressUint(" };
+		const char* const loads[] = { "LoadHeap(",
+			"LoadHeapUint(",
+			"LoadAddress(",
+			"LoadAddressUint(" };
 
 		for (const char* load : loads)
 		{
@@ -81,8 +79,7 @@ namespace
 				}
 
 				const std::string offset = text.substr(comma + 2, lineEnd - comma - 2);
-				const bool startsWithNumber =
-					!offset.empty() && std::isdigit(static_cast<unsigned char>(offset[0]));
+				const bool startsWithNumber = !offset.empty() && std::isdigit(static_cast<unsigned char>(offset[0]));
 
 				const size_t plus = offset.find("+ ");
 				const bool addsNumber = plus != std::string::npos && plus + 2 < offset.size() &&
@@ -115,8 +112,7 @@ namespace
 // so the shader must not state an offset or a row size of its own.
 TEST_CASE("BindlessShaderReadsTheTablesAtTheSharedOffsets")
 {
-	const std::string shaderText =
-		ReadTextFile(std::string(PRISMLAB_SHADER_SOURCE_DIR) + "/ForwardBindless.hlsl");
+	const std::string shaderText = ReadTextFile(std::string(PRISMLAB_SHADER_SOURCE_DIR) + "/ForwardBindless.hlsl");
 
 	REQUIRE(!shaderText.empty());
 	CHECK(shaderText.find("#include \"BindlessTableLayout.hlsli\"") != std::string::npos);
@@ -140,14 +136,18 @@ TEST_CASE("GpuRecordStructsComeFromTheGeneratedInclude")
 		  .m_HlslName = "MaterialGPU",
 		  .m_ShaderFile = "Forward.hlsl",
 		  .m_ExpectedSize = 32 },
-		{ .m_CppName = "render::CullRecordGPU",
-		  .m_HlslName = "CullRecord",
-		  .m_ShaderFile = "Cull.hlsl",
-		  .m_ExpectedSize = 32 },
-		{ .m_CppName = "render::MeshRecordGPU",
-		  .m_HlslName = "MeshRecord",
-		  .m_ShaderFile = "Cull.hlsl",
-		  .m_ExpectedSize = 64 },
+		{
+			.m_CppName = "render::CullRecordGPU",
+			.m_HlslName = "CullRecord",
+			.m_ShaderFile = "Cull.hlsl",
+			.m_ExpectedSize = 32,
+		},
+		{
+			.m_CppName = "render::MeshRecordGPU",
+			.m_HlslName = "MeshRecord",
+			.m_ShaderFile = "Cull.hlsl",
+			.m_ExpectedSize = 64,
+		},
 		{ .m_CppName = "render::DrawIndexedArguments",
 		  .m_HlslName = "DrawIndexedArguments",
 		  .m_ShaderFile = "Cull.hlsl",
@@ -162,23 +162,17 @@ TEST_CASE("GpuRecordStructsComeFromTheGeneratedInclude")
 	{
 		const reflect::TypeInfo* type = reflect::FindType(registry, entry.m_CppName);
 		REQUIRE(type != nullptr);
-		const reflect::Attribute* source =
-			reflect::FindAttribute(type->m_Attributes, type->m_AttributeCount, "HlslSource");
+		const reflect::Attribute* source = reflect::FindAttribute(type->m_Attributes, type->m_AttributeCount, "HlslSource");
 
 		REQUIRE(source != nullptr);
 		CHECK(type->m_Size == entry.m_ExpectedSize);
 		// The generated text declares the struct under its HLSL name ...
 		CHECK(DeclaresStruct(source->m_Value, entry.m_HlslName));
 		// ... and the shader includes it instead of declaring its own copy.
-		const std::string shaderText =
-			ReadTextFile(std::string(PRISMLAB_SHADER_SOURCE_DIR) + "/" + entry.m_ShaderFile);
+		const std::string shaderText = ReadTextFile(std::string(PRISMLAB_SHADER_SOURCE_DIR) + "/" + entry.m_ShaderFile);
 
 		REQUIRE(!shaderText.empty());
-		CHECK
-		(
-			shaderText.find(std::string("#include \"") + GENERATED_STRUCTS_INCLUDE + "\"") !=
-			std::string::npos
-		);
+		CHECK(shaderText.find(std::string("#include \"") + GENERATED_STRUCTS_INCLUDE + "\"") != std::string::npos);
 
 		CHECK(!DeclaresStruct(shaderText, entry.m_HlslName));
 	}

@@ -95,11 +95,7 @@ namespace toolscommon
 		}
 
 		// A file that is a link: its size and time are those of what it names (the walk lists a link to a file as that file).
-		inline bool ReadLinkedFile(
-			const std::wstring& path,
-			std::uint64_t& size,
-			std::uint64_t& mtimeNs
-		)
+		inline bool ReadLinkedFile(const std::wstring& path, std::uint64_t& size, std::uint64_t& mtimeNs)
 		{
 			WIN32_FILE_ATTRIBUTE_DATA data = {};
 
@@ -110,8 +106,7 @@ namespace toolscommon
 			}
 
 			size = Combine(data.nFileSizeHigh, data.nFileSizeLow);
-			mtimeNs =
-				Combine(data.ftLastWriteTime.dwHighDateTime, data.ftLastWriteTime.dwLowDateTime) *
+			mtimeNs = Combine(data.ftLastWriteTime.dwHighDateTime, data.ftLastWriteTime.dwLowDateTime) *
 				NANOSECONDS_PER_FILETIME_TICK;
 
 			return true;
@@ -140,9 +135,8 @@ namespace toolscommon
 
 			if (find == INVALID_HANDLE_VALUE)
 			{
-				error = "cannot list " +
-					WideToUTF8(task.m_Directory.data(), task.m_Directory.size()) +
-					": Windows error " + std::to_string(GetLastError());
+				error = "cannot list " + WideToUTF8(task.m_Directory.data(), task.m_Directory.size()) + ": Windows error " +
+					std::to_string(GetLastError());
 
 				return false;
 			}
@@ -163,20 +157,19 @@ namespace toolscommon
 				{
 					if (!isLink)
 					{
-						folders.push_back({ task.m_Top,
-											task.m_Prefix + utf8 + "/",
-											task.m_Directory + L"\\" + std::wstring(name) });
+						folders.push_back
+						(
+							{ task.m_Top,
+							task.m_Prefix + utf8 + "/",
+							task.m_Directory + L"\\" + std::wstring(name) }
+						);
 					}
 
 					continue;
 				}
 
 				std::uint64_t size = Combine(data.nFileSizeHigh, data.nFileSizeLow);
-				std::uint64_t mtimeNs = Combine
-										(
-											data.ftLastWriteTime.dwHighDateTime,
-											data.ftLastWriteTime.dwLowDateTime
-										) *
+				std::uint64_t mtimeNs = Combine(data.ftLastWriteTime.dwHighDateTime, data.ftLastWriteTime.dwLowDateTime) *
 					NANOSECONDS_PER_FILETIME_TICK;
 
 				if (!isLink ||
@@ -191,9 +184,8 @@ namespace toolscommon
 
 			if (last != ERROR_NO_MORE_FILES)
 			{
-				error = "cannot list " +
-					WideToUTF8(task.m_Directory.data(), task.m_Directory.size()) +
-					": Windows error " + std::to_string(last);
+				error = "cannot list " + WideToUTF8(task.m_Directory.data(), task.m_Directory.size()) + ": Windows error " +
+					std::to_string(last);
 
 				return false;
 			}
@@ -211,8 +203,7 @@ namespace toolscommon
 			std::error_code code;
 			std::filesystem::directory_iterator it(task.m_Directory, code);
 
-			for (const std::filesystem::directory_iterator end; !code && it != end;
-				 it.increment(code))
+			for (const std::filesystem::directory_iterator end; !code && it != end; it.increment(code))
 			{
 				std::error_code entryCode;
 				const std::u8string name8 = it->path().filename().u8string();
@@ -245,9 +236,9 @@ namespace toolscommon
 					  timeCode
 						  ? 0
 						  : static_cast<std::uint64_t>
-							(
-								std::chrono::duration_cast<std::chrono::nanoseconds>(time).count()
-							) }
+					(
+					std::chrono::duration_cast<std::chrono::nanoseconds>(time).count()
+					) }
 				);
 			}
 
@@ -343,8 +334,7 @@ namespace toolscommon
 			detail::WalkTask task;
 			task.m_Top = static_cast<std::uint32_t>(i);
 			task.m_Prefix = tops[i].empty() ? std::string() : tops[i] + "/";
-			const std::filesystem::path directory =
-				root / std::filesystem::path(std::u8string(tops[i].begin(), tops[i].end()));
+			const std::filesystem::path directory = root / std::filesystem::path(std::u8string(tops[i].begin(), tops[i].end()));
 #ifdef _WIN32
 			task.m_Directory = std::filesystem::path(directory).make_preferred().native();
 
@@ -359,7 +349,8 @@ namespace toolscommon
 			queue.m_Pending.push_back(std::move(task));
 		}
 
-		const unsigned count = workers != 0
+		const unsigned count =
+			workers != 0
 			? workers
 			: std::min(WALK_WORKERS_MAX, std::max(1u, std::thread::hardware_concurrency()));
 

@@ -65,8 +65,7 @@ namespace toolscommon
 	// Writes `data` into the open file and closes it; false when a byte did not arrive.
 	inline bool WriteAndClose(std::FILE* file, std::string_view data)
 	{
-		const bool isWritten =
-			data.empty() || std::fwrite(data.data(), 1, data.size(), file) == data.size();
+		const bool isWritten = data.empty() || std::fwrite(data.data(), 1, data.size(), file) == data.size();
 
 		return std::fclose(file) == 0 && isWritten;
 	}
@@ -114,8 +113,7 @@ namespace toolscommon
 
 		static std::atomic<unsigned> counter{ 0 };
 		std::filesystem::path temporary = target;
-		temporary += "." + std::to_string(CurrentProcessID()) + "-" +
-			std::to_string(counter.fetch_add(1)) + ".tmp";
+		temporary += "." + std::to_string(CurrentProcessID()) + "-" + std::to_string(counter.fetch_add(1)) + ".tmp";
 		std::FILE* file = std::fopen(temporary.string().c_str(), "wb");
 
 		if (file == nullptr)

@@ -18,8 +18,7 @@ namespace editor
 
 		META_PROPERTY
 		(
-			tooltip =
-				"Bypass the node: the card is dimmed and the compiled material passes its matching input through (M)"
+			tooltip = "Bypass the node: the card is dimmed and the compiled material passes its matching input through (M)"
 		)
 		bool m_IsBypassed = false;
 
@@ -33,14 +32,7 @@ namespace editor
 		)
 		bool m_IsActive = false;
 
-		META_PROPERTY
-		(
-			ui.drag,
-			min = 160.0f,
-			max = 480.0f,
-			step = 1.0f,
-			tooltip = "Card width in canvas units"
-		)
+		META_PROPERTY(ui.drag, min = 160.0f, max = 480.0f, step = 1.0f, tooltip = "Card width in canvas units")
 		f32 m_Width = 240.0f;
 	};
 } // namespace editor

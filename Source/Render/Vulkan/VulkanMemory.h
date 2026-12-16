@@ -58,17 +58,9 @@ namespace render
 		void DestroyImage(VulkanDevice& vk, VkImage image, VmaAllocation allocation);
 
 		// Aliasing tier: one device-local block that several images are placed into, and the placement call.
-		VkMemoryRequirements GetImageMemoryRequirements
-		(
-			VulkanDevice& vk,
-			const VkImageCreateInfo& info
-		);
+		VkMemoryRequirements GetImageMemoryRequirements(VulkanDevice& vk, const VkImageCreateInfo& info);
 
-		VmaAllocation AllocateAliasingBlock
-		(
-			VulkanDevice& vk,
-			const VkMemoryRequirements& requirements
-		);
+		VmaAllocation AllocateAliasingBlock(VulkanDevice& vk, const VkMemoryRequirements& requirements);
 
 		void FreeAliasingBlock(VulkanDevice& vk, VmaAllocation allocation);
 

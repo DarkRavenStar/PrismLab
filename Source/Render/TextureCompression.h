@@ -67,14 +67,7 @@ namespace render
 
 	// THE choice: the TextureFormat (RenderFormat.h) of one image on one device. Order: BC where the device has it (desktop), else ASTC (mobile),
 	// else RGBA8. The sRGB variant (RGBA8_SRGB, BC7_SRGB, ASTC_4X4_SRGB) applies to COLOR only. NORMAL -> BC5 or ASTC; SINGLE_CHANNEL -> BC4 or ASTC; the rest -> BC7 or ASTC.
-	TextureFormat ChooseTextureFormat
-	(
-		const TextureCodecSupport& support,
-		TextureRole role,
-		bool isSrgb,
-		u32 width,
-		u32 height
-	);
+	TextureFormat ChooseTextureFormat(const TextureCodecSupport& support, TextureRole role, bool isSrgb, u32 width, u32 height);
 
 	// The role of every image of a model, from how its materials use it: normal-only -> NORMAL, occlusion-only -> SINGLE_CHANNEL,
 	// any other image -> COLOR when the importer marked it sRGB (ModelImage::m_IsSrgb, e.g. base colour, also when shared), else DATA.
@@ -91,14 +84,7 @@ namespace render
 
 	// Full chain, level 0 first (a copy of the input). sRGB images are averaged in linear light; normals are renormalised;
 	// alpha is averaged as is.
-	std::vector<MipImage> BuildMipChain
-	(
-		const u8* rgba,
-		u32 width,
-		u32 height,
-		TextureRole role,
-		bool isSrgb
-	);
+	std::vector<MipImage> BuildMipChain(const u8* rgba, u32 width, u32 height, TextureRole role, bool isSrgb);
 
 	struct CompressedLevel
 	{

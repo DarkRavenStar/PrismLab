@@ -41,13 +41,7 @@ namespace reflect
 		std::string m_Message;
 	};
 
-	void WriteJSON
-	(
-		std::string& out,
-		const void* object,
-		const TypeInfo& type,
-		const JSONOptions& options = {}
-	);
+	void WriteJSON(std::string& out, const void* object, const TypeInfo& type, const JSONOptions& options = {});
 
 	[[nodiscard]] JSONResult ReadJSON
 	(

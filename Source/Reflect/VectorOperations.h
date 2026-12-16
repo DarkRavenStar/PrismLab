@@ -40,7 +40,7 @@ namespace reflect
 															 &Data,
 															 &Resize,
 															 static_cast<u32>(sizeof(ContainerTraits
-															 )) };
+				)) };
 		};
 	} // namespace detail
 

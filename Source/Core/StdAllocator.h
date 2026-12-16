@@ -36,8 +36,7 @@ namespace core
 		explicit StdAllocator(Allocator allocator)
 			: m_Allocator(allocator) {}
 		template <typename Other>
-		StdAllocator(const StdAllocator<Other>& other
-		) // NOLINT(google-explicit-constructor): rebinding is implicit
+		StdAllocator(const StdAllocator<Other>& other) // NOLINT(google-explicit-constructor): rebinding is implicit
 			: m_Allocator(other.m_Allocator)
 		{}
 
@@ -79,17 +78,6 @@ namespace core
 
 	using StdString = std::basic_string<char, std::char_traits<char>, StdAllocator<char>>;
 
-	template <
-		typename Key,
-		typename Value,
-		typename Hasher = std::hash<Key>,
-		typename Equal = std::equal_to<Key>>
-	using StdUnorderedMap = std::unordered_map
-			<
-				Key,
-				Value,
-				Hasher,
-				Equal,
-				StdAllocator<std::pair<const Key, Value>>
-			>;
+	template <typename Key, typename Value, typename Hasher = std::hash<Key>, typename Equal = std::equal_to<Key>>
+	using StdUnorderedMap = std::unordered_map<Key, Value, Hasher, Equal, StdAllocator<std::pair<const Key, Value>>>;
 } // namespace core

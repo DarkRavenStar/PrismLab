@@ -81,7 +81,7 @@ namespace render
 				(
 					table.m_Pool,
 					{ .m_Index = i,
-					  .m_Generation = core::GetSlotGeneration(table.m_Pool.m_Slots, i) }
+						.m_Generation = core::GetSlotGeneration(table.m_Pool.m_Slots, i) }
 				);
 			}
 		}
@@ -103,17 +103,11 @@ namespace render
 		return light;
 	}
 
-	LightRecord MakeSunLight(
-		core::Vec3 towardsSun,
-		core::Vec3 radiance,
-		f32 angularRadius,
-		bool castsShadow
-	)
+	LightRecord MakeSunLight(core::Vec3 towardsSun, core::Vec3 radiance, f32 angularRadius, bool castsShadow)
 	{
 		const f32 solidAngle = 2.0f * core::PI * (1.0f - std::cos(angularRadius));
 		const f32 peak = std::max({ radiance.x, radiance.y, radiance.z, 1e-6f });
-		LightRecord light =
-			MakeDirectionalLight(towardsSun * -1.0f, peak * solidAngle, castsShadow);
+		LightRecord light = MakeDirectionalLight(towardsSun * -1.0f, peak * solidAngle, castsShadow);
 
 		light.m_Color[0] = radiance.x / peak;
 		light.m_Color[1] = radiance.y / peak;
@@ -133,14 +127,7 @@ namespace render
 		return light;
 	}
 
-	LightRecord MakeSpotLight(
-		core::Vec3 position,
-		core::Vec3 direction,
-		f32 candela,
-		f32 innerAngle,
-		f32 outerAngle,
-		f32 range
-	)
+	LightRecord MakeSpotLight(core::Vec3 position, core::Vec3 direction, f32 candela, f32 innerAngle, f32 outerAngle, f32 range)
 	{
 		LightRecord light;
 		light.m_Type = LightType::SPOT;
@@ -200,8 +187,7 @@ namespace render
 			if (light.m_Type == LightType::SPOT && distance > 0.0f)
 			{
 				const f32 cosAngle = core::Dot(fromLight * (1.0f / distance), light.m_Direction);
-				scale *=
-					SpotConeAttenuation(cosAngle, light.m_InnerConeAngle, light.m_OuterConeAngle);
+				scale *= SpotConeAttenuation(cosAngle, light.m_InnerConeAngle, light.m_OuterConeAngle);
 			}
 		}
 
@@ -246,18 +232,17 @@ namespace render
 			const f32 scale = 1.0f / std::max(MIN_CONE_COSINE_RANGE, cosInner - cosOuter);
 			packed.m_SpotScaleOffset[0] = scale;
 			packed.m_SpotScaleOffset[1] = -cosOuter * scale;
-			const bool isShadowCaster = light.m_Type == LightType::DIRECTIONAL &&
-				light.m_CastsShadow && core::IsNullHandle(out.m_ShadowCaster);
+			const bool isShadowCaster =
+				light.m_Type == LightType::DIRECTIONAL && light.m_CastsShadow && core::IsNullHandle(out.m_ShadowCaster);
 
 			packed.m_SpotScaleOffset[2] = isShadowCaster ? 1.0f : 0.0f;
 			packed.m_SpotScaleOffset[3] = 0.0f;
 
 			if (isShadowCaster)
 			{
-				out.m_ShadowCaster =
-				{ .m_Index = i,
-									   .m_Generation =
-										   core::GetSlotGeneration(table.m_Pool.m_Slots, i) };
+				out.m_ShadowCaster = { .m_Index = i,
+					.m_Generation =
+					core::GetSlotGeneration(table.m_Pool.m_Slots, i) };
 			}
 		}
 
@@ -269,8 +254,7 @@ namespace render
 		ShadowFit fit;
 		const core::Vec3 forward = core::Normalize(direction);
 
-		if (core::Length(forward) == 0.0f || bounds.m_Radius <= 0.0f ||
-			resolution < MIN_SHADOW_RESOLUTION)
+		if (core::Length(forward) == 0.0f || bounds.m_Radius <= 0.0f || resolution < MIN_SHADOW_RESOLUTION)
 		{
 			return fit;
 		}

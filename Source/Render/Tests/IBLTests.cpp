@@ -115,9 +115,7 @@ TEST_CASE("ConstantEnvironmentGivesConstantIrradianceAndSpecular")
 		CHECK(std::fabs(EvaluateSh(ibl, normal, 0) - 1.0f) < 0.02f); // radiance 1: albedo * 1
 	}
 
-	CHECK((
-		ibl.m_SpecularMipCount == 4 && ibl.m_PrefilteredSpecular.size() == SpecularMipOffset(ibl, 4)
-	));
+	CHECK((ibl.m_SpecularMipCount == 4 && ibl.m_PrefilteredSpecular.size() == SpecularMipOffset(ibl, 4)));
 
 	u32 notOne = 0;
 
@@ -145,11 +143,7 @@ TEST_CASE("BrdfTableIsAnEnergyBoundedSplitSum")
 	// Smooth surface seen head-on: almost all reflected energy goes through the scale term.
 	CHECK(ibl.m_BrdfLut[((size - 1) * size + 0) * 2] > 0.9f);
 	// A rough surface seen at a grazing angle gains much more through the bias term than a smooth one head-on.
-	CHECK
-	(
-		ibl.m_BrdfLut[(0 * size + (size - 1)) * 2 + 1] >
-		ibl.m_BrdfLut[((size - 1) * size + 0) * 2 + 1]
-	);
+	CHECK(ibl.m_BrdfLut[(0 * size + (size - 1)) * 2 + 1] > ibl.m_BrdfLut[((size - 1) * size + 0) * 2 + 1]);
 }
 
 TEST_CASE("SkyIrradianceIsBrighterTowardsTheSkyThanTowardsTheGround")
@@ -181,8 +175,7 @@ TEST_CASE("SkyIrradianceIsBrighterTowardsTheSkyThanTowardsTheGround")
 	for (u32 mip = 0; mip < 4; ++mip)
 	{
 		const f32* texels = ibl.m_PrefilteredSpecular.data() + SpecularMipOffset(ibl, mip);
-		const size_t count = static_cast<size_t>(CUBE_FACE_COUNT) * SpecularMipSize(ibl, mip) *
-			SpecularMipSize(ibl, mip);
+		const size_t count = static_cast<size_t>(CUBE_FACE_COUNT) * SpecularMipSize(ibl, mip) * SpecularMipSize(ibl, mip);
 
 		for (size_t i = 0; i < count; ++i)
 		{
@@ -430,15 +423,7 @@ TEST_CASE("BakingOnTheJobSystemGivesTheSameBytesAsOnOneThread")
 		BuildIBL(cube, desc, parallel, &jobSystem);
 		CHECK(serial.m_PrefilteredSpecular == parallel.m_PrefilteredSpecular);
 		CHECK(serial.m_BrdfLut == parallel.m_BrdfLut);
-		CHECK
-		(
-			std::memcmp
-			(
-				serial.m_ShIrradiance,
-				parallel.m_ShIrradiance,
-				sizeof serial.m_ShIrradiance
-			) == 0
-		);
+		CHECK(std::memcmp(serial.m_ShIrradiance, parallel.m_ShIrradiance, sizeof serial.m_ShIrradiance) == 0);
 
 		// And a job system with no workers (inline mode) is the serial path.
 		jobs::JobSystem inlineSystem(0);
@@ -460,8 +445,7 @@ TEST_CASE("TinyOddCubesWithBrightEdgesBakeIdentically")
 		{
 			for (u32 column = 0; column < size; ++column)
 			{
-				const size_t texel =
-					(static_cast<size_t>(face) * size * size + (size - 1) * size + column) * 4;
+				const size_t texel = (static_cast<size_t>(face) * size * size + (size - 1) * size + column) * 4;
 				cube.m_Rgba[texel + face % 3] = 1000.0f + static_cast<f32>(column);
 			}
 		}
@@ -478,15 +462,7 @@ TEST_CASE("TinyOddCubesWithBrightEdgesBakeIdentically")
 		BuildIBL(cube, desc, parallel, &jobs);
 		REQUIRE(serial.m_PrefilteredSpecular.size() == parallel.m_PrefilteredSpecular.size());
 		REQUIRE(serial.m_BrdfLut.size() == parallel.m_BrdfLut.size());
-		CHECK
-		(
-			std::memcmp
-			(
-				serial.m_ShIrradiance,
-				parallel.m_ShIrradiance,
-				sizeof serial.m_ShIrradiance
-			) == 0
-		);
+		CHECK(std::memcmp(serial.m_ShIrradiance, parallel.m_ShIrradiance, sizeof serial.m_ShIrradiance) == 0);
 
 		CHECK
 		(
@@ -498,15 +474,7 @@ TEST_CASE("TinyOddCubesWithBrightEdgesBakeIdentically")
 			) == 0
 		);
 
-		CHECK
-		(
-			std::memcmp
-			(
-				serial.m_BrdfLut.data(),
-				parallel.m_BrdfLut.data(),
-				serial.m_BrdfLut.size() * sizeof(f32)
-			) == 0
-		);
+		CHECK(std::memcmp(serial.m_BrdfLut.data(), parallel.m_BrdfLut.data(), serial.m_BrdfLut.size() * sizeof(f32)) == 0);
 
 		for (f32 value : serial.m_PrefilteredSpecular)
 		{
@@ -553,8 +521,7 @@ TEST_CASE("ABrightTexelDoesNotMakeSingleSamplesFlashInARoughMip")
 
 	const u32 mip = 2; // roughness 1: a lobe that covers the hemisphere
 	const f32* texels = ibl.m_PrefilteredSpecular.data() + SpecularMipOffset(ibl, mip);
-	const size_t count = static_cast<size_t>(CUBE_FACE_COUNT) * SpecularMipSize(ibl, mip) *
-		SpecularMipSize(ibl, mip);
+	const size_t count = static_cast<size_t>(CUBE_FACE_COUNT) * SpecularMipSize(ibl, mip) * SpecularMipSize(ibl, mip);
 
 	f32 largest = 0.0f;
 
@@ -571,11 +538,7 @@ TEST_CASE("ABrightTexelDoesNotMakeSingleSamplesFlashInARoughMip")
 TEST_CASE("TheStudioEnvironmentLoadsAsHdrLight")
 {
 	std::string path;
-	REQUIRE_MESSAGE
-	(
-		FindStudioEnvironment(path),
-		"no studio environment file from the current directory up"
-	);
+	REQUIRE_MESSAGE(FindStudioEnvironment(path), "no studio environment file from the current directory up");
 
 	constexpr u32 SIZE = 64;
 	EnvironmentCube cube;
@@ -643,11 +606,7 @@ TEST_CASE("TheStudioEnvironmentLoadsAsHdrLight")
 	CHECK(turned.m_Rgba != cube.m_Rgba);
 	BakedIBL turnedIBL;
 	BuildIBL(turned, MakeSmallIBLDesc(), turnedIBL);
-	CHECK
-	(
-		std::fabs(turnedIBL.m_ShIrradiance[0][1] - ibl.m_ShIrradiance[0][1]) <
-		ibl.m_ShIrradiance[0][1] * 0.05f
-	);
+	CHECK(std::fabs(turnedIBL.m_ShIrradiance[0][1] - ibl.m_ShIrradiance[0][1]) < ibl.m_ShIrradiance[0][1] * 0.05f);
 }
 
 TEST_CASE("AnEnvironmentFileThatIsNotThereOrNotAnImageIsRefused")

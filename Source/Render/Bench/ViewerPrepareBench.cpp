@@ -59,10 +59,9 @@ namespace
 			draw.m_Material = index % MATERIAL_COUNT;
 			// Deterministic, unsorted positions and repeated distances exercise the stable sorts.
 			const u32 position = (index * 7919u) % 10007u;
-			draw.m_WorldCenter =
-			{ .x = static_cast<f32>(position % 101u),
-								   .y = static_cast<f32>(position / 101u),
-								   .z = 0.0f };
+			draw.m_WorldCenter = { .x = static_cast<f32>(position % 101u),
+				.y = static_cast<f32>(position / 101u),
+				.z = 0.0f };
 		}
 
 		render::ViewerDrawLists lists;

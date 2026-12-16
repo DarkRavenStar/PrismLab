@@ -30,11 +30,7 @@ namespace editor
 	void RegisterEditorReflection(reflect::Registry& registry);
 
 	// Looks the NodeSettings type up in a finalized registry. False when the type is missing from the registry.
-	bool BindNodeSettingsInspector
-	(
-		NodeSettingsInspector& inspector,
-		const reflect::Registry& registry
-	);
+	bool BindNodeSettingsInspector(NodeSettingsInspector& inspector, const reflect::Registry& registry);
 
 	bool IsReflectionAvailable(const NodeSettingsInspector& inspector);
 

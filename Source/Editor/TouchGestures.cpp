@@ -6,13 +6,10 @@
 
 namespace
 {
-	using editor::TouchFinger;
-	using editor::TouchResult;
-	using editor::TouchState;
 
-	TouchFinger* FindFinger(TouchState& state, u64 id)
+	editor::TouchFinger* FindFinger(editor::TouchState& state, u64 id)
 	{
-		for (TouchFinger& finger : state.m_Fingers)
+		for (editor::TouchFinger& finger : state.m_Fingers)
 		{
 			if (finger.m_IsActive && finger.m_Id == id)
 			{
@@ -23,7 +20,7 @@ namespace
 		return nullptr;
 	}
 
-	void SetCenter(const TouchState& state, TouchResult& result)
+	void SetCenter(const editor::TouchState& state, editor::TouchResult& result)
 	{
 		result.m_CenterX = (state.m_Fingers[0].x + state.m_Fingers[1].x) * 0.5f;
 		result.m_CenterY = (state.m_Fingers[0].y + state.m_Fingers[1].y) * 0.5f;
@@ -32,16 +29,9 @@ namespace
 
 namespace editor
 {
-	TouchResult UpdateTouch(
-		TouchState& state,
-		u64 fingerId,
-		TouchPhase phase,
-		f32 x,
-		f32 y,
-		u64 milliseconds
-	)
+	editor::TouchResult UpdateTouch(editor::TouchState& state, u64 fingerId, TouchPhase phase, f32 x, f32 y, u64 milliseconds)
 	{
-		TouchResult result;
+		editor::TouchResult result;
 
 		if (phase == TouchPhase::DOWN)
 		{
@@ -50,11 +40,11 @@ namespace editor
 				return result;
 			}
 
-			for (TouchFinger& finger : state.m_Fingers)
+			for (editor::TouchFinger& finger : state.m_Fingers)
 			{
 				if (!finger.m_IsActive)
 				{
-					finger = TouchFinger{
+					finger = editor::TouchFinger{
 						.m_Id = fingerId,
 						.x = x,
 						.y = y,
@@ -69,8 +59,7 @@ namespace editor
 				}
 			}
 
-			if (state.m_Fingers[0].m_IsActive && state.m_Fingers[1].m_IsActive &&
-				!state.m_IsGestureActive)
+			if (state.m_Fingers[0].m_IsActive && state.m_Fingers[1].m_IsActive && !state.m_IsGestureActive)
 			{
 				state.m_IsGestureActive = true;
 				state.m_Fingers[0].m_CanLongPress = false;
@@ -90,7 +79,7 @@ namespace editor
 			return result;
 		}
 
-		TouchFinger* finger = FindFinger(state, fingerId);
+		editor::TouchFinger* finger = FindFinger(state, fingerId);
 
 		if (!finger)
 		{
@@ -102,8 +91,7 @@ namespace editor
 		const f32 offsetX = x - finger->m_DownX;
 		const f32 offsetY = y - finger->m_DownY;
 
-		if (offsetX * offsetX + offsetY * offsetY >
-			TOUCH_LONG_PRESS_MOVEMENT_THRESHOLD * TOUCH_LONG_PRESS_MOVEMENT_THRESHOLD)
+		if (offsetX * offsetX + offsetY * offsetY > TOUCH_LONG_PRESS_MOVEMENT_THRESHOLD * TOUCH_LONG_PRESS_MOVEMENT_THRESHOLD)
 		{
 			finger->m_CanLongPress = false;
 		}
@@ -138,19 +126,18 @@ namespace editor
 		return result;
 	}
 
-	TouchResult UpdateTouchTime(TouchState& state, u64 milliseconds)
+	editor::TouchResult UpdateTouchTime(editor::TouchState& state, u64 milliseconds)
 	{
-		TouchResult result;
+		editor::TouchResult result;
 
 		if (state.m_IsGestureActive || state.m_IsLongPressActive)
 		{
 			return result;
 		}
 
-		for (TouchFinger& finger : state.m_Fingers)
+		for (editor::TouchFinger& finger : state.m_Fingers)
 		{
-			if (!finger.m_IsActive || !finger.m_CanLongPress ||
-				milliseconds < finger.m_DownMilliseconds ||
+			if (!finger.m_IsActive || !finger.m_CanLongPress || milliseconds < finger.m_DownMilliseconds ||
 				milliseconds - finger.m_DownMilliseconds < TOUCH_LONG_PRESS_MILLISECONDS)
 			{
 				continue;

@@ -69,8 +69,7 @@ namespace editor
 
 		InsertionResult InsertNodes(const NodeInsertion& insertion, const char* undoLabel) override;
 
-		void MoveSelection(std::span<const u32> nodes, std::span<const u32> frames, ui::Vec2 delta)
-			override;
+		void MoveSelection(std::span<const u32> nodes, std::span<const u32> frames, ui::Vec2 delta) override;
 
 		bool InsertNodeInLink(const ui::LinkInsert& insert, ui::Vec2 delta) override;
 
@@ -80,12 +79,8 @@ namespace editor
 
 		bool MoveLink(u32 link, u32 outputSocket, u32 inputSocket) override;
 
-		void RemoveSelection
-		(
-			const ui::SelectionBitset& nodes,
-			const ui::SelectionBitset& frames,
-			const char* undoLabel
-		) override;
+		void RemoveSelection(const ui::SelectionBitset& nodes, const ui::SelectionBitset& frames, const char* undoLabel)
+			override;
 
 		void DeleteAndReconnect(const ui::SelectionBitset& nodes) override;
 
@@ -95,12 +90,7 @@ namespace editor
 
 		void SetNodeWidth(u32 node, f32 width) override;
 
-		void EditNodeFields
-		(
-			u32 node,
-			const ui::SelectionBitset& selection,
-			std::span<const ui::FieldEdit> edits
-		) override;
+		void EditNodeFields(u32 node, const ui::SelectionBitset& selection, std::span<const ui::FieldEdit> edits) override;
 
 		void SetSocketComponent(u32 socket, u32 component, f32 value) override;
 
@@ -176,12 +166,7 @@ namespace editor
 		struct EditScope
 		{
 			MockDocument& m_Document;
-			EditScope
-			(
-				MockDocument& document,
-				const char* label,
-				u64 coalesceKey = undo::NO_COALESCE_KEY
-			);
+			EditScope(MockDocument& document, const char* label, u64 coalesceKey = undo::NO_COALESCE_KEY);
 
 			~EditScope();
 

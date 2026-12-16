@@ -57,14 +57,7 @@ namespace
 
 	bool ImportGltfText(const char* text, ModelAsset& model, GltfReport& report)
 	{
-		return ImportGltfMemory
-		(
-			reinterpret_cast<const u8*>(text),
-			std::char_traits<char>::length(text),
-			"",
-			model,
-			report
-		);
+		return ImportGltfMemory(reinterpret_cast<const u8*>(text), std::char_traits<char>::length(text), "", model, report);
 	}
 } // namespace
 
@@ -88,20 +81,12 @@ TEST_CASE("EmbeddedTriangleImportsGeometryMaterialAndHierarchy")
 	const core::Affine& parent = model.m_Instances[0].m_WorldFromLocal;
 	const core::Affine& child = model.m_Instances[1].m_WorldFromLocal;
 	CHECK((parent.m_Values[3] == 2.0f && parent.m_Values[0] == 1.0f));
-	CHECK
-	(
-		(child.m_Values[3] == 2.0f && child.m_Values[7] == 3.0f && child.m_Values[0] == 2.0f &&
-		 child.m_Values[5] == 2.0f)
-	);
+	CHECK((child.m_Values[3] == 2.0f && child.m_Values[7] == 3.0f && child.m_Values[0] == 2.0f && child.m_Values[5] == 2.0f));
 
 	REQUIRE(model.m_Materials.size() == 1);
 	const ModelMaterial& material = model.m_Materials[0];
 	CHECK((material.m_Name == "red metal" && model.m_Primitives[0].m_Material == 0));
-	CHECK
-	(
-		(material.m_BaseColor[0] == 0.8f && material.m_Metallic == 0.9f &&
-		 material.m_Roughness == 0.35f)
-	);
+	CHECK((material.m_BaseColor[0] == 0.8f && material.m_Metallic == 0.9f && material.m_Roughness == 0.35f));
 
 	CHECK((material.m_Emissive[2] == 0.3f && material.m_AlphaMode == AlphaMode::OPAQUE_SURFACE));
 	CHECK(model.m_BoundingSphere.m_Radius > 1.0f);
@@ -115,15 +100,10 @@ TEST_CASE("GltfImportAndImageDecodeUseThePassedAllocator")
 	ModelAsset model;
 	GltfReport report;
 	const char* text = TRIANGLE_GLTF;
-	REQUIRE(ImportGltfMemory
+	REQUIRE
 	(
-		reinterpret_cast<const u8*>(text),
-		std::char_traits<char>::length(text),
-		"",
-		model,
-		report,
-		options
-	));
+		ImportGltfMemory(reinterpret_cast<const u8*>(text), std::char_traits<char>::length(text), "", model, report, options)
+	);
 
 	// cgltf's data and the base64 buffer came from it
 	CHECK(core::GetAllocationStats(tracker).m_AllocationCount > 0);
@@ -133,33 +113,29 @@ TEST_CASE("GltfImportAndImageDecodeUseThePassedAllocator")
 	// A 2x2 RGBA PNG: stb_image's scratch and pixel memory come from the allocator too.
 	static const u8 PNG_2X2[] =
 	{ 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00,
-								  0x0d, 0x49,
-		0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00,
-								  0x00, 0x02, 0x08, 0x06,
-		0x00, 0x00, 0x00, 0x72, 0xb6, 0x0d, 0x24,
-								  0x00, 0x00, 0x00, 0x10, 0x49, 0x44,
+		0x0d, 0x49,
+		0x48, 0x44,
+								  0x52, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00,
+		0x00, 0x02, 0x08, 0x06,
+		0x00, 0x00, 0x00, 0x72,
+								  0xb6, 0x0d, 0x24,
+		0x00, 0x00, 0x00, 0x10, 0x49, 0x44,
 		0x41, 0x54, 0x78, 0x9c, 0x63,
-								  0xf8, 0xcf, 0xc0, 0xf0, 0x1f, 0x0a, 0x21, 0x14,
+		0xf8,
+								  0xcf, 0xc0, 0xf0, 0x1f, 0x0a, 0x21, 0x14,
 		0x00, 0x45, 0xcc,
-								  0x07, 0xf9, 0x66, 0xcb, 0xff, 0x39, 0x00, 0x00, 0x00, 0x00,
+		0x07, 0xf9, 0x66, 0xcb, 0xff,
+								  0x39, 0x00, 0x00, 0x00, 0x00,
 		0x49,
-								  0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82 };
+		0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82 };
 
 	core::AllocationTracker imageTracker{ .m_Parent = core::HeapAllocator(),
-										  .m_Name = "stb_image" };
+		.m_Name = "stb_image" };
 
 	u32 width = 0;
 	u32 height = 0;
 	std::vector<u8> rgba;
-	REQUIRE(DecodeLdrImage
-	(
-		PNG_2X2,
-		sizeof(PNG_2X2),
-		width,
-		height,
-		rgba,
-		core::TrackingAllocator(imageTracker)
-	));
+	REQUIRE(DecodeLdrImage(PNG_2X2, sizeof(PNG_2X2), width, height, rgba, core::TrackingAllocator(imageTracker)));
 
 	CHECK((width == 2 && height == 2 && rgba.size() == 16 && rgba[0] == 255 && rgba[5] == 255));
 	CHECK(core::GetAllocationStats(imageTracker).m_AllocationCount > 0);
@@ -208,14 +184,10 @@ TEST_CASE("PunctualLightsImportAsWorldSpaceLights")
 	CHECK(sun.m_CastsShadow);
 	const LightRecord& spot = model.m_Lights[1];
 	CHECK(spot.m_Type == LightType::SPOT);
-	CHECK
-	(
-		(std::fabs(spot.m_Position.y - 5.0f) < 1e-4f && std::fabs(spot.m_Position.z - 1.0f) < 1e-4f)
-	);
+	CHECK((std::fabs(spot.m_Position.y - 5.0f) < 1e-4f && std::fabs(spot.m_Position.z - 1.0f) < 1e-4f));
 
 	CHECK(std::fabs(spot.m_Direction.y + 1.0f) < 1e-4f);
-	CHECK((spot.m_Range == 12.0f && spot.m_InnerConeAngle == 0.2f && spot.m_OuterConeAngle == 0.5f)
-	);
+	CHECK((spot.m_Range == 12.0f && spot.m_InnerConeAngle == 0.2f && spot.m_OuterConeAngle == 0.5f));
 
 	CHECK(!spot.m_CastsShadow);
 	CHECK(model.m_Instances.size() == 2); // lights add no geometry
@@ -230,12 +202,7 @@ TEST_CASE("BrokenInputIsAnErrorNotACrash")
 	CHECK(!ImportGltfFile("no/such/file.glb", model, report));
 	CHECK(report.m_Error.find("cannot read") != std::string::npos);
 	// Valid JSON, but no mesh in the scene.
-	CHECK(!ImportGltfText
-	(
-		R"({ "asset": { "version": "2.0" }, "scenes": [ { } ], "scene": 0 })",
-		model,
-		report
-	));
+	CHECK(!ImportGltfText(R"({ "asset": { "version": "2.0" }, "scenes": [ { } ], "scene": 0 })", model, report));
 }
 
 // --- Malformed and hostile input -------------------------------------------------------------------------------------------
@@ -271,16 +238,16 @@ namespace
 
 	const u8 ONE_PIXEL_PNG[] =
 	{ 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00,
-								 0x00, 0x0D, 0x49, 0x48,
-		0x44, 0x52, 0x00, 0x00, 0x00, 0x01,
-								 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00,
-		0x00, 0x1F,
-								 0x15, 0xC4, 0x89, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x44, 0x41,
-								 0x54, 0x78,
-		0x9C, 0x63, 0x38, 0x91, 0x62, 0xF4, 0x1F, 0x00,
-								 0x05, 0xB4, 0x02, 0x5E, 0x1F, 0x3A,
-		0xFB, 0xCB, 0x00, 0x00,
-								 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82 };
+		0x00, 0x0D, 0x49, 0x48,
+								 0x44, 0x52, 0x00, 0x00, 0x00, 0x01,
+		0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00,
+								 0x00, 0x1F,
+		0x15, 0xC4, 0x89, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x44, 0x41,
+		0x54, 0x78,
+								 0x9C, 0x63, 0x38, 0x91, 0x62, 0xF4, 0x1F, 0x00,
+		0x05, 0xB4, 0x02, 0x5E, 0x1F, 0x3A,
+								 0xFB, 0xCB, 0x00, 0x00,
+		0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82 };
 
 	// The triangle file with one textured material whose base colour image is `imageJson` (one entry of "images").
 	std::string TriangleWithImage(const char* imageJson)
@@ -293,8 +260,7 @@ namespace
 			"\"emissiveFactor\": [ 0.1, 0.2, 0.3 ], \"emissiveTexture\": { \"index\": 0 }"
 		);
 
-		std::string images =
-			std::string("\"textures\": [ { \"source\": 0 } ], \"images\": [ ") + imageJson + " ],";
+		std::string images = std::string("\"textures\": [ { \"source\": 0 } ], \"images\": [ ") + imageJson + " ],";
 		ReplaceOnce(text, "\"buffers\":", (images + "\"buffers\":").c_str());
 
 		return text;
@@ -362,12 +328,7 @@ TEST_CASE("HugeAccessorCountInABufferWithoutDataSkipsThePrimitive")
 
 	ReplaceOnce(text, "\"byteLength\": 44,", "\"byteLength\": 12000000000000000,");
 	ReplaceOnce(text, "\"byteLength\": 36,", "\"byteLength\": 12000000000000000,");
-	ReplaceOnce
-	(
-		text,
-		"\"count\": 3, \"type\": \"VEC3\"",
-		"\"count\": 1000000000000000, \"type\": \"VEC3\""
-	);
+	ReplaceOnce(text, "\"count\": 3, \"type\": \"VEC3\"", "\"count\": 1000000000000000, \"type\": \"VEC3\"");
 
 	ModelAsset model;
 	GltfReport report;
@@ -379,12 +340,7 @@ TEST_CASE("AccessorCountThatWrapsTheByteRangeFailsTheImport")
 {
 	// 2^62 positions of 12 bytes: the last byte's offset wraps to 0 in 64 bits, which an unchecked range test accepts.
 	std::string text = TRIANGLE_GLTF;
-	ReplaceOnce
-	(
-		text,
-		"\"count\": 3, \"type\": \"VEC3\"",
-		"\"count\": 4611686018427387904, \"type\": \"VEC3\""
-	);
+	ReplaceOnce(text, "\"count\": 3, \"type\": \"VEC3\"", "\"count\": 4611686018427387904, \"type\": \"VEC3\"");
 
 	ModelAsset model;
 	GltfReport report;
@@ -422,10 +378,8 @@ TEST_CASE("ImageUsedAsColourAndDataGetsALinearCopyForTheDataSlots")
 {
 	// One image as the emissive colour (sRGB) and as the occlusion and normal maps (linear): the data slots must not read
 	// it as sRGB, so they point at one linear copy of it.
-	std::string text = TriangleWithImage
-	(
-		(std::string("{ \"uri\": \"data:image/png;base64,") + ONE_PIXEL_PNG_BASE64 + "\" }").c_str()
-	);
+	std::string text =
+		TriangleWithImage((std::string("{ \"uri\": \"data:image/png;base64,") + ONE_PIXEL_PNG_BASE64 + "\" }").c_str());
 
 	ReplaceOnce
 	(
@@ -457,10 +411,8 @@ TEST_CASE("SpecularStrengthSharesTheSpecularColourImage")
 {
 	// KHR_materials_specular often keeps the strength in the alpha of the colour image. sRGB leaves alpha as stored, so no
 	// copy is needed.
-	std::string text = TriangleWithImage
-	(
-		(std::string("{ \"uri\": \"data:image/png;base64,") + ONE_PIXEL_PNG_BASE64 + "\" }").c_str()
-	);
+	std::string text =
+		TriangleWithImage((std::string("{ \"uri\": \"data:image/png;base64,") + ONE_PIXEL_PNG_BASE64 + "\" }").c_str());
 
 	ReplaceOnce
 	(
@@ -470,12 +422,7 @@ TEST_CASE("SpecularStrengthSharesTheSpecularColourImage")
 		" \"specularColorTexture\": { \"index\": 0 } } }"
 	);
 
-	ReplaceOnce
-	(
-		text,
-		"\"scene\": 0,",
-		"\"scene\": 0, \"extensionsUsed\": [ \"KHR_materials_specular\" ],"
-	);
+	ReplaceOnce(text, "\"scene\": 0,", "\"scene\": 0, \"extensionsUsed\": [ \"KHR_materials_specular\" ],");
 
 	ModelAsset model;
 	GltfReport report;
@@ -490,10 +437,8 @@ TEST_CASE("DataUriImageMustBeBase64")
 {
 	// "data:image/png,<bytes>" (percent-encoded, no ";base64") is legal in a URI but not what glTF writers produce; it is
 	// refused by name instead of being decoded as base64.
-	const std::string text = TriangleWithImage
-	(
-		(std::string("{ \"uri\": \"data:image/png,") + ONE_PIXEL_PNG_BASE64 + "\" }").c_str()
-	);
+	const std::string text =
+		TriangleWithImage((std::string("{ \"uri\": \"data:image/png,") + ONE_PIXEL_PNG_BASE64 + "\" }").c_str());
 
 	ModelAsset model;
 	GltfReport report;
@@ -504,10 +449,8 @@ TEST_CASE("DataUriImageMustBeBase64")
 	// Unpadded base64 (length 4k+2) still decodes to the whole image.
 	std::string unpadded = ONE_PIXEL_PNG_BASE64;
 	unpadded.resize(unpadded.find('='));
-	const std::string unpaddedText = TriangleWithImage
-	(
-		(std::string("{ \"uri\": \"data:image/png;base64,") + unpadded + "\" }").c_str()
-	);
+	const std::string unpaddedText =
+		TriangleWithImage((std::string("{ \"uri\": \"data:image/png;base64,") + unpadded + "\" }").c_str());
 
 	REQUIRE(ImportGltfText(unpaddedText.c_str(), model, report));
 	CHECK((model.m_Images[0].m_Width == 1 && model.m_Images[0].m_Rgba.size() == 4));
@@ -517,10 +460,9 @@ TEST_CASE("ImageLargerThanTheDecodeLimitIsRefusedBeforeDecoding")
 {
 	// A 57-byte PNG header that declares 9000 x 9000 pixels (324 MB of RGBA): refused from its header, before any memory is
 	// asked for. Images decode in parallel, so without a cap a small file can ask for gigabytes at once.
-	const std::string text = TriangleWithImage
-	(
-		"{ \"uri\": \"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAIygAACMoCAYAAABt1XK6AAAAAElFTkSuQmCC\" }"
-	);
+	const std::string text =
+		TriangleWithImage("{ \"uri\": \"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAIygAACMoCAYAAABt1XK6AAAAAElFTkSuQmCC\" }"
+		);
 
 	ModelAsset model;
 	GltfReport report;
@@ -555,18 +497,16 @@ TEST_CASE("ImageUriOutsideTheModelFolderIsRefused")
 
 	writeFile(root / "secret.png", ONE_PIXEL_PNG, sizeof ONE_PIXEL_PNG);
 	writeFile(root / "model" / "inside.png", ONE_PIXEL_PNG, sizeof ONE_PIXEL_PNG);
-	const char* const URIS[] =
-	{ "../secret.png",
-								 "inside.png",
-								 "sub/../inside.png",
-								 "%2E%2E/secret.png" };
+	const char* const URIS[] = { "../secret.png",
+		"inside.png",
+		"sub/../inside.png",
+		"%2E%2E/secret.png" };
 
 	const bool IS_INSIDE[] = { false, true, true, false };
 
 	for (u32 i = 0; i < 4; ++i)
 	{
-		const std::string text =
-			TriangleWithImage((std::string("{ \"uri\": \"") + URIS[i] + "\" }").c_str());
+		const std::string text = TriangleWithImage((std::string("{ \"uri\": \"") + URIS[i] + "\" }").c_str());
 
 		const std::filesystem::path gltfPath = root / "model" / "scene.gltf";
 		writeFile(gltfPath, text.data(), text.size());
@@ -574,11 +514,7 @@ TEST_CASE("ImageUriOutsideTheModelFolderIsRefused")
 		GltfReport report;
 		REQUIRE(ImportGltfFile(gltfPath.string().c_str(), model, report));
 		CHECK_MESSAGE(model.m_Images[0].m_Rgba.empty() != IS_INSIDE[i], URIS[i]);
-		CHECK_MESSAGE
-		(
-			HasWarningContaining(report, "outside the model's folder") != IS_INSIDE[i],
-			URIS[i]
-		);
+		CHECK_MESSAGE(HasWarningContaining(report, "outside the model's folder") != IS_INSIDE[i], URIS[i]);
 	}
 
 	// A buffer URI is held to the same rule: the whole import fails, as for any buffer that cannot be loaded.
@@ -656,12 +592,7 @@ TEST_CASE("MirroredNodeKeepsItsNegativeScale")
 	ReplaceOnce(text, "\"scale\": [ 2, 2, 2 ]", "\"scale\": [ -1, 1, 1 ]");
 	REQUIRE(ImportGltfText(text.c_str(), model, report));
 	CHECK((!model.m_Instances[0].m_IsMirrored && model.m_Instances[1].m_IsMirrored));
-	ReplaceOnce
-	(
-		text,
-		"\"translation\": [ 2, 0, 0 ],",
-		"\"translation\": [ 2, 0, 0 ], \"scale\": [ 1, 1, -1 ],"
-	);
+	ReplaceOnce(text, "\"translation\": [ 2, 0, 0 ],", "\"translation\": [ 2, 0, 0 ], \"scale\": [ 1, 1, -1 ],");
 
 	REQUIRE(ImportGltfText(text.c_str(), model, report));
 	CHECK((model.m_Instances[0].m_IsMirrored && !model.m_Instances[1].m_IsMirrored));
@@ -692,9 +623,10 @@ TEST_CASE("MirroredNodeKeepsItsNegativeScale")
 	const f32 w = rotation[3];
 	const f32 rotationRows[9] =
 	{
-		1 - 2 * (y * y + z * z), 2 * (x * y - z * w),     2 * (x * z + y * w),
-		2 * (x * y + z * w),     1 - 2 * (x * x + z * z), 2 * (y * z - x * w),
-		2 * (x * z - y * w),     2 * (y * z + x * w),     1 - 2 * (x * x + y * y),
+		1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w),
+		2 * (x * y + z * w),     1 - 2 * (x * x + z * z),
+		2 * (y * z - x * w),
+		2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y),
 	};
 
 	for (u32 row = 0; row < 3; ++row)
@@ -713,12 +645,7 @@ TEST_CASE("MirroredNodeKeepsItsNegativeScale")
 TEST_CASE("ImageInABufferWithoutDataIsAWarningNotACrash")
 {
 	std::string text = TriangleWithImage("{ \"bufferView\": 2, \"mimeType\": \"image/png\" }");
-	ReplaceOnce
-	(
-		text,
-		"\"buffers\": [ { \"byteLength\": 44,",
-		"\"buffers\": [ { \"byteLength\": 1000 }, { \"byteLength\": 44,"
-	);
+	ReplaceOnce(text, "\"buffers\": [ { \"byteLength\": 44,", "\"buffers\": [ { \"byteLength\": 1000 }, { \"byteLength\": 44,");
 
 	ReplaceOnce
 	(
@@ -831,8 +758,7 @@ TEST_CASE("ShowcaseStandsInForTexturesWithTheirMeanAndSharesIt")
 	StressScene scene;
 	const StressDesc desc = { .m_InstanceCount = 4, .m_MaterialVariantCount = 1 };
 	REQUIRE(CreateModelShowcase(scene, { &model }, desc, 1.0f));
-	const MaterialRecord& material =
-		scene.m_Materials.m_Pool.m_Items[scene.m_Instances.m_Material[0]];
+	const MaterialRecord& material = scene.m_Materials.m_Pool.m_Items[scene.m_Instances.m_Material[0]];
 	// (0 + 1) / 2 in linear light: white is 1.0, not its sRGB 0.5 step
 	CHECK(material.m_BaseColor[0] == doctest::Approx(0.5f));
 	CHECK(material.m_BaseColor[1] == doctest::Approx(0.5f));
@@ -846,7 +772,7 @@ TEST_CASE("ShowcaseMakesCopiesOfModelsWithMaterialVariants")
 	const ModelAsset grid = MakeMaterialGridModel(3, 2);
 
 	core::AllocationTracker tracker{ .m_Parent = core::HeapAllocator(),
-									 .m_Name = "model showcase" };
+		.m_Name = "model showcase" };
 
 	const core::Allocator allocator = core::TrackingAllocator(tracker);
 	StressScene scene;
@@ -860,13 +786,7 @@ TEST_CASE("ShowcaseMakesCopiesOfModelsWithMaterialVariants")
 
 	CHECK(scene.m_Meshes.m_Pool.m_Slots.m_Count == 1); // one mesh shared by all copies
 	std::vector<u32> visible;
-	const CullView view = MakeCullView
-	(
-		scene.m_ViewProjection,
-		scene.m_CameraPosition,
-		scene.m_FarDistance,
-		PassType::FORWARD
-	);
+	const CullView view = MakeCullView(scene.m_ViewProjection, scene.m_CameraPosition, scene.m_FarDistance, PassType::FORWARD);
 
 	CullInstances(scene.m_Instances, view, visible);
 	CHECK(!visible.empty());
@@ -876,8 +796,7 @@ TEST_CASE("ShowcaseMakesCopiesOfModelsWithMaterialVariants")
 
 	for (u32 row = 0; row < InstanceRowCount(scene.m_Instances); row += 6)
 	{
-		const MaterialRecord& material =
-			scene.m_Materials.m_Pool.m_Items[scene.m_Instances.m_Material[row]];
+		const MaterialRecord& material = scene.m_Materials.m_Pool.m_Items[scene.m_Instances.m_Material[row]];
 
 		if (row == 0)
 		{
@@ -885,7 +804,7 @@ TEST_CASE("ShowcaseMakesCopiesOfModelsWithMaterialVariants")
 		}
 
 		distinct += (material.m_BaseColor[0] != firstBaseColor[0] ||
-					 material.m_BaseColor[1] != firstBaseColor[1])
+			material.m_BaseColor[1] != firstBaseColor[1])
 			? 1u
 			: 0u;
 	}
@@ -935,13 +854,10 @@ TEST_CASE("AnimatedShowcaseKeepsTheNodeScaleBelowEachPlacement")
 
 	for (u32 placement = 0; placement < 8; ++placement)
 	{
-		const f32 shift =
-			scene.m_SourceInstances[placement].m_WorldFromLocal.m_Values[3] - placementX[placement];
+		const f32 shift = scene.m_SourceInstances[placement].m_WorldFromLocal.m_Values[3] - placementX[placement];
 		CHECK(shift != 0.0f);
 
-		for (u32 row = scene.m_PlacementFirstRow[placement];
-			 row < scene.m_PlacementFirstRow[placement + 1];
-			 ++row)
+		for (u32 row = scene.m_PlacementFirstRow[placement]; row < scene.m_PlacementFirstRow[placement + 1]; ++row)
 		{
 			const core::Affine& old = before[row];
 			const core::Affine& now = scene.m_Instances.m_WorldFromLocal[row];
@@ -950,10 +866,7 @@ TEST_CASE("AnimatedShowcaseKeepsTheNodeScaleBelowEachPlacement")
 			{
 				// translation x moves with the placement; the rest (rotation, scale, other translation) stays
 				const f32 expected = old.m_Values[value] + (value == 3 ? shift : 0.0f);
-				CHECK
-				(
-					now.m_Values[value] == doctest::Approx(expected).epsilon(TOLERANCE).scale(1.0f)
-				);
+				CHECK(now.m_Values[value] == doctest::Approx(expected).epsilon(TOLERANCE).scale(1.0f));
 			}
 		}
 
@@ -961,11 +874,7 @@ TEST_CASE("AnimatedShowcaseKeepsTheNodeScaleBelowEachPlacement")
 		CHECK
 		(
 			std::fabs(scene.m_Instances.m_WorldFromLocal[parent + 1].m_Values[X_AXIS_X]) ==
-			doctest::Approx
-			(
-				std::fabs(scene.m_Instances.m_WorldFromLocal[parent].m_Values[X_AXIS_X]) *
-				NODE_SCALE
-			)
+			doctest::Approx(std::fabs(scene.m_Instances.m_WorldFromLocal[parent].m_Values[X_AXIS_X]) * NODE_SCALE)
 				.epsilon(TOLERANCE)
 		);
 	}

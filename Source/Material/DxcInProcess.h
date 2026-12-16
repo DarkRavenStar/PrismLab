@@ -29,12 +29,7 @@ namespace material
 	// Loads dxcompiler(.dll) from the folder of `dxcPath` (the dxc executable). `dxilFolder` (may be empty) is the folder of the
 	// signing dxil.dll: it is loaded first by full path, so dxcompiler finds it by name without any change to PATH.
 	// Null with `error` set when dxcompiler cannot be loaded.
-	DxcLibrary* DxcLibraryLoad
-	(
-		const std::string& dxcPath,
-		const std::string& dxilFolder,
-		std::string* error
-	);
+	DxcLibrary* DxcLibraryLoad(const std::string& dxcPath, const std::string& dxilFolder, std::string* error);
 
 	void DxcLibraryUnload(DxcLibrary* library);
 

@@ -11,18 +11,6 @@
 
 namespace
 {
-	using render::BUFFER_USAGE_INDEX;
-	using render::BUFFER_USAGE_VERTEX;
-	using render::ChooseIndexType;
-	using render::CreateBuffer;
-	using render::DestroyBuffer;
-	using render::Device;
-	using render::INITIAL_GLYPH_CAPACITY;
-	using render::MSDFTextRenderer;
-	using render::ReadShaderBlobForBackend;
-	using render::ShaderHandle;
-	using render::ShaderStage;
-	using render::TEXT_VERTEX_STRIDE;
 
 	constexpr u32 VERTEX_UNIFORM_SLOT = 0;
 	constexpr u32 FRAGMENT_UNIFORM_SLOT = 0;
@@ -30,11 +18,11 @@ namespace
 	constexpr u32 VERTEX_LOCATION_UV = 1;
 	constexpr u32 VERTEX_LOCATION_COLOR = 2;
 
-	ShaderHandle LoadShader(
-		Device& device,
+	render::ShaderHandle LoadShader(
+		render::Device& device,
 		const char* directory,
 		const char* entry,
-		ShaderStage stage,
+		render::ShaderStage stage,
 		u32 uniforms,
 		u32 samplers
 	)
@@ -42,15 +30,7 @@ namespace
 		std::vector<u8> spirv;
 		std::vector<u8> dxil;
 
-		if (!ReadShaderBlobForBackend
-			(
-				directory,
-				"MSDFText",
-				entry,
-				UsesSpirvShaders(device),
-				spirv,
-				dxil
-			))
+		if (!render::ReadShaderBlobForBackend(directory, "MSDFText", entry, UsesSpirvShaders(device), spirv, dxil))
 		{
 			return {};
 		}
@@ -70,7 +50,7 @@ namespace
 		);
 	}
 
-	bool EnsureCapacity(MSDFTextRenderer& renderer, u32 glyphCount)
+	bool EnsureCapacity(render::MSDFTextRenderer& renderer, u32 glyphCount)
 	{
 		if (glyphCount <= renderer.m_GlyphCapacity && !core::IsNullHandle(renderer.m_Vertices) &&
 			!core::IsNullHandle(renderer.m_Indices))
@@ -78,35 +58,33 @@ namespace
 			return true;
 		}
 
-		Device& device = *renderer.m_Device;
-		u32 capacity =
-			renderer.m_GlyphCapacity > 0 ? renderer.m_GlyphCapacity : INITIAL_GLYPH_CAPACITY;
+		render::Device& device = *renderer.m_Device;
+		u32 capacity = renderer.m_GlyphCapacity > 0 ? renderer.m_GlyphCapacity : render::INITIAL_GLYPH_CAPACITY;
 
 		while (capacity < glyphCount)
 		{
 			capacity *= 2;
 		}
 
-		DestroyBuffer(device, renderer.m_Vertices);
-		DestroyBuffer(device, renderer.m_Indices);
+		render::DestroyBuffer(device, renderer.m_Vertices);
+		render::DestroyBuffer(device, renderer.m_Indices);
 		// By capacity, not by the glyphs of one call: the type stays with the buffer.
-		renderer.m_IndexType =
-			ChooseIndexType(static_cast<size_t>(capacity) * ui::VERTICES_PER_GLYPH);
+		renderer.m_IndexType = render::ChooseIndexType(static_cast<size_t>(capacity) * ui::VERTICES_PER_GLYPH);
 
-		renderer.m_Vertices = CreateBuffer
+		renderer.m_Vertices = render::CreateBuffer
 		(
 			device,
 			{ .m_DebugName = "MsdfTextVertices",
-			  .m_Size = capacity * ui::VERTICES_PER_GLYPH * TEXT_VERTEX_STRIDE,
-			  .m_Usage = BUFFER_USAGE_VERTEX }
+			  .m_Size = capacity * ui::VERTICES_PER_GLYPH * render::TEXT_VERTEX_STRIDE,
+			  .m_Usage = render::BUFFER_USAGE_VERTEX }
 		);
 
-		renderer.m_Indices = CreateBuffer
+		renderer.m_Indices = render::CreateBuffer
 		(
 			device,
 			{ .m_DebugName = "MsdfTextIndices",
 			  .m_Size = capacity * ui::INDICES_PER_GLYPH * IndexBytes(renderer.m_IndexType),
-			  .m_Usage = BUFFER_USAGE_INDEX }
+			  .m_Usage = render::BUFFER_USAGE_INDEX }
 		);
 
 		renderer.m_GlyphCapacity = capacity;
@@ -119,21 +97,19 @@ namespace
 namespace render
 {
 	bool CreateMSDFTextRenderer(
-		Device& device,
+		render::Device& device,
 		const char* shaderDirectory,
 		const ui::MSDFAtlas& atlas,
 		TextureFormat targetFormat,
-		MSDFTextRenderer& renderer
+		render::MSDFTextRenderer& renderer
 	)
 	{
-		renderer = MSDFTextRenderer{};
+		renderer = render::MSDFTextRenderer{};
 		renderer.m_Device = &device;
 		renderer.m_Atlas = &atlas;
-		renderer.m_VertexShader =
-			LoadShader(device, shaderDirectory, "VSMsdfText", ShaderStage::VERTEX, 1, 0);
+		renderer.m_VertexShader = LoadShader(device, shaderDirectory, "VSMsdfText", render::ShaderStage::VERTEX, 1, 0);
 
-		renderer.m_FragmentShader =
-			LoadShader(device, shaderDirectory, "PSMsdfText", ShaderStage::FRAGMENT, 1, 1);
+		renderer.m_FragmentShader = LoadShader(device, shaderDirectory, "PSMsdfText", render::ShaderStage::FRAGMENT, 1, 1);
 
 		if (core::IsNullHandle(renderer.m_VertexShader) ||
 			core::IsNullHandle(renderer.m_FragmentShader))
@@ -149,7 +125,7 @@ namespace render
 		pipeline.m_VertexShader = renderer.m_VertexShader;
 		pipeline.m_FragmentShader = renderer.m_FragmentShader;
 		pipeline.m_SlotCount = 1;
-		pipeline.m_Slots[0] = { .m_Stride = TEXT_VERTEX_STRIDE, .m_IsPerInstance = false };
+		pipeline.m_Slots[0] = { .m_Stride = render::TEXT_VERTEX_STRIDE, .m_IsPerInstance = false };
 		pipeline.m_AttributeCount = 3;
 		pipeline.m_Attributes[0] =
 		{ .m_Location = VERTEX_LOCATION_POSITION,
@@ -206,36 +182,29 @@ namespace render
 		}
 
 		// The atlas holds distances, not colours: RGBA8 UNORM (not sRGB) so the values reach the shader unchanged.
-		UploadToTexture
-		(
-			device,
-			renderer.m_AtlasTexture,
-			atlas.m_Pixels.data(),
-			atlas.m_Width,
-			atlas.m_Height
-		);
+		UploadToTexture(device, renderer.m_AtlasTexture, atlas.m_Pixels.data(), atlas.m_Width, atlas.m_Height);
 
 		return EndFrame(device, {}, nullptr);
 	}
 
-	void DestroyMSDFTextRenderer(MSDFTextRenderer& renderer)
+	void DestroyMSDFTextRenderer(render::MSDFTextRenderer& renderer)
 	{
 		if (renderer.m_Device != nullptr)
 		{
-			Device& device = *renderer.m_Device;
-			DestroyBuffer(device, renderer.m_Vertices);
-			DestroyBuffer(device, renderer.m_Indices);
+			render::Device& device = *renderer.m_Device;
+			render::DestroyBuffer(device, renderer.m_Vertices);
+			render::DestroyBuffer(device, renderer.m_Indices);
 			DestroyTexture(device, renderer.m_AtlasTexture);
 			DestroyGraphicsPipeline(device, renderer.m_Pipeline);
 			DestroyShader(device, renderer.m_VertexShader);
 			DestroyShader(device, renderer.m_FragmentShader);
 		}
 
-		renderer = MSDFTextRenderer{};
+		renderer = render::MSDFTextRenderer{};
 	}
 
 	bool DrawMSDFText(
-		MSDFTextRenderer& renderer,
+		render::MSDFTextRenderer& renderer,
 		TextureHandle target,
 		const f32 clearColor[4],
 		const std::vector<ui::TextVertex>& vertices,
@@ -244,7 +213,7 @@ namespace render
 		u32 height
 	)
 	{
-		Device& device = *renderer.m_Device;
+		render::Device& device = *renderer.m_Device;
 		const u32 glyphCount = static_cast<u32>(vertices.size() / ui::VERTICES_PER_GLYPH);
 
 		if (glyphCount > 0)
@@ -259,9 +228,8 @@ namespace render
 			for (u32 glyph = 0; glyph < glyphCount; ++glyph)
 			{
 				const u32 base = glyph * ui::VERTICES_PER_GLYPH;
-				const u32 quad[ui::INDICES_PER_GLYPH] =
-				{ base, base + 1, base + 2,
-														  base, base + 2, base + 3 };
+				const u32 quad[ui::INDICES_PER_GLYPH] = { base, base + 1, base + 2,
+					base, base + 2, base + 3 };
 
 				for (u32 i = 0; i < ui::INDICES_PER_GLYPH; ++i)
 				{
@@ -275,18 +243,11 @@ namespace render
 				renderer.m_Vertices,
 				0,
 				vertices.data(),
-				static_cast<u32>(vertices.size() * TEXT_VERTEX_STRIDE)
+				static_cast<u32>(vertices.size() * render::TEXT_VERTEX_STRIDE)
 			);
 
 			const std::vector<u8> indexBytes = PackIndices(indices, renderer.m_IndexType);
-			UploadToBuffer
-			(
-				device,
-				renderer.m_Indices,
-				0,
-				indexBytes.data(),
-				static_cast<u32>(indexBytes.size())
-			);
+			UploadToBuffer(device, renderer.m_Indices, 0, indexBytes.data(), static_cast<u32>(indexBytes.size()));
 		}
 
 		FlushUploads(device); // the buffers must be on the GPU before the pass reads them
@@ -309,11 +270,10 @@ namespace render
 
 		if (glyphCount > 0)
 		{
-			const f32 viewport[4] =
-			{ static_cast<f32>(width),
-									  static_cast<f32>(height),
-									  0.0f,
-									  0.0f };
+			const f32 viewport[4] = { static_cast<f32>(width),
+				static_cast<f32>(height),
+				0.0f,
+				0.0f };
 
 			const ui::TextUniforms uniforms = ui::BuildTextUniforms(*renderer.m_Atlas, style);
 			BindGraphicsPipeline(device, renderer.m_Pipeline);

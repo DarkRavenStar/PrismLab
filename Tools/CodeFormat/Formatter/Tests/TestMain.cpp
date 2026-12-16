@@ -61,18 +61,14 @@ namespace
 				for (std::size_t i = 0; i < codeformat::PassCount(); ++i)
 				{
 					options.*(codeformat::PassAt(i).m_EnabledFlag) =
-						list.find(std::string(",") + codeformat::PassAt(i).m_Name + ",") !=
-						std::string::npos;
+						list.find(std::string(",") + codeformat::PassAt(i).m_Name + ",") != std::string::npos;
 				}
 			}
 			else if (key == "lines")
 			{
 				const std::size_t colon = value.find(':');
-				options.ranges.push_back
-				(
-					{ static_cast<codeformat::u32>(std::atoi(value.c_str())),
-					  static_cast<codeformat::u32>(std::atoi(value.c_str() + colon + 1)) }
-				);
+				options.ranges.push_back({ static_cast<codeformat::u32>(std::atoi(value.c_str())),
+										   static_cast<codeformat::u32>(std::atoi(value.c_str() + colon + 1)) });
 			}
 			else if (key == "nested_lists")
 			{
@@ -88,25 +84,20 @@ namespace
 			}
 			else if (key == "paren_min_args")
 			{
-				options.m_ParenOwnLineMinArguments =
-					static_cast<codeformat::u32>(std::atoi(value.c_str()));
+				options.m_ParenOwnLineMinArguments = static_cast<codeformat::u32>(std::atoi(value.c_str()));
 			}
 			else if (key == "paren_mode")
 			{
 				options.m_ParenOwnLineMode = value == "Calls"
 					? codeformat::ParenOwnLineMode::CALLS
-					: codeformat::ParenOwnLineMode::CALLS_AND_DECLARATIONS;
+															  : codeformat::ParenOwnLineMode::CALLS_AND_DECLARATIONS;
 			}
 		}
 
 		return options;
 	}
 
-	std::string FormatText(
-		const std::string& text,
-		const codeformat::FormatOptions& options,
-		codeformat::Workspace& work
-	)
+	std::string FormatText(const std::string& text, const codeformat::FormatOptions& options, codeformat::Workspace& work)
 	{
 		std::string out;
 
@@ -115,13 +106,7 @@ namespace
 
 	void ShowDiff(const std::string& want, const std::string& got)
 	{
-		std::fprintf
-		(
-			stderr,
-			"---- expected ----\n%s\n---- got ----\n%s\n------------------\n",
-			want.c_str(),
-			got.c_str()
-		);
+		std::fprintf(stderr, "---- expected ----\n%s\n---- got ----\n%s\n------------------\n", want.c_str(), got.c_str());
 	}
 } // namespace
 
@@ -208,12 +193,7 @@ TEST_CASE("CodeFormatLegacyConfigParser")
 {
 	codeformat::ParsedConfigFile parsed;
 	std::string error;
-	REQUIRE(codeformat::ParseConfigFile
-	(
-		"# old file\npasses = paren-own-line\nmatrix_size = 4\n",
-		parsed,
-		error
-	));
+	REQUIRE(codeformat::ParseConfigFile("# old file\npasses = paren-own-line\nmatrix_size = 4\n", parsed, error));
 
 	CHECK(parsed.m_UsesLegacyForm);
 	REQUIRE(parsed.entries.size() == 2);
@@ -227,12 +207,7 @@ TEST_CASE("CodeFormatLegacyConfigParserLeniency")
 {
 	codeformat::ParsedConfigFile parsed;
 	std::string error;
-	REQUIRE(codeformat::ParseConfigFile
-	(
-		"passes =\nstray words\nkey: value\nexpand_min_fields = 5 # \"note\n",
-		parsed,
-		error
-	));
+	REQUIRE(codeformat::ParseConfigFile("passes =\nstray words\nkey: value\nexpand_min_fields = 5 # \"note\n", parsed, error));
 
 	CHECK(parsed.m_UsesLegacyForm);
 	REQUIRE(parsed.entries.size() == 2);
@@ -267,9 +242,8 @@ namespace
 
 		for (codeformat::u32 i = 0; i < a.Count(); ++i)
 		{
-			if (a.m_Types[i] != b.m_Types[i] || a.m_Offsets[i] != b.m_Offsets[i] ||
-				a.m_Lengths[i] != b.m_Lengths[i] || a.m_Lines[i] != b.m_Lines[i] ||
-				a.m_EndLines[i] != b.m_EndLines[i])
+			if (a.m_Types[i] != b.m_Types[i] || a.m_Offsets[i] != b.m_Offsets[i] || a.m_Lengths[i] != b.m_Lengths[i] ||
+				a.m_Lines[i] != b.m_Lines[i] || a.m_EndLines[i] != b.m_EndLines[i])
 			{
 				return false;
 			}
@@ -319,8 +293,7 @@ namespace
 
 		for (int round = 0; round < rounds; ++round)
 		{
-			const codeformat::u32 offset =
-				doc.text.empty() ? 0 : next() % static_cast<codeformat::u32>(doc.text.size());
+			const codeformat::u32 offset = doc.text.empty() ? 0 : next() % static_cast<codeformat::u32>(doc.text.size());
 
 			const codeformat::u32 remove = std::min<codeformat::u32>
 			(
@@ -367,13 +340,8 @@ namespace
 					harmless += BENIGN[next() % (sizeof(BENIGN) - 1)];
 				}
 
-				quiet.ApplyEdit
-				(
-					quiet.text.empty() ? 0
-									   : next() % static_cast<codeformat::u32>(quiet.text.size()),
-					0,
-					harmless
-				);
+				quiet.ApplyEdit(quiet.text.empty() ? 0
+					: next() % static_cast<codeformat::u32>(quiet.text.size()), 0, harmless);
 
 				const codeformat::u32 lines = quiet.tokens.Count() > 0
 					? quiet.tokens.m_EndLines[quiet.tokens.Count() - 1]
@@ -437,8 +405,7 @@ TEST_CASE("RangeFormatNearTheEndOfALongTable")
 
 	for (std::size_t p = 0; p < codeformat::PassCount(); ++p)
 	{
-		local.*(codeformat::PassAt(p).m_EnabledFlag) =
-			std::string(codeformat::PassAt(p).m_Name) == "trailing-comma";
+		local.*(codeformat::PassAt(p).m_EnabledFlag) = std::string(codeformat::PassAt(p).m_Name) == "trailing-comma";
 	}
 
 	local.ranges.push_back({ ROW_COUNT, ROW_COUNT + 3 });
@@ -490,8 +457,7 @@ int RunGoldenTests(const fs::path& dir, const std::vector<std::string>& corpusAr
 
 	for (const fs::path& input : inputs)
 	{
-		const std::string stem =
-			input.filename().string().substr(0, input.filename().string().size() - 7);
+		const std::string stem = input.filename().string().substr(0, input.filename().string().size() - 7);
 
 		const std::string text = ReadAll(input);
 		const std::string want = ReadAll(dir / (stem + ".out.cpp"));
@@ -559,12 +525,7 @@ int RunGoldenTests(const fs::path& dir, const std::vector<std::string>& corpusAr
 		incremental += CheckIncremental(file.filename().string(), ReadAll(file));
 	}
 
-	std::printf
-	(
-		"%zu documents, incremental lex and local queries: %d failures\n",
-		corpus.size(),
-		incremental
-	);
+	std::printf("%zu documents, incremental lex and local queries: %d failures\n", corpus.size(), incremental);
 
 	failures += incremental;
 	std::printf("%d cases, %d failures\n", cases, failures);
@@ -700,24 +661,19 @@ TEST_CASE("KeepAuthorBreaksLeavesTheRestAlone")
 		"void F()\n{\n    if (a &&\n        b)\n    {\n    }\n    const int x = a ?\n        1 :\n        2;\n    auto y = Builder\n        .SetA(1)\n        .Build();\n}\n";
 	CHECK(RestoreFrom(joined, split) == split);
 	// Comments inside a chain: the construct is not recorded, so it is not touched.
-	const std::string commented =
-		"void F()\n{\n    if (a && // why\n        b && c)\n    {\n    }\n}\n";
+	const std::string commented = "void F()\n{\n    if (a && // why\n        b && c)\n    {\n    }\n}\n";
 	const std::string commentedJoined = "void F()\n{\n    if (a && b && c)\n    {\n    }\n}\n";
 	CHECK(RestoreFrom(commented, commentedJoined) == commentedJoined);
 	// The same tokens laid out two ways in the original: neither is kept.
 	const std::string twice =
 		"void F()\n{\n    if (a &&\n        b &&\n        c)\n    {\n    }\n    if (a && b && c)\n    {\n    }\n}\n";
-	const std::string twiceJoined =
-		"void F()\n{\n    if (a && b && c)\n    {\n    }\n    if (a && b && c)\n    {\n    }\n}\n";
+	const std::string twiceJoined = "void F()\n{\n    if (a && b && c)\n    {\n    }\n    if (a && b && c)\n    {\n    }\n}\n";
 	CHECK(RestoreFrom(twice, twiceJoined) == twiceJoined);
 	// A string that looks like a chain is one token.
 	CHECK
 	(
-		RestoreFrom
-		(
-			"const char* s = \"a &&\\n b &&\\n c\";\n",
-			"const char* s = \"a &&\\n b &&\\n c\";\n"
-		) == "const char* s = \"a &&\\n b &&\\n c\";\n"
+		RestoreFrom("const char* s = \"a &&\\n b &&\\n c\";\n", "const char* s = \"a &&\\n b &&\\n c\";\n") ==
+		"const char* s = \"a &&\\n b &&\\n c\";\n"
 	);
 }
 
@@ -749,14 +705,7 @@ TEST_CASE("KeepAuthorBreaksLambdaBothLayouts")
 	CHECK(RestoreFrom(original, formatted) == formatted);
 	// Without the block twin the one-line lambda is still restored.
 	const std::string only = "void F()\n{\n    auto f = [](int x) { return x; };\n}\n";
-	CHECK
-	(
-		RestoreFrom
-		(
-			only,
-			"void F()\n{\n    auto f = [](int x)\n    {\n        return x;\n    };\n}\n"
-		) == only
-	);
+	CHECK(RestoreFrom(only, "void F()\n{\n    auto f = [](int x)\n    {\n        return x;\n    };\n}\n") == only);
 }
 
 // R8: a braced list of plain values keeps the line breaks the author wrote: rows, and a closing brace on its own line or after the last value.

@@ -49,11 +49,6 @@ extern char** environ;
 
 namespace
 {
-	using material::ShaderKey;
-	using material::ShaderRequest;
-	using material::ShaderRequester;
-	using material::ShaderResult;
-	using material::ShaderTarget;
 
 	namespace fs = std::filesystem;
 
@@ -131,16 +126,7 @@ namespace
 		}
 
 		SECURITY_ATTRIBUTES inherit{ sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE };
-		HANDLE nullDevice = CreateFileA
-		(
-			"NUL",
-			GENERIC_WRITE,
-			FILE_SHARE_WRITE,
-			&inherit,
-			OPEN_EXISTING,
-			0,
-			nullptr
-		);
+		HANDLE nullDevice = CreateFileA("NUL", GENERIC_WRITE, FILE_SHARE_WRITE, &inherit, OPEN_EXISTING, 0, nullptr);
 
 		const DWORD shareAll = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
 		HANDLE output = CreateFileA
@@ -168,26 +154,16 @@ namespace
 		SIZE_T listSize = 0;
 		InitializeProcThreadAttributeList(nullptr, 1, 0, &listSize);
 		std::vector<char> listStorage(listSize);
-		LPPROC_THREAD_ATTRIBUTE_LIST attributeList =
-			reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(listStorage.data());
+		LPPROC_THREAD_ATTRIBUTE_LIST attributeList = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(listStorage.data());
 
 		const DWORD inheritedBytes = inheritedCount * sizeof(HANDLE);
-		bool isAttributeListReady =
-			InitializeProcThreadAttributeList(attributeList, 1, 0, &listSize) != FALSE;
+		bool isAttributeListReady = InitializeProcThreadAttributeList(attributeList, 1, 0, &listSize) != FALSE;
 
 		if (isAttributeListReady)
 		{
 			const DWORD_PTR attribute = PROC_THREAD_ATTRIBUTE_HANDLE_LIST;
-			isAttributeListReady = UpdateProcThreadAttribute
-								   (
-									   attributeList,
-									   0,
-									   attribute,
-									   inherited,
-									   inheritedBytes,
-									   nullptr,
-									   nullptr
-								   ) != FALSE;
+			isAttributeListReady =
+				UpdateProcThreadAttribute(attributeList, 0, attribute, inherited, inheritedBytes, nullptr, nullptr) != FALSE;
 		}
 
 		STARTUPINFOEXA startup{};
@@ -281,14 +257,7 @@ namespace
 		posix_spawn_file_actions_t actions;
 		posix_spawn_file_actions_init(&actions);
 		const std::string outputName = outputPath.string();
-		posix_spawn_file_actions_addopen
-		(
-			&actions,
-			1,
-			outputName.c_str(),
-			O_WRONLY | O_CREAT | O_TRUNC,
-			0644
-		);
+		posix_spawn_file_actions_addopen(&actions, 1, outputName.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
 
 		posix_spawn_file_actions_adddup2(&actions, 1, 2);
 		pid_t pid = 0;
@@ -346,8 +315,7 @@ namespace
 	{
 		fs::path parent;
 
-		if (const char* cacheHome = std::getenv("XDG_CACHE_HOME");
-			cacheHome != nullptr && cacheHome[0] == '/')
+		if (const char* cacheHome = std::getenv("XDG_CACHE_HOME"); cacheHome != nullptr && cacheHome[0] == '/')
 		{
 			parent = fs::path(cacheHome) / "prismlab";
 		}
@@ -377,11 +345,8 @@ namespace
 
 	bool WriteFileContents(const fs::path& path, const void* data, size_t size)
 	{
-		return platform::WriteFileAtomically
-			   (
-				   path.string().c_str(),
-				   std::span<const u8>(static_cast<const u8*>(data), size)
-			   ) == platform::PlatformStatus::OK;
+		return platform::WriteFileAtomically(path.string().c_str(), std::span<const u8>(static_cast<const u8*>(data), size)) ==
+			platform::PlatformStatus::OK;
 	}
 
 	std::string Hex(u64 v)
@@ -392,15 +357,15 @@ namespace
 		return buffer;
 	}
 
-	const char* Extension(ShaderTarget target)
+	const char* Extension(material::ShaderTarget target)
 	{
-		return target == ShaderTarget::DXIL ? ".dxil" : ".spv";
+		return target == material::ShaderTarget::DXIL ? ".dxil" : ".spv";
 	}
 
 	// A ShaderKey and a target as the ordered key of the result table.
-	using ResultKey = std::tuple<ShaderRequester, u64, u32, ShaderTarget>;
+	using ResultKey = std::tuple<material::ShaderRequester, u64, u32, material::ShaderTarget>;
 
-	ResultKey MakeResultKey(const ShaderKey& key, ShaderTarget target)
+	ResultKey MakeResultKey(const material::ShaderKey& key, material::ShaderTarget target)
 	{
 		return { key.m_Requester, key.m_Material, key.m_Part, target };
 	}
@@ -410,8 +375,8 @@ namespace
 		u64 operator()(const ResultKey& key) const
 		{
 			const core::IntegerHash mix;
-			const u64 small = (static_cast<u64>(std::get<0>(key)) << 40) |
-				(static_cast<u64>(std::get<3>(key)) << 32) | std::get<2>(key);
+			const u64 small =
+				(static_cast<u64>(std::get<0>(key)) << 40) | (static_cast<u64>(std::get<3>(key)) << 32) | std::get<2>(key);
 
 			return mix(std::get<1>(key) ^ mix(small));
 		}
@@ -422,7 +387,7 @@ namespace
 
 	struct ResultSlot
 	{
-		ShaderResult m_Result;
+		material::ShaderResult m_Result;
 		u64 m_Ticket = 0; // latest request
 		std::shared_ptr<std::atomic<bool>> m_IsCancelRequested;
 	};
@@ -430,7 +395,7 @@ namespace
 	struct CompileJob
 	{
 		u64 m_Ticket = 0;
-		ShaderRequest m_Request;
+		material::ShaderRequest m_Request;
 		u64 m_Hash = 0;
 		std::shared_ptr<std::atomic<bool>> m_Cancel;
 	};
@@ -470,11 +435,6 @@ namespace material
 
 namespace
 {
-	using material::DxcCompileOutput;
-	using material::GlslangCompileOutput;
-	using material::IsGlslangBuilt;
-	using material::ShaderService;
-	using material::ShaderState;
 
 	// What one compile job produced, handed from the compile step to the cache and result steps.
 	struct CompileOutcome
@@ -503,7 +463,7 @@ namespace
 	}
 
 	static void CompileInProcess(
-		ShaderService& service,
+		material::ShaderService& service,
 		CompileJob& job,
 		CompileOutcome& outcome,
 		CompileClock::time_point compileStart
@@ -516,7 +476,7 @@ namespace
 		}
 		else
 		{
-			DxcCompileOutput compiled = DxcCompileInProcess(*service.m_Library, job.m_Request);
+			material::DxcCompileOutput compiled = DxcCompileInProcess(*service.m_Library, job.m_Request);
 			outcome.m_IsOk = compiled.m_IsOk;
 			outcome.m_Blob = std::move(compiled.m_Blob);
 			outcome.m_Message = std::move(compiled.m_Message);
@@ -526,15 +486,11 @@ namespace
 		outcome.m_CompileMilliseconds = MillisecondsSince(compileStart);
 	}
 
-	static void CompileWithGlslangStep(
-		CompileJob& job,
-		CompileOutcome& outcome,
-		CompileClock::time_point compileStart
-	)
+	static void CompileWithGlslangStep(CompileJob& job, CompileOutcome& outcome, CompileClock::time_point compileStart)
 	{
 		if (!job.m_Cancel->load())
 		{
-			GlslangCompileOutput compiled = CompileGlslang(job.m_Request);
+			material::GlslangCompileOutput compiled = CompileGlslang(job.m_Request);
 			outcome.m_IsOk = compiled.m_IsOk;
 			outcome.m_Blob = std::move(compiled.m_Blob);
 			outcome.m_Message = std::move(compiled.m_Message);
@@ -568,15 +524,11 @@ namespace
 		else
 		{
 			// A missing log leaves the message empty; the fallback text below covers that.
-			static_cast<void>
-			(
-				platform::TryReadWholeFile(files.m_ErrorLog.string().c_str(), outcome.m_Message)
-			);
+			static_cast<void>(platform::TryReadWholeFile(files.m_ErrorLog.string().c_str(), outcome.m_Message));
 
 			if (outcome.m_Message.empty())
 			{
-				outcome.m_Message =
-					"dxc exited with code " + std::to_string(processResult.m_ExitCode);
+				outcome.m_Message = "dxc exited with code " + std::to_string(processResult.m_ExitCode);
 			}
 
 			std::string consoleText;
@@ -591,14 +543,14 @@ namespace
 	}
 
 	static void CompileWithDxcProcess(
-		ShaderService& service,
+		material::ShaderService& service,
 		CompileJob& job,
 		const CompileFiles& files,
 		CompileOutcome& outcome,
 		CompileClock::time_point compileStart
 	)
 	{
-		const ShaderRequest& request = job.m_Request;
+		const material::ShaderRequest& request = job.m_Request;
 		std::vector<std::string> args =
 		{ service.m_DxcPath,
 										  "-nologo",
@@ -613,15 +565,14 @@ namespace
 										  "-Fe",
 										  files.m_ErrorLog.string() };
 
-		if (request.m_Target == ShaderTarget::SPIRV)
+		if (request.m_Target == material::ShaderTarget::SPIRV)
 		{
 			args.push_back("-spirv");
 			args.push_back("-fspv-target-env=vulkan1.1");
 		}
 
 		args.push_back(files.m_Source.string());
-		const ProcessResult processResult =
-			RunProcess(args, *job.m_Cancel, files.m_ConsoleLog, service.m_Desc.m_DxilFolder);
+		const ProcessResult processResult = RunProcess(args, *job.m_Cancel, files.m_ConsoleLog, service.m_Desc.m_DxilFolder);
 
 		outcome.m_CompileMilliseconds = MillisecondsSince(compileStart);
 		ReadDxcProcessResult(service.m_DxcPath, files, processResult, outcome);
@@ -629,7 +580,7 @@ namespace
 
 	// Keeps a successful blob: in memory for every later Submit, and on disk when a cache folder is set.
 	static void CacheCompiledBlob(
-		ShaderService& service,
+		material::ShaderService& service,
 		const CompileJob& job,
 		const std::string& stem,
 		const std::vector<u8>& blob
@@ -650,15 +601,14 @@ namespace
 		{
 			// Written under this job's own name, then renamed into place: another process sharing the cache folder reads
 			// either no file or a whole one, never a half-written blob.
-			const fs::path cached = fs::path(service.m_Desc.m_CacheDirectory) /
-				(Hex(job.m_Hash) + Extension(job.m_Request.m_Target));
+			const fs::path cached =
+				fs::path(service.m_Desc.m_CacheDirectory) / (Hex(job.m_Hash) + Extension(job.m_Request.m_Target));
 
 			const fs::path partial = service.m_WorkDirectory / (stem + ".cache");
 			// The disk copy is a compressed frame (Source/Compression, zstd); the memory cache keeps the plain blob.
 			std::vector<u8> packed;
 
-			const bool isCompressed =
-				compress::Compress(blob.data(), blob.size(), {}, packed) == compress::Status::OK;
+			const bool isCompressed = compress::Compress(blob.data(), blob.size(), {}, packed) == compress::Status::OK;
 			bool isWritten = false;
 
 			if (isCompressed)
@@ -676,16 +626,10 @@ namespace
 	}
 
 	// Stores the outcome in the job's result slot unless the job was cancelled or superseded.
-	static void PublishCompileResult(
-		ShaderService& service,
-		const CompileJob& job,
-		CompileOutcome& outcome
-	)
+	static void PublishCompileResult(material::ShaderService& service, const CompileJob& job, CompileOutcome& outcome)
 	{
 		std::lock_guard<std::mutex> lock(service.m_Mutex);
-		ResultSlot& slot =
-			service.m_Slots.FindOrInsert(MakeResultKey(job.m_Request.m_Key, job.m_Request.m_Target)
-			);
+		ResultSlot& slot = service.m_Slots.FindOrInsert(MakeResultKey(job.m_Request.m_Key, job.m_Request.m_Target));
 
 		if (outcome.m_IsCancelled || slot.m_Ticket != job.m_Ticket)
 		{
@@ -700,7 +644,7 @@ namespace
 		if (outcome.m_IsOk)
 		{
 			++service.m_Stats.m_Compiled;
-			slot.m_Result.m_State = ShaderState::READY;
+			slot.m_Result.m_State = material::ShaderState::READY;
 			slot.m_Result.m_Blob = std::move(outcome.m_Blob);
 			slot.m_Result.m_Hash = job.m_Hash;
 			slot.m_Result.m_Error.clear();
@@ -710,18 +654,17 @@ namespace
 		else
 		{
 			++service.m_Stats.m_Failed;
-			slot.m_Result.m_State = ShaderState::FAILED; // the blob stays: last known good
+			slot.m_Result.m_State = material::ShaderState::FAILED; // the blob stays: last known good
 			slot.m_Result.m_Error = outcome.m_Message;
 		}
 	}
 
-	void RunCompileJob(ShaderService& service, CompileJob& job)
+	void RunCompileJob(material::ShaderService& service, CompileJob& job)
 	{
-		const ShaderRequest& request = job.m_Request;
+		const material::ShaderRequest& request = job.m_Request;
 		// Hash + instance + ticket: the ticket restarts at 1 in every process, so without the instance id two processes
 		// compiling the same text would write, read and delete the same files.
-		const std::string stem =
-			Hex(job.m_Hash) + "_" + Hex(service.m_InstanceId) + "_" + std::to_string(job.m_Ticket);
+		const std::string stem = Hex(job.m_Hash) + "_" + Hex(service.m_InstanceId) + "_" + std::to_string(job.m_Ticket);
 
 		CompileFiles files;
 		files.m_Source = service.m_WorkDirectory / (stem + ".hlsl");
@@ -736,8 +679,7 @@ namespace
 		{
 			CompileInProcess(service, job, outcome, compileStart);
 		}
-		else if (service.m_DxcPath.empty() && request.m_Target == ShaderTarget::SPIRV &&
-				 IsGlslangBuilt())
+		else if (service.m_DxcPath.empty() && request.m_Target == material::ShaderTarget::SPIRV && material::IsGlslangBuilt())
 		{
 			CompileWithGlslangStep(job, outcome, compileStart);
 		}
@@ -771,7 +713,7 @@ namespace
 	}
 
 	// The body of one blocking job: skip a superseded request, else run DXC. Owns and frees `job`.
-	void RunQueuedCompile(ShaderService* service, CompileJob* job)
+	void RunQueuedCompile(material::ShaderService* service, CompileJob* job)
 	{
 		if (job->m_Cancel->load())
 		{
@@ -812,8 +754,7 @@ namespace
 		std::error_code ec;
 
 		const auto fileSize = fs::file_size(path, ec);
-		const auto lastWriteTicks =
-			static_cast<long long>(fs::last_write_time(path, ec).time_since_epoch().count());
+		const auto lastWriteTicks = static_cast<long long>(fs::last_write_time(path, ec).time_since_epoch().count());
 
 		return std::to_string(fileSize) + ":" + std::to_string(lastWriteTicks);
 	}
@@ -828,8 +769,7 @@ namespace material
 		constexpr const char* DXIL_SUBFOLDER = "Redist/D3D/x64"; // inside a Windows Kits 10 root
 		std::vector<fs::path> roots;
 
-		if (const std::string sdkDirectory = EnvironmentVariable("WindowsSdkDir");
-			!sdkDirectory.empty())
+		if (const std::string sdkDirectory = EnvironmentVariable("WindowsSdkDir"); !sdkDirectory.empty())
 		{
 			roots.emplace_back(sdkDirectory);
 		}
@@ -851,8 +791,7 @@ namespace material
 			roots.emplace_back(registryRoot);
 		}
 
-		if (const std::string programFiles = EnvironmentVariable("ProgramFiles(x86)");
-			!programFiles.empty())
+		if (const std::string programFiles = EnvironmentVariable("ProgramFiles(x86)"); !programFiles.empty())
 		{
 			roots.emplace_back(fs::path(programFiles) / "Windows Kits" / "10");
 		}
@@ -886,8 +825,7 @@ namespace material
 		const char* exe = "dxc";
 		const char separator = ':';
 #endif
-		if (const std::string explicitPath = EnvironmentVariable("PRISMLAB_DXC");
-			!explicitPath.empty() && IsFile(explicitPath))
+		if (const std::string explicitPath = EnvironmentVariable("PRISMLAB_DXC"); !explicitPath.empty() && IsFile(explicitPath))
 		{
 			return fs::path(explicitPath).generic_string();
 		}
@@ -933,9 +871,9 @@ namespace material
 		return "";
 	}
 
-	ShaderService* ShaderServiceCreate(const ShaderServiceDesc& desc, jobs::JobSystem* jobSystem)
+	material::ShaderService* ShaderServiceCreate(const ShaderServiceDesc& desc, jobs::JobSystem* jobSystem)
 	{
-		ShaderService* service = new ShaderService();
+		material::ShaderService* service = new material::ShaderService();
 		{
 			std::random_device entropy;
 			service->m_InstanceId = (static_cast<u64>(entropy()) << 32) ^ entropy();
@@ -946,8 +884,7 @@ namespace material
 
 		if (desc.m_UseInProcessCompiler && !service->m_DxcPath.empty())
 		{
-			service->m_Library =
-				DxcLibraryLoad(service->m_DxcPath, desc.m_DxilFolder, &service->m_LibraryError);
+			service->m_Library = DxcLibraryLoad(service->m_DxcPath, desc.m_DxilFolder, &service->m_LibraryError);
 		}
 		else if (desc.m_UseInProcessCompiler)
 		{
@@ -962,9 +899,8 @@ namespace material
 		}
 
 		// The signer: dxil.dll of the folder handed to the compiler, else the one beside dxc.
-		const fs::path signerFolder = desc.m_DxilFolder.empty()
-			? fs::path(service->m_DxcPath).parent_path()
-			: fs::path(desc.m_DxilFolder);
+		const fs::path signerFolder =
+			desc.m_DxilFolder.empty() ? fs::path(service->m_DxcPath).parent_path() : fs::path(desc.m_DxilFolder);
 
 		if (!signerFolder.empty())
 		{
@@ -992,7 +928,7 @@ namespace material
 		return service;
 	}
 
-	void ShaderServiceDestroy(ShaderService* service)
+	void ShaderServiceDestroy(material::ShaderService* service)
 	{
 		if (!service)
 		{
@@ -1030,12 +966,12 @@ namespace material
 		delete service;
 	}
 
-	const std::string& DxcPath(const ShaderService& service)
+	const std::string& DxcPath(const material::ShaderService& service)
 	{
 		return service.m_DxcPath;
 	}
 
-	bool IsInProcess(const ShaderService& service, std::string* reason)
+	bool IsInProcess(const material::ShaderService& service, std::string* reason)
 	{
 		if (reason)
 		{
@@ -1045,7 +981,7 @@ namespace material
 		return service.m_Library != nullptr;
 	}
 
-	u32 InProcessInstanceCount(const ShaderService& service)
+	u32 InProcessInstanceCount(const material::ShaderService& service)
 	{
 		return service.m_Library ? DxcInstanceCount(*service.m_Library) : 0;
 	}
@@ -1073,9 +1009,7 @@ namespace material
 		const std::atomic<bool> neverCancel{ false };
 		const auto start = std::chrono::steady_clock::now();
 		const ProcessResult result = RunProcess({ dxcPath, "-?" }, neverCancel, sink);
-		const double milliseconds =
-			std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start)
-				.count();
+		const double milliseconds = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
 
 		fs::remove(sink, ec);
 #ifndef _WIN32
@@ -1084,7 +1018,7 @@ namespace material
 		return result.m_HasStarted && result.m_ExitCode == 0 ? milliseconds : -1.0;
 	}
 
-	u64 ShaderHash(const ShaderService& service, const ShaderRequest& r)
+	u64 ShaderHash(const material::ShaderService& service, const material::ShaderRequest& r)
 	{
 		// The key is the chain of every input: DXC identity, how it is called (in process or as a child), target, the DXIL
 		// signer, profile, entry point and the HLSL text (XXH3, seeded with the previous hash).
@@ -1093,7 +1027,7 @@ namespace material
 		hash = core::HashBytes64(&isInProcess, 1, hash);
 
 		// Version the fallback separately from DXC and from older empty-DXC cache keys.
-		if (service.m_DxcPath.empty() && r.m_Target == ShaderTarget::SPIRV && IsGlslangBuilt())
+		if (service.m_DxcPath.empty() && r.m_Target == material::ShaderTarget::SPIRV && material::IsGlslangBuilt())
 		{
 			constexpr char identity[] = "glslang-15.4.0-vulkan1.1-combined-v1";
 			hash = core::HashBytes64(identity, sizeof(identity) - 1, hash);
@@ -1102,14 +1036,9 @@ namespace material
 		const u8 target = static_cast<u8>(r.m_Target);
 		hash = core::HashBytes64(&target, 1, hash);
 
-		if (r.m_Target == ShaderTarget::DXIL)
+		if (r.m_Target == material::ShaderTarget::DXIL)
 		{
-			hash = core::HashBytes64
-			(
-				service.m_SignerIdentity.data(),
-				service.m_SignerIdentity.size(),
-				hash
-			);
+			hash = core::HashBytes64(service.m_SignerIdentity.data(), service.m_SignerIdentity.size(), hash);
 		}
 
 		hash = core::HashBytes64(r.m_Profile.data(), r.m_Profile.size(), hash);
@@ -1118,7 +1047,7 @@ namespace material
 		return core::HashBytes64(r.m_Hlsl.data(), r.m_Hlsl.size(), hash);
 	}
 
-	void SetPackagedShaderReader(ShaderService& service, PackagedShaderReader reader)
+	void SetPackagedShaderReader(material::ShaderService& service, PackagedShaderReader reader)
 	{
 		service.m_PackagedReader = reader;
 	}
@@ -1126,8 +1055,8 @@ namespace material
 	// Looks for a ready blob outside the result table: a packaged one wins, else the disk copy unless the memory cache
 	// already has the hash. Null when there is nothing to publish. `isPackaged` tells which kind was found.
 	static SharedBlob LoadReusableBlob(
-		ShaderService& service,
-		const ShaderRequest& request,
+		material::ShaderService& service,
+		const material::ShaderRequest& request,
 		u64 hash,
 		bool& isPackaged
 	)
@@ -1162,14 +1091,12 @@ namespace material
 				std::lock_guard<std::mutex> lock(service.m_Mutex);
 				isInMemory = service.m_MemoryCache.Contains(hash);
 			}
-			if (!isInMemory && !diskPath.empty() &&
-				platform::TryReadWholeFile(diskPath.string().c_str(), diskBlob))
+			if (!isInMemory && !diskPath.empty() && platform::TryReadWholeFile(diskPath.string().c_str(), diskBlob))
 			{
 				// A file that is not a valid frame (an old uncompressed cache entry, a damaged file) counts as a miss and is rebuilt.
 				std::vector<u8> plain;
 
-				if (compress::Decompress(diskBlob.data(), diskBlob.size(), {}, plain) ==
-					compress::Status::OK)
+				if (compress::Decompress(diskBlob.data(), diskBlob.size(), {}, plain) == compress::Status::OK)
 				{
 					fresh = std::make_shared<const std::vector<u8>>(std::move(plain));
 				}
@@ -1182,8 +1109,8 @@ namespace material
 	// Publishes `fresh`, supersedes the previous request of the key and fills the slot. Returns the job to run, or null
 	// when the memory cache answered the request.
 	static CompileJob* BeginCompileJob(
-		ShaderService& service,
-		const ShaderRequest& request,
+		material::ShaderService& service,
+		const material::ShaderRequest& request,
 		u64 hash,
 		SharedBlob fresh,
 		bool isPackaged
@@ -1202,8 +1129,7 @@ namespace material
 			}
 		}
 
-		ResultSlot& slot =
-			service.m_Slots.FindOrInsert(MakeResultKey(request.m_Key, request.m_Target));
+		ResultSlot& slot = service.m_Slots.FindOrInsert(MakeResultKey(request.m_Key, request.m_Target));
 
 		if (slot.m_IsCancelRequested)
 		{
@@ -1219,7 +1145,7 @@ namespace material
 		if (cached != nullptr && *cached)
 		{
 			++service.m_Stats.m_CacheHits;
-			slot.m_Result.m_State = ShaderState::READY;
+			slot.m_Result.m_State = material::ShaderState::READY;
 			slot.m_Result.m_Blob = **cached;
 			slot.m_Result.m_Hash = hash;
 			slot.m_Result.m_Error.clear();
@@ -1228,7 +1154,7 @@ namespace material
 			return nullptr;
 		}
 
-		slot.m_Result.m_State = ShaderState::COMPILING;
+		slot.m_Result.m_State = material::ShaderState::COMPILING;
 		CompileJob* job = new CompileJob();
 		job->m_Ticket = slot.m_Ticket;
 		job->m_Request = request;
@@ -1238,7 +1164,7 @@ namespace material
 		return job;
 	}
 
-	void SubmitShader(ShaderService& service, const ShaderRequest& request)
+	void SubmitShader(material::ShaderService& service, const material::ShaderRequest& request)
 	{
 		const u64 hash = ShaderHash(service, request);
 		bool isPackaged = false;
@@ -1251,7 +1177,7 @@ namespace material
 		}
 
 		// Queued after the lock is released: with no job system (or an inline one) the compile runs right here and takes the lock itself.
-		ShaderService* const servicePointer = &service;
+		material::ShaderService* const servicePointer = &service;
 
 		if (service.m_Jobs != nullptr)
 		{
@@ -1273,10 +1199,10 @@ namespace material
 	}
 
 	bool QueryShader(
-		const ShaderService& service,
-		const ShaderKey& key,
-		ShaderTarget target,
-		ShaderResult* out
+		const material::ShaderService& service,
+		const material::ShaderKey& key,
+		material::ShaderTarget target,
+		material::ShaderResult* out
 	)
 	{
 		std::lock_guard<std::mutex> lock(service.m_Mutex);
@@ -1284,7 +1210,7 @@ namespace material
 
 		if (found == nullptr)
 		{
-			*out = ShaderResult{};
+			*out = material::ShaderResult{};
 
 			return false;
 		}
@@ -1295,9 +1221,9 @@ namespace material
 	}
 
 	ShaderStatus QueryShaderStatus(
-		const ShaderService& service,
-		const ShaderKey& key,
-		ShaderTarget target
+		const material::ShaderService& service,
+		const material::ShaderKey& key,
+		material::ShaderTarget target
 	)
 	{
 		std::lock_guard<std::mutex> lock(service.m_Mutex);
@@ -1308,7 +1234,7 @@ namespace material
 			return {};
 		}
 
-		const ShaderResult& result = found->m_Result;
+		const material::ShaderResult& result = found->m_Result;
 
 		return
 		{
@@ -1318,7 +1244,7 @@ namespace material
 		};
 	}
 
-	void WaitIdle(ShaderService& service)
+	void WaitIdle(material::ShaderService& service)
 	{
 		if (service.m_Jobs != nullptr)
 		{
@@ -1326,7 +1252,7 @@ namespace material
 		}
 	}
 
-	ShaderServiceStats Stats(const ShaderService& service)
+	ShaderServiceStats Stats(const material::ShaderService& service)
 	{
 		std::lock_guard<std::mutex> lock(service.m_Mutex);
 

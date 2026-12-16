@@ -56,8 +56,7 @@ namespace
 
 			for (const SocketOfPass& reader : sockets)
 			{
-				if (reader.m_IsOutput || reader.m_Pass <= writer.m_Pass ||
-					reader.m_Name != writer.m_Name)
+				if (reader.m_IsOutput || reader.m_Pass <= writer.m_Pass || reader.m_Name != writer.m_Name)
 				{
 					continue;
 				}
@@ -67,14 +66,14 @@ namespace
 				for (const SocketOfPass& candidate : sockets)
 				{
 					hasLaterWriter = hasLaterWriter ||
-						(candidate.m_IsOutput && candidate.m_Name == writer.m_Name &&
-						 candidate.m_Pass > writer.m_Pass && candidate.m_Pass < reader.m_Pass);
+						(candidate.m_IsOutput && candidate.m_Name == writer.m_Name && candidate.m_Pass > writer.m_Pass &&
+						 candidate.m_Pass < reader.m_Pass);
 				}
 
 				if (!hasLaterWriter)
 				{
 					links.push_back({ .m_FromSocket = writer.m_Socket,
-									  .m_ToSocket = reader.m_Socket });
+						.m_ToSocket = reader.m_Socket });
 				}
 			}
 		}
@@ -99,8 +98,7 @@ namespace
 	render::FrameGraphDebugView MakeTangledView()
 	{
 		render::FrameGraphDebugView view;
-		const auto addPass =
-			[&](const char* name, std::vector<std::string> writes, std::vector<std::string> reads)
+		const auto addPass = [&](const char* name, std::vector<std::string> writes, std::vector<std::string> reads)
 		{
 			render::FrameGraphDebugPass& pass = view.m_Passes.emplace_back();
 			pass.m_Name = name;

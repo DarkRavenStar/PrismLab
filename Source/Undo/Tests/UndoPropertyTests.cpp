@@ -175,11 +175,7 @@ namespace
 			CHECK(SameModel(restarted, fixture.m_StepStates[step]));
 		}
 
-		REQUIRE
-		(
-			undo::JumpToStep(loaded, { &binding, 1 }, fixture.m_History.m_Current) ==
-			undo::UndoError::NONE
-		);
+		REQUIRE(undo::JumpToStep(loaded, { &binding, 1 }, fixture.m_History.m_Current) == undo::UndoError::NONE);
 
 		CHECK(SameModel(restarted, fixture.m_Model));
 	}
@@ -210,11 +206,7 @@ namespace
 	}
 
 	// The error a navigation call may return for the state it was called in.
-	void CheckNavigationError(
-		const undo::UndoHistory& before,
-		undo::UndoError error,
-		bool isPossible
-	)
+	void CheckNavigationError(const undo::UndoHistory& before, undo::UndoError error, bool isPossible)
 	{
 		if (isPossible)
 		{
@@ -232,11 +224,7 @@ namespace
 	{
 		const u32 current = fixture.m_History.m_Current;
 		const undo::UndoError error = undo::Earlier(fixture.m_History, bindings, count);
-		CHECK
-		(
-			error ==
-			(current == undo::ROOT_STEP ? undo::UndoError::NOTHING_TO_UNDO : undo::UndoError::NONE)
-		);
+		CHECK(error == (current == undo::ROOT_STEP ? undo::UndoError::NOTHING_TO_UNDO : undo::UndoError::NONE));
 
 		CHECK(fixture.m_History.m_Current == (current > count ? current - count : undo::ROOT_STEP));
 	}
@@ -247,10 +235,7 @@ namespace
 		const u32 current = fixture.m_History.m_Current;
 		const u32 last = undo::StepCount(fixture.m_History) - 1;
 		const undo::UndoError error = undo::Later(fixture.m_History, bindings, count);
-		CHECK
-		(
-			error == (current == last ? undo::UndoError::NOTHING_TO_REDO : undo::UndoError::NONE)
-		);
+		CHECK(error == (current == last ? undo::UndoError::NOTHING_TO_REDO : undo::UndoError::NONE));
 
 		CHECK(fixture.m_History.m_Current == (current + count < last ? current + count : last));
 	}
@@ -263,8 +248,9 @@ namespace
 		const undo::UndoStep& row = history.m_Steps[before];
 		const bool isPossible = isRedo ? undo::CanRedo(history) : undo::CanUndo(history);
 		const u32 expected = isPossible ? (isRedo ? row.m_RedoChild : row.m_Parent) : before;
-		const undo::UndoError error = isRedo ? undo::Redo(fixture.m_History, bindings)
-											 : undo::Undo(fixture.m_History, bindings);
+		const undo::UndoError error =
+			isRedo ? undo::Redo(fixture.m_History, bindings)
+			: undo::Undo(fixture.m_History, bindings);
 
 		CheckNavigationError(history, error, isPossible);
 		CHECK(history.m_Current == expected);

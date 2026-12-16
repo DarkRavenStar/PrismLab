@@ -44,11 +44,7 @@ namespace platform
 
 	// Registers the calling thread too. UNAVAILABLE when a handler is already installed in this process, NOT_FOUND when
 	// the output directory does not exist, NOT_SUPPORTED on a platform without a back end.
-	[[nodiscard]] PlatformStatus InstallCrashHandler
-	(
-		const CrashHandlerDesc& desc,
-		CrashHandler& handler
-	);
+	[[nodiscard]] PlatformStatus InstallCrashHandler(const CrashHandlerDesc& desc, CrashHandler& handler);
 
 	// Restores the previous handlers. Other registered threads must have unregistered or ended first: POSIX signal
 	// stacks are freed here.

@@ -9,14 +9,6 @@
 
 namespace
 {
-	using render::ViewerBatchItem;
-	using render::ViewerBatchSortKey;
-	using render::ViewerDraw;
-	using render::ViewerDrawBatch;
-	using render::ViewerDrawLists;
-	using render::ViewerIndexRange;
-	using render::ViewerMaterial;
-	using render::ViewerPipelineVariant;
 
 	// How far outside the sphere a draw may reach, as a part of the model's radius, and still count as inside: the model's
 	// sphere and a draw's sphere come from separate float calculations, so an unmoved draw can miss by a rounding error.
@@ -24,11 +16,10 @@ namespace
 	// ViewerBatchItem::m_KeyFlags of a shadow caster drawn with the alpha test
 	constexpr u32 SHADOW_KEY_MASKED = 1;
 
-	bool HasSameKey(const ViewerBatchItem& a, const ViewerBatchItem& b)
+	bool HasSameKey(const render::ViewerBatchItem& a, const render::ViewerBatchItem& b)
 	{
-		return a.m_KeyFlags == b.m_KeyFlags && a.m_Material == b.m_Material &&
-			a.m_FirstIndex == b.m_FirstIndex && a.m_IndexCount == b.m_IndexCount &&
-			a.m_BaseVertex == b.m_BaseVertex;
+		return a.m_KeyFlags == b.m_KeyFlags && a.m_Material == b.m_Material && a.m_FirstIndex == b.m_FirstIndex &&
+			a.m_IndexCount == b.m_IndexCount && a.m_BaseVertex == b.m_BaseVertex;
 	}
 
 	// Below this many items std::sort is used: at 50 items it and the radix sort measured the same (ViewerPrepareBench, 100
@@ -46,7 +37,7 @@ namespace
 
 	// Key first, then the position in the list: a total order, so std::sort (which takes no memory) gives the same result as
 	// a stable sort, and the instances of a batch keep their list order.
-	bool IsItemBefore(const ViewerBatchItem& a, const ViewerBatchItem& b)
+	bool IsItemBefore(const render::ViewerBatchItem& a, const render::ViewerBatchItem& b)
 	{
 		if (a.m_KeyFlags != b.m_KeyFlags)
 		{
@@ -76,40 +67,40 @@ namespace
 		return a.m_Position < b.m_Position;
 	}
 
-	ViewerPipelineVariant ChooseVariant(
-		const ViewerDraw& draw,
-		const ViewerMaterial& material,
+	render::ViewerPipelineVariant ChooseVariant(
+		const render::ViewerDraw& draw,
+		const render::ViewerMaterial& material,
 		bool usesGraphMaterial
 	)
 	{
 		// A graph material is single sided. A double-sided draw culls nothing, so its winding does not matter.
 		if (!usesGraphMaterial && material.m_IsDoubleSided)
 		{
-			return ViewerPipelineVariant::DOUBLE_SIDED;
+			return render::ViewerPipelineVariant::DOUBLE_SIDED;
 		}
 
 		return core::LinearDeterminant(draw.m_WorldFromLocal) < 0.0f
-			? ViewerPipelineVariant::MIRRORED
-			: ViewerPipelineVariant::SINGLE_SIDED;
+			? render::ViewerPipelineVariant::MIRRORED
+																	 : render::ViewerPipelineVariant::SINGLE_SIDED;
 	}
 
 	// The camera passes' item of a listed draw, at `position` in its list.
-	ViewerBatchItem MakeCameraItem(
-		const ViewerDrawLists& lists,
-		std::span<const ViewerDraw> draws,
-		std::span<const ViewerMaterial> materials,
+	render::ViewerBatchItem MakeCameraItem(
+		const render::ViewerDrawLists& lists,
+		std::span<const render::ViewerDraw> draws,
+		std::span<const render::ViewerMaterial> materials,
 		bool usesGraphMaterial,
 		u32 drawIndex,
 		u32 position
 	)
 	{
-		const ViewerDraw& draw = draws[drawIndex];
-		const ViewerMaterial& material = materials[draw.m_Material];
+		const render::ViewerDraw& draw = draws[drawIndex];
+		const render::ViewerMaterial& material = materials[draw.m_Material];
 		const bool hasRanges = lists.m_DrawRanges.size() == draws.size();
-		const ViewerIndexRange range = hasRanges
+		const render::ViewerIndexRange range = hasRanges
 			? lists.m_DrawRanges[drawIndex]
-			: ViewerIndexRange{ .m_FirstIndex = draw.m_FirstIndex,
-								.m_IndexCount = draw.m_IndexCount };
+			: render::ViewerIndexRange{ .m_FirstIndex = draw.m_FirstIndex,
+				.m_IndexCount = draw.m_IndexCount };
 
 		return
 		{
@@ -125,16 +116,16 @@ namespace
 
 	// A new batch for the run of `items` that starts at `firstItem`. m_FirstInstance holds the item index until
 	// WriteBatchInstances turns it into the instance index.
-	ViewerDrawBatch StartBatch(
-		const ViewerBatchItem& item,
-		std::span<const ViewerDraw> draws,
+	render::ViewerDrawBatch StartBatch(
+		const render::ViewerBatchItem& item,
+		std::span<const render::ViewerDraw> draws,
 		u32 firstItem,
 		bool isShadow
 	)
 	{
-		const ViewerPipelineVariant variant = isShadow
-			? ViewerPipelineVariant::SINGLE_SIDED
-			: static_cast<ViewerPipelineVariant>(item.m_KeyFlags);
+		const render::ViewerPipelineVariant variant = isShadow
+			? render::ViewerPipelineVariant::SINGLE_SIDED
+															   : static_cast<render::ViewerPipelineVariant>(item.m_KeyFlags);
 
 		return
 		{
@@ -152,7 +143,7 @@ namespace
 
 	// The fields of the item's batch key as unsigned values, the most significant first: the fields of IsItemBefore. The base
 	// vertex gets its sign bit flipped so that negative values order below positive ones.
-	void GetBatchKeyFields(const ViewerBatchItem& item, u32 (&fields)[BATCH_KEY_FIELD_COUNT])
+	void GetBatchKeyFields(const render::ViewerBatchItem& item, u32 (&fields)[BATCH_KEY_FIELD_COUNT])
 	{
 		fields[0] = item.m_KeyFlags;
 		fields[1] = item.m_Material;
@@ -162,7 +153,7 @@ namespace
 	}
 
 	// Shifts `bits` (at most 32) new low bits holding `value` into the 128-bit key.
-	void ShiftIntoKey(ViewerBatchSortKey& key, u32 bits, u32 value)
+	void ShiftIntoKey(render::ViewerBatchSortKey& key, u32 bits, u32 value)
 	{
 		if (bits == 0)
 		{
@@ -174,20 +165,17 @@ namespace
 	}
 
 	// The fallback for keys that do not pack into 128 bits: a radix sort straight over the five fields, 20 bytes.
-	void SortBatchItemsUnpacked(
-		std::vector<ViewerBatchItem>& items,
-		std::vector<ViewerBatchItem>& itemScratch
-	)
+	void SortBatchItemsUnpacked(std::vector<render::ViewerBatchItem>& items, std::vector<render::ViewerBatchItem>& itemScratch)
 	{
 		itemScratch.resize(items.size());
-		const ViewerBatchItem* sorted = core::RadixSortLsb
+		const render::ViewerBatchItem* sorted = core::RadixSortLsb
 		(
 			items.data(),
 			itemScratch.data(),
 			static_cast<u32>(items.size()),
 			0,
 			BATCH_KEY_BYTES,
-			[](const ViewerBatchItem& item, u32 byte)
+			[](const render::ViewerBatchItem& item, u32 byte)
 			{
 				u32 fields[BATCH_KEY_FIELD_COUNT];
 				GetBatchKeyFields(item, fields);
@@ -211,12 +199,12 @@ namespace
 	// index below them, in one 128-bit key; a stable LSD radix sort then runs only over the bytes that hold key bits (a
 	// byte every key shares is skipped), and the items are gathered in key order. std::sort for short lists.
 	void PackBatchKeys(
-		const std::vector<ViewerBatchItem>& items,
+		const std::vector<render::ViewerBatchItem>& items,
 		const u32 minimums[BATCH_KEY_FIELD_COUNT],
 		const u32 fieldBits[BATCH_KEY_FIELD_COUNT],
 		u32 indexBits,
 		u32 totalBits,
-		ViewerBatchSortKey* keys
+		render::ViewerBatchSortKey* keys
 	)
 	{
 		const u32 count = static_cast<u32>(items.size());
@@ -253,7 +241,7 @@ namespace
 		{
 			u32 fields[BATCH_KEY_FIELD_COUNT];
 			GetBatchKeyFields(items[i], fields);
-			ViewerBatchSortKey key;
+			render::ViewerBatchSortKey key;
 
 			for (u32 field = 0; field < BATCH_KEY_FIELD_COUNT; ++field)
 			{
@@ -266,9 +254,9 @@ namespace
 	}
 
 	void SortBatchItems(
-		std::vector<ViewerBatchItem>& items,
-		std::vector<ViewerBatchItem>& itemScratch,
-		std::vector<ViewerBatchSortKey>& keyScratch
+		std::vector<render::ViewerBatchItem>& items,
+		std::vector<render::ViewerBatchItem>& itemScratch,
+		std::vector<render::ViewerBatchSortKey>& keyScratch
 	)
 	{
 		const u32 count = static_cast<u32>(items.size());
@@ -285,7 +273,7 @@ namespace
 		GetBatchKeyFields(items[0], minimums);
 		GetBatchKeyFields(items[0], maximums);
 
-		for (const ViewerBatchItem& item : items)
+		for (const render::ViewerBatchItem& item : items)
 		{
 			u32 fields[BATCH_KEY_FIELD_COUNT];
 			GetBatchKeyFields(item, fields);
@@ -316,24 +304,24 @@ namespace
 		}
 
 		keyScratch.resize(static_cast<size_t>(count) * 2);
-		ViewerBatchSortKey* keys = keyScratch.data();
+		render::ViewerBatchSortKey* keys = keyScratch.data();
 		PackBatchKeys(items, minimums, fieldBits, indexBits, totalBits, keys);
 
 		// The bytes below indexBits / 8 hold only index bits, which are already in order.
 		const u32 firstByte = indexBits / BITS_PER_BYTE;
 		const u32 endByte = (totalBits + BITS_PER_BYTE - 1) / BITS_PER_BYTE;
-		const ViewerBatchSortKey* sorted = core::RadixSortLsb
+		const render::ViewerBatchSortKey* sorted = core::RadixSortLsb
 		(
 			keys,
 			keys + count,
 			count,
 			firstByte,
 			endByte - firstByte,
-			[](const ViewerBatchSortKey& key, u32 byte)
+			[](const render::ViewerBatchSortKey& key, u32 byte)
 			{
 				return byte < BYTES_PER_WORD
 					? static_cast<u8>(key.m_Low >> (byte * BITS_PER_BYTE))
-					: static_cast<u8>(key.m_High >> ((byte - BYTES_PER_WORD) * BITS_PER_BYTE));
+											 : static_cast<u8>(key.m_High >> ((byte - BYTES_PER_WORD) * BITS_PER_BYTE));
 			}
 		);
 
@@ -350,12 +338,12 @@ namespace
 
 	// Sorts the items by key and makes one batch of every run of equal keys, in key order.
 	void BatchSortedItems(
-		std::vector<ViewerBatchItem>& items,
-		std::vector<ViewerBatchItem>& itemScratch,
-		std::vector<ViewerBatchSortKey>& keyScratch,
-		std::span<const ViewerDraw> draws,
+		std::vector<render::ViewerBatchItem>& items,
+		std::vector<render::ViewerBatchItem>& itemScratch,
+		std::vector<render::ViewerBatchSortKey>& keyScratch,
+		std::span<const render::ViewerDraw> draws,
 		bool isShadow,
-		std::vector<ViewerDrawBatch>& batches
+		std::vector<render::ViewerDrawBatch>& batches
 	)
 	{
 		SortBatchItems(items, itemScratch, keyScratch);
@@ -373,9 +361,9 @@ namespace
 	}
 
 	// Appends the draw indices of every batch's items to the instance list, in batch order, and points each batch at them.
-	void WriteBatchInstances(ViewerDrawLists& lists, std::vector<ViewerDrawBatch>& batches)
+	void WriteBatchInstances(render::ViewerDrawLists& lists, std::vector<render::ViewerDrawBatch>& batches)
 	{
-		for (ViewerDrawBatch& batch : batches)
+		for (render::ViewerDrawBatch& batch : batches)
 		{
 			const u32 firstItem = batch.m_FirstInstance;
 			batch.m_FirstInstance = static_cast<u32>(lists.m_InstanceIndices.size());
@@ -392,27 +380,20 @@ namespace
 {
 	// The batches of a list that keeps its order (back to front): a draw joins the batch before it only with the same key.
 	void BatchBackToFront(
-		ViewerDrawLists& lists,
-		std::span<const ViewerDraw> draws,
-		std::span<const ViewerMaterial> materials,
+		render::ViewerDrawLists& lists,
+		std::span<const render::ViewerDraw> draws,
+		std::span<const render::ViewerMaterial> materials,
 		bool usesGraphMaterial,
 		const std::vector<u32>& order,
-		std::vector<ViewerDrawBatch>& batches
+		std::vector<render::ViewerDrawBatch>& batches
 	)
 	{
 		lists.m_BatchScratch.clear();
 
 		for (u32 position = 0; position < order.size(); ++position)
 		{
-			const ViewerBatchItem item = MakeCameraItem
-			(
-				lists,
-				draws,
-				materials,
-				usesGraphMaterial,
-				order[position],
-				position
-			);
+			const render::ViewerBatchItem item =
+				MakeCameraItem(lists, draws, materials, usesGraphMaterial, order[position], position);
 
 			lists.m_BatchScratch.push_back(item);
 
@@ -431,15 +412,12 @@ namespace
 
 namespace render
 {
-	core::Sphere GrowViewerBoundingSphere(
-		core::Sphere modelSphere,
-		std::span<const ViewerDraw> draws
-	)
+	core::Sphere GrowViewerBoundingSphere(core::Sphere modelSphere, std::span<const render::ViewerDraw> draws)
 	{
 		const f32 tolerance = modelSphere.m_Radius * BOUNDS_RELATIVE_TOLERANCE;
 		core::Sphere grownSphere = modelSphere;
 
-		for (const ViewerDraw& draw : draws)
+		for (const render::ViewerDraw& draw : draws)
 		{
 			if (!draw.m_IsVisible)
 			{
@@ -464,8 +442,7 @@ namespace render
 
 			// Neither holds the other, so the centres are apart (distance > 0): the smallest sphere around both.
 			const f32 newRadius = (grownSphere.m_Radius + distance + drawRadius) * 0.5f;
-			grownSphere.m_Center =
-				grownSphere.m_Center + offset * ((newRadius - grownSphere.m_Radius) / distance);
+			grownSphere.m_Center = grownSphere.m_Center + offset * ((newRadius - grownSphere.m_Radius) / distance);
 
 			grownSphere.m_Radius = newRadius;
 		}
@@ -474,9 +451,9 @@ namespace render
 	}
 
 	void BuildViewerDrawListsSystem(
-		ViewerDrawLists& lists,
-		std::span<const ViewerDraw> draws,
-		std::span<const ViewerMaterial> materials,
+		render::ViewerDrawLists& lists,
+		std::span<const render::ViewerDraw> draws,
+		std::span<const render::ViewerMaterial> materials,
 		bool usesGraphMaterial,
 		core::Vec3 eye,
 		const core::Frustum* frustum
@@ -497,7 +474,7 @@ namespace render
 
 		for (u32 i = 0; i < draws.size(); ++i)
 		{
-			const ViewerDraw& draw = draws[i];
+			const render::ViewerDraw& draw = draws[i];
 			lists.m_DrawCenters[i] = draw.m_WorldCenter;
 
 			if (!draw.m_IsVisible || draw.m_IndexCount == 0)
@@ -510,57 +487,44 @@ namespace render
 				(
 					*frustum,
 					{ .m_Center = draw.m_WorldCenter,
-					  .m_Radius = draw.m_LocalRadius * draw.m_WorldScale }
+					.m_Radius = draw.m_LocalRadius * draw.m_WorldScale }
 				))
 			{
 				continue;
 			}
 
-			const ViewerMaterial& material = materials[draw.m_Material];
+			const render::ViewerMaterial& material = materials[draw.m_Material];
 			const bool isTransmissive = !usesGraphMaterial && material.m_IsTransmissive;
-			const bool isBlended =
-				!usesGraphMaterial && !isTransmissive && material.m_AlphaMode == AlphaMode::BLEND;
+			const bool isBlended = !usesGraphMaterial && !isTransmissive && material.m_AlphaMode == AlphaMode::BLEND;
 			// Single-sided opaque draws before double-sided ones, each group front to back: the two kinds of material have their
 			// own pipeline, so the opaque pass changes it once at most. A graph material draws every surface with one pipeline.
 			// The groups are split here, while the material is at hand, and sorted apart: the same order as sorting all of them
 			// and then splitting (both steps are stable), without reading the draws again in sorted (scattered) order.
 			const bool isDoubleSidedOpaque = !usesGraphMaterial && material.m_IsDoubleSided;
-			std::vector<u32>& opaqueTarget =
-				isDoubleSidedOpaque ? lists.m_SortScratch : lists.m_OpaqueDraws;
+			std::vector<u32>& opaqueTarget = isDoubleSidedOpaque ? lists.m_SortScratch : lists.m_OpaqueDraws;
 			std::vector<u32>& target = isBlended ? lists.m_BlendDraws : opaqueTarget;
 			(isTransmissive ? lists.m_TransmissionDraws : target).push_back(i);
 		}
 
 		SortBackToFront(lists.m_BlendDraws, lists.m_DrawCenters, eye, lists.m_DistanceSortScratch);
-		SortBackToFront
-		(
-			lists.m_TransmissionDraws,
-			lists.m_DrawCenters,
-			eye,
-			lists.m_DistanceSortScratch
-		);
+		SortBackToFront(lists.m_TransmissionDraws, lists.m_DrawCenters, eye, lists.m_DistanceSortScratch);
 
 		SortFrontToBack(lists.m_OpaqueDraws, lists.m_DrawCenters, eye, lists.m_DistanceSortScratch);
 		SortFrontToBack(lists.m_SortScratch, lists.m_DrawCenters, eye, lists.m_DistanceSortScratch);
-		lists.m_OpaqueDraws.insert
-		(
-			lists.m_OpaqueDraws.end(),
-			lists.m_SortScratch.begin(),
-			lists.m_SortScratch.end()
-		);
+		lists.m_OpaqueDraws.insert(lists.m_OpaqueDraws.end(), lists.m_SortScratch.begin(), lists.m_SortScratch.end());
 	}
 
 	static void BuildShadowBatches(
-		ViewerDrawLists& lists,
-		std::span<const ViewerDraw> draws,
-		std::span<const ViewerMaterial> materials
+		render::ViewerDrawLists& lists,
+		std::span<const render::ViewerDraw> draws,
+		std::span<const render::ViewerMaterial> materials
 	)
 	{
 		lists.m_BatchScratch.clear();
 
 		for (u32 i = 0; i < draws.size(); ++i)
 		{
-			const ViewerDraw& draw = draws[i];
+			const render::ViewerDraw& draw = draws[i];
 
 			if (!draw.m_IsVisible || draw.m_IndexCount == 0)
 			{
@@ -600,9 +564,9 @@ namespace render
 	}
 
 	void BuildViewerDrawBatchesSystem(
-		ViewerDrawLists& lists,
-		std::span<const ViewerDraw> draws,
-		std::span<const ViewerMaterial> materials,
+		render::ViewerDrawLists& lists,
+		std::span<const render::ViewerDraw> draws,
+		std::span<const render::ViewerMaterial> materials,
 		bool usesGraphMaterial,
 		bool includesShadow
 	)
@@ -632,15 +596,10 @@ namespace render
 
 		for (u32 position = 0; position < lists.m_OpaqueDraws.size(); ++position)
 		{
-			lists.m_BatchScratch.push_back(MakeCameraItem
+			lists.m_BatchScratch.push_back
 			(
-				lists,
-				draws,
-				materials,
-				usesGraphMaterial,
-				lists.m_OpaqueDraws[position],
-				position
-			));
+				MakeCameraItem(lists, draws, materials, usesGraphMaterial, lists.m_OpaqueDraws[position], position)
+			);
 		}
 
 		BatchSortedItems
@@ -657,7 +616,7 @@ namespace render
 		(
 			lists.m_OpaqueBatches.begin(),
 			lists.m_OpaqueBatches.end(),
-			[](const ViewerDrawBatch& a, const ViewerDrawBatch& b)
+			[](const render::ViewerDrawBatch& a, const render::ViewerDrawBatch& b)
 			{
 				return a.m_Order < b.m_Order; // distinct: every position belongs to one batch
 			}
@@ -666,24 +625,8 @@ namespace render
 		WriteBatchInstances(lists, lists.m_OpaqueBatches);
 
 		// Transmissive, then blended: back to front as listed; a draw joins the batch before it only when it has the same key.
-		BatchBackToFront
-		(
-			lists,
-			draws,
-			materials,
-			usesGraphMaterial,
-			lists.m_TransmissionDraws,
-			lists.m_TransmissionBatches
-		);
+		BatchBackToFront(lists, draws, materials, usesGraphMaterial, lists.m_TransmissionDraws, lists.m_TransmissionBatches);
 
-		BatchBackToFront
-		(
-			lists,
-			draws,
-			materials,
-			usesGraphMaterial,
-			lists.m_BlendDraws,
-			lists.m_BlendBatches
-		);
+		BatchBackToFront(lists, draws, materials, usesGraphMaterial, lists.m_BlendDraws, lists.m_BlendBatches);
 	}
 } // namespace render

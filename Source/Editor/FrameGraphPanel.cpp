@@ -13,8 +13,6 @@
 
 namespace
 {
-	using namespace editor;
-
 	constexpr f32 PASS_COLUMN_SPACING = 270.0f;
 	constexpr f32 PASS_TOP = 40.0f;
 	constexpr f32 PASS_ROW_SPACING = 215.0f;
@@ -51,14 +49,13 @@ namespace
 
 	// Interns `text` in the panel's name table and returns it as a C string that stays valid until the next SetFrameGraph.
 	// Equal names (a texture on its writer's and its readers' sockets) are stored once.
-	const char* StoreName(FrameGraphPanel& panel, std::string_view text)
+	const char* StoreName(editor::FrameGraphPanel& panel, std::string_view text)
 	{
-		return core::GetStringIDText(panel.m_Names, core::InternStringID(panel.m_Names, text))
-			.data();
+		return core::GetStringIDText(panel.m_Names, core::InternStringID(panel.m_Names, text)).data();
 	}
 
 	// The header line, the byte sizes and the shared-slot lists of panel.m_View as text.
-	void FormatPanelTexts(FrameGraphPanel& panel)
+	void FormatPanelTexts(editor::FrameGraphPanel& panel)
 	{
 		const render::FrameGraphStats& stats = panel.m_View.m_Stats;
 		char summary[512];
@@ -88,7 +85,7 @@ namespace
 		for (std::size_t i = 0; i < panel.m_View.m_Textures.size(); ++i)
 		{
 			const render::FrameGraphDebugTexture& resource = panel.m_View.m_Textures[i];
-			FrameGraphTextureText& text = panel.m_TextureTexts[i];
+			editor::FrameGraphTextureText& text = panel.m_TextureTexts[i];
 			text.m_Bytes = FormatBytes(resource.m_Bytes);
 			text.m_SharesSlotWith.clear();
 
@@ -125,15 +122,14 @@ namespace
 	// The texture of each name, by StringID (the first texture of a name wins); textures are interned first, so their ids are
 	// the low ones and every later name with a higher id is not a texture. The empty name is the null id, slot 0, so a texture
 	// named "" still matches a socket named "".
-	std::vector<u32> MapTexturesByName(FrameGraphPanel& panel)
+	std::vector<u32> MapTexturesByName(editor::FrameGraphPanel& panel)
 	{
 		const render::FrameGraphDebugView& plan = panel.m_View;
 		std::vector<u32> textureByName(1, NO_TEXTURE);
 
 		for (u32 textureIndex = 0; textureIndex < plan.m_Textures.size(); ++textureIndex)
 		{
-			const core::StringID id =
-				core::InternStringID(panel.m_Names, plan.m_Textures[textureIndex].m_Name);
+			const core::StringID id = core::InternStringID(panel.m_Names, plan.m_Textures[textureIndex].m_Name);
 
 			textureByName.resize(core::GetStringIDCount(panel.m_Names) + 1, NO_TEXTURE);
 
@@ -147,11 +143,7 @@ namespace
 	}
 
 	// The canvas node of a declared pass without its sockets: title, header colour, culled flag, grid position and badge.
-	ui::NodeRow MakePassNode(
-		FrameGraphPanel& panel,
-		const render::FrameGraphDebugPass& pass,
-		u32 passIndex
-	)
+	ui::NodeRow MakePassNode(editor::FrameGraphPanel& panel, const render::FrameGraphDebugPass& pass, u32 passIndex)
 	{
 		ui::NodeRow node;
 		node.m_Title = StoreName(panel, pass.m_Name);
@@ -193,7 +185,7 @@ namespace
 
 	// Appends the socket of resource `name` on pass passIndex to panel.m_Sockets and its link key to resourceSockets.
 	void AddPassSocket(
-		FrameGraphPanel& panel,
+		editor::FrameGraphPanel& panel,
 		const std::vector<u32>& textureByName,
 		u32 passIndex,
 		const std::string& name,
@@ -202,10 +194,8 @@ namespace
 	)
 	{
 		const core::StringID nameId = core::InternStringID(panel.m_Names, name);
-		const u32 textureIndex =
-			nameId.m_Value < textureByName.size() ? textureByName[nameId.m_Value] : NO_TEXTURE;
-		const render::FrameGraphDebugTexture* r =
-			textureIndex == NO_TEXTURE ? nullptr : &panel.m_View.m_Textures[textureIndex];
+		const u32 textureIndex = nameId.m_Value < textureByName.size() ? textureByName[nameId.m_Value] : NO_TEXTURE;
+		const render::FrameGraphDebugTexture* r = textureIndex == NO_TEXTURE ? nullptr : &panel.m_View.m_Textures[textureIndex];
 
 		ui::SocketRow row;
 		row.m_Name = core::GetStringIDText(panel.m_Names, nameId).data();
@@ -216,7 +206,7 @@ namespace
 		if (r)
 		{
 			row.m_Shape = render::IsDepthFormat(r->m_Format) ? ui::SocketShape::DIAMOND
-															 : ui::SocketShape::SQUARE;
+				: ui::SocketShape::SQUARE;
 		}
 
 		row.m_HasValue = false;
@@ -233,10 +223,7 @@ namespace
 	// tracks per name the latest writer and the latest writer of an earlier pass; writers of a name are chained backwards, so
 	// a reader follows the chain only over the writers it links to. Returns the pairs sorted writer-major (a counting sort
 	// by writer, stable, so readers stay ascending): O(N + E) with no binary search and no std::sort.
-	std::vector<LinkPair> FindLinkPairs(
-		const std::vector<ResourceSocket>& resourceSockets,
-		u32 nameSlots
-	)
+	std::vector<LinkPair> FindLinkPairs(const std::vector<ResourceSocket>& resourceSockets, u32 nameSlots)
 	{
 		constexpr u32 NO_WRITER = 0xFFFFFFFFu;
 		// newest writer of the name (in the newest writing pass)
@@ -268,9 +255,8 @@ namespace
 			}
 
 			// the newest writer from a pass before the reader's
-			const u32 head = latest != NO_WRITER && resourceSockets[latest].m_Pass < socket.m_Pass
-				? latest
-				: earlierWriter[name];
+			const u32 head =
+				latest != NO_WRITER && resourceSockets[latest].m_Pass < socket.m_Pass ? latest : earlierWriter[name];
 
 			if (head == NO_WRITER)
 			{
@@ -279,8 +265,7 @@ namespace
 
 			const u32 feedingPass = resourceSockets[head].m_Pass;
 
-			for (u32 writer = head;
-				 writer != NO_WRITER && resourceSockets[writer].m_Pass == feedingPass;
+			for (u32 writer = head; writer != NO_WRITER && resourceSockets[writer].m_Pass == feedingPass;
 				 writer = previousWriter[writer])
 			{
 				readerMajor.push_back({ .m_Writer = writer, .m_Reader = index });
@@ -322,7 +307,7 @@ namespace
 
 	// a frame around the passes of every compiled render pass that holds more than one declared pass.
 	// One walk over the declared passes folds each node into the bounds of its compiled pass (O(passes)).
-	void AddMergedPassFrames(FrameGraphPanel& panel)
+	void AddMergedPassFrames(editor::FrameGraphPanel& panel)
 	{
 		const render::FrameGraphDebugView& plan = panel.m_View;
 
@@ -370,13 +355,11 @@ namespace
 			}
 
 			ui::FrameRow frame;
-			frame.m_Title =
-				StoreName(panel, "Render pass " + std::to_string(groupIndex) + " (merged)");
+			frame.m_Title = StoreName(panel, "Render pass " + std::to_string(groupIndex) + " (merged)");
 
 			frame.m_Position = { .x = group.m_MinX - 24.0f, .y = group.m_MinY - 60.0f };
-			frame.m_Size =
-			{ .x = (group.m_MaxX - group.m_MinX) + 48.0f,
-							 .y = (group.m_MaxY - group.m_MinY) + 250.0f };
+			frame.m_Size = { .x = (group.m_MaxX - group.m_MinX) + 48.0f,
+				.y = (group.m_MaxY - group.m_MinY) + 250.0f };
 
 			frame.m_NestingDepth = static_cast<u8>(groupIndex % 3);
 			panel.m_Frames.push_back(frame);
@@ -399,28 +382,27 @@ namespace editor
 
 	static void AddDemoScenePasses(render::FrameGraph& graph, DemoFrameGraphTextures& textures)
 	{
-		using namespace render;
-		FrameGraphTexture& shadow = textures.m_Shadow;
-		FrameGraphTexture& sceneColor = textures.m_SceneColor;
-		FrameGraphTexture& depth = textures.m_Depth;
-		AddPass
+		render::FrameGraphTexture& shadow = textures.m_Shadow;
+		render::FrameGraphTexture& sceneColor = textures.m_SceneColor;
+		render::FrameGraphTexture& depth = textures.m_Depth;
+		render::AddPass
 		(
 			graph,
 			"ShadowMap",
-			[&](FrameGraphPassBuilder& builder)
+			[&](render::FrameGraphPassBuilder& builder)
 			{
-				shadow = CreateTransientTexture
+				shadow = render::CreateTransientTexture
 				(
 					builder,
 					{
 						.m_DebugName = "ShadowMap",
 						.m_Width = 1024,
 						.m_Height = 1024,
-						.m_Format = TextureFormat::D32F,
+						.m_Format = render::TextureFormat::D32F,
 					}
 				);
 
-				WriteDepthAttachment
+				render::WriteDepthAttachment
 				(
 					builder,
 					shadow,
@@ -433,35 +415,35 @@ namespace editor
 			DemoNoExecute
 		);
 
-		AddPass
+		render::AddPass
 		(
 			graph,
 			"Forward",
-			[&](FrameGraphPassBuilder& builder)
+			[&](render::FrameGraphPassBuilder& builder)
 			{
-				SampleTexture(builder, shadow);
-				sceneColor = CreateTransientTexture
+				render::SampleTexture(builder, shadow);
+				sceneColor = render::CreateTransientTexture
 				(
 					builder,
 					{ .m_DebugName = "SceneColor",
 					  .m_Width = 1280,
 					  .m_Height = 720,
-					  .m_Format = TextureFormat::RGBA16F }
+					  .m_Format = render::TextureFormat::RGBA16F }
 				);
 
-				depth = CreateTransientTexture
+				depth = render::CreateTransientTexture
 				(
 					builder,
 					{
 						.m_DebugName = "Depth",
 						.m_Width = 1280,
 						.m_Height = 720,
-						.m_Format = TextureFormat::D32F,
+						.m_Format = render::TextureFormat::D32F,
 					}
 				);
 
-				WriteColorAttachment(builder, sceneColor, { .m_HasClear = true });
-				WriteDepthAttachment
+				render::WriteColorAttachment(builder, sceneColor, { .m_HasClear = true });
+				render::WriteDepthAttachment
 				(
 					builder,
 					depth,
@@ -474,14 +456,14 @@ namespace editor
 			DemoNoExecute
 		);
 
-		AddPass
+		render::AddPass
 		(
 			graph,
 			"Particles",
-			[&](FrameGraphPassBuilder& builder)
+			[&](render::FrameGraphPassBuilder& builder)
 			{
-				WriteColorAttachment(builder, sceneColor, { .m_KeepsContents = true });
-				WriteDepthAttachment(builder, depth, { .m_KeepsContents = true });
+				render::WriteColorAttachment(builder, sceneColor, { .m_KeepsContents = true });
+				render::WriteDepthAttachment(builder, depth, { .m_KeepsContents = true });
 			},
 			DemoNoExecute
 		);
@@ -489,53 +471,52 @@ namespace editor
 
 	static void AddDemoPostPasses(render::FrameGraph& graph, DemoFrameGraphTextures& textures)
 	{
-		using namespace render;
-		const FrameGraphTexture backbuffer = textures.m_Backbuffer;
-		const FrameGraphTexture sceneColor = textures.m_SceneColor;
-		FrameGraphTexture& bloom = textures.m_Bloom;
-		AddPass
+		const render::FrameGraphTexture backbuffer = textures.m_Backbuffer;
+		const render::FrameGraphTexture sceneColor = textures.m_SceneColor;
+		render::FrameGraphTexture& bloom = textures.m_Bloom;
+		render::AddPass
 		(
 			graph,
 			"Bloom",
-			[&](FrameGraphPassBuilder& builder)
+			[&](render::FrameGraphPassBuilder& builder)
 			{
-				SampleTexture(builder, sceneColor);
-				bloom = CreateTransientTexture
+				render::SampleTexture(builder, sceneColor);
+				bloom = render::CreateTransientTexture
 				(
 					builder,
 					{
 						.m_DebugName = "BloomHalf",
 						.m_Width = 640,
 						.m_Height = 360,
-						.m_Format = TextureFormat::RGBA16F,
+						.m_Format = render::TextureFormat::RGBA16F,
 					}
 				);
 
-				WriteColorAttachment(builder, bloom, { .m_HasClear = true });
+				render::WriteColorAttachment(builder, bloom, { .m_HasClear = true });
 			},
 			DemoNoExecute
 		);
 
-		AddPass
+		render::AddPass
 		(
 			graph,
 			"Tonemap",
-			[&](FrameGraphPassBuilder& builder)
+			[&](render::FrameGraphPassBuilder& builder)
 			{
-				SampleTexture(builder, sceneColor);
-				SampleTexture(builder, bloom);
-				WriteColorAttachment(builder, backbuffer, { .m_HasClear = true });
+				render::SampleTexture(builder, sceneColor);
+				render::SampleTexture(builder, bloom);
+				render::WriteColorAttachment(builder, backbuffer, { .m_HasClear = true });
 			},
 			DemoNoExecute
 		);
 
-		AddPass
+		render::AddPass
 		(
 			graph,
 			"DebugOverlay", // nobody reads its result: culled
-			[&](FrameGraphPassBuilder& builder)
+			[&](render::FrameGraphPassBuilder& builder)
 			{
-				const FrameGraphTexture debug = CreateTransientTexture
+				const render::FrameGraphTexture debug = render::CreateTransientTexture
 				(
 					builder,
 					{
@@ -545,19 +526,19 @@ namespace editor
 					}
 				);
 
-				WriteColorAttachment(builder, debug, { .m_HasClear = true });
+				render::WriteColorAttachment(builder, debug, { .m_HasClear = true });
 			},
 			DemoNoExecute
 		);
 
-		AddPass
+		render::AddPass
 		(
 			graph,
 			"Screenshot",
-			[&](FrameGraphPassBuilder& builder)
+			[&](render::FrameGraphPassBuilder& builder)
 			{
-				ReadbackTexture(builder, backbuffer);
-				MarkSideEffect(builder);
+				render::ReadbackTexture(builder, backbuffer);
+				render::MarkSideEffect(builder);
 			},
 			DemoNoExecute
 		);
@@ -565,11 +546,10 @@ namespace editor
 
 	render::FrameGraphDebugView MakeDemoFrameGraph()
 	{
-		using namespace render;
-		FrameGraph graph;
-		FrameGraphPool pool;
-		ResetFrameGraph(graph);
-		const FrameGraphTexture backbuffer = ImportTexture
+		render::FrameGraph graph;
+		render::FrameGraphPool pool;
+		render::ResetFrameGraph(graph);
+		const render::FrameGraphTexture backbuffer = render::ImportTexture
 		(
 			graph,
 			{
@@ -581,15 +561,15 @@ namespace editor
 			0
 		);
 
-		MarkOutput(graph, backbuffer);
+		render::MarkOutput(graph, backbuffer);
 		DemoFrameGraphTextures textures{};
 		textures.m_Backbuffer = backbuffer;
 		AddDemoScenePasses(graph, textures);
 		AddDemoPostPasses(graph, textures);
 
-		CompileFrameGraph(graph, pool);
+		render::CompileFrameGraph(graph, pool);
 
-		return BuildDebugView(graph);
+		return render::BuildDebugView(graph);
 	}
 
 	void SetFrameGraph(FrameGraphPanel& panel, const render::FrameGraphDebugView& view, bool live)
@@ -693,12 +673,7 @@ namespace editor
 			}
 			else if (!diagnostic.m_PassName.empty())
 			{
-				ImGui::BulletText
-				(
-					"%s: %s",
-					diagnostic.m_PassName.c_str(),
-					diagnostic.m_Message.c_str()
-				);
+				ImGui::BulletText("%s: %s", diagnostic.m_PassName.c_str(), diagnostic.m_Message.c_str());
 			}
 			else
 			{
@@ -725,18 +700,10 @@ namespace editor
 			const f32 groupWidth = LifetimeBarWidth() / static_cast<f32>(groupCount);
 			drawList->AddRectFilled
 			(
-				ImVec2
-				(
-					barOrigin.x + groupWidth * static_cast<f32>(r.m_FirstCompiledPass),
-					barOrigin.y
-				),
-				ImVec2
-				(
-					barOrigin.x + groupWidth * static_cast<f32>(r.m_LastCompiledPass + 1),
-					barOrigin.y + barHeight
-				),
+				ImVec2(barOrigin.x + groupWidth * static_cast<f32>(r.m_FirstCompiledPass), barOrigin.y),
+				ImVec2(barOrigin.x + groupWidth * static_cast<f32>(r.m_LastCompiledPass + 1), barOrigin.y + barHeight),
 				r.m_IsImported ? ui::ThemeColor(ui::ColorRole::ACCENT)
-							   : ui::ThemeColor(ui::ColorRole::STATUS_OK),
+					: ui::ThemeColor(ui::ColorRole::STATUS_OK),
 				3.0f
 			);
 		}
@@ -750,8 +717,8 @@ namespace editor
 			(
 				"##fg_resources",
 				7,
-				ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY |
-					ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_BordersInnerV
+				ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_SizingStretchProp |
+					ImGuiTableFlags_BordersInnerV
 			))
 		{
 			ImGui::TableSetupColumn("Texture");
@@ -762,8 +729,7 @@ namespace editor
 			ImGui::TableSetupColumn("Slot");
 			ImGui::TableSetupColumn("Shares slot with");
 			ImGui::TableHeadersRow();
-			const i32 groupCount =
-				static_cast<i32>(std::max<std::size_t>(panel.m_View.m_CompiledPasses.size(), 1));
+			const i32 groupCount = static_cast<i32>(std::max<std::size_t>(panel.m_View.m_CompiledPasses.size(), 1));
 
 			for (std::size_t i = 0; i < panel.m_View.m_Textures.size(); ++i)
 			{
@@ -813,10 +779,7 @@ namespace editor
 		if (!panel.m_View.m_Buffers.empty() || !panel.m_View.m_Barriers.empty())
 		{
 			areBuffersOpen = ImGui::CollapsingHeader("Buffers and barriers");
-			ui::ItemTooltip
-			(
-				"Show the buffers with the passes that use them, and the barriers between passes."
-			);
+			ui::ItemTooltip("Show the buffers with the passes that use them, and the barriers between passes.");
 		}
 
 		if (areBuffersOpen)
@@ -870,8 +833,7 @@ namespace editor
 			DrawFrameGraphDiagnostics(panel);
 		}
 
-		const f32 tableHeight =
-			std::max(ui::Scaled(TABLE_MIN_HEIGHT), ImGui::GetContentRegionAvail().y * 0.38f);
+		const f32 tableHeight = std::max(ui::Scaled(TABLE_MIN_HEIGHT), ImGui::GetContentRegionAvail().y * 0.38f);
 
 		ImGui::BeginChild
 		(

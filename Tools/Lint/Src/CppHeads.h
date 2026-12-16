@@ -36,12 +36,5 @@ namespace prismlint
 	std::string CollapseSpaces(std::string_view text);
 
 	// Index of the bracket closing the one at `start` in text[start, stop), or stop - 1 when it never closes.
-	std::size_t MatchingClose
-	(
-		std::string_view text,
-		std::size_t start,
-		std::size_t stop,
-		char open,
-		char close
-	);
+	std::size_t MatchingClose(std::string_view text, std::size_t start, std::size_t stop, char open, char close);
 } // namespace prismlint

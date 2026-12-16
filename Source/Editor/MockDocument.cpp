@@ -12,8 +12,6 @@
 
 namespace
 {
-	using namespace editor;
-
 	const char* const MOCK_DOCUMENT_OP_NAMES[] =
 	{
 		"NODES", "NODE_TYPES", "SOCKETS", "LINKS", "FRAMES", "FRAME_TITLES",
@@ -64,8 +62,7 @@ namespace
 				const ui::NodeRow& row = view.m_Nodes[node];
 				const u32 socketCount = static_cast<u32>(row.m_OutputCount) + row.m_InputCount;
 
-				for (u32 socket = row.m_FirstSocket; socket < row.m_FirstSocket + socketCount;
-					 ++socket)
+				for (u32 socket = row.m_FirstSocket; socket < row.m_FirstSocket + socketCount; ++socket)
 				{
 					m_SocketNodes[socket] = node;
 				}
@@ -73,10 +70,7 @@ namespace
 
 			for (const ui::LinkRow& link : view.m_Links)
 			{
-				m_Downstream[m_SocketNodes[link.m_FromSocket]].push_back
-				(
-					m_SocketNodes[link.m_ToSocket]
-				);
+				m_Downstream[m_SocketNodes[link.m_FromSocket]].push_back(m_SocketNodes[link.m_ToSocket]);
 
 				m_InputSources[link.m_ToSocket] = link.m_FromSocket;
 			}
@@ -179,7 +173,7 @@ namespace
 	template <typename T>
 	void RecordTable(
 		undo::UndoHistory& history,
-		MockDocumentOp op,
+		editor::MockDocumentOp op,
 		const char* name,
 		const std::vector<T>& before,
 		const std::vector<T>& after
@@ -188,7 +182,7 @@ namespace
 		undo::RecordRowsDiff
 		(
 			history,
-			&MOCK_DOCUMENT_CHANGES,
+			&editor::MOCK_DOCUMENT_CHANGES,
 			static_cast<u16>(op),
 			name,
 			std::span<const T>(before),
@@ -243,14 +237,10 @@ namespace editor
 
 		switch (static_cast<MockDocumentOp>(change.m_Op))
 		{
-		case MockDocumentOp::NODES:
-			return undo::ApplyRowsChange(rows.m_Nodes, history, change, direction);
-		case MockDocumentOp::NODE_TYPES:
-			return undo::ApplyRowsChange(rows.m_NodeTypes, history, change, direction);
-		case MockDocumentOp::SOCKETS:
-			return undo::ApplyRowsChange(rows.m_Sockets, history, change, direction);
-		case MockDocumentOp::LINKS:
-			return undo::ApplyRowsChange(rows.m_Links, history, change, direction);
+		case MockDocumentOp::NODES: return undo::ApplyRowsChange(rows.m_Nodes, history, change, direction);
+		case MockDocumentOp::NODE_TYPES: return undo::ApplyRowsChange(rows.m_NodeTypes, history, change, direction);
+		case MockDocumentOp::SOCKETS: return undo::ApplyRowsChange(rows.m_Sockets, history, change, direction);
+		case MockDocumentOp::LINKS: return undo::ApplyRowsChange(rows.m_Links, history, change, direction);
 		case MockDocumentOp::FRAMES:
 			// titles are rebound after the walk
 			return undo::ApplyRowsChange(rows.m_Frames, history, change, direction);
@@ -276,14 +266,7 @@ namespace editor
 		const MockGraphRows& after = m_Document.m_Rows;
 		undo::UndoHistory& history = m_Document.m_History;
 		RecordTable(history, MockDocumentOp::NODES, "nodes", before.m_Nodes, after.m_Nodes);
-		RecordTable
-		(
-			history,
-			MockDocumentOp::NODE_TYPES,
-			"node types",
-			before.m_NodeTypes,
-			after.m_NodeTypes
-		);
+		RecordTable(history, MockDocumentOp::NODE_TYPES, "node types", before.m_NodeTypes, after.m_NodeTypes);
 
 		RecordTable(history, MockDocumentOp::SOCKETS, "sockets", before.m_Sockets, after.m_Sockets);
 		RecordTable(history, MockDocumentOp::LINKS, "links", before.m_Links, after.m_Links);
@@ -295,13 +278,7 @@ namespace editor
 			desc.m_Domain = &MOCK_DOCUMENT_CHANGES;
 			desc.m_Op = static_cast<u16>(MockDocumentOp::FRAME_TITLES);
 			desc.m_Path = "frame titles";
-			undo::RecordChange
-			(
-				history,
-				desc,
-				JoinTitles(before.m_FrameTitles),
-				JoinTitles(after.m_FrameTitles)
-			);
+			undo::RecordChange(history, desc, JoinTitles(before.m_FrameTitles), JoinTitles(after.m_FrameTitles));
 		}
 
 		undo::EndStep(history);
@@ -419,8 +396,7 @@ namespace editor
 		ui::NodeRow node = rows.m_Node;
 		node.m_FirstSocket = static_cast<u32>(m_Rows.m_Sockets.size());
 		node.m_Key = ++m_LastNodeKey;
-		m_Rows.m_Sockets
-			.insert(m_Rows.m_Sockets.end(), rows.m_Outputs.begin(), rows.m_Outputs.end());
+		m_Rows.m_Sockets.insert(m_Rows.m_Sockets.end(), rows.m_Outputs.begin(), rows.m_Outputs.end());
 
 		m_Rows.m_Sockets.insert(m_Rows.m_Sockets.end(), rows.m_Inputs.begin(), rows.m_Inputs.end());
 		m_Rows.m_Nodes.push_back(node);
@@ -451,11 +427,8 @@ namespace editor
 		for (u32 node = 0; node < insertion.m_Nodes.size(); ++node)
 		{
 			const InsertedNode& inserted = insertion.m_Nodes[node];
-			result.m_Nodes.push_back(AppendRows
-			(
-				rows[node],
-				inserted.m_IsReroute ? ui::INVALID_INDEX : inserted.m_NodeTypeIndex
-			));
+			result.m_Nodes.push_back(AppendRows(rows[node], inserted.m_IsReroute ? ui::INVALID_INDEX : inserted.m_NodeTypeIndex)
+			);
 		}
 
 		// one adjacency for the whole paste, kept current as links are added: O(N + L), not O(N + L) per pasted link
@@ -529,11 +502,7 @@ namespace editor
 		return static_cast<u32>(m_Rows.m_Frames.size() - 1);
 	}
 
-	void MockDocument::MoveSelection(
-		std::span<const u32> nodes,
-		std::span<const u32> frames,
-		ui::Vec2 delta
-	)
+	void MockDocument::MoveSelection(std::span<const u32> nodes, std::span<const u32> frames, ui::Vec2 delta)
 	{
 		if (nodes.empty() && frames.empty())
 		{
@@ -582,7 +551,7 @@ namespace editor
 		);
 
 		links.push_back({ .m_FromSocket = replaced.m_FromSocket,
-						  .m_ToSocket = insert.m_InputSocket });
+			.m_ToSocket = insert.m_InputSocket });
 
 		view.m_Links = links;
 
@@ -634,8 +603,7 @@ namespace editor
 
 	bool MockDocument::MoveLink(u32 link, u32 outputSocket, u32 inputSocket)
 	{
-		if (link >= m_Rows.m_Links.size() || outputSocket >= m_Rows.m_Sockets.size() ||
-			inputSocket >= m_Rows.m_Sockets.size())
+		if (link >= m_Rows.m_Links.size() || outputSocket >= m_Rows.m_Sockets.size() || inputSocket >= m_Rows.m_Sockets.size())
 		{
 			return false; // nothing changed: the old link stays and no undo step is pushed
 		}
@@ -740,10 +708,7 @@ namespace editor
 		RemoveRows(nodes, {});
 	}
 
-	void MockDocument::RemoveRows(
-		const ui::SelectionBitset& nodes,
-		const ui::SelectionBitset& frames
-	)
+	void MockDocument::RemoveRows(const ui::SelectionBitset& nodes, const ui::SelectionBitset& frames)
 	{
 		MockGraphRows remaining;
 		std::vector<u32> socketMap(m_Rows.m_Sockets.size(), ui::INVALID_INDEX);
@@ -837,11 +802,7 @@ namespace editor
 		m_Rows.m_Nodes[node].m_Width = width;
 	}
 
-	void MockDocument::EditNodeFields(
-		u32 node,
-		const ui::SelectionBitset& selection,
-		std::span<const ui::FieldEdit> edits
-	)
+	void MockDocument::EditNodeFields(u32 node, const ui::SelectionBitset& selection, std::span<const ui::FieldEdit> edits)
 	{
 		if (node >= m_Rows.m_Nodes.size())
 		{
@@ -861,8 +822,7 @@ namespace editor
 			}
 		}
 
-		const NodeFieldChanges changes =
-			PlanNodeFieldChanges(m_Rows.m_Nodes, liveNodes, node, selectedNodes, edits);
+		const NodeFieldChanges changes = PlanNodeFieldChanges(m_Rows.m_Nodes, liveNodes, node, selectedNodes, edits);
 
 		if (!changes.m_Changes.empty())
 		{
@@ -873,20 +833,16 @@ namespace editor
 
 	void MockDocument::SetSocketComponent(u32 socket, u32 component, f32 value)
 	{
-		if (socket >= m_Rows.m_Sockets.size() ||
-			component >= ui::ComponentCountOf(m_Rows.m_Sockets[socket]) || !std::isfinite(value))
+		if (socket >= m_Rows.m_Sockets.size() || component >= ui::ComponentCountOf(m_Rows.m_Sockets[socket]) ||
+			!std::isfinite(value))
 		{
 			return;
 		}
 
 		if (ui::SocketComponent(m_Rows.m_Sockets[socket], component) != value)
 		{
-			const EditScope edit
-			(
-				*this,
-				"Edit value",
-				COALESCE_SOCKET_VALUE | (socket * ui::MAX_VECTOR_COMPONENTS + component)
-			); // one undo step per drag of a field
+			// one undo step per drag of a field
+			const EditScope edit(*this, "Edit value", COALESCE_SOCKET_VALUE | (socket * ui::MAX_VECTOR_COMPONENTS + component));
 
 			ui::SetRowComponent(m_Rows.m_Sockets[socket], component, value);
 		}
@@ -968,12 +924,6 @@ namespace editor
 		const EditScope edit(*this, "Frame");
 		bounds = ui::ExpandRect(bounds, FRAME_PADDING);
 		bounds.min.y -= ui::FRAME_HEADER_HEIGHT;
-		AddFrame
-		(
-			title,
-			bounds.min,
-			ui::RectSize(bounds),
-			static_cast<u8>(m_Rows.m_Frames.size() % 3)
-		);
+		AddFrame(title, bounds.min, ui::RectSize(bounds), static_cast<u8>(m_Rows.m_Frames.size() % 3));
 	}
 } // namespace editor

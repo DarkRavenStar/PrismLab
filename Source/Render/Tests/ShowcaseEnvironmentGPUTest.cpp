@@ -73,13 +73,8 @@ namespace
 
 	bool Render(Renderer& renderer, StressScene& scene, FrameStats& stats, std::vector<u8>& pixels)
 	{
-		const CullView cullView = MakeCullView
-		(
-			scene.m_ViewProjection,
-			scene.m_CameraPosition,
-			scene.m_FarDistance,
-			PassType::FORWARD
-		);
+		const CullView cullView =
+			MakeCullView(scene.m_ViewProjection, scene.m_CameraPosition, scene.m_FarDistance, PassType::FORWARD);
 
 		ViewParameters view;
 		view.m_ViewProjection = scene.m_ViewProjection;
@@ -118,14 +113,12 @@ namespace
 
 	bool IsSame(const std::vector<u8>& a, const std::vector<u8>& b)
 	{
-		return gputest::ComparePictures(a, b, PICTURE_THRESHOLD).m_BadFraction <=
-			SAME_PICTURE_BAD_FRACTION;
+		return gputest::ComparePictures(a, b, PICTURE_THRESHOLD).m_BadFraction <= SAME_PICTURE_BAD_FRACTION;
 	}
 
 	bool IsOther(const std::vector<u8>& a, const std::vector<u8>& b)
 	{
-		return gputest::ComparePictures(a, b, PICTURE_THRESHOLD).m_BadFraction >
-			OTHER_PICTURE_BAD_FRACTION;
+		return gputest::ComparePictures(a, b, PICTURE_THRESHOLD).m_BadFraction > OTHER_PICTURE_BAD_FRACTION;
 	}
 
 	void CheckShowcase(Renderer& renderer, StressScene& scene, const char* shaderDirectory)
@@ -135,11 +128,7 @@ namespace
 		Check(Render(renderer, scene, plainStats, plain), "renders without an environment");
 		Check(!HasRendererEnvironment(renderer), "no environment by default");
 
-		Check
-		(
-			SetRendererEnvironment(renderer, MakeSmallEnvironment(), shaderDirectory),
-			"the environment attaches"
-		);
+		Check(SetRendererEnvironment(renderer, MakeSmallEnvironment(), shaderDirectory), "the environment attaches");
 
 		FrameStats stats;
 		std::vector<u8> lit;
@@ -167,11 +156,7 @@ namespace
 		renderer.m_GpuCuller.m_LodMaxErrorPixels = 0.0f;
 		FrameStats fullDetailGpuStats;
 		std::vector<u8> fullDetailGpuLit;
-		Check
-		(
-			Render(renderer, scene, fullDetailGpuStats, fullDetailGpuLit),
-			"renders GPU full detail for CPU parity"
-		);
+		Check(Render(renderer, scene, fullDetailGpuStats, fullDetailGpuLit), "renders GPU full detail for CPU parity");
 
 		renderer.m_GpuCuller.m_LodMaxErrorPixels = savedLodError;
 
@@ -185,27 +170,15 @@ namespace
 		// With levels of detail on both paths (the same tolerance), the CPU path picks the GPU culler's levels.
 		renderer.m_CpuLodMaxErrorPixels = savedCpuLodError;
 		std::vector<u8> cpuLodLit;
-		Check
-		(
-			Render(renderer, scene, cpuStats, cpuLodLit),
-			"renders through the CPU path with LODs"
-		);
+		Check(Render(renderer, scene, cpuStats, cpuLodLit), "renders through the CPU path with LODs");
 
-		Check
-		(
-			IsSame(lit, cpuLodLit),
-			"the CPU path's levels of detail give the GPU path's picture"
-		);
+		Check(IsSame(lit, cpuLodLit), "the CPU path's levels of detail give the GPU path's picture");
 
 		renderer.m_CullMode = CullMode::GPU;
 
 		renderer.m_UsesPackedInstances = true;
 		std::vector<u8> packed;
-		Check
-		(
-			Render(renderer, scene, stats, packed) && IsSame(lit, packed),
-			"the packed record switch changes nothing"
-		);
+		Check(Render(renderer, scene, stats, packed) && IsSame(lit, packed), "the packed record switch changes nothing");
 
 		renderer.m_UsesPackedInstances = false;
 
@@ -218,11 +191,7 @@ namespace
 		std::vector<u8> backdrop;
 		Check(Render(renderer, empty, stats, backdrop), "renders the backdrop alone");
 		const size_t lastPixel = PICTURE_BYTES - 4;
-		Check
-		(
-			std::memcmp(backdrop.data(), &backdrop[lastPixel], 3) != 0,
-			"the backdrop is a picture, not a clear colour"
-		);
+		Check(std::memcmp(backdrop.data(), &backdrop[lastPixel], 3) != 0, "the backdrop is a picture, not a clear colour");
 
 		renderer.m_EnvironmentSettings.m_BackgroundPeak = 0.05f;
 		std::vector<u8> limited;
@@ -246,34 +215,18 @@ namespace
 
 		renderer.m_EnvironmentSettings = { .m_Yaw = 2.0f };
 		std::vector<u8> turned;
-		Check
-		(
-			Render(renderer, scene, stats, turned) && IsOther(lit, turned),
-			"the yaw turns the environment"
-		);
+		Check(Render(renderer, scene, stats, turned) && IsOther(lit, turned), "the yaw turns the environment");
 
 		renderer.m_EnvironmentSettings = {};
 
-		Check
-		(
-			SetRendererEnvironment(renderer, MakeSmallEnvironment(), shaderDirectory),
-			"a second environment attaches"
-		);
+		Check(SetRendererEnvironment(renderer, MakeSmallEnvironment(), shaderDirectory), "a second environment attaches");
 
 		std::vector<u8> again;
-		Check
-		(
-			Render(renderer, scene, stats, again) && IsSame(lit, again),
-			"and draws the same picture"
-		);
+		Check(Render(renderer, scene, stats, again) && IsSame(lit, again), "and draws the same picture");
 
 		ClearRendererEnvironment(renderer);
 		std::vector<u8> restored;
-		Check
-		(
-			Render(renderer, scene, stats, restored),
-			"renders after the environment is detached"
-		);
+		Check(Render(renderer, scene, stats, restored), "renders after the environment is detached");
 
 		Check(restored == plain, "the picture without an environment is back, pixel for pixel");
 	}
@@ -365,8 +318,7 @@ int main(int argc, char** argv)
 
 	const char* const validation = std::getenv("PRISMLAB_VULKAN_VALIDATION");
 
-	if (device.m_Backend == DeviceBackend::VULKAN && validation != nullptr &&
-		std::strcmp(validation, "1") == 0)
+	if (device.m_Backend == DeviceBackend::VULKAN && validation != nullptr && std::strcmp(validation, "1") == 0)
 	{
 		std::printf("  validation layer active: %d\n", IsValidationActive(device) ? 1 : 0);
 	}

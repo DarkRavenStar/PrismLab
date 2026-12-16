@@ -61,10 +61,7 @@ namespace editor
 		scene::RegisterSceneReflection(registry);
 	}
 
-	bool BindNodeSettingsInspector(
-		NodeSettingsInspector& inspector,
-		const reflect::Registry& registry
-	)
+	bool BindNodeSettingsInspector(NodeSettingsInspector& inspector, const reflect::Registry& registry)
 	{
 		inspector.m_Type = reflect::FindType(registry, "editor::NodeSettings");
 		inspector.m_Rows.clear();

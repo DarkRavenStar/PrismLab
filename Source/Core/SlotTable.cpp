@@ -12,8 +12,7 @@ namespace
 	{
 		const u32 word = slot / core::SLOT_BITS_PER_WORD;
 		table.m_LiveWords[word] |= u64{ 1 } << (slot % core::SLOT_BITS_PER_WORD);
-		table.m_LiveSummary[word / core::SLOT_BITS_PER_WORD] |= u64{ 1 }
-			<< (word % core::SLOT_BITS_PER_WORD);
+		table.m_LiveSummary[word / core::SLOT_BITS_PER_WORD] |= u64{ 1 } << (word % core::SLOT_BITS_PER_WORD);
 	}
 
 	// Clears `slot` in the live bitset; its summary bit goes when the word turns empty.
@@ -24,8 +23,7 @@ namespace
 
 		if (table.m_LiveWords[word] == 0)
 		{
-			table.m_LiveSummary[word / core::SLOT_BITS_PER_WORD] &=
-				~(u64{ 1 } << (word % core::SLOT_BITS_PER_WORD));
+			table.m_LiveSummary[word / core::SLOT_BITS_PER_WORD] &= ~(u64{ 1 } << (word % core::SLOT_BITS_PER_WORD));
 		}
 	}
 
@@ -91,8 +89,7 @@ namespace core
 
 		for (u32 i = capacity; i > 0; --i)
 		{
-			table.m_Rows[i - 1] =
-				SlotRow{ .m_Generation = 1, .m_NextFreeOrState = table.m_FreeHead };
+			table.m_Rows[i - 1] = SlotRow{ .m_Generation = 1, .m_NextFreeOrState = table.m_FreeHead };
 
 			table.m_FreeHead = i - 1;
 		}
@@ -105,12 +102,7 @@ namespace core
 		if (table.m_Rows)
 		{
 			// Free in reverse allocation order (bitset last-in, rows first-in) so LIFO stack allocators reclaim both.
-			FreeArray
-			(
-				table.m_Allocator,
-				table.m_LiveWords,
-				GetSlotBitsetAllocationWords(table.m_Capacity)
-			);
+			FreeArray(table.m_Allocator, table.m_LiveWords, GetSlotBitsetAllocationWords(table.m_Capacity));
 
 			FreeArray(table.m_Allocator, table.m_Rows, table.m_Capacity ? table.m_Capacity : 1);
 		}
@@ -138,8 +130,7 @@ namespace core
 			return false;
 		}
 
-		u64* bits =
-			AllocateZeroedArray<u64>(table.m_Allocator, GetSlotBitsetAllocationWords(newCapacity));
+		u64* bits = AllocateZeroedArray<u64>(table.m_Allocator, GetSlotBitsetAllocationWords(newCapacity));
 
 		if (!bits)
 		{
@@ -156,29 +147,18 @@ namespace core
 		{
 			std::memcpy(rows, table.m_Rows, sizeof(SlotRow) * table.m_Capacity);
 			std::memcpy(bits, table.m_LiveWords, sizeof(u64) * oldWordCount);
-			std::memcpy
-			(
-				bits + newWordCount,
-				table.m_LiveSummary,
-				sizeof(u64) * GetSlotLiveWordCount(oldWordCount)
-			);
+			std::memcpy(bits + newWordCount, table.m_LiveSummary, sizeof(u64) * GetSlotLiveWordCount(oldWordCount));
 		}
 
 		// New slots go first on the free list (lowest index first), then the old free list.
 		for (u32 i = table.m_Capacity; i < newCapacity; ++i)
 		{
-			rows[i] =
-				SlotRow{ .m_Generation = 1,
-						 .m_NextFreeOrState = i + 1 < newCapacity ? i + 1 : table.m_FreeHead };
+			rows[i] = SlotRow{ .m_Generation = 1,
+				.m_NextFreeOrState = i + 1 < newCapacity ? i + 1 : table.m_FreeHead };
 		}
 
 		FreeArray(table.m_Allocator, table.m_Rows, table.m_Capacity ? table.m_Capacity : 1);
-		FreeArray
-		(
-			table.m_Allocator,
-			table.m_LiveWords,
-			GetSlotBitsetAllocationWords(table.m_Capacity)
-		);
+		FreeArray(table.m_Allocator, table.m_LiveWords, GetSlotBitsetAllocationWords(table.m_Capacity));
 
 		table.m_Rows = rows;
 		table.m_LiveWords = bits;

@@ -15,31 +15,11 @@ namespace material
 
 	std::string PortableShaderCacheName(const ShaderRequest& request);
 
-	bool EncodePortableShader
-	(
-		const ShaderRequest& request,
-		std::span<const u8> blob,
-		std::vector<u8>& data
-	);
+	bool EncodePortableShader(const ShaderRequest& request, std::span<const u8> blob, std::vector<u8>& data);
 
-	bool DecodePortableShader
-	(
-		const ShaderRequest& request,
-		std::span<const u8> data,
-		std::vector<u8>& blob
-	);
+	bool DecodePortableShader(const ShaderRequest& request, std::span<const u8> data, std::vector<u8>& blob);
 
-	bool StorePortableShader
-	(
-		const char* directory,
-		const ShaderRequest& request,
-		std::span<const u8> blob
-	);
+	bool StorePortableShader(const char* directory, const ShaderRequest& request, std::span<const u8> blob);
 
-	bool LoadPortableShader
-	(
-		const char* directory,
-		const ShaderRequest& request,
-		std::vector<u8>& blob
-	);
+	bool LoadPortableShader(const char* directory, const ShaderRequest& request, std::vector<u8>& blob);
 }

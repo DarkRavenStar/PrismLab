@@ -13,34 +13,6 @@
 
 namespace
 {
-	using material::DescriptionLink;
-	using material::INVALID_TYPE;
-	using material::MaterialDescription;
-	using material::NodeCatalog;
-	using material::Report;
-	using material::Severity;
-	using material::SocketType;
-	using material::Vec2;
-	using material::Vec4;
-	using material::mtlx::AttributeOr;
-	using material::mtlx::CHECKER_DARK;
-	using material::mtlx::CHECKER_LIGHT;
-	using material::mtlx::ComponentCount;
-	using material::mtlx::Document;
-	using material::mtlx::Element;
-	using material::mtlx::FindAttribute;
-	using material::mtlx::FindKindByForm;
-	using material::mtlx::Form;
-	using material::mtlx::HELPER_MARK;
-	using material::mtlx::KindMapping;
-	using material::mtlx::MappingFor;
-	using material::mtlx::ParseBoolean;
-	using material::mtlx::ParseValue;
-	using material::mtlx::POSITION_UNIT;
-	using material::mtlx::TEXTURE_FILE_PREFIX;
-	using material::mtlx::TypeName;
-	using material::mtlx::VIEW_DIRECTION_CATEGORY;
-	using material::mtlx::VIEW_FLIP;
 
 	constexpr u32 NONE = 0xffffffffu;
 	constexpr u32 TEXTURE_SLOT_LIMIT = 4;
@@ -78,7 +50,7 @@ namespace
 		std::string m_Category;
 		std::string m_Prefix; // "" at the top level, "<nodegraph>/" inside a nodegraph
 		Role m_Role = Role::UNSUPPORTED;
-		u32 m_Type = INVALID_TYPE; // catalogue row for MAPPED
+		u32 m_Type = material::INVALID_TYPE; // catalogue row for MAPPED
 		SurfaceVariant m_Variant = SurfaceVariant::OPEN_PBR;
 		bool m_IsIncluded = false;
 		u32 m_Description = NONE; // description node index
@@ -97,16 +69,16 @@ namespace
 		Kind m_Type = Kind::NONE;
 		u32 m_Node = NONE; // LINK: description node
 		u32 m_Output = 0;
-		Vec4 m_Value{}; // VALUE
+		material::Vec4 m_Value{}; // VALUE
 		u32 m_Count = 0; // VALUE: components read
 	};
 
 	struct Importer
 	{
-		const NodeCatalog& m_Catalogue;
-		MaterialDescription& m_Description;
-		Report& m_Report;
-		Document m_File; // the .mtlx file as the plain element table (MaterialXDocument.h)
+		const material::NodeCatalog& m_Catalogue;
+		material::MaterialDescription& m_Description;
+		material::Report& m_Report;
+		material::mtlx::Document m_File; // the .mtlx file as the plain element table (MaterialXDocument.h)
 		// by element: an <input> some import step looked up; the rest is reported
 		std::vector<u8> m_IsInputRead;
 		std::vector<Node> m_Nodes;
@@ -117,11 +89,11 @@ namespace
 		core::FlatMap<std::string, u32, core::StringHash> m_TextureSlots;
 		// by slot: named by a file or given to a foreign file name
 		u8 m_IsSlotTaken[TEXTURE_SLOT_LIMIT] = {};
-		u32 m_MultiplyColorKind = INVALID_TYPE;
-		u32 m_SeparateKind = INVALID_TYPE;
+		u32 m_MultiplyColorKind = material::INVALID_TYPE;
+		u32 m_SeparateKind = material::INVALID_TYPE;
 	};
 
-	const Element& ElementOf(const Importer& importer, u32 element)
+	const material::mtlx::Element& ElementOf(const Importer& importer, u32 element)
 	{
 		return importer.m_File.m_Elements[element];
 	}
@@ -133,7 +105,7 @@ namespace
 
 	void Warn(Importer& importer, std::string text)
 	{
-		importer.m_Report.Add(Severity::WARNING, std::move(text));
+		importer.m_Report.Add(material::Severity::WARNING, std::move(text));
 	}
 
 	// The <input> child named `name`, or NONE. The input counts as read: the step that asked for it uses it or reports it,
@@ -142,7 +114,7 @@ namespace
 	{
 		for (const u32 child : ElementOf(importer, element).m_Children)
 		{
-			const Element& candidate = ElementOf(importer, child);
+			const material::mtlx::Element& candidate = ElementOf(importer, child);
 
 			if (candidate.m_Category == "input" && candidate.m_Name == name)
 			{
@@ -175,17 +147,19 @@ namespace
 		return 0;
 	}
 
-	bool IsNodeElement(const Element& element)
+	bool IsNodeElement(const material::mtlx::Element& element)
 	{
 		static const char* const NON_NODES[] =
 		{
-			"nodedef",    "nodegraph",      "output",        "implementation", "typedef",
-			"look",       "materialassign", "variantassign", "variantset",     "collection",
-			"geominfo",   "unitdef",        "unittypedef",   "attributedef",   "targetdef",
-			"visibility", "property",       "propertyset",   "input",          "token",
+			"nodedef",       "nodegraph",  "output",     "implementation", "typedef",
+			"look",        "materialassign",
+			"variantassign", "variantset", "collection",
+			"geominfo",       "unitdef", "unittypedef", "attributedef",
+			"targetdef",
+			"visibility", "property",   "propertyset",    "input",   "token",
 		};
 
-		if (!FindAttribute(element, "type"))
+		if (!material::mtlx::FindAttribute(element, "type"))
 		{
 			return false;
 		}
@@ -204,10 +178,10 @@ namespace
 	// Decides how a node element is imported (role, kind, surface variant).
 	void Classify(Importer& importer, Node& node)
 	{
-		const Element& element = ElementOf(importer, node.m_Element);
-		const std::string_view type = AttributeOr(element, "type");
+		const material::mtlx::Element& element = ElementOf(importer, node.m_Element);
+		const std::string_view type = material::mtlx::AttributeOr(element, "type");
 		const std::string& category = node.m_Category;
-		const bool isHelperName = node.m_Name.find(HELPER_MARK) != std::string::npos;
+		const bool isHelperName = node.m_Name.find(material::mtlx::HELPER_MARK) != std::string::npos;
 
 		if (category == "convert")
 		{
@@ -217,8 +191,7 @@ namespace
 		}
 
 		if (isHelperName && node.m_Name.find("attr_") != std::string::npos &&
-			(category == "texcoord" || category == "normal" || category == "viewdirection" ||
-			 category == "position"))
+			(category == "texcoord" || category == "normal" || category == "viewdirection" || category == "position"))
 		{
 			node.m_Role = Role::ATTRIBUTE_HELPER;
 
@@ -229,7 +202,7 @@ namespace
 		{
 			const u32 second = FindInputElement(importer, node.m_Element, "in2");
 
-			if (second != NONE && AttributeOr(ElementOf(importer, second), "type") == "float")
+			if (second != NONE && material::mtlx::AttributeOr(ElementOf(importer, second), "type") == "float")
 			{
 				node.m_Role = Role::UV_SCALE;
 
@@ -237,13 +210,13 @@ namespace
 			}
 		}
 
-		const u32 surfaceKind = FindKindByForm(importer.m_Catalogue, Form::SURFACE);
-		const u32 outputKind = FindKindByForm(importer.m_Catalogue, Form::OUTPUT);
+		const u32 surfaceKind = material::mtlx::FindKindByForm(importer.m_Catalogue, material::mtlx::Form::SURFACE);
+		const u32 outputKind = material::mtlx::FindKindByForm(importer.m_Catalogue, material::mtlx::Form::OUTPUT);
 		// The catalogue's own surface and output categories, plus the other shaders that map onto the surface kind.
-		const bool isOwnSurface = surfaceKind != INVALID_TYPE &&
-			category == importer.m_Catalogue.m_MaterialXCategory[surfaceKind];
+		const bool isOwnSurface =
+			surfaceKind != material::INVALID_TYPE && category == importer.m_Catalogue.m_MaterialXCategory[surfaceKind];
 
-		if (surfaceKind != INVALID_TYPE &&
+		if (surfaceKind != material::INVALID_TYPE &&
 			(isOwnSurface || category == "standard_surface" || category == "gltf_pbr"))
 		{
 			node.m_Role = Role::SURFACE;
@@ -255,7 +228,7 @@ namespace
 			return;
 		}
 
-		if (outputKind != INVALID_TYPE &&
+		if (outputKind != material::INVALID_TYPE &&
 			category == importer.m_Catalogue.m_MaterialXCategory[outputKind])
 		{
 			node.m_Role = Role::MATERIAL;
@@ -266,10 +239,10 @@ namespace
 
 		for (u32 kind = 0; kind < importer.m_Catalogue.Count(); ++kind)
 		{
-			const KindMapping mapping = MappingFor(importer.m_Catalogue, kind);
+			const material::mtlx::KindMapping mapping = material::mtlx::MappingFor(importer.m_Catalogue, kind);
 
-			if (mapping.m_Form == Form::NONE || mapping.m_Form == Form::SURFACE ||
-				mapping.m_Form == Form::OUTPUT || category != mapping.m_Category)
+			if (mapping.m_Form == material::mtlx::Form::NONE || mapping.m_Form == material::mtlx::Form::SURFACE ||
+				mapping.m_Form == material::mtlx::Form::OUTPUT || category != mapping.m_Category)
 			{
 				continue;
 			}
@@ -286,29 +259,28 @@ namespace
 		node.m_Role = Role::UNSUPPORTED;
 	}
 
-	KindMapping MappingOfNode(const Importer& importer, const Node& node)
+	material::mtlx::KindMapping MappingOfNode(const Importer& importer, const Node& node)
 	{
-		return MappingFor(importer.m_Catalogue, node.m_Type);
+		return material::mtlx::MappingFor(importer.m_Catalogue, node.m_Type);
 	}
 
 	// Classifies the node element `element` and adds it to the importer's node table under `prefix`.
 	void AddNodeElement(Importer& importer, u32 element, const std::string& prefix)
 	{
-		const Element& source = ElementOf(importer, element);
+		const material::mtlx::Element& source = ElementOf(importer, element);
 		Node node;
 		node.m_Element = element;
 		node.m_Name = source.m_Name;
 		node.m_Category = source.m_Category;
 		node.m_Prefix = prefix;
 		Classify(importer, node);
-		importer.m_NodeByKey.FindOrInsert(prefix + node.m_Name) =
-			static_cast<u32>(importer.m_Nodes.size());
+		importer.m_NodeByKey.FindOrInsert(prefix + node.m_Name) = static_cast<u32>(importer.m_Nodes.size());
 
 		importer.m_Nodes.push_back(std::move(node));
 	}
 
 	// Adds every node element inside the nodegraph `graphElement`, prefixed with the graph's name.
-	void AddNodeGraphNodes(Importer& importer, const Element& graphElement)
+	void AddNodeGraphNodes(Importer& importer, const material::mtlx::Element& graphElement)
 	{
 		const std::string prefix = graphElement.m_Name + "/";
 
@@ -323,18 +295,17 @@ namespace
 
 	void IndexNodes(Importer& importer)
 	{
-		const Element& root = ElementOf(importer, importer.m_File.m_Root);
+		const material::mtlx::Element& root = ElementOf(importer, importer.m_File.m_Root);
 
 		for (const u32 child : root.m_Children)
 		{
-			const Element& element = ElementOf(importer, child);
+			const material::mtlx::Element& element = ElementOf(importer, child);
 
-			if (element.m_Category == "nodegraph" && !FindAttribute(element, "nodedef"))
+			if (element.m_Category == "nodegraph" && !material::mtlx::FindAttribute(element, "nodedef"))
 			{
 				AddNodeGraphNodes(importer, element);
 			}
-			else if (IsNodeElement(element
-					 )) // (xi:include never reaches the table: ReadDocument reports it)
+			else if (IsNodeElement(element)) // (xi:include never reaches the table: ReadDocument reports it)
 			{
 				AddNodeElement(importer, child, "");
 			}
@@ -345,17 +316,13 @@ namespace
 
 	// The node behind the matching output of the nodegraph `graphName`, or NONE. `outputName` selects the output
 	// (empty = the first one) and is replaced by that output's own "output" attribute.
-	u32 ResolveGraphOutput(
-		const Importer& importer,
-		const std::string& graphName,
-		std::string& outputName
-	)
+	u32 ResolveGraphOutput(const Importer& importer, const std::string& graphName, std::string& outputName)
 	{
-		const Element& root = ElementOf(importer, importer.m_File.m_Root);
+		const material::mtlx::Element& root = ElementOf(importer, importer.m_File.m_Root);
 
 		for (const u32 child : root.m_Children)
 		{
-			const Element& graphElement = ElementOf(importer, child);
+			const material::mtlx::Element& graphElement = ElementOf(importer, child);
 
 			if (graphElement.m_Category != "nodegraph" || graphElement.m_Name != graphName)
 			{
@@ -364,7 +331,7 @@ namespace
 
 			for (const u32 outputChild : graphElement.m_Children)
 			{
-				const Element& output = ElementOf(importer, outputChild);
+				const material::mtlx::Element& output = ElementOf(importer, outputChild);
 
 				if (output.m_Category != "output" ||
 					(!outputName.empty() && output.m_Name != outputName))
@@ -372,10 +339,10 @@ namespace
 					continue;
 				}
 
-				const std::string_view target = AttributeOr(output, "nodename");
+				const std::string_view target = material::mtlx::AttributeOr(output, "nodename");
 				const u32* found = importer.m_NodeByKey.Find(graphName + "/" + std::string(target));
 
-				outputName = std::string(AttributeOr(output, "output"));
+				outputName = std::string(material::mtlx::AttributeOr(output, "output"));
 
 				return found == nullptr ? NONE : *found;
 			}
@@ -386,24 +353,19 @@ namespace
 
 	// The node a connection of input element `inputElement` (a child of `consumer`'s element) points to, or NONE.
 	// `outputName` receives the "output" attribute (separate3). Handles `nodename` and `nodegraph` + `output`.
-	u32 ResolveConnection(
-		const Importer& importer,
-		const Node& consumer,
-		u32 inputElement,
-		std::string& outputName
-	)
+	u32 ResolveConnection(const Importer& importer, const Node& consumer, u32 inputElement, std::string& outputName)
 	{
-		const Element& input = ElementOf(importer, inputElement);
-		outputName = std::string(AttributeOr(input, "output"));
+		const material::mtlx::Element& input = ElementOf(importer, inputElement);
+		outputName = std::string(material::mtlx::AttributeOr(input, "output"));
 
-		if (const std::string* nodeName = FindAttribute(input, "nodename"))
+		if (const std::string* nodeName = material::mtlx::FindAttribute(input, "nodename"))
 		{
 			const u32* found = importer.m_NodeByKey.Find(consumer.m_Prefix + *nodeName);
 
 			return found == nullptr ? NONE : *found;
 		}
 
-		if (const std::string* graphName = FindAttribute(input, "nodegraph"))
+		if (const std::string* graphName = material::mtlx::FindAttribute(input, "nodegraph"))
 		{
 			return ResolveGraphOutput(importer, *graphName, outputName);
 		}
@@ -413,7 +375,7 @@ namespace
 
 	// Output position of a multioutput node by its MaterialX output name: 0 when the name is absent (the first output),
 	// NONE when the node has no output of that name.
-	u32 OutputIndexByName(const KindMapping& mapping, std::string_view name)
+	u32 OutputIndexByName(const material::mtlx::KindMapping& mapping, std::string_view name)
 	{
 		if (name.empty())
 		{
@@ -431,29 +393,24 @@ namespace
 		return NONE;
 	}
 
-	Source ReadValue(
-		Importer& importer,
-		const Node& consumer,
-		std::string_view inputName,
-		const Element& input
-	)
+	Source ReadValue(Importer& importer, const Node& consumer, std::string_view inputName, const material::mtlx::Element& input)
 	{
 		Source source;
-		const std::string_view type = AttributeOr(input, "type");
+		const std::string_view type = material::mtlx::AttributeOr(input, "type");
 		const u32 count = ComponentsOfTypeName(type);
-		Vec4 value;
-		const std::string_view valueText = AttributeOr(input, "value");
-		const bool isRead = type == "boolean" ? ParseBoolean(valueText, value.x)
-											  : ParseValue(valueText, count, value);
+		material::Vec4 value;
+		const std::string_view valueText = material::mtlx::AttributeOr(input, "value");
+		const bool isRead = type == "boolean" ? material::mtlx::ParseBoolean(valueText, value.x)
+											  : material::mtlx::ParseValue(valueText, count, value);
 
 		if (count == 0 || !isRead)
 		{
 			Warn
 			(
 				importer,
-				Label(importer, consumer) + ": input '" + std::string(inputName) +
-					"' has a value of type '" + std::string(type) + "' that cannot be read (" +
-					std::string(AttributeOr(input, "value")) + ")"
+				Label(importer, consumer) + ": input '" + std::string(inputName) + "' has a value of type '" +
+					std::string(type) + "' that cannot be read (" + std::string(material::mtlx::AttributeOr(input, "value")) +
+					")"
 			);
 
 			return source;
@@ -495,9 +452,8 @@ namespace
 			Warn
 			(
 				importer,
-				Label(importer, consumer) + ": input '" + std::string(inputName) +
-					"' is connected to " + Label(importer, target) +
-					", which has no output (left at its default)"
+				Label(importer, consumer) + ": input '" + std::string(inputName) + "' is connected to " +
+					Label(importer, target) + ", which has no output (left at its default)"
 			);
 
 			return source;
@@ -505,7 +461,7 @@ namespace
 		case Role::SURFACE:
 			source.m_Type = Source::Kind::LINK;
 			source.m_Node = target.m_Description;
-			source.m_Output = MappingOfNode(importer, target).m_Form == Form::SEPARATE
+			source.m_Output = MappingOfNode(importer, target).m_Form == material::mtlx::Form::SEPARATE
 				? OutputIndexByName(MappingOfNode(importer, target), outputName)
 				: 0;
 
@@ -514,9 +470,8 @@ namespace
 				Warn
 				(
 					importer,
-					Label(importer, consumer) + ": input '" + std::string(inputName) +
-						"' reads output '" + outputName + "' of " + Label(importer, target) +
-						", which has no such output (left at its default)"
+					Label(importer, consumer) + ": input '" + std::string(inputName) + "' reads output '" + outputName +
+						"' of " + Label(importer, target) + ", which has no such output (left at its default)"
 				);
 
 				return Source{};
@@ -528,9 +483,8 @@ namespace
 				Warn
 				(
 					importer,
-					Label(importer, consumer) + ": input '" + std::string(inputName) +
-						"' is connected to " + Label(importer, target) +
-						", which is not part of the imported material"
+					Label(importer, consumer) + ": input '" + std::string(inputName) + "' is connected to " +
+						Label(importer, target) + ", which is not part of the imported material"
 				);
 			}
 
@@ -559,9 +513,8 @@ namespace
 				(
 					importer,
 					"unsupported node " + Label(importer, target) + " (type " +
-						std::string(AttributeOr(ElementOf(importer, target.m_Element), "type")) +
-						"): " + Label(importer, consumer) + " input '" + std::string(inputName) +
-						"' is left at its default"
+						std::string(material::mtlx::AttributeOr(ElementOf(importer, target.m_Element), "type")) +
+						"): " + Label(importer, consumer) + " input '" + std::string(inputName) + "' is left at its default"
 				);
 
 				target.m_IsReported = true;
@@ -579,26 +532,26 @@ namespace
 		u32 depth
 	)
 	{
-		const Element& input = ElementOf(importer, inputElement);
+		const material::mtlx::Element& input = ElementOf(importer, inputElement);
 
-		if (FindAttribute(input, "interfacename"))
+		if (material::mtlx::FindAttribute(input, "interfacename"))
 		{
 			Warn
 			(
 				importer,
-				Label(importer, consumer) + ": input '" + std::string(inputName) +
-					"' uses interfacename '" + std::string(AttributeOr(input, "interfacename")) +
+				Label(importer, consumer) + ": input '" + std::string(inputName) + "' uses interfacename '" +
+					std::string(material::mtlx::AttributeOr(input, "interfacename")) +
 					"', which is not supported (left at its default)"
 			);
 
 			return Source{};
 		}
 
-		bool hasConnection = FindAttribute(input, "nodename") != nullptr;
+		bool hasConnection = material::mtlx::FindAttribute(input, "nodename") != nullptr;
 
 		if (!hasConnection)
 		{
-			hasConnection = FindAttribute(input, "nodegraph") != nullptr;
+			hasConnection = material::mtlx::FindAttribute(input, "nodegraph") != nullptr;
 		}
 
 		if (hasConnection)
@@ -621,7 +574,7 @@ namespace
 			return SourceOfNode(importer, consumer, inputName, sourceIndex, outputName, depth);
 		}
 
-		if (FindAttribute(input, "value"))
+		if (material::mtlx::FindAttribute(input, "value"))
 		{
 			return ReadValue(importer, consumer, inputName, input);
 		}
@@ -633,9 +586,7 @@ namespace
 	{
 		const u32 inputElement = FindInputElement(importer, consumer.m_Element, inputName);
 
-		return inputElement == NONE
-			? Source{}
-			: ReadInputFromElement(importer, consumer, inputElement, inputName, 0);
+		return inputElement == NONE ? Source{} : ReadInputFromElement(importer, consumer, inputElement, inputName, 0);
 	}
 
 	Source ValueSource(f32 x, f32 y = 0.0f, f32 z = 0.0f, u32 count = 1)
@@ -656,9 +607,9 @@ namespace
 	}
 
 	// A value as it applies to a socket of `type`: a float is broadcast; a different component count is a mismatch.
-	bool FitValue(const Source& source, SocketType type, Vec4& out)
+	bool FitValue(const Source& source, material::SocketType type, material::Vec4& out)
 	{
-		const u32 wanted = ComponentCount(type);
+		const u32 wanted = material::mtlx::ComponentCount(type);
 
 		if (source.m_Count == wanted)
 		{
@@ -670,10 +621,12 @@ namespace
 		if (source.m_Count == 1 && wanted > 1)
 		{
 			out =
-			{ .x = source.m_Value.x,
-					.y = source.m_Value.x,
-					.z = source.m_Value.x,
-					.w = source.m_Value.x };
+			{
+				.x = source.m_Value.x,
+				.y = source.m_Value.x,
+				.z = source.m_Value.x,
+				.w = source.m_Value.x,
+			};
 
 			return true;
 		}
@@ -681,15 +634,14 @@ namespace
 		return false;
 	}
 
-	SocketType OutputTypeOf(const Importer& importer, u32 descriptionNode, u32 output)
+	material::SocketType OutputTypeOf(const Importer& importer, u32 descriptionNode, u32 output)
 	{
 		const u32 kind = importer.m_Description.m_Nodes[descriptionNode].m_Type;
 
-		return importer.m_Catalogue.m_Sockets
-			.m_Type[importer.m_Catalogue.m_OutputBegin[kind] + output];
+		return importer.m_Catalogue.m_Sockets.m_Type[importer.m_Catalogue.m_OutputBegin[kind] + output];
 	}
 
-	u32 AddDescriptionNode(Importer& importer, u32 kind, Vec2 position, bool hasPosition)
+	u32 AddDescriptionNode(Importer& importer, u32 kind, material::Vec2 position, bool hasPosition)
 	{
 		importer.m_Description.m_Nodes.push_back({ .m_Type = kind, .m_Position = position });
 		importer.m_HasPosition.push_back(hasPosition ? 1 : 0);
@@ -697,46 +649,35 @@ namespace
 		return static_cast<u32>(importer.m_Description.m_Nodes.size() - 1);
 	}
 
-	void AddLinkDescription(
-		Importer& importer,
-		u32 fromNode,
-		u32 fromOutput,
-		u32 toNode,
-		u32 toInput
-	)
+	void AddLinkDescription(Importer& importer, u32 fromNode, u32 fromOutput, u32 toNode, u32 toInput)
 	{
-		importer.m_Description.m_Links.push_back({ .m_FromNode = fromNode,
-												   .m_FromOutput = fromOutput,
-												   .m_ToNode = toNode,
-												   .m_ToInput = toInput });
+		importer.m_Description.m_Links.push_back({
+			.m_FromNode = fromNode,
+			.m_FromOutput = fromOutput,
+			.m_ToNode = toNode,
+			.m_ToInput = toInput,
+		});
 	}
 
 	// Connects or sets input `input` of description node `toNode` from `source`. `consumerLabel` names the place in messages.
-	void Apply(
-		Importer& importer,
-		u32 toNode,
-		u32 input,
-		const Source& source,
-		const std::string& consumerLabel
-	)
+	void Apply(Importer& importer, u32 toNode, u32 input, const Source& source, const std::string& consumerLabel)
 	{
-		const NodeCatalog& catalogue = importer.m_Catalogue;
+		const material::NodeCatalog& catalogue = importer.m_Catalogue;
 		const u32 kind = importer.m_Description.m_Nodes[toNode].m_Type;
 		const u32 socket = catalogue.m_InputBegin[kind] + input;
-		const SocketType type = catalogue.m_Sockets.m_Type[socket];
+		const material::SocketType type = catalogue.m_Sockets.m_Type[socket];
 
 		if (source.m_Type == Source::Kind::VALUE)
 		{
-			Vec4 value;
+			material::Vec4 value;
 
 			if (!FitValue(source, type, value))
 			{
 				Warn
 				(
 					importer,
-					consumerLabel + ": a value with " + std::to_string(source.m_Count) +
-						" components does not fit input '" + catalogue.m_Sockets.m_Name[socket] +
-						"' (left at its default)"
+					consumerLabel + ": a value with " + std::to_string(source.m_Count) + " components does not fit input '" +
+						catalogue.m_Sockets.m_Name[socket] + "' (left at its default)"
 				);
 
 				return;
@@ -756,19 +697,19 @@ namespace
 			return;
 		}
 
-		const SocketType from = OutputTypeOf(importer, source.m_Node, source.m_Output);
-		const bool isBroadcast = from == SocketType::FLOAT &&
-			(type == SocketType::VEC2 || type == SocketType::VEC3 || type == SocketType::COLOR);
+		const material::SocketType from = OutputTypeOf(importer, source.m_Node, source.m_Output);
+		const bool isBroadcast = from == material::SocketType::FLOAT &&
+			(type == material::SocketType::VEC2 || type == material::SocketType::VEC3 || type == material::SocketType::COLOR);
 
-		const bool isVectorColor = (from == SocketType::COLOR && type == SocketType::VEC3) ||
-			(from == SocketType::VEC3 && type == SocketType::COLOR);
+		const bool isVectorColor = (from == material::SocketType::COLOR && type == material::SocketType::VEC3) ||
+			(from == material::SocketType::VEC3 && type == material::SocketType::COLOR);
 
 		if (from == type || isBroadcast || isVectorColor)
 		{
 			AddLinkDescription(importer, source.m_Node, source.m_Output, toNode, input);
 		}
-		else if ((from == SocketType::COLOR || from == SocketType::VEC3) &&
-				 type == SocketType::FLOAT && importer.m_SeparateKind != INVALID_TYPE)
+		else if ((from == material::SocketType::COLOR || from == material::SocketType::VEC3) &&
+				 type == material::SocketType::FLOAT && importer.m_SeparateKind != material::INVALID_TYPE)
 		{
 			// PrismLab has no implicit colour -> float conversion: take the first channel through SeparateXyz.
 			const u32 separate = AddDescriptionNode(importer, importer.m_SeparateKind, {}, false);
@@ -787,9 +728,8 @@ namespace
 			Warn
 			(
 				importer,
-				consumerLabel + ": a " + TypeName(from) + " cannot feed input '" +
-					catalogue.m_Sockets.m_Name[socket] + "' (" + TypeName(type) +
-					"), left at its default"
+				consumerLabel + ": a " + material::mtlx::TypeName(from) + " cannot feed input '" +
+					catalogue.m_Sockets.m_Name[socket] + "' (" + material::mtlx::TypeName(type) + "), left at its default"
 			);
 		}
 	}
@@ -798,8 +738,8 @@ namespace
 
 	void ImportDirect(Importer& importer, const Node& node)
 	{
-		const KindMapping mapping = MappingOfNode(importer, node);
-		const NodeCatalog& catalogue = importer.m_Catalogue;
+		const material::mtlx::KindMapping mapping = MappingOfNode(importer, node);
+		const material::NodeCatalog& catalogue = importer.m_Catalogue;
 		const u32 inputCount = catalogue.m_InputCount[node.m_Type];
 		std::string missing;
 
@@ -828,15 +768,14 @@ namespace
 		{
 			importer.m_Report.Add
 			(
-				Severity::INFO,
-				Label(importer, node) + ": no value for " + missing +
-					" in the file, PrismLab's default is used"
+				material::Severity::INFO,
+				Label(importer, node) + ": no value for " + missing + " in the file, PrismLab's default is used"
 			);
 		}
 	}
 
 	// True when `value` is the grey `grey` in all three components.
-	bool IsGrey(const Vec4& value, f32 grey)
+	bool IsGrey(const material::Vec4& value, f32 grey)
 	{
 		return std::fabs(value.x - grey) < VALUE_TOLERANCE &&
 			std::fabs(value.y - grey) < VALUE_TOLERANCE &&
@@ -853,30 +792,30 @@ namespace
 			return false;
 		}
 
-		const Element& element = ElementOf(importer, input);
+		const material::mtlx::Element& element = ElementOf(importer, input);
 
-		const bool hasValue = FindAttribute(element, "value") != nullptr;
+		const bool hasValue = material::mtlx::FindAttribute(element, "value") != nullptr;
 
 		if (hasValue)
 		{
 			return true;
 		}
 
-		const bool hasNodeName = FindAttribute(element, "nodename") != nullptr;
+		const bool hasNodeName = material::mtlx::FindAttribute(element, "nodename") != nullptr;
 
 		if (hasNodeName)
 		{
 			return true;
 		}
 
-		const bool hasNodeGraph = FindAttribute(element, "nodegraph") != nullptr;
+		const bool hasNodeGraph = material::mtlx::FindAttribute(element, "nodegraph") != nullptr;
 
 		if (hasNodeGraph)
 		{
 			return true;
 		}
 
-		const bool hasInterfaceName = FindAttribute(element, "interfacename") != nullptr;
+		const bool hasInterfaceName = material::mtlx::FindAttribute(element, "interfacename") != nullptr;
 
 		return hasInterfaceName;
 	}
@@ -885,16 +824,12 @@ namespace
 	// the constant (0, 0) as its default, so a TextureCoordinate node is added and linked.
 	void LinkDefaultTexcoord(Importer& importer, u32 toNode, u32 input, const std::string& label)
 	{
-		const u32 texcoordType = FindKindByForm(importer.m_Catalogue, Form::TEXCOORD);
+		const u32 texcoordType = material::mtlx::FindKindByForm(importer.m_Catalogue, material::mtlx::Form::TEXCOORD);
 
-		if (texcoordType == INVALID_TYPE)
+		if (texcoordType == material::INVALID_TYPE)
 		{
-			Warn
-			(
-				importer,
-				label +
-					": no texcoord, and the catalogue has no texture coordinate node to read UV set 0"
-			);
+			Warn(importer, label +
+				": no texcoord, and the catalogue has no texture coordinate node to read UV set 0");
 
 			return;
 		}
@@ -903,7 +838,7 @@ namespace
 		AddLinkDescription(importer, texcoord, 0, toNode, input);
 		importer.m_Report.Add
 		(
-			Severity::INFO,
+			material::Severity::INFO,
 			label +
 				": no texcoord in the file, a TextureCoordinate node was added (MaterialX reads UV set 0)"
 		);
@@ -911,19 +846,12 @@ namespace
 
 	void ImportChecker(Importer& importer, const Node& node)
 	{
-		const KindMapping mapping = MappingOfNode(importer, node);
+		const material::mtlx::KindMapping mapping = MappingOfNode(importer, node);
 		const std::string label = Label(importer, node);
 
 		if (IsInputSet(importer, node, mapping.InputName(0)))
 		{
-			Apply
-			(
-				importer,
-				node.m_Description,
-				0,
-				ReadInput(importer, node, mapping.InputName(0)),
-				label
-			);
+			Apply(importer, node.m_Description, 0, ReadInput(importer, node, mapping.InputName(0)), label);
 		}
 		else
 		{
@@ -936,12 +864,8 @@ namespace
 		{
 			if (std::fabs(tiling.m_Value.x - tiling.m_Value.y) > VALUE_TOLERANCE)
 			{
-				Warn
-				(
-					importer,
-					label +
-						": uvtiling has different u and v tiling, PrismLab's checker has one scale (u used)"
-				);
+				Warn(importer, label +
+					": uvtiling has different u and v tiling, PrismLab's checker has one scale (u used)");
 			}
 
 			Apply(importer, node.m_Description, 1, ValueSource(tiling.m_Value.x), label);
@@ -954,9 +878,8 @@ namespace
 		// Absent colours are MaterialX's own defaults (white and black), which are not PrismLab's either.
 		const Source first = ReadInput(importer, node, "color1");
 		const Source second = ReadInput(importer, node, "color2");
-		const bool isFixedColors = first.m_Type == Source::Kind::VALUE &&
-			second.m_Type == Source::Kind::VALUE && IsGrey(first.m_Value, CHECKER_LIGHT) &&
-			IsGrey(second.m_Value, CHECKER_DARK);
+		const bool isFixedColors = first.m_Type == Source::Kind::VALUE && second.m_Type == Source::Kind::VALUE &&
+			IsGrey(first.m_Value, material::mtlx::CHECKER_LIGHT) && IsGrey(second.m_Value, material::mtlx::CHECKER_DARK);
 
 		if (!isFixedColors)
 		{
@@ -983,18 +906,17 @@ namespace
 	// past it).
 	bool ParseNamedSlot(std::string_view file, u32& slot)
 	{
-		const std::string_view prefix = TEXTURE_FILE_PREFIX;
+		const std::string_view prefix = material::mtlx::TEXTURE_FILE_PREFIX;
 
-		if (file.substr(0, prefix.size()) != prefix || file.size() <= prefix.size() ||
-			file[prefix.size()] < '0' || file[prefix.size()] > '9')
+		if (file.substr(0, prefix.size()) != prefix || file.size() <= prefix.size() || file[prefix.size()] < '0' ||
+			file[prefix.size()] > '9')
 		{
 			return false;
 		}
 
 		slot = 0;
 
-		for (size_t at = prefix.size();
-			 at < file.size() && file[at] >= '0' && file[at] <= '9' && slot < TEXTURE_SLOT_LIMIT;
+		for (size_t at = prefix.size(); at < file.size() && file[at] >= '0' && file[at] <= '9' && slot < TEXTURE_SLOT_LIMIT;
 			 ++at)
 		{
 			slot = slot * 10 + static_cast<u32>(file[at] - '0');
@@ -1009,7 +931,7 @@ namespace
 		const u32 element = FindInputElement(importer, node.m_Element, "file");
 
 		return element == NONE ? std::string_view()
-							   : AttributeOr(ElementOf(importer, element), "value");
+			: material::mtlx::AttributeOr(ElementOf(importer, element), "value");
 	}
 
 	// Marks the slots that "prismlab-slot-<n>" files of the imported images name, before any foreign file name gets a
@@ -1019,7 +941,7 @@ namespace
 		for (const Node& node : importer.m_Nodes)
 		{
 			if (node.m_Description == NONE || node.m_Role != Role::MAPPED ||
-				MappingOfNode(importer, node).m_Form != Form::IMAGE)
+				MappingOfNode(importer, node).m_Form != material::mtlx::Form::IMAGE)
 			{
 				continue;
 			}
@@ -1045,10 +967,9 @@ namespace
 				Warn
 				(
 					importer,
-					Label(importer, node) + ": file '" + std::string(file) +
-						"' names a texture slot past the last one (" +
-						std::to_string(TEXTURE_SLOT_LIMIT - 1) + "): slot " +
-						std::to_string(TEXTURE_SLOT_LIMIT - 1) + " is used"
+					Label(importer, node) + ": file '" + std::string(file) + "' names a texture slot past the last one (" +
+						std::to_string(TEXTURE_SLOT_LIMIT - 1) + "): slot " + std::to_string(TEXTURE_SLOT_LIMIT - 1) +
+						" is used"
 				);
 			}
 
@@ -1083,8 +1004,7 @@ namespace
 			Warn
 			(
 				importer,
-				Label(importer, node) + ": file '" + key +
-					"' finds no free texture slot (PrismLab has " +
+				Label(importer, node) + ": file '" + key + "' finds no free texture slot (PrismLab has " +
 					std::to_string(TEXTURE_SLOT_LIMIT) + "): it shares slot " + std::to_string(slot)
 			);
 		}
@@ -1093,9 +1013,9 @@ namespace
 			importer.m_IsSlotTaken[slot] = 1;
 			importer.m_Report.Add
 			(
-				Severity::INFO,
-				Label(importer, node) + ": file '" + key + "' uses texture slot " +
-					std::to_string(slot) + "; bind the image to that slot in the renderer"
+				material::Severity::INFO,
+				Label(importer, node) + ": file '" + key + "' uses texture slot " + std::to_string(slot) +
+					"; bind the image to that slot in the renderer"
 			);
 		}
 
@@ -1109,8 +1029,7 @@ namespace
 		const std::string label = Label(importer, node);
 		const u32 slot = TextureSlotOf(importer, node, FileOfImage(importer, node));
 		Apply(importer, node.m_Description, 2, ValueSource(static_cast<f32>(slot)), label);
-		const u32 texcoord =
-			FindInputElement(importer, node.m_Element, MappingOfNode(importer, node).InputName(0));
+		const u32 texcoord = FindInputElement(importer, node.m_Element, MappingOfNode(importer, node).InputName(0));
 
 		if (texcoord != NONE)
 		{
@@ -1131,14 +1050,7 @@ namespace
 					importer,
 					node.m_Description,
 					0,
-					ReadInputFromElement
-					(
-						importer,
-						node,
-						texcoord,
-						MappingOfNode(importer, node).InputName(0),
-						0
-					),
+					ReadInputFromElement(importer, node, texcoord, MappingOfNode(importer, node).InputName(0), 0),
 					label
 				);
 			}
@@ -1147,17 +1059,17 @@ namespace
 		for (const char* mode : { "uaddressmode", "vaddressmode" })
 		{
 			const u32 element = FindInputElement(importer, node.m_Element, mode);
-			const std::string_view value = element == NONE
+			const std::string_view value =
+				element == NONE
 				? std::string_view()
-				: AttributeOr(ElementOf(importer, element), "value");
+				: material::mtlx::AttributeOr(ElementOf(importer, element), "value");
 
 			if (!value.empty() && value != "periodic")
 			{
 				Warn
 				(
 					importer,
-					label + ": " + mode + " '" + std::string(value) +
-						"' is not supported, PrismLab's textures repeat"
+					label + ": " + mode + " '" + std::string(value) + "' is not supported, PrismLab's textures repeat"
 				);
 			}
 		}
@@ -1166,26 +1078,20 @@ namespace
 		const std::string_view filterValue =
 			filter == NONE
 			? std::string_view()
-			: AttributeOr(ElementOf(importer, filter), "value");
+			: material::mtlx::AttributeOr(ElementOf(importer, filter), "value");
 
 		if (!filterValue.empty() && filterValue != "linear")
 		{
 			Warn
 			(
 				importer,
-				label + ": filtertype '" + std::string(filterValue) +
-					"' is not supported, PrismLab's textures are bilinear"
+				label + ": filtertype '" + std::string(filterValue) + "' is not supported, PrismLab's textures are bilinear"
 			);
 		}
 	}
 
 	// color * weight as a Source: folded when both are values or the weight is 0 or 1, else a MultiplyColor node.
-	Source Weighted(
-		Importer& importer,
-		const Source& color,
-		const Source& weight,
-		const std::string& label
-	)
+	Source Weighted(Importer& importer, const Source& color, const Source& weight, const std::string& label)
 	{
 		if (weight.m_Type == Source::Kind::VALUE &&
 			std::fabs(weight.m_Value.x - 1.0f) < VALUE_TOLERANCE)
@@ -1201,9 +1107,9 @@ namespace
 
 		if (color.m_Type == Source::Kind::VALUE && weight.m_Type == Source::Kind::VALUE)
 		{
-			Vec4 base;
+			material::Vec4 base;
 
-			if (!FitValue(color, SocketType::COLOR, base))
+			if (!FitValue(color, material::SocketType::COLOR, base))
 			{
 				return color; // not a colour: Apply says so and leaves the input at its default
 			}
@@ -1213,13 +1119,9 @@ namespace
 			return ValueSource(base.x * factor, base.y * factor, base.z * factor, 3);
 		}
 
-		if (importer.m_MultiplyColorKind == INVALID_TYPE)
+		if (importer.m_MultiplyColorKind == material::INVALID_TYPE)
 		{
-			Warn
-			(
-				importer,
-				label + ": weight input ignored (the catalogue has no MultiplyColor node)"
-			);
+			Warn(importer, label + ": weight input ignored (the catalogue has no MultiplyColor node)");
 
 			return color;
 		}
@@ -1243,7 +1145,7 @@ namespace
 			return colorSource;
 		}
 
-		const Vec4& v = colorSource.m_Value;
+		const material::Vec4& v = colorSource.m_Value;
 
 		if (std::fabs(v.x - v.y) > VALUE_TOLERANCE || std::fabs(v.x - v.z) > VALUE_TOLERANCE)
 		{
@@ -1279,7 +1181,7 @@ namespace
 			{
 				importer.m_Report.Add
 				(
-					Severity::INFO,
+					material::Severity::INFO,
 					label + ": alpha is ignored, alpha_mode is OPAQUE (the default of gltf_pbr)"
 				);
 			}
@@ -1294,12 +1196,8 @@ namespace
 				return ValueSource(alpha.m_Value.x >= cutoff.m_Value.x ? 1.0f : 0.0f);
 			}
 
-			Warn
-			(
-				importer,
-				label +
-					": alpha_mode MASK has no equivalent for a linked alpha, alpha is the opacity"
-			);
+			Warn(importer, label +
+				": alpha_mode MASK has no equivalent for a linked alpha, alpha is the opacity");
 		}
 		else if (!isModeKnown)
 		{
@@ -1313,7 +1211,7 @@ namespace
 	struct Plan
 	{
 		const char* m_Color;
-		Vec4 m_ColorDefault;
+		material::Vec4 m_ColorDefault;
 		const char* m_ColorWeight; // multiplies the colour (nullptr = none)
 		f32 m_ColorWeightDefault;
 		const char* m_Metalness;
@@ -1323,7 +1221,7 @@ namespace
 		const char* m_Ior;
 		f32 m_IorDefault;
 		const char* m_Emission;
-		Vec4 m_EmissionDefault;
+		material::Vec4 m_EmissionDefault;
 		const char* m_EmissionWeight;
 		f32 m_EmissionWeightDefault;
 		const char* m_Normal;
@@ -1435,7 +1333,7 @@ namespace
 		if (node.m_Variant == SurfaceVariant::OPEN_PBR)
 		{
 			// The surface kind's own input names come from the catalogue (`mtlx_inputs`), not from this table.
-			const KindMapping mapping = MappingOfNode(importer, node);
+			const material::mtlx::KindMapping mapping = MappingOfNode(importer, node);
 			plan.m_Color = mapping.InputName(0);
 			plan.m_Metalness = mapping.InputName(1);
 			plan.m_Roughness = mapping.InputName(2);
@@ -1462,7 +1360,7 @@ namespace
 		return OrDefault(ReadInput(importer, node, name), fallback);
 	}
 
-	Source ColorDefaultSource(const Vec4& value)
+	Source ColorDefaultSource(const material::Vec4& value)
 	{
 		return ValueSource(value.x, value.y, value.z, 3);
 	}
@@ -1492,11 +1390,9 @@ namespace
 
 		if (node.m_Variant == SurfaceVariant::GLTF)
 		{
-			const Source mode =
-				ReadTracked(importer, node, used, "alpha_mode", ValueSource(GLTF_ALPHA_OPAQUE));
+			const Source mode = ReadTracked(importer, node, used, "alpha_mode", ValueSource(GLTF_ALPHA_OPAQUE));
 
-			const Source cutoff =
-				ReadTracked(importer, node, used, "alpha_cutoff", ValueSource(GLTF_ALPHA_CUTOFF));
+			const Source cutoff = ReadTracked(importer, node, used, "alpha_cutoff", ValueSource(GLTF_ALPHA_CUTOFF));
 
 			opacity = GltfOpacity(importer, opacity, mode, cutoff, label);
 		}
@@ -1521,7 +1417,7 @@ namespace
 	{
 		for (const u32 child : ElementOf(importer, node.m_Element).m_Children)
 		{
-			const Element& input = ElementOf(importer, child);
+			const material::mtlx::Element& input = ElementOf(importer, child);
 			const std::string& name = input.m_Name;
 
 			if (input.m_Category != "input" ||
@@ -1530,22 +1426,16 @@ namespace
 				continue;
 			}
 
-			const std::string_view value = AttributeOr(input, "value");
+			const std::string_view value = material::mtlx::AttributeOr(input, "value");
 			const bool isConnected =
-				FindAttribute(input, "nodename") || FindAttribute(input, "nodegraph");
+				material::mtlx::FindAttribute(input, "nodename") || material::mtlx::FindAttribute(input, "nodegraph");
 
-			const bool isOff = !isConnected && name.size() > 7 &&
-				name.compare(name.size() - 7, 7, "_weight") == 0 &&
+			const bool isOff = !isConnected && name.size() > 7 && name.compare(name.size() - 7, 7, "_weight") == 0 &&
 				(value == "0" || value == "0.0");
 
 			if (!isOff && (isConnected || !value.empty()))
 			{
-				Warn
-				(
-					importer,
-					label + ": input '" + name +
-						"' is not part of PrismLab's OpenPBR subset and is ignored"
-				);
+				Warn(importer, label + ": input '" + name + "' is not part of PrismLab's OpenPBR subset and is ignored");
 			}
 		}
 	}
@@ -1566,33 +1456,13 @@ namespace
 
 		if (plan.m_ColorWeight)
 		{
-			baseColor = Weighted
-			(
-				importer,
-				baseColor,
-				read(plan.m_ColorWeight, ValueSource(plan.m_ColorWeightDefault)),
-				label
-			);
+			baseColor = Weighted(importer, baseColor, read(plan.m_ColorWeight, ValueSource(plan.m_ColorWeightDefault)), label);
 		}
 
 		Apply(importer, target, 0, baseColor, label);
-		Apply
-		(
-			importer,
-			target,
-			1,
-			read(plan.m_Metalness, ValueSource(plan.m_MetalnessDefault)),
-			label
-		);
+		Apply(importer, target, 1, read(plan.m_Metalness, ValueSource(plan.m_MetalnessDefault)), label);
 
-		Apply
-		(
-			importer,
-			target,
-			2,
-			read(plan.m_Roughness, ValueSource(plan.m_RoughnessDefault)),
-			label
-		);
+		Apply(importer, target, 2, read(plan.m_Roughness, ValueSource(plan.m_RoughnessDefault)), label);
 
 		Apply(importer, target, 3, read(plan.m_Ior, ValueSource(plan.m_IorDefault)), label);
 		const Source emission = read(plan.m_Emission, ColorDefaultSource(plan.m_EmissionDefault));
@@ -1601,13 +1471,7 @@ namespace
 			importer,
 			target,
 			4,
-			Weighted
-			(
-				importer,
-				emission,
-				read(plan.m_EmissionWeight, ValueSource(plan.m_EmissionWeightDefault)),
-				label
-			),
+			Weighted(importer, emission, read(plan.m_EmissionWeight, ValueSource(plan.m_EmissionWeightDefault)), label),
 			label
 		);
 
@@ -1625,7 +1489,7 @@ namespace
 		const std::string_view value =
 			space == NONE
 			? std::string_view()
-			: AttributeOr(ElementOf(importer, space), "value");
+			: material::mtlx::AttributeOr(ElementOf(importer, space), "value");
 
 		if (value.empty() && node.m_Category == "normal")
 		{
@@ -1641,8 +1505,7 @@ namespace
 			Warn
 			(
 				importer,
-				Label(importer, node) + ": space '" + std::string(value) +
-					"' is not supported, the world space vector is used"
+				Label(importer, node) + ": space '" + std::string(value) + "' is not supported, the world space vector is used"
 			);
 		}
 	}
@@ -1651,32 +1514,20 @@ namespace
 	{
 		const u32 index = FindInputElement(importer, node.m_Element, "index");
 
-		if (index != NONE && AttributeOr(ElementOf(importer, index), "value") != "0")
+		if (index != NONE && material::mtlx::AttributeOr(ElementOf(importer, index), "value") != "0")
 		{
 			Warn
 			(
 				importer,
 				label + ": only UV set 0 is available, index " +
-					std::string(AttributeOr(ElementOf(importer, index), "value")) + " reads set 0"
+					std::string(material::mtlx::AttributeOr(ElementOf(importer, index), "value")) + " reads set 0"
 			);
 		}
 	}
 
-	void ImportClamp(
-		Importer& importer,
-		const Node& node,
-		const KindMapping& mapping,
-		const std::string& label
-	)
+	void ImportClamp(Importer& importer, const Node& node, const material::mtlx::KindMapping& mapping, const std::string& label)
 	{
-		Apply
-		(
-			importer,
-			node.m_Description,
-			0,
-			ReadInput(importer, node, mapping.InputName(0)),
-			label
-		);
+		Apply(importer, node.m_Description, 0, ReadInput(importer, node, mapping.InputName(0)), label);
 
 		const Source low = ReadInput(importer, node, "low");
 		const Source high = ReadInput(importer, node, "high");
@@ -1688,18 +1539,14 @@ namespace
 		if (!isUnit &&
 			(low.m_Type != Source::Kind::NONE || high.m_Type != Source::Kind::NONE))
 		{
-			Warn
-			(
-				importer,
-				label +
-					": PrismLab's Clamp only clamps to [0, 1], the low and high inputs are ignored"
-			);
+			Warn(importer, label +
+				": PrismLab's Clamp only clamps to [0, 1], the low and high inputs are ignored");
 		}
 	}
 
 	void ImportNodeLinks(Importer& importer, const Node& node)
 	{
-		const KindMapping mapping = MappingOfNode(importer, node);
+		const material::mtlx::KindMapping mapping = MappingOfNode(importer, node);
 		const std::string label = Label(importer, node);
 
 		if (node.m_Role == Role::SURFACE)
@@ -1711,72 +1558,37 @@ namespace
 
 		if (node.m_Role == Role::MATERIAL)
 		{
-			Apply
-			(
-				importer,
-				node.m_Description,
-				0,
-				ReadInput(importer, node, mapping.InputName(0)),
-				label
-			);
+			Apply(importer, node.m_Description, 0, ReadInput(importer, node, mapping.InputName(0)), label);
 
 			return;
 		}
 
-		const Form form = mapping.m_Form;
+		const material::mtlx::Form form = mapping.m_Form;
 
 		switch (form)
 		{
-		case Form::CONSTANT:
-			Apply
-			(
-				importer,
-				node.m_Description,
-				0,
-				ReadInput(importer, node, mapping.InputName(0)),
-				label
-			);
+		case material::mtlx::Form::CONSTANT:
+			Apply(importer, node.m_Description, 0, ReadInput(importer, node, mapping.InputName(0)), label);
 
 			break;
-		case Form::TEXCOORD: WarnTexcoordIndex(importer, node, label); break;
-		case Form::GEOMETRY: WarnUnsupportedSpace(importer, node); break;
-		case Form::DIRECT:
-		case Form::SEPARATE: ImportDirect(importer, node); break;
-		case Form::CLAMP: ImportClamp(importer, node, mapping, label); break;
-		case Form::IMAGE: ImportImage(importer, node); break;
-		case Form::CHECKER: ImportChecker(importer, node); break;
-		case Form::FRESNEL:
-			Apply
-			(
-				importer,
-				node.m_Description,
-				0,
-				ReadInput(importer, node, mapping.InputName(0)),
-				label
-			);
+		case material::mtlx::Form::TEXCOORD: WarnTexcoordIndex(importer, node, label); break;
+		case material::mtlx::Form::GEOMETRY: WarnUnsupportedSpace(importer, node); break;
+		case material::mtlx::Form::DIRECT:
+		case material::mtlx::Form::SEPARATE: ImportDirect(importer, node); break;
+		case material::mtlx::Form::CLAMP: ImportClamp(importer, node, mapping, label); break;
+		case material::mtlx::Form::IMAGE: ImportImage(importer, node); break;
+		case material::mtlx::Form::CHECKER: ImportChecker(importer, node); break;
+		case material::mtlx::Form::FRESNEL:
+			Apply(importer, node.m_Description, 0, ReadInput(importer, node, mapping.InputName(0)), label);
 
-			Apply
-			(
-				importer,
-				node.m_Description,
-				1,
-				ReadInput(importer, node, mapping.InputName(1)),
-				label
-			);
+			Apply(importer, node.m_Description, 1, ReadInput(importer, node, mapping.InputName(1)), label);
 
-			Apply
-			(
-				importer,
-				node.m_Description,
-				2,
-				ReadInput(importer, node, mapping.InputName(2)),
-				label
-			);
+			Apply(importer, node.m_Description, 2, ReadInput(importer, node, mapping.InputName(2)), label);
 
 			break;
-		case Form::SURFACE:
-		case Form::OUTPUT:
-		case Form::NONE:
+		case material::mtlx::Form::SURFACE:
+		case material::mtlx::Form::OUTPUT:
+		case material::mtlx::Form::NONE:
 		default: break;
 		}
 	}
@@ -1822,7 +1634,7 @@ namespace
 	// Positions for nodes the file gave none: columns by depth (longest path from a source), rows in order.
 	void LayoutUnpositioned(Importer& importer)
 	{
-		MaterialDescription& description = importer.m_Description;
+		material::MaterialDescription& description = importer.m_Description;
 		const u32 count = static_cast<u32>(description.m_Nodes.size());
 
 		if (std::all_of
@@ -1841,7 +1653,7 @@ namespace
 		std::vector<u32> inDegree(count, 0);
 		std::vector<u32> firstOut(count + 1, 0);
 
-		for (const DescriptionLink& link : description.m_Links)
+		for (const material::DescriptionLink& link : description.m_Links)
 		{
 			++inDegree[link.m_ToNode];
 			++firstOut[link.m_FromNode + 1];
@@ -1855,7 +1667,7 @@ namespace
 		std::vector<u32> outTargets(description.m_Links.size());
 		std::vector<u32> fill(firstOut.begin(), firstOut.end() - 1);
 
-		for (const DescriptionLink& link : description.m_Links)
+		for (const material::DescriptionLink& link : description.m_Links)
 		{
 			outTargets[fill[link.m_FromNode]++] = link.m_ToNode;
 		}
@@ -1917,10 +1729,10 @@ namespace
 
 			for (const u32 child : ElementOf(importer, node.m_Element).m_Children)
 			{
-				const Element& input = ElementOf(importer, child);
-				const bool isSet = FindAttribute(input, "value") ||
-					FindAttribute(input, "nodename") || FindAttribute(input, "nodegraph") ||
-					FindAttribute(input, "interfacename");
+				const material::mtlx::Element& input = ElementOf(importer, child);
+				const bool isSet = material::mtlx::FindAttribute(input, "value") ||
+					material::mtlx::FindAttribute(input, "nodename") || material::mtlx::FindAttribute(input, "nodegraph") ||
+					material::mtlx::FindAttribute(input, "interfacename");
 
 				if (input.m_Category != "input" || importer.m_IsInputRead[child] || !isSet)
 				{
@@ -1930,8 +1742,7 @@ namespace
 				Warn
 				(
 					importer,
-					Label(importer, node) + ": input '" + input.m_Name +
-						"' has no equivalent in PrismLab and is ignored"
+					Label(importer, node) + ": input '" + input.m_Name + "' has no equivalent in PrismLab and is ignored"
 				);
 			}
 		}
@@ -1939,9 +1750,9 @@ namespace
 
 	bool ParseFloat(std::string_view text, f32& out)
 	{
-		Vec4 value;
+		material::Vec4 value;
 
-		if (!ParseValue(text, 1, value))
+		if (!material::mtlx::ParseValue(text, 1, value))
 		{
 			return false;
 		}
@@ -1960,7 +1771,7 @@ namespace
 	u32 FlippedViewSource(Importer& importer, const Node& node)
 	{
 		if (node.m_Category != "multiply" ||
-			AttributeOr(ElementOf(importer, node.m_Element), "type") != "vector3")
+			material::mtlx::AttributeOr(ElementOf(importer, node.m_Element), "type") != "vector3")
 		{
 			return NONE;
 		}
@@ -1973,16 +1784,16 @@ namespace
 			return NONE;
 		}
 
-		const Element& factor = ElementOf(importer, second);
-		const u32 count = ComponentsOfTypeName(AttributeOr(factor, "type"));
-		Vec4 value;
+		const material::mtlx::Element& factor = ElementOf(importer, second);
+		const u32 count = ComponentsOfTypeName(material::mtlx::AttributeOr(factor, "type"));
+		material::Vec4 value;
 
 		if (count != 1 && count != 3)
 		{
 			return NONE;
 		}
 
-		const bool isValueParsed = ParseValue(AttributeOr(factor, "value"), count, value);
+		const bool isValueParsed = material::mtlx::ParseValue(material::mtlx::AttributeOr(factor, "value"), count, value);
 
 		if (!isValueParsed)
 		{
@@ -1990,8 +1801,8 @@ namespace
 		}
 
 		const bool isViewFlip = count == 1
-			? std::fabs(value.x - VIEW_FLIP) < VALUE_TOLERANCE
-										   : IsGrey(value, VIEW_FLIP);
+			? std::fabs(value.x - material::mtlx::VIEW_FLIP) < VALUE_TOLERANCE
+										   : IsGrey(value, material::mtlx::VIEW_FLIP);
 
 		if (!isViewFlip)
 		{
@@ -2001,23 +1812,24 @@ namespace
 		std::string outputName;
 		const u32 source = ResolveConnection(importer, node, first, outputName);
 
-		return source != NONE && importer.m_Nodes[source].m_Category == VIEW_DIRECTION_CATEGORY
+		return source != NONE && importer.m_Nodes[source].m_Category == material::mtlx::VIEW_DIRECTION_CATEGORY
 			? source
 			: NONE;
 	}
 
 	// The catalogue row mapped to MaterialX's viewdirection, or INVALID_TYPE.
-	u32 FindViewDirectionType(const NodeCatalog& catalogue)
+	u32 FindViewDirectionType(const material::NodeCatalog& catalogue)
 	{
 		for (u32 type = 0; type < catalogue.Count(); ++type)
 		{
-			if (std::string_view(MappingFor(catalogue, type).m_Category) == VIEW_DIRECTION_CATEGORY)
+			if (std::string_view(material::mtlx::MappingFor(catalogue, type).m_Category) ==
+				material::mtlx::VIEW_DIRECTION_CATEGORY)
 			{
 				return type;
 			}
 		}
 
-		return INVALID_TYPE;
+		return material::INVALID_TYPE;
 	}
 
 	// Gives the included multiplies by -1 over a viewdirection their meaning (ViewDirection, or the helper of an unlinked
@@ -2026,7 +1838,7 @@ namespace
 	{
 		const u32 viewType = FindViewDirectionType(importer.m_Catalogue);
 
-		if (viewType == INVALID_TYPE)
+		if (viewType == material::INVALID_TYPE)
 		{
 			return;
 		}
@@ -2045,7 +1857,7 @@ namespace
 
 			if (source != NONE)
 			{
-				const bool isHelper = node.m_Name.find(HELPER_MARK) != std::string::npos &&
+				const bool isHelper = node.m_Name.find(material::mtlx::HELPER_MARK) != std::string::npos &&
 					node.m_Name.find("attr_") != std::string::npos;
 				node.m_Role = isHelper ? Role::ATTRIBUTE_HELPER : Role::MAPPED;
 				node.m_Type = viewType;
@@ -2086,14 +1898,10 @@ namespace
 	// consumers link to), or `view` when the catalogue cannot express it.
 	u32 AddViewFlip(Importer& importer, const Node& node, u32 view)
 	{
-		if (importer.m_MultiplyColorKind == INVALID_TYPE)
+		if (importer.m_MultiplyColorKind == material::INVALID_TYPE)
 		{
-			Warn
-			(
-				importer,
-				Label(importer, node) +
-					": the direction stays reversed (the catalogue has no MultiplyColor node)"
-			);
+			Warn(importer, Label(importer, node) +
+				": the direction stays reversed (the catalogue has no MultiplyColor node)");
 
 			return view;
 		}
@@ -2105,13 +1913,13 @@ namespace
 			importer,
 			flip,
 			1,
-			ValueSource(VIEW_FLIP, VIEW_FLIP, VIEW_FLIP, 3),
+			ValueSource(material::mtlx::VIEW_FLIP, material::mtlx::VIEW_FLIP, material::mtlx::VIEW_FLIP, 3),
 			Label(importer, node)
 		);
 
 		importer.m_Report.Add
 		(
-			Severity::INFO,
+			material::Severity::INFO,
 			Label(importer, node) +
 				": MaterialX points it from the eye to the surface and PrismLab's ViewDirection "
 				"from the surface to the camera, a MultiplyColor by -1 was added"
@@ -2125,11 +1933,11 @@ namespace
 	// True when a surface shader feeds a MaterialOutput: without that the graph cannot be compiled.
 	bool IsSurfaceConnected(const Importer& importer)
 	{
-		const u32 surfaceType = FindKindByForm(importer.m_Catalogue, Form::SURFACE);
-		const u32 outputType = FindKindByForm(importer.m_Catalogue, Form::OUTPUT);
-		const MaterialDescription& description = importer.m_Description;
+		const u32 surfaceType = material::mtlx::FindKindByForm(importer.m_Catalogue, material::mtlx::Form::SURFACE);
+		const u32 outputType = material::mtlx::FindKindByForm(importer.m_Catalogue, material::mtlx::Form::OUTPUT);
+		const material::MaterialDescription& description = importer.m_Description;
 
-		for (const DescriptionLink& link : description.m_Links)
+		for (const material::DescriptionLink& link : description.m_Links)
 		{
 			if (description.m_Nodes[link.m_FromNode].m_Type == surfaceType &&
 				description.m_Nodes[link.m_ToNode].m_Type == outputType)
@@ -2143,8 +1951,8 @@ namespace
 
 	void WarnVersion(Importer& importer)
 	{
-		const Element& root = ElementOf(importer, importer.m_File.m_Root);
-		const std::string_view version = AttributeOr(root, "version");
+		const material::mtlx::Element& root = ElementOf(importer, importer.m_File.m_Root);
+		const std::string_view version = material::mtlx::AttributeOr(root, "version");
 
 		if (version.empty())
 		{
@@ -2152,22 +1960,12 @@ namespace
 		}
 		else if (version.substr(0, 2) != "1.")
 		{
-			Warn
-			(
-				importer,
-				"MaterialX version " + std::string(version) +
-					" is not 1.x: the file may not read correctly"
-			);
+			Warn(importer, "MaterialX version " + std::string(version) + " is not 1.x: the file may not read correctly");
 		}
 	}
 
 	// Fills `materials` and picks the material to import (`chosen`); false when the file has none or not the named one.
-	bool SelectMaterial(
-		Importer& importer,
-		const material::ImportOptions& options,
-		std::vector<u32>& materials,
-		u32& chosen
-	)
+	bool SelectMaterial(Importer& importer, const material::ImportOptions& options, std::vector<u32>& materials, u32& chosen)
 	{
 		std::vector<u32> shaders;
 
@@ -2187,7 +1985,7 @@ namespace
 		{
 			importer.m_Report.Add
 			(
-				Severity::ERROR,
+				material::Severity::ERROR,
 				"MaterialX import: the file has no surface shader (open_pbr_surface, standard_surface or gltf_pbr) and no "
 				"surfacematerial"
 			);
@@ -2212,7 +2010,7 @@ namespace
 		{
 			importer.m_Report.Add
 			(
-				Severity::ERROR,
+				material::Severity::ERROR,
 				"MaterialX import: no material named '" + options.m_MaterialName + "'"
 			);
 
@@ -2234,9 +2032,9 @@ namespace
 
 			importer.m_Report.Add
 			(
-				Severity::INFO,
-				"the file has " + std::to_string(candidates.size()) + " materials: '" +
-					importer.m_Nodes[chosen].m_Name + "' imported, not imported: " + others
+				material::Severity::INFO,
+				"the file has " + std::to_string(candidates.size()) + " materials: '" + importer.m_Nodes[chosen].m_Name +
+					"' imported, not imported: " + others
 			);
 		}
 		else
@@ -2264,21 +2062,21 @@ namespace
 				continue;
 			}
 
-			const Element& element = ElementOf(importer, node.m_Element);
+			const material::mtlx::Element& element = ElementOf(importer, node.m_Element);
 			f32 x = 0.0f;
 			f32 y = 0.0f;
-			const bool hasPosition = ParseFloat(AttributeOr(element, "xpos"), x) &&
-				ParseFloat(AttributeOr(element, "ypos"), y);
+			const bool hasPosition = ParseFloat(material::mtlx::AttributeOr(element, "xpos"), x) &&
+				ParseFloat(material::mtlx::AttributeOr(element, "ypos"), y);
 
 			node.m_Description = AddDescriptionNode
 			(
 				importer,
 				node.m_Type,
-				{ x * POSITION_UNIT, y * POSITION_UNIT },
+				{ x * material::mtlx::POSITION_UNIT, y * material::mtlx::POSITION_UNIT },
 				hasPosition
 			);
 
-			if (node.m_Category == VIEW_DIRECTION_CATEGORY)
+			if (node.m_Category == material::mtlx::VIEW_DIRECTION_CATEGORY)
 			{
 				node.m_Description = AddViewFlip(importer, node, node.m_Description);
 			}
@@ -2287,16 +2085,16 @@ namespace
 
 	void AddOutputForBareShader(Importer& importer, u32 chosen)
 	{
-		const u32 outputKind = FindKindByForm(importer.m_Catalogue, Form::OUTPUT);
+		const u32 outputKind = material::mtlx::FindKindByForm(importer.m_Catalogue, material::mtlx::Form::OUTPUT);
 		const Node& shader = importer.m_Nodes[chosen];
 
-		if (outputKind != INVALID_TYPE && shader.m_Description != NONE)
+		if (outputKind != material::INVALID_TYPE && shader.m_Description != NONE)
 		{
 			const u32 output = AddDescriptionNode(importer, outputKind, {}, false);
 			AddLinkDescription(importer, shader.m_Description, 0, output, 0);
 			importer.m_Report.Add
 			(
-				Severity::INFO,
+				material::Severity::INFO,
 				"the file has no surfacematerial: a MaterialOutput was added for " +
 					Label(importer, shader)
 			);
@@ -2313,7 +2111,7 @@ namespace
 				(
 					importer,
 					"unsupported node " + Label(importer, node) + " (type " +
-						std::string(AttributeOr(ElementOf(importer, node.m_Element), "type")) +
+						std::string(material::mtlx::AttributeOr(ElementOf(importer, node.m_Element), "type")) +
 						") is not imported"
 				);
 
@@ -2328,13 +2126,13 @@ namespace material
 
 	bool ImportMaterialX(
 		std::string_view text,
-		const NodeCatalog& catalogue,
+		const material::NodeCatalog& catalogue,
 		const ImportOptions& options,
-		MaterialDescription& description,
-		Report& report
+		material::MaterialDescription& description,
+		material::Report& report
 	)
 	{
-		description = MaterialDescription{};
+		description = material::MaterialDescription{};
 		Importer importer{
 			.m_Catalogue = catalogue,
 			.m_Description = description,
@@ -2346,8 +2144,8 @@ namespace material
 			.m_HasPosition = {},
 			.m_TextureSlots = {},
 			.m_IsSlotTaken = {},
-			.m_MultiplyColorKind = INVALID_TYPE,
-			.m_SeparateKind = INVALID_TYPE,
+			.m_MultiplyColorKind = material::INVALID_TYPE,
+			.m_SeparateKind = material::INVALID_TYPE,
 		};
 
 		// The MaterialX library parses, upgrades older versions to 1.39 and validates; it reports a non-XML file, a root
@@ -2362,7 +2160,7 @@ namespace material
 
 		// the one kind the weights and conversions insert
 		importer.m_MultiplyColorKind = FindNodeType(catalogue, "MultiplyColor");
-		importer.m_SeparateKind = FindKindByForm(catalogue, Form::SEPARATE);
+		importer.m_SeparateKind = material::mtlx::FindKindByForm(catalogue, material::mtlx::Form::SEPARATE);
 		IndexNodes(importer);
 
 		// Which nodes to import: everything, or what the chosen material uses when the file has several.
@@ -2404,12 +2202,12 @@ namespace material
 		{
 			report.Add
 			(
-				Severity::ERROR,
+				material::Severity::ERROR,
 				"MaterialX import: no surface shader could be mapped, the material's surfaceshader input must be fed by "
 				"open_pbr_surface, standard_surface or gltf_pbr"
 			);
 
-			description = MaterialDescription{};
+			description = material::MaterialDescription{};
 
 			return false;
 		}

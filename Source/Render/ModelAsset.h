@@ -136,13 +136,7 @@ namespace render
 	// Splits the rotation / scale / translation out of an affine matrix (no shear: scale is the length of each column). `rotation` is a unit
 	// quaternion x y z w. The inverse of composing translation * rotation * scale. A mirroring matrix (negative determinant) gets
 	// a negative x scale, so the rotation stays a proper rotation.
-	void DecomposeAffine
-	(
-		const core::Affine& matrix,
-		f32 (&translation)[3],
-		f32 (&rotation)[4],
-		f32 (&scale)[3]
-	);
+	void DecomposeAffine(const core::Affine& matrix, f32 (&translation)[3], f32 (&rotation)[4], f32 (&scale)[3]);
 
 	// Fills m_Bounds from the instances' primitive bounds.
 	void ComputeModelBounds(ModelAsset& model);

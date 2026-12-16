@@ -45,20 +45,10 @@ namespace platform
 	[[nodiscard]] PlatformStatus ReserveAddressSpace(u64 sizeBytes, VirtualRegion& region);
 
 	// Makes [offset, offset + size) of the region readable and writable; contents start as zero.
-	[[nodiscard]] PlatformStatus CommitPages
-	(
-		const VirtualRegion& region,
-		u64 offsetBytes,
-		u64 sizeBytes
-	);
+	[[nodiscard]] PlatformStatus CommitPages(const VirtualRegion& region, u64 offsetBytes, u64 sizeBytes);
 
 	// Gives the memory back to the system but keeps the address range reserved. Contents are lost.
-	[[nodiscard]] PlatformStatus DecommitPages
-	(
-		const VirtualRegion& region,
-		u64 offsetBytes,
-		u64 sizeBytes
-	);
+	[[nodiscard]] PlatformStatus DecommitPages(const VirtualRegion& region, u64 offsetBytes, u64 sizeBytes);
 
 	// Releases the whole reservation (committed pages included).
 	[[nodiscard]] PlatformStatus ReleaseAddressSpace(VirtualRegion& region);

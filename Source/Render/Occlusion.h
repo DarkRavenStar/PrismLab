@@ -70,8 +70,7 @@ namespace render
 			min = 1.0f,
 			max = 12.0f,
 			step = 1.0f,
-			tooltip =
-				"Most pyramid levels (each is a texture and a compute pass); fewer levels test big spheres less tightly"
+			tooltip = "Most pyramid levels (each is a texture and a compute pass); fewer levels test big spheres less tightly"
 		)
 		u32 m_MaxPyramidLevels = HIZ_MAX_LEVELS;
 	};
@@ -100,13 +99,7 @@ namespace render
 		f32 m_NearestDepth = 0.0f; // smallest depth of the box corners, never below 0
 	};
 
-	SphereScreenBounds ProjectSphere
-	(
-		const core::Mat4& viewProjection,
-		const core::Sphere& sphere,
-		u32 width,
-		u32 height
-	);
+	SphereScreenBounds ProjectSphere(const core::Mat4& viewProjection, const core::Sphere& sphere, u32 width, u32 height);
 
 	// The lowest-resolution level whose texels cover the rectangle with at most two texels per side (all of them are then read at
 	// one level), at most `levelCount - 1`.
@@ -122,14 +115,7 @@ namespace render
 	};
 
 	// Every level is a parallel loop over its rows on `jobs` (the app's job system; null = on the calling thread).
-	void BuildHizPyramid
-	(
-		const f32* depth,
-		u32 width,
-		u32 height,
-		HizPyramid& pyramid,
-		jobs::JobSystem* jobs = nullptr
-	);
+	void BuildHizPyramid(const f32* depth, u32 width, u32 height, HizPyramid& pyramid, jobs::JobSystem* jobs = nullptr);
 
 	// The farthest depth over the pyramid texels that cover `bounds` at `level`.
 	f32 HizFarthestDepth(const HizPyramid& pyramid, const SphereScreenBounds& bounds, u32 level);

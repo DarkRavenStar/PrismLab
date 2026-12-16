@@ -36,9 +36,5 @@ namespace editor
 
 	// Draws the panel's content inside the current ImGui window. `layout` keeps the rows between frames (it belongs to
 	// this panel; it follows whatever history it is given).
-	HistoryPanelResult DrawHistoryPanel
-	(
-		const undo::UndoHistory& history,
-		undo::HistoryLayout& layout
-	);
+	HistoryPanelResult DrawHistoryPanel(const undo::UndoHistory& history, undo::HistoryLayout& layout);
 } // namespace editor

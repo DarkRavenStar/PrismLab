@@ -82,8 +82,6 @@
 #include "UI/Canvas.h"
 #include "UI/Theme.h"
 
-using namespace editor_host;
-
 namespace
 {
 	constexpr int SMOKE_FRAME_COUNT = 3;
@@ -153,11 +151,7 @@ namespace
 		}
 
 		ImGuiViewportP* viewport = static_cast<ImGuiViewportP*>(ImGui::GetMainViewport());
-		const ImVec2 insetMin
-		(
-			std::max(static_cast<float>(safeArea.x), 0.0f),
-			std::max(static_cast<float>(safeArea.y), 0.0f)
-		);
+		const ImVec2 insetMin(std::max(static_cast<float>(safeArea.x), 0.0f), std::max(static_cast<float>(safeArea.y), 0.0f));
 
 		const ImVec2 insetMax
 		(
@@ -213,11 +207,7 @@ namespace
 		return status;
 	}
 
-	platform::PlatformStatus WriteContentUri(
-		const char* uri,
-		std::span<const u8> bytes,
-		void* userData
-	)
+	platform::PlatformStatus WriteContentUri(const char* uri, std::span<const u8> bytes, void* userData)
 	{
 		MARK_UNUSED(userData);
 		SDL_IOStream* stream = SDL_IOFromFile(uri, "wb");
@@ -229,14 +219,12 @@ namespace
 			return platform::PlatformStatus::IO_ERROR;
 		}
 
-		const bool isWritten =
-			bytes.empty() || SDL_WriteIO(stream, bytes.data(), bytes.size()) == bytes.size();
+		const bool isWritten = bytes.empty() || SDL_WriteIO(stream, bytes.data(), bytes.size()) == bytes.size();
 
 		const bool isFlushed = isWritten && SDL_FlushIO(stream);
 		const bool isClosed = SDL_CloseIO(stream); // always, also after a failure
 
-		return isFlushed && isClosed ? platform::PlatformStatus::OK
-									 : platform::PlatformStatus::IO_ERROR;
+		return isFlushed && isClosed ? platform::PlatformStatus::OK : platform::PlatformStatus::IO_ERROR;
 	}
 
 	// Registers the handler for its own lifetime, so every way out of main clears it.
@@ -321,17 +309,11 @@ namespace
 	}
 
 	// Fills `bytes` and returns its data pointer (null when the font is missing); `size` receives the byte count.
-	void* LoadFontFile(
-		const platform::PlatformContext& platformContext,
-		const char* name,
-		std::vector<u8>& bytes,
-		size_t& size
-	)
+	void* LoadFontFile(const platform::PlatformContext& platformContext, const char* name, std::vector<u8>& bytes, size_t& size)
 	{
 		char assetPath[256];
 		std::snprintf(assetPath, sizeof(assetPath), "fonts/%s", name);
-		const platform::PlatformStatus status =
-			platform::ReadWholeAsset(platformContext, assetPath, bytes);
+		const platform::PlatformStatus status = platform::ReadWholeAsset(platformContext, assetPath, bytes);
 
 		if (status != platform::PlatformStatus::OK)
 		{
@@ -372,8 +354,7 @@ namespace
 		}
 
 		std::sort(values.begin(), values.end());
-		const std::size_t index =
-			static_cast<std::size_t>(fraction * static_cast<float>(values.size() - 1) + 0.5f);
+		const std::size_t index = static_cast<std::size_t>(fraction * static_cast<float>(values.size() - 1) + 0.5f);
 
 		return values[index];
 	}
@@ -403,13 +384,7 @@ namespace
 	{
 		explicit ScratchOwner(u32 slotCount)
 		{
-			m_IsCreated = core::CreateScratchArenas
-			(
-				m_Arenas,
-				core::HeapAllocator(),
-				slotCount,
-				SCRATCH_RESERVE_PER_ARENA
-			);
+			m_IsCreated = core::CreateScratchArenas(m_Arenas, core::HeapAllocator(), slotCount, SCRATCH_RESERVE_PER_ARENA);
 		}
 		~ScratchOwner()
 		{
@@ -447,7 +422,7 @@ namespace
 	// alive on the stack of the stage that created them, so they are destroyed in the order they were declared in reverse.
 	struct HostRun
 	{
-		HostArguments& m_Options;
+		editor_host::HostArguments& m_Options;
 		reflect::Registry& m_Registry;
 		const core::Allocator& m_Allocator;
 		HostWindow m_Window;
@@ -568,10 +543,7 @@ namespace
 
 		while (line < end)
 		{
-			const char* next = static_cast<const char*>
-			(
-				std::memchr(line, '\n', static_cast<std::size_t>(end - line))
-			);
+			const char* next = static_cast<const char*>(std::memchr(line, '\n', static_cast<std::size_t>(end - line)));
 
 			const char* lineEnd = next ? next : end;
 
@@ -641,7 +613,7 @@ namespace
 
 	// Checks the parsed options against each other and fills in what they imply; false (printed) for a combination that
 	// cannot run. `isHeadless` receives whether the command line drives the run without a visible window.
-	bool ConfigureOptions(HostArguments& options, bool& isHeadless)
+	bool ConfigureOptions(editor_host::HostArguments& options, bool& isHeadless)
 	{
 		const bool isDemo = options.m_DemoName[0] != '\0';
 
@@ -660,32 +632,22 @@ namespace
 			options.m_Workspace.m_Scene = "material";
 		}
 
-		isHeadless = options.m_IsSmokeRun || options.m_IsSelfTest ||
-			options.m_ScreenshotPath != nullptr || options.m_TourFramePrefix != nullptr;
+		isHeadless = options.m_IsSmokeRun || options.m_IsSelfTest || options.m_ScreenshotPath != nullptr ||
+			options.m_TourFramePrefix != nullptr;
 		// No question may stop a run that the command line drives (a --demo plays in a window).
 		options.m_Workspace.m_IsScripted = isHeadless || isDemo;
 
 		// A window falls back to the material scene and says so in its log; a scripted run must not pass on another scene.
-		if (isHeadless && options.m_HasScene &&
-			editor::MakeScene(options.m_Workspace.m_Scene) == nullptr)
+		if (isHeadless && options.m_HasScene && editor::MakeScene(options.m_Workspace.m_Scene) == nullptr)
 		{
-			std::fprintf
-			(
-				stderr,
-				"prismlab_editor: unknown scene '%s'\n",
-				options.m_Workspace.m_Scene
-			);
+			std::fprintf(stderr, "prismlab_editor: unknown scene '%s'\n", options.m_Workspace.m_Scene);
 
 			return false;
 		}
 
 		if (usesMaterialNodes && std::strcmp(options.m_Workspace.m_Scene, "material") != 0)
 		{
-			std::fprintf
-			(
-				stderr,
-				"prismlab_editor: the self test and the demos run on the material scene only\n"
-			);
+			std::fprintf(stderr, "prismlab_editor: the self test and the demos run on the material scene only\n");
 
 			return false;
 		}
@@ -706,26 +668,23 @@ namespace
 
 	// Creates the window and its renderer. On failure it logs, destroys the window if there is one, quits SDL and returns false.
 	bool CreateHostWindow(
-		const HostArguments& options,
+		const editor_host::HostArguments& options,
 		const editor::AppOptions& appOptions,
 		bool isHeadless,
 		HostWindow& result
 	)
 	{
 		const bool isScreenshotRun = options.m_ScreenshotPath != nullptr;
-		result.m_Width =
-			PickWindowSize(isScreenshotRun, options.m_Width, SCREENSHOT_WIDTH, WINDOW_WIDTH);
+		result.m_Width = PickWindowSize(isScreenshotRun, options.m_Width, SCREENSHOT_WIDTH, WINDOW_WIDTH);
 
-		result.m_Height =
-			PickWindowSize(isScreenshotRun, options.m_Height, SCREENSHOT_HEIGHT, WINDOW_HEIGHT);
+		result.m_Height = PickWindowSize(isScreenshotRun, options.m_Height, SCREENSHOT_HEIGHT, WINDOW_HEIGHT);
 #ifdef __OHOS__
 		// SDL draws nothing into a hidden window on this platform; screenshot runs use the offscreen video driver anyway.
 		constexpr SDL_WindowFlags HEADLESS_WINDOW_FLAGS = 0;
 #else
 		constexpr SDL_WindowFlags HEADLESS_WINDOW_FLAGS = SDL_WINDOW_HIDDEN;
 #endif
-		SDL_WindowFlags windowFlags =
-			appOptions.m_IsFullscreen ? SDL_WINDOW_FULLSCREEN : SDL_WINDOW_RESIZABLE;
+		SDL_WindowFlags windowFlags = appOptions.m_IsFullscreen ? SDL_WINDOW_FULLSCREEN : SDL_WINDOW_RESIZABLE;
 
 		if (isHeadless)
 		{
@@ -744,8 +703,7 @@ namespace
 		// Landscape only, turning between the two landscape sides (sensorLandscape, as EditorActivity.java asks).
 		SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
 #endif
-		SDL_Window* window =
-			SDL_CreateWindow("PrismLab", result.m_Width, result.m_Height, windowFlags);
+		SDL_Window* window = SDL_CreateWindow("PrismLab", result.m_Width, result.m_Height, windowFlags);
 
 		if (isNativeVulkan)
 		{
@@ -764,25 +722,15 @@ namespace
 			return true;
 		}
 
-		const char* const rendererName = editor::PickRendererName
-		(
-			options.m_RendererName,
-			isHeadless,
-			editor::IS_GPU_RENDERER_DEFAULT
-		);
+		const char* const rendererName =
+			editor::PickRendererName(options.m_RendererName, isHeadless, editor::IS_GPU_RENDERER_DEFAULT);
 
 		SDL_Renderer* renderer = window ? SDL_CreateRenderer(window, rendererName) : nullptr;
 
-		if (window != nullptr && renderer == nullptr && options.m_RendererName == nullptr &&
-			rendererName != nullptr)
+		if (window != nullptr && renderer == nullptr && options.m_RendererName == nullptr && rendererName != nullptr)
 		{
 			// the default "gpu" renderer needs a GPU driver this device lacks: SDL's own default draws instead
-			CORE_LOG_WARNING
-			(
-				"renderer '%s' unavailable (%s); using SDL's default",
-				rendererName,
-				SDL_GetError()
-			);
+			CORE_LOG_WARNING("renderer '%s' unavailable (%s); using SDL's default", rendererName, SDL_GetError());
 
 			renderer = SDL_CreateRenderer(window, nullptr);
 		}
@@ -866,13 +814,9 @@ namespace
 		const char* basePath = ProgramFolder();
 		platformDesc.m_AssetRootDirectory = basePath ? basePath : "";
 
-		if (platform::CreatePlatformContext(platformDesc, platformContext) !=
-			platform::PlatformStatus::OK)
+		if (platform::CreatePlatformContext(platformDesc, platformContext) != platform::PlatformStatus::OK)
 		{
-			CORE_LOG_WARNING
-			(
-				"platform context not created (asset root too long?): bundled data falls back to SDL_LoadFile"
-			);
+			CORE_LOG_WARNING("platform context not created (asset root too long?): bundled data falls back to SDL_LoadFile");
 		}
 
 		return basePath;
@@ -881,14 +825,11 @@ namespace
 	// Reads the three bundled fonts.
 	void LoadBundledFonts(const platform::PlatformContext& platformContext, BundledFonts& fonts)
 	{
-		fonts.m_UiData =
-			LoadFontFile(platformContext, "NotoSans-Regular.ttf", fonts.m_UiBytes, fonts.m_UiSize);
+		fonts.m_UiData = LoadFontFile(platformContext, "NotoSans-Regular.ttf", fonts.m_UiBytes, fonts.m_UiSize);
 
-		fonts.m_BoldData =
-			LoadFontFile(platformContext, "NotoSans-Bold.ttf", fonts.m_BoldBytes, fonts.m_BoldSize);
+		fonts.m_BoldData = LoadFontFile(platformContext, "NotoSans-Bold.ttf", fonts.m_BoldBytes, fonts.m_BoldSize);
 
-		fonts.m_MonoData =
-			LoadFontFile(platformContext, "CascadiaCode.ttf", fonts.m_MonoBytes, fonts.m_MonoSize);
+		fonts.m_MonoData = LoadFontFile(platformContext, "CascadiaCode.ttf", fonts.m_MonoBytes, fonts.m_MonoSize);
 	}
 
 	// The UI scale (Editor/UIScale.h) applied to the ImGui style and fonts and to the application's UI context, which the
@@ -922,7 +863,7 @@ namespace
 				? "preferences"
 				: editor::IsValidUIScale(host.m_Options.m_UIScale)
 				? "--ui-scale"
-				: (host.m_IsHeadless ? "headless" : "display"),
+																   : (host.m_IsHeadless ? "headless" : "display"),
 			width,
 			height,
 			pixelWidth,
@@ -963,11 +904,7 @@ namespace
 
 			if (crashStatus != platform::PlatformStatus::OK)
 			{
-				CORE_LOG_WARNING
-				(
-					"crash handler not installed: %s",
-					platform::GetPlatformStatusName(crashStatus)
-				);
+				CORE_LOG_WARNING("crash handler not installed: %s", platform::GetPlatformStatusName(crashStatus));
 
 				crashFolder.clear();
 			}
@@ -994,14 +931,7 @@ namespace
 			{ .m_Data = fonts.m_MonoData, .m_Size = fonts.m_MonoSize },
 		};
 
-		if (editor::InitMSDFTextHost
-			(
-				msdfText,
-				host.m_Window.m_Renderer,
-				msdfFonts,
-				ui::TextStyle{},
-				host.m_Jobs
-			))
+		if (editor::InitMSDFTextHost(msdfText, host.m_Window.m_Renderer, msdfFonts, ui::TextStyle{}, host.m_Jobs))
 		{
 			ui::SetMSDFText
 			(
@@ -1040,12 +970,7 @@ namespace
 			// stays 0 without a clock: the autosaves then skip the names earlier runs took
 			SDL_Time startTime = 0;
 			SDL_GetCurrentTime(&startTime);
-			editor::EnableAutosave
-			(
-				workspace,
-				preferencesFolder,
-				static_cast<u64>(SDL_NS_TO_MS(startTime))
-			);
+			editor::EnableAutosave(workspace, preferencesFolder, static_cast<u64>(SDL_NS_TO_MS(startTime)));
 
 			// what a run that did not close cleanly left there
 			editor::FindRecoveryOffers(workspace);
@@ -1073,8 +998,7 @@ namespace
 	{
 		if (char* preferencesFolder = SDL_GetPrefPath("PrismLab", "PrismLab"))
 		{
-			modelViewerGpu.m_TextureCacheDirectory =
-				std::string(preferencesFolder) + "texture-cache";
+			modelViewerGpu.m_TextureCacheDirectory = std::string(preferencesFolder) + "texture-cache";
 			SDL_free(preferencesFolder);
 			// Without the folder every cache write fails and the next load compresses again: not an error.
 			MARK_UNUSED(SDL_CreateDirectory(modelViewerGpu.m_TextureCacheDirectory.c_str()));
@@ -1082,7 +1006,7 @@ namespace
 	}
 
 	// The frame count at which a headless run stops (0 for a run that ends on its own).
-	int PickTargetFrameCount(const HostArguments& options)
+	int PickTargetFrameCount(const editor_host::HostArguments& options)
 	{
 		int targetFrameCount = options.m_IsSmokeRun ? SMOKE_FRAME_COUNT : 0;
 
@@ -1109,8 +1033,7 @@ namespace
 			return;
 		}
 
-		const SDL_DisplayMode* mode =
-			SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(host.m_Window.m_Window));
+		const SDL_DisplayMode* mode = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(host.m_Window.m_Window));
 
 		loop.m_FrameLimiterConfig.m_TargetFramesPerSecond =
 			platform::GetTargetFramesPerSecondForRefreshRate(mode ? mode->refresh_rate : 0.0f);
@@ -1120,17 +1043,16 @@ namespace
 	// self test) or frame-counted run (smoke, screenshot, timing report, benchmark), which must draw every frame.
 	void ConfigureIdleRedraw(const HostRun& host, FrameLoop& loop)
 	{
-		const HostArguments& options = host.m_Options;
+		const editor_host::HostArguments& options = host.m_Options;
 		loop.m_DefaultIdleAfterFrames = loop.m_FrameLimiterConfig.m_IdleAfterFrames;
 		loop.m_IsIdleRedrawAllowed = loop.m_FrameLimiterConfig.m_IsEnabled &&
 			platform::IsIdleRedrawAllowed({
 				.m_IsHeadless = host.m_IsHeadless,
 				.m_IsScripted = options.m_DemoName[0] != '\0' || options.m_IsSelfTest ||
-					options.m_Workspace.m_TourPath[0] != '\0' ||
-					options.m_TourFramePrefix != nullptr ||
+					options.m_Workspace.m_TourPath[0] != '\0' || options.m_TourFramePrefix != nullptr ||
 					options.m_SelfTestFramePrefix != nullptr,
-				.m_CountsFrames = options.m_IsSmokeRun || options.m_ScreenshotPath != nullptr ||
-					options.m_ShouldReportTiming || options.m_ZoneSummaryPath != nullptr,
+				.m_CountsFrames = options.m_IsSmokeRun || options.m_ScreenshotPath != nullptr || options.m_ShouldReportTiming ||
+					options.m_ZoneSummaryPath != nullptr,
 				.m_IsBenchmark = options.m_ShouldDisableFrameLimit,
 			});
 
@@ -1148,10 +1070,8 @@ namespace
 			isPowerSave ? loop.m_DefaultIdleAfterFrames : std::numeric_limits<u32>::max();
 
 		loop.m_IdleRedrawConfig.m_IsEnabled = isPowerSave && loop.m_IsIdleRedrawAllowed;
-		workspace.m_IsIdleThrottled = isPowerSave && loop.m_FrameLimiterConfig.m_IsEnabled &&
-			!hasInputEvent &&
-			loop.m_FrameLimiterState.m_UnchangedFrameCount >=
-				loop.m_FrameLimiterConfig.m_IdleAfterFrames;
+		workspace.m_IsIdleThrottled = isPowerSave && loop.m_FrameLimiterConfig.m_IsEnabled && !hasInputEvent &&
+			loop.m_FrameLimiterState.m_UnchangedFrameCount >= loop.m_FrameLimiterConfig.m_IdleAfterFrames;
 
 		const f32 setting = workspace.m_UIScaleSetting;
 
@@ -1185,7 +1105,7 @@ namespace
 			"application, job system and renderer (or native Vulkan mode) exist before the frame loop"
 		);
 
-		const HostArguments& options = host.m_Options;
+		const editor_host::HostArguments& options = host.m_Options;
 		EditorApplication& application = *host.m_Application;
 		loop.m_PlotNames = &plotNames;
 		loop.m_FrameStatsType = reflect::FindType(host.m_Registry, "render::FrameStats");
@@ -1194,19 +1114,19 @@ namespace
 		loop.m_PreviousMicros = profile::CurrentTimeMicroseconds();
 		// Model files load on background jobs only in an interactive run with workers: captures, demos and tours keep the
 		// load inside the frame, so a given frame always shows the same thing.
-		const bool hasJobWorkers = options.m_WorkerThreadCount != 0 &&
-			(options.m_WorkerThreadCount > 0 || host.m_DefaultWorkerCount > 0);
+		const bool hasJobWorkers =
+			options.m_WorkerThreadCount != 0 && (options.m_WorkerThreadCount > 0 || host.m_DefaultWorkerCount > 0);
 
 		// The job policy can switch the background queue off; a load submitted to it would then never start.
 		const bool hasBackgroundQueue = hasJobWorkers && host.m_Jobs->m_BackgroundLane != nullptr;
-		const bool isLoadingInBackground = !host.m_IsHeadless && hasBackgroundQueue &&
-			options.m_DemoName[0] == '\0' && options.m_Workspace.m_TourPath[0] == '\0';
+		const bool isLoadingInBackground = !host.m_IsHeadless && hasBackgroundQueue && options.m_DemoName[0] == '\0' &&
+			options.m_Workspace.m_TourPath[0] == '\0';
 		loop.m_LoadJobs = isLoadingInBackground ? host.m_Jobs : nullptr;
 		SetTextureCacheFolder(application.m_ModelViewerGpu);
 		// Frame limiter (Platform/FrameLimiter.h): rests after each frame to the target rate to save battery and heat.
 		// Off for headless runs (they must finish fast), scripted demos and --no-frame-limit (benchmarks).
-		loop.m_FrameLimiterConfig.m_IsEnabled = !host.m_IsHeadless &&
-			!options.m_ShouldDisableFrameLimit && options.m_DemoName[0] == '\0';
+		loop.m_FrameLimiterConfig.m_IsEnabled =
+			!host.m_IsHeadless && !options.m_ShouldDisableFrameLimit && options.m_DemoName[0] == '\0';
 
 		RefreshFrameLimiterTarget(host, loop);
 
@@ -1251,8 +1171,8 @@ namespace
 	// A marker event from the touchpad hook says how the next wheel event arrives; true when `event` was one.
 	bool TakeWheelMarker(FrameLoop& loop, const SDL_Event& event)
 	{
-		const bool isMarker = loop.m_WheelMarkerEvent != 0 &&
-			event.type >= loop.m_WheelMarkerEvent && event.type - loop.m_WheelMarkerEvent < 4u;
+		const bool isMarker =
+			loop.m_WheelMarkerEvent != 0 && event.type >= loop.m_WheelMarkerEvent && event.type - loop.m_WheelMarkerEvent < 4u;
 
 		if (!isMarker)
 		{
@@ -1271,13 +1191,11 @@ namespace
 	void RecordWheelPanEvent(FrameLoop& loop, const SDL_Event& event, int previousInputCount)
 	{
 		const ImVector<ImGuiInputEvent>& inputEvents = ImGui::GetCurrentContext()->InputEventsQueue;
-		const f32 expectedDelta =
-			static_cast<f32>(loop.m_NextWheelDelta) / static_cast<f32>(editor::WHEEL_NOTCH_DELTA);
+		const f32 expectedDelta = static_cast<f32>(loop.m_NextWheelDelta) / static_cast<f32>(editor::WHEEL_NOTCH_DELTA);
 
-		const bool matchesMarker = loop.m_IsNextWheelHorizontal
-			?
+		const bool matchesMarker = loop.m_IsNextWheelHorizontal ?
 			(event.wheel.x == expectedDelta && event.wheel.y == 0.0f)
-			:
+																:
 			(event.wheel.x == 0.0f && event.wheel.y == expectedDelta);
 
 		if (loop.m_IsNextWheelPan && matchesMarker && inputEvents.Size > previousInputCount &&
@@ -1357,20 +1275,14 @@ namespace
 		// m_IsQuitRequested; a minimized window comes back so that the question can be seen.
 		MARK_UNUSED(loop);
 
-		const bool isDiscarded = editor::RequestDiscard
-		(
-			host.m_Application->m_Workspace,
-			editor::DiscardAction::QUIT,
-			""
-		);
+		const bool isDiscarded = editor::RequestDiscard(host.m_Application->m_Workspace, editor::DiscardAction::QUIT, "");
 
 		if (isDiscarded)
 		{
 			return;
 		}
 
-		const bool isMinimized =
-			(SDL_GetWindowFlags(host.m_Window.m_Window) & SDL_WINDOW_MINIMIZED) != 0;
+		const bool isMinimized = (SDL_GetWindowFlags(host.m_Window.m_Window) & SDL_WINDOW_MINIMIZED) != 0;
 
 		if (isMinimized)
 		{
@@ -1406,7 +1318,7 @@ namespace
 #endif
 		hasInputEvent = true;
 
-		if (HandleTouch(loop.m_Touch, event, ImGui::GetIO(), workspace))
+		if (editor_host::HandleTouch(loop.m_Touch, event, ImGui::GetIO(), workspace))
 		{
 			return; // consumed by a two-finger gesture
 		}
@@ -1423,8 +1335,7 @@ namespace
 		const f32 userScale = host.m_Application->m_Workspace.m_UIScaleSetting;
 
 		if (event.type == SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED && !host.m_IsHeadless &&
-			(!editor::IsValidUIScale(host.m_Options.m_UIScale) || editor::IsValidUIScale(userScale)
-			))
+			(!editor::IsValidUIScale(host.m_Options.m_UIScale) || editor::IsValidUIScale(userScale)))
 		{
 			ApplyHostUIScale(*host.m_Application, host, userScale);
 		}
@@ -1462,10 +1373,9 @@ namespace
 	// The start of a frame: touch timers, frame timing and the self test's or the demo's step before the frame.
 	FrameInfo BeginFrame(HostRun& host, FrameLoop& loop)
 	{
-		const HostArguments& options = host.m_Options;
+		const editor_host::HostArguments& options = host.m_Options;
 		editor::Workspace& workspace = host.m_Application->m_Workspace;
-		const editor::TouchResult touchTimer =
-			editor::UpdateTouchTime(loop.m_Touch, SDL_GetTicks());
+		const editor::TouchResult touchTimer = editor::UpdateTouchTime(loop.m_Touch, SDL_GetTicks());
 
 		if (touchTimer.m_HasLongPressStarted)
 		{
@@ -1478,19 +1388,18 @@ namespace
 
 		FrameInfo frame;
 		frame.m_StartMicros = profile::CurrentTimeMicroseconds();
-		const f32 deltaSeconds =
-			static_cast<f32>(frame.m_StartMicros - loop.m_PreviousMicros) * 1.0e-6f;
+		const f32 deltaSeconds = static_cast<f32>(frame.m_StartMicros - loop.m_PreviousMicros) * 1.0e-6f;
 		loop.m_PreviousMicros = frame.m_StartMicros;
 
 		loop.m_FrameIntervalMillis = deltaSeconds * 1000.0f;
 
 		if (deltaSeconds > 0.0f)
 		{
-			loop.m_SmoothedFramesPerSecond +=
-				(1.0f / deltaSeconds - loop.m_SmoothedFramesPerSecond) * FPS_SMOOTHING_WEIGHT;
+			loop.m_SmoothedFramesPerSecond += (1.0f / deltaSeconds - loop.m_SmoothedFramesPerSecond) * FPS_SMOOTHING_WEIGHT;
 		}
 
-		frame.m_SelfTest = options.m_SelfTestFramePrefix
+		frame.m_SelfTest =
+			options.m_SelfTestFramePrefix
 			? editor::GetSelfTestFrameInfo(loop.m_SelfTest)
 			: editor::SelfTestFrameInfo{};
 
@@ -1512,7 +1421,7 @@ namespace
 	// Starts the backends' frames and ImGui's own; a tour recording takes its next step in between.
 	void StartImGuiFrame(HostRun& host, FrameLoop& loop)
 	{
-		const HostArguments& options = host.m_Options;
+		const editor_host::HostArguments& options = host.m_Options;
 		editor::Workspace& workspace = host.m_Application->m_Workspace;
 
 		if (host.m_Window.m_IsNativeVulkan)
@@ -1532,18 +1441,12 @@ namespace
 			ImGui::GetIO().DeltaTime = SELF_TEST_SECONDS_PER_FRAME;
 		}
 
-		if (options.m_TourFramePrefix && loop.m_FrameCount > 1 &&
-			(loop.m_FrameCount - 1) % TOUR_STEP_FRAME_INTERVAL == 0 &&
+		if (options.m_TourFramePrefix && loop.m_FrameCount > 1 && (loop.m_FrameCount - 1) % TOUR_STEP_FRAME_INTERVAL == 0 &&
 			workspace.m_Tour.m_Status == editor::TourStatus::RUNNING)
 		{
 			if (!editor::TourNext(workspace.m_Tour, *workspace.m_Document))
 			{
-				std::fprintf
-				(
-					stderr,
-					"tour recording failed: %s\n",
-					workspace.m_Tour.m_Error.c_str()
-				);
+				std::fprintf(stderr, "tour recording failed: %s\n", workspace.m_Tour.m_Error.c_str());
 
 				loop.m_HasScreenshotFailed = true;
 			}
@@ -1560,8 +1463,7 @@ namespace
 		editor::Workspace& workspace = host.m_Application->m_Workspace;
 		const editor::WheelFrameTotals wheelTotals = editor::ReadWheelFrame(loop.m_WheelInput);
 
-		for (ui::CanvasState* canvas :
-			 { &workspace.m_Canvas, &workspace.m_FrameGraphPanel.m_Canvas })
+		for (ui::CanvasState* canvas : { &workspace.m_Canvas, &workspace.m_FrameGraphPanel.m_Canvas })
 		{
 			canvas->m_HasWheelFrameTotals = true;
 			canvas->m_WheelPan = { .x = wheelTotals.m_PanX, .y = wheelTotals.m_PanY };
@@ -1588,30 +1490,16 @@ namespace
 	// Statistics tagged `plot` become profile plot series (Reflect/ProfileStats.h): one call per statistics struct.
 	void PlotFrameStats(FrameLoop& loop, editor::Workspace& workspace)
 	{
-		CORE_ASSERT_MESSAGE
-		(
-			loop.m_PlotNames != nullptr,
-			"the plot names are set up with the frame loop"
-		);
+		CORE_ASSERT_MESSAGE(loop.m_PlotNames != nullptr, "the plot names are set up with the frame loop");
 
 		if (loop.m_FrameStatsType != nullptr)
 		{
-			reflect::PlotStats
-			(
-				*loop.m_PlotNames,
-				*loop.m_FrameStatsType,
-				&workspace.m_StressPanel.m_Stats
-			);
+			reflect::PlotStats(*loop.m_PlotNames, *loop.m_FrameStatsType, &workspace.m_StressPanel.m_Stats);
 		}
 
 		if (loop.m_CanvasStatsType != nullptr)
 		{
-			reflect::PlotStats
-			(
-				*loop.m_PlotNames,
-				*loop.m_CanvasStatsType,
-				&workspace.m_Canvas.m_Stats
-			);
+			reflect::PlotStats(*loop.m_PlotNames, *loop.m_CanvasStatsType, &workspace.m_Canvas.m_Stats);
 		}
 	}
 
@@ -1637,17 +1525,9 @@ namespace
 	}
 
 	// Shows the dialog for a file request taken from the workspace.
-	void ShowFileDialog(
-		editor::FileRequest request,
-		SDL_Window* window,
-		FileDialogResult& fileDialog
-	)
+	void ShowFileDialog(editor::FileRequest request, SDL_Window* window, FileDialogResult& fileDialog)
 	{
-		CORE_ASSERT_MESSAGE
-		(
-			request != editor::FileRequest::NONE,
-			"a dialog is shown for a request"
-		);
+		CORE_ASSERT_MESSAGE(request != editor::FileRequest::NONE, "a dialog is shown for a request");
 
 		static const SDL_DialogFileFilter MATERIALX_FILTERS[] =
 		{
@@ -1663,55 +1543,18 @@ namespace
 		switch (request)
 		{
 		case editor::FileRequest::IMPORT_MATERIALX:
-			SDL_ShowOpenFileDialog
-			(
-				OnFileChosen,
-				&fileDialog,
-				window,
-				MATERIALX_FILTERS,
-				1,
-				nullptr,
-				false
-			);
+			SDL_ShowOpenFileDialog(OnFileChosen, &fileDialog, window, MATERIALX_FILTERS, 1, nullptr, false);
 
 			break;
 		case editor::FileRequest::OPEN_DOCUMENT:
-			SDL_ShowOpenFileDialog
-			(
-				OnFileChosen,
-				&fileDialog,
-				window,
-				DOCUMENT_FILTERS,
-				1,
-				nullptr,
-				false
-			);
+			SDL_ShowOpenFileDialog(OnFileChosen, &fileDialog, window, DOCUMENT_FILTERS, 1, nullptr, false);
 
 			break;
 		case editor::FileRequest::SAVE_DOCUMENT:
-			SDL_ShowSaveFileDialog
-			(
-				OnFileChosen,
-				&fileDialog,
-				window,
-				DOCUMENT_FILTERS,
-				1,
-				"material.prismdoc"
-			);
+			SDL_ShowSaveFileDialog(OnFileChosen, &fileDialog, window, DOCUMENT_FILTERS, 1, "material.prismdoc");
 
 			break;
-		default:
-			SDL_ShowSaveFileDialog
-			(
-				OnFileChosen,
-				&fileDialog,
-				window,
-				MATERIALX_FILTERS,
-				1,
-				"material.mtlx"
-			);
-
-			break;
+		default: SDL_ShowSaveFileDialog(OnFileChosen, &fileDialog, window, MATERIALX_FILTERS, 1, "material.mtlx"); break;
 		}
 	}
 
@@ -1729,8 +1572,7 @@ namespace
 		{
 			const std::lock_guard<std::mutex> lock(fileDialog.m_Mutex);
 			// One dialog at a time; an unread answer still needs the fields a new dialog would write over.
-			request =
-				editor::TakeFileRequest(workspace, fileDialog.m_IsOpen || fileDialog.m_IsReady);
+			request = editor::TakeFileRequest(workspace, fileDialog.m_IsOpen || fileDialog.m_IsReady);
 
 			if (request != editor::FileRequest::NONE)
 			{
@@ -1769,22 +1611,12 @@ namespace
 		if (!dialogError.empty())
 		{
 			CORE_LOG_ERROR("file dialog failed: %s", dialogError.c_str());
-			editor::LogToWorkspace
-			(
-				workspace,
-				editor::LogLevel::ERR,
-				"File dialog failed: %s",
-				dialogError.c_str()
-			);
+			editor::LogToWorkspace(workspace, editor::LogLevel::ERR, "File dialog failed: %s", dialogError.c_str());
 		}
 
 		if (chosenRequest == editor::FileRequest::IMPORT_MATERIALX)
 		{
-			if (editor::IsReplacementStillAllowed
-				(
-					workspace,
-					editor::DiscardAction::IMPORT_MATERIALX
-				))
+			if (editor::IsReplacementStillAllowed(workspace, editor::DiscardAction::IMPORT_MATERIALX))
 			{
 				editor::ImportMaterialXFile(workspace, chosenPath.c_str());
 			}
@@ -1841,20 +1673,19 @@ namespace
 		if (modelViewerGpu.m_RenderCount != renderCountBefore &&
 			modelViewerGpu.m_Viewer.m_Device != nullptr)
 		{
-			modelViewerGpu.m_GpuMilliseconds =
-				static_cast<f32>(modelViewerGpu.m_Viewer.m_Device->m_LastFrameGpuMilliseconds);
+			modelViewerGpu.m_GpuMilliseconds = static_cast<f32>(modelViewerGpu.m_Viewer.m_Device->m_LastFrameGpuMilliseconds);
 		}
 
 		if (host.m_Window.m_IsNativeVulkan)
 		{
 			const u64 textureId = modelViewerGpu.m_HasPicture
 				? editor::SyncVulkanPanelTexture(
-					  application.m_VulkanUi,
-					  application.m_ModelViewerVulkanTexture,
-					  application.m_EditorGpu.m_Device,
-					  modelViewerGpu.m_Viewer.m_ColorTarget
-				  )
-				: 0;
+																	application.m_VulkanUi,
+																	application.m_ModelViewerVulkanTexture,
+																	application.m_EditorGpu.m_Device,
+																	modelViewerGpu.m_Viewer.m_ColorTarget
+																)
+															  : 0;
 			modelViewer.m_Texture = textureId;
 			modelViewer.m_IsRendererAvailable = modelViewerGpu.m_IsReady;
 			modelViewer.m_TextureWidth = textureId != 0 ? modelViewerGpu.m_Width : 0;
@@ -1862,8 +1693,7 @@ namespace
 		}
 		else
 		{
-			modelViewer.m_Texture =
-				static_cast<u64>(reinterpret_cast<std::uintptr_t>(modelPicture));
+			modelViewer.m_Texture = static_cast<u64>(reinterpret_cast<std::uintptr_t>(modelPicture));
 
 			modelViewer.m_IsRendererAvailable = modelViewerGpu.m_IsReady;
 			modelViewer.m_TextureWidth = modelPicture ? modelViewerGpu.m_Width : 0;
@@ -1898,12 +1728,12 @@ namespace
 		{
 			const u64 textureId = application.m_StressGPU.m_HasPicture
 				? editor::SyncVulkanPanelTexture(
-					  application.m_VulkanUi,
-					  application.m_StressVulkanTexture,
-					  application.m_EditorGpu.m_Device,
-					  application.m_StressGPU.m_Renderer.m_ColorTarget
-				  )
-				: 0;
+																			 application.m_VulkanUi,
+																			 application.m_StressVulkanTexture,
+																			 application.m_EditorGpu.m_Device,
+																			 application.m_StressGPU.m_Renderer.m_ColorTarget
+																		 )
+																	   : 0;
 			stress.m_TextureId = textureId;
 			stress.m_PictureStats = application.m_StressGPU.m_Stats;
 			stress.m_TextureWidth = textureId != 0 ? application.m_StressGPU.m_Width : 0;
@@ -1926,7 +1756,8 @@ namespace
 		const std::string& programError
 	)
 	{
-		const bool isNewShaderFailure = loop.m_LoggedShaderFailureVersion != material.m_Version ||
+		const bool isNewShaderFailure =
+			loop.m_LoggedShaderFailureVersion != material.m_Version ||
 			loop.m_LoggedShaderError != programError;
 
 		if (!isNewShaderFailure)
@@ -1934,13 +1765,7 @@ namespace
 			return;
 		}
 
-		editor::LogToWorkspace
-		(
-			workspace,
-			editor::LogLevel::ERR,
-			"Material shader failed: %s",
-			programError.c_str()
-		);
+		editor::LogToWorkspace(workspace, editor::LogLevel::ERR, "Material shader failed: %s", programError.c_str());
 
 		loop.m_LoggedShaderFailureVersion = material.m_Version;
 		loop.m_LoggedShaderError = programError;
@@ -1990,8 +1815,7 @@ namespace
 			loop.m_PreviewDocumentSerial = workspace.m_DocumentSerial;
 		}
 
-		const bool isPictureOfThisDocument =
-			loop.m_PreviewDocumentSerial == workspace.m_DocumentSerial;
+		const bool isPictureOfThisDocument = loop.m_PreviewDocumentSerial == workspace.m_DocumentSerial;
 
 		if (host.m_Window.m_IsNativeVulkan)
 		{
@@ -2021,17 +1845,12 @@ namespace
 
 		if (programState == render::MaterialProgramState::FAILED && !programError->empty())
 		{
-			std::snprintf
-			(
-				slot.m_OverlayText,
-				sizeof slot.m_OverlayText,
-				"%s",
-				programError->c_str()
-			);
+			std::snprintf(slot.m_OverlayText, sizeof slot.m_OverlayText, "%s", programError->c_str());
 		}
 
 		slot.m_MaterialProgramState = programState;
-		slot.m_HasMaterialPipeline = isPictureOfThisDocument &&
+		slot.m_HasMaterialPipeline =
+			isPictureOfThisDocument &&
 			!core::IsNullHandle(editorPreview.m_Program.m_Pipelines.m_LitPipeline);
 
 		if (programState == render::MaterialProgramState::FAILED)
@@ -2042,11 +1861,7 @@ namespace
 		if (editorPreview.m_IsReady && loop.m_FrameCount % FRAME_GRAPH_REFRESH_FRAMES == 0)
 		{
 			// the renderer's own plan of its last frame replaces the demo graph in the Frame Graph panel
-			editor::RefreshLiveFrameGraph
-			(
-				workspace.m_FrameGraphPanel,
-				editorPreview.m_Preview.m_Renderer.m_FrameGraph
-			);
+			editor::RefreshLiveFrameGraph(workspace.m_FrameGraphPanel, editorPreview.m_Preview.m_Renderer.m_FrameGraph);
 		}
 	}
 
@@ -2119,16 +1934,11 @@ namespace
 			captionWidth
 		);
 
-		if (input.MousePos.x >= 0.0f && input.MousePos.y >= 0.0f &&
-			input.MousePos.x < input.DisplaySize.x && input.MousePos.y < input.DisplaySize.y)
+		if (input.MousePos.x >= 0.0f && input.MousePos.y >= 0.0f && input.MousePos.x < input.DisplaySize.x &&
+			input.MousePos.y < input.DisplaySize.y)
 		{
 			const bool isPressed = input.MouseDown[0] || input.MouseDown[1] || input.MouseDown[2];
-			draw->AddCircleFilled
-			(
-				input.MousePos,
-				9.0f,
-				isPressed ? IM_COL32(255, 100, 40, 240) : IM_COL32(255, 255, 255, 220)
-			);
+			draw->AddCircleFilled(input.MousePos, 9.0f, isPressed ? IM_COL32(255, 100, 40, 240) : IM_COL32(255, 255, 255, 220));
 
 			draw->AddCircle(input.MousePos, 9.0f, IM_COL32(0, 0, 0, 255), 0, 2.0f);
 			std::string buttons;
@@ -2160,19 +1970,15 @@ namespace
 	// After the frame: the self test's checks, the hover countdown and the caption.
 	void FinishSelfTestFrame(HostRun& host, FrameLoop& loop, FrameInfo& frame)
 	{
-		CORE_ASSERT_MESSAGE
-		(
-			loop.m_SelfTestHoverFrames >= 0,
-			"the hover countdown never goes below zero"
-		);
+		CORE_ASSERT_MESSAGE(loop.m_SelfTestHoverFrames >= 0, "the hover countdown never goes below zero");
 
 		if (host.m_Options.m_IsSelfTest && !frame.m_IsHoverFrame)
 		{
 			editor::SelfTestAfterFrame(loop.m_SelfTest, host.m_Application->m_Workspace);
 		}
 
-		frame.m_IsCaseFinished = !frame.m_IsHoverFrame && frame.m_SelfTest.m_Name != nullptr &&
-			loop.m_SelfTest.m_FrameInTest == 0;
+		frame.m_IsCaseFinished =
+			!frame.m_IsHoverFrame && frame.m_SelfTest.m_Name != nullptr && loop.m_SelfTest.m_FrameInTest == 0;
 		const ImGuiIO& io = ImGui::GetIO();
 
 		if (frame.m_IsHoverFrame)
@@ -2180,8 +1986,8 @@ namespace
 			--loop.m_SelfTestHoverFrames;
 		}
 		else if (frame.m_SelfTest.m_Name != nullptr && !frame.m_IsCaseFinished &&
-				 (io.MouseDelta.x != 0.0f || io.MouseDelta.y != 0.0f) && !io.MouseDown[0] &&
-				 !io.MouseDown[1] && !io.MouseDown[2])
+				 (io.MouseDelta.x != 0.0f || io.MouseDelta.y != 0.0f) && !io.MouseDown[0] && !io.MouseDown[1] &&
+				 !io.MouseDown[2])
 		{
 			loop.m_SelfTestHoverFrames = SELF_TEST_HOVER_FRAMES;
 		}
@@ -2193,17 +1999,13 @@ namespace
 	}
 
 	// Where the frames run, for the Performance panel: adapter, backend, output size, UI scale, thermal state and memory.
-	void FillPerformanceContext(
-		const HostRun& host,
-		const FrameLoop& loop,
-		editor::PerformanceContext& context
-	)
+	void FillPerformanceContext(const HostRun& host, const FrameLoop& loop, editor::PerformanceContext& context)
 	{
 		const editor::EditorGPU& editorGpu = host.m_Application->m_EditorGpu;
 		const render::Capabilities& capabilities = editorGpu.m_Device.m_Capabilities;
 		const char* rendererName = host.m_Window.m_IsNativeVulkan
 			? editor::NATIVE_VULKAN_RENDERER_NAME
-			: SDL_GetRendererName(host.m_Window.m_Renderer);
+																  : SDL_GetRendererName(host.m_Window.m_Renderer);
 
 		const bool hasGpuDriver = editorGpu.m_IsReady && capabilities.m_Driver[0] != '\0';
 		std::snprintf
@@ -2215,26 +2017,18 @@ namespace
 			capabilities.m_Driver
 		);
 
-		std::snprintf
-		(
-			context.m_Device,
-			sizeof(context.m_Device),
-			"%s",
-			editorGpu.m_IsReady ? capabilities.m_DeviceName : ""
-		);
+		std::snprintf(context.m_Device, sizeof(context.m_Device), "%s", editorGpu.m_IsReady ? capabilities.m_DeviceName : "");
 
 		int pixelWidth = 0;
 		int pixelHeight = 0;
 
 		if (host.m_Window.m_IsNativeVulkan)
 		{
-			MARK_UNUSED(SDL_GetWindowSizeInPixels(host.m_Window.m_Window, &pixelWidth, &pixelHeight)
-			);
+			MARK_UNUSED(SDL_GetWindowSizeInPixels(host.m_Window.m_Window, &pixelWidth, &pixelHeight));
 		}
 		else
 		{
-			MARK_UNUSED(SDL_GetRenderOutputSize(host.m_Window.m_Renderer, &pixelWidth, &pixelHeight)
-			);
+			MARK_UNUSED(SDL_GetRenderOutputSize(host.m_Window.m_Renderer, &pixelWidth, &pixelHeight));
 		}
 
 		context.m_PixelWidth = static_cast<u32>(std::max(pixelWidth, 0));
@@ -2250,8 +2044,7 @@ namespace
 			context.m_PersistentHeapPeakBytes = stats.m_PeakBytes;
 		}
 
-		const core::ScratchArenas* scratch =
-			host.m_Engine->m_Memory != nullptr
+		const core::ScratchArenas* scratch = host.m_Engine->m_Memory != nullptr
 			? host.m_Engine->m_Memory->m_Scratch
 			: nullptr;
 
@@ -2306,8 +2099,7 @@ namespace
 		sample.m_CpuMs = cpuMillis;
 		sample.m_CanvasMs = workspace.m_Canvas.m_Stats.m_CpuMilliseconds;
 
-		if (const ImDrawData* drawData = ImGui::GetDrawData();
-			drawData != nullptr && drawData->Valid)
+		if (const ImDrawData* drawData = ImGui::GetDrawData(); drawData != nullptr && drawData->Valid)
 		{
 			for (const ImDrawList* list : drawData->CmdLists)
 			{
@@ -2395,7 +2187,7 @@ namespace
 	// Writes the --screenshot picture when the target frame has been rendered.
 	void SaveTargetScreenshot(HostRun& host, FrameLoop& loop)
 	{
-		const HostArguments& options = host.m_Options;
+		const editor_host::HostArguments& options = host.m_Options;
 
 		if (!options.m_ScreenshotPath || loop.m_FrameCount != loop.m_TargetFrameCount)
 		{
@@ -2403,10 +2195,7 @@ namespace
 		}
 
 		const bool saved = host.m_Window.m_IsNativeVulkan
-			? editor::SaveVulkanUIScreenshot(
-				  host.m_Application->m_VulkanUi,
-				  options.m_ScreenshotPath
-			  )
+			? editor::SaveVulkanUIScreenshot(host.m_Application->m_VulkanUi, options.m_ScreenshotPath)
 			: editor::SaveScreenshot(host.m_Window.m_Renderer, options.m_ScreenshotPath);
 
 		if (saved)
@@ -2430,9 +2219,8 @@ namespace
 	// Writes this frame to the tour's or the self test's numbered picture sequence (a self test frame repeats to fit the video).
 	void SaveSequenceFrames(HostRun& host, FrameLoop& loop, const FrameInfo& frame)
 	{
-		const HostArguments& options = host.m_Options;
-		const char* framePrefix =
-			options.m_TourFramePrefix ? options.m_TourFramePrefix : options.m_SelfTestFramePrefix;
+		const editor_host::HostArguments& options = host.m_Options;
+		const char* framePrefix = options.m_TourFramePrefix ? options.m_TourFramePrefix : options.m_SelfTestFramePrefix;
 
 		if (!framePrefix || !(options.m_TourFramePrefix || frame.m_SelfTest.m_Name != nullptr))
 		{
@@ -2447,10 +2235,8 @@ namespace
 			copies = std::max
 			(
 				1,
-				(frame.m_SelfTest.m_Frame + 1) * SELF_TEST_ACTION_VIDEO_FRAMES /
-						frame.m_SelfTest.m_FrameCount -
-					frame.m_SelfTest.m_Frame * SELF_TEST_ACTION_VIDEO_FRAMES /
-						frame.m_SelfTest.m_FrameCount
+				(frame.m_SelfTest.m_Frame + 1) * SELF_TEST_ACTION_VIDEO_FRAMES / frame.m_SelfTest.m_FrameCount -
+					frame.m_SelfTest.m_Frame * SELF_TEST_ACTION_VIDEO_FRAMES / frame.m_SelfTest.m_FrameCount
 			);
 
 			if (frame.m_IsCaseFinished)
@@ -2487,11 +2273,7 @@ namespace
 		loop.m_ThermalLodErrorScale = platform::SmoothThermalScale
 		(
 			loop.m_ThermalLodErrorScale,
-			platform::GetLODErrorScale
-			(
-				loop.m_ThermalState,
-				loop.m_FrameLimiterConfig.m_ThermalPolicy
-			),
+			platform::GetLODErrorScale(loop.m_ThermalState, loop.m_FrameLimiterConfig.m_ThermalPolicy),
 			elapsedSeconds,
 			THERMAL_LOD_TIME_CONSTANT_SECONDS
 		);
@@ -2503,8 +2285,7 @@ namespace
 		application.m_StressGPU.m_Renderer.m_CpuLodMaxErrorPixels =
 			render::GPU_LOD_MAX_ERROR_PIXELS * loop.m_ThermalLodErrorScale;
 
-		application.m_ModelViewerGpu.m_Viewer.m_LodMaxErrorPixels =
-			render::LOD_MAX_ERROR_PIXELS * loop.m_ThermalLodErrorScale;
+		application.m_ModelViewerGpu.m_Viewer.m_LodMaxErrorPixels = render::LOD_MAX_ERROR_PIXELS * loop.m_ThermalLodErrorScale;
 	}
 
 	// Tells the idle redraw gate whether this frame had input or something that moves by itself: turntables and a running stress
@@ -2516,8 +2297,7 @@ namespace
 		const editor::StressPanel& stressPanel = workspace.m_StressPanel;
 		platform::IdleRedrawFrame idleFrame;
 		idleFrame.m_HasInputEvent = hasInputEvent;
-		idleFrame.m_IsAnimating =
-			(modelViewerPanel.m_WantsPicture && modelViewerPanel.m_Request.m_IsOrbiting) ||
+		idleFrame.m_IsAnimating = (modelViewerPanel.m_WantsPicture && modelViewerPanel.m_Request.m_IsOrbiting) ||
 			(stressPanel.m_WantsPicture && stressPanel.m_IsRunning);
 
 		platform::NoteIdleRedrawFrame(loop.m_IdleRedrawState, idleFrame);
@@ -2567,7 +2347,7 @@ namespace
 	// Whether the run is over: a tour recorded, a quit asked for, the target frame count reached, or the self test done.
 	bool IsRunFinished(const HostRun& host, const FrameLoop& loop)
 	{
-		const HostArguments& options = host.m_Options;
+		const editor_host::HostArguments& options = host.m_Options;
 		const editor::Workspace& workspace = host.m_Application->m_Workspace;
 
 		return (options.m_TourFramePrefix &&
@@ -2577,8 +2357,9 @@ namespace
 			workspace.m_IsQuitRequested ||
 			(loop.m_TargetFrameCount > 0 && loop.m_FrameCount >= loop.m_TargetFrameCount) ||
 			(options.m_IsSelfTest &&
-			 (loop.m_SelfTest.m_IsDone ||
-			  (options.m_SelfTestFramePrefix && loop.m_HasScreenshotFailed)));
+				(loop.m_SelfTest.m_IsDone ||
+				(options.m_SelfTestFramePrefix && loop.m_HasScreenshotFailed))
+			);
 	}
 
 	// One frame: input-driven setup, the workspace, the panels' pictures, the self test, rendering, captures, present.
@@ -2615,8 +2396,7 @@ namespace
 			loop.m_CanvasDrawCommandCount = workspace.m_Canvas.m_Stats.m_DrawCommandCount;
 			loop.m_UiDrawCommandCount = 0;
 
-			if (const ImDrawData* drawData = ImGui::GetDrawData();
-				drawData != nullptr && drawData->Valid)
+			if (const ImDrawData* drawData = ImGui::GetDrawData(); drawData != nullptr && drawData->Valid)
 			{
 				for (const ImDrawList* list : drawData->CmdLists)
 				{
@@ -2653,13 +2433,11 @@ namespace
 		{
 			PROFILE_ZONE("Frame");
 			// Idle: sleep until an event arrives (it stays queued for the poll below) or the keep-alive time passes.
-			const u32 idleWaitMilliseconds =
-				platform::GetIdleWaitMilliseconds(loop.m_IdleRedrawConfig, loop.m_IdleRedrawState);
+			const u32 idleWaitMilliseconds = platform::GetIdleWaitMilliseconds(loop.m_IdleRedrawConfig, loop.m_IdleRedrawState);
 
 			if (idleWaitMilliseconds > 0)
 			{
-				MARK_UNUSED(SDL_WaitEventTimeout(nullptr, static_cast<Sint32>(idleWaitMilliseconds))
-				);
+				MARK_UNUSED(SDL_WaitEventTimeout(nullptr, static_cast<Sint32>(idleWaitMilliseconds)));
 			}
 
 			// anything the user did: the frame limiter leaves its idle rate at once
@@ -2748,7 +2526,7 @@ namespace
 	// the zone summary.
 	void ShutdownEditor(HostRun& host, FrameLoop& loop, const std::string& settingsPath)
 	{
-		const HostArguments& options = host.m_Options;
+		const editor_host::HostArguments& options = host.m_Options;
 		EditorApplication& application = *host.m_Application;
 		editor::Workspace& workspace = application.m_Workspace;
 		editor::EditorGPU& editorGpu = application.m_EditorGpu;
@@ -2756,23 +2534,11 @@ namespace
 		if (host.m_Window.m_IsNativeVulkan)
 		{
 			render::WaitVulkanDeviceIdle(editorGpu.m_Device);
-			editor::ReleaseVulkanPanelTexture
-			(
-				application.m_VulkanUi,
-				application.m_ModelViewerVulkanTexture
-			);
+			editor::ReleaseVulkanPanelTexture(application.m_VulkanUi, application.m_ModelViewerVulkanTexture);
 
-			editor::ReleaseVulkanPanelTexture
-			(
-				application.m_VulkanUi,
-				application.m_StressVulkanTexture
-			);
+			editor::ReleaseVulkanPanelTexture(application.m_VulkanUi, application.m_StressVulkanTexture);
 
-			editor::ReleaseVulkanPanelTexture
-			(
-				application.m_VulkanUi,
-				application.m_PreviewVulkanTexture
-			);
+			editor::ReleaseVulkanPanelTexture(application.m_VulkanUi, application.m_PreviewVulkanTexture);
 
 			editor::ShutdownVulkanUIHost(application.m_VulkanUi);
 			editor::DestroyModelViewerGPU(application.m_ModelViewerGpu, editorGpu, loop.m_LoadJobs);
@@ -2835,7 +2601,7 @@ namespace
 	// The process exit code of a finished run; a smoke run prints its summary first.
 	int FinishRun(const HostRun& host, const FrameLoop& loop, const std::string& videoDriver)
 	{
-		const HostArguments& options = host.m_Options;
+		const editor_host::HostArguments& options = host.m_Options;
 		const editor::Workspace& workspace = host.m_Application->m_Workspace;
 
 		if (loop.m_HasScreenshotFailed)
@@ -2882,14 +2648,13 @@ namespace
 			"the earlier stages fill in the application, the engine context and the platform"
 		);
 
-		HostArguments& options = host.m_Options;
+		editor_host::HostArguments& options = host.m_Options;
 		InitCanvasMSDFText(host);
 		editor::Workspace& workspace = host.m_Application->m_Workspace;
 		// series names of the plotted statistics, alive until the trace is written
 		reflect::PlotNames plotNames;
 		// Bundled tours sit next to the executable (copied by the build), like the fonts.
-		const std::string tourFolder =
-			std::string(host.m_BasePath ? host.m_BasePath : "") + "tours/";
+		const std::string tourFolder = std::string(host.m_BasePath ? host.m_BasePath : "") + "tours/";
 		options.m_Workspace.m_TourFolder = tourFolder.c_str();
 		editor::InitializeWorkspace(workspace, options.m_Workspace, *host.m_Engine);
 		std::string settingsPath;
@@ -2910,10 +2675,8 @@ namespace
 		// The last pictures of a recording are still encoding on jobs.
 		const u32 sequencePictures = loop.m_FrameSequence.m_PictureCount;
 		const f64 ticksPerSecond = static_cast<f64>(SDL_GetPerformanceFrequency());
-		const f64 sequenceCallerSeconds =
-			static_cast<f64>(loop.m_FrameSequence.m_CallerTicks) / ticksPerSecond;
-		const f64 sequenceWaitSeconds =
-			static_cast<f64>(loop.m_FrameSequence.m_WaitTicks) / ticksPerSecond;
+		const f64 sequenceCallerSeconds = static_cast<f64>(loop.m_FrameSequence.m_CallerTicks) / ticksPerSecond;
+		const f64 sequenceWaitSeconds = static_cast<f64>(loop.m_FrameSequence.m_WaitTicks) / ticksPerSecond;
 
 		if (!editor::FinishFrameSequence(loop.m_FrameSequence))
 		{
@@ -2959,8 +2722,7 @@ namespace
 		InstallHostCrashHandler(crashHandler, crashFolder);
 		// The application owns the one job system and passes it down with the registry (App/EngineContext.h).
 		const u32 hardwareThreads = std::max(1u, std::thread::hardware_concurrency());
-		const u32 defaultWorkerCount =
-			hardwareThreads > RESERVED_THREAD_COUNT ? hardwareThreads - RESERVED_THREAD_COUNT : 0;
+		const u32 defaultWorkerCount = hardwareThreads > RESERVED_THREAD_COUNT ? hardwareThreads - RESERVED_THREAD_COUNT : 0;
 		WorkerStartContext workerStart{
 			.m_Platform = host.m_Platform,
 			.m_CrashHandler = crashHandler.m_State != nullptr ? &crashHandler : nullptr,
@@ -2980,11 +2742,7 @@ namespace
 
 		if (!scratchOwner.m_IsCreated)
 		{
-			CORE_LOG_ERROR
-			(
-				"cannot reserve scratch memory for %u threads",
-				jobs::ScratchSlotCount(jobSystem)
-			);
+			CORE_LOG_ERROR("cannot reserve scratch memory for %u threads", jobs::ScratchSlotCount(jobSystem));
 
 			return 1;
 		}
@@ -3016,8 +2774,7 @@ namespace
 		host.m_BasePath = CreateHostPlatform(platformContext);
 		BundledFonts fonts;
 		LoadBundledFonts(platformContext, fonts);
-		const std::unique_ptr<EditorApplication> application =
-			std::make_unique<EditorApplication>();
+		const std::unique_ptr<EditorApplication> application = std::make_unique<EditorApplication>();
 
 		LoadUIFonts(*application, fonts);
 		ApplyHostUIScale(*application, host);
@@ -3031,7 +2788,7 @@ namespace
 	// The stage that owns the profiler and the SDL window with its ImGui backends. Failures before the window exists need
 	// no teardown beyond what the failing helper does; a backend failure leaves the renderer, the window and SDL to close.
 	int RunWithWindow(
-		HostArguments& options,
+		editor_host::HostArguments& options,
 		const editor::AppOptions& appOptions,
 		reflect::Registry& registry,
 		const core::Allocator& editorAllocator,
@@ -3044,8 +2801,7 @@ namespace
 
 		if (options.m_ShouldStartProfiler && !profile::IsProfilerRunning())
 		{
-			CORE_LOG_WARNING("--profile: this build has no Tracy (ENGINE_PROFILER is native or off)"
-			);
+			CORE_LOG_WARNING("--profile: this build has no Tracy (ENGINE_PROFILER is native or off)");
 		}
 
 		profile::SetThreadName("Main thread");
@@ -3100,7 +2856,7 @@ namespace
 	{
 		// The application owns the one reflection registry (and below the one job system) and passes them down
 		// (App/EngineContext.h). The registry comes first because the command-line flags are generated from it.
-		HostArguments options;
+		editor_host::HostArguments options;
 		reflect::Registry registry = reflect::MakeRegistry();
 
 		if (!BuildRegistry(registry))
@@ -3111,7 +2867,7 @@ namespace
 		editor::AppOptions appOptions; // the strings HostArguments points into
 		int exitCode = 0;
 
-		if (!ParseOptionsReflected(registry, argc, argv, appOptions, options, &exitCode))
+		if (!editor_host::ParseOptionsReflected(registry, argc, argv, appOptions, options, &exitCode))
 		{
 			return exitCode;
 		}
@@ -3129,15 +2885,7 @@ namespace
 			SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
 		}
 
-		return RunWithWindow
-		(
-			options,
-			appOptions,
-			registry,
-			editorAllocator,
-			allocationTracker,
-			isHeadless
-		);
+		return RunWithWindow(options, appOptions, registry, editorAllocator, allocationTracker, isHeadless);
 	}
 } // namespace
 

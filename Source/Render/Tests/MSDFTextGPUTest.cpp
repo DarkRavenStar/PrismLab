@@ -155,11 +155,7 @@ namespace
 		return style;
 	}
 
-	std::vector<ui::TextVertex> LayoutScene(
-		const ui::MSDFAtlas& atlas,
-		const Scene& scene,
-		const ui::TextStyle& style
-	)
+	std::vector<ui::TextVertex> LayoutScene(const ui::MSDFAtlas& atlas, const Scene& scene, const ui::TextStyle& style)
 	{
 		std::vector<ui::TextVertex> vertices;
 		const f32 pixelsPerEm = UI_FONT_SIZE * scene.m_Zoom;
@@ -192,15 +188,7 @@ namespace
 			}
 		}
 
-		ui::RasterizeTextQuads
-		(
-			atlas,
-			style,
-			LayoutScene(atlas, scene, style),
-			scene.m_Width,
-			scene.m_Height,
-			image.data()
-		);
+		ui::RasterizeTextQuads(atlas, style, LayoutScene(atlas, scene, style), scene.m_Width, scene.m_Height, image.data());
 
 		return image;
 	}
@@ -228,33 +216,18 @@ namespace
 		}
 
 		const ui::TextStyle style = StyleOf(scene);
-		const bool drawn = DrawMSDFText
-		(
-			renderer,
-			target,
-			BACKGROUND,
-			LayoutScene(atlas, scene, style),
-			style,
-			scene.m_Width,
-			scene.m_Height
-		);
+		const bool drawn =
+			DrawMSDFText(renderer, target, BACKGROUND, LayoutScene(atlas, scene, style), style, scene.m_Width, scene.m_Height);
 
 		const bool ended = EndFrame(device, target, &pixels);
 		DestroyTexture(device, target);
 
-		return drawn && ended &&
-			pixels.size() == static_cast<size_t>(scene.m_Width) * scene.m_Height * 4;
+		return drawn && ended && pixels.size() == static_cast<size_t>(scene.m_Width) * scene.m_Height * 4;
 	}
 
 	using Difference = render::gputest::PictureDifference;
 
-	bool Check(
-		const char* what,
-		const Scene& scene,
-		const Difference& difference,
-		f64 maxMean,
-		f64 maxBad
-	)
+	bool Check(const char* what, const Scene& scene, const Difference& difference, f64 maxMean, f64 maxBad)
 	{
 		const bool ok = difference.m_Mean <= maxMean && difference.m_BadFraction <= maxBad;
 		std::printf
@@ -350,13 +323,7 @@ int main(int argc, char** argv)
 
 		if (options.m_ShouldWrite)
 		{
-			ok &= render::gputest::SavePNG
-			(
-				goldenPath,
-				cpuImages.back(),
-				scene.m_Width,
-				scene.m_Height
-			);
+			ok &= render::gputest::SavePNG(goldenPath, cpuImages.back(), scene.m_Width, scene.m_Height);
 
 			std::printf("golden written to %s\n", goldenPath.c_str());
 			continue;
@@ -366,16 +333,9 @@ int main(int argc, char** argv)
 		u32 width = 0;
 		u32 height = 0;
 
-		if (!LoadPNG(goldenPath, golden, width, height) || width != scene.m_Width ||
-			height != scene.m_Height)
+		if (!LoadPNG(goldenPath, golden, width, height) || width != scene.m_Width || height != scene.m_Height)
 		{
-			std::printf
-			(
-				"FAIL: golden %s missing or not %ux%u\n",
-				goldenPath.c_str(),
-				scene.m_Width,
-				scene.m_Height
-			);
+			std::printf("FAIL: golden %s missing or not %ux%u\n", goldenPath.c_str(), scene.m_Width, scene.m_Height);
 
 			ok = false;
 			continue;
@@ -445,8 +405,7 @@ int main(int argc, char** argv)
 		u32 height = 0;
 		const std::string goldenPath = options.m_GoldenDir + "/" + scene.m_Name + ".png";
 
-		if (LoadPNG(goldenPath, golden, width, height) && width == scene.m_Width &&
-			height == scene.m_Height)
+		if (LoadPNG(goldenPath, golden, width, height) && width == scene.m_Width && height == scene.m_Height)
 		{
 			ok &= Check
 			(

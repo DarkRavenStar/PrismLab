@@ -102,3 +102,14 @@ pattern = '\b(?:std::(?:unordered_map|unordered_multimap|unordered_set|unordered
 message = "node-based std container in production Source/: use core::FlatMap, core::Array, or std::vector"
 # 1 existing use: Source/Core/StdAllocator.h defines the StdUnorderedMap alias itself (matching [hot_containers]).
 max_uses = 1
+
+[[regex_rules]]
+id = "no_using_declarations"
+description = "production code qualifies symbols explicitly (editor::, render::, ui::) instead of using-declarations and using-directives"
+dirs = ["Source"]
+suffixes = [".h", ".hpp", ".cpp", ".inl"]
+exempt_parts = ["Tests", "Bench", "ThirdParty", "thirdparty"]
+# A using-directive, or a using-declaration of a qualified name; type aliases 'using X = Y;' and the ADL idiom 'using std::swap;' stay.
+pattern = '^\s*using\s+(?:namespace\s+[\w:]+|(?!std::swap\b)[A-Za-z_]\w*(?:::\w+)+)\s*;'
+message = "using-declaration or using-directive in production Source/: qualify the symbol (editor::, render::, ui::, ...)"
+max_uses = 0

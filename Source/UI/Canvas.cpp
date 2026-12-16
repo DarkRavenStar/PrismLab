@@ -9,32 +9,30 @@
 
 namespace
 {
-	using namespace ui;
-
 	// pieces a link is cut into to meet it with a dropped node
 	constexpr u32 INSERT_CURVE_SEGMENTS = 32;
 
 	// The card's rectangle at its stored position. `height` is NodeCardHeight of the node.
-	NodeLayout ComputeNodeLayout(const NodeRow& node, f32 height)
+	ui::NodeLayout ComputeNodeLayout(const ui::NodeRow& node, f32 height)
 	{
-		NodeLayout layout;
+		ui::NodeLayout layout;
 
-		if (node.m_Flags & NODE_REROUTE)
+		if (node.m_Flags & ui::NODE_REROUTE)
 		{
-			layout.m_Rect = MakeRect(node.m_Position, { .x = REROUTE_SIZE, .y = height });
+			layout.m_Rect = ui::MakeRect(node.m_Position, { .x = ui::REROUTE_SIZE, .y = height });
 
 			return layout;
 		}
 
-		const f32 width = node.m_Width > 0.0f ? node.m_Width : NODE_WIDTH;
-		layout.m_HeaderHeight = NODE_HEADER_HEIGHT;
-		layout.m_Rect = MakeRect(node.m_Position, { .x = width, .y = height });
+		const f32 width = node.m_Width > 0.0f ? node.m_Width : ui::NODE_WIDTH;
+		layout.m_HeaderHeight = ui::NODE_HEADER_HEIGHT;
+		layout.m_Rect = ui::MakeRect(node.m_Position, { .x = width, .y = height });
 
 		return layout;
 	}
 
 	// One selection flag per node and frame of the view; new ones are clear.
-	void SizeSelectionTo(CanvasState& state, const GraphView& graph)
+	void SizeSelectionTo(ui::CanvasState& state, const ui::GraphView& graph)
 	{
 		state.m_IsNodeSelected.Resize(static_cast<u32>(graph.m_Nodes.size()));
 		state.m_IsFrameSelected.Resize(static_cast<u32>(graph.m_Frames.size()));
@@ -59,13 +57,13 @@ namespace
 	}
 
 	// Empties the hit grid when anything it was built from differs from the last layout: exact byte comparisons, no hashing.
-	void EmptyHitGridIfChanged(CanvasState& state, const GraphView& graph)
+	void EmptyHitGridIfChanged(ui::CanvasState& state, const ui::GraphView& graph)
 	{
-		HitGridInputs& saved = state.m_HitGridInputs;
-		bool isChanged = Resync<NodeLayout>(saved.m_NodeLayouts, state.m_NodeLayouts);
-		isChanged |= Resync<Vec2>(saved.m_SocketPositions, state.m_SocketPositions);
+		ui::HitGridInputs& saved = state.m_HitGridInputs;
+		bool isChanged = Resync<ui::NodeLayout>(saved.m_NodeLayouts, state.m_NodeLayouts);
+		isChanged |= Resync<core::Vec2>(saved.m_SocketPositions, state.m_SocketPositions);
 		isChanged |= Resync<u32>(saved.m_SocketOwnerNodes, state.m_SocketOwnerNodes);
-		isChanged |= Resync<LinkRow>(saved.m_Links, graph.m_Links);
+		isChanged |= Resync<ui::LinkRow>(saved.m_Links, graph.m_Links);
 
 		if (saved.m_FrameHeaders.size() != graph.m_Frames.size())
 		{
@@ -75,11 +73,10 @@ namespace
 
 		for (u32 f = 0; f < graph.m_Frames.size(); ++f)
 		{
-			const FrameRow& frame = graph.m_Frames[f];
-			const Rect header =
-				MakeRect(frame.m_Position, { .x = frame.m_Size.x, .y = FRAME_HEADER_HEIGHT });
+			const ui::FrameRow& frame = graph.m_Frames[f];
+			const ui::Rect header = ui::MakeRect(frame.m_Position, { .x = frame.m_Size.x, .y = ui::FRAME_HEADER_HEIGHT });
 
-			if (std::memcmp(&header, &saved.m_FrameHeaders[f], sizeof(Rect)) != 0)
+			if (std::memcmp(&header, &saved.m_FrameHeaders[f], sizeof(ui::Rect)) != 0)
 			{
 				saved.m_FrameHeaders[f] = header;
 				isChanged = true;
@@ -88,30 +85,30 @@ namespace
 
 		if (isChanged)
 		{
-			InvalidateHitGrid(state.m_HitGrid);
+			ui::InvalidateHitGrid(state.m_HitGrid);
 		}
 	}
 
 	// Brute-force node test: every node, topmost first.
-	u32 HitTestNodeBruteForce(const CanvasState& state, const GraphView& graph, Vec2 world)
+	u32 HitTestNodeBruteForce(const ui::CanvasState& state, const ui::GraphView& graph, core::Vec2 world)
 	{
 		for (u32 i = static_cast<u32>(graph.m_Nodes.size()); i-- > 0;)
 		{
-			if (ContainsPoint(state.m_NodeLayouts[i].m_Rect, world))
+			if (ui::ContainsPoint(state.m_NodeLayouts[i].m_Rect, world))
 			{
 				return i;
 			}
 		}
 
-		return INVALID_INDEX;
+		return ui::INVALID_INDEX;
 	}
 
 	// The ids of the node run of a cell (nodes come first, ascending) end where the frame run starts.
-	const u32* EndOfNodeRun(const HitCell& cell)
+	const u32* EndOfNodeRun(const ui::HitCell& cell)
 	{
 		const u32* end = cell.m_Begin;
 
-		while (end != cell.m_End && *end < HIT_ID_FRAME)
+		while (end != cell.m_End && *end < ui::HIT_ID_FRAME)
 		{
 			++end;
 		}
@@ -122,25 +119,25 @@ namespace
 	// Updates the nearest socket of node `i` within `radius` of `world`. Visited topmost node first: an equal distance
 	// goes to the later visit, as it always has.
 	void TestNodeSockets(
-		const CanvasState& state,
-		const GraphView& graph,
+		const ui::CanvasState& state,
+		const ui::GraphView& graph,
 		u32 i,
-		Vec2 world,
+		core::Vec2 world,
 		f32 radius,
 		u32& bestSocket,
 		f32& bestDistanceSquared
 	)
 	{
-		if (!ContainsPoint(ExpandRect(state.m_NodeLayouts[i].m_Rect, radius), world))
+		if (!ui::ContainsPoint(ui::ExpandRect(state.m_NodeLayouts[i].m_Rect, radius), world))
 		{
 			return;
 		}
 
-		const NodeRow& node = graph.m_Nodes[i];
+		const ui::NodeRow& node = graph.m_Nodes[i];
 		const u32 total = static_cast<u32>(node.m_OutputCount) + node.m_InputCount;
 		const bool isTwoSidedReroute =
-			(node.m_Flags & NODE_REROUTE) != 0 && node.m_OutputCount > 0 && node.m_InputCount > 0;
-		const bool isInputHalf = world.x < RectCenter(state.m_NodeLayouts[i].m_Rect).x;
+			(node.m_Flags & ui::NODE_REROUTE) != 0 && node.m_OutputCount > 0 && node.m_InputCount > 0;
+		const bool isInputHalf = world.x < ui::RectCenter(state.m_NodeLayouts[i].m_Rect).x;
 
 		for (u32 s = 0; s < total; ++s)
 		{
@@ -158,7 +155,7 @@ namespace
 				continue; // equally near: the half of the reroute that was hit picks the side
 			}
 
-			const Vec2 delta = world - state.m_SocketPositions[socket];
+			const core::Vec2 delta = world - state.m_SocketPositions[socket];
 			const f32 distanceSquared = delta.x * delta.x + delta.y * delta.y;
 
 			if (distanceSquared <= bestDistanceSquared)
@@ -169,15 +166,11 @@ namespace
 		}
 	}
 
-	bool IsOnFrameHeader(const GraphView& graph, u32 f, Vec2 world)
+	bool IsOnFrameHeader(const ui::GraphView& graph, u32 f, core::Vec2 world)
 	{
-		const FrameRow& frame = graph.m_Frames[f];
+		const ui::FrameRow& frame = graph.m_Frames[f];
 
-		return ContainsPoint
-		(
-			MakeRect(frame.m_Position, { .x = frame.m_Size.x, .y = FRAME_HEADER_HEIGHT }),
-			world
-		);
+		return ui::ContainsPoint(ui::MakeRect(frame.m_Position, { .x = frame.m_Size.x, .y = ui::FRAME_HEADER_HEIGHT }), world);
 	}
 } // namespace
 
@@ -308,11 +301,7 @@ namespace ui
 		return isSocketLinked;
 	}
 
-	f32 NodeCardHeight(
-		const GraphView& graph,
-		const NodeRow& node,
-		std::span<const u8> isSocketLinked
-	)
+	f32 NodeCardHeight(const GraphView& graph, const NodeRow& node, std::span<const u8> isSocketLinked)
 	{
 		if (node.m_Flags & NODE_REROUTE)
 		{
@@ -342,8 +331,7 @@ namespace ui
 			rowCount += SocketRowCount(graph.m_Sockets[socket], isOutput, isLinked);
 		}
 
-		f32 height = NODE_HEADER_HEIGHT + NODE_PADDING +
-			static_cast<f32>(rowCount) * NODE_ROW_HEIGHT + NODE_PADDING * 0.5f;
+		f32 height = NODE_HEADER_HEIGHT + NODE_PADDING + static_cast<f32>(rowCount) * NODE_ROW_HEIGHT + NODE_PADDING * 0.5f;
 
 		if (node.m_Flags & NODE_SHOW_PREVIEW)
 		{
@@ -397,12 +385,7 @@ namespace ui
 	}
 
 	// Writes the world position of every socket of `node`, whose card occupies `nodeRect`.
-	static void PlaceNodeSockets(
-		CanvasState& state,
-		const GraphView& graph,
-		const NodeRow& node,
-		const Rect& nodeRect
-	)
+	static void PlaceNodeSockets(CanvasState& state, const GraphView& graph, const NodeRow& node, const Rect& nodeRect)
 	{
 		const u32 socketCount = static_cast<u32>(graph.m_Sockets.size());
 		const u32 nodeSocketCount = static_cast<u32>(node.m_OutputCount) + node.m_InputCount;
@@ -417,7 +400,7 @@ namespace ui
 				break;
 			}
 
-			Vec2 position;
+			core::Vec2 position;
 
 			if (node.m_Flags & NODE_REROUTE)
 			{
@@ -426,22 +409,16 @@ namespace ui
 			else if (node.m_Flags & NODE_COLLAPSED)
 			{
 				const bool isOutput = socketOffset < node.m_OutputCount;
-				position =
-				{ .x = isOutput ? nodeRect.max.x : nodeRect.min.x,
-							 .y = nodeRect.min.y + NODE_HEADER_HEIGHT * 0.5f };
+				position = { .x = isOutput ? nodeRect.max.x : nodeRect.min.x,
+					.y = nodeRect.min.y + NODE_HEADER_HEIGHT * 0.5f };
 			}
 			else
 			{
 				const bool isOutput = socketOffset < node.m_OutputCount;
-				const f32 y = nodeRect.min.y + NODE_HEADER_HEIGHT + NODE_PADDING +
-					(static_cast<f32>(rowOffset) + 0.5f) * NODE_ROW_HEIGHT;
+				const f32 y =
+					nodeRect.min.y + NODE_HEADER_HEIGHT + NODE_PADDING + (static_cast<f32>(rowOffset) + 0.5f) * NODE_ROW_HEIGHT;
 				position = { .x = isOutput ? nodeRect.max.x : nodeRect.min.x, .y = y };
-				rowOffset += SocketRowCount
-				(
-					graph.m_Sockets[socket],
-					isOutput,
-					state.m_IsSocketLinked[socket] != 0
-				);
+				rowOffset += SocketRowCount(graph.m_Sockets[socket], isOutput, state.m_IsSocketLinked[socket] != 0);
 			}
 
 			state.m_SocketPositions[socket] = position;
@@ -458,9 +435,8 @@ namespace ui
 
 		if (cache.m_IsValid && graph.m_Revision != 0 && cache.m_Revision == graph.m_Revision &&
 			state.m_DragType != DragType::MOVE && cache.m_DragType != DragType::MOVE &&
-			cache.m_NodesPtr == graph.m_Nodes.data() && cache.m_NodeCount == nodeCount &&
-			cache.m_SocketCount == socketCount && cache.m_LinkCount == linkCount &&
-			cache.m_FrameCount == frameCount)
+			cache.m_NodesPtr == graph.m_Nodes.data() && cache.m_NodeCount == nodeCount && cache.m_SocketCount == socketCount &&
+			cache.m_LinkCount == linkCount && cache.m_FrameCount == frameCount)
 		{
 			return;
 		}
@@ -484,8 +460,7 @@ namespace ui
 		for (u32 i = 0; i < nodeCount; ++i)
 		{
 			const NodeRow& node = graph.m_Nodes[i];
-			NodeLayout layout =
-				ComputeNodeLayout(node, NodeCardHeight(graph, node, state.m_IsSocketLinked));
+			NodeLayout layout = ComputeNodeLayout(node, NodeCardHeight(graph, node, state.m_IsSocketLinked));
 
 			if (isMoving && state.m_IsNodeSelected[i])
 			{
@@ -501,8 +476,7 @@ namespace ui
 
 		for (u32 frameIndex = 0; frameIndex < graph.m_Frames.size(); ++frameIndex)
 		{
-			Rect nodeRect =
-				MakeRect(graph.m_Frames[frameIndex].m_Position, graph.m_Frames[frameIndex].m_Size);
+			Rect nodeRect = MakeRect(graph.m_Frames[frameIndex].m_Position, graph.m_Frames[frameIndex].m_Size);
 
 			if (isMoving && state.m_IsFrameSelected[frameIndex])
 			{
@@ -539,18 +513,12 @@ namespace ui
 			state.m_SocketOwnerNodes[link.m_ToSocket] != INVALID_INDEX;
 	}
 
-	void BuildHitGrid(
-		CanvasState& state,
-		const GraphView& graph,
-		const Rect& area,
-		f32 pinRadius,
-		f32 linkMargin
-	)
+	void BuildHitGrid(CanvasState& state, const GraphView& graph, const Rect& area, f32 pinRadius, f32 linkMargin)
 	{
 		HitGrid& grid = state.m_HitGrid;
 
-		if (grid.m_WasBuilt && std::memcmp(&grid.m_Area, &area, sizeof(Rect)) == 0 &&
-			grid.m_PinRadius == pinRadius && grid.m_LinkMargin == linkMargin)
+		if (grid.m_WasBuilt && std::memcmp(&grid.m_Area, &area, sizeof(Rect)) == 0 && grid.m_PinRadius == pinRadius &&
+			grid.m_LinkMargin == linkMargin)
 		{
 			return; // built from these layouts for this area already
 		}
@@ -561,8 +529,7 @@ namespace ui
 		const u32 frameCount = static_cast<u32>(graph.m_Frames.size());
 
 		// ids carry their index in HIT_ID_INDEX_BITS: a bigger graph keeps the brute-force tests
-		if (nodeCount > HIT_ID_INDEX_MASK || frameCount > HIT_ID_INDEX_MASK ||
-			state.m_NodeLayouts.size() < nodeCount)
+		if (nodeCount > HIT_ID_INDEX_MASK || frameCount > HIT_ID_INDEX_MASK || state.m_NodeLayouts.size() < nodeCount)
 		{
 			return;
 		}
@@ -607,7 +574,7 @@ namespace ui
 		builder.Finish();
 	}
 
-	u32 HitTestNode(const CanvasState& state, const GraphView& graph, Vec2 world)
+	u32 HitTestNode(const CanvasState& state, const GraphView& graph, core::Vec2 world)
 	{
 		HitCell cell;
 
@@ -630,7 +597,7 @@ namespace ui
 		return INVALID_INDEX;
 	}
 
-	u32 HitTestSocket(const CanvasState& state, const GraphView& graph, Vec2 world, f32 radius)
+	u32 HitTestSocket(const CanvasState& state, const GraphView& graph, core::Vec2 world, f32 radius)
 	{
 		u32 bestSocket = INVALID_INDEX;
 		f32 bestDistanceSquared = radius * radius;
@@ -655,12 +622,7 @@ namespace ui
 		return bestSocket;
 	}
 
-	u32 LinkTargetSocket(
-		const CanvasState& state,
-		const GraphView& graph,
-		u32 hitSocket,
-		u32 sourceSocket
-	)
+	u32 LinkTargetSocket(const CanvasState& state, const GraphView& graph, u32 hitSocket, u32 sourceSocket)
 	{
 		if (hitSocket >= state.m_SocketOwnerNodes.size() ||
 			sourceSocket >= state.m_SocketOwnerNodes.size())
@@ -678,8 +640,7 @@ namespace ui
 
 		const NodeRow& reroute = graph.m_Nodes[hitNode];
 
-		if ((reroute.m_Flags & NODE_REROUTE) == 0 || reroute.m_OutputCount == 0 ||
-			reroute.m_InputCount == 0)
+		if ((reroute.m_Flags & NODE_REROUTE) == 0 || reroute.m_OutputCount == 0 || reroute.m_InputCount == 0)
 		{
 			return hitSocket;
 		}
@@ -717,7 +678,7 @@ namespace ui
 		{
 			const bool isFitting = isFromOutput
 				? state.m_SocketInputLinks[socket] == INVALID_INDEX &&
-					CanConnectSockets(graph, sourceSocket, socket)
+				CanConnectSockets(graph, sourceSocket, socket)
 				: CanConnectSockets(graph, socket, sourceSocket);
 
 			if (isFitting)
@@ -749,7 +710,7 @@ namespace ui
 		const GraphView& graph,
 		u32 node,
 		const Rect& nodeRect,
-		Vec2 cursor
+		core::Vec2 cursor
 	)
 	{
 		LinkInsert best;
@@ -762,11 +723,7 @@ namespace ui
 		const NodeRow& row = graph.m_Nodes[node];
 		// Outputs come first in a node's socket rows.
 		const u32 firstInput = row.m_FirstSocket + row.m_OutputCount;
-		const u32 end = std::min
-		(
-			firstInput + row.m_InputCount,
-			static_cast<u32>(state.m_SocketOwnerNodes.size())
-		);
+		const u32 end = std::min(firstInput + row.m_InputCount, static_cast<u32>(state.m_SocketOwnerNodes.size()));
 
 		for (u32 socket = row.m_FirstSocket; socket < end; ++socket)
 		{
@@ -789,8 +746,8 @@ namespace ui
 
 			// AABB pre-filter on the endpoints, before any curve is built: the handles of a link curve are horizontal, so its
 			// y extent is exactly the span of its two end points. A link wholly above or below the card cannot cross it.
-			const Vec2 fromPosition = state.m_SocketPositions[link.m_FromSocket];
-			const Vec2 toPosition = state.m_SocketPositions[link.m_ToSocket];
+			const core::Vec2 fromPosition = state.m_SocketPositions[link.m_FromSocket];
+			const core::Vec2 toPosition = state.m_SocketPositions[link.m_ToSocket];
 
 			if (std::max(fromPosition.y, toPosition.y) < nodeRect.min.y ||
 				std::min(fromPosition.y, toPosition.y) > nodeRect.max.y)
@@ -818,8 +775,7 @@ namespace ui
 				.m_Node = node,
 			};
 
-			for (u32 socket = firstInput; socket < end && insert.m_InputSocket == INVALID_INDEX;
-				 ++socket)
+			for (u32 socket = firstInput; socket < end && insert.m_InputSocket == INVALID_INDEX; ++socket)
 			{
 				if (CanConnectSockets(graph, link.m_FromSocket, socket))
 				{
@@ -827,8 +783,7 @@ namespace ui
 				}
 			}
 
-			for (u32 socket = row.m_FirstSocket;
-				 socket < firstInput && socket < end && insert.m_OutputSocket == INVALID_INDEX;
+			for (u32 socket = row.m_FirstSocket; socket < firstInput && socket < end && insert.m_OutputSocket == INVALID_INDEX;
 				 ++socket)
 			{
 				if (CanConnectSockets(graph, socket, link.m_ToSocket))
@@ -847,7 +802,7 @@ namespace ui
 		return best;
 	}
 
-	u32 HitTestFrameHeader(const GraphView& graph, Vec2 world)
+	u32 HitTestFrameHeader(const GraphView& graph, core::Vec2 world)
 	{
 		for (u32 f = static_cast<u32>(graph.m_Frames.size()); f-- > 0;)
 		{
@@ -860,7 +815,7 @@ namespace ui
 		return INVALID_INDEX;
 	}
 
-	u32 HitTestFrameHeader(const CanvasState& state, const GraphView& graph, Vec2 world)
+	u32 HitTestFrameHeader(const CanvasState& state, const GraphView& graph, core::Vec2 world)
 	{
 		HitCell cell;
 
@@ -953,11 +908,10 @@ namespace ui
 			state.m_DragType == DragType::BOX_SELECT)
 		{
 			// The counts also protect a view that never sets its revision from an index past its rows.
-			const bool isSameShape = state.m_DragSocketCount == graph.m_Sockets.size() &&
-				state.m_DragLinkCount == graph.m_Links.size();
+			const bool isSameShape =
+				state.m_DragSocketCount == graph.m_Sockets.size() && state.m_DragLinkCount == graph.m_Links.size();
 
-			const bool isExpectedRevision =
-				state.m_DragRevision == graph.m_Revision || state.m_IsDragChangeExpected;
+			const bool isExpectedRevision = state.m_DragRevision == graph.m_Revision || state.m_IsDragChangeExpected;
 			state.m_IsDragChangeExpected = false;
 
 			if (!isSameShape || !isExpectedRevision)
@@ -978,8 +932,7 @@ namespace ui
 				edit.m_LinkCount == graph.m_Links.size();
 
 			// A document applies a reported value as one revision step; any other step is a change from elsewhere.
-			const bool isOwnChange =
-				edit.m_IsOwnChangePending && graph.m_Revision == edit.m_Revision + 1;
+			const bool isOwnChange = edit.m_IsOwnChangePending && graph.m_Revision == edit.m_Revision + 1;
 			const bool isExpectedRevision = edit.m_Revision == graph.m_Revision || isOwnChange;
 
 			if (!isSameShape || !isExpectedRevision || edit.m_Socket >= graph.m_Sockets.size())
@@ -1007,13 +960,7 @@ namespace ui
 		state.m_BreakSocket = INVALID_INDEX;
 	}
 
-	void BeginValueEdit(
-		CanvasState& state,
-		const GraphView& graph,
-		u32 socket,
-		ValueEditType type,
-		u32 component
-	)
+	void BeginValueEdit(CanvasState& state, const GraphView& graph, u32 socket, ValueEditType type, u32 component)
 	{
 		ValueFieldEdit& edit = state.m_ValueEdit;
 		edit = {};
@@ -1023,8 +970,7 @@ namespace ui
 		edit.m_Revision = graph.m_Revision;
 		edit.m_SocketCount = static_cast<u32>(graph.m_Sockets.size());
 		edit.m_LinkCount = static_cast<u32>(graph.m_Links.size());
-		edit.m_IsPopupOpenRequested =
-			type == ValueEditType::TEXT_INPUT || type == ValueEditType::COLOR_PICKER;
+		edit.m_IsPopupOpenRequested = type == ValueEditType::TEXT_INPUT || type == ValueEditType::COLOR_PICKER;
 
 		if (socket < graph.m_Sockets.size())
 		{
@@ -1059,48 +1005,39 @@ namespace ui
 		const NodeRow& node = graph.m_Nodes[nodeIndex];
 		const bool isOutput = socket - node.m_FirstSocket < node.m_OutputCount;
 
-		if (isOutput || (node.m_Flags & (NODE_REROUTE | NODE_COLLAPSED)) != 0 ||
-			state.m_IsSocketLinked[socket] != 0)
+		if (isOutput || (node.m_Flags & (NODE_REROUTE | NODE_COLLAPSED)) != 0 || state.m_IsSocketLinked[socket] != 0)
 		{
 			return false;
 		}
 
 		const SocketRow& row = graph.m_Sockets[socket];
 
-		return row.m_HasValue && row.m_Type != SocketType::SHADER &&
-			row.m_Type != SocketType::TEXTURE && row.m_Type != SocketType::STRING &&
-			row.m_Type != SocketType::UNKNOWN;
+		return row.m_HasValue && row.m_Type != SocketType::SHADER && row.m_Type != SocketType::TEXTURE &&
+			row.m_Type != SocketType::STRING && row.m_Type != SocketType::UNKNOWN;
 	}
 
 	Rect ValueFieldRect(const CanvasState& state, u32 socket, u32 component)
 	{
 		const Rect& card = state.m_NodeLayouts[state.m_SocketOwnerNodes[socket]].m_Rect;
 		const f32 width = card.max.x - card.min.x;
-		const f32 centerY =
-			state.m_SocketPositions[socket].y + static_cast<f32>(component) * NODE_ROW_HEIGHT;
+		const f32 centerY = state.m_SocketPositions[socket].y + static_cast<f32>(component) * NODE_ROW_HEIGHT;
 		const f32 halfHeight = NODE_ROW_HEIGHT * VALUE_FIELD_HALF_HEIGHT_FRACTION;
 
 		return
 		{
-			.min =
-			{ .x = card.min.x + width * VALUE_FIELD_LEFT_FRACTION,
-					 .y = centerY - halfHeight },
+			.min = { .x = card.min.x + width * VALUE_FIELD_LEFT_FRACTION,
+				.y = centerY - halfHeight },
 			.max = { .x = card.max.x - VALUE_FIELD_RIGHT_MARGIN, .y = centerY + halfHeight },
 		};
 	}
 
 	bool IsValueFieldEditable(SocketType type)
 	{
-		return type == SocketType::FLOAT || type == SocketType::INT || type == SocketType::BOOL ||
-			type == SocketType::COLOR || type == SocketType::VECTOR;
+		return type == SocketType::FLOAT || type == SocketType::INT || type == SocketType::BOOL || type == SocketType::COLOR ||
+			type == SocketType::VECTOR;
 	}
 
-	u32 HitTestValueField(
-		const CanvasState& state,
-		const GraphView& graph,
-		Vec2 world,
-		u32* component
-	)
+	u32 HitTestValueField(const CanvasState& state, const GraphView& graph, core::Vec2 world, u32* component)
 	{
 		const u32 nodeIndex = HitTestNode(state, graph, world);
 
@@ -1152,7 +1089,7 @@ namespace ui
 				[&](u32 i)
 				{
 					fitBounds = hasBox ? RectUnion(fitBounds, state.m_NodeLayouts[i].m_Rect)
-									   : state.m_NodeLayouts[i].m_Rect;
+						: state.m_NodeLayouts[i].m_Rect;
 					hasBox = true;
 				}
 			);
@@ -1168,14 +1105,7 @@ namespace ui
 		{
 			// the margin is in unscaled pixels, like every screen size in the canvas
 			const f32 pixelScale = state.m_View.m_PixelScale;
-			state.m_View = FitViewToRect
-			(
-				fitBounds,
-				state.m_ScreenSize,
-				FIT_MARGIN * pixelScale,
-				1.0f,
-				pixelScale
-			);
+			state.m_View = FitViewToRect(fitBounds, state.m_ScreenSize, FIT_MARGIN * pixelScale, 1.0f, pixelScale);
 		}
 	}
 } // namespace ui

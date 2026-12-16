@@ -84,14 +84,9 @@ namespace
 
 			for (u32 i = 0; i < batch.m_Count; ++i)
 			{
-				CHECK
-				(
-					batch.m_Changes[i].m_PathLength ==
-					std::char_traits<char>::length(batch.m_Changes[i].m_RelativePath)
-				);
+				CHECK(batch.m_Changes[i].m_PathLength == std::char_traits<char>::length(batch.m_Changes[i].m_RelativePath));
 
-				m_Seen.push_back({ .m_Type = batch.m_Changes[i].m_Type,
-								   .m_Path = batch.m_Changes[i].m_RelativePath });
+				m_Seen.push_back({ .m_Type = batch.m_Changes[i].m_Type, .m_Path = batch.m_Changes[i].m_RelativePath });
 			}
 		}
 
@@ -187,9 +182,7 @@ TEST_CASE("file watcher: bad roots are reported")
 	platform::FileWatcherDesc desc;
 	CHECK(platform::CreateFileWatcher(desc, watcher) == platform::PlatformStatus::INVALID_ARGUMENT);
 
-	const std::string missing =
-		(std::filesystem::temp_directory_path() / "prismlab_watcher_no_such_folder")
-			.generic_string();
+	const std::string missing = (std::filesystem::temp_directory_path() / "prismlab_watcher_no_such_folder").generic_string();
 
 	desc.m_RootDirectory = missing.c_str();
 	CHECK(platform::CreateFileWatcher(desc, watcher) == platform::PlatformStatus::NOT_FOUND);
@@ -297,12 +290,9 @@ TEST_CASE("file watcher: folders created during a queue overflow are watched")
 	CHECK(folder.WaitFor(platform::FileChangeType::ADDED, "late/inside.txt"));
 }
 
-TEST_CASE(
-	"file watcher: a folder moved out of the root during a queue overflow is no longer watched"
-)
+TEST_CASE("file watcher: a folder moved out of the root during a queue overflow is no longer watched")
 {
-	const std::filesystem::path outside =
-		platform_test::MakeUniqueTemporaryFolder("prismlab_watcher_overflow_moved_out");
+	const std::filesystem::path outside = platform_test::MakeUniqueTemporaryFolder("prismlab_watcher_overflow_moved_out");
 
 	std::error_code ignored;
 	std::filesystem::remove_all(outside, ignored); // left by an interrupted run
@@ -390,8 +380,7 @@ TEST_CASE("file watcher: an unreadable folder is skipped")
 		return;
 	}
 
-	const std::filesystem::path root =
-		platform_test::MakeUniqueTemporaryFolder("prismlab_watcher_unreadable");
+	const std::filesystem::path root = platform_test::MakeUniqueTemporaryFolder("prismlab_watcher_unreadable");
 
 	const std::filesystem::path locked = root / "locked";
 	std::error_code ignored;
@@ -425,8 +414,7 @@ TEST_CASE("file watcher: an unreadable folder is skipped")
 #if PLATFORM_HAS_LINUX_KERNEL
 TEST_CASE("file watcher: recursive setup handles a deep directory tree")
 {
-	const std::filesystem::path root =
-		platform_test::MakeUniqueTemporaryFolder("prismlab_watcher_deep");
+	const std::filesystem::path root = platform_test::MakeUniqueTemporaryFolder("prismlab_watcher_deep");
 
 	std::filesystem::create_directories(root);
 	std::filesystem::path nested = root;
@@ -466,8 +454,7 @@ TEST_CASE("file watcher: recursive setup handles a deep directory tree")
 
 		for (u32 index = 0; index < batch.m_Count; ++index)
 		{
-			found = found ||
-				std::string(batch.m_Changes[index].m_RelativePath) == relative + "/deep.txt";
+			found = found || std::string(batch.m_Changes[index].m_RelativePath) == relative + "/deep.txt";
 		}
 
 		std::this_thread::sleep_for(POLL_INTERVAL);
@@ -505,7 +492,7 @@ TEST_CASE("file watcher: polled from a job, with no thread of its own")
 	const auto deadline = std::chrono::steady_clock::now() + EVENT_TIMEOUT;
 
 	while (!folder.HasSeen(platform::FileChangeType::ADDED, "from_job.txt") &&
-		   std::chrono::steady_clock::now() < deadline)
+		std::chrono::steady_clock::now() < deadline)
 	{
 		jobs::Counter counter;
 		WatchedFolder* watched = &folder;

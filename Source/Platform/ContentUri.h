@@ -21,16 +21,10 @@ namespace platform
 	using ContentUriAppendFn = bool (*)(void* destination, const u8* bytes, u64 count);
 
 	// Reads the whole content of `uri`, passing it to `append` in order, in as many pieces as it likes.
-	using ContentUriReadFn = PlatformStatus (*)(
-		const char* uri,
-		void* userData,
-		ContentUriAppendFn append,
-		void* destination
-	);
+	using ContentUriReadFn = PlatformStatus (*)(const char* uri, void* userData, ContentUriAppendFn append, void* destination);
 
 	// Replaces the content of `uri` with `bytes`.
-	using ContentUriWriteFn =
-		PlatformStatus (*)(const char* uri, std::span<const u8> bytes, void* userData);
+	using ContentUriWriteFn = PlatformStatus (*)(const char* uri, std::span<const u8> bytes, void* userData);
 
 	// A null function means the operation is NOT_SUPPORTED.
 	struct ContentUriHandler

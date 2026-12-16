@@ -35,15 +35,8 @@ namespace toolscommon
 			return {};
 		}
 
-		const int size = MultiByteToWideChar
-		(
-			CP_UTF8,
-			MB_ERR_INVALID_CHARS,
-			text.data(),
-			static_cast<int>(text.size()),
-			nullptr,
-			0
-		);
+		const int size =
+			MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.data(), static_cast<int>(text.size()), nullptr, 0);
 
 		if (size <= 0)
 		{
@@ -51,15 +44,7 @@ namespace toolscommon
 		}
 
 		std::wstring wide(static_cast<std::size_t>(size), L'\0');
-		MultiByteToWideChar
-		(
-			CP_UTF8,
-			MB_ERR_INVALID_CHARS,
-			text.data(),
-			static_cast<int>(text.size()),
-			wide.data(),
-			size
-		);
+		MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.data(), static_cast<int>(text.size()), wide.data(), size);
 
 		return wide;
 	}
@@ -72,30 +57,10 @@ namespace toolscommon
 			return {};
 		}
 
-		const int size = WideCharToMultiByte
-		(
-			CP_UTF8,
-			0,
-			text,
-			static_cast<int>(count),
-			nullptr,
-			0,
-			nullptr,
-			nullptr
-		);
+		const int size = WideCharToMultiByte(CP_UTF8, 0, text, static_cast<int>(count), nullptr, 0, nullptr, nullptr);
 
 		std::string utf8(static_cast<std::size_t>(std::max(size, 0)), '\0');
-		WideCharToMultiByte
-		(
-			CP_UTF8,
-			0,
-			text,
-			static_cast<int>(count),
-			utf8.data(),
-			size,
-			nullptr,
-			nullptr
-		);
+		WideCharToMultiByte(CP_UTF8, 0, text, static_cast<int>(count), utf8.data(), size, nullptr, nullptr);
 
 		return utf8;
 	}
@@ -139,8 +104,7 @@ namespace toolscommon
 
 			while (total < out.size())
 			{
-				const DWORD wanted =
-					static_cast<DWORD>(std::min<std::size_t>(out.size() - total, 1u << 30));
+				const DWORD wanted = static_cast<DWORD>(std::min<std::size_t>(out.size() - total, 1u << 30));
 
 				DWORD got = 0;
 

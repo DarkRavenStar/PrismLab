@@ -9,8 +9,10 @@
 namespace
 {
 	constexpr ui::Rect GRID_AREA =
-	{ .min = { .x = 0.0f, .y = 0.0f },
-									 .max = { .x = 1000.0f, .y = 500.0f } };
+	{
+		.min = { .x = 0.0f, .y = 0.0f },
+		.max = { .x = 1000.0f, .y = 500.0f },
+	};
 
 	ui::Rect MakeTestRect(f32 x, f32 y, f32 width, f32 height)
 	{
@@ -55,13 +57,7 @@ TEST_CASE("RectOverlapGrid agrees with a brute-force test on a dense layout")
 
 	for (u32 i = 0; i < 64; ++i)
 	{
-		const ui::Rect query = MakeTestRect
-		(
-			next() * 1100.0f - 50.0f,
-			next() * 600.0f - 50.0f,
-			next() * 80.0f,
-			next() * 80.0f
-		);
+		const ui::Rect query = MakeTestRect(next() * 1100.0f - 50.0f, next() * 600.0f - 50.0f, next() * 80.0f, next() * 80.0f);
 
 		bool isExpected = false;
 

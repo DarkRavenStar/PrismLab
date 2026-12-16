@@ -14,13 +14,7 @@ namespace
 
 namespace render
 {
-	bool UploadRGBAToSdlTexture(
-		SDL_Renderer* renderer,
-		SDL_Texture*& texture,
-		const u8* rgba,
-		u32 width,
-		u32 height
-	)
+	bool UploadRGBAToSdlTexture(SDL_Renderer* renderer, SDL_Texture*& texture, const u8* rgba, u32 width, u32 height)
 	{
 		float currentWidth = 0.0f;
 		float currentHeight = 0.0f;
@@ -95,13 +89,7 @@ namespace render
 		}
 	}
 
-	bool WrapSdlGPUTexture(
-		SDL_Renderer* renderer,
-		SDL_Texture*& texture,
-		SDL_GPUTexture* gpuTexture,
-		u32 width,
-		u32 height
-	)
+	bool WrapSdlGPUTexture(SDL_Renderer* renderer, SDL_Texture*& texture, SDL_GPUTexture* gpuTexture, u32 width, u32 height)
 	{
 		if (renderer == nullptr || gpuTexture == nullptr || width == 0 || height == 0)
 		{
@@ -110,20 +98,16 @@ namespace render
 
 		if (texture != nullptr)
 		{
-			const SDL_GPUTexture* wrapped =
-				static_cast<const SDL_GPUTexture*>(SDL_GetPointerProperty
-				(
-					SDL_GetTextureProperties(texture),
-					SDL_PROP_TEXTURE_GPU_TEXTURE_POINTER,
-					nullptr
-				));
+			const SDL_GPUTexture* wrapped = static_cast<const SDL_GPUTexture*>
+			(
+				SDL_GetPointerProperty(SDL_GetTextureProperties(texture), SDL_PROP_TEXTURE_GPU_TEXTURE_POINTER, nullptr)
+			);
 
 			float currentWidth = 0.0f;
 			float currentHeight = 0.0f;
 			SDL_GetTextureSize(texture, &currentWidth, &currentHeight);
 
-			if (wrapped == gpuTexture && static_cast<u32>(currentWidth) == width &&
-				static_cast<u32>(currentHeight) == height)
+			if (wrapped == gpuTexture && static_cast<u32>(currentWidth) == width && static_cast<u32>(currentHeight) == height)
 			{
 				return true; // already shows that texture: nothing to do
 			}
@@ -134,19 +118,9 @@ namespace render
 
 		const SDL_PropertiesID properties = SDL_CreateProperties();
 		SDL_SetPointerProperty(properties, SDL_PROP_TEXTURE_CREATE_GPU_TEXTURE_POINTER, gpuTexture);
-		SDL_SetNumberProperty
-		(
-			properties,
-			SDL_PROP_TEXTURE_CREATE_FORMAT_NUMBER,
-			SDL_PIXELFORMAT_RGBA32
-		);
+		SDL_SetNumberProperty(properties, SDL_PROP_TEXTURE_CREATE_FORMAT_NUMBER, SDL_PIXELFORMAT_RGBA32);
 
-		SDL_SetNumberProperty
-		(
-			properties,
-			SDL_PROP_TEXTURE_CREATE_ACCESS_NUMBER,
-			SDL_TEXTUREACCESS_STATIC
-		);
+		SDL_SetNumberProperty(properties, SDL_PROP_TEXTURE_CREATE_ACCESS_NUMBER, SDL_TEXTUREACCESS_STATIC);
 
 		SDL_SetNumberProperty(properties, SDL_PROP_TEXTURE_CREATE_WIDTH_NUMBER, width);
 		SDL_SetNumberProperty(properties, SDL_PROP_TEXTURE_CREATE_HEIGHT_NUMBER, height);
@@ -177,11 +151,9 @@ namespace render
 			return nullptr;
 		}
 
-		return static_cast<SDL_GPUDevice*>(SDL_GetPointerProperty
+		return static_cast<SDL_GPUDevice*>
 		(
-			SDL_GetRendererProperties(renderer),
-			SDL_PROP_RENDERER_GPU_DEVICE_POINTER,
-			nullptr
-		));
+			SDL_GetPointerProperty(SDL_GetRendererProperties(renderer), SDL_PROP_RENDERER_GPU_DEVICE_POINTER, nullptr)
+		);
 	}
 } // namespace render

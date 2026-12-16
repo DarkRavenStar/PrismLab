@@ -53,11 +53,7 @@ namespace render
 		SamplerFilter m_MinFilter = SamplerFilter::LINEAR;
 		SamplerFilter m_MipFilter = SamplerFilter::LINEAR;
 
-		META_PROPERTY
-		(
-			tooltip =
-				"false: the sampler never reads below mip level 0 (glTF NEAREST / LINEAR minification filters)"
-		)
+		META_PROPERTY(tooltip = "false: the sampler never reads below mip level 0 (glTF NEAREST / LINEAR minification filters)")
 		bool m_UsesMips = true;
 	};
 
@@ -96,11 +92,7 @@ namespace render
 		f32 m_Roughness = 1.0f;
 		f32 m_Emissive[3] = {};
 
-		META_PROPERTY
-		(
-			min = 0.0f,
-			tooltip = "KHR_materials_emissive_strength: multiplies the emissive factor"
-		)
+		META_PROPERTY(min = 0.0f, tooltip = "KHR_materials_emissive_strength: multiplies the emissive factor")
 		f32 m_EmissiveStrength = 1.0f;
 		f32 m_NormalScale = 1.0f;
 		f32 m_OcclusionStrength = 1.0f;
@@ -116,12 +108,7 @@ namespace render
 		)
 		f32 m_Ior = DEFAULT_IOR;
 
-		META_PROPERTY
-		(
-			min = 0.0f,
-			max = 1.0f,
-			tooltip = "KHR_materials_specular: strength of the dielectric reflection"
-		)
+		META_PROPERTY(min = 0.0f, max = 1.0f, tooltip = "KHR_materials_specular: strength of the dielectric reflection")
 		f32 m_SpecularFactor = 1.0f;
 		// KHR_materials_specular colour of the dielectric reflection
 		f32 m_SpecularColor[3] =
@@ -131,12 +118,7 @@ namespace render
 			1.0f,
 		};
 
-		META_PROPERTY
-		(
-			min = 0.0f,
-			max = 1.0f,
-			tooltip = "KHR_materials_clearcoat: weight of the glossy top layer"
-		)
+		META_PROPERTY(min = 0.0f, max = 1.0f, tooltip = "KHR_materials_clearcoat: weight of the glossy top layer")
 		f32 m_ClearcoatFactor = 0.0f;
 
 		META_PROPERTY(min = 0.0f, max = 1.0f, tooltip = "Roughness of the clearcoat layer")
@@ -147,24 +129,21 @@ namespace render
 		(
 			min = 0.0f,
 			max = 1.0f,
-			tooltip =
-				"KHR_materials_transmission: share of the light that passes through the surface instead of being diffused"
+			tooltip = "KHR_materials_transmission: share of the light that passes through the surface instead of being diffused"
 		)
 		f32 m_TransmissionFactor = 0.0f;
 
 		META_PROPERTY
 		(
 			min = 0.0f,
-			tooltip =
-				"KHR_materials_volume: thickness of the volume behind the surface, in model units (0 = a thin surface)"
+			tooltip = "KHR_materials_volume: thickness of the volume behind the surface, in model units (0 = a thin surface)"
 		)
 		f32 m_ThicknessFactor = 0.0f;
 
 		META_PROPERTY
 		(
 			min = 0.0f,
-			tooltip =
-				"KHR_materials_volume: distance at which light passing through is tinted by the attenuation colour"
+			tooltip = "KHR_materials_volume: distance at which light passing through is tinted by the attenuation colour"
 		)
 		f32 m_AttenuationDistance = NO_ATTENUATION_DISTANCE;
 		// KHR_materials_volume: colour light has after attenuationDistance
@@ -183,12 +162,7 @@ namespace render
 			0.0f,
 		};
 
-		META_PROPERTY
-		(
-			min = 0.0f,
-			max = 1.0f,
-			tooltip = "KHR_materials_sheen: roughness of the sheen layer"
-		)
+		META_PROPERTY(min = 0.0f, max = 1.0f, tooltip = "KHR_materials_sheen: roughness of the sheen layer")
 		f32 m_SheenRoughness = 0.0f;
 		// m_SheenTexture holds the sheen colour (rgb, sRGB) and/or the sheen roughness (alpha). glTF stores them in one image as a
 		// rule; a file with two different images gets one packed image (the colour image's rgb, the roughness image's alpha).

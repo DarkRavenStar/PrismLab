@@ -60,10 +60,8 @@ namespace
 #else
 		const unsigned long long processId = static_cast<unsigned long long>(getpid());
 #endif
-		const unsigned long long stamp = static_cast<unsigned long long>
-		(
-			std::chrono::steady_clock::now().time_since_epoch().count()
-		);
+		const unsigned long long stamp =
+			static_cast<unsigned long long>(std::chrono::steady_clock::now().time_since_epoch().count());
 
 		return std::filesystem::temp_directory_path(error) /
 			("prismlab_pipeline_cache_test_" + std::to_string(processId) + "_" +
@@ -119,25 +117,13 @@ namespace
 		using namespace vulkan;
 		Check(ToVulkanLoadOp(LoadOp::LOAD) == VK_ATTACHMENT_LOAD_OP_LOAD, "LOAD");
 		Check(ToVulkanLoadOp(LoadOp::CLEAR) == VK_ATTACHMENT_LOAD_OP_CLEAR, "CLEAR");
-		Check
-		(
-			ToVulkanLoadOp(LoadOp::DONT_CARE) == VK_ATTACHMENT_LOAD_OP_DONT_CARE,
-			"DONT_CARE load"
-		);
+		Check(ToVulkanLoadOp(LoadOp::DONT_CARE) == VK_ATTACHMENT_LOAD_OP_DONT_CARE, "DONT_CARE load");
 
 		Check(ToVulkanStoreOp(StoreOp::STORE) == VK_ATTACHMENT_STORE_OP_STORE, "STORE");
-		Check
-		(
-			ToVulkanStoreOp(StoreOp::DONT_CARE) == VK_ATTACHMENT_STORE_OP_DONT_CARE,
-			"DONT_CARE store"
-		);
+		Check(ToVulkanStoreOp(StoreOp::DONT_CARE) == VK_ATTACHMENT_STORE_OP_DONT_CARE, "DONT_CARE store");
 
 		// A depth attachment is created with the DONT_CARE store of Device.h's default: never stored unless the graph says so.
-		Check
-		(
-			DepthAttachment{}.m_StoreOp == StoreOp::DONT_CARE,
-			"depth attachment stores nothing by default"
-		);
+		Check(DepthAttachment{}.m_StoreOp == StoreOp::DONT_CARE, "depth attachment stores nothing by default");
 	}
 
 	void CheckLazyMemoryFallback()
@@ -147,26 +133,16 @@ namespace
 		VkPhysicalDeviceMemoryProperties desktop = {};
 		desktop.memoryTypeCount = 2;
 		desktop.memoryTypes[0].propertyFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
-		desktop.memoryTypes[1].propertyFlags =
-			VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+		desktop.memoryTypes[1].propertyFlags = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
 		VkPhysicalDeviceMemoryProperties tiler = desktop;
 		tiler.memoryTypeCount = 3;
-		tiler.memoryTypes[2].propertyFlags =
-			VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT | VK_MEMORY_PROPERTY_LAZILY_ALLOCATED_BIT;
+		tiler.memoryTypes[2].propertyFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT | VK_MEMORY_PROPERTY_LAZILY_ALLOCATED_BIT;
 
 		Check(!HasLazilyAllocatedMemory(desktop), "desktop memory layout has no lazy type");
 		Check(HasLazilyAllocatedMemory(tiler), "tile GPU memory layout has a lazy type");
-		Check
-		(
-			!IsLazilyAllocated(true, HasLazilyAllocatedMemory(desktop)),
-			"transient falls back to device-local on desktop"
-		);
+		Check(!IsLazilyAllocated(true, HasLazilyAllocatedMemory(desktop)), "transient falls back to device-local on desktop");
 
-		Check
-		(
-			IsLazilyAllocated(true, HasLazilyAllocatedMemory(tiler)),
-			"transient is lazy on a tile GPU"
-		);
+		Check(IsLazilyAllocated(true, HasLazilyAllocatedMemory(tiler)), "transient is lazy on a tile GPU");
 
 		Check(!IsLazilyAllocated(false, true), "a texture that is read later is never lazy");
 	}
@@ -200,18 +176,12 @@ namespace
 		const std::vector<u8> file = EncodePipelineCacheFile(blob);
 		Check(file.size() == blob.size() + PIPELINE_CACHE_FOOTER_BYTES, "footer is 8 bytes");
 		const std::span<const u8> decoded = DecodePipelineCacheFile(file);
-		Check
-		(
-			decoded.size() == blob.size() &&
-				std::memcmp(decoded.data(), blob.data(), blob.size()) == 0,
-			"round trip"
-		);
+		Check(decoded.size() == blob.size() &&
+			std::memcmp(decoded.data(), blob.data(), blob.size()) == 0, "round trip");
 
 		Check
 		(
-			DecodePipelineCacheFile(std::span<const u8>(file).first(file.size() / TRUNCATED_DIVISOR)
-			)
-				.empty(),
+			DecodePipelineCacheFile(std::span<const u8>(file).first(file.size() / TRUNCATED_DIVISOR)).empty(),
 			"truncated file rejected"
 		);
 
@@ -234,11 +204,7 @@ namespace
 	};
 
 	// One device over `directory`: creates the viewer's pipelines (timed), destroys everything (the cache is saved).
-	RunResult RunOnce(
-		const gputest::CommonOptions& options,
-		const std::string& directory,
-		const char* shaderDirectory
-	)
+	RunResult RunOnce(const gputest::CommonOptions& options, const std::string& directory, const char* shaderDirectory)
 	{
 		RunResult result;
 		Device device;
@@ -262,12 +228,10 @@ namespace
 		result.m_LoadedBytes = device.m_Vulkan->m_PipelineCacheLoadedBytes;
 		ModelViewer viewer;
 		const auto start = std::chrono::steady_clock::now();
-		result.m_IsViewerCreated =
-			CreateModelViewer(viewer, device, VIEWER_SIZE, VIEWER_SIZE, shaderDirectory);
+		result.m_IsViewerCreated = CreateModelViewer(viewer, device, VIEWER_SIZE, VIEWER_SIZE, shaderDirectory);
 
 		const auto stop = std::chrono::steady_clock::now();
-		result.m_PipelineMilliseconds =
-			std::chrono::duration<f64>(stop - start).count() * MILLISECONDS_PER_SECOND;
+		result.m_PipelineMilliseconds = std::chrono::duration<f64>(stop - start).count() * MILLISECONDS_PER_SECOND;
 
 		if (result.m_IsViewerCreated)
 		{
@@ -384,11 +348,7 @@ int main(int argc, char** argv)
 	const RunResult warm = RunOnce(options, directory.string(), shaderDirectory);
 	Check(warm.m_IsViewerCreated, "pipelines created");
 	Check(warm.m_LoadedBytes > 0, "the saved blob was loaded");
-	Check
-	(
-		warm.m_LoadedBytes + vulkan::PIPELINE_CACHE_FOOTER_BYTES == saved.size(),
-		"the whole blob was loaded"
-	);
+	Check(warm.m_LoadedBytes + vulkan::PIPELINE_CACHE_FOOTER_BYTES == saved.size(), "the whole blob was loaded");
 
 	std::printf
 	(
@@ -408,26 +368,14 @@ int main(int argc, char** argv)
 		return gputest::FinishTest(g_FailureCount);
 	}
 
-	std::vector<u8> truncated
-	(
-		good.begin(),
-		good.begin() + static_cast<std::ptrdiff_t>(good.size() / TRUNCATED_DIVISOR)
-	);
+	std::vector<u8> truncated(good.begin(), good.begin() + static_cast<std::ptrdiff_t>(good.size() / TRUNCATED_DIVISOR));
 
 	CheckDamagedStart(options, directory, file, shaderDirectory, truncated, "truncated");
 	std::vector<u8> flipped = good;
 	flipped[flipped.size() - FLIPPED_BYTE_OFFSET_FROM_END] ^= FLIP_MASK;
 	CheckDamagedStart(options, directory, file, shaderDirectory, flipped, "flipped byte");
 	CheckDamagedStart(options, directory, file, shaderDirectory, {}, "empty file");
-	CheckDamagedStart
-	(
-		options,
-		directory,
-		file,
-		shaderDirectory,
-		std::vector<u8>(512, 0xAB),
-		"garbage"
-	);
+	CheckDamagedStart(options, directory, file, shaderDirectory, std::vector<u8>(512, 0xAB), "garbage");
 
 	std::filesystem::remove_all(directory, error);
 

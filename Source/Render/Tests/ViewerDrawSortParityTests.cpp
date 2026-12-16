@@ -141,14 +141,7 @@ namespace
 
 	auto KeyOf(const ReferenceItem& item)
 	{
-		return std::tie
-		(
-			item.m_KeyFlags,
-			item.m_Material,
-			item.m_FirstIndex,
-			item.m_IndexCount,
-			item.m_BaseVertex
-		);
+		return std::tie(item.m_KeyFlags, item.m_Material, item.m_FirstIndex, item.m_IndexCount, item.m_BaseVertex);
 	}
 
 	// The batches of `items` after std::sort by key then position, with their instances appended to `instances`.
@@ -165,8 +158,7 @@ namespace
 			items.end(),
 			[](const ReferenceItem& a, const ReferenceItem& b)
 			{
-				return std::tuple_cat(KeyOf(a), std::tie(a.m_Position)) <
-					std::tuple_cat(KeyOf(b), std::tie(b.m_Position));
+				return std::tuple_cat(KeyOf(a), std::tie(a.m_Position)) < std::tuple_cat(KeyOf(b), std::tie(b.m_Position));
 			}
 		);
 
@@ -189,8 +181,9 @@ namespace
 				.m_Material = draws[item.m_Draw].m_Material,
 				.m_InstanceCount = 1,
 				.m_Order = item.m_Position,
-				.m_Variant = isShadow ? ViewerPipelineVariant::SINGLE_SIDED
-									  : static_cast<ViewerPipelineVariant>(item.m_KeyFlags),
+				.m_Variant =
+					isShadow ? ViewerPipelineVariant::SINGLE_SIDED
+					: static_cast<ViewerPipelineVariant>(item.m_KeyFlags),
 				.m_IsMasked = isShadow && (item.m_KeyFlags & SHADOW_KEY_MASKED) != 0,
 			});
 
@@ -237,9 +230,8 @@ namespace
 
 	bool IsSameBatch(const ViewerDrawBatch& a, const ViewerDrawBatch& b)
 	{
-		return a.m_FirstIndex == b.m_FirstIndex && a.m_IndexCount == b.m_IndexCount &&
-			a.m_BaseVertex == b.m_BaseVertex && a.m_Material == b.m_Material &&
-			a.m_FirstInstance == b.m_FirstInstance && a.m_InstanceCount == b.m_InstanceCount &&
+		return a.m_FirstIndex == b.m_FirstIndex && a.m_IndexCount == b.m_IndexCount && a.m_BaseVertex == b.m_BaseVertex &&
+			a.m_Material == b.m_Material && a.m_FirstInstance == b.m_FirstInstance && a.m_InstanceCount == b.m_InstanceCount &&
 			a.m_Order == b.m_Order && a.m_Variant == b.m_Variant && a.m_IsMasked == b.m_IsMasked;
 	}
 
@@ -286,13 +278,12 @@ namespace
 			constexpr i32 BASE_VERTEX_STEP = 1000;
 			const i32 signedStep = static_cast<i32>(random() % 5) - 2;
 			draw.m_BaseVertex = range == KeyRange::FULL ? static_cast<i32>(random())
-														: signedStep * BASE_VERTEX_STEP;
+				: signedStep * BASE_VERTEX_STEP;
 			draw.m_Material = random() % materialCount;
 			draw.m_IsVisible = random() % 10 != 0;
-			draw.m_WorldCenter =
-			{ .x = static_cast<f32>(random() % 5),
-								   .y = static_cast<f32>(random() % 5),
-								   .z = 1.0f };
+			draw.m_WorldCenter = { .x = static_cast<f32>(random() % 5),
+				.y = static_cast<f32>(random() % 5),
+				.z = 1.0f };
 
 			if (random() % 3 == 0)
 			{
@@ -338,10 +329,8 @@ namespace
 				// a coarser level for some draws
 				const bool isSimplified = random() % 2 == 0;
 				lists.m_DrawRanges[i] =
-				{ .m_FirstIndex =
-											  draws[i].m_FirstIndex + (isSimplified ? 3u : 0u),
-										  .m_IndexCount =
-											  isSimplified ? 3u : draws[i].m_IndexCount };
+				{ .m_FirstIndex = draws[i].m_FirstIndex + (isSimplified ? 3u : 0u),
+										  .m_IndexCount = isSimplified ? 3u : draws[i].m_IndexCount };
 			}
 		}
 
@@ -354,8 +343,8 @@ namespace
 			const ViewerDraw& draw = draws[i];
 			const ViewerMaterial& material = materials[draw.m_Material];
 
-			if (!draw.m_IsVisible || draw.m_IndexCount == 0 ||
-				material.m_AlphaMode == AlphaMode::BLEND || material.m_IsTransmissive)
+			if (!draw.m_IsVisible || draw.m_IndexCount == 0 || material.m_AlphaMode == AlphaMode::BLEND ||
+				material.m_IsTransmissive)
 			{
 				continue;
 			}
@@ -383,12 +372,12 @@ namespace
 				? ViewerPipelineVariant::DOUBLE_SIDED
 				: core::LinearDeterminant(draw.m_WorldFromLocal) < 0.0f
 				? ViewerPipelineVariant::MIRRORED
-				: ViewerPipelineVariant::SINGLE_SIDED;
+																		   : ViewerPipelineVariant::SINGLE_SIDED;
 
 			const ViewerIndexRange range = usesDrawRanges
 				? lists.m_DrawRanges[drawIndex]
 				: ViewerIndexRange{ .m_FirstIndex = draw.m_FirstIndex,
-									.m_IndexCount = draw.m_IndexCount };
+					.m_IndexCount = draw.m_IndexCount };
 
 			opaqueItems.push_back({
 				.m_KeyFlags = static_cast<u32>(variant),
@@ -402,11 +391,9 @@ namespace
 		}
 
 		std::vector<u32> instances;
-		const std::vector<ViewerDrawBatch> shadow =
-			BatchReference(shadowItems, draws, true, instances);
+		const std::vector<ViewerDrawBatch> shadow = BatchReference(shadowItems, draws, true, instances);
 
-		const std::vector<ViewerDrawBatch> opaque =
-			BatchReference(opaqueItems, draws, false, instances);
+		const std::vector<ViewerDrawBatch> opaque = BatchReference(opaqueItems, draws, false, instances);
 
 		REQUIRE(lists.m_ShadowBatches.size() == shadow.size());
 		REQUIRE(lists.m_OpaqueBatches.size() == opaque.size());
@@ -417,9 +404,8 @@ namespace
 	}
 
 	// Quiet NaNs of both signs and with different payloads; each squares to a NaN distance that keeps its sign bit on x86.
-	constexpr u32 NAN_BIT_PATTERNS[] =
-	{ 0x7FC00000u, 0xFFC00000u, 0x7FC12345u,
-										 0xFFC54321u, 0x7FFFFFFFu, 0xFFFFFFFFu };
+	constexpr u32 NAN_BIT_PATTERNS[] = { 0x7FC00000u, 0xFFC00000u, 0x7FC12345u,
+		0xFFC54321u, 0x7FFFFFFFu, 0xFFFFFFFFu };
 
 	// A list of finite, infinite and NaN centres: every NaN must tie beyond +infinity, in list order, in both directions.
 	void CheckNanDistancesSortBeyondInfinity(u32 count, std::mt19937& random)
@@ -520,8 +506,10 @@ TEST_CASE("ViewerDistanceSortsPlaceEveryNanBeyondInfinity")
 	{
 		CAPTURE(bits);
 		const std::vector<core::Vec3> centers =
-		{ { .x = std::bit_cast<f32>(bits) },
-												  { .x = 1.0f } };
+		{
+			{ .x = std::bit_cast<f32>(bits) },
+			{ .x = 1.0f },
+		};
 
 		std::vector<u64> sortScratch;
 		std::vector<u32> nearFirst = { 0, 1 };
@@ -549,19 +537,9 @@ TEST_CASE("ViewerBatchesMatchComparisonSortWithNarrowKeys")
 	for (const u32 drawCount : { 10u, 100u, 300u, 5000u })
 	{
 		CAPTURE(drawCount);
-		CheckBatchesMatchReference
-		(
-			MakeScene(drawCount, 12, KeyRange::NARROW, random),
-			false,
-			random
-		);
+		CheckBatchesMatchReference(MakeScene(drawCount, 12, KeyRange::NARROW, random), false, random);
 
-		CheckBatchesMatchReference
-		(
-			MakeScene(drawCount, 12, KeyRange::NARROW, random),
-			true,
-			random
-		);
+		CheckBatchesMatchReference(MakeScene(drawCount, 12, KeyRange::NARROW, random), true, random);
 	}
 }
 
@@ -580,12 +558,7 @@ TEST_CASE("ViewerBatchesMatchComparisonSortWhenKeysDoNotPack")
 	constexpr u32 MANY_MATERIALS = 65000;
 	constexpr u32 MANY_DRAWS = 70000;
 	std::mt19937 random(RANDOM_SEED + 2);
-	CheckBatchesMatchReference
-	(
-		MakeScene(MANY_DRAWS, MANY_MATERIALS, KeyRange::FULL, random),
-		false,
-		random
-	);
+	CheckBatchesMatchReference(MakeScene(MANY_DRAWS, MANY_MATERIALS, KeyRange::FULL, random), false, random);
 }
 
 TEST_CASE("ViewerBatchesMatchComparisonSortWhenEveryKeyIsEqual")

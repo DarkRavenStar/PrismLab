@@ -39,8 +39,7 @@ namespace
 		CachedShaders()
 		{
 			std::random_device entropy;
-			m_Folder = fs::temp_directory_path() /
-				("prismlab_material_compile_tests_" + std::to_string(entropy()));
+			m_Folder = fs::temp_directory_path() / ("prismlab_material_compile_tests_" + std::to_string(entropy()));
 
 			const material::ShaderServiceDesc desc =
 			{
@@ -91,23 +90,14 @@ namespace
 			}
 
 			std::ofstream file(m_Folder / fileName, std::ios::binary);
-			file.write
-			(
-				reinterpret_cast<const char*>(packed.data()),
-				static_cast<std::streamsize>(packed.size())
-			);
+			file.write(reinterpret_cast<const char*>(packed.data()), static_cast<std::streamsize>(packed.size()));
 
 			return file.good();
 		}
 	};
 
 	// Submits both parts of `hlsl` with one parameter slot that holds `value`.
-	void Submit(
-		MaterialCompile& compile,
-		CachedShaders& shaders,
-		const std::string& hlsl,
-		f32 value
-	)
+	void Submit(MaterialCompile& compile, CachedShaders& shaders, const std::string& hlsl, f32 value)
 	{
 		const material::ParameterPlace place{};
 		SubmitMaterialCompile
@@ -134,9 +124,7 @@ namespace
 
 		material::ShaderResult results[2];
 		REQUIRE(CopyMaterialCompileResults(compile, results));
-		CHECK((
-			results[0].m_Blob.size() == 4 && results[0].m_Blob[3] == 0 && results[1].m_Blob[3] == 1
-		));
+		CHECK((results[0].m_Blob.size() == 4 && results[0].m_Blob[3] == 0 && results[1].m_Blob[3] == 1));
 
 		FinishMaterialCompile(compile, results, isBuilt, "the build failed");
 
@@ -263,7 +251,7 @@ TEST_CASE("MaterialCompilePacksWithThePassedAllocatorAndReportsFailure")
 	CachedShaders shaders;
 	MaterialCompile compile;
 	core::AllocationTracker tracker{ .m_Parent = core::HeapAllocator(),
-									 .m_Name = "material block" };
+		.m_Name = "material block" };
 
 	const std::vector<material::Vec4> values = { material::Vec4{ .x = FIRST_VALUE } };
 	const std::vector<material::ParameterPlace> places = { material::ParameterPlace{} };

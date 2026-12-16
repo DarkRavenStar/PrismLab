@@ -48,17 +48,7 @@ namespace editor
 		std::vector<NavigationFrameSnapshot> m_Frames;
 	};
 
-	void CaptureNavigationSnapshot
-	(
-		NavigationSnapshot& snapshot,
-		const ui::GraphView& view,
-		const ui::CanvasState& canvas
-	);
+	void CaptureNavigationSnapshot(NavigationSnapshot& snapshot, const ui::GraphView& view, const ui::CanvasState& canvas);
 
-	void SelectNavigationChanges
-	(
-		const NavigationSnapshot& before,
-		const ui::GraphView& after,
-		ui::CanvasState& canvas
-	);
+	void SelectNavigationChanges(const NavigationSnapshot& before, const ui::GraphView& after, ui::CanvasState& canvas);
 } // namespace editor

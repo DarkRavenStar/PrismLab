@@ -61,8 +61,7 @@ namespace
 	{
 		TestFolder()
 		{
-			const u64 ticks =
-				static_cast<u64>(std::chrono::steady_clock::now().time_since_epoch().count());
+			const u64 ticks = static_cast<u64>(std::chrono::steady_clock::now().time_since_epoch().count());
 
 			m_Path = "file_handling_tests_" + std::to_string(ticks);
 			std::error_code error;
@@ -100,8 +99,7 @@ namespace
 	{
 		const u32 node = 0;
 		workspace.m_Document->EndCoalescing();
-		workspace.m_Document
-			->MoveSelection(std::span<const u32>(&node, 1), {}, { .x = 10.0f, .y = 0.0f });
+		workspace.m_Document->MoveSelection(std::span<const u32>(&node, 1), {}, { .x = 10.0f, .y = 0.0f });
 	}
 
 	// Changes the document and lets the run `sessionId` autosave them into `folder`; the path of the autosave file.
@@ -126,17 +124,9 @@ namespace
 	}
 
 	// Gives `path` a last write that is `offset` away from that of `reference`, whatever the file system's resolution.
-	void SetWriteTimeFrom(
-		const std::string& path,
-		const std::string& reference,
-		std::chrono::hours offset
-	)
+	void SetWriteTimeFrom(const std::string& path, const std::string& reference, std::chrono::hours offset)
 	{
-		std::filesystem::last_write_time
-		(
-			path,
-			std::filesystem::last_write_time(reference) + offset
-		);
+		std::filesystem::last_write_time(path, std::filesystem::last_write_time(reference) + offset);
 	}
 
 	// A second process that stays until the end of the scope and does nothing.
@@ -213,8 +203,7 @@ namespace
 	RecoveryRecord ReadTestRecord(const std::string& autosavePath)
 	{
 		RecoveryRecord record;
-		const reflect::TypeInfo* recordType =
-			reflect::FindType(FileTestRegistry(), "editor::RecoveryRecord");
+		const reflect::TypeInfo* recordType = reflect::FindType(FileTestRegistry(), "editor::RecoveryRecord");
 
 		REQUIRE(recordType != nullptr);
 		std::string text;
@@ -227,17 +216,13 @@ namespace
 
 	void WriteTestRecord(const std::string& autosavePath, const RecoveryRecord& record)
 	{
-		const reflect::TypeInfo* recordType =
-			reflect::FindType(FileTestRegistry(), "editor::RecoveryRecord");
+		const reflect::TypeInfo* recordType = reflect::FindType(FileTestRegistry(), "editor::RecoveryRecord");
 
 		REQUIRE(recordType != nullptr);
 		std::string text;
 		reflect::WriteJSON(text, &record, *recordType, { .m_UsePrettyPrint = true });
 		const std::string recordPath = RecoveryRecordPath(autosavePath);
-		REQUIRE
-		(
-			platform::WriteFileAtomically(recordPath.c_str(), text) == platform::PlatformStatus::OK
-		);
+		REQUIRE(platform::WriteFileAtomically(recordPath.c_str(), text) == platform::PlatformStatus::OK);
 	}
 } // namespace
 
@@ -331,11 +316,7 @@ TEST_CASE("SaveKeepsTheUndoHistoryBesideTheFileAndOpenRestoresIt")
 	REQUIRE(savedStepCount > 1);
 	REQUIRE(SaveDocumentToPath(*workspace, path.c_str()));
 	std::vector<u8> undoBytes;
-	REQUIRE
-	(
-		platform::ReadWholeFile(UndoFilePath(path.c_str()).c_str(), undoBytes) ==
-		platform::PlatformStatus::OK
-	);
+	REQUIRE(platform::ReadWholeFile(UndoFilePath(path.c_str()).c_str(), undoBytes) == platform::PlatformStatus::OK);
 
 	// A later run opens the file: the history comes back, and the step that moved the node can be undone.
 	const std::unique_ptr<Workspace> reopened = MakeFileWorkspace();
@@ -351,8 +332,7 @@ TEST_CASE("SaveKeepsTheUndoHistoryBesideTheFileAndOpenRestoresIt")
 	MoveFirstNode(*editedElsewhere);
 	MoveFirstNode(*editedElsewhere);
 	std::string error;
-	const MaterialDocument* edited =
-		dynamic_cast<const MaterialDocument*>(editedElsewhere->m_Document.get());
+	const MaterialDocument* edited = dynamic_cast<const MaterialDocument*>(editedElsewhere->m_Document.get());
 
 	REQUIRE(edited != nullptr);
 	REQUIRE(SaveDocumentFile(FileTestRegistry(), *edited, path.c_str(), &error));
@@ -369,22 +349,14 @@ TEST_CASE("ADocumentThatLostANodeKeepsNoUndoFileBecauseItsSlotsDoNotReload")
 	const std::unique_ptr<Workspace> workspace = MakeFileWorkspace();
 	REQUIRE(SaveDocumentToPath(*workspace, path.c_str()));
 	std::vector<u8> undoBytes;
-	REQUIRE
-	(
-		platform::ReadWholeFile(UndoFilePath(path.c_str()).c_str(), undoBytes) ==
-		platform::PlatformStatus::OK
-	);
+	REQUIRE(platform::ReadWholeFile(UndoFilePath(path.c_str()).c_str(), undoBytes) == platform::PlatformStatus::OK);
 
 	ui::SelectionBitset first;
 	first.Resize(static_cast<u32>(workspace->m_Document->View().m_Nodes.size()));
 	first.Set(0);
 	workspace->m_Document->DeleteAndReconnect(first);
 	REQUIRE(SaveDocumentToPath(*workspace, path.c_str()));
-	CHECK
-	(
-		platform::ReadWholeFile(UndoFilePath(path.c_str()).c_str(), undoBytes) ==
-		platform::PlatformStatus::NOT_FOUND
-	);
+	CHECK(platform::ReadWholeFile(UndoFilePath(path.c_str()).c_str(), undoBytes) == platform::PlatformStatus::NOT_FOUND);
 }
 
 TEST_CASE("ADocumentWithAnUndoneNodeKeepsNoUndoFileBecauseRedoCouldNotReviveItsSlot")
@@ -401,11 +373,7 @@ TEST_CASE("ADocumentWithAnUndoneNodeKeepsNoUndoFileBecauseRedoCouldNotReviveItsS
 
 	// The undone node's slot is retired, which a reloaded graph cannot reproduce: no history is written, so no broken redo.
 	std::vector<u8> undoBytes;
-	CHECK
-	(
-		platform::ReadWholeFile(UndoFilePath(path.c_str()).c_str(), undoBytes) ==
-		platform::PlatformStatus::NOT_FOUND
-	);
+	CHECK(platform::ReadWholeFile(UndoFilePath(path.c_str()).c_str(), undoBytes) == platform::PlatformStatus::NOT_FOUND);
 
 	const std::unique_ptr<Workspace> reopened = MakeFileWorkspace();
 	REQUIRE(OpenDocumentFromPath(*reopened, path.c_str()));
@@ -469,10 +437,7 @@ TEST_CASE("TheRecentListGoesThroughTheSettingsFile")
 
 	// A settings file without the field gives an empty list.
 	UserSettings older;
-	REQUIRE
-	(
-		ReadSettingsText(FileTestRegistry(), R"({"m_Version": 1, "m_Settings": {}})", older, &error)
-	);
+	REQUIRE(ReadSettingsText(FileTestRegistry(), R"({"m_Version": 1, "m_Settings": {}})", older, &error));
 
 	CHECK(older.m_RecentFiles.empty());
 }
@@ -545,11 +510,7 @@ TEST_CASE("AShortAutosaveIntervalBecomesTheMinimum")
 
 TEST_CASE("TheAutosaveFileIsNamedAfterTheDocumentTheRunAndItsNumber")
 {
-	CHECK
-	(
-		AutosaveFilePath("folder/", "work/wall.prismdoc", 7, 3) ==
-		"folder/wall_7-3_autosave.prismdoc"
-	);
+	CHECK(AutosaveFilePath("folder/", "work/wall.prismdoc", 7, 3) == "folder/wall_7-3_autosave.prismdoc");
 
 	CHECK(AutosaveFilePath("folder", "", 7, 3) == "folder/untitled_7-3_autosave.prismdoc");
 	CHECK(AutosaveFilePath("folder", "", 7, 3, 2) == "folder/untitled_7-3-2_autosave.prismdoc");
@@ -596,10 +557,7 @@ TEST_CASE("AnAutosaveLeavesTheDocumentAndItsFileAloneAndGoesWithTheNextSave")
 	REQUIRE(platform::ReadWholeFile(path.c_str(), textAfter) == platform::PlatformStatus::OK);
 	CHECK(textAfter == savedText);
 	std::string autosaveText;
-	REQUIRE
-	(
-		platform::ReadWholeFile(autosavePath.c_str(), autosaveText) == platform::PlatformStatus::OK
-	);
+	REQUIRE(platform::ReadWholeFile(autosavePath.c_str(), autosaveText) == platform::PlatformStatus::OK);
 
 	CHECK(autosaveText != savedText);
 
@@ -619,10 +577,7 @@ TEST_CASE("ALaterRunWritesBesideTheAutosaveFileOfAnEarlierRun")
 	UpdateAutosave(*earlier, 30.0f);
 	const std::string earlierPath = earlier->m_Autosave.m_WrittenPath;
 	std::string earlierText;
-	REQUIRE
-	(
-		platform::ReadWholeFile(earlierPath.c_str(), earlierText) == platform::PlatformStatus::OK
-	);
+	REQUIRE(platform::ReadWholeFile(earlierPath.c_str(), earlierText) == platform::PlatformStatus::OK);
 
 	const std::unique_ptr<Workspace> later = MakeFileWorkspace();
 	EnableAutosave(*later, folder.m_Path.c_str(), 0);
@@ -634,10 +589,7 @@ TEST_CASE("ALaterRunWritesBesideTheAutosaveFileOfAnEarlierRun")
 	REQUIRE(!laterPath.empty());
 	CHECK(laterPath != earlierPath);
 	std::string textAfter;
-	REQUIRE
-	(
-		platform::ReadWholeFile(earlierPath.c_str(), textAfter) == platform::PlatformStatus::OK
-	);
+	REQUIRE(platform::ReadWholeFile(earlierPath.c_str(), textAfter) == platform::PlatformStatus::OK);
 
 	CHECK(textAfter == earlierText);
 
@@ -760,10 +712,7 @@ TEST_CASE("AnAutosaveLeftBehindIsRecoveredAsAnUnsavedChangeOfItsFile")
 	REQUIRE(!autosavePath.empty());
 	SetWriteTimeFrom(path, autosavePath, std::chrono::hours(-1));
 	std::string autosaveText;
-	REQUIRE
-	(
-		platform::ReadWholeFile(autosavePath.c_str(), autosaveText) == platform::PlatformStatus::OK
-	);
+	REQUIRE(platform::ReadWholeFile(autosavePath.c_str(), autosaveText) == platform::PlatformStatus::OK);
 
 	const std::unique_ptr<Workspace> next = MakeLaterRun(folder.m_Path, 2);
 	REQUIRE(next->m_Autosave.m_RecoveryOffers.size() == 1);
@@ -771,8 +720,7 @@ TEST_CASE("AnAutosaveLeftBehindIsRecoveredAsAnUnsavedChangeOfItsFile")
 	CHECK(next->m_Autosave.m_RecoveryOffers.empty());
 	CHECK(next->m_Document->IsModified());
 	CHECK(std::filesystem::equivalent(next->m_DocumentPath, path));
-	const MaterialDocument* recovered =
-		dynamic_cast<const MaterialDocument*>(next->m_Document.get());
+	const MaterialDocument* recovered = dynamic_cast<const MaterialDocument*>(next->m_Document.get());
 
 	REQUIRE(recovered != nullptr);
 	CHECK(WriteDocumentText(FileTestRegistry(), DescribeDocumentFile(*recovered)) == autosaveText);
@@ -975,8 +923,7 @@ TEST_CASE("ARecoveryRecordThatCannotBeWrittenIsTriedAgain")
 {
 	const TestFolder folder;
 	const std::unique_ptr<Workspace> workspace = MakeFileWorkspace();
-	const std::string autosavePath =
-		AutosaveFilePath(folder.m_Path, "", 1, workspace->m_DocumentSerial);
+	const std::string autosavePath = AutosaveFilePath(folder.m_Path, "", 1, workspace->m_DocumentSerial);
 
 	const std::string recordPath = RecoveryRecordPath(autosavePath);
 	// A folder with something in it has the record's name.
@@ -1005,10 +952,7 @@ TEST_CASE("TheAutosaveIntervalGoesThroughTheSettingsFile")
 
 	// A settings file without the field gives the default.
 	UserSettings older;
-	REQUIRE
-	(
-		ReadSettingsText(FileTestRegistry(), R"({"m_Version": 1, "m_Settings": {}})", older, &error)
-	);
+	REQUIRE(ReadSettingsText(FileTestRegistry(), R"({"m_Version": 1, "m_Settings": {}})", older, &error));
 
 	CHECK(older.m_AutosaveIntervalSeconds == DEFAULT_AUTOSAVE_INTERVAL_SECONDS);
 }
@@ -1027,33 +971,18 @@ TEST_CASE("TheTooltipSwitchGoesThroughTheSettingsFile")
 
 	// A settings file without the field leaves tooltips on.
 	UserSettings older;
-	REQUIRE
-	(
-		ReadSettingsText(FileTestRegistry(), R"({"m_Version": 1, "m_Settings": {}})", older, &error)
-	);
+	REQUIRE(ReadSettingsText(FileTestRegistry(), R"({"m_Version": 1, "m_Settings": {}})", older, &error));
 
 	CHECK(older.m_ShowTooltips);
 }
 
 TEST_CASE("ControlWithNOrOOrSNamesAFileCommand")
 {
-	CHECK
-	(
-		ChooseFileShortcut({ .m_IsControlDown = true, .m_WasNewPressed = true }) ==
-		FileShortcut::NEW_DOCUMENT
-	);
+	CHECK(ChooseFileShortcut({ .m_IsControlDown = true, .m_WasNewPressed = true }) == FileShortcut::NEW_DOCUMENT);
 
-	CHECK
-	(
-		ChooseFileShortcut({ .m_IsControlDown = true, .m_WasOpenPressed = true }) ==
-		FileShortcut::OPEN_DOCUMENT
-	);
+	CHECK(ChooseFileShortcut({ .m_IsControlDown = true, .m_WasOpenPressed = true }) == FileShortcut::OPEN_DOCUMENT);
 
-	CHECK
-	(
-		ChooseFileShortcut({ .m_IsControlDown = true, .m_WasSavePressed = true }) ==
-		FileShortcut::SAVE_DOCUMENT
-	);
+	CHECK(ChooseFileShortcut({ .m_IsControlDown = true, .m_WasSavePressed = true }) == FileShortcut::SAVE_DOCUMENT);
 
 	CHECK(ChooseFileShortcut({ .m_IsControlDown = true }) == FileShortcut::NONE);
 	CHECK(ChooseFileShortcut({ .m_WasSavePressed = true }) == FileShortcut::NONE);

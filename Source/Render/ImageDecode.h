@@ -27,26 +27,10 @@ namespace render
 	// The allocator must be thread-safe when decodes run on several job threads (HeapAllocator is).
 	// 8-bit RGBA from PNG or JPEG bytes; false when the bytes are not one of them or the image has more than
 	// MAX_DECODED_IMAGE_PIXELS pixels (checked from the header, before any pixel memory is allocated).
-	bool DecodeLdrImage
-	(
-		const u8* data,
-		u64 size,
-		u32& width,
-		u32& height,
-		std::vector<u8>& rgba,
-		core::Allocator allocator
-	);
+	bool DecodeLdrImage(const u8* data, u64 size, u32& width, u32& height, std::vector<u8>& rgba, core::Allocator allocator);
 
 	// Linear float RGB (3 floats per pixel, row 0 on top) from a Radiance .hdr file's bytes; false otherwise.
-	bool DecodeHDRImage
-	(
-		const u8* data,
-		u64 size,
-		u32& width,
-		u32& height,
-		std::vector<f32>& rgb,
-		core::Allocator allocator
-	);
+	bool DecodeHDRImage(const u8* data, u64 size, u32& width, u32& height, std::vector<f32>& rgb, core::Allocator allocator);
 
 	// True when the bytes start with an OpenEXR header whose data window holds at most MAX_DECODED_IMAGE_PIXELS pixels.
 	// Reads the header only.

@@ -127,8 +127,8 @@ namespace
 			return true;
 		}
 
-		if (option == "--staged" || option == "--benchmark" || option == "--no-cache" ||
-			option == "--version" || option == "--help" || option == "-h")
+		if (option == "--staged" || option == "--benchmark" || option == "--no-cache" || option == "--version" ||
+			option == "--help" || option == "-h")
 		{
 			arguments.m_IsStaged |= option == "--staged";
 			arguments.m_IsBenchmark |= option == "--benchmark";
@@ -172,8 +172,7 @@ namespace
 		}
 		else if (option == "--threads")
 		{
-			arguments.m_Run.m_Workers =
-				static_cast<unsigned>(std::strtoul(value.c_str(), nullptr, 10));
+			arguments.m_Run.m_Workers = static_cast<unsigned>(std::strtoul(value.c_str(), nullptr, 10));
 		}
 		else if (option == "--protocol")
 		{
@@ -216,10 +215,9 @@ namespace
 		std::error_code code;
 		std::filesystem::path path(name);
 		path = path.is_absolute() ? path : std::filesystem::current_path(code) / path;
-		const std::u8string relative =
-			std::filesystem::weakly_canonical(path, code)
-				.lexically_relative(std::filesystem::weakly_canonical(root, code))
-				.generic_u8string();
+		const std::u8string relative = std::filesystem::weakly_canonical(path, code)
+										   .lexically_relative(std::filesystem::weakly_canonical(root, code))
+										   .generic_u8string();
 
 		return std::string(relative.begin(), relative.end());
 	}
@@ -280,11 +278,7 @@ namespace
 		std::string names;
 		std::string stage;
 
-		if (!ReadCommand
-			(
-				git + "diff --cached --name-only --diff-filter=ACM --no-renames -z",
-				names
-			) ||
+		if (!ReadCommand(git + "diff --cached --name-only --diff-filter=ACM --no-renames -z", names) ||
 			!ReadCommand(git + "ls-files --stage -z", stage))
 		{
 			error = "git diff --cached / ls-files --stage failed in " + root.string();
@@ -303,8 +297,7 @@ namespace
 
 			// a submodule (gitlink) entry names a commit, not a text: nothing to lint
 			if (tab != std::string::npos && blob != std::string::npos && number > blob &&
-				entry.substr(number + 1, tab - number - 1) == "0" &&
-				!entry.starts_with(GITLINK_MODE))
+				entry.substr(number + 1, tab - number - 1) == "0" && !entry.starts_with(GITLINK_MODE))
 			{
 				blobs[entry.substr(tab + 1)] = entry.substr(blob + 1, number - blob - 1);
 			}
@@ -346,7 +339,7 @@ namespace
 
 		std::error_code code;
 		arguments.m_Root = arguments.m_Root.empty() ? FindRoot(std::filesystem::current_path(code))
-													: arguments.m_Root;
+			: arguments.m_Root;
 
 		if (arguments.m_Root.empty())
 		{
@@ -355,8 +348,7 @@ namespace
 			return false;
 		}
 
-		arguments.m_Config =
-			arguments.m_Config.empty() ? arguments.m_Root / RULES_FILE : arguments.m_Config;
+		arguments.m_Config = arguments.m_Config.empty() ? arguments.m_Root / RULES_FILE : arguments.m_Config;
 		arguments.m_Run.m_Root = arguments.m_Root;
 
 		if (!arguments.m_IsCacheOff)
@@ -377,13 +369,7 @@ namespace
 		}
 
 		if (arguments.m_IsStaged &&
-			!ReadStagedFiles
-			(
-				arguments.m_Root,
-				arguments.m_Run.m_Files,
-				arguments.m_Run.m_Contents,
-				error
-			))
+			!ReadStagedFiles(arguments.m_Root, arguments.m_Run.m_Files, arguments.m_Run.m_Contents, error))
 		{
 			return false;
 		}
@@ -421,12 +407,7 @@ int main(int argc, char** argv)
 	if (arguments.m_IsHelp || arguments.m_IsVersion)
 	{
 		std::printf("%s", arguments.m_IsHelp ? USAGE : "");
-		std::printf
-		(
-			"prismlab_lint protocol %d (byte scan: %s)\n",
-			prismlint::PROTOCOL_VERSION,
-			simdscan::BACKEND
-		);
+		std::printf("prismlab_lint protocol %d (byte scan: %s)\n", prismlint::PROTOCOL_VERSION, simdscan::BACKEND);
 
 		return EXIT_PASS;
 	}
@@ -449,8 +430,7 @@ int main(int argc, char** argv)
 	}
 
 	const double configMilliseconds =
-		std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - configStart)
-			.count();
+		std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - configStart).count();
 
 	prismlint::RunReport report;
 
@@ -467,21 +447,13 @@ int main(int argc, char** argv)
 		return EXIT_PASS;
 	}
 
-	std::printf
-	(
-		"lint: %s (%d failed rules)\n",
-		report.m_FailedRules != 0 ? "FAIL" : "PASS",
-		report.m_FailedRules
-	);
+	std::printf("lint: %s (%d failed rules)\n", report.m_FailedRules != 0 ? "FAIL" : "PASS", report.m_FailedRules);
 
 	if (arguments.m_IsBenchmark)
 	{
-		const double milliseconds =
-			std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start)
-				.count();
+		const double milliseconds = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
 
-		const double perSecond =
-			milliseconds > 0 ? report.m_FileCount * MILLISECONDS_PER_SECOND / milliseconds : 0;
+		const double perSecond = milliseconds > 0 ? report.m_FileCount * MILLISECONDS_PER_SECOND / milliseconds : 0;
 		std::printf
 		(
 			"benchmark: %zu files, %.1f ms wall, %.0f files/s (byte scan: %s)\n",

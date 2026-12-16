@@ -124,21 +124,9 @@ namespace
 				const u32 column = i % LAYER_WIDTH;
 				const u32 firstSource = layerStart - LAYER_WIDTH + column;
 				const u32 secondSource = layerStart - LAYER_WIDTH + (column * 7 + 3) % LAYER_WIDTH;
-				graph::AddLink
-				(
-					g,
-					OutputSocket(g, nodes[firstSource]),
-					InputSocket(g, nodes[i], 0),
-					nullptr
-				);
+				graph::AddLink(g, OutputSocket(g, nodes[firstSource]), InputSocket(g, nodes[i], 0), nullptr);
 
-				graph::AddLink
-				(
-					g,
-					OutputSocket(g, nodes[secondSource]),
-					InputSocket(g, nodes[i], 1),
-					nullptr
-				);
+				graph::AddLink(g, OutputSocket(g, nodes[secondSource]), InputSocket(g, nodes[i], 1), nullptr);
 			}
 		}
 
@@ -172,8 +160,7 @@ namespace
 			std::exit(1);
 		}
 
-		const std::vector<u32> removedPositions =
-			PickNodesToRemove(nodeCount, nodeCount * DELETE_PERCENT / 100);
+		const std::vector<u32> removedPositions = PickNodesToRemove(nodeCount, nodeCount * DELETE_PERCENT / 100);
 
 		start = Clock::now();
 
@@ -229,14 +216,9 @@ int main(int argc, char** argv)
 			repeat = static_cast<u32>(std::strtoul(argv[i + 1], nullptr, 10));
 		}
 		else if (std::strcmp(argv[i], "--sizes") == 0 &&
-				 !graph::bench::ParseCountList(argv[i + 1], sizes))
+			!graph::bench::ParseCountList(argv[i + 1], sizes))
 		{
-			std::fprintf
-			(
-				stderr,
-				"engine_graph_bench: --sizes takes counts above 0 like 1000,10000: %s\n",
-				argv[i + 1]
-			);
+			std::fprintf(stderr, "engine_graph_bench: --sizes takes counts above 0 like 1000,10000: %s\n", argv[i + 1]);
 
 			return 1;
 		}
@@ -262,18 +244,9 @@ int main(int argc, char** argv)
 		for (u32 op = 0; op < static_cast<u32>(Operation::COUNT); ++op)
 		{
 			// ns per node of the graph; delete: per removed node (each removal also takes its links)
-			const u32 perCount = op == static_cast<u32>(Operation::DELETE)
-				? nodeCount * DELETE_PERCENT / 100
-				: nodeCount;
+			const u32 perCount = op == static_cast<u32>(Operation::DELETE) ? nodeCount * DELETE_PERCENT / 100 : nodeCount;
 			const f64 toNs = 1e6 / (perCount ? perCount : 1);
-			std::printf
-			(
-				"%-9s %8u | %10.3f %10.1f\n",
-				OPERATION_NAMES[op],
-				nodeCount,
-				best[op],
-				best[op] * toNs
-			);
+			std::printf("%-9s %8u | %10.3f %10.1f\n", OPERATION_NAMES[op], nodeCount, best[op], best[op] * toNs);
 		}
 	}
 

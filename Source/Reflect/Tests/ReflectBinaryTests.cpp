@@ -368,10 +368,7 @@ TEST_CASE("binary: the header carries the document version and the root type")
 	CHECK(header.m_FormatVersion == reflect::BINARY_FORMAT_VERSION);
 	CHECK(header.m_DocumentVersion == 1234);
 	CHECK(header.m_RootTypeId == TypeInfoOf<binary::Mixed>().m_Id);
-	CHECK
-	(
-		reflect::BINARY_HEADER_BYTES + header.m_SchemaBytes + header.m_PayloadBytes == bytes.size()
-	);
+	CHECK(reflect::BINARY_HEADER_BYTES + header.m_SchemaBytes + header.m_PayloadBytes == bytes.size());
 
 	binary::Mixed readBack;
 	const reflect::BinaryReadResult result =
@@ -613,15 +610,7 @@ TEST_CASE("binary: runs of packed structs round trip and fall back when a field 
 		binary::PointCloud readBack;
 		REQUIRE(FromBytes(ToBytes(source), readBack) == reflect::BinaryStatus::OK);
 		REQUIRE(readBack.m_Points.size() == 100);
-		CHECK
-		(
-			std::memcmp
-			(
-				readBack.m_Points.data(),
-				source.m_Points.data(),
-				100 * sizeof(binary::PackedPoint)
-			) == 0
-		);
+		CHECK(std::memcmp(readBack.m_Points.data(), source.m_Points.data(), 100 * sizeof(binary::PackedPoint)) == 0);
 
 		CHECK(readBack.m_Weights == source.m_Weights);
 		CHECK(readBack.m_Flags == source.m_Flags);
@@ -717,11 +706,7 @@ TEST_CASE("binary: corrupt input ends in a status, never a crash")
 	{
 		for (size_t length = 0; length < good.size(); ++length)
 		{
-			std::vector<u8> shortened
-			(
-				good.begin(),
-				good.begin() + static_cast<std::ptrdiff_t>(length)
-			);
+			std::vector<u8> shortened(good.begin(), good.begin() + static_cast<std::ptrdiff_t>(length));
 
 			reflect_test::scene::Scene readBack;
 			CHECK(FromBytes(shortened, readBack) != reflect::BinaryStatus::OK);
@@ -776,8 +761,7 @@ TEST_CASE("binary: corrupt input ends in a status, never a crash")
 		const u64 nameHash = TypeInfoOf<binary::ListValue>().m_Fields[0].m_NameHash;
 		std::vector<u8> payload;
 		AppendVarint(payload, HUGE_ELEMENT_COUNT);
-		const std::vector<u8> bytes =
-			MakeFile(MakeOneFieldSchema(nameHash, CONTAINER_VECTOR, TYPE_U32, false), payload);
+		const std::vector<u8> bytes = MakeFile(MakeOneFieldSchema(nameHash, CONTAINER_VECTOR, TYPE_U32, false), payload);
 
 		binary::ListValue readBack;
 		CHECK(FromBytes(bytes, readBack) == reflect::BinaryStatus::TRUNCATED);
@@ -803,21 +787,13 @@ TEST_CASE("binary: corrupt input ends in a status, never a crash")
 		AppendVarint(payload, ZERO_WIRE_ELEMENT_LIMIT);
 
 		binary::HoldsKilobytes readBack;
-		CHECK
-		(
-			FromBytes(MakeFile(MakeEmptyElementsSchema(nameHash), payload), readBack) ==
-			reflect::BinaryStatus::MALFORMED
-		);
+		CHECK(FromBytes(MakeFile(MakeEmptyElementsSchema(nameHash), payload), readBack) == reflect::BinaryStatus::MALFORMED);
 
 		CHECK(readBack.m_Items.empty());
 
 		std::vector<u8> goodPayload;
 		AppendVarint(goodPayload, 3);
-		REQUIRE
-		(
-			FromBytes(MakeFile(MakeEmptyElementsSchema(nameHash), goodPayload), readBack) ==
-			reflect::BinaryStatus::OK
-		);
+		REQUIRE(FromBytes(MakeFile(MakeEmptyElementsSchema(nameHash), goodPayload), readBack) == reflect::BinaryStatus::OK);
 
 		CHECK(readBack.m_Items.size() == 3);
 	}
@@ -852,16 +828,8 @@ TEST_CASE("binary: corrupt input ends in a status, never a crash")
 	SUBCASE("a struct containing itself by value")
 	{
 		binary::ListValue readBack;
-		CHECK
-		(
-			FromBytes(MakeFile(MakeStructMemberSchema(0), {}), readBack) ==
-			reflect::BinaryStatus::MALFORMED
-		);
+		CHECK(FromBytes(MakeFile(MakeStructMemberSchema(0), {}), readBack) == reflect::BinaryStatus::MALFORMED);
 
-		CHECK
-		(
-			FromBytes(MakeFile(MakeStructMemberSchema(1), {}), readBack) ==
-			reflect::BinaryStatus::OK
-		);
+		CHECK(FromBytes(MakeFile(MakeStructMemberSchema(1), {}), readBack) == reflect::BinaryStatus::OK);
 	}
 }

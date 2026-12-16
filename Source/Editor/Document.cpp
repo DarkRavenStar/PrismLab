@@ -38,8 +38,8 @@ namespace
 		}
 
 		const editor::SocketDeclaration& declaration = nodeType.m_Inputs[input];
-		const bool hasDefault = declaration.m_HasValue && view.m_Sockets[socket].m_HasValue &&
-			declaration.m_Type == view.m_Sockets[socket].m_Type;
+		const bool hasDefault =
+			declaration.m_HasValue && view.m_Sockets[socket].m_HasValue && declaration.m_Type == view.m_Sockets[socket].m_Type;
 
 		return hasDefault ? &declaration : nullptr;
 	}
@@ -67,9 +67,7 @@ namespace
 		return row.m_Value != declaration.m_Value;
 	}
 
-	std::vector<ui::SocketRow> BuildSocketRows(
-		const std::vector<editor::SocketDeclaration>& declarations
-	)
+	std::vector<ui::SocketRow> BuildSocketRows(const std::vector<editor::SocketDeclaration>& declarations)
 	{
 		std::vector<ui::SocketRow> rows;
 
@@ -156,8 +154,7 @@ namespace
 			const u32 source = input < upstream.m_SourceSockets.size()
 				? upstream.m_SourceSockets[input]
 				: ui::INVALID_INDEX;
-			const u32 sourceNode =
-				source != ui::INVALID_INDEX ? upstream.m_SocketNodes[source] : ui::INVALID_INDEX;
+			const u32 sourceNode = source != ui::INVALID_INDEX ? upstream.m_SocketNodes[source] : ui::INVALID_INDEX;
 
 			if (sourceNode == ui::INVALID_INDEX)
 			{
@@ -225,10 +222,7 @@ namespace editor
 		return rows;
 	}
 
-	std::vector<NodeRows> BuildInsertedRows(
-		const std::vector<NodeType>& nodeTypes,
-		const NodeInsertion& insertion
-	)
+	std::vector<NodeRows> BuildInsertedRows(const std::vector<NodeType>& nodeTypes, const NodeInsertion& insertion)
 	{
 		std::vector<NodeRows> rows;
 
@@ -238,7 +232,7 @@ namespace editor
 			(
 				inserted.m_IsReroute
 					? BuildRerouteRows(inserted.m_Position, inserted.m_RerouteType)
-					: BuildNodeRows(nodeTypes[inserted.m_NodeTypeIndex], inserted.m_Position)
+									 : BuildNodeRows(nodeTypes[inserted.m_NodeTypeIndex], inserted.m_Position)
 			);
 
 			WriteNodeSettings(rows.back().m_Node, inserted.m_Settings);
@@ -262,7 +256,8 @@ namespace editor
 	{
 		for (const InsertedNode& node : insertion.m_Nodes)
 		{
-			const bool isKnown = node.m_IsReroute
+			const bool isKnown =
+				node.m_IsReroute
 				? document.CanAddReroute()
 				: node.m_NodeTypeIndex < document.NodeTypes().size();
 
@@ -275,11 +270,7 @@ namespace editor
 		return true;
 	}
 
-	const SocketDeclaration* FindInputDefault(
-		const IDocument& document,
-		const ui::GraphView& view,
-		u32 socket
-	)
+	const SocketDeclaration* FindInputDefault(const IDocument& document, const ui::GraphView& view, u32 socket)
 	{
 		// The socket blocks of the nodes ascend (GraphView::m_Nodes): the owner is the last node that starts at or before the socket.
 		const auto owner = std::ranges::upper_bound
@@ -388,12 +379,7 @@ namespace editor
 		return DiffersFromDefault(view.m_Sockets[socket], *declaration);
 	}
 
-	bool CanResetSocketComponent(
-		const IDocument& document,
-		const ui::GraphView& view,
-		u32 socket,
-		u32 component
-	)
+	bool CanResetSocketComponent(const IDocument& document, const ui::GraphView& view, u32 socket, u32 component)
 	{
 		if (!CanResetSocket(document, view, socket))
 		{
@@ -429,11 +415,7 @@ namespace editor
 		}
 	}
 
-	void ApplyDefaultComponent(
-		const SocketDeclaration& declaration,
-		u32 component,
-		ui::SocketRow& row
-	)
+	void ApplyDefaultComponent(const SocketDeclaration& declaration, u32 component, ui::SocketRow& row)
 	{
 		if (row.m_Type != ui::SocketType::VECTOR)
 		{
@@ -481,7 +463,8 @@ namespace editor
 
 		for (u32 input = 0; input < row.m_InputCount && input < linkedInputs.size(); ++input)
 		{
-			const SocketDeclaration* declaration = linkedInputs[input] != 0
+			const SocketDeclaration* declaration =
+				linkedInputs[input] != 0
 				? nullptr
 				: FindDeclaredDefault(document, view, node, input);
 
@@ -523,8 +506,7 @@ namespace editor
 			const ui::NodeRow& row = view.m_Nodes[other];
 			const u32 socketCount = static_cast<u32>(row.m_OutputCount) + row.m_InputCount;
 
-			if (other != node && fromSocket >= row.m_FirstSocket &&
-				fromSocket - row.m_FirstSocket < socketCount)
+			if (other != node && fromSocket >= row.m_FirstSocket && fromSocket - row.m_FirstSocket < socketCount)
 			{
 				isDraggedFound = true;
 				isFromOutput = fromSocket - row.m_FirstSocket < row.m_OutputCount;
@@ -539,7 +521,7 @@ namespace editor
 		const ui::NodeRow& added = view.m_Nodes[node];
 		const u32 begin = isFromOutput ? added.m_OutputCount : 0u;
 		const u32 end = isFromOutput ? static_cast<u32>(added.m_OutputCount) + added.m_InputCount
-									 : added.m_OutputCount;
+			: added.m_OutputCount;
 
 		for (u32 offset = begin; offset < end; ++offset)
 		{
@@ -558,10 +540,7 @@ namespace editor
 		return false;
 	}
 
-	std::vector<ui::LinkRow> PlanReconnections(
-		const ui::GraphView& view,
-		const ui::SelectionBitset& removedNodes
-	)
+	std::vector<ui::LinkRow> PlanReconnections(const ui::GraphView& view, const ui::SelectionBitset& removedNodes)
 	{
 		const UpstreamLinks upstream = FindUpstreamLinks(view);
 		std::vector<ui::LinkRow> reconnections;
@@ -596,8 +575,7 @@ namespace editor
 				continue;
 			}
 
-			const u32 source =
-				FindReconnectionSource(view, upstream, removedNodes, fromNode, link.m_ToSocket);
+			const u32 source = FindReconnectionSource(view, upstream, removedNodes, fromNode, link.m_ToSocket);
 
 			if (source != ui::INVALID_INDEX)
 			{

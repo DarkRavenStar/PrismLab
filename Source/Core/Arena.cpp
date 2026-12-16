@@ -30,11 +30,7 @@ namespace
 			target = arena.m_Capacity;
 		}
 
-		if (!core::CommitVirtualMemory
-			(
-				arena.m_Base + arena.m_CommittedSize,
-				target - arena.m_CommittedSize
-			))
+		if (!core::CommitVirtualMemory(arena.m_Base + arena.m_CommittedSize, target - arena.m_CommittedSize))
 		{
 			return false;
 		}
@@ -51,12 +47,7 @@ namespace
 
 	void* ArenaAllocate(void* context, u64 size, u64 alignment)
 	{
-		return core::AllocateFromArenaUninitialized
-		(
-			*static_cast<core::Arena*>(context),
-			size,
-			alignment
-		);
+		return core::AllocateFromArenaUninitialized(*static_cast<core::Arena*>(context), size, alignment);
 	}
 
 	bool ArenaResize(void* context, void* memory, u64 oldSize, u64 newSize, u64 alignment)
@@ -161,13 +152,7 @@ namespace core
 			}
 			else
 			{
-				Free
-				(
-					arena.m_Backing,
-					arena.m_Base,
-					arena.m_Capacity ? arena.m_Capacity : 1,
-					ARENA_DEFAULT_ALIGNMENT
-				);
+				Free(arena.m_Backing, arena.m_Base, arena.m_Capacity ? arena.m_Capacity : 1, ARENA_DEFAULT_ALIGNMENT);
 			}
 		}
 
@@ -250,11 +235,7 @@ namespace core
 		const u64 wanted = arena.m_UsedSize > keepSize ? arena.m_UsedSize : keepSize;
 		// Limited to the reservation before the round-up: a keepSize near the top of u64 would wrap to 0 and decommit
 		// every page, the used ones included.
-		u64 keep = AlignUp
-		(
-			wanted < arena.m_Capacity ? wanted : arena.m_Capacity,
-			ARENA_COMMIT_GRANULARITY
-		);
+		u64 keep = AlignUp(wanted < arena.m_Capacity ? wanted : arena.m_Capacity, ARENA_COMMIT_GRANULARITY);
 
 		if (keep > arena.m_Capacity)
 		{

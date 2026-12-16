@@ -54,8 +54,7 @@ namespace scene
 
 	inline f32 RotationLengthSquared(const f32 (&rotation)[4])
 	{
-		return rotation[0] * rotation[0] + rotation[1] * rotation[1] + rotation[2] * rotation[2] +
-			rotation[3] * rotation[3];
+		return rotation[0] * rotation[0] + rotation[1] * rotation[1] + rotation[2] * rotation[2] + rotation[3] * rotation[3];
 	}
 
 	// False for a quaternion with a part that is not finite, or so large that its squared length is not.
@@ -155,8 +154,7 @@ namespace scene
 
 			for (u32 column = 0; column < 4; ++column)
 			{
-				f32 sum = r[0] * b.m_Values[column] + r[1] * b.m_Values[4 + column] +
-					r[2] * b.m_Values[8 + column];
+				f32 sum = r[0] * b.m_Values[column] + r[1] * b.m_Values[4 + column] + r[2] * b.m_Values[8 + column];
 
 				if (column == 3)
 				{

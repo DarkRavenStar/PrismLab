@@ -3,17 +3,12 @@
 
 namespace
 {
-	bool
-	ImportWithDefaultOptions(const char* path, render::ModelAsset& model, render::GltfReport& report, void*)
+	bool ImportWithDefaultOptions(const char* path, render::ModelAsset& model, render::GltfReport& report, void*)
 	{
 		return render::ImportGltfFile(path, model, report);
 	}
 
-	void ResetForRequest(
-		editor::ModelLoad& load,
-		const std::string& path,
-		const editor::ModelLoadSettings& settings
-	)
+	void ResetForRequest(editor::ModelLoad& load, const std::string& path, const editor::ModelLoadSettings& settings)
 	{
 		load.m_Model = {};
 		load.m_Report = {};
@@ -30,12 +25,7 @@ namespace
 
 	// Queues background work; false when the lane refused it (the caller retries later). Without a lane the work runs on the caller.
 	template <typename Function>
-	bool SubmitBackgroundWork(
-		jobs::JobSystem& system,
-		const char* name,
-		jobs::Counter& counter,
-		Function work
-	)
+	bool SubmitBackgroundWork(jobs::JobSystem& system, const char* name, jobs::Counter& counter, Function work)
 	{
 		if (system.m_BackgroundLane == nullptr)
 		{
@@ -77,13 +67,8 @@ namespace editor
 				ModelLoad& jobLoad = *loadPointer;
 				const ModelImportFunction importFunction =
 					jobLoad.m_Import != nullptr ? jobLoad.m_Import : ImportWithDefaultOptions;
-				jobLoad.m_IsImported = importFunction
-				(
-					jobLoad.m_Path.c_str(),
-					jobLoad.m_Model,
-					jobLoad.m_Report,
-					jobLoad.m_ImportUserData
-				);
+				jobLoad.m_IsImported =
+					importFunction(jobLoad.m_Path.c_str(), jobLoad.m_Model, jobLoad.m_Report, jobLoad.m_ImportUserData);
 
 				if (jobLoad.m_IsImported)
 				{
@@ -91,8 +76,7 @@ namespace editor
 				}
 			};
 
-			load.m_IsImportQueued =
-				SubmitBackgroundWork(system, "model import", load.m_Counter, std::move(importWork));
+			load.m_IsImportQueued = SubmitBackgroundWork(system, "model import", load.m_Counter, std::move(importWork));
 
 			if (!load.m_IsImportQueued)
 			{
@@ -143,13 +127,7 @@ namespace editor
 				);
 			};
 
-			if (!SubmitBackgroundWork
-				(
-					system,
-					"model image preparation",
-					load.m_Counter,
-					std::move(prepareWork)
-				))
+			if (!SubmitBackgroundWork(system, "model image preparation", load.m_Counter, std::move(prepareWork)))
 			{
 				return;
 			}

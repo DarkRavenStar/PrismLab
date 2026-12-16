@@ -17,13 +17,6 @@
 
 namespace
 {
-	using render::Device;
-	using render::MaterialCompilePart;
-	using render::MaterialPipelines;
-	using render::MAX_MATERIAL_COMPILE_PARTS;
-	using render::ShaderHandle;
-	using render::ShaderStage;
-	using render::SURFACE_DUMP_MODE_COUNT;
 
 	// Appended to the generated material HLSL. Uses MaterialInputs / MaterialSurface / EvaluateMaterial from it. Both stages of
 	// the lit pass and the dump pass live in one text; DXC compiles one entry point at a time and drops what it does not use.
@@ -198,19 +191,19 @@ float4 prism_texture(uint slot, float2 uv)
 	constexpr u32 FLOATS_PER_SLOT = 4;
 	constexpr u32 DUMP_CHANNELS = 4;
 
-	constexpr MaterialCompilePart PARTS[PART_COUNT] =
+	constexpr render::MaterialCompilePart PARTS[PART_COUNT] =
 	{
 		{ .m_EntryPoint = "VSLit", .m_Profile = "vs_6_0" },
 		{ .m_EntryPoint = "MaterialPS", .m_Profile = "ps_6_0" },
 		{ .m_EntryPoint = "VSDump", .m_Profile = "vs_6_0" },
 		{ .m_EntryPoint = "DumpPS", .m_Profile = "ps_6_0" },
 	};
-	static_assert(PART_COUNT <= MAX_MATERIAL_COMPILE_PARTS);
+	static_assert(PART_COUNT <= render::MAX_MATERIAL_COMPILE_PARTS);
 
-	ShaderHandle MakeShader(
-		Device& device,
+	render::ShaderHandle MakeShader(
+		render::Device& device,
 		const std::vector<u8>& blob,
-		ShaderStage stage,
+		render::ShaderStage stage,
 		const char* name,
 		const char* entry,
 		u32 storage,
@@ -235,7 +228,7 @@ float4 prism_texture(uint slot, float2 uv)
 		);
 	}
 
-	void DestroyPipelines(Device& device, const MaterialPipelines& pipelines)
+	void DestroyPipelines(render::Device& device, const render::MaterialPipelines& pipelines)
 	{
 		DestroyGraphicsPipeline(device, pipelines.m_LitPipeline);
 		DestroyGraphicsPipeline(device, pipelines.m_DumpPipeline);
@@ -278,19 +271,13 @@ float4 prism_texture(uint slot, float2 uv)
 	}
 
 	// Copies the pixels of one dump mode into its interleaved slot of `channels` (pixel-major, then mode, then channel).
-	void StoreDumpModePixels(
-		std::vector<f32>& channels,
-		const f32* pixels,
-		size_t pixelCount,
-		u32 mode
-	)
+	void StoreDumpModePixels(std::vector<f32>& channels, const f32* pixels, size_t pixelCount, u32 mode)
 	{
 		for (size_t p = 0; p < pixelCount; ++p)
 		{
 			for (u32 c = 0; c < DUMP_CHANNELS; ++c)
 			{
-				channels[(p * SURFACE_DUMP_MODE_COUNT + mode) * DUMP_CHANNELS + c] =
-					pixels[p * DUMP_CHANNELS + c];
+				channels[(p * render::SURFACE_DUMP_MODE_COUNT + mode) * DUMP_CHANNELS + c] = pixels[p * DUMP_CHANNELS + c];
 			}
 		}
 	}
@@ -303,11 +290,11 @@ namespace render
 		return TEXTURE_DECLARATIONS_HLSL;
 	}
 
-	material::ShaderTarget MaterialShaderTarget(const Device& device)
+	material::ShaderTarget MaterialShaderTarget(const render::Device& device)
 	{
 		return std::strcmp(device.m_Capabilities.m_Driver, "vulkan") == 0
 			? material::ShaderTarget::SPIRV
-			: material::ShaderTarget::DXIL;
+																		  : material::ShaderTarget::DXIL;
 	}
 
 	std::string WrapMaterialHLSL(const std::string& materialHlsl)
@@ -317,13 +304,13 @@ namespace render
 
 	std::string BuildMaterialHLSL(const material::IR& ir)
 	{
-		return std::string(TEXTURE_DECLARATIONS_HLSL) +
-			material::EmitHLSL(ir, { .m_HasSwatchEntry = false }) + MATERIAL_WRAPPER_HLSL;
+		return std::string(TEXTURE_DECLARATIONS_HLSL) + material::EmitHLSL(ir, { .m_HasSwatchEntry = false }) +
+			MATERIAL_WRAPPER_HLSL;
 	}
 
 	void SubmitMaterial(
 		MaterialProgram& program,
-		Device& device,
+		render::Device& device,
 		material::ShaderService& service,
 		u64 key,
 		const material::IR& ir,
@@ -335,11 +322,7 @@ namespace render
 
 		if (!material::PlaceParameters(ir, parameterPlaces))
 		{
-			SetMaterialCompileFailure
-			(
-				program.m_Compile,
-				"could not allocate material parameter places"
-			);
+			SetMaterialCompileFailure(program.m_Compile, "could not allocate material parameter places");
 
 			return;
 		}
@@ -360,7 +343,7 @@ namespace render
 
 	void SubmitMaterialHLSL(
 		MaterialProgram& program,
-		Device& device,
+		render::Device& device,
 		material::ShaderService& service,
 		u64 key,
 		const std::string& materialHlsl,
@@ -397,8 +380,7 @@ namespace render
 
 			if (canFillWhiteTexture)
 			{
-				const bool isUploaded =
-					UploadToTexture(device, program.m_WhiteTexture, white, 1, 1);
+				const bool isUploaded = UploadToTexture(device, program.m_WhiteTexture, white, 1, 1);
 
 				isFilled = EndFrame(device, {}, nullptr) && isUploaded;
 			}
@@ -406,8 +388,7 @@ namespace render
 			// A texture without its pixel would be sampled as it is: dropped, so that the next submit makes it again.
 			if (!isFilled)
 			{
-				CORE_LOG_ERROR("render: the white texture of the material program could not be made"
-				);
+				CORE_LOG_ERROR("render: the white texture of the material program could not be made");
 
 				DestroyTexture(device, program.m_WhiteTexture);
 				program.m_WhiteTexture = {};
@@ -423,7 +404,7 @@ namespace render
 			key,
 			MaterialShaderTarget(device),
 			hlsl,
-			std::span<const MaterialCompilePart>(PARTS, withDump ? PART_COUNT : PART_DUMP_VERTEX),
+			std::span<const render::MaterialCompilePart>(PARTS, withDump ? PART_COUNT : PART_DUMP_VERTEX),
 			params,
 			parameterPlaces,
 			allocator
@@ -432,28 +413,19 @@ namespace render
 
 	// The lit pass's two shaders and its pipeline; false when the pipeline did not build.
 	static bool BuildLitPipeline(
-		Device& device,
+		render::Device& device,
 		const material::ShaderResult* results,
-		MaterialPipelines& candidate
+		render::MaterialPipelines& candidate
 	)
 	{
-		candidate.m_LitVertexShader = MakeShader
-		(
-			device,
-			results[PART_LIT_VERTEX].m_Blob,
-			ShaderStage::VERTEX,
-			"MaterialLitVS",
-			"VSLit",
-			1,
-			1,
-			0
-		);
+		candidate.m_LitVertexShader =
+			MakeShader(device, results[PART_LIT_VERTEX].m_Blob, render::ShaderStage::VERTEX, "MaterialLitVS", "VSLit", 1, 1, 0);
 
 		candidate.m_LitFragmentShader = MakeShader
 		(
 			device,
 			results[PART_LIT_PIXEL].m_Blob,
-			ShaderStage::FRAGMENT,
+			render::ShaderStage::FRAGMENT,
 			"MaterialLitPS",
 			"MaterialPS",
 			0,
@@ -508,16 +480,16 @@ namespace render
 
 	// The surface dump pass's two shaders and its pipeline; false when the pipeline did not build.
 	static bool BuildDumpPipeline(
-		Device& device,
+		render::Device& device,
 		const material::ShaderResult* results,
-		MaterialPipelines& candidate
+		render::MaterialPipelines& candidate
 	)
 	{
 		candidate.m_DumpVertexShader = MakeShader
 		(
 			device,
 			results[PART_DUMP_VERTEX].m_Blob,
-			ShaderStage::VERTEX,
+			render::ShaderStage::VERTEX,
 			"MaterialDumpVS",
 			"VSDump",
 			0,
@@ -529,7 +501,7 @@ namespace render
 		(
 			device,
 			results[PART_DUMP_PIXEL].m_Blob,
-			ShaderStage::FRAGMENT,
+			render::ShaderStage::FRAGMENT,
 			"MaterialDumpPS",
 			"DumpPS",
 			0,
@@ -566,10 +538,10 @@ namespace render
 			return program.m_Compile.m_State; // changed since the poll: the next one starts over
 		}
 
-		Device& device = *program.m_Device;
+		render::Device& device = *program.m_Device;
 		const bool wantsSurfaceDump = program.m_Compile.m_PartCount > PART_DUMP_VERTEX;
 		// built beside the set in use, which stays until every new object exists
-		MaterialPipelines candidate;
+		render::MaterialPipelines candidate;
 		bool ok = BuildLitPipeline(device, results, candidate);
 
 		if (wantsSurfaceDump)
@@ -587,13 +559,7 @@ namespace render
 			DestroyPipelines(device, candidate);
 		}
 
-		FinishMaterialCompile
-		(
-			program.m_Compile,
-			results,
-			ok,
-			"pipeline creation failed (see the log)"
-		);
+		FinishMaterialCompile(program.m_Compile, results, ok, "pipeline creation failed (see the log)");
 
 		return program.m_Compile.m_State;
 	}
@@ -611,7 +577,7 @@ namespace render
 	MaterialProgramState SyncMaterial(
 		MaterialProgram& program,
 		MaterialFeed& feed,
-		Device& device,
+		render::Device& device,
 		material::ShaderService& service,
 		u64 key,
 		u64 version,
@@ -679,14 +645,12 @@ namespace render
 		{ .m_Pipeline = program.m_Pipelines.m_LitPipeline,
 								   .m_Textures = {},
 								   .m_Parameters = program.m_Compile.m_Parameters.data(),
-								   .m_ParameterBytes = static_cast<u32>
-								   (
-									   program.m_Compile.m_Parameters.size() * sizeof(f32)
-								   ) };
+								   .m_ParameterBytes = static_cast<u32>(program.m_Compile.m_Parameters.size() * sizeof(f32)) };
 
 		for (u32 slot = 0; slot < TEXTURE_SLOT_COUNT; ++slot)
 		{
-			result.m_Textures[slot] = core::IsNullHandle(program.m_Textures[slot])
+			result.m_Textures[slot] =
+				core::IsNullHandle(program.m_Textures[slot])
 				? program.m_WhiteTexture
 				: program.m_Textures[slot];
 
@@ -732,15 +696,9 @@ namespace render
 	}
 
 	// Renders one dump mode over the target and reads it back into that mode's slot of `channels`.
-	static bool RenderDumpMode(
-		MaterialProgram& program,
-		TextureHandle target,
-		u32 mode,
-		u32 size,
-		std::vector<f32>& channels
-	)
+	static bool RenderDumpMode(MaterialProgram& program, TextureHandle target, u32 mode, u32 size, std::vector<f32>& channels)
 	{
-		Device& device = *program.m_Device;
+		render::Device& device = *program.m_Device;
 
 		if (!BeginFrame(device))
 		{
@@ -790,7 +748,7 @@ namespace render
 		std::vector<u8> bytes;
 
 		if (!EndFrame(device, target, &bytes) ||
-			bytes.size() != channels.size() / SURFACE_DUMP_MODE_COUNT * sizeof(f32))
+			bytes.size() != channels.size() / render::SURFACE_DUMP_MODE_COUNT * sizeof(f32))
 		{
 			return false;
 		}
@@ -802,20 +760,16 @@ namespace render
 	}
 
 	// Splits the interleaved mode channels into one sample per pixel.
-	static void UnpackSurfaceSamples(
-		const std::vector<f32>& channels,
-		u32 size,
-		std::vector<SurfaceSample>& out
-	)
+	static void UnpackSurfaceSamples(const std::vector<f32>& channels, u32 size, std::vector<SurfaceSample>& out)
 	{
 		out.resize(static_cast<size_t>(size) * size);
 
 		for (size_t p = 0; p < out.size(); ++p)
 		{
-			const f32* m0 = &channels[(p * SURFACE_DUMP_MODE_COUNT + 0) * DUMP_CHANNELS];
-			const f32* m1 = &channels[(p * SURFACE_DUMP_MODE_COUNT + 1) * DUMP_CHANNELS];
-			const f32* m2 = &channels[(p * SURFACE_DUMP_MODE_COUNT + 2) * DUMP_CHANNELS];
-			const f32* m3 = &channels[(p * SURFACE_DUMP_MODE_COUNT + 3) * DUMP_CHANNELS];
+			const f32* m0 = &channels[(p * render::SURFACE_DUMP_MODE_COUNT + 0) * DUMP_CHANNELS];
+			const f32* m1 = &channels[(p * render::SURFACE_DUMP_MODE_COUNT + 1) * DUMP_CHANNELS];
+			const f32* m2 = &channels[(p * render::SURFACE_DUMP_MODE_COUNT + 2) * DUMP_CHANNELS];
+			const f32* m3 = &channels[(p * render::SURFACE_DUMP_MODE_COUNT + 3) * DUMP_CHANNELS];
 			SurfaceSample& sample = out[p];
 			sample.m_BaseColor[0] = m0[0];
 			sample.m_BaseColor[1] = m0[1];
@@ -855,7 +809,7 @@ namespace render
 			return false;
 		}
 
-		Device& device = *program.m_Device;
+		render::Device& device = *program.m_Device;
 		const TextureHandle target = CreateTexture
 		(
 			device,
@@ -872,14 +826,11 @@ namespace render
 			return false;
 		}
 
-		std::vector<f32> channels
-		(
-			static_cast<size_t>(size) * size * SURFACE_DUMP_MODE_COUNT * DUMP_CHANNELS
-		);
+		std::vector<f32> channels(static_cast<size_t>(size) * size * render::SURFACE_DUMP_MODE_COUNT * DUMP_CHANNELS);
 
 		bool ok = true;
 
-		for (u32 mode = 0; mode < SURFACE_DUMP_MODE_COUNT && ok; ++mode)
+		for (u32 mode = 0; mode < render::SURFACE_DUMP_MODE_COUNT && ok; ++mode)
 		{
 			ok = RenderDumpMode(program, target, mode, size, channels);
 		}

@@ -27,9 +27,7 @@ namespace
 		{
 			const auto start = std::chrono::steady_clock::now();
 			work();
-			sample =
-				std::chrono::duration<f64, std::micro>(std::chrono::steady_clock::now() - start)
-					.count();
+			sample = std::chrono::duration<f64, std::micro>(std::chrono::steady_clock::now() - start).count();
 		}
 
 		std::sort(samples, samples + SAMPLE_COUNT);
@@ -42,10 +40,8 @@ namespace
 
 int main(int argc, char** argv)
 {
-	const u32 nameCount =
-		argc > 1 ? static_cast<u32>(std::strtoul(argv[1], nullptr, 10)) : DEFAULT_NAME_COUNT;
-	const u32 repeats =
-		argc > 2 ? static_cast<u32>(std::strtoul(argv[2], nullptr, 10)) : DEFAULT_REPEATS;
+	const u32 nameCount = argc > 1 ? static_cast<u32>(std::strtoul(argv[1], nullptr, 10)) : DEFAULT_NAME_COUNT;
+	const u32 repeats = argc > 2 ? static_cast<u32>(std::strtoul(argv[2], nullptr, 10)) : DEFAULT_REPEATS;
 	// Names like a material graph's: a shared prefix, then a number; longer than the small-string buffer of std::string.
 	std::vector<std::string> names;
 
@@ -53,10 +49,7 @@ int main(int argc, char** argv)
 	{
 		for (u32 i = 0; i < nameCount; ++i)
 		{
-			names.push_back
-			(
-				"nodegraph_material/standard_surface_" + std::to_string((i * 7919u) % nameCount)
-			);
+			names.push_back("nodegraph_material/standard_surface_" + std::to_string((i * 7919u) % nameCount));
 		}
 	}
 
@@ -184,41 +177,15 @@ int main(int argc, char** argv)
 		}
 	);
 
-	std::printf
-	(
-		"%u names x %u repeats, median of %u samples, microseconds:\n",
-		nameCount,
-		repeats,
-		SAMPLE_COUNT
-	);
+	std::printf("%u names x %u repeats, median of %u samples, microseconds:\n", nameCount, repeats, SAMPLE_COUNT);
 
-	std::printf
-	(
-		"  intern     FlatMap<std::string> %10.1f   StringTable %10.1f\n",
-		flatInsert,
-		internInsert
-	);
+	std::printf("  intern     FlatMap<std::string> %10.1f   StringTable %10.1f\n", flatInsert, internInsert);
 
-	std::printf
-	(
-		"  find       FlatMap<std::string> %10.1f   StringTable %10.1f\n",
-		flatFind,
-		internFind
-	);
+	std::printf("  find       FlatMap<std::string> %10.1f   StringTable %10.1f\n", flatFind, internFind);
 
-	std::printf
-	(
-		"  equality   std::string          %10.1f   StringID    %10.1f\n",
-		stringEqual,
-		idEqual
-	);
+	std::printf("  equality   std::string          %10.1f   StringID    %10.1f\n", stringEqual, idEqual);
 
-	std::printf
-	(
-		"  copy list  std::string          %10.1f   StringID    %10.1f\n",
-		stringCopy,
-		idCopy
-	);
+	std::printf("  copy list  std::string          %10.1f   StringID    %10.1f\n", stringCopy, idCopy);
 
 	return 0;
 }

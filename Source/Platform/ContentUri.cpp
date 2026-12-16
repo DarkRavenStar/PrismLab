@@ -33,13 +33,7 @@ namespace platform
 
 		// take the write side (even -> odd) so concurrent writers serialise
 		while ((sequence & 1) != 0 ||
-			   !s_Sequence.compare_exchange_weak
-			   (
-				   sequence,
-				   sequence + 1,
-				   std::memory_order_acquire,
-				   std::memory_order_relaxed
-			   ))
+			   !s_Sequence.compare_exchange_weak(sequence, sequence + 1, std::memory_order_acquire, std::memory_order_relaxed))
 		{
 			sequence = s_Sequence.load(std::memory_order_relaxed);
 		}

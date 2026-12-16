@@ -37,8 +37,7 @@ namespace editor_host
 		editor::WorkspaceOptions m_Workspace;
 	};
 
-	bool
-	ParseOptionsReflected(const reflect::Registry&, int, char**, editor::AppOptions&, HostArguments&, int*);
+	bool ParseOptionsReflected(const reflect::Registry&, int, char**, editor::AppOptions&, HostArguments&, int*);
 
 	bool HandleTouch(editor::TouchState&, const SDL_Event&, ImGuiIO&, editor::Workspace&);
 }

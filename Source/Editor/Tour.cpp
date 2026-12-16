@@ -17,17 +17,6 @@
 
 namespace
 {
-	using editor::FindTourPanelTarget;
-	using editor::IDocument;
-	using editor::IsTourPanelSetup;
-	using editor::NO_TOUR_INDEX;
-	using editor::NodeType;
-	using editor::TOUR_FILE_VERSION;
-	using editor::TourCommand;
-	using editor::TourFile;
-	using editor::TourRun;
-	using editor::TourStep;
-	using editor::TourValueType;
 
 	constexpr const char* TOUR_FILE_TYPE_NAME = "editor::TourFile";
 
@@ -37,14 +26,14 @@ namespace
 	}
 
 	// The id of the undo-tree state the document is in.
-	u32 CurrentState(const IDocument& document)
+	u32 CurrentState(const editor::IDocument& document)
 	{
 		const undo::UndoHistory* history = document.History();
 
 		return history != nullptr ? history->m_Steps[history->m_Current].m_Id : 0;
 	}
 
-	bool Fail(TourRun& run, const char* format, const char* detail)
+	bool Fail(editor::TourRun& run, const char* format, const char* detail)
 	{
 		char text[256];
 		std::snprintf(text, sizeof(text), format, detail);
@@ -55,7 +44,7 @@ namespace
 
 	// Jumps to the state with this id. False with m_Error: the history no longer holds it, or the jump failed
 	// (`jumpError`).
-	bool JumpToState(TourRun& run, IDocument& document, u32 state, const char* jumpError)
+	bool JumpToState(editor::TourRun& run, editor::IDocument& document, u32 state, const char* jumpError)
 	{
 		const undo::UndoHistory* history = document.History();
 		const u32 step = history != nullptr ? undo::FindStepByID(*history, state) : undo::NO_STEP;
@@ -76,13 +65,13 @@ namespace
 	}
 
 	// Index of the socket called `name` among the outputs (or inputs) of view node `viewNode`, as a view socket index.
-	u32 FindSocket(const IDocument& document, u32 viewNode, const std::string& name, bool isInput)
+	u32 FindSocket(const editor::IDocument& document, u32 viewNode, const std::string& name, bool isInput)
 	{
 		const ui::GraphView view = document.View();
 
 		if (viewNode >= view.m_Nodes.size())
 		{
-			return NO_TOUR_INDEX;
+			return editor::NO_TOUR_INDEX;
 		}
 
 		const ui::NodeRow& node = view.m_Nodes[viewNode];
@@ -97,7 +86,7 @@ namespace
 			}
 		}
 
-		return NO_TOUR_INDEX;
+		return editor::NO_TOUR_INDEX;
 	}
 
 	// The socket type a value type writes, and its component count (0 = any).
@@ -108,16 +97,16 @@ namespace
 		const char* m_Name;
 	};
 
-	ValueTarget TargetOf(TourValueType type)
+	ValueTarget TargetOf(editor::TourValueType type)
 	{
 		switch (type)
 		{
-		case TourValueType::FLOAT: return { ui::SocketType::FLOAT, 0, "FLOAT" };
-		case TourValueType::INT: return { ui::SocketType::INT, 0, "INT" };
-		case TourValueType::BOOL: return { ui::SocketType::BOOL, 0, "BOOL" };
-		case TourValueType::VECTOR2: return { ui::SocketType::VECTOR, 2, "VECTOR2" };
-		case TourValueType::VECTOR3: return { ui::SocketType::VECTOR, 3, "VECTOR3" };
-		case TourValueType::COLOR3: return { ui::SocketType::COLOR, 0, "COLOR3" };
+		case editor::TourValueType::FLOAT: return { ui::SocketType::FLOAT, 0, "FLOAT" };
+		case editor::TourValueType::INT: return { ui::SocketType::INT, 0, "INT" };
+		case editor::TourValueType::BOOL: return { ui::SocketType::BOOL, 0, "BOOL" };
+		case editor::TourValueType::VECTOR2: return { ui::SocketType::VECTOR, 2, "VECTOR2" };
+		case editor::TourValueType::VECTOR3: return { ui::SocketType::VECTOR, 3, "VECTOR3" };
+		case editor::TourValueType::COLOR3: return { ui::SocketType::COLOR, 0, "COLOR3" };
 		}
 
 		return { ui::SocketType::UNKNOWN, 0, "unknown" };
@@ -125,7 +114,7 @@ namespace
 
 	// SET_VALUE: writes the step's typed value into input `socket` through the document's own edits. False (with
 	// m_Error, nothing changed) when the input is not of that type.
-	bool WriteTourValue(TourRun& run, IDocument& document, const TourStep& step, u32 socket)
+	bool WriteTourValue(editor::TourRun& run, editor::IDocument& document, const editor::TourStep& step, u32 socket)
 	{
 		const ui::SocketRow row = document.View().m_Sockets[socket];
 		const ValueTarget target = TargetOf(step.m_ValueType);
@@ -134,19 +123,12 @@ namespace
 			(target.m_ComponentCount != 0 && row.m_ComponentCount != target.m_ComponentCount))
 		{
 			char detail[160];
-			std::snprintf
-			(
-				detail,
-				sizeof(detail),
-				"input '%s' does not take a %s value",
-				step.m_Input.c_str(),
-				target.m_Name
-			);
+			std::snprintf(detail, sizeof(detail), "input '%s' does not take a %s value", step.m_Input.c_str(), target.m_Name);
 
 			return Fail(run, "%s", detail);
 		}
 
-		if (step.m_ValueType == TourValueType::COLOR3)
+		if (step.m_ValueType == editor::TourValueType::COLOR3)
 		{
 			const ui::ColorRGBA color =
 			{
@@ -176,9 +158,9 @@ namespace
 		return true;
 	}
 
-	u32 FindNodeType(const IDocument& document, const std::string& name)
+	u32 FindNodeType(const editor::IDocument& document, const std::string& name)
 	{
-		const std::vector<NodeType>& types = document.NodeTypes();
+		const std::vector<editor::NodeType>& types = document.NodeTypes();
 
 		for (u32 i = 0; i < types.size(); ++i)
 		{
@@ -188,22 +170,21 @@ namespace
 			}
 		}
 
-		return NO_TOUR_INDEX;
+		return editor::NO_TOUR_INDEX;
 	}
 
-	bool ApplyAddNodeStep(TourRun& run, IDocument& document, u32 stepIndex)
+	bool ApplyAddNodeStep(editor::TourRun& run, editor::IDocument& document, u32 stepIndex)
 	{
-		const TourStep& step = run.m_File.m_Steps[stepIndex];
+		const editor::TourStep& step = run.m_File.m_Steps[stepIndex];
 
 		const u32 type = FindNodeType(document, step.m_NodeType);
 
-		if (type == NO_TOUR_INDEX)
+		if (type == editor::NO_TOUR_INDEX)
 		{
 			return Fail(run, "unknown node type '%s'", step.m_NodeType.c_str());
 		}
 
-		const u32 node =
-			document.AddNode(type, ui::Vec2{ .x = step.m_Position[0], .y = step.m_Position[1] });
+		const u32 node = document.AddNode(type, ui::Vec2{ .x = step.m_Position[0], .y = step.m_Position[1] });
 
 		if (node == ui::INVALID_INDEX)
 		{
@@ -215,7 +196,7 @@ namespace
 
 		for (u32 i = 0; i < stepIndex; ++i)
 		{
-			number += run.m_File.m_Steps[i].m_Command == TourCommand::ADD_NODE ? 1 : 0;
+			number += run.m_File.m_Steps[i].m_Command == editor::TourCommand::ADD_NODE ? 1 : 0;
 		}
 
 		if (run.m_NodeKeys.size() <= number)
@@ -228,33 +209,21 @@ namespace
 		return true;
 	}
 
-	bool ApplyConnectStep(TourRun& run, IDocument& document, u32 stepIndex)
+	bool ApplyConnectStep(editor::TourRun& run, editor::IDocument& document, u32 stepIndex)
 	{
-		const TourStep& step = run.m_File.m_Steps[stepIndex];
+		const editor::TourStep& step = run.m_File.m_Steps[stepIndex];
 
-		const u32 from = FindSocket
-		(
-			document,
-			TourNodeViewIndex(run, document, step.m_Node),
-			step.m_Output,
-			false
-		);
+		const u32 from = FindSocket(document, TourNodeViewIndex(run, document, step.m_Node), step.m_Output, false);
 
-		const u32 to = FindSocket
-		(
-			document,
-			TourNodeViewIndex(run, document, step.m_ToNode),
-			step.m_Input,
-			true
-		);
+		const u32 to = FindSocket(document, TourNodeViewIndex(run, document, step.m_ToNode), step.m_Input, true);
 
-		if (from == NO_TOUR_INDEX || to == NO_TOUR_INDEX)
+		if (from == editor::NO_TOUR_INDEX || to == editor::NO_TOUR_INDEX)
 		{
 			return Fail
 			(
 				run,
 				"no socket '%s' to connect",
-				from == NO_TOUR_INDEX ? step.m_Output.c_str() : step.m_Input.c_str()
+				from == editor::NO_TOUR_INDEX ? step.m_Output.c_str() : step.m_Input.c_str()
 			);
 		}
 
@@ -268,14 +237,13 @@ namespace
 		return Fail(run, "the document refused the link into '%s'", step.m_Input.c_str());
 	}
 
-	bool ApplySetValueStep(TourRun& run, IDocument& document, u32 stepIndex)
+	bool ApplySetValueStep(editor::TourRun& run, editor::IDocument& document, u32 stepIndex)
 	{
-		const TourStep& step = run.m_File.m_Steps[stepIndex];
+		const editor::TourStep& step = run.m_File.m_Steps[stepIndex];
 
-		const u32 socket =
-			FindSocket(document, TourNodeViewIndex(run, document, step.m_Node), step.m_Input, true);
+		const u32 socket = FindSocket(document, TourNodeViewIndex(run, document, step.m_Node), step.m_Input, true);
 
-		if (socket == NO_TOUR_INDEX)
+		if (socket == editor::NO_TOUR_INDEX)
 		{
 			return Fail(run, "no input '%s'", step.m_Input.c_str());
 		}
@@ -287,43 +255,37 @@ namespace
 		return isWritten;
 	}
 
-	bool ApplyJumpStep(TourRun& run, IDocument& document, u32 stepIndex)
+	bool ApplyJumpStep(editor::TourRun& run, editor::IDocument& document, u32 stepIndex)
 	{
-		const TourStep& step = run.m_File.m_Steps[stepIndex];
+		const editor::TourStep& step = run.m_File.m_Steps[stepIndex];
 
 		const i32 target = step.m_TourStep;
 
 		if (target < 0 || static_cast<u32>(target) >= run.m_StateAfter.size() ||
-			run.m_StateAfter[static_cast<u32>(target)] == NO_TOUR_INDEX)
+			run.m_StateAfter[static_cast<u32>(target)] == editor::NO_TOUR_INDEX)
 		{
 			return Fail(run, "tour step %s has not been applied", std::to_string(target).c_str());
 		}
 
-		return JumpToState
-		(
-			run,
-			document,
-			run.m_StateAfter[static_cast<u32>(target)],
-			"the jump failed"
-		);
+		return JumpToState(run, document, run.m_StateAfter[static_cast<u32>(target)], "the jump failed");
 	}
 
 	// Runs one step's command. False (with run.m_Error) when an argument does not resolve; nothing is changed then.
-	bool ApplyTourCommand(TourRun& run, IDocument& document, u32 stepIndex)
+	bool ApplyTourCommand(editor::TourRun& run, editor::IDocument& document, u32 stepIndex)
 	{
-		const TourStep& step = run.m_File.m_Steps[stepIndex];
+		const editor::TourStep& step = run.m_File.m_Steps[stepIndex];
 
 		switch (step.m_Command)
 		{
-		case TourCommand::NONE: return true;
-		case TourCommand::ADD_NODE: return ApplyAddNodeStep(run, document, stepIndex);
-		case TourCommand::CONNECT: return ApplyConnectStep(run, document, stepIndex);
-		case TourCommand::SET_VALUE: return ApplySetValueStep(run, document, stepIndex);
-		case TourCommand::MOVE_NODE:
+		case editor::TourCommand::NONE: return true;
+		case editor::TourCommand::ADD_NODE: return ApplyAddNodeStep(run, document, stepIndex);
+		case editor::TourCommand::CONNECT: return ApplyConnectStep(run, document, stepIndex);
+		case editor::TourCommand::SET_VALUE: return ApplySetValueStep(run, document, stepIndex);
+		case editor::TourCommand::MOVE_NODE:
 		{
 			const u32 node = TourNodeViewIndex(run, document, step.m_Node);
 
-			if (node == NO_TOUR_INDEX)
+			if (node == editor::NO_TOUR_INDEX)
 			{
 				return Fail(run, "no tour node %s", std::to_string(step.m_Node).c_str());
 			}
@@ -337,11 +299,11 @@ namespace
 
 			return true;
 		}
-		case TourCommand::SET_ACTIVE:
+		case editor::TourCommand::SET_ACTIVE:
 		{
 			const u32 node = TourNodeViewIndex(run, document, step.m_Node);
 
-			if (node == NO_TOUR_INDEX)
+			if (node == editor::NO_TOUR_INDEX)
 			{
 				return Fail(run, "no tour node %s", std::to_string(step.m_Node).c_str());
 			}
@@ -350,7 +312,7 @@ namespace
 
 			return true;
 		}
-		case TourCommand::UNDO:
+		case editor::TourCommand::UNDO:
 		{
 			const bool isUndone = document.Undo();
 
@@ -361,7 +323,7 @@ namespace
 
 			return Fail(run, "%s", "nothing to undo");
 		}
-		case TourCommand::REDO:
+		case editor::TourCommand::REDO:
 		{
 			const bool isRedone = document.Redo();
 
@@ -372,7 +334,7 @@ namespace
 
 			return Fail(run, "%s", "nothing to redo");
 		}
-		case TourCommand::JUMP_TO_STEP: return ApplyJumpStep(run, document, stepIndex);
+		case editor::TourCommand::JUMP_TO_STEP: return ApplyJumpStep(run, document, stepIndex);
 		}
 
 		return Fail(run, "%s", "unknown command");
@@ -389,9 +351,9 @@ namespace
 	}
 
 	// A SET_VALUE's number fits its type: whole for INT, 0 or 1 for BOOL, finite for all.
-	bool CheckStepValue(const TourStep& step, const std::string& where, std::string* error)
+	bool CheckStepValue(const editor::TourStep& step, const std::string& where, std::string* error)
 	{
-		if (step.m_Command != TourCommand::SET_VALUE)
+		if (step.m_Command != editor::TourCommand::SET_VALUE)
 		{
 			return true;
 		}
@@ -404,12 +366,12 @@ namespace
 			return SetError(error, where + "the value is not a finite number");
 		}
 
-		if (step.m_ValueType == TourValueType::INT && std::trunc(step.m_Value) != step.m_Value)
+		if (step.m_ValueType == editor::TourValueType::INT && std::trunc(step.m_Value) != step.m_Value)
 		{
 			return SetError(error, where + "an INT value must be a whole number");
 		}
 
-		if (step.m_ValueType == TourValueType::BOOL && step.m_Value != 0.0f && step.m_Value != 1.0f)
+		if (step.m_ValueType == editor::TourValueType::BOOL && step.m_Value != 0.0f && step.m_Value != 1.0f)
 		{
 			return SetError(error, where + "a BOOL value must be 0 or 1");
 		}
@@ -418,12 +380,7 @@ namespace
 	}
 
 	// The highlight names a panel or a node added by this or an earlier step; the panel setup is a known one.
-	bool CheckStepTargets(
-		const TourStep& step,
-		i32 nodeCount,
-		const std::string& where,
-		std::string* error
-	)
+	bool CheckStepTargets(const editor::TourStep& step, i32 nodeCount, const std::string& where, std::string* error)
 	{
 		const std::string& highlight = step.m_Highlight;
 
@@ -434,31 +391,23 @@ namespace
 
 			if (end == highlight.c_str() + 5 || *end != '\0' || number < 0 || number >= nodeCount)
 			{
-				return SetError
-				(
-					error,
-					where + "m_Highlight '" + highlight + "' names no added node"
-				);
+				return SetError(error, where + "m_Highlight '" + highlight + "' names no added node");
 			}
 		}
-		else if (!highlight.empty() && FindTourPanelTarget(highlight) == nullptr)
+		else if (!highlight.empty() && editor::FindTourPanelTarget(highlight) == nullptr)
 		{
 			return SetError(error, where + "m_Highlight '" + highlight + "' is no panel");
 		}
 
-		if (!step.m_OpenPanel.empty() && !IsTourPanelSetup(step.m_OpenPanel))
+		if (!step.m_OpenPanel.empty() && !editor::IsTourPanelSetup(step.m_OpenPanel))
 		{
-			return SetError
-			(
-				error,
-				where + "m_OpenPanel '" + step.m_OpenPanel + "' is no panel setup"
-			);
+			return SetError(error, where + "m_OpenPanel '" + step.m_OpenPanel + "' is no panel setup");
 		}
 
 		return true;
 	}
 
-	bool CheckTourFile(const TourFile& file, std::string* error)
+	bool CheckTourFile(const editor::TourFile& file, std::string* error)
 	{
 		auto fail = [error](const std::string& text)
 		{
@@ -470,12 +419,9 @@ namespace
 			return false;
 		};
 
-		if (file.m_Version > TOUR_FILE_VERSION)
+		if (file.m_Version > editor::TOUR_FILE_VERSION)
 		{
-			return fail
-			(
-				"the tour was written by a newer version (" + std::to_string(file.m_Version) + ")"
-			);
+			return fail("the tour was written by a newer version (" + std::to_string(file.m_Version) + ")");
 		}
 
 		if (file.m_Steps.empty())
@@ -487,31 +433,31 @@ namespace
 
 		for (std::size_t i = 0; i < file.m_Steps.size(); ++i)
 		{
-			const TourStep& step = file.m_Steps[i];
+			const editor::TourStep& step = file.m_Steps[i];
 			const std::string where = "step " + std::to_string(i) + " (" + step.m_Title + "): ";
-			const bool needsNode = step.m_Command == TourCommand::CONNECT ||
-				step.m_Command == TourCommand::SET_VALUE ||
-				step.m_Command == TourCommand::MOVE_NODE ||
-				step.m_Command == TourCommand::SET_ACTIVE;
+			const bool needsNode = step.m_Command == editor::TourCommand::CONNECT ||
+				step.m_Command == editor::TourCommand::SET_VALUE ||
+				step.m_Command == editor::TourCommand::MOVE_NODE ||
+				step.m_Command == editor::TourCommand::SET_ACTIVE;
 
 			if (needsNode && (step.m_Node < 0 || step.m_Node >= nodeCount))
 			{
 				return fail(where + "m_Node names a node no earlier step added");
 			}
 
-			if (step.m_Command == TourCommand::CONNECT &&
+			if (step.m_Command == editor::TourCommand::CONNECT &&
 				(step.m_ToNode < 0 || step.m_ToNode >= nodeCount))
 			{
 				return fail(where + "m_ToNode names a node no earlier step added");
 			}
 
-			if (step.m_Command == TourCommand::JUMP_TO_STEP &&
+			if (step.m_Command == editor::TourCommand::JUMP_TO_STEP &&
 				(step.m_TourStep < 0 || static_cast<std::size_t>(step.m_TourStep) >= i))
 			{
 				return fail(where + "m_TourStep must name an earlier step");
 			}
 
-			if (step.m_Command == TourCommand::ADD_NODE)
+			if (step.m_Command == editor::TourCommand::ADD_NODE)
 			{
 				++nodeCount;
 			}
@@ -537,12 +483,7 @@ namespace
 
 namespace editor
 {
-	bool ReadTourText(
-		const reflect::Registry& registry,
-		std::string_view text,
-		TourFile& file,
-		std::string* error
-	)
+	bool ReadTourText(const reflect::Registry& registry, std::string_view text, editor::TourFile& file, std::string* error)
 	{
 		const reflect::TypeInfo* type = TourFileType(registry);
 
@@ -556,7 +497,7 @@ namespace editor
 			return false;
 		}
 
-		file = TourFile{};
+		file = editor::TourFile{};
 		const reflect::JSONResult result = reflect::ReadJSON(text, &file, *type);
 
 		if (!result.m_IsOk)
@@ -572,12 +513,7 @@ namespace editor
 		return CheckTourFile(file, error);
 	}
 
-	bool ReadTourFile(
-		const reflect::Registry& registry,
-		const char* path,
-		TourFile& file,
-		std::string* error
-	)
+	bool ReadTourFile(const reflect::Registry& registry, const char* path, editor::TourFile& file, std::string* error)
 	{
 		std::string text;
 
@@ -594,7 +530,7 @@ namespace editor
 		return ReadTourText(registry, text, file, error);
 	}
 
-	std::string WriteTourText(const reflect::Registry& registry, const TourFile& file)
+	std::string WriteTourText(const reflect::Registry& registry, const editor::TourFile& file)
 	{
 		std::string text;
 
@@ -606,12 +542,10 @@ namespace editor
 		return text;
 	}
 
-	TourStatus StartTour(TourRun& run, const TourFile& file, bool isDocumentModified)
+	TourStatus StartTour(editor::TourRun& run, const editor::TourFile& file, bool isDocumentModified)
 	{
 		// A second request while the question is open still has the first run behind it.
-		const TourStatus playing = run.m_Status == TourStatus::NEEDS_SAVE_DECISION
-			? run.m_InterruptedStatus
-			: run.m_Status;
+		const TourStatus playing = run.m_Status == TourStatus::NEEDS_SAVE_DECISION ? run.m_InterruptedStatus : run.m_Status;
 
 		if (isDocumentModified &&
 			(playing == TourStatus::RUNNING || playing == TourStatus::FINISHED))
@@ -623,14 +557,14 @@ namespace editor
 			return run.m_Status;
 		}
 
-		run = TourRun{};
+		run = editor::TourRun{};
 		run.m_File = file;
 		run.m_Status = isDocumentModified ? TourStatus::NEEDS_SAVE_DECISION : TourStatus::READY;
 
 		return run.m_Status;
 	}
 
-	TourStatus AnswerSaveDecision(TourRun& run, bool shouldStart)
+	TourStatus AnswerSaveDecision(editor::TourRun& run, bool shouldStart)
 	{
 		if (run.m_Status != TourStatus::NEEDS_SAVE_DECISION)
 		{
@@ -643,8 +577,8 @@ namespace editor
 		}
 		else if (shouldStart)
 		{
-			TourFile file = std::move(run.m_PendingFile);
-			run = TourRun{};
+			editor::TourFile file = std::move(run.m_PendingFile);
+			run = editor::TourRun{};
 			run.m_File = std::move(file);
 			run.m_Status = TourStatus::READY;
 		}
@@ -652,32 +586,32 @@ namespace editor
 		{
 			run.m_Status = run.m_InterruptedStatus;
 			run.m_InterruptedStatus = TourStatus::IDLE;
-			run.m_PendingFile = TourFile{};
+			run.m_PendingFile = editor::TourFile{};
 		}
 
 		return run.m_Status;
 	}
 
-	void BeginTour(TourRun& run, IDocument& document)
+	void BeginTour(editor::TourRun& run, editor::IDocument& document)
 	{
 		const std::size_t stepCount = run.m_File.m_Steps.size();
 		run.m_Status = TourStatus::RUNNING;
-		run.m_ShownStep = NO_TOUR_INDEX;
-		run.m_StateBefore.assign(stepCount, NO_TOUR_INDEX);
-		run.m_StateAfter.assign(stepCount, NO_TOUR_INDEX);
+		run.m_ShownStep = editor::NO_TOUR_INDEX;
+		run.m_StateBefore.assign(stepCount, editor::NO_TOUR_INDEX);
+		run.m_StateAfter.assign(stepCount, editor::NO_TOUR_INDEX);
 		run.m_NodeKeys.clear();
 		run.m_ExpectedState = CurrentState(document);
 		run.m_Error.clear();
 	}
 
-	bool TourNext(TourRun& run, IDocument& document)
+	bool TourNext(editor::TourRun& run, editor::IDocument& document)
 	{
 		if (run.m_Status != TourStatus::RUNNING)
 		{
 			return false;
 		}
 
-		const u32 next = run.m_ShownStep == NO_TOUR_INDEX ? 0 : run.m_ShownStep + 1;
+		const u32 next = run.m_ShownStep == editor::NO_TOUR_INDEX ? 0 : run.m_ShownStep + 1;
 
 		if (next >= run.m_File.m_Steps.size())
 		{
@@ -689,8 +623,7 @@ namespace editor
 		const u32 before = CurrentState(document);
 		// A step applied before and gone back from: redo it (jump to its state) instead of running the command again, so
 		// Back and Next walk one branch of the undo tree instead of growing a new branch each time.
-		const bool canReplay =
-			run.m_StateBefore[next] == before && run.m_StateAfter[next] != NO_TOUR_INDEX;
+		const bool canReplay = run.m_StateBefore[next] == before && run.m_StateAfter[next] != editor::NO_TOUR_INDEX;
 
 		if (canReplay)
 		{
@@ -712,8 +645,8 @@ namespace editor
 			// Later steps were applied on another branch: forget them, so they run again from here.
 			for (u32 later = next + 1; later < run.m_StateAfter.size(); ++later)
 			{
-				run.m_StateBefore[later] = NO_TOUR_INDEX;
-				run.m_StateAfter[later] = NO_TOUR_INDEX;
+				run.m_StateBefore[later] = editor::NO_TOUR_INDEX;
+				run.m_StateAfter[later] = editor::NO_TOUR_INDEX;
 			}
 		}
 
@@ -729,10 +662,10 @@ namespace editor
 		return true;
 	}
 
-	bool TourBack(TourRun& run, IDocument& document)
+	bool TourBack(editor::TourRun& run, editor::IDocument& document)
 	{
 		if ((run.m_Status != TourStatus::RUNNING && run.m_Status != TourStatus::FINISHED) ||
-			run.m_ShownStep == NO_TOUR_INDEX)
+			run.m_ShownStep == editor::NO_TOUR_INDEX)
 		{
 			return false;
 		}
@@ -745,35 +678,34 @@ namespace editor
 		}
 
 		run.m_Status = TourStatus::RUNNING;
-		run.m_ShownStep = shown == 0 ? NO_TOUR_INDEX : shown - 1;
+		run.m_ShownStep = shown == 0 ? editor::NO_TOUR_INDEX : shown - 1;
 		run.m_ExpectedState = CurrentState(document);
 		run.m_Error.clear();
 
 		return true;
 	}
 
-	bool IsTourOffPath(const TourRun& run, const IDocument& document)
+	bool IsTourOffPath(const editor::TourRun& run, const editor::IDocument& document)
 	{
 		return (run.m_Status == TourStatus::RUNNING || run.m_Status == TourStatus::FINISHED) &&
 			CurrentState(document) != run.m_ExpectedState;
 	}
 
-	bool ReturnToTour(TourRun& run, IDocument& document)
+	bool ReturnToTour(editor::TourRun& run, editor::IDocument& document)
 	{
 		return JumpToState(run, document, run.m_ExpectedState, "the return to the tour failed");
 	}
 
-	void StopTour(TourRun& run)
+	void StopTour(editor::TourRun& run)
 	{
-		run = TourRun{};
+		run = editor::TourRun{};
 	}
 
-	u32 TourNodeViewIndex(const TourRun& run, const IDocument& document, i32 node)
+	u32 TourNodeViewIndex(const editor::TourRun& run, const editor::IDocument& document, i32 node)
 	{
-		if (node < 0 || static_cast<u32>(node) >= run.m_NodeKeys.size() ||
-			run.m_NodeKeys[static_cast<u32>(node)] == 0)
+		if (node < 0 || static_cast<u32>(node) >= run.m_NodeKeys.size() || run.m_NodeKeys[static_cast<u32>(node)] == 0)
 		{
-			return NO_TOUR_INDEX;
+			return editor::NO_TOUR_INDEX;
 		}
 
 		const u32 key = run.m_NodeKeys[static_cast<u32>(node)];
@@ -787,16 +719,16 @@ namespace editor
 			}
 		}
 
-		return NO_TOUR_INDEX;
+		return editor::NO_TOUR_INDEX;
 	}
 
-	const TourStep* ShownTourStep(const TourRun& run)
+	const editor::TourStep* ShownTourStep(const editor::TourRun& run)
 	{
 		return run.m_ShownStep < run.m_File.m_Steps.size() ? &run.m_File.m_Steps[run.m_ShownStep]
-														   : nullptr;
+			: nullptr;
 	}
 
-	const TourPanelTarget* FindTourPanelTarget(std::string_view name)
+	const TourPanelTarget* editor::FindTourPanelTarget(std::string_view name)
 	{
 		for (const TourPanelTarget& target : TOUR_PANEL_TARGETS)
 		{
@@ -809,7 +741,7 @@ namespace editor
 		return nullptr;
 	}
 
-	bool IsTourPanelSetup(std::string_view name)
+	bool editor::IsTourPanelSetup(std::string_view name)
 	{
 		for (const char* setup : TOUR_PANEL_SETUPS)
 		{

@@ -10,43 +10,21 @@ namespace
 
 namespace material
 {
-	void ImportMaterialXBatch(
-		std::span<ImportBatchItem> items,
-		const NodeCatalog& catalogue,
-		jobs::JobSystem* jobs
-	)
+	void ImportMaterialXBatch(std::span<ImportBatchItem> items, const NodeCatalog& catalogue, jobs::JobSystem* jobs)
 	{
 		auto importRange = [&](u32 begin, u32 end, u32)
 		{
 			for (u32 i = begin; i < end; ++i)
 			{
 				ImportBatchItem& item = items[i];
-				item.m_IsOk = ImportMaterialX
-				(
-					item.m_Text,
-					catalogue,
-					item.m_Options,
-					item.m_Description,
-					item.m_Report
-				);
+				item.m_IsOk = ImportMaterialX(item.m_Text, catalogue, item.m_Options, item.m_Description, item.m_Report);
 			}
 		};
 
-		jobs::ParallelFor
-		(
-			jobs,
-			"MaterialX import",
-			static_cast<u32>(items.size()),
-			BATCH_GRAIN,
-			importRange
-		);
+		jobs::ParallelFor(jobs, "MaterialX import", static_cast<u32>(items.size()), BATCH_GRAIN, importRange);
 	}
 
-	void ExportMaterialXBatch(
-		std::span<ExportBatchItem> items,
-		const NodeCatalog& catalogue,
-		jobs::JobSystem* jobs
-	)
+	void ExportMaterialXBatch(std::span<ExportBatchItem> items, const NodeCatalog& catalogue, jobs::JobSystem* jobs)
 	{
 		auto exportRange = [&](u32 begin, u32 end, u32)
 		{
@@ -58,13 +36,6 @@ namespace material
 			}
 		};
 
-		jobs::ParallelFor
-		(
-			jobs,
-			"MaterialX export",
-			static_cast<u32>(items.size()),
-			BATCH_GRAIN,
-			exportRange
-		);
+		jobs::ParallelFor(jobs, "MaterialX export", static_cast<u32>(items.size()), BATCH_GRAIN, exportRange);
 	}
 }  // namespace material

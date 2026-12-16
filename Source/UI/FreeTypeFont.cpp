@@ -51,11 +51,7 @@ namespace
 
 	msdfgen::Point2 ToPoint(const FT_Vector* vector, f64 emScale)
 	{
-		return msdfgen::Point2
-		(
-			static_cast<double>(vector->x) * emScale,
-			static_cast<double>(vector->y) * emScale
-		);
+		return msdfgen::Point2(static_cast<double>(vector->x) * emScale, static_cast<double>(vector->y) * emScale);
 	}
 
 	int MoveTo(const FT_Vector* to, void* user)
@@ -89,10 +85,7 @@ namespace
 
 		if (builder.m_Contour != nullptr)
 		{
-			builder.m_Contour->addEdge
-			(
-				msdfgen::EdgeHolder(builder.m_Position, ToPoint(control, builder.m_EmScale), target)
-			);
+			builder.m_Contour->addEdge(msdfgen::EdgeHolder(builder.m_Position, ToPoint(control, builder.m_EmScale), target));
 		}
 
 		builder.m_Position = target;
@@ -100,12 +93,7 @@ namespace
 		return 0;
 	}
 
-	int CubicTo(
-		const FT_Vector* control1,
-		const FT_Vector* control2,
-		const FT_Vector* to,
-		void* user
-	)
+	int CubicTo(const FT_Vector* control1, const FT_Vector* control2, const FT_Vector* to, void* user)
 	{
 		ShapeBuilder& builder = *static_cast<ShapeBuilder*>(user);
 		const msdfgen::Point2 target = ToPoint(to, builder.m_EmScale);
@@ -135,12 +123,7 @@ namespace ui
 		const FT_UInt glyphIndex = FT_Get_Char_Index(face, codepoint);
 
 		if (glyphIndex == 0 ||
-			FT_Load_Glyph
-			(
-				face,
-				glyphIndex,
-				FT_LOAD_NO_SCALE | FT_LOAD_NO_HINTING | FT_LOAD_NO_BITMAP
-			) != 0)
+			FT_Load_Glyph(face, glyphIndex, FT_LOAD_NO_SCALE | FT_LOAD_NO_HINTING | FT_LOAD_NO_BITMAP) != 0)
 		{
 			return; // not in the font
 		}
@@ -210,14 +193,8 @@ namespace ui
 		FT_Add_Default_Modules(library);
 		FT_Face face = nullptr;
 
-		const bool isFaceCreated = FT_New_Memory_Face
-								   (
-									   library,
-									   static_cast<const FT_Byte*>(fontData),
-									   static_cast<FT_Long>(fontSize),
-									   0,
-									   &face
-								   ) == 0;
+		const bool isFaceCreated =
+			FT_New_Memory_Face(library, static_cast<const FT_Byte*>(fontData), static_cast<FT_Long>(fontSize), 0, &face) == 0;
 		bool isFaceUsable = isFaceCreated && face->units_per_EM != 0;
 
 		if (isFaceUsable)

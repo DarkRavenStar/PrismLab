@@ -64,13 +64,7 @@ namespace editor
 
 	// Initializes the swapchain, frame synchronization objects, ImGui_ImplSDL3 (Vulkan) and ImGui_ImplVulkan.
 	// Expects an active ImGui context and a native Vulkan `device` created with `m_PresentationWindow == window`.
-	bool InitVulkanUIHost
-	(
-		VulkanUIHost& host,
-		SDL_Window* window,
-		render::Device& device,
-		bool disableVSync
-	);
+	bool InitVulkanUIHost(VulkanUIHost& host, SDL_Window* window, render::Device& device, bool disableVSync);
 
 	// Waits for device idle, shuts down ImGui_ImplVulkan / ImGui_ImplSDL3 and destroys swapchain/sync objects.
 	// Call ReleaseVulkanPanelTexture on every panel texture BEFORE this, and DestroyEditorGPU AFTER this.

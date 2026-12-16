@@ -49,8 +49,7 @@ TEST_CASE("SceneColorLevelRectsTileTheAtlasWithoutOverlap")
 		for (u32 level = 0; level < levels; ++level)
 		{
 			const SceneColorRect rect = SceneColorLevelRect(width, height, level);
-			isInside = isInside && rect.m_X + rect.m_Width <= atlasWidth &&
-				rect.m_Y + rect.m_Height <= height;
+			isInside = isInside && rect.m_X + rect.m_Width <= atlasWidth && rect.m_Y + rect.m_Height <= height;
 
 			if (!isInside)
 			{
@@ -61,8 +60,7 @@ TEST_CASE("SceneColorLevelRectsTileTheAtlasWithoutOverlap")
 			{
 				for (u32 x = rect.m_X; x < rect.m_X + rect.m_Width; ++x)
 				{
-					isOverlapping =
-						isOverlapping || covered[static_cast<size_t>(y) * atlasWidth + x] != 0;
+					isOverlapping = isOverlapping || covered[static_cast<size_t>(y) * atlasWidth + x] != 0;
 					covered[static_cast<size_t>(y) * atlasWidth + x] = 1;
 				}
 			}

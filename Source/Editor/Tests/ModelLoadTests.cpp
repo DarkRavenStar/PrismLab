@@ -42,7 +42,7 @@ namespace
 		const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
 
 		while (load.m_Stage != editor::ModelLoadStage::READY &&
-			   load.m_Stage != editor::ModelLoadStage::FAILED &&
+			load.m_Stage != editor::ModelLoadStage::FAILED &&
 			   std::chrono::steady_clock::now() < deadline)
 		{
 			editor::UpdateModelLoad(load, system);

@@ -78,16 +78,17 @@ namespace
 	Vec3 RandomVec3(RandomSource& random, f32 extent)
 	{
 		return
-		{ .x = random.Range(-extent, extent),
-				 .y = random.Range(-extent, extent),
-				 .z = random.Range(-extent, extent) };
+		{
+			.x = random.Range(-extent, extent),
+			.y = random.Range(-extent, extent),
+			.z = random.Range(-extent, extent),
+		};
 	}
 
 	// Sum of |a * b| of the dot product of one row with a point (x, y, z, 1): the magnitude the error bound scales with.
 	f32 RowMagnitude(const f32* row, Vec3 p)
 	{
-		return std::fabs(row[0] * p.x) + std::fabs(row[1] * p.y) + std::fabs(row[2] * p.z) +
-			std::fabs(row[3]);
+		return std::fabs(row[0] * p.x) + std::fabs(row[1] * p.y) + std::fabs(row[2] * p.z) + std::fabs(row[3]);
 	}
 
 	const u32 COUNTS[] = { 0, 1, 3, 4, 5, 7, 8, 9, 15, 16, 17, 31, 100, 1001 };
@@ -127,11 +128,7 @@ namespace
 
 		for (const auto& plane : frustum.m_Planes)
 		{
-			margin = std::fmin
-			(
-				margin,
-				std::fabs(plane[0] * c.x + plane[1] * c.y + plane[2] * c.z + plane[3] + radius)
-			);
+			margin = std::fmin(margin, std::fabs(plane[0] * c.x + plane[1] * c.y + plane[2] * c.z + plane[3] + radius));
 		}
 
 		return margin;
@@ -140,11 +137,7 @@ namespace
 
 TEST_CASE("SimdBackendIsNamed")
 {
-	MESSAGE
-	(
-		"SIMD backend: " << simd::LevelName(simd::ACTIVE_LEVEL)
-						 << ", bitwise exact: " << simd::IS_BITWISE_EXACT
-	);
+	MESSAGE("SIMD backend: " << simd::LevelName(simd::ACTIVE_LEVEL) << ", bitwise exact: " << simd::IS_BITWISE_EXACT);
 
 	CHECK(std::string(simd::LevelName(simd::ACTIVE_LEVEL)).size() > 0);
 }
@@ -166,16 +159,7 @@ TEST_CASE("SimdVectorOperationsMatchScalarMath")
 	CHECK((out[0] == 2.0f && out[1] == 3.0f && out[2] == 0.0f && out[3] == 1.5f));
 	// GreaterEqual: lanes 0, 2 and 3 true (1.5 >= -0.5, 0.25 >= 0.25, 8 >= -8); lane 1 false (-2 < 4).
 	CHECK(simd::MoveMask(simd::GreaterEqual(simd::Load(a), simd::Load(b))) == 13u);
-	simd::Store
-	(
-		out,
-		simd::Select
-		(
-			simd::GreaterEqual(simd::Load(a), simd::Load(b)),
-			simd::Splat(1.0f),
-			simd::Splat(2.0f)
-		)
-	);
+	simd::Store(out, simd::Select(simd::GreaterEqual(simd::Load(a), simd::Load(b)), simd::Splat(1.0f), simd::Splat(2.0f)));
 
 	CHECK((out[0] == 1.0f && out[1] == 2.0f && out[2] == 1.0f && out[3] == 1.0f));
 	simd::Float4 r0 = simd::Set(0, 1, 2, 3);
@@ -211,12 +195,7 @@ TEST_CASE("SimdMat4MultiplyMatchesScalar")
 					magnitude += std::fabs(a.m_Values[row * 4 + k] * b.m_Values[k * 4 + column]);
 				}
 
-				CHECK(IsClose
-				(
-					fast.m_Values[row * 4 + column],
-					reference.m_Values[row * 4 + column],
-					magnitude
-				));
+				CHECK(IsClose(fast.m_Values[row * 4 + column], reference.m_Values[row * 4 + column], magnitude));
 			}
 		}
 	}
@@ -286,10 +265,7 @@ TEST_CASE("SimdComposeMatchesScalarAndBatchMayRunInPlace")
 
 					for (u32 k = 0; k < 3; ++k)
 					{
-						magnitude += std::fabs
-						(
-							outer.m_Values[row * 4 + k] * inners[i].m_Values[k * 4 + column]
-						);
+						magnitude += std::fabs(outer.m_Values[row * 4 + k] * inners[i].m_Values[k * 4 + column]);
 					}
 
 					magnitude += std::fabs(column == 3 ? outer.m_Values[row * 4 + 3] : 0.0f);
@@ -321,17 +297,7 @@ TEST_CASE("SimdTransformPointsMatchScalar")
 		}
 
 		std::vector<f32> outX(count), outY(count), outZ(count);
-		TransformPoints
-		(
-			a,
-			x.data(),
-			y.data(),
-			z.data(),
-			count,
-			outX.data(),
-			outY.data(),
-			outZ.data()
-		);
+		TransformPoints(a, x.data(), y.data(), z.data(), count, outX.data(), outY.data(), outZ.data());
 
 		std::vector<Vec3> outPoints(count);
 		TransformPoints(a, points.data(), count, outPoints.data());
@@ -395,10 +361,7 @@ TEST_CASE("TransformSphereCoversAShearedSphere")
 	CHECK(TransformSphere(unit, sheared).m_Radius == doctest::Approx(2.0f));
 	CHECK(scalar::TransformSphere(unit, sheared).m_Radius == doctest::Approx(2.0f));
 	// Perpendicular axes keep the exact scale.
-	CHECK
-	(
-		TransformSphere(unit, MakeAffine({ 1, 2, 3 }, 0.7f, 3.0f)).m_Radius == doctest::Approx(3.0f)
-	);
+	CHECK(TransformSphere(unit, MakeAffine({ 1, 2, 3 }, 0.7f, 3.0f)).m_Radius == doctest::Approx(3.0f));
 
 	// Any transform: no point of the sphere's surface ends up outside the result.
 	constexpr f32 ROUNDING_SLACK = 1.0001f;
@@ -430,9 +393,8 @@ TEST_CASE("SimdTransformSphereAndBatchMatchScalar")
 
 		for (u32 i = 0; i < count; ++i)
 		{
-			locals[i] =
-			{ .m_Center = RandomVec3(random, 20.0f),
-						  .m_Radius = random.Range(0.1f, 5.0f) };
+			locals[i] = { .m_Center = RandomVec3(random, 20.0f),
+				.m_Radius = random.Range(0.1f, 5.0f) };
 
 			transforms[i] = RandomAffine(random);
 		}
@@ -454,26 +416,11 @@ TEST_CASE("SimdTransformSphereAndBatchMatchScalar")
 
 			for (const Sphere& candidate : candidates)
 			{
-				CHECK(IsClose
-				(
-					candidate.m_Center.x,
-					reference.m_Center.x,
-					RowMagnitude(m, locals[i].m_Center)
-				));
+				CHECK(IsClose(candidate.m_Center.x, reference.m_Center.x, RowMagnitude(m, locals[i].m_Center)));
 
-				CHECK(IsClose
-				(
-					candidate.m_Center.y,
-					reference.m_Center.y,
-					RowMagnitude(m + 4, locals[i].m_Center)
-				));
+				CHECK(IsClose(candidate.m_Center.y, reference.m_Center.y, RowMagnitude(m + 4, locals[i].m_Center)));
 
-				CHECK(IsClose
-				(
-					candidate.m_Center.z,
-					reference.m_Center.z,
-					RowMagnitude(m + 8, locals[i].m_Center)
-				));
+				CHECK(IsClose(candidate.m_Center.z, reference.m_Center.z, RowMagnitude(m + 8, locals[i].m_Center)));
 
 				// The radius scale goes through a square root: allow its bound twice.
 				CHECK(IsClose(candidate.m_Radius, reference.m_Radius, 2.0f * radiusMagnitude));
@@ -560,18 +507,8 @@ TEST_CASE("SimdCullSpheresMatchesScalar")
 		{
 			const u32* mask = useMask ? passMask.data() : nullptr;
 			std::vector<u32> fastRows(count + 1), referenceRows(count + 1);
-			const u32 fastCount = CullSpheres
-			(
-				frustum,
-				x.data(),
-				y.data(),
-				z.data(),
-				radius.data(),
-				mask,
-				PASS_BIT,
-				count,
-				fastRows.data()
-			);
+			const u32 fastCount =
+				CullSpheres(frustum, x.data(), y.data(), z.data(), radius.data(), mask, PASS_BIT, count, fastRows.data());
 
 			const u32 referenceCount = scalar::CullSpheres
 			(
@@ -606,11 +543,7 @@ TEST_CASE("SimdCullSpheresMatchesScalar")
 				if (inFast[i] != inReference[i])
 				{
 					CHECK_FALSE(simd::IS_BITWISE_EXACT);
-					CHECK
-					(
-						BoundaryMargin(frustum, { x[i], y[i], z[i] }, radius[i]) <
-						CULL_BOUNDARY_TOLERANCE
-					);
+					CHECK(BoundaryMargin(frustum, { x[i], y[i], z[i] }, radius[i]) < CULL_BOUNDARY_TOLERANCE);
 				}
 
 				if (mask != nullptr && inFast[i])
@@ -644,18 +577,7 @@ TEST_CASE("SimdCullSpheresAgreesWithIsSphereInFrustumAwayFromPlanes")
 	}
 
 	std::vector<u32> rows(COUNT);
-	const u32 visible = CullSpheres
-	(
-		frustum,
-		x.data(),
-		y.data(),
-		z.data(),
-		radius.data(),
-		nullptr,
-		0,
-		COUNT,
-		rows.data()
-	);
+	const u32 visible = CullSpheres(frustum, x.data(), y.data(), z.data(), radius.data(), nullptr, 0, COUNT, rows.data());
 
 	u32 cursor = 0;
 
@@ -710,10 +632,12 @@ TEST_CASE("SimdTransformVec4sMatchesScalarAndMayRunInPlace")
 		for (Vec4& v : in)
 		{
 			v =
-			{ .x = random.Range(-9, 9),
-				  .y = random.Range(-9, 9),
-				  .z = random.Range(-9, 9),
-				  .w = random.Range(-9, 9) };
+			{
+				.x = random.Range(-9, 9),
+				.y = random.Range(-9, 9),
+				.z = random.Range(-9, 9),
+				.w = random.Range(-9, 9),
+			};
 		}
 
 		std::vector<Vec4> out(count), reference(count), inPlace = in;
@@ -725,11 +649,7 @@ TEST_CASE("SimdTransformVec4sMatchesScalarAndMayRunInPlace")
 		{
 			const f32 inputs[4] = { in[i].x, in[i].y, in[i].z, in[i].w };
 			const f32 fast[4] = { out[i].x, out[i].y, out[i].z, out[i].w };
-			const f32 expected[4] =
-			{ reference[i].x,
-									  reference[i].y,
-									  reference[i].z,
-									  reference[i].w };
+			const f32 expected[4] = { reference[i].x, reference[i].y, reference[i].z, reference[i].w };
 
 			const f32 viaMultiply[4] =
 			{ Multiply(m, in[i]).x,

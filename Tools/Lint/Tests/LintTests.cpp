@@ -70,10 +70,7 @@ namespace
 
 		for (const FunctionDefinition& function : definitions)
 		{
-			lengths.push_back
-			(
-				static_cast<int>(file.LineOf(function.m_Close) - file.LineOf(function.m_Open) + 1)
-			);
+			lengths.push_back(static_cast<int>(file.LineOf(function.m_Close) - file.LineOf(function.m_Open) + 1));
 		}
 
 		return lengths;
@@ -111,9 +108,8 @@ namespace
 		return { nesting.m_Depth, nesting.m_LineOffset };
 	}
 
-	const std::vector<std::string> SELFTEST_PREFERRED =
-	{ "UI",  "IBL", "IR",   "ID",
-														  "GPU", "LOD", "JSON", "PNG" };
+	const std::vector<std::string> SELFTEST_PREFERRED = { "UI", "IBL", "IR", "ID",
+		"GPU", "LOD", "JSON", "PNG" };
 
 	// (kind, name) of the acronym findings of a file's declarations (the file name is checked by the engine).
 	std::vector<std::pair<std::string, std::string>> AcronymNames(std::string_view text)
@@ -154,8 +150,7 @@ namespace
 		for (const auto& [line, qualified] : functions)
 		{
 			const std::size_t separator = qualified.rfind("::");
-			const std::string last =
-				separator == std::string::npos ? qualified : qualified.substr(separator + 2);
+			const std::string last = separator == std::string::npos ? qualified : qualified.substr(separator + 2);
 
 			if (!AcronymProblem(last, SELFTEST_PREFERRED).empty())
 			{
@@ -175,12 +170,12 @@ namespace
 			 (
 				 file,
 				 { "map",
-				   "set",
-				   "function",
-				   "mutex",
-				   "unordered_map",
-				   "shared_timed_mutex",
-				   "recursive_timed_mutex" }
+			"set",
+			"function",
+			"mutex",
+			"unordered_map",
+			"shared_timed_mutex",
+			"recursive_timed_mutex" }
 			 ))
 		{
 			lines.push_back(std::to_string(use.m_Line) + ":" + use.m_Name);
@@ -190,11 +185,7 @@ namespace
 	}
 
 	// The schema problem of a TOML text ("" when valid).
-	std::string Problem(
-		std::string_view text,
-		const fs::path& root = {},
-		bool requiresEveryTable = false
-	)
+	std::string Problem(std::string_view text, const fs::path& root = {}, bool requiresEveryTable = false)
 	{
 		TomlValue document;
 		std::string error;
@@ -329,11 +320,7 @@ TEST_CASE("simd byte scans match the scalar reference")
 				simdscan::scalar::CollectPositions(text.data(), text.size(), set, scalar);
 				simdscan::CollectPositions(text, set, vector);
 				REQUIRE(scalar == vector);
-				REQUIRE
-				(
-					simdscan::scalar::CountByte(text.data(), text.size(), '\n') ==
-					simdscan::CountByte(text, '\n')
-				);
+				REQUIRE(simdscan::scalar::CountByte(text.data(), text.size(), '\n') == simdscan::CountByte(text, '\n'));
 
 				for (std::size_t from = 0; from <= size; from += 1 + size / 16)
 				{
@@ -410,34 +397,19 @@ TEST_CASE("the TOML reader takes the lint_rules.toml subset and refuses the rest
 
 TEST_CASE("the lint_rules.toml schema refuses typos and missing folders")
 {
-	CHECK
-	(
-		Has(Problem("[control_nesting]\nmax_depth = 3\nmax_line = 9\n"), "unknown key(s) max_line")
-	);
+	CHECK(Has(Problem("[control_nesting]\nmax_depth = 3\nmax_line = 9\n"), "unknown key(s) max_line"));
 
 	CHECK(Has(Problem("[acronym]\n"), "unknown table [acronym]"));
 	CHECK(Has(Problem("[control_nesting]\n"), "missing required key max_depth"));
-	CHECK
-	(
-		Has(Problem("[control_nesting]\nmax_depth = \"3\"\n"),
-			"[control_nesting].max_depth must be a int")
-	);
+	CHECK(Has(Problem("[control_nesting]\nmax_depth = \"3\"\n"), "[control_nesting].max_depth must be a int"));
 
 	CHECK(Has(Problem("[control_nesting]\nmax_depth = true\n"), "max_depth must be a int"));
-	CHECK
-	(
-		Has(Problem("[local_types]\nallowed = { \"A.cpp:F\" = { mx = 1 } }\n"), "unknown key(s) mx")
-	);
+	CHECK(Has(Problem("[local_types]\nallowed = { \"A.cpp:F\" = { mx = 1 } }\n"), "unknown key(s) mx"));
 
-	CHECK(Has
-	(
-		Problem("[[regex_rules]]\nid = \"r\"\ndir = [\"S\"]\npattern = \"x\"\nmessage = \"m\"\n"),
-		"unknown key(s) dir"
-	));
+	CHECK(Has(Problem("[[regex_rules]]\nid = \"r\"\ndir = [\"S\"]\npattern = \"x\"\nmessage = \"m\"\n"), "unknown key(s) dir"));
 
 	CHECK(Has(Problem("", {}, true), "missing table [format]"));
-	const std::string regex =
-		"[[regex_rules]]\nid = \"{}\"\ndirs = [\"Source\"]\npattern = \"x\"\nmessage = \"m\"\n";
+	const std::string regex = "[[regex_rules]]\nid = \"{}\"\ndirs = [\"Source\"]\npattern = \"x\"\nmessage = \"m\"\n";
 	const auto rule = [&](const std::string& name) { return std::string(regex).replace(regex.find("{}"), 2, name); };
 
 	CHECK(Has(Problem(rule("dup") + rule("dup")), "'dup' is used twice"));
@@ -448,11 +420,10 @@ TEST_CASE("the lint_rules.toml schema refuses typos and missing folders")
 	fs::create_directories(tree.m_Root / "Source");
 	const std::string lengths =
 		"[function_length]\nmax_lines = 9\nscan_dirs = [\"Source\"{}]\nsuffixes = [\".cpp\"]\nbaseline = \"b\"\n";
-	CHECK(Has
+	CHECK
 	(
-		Problem(std::string(lengths).replace(lengths.find("{}"), 2, ", \"Sorce\""), tree.m_Root),
-		"'Sorce' does not exist"
-	));
+		Has(Problem(std::string(lengths).replace(lengths.find("{}"), 2, ", \"Sorce\""), tree.m_Root), "'Sorce' does not exist")
+	);
 
 	CHECK(Problem(std::string(lengths).replace(lengths.find("{}"), 2, ""), tree.m_Root).empty());
 	std::vector<std::string> paths;
@@ -477,22 +448,14 @@ TEST_CASE("blanking keeps offsets and newlines")
 	CHECK(BlankCommentsAndLiterals("a // b\nc") == "a     \nc");
 	CHECK(BlankCommentsAndLiterals("a /* b\n */c") == "a     \n   c");
 	CHECK(BlankCommentsAndLiterals("x = \"a\\\"b\"; y") == "x =       ; y");
-	CHECK
-	(
-		BlankCommentsAndLiterals("int a = 1'000; char c = '}';") == "int a = 1'000; char c =    ;"
-	);
+	CHECK(BlankCommentsAndLiterals("int a = 1'000; char c = '}';") == "int a = 1'000; char c =    ;");
 
-	CHECK
-	(
-		BlankCommentsAndLiterals("auto a = R\"x(std::mutex \")\" )x\"; int b;") ==
-		"auto a = R                     ; int b;"
-	);
+	CHECK(BlankCommentsAndLiterals("auto a = R\"x(std::mutex \")\" )x\"; int b;") == "auto a = R                     ; int b;");
 
 	CHECK
 	(
 		StripPreprocessor("#define A \\\n  B\nint x;\n  # if 1\n") ==
-		std::string(11, ' ') + "\n" + std::string(3, ' ') + "\nint x;\n" + std::string(8, ' ') +
-			"\n"
+		std::string(11, ' ') + "\n" + std::string(3, ' ') + "\nint x;\n" + std::string(8, ' ') + "\n"
 	);
 
 	CHECK(NormalizeSource("a\r\nb\rc") == "a\nb\nc");
@@ -500,11 +463,7 @@ TEST_CASE("blanking keeps offsets and newlines")
 
 TEST_CASE("the function scanner finds what Tools/lint.py finds")
 {
-	CHECK
-	(
-		FunctionLengths("void F()\n{\n\tx();\n\tx();\n\tx();\n\tx();\n\tx();\n}\n") ==
-		std::vector<int>{ 7 }
-	);
+	CHECK(FunctionLengths("void F()\n{\n\tx();\n\tx();\n\tx();\n\tx();\n\tx();\n}\n") == std::vector<int>{ 7 });
 
 	CHECK
 	(
@@ -514,69 +473,39 @@ TEST_CASE("the function scanner finds what Tools/lint.py finds")
 
 	CHECK
 	(
-		FunctionNames("struct Box\n{\npublic:\n\tint Size() const\n\t{\n\t\treturn 1;\n\t}\n};\n"
-		) == std::vector<std::string>{ "Box::Size" }
+		FunctionNames("struct Box\n{\npublic:\n\tint Size() const\n\t{\n\t\treturn 1;\n\t}\n};\n") ==
+		std::vector<std::string>{ "Box::Size" }
 	);
 
-	CHECK
-	(
-		FunctionNames("void Box::Grow(int a)\n{\n}\n") == std::vector<std::string>{ "Box::Grow" }
-	);
+	CHECK(FunctionNames("void Box::Grow(int a)\n{\n}\n") == std::vector<std::string>{ "Box::Grow" });
 
-	CHECK
-	(
-		FunctionNames("Box::Box(int a) : m_A(a), m_B(F(a))\n{\n}\n") ==
-		std::vector<std::string>{ "Box::Box" }
-	);
+	CHECK(FunctionNames("Box::Box(int a) : m_A(a), m_B(F(a))\n{\n}\n") == std::vector<std::string>{ "Box::Box" });
 
-	CHECK
-	(
-		FunctionNames("VK_DEFINE_HANDLE(X)\nnamespace render\n{\nvoid F()\n{\n}\n}\n") ==
-		std::vector<std::string>{ "F" }
-	);
+	CHECK(FunctionNames("VK_DEFINE_HANDLE(X)\nnamespace render\n{\nvoid F()\n{\n}\n}\n") == std::vector<std::string>{ "F" });
 
 	CHECK(FunctionNames("META_STRUCT(Foo)\n{\n\tint a;\n};\n").empty());
-	CHECK(FunctionNames("const int TABLE[] = { F(1), 2 };\nauto g = [](int a) { return a; };\n")
-			  .empty());
+	CHECK(FunctionNames("const int TABLE[] = { F(1), 2 };\nauto g = [](int a) { return a; };\n").empty());
 
 	CHECK(FunctionNames("extern \"C\"\n{\nvoid F()\n{\n}\n}\n") == std::vector<std::string>{ "F" });
 	CHECK
 	(
-		FunctionLengths
-		(
-			"#define OPEN {\nvoid F()\n{\n\tconst char* a = \"{\";\n\t// }\n\tchar b = '}';\n}\n"
-		) == std::vector<int>{ 5 }
+		FunctionLengths("#define OPEN {\nvoid F()\n{\n\tconst char* a = \"{\";\n\t// }\n\tchar b = '}';\n}\n") ==
+		std::vector<int>{ 5 }
 	);
+
+	CHECK(FunctionNames("void F()\n{\n\tauto g = []() {\n\t\treturn 1;\n\t};\n}\n") == std::vector<std::string>{ "F" });
 
 	CHECK
 	(
-		FunctionNames("void F()\n{\n\tauto g = []() {\n\t\treturn 1;\n\t};\n}\n") ==
+		FunctionNames("auto F() -> struct Result\n{\n\tstruct Local\n\t{\n\t};\n\treturn {};\n}\n") ==
 		std::vector<std::string>{ "F" }
 	);
 
-	CHECK
-	(
-		FunctionNames("auto F() -> struct Result\n{\n\tstruct Local\n\t{\n\t};\n\treturn {};\n}\n"
-		) == std::vector<std::string>{ "F" }
-	);
+	CHECK(FunctionNames("auto F(int a) noexcept -> int\n{\n\treturn a;\n}\n") == std::vector<std::string>{ "F" });
 
-	CHECK
-	(
-		FunctionNames("auto F(int a) noexcept -> int\n{\n\treturn a;\n}\n") ==
-		std::vector<std::string>{ "F" }
-	);
+	CHECK(FunctionNames("bool operator==(A a, A b)\n{\n\treturn true;\n}\n") == std::vector<std::string>{ "operator==" });
 
-	CHECK
-	(
-		FunctionNames("bool operator==(A a, A b)\n{\n\treturn true;\n}\n") ==
-		std::vector<std::string>{ "operator==" }
-	);
-
-	CHECK
-	(
-		FunctionNames("struct alignas(16) Box\n{\n\tvoid F()\n\t{\n\t}\n};\n") ==
-		std::vector<std::string>{ "Box::F" }
-	);
+	CHECK(FunctionNames("struct alignas(16) Box\n{\n\tvoid F()\n\t{\n\t}\n};\n") == std::vector<std::string>{ "Box::F" });
 
 	CHECK
 	(
@@ -586,8 +515,8 @@ TEST_CASE("the function scanner finds what Tools/lint.py finds")
 
 	CHECK
 	(
-		FunctionNames("namespace a::b\n{\nclass PRISMLAB_API C\n{\n\tvoid F()\n\t{\n\t}\n};\n}\n"
-		) == std::vector<std::string>{ "PRISMLAB_API::F" }
+		FunctionNames("namespace a::b\n{\nclass PRISMLAB_API C\n{\n\tvoid F()\n\t{\n\t}\n};\n}\n") ==
+		std::vector<std::string>{ "PRISMLAB_API::F" }
 	);
 }
 
@@ -599,34 +528,20 @@ TEST_CASE("local types")
 		std::vector<std::string>{ "Local" }
 	);
 
-	CHECK
-	(
-		LocalTypes("void F()\n{\n\tstruct Local\n\t{\n\t\tint a;\n\t};\n}\n") ==
-		std::vector<std::string>{ "Local" }
-	);
+	CHECK(LocalTypes("void F()\n{\n\tstruct Local\n\t{\n\t\tint a;\n\t};\n}\n") == std::vector<std::string>{ "Local" });
+
+	CHECK(LocalTypes("void F()\n{\n\tclass D final : public Base\n\t{\n\t};\n}\n") == std::vector<std::string>{ "D" });
 
 	CHECK
 	(
-		LocalTypes("void F()\n{\n\tclass D final : public Base\n\t{\n\t};\n}\n") ==
-		std::vector<std::string>{ "D" }
+		LocalTypes("void F()\n{\n\tstruct Local : Base<decltype(G(1))>\n\t{\n\t};\n}\n") == std::vector<std::string>{ "Local" }
 	);
+
+	CHECK(LocalTypes("void F()\n{\n\tstruct\n\t{\n\t\tint a;\n\t} pair;\n}\n") == std::vector<std::string>{ "(unnamed)" });
 
 	CHECK
 	(
-		LocalTypes("void F()\n{\n\tstruct Local : Base<decltype(G(1))>\n\t{\n\t};\n}\n") ==
-		std::vector<std::string>{ "Local" }
-	);
-
-	CHECK
-	(
-		LocalTypes("void F()\n{\n\tstruct\n\t{\n\t\tint a;\n\t} pair;\n}\n") ==
-		std::vector<std::string>{ "(unnamed)" }
-	);
-
-	CHECK
-	(
-		LocalTypes("void F()\n{\n\tauto g = []() {\n\t\tunion U\n\t\t{\n\t\t};\n\t};\n}\n") ==
-		std::vector<std::string>{ "U" }
+		LocalTypes("void F()\n{\n\tauto g = []() {\n\t\tunion U\n\t\t{\n\t\t};\n\t};\n}\n") == std::vector<std::string>{ "U" }
 	);
 
 	CHECK(LocalTypes("void F()\n{\n\tenum class Mode\n\t{\n\t\tA\n\t};\n}\n").empty());
@@ -640,19 +555,11 @@ TEST_CASE("control nesting")
 {
 	using Depth = std::pair<std::uint32_t, std::uint32_t>;
 	CHECK(NestingOf("int a = 1;\n{\n\ta = 2;\n}") == Depth{ 0, 0 });
-	CHECK
-	(
-		NestingOf("if (a)\n{\nfor (;;)\n{\nwhile (b)\n{\nswitch (c)\n{\n}\n}\n}\n}") ==
-		Depth{ 4, 8 }
-	);
+	CHECK(NestingOf("if (a)\n{\nfor (;;)\n{\nwhile (b)\n{\nswitch (c)\n{\n}\n}\n}\n}") == Depth{ 4, 8 });
 
 	CHECK(NestingOf("if (a) { } else if (b) { } else { if (c) { } }") == Depth{ 2, 1 });
 	CHECK(NestingOf("do { if (a) { } } while (b);") == Depth{ 2, 1 });
-	CHECK
-	(
-		NestingOf("switch (a) { case B::C: { if (b) { } break; } default: { { } } }") ==
-		Depth{ 2, 1 }
-	);
+	CHECK(NestingOf("switch (a) { case B::C: { if (b) { } break; } default: { { } } }") == Depth{ 2, 1 });
 
 	CHECK(NestingOf("switch (a) { case 1: if (b) { } }") == Depth{ 2, 1 });
 	CHECK(NestingOf("switch (a) { case f ? 1 : 2: if (b) { } }") == Depth{ 2, 1 });
@@ -680,14 +587,7 @@ TEST_CASE("hot containers")
 	CHECK(ContainerLines("char a = '\"'; char b = 'x'; // std::mutex\n").empty());
 	CHECK(ContainerLines("auto a = R\"x(std::mutex \")\" std::set)x\"; int b;\n").empty());
 	CHECK(ContainerLines("auto a = R\"(std::map)\"; std::mutex m;\n").size() == 1);
-	CHECK
-	(
-		ContainerLines
-		(
-			"std::shared_timed_mutex m; std::recursive_timed_mutex n; std::map_x y; mystd::map z;\n"
-		)
-			.size() == 2
-	);
+	CHECK(ContainerLines("std::shared_timed_mutex m; std::recursive_timed_mutex n; std::map_x y; mystd::map z;\n").size() == 2);
 }
 
 TEST_CASE("acronyms")
@@ -703,11 +603,8 @@ TEST_CASE("acronyms")
 
 	CHECK
 	(
-		AcronymNames
-		(
-			"class Panel\n{\npublic:\n\tvirtual void DrawUi() = 0;\n\tGpuBuffer* MakeGpu() const override;\n"
-			"\tPanel(const Panel&) = delete;\n\tstatic int IdOf(int a);\n};\n"
-		) ==
+		AcronymNames("class Panel\n{\npublic:\n\tvirtual void DrawUi() = 0;\n\tGpuBuffer* MakeGpu() const override;\n"
+					 "\tPanel(const Panel&) = delete;\n\tstatic int IdOf(int a);\n};\n") ==
 		Names{
 			{ "function", "DrawUi" },
 			{ "function", "MakeGpu" },
@@ -717,54 +614,37 @@ TEST_CASE("acronyms")
 
 	CHECK
 	(
-		AcronymNames
-		(
-			"extern \"C\" void LoadPNG(int a);\ntemplate <class T>\nT ReadJson(const char* a);\n"
-		) ==
+		AcronymNames("extern \"C\" void LoadPNG(int a);\ntemplate <class T>\nT ReadJson(const char* a);\n") ==
 		Names{
 			{ "function", "LoadPNG" },
 			{ "function", "ReadJson" },
 		}
 	);
 
-	CHECK
-	(
-		AcronymNames
-		(
-			"META_DECLARE(UiThing);\nint value = MakeUi(1);\nvoid F()\n{\n\tDrawUi();\n\tauto g = GpuOf(2);\n}\n"
-		)
-			.empty()
-	);
+	CHECK(AcronymNames("META_DECLARE(UiThing);\nint value = MakeUi(1);\nvoid F()\n{\n\tDrawUi();\n\tauto g = GpuOf(2);\n}\n")
+			  .empty());
 
 	CHECK
 	(
-		AcronymNames
-		(
-			"void F(struct UiState* s);\nvoid G()\n{\n\tclass UiPanel* p = nullptr;\n\tenum IdKind k{};\n}\n"
-		)
-			.empty()
+		AcronymNames("void F(struct UiState* s);\nvoid G()\n{\n\tclass UiPanel* p = nullptr;\n\tenum IdKind k{};\n}\n").empty()
 	);
 
 	CHECK(AcronymNames("class UiPanel* p;\n").empty());
 	CHECK
 	(
-		AcronymNames
-		(
-			"class UiPanel;\nstruct GpuBuffer : Base\n{\n};\nclass IdTable final\n{\n};\nenum class PngMode : int;\n"
+		AcronymNames("class UiPanel;\nstruct GpuBuffer : Base\n{\n};\nclass IdTable final\n{\n};\nenum class PngMode : int;\n"
 		) ==
-		Names{ { "type", "UiPanel" },
-			   { "type", "GpuBuffer" },
-			   { "type", "IdTable" },
-			   { "type", "PngMode" } }
+		Names{
+			{ "type", "UiPanel" },
+			{ "type", "GpuBuffer" },
+			{ "type", "IdTable" },
+			{ "type", "PngMode" },
+		}
 	);
 
 	CHECK
 	(
-		AcronymNames
-		(
-			"using namespace Ui;\nclass Box\n{\n\tfriend class UiPanel;\n\tfriend struct\n\t\tGpuState;\n};\n"
-		)
-			.empty()
+		AcronymNames("using namespace Ui;\nclass Box\n{\n\tfriend class UiPanel;\n\tfriend struct\n\t\tGpuState;\n};\n").empty()
 	);
 
 	CHECK
@@ -787,11 +667,8 @@ TEST_CASE("acronyms")
 
 	CHECK
 	(
-		AcronymNames
-		(
-			"namespace Ir\n{\nclass PRISMLAB_API LodTable;\nusing JsonValue = int;\nenum class PngMode { };\n"
-			"void Panel::DrawUi()\n{\n\tint uiScale = 0;\n}\n}\n"
-		) ==
+		AcronymNames("namespace Ir\n{\nclass PRISMLAB_API LodTable;\nusing JsonValue = int;\nenum class PngMode { };\n"
+					 "void Panel::DrawUi()\n{\n\tint uiScale = 0;\n}\n}\n") ==
 		Names{ { "type", "Ir" },
 			   { "type", "LodTable" },
 			   { "type", "JsonValue" },
@@ -816,11 +693,7 @@ TEST_CASE("acronyms")
 TEST_CASE("a run over a synthetic tree reports like Tools/lint.py")
 {
 	TempTree tree;
-	tree.Write
-	(
-		"Source/UiPanel.cpp",
-		"namespace Ui\n{\nstruct NodeId\n{\n};\n}\nint uiScale = 1;\n"
-	);
+	tree.Write("Source/UiPanel.cpp", "namespace Ui\n{\nstruct NodeId\n{\n};\n}\nint uiScale = 1;\n");
 
 	tree.Write("Source/Deep.cpp", "void Deep()\n{\nif (a) { if (b) { } }\n}\n");
 	tree.Write("Source/Log.cpp", "void Log()\n{\n\tprintf(\"x\");\n\t// printf(\"comment\");\n}\n");
@@ -846,26 +719,14 @@ TEST_CASE("a run over a synthetic tree reports like Tools/lint.py")
 		"no-printf: 1 matches (1 allowed)\n"
 	);
 
-	tree.Write
-	(
-		"Source/Log.cpp",
-		"void Log()\n{\n\tprintf(\"x\");\n\tprintf(\"y\");\n}\nvoid GpuIdle()\n{\n}\n"
-	);
+	tree.Write("Source/Log.cpp", "void Log()\n{\n\tprintf(\"x\");\n\tprintf(\"y\");\n}\nvoid GpuIdle()\n{\n}\n");
 
 	fs::remove(tree.m_Root / "Source/UiPanel.cpp");
 	REQUIRE_MESSAGE(RunTree(tree, TREE_RULES, {}, report, error), error);
 	CHECK(report.m_FailedRules == 1);
-	CHECK(Has
-	(
-		report.m_Output,
-		"Source/Log.cpp:3: printf: use the log layer\nSource/Log.cpp:4: printf: use the log layer\n"
-	));
+	CHECK(Has(report.m_Output, "Source/Log.cpp:3: printf: use the log layer\nSource/Log.cpp:4: printf: use the log layer\n"));
 
-	CHECK
-	(
-		Has(report.m_Output,
-			"Source/UiPanel.cpp: file UiPanel is fixed: drop its row from acronym_baseline.tsv\n")
-	);
+	CHECK(Has(report.m_Output, "Source/UiPanel.cpp: file UiPanel is fixed: drop its row from acronym_baseline.tsv\n"));
 
 	CHECK_FALSE(Has(report.m_Output, "Deep nests"));
 
@@ -937,8 +798,7 @@ TEST_CASE("baseline counts are whole decimal numbers")
 	CHECK(ParseBaselineCount("-3", count));
 	CHECK(count == -3);
 
-	for (const char* bad :
-		 { "", "999junk", "12 ", " 12", "+1", "1.5", "x", "99999999999999999999" })
+	for (const char* bad : { "", "999junk", "12 ", " 12", "+1", "1.5", "x", "99999999999999999999" })
 	{
 		CAPTURE(bad);
 		CHECK_FALSE(ParseBaselineCount(bad, count));
@@ -947,9 +807,8 @@ TEST_CASE("baseline counts are whole decimal numbers")
 	TempTree tree;
 	tree.Write("Source/A.cpp", "void A()\n{\n}\n");
 	tree.Write("Tools/function_length_baseline.tsv", "Source/A.cpp\tA\t999junk\n");
-	const std::string rules =
-		"[function_length]\nmax_lines = 5\nscan_dirs = [\"Source\"]\nsuffixes = [\".cpp\"]\n"
-		"baseline = \"Tools/function_length_baseline.tsv\"\n";
+	const std::string rules = "[function_length]\nmax_lines = 5\nscan_dirs = [\"Source\"]\nsuffixes = [\".cpp\"]\n"
+							  "baseline = \"Tools/function_length_baseline.tsv\"\n";
 	RunReport report;
 	std::string error;
 	CHECK_FALSE(RunTree(tree, rules, {}, report, error));
@@ -989,9 +848,8 @@ TEST_CASE("given contents (the git index of --staged) win over the working tree"
 	// the unstaged working-tree edit hides the call
 	tree.Write("Source/Log.cpp", "void Log()\n{\n}\n");
 
-	const std::string rules =
-		"[[regex_rules]]\nid = \"no-printf\"\ndirs = [\"Source\"]\nsuffixes = [\".cpp\"]\n"
-		"pattern = 'printf'\nmessage = \"printf\"\n";
+	const std::string rules = "[[regex_rules]]\nid = \"no-printf\"\ndirs = [\"Source\"]\nsuffixes = [\".cpp\"]\n"
+							  "pattern = 'printf'\nmessage = \"printf\"\n";
 	TomlValue document;
 	std::string error;
 	REQUIRE(ParseToml(rules, document, error));
@@ -1041,8 +899,7 @@ TEST_CASE("nested_anonymous_namespaces counts the files codeformat's pass would 
 	);
 
 	// not scanned: an exempt folder, and a folder that .codeformat excludes
-	const std::string movable =
-		"namespace app\n{\n\tnamespace\n\t{\n\t\tint X()\n\t\t{\n\t\t\treturn 0;\n\t\t}\n\t}\n}\n";
+	const std::string movable = "namespace app\n{\n\tnamespace\n\t{\n\t\tint X()\n\t\t{\n\t\t\treturn 0;\n\t\t}\n\t}\n}\n";
 	tree.Write("Source/ThirdParty/Vendor.cpp", movable);
 	tree.Write("Source/Golden/Expected.cpp", movable);
 	tree.Write("Source/Movable.h", movable);
@@ -1058,18 +915,10 @@ TEST_CASE("nested_anonymous_namespaces counts the files codeformat's pass would 
 	std::string error;
 	REQUIRE_MESSAGE(RunTree(tree, rules(2), {}, report, error), error);
 	CHECK(report.m_FailedRules == 0);
-	CHECK
-	(
-		report.m_Output ==
-		"anonymous namespaces: 2 .cpp files have one inside a named namespace, as many as allowed\n"
-	);
+	CHECK(report.m_Output == "anonymous namespaces: 2 .cpp files have one inside a named namespace, as many as allowed\n");
 
 	std::string log;
-	std::ifstream
-	(
-		(tree.m_Root / "build/check-logs/lint-anonymous-namespace.log").string(),
-		std::ios::binary
-	) >> log;
+	std::ifstream((tree.m_Root / "build/check-logs/lint-anonymous-namespace.log").string(), std::ios::binary) >> log;
 	CHECK(Has(log, "Crlf.cpp"));
 
 	REQUIRE_MESSAGE(RunTree(tree, rules(3), { "anonymous" }, report, error), error);
@@ -1081,11 +930,7 @@ TEST_CASE("nested_anonymous_namespaces counts the files codeformat's pass would 
 		"Tools/lint_rules.toml from 3 to 2\n"
 	);
 
-	REQUIRE_MESSAGE
-	(
-		RunTree(tree, rules(1), { "nested_anonymous_namespaces" }, report, error),
-		error
-	);
+	REQUIRE_MESSAGE(RunTree(tree, rules(1), { "nested_anonymous_namespaces" }, report, error), error);
 
 	CHECK(report.m_FailedRules == 1);
 	CHECK
@@ -1243,15 +1088,10 @@ namespace
 	}
 } // namespace
 
-TEST_CASE("--update-baseline only shrinks, --init-baseline creates (the invariant of Tools/lint.py)"
-)
+TEST_CASE("--update-baseline only shrinks, --init-baseline creates (the invariant of Tools/lint.py)")
 {
 	TempTree tree;
-	tree.Write
-	(
-		"Source/UiPanel.cpp",
-		"namespace Ui\n{\nstruct NodeId\n{\n};\n}\nint uiScale = 1;\n"
-	);
+	tree.Write("Source/UiPanel.cpp", "namespace Ui\n{\nstruct NodeId\n{\n};\n}\nint uiScale = 1;\n");
 
 	tree.Write("Source/Log.cpp", "void Log()\n{\n\tprintf(\"x\");\n}\n");
 	tree.Write("Source/ThirdParty/IdThing.cpp", "struct UiVendor\n{\n};\n");
@@ -1290,43 +1130,23 @@ TEST_CASE("--update-baseline only shrinks, --init-baseline creates (the invarian
 	// function_length: rows shrink with the function and never grow
 	tree.Write("Source/Long.cpp", LongFunction("Long", 8));
 	REQUIRE_MESSAGE(RunBaseline(tree, true, { "functions" }, report, error), error);
-	CHECK
-	(
-		BaselineRows(tree, "Tools/function_length_baseline.tsv") ==
-		std::vector<std::string>{ "Source/Long.cpp\tLong\t8" }
-	);
+	CHECK(BaselineRows(tree, "Tools/function_length_baseline.tsv") == std::vector<std::string>{ "Source/Long.cpp\tLong\t8" });
 
 	CHECK(report.m_FailedRules == 0);
 
 	tree.Write("Source/Long.cpp", LongFunction("Long", 7));
 	REQUIRE_MESSAGE(RunBaseline(tree, false, { "functions" }, report, error), error);
-	CHECK
-	(
-		BaselineRows(tree, "Tools/function_length_baseline.tsv") ==
-		std::vector<std::string>{ "Source/Long.cpp\tLong\t7" }
-	);
+	CHECK(BaselineRows(tree, "Tools/function_length_baseline.tsv") == std::vector<std::string>{ "Source/Long.cpp\tLong\t7" });
 
 	tree.Write("Source/Long.cpp", LongFunction("Long", 9));
 	tree.Write("Source/Other.cpp", LongFunction("Other", 9));
 	REQUIRE_MESSAGE(RunBaseline(tree, false, { "functions" }, report, error), error);
-	CHECK
-	(
-		BaselineRows(tree, "Tools/function_length_baseline.tsv") ==
-		std::vector<std::string>{ "Source/Long.cpp\tLong\t7" }
-	);
+	CHECK(BaselineRows(tree, "Tools/function_length_baseline.tsv") == std::vector<std::string>{ "Source/Long.cpp\tLong\t7" });
 
 	CHECK(report.m_FailedRules == 1);
-	CHECK
-	(
-		Has(report.m_Output,
-			"Source/Long.cpp:2: Long grew to 9 lines, its baseline allows 7: shrink it")
-	);
+	CHECK(Has(report.m_Output, "Source/Long.cpp:2: Long grew to 9 lines, its baseline allows 7: shrink it"));
 
-	CHECK
-	(
-		Has(report.m_Output,
-			"Source/Other.cpp:2: Other is 9 lines, over the 5-line limit: split it")
-	);
+	CHECK(Has(report.m_Output, "Source/Other.cpp:2: Other is 9 lines, over the 5-line limit: split it"));
 
 	tree.Write("Source/Long.cpp", LongFunction("Long", 4));
 	REQUIRE_MESSAGE(RunBaseline(tree, false, { "functions" }, report, error), error);
@@ -1392,11 +1212,7 @@ namespace
 	void WriteCachedTree(const TempTree& tree)
 	{
 		fs::create_directories(tree.m_Root / "Tools/bin"); // the folder of the cache file
-		tree.Write
-		(
-			"Source/UiPanel.cpp",
-			"namespace Ui\n{\nstruct NodeId\n{\n};\n}\nint uiScale = 1;\n"
-		);
+		tree.Write("Source/UiPanel.cpp", "namespace Ui\n{\nstruct NodeId\n{\n};\n}\nint uiScale = 1;\n");
 
 		tree.Write("Source/Deep.cpp", "void Deep()\n{\nif (a) { if (b) { } }\n}\n");
 		tree.Write("Source/Log.cpp", "void Log()\n{\n\tprintf(\"x\");\n}\nstd::map<int, int> g;\n");
@@ -1421,9 +1237,7 @@ namespace
 	}
 } // namespace
 
-TEST_CASE(
-	"a warm cached run reports exactly like a run without the cache and opens no unchanged file"
-)
+TEST_CASE("a warm cached run reports exactly like a run without the cache and opens no unchanged file")
 {
 	TempTree tree;
 	WriteCachedTree(tree);
@@ -1503,8 +1317,7 @@ TEST_CASE("a changed file is read again and its new violation is caught at once"
 	// the same size but a new modification time is a change too
 	const fs::path path = tree.m_Root / "Source/Deep.cpp";
 	const auto before = fs::last_write_time(path);
-	std::ofstream(path, std::ios::binary)
-		<< "void Deep()\n{\nif (a) { if (b) { if (c) { } } }\n}\n";
+	std::ofstream(path, std::ios::binary) << "void Deep()\n{\nif (a) { if (b) { if (c) { } } }\n}\n";
 	fs::last_write_time(path, before + std::chrono::hours(1));
 	REQUIRE_MESSAGE(RunCached(tree, CACHE_RULES, true, report, error), error);
 	CHECK(report.m_CacheMisses == 1);
@@ -1563,9 +1376,7 @@ TEST_CASE("a changed lint_rules.toml or .codeformat drops the whole cache")
 	CHECK(report.m_CacheHits == 0);
 }
 
-TEST_CASE(
-	"the cache is used only where its findings stand for the run, and a damaged one is ignored"
-)
+TEST_CASE("the cache is used only where its findings stand for the run, and a damaged one is ignored")
 {
 	TempTree tree;
 	WriteCachedTree(tree);
@@ -1632,8 +1443,7 @@ TEST_CASE("a file whose name is outside the ANSI code page is read")
 	TempTree tree;
 	tree.Write("Source/Plain.cpp", "void Plain()\n{\n}\n");
 	const fs::path unicode = tree.m_Root / fs::path(u8"Source/Über中文.cpp");
-	std::ofstream(unicode, std::ios::binary)
-		<< "void Wide()\n{\n\tprintf(\"x\");\n\tprintf(\"y\");\n}\n";
+	std::ofstream(unicode, std::ios::binary) << "void Wide()\n{\n\tprintf(\"x\");\n\tprintf(\"y\");\n}\n";
 	RunReport report;
 	std::string error;
 	REQUIRE_MESSAGE(RunCached(tree, std::string(TREE_RULES), false, report, error), error);
@@ -1642,19 +1452,13 @@ TEST_CASE("a file whose name is outside the ANSI code page is read")
 	CHECK(Has(report.m_Output, "no-printf: 2 matches"));
 }
 
-TEST_CASE(
-	"--update-baseline keeps the baseline's header and line endings and rewrites only when a row changed"
-)
+TEST_CASE("--update-baseline keeps the baseline's header and line endings and rewrites only when a row changed")
 {
 	TempTree tree;
 	tree.Write("Source/Long.cpp", LongFunction("Long", 9));
 	tree.Write("Source/Longer.cpp", LongFunction("Longer", 8));
 	const std::string header = "# my own header\r\n# second line\r\n";
-	tree.Write
-	(
-		"Tools/function_length_baseline.tsv",
-		header + "Source/Long.cpp\tLong\t9\r\nSource/Longer.cpp\tLonger\t8\r\n"
-	);
+	tree.Write("Tools/function_length_baseline.tsv", header + "Source/Long.cpp\tLong\t9\r\nSource/Longer.cpp\tLonger\t8\r\n");
 
 	const fs::path baseline = tree.m_Root / "Tools/function_length_baseline.tsv";
 	const auto readAll = [&]
@@ -1679,11 +1483,7 @@ TEST_CASE(
 	CHECK(readAll() == header + "Source/Long.cpp\tLong\t9\r\nSource/Longer.cpp\tLonger\t7\r\n");
 
 	// a function that now fits: its row goes, the header stays (LF file: LF rows)
-	tree.Write
-	(
-		"Tools/function_length_baseline.tsv",
-		"# kept\nSource/Long.cpp\tLong\t9\nSource/Longer.cpp\tLonger\t7\n"
-	);
+	tree.Write("Tools/function_length_baseline.tsv", "# kept\nSource/Long.cpp\tLong\t9\nSource/Longer.cpp\tLonger\t7\n");
 
 	tree.Write("Source/Longer.cpp", LongFunction("Longer", 4));
 	REQUIRE_MESSAGE(RunBaseline(tree, false, { "functions" }, report, error), error);
@@ -1698,16 +1498,10 @@ TEST_CASE(
 	CHECK(fs::exists(baseline));
 }
 
-TEST_CASE(
-	"nested_anonymous_namespaces counts a block inside a namespace with an inline specifier after ::"
-)
+TEST_CASE("nested_anonymous_namespaces counts a block inside a namespace with an inline specifier after ::")
 {
 	TempTree tree;
-	tree.Write
-	(
-		"Source/Inline.cpp",
-		"namespace a::inline b\n{\n\tnamespace\n\t{\n\t\tint x;\n\t}\n}\n"
-	);
+	tree.Write("Source/Inline.cpp", "namespace a::inline b\n{\n\tnamespace\n\t{\n\t\tint x;\n\t}\n}\n");
 
 	const std::string rules =
 		"[nested_anonymous_namespaces]\ndirs = [\"Source\"]\npass_name = \"move-anonymous-namespace\"\nmax_allowed = 0\n";
@@ -1716,10 +1510,7 @@ TEST_CASE(
 	std::string error;
 	REQUIRE_MESSAGE(RunTree(tree, rules, {}, report, error), error);
 	CHECK(report.m_FailedRules == 1);
-	CHECK
-	(
-		Has(report.m_Output, "anonymous namespaces: 1 .cpp files have one inside a named namespace")
-	);
+	CHECK(Has(report.m_Output, "anonymous namespaces: 1 .cpp files have one inside a named namespace"));
 }
 
 TEST_CASE("no_std_node_containers flags production Source/ and exempts Tests, Bench, ThirdParty")

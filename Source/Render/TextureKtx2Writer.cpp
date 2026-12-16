@@ -57,8 +57,7 @@ namespace
 		for (const render::Ktx2KeyValue& pair : keyValues)
 		{
 			ok = ok &&
-				ktxHashList_AddKVPair(&list, pair.m_Key, pair.m_ValueSize, pair.m_Value) ==
-					KTX_SUCCESS;
+				ktxHashList_AddKVPair(&list, pair.m_Key, pair.m_ValueSize, pair.m_Value) == KTX_SUCCESS;
 		}
 
 		if (ok && !keyValues.empty())
@@ -114,8 +113,7 @@ namespace render
 		}
 
 		const u32 levelCount = static_cast<u32>(levels.size());
-		const u64 descriptorOffset =
-			HEADER_BYTES + static_cast<u64>(levelCount) * LEVEL_INDEX_ENTRY_BYTES;
+		const u64 descriptorOffset = HEADER_BYTES + static_cast<u64>(levelCount) * LEVEL_INDEX_ENTRY_BYTES;
 		const u64 keyValueOffset = descriptorOffset + descriptorBytes;
 		const u64 levelAlignment = AlignUp(blockBytes, WORD_ALIGNMENT) == blockBytes
 			? blockBytes
@@ -150,19 +148,13 @@ namespace render
 
 		for (u32 level = 0; level < levelCount; ++level)
 		{
-			const size_t entry =
-				HEADER_BYTES + static_cast<size_t>(level) * LEVEL_INDEX_ENTRY_BYTES;
+			const size_t entry = HEADER_BYTES + static_cast<size_t>(level) * LEVEL_INDEX_ENTRY_BYTES;
 			Put64(bytes, entry, levelOffsets[level]);
 			Put64(bytes, entry + 8, levels[level].m_Size);
 			// uncompressed size: the same without supercompression
 			Put64(bytes, entry + 16, levels[level].m_Size);
 
-			std::memcpy
-			(
-				bytes.data() + levelOffsets[level],
-				levels[level].m_Data,
-				static_cast<size_t>(levels[level].m_Size)
-			);
+			std::memcpy(bytes.data() + levelOffsets[level], levels[level].m_Data, static_cast<size_t>(levels[level].m_Size));
 		}
 
 		std::memcpy(bytes.data() + descriptorOffset, descriptor, descriptorBytes);

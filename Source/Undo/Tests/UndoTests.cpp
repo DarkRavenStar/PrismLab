@@ -38,9 +38,8 @@ namespace
 		++g_ReleasedCount;
 	}
 
-	const undo::ChangeDomain COUNTED_FIELDS =
-	{ .m_Name = "counted fields",
-												.m_Release = &CountRelease };
+	const undo::ChangeDomain COUNTED_FIELDS = { .m_Name = "counted fields",
+		.m_Release = &CountRelease };
 
 	// Sets the counter as one undo step, recording the old and new bytes as a byte patch of `domain`.
 	void SetValue(
@@ -92,19 +91,13 @@ namespace
 
 	bool SameMaterial(const undo_test::Material& a, const undo_test::Material& b)
 	{
-		return a.m_Roughness == b.m_Roughness && a.m_IsVisible == b.m_IsVisible &&
-			a.m_Blend == b.m_Blend && a.m_Base.r == b.m_Base.r && a.m_Base.g == b.m_Base.g &&
-			a.m_Base.b == b.m_Base.b &&
-			std::memcmp(a.m_Weights, b.m_Weights, sizeof(a.m_Weights)) == 0 &&
-			a.m_Name == b.m_Name && a.m_Layers == b.m_Layers;
+		return a.m_Roughness == b.m_Roughness && a.m_IsVisible == b.m_IsVisible && a.m_Blend == b.m_Blend &&
+			a.m_Base.r == b.m_Base.r && a.m_Base.g == b.m_Base.g && a.m_Base.b == b.m_Base.b &&
+			std::memcmp(a.m_Weights, b.m_Weights, sizeof(a.m_Weights)) == 0 && a.m_Name == b.m_Name && a.m_Layers == b.m_Layers;
 	}
 
 	// Builds the tree of the picture in UndoHistory.h: 0 -> 1 -> 2 -> 3, undo 3, then 2 -> 4.
-	void BuildBranchedHistory(
-		undo::UndoHistory& history,
-		Counter& counter,
-		std::span<const undo::DomainBinding> bindings
-	)
+	void BuildBranchedHistory(undo::UndoHistory& history, Counter& counter, std::span<const undo::DomainBinding> bindings)
 	{
 		SetValue(history, counter, 10, "Add node");
 		SetValue(history, counter, 20, "Move");
@@ -114,8 +107,7 @@ namespace
 	}
 
 	// What one SetValue step adds to HistoryBytes: its row, its change and the old and new value.
-	constexpr u64 VALUE_STEP_BYTES =
-		sizeof(undo::UndoStep) + sizeof(undo::UndoChange) + 2 * sizeof(i32);
+	constexpr u64 VALUE_STEP_BYTES = sizeof(undo::UndoStep) + sizeof(undo::UndoChange) + 2 * sizeof(i32);
 
 	// HistoryBytes of a root and `stepCount` SetValue steps.
 	constexpr u64 ValueHistoryBytes(u32 stepCount)
@@ -138,18 +130,11 @@ namespace
 		undo::ApplyDirection direction
 	)
 	{
-		return undo::ApplyRowsChange
-		(
-			*static_cast<std::vector<DragRow>*>(context),
-			history,
-			change,
-			direction
-		);
+		return undo::ApplyRowsChange(*static_cast<std::vector<DragRow>*>(context), history, change, direction);
 	}
 
-	const undo::ChangeDomain DRAG_ROWS =
-	{ .m_Name = "dragged rows",
-										   .m_Apply = &ApplyDragRowChange };
+	const undo::ChangeDomain DRAG_ROWS = { .m_Name = "dragged rows",
+		.m_Apply = &ApplyDragRowChange };
 
 	// A small fixed random sequence, the same on every platform.
 	u32 NextRandom(u32& state)
@@ -172,24 +157,11 @@ namespace
 			rows[0].m_Bytes[i] = static_cast<u8>(value + i);
 		}
 
-		undo::RecordRowsDiff
-		(
-			history,
-			&DRAG_ROWS,
-			0,
-			"rows",
-			std::span<const DragRow>(before),
-			std::span<const DragRow>(rows)
-		);
+		undo::RecordRowsDiff(history, &DRAG_ROWS, 0, "rows", std::span<const DragRow>(before), std::span<const DragRow>(rows));
 	}
 
 	// `frameCount` frames of one coalesced drag, each its own edit as a widget makes them.
-	void DragRandomly(
-		undo::UndoHistory& history,
-		std::vector<DragRow>& rows,
-		u32& random,
-		u32 frameCount
-	)
+	void DragRandomly(undo::UndoHistory& history, std::vector<DragRow>& rows, u32& random, u32 frameCount)
 	{
 		for (u32 frame = 0; frame < frameCount; ++frame)
 		{
@@ -219,22 +191,10 @@ namespace
 	}
 
 	// One frame of a coalesced drag that leaves the table as `next`.
-	void DragTable(
-		undo::UndoHistory& history,
-		std::vector<DragRow>& rows,
-		const std::vector<DragRow>& next
-	)
+	void DragTable(undo::UndoHistory& history, std::vector<DragRow>& rows, const std::vector<DragRow>& next)
 	{
 		undo::BeginStep(history, "Drag", ROW_DRAG_KEY);
-		undo::RecordRowsDiff
-		(
-			history,
-			&DRAG_ROWS,
-			0,
-			"rows",
-			std::span<const DragRow>(rows),
-			std::span<const DragRow>(next)
-		);
+		undo::RecordRowsDiff(history, &DRAG_ROWS, 0, "rows", std::span<const DragRow>(rows), std::span<const DragRow>(next));
 
 		undo::EndStep(history);
 		rows = next;
@@ -426,16 +386,7 @@ TEST_CASE("CoalescingTakesNewBytesOfAnotherSize")
 		const std::string before = material.m_Name;
 		material.m_Name = text;
 		undo::BeginStep(history, "Rename", TYPING_KEY);
-		undo::RecordFieldChange
-		(
-			history,
-			&undo::OBJECT_FIELDS,
-			{},
-			*name,
-			name->m_Offset,
-			&before,
-			&material.m_Name
-		);
+		undo::RecordFieldChange(history, &undo::OBJECT_FIELDS, {}, *name, name->m_Offset, &before, &material.m_Name);
 
 		undo::EndStep(history);
 	}
@@ -485,15 +436,7 @@ TEST_CASE("CancellingAfterOverlappingPatchesOfOneEditKeepsThem")
 	{
 		const std::vector<DragRow> before = rows;
 		std::memset(rows[0].m_Bytes + first, value, end - first);
-		undo::RecordRowsDiff
-		(
-			history,
-			&DRAG_ROWS,
-			0,
-			"rows",
-			std::span<const DragRow>(before),
-			std::span<const DragRow>(rows)
-		);
+		undo::RecordRowsDiff(history, &DRAG_ROWS, 0, "rows", std::span<const DragRow>(before), std::span<const DragRow>(rows));
 	};
 
 	// The first edit leaves two patches that overlap in bytes 4 to 7; the second writes only into the older one.
@@ -562,16 +505,7 @@ TEST_CASE("CancellingAReopenedStepPutsItsMergedChangesBack")
 	{
 		const std::string before = material.m_Name;
 		material.m_Name = text;
-		undo::RecordFieldChange
-		(
-			history,
-			&undo::OBJECT_FIELDS,
-			{},
-			*name,
-			name->m_Offset,
-			&before,
-			&material.m_Name
-		);
+		undo::RecordFieldChange(history, &undo::OBJECT_FIELDS, {}, *name, name->m_Offset, &before, &material.m_Name);
 	};
 
 	undo::BeginStep(history, "Edit", EDIT_KEY);
@@ -600,10 +534,7 @@ TEST_CASE("CancellingAReopenedStepPutsItsMergedChangesBack")
 
 	CHECK((material.m_Name == "brass" && material.m_Roughness == oldRoughness));
 	REQUIRE((history.m_Changes.size() == 1 && history.m_Bytes.size() == byteCount));
-	CHECK
-	(
-		history.m_Changes[0].m_NewBegin + history.m_Changes[0].m_NewSize <= history.m_Bytes.size()
-	);
+	CHECK(history.m_Changes[0].m_NewBegin + history.m_Changes[0].m_NewSize <= history.m_Bytes.size());
 
 	REQUIRE(undo::Undo(history, bindings) == undo::UndoError::NONE);
 	CHECK(material.m_Name == "copper");
@@ -696,8 +627,7 @@ TEST_CASE("OnlyAStepThatCanStillMergeIsDropped")
 	undo::EndCoalescing(history);
 	CHECK(!undo::DropUnchangedStep(history, bindings));
 
-	CHECK((undo::StepCount(history) == 3 && history.m_Current == 2 && history.m_Changes.size() == 2)
-	);
+	CHECK((undo::StepCount(history) == 3 && history.m_Current == 2 && history.m_Changes.size() == 2));
 
 	CHECK(!undo::IsStepOpen(history));
 }
@@ -842,13 +772,7 @@ TEST_CASE("CancelChecksTheKeptChangesBeforeItWritesAnything")
 
 	material.m_Layers = { 7 };
 	undo::BeginStep(history, "Edit", EDIT_KEY);
-	undo::RecordChange
-	(
-		history,
-		desc,
-		{},
-		{ reinterpret_cast<const u8*>(material.m_Layers.data()), sizeof(u32) }
-	);
+	undo::RecordChange(history, desc, {}, { reinterpret_cast<const u8*>(material.m_Layers.data()), sizeof(u32) });
 
 	CHECK(undo::CancelStep(history, bindings) == undo::UndoError::APPLY_FAILED);
 	REQUIRE(material.m_Layers.size() == 1);
@@ -993,18 +917,11 @@ TEST_CASE("EmptyStepsAndCancelLeaveNoStep")
 
 	CHECK(undo::Undo(history, bindings) == undo::UndoError::STEP_IS_OPEN);
 	CHECK(undo::CancelStep(history, bindings) == undo::UndoError::NONE);
-	CHECK
-	(
-		(counter.m_Value == 0 && undo::StepCount(history) == 1 && history.m_Changes.empty() &&
-		 history.m_Bytes.empty())
-	);
+	CHECK((counter.m_Value == 0 && undo::StepCount(history) == 1 && history.m_Changes.empty() && history.m_Bytes.empty()));
 
 	CHECK(g_ReleasedCount == 1);
-	CHECK
-	(
-		(!undo::IsStepOpen(history) &&
-		 undo::CancelStep(history, bindings) == undo::UndoError::NO_OPEN_STEP)
-	);
+	CHECK((!undo::IsStepOpen(history) &&
+		undo::CancelStep(history, bindings) == undo::UndoError::NO_OPEN_STEP));
 }
 
 TEST_CASE("UnboundDomainChangesNothing")
@@ -1102,11 +1019,7 @@ TEST_CASE("ClearHistoryReleasesEveryChange")
 	CHECK(undo::StepCount(history) == 4); // a change outside a step is its own step
 	g_ReleasedCount = 0;
 	undo::ClearHistory(history, bindings);
-	CHECK
-	(
-		(g_ReleasedCount == 3 && undo::StepCount(history) == 1 && !undo::CanUndo(history) &&
-		 counter.m_Value == 3)
-	);
+	CHECK((g_ReleasedCount == 3 && undo::StepCount(history) == 1 && !undo::CanUndo(history) && counter.m_Value == 3));
 }
 
 TEST_CASE("PruneDropsTheOldestStatesAndOtherBranchesOfTheOldRoot")
@@ -1136,23 +1049,12 @@ TEST_CASE("PruneDropsTheOldestStatesAndOtherBranchesOfTheOldRoot")
 	// Root, the side branch and step 1 go; step 2 becomes the root; "three" stays as its only step.
 	CHECK(dropped == 3);
 	CHECK((undo::StepCount(history) == 2 && history.m_Current == 1 && counter.m_Value == 30));
-	CHECK
-	(
-		(history.m_Steps[0].m_Parent == undo::NO_STEP && history.m_Steps[0].m_Depth == 0 &&
-		 history.m_Steps[1].m_Depth == 1)
-	);
+	CHECK((history.m_Steps[0].m_Parent == undo::NO_STEP && history.m_Steps[0].m_Depth == 0 && history.m_Steps[1].m_Depth == 1));
 
-	CHECK
-	(
-		(history.m_Steps[1].m_Parent == 0 && history.m_Steps[0].m_FirstChild == 1 &&
-		 history.m_Steps[0].m_RedoChild == 1)
-	);
+	CHECK((history.m_Steps[1].m_Parent == 0 && history.m_Steps[0].m_FirstChild == 1 && history.m_Steps[0].m_RedoChild == 1));
 
-	CHECK
-	(
-		(std::strcmp(history.m_Steps[1].m_Label, "three") == 0 &&
-		 std::strcmp(history.m_Steps[0].m_Label, "Original") == 0)
-	);
+	CHECK((std::strcmp(history.m_Steps[1].m_Label, "three") == 0 &&
+		std::strcmp(history.m_Steps[0].m_Label, "Original") == 0));
 
 	CHECK(undo::HistoryBytes(history) < bytesBefore);
 	CHECK(history.m_StepLimit == 1);
@@ -1355,15 +1257,7 @@ TEST_CASE("ByteLimitDropsTheOldestStepsUntilTheHistoryFits")
 
 	for (u32 edit = 1; edit <= EDIT_COUNT; ++edit)
 	{
-		SetValue
-		(
-			history,
-			counter,
-			static_cast<i32>(edit),
-			"step",
-			undo::NO_COALESCE_KEY,
-			&COUNTED_FIELDS
-		);
+		SetValue(history, counter, static_cast<i32>(edit), "step", undo::NO_COALESCE_KEY, &COUNTED_FIELDS);
 
 		if (edit == 1)
 		{
@@ -1394,15 +1288,13 @@ TEST_CASE("SmallEditsAtTheByteLimitRebuildTheHistoryRarely")
 	constexpr u32 LIMIT_STEPS = 64;
 	constexpr u32 EDIT_COUNT = 1000;
 	// Each rebuild frees at least this many steps' worth, which the following edits fill again.
-	constexpr u32 EDITS_PER_REBUILD =
-		LIMIT_STEPS / static_cast<u32>(undo::BYTE_PRUNE_SLACK_DIVISOR);
+	constexpr u32 EDITS_PER_REBUILD = LIMIT_STEPS / static_cast<u32>(undo::BYTE_PRUNE_SLACK_DIVISOR);
 
 	undo::UndoHistory history = undo::CreateHistory();
 	Counter counter;
 	const undo::DomainBinding bindings[] = { undo::BindObject(&undo::OBJECT_FIELDS, counter) };
 	undo::SetByteLimit(history, ValueHistoryBytes(LIMIT_STEPS));
-	const u64 lowerMark =
-		history.m_ByteLimit - history.m_ByteLimit / undo::BYTE_PRUNE_SLACK_DIVISOR;
+	const u64 lowerMark = history.m_ByteLimit - history.m_ByteLimit / undo::BYTE_PRUNE_SLACK_DIVISOR;
 	u32 rebuildCount = 0;
 
 	for (u32 edit = 1; edit <= EDIT_COUNT; ++edit)
@@ -1525,16 +1417,7 @@ TEST_CASE("ByteLimitPacksTheArenaOfACoalescedStep")
 	{
 		const std::string before = material.m_Name;
 		material.m_Name = text;
-		undo::RecordFieldChange
-		(
-			history,
-			&undo::OBJECT_FIELDS,
-			{},
-			*name,
-			name->m_Offset,
-			&before,
-			&material.m_Name
-		);
+		undo::RecordFieldChange(history, &undo::OBJECT_FIELDS, {}, *name, name->m_Offset, &before, &material.m_Name);
 	};
 
 	for (const char* text : { "c", "co", "cop", "copp" })
@@ -1548,8 +1431,7 @@ TEST_CASE("ByteLimitPacksTheArenaOfACoalescedStep")
 	constexpr u64 ORIGINAL_BYTES = 6;
 	const auto packedBytesFor = [](const char* text)
 	{
-		return 2 * sizeof(undo::UndoStep) + sizeof(undo::UndoChange) + ORIGINAL_BYTES +
-			std::strlen(text);
+		return 2 * sizeof(undo::UndoStep) + sizeof(undo::UndoChange) + ORIGINAL_BYTES + std::strlen(text);
 	};
 
 	CHECK(undo::HistoryBytes(history) > packedBytesFor("copp"));
@@ -1618,17 +1500,10 @@ TEST_CASE("SavedHistoryLoadsWithItsBranchesAndNavigatesAgain")
 	undo::SetByteLimit(loaded, READER_BYTE_LIMIT);
 	REQUIRE(undo::ReadHistory(bytes, context, loaded) == undo::UndoFileStatus::OK);
 	CHECK(loaded.m_ByteLimit == READER_BYTE_LIMIT); // not part of the file
-	CHECK
-	(
-		(loaded.m_Steps.size() == history.m_Steps.size() &&
-		 loaded.m_Changes.size() == history.m_Changes.size())
-	);
+	CHECK((loaded.m_Steps.size() == history.m_Steps.size() &&
+		loaded.m_Changes.size() == history.m_Changes.size()));
 
-	CHECK
-	(
-		(loaded.m_Bytes == history.m_Bytes && loaded.m_Current == 4 && loaded.m_Saved == 4 &&
-		 loaded.m_StepLimit == 50)
-	);
+	CHECK((loaded.m_Bytes == history.m_Bytes && loaded.m_Current == 4 && loaded.m_Saved == 4 && loaded.m_StepLimit == 50));
 
 	CHECK(!undo::IsModified(loaded));
 
@@ -1638,9 +1513,8 @@ TEST_CASE("SavedHistoryLoadsWithItsBranchesAndNavigatesAgain")
 		const undo::UndoStep& b = loaded.m_Steps[i];
 		CHECK
 		(
-			(std::strcmp(a.m_Label, b.m_Label) == 0 && a.m_Parent == b.m_Parent &&
-			 a.m_FirstChild == b.m_FirstChild && a.m_NextSibling == b.m_NextSibling &&
-			 a.m_RedoChild == b.m_RedoChild && a.m_FirstChange == b.m_FirstChange &&
+			(std::strcmp(a.m_Label, b.m_Label) == 0 && a.m_Parent == b.m_Parent && a.m_FirstChild == b.m_FirstChild &&
+			 a.m_NextSibling == b.m_NextSibling && a.m_RedoChild == b.m_RedoChild && a.m_FirstChange == b.m_FirstChange &&
 			 a.m_ChangeCount == b.m_ChangeCount && a.m_TimeMs == b.m_TimeMs && a.m_Id == b.m_Id)
 		);
 	}
@@ -1662,10 +1536,7 @@ TEST_CASE("SavedHistoryLoadsWithItsBranchesAndNavigatesAgain")
 	REQUIRE(undo::JumpToStep(loaded, restartedBindings, 0) == undo::UndoError::NONE);
 	CHECK(restarted.m_Value == 0);
 	SetValue(loaded, restarted, 7, "after restart");
-	CHECK
-	(
-		(undo::StepCount(loaded) == 6 && std::strcmp(undo::UndoLabel(loaded), "after restart") == 0)
-	);
+	CHECK((undo::StepCount(loaded) == 6 && std::strcmp(undo::UndoLabel(loaded), "after restart") == 0));
 }
 
 TEST_CASE("SavedHistoryRefusesAChangedDocumentAnOldBuildAndDamage")
@@ -1693,10 +1564,7 @@ TEST_CASE("SavedHistoryRefusesAChangedDocumentAnOldBuildAndDamage")
 	const undo::UndoFileContext otherContext = { .m_Domains = otherDomains, .m_DocumentHash = 11 };
 	CHECK(undo::ReadHistory(bytes, otherContext, target) == undo::UndoFileStatus::UNKNOWN_DOMAIN);
 	std::vector<u8> unwritten;
-	CHECK
-	(
-		undo::WriteHistory(history, otherContext, unwritten) == undo::UndoFileStatus::UNKNOWN_DOMAIN
-	);
+	CHECK(undo::WriteHistory(history, otherContext, unwritten) == undo::UndoFileStatus::UNKNOWN_DOMAIN);
 
 	CHECK(unwritten.empty());
 
@@ -1738,7 +1606,8 @@ TEST_CASE("SavedHistoryRefusesAChangedDocumentAnOldBuildAndDamage")
 
 		if (length >= MAGIC_AND_VERSION_BYTES)
 		{
-			const bool isRefusedByBounds = status == undo::UndoFileStatus::TRUNCATED ||
+			const bool isRefusedByBounds =
+				status == undo::UndoFileStatus::TRUNCATED ||
 				status == undo::UndoFileStatus::MALFORMED;
 			CHECK(isRefusedByBounds);
 		}
@@ -1755,8 +1624,7 @@ TEST_CASE("SavedHistoryRefusesAChangedDocumentAnOldBuildAndDamage")
 	const std::size_t headerBytes = 4 + 4 + 8 + 4 * 8;
 	const std::size_t domainTableBytes = sizeof(u32) + std::strlen(undo::OBJECT_FIELDS.m_Name);
 	const std::size_t stepBytes = undo::LABEL_CAPACITY + 8 * sizeof(u32) + 2 * sizeof(u64);
-	const std::size_t secondStepParent =
-		headerBytes + domainTableBytes + stepBytes + undo::LABEL_CAPACITY;
+	const std::size_t secondStepParent = headerBytes + domainTableBytes + stepBytes + undo::LABEL_CAPACITY;
 	const u32 badParent = 3;
 	std::memcpy(damaged.data() + secondStepParent, &badParent, sizeof(badParent));
 	SealUndoFile(damaged);
@@ -1769,12 +1637,7 @@ TEST_CASE("SavedHistoryRefusesAChangedDocumentAnOldBuildAndDamage")
 	{
 		damaged = bytes;
 		const u32 badValue = field >= 4 ? 100 : itself;
-		std::memcpy
-		(
-			damaged.data() + secondStepParent + field * sizeof(u32),
-			&badValue,
-			sizeof(badValue)
-		);
+		std::memcpy(damaged.data() + secondStepParent + field * sizeof(u32), &badValue, sizeof(badValue));
 
 		SealUndoFile(damaged);
 		CHECK(undo::ReadHistory(damaged, context, target) == undo::UndoFileStatus::MALFORMED);
@@ -1829,25 +1692,15 @@ TEST_CASE("ReflectedDiffRoundTripsEveryFieldKind")
 
 	const undo_test::Material after = material;
 	undo::BeginStep(history, "Edit material");
-	const undo::RecordedDiff diff = undo::RecordReflectedDiff
-	(
-		history,
-		&undo::OBJECT_FIELDS,
-		{},
-		MaterialType(),
-		&before,
-		&after
-	);
+	const undo::RecordedDiff diff =
+		undo::RecordReflectedDiff(history, &undo::OBJECT_FIELDS, {}, MaterialType(), &before, &after);
 
 	undo::EndStep(history);
 	CHECK(diff.m_ChangeCount == 7);
 	CHECK(diff.m_SkippedCount == 1);
 	CHECK(std::strcmp(history.m_Changes[3].m_Path, "m_Base.g") == 0);
-	CHECK
-	(
-		(history.m_Changes[0].m_ValueType != nullptr &&
-		 std::strcmp(history.m_Changes[0].m_ValueType->m_Name, "f32") == 0)
-	);
+	CHECK((history.m_Changes[0].m_ValueType != nullptr &&
+		std::strcmp(history.m_Changes[0].m_ValueType->m_Name, "f32") == 0));
 
 	const undo::DomainBinding bindings[] =
 	{
@@ -1879,15 +1732,7 @@ TEST_CASE("RowsDiffRecordsChangedRangesAndWholeTables")
 	undo::BeginStep(history, "Move");
 	CHECK
 	(
-		undo::RecordRowsDiff
-		(
-			history,
-			&ROWS,
-			ROW_TABLE,
-			"rows",
-			std::span<const Row>(before),
-			std::span<const Row>(rows)
-		) == 1
+		undo::RecordRowsDiff(history, &ROWS, ROW_TABLE, "rows", std::span<const Row>(before), std::span<const Row>(rows)) == 1
 	);
 
 	undo::EndStep(history);
@@ -1907,31 +1752,15 @@ TEST_CASE("RowsDiffRecordsChangedRangesAndWholeTables")
 	});
 
 	undo::BeginStep(history, "Add");
-	undo::RecordRowsDiff
-	(
-		history,
-		&ROWS,
-		ROW_TABLE,
-		"rows",
-		std::span<const Row>(before),
-		std::span<const Row>(rows)
-	);
+	undo::RecordRowsDiff(history, &ROWS, ROW_TABLE, "rows", std::span<const Row>(before), std::span<const Row>(rows));
 
 	undo::EndStep(history);
 	CHECK(history.m_Changes[1].m_TargetIndex == undo::WHOLE_TABLE);
 	// Write back through ApplyRowsChange, newest step first.
-	CHECK
-	(
-		undo::ApplyRowsChange(rows, history, history.m_Changes[1], undo::ApplyDirection::REVERT) ==
-		undo::UndoError::NONE
-	);
+	CHECK(undo::ApplyRowsChange(rows, history, history.m_Changes[1], undo::ApplyDirection::REVERT) == undo::UndoError::NONE);
 
 	CHECK(rows.size() == 4);
-	CHECK
-	(
-		undo::ApplyRowsChange(rows, history, history.m_Changes[0], undo::ApplyDirection::REVERT) ==
-		undo::UndoError::NONE
-	);
+	CHECK(undo::ApplyRowsChange(rows, history, history.m_Changes[0], undo::ApplyDirection::REVERT) == undo::UndoError::NONE);
 
 	CHECK(rows[2].y == 0.0f);
 }
@@ -1947,11 +1776,9 @@ TEST_CASE("HistoryRowsGiveEachBranchAColumn")
 	const u32 columns = undo::BuildHistoryRows(history, rows);
 	REQUIRE(rows.size() == 5);
 	CHECK(columns == 2);
-	CHECK
-	(
-		(rows[0].m_Step == 4 && rows[0].m_Column == 1 && rows[0].m_ParentColumn == 0 &&
-		 rows[0].m_IsCurrent && rows[0].m_IsSaved)
-	);
+	CHECK((
+		rows[0].m_Step == 4 && rows[0].m_Column == 1 && rows[0].m_ParentColumn == 0 && rows[0].m_IsCurrent && rows[0].m_IsSaved
+	));
 
 	CHECK((rows[1].m_Step == 3 && rows[1].m_Column == 0 && !rows[1].m_IsOnCurrentPath));
 	CHECK((rows[2].m_Step == 2 && rows[2].m_IsOnCurrentPath && rows[4].m_Step == 0));
@@ -2036,15 +1863,7 @@ TEST_CASE("HistoryMemoryGrowsWithTheEditNotTheData")
 		const std::vector<DragRow> before = rows;
 		// A value the row does not hold yet, so all the edited bytes differ.
 		std::memset(rows[edit % ROW_COUNT].m_Bytes, static_cast<int>(edit % 250 + 1), EDITED_BYTES);
-		undo::RecordRowsDiff
-		(
-			history,
-			&DRAG_ROWS,
-			0,
-			"rows",
-			std::span<const DragRow>(before),
-			std::span<const DragRow>(rows)
-		);
+		undo::RecordRowsDiff(history, &DRAG_ROWS, 0, "rows", std::span<const DragRow>(before), std::span<const DragRow>(rows));
 	}
 
 	const u64 perStep = sizeof(undo::UndoStep) + sizeof(undo::UndoChange) + 2 * EDITED_BYTES;
@@ -2113,8 +1932,7 @@ TEST_CASE("SavedHistoryKeepsReflectedTypesAndFields")
 			change.m_NewSize -= 1;
 			CHECK
 			(
-				undo::ApplyFieldChange(target, damaged, change, undo::ApplyDirection::APPLY) ==
-				undo::UndoError::APPLY_FAILED
+				undo::ApplyFieldChange(target, damaged, change, undo::ApplyDirection::APPLY) == undo::UndoError::APPLY_FAILED
 			);
 		}
 	}
@@ -2143,11 +1961,7 @@ TEST_CASE("SavedHistoryRefusesAPayloadThatDoesNotSuitItsField")
 	};
 
 	// Writes a history of one change with `size` payload bytes on each side and reads it back.
-	const auto load = [&context](
-						  const reflect::FieldInfo* field,
-						  undo::PayloadEncoding encoding,
-						  std::size_t size
-					  )
+	const auto load = [&context](const reflect::FieldInfo* field, undo::PayloadEncoding encoding, std::size_t size)
 	{
 		undo::UndoHistory history = undo::CreateHistory();
 		undo::ChangeDesc desc;
@@ -2165,41 +1979,19 @@ TEST_CASE("SavedHistoryRefusesAPayloadThatDoesNotSuitItsField")
 
 	CHECK(load(roughness, undo::PayloadEncoding::BYTES, sizeof(f32)) == undo::UndoFileStatus::OK);
 	// More bytes than the field holds.
-	CHECK
-	(
-		load(roughness, undo::PayloadEncoding::BYTES, 2 * sizeof(f32)) ==
-		undo::UndoFileStatus::MALFORMED
-	);
+	CHECK(load(roughness, undo::PayloadEncoding::BYTES, 2 * sizeof(f32)) == undo::UndoFileStatus::MALFORMED);
 
 	// Text or elements for a field that is no string and no vector, or for no field at all.
-	CHECK
-	(
-		load(roughness, undo::PayloadEncoding::STRING, sizeof(f32)) ==
-		undo::UndoFileStatus::MALFORMED
-	);
+	CHECK(load(roughness, undo::PayloadEncoding::STRING, sizeof(f32)) == undo::UndoFileStatus::MALFORMED);
 
-	CHECK
-	(
-		load(roughness, undo::PayloadEncoding::VECTOR, sizeof(f32)) ==
-		undo::UndoFileStatus::MALFORMED
-	);
+	CHECK(load(roughness, undo::PayloadEncoding::VECTOR, sizeof(f32)) == undo::UndoFileStatus::MALFORMED);
 
-	CHECK
-	(
-		load(nullptr, undo::PayloadEncoding::STRING, sizeof(f32)) == undo::UndoFileStatus::MALFORMED
-	);
+	CHECK(load(nullptr, undo::PayloadEncoding::STRING, sizeof(f32)) == undo::UndoFileStatus::MALFORMED);
 
-	CHECK
-	(
-		load(nullptr, undo::PayloadEncoding::VECTOR, sizeof(f32)) == undo::UndoFileStatus::MALFORMED
-	);
+	CHECK(load(nullptr, undo::PayloadEncoding::VECTOR, sizeof(f32)) == undo::UndoFileStatus::MALFORMED);
 
 	// Whole elements, but of a type whose bytes cannot be copied.
-	CHECK
-	(
-		load(tags, undo::PayloadEncoding::VECTOR, sizeof(std::string)) ==
-		undo::UndoFileStatus::MALFORMED
-	);
+	CHECK(load(tags, undo::PayloadEncoding::VECTOR, sizeof(std::string)) == undo::UndoFileStatus::MALFORMED);
 }
 
 // A field that kept its place and name but changed its type must not take the old bytes.
@@ -2271,19 +2063,12 @@ TEST_CASE("AGenericPatchNeverLeavesItsObject")
 	const i32 value = 7;
 	const std::span<const u8> valueBytes(reinterpret_cast<const u8*>(&value), sizeof(value));
 	// Records a change of the OBJECT_FIELDS domain that writes `value` and applies it to `target`.
-	const auto apply =
-		[&history, valueBytes](const undo::PatchTarget& target, undo::ChangeDesc desc)
+	const auto apply = [&history, valueBytes](const undo::PatchTarget& target, undo::ChangeDesc desc)
 	{
 		desc.m_Domain = &undo::OBJECT_FIELDS;
 		undo::RecordChange(history, desc, valueBytes, valueBytes);
 
-		return undo::ApplyFieldChange
-		(
-			target,
-			history,
-			history.m_Changes.back(),
-			undo::ApplyDirection::APPLY
-		);
+		return undo::ApplyFieldChange(target, history, history.m_Changes.back(), undo::ApplyDirection::APPLY);
 	};
 
 	Guarded guarded;
@@ -2320,18 +2105,13 @@ TEST_CASE("AGenericPatchNeverLeavesItsObject")
 	};
 
 	// A field that is not at the offset.
-	CHECK
-	(
-		apply(typed, { .m_Field = roughness, .m_Offset = weights->m_Offset }) ==
-		undo::UndoError::APPLY_FAILED
-	);
+	CHECK(apply(typed, { .m_Field = roughness, .m_Offset = weights->m_Offset }) == undo::UndoError::APPLY_FAILED);
 
 	// Bytes without a field into a type that holds strings.
 	CHECK(apply(typed, { .m_Offset = roughness->m_Offset }) == undo::UndoError::APPLY_FAILED);
 	// Text without a field, and text into a target whose type cannot vouch for a string.
-	const undo::ChangeDesc text =
-	{ .m_Encoding = undo::PayloadEncoding::STRING,
-									.m_Offset = name->m_Offset };
+	const undo::ChangeDesc text = { .m_Encoding = undo::PayloadEncoding::STRING,
+		.m_Offset = name->m_Offset };
 
 	CHECK(apply(typed, text) == undo::UndoError::APPLY_FAILED);
 	undo::ChangeDesc namedText = text;
@@ -2378,22 +2158,14 @@ TEST_CASE("AStepWithABadPatchWritesNothing")
 	const undo::DomainBinding shortened[] = { part };
 
 	CHECK(undo::Undo(history, shortened) == undo::UndoError::APPLY_FAILED);
-	CHECK
-	(
-		(triple.m_Values[0] == after && triple.m_Values[1] == after && triple.m_Values[2] == after)
-	);
+	CHECK((triple.m_Values[0] == after && triple.m_Values[1] == after && triple.m_Values[2] == after));
 
 	REQUIRE(undo::Undo(history, whole) == undo::UndoError::NONE);
 	CHECK(undo::Redo(history, shortened) == undo::UndoError::APPLY_FAILED);
-	CHECK((
-		triple.m_Values[0] == before && triple.m_Values[1] == before && triple.m_Values[2] == before
-	));
+	CHECK((triple.m_Values[0] == before && triple.m_Values[1] == before && triple.m_Values[2] == before));
 
 	REQUIRE(undo::Redo(history, whole) == undo::UndoError::NONE);
-	CHECK
-	(
-		(triple.m_Values[0] == after && triple.m_Values[1] == after && triple.m_Values[2] == after)
-	);
+	CHECK((triple.m_Values[0] == after && triple.m_Values[1] == after && triple.m_Values[2] == after));
 }
 
 // A whole-table payload that is not whole rows is refused: copying it would write past the table.
@@ -2409,8 +2181,7 @@ TEST_CASE("AWholeTableOfPartRowsIsRefused")
 	undo::RecordChange(history, desc, payload, payload);
 	CHECK
 	(
-		undo::ApplyRowsChange(rows, history, history.m_Changes[0], undo::ApplyDirection::APPLY) ==
-		undo::UndoError::APPLY_FAILED
+		undo::ApplyRowsChange(rows, history, history.m_Changes[0], undo::ApplyDirection::APPLY) == undo::UndoError::APPLY_FAILED
 	);
 
 	CHECK(rows.size() == 4);
@@ -2432,8 +2203,7 @@ TEST_CASE("SavedHistoryRefusesOrphanedChildAndDisconnectedRedoChild")
 	// followed by u32 m_Parent, m_FirstChild, m_NextSibling, m_RedoChild.
 	const std::size_t headerBytes = 4 + 4 + 8 + 4 * 8;
 	const std::size_t domainTableBytes = sizeof(u32) + std::strlen(undo::OBJECT_FIELDS.m_Name);
-	const std::size_t rootFirstChildOffset =
-		headerBytes + domainTableBytes + undo::LABEL_CAPACITY + sizeof(u32);
+	const std::size_t rootFirstChildOffset = headerBytes + domainTableBytes + undo::LABEL_CAPACITY + sizeof(u32);
 
 	const std::size_t rootRedoChildOffset = rootFirstChildOffset + 2 * sizeof(u32);
 

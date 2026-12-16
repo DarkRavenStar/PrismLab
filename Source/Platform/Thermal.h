@@ -56,9 +56,8 @@ namespace platform
 		f32 m_PowerSaverScale = 0.75f; // upper bound while the system power saver is on
 		// Factors of the level-of-detail error tolerance (the pixels a simplified mesh may be off), indexed like m_LevelScale: a
 		// hotter device accepts coarser levels and draws fewer triangles, before the frame rate or the resolution have to drop.
-		f32 m_LevelLodErrorScale[THERMAL_LEVEL_TABLE_SIZE] =
-		{ 1.0f, 1.0f, 1.5f, 2.0f,
-															   3.0f, 4.0f, 4.0f };
+		f32 m_LevelLodErrorScale[THERMAL_LEVEL_TABLE_SIZE] = { 1.0f, 1.0f, 1.5f, 2.0f,
+			3.0f, 4.0f, 4.0f };
 		// the headroom ramp reaches it at m_HeadroomHardLimit; the upper bound of every factor
 		f32 m_MaximumLodErrorScale = 4.0f;
 		f32 m_PowerSaverLodErrorScale = 1.5f; // lower bound while the system power saver is on

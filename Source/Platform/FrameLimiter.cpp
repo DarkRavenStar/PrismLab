@@ -99,7 +99,7 @@ namespace platform
 		}
 
 		return refreshRateHz > MAX_TARGET_FRAMES_PER_SECOND ? MAX_TARGET_FRAMES_PER_SECOND
-															: refreshRateHz;
+			: refreshRateHz;
 	}
 
 	u64 GetFrameNanoseconds(f32 framesPerSecond)
@@ -109,16 +109,12 @@ namespace platform
 			return 0;
 		}
 
-		return static_cast<u64>
-		(
-			static_cast<f64>(NANOSECONDS_PER_SECOND) / static_cast<f64>(framesPerSecond)
-		);
+		return static_cast<u64>(static_cast<f64>(NANOSECONDS_PER_SECOND) / static_cast<f64>(framesPerSecond));
 	}
 
 	bool IsThermalThrottled(const ThermalState& thermal, const FrameLimiterConfig& config)
 	{
-		const bool isHeadroomLow =
-			thermal.m_HeadroomForecast >= config.m_ThermalPolicy.m_HeadroomSoftLimit;
+		const bool isHeadroomLow = thermal.m_HeadroomForecast >= config.m_ThermalPolicy.m_HeadroomSoftLimit;
 		const bool isLevelKnown = thermal.m_Level != ThermalLevel::UNKNOWN;
 		const bool isLevelHigh = isLevelKnown &&
 			static_cast<u8>(thermal.m_Level) >= static_cast<u8>(config.m_ThrottleLevel);
@@ -126,11 +122,7 @@ namespace platform
 		return isHeadroomLow || isLevelHigh || thermal.m_PowerSaver;
 	}
 
-	u64 GetTargetFrameNanoseconds(
-		const FrameLimiterConfig& config,
-		const FrameLimiterState& state,
-		const ThermalState& thermal
-	)
+	u64 GetTargetFrameNanoseconds(const FrameLimiterConfig& config, const FrameLimiterState& state, const ThermalState& thermal)
 	{
 		if (!config.m_IsEnabled)
 		{
@@ -154,11 +146,7 @@ namespace platform
 		return target;
 	}
 
-	u64 GetRestNanoseconds(
-		u64 targetFrameNanoseconds,
-		u64 frameStartNanoseconds,
-		u64 nowNanoseconds
-	)
+	u64 GetRestNanoseconds(u64 targetFrameNanoseconds, u64 frameStartNanoseconds, u64 nowNanoseconds)
 	{
 		if (nowNanoseconds < frameStartNanoseconds)
 		{
@@ -177,9 +165,8 @@ namespace platform
 			return { .m_SleepNanoseconds = 0, .m_SpinNanoseconds = restNanoseconds };
 		}
 
-		return
-		{ .m_SleepNanoseconds = restNanoseconds - spinNanoseconds,
-				 .m_SpinNanoseconds = spinNanoseconds };
+		return { .m_SleepNanoseconds = restNanoseconds - spinNanoseconds,
+			.m_SpinNanoseconds = spinNanoseconds };
 	}
 
 	FrameClock GetSystemFrameClock(FrameLimiterState& state)
@@ -198,13 +185,7 @@ namespace platform
 		if (state.m_NativeTimer == nullptr)
 		{
 			// Null on a Windows older than 10 1803: the sleep then uses Sleep.
-			state.m_NativeTimer = CreateWaitableTimerExW
-			(
-				nullptr,
-				nullptr,
-				HIGH_RESOLUTION_TIMER_FLAG,
-				TIMER_ALL_ACCESS
-			);
+			state.m_NativeTimer = CreateWaitableTimerExW(nullptr, nullptr, HIGH_RESOLUTION_TIMER_FLAG, TIMER_ALL_ACCESS);
 		}
 #else
 		MARK_UNUSED(state);

@@ -199,11 +199,7 @@ TEST_CASE("ForEachNodeByLevelRunsOnTheJobSystemAndGivesTheSameResultAtEveryWorke
 
 		const jobs::JobStats after = jobs::GetJobStats(jobSystem);
 		CHECK(after.m_ParallelForItemCount - before.m_ParallelForItemCount == nodes.size());
-		CHECK
-		(
-			after.m_ParallelForCallCount - before.m_ParallelForCallCount ==
-			graph::LevelCount(levels)
-		);
+		CHECK(after.m_ParallelForCallCount - before.m_ParallelForCallCount == graph::LevelCount(levels));
 
 		for (const NodeHandle node : nodes)
 		{

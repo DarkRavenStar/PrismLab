@@ -51,13 +51,7 @@ namespace editor
 	// True when the kind has a socket on the opposite side that a link from `type` could end on.
 	// fromOutput: the dragged link starts at an output, so the new node needs a compatible input.
 	// `view` carries the document's type compatibility table; `typeId` is the dragged socket's type id.
-	bool TypeAcceptsLink
-	(
-		const NodeType& kind,
-		u32 typeId,
-		bool fromOutput,
-		const ui::GraphView& view
-	);
+	bool TypeAcceptsLink(const NodeType& kind, u32 typeId, bool fromOutput, const ui::GraphView& view);
 
 	// The mock documents' rule, kept here (not in Source/UI): same type, number to number, vector to colour, scalar to
 	// vector or colour, texture to colour. Documents over Source/Graph use their graph::TypeRules instead.

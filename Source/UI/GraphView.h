@@ -54,16 +54,13 @@ namespace ui
 
 	inline constexpr u32 NODE_BYPASSED = 1u << 0;
 	inline constexpr u32 NODE_ERROR = 1u << 1;
-	inline constexpr u32 NODE_ACTIVE = 1u
-		<< 2; // the node whose output the preview shows (orange outline)
+	inline constexpr u32 NODE_ACTIVE = 1u << 2; // the node whose output the preview shows (orange outline)
 	inline constexpr u32 NODE_SHOW_PREVIEW = 1u << 3; // show the inline thumbnail area
 	inline constexpr u32 NODE_COLLAPSED = 1u << 4; // header only
-	inline constexpr u32 NODE_REROUTE = 1u
-		<< 5; // a dot with one input and one output socket, no card
+	inline constexpr u32 NODE_REROUTE = 1u << 5; // a dot with one input and one output socket, no card
 	inline constexpr u32 NODE_COMPILING = 1u << 6; // spinner badge
 	inline constexpr u32 NODE_SEARCH_MATCH = 1u << 7; // search match outline
-	inline constexpr u32 NODE_PREVIEW_SPHERE = 1u
-		<< 8; // the thumbnail is a lit sphere in m_PreviewColor (surface results)
+	inline constexpr u32 NODE_PREVIEW_SPHERE = 1u << 8; // the thumbnail is a lit sphere in m_PreviewColor (surface results)
 
 	// Value of SocketRow::m_TypeId that means "use the numeric value of m_Type".
 	inline constexpr u32 NO_TYPE_ID = 0xffffffffu;

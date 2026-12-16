@@ -63,19 +63,23 @@ namespace
 		const TextureHandle firstTarget = CreateTexture
 		(
 			device,
-			{ .m_DebugName = "PrepareTestA",
-			  .m_Width = TARGET_SIZE,
-			  .m_Height = TARGET_SIZE,
-			  .m_Format = TextureFormat::RGBA8 }
+			{
+				.m_DebugName = "PrepareTestA",
+				.m_Width = TARGET_SIZE,
+				.m_Height = TARGET_SIZE,
+				.m_Format = TextureFormat::RGBA8,
+			}
 		);
 
 		const TextureHandle secondTarget = CreateTexture
 		(
 			device,
-			{ .m_DebugName = "PrepareTestB",
-			  .m_Width = TARGET_SIZE,
-			  .m_Height = TARGET_SIZE,
-			  .m_Format = TextureFormat::RGBA8 }
+			{
+				.m_DebugName = "PrepareTestB",
+				.m_Width = TARGET_SIZE,
+				.m_Height = TARGET_SIZE,
+				.m_Format = TextureFormat::RGBA8,
+			}
 		);
 
 		FrameGraph graph;
@@ -87,16 +91,13 @@ namespace
 											 .m_Height = TARGET_SIZE,
 											 .m_Format = TextureFormat::RGBA8 };
 
-		const FrameGraphTexture first =
-			ImportTexture(graph, desc, false, PackTextureHandle(firstTarget));
+		const FrameGraphTexture first = ImportTexture(graph, desc, false, PackTextureHandle(firstTarget));
 
-		const FrameGraphTexture second =
-			ImportTexture(graph, desc, false, PackTextureHandle(secondTarget));
+		const FrameGraphTexture second = ImportTexture(graph, desc, false, PackTextureHandle(secondTarget));
 
 		MarkOutput(graph, first);
 		MarkOutput(graph, second);
-		const FrameGraphTexture culled =
-			ImportTexture(graph, desc, false, PackTextureHandle(secondTarget));
+		const FrameGraphTexture culled = ImportTexture(graph, desc, false, PackTextureHandle(secondTarget));
 
 		constexpr u32 PREPARED_VALUE = 77;
 		// CurrentThreadIndex of the thread that created the job system (it owns the device here)
@@ -133,11 +134,7 @@ namespace
 			[&](const FrameGraphPassContext&)
 			{
 				noteRecord(0);
-				Check
-				(
-					firstValue == PREPARED_VALUE,
-					"the first pass records what its prepare wrote"
-				);
+				Check(firstValue == PREPARED_VALUE, "the first pass records what its prepare wrote");
 			}
 		);
 
@@ -175,19 +172,14 @@ namespace
 			[&](const FrameGraphPassContext&)
 			{
 				noteRecord(1);
-				Check
-				(
-					secondValue == PREPARED_VALUE + 1,
-					"the second pass records what its prepare wrote"
-				);
+				Check(secondValue == PREPARED_VALUE + 1, "the second pass records what its prepare wrote");
 			}
 		);
 
 		Check(CompileFrameGraph(graph, pool), "graph compiled");
 		Check(BeginFrame(device), "frame begun");
 		const u64 executedBefore = jobs::GetJobStats(jobSystem).m_ExecutedCount;
-		const FrameGraphExecuteResult result =
-			ExecuteFrameGraph(graph, pool, gpuPool, device, context);
+		const FrameGraphExecuteResult result = ExecuteFrameGraph(graph, pool, gpuPool, device, context);
 
 		const u64 executed = jobs::GetJobStats(jobSystem).m_ExecutedCount - executedBefore;
 		Check(EndFrame(device, {}, nullptr) && result.m_Ok, "frame executed and submitted");
@@ -249,12 +241,7 @@ namespace
 			[&](FrameGraphPassBuilder& builder)
 			{
 				first = CreateTransientTexture(builder, desc);
-				WriteColorAttachment
-				(
-					builder,
-					first,
-					{ .m_HasClear = true, .m_ClearValue = FIRST_CLEAR }
-				);
+				WriteColorAttachment(builder, first, { .m_HasClear = true, .m_ClearValue = FIRST_CLEAR });
 			},
 			[](const FrameGraphPassContext&)
 			{
@@ -274,8 +261,7 @@ namespace
 			}
 		);
 
-		const FrameGraphTexture second =
-			ImportTexture(graph, desc, false, PackTextureHandle(importedTarget));
+		const FrameGraphTexture second = ImportTexture(graph, desc, false, PackTextureHandle(importedTarget));
 
 		AddPass
 		(
@@ -283,12 +269,7 @@ namespace
 			"ClearSecond",
 			[&](FrameGraphPassBuilder& builder)
 			{
-				WriteColorAttachment
-				(
-					builder,
-					second,
-					{ .m_HasClear = true, .m_ClearValue = SECOND_CLEAR }
-				);
+				WriteColorAttachment(builder, second, { .m_HasClear = true, .m_ClearValue = SECOND_CLEAR });
 			},
 			[](const FrameGraphPassContext&)
 			{
@@ -310,8 +291,7 @@ namespace
 
 		Check(CompileFrameGraph(graph, pool), "graph compiled");
 		Check(BeginFrame(device), "frame begun");
-		const FrameGraphExecuteResult result =
-			ExecuteFrameGraph(graph, pool, gpuPool, device, context);
+		const FrameGraphExecuteResult result = ExecuteFrameGraph(graph, pool, gpuPool, device, context);
 
 		std::vector<std::vector<u8>> pixels;
 		QueueFrameGraphReadbacks(device, result, pixels);
@@ -335,23 +315,11 @@ namespace
 			return true;
 		};
 
-		Check
-		(
-			result.m_ReadbackTextures.size() == 2 && pixels.size() == 2,
-			"two readbacks reported"
-		);
+		Check(result.m_ReadbackTextures.size() == 2 && pixels.size() == 2, "two readbacks reported");
 
-		Check
-		(
-			pixels.size() == 2 && isFilledWith(pixels[0], 255, 0),
-			"the first readback (pool texture) arrived, red"
-		);
+		Check(pixels.size() == 2 && isFilledWith(pixels[0], 255, 0), "the first readback (pool texture) arrived, red");
 
-		Check
-		(
-			pixels.size() == 2 && isFilledWith(pixels[1], 0, 255),
-			"the second readback (imported texture) arrived, blue"
-		);
+		Check(pixels.size() == 2 && isFilledWith(pixels[1], 0, 255), "the second readback (imported texture) arrived, blue");
 
 		Check(device.m_TextureReadbacks.empty(), "EndFrame emptied the texture readback queue");
 		DestroyGPUPool(gpuPool, device);
@@ -381,13 +349,8 @@ namespace
 
 		StressScene scene;
 		CreateStressScene(scene, { .m_InstanceCount = STRESS_INSTANCE_COUNT }, 1.0f);
-		const CullView cullView = MakeCullView
-		(
-			scene.m_ViewProjection,
-			scene.m_CameraPosition,
-			scene.m_FarDistance,
-			PassType::FORWARD
-		);
+		const CullView cullView =
+			MakeCullView(scene.m_ViewProjection, scene.m_CameraPosition, scene.m_FarDistance, PassType::FORWARD);
 
 		ViewParameters view;
 		view.m_ViewProjection = scene.m_ViewProjection;
@@ -397,36 +360,17 @@ namespace
 		const u64 itemsBefore = jobs::GetJobStats(jobSystem).m_ParallelForItemCount;
 		Check
 		(
-			RenderScene
-			(
-				renderer,
-				scene.m_Meshes,
-				scene.m_Materials,
-				scene.m_Instances,
-				cullView,
-				view,
-				stats,
-				nullptr
-			),
+			RenderScene(renderer, scene.m_Meshes, scene.m_Materials, scene.m_Instances, cullView, view, stats, nullptr),
 			"CPU path renders"
 		);
 
-		Check
-		(
-			renderer.m_LastPreparedPassCount == 1,
-			"the draw stream was built in the Forward pass's prepare job"
-		);
+		Check(renderer.m_LastPreparedPassCount == 1, "the draw stream was built in the Forward pass's prepare job");
+
+		Check(stats.m_InstancesVisible != 0 && stats.m_DrawCalls != 0, "the prepare produced visible instances and draws");
 
 		Check
 		(
-			stats.m_InstancesVisible != 0 && stats.m_DrawCalls != 0,
-			"the prepare produced visible instances and draws"
-		);
-
-		Check
-		(
-			jobs::GetJobStats(jobSystem).m_ParallelForItemCount - itemsBefore >=
-				STRESS_INSTANCE_COUNT,
+			jobs::GetJobStats(jobSystem).m_ParallelForItemCount - itemsBefore >= STRESS_INSTANCE_COUNT,
 			"the cull went through the job system (one item per row)"
 		);
 

@@ -12,33 +12,24 @@
 
 namespace
 {
-	using scene::LocalMatrix;
-	using scene::LocalTransformComponent;
-	using scene::MultiplyAffine;
-	using scene::NO_LINK;
-	using scene::NO_ROW;
-	using scene::NodeHandle;
-	using scene::SceneRuntime;
-	using scene::SceneTables;
 
 	constexpr u32 UNRESOLVED_DEPTH = 0xffffffffu;
 
 	const core::Affine IDENTITY_AFFINE = {};
 
 	// ------------------------------------------------------------------------------------------------ handles
-	bool IsSlotAlive(const SceneRuntime& runtime, NodeHandle node)
+	bool IsSlotAlive(const scene::SceneRuntime& runtime, scene::NodeHandle node)
 	{
 		return node.m_Generation != 0 && node.m_Index < runtime.m_SlotRows.size() &&
-			runtime.m_SlotGenerations[node.m_Index] == node.m_Generation &&
-			runtime.m_SlotRows[node.m_Index] != NO_ROW;
+			runtime.m_SlotGenerations[node.m_Index] == node.m_Generation && runtime.m_SlotRows[node.m_Index] != scene::NO_ROW;
 	}
 
-	u32 RowOfNoFlush(const SceneRuntime& runtime, NodeHandle node)
+	u32 RowOfNoFlush(const scene::SceneRuntime& runtime, scene::NodeHandle node)
 	{
-		return IsSlotAlive(runtime, node) ? runtime.m_SlotRows[node.m_Index] : NO_ROW;
+		return IsSlotAlive(runtime, node) ? runtime.m_SlotRows[node.m_Index] : scene::NO_ROW;
 	}
 
-	NodeHandle AllocateSlot(SceneRuntime& runtime, u32 row)
+	scene::NodeHandle AllocateSlot(scene::SceneRuntime& runtime, u32 row)
 	{
 		u32 slot = 0;
 
@@ -50,7 +41,7 @@ namespace
 		else
 		{
 			slot = static_cast<u32>(runtime.m_SlotRows.size());
-			runtime.m_SlotRows.push_back(NO_ROW);
+			runtime.m_SlotRows.push_back(scene::NO_ROW);
 			runtime.m_SlotGenerations.push_back(1);
 		}
 
@@ -59,9 +50,9 @@ namespace
 		return { .m_Index = slot, .m_Generation = runtime.m_SlotGenerations[slot] };
 	}
 
-	void FreeSlot(SceneRuntime& runtime, u32 slot)
+	void FreeSlot(scene::SceneRuntime& runtime, u32 slot)
 	{
-		runtime.m_SlotRows[slot] = NO_ROW;
+		runtime.m_SlotRows[slot] = scene::NO_ROW;
 		const u32 next = runtime.m_SlotGenerations[slot] + 1;
 		// generation 0 is the null handle
 		runtime.m_SlotGenerations[slot] = next == 0 ? 1 : next;
@@ -70,25 +61,25 @@ namespace
 
 	// Destroys one row: its handle goes stale at once and its InstanceTable row is queued for removal; the row itself
 	// goes at the next flush.
-	void MarkRowDead(SceneRuntime& runtime, u32 row)
+	void MarkRowDead(scene::SceneRuntime& runtime, u32 row)
 	{
 		runtime.m_IsDead[row] = 1;
 		FreeSlot(runtime, runtime.m_Slots[row]);
 
-		if (runtime.m_RenderRows[row] != NO_LINK)
+		if (runtime.m_RenderRows[row] != scene::NO_LINK)
 		{
 			runtime.m_RemovedRenderRows.push_back(runtime.m_RenderRows[row]);
 		}
 	}
 
 	// An edit that can change what is drawn: both counters move.
-	void CountTransformEdit(SceneRuntime& runtime)
+	void CountTransformEdit(scene::SceneRuntime& runtime)
 	{
 		++runtime.m_Version;
 		++runtime.m_TransformVersion;
 	}
 
-	void Touch(SceneTables& scene, u32 row)
+	void Touch(scene::SceneTables& scene, u32 row)
 	{
 		scene.m_Runtime.m_LocalDirty[row] = 1;
 		scene.m_Runtime.m_HasDirtyRows = true;
@@ -103,7 +94,7 @@ namespace
 
 		for (u32 row = 0; row < newRow.size(); ++row)
 		{
-			if (newRow[row] != NO_ROW)
+			if (newRow[row] != scene::NO_ROW)
 			{
 				out[newRow[row]] = std::move(column[row]);
 			}
@@ -117,7 +108,7 @@ namespace
 	struct PropagateColumns
 	{
 		const u32* m_Parents = nullptr;
-		const LocalTransformComponent* m_Locals = nullptr;
+		const scene::LocalTransformComponent* m_Locals = nullptr;
 		const u8* m_IsVisible = nullptr;
 		core::Affine* m_Worlds = nullptr;
 		u8* m_LocalDirty = nullptr;
@@ -132,13 +123,13 @@ namespace
 		{
 			const u32 parent = columns.m_Parents[row];
 
-			if (parent == NO_ROW)
+			if (parent == scene::NO_ROW)
 			{
 				const u8 changed = columns.m_LocalDirty[row];
 
 				if (changed)
 				{
-					columns.m_Worlds[row] = LocalMatrix(columns.m_Locals[row]);
+					columns.m_Worlds[row] = scene::LocalMatrix(columns.m_Locals[row]);
 					columns.m_IsShown[row] = columns.m_IsVisible[row];
 				}
 
@@ -150,11 +141,8 @@ namespace
 
 				if (changed)
 				{
-					columns.m_Worlds[row] = MultiplyAffine
-					(
-						columns.m_Worlds[parent],
-						LocalMatrix(columns.m_Locals[row])
-					);
+					columns.m_Worlds[row] =
+						scene::MultiplyAffine(columns.m_Worlds[parent], scene::LocalMatrix(columns.m_Locals[row]));
 
 					columns.m_IsShown[row] = columns.m_IsVisible[row] & columns.m_IsShown[parent];
 				}
@@ -166,9 +154,9 @@ namespace
 		}
 	}
 
-	PropagateColumns MakePropagateColumns(SceneTables& scene)
+	PropagateColumns MakePropagateColumns(scene::SceneTables& scene)
 	{
-		SceneRuntime& runtime = scene.m_Runtime;
+		scene::SceneRuntime& runtime = scene.m_Runtime;
 
 		return
 		{ .m_Parents = scene.m_Parents.data(),
@@ -181,10 +169,10 @@ namespace
 	}
 
 	// Returns false when there is nothing to propagate (after clearing last frame's changed flags).
-	bool BeginPropagation(SceneTables& scene)
+	bool BeginPropagation(scene::SceneTables& scene)
 	{
 		FlushStructure(scene);
-		SceneRuntime& runtime = scene.m_Runtime;
+		scene::SceneRuntime& runtime = scene.m_Runtime;
 
 		if (!runtime.m_HasDirtyRows)
 		{
@@ -200,19 +188,19 @@ namespace
 		return true;
 	}
 
-	void EndPropagation(SceneTables& scene)
+	void EndPropagation(scene::SceneTables& scene)
 	{
 		scene.m_Runtime.m_HasDirtyRows = false;
 		scene.m_Runtime.m_HasChangedRows = true;
 		CountTransformEdit(scene.m_Runtime);
 	}
 
-	void ResetRuntimeColumns(SceneRuntime& runtime, u32 rowCount)
+	void ResetRuntimeColumns(scene::SceneRuntime& runtime, u32 rowCount)
 	{
 		runtime.m_Worlds.assign(rowCount, core::Affine{});
 		runtime.m_Depths.assign(rowCount, 0);
-		runtime.m_RenderRows.assign(rowCount, NO_LINK);
-		runtime.m_RenderLinks.assign(rowCount, NO_LINK);
+		runtime.m_RenderRows.assign(rowCount, scene::NO_LINK);
+		runtime.m_RenderLinks.assign(rowCount, scene::NO_LINK);
 		runtime.m_LocalDirty.assign(rowCount, 1);
 		runtime.m_WorldChanged.assign(rowCount, 0);
 		runtime.m_IsShown.assign(rowCount, 1);
@@ -223,9 +211,9 @@ namespace
 	// ------------------------------------------------------------------------------------------------ structure flush
 	// Resolves the depth and "dead because an ancestor is dead" of the unresolved row `start` and of the unresolved
 	// ancestors above it (one walk up). `chain` is scratch space.
-	void ResolveDepthsFrom(SceneTables& scene, u32 start, u32 rowCount, std::vector<u32>& chain)
+	void ResolveDepthsFrom(scene::SceneTables& scene, u32 start, u32 rowCount, std::vector<u32>& chain)
 	{
-		SceneRuntime& runtime = scene.m_Runtime;
+		scene::SceneRuntime& runtime = scene.m_Runtime;
 		chain.clear();
 		bool hasBase = false;
 		u32 baseDepth = 0;
@@ -244,7 +232,7 @@ namespace
 			chain.push_back(row);
 			row = scene.m_Parents[row];
 
-			if (row == NO_ROW)
+			if (row == scene::NO_ROW)
 			{
 				break;
 			}
@@ -254,8 +242,7 @@ namespace
 		{
 			const u32 row = chain[i];
 			runtime.m_Depths[row] = hasBase ? baseDepth + 1 : 0;
-			runtime.m_IsDead[row] =
-				static_cast<u8>(runtime.m_IsDead[row] | (hasBase ? baseDead : 0));
+			runtime.m_IsDead[row] = static_cast<u8>(runtime.m_IsDead[row] | (hasBase ? baseDead : 0));
 
 			hasBase = true;
 			baseDepth = runtime.m_Depths[row];
@@ -264,9 +251,9 @@ namespace
 	}
 
 	// Depth of every row and "dead because an ancestor is dead", one walk up per unresolved row (each row resolves once).
-	void ResolveDepths(SceneTables& scene, u32 rowCount)
+	void ResolveDepths(scene::SceneTables& scene, u32 rowCount)
 	{
-		SceneRuntime& runtime = scene.m_Runtime;
+		scene::SceneRuntime& runtime = scene.m_Runtime;
 		runtime.m_Depths.assign(rowCount, UNRESOLVED_DEPTH);
 		std::vector<u32> chain;
 
@@ -281,7 +268,7 @@ namespace
 
 	// The start of every depth level among the surviving rows (one more entry than levels); `aliveCount` receives
 	// the number of surviving rows.
-	std::vector<u32> BuildLevelStarts(const SceneRuntime& runtime, u32 rowCount, u32& aliveCount)
+	std::vector<u32> BuildLevelStarts(const scene::SceneRuntime& runtime, u32 rowCount, u32& aliveCount)
 	{
 		u32 maxDepth = 0;
 		aliveCount = 0;
@@ -315,7 +302,7 @@ namespace
 
 	// The new row of every surviving row (NO_ROW for a dead one); false when some row moves.
 	bool AssignNewRows(
-		const SceneRuntime& runtime,
+		const scene::SceneRuntime& runtime,
 		const std::vector<u32>& levelStarts,
 		u32 rowCount,
 		u32 aliveCount,
@@ -323,7 +310,7 @@ namespace
 	)
 	{
 		std::vector<u32> cursor(levelStarts.begin(), levelStarts.end() - 1);
-		newRow.assign(rowCount, NO_ROW);
+		newRow.assign(rowCount, scene::NO_ROW);
 		bool isIdentity = aliveCount == rowCount;
 
 		for (u32 row = 0; row < rowCount; ++row)
@@ -339,22 +326,16 @@ namespace
 	}
 
 	// Moves every column to its new row.
-	void MoveColumnsToNewRows(
-		SceneTables& scene,
-		const std::vector<u32>& newRow,
-		u32 rowCount,
-		u32 aliveCount
-	)
+	void MoveColumnsToNewRows(scene::SceneTables& scene, const std::vector<u32>& newRow, u32 rowCount, u32 aliveCount)
 	{
-		SceneRuntime& runtime = scene.m_Runtime;
+		scene::SceneRuntime& runtime = scene.m_Runtime;
 		std::vector<u32> parents(aliveCount);
 
 		for (u32 row = 0; row < rowCount; ++row)
 		{
-			if (newRow[row] != NO_ROW)
+			if (newRow[row] != scene::NO_ROW)
 			{
-				parents[newRow[row]] =
-					scene.m_Parents[row] == NO_ROW ? NO_ROW : newRow[scene.m_Parents[row]];
+				parents[newRow[row]] = scene.m_Parents[row] == scene::NO_ROW ? scene::NO_ROW : newRow[scene.m_Parents[row]];
 			}
 		}
 
@@ -385,16 +366,16 @@ namespace
 namespace scene
 {
 	// ------------------------------------------------------------------------------------------------ structure
-	NodeHandle CreateNode(SceneTables& scene, const NodeDesc& desc)
+	scene::NodeHandle CreateNode(scene::SceneTables& scene, const NodeDesc& desc)
 	{
-		SceneRuntime& runtime = scene.m_Runtime;
-		u32 parentRow = NO_ROW;
+		scene::SceneRuntime& runtime = scene.m_Runtime;
+		u32 parentRow = scene::NO_ROW;
 
 		if (desc.m_Parent.m_Generation != 0)
 		{
 			parentRow = RowOfNoFlush(runtime, desc.m_Parent);
 
-			if (parentRow == NO_ROW)
+			if (parentRow == scene::NO_ROW)
 			{
 				return {};
 			}
@@ -402,7 +383,7 @@ namespace scene
 			// Depth of the new node = steps up to a root + 1 (the depth column may be stale until the next flush).
 			u32 steps = 1;
 
-			for (u32 row = parentRow; scene.m_Parents[row] != NO_ROW; row = scene.m_Parents[row])
+			for (u32 row = parentRow; scene.m_Parents[row] != scene::NO_ROW; row = scene.m_Parents[row])
 			{
 				++steps;
 			}
@@ -420,12 +401,12 @@ namespace scene
 		scene.m_IsVisible.push_back(desc.m_IsVisible ? 1 : 0);
 		scene.m_ModelInstances.push_back(desc.m_ModelInstance);
 		scene.m_SourceNodes.push_back(desc.m_SourceNode);
-		const NodeHandle handle = AllocateSlot(runtime, row);
+		const scene::NodeHandle handle = AllocateSlot(runtime, row);
 		runtime.m_Worlds.emplace_back();
 		runtime.m_Slots.push_back(handle.m_Index);
 		runtime.m_Depths.push_back(0);
-		runtime.m_RenderRows.push_back(NO_LINK);
-		runtime.m_RenderLinks.push_back(NO_LINK);
+		runtime.m_RenderRows.push_back(scene::NO_LINK);
+		runtime.m_RenderLinks.push_back(scene::NO_LINK);
 		runtime.m_LocalDirty.push_back(1);
 		runtime.m_WorldChanged.push_back(0);
 		runtime.m_IsShown.push_back(1);
@@ -438,15 +419,15 @@ namespace scene
 		return handle;
 	}
 
-	SceneResult SetParent(SceneTables& scene, NodeHandle child, NodeHandle parent)
+	SceneResult SetParent(scene::SceneTables& scene, scene::NodeHandle child, scene::NodeHandle parent)
 	{
 		FlushStructure(scene);
-		SceneRuntime& runtime = scene.m_Runtime;
+		scene::SceneRuntime& runtime = scene.m_Runtime;
 		const u32 childRow = RowOfNoFlush(runtime, child);
 		const bool hasParent = parent.m_Generation != 0;
-		const u32 parentRow = hasParent ? RowOfNoFlush(runtime, parent) : NO_ROW;
+		const u32 parentRow = hasParent ? RowOfNoFlush(runtime, parent) : scene::NO_ROW;
 
-		if (childRow == NO_ROW || (hasParent && parentRow == NO_ROW))
+		if (childRow == scene::NO_ROW || (hasParent && parentRow == scene::NO_ROW))
 		{
 			return SceneResult::STALE_HANDLE;
 		}
@@ -456,7 +437,7 @@ namespace scene
 			return SceneResult::SELF_PARENT;
 		}
 
-		for (u32 row = parentRow; row != NO_ROW; row = scene.m_Parents[row])
+		for (u32 row = parentRow; row != scene::NO_ROW; row = scene.m_Parents[row])
 		{
 			if (row == childRow)
 			{
@@ -474,14 +455,14 @@ namespace scene
 		{
 			const u32 rowParent = scene.m_Parents[row];
 
-			if (rowParent != NO_ROW && isInSubtree[rowParent])
+			if (rowParent != scene::NO_ROW && isInSubtree[rowParent])
 			{
 				isInSubtree[row] = 1;
 				height = std::max(height, runtime.m_Depths[row] - runtime.m_Depths[childRow]);
 			}
 		}
 
-		const u32 newDepth = parentRow == NO_ROW ? 0 : runtime.m_Depths[parentRow] + 1;
+		const u32 newDepth = parentRow == scene::NO_ROW ? 0 : runtime.m_Depths[parentRow] + 1;
 
 		if (newDepth + height >= MAX_HIERARCHY_DEPTH)
 		{
@@ -498,13 +479,13 @@ namespace scene
 		return SceneResult::OK;
 	}
 
-	void DestroyNode(SceneTables& scene, NodeHandle node)
+	void DestroyNode(scene::SceneTables& scene, scene::NodeHandle node)
 	{
 		FlushStructure(scene);
-		SceneRuntime& runtime = scene.m_Runtime;
+		scene::SceneRuntime& runtime = scene.m_Runtime;
 		const u32 firstRow = RowOfNoFlush(runtime, node);
 
-		if (firstRow == NO_ROW)
+		if (firstRow == scene::NO_ROW)
 		{
 			return;
 		}
@@ -517,7 +498,7 @@ namespace scene
 		{
 			const u32 parent = scene.m_Parents[row];
 
-			if (parent != NO_ROW && runtime.m_IsDead[parent])
+			if (parent != scene::NO_ROW && runtime.m_IsDead[parent])
 			{
 				MarkRowDead(runtime, row);
 				++deadCount;
@@ -529,10 +510,10 @@ namespace scene
 		CountTransformEdit(runtime);
 	}
 
-	void DestroyNodes(SceneTables& scene, std::span<const NodeHandle> nodes)
+	void DestroyNodes(scene::SceneTables& scene, std::span<const scene::NodeHandle> nodes)
 	{
 		FlushStructure(scene);
-		SceneRuntime& runtime = scene.m_Runtime;
+		scene::SceneRuntime& runtime = scene.m_Runtime;
 		const u32 rowCount = static_cast<u32>(scene.m_Parents.size());
 		const u32 nodeCount = static_cast<u32>(nodes.size());
 		// Per row: the first entry of `nodes` that is the row or one of its ancestors (the call of DestroyNode that
@@ -543,7 +524,7 @@ namespace scene
 		{
 			const u32 row = RowOfNoFlush(runtime, nodes[index]);
 
-			if (row != NO_ROW)
+			if (row != scene::NO_ROW)
 			{
 				owners[row] = std::min(owners[row], index);
 			}
@@ -557,7 +538,7 @@ namespace scene
 		{
 			const u32 parent = scene.m_Parents[row];
 
-			if (parent != NO_ROW)
+			if (parent != scene::NO_ROW)
 			{
 				owners[row] = std::min(owners[row], owners[parent]);
 			}
@@ -600,9 +581,9 @@ namespace scene
 		CountTransformEdit(runtime);
 	}
 
-	void FlushStructure(SceneTables& scene)
+	void FlushStructure(scene::SceneTables& scene)
 	{
-		SceneRuntime& runtime = scene.m_Runtime;
+		scene::SceneRuntime& runtime = scene.m_Runtime;
 
 		if (!runtime.m_IsStructureDirty)
 		{
@@ -635,7 +616,7 @@ namespace scene
 		++runtime.m_StructureVersion;
 	}
 
-	void ClearScene(SceneTables& scene)
+	void ClearScene(scene::SceneTables& scene)
 	{
 		scene.m_Names.clear();
 		scene.m_Parents.clear();
@@ -643,12 +624,12 @@ namespace scene
 		scene.m_IsVisible.clear();
 		scene.m_ModelInstances.clear();
 		scene.m_SourceNodes.clear();
-		SceneRuntime& runtime = scene.m_Runtime;
+		scene::SceneRuntime& runtime = scene.m_Runtime;
 		const u64 version = runtime.m_Version + 1;
 
 		for (u32 renderRow : runtime.m_RenderRows)
 		{
-			if (renderRow != NO_LINK)
+			if (renderRow != scene::NO_LINK)
 			{
 				runtime.m_RemovedRenderRows.push_back(renderRow);
 			}
@@ -657,7 +638,7 @@ namespace scene
 		// Keep the generations so handles from before the clear stay stale.
 		for (u32 slot = 0; slot < runtime.m_SlotRows.size(); ++slot)
 		{
-			if (runtime.m_SlotRows[slot] != NO_ROW)
+			if (runtime.m_SlotRows[slot] != scene::NO_ROW)
 			{
 				FreeSlot(runtime, slot);
 			}
@@ -675,9 +656,9 @@ namespace scene
 		++runtime.m_StructureVersion;
 	}
 
-	void ReserveNodes(SceneTables& scene, u32 rowCapacity)
+	void ReserveNodes(scene::SceneTables& scene, u32 rowCapacity)
 	{
-		SceneRuntime& runtime = scene.m_Runtime;
+		scene::SceneRuntime& runtime = scene.m_Runtime;
 		scene.m_Names.reserve(rowCapacity);
 		scene.m_Parents.reserve(rowCapacity);
 		scene.m_Locals.reserve(rowCapacity);
@@ -698,19 +679,19 @@ namespace scene
 		runtime.m_SlotGenerations.reserve(rowCapacity);
 	}
 
-	bool IsAlive(const SceneTables& scene, NodeHandle node)
+	bool IsAlive(const scene::SceneTables& scene, scene::NodeHandle node)
 	{
 		return IsSlotAlive(scene.m_Runtime, node);
 	}
 
-	u32 NodeCount(SceneTables& scene)
+	u32 NodeCount(scene::SceneTables& scene)
 	{
 		FlushStructure(scene);
 
 		return static_cast<u32>(scene.m_Parents.size());
 	}
 
-	u32 LevelCount(SceneTables& scene)
+	u32 LevelCount(scene::SceneTables& scene)
 	{
 		FlushStructure(scene);
 
@@ -719,16 +700,16 @@ namespace scene
 			: static_cast<u32>(scene.m_Runtime.m_LevelStarts.size() - 1);
 	}
 
-	u32 RowOf(SceneTables& scene, NodeHandle node)
+	u32 RowOf(scene::SceneTables& scene, scene::NodeHandle node)
 	{
 		FlushStructure(scene);
 
 		return RowOfNoFlush(scene.m_Runtime, node);
 	}
 
-	NodeHandle HandleAt(const SceneTables& scene, u32 row)
+	scene::NodeHandle HandleAt(const scene::SceneTables& scene, u32 row)
 	{
-		const SceneRuntime& runtime = scene.m_Runtime;
+		const scene::SceneRuntime& runtime = scene.m_Runtime;
 
 		if (row >= runtime.m_Slots.size())
 		{
@@ -740,21 +721,20 @@ namespace scene
 		return { .m_Index = slot, .m_Generation = runtime.m_SlotGenerations[slot] };
 	}
 
-	NodeHandle ParentOf(SceneTables& scene, NodeHandle node)
+	scene::NodeHandle ParentOf(scene::SceneTables& scene, scene::NodeHandle node)
 	{
 		const u32 row = RowOf(scene, node);
 
-		return row == NO_ROW || scene.m_Parents[row] == NO_ROW
-			? NodeHandle{}
-			: HandleAt(scene, scene.m_Parents[row]);
+		return row == scene::NO_ROW || scene.m_Parents[row] == scene::NO_ROW ? scene::NodeHandle{}
+																			 : HandleAt(scene, scene.m_Parents[row]);
 	}
 
 	// ------------------------------------------------------------------------------------------------ edits
-	bool GetNodeRecord(SceneTables& scene, NodeHandle node, NodeRecord& out)
+	bool GetNodeRecord(scene::SceneTables& scene, scene::NodeHandle node, NodeRecord& out)
 	{
 		const u32 row = RowOfNoFlush(scene.m_Runtime, node);
 
-		if (row == NO_ROW)
+		if (row == scene::NO_ROW)
 		{
 			return false;
 		}
@@ -769,11 +749,11 @@ namespace scene
 		return true;
 	}
 
-	bool SetNodeRecord(SceneTables& scene, NodeHandle node, const NodeRecord& record)
+	bool SetNodeRecord(scene::SceneTables& scene, scene::NodeHandle node, const NodeRecord& record)
 	{
 		const u32 row = RowOfNoFlush(scene.m_Runtime, node);
 
-		if (row == NO_ROW)
+		if (row == scene::NO_ROW)
 		{
 			return false;
 		}
@@ -788,11 +768,11 @@ namespace scene
 		return true;
 	}
 
-	bool SetName(SceneTables& scene, NodeHandle node, std::string name)
+	bool SetName(scene::SceneTables& scene, scene::NodeHandle node, std::string name)
 	{
 		const u32 row = RowOfNoFlush(scene.m_Runtime, node);
 
-		if (row == NO_ROW)
+		if (row == scene::NO_ROW)
 		{
 			return false;
 		}
@@ -803,11 +783,11 @@ namespace scene
 		return true;
 	}
 
-	bool SetLocal(SceneTables& scene, NodeHandle node, const LocalTransformComponent& local)
+	bool SetLocal(scene::SceneTables& scene, scene::NodeHandle node, const scene::LocalTransformComponent& local)
 	{
 		const u32 row = RowOfNoFlush(scene.m_Runtime, node);
 
-		if (row == NO_ROW)
+		if (row == scene::NO_ROW)
 		{
 			return false;
 		}
@@ -818,11 +798,11 @@ namespace scene
 		return true;
 	}
 
-	bool SetVisible(SceneTables& scene, NodeHandle node, bool isVisible)
+	bool SetVisible(scene::SceneTables& scene, scene::NodeHandle node, bool isVisible)
 	{
 		const u32 row = RowOfNoFlush(scene.m_Runtime, node);
 
-		if (row == NO_ROW)
+		if (row == scene::NO_ROW)
 		{
 			return false;
 		}
@@ -834,37 +814,32 @@ namespace scene
 	}
 
 	// ------------------------------------------------------------------------------------------------ selection
-	void SetSelected(SceneTables& scene, NodeHandle node, bool isSelected)
+	void SetSelected(scene::SceneTables& scene, scene::NodeHandle node, bool isSelected)
 	{
 		const u32 row = RowOfNoFlush(scene.m_Runtime, node);
 
-		if (row != NO_ROW)
+		if (row != scene::NO_ROW)
 		{
 			scene.m_Runtime.m_IsSelected[row] = isSelected ? 1 : 0;
 			++scene.m_Runtime.m_Version;
 		}
 	}
 
-	void ClearSelection(SceneTables& scene)
+	void ClearSelection(scene::SceneTables& scene)
 	{
-		std::fill
-		(
-			scene.m_Runtime.m_IsSelected.begin(),
-			scene.m_Runtime.m_IsSelected.end(),
-			u8{ 0 }
-		);
+		std::fill(scene.m_Runtime.m_IsSelected.begin(), scene.m_Runtime.m_IsSelected.end(), u8{ 0 });
 
 		++scene.m_Runtime.m_Version;
 	}
 
-	bool IsSelected(const SceneTables& scene, NodeHandle node)
+	bool IsSelected(const scene::SceneTables& scene, scene::NodeHandle node)
 	{
 		const u32 row = RowOfNoFlush(scene.m_Runtime, node);
 
-		return row != NO_ROW && scene.m_Runtime.m_IsSelected[row] != 0;
+		return row != scene::NO_ROW && scene.m_Runtime.m_IsSelected[row] != 0;
 	}
 
-	void CollectSelection(SceneTables& scene, std::vector<NodeHandle>& out)
+	void CollectSelection(scene::SceneTables& scene, std::vector<scene::NodeHandle>& out)
 	{
 		FlushStructure(scene);
 		out.clear();
@@ -878,7 +853,7 @@ namespace scene
 		}
 	}
 
-	u32 SelectionCount(const SceneTables& scene)
+	u32 SelectionCount(const scene::SceneTables& scene)
 	{
 		u32 count = 0;
 
@@ -891,7 +866,7 @@ namespace scene
 	}
 
 	// ------------------------------------------------------------------------------------------------ transforms
-	void UpdateTransforms(SceneTables& scene, jobs::JobSystem& jobs)
+	void UpdateTransforms(scene::SceneTables& scene, jobs::JobSystem& jobs)
 	{
 		if (!BeginPropagation(scene))
 		{
@@ -928,7 +903,7 @@ namespace scene
 		EndPropagation(scene);
 	}
 
-	void UpdateTransformsSerial(SceneTables& scene)
+	void UpdateTransformsSerial(scene::SceneTables& scene)
 	{
 		if (!BeginPropagation(scene))
 		{
@@ -941,36 +916,31 @@ namespace scene
 		EndPropagation(scene);
 	}
 
-	void MarkAllDirty(SceneTables& scene)
+	void MarkAllDirty(scene::SceneTables& scene)
 	{
-		std::fill
-		(
-			scene.m_Runtime.m_LocalDirty.begin(),
-			scene.m_Runtime.m_LocalDirty.end(),
-			u8{ 1 }
-		);
+		std::fill(scene.m_Runtime.m_LocalDirty.begin(), scene.m_Runtime.m_LocalDirty.end(), u8{ 1 });
 
 		scene.m_Runtime.m_HasDirtyRows = true;
 		CountTransformEdit(scene.m_Runtime);
 	}
 
-	const core::Affine& WorldOf(SceneTables& scene, NodeHandle node)
+	const core::Affine& WorldOf(scene::SceneTables& scene, scene::NodeHandle node)
 	{
 		const u32 row = RowOf(scene, node);
 
-		return row == NO_ROW ? IDENTITY_AFFINE : scene.m_Runtime.m_Worlds[row];
+		return row == scene::NO_ROW ? IDENTITY_AFFINE : scene.m_Runtime.m_Worlds[row];
 	}
 
 	// ------------------------------------------------------------------------------------------------ checks
-	SceneCheck CheckInvariants(const SceneTables& scene)
+	SceneCheck CheckInvariants(const scene::SceneTables& scene)
 	{
-		const SceneRuntime& runtime = scene.m_Runtime;
+		const scene::SceneRuntime& runtime = scene.m_Runtime;
 		const size_t rows = scene.m_Parents.size();
 		auto fail = [](const char* message, u32 row)
 		{
 			return SceneCheck{ .m_IsValid = false,
-							   .m_Message =
-								   std::string(message) + " (row " + std::to_string(row) + ")" };
+				.m_Message =
+				std::string(message) + " (row " + std::to_string(row) + ")" };
 		};
 
 		if (runtime.m_IsStructureDirty)
@@ -978,19 +948,17 @@ namespace scene
 			return fail("structure not flushed", 0);
 		}
 
-		if (scene.m_Names.size() != rows || scene.m_Locals.size() != rows ||
-			scene.m_IsVisible.size() != rows || scene.m_ModelInstances.size() != rows ||
-			scene.m_SourceNodes.size() != rows || runtime.m_Worlds.size() != rows ||
-			runtime.m_Slots.size() != rows || runtime.m_Depths.size() != rows ||
-			runtime.m_LocalDirty.size() != rows || runtime.m_IsSelected.size() != rows)
+		if (scene.m_Names.size() != rows || scene.m_Locals.size() != rows || scene.m_IsVisible.size() != rows ||
+			scene.m_ModelInstances.size() != rows || scene.m_SourceNodes.size() != rows || runtime.m_Worlds.size() != rows ||
+			runtime.m_Slots.size() != rows || runtime.m_Depths.size() != rows || runtime.m_LocalDirty.size() != rows ||
+			runtime.m_IsSelected.size() != rows)
 		{
 			return fail("column sizes differ", 0);
 		}
 
 		if (rows == 0)
 		{
-			return runtime.m_LevelStarts.size() <= 1 ? SceneCheck{}
-													 : fail("level table is not empty", 0);
+			return runtime.m_LevelStarts.size() <= 1 ? SceneCheck{} : fail("level table is not empty", 0);
 		}
 
 		u32 previousDepth = 0;
@@ -1000,13 +968,13 @@ namespace scene
 			const u32 parent = scene.m_Parents[row];
 			const u32 depth = runtime.m_Depths[row];
 
-			if (parent == NO_ROW ? depth != 0
-								 : (parent >= row || depth != runtime.m_Depths[parent] + 1))
+			if (parent == scene::NO_ROW ? depth != 0
+				: (parent >= row || depth != runtime.m_Depths[parent] + 1))
 			{
 				return fail
 				(
-					parent != NO_ROW && parent >= row ? "parent row is not before the child"
-													  : "depth does not follow the parent",
+					parent != scene::NO_ROW && parent >= row ? "parent row is not before the child"
+															 : "depth does not follow the parent",
 					row
 				);
 			}
@@ -1034,8 +1002,7 @@ namespace scene
 
 		for (size_t level = 0; level < levels; ++level)
 		{
-			for (u32 row = runtime.m_LevelStarts[level]; row < runtime.m_LevelStarts[level + 1];
-				 ++row)
+			for (u32 row = runtime.m_LevelStarts[level]; row < runtime.m_LevelStarts[level + 1]; ++row)
 			{
 				if (runtime.m_Depths[row] != level)
 				{
@@ -1047,21 +1014,19 @@ namespace scene
 		return {};
 	}
 
-	SceneCheck CheckSavedColumns(const SceneTables& scene)
+	SceneCheck CheckSavedColumns(const scene::SceneTables& scene)
 	{
 		const size_t rows = scene.m_Parents.size();
 
 		if (scene.m_FileVersion != SCENE_FILE_VERSION)
 		{
-			return
-			{ .m_IsValid = false,
-					 .m_Message =
-						 "unsupported scene file version " + std::to_string(scene.m_FileVersion) };
+			return { .m_IsValid = false,
+				.m_Message =
+				"unsupported scene file version " + std::to_string(scene.m_FileVersion) };
 		}
 
-		if (scene.m_Names.size() != rows || scene.m_Locals.size() != rows ||
-			scene.m_IsVisible.size() != rows || scene.m_ModelInstances.size() != rows ||
-			scene.m_SourceNodes.size() != rows)
+		if (scene.m_Names.size() != rows || scene.m_Locals.size() != rows || scene.m_IsVisible.size() != rows ||
+			scene.m_ModelInstances.size() != rows || scene.m_SourceNodes.size() != rows)
 		{
 			return { .m_IsValid = false, .m_Message = "the columns have different lengths" };
 		}
@@ -1070,27 +1035,24 @@ namespace scene
 		{
 			const u32 parent = scene.m_Parents[row];
 
-			if (parent != NO_ROW && (parent >= rows || parent == row))
+			if (parent != scene::NO_ROW && (parent >= rows || parent == row))
 			{
-				return
-				{ .m_IsValid = false,
-						 .m_Message = "row " + std::to_string(row) + " has an invalid parent" };
+				return { .m_IsValid = false,
+					.m_Message = "row " + std::to_string(row) + " has an invalid parent" };
 			}
 
 			// A zero rotation passes: it can be edited and saved, and the load turns it into the identity (RepairRotation).
 			if (!IsFiniteRotation(scene.m_Locals[row].m_Rotation))
 			{
-				return
-				{ .m_IsValid = false,
-						 .m_Message =
-							 "row " + std::to_string(row) + " has a rotation that is not finite" };
+				return { .m_IsValid = false,
+					.m_Message =
+					"row " + std::to_string(row) + " has a rotation that is not finite" };
 			}
 		}
 
 		// Each row's chain is walked once: rows above an already measured row reuse its length. Walking up from every row on
 		// its own would cost rows times depth. 0 = not measured yet; a root has length 1.
-		const char* const BAD_CHAIN =
-			"the parent column has a cycle or is deeper than MAX_HIERARCHY_DEPTH";
+		const char* const BAD_CHAIN = "the parent column has a cycle or is deeper than MAX_HIERARCHY_DEPTH";
 		std::vector<u32> chainLengths(rows, 0);
 		std::vector<u32> chain;
 
@@ -1099,7 +1061,7 @@ namespace scene
 			chain.clear();
 			u32 up = row;
 
-			while (up != NO_ROW && chainLengths[up] == 0)
+			while (up != scene::NO_ROW && chainLengths[up] == 0)
 			{
 				// A cycle never reaches a root or a measured row, so it ends here too.
 				if (chain.size() >= MAX_HIERARCHY_DEPTH)
@@ -1111,7 +1073,7 @@ namespace scene
 				up = scene.m_Parents[up];
 			}
 
-			u32 length = up == NO_ROW ? 0 : chainLengths[up];
+			u32 length = up == scene::NO_ROW ? 0 : chainLengths[up];
 
 			if (chain.size() + length > MAX_HIERARCHY_DEPTH)
 			{
@@ -1127,9 +1089,9 @@ namespace scene
 		return {};
 	}
 
-	SceneCheck RebuildRuntime(SceneTables& scene)
+	SceneCheck RebuildRuntime(scene::SceneTables& scene)
 	{
-		SceneRuntime& runtime = scene.m_Runtime;
+		scene::SceneRuntime& runtime = scene.m_Runtime;
 		const SceneCheck saved = CheckSavedColumns(scene);
 
 		if (!saved.m_IsValid)
@@ -1140,11 +1102,10 @@ namespace scene
 		const u32 rowCount = static_cast<u32>(scene.m_Parents.size());
 		ResetRuntimeColumns(runtime, rowCount);
 		// Slots 0..rowCount-1 map to the rows; older generations are kept so handles from before stay stale.
-		const u32 slotCount =
-			std::max(rowCount, static_cast<u32>(runtime.m_SlotGenerations.size()));
+		const u32 slotCount = std::max(rowCount, static_cast<u32>(runtime.m_SlotGenerations.size()));
 
 		runtime.m_SlotGenerations.resize(slotCount, 1);
-		runtime.m_SlotRows.assign(slotCount, NO_ROW);
+		runtime.m_SlotRows.assign(slotCount, scene::NO_ROW);
 		runtime.m_Slots.resize(rowCount);
 		runtime.m_FreeSlots.clear();
 
@@ -1169,7 +1130,7 @@ namespace scene
 		return CheckInvariants(scene);
 	}
 
-	u64 SceneChecksum(SceneTables& scene)
+	u64 SceneChecksum(scene::SceneTables& scene)
 	{
 		FlushStructure(scene);
 		u64 hash = 0;

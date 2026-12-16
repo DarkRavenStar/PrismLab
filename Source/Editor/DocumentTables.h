@@ -77,12 +77,7 @@ namespace editor
 	// sidecar. A function pointer and its context, not a virtual call: the tables stay plain data.
 	struct ViewDecorator
 	{
-		void (*m_Decorate)(
-			const void* context,
-			u32 viewIndex,
-			graph::NodeHandle node,
-			ui::NodeRow& row
-		) = nullptr;
+		void (*m_Decorate)(const void* context, u32 viewIndex, graph::NodeHandle node, ui::NodeRow& row) = nullptr;
 		const void* m_Context = nullptr;
 	};
 
@@ -220,12 +215,7 @@ namespace editor
 	void SetStoredNodeSettings(DocumentTables& tables, u32 node, const NodeSettings& settings);
 
 	// `title` is copied and replaces frame.m_Title.
-	void AddStoredFrame
-	(
-		DocumentTables& tables,
-		const ui::FrameRow& frame,
-		const std::string& title
-	);
+	void AddStoredFrame(DocumentTables& tables, const ui::FrameRow& frame, const std::string& title);
 
 	// ---- Undo records ------------------------------------------------------------------------------------------------------
 	// Closes an edit's undo step, then drops the oldest states past the history's step limit.
@@ -258,20 +248,9 @@ namespace editor
 	u32 AddReroute(DocumentTables& tables, ui::Vec2 pos, ui::SocketType type);
 
 	// `insertion` has passed CanInsertNodes for the document that owns the tables; with no node nothing changes.
-	InsertionResult InsertNodes
-	(
-		DocumentTables& tables,
-		const NodeInsertion& insertion,
-		const char* undoLabel
-	);
+	InsertionResult InsertNodes(DocumentTables& tables, const NodeInsertion& insertion, const char* undoLabel);
 
-	void MoveSelection
-	(
-		DocumentTables& tables,
-		std::span<const u32> nodes,
-		std::span<const u32> frames,
-		ui::Vec2 delta
-	);
+	void MoveSelection(DocumentTables& tables, std::span<const u32> nodes, std::span<const u32> frames, ui::Vec2 delta);
 
 	bool InsertNodeInLink(DocumentTables& tables, const ui::LinkInsert& insert, ui::Vec2 delta);
 
@@ -279,14 +258,7 @@ namespace editor
 
 	// Connect and MoveLink: one command group that removes `movedLink` (when valid) and the link already feeding the input,
 	// adds the new one, and cancels the whole group when the graph refuses it.
-	bool ConnectReplacing
-	(
-		DocumentTables& tables,
-		u32 outputSocket,
-		u32 inputSocket,
-		u32 movedLink,
-		const char* label
-	);
+	bool ConnectReplacing(DocumentTables& tables, u32 outputSocket, u32 inputSocket, u32 movedLink, const char* label);
 
 	void DisconnectLinks(DocumentTables& tables, std::span<const u32> links);
 

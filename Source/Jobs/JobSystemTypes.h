@@ -27,8 +27,7 @@ namespace jobs
 
 #if defined(_MSC_VER)
 #pragma warning(push)
-#pragma warning(disable : 4324 \
-) // "structure was padded due to alignment specifier": the padding is intentional
+#pragma warning(disable : 4324) // "structure was padded due to alignment specifier": the padding is intentional
 #endif
 
 	// The lock of a spin-locked queue (JobQueueType::SPIN_LOCKED_DEQUE, and the foreign-thread queue in CHASE_LEV_DEQUE

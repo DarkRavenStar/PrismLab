@@ -32,11 +32,7 @@ namespace render
 	META_STRUCT(inspect)
 	struct MeshOptimizeOptions
 	{
-		META_PROPERTY
-		(
-			tooltip =
-				"Reorder triangles for the GPU post-transform vertex cache (meshopt_optimizeVertexCache)"
-		)
+		META_PROPERTY(tooltip = "Reorder triangles for the GPU post-transform vertex cache (meshopt_optimizeVertexCache)")
 		bool m_IsCacheOptimized = true;
 
 		META_PROPERTY
@@ -46,12 +42,7 @@ namespace render
 		)
 		bool m_IsFetchOptimized = true;
 
-		META_PROPERTY
-		(
-			min = 0,
-			max = 8,
-			tooltip = "Extra simplified levels per primitive; 0 keeps the full mesh only"
-		)
+		META_PROPERTY(min = 0, max = 8, tooltip = "Extra simplified levels per primitive; 0 keeps the full mesh only")
 		u32 m_LodCount = 0;
 
 		META_PROPERTY
@@ -102,24 +93,13 @@ namespace render
 	void OptimizePrimitive(ModelPrimitive& primitive, const MeshOptimizeOptions& options);
 
 	// OptimizePrimitive for every primitive of the model, in parallel when `jobSystem` is set.
-	OptimizeReport OptimizeModel
-	(
-		ModelAsset& model,
-		const MeshOptimizeOptions& options,
-		jobs::JobSystem* jobSystem
-	);
+	OptimizeReport OptimizeModel(ModelAsset& model, const MeshOptimizeOptions& options, jobs::JobSystem* jobSystem);
 
 	// Level to draw: 0 is the full mesh, k > 0 is m_Lods[k - 1]. `worldScale` converts the mesh's local error to world units (the
 	// largest axis scale of the instance), `distance` is the eye to the instance centre, `pixelsPerWorldUnit` the pixels one world
 	// unit covers at distance 1 (viewport height / (2 tan(fov / 2))). The coarsest level whose error stays under
 	// LOD_MAX_ERROR_PIXELS wins.
-	u32 SelectLOD
-	(
-		const ModelPrimitive& primitive,
-		f32 worldScale,
-		f32 distance,
-		f32 pixelsPerWorldUnit
-	);
+	u32 SelectLOD(const ModelPrimitive& primitive, f32 worldScale, f32 distance, f32 pixelsPerWorldUnit);
 
 	// The same choice from the errors of the levels alone (finest first), for callers that keep them in their own tables, with
 	// the tolerance in pixels as an argument (the model viewer scales LOD_MAX_ERROR_PIXELS with the thermal policy, Thermal.h

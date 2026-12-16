@@ -57,8 +57,7 @@ namespace graph
 	// One shift and one AND per query; unknown types never connect.
 	bool CanConnectTypes(const TypeRules& rules, SocketTypeID from, SocketTypeID to)
 	{
-		return from < rules.m_TypeCount && to < rules.m_TypeCount &&
-			(rules.m_AcceptedTypeMasks[to] >> from & 1u) != 0;
+		return from < rules.m_TypeCount && to < rules.m_TypeCount && (rules.m_AcceptedTypeMasks[to] >> from & 1u) != 0;
 	}
 
 } // namespace graph

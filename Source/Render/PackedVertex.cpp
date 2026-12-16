@@ -160,11 +160,7 @@ namespace render
 		return packed;
 	}
 
-	bool PackModelVertices(
-		const ModelAsset& model,
-		core::Array<PackedVertex>& packedVertices,
-		core::Array<u32>& baseVertices
-	)
+	bool PackModelVertices(const ModelAsset& model, core::Array<PackedVertex>& packedVertices, core::Array<u32>& baseVertices)
 	{
 		u64 vertexCount = 0;
 
@@ -193,10 +189,8 @@ namespace render
 		for (const ModelPrimitive& primitive : model.m_Primitives)
 		{
 			const std::vector<Vertex>& vertices = primitive.m_Mesh.m_Vertices;
-			const bool hasSecondUv =
-				primitive.m_SecondUv.size() == vertices.size() * MODEL_SECOND_UV_FLOATS;
-			const bool hasTangents =
-				primitive.m_Tangents.size() == vertices.size() * MODEL_TANGENT_FLOATS;
+			const bool hasSecondUv = primitive.m_SecondUv.size() == vertices.size() * MODEL_SECOND_UV_FLOATS;
+			const bool hasTangents = primitive.m_Tangents.size() == vertices.size() * MODEL_TANGENT_FLOATS;
 			core::PushReserved(baseVertices, static_cast<u32>(packedVertices.m_Count));
 
 			for (size_t vertex = 0; vertex < vertices.size(); ++vertex)
@@ -208,9 +202,9 @@ namespace render
 					(
 						vertices[vertex],
 						hasSecondUv ? primitive.m_SecondUv.data() + vertex * MODEL_SECOND_UV_FLOATS
-									: nullptr,
+							: nullptr,
 						hasTangents ? primitive.m_Tangents.data() + vertex * MODEL_TANGENT_FLOATS
-									: nullptr
+							: nullptr
 					)
 				);
 			}
@@ -235,10 +229,8 @@ namespace render
 		for (const ModelPrimitive& primitive : model.m_Primitives)
 		{
 			const std::vector<Vertex>& vertices = primitive.m_Mesh.m_Vertices;
-			const bool hasSecondUv =
-				primitive.m_SecondUv.size() == vertices.size() * MODEL_SECOND_UV_FLOATS;
-			const bool hasTangents =
-				primitive.m_Tangents.size() == vertices.size() * MODEL_TANGENT_FLOATS;
+			const bool hasSecondUv = primitive.m_SecondUv.size() == vertices.size() * MODEL_SECOND_UV_FLOATS;
+			const bool hasTangents = primitive.m_Tangents.size() == vertices.size() * MODEL_TANGENT_FLOATS;
 			packed.m_BaseVertices.push_back(static_cast<u32>(packed.m_Vertices.size()));
 
 			for (size_t v = 0; v < vertices.size(); ++v)
@@ -247,7 +239,7 @@ namespace render
 				(
 					vertices[v],
 					hasSecondUv ? primitive.m_SecondUv.data() + v * MODEL_SECOND_UV_FLOATS
-								: nullptr,
+						: nullptr,
 					hasTangents ? primitive.m_Tangents.data() + v * MODEL_TANGENT_FLOATS : nullptr
 				));
 			}

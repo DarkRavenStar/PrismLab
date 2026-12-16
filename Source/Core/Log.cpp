@@ -14,17 +14,14 @@
 
 namespace
 {
-	using core::LogContext;
-	using core::LogLevel;
-	using core::LogLevelName;
 
 	constexpr int LOG_LINE_CAPACITY = 1024;
 
 	// The one process-wide log: CORE_LOG_* takes no context, so a line logged before an application exists (or by the
 	// assert handler) needs a log that is already there. Constant-initialised. Code that is passed a context uses LogTo.
-	LogContext g_DefaultContext;
+	core::LogContext g_DefaultContext;
 
-	void DefaultSink(void*, LogLevel level, const char* message)
+	void DefaultSink(void*, core::LogLevel level, const char* message)
 	{
 #ifdef __ANDROID__
 		// stderr is not shown by logcat; tag "engine", priorities map one to one.
@@ -37,15 +34,14 @@ namespace
 
 		__android_log_write(ANDROID_PRIORITIES[static_cast<int>(level)], "engine", message);
 #else
-		std::fprintf(stderr, "[%s] %s\n", LogLevelName(level), message);
+		std::fprintf(stderr, "[%s] %s\n", core::LogLevelName(level), message);
 #ifdef __OHOS__
 		// An app's stderr is not shown by hilog, so the line goes there too; "%{public}s" keeps it readable.
-		constexpr ::LogLevel OHOS_PRIORITIES[] =
-		{ ::LOG_DEBUG,
-												   ::LOG_DEBUG,
-												   ::LOG_INFO,
-												   ::LOG_WARN,
-												   ::LOG_ERROR };
+		constexpr ::LogLevel OHOS_PRIORITIES[] = { ::LOG_DEBUG,
+			::LOG_DEBUG,
+			::LOG_INFO,
+			::LOG_WARN,
+			::LOG_ERROR };
 
 		constexpr unsigned int OHOS_LOG_DOMAIN = 0x0001;
 		const ::LogLevel priority = OHOS_PRIORITIES[static_cast<int>(level)];
@@ -57,27 +53,27 @@ namespace
 
 namespace core
 {
-	LogContext& DefaultLogContext()
+	core::LogContext& DefaultLogContext()
 	{
 		return g_DefaultContext;
 	}
 
-	void SetMinimumLogLevel(LogContext& context, LogLevel minimum)
+	void SetMinimumLogLevel(core::LogContext& context, core::LogLevel minimum)
 	{
 		context.m_MinimumLevel = minimum;
 	}
 
-	void SetLogSink(LogContext& context, LogSink sink, void* userData)
+	void SetLogSink(core::LogContext& context, LogSink sink, void* userData)
 	{
 		context.m_Sink = sink;
 		context.m_SinkUserData = userData;
 	}
 
-	void SetMinimumLogLevel(LogLevel minimum)
+	void SetMinimumLogLevel(core::LogLevel minimum)
 	{
 		SetMinimumLogLevel(g_DefaultContext, minimum);
 	}
-	LogLevel GetMinimumLogLevel()
+	core::LogLevel GetMinimumLogLevel()
 	{
 		return g_DefaultContext.m_MinimumLevel;
 	}
@@ -87,21 +83,21 @@ namespace core
 		SetLogSink(g_DefaultContext, sink, userData);
 	}
 
-	const char* LogLevelName(LogLevel level)
+	const char* core::LogLevelName(core::LogLevel level)
 	{
 		switch (level)
 		{
-		case LogLevel::TRACE: return "TRACE";
-		case LogLevel::DEBUG: return "DEBUG";
-		case LogLevel::INFO: return "INFO";
-		case LogLevel::WARNING: return "WARN";
-		case LogLevel::ERR: return "ERROR";
+		case core::LogLevel::TRACE: return "TRACE";
+		case core::LogLevel::DEBUG: return "DEBUG";
+		case core::LogLevel::INFO: return "INFO";
+		case core::LogLevel::WARNING: return "WARN";
+		case core::LogLevel::ERR: return "ERROR";
 		}
 
 		return "?";
 	}
 
-	void LogTo(const LogContext& context, LogLevel level, const char* format, ...)
+	void LogTo(const core::LogContext& context, core::LogLevel level, const char* format, ...)
 	{
 		if (level < context.m_MinimumLevel)
 		{
@@ -116,7 +112,7 @@ namespace core
 		(context.m_Sink ? context.m_Sink : DefaultSink)(context.m_SinkUserData, level, line);
 	}
 
-	void Log(LogLevel level, const char*, int, const char* format, ...)
+	void Log(core::LogLevel level, const char*, int, const char* format, ...)
 	{
 		if (level < g_DefaultContext.m_MinimumLevel)
 		{
@@ -129,6 +125,6 @@ namespace core
 		std::vsnprintf(line, sizeof(line), format, args);
 		va_end(args);
 		(g_DefaultContext.m_Sink ? g_DefaultContext.m_Sink
-								 : DefaultSink)(g_DefaultContext.m_SinkUserData, level, line);
+			: DefaultSink)(g_DefaultContext.m_SinkUserData, level, line);
 	}
 } // namespace core

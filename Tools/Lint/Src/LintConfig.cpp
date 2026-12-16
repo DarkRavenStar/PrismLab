@@ -201,8 +201,7 @@ namespace prismlint
 			case TomlType::String: return "'" + value.m_String + "'";
 			case TomlType::Integer: return std::to_string(value.m_Integer);
 			case TomlType::Boolean: return value.m_Boolean ? "True" : "False";
-			case TomlType::Array:
-				return "a list of " + std::to_string(value.m_Items.size()) + " items";
+			case TomlType::Array: return "a list of " + std::to_string(value.m_Items.size()) + " items";
 			case TomlType::Table: return "a table";
 			}
 
@@ -252,28 +251,18 @@ namespace prismlint
 		);
 
 		// A table of tables (allowed = { "a:F" = { max = 1 } }) or an array of tables (max_uses = [{ ... }]).
-		void CheckNested(
-			const std::string& where,
-			const TomlValue& value,
-			KeyKind kind,
-			std::vector<std::string>& errors
-		)
+		void CheckNested(const std::string& where, const TomlValue& value, KeyKind kind, std::vector<std::string>& errors)
 		{
 			const bool isMap = kind == KeyKind::AllowanceMap;
-			const std::span<const KeySpec> keys = isMap ? std::span<const KeySpec>(ALLOWANCE_KEYS)
-														: std::span<const KeySpec>(CAP_KEYS);
+			const std::span<const KeySpec> keys =
+				isMap ? std::span<const KeySpec>(ALLOWANCE_KEYS)
+				: std::span<const KeySpec>(CAP_KEYS);
 
 			if (isMap && value.m_Type == TomlType::Table)
 			{
 				for (std::size_t i = 0; i < value.m_Items.size(); ++i)
 				{
-					CheckTable
-					(
-						where + ".\"" + value.m_Keys[i] + "\"",
-						value.m_Items[i],
-						keys,
-						errors
-					);
+					CheckTable(where + ".\"" + value.m_Keys[i] + "\"", value.m_Items[i], keys, errors);
 				}
 
 				return;
@@ -283,22 +272,13 @@ namespace prismlint
 			{
 				for (std::size_t i = 0; i < value.m_Items.size(); ++i)
 				{
-					CheckTable
-					(
-						where + "[" + std::to_string(i) + "]",
-						value.m_Items[i],
-						keys,
-						errors
-					);
+					CheckTable(where + "[" + std::to_string(i) + "]", value.m_Items[i], keys, errors);
 				}
 
 				return;
 			}
 
-			errors.push_back
-			(
-				where + " must be " + (isMap ? "a table of tables" : "an array of tables")
-			);
+			errors.push_back(where + " must be " + (isMap ? "a table of tables" : "an array of tables"));
 		}
 
 		const KeySpec* FindKey(std::span<const KeySpec> keys, std::string_view name)
@@ -346,8 +326,7 @@ namespace prismlint
 			std::sort(allowed.begin(), allowed.end());
 			errors.push_back
 			(
-				where + ": unknown key(s) " + JoinNames(unknown, ", ") +
-				" (allowed: " + JoinNames(allowed, ", ") + ")"
+				where + ": unknown key(s) " + JoinNames(unknown, ", ") + " (allowed: " + JoinNames(allowed, ", ") + ")"
 			);
 		}
 
@@ -378,25 +357,20 @@ namespace prismlint
 			for (std::size_t i = 0; i < table.m_Items.size(); ++i)
 			{
 				const KeySpec* key = FindKey(keys, table.m_Keys[i]);
-				const bool isNested = key != nullptr &&
+				const bool isNested =
+					key != nullptr &&
 					(key->m_Kind == KeyKind::AllowanceMap || key->m_Kind == KeyKind::CapList);
 
 				if (isNested)
 				{
-					CheckNested
-					(
-						where + "." + table.m_Keys[i],
-						table.m_Items[i],
-						key->m_Kind,
-						errors
-					);
+					CheckNested(where + "." + table.m_Keys[i], table.m_Items[i], key->m_Kind, errors);
 				}
 				else if (key != nullptr && !KindMatches(table.m_Items[i], key->m_Kind))
 				{
 					errors.push_back
 					(
-						where + "." + table.m_Keys[i] + " must be a " +
-						std::string(KindLabel(key->m_Kind)) + ", not " + Describe(table.m_Items[i])
+						where + "." + table.m_Keys[i] + " must be a " + std::string(KindLabel(key->m_Kind)) + ", not " +
+						Describe(table.m_Items[i])
 					);
 				}
 			}
@@ -404,12 +378,8 @@ namespace prismlint
 
 		bool IsReservedName(std::string_view name)
 		{
-			return std::find
-				   (
-					   std::begin(RESERVED_RULE_NAMES),
-					   std::end(RESERVED_RULE_NAMES),
-					   name
-				   ) != std::end(RESERVED_RULE_NAMES);
+			return std::find(std::begin(RESERVED_RULE_NAMES), std::end(RESERVED_RULE_NAMES), name) !=
+				std::end(RESERVED_RULE_NAMES);
 		}
 
 		// The [[regex_rules]] tables that have a string id (the others already have a schema error).
@@ -446,18 +416,11 @@ namespace prismlint
 
 				if (IsReservedName(name))
 				{
-					errors.push_back
-					(
-						"regex_rules id '" + name +
-						"' is the name of a built-in rule or alias: pick another"
-					);
+					errors.push_back("regex_rules id '" + name + "' is the name of a built-in rule or alias: pick another");
 				}
 				else if (std::find(seen.begin(), seen.end(), name) != seen.end())
 				{
-					errors.push_back
-					(
-						"regex_rules id '" + name + "' is used twice: ids must be unique"
-					);
+					errors.push_back("regex_rules id '" + name + "' is used twice: ids must be unique");
 				}
 
 				seen.push_back(name);
@@ -483,52 +446,31 @@ namespace prismlint
 					{
 						errors.push_back
 						(
-							where + " " + std::string(key) + ": folder '" + folder +
-							"' does not exist under " + root.string()
+							where + " " + std::string(key) + ": folder '" + folder + "' does not exist under " + root.string()
 						);
 					}
 				}
 			}
 		}
 
-		void CheckFolders(
-			const TomlValue& document,
-			const std::filesystem::path& root,
-			std::vector<std::string>& errors
-		)
+		void CheckFolders(const TomlValue& document, const std::filesystem::path& root, std::vector<std::string>& errors)
 		{
 			for (std::size_t i = 0; i < document.m_Items.size(); ++i)
 			{
 				if (document.m_Keys[i] != REGEX_TABLE)
 				{
-					CheckFoldersOf
-					(
-						"[" + document.m_Keys[i] + "]",
-						document.m_Items[i],
-						root,
-						errors
-					);
+					CheckFoldersOf("[" + document.m_Keys[i] + "]", document.m_Items[i], root, errors);
 				}
 			}
 
 			for (const TomlValue* rule : RegexTables(document))
 			{
-				CheckFoldersOf
-				(
-					"regex_rules '" + rule->Find("id")->m_String + "'",
-					*rule,
-					root,
-					errors
-				);
+				CheckFoldersOf("regex_rules '" + rule->Find("id")->m_String + "'", *rule, root, errors);
 			}
 		}
 
 		// [[regex_rules]]: every entry is a rule table.
-		void CheckListOfTables(
-			const TableSpec* spec,
-			const TomlValue& value,
-			std::vector<std::string>& errors
-		)
+		void CheckListOfTables(const TableSpec* spec, const TomlValue& value, std::vector<std::string>& errors)
 		{
 			const std::string where(spec->m_Name);
 
@@ -541,21 +483,11 @@ namespace prismlint
 
 			for (std::size_t i = 0; i < value.m_Items.size(); ++i)
 			{
-				CheckTable
-				(
-					where + "[" + std::to_string(i) + "]",
-					value.m_Items[i],
-					spec->m_Keys,
-					errors
-				);
+				CheckTable(where + "[" + std::to_string(i) + "]", value.m_Items[i], spec->m_Keys, errors);
 			}
 		}
 
-		void CheckTables(
-			const TomlValue& document,
-			bool requiresEveryTable,
-			std::vector<std::string>& errors
-		)
+		void CheckTables(const TomlValue& document, bool requiresEveryTable, std::vector<std::string>& errors)
 		{
 			std::vector<std::string> known;
 
@@ -568,10 +500,7 @@ namespace prismlint
 			{
 				if (FindTableSpec(name) == nullptr)
 				{
-					errors.push_back
-					(
-						"unknown table [" + name + "] (known: " + JoinNames(known, ", ") + ")"
-					);
+					errors.push_back("unknown table [" + name + "] (known: " + JoinNames(known, ", ") + ")");
 				}
 			}
 
@@ -619,11 +548,7 @@ namespace prismlint
 			return value != nullptr ? value->m_String : std::string();
 		}
 
-		std::int64_t ReadInteger(
-			const TomlValue& table,
-			std::string_view key,
-			std::int64_t fallback
-		)
+		std::int64_t ReadInteger(const TomlValue& table, std::string_view key, std::int64_t fallback)
 		{
 			const TomlValue* value = table.Find(key);
 
@@ -638,11 +563,7 @@ namespace prismlint
 		}
 
 		// Sets the switch of a rule table and returns the table (nullptr when the document has none).
-		const TomlValue* ReadSwitch(
-			const TomlValue& document,
-			std::string_view name,
-			RuleSwitch& rule
-		)
+		const TomlValue* ReadSwitch(const TomlValue& document, std::string_view name, RuleSwitch& rule)
 		{
 			const TomlValue* table = document.Find(name);
 			rule.m_IsPresent = table != nullptr;
@@ -723,8 +644,8 @@ namespace prismlint
 			{
 				const TomlValue& row = caps->m_Items[i];
 				rule.m_Caps.push_back({ ReadString(row, "path"),
-										ReadString(row, "name"),
-										ReadInteger(row, "count", 0) });
+					ReadString(row, "name"),
+					ReadInteger(row, "count", 0) });
 			}
 		}
 
@@ -746,11 +667,7 @@ namespace prismlint
 		}
 	} // namespace
 
-	std::string ValidateRules(
-		const TomlValue& document,
-		const std::filesystem::path& root,
-		bool requiresEveryTable
-	)
+	std::string ValidateRules(const TomlValue& document, const std::filesystem::path& root, bool requiresEveryTable)
 	{
 		std::vector<std::string> errors;
 		CheckTables(document, requiresEveryTable, errors);
@@ -771,8 +688,7 @@ namespace prismlint
 		ReadFunctionLength(document, config.m_FunctionLength);
 		ReadHotContainers(document, config.m_HotContainers);
 
-		if (const TomlValue* table =
-				ReadSwitch(document, RULE_ANONYMOUS_NAMESPACES, config.m_AnonymousNamespaces))
+		if (const TomlValue* table = ReadSwitch(document, RULE_ANONYMOUS_NAMESPACES, config.m_AnonymousNamespaces))
 		{
 			config.m_AnonymousNamespaces.m_Dirs = ReadStrings(*table, "dirs");
 			config.m_AnonymousNamespaces.m_ExemptParts = ReadStrings(*table, "exempt_parts");
@@ -780,8 +696,7 @@ namespace prismlint
 			config.m_AnonymousNamespaces.m_MaxAllowed = ReadInteger(*table, "max_allowed", 0);
 		}
 
-		if (const TomlValue* table =
-				ReadSwitch(document, RULE_CONTROL_NESTING, config.m_ControlNesting))
+		if (const TomlValue* table = ReadSwitch(document, RULE_CONTROL_NESTING, config.m_ControlNesting))
 		{
 			config.m_ControlNesting.m_MaxDepth = ReadInteger(*table, "max_depth", 0);
 			config.m_ControlNesting.m_Allowed = ReadAllowances(*table);

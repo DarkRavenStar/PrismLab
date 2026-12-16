@@ -33,8 +33,7 @@ namespace
 	std::string_view FileStem(std::string_view path)
 	{
 		const std::size_t separator = path.find_last_of(PATH_SEPARATORS);
-		const std::string_view name =
-			separator == std::string_view::npos ? path : path.substr(separator + 1);
+		const std::string_view name = separator == std::string_view::npos ? path : path.substr(separator + 1);
 
 		const std::size_t dot = name.find_last_of('.');
 
@@ -84,9 +83,7 @@ namespace
 		// The name may hold spaces and brackets itself: the fields are counted from the last ')'.
 		std::size_t space = line.rfind(')');
 
-		for (u32 field = FIRST_FIELD_AFTER_NAME;
-			 field <= START_TIME_FIELD && space != std::string_view::npos;
-			 ++field)
+		for (u32 field = FIRST_FIELD_AFTER_NAME; field <= START_TIME_FIELD && space != std::string_view::npos; ++field)
 		{
 			space = line.find(' ', space + 1);
 		}
@@ -97,8 +94,7 @@ namespace
 		}
 
 		u64 startTime = 0;
-		const std::from_chars_result result =
-			std::from_chars(line.data() + space + 1, line.data() + line.size(), startTime);
+		const std::from_chars_result result = std::from_chars(line.data() + space + 1, line.data() + line.size(), startTime);
 
 		return result.ec == std::errc() ? startTime : 0;
 	}
@@ -134,14 +130,7 @@ namespace editor
 
 	bool IsSameFilePath(std::string_view first, std::string_view second)
 	{
-		return std::ranges::equal
-		(
-			first,
-			second,
-			{},
-			ComparablePathCharacter,
-			ComparablePathCharacter
-		);
+		return std::ranges::equal(first, second, {}, ComparablePathCharacter, ComparablePathCharacter);
 	}
 
 	void AddRecentFile(std::vector<std::string>& recentFiles, std::string_view path)
@@ -212,15 +201,10 @@ namespace editor
 	u32 ValidAutosaveInterval(u32 seconds)
 	{
 		return seconds == AUTOSAVE_OFF ? AUTOSAVE_OFF
-									   : std::max(seconds, MINIMUM_AUTOSAVE_INTERVAL_SECONDS);
+			: std::max(seconds, MINIMUM_AUTOSAVE_INTERVAL_SECONDS);
 	}
 
-	bool AdvanceAutosaveTimer(
-		AutosaveState& state,
-		const AutosaveDocument& document,
-		u32 intervalSeconds,
-		f32 elapsedSeconds
-	)
+	bool AdvanceAutosaveTimer(AutosaveState& state, const AutosaveDocument& document, u32 intervalSeconds, f32 elapsedSeconds)
 	{
 		if (document.m_Serial != state.m_DocumentSerial)
 		{
@@ -253,11 +237,7 @@ namespace editor
 		return true;
 	}
 
-	void RecordAutosave(
-		AutosaveState& state,
-		const AutosaveDocument& document,
-		std::string_view path
-	)
+	void RecordAutosave(AutosaveState& state, const AutosaveDocument& document, std::string_view path)
 	{
 		state.m_DocumentSerial = document.m_Serial;
 		state.m_WrittenRevision = document.m_Revision;
@@ -296,17 +276,11 @@ namespace editor
 		return path;
 	}
 
-	std::string FreeAutosaveFilePath(
-		std::string_view folder,
-		std::string_view documentPath,
-		u64 sessionId,
-		u32 documentSerial
-	)
+	std::string FreeAutosaveFilePath(std::string_view folder, std::string_view documentPath, u64 sessionId, u32 documentSerial)
 	{
 		for (u32 repeat = 0; repeat < AUTOSAVE_NAME_ATTEMPTS; ++repeat)
 		{
-			std::string path =
-				AutosaveFilePath(folder, documentPath, sessionId, documentSerial, repeat);
+			std::string path = AutosaveFilePath(folder, documentPath, sessionId, documentSerial, repeat);
 
 			if (IsFileMissing(path.c_str()))
 			{
@@ -317,11 +291,7 @@ namespace editor
 		return "";
 	}
 
-	std::string TakeAutosaveToRemove(
-		AutosaveState& state,
-		u32 documentSerial,
-		std::string_view savedPath
-	)
+	std::string TakeAutosaveToRemove(AutosaveState& state, u32 documentSerial, std::string_view savedPath)
 	{
 		if (documentSerial != state.m_DocumentSerial || state.m_WrittenPath.empty())
 		{
@@ -413,8 +383,7 @@ namespace editor
 		FILETIME exitTime = {};
 		FILETIME kernelTime = {};
 		FILETIME userTime = {};
-		const BOOL isRead =
-			GetProcessTimes(process, &creationTime, &exitTime, &kernelTime, &userTime);
+		const BOOL isRead = GetProcessTimes(process, &creationTime, &exitTime, &kernelTime, &userTime);
 
 		CloseHandle(process);
 

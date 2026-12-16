@@ -15,8 +15,6 @@
 
 namespace
 {
-	using namespace editor;
-
 	constexpr u32 STRESS_INSTANCE_COUNTS[] = { 1000, 10000, 50000, 100000 };
 	constexpr const char* STRESS_COUNT_LABELS[] = { "1 000", "10 000", "50 000", "100 000" };
 	constexpr f32 ORBIT_RADIANS_PER_FRAME = 0.004f;
@@ -45,9 +43,9 @@ namespace
 	}
 
 	// The x / z translation of a 3x4 affine is m_Values[3] and m_Values[11].
-	StressMapBounds MeasureMapBounds(const std::vector<render::StressInstance>& instances)
+	editor::StressMapBounds MeasureMapBounds(const std::vector<render::StressInstance>& instances)
 	{
-		StressMapBounds bounds =
+		editor::StressMapBounds bounds =
 		{
 			.m_MinX = 1e30f,
 			.m_MaxX = -1e30f,
@@ -66,9 +64,9 @@ namespace
 		return bounds;
 	}
 
-	void FormatOverlay(StressPanel& panel);
+	void FormatOverlay(editor::StressPanel& panel);
 
-	void StepStressFrame(StressPanel& panel)
+	void StepStressFrame(editor::StressPanel& panel)
 	{
 		PROFILE_ZONE("stress.step");
 
@@ -79,7 +77,7 @@ namespace
 
 		if (panel.m_BuiltInstanceCount != STRESS_INSTANCE_COUNTS[panel.m_InstanceCountIndex])
 		{
-			RebuildStressScene(panel);
+			editor::RebuildStressScene(panel);
 		}
 
 		if (panel.m_IsRunning && panel.m_IsOrbiting)
@@ -89,34 +87,23 @@ namespace
 
 		// The renderer culls, sorts and streams the same 10k to 100k instances for its picture: do not do it twice. Its stats
 		// (cull / sort / stream ms, draws) are the ones shown.
-		if (IsStressPictureShown(panel))
+		if (editor::IsStressPictureShown(panel))
 		{
 			panel.m_IsDrawStreamStale = true;
 			panel.m_Stats = panel.m_PictureStats;
 			FormatOverlay(panel);
-			panel.m_History[panel.m_HistoryWriteIndex % STRESS_HISTORY_LENGTH] =
-				panel.m_Stats.m_CpuMs;
+			panel.m_History[panel.m_HistoryWriteIndex % editor::STRESS_HISTORY_LENGTH] = panel.m_Stats.m_CpuMs;
 			++panel.m_HistoryWriteIndex;
 			++panel.m_FrameCount;
 
 			return;
 		}
 
-		const render::StressCameraState camera = render::MakeStressCamera
-		(
-			panel.m_BuiltInstanceCount,
-			2.0f,
-			DEFAULT_ASPECT,
-			panel.m_OrbitAngle
-		);
+		const render::StressCameraState camera =
+			render::MakeStressCamera(panel.m_BuiltInstanceCount, 2.0f, DEFAULT_ASPECT, panel.m_OrbitAngle);
 
-		const render::CullView view = render::MakeCullView
-		(
-			camera.m_ViewProjection,
-			camera.m_Position,
-			camera.m_FarDistance,
-			render::PassType::FORWARD
-		);
+		const render::CullView view =
+			render::MakeCullView(camera.m_ViewProjection, camera.m_Position, camera.m_FarDistance, render::PassType::FORWARD);
 
 		render::FrameStats stats;
 		render::PrepareDrawStreamSystem
@@ -133,30 +120,30 @@ namespace
 		panel.m_IsDrawStreamStale = false;
 		panel.m_Stats = stats;
 		FormatOverlay(panel);
-		panel.m_History[panel.m_HistoryWriteIndex % STRESS_HISTORY_LENGTH] = stats.m_CpuMs;
+		panel.m_History[panel.m_HistoryWriteIndex % editor::STRESS_HISTORY_LENGTH] = stats.m_CpuMs;
 		++panel.m_HistoryWriteIndex;
 		++panel.m_FrameCount;
 	}
 
 	// One frame of the panel's numbers: every frame while Run is on, else only the first, after a rebuild, and once for the Map when the
 	// 3D picture had replaced the CPU cull of its draw stream.
-	void StepStressPanel(StressPanel& panel)
+	void StepStressPanel(editor::StressPanel& panel)
 	{
-		if (IsStressPictureShown(panel))
+		if (editor::IsStressPictureShown(panel))
 		{
 			// no CPU cull while the renderer's picture is shown, even with Run off: the Map needs a fresh one when it comes back
 			panel.m_IsDrawStreamStale = true;
 		}
 
 		if (panel.m_IsRunning || panel.m_FrameCount == 0 ||
-			(panel.m_IsDrawStreamStale && !IsStressPictureShown(panel)) ||
+			(panel.m_IsDrawStreamStale && !editor::IsStressPictureShown(panel)) ||
 			panel.m_BuiltInstanceCount != STRESS_INSTANCE_COUNTS[panel.m_InstanceCountIndex])
 		{
 			StepStressFrame(panel);
 		}
 	}
 
-	void DrawMap(const StressPanel& panel, ImVec2 origin, ImVec2 size)
+	void DrawMap(const editor::StressPanel& panel, ImVec2 origin, ImVec2 size)
 	{
 		ImDrawList* drawList = ImGui::GetWindowDrawList();
 		drawList->AddRectFilled
@@ -174,7 +161,7 @@ namespace
 			return;
 		}
 
-		const StressMapBounds& bounds = panel.m_MapBounds;
+		const editor::StressMapBounds& bounds = panel.m_MapBounds;
 		const f32 pad = ui::Scaled(MAP_PADDING);
 		const f32 scale = std::min
 		(
@@ -184,11 +171,7 @@ namespace
 
 		auto toMap = [&](f32 x, f32 z)
 		{
-			return ImVec2
-			(
-				origin.x + pad + (x - bounds.m_MinX) * scale,
-				origin.y + pad + (z - bounds.m_MinZ) * scale
-			);
+			return ImVec2(origin.x + pad + (x - bounds.m_MinX) * scale, origin.y + pad + (z - bounds.m_MinZ) * scale);
 		};
 
 		const u32 stride = static_cast<u32>(instances.size()) / MAP_POINT_BUDGET + 1;
@@ -197,11 +180,7 @@ namespace
 
 		for (u32 i = 0; i < instances.size(); i += stride) // every instance, faint
 		{
-			const ImVec2 point = toMap
-			(
-				instances[i].m_WorldFromLocal.m_Values[3],
-				instances[i].m_WorldFromLocal.m_Values[11]
-			);
+			const ImVec2 point = toMap(instances[i].m_WorldFromLocal.m_Values[3], instances[i].m_WorldFromLocal.m_Values[11]);
 
 			drawList->AddRectFilled
 			(
@@ -222,40 +201,21 @@ namespace
 				continue;
 			}
 
-			const ImVec2 point = toMap
-			(
-				instances[rows[i]].m_WorldFromLocal.m_Values[3],
-				instances[rows[i]].m_WorldFromLocal.m_Values[11]
-			);
+			const ImVec2 point =
+				toMap(instances[rows[i]].m_WorldFromLocal.m_Values[3], instances[rows[i]].m_WorldFromLocal.m_Values[11]);
 
-			drawList->AddRectFilled
-			(
-				point,
-				ImVec2(point.x + visibleDotSize, point.y + visibleDotSize),
-				colour
-			);
+			drawList->AddRectFilled(point, ImVec2(point.x + visibleDotSize, point.y + visibleDotSize), colour);
 		}
 
-		const render::StressCameraState camera = render::MakeStressCamera
-		(
-			panel.m_BuiltInstanceCount,
-			2.0f,
-			DEFAULT_ASPECT,
-			panel.m_OrbitAngle
-		);
+		const render::StressCameraState camera =
+			render::MakeStressCamera(panel.m_BuiltInstanceCount, 2.0f, DEFAULT_ASPECT, panel.m_OrbitAngle);
 
 		const ImVec2 cam = toMap(camera.m_Position.x, camera.m_Position.z);
-		drawList->AddCircleFilled
-		(
-			cam,
-			ui::Scaled(MAP_CAMERA_RADIUS),
-			ui::ThemeColor(ui::ColorRole::ACTIVE_NODE),
-			16
-		);
+		drawList->AddCircleFilled(cam, ui::Scaled(MAP_CAMERA_RADIUS), ui::ThemeColor(ui::ColorRole::ACTIVE_NODE), 16);
 	}
 
 	// The renderer's picture, scaled to the free area with the statistics over its corner; false when there is no picture yet.
-	bool DrawPicture(const StressPanel& panel)
+	bool DrawPicture(const editor::StressPanel& panel)
 	{
 		if (panel.m_TextureId == 0 || panel.m_TextureWidth == 0 || panel.m_TextureHeight == 0)
 		{
@@ -263,11 +223,9 @@ namespace
 		}
 
 		const ImVec2 available = ImGui::GetContentRegionAvail();
-		const f32 aspect =
-			static_cast<f32>(panel.m_TextureWidth) / static_cast<f32>(panel.m_TextureHeight);
+		const f32 aspect = static_cast<f32>(panel.m_TextureWidth) / static_cast<f32>(panel.m_TextureHeight);
 
-		const f32 width =
-			std::max(std::min(available.x, available.y * aspect), ui::Scaled(MIN_PICTURE_SIDE));
+		const f32 width = std::max(std::min(available.x, available.y * aspect), ui::Scaled(MIN_PICTURE_SIDE));
 
 		const ImVec2 size(width, width / aspect);
 		ImGui::Image(ImTextureRef(static_cast<ImTextureID>(panel.m_TextureId)), size);
@@ -280,11 +238,7 @@ namespace
 		drawList->AddRectFilled
 		(
 			ImVec2(corner.x + offset, corner.y + offset),
-			ImVec2
-			(
-				corner.x + offset + paddingX * 2.0f + textSize.x,
-				corner.y + offset + paddingY * 2.0f + textSize.y
-			),
+			ImVec2(corner.x + offset + paddingX * 2.0f + textSize.x, corner.y + offset + paddingY * 2.0f + textSize.y),
 			ui::ThemeColor(ui::ColorRole::OVERLAY_BACKGROUND),
 			ui::Scaled(OVERLAY_ROUNDING)
 		);
@@ -300,7 +254,7 @@ namespace
 	}
 
 	// The statistics over the picture, in the panel and in the Viewport slot.
-	void FormatOverlay(StressPanel& panel)
+	void FormatOverlay(editor::StressPanel& panel)
 	{
 		const render::FrameStats& stats = panel.m_Stats;
 		std::snprintf
@@ -311,7 +265,7 @@ namespace
 			stats.m_InstancesTotal,
 			stats.m_InstancesVisible,
 			stats.m_InstancesTotal ? 100.0 * stats.m_InstancesVisible / stats.m_InstancesTotal
-								   : 0.0,
+				: 0.0,
 			stats.m_DrawCalls,
 			static_cast<double>(stats.m_CpuMs),
 			static_cast<double>(stats.m_CullMs),
@@ -322,20 +276,18 @@ namespace
 
 	// The area the 3D picture fills, in pixels (0 x 0 outside the 3D mode): the host renders the picture at this size
 	// (StressPictureRequest). True when the panel shows the 3D picture.
-	bool RecordPictureArea(StressPanel& panel)
+	bool RecordPictureArea(editor::StressPanel& panel)
 	{
 		const ImVec2 pictureArea = ImGui::GetContentRegionAvail();
 		const ImVec2 framebufferScale = ImGui::GetIO().DisplayFramebufferScale;
 		const bool showsPicture = panel.m_DisplayMode == 1;
-		panel.m_PictureAreaWidth =
-			showsPicture ? static_cast<u32>(std::max(pictureArea.x * framebufferScale.x, 0.0f)) : 0;
-		panel.m_PictureAreaHeight =
-			showsPicture ? static_cast<u32>(std::max(pictureArea.y * framebufferScale.y, 0.0f)) : 0;
+		panel.m_PictureAreaWidth = showsPicture ? static_cast<u32>(std::max(pictureArea.x * framebufferScale.x, 0.0f)) : 0;
+		panel.m_PictureAreaHeight = showsPicture ? static_cast<u32>(std::max(pictureArea.y * framebufferScale.y, 0.0f)) : 0;
 
 		return showsPicture;
 	}
 
-	void DrawStressControls(StressPanel& panel)
+	void DrawStressControls(editor::StressPanel& panel)
 	{
 		ImGui::SetNextItemWidth(ui::Scaled(COUNT_COMBO_WIDTH));
 		constexpr const char* INSTANCE_TOOLTIP =
@@ -345,11 +297,7 @@ namespace
 		{
 			for (int choice = 0; choice < 4; ++choice)
 			{
-				if (ImGui::Selectable
-					(
-						STRESS_COUNT_LABELS[choice],
-						panel.m_InstanceCountIndex == choice
-					))
+				if (ImGui::Selectable(STRESS_COUNT_LABELS[choice], panel.m_InstanceCountIndex == choice))
 				{
 					panel.m_InstanceCountIndex = choice;
 				}
@@ -369,10 +317,7 @@ namespace
 		ui::ItemTooltip("Move the camera around the scene; it moves only while Run is on.");
 		ImGui::SameLine();
 		ImGui::Checkbox("Run", &panel.m_IsRunning);
-		ui::ItemTooltip
-		(
-			"Cull, sort and stream a new frame every time; when off, the last frame stays."
-		);
+		ui::ItemTooltip("Cull, sort and stream a new frame every time; when off, the last frame stays.");
 
 		ImGui::RadioButton("Map", &panel.m_DisplayMode, 0);
 		ui::ItemTooltip("Show the scene as a top-down map in this panel.");
@@ -385,7 +330,7 @@ namespace
 		panel.m_WantsPicture = panel.m_DisplayMode == 1 || panel.m_ShowsInViewport;
 	}
 
-	void DrawStressNumbers(const StressPanel& panel)
+	void DrawStressNumbers(const editor::StressPanel& panel)
 	{
 		const render::FrameStats& s = panel.m_Stats;
 		// Wrapped: the dock is often narrower than these two lines.
@@ -412,23 +357,16 @@ namespace
 		);
 
 		char overlay[48];
-		const u32 last =
-			(panel.m_HistoryWriteIndex + STRESS_HISTORY_LENGTH - 1) % STRESS_HISTORY_LENGTH;
-		std::snprintf
-		(
-			overlay,
-			sizeof(overlay),
-			"CPU %.3f ms",
-			static_cast<double>(panel.m_History[last])
-		);
+		const u32 last = (panel.m_HistoryWriteIndex + editor::STRESS_HISTORY_LENGTH - 1) % editor::STRESS_HISTORY_LENGTH;
+		std::snprintf(overlay, sizeof(overlay), "CPU %.3f ms", static_cast<double>(panel.m_History[last]));
 
 		ImGui::PushStyleColor(ImGuiCol_PlotLines, ui::ThemeColor(ui::ColorRole::ACCENT_HOVERED));
 		ImGui::PlotLines
 		(
 			"##cpu",
 			panel.m_History,
-			static_cast<int>(STRESS_HISTORY_LENGTH),
-			static_cast<int>(panel.m_HistoryWriteIndex % STRESS_HISTORY_LENGTH),
+			static_cast<int>(editor::STRESS_HISTORY_LENGTH),
+			static_cast<int>(panel.m_HistoryWriteIndex % editor::STRESS_HISTORY_LENGTH),
 			overlay,
 			0.0f,
 			FLT_MAX,
@@ -496,13 +434,7 @@ namespace editor
 		panel.m_Scene = render::StressScene{};
 		const u32 count = STRESS_INSTANCE_COUNTS[panel.m_InstanceCountIndex];
 		const f64 startMs = NowMs();
-		render::CreateStressScene
-		(
-			panel.m_Scene,
-			{ .m_InstanceCount = count },
-			DEFAULT_ASPECT,
-			panel.m_Context.m_Allocator
-		);
+		render::CreateStressScene(panel.m_Scene, { .m_InstanceCount = count }, DEFAULT_ASPECT, panel.m_Context.m_Allocator);
 
 		panel.m_BuildMs = static_cast<f32>(NowMs() - startMs);
 		panel.m_MapBounds = MeasureMapBounds(panel.m_Scene.m_SourceInstances);
@@ -512,11 +444,7 @@ namespace editor
 		std::fill(std::begin(panel.m_History), std::end(panel.m_History), 0.0f);
 	}
 
-	StressPictureSize StressPictureRequest(
-		const StressPanel& panel,
-		u32 viewportWidth,
-		u32 viewportHeight
-	)
+	StressPictureSize StressPictureRequest(const StressPanel& panel, u32 viewportWidth, u32 viewportHeight)
 	{
 		StressPictureSize size;
 

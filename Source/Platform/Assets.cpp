@@ -27,12 +27,7 @@ namespace
 #if PLATFORM_IS_WINDOWS
 		wchar_t widePath[WIDE_PATH_CAPACITY];
 
-		if (!platform::detail::ConvertUTF8ToWidePath
-			(
-				path,
-				widePath,
-				static_cast<int>(WIDE_PATH_CAPACITY)
-			))
+		if (!platform::detail::ConvertUTF8ToWidePath(path, widePath, static_cast<int>(WIDE_PATH_CAPACITY)))
 		{
 			return nullptr;
 		}
@@ -83,8 +78,7 @@ namespace platform
 			if (character == '/' || character == '\0')
 			{
 				const bool isEmpty = componentLength == 0;
-				const bool isDotComponent =
-					componentLength > 0 && componentDots == componentLength && componentLength <= 2;
+				const bool isDotComponent = componentLength > 0 && componentDots == componentLength && componentLength <= 2;
 
 				if (isEmpty || isDotComponent)
 				{
@@ -102,8 +96,7 @@ namespace platform
 			}
 
 			// Backslashes, drive colons and control characters would mean different things on different platforms.
-			if (character == '\\' || character == ':' ||
-				static_cast<unsigned char>(character) < 0x20)
+			if (character == '\\' || character == ':' || static_cast<unsigned char>(character) < 0x20)
 			{
 				return false;
 			}
@@ -118,12 +111,7 @@ namespace platform
 		}
 	}
 
-	PlatformStatus JoinAssetPath(
-		const char* root,
-		const char* path,
-		char* output,
-		u32 outputCapacity
-	)
+	PlatformStatus JoinAssetPath(const char* root, const char* path, char* output, u32 outputCapacity)
 	{
 		if (!IsValidAssetPath(path) || root == nullptr || output == nullptr || outputCapacity == 0)
 		{
@@ -168,7 +156,7 @@ namespace platform
 		asset = Asset{};
 
 		return IsValidAssetPath(path) ? PlatformStatus::UNAVAILABLE
-									  : PlatformStatus::INVALID_ARGUMENT;
+			: PlatformStatus::INVALID_ARGUMENT;
 	}
 
 	PlatformStatus ReadAsset(Asset&, u64, std::span<u8>, u64& bytesRead)
@@ -188,8 +176,7 @@ namespace platform
 	{
 		asset = Asset{};
 		char fullPath[MAX_ASSET_PATH_BYTES + ASSET_ROOT_CAPACITY + 2];
-		const PlatformStatus joined =
-			JoinAssetPath(context.m_AssetRootDirectory, path, fullPath, sizeof(fullPath));
+		const PlatformStatus joined = JoinAssetPath(context.m_AssetRootDirectory, path, fullPath, sizeof(fullPath));
 
 		if (joined != PlatformStatus::OK)
 		{
@@ -285,11 +272,7 @@ namespace platform
 	}
 #endif
 
-	PlatformStatus ReadWholeAsset(
-		const PlatformContext& context,
-		const char* path,
-		std::vector<u8>& bytes
-	)
+	PlatformStatus ReadWholeAsset(const PlatformContext& context, const char* path, std::vector<u8>& bytes)
 	{
 		bytes.clear();
 		Asset asset;
@@ -309,8 +292,7 @@ namespace platform
 
 		bytes.resize(static_cast<std::size_t>(asset.m_SizeBytes));
 		u64 bytesRead = 0;
-		const PlatformStatus read =
-			ReadAsset(asset, 0, std::span<u8>(bytes.data(), bytes.size()), bytesRead);
+		const PlatformStatus read = ReadAsset(asset, 0, std::span<u8>(bytes.data(), bytes.size()), bytesRead);
 
 		CloseAsset(asset);
 

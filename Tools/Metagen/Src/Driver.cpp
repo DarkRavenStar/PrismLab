@@ -119,12 +119,7 @@ namespace metagen
 			return Fnv1a64(key);
 		}
 
-		void ProcessJob(
-			Job& job,
-			const RunOptions& options,
-			uint64_t seed,
-			const std::map<std::string, CacheEntry>& cache
-		)
+		void ProcessJob(Job& job, const RunOptions& options, uint64_t seed, const std::map<std::string, CacheEntry>& cache)
 		{
 			METAGEN_ZONE("metagen file");
 			std::string text;
@@ -149,8 +144,7 @@ namespace metagen
 			job.m_NewEntry.m_LastWriteTime = job.m_Time;
 			auto found = cache.find(job.m_Input);
 
-			if (found != cache.end() && found->second.m_Hash == job.m_NewEntry.m_Hash &&
-				job.m_OutputExists)
+			if (found != cache.end() && found->second.m_Hash == job.m_NewEntry.m_Hash && job.m_OutputExists)
 			{
 				job.m_IsCacheHit = true; // touched, not changed
 				job.m_NewEntry.m_Types = found->second.m_Types;
@@ -167,8 +161,8 @@ namespace metagen
 
 				for (const Diagnostic& d : model.m_Diagnostics)
 				{
-					job.m_Messages += job.m_Input + ":" + std::to_string(d.m_Line) + ":" +
-						std::to_string(d.m_Column) + ": error: " + d.m_Message + "\n";
+					job.m_Messages += job.m_Input + ":" + std::to_string(d.m_Line) + ":" + std::to_string(d.m_Column) +
+						": error: " + d.m_Message + "\n";
 				}
 
 				return;
@@ -176,10 +170,7 @@ namespace metagen
 
 			for (const TypeDeclaration& type : model.m_Types)
 			{
-				job.m_NewEntry.m_Types.push_back
-				(
-					{ type.QualifiedName(), type.m_Line, HLSLSourceOf(type) }
-				);
+				job.m_NewEntry.m_Types.push_back({ type.QualifiedName(), type.m_Line, HLSLSourceOf(type) });
 			}
 
 			EmitOptions emit;
@@ -234,8 +225,8 @@ namespace metagen
 		// \t\t<hlsl text>: the generated HLSL of the type above.
 		bool IsHLSLLine(std::string_view line, const CacheEntry* lastEntry)
 		{
-			return line.substr(0, CACHE_HLSL_PREFIX.size()) == CACHE_HLSL_PREFIX &&
-				lastEntry != nullptr && !lastEntry->m_Types.empty();
+			return line.substr(0, CACHE_HLSL_PREFIX.size()) == CACHE_HLSL_PREFIX && lastEntry != nullptr &&
+				!lastEntry->m_Types.empty();
 		}
 
 		void ApplyHLSLLine(std::string_view line, CacheEntry& entry)
@@ -275,8 +266,7 @@ namespace metagen
 			int consumed = 0;
 			const std::string copy(line);
 
-			if (std::sscanf(copy.c_str(), "%llx %llu %lld %n", &hash, &size, &time, &consumed) !=
-					3 ||
+			if (std::sscanf(copy.c_str(), "%llx %llu %lld %n", &hash, &size, &time, &consumed) != 3 ||
 				consumed <= 0)
 			{
 				return nullptr;
@@ -303,14 +293,7 @@ namespace metagen
 			LineReader reader{ text };
 			std::string_view line;
 			char header[64];
-			std::snprintf
-			(
-				header,
-				sizeof(header),
-				"%s %016llx",
-				CACHE_MAGIC.data(),
-				static_cast<unsigned long long>(seed)
-			);
+			std::snprintf(header, sizeof(header), "%s %016llx", CACHE_MAGIC.data(), static_cast<unsigned long long>(seed));
 
 			if (!reader.Next(line) || line != header)
 			{
@@ -370,7 +353,8 @@ namespace metagen
 		std::vector<Job> NameJobs(const RunOptions& options, int& exitCode)
 		{
 			std::error_code ec;
-			const fs::path includeRoot = options.m_IncludeRoot.empty()
+			const fs::path includeRoot =
+				options.m_IncludeRoot.empty()
 				? fs::path()
 				: fs::absolute(options.m_IncludeRoot, ec).lexically_normal();
 
@@ -411,13 +395,9 @@ namespace metagen
 				{
 					const size_t dot = job.m_IncludePath.find_last_of('.');
 					const size_t slash = job.m_IncludePath.find_last_of('/');
-					const bool hasExtension =
-						dot != std::string::npos && (slash == std::string::npos || dot > slash);
+					const bool hasExtension = dot != std::string::npos && (slash == std::string::npos || dot > slash);
 
-					job.m_Stem = MakeIdentifier
-					(
-						hasExtension ? job.m_IncludePath.substr(0, dot) : job.m_IncludePath
-					);
+					job.m_Stem = MakeIdentifier(hasExtension ? job.m_IncludePath.substr(0, dot) : job.m_IncludePath);
 				}
 
 				auto [it, inserted] = nameOwner.emplace(job.m_Stem, job.m_Input);
@@ -438,8 +418,7 @@ namespace metagen
 					continue;
 				}
 
-				job.m_Output =
-					NormalizePath(fs::path(options.m_OutputDirectory) / (job.m_Stem + ".meta.cpp"));
+				job.m_Output = NormalizePath(fs::path(options.m_OutputDirectory) / (job.m_Stem + ".meta.cpp"));
 			}
 
 			return jobs;
@@ -453,8 +432,7 @@ namespace metagen
 
 			for (const auto& [expectedInput, expectedOutput] : options.m_ExpectedOutputs)
 			{
-				const std::string input =
-					NormalizePath(fs::absolute(expectedInput, ec).lexically_normal());
+				const std::string input = NormalizePath(fs::absolute(expectedInput, ec).lexically_normal());
 
 				const std::string output = NormalizePath(fs::path(expectedOutput));
 				const Job* owner = nullptr;
@@ -479,7 +457,7 @@ namespace metagen
 						input.c_str(),
 						output.c_str(),
 						owner == nullptr ? "no output for this input"
-										 : ("'" + owner->m_Output + "'").c_str()
+							: ("'" + owner->m_Output + "'").c_str()
 					);
 
 					isMatching = false;
@@ -611,11 +589,7 @@ namespace metagen
 		}
 
 		// Stat-based hit test of one job (directory_entry caches size and time). False when the input is not a regular file.
-		bool StatJob(
-			Job& job,
-			const std::set<std::string>& existingOutputs,
-			const std::map<std::string, CacheEntry>& cache
-		)
+		bool StatJob(Job& job, const std::set<std::string>& existingOutputs, const std::map<std::string, CacheEntry>& cache)
 		{
 			std::error_code ec;
 			const fs::directory_entry entry(fs::path(job.m_Input), ec);
@@ -630,8 +604,8 @@ namespace metagen
 			job.m_OutputExists = existingOutputs.count(job.m_Output) != 0;
 			auto found = cache.find(job.m_Input);
 
-			if (found != cache.end() && found->second.m_Size == job.m_Size &&
-				found->second.m_LastWriteTime == job.m_Time && job.m_OutputExists)
+			if (found != cache.end() && found->second.m_Size == job.m_Size && found->second.m_LastWriteTime == job.m_Time &&
+				job.m_OutputExists)
 			{
 				job.m_IsCacheHit = true;
 				job.m_NewEntry = found->second;
@@ -643,8 +617,7 @@ namespace metagen
 		// Serial: stat-based hits, one attribute query per input.
 		void StatJobs(RunState& state)
 		{
-			const std::set<std::string> existingOutputs =
-				ListExistingOutputs(state.m_Options.m_OutputDirectory);
+			const std::set<std::string> existingOutputs = ListExistingOutputs(state.m_Options.m_OutputDirectory);
 
 			for (Job& job : state.m_Jobs)
 			{
@@ -685,8 +658,7 @@ namespace metagen
 				return;
 			}
 
-			const unsigned workers =
-				toolscommon::ResolveWorkerCount(state.m_Options.m_JobCount, pendingJobs.size());
+			const unsigned workers = toolscommon::ResolveWorkerCount(state.m_Options.m_JobCount, pendingJobs.size());
 
 			toolscommon::ParallelFor
 			(
@@ -715,8 +687,7 @@ namespace metagen
 
 				for (const CachedType& type : job.m_NewEntry.m_Types)
 				{
-					auto [place, isFirst] =
-						definedAt.emplace(type.m_QualifiedName, std::make_pair(&job, type.m_Line));
+					auto [place, isFirst] = definedAt.emplace(type.m_QualifiedName, std::make_pair(&job, type.m_Line));
 
 					if (isFirst)
 					{
@@ -831,12 +802,7 @@ namespace metagen
 
 			if (hlslWrite < 0)
 			{
-				std::fprintf
-				(
-					stderr,
-					"%s: error: cannot write file\n",
-					state.m_Options.m_HlslHeader.c_str()
-				);
+				std::fprintf(stderr, "%s: error: cannot write file\n", state.m_Options.m_HlslHeader.c_str());
 
 				state.m_ExitCode = 2;
 			}
@@ -868,12 +834,7 @@ namespace metagen
 
 			if (registryWrite < 0)
 			{
-				std::fprintf
-				(
-					stderr,
-					"%s: error: cannot write file\n",
-					state.m_RegistryPath.c_str()
-				);
+				std::fprintf(stderr, "%s: error: cannot write file\n", state.m_RegistryPath.c_str());
 
 				state.m_ExitCode = 2;
 			}
@@ -951,8 +912,8 @@ namespace metagen
 			std::string text = EscapeDepfilePath
 							   (
 								   state.m_Options.m_Stamp.empty()
-									   ? state.m_RegistryPath
-									   : NormalizePath(fs::absolute(state.m_Options.m_Stamp, ec))
+								   	? state.m_RegistryPath
+																   : NormalizePath(fs::absolute(state.m_Options.m_Stamp, ec))
 							   ) +
 				":";
 
@@ -992,11 +953,9 @@ namespace metagen
 		RunState state(options, stats);
 		state.m_Seed = OptionsSeed(options);
 		const std::string targetId = MakeIdentifier(options.m_Target);
-		state.m_CachePath =
-			NormalizePath(fs::path(options.m_OutputDirectory) / (targetId + ".metagen-cache"));
+		state.m_CachePath = NormalizePath(fs::path(options.m_OutputDirectory) / (targetId + ".metagen-cache"));
 
-		state.m_RegistryPath =
-			NormalizePath(fs::path(options.m_OutputDirectory) / (targetId + ".registry.meta.cpp"));
+		state.m_RegistryPath = NormalizePath(fs::path(options.m_OutputDirectory) / (targetId + ".registry.meta.cpp"));
 
 		if (!PrepareJobs(state))
 		{

@@ -105,19 +105,13 @@ namespace render
 		}
 
     // Only MASK tests alpha; OPAQUE ignores the texture's alpha, BLEND blends instead.
-		constants.m_EmissiveCutoff[3] =
-			material.m_AlphaMode == AlphaMode::MASK ? material.m_AlphaCutoff : NO_ALPHA_TEST;
+		constants.m_EmissiveCutoff[3] = material.m_AlphaMode == AlphaMode::MASK ? material.m_AlphaCutoff : NO_ALPHA_TEST;
 		constants.m_Dielectric[0] = DielectricF0FromIor(material.m_Ior);
 		constants.m_Dielectric[1] = material.m_SpecularFactor;
 		constants.m_Dielectric[2] = material.m_AlphaMode == AlphaMode::BLEND ? 1.0f : 0.0f;
 		// The bits travel as they are: nothing computes with this float, the shader reads it back with asuint.
 		constants.m_Dielectric[3] = std::bit_cast<f32>(PBRFeaturesOf(material));
-		std::memcpy
-		(
-			constants.m_SpecularColor,
-			material.m_SpecularColor,
-			sizeof material.m_SpecularColor
-		);
+		std::memcpy(constants.m_SpecularColor, material.m_SpecularColor, sizeof material.m_SpecularColor);
 
 		constants.m_Clearcoat[0] = material.m_ClearcoatFactor;
 		constants.m_Clearcoat[1] = material.m_ClearcoatRoughness;
@@ -126,12 +120,7 @@ namespace render
 		constants.m_Transmission[1] = material.m_ThicknessFactor;
 		constants.m_Transmission[2] = material.m_AttenuationDistance;
 		constants.m_Transmission[3] = material.m_Ior;
-		std::memcpy
-		(
-			constants.m_Attenuation,
-			material.m_AttenuationColor,
-			sizeof material.m_AttenuationColor
-		);
+		std::memcpy(constants.m_Attenuation, material.m_AttenuationColor, sizeof material.m_AttenuationColor);
 
 		std::memcpy(constants.m_Sheen, material.m_SheenColor, sizeof material.m_SheenColor);
 		constants.m_Sheen[3] = material.m_SheenRoughness;

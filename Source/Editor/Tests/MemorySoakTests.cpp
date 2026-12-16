@@ -35,12 +35,7 @@ namespace
 		const u32 second = document.AddNode(NODE_KIND, { .x = x, .y = NODE_SPACING });
 		REQUIRE(first != ui::INVALID_INDEX);
 		REQUIRE(second != ui::INVALID_INDEX);
-		document.MoveSelection
-		(
-			std::vector<u32>{ first, second },
-			std::vector<u32>{},
-			{ .x = 3.0f, .y = 2.0f }
-		);
+		document.MoveSelection(std::vector<u32>{ first, second }, std::vector<u32>{}, { .x = 3.0f, .y = 2.0f });
 
 		document.EndCoalescing();
 		CHECK(!document.View().m_Nodes.empty());
@@ -72,17 +67,18 @@ namespace
 
 TEST_CASE("MemorySoakTenThousandEditFramesLeaveNoBlockBehind")
 {
-	core::AllocationTracker tracker{ .m_Parent = core::HeapAllocator(),
-									 .m_Name = "soak",
-									 .m_GuardSize = SOAK_GUARD_BYTES };
+	core::AllocationTracker tracker{
+		.m_Parent = core::HeapAllocator(),
+		.m_Name = "soak",
+		.m_GuardSize = SOAK_GUARD_BYTES,
+	};
 
 	u32 totalFrames = 0;
 
 	while (totalFrames < SOAK_FRAME_COUNT)
 	{
 		{
-			editor::GraphDocument
-				document("soak", nullptr, nullptr, core::TrackingAllocator(tracker));
+			editor::GraphDocument document("soak", nullptr, nullptr, core::TrackingAllocator(tracker));
 
 			core::AllocationStats afterWarmup;
 
@@ -120,9 +116,11 @@ TEST_CASE("MemorySoakTenThousandEditFramesLeaveNoBlockBehind")
 
 TEST_CASE("MemorySoakTrackerSeesAnIntentionalLeak")
 {
-	core::AllocationTracker tracker{ .m_Parent = core::HeapAllocator(),
-									 .m_Name = "leak",
-									 .m_GuardSize = SOAK_GUARD_BYTES };
+	core::AllocationTracker tracker{
+		.m_Parent = core::HeapAllocator(),
+		.m_Name = "leak",
+		.m_GuardSize = SOAK_GUARD_BYTES,
+	};
 
 	const core::Allocator allocator = core::TrackingAllocator(tracker);
 	void* leaked = core::Allocate(allocator, 64, alignof(u64));

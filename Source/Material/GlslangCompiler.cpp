@@ -32,11 +32,7 @@ namespace material
 
 #ifdef PRISMLAB_HAS_GLSLANG
 	// Checks the request and picks the stage; false (with `output.m_Message` set) when glslang cannot compile it.
-	static bool PrepareGlslangRequest(
-		const ShaderRequest& request,
-		EShLanguage& stage,
-		GlslangCompileOutput& output
-	)
+	static bool PrepareGlslangRequest(const ShaderRequest& request, EShLanguage& stage, GlslangCompileOutput& output)
 	{
 		if (request.m_Target != ShaderTarget::SPIRV)
 		{
@@ -85,11 +81,7 @@ namespace material
 	}
 
 	// Parses, links and converts the HLSL of a checked request to SPIR-V.
-	static void RunGlslang(
-		const ShaderRequest& request,
-		EShLanguage stage,
-		GlslangCompileOutput& output
-	)
+	static void RunGlslang(const ShaderRequest& request, EShLanguage stage, GlslangCompileOutput& output)
 	{
 		glslang::TShader shader(stage);
 		const char* source = request.m_Hlsl.data();
@@ -102,8 +94,7 @@ namespace material
 		shader.setEnvTarget(glslang::EShTargetSpv, glslang::EShTargetSpv_1_3);
 		// DXC's vk::combinedImageSampler pairs use one combined descriptor per texture slot.
 		shader.setTextureSamplerTransformMode(EShTexSampTransUpgradeTextureRemoveSampler);
-		const EShMessages messages =
-			static_cast<EShMessages>(EShMsgSpvRules | EShMsgVulkanRules | EShMsgReadHlsl);
+		const EShMessages messages = static_cast<EShMessages>(EShMsgSpvRules | EShMsgVulkanRules | EShMsgReadHlsl);
 
 		if (!shader.parse(GetDefaultResources(), 100, false, messages))
 		{

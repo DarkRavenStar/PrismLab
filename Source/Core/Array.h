@@ -116,14 +116,8 @@ namespace core
 			return false;
 		}
 
-		void* items = Reallocate
-		(
-			array.m_Allocator,
-			array.m_Items,
-			sizeof(T) * array.m_Capacity,
-			sizeof(T) * capacity,
-			alignof(T)
-		);
+		void* items =
+			Reallocate(array.m_Allocator, array.m_Items, sizeof(T) * array.m_Capacity, sizeof(T) * capacity, alignof(T));
 
 		if (!items)
 		{
@@ -162,11 +156,7 @@ namespace core
 
 	// Grows with value-initialised elements (`fill` when given) or shrinks (capacity is kept).
 	template <typename T>
-	[[nodiscard]] bool SetCount(
-		Array<T>& array,
-		u64 count,
-		const std::type_identity_t<T>& fill = T{}
-	)
+	[[nodiscard]] bool SetCount(Array<T>& array, u64 count, const std::type_identity_t<T>& fill = T{})
 	{
 		const T copy = fill; // `fill` may live in the block that Reserve moves
 

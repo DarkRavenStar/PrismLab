@@ -128,11 +128,11 @@ namespace profile
 	{
 		// +1 so a zone that starts at the origin never reads as "not started" (0) in StatisticsZone.
 		return 1 +
-			static_cast<u64>(std::chrono::duration_cast<std::chrono::microseconds>
+			static_cast<u64>
 			(
-								 std::chrono::steady_clock::now() - g_ClockOrigin
-			)
-								 .count());
+				   std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - g_ClockOrigin)
+					   .count()
+			);
 	}
 
 	u32 DroppedZoneCount()
@@ -206,8 +206,8 @@ namespace profile
 			if (name != nullptr) // a slot taken but not written yet holds no name
 			{
 				durations.push_back(ZoneDuration{ .m_Name = name,
-												  .m_DurationMicroseconds =
-													  zone.m_DurationMicroseconds });
+					.m_DurationMicroseconds =
+					zone.m_DurationMicroseconds });
 			}
 		}
 
@@ -230,7 +230,7 @@ namespace profile
 			std::size_t end = begin + 1;
 
 			while (end < durations.size() &&
-				   std::strcmp(durations[begin].m_Name, durations[end].m_Name) == 0)
+				std::strcmp(durations[begin].m_Name, durations[end].m_Name) == 0)
 			{
 				++end;
 			}
@@ -249,8 +249,7 @@ namespace profile
 				.m_TotalMicroseconds = total,
 				.m_MinMicroseconds = durations[begin].m_DurationMicroseconds,
 				.m_MedianMicroseconds = durations[begin + (count - 1) / 2].m_DurationMicroseconds,
-				.m_P99Microseconds =
-					DurationAtPercentile(&durations[begin], count, ZONE_SUMMARY_PERCENTILE),
+				.m_P99Microseconds = DurationAtPercentile(&durations[begin], count, ZONE_SUMMARY_PERCENTILE),
 				.m_MaxMicroseconds = durations[end - 1].m_DurationMicroseconds,
 			});
 

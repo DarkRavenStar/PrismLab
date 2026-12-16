@@ -139,8 +139,7 @@ namespace render
 	struct RenderContext; // RenderSystems.h: the application's job system, passed down
 	// A pass's callbacks are plain function pointers with a user-data pointer (a struct of the pass's own inputs). AddPass also takes
 	// any callable (a lambda): it copies it into the graph's storage (FrameGraphStorage) and stores a function that calls the copy.
-	using FrameGraphExecuteFunction =
-		void (*)(const FrameGraphPassContext& context, void* userData);
+	using FrameGraphExecuteFunction = void (*)(const FrameGraphPassContext& context, void* userData);
 	using FrameGraphPrepareFunction = void (*)(void* userData);
 
 	// A run of rows in one of the graph's flat arrays: rows [m_First, m_First + m_Count). Every list a pass or a compiled pass owns
@@ -481,23 +480,11 @@ namespace render
 	void ResetFrameGraph(FrameGraph& graph);
 
 	// An external texture (a persistent target, the back buffer). `userData` is returned to the executor to find it.
-	FrameGraphTexture ImportTexture
-	(
-		FrameGraph& graph,
-		const FrameGraphTextureDesc& desc,
-		bool hasContent,
-		u64 externalHandle
-	);
+	FrameGraphTexture ImportTexture(FrameGraph& graph, const FrameGraphTextureDesc& desc, bool hasContent, u64 externalHandle);
 
 	// An external buffer (a persistent table). `hasContent`: valid data before the frame, so a first read is not an error. A pass that
 	// writes an imported buffer is never culled (the data outlives the frame).
-	FrameGraphBuffer ImportBuffer
-	(
-		FrameGraph& graph,
-		const FrameGraphBufferDesc& desc,
-		bool hasContent,
-		u64 externalHandle
-	);
+	FrameGraphBuffer ImportBuffer(FrameGraph& graph, const FrameGraphBufferDesc& desc, bool hasContent, u64 externalHandle);
 
 	void MarkOutput(FrameGraph& graph, FrameGraphTexture texture);
 
@@ -506,29 +493,13 @@ namespace render
 	// setup callable, run at once, so declarations are visible to later passes immediately.
 	FrameGraphPassBuilder BeginPass(FrameGraph& graph, const char* name);
 
-	void SetPassExecute
-	(
-		FrameGraphPassBuilder& builder,
-		FrameGraphExecuteFunction execute,
-		void* userData
-	);
+	void SetPassExecute(FrameGraphPassBuilder& builder, FrameGraphExecuteFunction execute, void* userData);
 
-	void SetPassPrepare
-	(
-		FrameGraphPassBuilder& builder,
-		FrameGraphPrepareFunction prepare,
-		void* userData
-	);
+	void SetPassPrepare(FrameGraphPassBuilder& builder, FrameGraphPrepareFunction prepare, void* userData);
 
 	// Memory in the graph's storage for `size` bytes, valid until the next ResetFrameGraph; `destroy` (may be null) runs on the
 	// object there at that reset. nullptr when the storage is full (FRAME_GRAPH_STORAGE_RESERVE_BYTES).
-	void* AllocateFrameGraphStorage
-	(
-		FrameGraph& graph,
-		u64 size,
-		u64 alignment,
-		void (*destroy)(void* object)
-	);
+	void* AllocateFrameGraphStorage(FrameGraph& graph, u64 size, u64 alignment, void (*destroy)(void* object));
 
 	namespace detail
 	{
@@ -555,13 +526,11 @@ namespace render
 		std::decay_t<Callable>* StoreCallable(FrameGraph& graph, Callable&& callable)
 		{
 			using Stored = std::decay_t<Callable>;
-			void (*destroy)(void*) =
-				std::is_trivially_destructible_v<Stored> ? nullptr : &DestroyCallable<Stored>;
-			void* memory =
-				AllocateFrameGraphStorage(graph, sizeof(Stored), alignof(Stored), destroy);
+			void (*destroy)(void*) = std::is_trivially_destructible_v<Stored> ? nullptr : &DestroyCallable<Stored>;
+			void* memory = AllocateFrameGraphStorage(graph, sizeof(Stored), alignof(Stored), destroy);
 
 			return memory != nullptr ? new (memory) Stored(std::forward<Callable>(callable))
-									 : nullptr;
+				: nullptr;
 		}
 	} // namespace detail
 
@@ -594,13 +563,7 @@ namespace render
 
 	// The same with CPU work to run before recording.
 	template <typename Setup, typename Prepare, typename Execute>
-	void AddPass(
-		FrameGraph& graph,
-		const char* name,
-		Setup&& setup,
-		Prepare&& prepare,
-		Execute&& execute
-	)
+	void AddPass(FrameGraph& graph, const char* name, Setup&& setup, Prepare&& prepare, Execute&& execute)
 	{
 		FrameGraphPassBuilder builder = BeginPass(graph, name);
 		setup(builder);
@@ -610,25 +573,11 @@ namespace render
 
 	// Inside setup:
 	// transient; the creating pass must write it first
-	FrameGraphTexture CreateTransientTexture
-	(
-		FrameGraphPassBuilder& builder,
-		const FrameGraphTextureDesc& desc
-	);
+	FrameGraphTexture CreateTransientTexture(FrameGraphPassBuilder& builder, const FrameGraphTextureDesc& desc);
 
-	void WriteColorAttachment
-	(
-		FrameGraphPassBuilder& builder,
-		FrameGraphTexture texture,
-		const FrameGraphAttachmentDesc& desc
-	);
+	void WriteColorAttachment(FrameGraphPassBuilder& builder, FrameGraphTexture texture, const FrameGraphAttachmentDesc& desc);
 
-	void WriteDepthAttachment
-	(
-		FrameGraphPassBuilder& builder,
-		FrameGraphTexture texture,
-		const FrameGraphAttachmentDesc& desc
-	);
+	void WriteDepthAttachment(FrameGraphPassBuilder& builder, FrameGraphTexture texture, const FrameGraphAttachmentDesc& desc);
 
 	// read as a texture in a shader
 	void SampleTexture(FrameGraphPassBuilder& builder, FrameGraphTexture texture);

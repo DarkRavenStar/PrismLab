@@ -15,10 +15,5 @@ namespace render
 
 	// Creates a sampled-only texture with all mip levels of `texture` and queues their upload (needs a frame, like every upload).
 	// Returns an invalid handle when the device cannot create it; the caller then keeps its default texture.
-	TextureHandle CreateTextureFromCompressed
-	(
-		Device& device,
-		const CompressedTexture& texture,
-		const char* debugName
-	);
+	TextureHandle CreateTextureFromCompressed(Device& device, const CompressedTexture& texture, const char* debugName);
 } // namespace render

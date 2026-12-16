@@ -36,10 +36,7 @@ namespace editor
 		META_PROPERTY(tooltip = "Show a short explanation when the pointer rests on a control")
 		bool m_ShowTooltips = true;
 
-		META_PROPERTY
-		(
-			tooltip = "Rest to 15 frames per second while nothing changes, to save power and heat"
-		)
+		META_PROPERTY(tooltip = "Rest to 15 frames per second while nothing changes, to save power and heat")
 		bool m_IsIdlePowerSaveEnabled = true;
 
 		META_PROPERTY(tooltip = "Show the live frame numbers HUD over the node canvas")
@@ -51,11 +48,7 @@ namespace editor
 		META_PROPERTY(tooltip = "Documents opened or saved, newest first (File > Open recent)")
 		std::vector<std::string> m_RecentFiles;
 
-		META_PROPERTY
-		(
-			tooltip =
-				"Seconds between autosaves of unsaved changes (at least 10); 0 turns autosave off"
-		)
+		META_PROPERTY(tooltip = "Seconds between autosaves of unsaved changes (at least 10); 0 turns autosave off")
 		u32 m_AutosaveIntervalSeconds = DEFAULT_AUTOSAVE_INTERVAL_SECONDS;
 	};
 
@@ -70,13 +63,7 @@ namespace editor
 	std::string WriteSettingsText(const reflect::Registry& registry, const UserSettings& settings);
 
 	// Parses `text` into `settings`. False with `error` set when the text is not valid JSON of this shape.
-	bool ReadSettingsText
-	(
-		const reflect::Registry& registry,
-		std::string_view text,
-		UserSettings& settings,
-		std::string* error
-	);
+	bool ReadSettingsText(const reflect::Registry& registry, std::string_view text, UserSettings& settings, std::string* error);
 
 	enum class SettingsLoadStatus : u8
 	{
@@ -85,12 +72,7 @@ namespace editor
 		UNREADABLE, // there is a file that cannot be read or parsed: the caller leaves it as it is
 	};
 
-	bool SaveSettingsFile
-	(
-		const reflect::Registry& registry,
-		const char* path,
-		const UserSettings& settings
-	);
+	bool SaveSettingsFile(const reflect::Registry& registry, const char* path, const UserSettings& settings);
 
 	// `settings` is changed only on LOADED.
 	[[nodiscard]] SettingsLoadStatus LoadSettingsFile

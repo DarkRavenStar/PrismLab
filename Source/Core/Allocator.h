@@ -28,8 +28,7 @@ namespace core
 	// Returns `size` bytes aligned to `alignment` (a power of two), or nullptr. The memory is not initialised.
 	using AllocateFunction = void* (*)(void* context, u64 size, u64 alignment);
 	// Grows or shrinks `memory` in place; returns false (and changes nothing) when it cannot. Never moves the block.
-	using ResizeFunction =
-		bool (*)(void* context, void* memory, u64 oldSize, u64 newSize, u64 alignment);
+	using ResizeFunction = bool (*)(void* context, void* memory, u64 oldSize, u64 newSize, u64 alignment);
 	// Releases a block from this allocator; `size` and `alignment` are the ones it was allocated (or last resized) with.
 	using FreeFunction = void (*)(void* context, void* memory, u64 size, u64 alignment);
 
@@ -107,21 +106,13 @@ namespace core
 		return (value + alignment - 1) & ~(alignment - 1);
 	}
 
-	[[nodiscard]] inline void* Allocate(
-		Allocator allocator,
-		u64 size,
-		u64 alignment = MALLOC_ALIGNMENT
-	)
+	[[nodiscard]] inline void* Allocate(Allocator allocator, u64 size, u64 alignment = MALLOC_ALIGNMENT)
 	{
 		return allocator.m_Functions->m_Allocate(allocator.m_Context, size, alignment);
 	}
 
 	// Like Allocate, but every byte is zero. Uses the allocator's zeroed entry when it has one, otherwise memsets.
-	[[nodiscard]] inline void* AllocateZeroed(
-		Allocator allocator,
-		u64 size,
-		u64 alignment = MALLOC_ALIGNMENT
-	)
+	[[nodiscard]] inline void* AllocateZeroed(Allocator allocator, u64 size, u64 alignment = MALLOC_ALIGNMENT)
 	{
 		if (allocator.m_Functions->m_AllocateZeroed)
 		{
@@ -146,8 +137,7 @@ namespace core
 		u64 alignment = MALLOC_ALIGNMENT
 	)
 	{
-		return allocator.m_Functions
-			->m_Resize(allocator.m_Context, memory, oldSize, newSize, alignment);
+		return allocator.m_Functions->m_Resize(allocator.m_Context, memory, oldSize, newSize, alignment);
 	}
 
 	inline void Free(Allocator allocator, void* memory, u64 size, u64 alignment = MALLOC_ALIGNMENT)
@@ -194,10 +184,7 @@ namespace core
 	template <typename T>
 	[[nodiscard]] T* AllocateArray(Allocator allocator, u64 count)
 	{
-		static_assert(
-			std::is_trivially_destructible_v<T>,
-			"FreeArray runs no destructors; use Create/Destroy"
-		);
+		static_assert(std::is_trivially_destructible_v<T>, "FreeArray runs no destructors; use Create/Destroy");
 
 		if (count > MAX_ALLOCATION_BYTES / sizeof(T))
 		{

@@ -8,7 +8,7 @@
 
 namespace ui
 {
-	using core::Vec2;
+	using Vec2 = core::Vec2;
 
 	struct Rect
 	{
@@ -80,14 +80,7 @@ namespace ui
 
 	// View that shows `world` fully inside `screenSize` minus `margin` pixels; zoom clamped to [MIN_ZOOM, maxZoom]. The view
 	// draws at `pixelScale` (View::m_PixelScale).
-	View FitViewToRect
-	(
-		const Rect& world,
-		Vec2 screenSize,
-		f32 margin,
-		f32 maxZoom,
-		f32 pixelScale = 1.0f
-	);
+	View FitViewToRect(const Rect& world, Vec2 screenSize, f32 margin, f32 maxZoom, f32 pixelScale = 1.0f);
 
 	inline constexpr f32 MIN_LINK_HANDLE_LENGTH = 40.0f;
 	inline constexpr f32 MAX_LINK_HANDLE_LENGTH = 220.0f;

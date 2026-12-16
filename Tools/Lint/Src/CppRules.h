@@ -65,18 +65,10 @@ namespace prismlint
 	Nesting ControlNesting(const SourceFile& file, const FunctionDefinition& function);
 
 	// The names of the struct / class / union types defined inside a body ("(unnamed)" for an anonymous one; enums are fine).
-	std::vector<std::string> LocalTypeNames
-	(
-		const SourceFile& file,
-		const FunctionDefinition& function
-	);
+	std::vector<std::string> LocalTypeNames(const SourceFile& file, const FunctionDefinition& function);
 
 	// The uses of `std::<banned>` in the blanked code (SourceFile::m_Code), in order.
-	std::vector<ContainerUse> FindContainerUses
-	(
-		const SourceFile& file,
-		const std::vector<std::string>& banned
-	);
+	std::vector<ContainerUse> FindContainerUses(const SourceFile& file, const std::vector<std::string>& banned);
 
 	// "write UI, not Ui" when a PascalCase name spells a preferred acronym in title case, else "".
 	std::string AcronymProblem(std::string_view name, const std::vector<std::string>& preferred);

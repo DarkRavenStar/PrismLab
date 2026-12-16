@@ -117,23 +117,15 @@ namespace
 			AreVec3Equal
 		);
 
-		const bool arePointsEqual = std::equal
-		(
-			a.m_Points.begin(),
-			a.m_Points.end(),
-			b.m_Points.begin(),
-			b.m_Points.end(),
-			AreVec3Equal
-		);
+		const bool arePointsEqual =
+			std::equal(a.m_Points.begin(), a.m_Points.end(), b.m_Points.begin(), b.m_Points.end(), AreVec3Equal);
 
 		return a.m_Name == b.m_Name && a.m_Transform.m_Scale == b.m_Transform.m_Scale &&
 			AreVec3Equal(a.m_Transform.m_Position, b.m_Transform.m_Position) && areBoundsEqual &&
-			a.m_Transform.m_Channel == b.m_Transform.m_Channel &&
-			a.m_Transform.m_Offset == b.m_Transform.m_Offset &&
-			std::memcmp(a.m_Weights, b.m_Weights, sizeof(a.m_Weights)) == 0 && a.m_Ids == b.m_Ids &&
-			arePointsEqual && a.m_Channels == b.m_Channels && a.m_IsVisible == b.m_IsVisible &&
-			a.m_LargeSigned == b.m_LargeSigned && a.m_LargeUnsigned == b.m_LargeUnsigned &&
-			a.m_Precise == b.m_Precise && a.m_SmallSigned == b.m_SmallSigned &&
+			a.m_Transform.m_Channel == b.m_Transform.m_Channel && a.m_Transform.m_Offset == b.m_Transform.m_Offset &&
+			std::memcmp(a.m_Weights, b.m_Weights, sizeof(a.m_Weights)) == 0 && a.m_Ids == b.m_Ids && arePointsEqual &&
+			a.m_Channels == b.m_Channels && a.m_IsVisible == b.m_IsVisible && a.m_LargeSigned == b.m_LargeSigned &&
+			a.m_LargeUnsigned == b.m_LargeUnsigned && a.m_Precise == b.m_Precise && a.m_SmallSigned == b.m_SmallSigned &&
 			a.m_SmallUnsigned == b.m_SmallUnsigned;
 	}
 } // namespace
@@ -156,10 +148,7 @@ TEST_CASE("RegistryFinalizes")
 
 TEST_CASE("TypeNamesMatchTheCompiler")
 {
-	CHECK
-	(
-		reflect::TypeNameOf<reflect_test::scene::Transform>() == "reflect_test::scene::Transform"
-	);
+	CHECK(reflect::TypeNameOf<reflect_test::scene::Transform>() == "reflect_test::scene::Transform");
 
 	CHECK(reflect::TypeNameOf<reflect_test::Channel>() == "reflect_test::Channel");
 	CHECK(reflect::TypeNameOf<f32>() == "f32");
@@ -169,14 +158,12 @@ TEST_CASE("TypeNamesMatchTheCompiler")
 TEST_CASE("FieldsInDeclarationOrder")
 {
 	REQUIRE(FinalizeTestRegistry());
-	const reflect::TypeInfo* transformType =
-		reflect::TypeOf<reflect_test::scene::Transform>(TestRegistry());
+	const reflect::TypeInfo* transformType = reflect::TypeOf<reflect_test::scene::Transform>(TestRegistry());
 
 	REQUIRE(transformType != nullptr);
 	// m_UserData is skipped; m_CacheKey is reflected but transient.
-	const char* const names[] =
-	{ "m_Scale",   "m_Position", "m_Bounds",
-								  "m_Channel", "m_Offset",   "m_CacheKey" };
+	const char* const names[] = { "m_Scale", "m_Position", "m_Bounds",
+		"m_Channel", "m_Offset", "m_CacheKey" };
 
 	REQUIRE(transformType->m_FieldCount == 6);
 	u32 i = 0;
@@ -192,22 +179,14 @@ TEST_CASE("FieldsInDeclarationOrder")
 	REQUIRE(scale != nullptr);
 	CHECK(scale->m_Offset == offsetof(reflect_test::scene::Transform, m_Scale));
 	CHECK(scale->m_Type->m_Type == reflect::TypeCode::F32);
-	const reflect::Attribute* minAttribute =
-		reflect::FindAttribute(scale->m_Attributes, scale->m_AttributeCount, "min");
+	const reflect::Attribute* minAttribute = reflect::FindAttribute(scale->m_Attributes, scale->m_AttributeCount, "min");
 
 	REQUIRE(minAttribute != nullptr);
 	CHECK(std::strcmp(minAttribute->m_Value, "0.01f") == 0);
-	CHECK
-	(
-		reflect::FindAttribute(scale->m_Attributes, scale->m_AttributeCount, "ui.drag") != nullptr
-	);
+	CHECK(reflect::FindAttribute(scale->m_Attributes, scale->m_AttributeCount, "ui.drag") != nullptr);
 
-	const reflect::Attribute* category = reflect::FindAttribute
-	(
-		transformType->m_Attributes,
-		transformType->m_AttributeCount,
-		"category"
-	);
+	const reflect::Attribute* category =
+		reflect::FindAttribute(transformType->m_Attributes, transformType->m_AttributeCount, "category");
 
 	REQUIRE(category != nullptr);
 	CHECK(std::strcmp(category->m_Value, "Scene") == 0);
@@ -216,11 +195,7 @@ TEST_CASE("FieldsInDeclarationOrder")
 	REQUIRE(bounds != nullptr);
 	CHECK((bounds->m_Container == reflect::ContainerType::ARRAY && bounds->m_Count == 2));
 	CHECK(bounds->m_Type == reflect::TypeOf<reflect_test::Vec3>(TestRegistry()));
-	CHECK
-	(
-		(reflect::FindField(*transformType, "m_CacheKey")->m_Flags & reflect::field_flags::TRANSIENT
-		) != 0
-	);
+	CHECK((reflect::FindField(*transformType, "m_CacheKey")->m_Flags & reflect::field_flags::TRANSIENT) != 0);
 
 	CHECK(reflect::FindField(*transformType, "m_UserData") == nullptr);
 	CHECK(reflect::FindField(*transformType, "m_Nope") == nullptr);
@@ -238,34 +213,22 @@ TEST_CASE("EnumsAndRecords")
 	reflect::WriteEnum(&value, *offsetType, -3);
 	CHECK(value == reflect_test::Offset::BACK);
 
-	const std::vector<const reflect::Record*> nodeRecords =
-		reflect::FindRecords(TestRegistry(), "node");
+	const std::vector<const reflect::Record*> nodeRecords = reflect::FindRecords(TestRegistry(), "node");
 
 	REQUIRE(nodeRecords.size() == 2);
 	const reflect::MetaValue* inputs = reflect::FindEntry(*nodeRecords[0], "inputs");
-	REQUIRE
-	(
-		(inputs != nullptr && inputs->m_Type == reflect::MetaValueType::LIST &&
-		 inputs->m_ItemCount == 3)
-	);
+	REQUIRE((inputs != nullptr && inputs->m_Type == reflect::MetaValueType::LIST && inputs->m_ItemCount == 3));
 
-	CHECK
-	(
-		(std::strcmp(inputs->m_Items[0].m_Key, "factor") == 0 &&
-		 std::strcmp(inputs->m_Items[0].m_Default, "0.5") == 0)
-	);
+	CHECK((std::strcmp(inputs->m_Items[0].m_Key, "factor") == 0 &&
+		std::strcmp(inputs->m_Items[0].m_Default, "0.5") == 0));
 
-	CHECK
-	(
-		std::strcmp(reflect::FindEntry(*nodeRecords[0], "hlsl")->m_Text, "lerp(a, b, factor)") == 0
-	);
+	CHECK(std::strcmp(reflect::FindEntry(*nodeRecords[0], "hlsl")->m_Text, "lerp(a, b, factor)") == 0);
 }
 
 TEST_CASE("JsonRoundTripNested")
 {
 	REQUIRE(FinalizeTestRegistry());
-	const reflect::TypeInfo* sceneType =
-		reflect::TypeOf<reflect_test::scene::Scene>(TestRegistry());
+	const reflect::TypeInfo* sceneType = reflect::TypeOf<reflect_test::scene::Scene>(TestRegistry());
 
 	REQUIRE(sceneType != nullptr);
 	reflect_test::scene::Scene scene;
@@ -292,11 +255,7 @@ TEST_CASE("JsonRoundTripNested")
 
 		for (int i = 0; i < 3; ++i)
 		{
-			CHECK(AreNodesEqual
-			(
-				readBack.m_Nodes[static_cast<size_t>(i)],
-				scene.m_Nodes[static_cast<size_t>(i)]
-			));
+			CHECK(AreNodesEqual(readBack.m_Nodes[static_cast<size_t>(i)], scene.m_Nodes[static_cast<size_t>(i)]));
 		}
 
 		CHECK(readBack.m_Nodes[0].m_Transform.m_CacheKey == 0); // not written, not read
@@ -359,8 +318,7 @@ TEST_CASE("JsonErrors")
 	}
 
 	// Deep nesting in unknown values is bounded, not a stack overflow.
-	std::string deeplyNestedText =
-		"{\"m_Unknown\": " + std::string(10000, '[') + std::string(10000, ']') + "}";
+	std::string deeplyNestedText = "{\"m_Unknown\": " + std::string(10000, '[') + std::string(10000, ']') + "}";
 	reflect_test::scene::Node n;
 	CHECK(!reflect::ReadJSON(deeplyNestedText, &n, *nodeType).m_IsOk);
 }
@@ -390,9 +348,8 @@ TEST_CASE("JsonRefusesNumbersOutOfRange")
 	}
 
 	// The limits themselves read, and so does a number nothing stores.
-	const char* limits =
-		"{\"m_Transform\": {\"m_Channel\": 255, \"m_Offset\": -32768, \"m_Scale\": 3.4028235e+38}, "
-		"\"m_Unknown\": 1e400}";
+	const char* limits = "{\"m_Transform\": {\"m_Channel\": 255, \"m_Offset\": -32768, \"m_Scale\": 3.4028235e+38}, "
+						 "\"m_Unknown\": 1e400}";
 	reflect_test::scene::Node node;
 	const reflect::JSONResult result = reflect::ReadJSON(limits, &node, *nodeType);
 	CHECK_MESSAGE(result.m_IsOk, result.m_Message.c_str());
@@ -407,8 +364,7 @@ TEST_CASE("JsonReadsLongNumbers")
 	const reflect::TypeInfo* nodeType = reflect::TypeOf<reflect_test::scene::Node>(TestRegistry());
 	// Valid JSON longer than any number our writer produces.
 	const std::string longNumber = "2.5" + std::string(100, '0');
-	const std::string text =
-		"{\"m_Precise\": " + longNumber + ", \"m_Unknown\": " + longNumber + "}";
+	const std::string text = "{\"m_Precise\": " + longNumber + ", \"m_Unknown\": " + longNumber + "}";
 	reflect_test::scene::Node node;
 	CHECK(reflect::ReadJSON(text, &node, *nodeType).m_IsOk);
 	CHECK(node.m_Precise == 2.5);
@@ -467,8 +423,7 @@ TEST_CASE("TypedRecordTables")
 	reflect::AddTypedRecords(registry, "row", rows, 2, sizeof(Row));
 	// the same table again (hot reload) replaces itself
 	reflect::AddTypedRecords(registry, "row", rows, 2, sizeof(Row));
-	const std::vector<std::span<const Row>> tables =
-		reflect::FindTypedRecords<Row>(registry, "row");
+	const std::vector<std::span<const Row>> tables = reflect::FindTypedRecords<Row>(registry, "row");
 
 	REQUIRE(tables.size() == 1);
 	CHECK(tables[0].size() == 2);
@@ -517,9 +472,11 @@ TEST_CASE("CommandLineSetsEveryFieldType")
 			.m_TypeName = "reflect_test::scene::PlotProbe",
 			.m_Object = &probe,
 		},
-		{ .m_Prefix = "w",
-		  .m_TypeName = "reflect_test::scene::NarrowNumbers",
-		  .m_Object = &narrow },
+		{
+			.m_Prefix = "w",
+			.m_TypeName = "reflect_test::scene::NarrowNumbers",
+			.m_Object = &narrow,
+		},
 	};
 
 	const reflect::CommandLineAlias aliases[] =
@@ -547,14 +504,8 @@ TEST_CASE("CommandLineSetsEveryFieldType")
 						   "--w.medium=-32768",
 						   "--w.tiny=+255" };
 
-	reflect::CommandLineResult result = reflect::ParseCommandLine
-	(
-		TestRegistry(),
-		static_cast<int>(std::size(argv)),
-		argv,
-		targets,
-		aliases
-	);
+	reflect::CommandLineResult result =
+		reflect::ParseCommandLine(TestRegistry(), static_cast<int>(std::size(argv)), argv, targets, aliases);
 
 	CHECK_MESSAGE(result.m_IsOk, result.m_Error);
 	CHECK(result.m_Positional.size() == 1);
@@ -693,10 +644,7 @@ TEST_CASE("PlotStatsSendsTaggedNumericFields")
 	// The probe holds a std::string, so it need not be standard-layout and offsetof is not portable for it.
 	const auto offsetInProbe = [&probe](const void* member)
 	{
-		return static_cast<std::size_t>
-		(
-			static_cast<const char*>(member) - reinterpret_cast<const char*>(&probe)
-		);
+		return static_cast<std::size_t>(static_cast<const char*>(member) - reinterpret_cast<const char*>(&probe));
 	};
 
 	CHECK(names.m_Series[0].m_Offset == offsetInProbe(&probe.m_Count));
@@ -766,13 +714,11 @@ TEST_CASE("CommentTagsReachTheTables")
 	// m_Skipped is dropped by Skip = true; the other four members are reflected.
 	CHECK(light->m_FieldCount == 4);
 	CHECK(reflect::FindField(*light, "m_Skipped") == nullptr);
-	const reflect::Attribute* inspect =
-		reflect::FindAttribute(light->m_Attributes, light->m_AttributeCount, "Inspect");
+	const reflect::Attribute* inspect = reflect::FindAttribute(light->m_Attributes, light->m_AttributeCount, "Inspect");
 
 	REQUIRE(inspect != nullptr);
 	CHECK(std::strcmp(inspect->m_Value, "true") == 0);
-	const reflect::Attribute* debugName =
-		reflect::FindAttribute(light->m_Attributes, light->m_AttributeCount, "DebugName");
+	const reflect::Attribute* debugName = reflect::FindAttribute(light->m_Attributes, light->m_AttributeCount, "DebugName");
 
 	REQUIRE(debugName != nullptr);
 	CHECK(std::strcmp(debugName->m_Value, "Light settings") == 0);
@@ -780,51 +726,35 @@ TEST_CASE("CommentTagsReachTheTables")
 	// Two tags above one member (one property per line) add up.
 	const reflect::FieldInfo* intensity = reflect::FindField(*light, "m_Intensity");
 	REQUIRE(intensity != nullptr);
-	CHECK
-	(
-		reflect::FindAttribute(intensity->m_Attributes, intensity->m_AttributeCount, "Serialize") !=
-		nullptr
-	);
+	CHECK(reflect::FindAttribute(intensity->m_Attributes, intensity->m_AttributeCount, "Serialize") != nullptr);
 
-	CHECK
-	(
-		reflect::FindAttribute(intensity->m_Attributes, intensity->m_AttributeCount, "DebugName") !=
-		nullptr
-	);
+	CHECK(reflect::FindAttribute(intensity->m_Attributes, intensity->m_AttributeCount, "DebugName") != nullptr);
 
 	const reflect::FieldInfo* radius = reflect::FindField(*light, "m_Radius");
 	REQUIRE(radius != nullptr);
-	const reflect::Attribute* tooltip =
-		reflect::FindAttribute(radius->m_Attributes, radius->m_AttributeCount, "Tooltip");
+	const reflect::Attribute* tooltip = reflect::FindAttribute(radius->m_Attributes, radius->m_AttributeCount, "Tooltip");
 
 	REQUIRE(tooltip != nullptr);
 	CHECK(std::strcmp(tooltip->m_Value, "Radius, in metres, with a comma") == 0);
 	CHECK(reflect::FindAttribute(radius->m_Attributes, radius->m_AttributeCount, "Max") != nullptr);
-	const reflect::Attribute* step =
-		reflect::FindAttribute(radius->m_Attributes, radius->m_AttributeCount, "Step");
+	const reflect::Attribute* step = reflect::FindAttribute(radius->m_Attributes, radius->m_AttributeCount, "Step");
 
 	REQUIRE(step != nullptr);
 	CHECK(std::strcmp(step->m_Value, "0.5f") == 0);
 	// The consumers (inspector, command line) look keys up in lower case; the preferred comment form stores .Tooltip, .Min ...
 	// as written, so the lookup must not care about case, and the numbers parse although they carry the C++ "f" suffix.
-	const reflect::Attribute* lowerTooltip =
-		reflect::FindAttribute(radius->m_Attributes, radius->m_AttributeCount, "tooltip");
+	const reflect::Attribute* lowerTooltip = reflect::FindAttribute(radius->m_Attributes, radius->m_AttributeCount, "tooltip");
 
 	REQUIRE(lowerTooltip != nullptr);
 	CHECK(std::strcmp(lowerTooltip->m_Value, "Radius, in metres, with a comma") == 0);
 	CHECK(reflect::FindAttribute(radius->m_Attributes, radius->m_AttributeCount, "max") != nullptr);
-	const reflect::Attribute* lowerStep =
-		reflect::FindAttribute(radius->m_Attributes, radius->m_AttributeCount, "step");
+	const reflect::Attribute* lowerStep = reflect::FindAttribute(radius->m_Attributes, radius->m_AttributeCount, "step");
 
 	REQUIRE(lowerStep != nullptr);
 	CHECK(std::strtod(lowerStep->m_Value, nullptr) == 0.5);
-	CHECK
-	(
-		reflect::FindAttribute(radius->m_Attributes, radius->m_AttributeCount, "toolti") == nullptr
-	);
+	CHECK(reflect::FindAttribute(radius->m_Attributes, radius->m_AttributeCount, "toolti") == nullptr);
 
-	const reflect::Attribute* widget =
-		reflect::FindAttribute(radius->m_Attributes, radius->m_AttributeCount, "Widget");
+	const reflect::Attribute* widget = reflect::FindAttribute(radius->m_Attributes, radius->m_AttributeCount, "Widget");
 
 	REQUIRE(widget != nullptr);
 	CHECK(std::strcmp(widget->m_Value, "slider") == 0);
@@ -836,16 +766,13 @@ TEST_CASE("CommentTagsReachTheTables")
 	CHECK(reflect::TypeOf<reflect_test::comment::Mode>(TestRegistry()) != nullptr);
 	CHECK(reflect::TypeOf<reflect_test::comment::MacroBeside>(TestRegistry()) != nullptr);
 
-	const reflect::TypeInfo* lighting =
-		reflect::TypeOf<reflect_test::comment::Lighting>(TestRegistry());
+	const reflect::TypeInfo* lighting = reflect::TypeOf<reflect_test::comment::Lighting>(TestRegistry());
 
 	REQUIRE(lighting != nullptr);
-	const reflect::Attribute* source =
-		reflect::FindAttribute(lighting->m_Attributes, lighting->m_AttributeCount, "HlslSource");
+	const reflect::Attribute* source = reflect::FindAttribute(lighting->m_Attributes, lighting->m_AttributeCount, "HlslSource");
 
 	REQUIRE(source != nullptr);
-	const reflect::Attribute* hlsl =
-		reflect::FindAttribute(lighting->m_Attributes, lighting->m_AttributeCount, "Hlsl");
+	const reflect::Attribute* hlsl = reflect::FindAttribute(lighting->m_Attributes, lighting->m_AttributeCount, "Hlsl");
 
 	REQUIRE(hlsl != nullptr);
 	CHECK(std::strcmp(hlsl->m_Value, "true") == 0);

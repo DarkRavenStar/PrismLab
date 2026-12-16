@@ -52,13 +52,8 @@ namespace render
 
 	void ZoomPreviewCamera(PreviewCamera& camera, f32 wheelNotches)
 	{
-		camera.m_DistanceScale = ZoomedDistanceScale
-		(
-			camera.m_DistanceScale,
-			wheelNotches,
-			PREVIEW_MIN_DISTANCE_SCALE,
-			PREVIEW_MAX_DISTANCE_SCALE
-		);
+		camera.m_DistanceScale =
+			ZoomedDistanceScale(camera.m_DistanceScale, wheelNotches, PREVIEW_MIN_DISTANCE_SCALE, PREVIEW_MAX_DISTANCE_SCALE);
 	}
 
 	void PanPreviewCamera(PreviewCamera& camera, f32 dragX, f32 dragY)
@@ -66,19 +61,9 @@ namespace render
 		// The camera moves against a sideways drag and with a downward one (screen y points down): the shape follows.
 		const f32 unitsPerPixel = PREVIEW_PAN_PER_PIXEL * camera.m_DistanceScale;
 		// The stored pan stops at the limit too, so that dragging back acts at once.
-		camera.m_PanRight = std::clamp
-		(
-			camera.m_PanRight - dragX * unitsPerPixel,
-			-PREVIEW_PAN_LIMIT,
-			PREVIEW_PAN_LIMIT
-		);
+		camera.m_PanRight = std::clamp(camera.m_PanRight - dragX * unitsPerPixel, -PREVIEW_PAN_LIMIT, PREVIEW_PAN_LIMIT);
 
-		camera.m_PanUp = std::clamp
-		(
-			camera.m_PanUp + dragY * unitsPerPixel,
-			-PREVIEW_PAN_LIMIT,
-			PREVIEW_PAN_LIMIT
-		);
+		camera.m_PanUp = std::clamp(camera.m_PanUp + dragY * unitsPerPixel, -PREVIEW_PAN_LIMIT, PREVIEW_PAN_LIMIT);
 	}
 
 	CameraPlacement PlacePreviewCamera(core::Vec3 restingEye, const PreviewCamera& camera)
@@ -93,12 +78,8 @@ namespace render
 		}
 
 		// The whole elevation is limited, not the pitch alone: the resting view is above the horizon already.
-		const f32 elevation = std::clamp
-		(
-			ElevationOf(restingEye) + camera.m_Pitch,
-			-CAMERA_ELEVATION_LIMIT,
-			CAMERA_ELEVATION_LIMIT
-		);
+		const f32 elevation =
+			std::clamp(ElevationOf(restingEye) + camera.m_Pitch, -CAMERA_ELEVATION_LIMIT, CAMERA_ELEVATION_LIMIT);
 
 		const f32 distance = core::Length(restingEye) * camera.m_DistanceScale;
 		// From the target to the eye, in the vertical plane of the resting view: sideways drags turn the shape instead.
@@ -128,22 +109,13 @@ namespace render
 	{
 		// The camera circles against a sideways drag and rises with a downward one: the model follows the pointer.
 		orbit.m_Yaw -= dragX * CAMERA_RADIANS_PER_PIXEL;
-		orbit.m_Pitch = std::clamp
-		(
-			orbit.m_Pitch + dragY * CAMERA_RADIANS_PER_PIXEL,
-			-CAMERA_ELEVATION_LIMIT,
-			CAMERA_ELEVATION_LIMIT
-		);
+		orbit.m_Pitch =
+			std::clamp(orbit.m_Pitch + dragY * CAMERA_RADIANS_PER_PIXEL, -CAMERA_ELEVATION_LIMIT, CAMERA_ELEVATION_LIMIT);
 	}
 
 	void ZoomViewerOrbit(ViewerOrbit& orbit, f32 wheelNotches)
 	{
-		orbit.m_DistanceScale = ZoomedDistanceScale
-		(
-			orbit.m_DistanceScale,
-			wheelNotches,
-			VIEWER_MIN_DISTANCE_SCALE,
-			VIEWER_MAX_DISTANCE_SCALE
-		);
+		orbit.m_DistanceScale =
+			ZoomedDistanceScale(orbit.m_DistanceScale, wheelNotches, VIEWER_MIN_DISTANCE_SCALE, VIEWER_MAX_DISTANCE_SCALE);
 	}
 } // namespace render

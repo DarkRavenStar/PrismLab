@@ -31,10 +31,7 @@ namespace graph
 
 	// Allocates, growing by doubling when full. Null handle only when out of memory.
 	template <typename T>
-	[[nodiscard]] core::Handle<T> AllocateHandleWithGrowth(
-		core::HandlePool<T>& pool,
-		const T& value = T{}
-	)
+	[[nodiscard]] core::Handle<T> AllocateHandleWithGrowth(core::HandlePool<T>& pool, const T& value = T{})
 	{
 		if (pool.m_Slots.m_FreeHead == core::SLOT_INDEX_NONE)
 		{
@@ -72,11 +69,7 @@ namespace graph
 		const u32 doubledCapacity = capacity < 16 ? 16 : capacity * 2;
 		const u32 neededCapacity = capacity + (count - freeCount);
 
-		return GrowHandlePool
-		(
-			pool,
-			doubledCapacity > neededCapacity ? doubledCapacity : neededCapacity
-		);
+		return GrowHandlePool(pool, doubledCapacity > neededCapacity ? doubledCapacity : neededCapacity);
 	}
 
 	// In use -> retired: handles read as stale, the slot is kept. False for a stale handle.

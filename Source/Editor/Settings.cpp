@@ -31,12 +31,7 @@ namespace editor
 		return text;
 	}
 
-	bool ReadSettingsText(
-		const reflect::Registry& registry,
-		std::string_view text,
-		UserSettings& settings,
-		std::string* error
-	)
+	bool ReadSettingsText(const reflect::Registry& registry, std::string_view text, UserSettings& settings, std::string* error)
 	{
 		const reflect::TypeInfo* fileType = reflect::FindType(registry, "editor::SettingsFile");
 
@@ -69,11 +64,7 @@ namespace editor
 		return true;
 	}
 
-	bool SaveSettingsFile(
-		const reflect::Registry& registry,
-		const char* path,
-		const UserSettings& settings
-	)
+	bool SaveSettingsFile(const reflect::Registry& registry, const char* path, const UserSettings& settings)
 	{
 		const std::string text = WriteSettingsText(registry, settings);
 
@@ -88,11 +79,7 @@ namespace editor
 		return platform::WriteFileAtomically(path, bytes) == platform::PlatformStatus::OK;
 	}
 
-	SettingsLoadStatus LoadSettingsFile(
-		const reflect::Registry& registry,
-		const char* path,
-		UserSettings& settings
-	)
+	SettingsLoadStatus LoadSettingsFile(const reflect::Registry& registry, const char* path, UserSettings& settings)
 	{
 		std::string text;
 		const platform::PlatformStatus status = platform::ReadWholeFile(path, text);
@@ -144,7 +131,6 @@ namespace editor
 		workspace.m_UIScaleSetting = IsValidUIScale(settings.m_UIScale) ? settings.m_UIScale : 0.0f;
 		workspace.m_RecentFiles = settings.m_RecentFiles;
 		CleanRecentFiles(workspace.m_RecentFiles);
-		workspace.m_AutosaveIntervalSeconds =
-			ValidAutosaveInterval(settings.m_AutosaveIntervalSeconds);
+		workspace.m_AutosaveIntervalSeconds = ValidAutosaveInterval(settings.m_AutosaveIntervalSeconds);
 	}
 } // namespace editor

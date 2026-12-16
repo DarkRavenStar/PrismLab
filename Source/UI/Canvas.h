@@ -393,23 +393,11 @@ namespace ui
 	std::vector<u8> FindLinkedSockets(const GraphView& graph);
 
 	// World height of a node's card. `isSocketLinked` has one entry per socket of the view.
-	f32 NodeCardHeight
-	(
-		const GraphView& graph,
-		const NodeRow& node,
-		std::span<const u8> isSocketLinked
-	);
+	f32 NodeCardHeight(const GraphView& graph, const NodeRow& node, std::span<const u8> isSocketLinked);
 
 	// Starts editing a value field of `socket` (`component` picks the field of a vector); the change the edit itself makes
 	// to the view does not cancel it.
-	void BeginValueEdit
-	(
-		CanvasState& state,
-		const GraphView& graph,
-		u32 socket,
-		ValueEditType type,
-		u32 component = 0
-	);
+	void BeginValueEdit(CanvasState& state, const GraphView& graph, u32 socket, ValueEditType type, u32 component = 0);
 
 	// Ends a value edit and a value drag, keeping the values already reported.
 	void EndValueEdit(CanvasState& state);
@@ -428,14 +416,7 @@ namespace ui
 	// `area`; a point outside it, a larger radius and a grid that did not fit are tested the old way, with the same result. A call
 	// with the same arguments after a ComputeLayout that changed nothing keeps the grid as it is.
 	// Call after ComputeLayout.
-	void BuildHitGrid
-	(
-		CanvasState& state,
-		const GraphView& graph,
-		const Rect& area,
-		f32 pinRadius,
-		f32 linkMargin
-	);
+	void BuildHitGrid(CanvasState& state, const GraphView& graph, const Rect& area, f32 pinRadius, f32 linkMargin);
 
 	// Hit tests in world space; return NONE when nothing is hit. Valid after ComputeLayout.
 	u32 HitTestNode(const CanvasState& state, const GraphView& graph, Vec2 world);
@@ -443,13 +424,7 @@ namespace ui
 	// The link whose curve passes nearest to the cursor at `mouseScreen` and within the hover distance, INVALID_INDEX when none;
 	// equal distances go to the lower index. The view and `state.m_ScreenOrigin` are those of the frame. Reads the link layer of the
 	// hit grid when BuildHitGrid made one, else tests every link; the result is the same. Valid after ComputeLayout.
-	u32 HitTestLink
-	(
-		CanvasState& state,
-		const GraphView& graph,
-		const CanvasOptions& options,
-		Vec2 mouseScreen
-	);
+	u32 HitTestLink(CanvasState& state, const GraphView& graph, const CanvasOptions& options, Vec2 mouseScreen);
 
 	// A reroute's sockets share its centre: left of it is the input, the centre and right of it the output.
 	u32 HitTestSocket(const CanvasState& state, const GraphView& graph, Vec2 world, f32 radius);
@@ -461,36 +436,17 @@ namespace ui
 
 	// The socket a link dragged from `sourceSocket` can end on when `hitSocket` is under the cursor. A reroute stands
 	// for its side opposite to the source, wherever it is hit; any other socket stands for itself.
-	u32 LinkTargetSocket
-	(
-		const CanvasState& state,
-		const GraphView& graph,
-		u32 hitSocket,
-		u32 sourceSocket
-	);
+	u32 LinkTargetSocket(const CanvasState& state, const GraphView& graph, u32 hitSocket, u32 sourceSocket);
 
 	// The socket of `node` that a link dragged from `sourceSocket` connects to when it is released on the card away from
 	// its sockets: from an output the first input that takes it and has no link, from an input the first output that
 	// feeds it. INVALID_INDEX when nothing fits or `node` is the one the link comes from.
-	u32 BodyDropSocket
-	(
-		const CanvasState& state,
-		const GraphView& graph,
-		u32 node,
-		u32 sourceSocket
-	);
+	u32 BodyDropSocket(const CanvasState& state, const GraphView& graph, u32 node, u32 sourceSocket);
 
 	// The link that view node `node`, shown at `nodeRect`, can be put into: of the links running through that rectangle
 	// whose output an input of the node takes and whose input an output of the node feeds, the one nearest to `cursor`.
 	// Its first such sockets are used. A node that has a link of its own goes into none. Valid after ComputeLayout.
-	LinkInsert FindLinkInsert
-	(
-		const CanvasState& state,
-		const GraphView& graph,
-		u32 node,
-		const Rect& nodeRect,
-		Vec2 cursor
-	);
+	LinkInsert FindLinkInsert(const CanvasState& state, const GraphView& graph, u32 node, const Rect& nodeRect, Vec2 cursor);
 
 	// Value fields: an unlinked input with a value, on a card that shows its rows.
 	bool HasValueField(const CanvasState& state, const GraphView& graph, u32 socket);
@@ -503,13 +459,7 @@ namespace ui
 
 	// The input with a field under `world` on the topmost card there; NONE too when the zoom hides the fields.
 	// `component` (optional) receives which of its fields that is.
-	u32 HitTestValueField
-	(
-		const CanvasState& state,
-		const GraphView& graph,
-		Vec2 world,
-		u32* component = nullptr
-	);
+	u32 HitTestValueField(const CanvasState& state, const GraphView& graph, Vec2 world, u32* component = nullptr);
 
 	// Clears the node, frame and link selection.
 	void ClearSelection(CanvasState& state);
@@ -533,11 +483,5 @@ namespace ui
 	void RequestDragCancel(CanvasState& state);
 
 	// Draws the canvas into the current ImGui window (fills the available content region) and handles input.
-	void DrawCanvas
-	(
-		CanvasState& state,
-		const GraphView& graph,
-		const CanvasOptions& options,
-		CanvasEvents& events
-	);
+	void DrawCanvas(CanvasState& state, const GraphView& graph, const CanvasOptions& options, CanvasEvents& events);
 } // namespace ui

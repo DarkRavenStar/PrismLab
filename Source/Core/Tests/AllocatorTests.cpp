@@ -565,8 +565,7 @@ TEST_CASE("ArrayGrowsInPlaceOnAnArenaAndFreesOnTheHeap")
 	for (AllocatorMode mode : { AllocatorMode::PASSED, AllocatorMode::GLOBAL })
 	{
 		CAPTURE(AllocatorModeName(mode));
-		const Allocator allocator =
-			mode == AllocatorMode::PASSED ? ArenaAllocator(arena) : TrackingAllocator(heapTracker);
+		const Allocator allocator = mode == AllocatorMode::PASSED ? ArenaAllocator(arena) : TrackingAllocator(heapTracker);
 
 		{
 			Array<u32> values(allocator);
@@ -683,13 +682,8 @@ TEST_CASE("StdAllocatorDrivesStdContainers")
 {
 	Arena arena = CreateArena(HeapAllocator(), 1 << 20);
 	{
-		StdUnorderedMap<u64, u32> seen
-		(
-			16,
-			std::hash<u64>{},
-			std::equal_to<u64>{},
-			StdAllocator<std::pair<const u64, u32>>(ArenaAllocator(arena))
-		);
+		StdUnorderedMap<u64, u32>
+			seen(16, std::hash<u64>{}, std::equal_to<u64>{}, StdAllocator<std::pair<const u64, u32>>(ArenaAllocator(arena)));
 
 		for (u32 i = 0; i < 100; ++i)
 		{
@@ -1130,11 +1124,10 @@ TEST_CASE("AllocateZeroedArrayUsesTheZeroedEntryWhenTheAllocatorHasOne")
 
 TEST_CASE("EveryHeapGivesZeroedMemoryAtEveryAlignment")
 {
-	const Allocator heaps[] =
-	{ HeapAllocator(),
-								CrtHeapAllocator(),
-								MimallocHeapAllocator(),
-								PageAllocator() };
+	const Allocator heaps[] = { HeapAllocator(),
+		CrtHeapAllocator(),
+		MimallocHeapAllocator(),
+		PageAllocator() };
 
 	constexpr u64 SIZE = 4096;
 

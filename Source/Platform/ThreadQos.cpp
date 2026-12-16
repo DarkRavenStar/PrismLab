@@ -54,8 +54,7 @@ namespace
 		  .m_AllowPowerThrottling = true },
 	};
 	static_assert(
-		sizeof(ROLE_POLICIES) / sizeof(ROLE_POLICIES[0]) ==
-			static_cast<std::size_t>(platform::ThreadRole::THREAD_ROLE_COUNT),
+		sizeof(ROLE_POLICIES) / sizeof(ROLE_POLICIES[0]) == static_cast<std::size_t>(platform::ThreadRole::THREAD_ROLE_COUNT),
 		"one policy row per thread role"
 	);
 
@@ -71,10 +70,7 @@ namespace
 	}
 
 	// Which part of the mask a role is placed on, honouring the pin option. ANY and unpinned PERFORMANCE give 0 = leave alone.
-	[[maybe_unused]] u64 GetRoleCoreMask(
-		const platform::PlatformContext& context,
-		const platform::ThreadRolePolicy& policy
-	)
+	[[maybe_unused]] u64 GetRoleCoreMask(const platform::PlatformContext& context, const platform::ThreadRolePolicy& policy)
 	{
 		if (policy.m_CoreClass == platform::CoreClass::EFFICIENCY)
 		{
@@ -125,8 +121,7 @@ namespace
 
 		for (ULONG offset = 0; offset < byteCount;)
 		{
-			const auto* entry =
-				reinterpret_cast<const SYSTEM_CPU_SET_INFORMATION*>(buffer.data() + offset);
+			const auto* entry = reinterpret_cast<const SYSTEM_CPU_SET_INFORMATION*>(buffer.data() + offset);
 
 			if (entry->Size == 0)
 			{
@@ -152,11 +147,7 @@ namespace
 		HANDLE thread = GetCurrentThread();
 		platform::PlatformStatus result = platform::PlatformStatus::OK;
 
-		if (!SetThreadPriority
-			(
-				thread,
-				WINDOWS_PRIORITIES[static_cast<std::size_t>(policy.m_Priority)]
-			))
+		if (!SetThreadPriority(thread, WINDOWS_PRIORITIES[static_cast<std::size_t>(policy.m_Priority)]))
 		{
 			result = platform::PlatformStatus::PERMISSION_DENIED;
 		}
@@ -165,8 +156,7 @@ namespace
 		THREAD_POWER_THROTTLING_STATE throttling = {};
 		throttling.Version = THREAD_POWER_THROTTLING_CURRENT_VERSION;
 		throttling.ControlMask = THREAD_POWER_THROTTLING_EXECUTION_SPEED;
-		throttling.StateMask =
-			policy.m_AllowPowerThrottling ? THREAD_POWER_THROTTLING_EXECUTION_SPEED : 0;
+		throttling.StateMask = policy.m_AllowPowerThrottling ? THREAD_POWER_THROTTLING_EXECUTION_SPEED : 0;
 		SetThreadInformation(thread, ThreadPowerThrottling, &throttling, sizeof(throttling));
 
 		const u64 coreMask = GetRoleCoreMask(context, policy);
@@ -186,12 +176,7 @@ namespace
 			);
 
 			if (!cpuSetIds.empty() &&
-				!SetThreadSelectedCpuSets
-				(
-					thread,
-					cpuSetIds.data(),
-					static_cast<ULONG>(cpuSetIds.size())
-				))
+				!SetThreadSelectedCpuSets(thread, cpuSetIds.data(), static_cast<ULONG>(cpuSetIds.size())))
 			{
 				result = platform::PlatformStatus::PERMISSION_DENIED;
 			}
@@ -210,7 +195,7 @@ namespace
 				scores.push_back({ .m_CoreIndex = entry.CpuSet.LogicalProcessorIndex,
 								   .m_Score =
 									   (static_cast<u32>(entry.CpuSet.EfficiencyClass) + 1u) *
-									   WINDOWS_EFFICIENCY_CLASS_STEP });
+					WINDOWS_EFFICIENCY_CLASS_STEP });
 			}
 		);
 
@@ -267,13 +252,7 @@ namespace
 
 			if (!didRead)
 			{
-				std::snprintf
-				(
-					path,
-					sizeof(path),
-					"/sys/devices/system/cpu/cpu%u/cpufreq/cpuinfo_max_freq",
-					core
-				);
+				std::snprintf(path, sizeof(path), "/sys/devices/system/cpu/cpu%u/cpufreq/cpuinfo_max_freq", core);
 
 				didRead = ReadSysfsScore(path, score);
 			}
@@ -289,8 +268,7 @@ namespace
 			return platform::PlatformStatus::NOT_SUPPORTED;
 		}
 
-		topology =
-			platform::ClassifyCores(std::span<const platform::CPUCoreScore>(scores, scoreCount));
+		topology = platform::ClassifyCores(std::span<const platform::CPUCoreScore>(scores, scoreCount));
 
 		return platform::PlatformStatus::OK;
 	}
@@ -346,12 +324,8 @@ namespace
 	static_assert(static_cast<int>(platform::ThreadPriority::UTILITY) == QOS_UTILITY);
 	static_assert(static_cast<int>(platform::ThreadPriority::DEFAULT) == QOS_DEFAULT);
 	static_assert(static_cast<int>(platform::ThreadPriority::USER_INITIATED) == QOS_USER_INITIATED);
-	static_assert(
-		static_cast<int>(platform::ThreadPriority::DEADLINE_REQUEST) == QOS_DEADLINE_REQUEST
-	);
-	static_assert(
-		static_cast<int>(platform::ThreadPriority::USER_INTERACTIVE) == QOS_USER_INTERACTIVE
-	);
+	static_assert(static_cast<int>(platform::ThreadPriority::DEADLINE_REQUEST) == QOS_DEADLINE_REQUEST);
+	static_assert(static_cast<int>(platform::ThreadPriority::USER_INTERACTIVE) == QOS_USER_INTERACTIVE);
 
 	// The system places the thread on a core class from the QoS level; there is no affinity call to make.
 	platform::PlatformStatus ApplyRoleHarmony(const platform::ThreadRolePolicy& policy)
@@ -359,24 +333,18 @@ namespace
 		const int result = OH_QoS_SetThreadQoS(static_cast<QoS_Level>(policy.m_Priority));
 
 		return result == 0 ? platform::PlatformStatus::OK
-						   : platform::PlatformStatus::INVALID_ARGUMENT;
+			: platform::PlatformStatus::INVALID_ARGUMENT;
 	}
 #endif
 #endif
 
 	// Reads the registered thread ids; slots still holding 0 (registration in flight) are skipped.
-	[[maybe_unused]] u32 CollectHintThreads(
-		const platform::PlatformContext& context,
-		i32* ids,
-		u32 idCapacity
-	)
+	[[maybe_unused]] u32 CollectHintThreads(const platform::PlatformContext& context, i32* ids, u32 idCapacity)
 	{
 		const u32 registered = context.m_HintThreadCount.load(std::memory_order_acquire);
 		u32 count = 0;
 
-		for (u32 slot = 0;
-			 slot < registered && slot < platform::HINT_THREAD_CAPACITY && count < idCapacity;
-			 ++slot)
+		for (u32 slot = 0; slot < registered && slot < platform::HINT_THREAD_CAPACITY && count < idCapacity; ++slot)
 		{
 			const u32 id = context.m_HintThreadIds[slot].load(std::memory_order_acquire);
 
@@ -419,8 +387,8 @@ namespace platform
 		{
 			// 64-bit multiply: a frequency in kilohertz times 100 would overflow 32 bits on a 40 GHz part, but the type is
 			// kept wide so a bad input cannot wrap.
-			const bool isEfficiency = static_cast<u64>(core.m_Score) * PERCENT_SCALE <
-				static_cast<u64>(bestScore) * EFFICIENCY_SCORE_PERCENT;
+			const bool isEfficiency =
+				static_cast<u64>(core.m_Score) * PERCENT_SCALE < static_cast<u64>(bestScore) * EFFICIENCY_SCORE_PERCENT;
 
 			if (isEfficiency)
 			{
@@ -489,8 +457,7 @@ namespace platform
 
 	PlatformStatus ApplyThreadRole(const PlatformContext& context, ThreadRole role)
 	{
-		if (static_cast<std::size_t>(role) >=
-			static_cast<std::size_t>(ThreadRole::THREAD_ROLE_COUNT))
+		if (static_cast<std::size_t>(role) >= static_cast<std::size_t>(ThreadRole::THREAD_ROLE_COUNT))
 		{
 			return PlatformStatus::INVALID_ARGUMENT;
 		}
@@ -530,11 +497,10 @@ namespace platform
 #if PLATFORM_IS_WINDOWS
 		// Looked up by name: the function is newer than some SDK headers (MinGW) and than Windows 10 before 1607.
 		using SetThreadDescriptionFunction = HRESULT(WINAPI*)(HANDLE, PCWSTR);
-		static const SetThreadDescriptionFunction setThreadDescription =
-			reinterpret_cast<SetThreadDescriptionFunction>(reinterpret_cast<void*>
-			(
-				GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "SetThreadDescription")
-			));
+		static const SetThreadDescriptionFunction setThreadDescription = reinterpret_cast<SetThreadDescriptionFunction>
+		(
+			reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "SetThreadDescription"))
+		);
 
 		if (setThreadDescription == nullptr)
 		{
@@ -575,10 +541,10 @@ namespace platform
 		wideName.resize(keptLength);
 		return SUCCEEDED(setThreadDescription(GetCurrentThread(), wideName.c_str()))
 			? PlatformStatus::OK
-			: PlatformStatus::UNAVAILABLE;
+																					 : PlatformStatus::UNAVAILABLE;
 #elif PLATFORM_HAS_LINUX_KERNEL
 		return prctl(PR_SET_NAME, name, 0, 0, 0) == 0 ? PlatformStatus::OK
-													  : PlatformStatus::INVALID_ARGUMENT;
+			: PlatformStatus::INVALID_ARGUMENT;
 #else
 		return PlatformStatus::NOT_SUPPORTED;
 #endif
@@ -621,7 +587,7 @@ namespace platform
 		u32 slot = registered;
 
 		while (slot < HINT_THREAD_CAPACITY &&
-			   !context.m_HintThreadCount.compare_exchange_weak(slot, slot + 1))
+			!context.m_HintThreadCount.compare_exchange_weak(slot, slot + 1))
 		{
 			// compare_exchange_weak reloads `slot` on failure; loop until the claim succeeds or the table is full.
 		}
@@ -643,10 +609,7 @@ namespace platform
 			return 0;
 		}
 
-		return static_cast<i64>
-		(
-			static_cast<f64>(NANOSECONDS_PER_SECOND) / static_cast<f64>(refreshRateHertz)
-		);
+		return static_cast<i64>(static_cast<f64>(NANOSECONDS_PER_SECOND) / static_cast<f64>(refreshRateHertz));
 	}
 
 #if PLATFORM_IS_ANDROID
@@ -674,10 +637,7 @@ namespace platform
 
 			if (context.m_PerformanceHintSession != nullptr)
 			{
-				APerformanceHint_closeSession
-				(
-					static_cast<APerformanceHintSession*>(context.m_PerformanceHintSession)
-				);
+				APerformanceHint_closeSession(static_cast<APerformanceHintSession*>(context.m_PerformanceHintSession));
 
 				context.m_PerformanceHintSession = nullptr;
 			}

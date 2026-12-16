@@ -40,8 +40,7 @@ namespace
 
 	double Now()
 	{
-		return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch())
-			.count();
+		return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
 	}
 
 	std::string ReadFileContents(const fs::path& path)
@@ -83,10 +82,8 @@ namespace
 				const std::string name = "S" + std::to_string(i) + "_" + std::to_string(s);
 				text += "META_STRUCT(component)\nstruct " + name + "\n{\n";
 				text += "    META_PROPERTY(ui.drag, min = 0.0f)\n    f32 m_A = 0.0f;\n";
-				text +=
-					"    f32 m_B = 1.0f;\n    i32 m_C = 0;\n    u32 m_D[4] = {};\n    std::vector<f32> m_E;\n";
-				text +=
-					"    // a comment line that the scanner skips with memchr\n    bool m_F = false;\n    u64 m_G = 0;\n";
+				text += "    f32 m_B = 1.0f;\n    i32 m_C = 0;\n    u32 m_D[4] = {};\n    std::vector<f32> m_E;\n";
+				text += "    // a comment line that the scanner skips with memchr\n    bool m_F = false;\n    u64 m_G = 0;\n";
 				text += "    f64 m_H = 0.0;\n\n    f32 Sum() const { return m_A + m_B; }\n};\n\n";
 			}
 
@@ -171,8 +168,7 @@ namespace
 			for (int r = 0; r < PARSE_REPEATS; ++r)
 			{
 				t0 = Now();
-				const metagen::FileModel model =
-					table ? metagen::ParseTable(text) : metagen::ParseHeader(text);
+				const metagen::FileModel model = table ? metagen::ParseTable(text) : metagen::ParseHeader(text);
 
 				metagen::EmitOptions emit;
 				emit.m_Target = "bench";
@@ -293,8 +289,7 @@ namespace
 				const metagen::LexResult lex = metagen::Tokenize(text, table);
 				bestLex = std::min(bestLex, (Now() - start) * 1000.0);
 				start = Now();
-				const metagen::FileModel model =
-					table ? metagen::ParseTable(text) : metagen::ParseHeader(text);
+				const metagen::FileModel model = table ? metagen::ParseTable(text) : metagen::ParseHeader(text);
 
 				bestParse = std::min(bestParse, (Now() - start) * 1000.0);
 				metagen::EmitOptions emit;
@@ -357,12 +352,7 @@ namespace
 	// writes = true: empty output folder and no cache (everything is read, parsed, emitted and written).
 	// writes = false: outputs present and equal, no cache (everything is read, parsed, emitted and compared; nothing
 	// written): the CPU part without file creation.
-	double TimedRun(
-		const fs::path& outputDirectory,
-		const std::vector<std::string>& inputs,
-		unsigned jobs,
-		bool writes
-	)
+	double TimedRun(const fs::path& outputDirectory, const std::vector<std::string>& inputs, unsigned jobs, bool writes)
 	{
 		metagen::RunOptions options;
 		options.m_Inputs = inputs;
@@ -416,13 +406,7 @@ namespace
 		// outputs exist for the compare-only runs
 		TimedRun(outputDirectory, inputs, hardware, true);
 
-		std::printf
-		(
-			"thread scaling, %zu files (best of %d; hardware threads %u):\n",
-			inputs.size(),
-			SCALING_REPEATS,
-			hardware
-		);
+		std::printf("thread scaling, %zu files (best of %d; hardware threads %u):\n", inputs.size(), SCALING_REPEATS, hardware);
 
 		std::printf("  threads  compare ms  files/s   speedup | write ms   files/s   speedup\n");
 		const double compareOne = TimedRun(outputDirectory, inputs, 1, false);
@@ -430,11 +414,9 @@ namespace
 
 		for (unsigned jobs : counts)
 		{
-			const double compare =
-				jobs == 1 ? compareOne : TimedRun(outputDirectory, inputs, jobs, false);
+			const double compare = jobs == 1 ? compareOne : TimedRun(outputDirectory, inputs, jobs, false);
 
-			const double write =
-				jobs == 1 ? writeOne : TimedRun(outputDirectory, inputs, jobs, true);
+			const double write = jobs == 1 ? writeOne : TimedRun(outputDirectory, inputs, jobs, true);
 
 			const double files = static_cast<double>(inputs.size());
 			std::printf
@@ -483,12 +465,7 @@ namespace
 
 		for (const std::string& input : inputs)
 		{
-			fs::last_write_time
-			(
-				input,
-				fs::last_write_time(input, ec) + std::chrono::seconds(1),
-				ec
-			);
+			fs::last_write_time(input, fs::last_write_time(input, ec) + std::chrono::seconds(1), ec);
 		}
 
 		timed("touched: time changed, content hash hit");
@@ -496,8 +473,7 @@ namespace
 		fs::remove(fs::path(options.m_OutputDirectory) / "bench.metagen-cache", ec);
 		timed("cache file deleted: parse + compare, no write");
 
-		for (const fs::directory_entry& entry :
-			 fs::directory_iterator(options.m_OutputDirectory, ec))
+		for (const fs::directory_entry& entry : fs::directory_iterator(options.m_OutputDirectory, ec))
 		{
 			if (entry.path().string().find("synthetic_1") != std::string::npos)
 			{
@@ -546,14 +522,7 @@ namespace
 	// cold run is the file system and whatever scans new files. `folders` spreads the files over that many
 	// subfolders (NTFS updates one directory index per create). Each round writes into a fresh folder; best of
 	// CREATE_REPEATS rounds.
-	double CreateFiles(
-		const fs::path& root,
-		int count,
-		unsigned threads,
-		const char* extension,
-		size_t bytes,
-		int folders
-	)
+	double CreateFiles(const fs::path& root, int count, unsigned threads, const char* extension, size_t bytes, int folders)
 	{
 		const std::string payload(bytes, 'x');
 		double best = 1e9;
@@ -574,8 +543,7 @@ namespace
 			{
 				for (int i = next++; i < count; i = next++)
 				{
-					const fs::path path =
-						dir / std::to_string(i % folders) / ("f" + std::to_string(i) + extension);
+					const fs::path path = dir / std::to_string(i % folders) / ("f" + std::to_string(i) + extension);
 
 					std::FILE* file = std::fopen(path.string().c_str(), "wb");
 
@@ -609,23 +577,9 @@ namespace
 	int CreateTable(const fs::path& root, int count)
 	{
 		const unsigned hardware = std::max(1u, std::thread::hardware_concurrency());
-		std::printf
-		(
-			"file creation, %d files per round (best of %d), fopen + fwrite + fclose:\n",
-			count,
-			CREATE_REPEATS
-		);
+		std::printf("file creation, %d files per round (best of %d), fopen + fwrite + fclose:\n", count, CREATE_REPEATS);
 
-		std::printf
-		(
-			"  %-9s %-6s %8s %8s %10s %11s\n",
-			"extension",
-			"bytes",
-			"threads",
-			"folders",
-			"ms",
-			"us per file"
-		);
+		std::printf("  %-9s %-6s %8s %8s %10s %11s\n", "extension", "bytes", "threads", "folders", "ms", "us per file");
 
 		struct Case
 		{
@@ -652,8 +606,7 @@ namespace
 
 		for (const Case& c : cases)
 		{
-			const double ms =
-				CreateFiles(root, count, c.m_Threads, c.m_Extension, c.m_Bytes, c.m_Folders);
+			const double ms = CreateFiles(root, count, c.m_Threads, c.m_Extension, c.m_Bytes, c.m_Folders);
 
 			std::printf
 			(
@@ -789,11 +742,8 @@ int main(int argc, char** argv)
 
 	if (argc < 3)
 	{
-		std::printf
-		(
-			"usage: metagen_bench <out-dir> <inputs...> [@response-file] | --synthetic <out-dir> <count>\n"
-			"       metagen_bench --scaling <out-dir> <count> [trace.json]\n"
-		);
+		std::printf("usage: metagen_bench <out-dir> <inputs...> [@response-file] | --synthetic <out-dir> <count>\n"
+					"       metagen_bench --scaling <out-dir> <count> [trace.json]\n");
 
 		return 2;
 	}

@@ -25,17 +25,10 @@ TEST_CASE("HandleLifecycle")
 	CHECK(FindHandlePoolItem(pool, firstHandle) == nullptr); // stale
 	CHECK(!FreeHandle(pool, firstHandle));
 	Handle<Thing> secondHandle = AllocateHandle(pool, Thing{ .m_Id = 22 });
-	CHECK
-	(
-		(secondHandle.m_Index == firstHandle.m_Index &&
-		 secondHandle.m_Generation == firstHandle.m_Generation + 1)
-	);
+	CHECK((secondHandle.m_Index == firstHandle.m_Index && secondHandle.m_Generation == firstHandle.m_Generation + 1));
 
-	CHECK
-	(
-		(FindHandlePoolItem(pool, firstHandle) == nullptr &&
-		 FindHandlePoolItem(pool, secondHandle)->m_Id == 22)
-	);
+	CHECK((FindHandlePoolItem(pool, firstHandle) == nullptr &&
+		FindHandlePoolItem(pool, secondHandle)->m_Id == 22));
 
 	DestroyHandlePool(pool);
 }

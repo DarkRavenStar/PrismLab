@@ -6,23 +6,15 @@
 
 namespace
 {
-	using ui::INDICES_PER_GLYPH;
-	using ui::MSDFAtlas;
-	using ui::MSDFTextBackend;
-	using ui::PixelsPerEmForLineHeight;
-	using ui::StyleReachEm;
-	using ui::TextVertex;
-	using ui::VERTICES_PER_GLYPH;
 
 	// Glyphs per PrimReserve. With 16-bit indices a reserve stays under the 65,536 vertices that one draw can address (at 4
 	// vertices each), so ImDrawList moves to a new vertex offset (a new draw command) only between reserves. With 32-bit
 	// indices (ThirdParty/imgui_user_config.h) nothing splits, and a whole layer's text is one reserve.
-	constexpr size_t MAX_GLYPHS_PER_RESERVE =
-		sizeof(ImDrawIdx) >= 4 ? static_cast<size_t>(1) << 24 : 8192;
+	constexpr size_t MAX_GLYPHS_PER_RESERVE = sizeof(ImDrawIdx) >= 4 ? static_cast<size_t>(1) << 24 : 8192;
 
 	// True when text of `a` and `b` can share one begin callback, texture bind and draw: the backends point at the same
 	// texture, callbacks and host (the editor packs all its fonts into one sheet, so they do).
-	bool SharesDrawState(const MSDFTextBackend& a, const MSDFTextBackend& b)
+	bool SharesDrawState(const ui::MSDFTextBackend& a, const ui::MSDFTextBackend& b)
 	{
 		return &a == &b ||
 			(a.m_AtlasTexture == b.m_AtlasTexture && a.m_BeginCallback == b.m_BeginCallback &&
@@ -31,7 +23,7 @@ namespace
 
 	// Cuts an axis-aligned glyph quad (vertices 0 top-left, 2 bottom-right) at a clip rectangle into `out` (which may be
 	// `quad` itself). Returns false when nothing is left.
-	bool ClipQuad(const TextVertex* quad, const ImVec4& clip, TextVertex* out)
+	bool ClipQuad(const ui::TextVertex* quad, const ImVec4& clip, ui::TextVertex* out)
 	{
 		const f32 left = std::max(quad[0].x, clip.x);
 		const f32 right = std::min(quad[2].x, clip.z);
@@ -50,7 +42,7 @@ namespace
 		const f32 v0 = quad[0].m_V + (quad[2].m_V - quad[0].m_V) * (top - quad[0].y) / height;
 		const f32 v1 = quad[0].m_V + (quad[2].m_V - quad[0].m_V) * (bottom - quad[0].y) / height;
 		const u32 color = quad[0].m_Color;
-		out[0] = TextVertex{
+		out[0] = ui::TextVertex{
 			.x = left,
 			.y = top,
 			.m_U = u0,
@@ -58,7 +50,7 @@ namespace
 			.m_Color = color,
 		};
 
-		out[1] = TextVertex{
+		out[1] = ui::TextVertex{
 			.x = right,
 			.y = top,
 			.m_U = u1,
@@ -66,7 +58,7 @@ namespace
 			.m_Color = color,
 		};
 
-		out[2] = TextVertex{
+		out[2] = ui::TextVertex{
 			.x = right,
 			.y = bottom,
 			.m_U = u1,
@@ -74,7 +66,7 @@ namespace
 			.m_Color = color,
 		};
 
-		out[3] = TextVertex{
+		out[3] = ui::TextVertex{
 			.x = left,
 			.y = bottom,
 			.m_U = u0,
@@ -86,15 +78,9 @@ namespace
 	}
 
 	// Lays `text` out into backend.m_Scratch with its top-left at `position`; false when there is nothing to draw.
-	bool LayOutText(
-		const MSDFTextBackend& backend,
-		f32 lineHeight,
-		ImVec2 position,
-		u32 color,
-		const char* text
-	)
+	bool LayOutText(const ui::MSDFTextBackend& backend, f32 lineHeight, ImVec2 position, u32 color, const char* text)
 	{
-		std::vector<TextVertex>& quads = backend.m_Scratch;
+		std::vector<ui::TextVertex>& quads = backend.m_Scratch;
 		quads.clear();
 
 		if (text == nullptr || *text == '\0' || (color >> 24) == 0)
@@ -102,8 +88,8 @@ namespace
 			return false;
 		}
 
-		const MSDFAtlas& atlas = *backend.m_Atlas;
-		const f32 pixelsPerEm = PixelsPerEmForLineHeight(atlas, lineHeight);
+		const ui::MSDFAtlas& atlas = *backend.m_Atlas;
+		const f32 pixelsPerEm = ui::PixelsPerEmForLineHeight(atlas, lineHeight);
 		const f32 baseline = position.y + atlas.m_AscentEm * pixelsPerEm;
 		AppendTextQuads
 		(
@@ -113,7 +99,7 @@ namespace
 			position.x,
 			baseline,
 			color,
-			StyleReachEm(ClampTextStyle(atlas, backend.m_Style)),
+			ui::StyleReachEm(ClampTextStyle(atlas, backend.m_Style)),
 			quads
 		);
 
@@ -122,30 +108,24 @@ namespace
 
 	// Copies the quads of `source` to `destination` (which may be `source`: it then compacts in place), cut at `clip`
 	// (null: uncut); glyphs entirely outside are dropped. Returns the vertices written.
-	size_t CopyClippedQuads(
-		const TextVertex* source,
-		size_t vertexCount,
-		const ImVec4* clip,
-		TextVertex* destination
-	)
+	size_t CopyClippedQuads(const ui::TextVertex* source, size_t vertexCount, const ImVec4* clip, ui::TextVertex* destination)
 	{
 		size_t written = 0;
 
-		for (size_t first = 0; first + VERTICES_PER_GLYPH <= vertexCount;
-			 first += VERTICES_PER_GLYPH)
+		for (size_t first = 0; first + ui::VERTICES_PER_GLYPH <= vertexCount; first += ui::VERTICES_PER_GLYPH)
 		{
 			if (clip == nullptr)
 			{
-				for (u32 i = 0; i < VERTICES_PER_GLYPH; ++i)
+				for (u32 i = 0; i < ui::VERTICES_PER_GLYPH; ++i)
 				{
 					destination[written + i] = source[first + i];
 				}
 
-				written += VERTICES_PER_GLYPH;
+				written += ui::VERTICES_PER_GLYPH;
 			}
 			else if (ClipQuad(&source[first], *clip, &destination[written]))
 			{
-				written += VERTICES_PER_GLYPH;
+				written += ui::VERTICES_PER_GLYPH;
 			}
 		}
 
@@ -153,24 +133,23 @@ namespace
 	}
 
 	// Adds the quads to the draw list's current command (current texture and callback state).
-	void WriteQuads(ImDrawList* drawList, const TextVertex* vertices, size_t vertexCount)
+	void WriteQuads(ImDrawList* drawList, const ui::TextVertex* vertices, size_t vertexCount)
 	{
 		size_t first = 0;
 
-		while (first + VERTICES_PER_GLYPH <= vertexCount)
+		while (first + ui::VERTICES_PER_GLYPH <= vertexCount)
 		{
-			const size_t glyphCount =
-				std::min((vertexCount - first) / VERTICES_PER_GLYPH, MAX_GLYPHS_PER_RESERVE);
+			const size_t glyphCount = std::min((vertexCount - first) / ui::VERTICES_PER_GLYPH, MAX_GLYPHS_PER_RESERVE);
 
 			drawList->PrimReserve
 			(
-				static_cast<int>(glyphCount * INDICES_PER_GLYPH),
-				static_cast<int>(glyphCount * VERTICES_PER_GLYPH)
+				static_cast<int>(glyphCount * ui::INDICES_PER_GLYPH),
+				static_cast<int>(glyphCount * ui::VERTICES_PER_GLYPH)
 			);
 
 			for (size_t glyph = 0; glyph < glyphCount; ++glyph)
 			{
-				const TextVertex* quad = &vertices[first + glyph * VERTICES_PER_GLYPH];
+				const ui::TextVertex* quad = &vertices[first + glyph * ui::VERTICES_PER_GLYPH];
 				drawList->PrimQuadUV
 				(
 					ImVec2(quad[0].x, quad[0].y),
@@ -185,7 +164,7 @@ namespace
 				);
 			}
 
-			first += glyphCount * VERTICES_PER_GLYPH;
+			first += glyphCount * ui::VERTICES_PER_GLYPH;
 		}
 	}
 } // namespace
@@ -205,26 +184,21 @@ namespace ui
 		return true;
 	}
 
-	f32 PixelsPerEmForLineHeight(const MSDFAtlas& atlas, f32 lineHeight)
+	f32 ui::PixelsPerEmForLineHeight(const ui::MSDFAtlas& atlas, f32 lineHeight)
 	{
 		const f32 heightEm = atlas.m_AscentEm - atlas.m_DescentEm;
 
 		return heightEm > 0.0f ? lineHeight / heightEm : lineHeight;
 	}
 
-	f32 MSDFTextWidth(const MSDFTextBackend& backend, f32 lineHeight, const char* text)
+	f32 MSDFTextWidth(const ui::MSDFTextBackend& backend, f32 lineHeight, const char* text)
 	{
-		return MeasureTextWidth
-		(
-			*backend.m_Atlas,
-			text,
-			PixelsPerEmForLineHeight(*backend.m_Atlas, lineHeight)
-		);
+		return MeasureTextWidth(*backend.m_Atlas, text, ui::PixelsPerEmForLineHeight(*backend.m_Atlas, lineHeight));
 	}
 
 	void AddMSDFText(
 		ImDrawList* drawList,
-		const MSDFTextBackend& backend,
+		const ui::MSDFTextBackend& backend,
 		f32 lineHeight,
 		ImVec2 position,
 		u32 color,
@@ -237,7 +211,7 @@ namespace ui
 			return;
 		}
 
-		std::vector<TextVertex>& quads = backend.m_Scratch;
+		std::vector<ui::TextVertex>& quads = backend.m_Scratch;
 		const size_t vertexCount = CopyClippedQuads(quads.data(), quads.size(), clip, quads.data());
 
 		if (vertexCount == 0)
@@ -245,16 +219,16 @@ namespace ui
 			return;
 		}
 
-		drawList->AddCallback(backend.m_BeginCallback, const_cast<MSDFTextBackend*>(&backend));
+		drawList->AddCallback(backend.m_BeginCallback, const_cast<ui::MSDFTextBackend*>(&backend));
 		drawList->PushTexture(ImTextureRef(backend.m_AtlasTexture));
 		WriteQuads(drawList, quads.data(), vertexCount);
 		drawList->PopTexture();
-		drawList->AddCallback(backend.m_EndCallback, const_cast<MSDFTextBackend*>(&backend));
+		drawList->AddCallback(backend.m_EndCallback, const_cast<ui::MSDFTextBackend*>(&backend));
 	}
 
 	bool QueueMSDFText(
 		MSDFTextBatch& batch,
-		const MSDFTextBackend& backend,
+		const ui::MSDFTextBackend& backend,
 		f32 lineHeight,
 		ImVec2 position,
 		u32 color,
@@ -286,12 +260,11 @@ namespace ui
 			return true;
 		}
 
-		const std::vector<TextVertex>& quads = backend.m_Scratch;
-		std::vector<TextVertex>& run = batch.m_Vertices[font];
+		const std::vector<ui::TextVertex>& quads = backend.m_Scratch;
+		std::vector<ui::TextVertex>& run = batch.m_Vertices[font];
 		const size_t firstVertex = run.size();
 		run.resize(firstVertex + quads.size());
-		const size_t written =
-			CopyClippedQuads(quads.data(), quads.size(), clip, run.data() + firstVertex);
+		const size_t written = CopyClippedQuads(quads.data(), quads.size(), clip, run.data() + firstVertex);
 
 		run.resize(firstVertex + written);
 
@@ -301,36 +274,32 @@ namespace ui
 	u32 FlushMSDFTextBatch(MSDFTextBatch& batch, ImDrawList* drawList)
 	{
 		u32 glyphCount = 0;
-		const MSDFTextBackend* lastBackend = nullptr;
+		const ui::MSDFTextBackend* lastBackend = nullptr;
 
 		// One begin callback per font switches the shader and its uniforms; the next font's begin replaces that state, so
 		// only the last font needs the end callback back to the default shader.
 		for (u32 font = 0; font < batch.m_FontCount; ++font)
 		{
-			std::vector<TextVertex>& run = batch.m_Vertices[font];
+			std::vector<ui::TextVertex>& run = batch.m_Vertices[font];
 
 			if (run.empty())
 			{
 				continue;
 			}
 
-			const MSDFTextBackend* backend = batch.m_Backends[font];
-			drawList->AddCallback(backend->m_BeginCallback, const_cast<MSDFTextBackend*>(backend));
+			const ui::MSDFTextBackend* backend = batch.m_Backends[font];
+			drawList->AddCallback(backend->m_BeginCallback, const_cast<ui::MSDFTextBackend*>(backend));
 			drawList->PushTexture(ImTextureRef(backend->m_AtlasTexture));
 			WriteQuads(drawList, run.data(), run.size());
 			drawList->PopTexture();
-			glyphCount += static_cast<u32>(run.size() / VERTICES_PER_GLYPH);
+			glyphCount += static_cast<u32>(run.size() / ui::VERTICES_PER_GLYPH);
 			run.clear();
 			lastBackend = backend;
 		}
 
 		if (lastBackend != nullptr)
 		{
-			drawList->AddCallback
-			(
-				lastBackend->m_EndCallback,
-				const_cast<MSDFTextBackend*>(lastBackend)
-			);
+			drawList->AddCallback(lastBackend->m_EndCallback, const_cast<ui::MSDFTextBackend*>(lastBackend));
 		}
 
 		for (u32 font = 0; font < batch.m_FontCount; ++font)

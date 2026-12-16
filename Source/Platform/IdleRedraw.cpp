@@ -11,8 +11,7 @@ namespace platform
 
 	bool HasIdleRedrawChange(const IdleRedrawFrame& frame)
 	{
-		return frame.m_HasInputEvent || frame.m_IsAnimating || frame.m_IsCameraMoving ||
-			frame.m_HasPendingWork;
+		return frame.m_HasInputEvent || frame.m_IsAnimating || frame.m_IsCameraMoving || frame.m_HasPendingWork;
 	}
 
 	void NoteIdleRedrawFrame(IdleRedrawState& state, const IdleRedrawFrame& frame)
@@ -60,8 +59,7 @@ namespace platform
 		}
 
 		// after the busy frames, each frame is one keep-alive wait plus the frame itself
-		const u64 idleFrameMilliseconds =
-			static_cast<u64>(config.m_KeepAliveMilliseconds) + frameMilliseconds;
+		const u64 idleFrameMilliseconds = static_cast<u64>(config.m_KeepAliveMilliseconds) + frameMilliseconds;
 
 		return config.m_IdleAfterFrames +
 			(idleMilliseconds - busyMilliseconds) / idleFrameMilliseconds;

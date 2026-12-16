@@ -259,12 +259,7 @@ namespace render
 	// Replaces the world matrix (and normal rows) of draw i, which is ModelAsset::m_Instances[i] of the model last set, and hides the
 	// draws whose `shown` byte is 0. Shorter spans leave the remaining draws as they are. Cheap: no GPU work, the next ViewerRender uses them.
 	// The editor scene (Source/Scene, ExportInstanceWorlds) feeds this.
-	void ViewerSetInstanceTransforms
-	(
-		ModelViewer& viewer,
-		std::span<const core::Affine> worlds,
-		std::span<const u8> shown
-	);
+	void ViewerSetInstanceTransforms(ModelViewer& viewer, std::span<const core::Affine> worlds, std::span<const u8> shown);
 
 	// Uploads the lighting built by BuildIBL and the source for the background. Replaces the previous environment. False
 	// when a texture could not be created or filled: the viewer then holds no environment and ViewerRender draws nothing.
@@ -287,15 +282,7 @@ namespace render
 
 	// Binds an RGBA8 image (RGBA8_SRGB when isSrgb) to the graph texture slot 0..MATERIAL_TEXTURE_SLOT_COUNT-1 (prism_texture); runs
 	// its own short frame. Transactional: on false (bad arguments, creation or upload failure) the slot keeps what it had.
-	bool ViewerSetGraphTexture
-	(
-		ModelViewer& viewer,
-		u32 slot,
-		const u8* rgba,
-		u32 width,
-		u32 height,
-		bool isSrgb = false
-	);
+	bool ViewerSetGraphTexture(ModelViewer& viewer, u32 slot, const u8* rgba, u32 width, u32 height, bool isSrgb = false);
 
 	// Unbinds the graph texture slot: it reads white again.
 	void ViewerClearGraphTexture(ModelViewer& viewer, u32 slot);

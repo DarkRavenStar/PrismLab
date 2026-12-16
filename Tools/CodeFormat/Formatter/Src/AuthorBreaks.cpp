@@ -43,7 +43,7 @@ namespace codeformat
 		char PunctuationAt(const SourceText& source, const TokenTable& tokens, u32 i)
 		{
 			return tokens.m_Types[i] == TokenType::PUNCTUATION ? source.m_Text[tokens.m_Offsets[i]]
-															   : '\0';
+				: '\0';
 		}
 
 		std::string_view TextOf(const SourceText& source, const TokenTable& tokens, u32 i)
@@ -68,7 +68,7 @@ namespace codeformat
 			std::size_t end = begin;
 
 			while (end < source.m_Text.size() &&
-				   (source.m_Text[end] == ' ' || source.m_Text[end] == '\t'))
+				(source.m_Text[end] == ' ' || source.m_Text[end] == '\t'))
 			{
 				++end;
 			}
@@ -81,8 +81,7 @@ namespace codeformat
 			SourceText source{ text, "\n" };
 			const std::size_t firstBreak = text.find('\n');
 
-			if (firstBreak != std::string_view::npos && firstBreak > 0 &&
-				text[firstBreak - 1] == '\r')
+			if (firstBreak != std::string_view::npos && firstBreak > 0 && text[firstBreak - 1] == '\r')
 			{
 				source.m_LineEnding = "\r\n";
 			}
@@ -108,8 +107,7 @@ namespace codeformat
 
 		bool IsControlKeyword(std::string_view word)
 		{
-			return word == "if" || word == "for" || word == "while" || word == "switch" ||
-				word == "catch" || word == "return";
+			return word == "if" || word == "for" || word == "while" || word == "switch" || word == "catch" || word == "return";
 		}
 
 		// One operator of a segment: adjacent operator characters joined (`&`, `&` -> `&&`).
@@ -174,8 +172,7 @@ namespace codeformat
 
 			bool EndsLine(u32 i) const
 			{
-				return i + 1 >= m_Tokens.Count() ||
-					m_Tokens.m_Lines[i + 1] > m_Tokens.m_EndLines[i];
+				return i + 1 >= m_Tokens.Count() || m_Tokens.m_Lines[i + 1] > m_Tokens.m_EndLines[i];
 			}
 
 			// Splits the tokens [begin, end) of one bracket level into segments at `;`, `,` and `{`...`}`; nested bracket
@@ -212,8 +209,7 @@ namespace codeformat
 						i = close;
 						segmentBegin = close + 1;
 					}
-					else if (c == ';' || c == ',' || c == '}' ||
-							 m_Tokens.m_Types[i] == TokenType::PREPROCESSOR)
+					else if (c == ';' || c == ',' || c == '}' || m_Tokens.m_Types[i] == TokenType::PREPROCESSOR)
 					{
 						ProcessSegment(segmentBegin, i);
 						segmentBegin = i + 1;
@@ -250,8 +246,7 @@ namespace codeformat
 					OperatorToken token{ i, i, std::string(1, c) };
 
 					while (token.m_Last + 1 < end && Punct(token.m_Last + 1) != '\0' &&
-						   OPERATOR_CHARACTERS.find(Punct(token.m_Last + 1)) !=
-							   std::string_view::npos &&
+						   OPERATOR_CHARACTERS.find(Punct(token.m_Last + 1)) != std::string_view::npos &&
 						   m_Tokens.m_Offsets[token.m_Last + 1] == EndOf(m_Tokens, token.m_Last))
 					{
 						++token.m_Last;
@@ -283,8 +278,7 @@ namespace codeformat
 
 			// The first token of the first operand: after the last top-level `=` before `before`, or after `return`; else the
 			// segment start (then continuation lines are one indent in).
-			u32 FindFirstOperand(u32 begin, u32 before, const std::vector<OperatorToken>& operators)
-				const
+			u32 FindFirstOperand(u32 begin, u32 before, const std::vector<OperatorToken>& operators) const
 			{
 				u32 first = begin;
 
@@ -326,13 +320,7 @@ namespace codeformat
 			}
 
 			// Gaps are numbered by the token before them: gap k lies between token k and token k + 1 of the record.
-			void Add(
-				AuthorBreakKind kind,
-				u32 begin,
-				u32 end,
-				u32 firstOperand,
-				std::vector<u32> gaps
-			)
+			void Add(AuthorBreakKind kind, u32 begin, u32 end, u32 firstOperand, std::vector<u32> gaps)
 			{
 				AuthorBreakRecord record;
 				record.m_Kind = kind;
@@ -359,11 +347,7 @@ namespace codeformat
 
 			// Every occurrence of one chain operator at the end of its line: one operand per line (even `a &&` / `b`: the author
 			// chose to break there).
-			void RecordOperatorChains(
-				u32 begin,
-				u32 end,
-				const std::vector<OperatorToken>& operators
-			)
+			void RecordOperatorChains(u32 begin, u32 end, const std::vector<OperatorToken>& operators)
 			{
 				std::vector<std::string> done;
 
@@ -514,8 +498,8 @@ namespace codeformat
 				}
 
 				const std::string_view before = TextOf(m_Source, m_Tokens, open - 1);
-				const bool isOperand = (m_Tokens.m_Types[open - 1] == TokenType::IDENTIFIER &&
-										before != "return" && before != "co_return") ||
+				const bool isOperand =
+					(m_Tokens.m_Types[open - 1] == TokenType::IDENTIFIER && before != "return" && before != "co_return") ||
 					Punct(open - 1) == ')' || Punct(open - 1) == ']';
 
 				return !isOperand;
@@ -525,14 +509,11 @@ namespace codeformat
 			// token `head`; returns where the scan stopped.
 			u32 SkipLambdaSpecifiers(u32 head) const
 			{
-				for (u32 steps = 0; head < m_Tokens.Count() && steps < LAMBDA_HEAD_TOKEN_LIMIT &&
-					 Punct(head) != '{';
-					 ++steps)
+				for (u32 steps = 0; head < m_Tokens.Count() && steps < LAMBDA_HEAD_TOKEN_LIMIT && Punct(head) != '{'; ++steps)
 				{
 					const char c = Punct(head);
-					const bool isHeadToken = m_Tokens.m_Types[head] == TokenType::IDENTIFIER ||
-						c == '-' || c == '>' || c == '<' || c == ':' || c == '*' || c == '&' ||
-						c == ',';
+					const bool isHeadToken = m_Tokens.m_Types[head] == TokenType::IDENTIFIER || c == '-' || c == '>' ||
+						c == '<' || c == ':' || c == '*' || c == '&' || c == ',';
 
 					if (!isHeadToken)
 					{
@@ -578,9 +559,8 @@ namespace codeformat
 			// lambda spans lines)? Then the whole call is kept together.
 			bool IsOnlyArgumentOfCall(u32 open, u32 close, bool isMultiLine) const
 			{
-				return open >= 2 && close + 1 < m_Tokens.Count() && Punct(open - 1) == '(' &&
-					Punct(close + 1) == ')' && m_Query.FindPartnerBracket(open - 1) == close + 1 &&
-					m_Tokens.m_Types[open - 2] == TokenType::IDENTIFIER &&
+				return open >= 2 && close + 1 < m_Tokens.Count() && Punct(open - 1) == '(' && Punct(close + 1) == ')' &&
+					m_Query.FindPartnerBracket(open - 1) == close + 1 && m_Tokens.m_Types[open - 2] == TokenType::IDENTIFIER &&
 					(isMultiLine || m_Tokens.m_Lines[open - 2] == m_Tokens.m_EndLines[close + 1]) &&
 					!IsControlKeyword(TextOf(m_Source, m_Tokens, open - 2));
 			}
@@ -598,11 +578,10 @@ namespace codeformat
 
 					if (i < last)
 					{
-						record.m_GapTexts.emplace_back(m_Source.m_Text.substr
+						record.m_GapTexts.emplace_back
 						(
-							EndOf(m_Tokens, i),
-							m_Tokens.m_Offsets[i + 1] - EndOf(m_Tokens, i)
-						));
+							m_Source.m_Text.substr(EndOf(m_Tokens, i), m_Tokens.m_Offsets[i + 1] - EndOf(m_Tokens, i))
+						);
 					}
 				}
 
@@ -628,8 +607,7 @@ namespace codeformat
 
 					const u32 close = m_Query.FindPartnerBracket(body);
 
-					if (close == INVALID_INDEX || close == body + 1 ||
-						HasCommentOrDirective(m_Tokens, open, close + 1))
+					if (close == INVALID_INDEX || close == body + 1 || HasCommentOrDirective(m_Tokens, open, close + 1))
 					{
 						continue;
 					}
@@ -668,8 +646,7 @@ namespace codeformat
 
 					const u32 close = m_Query.FindPartnerBracket(open);
 
-					if (close == INVALID_INDEX || close <= open + 1 ||
-						HasCommentOrDirective(m_Tokens, open, close + 1))
+					if (close == INVALID_INDEX || close <= open + 1 || HasCommentOrDirective(m_Tokens, open, close + 1))
 					{
 						continue;
 					}
@@ -695,8 +672,7 @@ namespace codeformat
 					{
 						const char c = Punct(begin - 1);
 
-						if (c == ';' || c == '{' || c == '}' ||
-							m_Tokens.m_Types[begin - 1] == TokenType::PREPROCESSOR ||
+						if (c == ';' || c == '{' || c == '}' || m_Tokens.m_Types[begin - 1] == TokenType::PREPROCESSOR ||
 							IsCommentType(m_Tokens.m_Types[begin - 1]))
 						{
 							break;
@@ -794,8 +770,7 @@ namespace codeformat
 			const AuthorBreakRecord& record
 		)
 		{
-			const std::string_view before =
-				start > 0 ? TextOf(source, tokens, start - 1) : std::string_view();
+			const std::string_view before = start > 0 ? TextOf(source, tokens, start - 1) : std::string_view();
 
 			if (before != record.m_Before)
 			{
@@ -803,29 +778,23 @@ namespace codeformat
 			}
 
 			const u32 afterIndex = start + length;
-			const std::string_view after = afterIndex < tokens.Count()
+			const std::string_view after =
+				afterIndex < tokens.Count()
 				? TextOf(source, tokens, afterIndex)
 				: std::string_view();
 
-			const bool isListEnd =
-				(after == "," || after == "}") && (record.m_After == "," || record.m_After == "}");
+			const bool isListEnd = (after == "," || after == "}") && (record.m_After == "," || record.m_After == "}");
 
 			return after == record.m_After || isListEnd;
 		}
 		// The whitespace between token `at` and token `at + 1`.
 		std::string_view GapAfter(const SourceText& source, const TokenTable& tokens, u32 at)
 		{
-			return source.m_Text.substr
-			(
-				EndOf(tokens, at),
-				tokens.m_Offsets[at + 1] - EndOf(tokens, at)
-			);
+			return source.m_Text.substr(EndOf(tokens, at), tokens.m_Offsets[at + 1] - EndOf(tokens, at));
 		}
 
 		// Records are found by their first two tokens: every braced list starts with `{`, so one token would test them all.
-		std::unordered_map<std::size_t, std::vector<u32>> IndexRecordsByFirstTokens(
-			const AuthorBreaks& breaks
-		)
+		std::unordered_map<std::size_t, std::vector<u32>> IndexRecordsByFirstTokens(const AuthorBreaks& breaks)
 		{
 			std::unordered_map<std::size_t, std::vector<u32>> byFirstTokens;
 
@@ -838,7 +807,8 @@ namespace codeformat
 					continue;
 				}
 
-				const std::string_view second = record.m_Tokens.size() > 1
+				const std::string_view second =
+					record.m_Tokens.size() > 1
 					? std::string_view(record.m_Tokens[1])
 					: std::string_view();
 
@@ -849,12 +819,7 @@ namespace codeformat
 		}
 
 		// Do the tokens at `start` repeat the record's tokens (no comment inside)? The first token was matched by the index.
-		bool MatchesRecordTokens(
-			const SourceText& source,
-			const TokenTable& tokens,
-			u32 start,
-			const AuthorBreakRecord& record
-		)
+		bool MatchesRecordTokens(const SourceText& source, const TokenTable& tokens, u32 start, const AuthorBreakRecord& record)
 		{
 			const u32 length = static_cast<u32>(record.m_Tokens.size());
 
@@ -947,12 +912,10 @@ namespace codeformat
 		)
 		{
 			const u32 operand = start + record.m_FirstOperand;
-			const bool operandStartsLine =
-				operand > 0 && tokens.m_Lines[operand] > tokens.m_EndLines[operand - 1];
+			const bool operandStartsLine = operand > 0 && tokens.m_Lines[operand] > tokens.m_EndLines[operand - 1];
 			std::string indent(LineIndent(source, tokens.m_Offsets[operand]));
 
-			if (!(record.m_FirstOperand > 0 && operandStartsLine &&
-				  record.m_Kind != AuthorBreakKind::METHOD_CHAIN))
+			if (!(record.m_FirstOperand > 0 && operandStartsLine && record.m_Kind != AuthorBreakKind::METHOD_CHAIN))
 			{
 				indent += unit;
 			}
@@ -1038,11 +1001,7 @@ namespace codeformat
 		}
 	} // namespace
 
-	void RecordAuthorBreaks(
-		std::string_view original,
-		const FormatOptions& options,
-		AuthorBreaks& out
-	)
+	void RecordAuthorBreaks(std::string_view original, const FormatOptions& options, AuthorBreaks& out)
 	{
 		out.m_Records.clear();
 		const SourceText source = MakeSource(original);
@@ -1054,11 +1013,7 @@ namespace codeformat
 		recorder.Run();
 	}
 
-	bool RestoreAuthorBreaks(
-		std::string_view formatted,
-		const AuthorBreaks& breaks,
-		std::string& out
-	)
+	bool RestoreAuthorBreaks(std::string_view formatted, const AuthorBreaks& breaks, std::string& out)
 	{
 		if (breaks.m_Records.empty())
 		{
@@ -1076,8 +1031,7 @@ namespace codeformat
 		}
 
 		const std::string unit = DetectIndentUnit(source);
-		const std::unordered_map<std::size_t, std::vector<u32>> byFirstTokens =
-			IndexRecordsByFirstTokens(breaks);
+		const std::unordered_map<std::size_t, std::vector<u32>> byFirstTokens = IndexRecordsByFirstTokens(breaks);
 
 		std::vector<GapChange> changes(tokens.Count());
 
@@ -1098,8 +1052,7 @@ namespace codeformat
 			{
 				const AuthorBreakRecord& record = breaks.m_Records[r];
 
-				if (start + record.m_Tokens.size() <= tokens.Count() &&
-					MatchesRecordTokens(source, tokens, start, record))
+				if (start + record.m_Tokens.size() <= tokens.Count() && MatchesRecordTokens(source, tokens, start, record))
 				{
 					PlanRecordChanges(source, tokens, start, record, unit, changes);
 				}

@@ -34,11 +34,7 @@ namespace
 	}
 
 	// BC7 knobs per quality. uber level and partition count trade encode time for quality (bc7enc_rdo README).
-	void FillBc7Parameters(
-		bc7enc_compress_block_params& parameters,
-		bool isSrgb,
-		render::CompressionQuality quality
-	)
+	void FillBc7Parameters(bc7enc_compress_block_params& parameters, bool isSrgb, render::CompressionQuality quality)
 	{
 		bc7enc_compress_block_params_init(&parameters);
 
@@ -88,16 +84,20 @@ namespace
 		{
 		case render::TextureRole::NORMAL:
 			return
-			{ .r = ASTCENC_SWZ_R,
-					 .g = ASTCENC_SWZ_G,
-					 .b = ASTCENC_SWZ_0,
-					 .a = ASTCENC_SWZ_1 };
+			{
+				.r = ASTCENC_SWZ_R,
+				.g = ASTCENC_SWZ_G,
+				.b = ASTCENC_SWZ_0,
+				.a = ASTCENC_SWZ_1,
+			};
 		case render::TextureRole::SINGLE_CHANNEL:
 			return
-			{ .r = ASTCENC_SWZ_R,
-					 .g = ASTCENC_SWZ_R,
-					 .b = ASTCENC_SWZ_R,
-					 .a = ASTCENC_SWZ_1 };
+			{
+				.r = ASTCENC_SWZ_R,
+				.g = ASTCENC_SWZ_R,
+				.b = ASTCENC_SWZ_R,
+				.a = ASTCENC_SWZ_1,
+			};
 		case render::TextureRole::COLOR:
 		case render::TextureRole::DATA: break;
 		}
@@ -111,12 +111,7 @@ namespace
 		};
 	}
 
-	bool MakeAstcConfig(
-		astcenc_config& config,
-		render::TextureRole role,
-		bool isSrgb,
-		render::CompressionQuality quality
-	)
+	bool MakeAstcConfig(astcenc_config& config, render::TextureRole role, bool isSrgb, render::CompressionQuality quality)
 	{
 		const astcenc_profile profile = isSrgb ? ASTCENC_PRF_LDR_SRGB : ASTCENC_PRF_LDR;
 		const astcenc_error status = astcenc_config_init
@@ -194,11 +189,7 @@ namespace
 
 			if (allocStatus != ASTCENC_SUCCESS)
 			{
-				CORE_LOG_ERROR
-				(
-					"texture: astcenc context failed: %s",
-					astcenc_get_error_string(allocStatus)
-				);
+				CORE_LOG_ERROR("texture: astcenc context failed: %s", astcenc_get_error_string(allocStatus));
 
 				slotContext = nullptr;
 
@@ -216,40 +207,28 @@ namespace
 		// astcenc reads the rows as a read-only image despite the non-const pointer type.
 		void* slice = const_cast<u8*>(rgba + static_cast<size_t>(firstRow) * width * 4);
 		astcenc_image image =
-		{ .dim_x = width,
-								.dim_y = rowCount,
-								.dim_z = 1,
-								.data_type = ASTCENC_TYPE_U8,
-								.data = &slice };
+		{
+			.dim_x = width,
+			.dim_y = rowCount,
+			.dim_z = 1,
+			.data_type = ASTCENC_TYPE_U8,
+			.data = &slice,
+		};
 
 		const astcenc_swizzle swizzle = AstcEncodeSwizzle(role);
 		const u32 blocksPerRow = (width + render::BLOCK_DIMENSION - 1) / render::BLOCK_DIMENSION;
-		const size_t outputBytes =
-			static_cast<size_t>(blocksPerRow) * blockRowCount * ASTC_BLOCK_BYTES;
-		const astcenc_error status =
-			astcenc_compress_image(context, &image, &swizzle, output, outputBytes, 0);
+		const size_t outputBytes = static_cast<size_t>(blocksPerRow) * blockRowCount * ASTC_BLOCK_BYTES;
+		const astcenc_error status = astcenc_compress_image(context, &image, &swizzle, output, outputBytes, 0);
 
 		if (status != ASTCENC_SUCCESS)
 		{
-			CORE_LOG_ERROR
-			(
-				"texture: astcenc compress failed: %s",
-				astcenc_get_error_string(status)
-			);
+			CORE_LOG_ERROR("texture: astcenc compress failed: %s", astcenc_get_error_string(status));
 		}
 
 		return status == ASTCENC_SUCCESS;
 	}
 
-	bool DecodeAstc(
-		render::TextureRole role,
-		bool isSrgb,
-		const u8* data,
-		u64 size,
-		u32 width,
-		u32 height,
-		u8* rgba
-	)
+	bool DecodeAstc(render::TextureRole role, bool isSrgb, const u8* data, u64 size, u32 width, u32 height, u8* rgba)
 	{
 		astcenc_config config;
 
@@ -267,27 +246,23 @@ namespace
 
 		void* slice = rgba;
 		astcenc_image image =
-		{ .dim_x = width,
-								.dim_y = height,
-								.dim_z = 1,
-								.data_type = ASTCENC_TYPE_U8,
-								.data = &slice };
+		{
+			.dim_x = width,
+			.dim_y = height,
+			.dim_z = 1,
+			.data_type = ASTCENC_TYPE_U8,
+			.data = &slice,
+		};
 
 		const astcenc_swizzle identity =
-		{ .r = ASTCENC_SWZ_R,
-										   .g = ASTCENC_SWZ_G,
-										   .b = ASTCENC_SWZ_B,
-										   .a = ASTCENC_SWZ_A };
+		{
+			.r = ASTCENC_SWZ_R,
+			.g = ASTCENC_SWZ_G,
+			.b = ASTCENC_SWZ_B,
+			.a = ASTCENC_SWZ_A,
+		};
 
-		const astcenc_error status = astcenc_decompress_image
-		(
-			context,
-			data,
-			static_cast<size_t>(size),
-			&image,
-			&identity,
-			0
-		);
+		const astcenc_error status = astcenc_decompress_image(context, data, static_cast<size_t>(size), &image, &identity, 0);
 
 		astcenc_context_free(context);
 
@@ -308,9 +283,7 @@ namespace
 		switch (format)
 		{
 		case render::TextureFormat::BC7:
-		case render::TextureFormat::BC7_SRGB:
-			bc7enc_compress_block(destination, block, &bc7Parameters);
-			break;
+		case render::TextureFormat::BC7_SRGB: bc7enc_compress_block(destination, block, &bc7Parameters); break;
 		case render::TextureFormat::BC5:
 			if (isFast)
 			{
@@ -341,11 +314,7 @@ namespace
 	}
 
 	// Decodes one BC7, BC5 or BC4 block at `source` into 4 x 4 RGBA texels in `block`; false for a bad block or any other format.
-	bool DecodeBcBlock(
-		render::TextureFormat format,
-		const u8* source,
-		u8 (&block)[BLOCK_RGBA_BYTES]
-	)
+	bool DecodeBcBlock(render::TextureFormat format, const u8* source, u8 (&block)[BLOCK_RGBA_BYTES])
 	{
 		switch (format)
 		{
@@ -388,14 +357,7 @@ namespace
 	}
 
 	// Copies the texels of a decoded block that lie inside the width x height image into `rgba`.
-	void CopyBlockToImage(
-		const u8 (&block)[BLOCK_RGBA_BYTES],
-		u32 blockRow,
-		u32 blockColumn,
-		u32 width,
-		u32 height,
-		u8* rgba
-	)
+	void CopyBlockToImage(const u8 (&block)[BLOCK_RGBA_BYTES], u32 blockRow, u32 blockColumn, u32 width, u32 height, u8* rgba)
 	{
 		for (u32 row = 0; row < render::BLOCK_DIMENSION; ++row)
 		{
@@ -460,8 +422,7 @@ namespace render
 		const u32 blocksPerRow = (width + BLOCK_DIMENSION - 1) / BLOCK_DIMENSION;
 		const u32 blockRows = (height + BLOCK_DIMENSION - 1) / BLOCK_DIMENSION;
 
-		if (rgba == nullptr || output == nullptr || firstBlockRow + blockRowCount > blockRows ||
-			slot >= contexts.m_Astc.size())
+		if (rgba == nullptr || output == nullptr || firstBlockRow + blockRowCount > blockRows || slot >= contexts.m_Astc.size())
 		{
 			return false;
 		}
@@ -512,15 +473,7 @@ namespace render
 		return true;
 	}
 
-	bool DecodeLevel(
-		TextureFormat format,
-		TextureRole role,
-		const u8* data,
-		u64 size,
-		u32 width,
-		u32 height,
-		u8* rgba
-	)
+	bool DecodeLevel(TextureFormat format, TextureRole role, const u8* data, u64 size, u32 width, u32 height, u8* rgba)
 	{
 		if (size != TextureLevelBytes(format, width, height))
 		{

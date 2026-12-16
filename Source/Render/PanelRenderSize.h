@@ -38,8 +38,7 @@ namespace render
 	inline u32 FitPanelRenderSide(const PanelRenderSizeTracker& tracker, u32 requested)
 	{
 		const u32 clamped = std::clamp(requested, tracker.m_MinSize, tracker.m_MaxSize);
-		const u32 aligned = (clamped + PANEL_RENDER_ALIGNMENT / 2) / PANEL_RENDER_ALIGNMENT *
-			PANEL_RENDER_ALIGNMENT;
+		const u32 aligned = (clamped + PANEL_RENDER_ALIGNMENT / 2) / PANEL_RENDER_ALIGNMENT * PANEL_RENDER_ALIGNMENT;
 
 		return std::clamp(aligned, tracker.m_MinSize, tracker.m_MaxSize);
 	}
@@ -83,17 +82,15 @@ namespace render
 
 		if (!isUninitialized)
 		{
-			const u32 widthChange =
-				std::max(width, tracker.m_CurrentWidth) - std::min(width, tracker.m_CurrentWidth);
+			const u32 widthChange = std::max(width, tracker.m_CurrentWidth) - std::min(width, tracker.m_CurrentWidth);
 
-			const u32 heightChange = std::max(height, tracker.m_CurrentHeight) -
-				std::min(height, tracker.m_CurrentHeight);
+			const u32 heightChange = std::max(height, tracker.m_CurrentHeight) - std::min(height, tracker.m_CurrentHeight);
 
 			const bool isUnchanged = widthChange == 0 && heightChange == 0;
 
 			if (isUnchanged ||
 				(widthChange < tracker.m_HysteresisPixels &&
-				 heightChange < tracker.m_HysteresisPixels))
+				heightChange < tracker.m_HysteresisPixels))
 			{
 				ClearPendingPanelRenderSize(tracker);
 

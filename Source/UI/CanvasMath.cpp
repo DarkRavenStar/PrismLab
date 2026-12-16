@@ -8,8 +8,6 @@
 
 namespace
 {
-	using namespace ui;
-
 	f32 Clamp(f32 value, f32 low, f32 high)
 	{
 		return std::min(std::max(value, low), high);
@@ -17,14 +15,14 @@ namespace
 
 	f32 ClampPanComponent(f32 value)
 	{
-		return std::isfinite(value) ? Clamp(value, -MAX_PAN_DISTANCE, MAX_PAN_DISTANCE) : 0.0f;
+		return std::isfinite(value) ? Clamp(value, -ui::MAX_PAN_DISTANCE, ui::MAX_PAN_DISTANCE) : 0.0f;
 	}
 
 	// Liang-Barsky: the part of the segment from `a` to `b` that lies between all four sides is not empty.
-	bool DoesSegmentCrossRect(Vec2 a, Vec2 b, const Rect& rect)
+	bool DoesSegmentCrossRect(core::Vec2 a, core::Vec2 b, const ui::Rect& rect)
 	{
 		constexpr u32 SIDE_COUNT = 4;
-		const Vec2 step = b - a;
+		const core::Vec2 step = b - a;
 		// Per side: how fast the segment leaves through it, and how far inside of it `a` is.
 		const f32 outwardSteps[SIDE_COUNT] = { -step.x, step.x, -step.y, step.y };
 		const f32 insideDistances[SIDE_COUNT] =
@@ -70,14 +68,13 @@ namespace ui
 {
 	bool ContainsPoint(const Rect& rect, Vec2 point)
 	{
-		return point.x >= rect.min.x && point.x <= rect.max.x && point.y >= rect.min.y &&
-			point.y <= rect.max.y;
+		return point.x >= rect.min.x && point.x <= rect.max.x && point.y >= rect.min.y && point.y <= rect.max.y;
 	}
 
 	bool ContainsRect(const Rect& outer, const Rect& inner)
 	{
-		return inner.min.x >= outer.min.x && inner.min.y >= outer.min.y &&
-			inner.max.x <= outer.max.x && inner.max.y <= outer.max.y;
+		return inner.min.x >= outer.min.x && inner.min.y >= outer.min.y && inner.max.x <= outer.max.x &&
+			inner.max.y <= outer.max.y;
 	}
 
 	bool DoRectsOverlap(const Rect& a, const Rect& b)
@@ -131,8 +128,7 @@ namespace ui
 
 	View ZoomAtCursor(const View& view, Vec2 origin, Vec2 cursor, f32 steps)
 	{
-		const f32 newZoom =
-			Clamp(view.m_Zoom * std::pow(ZOOM_STEP_FACTOR, steps), MIN_ZOOM, MAX_ZOOM);
+		const f32 newZoom = Clamp(view.m_Zoom * std::pow(ZOOM_STEP_FACTOR, steps), MIN_ZOOM, MAX_ZOOM);
 
 		const Vec2 anchor = ScreenToWorld(view, origin, cursor);
 		View result;
@@ -175,8 +171,7 @@ namespace ui
 
 	Bezier MakeLinkCurve(Vec2 from, Vec2 to)
 	{
-		const f32 handleLength =
-			Clamp(std::fabs(to.x - from.x) * 0.5f, MIN_LINK_HANDLE_LENGTH, MAX_LINK_HANDLE_LENGTH);
+		const f32 handleLength = Clamp(std::fabs(to.x - from.x) * 0.5f, MIN_LINK_HANDLE_LENGTH, MAX_LINK_HANDLE_LENGTH);
 
 		return
 		{
@@ -236,8 +231,7 @@ namespace ui
 
 		for (u32 i = 1; i <= sampleCount; ++i)
 		{
-			const Vec2 next =
-				EvaluateBezier(curve, static_cast<f32>(i) / static_cast<f32>(sampleCount));
+			const Vec2 next = EvaluateBezier(curve, static_cast<f32>(i) / static_cast<f32>(sampleCount));
 
 			bestDistanceSq = std::min(bestDistanceSq, DistanceSquaredToSegment(p, previous, next));
 			previous = next;
@@ -253,8 +247,7 @@ namespace ui
 
 		for (u32 i = 1; i <= sampleCount; ++i)
 		{
-			const Vec2 next =
-				EvaluateBezier(curve, static_cast<f32>(i) / static_cast<f32>(sampleCount));
+			const Vec2 next = EvaluateBezier(curve, static_cast<f32>(i) / static_cast<f32>(sampleCount));
 
 			if (DoesSegmentCrossRect(previous, next, rect))
 			{
@@ -277,8 +270,7 @@ namespace ui
 		}
 
 		// text[length] is the byte after the prefix: a continuation byte there means the cut splits a character
-		while (length > 0 && text[length] != '\0' &&
-			   (static_cast<unsigned char>(text[length]) & 0xc0) == 0x80)
+		while (length > 0 && text[length] != '\0' && (static_cast<unsigned char>(text[length]) & 0xc0) == 0x80)
 		{
 			--length;
 		}

@@ -206,12 +206,7 @@ namespace render
 	// Attaches `ibl` (replacing an earlier one): the lit pipelines from ForwardEnvironment.*.spv / .dxil in `shaderDirectory`
 	// and the environment textures. Call outside BeginFrame/EndFrame. False when the shaders or textures are not available;
 	// the renderer then has no environment.
-	bool SetRendererEnvironment
-	(
-		Renderer& renderer,
-		const BakedIBL& ibl,
-		const char* shaderDirectory
-	);
+	bool SetRendererEnvironment(Renderer& renderer, const BakedIBL& ibl, const char* shaderDirectory);
 
 	// Back to the single directional light; nothing to do without an environment.
 	void ClearRendererEnvironment(Renderer& renderer);
@@ -225,11 +220,7 @@ namespace render
 	void BindEnvironmentSurface(Renderer& renderer, const ViewParameters& view);
 
 	// The vertex layout and state of the forward pipelines.
-	GraphicsPipelineDesc MakeForwardPipelineDesc
-	(
-		ShaderHandle vertexShader,
-		ShaderHandle fragmentShader
-	);
+	GraphicsPipelineDesc MakeForwardPipelineDesc(ShaderHandle vertexShader, ShaderHandle fragmentShader);
 
 	// Snapshot the native Vulkan frame-data rings; other backends report zero slots and peaks.
 	void CopyFrameDataStats(const Device& device, FrameStats& stats);

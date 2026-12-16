@@ -76,8 +76,7 @@ int main(int argc, char** argv)
 
 	for (u32 nodes : { 20u, 200u, 2000u })
 	{
-		graph::Graph g =
-			graph::CreateGraph({ .m_TypeRules = MakeTypeRules(), .m_ShouldRecordHistory = false });
+		graph::Graph g = graph::CreateGraph({ .m_TypeRules = MakeTypeRules(), .m_ShouldRecordHistory = false });
 
 		BuildChain(g, catalogue, nodes);
 		double lower = 1e9;
@@ -94,11 +93,7 @@ int main(int argc, char** argv)
 
 			if (!Lower(g, catalogue, {}, {}, ir, diagnostics))
 			{
-				std::printf
-				(
-					"lower failed: %s\n",
-					diagnostics.empty() ? "?" : diagnostics[0].m_Message.c_str()
-				);
+				std::printf("lower failed: %s\n", diagnostics.empty() ? "?" : diagnostics[0].m_Message.c_str());
 
 				return 1;
 			}
@@ -145,8 +140,7 @@ int main(int argc, char** argv)
 	jobs::JobSystem compileJobs({ .m_WorkerThreadCount = 1, .m_BlockingThreadCount = 1 });
 	ShaderService* service = ShaderServiceCreate({}, &compileJobs);
 	// The default options compile in this process where dxcompiler loads: the label says which path was timed.
-	const char* compilePath =
-		IsInProcess(*service) ? "in-process dxcompiler" : "process start included";
+	const char* compilePath = IsInProcess(*service) ? "in-process dxcompiler" : "process start included";
 
 	for (ShaderTarget target : { ShaderTarget::DXIL, ShaderTarget::SPIRV })
 	{

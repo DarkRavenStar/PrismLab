@@ -91,15 +91,7 @@ namespace render
 			VmaAllocationCreateInfo allocationInfo = {};
 			allocationInfo.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE;
 
-			return vmaCreateBuffer
-				   (
-					   vk.m_Allocator,
-					   &info,
-					   &allocationInfo,
-					   buffer,
-					   allocation,
-					   nullptr
-				   ) == VK_SUCCESS;
+			return vmaCreateBuffer(vk.m_Allocator, &info, &allocationInfo, buffer, allocation, nullptr) == VK_SUCCESS;
 		}
 
 		VkBuffer CreateMappedBuffer(
@@ -133,15 +125,7 @@ namespace render
 			VkBuffer buffer = VK_NULL_HANDLE;
 			VmaAllocationInfo result = {};
 
-			if (vmaCreateBuffer
-				(
-					vk.m_Allocator,
-					&info,
-					&allocationInfo,
-					&buffer,
-					allocation,
-					&result
-				) != VK_SUCCESS)
+			if (vmaCreateBuffer(vk.m_Allocator, &info, &allocationInfo, &buffer, allocation, &result) != VK_SUCCESS)
 			{
 				return VK_NULL_HANDLE;
 			}
@@ -180,17 +164,9 @@ namespace render
 		{
 			VmaAllocationCreateInfo allocationInfo = {};
 			allocationInfo.usage = isLazy ? VMA_MEMORY_USAGE_GPU_LAZILY_ALLOCATED
-										  : VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE;
+				: VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE;
 
-			if (vmaCreateImage
-				(
-					vk.m_Allocator,
-					&info,
-					&allocationInfo,
-					image,
-					allocation,
-					nullptr
-				) == VK_SUCCESS)
+			if (vmaCreateImage(vk.m_Allocator, &info, &allocationInfo, image, allocation, nullptr) == VK_SUCCESS)
 			{
 				return true;
 			}
@@ -202,15 +178,7 @@ namespace render
 
 			allocationInfo.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE;
 
-			return vmaCreateImage
-				   (
-					   vk.m_Allocator,
-					   &info,
-					   &allocationInfo,
-					   image,
-					   allocation,
-					   nullptr
-				   ) == VK_SUCCESS;
+			return vmaCreateImage(vk.m_Allocator, &info, &allocationInfo, image, allocation, nullptr) == VK_SUCCESS;
 		}
 
 		void DestroyImage(VulkanDevice& vk, VkImage image, VmaAllocation allocation)
@@ -226,10 +194,7 @@ namespace render
 			}
 		}
 
-		VkMemoryRequirements GetImageMemoryRequirements(
-			VulkanDevice& vk,
-			const VkImageCreateInfo& info
-		)
+		VkMemoryRequirements GetImageMemoryRequirements(VulkanDevice& vk, const VkImageCreateInfo& info)
 		{
 			const VkDeviceImageMemoryRequirements query =
 			{
@@ -237,9 +202,8 @@ namespace render
 				.pCreateInfo = &info,
 			};
 
-			VkMemoryRequirements2 requirements =
-			{ .sType =
-													   VK_STRUCTURE_TYPE_MEMORY_REQUIREMENTS_2 };
+			VkMemoryRequirements2 requirements = { .sType =
+				VK_STRUCTURE_TYPE_MEMORY_REQUIREMENTS_2 };
 
 			// maintenance4 (Vulkan 1.3 core): no image needed for the query
 			vkGetDeviceImageMemoryRequirements(vk.m_Device, &query, &requirements);
@@ -247,24 +211,14 @@ namespace render
 			return requirements.memoryRequirements;
 		}
 
-		VmaAllocation AllocateAliasingBlock(
-			VulkanDevice& vk,
-			const VkMemoryRequirements& requirements
-		)
+		VmaAllocation AllocateAliasingBlock(VulkanDevice& vk, const VkMemoryRequirements& requirements)
 		{
 			VmaAllocationCreateInfo allocationInfo = {};
 			allocationInfo.usage = VMA_MEMORY_USAGE_GPU_ONLY;
 			allocationInfo.flags = VMA_ALLOCATION_CREATE_DEDICATED_MEMORY_BIT;
 			VmaAllocation allocation = nullptr;
 
-			if (vmaAllocateMemory
-				(
-					vk.m_Allocator,
-					&requirements,
-					&allocationInfo,
-					&allocation,
-					nullptr
-				) != VK_SUCCESS)
+			if (vmaAllocateMemory(vk.m_Allocator, &requirements, &allocationInfo, &allocation, nullptr) != VK_SUCCESS)
 			{
 				return nullptr;
 			}
@@ -288,8 +242,7 @@ namespace render
 			VkImage* image
 		)
 		{
-			return vmaCreateAliasingImage2(vk.m_Allocator, block, offset, &info, image) ==
-				VK_SUCCESS;
+			return vmaCreateAliasingImage2(vk.m_Allocator, block, offset, &info, image) == VK_SUCCESS;
 		}
 	} // namespace vulkan
 } // namespace render

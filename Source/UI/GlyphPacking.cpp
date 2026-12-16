@@ -53,8 +53,7 @@ namespace ui
 				shelfHeight = 0;
 			}
 
-			if (cursorX + rect.m_Width + spacing > atlasWidth ||
-				cursorY + rect.m_Height + spacing > atlasHeight)
+			if (cursorX + rect.m_Width + spacing > atlasWidth || cursorY + rect.m_Height + spacing > atlasHeight)
 			{
 				allFit = false;
 				continue;
@@ -70,14 +69,7 @@ namespace ui
 		return allFit;
 	}
 
-	bool PackRectsGrowing(
-		PackRect* rects,
-		u32 count,
-		u32 spacing,
-		u32 maxSize,
-		u32& atlasWidth,
-		u32& atlasHeight
-	)
+	bool PackRectsGrowing(PackRect* rects, u32 count, u32 spacing, u32 maxSize, u32& atlasWidth, u32& atlasHeight)
 	{
 		u32 width = FIRST_ATLAS_SIZE;
 		u32 height = FIRST_ATLAS_SIZE;

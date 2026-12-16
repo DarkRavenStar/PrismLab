@@ -111,22 +111,14 @@ TEST_CASE("TangentsAreUnitOrthogonalAndSeamsSplitVertices")
 	{
 		const f32* tangent = &primitive.m_Tangents[i * 4];
 		const f32* normal = primitive.m_Mesh.m_Vertices[i].m_Normal;
-		const f32 length =
-			std::sqrt(tangent[0] * tangent[0] + tangent[1] * tangent[1] + tangent[2] * tangent[2]);
+		const f32 length = std::sqrt(tangent[0] * tangent[0] + tangent[1] * tangent[1] + tangent[2] * tangent[2]);
 
-		const f32 alignment =
-			tangent[0] * normal[0] + tangent[1] * normal[1] + tangent[2] * normal[2];
-		isValid = Near(length, 1.0f, 1e-3f) && std::fabs(alignment) < 0.2f &&
-			(tangent[3] == 1.0f || tangent[3] == -1.0f);
+		const f32 alignment = tangent[0] * normal[0] + tangent[1] * normal[1] + tangent[2] * normal[2];
+		isValid = Near(length, 1.0f, 1e-3f) && std::fabs(alignment) < 0.2f && (tangent[3] == 1.0f || tangent[3] == -1.0f);
 	}
 
 	CHECK(isValid);
-	std::printf
-	(
-		"sphere tangents: %zu -> %zu vertices\n",
-		verticesBefore,
-		primitive.m_Mesh.m_Vertices.size()
-	);
+	std::printf("sphere tangents: %zu -> %zu vertices\n", verticesBefore, primitive.m_Mesh.m_Vertices.size());
 }
 
 TEST_CASE("SecondUvSetDrivesTheFrameWhenAsked")
@@ -194,11 +186,8 @@ TEST_CASE("OnlyNormalMappedPrimitivesWithoutTangentsAreProcessed")
 	}
 
 	// untouched
-	CHECK
-	(
-		(serial.m_Primitives[1].m_Tangents.size() == 16 &&
-		 serial.m_Primitives[1].m_Tangents[0] == 0.5f)
-	);
+	CHECK((serial.m_Primitives[1].m_Tangents.size() == 16 &&
+		serial.m_Primitives[1].m_Tangents[0] == 0.5f));
 
 	CHECK(serial.m_Primitives[2].m_Tangents.empty());
 }
@@ -207,8 +196,7 @@ namespace
 {
 	std::string Base64(const std::vector<u8>& bytes)
 	{
-		static const char ALPHABET[] =
-			"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+		static const char ALPHABET[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 		std::string text;
 
 		for (size_t i = 0; i < bytes.size(); i += 3)
@@ -284,14 +272,7 @@ TEST_CASE("ImporterGeneratesTangentsOrKeepsTheFilesOwn")
 		generatedReport
 	));
 
-	REQUIRE(ImportGltfMemory
-	(
-		reinterpret_cast<const u8*>(withTangents.data()),
-		withTangents.size(),
-		"",
-		fromFile,
-		fileReport
-	));
+	REQUIRE(ImportGltfMemory(reinterpret_cast<const u8*>(withTangents.data()), withTangents.size(), "", fromFile, fileReport));
 
 	REQUIRE(ImportGltfMemory
 	(
@@ -303,25 +284,15 @@ TEST_CASE("ImporterGeneratesTangentsOrKeepsTheFilesOwn")
 		{ .m_AreTangentsGenerated = false }
 	));
 
-	CHECK
-	(
-		(generatedReport.m_Tangents.m_GeneratedCount == 1 &&
-		 !generated.m_Primitives[0].m_Tangents.empty())
-	);
+	CHECK((generatedReport.m_Tangents.m_GeneratedCount == 1 &&
+		!generated.m_Primitives[0].m_Tangents.empty()));
 
 	// u grows along +X in the file's UVs
 	CHECK(Near(generated.m_Primitives[0].m_Tangents[0], 1.0f));
 
-	CHECK
-	(
-		(fileReport.m_Tangents.m_GeneratedCount == 0 && fileReport.m_Tangents.m_ImportedCount == 1)
-	);
+	CHECK((fileReport.m_Tangents.m_GeneratedCount == 0 && fileReport.m_Tangents.m_ImportedCount == 1));
 
-	REQUIRE
-	(
-		fromFile.m_Primitives[0].m_Tangents.size() ==
-		fromFile.m_Primitives[0].m_Mesh.m_Vertices.size() * 4
-	);
+	REQUIRE(fromFile.m_Primitives[0].m_Tangents.size() == fromFile.m_Primitives[0].m_Mesh.m_Vertices.size() * 4);
 
 	// the file's tangent (-X) is kept, not replaced
 	CHECK(Near(fromFile.m_Primitives[0].m_Tangents[0], -1.0f));

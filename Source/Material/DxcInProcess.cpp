@@ -109,11 +109,7 @@ namespace material
 		return true;
 	}
 
-	DxcLibrary* DxcLibraryLoad(
-		const std::string& dxcPath,
-		const std::string& dxilFolder,
-		std::string* error
-	)
+	DxcLibrary* DxcLibraryLoad(const std::string& dxcPath, const std::string& dxilFolder, std::string* error)
 	{
 		HMODULE dxilModule = nullptr;
 
@@ -125,12 +121,10 @@ namespace material
 		}
 
 		const size_t slash = dxcPath.find_last_of("/\\");
-		const std::string folder =
-			slash == std::string::npos ? std::string() : dxcPath.substr(0, slash + 1);
+		const std::string folder = slash == std::string::npos ? std::string() : dxcPath.substr(0, slash + 1);
 
 		const std::string libraryPath = folder + "dxcompiler.dll";
-		HMODULE module =
-			LoadLibraryExA(libraryPath.c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
+		HMODULE module = LoadLibraryExA(libraryPath.c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
 
 		if (!module)
 		{
@@ -169,8 +163,7 @@ namespace material
 		DxcLibrary* library = new DxcLibrary();
 		library->m_Module = module;
 		library->m_DxilModule = dxilModule;
-		library->m_CreateInstance =
-			reinterpret_cast<DxcCreateInstanceFunction>(reinterpret_cast<void*>(create));
+		library->m_CreateInstance = reinterpret_cast<DxcCreateInstanceFunction>(reinterpret_cast<void*>(create));
 
 		return library;
 	}
@@ -222,12 +215,10 @@ namespace material
 		}
 		if (!compiler)
 		{
-			if (FAILED(library.m_CreateInstance
+			if (FAILED
 				(
-					CLSID_DxcCompiler,
-					INTERFACE_ID_IDXCCOMPILER3,
-					reinterpret_cast<void**>(&compiler)
-				)))
+					library.m_CreateInstance(CLSID_DxcCompiler, INTERFACE_ID_IDXCCOMPILER3, reinterpret_cast<void**>(&compiler))
+				))
 			{
 				return nullptr;
 			}
@@ -245,8 +236,7 @@ namespace material
 	{
 		ComReference<IDxcBlobUtf8> errors;
 
-		const HRESULT errorsResult =
-			result.GetOutput(DXC_OUT_ERRORS, INTERFACE_ID_IDXCBLOBUTF8, errors.Receive(), nullptr);
+		const HRESULT errorsResult = result.GetOutput(DXC_OUT_ERRORS, INTERFACE_ID_IDXCBLOBUTF8, errors.Receive(), nullptr);
 
 		bool hasErrors = SUCCEEDED(errorsResult) && errors.m_Pointer != nullptr;
 
@@ -257,11 +247,7 @@ namespace material
 
 		if (hasErrors)
 		{
-			output.m_Message.assign
-			(
-				errors.m_Pointer->GetStringPointer(),
-				errors.m_Pointer->GetStringLength()
-			);
+			output.m_Message.assign(errors.m_Pointer->GetStringPointer(), errors.m_Pointer->GetStringLength());
 		}
 
 		HRESULT status = E_FAIL;
@@ -271,8 +257,7 @@ namespace material
 
 		if (hasObjectBlob)
 		{
-			const HRESULT objectResult =
-				result.GetOutput(DXC_OUT_OBJECT, INTERFACE_ID_IDXCBLOB, blob.Receive(), nullptr);
+			const HRESULT objectResult = result.GetOutput(DXC_OUT_OBJECT, INTERFACE_ID_IDXCBLOB, blob.Receive(), nullptr);
 
 			hasObjectBlob = SUCCEEDED(objectResult) && blob.m_Pointer != nullptr;
 		}
@@ -308,8 +293,9 @@ namespace material
 
 		std::vector<std::wstring> argumentText =
 		{ L"-E",  Widen(request.m_EntryPoint),
-												   L"-T",  Widen(request.m_Profile),
-												   L"-HV", L"2021" };
+			L"-T", Widen(request.m_Profile),
+			L"-HV",
+												   L"2021" };
 
 		if (request.m_Target == ShaderTarget::SPIRV)
 		{
@@ -324,9 +310,11 @@ namespace material
 			arguments.push_back(text.c_str());
 		}
 
-		DxcBuffer source{ .Ptr = request.m_Hlsl.data(),
-						  .Size = request.m_Hlsl.size(),
-						  .Encoding = DXC_CP_UTF8 };
+		DxcBuffer source{
+			.Ptr = request.m_Hlsl.data(),
+			.Size = request.m_Hlsl.size(),
+			.Encoding = DXC_CP_UTF8,
+		};
 
 		ComReference<IDxcResult> result;
 		const HRESULT compileCall = compiler->Compile
@@ -368,8 +356,7 @@ namespace material
 	{
 		if (error)
 		{
-			*error =
-				"this build has no in-process DXC (dxc/dxcapi.h not found at configure time, or not Windows)";
+			*error = "this build has no in-process DXC (dxc/dxcapi.h not found at configure time, or not Windows)";
 		}
 
 		return nullptr;

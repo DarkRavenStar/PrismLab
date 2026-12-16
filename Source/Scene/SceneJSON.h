@@ -29,34 +29,12 @@ namespace scene
 	const reflect::TypeInfo* NodeRecordType(const reflect::Registry& registry);
 
 	// The saved columns as JSON (flushes the scene first). Empty string when reflection is not available.
-	std::string SceneToJSON
-	(
-		SceneTables& scene,
-		const reflect::Registry& registry,
-		bool isPretty = false
-	);
+	std::string SceneToJSON(SceneTables& scene, const reflect::Registry& registry, bool isPretty = false);
 
 	// Replaces the scene's contents; selection and history are the caller's to reset. Handles from before the load are stale.
-	SceneCheck SceneFromJSON
-	(
-		SceneTables& scene,
-		std::string_view text,
-		const reflect::Registry& registry
-	);
+	SceneCheck SceneFromJSON(SceneTables& scene, std::string_view text, const reflect::Registry& registry);
 
-	bool SaveSceneFile
-	(
-		SceneTables& scene,
-		const reflect::Registry& registry,
-		const char* path,
-		std::string* error
-	);
+	bool SaveSceneFile(SceneTables& scene, const reflect::Registry& registry, const char* path, std::string* error);
 
-	bool LoadSceneFile
-	(
-		SceneTables& scene,
-		const reflect::Registry& registry,
-		const char* path,
-		std::string* error
-	);
+	bool LoadSceneFile(SceneTables& scene, const reflect::Registry& registry, const char* path, std::string* error);
 } // namespace scene

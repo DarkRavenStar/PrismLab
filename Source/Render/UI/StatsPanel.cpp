@@ -8,26 +8,15 @@
 
 namespace
 {
-	using render::Draw;
-	using render::FrameStats;
 
-	void DrawStatsText(const FrameStats& stats)
+	void DrawStatsText(const render::FrameStats& stats)
 	{
 		ImGui::SeparatorText("Scene");
-		ImGui::Text
-		(
-			"Instances: %u total, %u visible",
-			stats.m_InstancesTotal,
-			stats.m_InstancesVisible
-		);
+		ImGui::Text("Instances: %u total, %u visible", stats.m_InstancesTotal, stats.m_InstancesVisible);
 
 		if (stats.m_InstancesOccluded != 0)
 		{
-			ImGui::Text
-			(
-				"Occluded (Hi-Z): %u inside the frustum, hidden by this frame's depth",
-				stats.m_InstancesOccluded
-			);
+			ImGui::Text("Occluded (Hi-Z): %u inside the frustum, hidden by this frame's depth", stats.m_InstancesOccluded);
 		}
 
 		ImGui::Text
@@ -50,13 +39,7 @@ namespace
 		ImGui::Text("Triangles: %llu", static_cast<unsigned long long>(stats.m_TrianglesSubmitted));
 
 		ImGui::SeparatorText("CPU");
-		ImGui::Text
-		(
-			"Cull %.3f ms | keys + sort %.3f ms | stream %.3f ms",
-			stats.m_CullMs,
-			stats.m_SortMs,
-			stats.m_StreamMs
-		);
+		ImGui::Text("Cull %.3f ms | keys + sort %.3f ms | stream %.3f ms", stats.m_CullMs, stats.m_SortMs, stats.m_StreamMs);
 
 		ImGui::Text("Total %.3f ms", stats.m_CpuMs);
 		ImGui::SeparatorText("Upload");
@@ -72,7 +55,7 @@ namespace
 
 namespace render
 {
-	void PushStats(StatsHistory& history, const FrameStats& stats)
+	void PushStats(StatsHistory& history, const render::FrameStats& stats)
 	{
 		history.m_CpuMs[history.m_Next] = stats.m_CpuMs;
 		history.m_Next = (history.m_Next + 1) % STATS_HISTORY_FRAMES;
@@ -94,7 +77,7 @@ namespace render
 	}
 
 	void DrawStatsContents(
-		const FrameStats& stats,
+		const render::FrameStats& stats,
 		const Capabilities* caps,
 		const StatsHistory* history,
 		const StatsRows* rows
@@ -159,7 +142,7 @@ namespace render
 	void DrawStatsWindow(
 		const char* title,
 		bool* open,
-		const FrameStats& stats,
+		const render::FrameStats& stats,
 		const Capabilities* caps,
 		const StatsHistory* history,
 		const StatsRows* rows

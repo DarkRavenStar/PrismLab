@@ -107,11 +107,7 @@ namespace
 	}
 
 	// The ping-pong buffer is scratch.m_SortScratch.
-	void SortDrawItemsParallel(
-		jobs::JobSystem& jobSystem,
-		std::vector<DrawItem>& items,
-		FrameScratch& scratch
-	)
+	void SortDrawItemsParallel(jobs::JobSystem& jobSystem, std::vector<DrawItem>& items, FrameScratch& scratch)
 	{
 		SortSystem({ .m_Jobs = &jobSystem }, items, scratch);
 	}
@@ -124,11 +120,7 @@ namespace
 	};
 
 	// The same rows AddInstance would write for the stress instances, filled by chunks into a table resized once.
-	void FillTableParallel(
-		jobs::JobSystem& jobSystem,
-		const StressScene& scene,
-		InstanceTable& table
-	)
+	void FillTableParallel(jobs::JobSystem& jobSystem, const StressScene& scene, InstanceTable& table)
 	{
 		const u32 count = static_cast<u32>(scene.m_SourceInstances.size());
 		table.m_BoundsX.resize(count);
@@ -152,11 +144,8 @@ namespace
 				{
 					const StressInstance& source = scene.m_SourceInstances[row];
 					const MeshHandle mesh = scene.m_Shapes[source.m_Shape];
-					const core::Sphere bounds = TransformSphere
-					(
-						scene.m_Meshes.m_Pool.m_Items[mesh.m_Index].m_BoundingSphere,
-						source.m_WorldFromLocal
-					);
+					const core::Sphere bounds =
+						TransformSphere(scene.m_Meshes.m_Pool.m_Items[mesh.m_Index].m_BoundingSphere, source.m_WorldFromLocal);
 
 					table.m_BoundsX[row] = bounds.m_Center.x;
 					table.m_BoundsY[row] = bounds.m_Center.y;
@@ -178,9 +167,8 @@ namespace
 
 	bool SameColumns(const InstanceTable& a, const InstanceTable& b)
 	{
-		return a.m_BoundsX == b.m_BoundsX && a.m_BoundsY == b.m_BoundsY &&
-			a.m_BoundsZ == b.m_BoundsZ && a.m_BoundsRadius == b.m_BoundsRadius &&
-			a.m_PassMask == b.m_PassMask && a.m_Mesh == b.m_Mesh &&
+		return a.m_BoundsX == b.m_BoundsX && a.m_BoundsY == b.m_BoundsY && a.m_BoundsZ == b.m_BoundsZ &&
+			a.m_BoundsRadius == b.m_BoundsRadius && a.m_PassMask == b.m_PassMask && a.m_Mesh == b.m_Mesh &&
 			a.m_MeshGeneration == b.m_MeshGeneration && a.m_Material == b.m_Material &&
 			std::memcmp
 			(
@@ -248,16 +236,9 @@ int main(int argc, char** argv)
 	desc.m_InstanceCount = instanceCount;
 	StressScene scene;
 	CreateStressScene(scene, desc, STRESS_ASPECT);
-	const StressCameraState camera =
-		MakeStressCamera(desc.m_InstanceCount, desc.m_Spacing, STRESS_ASPECT, 0.0f);
+	const StressCameraState camera = MakeStressCamera(desc.m_InstanceCount, desc.m_Spacing, STRESS_ASPECT, 0.0f);
 
-	const CullView view = MakeCullView
-	(
-		camera.m_ViewProjection,
-		camera.m_Position,
-		camera.m_FarDistance,
-		PassType::FORWARD
-	);
+	const CullView view = MakeCullView(camera.m_ViewProjection, camera.m_Position, camera.m_FarDistance, PassType::FORWARD);
 
 	const auto none = []()
 	{
@@ -302,14 +283,7 @@ int main(int argc, char** argv)
 		none,
 		[&]()
 		{
-			BuildDrawItems
-			(
-				scene.m_Instances,
-				scene.m_Materials,
-				view,
-				referenceRows,
-				pristineItems
-			);
+			BuildDrawItems(scene.m_Instances, scene.m_Materials, view, referenceRows, pristineItems);
 		}
 	);
 
@@ -355,11 +329,8 @@ int main(int argc, char** argv)
 		buildSerialMs
 	);
 
-	std::printf
-	(
-		"workers | empty PFor | cull | x | items | x | sort | x | frame CPU (par steps + serial stream) | x | "
-		"table fill | x\n"
-	);
+	std::printf("workers | empty PFor | cull | x | items | x | sort | x | frame CPU (par steps + serial stream) | x | "
+				"table fill | x\n");
 
 	for (const u32 workers : WORKER_COUNTS)
 	{
@@ -408,15 +379,7 @@ int main(int argc, char** argv)
 			none,
 			[&]()
 			{
-				BuildDrawItemsParallel
-				(
-					jobSystem,
-					scene.m_Instances,
-					scene.m_Materials,
-					view,
-					referenceRows,
-					parallelItems
-				);
+				BuildDrawItemsParallel(jobSystem, scene.m_Instances, scene.m_Materials, view, referenceRows, parallelItems);
 			}
 		);
 
@@ -453,15 +416,7 @@ int main(int argc, char** argv)
 			[&]()
 			{
 				CullParallel(jobSystem, scene.m_Instances, view, cullScratch, rows);
-				BuildDrawItemsParallel
-				(
-					jobSystem,
-					scene.m_Instances,
-					scene.m_Materials,
-					view,
-					rows,
-					items
-				);
+				BuildDrawItemsParallel(jobSystem, scene.m_Instances, scene.m_Materials, view, rows, items);
 
 				SortDrawItemsParallel(jobSystem, items, sortScratch);
 				BuildDrawStream(items, parallelStream);

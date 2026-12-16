@@ -36,21 +36,18 @@ namespace
 		return ui::Scaled(VISIBILITY_COLUMN_WIDTH);
 	}
 
-	using scene::NO_ROW;
-	using scene::NodeHandle;
-
 	// The child links of the rows (first child / next sibling): two arrays, O(rows), rebuilt when the scene rows changed.
 	void BuildTreeLinks(editor::OutlinerTree& tree, const scene::SceneTables& sceneTables)
 	{
 		const u32 rowCount = static_cast<u32>(sceneTables.m_Parents.size());
-		tree.m_FirstChild.assign(rowCount, NO_ROW);
-		tree.m_NextSibling.assign(rowCount, NO_ROW);
-		tree.m_FirstRoot = NO_ROW;
+		tree.m_FirstChild.assign(rowCount, scene::NO_ROW);
+		tree.m_NextSibling.assign(rowCount, scene::NO_ROW);
+		tree.m_FirstRoot = scene::NO_ROW;
 
 		for (u32 row = rowCount; row-- > 0;) // backwards, so siblings come out in row order
 		{
 			const u32 parent = sceneTables.m_Parents[row];
-			u32& head = parent == NO_ROW ? tree.m_FirstRoot : tree.m_FirstChild[parent];
+			u32& head = parent == scene::NO_ROW ? tree.m_FirstRoot : tree.m_FirstChild[parent];
 			tree.m_NextSibling[row] = head;
 			head = row;
 		}
@@ -68,15 +65,14 @@ namespace
 		u32 depth = 0;
 		u32 row = tree.m_FirstRoot;
 
-		while (row != NO_ROW)
+		while (row != scene::NO_ROW)
 		{
-			const NodeHandle node = scene::HandleAt(sceneTables, row);
+			const scene::NodeHandle node = scene::HandleAt(sceneTables, row);
 			const char* label = node == panel.m_Renaming ? RENAME_ROW_LABEL : NODE_ROW_LABEL;
 			ImGui::PushID(static_cast<int>(node.m_Index));
 			const ImGuiID openStateId = ImGui::GetID(label);
 			// Open unless the user closed it.
-			const bool isOpen =
-				tree.m_FirstChild[row] != NO_ROW && openStates.GetInt(openStateId, 1) != 0;
+			const bool isOpen = tree.m_FirstChild[row] != scene::NO_ROW && openStates.GetInt(openStateId, 1) != 0;
 			tree.m_Lines.push_back({
 				.m_Row = row,
 				.m_Depth = depth,
@@ -95,7 +91,7 @@ namespace
 			ImGui::PopID();
 
 			// Back up past every last child, closing the two ids of each ancestor that is left.
-			while (tree.m_NextSibling[row] == NO_ROW && sceneTables.m_Parents[row] != NO_ROW)
+			while (tree.m_NextSibling[row] == scene::NO_ROW && sceneTables.m_Parents[row] != scene::NO_ROW)
 			{
 				row = sceneTables.m_Parents[row];
 				--depth;
@@ -144,12 +140,8 @@ namespace
 
 	bool IsOwnScenePath(const editor::OutlinerPanel& panel)
 	{
-		return std::find
-			   (
-				   panel.m_OwnScenePaths.begin(),
-				   panel.m_OwnScenePaths.end(),
-				   panel.m_ScenePath
-			   ) != panel.m_OwnScenePaths.end();
+		return std::find(panel.m_OwnScenePaths.begin(), panel.m_OwnScenePaths.end(), panel.m_ScenePath) !=
+			panel.m_OwnScenePaths.end();
 	}
 
 	void RememberOwnScenePath(editor::OutlinerPanel& panel)
@@ -163,8 +155,7 @@ namespace
 	// m_HasUnsavedEdits after an edit, an undo or a redo.
 	void RefreshUnsavedState(editor::OutlinerPanel& panel)
 	{
-		panel.m_HasUnsavedEdits =
-			panel.m_HasEditsOutsideHistory || undo::IsModified(panel.m_History.m_Undo);
+		panel.m_HasUnsavedEdits = panel.m_HasEditsOutsideHistory || undo::IsModified(panel.m_History.m_Undo);
 	}
 
 	// The scene as it is now is what the model or the file holds.
@@ -179,8 +170,8 @@ namespace
 	// unsaved.
 	void DropHistory(editor::OutlinerPanel& panel, bool isSceneChanged)
 	{
-		panel.m_HasEditsOutsideHistory = panel.m_HasEditsOutsideHistory || isSceneChanged ||
-			undo::IsModified(panel.m_History.m_Undo);
+		panel.m_HasEditsOutsideHistory =
+			panel.m_HasEditsOutsideHistory || isSceneChanged || undo::IsModified(panel.m_History.m_Undo);
 
 		scene::ClearHistory(panel.m_Scene, panel.m_History);
 		RefreshUnsavedState(panel);
@@ -206,8 +197,7 @@ namespace
 		case scene::SceneResult::OK: return "";
 		case scene::SceneResult::STALE_HANDLE: return "reparent: the node no longer exists";
 		case scene::SceneResult::SELF_PARENT: return "reparent: a node cannot be its own parent";
-		case scene::SceneResult::CYCLE:
-			return "reparent: the new parent is inside the node's own subtree";
+		case scene::SceneResult::CYCLE: return "reparent: the new parent is inside the node's own subtree";
 		case scene::SceneResult::TOO_DEEP: return "reparent: the hierarchy would get too deep";
 		}
 
@@ -220,11 +210,7 @@ namespace
 		return panel.m_Tree.m_StructureVersion == panel.m_Scene.m_Runtime.m_StructureVersion;
 	}
 
-	bool DrawRenamingRow(
-		editor::OutlinerPanel& panel,
-		const editor::OutlinerTreeLine& line,
-		ImGuiTreeNodeFlags flags
-	)
+	bool DrawRenamingRow(editor::OutlinerPanel& panel, const editor::OutlinerTreeLine& line, ImGuiTreeNodeFlags flags)
 	{
 		ImGui::SetNextItemStorageID(line.m_OpenStateId);
 		const bool isOpen = ImGui::TreeNodeEx(RENAME_ROW_LABEL, flags, "%s", "");
@@ -253,10 +239,7 @@ namespace
 			panel.m_Renaming = {}; // clicked away or Escape: keep the old name
 		}
 
-		ui::ItemTooltip
-		(
-			"New name of the node: Enter keeps it; clicking away or Escape keeps the old name."
-		);
+		ui::ItemTooltip("New name of the node: Enter keeps it; clicking away or Escape keeps the old name.");
 
 		return isOpen;
 	}
@@ -264,7 +247,7 @@ namespace
 	bool DrawNamedRow(
 		editor::OutlinerPanel& panel,
 		const editor::OutlinerTreeLine& line,
-		NodeHandle node,
+		scene::NodeHandle node,
 		ImGuiTreeNodeFlags flags
 	)
 	{
@@ -278,8 +261,7 @@ namespace
 		}
 
 		ImGui::SetNextItemStorageID(line.m_OpenStateId);
-		const bool isOpen =
-			ImGui::TreeNodeEx(NODE_ROW_LABEL, flags, "%s", sceneTables.m_Names[row].c_str());
+		const bool isOpen = ImGui::TreeNodeEx(NODE_ROW_LABEL, flags, "%s", sceneTables.m_Names[row].c_str());
 
 		if (isHidden)
 		{
@@ -302,20 +284,13 @@ namespace
 			editor::OutlinerBeginRename(panel, node);
 		}
 
-		ui::ItemTooltip
-		(
-			"Click selects, Ctrl+click adds or removes, double-click renames. Drag onto a node to make it a child; "
-			"right-click for more."
-		);
+		ui::ItemTooltip("Click selects, Ctrl+click adds or removes, double-click renames. Drag onto a node to make it a child; "
+						"right-click for more.");
 
 		return isOpen;
 	}
 
-	void DrawRowContextMenu(
-		editor::OutlinerPanel& panel,
-		const editor::OutlinerTreeLine& line,
-		NodeHandle node
-	)
+	void DrawRowContextMenu(editor::OutlinerPanel& panel, const editor::OutlinerTreeLine& line, scene::NodeHandle node)
 	{
 		scene::SceneTables& sceneTables = panel.m_Scene;
 		const u32 row = line.m_Row;
@@ -336,10 +311,7 @@ namespace
 				editor::OutlinerAddNode(panel, node, "New node");
 			}
 
-			ui::ItemTooltip
-			(
-				"Add a node named New node under this one. This clears the Outliner undo history."
-			);
+			ui::ItemTooltip("Add a node named New node under this one. This clears the Outliner undo history.");
 
 			if (ImGui::MenuItem("Rename", "F2"))
 			{
@@ -348,7 +320,7 @@ namespace
 
 			ui::ItemTooltip("Type a new name for this node (F2).");
 
-			if (ImGui::MenuItem("Make root", nullptr, false, sceneTables.m_Parents[row] != NO_ROW))
+			if (ImGui::MenuItem("Make root", nullptr, false, sceneTables.m_Parents[row] != scene::NO_ROW))
 			{
 				editor::OutlinerReparent(panel, node, {});
 			}
@@ -361,20 +333,13 @@ namespace
 				editor::OutlinerDeleteSelection(panel);
 			}
 
-			ui::ItemTooltip
-			(
-				"Delete this node and everything under it (Del). This clears the Outliner undo history."
-			);
+			ui::ItemTooltip("Delete this node and everything under it (Del). This clears the Outliner undo history.");
 
 			ImGui::EndPopup();
 		}
 	}
 
-	void DrawRowDragDrop(
-		editor::OutlinerPanel& panel,
-		const editor::OutlinerTreeLine& line,
-		NodeHandle node
-	)
+	void DrawRowDragDrop(editor::OutlinerPanel& panel, const editor::OutlinerTreeLine& line, scene::NodeHandle node)
 	{
 		scene::SceneTables& sceneTables = panel.m_Scene;
 		const u32 row = line.m_Row;
@@ -406,7 +371,7 @@ namespace
 		{
 			if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(DRAG_PAYLOAD_TYPE))
 			{
-				NodeHandle dragged;
+				scene::NodeHandle dragged;
 				std::memcpy(&dragged, payload->Data, sizeof(dragged));
 				const scene::SceneResult result = editor::OutlinerReparent(panel, dragged, node);
 				SetStatus(panel, ResultText(result));
@@ -416,11 +381,7 @@ namespace
 		}
 	}
 
-	void DrawRowVisibilityToggle(
-		editor::OutlinerPanel& panel,
-		const editor::OutlinerTreeLine& line,
-		NodeHandle node
-	)
+	void DrawRowVisibilityToggle(editor::OutlinerPanel& panel, const editor::OutlinerTreeLine& line, scene::NodeHandle node)
 	{
 		scene::SceneTables& sceneTables = panel.m_Scene;
 		const u32 row = line.m_Row;
@@ -428,10 +389,7 @@ namespace
 		// The visibility toggle at the right edge of the row.
 		if (IsTreeCurrent(panel))
 		{
-			ImGui::SameLine
-			(
-				ImGui::GetWindowWidth() - VisibilityColumnWidth() - ImGui::GetStyle().ScrollbarSize
-			);
+			ImGui::SameLine(ImGui::GetWindowWidth() - VisibilityColumnWidth() - ImGui::GetStyle().ScrollbarSize);
 
 			bool isVisible = sceneTables.m_IsVisible[row] != 0;
 
@@ -445,10 +403,7 @@ namespace
 			const ImVec2 max = ImGui::GetItemRectMax();
 			panel.m_RowRects.back().m_VisibilityX = (min.x + max.x) * 0.5f;
 			panel.m_RowRects.back().m_VisibilityY = (min.y + max.y) * 0.5f;
-			ui::ItemTooltip
-			(
-				"Show or hide this node and everything under it; Outliner Undo takes it back."
-			);
+			ui::ItemTooltip("Show or hide this node and everything under it; Outliner Undo takes it back.");
 		}
 	}
 
@@ -456,8 +411,8 @@ namespace
 	{
 		scene::SceneTables& sceneTables = panel.m_Scene;
 		const u32 row = line.m_Row;
-		const NodeHandle node = scene::HandleAt(sceneTables, row);
-		const bool hasChildren = panel.m_Tree.m_FirstChild[row] != NO_ROW;
+		const scene::NodeHandle node = scene::HandleAt(sceneTables, row);
+		const bool hasChildren = panel.m_Tree.m_FirstChild[row] != scene::NO_ROW;
 		const f32 indent = ImGui::GetStyle().IndentSpacing * static_cast<f32>(line.m_Depth);
 
 		if (line.m_Depth > 0) // Indent(0) would mean one default step
@@ -466,9 +421,8 @@ namespace
 		}
 		ImGui::PushID(static_cast<int>(node.m_Index));
 		// The lines are a flat list, so no tree scope is pushed; the open state stays under the id of the node's path.
-		ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_OpenOnArrow |
-			ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_DefaultOpen |
-			ImGuiTreeNodeFlags_NoTreePushOnOpen;
+		ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_SpanAvailWidth |
+			ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_NoTreePushOnOpen;
 		flags |= hasChildren ? 0 : ImGuiTreeNodeFlags_Leaf;
 		flags |= sceneTables.m_Runtime.m_IsSelected[row] ? ImGuiTreeNodeFlags_Selected : 0;
 		const bool isRenaming = panel.m_Renaming == node;
@@ -478,7 +432,7 @@ namespace
 		ImGui::SetNextItemAllowOverlap();
 
 		const bool isOpen = isRenaming ? DrawRenamingRow(panel, line, flags)
-									   : DrawNamedRow(panel, line, node, flags);
+			: DrawNamedRow(panel, line, node, flags);
 
 		if (hasChildren && isOpen != line.m_IsOpen)
 		{
@@ -504,11 +458,11 @@ namespace
 		}
 	}
 
-	void IncludeNodeLine(editor::OutlinerPanel& panel, NodeHandle node, ImGuiListClipper& clipper)
+	void IncludeNodeLine(editor::OutlinerPanel& panel, scene::NodeHandle node, ImGuiListClipper& clipper)
 	{
 		const u32 row = scene::RowOf(panel.m_Scene, node);
 
-		if (row == NO_ROW)
+		if (row == scene::NO_ROW)
 		{
 			return;
 		}
@@ -529,7 +483,7 @@ namespace
 	void DrawTreeRows(editor::OutlinerPanel& panel)
 	{
 		UpdateTree(panel);
-		NodeHandle dragged;
+		scene::NodeHandle dragged;
 
 		if (const ImGuiPayload* payload = ImGui::GetDragDropPayload();
 			payload != nullptr && payload->IsDataType(DRAG_PAYLOAD_TYPE))
@@ -537,12 +491,12 @@ namespace
 			std::memcpy(&dragged, payload->Data, sizeof(dragged));
 		}
 
-		const NodeHandle heldNodes[] = { panel.m_Renaming, dragged, panel.m_ContextNode };
+		const scene::NodeHandle heldNodes[] = { panel.m_Renaming, dragged, panel.m_ContextNode };
 		panel.m_ContextNode = {}; // set again by the row whose menu is still open
 		ImGuiListClipper clipper;
 		clipper.Begin(static_cast<int>(panel.m_Tree.m_Lines.size()));
 
-		for (const NodeHandle node : heldNodes)
+		for (const scene::NodeHandle node : heldNodes)
 		{
 			IncludeNodeLine(panel, node, clipper);
 		}
@@ -565,8 +519,7 @@ namespace
 		const ImGuiStyle& style = ImGui::GetStyle();
 		// The cursor already stands at the start of the next row, so this is the right edge of the window's content.
 		const f32 rightEdge = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
-		const f32 buttonWidth =
-			ImGui::CalcTextSize(label, nullptr, true).x + style.FramePadding.x * 2.0f;
+		const f32 buttonWidth = ImGui::CalcTextSize(label, nullptr, true).x + style.FramePadding.x * 2.0f;
 
 		if (ImGui::GetItemRectMax().x + style.ItemSpacing.x + buttonWidth <= rightEdge)
 		{
@@ -576,10 +529,8 @@ namespace
 
 	void RecordToolbarButtonCenter(editor::OutlinerPanel& panel, u32 index)
 	{
-		panel.m_ToolbarButtonCenters[index][0] =
-			(ImGui::GetItemRectMin().x + ImGui::GetItemRectMax().x) * 0.5f;
-		panel.m_ToolbarButtonCenters[index][1] =
-			(ImGui::GetItemRectMin().y + ImGui::GetItemRectMax().y) * 0.5f;
+		panel.m_ToolbarButtonCenters[index][0] = (ImGui::GetItemRectMin().x + ImGui::GetItemRectMax().x) * 0.5f;
+		panel.m_ToolbarButtonCenters[index][1] = (ImGui::GetItemRectMin().y + ImGui::GetItemRectMax().y) * 0.5f;
 	}
 
 	void DrawHistoryButtons(editor::OutlinerPanel& panel)
@@ -593,10 +544,7 @@ namespace
 
 		RecordToolbarButtonCenter(panel, 0);
 		ImGui::EndDisabled();
-		ui::ItemTooltip
-		(
-			"Take back the last Outliner edit (Ctrl+Z while the Outliner has the focus)."
-		);
+		ui::ItemTooltip("Take back the last Outliner edit (Ctrl+Z while the Outliner has the focus).");
 
 		SameLineIfButtonFits("Redo");
 		ImGui::BeginDisabled(!scene::CanRedo(panel.m_History));
@@ -608,10 +556,7 @@ namespace
 
 		RecordToolbarButtonCenter(panel, 1);
 		ImGui::EndDisabled();
-		ui::ItemTooltip
-		(
-			"Apply the undone Outliner edit again (Ctrl+Shift+Z or Ctrl+Y while the Outliner has the focus)."
-		);
+		ui::ItemTooltip("Apply the undone Outliner edit again (Ctrl+Shift+Z or Ctrl+Y while the Outliner has the focus).");
 	}
 
 	void DrawAddDeleteButtons(editor::OutlinerPanel& panel)
@@ -620,14 +565,9 @@ namespace
 
 		if (ImGui::Button("Add"))
 		{
-			std::vector<NodeHandle> selection;
+			std::vector<scene::NodeHandle> selection;
 			scene::CollectSelection(panel.m_Scene, selection);
-			editor::OutlinerAddNode
-			(
-				panel,
-				selection.empty() ? NodeHandle{} : selection.front(),
-				"New node"
-			);
+			editor::OutlinerAddNode(panel, selection.empty() ? scene::NodeHandle{} : selection.front(), "New node");
 		}
 
 		RecordToolbarButtonCenter(panel, 2);
@@ -645,10 +585,7 @@ namespace
 		}
 
 		RecordToolbarButtonCenter(panel, 3);
-		ui::ItemTooltip
-		(
-			"Delete the selected nodes and everything under them (Del). This clears the Outliner undo history."
-		);
+		ui::ItemTooltip("Delete the selected nodes and everything under them (Del). This clears the Outliner undo history.");
 	}
 
 	void DrawSaveLoadButtons(editor::OutlinerPanel& panel)
@@ -674,11 +611,8 @@ namespace
 				editor::OutlinerRequestLoad(panel);
 			}
 
-			ui::ItemTooltip
-			(
-				"Read the scene from the file named below; asks first if there are unsaved edits. This clears the "
-				"Outliner undo history."
-			);
+			ui::ItemTooltip("Read the scene from the file named below; asks first if there are unsaved edits. This clears the "
+							"Outliner undo history.");
 		}
 		else
 		{
@@ -743,10 +677,7 @@ namespace
 			panel.m_IsSaveConfirmPending = false;
 		}
 
-		ui::ItemTooltip
-		(
-			"File that Save writes and Load reads; a relative path starts at the working directory."
-		);
+		ui::ItemTooltip("File that Save writes and Load reads; a relative path starts at the working directory.");
 	}
 
 	void HandleShortcuts(editor::OutlinerPanel& panel)
@@ -820,24 +751,11 @@ namespace
 		if (isChanged)
 		{
 			const bool isContinuation = panel.m_IsInspectorDragging && isButtonDown;
-			scene::EditSetLocal
-			(
-				panel.m_Scene,
-				panel.m_History,
-				panel.m_Active,
-				record.m_Local,
-				isContinuation
-			);
+			scene::EditSetLocal(panel.m_Scene, panel.m_History, panel.m_Active, record.m_Local, isContinuation);
 
 			if (record.m_IsVisible != wasVisible)
 			{
-				scene::EditSetVisible
-				(
-					panel.m_Scene,
-					panel.m_History,
-					panel.m_Active,
-					record.m_IsVisible
-				);
+				scene::EditSetVisible(panel.m_Scene, panel.m_History, panel.m_Active, record.m_IsVisible);
 			}
 
 			RefreshUnsavedState(panel);
@@ -881,11 +799,7 @@ namespace editor
 		}
 	}
 
-	bool SetOutlinerModel(
-		OutlinerPanel& panel,
-		const render::ModelAsset& model,
-		const std::string& key
-	)
+	bool SetOutlinerModel(OutlinerPanel& panel, const render::ModelAsset& model, const std::string& key)
 	{
 		if (panel.m_ModelKey == key)
 		{
@@ -921,7 +835,7 @@ namespace editor
 		panel.m_IsModelChangeAllowed = false;
 		panel.m_Status = isImportComplete
 			? "scene from " + (key.empty() ? std::string("the built-in model") : key)
-			: "model hierarchy exceeds the scene depth limit";
+										  : "model hierarchy exceeds the scene depth limit";
 
 		return true;
 	}
@@ -929,8 +843,7 @@ namespace editor
 	bool OutlinerMayTakeModel(OutlinerPanel& panel, std::string_view key, bool isLoadDue)
 	{
 		// The key the scene was filled from keeps the scene (SetOutlinerModel), so it loses nothing.
-		const bool isHeld = isLoadDue && key != panel.m_ModelKey && panel.m_HasUnsavedEdits &&
-			!panel.m_IsModelChangeAllowed;
+		const bool isHeld = isLoadDue && key != panel.m_ModelKey && panel.m_HasUnsavedEdits && !panel.m_IsModelChangeAllowed;
 		panel.m_IsModelChangeWaiting = isHeld;
 		panel.m_IsModelChangeAllowed = false;
 
@@ -949,7 +862,7 @@ namespace editor
 		}
 	}
 
-	void OutlinerSelect(OutlinerPanel& panel, NodeHandle node, bool isAdditive)
+	void OutlinerSelect(OutlinerPanel& panel, scene::NodeHandle node, bool isAdditive)
 	{
 		if (!scene::IsAlive(panel.m_Scene, node))
 		{
@@ -969,7 +882,7 @@ namespace editor
 		panel.m_Active = node;
 	}
 
-	void OutlinerBeginRename(OutlinerPanel& panel, NodeHandle node)
+	void OutlinerBeginRename(OutlinerPanel& panel, scene::NodeHandle node)
 	{
 		scene::NodeRecord record;
 
@@ -978,13 +891,7 @@ namespace editor
 			return;
 		}
 
-		std::snprintf
-		(
-			panel.m_RenameBuffer,
-			sizeof(panel.m_RenameBuffer),
-			"%s",
-			record.m_Name.c_str()
-		);
+		std::snprintf(panel.m_RenameBuffer, sizeof(panel.m_RenameBuffer), "%s", record.m_Name.c_str());
 
 		panel.m_Renaming = node;
 		panel.m_ShouldFocusRename = true;
@@ -992,20 +899,18 @@ namespace editor
 
 	bool OutlinerCommitRename(OutlinerPanel& panel)
 	{
-		const NodeHandle node = panel.m_Renaming;
+		const scene::NodeHandle node = panel.m_Renaming;
 		panel.m_Renaming = {};
-		const bool isRenamed =
-			scene::EditRename(panel.m_Scene, panel.m_History, node, panel.m_RenameBuffer);
+		const bool isRenamed = scene::EditRename(panel.m_Scene, panel.m_History, node, panel.m_RenameBuffer);
 
 		RefreshUnsavedState(panel);
 
 		return isRenamed;
 	}
 
-	scene::SceneResult OutlinerReparent(OutlinerPanel& panel, NodeHandle node, NodeHandle newParent)
+	scene::SceneResult OutlinerReparent(OutlinerPanel& panel, scene::NodeHandle node, scene::NodeHandle newParent)
 	{
-		const scene::SceneResult result =
-			scene::EditReparent(panel.m_Scene, panel.m_History, node, newParent);
+		const scene::SceneResult result = scene::EditReparent(panel.m_Scene, panel.m_History, node, newParent);
 
 		SetStatus(panel, ResultText(result));
 		RefreshUnsavedState(panel);
@@ -1013,10 +918,9 @@ namespace editor
 		return result;
 	}
 
-	NodeHandle OutlinerAddNode(OutlinerPanel& panel, NodeHandle parent, const std::string& name)
+	scene::NodeHandle OutlinerAddNode(OutlinerPanel& panel, scene::NodeHandle parent, const std::string& name)
 	{
-		const NodeHandle node =
-			scene::CreateNode(panel.m_Scene, { .m_Parent = parent, .m_Name = name });
+		const scene::NodeHandle node = scene::CreateNode(panel.m_Scene, { .m_Parent = parent, .m_Name = name });
 
 		// Older edits may name nodes that a later undo would resurrect out of order.
 		DropHistory(panel, node.m_Generation != 0);
@@ -1031,7 +935,7 @@ namespace editor
 
 	void OutlinerDeleteSelection(OutlinerPanel& panel)
 	{
-		std::vector<NodeHandle> selection;
+		std::vector<scene::NodeHandle> selection;
 		scene::CollectSelection(panel.m_Scene, selection);
 		// One batch: a selected node inside another selected subtree goes with it, and the rows are flushed once.
 		scene::DestroyNodes(panel.m_Scene, selection);
@@ -1080,10 +984,10 @@ namespace editor
 		panel.m_IsModelChangeAllowed = false;
 		// The full path: a relative one lands in the working directory, wherever that is.
 		std::error_code pathError;
-		const std::u8string fullPath =
-			std::filesystem::absolute(ScenePathOf(panel), pathError).u8string();
+		const std::u8string fullPath = std::filesystem::absolute(ScenePathOf(panel), pathError).u8string();
 
-		panel.m_Status = std::string("saved ") +
+		panel.m_Status =
+			std::string("saved ") +
 			(pathError ? panel.m_ScenePath : reinterpret_cast<const char*>(fullPath.c_str()));
 
 		return true;
@@ -1189,11 +1093,8 @@ namespace editor
 		// The tree gets what the inspector below it leaves, but never less than MIN_TREE_ROWS rows: in a short dock the window scrolls
 		// instead of squeezing the tree to nothing.
 		const f32 inspectorHeight = ImGui::GetFrameHeightWithSpacing() * INSPECTOR_ROWS;
-		const f32 treeHeight = std::max
-		(
-			ImGui::GetContentRegionAvail().y - inspectorHeight,
-			ImGui::GetTextLineHeightWithSpacing() * MIN_TREE_ROWS
-		);
+		const f32 treeHeight =
+			std::max(ImGui::GetContentRegionAvail().y - inspectorHeight, ImGui::GetTextLineHeightWithSpacing() * MIN_TREE_ROWS);
 
 		if (ImGui::BeginChild("##tree", ImVec2(0.0f, treeHeight), ImGuiChildFlags_Borders))
 		{
@@ -1201,8 +1102,7 @@ namespace editor
 			DrawTreeRows(panel);
 			panel.m_DrawnRowCount = static_cast<u32>(panel.m_RowRects.size());
 			// The empty area below the tree: drop a row here to make it a root.
-			const f32 rest =
-				std::max(ui::Scaled(ROOT_DROP_MIN_HEIGHT), ImGui::GetContentRegionAvail().y);
+			const f32 rest = std::max(ui::Scaled(ROOT_DROP_MIN_HEIGHT), ImGui::GetContentRegionAvail().y);
 
 			ImGui::InvisibleButton("##root-drop", ImVec2(-1.0f, rest));
 			ui::ItemTooltip("Drop a node here to detach it from its parent and make it a root.");
@@ -1211,7 +1111,7 @@ namespace editor
 			{
 				if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(DRAG_PAYLOAD_TYPE))
 				{
-					NodeHandle dragged;
+					scene::NodeHandle dragged;
 					std::memcpy(&dragged, payload->Data, sizeof(dragged));
 					editor::OutlinerReparent(panel, dragged, {});
 				}

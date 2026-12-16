@@ -22,8 +22,7 @@ TEST_CASE("UiWorldScreenRoundTrip")
 	view.m_Zoom = 1.7f;
 	const ui::Vec2 origin = { .x = 300.0f, .y = 80.0f };
 	const ui::Vec2 world = { .x = 55.5f, .y = 210.25f };
-	const ui::Vec2 roundTrip =
-		ui::ScreenToWorld(view, origin, ui::WorldToScreen(view, origin, world));
+	const ui::Vec2 roundTrip = ui::ScreenToWorld(view, origin, ui::WorldToScreen(view, origin, world));
 
 	CHECK(IsNear(roundTrip.x, world.x));
 	CHECK(IsNear(roundTrip.y, world.y));
@@ -66,8 +65,7 @@ TEST_CASE("UiZoomOneStepFactor")
 
 TEST_CASE("UiFitRectShowsEverything")
 {
-	const ui::Rect world =
-		ui::MakeRect({ .x = -300.0f, .y = -100.0f }, { .x = 1200.0f, .y = 600.0f });
+	const ui::Rect world = ui::MakeRect({ .x = -300.0f, .y = -100.0f }, { .x = 1200.0f, .y = 600.0f });
 
 	const ui::Vec2 screen = { .x = 800.0f, .y = 500.0f };
 	const ui::View view = ui::FitViewToRect(world, screen, 40.0f, 1.0f);
@@ -103,23 +101,20 @@ TEST_CASE("UiRectHelpers")
 	CHECK(ui::ContainsPoint(a, { 10.0f, 10.0f }));
 	CHECK(!ui::ContainsPoint(a, { 10.1f, 5.0f }));
 	CHECK(ui::ContainsRect(ui::RectUnion(a, c), b));
-	const ui::Rect box =
-		ui::MakeRectFromCorners({ .x = 9.0f, .y = 1.0f }, { .x = 2.0f, .y = 8.0f });
+	const ui::Rect box = ui::MakeRectFromCorners({ .x = 9.0f, .y = 1.0f }, { .x = 2.0f, .y = 8.0f });
 
 	CHECK((box.min.x == 2.0f && box.min.y == 1.0f && box.max.x == 9.0f && box.max.y == 8.0f));
 }
 
 TEST_CASE("UiLinkCurveEndpointsAndHandles")
 {
-	const ui::Bezier curve =
-		ui::MakeLinkCurve({ .x = 0.0f, .y = 0.0f }, { .x = 1000.0f, .y = 100.0f });
+	const ui::Bezier curve = ui::MakeLinkCurve({ .x = 0.0f, .y = 0.0f }, { .x = 1000.0f, .y = 100.0f });
 
 	CHECK(curve.p0 == ui::Vec2{ 0.0f, 0.0f });
 	CHECK(curve.p3 == ui::Vec2{ 1000.0f, 100.0f });
 	CHECK(IsNear(curve.p1.x, ui::MAX_LINK_HANDLE_LENGTH)); // long link: handle clamped
 	CHECK(IsNear(curve.p2.x, 1000.0f - ui::MAX_LINK_HANDLE_LENGTH));
-	const ui::Bezier shortCurve =
-		ui::MakeLinkCurve({ .x = 0.0f, .y = 0.0f }, { .x = 20.0f, .y = 0.0f });
+	const ui::Bezier shortCurve = ui::MakeLinkCurve({ .x = 0.0f, .y = 0.0f }, { .x = 20.0f, .y = 0.0f });
 
 	CHECK(IsNear(shortCurve.p1.x, ui::MIN_LINK_HANDLE_LENGTH));
 	const ui::Vec2 midpoint = ui::EvaluateBezier(curve, 0.5f);
@@ -129,8 +124,7 @@ TEST_CASE("UiLinkCurveEndpointsAndHandles")
 
 TEST_CASE("UiBezierHitTesting")
 {
-	const ui::Bezier curve =
-		ui::MakeLinkCurve({ .x = 0.0f, .y = 0.0f }, { .x = 400.0f, .y = 200.0f });
+	const ui::Bezier curve = ui::MakeLinkCurve({ .x = 0.0f, .y = 0.0f }, { .x = 400.0f, .y = 200.0f });
 
 	const ui::Vec2 pointOnCurve = ui::EvaluateBezier(curve, 0.3f);
 	CHECK(ui::DistanceToBezier(curve, pointOnCurve, 32) < 1.5f);

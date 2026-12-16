@@ -29,8 +29,8 @@ namespace
 
 	bool Overlap(const ui::PackRect& a, const ui::PackRect& b, u32 spacing)
 	{
-		return a.x < b.x + b.m_Width + spacing && b.x < a.x + a.m_Width + spacing &&
-			a.y < b.y + b.m_Height + spacing && b.y < a.y + a.m_Height + spacing;
+		return a.x < b.x + b.m_Width + spacing && b.x < a.x + a.m_Width + spacing && a.y < b.y + b.m_Height + spacing &&
+			b.y < a.y + a.m_Height + spacing;
 	}
 
 	bool IsValidPacking(const std::vector<ui::PackRect>& rects, u32 width, u32 height, u32 spacing)
@@ -129,15 +129,7 @@ TEST_CASE("PackRectsGrowingPicksTheSmallestAtlas")
 	std::vector<ui::PackRect> rects = MakeRects(190);
 	u32 width = 0;
 	u32 height = 0;
-	CHECK(ui::PackRectsGrowing
-	(
-		rects.data(),
-		static_cast<u32>(rects.size()),
-		SPACING,
-		2048,
-		width,
-		height
-	));
+	CHECK(ui::PackRectsGrowing(rects.data(), static_cast<u32>(rects.size()), SPACING, 2048, width, height));
 
 	CHECK(IsValidPacking(rects, width, height, SPACING));
 	// One step smaller must not have fitted (the ladder doubles width first).

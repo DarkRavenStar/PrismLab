@@ -15,11 +15,7 @@ namespace render
 				 .m_Astc4x4 = capabilities.m_SupportsAstc4x4 };
 	}
 
-	TextureHandle CreateTextureFromCompressed(
-		Device& device,
-		const CompressedTexture& texture,
-		const char* debugName
-	)
+	TextureHandle CreateTextureFromCompressed(Device& device, const CompressedTexture& texture, const char* debugName)
 	{
 		if (texture.m_Levels.empty())
 		{
@@ -60,12 +56,7 @@ namespace render
 
 			if (!uploaded)
 			{
-				CORE_LOG_ERROR
-				(
-					"render: upload of level %u of '%s' failed",
-					static_cast<u32>(level),
-					debugName
-				);
+				CORE_LOG_ERROR("render: upload of level %u of '%s' failed", static_cast<u32>(level), debugName);
 
 				DestroyTexture(device, handle);
 

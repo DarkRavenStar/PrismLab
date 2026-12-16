@@ -21,12 +21,7 @@
 namespace
 {
 	// True when [offset, offset + size) lies inside the region and both are page multiples.
-	bool IsValidRange(
-		const platform::VirtualRegion& region,
-		u64 offsetBytes,
-		u64 sizeBytes,
-		u64 pageSize
-	)
+	bool IsValidRange(const platform::VirtualRegion& region, u64 offsetBytes, u64 sizeBytes, u64 pageSize)
 	{
 		if (region.m_Base == nullptr || sizeBytes == 0)
 		{
@@ -118,7 +113,7 @@ namespace platform
 		void* address = static_cast<unsigned char*>(region.m_Base) + offsetBytes;
 
 		return core::CommitVirtualMemory(address, sizeBytes) ? PlatformStatus::OK
-															 : PlatformStatus::OUT_OF_MEMORY;
+			: PlatformStatus::OUT_OF_MEMORY;
 	}
 
 	PlatformStatus DecommitPages(const VirtualRegion& region, u64 offsetBytes, u64 sizeBytes)
@@ -131,7 +126,7 @@ namespace platform
 		void* address = static_cast<unsigned char*>(region.m_Base) + offsetBytes;
 
 		return core::DecommitVirtualMemory(address, sizeBytes) ? PlatformStatus::OK
-															   : PlatformStatus::IO_ERROR;
+			: PlatformStatus::IO_ERROR;
 	}
 
 	PlatformStatus ReleaseAddressSpace(VirtualRegion& region)
@@ -161,26 +156,13 @@ namespace platform
 		file = MappedFile{};
 		wchar_t widePath[WIDE_PATH_CAPACITY];
 
-		if (!platform::detail::ConvertUTF8ToWidePath
-			(
-				path,
-				widePath,
-				static_cast<int>(WIDE_PATH_CAPACITY)
-			))
+		if (!platform::detail::ConvertUTF8ToWidePath(path, widePath, static_cast<int>(WIDE_PATH_CAPACITY)))
 		{
 			return PlatformStatus::INVALID_ARGUMENT;
 		}
 
-		HANDLE fileHandle = CreateFileW
-		(
-			widePath,
-			GENERIC_READ,
-			FILE_SHARE_READ,
-			nullptr,
-			OPEN_EXISTING,
-			FILE_ATTRIBUTE_NORMAL,
-			nullptr
-		);
+		HANDLE fileHandle =
+			CreateFileW(widePath, GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
 
 		if (fileHandle == INVALID_HANDLE_VALUE)
 		{
@@ -204,8 +186,7 @@ namespace platform
 			return PlatformStatus::OK;
 		}
 
-		HANDLE mappingHandle =
-			CreateFileMappingW(fileHandle, nullptr, PAGE_READONLY, 0, 0, nullptr);
+		HANDLE mappingHandle = CreateFileMappingW(fileHandle, nullptr, PAGE_READONLY, 0, 0, nullptr);
 
 		if (mappingHandle == nullptr)
 		{
@@ -300,11 +281,9 @@ namespace platform
 			return PlatformStatus::OK; // empty view
 		}
 
-		void* view =
-			mmap(nullptr, static_cast<size_t>(info.st_size), PROT_READ, MAP_PRIVATE, descriptor, 0);
+		void* view = mmap(nullptr, static_cast<size_t>(info.st_size), PROT_READ, MAP_PRIVATE, descriptor, 0);
 
-		const PlatformStatus status =
-			view != MAP_FAILED ? PlatformStatus::OK : GetStatusFromErrno();
+		const PlatformStatus status = view != MAP_FAILED ? PlatformStatus::OK : GetStatusFromErrno();
 
 		close(descriptor); // the mapping stays valid after the descriptor is closed
 

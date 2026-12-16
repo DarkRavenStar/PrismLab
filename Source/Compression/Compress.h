@@ -34,8 +34,7 @@ namespace compress
 	inline constexpr i32 DEFAULT_LEVEL = 3;
 	inline constexpr u32 DEFAULT_BLOCK_SIZE = 256u * 1024u;
 	inline constexpr u32 MIN_BLOCK_SIZE = 4096u;
-	inline constexpr u32 MAX_BLOCK_SIZE = 1u
-		<< 30; // a compressed block must fit the u32 size table
+	inline constexpr u32 MAX_BLOCK_SIZE = 1u << 30; // a compressed block must fit the u32 size table
 	inline constexpr u32 FRAME_MAGIC = 0x315a4c50u; // "PLZ1"
 	// Decompress refuses a frame that records more plain bytes than this unless the caller raises it: the size field comes
 	// from the file, so without a cap a 20-byte frame could ask for terabytes. 1 GiB is far above any blob the engine stores
@@ -68,13 +67,7 @@ namespace compress
 	const char* StatusName(Status status);
 
 	// `out` is replaced by the frame. An empty input gives a frame with no blocks.
-	[[nodiscard]] Status Compress
-	(
-		const void* data,
-		u64 size,
-		const CompressOptions& options,
-		std::vector<u8>& out
-	);
+	[[nodiscard]] Status Compress(const void* data, u64 size, const CompressOptions& options, std::vector<u8>& out);
 
 	// The uncompressed size recorded in the frame header (no decoding).
 	[[nodiscard]] Status GetDecompressedSize(const void* frame, u64 frameSize, u64& size);
@@ -84,21 +77,9 @@ namespace compress
 	// is empty.
 	// The std::vector form keeps std::vector's allocation (out of memory ends the program); use the core::Array form to get
 	// OUT_OF_MEMORY for the output too: it allocates through the array's own allocator.
-	[[nodiscard]] Status Decompress
-	(
-		const void* frame,
-		u64 frameSize,
-		const CompressOptions& options,
-		std::vector<u8>& out
-	);
+	[[nodiscard]] Status Decompress(const void* frame, u64 frameSize, const CompressOptions& options, std::vector<u8>& out);
 
-	[[nodiscard]] Status Decompress
-	(
-		const void* frame,
-		u64 frameSize,
-		const CompressOptions& options,
-		core::Array<u8>& out
-	);
+	[[nodiscard]] Status Decompress(const void* frame, u64 frameSize, const CompressOptions& options, core::Array<u8>& out);
 
 	// Upper bound of the frame Compress can produce for `size` bytes (for callers that reserve).
 	u64 CompressedSizeBound(u64 size, u32 blockSize = DEFAULT_BLOCK_SIZE);

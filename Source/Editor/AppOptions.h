@@ -24,27 +24,16 @@ namespace editor
 		META_PROPERTY(tooltip = "Record the self test to numbered PNG files using this path prefix")
 		std::string m_SelfTestFramePrefix;
 
-		META_PROPERTY
-		(
-			tooltip =
-				"Start the Tracy profiler; connect tracy-profiler or tracy-capture to 127.0.0.1"
-		)
+		META_PROPERTY(tooltip = "Start the Tracy profiler; connect tracy-profiler or tracy-capture to 127.0.0.1")
 		bool m_ShouldStartProfiler = false;
 
-		META_PROPERTY
-		(
-			tooltip =
-				"Write a per-zone timing table of the run (count, total, median, p99) to this file"
-		)
+		META_PROPERTY(tooltip = "Write a per-zone timing table of the run (count, total, median, p99) to this file")
 		std::string m_ZoneSummaryPath;
 
 		META_PROPERTY(tooltip = "Render headless and write the last frame as a PNG")
 		std::string m_ScreenshotPath;
 
-		META_PROPERTY
-		(
-			tooltip = "Record a headless tour to numbered PNG files using this path prefix"
-		)
+		META_PROPERTY(tooltip = "Record a headless tour to numbered PNG files using this path prefix")
 		std::string m_TourFramePrefix;
 
 		META_PROPERTY(min = 1, tooltip = "Frames rendered before the screenshot is taken")
@@ -66,28 +55,16 @@ namespace editor
 		META_PROPERTY(tooltip = "Print frame timings at exit")
 		bool m_ShouldReportTiming = false;
 
-		META_PROPERTY
-		(
-			tooltip =
-				"Show the Performance HUD (frame time, CPU and GPU time, draws) from the first frame"
-		)
+		META_PROPERTY(tooltip = "Show the Performance HUD (frame time, CPU and GPU time, draws) from the first frame")
 		bool m_ShouldShowPerformanceHUD = false;
 
-		META_PROPERTY
-		(
-			tooltip =
-				"Never rest between frames (benchmarks); by default frames are limited to save power"
-		)
+		META_PROPERTY(tooltip = "Never rest between frames (benchmarks); by default frames are limited to save power")
 		bool m_ShouldDisableFrameLimit = false;
 
 		META_PROPERTY(tooltip = "Demo scene to open (pbr, material, stress, showcase, empty)")
 		std::string m_Scene;
 
-		META_PROPERTY
-		(
-			tooltip =
-				"SDL renderer to use: gpu, software, ...; empty = the default (software for headless runs)"
-		)
+		META_PROPERTY(tooltip = "SDL renderer to use: gpu, software, ...; empty = the default (software for headless runs)")
 		std::string m_RendererName;
 
 		META_PROPERTY(tooltip = "Name of a scripted demo to run")
@@ -108,10 +85,7 @@ namespace editor
 		META_PROPERTY(tooltip = "Rebuild the default dock layout even if imgui.ini has one")
 		bool m_ShouldResetLayout = false;
 
-		META_PROPERTY
-		(
-			tooltip = "Job system worker threads, -1 = hardware threads minus one, 0 = inline"
-		)
+		META_PROPERTY(tooltip = "Job system worker threads, -1 = hardware threads minus one, 0 = inline")
 		i32 m_WorkerThreadCount = -1;
 
 		META_PROPERTY(tooltip = "Start this guided tour (a .tour.json file) on the first frame")
@@ -120,11 +94,7 @@ namespace editor
 		META_PROPERTY(tooltip = "Import this MaterialX file (.mtlx) on the first frame")
 		std::string m_ImportPath;
 
-		META_PROPERTY
-		(
-			min = 0,
-			tooltip = "With --app.tour-path: press Next this many times at start"
-		)
+		META_PROPERTY(min = 0, tooltip = "With --app.tour-path: press Next this many times at start")
 		i32 m_TourStepCount = 0;
 	};
 } // namespace editor

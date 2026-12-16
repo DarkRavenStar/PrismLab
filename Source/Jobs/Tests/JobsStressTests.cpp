@@ -128,8 +128,7 @@ TEST_CASE("StressParallelForVisitsEveryItemOnceWithTheSerialChunkBounds")
 			ITEMS_PER_CHUNK,
 			[&](u32 begin, u32 end, u32 chunk)
 			{
-				const u32 expectedEnd =
-					begin + ITEMS_PER_CHUNK < ITEM_COUNT ? begin + ITEMS_PER_CHUNK : ITEM_COUNT;
+				const u32 expectedEnd = begin + ITEMS_PER_CHUNK < ITEM_COUNT ? begin + ITEMS_PER_CHUNK : ITEM_COUNT;
 
 				if (begin != chunk * ITEMS_PER_CHUNK || end != expectedEnd)
 				{

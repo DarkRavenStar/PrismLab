@@ -41,8 +41,8 @@ namespace
 
 		for (int attempt = 0; attempt < DIRECTORY_NAME_ATTEMPTS; ++attempt)
 		{
-			const std::filesystem::path directory = std::filesystem::temp_directory_path() /
-				("prismlab_shader_blob_test_" + std::to_string(entropy()));
+			const std::filesystem::path directory =
+				std::filesystem::temp_directory_path() / ("prismlab_shader_blob_test_" + std::to_string(entropy()));
 
 			std::error_code error;
 
@@ -92,22 +92,10 @@ TEST_CASE("ShaderFormatFollowsTheBackendAndItsDriver")
 	device.m_Backend = DeviceBackend::VULKAN;
 	CHECK(UsesSpirvShaders(device));
 	device.m_Backend = DeviceBackend::SDL_GPU;
-	std::snprintf
-	(
-		device.m_Capabilities.m_Driver,
-		sizeof device.m_Capabilities.m_Driver,
-		"%s",
-		"vulkan"
-	);
+	std::snprintf(device.m_Capabilities.m_Driver, sizeof device.m_Capabilities.m_Driver, "%s", "vulkan");
 
 	CHECK(UsesSpirvShaders(device));
-	std::snprintf
-	(
-		device.m_Capabilities.m_Driver,
-		sizeof device.m_Capabilities.m_Driver,
-		"%s",
-		"direct3d12"
-	);
+	std::snprintf(device.m_Capabilities.m_Driver, sizeof device.m_Capabilities.m_Driver, "%s", "direct3d12");
 
 	CHECK(!UsesSpirvShaders(device));
 }

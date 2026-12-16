@@ -80,8 +80,7 @@ TEST_CASE("DescriptorSetCacheStaysAtItsCapacityOverManyDistinctSets")
 		const u32 row = AddCachedSet(cache, key, frame);
 		REQUIRE(row < CAPACITY);
 		REQUIRE(FindCachedSet(cache, key, frame) == row);
-		largestCount =
-			GetCachedSetCount(cache) > largestCount ? GetCachedSetCount(cache) : largestCount;
+		largestCount = GetCachedSetCount(cache) > largestCount ? GetCachedSetCount(cache) : largestCount;
 	}
 
 	CHECK(largestCount == CAPACITY);
@@ -189,7 +188,7 @@ TEST_CASE("DescriptorSetCacheAgreesWithAPlainListThroughAddsAndRemovals")
 				{
 					if (rowOfKey[other] != NO_CACHED_SET &&
 						(oldestKey == MODEL_KEY_COUNT ||
-						 lastUseOfKey[other] < lastUseOfKey[oldestKey]))
+							lastUseOfKey[other] < lastUseOfKey[oldestKey]))
 					{
 						oldestKey = other;
 					}

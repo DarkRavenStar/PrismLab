@@ -15,21 +15,20 @@
 
 namespace
 {
-	using platform::PlatformStatus;
 
 	// Size of the chunk used when the stream cannot report its size (a pipe).
 	constexpr size_t UNSEEKABLE_CHUNK_BYTES = 1 << 14;
 
-	PlatformStatus StatusFromOpenError(int error)
+	platform::PlatformStatus StatusFromOpenError(int error)
 	{
 		switch (error)
 		{
 		case ENOENT:
-		case ENOTDIR: return PlatformStatus::NOT_FOUND;
+		case ENOTDIR: return platform::PlatformStatus::NOT_FOUND;
 		case EACCES:
 		case EPERM:
-		case EISDIR: return PlatformStatus::PERMISSION_DENIED;
-		default: return PlatformStatus::IO_ERROR;
+		case EISDIR: return platform::PlatformStatus::PERMISSION_DENIED;
+		default: return platform::PlatformStatus::IO_ERROR;
 		}
 	}
 
@@ -98,7 +97,7 @@ namespace
 
 	// The content:// form of ReadInto: the registered handler supplies the bytes. `destination` is already empty.
 	template <typename Destination, typename ResizeFunction, typename DataFunction>
-	PlatformStatus ReadContentUriInto(
+	platform::PlatformStatus ReadContentUriInto(
 		const char* uri,
 		Destination& destination,
 		ResizeFunction Resize,
@@ -109,7 +108,7 @@ namespace
 
 		if (handler.m_Read == nullptr)
 		{
-			return PlatformStatus::NOT_SUPPORTED;
+			return platform::PlatformStatus::NOT_SUPPORTED;
 		}
 
 		using AppendContext = AppendState<Destination, ResizeFunction, DataFunction>;
@@ -141,27 +140,22 @@ namespace
 				return false;
 			}
 
-			std::memcpy
-			(
-				(*target.m_Data)(*target.m_Destination) + target.m_Total,
-				bytes,
-				static_cast<size_t>(count)
-			);
+			std::memcpy((*target.m_Data)(*target.m_Destination) + target.m_Total, bytes, static_cast<size_t>(count));
 
 			target.m_Total += count;
 
 			return true;
 		};
 
-		PlatformStatus status = handler.m_Read(uri, handler.m_UserData, append, &context);
+		platform::PlatformStatus status = handler.m_Read(uri, handler.m_UserData, append, &context);
 
 		// A refused append means a partial content, whatever the handler reports.
 		if (context.m_IsOutOfMemory)
 		{
-			status = PlatformStatus::OUT_OF_MEMORY;
+			status = platform::PlatformStatus::OUT_OF_MEMORY;
 		}
 
-		if (status != PlatformStatus::OK)
+		if (status != platform::PlatformStatus::OK)
 		{
 			Resize(destination, 0);
 		}
@@ -172,18 +166,13 @@ namespace
 	// `Resize(destination, count)` makes the destination hold `count` bytes (false when it cannot); `Data(destination)` is
 	// its storage. One body for the three destination types, so the read loop exists once.
 	template <typename Destination, typename ResizeFunction, typename DataFunction>
-	PlatformStatus ReadInto(
-		const char* path,
-		Destination& destination,
-		ResizeFunction Resize,
-		DataFunction Data
-	)
+	platform::PlatformStatus ReadInto(const char* path, Destination& destination, ResizeFunction Resize, DataFunction Data)
 	{
 		Resize(destination, 0);
 
 		if (path == nullptr || path[0] == '\0')
 		{
-			return PlatformStatus::INVALID_ARGUMENT;
+			return platform::PlatformStatus::INVALID_ARGUMENT;
 		}
 
 		if (platform::IsContentUri(path))
@@ -196,7 +185,7 @@ namespace
 
 		if (file == nullptr)
 		{
-			return errno == EINVAL ? PlatformStatus::INVALID_ARGUMENT : StatusFromOpenError(errno);
+			return errno == EINVAL ? platform::PlatformStatus::INVALID_ARGUMENT : StatusFromOpenError(errno);
 		}
 #if !PLATFORM_IS_WINDOWS
 		// POSIX fopen succeeds on a folder and then reports an absurd size; a folder is not a file that can be read.
@@ -214,22 +203,22 @@ namespace
 		{
 			std::fclose(file);
 
-			return PlatformStatus::PERMISSION_DENIED;
+			return platform::PlatformStatus::PERMISSION_DENIED;
 		}
 #endif
-		PlatformStatus status = PlatformStatus::OK;
+		platform::PlatformStatus status = platform::PlatformStatus::OK;
 		u64 size = 0;
 
 		if (GetFileSize(file, size))
 		{
 			if (size > 0 && !Resize(destination, size))
 			{
-				status = PlatformStatus::OUT_OF_MEMORY;
+				status = platform::PlatformStatus::OUT_OF_MEMORY;
 			}
 			else if (size > 0 &&
-					 std::fread(Data(destination), 1, static_cast<size_t>(size), file) != size)
+				std::fread(Data(destination), 1, static_cast<size_t>(size), file) != size)
 			{
-				status = PlatformStatus::IO_ERROR; // a short read is not a whole file
+				status = platform::PlatformStatus::IO_ERROR; // a short read is not a whole file
 			}
 		}
 		else
@@ -243,7 +232,7 @@ namespace
 			{
 				if (!Resize(destination, total + count))
 				{
-					status = PlatformStatus::OUT_OF_MEMORY;
+					status = platform::PlatformStatus::OUT_OF_MEMORY;
 					break;
 				}
 
@@ -251,15 +240,15 @@ namespace
 				total += count;
 			}
 
-			if (status == PlatformStatus::OK && std::ferror(file) != 0)
+			if (status == platform::PlatformStatus::OK && std::ferror(file) != 0)
 			{
-				status = PlatformStatus::IO_ERROR;
+				status = platform::PlatformStatus::IO_ERROR;
 			}
 		}
 
 		std::fclose(file);
 
-		if (status != PlatformStatus::OK)
+		if (status != platform::PlatformStatus::OK)
 		{
 			Resize(destination, 0);
 		}
@@ -270,7 +259,7 @@ namespace
 
 namespace platform
 {
-	PlatformStatus ReadWholeFile(const char* path, core::Array<u8>& bytes)
+	platform::PlatformStatus ReadWholeFile(const char* path, core::Array<u8>& bytes)
 	{
 		return ReadInto
 		(
@@ -299,7 +288,7 @@ namespace platform
 		);
 	}
 
-	PlatformStatus ReadWholeFile(const char* path, std::vector<u8>& bytes)
+	platform::PlatformStatus ReadWholeFile(const char* path, std::vector<u8>& bytes)
 	{
 		return ReadInto
 		(
@@ -323,7 +312,7 @@ namespace platform
 		);
 	}
 
-	PlatformStatus ReadWholeFile(const char* path, std::string& text)
+	platform::PlatformStatus ReadWholeFile(const char* path, std::string& text)
 	{
 		return ReadInto
 		(

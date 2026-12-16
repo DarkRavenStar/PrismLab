@@ -52,8 +52,8 @@ namespace
 	}
 
 #if PLATFORM_IS_WINDOWS
-	constexpr DWORD WATCH_FILTER = FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_DIR_NAME |
-		FILE_NOTIFY_CHANGE_LAST_WRITE | FILE_NOTIFY_CHANGE_SIZE | FILE_NOTIFY_CHANGE_CREATION;
+	constexpr DWORD WATCH_FILTER = FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_DIR_NAME | FILE_NOTIFY_CHANGE_LAST_WRITE |
+		FILE_NOTIFY_CHANGE_SIZE | FILE_NOTIFY_CHANGE_CREATION;
 	constexpr int UTF8_BYTES_PER_WCHAR = 3; // the most one UTF-16 unit can need
 	constexpr u32 ROOT_PATH_CAPACITY = 1024;
 
@@ -70,8 +70,7 @@ namespace
 		}
 	}
 #elif PLATFORM_HAS_LINUX_KERNEL
-	constexpr u32 WATCH_MASK = IN_CREATE | IN_DELETE | IN_MODIFY | IN_MOVED_FROM | IN_MOVED_TO |
-		IN_DELETE_SELF | IN_ATTRIB;
+	constexpr u32 WATCH_MASK = IN_CREATE | IN_DELETE | IN_MODIFY | IN_MOVED_FROM | IN_MOVED_TO | IN_DELETE_SELF | IN_ATTRIB;
 	constexpr int INVALID_DESCRIPTOR = -1;
 
 	platform::PlatformStatus GetStatusFromErrno()
@@ -104,7 +103,7 @@ namespace platform
 {
 	struct FileWatcherNative
 	{
-		explicit FileWatcherNative(core::Allocator allocator)
+		explicit platform::FileWatcherNative(core::Allocator allocator)
 			: m_Allocator(allocator)
 			, m_Text(allocator)
 			, m_Pending(allocator)
@@ -143,14 +142,11 @@ namespace platform
 
 namespace
 {
-	using platform::FileChangeType;
-	using platform::FileWatcherNative;
-	using platform::PlatformStatus;
 
 	// Appends `first` + `second` plus a terminator to this batch. False when out of memory.
 	bool AppendChange(
-		FileWatcherNative& native,
-		FileChangeType kind,
+		platform::FileWatcherNative& native,
+		platform::FileChangeType kind,
 		const char* first,
 		u32 firstLength,
 		const char* second,
@@ -193,13 +189,13 @@ namespace
 		return core::Push(native.m_Pending, pending);
 	}
 
-	PlatformStatus FinishBatch(FileWatcherNative& native, platform::FileChangeBatch& batch)
+	platform::PlatformStatus FinishBatch(platform::FileWatcherNative& native, platform::FileChangeBatch& batch)
 	{
 		core::Clear(native.m_Changes);
 
 		if (!core::Reserve(native.m_Changes, native.m_Pending.m_Count))
 		{
-			return PlatformStatus::OUT_OF_MEMORY;
+			return platform::PlatformStatus::OUT_OF_MEMORY;
 		}
 
 		for (const PendingChange& pending : native.m_Pending)
@@ -214,11 +210,11 @@ namespace
 		batch.m_Changes = native.m_Changes.m_Items;
 		batch.m_Count = static_cast<u32>(native.m_Changes.m_Count);
 
-		return PlatformStatus::OK;
+		return platform::PlatformStatus::OK;
 	}
 
 #if PLATFORM_IS_WINDOWS
-	PlatformStatus IssueRead(FileWatcherNative& native)
+	platform::PlatformStatus IssueRead(platform::FileWatcherNative& native)
 	{
 		ResetEvent(native.m_Event);
 		native.m_Overlapped = {};
@@ -244,22 +240,22 @@ namespace
 
 		native.m_IsReadPending = true;
 
-		return PlatformStatus::OK;
+		return platform::PlatformStatus::OK;
 	}
 
-	FileChangeType GetTypeFromAction(DWORD action)
+	platform::FileChangeType GetTypeFromAction(DWORD action)
 	{
 		switch (action)
 		{
-		case FILE_ACTION_ADDED: return FileChangeType::ADDED;
-		case FILE_ACTION_REMOVED: return FileChangeType::REMOVED;
-		case FILE_ACTION_RENAMED_OLD_NAME: return FileChangeType::RENAMED_FROM;
-		case FILE_ACTION_RENAMED_NEW_NAME: return FileChangeType::RENAMED_TO;
-		default: return FileChangeType::MODIFIED;
+		case FILE_ACTION_ADDED: return platform::FileChangeType::ADDED;
+		case FILE_ACTION_REMOVED: return platform::FileChangeType::REMOVED;
+		case FILE_ACTION_RENAMED_OLD_NAME: return platform::FileChangeType::RENAMED_FROM;
+		case FILE_ACTION_RENAMED_NEW_NAME: return platform::FileChangeType::RENAMED_TO;
+		default: return platform::FileChangeType::MODIFIED;
 		}
 	}
 
-	bool ConvertEvents(FileWatcherNative& native, DWORD byteCount)
+	bool ConvertEvents(platform::FileWatcherNative& native, DWORD byteCount)
 	{
 		const u8* cursor = native.m_EventBuffer;
 		const u8* end = cursor + byteCount;
@@ -267,8 +263,7 @@ namespace
 
 		while (cursor + sizeof(FILE_NOTIFY_INFORMATION) <= end)
 		{
-			const FILE_NOTIFY_INFORMATION* event =
-				reinterpret_cast<const FILE_NOTIFY_INFORMATION*>(cursor);
+			const FILE_NOTIFY_INFORMATION* event = reinterpret_cast<const FILE_NOTIFY_INFORMATION*>(cursor);
 
 			const int wideLength = static_cast<int>(event->FileNameLength / sizeof(WCHAR));
 			const int length = WideCharToMultiByte
@@ -290,15 +285,7 @@ namespace
 					path[i] = path[i] == '\\' ? '/' : path[i];
 				}
 
-				if (!AppendChange
-					(
-						native,
-						GetTypeFromAction(event->Action),
-						path,
-						static_cast<u32>(length),
-						nullptr,
-						0
-					))
+				if (!AppendChange(native, GetTypeFromAction(event->Action), path, static_cast<u32>(length), nullptr, 0))
 				{
 					return false;
 				}
@@ -306,7 +293,7 @@ namespace
 			else if (!AppendChange
 					 (
 						 native,
-						 FileChangeType::OVERFLOWED,
+						 platform::FileChangeType::OVERFLOWED,
 						 nullptr,
 						 0,
 						 nullptr,
@@ -327,18 +314,13 @@ namespace
 		return true;
 	}
 
-	PlatformStatus CreateNative(const platform::FileWatcherDesc& desc, FileWatcherNative& native)
+	platform::PlatformStatus CreateNative(const platform::FileWatcherDesc& desc, platform::FileWatcherNative& native)
 	{
 		WCHAR widePath[ROOT_PATH_CAPACITY];
 
-		if (!platform::detail::ConvertUTF8ToWidePath
-			(
-				desc.m_RootDirectory,
-				widePath,
-				ROOT_PATH_CAPACITY
-			))
+		if (!platform::detail::ConvertUTF8ToWidePath(desc.m_RootDirectory, widePath, ROOT_PATH_CAPACITY))
 		{
-			return PlatformStatus::INVALID_ARGUMENT;
+			return platform::PlatformStatus::INVALID_ARGUMENT;
 		}
 
 		native.m_Directory = CreateFileW
@@ -368,7 +350,7 @@ namespace
 		return IssueRead(native);
 	}
 
-	void DestroyNative(FileWatcherNative& native)
+	void DestroyNative(platform::FileWatcherNative& native)
 	{
 		if (native.m_IsReadPending)
 		{
@@ -389,13 +371,13 @@ namespace
 		}
 	}
 
-	PlatformStatus PollNative(FileWatcherNative& native)
+	platform::PlatformStatus PollNative(platform::FileWatcherNative& native)
 	{
 		if (!native.m_IsReadPending)
 		{
-			const PlatformStatus status = IssueRead(native);
+			const platform::PlatformStatus status = IssueRead(native);
 
-			if (status != PlatformStatus::OK)
+			if (status != platform::PlatformStatus::OK)
 			{
 				return status;
 			}
@@ -409,7 +391,7 @@ namespace
 
 			if (error == ERROR_IO_INCOMPLETE)
 			{
-				return PlatformStatus::OK;
+				return platform::PlatformStatus::OK;
 			}
 
 			native.m_IsReadPending = false;
@@ -417,13 +399,13 @@ namespace
 			// ABORTED: the read was cancelled, for example because the thread that issued it ended. Issue it again.
 			if (error != ERROR_OPERATION_ABORTED && error != ERROR_NOTIFY_ENUM_DIR)
 			{
-				return error == ERROR_ACCESS_DENIED ? PlatformStatus::PERMISSION_DENIED
-													: PlatformStatus::IO_ERROR;
+				return error == ERROR_ACCESS_DENIED ? platform::PlatformStatus::PERMISSION_DENIED
+													: platform::PlatformStatus::IO_ERROR;
 			}
 
-			if (!AppendChange(native, FileChangeType::OVERFLOWED, nullptr, 0, nullptr, 0))
+			if (!AppendChange(native, platform::FileChangeType::OVERFLOWED, nullptr, 0, nullptr, 0))
 			{
-				return PlatformStatus::OUT_OF_MEMORY;
+				return platform::PlatformStatus::OUT_OF_MEMORY;
 			}
 
 			return IssueRead(native);
@@ -432,7 +414,7 @@ namespace
 		native.m_IsReadPending = false;
 		const bool isConverted = byteCount == 0 ? AppendChange(
 													  native,
-													  FileChangeType::OVERFLOWED,
+													  platform::FileChangeType::OVERFLOWED,
 													  nullptr,
 													  0,
 													  nullptr,
@@ -442,24 +424,20 @@ namespace
 
 		if (!isConverted)
 		{
-			return PlatformStatus::OUT_OF_MEMORY;
+			return platform::PlatformStatus::OUT_OF_MEMORY;
 		}
 
 		return IssueRead(native);
 	}
 
 #elif PLATFORM_HAS_LINUX_KERNEL
-	PlatformStatus AddWatch(
-		FileWatcherNative& native,
-		const char* relativeDirectory,
-		u32 relativeLength
-	)
+	platform::PlatformStatus AddWatch(platform::FileWatcherNative& native, const char* relativeDirectory, u32 relativeLength)
 	{
 		char fullPath[PATH_MAX];
 
 		if (native.m_RootPathLength + 1 + relativeLength + 1 > sizeof(fullPath))
 		{
-			return PlatformStatus::INVALID_ARGUMENT;
+			return platform::PlatformStatus::INVALID_ARGUMENT;
 		}
 
 		std::memcpy(fullPath, native.m_RootPath, native.m_RootPathLength);
@@ -493,21 +471,16 @@ namespace
 
 		// An unchanged path is not stored again, so that repeated scans do not grow the text block.
 		if (watched != nullptr && watched->m_DirectoryLength == relativeLength &&
-			std::memcmp
-			(
-				native.m_DirectoryText.m_Items + watched->m_DirectoryOffset,
-				relativeDirectory,
-				relativeLength
-			) == 0)
+			std::memcmp(native.m_DirectoryText.m_Items + watched->m_DirectoryOffset, relativeDirectory, relativeLength) == 0)
 		{
-			return PlatformStatus::OK;
+			return platform::PlatformStatus::OK;
 		}
 
 		const u32 offset = static_cast<u32>(native.m_DirectoryText.m_Count);
 
 		if (!core::SetCount(native.m_DirectoryText, offset + relativeLength + 1))
 		{
-			return PlatformStatus::OUT_OF_MEMORY;
+			return platform::PlatformStatus::OUT_OF_MEMORY;
 		}
 
 		if (relativeLength > 0)
@@ -522,7 +495,7 @@ namespace
 			watched->m_DirectoryOffset = offset;
 			watched->m_DirectoryLength = relativeLength;
 
-			return PlatformStatus::OK;
+			return platform::PlatformStatus::OK;
 		}
 
 		WatchRow row;
@@ -530,8 +503,8 @@ namespace
 		row.m_DirectoryOffset = offset;
 		row.m_DirectoryLength = relativeLength;
 
-		return core::Push(native.m_Watches, row) ? PlatformStatus::OK
-												 : PlatformStatus::OUT_OF_MEMORY;
+		return core::Push(native.m_Watches, row) ? platform::PlatformStatus::OK
+			: platform::PlatformStatus::OUT_OF_MEMORY;
 	}
 
 	bool IsDotEntry(const char* name)
@@ -541,8 +514,8 @@ namespace
 
 	// Handles one directory entry of AddSubtreeWatches: a directory gets a watch and is queued for descent, a file is
 	// reported as ADDED when `reportFiles` is set. Returns the status that decides whether the scan goes on.
-	PlatformStatus WatchSubtreeChild(
-		FileWatcherNative& native,
+	platform::PlatformStatus WatchSubtreeChild(
+		platform::FileWatcherNative& native,
 		const char* childRelative,
 		u32 childLength,
 		bool isDirectory,
@@ -553,35 +526,27 @@ namespace
 		if (!isDirectory)
 		{
 			if (reportFiles &&
-				!AppendChange
-				(
-					native,
-					FileChangeType::ADDED,
-					childRelative,
-					childLength,
-					nullptr,
-					0
-				))
+				!AppendChange(native, platform::FileChangeType::ADDED, childRelative, childLength, nullptr, 0))
 			{
-				return PlatformStatus::OUT_OF_MEMORY;
+				return platform::PlatformStatus::OUT_OF_MEMORY;
 			}
 
-			return PlatformStatus::OK;
+			return platform::PlatformStatus::OK;
 		}
 
-		PlatformStatus result = AddWatch(native, childRelative, childLength);
+		platform::PlatformStatus result = AddWatch(native, childRelative, childLength);
 
-		if (result == PlatformStatus::OK)
+		if (result == platform::PlatformStatus::OK)
 		{
 			directories.emplace_back(childRelative, childLength);
 		}
 
 		// A child that this user may not read, or one removed between lstat and its watch, is skipped: its
 		// siblings still need their watches.
-		if (result == PlatformStatus::NOT_FOUND ||
-			result == PlatformStatus::PERMISSION_DENIED)
+		if (result == platform::PlatformStatus::NOT_FOUND ||
+			result == platform::PlatformStatus::PERMISSION_DENIED)
 		{
-			result = PlatformStatus::OK;
+			result = platform::PlatformStatus::OK;
 		}
 
 		return result;
@@ -589,8 +554,8 @@ namespace
 
 	// Handles one entry found in `current`: dot entries, names too long and entries that cannot be examined are skipped
 	// (status OK); a directory gets a watch and is queued, a file is reported when `reportFiles` is set.
-	static PlatformStatus ScanSubtreeEntry(
-		FileWatcherNative& native,
+	static platform::PlatformStatus ScanSubtreeEntry(
+		platform::FileWatcherNative& native,
 		const std::string& current,
 		const char* entryName,
 		bool reportFiles,
@@ -599,7 +564,7 @@ namespace
 	{
 		if (IsDotEntry(entryName))
 		{
-			return PlatformStatus::OK;
+			return platform::PlatformStatus::OK;
 		}
 
 		char childRelative[PATH_MAX];
@@ -608,7 +573,7 @@ namespace
 
 		if (current.size() + separatorLength + nameLength + 1 > sizeof(childRelative))
 		{
-			return PlatformStatus::OK;
+			return platform::PlatformStatus::OK;
 		}
 
 		std::memcpy(childRelative, current.data(), current.size());
@@ -619,30 +584,20 @@ namespace
 
 		struct stat information;
 		char childFull[PATH_MAX];
-		const int written =
-			std::snprintf(childFull, sizeof(childFull), "%s/%s", native.m_RootPath, childRelative);
+		const int written = std::snprintf(childFull, sizeof(childFull), "%s/%s", native.m_RootPath, childRelative);
 
-		if (written <= 0 || written >= static_cast<int>(sizeof(childFull)) ||
-			lstat(childFull, &information) != 0)
+		if (written <= 0 || written >= static_cast<int>(sizeof(childFull)) || lstat(childFull, &information) != 0)
 		{
-			return PlatformStatus::OK;
+			return platform::PlatformStatus::OK;
 		}
 
-		return WatchSubtreeChild
-		(
-			native,
-			childRelative,
-			childLength,
-			S_ISDIR(information.st_mode),
-			reportFiles,
-			directories
-		);
+		return WatchSubtreeChild(native, childRelative, childLength, S_ISDIR(information.st_mode), reportFiles, directories);
 	}
 
 	// Watches every directory below `relativeDirectory`. With `reportFiles`, files found are reported as ADDED: they
 	// were created before the new directory's watch existed, so no event for them will come.
-	PlatformStatus AddSubtreeWatches(
-		FileWatcherNative& native,
+	platform::PlatformStatus AddSubtreeWatches(
+		platform::FileWatcherNative& native,
 		const char* relativeDirectory,
 		u32 relativeLength,
 		bool reportFiles
@@ -662,7 +617,7 @@ namespace
 
 			if (native.m_RootPathLength + 1 + current.size() + 1 > sizeof(fullPath))
 			{
-				return PlatformStatus::INVALID_ARGUMENT;
+				return platform::PlatformStatus::INVALID_ARGUMENT;
 			}
 
 			std::memcpy(fullPath, native.m_RootPath, native.m_RootPathLength);
@@ -676,13 +631,12 @@ namespace
 			{
 				// A directory removed again already is no failure. One below the start directory that may not be read is
 				// skipped: its siblings still need their watches. The caller hears about the start directory itself.
-				const PlatformStatus status =
-					errno == ENOENT ? PlatformStatus::OK : GetStatusFromErrno();
+				const platform::PlatformStatus status = errno == ENOENT ? platform::PlatformStatus::OK : GetStatusFromErrno();
 
-				const bool isSkipped = status == PlatformStatus::OK ||
+				const bool isSkipped = status == platform::PlatformStatus::OK ||
 					(!isStartDirectory &&
-					 (status == PlatformStatus::NOT_FOUND ||
-					  status == PlatformStatus::PERMISSION_DENIED));
+					 (status == platform::PlatformStatus::NOT_FOUND ||
+					 	status == platform::PlatformStatus::PERMISSION_DENIED));
 
 				if (!isSkipped)
 				{
@@ -692,9 +646,9 @@ namespace
 				continue;
 			}
 
-			PlatformStatus result = PlatformStatus::OK;
+			platform::PlatformStatus result = platform::PlatformStatus::OK;
 
-			while (result == PlatformStatus::OK)
+			while (result == platform::PlatformStatus::OK)
 			{
 				const dirent* entry = readdir(directory);
 
@@ -706,26 +660,21 @@ namespace
 				result = ScanSubtreeEntry(native, current, entry->d_name, reportFiles, directories);
 			}
 
-			if (result != PlatformStatus::OK)
+			if (result != platform::PlatformStatus::OK)
 			{
 				return result;
 			}
 		}
 
-		return PlatformStatus::OK;
+		return platform::PlatformStatus::OK;
 	}
 
-	bool HasWatchForPath(const FileWatcherNative& native, const char* relative, u32 relativeLength)
+	bool HasWatchForPath(const platform::FileWatcherNative& native, const char* relative, u32 relativeLength)
 	{
 		for (const WatchRow& row : native.m_Watches)
 		{
 			if (row.m_DirectoryLength == relativeLength &&
-				std::memcmp
-				(
-					native.m_DirectoryText.m_Items + row.m_DirectoryOffset,
-					relative,
-					relativeLength
-				) == 0)
+				std::memcmp(native.m_DirectoryText.m_Items + row.m_DirectoryOffset, relative, relativeLength) == 0)
 			{
 				return true;
 			}
@@ -734,7 +683,7 @@ namespace
 		return false;
 	}
 
-	const WatchRow* FindWatch(const FileWatcherNative& native, int descriptor)
+	const WatchRow* FindWatch(const platform::FileWatcherNative& native, int descriptor)
 	{
 		for (const WatchRow& row : native.m_Watches)
 		{
@@ -747,14 +696,13 @@ namespace
 		return nullptr;
 	}
 
-	void RemoveWatchRow(FileWatcherNative& native, int descriptor)
+	void RemoveWatchRow(platform::FileWatcherNative& native, int descriptor)
 	{
 		for (u64 i = 0; i < native.m_Watches.m_Count; ++i)
 		{
 			if (native.m_Watches.m_Items[i].m_WatchDescriptor == descriptor)
 			{
-				native.m_Watches.m_Items[i] =
-					native.m_Watches.m_Items[native.m_Watches.m_Count - 1];
+				native.m_Watches.m_Items[i] = native.m_Watches.m_Items[native.m_Watches.m_Count - 1];
 				--native.m_Watches.m_Count;
 
 				return;
@@ -763,13 +711,9 @@ namespace
 	}
 
 	// Ends the watch of one row. The last row takes its place.
-	void EndWatch(FileWatcherNative& native, u64 index)
+	void EndWatch(platform::FileWatcherNative& native, u64 index)
 	{
-		inotify_rm_watch
-		(
-			native.m_InotifyDescriptor,
-			native.m_Watches.m_Items[index].m_WatchDescriptor
-		);
+		inotify_rm_watch(native.m_InotifyDescriptor, native.m_Watches.m_Items[index].m_WatchDescriptor);
 
 		native.m_Watches.m_Items[index] = native.m_Watches.m_Items[native.m_Watches.m_Count - 1];
 		--native.m_Watches.m_Count;
@@ -779,7 +723,7 @@ namespace
 	// directory the scan does not find (moved out of the root, or no longer readable) ends: it would report under a path
 	// that is no longer its own. Only those watches end, since each ending queues an event of its own, and ending all of
 	// them could overflow the queue again.
-	PlatformStatus RescanWatches(FileWatcherNative& native)
+	platform::PlatformStatus RescanWatches(platform::FileWatcherNative& native)
 	{
 		for (WatchRow& row : native.m_Watches)
 		{
@@ -787,9 +731,9 @@ namespace
 			row.m_IsSeen = row.m_DirectoryLength == 0;
 		}
 
-		const PlatformStatus status = AddSubtreeWatches(native, "", 0, false);
+		const platform::PlatformStatus status = AddSubtreeWatches(native, "", 0, false);
 
-		if (status != PlatformStatus::OK)
+		if (status != platform::PlatformStatus::OK)
 		{
 			return status; // an unfinished scan says nothing about the directories it did not reach
 		}
@@ -808,12 +752,12 @@ namespace
 			}
 		}
 
-		return PlatformStatus::OK;
+		return platform::PlatformStatus::OK;
 	}
 
 	// After a directory is moved away its watches would keep reporting under the old path, so they end here.
 	// If it moved within the root, the IN_MOVED_TO that follows adds new watches.
-	void RemoveWatchesUnder(FileWatcherNative& native, const char* relative, u32 relativeLength)
+	void RemoveWatchesUnder(platform::FileWatcherNative& native, const char* relative, u32 relativeLength)
 	{
 		u64 index = 0;
 
@@ -821,7 +765,8 @@ namespace
 		{
 			const WatchRow row = native.m_Watches.m_Items[index];
 			const char* directory = native.m_DirectoryText.m_Items + row.m_DirectoryOffset;
-			const bool isPrefix = row.m_DirectoryLength >= relativeLength &&
+			const bool isPrefix =
+				row.m_DirectoryLength >= relativeLength &&
 				std::memcmp(directory, relative, relativeLength) == 0;
 			const bool isUnder = isPrefix &&
 				(row.m_DirectoryLength == relativeLength || directory[relativeLength] == '/');
@@ -836,63 +781,63 @@ namespace
 		}
 	}
 
-	FileChangeType GetTypeFromMask(u32 mask)
+	platform::FileChangeType GetTypeFromMask(u32 mask)
 	{
 		if ((mask & IN_CREATE) != 0)
 		{
-			return FileChangeType::ADDED;
+			return platform::FileChangeType::ADDED;
 		}
 
 		if ((mask & IN_DELETE) != 0)
 		{
-			return FileChangeType::REMOVED;
+			return platform::FileChangeType::REMOVED;
 		}
 
 		if ((mask & IN_MOVED_FROM) != 0)
 		{
-			return FileChangeType::RENAMED_FROM;
+			return platform::FileChangeType::RENAMED_FROM;
 		}
 
 		if ((mask & IN_MOVED_TO) != 0)
 		{
-			return FileChangeType::RENAMED_TO;
+			return platform::FileChangeType::RENAMED_TO;
 		}
 
-		return FileChangeType::MODIFIED;
+		return platform::FileChangeType::MODIFIED;
 	}
 
 	// IN_Q_OVERFLOW: reports it, and in a recursive watch scans the tree again.
-	static PlatformStatus HandleOverflow(FileWatcherNative& native)
+	static platform::PlatformStatus HandleOverflow(platform::FileWatcherNative& native)
 	{
-		if (!AppendChange(native, FileChangeType::OVERFLOWED, nullptr, 0, nullptr, 0))
+		if (!AppendChange(native, platform::FileChangeType::OVERFLOWED, nullptr, 0, nullptr, 0))
 		{
-			return PlatformStatus::OUT_OF_MEMORY;
+			return platform::PlatformStatus::OUT_OF_MEMORY;
 		}
 
 		if (!native.m_IsRecursive)
 		{
-			return PlatformStatus::OK;
+			return platform::PlatformStatus::OK;
 		}
 
 		// The dropped events may include the creation or the move of directories. A directory that vanished or may no
 		// longer be read is skipped, as for a new directory below.
-		const PlatformStatus status = RescanWatches(native);
+		const platform::PlatformStatus status = RescanWatches(native);
 		const bool isSkipped =
-			status == PlatformStatus::NOT_FOUND || status == PlatformStatus::PERMISSION_DENIED;
+			status == platform::PlatformStatus::NOT_FOUND || status == platform::PlatformStatus::PERMISSION_DENIED;
 
-		return isSkipped ? PlatformStatus::OK : status;
+		return isSkipped ? platform::PlatformStatus::OK : status;
 	}
 
 	// A directory was created or moved in, or got readable: watches it and everything below it.
-	static PlatformStatus WatchNewDirectory(
-		FileWatcherNative& native,
+	static platform::PlatformStatus WatchNewDirectory(
+		platform::FileWatcherNative& native,
 		const char* relative,
 		u32 relativeLength
 	)
 	{
-		PlatformStatus status = AddWatch(native, relative, relativeLength);
+		platform::PlatformStatus status = AddWatch(native, relative, relativeLength);
 
-		if (status == PlatformStatus::OK)
+		if (status == platform::PlatformStatus::OK)
 		{
 			status = AddSubtreeWatches(native, relative, relativeLength, true);
 		}
@@ -900,12 +845,12 @@ namespace
 		// A directory that vanished between the event and the scan, or that this user may not read, stays unwatched.
 		// Any other failure ends the poll.
 		const bool isSkipped =
-			status == PlatformStatus::NOT_FOUND || status == PlatformStatus::PERMISSION_DENIED;
+			status == platform::PlatformStatus::NOT_FOUND || status == platform::PlatformStatus::PERMISSION_DENIED;
 
-		return isSkipped ? PlatformStatus::OK : status;
+		return isSkipped ? platform::PlatformStatus::OK : status;
 	}
 
-	PlatformStatus HandleInotifyEvent(FileWatcherNative& native, const inotify_event& event)
+	platform::PlatformStatus HandleInotifyEvent(platform::FileWatcherNative& native, const inotify_event& event)
 	{
 		if ((event.mask & IN_Q_OVERFLOW) != 0)
 		{
@@ -916,20 +861,20 @@ namespace
 		{
 			RemoveWatchRow(native, event.wd);
 
-			return PlatformStatus::OK;
+			return platform::PlatformStatus::OK;
 		}
 
 		if ((event.mask & IN_DELETE_SELF) != 0)
 		{
 			// the parent's IN_DELETE reports it; the root has no parent and simply goes quiet
-			return PlatformStatus::OK;
+			return platform::PlatformStatus::OK;
 		}
 
 		const WatchRow* row = FindWatch(native, event.wd);
 
 		if (row == nullptr || event.len == 0)
 		{
-			return PlatformStatus::OK;
+			return platform::PlatformStatus::OK;
 		}
 
 		// The relative path is built first: the calls below may move the tables that `row` and its text live in.
@@ -940,17 +885,12 @@ namespace
 
 		if (directoryLength + separatorLength + nameLength + 1 > sizeof(relative))
 		{
-			return PlatformStatus::OK;
+			return platform::PlatformStatus::OK;
 		}
 
 		if (directoryLength > 0)
 		{
-			std::memcpy
-			(
-				relative,
-				native.m_DirectoryText.m_Items + row->m_DirectoryOffset,
-				directoryLength
-			);
+			std::memcpy(relative, native.m_DirectoryText.m_Items + row->m_DirectoryOffset, directoryLength);
 
 			relative[directoryLength] = '/';
 		}
@@ -958,48 +898,40 @@ namespace
 		std::memcpy(relative + directoryLength + separatorLength, event.name, nameLength + 1);
 		const u32 relativeLength = directoryLength + separatorLength + nameLength;
 
-		if (!AppendChange
-			(
-				native,
-				GetTypeFromMask(event.mask),
-				relative,
-				relativeLength,
-				nullptr,
-				0
-			))
+		if (!AppendChange(native, GetTypeFromMask(event.mask), relative, relativeLength, nullptr, 0))
 		{
-			return PlatformStatus::OUT_OF_MEMORY;
+			return platform::PlatformStatus::OUT_OF_MEMORY;
 		}
 
 		if ((event.mask & IN_ISDIR) != 0 && (event.mask & IN_MOVED_FROM) != 0)
 		{
 			RemoveWatchesUnder(native, relative, relativeLength);
 
-			return PlatformStatus::OK;
+			return platform::PlatformStatus::OK;
 		}
 
 		const bool isDirectory = (event.mask & IN_ISDIR) != 0;
 		const bool isNewDirectory = isDirectory && (event.mask & (IN_CREATE | IN_MOVED_TO)) != 0;
 		// A directory skipped because it could not be read gets its watch when its attributes change. One that has a
 		// watch is left alone, so that later changes of its attributes do not report its files again.
-		const bool isUnwatchedDirectory = isDirectory && (event.mask & IN_ATTRIB) != 0 &&
-			!HasWatchForPath(native, relative, relativeLength);
+		const bool isUnwatchedDirectory =
+			isDirectory && (event.mask & IN_ATTRIB) != 0 && !HasWatchForPath(native, relative, relativeLength);
 
 		if ((isNewDirectory || isUnwatchedDirectory) && native.m_IsRecursive)
 		{
 			return WatchNewDirectory(native, relative, relativeLength);
 		}
 
-		return PlatformStatus::OK;
+		return platform::PlatformStatus::OK;
 	}
 
-	PlatformStatus CreateNative(const platform::FileWatcherDesc& desc, FileWatcherNative& native)
+	platform::PlatformStatus CreateNative(const platform::FileWatcherDesc& desc, platform::FileWatcherNative& native)
 	{
 		const size_t rootLength = std::strlen(desc.m_RootDirectory);
 
 		if (rootLength == 0 || rootLength >= sizeof(native.m_RootPath))
 		{
-			return PlatformStatus::INVALID_ARGUMENT;
+			return platform::PlatformStatus::INVALID_ARGUMENT;
 		}
 
 		std::memcpy(native.m_RootPath, desc.m_RootDirectory, rootLength + 1);
@@ -1019,7 +951,7 @@ namespace
 
 		if (!S_ISDIR(information.st_mode))
 		{
-			return PlatformStatus::INVALID_ARGUMENT;
+			return platform::PlatformStatus::INVALID_ARGUMENT;
 		}
 
 		native.m_InotifyDescriptor = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
@@ -1029,9 +961,9 @@ namespace
 			return GetStatusFromErrno();
 		}
 
-		const PlatformStatus status = AddWatch(native, "", 0);
+		const platform::PlatformStatus status = AddWatch(native, "", 0);
 
-		if (status != PlatformStatus::OK || !native.m_IsRecursive)
+		if (status != platform::PlatformStatus::OK || !native.m_IsRecursive)
 		{
 			return status;
 		}
@@ -1039,7 +971,7 @@ namespace
 		return AddSubtreeWatches(native, "", 0, false);
 	}
 
-	void DestroyNative(FileWatcherNative& native)
+	void DestroyNative(platform::FileWatcherNative& native)
 	{
 		if (native.m_InotifyDescriptor != INVALID_DESCRIPTOR)
 		{
@@ -1047,16 +979,16 @@ namespace
 		}
 	}
 
-	PlatformStatus PollNative(FileWatcherNative& native)
+	platform::PlatformStatus PollNative(platform::FileWatcherNative& native)
 	{
 		if (native.m_NeedsRescan)
 		{
 			// As after a queue overflow: a directory that vanished or may not be read is skipped.
-			const PlatformStatus status = RescanWatches(native);
+			const platform::PlatformStatus status = RescanWatches(native);
 			const bool isSkipped =
-				status == PlatformStatus::NOT_FOUND || status == PlatformStatus::PERMISSION_DENIED;
+				status == platform::PlatformStatus::NOT_FOUND || status == platform::PlatformStatus::PERMISSION_DENIED;
 
-			if (status != PlatformStatus::OK && !isSkipped)
+			if (status != platform::PlatformStatus::OK && !isSkipped)
 			{
 				native.m_ReportOverflow = true;
 
@@ -1068,14 +1000,13 @@ namespace
 
 		while (true)
 		{
-			const ssize_t byteCount =
-				read(native.m_InotifyDescriptor, native.m_EventBuffer, native.m_EventBufferBytes);
+			const ssize_t byteCount = read(native.m_InotifyDescriptor, native.m_EventBuffer, native.m_EventBufferBytes);
 
 			if (byteCount < 0)
 			{
 				if (errno == EAGAIN || errno == EWOULDBLOCK)
 				{
-					return PlatformStatus::OK;
+					return platform::PlatformStatus::OK;
 				}
 
 				if (errno == EINTR)
@@ -1093,7 +1024,7 @@ namespace
 
 			if (byteCount == 0)
 			{
-				return PlatformStatus::OK;
+				return platform::PlatformStatus::OK;
 			}
 
 			ssize_t position = 0;
@@ -1101,12 +1032,11 @@ namespace
 			while (position < byteCount)
 			{
 				// The kernel aligns each record to inotify_event and the buffer is aligned for it; the name follows.
-				const inotify_event* event =
-					reinterpret_cast<const inotify_event*>(native.m_EventBuffer + position);
+				const inotify_event* event = reinterpret_cast<const inotify_event*>(native.m_EventBuffer + position);
 
-				const PlatformStatus status = HandleInotifyEvent(native, *event);
+				const platform::PlatformStatus status = HandleInotifyEvent(native, *event);
 
-				if (status != PlatformStatus::OK)
+				if (status != platform::PlatformStatus::OK)
 				{
 					// The rest of the buffer is lost.
 					native.m_ReportOverflow = true;
@@ -1121,16 +1051,16 @@ namespace
 	}
 
 #else
-	PlatformStatus CreateNative(const platform::FileWatcherDesc&, FileWatcherNative&)
+	platform::PlatformStatus CreateNative(const platform::FileWatcherDesc&, platform::FileWatcherNative&)
 	{
-		return PlatformStatus::NOT_SUPPORTED;
+		return platform::PlatformStatus::NOT_SUPPORTED;
 	}
 
-	void DestroyNative(FileWatcherNative&) {}
+	void DestroyNative(platform::FileWatcherNative&) {}
 
-	PlatformStatus PollNative(FileWatcherNative&)
+	platform::PlatformStatus PollNative(platform::FileWatcherNative&)
 	{
-		return PlatformStatus::NOT_SUPPORTED;
+		return platform::PlatformStatus::NOT_SUPPORTED;
 	}
 
 #endif
@@ -1138,44 +1068,43 @@ namespace
 
 namespace platform
 {
-	PlatformStatus CreateFileWatcher(const FileWatcherDesc& desc, FileWatcher& watcher)
+	platform::PlatformStatus CreateFileWatcher(const FileWatcherDesc& desc, FileWatcher& watcher)
 	{
-		if (desc.m_RootDirectory == nullptr || desc.m_RootDirectory[0] == '\0' ||
-			!core::IsValid(desc.m_Allocator))
+		if (desc.m_RootDirectory == nullptr || desc.m_RootDirectory[0] == '\0' || !core::IsValid(desc.m_Allocator))
 		{
-			return PlatformStatus::INVALID_ARGUMENT;
+			return platform::PlatformStatus::INVALID_ARGUMENT;
 		}
 
-		const u32 bufferBytes = desc.m_EventBufferBytes < MINIMUM_EVENT_BUFFER_BYTES
+		const u32 bufferBytes =
+			desc.m_EventBufferBytes < MINIMUM_EVENT_BUFFER_BYTES
 			? MINIMUM_EVENT_BUFFER_BYTES
 			: desc.m_EventBufferBytes;
-		FileWatcherNative* native = static_cast<FileWatcherNative*>
+		platform::FileWatcherNative* native = static_cast<platform::FileWatcherNative*>
 		(
-			core::Allocate(desc.m_Allocator, sizeof(FileWatcherNative), alignof(FileWatcherNative))
+			core::Allocate(desc.m_Allocator, sizeof(platform::FileWatcherNative), alignof(platform::FileWatcherNative))
 		);
 
 		if (native == nullptr)
 		{
-			return PlatformStatus::OUT_OF_MEMORY;
+			return platform::PlatformStatus::OUT_OF_MEMORY;
 		}
 
-		new (native) FileWatcherNative(desc.m_Allocator);
+		new (native) platform::FileWatcherNative(desc.m_Allocator);
 		native->m_IsRecursive = desc.m_IsRecursive;
 		native->m_EventBufferBytes = bufferBytes;
-		native->m_EventBuffer =
-			static_cast<u8*>(core::Allocate(desc.m_Allocator, bufferBytes, EVENT_BUFFER_ALIGNMENT));
+		native->m_EventBuffer = static_cast<u8*>(core::Allocate(desc.m_Allocator, bufferBytes, EVENT_BUFFER_ALIGNMENT));
 
-		PlatformStatus status =
-			native->m_EventBuffer != nullptr ? PlatformStatus::OK : PlatformStatus::OUT_OF_MEMORY;
+		platform::PlatformStatus status =
+			native->m_EventBuffer != nullptr ? platform::PlatformStatus::OK : platform::PlatformStatus::OUT_OF_MEMORY;
 
-		if (status == PlatformStatus::OK)
+		if (status == platform::PlatformStatus::OK)
 		{
 			status = CreateNative(desc, *native);
 		}
 
 		watcher.m_Native = native;
 
-		if (status != PlatformStatus::OK)
+		if (status != platform::PlatformStatus::OK)
 		{
 			DestroyFileWatcher(watcher);
 		}
@@ -1190,56 +1119,50 @@ namespace platform
 			return;
 		}
 
-		FileWatcherNative* native = watcher.m_Native;
+		platform::FileWatcherNative* native = watcher.m_Native;
 		DestroyNative(*native);
 		const core::Allocator allocator = native->m_Allocator;
-		core::Free
-		(
-			allocator,
-			native->m_EventBuffer,
-			native->m_EventBufferBytes,
-			EVENT_BUFFER_ALIGNMENT
-		);
+		core::Free(allocator, native->m_EventBuffer, native->m_EventBufferBytes, EVENT_BUFFER_ALIGNMENT);
 
 		native->~FileWatcherNative();
-		core::Free(allocator, native, sizeof(FileWatcherNative), alignof(FileWatcherNative));
+		core::Free(allocator, native, sizeof(platform::FileWatcherNative), alignof(platform::FileWatcherNative));
 		watcher.m_Native = nullptr;
 	}
 
-	PlatformStatus PollFileWatcher(FileWatcher& watcher, FileChangeBatch& batch)
+	platform::PlatformStatus PollFileWatcher(FileWatcher& watcher, FileChangeBatch& batch)
 	{
 		batch.m_Changes = nullptr;
 		batch.m_Count = 0;
 
 		if (watcher.m_Native == nullptr)
 		{
-			return PlatformStatus::INVALID_ARGUMENT;
+			return platform::PlatformStatus::INVALID_ARGUMENT;
 		}
 
-		FileWatcherNative& native = *watcher.m_Native;
+		platform::FileWatcherNative& native = *watcher.m_Native;
 		core::Clear(native.m_Text);
 		core::Clear(native.m_Pending);
 
 		if (native.m_ReportOverflow)
 		{
-			if (!AppendChange(native, FileChangeType::OVERFLOWED, nullptr, 0, nullptr, 0))
+			if (!AppendChange(native, platform::FileChangeType::OVERFLOWED, nullptr, 0, nullptr, 0))
 			{
-				return PlatformStatus::OUT_OF_MEMORY;
+				return platform::PlatformStatus::OUT_OF_MEMORY;
 			}
 
 			native.m_ReportOverflow = false;
 		}
 
-		const PlatformStatus status = PollNative(native);
+		const platform::PlatformStatus status = PollNative(native);
 
-		if (status != PlatformStatus::OK)
+		if (status != platform::PlatformStatus::OK)
 		{
 			return status;
 		}
 
-		const PlatformStatus finishStatus = FinishBatch(native, batch);
+		const platform::PlatformStatus finishStatus = FinishBatch(native, batch);
 
-		if (finishStatus != PlatformStatus::OK)
+		if (finishStatus != platform::PlatformStatus::OK)
 		{
 			native.m_ReportOverflow = native.m_Pending.m_Count > 0 || native.m_ReportOverflow;
 		}

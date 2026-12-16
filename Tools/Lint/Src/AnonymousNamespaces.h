@@ -45,8 +45,7 @@ namespace prismlint
 		// by config file; "" = none
 		mutable std::map<std::filesystem::path, std::shared_ptr<const ConfigExcludes>> m_Configs;
 		// by the folder of a file (relative to the root, forward slashes): the lookup of its .codeformat is done once per folder
-		mutable std::unordered_map<std::string, std::shared_ptr<const ConfigExcludes>>
-			m_FolderConfigs;
+		mutable std::unordered_map<std::string, std::shared_ptr<const ConfigExcludes>> m_FolderConfigs;
 		// files the pass ran on / files MayHaveAnonymousNamespace ruled out (--benchmark)
 		mutable std::atomic<std::size_t> m_Parsed{ 0 };
 		mutable std::atomic<std::size_t> m_Skipped{ 0 };
@@ -56,11 +55,7 @@ namespace prismlint
 	// comments, literals and directives blanked, `braces` the offsets of its `{` and `}`. True means only that the codeformat pass
 	// has to decide (an anonymous namespace inside a named one's braces, or braces that do not balance). A superset of what the
 	// pass moves, so a file this rules out is never listed by it.
-	bool MayHaveNestedAnonymousNamespace
-	(
-		std::string_view code,
-		const std::vector<std::uint32_t>& braces
-	);
+	bool MayHaveNestedAnonymousNamespace(std::string_view code, const std::vector<std::uint32_t>& braces);
 
 	// Turns on only the pass named `passName` and remembers `root`, which relative paths are taken from.
 	// False with `error` set for an unknown pass.

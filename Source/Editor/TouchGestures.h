@@ -55,15 +55,7 @@ namespace editor
 
 	// Feeds one finger event (position in pixels) and returns what the canvas should do. One finger alone returns an
 	// all-false result: the host lets SDL's touch-to-mouse mapping drive it.
-	TouchResult UpdateTouch
-	(
-		TouchState& state,
-		u64 fingerId,
-		TouchPhase phase,
-		f32 x,
-		f32 y,
-		u64 milliseconds
-	);
+	TouchResult UpdateTouch(TouchState& state, u64 fingerId, TouchPhase phase, f32 x, f32 y, u64 milliseconds);
 
 	TouchResult UpdateTouchTime(TouchState& state, u64 milliseconds);
 

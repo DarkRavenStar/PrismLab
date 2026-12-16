@@ -11,66 +11,57 @@
 
 namespace
 {
-	using render::CachedSetRow;
-	using render::DescriptorSetCache;
-	using render::DescriptorSetKey;
-	using render::NO_CACHED_SET;
 
 	constexpr u32 BUCKETS_PER_ROW = 2; // at least: the bucket count is the next power of two
 
-	u64 HashKey(const DescriptorSetKey& key)
+	u64 HashKey(const render::DescriptorSetKey& key)
 	{
 		// The layout seeds the hash of the resource words; the count is the number of bytes hashed.
-		return core::HashBytes64
-		(
-			key.m_Resources,
-			key.m_ResourceCount * sizeof(u64),
-			key.m_SetLayout
-		);
+		return core::HashBytes64(key.m_Resources, key.m_ResourceCount * sizeof(u64), key.m_SetLayout);
 	}
 
-	bool IsSameKey(const DescriptorSetKey& a, const DescriptorSetKey& b)
+	bool IsSameKey(const render::DescriptorSetKey& a, const render::DescriptorSetKey& b)
 	{
 		return a.m_SetLayout == b.m_SetLayout && a.m_ResourceCount == b.m_ResourceCount &&
 			std::memcmp(a.m_Resources, b.m_Resources, a.m_ResourceCount * sizeof(u64)) == 0;
 	}
 
-	u32 BucketMask(const DescriptorSetCache& cache)
+	u32 BucketMask(const render::DescriptorSetCache& cache)
 	{
 		return static_cast<u32>(cache.m_Buckets.size()) - 1;
 	}
 
 	// Where the probe run of a hash starts.
-	u32 HomeBucket(const DescriptorSetCache& cache, u64 hash)
+	u32 HomeBucket(const render::DescriptorSetCache& cache, u64 hash)
 	{
 		return static_cast<u32>(hash) & BucketMask(cache);
 	}
 
 	// Puts the row at the newest end of the use order.
-	void LinkAsNewest(DescriptorSetCache& cache, u32 row)
+	void LinkAsNewest(render::DescriptorSetCache& cache, u32 row)
 	{
-		CachedSetRow& entry = cache.m_Rows[row];
-		entry.m_NewerRow = NO_CACHED_SET;
+		render::CachedSetRow& entry = cache.m_Rows[row];
+		entry.m_NewerRow = render::NO_CACHED_SET;
 		entry.m_OlderRow = cache.m_NewestRow;
 
-		if (cache.m_NewestRow != NO_CACHED_SET)
+		if (cache.m_NewestRow != render::NO_CACHED_SET)
 		{
 			cache.m_Rows[cache.m_NewestRow].m_NewerRow = row;
 		}
 
 		cache.m_NewestRow = row;
 
-		if (cache.m_OldestRow == NO_CACHED_SET)
+		if (cache.m_OldestRow == render::NO_CACHED_SET)
 		{
 			cache.m_OldestRow = row;
 		}
 	}
 
-	void Unlink(DescriptorSetCache& cache, u32 row)
+	void Unlink(render::DescriptorSetCache& cache, u32 row)
 	{
-		const CachedSetRow& entry = cache.m_Rows[row];
+		const render::CachedSetRow& entry = cache.m_Rows[row];
 
-		if (entry.m_NewerRow != NO_CACHED_SET)
+		if (entry.m_NewerRow != render::NO_CACHED_SET)
 		{
 			cache.m_Rows[entry.m_NewerRow].m_OlderRow = entry.m_OlderRow;
 		}
@@ -79,7 +70,7 @@ namespace
 			cache.m_NewestRow = entry.m_OlderRow;
 		}
 
-		if (entry.m_OlderRow != NO_CACHED_SET)
+		if (entry.m_OlderRow != render::NO_CACHED_SET)
 		{
 			cache.m_Rows[entry.m_OlderRow].m_NewerRow = entry.m_NewerRow;
 		}
@@ -91,7 +82,7 @@ namespace
 
 	// Empties the bucket of `row` and closes the gap: a later row of the probe run moves into the hole when the hole lies
 	// between its home bucket and where it is, so a lookup that starts at its home still reaches it.
-	void RemoveFromBuckets(DescriptorSetCache& cache, u32 row)
+	void RemoveFromBuckets(render::DescriptorSetCache& cache, u32 row)
 	{
 		const u32 mask = BucketMask(cache);
 		u32 hole = HomeBucket(cache, cache.m_Rows[row].m_Hash);
@@ -101,8 +92,7 @@ namespace
 			hole = (hole + 1) & mask;
 		}
 
-		for (u32 next = (hole + 1) & mask; cache.m_Buckets[next] != NO_CACHED_SET;
-			 next = (next + 1) & mask)
+		for (u32 next = (hole + 1) & mask; cache.m_Buckets[next] != render::NO_CACHED_SET; next = (next + 1) & mask)
 		{
 			const u32 home = HomeBucket(cache, cache.m_Rows[cache.m_Buckets[next]].m_Hash);
 
@@ -114,16 +104,16 @@ namespace
 			}
 		}
 
-		cache.m_Buckets[hole] = NO_CACHED_SET;
+		cache.m_Buckets[hole] = render::NO_CACHED_SET;
 	}
 } // namespace
 
 namespace render
 {
-	void CreateDescriptorSetCache(DescriptorSetCache& cache, u32 capacity)
+	void CreateDescriptorSetCache(render::DescriptorSetCache& cache, u32 capacity)
 	{
-		cache.m_Rows.assign(capacity, CachedSetRow{});
-		cache.m_Buckets.assign(std::bit_ceil(capacity * BUCKETS_PER_ROW), NO_CACHED_SET);
+		cache.m_Rows.assign(capacity, render::CachedSetRow{});
+		cache.m_Buckets.assign(std::bit_ceil(capacity * BUCKETS_PER_ROW), render::NO_CACHED_SET);
 		cache.m_FreeCachedSets.clear();
 		cache.m_FreeCachedSets.reserve(capacity);
 
@@ -137,27 +127,27 @@ namespace render
 		cache.m_RetiredResources.reserve(RETIRED_RESOURCE_CAPACITY);
 		cache.m_SweptRows.clear();
 		cache.m_SweptRows.reserve(capacity);
-		cache.m_NewestRow = NO_CACHED_SET;
-		cache.m_OldestRow = NO_CACHED_SET;
+		cache.m_NewestRow = render::NO_CACHED_SET;
+		cache.m_OldestRow = render::NO_CACHED_SET;
 	}
 
-	u32 GetCachedSetCount(const DescriptorSetCache& cache)
+	u32 GetCachedSetCount(const render::DescriptorSetCache& cache)
 	{
 		return static_cast<u32>(cache.m_Rows.size() - cache.m_FreeCachedSets.size());
 	}
 
-	u32 FindCachedSet(DescriptorSetCache& cache, const DescriptorSetKey& key, u64 frame)
+	u32 FindCachedSet(render::DescriptorSetCache& cache, const render::DescriptorSetKey& key, u64 frame)
 	{
 		// A row that names a destroyed resource may still be in the table until the sweep.
 		CORE_ASSERT(cache.m_RetiredResources.empty());
 		const u64 hash = HashKey(key);
 		const u32 mask = BucketMask(cache);
 
-		for (u32 bucket = HomeBucket(cache, hash); cache.m_Buckets[bucket] != NO_CACHED_SET;
+		for (u32 bucket = HomeBucket(cache, hash); cache.m_Buckets[bucket] != render::NO_CACHED_SET;
 			 bucket = (bucket + 1) & mask)
 		{
 			const u32 row = cache.m_Buckets[bucket];
-			CachedSetRow& entry = cache.m_Rows[row];
+			render::CachedSetRow& entry = cache.m_Rows[row];
 
 			if (entry.m_Hash != hash || !IsSameKey(entry.m_Key, key))
 			{
@@ -175,19 +165,19 @@ namespace render
 			return row;
 		}
 
-		return NO_CACHED_SET;
+		return render::NO_CACHED_SET;
 	}
 
-	u32 AddCachedSet(DescriptorSetCache& cache, const DescriptorSetKey& key, u64 frame)
+	u32 AddCachedSet(render::DescriptorSetCache& cache, const render::DescriptorSetKey& key, u64 frame)
 	{
 		if (cache.m_FreeCachedSets.empty())
 		{
-			return NO_CACHED_SET;
+			return render::NO_CACHED_SET;
 		}
 
 		const u32 row = cache.m_FreeCachedSets.back();
 		cache.m_FreeCachedSets.pop_back();
-		CachedSetRow& entry = cache.m_Rows[row];
+		render::CachedSetRow& entry = cache.m_Rows[row];
 		entry.m_Key = key;
 		entry.m_Hash = HashKey(key);
 		entry.m_LastUsedFrame = frame;
@@ -195,7 +185,7 @@ namespace render
 		const u32 mask = BucketMask(cache);
 		u32 bucket = HomeBucket(cache, entry.m_Hash);
 
-		while (cache.m_Buckets[bucket] != NO_CACHED_SET)
+		while (cache.m_Buckets[bucket] != render::NO_CACHED_SET)
 		{
 			bucket = (bucket + 1) & mask;
 		}
@@ -206,7 +196,7 @@ namespace render
 		return row;
 	}
 
-	void RemoveCachedSet(DescriptorSetCache& cache, u32 row)
+	void RemoveCachedSet(render::DescriptorSetCache& cache, u32 row)
 	{
 		if (!cache.m_Rows[row].m_IsUsed)
 		{
@@ -215,18 +205,18 @@ namespace render
 
 		RemoveFromBuckets(cache, row);
 		Unlink(cache, row);
-		cache.m_Rows[row] = CachedSetRow{};
+		cache.m_Rows[row] = render::CachedSetRow{};
 		cache.m_FreeCachedSets.push_back(row);
 	}
 
-	u32 EvictOldestCachedSet(DescriptorSetCache& cache, u64 frame)
+	u32 EvictOldestCachedSet(render::DescriptorSetCache& cache, u64 frame)
 	{
 		// The use order follows the frames: when the oldest row belongs to `frame`, every row does.
 		const u32 row = cache.m_OldestRow;
 
-		if (row == NO_CACHED_SET || cache.m_Rows[row].m_LastUsedFrame == frame)
+		if (row == render::NO_CACHED_SET || cache.m_Rows[row].m_LastUsedFrame == frame)
 		{
-			return NO_CACHED_SET;
+			return render::NO_CACHED_SET;
 		}
 
 		RemoveCachedSet(cache, row);
@@ -234,14 +224,14 @@ namespace render
 		return row;
 	}
 
-	bool RetireCachedResource(DescriptorSetCache& cache, u64 resource)
+	bool RetireCachedResource(render::DescriptorSetCache& cache, u64 resource)
 	{
 		cache.m_RetiredResources.push_back(resource);
 
 		return cache.m_RetiredResources.size() >= RETIRED_RESOURCE_CAPACITY;
 	}
 
-	void SweepRetiredResources(DescriptorSetCache& cache)
+	void SweepRetiredResources(render::DescriptorSetCache& cache)
 	{
 		cache.m_SweptRows.clear();
 
@@ -255,7 +245,7 @@ namespace render
 
 		for (u32 row = 0; row < cache.m_Rows.size(); ++row)
 		{
-			const CachedSetRow& entry = cache.m_Rows[row];
+			const render::CachedSetRow& entry = cache.m_Rows[row];
 
 			if (!entry.m_IsUsed)
 			{

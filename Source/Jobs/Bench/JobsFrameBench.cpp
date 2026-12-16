@@ -16,8 +16,7 @@
 // Peak stack: bytes between the base of the running stack and a local of the job body, the largest seen; Windows
 // only (the thread information block, which fiber switches update), n/a elsewhere.
 #if !JOBS_ENABLE_VARIANTS
-#error \
-	"This benchmark compares the benchmark-only job methods: build with ENGINE_JOBS_ENABLE_VARIANTS=ON"
+#error "This benchmark compares the benchmark-only job methods: build with ENGINE_JOBS_ENABLE_VARIANTS=ON"
 #endif
 
 #include <algorithm>
@@ -73,11 +72,7 @@ namespace
 
 	u64 NowNanoseconds()
 	{
-		return static_cast<u64>
-		(
-			std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now().time_since_epoch())
-				.count()
-		);
+		return static_cast<u64>(std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now().time_since_epoch()).count());
 	}
 
 	// Burns the CPU for `microseconds` of wall time: a job of a given length on any machine.
@@ -116,14 +111,13 @@ namespace
 #if defined(_WIN32)
 		volatile unsigned char marker = 0;
 		const NT_TIB* threadInformation = reinterpret_cast<const NT_TIB*>(NtCurrentTeb());
-		const u64 used = reinterpret_cast<std::uintptr_t>(threadInformation->StackBase) -
-			reinterpret_cast<std::uintptr_t>(&marker);
+		const u64 used =
+			reinterpret_cast<std::uintptr_t>(threadInformation->StackBase) - reinterpret_cast<std::uintptr_t>(&marker);
 
 		u64 peak = g_Metrics->m_PeakStackBytes.load(std::memory_order_relaxed);
 
 		while (used > peak &&
-			   !g_Metrics->m_PeakStackBytes
-					.compare_exchange_weak(peak, used, std::memory_order_relaxed))
+			!g_Metrics->m_PeakStackBytes.compare_exchange_weak(peak, used, std::memory_order_relaxed))
 		{
 		}
 #endif
@@ -143,8 +137,7 @@ namespace
 		u64 last = waitPoint->m_LastChildEndNanoseconds.load(std::memory_order_relaxed);
 
 		while (now > last &&
-			   !waitPoint->m_LastChildEndNanoseconds
-					.compare_exchange_weak(last, now, std::memory_order_relaxed))
+			!waitPoint->m_LastChildEndNanoseconds.compare_exchange_weak(last, now, std::memory_order_relaxed))
 		{
 		}
 	}
@@ -159,8 +152,7 @@ namespace
 
 		if (slot < MAX_RECORDED_WAITS)
 		{
-			g_Metrics->m_WaitLatencyNanoseconds[slot] =
-				latency > 0xFFFFFFFFu ? 0xFFFFFFFFu : static_cast<u32>(latency);
+			g_Metrics->m_WaitLatencyNanoseconds[slot] = latency > 0xFFFFFFFFu ? 0xFFFFFFFFu : static_cast<u32>(latency);
 		}
 	}
 
@@ -177,14 +169,7 @@ namespace
 
 	// A long job: half its work, then (above the last level) a wait on one nested long job and a few short ones, then
 	// the other half.
-	void LongJob(
-		jobs::JobSystem& system,
-		u32 seed,
-		u32 depth,
-		u32 maxDepth,
-		u32 microseconds,
-		WaitPoint* parent
-	)
+	void LongJob(jobs::JobSystem& system, u32 seed, u32 depth, u32 maxDepth, u32 microseconds, WaitPoint* parent)
 	{
 		RecordStackUse();
 		SpinFor(microseconds / 2);
@@ -200,26 +185,14 @@ namespace
 				&waitPoint.m_Counter,
 				[&system, &waitPoint, seed, depth, maxDepth, nestedMicroseconds]()
 				{
-					LongJob
-					(
-						system,
-						seed * 31u + 7u,
-						depth + 1,
-						maxDepth,
-						nestedMicroseconds,
-						&waitPoint
-					);
+					LongJob(system, seed * 31u + 7u, depth + 1, maxDepth, nestedMicroseconds, &waitPoint);
 				}
 			);
 
 			for (u32 i = 0; i < SHORT_CHILDREN_PER_WAIT; ++i)
 			{
-				const u32 shortMicroseconds = HashToRange
-				(
-					seed * 131u + depth * 17u + i,
-					SHORT_JOB_MIN_MICROSECONDS,
-					SHORT_JOB_MAX_MICROSECONDS
-				);
+				const u32 shortMicroseconds =
+					HashToRange(seed * 131u + depth * 17u + i, SHORT_JOB_MIN_MICROSECONDS, SHORT_JOB_MAX_MICROSECONDS);
 
 				WaitPoint* waitPointPointer = &waitPoint;
 				jobs::Submit
@@ -254,8 +227,7 @@ namespace
 		for (u32 i = 0; i < FRAME_LONG_JOB_COUNT; ++i)
 		{
 			const u32 seed = frameIndex * 977u + i;
-			const u32 microseconds =
-				HashToRange(seed, LONG_JOB_MIN_MICROSECONDS, LONG_JOB_MAX_MICROSECONDS);
+			const u32 microseconds = HashToRange(seed, LONG_JOB_MIN_MICROSECONDS, LONG_JOB_MAX_MICROSECONDS);
 
 			const u32 maxDepth = HashToRange(seed + 5u, WAIT_MIN_DEPTH, WAIT_MAX_DEPTH);
 			jobs::Submit
@@ -272,12 +244,8 @@ namespace
 
 		for (u32 i = 0; i < FRAME_SHORT_JOB_COUNT; ++i)
 		{
-			const u32 microseconds = HashToRange
-			(
-				frameIndex * 7919u + i,
-				SHORT_JOB_MIN_MICROSECONDS,
-				SHORT_JOB_MAX_MICROSECONDS
-			);
+			const u32 microseconds =
+				HashToRange(frameIndex * 7919u + i, SHORT_JOB_MIN_MICROSECONDS, SHORT_JOB_MAX_MICROSECONDS);
 
 			jobs::Submit
 			(
@@ -302,8 +270,7 @@ namespace
 		}
 
 		std::sort(values.begin(), values.end());
-		const size_t index =
-			static_cast<size_t>(fraction * static_cast<double>(values.size() - 1) + 0.5);
+		const size_t index = static_cast<size_t>(fraction * static_cast<double>(values.size() - 1) + 0.5);
 
 		return values[std::min(index, values.size() - 1)];
 	}
@@ -385,8 +352,7 @@ namespace
 		result.m_P99FrameMilliseconds = Percentile(frameMilliseconds, 0.99);
 		result.m_P999FrameMilliseconds = Percentile(frameMilliseconds, 0.999);
 		result.m_P99WaitMicroseconds = Percentile(waits, 0.99);
-		result.m_WorstWaitMicroseconds =
-			waits.empty() ? 0.0 : *std::max_element(waits.begin(), waits.end());
+		result.m_WorstWaitMicroseconds = waits.empty() ? 0.0 : *std::max_element(waits.begin(), waits.end());
 
 		result.m_PeakStackKilobytes = metrics.m_PeakStackBytes.load() / 1024.0;
 		result.m_JobsPerSecond = metrics.m_JobCount.load() / (measuredNanoseconds / 1e9);
@@ -409,12 +375,7 @@ namespace
 		BACKGROUND, // SubmitBackground: in the lane, which Wait does not take from
 	};
 
-	InversionResult RunInversion(
-		u32 workerCount,
-		jobs::JobWaitType waitType,
-		u32 roundCount,
-		UnrelatedJobLane lane
-	)
+	InversionResult RunInversion(u32 workerCount, jobs::JobWaitType waitType, u32 roundCount, UnrelatedJobLane lane)
 	{
 		RunMetrics metrics;
 		g_Metrics = &metrics;
@@ -476,13 +437,7 @@ namespace
 									}
 									else
 									{
-										jobs::Submit
-										(
-											*systemPointer,
-											"unrelated-long",
-											unrelatedPointer,
-											unrelatedBody
-										);
+										jobs::Submit(*systemPointer, "unrelated-long", unrelatedPointer, unrelatedBody);
 									}
 
 									ShortJob(INVERSION_CHILD_MICROSECONDS, waitPointPointer);
@@ -506,8 +461,7 @@ namespace
 		InversionResult result;
 		result.m_MedianWaitMicroseconds = Percentile(waits, 0.5);
 		result.m_P99WaitMicroseconds = Percentile(waits, 0.99);
-		result.m_WorstWaitMicroseconds =
-			waits.empty() ? 0.0 : *std::max_element(waits.begin(), waits.end());
+		result.m_WorstWaitMicroseconds = waits.empty() ? 0.0 : *std::max_element(waits.begin(), waits.end());
 
 		g_Metrics = nullptr;
 
@@ -566,23 +520,14 @@ int main(int argc, char** argv)
 		}
 	}
 
-	const jobs::JobWaitType waitTypes[] =
-	{ jobs::JobWaitType::HELP,
-											jobs::JobWaitType::SUSPEND_FIBER };
+	const jobs::JobWaitType waitTypes[] = { jobs::JobWaitType::HELP,
+		jobs::JobWaitType::SUSPEND_FIBER };
 
 	const char* waitNames[] = { "HELP", "SUSPEND_FIBER" };
-	std::printf
-	(
-		"### Frame: %u frames per cell after %u warm-up frames\n\n",
-		frameCount,
-		WARMUP_FRAME_COUNT
-	);
+	std::printf("### Frame: %u frames per cell after %u warm-up frames\n\n", frameCount, WARMUP_FRAME_COUNT);
 
-	std::printf
-	(
-		"| Threads | Wait | median (ms) | p99 (ms) | p99.9 (ms) | wait p99 (us) | wait worst (us) | peak stack (KB) | "
-		"jobs/s |\n|---|---|---|---|---|---|---|---|---|\n"
-	);
+	std::printf("| Threads | Wait | median (ms) | p99 (ms) | p99.9 (ms) | wait p99 (us) | wait worst (us) | peak stack (KB) | "
+				"jobs/s |\n|---|---|---|---|---|---|---|---|---|\n");
 
 	for (u32 threads : threadCounts)
 	{
@@ -613,10 +558,7 @@ int main(int argc, char** argv)
 	}
 
 	std::printf("\n### Latency inversion: %u rounds per cell\n\n", roundCount);
-	std::printf
-	(
-		"| Threads | Wait | wait median (us) | wait p99 (us) | wait worst (us) |\n|---|---|---|---|---|\n"
-	);
+	std::printf("| Threads | Wait | wait median (us) | wait p99 (us) | wait worst (us) |\n|---|---|---|---|---|\n");
 
 	for (u32 threads : threadCounts)
 	{
@@ -627,8 +569,7 @@ int main(int argc, char** argv)
 
 		for (u32 k = 0; k < 2; ++k)
 		{
-			const InversionResult r =
-				RunInversion(threads - 1, waitTypes[k], roundCount, UnrelatedJobLane::ORDINARY);
+			const InversionResult r = RunInversion(threads - 1, waitTypes[k], roundCount, UnrelatedJobLane::ORDINARY);
 
 			std::printf
 			(
@@ -643,13 +584,8 @@ int main(int argc, char** argv)
 			std::fflush(stdout);
 		}
 
-		const InversionResult lane = RunInversion
-		(
-			threads - 1,
-			jobs::JobWaitType::HELP,
-			roundCount,
-			UnrelatedJobLane::BACKGROUND
-		);
+		const InversionResult lane =
+			RunInversion(threads - 1, jobs::JobWaitType::HELP, roundCount, UnrelatedJobLane::BACKGROUND);
 
 		std::printf
 		(

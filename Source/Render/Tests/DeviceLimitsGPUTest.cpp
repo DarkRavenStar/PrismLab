@@ -83,8 +83,7 @@ namespace
 	// pairs of them make DISTINCT_SET_COUNT different sets
 	constexpr u32 DISTINCT_BUFFER_COUNT = 101;
 	// Full-section uniform pushes of one frame: a few more than the frame-data ring holds at creation.
-	constexpr u32 RING_OVERFLOW_PUSH_COUNT =
-		vulkan::FRAME_DATA_RING_BYTES / vulkan::UNIFORM_SECTION_BYTES + 8;
+	constexpr u32 RING_OVERFLOW_PUSH_COUNT = vulkan::FRAME_DATA_RING_BYTES / vulkan::UNIFORM_SECTION_BYTES + 8;
 	constexpr u32 KEPT_UNIFORM_VALUE = 0x5eed5eedu; // pushed before the ring grows, read back after
 	constexpr u8 FILLING_UNIFORM_BYTE = 0xa5u;
 	// along one axis, guaranteed by Vulkan and Direct3D 12
@@ -254,9 +253,8 @@ namespace
 
 		std::printf("Unchanged binds\n");
 		vulkan::StageBindings& bindings = device.m_Vulkan->m_Stages[vulkan::STAGE_FRAGMENT];
-		const TextureHandle textures[2] =
-		{ CreateSmallTexture(device),
-											CreateSmallTexture(device) };
+		const TextureHandle textures[2] = { CreateSmallTexture(device),
+			CreateSmallTexture(device) };
 
 		const BufferHandle buffers[2] = { CreateSmallBuffer(device), CreateSmallBuffer(device) };
 		BindFragmentTextures(device, 0, &textures[0], 1);
@@ -334,25 +332,13 @@ namespace
 			{
 				bindings.m_AreResourcesDirty = false;
 				DestroyTexture(device, texture);
-				Check
-				(
-					bindings.m_AreResourcesDirty,
-					"destroying a read-write texture marks the compute sets dirty"
-				);
+				Check(bindings.m_AreResourcesDirty, "destroying a read-write texture marks the compute sets dirty");
 
-				Check
-				(
-					core::IsNullHandle(vk.m_ComputeReadWriteTextures[0]),
-					"its read-write slot is empty"
-				);
+				Check(core::IsNullHandle(vk.m_ComputeReadWriteTextures[0]), "its read-write slot is empty");
 
 				bindings.m_AreResourcesDirty = false;
 				DestroyBuffer(device, buffer);
-				Check
-				(
-					bindings.m_AreResourcesDirty,
-					"destroying a read-write buffer marks the compute sets dirty"
-				);
+				Check(bindings.m_AreResourcesDirty, "destroying a read-write buffer marks the compute sets dirty");
 
 				Check(core::IsNullHandle(vk.m_ComputeReadWrite[0]), "its read-write slot is empty");
 				EndComputePass(device);
@@ -383,15 +369,7 @@ namespace
 		std::vector<u8> spirv;
 		std::vector<u8> dxil;
 
-		if (!ReadShaderBlobForBackend
-			(
-				shaderDirectory,
-				"Particles",
-				"CSReset",
-				UsesSpirvShaders(device),
-				spirv,
-				dxil
-			))
+		if (!ReadShaderBlobForBackend(shaderDirectory, "Particles", "CSReset", UsesSpirvShaders(device), spirv, dxil))
 		{
 			ReportMissingShaderBlobs();
 
@@ -407,14 +385,9 @@ namespace
 		for (const u32 capacity : REFUSED_CAPACITIES)
 		{
 			ParticleSystem system;
-			const bool isCreated =
-				CreateParticles(system, device, { .m_Capacity = capacity }, shaderDirectory);
+			const bool isCreated = CreateParticles(system, device, { .m_Capacity = capacity }, shaderDirectory);
 
-			Check
-			(
-				!isCreated && core::IsNullHandle(system.m_Particles),
-				"too many particles are refused"
-			);
+			Check(!isCreated && core::IsNullHandle(system.m_Particles), "too many particles are refused");
 
 			DestroyParticles(system);
 		}
@@ -435,15 +408,7 @@ namespace
 		std::vector<u8> spirv;
 		std::vector<u8> dxil;
 
-		if (!ReadShaderBlobForBackend
-			(
-				shaderDirectory,
-				"Particles",
-				"CSReset",
-				UsesSpirvShaders(device),
-				spirv,
-				dxil
-			))
+		if (!ReadShaderBlobForBackend(shaderDirectory, "Particles", "CSReset", UsesSpirvShaders(device), spirv, dxil))
 		{
 			ReportMissingShaderBlobs();
 
@@ -452,13 +417,7 @@ namespace
 
 		ParticleSystem system;
 
-		if (!CreateParticles
-			(
-				system,
-				device,
-				{ .m_Capacity = PARTICLE_THREADS_PER_GROUP },
-				shaderDirectory
-			))
+		if (!CreateParticles(system, device, { .m_Capacity = PARTICLE_THREADS_PER_GROUP }, shaderDirectory))
 		{
 			Check(false, "particles created");
 
@@ -467,17 +426,9 @@ namespace
 
 		const size_t queuedBefore = device.m_PendingCopies.size();
 		Check(!RecordParticles(system, 0.0f, false), "a step without a frame fails");
-		Check
-		(
-			device.m_PendingCopies.size() == queuedBefore + 1,
-			"its quad index upload stays pending"
-		);
+		Check(device.m_PendingCopies.size() == queuedBefore + 1, "its quad index upload stays pending");
 
-		Check
-		(
-			!system.m_IsInitialized && system.m_Tick == 0,
-			"the failed step is not the first step"
-		);
+		Check(!system.m_IsInitialized && system.m_Tick == 0, "the failed step is not the first step");
 
 		if (BeginFrame(device))
 		{
@@ -495,10 +446,7 @@ namespace
 	}
 
 	// The Particles.hlsl kernel with PARTICLE_READ_WRITE_BUFFER_COUNT read-write buffers and one uniform slot.
-	ComputePipelineDesc MakeResetPipelineDesc(
-		const std::vector<u8>& spirv,
-		const std::vector<u8>& dxil
-	)
+	ComputePipelineDesc MakeResetPipelineDesc(const std::vector<u8>& spirv, const std::vector<u8>& dxil)
 	{
 		return
 		{
@@ -521,15 +469,7 @@ namespace
 		std::vector<u8> dxil;
 		const bool usesSpirv = UsesSpirvShaders(device);
 
-		if (!ReadShaderBlobForBackend
-			(
-				shaderDirectory,
-				"Particles",
-				"CSReset",
-				usesSpirv,
-				spirv,
-				dxil
-			))
+		if (!ReadShaderBlobForBackend(shaderDirectory, "Particles", "CSReset", usesSpirv, spirv, dxil))
 		{
 			ReportMissingShaderBlobs();
 
@@ -584,11 +524,7 @@ namespace
 			{
 				bindings.m_AreResourcesDirty = false;
 				BindComputePipeline(device, second);
-				Check
-				(
-					bindings.m_AreResourcesDirty,
-					"the first compute bind of a new pass is recorded"
-				);
+				Check(bindings.m_AreResourcesDirty, "the first compute bind of a new pass is recorded");
 
 				EndComputePass(device);
 			}
@@ -613,24 +549,8 @@ namespace
 		std::vector<u8> fragmentDxil;
 		const bool usesSpirv = UsesSpirvShaders(device);
 
-		if (!ReadShaderBlobForBackend
-			(
-				shaderDirectory,
-				"Particles",
-				"VSParticle",
-				usesSpirv,
-				vertexSpirv,
-				vertexDxil
-			) ||
-			!ReadShaderBlobForBackend
-			(
-				shaderDirectory,
-				"Particles",
-				"PSParticle",
-				usesSpirv,
-				fragmentSpirv,
-				fragmentDxil
-			))
+		if (!ReadShaderBlobForBackend(shaderDirectory, "Particles", "VSParticle", usesSpirv, vertexSpirv, vertexDxil) ||
+			!ReadShaderBlobForBackend(shaderDirectory, "Particles", "PSParticle", usesSpirv, fragmentSpirv, fragmentDxil))
 		{
 			ReportMissingShaderBlobs();
 
@@ -768,15 +688,7 @@ namespace
 		std::vector<u8> spirv;
 		std::vector<u8> dxil;
 
-		if (!ReadShaderBlobForBackend
-			(
-				shaderDirectory,
-				"Particles",
-				"VSParticle",
-				UsesSpirvShaders(device),
-				spirv,
-				dxil
-			))
+		if (!ReadShaderBlobForBackend(shaderDirectory, "Particles", "VSParticle", UsesSpirvShaders(device), spirv, dxil))
 		{
 			ReportMissingShaderBlobs();
 
@@ -785,13 +697,7 @@ namespace
 
 		ParticleSystem particles; // only for its shaders and storage buffers
 
-		if (!CreateParticles
-			(
-				particles,
-				device,
-				{ .m_Capacity = PARTICLE_THREADS_PER_GROUP },
-				shaderDirectory
-			))
+		if (!CreateParticles(particles, device, { .m_Capacity = PARTICLE_THREADS_PER_GROUP }, shaderDirectory))
 		{
 			Check(false, "particles created");
 
@@ -801,9 +707,11 @@ namespace
 		const BufferHandle live = CreateBuffer
 		(
 			device,
-			{ .m_DebugName = "LimitsLiveGeometry",
-			  .m_Size = BUFFER_BYTES,
-			  .m_Usage = BUFFER_USAGE_INDEX | BUFFER_USAGE_VERTEX }
+			{
+				.m_DebugName = "LimitsLiveGeometry",
+				.m_Size = BUFFER_BYTES,
+				.m_Usage = BUFFER_USAGE_INDEX | BUFFER_USAGE_VERTEX,
+			}
 		);
 
 		const BufferHandle dead = CreateSmallBuffer(device);
@@ -890,32 +798,16 @@ namespace
 				{
 					BindGraphicsPipeline(device, slotPipeline);
 					BindVertexStorageBuffers(device, 0, storage, 2);
-					Check
-					(
-						!isDrawRecorded(false),
-						"a dead vertex buffer still stops draws in the next pass"
-					);
+					Check(!isDrawRecorded(false), "a dead vertex buffer still stops draws in the next pass");
 
 					BindGraphicsPipeline(device, pipeline);
-					Check
-					(
-						isDrawRecorded(false),
-						"a draw without vertex input runs in the next pass"
-					);
+					Check(isDrawRecorded(false), "a draw without vertex input runs in the next pass");
 
 					BindGraphicsPipeline(device, slotPipeline);
 					BindVertexBuffers(device, 0, &live, 1, nullptr);
-					Check
-					(
-						isDrawRecorded(false),
-						"a good vertex buffer lets draws without indices run"
-					);
+					Check(isDrawRecorded(false), "a good vertex buffer lets draws without indices run");
 
-					Check
-					(
-						!isDrawRecorded(true),
-						"a dead index buffer still stops indexed draws in the next pass"
-					);
+					Check(!isDrawRecorded(true), "a dead index buffer still stops indexed draws in the next pass");
 
 					BindIndexBuffer(device, live, IndexType::UINT16);
 					Check(isDrawRecorded(true), "a good index buffer lets indexed draws run");
@@ -961,11 +853,7 @@ namespace
 	}
 	// One frame of DISTINCT_SET_COUNT compute passes, each with its own pair of read-write buffers, so each dispatch
 	// asks for another resource set. The dispatches have no work groups: only the sets and the barriers are recorded.
-	bool RecordDistinctSets(
-		Device& device,
-		ComputePipelineHandle pipeline,
-		const std::vector<BufferHandle>& buffers
-	)
+	bool RecordDistinctSets(Device& device, ComputePipelineHandle pipeline, const std::vector<BufferHandle>& buffers)
 	{
 		if (!BeginFrame(device))
 		{
@@ -1026,15 +914,7 @@ namespace
 		std::vector<u8> dxil;
 		const bool usesSpirv = UsesSpirvShaders(device);
 
-		if (!ReadShaderBlobForBackend
-			(
-				shaderDirectory,
-				"Particles",
-				"CSReset",
-				usesSpirv,
-				spirv,
-				dxil
-			))
+		if (!ReadShaderBlobForBackend(shaderDirectory, "Particles", "CSReset", usesSpirv, spirv, dxil))
 		{
 			ReportMissingShaderBlobs();
 
@@ -1042,8 +922,7 @@ namespace
 		}
 
 		const vulkan::VulkanDevice& vk = *device.m_Vulkan;
-		const ComputePipelineHandle pipeline =
-			CreateComputePipeline(device, MakeResetPipelineDesc(spirv, dxil));
+		const ComputePipelineHandle pipeline = CreateComputePipeline(device, MakeResetPipelineDesc(spirv, dxil));
 
 		std::vector<BufferHandle> buffers;
 
@@ -1060,19 +939,11 @@ namespace
 			));
 		}
 
-		Check
-		(
-			RecordDistinctSets(device, pipeline, buffers),
-			"a frame with more sets than the cache holds"
-		);
+		Check(RecordDistinctSets(device, pipeline, buffers), "a frame with more sets than the cache holds");
 
 		const u32 cachedCount = GetCachedSetCount(vk.m_DescriptorSetCache);
 		Check(cachedCount <= vulkan::CACHED_DESCRIPTOR_SETS, "the cache stays within its capacity");
-		Check
-		(
-			device.m_DescriptorSetCacheMissesThisFrame == DISTINCT_SET_COUNT,
-			"every distinct set is a miss"
-		);
+		Check(device.m_DescriptorSetCacheMissesThisFrame == DISTINCT_SET_COUNT, "every distinct set is a miss");
 
 		// Every frame slot has pools of its own: each of the others records the frame once before the pools are counted.
 		for (u32 slot = 1; slot < GetFrameSlotCount(device); ++slot)
@@ -1093,20 +964,13 @@ namespace
 
 		// Every set names a buffer destroyed just now.
 		Check(BeginFrame(device) && EndFrame(device, {}, nullptr), "the frame after the destroys");
-		Check
-		(
-			GetCachedSetCount(vk.m_DescriptorSetCache) == 0,
-			"destroyed buffers leave no cached set"
-		);
+		Check(GetCachedSetCount(vk.m_DescriptorSetCache) == 0, "destroyed buffers leave no cached set");
 
 		DestroyComputePipeline(device, pipeline);
 	}
 
 	// The DeviceLimitsTest.hlsl kernel: one read-write buffer and one uniform slot.
-	ComputePipelineDesc MakeCopyPipelineDesc(
-		const std::vector<u8>& spirv,
-		const std::vector<u8>& dxil
-	)
+	ComputePipelineDesc MakeCopyPipelineDesc(const std::vector<u8>& spirv, const std::vector<u8>& dxil)
 	{
 		return
 		{
@@ -1153,11 +1017,10 @@ namespace
 			return false;
 		}
 
-		const BufferHandle bound[PARTICLE_READ_WRITE_BUFFER_COUNT] =
-		{ buffer,
-																	   buffer,
-																	   buffer,
-																	   buffer };
+		const BufferHandle bound[PARTICLE_READ_WRITE_BUFFER_COUNT] = { buffer,
+			buffer,
+			buffer,
+			buffer };
 
 		if (!BeginComputePass(device, nullptr, 0, bound, PARTICLE_READ_WRITE_BUFFER_COUNT))
 		{
@@ -1201,39 +1064,23 @@ namespace
 			"a slot pushed before the growth keeps its data"
 		);
 
-		Check
-		(
-			std::memcmp(last, section.data(), section.size()) == 0,
-			"the last push is in the ring"
-		);
+		Check(std::memcmp(last, section.data(), section.size()) == 0, "the last push is in the ring");
 
 		Check(computeBindings.m_LostUniformSlots == 0, "no push is lost");
 
 		// The copy read back below cannot show an early destroy by itself, because freed memory can keep its bytes.
 		if (ring.m_Buffer != startRing)
 		{
-			Check
-			(
-				IsWaitingForDestroy(vk, startRing),
-				"a replaced ring waits for the end of the frame"
-			);
+			Check(IsWaitingForDestroy(vk, startRing), "a replaced ring waits for the end of the frame");
 		}
 
 		FrameStats beforeRollover;
 		CopyFrameDataStats(device, beforeRollover);
 		const u32 frameSlot = GetCurrentFrameSlot(device);
 		const u32 peakBeforeRollover = beforeRollover.m_FrameDataPeakBytes[frameSlot];
-		Check
-		(
-			peakBeforeRollover == vk.m_FrameDataOffset,
-			"frame-data peak records the occupied bytes before rollover"
-		);
+		Check(peakBeforeRollover == vk.m_FrameDataOffset, "frame-data peak records the occupied bytes before rollover");
 
-		Check
-		(
-			beforeRollover.m_FrameDataCapacityBytes[frameSlot] == ring.m_Capacity,
-			"frame-data capacity is reported"
-		);
+		Check(beforeRollover.m_FrameDataCapacityBytes[frameSlot] == ring.m_Capacity, "frame-data capacity is reported");
 
 		const VkBuffer oldBuffer = ring.m_Buffer;
 		const u32 oldCapacity = ring.m_Capacity;
@@ -1245,38 +1092,24 @@ namespace
 		Check(IsWaitingForDestroy(vk, oldBuffer), "the old ring waits for the frame");
 		kept = ring.m_Memory + vertexBindings.m_UniformOffsets[0];
 		last = ring.m_Memory + computeBindings.m_UniformOffsets[0];
-		Check
-		(
-			std::memcmp(kept, &KEPT_UNIFORM_VALUE, sizeof KEPT_UNIFORM_VALUE) == 0,
-			"rollover keeps vertex data"
-		);
+		Check(std::memcmp(kept, &KEPT_UNIFORM_VALUE, sizeof KEPT_UNIFORM_VALUE) == 0, "rollover keeps vertex data");
 
-		Check
-		(
-			std::memcmp(last, section.data(), section.size()) == 0,
-			"rollover keeps the compute section"
-		);
+		Check(std::memcmp(last, section.data(), section.size()) == 0, "rollover keeps the compute section");
 
 		Check(vk.m_FrameDataOffset <= ring.m_Capacity, "rollover offset stays in the ring");
 		FrameStats afterRollover;
 		CopyFrameDataStats(device, afterRollover);
 		Check
 		(
-			afterRollover.m_FrameDataPeakBytes[frameSlot] ==
-				std::max(peakBeforeRollover, vk.m_FrameDataOffset),
+			afterRollover.m_FrameDataPeakBytes[frameSlot] == std::max(peakBeforeRollover, vk.m_FrameDataOffset),
 			"frame-data peak survives rollover"
 		);
 
-		Check
-		(
-			afterRollover.m_FrameDataRollovers[frameSlot] == 1u,
-			"frame-data stats count the rollover"
-		);
+		Check(afterRollover.m_FrameDataRollovers[frameSlot] == 1u, "frame-data stats count the rollover");
 
 		Check
 		(
-			afterRollover.m_FrameDataLifetimePeakBytes >=
-					afterRollover.m_FrameDataPeakBytes[frameSlot] &&
+			afterRollover.m_FrameDataLifetimePeakBytes >= afterRollover.m_FrameDataPeakBytes[frameSlot] &&
 				afterRollover.m_FrameDataLifetimePeakCapacityBytes >= oldCapacity &&
 				afterRollover.m_FrameDataLifetimePeakRollovers >= 1u,
 			"frame-data lifetime peaks include the rollover"
@@ -1285,11 +1118,10 @@ namespace
 		Dispatch(device, 0, 0, 0);
 		EndComputePass(device);
 
-		const BufferHandle lateBound[PARTICLE_READ_WRITE_BUFFER_COUNT] =
-		{ lateBuffer,
-																		   lateBuffer,
-																		   lateBuffer,
-																		   lateBuffer };
+		const BufferHandle lateBound[PARTICLE_READ_WRITE_BUFFER_COUNT] = { lateBuffer,
+			lateBuffer,
+			lateBuffer,
+			lateBuffer };
 
 		if (!BeginComputePass(device, nullptr, 0, lateBound, PARTICLE_READ_WRITE_BUFFER_COUNT))
 		{
@@ -1344,11 +1176,10 @@ namespace
 			return;
 		}
 
-		const BufferHandle bound[PARTICLE_READ_WRITE_BUFFER_COUNT] =
-		{ buffer,
-																	   buffer,
-																	   buffer,
-																	   buffer };
+		const BufferHandle bound[PARTICLE_READ_WRITE_BUFFER_COUNT] = { buffer,
+			buffer,
+			buffer,
+			buffer };
 
 		if (!BeginComputePass(device, nullptr, 0, bound, PARTICLE_READ_WRITE_BUFFER_COUNT))
 		{
@@ -1365,11 +1196,7 @@ namespace
 		vk.m_FrameDataOffset = vulkan::MAX_FRAME_DATA_RING_BYTES;
 		const u32 uniform = 1;
 		PushComputeUniforms(device, 0, &uniform, sizeof uniform);
-		Check
-		(
-			vk.m_Stages[vulkan::STAGE_COMPUTE].m_LostUniformSlots == 1u,
-			"an impossible rollover marks its slot lost"
-		);
+		Check(vk.m_Stages[vulkan::STAGE_COMPUTE].m_LostUniformSlots == 1u, "an impossible rollover marks its slot lost");
 
 		Check(ring.m_Buffer == oldBuffer, "a failed replacement keeps the ring buffer");
 		ring.m_Capacity = savedCapacity;
@@ -1381,11 +1208,7 @@ namespace
 			const u32 previousRolloverCount = vk.m_FrameDataRolloverCount;
 			vk.m_FrameDataOffset = vulkan::MAX_FRAME_DATA_RING_BYTES;
 			PushVertexUniforms(device, 0, &uniform, sizeof uniform);
-			Check
-			(
-				vk.m_Stages[vulkan::STAGE_VERTEX].m_LostUniformSlots == 0u,
-				"a permitted rollover loses no push"
-			);
+			Check(vk.m_Stages[vulkan::STAGE_VERTEX].m_LostUniformSlots == 0u, "a permitted rollover loses no push");
 
 			Check(ring.m_Buffer != previousBuffer, "a permitted rollover replaces the ring buffer");
 			Check
@@ -1399,11 +1222,7 @@ namespace
 		const u32 offsetAfterRollovers = vk.m_FrameDataOffset;
 		vk.m_FrameDataOffset = vulkan::MAX_FRAME_DATA_RING_BYTES;
 		PushVertexUniforms(device, 0, &uniform, sizeof uniform);
-		Check
-		(
-			vk.m_Stages[vulkan::STAGE_VERTEX].m_LostUniformSlots == 1u,
-			"a push past the last rollover is lost"
-		);
+		Check(vk.m_Stages[vulkan::STAGE_VERTEX].m_LostUniformSlots == 1u, "a push past the last rollover is lost");
 
 		Check(ring.m_Buffer == lastBuffer, "no ring is replaced past the last rollover");
 		// The offset of the last ring, which a rollover changed from the one the frame started with.
@@ -1411,11 +1230,7 @@ namespace
 		BindComputePipeline(device, pipeline);
 		Dispatch(device, 0, 0, 0);
 		PushComputeUniforms(device, 0, &uniform, sizeof uniform);
-		Check
-		(
-			vk.m_Stages[vulkan::STAGE_COMPUTE].m_LostUniformSlots == 0,
-			"a later fitting push clears the lost mark"
-		);
+		Check(vk.m_Stages[vulkan::STAGE_COMPUTE].m_LostUniformSlots == 0, "a later fitting push clears the lost mark");
 
 		EndComputePass(device);
 		Check(!EndFrame(device, {}, nullptr), "a frame with a lost uniform push returns false");
@@ -1443,17 +1258,9 @@ namespace
 			const VkBuffer previousBuffer = nextRing.m_Buffer;
 			vk.m_FrameDataOffset = vulkan::MAX_FRAME_DATA_RING_BYTES;
 			PushComputeUniforms(device, 0, &uniform, sizeof uniform);
-			Check
-			(
-				vk.m_Stages[vulkan::STAGE_COMPUTE].m_LostUniformSlots == 0u,
-				"the next frame permits a rollover"
-			);
+			Check(vk.m_Stages[vulkan::STAGE_COMPUTE].m_LostUniformSlots == 0u, "the next frame permits a rollover");
 
-			Check
-			(
-				nextRing.m_Buffer != previousBuffer,
-				"the next frame rollover replaces the ring buffer"
-			);
+			Check(nextRing.m_Buffer != previousBuffer, "the next frame rollover replaces the ring buffer");
 
 			Check(vk.m_FrameDataRolloverCount == 1u, "the next frame counts its rollover");
 			EndComputePass(device);
@@ -1469,11 +1276,7 @@ namespace
 	// More rollovers in one frame than MAX_FRAME_DATA_ROLLOVERS, one in each pass: a pass that begins after a rollover submits
 	// the recorded work, waits for it and frees the replaced rings, so the count starts again and no push is lost. Before, the
 	// first rollover past the limit lost its push and EndFrame returned false.
-	void CheckRolloversAcrossPasses(
-		Device& device,
-		ComputePipelineHandle copyPipeline,
-		BufferHandle buffer
-	)
+	void CheckRolloversAcrossPasses(Device& device, ComputePipelineHandle copyPipeline, BufferHandle buffer)
 	{
 		vulkan::VulkanDevice& vk = *device.m_Vulkan;
 
@@ -1485,11 +1288,10 @@ namespace
 		}
 
 		constexpr u32 PASS_COUNT = vulkan::MAX_FRAME_DATA_ROLLOVERS + 1;
-		const BufferHandle bound[PARTICLE_READ_WRITE_BUFFER_COUNT] =
-		{ buffer,
-																	   buffer,
-																	   buffer,
-																	   buffer };
+		const BufferHandle bound[PARTICLE_READ_WRITE_BUFFER_COUNT] = { buffer,
+			buffer,
+			buffer,
+			buffer };
 
 		u32 constants[COPIED_CONSTANT_COUNT] = {};
 		bool isEveryPushKept = true;
@@ -1515,10 +1317,8 @@ namespace
 			// the ring is full: this push rolls it over
 			vk.m_FrameDataOffset = vulkan::MAX_FRAME_DATA_RING_BYTES;
 			PushComputeUniforms(device, 0, constants, sizeof constants);
-			isEveryPushKept =
-				isEveryPushKept && vk.m_Stages[vulkan::STAGE_COMPUTE].m_LostUniformSlots == 0;
-			isEveryRingReplaced =
-				isEveryRingReplaced && vulkan::GetCurrentFrameDataRing(vk).m_Buffer != ringBefore;
+			isEveryPushKept = isEveryPushKept && vk.m_Stages[vulkan::STAGE_COMPUTE].m_LostUniformSlots == 0;
+			isEveryRingReplaced = isEveryRingReplaced && vulkan::GetCurrentFrameDataRing(vk).m_Buffer != ringBefore;
 			highestRolloverCount = std::max(highestRolloverCount, vk.m_FrameDataRolloverCount);
 			BindComputePipeline(device, copyPipeline);
 			Dispatch(device, 1, 1, 1);
@@ -1529,11 +1329,7 @@ namespace
 		QueueBufferReadback(device, buffer, sizeof constants, &copied);
 		Check(isEveryPushKept, "a rollover in each pass loses no push");
 		Check(isEveryRingReplaced, "each pass rolls the ring over");
-		Check
-		(
-			highestRolloverCount == 1u,
-			"a pass after a rollover starts the frame's rollover count again"
-		);
+		Check(highestRolloverCount == 1u, "a pass after a rollover starts the frame's rollover count again");
 
 		Check(EndFrame(device, {}, nullptr), "the frame with a rollover per pass returns true");
 		Check
@@ -1561,24 +1357,8 @@ namespace
 		std::vector<u8> copyDxil;
 		const bool usesSpirv = UsesSpirvShaders(device);
 
-		if (!ReadShaderBlobForBackend
-			(
-				shaderDirectory,
-				"Particles",
-				"CSReset",
-				usesSpirv,
-				spirv,
-				dxil
-			) ||
-			!ReadShaderBlobForBackend
-			(
-				shaderDirectory,
-				"DeviceLimitsTest",
-				"CSCopyConstants",
-				usesSpirv,
-				copySpirv,
-				copyDxil
-			))
+		if (!ReadShaderBlobForBackend(shaderDirectory, "Particles", "CSReset", usesSpirv, spirv, dxil) ||
+			!ReadShaderBlobForBackend(shaderDirectory, "DeviceLimitsTest", "CSCopyConstants", usesSpirv, copySpirv, copyDxil))
 		{
 			ReportMissingShaderBlobs();
 
@@ -1586,11 +1366,9 @@ namespace
 		}
 
 		vulkan::VulkanDevice& vk = *device.m_Vulkan;
-		const ComputePipelineHandle pipeline =
-			CreateComputePipeline(device, MakeResetPipelineDesc(spirv, dxil));
+		const ComputePipelineHandle pipeline = CreateComputePipeline(device, MakeResetPipelineDesc(spirv, dxil));
 
-		const ComputePipelineHandle copyPipeline =
-			CreateComputePipeline(device, MakeCopyPipelineDesc(copySpirv, copyDxil));
+		const ComputePipelineHandle copyPipeline = CreateComputePipeline(device, MakeCopyPipelineDesc(copySpirv, copyDxil));
 
 		const BufferHandle buffer = CreateBuffer
 		(
@@ -1628,15 +1406,7 @@ namespace
 			const u32 firstConstant = GROWING_FRAME_CONSTANT + frame * GROWING_FRAME_STEP;
 			Check
 			(
-				RecordRingOverflow
-				(
-					device,
-					copyPipeline,
-					pipeline,
-					buffer,
-					lateBuffer,
-					firstConstant
-				),
+				RecordRingOverflow(device, copyPipeline, pipeline, buffer, lateBuffer, firstConstant),
 				"a frame with more uniform data than the ring holds"
 			);
 
@@ -1656,23 +1426,11 @@ namespace
 
 		Check
 		(
-			RecordRingOverflow
-			(
-				device,
-				copyPipeline,
-				pipeline,
-				buffer,
-				lateBuffer,
-				REPEATED_FRAME_CONSTANT
-			),
+			RecordRingOverflow(device, copyPipeline, pipeline, buffer, lateBuffer, REPEATED_FRAME_CONSTANT),
 			"the same frame again"
 		);
 
-		Check
-		(
-			vulkan::GetCurrentFrameDataRing(vk).m_Capacity == grownCapacity,
-			"the repeated frame keeps the ring capacity"
-		);
+		Check(vulkan::GetCurrentFrameDataRing(vk).m_Capacity == grownCapacity, "the repeated frame keeps the ring capacity");
 
 		CheckLostFrameDataPush(device, pipeline, buffer);
 		CheckRolloversAcrossPasses(device, copyPipeline, buffer);
@@ -1694,15 +1452,10 @@ namespace
 	};
 
 	// Records the frame's upload and dispatch into the open frame; false when one is refused.
-	bool RecordSlotData(
-		Device& device,
-		ComputePipelineHandle copyPipeline,
-		const SlotDataFrame& frame
-	)
+	bool RecordSlotData(Device& device, ComputePipelineHandle copyPipeline, const SlotDataFrame& frame)
 	{
 		const u32 size = static_cast<u32>(sizeof frame.m_Constants);
-		const bool isUploaded =
-			UploadToBuffer(device, frame.m_Uploaded, 0, frame.m_Constants, size);
+		const bool isUploaded = UploadToBuffer(device, frame.m_Uploaded, 0, frame.m_Constants, size);
 
 		FlushUploads(device);
 
@@ -1741,10 +1494,7 @@ namespace
 			vkQueueWaitIdle(vk.m_Graphics.m_Queue) == VK_SUCCESS;
 	}
 
-	bool HoldsConstants(
-		const std::vector<u8>& copied,
-		const u32 (&constants)[COPIED_CONSTANT_COUNT]
-	)
+	bool HoldsConstants(const std::vector<u8>& copied, const u32 (&constants)[COPIED_CONSTANT_COUNT])
 	{
 		return copied.size() == sizeof constants &&
 			std::memcmp(copied.data(), constants, sizeof constants) == 0;
@@ -1752,15 +1502,10 @@ namespace
 
 	// Records the first frame, then the second one, and only then runs the first. With rings the two shared, the second
 	// frame's writes would be what the first frame reads.
-	void RunSlotDataFrames(
-		Device& device,
-		ComputePipelineHandle copyPipeline,
-		SlotDataFrame (&frames)[SLOT_DATA_FRAME_COUNT]
-	)
+	void RunSlotDataFrames(Device& device, ComputePipelineHandle copyPipeline, SlotDataFrame (&frames)[SLOT_DATA_FRAME_COUNT])
 	{
 		vulkan::VulkanDevice& vk = *device.m_Vulkan;
-		const bool isFirstRecorded =
-			BeginFrame(device) && RecordSlotData(device, copyPipeline, frames[0]);
+		const bool isFirstRecorded = BeginFrame(device) && RecordSlotData(device, copyPipeline, frames[0]);
 
 		Check(isFirstRecorded, "the first frame is recorded");
 
@@ -1772,16 +1517,9 @@ namespace
 		const u32 firstSlot = GetCurrentFrameSlot(device);
 		const VkCommandBuffer firstCommandBuffer = vk.m_CommandBuffer;
 		// EndFrame does not submit this frame, so its pushes are flushed here (FlushUploads has flushed its uploads).
-		vulkan::FlushMapped
-		(
-			vk,
-			vulkan::GetCurrentFrameDataRing(vk).m_Allocation,
-			0,
-			vk.m_FrameDataOffset
-		);
+		vulkan::FlushMapped(vk, vulkan::GetCurrentFrameDataRing(vk).m_Allocation, 0, vk.m_FrameDataOffset);
 
-		const bool isSecondRecorded =
-			BeginFrame(device) && RecordSlotData(device, copyPipeline, frames[1]);
+		const bool isSecondRecorded = BeginFrame(device) && RecordSlotData(device, copyPipeline, frames[1]);
 
 		Check(isSecondRecorded, "the second frame is recorded before the first one ran");
 
@@ -1807,11 +1545,7 @@ namespace
 			"the first frame's dispatch read its own pushed constants"
 		);
 
-		Check
-		(
-			HoldsConstants(frames[0].m_UploadedCopy, frames[0].m_Constants),
-			"the first frame's upload copied its own bytes"
-		);
+		Check(HoldsConstants(frames[0].m_UploadedCopy, frames[0].m_Constants), "the first frame's upload copied its own bytes");
 
 		Check
 		(
@@ -1879,8 +1613,7 @@ namespace
 			return;
 		}
 
-		const ComputePipelineHandle copyPipeline =
-			CreateComputePipeline(device, MakeCopyPipelineDesc(spirv, dxil));
+		const ComputePipelineHandle copyPipeline = CreateComputePipeline(device, MakeCopyPipelineDesc(spirv, dxil));
 
 		Check(!core::IsNullHandle(copyPipeline), "compute pipeline created");
 		SlotDataFrame frames[SLOT_DATA_FRAME_COUNT];
@@ -1913,11 +1646,7 @@ namespace
 		}
 
 		DestroyComputePipeline(device, copyPipeline);
-		Check
-		(
-			GetValidationMessageCount(device) == 0,
-			"no validation messages on the two-slot device"
-		);
+		Check(GetValidationMessageCount(device) == 0, "no validation messages on the two-slot device");
 
 		DestroyDevice(device);
 	}
@@ -1934,24 +1663,8 @@ namespace
 		std::vector<u8> fragmentDxil;
 		const bool usesSpirv = UsesSpirvShaders(device);
 
-		if (!ReadShaderBlobForBackend
-			(
-				shaderDirectory,
-				"Particles",
-				"VSParticle",
-				usesSpirv,
-				vertexSpirv,
-				vertexDxil
-			) ||
-			!ReadShaderBlobForBackend
-			(
-				shaderDirectory,
-				"Particles",
-				"PSParticle",
-				usesSpirv,
-				fragmentSpirv,
-				fragmentDxil
-			))
+		if (!ReadShaderBlobForBackend(shaderDirectory, "Particles", "VSParticle", usesSpirv, vertexSpirv, vertexDxil) ||
+			!ReadShaderBlobForBackend(shaderDirectory, "Particles", "PSParticle", usesSpirv, fragmentSpirv, fragmentDxil))
 		{
 			ReportMissingShaderBlobs();
 
@@ -1988,11 +1701,7 @@ namespace
 		const ShaderHandle destroyed = CreateShader(device, fragmentDesc);
 		DestroyShader(device, destroyed);
 		const ShaderHandle successor = CreateShader(device, fragmentDesc);
-		Check
-		(
-			successor.m_Index == destroyed.m_Index,
-			"the new fragment shader takes the destroyed one's slot"
-		);
+		Check(successor.m_Index == destroyed.m_Index, "the new fragment shader takes the destroyed one's slot");
 
 		GraphicsPipelineDesc desc;
 		desc.m_DebugName = "LimitsStalePipeline";
@@ -2002,11 +1711,7 @@ namespace
 		desc.m_IsDepthTestEnabled = false;
 		desc.m_IsDepthWriteEnabled = false;
 		const GraphicsPipelineHandle pipeline = CreateGraphicsPipeline(device, desc);
-		Check
-		(
-			core::IsNullHandle(pipeline),
-			"a pipeline with a destroyed fragment shader is refused"
-		);
+		Check(core::IsNullHandle(pipeline), "a pipeline with a destroyed fragment shader is refused");
 
 		DestroyGraphicsPipeline(device, pipeline);
 		DestroyShader(device, successor);
@@ -2074,17 +1779,9 @@ namespace
 		if (BeginFrame(device))
 		{
 			const VkImageLayout layoutBefore = vk.m_Textures[valid.m_Index].m_Layout;
-			Check
-			(
-				!BeginRenderPass(device, passDesc),
-				"a pass with a destroyed attachment is refused"
-			);
+			Check(!BeginRenderPass(device, passDesc), "a pass with a destroyed attachment is refused");
 
-			Check
-			(
-				vk.m_Textures[valid.m_Index].m_Layout == layoutBefore,
-				"the valid attachment keeps its layout"
-			);
+			Check(vk.m_Textures[valid.m_Index].m_Layout == layoutBefore, "the valid attachment keeps its layout");
 
 			Check(EndFrame(device, {}, nullptr), "frame submitted");
 		}
@@ -2150,11 +1847,7 @@ namespace
 
 		if (BeginFrame(device))
 		{
-			Check
-			(
-				UploadToTexture(device, texture, pixels.data(), TEXTURE_SIZE, TEXTURE_SIZE),
-				"upload queued"
-			);
+			Check(UploadToTexture(device, texture, pixels.data(), TEXTURE_SIZE, TEXTURE_SIZE), "upload queued");
 
 			vk.m_Faults.m_ShouldFailGraphicsSubmit = true;
 			Check(!EndFrame(device, {}, nullptr), "a frame that is not submitted returns false");
@@ -2166,12 +1859,7 @@ namespace
 
 			Check
 			(
-				std::count
-				(
-					vk.m_PendingLayoutTextureSlots.begin(),
-					vk.m_PendingLayoutTextureSlots.end(),
-					texture.m_Index
-				) == 1,
+				std::count(vk.m_PendingLayoutTextureSlots.begin(), vk.m_PendingLayoutTextureSlots.end(), texture.m_Index) == 1,
 				"its first layout is owed again"
 			);
 		}
@@ -2196,24 +1884,22 @@ namespace
 		std::printf("Failed white texture upload\n");
 		const std::filesystem::path folder = std::filesystem::temp_directory_path() /
 			("prismlab_device_limits_shaders_" +
-			 std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+				std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
 
 		material::ShaderService* service = material::ShaderServiceCreate
 		(
-			{ .m_CacheDirectory = folder.string(),
-			  .m_DxcPath = "prismlab_no_such_dxc",
-			  .m_UseInProcessCompiler = false },
+			{
+				.m_CacheDirectory = folder.string(),
+				.m_DxcPath = "prismlab_no_such_dxc",
+				.m_UseInProcessCompiler = false,
+			},
 			nullptr
 		);
 
 		MaterialProgram program;
 		device.m_Vulkan->m_Faults.m_ShouldFailGraphicsSubmit = true;
 		SubmitMaterialHLSL(program, device, *service, 1, "", {}, {}, false);
-		Check
-		(
-			core::IsNullHandle(program.m_WhiteTexture),
-			"a white texture without its pixel is dropped"
-		);
+		Check(core::IsNullHandle(program.m_WhiteTexture), "a white texture without its pixel is dropped");
 
 		SubmitMaterialHLSL(program, device, *service, 1, "", {}, {}, false);
 		Check(!core::IsNullHandle(program.m_WhiteTexture), "the next submit makes it again");
@@ -2286,11 +1972,7 @@ namespace
 			BindComputeTextures(device, 0, &storage, 1);
 			Check(bindings.m_Textures[0] == storage, "a compute-writable texture is bound");
 			BindComputeTextures(device, 0, &sampled, 1);
-			Check
-			(
-				core::IsNullHandle(bindings.m_Textures[0]),
-				"a sampled-only texture leaves the slot empty"
-			);
+			Check(core::IsNullHandle(bindings.m_Textures[0]), "a sampled-only texture leaves the slot empty");
 
 			EndAsyncCompute(device);
 			BindComputeTextures(device, 0, &sampled, 1);
@@ -2348,11 +2030,7 @@ namespace
 		Check(!core::IsNullHandle(retried), "the next pipeline with the same layout is made");
 		DestroyComputePipeline(device, failed);
 		DestroyComputePipeline(device, retried);
-		Check
-		(
-			GetValidationMessageCount(device) == 0,
-			"no validation messages on the second device"
-		);
+		Check(GetValidationMessageCount(device) == 0, "no validation messages on the second device");
 
 		DestroyDevice(device);
 	}

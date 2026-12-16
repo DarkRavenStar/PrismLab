@@ -12,8 +12,6 @@
 
 namespace
 {
-	using namespace editor;
-
 	constexpr u32 SLOTS_PER_WORKER = 2; // one picture encoding, one read back and waiting
 	constexpr u32 FRAME_NUMBER_TEXT_SIZE = 32;
 
@@ -42,7 +40,7 @@ namespace
 	}
 
 	// The job: drop the alpha (RGB24, as SaveScreenshot), encode the PNG once into memory, write every numbered copy.
-	bool EncodeAndWrite(FrameSequenceSlot& slot)
+	bool EncodeAndWrite(editor::FrameSequenceSlot& slot)
 	{
 		SDL_Surface* rgb = SDL_ConvertSurface(slot.m_Pixels, SDL_PIXELFORMAT_RGB24);
 		SDL_DestroySurface(slot.m_Pixels);
@@ -65,23 +63,14 @@ namespace
 		}
 
 		const void* bytes = isOk
-			? SDL_GetPointerProperty(
-									   SDL_GetIOProperties(memory),
-									   SDL_PROP_IOSTREAM_DYNAMIC_MEMORY_POINTER,
-									   nullptr
-								   )
-								 : nullptr;
+			? SDL_GetPointerProperty(SDL_GetIOProperties(memory), SDL_PROP_IOSTREAM_DYNAMIC_MEMORY_POINTER, nullptr)
+			: nullptr;
 		const Sint64 size = isOk ? SDL_TellIO(memory) : -1;
 
 		for (u32 copy = 0; isOk && copy < slot.m_CopyCount; ++copy)
 		{
 			isOk = bytes != nullptr && size > 0 &&
-				WriteFileBytes
-				(
-					   SequenceFilePath(slot.m_Prefix, slot.m_FirstNumber + copy),
-					   bytes,
-					   static_cast<size_t>(size)
-				);
+				WriteFileBytes(SequenceFilePath(slot.m_Prefix, slot.m_FirstNumber + copy), bytes, static_cast<size_t>(size));
 		}
 
 		if (memory != nullptr)
@@ -93,7 +82,7 @@ namespace
 	}
 
 	// Waits for the slot's job (if one was queued) and folds its result into the writer.
-	void RetireSlot(FrameSequenceWriter& writer, FrameSequenceSlot& slot)
+	void RetireSlot(editor::FrameSequenceWriter& writer, editor::FrameSequenceSlot& slot)
 	{
 		if (slot.m_CopyCount == 0)
 		{
@@ -119,8 +108,7 @@ namespace editor
 		const u32 workerCount = jobs != nullptr ? jobs::WorkerCount(*jobs) : 0;
 		writer = FrameSequenceWriter{};
 		writer.m_Jobs = workerCount > 0 ? jobs : nullptr;
-		writer.m_SlotCount =
-			std::clamp(workerCount * SLOTS_PER_WORKER, 1u, MAX_FRAME_SEQUENCE_SLOTS);
+		writer.m_SlotCount = std::clamp(workerCount * SLOTS_PER_WORKER, 1u, MAX_FRAME_SEQUENCE_SLOTS);
 
 		writer.m_Slots = std::make_unique<FrameSequenceSlot[]>(writer.m_SlotCount);
 	}

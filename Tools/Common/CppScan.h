@@ -39,8 +39,7 @@ namespace toolscommon
 				for (int c = 0; c < 256; ++c)
 				{
 					// Bytes >= 0x80 are UTF-8 continuation or lead bytes: part of an identifier, like every real compiler accepts.
-					const bool letter =
-						(c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' || c >= 0x80;
+					const bool letter = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' || c >= 0x80;
 					const bool isDigit = c >= '0' && c <= '9';
 					m_Values[c] = letter ? CLASS_IDENTIFIER_START : (isDigit ? CLASS_DIGIT : 0);
 				}
@@ -51,8 +50,7 @@ namespace toolscommon
 
 	inline bool IsIdentifierStart(unsigned char c)
 	{
-		return (cppscan_detail::CHARACTER_CLASSES.m_Values[c] &
-				cppscan_detail::CLASS_IDENTIFIER_START) != 0;
+		return (cppscan_detail::CHARACTER_CLASSES.m_Values[c] & cppscan_detail::CLASS_IDENTIFIER_START) != 0;
 	}
 
 	inline bool IsDigit(unsigned char c)
@@ -103,8 +101,7 @@ namespace toolscommon
 
 		while (position < end && *position != quote && *position != '\n')
 		{
-			if (*position == '\\' && position + 1 < end && position[1] != '\n' &&
-				position[1] != '\r')
+			if (*position == '\\' && position + 1 < end && position[1] != '\n' && position[1] != '\r')
 			{
 				++position; // an escape: the next byte is part of the literal, a quote included
 			}
@@ -126,8 +123,7 @@ namespace toolscommon
 	{
 		const char* delimiter = ++position;
 
-		while (position < end && *position != '(' && *position != '\n' &&
-			   position - delimiter < RAW_STRING_DELIMITER_MAX)
+		while (position < end && *position != '(' && *position != '\n' && position - delimiter < RAW_STRING_DELIMITER_MAX)
 		{
 			++position;
 		}
@@ -143,8 +139,7 @@ namespace toolscommon
 		while (position < end)
 		{
 			// memchr to the next ')' : raw strings are long (embedded shaders), the closing sequence starts with it.
-			const void* paren =
-				std::memchr(position, ')', static_cast<std::size_t>(end - position));
+			const void* paren = std::memchr(position, ')', static_cast<std::size_t>(end - position));
 
 			if (paren == nullptr)
 			{
@@ -154,8 +149,7 @@ namespace toolscommon
 			position = static_cast<const char*>(paren);
 
 			if (static_cast<std::size_t>(end - position) > delimiterLength + 1 &&
-				std::memcmp(position + 1, delimiter, delimiterLength) == 0 &&
-				position[1 + delimiterLength] == '"')
+				std::memcmp(position + 1, delimiter, delimiterLength) == 0 && position[1 + delimiterLength] == '"')
 			{
 				return { position + delimiterLength + 2, true };
 			}
@@ -210,8 +204,7 @@ namespace toolscommon
 
 				++position;
 			}
-			else if (c == '\'' && position + 1 < end &&
-					 IsIdentifierCharacter(static_cast<unsigned char>(position[1])))
+			else if (c == '\'' && position + 1 < end && IsIdentifierCharacter(static_cast<unsigned char>(position[1])))
 			{
 				position += 2;
 			}

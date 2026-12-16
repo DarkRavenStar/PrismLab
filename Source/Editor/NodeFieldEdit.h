@@ -58,10 +58,5 @@ namespace editor
 	);
 
 	// Writes the new (isForward) or the old bytes of every change into the rows.
-	void ApplyNodeFieldChanges
-	(
-		std::span<ui::NodeRow> rows,
-		const NodeFieldChanges& changes,
-		bool isForward
-	);
+	void ApplyNodeFieldChanges(std::span<ui::NodeRow> rows, const NodeFieldChanges& changes, bool isForward);
 } // namespace editor

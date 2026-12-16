@@ -49,11 +49,7 @@ namespace
 	void CheckRowsMatch(const Device& device)
 	{
 		const vulkan::VulkanDevice& vk = *device.m_Vulkan;
-		Check
-		(
-			vk.m_DeferredDestroys.size() == vk.m_DeferredDestroyFrames.size(),
-			"deferred destroy rows match"
-		);
+		Check(vk.m_DeferredDestroys.size() == vk.m_DeferredDestroyFrames.size(), "deferred destroy rows match");
 	}
 
 	// A destroy inside an open frame waits for that frame; one between frames goes at once. Native Vulkan only.
@@ -92,11 +88,7 @@ namespace
 		{
 			DestroyBuffer(device, betweenFrames);
 			CheckRowsMatch(device);
-			Check
-			(
-				device.m_Vulkan->m_DeferredDestroys.empty(),
-				"between-frame destroy completes at once"
-			);
+			Check(device.m_Vulkan->m_DeferredDestroys.empty(), "between-frame destroy completes at once");
 		}
 	}
 
@@ -107,11 +99,7 @@ namespace
 
 	// The frame begin and end timestamps in the query range of `slot`, read without waiting; false when they are not both
 	// there.
-	bool ReadFrameTimestamps(
-		const vulkan::VulkanDevice& vk,
-		u32 slot,
-		std::array<u64, FRAME_QUERY_COUNT>& ticks
-	)
+	bool ReadFrameTimestamps(const vulkan::VulkanDevice& vk, u32 slot, std::array<u64, FRAME_QUERY_COUNT>& ticks)
 	{
 		const VkResult read = vkGetQueryPoolResults
 		(
@@ -136,8 +124,7 @@ namespace
 			return false;
 		}
 
-		const bool isQueued =
-			UploadToBuffer(device, destination, 0, data.data(), static_cast<u32>(data.size()));
+		const bool isQueued = UploadToBuffer(device, destination, 0, data.data(), static_cast<u32>(data.size()));
 
 		FlushUploads(device);
 
@@ -163,8 +150,7 @@ namespace
 			const VkCommandPool secondCompute = second.m_ComputeCommands.m_Pool;
 			Check
 			(
-				firstCompute != VK_NULL_HANDLE && secondCompute != VK_NULL_HANDLE &&
-					firstCompute != secondCompute,
+				firstCompute != VK_NULL_HANDLE && secondCompute != VK_NULL_HANDLE && firstCompute != secondCompute,
 				"each slot has its own compute command pool"
 			);
 		}
@@ -204,11 +190,7 @@ namespace
 		CheckSlotsOwnTheirPools(vk);
 
 		// Frame 1, slot 0.
-		Check
-		(
-			!core::IsNullHandle(buffer) && BeginFrameWithUpload(device, buffer, data),
-			"frame 1 begins"
-		);
+		Check(!core::IsNullHandle(buffer) && BeginFrameWithUpload(device, buffer, data), "frame 1 begins");
 
 		const VkCommandBuffer firstCommandBuffer = vk.m_CommandBuffer;
 		Check(EndFrame(device, {}, nullptr), "frame 1 ends");
@@ -216,26 +198,14 @@ namespace
 
 		if (hasTimestamps)
 		{
-			Check
-			(
-				ReadFrameTimestamps(vk, 0, firstTicks),
-				"frame 1 writes its timestamps to the range of slot 0"
-			);
+			Check(ReadFrameTimestamps(vk, 0, firstTicks), "frame 1 writes its timestamps to the range of slot 0");
 
-			Check
-			(
-				device.m_LastFrameGpuMilliseconds > 0.0,
-				"frame 1 takes more than 0 ms on the GPU"
-			);
+			Check(device.m_LastFrameGpuMilliseconds > 0.0, "frame 1 takes more than 0 ms on the GPU");
 		}
 
 		// Frame 2, slot 1.
 		Check(BeginFrameWithUpload(device, buffer, data), "frame 2 begins");
-		Check
-		(
-			vk.m_CommandBuffer != firstCommandBuffer,
-			"frame 2 records into another command buffer than frame 1"
-		);
+		Check(vk.m_CommandBuffer != firstCommandBuffer, "frame 2 records into another command buffer than frame 1");
 
 		Check
 		(
@@ -255,20 +225,12 @@ namespace
 		// Frame 3: slot 0 comes back. The reset of its queries is recorded and not yet submitted, so frame 1's results are
 		// still there.
 		Check(BeginFrameWithUpload(device, buffer, data), "frame 3 begins");
-		Check
-		(
-			vk.m_CommandBuffer == firstCommandBuffer,
-			"frame 3 records into the command buffer of slot 0 again"
-		);
+		Check(vk.m_CommandBuffer == firstCommandBuffer, "frame 3 records into the command buffer of slot 0 again");
 
 		if (hasTimestamps)
 		{
 			const bool isRead = ReadFrameTimestamps(vk, 0, ticks) && ticks == firstTicks;
-			Check
-			(
-				isRead && ticks[1] > ticks[0],
-				"frame 1's GPU time is above 0 ms at its slot's return"
-			);
+			Check(isRead && ticks[1] > ticks[0], "frame 1's GPU time is above 0 ms at its slot's return");
 		}
 
 		Check(EndFrame(device, {}, nullptr), "frame 3 ends");
@@ -285,12 +247,7 @@ int main(int argc, char** argv)
 	// requested count: it drops the variable from its own environment.
 	if (!SDL_UnsetEnvironmentVariable(SDL_GetEnvironment(), FRAME_SLOTS_ENVIRONMENT))
 	{
-		std::printf
-		(
-			"FAIL: cannot drop %s from the environment: %s\n",
-			FRAME_SLOTS_ENVIRONMENT,
-			SDL_GetError()
-		);
+		std::printf("FAIL: cannot drop %s from the environment: %s\n", FRAME_SLOTS_ENVIRONMENT, SDL_GetError());
 
 		return 1;
 	}

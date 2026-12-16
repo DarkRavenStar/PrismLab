@@ -29,7 +29,7 @@ namespace render::vulkan
 	constexpr VkAttachmentStoreOp ToVulkanStoreOp(StoreOp op)
 	{
 		return op == StoreOp::STORE ? VK_ATTACHMENT_STORE_OP_STORE
-									: VK_ATTACHMENT_STORE_OP_DONT_CARE;
+			: VK_ATTACHMENT_STORE_OP_DONT_CARE;
 	}
 
 	// True when some memory type of the device is lazily allocated (the DEVICE_TIER_TRANSIENT probe).
@@ -37,8 +37,7 @@ namespace render::vulkan
 	{
 		for (u32 i = 0; i < memory.memoryTypeCount; ++i)
 		{
-			if ((memory.memoryTypes[i].propertyFlags & VK_MEMORY_PROPERTY_LAZILY_ALLOCATED_BIT) !=
-				0)
+			if ((memory.memoryTypes[i].propertyFlags & VK_MEMORY_PROPERTY_LAZILY_ALLOCATED_BIT) != 0)
 			{
 				return true;
 			}

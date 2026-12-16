@@ -77,8 +77,7 @@ namespace
 		volatile u8 buffer[RECURSION_BUFFER_BYTES];
 		buffer[depth % RECURSION_BUFFER_BYTES] = 1;
 
-		if (depth ==
-			~0ull) // keeps compilers from reporting infinite recursion; a stack never lasts this long
+		if (depth == ~0ull) // keeps compilers from reporting infinite recursion; a stack never lasts this long
 		{
 			return 0;
 		}

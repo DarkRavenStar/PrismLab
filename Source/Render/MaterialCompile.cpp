@@ -35,13 +35,7 @@ namespace
 	void RefreshFailedError(render::MaterialCompile& compile, u32 failedPart)
 	{
 		material::ShaderResult failed;
-		material::QueryShader
-		(
-			*compile.m_Service,
-			PartKey(compile, failedPart),
-			compile.m_Target,
-			&failed
-		);
+		material::QueryShader(*compile.m_Service, PartKey(compile, failedPart), compile.m_Target, &failed);
 
 		if (failed.m_State == material::ShaderState::FAILED)
 		{
@@ -79,8 +73,7 @@ namespace render
 		compile.m_Requester = requester;
 		compile.m_Material = materialNumber;
 		compile.m_Target = target;
-		compile.m_PartCount =
-			static_cast<u32>(std::min<size_t>(parts.size(), MAX_MATERIAL_COMPILE_PARTS));
+		compile.m_PartCount = static_cast<u32>(std::min<size_t>(parts.size(), MAX_MATERIAL_COMPILE_PARTS));
 
 		compile.m_ErrorRevision = 0; // revisions are per service
 		compile.m_PendingParameterPlaces.assign(parameterPlaces.begin(), parameterPlaces.end());
@@ -134,12 +127,7 @@ namespace render
 
 		for (u32 part = 0; part < compile.m_PartCount; ++part)
 		{
-			statuses[part] = material::QueryShaderStatus
-			(
-				*compile.m_Service,
-				PartKey(compile, part),
-				compile.m_Target
-			);
+			statuses[part] = material::QueryShaderStatus(*compile.m_Service, PartKey(compile, part), compile.m_Target);
 
 			isCompiling |= statuses[part].m_State == material::ShaderState::COMPILING;
 			isEveryPartReady &= statuses[part].m_State == material::ShaderState::READY;
@@ -216,22 +204,13 @@ namespace render
 		return true;
 	}
 
-	bool CopyMaterialCompileResults(
-		const MaterialCompile& compile,
-		std::span<material::ShaderResult> results
-	)
+	bool CopyMaterialCompileResults(const MaterialCompile& compile, std::span<material::ShaderResult> results)
 	{
 		CORE_ASSERT(results.size() >= compile.m_PartCount);
 
 		for (u32 part = 0; part < compile.m_PartCount; ++part)
 		{
-			if (!material::QueryShader
-				(
-					*compile.m_Service,
-					PartKey(compile, part),
-					compile.m_Target,
-					&results[part]
-				) ||
+			if (!material::QueryShader(*compile.m_Service, PartKey(compile, part), compile.m_Target, &results[part]) ||
 				results[part].m_Revision != compile.m_PolledRevisions[part])
 			{
 				return false;
@@ -272,11 +251,7 @@ namespace render
 		compile.m_State = MaterialProgramState::READY;
 	}
 
-	void SetMaterialCompileParameter(
-		MaterialCompile& compile,
-		u32 slot,
-		const material::Vec4& value
-	)
+	void SetMaterialCompileParameter(MaterialCompile& compile, u32 slot, const material::Vec4& value)
 	{
 		if (slot < compile.m_ParameterPlaces.size())
 		{
@@ -285,12 +260,7 @@ namespace render
 
 		if (slot < compile.m_PendingParameterPlaces.size())
 		{
-			material::WriteParameter
-			(
-				compile.m_PendingParameters,
-				compile.m_PendingParameterPlaces[slot],
-				value
-			);
+			material::WriteParameter(compile.m_PendingParameters, compile.m_PendingParameterPlaces[slot], value);
 		}
 	}
 } // namespace render

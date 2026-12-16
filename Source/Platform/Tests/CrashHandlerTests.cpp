@@ -39,14 +39,7 @@
 namespace
 {
 #if PLATFORM_IS_WINDOWS && defined(_MSC_VER)
-	void TestInvalidParameterHandler(
-		const wchar_t*,
-		const wchar_t*,
-		const wchar_t*,
-		unsigned int,
-		uintptr_t
-	)
-	{}
+	void TestInvalidParameterHandler(const wchar_t*, const wchar_t*, const wchar_t*, unsigned int, uintptr_t) {}
 	void TestPureCallHandler() {}
 	void TestAbortSignalHandler(int) {}
 #endif
@@ -74,8 +67,7 @@ namespace
 		{
 			std::vector<std::filesystem::path> files;
 
-			for (const std::filesystem::directory_entry& entry :
-				 std::filesystem::directory_iterator(m_Path))
+			for (const std::filesystem::directory_entry& entry : std::filesystem::directory_iterator(m_Path))
 			{
 				files.push_back(entry.path());
 			}
@@ -112,8 +104,8 @@ namespace
 	// Runs the child with no console window. Returns its exit code, or a sentinel when it did not end in time.
 	DWORD RunChild(const std::filesystem::path& folder, const char* kind)
 	{
-		std::wstring commandLine = L"\"" + std::filesystem::path(CHILD_PATH).wstring() + L"\" \"" +
-			folder.wstring() + L"\" " + std::filesystem::path(kind).wstring();
+		std::wstring commandLine = L"\"" + std::filesystem::path(CHILD_PATH).wstring() + L"\" \"" + folder.wstring() + L"\" " +
+			std::filesystem::path(kind).wstring();
 
 		STARTUPINFOW startup = {};
 		startup.cb = sizeof(startup);
@@ -143,11 +135,7 @@ namespace
 			CloseHandle(process.hProcess);
 		}
 
-		REQUIRE_MESSAGE
-		(
-			waitResult == WAIT_OBJECT_0,
-			"the child did not end: a dialog is waiting, or the handler hung"
-		);
+		REQUIRE_MESSAGE(waitResult == WAIT_OBJECT_0, "the child did not end: a dialog is waiting, or the handler hung");
 
 		DWORD exitCode = 0;
 		GetExitCodeProcess(process.hProcess, &exitCode);
@@ -185,14 +173,7 @@ namespace
 			if (streamType == MINIDUMP_STREAM_EXCEPTION)
 			{
 				hasException = true;
-				CHECK
-				(
-					ReadU32
-					(
-						bytes,
-						static_cast<u64>(streamOffset) + MINIDUMP_EXCEPTION_CODE_OFFSET
-					) == expectedCode
-				);
+				CHECK(ReadU32(bytes, static_cast<u64>(streamOffset) + MINIDUMP_EXCEPTION_CODE_OFFSET) == expectedCode);
 			}
 			else if (streamType == MINIDUMP_STREAM_MODULE_LIST)
 			{
@@ -258,12 +239,7 @@ namespace
 		return text.rfind(prefix, 0) == 0 || text.find("\n" + prefix) != std::string::npos;
 	}
 
-	void CheckCrash(
-		const char* folderName,
-		const char* kind,
-		int expectedSignal,
-		const char* expectedName
-	)
+	void CheckCrash(const char* folderName, const char* kind, int expectedSignal, const char* expectedName)
 	{
 		CrashFolder folder(folderName);
 		int exitCode = 0;
@@ -294,14 +270,10 @@ TEST_CASE("crash handler: bad arguments and a missing folder are reported")
 {
 	platform::CrashHandler handler;
 	platform::CrashHandlerDesc desc;
-	CHECK
-	(
-		platform::InstallCrashHandler(desc, handler) == platform::PlatformStatus::INVALID_ARGUMENT
-	);
+	CHECK(platform::InstallCrashHandler(desc, handler) == platform::PlatformStatus::INVALID_ARGUMENT);
 
 #if PLATFORM_IS_WINDOWS || PLATFORM_HAS_LINUX_KERNEL
-	const std::string missing =
-		(std::filesystem::temp_directory_path() / "prismlab_crash_no_such_folder").generic_string();
+	const std::string missing = (std::filesystem::temp_directory_path() / "prismlab_crash_no_such_folder").generic_string();
 
 	desc.m_OutputDirectory = missing.c_str();
 	CHECK(platform::InstallCrashHandler(desc, handler) == platform::PlatformStatus::NOT_FOUND);
@@ -337,8 +309,7 @@ TEST_CASE("crash handler: installing twice is refused and uninstalling frees the
 #if PLATFORM_IS_WINDOWS && defined(_MSC_VER)
 TEST_CASE("crash handler: uninstalling restores the Windows CRT handlers")
 {
-	const _invalid_parameter_handler originalInvalid =
-		_set_invalid_parameter_handler(&TestInvalidParameterHandler);
+	const _invalid_parameter_handler originalInvalid = _set_invalid_parameter_handler(&TestInvalidParameterHandler);
 
 	const _purecall_handler originalPure = _set_purecall_handler(&TestPureCallHandler);
 	const auto originalSignal = signal(SIGABRT, &TestAbortSignalHandler);
@@ -351,10 +322,7 @@ TEST_CASE("crash handler: uninstalling restores the Windows CRT handlers")
 	platform::CrashHandler handler;
 	REQUIRE(platform::InstallCrashHandler(desc, handler) == platform::PlatformStatus::OK);
 	platform::UninstallCrashHandler(handler);
-	CHECK
-	(
-		_set_invalid_parameter_handler(&TestInvalidParameterHandler) == &TestInvalidParameterHandler
-	);
+	CHECK(_set_invalid_parameter_handler(&TestInvalidParameterHandler) == &TestInvalidParameterHandler);
 
 	CHECK(_set_purecall_handler(&TestPureCallHandler) == &TestPureCallHandler);
 	CHECK(signal(SIGABRT, &TestAbortSignalHandler) == &TestAbortSignalHandler);
@@ -420,11 +388,10 @@ namespace
 		std::free(memory);
 	}
 
-	const core::AllocatorFunctions COUNTING_FUNCTIONS =
-	{ CountingAllocate,
-														  CountingResize,
-														  CountingFree,
-														  nullptr };
+	const core::AllocatorFunctions COUNTING_FUNCTIONS = { CountingAllocate,
+		CountingResize,
+		CountingFree,
+		nullptr };
 } // namespace
 #endif
 
@@ -452,11 +419,7 @@ TEST_CASE("crash handler: uninstall keeps the signal stacks another thread still
 			(
 				[&]
 				{
-					CHECK
-					(
-						platform::RegisterThreadForCrashHandling(handler) ==
-						platform::PlatformStatus::OK
-					);
+					CHECK(platform::RegisterThreadForCrashHandling(handler) == platform::PlatformStatus::OK);
 
 					isRegistered.store(true);
 

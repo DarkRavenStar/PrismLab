@@ -18,14 +18,7 @@ namespace render
 {
 	// Creates `texture` on first use and recreates it when the size changes, then uploads `rgba` (width x height x 4, top row
 	// first). Returns false when SDL fails. The caller destroys the texture with SDL_DestroyTexture.
-	bool UploadRGBAToSdlTexture
-	(
-		SDL_Renderer* renderer,
-		SDL_Texture*& texture,
-		const u8* rgba,
-		u32 width,
-		u32 height
-	);
+	bool UploadRGBAToSdlTexture(SDL_Renderer* renderer, SDL_Texture*& texture, const u8* rgba, u32 width, u32 height);
 
 	// UploadRGBAToSdlTexture for a texture ImGui may still draw this frame. The editor records ImGui::Image with the texture of
 	// the last frame (DrawWorkspace) before the panels update and renders the draw data after, so a texture replaced for a new
@@ -48,14 +41,7 @@ namespace render
 	// height, on the renderer's own SDL_GPUDevice): no copy. Keeps `texture` when it already wraps that GPU texture at that size,
 	// else destroys it and wraps anew. False (and `texture` nullptr) when SDL refuses or an argument is missing.
 	// The wrapper does not own the GPU texture: destroy the wrapper (SDL_DestroyTexture) before the GPU texture goes.
-	bool WrapSdlGPUTexture
-	(
-		SDL_Renderer* renderer,
-		SDL_Texture*& texture,
-		SDL_GPUTexture* gpuTexture,
-		u32 width,
-		u32 height
-	);
+	bool WrapSdlGPUTexture(SDL_Renderer* renderer, SDL_Texture*& texture, SDL_GPUTexture* gpuTexture, u32 width, u32 height);
 
 	// The SDL_GPUDevice of `renderer` when it is SDL's "gpu" renderer; nullptr for any other renderer (software, direct3d11,
 	// opengl, ...) or none.

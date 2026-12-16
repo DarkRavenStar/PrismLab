@@ -177,16 +177,12 @@ namespace
 	// value's object.
 	std::string TextWithValue(const std::string& numbers)
 	{
-		return R"({ "m_Version": )" + std::to_string(DOCUMENT_FILE_VERSION) + R"(, "m_Type": ")" +
-			GRAPH_CLIPBOARD_TYPE + R"(", "m_Nodes": [ { "m_Type": "Value" } ], )" +
-			R"("m_Values": [ { "m_Node": 0, "m_Input": 0)" + numbers + " } ] }";
+		return R"({ "m_Version": )" + std::to_string(DOCUMENT_FILE_VERSION) + R"(, "m_Type": ")" + GRAPH_CLIPBOARD_TYPE +
+			R"(", "m_Nodes": [ { "m_Type": "Value" } ], )" + R"("m_Values": [ { "m_Node": 0, "m_Input": 0)" + numbers +
+			" } ] }";
 	}
 
-	void SetVector(
-		IDocument& document,
-		u32 socket,
-		const std::array<f32, ui::MAX_VECTOR_COMPONENTS>& components
-	)
+	void SetVector(IDocument& document, u32 socket, const std::array<f32, ui::MAX_VECTOR_COMPONENTS>& components)
 	{
 		for (u32 component = 0; component < ui::MAX_VECTOR_COMPONENTS; ++component)
 		{
@@ -200,26 +196,20 @@ namespace
 		DocumentFile file;
 		file.m_Type = "untouched";
 		std::string error;
-		const bool isRead =
-			ReadClipboardText(TestRegistry(), text, GRAPH_CLIPBOARD_TYPE, file, &error);
+		const bool isRead = ReadClipboardText(TestRegistry(), text, GRAPH_CLIPBOARD_TYPE, file, &error);
 
 		return !isRead && file.m_Type == "untouched" && !error.empty();
 	}
 
 	// Copies the marked nodes of `source` through the clipboard text into `target`.
-	InsertionResult CopyThroughText(
-		const IDocument& source,
-		const ui::SelectionBitset& selection,
-		IDocument& target
-	)
+	InsertionResult CopyThroughText(const IDocument& source, const ui::SelectionBitset& selection, IDocument& target)
 	{
 		const std::string text = TextOf(CopyNodes(source, selection));
 		DocumentFile file;
 		std::string error;
 		REQUIRE(ReadClipboardText(TestRegistry(), text, ClipboardType(target), file, &error));
 		std::vector<std::string> skippedTypes;
-		const NodeInsertion insertion =
-			PlanNodeInsertion(file, target.NodeTypes(), target.CanAddReroute(), skippedTypes);
+		const NodeInsertion insertion = PlanNodeInsertion(file, target.NodeTypes(), target.CanAddReroute(), skippedTypes);
 
 		REQUIRE(skippedTypes.empty());
 
@@ -228,8 +218,7 @@ namespace
 
 	const char* ReadTestClipboard(ImGuiContext*)
 	{
-		return static_cast<std::string*>(ImGui::GetPlatformIO().Platform_ClipboardUserData)
-			->c_str();
+		return static_cast<std::string*>(ImGui::GetPlatformIO().Platform_ClipboardUserData)->c_str();
 	}
 
 	void WriteTestClipboard(ImGuiContext*, const char* text)
@@ -313,8 +302,7 @@ TEST_CASE("CopiedNodesKeepSettingsValuesAndTheLinksAmongThem")
 		source->ToggleFlag(SelectionOf(*source, { 1 }), ui::NODE_COLLAPSED);
 
 		std::unique_ptr<IDocument> target = MakeSceneWithBackend("empty", useGraph);
-		const InsertionResult result =
-			CopyThroughText(*source, SelectionOf(*source, { 0, 1 }), *target);
+		const InsertionResult result = CopyThroughText(*source, SelectionOf(*source, { 0, 1 }), *target);
 
 		REQUIRE(result.m_Nodes.size() == 2);
 		CHECK(result.m_RefusedLinkCount == 0);
@@ -354,8 +342,7 @@ TEST_CASE("CopiedMaterialInputsKeepColoursAndVectorComponents")
 	SetVector(*source, vectorInput, TYPED_VECTOR);
 	source->SetSocketColor(colorInput, TYPED_COLOR);
 
-	const InsertionResult result =
-		CopyThroughText(*source, SelectionOf(*source, { vectorNode, colorNode }), *target);
+	const InsertionResult result = CopyThroughText(*source, SelectionOf(*source, { vectorNode, colorNode }), *target);
 
 	REQUIRE(result.m_Nodes.size() == 2);
 	const u32 pastedVector = FindInputOfType(*target, result.m_Nodes[0], ui::SocketType::VECTOR);
@@ -379,8 +366,7 @@ TEST_CASE("ACopiedVectorKeepsEveryComponentInBothDocuments")
 		const u32 mapping = source->AddNode(FindNodeType("Mapping"), { .x = 0.0f, .y = 0.0f });
 		SetVector(*source, InputSocket(*source, mapping, MAPPING_SCALE_INPUT), TYPED_VECTOR);
 
-		const InsertionResult result =
-			CopyThroughText(*source, SelectionOf(*source, { mapping }), *target);
+		const InsertionResult result = CopyThroughText(*source, SelectionOf(*source, { mapping }), *target);
 
 		REQUIRE(result.m_Nodes.size() == 1);
 		const u32 scale = InputSocket(*target, result.m_Nodes[0], MAPPING_SCALE_INPUT);
@@ -450,14 +436,8 @@ TEST_CASE("AClipboardValueWithAWrongNumberOfComponentsIsRefused")
 {
 	DocumentFile read;
 	std::string error;
-	REQUIRE(ReadClipboardText
-	(
-		TestRegistry(),
-		TextWithValue(R"(, "m_Value": [1, 2, 3, 0])"),
-		GRAPH_CLIPBOARD_TYPE,
-		read,
-		&error
-	));
+	REQUIRE(ReadClipboardText(TestRegistry(), TextWithValue(R"(, "m_Value": [1, 2, 3, 0])"), GRAPH_CLIPBOARD_TYPE, read, &error)
+	);
 
 	CHECK(IsRefused(TextWithValue("")));
 	CHECK(IsRefused(TextWithValue(R"(, "m_Value": [])")));
@@ -477,17 +457,12 @@ TEST_CASE("ACopiedRerouteKeepsItsSocketType")
 		REQUIRE(target != nullptr);
 		const u32 reroute = source->AddReroute({ .x = 0.0f, .y = 0.0f }, ui::SocketType::COLOR);
 
-		const InsertionResult result =
-			CopyThroughText(*source, SelectionOf(*source, { reroute }), *target);
+		const InsertionResult result = CopyThroughText(*source, SelectionOf(*source, { reroute }), *target);
 
 		REQUIRE(result.m_Nodes.size() == 1);
 		const u32 pasted = result.m_Nodes[0];
 		CHECK((target->View().m_Nodes[pasted].m_Flags & ui::NODE_REROUTE) != 0);
-		CHECK
-		(
-			target->View().m_Sockets[OutputSocket(*target, pasted, 0)].m_Type ==
-			ui::SocketType::COLOR
-		);
+		CHECK(target->View().m_Sockets[OutputSocket(*target, pasted, 0)].m_Type == ui::SocketType::COLOR);
 	}
 }
 
@@ -609,8 +584,7 @@ TEST_CASE("InsertedNodesAreOneUndoStep")
 		REQUIRE(document != nullptr);
 		REQUIRE(!document->CanUndo());
 		std::vector<std::string> skippedTypes;
-		NodeInsertion insertion =
-			PlanNodeInsertion(TwoLinkedValues(), MockNodeTypes(), true, skippedTypes);
+		NodeInsertion insertion = PlanNodeInsertion(TwoLinkedValues(), MockNodeTypes(), true, skippedTypes);
 
 		insertion.m_Links.push_back({
 			.m_FromNode = 1,
@@ -788,12 +762,7 @@ TEST_CASE("ACutWhoseCopyCannotBeReadBackRemovesNothing")
 		IDocument& document = *workspace->m_Document;
 		const u32 farNode = 0;
 		// Farther out than the position a paste takes: the copy is written, and reading it back refuses it.
-		document.MoveSelection
-		(
-			{ &farNode, 1 },
-			{},
-			{ .x = 2.0f * MAXIMUM_CLIPBOARD_COORDINATE, .y = 0.0f }
-		);
+		document.MoveSelection({ &farNode, 1 }, {}, { .x = 2.0f * MAXIMUM_CLIPBOARD_COORDINATE, .y = 0.0f });
 
 		Select(*workspace, { 0, 1 });
 		clipboard.m_Text = "before";

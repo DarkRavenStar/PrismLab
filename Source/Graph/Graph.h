@@ -141,14 +141,7 @@ namespace graph
 	// ---- Edits (each one is an undo step, or part of the open one; a new edit after an undo starts a new branch) --------
 	Error AddNode(Graph& graph, const NodeDesc& desc, NodeHandle* outNode);
 
-	Error AddSocket
-	(
-		Graph& graph,
-		NodeHandle node,
-		Direction direction,
-		SocketTypeID type,
-		SocketHandle* outSocket
-	);
+	Error AddSocket(Graph& graph, NodeHandle node, Direction direction, SocketTypeID type, SocketHandle* outSocket);
 
 	Error RemoveNode(Graph& graph, NodeHandle node); // also removes every link attached to the node
 

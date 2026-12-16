@@ -115,8 +115,7 @@ namespace metagen
 						(
 							model,
 							record.m_Line,
-							"@schema " + record.m_Name + ": field '" + entry.m_Key + "' of type '" +
-								field.m_FieldType +
+							"@schema " + record.m_Name + ": field '" + entry.m_Key + "' of type '" + field.m_FieldType +
 								"' is unknown or has the wrong number of parameters (see TypedRecords.cpp)"
 						);
 
@@ -141,12 +140,7 @@ namespace metagen
 
 			if (schema.m_Row.empty())
 			{
-				AddError
-				(
-					model,
-					record.m_Line,
-					"@schema " + record.m_Name + " needs `row: <struct>`"
-				);
+				AddError(model, record.m_Line, "@schema " + record.m_Name + " needs `row: <struct>`");
 
 				return false;
 			}
@@ -217,8 +211,7 @@ namespace metagen
 
 			for (char c : text)
 			{
-				const bool isPart = c == '_' || (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') ||
-					(c >= 'A' && c <= 'Z');
+				const bool isPart = c == '_' || (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
 
 				if (!isPart)
 				{
@@ -254,8 +247,7 @@ namespace metagen
 			name = value.m_Text.substr(0, dot);
 			immediate = dot == std::string::npos ? "0" : value.m_Text.substr(dot + 1);
 
-			return IsIdentifier(name) && !immediate.empty() &&
-				immediate.find_first_not_of("0123456789") == std::string::npos;
+			return IsIdentifier(name) && !immediate.empty() && immediate.find_first_not_of("0123456789") == std::string::npos;
 		}
 
 		// Why `value` does not fit `field`, or "".
@@ -297,23 +289,20 @@ namespace metagen
 				}
 
 				if (type == "names" &&
-					(item.m_Key.empty() || item.m_Type == MetaValueType::LIST ||
-					 item.m_Type == MetaValueType::OBJECT))
+					(item.m_Key.empty() || item.m_Type == MetaValueType::LIST || item.m_Type == MetaValueType::OBJECT))
 				{
 					return "items need `name: word`";
 				}
 
 				if (type == "sockets")
 				{
-					if (item.m_Key.empty() || item.m_Type != MetaValueType::WORD ||
-						!IsIdentifier(item.m_Text))
+					if (item.m_Key.empty() || item.m_Type != MetaValueType::WORD || !IsIdentifier(item.m_Text))
 					{
 						return "items need `name: type`";
 					}
 
 					const std::string& defaultText = item.m_Default;
-					const bool isAttribute =
-						defaultText.rfind("attr.", 0) == 0 && IsIdentifier(defaultText.substr(5));
+					const bool isAttribute = defaultText.rfind("attr.", 0) == 0 && IsIdentifier(defaultText.substr(5));
 
 					if (!defaultText.empty() && !isAttribute && !IsNumber(defaultText))
 					{
@@ -396,18 +385,16 @@ namespace metagen
 				}
 				else if (field.m_FieldType == "names")
 				{
-					out.m_Text += "    { .m_Name = " + QuoteWord(item.m_Key) +
-						", .m_Text = " + QuoteText(item) + " },\n";
+					out.m_Text += "    { .m_Name = " + QuoteWord(item.m_Key) + ", .m_Text = " + QuoteText(item) + " },\n";
 				}
 				else
 				{
-					std::string row = "    { .m_Name = " + QuoteWord(item.m_Key) +
-						", .m_Type = " + field.m_Parameters[1] + "::" + Upper(item.m_Text);
+					std::string row = "    { .m_Name = " + QuoteWord(item.m_Key) + ", .m_Type = " + field.m_Parameters[1] +
+						"::" + Upper(item.m_Text);
 
 					if (item.m_Default.rfind("attr.", 0) == 0)
 					{
-						row += ", .m_DefaultAttribute = " + field.m_Parameters[2] +
-							"::" + Upper(item.m_Default.substr(5));
+						row += ", .m_DefaultAttribute = " + field.m_Parameters[2] + "::" + Upper(item.m_Default.substr(5));
 					}
 					else if (!item.m_Default.empty())
 					{
@@ -427,11 +414,7 @@ namespace metagen
 	namespace
 	{
 		// Describes what is wrong with one record entry against its schema; empty when the entry is fine.
-		std::string FindEntryProblem(
-			const Schema& schema,
-			const TableValue& entry,
-			const std::vector<std::string>& seen
-		)
+		std::string FindEntryProblem(const Schema& schema, const TableValue& entry, const std::vector<std::string>& seen)
 		{
 			const SchemaField* field = FindField(schema, entry.m_Key);
 
@@ -466,12 +449,7 @@ namespace metagen
 					continue;
 				}
 
-				AddError
-				(
-					model,
-					record.m_Line,
-					"@" + record.m_Type + " " + record.m_Name + ": " + problem
-				);
+				AddError(model, record.m_Line, "@" + record.m_Type + " " + record.m_Name + ": " + problem);
 			}
 		}
 	} // namespace
@@ -482,8 +460,7 @@ namespace metagen
 
 		for (const RecordDeclaration& record : model.m_Records)
 		{
-			const Schema* schema =
-				record.m_Type == SCHEMA_TYPE ? nullptr : FindSchemaFor(schemas, record.m_Type);
+			const Schema* schema = record.m_Type == SCHEMA_TYPE ? nullptr : FindSchemaFor(schemas, record.m_Type);
 
 			if (schema)
 			{
@@ -513,12 +490,7 @@ namespace metagen
 	namespace
 	{
 		// Appends the initializer of one record entry for its schema field, as ", .member = value".
-		void AppendFieldInitializer(
-			std::string& row,
-			ListWriter& lists,
-			const SchemaField& field,
-			const TableValue& entry
-		)
+		void AppendFieldInitializer(std::string& row, ListWriter& lists, const SchemaField& field, const TableValue& entry)
 		{
 			row += ", ." + field.m_Member + " = ";
 
@@ -548,8 +520,7 @@ namespace metagen
 			const std::string& sourcePath
 		)
 		{
-			std::string row = "    { .m_Name = " + QuoteWord(record.m_Name) +
-				", .m_SourceFile = " + QuoteWord(sourcePath) +
+			std::string row = "    { .m_Name = " + QuoteWord(record.m_Name) + ", .m_SourceFile = " + QuoteWord(sourcePath) +
 				", .m_Line = " + std::to_string(record.m_Line);
 
 			for (const SchemaField& field : schema.m_Fields)
@@ -599,11 +570,10 @@ namespace metagen
 
 			const std::string table = "TYPED_" + prefix + "ROWS";
 			// Rows name only the members a record sets: the omitted ones keep the struct's defaults on purpose.
-			result.m_Tables +=
-				"#if defined(__clang__)\n#pragma clang diagnostic push\n"
-				"#pragma clang diagnostic ignored \"-Wmissing-field-initializers\"\n"
-				"#elif defined(__GNUC__)\n#pragma GCC diagnostic push\n"
-				"#pragma GCC diagnostic ignored \"-Wmissing-field-initializers\"\n#endif\n";
+			result.m_Tables += "#if defined(__clang__)\n#pragma clang diagnostic push\n"
+							   "#pragma clang diagnostic ignored \"-Wmissing-field-initializers\"\n"
+							   "#elif defined(__GNUC__)\n#pragma GCC diagnostic push\n"
+							   "#pragma GCC diagnostic ignored \"-Wmissing-field-initializers\"\n#endif\n";
 			result.m_Tables += "const " + schema.m_Row + " " + table + "[] = {\n" + rows + "};\n";
 			result.m_Tables +=
 				"#if defined(__clang__)\n#pragma clang diagnostic pop\n#elif defined(__GNUC__)\n#pragma GCC diagnostic pop\n#endif\n";
@@ -611,11 +581,7 @@ namespace metagen
 		}
 	} // namespace
 
-	TypedRecordEmit EmitTypedRecords(
-		const FileModel& model,
-		const std::string& stem,
-		const std::string& sourcePath
-	)
+	TypedRecordEmit EmitTypedRecords(const FileModel& model, const std::string& stem, const std::string& sourcePath)
 	{
 		TypedRecordEmit result;
 		// ReadSchemas reports to a model; the diagnostics were already raised by ValidateRecordSchemas.

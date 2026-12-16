@@ -118,17 +118,12 @@ namespace
 	// True for the options that take one value.
 	bool IsValueOption(const std::string& argument)
 	{
-		return argument == "--out-dir" || argument == "--target" || argument == "--include-root" ||
-			argument == "--depfile" || argument == "--stamp" || argument == "--jobs" ||
-			argument == "--hlsl-header";
+		return argument == "--out-dir" || argument == "--target" || argument == "--include-root" || argument == "--depfile" ||
+			argument == "--stamp" || argument == "--jobs" || argument == "--hlsl-header";
 	}
 
 	// Stores the value of a value option in the run options.
-	void ApplyValueOption(
-		const std::string& name,
-		const std::string& value,
-		metagen::RunOptions& options
-	)
+	void ApplyValueOption(const std::string& name, const std::string& value, metagen::RunOptions& options)
 	{
 		if (name == "--out-dir")
 		{
@@ -192,12 +187,7 @@ namespace
 	}
 
 	// Handles the argument at `index` (and the values after it). Returns false when the program must stop; exitCode is its result.
-	bool ParseArgument(
-		const std::vector<std::string>& args,
-		size_t& index,
-		CommandLine& commandLine,
-		int& exitCode
-	)
+	bool ParseArgument(const std::vector<std::string>& args, size_t& index, CommandLine& commandLine, int& exitCode)
 	{
 		const std::string& argument = args[index];
 
@@ -239,12 +229,7 @@ namespace
 
 		if (argument == "--version")
 		{
-			std::printf
-			(
-				"%.*s\n",
-				static_cast<int>(metagen::TOOL_VERSION.size()),
-				metagen::TOOL_VERSION.data()
-			);
+			std::printf("%.*s\n", static_cast<int>(metagen::TOOL_VERSION.size()), metagen::TOOL_VERSION.data());
 
 			exitCode = 0;
 

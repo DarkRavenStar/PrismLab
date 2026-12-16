@@ -112,12 +112,7 @@ namespace render
 
 	// Returns the texture to show (nullptr when there is no GPU, no result yet, or nothing compiled yet). Safe to call every frame.
 	// A preview whose creation nobody has begun is created here, on a device and shader service of its own.
-	SDL_Texture* UpdateEditorPreview
-	(
-		EditorPreview& preview,
-		SDL_Renderer* renderer,
-		const EditorPreviewInput& input
-	);
+	SDL_Texture* UpdateEditorPreview(EditorPreview& preview, SDL_Renderer* renderer, const EditorPreviewInput& input);
 
 	void DestroyEditorPreview(EditorPreview& preview);
 } // namespace render

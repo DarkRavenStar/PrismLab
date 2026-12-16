@@ -57,11 +57,7 @@ namespace
 
 	f64 NowMs()
 	{
-		return std::chrono::duration<f64, std::milli>
-		(
-				   std::chrono::steady_clock::now().time_since_epoch()
-		)
-			.count();
+		return std::chrono::duration<f64, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count();
 	}
 
 	struct Rng
@@ -251,8 +247,7 @@ namespace
 			repeat,
 			[&]()
 			{
-				const NodeHandle added =
-					CreateNode(scene, { .m_Parent = handles[0], .m_Name = "added" });
+				const NodeHandle added = CreateNode(scene, { .m_Parent = handles[0], .m_Name = "added" });
 
 				UpdateTransforms(scene, jobs);
 				DestroyNode(scene, added);
@@ -315,7 +310,7 @@ namespace
 			{
 				const ParentHandle handle = c.m_ParentHandles[row];
 				parent = handle.m_Slot != NO_ROW &&
-						c.m_SlotGenerations[handle.m_Slot] == handle.m_Generation
+					c.m_SlotGenerations[handle.m_Slot] == handle.m_Generation
 					? c.m_SlotRows[handle.m_Slot]
 					: NO_ROW;
 			}
@@ -326,11 +321,7 @@ namespace
 	}
 
 	template <Lookup LOOKUP>
-	void RunLevels(
-		const VariantColumns& columns,
-		const std::vector<u32>& starts,
-		jobs::JobSystem* jobs
-	)
+	void RunLevels(const VariantColumns& columns, const std::vector<u32>& starts, jobs::JobSystem* jobs)
 	{
 		for (size_t level = 0; level + 1 < starts.size(); ++level)
 		{
@@ -414,9 +405,7 @@ namespace
 			{
 				const u32 slot = runtime.m_Slots[scene.m_Parents[row]];
 				parentSlots[row] = slot;
-				parentHandles[row] =
-				{ .m_Slot = slot,
-									   .m_Generation = runtime.m_SlotGenerations[slot] };
+				parentHandles[row] = { .m_Slot = slot, .m_Generation = runtime.m_SlotGenerations[slot] };
 			}
 		}
 

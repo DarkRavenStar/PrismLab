@@ -112,13 +112,7 @@ namespace material
 	);
 
 	// The value of input `input` of node `node` in `description`: the stored value, else the catalogue default.
-	Vec4 EffectiveValue
-	(
-		const MaterialDescription& description,
-		const NodeCatalog& catalogue,
-		u32 node,
-		u32 input
-	);
+	Vec4 EffectiveValue(const MaterialDescription& description, const NodeCatalog& catalogue, u32 node, u32 input);
 
 	// True when both describe the same graph: same node kinds in the same order, same links, same effective values in every
 	// unlinked input (positions are ignored, values compare the components that matter for the socket type, within `tolerance`).
@@ -142,12 +136,7 @@ namespace material
 		Report m_Report; // output
 		bool m_IsOk = false; // output
 	};
-	void ImportMaterialXBatch
-	(
-		std::span<ImportBatchItem> items,
-		const NodeCatalog& catalogue,
-		jobs::JobSystem* jobs
-	);
+	void ImportMaterialXBatch(std::span<ImportBatchItem> items, const NodeCatalog& catalogue, jobs::JobSystem* jobs);
 
 	struct ExportBatchItem
 	{
@@ -156,12 +145,7 @@ namespace material
 		Report m_Report; // output
 		bool m_IsOk = false; // output
 	};
-	void ExportMaterialXBatch
-	(
-		std::span<ExportBatchItem> items,
-		const NodeCatalog& catalogue,
-		jobs::JobSystem* jobs
-	);
+	void ExportMaterialXBatch(std::span<ExportBatchItem> items, const NodeCatalog& catalogue, jobs::JobSystem* jobs);
 
 	// Graph <-> description. `positions` (by node slot, optional) become DescriptionNode::m_Position.
 	MaterialDescription DescribeGraph

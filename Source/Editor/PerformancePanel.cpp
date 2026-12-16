@@ -10,8 +10,6 @@
 
 namespace
 {
-	using namespace editor;
-
 	constexpr f32 BYTES_PER_KIB = 1024.0f;
 	constexpr f32 BYTES_PER_MIB = 1024.0f * 1024.0f;
 	constexpr f32 PANEL_SPARKLINE_HEIGHT = 72.0f; // at UI scale 1
@@ -31,13 +29,13 @@ namespace
 	constexpr u8 BUDGET_LINE_ALPHA = 140;
 
 	// The history in time order, oldest first; returns how many values it wrote.
-	u32 CopyHistoryInOrder(const PerformancePanel& panel, f32* out)
+	u32 CopyHistoryInOrder(const editor::PerformancePanel& panel, f32* out)
 	{
-		const u32 start = panel.m_Count < PERFORMANCE_HISTORY_FRAMES ? 0 : panel.m_Next;
+		const u32 start = panel.m_Count < editor::PERFORMANCE_HISTORY_FRAMES ? 0 : panel.m_Next;
 
 		for (u32 i = 0; i < panel.m_Count; ++i)
 		{
-			out[i] = panel.m_FrameMs[(start + i) % PERFORMANCE_HISTORY_FRAMES];
+			out[i] = panel.m_FrameMs[(start + i) % editor::PERFORMANCE_HISTORY_FRAMES];
 		}
 
 		return panel.m_Count;
@@ -51,9 +49,9 @@ namespace
 	}
 
 	// The frame times as a line over the two frame budgets (120 FPS and 60 FPS), in a box `width` x `height` at the cursor.
-	void DrawFrameTimeSparkline(const PerformancePanel& panel, f32 width, f32 height)
+	void DrawFrameTimeSparkline(const editor::PerformancePanel& panel, f32 width, f32 height)
 	{
-		f32 values[PERFORMANCE_HISTORY_FRAMES];
+		f32 values[editor::PERFORMANCE_HISTORY_FRAMES];
 		const u32 count = CopyHistoryInOrder(panel, values);
 		const ImVec2 low = ImGui::GetCursorScreenPos();
 		const ImVec2 high(low.x + width, low.y + height);
@@ -64,14 +62,14 @@ namespace
 		// otherwise print over the statistics around it.
 		draw->PushClipRect(low, high, true);
 
-		f32 top = FRAME_BUDGET_60_FPS_MS * SPARKLINE_HEADROOM;
+		f32 top = editor::FRAME_BUDGET_60_FPS_MS * SPARKLINE_HEADROOM;
 
 		for (u32 i = 0; i < count; ++i)
 		{
 			top = std::max(top, values[i]);
 		}
 
-		top = std::min(top, FRAME_BUDGET_60_FPS_MS * SPARKLINE_MAX_BUDGETS);
+		top = std::min(top, editor::FRAME_BUDGET_60_FPS_MS * SPARKLINE_MAX_BUDGETS);
 
 		const auto heightOf = [&](f32 milliseconds)
 		{
@@ -81,24 +79,20 @@ namespace
 		// The labels alternate between the left and the right end, so two close lines never print over each other.
 		bool isLabelRight = false;
 
-		for (const FrameBudgetLine& budget : FRAME_BUDGET_LINES)
+		for (const editor::FrameBudgetLine& budget : editor::FRAME_BUDGET_LINES)
 		{
 			const f32 y = heightOf(budget.m_Milliseconds);
 			const u32 color = ui::WithAlpha(ui::ThemeColor(budget.m_Color), BUDGET_LINE_ALPHA);
 			draw->AddLine(ImVec2(low.x, y), ImVec2(high.x, y), color);
 			const f32 inset = ui::Scaled(2.0f);
-			const f32 labelX = isLabelRight
+			const f32 labelX =
+				isLabelRight
 				? std::max(low.x + inset, high.x - inset - ImGui::CalcTextSize(budget.m_Label).x)
 				: low.x + inset;
 
 			isLabelRight = !isLabelRight;
 			// above its line, or below it when the line is too near the top for the text to fit
-			const f32 labelY = std::clamp
-			(
-				y - ImGui::GetFontSize(),
-				low.y,
-				std::max(low.y, high.y - ImGui::GetFontSize())
-			);
+			const f32 labelY = std::clamp(y - ImGui::GetFontSize(), low.y, std::max(low.y, high.y - ImGui::GetFontSize()));
 
 			draw->AddText(ImVec2(labelX, labelY), color, budget.m_Label);
 		}
@@ -110,7 +104,7 @@ namespace
 			return;
 		}
 
-		const f32 step = width / static_cast<f32>(PERFORMANCE_HISTORY_FRAMES - 1);
+		const f32 step = width / static_cast<f32>(editor::PERFORMANCE_HISTORY_FRAMES - 1);
 		const f32 firstX = high.x - step * static_cast<f32>(count - 1);
 		const u32 lineColor = ui::ThemeColor(ui::ColorRole::ACCENT_HOVERED);
 
@@ -124,7 +118,7 @@ namespace
 		draw->PopClipRect();
 	}
 
-	void TextGPUMilliseconds(const PerformanceSample& sample)
+	void TextGPUMilliseconds(const editor::PerformanceSample& sample)
 	{
 		if (sample.m_GpuMs >= 0.0f)
 		{
@@ -136,21 +130,15 @@ namespace
 		}
 	}
 
-	void TextMemory(const PerformanceContext& context)
+	void TextMemory(const editor::PerformanceContext& context)
 	{
 		if (context.m_HasPersistentHeap)
 		{
 			ImGui::Text
 			(
 				"Persistent Heap: %.1f MiB (peak %.1f MiB)",
-				static_cast<double>
-				(
-					static_cast<f32>(context.m_PersistentHeapBytes) / BYTES_PER_MIB
-				),
-				static_cast<double>
-				(
-					static_cast<f32>(context.m_PersistentHeapPeakBytes) / BYTES_PER_MIB
-				)
+				static_cast<double>(static_cast<f32>(context.m_PersistentHeapBytes) / BYTES_PER_MIB),
+				static_cast<double>(static_cast<f32>(context.m_PersistentHeapPeakBytes) / BYTES_PER_MIB)
 			);
 		}
 		else
@@ -164,10 +152,7 @@ namespace
 			(
 				"Scratch Arena: peak %.1f KiB (main thread) of %.0f MiB reserved",
 				static_cast<double>(static_cast<f32>(context.m_ScratchPeakBytes) / BYTES_PER_KIB),
-				static_cast<double>
-				(
-					static_cast<f32>(context.m_ScratchReservedBytes) / BYTES_PER_MIB
-				)
+				static_cast<double>(static_cast<f32>(context.m_ScratchReservedBytes) / BYTES_PER_MIB)
 			);
 		}
 		else
@@ -176,13 +161,9 @@ namespace
 		}
 	}
 
-	void TextDevice(const PerformanceContext& context)
+	void TextDevice(const editor::PerformanceContext& context)
 	{
-		ImGui::Text
-		(
-			"Device: %s",
-			context.m_Device[0] != '\0' ? context.m_Device : "n/a (not reported)"
-		);
+		ImGui::Text("Device: %s", context.m_Device[0] != '\0' ? context.m_Device : "n/a (not reported)");
 
 		ImGui::Text("Backend: %s", context.m_Backend[0] != '\0' ? context.m_Backend : "n/a");
 		ImGui::Text
@@ -193,7 +174,7 @@ namespace
 			static_cast<double>(context.m_UIScale)
 		);
 
-		ImGui::Text("Thermal: %s", ThermalLevelName(context.m_Thermal.m_Level));
+		ImGui::Text("Thermal: %s", editor::ThermalLevelName(context.m_Thermal.m_Level));
 	}
 } // namespace
 
@@ -286,10 +267,7 @@ namespace editor
 				IDLE_POWER_SAVE_LABEL
 			);
 
-			ui::ItemTooltip
-			(
-				"Nothing changed, so the editor rests at a low frame rate. Move the mouse to leave it."
-			);
+			ui::ItemTooltip("Nothing changed, so the editor rests at a low frame rate. Move the mouse to leave it.");
 		}
 
 		ImGui::Text
@@ -301,12 +279,7 @@ namespace editor
 			panel.m_Count
 		);
 
-		DrawFrameTimeSparkline
-		(
-			panel,
-			ImGui::GetContentRegionAvail().x,
-			ui::Scaled(PANEL_SPARKLINE_HEIGHT)
-		);
+		DrawFrameTimeSparkline(panel, ImGui::GetContentRegionAvail().x, ui::Scaled(PANEL_SPARKLINE_HEIGHT));
 
 		ImGui::Text
 		(
@@ -320,11 +293,7 @@ namespace editor
 		ImGui::SeparatorText("Work");
 		ImGui::Text("Draws: %u", sample.m_DrawCount);
 		ImGui::Text("Triangles: %llu", static_cast<unsigned long long>(sample.m_TriangleCount));
-		ImGui::Text
-		(
-			"Upload KiB: %.1f",
-			static_cast<double>(static_cast<f32>(sample.m_UploadBytes) / BYTES_PER_KIB)
-		);
+		ImGui::Text("Upload KiB: %.1f", static_cast<double>(static_cast<f32>(sample.m_UploadBytes) / BYTES_PER_KIB));
 
 		ImGui::SeparatorText("Memory");
 		TextMemory(panel.m_Context);
@@ -344,27 +313,18 @@ namespace editor
 		const f32 margin = ui::Scaled(HUD_MARGIN);
 		const ImVec2 corner = panel.m_HasHUDAnchor
 			? ImVec2(panel.m_HUDAnchorX - margin, panel.m_HUDAnchorY + margin)
-			: ImVec2
-			  (
-				  viewport->WorkPos.x + viewport->WorkSize.x - margin,
-				  viewport->WorkPos.y + margin
-			  );
+			: ImVec2(viewport->WorkPos.x + viewport->WorkSize.x - margin, viewport->WorkPos.y + margin);
 
 		// First use only: after that the user's drag decides. The first frames follow the corner while the layout settles.
 		const bool isSettling = panel.m_HUDFrameCount < HUD_PLACEMENT_SETTLE_FRAMES;
 		++panel.m_HUDFrameCount;
-		ImGui::SetNextWindowPos
-		(
-			corner,
-			isSettling ? ImGuiCond_Always : ImGuiCond_FirstUseEver,
-			ImVec2(1.0f, 0.0f)
-		);
+		ImGui::SetNextWindowPos(corner, isSettling ? ImGuiCond_Always : ImGuiCond_FirstUseEver, ImVec2(1.0f, 0.0f));
 
 		ImGui::SetNextWindowViewport(viewport->ID);
 		ImGui::SetNextWindowBgAlpha(HUD_BACKGROUND_ALPHA);
 		const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoDocking |
-			ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings |
-			ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav;
+			ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing |
+			ImGuiWindowFlags_NoNav;
 
 		if (ImGui::Begin("Performance HUD", nullptr, flags))
 		{
@@ -405,12 +365,7 @@ namespace editor
 				static_cast<double>(static_cast<f32>(sample.m_UploadBytes) / BYTES_PER_KIB)
 			);
 
-			DrawFrameTimeSparkline
-			(
-				panel,
-				ui::Scaled(HUD_SPARKLINE_WIDTH),
-				ui::Scaled(HUD_SPARKLINE_HEIGHT)
-			);
+			DrawFrameTimeSparkline(panel, ui::Scaled(HUD_SPARKLINE_WIDTH), ui::Scaled(HUD_SPARKLINE_HEIGHT));
 		}
 
 		ImGui::End();

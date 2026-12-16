@@ -50,13 +50,7 @@ namespace
 	};
 
 	// Compiles `count` distinct texts at the same time (as many as the service's blocking threads allow).
-	BatchTiming CompileBatch(
-		ShaderService& service,
-		const std::string& hlsl,
-		ShaderTarget target,
-		u32 count,
-		u32 seed
-	)
+	BatchTiming CompileBatch(ShaderService& service, const std::string& hlsl, ShaderTarget target, u32 count, u32 seed)
 	{
 		const double start = NowSeconds();
 
@@ -137,8 +131,7 @@ int main(int argc, char** argv)
 		return 1;
 	}
 
-	graph::Graph g =
-		graph::CreateGraph({ .m_TypeRules = MakeTypeRules(), .m_ShouldRecordHistory = false });
+	graph::Graph g = graph::CreateGraph({ .m_TypeRules = MakeTypeRules(), .m_ShouldRecordHistory = false });
 
 	BuildChain(g, catalogue, NODE_COUNT);
 	IR ir;
@@ -211,11 +204,10 @@ int main(int argc, char** argv)
 			for (const u32 workers : WORKER_COUNTS)
 			{
 				jobs::JobSystem jobSystem({ .m_WorkerThreadCount = 1,
-											.m_BlockingThreadCount = workers });
+					.m_BlockingThreadCount = workers });
 
 				const double createStart = NowSeconds();
-				ShaderService* service =
-					ShaderServiceCreate({ .m_UseInProcessCompiler = isInProcess }, &jobSystem);
+				ShaderService* service = ShaderServiceCreate({ .m_UseInProcessCompiler = isInProcess }, &jobSystem);
 
 				std::string reason;
 
@@ -264,11 +256,7 @@ int main(int argc, char** argv)
 
 				if (isInProcess)
 				{
-					std::printf
-					(
-						"           (compiler instances created: %u)\n",
-						InProcessInstanceCount(*service)
-					);
+					std::printf("           (compiler instances created: %u)\n", InProcessInstanceCount(*service));
 				}
 
 				ShaderServiceDestroy(service);

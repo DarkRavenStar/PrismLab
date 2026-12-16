@@ -102,11 +102,7 @@ namespace render::gputest
 		return ok;
 	}
 
-	PictureDifference ComparePictures(
-		const std::vector<u8>& a,
-		const std::vector<u8>& b,
-		u32 badThreshold
-	)
+	PictureDifference ComparePictures(const std::vector<u8>& a, const std::vector<u8>& b, u32 badThreshold)
 	{
 		PictureDifference result;
 		const size_t pixels = std::min(a.size(), b.size()) / 4;
@@ -125,10 +121,7 @@ namespace render::gputest
 
 			for (u32 c = 0; c < 3; ++c)  // alpha is always 255
 			{
-				const u32 d = static_cast<u32>
-				(
-					std::abs(static_cast<int>(a[p * 4 + c]) - static_cast<int>(b[p * 4 + c]))
-				);
+				const u32 d = static_cast<u32>(std::abs(static_cast<int>(a[p * 4 + c]) - static_cast<int>(b[p * 4 + c])));
 
 				sum += d;
 				worst = std::max(worst, d);

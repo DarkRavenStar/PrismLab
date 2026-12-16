@@ -20,11 +20,7 @@ namespace material
 		};  // no scratch arenas: ScratchScope falls back to the persistent heap
 
 		// Scratch memory of this thread for the lowering tables; rewound when the material is done.
-		core::ScratchScope scratch
-		(
-			context.m_Memory != nullptr ? *context.m_Memory : HEAP_ONLY,
-			threadIndex
-		);
+		core::ScratchScope scratch(context.m_Memory != nullptr ? *context.m_Memory : HEAP_ONLY, threadIndex);
 
 		result = CompileResult{};
 		result.m_IsOk = Lower
@@ -50,7 +46,7 @@ namespace material
 		{
 			result.m_IsOk = false;
 			result.m_Diagnostics.push_back({ .m_Code = DiagnosticCode::INVALID_IR,
-											 .m_Message = error });
+				.m_Message = error });
 
 			return;
 		}
@@ -74,8 +70,7 @@ namespace material
 	{
 		PROFILE_ZONE("material::CompileMaterials");
 		jobs::JobSystem& jobSystem = *context.m_Jobs;
-		const u32 count =
-			static_cast<u32>(requests.size() < results.size() ? requests.size() : results.size());
+		const u32 count = static_cast<u32>(requests.size() < results.size() ? requests.size() : results.size());
 
 		jobs::ParallelFor
 		(
@@ -159,14 +154,7 @@ namespace material
 			{
 				for (u32 x = 0; x < width; ++x)
 				{
-					Interpret
-					(
-						ir,
-						ImagePixelInputs(x, y, width, height),
-						parameters,
-						values,
-						&surface
-					);
+					Interpret(ir, ImagePixelInputs(x, y, width, height), parameters, values, &surface);
 
 					Vec4* out = &colors[(static_cast<size_t>(y) * width + x) * perPixel];
 

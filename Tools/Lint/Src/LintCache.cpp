@@ -43,11 +43,7 @@ namespace prismlint
 		void PutLines(std::string& out, const std::vector<std::uint32_t>& lines)
 		{
 			Put<std::uint32_t>(out, static_cast<std::uint32_t>(lines.size()));
-			out.append
-			(
-				reinterpret_cast<const char*>(lines.data()),
-				lines.size() * sizeof(std::uint32_t)
-			);
+			out.append(reinterpret_cast<const char*>(lines.data()), lines.size() * sizeof(std::uint32_t));
 		}
 
 		// Reads values out of a view; a read past its end sets the failure flag and yields zeros, so a damaged record never reads
@@ -210,8 +206,7 @@ namespace prismlint
 
 			for (;;)
 			{
-				const DWORD length =
-					GetModuleFileNameW(nullptr, path.data(), static_cast<DWORD>(path.size()));
+				const DWORD length = GetModuleFileNameW(nullptr, path.data(), static_cast<DWORD>(path.size()));
 
 				if (length == 0)
 				{
@@ -266,11 +261,7 @@ namespace prismlint
 		for (const std::uint16_t position : kind.m_RegexPositions)
 		{
 			Put<std::uint16_t>(out, position);
-			PutLines
-			(
-				out,
-				position < findings.m_RegexLines.size() ? findings.m_RegexLines[position] : NO_LINES
-			);
+			PutLines(out, position < findings.m_RegexLines.size() ? findings.m_RegexLines[position] : NO_LINES);
 		}
 
 		if ((kind.m_Computed & COMPUTED_FUNCTIONS) != 0)
@@ -358,8 +349,7 @@ namespace prismlint
 		}
 	}
 
-	bool LintCache::Find(std::string_view path, const FileStamp& stamp, std::string_view& record)
-		const
+	bool LintCache::Find(std::string_view path, const FileStamp& stamp, std::string_view& record) const
 	{
 		const auto found = m_Records.find(path);
 
@@ -393,8 +383,7 @@ namespace prismlint
 		out.m_HasMovableAnonymous = reader.Get<std::uint8_t>() != 0;
 		const std::size_t regexCount = reader.Get<std::uint16_t>();
 
-		if (!reader.IsOk() || computed != kind.m_Computed ||
-			regexCount != kind.m_RegexPositions.size())
+		if (!reader.IsOk() || computed != kind.m_Computed || regexCount != kind.m_RegexPositions.size())
 		{
 			return false;
 		}

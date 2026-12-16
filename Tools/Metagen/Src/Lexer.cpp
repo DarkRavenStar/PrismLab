@@ -28,8 +28,7 @@ namespace metagen
 			{
 				while (true)
 				{
-					const void* newline =
-						std::memchr(m_Position, '\n', static_cast<size_t>(to - m_Position));
+					const void* newline = std::memchr(m_Position, '\n', static_cast<size_t>(to - m_Position));
 
 					if (!newline)
 					{
@@ -64,8 +63,7 @@ namespace metagen
 
 			const char* bracket = static_cast<const char*>(found);
 
-			if (bracket - begin >= 2 && bracket[-1] == '/' && bracket[-2] == '/' &&
-				bracket + 1 < end && bracket[1] == '[')
+			if (bracket - begin >= 2 && bracket[-1] == '/' && bracket[-2] == '/' && bracket + 1 < end && bracket[1] == '[')
 			{
 				return true;
 			}
@@ -147,13 +145,11 @@ namespace metagen
 			void ScanLineComment()
 			{
 				const char* position = m_Cursor.m_Position;
-				const void* newline =
-					std::memchr(position, '\n', static_cast<size_t>(m_Cursor.m_End - position));
+				const void* newline = std::memchr(position, '\n', static_cast<size_t>(m_Cursor.m_End - position));
 
 				const char* lineEnd = newline ? static_cast<const char*>(newline) : m_Cursor.m_End;
 				const bool isCommentTagStart = m_CommentTags && !m_HasTokenOnLine &&
-					lineEnd - position >= COMMENT_TAG_OPENER_LENGTH && position[2] == '[' &&
-					position[3] == '[';
+					lineEnd - position >= COMMENT_TAG_OPENER_LENGTH && position[2] == '[' && position[3] == '[';
 
 				m_Cursor.m_Position = lineEnd;
 
@@ -189,8 +185,7 @@ namespace metagen
 			// Skips a /* */ comment, counting the newlines inside it.
 			void ScanBlockComment()
 			{
-				const toolscommon::ScanResult comment =
-					toolscommon::ScanBlockComment(m_Cursor.m_Position + 2, m_Cursor.m_End);
+				const toolscommon::ScanResult comment = toolscommon::ScanBlockComment(m_Cursor.m_Position + 2, m_Cursor.m_End);
 
 				if (!comment.m_IsTerminated)
 				{
@@ -210,11 +205,9 @@ namespace metagen
 
 				while (true)
 				{
-					const void* newline =
-						std::memchr(position, '\n', static_cast<size_t>(m_Cursor.m_End - position));
+					const void* newline = std::memchr(position, '\n', static_cast<size_t>(m_Cursor.m_End - position));
 
-					const char* lineEnd =
-						newline ? static_cast<const char*>(newline) : m_Cursor.m_End;
+					const char* lineEnd = newline ? static_cast<const char*>(newline) : m_Cursor.m_End;
 					const char* last = lineEnd;
 
 					while (last > position && IsLineTrailingSpace(last[-1]))
@@ -247,8 +240,7 @@ namespace metagen
 					++position;
 				}
 
-				const bool isQuoteNext =
-					position < m_Cursor.m_End && (*position == '"' || *position == '\'');
+				const bool isQuoteNext = position < m_Cursor.m_End && (*position == '"' || *position == '\'');
 
 				if (isQuoteNext && ScanPrefixedLiteral(begin, position))
 				{
@@ -265,12 +257,7 @@ namespace metagen
 				// Only the five raw-string prefixes of C++ open a raw string; any other identifier that ends in R
 				// (BAR"x") is an identifier followed by an ordinary string.
 				bool isRawPrefix = false;
-				const bool isPrefix = toolscommon::IsStringPrefix
-				(
-					begin,
-					static_cast<size_t>(quote - begin),
-					isRawPrefix
-				);
+				const bool isPrefix = toolscommon::IsStringPrefix(begin, static_cast<size_t>(quote - begin), isRawPrefix);
 
 				if (!isPrefix)
 				{
@@ -289,16 +276,12 @@ namespace metagen
 					return false;
 				}
 
-				const toolscommon::ScanResult rawString =
-					toolscommon::ScanRawString(quote, m_Cursor.m_End);
+				const toolscommon::ScanResult rawString = toolscommon::ScanRawString(quote, m_Cursor.m_End);
 
 				if (!rawString.m_IsTerminated)
 				{
-					Fail
-					(
-						rawString.m_IsMalformed ? "malformed raw string literal"
-												: "unterminated raw string literal"
-					);
+					Fail(rawString.m_IsMalformed ? "malformed raw string literal"
+						: "unterminated raw string literal");
 
 					return true;
 				}
@@ -312,8 +295,7 @@ namespace metagen
 			// Scans a quoted literal starting at `quote` and emits a STRING token that begins at `begin`.
 			void ScanQuotedLiteral(const char* begin, const char* quote)
 			{
-				const toolscommon::ScanResult literal =
-					toolscommon::ScanQuoted(quote, m_Cursor.m_End);
+				const toolscommon::ScanResult literal = toolscommon::ScanQuoted(quote, m_Cursor.m_End);
 
 				if (!literal.m_IsTerminated)
 				{

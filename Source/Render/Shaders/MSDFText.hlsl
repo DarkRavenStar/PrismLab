@@ -53,13 +53,8 @@ struct VertexOutput
 VertexOutput VSMsdfText(VertexInput input)
 {
 	VertexOutput output;
-	output.clip = float4
-	(
-		input.position.x / g_View.viewport.x * 2.0 - 1.0,
-		1.0 - input.position.y / g_View.viewport.y * 2.0,
-		0.0,
-		1.0
-	);
+	output.clip =
+		float4(input.position.x / g_View.viewport.x * 2.0 - 1.0, 1.0 - input.position.y / g_View.viewport.y * 2.0, 0.0, 1.0);
 
 	output.uv = input.uv;
 	output.color = input.color;
@@ -91,19 +86,16 @@ float4 ShadeText(float2 uv, float4 color)
 	const float fillAlpha = EdgeCoverage(distance, antiAliasHalfWidth) * color.a;
 	float3 premultiplied = color.rgb * fillAlpha;
 	float alpha = fillAlpha;
-	const float outlineAlpha =
-		EdgeCoverage(distance + g_Text.style.y, antiAliasHalfWidth) * g_Text.outlineColor.a;
+	const float outlineAlpha = EdgeCoverage(distance + g_Text.style.y, antiAliasHalfWidth) * g_Text.outlineColor.a;
 	premultiplied += g_Text.outlineColor.rgb * outlineAlpha * (1.0 - alpha);
 	alpha += outlineAlpha * (1.0 - alpha);
 
 	if (g_Text.shadowColor.a > 0.0)
 	{
-		const float shadowDistance =
-			Median(g_Atlas.Sample(g_AtlasSampler, uv - g_Text.shadow.xy).rgb) - 0.5 +
+		const float shadowDistance = Median(g_Atlas.Sample(g_AtlasSampler, uv - g_Text.shadow.xy).rgb) - 0.5 +
 			g_Text.style.x;
 		const float shadowHalfWidth = max(g_Text.style.z, max(antiAliasHalfWidth, 1.0e-6));
-		const float shadowAlpha =
-			EdgeCoverage(shadowDistance + g_Text.style.y, shadowHalfWidth) * g_Text.shadowColor.a;
+		const float shadowAlpha = EdgeCoverage(shadowDistance + g_Text.style.y, shadowHalfWidth) * g_Text.shadowColor.a;
 		premultiplied += g_Text.shadowColor.rgb * shadowAlpha * (1.0 - alpha);
 		alpha += shadowAlpha * (1.0 - alpha);
 	}

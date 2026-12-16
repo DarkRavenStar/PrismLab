@@ -428,10 +428,10 @@ TEST_CASE("EditorNodeSettingsApplyThroughTheDocumentWithUndo")
 		{
 			flagEdit
 			(
-				"m_ShowThumbnail",
-				offsetof(editor::NodeSettings, m_ShowThumbnail),
-				isOn,
-				isOff
+			"m_ShowThumbnail",
+			offsetof(editor::NodeSettings, m_ShowThumbnail),
+			isOn,
+			isOff
 			),
 			flagEdit("m_IsBypassed", offsetof(editor::NodeSettings, m_IsBypassed), isOff, isOn),
 		};
@@ -477,15 +477,11 @@ TEST_CASE("EditorNodeSettingsTypeTableIsGenerated")
 	CHECK(type->m_FieldCount == 5);
 	const reflect::FieldInfo* width = reflect::FindField(*type, "m_Width");
 	REQUIRE(width != nullptr);
-	const reflect::Attribute* minAttribute =
-		reflect::FindAttribute(width->m_Attributes, width->m_AttributeCount, "min");
+	const reflect::Attribute* minAttribute = reflect::FindAttribute(width->m_Attributes, width->m_AttributeCount, "min");
 
 	REQUIRE(minAttribute != nullptr);
 	CHECK(std::string(minAttribute->m_Value) == "160.0f");
-	CHECK
-	(
-		reflect::FindAttribute(width->m_Attributes, width->m_AttributeCount, "ui.drag") != nullptr
-	);
+	CHECK(reflect::FindAttribute(width->m_Attributes, width->m_AttributeCount, "ui.drag") != nullptr);
 }
 
 // No process-wide registry: two applications (or two tests) in one process each own one and both inspectors work.
@@ -532,9 +528,7 @@ TEST_CASE("InspectorRowsFollowTheReflectedFields")
 
 	CHECK(rows[0].m_Label == "Show Thumbnail");
 	CHECK(rows[4].m_Widget == ui::InspectorWidget::DRAG_FLOAT);
-	CHECK((
-		rows[4].m_FieldPath == "m_Width" && rows[4].m_Minimum == 160.0 && rows[4].m_Maximum == 480.0
-	));
+	CHECK((rows[4].m_FieldPath == "m_Width" && rows[4].m_Minimum == 160.0 && rows[4].m_Maximum == 480.0));
 
 	CHECK(!rows[4].m_Tooltip.empty());
 
@@ -544,11 +538,7 @@ TEST_CASE("InspectorRowsFollowTheReflectedFields")
 	ui::BuildInspectorRows(*shadowType, rows);
 	REQUIRE(rows.size() == 5);
 	CHECK(rows[0].m_Widget == ui::InspectorWidget::CHECKBOX);
-	CHECK
-	(
-		(rows[1].m_Widget == ui::InspectorWidget::DRAG_INT && rows[1].m_Minimum == 64.0 &&
-		 rows[1].m_Maximum == 8192.0)
-	);
+	CHECK((rows[1].m_Widget == ui::InspectorWidget::DRAG_INT && rows[1].m_Minimum == 64.0 && rows[1].m_Maximum == 8192.0));
 
 	CHECK(rows[2].m_Widget == ui::InspectorWidget::DRAG_FLOAT);
 
@@ -571,17 +561,9 @@ TEST_CASE("InspectorRowsFollowTheReflectedFields")
 	edit.m_Offset = reflect::FindField(*nodeType, "m_Width")->m_Offset;
 	const f32 oldWidth = settings.m_Width;
 	const f32 newWidth = 300.0f;
-	edit.m_OldBytes.assign
-	(
-		reinterpret_cast<const u8*>(&oldWidth),
-		reinterpret_cast<const u8*>(&oldWidth) + sizeof oldWidth
-	);
+	edit.m_OldBytes.assign(reinterpret_cast<const u8*>(&oldWidth), reinterpret_cast<const u8*>(&oldWidth) + sizeof oldWidth);
 
-	edit.m_NewBytes.assign
-	(
-		reinterpret_cast<const u8*>(&newWidth),
-		reinterpret_cast<const u8*>(&newWidth) + sizeof newWidth
-	);
+	edit.m_NewBytes.assign(reinterpret_cast<const u8*>(&newWidth), reinterpret_cast<const u8*>(&newWidth) + sizeof newWidth);
 
 	ui::ApplyFieldEdit(&settings, edit, true);
 	CHECK(settings.m_Width == newWidth);
@@ -613,9 +595,7 @@ TEST_CASE("EditorSettingsRoundTripAndTolerateChangedFiles")
 	const std::string otherText =
 		"{\"m_Version\": 7, \"m_Future\": [1, 2], \"m_Settings\": {\"m_ShowMinimap\": false, \"m_Unknown\": true}}";
 	REQUIRE(editor::ReadSettingsText(registry, otherText, fromOtherBuild, nullptr));
-	CHECK((
-		fromOtherBuild.m_ShowGrid && !fromOtherBuild.m_ShowMinimap && fromOtherBuild.m_ShowOverlays
-	));
+	CHECK((fromOtherBuild.m_ShowGrid && !fromOtherBuild.m_ShowMinimap && fromOtherBuild.m_ShowOverlays));
 
 	// A broken file is an error and changes nothing.
 	editor::UserSettings untouched;
@@ -745,8 +725,7 @@ TEST_CASE("EditorMaterialXExportImportReplacesTheDocument")
 	editor::Workspace workspace;
 	editor::LoadScene(workspace, "pbr");
 	REQUIRE(editor::CanExportMaterialX(workspace));
-	const material::MaterialDescription before =
-		static_cast<editor::MaterialDocument&>(*workspace.m_Document).Describe();
+	const material::MaterialDescription before = static_cast<editor::MaterialDocument&>(*workspace.m_Document).Describe();
 
 	std::string text;
 	REQUIRE(editor::ExportMaterialXText(workspace, text));
@@ -762,26 +741,18 @@ TEST_CASE("EditorMaterialXExportImportReplacesTheDocument")
 	workspace.m_Document->Update();
 	const editor::MaterialResult* result = workspace.m_Document->Material();
 	CHECK((result && result->m_IsOk && result->m_BaseColor[0] > result->m_BaseColor[2]));
-	const material::MaterialDescription after =
-		static_cast<editor::MaterialDocument&>(*workspace.m_Document).Describe();
+	const material::MaterialDescription after = static_cast<editor::MaterialDocument&>(*workspace.m_Document).Describe();
 
 	std::string difference;
-	CHECK_MESSAGE
-	(
-		material::AreEquivalent(before, after, editor::MaterialCatalogue(), 1e-5f, &difference),
-		difference.c_str()
-	);
+	CHECK_MESSAGE(material::AreEquivalent(before, after, editor::MaterialCatalogue(), 1e-5f, &difference), difference.c_str());
 
 	// xpos is stored divided by 200
 	CHECK(std::fabs(after.m_Nodes[6].m_Position.x - before.m_Nodes[6].m_Position.x) < 0.01f);
 
 	// A file that is not MaterialX leaves the document alone and logs an error.
 	const editor::IDocument* current = workspace.m_Document.get();
-	CHECK
-	(
-		(!editor::ImportMaterialXText(workspace, "<html/>", "bad") &&
-		 workspace.m_Document.get() == current)
-	);
+	CHECK((!editor::ImportMaterialXText(workspace, "<html/>", "bad") &&
+		workspace.m_Document.get() == current));
 
 	CHECK(workspace.m_Log.back().m_Level == editor::LogLevel::ERR);
 }

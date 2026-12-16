@@ -69,11 +69,7 @@ namespace scene
 		return text;
 	}
 
-	SceneCheck SceneFromJSON(
-		SceneTables& scene,
-		std::string_view text,
-		const reflect::Registry& registry
-	)
+	SceneCheck SceneFromJSON(SceneTables& scene, std::string_view text, const reflect::Registry& registry)
 	{
 		const reflect::TypeInfo* type = SceneTablesType(registry);
 
@@ -87,10 +83,9 @@ namespace scene
 
 		if (!parsed.m_IsOk)
 		{
-			return
-			{ .m_IsValid = false,
-					 .m_Message =
-						 parsed.m_Message + " at offset " + std::to_string(parsed.m_Offset) };
+			return { .m_IsValid = false,
+				.m_Message =
+				parsed.m_Message + " at offset " + std::to_string(parsed.m_Offset) };
 		}
 
 		const SceneCheck saved = CheckSavedColumns(incoming);
@@ -119,8 +114,8 @@ namespace scene
 		// migrated (renamed or new fields take their defaults, removed ones are ignored); a field whose value no longer fits
 		// its type already failed in ReadJSON above. The load says so instead of passing silently.
 		const u64 currentLayout = LocalsLayoutHash(registry);
-		const bool isLayoutChanged = incoming.m_LocalsLayoutHash != 0 && currentLayout != 0 &&
-			incoming.m_LocalsLayoutHash != currentLayout;
+		const bool isLayoutChanged =
+			incoming.m_LocalsLayoutHash != 0 && currentLayout != 0 && incoming.m_LocalsLayoutHash != currentLayout;
 		ClearScene(scene); // frees the old handles and keeps their generations
 		scene.m_FileVersion = incoming.m_FileVersion;
 		scene.m_LocalsLayoutHash = currentLayout;
@@ -134,20 +129,14 @@ namespace scene
 
 		if (result.m_IsValid && isLayoutChanged)
 		{
-			result.m_Message =
-				std::string("migrated: the file was written with another layout of ") +
-				LOCALS_TYPE + " (fields were matched by name)";
+			result.m_Message = std::string("migrated: the file was written with another layout of ") + LOCALS_TYPE +
+				" (fields were matched by name)";
 		}
 
 		return result;
 	}
 
-	bool SaveSceneFile(
-		SceneTables& scene,
-		const reflect::Registry& registry,
-		const char* path,
-		std::string* error
-	)
+	bool SaveSceneFile(SceneTables& scene, const reflect::Registry& registry, const char* path, std::string* error)
 	{
 		std::string text = SceneToJSON(scene, registry, true);
 
@@ -164,12 +153,7 @@ namespace scene
 
 		if (status != platform::PlatformStatus::OK)
 		{
-			SetError
-			(
-				error,
-				std::string("cannot write ") + path + " (" +
-					platform::GetPlatformStatusName(status) + ")"
-			);
+			SetError(error, std::string("cannot write ") + path + " (" + platform::GetPlatformStatusName(status) + ")");
 
 			return false;
 		}
@@ -177,12 +161,7 @@ namespace scene
 		return true;
 	}
 
-	bool LoadSceneFile(
-		SceneTables& scene,
-		const reflect::Registry& registry,
-		const char* path,
-		std::string* error
-	)
+	bool LoadSceneFile(SceneTables& scene, const reflect::Registry& registry, const char* path, std::string* error)
 	{
 		std::string text;
 

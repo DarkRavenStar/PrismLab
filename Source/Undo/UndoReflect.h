@@ -44,12 +44,7 @@ namespace undo
 
 	// True when `size` payload bytes in `encoding` can be written into `field`: any text into a std::string,
 	// whole elements into a std::vector of plain data, at most the field's own bytes into a field of plain data.
-	bool IsPayloadValidForField
-	(
-		const reflect::FieldInfo& field,
-		PayloadEncoding encoding,
-		u64 size
-	);
+	bool IsPayloadValidForField(const reflect::FieldInfo& field, PayloadEncoding encoding, u64 size);
 
 	// Compares `before` and `after` (both of `type`) field by field and records one change per changed field.
 	// `pathPrefix` starts every m_Path ("m_Settings." gives "m_Settings.m_Roughness"); `baseOffset` is added to every

@@ -48,8 +48,7 @@ namespace
 	// Atomic, like the editor's saves: a failed export never leaves half a file where a good one was.
 	bool WriteFile(const char* path, const std::string& text)
 	{
-		return platform::WriteFileAtomically(path, std::string_view(text)) ==
-			platform::PlatformStatus::OK;
+		return platform::WriteFileAtomically(path, std::string_view(text)) == platform::PlatformStatus::OK;
 	}
 
 	void PrintReport(const material::Report& report)
@@ -58,28 +57,17 @@ namespace
 
 		for (const material::Message& message : report.m_Messages)
 		{
-			std::fprintf
-			(
-				stderr,
-				"%s: %s\n",
-				SEVERITY_NAMES[static_cast<unsigned>(message.m_Severity)],
-				message.m_Text.c_str()
-			);
+			std::fprintf(stderr, "%s: %s\n", SEVERITY_NAMES[static_cast<unsigned>(message.m_Severity)], message.m_Text.c_str());
 		}
 	}
 
 	// Lowers and compiles a description; prints diagnostics. HLSL text goes to `hlsl` when the graph compiles.
-	bool Compile(
-		const material::MaterialDescription& description,
-		const material::NodeCatalog& catalogue,
-		std::string& hlsl
-	)
+	bool Compile(const material::MaterialDescription& description, const material::NodeCatalog& catalogue, std::string& hlsl)
 	{
 		graph::Graph g = graph::CreateGraph({ .m_TypeRules = material::MakeTypeRules() });
 		material::SocketDefaults defaults;
 		u32 failedLink = material::NO_FAILED_LINK;
-		const graph::Error buildError =
-			material::BuildGraph(description, catalogue, g, defaults, &failedLink);
+		const graph::Error buildError = material::BuildGraph(description, catalogue, g, defaults, &failedLink);
 
 		bool isOk = buildError == graph::Error::NONE;
 
@@ -98,12 +86,7 @@ namespace
 			}
 			else
 			{
-				std::fprintf
-				(
-					stderr,
-					"error: the material graph cannot be built: %s\n",
-					graph::ErrorName(buildError)
-				);
+				std::fprintf(stderr, "error: the material graph cannot be built: %s\n", graph::ErrorName(buildError));
 			}
 		}
 
@@ -157,14 +140,8 @@ namespace
 		}
 
 		material::Report report;
-		const bool isImported = material::ImportMaterialX
-		(
-			text,
-			catalogue,
-			{ .m_MaterialName = arguments.m_Material },
-			description,
-			report
-		);
+		const bool isImported =
+			material::ImportMaterialX(text, catalogue, { .m_MaterialName = arguments.m_Material }, description, report);
 
 		PrintReport(report);
 
@@ -211,8 +188,7 @@ namespace
 	{
 		std::string text;
 		material::Report exportReport;
-		const bool isExported =
-			material::ExportMaterialX(description, catalogue, text, exportReport);
+		const bool isExported = material::ExportMaterialX(description, catalogue, text, exportReport);
 
 		PrintReport(exportReport);
 
@@ -238,12 +214,7 @@ namespace
 
 		if (!material::BuildNodeCatalog(registry, catalogue, &errors))
 		{
-			std::fprintf
-			(
-				stderr,
-				"error: this build has no material node catalogue\n%s",
-				errors.c_str()
-			);
+			std::fprintf(stderr, "error: this build has no material node catalogue\n%s", errors.c_str());
 
 			return EXIT_FAILED;
 		}
@@ -263,12 +234,7 @@ namespace
 
 			if (description.m_Nodes.empty())
 			{
-				std::fprintf
-				(
-					stderr,
-					"error: unknown sample %s (known: copper)\n",
-					arguments.m_Sample
-				);
+				std::fprintf(stderr, "error: unknown sample %s (known: copper)\n", arguments.m_Sample);
 
 				return EXIT_FAILED;
 			}
@@ -302,12 +268,7 @@ namespace
 
 		if (report.empty())
 		{
-			std::fprintf
-			(
-				stderr,
-				"error: no reflected struct matches %s, or the line size is 0\n",
-				filter.c_str()
-			);
+			std::fprintf(stderr, "error: no reflected struct matches %s, or the line size is 0\n", filter.c_str());
 
 			return EXIT_FAILED;
 		}
@@ -364,11 +325,9 @@ namespace
 			return EXIT_OK;
 		}
 
-		arguments.m_ImportPath =
-			storage.m_ImportMtlx.empty() ? nullptr : storage.m_ImportMtlx.c_str();
+		arguments.m_ImportPath = storage.m_ImportMtlx.empty() ? nullptr : storage.m_ImportMtlx.c_str();
 
-		arguments.m_ExportPath =
-			storage.m_ExportMtlx.empty() ? nullptr : storage.m_ExportMtlx.c_str();
+		arguments.m_ExportPath = storage.m_ExportMtlx.empty() ? nullptr : storage.m_ExportMtlx.c_str();
 
 		arguments.m_HlslPath = storage.m_Hlsl.empty() ? nullptr : storage.m_Hlsl.c_str();
 		arguments.m_Material = storage.m_Material.c_str();

@@ -57,13 +57,7 @@ PostOutput VSPost(uint vertexIndex : SV_VertexID)
 
 // The 13-tap downsample of the "next generation post processing" talk (Jimenez, 2014): four overlapping 2x2 box groups and the
 // centre, weighted 0.125 each for the corners groups and 0.5 in all for the middle, so no texel of the finer level is skipped.
-float3 Downsample13(
-	Texture2D source,
-	SamplerState sourceSampler,
-	float2 uv,
-	float2 texel,
-	float limit
-)
+float3 Downsample13(Texture2D source, SamplerState sourceSampler, float2 uv, float2 texel, float limit)
 {
 	const float3 a = min(source.Sample(sourceSampler, uv + texel * float2(-2.0, -2.0)).rgb, limit);
 	const float3 b = min(source.Sample(sourceSampler, uv + texel * float2(0.0, -2.0)).rgb, limit);
@@ -79,8 +73,7 @@ float3 Downsample13(
 	const float3 l = min(source.Sample(sourceSampler, uv + texel * float2(-1.0, 1.0)).rgb, limit);
 	const float3 m = min(source.Sample(sourceSampler, uv + texel * float2(1.0, 1.0)).rgb, limit);
 
-	return e * 0.125 + (a + c + g + i) * 0.03125 + (b + d + f + h) * 0.0625 +
-		(j + k + l + m) * 0.125;
+	return e * 0.125 + (a + c + g + i) * 0.03125 + (b + d + f + h) * 0.0625 + (j + k + l + m) * 0.125;
 }
 
 // Soft-knee threshold on the brightest channel: nothing below threshold - knee, a quadratic ramp across the knee, linear above.
@@ -99,19 +92,14 @@ float4 PSBloomBright(PostOutput input)
 	: SV_Target0
 {
 	const float3 exposed =
-		Downsample13(g_First, g_FirstSampler, input.uv, g_Post.texel.xy, BLOOM_INPUT_LIMIT) *
-		g_Post.exposureBloom.x;
+		Downsample13(g_First, g_FirstSampler, input.uv, g_Post.texel.xy, BLOOM_INPUT_LIMIT) * g_Post.exposureBloom.x;
 	return float4(BrightPass(exposed, g_Post.threshold.x, g_Post.threshold.y), 1.0);
 }
 
 float4 PSBloomDown(PostOutput input)
 	: SV_Target0
 {
-	return float4
-	(
-		Downsample13(g_First, g_FirstSampler, input.uv, g_Post.texel.xy, BLOOM_INPUT_LIMIT),
-		1.0
-	);
+	return float4(Downsample13(g_First, g_FirstSampler, input.uv, g_Post.texel.xy, BLOOM_INPUT_LIMIT), 1.0);
 }
 
 // One level of the blurred copies of the opaque scene that glass refracts: the same 13-tap downsample, without the bloom limit
@@ -119,11 +107,7 @@ float4 PSBloomDown(PostOutput input)
 float4 PSSceneDown(PostOutput input)
 	: SV_Target0
 {
-	return float4
-	(
-		Downsample13(g_First, g_FirstSampler, input.uv, g_Post.texel.xy, SCENE_INPUT_LIMIT),
-		1.0
-	);
+	return float4(Downsample13(g_First, g_FirstSampler, input.uv, g_Post.texel.xy, SCENE_INPUT_LIMIT), 1.0);
 }
 
 // The coarser level (first texture, half the size of the target) through a 3x3 tent, scaled by the scatter, plus this level's own
@@ -142,11 +126,7 @@ float4 PSBloomUp(PostOutput input)
 	coarse += g_First.Sample(g_FirstSampler, input.uv + texel * float2(0.0, 1.0)).rgb * 2.0;
 	coarse += g_First.Sample(g_FirstSampler, input.uv + texel * float2(1.0, 1.0)).rgb;
 	coarse *= 1.0 / 16.0;
-	return float4
-	(
-		g_Second.Sample(g_SecondSampler, input.uv).rgb + coarse * g_Post.exposureBloom.z,
-		1.0
-	);
+	return float4(g_Second.Sample(g_SecondSampler, input.uv).rgb + coarse * g_Post.exposureBloom.z, 1.0);
 }
 
 // Scene (first texture) plus bloom (second texture, half size), exposure, tone curve and sRGB: the picture.

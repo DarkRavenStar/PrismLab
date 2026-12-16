@@ -50,12 +50,7 @@ namespace render
 
 	// Creates the textures of `ibl` and uploads them in a frame of its own (call outside BeginFrame/EndFrame). `textures`
 	// must hold none. False when a texture could not be created or filled; `textures` is then empty again.
-	bool CreateEnvironmentTextures
-	(
-		Device& device,
-		const BakedIBL& ibl,
-		EnvironmentTextures& textures
-	);
+	bool CreateEnvironmentTextures(Device& device, const BakedIBL& ibl, EnvironmentTextures& textures);
 
 	void DestroyEnvironmentTextures(Device& device, EnvironmentTextures& textures);
 } // namespace render

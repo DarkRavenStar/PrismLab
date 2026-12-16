@@ -100,10 +100,5 @@ namespace editor
 
 	// `editorGpu` must still hold the device the viewer was made on.
 	// `loadJobs` is the one given to UpdateModelViewerGPU: a load still in flight is canceled and waited for.
-	void DestroyModelViewerGPU
-	(
-		ModelViewerGPU& gpu,
-		EditorGPU& editorGpu,
-		jobs::JobSystem* loadJobs = nullptr
-	);
+	void DestroyModelViewerGPU(ModelViewerGPU& gpu, EditorGPU& editorGpu, jobs::JobSystem* loadJobs = nullptr);
 } // namespace editor

@@ -19,7 +19,7 @@ namespace codeformat
 		char PunctuationAt(const SourceText& source, const TokenTable& tokens, u32 i)
 		{
 			return tokens.m_Types[i] == TokenType::PUNCTUATION ? source.m_Text[tokens.m_Offsets[i]]
-															   : '\0';
+				: '\0';
 		}
 
 		std::string_view WordAt(const SourceText& source, const TokenTable& tokens, u32 i)
@@ -32,12 +32,12 @@ namespace codeformat
 		{
 			static constexpr std::string_view NON_CALL_KEYWORDS[] =
 			{
-				"if",      "for",      "while",  "switch", "catch",         "return",   "sizeof",
-				"alignof", "decltype",
-				"typeof", "throw",  "co_return",     "co_await", "co_yield",
-				"else",    "do",       "case",   "new",
-				"delete",        "requires", "noexcept",
-				"defined", "and",      "or",     "not",    "static_assert",
+				"if",     "for",      "while",     "switch",   "catch",    "return", "sizeof",
+				"alignof",       "decltype",
+				"typeof", "throw",    "co_return", "co_await", "co_yield",
+				"else",   "do",     "case",          "new",
+				"delete", "requires", "noexcept",
+				"defined",  "and",      "or",     "not",    "static_assert",
 			};
 
 			for (const std::string_view word : NON_CALL_KEYWORDS)
@@ -57,13 +57,11 @@ namespace codeformat
 		{
 			static constexpr std::string_view STATEMENT_KEYWORDS[] =
 			{
-				"if",      "for",       "while",    "switch",    "try",      "do",
-				"return",  "co_return", "goto",     "break",     "continue", "case",
-				"default", "__try",     "__except", "__finally", "__leave", // MSVC structured exception handling
+				"if",    "for",      "while", "switch",  "try",   "do",       "return",    "co_return", "goto",
+				"break", "continue", "case",  "default", "__try", "__except", "__finally", "__leave", // MSVC structured exception handling
 			};
 
-			return std::find(std::begin(STATEMENT_KEYWORDS), std::end(STATEMENT_KEYWORDS), w) !=
-				std::end(STATEMENT_KEYWORDS);
+			return std::find(std::begin(STATEMENT_KEYWORDS), std::end(STATEMENT_KEYWORDS), w) != std::end(STATEMENT_KEYWORDS);
 		}
 
 		// Is the token at `at` the single character `c` on its own (not part of `::`, `==`)? Used on tokens that are one character each.
@@ -75,11 +73,10 @@ namespace codeformat
 			}
 
 			const u32 offset = tokens.m_Offsets[at];
-			const bool joinsBefore = at > 0 && PunctuationAt(source, tokens, at - 1) == c &&
-				tokens.m_Offsets[at - 1] + 1 == offset;
-			const bool joinsAfter = at + 1 < tokens.Count() &&
-				PunctuationAt(source, tokens, at + 1) == c &&
-				tokens.m_Offsets[at + 1] == offset + 1;
+			const bool joinsBefore =
+				at > 0 && PunctuationAt(source, tokens, at - 1) == c && tokens.m_Offsets[at - 1] + 1 == offset;
+			const bool joinsAfter =
+				at + 1 < tokens.Count() && PunctuationAt(source, tokens, at + 1) == c && tokens.m_Offsets[at + 1] == offset + 1;
 
 			return !joinsBefore && !joinsAfter;
 		}
@@ -137,9 +134,8 @@ namespace codeformat
 		// A body statement starting with one either has a `;` or is the accepted no-`;` limit, so allowing them cannot move a definition.
 		bool IsOperatorWord(std::string_view w)
 		{
-			return w == "and" || w == "or" || w == "not" || w == "xor" || w == "bitand" ||
-				w == "bitor" || w == "compl" || w == "not_eq" || w == "throw" || w == "co_await" ||
-				w == "co_yield" || w == "return" || w == "co_return";
+			return w == "and" || w == "or" || w == "not" || w == "xor" || w == "bitand" || w == "bitor" || w == "compl" ||
+				w == "not_eq" || w == "throw" || w == "co_await" || w == "co_yield" || w == "return" || w == "co_return";
 		}
 
 		// Words between a lambda's parameter list (or `[...]`) and its body: `[]() mutable constexpr noexcept {`.
@@ -185,21 +181,16 @@ namespace codeformat
 		// A `[` opens a capture list only after punctuation (`{[]`, `= [&]`, `([x]`): not after a word, a literal, `)` or `]`
 		// (a subscript `a[0]`, `operator[]`), and not as either bracket of an attribute `[[x]]`:
 		// an attribute or subscript `]` before `noexcept {` made a body read as a lambda).
-		bool OpensCaptureList(
-			const SourceText& source,
-			const TokenTable& tokens,
-			u32 bracket,
-			u32 prev,
-			char before
-		)
+		bool OpensCaptureList(const SourceText& source, const TokenTable& tokens, u32 bracket, u32 prev, char before)
 		{
 			const u32 afterBracket = NextCode(tokens, bracket);
-			const bool isAttribute = before == '[' ||
+			const bool isAttribute =
+				before == '[' ||
 				(afterBracket < tokens.Count() &&
-					PunctuationAt(source, tokens, afterBracket) == '['
-				);
+					PunctuationAt(source, tokens, afterBracket) == '[');
 
-			const bool afterOperatorWord = tokens.m_Types[prev] == TokenType::IDENTIFIER &&
+			const bool afterOperatorWord =
+				tokens.m_Types[prev] == TokenType::IDENTIFIER &&
 				IsOperatorWord(WordAt(source, tokens, prev));
 
 			return ((before != '\0' && before != ')' && before != ']') || afterOperatorWord) &&
@@ -231,7 +222,7 @@ namespace codeformat
 
 			const bool afterSpecifiers = specifierStart != prev &&
 				(specifierStart == scan.m_LambdaParamsClose ||
-				 specifierStart == scan.m_LambdaCaptureClose);
+					specifierStart == scan.m_LambdaCaptureClose);
 
 			return scan.m_LambdaDepth > 0 || prev == scan.m_LambdaCaptureClose ||
 				(before == ')' && prev == scan.m_LambdaParamsClose) || afterSpecifiers;
@@ -245,8 +236,7 @@ namespace codeformat
 			const u32 scope = PreviousCode(tokens, firstColon);
 
 			if (colon == nameStart || firstColon == colon || scope == firstColon ||
-				PunctuationAt(source, tokens, colon) != ':' ||
-				PunctuationAt(source, tokens, firstColon) != ':' ||
+				PunctuationAt(source, tokens, colon) != ':' || PunctuationAt(source, tokens, firstColon) != ':' ||
 				tokens.m_Types[scope] != TokenType::IDENTIFIER)
 			{
 				return nameStart;
@@ -269,8 +259,7 @@ namespace codeformat
 			const u32 globalColon = PreviousCode(tokens, nameStart);
 			const u32 globalFirst = PreviousCode(tokens, globalColon);
 
-			if (globalColon != nameStart && globalFirst != globalColon &&
-				PunctuationAt(source, tokens, globalColon) == ':' &&
+			if (globalColon != nameStart && globalFirst != globalColon && PunctuationAt(source, tokens, globalColon) == ':' &&
 				PunctuationAt(source, tokens, globalFirst) == ':')
 			{
 				nameStart = globalFirst;
@@ -284,32 +273,25 @@ namespace codeformat
 		// statement (`SCOPE{}`, `__try{} __finally{}`), so it is a list only where a statement
 		// cannot start: after `,`, `=`, `(` or `?`, also past a qualified name (`a, ns::Inner{}`, `.b = Vec{}`).
 		// After `{` it may be a body's first statement (`ATTR{ SCOPE{} }`), so `Type{ Inner{} }` stays unmoved.
-		bool IsNestedListBrace(
-			const SourceText& source,
-			const TokenTable& tokens,
-			u32 brace,
-			u32 prev,
-			char before
-		)
+		bool IsNestedListBrace(const SourceText& source, const TokenTable& tokens, u32 brace, u32 prev, char before)
 		{
 			if (before == '{' || before == ',' || before == '(' || before == '=')
 			{
 				return true;
 			}
 
-			const std::string_view word = tokens.m_Types[prev] == TokenType::IDENTIFIER
+			const std::string_view word =
+				tokens.m_Types[prev] == TokenType::IDENTIFIER
 				? WordAt(source, tokens, prev)
 				: std::string_view{};
 
-			if (!IsAdjacentWordBrace(tokens, brace) || IsStatementKeyword(word) ||
-				IsNonCallKeyword(word))
+			if (!IsAdjacentWordBrace(tokens, brace) || IsStatementKeyword(word) || IsNonCallKeyword(word))
 			{
 				return false;
 			}
 
 			const u32 afterOpen = NextCode(tokens, brace);
-			const bool isEmptyBlock =
-				afterOpen < tokens.Count() &&
+			const bool isEmptyBlock = afterOpen < tokens.Count() &&
 				PunctuationAt(source, tokens, afterOpen) == '}';
 
 			if (!isEmptyBlock)
@@ -319,8 +301,7 @@ namespace codeformat
 
 			const u32 nameStart = QualifiedNameStart(source, tokens, prev);
 			const u32 beforeNameAt = PreviousCode(tokens, nameStart);
-			const char beforeName =
-				beforeNameAt == nameStart
+			const char beforeName = beforeNameAt == nameStart
 				? '\0'
 				: PunctuationAt(source, tokens, beforeNameAt);
 
@@ -394,8 +375,7 @@ namespace codeformat
 
 				if (!hasContent &&
 					(p == '{' ||
-					 (type == TokenType::IDENTIFIER && IsStatementKeyword(WordAt(source, tokens, b))
-					 )))
+						(type == TokenType::IDENTIFIER && IsStatementKeyword(WordAt(source, tokens, b)))))
 				{
 					return false; // `ATTR{ {} }`, `ATTR{ if (x) {} }`
 				}
@@ -406,15 +386,11 @@ namespace codeformat
 
 				if (p == '[')
 				{
-					scan.m_BracketIsCapture.push_back
-					(
-						OpensCaptureList(source, tokens, b, prev, before)
-					);
+					scan.m_BracketIsCapture.push_back(OpensCaptureList(source, tokens, b, prev, before));
 				}
 				else if (p == ']' && !scan.m_BracketIsCapture.empty())
 				{
-					scan.m_LambdaCaptureClose =
-						scan.m_BracketIsCapture.back() ? b : scan.m_LambdaCaptureClose;
+					scan.m_LambdaCaptureClose = scan.m_BracketIsCapture.back() ? b : scan.m_LambdaCaptureClose;
 					scan.m_BracketIsCapture.pop_back();
 				}
 				else if (p == '(')
@@ -423,8 +399,7 @@ namespace codeformat
 				}
 				else if (p == ')' && !scan.m_ParenIsLambdaParams.empty())
 				{
-					scan.m_LambdaParamsClose =
-						scan.m_ParenIsLambdaParams.back() ? b : scan.m_LambdaParamsClose;
+					scan.m_LambdaParamsClose = scan.m_ParenIsLambdaParams.back() ? b : scan.m_LambdaParamsClose;
 					scan.m_ParenIsLambdaParams.pop_back();
 				}
 				else if (p == ';' && scan.m_LambdaDepth == 0)
@@ -451,12 +426,7 @@ namespace codeformat
 
 		// The index just past the bracket group that starts at `start` (`open` = `(` or `[`): its matching close is the last token of
 		// the group; an unclosed group runs to the end of the tokens.
-		u32 SkipBracketGroup(
-			const SourceText& source,
-			const TokenTable& tokens,
-			u32 start,
-			char open
-		)
+		u32 SkipBracketGroup(const SourceText& source, const TokenTable& tokens, u32 start, char open)
 		{
 			const char closeChar = open == '(' ? ')' : ']';
 			u32 depth = 0;
@@ -488,8 +458,7 @@ namespace codeformat
 				// `::`
 				const bool isScope = p0 == ':' && !IsLonePunctuation(source, tokens, t, ':');
 
-				if (tokens.m_Types[t] == TokenType::IDENTIFIER ||
-					IsCommentType(tokens.m_Types[t]) || isScope)
+				if (tokens.m_Types[t] == TokenType::IDENTIFIER || IsCommentType(tokens.m_Types[t]) || isScope)
 				{
 					++t;
 				}
@@ -508,11 +477,7 @@ namespace codeformat
 
 		// The tail after a ref-qualifier: `next` is the first `&` after the closing ')' (`) & {`, `) && = delete;`). Classifies what
 		// follows it. Only when a definition or declaration part follows, so the `&` of an expression such as `F(a) & mask;` stays OTHER.
-		TailKind ClassifyRefQualifiedTail(
-			const SourceText& source,
-			const TokenTable& tokens,
-			u32 next
-		)
+		TailKind ClassifyRefQualifiedTail(const SourceText& source, const TokenTable& tokens, u32 next)
 		{
 			u32 last = next;
 
@@ -530,15 +495,15 @@ namespace codeformat
 			}
 
 			const char a = PunctuationAt(source, tokens, after);
-			const std::string_view w = tokens.m_Types[after] == TokenType::IDENTIFIER
+			const std::string_view w =
+				tokens.m_Types[after] == TokenType::IDENTIFIER
 				? WordAt(source, tokens, after)
 				: std::string_view{};
 
 			// `&=` (written together) is the compound assignment `F(a) &= y;`, not `& = delete`.
-			const bool isAndAssign =
-				a == '=' && tokens.m_Offsets[after] == tokens.m_Offsets[last] + 1;
-			const bool qualifierPart = a == '{' || a == ';' || (a == '=' && !isAndAssign) ||
-				a == '-' || w == "noexcept" || w == "override" || w == "final" || w == "requires";
+			const bool isAndAssign = a == '=' && tokens.m_Offsets[after] == tokens.m_Offsets[last] + 1;
+			const bool qualifierPart = a == '{' || a == ';' || (a == '=' && !isAndAssign) || a == '-' || w == "noexcept" ||
+				w == "override" || w == "final" || w == "requires";
 
 			if (qualifierPart)
 			{
@@ -567,11 +532,7 @@ namespace codeformat
 
 		// The tail when the token after ')' is punctuation (not a word or `->`): `{` or `:` starts a body, `= 0` / `= default` /
 		// `= delete` and `;` end a declaration, anything else sits inside a larger expression.
-		TailKind ClassifyPunctuationTail(
-			const SourceText& source,
-			const TokenTable& tokens,
-			u32 next
-		)
+		TailKind ClassifyPunctuationTail(const SourceText& source, const TokenTable& tokens, u32 next)
 		{
 			const char c = PunctuationAt(source, tokens, next);
 
@@ -584,7 +545,7 @@ namespace codeformat
 				!(next + 1 < tokens.Count() && PunctuationAt(source, tokens, next + 1) == '='))
 			{
 				return IsBodylessInitializer(source, tokens, next + 1) ? TailKind::BODYLESS
-																	   : TailKind::BODY;
+					: TailKind::BODY;
 			}
 
 			return c == ';' ? TailKind::BODYLESS : TailKind::OTHER;
@@ -657,12 +618,11 @@ namespace codeformat
 					return TailKind::BODY; // constructor initializer list
 				}
 				else if (IsLonePunctuation(source, tokens, t, '=') && t + 1 < tokens.Count() &&
-						 PunctuationAt(source, tokens, t - 1) != '<' &&
-						 PunctuationAt(source, tokens, t - 1) != '>' &&
+						 PunctuationAt(source, tokens, t - 1) != '<' && PunctuationAt(source, tokens, t - 1) != '>' &&
 						 PunctuationAt(source, tokens, t - 1) != '!')
 				{
 					return IsBodylessInitializer(source, tokens, t + 1) ? TailKind::BODYLESS
-																		: TailKind::BODY;
+						: TailKind::BODY;
 				}
 			}
 
@@ -687,8 +647,8 @@ namespace codeformat
 				return ClassifyRefQualifiedTail(source, tokens, next);
 			}
 
-			const bool isArrow = PunctuationAt(source, tokens, next) == '-' &&
-				next + 1 < tokens.Count() && PunctuationAt(source, tokens, next + 1) == '>';
+			const bool isArrow = PunctuationAt(source, tokens, next) == '-' && next + 1 < tokens.Count() &&
+				PunctuationAt(source, tokens, next + 1) == '>';
 
 			if (tokens.m_Types[next] != TokenType::IDENTIFIER && !isArrow)
 			{
@@ -717,7 +677,7 @@ namespace codeformat
 			std::size_t end = begin;
 
 			while (end < source.m_Text.size() &&
-				   (source.m_Text[end] == ' ' || source.m_Text[end] == '\t'))
+				(source.m_Text[end] == ' ' || source.m_Text[end] == '\t'))
 			{
 				++end;
 			}
@@ -732,12 +692,7 @@ namespace codeformat
 	{
 		// A parameter of a declaration that itself spans lines (a lambda default argument) needs call layout, so
 		// the declaration form below only applies when every top-level parameter fits on one line.
-		bool HasMultiLineParameter(
-			const SourceText& source,
-			const TokenTable& tokens,
-			u32 open,
-			u32 close
-		)
+		bool HasMultiLineParameter(const SourceText& source, const TokenTable& tokens, u32 open, u32 close)
 		{
 			u32 depth = 0;
 			u32 firstLine = 0;
@@ -791,7 +746,7 @@ namespace codeformat
 			u32 qualifierStart = name;
 
 			while (qualifierStart >= 2 &&
-				   PunctuationAt(source, tokens, qualifierStart - 1) == ':' &&
+				PunctuationAt(source, tokens, qualifierStart - 1) == ':' &&
 				   PunctuationAt(source, tokens, qualifierStart - 2) == ':')
 			{
 				qualifierStart -= 2;
@@ -816,8 +771,7 @@ namespace codeformat
 				--beforeQualifier;
 			}
 
-			const char c =
-				beforeQualifier > 0 ? PunctuationAt(source, tokens, beforeQualifier - 1) : ';';
+			const char c = beforeQualifier > 0 ? PunctuationAt(source, tokens, beforeQualifier - 1) : ';';
 
 			return beforeQualifier == 0 || c == ';' || c == '{' || c == '}' ||
 				tokens.m_Types[beforeQualifier - 1] == TokenType::PREPROCESSOR;
@@ -843,8 +797,7 @@ namespace codeformat
 
 					++typeTokens;
 				}
-				else if (kind == TokenType::NUMBER || c == '*' || c == '&' || c == '<' ||
-						 c == '>' || c == ',')
+				else if (kind == TokenType::NUMBER || c == '*' || c == '&' || c == '<' || c == '>' || c == ',')
 				{
 					++typeTokens;
 				}
@@ -903,12 +856,7 @@ namespace codeformat
 	{
 		// A `<` at `less` after a name opens an argument list when a `>` closes it before the list ends at `close`. Returns that `>`, or
 		// `less` itself when none closes it.
-		u32 SkipTemplateArguments(
-			const SourceText& source,
-			const TokenTable& tokens,
-			u32 less,
-			u32 close
-		)
+		u32 SkipTemplateArguments(const SourceText& source, const TokenTable& tokens, u32 less, u32 close)
 		{
 			u32 angle = 1;
 			u32 bracket = 0;
@@ -1006,10 +954,8 @@ namespace codeformat
 		u32 first = open;
 
 		// Back to the start of the statement on this line: an earlier statement (`a = 1; Call(`) or a comment before it is not measured.
-		while (first > 0 && tokens.m_EndLines[first - 1] == tokens.m_Lines[open] &&
-			   !IsCommentType(tokens.m_Types[first - 1]) &&
-			   PunctuationAt(source, tokens, first - 1) != ';' &&
-			   PunctuationAt(source, tokens, first - 1) != '{' &&
+		while (first > 0 && tokens.m_EndLines[first - 1] == tokens.m_Lines[open] && !IsCommentType(tokens.m_Types[first - 1]) &&
+			   PunctuationAt(source, tokens, first - 1) != ';' && PunctuationAt(source, tokens, first - 1) != '{' &&
 			   PunctuationAt(source, tokens, first - 1) != '}')
 		{
 			--first;
@@ -1023,8 +969,7 @@ namespace codeformat
 			++last;
 		}
 
-		u32 columns =
-			IndentColumns(LineIndent(source, tokens.m_Offsets[first]), options.m_TabWidth);
+		u32 columns = IndentColumns(LineIndent(source, tokens.m_Offsets[first]), options.m_TabWidth);
 
 		for (u32 i = first; i <= last; ++i)
 		{
@@ -1036,12 +981,8 @@ namespace codeformat
 
 			// Token text and same-line gaps as written, by one rule: a tab advances to the next multiple of TabWidth, a code point
 			// counts once (AdvanceColumns, shared with trailing-comment-above).
-			columns = AdvanceColumns
-			(
-				columns,
-				source.m_Text.substr(tokens.m_Offsets[i], tokens.m_Lengths[i]),
-				options.m_TabWidth
-			);
+			columns =
+				AdvanceColumns(columns, source.m_Text.substr(tokens.m_Offsets[i], tokens.m_Lengths[i]), options.m_TabWidth);
 
 			if (i < last)
 			{
@@ -1049,12 +990,10 @@ namespace codeformat
 
 				if (tokens.m_Lines[i + 1] > tokens.m_EndLines[i])
 				{
-					columns += static_cast<u32>(JoinedGap
+					columns += static_cast<u32>
 					(
-													PunctuationAt(source, tokens, i),
-													PunctuationAt(source, tokens, i + 1)
-					)
-													.size());
+						JoinedGap(PunctuationAt(source, tokens, i), PunctuationAt(source, tokens, i + 1)).size()
+					);
 				}
 				else
 				{
@@ -1085,15 +1024,14 @@ namespace codeformat
 	{
 		if (IsDefinitionTail(source, tokens, close) ||
 			(options.m_ParenOwnLineMode == ParenOwnLineMode::CALLS &&
-			 IsDeclaration(source, tokens, open, close)))
+				IsDeclaration(source, tokens, open, close)))
 		{
 			return;
 		}
 
 		std::vector<u32> commas;
 
-		if (CountTopLevelItems(source, tokens, open, close, &commas) <
-				options.m_ParenOwnLineMinArguments ||
+		if (CountTopLevelItems(source, tokens, open, close, &commas) < options.m_ParenOwnLineMinArguments ||
 			FitsJoined(source, tokens, open, close, options))
 		{
 			return;
@@ -1135,13 +1073,7 @@ namespace codeformat
 			lineBreak + base
 		);
 
-		edits.Add
-		(
-			tokens.m_Offsets[open] + 1,
-			tokens.m_Offsets[open + 1] - (tokens.m_Offsets[open] + 1),
-			line,
-			inner
-		);
+		edits.Add(tokens.m_Offsets[open] + 1, tokens.m_Offsets[open + 1] - (tokens.m_Offsets[open] + 1), line, inner);
 
 		for (std::size_t k = 0; k + 1 < commas.size(); ++k)
 		{
@@ -1191,8 +1123,9 @@ namespace codeformat
 				continue;
 			}
 
-			const bool isAfterName = (tokens.m_Types[i - 1] == TokenType::IDENTIFIER &&
-									  !IsNonCallKeyword(WordAt(source, tokens, i - 1))) ||
+			const bool isAfterName =
+				(tokens.m_Types[i - 1] == TokenType::IDENTIFIER &&
+					!IsNonCallKeyword(WordAt(source, tokens, i - 1))) ||
 				PunctuationAt(source, tokens, i - 1) == '>';
 
 			if (!isAfterName || tokens.m_EndLines[i - 1] != tokens.m_Lines[i])
@@ -1218,7 +1151,8 @@ namespace codeformat
 				continue; // '(' not last on its line, or ')' not first on its line
 			}
 
-			const bool isMetaMacro = tokens.m_Types[i - 1] == TokenType::IDENTIFIER &&
+			const bool isMetaMacro =
+				tokens.m_Types[i - 1] == TokenType::IDENTIFIER &&
 				WordAt(source, tokens, i - 1).starts_with("META_");
 
 			if (!isMetaMacro && IsDefinitionTail(source, tokens, close))
@@ -1227,8 +1161,7 @@ namespace codeformat
 			}
 
 			if (options.m_ParenOwnLineMinArguments > 0 &&
-				(CountTopLevelItems(source, tokens, i, close) <
-					 options.m_ParenOwnLineMinArguments ||
+				(CountTopLevelItems(source, tokens, i, close) < options.m_ParenOwnLineMinArguments ||
 				 FitsJoined(source, tokens, i, close, options)))
 			{
 				// a short list, or one the author broke that fits the column limit, keeps its layout
@@ -1255,8 +1188,7 @@ namespace codeformat
 		const u32 count = scope.last == INVALID_INDEX ? tokens.Count() : scope.last;
 
 		// Visits the closing braces in scope, so a narrow scope never needs the (possibly far earlier) opening brace.
-		for (u32 close = std::max(1u, scope.first); close < count && close < tokens.Count();
-			 ++close)
+		for (u32 close = std::max(1u, scope.first); close < count && close < tokens.Count(); ++close)
 		{
 			if (tokens.m_Types[close] != TokenType::PUNCTUATION ||
 				source.m_Text[tokens.m_Offsets[close]] != '}')
@@ -1298,13 +1230,7 @@ namespace codeformat
 				continue;
 			}
 
-			edits.Add
-			(
-				tokens.m_Offsets[last] + tokens.m_Lengths[last],
-				0,
-				tokens.m_EndLines[last],
-				","
-			);
+			edits.Add(tokens.m_Offsets[last] + tokens.m_Lengths[last], 0, tokens.m_EndLines[last], ",");
 		}
 	}
 } // namespace codeformat

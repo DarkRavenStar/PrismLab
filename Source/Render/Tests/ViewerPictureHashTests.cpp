@@ -251,10 +251,9 @@ TEST_CASE("LightAndShadowChangesChangeThePictureHash")
 	(
 		[](HashedViewer& hashed, ViewerCamera&)
 		{
-			FindLight(hashed.m_Viewer.m_Lights, hashed.m_Lights[0])->m_Direction =
-			{ 1.0f,
-																					 0.0f,
-																					 0.0f };
+			FindLight(hashed.m_Viewer.m_Lights, hashed.m_Lights[0])->m_Direction = { 1.0f,
+				0.0f,
+				0.0f };
 		}
 	));
 
@@ -313,12 +312,7 @@ TEST_CASE("GraphMaterialChangesChangeThePictureHash")
 	(
 		[](HashedViewer& hashed, ViewerCamera&)
 		{
-			SetMaterialCompileParameter
-			(
-				hashed.m_Viewer.m_GraphCompile,
-				0,
-				{ 0.0f, 0.5f, 0.25f, 1.0f }
-			);
+			SetMaterialCompileParameter(hashed.m_Viewer.m_GraphCompile, 0, { 0.0f, 0.5f, 0.25f, 1.0f });
 		}
 	));
 

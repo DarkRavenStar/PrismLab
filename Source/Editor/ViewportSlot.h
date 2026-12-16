@@ -81,12 +81,7 @@ namespace editor
 		if (input.m_IsButtonDown[0] && !input.m_WasButtonPressed[0])
 		{
 			view.m_Yaw += input.m_MouseDelta.x * PREVIEW_YAW_PER_PIXEL;
-			render::TiltPreviewCamera
-			(
-				view.m_Camera,
-				render::PreviewRestingEye(shape),
-				input.m_MouseDelta.y
-			);
+			render::TiltPreviewCamera(view.m_Camera, render::PreviewRestingEye(shape), input.m_MouseDelta.y);
 		}
 
 		render::ZoomPreviewCamera(view.m_Camera, input.m_WheelNotches); // zero while not hovered

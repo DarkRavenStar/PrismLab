@@ -25,8 +25,7 @@ namespace render
 
 		const u32 blockRows = detail::DivideRoundingUp(height, info.m_BlockHeight);
 		// Block rows per band: as many as fit the ring (at least one, checked above).
-		const u32 blockRowsPerBand =
-			static_cast<u32>(std::min<u64>(ringBytes / rowBytes, blockRows));
+		const u32 blockRowsPerBand = static_cast<u32>(std::min<u64>(ringBytes / rowBytes, blockRows));
 
 		for (u32 blockRow = 0; blockRow < blockRows; blockRow += blockRowsPerBand)
 		{

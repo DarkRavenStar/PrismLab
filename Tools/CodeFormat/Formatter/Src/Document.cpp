@@ -20,8 +20,7 @@ namespace codeformat
 			{
 				const u32 m_MatchingNewToken = lo + (hi - lo) / 2;
 
-				if (tokens.m_Offsets[m_MatchingNewToken] + tokens.m_Lengths[m_MatchingNewToken] <
-					offset)
+				if (tokens.m_Offsets[m_MatchingNewToken] + tokens.m_Lengths[m_MatchingNewToken] < offset)
 				{
 					lo = m_MatchingNewToken + 1;
 				}
@@ -77,10 +76,7 @@ namespace codeformat
 				return false;
 			}
 
-			const u32 oldOffset = static_cast<u32>
-			(
-				static_cast<std::int64_t>(lexed.m_Offsets[index]) - r.m_OffsetDelta
-			);
+			const u32 oldOffset = static_cast<u32>(static_cast<std::int64_t>(lexed.m_Offsets[index]) - r.m_OffsetDelta);
 
 			const u32 j = TokenStartingAt(*r.m_OldTokens, r.m_FirstOldToken, oldOffset);
 
@@ -97,14 +93,7 @@ namespace codeformat
 		}
 
 		// Moves tokens [from, from + n) to `to` applying the shifts; handles overlap by choosing the copy direction.
-		void MoveTail(
-			TokenTable& tokens,
-			u32 from,
-			u32 to,
-			u32 count,
-			std::int64_t offsetShift,
-			std::int64_t lineShift
-		)
+		void MoveTail(TokenTable& tokens, u32 from, u32 to, u32 count, std::int64_t offsetShift, std::int64_t lineShift)
 		{
 			if (count == 0)
 			{
@@ -119,16 +108,14 @@ namespace codeformat
 				{
 					for (u32 i = count; i-- > 0;)
 					{
-						column[to + i] =
-							static_cast<u32>(static_cast<std::int64_t>(column[from + i]) + by);
+						column[to + i] = static_cast<u32>(static_cast<std::int64_t>(column[from + i]) + by);
 					}
 				}
 				else
 				{
 					for (u32 i = 0; i < count; ++i)
 					{
-						column[to + i] =
-							static_cast<u32>(static_cast<std::int64_t>(column[from + i]) + by);
+						column[to + i] = static_cast<u32>(static_cast<std::int64_t>(column[from + i]) + by);
 					}
 				}
 			};
@@ -168,47 +155,34 @@ namespace codeformat
 		const u32 startLine = isBeforeFirstToken ? 1 : tokens.m_Lines[restartToken];
 
 		text.replace(offset, removeLength, insert);
-		const std::int64_t delta =
-			static_cast<std::int64_t>(insert.size()) - static_cast<std::int64_t>(removeLength);
+		const std::int64_t delta = static_cast<std::int64_t>(insert.size()) - static_cast<std::int64_t>(removeLength);
 
 		std::size_t back = startOffset;
 
 		while (back > 0 &&
-			   (text[back - 1] == ' ' || text[back - 1] == '\t' || text[back - 1] == '\r'))
+			(text[back - 1] == ' ' || text[back - 1] == '\t' || text[back - 1] == '\r'))
 		{
 			--back;
 		}
 
-		const bool atLineStart =
-			back == toolscommon::ByteOrderMarkLength(text) || back == 0 || text[back - 1] == '\n';
+		const bool atLineStart = back == toolscommon::ByteOrderMarkLength(text) || back == 0 || text[back - 1] == '\n';
 
 		scratch.Clear();
 		scratch.Reserve(64);
 		ResyncState resync{ &tokens,
-							restartToken,
-							offset + static_cast<u32>(insert.size()),
-							delta };
+			restartToken,
+			offset + static_cast<u32>(insert.size()),
+			delta };
 
-		TokenizeFrom
-		(
-			text,
-			startOffset,
-			startLine,
-			atLineStart,
-			scratch,
-			&StopWhenResynced,
-			&resync
-		);
+		TokenizeFrom(text, startOffset, startLine, atLineStart, scratch, &StopWhenResynced, &resync);
 
 		const u32 oldCount = tokens.Count();
 		// the equal token stays an old one
 		const u32 midCount = resync.m_FoundOldToken != INVALID_INDEX ? resync.mid : scratch.Count();
-		const u32 tailFrom =
-			resync.m_FoundOldToken != INVALID_INDEX ? resync.m_FoundOldToken : oldCount;
+		const u32 tailFrom = resync.m_FoundOldToken != INVALID_INDEX ? resync.m_FoundOldToken : oldCount;
 		const u32 tailCount = oldCount - tailFrom;
 		const std::int64_t lineShift = resync.m_FoundOldToken != INVALID_INDEX
-			? static_cast<std::int64_t>(scratch.m_Lines[resync.mid]) -
-				tokens.m_Lines[resync.m_FoundOldToken]
+			? static_cast<std::int64_t>(scratch.m_Lines[resync.mid]) - tokens.m_Lines[resync.m_FoundOldToken]
 			: 0;
 		const u32 newCount = restartToken + midCount + tailCount;
 		tokens.m_Count = oldCount;
@@ -227,8 +201,7 @@ namespace codeformat
 		tokens.m_Count = newCount;
 	}
 
-	void Document::FormatRange(const FormatOptions& options, Workspace& work, EditTable& edits)
-		const
+	void Document::FormatRange(const FormatOptions& options, Workspace& work, EditTable& edits) const
 	{
 		SourceText source{ text, "\n" };
 		const std::size_t firstBreak = text.find('\n');
@@ -298,8 +271,7 @@ namespace codeformat
 				edits.offset[e],
 				edits.m_RemoveLengths[e],
 				edits.line[e],
-				std::string_view(edits.m_TextPool)
-					.substr(edits.m_TextOffsets[e], edits.m_TextLengths[e])
+				std::string_view(edits.m_TextPool).substr(edits.m_TextOffsets[e], edits.m_TextLengths[e])
 			);
 		}
 

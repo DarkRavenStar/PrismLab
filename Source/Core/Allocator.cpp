@@ -51,7 +51,7 @@ namespace
 #else
 		void* memory = nullptr;
 		return posix_memalign(&memory, static_cast<size_t>(alignment), bytes) == 0 ? memory
-																				   : nullptr;
+			: nullptr;
 #endif
 	}
 
@@ -143,11 +143,7 @@ namespace
 			return nullptr;
 		}
 
-		return mi_malloc_aligned
-		(
-			static_cast<size_t>(size ? size : 1),
-			static_cast<size_t>(alignment)
-		);
+		return mi_malloc_aligned(static_cast<size_t>(size ? size : 1), static_cast<size_t>(alignment));
 	}
 
 	void* MimallocAllocateZeroed(void* context, u64 size, u64 alignment)
@@ -161,11 +157,7 @@ namespace
 			return nullptr;
 		}
 
-		return mi_zalloc_aligned
-		(
-			static_cast<size_t>(size ? size : 1),
-			static_cast<size_t>(alignment)
-		);
+		return mi_zalloc_aligned(static_cast<size_t>(size ? size : 1), static_cast<size_t>(alignment));
 	}
 
 	bool MimallocResize(void* context, void* memory, u64 oldSize, u64 newSize, u64 alignment)
@@ -361,11 +353,7 @@ namespace core
 
 	void ReportStdAllocatorOutOfMemory(u64 size)
 	{
-		CORE_LOG_ERROR
-		(
-			"StdAllocator: out of memory for %llu bytes",
-			static_cast<unsigned long long>(size)
-		);
+		CORE_LOG_ERROR("StdAllocator: out of memory for %llu bytes", static_cast<unsigned long long>(size));
 
 		std::abort();
 	}

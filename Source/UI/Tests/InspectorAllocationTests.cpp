@@ -51,11 +51,7 @@ namespace
 #if defined(_WIN32)
 		memory = _aligned_malloc(size == 0 ? 1 : size, alignment);
 #else
-		memory = std::aligned_alloc
-		(
-			alignment,
-			((size == 0 ? 1 : size) + alignment - 1) / alignment * alignment
-		);
+		memory = std::aligned_alloc(alignment, ((size == 0 ? 1 : size) + alignment - 1) / alignment * alignment);
 #endif
 		if (memory == nullptr)
 		{
@@ -121,12 +117,7 @@ namespace
 		return types;
 	}
 
-	ui::InspectorRow MakeRow(
-		ui::InspectorWidget widget,
-		const char* name,
-		const reflect::TypeInfo& type,
-		size_t offset
-	)
+	ui::InspectorRow MakeRow(ui::InspectorWidget widget, const char* name, const reflect::TypeInfo& type, size_t offset)
 	{
 		ui::InspectorRow row;
 		row.m_Widget = widget;
@@ -147,25 +138,25 @@ namespace
 			MakeRow(ui::InspectorWidget::CHECKBOX, "m_IsOn", types.m_Bool, offsetof(Probe, m_IsOn)),
 			MakeRow
 			(
-				ui::InspectorWidget::DRAG_FLOAT,
-				"m_Ratio",
-				types.m_Float,
-				offsetof(Probe, m_Ratio)
+			ui::InspectorWidget::DRAG_FLOAT,
+			"m_Ratio",
+			types.m_Float,
+			offsetof(Probe, m_Ratio)
 			),
 			MakeRow
 			(
-				ui::InspectorWidget::DRAG_INT,
-				"m_Count",
-				types.m_Integer,
-				offsetof(Probe, m_Count)
+			ui::InspectorWidget::DRAG_INT,
+			"m_Count",
+			types.m_Integer,
+			offsetof(Probe, m_Count)
 			),
 			MakeRow(ui::InspectorWidget::COMBO, "m_Mode", types.m_Mode, offsetof(Probe, m_Mode)),
 			MakeRow
 			(
-				ui::InspectorWidget::DRAG_FLOAT_ARRAY,
-				"m_Values",
-				types.m_Float,
-				offsetof(Probe, m_Values)
+			ui::InspectorWidget::DRAG_FLOAT_ARRAY,
+			"m_Values",
+			types.m_Float,
+			offsetof(Probe, m_Values)
 			),
 		};
 
@@ -197,11 +188,7 @@ namespace
 		f32 m_LineHeight = 0.0f; // of one line of drag fields
 	};
 
-	DrawnFrame DrawProbeFrame(
-		const std::vector<ui::InspectorRow>& rows,
-		const void* probe,
-		std::vector<ui::FieldEdit>& edits
-	)
+	DrawnFrame DrawProbeFrame(const std::vector<ui::InspectorRow>& rows, const void* probe, std::vector<ui::FieldEdit>& edits)
 	{
 		DrawnFrame frame;
 		ImGui::NewFrame();
@@ -224,12 +211,7 @@ namespace
 
 	// Draws the rows until the window has its size, then presses on the first field of one line of the last row (0 = its
 	// top line, which for a single-line row is the row) and drags it sideways. Returns the edits of the drag.
-	std::vector<ui::FieldEdit> DragLastRow(
-		const std::vector<ui::InspectorRow>& rows,
-		const void* probe,
-		u32 line,
-		f32 distance
-	)
+	std::vector<ui::FieldEdit> DragLastRow(const std::vector<ui::InspectorRow>& rows, const void* probe, u32 line, f32 distance)
 	{
 		std::vector<ui::FieldEdit> edits;
 		DrawnFrame drawn;
@@ -242,8 +224,7 @@ namespace
 		ImGuiIO& io = ImGui::GetIO();
 		const f32 x = drawn.m_LastItemMinimum.x + FIRST_FIELD_INSET_PIXELS;
 		const f32 lineSpacing = drawn.m_LineHeight + ImGui::GetStyle().ItemSpacing.y;
-		const f32 y = drawn.m_LastItemMinimum.y + static_cast<f32>(line) * lineSpacing +
-			drawn.m_LineHeight * 0.5f;
+		const f32 y = drawn.m_LastItemMinimum.y + static_cast<f32>(line) * lineSpacing + drawn.m_LineHeight * 0.5f;
 		io.AddMousePosEvent(x, y);
 		DrawProbeFrame(rows, probe, edits);
 		io.AddMouseButtonEvent(LEFT_MOUSE_BUTTON, true);
@@ -347,15 +328,13 @@ TEST_CASE("InspectorReadOnlyRowsDoNotAllocate")
 {
 	struct ReadOnlyProbe
 	{
-		std::string m_Path =
-			"a string long enough to live on the heap, so a copy of it would allocate";
+		std::string m_Path = "a string long enough to live on the heap, so a copy of it would allocate";
 		std::vector<std::string> m_Names = { "first name of the list", "second name of the list" };
 		u32 m_Other = 0;
 	};
 
 	ImGuiContext* context = CreateHeadlessContext();
-	const reflect::TypeInfo stringType =
-		MakeType("std::string", reflect::TypeCode::STRING, sizeof(std::string));
+	const reflect::TypeInfo stringType = MakeType("std::string", reflect::TypeCode::STRING, sizeof(std::string));
 
 	const reflect::TypeInfo otherType =
 		MakeType("probe::ATypeWithALongNameAndNoTextForm", reflect::TypeCode::STRUCT, sizeof(u32));
@@ -364,34 +343,31 @@ TEST_CASE("InspectorReadOnlyRowsDoNotAllocate")
 	// The containers can make the probe a non-standard-layout type, which offsetof does not take: offsets are measured.
 	const auto offsetInProbe = [&probe](const void* member)
 	{
-		return static_cast<size_t>
-		(
-			static_cast<const u8*>(member) - reinterpret_cast<const u8*>(&probe)
-		);
+		return static_cast<size_t>(static_cast<const u8*>(member) - reinterpret_cast<const u8*>(&probe));
 	};
 
 	std::vector<ui::InspectorRow> rows =
 	{
 		MakeRow
 		(
-			ui::InspectorWidget::READ_ONLY_TEXT,
-			"m_Path",
-			stringType,
-			offsetInProbe(&probe.m_Path)
+		ui::InspectorWidget::READ_ONLY_TEXT,
+		"m_Path",
+		stringType,
+		offsetInProbe(&probe.m_Path)
 		),
 		MakeRow
 		(
-			ui::InspectorWidget::READ_ONLY_TEXT,
-			"m_Names",
-			stringType,
-			offsetInProbe(&probe.m_Names)
+		ui::InspectorWidget::READ_ONLY_TEXT,
+		"m_Names",
+		stringType,
+		offsetInProbe(&probe.m_Names)
 		),
 		MakeRow
 		(
-			ui::InspectorWidget::READ_ONLY_TEXT,
-			"m_Other",
-			otherType,
-			offsetInProbe(&probe.m_Other)
+		ui::InspectorWidget::READ_ONLY_TEXT,
+		"m_Other",
+		otherType,
+		offsetInProbe(&probe.m_Other)
 		),
 	};
 

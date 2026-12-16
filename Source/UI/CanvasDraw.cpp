@@ -26,8 +26,6 @@
 
 namespace
 {
-	using namespace ui;
-
 	// screen pixels of one wheel notch of a two-finger scroll
 	constexpr f32 TOUCHPAD_PAN_PIXELS_PER_NOTCH = 40.0f;
 	constexpr f32 PI = 3.14159265f;
@@ -67,7 +65,7 @@ namespace
 	constexpr f32 FRAME_TITLE_FONT_SIZE = 16.0f;
 	constexpr f32 VALUE_FONT_SIZE = 12.5f;
 	constexpr f32 BADGE_FONT_SIZE = 10.0f;
-	constexpr f32 SNAP_STEP = GRID_SPACING * 0.5f;
+	constexpr f32 SNAP_STEP = ui::GRID_SPACING * 0.5f;
 	constexpr const char* VALUE_POPUP_NAME = "##canvas_value";
 	constexpr f32 VALUE_INPUT_WIDTH = 110.0f; // pixels
 	constexpr f32 VALUE_PICKER_WIDTH = 220.0f; // pixels
@@ -80,17 +78,17 @@ namespace
 	constexpr size_t MAX_SHORTENED_TEXT_BYTES = 255;
 	constexpr char ELLIPSIS[] = "...";
 
-	ImVec2 ToImVec2(Vec2 vector)
+	ImVec2 ToImVec2(core::Vec2 vector)
 	{
 		return ImVec2(vector.x, vector.y);
 	}
-	Vec2 FromImVec2(ImVec2 v)
+	core::Vec2 FromImVec2(ImVec2 v)
 	{
-		return Vec2{ .x = v.x, .y = v.y };
+		return core::Vec2{ .x = v.x, .y = v.y };
 	}
 
 	// A screen size written for UI scale 1 (pixels), at the view's scale (View::m_PixelScale, UI/Theme.h UIScale).
-	f32 ScaledPixels(const View& view, f32 pixels)
+	f32 ScaledPixels(const ui::View& view, f32 pixels)
 	{
 		return pixels * view.m_PixelScale;
 	}
@@ -104,33 +102,33 @@ namespace
 	struct Painter
 	{
 		ImDrawList* m_DrawList = nullptr;
-		CanvasState* m_State = nullptr;
-		const GraphView* m_Graph = nullptr;
-		const Fonts* m_Fonts = nullptr;
-		Vec2 m_Origin;
+		ui::CanvasState* m_State = nullptr;
+		const ui::GraphView* m_Graph = nullptr;
+		const ui::Fonts* m_Fonts = nullptr;
+		core::Vec2 m_Origin;
 		f32 m_Zoom = 1.0f;
-		Rect m_VisibleWorldRect; // world rectangle on screen
+		ui::Rect m_VisibleWorldRect; // world rectangle on screen
 		f32 m_TimeSeconds = 0.0f;
 		ImVec2 m_MousePosition;
 		mutable const char* m_ClippedTextTooltip = nullptr;
 		// MSDF text waits here until FlushText (null: each string is drawn at once)
-		MSDFTextBatch* m_TextBatch = nullptr;
+		ui::MSDFTextBatch* m_TextBatch = nullptr;
 		// screen rectangles of the shapes whose text is in m_TextBatch
-		RectOverlapGrid* m_QueuedTextOwners = nullptr;
+		ui::RectOverlapGrid* m_QueuedTextOwners = nullptr;
 		// strike-through lines waiting for the text flush (null: drawn at once)
-		std::vector<StrikeLine>* m_PendingStrikes = nullptr;
+		std::vector<ui::StrikeLine>* m_PendingStrikes = nullptr;
 		// screen rectangle of queued text that sticks out of its card (grown by IncludeTextBounds, taken by EndTextOwner)
-		mutable Rect m_ProtrudingTextBounds{ .min = Vec2{ FLT_MAX, FLT_MAX },
-											 .max = Vec2{ -FLT_MAX, -FLT_MAX } };
+		mutable ui::Rect m_ProtrudingTextBounds{ .min = core::Vec2{ FLT_MAX, FLT_MAX },
+												 .max = core::Vec2{ -FLT_MAX, -FLT_MAX } };
 		// type of the dragged link, NONE when no link is being dragged
-		u32 m_DraggedLinkType = INVALID_INDEX;
+		u32 m_DraggedLinkType = ui::INVALID_INDEX;
 		bool m_IsLinkFromOutput = true;
 		// below CANVAS_LOD_LOW_ZOOM: simplified cards and links (see Canvas.h)
 		bool m_IsLowZoomLod = false;
 
-		ImVec2 ToScreen(Vec2 world) const
+		ImVec2 ToScreen(core::Vec2 world) const
 		{
-			return ToImVec2(WorldToScreen(m_State->m_View, m_Origin, world));
+			return ToImVec2(ui::WorldToScreen(m_State->m_View, m_Origin, world));
 		}
 		f32 ToScreenLength(f32 world) const
 		{
@@ -144,9 +142,9 @@ namespace
 		}
 
 		// The MSDF backend that draws `font` (null: use ImGui's bitmap glyphs). Its glyphs are exact at any size, so no size rounding.
-		const MSDFTextBackend* MSDFFor(ImFont* font) const
+		const ui::MSDFTextBackend* MSDFFor(ImFont* font) const
 		{
-			const MSDFTextBackend* backend = nullptr;
+			const ui::MSDFTextBackend* backend = nullptr;
 
 			if (font == m_Fonts->m_Regular)
 			{
@@ -161,10 +159,9 @@ namespace
 				backend = m_Fonts->m_MsdfMonospace;
 			}
 
-			return backend != nullptr && backend->m_BeginCallback != nullptr &&
-					backend->m_EndCallback != nullptr
+			return backend != nullptr && backend->m_BeginCallback != nullptr && backend->m_EndCallback != nullptr
 				? backend
-				: nullptr;
+																												  : nullptr;
 		}
 
 		// Draws the queued MSDF text (on top of everything drawn so far) and forgets its owners.
@@ -172,11 +169,11 @@ namespace
 		{
 			if (m_TextBatch != nullptr)
 			{
-				FlushMSDFTextBatch(*m_TextBatch, m_DrawList);
-				ResetRectOverlapGrid(*m_QueuedTextOwners);
+				ui::FlushMSDFTextBatch(*m_TextBatch, m_DrawList);
+				ui::ResetRectOverlapGrid(*m_QueuedTextOwners);
 
 				// the strike-through layer: over the text that was just drawn
-				for (const StrikeLine& line : *m_PendingStrikes)
+				for (const ui::StrikeLine& line : *m_PendingStrikes)
 				{
 					m_DrawList->AddLine(line.m_From, line.m_To, line.m_Color, 1.0f);
 				}
@@ -195,7 +192,7 @@ namespace
 				return;
 			}
 
-			m_PendingStrikes->push_back(StrikeLine{
+			m_PendingStrikes->push_back(ui::StrikeLine{
 				.m_From = from,
 				.m_To = to,
 				.m_Color = color,
@@ -207,11 +204,7 @@ namespace
 		void BeginTextOccluder(ImVec2 a, ImVec2 b) const
 		{
 			if (m_TextBatch != nullptr &&
-				DoesRectOverlapGrid
-				(
-					*m_QueuedTextOwners,
-					Rect{ .min = FromImVec2(a), .max = FromImVec2(b) }
-				))
+				ui::DoesRectOverlapGrid(*m_QueuedTextOwners, ui::Rect{ .min = FromImVec2(a), .max = FromImVec2(b) }))
 			{
 				FlushText();
 			}
@@ -231,63 +224,46 @@ namespace
 		void EndTextOwner(ImVec2 a, ImVec2 b) const
 		{
 			IncludeTextBounds(a, b);
-			const Rect owner = m_ProtrudingTextBounds;
-			m_ProtrudingTextBounds =
-				Rect{ .min = Vec2{ FLT_MAX, FLT_MAX }, .max = Vec2{ -FLT_MAX, -FLT_MAX } };
+			const ui::Rect owner = m_ProtrudingTextBounds;
+			m_ProtrudingTextBounds = ui::Rect{ .min = core::Vec2{ FLT_MAX, FLT_MAX }, .max = core::Vec2{ -FLT_MAX, -FLT_MAX } };
 
-			if (m_TextBatch != nullptr && !AddRectToGrid(*m_QueuedTextOwners, owner))
+			if (m_TextBatch != nullptr && !ui::AddRectToGrid(*m_QueuedTextOwners, owner))
 			{
 				FlushText(); // the grid is full: draw what is queued now
 			}
 		}
 
-		void DrawText(
-			ImFont* font,
-			f32 worldSize,
-			ImVec2 position,
-			u32 color,
-			const char* text,
-			const ImVec4* clip = nullptr
-		) const
+		void DrawText(ImFont* font, f32 worldSize, ImVec2 position, u32 color, const char* text, const ImVec4* clip = nullptr)
+			const
 		{
-			if (const MSDFTextBackend* msdf = MSDFFor(font))
+			if (const ui::MSDFTextBackend* msdf = MSDFFor(font))
 			{
 				const f32 lineHeight = std::max(worldSize * m_Zoom, 1.0f);
 
 				if (m_TextBatch == nullptr)
 				{
-					AddMSDFText(m_DrawList, *msdf, lineHeight, position, color, text, clip);
+					ui::AddMSDFText(m_DrawList, *msdf, lineHeight, position, color, text, clip);
 
 					return;
 				}
 
-				if (!QueueMSDFText(*m_TextBatch, *msdf, lineHeight, position, color, text, clip))
+				if (!ui::QueueMSDFText(*m_TextBatch, *msdf, lineHeight, position, color, text, clip))
 				{
 					FlushText(); // more fonts than a batch holds
-					QueueMSDFText(*m_TextBatch, *msdf, lineHeight, position, color, text, clip);
+					ui::QueueMSDFText(*m_TextBatch, *msdf, lineHeight, position, color, text, clip);
 				}
 
 				return;
 			}
 
-			m_DrawList->AddText
-			(
-				font,
-				FontPixelSize(worldSize, m_Zoom),
-				position,
-				color,
-				text,
-				nullptr,
-				0.0f,
-				clip
-			);
+			m_DrawList->AddText(font, FontPixelSize(worldSize, m_Zoom), position, color, text, nullptr, 0.0f, clip);
 		}
 
 		f32 TextWidth(ImFont* font, f32 worldSize, const char* text) const
 		{
-			if (const MSDFTextBackend* msdf = MSDFFor(font))
+			if (const ui::MSDFTextBackend* msdf = MSDFFor(font))
 			{
-				return MSDFTextWidth(*msdf, std::max(worldSize * m_Zoom, 1.0f), text);
+				return ui::MSDFTextWidth(*msdf, std::max(worldSize * m_Zoom, 1.0f), text);
 			}
 
 			return font->CalcTextSizeA(FontPixelSize(worldSize, m_Zoom), FLT_MAX, 0.0f, text).x;
@@ -321,7 +297,7 @@ namespace
 
 			// The longest prefix (whole UTF-8 characters, shorter than the text) that fits with the ellipsis, by binary search
 			// over the character count: no heap and O(log n) measurements. Nothing fits: the ellipsis alone.
-			const size_t length = UTF8PrefixLength(text, MAX_SHORTENED_TEXT_BYTES);
+			const size_t length = ui::UTF8PrefixLength(text, MAX_SHORTENED_TEXT_BYTES);
 			u16 characterStarts[MAX_SHORTENED_TEXT_BYTES + 1];
 			u32 characterCount = 0;
 
@@ -367,19 +343,19 @@ namespace
 	};
 
 	// Splits a cubic at t = 0.5 (de Casteljau) for the two-colour link gradient.
-	void SplitBezier(const Bezier& curve, Bezier& left, Bezier& right)
+	void SplitBezier(const ui::Bezier& curve, ui::Bezier& left, ui::Bezier& right)
 	{
-		const auto midpoint = [](Vec2 a, Vec2 b)
+		const auto midpoint = [](core::Vec2 a, core::Vec2 b)
 		{
 			return (a + b) * 0.5f;
 		};
 
-		const Vec2 p01 = midpoint(curve.p0, curve.p1);
-		const Vec2 p12 = midpoint(curve.p1, curve.p2);
-		const Vec2 p23 = midpoint(curve.p2, curve.p3);
-		const Vec2 p012 = midpoint(p01, p12);
-		const Vec2 p123 = midpoint(p12, p23);
-		const Vec2 center = midpoint(p012, p123);
+		const core::Vec2 p01 = midpoint(curve.p0, curve.p1);
+		const core::Vec2 p12 = midpoint(curve.p1, curve.p2);
+		const core::Vec2 p23 = midpoint(curve.p2, curve.p3);
+		const core::Vec2 p012 = midpoint(p01, p12);
+		const core::Vec2 p123 = midpoint(p12, p23);
+		const core::Vec2 center = midpoint(p012, p123);
 		left =
 		{
 			.p0 = curve.p0,
@@ -398,13 +374,7 @@ namespace
 	}
 
 	// segmentCount 0: Dear ImGui picks the tessellation from the curve's size.
-	void StrokeBezier(
-		const Painter& painter,
-		const Bezier& c,
-		u32 color,
-		f32 width,
-		u32 segmentCount = 0
-	)
+	void StrokeBezier(const Painter& painter, const ui::Bezier& c, u32 color, f32 width, u32 segmentCount = 0)
 	{
 		painter.m_DrawList->AddBezierCubic
 		(
@@ -476,7 +446,7 @@ namespace
 	void DrawGrid(const Painter& painter)
 	{
 		PROFILE_ZONE("ui.grid");
-		f32 spacing = GRID_SPACING;
+		f32 spacing = ui::GRID_SPACING;
 		u32 majorEvery = GRID_MAJOR_INTERVAL;
 
 		while (spacing * painter.m_Zoom < painter.Px(GRID_MIN_SCREEN_SPACING))
@@ -485,11 +455,10 @@ namespace
 			majorEvery = std::max(majorEvery / 2, 1u);
 		}
 
-		const Rect& visible = painter.m_VisibleWorldRect;
+		const ui::Rect& visible = painter.m_VisibleWorldRect;
 
-		if (!std::isfinite(spacing) || !std::isfinite(visible.min.x) ||
-			!std::isfinite(visible.min.y) || !std::isfinite(visible.max.x) ||
-			!std::isfinite(visible.max.y))
+		if (!std::isfinite(spacing) || !std::isfinite(visible.min.x) || !std::isfinite(visible.min.y) ||
+			!std::isfinite(visible.max.x) || !std::isfinite(visible.max.y))
 		{
 			return;
 		}
@@ -500,8 +469,8 @@ namespace
 		const u32 columnCount = GridDotCount(startX, visible.max.x, spacing);
 		const u32 rowCount = GridDotCount(startY, visible.max.y, spacing);
 		GridDotStyle style;
-		style.m_MinorColor = ThemeColor(ColorRole::CANVAS_DOT);
-		style.m_MajorColor = ThemeColor(ColorRole::CANVAS_DOT_MAJOR);
+		style.m_MinorColor = ui::ThemeColor(ui::ColorRole::CANVAS_DOT);
+		style.m_MajorColor = ui::ThemeColor(ui::ColorRole::CANVAS_DOT_MAJOR);
 
 		if ((style.m_MinorColor & IM_COL32_A_MASK) == 0 &&
 			(style.m_MajorColor & IM_COL32_A_MASK) == 0)
@@ -516,8 +485,7 @@ namespace
 		for (u32 column = 0; column < columnCount; ++column)
 		{
 			const f32 x = startX + static_cast<f32>(column) * spacing;
-			columns[column].m_Screen =
-				std::floor(painter.ToScreen({ .x = x, .y = startY }).x) + 0.5f;
+			columns[column].m_Screen = std::floor(painter.ToScreen({ .x = x, .y = startY }).x) + 0.5f;
 			columns[column].m_IsMajor = IsGridMajor(x, spacing, majorStep);
 		}
 
@@ -537,22 +505,22 @@ namespace
 	void DrawFrames(const Painter& painter)
 	{
 		PROFILE_ZONE("ui.frames");
-		const CanvasState& canvasState = *painter.m_State;
-		const GraphView& graphView = *painter.m_Graph;
+		const ui::CanvasState& canvasState = *painter.m_State;
+		const ui::GraphView& graphView = *painter.m_Graph;
 
 		for (u32 frameIndex = 0; frameIndex < graphView.m_Frames.size(); ++frameIndex)
 		{
-			const FrameRow& frame = graphView.m_Frames[frameIndex];
-			Rect worldRect = MakeRect(frame.m_Position, frame.m_Size);
+			const ui::FrameRow& frame = graphView.m_Frames[frameIndex];
+			ui::Rect worldRect = ui::MakeRect(frame.m_Position, frame.m_Size);
 
-			if (canvasState.m_DragType == DragType::MOVE &&
+			if (canvasState.m_DragType == ui::DragType::MOVE &&
 				canvasState.m_IsFrameSelected[frameIndex])
 			{
 				worldRect.min = worldRect.min + canvasState.m_DragDelta;
 				worldRect.max = worldRect.max + canvasState.m_DragDelta;
 			}
 
-			if (!DoRectsOverlap(worldRect, painter.m_VisibleWorldRect))
+			if (!ui::DoRectsOverlap(worldRect, painter.m_VisibleWorldRect))
 			{
 				continue;
 			}
@@ -560,18 +528,17 @@ namespace
 			const ImVec2 topLeft = painter.ToScreen(worldRect.min);
 			const ImVec2 bottomRight = painter.ToScreen(worldRect.max);
 			painter.BeginTextOccluder(topLeft, bottomRight);
-			const u32 frameColor = FrameColor(frame.m_NestingDepth);
+			const u32 frameColor = ui::FrameColor(frame.m_NestingDepth);
 			const f32 rounding = painter.ToScreenLength(10.0f);
 			const bool isSelected = canvasState.m_IsFrameSelected[frameIndex];
-			painter.m_DrawList
-				->AddRectFilled(topLeft, bottomRight, WithAlpha(frameColor, 30), rounding);
+			painter.m_DrawList->AddRectFilled(topLeft, bottomRight, ui::WithAlpha(frameColor, 30), rounding);
 
-			const f32 headerHeight = painter.ToScreenLength(FRAME_HEADER_HEIGHT);
+			const f32 headerHeight = painter.ToScreenLength(ui::FRAME_HEADER_HEIGHT);
 			painter.m_DrawList->AddRectFilled
 			(
 				topLeft,
 				ImVec2(bottomRight.x, topLeft.y + headerHeight),
-				WithAlpha(frameColor, 70),
+				ui::WithAlpha(frameColor, 70),
 				rounding,
 				ImDrawFlags_RoundCornersTop
 			);
@@ -580,19 +547,13 @@ namespace
 			(
 				topLeft,
 				bottomRight,
-				isSelected ? ThemeColor(ColorRole::SELECTION) : WithAlpha(frameColor, 150),
+				isSelected ? ui::ThemeColor(ui::ColorRole::SELECTION) : ui::WithAlpha(frameColor, 150),
 				rounding,
 				0,
 				isSelected ? 2.0f : 1.0f
 			);
 
-			const ImVec4 clip
-			(
-				topLeft.x,
-				topLeft.y,
-				bottomRight.x - painter.ToScreenLength(8.0f),
-				topLeft.y + headerHeight
-			);
+			const ImVec4 clip(topLeft.x, topLeft.y, bottomRight.x - painter.ToScreenLength(8.0f), topLeft.y + headerHeight);
 
 			painter.DrawClippedText
 			(
@@ -601,10 +562,9 @@ namespace
 				ImVec2
 				(
 					topLeft.x + painter.ToScreenLength(12.0f),
-					topLeft.y + headerHeight * 0.5f -
-						FontPixelSize(FRAME_TITLE_FONT_SIZE, painter.m_Zoom) * 0.5f
+					topLeft.y + headerHeight * 0.5f - FontPixelSize(FRAME_TITLE_FONT_SIZE, painter.m_Zoom) * 0.5f
 				),
-				MixColors(ThemeColor(ColorRole::TEXT), frameColor, 0.25f),
+				ui::MixColors(ui::ThemeColor(ui::ColorRole::TEXT), frameColor, 0.25f),
 				frame.m_Title,
 				clip,
 				canvasState.m_HoveredFrame == frameIndex
@@ -620,26 +580,25 @@ namespace
 		const Painter& painter,
 		ImVec2 center,
 		f32 radius,
-		const SocketRow& socket,
+		const ui::SocketRow& socket,
 		bool isHovered,
 		bool isDimmed
 	)
 	{
-		u32 fillColor = SocketColor(socket.m_Type);
+		u32 fillColor = ui::SocketColor(socket.m_Type);
 
 		if (isDimmed)
 		{
-			fillColor = WithAlpha(fillColor, 70);
+			fillColor = ui::WithAlpha(fillColor, 70);
 		}
 
 		const f32 scaledRadius = isHovered ? radius * 1.35f : radius;
-		const u32 ringColor =
-			WithAlpha(ThemeColor(ColorRole::CANVAS_BACKGROUND), isDimmed ? 90 : 255);
+		const u32 ringColor = ui::WithAlpha(ui::ThemeColor(ui::ColorRole::CANVAS_BACKGROUND), isDimmed ? 90 : 255);
 
 		switch (socket.m_Shape)
 		{
-		case SocketShape::DIAMOND:
-		case SocketShape::DIAMOND_DOT:
+		case ui::SocketShape::DIAMOND:
+		case ui::SocketShape::DIAMOND_DOT:
 		{
 			const f32 halfDiagonal = scaledRadius * 1.3f;
 			const f32 ringHalfDiagonal = halfDiagonal + painter.ToScreenLength(1.5f);
@@ -661,14 +620,14 @@ namespace
 				fillColor
 			);
 
-			if (socket.m_Shape == SocketShape::DIAMOND_DOT)
+			if (socket.m_Shape == ui::SocketShape::DIAMOND_DOT)
 			{
 				painter.m_DrawList->AddCircleFilled(center, scaledRadius * 0.38f, ringColor, 8);
 			}
 
 			break;
 		}
-		case SocketShape::SQUARE:
+		case ui::SocketShape::SQUARE:
 		{
 			const f32 halfSize = scaledRadius * 0.95f;
 			const f32 ringHalfSize = halfSize + painter.ToScreenLength(1.5f);
@@ -690,15 +649,9 @@ namespace
 
 			break;
 		}
-		case SocketShape::CIRCLE:
+		case ui::SocketShape::CIRCLE:
 		default:
-			painter.m_DrawList->AddCircleFilled
-			(
-				center,
-				scaledRadius + painter.ToScreenLength(1.5f),
-				ringColor,
-				16
-			);
+			painter.m_DrawList->AddCircleFilled(center, scaledRadius + painter.ToScreenLength(1.5f), ringColor, 16);
 
 			painter.m_DrawList->AddCircleFilled(center, scaledRadius, fillColor, 16);
 			break;
@@ -706,18 +659,9 @@ namespace
 	}
 
 	// A colour swatch inside the value field.
-	static void DrawColorValueField(
-		const Painter& painter,
-		ImVec2 topLeft,
-		ImVec2 bottomRight,
-		const SocketRow& socket
-	)
+	static void DrawColorValueField(const Painter& painter, ImVec2 topLeft, ImVec2 bottomRight, const ui::SocketRow& socket)
 	{
-		const ImVec2 innerTopLeft
-		(
-			topLeft.x + painter.ToScreenLength(2.0f),
-			topLeft.y + painter.ToScreenLength(2.0f)
-		);
+		const ImVec2 innerTopLeft(topLeft.x + painter.ToScreenLength(2.0f), topLeft.y + painter.ToScreenLength(2.0f));
 
 		const ImVec2 innerBottomRight
 		(
@@ -725,31 +669,21 @@ namespace
 			bottomRight.y - painter.ToScreenLength(2.0f)
 		);
 
-		painter.m_DrawList->AddRectFilled
-		(
-			innerTopLeft,
-			innerBottomRight,
-			PackColor(socket.m_Color),
-			painter.ToScreenLength(4.0f)
-		);
+		painter.m_DrawList
+			->AddRectFilled(innerTopLeft, innerBottomRight, ui::PackColor(socket.m_Color), painter.ToScreenLength(4.0f));
 
 		painter.m_DrawList->AddRectFilled
 		(
 			ImVec2(innerTopLeft.x, innerTopLeft.y + (innerBottomRight.y - innerTopLeft.y) * 0.55f),
 			innerBottomRight,
-			WithAlpha(PACKED_BLACK, 36),
+			ui::WithAlpha(ui::PACKED_BLACK, 36),
 			painter.ToScreenLength(4.0f),
 			ImDrawFlags_RoundCornersBottom
 		);
 	}
 
 	// A checkbox with its On/Off label inside the value field.
-	static void DrawBoolValueField(
-		const Painter& painter,
-		ImVec2 topLeft,
-		ImVec2 bottomRight,
-		const SocketRow& socket
-	)
+	static void DrawBoolValueField(const Painter& painter, ImVec2 topLeft, ImVec2 bottomRight, const ui::SocketRow& socket)
 	{
 		const f32 centerY = (topLeft.y + bottomRight.y) * 0.5f;
 		const f32 boxSize = (bottomRight.y - topLeft.y) * 0.62f;
@@ -761,7 +695,7 @@ namespace
 		(
 			boxTopLeft,
 			boxBottomRight,
-			isOn ? ThemeColor(ColorRole::ACCENT) : ThemeColor(ColorRole::WIDGET_BACKGROUND),
+			isOn ? ui::ThemeColor(ui::ColorRole::ACCENT) : ui::ThemeColor(ui::ColorRole::WIDGET_BACKGROUND),
 			painter.ToScreenLength(3.0f)
 		);
 
@@ -778,7 +712,7 @@ namespace
 			(
 				checkmarkPoints.data(),
 				3,
-				ThemeColor(ColorRole::SELECTION),
+				ui::ThemeColor(ui::ColorRole::SELECTION),
 				0,
 				painter.ToScreenLength(1.6f)
 			);
@@ -793,7 +727,7 @@ namespace
 				boxBottomRight.x + painter.ToScreenLength(6.0f),
 				centerY - FontPixelSize(VALUE_FONT_SIZE, painter.m_Zoom) * 0.5f
 			),
-			ThemeColor(ColorRole::TEXT_DIMMED),
+			ui::ThemeColor(ui::ColorRole::TEXT_DIMMED),
 			isOn ? "On" : "Off"
 		);
 	}
@@ -803,44 +737,36 @@ namespace
 		const Painter& painter,
 		ImVec2 topLeft,
 		ImVec2 bottomRight,
-		const SocketRow& socket,
+		const ui::SocketRow& socket,
 		u32 component
 	)
 	{
-		if (component >= ComponentCountOf(socket))
+		if (component >= ui::ComponentCountOf(socket))
 		{
 			return;
 		}
 
 		char text[32];
-		const f32 textTop = (topLeft.y + bottomRight.y) * 0.5f -
-			FontPixelSize(VALUE_FONT_SIZE, painter.m_Zoom) * 0.5f;
+		const f32 textTop = (topLeft.y + bottomRight.y) * 0.5f - FontPixelSize(VALUE_FONT_SIZE, painter.m_Zoom) * 0.5f;
 		painter.DrawText
 		(
 			painter.m_Fonts->m_Regular,
 			VALUE_FONT_SIZE,
 			ImVec2(topLeft.x + painter.ToScreenLength(8.0f), textTop),
-			ThemeColor(ColorRole::TEXT_DIMMED),
-			VECTOR_COMPONENT_NAMES[component]
+			ui::ThemeColor(ui::ColorRole::TEXT_DIMMED),
+			ui::VECTOR_COMPONENT_NAMES[component]
 		);
 
-		std::snprintf
-		(
-			text,
-			sizeof(text),
-			"%.3f",
-			static_cast<double>(SocketComponent(socket, component))
-		);
+		std::snprintf(text, sizeof(text), "%.3f", static_cast<double>(ui::SocketComponent(socket, component)));
 
-		const f32 textWidth =
-			painter.TextWidth(painter.m_Fonts->m_Monospace, VALUE_FONT_SIZE, text);
+		const f32 textWidth = painter.TextWidth(painter.m_Fonts->m_Monospace, VALUE_FONT_SIZE, text);
 
 		painter.DrawText
 		(
 			painter.m_Fonts->m_Monospace,
 			VALUE_FONT_SIZE,
 			ImVec2(bottomRight.x - painter.ToScreenLength(8.0f) - textWidth, textTop),
-			ThemeColor(ColorRole::TEXT),
+			ui::ThemeColor(ui::ColorRole::TEXT),
 			text
 		);
 	}
@@ -850,25 +776,25 @@ namespace
 		const Painter& painter,
 		ImVec2 topLeft,
 		ImVec2 bottomRight,
-		const SocketRow& socket,
+		const ui::SocketRow& socket,
 		f32 rounding
 	)
 	{
 		char text[32];
 		const f32 fillFraction = std::clamp(socket.m_Value, 0.0f, 1.0f);
 
-		if (socket.m_Type != SocketType::INT && socket.m_Value >= 0.0f && socket.m_Value <= 1.0f)
+		if (socket.m_Type != ui::SocketType::INT && socket.m_Value >= 0.0f && socket.m_Value <= 1.0f)
 		{
 			painter.m_DrawList->AddRectFilled
 			(
 				topLeft,
 				ImVec2(topLeft.x + (bottomRight.x - topLeft.x) * fillFraction, bottomRight.y),
-				WithAlpha(ThemeColor(ColorRole::ACCENT), 120),
+				ui::WithAlpha(ui::ThemeColor(ui::ColorRole::ACCENT), 120),
 				rounding
 			);
 		}
 
-		if (socket.m_Type == SocketType::INT)
+		if (socket.m_Type == ui::SocketType::INT)
 		{
 			std::snprintf(text, sizeof(text), "%d", static_cast<int>(socket.m_Value));
 		}
@@ -877,8 +803,7 @@ namespace
 			std::snprintf(text, sizeof(text), "%.3f", static_cast<double>(socket.m_Value));
 		}
 
-		const f32 textWidth =
-			painter.TextWidth(painter.m_Fonts->m_Monospace, VALUE_FONT_SIZE, text);
+		const f32 textWidth = painter.TextWidth(painter.m_Fonts->m_Monospace, VALUE_FONT_SIZE, text);
 
 		painter.DrawText
 		(
@@ -887,10 +812,9 @@ namespace
 			ImVec2
 			(
 				(topLeft.x + bottomRight.x) * 0.5f - textWidth * 0.5f,
-				(topLeft.y + bottomRight.y) * 0.5f -
-					FontPixelSize(VALUE_FONT_SIZE, painter.m_Zoom) * 0.5f
+				(topLeft.y + bottomRight.y) * 0.5f - FontPixelSize(VALUE_FONT_SIZE, painter.m_Zoom) * 0.5f
 			),
-			ThemeColor(ColorRole::TEXT),
+			ui::ThemeColor(ui::ColorRole::TEXT),
 			text
 		);
 	}
@@ -901,45 +825,34 @@ namespace
 		const Painter& painter,
 		ImVec2 topLeft,
 		ImVec2 bottomRight,
-		const SocketRow& socket,
+		const ui::SocketRow& socket,
 		u32 component,
 		bool isHighlighted
 	)
 	{
 		const f32 rounding = painter.ToScreenLength(5.0f);
-		painter.m_DrawList
-			->AddRectFilled(topLeft, bottomRight, ThemeColor(ColorRole::NODE_FIELD), rounding);
+		painter.m_DrawList->AddRectFilled(topLeft, bottomRight, ui::ThemeColor(ui::ColorRole::NODE_FIELD), rounding);
 
 		switch (socket.m_Type)
 		{
-		case SocketType::COLOR: DrawColorValueField(painter, topLeft, bottomRight, socket); break;
-		case SocketType::BOOL: DrawBoolValueField(painter, topLeft, bottomRight, socket); break;
-		case SocketType::VECTOR:
-			DrawVectorValueField(painter, topLeft, bottomRight, socket, component);
-			break;
-		case SocketType::STRING:
-		case SocketType::SHADER:
-		case SocketType::TEXTURE:
-		case SocketType::UNKNOWN: break;
+		case ui::SocketType::COLOR: DrawColorValueField(painter, topLeft, bottomRight, socket); break;
+		case ui::SocketType::BOOL: DrawBoolValueField(painter, topLeft, bottomRight, socket); break;
+		case ui::SocketType::VECTOR: DrawVectorValueField(painter, topLeft, bottomRight, socket, component); break;
+		case ui::SocketType::STRING:
+		case ui::SocketType::SHADER:
+		case ui::SocketType::TEXTURE:
+		case ui::SocketType::UNKNOWN: break;
 		default: DrawNumberValueField(painter, topLeft, bottomRight, socket, rounding); break;
 		}
 
 		if (isHighlighted)
 		{
-			painter.m_DrawList->AddRect
-			(
-				topLeft,
-				bottomRight,
-				ThemeColor(ColorRole::ACCENT_HOVERED),
-				rounding,
-				0,
-				1.5f
-			);
+			painter.m_DrawList->AddRect(topLeft, bottomRight, ui::ThemeColor(ui::ColorRole::ACCENT_HOVERED), rounding, 0, 1.5f);
 		}
 	}
 
 	// A square thumbnail centred in the tile, one rectangle per sample.
-	static void DrawPreviewPixels(const Painter& painter, ImVec2 ia, ImVec2 ib, const NodeRow& node)
+	static void DrawPreviewPixels(const Painter& painter, ImVec2 ia, ImVec2 ib, const ui::NodeRow& node)
 	{
 		const f32 side = std::min(ib.x - ia.x, ib.y - ia.y);
 		const f32 x0 = (ia.x + ib.x) * 0.5f - side * 0.5f;
@@ -950,11 +863,7 @@ namespace
 		{
 			for (u32 x = 0; x < node.m_PreviewResolution; ++x)
 			{
-				const ImVec2 cellTopLeft
-				(
-					x0 + cellSize * static_cast<f32>(x),
-					y0 + cellSize * static_cast<f32>(y)
-				);
+				const ImVec2 cellTopLeft(x0 + cellSize * static_cast<f32>(x), y0 + cellSize * static_cast<f32>(y));
 
 				painter.m_DrawList->AddRectFilled
 				(
@@ -965,15 +874,8 @@ namespace
 			}
 		}
 
-		painter.m_DrawList->AddRect
-		(
-			ImVec2(x0, y0),
-			ImVec2(x0 + side, y0 + side),
-			WithAlpha(PACKED_BLACK, 90),
-			0.0f,
-			0,
-			1.0f
-		);
+		painter.m_DrawList
+			->AddRect(ImVec2(x0, y0), ImVec2(x0 + side, y0 + side), ui::WithAlpha(ui::PACKED_BLACK, 90), 0.0f, 0, 1.0f);
 	}
 
 	// A lit sphere of `baseColor`.
@@ -981,8 +883,7 @@ namespace
 	{
 		const ImVec2 center((ia.x + ib.x) * 0.5f, (ia.y + ib.y) * 0.5f);
 		const f32 sphereRadius = (ib.y - ia.y) * 0.44f;
-		painter.m_DrawList
-			->AddCircleFilled(center, sphereRadius, ScaleBrightness(baseColor, 0.55f), 40);
+		painter.m_DrawList->AddCircleFilled(center, sphereRadius, ui::ScaleBrightness(baseColor, 0.55f), 40);
 
 		painter.m_DrawList->AddCircleFilled
 		(
@@ -996,7 +897,7 @@ namespace
 		(
 			ImVec2(center.x - sphereRadius * 0.30f, center.y - sphereRadius * 0.34f),
 			sphereRadius * 0.42f,
-			MixColors(baseColor, PACKED_WHITE, 0.38f),
+			ui::MixColors(baseColor, ui::PACKED_WHITE, 0.38f),
 			24
 		);
 
@@ -1004,19 +905,13 @@ namespace
 		(
 			ImVec2(center.x - sphereRadius * 0.38f, center.y - sphereRadius * 0.44f),
 			sphereRadius * 0.14f,
-			WithAlpha(PACKED_WHITE, 190),
+			ui::WithAlpha(ui::PACKED_WHITE, 190),
 			12
 		);
 	}
 
 	// A grid of hashed brightness cells of `baseColor`, stable per `seed`.
-	static void DrawPreviewNoise(
-		const Painter& painter,
-		ImVec2 ia,
-		ImVec2 ib,
-		u32 baseColor,
-		u32 seed
-	)
+	static void DrawPreviewNoise(const Painter& painter, ImVec2 ia, ImVec2 ib, u32 baseColor, u32 seed)
 	{
 		constexpr u32 NOISE_COLUMN_COUNT = 16;
 		constexpr u32 NOISE_ROW_COUNT = 6;
@@ -1041,37 +936,36 @@ namespace
 				(
 					cellTopLeft,
 					ImVec2(cellTopLeft.x + cellWidth + 0.5f, cellTopLeft.y + cellHeight + 0.5f),
-					ScaleBrightness(baseColor, brightness)
+					ui::ScaleBrightness(baseColor, brightness)
 				);
 			}
 		}
 	}
 
 	// Thumbnail of a node's own result: a gradient tile, a noise tile for textures, a lit sphere for shaders.
-	void DrawPreview(const Painter& painter, ImVec2 a, ImVec2 b, const NodeRow& node, u32 seed)
+	void DrawPreview(const Painter& painter, ImVec2 a, ImVec2 b, const ui::NodeRow& node, u32 seed)
 	{
-		const u32 baseColor = PackColor(node.m_PreviewColor);
+		const u32 baseColor = ui::PackColor(node.m_PreviewColor);
 		const f32 rounding = painter.ToScreenLength(5.0f);
-		painter.m_DrawList->AddRectFilled(a, b, ThemeColor(ColorRole::NODE_FIELD), rounding);
+		painter.m_DrawList->AddRectFilled(a, b, ui::ThemeColor(ui::ColorRole::NODE_FIELD), rounding);
 		const ImVec2 ia(a.x + painter.ToScreenLength(1.0f), a.y + painter.ToScreenLength(1.0f));
 		const ImVec2 ib(b.x - painter.ToScreenLength(1.0f), b.y - painter.ToScreenLength(1.0f));
 
-		if (node.m_PreviewPixels && node.m_PreviewResolution > 0 &&
-			!(node.m_Flags & NODE_PREVIEW_SPHERE))
+		if (node.m_PreviewPixels && node.m_PreviewResolution > 0 && !(node.m_Flags & ui::NODE_PREVIEW_SPHERE))
 		{
 			DrawPreviewPixels(painter, ia, ib, node);
 
 			return;
 		}
 
-		if (node.m_Category == NodeCategory::SHADER || (node.m_Flags & NODE_PREVIEW_SPHERE))
+		if (node.m_Category == ui::NodeCategory::SHADER || (node.m_Flags & ui::NODE_PREVIEW_SPHERE))
 		{
 			DrawPreviewSphere(painter, ia, ib, baseColor);
 
 			return;
 		}
 
-		if (node.m_Category == NodeCategory::TEXTURE)
+		if (node.m_Category == ui::NodeCategory::TEXTURE)
 		{
 			DrawPreviewNoise(painter, ia, ib, baseColor, seed);
 
@@ -1082,10 +976,10 @@ namespace
 		(
 			ia,
 			ib,
-			ScaleBrightness(baseColor, 1.3f),
-			ScaleBrightness(baseColor, 1.0f),
-			ScaleBrightness(baseColor, 0.55f),
-			MixColors(baseColor, PACKED_BLACK, 0.35f)
+			ui::ScaleBrightness(baseColor, 1.3f),
+			ui::ScaleBrightness(baseColor, 1.0f),
+			ui::ScaleBrightness(baseColor, 0.55f),
+			ui::MixColors(baseColor, ui::PACKED_BLACK, 0.35f)
 		);
 	}
 
@@ -1120,53 +1014,53 @@ namespace
 	// The screen geometry and flags of the card at `nodeIndex`.
 	CardLayout MakeCardLayout(const Painter& painter, u32 nodeIndex)
 	{
-		const CanvasState& canvasState = *painter.m_State;
-		const NodeRow& node = painter.m_Graph->m_Nodes[nodeIndex];
-		const Rect& wr = canvasState.m_NodeLayouts[nodeIndex].m_Rect;
+		const ui::CanvasState& canvasState = *painter.m_State;
+		const ui::NodeRow& node = painter.m_Graph->m_Nodes[nodeIndex];
+		const ui::Rect& wr = canvasState.m_NodeLayouts[nodeIndex].m_Rect;
 		CardLayout card;
 		card.m_A = painter.ToScreen(wr.min);
 		card.m_B = painter.ToScreen(wr.max);
 		card.m_IsSelected = canvasState.m_IsNodeSelected[nodeIndex];
 		card.m_IsHovered = canvasState.m_HoveredNode == nodeIndex;
-		card.m_IsBypassed = (node.m_Flags & NODE_BYPASSED) != 0;
-		card.m_IsCollapsed = (node.m_Flags & NODE_COLLAPSED) != 0;
-		card.m_Rounding = painter.ToScreenLength(NODE_ROUNDING);
-		card.m_HeaderHeight = painter.ToScreenLength(NODE_HEADER_HEIGHT);
+		card.m_IsBypassed = (node.m_Flags & ui::NODE_BYPASSED) != 0;
+		card.m_IsCollapsed = (node.m_Flags & ui::NODE_COLLAPSED) != 0;
+		card.m_Rounding = painter.ToScreenLength(ui::NODE_ROUNDING);
+		card.m_HeaderHeight = painter.ToScreenLength(ui::NODE_HEADER_HEIGHT);
 		card.m_CenterY = card.m_A.y + card.m_HeaderHeight * 0.5f;
 
 		return card;
 	}
 
 	// Outline colour by priority: selected, error, active, search match, hover, normal.
-	CardOutline PickCardOutline(const NodeRow& node, const CardLayout& card)
+	CardOutline PickCardOutline(const ui::NodeRow& node, const CardLayout& card)
 	{
 		CardOutline outline;
-		outline.m_Color = ThemeColor(ColorRole::NODE_BORDER);
+		outline.m_Color = ui::ThemeColor(ui::ColorRole::NODE_BORDER);
 		outline.m_Width = 1.0f;
 
 		if (card.m_IsSelected)
 		{
-			outline.m_Color = ThemeColor(ColorRole::SELECTION);
+			outline.m_Color = ui::ThemeColor(ui::ColorRole::SELECTION);
 			outline.m_Width = 2.0f;
 		}
-		else if (node.m_Flags & NODE_ERROR)
+		else if (node.m_Flags & ui::NODE_ERROR)
 		{
-			outline.m_Color = ThemeColor(ColorRole::STATUS_ERROR);
+			outline.m_Color = ui::ThemeColor(ui::ColorRole::STATUS_ERROR);
 			outline.m_Width = 2.0f;
 		}
-		else if (node.m_Flags & NODE_ACTIVE)
+		else if (node.m_Flags & ui::NODE_ACTIVE)
 		{
-			outline.m_Color = ThemeColor(ColorRole::ACTIVE_NODE);
+			outline.m_Color = ui::ThemeColor(ui::ColorRole::ACTIVE_NODE);
 			outline.m_Width = 2.0f;
 		}
-		else if (node.m_Flags & NODE_SEARCH_MATCH)
+		else if (node.m_Flags & ui::NODE_SEARCH_MATCH)
 		{
-			outline.m_Color = ThemeColor(ColorRole::ACCENT);
+			outline.m_Color = ui::ThemeColor(ui::ColorRole::ACCENT);
 			outline.m_Width = 2.0f;
 		}
 		else if (card.m_IsHovered)
 		{
-			outline.m_Color = ThemeColor(ColorRole::ACCENT_HOVERED);
+			outline.m_Color = ui::ThemeColor(ui::ColorRole::ACCENT_HOVERED);
 		}
 
 		return outline;
@@ -1183,7 +1077,7 @@ namespace
 		(
 			ImVec2(a.x - shadowUnit * 3.0f, a.y - shadowUnit),
 			ImVec2(b.x + shadowUnit * 3.0f, b.y + shadowUnit * 8.0f),
-			WithAlpha(PACKED_BLACK, 26),
+			ui::WithAlpha(ui::PACKED_BLACK, 26),
 			rounding + shadowUnit * 4.0f
 		);
 
@@ -1191,7 +1085,7 @@ namespace
 		(
 			ImVec2(a.x + shadowUnit, a.y + shadowUnit * 3.0f),
 			ImVec2(b.x + shadowUnit, b.y + shadowUnit * 5.0f),
-			ThemeColor(ColorRole::NODE_SHADOW),
+			ui::ThemeColor(ui::ColorRole::NODE_SHADOW),
 			rounding
 		);
 	}
@@ -1202,12 +1096,12 @@ namespace
 		const ImVec2 a = card.m_A;
 		const ImVec2 b = card.m_B;
 		const f32 rounding = card.m_Rounding;
-		const u32 glowColor = ThemeColor(ColorRole::ACCENT);
+		const u32 glowColor = ui::ThemeColor(ui::ColorRole::ACCENT);
 		painter.m_DrawList->AddRect
 		(
 			ImVec2(a.x - painter.ToScreenLength(3.0f), a.y - painter.ToScreenLength(3.0f)),
 			ImVec2(b.x + painter.ToScreenLength(3.0f), b.y + painter.ToScreenLength(3.0f)),
-			WithAlpha(glowColor, 70),
+			ui::WithAlpha(glowColor, 70),
 			rounding + painter.ToScreenLength(3.0f),
 			0,
 			2.0f
@@ -1217,7 +1111,7 @@ namespace
 		(
 			ImVec2(a.x - painter.ToScreenLength(6.0f), a.y - painter.ToScreenLength(6.0f)),
 			ImVec2(b.x + painter.ToScreenLength(6.0f), b.y + painter.ToScreenLength(6.0f)),
-			WithAlpha(glowColor, 30),
+			ui::WithAlpha(glowColor, 30),
 			rounding + painter.ToScreenLength(6.0f),
 			0,
 			2.0f
@@ -1225,12 +1119,7 @@ namespace
 	}
 
 	// The card body, its coloured header with the depth lines, and the outline.
-	void DrawCardBody(
-		const Painter& painter,
-		const CardLayout& card,
-		const NodeRow& node,
-		const CardOutline& outline
-	)
+	void DrawCardBody(const Painter& painter, const CardLayout& card, const ui::NodeRow& node, const CardOutline& outline)
 	{
 		const ImVec2 a = card.m_A;
 		const ImVec2 b = card.m_B;
@@ -1238,18 +1127,17 @@ namespace
 		const f32 headerH = card.m_HeaderHeight;
 		const bool isBypassed = card.m_IsBypassed;
 		const bool isCollapsed = card.m_IsCollapsed;
-		const u32 categoryColor = NodeCategoryColor(node.m_Category);
+		const u32 categoryColor = ui::NodeCategoryColor(node.m_Category);
 		painter.m_DrawList->AddRectFilled
 		(
 			a,
 			b,
-			isBypassed ? ThemeColor(ColorRole::NODE_BODY_DISABLED)
-					   : ThemeColor(ColorRole::NODE_BODY),
+			isBypassed ? ui::ThemeColor(ui::ColorRole::NODE_BODY_DISABLED)
+				: ui::ThemeColor(ui::ColorRole::NODE_BODY),
 			rounding
 		);
 
-		const u32 headerColor =
-			WithAlpha(ScaleBrightness(categoryColor, 0.9f), isBypassed ? 110 : 255);
+		const u32 headerColor = ui::WithAlpha(ui::ScaleBrightness(categoryColor, 0.9f), isBypassed ? 110 : 255);
 
 		painter.m_DrawList->AddRectFilled
 		(
@@ -1268,27 +1156,22 @@ namespace
 				ImVec2(b.x, a.y + headerH - (isCollapsed ? rounding : 0.0f)),
 				0,
 				0,
-				WithAlpha(PACKED_BLACK, 46),
-				WithAlpha(PACKED_BLACK, 46)
+				ui::WithAlpha(ui::PACKED_BLACK, 46),
+				ui::WithAlpha(ui::PACKED_BLACK, 46)
 			);
 
 			painter.m_DrawList->AddLine
 			(
 				ImVec2(a.x + rounding, a.y + 0.5f),
 				ImVec2(b.x - rounding, a.y + 0.5f),
-				WithAlpha(PACKED_WHITE, 38),
+				ui::WithAlpha(ui::PACKED_WHITE, 38),
 				1.0f
 			);
 		}
 		if (!isCollapsed)
 		{
-			painter.m_DrawList->AddLine
-			(
-				ImVec2(a.x, a.y + headerH),
-				ImVec2(b.x, a.y + headerH),
-				WithAlpha(PACKED_BLACK, 70),
-				1.0f
-			);
+			painter.m_DrawList
+				->AddLine(ImVec2(a.x, a.y + headerH), ImVec2(b.x, a.y + headerH), ui::WithAlpha(ui::PACKED_BLACK, 70), 1.0f);
 		}
 
 		painter.m_DrawList->AddRect(a, b, outline.m_Color, rounding, 0, outline.m_Width);
@@ -1300,7 +1183,7 @@ namespace
 		const f32 cy = card.m_CenterY;
 		const f32 chevronX = card.m_A.x + painter.ToScreenLength(14.0f);
 		const f32 chevronSize = painter.ToScreenLength(4.0f);
-		const u32 chevronColor = WithAlpha(ThemeColor(ColorRole::SELECTION), 190);
+		const u32 chevronColor = ui::WithAlpha(ui::ThemeColor(ui::ColorRole::SELECTION), 190);
 
 		if (card.m_IsCollapsed)
 		{
@@ -1325,7 +1208,7 @@ namespace
 	}
 
 	// The badge chip at the right of the header; returns the right edge left for the title.
-	f32 DrawCardBadge(const Painter& painter, const CardLayout& card, const NodeRow& node)
+	f32 DrawCardBadge(const Painter& painter, const CardLayout& card, const ui::NodeRow& node)
 	{
 		const ImVec2 b = card.m_B;
 		const f32 cy = card.m_CenterY;
@@ -1337,23 +1220,15 @@ namespace
 				painter.TextWidth(painter.m_Fonts->m_Bold, BADGE_FONT_SIZE, node.m_Badge) +
 				painter.ToScreenLength(12.0f);
 
-			const ImVec2 badgeTopLeft
-			(
-				b.x - painter.ToScreenLength(10.0f) - badgeWidth,
-				cy - painter.ToScreenLength(8.0f)
-			);
+			const ImVec2 badgeTopLeft(b.x - painter.ToScreenLength(10.0f) - badgeWidth, cy - painter.ToScreenLength(8.0f));
 
-			const ImVec2 badgeBottomRight
-			(
-				b.x - painter.ToScreenLength(10.0f),
-				cy + painter.ToScreenLength(8.0f)
-			);
+			const ImVec2 badgeBottomRight(b.x - painter.ToScreenLength(10.0f), cy + painter.ToScreenLength(8.0f));
 
 			painter.m_DrawList->AddRectFilled
 			(
 				badgeTopLeft,
 				badgeBottomRight,
-				WithAlpha(PACKED_BLACK, 90),
+				ui::WithAlpha(ui::PACKED_BLACK, 90),
 				painter.ToScreenLength(8.0f)
 			);
 
@@ -1366,7 +1241,7 @@ namespace
 					badgeTopLeft.x + painter.ToScreenLength(6.0f),
 					cy - FontPixelSize(BADGE_FONT_SIZE, painter.m_Zoom) * 0.5f - 0.5f
 				),
-				WithAlpha(ThemeColor(ColorRole::TEXT), 220),
+				ui::WithAlpha(ui::ThemeColor(ui::ColorRole::TEXT), 220),
 				node.m_Badge
 			);
 
@@ -1377,25 +1252,15 @@ namespace
 	}
 
 	// The error mark or the compiling spinner left of the badge; returns the new right edge for the title.
-	f32 DrawCardStatusIcon(
-		const Painter& painter,
-		const CardLayout& card,
-		const NodeRow& node,
-		f32 titleRight
-	)
+	f32 DrawCardStatusIcon(const Painter& painter, const CardLayout& card, const ui::NodeRow& node, f32 titleRight)
 	{
 		const f32 cy = card.m_CenterY;
 
-		if (node.m_Flags & NODE_ERROR)
+		if (node.m_Flags & ui::NODE_ERROR)
 		{
 			const ImVec2 c(titleRight - painter.ToScreenLength(8.0f), cy);
-			painter.m_DrawList->AddCircleFilled
-			(
-				c,
-				painter.ToScreenLength(8.0f),
-				ThemeColor(ColorRole::STATUS_ERROR),
-				16
-			);
+			painter.m_DrawList
+				->AddCircleFilled(c, painter.ToScreenLength(8.0f), ui::ThemeColor(ui::ColorRole::STATUS_ERROR), 16);
 
 			const f32 tw = painter.TextWidth(painter.m_Fonts->m_Bold, 12.0f, "!");
 			painter.DrawText
@@ -1403,26 +1268,19 @@ namespace
 				painter.m_Fonts->m_Bold,
 				12.0f,
 				ImVec2(c.x - tw * 0.5f, c.y - FontPixelSize(12.0f, painter.m_Zoom) * 0.5f - 0.5f),
-				ThemeColor(ColorRole::TITLE_BACKGROUND),
+				ui::ThemeColor(ui::ColorRole::TITLE_BACKGROUND),
 				"!"
 			);
 
 			titleRight = c.x - painter.ToScreenLength(12.0f);
 		}
-		else if (node.m_Flags & NODE_COMPILING)
+		else if (node.m_Flags & ui::NODE_COMPILING)
 		{
 			const ImVec2 c(titleRight - painter.ToScreenLength(8.0f), cy);
 			const f32 arcStartAngle = painter.m_TimeSeconds * 6.0f;
-			painter.m_DrawList->PathArcTo
-			(
-				c,
-				painter.ToScreenLength(6.0f),
-				arcStartAngle,
-				arcStartAngle + PI * 1.4f,
-				14
-			);
+			painter.m_DrawList->PathArcTo(c, painter.ToScreenLength(6.0f), arcStartAngle, arcStartAngle + PI * 1.4f, 14);
 
-			painter.m_DrawList->PathStroke(ThemeColor(ColorRole::SELECTION), 0, 2.0f);
+			painter.m_DrawList->PathStroke(ui::ThemeColor(ui::ColorRole::SELECTION), 0, 2.0f);
 			titleRight = c.x - painter.ToScreenLength(12.0f);
 		}
 
@@ -1430,12 +1288,7 @@ namespace
 	}
 
 	// The clipped title, struck through when the card is bypassed.
-	void DrawCardTitle(
-		const Painter& painter,
-		const CardLayout& card,
-		const NodeRow& node,
-		f32 titleRight
-	)
+	void DrawCardTitle(const Painter& painter, const CardLayout& card, const ui::NodeRow& node, f32 titleRight)
 	{
 		const ImVec2 a = card.m_A;
 		const f32 cy = card.m_CenterY;
@@ -1443,7 +1296,7 @@ namespace
 		const ImVec4 clip(a.x, a.y, titleRight, a.y + card.m_HeaderHeight);
 		const f32 titleY = cy - FontPixelSize(TITLE_FONT_SIZE, painter.m_Zoom) * 0.5f - 0.5f;
 		const u32 titleColor =
-			isBypassed ? WithAlpha(ThemeColor(ColorRole::TEXT), 150) : ThemeColor(ColorRole::TEXT);
+			isBypassed ? ui::WithAlpha(ui::ThemeColor(ui::ColorRole::TEXT), 150) : ui::ThemeColor(ui::ColorRole::TEXT);
 
 		painter.DrawClippedText
 		(
@@ -1476,25 +1329,25 @@ namespace
 	// While a link is dragged, whether this socket accepts it (glows) or not (dims).
 	SocketLinkHighlight ClassifySocketForDraggedLink(
 		const Painter& painter,
-		const SocketRow& socket,
+		const ui::SocketRow& socket,
 		u32 socketIndex,
 		bool isOutput
 	)
 	{
 		SocketLinkHighlight highlight;
 
-		if (painter.m_DraggedLinkType != INVALID_INDEX &&
+		if (painter.m_DraggedLinkType != ui::INVALID_INDEX &&
 			painter.m_State->m_LinkSourceSocket != socketIndex)
 		{
 			const bool isOppositeSide = (painter.m_IsLinkFromOutput && !isOutput) ||
 				(!painter.m_IsLinkFromOutput && isOutput);
 
 			const u32 draggedTypeId = painter.m_DraggedLinkType;
-			const u32 socketTypeId = SocketTypeIDOf(socket);
+			const u32 socketTypeId = ui::SocketTypeIDOf(socket);
 			const bool isCompatible = isOppositeSide &&
 				(painter.m_IsLinkFromOutput
-					 ? AreTypeIdsCompatible(*painter.m_Graph, draggedTypeId, socketTypeId)
-					 : AreTypeIdsCompatible(*painter.m_Graph, socketTypeId, draggedTypeId));
+					? ui::AreTypeIdsCompatible(*painter.m_Graph, draggedTypeId, socketTypeId)
+											: ui::AreTypeIdsCompatible(*painter.m_Graph, socketTypeId, draggedTypeId));
 
 			highlight.m_IsDimmed = !isCompatible;
 			highlight.m_IsGlowing = isCompatible;
@@ -1507,7 +1360,7 @@ namespace
 	void DrawInputSocketRow(
 		const Painter& painter,
 		const CardLayout& card,
-		const SocketRow& socket,
+		const ui::SocketRow& socket,
 		u32 socketIndex,
 		ImVec2 socketScreenPosition,
 		f32 labelY,
@@ -1515,13 +1368,13 @@ namespace
 		bool isDimmed
 	)
 	{
-		const CanvasState& canvasState = *painter.m_State;
+		const ui::CanvasState& canvasState = *painter.m_State;
 		const ImVec2 a = card.m_A;
 		const ImVec2 b = card.m_B;
-		const f32 rowHeight = painter.ToScreenLength(NODE_ROW_HEIGHT);
-		const bool hasValueField = HasValueField(canvasState, *painter.m_Graph, socketIndex);
+		const f32 rowHeight = painter.ToScreenLength(ui::NODE_ROW_HEIGHT);
+		const bool hasValueField = ui::HasValueField(canvasState, *painter.m_Graph, socketIndex);
 
-		const Rect field = hasValueField ? ValueFieldRect(canvasState, socketIndex) : Rect{};
+		const ui::Rect field = hasValueField ? ui::ValueFieldRect(canvasState, socketIndex) : ui::Rect{};
 
 		const ImVec2 fieldTopLeft = painter.ToScreen(field.min);
 		const ImVec4 socketLabelClip
@@ -1537,24 +1390,25 @@ namespace
 			painter.m_Fonts->m_Regular,
 			LABEL_FONT_SIZE,
 			ImVec2(a.x + painter.ToScreenLength(16.0f), labelY),
-			hasValueField && !isDimmed ? ThemeColor(ColorRole::TEXT_DIMMED) : labelColor,
+			hasValueField && !isDimmed ? ui::ThemeColor(ui::ColorRole::TEXT_DIMMED) : labelColor,
 			socket.m_Name,
 			socketLabelClip,
 			card.m_IsHovered
 		);
 
-		const u32 fieldCount = hasValueField ? ComponentCountOf(socket) : 0u;
+		const u32 fieldCount = hasValueField ? ui::ComponentCountOf(socket) : 0u;
 
 		for (u32 component = 0; component < fieldCount; ++component)
 		{
-			const bool isFieldHovered = canvasState.m_HoveredValueSocket == socketIndex &&
+			const bool isFieldHovered =
+				canvasState.m_HoveredValueSocket == socketIndex &&
 				canvasState.m_HoveredValueComponent == component;
-			const bool isEdited = canvasState.m_ValueEdit.m_Socket == socketIndex &&
+			const bool isEdited =
+				canvasState.m_ValueEdit.m_Socket == socketIndex &&
 				canvasState.m_ValueEdit.m_Component == component;
-			const bool isHighlighted =
-				IsValueFieldEditable(socket.m_Type) && (isFieldHovered || isEdited);
+			const bool isHighlighted = ui::IsValueFieldEditable(socket.m_Type) && (isFieldHovered || isEdited);
 
-			const Rect componentField = ValueFieldRect(canvasState, socketIndex, component);
+			const ui::Rect componentField = ui::ValueFieldRect(canvasState, socketIndex, component);
 			DrawValueField
 			(
 				painter,
@@ -1571,19 +1425,17 @@ namespace
 	void DrawCardSocketRow(
 		const Painter& painter,
 		const CardLayout& card,
-		const SocketRow& socket,
+		const ui::SocketRow& socket,
 		u32 socketIndex,
 		bool isOutput
 	)
 	{
-		const CanvasState& canvasState = *painter.m_State;
+		const ui::CanvasState& canvasState = *painter.m_State;
 		CORE_ASSERT(socketIndex < canvasState.m_SocketPositions.size());
-		const ImVec2 socketScreenPosition =
-			painter.ToScreen(canvasState.m_SocketPositions[socketIndex]);
+		const ImVec2 socketScreenPosition = painter.ToScreen(canvasState.m_SocketPositions[socketIndex]);
 
 		const bool isSocketHovered = canvasState.m_HoveredSocket == socketIndex;
-		const SocketLinkHighlight highlight =
-			ClassifySocketForDraggedLink(painter, socket, socketIndex, isOutput);
+		const SocketLinkHighlight highlight = ClassifySocketForDraggedLink(painter, socket, socketIndex, isOutput);
 
 		const bool isDimmed = highlight.m_IsDimmed;
 
@@ -1592,8 +1444,8 @@ namespace
 			painter.m_DrawList->AddCircle
 			(
 				socketScreenPosition,
-				painter.ToScreenLength(SOCKET_RADIUS + 4.0f),
-				WithAlpha(ThemeColor(ColorRole::ACCENT_HOVERED), 220),
+				painter.ToScreenLength(ui::SOCKET_RADIUS + 4.0f),
+				ui::WithAlpha(ui::ThemeColor(ui::ColorRole::ACCENT_HOVERED), 220),
 				20,
 				2.0f
 			);
@@ -1603,61 +1455,39 @@ namespace
 		(
 			painter,
 			socketScreenPosition,
-			painter.ToScreenLength(SOCKET_RADIUS),
+			painter.ToScreenLength(ui::SOCKET_RADIUS),
 			socket,
 			isSocketHovered,
 			isDimmed
 		);
 
-		const f32 labelY =
-			socketScreenPosition.y - FontPixelSize(LABEL_FONT_SIZE, painter.m_Zoom) * 0.5f - 0.5f;
-		const u32 labelColor = isDimmed ? WithAlpha(ThemeColor(ColorRole::TEXT_DIMMED), 100)
-										: ThemeColor(ColorRole::TEXT);
+		const f32 labelY = socketScreenPosition.y - FontPixelSize(LABEL_FONT_SIZE, painter.m_Zoom) * 0.5f - 0.5f;
+		const u32 labelColor =
+			isDimmed ? ui::WithAlpha(ui::ThemeColor(ui::ColorRole::TEXT_DIMMED), 100)
+			: ui::ThemeColor(ui::ColorRole::TEXT);
 
 		if (isOutput)
 		{
-			const f32 tw =
-				painter.TextWidth(painter.m_Fonts->m_Regular, LABEL_FONT_SIZE, socket.m_Name);
+			const f32 tw = painter.TextWidth(painter.m_Fonts->m_Regular, LABEL_FONT_SIZE, socket.m_Name);
 
 			const ImVec2 labelPosition(card.m_B.x - painter.ToScreenLength(16.0f) - tw, labelY);
-			painter.DrawText
-			(
-				painter.m_Fonts->m_Regular,
-				LABEL_FONT_SIZE,
-				labelPosition,
-				labelColor,
-				socket.m_Name
-			);
+			painter.DrawText(painter.m_Fonts->m_Regular, LABEL_FONT_SIZE, labelPosition, labelColor, socket.m_Name);
 
 			// a long label reaches past the card's left edge
 			painter.IncludeTextBounds
 			(
 				labelPosition,
-				ImVec2
-				(
-					labelPosition.x + tw,
-					labelPosition.y + FontPixelSize(LABEL_FONT_SIZE, painter.m_Zoom)
-				)
+				ImVec2(labelPosition.x + tw, labelPosition.y + FontPixelSize(LABEL_FONT_SIZE, painter.m_Zoom))
 			);
 		}
 		else
 		{
-			DrawInputSocketRow
-			(
-				painter,
-				card,
-				socket,
-				socketIndex,
-				socketScreenPosition,
-				labelY,
-				labelColor,
-				isDimmed
-			);
+			DrawInputSocketRow(painter, card, socket, socketIndex, socketScreenPosition, labelY, labelColor, isDimmed);
 		}
 	}
 
 	// Rows: outputs first, then inputs.
-	void DrawCardSocketRows(const Painter& painter, const CardLayout& card, const NodeRow& node)
+	void DrawCardSocketRows(const Painter& painter, const CardLayout& card, const ui::NodeRow& node)
 	{
 		const u32 socketCount = static_cast<u32>(node.m_OutputCount) + node.m_InputCount;
 
@@ -1670,34 +1500,28 @@ namespace
 				break; // a card that claims more sockets than the view has
 			}
 
-			const SocketRow& socket = painter.m_Graph->m_Sockets[socketIndex];
+			const ui::SocketRow& socket = painter.m_Graph->m_Sockets[socketIndex];
 			const bool isOutput = socketOffset < node.m_OutputCount;
 			DrawCardSocketRow(painter, card, socket, socketIndex, isOutput);
 		}
 	}
 
 	// The preview strip at the bottom of a card.
-	void DrawCardPreview(
-		const Painter& painter,
-		const CardLayout& card,
-		const NodeRow& node,
-		u32 nodeIndex
-	)
+	void DrawCardPreview(const Painter& painter, const CardLayout& card, const ui::NodeRow& node, u32 nodeIndex)
 	{
 		const ImVec2 a = card.m_A;
 		const ImVec2 b = card.m_B;
 		// At the bottom of the card, under however many rows the sockets take (NodeCardHeight).
-		const f32 previewTop =
-			b.y - painter.ToScreenLength(NODE_PREVIEW_HEIGHT + NODE_PADDING * 0.5f);
+		const f32 previewTop = b.y - painter.ToScreenLength(ui::NODE_PREVIEW_HEIGHT + ui::NODE_PADDING * 0.5f);
 
 		DrawPreview
 		(
 			painter,
-			ImVec2(a.x + painter.ToScreenLength(NODE_PADDING + 2.0f), previewTop),
+			ImVec2(a.x + painter.ToScreenLength(ui::NODE_PADDING + 2.0f), previewTop),
 			ImVec2
 			(
-				b.x - painter.ToScreenLength(NODE_PADDING + 2.0f),
-				previewTop + painter.ToScreenLength(NODE_PREVIEW_HEIGHT)
+				b.x - painter.ToScreenLength(ui::NODE_PADDING + 2.0f),
+				previewTop + painter.ToScreenLength(ui::NODE_PREVIEW_HEIGHT)
 			),
 			node,
 			nodeIndex
@@ -1707,41 +1531,31 @@ namespace
 	// The card at low zoom: a coloured block under a title bar, plus the title when it is readable. No shadow, chevron, badge,
 	// sockets, labels, values or preview. A socket pin (2 * SOCKET_RADIUS) is under CANVAS_LOD_MIN_READABLE_PIXELS wide on screen
 	// at every zoom that uses this, so the sockets go too.
-	void DrawLowZoomCard(
-		const Painter& painter,
-		const CardLayout& card,
-		const NodeRow& node,
-		const CardOutline& outline
-	)
+	void DrawLowZoomCard(const Painter& painter, const CardLayout& card, const ui::NodeRow& node, const CardOutline& outline)
 	{
-		static_assert(SOCKET_RADIUS * 2.0f * CANVAS_LOD_LOW_ZOOM < CANVAS_LOD_MIN_READABLE_PIXELS);
+		static_assert(ui::SOCKET_RADIUS * 2.0f * ui::CANVAS_LOD_LOW_ZOOM < ui::CANVAS_LOD_MIN_READABLE_PIXELS);
 		const ImVec2 a = card.m_A;
 		const ImVec2 b = card.m_B;
-		const f32 headerBottom =
-			card.m_IsCollapsed ? b.y : std::min(a.y + card.m_HeaderHeight, b.y);
+		const f32 headerBottom = card.m_IsCollapsed ? b.y : std::min(a.y + card.m_HeaderHeight, b.y);
 
 		painter.m_DrawList->AddRectFilled
 		(
 			a,
 			b,
-			card.m_IsBypassed ? ThemeColor(ColorRole::NODE_BODY_DISABLED)
-							  : ThemeColor(ColorRole::NODE_BODY)
+			card.m_IsBypassed ? ui::ThemeColor(ui::ColorRole::NODE_BODY_DISABLED)
+				: ui::ThemeColor(ui::ColorRole::NODE_BODY)
 		);
 
 		painter.m_DrawList->AddRectFilled
 		(
 			a,
 			ImVec2(b.x, headerBottom),
-			WithAlpha
-			(
-				ScaleBrightness(NodeCategoryColor(node.m_Category), 0.9f),
-				card.m_IsBypassed ? 110 : 255
-			)
+			ui::WithAlpha(ui::ScaleBrightness(ui::NodeCategoryColor(node.m_Category), 0.9f), card.m_IsBypassed ? 110 : 255)
 		);
 
 		painter.m_DrawList->AddRect(a, b, outline.m_Color, 0.0f, 0, outline.m_Width);
 
-		if (FontPixelSize(TITLE_FONT_SIZE, painter.m_Zoom) >= CANVAS_LOD_MIN_READABLE_PIXELS)
+		if (FontPixelSize(TITLE_FONT_SIZE, painter.m_Zoom) >= ui::CANVAS_LOD_MIN_READABLE_PIXELS)
 		{
 			DrawCardTitle(painter, card, node, b.x - painter.ToScreenLength(10.0f));
 		}
@@ -1749,14 +1563,14 @@ namespace
 
 	// While a link is dragged, the sockets it can drop on keep their glow and pin even at low zoom, so the valid targets stay
 	// visible. Nothing is drawn when no link is dragged (m_DraggedLinkType is INVALID_INDEX).
-	void DrawLowZoomDropTargets(const Painter& painter, const CardLayout& card, const NodeRow& node)
+	void DrawLowZoomDropTargets(const Painter& painter, const CardLayout& card, const ui::NodeRow& node)
 	{
-		if (painter.m_DraggedLinkType == INVALID_INDEX || card.m_IsCollapsed)
+		if (painter.m_DraggedLinkType == ui::INVALID_INDEX || card.m_IsCollapsed)
 		{
 			return;
 		}
 
-		const CanvasState& canvasState = *painter.m_State;
+		const ui::CanvasState& canvasState = *painter.m_State;
 		const u32 socketCount = static_cast<u32>(node.m_OutputCount) + node.m_InputCount;
 
 		for (u32 socketOffset = 0; socketOffset < socketCount; ++socketOffset)
@@ -1768,7 +1582,7 @@ namespace
 				break;
 			}
 
-			const SocketRow& socket = painter.m_Graph->m_Sockets[socketIndex];
+			const ui::SocketRow& socket = painter.m_Graph->m_Sockets[socketIndex];
 			const bool isOutput = socketOffset < node.m_OutputCount;
 
 			if (!ClassifySocketForDraggedLink(painter, socket, socketIndex, isOutput).m_IsGlowing)
@@ -1780,8 +1594,8 @@ namespace
 			painter.m_DrawList->AddCircle
 			(
 				position,
-				painter.ToScreenLength(SOCKET_RADIUS + 4.0f),
-				WithAlpha(ThemeColor(ColorRole::ACCENT_HOVERED), 220),
+				painter.ToScreenLength(ui::SOCKET_RADIUS + 4.0f),
+				ui::WithAlpha(ui::ThemeColor(ui::ColorRole::ACCENT_HOVERED), 220),
 				20,
 				2.0f
 			);
@@ -1790,7 +1604,7 @@ namespace
 			(
 				painter,
 				position,
-				painter.ToScreenLength(SOCKET_RADIUS),
+				painter.ToScreenLength(ui::SOCKET_RADIUS),
 				socket,
 				canvasState.m_HoveredSocket == socketIndex,
 				false
@@ -1802,7 +1616,7 @@ namespace
 	{
 		CORE_ASSERT(nodeIndex < painter.m_Graph->m_Nodes.size());
 		CORE_ASSERT(nodeIndex < painter.m_State->m_NodeLayouts.size());
-		const NodeRow& node = painter.m_Graph->m_Nodes[nodeIndex];
+		const ui::NodeRow& node = painter.m_Graph->m_Nodes[nodeIndex];
 		const CardLayout card = MakeCardLayout(painter, nodeIndex);
 		const CardOutline outline = PickCardOutline(node, card);
 
@@ -1840,7 +1654,7 @@ namespace
 
 		DrawCardSocketRows(painter, card, node);
 
-		if (node.m_Flags & NODE_SHOW_PREVIEW)
+		if (node.m_Flags & ui::NODE_SHOW_PREVIEW)
 		{
 			DrawCardPreview(painter, card, node, nodeIndex);
 		}
@@ -1848,27 +1662,24 @@ namespace
 
 	void DrawReroute(const Painter& painter, u32 index)
 	{
-		const CanvasState& canvasState = *painter.m_State;
-		const NodeRow& node = painter.m_Graph->m_Nodes[index];
-		const ImVec2 c = painter.ToScreen(RectCenter(canvasState.m_NodeLayouts[index].m_Rect));
-		const bool hasOutput =
-			node.m_OutputCount > 0 && node.m_FirstSocket < painter.m_Graph->m_Sockets.size();
+		const ui::CanvasState& canvasState = *painter.m_State;
+		const ui::NodeRow& node = painter.m_Graph->m_Nodes[index];
+		const ImVec2 c = painter.ToScreen(ui::RectCenter(canvasState.m_NodeLayouts[index].m_Rect));
+		const bool hasOutput = node.m_OutputCount > 0 && node.m_FirstSocket < painter.m_Graph->m_Sockets.size();
 
-		const SocketType type =
-			hasOutput ? painter.m_Graph->m_Sockets[node.m_FirstSocket].m_Type : SocketType::FLOAT;
-		const f32 radius = painter.ToScreenLength(REROUTE_SIZE * 0.5f);
-		const int segmentCount =
-			painter.m_IsLowZoomLod ? static_cast<int>(CANVAS_LOD_LINK_SEGMENTS) : 14;
+		const ui::SocketType type = hasOutput ? painter.m_Graph->m_Sockets[node.m_FirstSocket].m_Type : ui::SocketType::FLOAT;
+		const f32 radius = painter.ToScreenLength(ui::REROUTE_SIZE * 0.5f);
+		const int segmentCount = painter.m_IsLowZoomLod ? static_cast<int>(ui::CANVAS_LOD_LINK_SEGMENTS) : 14;
 		const bool selected = canvasState.m_IsNodeSelected[index];
 		painter.m_DrawList->AddCircleFilled
 		(
 			c,
 			radius + painter.ToScreenLength(2.0f),
-			selected ? ThemeColor(ColorRole::SELECTION) : ThemeColor(ColorRole::CANVAS_BACKGROUND),
+			selected ? ui::ThemeColor(ui::ColorRole::SELECTION) : ui::ThemeColor(ui::ColorRole::CANVAS_BACKGROUND),
 			segmentCount
 		);
 
-		painter.m_DrawList->AddCircleFilled(c, radius, SocketColor(type), segmentCount);
+		painter.m_DrawList->AddCircleFilled(c, radius, ui::SocketColor(type), segmentCount);
 
 		if (canvasState.m_HoveredNode == index)
 		{
@@ -1876,7 +1687,7 @@ namespace
 			(
 				c,
 				radius + painter.ToScreenLength(4.0f),
-				WithAlpha(ThemeColor(ColorRole::ACCENT_HOVERED), 200),
+				ui::WithAlpha(ui::ThemeColor(ui::ColorRole::ACCENT_HOVERED), 200),
 				16,
 				1.5f
 			);
@@ -1900,17 +1711,11 @@ namespace
 	// Bezier segments of a link: 0 lets Dear ImGui pick, a few at low zoom.
 	u32 LinkSegmentCount(const Painter& painter)
 	{
-		return painter.m_IsLowZoomLod ? CANVAS_LOD_LINK_SEGMENTS : 0;
+		return painter.m_IsLowZoomLod ? ui::CANVAS_LOD_LINK_SEGMENTS : 0;
 	}
 
 	// The coloured line of a link: one colour, or two halves where the socket types differ (one colour at low zoom).
-	void StrokeLinkBody(
-		const Painter& painter,
-		const Bezier& curve,
-		u32 fromColor,
-		u32 toColor,
-		f32 width
-	)
+	void StrokeLinkBody(const Painter& painter, const ui::Bezier& curve, u32 fromColor, u32 toColor, f32 width)
 	{
 		if (fromColor == toColor || painter.m_IsLowZoomLod)
 		{
@@ -1919,41 +1724,29 @@ namespace
 			return;
 		}
 
-		Bezier left;
-		Bezier right;
+		ui::Bezier left;
+		ui::Bezier right;
 		SplitBezier(curve, left, right);
 		StrokeBezier(painter, left, fromColor, width);
 		StrokeBezier(painter, right, toColor, width);
 	}
 
 	// The link's curve in screen space.
-	static Bezier BuildScreenLinkCurve(
-		const Painter& painter,
-		const CanvasState& canvasState,
-		const LinkRow& link
-	)
+	static ui::Bezier BuildScreenLinkCurve(const Painter& painter, const ui::CanvasState& canvasState, const ui::LinkRow& link)
 	{
-		const Vec2 from = WorldToScreen
-		(
-			canvasState.m_View,
-			painter.m_Origin,
-			canvasState.m_SocketPositions[link.m_FromSocket]
-		);
+		const core::Vec2 from =
+			ui::WorldToScreen(canvasState.m_View, painter.m_Origin, canvasState.m_SocketPositions[link.m_FromSocket]);
 
-		const Vec2 to = WorldToScreen
-		(
-			canvasState.m_View,
-			painter.m_Origin,
-			canvasState.m_SocketPositions[link.m_ToSocket]
-		);
+		const core::Vec2 to =
+			ui::WorldToScreen(canvasState.m_View, painter.m_Origin, canvasState.m_SocketPositions[link.m_ToSocket]);
 
 		// Handles scale with the zoom, so the curve is built in screen space from screen endpoints.
-		Bezier curve = MakeLinkCurve(from, to);
+		ui::Bezier curve = ui::MakeLinkCurve(from, to);
 		const f32 handleLength = std::clamp
 		(
 			std::fabs(to.x - from.x) * 0.5f,
-			MIN_LINK_HANDLE_LENGTH * painter.m_Zoom,
-			MAX_LINK_HANDLE_LENGTH * painter.m_Zoom
+			ui::MIN_LINK_HANDLE_LENGTH * painter.m_Zoom,
+			ui::MAX_LINK_HANDLE_LENGTH * painter.m_Zoom
 		);
 
 		curve.p1 = { .x = from.x + handleLength, .y = from.y };
@@ -1965,35 +1758,34 @@ namespace
 	// Strokes one visible link: the outline or shadow first, then the body.
 	static void StrokeLink(
 		const Painter& painter,
-		const CanvasState& canvasState,
-		const Bezier& curve,
+		const ui::CanvasState& canvasState,
+		const ui::Bezier& curve,
 		u32 linkIndex,
 		u32 selectedLink
 	)
 	{
-		const GraphView& graphView = *painter.m_Graph;
-		const LinkRow& link = graphView.m_Links[linkIndex];
-		const SocketType fromType = graphView.m_Sockets[link.m_FromSocket].m_Type;
-		const SocketType toType = graphView.m_Sockets[link.m_ToSocket].m_Type;
+		const ui::GraphView& graphView = *painter.m_Graph;
+		const ui::LinkRow& link = graphView.m_Links[linkIndex];
+		const ui::SocketType fromType = graphView.m_Sockets[link.m_FromSocket].m_Type;
+		const ui::SocketType toType = graphView.m_Sockets[link.m_ToSocket].m_Type;
 		// The selected link and the one a moved node is about to go into are outlined.
-		const bool isOutlined =
-			selectedLink == linkIndex || canvasState.m_InsertTarget.m_Link == linkIndex;
+		const bool isOutlined = selectedLink == linkIndex || canvasState.m_InsertTarget.m_Link == linkIndex;
 		const bool hot = isOutlined || canvasState.m_HoveredLink == linkIndex;
 		const u32 fromNode = canvasState.m_SocketOwnerNodes[link.m_FromSocket];
 		const u32 toNode = canvasState.m_SocketOwnerNodes[link.m_ToSocket];
-		const bool isHighlighted =
-			canvasState.m_IsNodeSelected[fromNode] || canvasState.m_IsNodeSelected[toNode];
+		const bool isHighlighted = canvasState.m_IsNodeSelected[fromNode] || canvasState.m_IsNodeSelected[toNode];
 		const u32 alpha = hot || isHighlighted ? 255 : LINK_ALPHA;
 		const f32 linkWidthScale = LinkWidthScale(hot, isHighlighted);
-		const f32 baseWidth = painter.m_IsLowZoomLod
-			? painter.Px(CANVAS_LOD_LINK_WIDTH)
-													 : std::max(LINK_WIDTH * painter.m_Zoom, 1.0f);
+		const f32 baseWidth =
+			painter.m_IsLowZoomLod
+			? painter.Px(ui::CANVAS_LOD_LINK_WIDTH)
+			: std::max(LINK_WIDTH * painter.m_Zoom, 1.0f);
 
 		const f32 width = baseWidth * linkWidthScale;
 		const u32 segmentCount = LinkSegmentCount(painter);
-		const u32 fromColor = WithAlpha
+		const u32 fromColor = ui::WithAlpha
 		(
-			hot ? MixColors(SocketColor(fromType), PACKED_WHITE, 0.35f) : SocketColor(fromType),
+			hot ? ui::MixColors(ui::SocketColor(fromType), ui::PACKED_WHITE, 0.35f) : ui::SocketColor(fromType),
 			alpha
 		);
 
@@ -2003,46 +1795,46 @@ namespace
 			(
 				painter,
 				curve,
-				ThemeColor(ColorRole::SELECTION),
+				ui::ThemeColor(ui::ColorRole::SELECTION),
 				width + painter.Px(SELECTED_LINK_OUTLINE_WIDTH),
 				segmentCount
 			);
 		}
 		else if ((isHighlighted || hot) && !painter.m_IsLowZoomLod)
 		{
-			StrokeBezier(painter, curve, WithAlpha(PACKED_BLACK, 80), width + 3.0f);
+			StrokeBezier(painter, curve, ui::WithAlpha(ui::PACKED_BLACK, 80), width + 3.0f);
 		}
 
-		const u32 toColor = WithAlpha(SocketColor(toType), alpha);
+		const u32 toColor = ui::WithAlpha(ui::SocketColor(toType), alpha);
 		StrokeLinkBody(painter, curve, fromColor, fromType != toType ? toColor : fromColor, width);
 	}
 
-	void DrawLinks(const Painter& painter, CanvasState& canvasState)
+	void DrawLinks(const Painter& painter, ui::CanvasState& canvasState)
 	{
 		PROFILE_ZONE("ui.links");
-		const GraphView& graphView = *painter.m_Graph;
-		const Rect screenRect = ExpandRect
+		const ui::GraphView& graphView = *painter.m_Graph;
+		const ui::Rect screenRect = ui::ExpandRect
 		(
 			{ .min = FromImVec2(ToImVec2(painter.m_Origin)),
-			  .max = painter.m_Origin + canvasState.m_ScreenSize },
+			.max = painter.m_Origin + canvasState.m_ScreenSize },
 			40.0f
 		);
 
 		u32 visibleLinkCount = 0;
-		const u32 selectedLink = SelectedLink(canvasState, graphView);
+		const u32 selectedLink = ui::SelectedLink(canvasState, graphView);
 
 		for (u32 linkIndex = 0; linkIndex < graphView.m_Links.size(); ++linkIndex)
 		{
-			const LinkRow& link = graphView.m_Links[linkIndex];
+			const ui::LinkRow& link = graphView.m_Links[linkIndex];
 
-			if (!HasOwnedEnds(canvasState, link))
+			if (!ui::HasOwnedEnds(canvasState, link))
 			{
 				continue;
 			}
 
-			const Bezier curve = BuildScreenLinkCurve(painter, canvasState, link);
+			const ui::Bezier curve = BuildScreenLinkCurve(painter, canvasState, link);
 
-			if (!DoRectsOverlap(BezierBounds(curve), screenRect))
+			if (!ui::DoRectsOverlap(ui::BezierBounds(curve), screenRect))
 			{
 				continue;
 			}
@@ -2056,33 +1848,30 @@ namespace
 
 	// The world rectangle that holds the drawn curve of `link` and `margin` around it. A Bezier curve lies inside the hull of its
 	// control points, and the handles are the ones the drawing uses (their length does not depend on the zoom in world units).
-	Rect LinkHoverBounds(const CanvasState& canvasState, const LinkRow& link, f32 margin)
+	ui::Rect LinkHoverBounds(const ui::CanvasState& canvasState, const ui::LinkRow& link, f32 margin)
 	{
-		const Vec2 from = canvasState.m_SocketPositions[link.m_FromSocket];
-		const Vec2 to = canvasState.m_SocketPositions[link.m_ToSocket];
-		const f32 handle = std::clamp
-		(
-			std::fabs(to.x - from.x) * 0.5f,
-			MIN_LINK_HANDLE_LENGTH,
-			MAX_LINK_HANDLE_LENGTH
-		);
+		const core::Vec2 from = canvasState.m_SocketPositions[link.m_FromSocket];
+		const core::Vec2 to = canvasState.m_SocketPositions[link.m_ToSocket];
+		const f32 handle = std::clamp(std::fabs(to.x - from.x) * 0.5f, ui::MIN_LINK_HANDLE_LENGTH, ui::MAX_LINK_HANDLE_LENGTH);
 
 		const f32 left = std::min({ from.x, from.x + handle, to.x - handle, to.x });
 		const f32 right = std::max({ from.x, from.x + handle, to.x - handle, to.x });
 
-		return ExpandRect
+		return ui::ExpandRect
 		(
-			{ .min = { .x = left, .y = std::min(from.y, to.y) },
-			  .max = { .x = right, .y = std::max(from.y, to.y) } },
+			{
+				.min = { .x = left, .y = std::min(from.y, to.y) },
+				.max = { .x = right, .y = std::max(from.y, to.y) },
+			},
 			margin
 		);
 	}
 
 	// Files the links that have both ends on cards in the link layer of the hit grid, once per BuildHitGrid. A graph the layer
 	// cannot hold keeps the brute-force test.
-	void BuildLinkHitLayer(CanvasState& canvasState, const GraphView& graphView)
+	void BuildLinkHitLayer(ui::CanvasState& canvasState, const ui::GraphView& graphView)
 	{
-		HitGrid& grid = canvasState.m_HitGrid;
+		ui::HitGrid& grid = canvasState.m_HitGrid;
 
 		if (grid.m_WasLinkLayerTried)
 		{
@@ -2092,19 +1881,18 @@ namespace
 		grid.m_WasLinkLayerTried = true;
 		const u32 linkCount = static_cast<u32>(graphView.m_Links.size());
 
-		if (!grid.m_Cards.m_IsReady || linkCount > HIT_ID_INDEX_MASK)
+		if (!grid.m_Cards.m_IsReady || linkCount > ui::HIT_ID_INDEX_MASK)
 		{
 			return; // no grid was built for this frame
 		}
 
-		HitLayerBuilder builder(grid, grid.m_Links);
+		ui::HitLayerBuilder builder(grid, grid.m_Links);
 
 		for (u32 l = 0; l < linkCount; ++l)
 		{
-			if (HasOwnedEnds(canvasState, graphView.m_Links[l]))
+			if (ui::HasOwnedEnds(canvasState, graphView.m_Links[l]))
 			{
-				builder.Count(LinkHoverBounds(canvasState, graphView.m_Links[l], grid.m_LinkMargin)
-				);
+				builder.Count(LinkHoverBounds(canvasState, graphView.m_Links[l], grid.m_LinkMargin));
 			}
 		}
 
@@ -2115,13 +1903,9 @@ namespace
 
 		for (u32 l = linkCount; l-- > 0;)
 		{
-			if (HasOwnedEnds(canvasState, graphView.m_Links[l]))
+			if (ui::HasOwnedEnds(canvasState, graphView.m_Links[l]))
 			{
-				builder.Place
-				(
-					l,
-					LinkHoverBounds(canvasState, graphView.m_Links[l], grid.m_LinkMargin)
-				);
+				builder.Place(l, LinkHoverBounds(canvasState, graphView.m_Links[l], grid.m_LinkMargin));
 			}
 		}
 
@@ -2130,56 +1914,41 @@ namespace
 
 	// Distance from the cursor to link `l` when it is nearer than `bestDistance`: updates the best link. Links are offered in
 	// ascending index, so an equal distance keeps the earlier link.
-	void TestLinkHover(
-		const Painter& painter,
-		const CanvasState& canvasState,
-		u32 l,
-		u32& bestLink,
-		f32& bestDistance
-	)
+	void TestLinkHover(const Painter& painter, const ui::CanvasState& canvasState, u32 l, u32& bestLink, f32& bestDistance)
 	{
-		const LinkRow& link = painter.m_Graph->m_Links[l];
+		const ui::LinkRow& link = painter.m_Graph->m_Links[l];
 
-		if (!HasOwnedEnds(canvasState, link))
+		if (!ui::HasOwnedEnds(canvasState, link))
 		{
 			return;
 		}
 
-		const Vec2 mousePosition = FromImVec2(painter.m_MousePosition);
-		const Vec2 from = WorldToScreen
-		(
-			canvasState.m_View,
-			painter.m_Origin,
-			canvasState.m_SocketPositions[link.m_FromSocket]
-		);
+		const core::Vec2 mousePosition = FromImVec2(painter.m_MousePosition);
+		const core::Vec2 from =
+			ui::WorldToScreen(canvasState.m_View, painter.m_Origin, canvasState.m_SocketPositions[link.m_FromSocket]);
 
-		const Vec2 to = WorldToScreen
-		(
-			canvasState.m_View,
-			painter.m_Origin,
-			canvasState.m_SocketPositions[link.m_ToSocket]
-		);
+		const core::Vec2 to =
+			ui::WorldToScreen(canvasState.m_View, painter.m_Origin, canvasState.m_SocketPositions[link.m_ToSocket]);
 
-		Bezier curve = MakeLinkCurve(from, to);
+		ui::Bezier curve = ui::MakeLinkCurve(from, to);
 		const f32 handle = std::clamp
 		(
 			std::fabs(to.x - from.x) * 0.5f,
-			MIN_LINK_HANDLE_LENGTH * painter.m_Zoom,
-			MAX_LINK_HANDLE_LENGTH * painter.m_Zoom
+			ui::MIN_LINK_HANDLE_LENGTH * painter.m_Zoom,
+			ui::MAX_LINK_HANDLE_LENGTH * painter.m_Zoom
 		);
 
 		curve.p1 = { .x = from.x + handle, .y = from.y };
 		curve.p2 = { .x = to.x - handle, .y = to.y };
 
-		if (!ContainsPoint(ExpandRect(BezierBounds(curve), bestDistance), mousePosition))
+		if (!ui::ContainsPoint(ui::ExpandRect(ui::BezierBounds(curve), bestDistance), mousePosition))
 		{
 			return;
 		}
 
 		// At low zoom the link is drawn as a few straight segments, so it is hit-tested as the same polyline.
-		const u32 hitSegments =
-			painter.m_IsLowZoomLod ? LinkSegmentCount(painter) : LINK_HOVER_SEGMENTS;
-		const f32 distance = DistanceToBezier(curve, mousePosition, hitSegments);
+		const u32 hitSegments = painter.m_IsLowZoomLod ? LinkSegmentCount(painter) : LINK_HOVER_SEGMENTS;
+		const f32 distance = ui::DistanceToBezier(curve, mousePosition, hitSegments);
 
 		if (distance < bestDistance)
 		{
@@ -2188,15 +1957,15 @@ namespace
 		}
 	}
 
-	u32 FindHoveredLink(const Painter& painter, CanvasState& canvasState, Vec2 mouseWorld)
+	u32 FindHoveredLink(const Painter& painter, ui::CanvasState& canvasState, core::Vec2 mouseWorld)
 	{
-		const GraphView& graphView = *painter.m_Graph;
-		u32 bestLink = INVALID_INDEX;
+		const ui::GraphView& graphView = *painter.m_Graph;
+		u32 bestLink = ui::INVALID_INDEX;
 		f32 bestDistance = painter.Px(LINK_HOVER_DISTANCE);
 		BuildLinkHitLayer(canvasState, graphView);
-		HitCell cell;
+		ui::HitCell cell;
 
-		if (!FindHitCell(canvasState.m_HitGrid, canvasState.m_HitGrid.m_Links, mouseWorld, cell))
+		if (!ui::FindHitCell(canvasState.m_HitGrid, canvasState.m_HitGrid.m_Links, mouseWorld, cell))
 		{
 			for (u32 l = 0; l < graphView.m_Links.size(); ++l)
 			{
@@ -2217,17 +1986,17 @@ namespace
 
 	struct OverlayRects
 	{
-		Rect m_Minimap;
-		Rect m_ZoomInButton;
-		Rect m_ZoomOutButton;
-		Rect m_FitButton;
+		ui::Rect m_Minimap;
+		ui::Rect m_ZoomInButton;
+		ui::Rect m_ZoomOutButton;
+		ui::Rect m_FitButton;
 	};
 
-	OverlayRects ComputeOverlayRects(const CanvasState& canvasState, const CanvasOptions& options)
+	OverlayRects ComputeOverlayRects(const ui::CanvasState& canvasState, const ui::CanvasOptions& options)
 	{
 		OverlayRects rects{};
-		const Vec2 bottomRight = canvasState.m_ScreenOrigin + canvasState.m_ScreenSize;
-		const View& view = canvasState.m_View;
+		const core::Vec2 bottomRight = canvasState.m_ScreenOrigin + canvasState.m_ScreenSize;
+		const ui::View& view = canvasState.m_View;
 		const f32 margin = ScaledPixels(view, OVERLAY_MARGIN);
 		const f32 minimapWidth = ScaledPixels(view, MINIMAP_WIDTH);
 		const f32 minimapHeight = ScaledPixels(view, MINIMAP_HEIGHT);
@@ -2236,39 +2005,29 @@ namespace
 
 		if (options.m_ShowMinimap)
 		{
-			rects.m_Minimap = MakeRect
+			rects.m_Minimap = ui::MakeRect
 			(
 				{ .x = bottomRight.x - margin - minimapWidth,
-				  .y = bottomRight.y - margin - minimapHeight },
+				.y = bottomRight.y - margin - minimapHeight },
 				{ .x = minimapWidth, .y = minimapHeight }
 			);
 		}
 		else
 		{
-			rects.m_Minimap = MakeRect
-			(
-				{ .x = bottomRight.x - margin, .y = bottomRight.y - margin },
-				{ .x = 0.0f, .y = 0.0f }
-			);
+			rects.m_Minimap =
+				ui::MakeRect({ .x = bottomRight.x - margin, .y = bottomRight.y - margin }, { .x = 0.0f, .y = 0.0f });
 		}
 
 		if (options.m_ShowOverlays)
 		{
 			const f32 x = rects.m_Minimap.min.x - buttonGap * 2.0f - buttonSize;
 			const f32 bottom = bottomRight.y - margin;
-			rects.m_FitButton = MakeRect
-			(
-				{ .x = x, .y = bottom - buttonSize },
-				{ .x = buttonSize, .y = buttonSize }
-			);
+			rects.m_FitButton = ui::MakeRect({ .x = x, .y = bottom - buttonSize }, { .x = buttonSize, .y = buttonSize });
 
-			rects.m_ZoomOutButton = MakeRect
-			(
-				{ .x = x, .y = bottom - buttonSize * 2.0f - buttonGap },
-				{ .x = buttonSize, .y = buttonSize }
-			);
+			rects.m_ZoomOutButton =
+				ui::MakeRect({ .x = x, .y = bottom - buttonSize * 2.0f - buttonGap }, { .x = buttonSize, .y = buttonSize });
 
-			rects.m_ZoomInButton = MakeRect
+			rects.m_ZoomInButton = ui::MakeRect
 			(
 				{ .x = x, .y = bottom - buttonSize * 3.0f - buttonGap * 2.0f },
 				{ .x = buttonSize, .y = buttonSize }
@@ -2281,30 +2040,30 @@ namespace
 	// Minimap mapping: world bounds (padded) to the minimap rectangle, aspect preserved.
 	struct MinimapTransform
 	{
-		Vec2 m_Origin; // screen position of world bounds min
+		core::Vec2 m_Origin; // screen position of world bounds min
 		f32 m_Scale = 1.0f;
-		Rect m_World;
+		ui::Rect m_World;
 	};
 
 	// The world rectangle the minimap shows when no minimap drag holds it still.
-	Rect MinimapShownWorld(const CanvasState& canvasState, const Rect& viewWorld)
+	ui::Rect MinimapShownWorld(const ui::CanvasState& canvasState, const ui::Rect& viewWorld)
 	{
-		return ExpandRect(RectUnion(canvasState.m_Bounds, viewWorld), MINIMAP_WORLD_PADDING);
+		return ui::ExpandRect(ui::RectUnion(canvasState.m_Bounds, viewWorld), MINIMAP_WORLD_PADDING);
 	}
 
 	MinimapTransform MakeMinimapTransform(
-		const CanvasState& canvasState,
-		const Rect& minimapRect,
-		const Rect& viewWorld
+		const ui::CanvasState& canvasState,
+		const ui::Rect& minimapRect,
+		const ui::Rect& viewWorld
 	)
 	{
 		MinimapTransform map;
-		map.m_World = canvasState.m_DragType == DragType::MINIMAP
+		map.m_World = canvasState.m_DragType == ui::DragType::MINIMAP
 			? canvasState.m_MinimapWorld
-			: MinimapShownWorld(canvasState, viewWorld);
+																	  : MinimapShownWorld(canvasState, viewWorld);
 
-		const Vec2 worldSize = RectSize(map.m_World);
-		const Vec2 minimapSize = RectSize(minimapRect);
+		const core::Vec2 worldSize = ui::RectSize(map.m_World);
+		const core::Vec2 minimapSize = ui::RectSize(minimapRect);
 		map.m_Scale = std::min
 		(
 			(minimapSize.x - 12.0f) / std::max(worldSize.x, 1.0f),
@@ -2320,11 +2079,11 @@ namespace
 		return map;
 	}
 
-	Vec2 MinimapToWorld(const MinimapTransform& map, Vec2 screen)
+	core::Vec2 MinimapToWorld(const MinimapTransform& map, core::Vec2 screen)
 	{
 		return map.m_World.min + (screen - map.m_Origin) * (1.0f / map.m_Scale);
 	}
-	Vec2 WorldToMinimap(const MinimapTransform& map, Vec2 world)
+	core::Vec2 WorldToMinimap(const MinimapTransform& map, core::Vec2 world)
 	{
 		return map.m_Origin + (world - map.m_World.min) * map.m_Scale;
 	}
@@ -2336,12 +2095,7 @@ namespace
 		FIT,
 	};
 
-	void DrawOverlayButton(
-		const Painter& painter,
-		const Rect& rect,
-		OverlayButtonKind kind,
-		bool isHovered
-	)
+	void DrawOverlayButton(const Painter& painter, const ui::Rect& rect, OverlayButtonKind kind, bool isHovered)
 	{
 		const ImVec2 a = ToImVec2(rect.min);
 		const ImVec2 b = ToImVec2(rect.max);
@@ -2349,39 +2103,28 @@ namespace
 		(
 			a,
 			b,
-			isHovered ? ThemeColor(ColorRole::BUTTON_HOVERED)
-					  : ThemeColor(ColorRole::OVERLAY_BACKGROUND),
+			isHovered ? ui::ThemeColor(ui::ColorRole::BUTTON_HOVERED)
+				: ui::ThemeColor(ui::ColorRole::OVERLAY_BACKGROUND),
 			painter.Px(OVERLAY_BUTTON_ROUNDING)
 		);
 
-		painter.m_DrawList
-			->AddRect(a, b, ThemeColor(ColorRole::BORDER), painter.Px(OVERLAY_BUTTON_ROUNDING));
+		painter.m_DrawList->AddRect(a, b, ui::ThemeColor(ui::ColorRole::BORDER), painter.Px(OVERLAY_BUTTON_ROUNDING));
 
 		const ImVec2 c((a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f);
-		const u32 iconColor = ThemeColor(ColorRole::TEXT);
+		const u32 iconColor = ui::ThemeColor(ui::ColorRole::TEXT);
 		const f32 iconHalfSize = painter.Px(OVERLAY_ICON_HALF_SIZE);
 		const f32 iconThickness = painter.Px(OVERLAY_ICON_THICKNESS);
 
 		if (kind == OverlayButtonKind::ZOOM_IN ||
 			kind == OverlayButtonKind::ZOOM_OUT) // plus, minus
 		{
-			painter.m_DrawList->AddLine
-			(
-				ImVec2(c.x - iconHalfSize, c.y),
-				ImVec2(c.x + iconHalfSize, c.y),
-				iconColor,
-				iconThickness
-			);
+			painter.m_DrawList
+				->AddLine(ImVec2(c.x - iconHalfSize, c.y), ImVec2(c.x + iconHalfSize, c.y), iconColor, iconThickness);
 
 			if (kind == OverlayButtonKind::ZOOM_IN)
 			{
-				painter.m_DrawList->AddLine
-				(
-					ImVec2(c.x, c.y - iconHalfSize),
-					ImVec2(c.x, c.y + iconHalfSize),
-					iconColor,
-					iconThickness
-				);
+				painter.m_DrawList
+					->AddLine(ImVec2(c.x, c.y - iconHalfSize), ImVec2(c.x, c.y + iconHalfSize), iconColor, iconThickness);
 			}
 		}
 		else // fit: four corner brackets
@@ -2394,27 +2137,13 @@ namespace
 			{
 				for (f32 signY : signs)
 				{
-					const ImVec2 corner
-					(
-						c.x + signX * bracketHalfSize,
-						c.y + signY * bracketHalfSize
-					);
+					const ImVec2 corner(c.x + signX * bracketHalfSize, c.y + signY * bracketHalfSize);
 
-					painter.m_DrawList->AddLine
-					(
-						corner,
-						ImVec2(corner.x - signX * bracketLength, corner.y),
-						iconColor,
-						iconThickness
-					);
+					painter.m_DrawList
+						->AddLine(corner, ImVec2(corner.x - signX * bracketLength, corner.y), iconColor, iconThickness);
 
-					painter.m_DrawList->AddLine
-					(
-						corner,
-						ImVec2(corner.x, corner.y - signY * bracketLength),
-						iconColor,
-						iconThickness
-					);
+					painter.m_DrawList
+						->AddLine(corner, ImVec2(corner.x, corner.y - signY * bracketLength), iconColor, iconThickness);
 				}
 			}
 		}
@@ -2422,31 +2151,30 @@ namespace
 
 	void DrawMinimap(
 		const Painter& painter,
-		const CanvasState& canvasState,
+		const ui::CanvasState& canvasState,
 		const OverlayRects& overlays,
-		Vec2 canvasSize
+		core::Vec2 canvasSize
 	)
 	{
 		PROFILE_ZONE("ui.minimap");
-		const GraphView& graphView = *painter.m_Graph;
+		const ui::GraphView& graphView = *painter.m_Graph;
 		const ImVec2 a = ToImVec2(overlays.m_Minimap.min);
 		const ImVec2 b = ToImVec2(overlays.m_Minimap.max);
-		painter.m_DrawList->AddRectFilled(a, b, ThemeColor(ColorRole::OVERLAY_BACKGROUND), 8.0f);
-		const Rect viewWorld = VisibleWorldRect(canvasState.m_View, canvasSize);
-		const MinimapTransform map =
-			MakeMinimapTransform(canvasState, overlays.m_Minimap, viewWorld);
+		painter.m_DrawList->AddRectFilled(a, b, ui::ThemeColor(ui::ColorRole::OVERLAY_BACKGROUND), 8.0f);
+		const ui::Rect viewWorld = ui::VisibleWorldRect(canvasState.m_View, canvasSize);
+		const MinimapTransform map = MakeMinimapTransform(canvasState, overlays.m_Minimap, viewWorld);
 
 		painter.m_DrawList->PushClipRect(a, b, true);
 
-		for (const FrameRow& frame : graphView.m_Frames)
+		for (const ui::FrameRow& frame : graphView.m_Frames)
 		{
-			const Vec2 frameMin = WorldToMinimap(map, frame.m_Position);
-			const Vec2 frameMax = WorldToMinimap(map, frame.m_Position + frame.m_Size);
+			const core::Vec2 frameMin = WorldToMinimap(map, frame.m_Position);
+			const core::Vec2 frameMax = WorldToMinimap(map, frame.m_Position + frame.m_Size);
 			painter.m_DrawList->AddRectFilled
 			(
 				ToImVec2(frameMin),
 				ToImVec2(frameMax),
-				WithAlpha(FrameColor(frame.m_NestingDepth), 45),
+				ui::WithAlpha(ui::FrameColor(frame.m_NestingDepth), 45),
 				2.0f
 			);
 		}
@@ -2457,47 +2185,35 @@ namespace
 
 		for (u32 i = 0; i < graphView.m_Nodes.size(); i += nodeStride)
 		{
-			const Rect& nodeRect = canvasState.m_NodeLayouts[i].m_Rect;
-			const Vec2 nodeMin = WorldToMinimap(map, nodeRect.min);
-			const Vec2 nodeMax = WorldToMinimap(map, nodeRect.max);
+			const ui::Rect& nodeRect = canvasState.m_NodeLayouts[i].m_Rect;
+			const core::Vec2 nodeMin = WorldToMinimap(map, nodeRect.min);
+			const core::Vec2 nodeMax = WorldToMinimap(map, nodeRect.max);
 			painter.m_DrawList->AddRectFilled
 			(
 				ToImVec2(nodeMin),
-				ImVec2
-				(
-					std::max(nodeMax.x, nodeMin.x + 2.0f),
-					std::max(nodeMax.y, nodeMin.y + 2.0f)
-				),
-				NodeCategoryColor(graphView.m_Nodes[i].m_Category),
+				ImVec2(std::max(nodeMax.x, nodeMin.x + 2.0f), std::max(nodeMax.y, nodeMin.y + 2.0f)),
+				ui::NodeCategoryColor(graphView.m_Nodes[i].m_Category),
 				1.0f
 			);
 		}
 
-		const Vec2 viewMin = WorldToMinimap(map, viewWorld.min);
-		const Vec2 viewMax = WorldToMinimap(map, viewWorld.max);
+		const core::Vec2 viewMin = WorldToMinimap(map, viewWorld.min);
+		const core::Vec2 viewMax = WorldToMinimap(map, viewWorld.max);
 		painter.m_DrawList->AddRectFilled
 		(
 			ToImVec2(viewMin),
 			ToImVec2(viewMax),
-			WithAlpha(ThemeColor(ColorRole::ACCENT), 26),
+			ui::WithAlpha(ui::ThemeColor(ui::ColorRole::ACCENT), 26),
 			2.0f
 		);
 
-		painter.m_DrawList->AddRect
-		(
-			ToImVec2(viewMin),
-			ToImVec2(viewMax),
-			ThemeColor(ColorRole::ACCENT),
-			2.0f,
-			0,
-			1.5f
-		);
+		painter.m_DrawList->AddRect(ToImVec2(viewMin), ToImVec2(viewMax), ui::ThemeColor(ui::ColorRole::ACCENT), 2.0f, 0, 1.5f);
 
 		painter.m_DrawList->PopClipRect();
-		painter.m_DrawList->AddRect(a, b, ThemeColor(ColorRole::BORDER), 8.0f);
+		painter.m_DrawList->AddRect(a, b, ui::ThemeColor(ui::ColorRole::BORDER), 8.0f);
 	}
 
-	void DrawStatusPill(const Painter& painter, const CanvasState& canvasState)
+	void DrawStatusPill(const Painter& painter, const ui::CanvasState& canvasState)
 	{
 		char text[128];
 		std::snprintf
@@ -2515,51 +2231,48 @@ namespace
 		const f32 paddingY = painter.Px(STATUS_PADDING_Y);
 		const f32 rounding = painter.Px(STATUS_ROUNDING);
 		const f32 margin = painter.Px(OVERLAY_MARGIN);
-		const ImVec2 textSize =
-			painter.m_Fonts->m_Regular->CalcTextSizeA(fontPixelSize, FLT_MAX, 0.0f, text);
+		const ImVec2 textSize = painter.m_Fonts->m_Regular->CalcTextSizeA(fontPixelSize, FLT_MAX, 0.0f, text);
 
 		const ImVec2 a
 		(
 			canvasState.m_ScreenOrigin.x + margin,
-			canvasState.m_ScreenOrigin.y + canvasState.m_ScreenSize.y - margin - textSize.y -
-				paddingY * 2.0f
+			canvasState.m_ScreenOrigin.y + canvasState.m_ScreenSize.y - margin - textSize.y - paddingY * 2.0f
 		);
 
 		const ImVec2 b(a.x + textSize.x + paddingX * 2.0f, a.y + textSize.y + paddingY * 2.0f);
-		painter.m_DrawList
-			->AddRectFilled(a, b, ThemeColor(ColorRole::OVERLAY_BACKGROUND), rounding);
+		painter.m_DrawList->AddRectFilled(a, b, ui::ThemeColor(ui::ColorRole::OVERLAY_BACKGROUND), rounding);
 
-		painter.m_DrawList->AddRect(a, b, ThemeColor(ColorRole::BORDER), rounding);
+		painter.m_DrawList->AddRect(a, b, ui::ThemeColor(ui::ColorRole::BORDER), rounding);
 		painter.m_DrawList->AddText
 		(
 			painter.m_Fonts->m_Regular,
 			fontPixelSize,
 			ImVec2(a.x + paddingX, a.y + paddingY),
-			ThemeColor(ColorRole::TEXT_DIMMED),
+			ui::ThemeColor(ui::ColorRole::TEXT_DIMMED),
 			text
 		);
 	}
 
-	void SelectSingleNode(CanvasState& canvasState, u32 node)
+	void SelectSingleNode(ui::CanvasState& canvasState, u32 node)
 	{
-		ClearSelection(canvasState);
+		ui::ClearSelection(canvasState);
 
-		if (node != INVALID_INDEX)
+		if (node != ui::INVALID_INDEX)
 		{
 			canvasState.m_IsNodeSelected.Set(node);
 		}
 	}
 
 	// Select the frame and every node whose rectangle lies inside it, so dragging the frame moves its children.
-	void SelectFrameWithChildren(CanvasState& canvasState, const GraphView& graphView, u32 frame)
+	void SelectFrameWithChildren(ui::CanvasState& canvasState, const ui::GraphView& graphView, u32 frame)
 	{
-		const FrameRow& fr = graphView.m_Frames[frame];
-		const Rect frameRect = MakeRect(fr.m_Position, fr.m_Size);
+		const ui::FrameRow& fr = graphView.m_Frames[frame];
+		const ui::Rect frameRect = ui::MakeRect(fr.m_Position, fr.m_Size);
 		canvasState.m_IsFrameSelected.Set(frame);
 
 		for (u32 i = 0; i < graphView.m_Nodes.size(); ++i)
 		{
-			if (ContainsRect(frameRect, canvasState.m_NodeLayouts[i].m_Rect))
+			if (ui::ContainsRect(frameRect, canvasState.m_NodeLayouts[i].m_Rect))
 			{
 				canvasState.m_IsNodeSelected.Set(i);
 			}
@@ -2568,11 +2281,7 @@ namespace
 		for (u32 f = 0; f < graphView.m_Frames.size(); ++f)
 		{
 			if (f != frame &&
-				ContainsRect
-				(
-					frameRect,
-					MakeRect(graphView.m_Frames[f].m_Position, graphView.m_Frames[f].m_Size)
-				))
+				ui::ContainsRect(frameRect, ui::MakeRect(graphView.m_Frames[f].m_Position, graphView.m_Frames[f].m_Size)))
 			{
 				canvasState.m_IsFrameSelected.Set(f);
 			}
@@ -2580,20 +2289,15 @@ namespace
 	}
 
 	// Decides the (output, input) order of a finished link drag and reports it.
-	void FinishLink(
-		CanvasState& canvasState,
-		const GraphView& graphView,
-		u32 targetSocket,
-		CanvasEvents& events
-	)
+	void FinishLink(ui::CanvasState& canvasState, const ui::GraphView& graphView, u32 targetSocket, ui::CanvasEvents& events)
 	{
 		const u32 sourceSocket = canvasState.m_LinkSourceSocket;
 
-		if (targetSocket == INVALID_INDEX)
+		if (targetSocket == ui::INVALID_INDEX)
 		{
 			// Released on empty canvas (not over another node). A picked-up link is only removed; a new one offers to
 			// create a node there.
-			if (canvasState.m_DetachedLink != INVALID_INDEX)
+			if (canvasState.m_DetachedLink != ui::INVALID_INDEX)
 			{
 				events.m_RemovedLinks.push_back(canvasState.m_DetachedLink);
 			}
@@ -2606,20 +2310,19 @@ namespace
 			return;
 		}
 
-		if (canvasState.m_DetachedLink != INVALID_INDEX &&
+		if (canvasState.m_DetachedLink != ui::INVALID_INDEX &&
 			targetSocket == graphView.m_Links[canvasState.m_DetachedLink].m_ToSocket)
 		{
 			return; // a picked-up link put back on its own input: nothing changed
 		}
 
-		const NodeRow& fromNode = graphView.m_Nodes[canvasState.m_SocketOwnerNodes[sourceSocket]];
+		const ui::NodeRow& fromNode = graphView.m_Nodes[canvasState.m_SocketOwnerNodes[sourceSocket]];
 		const bool fromIsOutput = (sourceSocket - fromNode.m_FirstSocket) < fromNode.m_OutputCount;
-		const NodeRow& toNode = graphView.m_Nodes[canvasState.m_SocketOwnerNodes[targetSocket]];
+		const ui::NodeRow& toNode = graphView.m_Nodes[canvasState.m_SocketOwnerNodes[targetSocket]];
 		const bool toIsOutput = (targetSocket - toNode.m_FirstSocket) < toNode.m_OutputCount;
 
 		if (fromIsOutput == toIsOutput ||
-			canvasState.m_SocketOwnerNodes[sourceSocket] ==
-				canvasState.m_SocketOwnerNodes[targetSocket])
+			canvasState.m_SocketOwnerNodes[sourceSocket] == canvasState.m_SocketOwnerNodes[targetSocket])
 		{
 			return; // same side or same node: the drag is cancelled and a picked-up link stays
 		}
@@ -2627,23 +2330,25 @@ namespace
 		const u32 outputSocket = fromIsOutput ? sourceSocket : targetSocket;
 		const u32 inputSocket = fromIsOutput ? targetSocket : sourceSocket;
 
-		if (CanConnectSockets(graphView, outputSocket, inputSocket))
+		if (ui::CanConnectSockets(graphView, outputSocket, inputSocket))
 		{
-			if (canvasState.m_DetachedLink != INVALID_INDEX)
+			if (canvasState.m_DetachedLink != ui::INVALID_INDEX)
 			{
-				events.m_MovedLinks.push_back({ .m_Link = canvasState.m_DetachedLink,
-												.m_FromSocket = outputSocket,
-												.m_ToSocket = inputSocket });
+				events.m_MovedLinks.push_back({
+					.m_Link = canvasState.m_DetachedLink,
+					.m_FromSocket = outputSocket,
+					.m_ToSocket = inputSocket,
+				});
 			}
 			else
 			{
 				events.m_AddedLinks.push_back({ .m_FromSocket = outputSocket,
-												.m_ToSocket = inputSocket });
+					.m_ToSocket = inputSocket });
 			}
 		}
 	}
 
-	bool IsPastClickThreshold(const CanvasState& canvasState, Vec2 screenDelta)
+	bool IsPastClickThreshold(const ui::CanvasState& canvasState, core::Vec2 screenDelta)
 	{
 		const f32 threshold = ScaledPixels(canvasState.m_View, CLICK_THRESHOLD_PIXELS);
 
@@ -2652,7 +2357,7 @@ namespace
 
 	// The socket the dragged link takes on the hovered card's body. A picked-up link over the card it was picked from
 	// takes none, so that letting go there does not move it to another input.
-	u32 HoveredBodyDropSocket(const CanvasState& canvasState, const GraphView& graphView)
+	u32 HoveredBodyDropSocket(const ui::CanvasState& canvasState, const ui::GraphView& graphView)
 	{
 		const u32 node = canvasState.m_HoveredNode;
 
@@ -2663,20 +2368,20 @@ namespace
 			if (pickedFrom < canvasState.m_SocketOwnerNodes.size() &&
 				canvasState.m_SocketOwnerNodes[pickedFrom] == node)
 			{
-				return INVALID_INDEX;
+				return ui::INVALID_INDEX;
 			}
 		}
 
-		return BodyDropSocket(canvasState, graphView, node, canvasState.m_LinkSourceSocket);
+		return ui::BodyDropSocket(canvasState, graphView, node, canvasState.m_LinkSourceSocket);
 	}
 
 	// The link the running move would put its node into: only a node that is moved by itself goes into one.
 	// `layoutShift` is what the move added to its offset since the cached layout was computed.
-	LinkInsert FindMoveInsert(
-		const CanvasState& canvasState,
-		const GraphView& graphView,
-		Vec2 layoutShift,
-		Vec2 mouseWorld
+	ui::LinkInsert FindMoveInsert(
+		const ui::CanvasState& canvasState,
+		const ui::GraphView& graphView,
+		core::Vec2 layoutShift,
+		core::Vec2 mouseWorld
 	)
 	{
 		const u32 node = canvasState.m_PressedNode;
@@ -2686,7 +2391,7 @@ namespace
 			return {};
 		}
 
-		const u32 selectedNodeCount = SelectedNodeCount(canvasState);
+		const u32 selectedNodeCount = ui::SelectedNodeCount(canvasState);
 
 		if (selectedNodeCount != 1)
 		{
@@ -2700,11 +2405,11 @@ namespace
 			return {};
 		}
 
-		Rect nodeRect = canvasState.m_NodeLayouts[node].m_Rect;
+		ui::Rect nodeRect = canvasState.m_NodeLayouts[node].m_Rect;
 		nodeRect.min = nodeRect.min + layoutShift;
 		nodeRect.max = nodeRect.max + layoutShift;
 
-		return FindLinkInsert(canvasState, graphView, node, nodeRect, mouseWorld);
+		return ui::FindLinkInsert(canvasState, graphView, node, nodeRect, mouseWorld);
 	}
 
 	// The keys that turn a click on a link or a socket into removing it: Alt alone.
@@ -2713,7 +2418,7 @@ namespace
 		return io.KeyAlt && !io.KeyCtrl && !io.KeyShift;
 	}
 
-	void ReportSocketLinkRemoval(const GraphView& graphView, u32 socket, CanvasEvents& events)
+	void ReportSocketLinkRemoval(const ui::GraphView& graphView, u32 socket, ui::CanvasEvents& events)
 	{
 		for (u32 link = 0; link < graphView.m_Links.size(); ++link)
 		{
@@ -2725,10 +2430,9 @@ namespace
 		}
 	}
 
-	void PanByScreenDelta(CanvasState& canvasState, Vec2 screenDelta)
+	void PanByScreenDelta(ui::CanvasState& canvasState, core::Vec2 screenDelta)
 	{
-		canvasState.m_View.m_Pan = canvasState.m_View.m_Pan -
-			screenDelta * (1.0f / PixelsPerWorldUnit(canvasState.m_View));
+		canvasState.m_View.m_Pan = canvasState.m_View.m_Pan - screenDelta * (1.0f / ui::PixelsPerWorldUnit(canvasState.m_View));
 	}
 
 	// How deep a cursor at `position` is in the edge zones of a canvas side from `low` to `high`: from -1 (at or beyond
@@ -2757,15 +2461,14 @@ namespace
 
 		zoneSeconds += frameSeconds;
 
-		return zoneSeconds >= EDGE_PAN_DELAY_SECONDS ? depth : 0.0f;
+		return zoneSeconds >= ui::EDGE_PAN_DELAY_SECONDS ? depth : 0.0f;
 	}
 
 	// A move, box select or link drag held at an edge of the canvas brings what lies beyond that edge into view.
-	void PanAtCanvasEdge(CanvasState& canvasState, const ImGuiIO& io, Vec2 mouseScreen)
+	void PanAtCanvasEdge(ui::CanvasState& canvasState, const ImGuiIO& io, core::Vec2 mouseScreen)
 	{
-		const DragType type = canvasState.m_DragType;
-		const bool isGraphDrag =
-			type == DragType::MOVE || type == DragType::BOX_SELECT || type == DragType::LINK;
+		const ui::DragType type = canvasState.m_DragType;
+		const bool isGraphDrag = type == ui::DragType::MOVE || type == ui::DragType::BOX_SELECT || type == ui::DragType::LINK;
 
 		bool canEdgePan = isGraphDrag && canvasState.m_WasDragged;
 
@@ -2786,24 +2489,24 @@ namespace
 			return;
 		}
 
-		const Vec2 low = canvasState.m_ScreenOrigin;
-		const Vec2 high = low + canvasState.m_ScreenSize;
-		const f32 seconds = std::min(io.DeltaTime, EDGE_PAN_MAX_FRAME_SECONDS);
-		Vec2& zoneSeconds = canvasState.m_EdgeZoneSeconds;
-		const f32 zone = ScaledPixels(canvasState.m_View, EDGE_PAN_ZONE);
-		const Vec2 depth =
+		const core::Vec2 low = canvasState.m_ScreenOrigin;
+		const core::Vec2 high = low + canvasState.m_ScreenSize;
+		const f32 seconds = std::min(io.DeltaTime, ui::EDGE_PAN_MAX_FRAME_SECONDS);
+		core::Vec2& zoneSeconds = canvasState.m_EdgeZoneSeconds;
+		const f32 zone = ScaledPixels(canvasState.m_View, ui::EDGE_PAN_ZONE);
+		const core::Vec2 depth =
 		{
 			.x = EdgePanDepth(mouseScreen.x, low.x, high.x, zone, seconds, zoneSeconds.x),
 			.y = EdgePanDepth(mouseScreen.y, low.y, high.y, zone, seconds, zoneSeconds.y),
 		};
 
 		// The graph moves away from the edge, so that the view moves toward it.
-		const f32 speed = ScaledPixels(canvasState.m_View, EDGE_PAN_SPEED);
+		const f32 speed = ScaledPixels(canvasState.m_View, ui::EDGE_PAN_SPEED);
 		PanByScreenDelta(canvasState, depth * (-speed * seconds));
 	}
 
 	// Reports a right click (a right release without a drag) on what is hovered; an unselected node becomes selected.
-	void RequestContextMenu(CanvasState& canvasState, Vec2 mouseWorld, CanvasEvents& events)
+	void RequestContextMenu(ui::CanvasState& canvasState, core::Vec2 mouseWorld, ui::CanvasEvents& events)
 	{
 		events.m_IsContextMenuRequested = true;
 		events.m_ClickWorldPosition = mouseWorld;
@@ -2811,7 +2514,7 @@ namespace
 		events.m_ContextMenuSocket = canvasState.m_HoveredValueSocket;
 		events.m_ContextMenuComponent = canvasState.m_HoveredValueComponent;
 
-		if (canvasState.m_HoveredNode != INVALID_INDEX &&
+		if (canvasState.m_HoveredNode != ui::INVALID_INDEX &&
 			!canvasState.m_IsNodeSelected[canvasState.m_HoveredNode])
 		{
 			SelectSingleNode(canvasState, canvasState.m_HoveredNode);
@@ -2820,50 +2523,50 @@ namespace
 	}
 
 	// The selection operation a click on a node asks for, from the held modifier keys.
-	NodeClickOp NodeClickOpFromKeys(const ImGuiIO& io)
+	ui::NodeClickOp NodeClickOpFromKeys(const ImGuiIO& io)
 	{
 		if (io.KeyCtrl && io.KeyShift)
 		{
-			return NodeClickOp::SET_ACTIVE;
+			return ui::NodeClickOp::SET_ACTIVE;
 		}
 
 		if (io.KeyShift)
 		{
-			return NodeClickOp::ADD;
+			return ui::NodeClickOp::ADD;
 		}
 
-		return io.KeyCtrl ? NodeClickOp::TOGGLE : NodeClickOp::SELECT_ONLY;
+		return io.KeyCtrl ? ui::NodeClickOp::TOGGLE : ui::NodeClickOp::SELECT_ONLY;
 	}
 
-	BoxSelectOp BoxSelectOpFromKeys(const ImGuiIO& io)
+	ui::BoxSelectOp BoxSelectOpFromKeys(const ImGuiIO& io)
 	{
 		if (io.KeyCtrl)
 		{
-			return BoxSelectOp::INVERT;
+			return ui::BoxSelectOp::INVERT;
 		}
 
 		if (io.KeyShift)
 		{
-			return BoxSelectOp::ADD;
+			return ui::BoxSelectOp::ADD;
 		}
 
-		return io.KeyAlt ? BoxSelectOp::REMOVE : BoxSelectOp::REPLACE;
+		return io.KeyAlt ? ui::BoxSelectOp::REMOVE : ui::BoxSelectOp::REPLACE;
 	}
 
 	// Whether an item is selected while a box select runs, from what was selected at the press and what the box covers.
-	bool IsSelectedByBox(BoxSelectOp op, bool wasSelected, bool isCovered)
+	bool IsSelectedByBox(ui::BoxSelectOp op, bool wasSelected, bool isCovered)
 	{
 		switch (op)
 		{
-		case BoxSelectOp::ADD: return wasSelected || isCovered;
-		case BoxSelectOp::INVERT: return wasSelected != isCovered;
-		case BoxSelectOp::REMOVE: return wasSelected && !isCovered;
+		case ui::BoxSelectOp::ADD: return wasSelected || isCovered;
+		case ui::BoxSelectOp::INVERT: return wasSelected != isCovered;
+		case ui::BoxSelectOp::REMOVE: return wasSelected && !isCovered;
 		default: return isCovered;
 		}
 	}
 
 	// Starts a drag that holds row indices of the drawn view: CancelStaleDrag compares what is recorded here.
-	void BeginGraphDrag(CanvasState& canvasState, const GraphView& graphView, DragType type)
+	void BeginGraphDrag(ui::CanvasState& canvasState, const ui::GraphView& graphView, ui::DragType type)
 	{
 		canvasState.m_DragType = type;
 		canvasState.m_DragRevision = graphView.m_Revision;
@@ -2874,16 +2577,11 @@ namespace
 
 	// The left button went down on the hovered node. A plain or Shift press selects at once; Ctrl waits for the release
 	// (toggle) or for a drag (add).
-	void PressNode(
-		CanvasState& canvasState,
-		const GraphView& graphView,
-		NodeClickOp op,
-		CanvasEvents& events
-	)
+	void PressNode(ui::CanvasState& canvasState, const ui::GraphView& graphView, ui::NodeClickOp op, ui::CanvasEvents& events)
 	{
 		const u32 node = canvasState.m_HoveredNode;
 
-		if (op == NodeClickOp::SET_ACTIVE)
+		if (op == ui::NodeClickOp::SET_ACTIVE)
 		{
 			events.m_NewActiveNode = node;
 			canvasState.m_ActiveNode = node;
@@ -2894,12 +2592,12 @@ namespace
 				return;
 			}
 		}
-		else if (op == NodeClickOp::ADD)
+		else if (op == ui::NodeClickOp::ADD)
 		{
 			canvasState.m_IsNodeSelected.Set(node);
 			events.m_HasSelectionChanged = true;
 		}
-		else if (op == NodeClickOp::SELECT_ONLY && !canvasState.m_IsNodeSelected[node])
+		else if (op == ui::NodeClickOp::SELECT_ONLY && !canvasState.m_IsNodeSelected[node])
 		{
 			SelectSingleNode(canvasState, node);
 			events.m_HasSelectionChanged = true;
@@ -2907,22 +2605,22 @@ namespace
 
 		canvasState.m_NodeClickOp = op;
 		canvasState.m_PressedNode = node;
-		BeginGraphDrag(canvasState, graphView, DragType::MOVE);
+		BeginGraphDrag(canvasState, graphView, ui::DragType::MOVE);
 	}
 
 	// The press on a node ended without a drag.
-	void ClickNode(CanvasState& canvasState, CanvasEvents& events)
+	void ClickNode(ui::CanvasState& canvasState, ui::CanvasEvents& events)
 	{
 		const u32 node = canvasState.m_PressedNode;
 
-		if (canvasState.m_NodeClickOp == NodeClickOp::SELECT_ONLY)
+		if (canvasState.m_NodeClickOp == ui::NodeClickOp::SELECT_ONLY)
 		{
 			// a click on one of several selected nodes keeps just that node
 			SelectSingleNode(canvasState, node);
 
 			events.m_HasSelectionChanged = true;
 		}
-		else if (canvasState.m_NodeClickOp == NodeClickOp::TOGGLE)
+		else if (canvasState.m_NodeClickOp == ui::NodeClickOp::TOGGLE)
 		{
 			canvasState.m_IsNodeSelected.Toggle(node);
 			events.m_HasSelectionChanged = true;
@@ -2931,12 +2629,7 @@ namespace
 
 	// A press on a value field selects its node, so that the Inspector shows what is being edited. A selected node keeps
 	// the selection as it is; with Shift or Ctrl the node is added to it.
-	void SelectPressedValueNode(
-		CanvasState& canvasState,
-		u32 node,
-		bool isAdding,
-		CanvasEvents& events
-	)
+	void SelectPressedValueNode(ui::CanvasState& canvasState, u32 node, bool isAdding, ui::CanvasEvents& events)
 	{
 		if (node >= canvasState.m_IsNodeSelected.Size() || canvasState.m_IsNodeSelected[node])
 		{
@@ -2945,7 +2638,7 @@ namespace
 
 		if (!isAdding)
 		{
-			ClearSelection(canvasState);
+			ui::ClearSelection(canvasState);
 		}
 
 		canvasState.m_IsNodeSelected.Set(node);
@@ -2954,10 +2647,10 @@ namespace
 
 	// A left press on empty canvas; the caller has set where the drag began.
 	void BeginBoxSelect(
-		CanvasState& canvasState,
-		const GraphView& graphView,
-		BoxSelectOp op,
-		CanvasEvents& events
+		ui::CanvasState& canvasState,
+		const ui::GraphView& graphView,
+		ui::BoxSelectOp op,
+		ui::CanvasEvents& events
 	)
 	{
 		canvasState.m_BoxSelectOp = op;
@@ -2966,23 +2659,23 @@ namespace
 		canvasState.m_BoxBaseLink = canvasState.m_LinkSelection;
 		canvasState.m_PressedLink = canvasState.m_HoveredLink;
 
-		if (op == BoxSelectOp::REPLACE)
+		if (op == ui::BoxSelectOp::REPLACE)
 		{
-			ClearSelection(canvasState);
+			ui::ClearSelection(canvasState);
 			events.m_HasSelectionChanged = true;
 		}
 
-		BeginGraphDrag(canvasState, graphView, DragType::BOX_SELECT);
+		BeginGraphDrag(canvasState, graphView, ui::DragType::BOX_SELECT);
 	}
 
 	// Types whose fields hold a number that is dragged and typed (a vector has one field per component).
-	bool IsNumberType(SocketType type)
+	bool IsNumberType(ui::SocketType type)
 	{
-		return type == SocketType::FLOAT || type == SocketType::INT || type == SocketType::VECTOR;
+		return type == ui::SocketType::FLOAT || type == ui::SocketType::INT || type == ui::SocketType::VECTOR;
 	}
 
 	// The value of the field being edited, `socket` its socket.
-	void ReportValue(CanvasState& canvasState, u32 socket, f32 value, CanvasEvents& events)
+	void ReportValue(ui::CanvasState& canvasState, u32 socket, f32 value, ui::CanvasEvents& events)
 	{
 		events.m_EditedValueSocket = socket;
 		events.m_EditedValueComponent = canvasState.m_ValueEdit.m_Component;
@@ -2992,23 +2685,22 @@ namespace
 
 	// Escape or a right click takes the running drag back: nothing moves or connects, a box select gives back the earlier
 	// selection and a value drag reports the value it began with.
-	void CancelDrag(CanvasState& canvasState, const GraphView& graphView, CanvasEvents& events)
+	void CancelDrag(ui::CanvasState& canvasState, const ui::GraphView& graphView, ui::CanvasEvents& events)
 	{
-		if (canvasState.m_DragType == DragType::VALUE)
+		if (canvasState.m_DragType == ui::DragType::VALUE)
 		{
-			const ValueFieldEdit& edit = canvasState.m_ValueEdit;
+			const ui::ValueFieldEdit& edit = canvasState.m_ValueEdit;
 
-			if (edit.m_Type == ValueEditType::DRAG && edit.m_Socket < graphView.m_Sockets.size() &&
-				SocketComponent(graphView.m_Sockets[edit.m_Socket], edit.m_Component) !=
-					edit.m_StartValue)
+			if (edit.m_Type == ui::ValueEditType::DRAG && edit.m_Socket < graphView.m_Sockets.size() &&
+				ui::SocketComponent(graphView.m_Sockets[edit.m_Socket], edit.m_Component) != edit.m_StartValue)
 			{
 				ReportValue(canvasState, edit.m_Socket, edit.m_StartValue, events);
 			}
 
-			EndValueEdit(canvasState);
+			ui::EndValueEdit(canvasState);
 		}
 
-		if (canvasState.m_DragType == DragType::BOX_SELECT)
+		if (canvasState.m_DragType == ui::DragType::BOX_SELECT)
 		{
 			canvasState.m_IsNodeSelected = canvasState.m_BoxBaseNodes;
 			canvasState.m_IsFrameSelected = canvasState.m_BoxBaseFrames;
@@ -3016,50 +2708,49 @@ namespace
 			events.m_HasSelectionChanged = true;
 		}
 
-		EndDrag(canvasState);
+		ui::EndDrag(canvasState);
 	}
 
 	// The left button is held on a value field: numbers follow the horizontal drag; a release without a drag toggles a
 	// bool or opens the colour picker.
 	void UpdateValueDrag(
-		CanvasState& canvasState,
-		const GraphView& graphView,
-		Vec2 mouseScreen,
-		CanvasEvents& events
+		ui::CanvasState& canvasState,
+		const ui::GraphView& graphView,
+		core::Vec2 mouseScreen,
+		ui::CanvasEvents& events
 	)
 	{
-		ValueFieldEdit& edit = canvasState.m_ValueEdit;
+		ui::ValueFieldEdit& edit = canvasState.m_ValueEdit;
 
-		if (edit.m_Type != ValueEditType::DRAG)
+		if (edit.m_Type != ui::ValueEditType::DRAG)
 		{
-			canvasState.m_DragType = DragType::NONE;
+			canvasState.m_DragType = ui::DragType::NONE;
 
 			return;
 		}
 
 		const u32 socketIndex = edit.m_Socket;
-		const SocketRow& socket = graphView.m_Sockets[socketIndex];
+		const ui::SocketRow& socket = graphView.m_Sockets[socketIndex];
 		const bool isNumber = IsNumberType(socket.m_Type);
-		const Vec2 fromStart = mouseScreen - canvasState.m_DragStart;
+		const core::Vec2 fromStart = mouseScreen - canvasState.m_DragStart;
 
 		if (isNumber ? std::fabs(fromStart.x) > CLICK_THRESHOLD_PIXELS
-					 : IsPastClickThreshold(canvasState, fromStart))
+			: IsPastClickThreshold(canvasState, fromStart))
 		{
 			canvasState.m_WasDragged = true;
 		}
 
 		if (isNumber && canvasState.m_WasDragged)
 		{
-			const bool isWholeNumber = socket.m_Type == SocketType::INT;
-			const f32 valuePerPixel = isWholeNumber ? INT_VALUE_PER_PIXEL : FLOAT_VALUE_PER_PIXEL;
-			edit.m_DragPixels +=
-				(mouseScreen.x - edit.m_DragMouseX) * ValueDragSpeedFactor(ImGui::GetIO().KeyShift);
+			const bool isWholeNumber = socket.m_Type == ui::SocketType::INT;
+			const f32 valuePerPixel = isWholeNumber ? ui::INT_VALUE_PER_PIXEL : ui::FLOAT_VALUE_PER_PIXEL;
+			edit.m_DragPixels += (mouseScreen.x - edit.m_DragMouseX) * ui::ValueDragSpeedFactor(ImGui::GetIO().KeyShift);
 
 			edit.m_DragMouseX = mouseScreen.x;
 			const f32 unrounded = edit.m_StartValue + edit.m_DragPixels * valuePerPixel;
 			const f32 value = isWholeNumber ? std::round(unrounded) : unrounded;
 
-			if (value != SocketComponent(socket, edit.m_Component))
+			if (value != ui::SocketComponent(socket, edit.m_Component))
 			{
 				ReportValue(canvasState, socketIndex, value, events);
 			}
@@ -3074,64 +2765,52 @@ namespace
 
 		const bool isClick = !canvasState.m_WasDragged;
 
-		if (isClick && socket.m_Type == SocketType::BOOL)
+		if (isClick && socket.m_Type == ui::SocketType::BOOL)
 		{
 			ReportValue(canvasState, socketIndex, socket.m_Value > 0.5f ? 0.0f : 1.0f, events);
 		}
 
-		EndValueEdit(canvasState);
+		ui::EndValueEdit(canvasState);
 
-		if (isClick && socket.m_Type == SocketType::COLOR)
+		if (isClick && socket.m_Type == ui::SocketType::COLOR)
 		{
-			BeginValueEdit(canvasState, graphView, socketIndex, ValueEditType::COLOR_PICKER);
+			ui::BeginValueEdit(canvasState, graphView, socketIndex, ui::ValueEditType::COLOR_PICKER);
 		}
 	}
 
-	void FormatValueText(char* text, std::size_t capacity, const SocketRow& socket, u32 component)
+	void FormatValueText(char* text, std::size_t capacity, const ui::SocketRow& socket, u32 component)
 	{
-		if (socket.m_Type == SocketType::INT)
+		if (socket.m_Type == ui::SocketType::INT)
 		{
 			std::snprintf(text, capacity, "%d", static_cast<int>(socket.m_Value));
 		}
 		else
 		{
-			std::snprintf
-			(
-				text,
-				capacity,
-				"%.7g",
-				static_cast<double>(SocketComponent(socket, component))
-			);
+			std::snprintf(text, capacity, "%.7g", static_cast<double>(ui::SocketComponent(socket, component)));
 		}
 	}
 
 	// Reports the typed text as the socket's value when it is a number that differs from what the input started with.
-	void ReportTypedValue(CanvasState& canvasState, const SocketRow& socket, CanvasEvents& events)
+	void ReportTypedValue(ui::CanvasState& canvasState, const ui::SocketRow& socket, ui::CanvasEvents& events)
 	{
-		const ValueFieldEdit& edit = canvasState.m_ValueEdit;
+		const ui::ValueFieldEdit& edit = canvasState.m_ValueEdit;
 		char unchangedText[sizeof(edit.m_Text)];
 		FormatValueText(unchangedText, sizeof(unchangedText), socket, edit.m_Component);
 		char* textEnd = nullptr;
 		const f32 parsed = std::strtof(edit.m_Text, &textEnd);
-		const bool isNewNumber = textEnd != edit.m_Text && std::isfinite(parsed) &&
-			std::strcmp(edit.m_Text, unchangedText) != 0;
+		const bool isNewNumber =
+			textEnd != edit.m_Text && std::isfinite(parsed) && std::strcmp(edit.m_Text, unchangedText) != 0;
 
 		if (isNewNumber)
 		{
-			ReportValue
-			(
-				canvasState,
-				edit.m_Socket,
-				socket.m_Type == SocketType::INT ? std::round(parsed) : parsed,
-				events
-			);
+			ReportValue(canvasState, edit.m_Socket, socket.m_Type == ui::SocketType::INT ? std::round(parsed) : parsed, events);
 		}
 	}
 
 	// Returns false when the typed input is finished: Enter commits the text, Escape drops it.
-	bool DrawValueTextInput(CanvasState& canvasState, const SocketRow& socket, CanvasEvents& events)
+	bool DrawValueTextInput(ui::CanvasState& canvasState, const ui::SocketRow& socket, ui::CanvasEvents& events)
 	{
-		ValueFieldEdit& edit = canvasState.m_ValueEdit;
+		ui::ValueFieldEdit& edit = canvasState.m_ValueEdit;
 
 		if (ImGui::IsWindowAppearing())
 		{
@@ -3139,11 +2818,10 @@ namespace
 			ImGui::SetKeyboardFocusHere();
 		}
 
-		const bool isWholeNumber = socket.m_Type == SocketType::INT;
+		const bool isWholeNumber = socket.m_Type == ui::SocketType::INT;
 		const ImGuiInputTextFlags flags = ImGuiInputTextFlags_EnterReturnsTrue |
 			ImGuiInputTextFlags_AutoSelectAll |
-			(isWholeNumber ? ImGuiInputTextFlags_CharsDecimal : ImGuiInputTextFlags_CharsScientific
-			);
+			(isWholeNumber ? ImGuiInputTextFlags_CharsDecimal : ImGuiInputTextFlags_CharsScientific);
 
 		ImGui::SetNextItemWidth(ScaledPixels(canvasState.m_View, VALUE_INPUT_WIDTH));
 		const bool isEntered = ImGui::InputText("##value", edit.m_Text, sizeof(edit.m_Text), flags);
@@ -3159,61 +2837,57 @@ namespace
 		return false;
 	}
 
-	void DrawValueColorPicker(
-		CanvasState& canvasState,
-		const SocketRow& socket,
-		CanvasEvents& events
-	)
+	void DrawValueColorPicker(ui::CanvasState& canvasState, const ui::SocketRow& socket, ui::CanvasEvents& events)
 	{
 		f32 channels[3] = { socket.m_Color.r, socket.m_Color.g, socket.m_Color.b };
 		ImGui::SetNextItemWidth(ScaledPixels(canvasState.m_View, VALUE_PICKER_WIDTH));
-		const ValueDragInput dragInput = BeginValueDragWidget();
+		const ui::ValueDragInput dragInput = ui::BeginValueDragWidget();
 		const bool isPicked = ImGui::ColorPicker3("##color", channels);
-		EndValueDragWidget(dragInput);
+		ui::EndValueDragWidget(dragInput);
 		ui::ItemTooltip("Choose a color for this input.");
 
 		if (isPicked)
 		{
 			events.m_EditedColorSocket = canvasState.m_ValueEdit.m_Socket;
 			events.m_EditedColor =
-			{ .r = channels[0],
-									 .g = channels[1],
-									 .b = channels[2],
-									 .a = socket.m_Color.a };
+			{
+				.r = channels[0],
+				.g = channels[1],
+				.b = channels[2],
+				.a = socket.m_Color.a,
+			};
 
 			canvasState.m_ValueEdit.m_IsOwnChangePending = true;
 		}
 	}
 
 	// A typed input and a colour picker live in a popup.
-	bool IsPopupValueEdit(const ValueFieldEdit& edit)
+	bool IsPopupValueEdit(const ui::ValueFieldEdit& edit)
 	{
-		return edit.m_Type == ValueEditType::TEXT_INPUT ||
-			edit.m_Type == ValueEditType::COLOR_PICKER;
+		return edit.m_Type == ui::ValueEditType::TEXT_INPUT ||
+			edit.m_Type == ui::ValueEditType::COLOR_PICKER;
 	}
 
 	// The popup of a typed input or a colour picker, under its field. It closes when the edit ends, and a click outside
 	// it ends the edit, keeping what was typed.
-	void DrawValuePopup(CanvasState& canvasState, const GraphView& graphView, CanvasEvents& events)
+	void DrawValuePopup(ui::CanvasState& canvasState, const ui::GraphView& graphView, ui::CanvasEvents& events)
 	{
-		ValueFieldEdit& edit = canvasState.m_ValueEdit;
+		ui::ValueFieldEdit& edit = canvasState.m_ValueEdit;
 		bool isPopupEdit = IsPopupValueEdit(edit);
 
-		if (isPopupEdit && !HasValueField(canvasState, graphView, edit.m_Socket))
+		if (isPopupEdit && !ui::HasValueField(canvasState, graphView, edit.m_Socket))
 		{
-			EndValueEdit(canvasState);
+			ui::EndValueEdit(canvasState);
 			isPopupEdit = false;
 		}
 
 		if (isPopupEdit && edit.m_IsPopupOpenRequested)
 		{
-			const Rect field = ValueFieldRect(canvasState, edit.m_Socket, edit.m_Component);
-			ImGui::SetNextWindowPos(ToImVec2(WorldToScreen
+			const ui::Rect field = ui::ValueFieldRect(canvasState, edit.m_Socket, edit.m_Component);
+			ImGui::SetNextWindowPos(ToImVec2
 			(
-				canvasState.m_View,
-				canvasState.m_ScreenOrigin,
-				{ .x = field.min.x, .y = field.max.y }
-			)));
+				ui::WorldToScreen(canvasState.m_View, canvasState.m_ScreenOrigin, { .x = field.min.x, .y = field.max.y })
+			));
 
 			ImGui::OpenPopup(VALUE_POPUP_NAME);
 			edit.m_IsPopupOpenRequested = false;
@@ -3224,13 +2898,13 @@ namespace
 			if (isPopupEdit)
 			{
 				// Closed from outside, such as by a click elsewhere: only Escape drops what was typed.
-				if (edit.m_Type == ValueEditType::TEXT_INPUT &&
+				if (edit.m_Type == ui::ValueEditType::TEXT_INPUT &&
 					!ImGui::IsKeyPressed(ImGuiKey_Escape, false))
 				{
 					ReportTypedValue(canvasState, graphView.m_Sockets[edit.m_Socket], events);
 				}
 
-				EndValueEdit(canvasState);
+				ui::EndValueEdit(canvasState);
 			}
 
 			return;
@@ -3238,11 +2912,11 @@ namespace
 
 		bool isOpen = isPopupEdit;
 
-		if (edit.m_Type == ValueEditType::TEXT_INPUT)
+		if (edit.m_Type == ui::ValueEditType::TEXT_INPUT)
 		{
 			isOpen = DrawValueTextInput(canvasState, graphView.m_Sockets[edit.m_Socket], events);
 		}
-		else if (edit.m_Type == ValueEditType::COLOR_PICKER)
+		else if (edit.m_Type == ui::ValueEditType::COLOR_PICKER)
 		{
 			DrawValueColorPicker(canvasState, graphView.m_Sockets[edit.m_Socket], events);
 		}
@@ -3253,23 +2927,23 @@ namespace
 
 			if (isPopupEdit)
 			{
-				EndValueEdit(canvasState);
+				ui::EndValueEdit(canvasState);
 			}
 		}
 
 		ImGui::EndPopup();
 	}
 
-	const char* ValueFieldTooltip(SocketType type)
+	const char* ValueFieldTooltip(ui::SocketType type)
 	{
 		switch (type)
 		{
-		case SocketType::FLOAT:
-		case SocketType::INT:
-		case SocketType::VECTOR:
+		case ui::SocketType::FLOAT:
+		case ui::SocketType::INT:
+		case ui::SocketType::VECTOR:
 			return "Drag left or right to change (Shift: finer), double-click to type, right-click to reset.";
-		case SocketType::BOOL: return "Click to switch on or off; right-click to reset.";
-		case SocketType::COLOR: return "Click to pick a colour; right-click to reset.";
+		case ui::SocketType::BOOL: return "Click to switch on or off; right-click to reset.";
+		case ui::SocketType::COLOR: return "Click to pick a colour; right-click to reset.";
 		default: return "Change this value in the Inspector; right-click to reset.";
 		}
 	}
@@ -3278,10 +2952,10 @@ namespace
 	struct CanvasFrame
 	{
 		CanvasFrame(
-			CanvasState& state,
-			const GraphView& graph,
-			const CanvasOptions& options,
-			CanvasEvents& events,
+			ui::CanvasState& state,
+			const ui::GraphView& graph,
+			const ui::CanvasOptions& options,
+			ui::CanvasEvents& events,
 			ImGuiIO& io
 		)
 			: m_State(state)
@@ -3292,15 +2966,15 @@ namespace
 		{
 		}
 
-		CanvasState& m_State;
-		const GraphView& m_Graph;
-		const CanvasOptions& m_Options;
-		CanvasEvents& m_Events;
+		ui::CanvasState& m_State;
+		const ui::GraphView& m_Graph;
+		const ui::CanvasOptions& m_Options;
+		ui::CanvasEvents& m_Events;
 		ImGuiIO& m_Io;
 		ImVec2 m_Origin;
 		ImVec2 m_Size;
-		Vec2 m_MouseScreen;
-		Vec2 m_MouseWorld;
+		core::Vec2 m_MouseScreen;
+		core::Vec2 m_MouseWorld;
 		OverlayRects m_Overlays{};
 		bool m_Hovered = false;
 		bool m_IsHoveredBelowPopup = false;
@@ -3322,7 +2996,7 @@ namespace
 	// Sizes the canvas, places its invisible button and reads whether it is hovered or focused.
 	void BeginCanvasItem(CanvasFrame& frame)
 	{
-		CanvasState& canvasState = frame.m_State;
+		ui::CanvasState& canvasState = frame.m_State;
 		frame.m_Origin = ImGui::GetCursorScreenPos();
 		ImVec2 canvasSize = ImGui::GetContentRegionAvail();
 		canvasSize.x = std::max(canvasSize.x, 64.0f);
@@ -3335,29 +3009,26 @@ namespace
 		(
 			"##node_canvas",
 			canvasSize,
-			ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight |
-				ImGuiButtonFlags_MouseButtonMiddle
+			ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight | ImGuiButtonFlags_MouseButtonMiddle
 		);
 
 		frame.m_Hovered = ImGui::IsItemHovered();
 		// A right press closes an open popup; it must still reach the canvas.
-		frame.m_IsHoveredBelowPopup =
-			ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenBlockedByPopup);
+		frame.m_IsHoveredBelowPopup = ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenBlockedByPopup);
 
-		frame.m_IsFocused =
-			ImGui::IsWindowFocused(ImGuiFocusedFlags_ChildWindows) || frame.m_Hovered;
+		frame.m_IsFocused = ImGui::IsWindowFocused(ImGuiFocusedFlags_ChildWindows) || frame.m_Hovered;
 	}
 
 	// Drops stale drags, lays the cards out, refreshes the stats and applies a pending fit.
 	void PrepareCanvasLayout(CanvasFrame& frame)
 	{
-		CanvasState& canvasState = frame.m_State;
-		const GraphView& graphView = frame.m_Graph;
-		CancelStaleDrag(canvasState, graphView);
-		ComputeLayout(canvasState, graphView);
+		ui::CanvasState& canvasState = frame.m_State;
+		const ui::GraphView& graphView = frame.m_Graph;
+		ui::CancelStaleDrag(canvasState, graphView);
+		ui::ComputeLayout(canvasState, graphView);
 
 		// A selection that no longer holds is forgotten, so that it cannot come back later.
-		if (SelectedLink(canvasState, graphView) == INVALID_INDEX)
+		if (ui::SelectedLink(canvasState, graphView) == ui::INVALID_INDEX)
 		{
 			canvasState.m_LinkSelection = {};
 		}
@@ -3367,18 +3038,14 @@ namespace
 
 		if (canvasState.m_IsFitPending)
 		{
-			FitView(canvasState, graphView, false);
+			ui::FitView(canvasState, graphView, false);
 
 			if (canvasState.m_View.m_Zoom < canvasState.m_InitialMinZoom &&
 				!graphView.m_Nodes.empty())
 			{
 				canvasState.m_View.m_Zoom = canvasState.m_InitialMinZoom;
-				canvasState.m_View = CenterViewOn
-				(
-					canvasState.m_View,
-					canvasState.m_ScreenSize,
-					RectCenter(canvasState.m_Bounds)
-				);
+				canvasState.m_View =
+					ui::CenterViewOn(canvasState.m_View, canvasState.m_ScreenSize, ui::RectCenter(canvasState.m_Bounds));
 			}
 
 			canvasState.m_IsFitPending = false;
@@ -3388,41 +3055,36 @@ namespace
 	// Reads the mouse position and which overlay (minimap or a button) it is over.
 	void ComputeOverlayHits(CanvasFrame& frame)
 	{
-		const CanvasOptions& options = frame.m_Options;
+		const ui::CanvasOptions& options = frame.m_Options;
 		frame.m_MouseScreen = FromImVec2(frame.m_Io.MousePos);
 		frame.m_Overlays = ComputeOverlayRects(frame.m_State, options);
 		const OverlayRects& overlays = frame.m_Overlays;
-		const Vec2 mouseScreen = frame.m_MouseScreen;
-		frame.m_IsOverMinimap =
-			options.m_ShowMinimap && ContainsPoint(overlays.m_Minimap, mouseScreen);
+		const core::Vec2 mouseScreen = frame.m_MouseScreen;
+		frame.m_IsOverMinimap = options.m_ShowMinimap && ui::ContainsPoint(overlays.m_Minimap, mouseScreen);
 
-		frame.m_IsOverZoomIn =
-			options.m_ShowOverlays && ContainsPoint(overlays.m_ZoomInButton, mouseScreen);
+		frame.m_IsOverZoomIn = options.m_ShowOverlays && ui::ContainsPoint(overlays.m_ZoomInButton, mouseScreen);
 
-		frame.m_IsOverZoomOut =
-			options.m_ShowOverlays && ContainsPoint(overlays.m_ZoomOutButton, mouseScreen);
+		frame.m_IsOverZoomOut = options.m_ShowOverlays && ui::ContainsPoint(overlays.m_ZoomOutButton, mouseScreen);
 
-		frame.m_IsOverFitButton =
-			options.m_ShowOverlays && ContainsPoint(overlays.m_FitButton, mouseScreen);
+		frame.m_IsOverFitButton = options.m_ShowOverlays && ui::ContainsPoint(overlays.m_FitButton, mouseScreen);
 
-		frame.m_IsOverOverlay = frame.m_IsOverMinimap || frame.m_IsOverZoomIn ||
-			frame.m_IsOverZoomOut || frame.m_IsOverFitButton;
+		frame.m_IsOverOverlay =
+			frame.m_IsOverMinimap || frame.m_IsOverZoomIn || frame.m_IsOverZoomOut || frame.m_IsOverFitButton;
 	}
 
 	// Pans and zooms from the wheel and a touchpad, pans at the canvas edge, and bounds the view.
 	void ApplyWheelNavigation(CanvasFrame& frame)
 	{
-		CanvasState& canvasState = frame.m_State;
+		ui::CanvasState& canvasState = frame.m_State;
 		const ImGuiIO& io = frame.m_Io;
-		const Vec2 mouseScreen = frame.m_MouseScreen;
+		const core::Vec2 mouseScreen = frame.m_MouseScreen;
 		// --- touchpad pan -----------------------------------------------------------------------------------------
-		Vec2 wheelPan = canvasState.m_WheelPan;
+		core::Vec2 wheelPan = canvasState.m_WheelPan;
 		f32 wheelZoom = canvasState.m_WheelZoom;
 
 		if (!canvasState.m_HasWheelFrameTotals)
 		{
-			wheelPan = canvasState.m_DoesWheelPan ? Vec2{ .x = io.MouseWheelH, .y = io.MouseWheel }
-												  : Vec2{};
+			wheelPan = canvasState.m_DoesWheelPan ? core::Vec2{ .x = io.MouseWheelH, .y = io.MouseWheel } : core::Vec2{};
 			wheelZoom = canvasState.m_DoesWheelPan ? 0.0f : io.MouseWheel;
 		}
 
@@ -3431,60 +3093,47 @@ namespace
 		if (frame.m_Hovered && hasWheelPan && !frame.m_IsOverMinimap)
 		{
 			// Dear ImGui counts both axes so that the content follows the sign of the wheel.
-			PanByScreenDelta
-			(
-				canvasState,
-				wheelPan * ScaledPixels(canvasState.m_View, TOUCHPAD_PAN_PIXELS_PER_NOTCH)
-			);
+			PanByScreenDelta(canvasState, wheelPan * ScaledPixels(canvasState.m_View, TOUCHPAD_PAN_PIXELS_PER_NOTCH));
 		}
 
 		// --- zoom -------------------------------------------------------------------------------------------------
 		if (frame.m_Hovered && wheelZoom != 0.0f && !frame.m_IsOverMinimap)
 		{
-			canvasState.m_View = ZoomAtCursor
-			(
-				canvasState.m_View,
-				canvasState.m_ScreenOrigin,
-				mouseScreen,
-				wheelZoom
-			);
+			canvasState.m_View = ui::ZoomAtCursor(canvasState.m_View, canvasState.m_ScreenOrigin, mouseScreen, wheelZoom);
 		}
 
 		// Before the cursor's world position is read, so that what is being dragged stays with the cursor.
 		PanAtCanvasEdge(canvasState, frame.m_Io, mouseScreen);
 
 		// Bounded before the frame reads it, whoever set it (the caller, a fit, the wheel, an edge pan).
-		canvasState.m_View = ClampViewPan(canvasState.m_View);
+		canvasState.m_View = ui::ClampViewPan(canvasState.m_View);
 	}
 
 	// Reads the cursor's world position and whether no drag blocks hover.
 	void ComputePointerWorld(CanvasFrame& frame)
 	{
-		const CanvasState& canvasState = frame.m_State;
-		frame.m_MouseWorld =
-			ScreenToWorld(canvasState.m_View, canvasState.m_ScreenOrigin, frame.m_MouseScreen);
+		const ui::CanvasState& canvasState = frame.m_State;
+		frame.m_MouseWorld = ui::ScreenToWorld(canvasState.m_View, canvasState.m_ScreenOrigin, frame.m_MouseScreen);
 
-		frame.m_IsIdle = canvasState.m_DragType == DragType::NONE ||
-			canvasState.m_DragType == DragType::LINK ||
-			(canvasState.m_DragType == DragType::RIGHT_BUTTON && !canvasState.m_WasDragged);
+		frame.m_IsIdle = canvasState.m_DragType == ui::DragType::NONE ||
+			canvasState.m_DragType == ui::DragType::LINK ||
+			(canvasState.m_DragType == ui::DragType::RIGHT_BUTTON && !canvasState.m_WasDragged);
 	}
 
 	// Fills the painter that every draw helper of this frame uses.
 	void InitPainter(Painter& painter, const CanvasFrame& frame, ImDrawList* drawList)
 	{
-		const CanvasState& canvasState = frame.m_State;
+		const ui::CanvasState& canvasState = frame.m_State;
 		painter.m_DrawList = drawList;
 		painter.m_State = &frame.m_State;
 		painter.m_Graph = &frame.m_Graph;
-		painter.m_Fonts =
-			frame.m_Options.m_Context ? &GetFonts(*frame.m_Options.m_Context)
-			: &GetFonts();
+		painter.m_Fonts = frame.m_Options.m_Context ? &ui::GetFonts(*frame.m_Options.m_Context)
+			: &ui::GetFonts();
 
 		painter.m_Origin = canvasState.m_ScreenOrigin;
-		painter.m_Zoom = PixelsPerWorldUnit(canvasState.m_View); // screen pixels per world unit
-		painter.m_IsLowZoomLod =
-			frame.m_Options.m_IsLowZoomLodEnabled && painter.m_Zoom < CANVAS_LOD_LOW_ZOOM;
-		painter.m_VisibleWorldRect = VisibleWorldRect(canvasState.m_View, canvasState.m_ScreenSize);
+		painter.m_Zoom = ui::PixelsPerWorldUnit(canvasState.m_View); // screen pixels per world unit
+		painter.m_IsLowZoomLod = frame.m_Options.m_IsLowZoomLodEnabled && painter.m_Zoom < ui::CANVAS_LOD_LOW_ZOOM;
+		painter.m_VisibleWorldRect = ui::VisibleWorldRect(canvasState.m_View, canvasState.m_ScreenSize);
 		painter.m_TimeSeconds = static_cast<f32>(ImGui::GetTime());
 		painter.m_MousePosition = frame.m_Io.MousePos;
 	}
@@ -3492,16 +3141,16 @@ namespace
 	// Finds the socket, node, value field, frame and link under the cursor.
 	void UpdateHover(CanvasFrame& frame, const Painter& painter)
 	{
-		CanvasState& canvasState = frame.m_State;
-		const GraphView& graphView = frame.m_Graph;
-		const Vec2 mouseWorld = frame.m_MouseWorld;
-		const Vec2 mouseScreen = frame.m_MouseScreen;
+		ui::CanvasState& canvasState = frame.m_State;
+		const ui::GraphView& graphView = frame.m_Graph;
+		const core::Vec2 mouseWorld = frame.m_MouseWorld;
+		const core::Vec2 mouseScreen = frame.m_MouseScreen;
 		// --- hover ------------------------------------------------------------------------------------------------
-		canvasState.m_HoveredNode = INVALID_INDEX;
-		canvasState.m_HoveredSocket = INVALID_INDEX;
-		canvasState.m_HoveredLink = INVALID_INDEX;
-		canvasState.m_HoveredFrame = INVALID_INDEX;
-		canvasState.m_HoveredValueSocket = INVALID_INDEX;
+		canvasState.m_HoveredNode = ui::INVALID_INDEX;
+		canvasState.m_HoveredSocket = ui::INVALID_INDEX;
+		canvasState.m_HoveredLink = ui::INVALID_INDEX;
+		canvasState.m_HoveredFrame = ui::INVALID_INDEX;
+		canvasState.m_HoveredValueSocket = ui::INVALID_INDEX;
 		canvasState.m_HoveredValueComponent = 0;
 
 		if (!(frame.m_Hovered && frame.m_IsIdle && !frame.m_IsOverOverlay))
@@ -3509,13 +3158,12 @@ namespace
 			return;
 		}
 
-		const f32 socketRadius =
-			std::max(SOCKET_HIT_RADIUS * 0.8f, painter.Px(MIN_SOCKET_HIT_PIXELS) / painter.m_Zoom);
+		const f32 socketRadius = std::max(ui::SOCKET_HIT_RADIUS * 0.8f, painter.Px(MIN_SOCKET_HIT_PIXELS) / painter.m_Zoom);
 
 		if (frame.m_Options.m_IsHitGridEnabled)
 		{
 			// cards, frames and (on the first link test) links of the part of the canvas on screen, for the tests below
-			BuildHitGrid
+			ui::BuildHitGrid
 			(
 				canvasState,
 				graphView,
@@ -3527,52 +3175,41 @@ namespace
 		else
 		{
 			// no stale entries of an earlier frame: the tests below fall back to brute force
-			InvalidateHitGrid(canvasState.m_HitGrid);
+			ui::InvalidateHitGrid(canvasState.m_HitGrid);
 		}
 
-		canvasState.m_HoveredSocket =
-			HitTestSocket(canvasState, graphView, mouseWorld, socketRadius);
+		canvasState.m_HoveredSocket = ui::HitTestSocket(canvasState, graphView, mouseWorld, socketRadius);
 
-		canvasState.m_HoveredNode = HitTestNode(canvasState, graphView, mouseWorld);
+		canvasState.m_HoveredNode = ui::HitTestNode(canvasState, graphView, mouseWorld);
 
-		if (canvasState.m_DragType == DragType::LINK)
+		if (canvasState.m_DragType == ui::DragType::LINK)
 		{
-			canvasState.m_HoveredSocket = LinkTargetSocket
-			(
-				canvasState,
-				graphView,
-				canvasState.m_HoveredSocket,
-				canvasState.m_LinkSourceSocket
-			);
+			canvasState.m_HoveredSocket =
+				ui::LinkTargetSocket(canvasState, graphView, canvasState.m_HoveredSocket, canvasState.m_LinkSourceSocket);
 		}
 
-		if (canvasState.m_HoveredSocket != INVALID_INDEX)
+		if (canvasState.m_HoveredSocket != ui::INVALID_INDEX)
 		{
 			canvasState.m_HoveredNode = canvasState.m_SocketOwnerNodes[canvasState.m_HoveredSocket];
 		}
-		else if (canvasState.m_DragType != DragType::LINK)
+		else if (canvasState.m_DragType != ui::DragType::LINK)
 		{
-			canvasState.m_HoveredValueSocket = HitTestValueField
-			(
-				canvasState,
-				graphView,
-				mouseWorld,
-				&canvasState.m_HoveredValueComponent
-			);
+			canvasState.m_HoveredValueSocket =
+				ui::HitTestValueField(canvasState, graphView, mouseWorld, &canvasState.m_HoveredValueComponent);
 		}
 		else if (canvasState.m_WasDragged ||
-				 IsPastClickThreshold(canvasState, mouseScreen - canvasState.m_DragStart))
+			IsPastClickThreshold(canvasState, mouseScreen - canvasState.m_DragStart))
 		{
 			// Over a card's body the live link snaps to the socket a release connects.
 			canvasState.m_HoveredSocket = HoveredBodyDropSocket(canvasState, graphView);
 		}
 
-		if (canvasState.m_HoveredNode == INVALID_INDEX)
+		if (canvasState.m_HoveredNode == ui::INVALID_INDEX)
 		{
-			canvasState.m_HoveredFrame = HitTestFrameHeader(canvasState, graphView, mouseWorld);
+			canvasState.m_HoveredFrame = ui::HitTestFrameHeader(canvasState, graphView, mouseWorld);
 
-			if (canvasState.m_HoveredFrame == INVALID_INDEX &&
-				canvasState.m_DragType == DragType::NONE)
+			if (canvasState.m_HoveredFrame == ui::INVALID_INDEX &&
+				canvasState.m_DragType == ui::DragType::NONE)
 			{
 				canvasState.m_HoveredLink = FindHoveredLink(painter, canvasState, mouseWorld);
 			}
@@ -3582,49 +3219,47 @@ namespace
 	// Decides whether a drag is cancelled (a request, Escape or a right click) and cancels it.
 	void UpdateDragCancel(CanvasFrame& frame)
 	{
-		CanvasState& canvasState = frame.m_State;
+		ui::CanvasState& canvasState = frame.m_State;
 		// --- cancel -----------------------------------------------------------------------------------------------
 		// A requested cancel lasts while the left button is still down, and for the frames its queued events need.
-		frame.m_IsCancelRequested = canvasState.m_DragCancelFrame != NO_DRAG_CANCEL &&
+		frame.m_IsCancelRequested = canvasState.m_DragCancelFrame != ui::NO_DRAG_CANCEL &&
 			(ImGui::IsMouseDown(ImGuiMouseButton_Left) ||
-			 ImGui::GetFrameCount() - canvasState.m_DragCancelFrame <= DRAG_CANCEL_SETTLE_FRAMES);
+			 ImGui::GetFrameCount() - canvasState.m_DragCancelFrame <= ui::DRAG_CANCEL_SETTLE_FRAMES);
 
 		if (!frame.m_IsCancelRequested)
 		{
-			canvasState.m_DragCancelFrame = NO_DRAG_CANCEL;
+			canvasState.m_DragCancelFrame = ui::NO_DRAG_CANCEL;
 		}
 
 		// The right button of a right drag is that drag itself, so only Escape cancels it. A request leaves a pan alone:
 		// the gesture that asked for it pans with the middle button.
-		frame.m_IsDragCancelled = canvasState.m_DragType != DragType::NONE &&
-			((frame.m_IsCancelRequested && canvasState.m_DragType != DragType::PAN &&
-			  canvasState.m_DragType != DragType::RIGHT_BUTTON) ||
+		frame.m_IsDragCancelled = canvasState.m_DragType != ui::DragType::NONE &&
+			((frame.m_IsCancelRequested && canvasState.m_DragType != ui::DragType::PAN &&
+			  canvasState.m_DragType != ui::DragType::RIGHT_BUTTON) ||
 			 ImGui::IsKeyPressed(ImGuiKey_Escape, false) ||
-			 (canvasState.m_DragType != DragType::RIGHT_BUTTON &&
-			  ImGui::IsMouseClicked(ImGuiMouseButton_Right)));
+			 (canvasState.m_DragType != ui::DragType::RIGHT_BUTTON &&
+			 	ImGui::IsMouseClicked(ImGuiMouseButton_Right)));
 
 		if (frame.m_IsDragCancelled)
 		{
 			CancelDrag(canvasState, frame.m_Graph, frame.m_Events);
 			// the cards of a cancelled move are drawn where they were
-			ComputeLayout(canvasState, frame.m_Graph);
+			ui::ComputeLayout(canvasState, frame.m_Graph);
 		}
 	}
 
 	// A left press on a socket: starts a link drag, or picks up the end of the link feeding it.
 	void BeginSocketPress(CanvasFrame& frame)
 	{
-		CanvasState& canvasState = frame.m_State;
+		ui::CanvasState& canvasState = frame.m_State;
 		CORE_ASSERT(canvasState.m_HoveredSocket < canvasState.m_SocketInputLinks.size());
-		BeginGraphDrag(canvasState, frame.m_Graph, DragType::LINK);
+		BeginGraphDrag(canvasState, frame.m_Graph, ui::DragType::LINK);
 		canvasState.m_LinkSourceSocket = canvasState.m_HoveredSocket;
-		canvasState.m_DetachedLink = INVALID_INDEX;
-		canvasState.m_BreakSocket =
-			IsBreakClickHeld(frame.m_Io) ? canvasState.m_HoveredSocket : INVALID_INDEX;
+		canvasState.m_DetachedLink = ui::INVALID_INDEX;
+		canvasState.m_BreakSocket = IsBreakClickHeld(frame.m_Io) ? canvasState.m_HoveredSocket : ui::INVALID_INDEX;
 		const u32 feedingLink = canvasState.m_SocketInputLinks[canvasState.m_HoveredSocket];
 
-		if (feedingLink !=
-			INVALID_INDEX) // picking up the end of an existing link: drag its source instead
+		if (feedingLink != ui::INVALID_INDEX) // picking up the end of an existing link: drag its source instead
 		{
 			canvasState.m_DetachedLink = feedingLink;
 			canvasState.m_LinkSourceSocket = frame.m_Graph.m_Links[feedingLink].m_FromSocket;
@@ -3634,8 +3269,8 @@ namespace
 	// A left press on a value field: selects its node and starts a value drag when it is editable.
 	void BeginValueFieldPress(CanvasFrame& frame)
 	{
-		CanvasState& canvasState = frame.m_State;
-		const GraphView& graphView = frame.m_Graph;
+		ui::CanvasState& canvasState = frame.m_State;
+		const ui::GraphView& graphView = frame.m_Graph;
 		// A press on a value field never moves the node and never starts a box select.
 		const u32 socket = canvasState.m_HoveredValueSocket;
 		CORE_ASSERT(socket < graphView.m_Sockets.size());
@@ -3647,42 +3282,35 @@ namespace
 			frame.m_Events
 		);
 
-		if (IsValueFieldEditable(graphView.m_Sockets[socket].m_Type))
+		if (ui::IsValueFieldEditable(graphView.m_Sockets[socket].m_Type))
 		{
-			BeginValueEdit
-			(
-				canvasState,
-				graphView,
-				socket,
-				ValueEditType::DRAG,
-				canvasState.m_HoveredValueComponent
-			);
+			ui::BeginValueEdit(canvasState, graphView, socket, ui::ValueEditType::DRAG, canvasState.m_HoveredValueComponent);
 
 			canvasState.m_ValueEdit.m_DragMouseX = frame.m_MouseScreen.x;
-			canvasState.m_DragType = DragType::VALUE;
+			canvasState.m_DragType = ui::DragType::VALUE;
 		}
 	}
 
 	// A left press on a frame header: selects the frame with its children and starts moving them.
 	void BeginFramePress(CanvasFrame& frame)
 	{
-		CanvasState& canvasState = frame.m_State;
+		ui::CanvasState& canvasState = frame.m_State;
 
 		if (!frame.m_Io.KeyShift && !frame.m_Io.KeyCtrl)
 		{
-			ClearSelection(canvasState);
+			ui::ClearSelection(canvasState);
 		}
 
 		SelectFrameWithChildren(canvasState, frame.m_Graph, canvasState.m_HoveredFrame);
-		canvasState.m_PressedNode = INVALID_INDEX;
-		BeginGraphDrag(canvasState, frame.m_Graph, DragType::MOVE);
+		canvasState.m_PressedNode = ui::INVALID_INDEX;
+		BeginGraphDrag(canvasState, frame.m_Graph, ui::DragType::MOVE);
 		frame.m_Events.m_HasSelectionChanged = true;
 	}
 
 	// A left press on the canvas: an overlay button, a socket, a value field, a card, a frame or empty canvas.
 	void BeginLeftPress(CanvasFrame& frame)
 	{
-		CanvasState& canvasState = frame.m_State;
+		ui::CanvasState& canvasState = frame.m_State;
 		canvasState.m_DragStart = frame.m_MouseScreen;
 		canvasState.m_DragStartWorld = frame.m_MouseWorld;
 		canvasState.m_WasDragged = false;
@@ -3690,7 +3318,7 @@ namespace
 
 		if (frame.m_IsOverZoomIn || frame.m_IsOverZoomOut)
 		{
-			canvasState.m_View = ZoomAtCursor
+			canvasState.m_View = ui::ZoomAtCursor
 			(
 				canvasState.m_View,
 				canvasState.m_ScreenOrigin,
@@ -3700,70 +3328,60 @@ namespace
 		}
 		else if (frame.m_IsOverFitButton)
 		{
-			FitView(canvasState, frame.m_Graph, false);
+			ui::FitView(canvasState, frame.m_Graph, false);
 		}
 		else if (frame.m_IsOverMinimap)
 		{
-			canvasState.m_MinimapWorld = MinimapShownWorld
-			(
-				canvasState,
-				VisibleWorldRect(canvasState.m_View, canvasState.m_ScreenSize)
-			);
+			canvasState.m_MinimapWorld =
+				MinimapShownWorld(canvasState, ui::VisibleWorldRect(canvasState.m_View, canvasState.m_ScreenSize));
 
-			canvasState.m_DragType = DragType::MINIMAP;
+			canvasState.m_DragType = ui::DragType::MINIMAP;
 		}
-		else if (canvasState.m_HoveredSocket != INVALID_INDEX)
+		else if (canvasState.m_HoveredSocket != ui::INVALID_INDEX)
 		{
 			BeginSocketPress(frame);
 		}
-		else if (canvasState.m_HoveredValueSocket != INVALID_INDEX)
+		else if (canvasState.m_HoveredValueSocket != ui::INVALID_INDEX)
 		{
 			BeginValueFieldPress(frame);
 		}
-		else if (canvasState.m_HoveredNode != INVALID_INDEX)
+		else if (canvasState.m_HoveredNode != ui::INVALID_INDEX)
 		{
 			PressNode(canvasState, frame.m_Graph, NodeClickOpFromKeys(frame.m_Io), frame.m_Events);
 		}
-		else if (canvasState.m_HoveredFrame != INVALID_INDEX)
+		else if (canvasState.m_HoveredFrame != ui::INVALID_INDEX)
 		{
 			BeginFramePress(frame);
 		}
 		else
 		{
-			BeginBoxSelect
-			(
-				canvasState,
-				frame.m_Graph,
-				BoxSelectOpFromKeys(frame.m_Io),
-				frame.m_Events
-			);
+			BeginBoxSelect(canvasState, frame.m_Graph, BoxSelectOpFromKeys(frame.m_Io), frame.m_Events);
 		}
 	}
 
 	// The double clicks of the left button: empty canvas reports a click position, a number field starts typing.
 	void HandleLeftDoubleClick(CanvasFrame& frame)
 	{
-		CanvasState& canvasState = frame.m_State;
-		const GraphView& graphView = frame.m_Graph;
+		ui::CanvasState& canvasState = frame.m_State;
+		const ui::GraphView& graphView = frame.m_Graph;
 
-		if (frame.m_IsLeftDoubleClicked && canvasState.m_HoveredNode == INVALID_INDEX &&
-			canvasState.m_HoveredSocket == INVALID_INDEX && !frame.m_IsOverOverlay)
+		if (frame.m_IsLeftDoubleClicked && canvasState.m_HoveredNode == ui::INVALID_INDEX &&
+			canvasState.m_HoveredSocket == ui::INVALID_INDEX && !frame.m_IsOverOverlay)
 		{
 			frame.m_Events.m_WasEmptyDoubleClicked = true;
 			frame.m_Events.m_ClickWorldPosition = frame.m_MouseWorld;
 		}
 
-		if (frame.m_IsLeftDoubleClicked && !frame.m_IsSpaceHeld &&
-			canvasState.m_HoveredValueSocket != INVALID_INDEX &&
+		if (frame.m_IsLeftDoubleClicked && !frame.m_IsSpaceHeld && canvasState.m_HoveredValueSocket != ui::INVALID_INDEX &&
 			IsNumberType(graphView.m_Sockets[canvasState.m_HoveredValueSocket].m_Type))
 		{
-			EndValueEdit(canvasState);
-			BeginValueEdit
+			ui::EndValueEdit(canvasState);
+			ui::BeginValueEdit
 			(
 				canvasState,
 				graphView,
 				canvasState.m_HoveredValueSocket,
-				ValueEditType::TEXT_INPUT,
+				ui::ValueEditType::TEXT_INPUT,
 				canvasState.m_HoveredValueComponent
 			);
 		}
@@ -3772,21 +3390,19 @@ namespace
 	// Mouse presses over the canvas: starts a pan, a link, a value edit, a move or a box select.
 	void HandleMousePress(CanvasFrame& frame)
 	{
-		CanvasState& canvasState = frame.m_State;
+		ui::CanvasState& canvasState = frame.m_State;
 		// --- mouse press ------------------------------------------------------------------------------------------
 		frame.m_IsSpaceHeld = ImGui::IsKeyDown(ImGuiKey_Space);
-		frame.m_IsLeftPressed =
-			!frame.m_IsCancelRequested && ImGui::IsMouseClicked(ImGuiMouseButton_Left);
+		frame.m_IsLeftPressed = !frame.m_IsCancelRequested && ImGui::IsMouseClicked(ImGuiMouseButton_Left);
 
-		frame.m_IsLeftDoubleClicked =
-			!frame.m_IsCancelRequested && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
+		frame.m_IsLeftDoubleClicked = !frame.m_IsCancelRequested && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
 
-		if (frame.m_Hovered && canvasState.m_DragType == DragType::NONE)
+		if (frame.m_Hovered && canvasState.m_DragType == ui::DragType::NONE)
 		{
 			if (ImGui::IsMouseClicked(ImGuiMouseButton_Middle) ||
 				(frame.m_IsLeftPressed && frame.m_IsSpaceHeld))
 			{
-				canvasState.m_DragType = DragType::PAN;
+				canvasState.m_DragType = ui::DragType::PAN;
 			}
 			else if (frame.m_IsLeftPressed)
 			{
@@ -3800,15 +3416,14 @@ namespace
 	// Presses that arrive while a popup blocks hover: a box select on empty canvas, or a right-button drag.
 	void HandlePressUnderPopup(CanvasFrame& frame)
 	{
-		CanvasState& canvasState = frame.m_State;
-		const GraphView& graphView = frame.m_Graph;
+		ui::CanvasState& canvasState = frame.m_State;
+		const ui::GraphView& graphView = frame.m_Graph;
 
 		// A left press that closes a popup (a menu, the add-node search) does not count as hovering the canvas. On empty
 		// canvas it still starts a box select; nothing is hit-tested for hover under a popup, so it is tested here. The
 		// press that closes the popup of a value only ends that edit: the selection stays.
 		bool shouldStartBoxSelect = !frame.m_Hovered && frame.m_IsHoveredBelowPopup &&
-			canvasState.m_DragType == DragType::NONE && !frame.m_IsOverOverlay &&
-			!frame.m_IsSpaceHeld;
+			canvasState.m_DragType == ui::DragType::NONE && !frame.m_IsOverOverlay && !frame.m_IsSpaceHeld;
 
 		if (shouldStartBoxSelect)
 		{
@@ -3818,14 +3433,12 @@ namespace
 
 		if (shouldStartBoxSelect)
 		{
-			shouldStartBoxSelect =
-				HitTestNode(canvasState, graphView, frame.m_MouseWorld) == INVALID_INDEX;
+			shouldStartBoxSelect = ui::HitTestNode(canvasState, graphView, frame.m_MouseWorld) == ui::INVALID_INDEX;
 		}
 
 		if (shouldStartBoxSelect)
 		{
-			shouldStartBoxSelect =
-				HitTestFrameHeader(canvasState, graphView, frame.m_MouseWorld) == INVALID_INDEX;
+			shouldStartBoxSelect = ui::HitTestFrameHeader(canvasState, graphView, frame.m_MouseWorld) == ui::INVALID_INDEX;
 		}
 
 		if (shouldStartBoxSelect)
@@ -3837,11 +3450,10 @@ namespace
 		}
 
 		// A physical right click that cancelled a drag starts nothing. A requested cancel can accompany a touch click.
-		if ((!frame.m_IsDragCancelled || frame.m_IsCancelRequested) &&
-			canvasState.m_DragType == DragType::NONE && frame.m_IsHoveredBelowPopup &&
-			!frame.m_IsOverOverlay && ImGui::IsMouseClicked(ImGuiMouseButton_Right))
+		if ((!frame.m_IsDragCancelled || frame.m_IsCancelRequested) && canvasState.m_DragType == ui::DragType::NONE &&
+			frame.m_IsHoveredBelowPopup && !frame.m_IsOverOverlay && ImGui::IsMouseClicked(ImGuiMouseButton_Right))
 		{
-			canvasState.m_DragType = DragType::RIGHT_BUTTON;
+			canvasState.m_DragType = ui::DragType::RIGHT_BUTTON;
 			canvasState.m_DragStart = frame.m_MouseScreen;
 			canvasState.m_WasDragged = false;
 		}
@@ -3850,22 +3462,22 @@ namespace
 	// A pan with the middle button or Space and the left button.
 	void UpdatePanDrag(CanvasFrame& frame)
 	{
-		CanvasState& canvasState = frame.m_State;
+		ui::CanvasState& canvasState = frame.m_State;
 		PanByScreenDelta(canvasState, FromImVec2(frame.m_Io.MouseDelta));
 		ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeAll);
 
 		if (!ImGui::IsMouseDown(ImGuiMouseButton_Middle) && !frame.m_IsLeftButtonDown)
 		{
-			canvasState.m_DragType = DragType::NONE;
+			canvasState.m_DragType = ui::DragType::NONE;
 		}
 	}
 
 	// A right-button press: a pan once it passes the click threshold, else a context menu on release.
 	void UpdateRightButtonDrag(CanvasFrame& frame)
 	{
-		CanvasState& canvasState = frame.m_State;
-		const Vec2 fromStart = frame.m_MouseScreen - canvasState.m_DragStart;
-		Vec2 panDelta = FromImVec2(frame.m_Io.MouseDelta);
+		ui::CanvasState& canvasState = frame.m_State;
+		const core::Vec2 fromStart = frame.m_MouseScreen - canvasState.m_DragStart;
+		core::Vec2 panDelta = FromImVec2(frame.m_Io.MouseDelta);
 
 		if (!canvasState.m_WasDragged && IsPastClickThreshold(canvasState, fromStart))
 		{
@@ -3886,16 +3498,16 @@ namespace
 				RequestContextMenu(canvasState, frame.m_MouseWorld, frame.m_Events);
 			}
 
-			canvasState.m_DragType = DragType::NONE;
+			canvasState.m_DragType = ui::DragType::NONE;
 		}
 	}
 
 	// While a move drags: marks the pressed node, snaps the shift and finds a link to insert into.
 	void UpdateMoveDelta(CanvasFrame& frame)
 	{
-		CanvasState& canvasState = frame.m_State;
+		ui::CanvasState& canvasState = frame.m_State;
 		const ImGuiIO& io = frame.m_Io;
-		Vec2 delta = frame.m_MouseWorld - canvasState.m_DragStartWorld;
+		core::Vec2 delta = frame.m_MouseWorld - canvasState.m_DragStartWorld;
 
 		// A click is judged on the screen: zooming under a still cursor does not turn a press into a drag.
 		if (IsPastClickThreshold(canvasState, frame.m_MouseScreen - canvasState.m_DragStart))
@@ -3917,26 +3529,25 @@ namespace
 
 			if (io.KeyCtrl)
 			{
-				delta =
-				{ .x = std::round(delta.x / SNAP_STEP) * SNAP_STEP,
-						  .y = std::round(delta.y / SNAP_STEP) * SNAP_STEP };
+				delta = { .x = std::round(delta.x / SNAP_STEP) * SNAP_STEP,
+					.y = std::round(delta.y / SNAP_STEP) * SNAP_STEP };
 			}
 
-			const Vec2 layoutShift = delta - canvasState.m_DragDelta;
+			const core::Vec2 layoutShift = delta - canvasState.m_DragDelta;
 			canvasState.m_DragDelta = delta;
 			// Nothing is put into a link by a release outside the canvas, on an overlay, or with Alt held. Alt pressed
 			// during the move does nothing else: the keys of the press decide about links and the selection.
 			canvasState.m_InsertTarget = frame.m_Hovered && !frame.m_IsOverOverlay && !io.KeyAlt
 				? FindMoveInsert(canvasState, frame.m_Graph, layoutShift, frame.m_MouseWorld)
-				: LinkInsert{};
+				: ui::LinkInsert{};
 		}
 	}
 
 	// Releasing a move: reports the moved nodes and frames, or a click on the pressed node.
 	void ReleaseMoveDrag(CanvasFrame& frame)
 	{
-		CanvasState& canvasState = frame.m_State;
-		CanvasEvents& events = frame.m_Events;
+		ui::CanvasState& canvasState = frame.m_State;
+		ui::CanvasEvents& events = frame.m_Events;
 
 		if (canvasState.m_WasDragged)
 		{
@@ -3952,10 +3563,10 @@ namespace
 			ClickNode(canvasState, events);
 		}
 
-		canvasState.m_DragType = DragType::NONE;
+		canvasState.m_DragType = ui::DragType::NONE;
 		canvasState.m_DragDelta = {};
 		canvasState.m_InsertTarget = {};
-		canvasState.m_PressedNode = INVALID_INDEX;
+		canvasState.m_PressedNode = ui::INVALID_INDEX;
 	}
 
 	// Moves the selection while the left button drags, and reports it on release.
@@ -3972,41 +3583,30 @@ namespace
 	// Applies the box select to the nodes and frames the box covers.
 	void UpdateBoxSelection(CanvasFrame& frame)
 	{
-		CanvasState& canvasState = frame.m_State;
-		const GraphView& graphView = frame.m_Graph;
-		const Rect box = MakeRectFromCorners(canvasState.m_DragStartWorld, frame.m_MouseWorld);
+		ui::CanvasState& canvasState = frame.m_State;
+		const ui::GraphView& graphView = frame.m_Graph;
+		const ui::Rect box = ui::MakeRectFromCorners(canvasState.m_DragStartWorld, frame.m_MouseWorld);
 		CORE_ASSERT(canvasState.m_NodeLayouts.size() >= canvasState.m_IsNodeSelected.Size());
 
 		for (u32 i = 0; i < canvasState.m_IsNodeSelected.Size(); ++i)
 		{
-			const bool isCovered = DoRectsOverlap(box, canvasState.m_NodeLayouts[i].m_Rect);
+			const bool isCovered = ui::DoRectsOverlap(box, canvasState.m_NodeLayouts[i].m_Rect);
 			canvasState.m_IsNodeSelected.Set
 			(
 				i,
-				IsSelectedByBox
-				(
-					canvasState.m_BoxSelectOp,
-					canvasState.m_BoxBaseNodes.Test(i),
-					isCovered
-				)
+				IsSelectedByBox(canvasState.m_BoxSelectOp, canvasState.m_BoxBaseNodes.Test(i), isCovered)
 			);
 		}
 
 		for (u32 f = 0; f < canvasState.m_IsFrameSelected.Size(); ++f)
 		{
-			const Rect frameRect =
-				MakeRect(graphView.m_Frames[f].m_Position, graphView.m_Frames[f].m_Size);
+			const ui::Rect frameRect = ui::MakeRect(graphView.m_Frames[f].m_Position, graphView.m_Frames[f].m_Size);
 
-			const bool isCovered = ContainsRect(box, frameRect);
+			const bool isCovered = ui::ContainsRect(box, frameRect);
 			canvasState.m_IsFrameSelected.Set
 			(
 				f,
-				IsSelectedByBox
-				(
-					canvasState.m_BoxSelectOp,
-					canvasState.m_BoxBaseFrames.Test(f),
-					isCovered
-				)
+				IsSelectedByBox(canvasState.m_BoxSelectOp, canvasState.m_BoxBaseFrames.Test(f), isCovered)
 			);
 		}
 	}
@@ -4014,8 +3614,8 @@ namespace
 	// A box select: updates the selection while dragging, and on release handles a click on a link.
 	void UpdateBoxSelectDrag(CanvasFrame& frame)
 	{
-		CanvasState& canvasState = frame.m_State;
-		const GraphView& graphView = frame.m_Graph;
+		ui::CanvasState& canvasState = frame.m_State;
+		const ui::GraphView& graphView = frame.m_Graph;
 
 		if (IsPastClickThreshold(canvasState, frame.m_MouseScreen - canvasState.m_DragStart))
 		{
@@ -4029,26 +3629,26 @@ namespace
 			// A click on a link selects it, or removes it with Alt; the same press with a drag was a box select.
 			if (!canvasState.m_WasDragged && canvasState.m_PressedLink < graphView.m_Links.size())
 			{
-				if (canvasState.m_BoxSelectOp == BoxSelectOp::REPLACE)
+				if (canvasState.m_BoxSelectOp == ui::BoxSelectOp::REPLACE)
 				{
-					SelectLink(canvasState, graphView, canvasState.m_PressedLink);
+					ui::SelectLink(canvasState, graphView, canvasState.m_PressedLink);
 				}
-				else if (canvasState.m_BoxSelectOp == BoxSelectOp::REMOVE)
+				else if (canvasState.m_BoxSelectOp == ui::BoxSelectOp::REMOVE)
 				{
 					frame.m_Events.m_RemovedLinks.push_back(canvasState.m_PressedLink);
 				}
 			}
 
 			frame.m_Events.m_HasSelectionChanged = true;
-			canvasState.m_DragType = DragType::NONE;
-			canvasState.m_PressedLink = INVALID_INDEX;
+			canvasState.m_DragType = ui::DragType::NONE;
+			canvasState.m_PressedLink = ui::INVALID_INDEX;
 		}
 	}
 
 	// A link drag: on release it connects, removes or drops the link.
 	void UpdateLinkDrag(CanvasFrame& frame)
 	{
-		CanvasState& canvasState = frame.m_State;
+		ui::CanvasState& canvasState = frame.m_State;
 		ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
 
 		if (IsPastClickThreshold(canvasState, frame.m_MouseScreen - canvasState.m_DragStart))
@@ -4061,42 +3661,42 @@ namespace
 			const u32 targetSocket = canvasState.m_HoveredSocket;
 			// Nothing is hovered outside the canvas, under another window or on an overlay either: a release there
 			// leaves the graph as it was.
-			const bool isOverEmptyCanvas = frame.m_Hovered && !frame.m_IsOverOverlay &&
-				canvasState.m_HoveredNode == INVALID_INDEX;
+			const bool isOverEmptyCanvas =
+				frame.m_Hovered && !frame.m_IsOverOverlay && canvasState.m_HoveredNode == ui::INVALID_INDEX;
 
-			if (!canvasState.m_WasDragged && canvasState.m_BreakSocket != INVALID_INDEX)
+			if (!canvasState.m_WasDragged && canvasState.m_BreakSocket != ui::INVALID_INDEX)
 			{
 				ReportSocketLinkRemoval(frame.m_Graph, canvasState.m_BreakSocket, frame.m_Events);
 			}
-			else if (targetSocket != INVALID_INDEX || isOverEmptyCanvas)
+			else if (targetSocket != ui::INVALID_INDEX || isOverEmptyCanvas)
 			{
 				FinishLink(canvasState, frame.m_Graph, targetSocket, frame.m_Events);
 			}
 
-			canvasState.m_DragType = DragType::NONE;
-			canvasState.m_LinkSourceSocket = INVALID_INDEX;
-			canvasState.m_DetachedLink = INVALID_INDEX;
-			canvasState.m_BreakSocket = INVALID_INDEX;
+			canvasState.m_DragType = ui::DragType::NONE;
+			canvasState.m_LinkSourceSocket = ui::INVALID_INDEX;
+			canvasState.m_DetachedLink = ui::INVALID_INDEX;
+			canvasState.m_BreakSocket = ui::INVALID_INDEX;
 		}
 	}
 
 	// A drag on the minimap: centres the view on the cursor.
 	void UpdateMinimapDrag(CanvasFrame& frame)
 	{
-		CanvasState& canvasState = frame.m_State;
+		ui::CanvasState& canvasState = frame.m_State;
 		const OverlayRects& overlays = frame.m_Overlays;
-		const Vec2 mouseScreen = frame.m_MouseScreen;
+		const core::Vec2 mouseScreen = frame.m_MouseScreen;
 		const MinimapTransform map = MakeMinimapTransform
 		(
 			canvasState,
 			overlays.m_Minimap,
-			VisibleWorldRect(canvasState.m_View, canvasState.m_ScreenSize)
+			ui::VisibleWorldRect(canvasState.m_View, canvasState.m_ScreenSize)
 		);
 
 		if (ImGui::IsMousePosValid())
 		{
 			// A cursor outside the minimap stands for its nearest edge.
-			const Vec2 cursor =
+			const core::Vec2 cursor =
 			{
 				.x = std::clamp
 				(
@@ -4112,39 +3712,32 @@ namespace
 				),
 			};
 
-			canvasState.m_View = CenterViewOn
-			(
-				canvasState.m_View,
-				canvasState.m_ScreenSize,
-				MinimapToWorld(map, cursor)
-			);
+			canvasState.m_View = ui::CenterViewOn(canvasState.m_View, canvasState.m_ScreenSize, MinimapToWorld(map, cursor));
 		}
 
 		if (!frame.m_IsLeftButtonDown)
 		{
-			canvasState.m_DragType = DragType::NONE;
+			canvasState.m_DragType = ui::DragType::NONE;
 		}
 	}
 
 	// Updates the running drag, and finishes it when its button is released.
 	void UpdateDrag(CanvasFrame& frame)
 	{
-		CanvasState& canvasState = frame.m_State;
+		ui::CanvasState& canvasState = frame.m_State;
 		// --- drag update and release ------------------------------------------------------------------------------
 		frame.m_IsLeftButtonDown = ImGui::IsMouseDown(ImGuiMouseButton_Left);
 
 		switch (canvasState.m_DragType)
 		{
-		case DragType::PAN: UpdatePanDrag(frame); break;
-		case DragType::RIGHT_BUTTON: UpdateRightButtonDrag(frame); break;
-		case DragType::VALUE:
-			UpdateValueDrag(canvasState, frame.m_Graph, frame.m_MouseScreen, frame.m_Events);
-			break;
-		case DragType::MOVE: UpdateMoveDrag(frame); break;
-		case DragType::BOX_SELECT: UpdateBoxSelectDrag(frame); break;
-		case DragType::LINK: UpdateLinkDrag(frame); break;
-		case DragType::MINIMAP: UpdateMinimapDrag(frame); break;
-		case DragType::NONE:
+		case ui::DragType::PAN: UpdatePanDrag(frame); break;
+		case ui::DragType::RIGHT_BUTTON: UpdateRightButtonDrag(frame); break;
+		case ui::DragType::VALUE: UpdateValueDrag(canvasState, frame.m_Graph, frame.m_MouseScreen, frame.m_Events); break;
+		case ui::DragType::MOVE: UpdateMoveDrag(frame); break;
+		case ui::DragType::BOX_SELECT: UpdateBoxSelectDrag(frame); break;
+		case ui::DragType::LINK: UpdateLinkDrag(frame); break;
+		case ui::DragType::MINIMAP: UpdateMinimapDrag(frame); break;
+		case ui::DragType::NONE:
 		default: break;
 		}
 	}
@@ -4152,28 +3745,28 @@ namespace
 	// Keys that fit the view, select, delete, add, bypass or frame the selection.
 	void HandleSelectionKeys(CanvasFrame& frame)
 	{
-		CanvasState& canvasState = frame.m_State;
-		CanvasEvents& events = frame.m_Events;
+		ui::CanvasState& canvasState = frame.m_State;
+		ui::CanvasEvents& events = frame.m_Events;
 		const ImGuiIO& io = frame.m_Io;
 
 		if (ImGui::IsKeyPressed(ImGuiKey_Home, false))
 		{
-			FitView(canvasState, frame.m_Graph, false);
+			ui::FitView(canvasState, frame.m_Graph, false);
 		}
 
 		if (ImGui::IsKeyPressed(ImGuiKey_Period, false))
 		{
-			FitView(canvasState, frame.m_Graph, true);
+			ui::FitView(canvasState, frame.m_Graph, true);
 		}
 
 		if (!io.KeyAlt && !io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_A, false)) // A or Ctrl+A
 		{
-			SelectAll(canvasState, frame.m_Graph);
+			ui::SelectAll(canvasState, frame.m_Graph);
 			events.m_HasSelectionChanged = true;
 		}
 		if (io.KeyAlt && !io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_A, false))
 		{
-			ClearSelection(canvasState);
+			ui::ClearSelection(canvasState);
 			events.m_HasSelectionChanged = true;
 		}
 
@@ -4183,9 +3776,9 @@ namespace
 
 		if (isDeleteKey)
 		{
-			const u32 selectedLink = SelectedLink(canvasState, frame.m_Graph);
+			const u32 selectedLink = ui::SelectedLink(canvasState, frame.m_Graph);
 
-			if (selectedLink != INVALID_INDEX)
+			if (selectedLink != ui::INVALID_INDEX)
 			{
 				events.m_RemovedLinks.push_back(selectedLink);
 				canvasState.m_LinkSelection = {};
@@ -4216,11 +3809,11 @@ namespace
 	// The clipboard, delete-and-reconnect and duplicate chords.
 	void HandleClipboardKeys(CanvasFrame& frame)
 	{
-		CanvasEvents& events = frame.m_Events;
+		ui::CanvasEvents& events = frame.m_Events;
 		const ImGuiIO& io = frame.m_Io;
 		// The clipboard keys and "delete and reconnect" wait for a drag to end: the nodes they add or remove would end it
 		// and lose what it did.
-		const bool isDragIdle = frame.m_State.m_DragType == DragType::NONE;
+		const bool isDragIdle = frame.m_State.m_DragType == ui::DragType::NONE;
 		// Ctrl+Alt is AltGr on some keyboards, which types a character.
 		const bool isControlChord = isDragIdle && io.KeyCtrl && !io.KeyAlt && !io.KeyShift;
 
@@ -4241,7 +3834,8 @@ namespace
 			events.m_ClickWorldPosition = frame.m_MouseWorld;
 		}
 
-		const bool isReconnectKeyPressed = ImGui::IsKeyPressed(ImGuiKey_Delete, false) ||
+		const bool isReconnectKeyPressed =
+			ImGui::IsKeyPressed(ImGuiKey_Delete, false) ||
 			ImGui::IsKeyPressed(ImGuiKey_Backspace, false);
 
 		if (isControlChord && isReconnectKeyPressed)
@@ -4262,8 +3856,7 @@ namespace
 	void HandleKeys(CanvasFrame& frame)
 	{
 		// --- keys ---------------------------------------------------------------------------------------------------
-		if (frame.m_IsFocused && !frame.m_Io.WantTextInput &&
-			!IsPopupValueEdit(frame.m_State.m_ValueEdit))
+		if (frame.m_IsFocused && !frame.m_Io.WantTextInput && !IsPopupValueEdit(frame.m_State.m_ValueEdit))
 		{
 			HandleSelectionKeys(frame);
 			HandleClipboardKeys(frame);
@@ -4273,52 +3866,45 @@ namespace
 	// Records the type and side of the dragged link so that cards can dim or glow their sockets.
 	void BeginDraggedLinkHighlight(const CanvasFrame& frame, Painter& painter)
 	{
-		const CanvasState& canvasState = frame.m_State;
-		const GraphView& graphView = frame.m_Graph;
+		const ui::CanvasState& canvasState = frame.m_State;
+		const ui::GraphView& graphView = frame.m_Graph;
 
-		if (canvasState.m_DragType == DragType::LINK &&
-			canvasState.m_LinkSourceSocket != INVALID_INDEX)
+		if (canvasState.m_DragType == ui::DragType::LINK &&
+			canvasState.m_LinkSourceSocket != ui::INVALID_INDEX)
 		{
 			CORE_ASSERT(canvasState.m_LinkSourceSocket < graphView.m_Sockets.size());
-			painter.m_DraggedLinkType =
-				SocketTypeIDOf(graphView.m_Sockets[canvasState.m_LinkSourceSocket]);
+			painter.m_DraggedLinkType = ui::SocketTypeIDOf(graphView.m_Sockets[canvasState.m_LinkSourceSocket]);
 
-			const NodeRow& fromNode =
-				graphView.m_Nodes[canvasState.m_SocketOwnerNodes[canvasState.m_LinkSourceSocket]];
-			painter.m_IsLinkFromOutput =
-				(canvasState.m_LinkSourceSocket - fromNode.m_FirstSocket) < fromNode.m_OutputCount;
+			const ui::NodeRow& fromNode = graphView.m_Nodes[canvasState.m_SocketOwnerNodes[canvasState.m_LinkSourceSocket]];
+			painter.m_IsLinkFromOutput = (canvasState.m_LinkSourceSocket - fromNode.m_FirstSocket) < fromNode.m_OutputCount;
 		}
 	}
 
 	// Draws the cards and reroutes inside the visible rectangle and counts them.
 	void DrawNodeCards(const CanvasFrame& frame, const Painter& painter)
 	{
-		CanvasState& canvasState = frame.m_State;
-		const GraphView& graphView = frame.m_Graph;
+		ui::CanvasState& canvasState = frame.m_State;
+		const ui::GraphView& graphView = frame.m_Graph;
 		PROFILE_ZONE("ui.cards");
 		u32 visibleNodeCount = 0;
 
 		for (u32 i = 0; i < graphView.m_Nodes.size(); ++i)
 		{
-			const Rect& worldRect = canvasState.m_NodeLayouts[i].m_Rect;
-			const Rect drawnWorldRect = ExpandRect(worldRect, CARD_DRAW_REACH);
+			const ui::Rect& worldRect = canvasState.m_NodeLayouts[i].m_Rect;
+			const ui::Rect drawnWorldRect = ui::ExpandRect(worldRect, CARD_DRAW_REACH);
 
-			if (!DoRectsOverlap(drawnWorldRect, painter.m_VisibleWorldRect))
+			if (!ui::DoRectsOverlap(drawnWorldRect, painter.m_VisibleWorldRect))
 			{
 				continue;
 			}
 
 			++visibleNodeCount;
-			const bool isReroute = (graphView.m_Nodes[i].m_Flags & NODE_REROUTE) != 0;
+			const bool isReroute = (graphView.m_Nodes[i].m_Flags & ui::NODE_REROUTE) != 0;
 			// Text queued for a card below must not show through this one. A card hides text only where its body is: its
 			// faint shadow and glow (CARD_DRAW_REACH) over a neighbour's text do not justify a flush, so a canvas of
 			// non-overlapping cards queues all card text and draws it once. A reroute is a small disc with a ring: its reach counts.
-			const Rect& occluderWorldRect = isReroute ? drawnWorldRect : worldRect;
-			painter.BeginTextOccluder
-			(
-				painter.ToScreen(occluderWorldRect.min),
-				painter.ToScreen(occluderWorldRect.max)
-			);
+			const ui::Rect& occluderWorldRect = isReroute ? drawnWorldRect : worldRect;
+			painter.BeginTextOccluder(painter.ToScreen(occluderWorldRect.min), painter.ToScreen(occluderWorldRect.max));
 
 			if (isReroute)
 			{
@@ -4327,11 +3913,7 @@ namespace
 			else
 			{
 				DrawCard(painter, i);
-				painter.EndTextOwner
-				(
-					painter.ToScreen(worldRect.min),
-					painter.ToScreen(worldRect.max)
-				);
+				painter.EndTextOwner(painter.ToScreen(worldRect.min), painter.ToScreen(worldRect.max));
 			}
 		}
 
@@ -4342,29 +3924,30 @@ namespace
 	// The live link that follows the cursor while a link is dragged.
 	void DrawLiveLink(const CanvasFrame& frame, const Painter& painter)
 	{
-		const CanvasState& canvasState = frame.m_State;
-		const GraphView& graphView = frame.m_Graph;
+		const ui::CanvasState& canvasState = frame.m_State;
+		const ui::GraphView& graphView = frame.m_Graph;
 
-		if (!(canvasState.m_DragType == DragType::LINK &&
-			  canvasState.m_LinkSourceSocket != INVALID_INDEX)) // the live link
+		if (!(canvasState.m_DragType == ui::DragType::LINK &&
+			canvasState.m_LinkSourceSocket != ui::INVALID_INDEX
+			)) // the live link
 		{
 			return;
 		}
 
 		CORE_ASSERT(canvasState.m_LinkSourceSocket < canvasState.m_SocketPositions.size());
-		const Vec2 from = WorldToScreen
+		const core::Vec2 from = ui::WorldToScreen
 		(
 			canvasState.m_View,
 			canvasState.m_ScreenOrigin,
 			canvasState.m_SocketPositions[canvasState.m_LinkSourceSocket]
 		);
 
-		Vec2 to = frame.m_MouseScreen;
+		core::Vec2 to = frame.m_MouseScreen;
 
-		if (canvasState.m_HoveredSocket != INVALID_INDEX &&
+		if (canvasState.m_HoveredSocket != ui::INVALID_INDEX &&
 			canvasState.m_HoveredSocket != canvasState.m_LinkSourceSocket)
 		{
-			to = WorldToScreen
+			to = ui::WorldToScreen
 			(
 				canvasState.m_View,
 				canvasState.m_ScreenOrigin,
@@ -4372,27 +3955,21 @@ namespace
 			);
 		}
 
-		const Vec2 outputEnd = painter.m_IsLinkFromOutput ? from : to;
-		const Vec2 inputEnd = painter.m_IsLinkFromOutput ? to : from;
-		Bezier curve = MakeLinkCurve(outputEnd, inputEnd);
+		const core::Vec2 outputEnd = painter.m_IsLinkFromOutput ? from : to;
+		const core::Vec2 inputEnd = painter.m_IsLinkFromOutput ? to : from;
+		ui::Bezier curve = ui::MakeLinkCurve(outputEnd, inputEnd);
 		const f32 handle = std::clamp
 		(
 			std::fabs(inputEnd.x - outputEnd.x) * 0.5f,
-			MIN_LINK_HANDLE_LENGTH * painter.m_Zoom,
-			MAX_LINK_HANDLE_LENGTH * painter.m_Zoom
+			ui::MIN_LINK_HANDLE_LENGTH * painter.m_Zoom,
+			ui::MAX_LINK_HANDLE_LENGTH * painter.m_Zoom
 		);
 
 		curve.p1 = { .x = outputEnd.x + handle, .y = outputEnd.y };
 		curve.p2 = { .x = inputEnd.x - handle, .y = inputEnd.y };
-		const u32 color = SocketColor(graphView.m_Sockets[canvasState.m_LinkSourceSocket].m_Type);
+		const u32 color = ui::SocketColor(graphView.m_Sockets[canvasState.m_LinkSourceSocket].m_Type);
 
-		StrokeBezier
-		(
-			painter,
-			curve,
-			WithAlpha(PACKED_BLACK, 90),
-			LINK_WIDTH * painter.m_Zoom + 3.0f
-		);
+		StrokeBezier(painter, curve, ui::WithAlpha(ui::PACKED_BLACK, 90), LINK_WIDTH * painter.m_Zoom + 3.0f);
 
 		StrokeBezier(painter, curve, color, std::max(LINK_WIDTH * painter.m_Zoom, 1.5f) + 0.5f);
 	}
@@ -4400,26 +3977,22 @@ namespace
 	// The rubber-band rectangle of a box select.
 	void DrawSelectionBox(const CanvasFrame& frame, const Painter& painter)
 	{
-		const CanvasState& canvasState = frame.m_State;
+		const ui::CanvasState& canvasState = frame.m_State;
 
-		if (canvasState.m_DragType != DragType::BOX_SELECT)
+		if (canvasState.m_DragType != ui::DragType::BOX_SELECT)
 		{
 			return;
 		}
 
-		const Vec2 start = WorldToScreen
-		(
-			canvasState.m_View,
-			canvasState.m_ScreenOrigin,
-			canvasState.m_DragStartWorld
-		);
+		const core::Vec2 start =
+			ui::WorldToScreen(canvasState.m_View, canvasState.m_ScreenOrigin, canvasState.m_DragStartWorld);
 
-		const Rect box = MakeRectFromCorners(start, frame.m_MouseScreen);
+		const ui::Rect box = ui::MakeRectFromCorners(start, frame.m_MouseScreen);
 		painter.m_DrawList->AddRectFilled
 		(
 			ToImVec2(box.min),
 			ToImVec2(box.max),
-			WithAlpha(ThemeColor(ColorRole::ACCENT), 36),
+			ui::WithAlpha(ui::ThemeColor(ui::ColorRole::ACCENT), 36),
 			2.0f
 		);
 
@@ -4427,7 +4000,7 @@ namespace
 		(
 			ToImVec2(box.min),
 			ToImVec2(box.max),
-			WithAlpha(ThemeColor(ColorRole::ACCENT), 200),
+			ui::WithAlpha(ui::ThemeColor(ui::ColorRole::ACCENT), 200),
 			2.0f,
 			0,
 			1.0f
@@ -4437,23 +4010,18 @@ namespace
 	// The hint text centred on an empty canvas.
 	void DrawEmptyHint(const CanvasFrame& frame, const Painter& painter)
 	{
-		const CanvasOptions& options = frame.m_Options;
+		const ui::CanvasOptions& options = frame.m_Options;
 
 		if (frame.m_Graph.m_Nodes.empty() && frame.m_Graph.m_Frames.empty() && options.m_EmptyHint)
 		{
-			const ImVec2 ts = painter.m_Fonts->m_Regular
-								  ->CalcTextSizeA(15.0f, FLT_MAX, 0.0f, options.m_EmptyHint);
+			const ImVec2 ts = painter.m_Fonts->m_Regular->CalcTextSizeA(15.0f, FLT_MAX, 0.0f, options.m_EmptyHint);
 
 			painter.m_DrawList->AddText
 			(
 				painter.m_Fonts->m_Regular,
 				15.0f,
-				ImVec2
-				(
-					frame.m_Origin.x + (frame.m_Size.x - ts.x) * 0.5f,
-					frame.m_Origin.y + (frame.m_Size.y - ts.y) * 0.5f
-				),
-				ThemeColor(ColorRole::TEXT_DIMMED),
+				ImVec2(frame.m_Origin.x + (frame.m_Size.x - ts.x) * 0.5f, frame.m_Origin.y + (frame.m_Size.y - ts.y) * 0.5f),
+				ui::ThemeColor(ui::ColorRole::TEXT_DIMMED),
 				options.m_EmptyHint
 			);
 		}
@@ -4464,29 +4032,11 @@ namespace
 	{
 		const OverlayRects& overlays = frame.m_Overlays;
 		DrawStatusPill(painter, frame.m_State);
-		DrawOverlayButton
-		(
-			painter,
-			overlays.m_ZoomInButton,
-			OverlayButtonKind::ZOOM_IN,
-			frame.m_IsOverZoomIn
-		);
+		DrawOverlayButton(painter, overlays.m_ZoomInButton, OverlayButtonKind::ZOOM_IN, frame.m_IsOverZoomIn);
 
-		DrawOverlayButton
-		(
-			painter,
-			overlays.m_ZoomOutButton,
-			OverlayButtonKind::ZOOM_OUT,
-			frame.m_IsOverZoomOut
-		);
+		DrawOverlayButton(painter, overlays.m_ZoomOutButton, OverlayButtonKind::ZOOM_OUT, frame.m_IsOverZoomOut);
 
-		DrawOverlayButton
-		(
-			painter,
-			overlays.m_FitButton,
-			OverlayButtonKind::FIT,
-			frame.m_IsOverFitButton
-		);
+		DrawOverlayButton(painter, overlays.m_FitButton, OverlayButtonKind::FIT, frame.m_IsOverFitButton);
 	}
 
 	// Draws the canvas inside its clip rectangle: grid, frames, links, cards, live link, overlays.
@@ -4496,14 +4046,13 @@ namespace
 		const ImVec2 origin = frame.m_Origin;
 		const ImVec2 canvasSize = frame.m_Size;
 		// --- draw -------------------------------------------------------------------------------------------------
-		drawList
-			->PushClipRect(origin, ImVec2(origin.x + canvasSize.x, origin.y + canvasSize.y), true);
+		drawList->PushClipRect(origin, ImVec2(origin.x + canvasSize.x, origin.y + canvasSize.y), true);
 
 		drawList->AddRectFilled
 		(
 			origin,
 			ImVec2(origin.x + canvasSize.x, origin.y + canvasSize.y),
-			ThemeColor(ColorRole::CANVAS_BACKGROUND)
+			ui::ThemeColor(ui::ColorRole::CANVAS_BACKGROUND)
 		);
 
 		if (frame.m_Options.m_ShowGrid)
@@ -4512,18 +4061,17 @@ namespace
 		}
 
 		// Batched MSDF text: the queue lives in the canvas state (its memory is kept), the overlap grid on the stack.
-		RectOverlapGrid queuedTextOwners;
-		const Fonts& fonts = *painter.m_Fonts;
+		ui::RectOverlapGrid queuedTextOwners;
+		const ui::Fonts& fonts = *painter.m_Fonts;
 
-		if (fonts.m_MsdfRegular != nullptr || fonts.m_MsdfBold != nullptr ||
-			fonts.m_MsdfMonospace != nullptr)
+		if (fonts.m_MsdfRegular != nullptr || fonts.m_MsdfBold != nullptr || fonts.m_MsdfMonospace != nullptr)
 		{
-			InitRectOverlapGrid
+			ui::InitRectOverlapGrid
 			(
 				queuedTextOwners,
-				Rect{
+				ui::Rect{
 					.min = FromImVec2(origin),
-					.max = Vec2{ .x = origin.x + canvasSize.x, .y = origin.y + canvasSize.y },
+					.max = core::Vec2{ .x = origin.x + canvasSize.x, .y = origin.y + canvasSize.y },
 				}
 			);
 
@@ -4559,22 +4107,22 @@ namespace
 	}
 
 	// The tooltip of a hovered socket: its type, name, kind and how to unlink it.
-	void ShowSocketTooltip(const CanvasState& canvasState, const GraphView& graphView)
+	void ShowSocketTooltip(const ui::CanvasState& canvasState, const ui::GraphView& graphView)
 	{
 		CORE_ASSERT(canvasState.m_HoveredSocket < graphView.m_Sockets.size());
-		const SocketRow& socket = graphView.m_Sockets[canvasState.m_HoveredSocket];
+		const ui::SocketRow& socket = graphView.m_Sockets[canvasState.m_HoveredSocket];
 		ImGui::BeginTooltip();
-		ImGui::PushStyleColor(ImGuiCol_Text, SocketColor(socket.m_Type));
-		ImGui::TextUnformatted(SocketTypeName(socket.m_Type));
+		ImGui::PushStyleColor(ImGuiCol_Text, ui::SocketColor(socket.m_Type));
+		ImGui::TextUnformatted(ui::SocketTypeName(socket.m_Type));
 		ImGui::PopStyleColor();
 		ImGui::SameLine();
 		ImGui::TextDisabled("%s", socket.m_Name);
 		ImGui::TextDisabled
 		(
 			"%s",
-			socket.m_Shape == SocketShape::CIRCLE       ? "uniform value"
-				: socket.m_Shape == SocketShape::SQUARE ? "resource handle"
-														: "varying per pixel"
+			socket.m_Shape == ui::SocketShape::CIRCLE       ? "uniform value"
+				: socket.m_Shape == ui::SocketShape::SQUARE ? "resource handle"
+															: "varying per pixel"
 		);
 
 		if (canvasState.m_IsSocketLinked[canvasState.m_HoveredSocket])
@@ -4586,16 +4134,16 @@ namespace
 	}
 
 	// The tooltip of a hovered link: its socket types, the node titles and how to remove it.
-	void ShowLinkTooltip(const CanvasState& canvasState, const GraphView& graphView)
+	void ShowLinkTooltip(const ui::CanvasState& canvasState, const ui::GraphView& graphView)
 	{
 		CORE_ASSERT(canvasState.m_HoveredLink < graphView.m_Links.size());
-		const LinkRow& link = graphView.m_Links[canvasState.m_HoveredLink];
+		const ui::LinkRow& link = graphView.m_Links[canvasState.m_HoveredLink];
 		ImGui::BeginTooltip();
 		ImGui::Text
 		(
 			"%s -> %s",
-			SocketTypeName(graphView.m_Sockets[link.m_FromSocket].m_Type),
-			SocketTypeName(graphView.m_Sockets[link.m_ToSocket].m_Type)
+			ui::SocketTypeName(graphView.m_Sockets[link.m_FromSocket].m_Type),
+			ui::SocketTypeName(graphView.m_Sockets[link.m_ToSocket].m_Type)
 		);
 
 		ImGui::TextDisabled
@@ -4605,10 +4153,7 @@ namespace
 			graphView.m_Nodes[canvasState.m_SocketOwnerNodes[link.m_ToSocket]].m_Title
 		);
 
-		ImGui::TextDisabled
-		(
-			"Click selects it; Delete or X then removes it. Alt click removes it at once."
-		);
+		ImGui::TextDisabled("Click selects it; Delete or X then removes it. Alt click removes it at once.");
 
 		ImGui::EndTooltip();
 	}
@@ -4616,79 +4161,63 @@ namespace
 	// The tooltip of whatever the idle cursor is over, in priority order.
 	void ShowCanvasTooltip(const CanvasFrame& frame, const Painter& painter)
 	{
-		const CanvasState& canvasState = frame.m_State;
-		const GraphView& graphView = frame.m_Graph;
+		const ui::CanvasState& canvasState = frame.m_State;
+		const ui::GraphView& graphView = frame.m_Graph;
 
 		if (painter.m_ClippedTextTooltip != nullptr && !frame.m_IsOverOverlay)
 		{
 			ImGui::SetTooltip("%s", painter.m_ClippedTextTooltip);
 		}
-		else if (canvasState.m_HoveredSocket != INVALID_INDEX)
+		else if (canvasState.m_HoveredSocket != ui::INVALID_INDEX)
 		{
 			ShowSocketTooltip(canvasState, graphView);
 		}
-		else if (canvasState.m_HoveredValueSocket != INVALID_INDEX)
+		else if (canvasState.m_HoveredValueSocket != ui::INVALID_INDEX)
 		{
-			const SocketType type = graphView.m_Sockets[canvasState.m_HoveredValueSocket].m_Type;
+			const ui::SocketType type = graphView.m_Sockets[canvasState.m_HoveredValueSocket].m_Type;
 			ImGui::SetTooltip("%s", ValueFieldTooltip(type));
 		}
-		else if (canvasState.m_HoveredLink != INVALID_INDEX)
+		else if (canvasState.m_HoveredLink != ui::INVALID_INDEX)
 		{
 			ShowLinkTooltip(canvasState, graphView);
 		}
 		else if (frame.m_IsOverZoomIn)
 		{
-			ImGui::SetTooltip
-			(
-				"Zoom in on the centre by three wheel steps (zoom range 10 to 250 percent)."
-			);
+			ImGui::SetTooltip("Zoom in on the centre by three wheel steps (zoom range 10 to 250 percent).");
 		}
 		else if (frame.m_IsOverZoomOut)
 		{
-			ImGui::SetTooltip
-			(
-				"Zoom out from the centre by three wheel steps (zoom range 10 to 250 percent)."
-			);
+			ImGui::SetTooltip("Zoom out from the centre by three wheel steps (zoom range 10 to 250 percent).");
 		}
 		else if (frame.m_IsOverFitButton)
 		{
-			ImGui::SetTooltip
-			(
-				"Fit all: show every node and frame, at 100 percent zoom at most (Home)."
-			);
+			ImGui::SetTooltip("Fit all: show every node and frame, at 100 percent zoom at most (Home).");
 		}
 		else if (frame.m_IsOverMinimap)
 		{
-			ImGui::SetTooltip
-			(
-				"Map of the graph; the box is the visible part. Click or drag to move the view there."
-			);
+			ImGui::SetTooltip("Map of the graph; the box is the visible part. Click or drag to move the view there.");
 		}
 	}
 
 	// Tooltips (drawn through ImGui windows, so after the clip rectangle is popped) and the edit cursor.
 	void ShowCanvasHints(const CanvasFrame& frame, const Painter& painter)
 	{
-		const CanvasState& canvasState = frame.m_State;
-		const bool isIdleOverCanvas = frame.m_Hovered && canvasState.m_DragType == DragType::NONE;
+		const ui::CanvasState& canvasState = frame.m_State;
+		const bool isIdleOverCanvas = frame.m_Hovered && canvasState.m_DragType == ui::DragType::NONE;
 
 		// The cursor over a value field says it can be edited, with or without tooltips.
-		if (isIdleOverCanvas && canvasState.m_HoveredSocket == INVALID_INDEX &&
-			canvasState.m_HoveredValueSocket != INVALID_INDEX)
+		if (isIdleOverCanvas && canvasState.m_HoveredSocket == ui::INVALID_INDEX &&
+			canvasState.m_HoveredValueSocket != ui::INVALID_INDEX)
 		{
-			const SocketType type =
-				frame.m_Graph.m_Sockets[canvasState.m_HoveredValueSocket].m_Type;
+			const ui::SocketType type = frame.m_Graph.m_Sockets[canvasState.m_HoveredValueSocket].m_Type;
 
-			if (IsValueFieldEditable(type))
+			if (ui::IsValueFieldEditable(type))
 			{
-				ImGui::SetMouseCursor
-				(
-					IsNumberType(type) ? ImGuiMouseCursor_ResizeEW : ImGuiMouseCursor_Hand
-				);
+				ImGui::SetMouseCursor(IsNumberType(type) ? ImGuiMouseCursor_ResizeEW : ImGuiMouseCursor_Hand);
 			}
 		}
 
-		if (isIdleOverCanvas && AreTooltipsShown())
+		if (isIdleOverCanvas && ui::AreTooltipsShown())
 		{
 			ShowCanvasTooltip(frame, painter);
 		}
@@ -4697,12 +4226,7 @@ namespace
 
 namespace ui
 {
-	u32 HitTestLink(
-		CanvasState& state,
-		const GraphView& graph,
-		const CanvasOptions& options,
-		Vec2 mouseScreen
-	)
+	u32 HitTestLink(CanvasState& state, const GraphView& graph, const CanvasOptions& options, core::Vec2 mouseScreen)
 	{
 		// only what the link test reads: the zoom and origin of the view, the mouse and the level of detail
 		Painter painter;
@@ -4710,16 +4234,10 @@ namespace ui
 		painter.m_Graph = &graph;
 		painter.m_Origin = state.m_ScreenOrigin;
 		painter.m_Zoom = PixelsPerWorldUnit(state.m_View);
-		painter.m_IsLowZoomLod =
-			options.m_IsLowZoomLodEnabled && painter.m_Zoom < CANVAS_LOD_LOW_ZOOM;
+		painter.m_IsLowZoomLod = options.m_IsLowZoomLodEnabled && painter.m_Zoom < CANVAS_LOD_LOW_ZOOM;
 		painter.m_MousePosition = ToImVec2(mouseScreen);
 
-		return FindHoveredLink
-		(
-			painter,
-			state,
-			ScreenToWorld(state.m_View, state.m_ScreenOrigin, mouseScreen)
-		);
+		return FindHoveredLink(painter, state, ScreenToWorld(state.m_View, state.m_ScreenOrigin, mouseScreen));
 	}
 
 	void RequestDragCancel(CanvasState& state)
@@ -4727,19 +4245,13 @@ namespace ui
 		state.m_DragCancelFrame = ImGui::GetFrameCount();
 	}
 
-	void DrawCanvas(
-		CanvasState& canvasState,
-		const GraphView& graphView,
-		const CanvasOptions& options,
-		CanvasEvents& events
-	)
+	void DrawCanvas(CanvasState& canvasState, const GraphView& graphView, const CanvasOptions& options, CanvasEvents& events)
 	{
 		PROFILE_ZONE("ui.canvas");
 		const u64 startMicroseconds = profile::CurrentTimeMicroseconds();
 		ClearCanvasEvents(events);
 		// The UI scale of this frame (UI/Theme.h): every screen size, the text and the hit tests follow it.
-		canvasState.m_View.m_PixelScale =
-			options.m_Context ? UIScale(*options.m_Context) : UIScale();
+		canvasState.m_View.m_PixelScale = options.m_Context ? UIScale(*options.m_Context) : UIScale();
 
 		CanvasFrame frame(canvasState, graphView, options, events, ImGui::GetIO());
 		ImDrawList* drawList = ImGui::GetWindowDrawList();
@@ -4764,8 +4276,7 @@ namespace ui
 
 		const int firstDrawCommand = drawList->CmdBuffer.Size;
 		DrawCanvasLayers(frame, painter);
-		canvasState.m_Stats.m_DrawCommandCount =
-			static_cast<u32>(std::max(drawList->CmdBuffer.Size - firstDrawCommand, 0));
+		canvasState.m_Stats.m_DrawCommandCount = static_cast<u32>(std::max(drawList->CmdBuffer.Size - firstDrawCommand, 0));
 
 		ShowCanvasHints(frame, painter);
 		DrawValuePopup(canvasState, graphView, events);

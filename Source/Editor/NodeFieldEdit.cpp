@@ -8,10 +8,6 @@
 
 namespace
 {
-	using editor::NodeFieldChange;
-	using editor::NodeFieldChanges;
-	using editor::NodeSettings;
-	using editor::ReadStoredNodeSettings;
 
 	constexpr u64 FNV_OFFSET = 1469598103934665603ull;
 	constexpr u64 FNV_PRIME = 1099511628211ull;
@@ -40,23 +36,23 @@ namespace
 
 	// Appends the change of one field of one node when the bytes differ from what the row holds now.
 	void AddChange(
-		NodeFieldChanges& changes,
+		editor::NodeFieldChanges& changes,
 		const ui::NodeRow& row,
 		u32 node,
 		u32 offset,
 		const std::vector<u8>& newBytes
 	)
 	{
-		const NodeSettings current = ReadStoredNodeSettings(row);
+		const editor::NodeSettings current = editor::ReadStoredNodeSettings(row);
 		const u32 size = static_cast<u32>(newBytes.size());
 
-		if (offset + size > sizeof(NodeSettings) ||
+		if (offset + size > sizeof(editor::NodeSettings) ||
 			std::memcmp(reinterpret_cast<const u8*>(&current) + offset, newBytes.data(), size) == 0)
 		{
 			return;
 		}
 
-		NodeFieldChange change;
+		editor::NodeFieldChange change;
 		change.m_Node = node;
 		change.m_Offset = offset;
 		change.m_Size = size;
@@ -69,7 +65,7 @@ namespace
 
 	// Appends the change of one field for every node in `nodes` except `target`.
 	void AddChangeToOtherNodes(
-		NodeFieldChanges& changes,
+		editor::NodeFieldChanges& changes,
 		std::span<const ui::NodeRow> rows,
 		std::span<const u32> nodes,
 		u32 target,
@@ -89,7 +85,7 @@ namespace
 
 namespace editor
 {
-	NodeFieldChanges PlanNodeFieldChanges(
+	editor::NodeFieldChanges PlanNodeFieldChanges(
 		std::span<const ui::NodeRow> rows,
 		std::span<const u32> liveNodes,
 		u32 target,
@@ -97,7 +93,7 @@ namespace editor
 		std::span<const ui::FieldEdit> edits
 	)
 	{
-		NodeFieldChanges changes;
+		editor::NodeFieldChanges changes;
 
 		for (const ui::FieldEdit& edit : edits)
 		{
@@ -118,15 +114,7 @@ namespace editor
 			}
 			else if (edit.m_NewBytes.size() == BOOL_FIELD_SIZE)
 			{
-				AddChangeToOtherNodes
-				(
-					changes,
-					rows,
-					selectedNodes,
-					target,
-					edit.m_Offset,
-					edit.m_NewBytes
-				);
+				AddChangeToOtherNodes(changes, rows, selectedNodes, target, edit.m_Offset, edit.m_NewBytes);
 			}
 		}
 
@@ -138,21 +126,16 @@ namespace editor
 		return changes;
 	}
 
-	void ApplyNodeFieldChanges(
-		std::span<ui::NodeRow> rows,
-		const NodeFieldChanges& changes,
-		bool isForward
-	)
+	void ApplyNodeFieldChanges(std::span<ui::NodeRow> rows, const editor::NodeFieldChanges& changes, bool isForward)
 	{
 		// Backward replays in reverse so two changes of one field end on the oldest bytes.
 		const size_t count = changes.m_Changes.size();
 
 		for (size_t step = 0; step < count; ++step)
 		{
-			const NodeFieldChange& change = changes.m_Changes[isForward ? step : count - 1 - step];
-			NodeSettings settings = ReadStoredNodeSettings(rows[change.m_Node]);
-			const u8* bytes =
-				changes.m_Bytes.data() + change.m_ByteBegin + (isForward ? change.m_Size : 0);
+			const editor::NodeFieldChange& change = changes.m_Changes[isForward ? step : count - 1 - step];
+			editor::NodeSettings settings = editor::ReadStoredNodeSettings(rows[change.m_Node]);
+			const u8* bytes = changes.m_Bytes.data() + change.m_ByteBegin + (isForward ? change.m_Size : 0);
 
 			std::memcpy(reinterpret_cast<u8*>(&settings) + change.m_Offset, bytes, change.m_Size);
 			WriteNodeSettings(rows[change.m_Node], settings);

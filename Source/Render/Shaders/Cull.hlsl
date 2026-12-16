@@ -100,8 +100,7 @@ HIZ_LEVEL(11);
 // buffer of the indirect-count draw).
 [[vk::binding(0, 1)]] RWStructuredBuffer<uint> g_State : register(u0, space1);
 [[vk::binding(1, 1)]] RWStructuredBuffer<uint> g_VisibleRows : register(u1, space1);
-[[vk::binding(2, 1)]] RWStructuredBuffer<DrawIndexedArguments> g_DrawArguments
-	: register(u2, space1);
+[[vk::binding(2, 1)]] RWStructuredBuffer<DrawIndexedArguments> g_DrawArguments : register(u2, space1);
 // per instance row: 1 = drawn / visible last frame
 [[vk::binding(3, 1)]] RWStructuredBuffer<uint> g_History : register(u3, space1);
 // Per instance row (two words: bucket, position), written by CSCount and read by CSScatter of the same phase.
@@ -166,8 +165,7 @@ uint SelectLevel(CullRecord record)
 	const MeshRecord mesh = g_MeshRecords[record.m_Mesh];
 	// The depth along the view axis (the w of the clip position, what the projection divides by): the sphere's nearest point is
 	// `radius` closer. A sphere that reaches the camera plane has no usable distance, so it keeps the full mesh.
-	const float viewDepth =
-		dot(g_CullParameters.viewProjectionRows[3], float4(record.m_Sphere.xyz, 1.0));
+	const float viewDepth = dot(g_CullParameters.viewProjectionRows[3], float4(record.m_Sphere.xyz, 1.0));
 
 	const float nearestDepth = viewDepth - record.m_Sphere.w;
 
@@ -177,8 +175,7 @@ uint SelectLevel(CullRecord record)
 	}
 
 	// pixels of error per unit of relative error: world radius over the nearest depth, in pixels
-	const float pixelsPerError =
-		record.m_Sphere.w / nearestDepth * g_CullParameters.pixelsPerWorldUnit;
+	const float pixelsPerError = record.m_Sphere.w / nearestDepth * g_CullParameters.pixelsPerWorldUnit;
 
 	for (uint k = 1; k < LOD_COUNT && k <= mesh.m_LodCount; ++k)
 	{
@@ -205,8 +202,7 @@ bool IsInFrustum(CullRecord record)
 	for (uint p = 0; p < 6; ++p)
 	{
 		const float4 plane = g_CullParameters.planes[p];
-		inside =
-			inside && (dot(plane.xyz, record.m_Sphere.xyz) + plane.w + record.m_Sphere.w >= 0.0);
+		inside = inside && (dot(plane.xyz, record.m_Sphere.xyz) + plane.w + record.m_Sphere.w >= 0.0);
 	}
 
 	return inside;
@@ -281,11 +277,8 @@ bool IsOccluded(float4 sphere)
 		}
 
 		const float inverseW = 1.0 / clip.w;
-		const float2 pixel = float2
-		(
-			(clip.x * inverseW * 0.5 + 0.5) * depthSize.x,
-			(0.5 - clip.y * inverseW * 0.5) * depthSize.y
-		);
+		const float2 pixel =
+			float2((clip.x * inverseW * 0.5 + 0.5) * depthSize.x, (0.5 - clip.y * inverseW * 0.5) * depthSize.y);
 
 		minPixel = min(minPixel, pixel);
 		maxPixel = max(maxPixel, pixel);

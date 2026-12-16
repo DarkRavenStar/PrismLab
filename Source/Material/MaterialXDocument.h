@@ -76,40 +76,17 @@ namespace material::mtlx
 	Document MakeDocument();
 
 	// Appends a child element and returns its index.
-	u32 AddElement
-	(
-		Document& document,
-		u32 parent,
-		std::string_view category,
-		std::string_view name
-	);
+	u32 AddElement(Document& document, u32 parent, std::string_view category, std::string_view name);
 
 	// Sets (or replaces) an attribute; "name" is not an attribute here, it is Element::m_Name.
-	void SetAttribute
-	(
-		Document& document,
-		u32 element,
-		std::string_view name,
-		std::string_view value
-	);
+	void SetAttribute(Document& document, u32 element, std::string_view name, std::string_view value);
 
 	// The attribute value, or nullptr when the element has no such attribute.
 	const std::string* FindAttribute(const Element& element, std::string_view name);
 
 	// The attribute value or `fallback` (empty string when absent).
-	std::string_view AttributeOr
-	(
-		const Element& element,
-		std::string_view name,
-		std::string_view fallback = {}
-	);
+	std::string_view AttributeOr(const Element& element, std::string_view name, std::string_view fallback = {});
 
 	// The child of category `category` named `name`, or NO_ELEMENT.
-	u32 FindChild
-	(
-		const Document& document,
-		u32 element,
-		std::string_view category,
-		std::string_view name
-	);
+	u32 FindChild(const Document& document, u32 element, std::string_view category, std::string_view name);
 } // namespace material::mtlx

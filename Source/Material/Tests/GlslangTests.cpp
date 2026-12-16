@@ -101,8 +101,7 @@ namespace
 			if (variable != variables.end())
 			{
 				auto pointer = pointers.find(variable->second);
-				d.m_Combined =
-					pointer != pointers.end() && sampledImages.count(pointer->second) != 0;
+				d.m_Combined = pointer != pointers.end() && sampledImages.count(pointer->second) != 0;
 			}
 
 			result.push_back(d);
@@ -141,12 +140,7 @@ namespace
 		return false;
 	}
 
-	bool HasDescriptor(
-		const std::vector<Descriptor>& ds,
-		unsigned set,
-		unsigned binding,
-		bool combined = false
-	)
+	bool HasDescriptor(const std::vector<Descriptor>& ds, unsigned set, unsigned binding, bool combined = false)
 	{
 		for (const Descriptor& d : ds)
 		{

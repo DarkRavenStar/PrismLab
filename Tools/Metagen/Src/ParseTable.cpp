@@ -46,8 +46,8 @@ namespace metagen
 
 			static bool IsWordPart(const Token& token)
 			{
-				return token.m_Type == TokenType::IDENTIFIER || token.m_Type == TokenType::NUMBER ||
-					token.Is('.') || token.Is('-') || token.Is('+') || token.Is("::");
+				return token.m_Type == TokenType::IDENTIFIER || token.m_Type == TokenType::NUMBER || token.Is('.') ||
+					token.Is('-') || token.Is('+') || token.Is("::");
 			}
 
 			bool ParseWord(std::string& out)
@@ -130,11 +130,7 @@ namespace metagen
 
 					if (Peek().m_Type != TokenType::IDENTIFIER || !Peek(1).Is(':'))
 					{
-						Error
-						(
-							Peek(),
-							"expected `key: value`, found '" + std::string(Peek().m_Text) + "'"
-						);
+						Error(Peek(), "expected `key: value`, found '" + std::string(Peek().m_Text) + "'");
 
 						return false;
 					}
@@ -226,8 +222,7 @@ namespace metagen
 						Error
 						(
 							Peek(),
-							std::string("expected ',' or '") + closer + "', found '" +
-								std::string(Peek().m_Text) + "'"
+							std::string("expected ',' or '") + closer + "', found '" + std::string(Peek().m_Text) + "'"
 						);
 
 						return false;
@@ -248,11 +243,7 @@ namespace metagen
 
 					if (!at.Is('@'))
 					{
-						Error
-						(
-							at,
-							"expected '@kind Name { ... }', found '" + std::string(at.m_Text) + "'"
-						);
+						Error(at, "expected '@kind Name { ... }', found '" + std::string(at.m_Text) + "'");
 
 						SkipToNextRecord();
 						continue;
@@ -262,8 +253,7 @@ namespace metagen
 					record.m_Line = at.m_Line;
 					++m_Position;
 
-					if (Peek().m_Type != TokenType::IDENTIFIER ||
-						Peek(1).m_Type != TokenType::IDENTIFIER || !Peek(2).Is('{'))
+					if (Peek().m_Type != TokenType::IDENTIFIER || Peek(1).m_Type != TokenType::IDENTIFIER || !Peek(2).Is('{'))
 					{
 						Error(Peek(), "expected '@kind Name {' after '@'");
 						SkipToNextRecord();

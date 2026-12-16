@@ -122,8 +122,7 @@ namespace core
 		{
 			for (u64 summary = table.m_LiveSummary[s]; summary != 0; summary &= summary - 1)
 			{
-				const u32 word =
-					s * SLOT_BITS_PER_WORD + static_cast<u32>(std::countr_zero(summary));
+				const u32 word = s * SLOT_BITS_PER_WORD + static_cast<u32>(std::countr_zero(summary));
 
 				for (u64 bits = table.m_LiveWords[word]; bits != 0; bits &= bits - 1)
 				{

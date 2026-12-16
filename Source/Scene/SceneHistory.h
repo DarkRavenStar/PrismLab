@@ -63,13 +63,7 @@ namespace scene
 		bool isContinuation = false
 	);
 
-	SceneResult EditReparent
-	(
-		SceneTables& scene,
-		SceneHistory& history,
-		NodeHandle node,
-		NodeHandle parent
-	);
+	SceneResult EditReparent(SceneTables& scene, SceneHistory& history, NodeHandle node, NodeHandle parent);
 
 	bool EditSetLocal
 	(

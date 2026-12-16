@@ -74,12 +74,7 @@ namespace render
 
 	// Same result as SortDrawItems (stable LSD radix sort, same digits, same skipped passes): per-chunk histograms in
 	// parallel, a serial prefix over digit x chunk, a stable parallel scatter. Zone: render::SortSystem.
-	void SortSystem
-	(
-		const RenderContext& context,
-		std::vector<DrawItem>& items,
-		FrameScratch& scratch
-	);
+	void SortSystem(const RenderContext& context, std::vector<DrawItem>& items, FrameScratch& scratch);
 
 	// cull -> keys -> sort (systems) -> stream (serial run-length encoding), filling the CPU part of `stats` like
 	// PrepareDrawStream. Zone: render::PrepareDrawStreamSystem.

@@ -81,7 +81,7 @@ namespace editor
 		}
 
 		return HasGoodCompile(result) ? "material (last good compile)"
-									  : "material (does not compile)";
+			: "material (does not compile)";
 	}
 
 	inline const char* MaterialGPUPreviewTitle(
@@ -223,18 +223,9 @@ namespace editor
 		}
 		// Adds the nodes, values and links of `insertion` as one undo step named `undoLabel` (a string literal). Existing
 		// nodes and links stay as they are. With no node, or with one CanInsertNodes refuses, nothing changes.
-		virtual InsertionResult InsertNodes
-		(
-			const NodeInsertion& insertion,
-			const char* undoLabel
-		) = 0;
+		virtual InsertionResult InsertNodes(const NodeInsertion& insertion, const char* undoLabel) = 0;
 
-		virtual void MoveSelection
-		(
-			std::span<const u32> nodes,
-			std::span<const u32> frames,
-			ui::Vec2 delta
-		) = 0;
+		virtual void MoveSelection(std::span<const u32> nodes, std::span<const u32> frames, ui::Vec2 delta) = 0;
 
 		// Moves a node by `delta` and puts it into a link (a node dropped on a link): the link gives way to one from its
 		// output into the node and one from the node to its input, all as one undo step ("Insert node"). A refused insert
@@ -283,12 +274,7 @@ namespace editor
 		// Field-level edits of the settings of `node` (editor::NodeSettings, as ui::FieldEdit byte records from the inspector):
 		// one undo step per call, merged with the previous step while the same field is dragged. Flags (bool fields) also reach
 		// the nodes marked in `selection`. See NodeFieldEdit.h.
-		virtual void EditNodeFields
-		(
-			u32 node,
-			const ui::SelectionBitset& selection,
-			std::span<const ui::FieldEdit> edits
-		) = 0;
+		virtual void EditNodeFields(u32 node, const ui::SelectionBitset& selection, std::span<const ui::FieldEdit> edits) = 0;
 
 		// Writes one number of an input's value: component `component` of a vector input, the number or on/off state of any
 		// other input (component 0). A component the socket does not have, a number that is not finite, or the number it
@@ -342,12 +328,7 @@ namespace editor
 
 	// What the node type of an input declares for it (its default value or colour), or nullptr: an output, a socket
 	// without a value, or a node without a known type. `view` is document.View().
-	const SocketDeclaration* FindInputDefault
-	(
-		const IDocument& document,
-		const ui::GraphView& view,
-		u32 socket
-	);
+	const SocketDeclaration* FindInputDefault(const IDocument& document, const ui::GraphView& view, u32 socket);
 
 	// An input of the view and the default its node type declares for it.
 	struct SocketDefault
@@ -372,25 +353,14 @@ namespace editor
 
 	// True when CanResetSocket accepts the input and this component of a vector differs from its default (for any other
 	// input: component 0).
-	bool CanResetSocketComponent
-	(
-		const IDocument& document,
-		const ui::GraphView& view,
-		u32 socket,
-		u32 component
-	);
+	bool CanResetSocketComponent(const IDocument& document, const ui::GraphView& view, u32 socket, u32 component);
 
 	// Writes the declared default into the row's value: the colour of a colour input, the components of a vector, the
 	// number of every other input.
 	void ApplyDefaultValue(const SocketDeclaration& declaration, ui::SocketRow& row);
 
 	// The same for one component of a vector; any other input gets its whole value.
-	void ApplyDefaultComponent
-	(
-		const SocketDeclaration& declaration,
-		u32 component,
-		ui::SocketRow& row
-	);
+	void ApplyDefaultComponent(const SocketDeclaration& declaration, u32 component, ui::SocketRow& row);
 
 	// Per input of view node `node`: 1 when a link ends on it. One pass over the links.
 	std::vector<u8> FindLinkedInputs(const ui::GraphView& view, u32 node);
@@ -426,11 +396,7 @@ namespace editor
 	// to an unmarked one, into the same input. Its output belongs to an unmarked node found upstream of the marked node,
 	// through further marked nodes: the inputs are tried in socket order, and the first output whose type may feed that
 	// input wins. A link for which none does gets no entry. Indices of `view`; the added links close no cycle.
-	std::vector<ui::LinkRow> PlanReconnections
-	(
-		const ui::GraphView& view,
-		const ui::SelectionBitset& removedNodes
-	);
+	std::vector<ui::LinkRow> PlanReconnections(const ui::GraphView& view, const ui::SelectionBitset& removedNodes);
 
 	// The rows of one node that is not in a document yet: its row, without a socket offset and a key, and its sockets.
 	struct NodeRows
@@ -447,11 +413,7 @@ namespace editor
 
 	// The nodes of `insertion` with their settings and values, in order; `insertion` passed CanInsertNodes. A value for a
 	// node or input that does not exist is left out.
-	std::vector<NodeRows> BuildInsertedRows
-	(
-		const std::vector<NodeType>& nodeTypes,
-		const NodeInsertion& insertion
-	);
+	std::vector<NodeRows> BuildInsertedRows(const std::vector<NodeType>& nodeTypes, const NodeInsertion& insertion);
 
 	// False when a node of `insertion` is of a type the document cannot add.
 	bool CanInsertNodes(const IDocument& document, const NodeInsertion& insertion);

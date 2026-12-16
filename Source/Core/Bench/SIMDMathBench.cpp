@@ -51,14 +51,7 @@ namespace
 
 	void Report(const char* name, f64 scalarNs, f64 simdNs)
 	{
-		std::printf
-		(
-			"%-28s scalar %8.3f ns   simd %8.3f ns   x%.2f\n",
-			name,
-			scalarNs,
-			simdNs,
-			scalarNs / simdNs
-		);
+		std::printf("%-28s scalar %8.3f ns   simd %8.3f ns   x%.2f\n", name, scalarNs, simdNs, scalarNs / simdNs);
 	}
 
 	Affine RandomAffine()
@@ -88,13 +81,7 @@ int main(int argc, char** argv)
 
 	const u32 elements = static_cast<u32>(requestedElements);
 	const u32 repeats = static_cast<u32>(requestedRepeats);
-	std::printf
-	(
-		"backend %s, %u elements, best of %u\n",
-		simd::LevelName(simd::ACTIVE_LEVEL),
-		elements,
-		repeats
-	);
+	std::printf("backend %s, %u elements, best of %u\n", simd::LevelName(simd::ACTIVE_LEVEL), elements, repeats);
 
 	std::vector<f32> x(elements), y(elements), z(elements), radius(elements);
 	std::vector<f32> outX(elements), outY(elements), outZ(elements);
@@ -115,11 +102,8 @@ int main(int argc, char** argv)
 	}
 
 	const Affine transform = RandomAffine();
-	const Frustum frustum = ExtractFrustum(Multiply
-	(
-		Perspective(PI * 0.4f, 1.6f, 0.5f, 150.0f),
-		LookAt({ 0, 0, 120 }, { 0, 0, 0 }, { 0, 1, 0 })
-	));
+	const Frustum frustum =
+		ExtractFrustum(Multiply(Perspective(PI * 0.4f, 1.6f, 0.5f, 150.0f), LookAt({ 0, 0, 120 }, { 0, 0, 0 }, { 0, 1, 0 })));
 
 	{ // 4x4 product chain: each result feeds the next, so the multiply latency counts
 		Mat4 start;
@@ -263,17 +247,7 @@ int main(int argc, char** argv)
 			elements,
 			[&]
 			{
-				TransformPoints
-				(
-					transform,
-					x.data(),
-					y.data(),
-					z.data(),
-					elements,
-					outX.data(),
-					outY.data(),
-					outZ.data()
-				);
+				TransformPoints(transform, x.data(), y.data(), z.data(), elements, outX.data(), outY.data(), outZ.data());
 
 				g_Sink += outX[elements / 2];
 			}
@@ -443,18 +417,8 @@ int main(int argc, char** argv)
 			elements,
 			[&]
 			{
-				visibleSimd = CullSpheres
-				(
-					frustum,
-					x.data(),
-					y.data(),
-					z.data(),
-					radius.data(),
-					mask.data(),
-					1u,
-					elements,
-					rows.data()
-				);
+				visibleSimd =
+					CullSpheres(frustum, x.data(), y.data(), z.data(), radius.data(), mask.data(), 1u, elements, rows.data());
 
 				g_Sink += static_cast<f32>(visibleSimd);
 			}
@@ -462,13 +426,7 @@ int main(int argc, char** argv)
 
 		Report("CullSpheres", scalarNs, simdNs);
 		const bool isMismatch = simd::IS_BITWISE_EXACT && visibleScalar != visibleSimd;
-		std::printf
-		(
-			"  visible: scalar %u, simd %u%s\n",
-			visibleScalar,
-			visibleSimd,
-			isMismatch ? "   <-- MISMATCH" : ""
-		);
+		std::printf("  visible: scalar %u, simd %u%s\n", visibleScalar, visibleSimd, isMismatch ? "   <-- MISMATCH" : "");
 	}
 	std::printf("(sink %g)\n", static_cast<f64>(g_Sink));
 

@@ -129,9 +129,11 @@ namespace editor
 			.m_WindowName = "Renderer Stress",
 			.m_IsFocused = true,
 		},
-		{ .m_Name = "menu",
-		  .m_WindowName = "##MainMenuBar",
-		  .m_IsFocused = false }, // the main menu bar's ImGui window
+		{
+			.m_Name = "menu",
+			.m_WindowName = "##MainMenuBar",
+			.m_IsFocused = false,
+		}, // the main menu bar's ImGui window
 	};
 
 	// The panel setups a step can ask for (TourStep::m_OpenPanel), the same as --app.open-panel: "framegraph", "history",
@@ -160,14 +162,14 @@ namespace editor
 		{ .m_FileStem = "node_editor_basics", .m_MenuName = "Node editor basics" },
 		{ .m_FileStem = "brushed_copper_pbr", .m_MenuName = "Brushed copper PBR material" },
 		{ .m_FileStem = "clearcoat_carpaint_pbr",
-		  .m_MenuName = "Clearcoat car paint PBR material" },
+			.m_MenuName = "Clearcoat car paint PBR material" },
 		{ .m_FileStem = "emissive_energy_core_pbr",
-		  .m_MenuName = "Emissive energy core PBR material" },
+			.m_MenuName = "Emissive energy core PBR material" },
 		{ .m_FileStem = "matte_ceramic_pbr", .m_MenuName = "Matte ceramic PBR material" },
 		{ .m_FileStem = "procedural_anodized_metal_pbr",
-		  .m_MenuName = "Procedural anodized metal PBR material" },
+			.m_MenuName = "Procedural anodized metal PBR material" },
 		{ .m_FileStem = "model_viewer_and_outliner",
-		  .m_MenuName = "Model Viewer, Outliner and lights" },
+			.m_MenuName = "Model Viewer, Outliner and lights" },
 		{ .m_FileStem = "stress_and_frame_graph", .m_MenuName = "Renderer stress and Frame Graph" },
 		{ .m_FileStem = "complete_feature_showcase", .m_MenuName = "Complete Feature Showcase" },
 	};
@@ -236,21 +238,9 @@ namespace editor
 	};
 
 	// Reads and checks a tour file (version, command arguments). False with `error` set when it cannot be used.
-	bool ReadTourText
-	(
-		const reflect::Registry& registry,
-		std::string_view text,
-		TourFile& file,
-		std::string* error
-	);
+	bool ReadTourText(const reflect::Registry& registry, std::string_view text, TourFile& file, std::string* error);
 
-	bool ReadTourFile
-	(
-		const reflect::Registry& registry,
-		const char* path,
-		TourFile& file,
-		std::string* error
-	);
+	bool ReadTourFile(const reflect::Registry& registry, const char* path, TourFile& file, std::string* error);
 
 	std::string WriteTourText(const reflect::Registry& registry, const TourFile& file);
 

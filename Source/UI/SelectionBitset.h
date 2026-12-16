@@ -83,8 +83,7 @@ namespace ui
 		bool Test(u32 index) const
 		{
 			return index < m_Size &&
-				((m_Words[index / SELECTION_BITS_PER_WORD] >> (index % SELECTION_BITS_PER_WORD)) &
-				 1u) != 0;
+				((m_Words[index / SELECTION_BITS_PER_WORD] >> (index % SELECTION_BITS_PER_WORD)) & 1u) != 0;
 		}
 
 		bool operator[](u32 index) const
@@ -96,8 +95,7 @@ namespace ui
 		{
 			if (index < m_Size)
 			{
-				m_Words[index / SELECTION_BITS_PER_WORD] |= u64(1)
-					<< (index % SELECTION_BITS_PER_WORD);
+				m_Words[index / SELECTION_BITS_PER_WORD] |= u64(1) << (index % SELECTION_BITS_PER_WORD);
 			}
 		}
 
@@ -117,8 +115,7 @@ namespace ui
 		{
 			if (index < m_Size)
 			{
-				m_Words[index / SELECTION_BITS_PER_WORD] &=
-					~(u64(1) << (index % SELECTION_BITS_PER_WORD));
+				m_Words[index / SELECTION_BITS_PER_WORD] &= ~(u64(1) << (index % SELECTION_BITS_PER_WORD));
 			}
 		}
 
@@ -126,8 +123,7 @@ namespace ui
 		{
 			if (index < m_Size)
 			{
-				m_Words[index / SELECTION_BITS_PER_WORD] ^= u64(1)
-					<< (index % SELECTION_BITS_PER_WORD);
+				m_Words[index / SELECTION_BITS_PER_WORD] ^= u64(1) << (index % SELECTION_BITS_PER_WORD);
 			}
 		}
 
@@ -195,8 +191,7 @@ namespace ui
 	private:
 		static std::size_t WordCountFor(u32 count)
 		{
-			return (static_cast<std::size_t>(count) + SELECTION_BITS_PER_WORD - 1) /
-				SELECTION_BITS_PER_WORD;
+			return (static_cast<std::size_t>(count) + SELECTION_BITS_PER_WORD - 1) / SELECTION_BITS_PER_WORD;
 		}
 
 		// Zeroes the bits past m_Size in the last word.

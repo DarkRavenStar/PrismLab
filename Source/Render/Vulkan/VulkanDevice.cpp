@@ -25,70 +25,6 @@
 
 namespace
 {
-	using render::AlignFrameDataOffset;
-	using render::BINDLESS_BUFFER_CAPACITY;
-	using render::BINDLESS_TEXTURE_CAPACITY;
-	using render::BufferHandle;
-	using render::Capabilities;
-	using render::Device;
-	using render::DEVICE_TIER_ALIASING;
-	using render::DEVICE_TIER_ASYNC_COMPUTE;
-	using render::DEVICE_TIER_BINDLESS;
-	using render::DEVICE_TIER_BUFFER_ADDRESS;
-	using render::DEVICE_TIER_DEBUG_LABELS;
-	using render::DEVICE_TIER_INDIRECT_COUNT;
-	using render::DEVICE_TIER_LOCAL_READ;
-	using render::DEVICE_TIER_PIPELINE_CACHE;
-	using render::DEVICE_TIER_TIMESTAMPS;
-	using render::DEVICE_TIER_TRANSIENT;
-	using render::DEVICE_TIER_WAVE_OPS;
-	using render::DeviceDesc;
-	using render::FRAME_SLOT_COUNT;
-	using render::IsDepthFormat;
-	using render::MAX_BOUND_STORAGE_BUFFERS;
-	using render::MAX_BOUND_STORAGE_TEXTURES;
-	using render::MAX_BOUND_TEXTURES;
-	using render::MAX_BUFFERS;
-	using render::MAX_COMPUTE_PIPELINES;
-	using render::MAX_GRAPHICS_PIPELINES;
-	using render::MAX_SAMPLERS;
-	using render::MAX_SHADERS;
-	using render::MAX_TEXTURES;
-	using render::MAX_UNIFORM_SLOTS;
-	using render::PUSH_CONSTANT_BYTES;
-	using render::TextureDesc;
-	using render::TextureFormat;
-	using render::TextureHandle;
-	using render::TextureType;
-	using render::UPLOAD_RING_BYTES;
-	using render::VertexFormat;
-	using render::vulkan::CACHED_DESCRIPTOR_SETS;
-	using render::vulkan::CommandQueue;
-	using render::vulkan::COMPAT_SET_COUNT;
-	using render::vulkan::CreateAllocator;
-	using render::vulkan::DeferredDestroy;
-	using render::vulkan::FRAME_DATA_RING_BYTES;
-	using render::vulkan::FrameCommands;
-	using render::vulkan::FrameDataRing;
-	using render::vulkan::HasLazilyAllocatedMemory;
-	using render::vulkan::LoadInstanceFunctions;
-	using render::vulkan::LoadPipelineCacheBlob;
-	using render::vulkan::MakePipelineCachePath;
-	using render::vulkan::MAX_COMMAND_BUFFERS_PER_FRAME;
-	using render::vulkan::SamplerType;
-	using render::vulkan::SavePipelineCacheBlob;
-	using render::vulkan::SetLayoutEntry;
-	using render::vulkan::SetLayoutKey;
-	using render::vulkan::SetObjectName;
-	using render::vulkan::SHADER_STAGE_COUNT;
-	using render::vulkan::StageBindings;
-	using render::vulkan::TIMESTAMP_QUERY_COUNT;
-	using render::vulkan::ToVulkanFormat;
-	using render::vulkan::UNIFORM_ONLY_SET_CAPACITY;
-	using render::vulkan::UNIFORM_SECTION_BYTES;
-	using render::vulkan::VulkanDevice;
-	using render::vulkan::VulkanFrameSlot;
-	using render::vulkan::VulkanTexture;
 
 	constexpr u32 REQUIRED_API_VERSION = VK_API_VERSION_1_3;
 	constexpr const char* VALIDATION_LAYER = "VK_LAYER_KHRONOS_validation";
@@ -152,7 +88,7 @@ namespace
 	)
 	{
 		MARK_UNUSED(types);
-		VulkanDevice* vk = static_cast<VulkanDevice*>(user);
+		render::vulkan::VulkanDevice* vk = static_cast<render::vulkan::VulkanDevice*>(user);
 		vk->m_ValidationMessages.fetch_add(1, std::memory_order_relaxed);
 
 		if ((severity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT) != 0)
@@ -186,8 +122,7 @@ namespace
 		for (u32 i = 0; i < count; ++i)
 		{
 			const VkQueueFlags flags = families[i].queueFlags;
-			const bool isGraphics =
-				(flags & VK_QUEUE_GRAPHICS_BIT) != 0 && (flags & VK_QUEUE_COMPUTE_BIT) != 0;
+			const bool isGraphics = (flags & VK_QUEUE_GRAPHICS_BIT) != 0 && (flags & VK_QUEUE_COMPUTE_BIT) != 0;
 
 			if (isGraphics && choice.m_Graphics == ~0u)
 			{
@@ -196,13 +131,7 @@ namespace
 				if (surface != VK_NULL_HANDLE)
 				{
 					canPresent = VK_FALSE;
-					MARK_UNUSED(vkGetPhysicalDeviceSurfaceSupportKHR
-					(
-						physicalDevice,
-						i,
-						surface,
-						&canPresent
-					));
+					MARK_UNUSED(vkGetPhysicalDeviceSurfaceSupportKHR(physicalDevice, i, surface, &canPresent));
 				}
 
 				if (canPresent == VK_TRUE)
@@ -212,8 +141,7 @@ namespace
 				}
 			}
 
-			if ((flags & VK_QUEUE_COMPUTE_BIT) != 0 && (flags & VK_QUEUE_GRAPHICS_BIT) == 0 &&
-				choice.m_AsyncCompute == ~0u)
+			if ((flags & VK_QUEUE_COMPUTE_BIT) != 0 && (flags & VK_QUEUE_GRAPHICS_BIT) == 0 && choice.m_AsyncCompute == ~0u)
 			{
 				choice.m_AsyncCompute = i;
 			}
@@ -257,11 +185,7 @@ namespace
 		chain.m_LocalRead.pNext = nullptr;
 	}
 
-	bool SupportsFormat(
-		VkPhysicalDevice physicalDevice,
-		VkFormat format,
-		VkFormatFeatureFlags wanted
-	)
+	bool SupportsFormat(VkPhysicalDevice physicalDevice, VkFormat format, VkFormatFeatureFlags wanted)
 	{
 		VkFormatProperties properties = {};
 		vkGetPhysicalDeviceFormatProperties(physicalDevice, format, &properties);
@@ -271,7 +195,7 @@ namespace
 
 	// A pool for `maxSets` resource sets of the compat layouts.
 	bool CreateDescriptorPool(
-		VulkanDevice& vk,
+		render::vulkan::VulkanDevice& vk,
 		u32 maxSets,
 		VkDescriptorPoolCreateFlags flags,
 		VkDescriptorPool* pool
@@ -279,9 +203,9 @@ namespace
 	{
 		const VkDescriptorPoolSize poolSizes[] =
 		{
-			{ VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, CACHED_DESCRIPTOR_SETS * 4 },
-			{ VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, CACHED_DESCRIPTOR_SETS },
-			{ VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, CACHED_DESCRIPTOR_SETS * 4 },
+			{ VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, render::vulkan::CACHED_DESCRIPTOR_SETS * 4 },
+			{ VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, render::vulkan::CACHED_DESCRIPTOR_SETS },
+			{ VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, render::vulkan::CACHED_DESCRIPTOR_SETS * 4 },
 		};
 
 		const VkDescriptorPoolCreateInfo info =
@@ -293,17 +217,16 @@ namespace
 			.pPoolSizes = poolSizes,
 		};
 
-		return vkCreateDescriptorPool(vk.m_Device, &info, vk.m_AllocationCallbacks, pool) ==
-			VK_SUCCESS;
+		return vkCreateDescriptorPool(vk.m_Device, &info, vk.m_AllocationCallbacks, pool) == VK_SUCCESS;
 	}
 
-	bool IsUniformOnly(const SetLayoutKey& key)
+	bool IsUniformOnly(const render::vulkan::SetLayoutKey& key)
 	{
 		return key.m_UniformCount > 0 && key.m_SamplerCount == 0 && key.m_StorageImageCount == 0 &&
 			key.m_StorageBufferCount == 0;
 	}
 
-	void DestroyFrameDataRing(VulkanDevice& vk, FrameDataRing& ring)
+	void DestroyFrameDataRing(render::vulkan::VulkanDevice& vk, render::vulkan::FrameDataRing& ring)
 	{
 		if (ring.m_SetPool != VK_NULL_HANDLE)
 		{
@@ -311,11 +234,11 @@ namespace
 		}
 
 		DestroyMappedBuffer(vk, ring.m_Buffer, ring.m_Allocation);
-		ring = FrameDataRing{};
+		ring = render::vulkan::FrameDataRing{};
 	}
 
 	// A ring of `capacity` bytes with an empty pool for the uniform-only sets; false, with nothing left behind, on failure.
-	bool CreateFrameDataRing(VulkanDevice& vk, u32 capacity, FrameDataRing& ring)
+	bool CreateFrameDataRing(render::vulkan::VulkanDevice& vk, u32 capacity, render::vulkan::FrameDataRing& ring)
 	{
 		ring.m_Buffer = CreateMappedBuffer
 		(
@@ -335,21 +258,19 @@ namespace
 		const VkDescriptorPoolSize poolSize =
 		{
 			.type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC,
-			.descriptorCount = UNIFORM_ONLY_SET_CAPACITY * MAX_UNIFORM_SLOTS,
+			.descriptorCount = render::vulkan::UNIFORM_ONLY_SET_CAPACITY * render::MAX_UNIFORM_SLOTS,
 		};
 
 		const VkDescriptorPoolCreateInfo info =
 		{
 			.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
-			.flags =
-				VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT, // a layout that fails gives its sets back
-			.maxSets = UNIFORM_ONLY_SET_CAPACITY,
+			.flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT, // a layout that fails gives its sets back
+			.maxSets = render::vulkan::UNIFORM_ONLY_SET_CAPACITY,
 			.poolSizeCount = 1,
 			.pPoolSizes = &poolSize,
 		};
 
-		if (vkCreateDescriptorPool(vk.m_Device, &info, vk.m_AllocationCallbacks, &ring.m_SetPool) !=
-			VK_SUCCESS)
+		if (vkCreateDescriptorPool(vk.m_Device, &info, vk.m_AllocationCallbacks, &ring.m_SetPool) != VK_SUCCESS)
 		{
 			ring.m_SetPool = VK_NULL_HANDLE;
 			DestroyFrameDataRing(vk, ring);
@@ -364,8 +285,8 @@ namespace
 
 	// The one set of a uniform-only layout: every binding points at the ring's buffer, and draws pass dynamic offsets.
 	VkDescriptorSet AllocateUniformSet(
-		VulkanDevice& vk,
-		const FrameDataRing& ring,
+		render::vulkan::VulkanDevice& vk,
+		const render::vulkan::FrameDataRing& ring,
 		VkDescriptorSetLayout layout,
 		u32 uniformCount
 	)
@@ -385,8 +306,8 @@ namespace
 			return VK_NULL_HANDLE;
 		}
 
-		VkDescriptorBufferInfo buffers[MAX_UNIFORM_SLOTS] = {};
-		VkWriteDescriptorSet writes[MAX_UNIFORM_SLOTS] = {};
+		VkDescriptorBufferInfo buffers[render::MAX_UNIFORM_SLOTS] = {};
+		VkWriteDescriptorSet writes[render::MAX_UNIFORM_SLOTS] = {};
 
 		for (u32 i = 0; i < uniformCount; ++i)
 		{
@@ -394,7 +315,7 @@ namespace
 			{
 				.buffer = ring.m_Buffer,
 				.offset = 0,
-				.range = UNIFORM_SECTION_BYTES,
+				.range = render::vulkan::UNIFORM_SECTION_BYTES,
 			};
 
 			writes[i] =
@@ -414,7 +335,7 @@ namespace
 	}
 
 	// Returns the uniform sets of the frame slots [0, slotCount) of `entry` to their pools.
-	void FreeUniformSets(VulkanDevice& vk, SetLayoutEntry& entry, u32 slotCount)
+	void FreeUniformSets(render::vulkan::VulkanDevice& vk, render::vulkan::SetLayoutEntry& entry, u32 slotCount)
 	{
 		for (u32 earlier = 0; earlier < slotCount; ++earlier)
 		{
@@ -423,42 +344,35 @@ namespace
 				continue;
 			}
 
-			vkFreeDescriptorSets
-			(
-				vk.m_Device,
-				vk.m_FrameSlots[earlier].m_FrameData.m_SetPool,
-				1,
-				&entry.m_UniformSet[earlier]
-			);
+			vkFreeDescriptorSets(vk.m_Device, vk.m_FrameSlots[earlier].m_FrameData.m_SetPool, 1, &entry.m_UniformSet[earlier]);
 		}
 	}
 
 	// Gives the uniform-only layout `entry` one uniform set per frame slot that has a ring; false (nothing kept allocated) when
 	// a set cannot be allocated. The layout itself is left to the caller.
-	bool AllocateLayoutUniformSets(VulkanDevice& vk, const SetLayoutKey& key, SetLayoutEntry& entry)
+	bool AllocateLayoutUniformSets(
+		render::vulkan::VulkanDevice& vk,
+		const render::vulkan::SetLayoutKey& key,
+		render::vulkan::SetLayoutEntry& entry
+	)
 	{
-		for (u32 slotIndex = 0; slotIndex < FRAME_SLOT_COUNT; ++slotIndex)
+		for (u32 slotIndex = 0; slotIndex < render::FRAME_SLOT_COUNT; ++slotIndex)
 		{
-			const FrameDataRing& ring = vk.m_FrameSlots[slotIndex].m_FrameData;
+			const render::vulkan::FrameDataRing& ring = vk.m_FrameSlots[slotIndex].m_FrameData;
 
 			if (ring.m_Buffer == VK_NULL_HANDLE)
 			{
 				continue;
 			}
 
-			entry.m_UniformSet[slotIndex] =
-				AllocateUniformSet(vk, ring, entry.m_Layout, key.m_UniformCount);
+			entry.m_UniformSet[slotIndex] = AllocateUniformSet(vk, ring, entry.m_Layout, key.m_UniformCount);
 
 			if (entry.m_UniformSet[slotIndex] != VK_NULL_HANDLE)
 			{
 				continue;
 			}
 
-			CORE_LOG_ERROR
-			(
-				"render: no Vulkan descriptor set for %u uniform slots",
-				key.m_UniformCount
-			);
+			CORE_LOG_ERROR("render: no Vulkan descriptor set for %u uniform slots", key.m_UniformCount);
 
 			// The sets of the earlier slots go back to their pools: a later try finds the same room.
 			FreeUniformSets(vk, entry, slotIndex);
@@ -469,24 +383,23 @@ namespace
 		return true;
 	}
 
-	u32 FindOrCreateSetLayout(VulkanDevice& vk, const SetLayoutKey& key)
+	u32 FindOrCreateSetLayout(render::vulkan::VulkanDevice& vk, const render::vulkan::SetLayoutKey& key)
 	{
 		for (u32 i = 0; i < vk.m_SetLayouts.size(); ++i)
 		{
-			const SetLayoutKey& have = vk.m_SetLayouts[i].m_Key;
+			const render::vulkan::SetLayoutKey& have = vk.m_SetLayouts[i].m_Key;
 
-			if (have.m_SamplerCount == key.m_SamplerCount &&
-				have.m_StorageImageCount == key.m_StorageImageCount &&
-				have.m_StorageBufferCount == key.m_StorageBufferCount &&
-				have.m_UniformCount == key.m_UniformCount && have.m_Stages == key.m_Stages)
+			if (have.m_SamplerCount == key.m_SamplerCount && have.m_StorageImageCount == key.m_StorageImageCount &&
+				have.m_StorageBufferCount == key.m_StorageBufferCount && have.m_UniformCount == key.m_UniformCount &&
+				have.m_Stages == key.m_Stages)
 			{
 				return i;
 			}
 		}
 
 		VkDescriptorSetLayoutBinding bindings
-			[MAX_BOUND_TEXTURES + MAX_BOUND_STORAGE_TEXTURES + MAX_BOUND_STORAGE_BUFFERS +
-			 MAX_UNIFORM_SLOTS] = {};
+			[render::MAX_BOUND_TEXTURES + render::MAX_BOUND_STORAGE_TEXTURES + render::MAX_BOUND_STORAGE_BUFFERS +
+			 render::MAX_UNIFORM_SLOTS] = {};
 
 		u32 bindingCount = 0;
 		const auto add = [&](VkDescriptorType type, u32 count)
@@ -515,7 +428,7 @@ namespace
 			.pBindings = bindings,
 		};
 
-		SetLayoutEntry entry;
+		render::vulkan::SetLayoutEntry entry;
 		entry.m_Key = key;
 
 		// Only a complete entry is kept: a later request for the same key tries again.
@@ -524,24 +437,15 @@ namespace
 
 		if (!shouldInjectFault)
 		{
-			const VkResult createResult = vkCreateDescriptorSetLayout
-			(
-				vk.m_Device,
-				&info,
-				vk.m_AllocationCallbacks,
-				&entry.m_Layout
-			);
+			const VkResult createResult =
+				vkCreateDescriptorSetLayout(vk.m_Device, &info, vk.m_AllocationCallbacks, &entry.m_Layout);
 
 			isLayoutCreated = createResult == VK_SUCCESS;
 		}
 
 		if (!isLayoutCreated)
 		{
-			CORE_LOG_ERROR
-			(
-				"render: a Vulkan descriptor set layout of %u bindings failed",
-				bindingCount
-			);
+			CORE_LOG_ERROR("render: a Vulkan descriptor set layout of %u bindings failed", bindingCount);
 
 			return NO_SET_LAYOUT;
 		}
@@ -567,7 +471,7 @@ namespace
 	}
 
 	// Heap slots for CreateBindlessHeap: OffsetAllocator over the slot range, its nodes in our allocator.
-	bool CreateBindlessSlotAllocators(VulkanDevice& vk)
+	bool CreateBindlessSlotAllocators(render::vulkan::VulkanDevice& vk)
 	{
 		// The local patch for the allocator callbacks is described in THIRD_PARTY_NOTICES.md.
 		const OffsetAllocator::MemoryCallbacks memory =
@@ -578,16 +482,16 @@ namespace
 		vk.m_TextureIndices = core::Create<OffsetAllocator::Allocator>
 		(
 			vk.m_CpuAllocator,
-			BINDLESS_TEXTURE_CAPACITY,
-			BINDLESS_TEXTURE_CAPACITY,
+			render::BINDLESS_TEXTURE_CAPACITY,
+			render::BINDLESS_TEXTURE_CAPACITY,
 			memory
 		);
 
 		vk.m_BufferIndices = core::Create<OffsetAllocator::Allocator>
 		(
 			vk.m_CpuAllocator,
-			BINDLESS_BUFFER_CAPACITY,
-			BINDLESS_BUFFER_CAPACITY,
+			render::BINDLESS_BUFFER_CAPACITY,
+			render::BINDLESS_BUFFER_CAPACITY,
 			memory
 		);
 
@@ -600,7 +504,7 @@ namespace
 	}
 
 	// Creates the bindless set layout; its flags chain lives in this frame until the create call returns.
-	static bool CreateBindlessHeapLayout(VulkanDevice& vk)
+	static bool CreateBindlessHeapLayout(render::vulkan::VulkanDevice& vk)
 	{
 		const VkDescriptorBindingFlags flags =
 			VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT |
@@ -617,15 +521,15 @@ namespace
 		{
 			{ .binding = BINDLESS_BINDING_TEXTURES,
 			  .descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE,
-			  .descriptorCount = BINDLESS_TEXTURE_CAPACITY,
+			  .descriptorCount = render::BINDLESS_TEXTURE_CAPACITY,
 			  .stageFlags = VK_SHADER_STAGE_ALL },
 			{ .binding = BINDLESS_BINDING_SAMPLERS,
 			  .descriptorType = VK_DESCRIPTOR_TYPE_SAMPLER,
-			  .descriptorCount = BINDLESS_TEXTURE_CAPACITY,
+			  .descriptorCount = render::BINDLESS_TEXTURE_CAPACITY,
 			  .stageFlags = VK_SHADER_STAGE_ALL },
 			{ .binding = BINDLESS_BINDING_BUFFERS,
 			  .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
-			  .descriptorCount = BINDLESS_BUFFER_CAPACITY,
+			  .descriptorCount = render::BINDLESS_BUFFER_CAPACITY,
 			  .stageFlags = VK_SHADER_STAGE_ALL },
 		};
 
@@ -638,13 +542,7 @@ namespace
 			.pBindings = bindings,
 		};
 
-		if (vkCreateDescriptorSetLayout
-			(
-				vk.m_Device,
-				&layoutInfo,
-				vk.m_AllocationCallbacks,
-				&vk.m_HeapLayout
-			) != VK_SUCCESS)
+		if (vkCreateDescriptorSetLayout(vk.m_Device, &layoutInfo, vk.m_AllocationCallbacks, &vk.m_HeapLayout) != VK_SUCCESS)
 		{
 			return false;
 		}
@@ -652,7 +550,7 @@ namespace
 		return true;
 	}
 
-	bool CreateBindlessHeap(VulkanDevice& vk)
+	bool CreateBindlessHeap(render::vulkan::VulkanDevice& vk)
 	{
 		if (!CreateBindlessHeapLayout(vk))
 		{
@@ -661,9 +559,9 @@ namespace
 
 		const VkDescriptorPoolSize sizes[3] =
 		{
-			{ VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, BINDLESS_TEXTURE_CAPACITY },
-			{ VK_DESCRIPTOR_TYPE_SAMPLER, BINDLESS_TEXTURE_CAPACITY },
-			{ VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, BINDLESS_BUFFER_CAPACITY },
+			{ VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, render::BINDLESS_TEXTURE_CAPACITY },
+			{ VK_DESCRIPTOR_TYPE_SAMPLER, render::BINDLESS_TEXTURE_CAPACITY },
+			{ VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, render::BINDLESS_BUFFER_CAPACITY },
 		};
 
 		const VkDescriptorPoolCreateInfo poolInfo =
@@ -675,13 +573,7 @@ namespace
 			.pPoolSizes = sizes,
 		};
 
-		if (vkCreateDescriptorPool
-			(
-				vk.m_Device,
-				&poolInfo,
-				vk.m_AllocationCallbacks,
-				&vk.m_HeapPool
-			) != VK_SUCCESS)
+		if (vkCreateDescriptorPool(vk.m_Device, &poolInfo, vk.m_AllocationCallbacks, &vk.m_HeapPool) != VK_SUCCESS)
 		{
 			return false;
 		}
@@ -702,7 +594,7 @@ namespace
 		const VkPushConstantRange pushRange =
 		{ .stageFlags = VK_SHADER_STAGE_ALL,
 												.offset = 0,
-												.size = PUSH_CONSTANT_BYTES };
+												.size = render::PUSH_CONSTANT_BYTES };
 
 		const VkPipelineLayoutCreateInfo pipelineLayoutInfo =
 		{
@@ -713,13 +605,8 @@ namespace
 			.pPushConstantRanges = &pushRange,
 		};
 
-		if (vkCreatePipelineLayout
-			(
-				vk.m_Device,
-				&pipelineLayoutInfo,
-				vk.m_AllocationCallbacks,
-				&vk.m_BindlessPipelineLayout
-			) != VK_SUCCESS)
+		if (vkCreatePipelineLayout(vk.m_Device, &pipelineLayoutInfo, vk.m_AllocationCallbacks, &vk.m_BindlessPipelineLayout) !=
+			VK_SUCCESS)
 		{
 			return false;
 		}
@@ -729,18 +616,12 @@ namespace
 			return false;
 		}
 
-		SetObjectName
-		(
-			vk,
-			VK_OBJECT_TYPE_DESCRIPTOR_SET,
-			reinterpret_cast<u64>(vk.m_HeapSet),
-			"BindlessHeap"
-		);
+		render::vulkan::SetObjectName(vk, VK_OBJECT_TYPE_DESCRIPTOR_SET, reinterpret_cast<u64>(vk.m_HeapSet), "BindlessHeap");
 
 		return true;
 	}
 
-	bool CreateQueue(VulkanDevice& vk, CommandQueue& queue, u32 family, const char* name)
+	bool CreateQueue(render::vulkan::VulkanDevice& vk, render::vulkan::CommandQueue& queue, u32 family, const char* name)
 	{
 		queue.m_Family = family;
 		vkGetDeviceQueue(vk.m_Device, family, 0, &queue.m_Queue);
@@ -757,33 +638,27 @@ namespace
 			.pNext = &timelineInfo,
 		};
 
-		if (vkCreateSemaphore
-			(
-				vk.m_Device,
-				&semaphoreInfo,
-				vk.m_AllocationCallbacks,
-				&queue.m_Timeline
-			) != VK_SUCCESS)
+		if (vkCreateSemaphore(vk.m_Device, &semaphoreInfo, vk.m_AllocationCallbacks, &queue.m_Timeline) != VK_SUCCESS)
 		{
 			return false;
 		}
 
-		SetObjectName(vk, VK_OBJECT_TYPE_SEMAPHORE, reinterpret_cast<u64>(queue.m_Timeline), name);
+		render::vulkan::SetObjectName(vk, VK_OBJECT_TYPE_SEMAPHORE, reinterpret_cast<u64>(queue.m_Timeline), name);
 
 		return true;
 	}
 
-	void DestroyQueue(VulkanDevice& vk, CommandQueue& queue)
+	void DestroyQueue(render::vulkan::VulkanDevice& vk, render::vulkan::CommandQueue& queue)
 	{
 		if (queue.m_Timeline != VK_NULL_HANDLE)
 		{
 			vkDestroySemaphore(vk.m_Device, queue.m_Timeline, vk.m_AllocationCallbacks);
 		}
 
-		queue = CommandQueue{};
+		queue = render::vulkan::CommandQueue{};
 	}
 
-	bool CreateFrameCommands(VulkanDevice& vk, u32 family, FrameCommands& commands)
+	bool CreateFrameCommands(render::vulkan::VulkanDevice& vk, u32 family, render::vulkan::FrameCommands& commands)
 	{
 		const VkCommandPoolCreateInfo poolInfo =
 		{
@@ -792,13 +667,7 @@ namespace
 			.queueFamilyIndex = family,
 		};
 
-		if (vkCreateCommandPool
-			(
-				vk.m_Device,
-				&poolInfo,
-				vk.m_AllocationCallbacks,
-				&commands.m_Pool
-			) != VK_SUCCESS)
+		if (vkCreateCommandPool(vk.m_Device, &poolInfo, vk.m_AllocationCallbacks, &commands.m_Pool) != VK_SUCCESS)
 		{
 			return false;
 		}
@@ -808,18 +677,17 @@ namespace
 			.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO,
 			.commandPool = commands.m_Pool,
 			.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY,
-			.commandBufferCount = MAX_COMMAND_BUFFERS_PER_FRAME,
+			.commandBufferCount = render::vulkan::MAX_COMMAND_BUFFERS_PER_FRAME,
 		};
 
-		return vkAllocateCommandBuffers(vk.m_Device, &allocate, commands.m_CommandBuffers) ==
-			VK_SUCCESS;
+		return vkAllocateCommandBuffers(vk.m_Device, &allocate, commands.m_CommandBuffers) == VK_SUCCESS;
 	}
 
 	// The upload ring and the frame-data ring of a slot, persistently mapped and written by the CPU; false when one cannot
 	// be created (DestroyFrameSlotObjects takes back the other).
-	bool CreateFrameSlotRings(VulkanDevice& vk, VulkanFrameSlot& slot)
+	bool CreateFrameSlotRings(render::vulkan::VulkanDevice& vk, render::vulkan::VulkanFrameSlot& slot)
 	{
-		if (!CreateFrameDataRing(vk, FRAME_DATA_RING_BYTES, slot.m_FrameData))
+		if (!CreateFrameDataRing(vk, render::vulkan::FRAME_DATA_RING_BYTES, slot.m_FrameData))
 		{
 			return false;
 		}
@@ -830,7 +698,7 @@ namespace
 		slot.m_UploadRing = CreateMappedBuffer
 		(
 			vk,
-			UPLOAD_RING_BYTES,
+			render::UPLOAD_RING_BYTES,
 			VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
 			&slot.m_UploadRingAllocation,
 			reinterpret_cast<void**>(&slot.m_UploadRingMemory),
@@ -841,26 +709,16 @@ namespace
 	}
 
 	// The command pools (their buffers go with them), the frame descriptor pools and the rings of a slot.
-	void DestroyFrameSlotObjects(VulkanDevice& vk, VulkanFrameSlot& slot)
+	void DestroyFrameSlotObjects(render::vulkan::VulkanDevice& vk, render::vulkan::VulkanFrameSlot& slot)
 	{
 		if (slot.m_GraphicsCommands.m_Pool != VK_NULL_HANDLE)
 		{
-			vkDestroyCommandPool
-			(
-				vk.m_Device,
-				slot.m_GraphicsCommands.m_Pool,
-				vk.m_AllocationCallbacks
-			);
+			vkDestroyCommandPool(vk.m_Device, slot.m_GraphicsCommands.m_Pool, vk.m_AllocationCallbacks);
 		}
 
 		if (slot.m_ComputeCommands.m_Pool != VK_NULL_HANDLE)
 		{
-			vkDestroyCommandPool
-			(
-				vk.m_Device,
-				slot.m_ComputeCommands.m_Pool,
-				vk.m_AllocationCallbacks
-			);
+			vkDestroyCommandPool(vk.m_Device, slot.m_ComputeCommands.m_Pool, vk.m_AllocationCallbacks);
 		}
 
 		for (VkDescriptorPool pool : slot.m_FramePools)
@@ -870,11 +728,11 @@ namespace
 
 		DestroyFrameDataRing(vk, slot.m_FrameData);
 		DestroyMappedBuffer(vk, slot.m_UploadRing, slot.m_UploadRingAllocation);
-		slot = VulkanFrameSlot{};
+		slot = render::vulkan::VulkanFrameSlot{};
 	}
 
 	VkSampler CreateSampler(
-		VulkanDevice& vk,
+		render::vulkan::VulkanDevice& vk,
 		VkFilter filter,
 		VkSamplerMipmapMode mipmap,
 		VkSamplerAddressMode address,
@@ -898,15 +756,15 @@ namespace
 	}
 
 	// Loads the cache file when it is intact and this device's (VulkanPipelineCacheFile.h); anything else starts empty.
-	void CreatePipelineCache(VulkanDevice& vk, bool isEnabled)
+	void CreatePipelineCache(render::vulkan::VulkanDevice& vk, bool isEnabled)
 	{
 		std::vector<u8> data;
 
 		if (isEnabled)
 		{
-			vk.m_PipelineCachePath = MakePipelineCachePath(vk.m_PipelineCacheDirectory.c_str());
+			vk.m_PipelineCachePath = render::vulkan::MakePipelineCachePath(vk.m_PipelineCacheDirectory.c_str());
 
-			data = LoadPipelineCacheBlob(vk.m_PipelineCachePath, vk.m_Properties);
+			data = render::vulkan::LoadPipelineCacheBlob(vk.m_PipelineCachePath, vk.m_Properties);
 		}
 
 		vk.m_PipelineCacheLoadedBytes = data.size();
@@ -917,20 +775,14 @@ namespace
 			.pInitialData = data.empty() ? nullptr : data.data(),
 		};
 
-		if (vkCreatePipelineCache
-			(
-				vk.m_Device,
-				&info,
-				vk.m_AllocationCallbacks,
-				&vk.m_PipelineCache
-			) != VK_SUCCESS)
+		if (vkCreatePipelineCache(vk.m_Device, &info, vk.m_AllocationCallbacks, &vk.m_PipelineCache) != VK_SUCCESS)
 		{
 			vk.m_PipelineCache = VK_NULL_HANDLE;
 			vk.m_PipelineCacheLoadedBytes = 0;
 		}
 	}
 
-	void SavePipelineCache(VulkanDevice& vk)
+	void SavePipelineCache(render::vulkan::VulkanDevice& vk)
 	{
 		if (vk.m_PipelineCache == VK_NULL_HANDLE || vk.m_PipelineCachePath.empty())
 		{
@@ -947,13 +799,12 @@ namespace
 
 		std::vector<u8> data(size);
 
-		if (vkGetPipelineCacheData(vk.m_Device, vk.m_PipelineCache, &size, data.data()) ==
-			VK_SUCCESS)
+		if (vkGetPipelineCacheData(vk.m_Device, vk.m_PipelineCache, &size, data.data()) == VK_SUCCESS)
 		{
 			data.resize(size);
 
 			// Atomic (tmp + rename) with a hash footer: a cut file never reaches the driver at the next start.
-			if (SavePipelineCacheBlob(vk.m_PipelineCachePath, data))
+			if (render::vulkan::SavePipelineCacheBlob(vk.m_PipelineCachePath, data))
 			{
 				vk.m_PipelineCacheSavedBytes = data.size();
 			}
@@ -964,27 +815,26 @@ namespace
 		}
 	}
 
-	VkFormat ToVulkanVertexFormat(VertexFormat format)
+	VkFormat ToVulkanVertexFormat(render::VertexFormat format)
 	{
 		switch (format)
 		{
-		case VertexFormat::FLOAT2: return VK_FORMAT_R32G32_SFLOAT;
-		case VertexFormat::FLOAT3: return VK_FORMAT_R32G32B32_SFLOAT;
-		case VertexFormat::FLOAT4: return VK_FORMAT_R32G32B32A32_SFLOAT;
-		case VertexFormat::UINT1: return VK_FORMAT_R32_UINT;
-		case VertexFormat::SHORT2_NORM: return VK_FORMAT_R16G16_SNORM;
-		case VertexFormat::HALF2: return VK_FORMAT_R16G16_SFLOAT;
-		case VertexFormat::UBYTE4_NORM: return VK_FORMAT_R8G8B8A8_UNORM;
+		case render::VertexFormat::FLOAT2: return VK_FORMAT_R32G32_SFLOAT;
+		case render::VertexFormat::FLOAT3: return VK_FORMAT_R32G32B32_SFLOAT;
+		case render::VertexFormat::FLOAT4: return VK_FORMAT_R32G32B32A32_SFLOAT;
+		case render::VertexFormat::UINT1: return VK_FORMAT_R32_UINT;
+		case render::VertexFormat::SHORT2_NORM: return VK_FORMAT_R16G16_SNORM;
+		case render::VertexFormat::HALF2: return VK_FORMAT_R16G16_SFLOAT;
+		case render::VertexFormat::UBYTE4_NORM: return VK_FORMAT_R8G8B8A8_UNORM;
 		}
 
 		return VK_FORMAT_UNDEFINED;
 	}
 
-	void WriteBindlessTexture(VulkanDevice& vk, const VulkanTexture& texture)
+	void WriteBindlessTexture(render::vulkan::VulkanDevice& vk, const render::vulkan::VulkanTexture& texture)
 	{
-		const VkDescriptorImageInfo image =
-		{ .imageView = texture.m_View,
-											  .imageLayout = texture.m_RestingLayout };
+		const VkDescriptorImageInfo image = { .imageView = texture.m_View,
+			.imageLayout = texture.m_RestingLayout };
 
 		const VkDescriptorImageInfo sampler =
 		{
@@ -1012,17 +862,17 @@ namespace
 		vkUpdateDescriptorSets(vk.m_Device, 2, writes, 0, nullptr);
 	}
 
-	u64 PackTexture(TextureHandle handle)
+	u64 PackTexture(render::TextureHandle handle)
 	{
 		return (u64{ 1 } << 63) | (static_cast<u64>(handle.m_Generation) << 32) | handle.m_Index;
 	}
 
-	u64 PackBuffer(BufferHandle handle)
+	u64 PackBuffer(render::BufferHandle handle)
 	{
 		return (static_cast<u64>(handle.m_Generation) << 32) | handle.m_Index;
 	}
 
-	static VkImageLayout ChooseRestingLayout(const TextureDesc& desc, bool isDepth, bool isSampled)
+	static VkImageLayout ChooseRestingLayout(const render::TextureDesc& desc, bool isDepth, bool isSampled)
 	{
 		if (desc.m_IsComputeWritable)
 		{
@@ -1036,12 +886,12 @@ namespace
 		}
 
 		return isDepth ? VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL
-					   : VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+			: VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
 	}
 
 	// The same sampler choice as the SDL GPU backend (Device.cpp), plus clamp-linear for targets SDL leaves without one.
-	static SamplerType ChooseTextureSamplerType(
-		const TextureDesc& desc,
+	static render::vulkan::SamplerType ChooseTextureSamplerType(
+		const render::TextureDesc& desc,
 		bool isDepth,
 		bool isCube,
 		bool hasMips
@@ -1049,36 +899,36 @@ namespace
 	{
 		if (isDepth || desc.m_IsComputeWritable)
 		{
-			return SamplerType::NEAREST_CLAMP;
+			return render::vulkan::SamplerType::NEAREST_CLAMP;
 		}
 
-		if (desc.m_Format == TextureFormat::RGBA8 && !isCube)
+		if (desc.m_Format == render::TextureFormat::RGBA8 && !isCube)
 		{
-			return hasMips ? SamplerType::LINEAR_REPEAT_MIPS : SamplerType::LINEAR_REPEAT;
+			return hasMips ? render::vulkan::SamplerType::LINEAR_REPEAT_MIPS : render::vulkan::SamplerType::LINEAR_REPEAT;
 		}
 
-		return hasMips ? SamplerType::LINEAR_CLAMP_MIPS : SamplerType::LINEAR_CLAMP;
+		return hasMips ? render::vulkan::SamplerType::LINEAR_CLAMP_MIPS : render::vulkan::SamplerType::LINEAR_CLAMP;
 	}
 
 	// Finishes a texture whose image exists: views, sampler kind, resting layout, bindless slot.
 	bool FinishTexture(
-		Device& device,
-		TextureHandle handle,
-		const TextureDesc& desc,
-		VulkanTexture& texture
+		render::Device& device,
+		render::TextureHandle handle,
+		const render::TextureDesc& desc,
+		render::vulkan::VulkanTexture& texture
 	)
 	{
-		VulkanDevice& vk = *device.m_Vulkan;
-		const bool isDepth = IsDepthFormat(desc.m_Format);
-		const bool isCube = desc.m_Type == TextureType::TEXTURE_CUBE;
+		render::vulkan::VulkanDevice& vk = *device.m_Vulkan;
+		const bool isDepth = render::IsDepthFormat(desc.m_Format);
+		const bool isCube = desc.m_Type == render::TextureType::TEXTURE_CUBE;
 		const u32 mips = std::max(1u, desc.m_MipLevels);
 		texture.m_Aspect = isDepth ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT;
-		texture.m_Format = ToVulkanFormat(desc.m_Format);
+		texture.m_Format = render::vulkan::ToVulkanFormat(desc.m_Format);
 		texture.m_LayerCount = isCube ? 6u : 1u;
 		texture.m_Layout = VK_IMAGE_LAYOUT_UNDEFINED;
 		const bool isSampled = !desc.m_IsTransient &&
 			(desc.m_IsSampledOnly ||
-			 (isDepth ? desc.m_IsSampledDepth : desc.m_Format != TextureFormat::RGBA32F));
+				(isDepth ? desc.m_IsSampledDepth : desc.m_Format != render::TextureFormat::RGBA32F));
 
 		texture.m_RestingLayout = ChooseRestingLayout(desc, isDepth, isSampled);
 		texture.m_SamplerType = ChooseTextureSamplerType(desc, isDepth, isCube, mips > 1);
@@ -1097,8 +947,7 @@ namespace
 								  .layerCount = texture.m_LayerCount },
 		};
 
-		if (vkCreateImageView(vk.m_Device, &viewInfo, vk.m_AllocationCallbacks, &texture.m_View) !=
-			VK_SUCCESS)
+		if (vkCreateImageView(vk.m_Device, &viewInfo, vk.m_AllocationCallbacks, &texture.m_View) != VK_SUCCESS)
 		{
 			return false;
 		}
@@ -1110,13 +959,8 @@ namespace
 			attachmentInfo.subresourceRange.levelCount = 1;
 			attachmentInfo.subresourceRange.layerCount = 1;
 
-			if (vkCreateImageView
-				(
-					vk.m_Device,
-					&attachmentInfo,
-					vk.m_AllocationCallbacks,
-					&texture.m_AttachmentView
-				) != VK_SUCCESS)
+			if (vkCreateImageView(vk.m_Device, &attachmentInfo, vk.m_AllocationCallbacks, &texture.m_AttachmentView) !=
+				VK_SUCCESS)
 			{
 				return false;
 			}
@@ -1126,13 +970,7 @@ namespace
 			texture.m_AttachmentView = texture.m_View;
 		}
 
-		SetObjectName
-		(
-			vk,
-			VK_OBJECT_TYPE_IMAGE,
-			reinterpret_cast<u64>(texture.m_Image),
-			desc.m_DebugName
-		);
+		render::vulkan::SetObjectName(vk, VK_OBJECT_TYPE_IMAGE, reinterpret_cast<u64>(texture.m_Image), desc.m_DebugName);
 
 		if (isSampled && vk.m_TextureIndices != nullptr)
 		{
@@ -1179,7 +1017,7 @@ namespace
 	};
 
 	// Reads the loader's version, extensions and validation layer; false when the loader is older than 1.3.
-	bool ProbeInstance(const DeviceDesc& desc, InstanceProbe& probe)
+	bool ProbeInstance(const render::DeviceDesc& desc, InstanceProbe& probe)
 	{
 		u32 instanceVersion = VK_API_VERSION_1_0;
 
@@ -1198,11 +1036,11 @@ namespace
 		std::vector<VkExtensionProperties> instanceExtensions(extensionCount);
 		vkEnumerateInstanceExtensionProperties(nullptr, &extensionCount, instanceExtensions.data());
 
-		const bool hasDebugUtils =
-			HasExtension(instanceExtensions, VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
+		const bool hasDebugUtils = HasExtension(instanceExtensions, VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
 
 		const char* validationEnvironment = SDL_getenv(VALIDATION_ENVIRONMENT);
-		probe.m_WantsValidation = desc.m_IsDebugMode ||
+		probe.m_WantsValidation =
+			desc.m_IsDebugMode ||
 			(validationEnvironment != nullptr &&
 				std::strcmp(validationEnvironment, "1") == 0);
 
@@ -1225,16 +1063,12 @@ namespace
 
 			if (!probe.m_HasValidation)
 			{
-				CORE_LOG_WARNING
-				(
-					"render: Vulkan validation requested but %s is not installed",
-					VALIDATION_LAYER
-				);
+				CORE_LOG_WARNING("render: Vulkan validation requested but %s is not installed", VALIDATION_LAYER);
 			}
 		}
 
 		probe.m_UseDebugUtils = hasDebugUtils &&
-			(desc.m_DisabledTiers & DEVICE_TIER_DEBUG_LABELS) == 0 &&
+			(desc.m_DisabledTiers & render::DEVICE_TIER_DEBUG_LABELS) == 0 &&
 			(USE_DEBUG_UTILS_WITHOUT_VALIDATION || probe.m_WantsValidation);
 
 		return true;
@@ -1260,11 +1094,7 @@ namespace
 	}
 
 	// vkCreateInstance with the probed layer, debug extension and (when presenting) SDL's surface extensions.
-	bool CreateInstance(
-		VulkanDevice& vk,
-		const InstanceProbe& probe,
-		SDL_Window* presentationWindow
-	)
+	bool CreateInstance(render::vulkan::VulkanDevice& vk, const InstanceProbe& probe, SDL_Window* presentationWindow)
 	{
 		std::vector<const char*> enabledInstanceExtensions;
 
@@ -1275,11 +1105,7 @@ namespace
 
 			if (sdlExtensions == nullptr || sdlExtensionCount == 0)
 			{
-				CORE_LOG_INFO
-				(
-					"render: SDL_Vulkan_GetInstanceExtensions failed: %s",
-					SDL_GetError()
-				);
+				CORE_LOG_INFO("render: SDL_Vulkan_GetInstanceExtensions failed: %s", SDL_GetError());
 
 				return false;
 			}
@@ -1311,11 +1137,10 @@ namespace
 			.ppEnabledLayerNames = &VALIDATION_LAYER,
 			.enabledExtensionCount = static_cast<u32>(enabledInstanceExtensions.size()),
 			.ppEnabledExtensionNames =
-				enabledInstanceExtensions.empty() ? nullptr : enabledInstanceExtensions.data(),
+			enabledInstanceExtensions.empty() ? nullptr : enabledInstanceExtensions.data(),
 		};
 
-		const VkResult instanceResult =
-			vkCreateInstance(&instanceInfo, vk.m_AllocationCallbacks, &vk.m_Instance);
+		const VkResult instanceResult = vkCreateInstance(&instanceInfo, vk.m_AllocationCallbacks, &vk.m_Instance);
 
 		if (instanceResult != VK_SUCCESS)
 		{
@@ -1328,39 +1153,33 @@ namespace
 	}
 
 	// Creates the validation messenger when the layer and debug utils are both available, and warns when validation stays off.
-	void SetupValidation(VulkanDevice& vk, const InstanceProbe& probe)
+	void SetupValidation(render::vulkan::VulkanDevice& vk, const InstanceProbe& probe)
 	{
 		CORE_ASSERT(vk.m_Instance != VK_NULL_HANDLE);
 
-		LoadInstanceFunctions(vk.m_Instance);
+		render::vulkan::LoadInstanceFunctions(vk.m_Instance);
 		vk.m_HasDebugUtils = probe.m_UseDebugUtils &&
 			vkSetDebugUtilsObjectNameEXT != nullptr &&
 			vkCmdBeginDebugUtilsLabelEXT != nullptr &&
 			vkCmdEndDebugUtilsLabelEXT != nullptr;
 
-		if (probe.m_HasValidation && probe.m_UseDebugUtils &&
-			vkCreateDebugUtilsMessengerEXT != nullptr)
+		if (probe.m_HasValidation && probe.m_UseDebugUtils && vkCreateDebugUtilsMessengerEXT != nullptr)
 		{
 			const VkDebugUtilsMessengerCreateInfoEXT messengerInfo =
 			{
 				.sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_MESSENGER_CREATE_INFO_EXT,
 				.messageSeverity =
-				VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT |
-					VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT,
+					VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT |
+				VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT,
 				.messageType =
 				VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT |
-					VK_DEBUG_UTILS_MESSAGE_TYPE_GENERAL_BIT_EXT,
+				VK_DEBUG_UTILS_MESSAGE_TYPE_GENERAL_BIT_EXT,
 				.pfnUserCallback = OnValidationMessage,
 				.pUserData = &vk,
 			};
 
-			const VkResult messengerResult = vkCreateDebugUtilsMessengerEXT
-			(
-				vk.m_Instance,
-				&messengerInfo,
-				vk.m_AllocationCallbacks,
-				&vk.m_Messenger
-			);
+			const VkResult messengerResult =
+				vkCreateDebugUtilsMessengerEXT(vk.m_Instance, &messengerInfo, vk.m_AllocationCallbacks, &vk.m_Messenger);
 
 			vk.m_IsValidationActive = messengerResult == VK_SUCCESS;
 
@@ -1385,7 +1204,7 @@ namespace
 			(
 				"render: Vulkan validation requested but not active (%s)",
 				probe.m_HasValidation ? "no message callback: VK_EXT_debug_utils is missing"
-									  : "the layer is not installed"
+					: "the layer is not installed"
 			);
 		}
 	}
@@ -1401,13 +1220,7 @@ namespace
 		u32 extensionCount = 0;
 		vkEnumerateDeviceExtensionProperties(candidate, nullptr, &extensionCount, nullptr);
 		std::vector<VkExtensionProperties> extensions(extensionCount);
-		vkEnumerateDeviceExtensionProperties
-		(
-			candidate,
-			nullptr,
-			&extensionCount,
-			extensions.data()
-		);
+		vkEnumerateDeviceExtensionProperties(candidate, nullptr, &extensionCount, extensions.data());
 
 		if (!HasExtension(extensions, VK_KHR_SWAPCHAIN_EXTENSION_NAME))
 		{
@@ -1418,13 +1231,7 @@ namespace
 
 		VkBool32 isPresentSupported = VK_FALSE;
 
-		if (vkGetPhysicalDeviceSurfaceSupportKHR
-			(
-				candidate,
-				graphicsFamily,
-				surface,
-				&isPresentSupported
-			) != VK_SUCCESS ||
+		if (vkGetPhysicalDeviceSurfaceSupportKHR(candidate, graphicsFamily, surface, &isPresentSupported) != VK_SUCCESS ||
 			isPresentSupported != VK_TRUE)
 		{
 			rejection = "graphics queue family cannot present to the window surface";
@@ -1449,11 +1256,7 @@ namespace
 
 	// Physical device: the first discrete GPU that meets the baseline, else the first integrated one that does.
 	// Returns VK_NULL_HANDLE and the reason of the last rejection when none qualifies.
-	VkPhysicalDevice ChoosePhysicalDevice(
-		VkInstance instance,
-		VkSurfaceKHR surface,
-		const char*& rejection
-	)
+	VkPhysicalDevice ChoosePhysicalDevice(VkInstance instance, VkSurfaceKHR surface, const char*& rejection)
 	{
 		CORE_ASSERT(instance != VK_NULL_HANDLE);
 
@@ -1484,9 +1287,8 @@ namespace
 				!chain.m_Vulkan12.timelineSemaphore || !chain.m_Vulkan13.maintenance4 ||
 				!chain.m_Features2.features.drawIndirectFirstInstance)
 			{
-				rejection =
-					"no device has dynamic rendering, synchronization2, timeline semaphores, maintenance4 and "
-					"drawIndirectFirstInstance";
+				rejection = "no device has dynamic rendering, synchronization2, timeline semaphores, maintenance4 and "
+							"drawIndirectFirstInstance";
 				continue;
 			}
 
@@ -1496,7 +1298,7 @@ namespace
 			{
 				rejection = surface != VK_NULL_HANDLE
 					? "no device has a graphics, compute and present queue"
-					: "no device has a graphics and compute queue";
+													  : "no device has a graphics and compute queue";
 				continue;
 			}
 
@@ -1527,16 +1329,9 @@ namespace
 		vkEnumerateDeviceExtensionProperties(chosen, nullptr, &deviceExtensionCount, nullptr);
 
 		std::vector<VkExtensionProperties> deviceExtensions(deviceExtensionCount);
-		vkEnumerateDeviceExtensionProperties
-		(
-			chosen,
-			nullptr,
-			&deviceExtensionCount,
-			deviceExtensions.data()
-		);
+		vkEnumerateDeviceExtensionProperties(chosen, nullptr, &deviceExtensionCount, deviceExtensions.data());
 
-		support.m_HasLocalRead =
-			HasExtension(deviceExtensions, VK_KHR_DYNAMIC_RENDERING_LOCAL_READ_EXTENSION_NAME);
+		support.m_HasLocalRead = HasExtension(deviceExtensions, VK_KHR_DYNAMIC_RENDERING_LOCAL_READ_EXTENSION_NAME);
 
 		LinkFeatureChain(support.m_Features, support.m_HasLocalRead);
 		vkGetPhysicalDeviceFeatures2(chosen, &support.m_Features.m_Features2);
@@ -1552,7 +1347,7 @@ namespace
 
 	// Tier probe: which optional tiers the chosen device (already stored in vk) supports.
 	u32 ProbeTiers(
-		const VulkanDevice& vk,
+		const render::vulkan::VulkanDevice& vk,
 		const DeviceSupport& support,
 		const QueueChoice& queues,
 		bool useDebugUtils
@@ -1563,92 +1358,81 @@ namespace
 		const VkPhysicalDeviceVulkan12Features& f12 = support.m_Features.m_Vulkan12;
 		const VkPhysicalDeviceVulkan12Properties& properties12 = support.m_Properties12;
 		const VkPhysicalDeviceFeatures& features = support.m_Features.m_Features2.features;
-		u32 probed = DEVICE_TIER_ALIASING | DEVICE_TIER_PIPELINE_CACHE;
+		u32 probed = render::DEVICE_TIER_ALIASING | render::DEVICE_TIER_PIPELINE_CACHE;
 
-		if (f12.descriptorIndexing && f12.runtimeDescriptorArray &&
-			f12.descriptorBindingPartiallyBound &&
-			f12.descriptorBindingSampledImageUpdateAfterBind &&
-			f12.descriptorBindingStorageBufferUpdateAfterBind &&
-			properties12.maxDescriptorSetUpdateAfterBindSampledImages >=
-				BINDLESS_TEXTURE_CAPACITY &&
-			properties12.maxDescriptorSetUpdateAfterBindSamplers >= BINDLESS_TEXTURE_CAPACITY &&
-			properties12.maxDescriptorSetUpdateAfterBindStorageBuffers >=
-				BINDLESS_BUFFER_CAPACITY &&
-			vk.m_Properties.limits.maxPushConstantsSize >= PUSH_CONSTANT_BYTES &&
-			features.shaderStorageBufferArrayDynamicIndexing &&
-			features.shaderSampledImageArrayDynamicIndexing)
+		if (f12.descriptorIndexing && f12.runtimeDescriptorArray && f12.descriptorBindingPartiallyBound &&
+			f12.descriptorBindingSampledImageUpdateAfterBind && f12.descriptorBindingStorageBufferUpdateAfterBind &&
+			properties12.maxDescriptorSetUpdateAfterBindSampledImages >= render::BINDLESS_TEXTURE_CAPACITY &&
+			properties12.maxDescriptorSetUpdateAfterBindSamplers >= render::BINDLESS_TEXTURE_CAPACITY &&
+			properties12.maxDescriptorSetUpdateAfterBindStorageBuffers >= render::BINDLESS_BUFFER_CAPACITY &&
+			vk.m_Properties.limits.maxPushConstantsSize >= render::PUSH_CONSTANT_BYTES &&
+			features.shaderStorageBufferArrayDynamicIndexing && features.shaderSampledImageArrayDynamicIndexing)
 		{
-			probed |= DEVICE_TIER_BINDLESS;
+			probed |= render::DEVICE_TIER_BINDLESS;
 		}
 
-		if (f12.bufferDeviceAddress && features.shaderInt64 && (probed & DEVICE_TIER_BINDLESS) != 0)
+		if (f12.bufferDeviceAddress && features.shaderInt64 && (probed & render::DEVICE_TIER_BINDLESS) != 0)
 		{
-			probed |= DEVICE_TIER_BUFFER_ADDRESS;
+			probed |= render::DEVICE_TIER_BUFFER_ADDRESS;
 		}
 
 		if (f12.drawIndirectCount)
 		{
-			probed |= DEVICE_TIER_INDIRECT_COUNT;
+			probed |= render::DEVICE_TIER_INDIRECT_COUNT;
 		}
 
 		if (support.m_HasLocalRead &&
 			support.m_Features.m_LocalRead.dynamicRenderingLocalRead)
 		{
-			probed |= DEVICE_TIER_LOCAL_READ;
+			probed |= render::DEVICE_TIER_LOCAL_READ;
 		}
 
-		if (HasLazilyAllocatedMemory(vk.m_MemoryProperties))
+		if (render::vulkan::HasLazilyAllocatedMemory(vk.m_MemoryProperties))
 		{
-			probed |= DEVICE_TIER_TRANSIENT;
+			probed |= render::DEVICE_TIER_TRANSIENT;
 		}
 
 		if (queues.m_AsyncCompute != ~0u)
 		{
-			probed |= DEVICE_TIER_ASYNC_COMPUTE;
+			probed |= render::DEVICE_TIER_ASYNC_COMPUTE;
 		}
 
 		if (vk.m_Properties.limits.timestampComputeAndGraphics &&
 			vk.m_Properties.limits.timestampPeriod > 0.0f &&
 			queues.m_GraphicsTimestampBits > 0)
 		{
-			probed |= DEVICE_TIER_TIMESTAMPS;
+			probed |= render::DEVICE_TIER_TIMESTAMPS;
 		}
 
 		if (useDebugUtils)
 		{
-			probed |= DEVICE_TIER_DEBUG_LABELS;
+			probed |= render::DEVICE_TIER_DEBUG_LABELS;
 		}
 
 		if ((support.m_Subgroup.supportedStages & VK_SHADER_STAGE_COMPUTE_BIT) != 0 &&
-			(support.m_Subgroup.supportedOperations & WAVE_OPS_SUBGROUP_OPERATIONS) ==
-				WAVE_OPS_SUBGROUP_OPERATIONS)
+			(support.m_Subgroup.supportedOperations & WAVE_OPS_SUBGROUP_OPERATIONS) == WAVE_OPS_SUBGROUP_OPERATIONS)
 		{
-			probed |= DEVICE_TIER_WAVE_OPS;
+			probed |= render::DEVICE_TIER_WAVE_OPS;
 		}
 
 		return probed;
 	}
 
 	// Active tiers: the probed ones minus the disabled ones.
-	void ResolveTiers(Capabilities& capabilities, u32 probed, u32 disabledTiers)
+	void ResolveTiers(render::Capabilities& capabilities, u32 probed, u32 disabledTiers)
 	{
 		capabilities.m_ProbedTiers = probed;
 		capabilities.m_Tiers = probed & ~disabledTiers;
 
 		// Buffer addresses are only read by the bindless shaders: no bindless, no addresses.
-		if (!HasTier(capabilities, DEVICE_TIER_BINDLESS))
+		if (!HasTier(capabilities, render::DEVICE_TIER_BINDLESS))
 		{
-			capabilities.m_Tiers &= ~DEVICE_TIER_BUFFER_ADDRESS;
+			capabilities.m_Tiers &= ~render::DEVICE_TIER_BUFFER_ADDRESS;
 		}
 	}
 
 	// Fills the enabled feature chain: the baseline plus the features of the tiers that are on (a disabled tier behaves like a device without it).
-	void BuildEnabledFeatures(
-		FeatureChain& enabled,
-		const FeatureChain& supported,
-		u32 tiers,
-		bool enableLocalRead
-	)
+	void BuildEnabledFeatures(FeatureChain& enabled, const FeatureChain& supported, u32 tiers, bool enableLocalRead)
 	{
 		CORE_ASSERT_MESSAGE
 		(
@@ -1657,12 +1441,10 @@ namespace
 		);
 
 		const VkPhysicalDeviceVulkan12Features& f12 = supported.m_Vulkan12;
-		enabled.m_Features2.features.multiDrawIndirect =
-			supported.m_Features2.features.multiDrawIndirect;
+		enabled.m_Features2.features.multiDrawIndirect = supported.m_Features2.features.multiDrawIndirect;
 		enabled.m_Features2.features.drawIndirectFirstInstance = VK_TRUE;
 		enabled.m_Features2.features.shaderInt64 = supported.m_Features2.features.shaderInt64;
-		enabled.m_Features2.features.fragmentStoresAndAtomics =
-			supported.m_Features2.features.fragmentStoresAndAtomics;
+		enabled.m_Features2.features.fragmentStoresAndAtomics = supported.m_Features2.features.fragmentStoresAndAtomics;
 		enabled.m_Features2.features.vertexPipelineStoresAndAtomics =
 			supported.m_Features2.features.vertexPipelineStoresAndAtomics;
 		enabled.m_Features2.features.depthClamp = supported.m_Features2.features.depthClamp;
@@ -1672,7 +1454,7 @@ namespace
 		enabled.m_Vulkan12.scalarBlockLayout = f12.scalarBlockLayout;
 		enabled.m_Vulkan12.uniformBufferStandardLayout = f12.uniformBufferStandardLayout;
 
-		if ((tiers & DEVICE_TIER_BINDLESS) != 0)
+		if ((tiers & render::DEVICE_TIER_BINDLESS) != 0)
 		{
 			enabled.m_Features2.features.shaderStorageBufferArrayDynamicIndexing = VK_TRUE;
 			enabled.m_Features2.features.shaderSampledImageArrayDynamicIndexing = VK_TRUE;
@@ -1681,16 +1463,12 @@ namespace
 			enabled.m_Vulkan12.descriptorBindingPartiallyBound = VK_TRUE;
 			enabled.m_Vulkan12.descriptorBindingSampledImageUpdateAfterBind = VK_TRUE;
 			enabled.m_Vulkan12.descriptorBindingStorageBufferUpdateAfterBind = VK_TRUE;
-			enabled.m_Vulkan12.shaderSampledImageArrayNonUniformIndexing =
-				f12.shaderSampledImageArrayNonUniformIndexing;
-			enabled.m_Vulkan12.shaderStorageBufferArrayNonUniformIndexing =
-				f12.shaderStorageBufferArrayNonUniformIndexing;
+			enabled.m_Vulkan12.shaderSampledImageArrayNonUniformIndexing = f12.shaderSampledImageArrayNonUniformIndexing;
+			enabled.m_Vulkan12.shaderStorageBufferArrayNonUniformIndexing = f12.shaderStorageBufferArrayNonUniformIndexing;
 		}
 
-		enabled.m_Vulkan12.bufferDeviceAddress =
-			(tiers & DEVICE_TIER_BUFFER_ADDRESS) ? VK_TRUE : VK_FALSE;
-		enabled.m_Vulkan12.drawIndirectCount =
-			(tiers & DEVICE_TIER_INDIRECT_COUNT) ? VK_TRUE : VK_FALSE;
+		enabled.m_Vulkan12.bufferDeviceAddress = (tiers & render::DEVICE_TIER_BUFFER_ADDRESS) ? VK_TRUE : VK_FALSE;
+		enabled.m_Vulkan12.drawIndirectCount = (tiers & render::DEVICE_TIER_INDIRECT_COUNT) ? VK_TRUE : VK_FALSE;
 		enabled.m_Vulkan13.dynamicRendering = VK_TRUE;
 		enabled.m_Vulkan13.synchronization2 = VK_TRUE;
 		enabled.m_Vulkan13.maintenance4 = VK_TRUE;
@@ -1699,7 +1477,7 @@ namespace
 
 	// vkCreateDevice with the graphics queue and, when its tier is on, the async-compute queue.
 	bool CreateLogicalDevice(
-		VulkanDevice& vk,
+		render::vulkan::VulkanDevice& vk,
 		const FeatureChain& enabled,
 		const QueueChoice& queues,
 		bool useAsyncCompute,
@@ -1729,8 +1507,7 @@ namespace
 
 		if (enableLocalRead)
 		{
-			enabledDeviceExtensions[enabledExtensionCount++] =
-				VK_KHR_DYNAMIC_RENDERING_LOCAL_READ_EXTENSION_NAME;
+			enabledDeviceExtensions[enabledExtensionCount++] = VK_KHR_DYNAMIC_RENDERING_LOCAL_READ_EXTENSION_NAME;
 		}
 
 		if (enableSwapchain)
@@ -1746,32 +1523,20 @@ namespace
 			.pQueueCreateInfos = queueInfos,
 			.enabledExtensionCount = enabledExtensionCount,
 			.ppEnabledExtensionNames =
-				enabledExtensionCount > 0 ? enabledDeviceExtensions : nullptr,
+			enabledExtensionCount > 0 ? enabledDeviceExtensions : nullptr,
 		};
 
-		return vkCreateDevice
-			   (
-				   vk.m_PhysicalDevice,
-				   &deviceInfo,
-				   vk.m_AllocationCallbacks,
-				   &vk.m_Device
-			   ) == VK_SUCCESS;
+		return vkCreateDevice(vk.m_PhysicalDevice, &deviceInfo, vk.m_AllocationCallbacks, &vk.m_Device) == VK_SUCCESS;
 	}
 
-	bool CreatePresentationSurface(VulkanDevice& vk, SDL_Window* window)
+	bool CreatePresentationSurface(render::vulkan::VulkanDevice& vk, SDL_Window* window)
 	{
 		if (window == nullptr)
 		{
 			return true;
 		}
 
-		if (!SDL_Vulkan_CreateSurface
-			(
-				window,
-				vk.m_Instance,
-				vk.m_AllocationCallbacks,
-				&vk.m_Surface
-			))
+		if (!SDL_Vulkan_CreateSurface(window, vk.m_Instance, vk.m_AllocationCallbacks, &vk.m_Surface))
 		{
 			CORE_LOG_INFO("render: SDL_Vulkan_CreateSurface failed: %s", SDL_GetError());
 
@@ -1782,7 +1547,7 @@ namespace
 	}
 
 	// Creates the queues and the allocator; returns the failure reason, or nullptr on success.
-	const char* CreateQueuesAndAllocator(VulkanDevice& vk, const QueueChoice& queues, u32 tiers)
+	const char* CreateQueuesAndAllocator(render::vulkan::VulkanDevice& vk, const QueueChoice& queues, u32 tiers)
 	{
 		CORE_ASSERT(vk.m_Device != VK_NULL_HANDLE);
 
@@ -1793,7 +1558,7 @@ namespace
 
 		vk.m_QueueFamilies[0] = queues.m_Graphics;
 
-		if ((tiers & DEVICE_TIER_ASYNC_COMPUTE) != 0)
+		if ((tiers & render::DEVICE_TIER_ASYNC_COMPUTE) != 0)
 		{
 			if (!CreateQueue(vk, vk.m_Compute, queues.m_AsyncCompute, "ComputeTimeline"))
 			{
@@ -1804,7 +1569,7 @@ namespace
 			vk.m_QueueFamilyCount = 2;
 		}
 
-		if (!CreateAllocator(vk, (tiers & DEVICE_TIER_BUFFER_ADDRESS) != 0))
+		if (!render::vulkan::CreateAllocator(vk, (tiers & render::DEVICE_TIER_BUFFER_ADDRESS) != 0))
 		{
 			return "VulkanMemoryAllocator setup failed";
 		}
@@ -1815,18 +1580,18 @@ namespace
 	// Descriptor pools: cached sets (freed one by one) here, per-frame sets (reset every frame) with the frame slots.
 	// Creates the cache pool and every frame slot's commands, descriptor pool and rings; returns the failure reason, or nullptr.
 	const char* CreateFramePools(
-		Device& device,
-		VulkanDevice& vk,
+		render::Device& device,
+		render::vulkan::VulkanDevice& vk,
 		const QueueChoice& queues,
 		bool useAsyncCompute
 	)
 	{
-		CORE_ASSERT(device.m_FrameSlotCount <= FRAME_SLOT_COUNT);
+		CORE_ASSERT(device.m_FrameSlotCount <= render::FRAME_SLOT_COUNT);
 
 		if (!CreateDescriptorPool
 			(
 				vk,
-				CACHED_DESCRIPTOR_SETS,
+				render::vulkan::CACHED_DESCRIPTOR_SETS,
 				VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT,
 				&vk.m_CachePool
 			))
@@ -1836,11 +1601,10 @@ namespace
 
 		for (u32 slotIndex = 0; slotIndex < device.m_FrameSlotCount; ++slotIndex)
 		{
-			VulkanFrameSlot& slot = vk.m_FrameSlots[slotIndex];
-			slot.m_TimestampFirstQuery = slotIndex * TIMESTAMP_QUERY_COUNT;
+			render::vulkan::VulkanFrameSlot& slot = vk.m_FrameSlots[slotIndex];
+			slot.m_TimestampFirstQuery = slotIndex * render::vulkan::TIMESTAMP_QUERY_COUNT;
 
-			const bool hasGraphicsCommands =
-				CreateFrameCommands(vk, queues.m_Graphics, slot.m_GraphicsCommands);
+			const bool hasGraphicsCommands = CreateFrameCommands(vk, queues.m_Graphics, slot.m_GraphicsCommands);
 
 			if (!hasGraphicsCommands)
 			{
@@ -1849,8 +1613,7 @@ namespace
 
 			if (useAsyncCompute)
 			{
-				const bool hasComputeCommands =
-					CreateFrameCommands(vk, queues.m_AsyncCompute, slot.m_ComputeCommands);
+				const bool hasComputeCommands = CreateFrameCommands(vk, queues.m_AsyncCompute, slot.m_ComputeCommands);
 
 				if (!hasComputeCommands)
 				{
@@ -1873,21 +1636,17 @@ namespace
 	}
 
 	// Upload ring, descriptor set cache, empty set layout and bindless heap; returns the failure reason, or nullptr.
-	const char* CreateCachesAndHeap(Device& device, VulkanDevice& vk, u32 tiers)
+	const char* CreateCachesAndHeap(render::Device& device, render::vulkan::VulkanDevice& vk, u32 tiers)
 	{
-		CORE_ASSERT(vk.m_CurrentFrameSlot < FRAME_SLOT_COUNT);
+		CORE_ASSERT(vk.m_CurrentFrameSlot < render::FRAME_SLOT_COUNT);
 
 		// Until the first BeginFrame, uploads are written into the first slot's ring (and dropped there).
 		device.m_UploadRingMemory = vk.m_FrameSlots[vk.m_CurrentFrameSlot].m_UploadRingMemory;
 
-		CreateDescriptorSetCache(vk.m_DescriptorSetCache, CACHED_DESCRIPTOR_SETS);
-		vk.m_CachedSets.assign(CACHED_DESCRIPTOR_SETS, VK_NULL_HANDLE);
+		CreateDescriptorSetCache(vk.m_DescriptorSetCache, render::vulkan::CACHED_DESCRIPTOR_SETS);
+		vk.m_CachedSets.assign(render::vulkan::CACHED_DESCRIPTOR_SETS, VK_NULL_HANDLE);
 
-		vk.m_UniformAlignment = std::max<u32>
-		(
-			16u,
-			static_cast<u32>(vk.m_Properties.limits.minUniformBufferOffsetAlignment)
-		);
+		vk.m_UniformAlignment = std::max<u32>(16u, static_cast<u32>(vk.m_Properties.limits.minUniformBufferOffsetAlignment));
 
 		vk.m_EmptySetLayout = FindOrCreateSetLayout(vk, {});
 
@@ -1896,7 +1655,7 @@ namespace
 			return "empty descriptor set layout creation failed";
 		}
 
-		if ((tiers & DEVICE_TIER_BINDLESS) != 0 && !CreateBindlessHeap(vk))
+		if ((tiers & render::DEVICE_TIER_BINDLESS) != 0 && !CreateBindlessHeap(vk))
 		{
 			return "bindless heap creation failed";
 		}
@@ -1905,36 +1664,18 @@ namespace
 	}
 
 	// The five built-in samplers, indexed by SamplerType.
-	void CreateBuiltInSamplers(VulkanDevice& vk)
+	void CreateBuiltInSamplers(render::vulkan::VulkanDevice& vk)
 	{
-		vk.m_Samplers[static_cast<u32>(SamplerType::NEAREST_CLAMP)] = CreateSampler
-		(
-			vk,
-			VK_FILTER_NEAREST,
-			VK_SAMPLER_MIPMAP_MODE_NEAREST,
-			VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
-			0.0f
-		);
+		vk.m_Samplers[static_cast<u32>(render::vulkan::SamplerType::NEAREST_CLAMP)] =
+			CreateSampler(vk, VK_FILTER_NEAREST, VK_SAMPLER_MIPMAP_MODE_NEAREST, VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE, 0.0f);
 
-		vk.m_Samplers[static_cast<u32>(SamplerType::LINEAR_REPEAT)] = CreateSampler
-		(
-			vk,
-			VK_FILTER_LINEAR,
-			VK_SAMPLER_MIPMAP_MODE_NEAREST,
-			VK_SAMPLER_ADDRESS_MODE_REPEAT,
-			NO_MIP_CLAMP
-		);
+		vk.m_Samplers[static_cast<u32>(render::vulkan::SamplerType::LINEAR_REPEAT)] =
+			CreateSampler(vk, VK_FILTER_LINEAR, VK_SAMPLER_MIPMAP_MODE_NEAREST, VK_SAMPLER_ADDRESS_MODE_REPEAT, NO_MIP_CLAMP);
 
-		vk.m_Samplers[static_cast<u32>(SamplerType::LINEAR_REPEAT_MIPS)] = CreateSampler
-		(
-			vk,
-			VK_FILTER_LINEAR,
-			VK_SAMPLER_MIPMAP_MODE_LINEAR,
-			VK_SAMPLER_ADDRESS_MODE_REPEAT,
-			NO_MIP_CLAMP
-		);
+		vk.m_Samplers[static_cast<u32>(render::vulkan::SamplerType::LINEAR_REPEAT_MIPS)] =
+			CreateSampler(vk, VK_FILTER_LINEAR, VK_SAMPLER_MIPMAP_MODE_LINEAR, VK_SAMPLER_ADDRESS_MODE_REPEAT, NO_MIP_CLAMP);
 
-		vk.m_Samplers[static_cast<u32>(SamplerType::LINEAR_CLAMP)] = CreateSampler
+		vk.m_Samplers[static_cast<u32>(render::vulkan::SamplerType::LINEAR_CLAMP)] = CreateSampler
 		(
 			vk,
 			VK_FILTER_LINEAR,
@@ -1943,7 +1684,7 @@ namespace
 			NO_MIP_CLAMP
 		);
 
-		vk.m_Samplers[static_cast<u32>(SamplerType::LINEAR_CLAMP_MIPS)] = CreateSampler
+		vk.m_Samplers[static_cast<u32>(render::vulkan::SamplerType::LINEAR_CLAMP_MIPS)] = CreateSampler
 		(
 			vk,
 			VK_FILTER_LINEAR,
@@ -1954,98 +1695,73 @@ namespace
 	}
 
 	// The timestamp query pool (its result is not checked, as before), samplers, pipeline cache and resource tables.
-	void CreateDeviceResources(VulkanDevice& vk, u32 tiers, const char* cacheDirectory)
+	void CreateDeviceResources(render::vulkan::VulkanDevice& vk, u32 tiers, const char* cacheDirectory)
 	{
 		CORE_ASSERT(vk.m_Device != VK_NULL_HANDLE);
 
-		if ((tiers & DEVICE_TIER_TIMESTAMPS) != 0)
+		if ((tiers & render::DEVICE_TIER_TIMESTAMPS) != 0)
 		{
 			const VkQueryPoolCreateInfo queryInfo =
 			{
 				.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO,
 				.queryType = VK_QUERY_TYPE_TIMESTAMP,
-				.queryCount = FRAME_SLOT_COUNT * TIMESTAMP_QUERY_COUNT,
+				.queryCount = render::FRAME_SLOT_COUNT * render::vulkan::TIMESTAMP_QUERY_COUNT,
 			};
 
-			vkCreateQueryPool
-			(
-				vk.m_Device,
-				&queryInfo,
-				vk.m_AllocationCallbacks,
-				&vk.m_TimestampPool
-			);
+			vkCreateQueryPool(vk.m_Device, &queryInfo, vk.m_AllocationCallbacks, &vk.m_TimestampPool);
 		}
 
 		CreateBuiltInSamplers(vk);
 		vk.m_PipelineCacheDirectory = cacheDirectory != nullptr ? cacheDirectory : "";
-		CreatePipelineCache(vk, (tiers & DEVICE_TIER_PIPELINE_CACHE) != 0);
-		vk.m_Buffers.resize(MAX_BUFFERS);
-		vk.m_Textures.resize(MAX_TEXTURES);
-		vk.m_PendingLayoutTextureSlots.reserve(MAX_TEXTURES);
-		vk.m_RecordedLayoutChanges.reserve(MAX_TEXTURES);
-		vk.m_Shaders.resize(MAX_SHADERS);
-		vk.m_GraphicsPipelines.resize(MAX_GRAPHICS_PIPELINES);
-		vk.m_ComputePipelines.resize(MAX_COMPUTE_PIPELINES);
-		vk.m_ExplicitSamplers.resize(MAX_SAMPLERS, VK_NULL_HANDLE);
+		CreatePipelineCache(vk, (tiers & render::DEVICE_TIER_PIPELINE_CACHE) != 0);
+		vk.m_Buffers.resize(render::MAX_BUFFERS);
+		vk.m_Textures.resize(render::MAX_TEXTURES);
+		vk.m_PendingLayoutTextureSlots.reserve(render::MAX_TEXTURES);
+		vk.m_RecordedLayoutChanges.reserve(render::MAX_TEXTURES);
+		vk.m_Shaders.resize(render::MAX_SHADERS);
+		vk.m_GraphicsPipelines.resize(render::MAX_GRAPHICS_PIPELINES);
+		vk.m_ComputePipelines.resize(render::MAX_COMPUTE_PIPELINES);
+		vk.m_ExplicitSamplers.resize(render::MAX_SAMPLERS, VK_NULL_HANDLE);
 	}
 
 	// The format-support flags of the capabilities (compressed formats: the whole probe, ChooseTextureFormat reads only these flags).
-	void FillFormatCapabilities(Capabilities& capabilities, VkPhysicalDevice chosen)
+	void FillFormatCapabilities(render::Capabilities& capabilities, VkPhysicalDevice chosen)
 	{
 		CORE_ASSERT(chosen != VK_NULL_HANDLE);
 
 		constexpr VkFormatFeatureFlags COLOR_FEATURES =
 			VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT;
-		capabilities.m_SupportsRgba8Color =
-			SupportsFormat(chosen, VK_FORMAT_R8G8B8A8_UNORM, COLOR_FEATURES);
+		capabilities.m_SupportsRgba8Color = SupportsFormat(chosen, VK_FORMAT_R8G8B8A8_UNORM, COLOR_FEATURES);
 
-		capabilities.m_SupportsD32FDepth = SupportsFormat
-		(
-			chosen,
-			VK_FORMAT_D32_SFLOAT,
-			VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT
-		);
+		capabilities.m_SupportsD32FDepth =
+			SupportsFormat(chosen, VK_FORMAT_D32_SFLOAT, VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT);
 
-		capabilities.m_SupportsRgba32FColor = SupportsFormat
-		(
-			chosen,
-			VK_FORMAT_R32G32B32A32_SFLOAT,
-			VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT
-		);
+		capabilities.m_SupportsRgba32FColor =
+			SupportsFormat(chosen, VK_FORMAT_R32G32B32A32_SFLOAT, VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT);
 
-		capabilities.m_SupportsRgba16FColor =
-			SupportsFormat(chosen, VK_FORMAT_R16G16B16A16_SFLOAT, COLOR_FEATURES);
+		capabilities.m_SupportsRgba16FColor = SupportsFormat(chosen, VK_FORMAT_R16G16B16A16_SFLOAT, COLOR_FEATURES);
 
 		capabilities.m_SupportsIndirectDraw = true;
 		// Compressed texture formats (sampled 2D, linear filtering): the whole probe, ChooseTextureFormat reads only these flags.
 		constexpr VkFormatFeatureFlags SAMPLED_FEATURES =
 			VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
-		capabilities.m_SupportsBC7 =
-			SupportsFormat(chosen, VK_FORMAT_BC7_UNORM_BLOCK, SAMPLED_FEATURES) &&
+		capabilities.m_SupportsBC7 = SupportsFormat(chosen, VK_FORMAT_BC7_UNORM_BLOCK, SAMPLED_FEATURES) &&
 			SupportsFormat(chosen, VK_FORMAT_BC7_SRGB_BLOCK, SAMPLED_FEATURES);
 
-		capabilities.m_SupportsBC5 =
-			SupportsFormat(chosen, VK_FORMAT_BC5_UNORM_BLOCK, SAMPLED_FEATURES);
+		capabilities.m_SupportsBC5 = SupportsFormat(chosen, VK_FORMAT_BC5_UNORM_BLOCK, SAMPLED_FEATURES);
 
-		capabilities.m_SupportsBC4 =
-			SupportsFormat(chosen, VK_FORMAT_BC4_UNORM_BLOCK, SAMPLED_FEATURES);
+		capabilities.m_SupportsBC4 = SupportsFormat(chosen, VK_FORMAT_BC4_UNORM_BLOCK, SAMPLED_FEATURES);
 
-		capabilities.m_SupportsAstc4x4 =
-			SupportsFormat(chosen, VK_FORMAT_ASTC_4x4_UNORM_BLOCK, SAMPLED_FEATURES) &&
+		capabilities.m_SupportsAstc4x4 = SupportsFormat(chosen, VK_FORMAT_ASTC_4x4_UNORM_BLOCK, SAMPLED_FEATURES) &&
 			SupportsFormat(chosen, VK_FORMAT_ASTC_4x4_SRGB_BLOCK, SAMPLED_FEATURES);
 	}
 
 	// Driver, device name, limits and the format flags of the capabilities.
-	void FillCapabilities(Capabilities& capabilities, const VulkanDevice& vk)
+	void FillCapabilities(render::Capabilities& capabilities, const render::vulkan::VulkanDevice& vk)
 	{
 		std::snprintf(capabilities.m_Driver, sizeof capabilities.m_Driver, "vulkan");
 		// Cut to the capability field (the driver may report up to VK_MAX_PHYSICAL_DEVICE_NAME_SIZE bytes).
-		SDL_strlcpy
-		(
-			capabilities.m_DeviceName,
-			vk.m_Properties.deviceName,
-			sizeof capabilities.m_DeviceName
-		);
+		SDL_strlcpy(capabilities.m_DeviceName, vk.m_Properties.deviceName, sizeof capabilities.m_DeviceName);
 
 		capabilities.m_ApiVersion = vk.m_Properties.apiVersion;
 		capabilities.m_TimestampPeriodNs = vk.m_Properties.limits.timestampPeriod;
@@ -2058,9 +1774,9 @@ namespace
 
 namespace
 {
-	VkPipelineLayout CreateCompatLayout(VulkanDevice& vk, const u32* setLayouts, u32 setCount)
+	VkPipelineLayout CreateCompatLayout(render::vulkan::VulkanDevice& vk, const u32* setLayouts, u32 setCount)
 	{
-		VkDescriptorSetLayout layouts[COMPAT_SET_COUNT] = {};
+		VkDescriptorSetLayout layouts[render::vulkan::COMPAT_SET_COUNT] = {};
 
 		for (u32 i = 0; i < setCount; ++i)
 		{
@@ -2076,8 +1792,7 @@ namespace
 
 		VkPipelineLayout layout = VK_NULL_HANDLE;
 
-		if (vkCreatePipelineLayout(vk.m_Device, &info, vk.m_AllocationCallbacks, &layout) !=
-			VK_SUCCESS)
+		if (vkCreatePipelineLayout(vk.m_Device, &info, vk.m_AllocationCallbacks, &layout) != VK_SUCCESS)
 		{
 			return VK_NULL_HANDLE;
 		}
@@ -2087,8 +1802,8 @@ namespace
 
 	// The set layouts of a pipeline's keys and the pipeline layout over them; VK_NULL_HANDLE when one cannot be made.
 	VkPipelineLayout CreatePipelineSetLayouts(
-		VulkanDevice& vk,
-		const SetLayoutKey* keys,
+		render::vulkan::VulkanDevice& vk,
+		const render::vulkan::SetLayoutKey* keys,
 		u32* setLayouts,
 		u32 setCount
 	)
@@ -2111,35 +1826,39 @@ namespace render
 {
 	namespace vulkan
 	{
-		VkFormat ToVulkanFormat(TextureFormat format)
+		VkFormat render::vulkan::ToVulkanFormat(render::TextureFormat format)
 		{
 			switch (format)
 			{
-			case TextureFormat::RGBA8: return VK_FORMAT_R8G8B8A8_UNORM;
-			case TextureFormat::RGBA8_SRGB: return VK_FORMAT_R8G8B8A8_SRGB;
-			case TextureFormat::RGBA16F: return VK_FORMAT_R16G16B16A16_SFLOAT;
-			case TextureFormat::RGBA32F: return VK_FORMAT_R32G32B32A32_SFLOAT;
-			case TextureFormat::D32F: return VK_FORMAT_D32_SFLOAT;
-			case TextureFormat::D16: return VK_FORMAT_D16_UNORM;
-			case TextureFormat::R32F: return VK_FORMAT_R32_SFLOAT;
-			case TextureFormat::BC7: return VK_FORMAT_BC7_UNORM_BLOCK;
-			case TextureFormat::BC7_SRGB: return VK_FORMAT_BC7_SRGB_BLOCK;
-			case TextureFormat::BC5: return VK_FORMAT_BC5_UNORM_BLOCK;
-			case TextureFormat::BC4: return VK_FORMAT_BC4_UNORM_BLOCK;
-			case TextureFormat::ASTC_4X4: return VK_FORMAT_ASTC_4x4_UNORM_BLOCK;
-			case TextureFormat::ASTC_4X4_SRGB: return VK_FORMAT_ASTC_4x4_SRGB_BLOCK;
-			case TextureFormat::RG16F: return VK_FORMAT_R16G16_SFLOAT;
-			case TextureFormat::RG11B10F: return VK_FORMAT_B10G11R11_UFLOAT_PACK32;
-			case TextureFormat::NONE: break;
+			case render::TextureFormat::RGBA8: return VK_FORMAT_R8G8B8A8_UNORM;
+			case render::TextureFormat::RGBA8_SRGB: return VK_FORMAT_R8G8B8A8_SRGB;
+			case render::TextureFormat::RGBA16F: return VK_FORMAT_R16G16B16A16_SFLOAT;
+			case render::TextureFormat::RGBA32F: return VK_FORMAT_R32G32B32A32_SFLOAT;
+			case render::TextureFormat::D32F: return VK_FORMAT_D32_SFLOAT;
+			case render::TextureFormat::D16: return VK_FORMAT_D16_UNORM;
+			case render::TextureFormat::R32F: return VK_FORMAT_R32_SFLOAT;
+			case render::TextureFormat::BC7: return VK_FORMAT_BC7_UNORM_BLOCK;
+			case render::TextureFormat::BC7_SRGB: return VK_FORMAT_BC7_SRGB_BLOCK;
+			case render::TextureFormat::BC5: return VK_FORMAT_BC5_UNORM_BLOCK;
+			case render::TextureFormat::BC4: return VK_FORMAT_BC4_UNORM_BLOCK;
+			case render::TextureFormat::ASTC_4X4: return VK_FORMAT_ASTC_4x4_UNORM_BLOCK;
+			case render::TextureFormat::ASTC_4X4_SRGB: return VK_FORMAT_ASTC_4x4_SRGB_BLOCK;
+			case render::TextureFormat::RG16F: return VK_FORMAT_R16G16_SFLOAT;
+			case render::TextureFormat::RG11B10F: return VK_FORMAT_B10G11R11_UFLOAT_PACK32;
+			case render::TextureFormat::NONE: break;
 			}
 
 			return VK_FORMAT_UNDEFINED;
 		}
 
-		void SetObjectName(const VulkanDevice& vk, VkObjectType type, u64 object, const char* name)
+		void render::vulkan::SetObjectName(
+			const render::vulkan::VulkanDevice& vk,
+			VkObjectType type,
+			u64 object,
+			const char* name
+		)
 		{
-			if (!vk.m_HasDebugUtils || name == nullptr || name[0] == 0 ||
-				vk.m_Device == VK_NULL_HANDLE)
+			if (!vk.m_HasDebugUtils || name == nullptr || name[0] == 0 || vk.m_Device == VK_NULL_HANDLE)
 			{
 				return;
 			}
@@ -2157,30 +1876,22 @@ namespace render
 
 		// Creates logical device, queues, allocator, frame pools, caches, heap and default resources; returns failure reason or nullptr.
 		static const char* InitVulkanDeviceObjects(
-			Device& device,
-			VulkanDevice& vk,
-			const DeviceDesc& desc,
+			render::Device& device,
+			render::vulkan::VulkanDevice& vk,
+			const render::DeviceDesc& desc,
 			const QueueChoice& queues,
 			const DeviceSupport& support,
 			u32 tiers
 		)
 		{
 			FeatureChain enabled;
-			const bool enableLocalRead = (tiers & DEVICE_TIER_LOCAL_READ) != 0;
+			const bool enableLocalRead = (tiers & render::DEVICE_TIER_LOCAL_READ) != 0;
 			LinkFeatureChain(enabled, enableLocalRead);
 			BuildEnabledFeatures(enabled, support.m_Features, tiers, enableLocalRead);
-			const bool useAsyncCompute = (tiers & DEVICE_TIER_ASYNC_COMPUTE) != 0;
+			const bool useAsyncCompute = (tiers & render::DEVICE_TIER_ASYNC_COMPUTE) != 0;
 			const bool enableSwapchain = vk.m_Surface != VK_NULL_HANDLE;
 
-			if (!CreateLogicalDevice
-				(
-					vk,
-					enabled,
-					queues,
-					useAsyncCompute,
-					enableLocalRead,
-					enableSwapchain
-				))
+			if (!CreateLogicalDevice(vk, enabled, queues, useAsyncCompute, enableLocalRead, enableSwapchain))
 			{
 				return "vkCreateDevice failed";
 			}
@@ -2207,12 +1918,7 @@ namespace render
 		}
 
 		// ------------------------------------------------------------------------------------------------ device
-		bool CreateVulkanDevice(
-			Device& device,
-			const DeviceDesc& desc,
-			char* reason,
-			u32 reasonSize
-		)
+		bool CreateVulkanDevice(render::Device& device, const render::DeviceDesc& desc, char* reason, u32 reasonSize)
 		{
 			if (!LoadGlobalFunctions())
 			{
@@ -2231,7 +1937,7 @@ namespace render
 				return false;
 			}
 
-			VulkanDevice* vk = core::Create<VulkanDevice>(desc.m_Allocator);
+			render::vulkan::VulkanDevice* vk = core::Create<render::vulkan::VulkanDevice>(desc.m_Allocator);
 
 			if (vk == nullptr)
 			{
@@ -2267,8 +1973,7 @@ namespace render
 			}
 
 			const char* rejection = nullptr;
-			const VkPhysicalDevice chosen =
-				ChoosePhysicalDevice(vk->m_Instance, vk->m_Surface, rejection);
+			const VkPhysicalDevice chosen = ChoosePhysicalDevice(vk->m_Instance, vk->m_Surface, rejection);
 
 			if (chosen == VK_NULL_HANDLE)
 			{
@@ -2285,15 +1990,7 @@ namespace render
 			const u32 probed = ProbeTiers(*vk, support, queues, probe.m_UseDebugUtils);
 			ResolveTiers(device.m_Capabilities, probed, desc.m_DisabledTiers);
 
-			if (const char* why = InitVulkanDeviceObjects
-				(
-					device,
-					*vk,
-					desc,
-					queues,
-					support,
-					device.m_Capabilities.m_Tiers
-				))
+			if (const char* why = InitVulkanDeviceObjects(device, *vk, desc, queues, support, device.m_Capabilities.m_Tiers))
 			{
 				return fail(why);
 			}
@@ -2302,7 +1999,7 @@ namespace render
 		}
 
 		// Idles the device, then destroys every live pipeline, shader, sampler, texture and buffer through the device.
-		static void DestroyDeviceResources(Device& device, VulkanDevice& vk)
+		static void DestroyDeviceResources(render::Device& device, render::vulkan::VulkanDevice& vk)
 		{
 			vkDeviceWaitIdle(vk.m_Device);
 			// Idle, or lost: either way nothing the GPU was given is still in use (the Vulkan spec lets a lost device's objects be
@@ -2363,7 +2060,7 @@ namespace render
 		}
 
 		// Destroys the remaining device-owned handles, the allocator, queues and the VkDevice, in that order.
-		static void DestroyDeviceHandles(VulkanDevice& vk)
+		static void DestroyDeviceHandles(render::vulkan::VulkanDevice& vk)
 		{
 			for (VkSampler sampler : vk.m_Samplers)
 			{
@@ -2385,12 +2082,7 @@ namespace render
 
 			if (vk.m_BindlessPipelineLayout != VK_NULL_HANDLE)
 			{
-				vkDestroyPipelineLayout
-				(
-					vk.m_Device,
-					vk.m_BindlessPipelineLayout,
-					vk.m_AllocationCallbacks
-				);
+				vkDestroyPipelineLayout(vk.m_Device, vk.m_BindlessPipelineLayout, vk.m_AllocationCallbacks);
 			}
 
 			core::Destroy(vk.m_CpuAllocator, vk.m_TextureIndices);
@@ -2403,15 +2095,10 @@ namespace render
 
 			if (vk.m_HeapLayout != VK_NULL_HANDLE)
 			{
-				vkDestroyDescriptorSetLayout
-				(
-					vk.m_Device,
-					vk.m_HeapLayout,
-					vk.m_AllocationCallbacks
-				);
+				vkDestroyDescriptorSetLayout(vk.m_Device, vk.m_HeapLayout, vk.m_AllocationCallbacks);
 			}
 
-			for (const SetLayoutEntry& entry : vk.m_SetLayouts)
+			for (const render::vulkan::SetLayoutEntry& entry : vk.m_SetLayouts)
 			{
 				vkDestroyDescriptorSetLayout(vk.m_Device, entry.m_Layout, vk.m_AllocationCallbacks);
 			}
@@ -2421,7 +2108,7 @@ namespace render
 				vkDestroyDescriptorPool(vk.m_Device, vk.m_CachePool, vk.m_AllocationCallbacks);
 			}
 
-			for (VulkanFrameSlot& slot : vk.m_FrameSlots)
+			for (render::vulkan::VulkanFrameSlot& slot : vk.m_FrameSlots)
 			{
 				DestroyFrameSlotObjects(vk, slot);
 			}
@@ -2432,9 +2119,9 @@ namespace render
 			vkDestroyDevice(vk.m_Device, vk.m_AllocationCallbacks);
 		}
 
-		void DestroyVulkanDevice(Device& device)
+		void DestroyVulkanDevice(render::Device& device)
 		{
-			VulkanDevice* vk = device.m_Vulkan;
+			render::vulkan::VulkanDevice* vk = device.m_Vulkan;
 
 			if (vk == nullptr)
 			{
@@ -2455,12 +2142,7 @@ namespace render
 
 			if (vk->m_Messenger != VK_NULL_HANDLE && vkDestroyDebugUtilsMessengerEXT != nullptr)
 			{
-				vkDestroyDebugUtilsMessengerEXT
-				(
-					vk->m_Instance,
-					vk->m_Messenger,
-					vk->m_AllocationCallbacks
-				);
+				vkDestroyDebugUtilsMessengerEXT(vk->m_Instance, vk->m_Messenger, vk->m_AllocationCallbacks);
 			}
 
 			if (vk->m_Instance != VK_NULL_HANDLE)
@@ -2471,11 +2153,7 @@ namespace render
 
 			if (vk->m_ValidationMessages > 0)
 			{
-				CORE_LOG_WARNING
-				(
-					"render: the Vulkan validation layer reported %u messages",
-					vk->m_ValidationMessages.load()
-				);
+				CORE_LOG_WARNING("render: the Vulkan validation layer reported %u messages", vk->m_ValidationMessages.load());
 			}
 
 			const core::Allocator allocator = vk->m_CpuAllocator;
@@ -2485,20 +2163,17 @@ namespace render
 			UnloadFunctions();
 		}
 
-		void QueueDeferredDestroy(VulkanDevice& vk, const DeferredDestroy& item)
+		void QueueDeferredDestroy(render::vulkan::VulkanDevice& vk, const render::vulkan::DeferredDestroy& item)
 		{
-			CORE_ASSERT
-			(
-				vk.m_DeferredDestroyFrames.empty() ||
-				vk.m_DeferredDestroyFrames.back() <= vk.m_FrameIndex
-			);
+			CORE_ASSERT(vk.m_DeferredDestroyFrames.empty() ||
+				vk.m_DeferredDestroyFrames.back() <= vk.m_FrameIndex);
 
 			vk.m_DeferredDestroys.push_back(item);
 			vk.m_DeferredDestroyFrames.push_back(vk.m_FrameIndex);
 		}
 
 		// Destroys the Vulkan objects one queued item holds (its images and buffers, not its slots or aliasing block).
-		static void DestroyDeferredHandles(VulkanDevice& vk, const DeferredDestroy& item)
+		static void DestroyDeferredHandles(render::vulkan::VulkanDevice& vk, const render::vulkan::DeferredDestroy& item)
 		{
 			if (item.m_Pipeline != VK_NULL_HANDLE)
 			{
@@ -2507,12 +2182,7 @@ namespace render
 
 			if (item.m_PipelineLayout != VK_NULL_HANDLE)
 			{
-				vkDestroyPipelineLayout
-				(
-					vk.m_Device,
-					item.m_PipelineLayout,
-					vk.m_AllocationCallbacks
-				);
+				vkDestroyPipelineLayout(vk.m_Device, item.m_PipelineLayout, vk.m_AllocationCallbacks);
 			}
 
 			if (item.m_Module != VK_NULL_HANDLE)
@@ -2527,12 +2197,7 @@ namespace render
 
 			if (item.m_DescriptorPool != VK_NULL_HANDLE)
 			{
-				vkDestroyDescriptorPool
-				(
-					vk.m_Device,
-					item.m_DescriptorPool,
-					vk.m_AllocationCallbacks
-				);
+				vkDestroyDescriptorPool(vk.m_Device, item.m_DescriptorPool, vk.m_AllocationCallbacks);
 			}
 
 			if (item.m_Sampler != VK_NULL_HANDLE)
@@ -2559,24 +2224,24 @@ namespace render
 		}
 
 		// Frees the aliasing block and bindless slots one queued item holds.
-		static void FreeDeferredSlots(VulkanDevice& vk, const DeferredDestroy& item)
+		static void FreeDeferredSlots(render::vulkan::VulkanDevice& vk, const render::vulkan::DeferredDestroy& item)
 		{
 			FreeAliasingBlock(vk, item.m_AliasingBlock);
 
 			if (item.m_TextureSlot != INVALID_BINDLESS_INDEX && vk.m_TextureIndices != nullptr)
 			{
 				vk.m_TextureIndices->free({ .offset = item.m_TextureSlot,
-											.metadata = item.m_TextureSlotMetadata });
+					.metadata = item.m_TextureSlotMetadata });
 			}
 
 			if (item.m_BufferSlot != INVALID_BINDLESS_INDEX && vk.m_BufferIndices != nullptr)
 			{
 				vk.m_BufferIndices->free({ .offset = item.m_BufferSlot,
-										   .metadata = item.m_BufferSlotMetadata });
+					.metadata = item.m_BufferSlotMetadata });
 			}
 		}
 
-		void RunDeferredDestroys(VulkanDevice& vk, u64 completedFrame)
+		void RunDeferredDestroys(render::vulkan::VulkanDevice& vk, u64 completedFrame)
 		{
 			if (vk.m_IsDeviceLost)
 			{
@@ -2585,33 +2250,24 @@ namespace render
 			}
 
 			const u32 rowCount = static_cast<u32>(vk.m_DeferredDestroyFrames.size());
-			const u32 count =
-				CountFinishedRows(vk.m_DeferredDestroyFrames.data(), rowCount, completedFrame);
+			const u32 count = CountFinishedRows(vk.m_DeferredDestroyFrames.data(), rowCount, completedFrame);
 
 			for (u32 row = 0; row < count; ++row)
 			{
-				const DeferredDestroy& item = vk.m_DeferredDestroys[row];
+				const render::vulkan::DeferredDestroy& item = vk.m_DeferredDestroys[row];
 				DestroyDeferredHandles(vk, item);
 			}
 
 			// Blocks last: the images placed in them were destroyed above (a block is queued after its images).
 			for (u32 row = 0; row < count; ++row)
 			{
-				const DeferredDestroy& item = vk.m_DeferredDestroys[row];
+				const render::vulkan::DeferredDestroy& item = vk.m_DeferredDestroys[row];
 				FreeDeferredSlots(vk, item);
 			}
 
-			vk.m_DeferredDestroys.erase
-			(
-				vk.m_DeferredDestroys.begin(),
-				vk.m_DeferredDestroys.begin() + count
-			);
+			vk.m_DeferredDestroys.erase(vk.m_DeferredDestroys.begin(), vk.m_DeferredDestroys.begin() + count);
 
-			vk.m_DeferredDestroyFrames.erase
-			(
-				vk.m_DeferredDestroyFrames.begin(),
-				vk.m_DeferredDestroyFrames.begin() + count
-			);
+			vk.m_DeferredDestroyFrames.erase(vk.m_DeferredDestroyFrames.begin(), vk.m_DeferredDestroyFrames.begin() + count);
 		}
 
 	} // namespace vulkan
@@ -2619,7 +2275,7 @@ namespace render
 
 namespace
 {
-	void DestroyOrDefer(VulkanDevice& vk, const DeferredDestroy& item)
+	void DestroyOrDefer(render::vulkan::VulkanDevice& vk, const render::vulkan::DeferredDestroy& item)
 	{
 		QueueDeferredDestroy(vk, item);
 		// Goes at once when the frame it was last usable in has finished (between frames with one slot), else with
@@ -2633,7 +2289,7 @@ namespace render
 	namespace vulkan
 	{
 
-		bool AddFrameDescriptorPool(VulkanDevice& vk, VulkanFrameSlot& slot)
+		bool AddFrameDescriptorPool(render::vulkan::VulkanDevice& vk, render::vulkan::VulkanFrameSlot& slot)
 		{
 			VkDescriptorPool pool = VK_NULL_HANDLE;
 
@@ -2655,21 +2311,21 @@ namespace
 	// Copies every uniform section of the old ring packed from the start of the new one, recording each new offset and the
 	// end of the packed data in `cursor`; false (the new ring destroyed) when the sections do not fit in `capacity`.
 	bool CopyPackedUniformSections(
-		VulkanDevice& vk,
-		const FrameDataRing& ring,
-		FrameDataRing& grown,
+		render::vulkan::VulkanDevice& vk,
+		const render::vulkan::FrameDataRing& ring,
+		render::vulkan::FrameDataRing& grown,
 		u32 capacity,
-		u32 (&packedOffsets)[SHADER_STAGE_COUNT][MAX_UNIFORM_SLOTS],
+		u32 (&packedOffsets)[render::vulkan::SHADER_STAGE_COUNT][render::MAX_UNIFORM_SLOTS],
 		u64& cursor
 	)
 	{
-		for (u32 stageIndex = 0; stageIndex < SHADER_STAGE_COUNT; ++stageIndex)
+		for (u32 stageIndex = 0; stageIndex < render::vulkan::SHADER_STAGE_COUNT; ++stageIndex)
 		{
-			for (u32 slot = 0; slot < MAX_UNIFORM_SLOTS; ++slot)
+			for (u32 slot = 0; slot < render::MAX_UNIFORM_SLOTS; ++slot)
 			{
-				cursor = AlignFrameDataOffset(cursor, vk.m_UniformAlignment);
+				cursor = render::AlignFrameDataOffset(cursor, vk.m_UniformAlignment);
 
-				if (cursor + UNIFORM_SECTION_BYTES > capacity)
+				if (cursor + render::vulkan::UNIFORM_SECTION_BYTES > capacity)
 				{
 					DestroyFrameDataRing(vk, grown);
 
@@ -2681,10 +2337,10 @@ namespace
 				(
 					grown.m_Memory + cursor,
 					ring.m_Memory + vk.m_Stages[stageIndex].m_UniformOffsets[slot],
-					UNIFORM_SECTION_BYTES
+					render::vulkan::UNIFORM_SECTION_BYTES
 				);
 
-				cursor += UNIFORM_SECTION_BYTES;
+				cursor += render::vulkan::UNIFORM_SECTION_BYTES;
 			}
 		}
 
@@ -2693,31 +2349,31 @@ namespace
 
 	// Copies each uniform section to the same offset in the grown ring.
 	static void CopyUniformSectionsInPlace(
-		const VulkanDevice& vk,
-		const FrameDataRing& ring,
-		FrameDataRing& grown
+		const render::vulkan::VulkanDevice& vk,
+		const render::vulkan::FrameDataRing& ring,
+		render::vulkan::FrameDataRing& grown
 	)
 	{
-		for (const StageBindings& stage : vk.m_Stages)
+		for (const render::vulkan::StageBindings& stage : vk.m_Stages)
 		{
 			for (const u32 offset : stage.m_UniformOffsets)
 			{
 				const u8* old = ring.m_Memory + offset;
-				std::memcpy(grown.m_Memory + offset, old, UNIFORM_SECTION_BYTES);
+				std::memcpy(grown.m_Memory + offset, old, render::vulkan::UNIFORM_SECTION_BYTES);
 			}
 		}
 	}
 
 	// Points every stage's uniform slots at their packed offsets and moves the frame-data cursor there.
 	static void ApplyPackedUniformOffsets(
-		VulkanDevice& vk,
-		const u32 (&packedOffsets)[SHADER_STAGE_COUNT][MAX_UNIFORM_SLOTS],
+		render::vulkan::VulkanDevice& vk,
+		const u32 (&packedOffsets)[render::vulkan::SHADER_STAGE_COUNT][render::MAX_UNIFORM_SLOTS],
 		u64 cursor
 	)
 	{
-		for (u32 stageIndex = 0; stageIndex < SHADER_STAGE_COUNT; ++stageIndex)
+		for (u32 stageIndex = 0; stageIndex < render::vulkan::SHADER_STAGE_COUNT; ++stageIndex)
 		{
-			for (u32 slot = 0; slot < MAX_UNIFORM_SLOTS; ++slot)
+			for (u32 slot = 0; slot < render::MAX_UNIFORM_SLOTS; ++slot)
 			{
 				vk.m_Stages[stageIndex].m_UniformOffsets[slot] = packedOffsets[stageIndex][slot];
 			}
@@ -2726,9 +2382,9 @@ namespace
 		vk.m_FrameDataOffset = static_cast<u32>(cursor);
 	}
 
-	bool ReplaceFrameDataRing(VulkanDevice& vk, u32 capacity, bool arePackedSlots)
+	bool ReplaceFrameDataRing(render::vulkan::VulkanDevice& vk, u32 capacity, bool arePackedSlots)
 	{
-		FrameDataRing grown;
+		render::vulkan::FrameDataRing grown;
 
 		if (!CreateFrameDataRing(vk, capacity, grown))
 		{
@@ -2736,20 +2392,20 @@ namespace
 		}
 
 		// Only the current slot's ring and sets are replaced: the other slots' frames go on reading theirs.
-		FrameDataRing& ring = GetCurrentFrameDataRing(vk);
+		render::vulkan::FrameDataRing& ring = GetCurrentFrameDataRing(vk);
 
 		// Every new set before anything is replaced, in the order of the layouts.
-		VkDescriptorSet sets[UNIFORM_ONLY_SET_CAPACITY] = {};
+		VkDescriptorSet sets[render::vulkan::UNIFORM_ONLY_SET_CAPACITY] = {};
 		u32 setCount = 0;
 
-		for (const SetLayoutEntry& entry : vk.m_SetLayouts)
+		for (const render::vulkan::SetLayoutEntry& entry : vk.m_SetLayouts)
 		{
 			if (!IsUniformOnly(entry.m_Key))
 			{
 				continue;
 			}
 
-			const VkDescriptorSet set = setCount < UNIFORM_ONLY_SET_CAPACITY
+			const VkDescriptorSet set = setCount < render::vulkan::UNIFORM_ONLY_SET_CAPACITY
 				? AllocateUniformSet(vk, grown, entry.m_Layout, entry.m_Key.m_UniformCount)
 				: VK_NULL_HANDLE;
 
@@ -2768,7 +2424,7 @@ namespace
 		FlushMapped(vk, ring.m_Allocation, 0, flushSize);
 		// Draws to come read the new ring, so what each slot points at moves over: to the same offsets, or packed at its
 		// start. Reading mapped memory is slow, and this happens only when the ring is replaced.
-		u32 packedOffsets[SHADER_STAGE_COUNT][MAX_UNIFORM_SLOTS] = {};
+		u32 packedOffsets[render::vulkan::SHADER_STAGE_COUNT][render::MAX_UNIFORM_SLOTS] = {};
 		u64 cursor = 0;
 
 		if (arePackedSlots)
@@ -2785,10 +2441,9 @@ namespace
 
 		grown.m_PeakBytesThisFrame = ring.m_PeakBytesThisFrame;
 		grown.m_RolloversThisFrame = ring.m_RolloversThisFrame;
-		vk.m_FrameDataLifetimePeakCapacityBytes =
-			std::max(vk.m_FrameDataLifetimePeakCapacityBytes, capacity);
+		vk.m_FrameDataLifetimePeakCapacityBytes = std::max(vk.m_FrameDataLifetimePeakCapacityBytes, capacity);
 
-		DeferredDestroy old;
+		render::vulkan::DeferredDestroy old;
 		old.m_Buffer = ring.m_Buffer;
 		old.m_Allocation = ring.m_Allocation;
 		old.m_DescriptorPool = ring.m_SetPool;
@@ -2801,7 +2456,7 @@ namespace
 
 		u32 nextSet = 0;
 
-		for (SetLayoutEntry& entry : vk.m_SetLayouts)
+		for (render::vulkan::SetLayoutEntry& entry : vk.m_SetLayouts)
 		{
 			if (IsUniformOnly(entry.m_Key))
 			{
@@ -2809,7 +2464,7 @@ namespace
 			}
 		}
 
-		for (StageBindings& stage : vk.m_Stages)
+		for (render::vulkan::StageBindings& stage : vk.m_Stages)
 		{
 			stage.m_AreUniformsDirty = true;
 		}
@@ -2825,14 +2480,10 @@ namespace render
 	namespace vulkan
 	{
 
-		bool GrowFrameDataRing(VulkanDevice& vk, u64 requiredBytes)
+		bool GrowFrameDataRing(render::vulkan::VulkanDevice& vk, u64 requiredBytes)
 		{
-			const u32 capacity = ComputeFrameDataCapacity
-			(
-				GetCurrentFrameDataRing(vk).m_Capacity,
-				requiredBytes,
-				MAX_FRAME_DATA_RING_BYTES
-			);
+			const u32 capacity =
+				ComputeFrameDataCapacity(GetCurrentFrameDataRing(vk).m_Capacity, requiredBytes, MAX_FRAME_DATA_RING_BYTES);
 
 			if (capacity == 0 || !ReplaceFrameDataRing(vk, capacity, false))
 			{
@@ -2844,7 +2495,7 @@ namespace render
 			return true;
 		}
 
-		bool RollOverFrameDataRing(VulkanDevice& vk)
+		bool RollOverFrameDataRing(render::vulkan::VulkanDevice& vk)
 		{
 			if (vk.m_FrameDataRolloverCount >= MAX_FRAME_DATA_ROLLOVERS)
 			{
@@ -2859,10 +2510,9 @@ namespace render
 			}
 
 			++vk.m_FrameDataRolloverCount;
-			FrameDataRing& ring = GetCurrentFrameDataRing(vk);
+			render::vulkan::FrameDataRing& ring = GetCurrentFrameDataRing(vk);
 			++ring.m_RolloversThisFrame;
-			vk.m_FrameDataLifetimePeakRollovers =
-				std::max(vk.m_FrameDataLifetimePeakRollovers, ring.m_RolloversThisFrame);
+			vk.m_FrameDataLifetimePeakRollovers = std::max(vk.m_FrameDataLifetimePeakRollovers, ring.m_RolloversThisFrame);
 
 			CORE_LOG_INFO("render: the frame-data ring rolled over at %u bytes", capacity);
 
@@ -2870,43 +2520,29 @@ namespace render
 		}
 
 		// ------------------------------------------------------------------------------------------------ resources
-		bool CreateVulkanBuffer(Device& device, BufferHandle handle, const BufferDesc& desc)
+		bool CreateVulkanBuffer(render::Device& device, render::BufferHandle handle, const BufferDesc& desc)
 		{
-			VulkanDevice& vk = *device.m_Vulkan;
-			VkBufferUsageFlags usage =
-				VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
+			render::vulkan::VulkanDevice& vk = *device.m_Vulkan;
+			VkBufferUsageFlags usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
 			usage |= (desc.m_Usage & BUFFER_USAGE_VERTEX) ? VK_BUFFER_USAGE_VERTEX_BUFFER_BIT : 0;
 			usage |= (desc.m_Usage & BUFFER_USAGE_INDEX) ? VK_BUFFER_USAGE_INDEX_BUFFER_BIT : 0;
-			const bool isStorage = (desc.m_Usage &
-									(BUFFER_USAGE_STORAGE_READ | BUFFER_USAGE_COMPUTE_READ |
-									 BUFFER_USAGE_COMPUTE_WRITE)) != 0;
+			const bool isStorage =
+				(desc.m_Usage & (BUFFER_USAGE_STORAGE_READ | BUFFER_USAGE_COMPUTE_READ | BUFFER_USAGE_COMPUTE_WRITE)) != 0;
 			usage |= isStorage ? VK_BUFFER_USAGE_STORAGE_BUFFER_BIT : 0;
-			usage |=
-				(desc.m_Usage & BUFFER_USAGE_INDIRECT) ? VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT : 0;
-			const bool hasAddress = HasTier(device.m_Capabilities, DEVICE_TIER_BUFFER_ADDRESS);
+			usage |= (desc.m_Usage & BUFFER_USAGE_INDIRECT) ? VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT : 0;
+			const bool hasAddress = HasTier(device.m_Capabilities, render::DEVICE_TIER_BUFFER_ADDRESS);
 			usage |= hasAddress ? VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT : 0;
 			VulkanBuffer& buffer = vk.m_Buffers[handle.m_Index];
 			buffer = VulkanBuffer{};
 
 			if (!CreateDeviceBuffer(vk, desc.m_Size, usage, &buffer.m_Buffer, &buffer.m_Allocation))
 			{
-				CORE_LOG_ERROR
-				(
-					"render: Vulkan buffer '%s' (%u bytes) failed",
-					desc.m_DebugName,
-					desc.m_Size
-				);
+				CORE_LOG_ERROR("render: Vulkan buffer '%s' (%u bytes) failed", desc.m_DebugName, desc.m_Size);
 
 				return false;
 			}
 
-			SetObjectName
-			(
-				vk,
-				VK_OBJECT_TYPE_BUFFER,
-				reinterpret_cast<u64>(buffer.m_Buffer),
-				desc.m_DebugName
-			);
+			render::vulkan::SetObjectName(vk, VK_OBJECT_TYPE_BUFFER, reinterpret_cast<u64>(buffer.m_Buffer), desc.m_DebugName);
 
 			if (hasAddress)
 			{
@@ -2919,12 +2555,12 @@ namespace render
 				buffer.m_Address = vkGetBufferDeviceAddress(vk.m_Device, &info);
 			}
 
-			const OffsetAllocator::Allocation slot = (isStorage && vk.m_BufferIndices != nullptr)
+			const OffsetAllocator::Allocation slot =
+				(isStorage && vk.m_BufferIndices != nullptr)
 				? vk.m_BufferIndices->allocate(1)
 				: OffsetAllocator::Allocation{};
 
-			if (vk.m_BufferIndices != nullptr && isStorage &&
-				slot.offset != OffsetAllocator::Allocation::NO_SPACE)
+			if (vk.m_BufferIndices != nullptr && isStorage && slot.offset != OffsetAllocator::Allocation::NO_SPACE)
 			{
 				buffer.m_BindlessIndex = slot.offset;
 				buffer.m_BindlessMetadata = slot.metadata;
@@ -2937,13 +2573,13 @@ namespace render
 
 				const VkWriteDescriptorSet write =
 				{ .sType =
-														 VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+					VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
 													 .dstSet = vk.m_HeapSet,
 													 .dstBinding = BINDLESS_BINDING_BUFFERS,
 													 .dstArrayElement = buffer.m_BindlessIndex,
 													 .descriptorCount = 1,
 													 .descriptorType =
-														 VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
+					VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
 													 .pBufferInfo = &info };
 
 				vkUpdateDescriptorSets(vk.m_Device, 1, &write, 0, nullptr);
@@ -2952,9 +2588,9 @@ namespace render
 			return true;
 		}
 
-		void DestroyVulkanBuffer(Device& device, BufferHandle handle)
+		void DestroyVulkanBuffer(render::Device& device, render::BufferHandle handle)
 		{
-			VulkanDevice& vk = *device.m_Vulkan;
+			render::vulkan::VulkanDevice& vk = *device.m_Vulkan;
 			VulkanBuffer& buffer = vk.m_Buffers[handle.m_Index];
 
 			if (buffer.m_Buffer == VK_NULL_HANDLE)
@@ -2967,7 +2603,7 @@ namespace render
 				ForgetCachedSets(vk, PackBuffer(handle));
 			}
 
-			DeferredDestroy item;
+			render::vulkan::DeferredDestroy item;
 			item.m_Buffer = buffer.m_Buffer;
 			item.m_Allocation = buffer.m_Allocation;
 			// The slot goes back with the buffer, after the frame's wait. Partially bound: the stale descriptor is never read before
@@ -2978,41 +2614,37 @@ namespace render
 			buffer = VulkanBuffer{};
 		}
 
-		VkImageCreateInfo MakeImageInfo(const VulkanDevice& vk, const TextureDesc& desc)
+		VkImageCreateInfo MakeImageInfo(const render::vulkan::VulkanDevice& vk, const render::TextureDesc& desc)
 		{
-			const bool isDepth = IsDepthFormat(desc.m_Format);
-			const bool isCube = desc.m_Type == TextureType::TEXTURE_CUBE;
+			const bool isDepth = render::IsDepthFormat(desc.m_Format);
+			const bool isCube = desc.m_Type == render::TextureType::TEXTURE_CUBE;
 			VkImageUsageFlags usage = 0;
 
 			if (desc.m_IsTransient)
 			{
 				usage = isDepth ? VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT
-								: VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
-				usage |=
-					VK_IMAGE_USAGE_TRANSIENT_ATTACHMENT_BIT | VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT;
+					: VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+				usage |= VK_IMAGE_USAGE_TRANSIENT_ATTACHMENT_BIT | VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT;
 			}
 			else if (desc.m_IsSampledOnly)
 			{
-				usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT |
-					VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+				usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
 			}
 			else if (desc.m_IsComputeWritable)
 			{
 				// Compute writes it; uploads (tests give a kernel known input) and readbacks copy to and from it.
-				usage = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT |
-					VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+				usage = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
+					VK_IMAGE_USAGE_TRANSFER_DST_BIT;
 			}
 			else if (isDepth)
 			{
-				usage =
-					VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+				usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
 				usage |= desc.m_IsSampledDepth ? VK_IMAGE_USAGE_SAMPLED_BIT : 0;
 			}
 			else
 			{
-				usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
-					VK_IMAGE_USAGE_TRANSFER_DST_BIT;
-				usage |= desc.m_Format != TextureFormat::RGBA32F
+				usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+				usage |= desc.m_Format != render::TextureFormat::RGBA32F
 					? (VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT)
 					: 0;
 			}
@@ -3024,30 +2656,28 @@ namespace render
 			return
 			{ .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
 					 .flags = isCube
-						 ? static_cast<VkImageCreateFlags>(VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT)
-						 : 0u,
+					 	? static_cast<VkImageCreateFlags>(VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT)
+					 	: 0u,
 					 .imageType = VK_IMAGE_TYPE_2D,
-					 .format = ToVulkanFormat(desc.m_Format),
+					 .format = render::vulkan::ToVulkanFormat(desc.m_Format),
 					 .extent = { desc.m_Width, desc.m_Height, 1 },
 					 .mipLevels = std::max(1u, desc.m_MipLevels),
 					 .arrayLayers = isCube ? 6u : 1u,
 					 .samples = VK_SAMPLE_COUNT_1_BIT,
 					 .tiling = VK_IMAGE_TILING_OPTIMAL,
 					 .usage = usage,
-					 .sharingMode =
-						 isShared ? VK_SHARING_MODE_CONCURRENT : VK_SHARING_MODE_EXCLUSIVE,
+					 .sharingMode = isShared ? VK_SHARING_MODE_CONCURRENT : VK_SHARING_MODE_EXCLUSIVE,
 					 .queueFamilyIndexCount = isShared ? vk.m_QueueFamilyCount : 0u,
 					 .pQueueFamilyIndices = isShared ? vk.m_QueueFamilies : nullptr,
 					 .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED };
 		}
 
-		void AddPendingLayoutTexture(VulkanDevice& vk, u32 slot)
+		void AddPendingLayoutTexture(render::vulkan::VulkanDevice& vk, u32 slot)
 		{
 			// Both facts are fixed at creation. A transition of an aliased image could clobber the memory it shares, and a
 			// texture that rests in an attachment layout is only ever written first.
-			const VulkanTexture& texture = vk.m_Textures[slot];
-			const bool isReadAtRest =
-				texture.m_RestingLayout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL ||
+			const render::vulkan::VulkanTexture& texture = vk.m_Textures[slot];
+			const bool isReadAtRest = texture.m_RestingLayout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL ||
 				texture.m_RestingLayout == VK_IMAGE_LAYOUT_GENERAL;
 
 			if (!texture.m_IsAliased && isReadAtRest)
@@ -3056,31 +2686,22 @@ namespace render
 			}
 		}
 
-		bool CreateVulkanTexture(Device& device, TextureHandle handle, const TextureDesc& desc)
+		bool CreateVulkanTexture(render::Device& device, render::TextureHandle handle, const render::TextureDesc& desc)
 		{
-			VulkanDevice& vk = *device.m_Vulkan;
-			VulkanTexture& texture = vk.m_Textures[handle.m_Index];
-			texture = VulkanTexture{};
-			TextureDesc effective = desc;
+			render::vulkan::VulkanDevice& vk = *device.m_Vulkan;
+			render::vulkan::VulkanTexture& texture = vk.m_Textures[handle.m_Index];
+			texture = render::vulkan::VulkanTexture{};
+			render::TextureDesc effective = desc;
 			// Without the transient tier a transient attachment is an ordinary one (still never sampled).
-			const bool isLazy = IsLazilyAllocated
-			(
-				desc.m_IsTransient,
-				HasTier(device.m_Capabilities, DEVICE_TIER_TRANSIENT)
-			);
+			const bool isLazy =
+				IsLazilyAllocated(desc.m_IsTransient, HasTier(device.m_Capabilities, render::DEVICE_TIER_TRANSIENT));
 
 			effective.m_IsTransient = isLazy;
 			const VkImageCreateInfo info = MakeImageInfo(vk, effective);
 
 			if (!CreateImage(vk, info, isLazy, &texture.m_Image, &texture.m_Allocation))
 			{
-				CORE_LOG_ERROR
-				(
-					"render: Vulkan texture '%s' (%ux%u) failed",
-					desc.m_DebugName,
-					desc.m_Width,
-					desc.m_Height
-				);
+				CORE_LOG_ERROR("render: Vulkan texture '%s' (%ux%u) failed", desc.m_DebugName, desc.m_Width, desc.m_Height);
 
 				return false;
 			}
@@ -3096,16 +2717,16 @@ namespace render
 		}
 
 		bool CreateVulkanAliasedTexture(
-			Device& device,
-			TextureHandle handle,
-			const TextureDesc& desc,
+			render::Device& device,
+			render::TextureHandle handle,
+			const render::TextureDesc& desc,
 			VmaAllocation allocation,
 			u64 offset
 		)
 		{
-			VulkanDevice& vk = *device.m_Vulkan;
-			VulkanTexture& texture = vk.m_Textures[handle.m_Index];
-			texture = VulkanTexture{};
+			render::vulkan::VulkanDevice& vk = *device.m_Vulkan;
+			render::vulkan::VulkanTexture& texture = vk.m_Textures[handle.m_Index];
+			texture = render::vulkan::VulkanTexture{};
 			const VkImageCreateInfo info = MakeImageInfo(vk, desc);
 
 			if (!CreateAliasedImage(vk, info, allocation, offset, &texture.m_Image))
@@ -3127,10 +2748,10 @@ namespace render
 			return true;
 		}
 
-		void DestroyVulkanTexture(Device& device, TextureHandle handle)
+		void DestroyVulkanTexture(render::Device& device, render::TextureHandle handle)
 		{
-			VulkanDevice& vk = *device.m_Vulkan;
-			VulkanTexture& texture = vk.m_Textures[handle.m_Index];
+			render::vulkan::VulkanDevice& vk = *device.m_Vulkan;
+			render::vulkan::VulkanTexture& texture = vk.m_Textures[handle.m_Index];
 
 			if (texture.m_Image == VK_NULL_HANDLE)
 			{
@@ -3142,7 +2763,7 @@ namespace render
 				ForgetCachedSets(vk, PackTexture(handle));
 			}
 
-			DeferredDestroy item;
+			render::vulkan::DeferredDestroy item;
 			item.m_Image = texture.m_Image;
 			// back with the image, after the frame's wait
 			item.m_TextureSlot = texture.m_BindlessIndex;
@@ -3150,23 +2771,19 @@ namespace render
 			item.m_Allocation = texture.m_IsAliased ? nullptr : texture.m_Allocation;
 			item.m_Views[0] = texture.m_View;
 			item.m_Views[1] = texture.m_AttachmentView != texture.m_View ? texture.m_AttachmentView
-																		 : VK_NULL_HANDLE;
+				: VK_NULL_HANDLE;
 			DestroyOrDefer(vk, item);
 			core::RemovePendingSlot(vk.m_PendingLayoutTextureSlots, handle.m_Index);
-			texture = VulkanTexture{};
+			texture = render::vulkan::VulkanTexture{};
 		}
 
-		bool CreateVulkanShader(Device& device, ShaderHandle handle, const ShaderDesc& desc)
+		bool CreateVulkanShader(render::Device& device, ShaderHandle handle, const ShaderDesc& desc)
 		{
-			VulkanDevice& vk = *device.m_Vulkan;
+			render::vulkan::VulkanDevice& vk = *device.m_Vulkan;
 
 			if (desc.m_Spirv == nullptr || desc.m_SpirvSize == 0)
 			{
-				CORE_LOG_ERROR
-				(
-					"render: shader '%s' has no SPIR-V blob for the Vulkan backend",
-					desc.m_DebugName
-				);
+				CORE_LOG_ERROR("render: shader '%s' has no SPIR-V blob for the Vulkan backend", desc.m_DebugName);
 
 				return false;
 			}
@@ -3180,20 +2797,14 @@ namespace render
 				.pCode = reinterpret_cast<const u32*>(desc.m_Spirv),
 			};
 
-			if (vkCreateShaderModule
-				(
-					vk.m_Device,
-					&info,
-					vk.m_AllocationCallbacks,
-					&shader.m_Module
-				) != VK_SUCCESS)
+			if (vkCreateShaderModule(vk.m_Device, &info, vk.m_AllocationCallbacks, &shader.m_Module) != VK_SUCCESS)
 			{
 				CORE_LOG_ERROR("render: shader module '%s' failed", desc.m_DebugName);
 
 				return false;
 			}
 
-			SetObjectName
+			render::vulkan::SetObjectName
 			(
 				vk,
 				VK_OBJECT_TYPE_SHADER_MODULE,
@@ -3209,14 +2820,14 @@ namespace render
 			return true;
 		}
 
-		void DestroyVulkanShader(Device& device, ShaderHandle handle)
+		void DestroyVulkanShader(render::Device& device, ShaderHandle handle)
 		{
-			VulkanDevice& vk = *device.m_Vulkan;
+			render::vulkan::VulkanDevice& vk = *device.m_Vulkan;
 			VulkanShader& shader = vk.m_Shaders[handle.m_Index];
 
 			if (shader.m_Module != VK_NULL_HANDLE)
 			{
-				DeferredDestroy item;
+				render::vulkan::DeferredDestroy item;
 				item.m_Module = shader.m_Module;
 				DestroyOrDefer(vk, item);
 			}
@@ -3246,26 +2857,21 @@ namespace render
 		};
 
 		// Validates the bindless tier and shader modules; logs and returns false when the pipeline cannot be made.
-		static bool ValidateGraphicsPipelineDesc(Device& device, const GraphicsPipelineDesc& desc)
+		static bool ValidateGraphicsPipelineDesc(render::Device& device, const GraphicsPipelineDesc& desc)
 		{
-			VulkanDevice& vk = *device.m_Vulkan;
+			render::vulkan::VulkanDevice& vk = *device.m_Vulkan;
 
-			if (desc.m_IsBindless && !HasTier(device.m_Capabilities, DEVICE_TIER_BINDLESS))
+			if (desc.m_IsBindless && !HasTier(device.m_Capabilities, render::DEVICE_TIER_BINDLESS))
 			{
-				CORE_LOG_ERROR
-				(
-					"render: pipeline '%s' is bindless but the bindless tier is off",
-					desc.m_DebugName
-				);
+				CORE_LOG_ERROR("render: pipeline '%s' is bindless but the bindless tier is off", desc.m_DebugName);
 
 				return false;
 			}
 
 			const VulkanShader& vertex = vk.m_Shaders[desc.m_VertexShader.m_Index];
-			const bool isDepthOnly = desc.m_ColorFormat == TextureFormat::NONE;
+			const bool isDepthOnly = desc.m_ColorFormat == render::TextureFormat::NONE;
 			const bool hasFragment = !core::IsNullHandle(desc.m_FragmentShader);
-			const VulkanShader& fragment =
-				vk.m_Shaders[hasFragment ? desc.m_FragmentShader.m_Index : 0];
+			const VulkanShader& fragment = vk.m_Shaders[hasFragment ? desc.m_FragmentShader.m_Index : 0];
 
 			if (vertex.m_Module == VK_NULL_HANDLE ||
 				(hasFragment && fragment.m_Module == VK_NULL_HANDLE) ||
@@ -3281,15 +2887,14 @@ namespace render
 
 		// Fills the compat set keys and builds the layout; false (row cleared) when the layouts fail.
 		static bool CreateGraphicsPipelineLayout(
-			VulkanDevice& vk,
+			render::vulkan::VulkanDevice& vk,
 			VulkanGraphicsPipeline& pipeline,
 			const GraphicsPipelineDesc& desc
 		)
 		{
 			const VulkanShader& vertex = vk.m_Shaders[desc.m_VertexShader.m_Index];
 			const bool hasFragment = !core::IsNullHandle(desc.m_FragmentShader);
-			const VulkanShader& fragment =
-				vk.m_Shaders[hasFragment ? desc.m_FragmentShader.m_Index : 0];
+			const VulkanShader& fragment = vk.m_Shaders[hasFragment ? desc.m_FragmentShader.m_Index : 0];
 
 			if (desc.m_IsBindless)
 			{
@@ -3327,21 +2932,12 @@ namespace render
 				};
 			}
 
-			pipeline.m_Layout = CreatePipelineSetLayouts
-			(
-				vk,
-				pipeline.m_SetKeys,
-				pipeline.m_SetLayouts,
-				COMPAT_SET_COUNT
-			);
+			pipeline.m_Layout =
+				CreatePipelineSetLayouts(vk, pipeline.m_SetKeys, pipeline.m_SetLayouts, render::vulkan::COMPAT_SET_COUNT);
 
 			if (pipeline.m_Layout == VK_NULL_HANDLE)
 			{
-				CORE_LOG_ERROR
-				(
-					"render: pipeline '%s' failed to make its layouts",
-					desc.m_DebugName
-				);
+				CORE_LOG_ERROR("render: pipeline '%s' failed to make its layouts", desc.m_DebugName);
 
 				pipeline = VulkanGraphicsPipeline{};
 
@@ -3366,7 +2962,7 @@ namespace render
 					.binding = i,
 					.stride = desc.m_Slots[i].m_Stride,
 					.inputRate = desc.m_Slots[i].m_IsPerInstance ? VK_VERTEX_INPUT_RATE_INSTANCE
-																 : VK_VERTEX_INPUT_RATE_VERTEX,
+						: VK_VERTEX_INPUT_RATE_VERTEX,
 				};
 			}
 
@@ -3417,10 +3013,10 @@ namespace render
 				.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO,
 				.polygonMode = VK_POLYGON_MODE_FILL,
 				.cullMode = desc.m_IsBackFaceCullingEnabled
-					? static_cast<VkCullModeFlags>(VK_CULL_MODE_BACK_BIT)
-					: static_cast<VkCullModeFlags>(VK_CULL_MODE_NONE),
+				? static_cast<VkCullModeFlags>(VK_CULL_MODE_BACK_BIT)
+															: static_cast<VkCullModeFlags>(VK_CULL_MODE_NONE),
 				.frontFace = desc.m_IsFrontFaceClockwise ? VK_FRONT_FACE_CLOCKWISE
-														 : VK_FRONT_FACE_COUNTER_CLOCKWISE,
+				: VK_FRONT_FACE_COUNTER_CLOCKWISE,
 				.lineWidth = 1.0f,
 			};
 
@@ -3448,8 +3044,9 @@ namespace render
 				.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE,
 				.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA,
 				.alphaBlendOp = VK_BLEND_OP_ADD,
-				.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT |
-					VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT,
+				.colorWriteMask =
+					VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT |
+				VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT,
 			};
 
 			states.m_Blend =
@@ -3472,16 +3069,15 @@ namespace render
 		// Builds every create-info into states; states must stay alive until vkCreateGraphicsPipelines returns.
 		static void FillGraphicsPipelineStates(
 			GraphicsPipelineStates& states,
-			VulkanDevice& vk,
+			render::vulkan::VulkanDevice& vk,
 			VulkanGraphicsPipeline& pipeline,
 			const GraphicsPipelineDesc& desc
 		)
 		{
 			const VulkanShader& vertex = vk.m_Shaders[desc.m_VertexShader.m_Index];
-			const bool isDepthOnly = desc.m_ColorFormat == TextureFormat::NONE;
+			const bool isDepthOnly = desc.m_ColorFormat == render::TextureFormat::NONE;
 			const bool hasFragment = !core::IsNullHandle(desc.m_FragmentShader);
-			const VulkanShader& fragment =
-				vk.m_Shaders[hasFragment ? desc.m_FragmentShader.m_Index : 0];
+			const VulkanShader& fragment = vk.m_Shaders[hasFragment ? desc.m_FragmentShader.m_Index : 0];
 
 			states.m_Stages[0] =
 			{
@@ -3502,13 +3098,13 @@ namespace render
 			FillGraphicsVertexInput(states, pipeline, desc);
 			FillGraphicsFixedFunction(states, desc, isDepthOnly);
 
-			states.m_ColorFormat = ToVulkanFormat(desc.m_ColorFormat);
+			states.m_ColorFormat = render::vulkan::ToVulkanFormat(desc.m_ColorFormat);
 			states.m_Rendering =
 			{
 				.sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO,
 				.colorAttachmentCount = isDepthOnly ? 0u : 1u,
 				.pColorAttachmentFormats = &states.m_ColorFormat,
-				.depthAttachmentFormat = ToVulkanFormat(desc.m_DepthFormat),
+				.depthAttachmentFormat = render::vulkan::ToVulkanFormat(desc.m_DepthFormat),
 			};
 
 			states.m_Info =
@@ -3530,12 +3126,12 @@ namespace render
 		}
 
 		bool CreateVulkanGraphicsPipeline(
-			Device& device,
+			render::Device& device,
 			GraphicsPipelineHandle handle,
 			const GraphicsPipelineDesc& desc
 		)
 		{
-			VulkanDevice& vk = *device.m_Vulkan;
+			render::vulkan::VulkanDevice& vk = *device.m_Vulkan;
 
 			if (!ValidateGraphicsPipelineDesc(device, desc))
 			{
@@ -3566,19 +3162,14 @@ namespace render
 
 			if (result != VK_SUCCESS)
 			{
-				CORE_LOG_ERROR
-				(
-					"render: Vulkan pipeline '%s' failed (VkResult %d)",
-					desc.m_DebugName,
-					static_cast<int>(result)
-				);
+				CORE_LOG_ERROR("render: Vulkan pipeline '%s' failed (VkResult %d)", desc.m_DebugName, static_cast<int>(result));
 
 				DestroyVulkanGraphicsPipeline(device, handle);
 
 				return false;
 			}
 
-			SetObjectName
+			render::vulkan::SetObjectName
 			(
 				vk,
 				VK_OBJECT_TYPE_PIPELINE,
@@ -3589,11 +3180,11 @@ namespace render
 			return true;
 		}
 
-		void DestroyVulkanGraphicsPipeline(Device& device, GraphicsPipelineHandle handle)
+		void DestroyVulkanGraphicsPipeline(render::Device& device, GraphicsPipelineHandle handle)
 		{
-			VulkanDevice& vk = *device.m_Vulkan;
+			render::vulkan::VulkanDevice& vk = *device.m_Vulkan;
 			VulkanGraphicsPipeline& pipeline = vk.m_GraphicsPipelines[handle.m_Index];
-			DeferredDestroy item;
+			render::vulkan::DeferredDestroy item;
 			item.m_Pipeline = pipeline.m_Pipeline;
 			// the bindless layout is shared
 			item.m_PipelineLayout = pipeline.m_IsBindless ? VK_NULL_HANDLE : pipeline.m_Layout;
@@ -3609,7 +3200,7 @@ namespace render
 
 		// Resets the row and builds the compute set layouts and pipeline layout; false (row cleared) on failure.
 		static bool CreateComputePipelineLayout(
-			VulkanDevice& vk,
+			render::vulkan::VulkanDevice& vk,
 			VulkanComputePipeline& pipeline,
 			const ComputePipelineDesc& desc
 		)
@@ -3618,7 +3209,7 @@ namespace render
 			pipeline.m_SetKeys[COMPUTE_SET_READ_ONLY] =
 			{ .m_SamplerCount = desc.m_SamplerCount,
 														  .m_StorageBufferCount =
-															  desc.m_ReadOnlyStorageBufferCount,
+				desc.m_ReadOnlyStorageBufferCount,
 														  .m_Stages = VK_SHADER_STAGE_COMPUTE_BIT };
 
 			pipeline.m_SetKeys[COMPUTE_SET_READ_WRITE] =
@@ -3630,24 +3221,14 @@ namespace render
 
 			pipeline.m_SetKeys[COMPUTE_SET_UNIFORMS] =
 			{ .m_UniformCount =
-															 desc.m_UniformBufferCount,
+				desc.m_UniformBufferCount,
 														 .m_Stages = VK_SHADER_STAGE_COMPUTE_BIT };
 
-			pipeline.m_Layout = CreatePipelineSetLayouts
-			(
-				vk,
-				pipeline.m_SetKeys,
-				pipeline.m_SetLayouts,
-				COMPUTE_SET_COUNT
-			);
+			pipeline.m_Layout = CreatePipelineSetLayouts(vk, pipeline.m_SetKeys, pipeline.m_SetLayouts, COMPUTE_SET_COUNT);
 
 			if (pipeline.m_Layout == VK_NULL_HANDLE)
 			{
-				CORE_LOG_ERROR
-				(
-					"render: compute pipeline '%s' failed to make its layouts",
-					desc.m_DebugName
-				);
+				CORE_LOG_ERROR("render: compute pipeline '%s' failed to make its layouts", desc.m_DebugName);
 
 				pipeline = VulkanComputePipeline{};
 
@@ -3657,21 +3238,13 @@ namespace render
 			return true;
 		}
 
-		bool CreateVulkanComputePipeline(
-			Device& device,
-			ComputePipelineHandle handle,
-			const ComputePipelineDesc& desc
-		)
+		bool CreateVulkanComputePipeline(render::Device& device, ComputePipelineHandle handle, const ComputePipelineDesc& desc)
 		{
-			VulkanDevice& vk = *device.m_Vulkan;
+			render::vulkan::VulkanDevice& vk = *device.m_Vulkan;
 
 			if (desc.m_Spirv == nullptr || desc.m_SpirvSize == 0)
 			{
-				CORE_LOG_ERROR
-				(
-					"render: compute pipeline '%s' has no SPIR-V blob",
-					desc.m_DebugName
-				);
+				CORE_LOG_ERROR("render: compute pipeline '%s' has no SPIR-V blob", desc.m_DebugName);
 
 				return false;
 			}
@@ -3691,8 +3264,7 @@ namespace render
 				.pCode = reinterpret_cast<const u32*>(desc.m_Spirv),
 			};
 
-			if (vkCreateShaderModule(vk.m_Device, &moduleInfo, vk.m_AllocationCallbacks, &module) !=
-				VK_SUCCESS)
+			if (vkCreateShaderModule(vk.m_Device, &moduleInfo, vk.m_AllocationCallbacks, &module) != VK_SUCCESS)
 			{
 				DestroyVulkanComputePipeline(device, handle);
 
@@ -3736,7 +3308,7 @@ namespace render
 				return false;
 			}
 
-			SetObjectName
+			render::vulkan::SetObjectName
 			(
 				vk,
 				VK_OBJECT_TYPE_PIPELINE,
@@ -3747,9 +3319,9 @@ namespace render
 			return true;
 		}
 
-		bool CreateVulkanSampler(Device& device, SamplerHandle handle, const SamplerDesc& desc)
+		bool CreateVulkanSampler(render::Device& device, SamplerHandle handle, const SamplerDesc& desc)
 		{
-			VulkanDevice& vk = *device.m_Vulkan;
+			render::vulkan::VulkanDevice& vk = *device.m_Vulkan;
 			const auto toFilter = [](SamplerFilterMode filter)
 			{
 				return filter == SamplerFilterMode::NEAREST ? VK_FILTER_NEAREST : VK_FILTER_LINEAR;
@@ -3759,10 +3331,8 @@ namespace render
 			{
 				switch (address)
 				{
-				case SamplerAddressMode::MIRRORED_REPEAT:
-					return VK_SAMPLER_ADDRESS_MODE_MIRRORED_REPEAT;
-				case SamplerAddressMode::CLAMP_TO_EDGE:
-					return VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+				case SamplerAddressMode::MIRRORED_REPEAT: return VK_SAMPLER_ADDRESS_MODE_MIRRORED_REPEAT;
+				case SamplerAddressMode::CLAMP_TO_EDGE: return VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
 				case SamplerAddressMode::REPEAT: break;
 				}
 
@@ -3775,44 +3345,37 @@ namespace render
 				.magFilter = toFilter(desc.m_MagFilter),
 				.minFilter = toFilter(desc.m_MinFilter),
 				.mipmapMode = desc.m_MipFilter == SamplerFilterMode::NEAREST
-					? VK_SAMPLER_MIPMAP_MODE_NEAREST
-					: VK_SAMPLER_MIPMAP_MODE_LINEAR,
+				? VK_SAMPLER_MIPMAP_MODE_NEAREST
+																			 : VK_SAMPLER_MIPMAP_MODE_LINEAR,
 				.addressModeU = toAddress(desc.m_AddressU),
 				.addressModeV = toAddress(desc.m_AddressV),
 				.addressModeW = toAddress(desc.m_AddressW),
 				.compareEnable = desc.m_IsComparison ? VK_TRUE : VK_FALSE,
 				.compareOp =
-					desc.m_IsComparison ? VK_COMPARE_OP_LESS_OR_EQUAL
+				desc.m_IsComparison ? VK_COMPARE_OP_LESS_OR_EQUAL
 				: VK_COMPARE_OP_NEVER,
 				.maxLod = desc.m_UsesMips ? VK_LOD_CLAMP_NONE : 0.0f,
 			};
 
 			VkSampler sampler = VK_NULL_HANDLE;
 
-			if (vkCreateSampler(vk.m_Device, &info, vk.m_AllocationCallbacks, &sampler) !=
-				VK_SUCCESS)
+			if (vkCreateSampler(vk.m_Device, &info, vk.m_AllocationCallbacks, &sampler) != VK_SUCCESS)
 			{
 				CORE_LOG_ERROR("render: Vulkan sampler '%s' failed", desc.m_DebugName);
 
 				return false;
 			}
 
-			SetObjectName
-			(
-				vk,
-				VK_OBJECT_TYPE_SAMPLER,
-				reinterpret_cast<u64>(sampler),
-				desc.m_DebugName
-			);
+			render::vulkan::SetObjectName(vk, VK_OBJECT_TYPE_SAMPLER, reinterpret_cast<u64>(sampler), desc.m_DebugName);
 
 			vk.m_ExplicitSamplers[handle.m_Index] = sampler;
 
 			return true;
 		}
 
-		void DestroyVulkanSampler(Device& device, SamplerHandle handle)
+		void DestroyVulkanSampler(render::Device& device, SamplerHandle handle)
 		{
-			VulkanDevice& vk = *device.m_Vulkan;
+			render::vulkan::VulkanDevice& vk = *device.m_Vulkan;
 			VkSampler& sampler = vk.m_ExplicitSamplers[handle.m_Index];
 
 			if (sampler == VK_NULL_HANDLE)
@@ -3825,17 +3388,17 @@ namespace render
 				ForgetCachedSets(vk, PackSampler(handle));
 			}
 
-			DeferredDestroy item;
+			render::vulkan::DeferredDestroy item;
 			item.m_Sampler = sampler;
 			DestroyOrDefer(vk, item);
 			sampler = VK_NULL_HANDLE;
 		}
 
-		void DestroyVulkanComputePipeline(Device& device, ComputePipelineHandle handle)
+		void DestroyVulkanComputePipeline(render::Device& device, ComputePipelineHandle handle)
 		{
-			VulkanDevice& vk = *device.m_Vulkan;
+			render::vulkan::VulkanDevice& vk = *device.m_Vulkan;
 			VulkanComputePipeline& pipeline = vk.m_ComputePipelines[handle.m_Index];
-			DeferredDestroy item;
+			render::vulkan::DeferredDestroy item;
 			item.m_Pipeline = pipeline.m_Pipeline;
 			item.m_PipelineLayout = pipeline.m_Layout;
 			DestroyOrDefer(vk, item);
@@ -3849,7 +3412,7 @@ namespace render
 		}
 	} // namespace vulkan
 
-	bool GetVulkanPresentationHandles(const Device& device, VulkanPresentationHandles& handles)
+	bool GetVulkanPresentationHandles(const render::Device& device, VulkanPresentationHandles& handles)
 	{
 		handles = VulkanPresentationHandles{};
 
@@ -3873,7 +3436,7 @@ namespace render
 		return true;
 	}
 
-	VkImageView GetVulkanTextureView(const Device& device, TextureHandle handle)
+	VkImageView GetVulkanTextureView(const render::Device& device, render::TextureHandle handle)
 	{
 		if (device.m_Backend != DeviceBackend::VULKAN || device.m_Vulkan == nullptr ||
 			!core::IsHandleValid(device.m_Textures, handle))
@@ -3884,7 +3447,7 @@ namespace render
 		return device.m_Vulkan->m_Textures[handle.m_Index].m_View;
 	}
 
-	VkImageLayout GetVulkanTextureLayout(const Device& device, TextureHandle handle)
+	VkImageLayout GetVulkanTextureLayout(const render::Device& device, render::TextureHandle handle)
 	{
 		if (device.m_Backend != DeviceBackend::VULKAN || device.m_Vulkan == nullptr ||
 			!core::IsHandleValid(device.m_Textures, handle))
@@ -3895,7 +3458,7 @@ namespace render
 		return device.m_Vulkan->m_Textures[handle.m_Index].m_Layout;
 	}
 
-	void WaitVulkanDeviceIdle(Device& device)
+	void WaitVulkanDeviceIdle(render::Device& device)
 	{
 		if (device.m_Backend == DeviceBackend::VULKAN && device.m_Vulkan != nullptr &&
 			device.m_Vulkan->m_Device != VK_NULL_HANDLE)
