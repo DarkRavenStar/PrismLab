@@ -1,6 +1,7 @@
 // Source/Material/Bench/MaterialBench.cpp
 // Compile-time benchmark of the material compiler: lower + optimise + HLSL for chains of 20, 200 and 2000 nodes,
 // then one DXC compile (DXIL and SPIR-V) of the 200-node material when DXC is found. Results: Source/Material/README.md.
+// It also times InterpretImage (SIMD packets) against the per-pixel scalar Interpret loop it replaced (ms and MPix/s).
 // USAGE: prismlab_material_bench [--repeat N]
 #include <algorithm>
 #include <charconv>
@@ -8,10 +9,14 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <span>
+#include <vector>
 
 #include "ChainMaterial.h"
 
+#include "Core/SIMD.h"
 #include "Jobs/JobSystem.h"
+#include "Material/CompileSystem.h"
 #include "Material/Compiler.h"
 #include "Material/HLSLBackend.h"
 #include "Material/NodeCatalog.h"
@@ -20,6 +25,166 @@
 
 using namespace material;
 using namespace material::bench;
+namespace simd = core::simd;
+
+namespace
+{
+	constexpr u32 IMAGE_BENCH_SIZE = 256; // pixels per side
+	constexpr u32 IMAGE_BENCH_VALUE_COUNT = 3; // values per pixel, like the node thumbnails
+	constexpr double MILLISECONDS_PER_SECOND = 1e3;
+	constexpr double PIXELS_PER_MEGAPIXEL = 1e6;
+
+	// What InterpretImage did before the packet evaluator: one scalar Interpret per pixel, one ParallelFor item per row.
+	void InterpretImageScalar(
+		const MaterialContext& context,
+		const IR& ir,
+		u32 size,
+		std::span<const u32> valueIds,
+		std::vector<Vec4>& colors
+	)
+	{
+		const size_t perPixel = valueIds.size();
+		colors.assign(static_cast<size_t>(size) * size * perPixel, Vec4{});
+		jobs::ParallelFor
+		(
+			context.m_Jobs,
+			"material.interpret.scalar",
+			size,
+			1,
+			[&](u32 begin, u32 end, u32)
+			{
+				std::vector<Vec4> values;
+				MaterialSurface surface;
+
+				for (u32 y = begin; y < end; ++y)
+				{
+					for (u32 x = 0; x < size; ++x)
+					{
+						Interpret(ir, ImagePixelInputs(x, y, size, size), {}, values, &surface);
+						Vec4* out = &colors[(static_cast<size_t>(y) * size + x) * perPixel];
+
+						for (size_t k = 0; k < perPixel; ++k)
+						{
+							out[k] = values[valueIds[k]];
+						}
+					}
+				}
+			}
+		);
+	}
+
+	// Best-of-`repeat` seconds of the scalar loop (isPacket false) or of InterpretImage (true).
+	double TimeImage(
+		const MaterialContext& context,
+		const IR& ir,
+		std::span<const u32> valueIds,
+		bool isPacket,
+		int repeat,
+		std::vector<Vec4>& colors
+	)
+	{
+		double best = 1e9;
+
+		for (int r = 0; r < repeat; ++r)
+		{
+			const double start = NowSeconds();
+
+			if (isPacket)
+			{
+				InterpretImage(context, ir, {}, IMAGE_BENCH_SIZE, IMAGE_BENCH_SIZE, valueIds, colors);
+			}
+			else
+			{
+				InterpretImageScalar(context, ir, IMAGE_BENCH_SIZE, valueIds, colors);
+			}
+
+			best = std::min(best, NowSeconds() - start);
+		}
+
+		return best;
+	}
+
+	// Times both paths on the optimised chain material at 0 workers (one thread) and `workers` workers; false = the results differ.
+	bool BenchInterpretImage(const NodeCatalog& catalogue, u32 nodes, u32 workers, int repeat)
+	{
+		graph::Graph g = graph::CreateGraph({ .m_TypeRules = MakeTypeRules(), .m_ShouldRecordHistory = false });
+		BuildChain(g, catalogue, nodes);
+		IR ir;
+		std::vector<Diagnostic> diagnostics;
+		const bool isLowered = Lower(g, catalogue, {}, {}, ir, diagnostics);
+		graph::DestroyGraph(g);
+
+		if (!isLowered)
+		{
+			return false;
+		}
+
+		Optimize(ir);
+		const u32 valueIds[IMAGE_BENCH_VALUE_COUNT] = { 0, ir.Count() / 2, ir.Count() - 1 };
+		jobs::JobSystem jobSystem({ .m_WorkerThreadCount = workers });
+		const MaterialContext context{ .m_Jobs = &jobSystem };
+		std::vector<Vec4> scalarColors;
+		std::vector<Vec4> packetColors;
+		const double scalarSeconds = TimeImage(context, ir, valueIds, false, repeat, scalarColors);
+		const double packetSeconds = TimeImage(context, ir, valueIds, true, repeat, packetColors);
+		const double megapixels = static_cast<double>(IMAGE_BENCH_SIZE) * IMAGE_BENCH_SIZE / PIXELS_PER_MEGAPIXEL;
+		const bool isSame = scalarColors.size() == packetColors.size() &&
+			(!simd::IS_BITWISE_EXACT ||
+			 std::memcmp(scalarColors.data(), packetColors.data(), scalarColors.size() * sizeof(Vec4)) == 0);
+
+		std::printf
+		(
+			"%-8u %-8u %-12.3f %-12.2f %-12.3f %-12.2f %-8.2f %s\n",
+			ir.Count(),
+			workers,
+			scalarSeconds * MILLISECONDS_PER_SECOND,
+			megapixels / scalarSeconds,
+			packetSeconds * MILLISECONDS_PER_SECOND,
+			megapixels / packetSeconds,
+			scalarSeconds / packetSeconds,
+			isSame ? "same" : "DIFFERENT"
+		);
+
+		return isSame;
+	}
+
+	bool BenchInterpretImages(const NodeCatalog& catalogue, int repeat)
+	{
+		std::printf
+		(
+			"\nInterpretImage %ux%u, %u values per pixel (SIMD level %s); before = per-pixel scalar Interpret\n",
+			IMAGE_BENCH_SIZE,
+			IMAGE_BENCH_SIZE,
+			IMAGE_BENCH_VALUE_COUNT,
+			simd::LevelName(simd::ACTIVE_LEVEL)
+		);
+
+		std::printf
+		(
+			"%-8s %-8s %-12s %-14s %-12s %-14s %-8s %s\n",
+			"instrs",
+			"workers",
+			"before ms",
+			"before MPix/s",
+			"after ms",
+			"after MPix/s",
+			"speedup",
+			"result"
+		);
+
+		bool isAllSame = true;
+
+		for (const u32 nodes : { 20u, 200u })
+		{
+			for (const u32 workers : { 0u, 4u })
+			{
+				isAllSame = BenchInterpretImage(catalogue, nodes, workers, repeat) && isAllSame;
+			}
+		}
+
+		return isAllSame;
+	}
+} // namespace
 
 int main(int argc, char** argv)
 {
@@ -128,6 +293,13 @@ int main(int argc, char** argv)
 		);
 
 		graph::DestroyGraph(g);
+	}
+
+	if (!BenchInterpretImages(catalogue, repeat))
+	{
+		std::printf("InterpretImage differs from the scalar loop\n");
+
+		return 1;
 	}
 
 	if (FindDxc().empty())

@@ -2495,7 +2495,7 @@ TEST_CASE("ShaderServiceTypesAreReflected")
 	CHECK(optimize->m_FieldCount == 4);
 }
 
-// The interpreter image equals a per-pixel serial Interpret at any worker count, and moves the ParallelFor counter by one item per row.
+// The interpreter image equals a per-pixel serial Interpret at any worker count, and moves the ParallelFor counter by ImageSlotCount items (one logical scratch slot each).
 TEST_CASE("InterpretImageMatchesPerPixelInterpretAndUsesTheJobSystem")
 {
 	constexpr u32 IMAGE_WIDTH = 17;
@@ -2535,7 +2535,12 @@ TEST_CASE("InterpretImageMatchesPerPixelInterpretAndUsesTheJobSystem")
 		InterpretImage({ .m_Jobs = &jobSystem }, ir, {}, IMAGE_WIDTH, IMAGE_HEIGHT, valueIds, colors);
 
 		const jobs::JobStats after = jobs::GetJobStats(jobSystem);
-		CHECK(after.m_ParallelForItemCount - before.m_ParallelForItemCount == IMAGE_HEIGHT);
+		CHECK
+		(
+			after.m_ParallelForItemCount - before.m_ParallelForItemCount ==
+			ImageSlotCount({ .m_Jobs = &jobSystem }, IMAGE_HEIGHT)
+		);
+
 		REQUIRE(colors.size() == reference.size());
 		CHECK(std::memcmp(colors.data(), reference.data(), colors.size() * sizeof(Vec4)) == 0);
 	}

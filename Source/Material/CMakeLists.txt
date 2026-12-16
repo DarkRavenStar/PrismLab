@@ -1,7 +1,7 @@
 # Source/Material/CMakeLists.txt
 # prismlab_material: node catalogue (Nodes/*.meta through metagen), graph -> IR lowering, optimiser, CPU interpreter,
 # HLSL backend, DXC shader service with cache. Tests and the compile benchmark are host-only (they need metagen).
-add_library(prismlab_material STATIC NodeCatalog.cpp CompileSystem.cpp IR.cpp Compiler.cpp HLSLBackend.cpp ShaderService.cpp ShaderCache.cpp DxcInProcess.cpp GlslangCompiler.cpp
+add_library(prismlab_material STATIC NodeCatalog.cpp CompileSystem.cpp IR.cpp Compiler.cpp InterpretPacket.cpp HLSLBackend.cpp ShaderService.cpp ShaderCache.cpp DxcInProcess.cpp GlslangCompiler.cpp
     MaterialXDocument.cpp MaterialXMapping.cpp MaterialXExport.cpp MaterialXImport.cpp MaterialXBatch.cpp)
 add_library(prismlab::material ALIAS prismlab_material)
 target_include_directories(prismlab_material PUBLIC ..)
@@ -84,7 +84,7 @@ endif()
 metagen_target(prismlab_material HEADERS ShaderService.h Compiler.h TABLES Nodes/material_nodes.meta)
 
 if(PRISMLAB_BUILD_TESTS)
-    engine_add_tests(prismlab_material_tests SOURCES Tests/MaterialTests.cpp Tests/MaterialXTests.cpp Tests/GlslangTests.cpp LIBS prismlab::material engine::core_study)
+    engine_add_tests(prismlab_material_tests SOURCES Tests/MaterialTests.cpp Tests/MaterialXTests.cpp Tests/GlslangTests.cpp Tests/InterpretPacketTests.cpp LIBS prismlab::material engine::core_study)
     target_compile_definitions(prismlab_material_tests PRIVATE PRISMLAB_MATERIAL_TEST_DIRECTORY="${CMAKE_CURRENT_SOURCE_DIR}/Tests")
     set_tests_properties(prismlab_material_tests PROPERTIES SKIP_RETURN_CODE 77)  # engine::test::EXIT_SKIPPED
     if(PRISMLAB_REQUIRE_DXC)  # the option of Source/Render: the DXC tests then fail instead of skipping

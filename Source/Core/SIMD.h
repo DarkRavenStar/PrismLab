@@ -142,6 +142,14 @@ namespace core::simd
 	{
 		return { _mm_cmpge_ps(a.m_Native, b.m_Native) };
 	}
+	inline Float4 Greater(Float4 a, Float4 b)
+	{
+		return { _mm_cmpgt_ps(a.m_Native, b.m_Native) };
+	}
+	inline Float4 Less(Float4 a, Float4 b)
+	{
+		return { _mm_cmplt_ps(a.m_Native, b.m_Native) };
+	}
 	inline Float4 And(Float4 a, Float4 b)
 	{
 		return { _mm_and_ps(a.m_Native, b.m_Native) };
@@ -233,6 +241,14 @@ namespace core::simd
 	inline Float4 GreaterEqual(Float4 a, Float4 b)
 	{
 		return { vreinterpretq_f32_u32(vcgeq_f32(a.m_Native, b.m_Native)) };
+	}
+	inline Float4 Greater(Float4 a, Float4 b)
+	{
+		return { vreinterpretq_f32_u32(vcgtq_f32(a.m_Native, b.m_Native)) };
+	}
+	inline Float4 Less(Float4 a, Float4 b)
+	{
+		return { vreinterpretq_f32_u32(vcltq_f32(a.m_Native, b.m_Native)) };
 	}
 	inline Float4 And(Float4 a, Float4 b)
 	{
@@ -424,6 +440,30 @@ namespace core::simd
 			[](f32 x, f32 y)
 			{
 				return x >= y ? 1.0f : 0.0f;
+			}
+		);
+	}
+	inline Float4 Greater(Float4 a, Float4 b)
+	{
+		return scalar_backend::PerLane
+		(
+			a,
+			b,
+			[](f32 x, f32 y)
+			{
+				return x > y ? 1.0f : 0.0f;
+			}
+		);
+	}
+	inline Float4 Less(Float4 a, Float4 b)
+	{
+		return scalar_backend::PerLane
+		(
+			a,
+			b,
+			[](f32 x, f32 y)
+			{
+				return x < y ? 1.0f : 0.0f;
 			}
 		);
 	}

@@ -68,9 +68,11 @@ namespace material
 
 	// Evaluates `ir` at every pixel centre of a width x height image over the unit square (uv = position.xy = pixel centre / size,
 	// normal and view direction +z, no textures) and stores the values of the instructions in `valueIds` per pixel:
-	// colors[(y * width + x) * valueIds.size() + k] = value valueIds[k] at pixel (x, y). `colors` is resized. One ParallelFor item per
-	// image row, each chunk with its own scratch; the result is the same for any worker count. Without a job system (null) the
-	// rows run inline. Zone material::InterpretImage.
+	// colors[(y * width + x) * valueIds.size() + k] = value valueIds[k] at pixel (x, y). `colors` is resized. Four pixels of a
+	// row at a time through the SIMD packet evaluator (InterpretPacket.h), the 1 .. 3 pixels left at a row end through Interpret;
+	// every value equals what Interpret gives that pixel. ImageSlotCount ParallelFor items, each owning one scratch that is
+	// allocated before the dispatch (no allocation inside a job) and the rows slot, slot + count, ...; the result is the same
+	// for any worker count. Without a job system (null) the items run inline. Zone material::InterpretImage.
 	void InterpretImage
 	(
 		const MaterialContext& context,
@@ -81,6 +83,10 @@ namespace material
 		std::span<const u32> valueIds,
 		std::vector<Vec4>& colors
 	);
+
+	// The ParallelFor items (logical scratch slots) InterpretImage uses for an image `height` rows high: a small multiple of the
+	// job system's thread count, at most one per row.
+	u32 ImageSlotCount(const MaterialContext& context, u32 height);
 
 	// The inputs InterpretImage gives pixel (x, y) of a width x height image (exposed so a reference loop can use the same ones).
 	MaterialInputs ImagePixelInputs(u32 x, u32 y, u32 width, u32 height);

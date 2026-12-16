@@ -159,7 +159,7 @@ if(PRISMLAB_BUILD_TESTS AND NOT ANDROID)
     # itself. Off screen (a software SDL_Renderer on a surface); exit code 77 = skipped (no GPU, no shaders or no DXC).
     add_executable(prismlab_editor_gpu_tests Tests/SharedGPUTest.cpp EditorGPU.cpp StressGPU.cpp ModelViewerGPU.cpp)
     target_link_libraries(prismlab_editor_gpu_tests
-        PRIVATE engine::quiet_crash_dialogs prismlab::editor prismlab::render_gpu engine::jobs engine::platform ${PRISMLAB_SDL_TARGET})
+        PRIVATE engine::quiet_crash_dialogs prismlab::editor prismlab::render_gpu prismlab_vulkan_thirdparty engine::jobs engine::platform ${PRISMLAB_SDL_TARGET})
     engine_target_warnings(prismlab_editor_gpu_tests)
     engine_embed_manifest(prismlab_editor_gpu_tests)
     if(TARGET prismlab_render_shaders)  # without Python no shader target exists and configure must not fail

@@ -5,6 +5,7 @@
 // bound a single changed rounding of the last addition cannot exceed.
 #include <cfloat>
 #include <cmath>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -162,6 +163,12 @@ TEST_CASE("SimdVectorOperationsMatchScalarMath")
 	simd::Store(out, simd::Select(simd::GreaterEqual(simd::Load(a), simd::Load(b)), simd::Splat(1.0f), simd::Splat(2.0f)));
 
 	CHECK((out[0] == 1.0f && out[1] == 2.0f && out[2] == 1.0f && out[3] == 1.0f));
+	// Greater: lanes 0 and 3 (1.5 > -0.5, 8 > -8); Less: lane 1 only (-2 < 4). Equal lanes (lane 2) and NaN are false for both.
+	CHECK(simd::MoveMask(simd::Greater(simd::Load(a), simd::Load(b))) == 9u);
+	CHECK(simd::MoveMask(simd::Less(simd::Load(a), simd::Load(b))) == 2u);
+	const simd::Float4 notANumber = simd::Splat(std::numeric_limits<f32>::quiet_NaN());
+	CHECK(simd::MoveMask(simd::Greater(notANumber, simd::Load(b))) == 0u);
+	CHECK(simd::MoveMask(simd::Less(simd::Load(a), notANumber)) == 0u);
 	simd::Float4 r0 = simd::Set(0, 1, 2, 3);
 	simd::Float4 r1 = simd::Set(4, 5, 6, 7);
 	simd::Float4 r2 = simd::Set(8, 9, 10, 11);

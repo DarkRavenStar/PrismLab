@@ -9,6 +9,8 @@
 //              bucket (compacted), zero-instance draws after them, and the draw count (read by vkCmdDrawIndexedIndirectCount)
 //   CSScatter  one thread per instance: has a position? then write its row at bucket offset + position (no second test)
 //   CSHistory  one thread per instance: remember for the next frame whether it passed frustum and occlusion tests, and count them
+//   CSHistoryWave  the same with at most two atomics per wave (the wave's frustum and not-occluded counts); used on devices with the
+//              wave-ops tier, CSHistory elsewhere
 // "Visible" depends on the mode (g_CullParameters.mode):
 //   0  frustum only: the pass bit in the mask and a sphere against six planes (the same test as render::CullInstances)
 //   1  occlusion phase 1: frustum, and the instance was drawn last frame (g_History != 0): drawn without an occlusion test
@@ -30,6 +32,7 @@
 // shader: CSOffsets cs
 // shader: CSScatter cs
 // shader: CSHistory cs
+// shader: CSHistoryWave cs
 
 // CullRecord (m_Sphere: world-space centre and radius; m_Mesh: mesh pool slot; m_PassMask: pass mask, 0 = free row), MeshRecord
 // and DrawIndexedArguments (VkDrawIndexedIndirectCommand, SDL_GPUIndexedIndirectDrawCommand) come from the C++ structs
@@ -577,4 +580,46 @@ groupshared uint2 g_Scan[OFFSETS_GROUP_SIZE];
 	}
 
 	g_History[id.x] = remembered;
+}
+
+	// CSHistory with one atomic per counter and wave instead of one per row (devices with the wave-ops tier, selected by GPUCuller.cpp;
+	// same bindings and dispatch). Only subgroup basic and ballot operations (WaveActiveCountBits, WaveIsFirstLane), the ones the
+	// Vulkan device probe requires, so it is an ordinary entry: shader model 6.0 and Vulkan 1.1.
+	[numthreads(64, 1, 1)] void CSHistoryWave(uint3 id : SV_DispatchThreadID)
+{
+	// No early return: the wave operations below need every lane of the wave to reach them; rows past the end count as false.
+	const bool isRow = id.x < g_CullParameters.instanceCount;
+	bool inFrustum = false;
+	bool notOccluded = false;
+
+	if (isRow)
+	{
+		const CullRecord record = g_CullRecords[id.x];
+		inFrustum = IsInFrustum(record);
+
+		if (inFrustum)
+		{
+			notOccluded = !IsOccluded(record.m_Sphere);
+		}
+
+		g_History[id.x] = notOccluded ? 1u : 0u;
+	}
+
+	const uint frustumCount = WaveActiveCountBits(inFrustum);
+	const uint notOccludedCount = WaveActiveCountBits(notOccluded);
+
+	if (WaveIsFirstLane())
+	{
+		uint previous;
+
+		if (frustumCount != 0)
+		{
+			InterlockedAdd(g_State[StateExtraWord(STATE_FRUSTUM_COUNT)], frustumCount, previous);
+		}
+
+		if (notOccludedCount != 0)
+		{
+			InterlockedAdd(g_State[StateExtraWord(STATE_NOT_OCCLUDED_COUNT)], notOccludedCount, previous);
+		}
+	}
 }

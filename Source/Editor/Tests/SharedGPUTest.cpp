@@ -25,6 +25,7 @@
 #include "Editor/OutlinerPanel.h"
 #include "Editor/StressGPU.h"
 #include "Jobs/JobSystem.h"
+#include "Render/Vulkan/VulkanPresentation.h"
 
 namespace
 {
@@ -240,6 +241,100 @@ namespace
 		CheckStressPictureSize(*panels, editorGpu, inputs, STRESS_AREA_4K, "a 3840 x 2160 area is rendered 1:1");
 
 		DestroyPanels(*panels, editorGpu);
+	}
+
+	// Native Vulkan (no SDL_Renderer, the renderer's colour target is sampled by the UI itself): resizing and recreating the
+	// stress renderer under the validation layer reports nothing, keeps drawing, and never leaves the panel pointing at a
+	// destroyed colour target.
+	void RunNativeVulkanRecreate(const SharedInputs& inputs)
+	{
+		std::printf("native Vulkan stress resize and recreate\n");
+		SDL_Window* const window = SDL_CreateWindow("stress-native-vulkan", 64, 64, SDL_WINDOW_VULKAN | SDL_WINDOW_HIDDEN);
+
+		if (window == nullptr)
+		{
+			std::printf("SKIP: no Vulkan window: %s\n", SDL_GetError());
+
+			return;
+		}
+
+		SDL_setenv_unsafe("PRISMLAB_VULKAN_VALIDATION", "1", 1);
+		editor::EditorGPU editorGpu;
+		editorGpu.m_Context = { .m_Jobs = inputs.m_Jobs };
+		editor::AttachEditorGPUWindow(editorGpu, window);
+		const std::unique_ptr<Panels> panels = std::make_unique<Panels>();
+		PreparePanels(*panels);
+		SharedInputs nativeInputs = inputs;
+		nativeInputs.m_Renderer = nullptr;
+
+		for (int frame = 0; frame < MAXIMUM_FRAME_COUNT && !AreDrawn(*panels, STRESS_BIT); ++frame)
+		{
+			UpdatePanels(*panels, editorGpu, nativeInputs, STRESS_BIT);
+		}
+
+		if (!AreDrawn(*panels, STRESS_BIT))
+		{
+			std::printf("SKIP: no native Vulkan device\n");
+			DestroyPanels(*panels, editorGpu);
+			SDL_DestroyWindow(window);
+
+			return;
+		}
+
+		editor::StressGPU& gpu = panels->m_StressGPU;
+		const u32 messagesBefore = render::GetValidationMessageCount(editorGpu.m_Device);
+		std::printf("  validation layer %s\n", render::IsValidationActive(editorGpu.m_Device) ? "active" : "NOT active");
+		render::TextureHandle recordedTarget = gpu.m_Renderer.m_ColorTarget; // what the UI's descriptor was made from
+		bool isRecordedTargetAlive = true;
+
+		// the host's order: the UI samples last frame's target, the panel updates (resize or recreate), the UI records the new one
+		const auto step = [&](const char* what)
+		{
+			for (int frame = 0; frame < STRESS_RESIZE_FRAME_COUNT; ++frame)
+			{
+				UpdatePanels(*panels, editorGpu, nativeInputs, STRESS_BIT);
+				isRecordedTargetAlive = isRecordedTargetAlive &&
+					(core::IsNullHandle(recordedTarget) ||
+					 render::GetVulkanTextureView(editorGpu.m_Device, recordedTarget) != VK_NULL_HANDLE);
+
+				// the host publishes the target to the UI only while the panel has a picture
+				recordedTarget = gpu.m_HasPicture ? gpu.m_Renderer.m_ColorTarget : render::TextureHandle{};
+			}
+
+			std::printf("  %s: %u x %u, renderer serial %u\n", what, gpu.m_Width, gpu.m_Height, gpu.m_RendererSerial);
+		};
+
+		const u32 serialBefore = gpu.m_RendererSerial;
+		panels->m_StressRequest = STRESS_AREA_720P;
+		step("resize to 720p");
+		Check(gpu.m_Width == STRESS_AREA_720P.m_Width && gpu.m_HasPicture, "the target follows the area and draws again");
+		panels->m_Stress.m_InstanceCountIndex = 1;
+		editor::RebuildStressScene(panels->m_Stress);
+		step("recreate for 10000 instances");
+		Check(gpu.m_RendererSerial == serialBefore + 1 && gpu.m_HasPicture, "a new scene recreates the renderer and draws");
+		panels->m_StressRequest = STRESS_AREA_4K;
+		panels->m_Stress.m_InstanceCountIndex = 0;
+		editor::RebuildStressScene(panels->m_Stress);
+		step("resize and recreate together");
+		Check
+		(
+			gpu.m_Width == STRESS_AREA_4K.m_Width && gpu.m_HasPicture,
+			"resize and recreate in one frame draw at the new size"
+		);
+
+		Check(isRecordedTargetAlive, "the target the UI sampled last frame was never destroyed under it");
+
+		if (render::IsValidationActive(editorGpu.m_Device))
+		{
+			Check
+			(
+				render::GetValidationMessageCount(editorGpu.m_Device) == messagesBefore,
+				"the validation layer reported nothing"
+			);
+		}
+
+		DestroyPanels(*panels, editorGpu);
+		SDL_DestroyWindow(window);
 	}
 
 	// Draws the panels of `panelBits` on one EditorGPU until each has its picture, copies the pictures and shuts down.
@@ -476,6 +571,7 @@ int main(int argumentCount, char** arguments)
 
 	std::printf("stress picture follows its area\n");
 	RunStressResize(inputs);
+	RunNativeVulkanRecreate(inputs);
 	RunFailedDevice(inputs);
 
 	SDL_DestroyRenderer(renderer);

@@ -53,10 +53,14 @@ namespace
 		}
 	}
 
-	// True when a pending resize or renderer recreation needs the zero-readback wrapper retired first.
-	bool ShouldDeferForZeroReadbackWrapper(const editor::StressGPU& gpu, u32 requestedInstanceCount)
+	// True when a pending resize or renderer recreation would destroy what this frame's already-recorded UI draw data samples:
+	// the zero-readback SDL wrapper, or (native Vulkan, no SDL_Renderer) the colour target the panel published last frame.
+	bool ShouldDeferForPublishedPicture(const editor::StressGPU& gpu, u32 requestedInstanceCount, bool isNativeVulkan)
 	{
-		if (!gpu.m_UsesZeroReadback || gpu.m_Texture == nullptr)
+		const bool hasZeroReadbackWrapper = gpu.m_UsesZeroReadback && gpu.m_Texture != nullptr;
+		const bool hasNativePicture = isNativeVulkan && gpu.m_HasPicture;
+
+		if (!hasZeroReadbackWrapper && !hasNativePicture)
 		{
 			return false;
 		}
@@ -325,11 +329,13 @@ namespace editor
 			return gpu.m_Texture;
 		}
 
-		// If a zero-readback wrapper is live, this frame's already-recorded ImGui draw data may still reference it:
-		// retire the wrapper for one frame (keeping the backing colour target alive) and perform the resize/recreate next frame.
-		if (ShouldDeferForZeroReadbackWrapper(gpu, panel.m_BuiltInstanceCount))
+		// If a zero-readback wrapper is live (or, native Vulkan, a published colour target), this frame's already-recorded ImGui
+		// draw data may still reference it: retire it for one frame (keeping the backing colour target alive) and perform the
+		// resize/recreate next frame.
+		if (ShouldDeferForPublishedPicture(gpu, panel.m_BuiltInstanceCount, renderer == nullptr))
 		{
 			DeferRetireTexture(gpu);
+			gpu.m_HasPicture = false; // native Vulkan: the host publishes no texture this frame, so none is sampled by the next
 
 			return nullptr;
 		}

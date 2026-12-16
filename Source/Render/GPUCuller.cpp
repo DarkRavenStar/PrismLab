@@ -47,9 +47,27 @@ namespace
 		"CSHistory" };
 	// the count kernel for devices with the wave-ops tier: one atomic per bucket and wave (Cull.hlsl)
 	const char* const WAVE_COUNT_KERNEL_NAME = "CSCountWave";
+	// the history kernel for the same devices: at most two atomics per wave (Cull.hlsl)
+	const char* const WAVE_HISTORY_KERNEL_NAME = "CSHistoryWave";
 	constexpr u32 KERNEL_COUNT = 1; // index of CSCount
 	constexpr u32 KERNEL_OFFSETS = 2; // index of CSOffsets (a single group)
 	constexpr u32 KERNEL_HISTORY = 4;
+
+	// The entry point of kernel `k`: the wave variants of the count and history kernels on devices with the wave-ops tier.
+	const char* KernelEntryName(u32 k, bool usesWaveOps)
+	{
+		if (usesWaveOps && k == KERNEL_COUNT)
+		{
+			return WAVE_COUNT_KERNEL_NAME;
+		}
+
+		if (usesWaveOps && k == KERNEL_HISTORY)
+		{
+			return WAVE_HISTORY_KERNEL_NAME;
+		}
+
+		return KERNEL_NAMES[k];
+	}
 
 	// Makes `handle` a buffer of at least `bytes` (grown by half, BufferGrowth.h); the culler keeps no capacity of its own, so
 	// the current size comes from the buffer record.
@@ -329,7 +347,7 @@ namespace render
 
 		for (u32 k = 0; k < render::CULL_KERNEL_COUNT; ++k)
 		{
-			const char* const entry = k == KERNEL_COUNT && usesWaveOps ? WAVE_COUNT_KERNEL_NAME : KERNEL_NAMES[k];
+			const char* const entry = KernelEntryName(k, usesWaveOps);
 			std::vector<u8> spirv;
 			std::vector<u8> dxil;
 
