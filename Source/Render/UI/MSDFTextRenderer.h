@@ -47,6 +47,7 @@ namespace render
 		MSDFTextRenderer& renderer
 	);
 
+	// Releases GPU resources; the device must remain alive until this call, and the atlas through the last draw.
 	void DestroyMSDFTextRenderer(MSDFTextRenderer& renderer);
 
 	// Records one render pass into the device's current frame: clears `target` to `clearColor` (straight RGBA, 0..1), then draws

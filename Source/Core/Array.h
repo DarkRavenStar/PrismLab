@@ -103,6 +103,7 @@ namespace core
 		Allocator m_Allocator{};
 	};
 
+	// Growth may invalidate pointers and spans into the array; failure leaves it unchanged.
 	template <typename T>
 	[[nodiscard]] bool Reserve(Array<T>& array, u64 capacity)
 	{
@@ -184,18 +185,21 @@ namespace core
 		MARK_UNUSED(Push(array, value));
 	}
 
+	// Keeps the allocated capacity; existing elements are no longer part of the array.
 	template <typename T>
 	void Clear(Array<T>& array)
 	{
 		array.m_Count = 0;
 	}
 
+	// The view borrows the array storage and is invalidated if that storage moves or is freed.
 	template <typename T>
 	std::span<T> AsSpan(Array<T>& array)
 	{
 		return std::span<T>(array.m_Items, static_cast<size_t>(array.m_Count));
 	}
 
+	// The view borrows the array storage and is invalidated if that storage moves or is freed.
 	template <typename T>
 	std::span<const T> AsSpan(const Array<T>& array)
 	{

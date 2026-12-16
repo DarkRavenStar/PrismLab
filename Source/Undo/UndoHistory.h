@@ -364,14 +364,19 @@ namespace undo
 	// The id of a step that was dropped before it got a change (empty or cancelled) is given to the next new step.
 	u32 FindStepByID(const UndoHistory& history, u32 id);
 
+	// `step` must be a valid row index.
 	u32 ChildCount(const UndoHistory& history, u32 step);
 
+	// Both arguments must be valid row indices in the same history; either may be the result.
 	u32 CommonAncestor(const UndoHistory& history, u32 first, u32 second);
 
+	// `step` must be a valid row index; the view borrows history storage and may be invalidated by edits.
 	std::span<const UndoChange> StepChanges(const UndoHistory& history, u32 step);
 
+	// The view borrows the history byte arena and may be invalidated by edits or pruning.
 	std::span<const u8> OldBytes(const UndoHistory& history, const UndoChange& change);
 
+	// The view borrows the history byte arena and may be invalidated by edits or pruning.
 	std::span<const u8> NewBytes(const UndoHistory& history, const UndoChange& change);
 
 	// The side `direction` writes: old bytes for REVERT, new bytes for APPLY.

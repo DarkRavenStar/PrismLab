@@ -46,8 +46,8 @@ namespace editor
 	inline constexpr const char* ACTIVE_FIELD_PATH = "m_IsActive";
 
 	// Plans `edits` for the node `target`. A one-byte (bool) field also reaches every node of `selectedNodes`; the active field
-	// reaches `target` only and clears the flag on the other nodes of `liveNodes`. Changes that would not alter the stored bytes
-	// are left out. `rows` is indexed by node; every index in the spans must be valid.
+	// reaches `target` only and, when set, clears the flag on the other nodes of `liveNodes`. Unchanged bytes are left out.
+	// `rows` is indexed by node; every index in the spans must be valid.
 	NodeFieldChanges PlanNodeFieldChanges
 	(
 		std::span<const ui::NodeRow> rows,

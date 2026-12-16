@@ -47,6 +47,7 @@ namespace reflect
 		NESTING_TOO_DEEP,
 	};
 
+	// Returns static storage; unrecognized values produce "UNKNOWN".
 	const char* GetBinaryStatusName(BinaryStatus status);
 
 	struct BinaryHeader

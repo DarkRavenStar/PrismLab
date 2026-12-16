@@ -85,6 +85,7 @@ namespace render
 
 	BufferHandle ResolveGraphBuffer(const FrameGraphPassContext& context, FrameGraphBuffer buffer);
 
+	// Requires a compiled, error-free graph and an active frame. A failed result may follow partial recording.
 	FrameGraphExecuteResult ExecuteFrameGraph
 	(
 		const FrameGraph& graph,

@@ -194,6 +194,7 @@ namespace jobs
 	// thread: it is a plain record, not an atomic. The first read applies PRISMLAB_JOB_POLICY when that variable is set.
 	const JobPolicy& DefaultJobPolicy();
 
+	// Set before creating job systems and without concurrent policy reads or writes.
 	void SetDefaultJobPolicy(const JobPolicy& policy);
 
 	// Parses "key=value,key=value" over `base`. Keys: queue, wake, pfor, wait, blocking, background. A method value is the
@@ -491,6 +492,7 @@ namespace jobs
 		SubmitBackgroundJob(system, job);
 	}
 
+	// Returns false without running the job or changing its counter if it cannot be queued.
 	template <typename Function>
 	bool TrySubmitBackground(JobSystem& system, const char* name, Counter* counter, Function function)
 	{
@@ -572,6 +574,7 @@ namespace jobs
 		return system.m_WorkerThreadCount;
 	}
 
+	// Includes the creating thread.
 	inline u32 ThreadCount(const JobSystem& system)
 	{
 		return WorkerCount(system) + 1;

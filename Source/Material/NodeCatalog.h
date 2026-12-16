@@ -76,12 +76,17 @@ namespace material
 	// Adds the generated typed @node rows of Nodes/*.meta to `registry`; the generated records are part of every build, so this cannot fail.
 	void RegisterNodeRecords(reflect::Registry& registry);
 
+	// Replaces catalog; invalid records are skipped and diagnostics are appended to errors when non-null.
+	// Returns false if any record is invalid or no records were added; valid records remain in catalog.
 	bool BuildNodeCatalog(const reflect::Registry& registry, NodeCatalog& catalog, std::string* errors);
 
+	// Returns INVALID_TYPE when no name matches.
 	u32 FindNodeType(const NodeCatalog& catalogue, std::string_view name);
 
+	// Color and vec3 share F3; unrecognized types return NONE.
 	ValueType ValueTypeOf(SocketType type);
 
+	// Returns "?" for an unrecognized type.
 	const char* SocketTypeName(SocketType type);
 
 	// Adds a node of catalogue row `kind` with its sockets in catalogue order (the shape Lower expects).

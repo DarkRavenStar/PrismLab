@@ -44,6 +44,7 @@ namespace reflect
 		};
 	} // namespace detail
 
+	// The returned table has static storage; Vector must have contiguous elements and cannot be vector<bool>.
 	template <typename Vector>
 	constexpr const VectorOperations* VectorOperationsFor()
 	{

@@ -74,10 +74,13 @@ namespace editor
 		// Scene building helpers (no undo entries when followed by ResetHistory).
 		u32 AddSceneNode(const char* kindName, ui::Vec2 pos);
 
+		// Node indices must be valid; false if a named socket is missing or the graph rejects the link.
 		bool ConnectByName(u32 fromNode, const char* output, u32 toNode, const char* input);
 
+		// `node` must be valid; a missing input name leaves the document unchanged.
 		void SetInputValue(u32 node, const char* input, f32 value);
 
+		// `node` must be valid; a missing input name leaves the document unchanged.
 		void SetInputColor(u32 node, const char* input, const ui::ColorRGBA& color);
 
 		void ResetHistory();

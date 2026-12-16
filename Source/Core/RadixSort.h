@@ -23,7 +23,7 @@ namespace core
 
 	// Sorts `count` items of `items` by the key bytes [firstByte, firstByte + byteCount), byte 0 the least significant;
 	// `digitOf(item, byte)` returns that byte (u8) of an item's key. `scratch` holds `count` items. Returns the buffer that holds
-	// the sorted items: `items` when an even number of passes ran, else `scratch`.
+	// the sorted items: `items` when an even number of passes ran, else `scratch`. A byteCount above 24 leaves items unchanged.
 	template <typename T, typename DigitOf>
 	T* RadixSortLsb(T* items, T* scratch, u32 count, u32 firstByte, u32 byteCount, DigitOf digitOf)
 	{

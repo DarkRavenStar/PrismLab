@@ -106,6 +106,7 @@ namespace render
 	static_assert(offsetof(PBRMaterialConstants, m_UvTranslation) == 144 + PBR_TEXTURE_SLOT_COUNT * 16);
 	static_assert(sizeof(PBRMaterialConstants) == 144 + PBR_TEXTURE_SLOT_COUNT * 16 + (PBR_TEXTURE_SLOT_COUNT + 1) / 2 * 16);
 
+	// The reference belongs to material; an unknown slot selects its clearcoat normal texture.
 	const ModelTextureSlot& PBRSlotOf(const ModelMaterial& material, u32 slot);
 
 	// Fills every member from the material (factors, IOR to reflectance, emissive strength, alpha mode, feature bits,

@@ -29,12 +29,13 @@ namespace core
 	// nullptr when out of memory. The block is aligned to max(alignment, 16).
 	[[nodiscard]] void* AllocateUnsized(Allocator allocator, u64 size, u64 alignment = MALLOC_ALIGNMENT);
 
-	// memory == nullptr allocates; newSize == 0 frees and returns nullptr; on failure returns nullptr and `memory` stays
-	// valid (C realloc semantics). The alignment must be the one the block was allocated with.
+	// A null memory pointer allocates, including for zero size; otherwise zero size frees and returns nullptr.
+	// On failure memory stays valid. The alignment must match the block's original alignment.
 	[[nodiscard]] void* ReallocateUnsized(Allocator allocator, void* memory, u64 newSize, u64 alignment = MALLOC_ALIGNMENT);
 
 	void FreeUnsized(Allocator allocator, void* memory); // nullptr is ignored
 
+	// Returns 0 for nullptr; otherwise memory must be an unsized allocation.
 	u64 GetUnsizedAllocationSize(const void* memory);
 
 	// The user pointer every callback below receives.
@@ -58,6 +59,7 @@ namespace core
 
 	void MinizFree(void* user, void* memory);
 
+	// Returns nullptr on size overflow or allocation failure, leaving the original block valid.
 	void* MinizReallocate(void* user, void* memory, size_t itemCount, size_t itemSize);
 
 	// malloc / realloc / free shapes with a user pointer first (many C libraries).

@@ -23,7 +23,7 @@ namespace core
 		ERR,
 	};
 
-	// Receives each formatted line (no trailing newline). The default sink writes "[LEVEL] message" to stderr.
+	// Receives a formatted line in temporary storage; copy it to retain it after the callback returns.
 	using LogSink = void (*)(void* userData, LogLevel level, const char* message);
 
 	// The configuration of one log: plain data, so a test or a tool can own its own and read it in the debugger. The CORE_LOG
@@ -56,6 +56,7 @@ namespace core
 	// Formats one line and gives it to the context's sink when `level` passes its minimum.
 	void LogTo(const LogContext& context, LogLevel level, const char* format, ...) CORE_PRINTF_CHECK(3, 4);
 
+	// Uses the default context; file and line are ignored. Formatted output is limited to 1023 bytes.
 	void Log(LogLevel level, const char* file, int line, const char* format, ...) CORE_PRINTF_CHECK(4, 5);
 } // namespace core
 

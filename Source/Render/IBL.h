@@ -64,6 +64,7 @@ namespace render
 		return { values[0], values[1], values[2] };
 	}
 
+	// direction must be a unit vector; the result is linear RGB radiance.
 	core::Vec3 EvaluateSky(const SkyDesc& sky, core::Vec3 direction);
 
 	// Linear radiance in 6 faces of size x size texels, 4 floats per texel (alpha unused, 1).

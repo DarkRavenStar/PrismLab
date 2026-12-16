@@ -2,7 +2,7 @@
 // FlatMap<Key, Value>: an open-addressed hash table (linear probing, power-of-two capacity) in one contiguous slot array, for
 // tables that are filled and looked up but never shrink one entry at a time: no tree or bucket nodes, one allocation per growth
 // and none once Reserve covered the size. There is no erase; Clear drops every entry and keeps the memory.
-// Pointers and references into the map stay valid until the next insert that grows it.
+// Pointers and references into the map are invalidated by growth, clearing, assignment, or destruction.
 // Keys and values must be default constructible. Lookup takes any type the hash and `==` accept, so a string map answers a
 // std::string_view without building a std::string.
 // USAGE:
@@ -123,6 +123,7 @@ namespace core
 			m_Count = 0;
 		}
 
+		// Returns nullptr when the key is absent.
 		template <typename Query>
 		Value* Find(const Query& key)
 		{
@@ -130,6 +131,8 @@ namespace core
 
 			return index == NOT_FOUND ? nullptr : &m_Slots[index].m_Value;
 		}
+
+		// Returns nullptr when the key is absent.
 		template <typename Query>
 		const Value* Find(const Query& key) const
 		{
@@ -150,6 +153,8 @@ namespace core
 
 			return FindOrInsert(key, isNew);
 		}
+
+		// Sets `isNew` when a default-constructed value was inserted.
 		Value& FindOrInsert(const Key& key, bool& isNew)
 		{
 			if ((m_Count + 1) * LOAD_DENOMINATOR >= m_Slots.size() * LOAD_NUMERATOR)

@@ -171,6 +171,7 @@ namespace render
 
 	MaterialHandle AddMaterial(MaterialTable& table, const MaterialRecord& rec);
 
+	// A stale handle leaves the table unchanged.
 	void SetMaterial(MaterialTable& table, MaterialHandle handle, const MaterialRecord& record);
 
 	// ------------------------------------------------------------------------------------------------ dirty rows
@@ -199,6 +200,7 @@ namespace render
 		u64 m_TableId = 0; // that table's m_TableId at the last read
 	};
 
+	// Marks the entire block containing row for readers that have not seen the current version.
 	void MarkDirty(DirtyRows& dirty, u32 row);
 
 	// True when `reader` has not read this table yet, or read another one: it needs every row, not only the changed ones.
@@ -252,6 +254,7 @@ namespace render
 	// Returns the row, or INVALID_ROW when the mesh handle is stale. Rows stay put until RemoveInstance frees them.
 	u32 AddInstance(InstanceTable& table, const MeshTable& meshes, const InstanceDesc& desc);
 
+	// Free and out-of-range rows are ignored; a freed row can be reused by a later add.
 	void RemoveInstance(InstanceTable& table, u32 row);
 
 	// Skips a row that is out of range or free, and a row whose mesh was removed (stale handle): the row keeps its old
@@ -276,6 +279,7 @@ namespace render
 	// removed since the last call. A table follows one MeshTable.
 	void HideInstancesOfRemovedMeshes(InstanceTable& table, const MeshTable& meshes);
 
+	// Includes hidden rows that have not been removed.
 	u32 LiveInstanceCount(const InstanceTable& table);
 
 	// ------------------------------------------------------------------------------------------------ GPU records
@@ -351,10 +355,13 @@ namespace render
 	static_assert(sizeof(MeshRecordGPU) == 64);
 	static_assert(MAX_GPU_LOD_COUNT == 4, "MeshRecordGPU holds three simplified levels");
 
+	// The range must be within the table; out must hold range.m_Count records, starting at index 0.
 	void PackInstancesGPU(const InstanceTable& table, RowRange range, InstanceGPU* out);
 
+	// The range must be within the table; out must hold range.m_Count records, starting at index 0.
 	void PackInstancesPackedGPU(const InstanceTable& table, RowRange range, InstancePackedGPU* out);
 
+	// The range must be within the table; out must hold range.m_Count records, starting at index 0.
 	void PackCullRecords(const InstanceTable& table, RowRange range, CullRecordGPU* out);
 
 	// One MeshRecordGPU per pool slot up to the highest slot in use.

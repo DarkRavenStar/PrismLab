@@ -22,6 +22,7 @@ namespace core
 		void* m_Heap = nullptr; // mi_heap_t*; nullptr without mimalloc
 	};
 
+	// Returns an empty heap if creation fails or mimalloc is unavailable.
 	[[nodiscard]] MimallocHeap CreateMimallocHeap();
 
 	// mi_heap_destroy: frees every block still in the heap without visiting them one by one.

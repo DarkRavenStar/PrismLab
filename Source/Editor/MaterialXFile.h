@@ -43,7 +43,9 @@ namespace editor
 	// The open material document as MaterialX text. False (reason in the log) when the document is not a material graph.
 	bool ExportMaterialXText(Workspace& workspace, std::string& text);
 
+	// False on read or import failure; the existing document remains open and the reason is logged.
 	bool ImportMaterialXFile(Workspace& workspace, const char* path);
 
+	// False on export or write failure; the reason is logged.
 	bool ExportMaterialXFile(Workspace& workspace, const char* path);
 } // namespace editor

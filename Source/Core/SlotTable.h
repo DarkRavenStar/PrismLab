@@ -97,6 +97,7 @@ namespace core
 		return slot < table.m_Capacity && table.m_Rows[slot].m_NextFreeOrState == SLOT_STATE_IN_USE;
 	}
 
+	// `slot` must be less than the table capacity.
 	inline u32 GetSlotGeneration(const SlotTable& table, u32 slot)
 	{
 		return table.m_Rows[slot].m_Generation;

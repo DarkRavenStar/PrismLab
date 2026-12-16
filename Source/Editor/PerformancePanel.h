@@ -105,6 +105,7 @@ namespace editor
 		u32 m_HUDFrameCount = 0;
 	};
 
+	// Retains the latest sample and its frame time, evicting the oldest frame time when the history is full.
 	void PushPerformanceSample(PerformancePanel& panel, const PerformanceSample& sample);
 
 	// Nearest-rank percentiles of the frame times in the history; zero while it is empty.

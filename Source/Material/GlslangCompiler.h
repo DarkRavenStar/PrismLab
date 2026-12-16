@@ -20,5 +20,6 @@ namespace material
 
 	bool IsGlslangBuilt();
 
+	// Accepts SPIR-V requests with vertex or fragment profiles; failures leave the blob empty.
 	GlslangCompileOutput CompileGlslang(const ShaderRequest& request);
 } // namespace material

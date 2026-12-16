@@ -33,6 +33,8 @@ namespace core
 		using is_always_equal = std::false_type;
 
 		StdAllocator() = delete; // the allocator is always passed: no hidden heap
+
+		// The underlying allocator and its context must outlive the containers using this adapter.
 		explicit StdAllocator(Allocator allocator)
 			: m_Allocator(allocator) {}
 		template <typename Other>
@@ -40,6 +42,7 @@ namespace core
 			: m_Allocator(other.m_Allocator)
 		{}
 
+		// Aborts if the underlying allocator cannot satisfy the request.
 		T* allocate(size_t count)
 		{
 			void* memory = Allocate(m_Allocator, sizeof(T) * count, alignof(T));

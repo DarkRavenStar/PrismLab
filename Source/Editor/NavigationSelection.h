@@ -48,7 +48,9 @@ namespace editor
 		std::vector<NavigationFrameSnapshot> m_Frames;
 	};
 
+	// Replaces the snapshot with copies of the current rows and selection.
 	void CaptureNavigationSnapshot(NavigationSnapshot& snapshot, const ui::GraphView& view, const ui::CanvasState& canvas);
 
+	// Selects changed or new rows; if none changed, restores surviving selection.
 	void SelectNavigationChanges(const NavigationSnapshot& before, const ui::GraphView& after, ui::CanvasState& canvas);
 } // namespace editor

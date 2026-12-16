@@ -1,5 +1,5 @@
 // Source/Platform/FileWrite.h
-// Crash-safe file writing: the bytes go to a temporary file in the same folder and replace the target in one step.
+// Filesystem writes use a temporary file in the same folder and replace the target in one step.
 // One free function, no state.
 // Why: opening the target with "wb" truncates it at once, so a crash, a full disk or a power cut in the middle of a save
 // leaves the user with half a file and no old one. With a temporary file the target is either the old or the new content.
@@ -35,9 +35,10 @@ namespace platform
 	//   PERMISSION_DENIED the temporary file or the replace was refused (read-only target, another program holds it open
 	//                     without share-delete, e.g. an editor or a virus scanner);
 	//   IO_ERROR          write, flush or close failed (disk full).
-	// On any failure before the replace the temporary file is removed and the target is untouched. When only the replace
-	// fails the old target is untouched and `failedReplace` decides: by default the temporary file stays, so the new content
-	// is not lost (each such failed attempt leaves one file of its own).
+	// For content:// paths, the registered handler writes directly; replacement is not atomic.
+	// For filesystem paths, failure before replacement removes the temporary file and leaves the target untouched.
+	// If replacement fails, the old target is untouched and `failedReplace` decides whether the temporary file stays.
+	// By default it stays, preserving the new content; each failed attempt leaves one file of its own.
 	// Elsewhere than Windows the new file keeps the permissions of the file it replaces, where the file system allows it,
 	// and the folder is flushed after the rename so the replacement itself survives a power cut (also as far as the file
 	// system allows: a refused folder flush is not reported).

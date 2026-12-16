@@ -113,5 +113,6 @@ namespace render
 		return left.m_Stages == right.m_Stages && left.m_Access == right.m_Access && left.m_Layout == right.m_Layout;
 	}
 
+	// Returns a static string; unknown values return "?".
 	const char* TextureLayoutName(TextureLayout layout);
 } // namespace render

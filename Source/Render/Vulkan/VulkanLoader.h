@@ -20,6 +20,7 @@ namespace render
 		// Every true return is matched by one UnloadFunctions.
 		bool LoadGlobalFunctions();
 
+		// Selects a direct driver for the next load; null or empty selects the SDL loader. Ignored while loaded.
 		void SetDirectDriver(const char* libraryName);
 
 		// Loads the instance- and device-level entry points from `instance` and remembers it as live.

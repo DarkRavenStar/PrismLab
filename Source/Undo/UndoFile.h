@@ -84,6 +84,7 @@ namespace undo
 		DOCUMENT_CHANGED, // the document state the file was saved with is not the one now
 	};
 
+	// Returns a static string, or an empty string for an unrecognized status.
 	const char* GetUndoFileStatusName(UndoFileStatus status);
 
 	struct UndoFileContext

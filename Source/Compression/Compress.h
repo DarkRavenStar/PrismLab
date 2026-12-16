@@ -79,6 +79,7 @@ namespace compress
 	// OUT_OF_MEMORY for the output too: it allocates through the array's own allocator.
 	[[nodiscard]] Status Decompress(const void* frame, u64 frameSize, const CompressOptions& options, std::vector<u8>& out);
 
+	// Uses the array allocator for output; leaves `out` empty on failure. The input may overlap its storage.
 	[[nodiscard]] Status Decompress(const void* frame, u64 frameSize, const CompressOptions& options, core::Array<u8>& out);
 
 	// Upper bound of the frame Compress can produce for `size` bytes (for callers that reserve).

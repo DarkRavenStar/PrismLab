@@ -45,6 +45,7 @@ namespace core
 		}
 	} // namespace vulkan_detail
 
+	// The adaptor must outlive every Vulkan use of these callbacks; its allocator must be thread-safe.
 	inline VkAllocationCallbacks MakeVulkanAllocationCallbacks(LibraryAllocator& adaptor)
 	{
 		VkAllocationCallbacks callbacks{};

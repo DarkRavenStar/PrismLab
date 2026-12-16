@@ -138,7 +138,7 @@ namespace render
 	// a negative x scale, so the rotation stays a proper rotation.
 	void DecomposeAffine(const core::Affine& matrix, f32 (&translation)[3], f32 (&rotation)[4], f32 (&scale)[3]);
 
-	// Fills m_Bounds from the instances' primitive bounds.
+	// Fills m_BoundingSphere from the instances' primitive bounds.
 	void ComputeModelBounds(ModelAsset& model);
 
 	// Gives the model exactly `instanceCount` instances for load tests: copies of its instance list side by side on a cubic

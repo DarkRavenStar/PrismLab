@@ -40,8 +40,9 @@ namespace render
 	// plane 1 x 1 in XZ facing +Y. `detail` multiplies the tessellation (1 = default).
 	MeshGeometry MakeMesh(MeshShape shape, u32 detail = 1);
 
+	// Returns a static string, or "?" for an unknown shape.
 	const char* MeshShapeName(MeshShape shape);
 
-	// Sets m_Bounds to the bounding box centre and the farthest vertex distance from it.
+	// Sets m_BoundingSphere to the bounding box centre and the farthest vertex distance from it.
 	void ComputeBoundingSphere(MeshGeometry& mesh);
 } // namespace render

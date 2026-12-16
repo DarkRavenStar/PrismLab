@@ -191,17 +191,21 @@ namespace material
 
 	std::vector<f32> PackParameterBlock(const std::vector<ParameterPlace>& places, const std::vector<Vec4>& values);
 
+	// `value` and `index` must identify an existing instruction and one of its arguments.
 	u32 Argument(const IR& ir, u32 value, u32 index);
 
 	u32 ComponentCount(ValueType type); // F1..F4 -> 1..4, SURFACE -> 0
 
+	// Returns "?" for an out-of-range operation.
 	const char* OpKeyword(Op op);
 
+	// `type` must be a valid ValueType.
 	const char* ValueTypeName(ValueType type);
 
 	// Appends one instruction; returns its value id.
 	u32 AppendInstruction(IR& ir, Op op, ValueType type, std::initializer_list<u32> arguments, u32 immediate, SourceRef source);
 
+	// Appends an instruction and returns its value ID; argumentCount is stored in 8 bits.
 	u32 EmitArgs(IR& ir, Op op, ValueType type, const u32* arguments, u32 argumentCount, u32 immediate, SourceRef source);
 
 	// Stable text form (golden tests, the term inspector's "show IR"): one line per instruction,

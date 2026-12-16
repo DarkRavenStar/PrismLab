@@ -183,6 +183,8 @@ namespace render
 		f32 m_ParticleTimeStep = 1.0f / 60.0f; // time step of the particle simulation of this frame
 	};
 
+	// The device and context dependencies must outlive the renderer. False if the target or forward pipeline cannot be created;
+	// resources created by this call are released on failure.
 	bool CreateRenderer
 	(
 		Renderer& renderer,

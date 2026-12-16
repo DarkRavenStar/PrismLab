@@ -40,6 +40,7 @@ namespace ui
 		f32 m_LineGapEm = 0.0f;
 	};
 
+	// Both ranges include their endpoints; an extra range starting at zero is disabled.
 	bool CodepointInRanges(u32 codepoint, const FontSettings& settings);
 
 	// Kerning pairs for the glyphs already in `font` (stb_truetype: the 'kern' table and GPOS pair adjustments); em units.

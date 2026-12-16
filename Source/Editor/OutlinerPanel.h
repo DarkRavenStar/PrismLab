@@ -152,6 +152,7 @@ namespace editor
 	void UpdateOutliner(OutlinerPanel& panel);
 
 	// Editing operations (the mouse and keyboard paths of the panel call these).
+	// Non-additive selection replaces the selection; additive selection toggles the node. Dead handles are ignored.
 	void OutlinerSelect(OutlinerPanel& panel, scene::NodeHandle node, bool isAdditive);
 
 	void OutlinerBeginRename(OutlinerPanel& panel, scene::NodeHandle node);
@@ -161,6 +162,7 @@ namespace editor
 
 	scene::SceneResult OutlinerReparent(OutlinerPanel& panel, scene::NodeHandle node, scene::NodeHandle newParent);
 
+	// A successful addition clears the history and selects the new node; failure returns a handle with generation 0.
 	scene::NodeHandle OutlinerAddNode(OutlinerPanel& panel, scene::NodeHandle parent, const std::string& name);
 
 	// destroys the selected subtrees; the history is cleared (handles die)

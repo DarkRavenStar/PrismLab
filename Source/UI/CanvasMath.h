@@ -28,12 +28,17 @@ namespace ui
 	{
 		return (r.min + r.max) * 0.5f;
 	}
+
+	// Points on the boundary count as contained.
 	bool ContainsPoint(const Rect& r, Vec2 point);
 
+	// Shared edges count as contained.
 	bool ContainsRect(const Rect& outer, const Rect& inner);
 
+	// Rectangles touching at an edge or corner count as overlapping.
 	bool DoRectsOverlap(const Rect& a, const Rect& b);
 
+	// A negative amount shrinks the rectangle; its corners are not reordered.
 	Rect ExpandRect(const Rect& r, f32 amount);
 
 	Rect RectUnion(const Rect& a, const Rect& b);
@@ -65,8 +70,10 @@ namespace ui
 
 	Vec2 WorldToScreen(const View& view, Vec2 origin, Vec2 world);
 
+	// Requires a nonzero product of zoom and pixel scale.
 	Vec2 ScreenToWorld(const View& view, Vec2 origin, Vec2 screen);
 
+	// Requires a nonzero product of zoom and pixel scale.
 	Rect VisibleWorldRect(const View& view, Vec2 screenSize);
 
 	// The world point under `cursor` stays under `cursor`. `steps` are wheel notches (positive zooms in).
@@ -96,6 +103,7 @@ namespace ui
 	// Cubic with horizontal tangents; handle length follows the horizontal distance, clamped (world units).
 	Bezier MakeLinkCurve(Vec2 from, Vec2 to);
 
+	// t = 0 and t = 1 give the endpoints; values outside that range extrapolate.
 	Vec2 EvaluateBezier(const Bezier& curve, f32 t);
 
 	// Bounding box of the control points (contains the curve).

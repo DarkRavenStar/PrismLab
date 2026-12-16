@@ -41,8 +41,10 @@ namespace reflect
 		std::string m_Message;
 	};
 
+	// Replaces the output; non-finite floating-point values are written as null.
 	void WriteJSON(std::string& out, const void* object, const TypeInfo& type, const JSONOptions& options = {});
 
+	// On failure, the object may already be partially modified; the result reports the byte offset and error.
 	[[nodiscard]] JSONResult ReadJSON
 	(
 		std::string_view text,
@@ -51,6 +53,7 @@ namespace reflect
 		const JSONOptions& options = {}
 	);
 
+	// Skips whitespace and consumes the character; on mismatch, records an error and returns false.
 	bool ExpectJSONCharacter(JSONReader& reader, char character);
 
 	// skips space; true when the next character is c (not consumed)
@@ -58,7 +61,9 @@ namespace reflect
 
 	bool ReadJSONKey(JSONReader& reader, std::string& key); // "key" ':'
 
+	// Consumes one value, including nested arrays and objects; returns false and records an error on failure.
 	bool SkipJSONValue(JSONReader& reader);
 
+	// Returns false at the consumed closing brace or on error; check reader.m_Error to distinguish them.
 	bool AdvanceToNextJSONMember(JSONReader& reader, bool isFirstMember);
 } // namespace reflect

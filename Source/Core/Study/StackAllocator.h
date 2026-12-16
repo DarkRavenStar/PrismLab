@@ -56,6 +56,7 @@ namespace core
 	// Takes `capacity` bytes from `backing` (default: the heap). Empty stack (m_Base == nullptr) when that fails.
 	[[nodiscard]] StackAllocator CreateStackAllocator(u64 capacity, Allocator backing);
 
+	// The caller retains ownership of the buffer and must keep it alive until the stack is no longer used.
 	[[nodiscard]] StackAllocator CreateStackAllocatorFromBuffer(void* memory, u64 size);
 
 	void DestroyStackAllocator(StackAllocator& stack);
@@ -69,6 +70,7 @@ namespace core
 			.m_Size = end == StackEnd::FRONT ? stack.m_FrontSize : stack.m_BackSize };
 	}
 
+	// The mark size must not exceed the current size of its end; later allocations on that end become invalid.
 	void RewindStack(StackAllocator& stack, StackMark mark);
 
 	inline u64 GetStackFreeSize(const StackAllocator& stack)
@@ -76,9 +78,8 @@ namespace core
 		return stack.m_Capacity - stack.m_FrontSize - stack.m_BackSize;
 	}
 
-	// Allocator views of one end. Free and Resize of that end's most recent block are exact; other frees wait for a rewind.
-	// Back end: exact for the newest STACK_BACK_BLOCK_HISTORY blocks; a block pushed after that many has no record, so its
-	// free also waits for a rewind.
+	// Allocator views borrow the stack. Front frees and resizes reclaim space only for the most recent block.
+	// Back frees need a recorded block; back resizes can only shrink and do not reclaim space.
 	Allocator StackFrontAllocator(StackAllocator& stack);
 
 	Allocator StackBackAllocator(StackAllocator& stack);

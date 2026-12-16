@@ -13,13 +13,18 @@ namespace material
 	// Bump the version when the fixed compiler options or cache format change.
 	u64 PortableShaderHash(const ShaderRequest& request);
 
+	// The name is derived from the request hash and ends in .bin.
 	std::string PortableShaderCacheName(const ShaderRequest& request);
 
+	// Replaces data; an empty blob returns false and leaves data empty.
 	bool EncodePortableShader(const ShaderRequest& request, std::span<const u8> blob, std::vector<u8>& data);
 
+	// Replaces blob; returns false with an empty blob for a mismatched, corrupt or empty entry.
 	bool DecodePortableShader(const ShaderRequest& request, std::span<const u8> data, std::vector<u8>& blob);
 
+	// directory must be non-null and exist; returns false if encoding or writing fails.
 	bool StorePortableShader(const char* directory, const ShaderRequest& request, std::span<const u8> blob);
 
+	// directory must be non-null; returns false and clears blob if reading or validation fails.
 	bool LoadPortableShader(const char* directory, const ShaderRequest& request, std::vector<u8>& blob);
 }

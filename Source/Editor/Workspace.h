@@ -106,10 +106,14 @@ namespace editor
 		{
 			return m_Lines.empty();
 		}
+
+		// Index must be less than size(); entries are ordered oldest first.
 		const LogLine& operator[](std::size_t index) const
 		{
 			return m_Lines[(m_Oldest + index) % LOG_CAPACITY];
 		}
+
+		// The ring must not be empty.
 		const LogLine& back() const
 		{
 			return (*this)[m_Lines.size() - 1];
@@ -381,6 +385,8 @@ namespace editor
 	{
 		return workspace.m_Viewport;
 	}
+
+	// Uses printf formatting; the formatted line is truncated to 255 bytes.
 	void LogToWorkspace(Workspace& workspace, LogLevel level, const char* format, ...);
 
 	// Applies the move a canvas gesture reports (m_MovedNodes, m_MovedFrames, m_NodeInsert). A node dropped on a link

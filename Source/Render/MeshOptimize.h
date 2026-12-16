@@ -76,6 +76,7 @@ namespace render
 		f32 m_Overfetch = 0.0f;
 	};
 
+	// Empty vertex or index arrays yield zero cache and fetch figures.
 	MeshQuality AnalyzeMeshQuality(const MeshGeometry& mesh);
 
 	struct OptimizeReport

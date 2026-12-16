@@ -37,7 +37,10 @@ namespace editor_host
 		editor::WorkspaceOptions m_Workspace;
 	};
 
+	// `options` borrows strings from the storage argument, which must remain alive and unchanged while they are used.
+	// False requests exit with the code written to the final argument (help or invalid options).
 	bool ParseOptionsReflected(const reflect::Registry&, int, char**, editor::AppOptions&, HostArguments&, int*);
 
+	// True means the event was consumed; gesture and long-press handling can also queue ImGui mouse events.
 	bool HandleTouch(editor::TouchState&, const SDL_Event&, ImGuiIO&, editor::Workspace&);
 }

@@ -86,6 +86,7 @@ namespace core
 	// scope on a slot claims it for the thread until its last scope ends; GetScratchArena catches other threads.
 	void BeginScratchSlotUse(ScratchArenas& scratch, u32 threadIndex);
 
+	// Pair with a begin on the same thread and slot.
 	void EndScratchSlotUse(ScratchArenas& scratch, u32 threadIndex);
 
 	// ScratchScopes open on the calling thread, in every build. JobWaitType::SUSPEND_FIBER never parks a job

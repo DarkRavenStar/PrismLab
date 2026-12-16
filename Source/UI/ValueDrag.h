@@ -34,5 +34,6 @@ namespace ui
 	// selects text), and keyboard tweaking of a widget is left to the library.
 	ValueDragInput BeginValueDragWidget();
 
+	// Restores the mouse delta and Shift state saved by BeginValueDragWidget after the widget call.
 	void EndValueDragWidget(const ValueDragInput& input);
 } // namespace ui

@@ -23,7 +23,7 @@ namespace core
 	[[nodiscard]] bool CommitVirtualMemory(void* memory, u64 size);
 
 	// Returns the pages of [memory, memory + size) to the system; the range stays reserved (contents are lost). False
-	// when the system refuses, and the pages then count as still committed.
+	// when the system refuses; on POSIX the contents may already be discarded even if protection fails.
 	[[nodiscard]] bool DecommitVirtualMemory(void* memory, u64 size);
 
 	// Releases a whole reservation made by ReserveVirtualMemory with the same size. False when the system refuses

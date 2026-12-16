@@ -95,6 +95,7 @@ namespace platform
 	// Windows: creates the high-resolution timer (a failure only means Sleep is used). Elsewhere nothing to do.
 	void CreateFrameLimiter(FrameLimiterState& state);
 
+	// Releases the Windows timer; on Windows, clocks holding that timer must no longer be used.
 	void DestroyFrameLimiter(FrameLimiterState& state);
 
 	// Call once per frame after the frame's work and present. `hasChanged` is true when this frame had input, an event or

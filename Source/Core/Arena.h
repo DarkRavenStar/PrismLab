@@ -42,6 +42,7 @@ namespace core
 	// for what was touched; DecommitArena gives it back. Empty arena (m_Base == nullptr) when the reservation fails.
 	[[nodiscard]] Arena CreateVirtualArena(u64 reserveSize);
 
+	// Invalidates arena allocations and releases owned backing memory; borrowed buffers remain owned by the caller.
 	void DestroyArena(Arena& arena);
 
 	// Returns `size` zeroed bytes aligned to `alignment` (power of two), or nullptr when the arena is full.
@@ -73,8 +74,11 @@ namespace core
 	{
 		return arena.m_UsedSize;
 	}
+
+	// `mark` must not exceed the current used size; allocations after it are invalidated.
 	void RewindArena(Arena& arena, u64 mark);
 
+	// Invalidates all allocations while retaining the backing memory and peak usage.
 	void ResetArena(Arena& arena);
 	inline u64 GetArenaRemainingSize(const Arena& arena)
 	{

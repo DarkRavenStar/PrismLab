@@ -45,17 +45,22 @@ namespace ui
 		COUNT,
 	};
 
+	// `role` must be a palette entry, not COUNT; the packed colour uses ImGui byte order.
 	u32 ThemeColor(ColorRole role);
 
+	// `type` must index the socket palette; the packed colour uses ImGui byte order.
 	u32 SocketColor(SocketType type);
 
+	// `category` must index the category palette; the packed colour uses ImGui byte order.
 	u32 NodeCategoryColor(NodeCategory category);
 
 	// Frame hue by nesting level: violet, teal, amber.
 	u32 FrameColor(u8 level);
 
+	// `type` must index the socket name table; the returned string has static storage.
 	const char* SocketTypeName(SocketType type);
 
+	// `category` must index the category name table; the returned string has static storage.
 	const char* NodeCategoryName(NodeCategory category);
 
 	struct MSDFTextBackend;
@@ -90,7 +95,7 @@ namespace ui
 
 	inline constexpr f32 UI_FONT_SIZE = 16.0f;
 
-	// Loads the bundled fonts (see FontSources); an entry that is missing falls back to the regular font, or to ImGui's default. Dear ImGui 1.93 bakes glyphs per size on demand, so any size passed to PushFont stays sharp.
+	// Loads ImGui's default font for all three roles.
 	// Call after ImGui::CreateContext and before the first frame.
 	void LoadFonts();
 
@@ -108,16 +113,19 @@ namespace ui
 	// Same, with bundled fonts (ThirdParty/fonts) read by the host, so every platform renders the same.
 	void LoadFonts(const FontSources& sources); // into the current context
 
+	// Uses the current ImGui font atlas; source memory must outlive its ImGui context.
 	void LoadFonts(Context& context, const FontSources& sources);
 
 	const Fonts& GetFonts(); // of the current context
 
+	// If no regular font is set, initializes all three roles from the current ImGui font.
 	const Fonts& GetFonts(Context& context);
 
 	// Gives the canvas MSDF text backends (UI/MSDFCanvasText.h) for the regular, bold and monospace font; nullptr keeps ImGui's bitmap glyphs for that font.
 	// current context
 	void SetMSDFText(const MSDFTextBackend* regular, const MSDFTextBackend* bold, const MSDFTextBackend* monospace);
 
+	// Stores borrowed backend pointers in `context`; keep them alive while the canvas uses them.
 	void SetMSDFText
 	(
 		Context& context,

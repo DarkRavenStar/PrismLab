@@ -72,6 +72,7 @@ namespace editor
 		UNREADABLE, // there is a file that cannot be read or parsed: the caller leaves it as it is
 	};
 
+	// Returns false if serialization or the atomic file write fails.
 	bool SaveSettingsFile(const reflect::Registry& registry, const char* path, const UserSettings& settings);
 
 	// `settings` is changed only on LOADED.
@@ -85,5 +86,6 @@ namespace editor
 	// The settings as the workspace holds them now, and the loaded ones put into it.
 	UserSettings ReadUserSettings(const Workspace& workspace);
 
+	// Preserves an already visible performance HUD; invalid UI scale and autosave interval values are normalized.
 	void ApplyUserSettings(const UserSettings& settings, Workspace& workspace);
 } // namespace editor

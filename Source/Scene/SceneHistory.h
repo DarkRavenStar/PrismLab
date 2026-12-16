@@ -63,8 +63,10 @@ namespace scene
 		bool isContinuation = false
 	);
 
+	// Records a step only when the parent changes successfully; a null parent makes the node a root.
 	SceneResult EditReparent(SceneTables& scene, SceneHistory& history, NodeHandle node, NodeHandle parent);
 
+	// False for a stale node or unchanged transform; continuation can coalesce with the preceding matching edit.
 	bool EditSetLocal
 	(
 		SceneTables& scene,
@@ -74,6 +76,7 @@ namespace scene
 		bool isContinuation = false
 	);
 
+	// False for a stale node or unchanged visibility; no history step is recorded in either case.
 	bool EditSetVisible(SceneTables& scene, SceneHistory& history, NodeHandle node, bool isVisible);
 
 	bool CanUndo(const SceneHistory& history);

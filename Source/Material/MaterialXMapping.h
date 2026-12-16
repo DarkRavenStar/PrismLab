@@ -31,6 +31,8 @@ namespace material::mtlx
 		const char* OutputName(u32 index) const;
 	};
 
+	// Borrows catalogue storage; keep it alive and unchanged while using the mapping and its socket names.
+	// An invalid or unmapped kind has form NONE; socket name access requires a valid kind and index.
 	KindMapping MappingFor(const NodeCatalog& catalogue, u32 kind);
 
 	// First kind with this code path, INVALID_TYPE when the catalogue has none.
@@ -63,12 +65,14 @@ namespace material::mtlx
 	// "x" / "x, y" / "x, y, z" with enough digits to read back the same float.
 	std::string FormatValue(const Vec4& value, u32 componentCount);
 
+	// Uses up to nine significant digits; both signs of zero become "0".
 	std::string FormatFloat(f32 value);
 
 	// Parses a MaterialX value of `componentCount` numbers (comma or space separated). False when the count is wrong.
-	// Numbers are read locale-independently and must be finite: "nan", "inf", hex floats and a number that overflows are refused.
+	// Numbers use the current C locale and must be finite: "nan", "inf", hex floats and a number that overflows are refused.
 	bool ParseValue(std::string_view text, u32 componentCount, Vec4& value);
 
+	// Accepts a finite decimal token of at most 63 bytes; leaves number unchanged on failure.
 	bool ParseFiniteFloat(std::string_view token, f32& number);
 
 	// MaterialX booleans are exactly "true" and "false"; the number is 1 or 0.

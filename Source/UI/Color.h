@@ -25,6 +25,7 @@ namespace ui
 	// Display gamma used to show linear material values on screen.
 	inline constexpr f32 DISPLAY_GAMMA = 2.2f;
 
+	// Clamps to [0, 1] and rounds to the nearest 8-bit channel value.
 	constexpr u32 PackChannel(f32 channel)
 	{
 		const f32 clamped = channel < 0.0f ? 0.0f : (channel > 1.0f ? 1.0f : channel);

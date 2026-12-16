@@ -12,8 +12,10 @@ namespace render
 {
 	namespace vulkan
 	{
+		// Returns false if allocator creation fails; buffer addresses require the corresponding device feature.
 		bool CreateAllocator(VulkanDevice& vk, bool useBufferAddresses);
 
+		// Release allocations before destroying their allocator.
 		void DestroyAllocator(VulkanDevice& vk);
 
 		// Device-local buffer; concurrent sharing between the graphics and compute families when the async-compute queue exists.
@@ -60,10 +62,12 @@ namespace render
 		// Aliasing tier: one device-local block that several images are placed into, and the placement call.
 		VkMemoryRequirements GetImageMemoryRequirements(VulkanDevice& vk, const VkImageCreateInfo& info);
 
+		// Returns null on allocation failure; free the block after destroying its aliased images.
 		VmaAllocation AllocateAliasingBlock(VulkanDevice& vk, const VkMemoryRequirements& requirements);
 
 		void FreeAliasingBlock(VulkanDevice& vk, VmaAllocation allocation);
 
+		// The block owns the memory; `offset` is in bytes and must satisfy the image's memory requirements.
 		bool CreateAliasedImage
 		(
 			VulkanDevice& vk,

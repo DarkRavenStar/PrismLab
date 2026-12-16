@@ -240,8 +240,10 @@ namespace editor
 	// Reads and checks a tour file (version, command arguments). False with `error` set when it cannot be used.
 	bool ReadTourText(const reflect::Registry& registry, std::string_view text, TourFile& file, std::string* error);
 
+	// False on read or validation failure; error may be null.
 	bool ReadTourFile(const reflect::Registry& registry, const char* path, TourFile& file, std::string* error);
 
+	// Returns an empty string when TourFile reflection is unavailable.
 	std::string WriteTourText(const reflect::Registry& registry, const TourFile& file);
 
 	// First call of a tour: NEEDS_SAVE_DECISION when `isDocumentModified`, else READY. The run holds a copy of `file`.
@@ -266,6 +268,7 @@ namespace editor
 	// document the step does not expect, so the overlay offers ReturnToTour first (the user's edits stay as a branch).
 	bool IsTourOffPath(const TourRun& run, const IDocument& document);
 
+	// False with run.m_Error set if the expected history state is gone or the jump fails.
 	bool ReturnToTour(TourRun& run, IDocument& document);
 
 	void StopTour(TourRun& run);

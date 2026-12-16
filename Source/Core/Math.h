@@ -103,6 +103,7 @@ namespace core
 		return { a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x };
 	}
 
+	// Returns zero when the computed length is zero or NaN.
 	inline Vec3 Normalize(Vec3 a)
 	{
 		const f32 length = Length(a);
@@ -122,6 +123,7 @@ namespace core
 		return out;
 	}
 
+	// Discards the last row; projective components there are not preserved.
 	inline Affine ToAffine(const Mat4& m)
 	{
 		Affine out;
@@ -192,6 +194,7 @@ namespace core
 		return a;
 	}
 
+	// Coincident eye and target, or a parallel up vector, produces a degenerate basis.
 	inline Mat4 LookAt(Vec3 eye, Vec3 target, Vec3 up)
 	{
 		const Vec3 f = Normalize(target - eye);
@@ -265,7 +268,7 @@ namespace core
 		return m;
 	}
 
-	// `m` applied to the point (x, y, z, 1) and divided by w.
+	// Applies `m` to (x, y, z, 1) and divides by w; when w is zero, returns the undivided coordinates.
 	inline Vec3 ProjectPoint(const Mat4& m, Vec3 p)
 	{
 		const f32* a = m.m_Values;
@@ -315,6 +318,7 @@ namespace core
 		return out;
 	}
 
+	// A sphere touching a plane is considered inside.
 	inline bool IsSphereInFrustum(const Frustum& frustum, const Sphere& s)
 	{
 		for (u32 p = 0; p < 6; ++p)
@@ -743,6 +747,7 @@ namespace core
 		}
 	}
 
+	// The radius bounds the transformed sphere, including under shear; it can be larger than the tight bound.
 	inline Sphere TransformSphere(const Sphere& s, const Affine& a)
 	{
 		if constexpr (simd::ACTIVE_LEVEL == simd::Level::SCALAR)

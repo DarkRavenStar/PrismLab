@@ -26,7 +26,7 @@ namespace render
 	};
 
 	// levels[0] is the base level; blockBytes is the size of one texel block (4 for R8G8B8A8, 8 or 16 for the block codecs).
-	// false when libktx has no data format descriptor for the format.
+	// Returns false for empty levels, zero dimensions or block size, or a descriptor or key/value serialization failure.
 	bool WriteKtx2
 	(
 		u32 vkFormat,

@@ -139,8 +139,11 @@ namespace graph
 	void SetTypeRules(Graph& graph, const TypeRules& rules);
 
 	// ---- Edits (each one is an undo step, or part of the open one; a new edit after an undo starts a new branch) --------
+
+	// Socket types must be in range, with at most 65535 sockets per direction; outNode may be null.
 	Error AddNode(Graph& graph, const NodeDesc& desc, NodeHandle* outNode);
 
+	// Appends within its direction; outSocket may be null. Rejects stale nodes and unknown types.
 	Error AddSocket(Graph& graph, NodeHandle node, Direction direction, SocketTypeID type, SocketHandle* outSocket);
 
 	Error RemoveNode(Graph& graph, NodeHandle node); // also removes every link attached to the node
@@ -152,6 +155,7 @@ namespace graph
 	// Checks handles, direction, types, the one-link-per-input rule, duplicates and cycles (in that order).
 	Error CanLink(Graph& graph, SocketHandle from, SocketHandle to);
 
+	// Applies CanLink before insertion; outLink may be null.
 	Error AddLink(Graph& graph, SocketHandle from, SocketHandle to, LinkHandle* outLink);
 
 	// Loader path: inserts without any check (stale ends become dangling links). Run Validate afterwards.
@@ -175,6 +179,7 @@ namespace graph
 	// Everything edited between the outermost Begin / End is one undo step named `label`.
 	void BeginCommandGroup(Graph& graph, const char* label = "Edit graph");
 
+	// Returns INVALID_ARGUMENT if no command group is open.
 	Error EndCommandGroup(Graph& graph);
 
 	// Abandons the open group: its edits are reverted and leave no undo step (a failed multi-step edit). Closes the group.
@@ -197,10 +202,13 @@ namespace graph
 
 	u32 LinkCount(const Graph& graph);
 
+	// out must be non-null for a valid handle; a stale handle returns STALE_HANDLE without writing it.
 	Error GetNode(const Graph& graph, NodeHandle node, NodeRecord* out);
 
+	// out must be non-null for a valid handle; a stale handle returns STALE_HANDLE without writing it.
 	Error GetSocket(const Graph& graph, SocketHandle socket, SocketRecord* out);
 
+	// out must be non-null for a valid handle; a stale handle returns STALE_HANDLE without writing it.
 	Error GetLink(const Graph& graph, LinkHandle link, LinkRecord* out);
 
 	// null if none
@@ -209,8 +217,10 @@ namespace graph
 	// live handles, ascending slot index
 	void ListNodes(const Graph& graph, std::vector<NodeHandle>& out);
 
+	// Replaces out with live handles in ascending slot order.
 	void ListSockets(const Graph& graph, std::vector<SocketHandle>& out);
 
+	// Replaces out with live handles in ascending slot order.
 	void ListLinks(const Graph& graph, std::vector<LinkHandle>& out);
 
 	// Same, into an array on the caller's allocator (scratch); false when it is out of memory.

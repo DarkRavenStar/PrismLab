@@ -39,6 +39,7 @@ namespace core
 	// A block that is already free is ignored when it was the last one freed, and reported in debug builds wherever it sits.
 	void FreeBlock(BlockPool& pool, void* block);
 
+	// True only for the start of a block, including a block currently on the free list.
 	bool OwnsBlock(const BlockPool& pool, const void* memory);
 
 	// Requests larger than the block size or more aligned than the pool fail (nullptr); Resize succeeds within a block.

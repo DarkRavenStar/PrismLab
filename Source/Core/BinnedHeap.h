@@ -45,15 +45,19 @@ namespace core
 		std::atomic<bool> m_IsSpanListLocked{ false };
 	};
 
+	// Call before obtaining allocations from a fresh heap.
 	void InitBinnedHeap(BinnedHeap& heap);
 
+	// Releases all small-block spans; free large allocations and stop concurrent use before destroying the heap.
 	void DestroyBinnedHeap(BinnedHeap& heap);
 
+	// The heap must outlive the allocator and its allocations; allocation and free are thread-safe.
 	Allocator BinnedHeapAllocator(BinnedHeap& heap);
 
 	// Class index for a request (BINNED_HEAP_CLASS_COUNT when it goes to the large path); exposed for tests.
 	u32 GetBinnedHeapClass(u64 size, u64 alignment);
 
+	// `classIndex` must be less than BINNED_HEAP_CLASS_COUNT.
 	u64 GetBinnedHeapClassSize(u32 classIndex);
 
 	// The process-wide instance HeapAllocator uses when PRISMLAB_HEAP=binned (created on first use, never destroyed,

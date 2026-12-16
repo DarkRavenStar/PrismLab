@@ -63,6 +63,7 @@ namespace render
 		f32 m_NormalizedDepth = 0.0f; // 0 = at the camera, 1 = at the far distance
 	};
 
+	// Depth is clamped to [0, 1]; the other fields must fit their KEY_BITS_* widths.
 	u64 MakeSortKey(const SortKeyParts& parts);
 	inline u64 SortKeyGroup(u64 key)
 	{
@@ -180,6 +181,7 @@ namespace render
 	// Same with a histogram of its own (one allocation per call): for tests and tools.
 	void SortDrawItems(std::vector<DrawItem>& items, std::vector<DrawItem>& scratch);
 
+	// Replaces the stream; items must be sorted by key so adjacent instances can be grouped.
 	void BuildDrawStream(const std::vector<DrawItem>& sortedItems, DrawList& stream);
 
 	// ------------------------------------------------------------------------------------------------ whole step + stats

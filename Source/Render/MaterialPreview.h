@@ -52,6 +52,7 @@ namespace render
 
 	void SetPreviewShape(MaterialPreview& preview, MeshShape shape);
 
+	// Yaw is in radians.
 	void SetPreviewYaw(MaterialPreview& preview, f32 yaw);
 
 	// Tilt, zoom and pan from the shape's resting view (CameraControls.h).

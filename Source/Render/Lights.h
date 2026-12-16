@@ -100,12 +100,14 @@ namespace render
 
 	bool RemoveLight(LightTable& table, LightHandle handle); // false for a stale handle
 
+	// Returns null for a stale handle; the pointer refers to storage owned by the table.
 	LightRecord* FindLight(LightTable& table, LightHandle handle);
 
 	void ClearLights(LightTable& table);
 
 	u32 LightCount(const LightTable& table);
 
+	// direction points along the light's travel and is normalized.
 	LightRecord MakeDirectionalLight(core::Vec3 direction, f32 lux, bool castsShadow = true);
 
 	// A directional light that matches a disc of radiance `radiance` (linear RGB, as in IBL.h SkyDesc) seen under `angularRadius`
@@ -114,6 +116,7 @@ namespace render
 
 	LightRecord MakePointLight(core::Vec3 position, f32 candela, f32 range = 0.0f);
 
+	// direction points along the light's travel; cone angles are in radians and range is in metres (0 means unlimited).
 	LightRecord MakeSpotLight
 	(
 		core::Vec3 position,

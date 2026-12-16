@@ -176,6 +176,7 @@ namespace scene
 
 	u32 NodeCount(SceneTables& scene); // live nodes (flushes)
 
+	// Flushes pending structural changes before counting levels.
 	u32 LevelCount(SceneTables& scene);
 
 	// Row of a live node (flushes), NO_ROW for a stale handle. Valid until the next structural change.
@@ -187,24 +188,32 @@ namespace scene
 	NodeHandle ParentOf(SceneTables& scene, NodeHandle node); // null for a root or a stale handle
 
 	// ------------------------------------------------------------------------------------------------ edits
+
+	// Returns false for a stale handle, leaving `out` unchanged.
 	bool GetNodeRecord(SceneTables& scene, NodeHandle node, NodeRecord& out);
 
 	// Writes name, local transform and visibility (the model links too); marks the row dirty.
 	bool SetNodeRecord(SceneTables& scene, NodeHandle node, const NodeRecord& record);
 
+	// Returns false for a stale handle.
 	bool SetName(SceneTables& scene, NodeHandle node, std::string name);
 
+	// Returns false for a stale handle; a successful edit marks the row dirty.
 	bool SetLocal(SceneTables& scene, NodeHandle node, const LocalTransformComponent& local);
 
+	// Returns false for a stale handle; a successful edit marks the row dirty.
 	bool SetVisible(SceneTables& scene, NodeHandle node, bool isVisible);
 
 	// ------------------------------------------------------------------------------------------------ selection (editor)
+
+	// Stale handles are ignored.
 	void SetSelected(SceneTables& scene, NodeHandle node, bool isSelected);
 
 	void ClearSelection(SceneTables& scene);
 
 	bool IsSelected(const SceneTables& scene, NodeHandle node);
 
+	// Flushes the scene and replaces `out`.
 	void CollectSelection(SceneTables& scene, std::vector<NodeHandle>& out); // row order
 
 	u32 SelectionCount(const SceneTables& scene);

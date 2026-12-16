@@ -160,6 +160,7 @@ namespace editor
 
 	ui::GraphView MakeGraphView(const DocumentTables& tables);
 
+	// `node` is a view index; ui::INVALID_INDEX is returned when it is out of range.
 	u32 NodeTypeIndex(const DocumentTables& tables, u32 node);
 
 	// The graph node of view index `viewIndex`; a handle with generation 0 when there is none.

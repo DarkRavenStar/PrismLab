@@ -63,6 +63,7 @@ namespace editor
 	// `graph` has no pass. True when the panel was rebuilt.
 	bool RefreshLiveFrameGraph(FrameGraphPanel& panel, const render::FrameGraph& graph);
 
+	// Opens its own ImGui window; call between NewFrame and Render.
 	void DrawFrameGraphPanel(FrameGraphPanel& panel);
 
 	// A representative frame compiled with the real planner (no GPU needed).

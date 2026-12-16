@@ -44,6 +44,7 @@ namespace editor
 	class MockDocument final : public IDocument
 	{
 	public:
+		// The name is borrowed and must outlive the document.
 		explicit MockDocument(const char* name)
 			: m_Name(name) {}
 
@@ -52,6 +53,8 @@ namespace editor
 		{
 			return m_Name;
 		}
+
+		// `node` must be a valid view index.
 		u32 NodeTypeIndex(u32 node) const override
 		{
 			return m_Rows.m_NodeTypes[node];

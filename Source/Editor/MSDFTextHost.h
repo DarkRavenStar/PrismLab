@@ -91,6 +91,7 @@ namespace editor
 	// nullptrs) before the next frame.
 	bool SyncMSDFTextVulkanFormat(MSDFTextHost& host, VkFormat colorFormat);
 
+	// Call before destroying the renderer or the Vulkan device and ImGui backend; borrowed backends become invalid.
 	void ShutdownMSDFTextHost(MSDFTextHost& host);
 
 	// The backend of font `index` (0 regular, 1 bold, 2 monospace), or nullptr when the host is not active.

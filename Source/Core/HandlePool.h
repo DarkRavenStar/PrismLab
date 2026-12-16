@@ -42,6 +42,7 @@ namespace core
 		SlotTable m_Slots;
 	};
 
+	// Releases the pool storage; all handles and item pointers become invalid.
 	template <typename T>
 	void DestroyHandlePool(HandlePool<T>& pool)
 	{
@@ -170,6 +171,7 @@ namespace core
 		return IsHandleValid(pool, handle) ? &pool.m_Items[handle.m_Index] : nullptr;
 	}
 
+	// The item, or nullptr for a stale/null handle. Growth or destruction invalidates the pointer.
 	template <typename T>
 	const T* FindHandlePoolItem(const HandlePool<T>& pool, Handle<T> handle)
 	{

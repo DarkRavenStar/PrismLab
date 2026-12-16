@@ -31,6 +31,7 @@ namespace material
 	// Null with `error` set when dxcompiler cannot be loaded.
 	DxcLibrary* DxcLibraryLoad(const std::string& dxcPath, const std::string& dxilFolder, std::string* error);
 
+	// Wait for all compiles and instance-count reads to finish before unloading; accepts null.
 	void DxcLibraryUnload(DxcLibrary* library);
 
 	struct DxcCompileOutput

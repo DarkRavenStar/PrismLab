@@ -72,6 +72,7 @@ namespace render
 		core::Allocator allocator = core::HeapAllocator()
 	);
 
+	// Replaces the scene data; destroy an existing scene before calling to release its tables.
 	void CreateStressScene
 	(
 		StressScene& scene,
@@ -80,6 +81,7 @@ namespace render
 		core::Allocator allocator = core::HeapAllocator()
 	);
 
+	// Releases the mesh and material tables and resets the scene.
 	void DestroyStressScene(StressScene& scene);
 
 	// Moves `percent` of the placements a little (deterministic from `frame`) and rewrites every instance row they own, keeping

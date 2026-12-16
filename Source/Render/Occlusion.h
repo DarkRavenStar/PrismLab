@@ -99,6 +99,7 @@ namespace render
 		f32 m_NearestDepth = 0.0f; // smallest depth of the box corners, never below 0
 	};
 
+	// Bounds are invalid if any corner of the sphere's enclosing box reaches the camera plane.
 	SphereScreenBounds ProjectSphere(const core::Mat4& viewProjection, const core::Sphere& sphere, u32 width, u32 height);
 
 	// The lowest-resolution level whose texels cover the rectangle with at most two texels per side (all of them are then read at
@@ -120,6 +121,7 @@ namespace render
 	// The farthest depth over the pyramid texels that cover `bounds` at `level`.
 	f32 HizFarthestDepth(const HizPyramid& pyramid, const SphereScreenBounds& bounds, u32 level);
 
+	// Requires a populated pyramid matching the depth buffer size. Unbounded or oversized projections count as visible.
 	bool IsSphereOccluded
 	(
 		const HizPyramid& pyramid,

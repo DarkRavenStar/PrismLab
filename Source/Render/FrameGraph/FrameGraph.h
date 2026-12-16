@@ -150,12 +150,14 @@ namespace render
 		u32 m_Count = 0;
 	};
 
+	// The range must lie within rows; the returned span is invalidated when rows is reallocated or destroyed.
 	template <typename T>
 	std::span<const T> GetRows(const std::vector<T>& rows, FrameGraphRange range)
 	{
 		return std::span<const T>(rows.data() + range.m_First, range.m_Count);
 	}
 
+	// The range must lie within rows; the returned span is invalidated when rows is reallocated or destroyed.
 	template <typename T>
 	std::span<T> GetRows(std::vector<T>& rows, FrameGraphRange range)
 	{
@@ -477,6 +479,8 @@ namespace render
 	};
 
 	// ------------------------------------------------------------------------------------------------ declaring
+
+	// Invalidates this frame's handles and stored callbacks while retaining array capacity.
 	void ResetFrameGraph(FrameGraph& graph);
 
 	// An external texture (a persistent target, the back buffer). `userData` is returned to the executor to find it.
@@ -493,8 +497,10 @@ namespace render
 	// setup callable, run at once, so declarations are visible to later passes immediately.
 	FrameGraphPassBuilder BeginPass(FrameGraph& graph, const char* name);
 
+	// userData is borrowed and must remain valid until the execute callback runs.
 	void SetPassExecute(FrameGraphPassBuilder& builder, FrameGraphExecuteFunction execute, void* userData);
 
+	// userData is borrowed and must remain valid until the prepare callback runs.
 	void SetPassPrepare(FrameGraphPassBuilder& builder, FrameGraphPrepareFunction prepare, void* userData);
 
 	// Memory in the graph's storage for `size` bytes, valid until the next ResetFrameGraph; `destroy` (may be null) runs on the
@@ -798,6 +804,7 @@ namespace render
 		FrameGraphStats m_Stats;
 	};
 
+	// Copies the graph data into a view that can outlive the graph.
 	FrameGraphDebugView BuildDebugView(const FrameGraph& graph);
 
 	// A number that changes when something BuildDebugView would show changes, so a UI can tell whether the view it holds is

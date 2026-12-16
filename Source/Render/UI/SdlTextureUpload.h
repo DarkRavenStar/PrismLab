@@ -39,7 +39,7 @@ namespace render
 
 	// Makes `texture` an SDL_Texture of `renderer` that shows `gpuTexture` (RGBA8 colour target with sampler usage, width x
 	// height, on the renderer's own SDL_GPUDevice): no copy. Keeps `texture` when it already wraps that GPU texture at that size,
-	// else destroys it and wraps anew. False (and `texture` nullptr) when SDL refuses or an argument is missing.
+	// else destroys it and wraps anew. Invalid arguments leave `texture` unchanged; SDL creation failure leaves it null.
 	// The wrapper does not own the GPU texture: destroy the wrapper (SDL_DestroyTexture) before the GPU texture goes.
 	bool WrapSdlGPUTexture(SDL_Renderer* renderer, SDL_Texture*& texture, SDL_GPUTexture* gpuTexture, u32 width, u32 height);
 

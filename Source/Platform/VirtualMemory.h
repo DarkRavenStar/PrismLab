@@ -36,6 +36,7 @@ namespace platform
 		return (value + alignment - 1) & ~(alignment - 1);
 	}
 
+	// `alignment` must be a power of two.
 	constexpr bool IsAligned(u64 value, u64 alignment)
 	{
 		return (value & (alignment - 1)) == 0;
@@ -57,5 +58,6 @@ namespace platform
 	// does not prevent another process from truncating or replacing it; callers must keep the file stable while reading.
 	[[nodiscard]] PlatformStatus MapFileReadOnly(const char* path, MappedFile& file);
 
+	// Invalidates the mapped data and resets the record; an empty record is safe to pass.
 	void UnmapFile(MappedFile& file);
 } // namespace platform

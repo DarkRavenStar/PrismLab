@@ -132,6 +132,7 @@ namespace ui
 		std::vector<CanvasGPURange> m_Pending[CANVAS_GPU_FRAME_SLOTS];
 	};
 
+	// Empty ranges are ignored; ranges starting inside the last range extend it, and excess ranges collapse to their cover.
 	inline void AddPendingRange(std::vector<CanvasGPURange>& ranges, u32 first, u32 count)
 	{
 		if (count == 0)
@@ -166,6 +167,7 @@ namespace ui
 		}
 	}
 
+	// Marks the record range pending for every frame slot; the caller supplies a valid table range.
 	template <class Record>
 	void MarkTableDirty(CanvasGPUTable<Record>& table, u32 first, u32 count)
 	{

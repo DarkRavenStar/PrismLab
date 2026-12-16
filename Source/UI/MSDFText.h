@@ -182,12 +182,13 @@ namespace ui
 	// Half of the field range in em: the farthest an outline, shadow offset or weight can reach without leaving the glyph margin.
 	f32 MaxStyleReachEm(const MSDFAtlas& atlas);
 
-	// How far the style reaches in em (the larger of weight, outline and shadow offset plus softness), after clamping.
+	// How far the supplied style reaches in em (the larger of weight, outline and shadow offset plus softness).
 	f32 StyleReachEm(const TextStyle& style);
 
 	// The style with every length limited to MaxStyleReachEm.
 	TextStyle ClampTextStyle(const MSDFAtlas& atlas, const TextStyle& style);
 
+	// Returns nullptr when absent; the result points into the atlas and is invalidated by glyph storage changes.
 	const GlyphRecord* FindGlyph(const MSDFAtlas& atlas, u32 codepoint);
 
 	// ------------------------------------------------------------------------------------------------ layout
@@ -244,6 +245,7 @@ namespace ui
 	};
 	static_assert(sizeof(TextUniforms) == 80, "TextUniforms mirrors the HLSL constant buffer: five rows of 16 bytes");
 
+	// Clamps the style to the atlas field margin; the atlas field range must be nonzero.
 	TextUniforms BuildTextUniforms(const MSDFAtlas& atlas, const TextStyle& style);
 
 	// Screen pixels the field range spans for a quad whose uv changes by (uvPerPixelX, uvPerPixelY) per screen pixel (the shader gets

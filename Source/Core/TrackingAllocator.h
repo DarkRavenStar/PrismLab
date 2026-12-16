@@ -50,6 +50,7 @@ namespace core
 		mutable std::atomic<bool> m_IsLocked{ false }; // mutable: reading the stats takes it too
 	};
 
+	// The tracker and its valid parent allocator must outlive the returned allocator and its allocations.
 	Allocator TrackingAllocator(AllocationTracker& tracker);
 
 	// A copy of the counters; a thread-safe tracker takes it under the lock, so the counters belong to one moment.

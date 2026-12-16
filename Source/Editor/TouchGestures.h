@@ -53,10 +53,10 @@ namespace editor
 		f32 m_CenterY = 0.0f;
 	};
 
-	// Feeds one finger event (position in pixels) and returns what the canvas should do. One finger alone returns an
-	// all-false result: the host lets SDL's touch-to-mouse mapping drive it.
+	// Positions are in pixels and timestamps in milliseconds. A single finger can end an active long press on release.
 	TouchResult UpdateTouch(TouchState& state, u64 fingerId, TouchPhase phase, f32 x, f32 y, u64 milliseconds);
 
+	// Call with the current time in milliseconds to start an eligible stationary finger's long press.
 	TouchResult UpdateTouchTime(TouchState& state, u64 milliseconds);
 
 	// Wheel notches for one SDL pinch update (scale = size change since the last update, above 1 zooms in); 0 for a

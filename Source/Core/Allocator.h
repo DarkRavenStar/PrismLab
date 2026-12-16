@@ -101,11 +101,13 @@ namespace core
 		return value != 0 && (value & (value - 1)) == 0;
 	}
 
+	// `alignment` must be a power of two; the addition must not overflow.
 	inline u64 AlignUp(u64 value, u64 alignment)
 	{
 		return (value + alignment - 1) & ~(alignment - 1);
 	}
 
+	// Returns uninitialised memory, or nullptr on failure; alignment must be a power of two.
 	[[nodiscard]] inline void* Allocate(Allocator allocator, u64 size, u64 alignment = MALLOC_ALIGNMENT)
 	{
 		return allocator.m_Functions->m_Allocate(allocator.m_Context, size, alignment);
@@ -129,6 +131,7 @@ namespace core
 		return memory;
 	}
 
+	// Resizes in place; false leaves the original block unchanged. Pass its current size and alignment.
 	[[nodiscard]] inline bool Resize(
 		Allocator allocator,
 		void* memory,
@@ -140,6 +143,7 @@ namespace core
 		return allocator.m_Functions->m_Resize(allocator.m_Context, memory, oldSize, newSize, alignment);
 	}
 
+	// Pass the allocation size and alignment; nullptr is accepted.
 	inline void Free(Allocator allocator, void* memory, u64 size, u64 alignment = MALLOC_ALIGNMENT)
 	{
 		if (memory)
@@ -168,6 +172,7 @@ namespace core
 
 	// ---- Typed helpers. T must be trivially relocatable in practice; arrays are value-initialised (zero for scalars).
 
+	// Returns raw, uninitialised storage, or nullptr on allocation failure or size overflow.
 	template <typename T>
 	[[nodiscard]] T* AllocateArrayUninitialized(Allocator allocator, u64 count)
 	{
@@ -219,6 +224,7 @@ namespace core
 		return static_cast<T*>(AllocateZeroed(allocator, sizeof(T) * count, alignof(T)));
 	}
 
+	// Pass the original count; no element destructors are called.
 	template <typename T>
 	void FreeArray(Allocator allocator, T* items, u64 count)
 	{

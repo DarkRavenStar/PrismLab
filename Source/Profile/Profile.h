@@ -100,6 +100,7 @@ namespace profile
 		return detail::g_IsCollectingZoneStatistics.load(std::memory_order_relaxed);
 	}
 
+	// Count since the last successful BeginZoneStatistics; retained after EndZoneStatistics.
 	u32 DroppedZoneCount();
 
 	// Microseconds on the statistics clock (steady, starts near zero at process start, never 0).

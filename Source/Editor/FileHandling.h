@@ -52,6 +52,7 @@ namespace editor
 	// nothing. `path` may be an entry of the list.
 	void AddRecentFile(std::vector<std::string>& recentFiles, std::string_view path);
 
+	// Removes every matching entry using IsSameFilePath; `path` may refer to an entry in the list.
 	void RemoveRecentFile(std::vector<std::string>& recentFiles, std::string_view path);
 
 	// A list as a settings file gave it: without empty and repeated entries, cut to the capacity, in the same order.
@@ -171,6 +172,7 @@ namespace editor
 	// True for an autosave of a run that is gone, when it is newer than its document or has no document file.
 	bool ShouldOfferRecovery(const RecoveryFacts& facts);
 
+	// Appends RECOVERY_RECORD_SUFFIX to the autosave path.
 	std::string RecoveryRecordPath(std::string_view autosavePath);
 
 	// The autosave file a record path belongs to: a part of `recordPath`. Empty when that is not the path of a record.

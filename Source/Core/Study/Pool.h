@@ -144,6 +144,7 @@ namespace core
 		return index < pool.m_Capacity && pool.m_InUse[index] != 0;
 	}
 
+	// `index` must identify a currently allocated slot; the reference expires when the pool is destroyed.
 	template <typename T>
 	T& GetPoolItem(Pool<T>& pool, u32 index)
 	{
@@ -152,6 +153,7 @@ namespace core
 		return pool.m_Items[index];
 	}
 
+	// `index` must identify a currently allocated slot; the reference expires when the pool is destroyed.
 	template <typename T>
 	const T& GetPoolItem(const Pool<T>& pool, u32 index)
 	{

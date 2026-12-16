@@ -32,6 +32,7 @@ namespace editor
 	using ModelImportFunction =
 		bool (*)(const char* path, render::ModelAsset& model, render::GltfReport& report, void* userData);
 
+	// Keep at a stable address until shutdown has waited for all queued jobs.
 	struct ModelLoad
 	{
 		ModelLoadStage m_Stage = ModelLoadStage::IDLE;
@@ -53,11 +54,15 @@ namespace editor
 		bool m_IsImportQueued = false;
 	};
 
+	// Supersedes an in-flight request; only the latest pending request is retained. A null path becomes empty.
 	void RequestModelLoad(ModelLoad& load, const char* path, const ModelLoadSettings& settings);
 
+	// Call repeatedly to advance the load; work may run on the caller if no background lane exists.
 	void UpdateModelLoad(ModelLoad& load, jobs::JobSystem& system);
 
+	// After consuming the model and report, clear them and return to idle; a no-op before ready or failed.
 	void TakeModelLoadResult(ModelLoad& load);
 
+	// Cancel and wait for queued work before releasing the load or its job system.
 	void ShutdownModelLoad(ModelLoad& load, jobs::JobSystem& system);
 } // namespace editor

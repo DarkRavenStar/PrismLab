@@ -112,6 +112,7 @@ namespace render
 	// Blocks until the service is idle, then polls.
 	MaterialProgramState WaitMaterial(MaterialProgram& program);
 
+	// Updates the active and pending parameter blocks where the slot exists; no recompile is queued.
 	void SetMaterialParameter(MaterialProgram& program, u32 slot, const material::Vec4& value);
 
 	// Binds an RGBA8 texture (CreateTexture, UploadToTexture) to slot 0..TEXTURE_SLOT_COUNT-1; the program does not own it.
@@ -119,6 +120,8 @@ namespace render
 
 	void DestroyMaterial(MaterialProgram& program);
 
+	// Borrows the parameter block; refresh the binding after the block changes or reallocates.
+	// Empty texture slots use white; a missing fallback texture leaves the pipeline null.
 	MaterialBinding MakeMaterialBinding(const MaterialProgram& program);
 
 	// ---- editor feed. The editor compiles the material document on every edit and publishes (version, HLSL text, parameter

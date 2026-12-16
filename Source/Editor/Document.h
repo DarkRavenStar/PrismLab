@@ -428,5 +428,6 @@ namespace editor
 	// useGraph false: the plain-array MockDocument (comparison and tests).
 	std::unique_ptr<IDocument> MakeSceneWithBackend(const char* name, bool useGraph);
 
+	// The returned array and its strings have static lifetime; `count` receives the number of entries.
 	const char* const* SceneNames(u32& count);
 } // namespace editor

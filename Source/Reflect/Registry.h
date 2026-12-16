@@ -175,6 +175,7 @@ namespace reflect
 	// Adds or replaces (same id: hot reload) a type. Marks the registry as not finalized.
 	void AddType(Registry& registry, TypeInfo* type);
 
+	// Stores pointers to the records, replacing entries with the same type and name; their storage must remain alive.
 	void AddRecords(Registry& registry, const Record* records, u32 count);
 
 	// Adds one typed table; a table with the same rows pointer is replaced (hot reload re-runs the registration).
@@ -185,6 +186,7 @@ namespace reflect
 	// problem to `errors` (may be nullptr) when a type is missing or a size does not match.
 	bool FinalizeRegistry(Registry& registry, std::string* errors);
 
+	// Accepts builtin aliases as well as qualified names; returns nullptr when absent.
 	const TypeInfo* FindType(const Registry& registry, std::string_view qualifiedName);
 
 	// The layout hash of a reflected struct (core::LayoutHashBegin / LayoutHashField over size, alignment and each field's name,
@@ -197,6 +199,7 @@ namespace reflect
 
 	const EnumValue* FindEnumValue(const TypeInfo& type, std::string_view name);
 
+	// Returns the first matching entry, or nullptr when absent.
 	const EnumValue* FindEnumValue(const TypeInfo& type, i64 value);
 
 	// Keys compare ASCII case-insensitively: "tooltip" finds the comment tag form's .Tooltip as well as META_PROPERTY(tooltip).
@@ -244,6 +247,7 @@ namespace reflect
 	// Enum values as i64 (sign-extended from the stored size).
 	i64 ReadEnum(const void* value, const TypeInfo& type);
 
+	// Stores the low bytes without checking whether the number fits the enum's underlying type.
 	void WriteEnum(void* value, const TypeInfo& type, i64 number);
 
 	// Range checks the loaders run before they store a number, so that loading never changes a value silently.

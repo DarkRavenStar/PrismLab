@@ -76,7 +76,9 @@ namespace platform
 		IO_ERROR,
 	};
 
+	// Returns static storage; unrecognized values produce "UNKNOWN_STATUS".
 	const char* GetPlatformStatusName(PlatformStatus status);
 
+	// Returns static storage; unrecognized values produce "Unknown".
 	const char* GetPlatformTypeName(PlatformType kind);
 } // namespace platform

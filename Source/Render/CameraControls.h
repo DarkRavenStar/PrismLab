@@ -76,6 +76,7 @@ namespace render
 	// A vertical drag tilts the view; the elevation (resting plus pitch) stays inside CAMERA_ELEVATION_LIMIT.
 	void TiltPreviewCamera(PreviewCamera& camera, core::Vec3 restingEye, f32 dragY);
 
+	// Clamps the distance scale to PREVIEW_MIN_DISTANCE_SCALE through PREVIEW_MAX_DISTANCE_SCALE.
 	void ZoomPreviewCamera(PreviewCamera& camera, f32 wheelNotches);
 
 	// Each pan axis stays inside PREVIEW_PAN_LIMIT.
@@ -87,5 +88,6 @@ namespace render
 	// A drag circles the model: horizontally around the up axis, vertically up to CAMERA_ELEVATION_LIMIT.
 	void DragViewerOrbit(ViewerOrbit& orbit, f32 dragX, f32 dragY);
 
+	// Clamps the distance scale to VIEWER_MIN_DISTANCE_SCALE through VIEWER_MAX_DISTANCE_SCALE.
 	void ZoomViewerOrbit(ViewerOrbit& orbit, f32 wheelNotches);
 } // namespace render

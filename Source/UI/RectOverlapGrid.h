@@ -118,6 +118,7 @@ namespace ui
 
 		void Count(const Rect& rect);
 
+		// False when the accumulated entries exceed the 32-bit index range; do not place or finish then.
 		bool Seal();
 
 		void Place(u32 id, const Rect& rect);
@@ -130,8 +131,8 @@ namespace ui
 		u64 m_Total = 0;
 	};
 
-	// The ids filed in the cell of `world`, ascending; false (and no ids) when the layer is not ready or `world` is outside the
-	// area, so the caller must test everything.
+	// The ids filed in the cell of `world`, ascending; pointers refer to grid storage and may be invalidated by rebuilding.
+	// On false, when the layer is not ready or `world` is outside the area, the output is unchanged; test everything.
 	struct HitCell
 	{
 		const u32* m_Begin = nullptr;

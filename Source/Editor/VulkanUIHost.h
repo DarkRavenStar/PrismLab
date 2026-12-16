@@ -83,6 +83,7 @@ namespace editor
 	// Call ReleaseVulkanPanelTexture on every panel texture BEFORE this, and DestroyEditorGPU AFTER this.
 	void ShutdownVulkanUIHost(VulkanUIHost& host);
 
+	// Starts the Vulkan backend frame and releases retired descriptors; does nothing until the host is ready.
 	void NewVulkanUIFrame(VulkanUIHost& host);
 
 	// How a canvas draws through the GPU-driven pass; an empty set of options (callback null) when the pass could not be created.
@@ -98,6 +99,7 @@ namespace editor
 	// Saves the last rendered swapchain image to `path` as an RGB PNG (requires TRANSFER_SRC swapchain usage).
 	bool SaveVulkanUIScreenshot(VulkanUIHost& host, const char* path);
 
+	// Requests swapchain recreation on a subsequent render.
 	void MarkVulkanSwapchainDirty(VulkanUIHost& host);
 
 	// Returns an ImTextureID (VkDescriptorSet cast to u64) for `handle`, caching until handle/view changes.

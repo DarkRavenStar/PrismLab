@@ -434,6 +434,7 @@ namespace ui
 	// A reroute's sockets share its centre: left of it is the input, the centre and right of it the output.
 	u32 HitTestSocket(const CanvasState& state, const GraphView& graph, Vec2 world, f32 radius);
 
+	// Returns the highest-index frame under the world point, or INVALID_INDEX when none is hit.
 	u32 HitTestFrameHeader(const GraphView& graph, Vec2 world);
 
 	// The same, through the hit grid when BuildHitGrid made one.
@@ -469,6 +470,7 @@ namespace ui
 	// Clears the node, frame and link selection.
 	void ClearSelection(CanvasState& state);
 
+	// Selects every node and frame; the stored link selection is left intact.
 	void SelectAll(CanvasState& state, const GraphView& graph);
 
 	u32 SelectedNodeCount(const CanvasState& state);
@@ -480,6 +482,8 @@ namespace ui
 	// link was selected, or while a node or a frame is selected.
 	u32 SelectedLink(const CanvasState& state, const GraphView& graph);
 
+	// Fits selected nodes when requested, falling back to all nodes and frames if none are selected.
+	// Leaves the view unchanged when the graph is empty or the last canvas width is at most one pixel.
 	void FitView(CanvasState& state, const GraphView& graph, bool selectionOnly);
 
 	// Takes back what the left button is doing, as Escape does, ahead of a release the user did not mean (a second
