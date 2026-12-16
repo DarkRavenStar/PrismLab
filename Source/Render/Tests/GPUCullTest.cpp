@@ -5,6 +5,7 @@
 // that hides nothing). Also a pass-mask filter and an empty view, and the GPU particles: with the wave-ops tier, the wave
 // simulate kernel keeps the same live list as the per-particle one.
 //   prismlab_render_gpu_cull_gpu_tests [--backend direct3d12|vulkan] [--instances N]     exit 0 = pass, 1 = fail, 77 = skipped
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -22,7 +23,8 @@
 #include "Render/Renderer.h"
 #include "Render/StressScene.h"
 
-using namespace render;
+
+namespace r = render;
 
 namespace
 {
@@ -40,20 +42,22 @@ namespace
 	}
 
 	// Runs the GPU cull for `view` over the scene and returns the decoded result.
-	bool RunGPUCull(Device& device, GPUCuller& culler, const StressScene& scene, const CullView& view, GPUCullReadback& out)
+	bool RunGPUCull(
+		r::Device& device, r::GPUCuller& culler, const r::StressScene& scene, const r::CullView& view, r::GPUCullReadback& out
+	)
 	{
-		if (!BeginFrame(device))
+		if (!render::BeginFrame(device))
 		{
 			return false;
 		}
 
-		std::vector<RowRange> noDirtyRanges;
-		UploadCullTables(culler, scene.m_Meshes, scene.m_Instances, true, noDirtyRanges);
-		GPUCullReadbackBytes rawReadback;
-		const bool recorded = RecordGPUCull(culler, view);
-		QueueGPUCullReadback(culler, rawReadback);
-		const bool done = EndFrame(device, {}, nullptr);
-		out = DecodeGPUCull(culler, rawReadback);
+		std::vector<render::RowRange> noDirtyRanges;
+		render::UploadCullTables(culler, scene.m_Meshes, scene.m_Instances, true, noDirtyRanges);
+		render::GPUCullReadbackBytes rawReadback;
+		const bool recorded = render::RecordGPUCull(culler, view);
+		render::QueueGPUCullReadback(culler, rawReadback);
+		const bool done = render::EndFrame(device, {}, nullptr);
+		out = render::DecodeGPUCull(culler, rawReadback);
 
 		return recorded && done;
 	}
@@ -75,9 +79,9 @@ namespace
 
 	// The first live row whose sphere is within the margin of just touching `plane` (normal x, y, z and distance), else
 	// NO_TOUCHING_ROW.
-	u32 FindSphereTouchingPlane(const InstanceTable& instances, const f32 (&plane)[4])
+	u32 FindSphereTouchingPlane(const render::InstanceTable& instances, const f32 (&plane)[4])
 	{
-		for (u32 row = 0; row < InstanceRowCount(instances); ++row)
+		for (u32 row = 0; row < render::InstanceRowCount(instances); ++row)
 		{
 			const f32 distance = plane[0] * instances.m_BoundsX[row] + plane[1] * instances.m_BoundsY[row] +
 				plane[2] * instances.m_BoundsZ[row] + plane[3];
@@ -94,7 +98,7 @@ namespace
 
 	// Steps each plane of `frustum` outwards until no sphere just touches it: float rounding must not decide a row of an
 	// exact comparison. A plane that is still touched after PLANE_SHIFT_TRIES steps fails the test, naming plane and row.
-	void MovePlanesOffTouchingSpheres(const InstanceTable& instances, core::Frustum& frustum)
+	void MovePlanesOffTouchingSpheres(const render::InstanceTable& instances, core::Frustum& frustum)
 	{
 		bool isClear = true;
 
@@ -121,44 +125,44 @@ namespace
 
 	// One occlusion frame without drawing: phase 1, phase 2, then the history kernel; `out` holds the two output sets.
 	bool RunOcclusionCull(
-		Device& device,
-		GPUCuller& culler,
-		const StressScene& scene,
-		const CullView& view,
-		GPUCullReadback (&out)[CULL_OUTPUT_SET_COUNT]
+		render::Device& device,
+		render::GPUCuller& culler,
+		const render::StressScene& scene,
+		const render::CullView& view,
+		render::GPUCullReadback (&out)[render::CULL_OUTPUT_SET_COUNT]
 	)
 	{
-		if (!BeginFrame(device))
+		if (!render::BeginFrame(device))
 		{
 			return false;
 		}
 
-		GPUCullPyramid pyramid;
+		render::GPUCullPyramid pyramid;
 		pyramid.m_LevelCount = 1;
 		pyramid.m_DepthWidth = UNREAD_DEPTH_SIZE;
 		pyramid.m_DepthHeight = UNREAD_DEPTH_SIZE;
 		pyramid.m_DepthBias = HIDES_NOTHING_DEPTH_BIAS;
-		const std::vector<RowRange> noDirtyRanges;
-		bool isRecorded = UploadCullTables(culler, scene.m_Meshes, scene.m_Instances, true, noDirtyRanges, true);
+		const std::vector<render::RowRange> noDirtyRanges;
+		bool isRecorded = render::UploadCullTables(culler, scene.m_Meshes, scene.m_Instances, true, noDirtyRanges, true);
 
-		FlushUploads(device);
+		render::FlushUploads(device);
 		isRecorded = isRecorded &&
-			RecordGPUCullPhase(culler, view, GPUCullPhase::OCCLUSION_PHASE_1, nullptr) &&
-			RecordGPUCullPhase(culler, view, GPUCullPhase::OCCLUSION_PHASE_2, &pyramid) &&
-			RecordGPUCullHistory(culler, view, pyramid);
+			render::RecordGPUCullPhase(culler, view, render::GPUCullPhase::OCCLUSION_PHASE_1, nullptr) &&
+			render::RecordGPUCullPhase(culler, view, render::GPUCullPhase::OCCLUSION_PHASE_2, &pyramid) &&
+			render::RecordGPUCullHistory(culler, view, pyramid);
 
-		GPUCullReadbackBytes rawReadbacks[CULL_OUTPUT_SET_COUNT];
+		render::GPUCullReadbackBytes rawReadbacks[render::CULL_OUTPUT_SET_COUNT];
 
-		for (u32 set = 0; set < CULL_OUTPUT_SET_COUNT && isRecorded; ++set)
+		for (u32 set = 0; set < render::CULL_OUTPUT_SET_COUNT && isRecorded; ++set)
 		{
-			QueueGPUCullReadback(culler, rawReadbacks[set], set);
+			render::QueueGPUCullReadback(culler, rawReadbacks[set], set);
 		}
 
-		const bool isDone = EndFrame(device, {}, nullptr);
+		const bool isDone = render::EndFrame(device, {}, nullptr);
 
-		for (u32 set = 0; set < CULL_OUTPUT_SET_COUNT && isRecorded; ++set)
+		for (u32 set = 0; set < render::CULL_OUTPUT_SET_COUNT && isRecorded; ++set)
 		{
-			out[set] = DecodeGPUCull(culler, rawReadbacks[set]);
+			out[set] = render::DecodeGPUCull(culler, rawReadbacks[set]);
 		}
 
 		return isRecorded && isDone;
@@ -166,37 +170,37 @@ namespace
 
 	// Occlusion phase 2 alone, with no pyramid; `out` holds its output set.
 	bool RunPhase2WithoutPyramid(
-		Device& device,
-		GPUCuller& culler,
-		const StressScene& scene,
-		const CullView& view,
-		GPUCullReadback& out
+		render::Device& device,
+		render::GPUCuller& culler,
+		const render::StressScene& scene,
+		const render::CullView& view,
+		render::GPUCullReadback& out
 	)
 	{
-		if (!BeginFrame(device))
+		if (!render::BeginFrame(device))
 		{
 			return false;
 		}
 
-		const std::vector<RowRange> noDirtyRanges;
-		bool isRecorded = UploadCullTables(culler, scene.m_Meshes, scene.m_Instances, true, noDirtyRanges, true);
+		const std::vector<render::RowRange> noDirtyRanges;
+		bool isRecorded = render::UploadCullTables(culler, scene.m_Meshes, scene.m_Instances, true, noDirtyRanges, true);
 
-		FlushUploads(device);
+		render::FlushUploads(device);
 		isRecorded = isRecorded &&
-			RecordGPUCullPhase(culler, view, GPUCullPhase::OCCLUSION_PHASE_2, nullptr);
+			render::RecordGPUCullPhase(culler, view, render::GPUCullPhase::OCCLUSION_PHASE_2, nullptr);
 
-		GPUCullReadbackBytes rawReadback;
+		render::GPUCullReadbackBytes rawReadback;
 
 		if (isRecorded)
 		{
-			QueueGPUCullReadback(culler, rawReadback, PHASE_2_OUTPUT_SET);
+			render::QueueGPUCullReadback(culler, rawReadback, PHASE_2_OUTPUT_SET);
 		}
 
-		const bool isDone = EndFrame(device, {}, nullptr);
+		const bool isDone = render::EndFrame(device, {}, nullptr);
 
 		if (isRecorded)
 		{
-			out = DecodeGPUCull(culler, rawReadback);
+			out = render::DecodeGPUCull(culler, rawReadback);
 		}
 
 		return isRecorded && isDone;
@@ -204,7 +208,9 @@ namespace
 
 	// True when the result holds exactly `expectedRows` (ascending), each in the bucket of its mesh, with the draw arguments of
 	// that bucket.
-	bool IsSameVisibleSet(const GPUCullReadback& result, const InstanceTable& instances, const std::vector<u32>& expectedRows)
+	bool IsSameVisibleSet(
+		const r::GPUCullReadback& result, const r::InstanceTable& instances, const std::vector<u32>& expectedRows
+	)
 	{
 		const size_t meshSlotCount = result.m_Counts.size();
 
@@ -258,16 +264,18 @@ namespace
 
 	// The sets of both occlusion phases against the CPU cull. A first frame sees a narrower view and writes its history, so in
 	// the second frame the full view's buckets are split between phase 1 (the narrow view's rows) and phase 2 (the others).
-	void CheckOcclusionPhaseSets(Device& device, const char* shaderDirectory, const StressScene& scene, const CullView& view)
+	void CheckOcclusionPhaseSets(
+		r::Device& device, const char* shaderDirectory, const r::StressScene& scene, const r::CullView& view
+	)
 	{
-		CullView narrowView = view;
+		render::CullView narrowView = view;
 		// the left plane moved from the eye to the lattice's centre
 		narrowView.m_Frustum.m_Planes[LEFT_PLANE][3] = 0.0f;
 		MovePlanesOffTouchingSpheres(scene.m_Instances, narrowView.m_Frustum);
 		std::vector<u32> allRows;
 		std::vector<u32> narrowRows;
-		CullInstances(scene.m_Instances, view, allRows);
-		CullInstances(scene.m_Instances, narrowView, narrowRows);
+		render::CullInstances(scene.m_Instances, view, allRows);
+		render::CullInstances(scene.m_Instances, narrowView, narrowRows);
 		std::vector<u32> otherRows;
 		std::set_difference
 		(
@@ -284,7 +292,7 @@ namespace
 		// with. The default scene has enough of them, so there an empty side is a failure.
 		const bool isSplit = !narrowRows.empty() && !otherRows.empty();
 
-		if (isSplit || InstanceRowCount(scene.m_Instances) >= DEFAULT_INSTANCE_COUNT)
+		if (isSplit || render::InstanceRowCount(scene.m_Instances) >= DEFAULT_INSTANCE_COUNT)
 		{
 			Check(isSplit, "the narrower view keeps a part of the full view's rows");
 		}
@@ -293,29 +301,30 @@ namespace
 			std::printf("    split check skipped: the two views give no non-empty split of these instances\n");
 		}
 
-		GPUCuller culler; // its own: the history starts empty
+		render::GPUCuller culler; // its own: the history starts empty
 
-		if (!CreateGPUCuller(culler, device, shaderDirectory))
+		if (!render::CreateGPUCuller(culler, device, shaderDirectory))
 		{
 			Check(false, "culler for the occlusion phases created");
 
 			return;
 		}
 
-		// First, while the history is still empty (this phase does not write it): without a pyramid every row of the view passes.
-		GPUCullReadback withoutPyramid;
+		// First, while the history is still empty (this phase does not write it): without a pyramid every row of the view
+		// passes.
+		render::GPUCullReadback withoutPyramid;
 		Check(RunPhase2WithoutPyramid(device, culler, scene, view, withoutPyramid), "occlusion phase 2 without a pyramid");
 
 		Check(IsSameVisibleSet(withoutPyramid, scene.m_Instances, allRows), "phase 2 without a pyramid hides nothing");
 
-		GPUCullReadback first[CULL_OUTPUT_SET_COUNT];
+		render::GPUCullReadback first[render::CULL_OUTPUT_SET_COUNT];
 		Check(RunOcclusionCull(device, culler, scene, narrowView, first), "occlusion frame with an empty history");
 
 		Check(IsSameVisibleSet(first[0], scene.m_Instances, {}), "phase 1 with an empty history draws nothing");
 
 		Check(IsSameVisibleSet(first[1], scene.m_Instances, narrowRows), "phase 2 draws the CPU's visible rows, mesh by mesh");
 
-		GPUCullReadback second[CULL_OUTPUT_SET_COUNT];
+		render::GPUCullReadback second[render::CULL_OUTPUT_SET_COUNT];
 		Check(RunOcclusionCull(device, culler, scene, view, second), "occlusion frame with a partial history");
 
 		Check
@@ -326,56 +335,57 @@ namespace
 
 		Check(IsSameVisibleSet(second[1], scene.m_Instances, otherRows), "phase 2 draws the other visible rows, mesh by mesh");
 
-		DestroyGPUCuller(culler);
+		render::DestroyGPUCuller(culler);
 	}
 
 	// Per-instance materials through both paths: the 32 material variants of the stress scene are chosen per instance by the
-	// shader (material id in the instance record, parameters in a storage buffer), so the CPU path (sorted by material) and the GPU
+	// shader (material id in the instance record, parameters in a storage buffer), so the CPU path (sorted by material) and
+	// the GPU
 	// path (unsorted buckets) must draw the same picture up to rare depth ties.
 	constexpr u32 TEST_WORKER_COUNT = 2; // workers of the test's own job system
 
-	void CompareRenderedPaths(Device& device, const char* shaderDirectory, u32 instances)
+	void CompareRenderedPaths(render::Device& device, const char* shaderDirectory, u32 instances)
 	{
 		std::printf("CPU path versus GPU path picture, %u instances with 32 material variants\n", instances);
 
-		ShaderBlobs blobs;
+		render::ShaderBlobs blobs;
 		constexpr u32 SIZE = 192;
 		jobs::JobSystem jobSystem(TEST_WORKER_COUNT);
-		const RenderContext renderContext{ .m_Jobs = &jobSystem };
-		Renderer renderer;
+		const render::RenderContext renderContext{ .m_Jobs = &jobSystem };
+		render::Renderer renderer;
 
-		if (!LoadShaderBlobs(shaderDirectory, UsesSpirvShaders(device), blobs) ||
-			!CreateRenderer(renderer, device, SIZE, SIZE, blobs, renderContext) ||
-			!EnableGPUCulling(renderer, shaderDirectory))
+		if (!render::LoadShaderBlobs(shaderDirectory, render::UsesSpirvShaders(device), blobs) ||
+			!render::CreateRenderer(renderer, device, SIZE, SIZE, blobs, renderContext) ||
+			!render::EnableGPUCulling(renderer, shaderDirectory))
 		{
 			Check(false, "renderer with GPU culling created");
 
 			return;
 		}
 
-		StressScene scene;
-		CreateStressScene(scene, { .m_InstanceCount = instances, .m_MaterialVariantCount = 32 }, 1.0f);
+		render::StressScene scene;
+		render::CreateStressScene(scene, { .m_InstanceCount = instances, .m_MaterialVariantCount = 32 }, 1.0f);
 
-		const CullView cullView =
-			MakeCullView(scene.m_ViewProjection, scene.m_CameraPosition, scene.m_FarDistance, PassType::FORWARD);
+		const render::CullView cullView =
+			r::MakeCullView(scene.m_ViewProjection, scene.m_CameraPosition, scene.m_FarDistance, r::PassType::FORWARD);
 
-		ViewParameters view;
+		render::ViewParameters view;
 		view.m_ViewProjection = scene.m_ViewProjection;
 		view.m_CameraPosition = scene.m_CameraPosition;
 		std::vector<u8> cpuImage;
 		std::vector<u8> gpuImage;
-		FrameStats stats;
-		renderer.m_CullMode = CullMode::CPU;
+		render::FrameStats stats;
+		renderer.m_CullMode = render::CullMode::CPU;
 		Check
 		(
-			RenderScene(renderer, scene.m_Meshes, scene.m_Materials, scene.m_Instances, cullView, view, stats, &cpuImage),
+			r::RenderScene(renderer, scene.m_Meshes, scene.m_Materials, scene.m_Instances, cullView, view, stats, &cpuImage),
 			"CPU path renders"
 		);
 
-		renderer.m_CullMode = CullMode::GPU;
+		renderer.m_CullMode = render::CullMode::GPU;
 		Check
 		(
-			RenderScene(renderer, scene.m_Meshes, scene.m_Materials, scene.m_Instances, cullView, view, stats, &gpuImage),
+			r::RenderScene(renderer, scene.m_Meshes, scene.m_Materials, scene.m_Instances, cullView, view, stats, &gpuImage),
 			"GPU path renders"
 		);
 
@@ -414,59 +424,61 @@ namespace
 		Check(mean < 1.5 && offPixelCount / pixels < 0.01, "the two paths draw the same picture");
 		Check(coloredPixelCount > 1000, "and the picture shows the colour variants (not a flat image)");
 
-		DestroyStressScene(scene);
-		DestroyRenderer(renderer);
+		render::DestroyStressScene(scene);
+		render::DestroyRenderer(renderer);
 	}
 
 	// Two renderers mirror one instance table (two views of one scene): rows moved after both have drawn must reach both GPU
 	// copies, whichever renders first. With shared dirty bits the first renderer cleared them and the second drew the old
 	// positions.
-	void CheckTwoRenderersShareOneTable(Device& device, const char* shaderDirectory, u32 instances)
+	void CheckTwoRenderersShareOneTable(render::Device& device, const char* shaderDirectory, u32 instances)
 	{
 		std::printf("two renderers share one instance table, %u instances\n", instances);
 		constexpr u32 SIZE = 128;
 		constexpr f32 MOVE_X = 0.7f; // world units: well over a pixel at this size and distance
 		constexpr f32 MOVE_Y = 0.4f;
-		ShaderBlobs blobs;
+		render::ShaderBlobs blobs;
 		jobs::JobSystem jobSystem(TEST_WORKER_COUNT);
-		const RenderContext renderContext{ .m_Jobs = &jobSystem };
-		Renderer first;
-		Renderer second;
+		const render::RenderContext renderContext{ .m_Jobs = &jobSystem };
+		render::Renderer first;
+		render::Renderer second;
 
-		if (!LoadShaderBlobs(shaderDirectory, UsesSpirvShaders(device), blobs) ||
-			!CreateRenderer(first, device, SIZE, SIZE, blobs, renderContext) ||
-			!CreateRenderer(second, device, SIZE, SIZE, blobs, renderContext))
+		if (!render::LoadShaderBlobs(shaderDirectory, render::UsesSpirvShaders(device), blobs) ||
+			!render::CreateRenderer(first, device, SIZE, SIZE, blobs, renderContext) ||
+			!render::CreateRenderer(second, device, SIZE, SIZE, blobs, renderContext))
 		{
 			Check(false, "two renderers created");
-			DestroyRenderer(first);
+			render::DestroyRenderer(first);
 
 			return;
 		}
 
-		first.m_CullMode = CullMode::CPU;
-		second.m_CullMode = CullMode::CPU;
-		StressScene scene;
-		CreateStressScene(scene, { .m_InstanceCount = instances }, 1.0f);
-		const CullView cullView =
-			MakeCullView(scene.m_ViewProjection, scene.m_CameraPosition, scene.m_FarDistance, PassType::FORWARD);
+		first.m_CullMode = render::CullMode::CPU;
+		second.m_CullMode = render::CullMode::CPU;
+		render::StressScene scene;
+		render::CreateStressScene(scene, { .m_InstanceCount = instances }, 1.0f);
+		const render::CullView cullView =
+			r::MakeCullView(scene.m_ViewProjection, scene.m_CameraPosition, scene.m_FarDistance, r::PassType::FORWARD);
 
-		ViewParameters view;
+		render::ViewParameters view;
 		view.m_ViewProjection = scene.m_ViewProjection;
 		view.m_CameraPosition = scene.m_CameraPosition;
-		FrameStats stats;
+		render::FrameStats stats;
 		std::vector<u8> before;
 		std::vector<u8> firstImage;
 		std::vector<u8> secondImage;
-		const auto draw = [&](Renderer& renderer, std::vector<u8>& image)
+		const auto draw = [&](render::Renderer& renderer, std::vector<u8>& image)
 		{
-			return RenderScene(renderer, scene.m_Meshes, scene.m_Materials, scene.m_Instances, cullView, view, stats, &image);
+			return r::RenderScene(
+				renderer, scene.m_Meshes, scene.m_Materials, scene.m_Instances, cullView, view, stats, &image
+			);
 		};
 
 		Check(draw(first, before) && draw(second, secondImage), "both renderers draw the scene");
 		Check(before == secondImage, "before the move both draw the same picture");
 
 		// Move every row, then let the first renderer copy the change before the second one reads the table.
-		const u32 rowCount = InstanceRowCount(scene.m_Instances);
+		const u32 rowCount = render::InstanceRowCount(scene.m_Instances);
 		std::vector<u32> rows(rowCount);
 		std::vector<core::Affine> transforms(rowCount);
 
@@ -478,33 +490,33 @@ namespace
 			transforms[row].m_Values[7] += MOVE_Y;
 		}
 
-		SetTransforms(scene.m_Instances, scene.m_Meshes, rows.data(), transforms.data(), rowCount);
+		render::SetTransforms(scene.m_Instances, scene.m_Meshes, rows.data(), transforms.data(), rowCount);
 		Check(draw(first, firstImage), "the first renderer draws the moved scene");
 		Check(draw(second, secondImage), "the second renderer draws the moved scene");
 		Check(stats.m_DirtyRowsUploaded == rowCount, "the second renderer uploads every moved row too");
 
 		Check(firstImage != before, "the move changes the picture");
 		Check(firstImage == secondImage, "both renderers draw the moved rows where they are now");
-		DestroyStressScene(scene);
-		DestroyRenderer(second);
-		DestroyRenderer(first);
+		render::DestroyStressScene(scene);
+		render::DestroyRenderer(second);
+		render::DestroyRenderer(first);
 	}
 
 	// The 32-byte packed instance record (Renderer::m_UsesPackedInstances) against the 64-byte one: the same picture up to half
 	// precision in the linear part, and a switch of record in either direction uploads every row again.
-	void ComparePackedInstances(Device& device, const char* shaderDirectory, u32 instances)
+	void ComparePackedInstances(render::Device& device, const char* shaderDirectory, u32 instances)
 	{
 		std::printf("packed versus 64-byte instance record picture, %u instances\n", instances);
 		constexpr u32 SIZE = 192;
 		// channel difference that counts a pixel as off, as in CompareRenderedPaths
 		constexpr u32 OFF_PIXEL_THRESHOLD = 24;
-		ShaderBlobs blobs;
+		render::ShaderBlobs blobs;
 		jobs::JobSystem jobSystem(TEST_WORKER_COUNT);
-		const RenderContext renderContext{ .m_Jobs = &jobSystem };
-		Renderer renderer;
+		const render::RenderContext renderContext{ .m_Jobs = &jobSystem };
+		render::Renderer renderer;
 
-		if (!LoadShaderBlobs(shaderDirectory, UsesSpirvShaders(device), blobs) ||
-			!CreateRenderer(renderer, device, SIZE, SIZE, blobs, renderContext))
+		if (!render::LoadShaderBlobs(shaderDirectory, render::UsesSpirvShaders(device), blobs) ||
+			!render::CreateRenderer(renderer, device, SIZE, SIZE, blobs, renderContext))
 		{
 			Check(false, "renderer created");
 
@@ -517,23 +529,23 @@ namespace
 		{
 			// The bindless pipeline reads InstanceGPU, so the switch has no effect on this backend.
 			std::printf("    skipped: the bindless pipeline draws this backend's frames\n");
-			DestroyRenderer(renderer);
+			render::DestroyRenderer(renderer);
 
 			return;
 		}
 
-		renderer.m_CullMode = CullMode::CPU;
-		StressScene scene;
-		CreateStressScene(scene, { .m_InstanceCount = instances, .m_MaterialVariantCount = 32 }, 1.0f);
+		renderer.m_CullMode = render::CullMode::CPU;
+		render::StressScene scene;
+		render::CreateStressScene(scene, { .m_InstanceCount = instances, .m_MaterialVariantCount = 32 }, 1.0f);
 
-		const CullView cullView =
-			MakeCullView(scene.m_ViewProjection, scene.m_CameraPosition, scene.m_FarDistance, PassType::FORWARD);
+		const render::CullView cullView =
+			r::MakeCullView(scene.m_ViewProjection, scene.m_CameraPosition, scene.m_FarDistance, r::PassType::FORWARD);
 
-		ViewParameters view;
+		render::ViewParameters view;
 		view.m_ViewProjection = scene.m_ViewProjection;
 		view.m_CameraPosition = scene.m_CameraPosition;
-		const u32 rowCount = InstanceRowCount(scene.m_Instances);
-		FrameStats stats;
+		const u32 rowCount = render::InstanceRowCount(scene.m_Instances);
+		render::FrameStats stats;
 		std::vector<u8> fullImage;
 		std::vector<u8> packedImage;
 		std::vector<u8> fullAgainImage;
@@ -541,7 +553,9 @@ namespace
 		{
 			renderer.m_UsesPackedInstances = usesPackedInstances;
 
-			return RenderScene(renderer, scene.m_Meshes, scene.m_Materials, scene.m_Instances, cullView, view, stats, &image);
+			return r::RenderScene(
+				renderer, scene.m_Meshes, scene.m_Materials, scene.m_Instances, cullView, view, stats, &image
+			);
 		};
 
 		Check(draw(false, fullImage), "the 64-byte record renders");
@@ -581,20 +595,21 @@ namespace
 			mean,
 			OFF_PIXEL_THRESHOLD,
 			offPixelCount / pixels * 100.0,
-			static_cast<u32>(rowCount * sizeof(InstanceGPU)),
-			static_cast<u32>(rowCount * sizeof(InstancePackedGPU))
+			static_cast<u32>(rowCount * sizeof(render::InstanceGPU)),
+			static_cast<u32>(rowCount * sizeof(render::InstancePackedGPU))
 		);
 
 		Check(mean < 1.5 && offPixelCount / pixels < 0.01, "the packed record draws the same picture");
 
-		DestroyStressScene(scene);
-		DestroyRenderer(renderer);
+		render::DestroyStressScene(scene);
+		render::DestroyRenderer(renderer);
 	}
 
-	// GPU particles: the simulation, the live list and the indirect draw arguments come out of compute kernels. After a number of
+	// GPU particles: the simulation, the live list and the indirect draw arguments come out of compute kernels. After a number
+	// of
 	// steps some particles are alive but not all; the instance count of the draw command equals the live counter; the run is
 	// deterministic (a second system gives the same count); a respawn probability of zero keeps everything dead.
-	void CheckParticles(Device& device, const char* shaderDirectory)
+	void CheckParticles(render::Device& device, const char* shaderDirectory)
 	{
 		std::printf("GPU particles\n");
 		constexpr u32 CAPACITY = 20000;
@@ -604,9 +619,11 @@ namespace
 
 		for (u32 run = 0; run < 2; ++run)
 		{
-			ParticleSystem particles;
+			render::ParticleSystem particles;
 
-			if (!CreateParticles(particles, device, { .m_Capacity = CAPACITY, .m_RespawnProbability = 0.2f }, shaderDirectory))
+			if (!r::CreateParticles(
+				particles, device, { .m_Capacity = CAPACITY, .m_RespawnProbability = 0.2f }, shaderDirectory
+			))
 			{
 				Check(false, "particle system created");
 
@@ -618,28 +635,28 @@ namespace
 
 			for (u32 step = 0; step < SPHERE_DISC_COUNT && ok; ++step)
 			{
-				ok = BeginFrame(device) && RecordParticles(particles, 1.0f / 60.0f, true);
+				ok = render::BeginFrame(device) && render::RecordParticles(particles, 1.0f / 60.0f, true);
 
 				if (step + 1 == SPHERE_DISC_COUNT)
 				{
-					QueueBufferReadback(device, particles.m_DrawArguments, sizeof(DrawIndexedArguments), &drawArguments);
+					r::QueueBufferReadback(device, particles.m_DrawArguments, sizeof(r::DrawIndexedArguments), &drawArguments);
 				}
 
-				ok = EndFrame(device, {}, nullptr) && ok;
+				ok = render::EndFrame(device, {}, nullptr) && ok;
 			}
 
 			Check(ok, "forty steps recorded and submitted");
-			liveCounts[run] = ParticleLiveCount(particles);
+			liveCounts[run] = render::ParticleLiveCount(particles);
 
-			if (run == 0 && drawArguments.size() >= sizeof(DrawIndexedArguments))
+			if (run == 0 && drawArguments.size() >= sizeof(render::DrawIndexedArguments))
 			{
-				DrawIndexedArguments command;
+				render::DrawIndexedArguments command;
 				std::memcpy(&command, drawArguments.data(), sizeof command);
 				indirectInstanceCount = command.m_InstanceCount;
 				Check(command.m_IndexCount == 6, "the draw command draws quads (6 indices)");
 			}
 
-			DestroyParticles(particles);
+			render::DestroyParticles(particles);
 		}
 
 		std::printf("    live after %u steps: %u of %u\n", SPHERE_DISC_COUNT, liveCounts[0], CAPACITY);
@@ -649,28 +666,28 @@ namespace
 		Check(indirectInstanceCount == liveCounts[0], "the draw command instance count equals the live counter");
 
 		Check(liveCounts[0] == liveCounts[1], "two runs give the same live count (deterministic)");
-		ParticleSystem silent;
+		render::ParticleSystem silent;
 
-		if (CreateParticles(silent, device, { .m_Capacity = CAPACITY, .m_RespawnProbability = 0.0f }, shaderDirectory))
+		if (render::CreateParticles(silent, device, { .m_Capacity = CAPACITY, .m_RespawnProbability = 0.0f }, shaderDirectory))
 		{
 			for (u32 step = 0; step < 5; ++step)
 			{
-				BeginFrame(device);
-				RecordParticles(silent, 1.0f / 60.0f, true);
-				EndFrame(device, {}, nullptr);
+				render::BeginFrame(device);
+				render::RecordParticles(silent, 1.0f / 60.0f, true);
+				render::EndFrame(device, {}, nullptr);
 			}
 
-			Check(ParticleLiveCount(silent) == 0, "a respawn probability of zero keeps every particle dead");
+			Check(render::ParticleLiveCount(silent) == 0, "a respawn probability of zero keeps every particle dead");
 
-			DestroyParticles(silent);
+			render::DestroyParticles(silent);
 		}
 	}
 
 	// The live particles of the last step in ascending order: the first live-count entries of the list read back. False when
 	// fewer bytes than that came back. The list's own order depends on which atomic add ran first.
-	bool ReadSortedLiveList(const ParticleSystem& system, const std::vector<u8>& listBytes, std::vector<u32>& liveRows)
+	bool ReadSortedLiveList(const render::ParticleSystem& system, const std::vector<u8>& listBytes, std::vector<u32>& liveRows)
 	{
-		const u32 count = ParticleLiveCount(system);
+		const u32 count = render::ParticleLiveCount(system);
 
 		if (static_cast<size_t>(count) * sizeof(u32) > listBytes.size())
 		{
@@ -687,9 +704,9 @@ namespace
 	// The wave simulate kernel against the per-particle one: of two systems with the same description, one created with the
 	// wave-ops tier and one with it switched off, both hold the same live particles after every step. The capacity is no
 	// multiple of the thread group size, so the last group has threads past the particle count.
-	void CheckWaveSimulation(Device& device, const char* shaderDirectory)
+	void CheckWaveSimulation(render::Device& device, const char* shaderDirectory)
 	{
-		if (!HasTier(device.m_Capabilities, DEVICE_TIER_WAVE_OPS))
+		if (!render::HasTier(device.m_Capabilities, render::DEVICE_TIER_WAVE_OPS))
 		{
 			std::printf("    wave simulation comparison skipped: the wave-ops tier is off\n");
 
@@ -699,14 +716,14 @@ namespace
 		constexpr u32 CAPACITY = 20011;
 		constexpr u32 LIST_BYTES = CAPACITY * static_cast<u32>(sizeof(u32));
 		constexpr u32 STEP_COUNT = 100;
-		const ParticleDesc desc = { .m_Capacity = CAPACITY, .m_RespawnProbability = 0.2f };
-		ParticleSystem withWaves;
-		ParticleSystem perParticle;
+		const render::ParticleDesc desc = { .m_Capacity = CAPACITY, .m_RespawnProbability = 0.2f };
+		render::ParticleSystem withWaves;
+		render::ParticleSystem perParticle;
 		const u32 tiers = device.m_Capabilities.m_Tiers;
-		bool isEqual = CreateParticles(withWaves, device, desc, shaderDirectory);
+		bool isEqual = render::CreateParticles(withWaves, device, desc, shaderDirectory);
 		// the kernel is chosen at creation
-		device.m_Capabilities.m_Tiers = tiers & ~DEVICE_TIER_WAVE_OPS;
-		isEqual = CreateParticles(perParticle, device, desc, shaderDirectory) && isEqual;
+		device.m_Capabilities.m_Tiers = tiers & ~render::DEVICE_TIER_WAVE_OPS;
+		isEqual = render::CreateParticles(perParticle, device, desc, shaderDirectory) && isEqual;
 		device.m_Capabilities.m_Tiers = tiers;
 		std::vector<u32> withWavesRows;
 		std::vector<u32> perParticleRows;
@@ -715,16 +732,16 @@ namespace
 		{
 			std::vector<u8> withWavesBytes;
 			std::vector<u8> perParticleBytes;
-			isEqual = BeginFrame(device) && RecordParticles(withWaves, 1.0f / 60.0f, true) &&
-				RecordParticles(perParticle, 1.0f / 60.0f, true);
+			isEqual = render::BeginFrame(device) && render::RecordParticles(withWaves, 1.0f / 60.0f, true) &&
+				render::RecordParticles(perParticle, 1.0f / 60.0f, true);
 
 			if (isEqual)
 			{
-				QueueBufferReadback(device, withWaves.m_LiveIndices, LIST_BYTES, &withWavesBytes);
-				QueueBufferReadback(device, perParticle.m_LiveIndices, LIST_BYTES, &perParticleBytes);
+				render::QueueBufferReadback(device, withWaves.m_LiveIndices, LIST_BYTES, &withWavesBytes);
+				render::QueueBufferReadback(device, perParticle.m_LiveIndices, LIST_BYTES, &perParticleBytes);
 			}
 
-			isEqual = EndFrame(device, {}, nullptr) && isEqual;
+			isEqual = render::EndFrame(device, {}, nullptr) && isEqual;
 			isEqual = isEqual && ReadSortedLiveList(withWaves, withWavesBytes, withWavesRows) &&
 				ReadSortedLiveList(perParticle, perParticleBytes, perParticleRows) && withWavesRows == perParticleRows;
 
@@ -734,8 +751,8 @@ namespace
 				(
 					"    step %u: %u live with waves, %u without\n",
 					step,
-					ParticleLiveCount(withWaves),
-					ParticleLiveCount(perParticle)
+					render::ParticleLiveCount(withWaves),
+					render::ParticleLiveCount(perParticle)
 				);
 			}
 		}
@@ -746,15 +763,15 @@ namespace
 			"the wave kernel keeps the live count and live list of the per-particle kernel over 100 steps"
 		);
 
-		DestroyParticles(withWaves);
-		DestroyParticles(perParticle);
+		render::DestroyParticles(withWaves);
+		render::DestroyParticles(perParticle);
 	}
 
 	// A table of one row more than a dispatch covers is refused before anything is grown or uploaded.
-	void CheckTooManyRowsAreRefused(Device& device, GPUCuller& culler, const MeshTable& meshes)
+	void CheckTooManyRowsAreRefused(render::Device& device, render::GPUCuller& culler, const render::MeshTable& meshes)
 	{
-		constexpr u32 ROW_COUNT = MAX_CULL_ROWS + 1;
-		InstanceTable instances;
+		constexpr u32 ROW_COUNT = render::MAX_CULL_ROWS + 1;
+		render::InstanceTable instances;
 		instances.m_BoundsX.resize(ROW_COUNT);
 		instances.m_BoundsY.resize(ROW_COUNT);
 		instances.m_BoundsZ.resize(ROW_COUNT);
@@ -764,7 +781,7 @@ namespace
 		instances.m_MeshGeneration.resize(ROW_COUNT);
 		instances.m_Material.resize(ROW_COUNT);
 
-		if (!BeginFrame(device))
+		if (!render::BeginFrame(device))
 		{
 			Check(false, "frame begun");
 
@@ -772,15 +789,15 @@ namespace
 		}
 
 		const u32 uploadedRows = culler.m_RowCount;
-		const std::vector<RowRange> noDirtyRanges;
+		const std::vector<render::RowRange> noDirtyRanges;
 		Check
 		(
-			!UploadCullTables(culler, meshes, instances, true, noDirtyRanges) &&
+			!render::UploadCullTables(culler, meshes, instances, true, noDirtyRanges) &&
 				culler.m_RowCount == uploadedRows,
 			"more instance rows than one dispatch covers are refused"
 		);
 
-		Check(EndFrame(device, {}, nullptr), "the frame completes");
+		Check(render::EndFrame(device, {}, nullptr), "the frame completes");
 	}
 } // namespace
 
@@ -803,7 +820,7 @@ int main(int argc, char** argv)
 		}
 	}
 
-	Device device;
+	render::Device device;
 
 	if (!render::gputest::CreateTestDevice(device, options))
 	{
@@ -811,28 +828,29 @@ int main(int argc, char** argv)
 	}
 
 	char shaderDirectory[512];
-	DefaultShaderDirectory(shaderDirectory, sizeof shaderDirectory);
-	GPUCuller culler;
+	render::DefaultShaderDirectory(shaderDirectory, sizeof shaderDirectory);
+	render::GPUCuller culler;
 
-	if (!CreateGPUCuller(culler, device, shaderDirectory))
+	if (!render::CreateGPUCuller(culler, device, shaderDirectory))
 	{
 		std::printf("SKIP: compute culling shaders missing or compute pipelines not available\n");
-		DestroyDevice(device);
+		render::DestroyDevice(device);
 
 		return EXIT_SKIPPED;
 	}
 
-	std::printf("GPU culling on %s, %u instances\n", GetBackendName(device), instanceCount);
-	StressScene scene;
-	CreateStressScene(scene, { .m_InstanceCount = instanceCount }, 16.0f / 9.0f);
-	CullView view = MakeCullView(scene.m_ViewProjection, scene.m_CameraPosition, scene.m_FarDistance, PassType::FORWARD);
+	std::printf("GPU culling on %s, %u instances\n", render::GetBackendName(device), instanceCount);
+	render::StressScene scene;
+	render::CreateStressScene(scene, { .m_InstanceCount = instanceCount }, 16.0f / 9.0f);
+	r::CullView view =
+		r::MakeCullView(scene.m_ViewProjection, scene.m_CameraPosition, scene.m_FarDistance, r::PassType::FORWARD);
 
 	// before every comparison that uses this view
 	MovePlanesOffTouchingSpheres(scene.m_Instances, view.m_Frustum);
 
 	// CPU reference: visible rows in row order, grouped by mesh.
 	std::vector<u32> cpuRows;
-	CullInstances(scene.m_Instances, view, cpuRows);
+	render::CullInstances(scene.m_Instances, view, cpuRows);
 	u32 meshSlotCount = 0;
 
 	for (u32 i = 0; i < scene.m_Meshes.m_Pool.m_Slots.m_Capacity; ++i)
@@ -847,7 +865,7 @@ int main(int argc, char** argv)
 		cpuPerMesh[scene.m_Instances.m_Mesh[row]].push_back(row);
 	}
 
-	GPUCullReadback gpuReadback;
+	render::GPUCullReadback gpuReadback;
 	Check(RunGPUCull(device, culler, scene, view, gpuReadback), "four compute passes recorded, submitted and read back");
 
 	Check(gpuReadback.m_Total == cpuRows.size(), "the visible count equals the CPU's");
@@ -904,10 +922,10 @@ int main(int argc, char** argv)
 	Check(gpuReadback.m_AreTrailingDrawsEmpty, "draws after the count have zero instances (the no-count fallback)");
 
 	// A pass nobody draws in: everything is culled.
-	const CullView depthView =
-		MakeCullView(scene.m_ViewProjection, scene.m_CameraPosition, scene.m_FarDistance, PassType::DEPTH);
+	const render::CullView depthView =
+		render::MakeCullView(scene.m_ViewProjection, scene.m_CameraPosition, scene.m_FarDistance, render::PassType::DEPTH);
 
-	GPUCullReadback emptyReadback;
+	render::GPUCullReadback emptyReadback;
 	Check
 	(
 		RunGPUCull(device, culler, scene, depthView, emptyReadback) && emptyReadback.m_Total == 0,
@@ -915,7 +933,7 @@ int main(int argc, char** argv)
 	);
 
 	// Nothing inside the frustum.
-	CullView emptyView = view;
+	render::CullView emptyView = view;
 
 	for (u32 p = 0; p < 6; ++p)
 	{
@@ -933,12 +951,12 @@ int main(int argc, char** argv)
 	// Rows removed on the CPU leave the GPU result too (mask 0).
 	for (u32 row = 0; row < instanceCount; row += 3)
 	{
-		RemoveInstance(scene.m_Instances, row);
+		render::RemoveInstance(scene.m_Instances, row);
 	}
 
 	std::vector<u32> cpuAfter;
-	CullInstances(scene.m_Instances, view, cpuAfter);
-	GPUCullReadback after;
+	render::CullInstances(scene.m_Instances, view, cpuAfter);
+	render::GPUCullReadback after;
 	Check
 	(
 		RunGPUCull(device, culler, scene, view, after) && after.m_Total == cpuAfter.size(),
@@ -954,9 +972,9 @@ int main(int argc, char** argv)
 	// PRISMLAB_PLANNED_BARRIERS=1 (the *_planned test): every planned layout agreed with the backend's own tracking.
 	Check(device.m_PlannedLayoutMismatchCount == 0, "planned transitions agree with the backend's texture layouts");
 
-	DestroyStressScene(scene);
-	DestroyGPUCuller(culler);
-	DestroyDevice(device);
+	render::DestroyStressScene(scene);
+	render::DestroyGPUCuller(culler);
+	render::DestroyDevice(device);
 
 	return render::gputest::FinishTest(g_FailureCount);
 }

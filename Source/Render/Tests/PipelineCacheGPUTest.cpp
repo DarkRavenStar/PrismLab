@@ -10,6 +10,7 @@
 //   - atomic save: no `.tmp` file is left next to the cache.
 //   prismlab_render_pipeline_cache_gpu_tests --backend vulkan
 //   exit 0 = pass, 1 = fail, 77 = skipped
+
 #include <atomic>
 #include <chrono>
 #include <cstdio>
@@ -33,8 +34,6 @@
 #include "Render/Vulkan/VulkanDevice.h"
 #include "Render/Vulkan/VulkanPipelineCacheFile.h"
 #include "Render/Vulkan/VulkanTilePolicy.h"
-
-using namespace render;
 
 namespace
 {
@@ -114,22 +113,23 @@ namespace
 	void CheckLoadStoreOps()
 	{
 		std::printf("Load and store ops\n");
-		using namespace vulkan;
-		Check(ToVulkanLoadOp(LoadOp::LOAD) == VK_ATTACHMENT_LOAD_OP_LOAD, "LOAD");
-		Check(ToVulkanLoadOp(LoadOp::CLEAR) == VK_ATTACHMENT_LOAD_OP_CLEAR, "CLEAR");
-		Check(ToVulkanLoadOp(LoadOp::DONT_CARE) == VK_ATTACHMENT_LOAD_OP_DONT_CARE, "DONT_CARE load");
 
-		Check(ToVulkanStoreOp(StoreOp::STORE) == VK_ATTACHMENT_STORE_OP_STORE, "STORE");
-		Check(ToVulkanStoreOp(StoreOp::DONT_CARE) == VK_ATTACHMENT_STORE_OP_DONT_CARE, "DONT_CARE store");
+		Check(render::vulkan::ToVulkanLoadOp(render::LoadOp::LOAD) == VK_ATTACHMENT_LOAD_OP_LOAD, "LOAD");
+		Check(render::vulkan::ToVulkanLoadOp(render::LoadOp::CLEAR) == VK_ATTACHMENT_LOAD_OP_CLEAR, "CLEAR");
+		Check(render::vulkan::ToVulkanLoadOp(render::LoadOp::DONT_CARE) == VK_ATTACHMENT_LOAD_OP_DONT_CARE, "DONT_CARE load");
+
+		Check(render::vulkan::ToVulkanStoreOp(render::StoreOp::STORE) == VK_ATTACHMENT_STORE_OP_STORE, "STORE");
+		Check(render::vulkan::ToVulkanStoreOp(render::StoreOp::DONT_CARE) == VK_ATTACHMENT_STORE_OP_DONT_CARE,
+			"DONT_CARE store");
 
 		// A depth attachment is created with the DONT_CARE store of Device.h's default: never stored unless the graph says so.
-		Check(DepthAttachment{}.m_StoreOp == StoreOp::DONT_CARE, "depth attachment stores nothing by default");
+		Check(render::DepthAttachment{}.m_StoreOp == render::StoreOp::DONT_CARE, "depth attachment stores nothing by default");
 	}
 
 	void CheckLazyMemoryFallback()
 	{
 		std::printf("Lazily allocated memory\n");
-		using namespace vulkan;
+
 		VkPhysicalDeviceMemoryProperties desktop = {};
 		desktop.memoryTypeCount = 2;
 		desktop.memoryTypes[0].propertyFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
@@ -138,19 +138,21 @@ namespace
 		tiler.memoryTypeCount = 3;
 		tiler.memoryTypes[2].propertyFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT | VK_MEMORY_PROPERTY_LAZILY_ALLOCATED_BIT;
 
-		Check(!HasLazilyAllocatedMemory(desktop), "desktop memory layout has no lazy type");
-		Check(HasLazilyAllocatedMemory(tiler), "tile GPU memory layout has a lazy type");
-		Check(!IsLazilyAllocated(true, HasLazilyAllocatedMemory(desktop)), "transient falls back to device-local on desktop");
+		Check(!render::vulkan::HasLazilyAllocatedMemory(desktop), "desktop memory layout has no lazy type");
+		Check(render::vulkan::HasLazilyAllocatedMemory(tiler), "tile GPU memory layout has a lazy type");
+		Check(!render::vulkan::IsLazilyAllocated(true, render::vulkan::HasLazilyAllocatedMemory(desktop)),
+			"transient falls back to device-local on desktop");
 
-		Check(IsLazilyAllocated(true, HasLazilyAllocatedMemory(tiler)), "transient is lazy on a tile GPU");
+		Check(render::vulkan::IsLazilyAllocated(true, render::vulkan::HasLazilyAllocatedMemory(tiler)),
+			"transient is lazy on a tile GPU");
 
-		Check(!IsLazilyAllocated(false, true), "a texture that is read later is never lazy");
+		Check(!render::vulkan::IsLazilyAllocated(false, true), "a texture that is read later is never lazy");
 	}
 
 	void CheckCacheFileFormat()
 	{
 		std::printf("Cache file format\n");
-		using namespace vulkan;
+
 		VkPhysicalDeviceProperties properties = {};
 		properties.vendorID = FAKE_VENDOR;
 		properties.deviceID = FAKE_DEVICE;
@@ -158,39 +160,39 @@ namespace
 		const VkPipelineCacheHeaderVersionOne header = MakeHeader(properties);
 		const std::vector<u8> blob = MakeBlob(header, 256);
 
-		Check(IsPipelineCacheBlobUsable(blob, properties), "a blob of this device is usable");
-		Check(!IsPipelineCacheBlobUsable({}, properties), "an empty blob is not");
+		Check(render::vulkan::IsPipelineCacheBlobUsable(blob, properties), "a blob of this device is usable");
+		Check(!render::vulkan::IsPipelineCacheBlobUsable({}, properties), "an empty blob is not");
 		Check
 		(
-			!IsPipelineCacheBlobUsable(std::span<const u8>(blob).first(8), properties),
+			!render::vulkan::IsPipelineCacheBlobUsable(std::span<const u8>(blob).first(8), properties),
 			"a blob shorter than the header is not"
 		);
 
 		VkPhysicalDeviceProperties other = properties;
 		other.deviceID = FAKE_DEVICE + 1;
-		Check(!IsPipelineCacheBlobUsable(blob, other), "another device's blob is not");
+		Check(!render::vulkan::IsPipelineCacheBlobUsable(blob, other), "another device's blob is not");
 		other = properties;
 		other.pipelineCacheUUID[0] = 8;
-		Check(!IsPipelineCacheBlobUsable(blob, other), "another driver's blob (UUID) is not");
+		Check(!render::vulkan::IsPipelineCacheBlobUsable(blob, other), "another driver's blob (UUID) is not");
 
-		const std::vector<u8> file = EncodePipelineCacheFile(blob);
-		Check(file.size() == blob.size() + PIPELINE_CACHE_FOOTER_BYTES, "footer is 8 bytes");
-		const std::span<const u8> decoded = DecodePipelineCacheFile(file);
+		const std::vector<u8> file = render::vulkan::EncodePipelineCacheFile(blob);
+		Check(file.size() == blob.size() + render::vulkan::PIPELINE_CACHE_FOOTER_BYTES, "footer is 8 bytes");
+		const std::span<const u8> decoded = render::vulkan::DecodePipelineCacheFile(file);
 		Check(decoded.size() == blob.size() &&
 			std::memcmp(decoded.data(), blob.data(), blob.size()) == 0, "round trip");
 
 		Check
 		(
-			DecodePipelineCacheFile(std::span<const u8>(file).first(file.size() / TRUNCATED_DIVISOR)).empty(),
+			render::vulkan::DecodePipelineCacheFile(std::span<const u8>(file).first(file.size() / TRUNCATED_DIVISOR)).empty(),
 			"truncated file rejected"
 		);
 
 		std::vector<u8> flipped = file;
 		flipped[sizeof header + 3] ^= FLIP_MASK;
-		Check(DecodePipelineCacheFile(flipped).empty(), "flipped body byte rejected");
-		Check(DecodePipelineCacheFile({}).empty(), "empty file rejected");
-		Check(!SavePipelineCacheBlob("", blob), "no path, no save");
-		Check(!SavePipelineCacheBlob("unused.bin", {}), "an empty blob is not saved");
+		Check(render::vulkan::DecodePipelineCacheFile(flipped).empty(), "flipped body byte rejected");
+		Check(render::vulkan::DecodePipelineCacheFile({}).empty(), "empty file rejected");
+		Check(!render::vulkan::SavePipelineCacheBlob("", blob), "no path, no save");
+		Check(!render::vulkan::SavePipelineCacheBlob("unused.bin", {}), "an empty blob is not saved");
 	}
 
 	// ------------------------------------------------------------------------------------------------ device runs
@@ -204,11 +206,11 @@ namespace
 	};
 
 	// One device over `directory`: creates the viewer's pipelines (timed), destroys everything (the cache is saved).
-	RunResult RunOnce(const gputest::CommonOptions& options, const std::string& directory, const char* shaderDirectory)
+	RunResult RunOnce(const render::gputest::CommonOptions& options, const std::string& directory, const char* shaderDirectory)
 	{
 		RunResult result;
-		Device device;
-		const bool isCreated = CreateDevice
+		render::Device device;
+		const bool isCreated = render::CreateDevice
 		(
 			device,
 			{
@@ -226,20 +228,20 @@ namespace
 
 		result.m_IsDeviceCreated = true;
 		result.m_LoadedBytes = device.m_Vulkan->m_PipelineCacheLoadedBytes;
-		ModelViewer viewer;
+		render::ModelViewer viewer;
 		const auto start = std::chrono::steady_clock::now();
-		result.m_IsViewerCreated = CreateModelViewer(viewer, device, VIEWER_SIZE, VIEWER_SIZE, shaderDirectory);
+		result.m_IsViewerCreated = render::CreateModelViewer(viewer, device, VIEWER_SIZE, VIEWER_SIZE, shaderDirectory);
 
 		const auto stop = std::chrono::steady_clock::now();
 		result.m_PipelineMilliseconds = std::chrono::duration<f64>(stop - start).count() * MILLISECONDS_PER_SECOND;
 
 		if (result.m_IsViewerCreated)
 		{
-			DestroyModelViewer(viewer);
+			render::DestroyModelViewer(viewer);
 		}
 
-		vulkan::VulkanDevice* vk = device.m_Vulkan;
-		DestroyDevice(device);
+		render::vulkan::VulkanDevice* vk = device.m_Vulkan;
+		render::DestroyDevice(device);
 		(void)vk; // freed by DestroyDevice; the saved size is read from the file below
 
 		return result;
@@ -275,7 +277,7 @@ namespace
 	}
 
 	void CheckDamagedStart(
-		const gputest::CommonOptions& options,
+		const render::gputest::CommonOptions& options,
 		const std::filesystem::path& directory,
 		const std::filesystem::path& file,
 		const char* shaderDirectory,
@@ -290,18 +292,18 @@ namespace
 		Check(run.m_IsViewerCreated, "pipelines created");
 		Check(run.m_LoadedBytes == 0, "no damaged byte reached the driver");
 		const std::vector<u8> after = ReadAll(file);
-		Check(!vulkan::DecodePipelineCacheFile(after).empty(), "shutdown wrote a valid file again");
+		Check(!render::vulkan::DecodePipelineCacheFile(after).empty(), "shutdown wrote a valid file again");
 	}
 } // namespace
 
 int main(int argc, char** argv)
 {
 	std::setvbuf(stdout, nullptr, _IONBF, 0);
-	gputest::CommonOptions options;
+	render::gputest::CommonOptions options;
 
 	for (int i = 1; i < argc; ++i)
 	{
-		gputest::ParseCommonOption(argc, argv, i, options);
+		render::gputest::ParseCommonOption(argc, argv, i, options);
 	}
 
 	CheckLoadStoreOps();
@@ -312,14 +314,14 @@ int main(int argc, char** argv)
 	{
 		std::printf("SKIP: the pipeline cache belongs to native Vulkan (--backend vulkan)\n");
 
-		return gputest::EXIT_SKIPPED;
+		return render::gputest::EXIT_SKIPPED;
 	}
 
 	char shaderDirectory[SHADER_DIRECTORY_CAPACITY];
-	DefaultShaderDirectory(shaderDirectory, sizeof shaderDirectory);
+	render::DefaultShaderDirectory(shaderDirectory, sizeof shaderDirectory);
 	std::error_code error;
 	const std::filesystem::path directory = MakeUniqueTestDirectory();
-	const std::filesystem::path file = directory / vulkan::PIPELINE_CACHE_FILE_NAME;
+	const std::filesystem::path file = directory / render::vulkan::PIPELINE_CACHE_FILE_NAME;
 
 	std::printf("Cold start\n");
 	const RunResult cold = RunOnce(options, directory.string(), shaderDirectory);
@@ -328,27 +330,27 @@ int main(int argc, char** argv)
 	{
 		std::printf("SKIP: no GPU device for backend vulkan\n");
 
-		return gputest::EXIT_SKIPPED;
+		return render::gputest::EXIT_SKIPPED;
 	}
 
 	if (!cold.m_IsViewerCreated)
 	{
 		std::printf("SKIP: shader blobs not built\n");
 
-		return gputest::EXIT_SKIPPED;
+		return render::gputest::EXIT_SKIPPED;
 	}
 
 	const std::vector<u8> saved = ReadAll(file);
 	Check(cold.m_LoadedBytes == 0, "cold start loaded nothing");
-	Check(saved.size() > vulkan::PIPELINE_CACHE_FOOTER_BYTES, "shutdown saved a non-empty file");
-	Check(!vulkan::DecodePipelineCacheFile(saved).empty(), "saved file passes the footer check");
+	Check(saved.size() > render::vulkan::PIPELINE_CACHE_FOOTER_BYTES, "shutdown saved a non-empty file");
+	Check(!render::vulkan::DecodePipelineCacheFile(saved).empty(), "saved file passes the footer check");
 	Check(!HasLeftoverTemp(directory), "no .tmp left behind");
 
 	std::printf("Warm start\n");
 	const RunResult warm = RunOnce(options, directory.string(), shaderDirectory);
 	Check(warm.m_IsViewerCreated, "pipelines created");
 	Check(warm.m_LoadedBytes > 0, "the saved blob was loaded");
-	Check(warm.m_LoadedBytes + vulkan::PIPELINE_CACHE_FOOTER_BYTES == saved.size(), "the whole blob was loaded");
+	Check(warm.m_LoadedBytes + render::vulkan::PIPELINE_CACHE_FOOTER_BYTES == saved.size(), "the whole blob was loaded");
 
 	std::printf
 	(
@@ -365,7 +367,7 @@ int main(int argc, char** argv)
 	{
 		std::filesystem::remove_all(directory, error);
 
-		return gputest::FinishTest(g_FailureCount);
+		return render::gputest::FinishTest(g_FailureCount);
 	}
 
 	std::vector<u8> truncated(good.begin(), good.begin() + static_cast<std::ptrdiff_t>(good.size() / TRUNCATED_DIVISOR));
@@ -379,5 +381,5 @@ int main(int argc, char** argv)
 
 	std::filesystem::remove_all(directory, error);
 
-	return gputest::FinishTest(g_FailureCount);
+	return render::gputest::FinishTest(g_FailureCount);
 }

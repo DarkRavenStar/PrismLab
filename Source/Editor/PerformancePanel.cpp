@@ -1,4 +1,5 @@
 // Source/Editor/PerformancePanel.cpp
+
 #include "Editor/PerformancePanel.h"
 
 #include <algorithm>

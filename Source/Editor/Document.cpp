@@ -1,5 +1,6 @@
 // Source/Editor/Document.cpp
 // Questions about a document that need only the IDocument interface, shared by every implementation and the workspace.
+
 #include "Editor/Document.h"
 
 #include <algorithm>

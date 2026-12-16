@@ -1,6 +1,7 @@
 // Source/Editor/Tests/OutlinerPanelTests.cpp
 // The Outliner tree, drawn headless (no renderer backend): only the rows in view are submitted, and the kept lines are
 // listed again only after a change of the rows, of an open state or of the renamed node.
+
 #include <cstdio>
 #include <filesystem>
 #include <fstream>

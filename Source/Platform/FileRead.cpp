@@ -1,5 +1,6 @@
 // Source/Platform/FileRead.cpp
 // Whole-file reading (see FileRead.h). Windows opens through the wide API with UTF-8 paths; everything else uses stdio.
+
 #include "Platform/FileRead.h"
 
 #include <cerrno>

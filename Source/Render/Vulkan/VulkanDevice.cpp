@@ -1,6 +1,7 @@
 // Source/Render/Vulkan/VulkanDevice.cpp
 // Native Vulkan backend, objects: instance and device creation, the baseline check and the tier probe, VMA, resources,
 // compat set layouts (SDL GPU's convention), the bindless heap, pipelines and the on-disk pipeline cache.
+
 #include "VulkanDevice.h"
 
 #include <algorithm>

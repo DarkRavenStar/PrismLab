@@ -2,6 +2,7 @@
 // Tests for platform::ReadWholeFile and the string_view overload of WriteFileAtomically, on the real file system.
 // The folder name holds a non-ASCII character on purpose: on Windows a plain fopen reads the UTF-8 path in the ANSI code
 // page and cannot reach it, while the wide API can (the bug these tests pin down).
+
 #include <algorithm>
 #include <filesystem>
 #include <string>

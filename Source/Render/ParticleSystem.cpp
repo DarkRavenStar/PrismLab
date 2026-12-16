@@ -1,5 +1,6 @@
 // Source/Render/ParticleSystem.cpp
 // GPU particles on SDL GPU compute and one indirect indexed draw; see ParticleSystem.h.
+
 #include "ParticleSystem.h"
 
 #include <algorithm>

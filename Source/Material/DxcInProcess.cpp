@@ -1,5 +1,6 @@
 // Source/Material/DxcInProcess.cpp
 // In-process DXC (see DxcInProcess.h).
+
 #include "Material/DxcInProcess.h"
 
 #include "Material/ShaderService.h"

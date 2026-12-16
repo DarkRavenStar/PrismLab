@@ -1,4 +1,5 @@
 // Source/Compression/Compress.cpp
+
 #include "Compression/Compress.h"
 
 #include <algorithm>

@@ -2,6 +2,7 @@
 // File watcher against a real folder under the system temp directory: create, modify, rename, delete, new sub-folders,
 // non-recursive mode, polling from a job, and the pure collapse step. Changes arrive asynchronously, so each test polls
 // until the expected change shows up or a generous limit passes; it never asserts on how long that takes.
+
 #include <chrono>
 #include <cstdio>
 #include <filesystem>
@@ -516,34 +517,32 @@ TEST_CASE("file watcher: polled from a job, with no thread of its own")
 
 TEST_CASE("file watcher: collapsing keeps the first of each path and kind, in order")
 {
-	using platform::FileChange;
-	using platform::FileChangeType;
-	FileChange changes[] =
+	platform::FileChange changes[] =
 	{
 		{
 			.m_RelativePath = "a",
 			.m_PathLength = 1,
-			.m_Type = FileChangeType::MODIFIED,
+			.m_Type = platform::FileChangeType::MODIFIED,
 		},
 		{
 			.m_RelativePath = "b",
 			.m_PathLength = 1,
-			.m_Type = FileChangeType::MODIFIED,
+			.m_Type = platform::FileChangeType::MODIFIED,
 		},
 		{
 			.m_RelativePath = "a",
 			.m_PathLength = 1,
-			.m_Type = FileChangeType::MODIFIED,
+			.m_Type = platform::FileChangeType::MODIFIED,
 		},
 		{
 			.m_RelativePath = "a",
 			.m_PathLength = 1,
-			.m_Type = FileChangeType::REMOVED,
+			.m_Type = platform::FileChangeType::REMOVED,
 		},
 		{
 			.m_RelativePath = "ab",
 			.m_PathLength = 2,
-			.m_Type = FileChangeType::MODIFIED,
+			.m_Type = platform::FileChangeType::MODIFIED,
 		},
 	};
 
@@ -552,6 +551,6 @@ TEST_CASE("file watcher: collapsing keeps the first of each path and kind, in or
 	REQUIRE(batch.m_Count == 4);
 	CHECK(std::string(batch.m_Changes[0].m_RelativePath) == "a");
 	CHECK(std::string(batch.m_Changes[1].m_RelativePath) == "b");
-	CHECK(batch.m_Changes[2].m_Type == FileChangeType::REMOVED);
+	CHECK(batch.m_Changes[2].m_Type == platform::FileChangeType::REMOVED);
 	CHECK(std::string(batch.m_Changes[3].m_RelativePath) == "ab");
 }

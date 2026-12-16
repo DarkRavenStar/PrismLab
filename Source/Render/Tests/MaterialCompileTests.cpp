@@ -2,6 +2,7 @@
 // Host-free tests of the material compile step (MaterialCompile.h). They need no DXC and no GPU: the "compiled" blobs are put
 // into the shader service's disk cache by hand, so a submit of a cached text is ready at once and any other text fails at once
 // (the DXC path cannot start, and without a job system a compile runs on the submitting thread).
+
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -17,11 +18,10 @@
 #include "Render/MaterialCompile.h"
 
 namespace fs = std::filesystem;
-using namespace render;
 
 namespace
 {
-	constexpr MaterialCompilePart PARTS[2] =
+	constexpr render::MaterialCompilePart PARTS[2] =
 	{
 		{ .m_EntryPoint = "VSTest", .m_Profile = "vs_6_0" },
 		{ .m_EntryPoint = "PSTest", .m_Profile = "ps_6_0" },
@@ -97,10 +97,10 @@ namespace
 	};
 
 	// Submits both parts of `hlsl` with one parameter slot that holds `value`.
-	void Submit(MaterialCompile& compile, CachedShaders& shaders, const std::string& hlsl, f32 value)
+	void Submit(render::MaterialCompile& compile, CachedShaders& shaders, const std::string& hlsl, f32 value)
 	{
 		const material::ParameterPlace place{};
-		SubmitMaterialCompile
+		render::SubmitMaterialCompile
 		(
 			compile,
 			*shaders.m_Service,
@@ -115,18 +115,18 @@ namespace
 	}
 
 	// Polls, and builds (successfully or not) when the poll offers new shaders; true when it did.
-	bool PollAndBuild(MaterialCompile& compile, bool isBuilt)
+	bool PollAndBuild(render::MaterialCompile& compile, bool isBuilt)
 	{
-		if (!PollMaterialCompile(compile))
+		if (!render::PollMaterialCompile(compile))
 		{
 			return false;
 		}
 
 		material::ShaderResult results[2];
-		REQUIRE(CopyMaterialCompileResults(compile, results));
+		REQUIRE(render::CopyMaterialCompileResults(compile, results));
 		CHECK((results[0].m_Blob.size() == 4 && results[0].m_Blob[3] == 0 && results[1].m_Blob[3] == 1));
 
-		FinishMaterialCompile(compile, results, isBuilt, "the build failed");
+		render::FinishMaterialCompile(compile, results, isBuilt, "the build failed");
 
 		return true;
 	}
@@ -136,24 +136,24 @@ TEST_CASE("MaterialCompileOffersNewShadersOnce")
 {
 	CachedShaders shaders;
 	REQUIRE((shaders.Add("first", 0) && shaders.Add("first", 1)));
-	MaterialCompile compile;
-	CHECK(!PollMaterialCompile(compile)); // never submitted
-	CHECK(compile.m_State == MaterialProgramState::EMPTY);
+	render::MaterialCompile compile;
+	CHECK(!render::PollMaterialCompile(compile)); // never submitted
+	CHECK(compile.m_State == render::MaterialProgramState::EMPTY);
 
 	Submit(compile, shaders, "first", FIRST_VALUE);
 	REQUIRE(compile.m_Parameters.size() >= 1);
 	CHECK(compile.m_Parameters[0] == FIRST_VALUE); // nothing drew before: in use at once
 	CHECK(PollAndBuild(compile, true));
-	CHECK(compile.m_State == MaterialProgramState::READY);
+	CHECK(compile.m_State == render::MaterialProgramState::READY);
 	CHECK(!PollAndBuild(compile, true)); // already in use
-	CHECK(compile.m_State == MaterialProgramState::READY);
+	CHECK(compile.m_State == render::MaterialProgramState::READY);
 }
 
 TEST_CASE("TheSameTextWithOtherValuesNeedsNoBuildAndTakesTheValues")
 {
 	CachedShaders shaders;
 	REQUIRE((shaders.Add("first", 0) && shaders.Add("first", 1)));
-	MaterialCompile compile;
+	render::MaterialCompile compile;
 	Submit(compile, shaders, "first", FIRST_VALUE);
 	REQUIRE(PollAndBuild(compile, true));
 
@@ -162,10 +162,10 @@ TEST_CASE("TheSameTextWithOtherValuesNeedsNoBuildAndTakesTheValues")
 	CHECK(compile.m_Parameters[0] == FIRST_VALUE);
 
 	CHECK(!PollAndBuild(compile, true));
-	CHECK(compile.m_State == MaterialProgramState::READY);
+	CHECK(compile.m_State == render::MaterialProgramState::READY);
 	CHECK(compile.m_Parameters[0] == SECOND_VALUE);
 	// A later value edit stays: the submitted block is taken over once.
-	SetMaterialCompileParameter(compile, 0, material::Vec4{ .x = FIRST_VALUE });
+	render::SetMaterialCompileParameter(compile, 0, material::Vec4{ .x = FIRST_VALUE });
 	CHECK(!PollAndBuild(compile, true));
 	CHECK(compile.m_Parameters[0] == FIRST_VALUE);
 }
@@ -174,7 +174,7 @@ TEST_CASE("AFailedMaterialCompileKeepsWhatIsInUse")
 {
 	CachedShaders shaders;
 	REQUIRE((shaders.Add("first", 0) && shaders.Add("first", 1)));
-	MaterialCompile compile;
+	render::MaterialCompile compile;
 	Submit(compile, shaders, "first", FIRST_VALUE);
 	REQUIRE(PollAndBuild(compile, true));
 
@@ -182,14 +182,14 @@ TEST_CASE("AFailedMaterialCompileKeepsWhatIsInUse")
 	REQUIRE(shaders.Add("half", 0));
 	Submit(compile, shaders, "half", SECOND_VALUE);
 	CHECK(!PollAndBuild(compile, true));
-	CHECK(compile.m_State == MaterialProgramState::FAILED);
+	CHECK(compile.m_State == render::MaterialProgramState::FAILED);
 	CHECK(!compile.m_Error.empty());
 	CHECK(compile.m_Parameters[0] == FIRST_VALUE);
 
 	// Going back to the text in use needs no build.
 	Submit(compile, shaders, "first", FIRST_VALUE);
 	CHECK(!PollAndBuild(compile, true));
-	CHECK(compile.m_State == MaterialProgramState::READY);
+	CHECK(compile.m_State == render::MaterialProgramState::READY);
 }
 
 TEST_CASE("AFailureBeforeTheSubmitEndsTheOlderOne")
@@ -197,22 +197,22 @@ TEST_CASE("AFailureBeforeTheSubmitEndsTheOlderOne")
 	CachedShaders shaders;
 	REQUIRE((shaders.Add("first", 0) && shaders.Add("first", 1)));
 	REQUIRE((shaders.Add("second", 0) && shaders.Add("second", 1)));
-	MaterialCompile compile;
+	render::MaterialCompile compile;
 	Submit(compile, shaders, "first", FIRST_VALUE);
 	REQUIRE(PollAndBuild(compile, true));
 
 	// "second" is ready and not polled yet when the caller's newer request fails.
 	Submit(compile, shaders, "second", SECOND_VALUE);
-	SetMaterialCompileFailure(compile, "the text could not be put together");
+	render::SetMaterialCompileFailure(compile, "the text could not be put together");
 	CHECK(!PollAndBuild(compile, true));
-	CHECK(compile.m_State == MaterialProgramState::FAILED);
+	CHECK(compile.m_State == render::MaterialProgramState::FAILED);
 	CHECK(compile.m_Error == "the text could not be put together");
 	CHECK(compile.m_Parameters[0] == FIRST_VALUE); // of the shaders in use
 
 	// The next submit is followed again.
 	Submit(compile, shaders, "second", SECOND_VALUE);
 	CHECK(PollAndBuild(compile, true));
-	CHECK(compile.m_State == MaterialProgramState::READY);
+	CHECK(compile.m_State == render::MaterialProgramState::READY);
 	CHECK(compile.m_Parameters[0] == SECOND_VALUE);
 }
 
@@ -221,17 +221,17 @@ TEST_CASE("AFailedBuildIsNotOfferedAgain")
 	CachedShaders shaders;
 	REQUIRE((shaders.Add("first", 0) && shaders.Add("first", 1)));
 	REQUIRE((shaders.Add("second", 0) && shaders.Add("second", 1)));
-	MaterialCompile compile;
+	render::MaterialCompile compile;
 	Submit(compile, shaders, "first", FIRST_VALUE);
 	REQUIRE(PollAndBuild(compile, true));
 
 	Submit(compile, shaders, "second", SECOND_VALUE);
 	CHECK(PollAndBuild(compile, false));
-	CHECK(compile.m_State == MaterialProgramState::FAILED);
+	CHECK(compile.m_State == render::MaterialProgramState::FAILED);
 	CHECK(compile.m_Error == "the build failed");
 	CHECK(compile.m_Parameters[0] == FIRST_VALUE);
 	CHECK(!PollAndBuild(compile, false)); // the next frame does not build it again
-	CHECK(compile.m_State == MaterialProgramState::FAILED);
+	CHECK(compile.m_State == render::MaterialProgramState::FAILED);
 
 	// A compiler failure in between shows its own message; the text that could not be built shows the build's again.
 	Submit(compile, shaders, "uncached", SECOND_VALUE);
@@ -243,19 +243,19 @@ TEST_CASE("AFailedBuildIsNotOfferedAgain")
 
 	Submit(compile, shaders, "first", FIRST_VALUE);
 	CHECK(!PollAndBuild(compile, false));
-	CHECK(compile.m_State == MaterialProgramState::READY);
+	CHECK(compile.m_State == render::MaterialProgramState::READY);
 }
 
 TEST_CASE("MaterialCompilePacksWithThePassedAllocatorAndReportsFailure")
 {
 	CachedShaders shaders;
-	MaterialCompile compile;
+	render::MaterialCompile compile;
 	core::AllocationTracker tracker{ .m_Parent = core::HeapAllocator(),
 		.m_Name = "material block" };
 
 	const std::vector<material::Vec4> values = { material::Vec4{ .x = FIRST_VALUE } };
 	const std::vector<material::ParameterPlace> places = { material::ParameterPlace{} };
-	SubmitMaterialCompile
+	render::SubmitMaterialCompile
 	(
 		compile,
 		*shaders.m_Service,
@@ -276,7 +276,7 @@ TEST_CASE("MaterialCompilePacksWithThePassedAllocatorAndReportsFailure")
 
 	alignas(16) u8 memory[4] = {};
 	core::Arena arena = core::CreateArenaFromBuffer(memory, sizeof memory);
-	SubmitMaterialCompile
+	render::SubmitMaterialCompile
 	(
 		compile,
 		*shaders.m_Service,
@@ -290,6 +290,6 @@ TEST_CASE("MaterialCompilePacksWithThePassedAllocatorAndReportsFailure")
 		core::ArenaAllocator(arena)
 	);
 
-	CHECK(compile.m_State == MaterialProgramState::FAILED);
+	CHECK(compile.m_State == render::MaterialProgramState::FAILED);
 	CHECK(compile.m_Parameters[0] == FIRST_VALUE);
 }

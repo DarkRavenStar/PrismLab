@@ -4,6 +4,24 @@
     "version": "0.2.0",
     "configurations": [
         {
+            "name": "msvc: editor (Debug)",
+            "type": "cppvsdbg",
+            "request": "launch",
+            "program": "${workspaceFolder}/build/msvc/bin/Debug/prismlab_editor.exe",
+            "args": [],
+            "cwd": "${workspaceFolder}",
+            "preLaunchTask": "msvc: build"
+        },
+        {
+            "name": "msvc: editor (Release)",
+            "type": "cppvsdbg",
+            "request": "launch",
+            "program": "${workspaceFolder}/build/msvc/bin/Release/prismlab_editor.exe",
+            "args": [],
+            "cwd": "${workspaceFolder}",
+            "preLaunchTask": "msvc: build (release)"
+        },
+        {
             "name": "window: editor (gdb)",
             "type": "cppdbg",
             "request": "launch",
@@ -35,15 +53,6 @@
             "MIMode": "gdb",
             "miDebuggerPath": "gdb",
             "preLaunchTask": "window: build"
-        },
-        {
-            "name": "msvc: editor (cppvsdbg)",
-            "type": "cppvsdbg",
-            "request": "launch",
-            "program": "${workspaceFolder}/build/msvc/bin/Debug/prismlab_editor.exe",
-            "args": [],
-            "cwd": "${workspaceFolder}",
-            "preLaunchTask": "msvc: build"
         },
         {
             "name": "msvc: cli --version (cppvsdbg)",

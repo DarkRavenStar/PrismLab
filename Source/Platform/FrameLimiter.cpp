@@ -1,5 +1,6 @@
 // Source/Platform/FrameLimiter.cpp
 // Rest arithmetic (pure), the frame rate choice, EndFrame, and the system clock and sleep per platform.
+
 #include "Platform/FrameLimiter.h"
 
 #if PLATFORM_IS_WINDOWS

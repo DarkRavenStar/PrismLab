@@ -1,6 +1,7 @@
 // Source/Platform/Tests/IdleRedrawTests.cpp
 // The idle redraw gate (IdleRedraw.h): it waits only after enough unchanged frames, any change ends the wait at once, animation
 // and camera motion keep every frame, and an idle minute draws a small fraction of the frames the frame limiter alone draws.
+
 #include "doctest/doctest.h"
 
 #include "Platform/IdleRedraw.h"

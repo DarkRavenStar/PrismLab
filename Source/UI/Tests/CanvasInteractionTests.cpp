@@ -1,6 +1,7 @@
 // Source/UI/Tests/CanvasInteractionTests.cpp
 // The node canvas driven by mouse and key events, headless: one ImGui context, no window and no renderer backend. The
 // cases check what DrawCanvas reports to the document while a drag is cancelled or the graph changes under it.
+
 #include <chrono>
 #include <cmath>
 #include <cstdio>

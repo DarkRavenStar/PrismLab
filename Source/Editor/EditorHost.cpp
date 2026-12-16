@@ -2,6 +2,7 @@
 // PrismLab editor host: SDL3 window, Dear ImGui docking, the editor workspace (Editor/Workspace.h).
 // `--smoke` renders 3 frames headless and exits. `--screenshot out.png --after N` renders N frames headless (dummy video
 // driver, software renderer: no window, no input) and writes the last one as a PNG. `--scene` picks a demo scene.
+
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -2914,6 +2915,12 @@ namespace
 		if (!SDL_Init(SDL_INIT_VIDEO))
 		{
 			CORE_LOG_ERROR("SDL_Init failed: %s", SDL_GetError());
+
+			// A headless GPU run on a machine with no video device (a Linux container) is skipped, like a missing GPU (CTest SKIP_RETURN_CODE).
+			if (isHeadless && options.m_RendererName != nullptr)
+			{
+				return EXIT_SKIPPED;
+			}
 
 			return 1;
 		}

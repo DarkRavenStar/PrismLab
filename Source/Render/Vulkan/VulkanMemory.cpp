@@ -1,6 +1,7 @@
 // Source/Render/Vulkan/VulkanMemory.cpp
 // VulkanMemoryAllocator: the implementation is compiled here (dynamic function loading: VMA fetches the entry points it needs
 // through the instance and device proc-address functions our loader got from SDL).
+
 #include "VulkanMemory.h"
 
 #define VMA_STATIC_VULKAN_FUNCTIONS 0

@@ -2,6 +2,7 @@
 // Frame Graph panel rows: the links equal those of a scan of every writer against every reader (the rule they implement:
 // a reader is fed by the writers of its texture in the latest earlier pass), socket names point at interned text that equal
 // names share, and texture sockets get their texture's shape.
+
 #include <cstring>
 #include <string>
 #include <vector>

@@ -2,6 +2,7 @@
 // DXC discovery, the blocking lane of the job system, and the memory + disk shader cache. A compile runs in this process
 // through dxcompiler, as a dxc child process, or through glslang for SPIR-V when DXC is absent. A child process can be
 // terminated; an in-process compile runs to completion.
+
 #include "Material/ShaderService.h"
 
 #include <algorithm>

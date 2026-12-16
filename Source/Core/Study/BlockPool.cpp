@@ -1,5 +1,6 @@
 // Source/Core/BlockPool.cpp
 // Fixed-size block pool: the free list threads through the free blocks themselves.
+
 #include "Core/Study/BlockPool.h"
 
 #include <cstdint>

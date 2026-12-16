@@ -1,5 +1,6 @@
 // Source/Render/TextureCompression.cpp
 // Format choice, role classification, mip chains and the per-level compression driver; see TextureCompression.h.
+
 #include "TextureCompression.h"
 
 #include <algorithm>

@@ -1,5 +1,6 @@
 // Source/Platform/Thermal.cpp
 // Thermal level mapping and render-scale policy (pure), and PollThermalState per platform.
+
 #include "Platform/Thermal.h"
 
 #include <cmath>

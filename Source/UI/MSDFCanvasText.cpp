@@ -1,5 +1,6 @@
 // Source/UI/MSDFCanvasText.cpp
 // Dear ImGui adapter of the MSDF text: see UI/MSDFCanvasText.h.
+
 #include "UI/MSDFCanvasText.h"
 
 #include <algorithm>

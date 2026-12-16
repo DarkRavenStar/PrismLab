@@ -1,4 +1,5 @@
 // Portable shader cache: explicitly encoded header and checksum, independent of host byte order.
+
 #include "Material/ShaderCache.h"
 
 #include <cstdio>

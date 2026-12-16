@@ -1,5 +1,6 @@
 // Source/UI/RectOverlapGrid.cpp
 // Uniform-grid overlap queries of screen rectangles: see UI/RectOverlapGrid.h.
+
 #include "UI/RectOverlapGrid.h"
 
 #include <algorithm>

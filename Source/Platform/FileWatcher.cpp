@@ -4,6 +4,7 @@
 // (no wait), converts the finished buffer and issues the next read. The kernel keeps queueing changes in between.
 // Linux, Android, HarmonyOS: a non-blocking inotify descriptor; a poll reads until EAGAIN. inotify is not recursive, so
 // every directory has its own watch and new directories are added as their creation is reported.
+
 #include "Platform/FileWatcher.h"
 
 #include <cstring>

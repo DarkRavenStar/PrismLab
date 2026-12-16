@@ -2,6 +2,7 @@
 // Headless tests of the editor's file handling: which command the keys ask for, the new document, Save with and
 // without a file, the recent files, the autosave and the recovery of an earlier run's changes. The file tests write into
 // a folder of their own in the working directory and remove it.
+
 #include <chrono>
 #include <filesystem>
 #include <memory>
@@ -34,7 +35,6 @@
 #include <unistd.h>
 #endif
 
-using namespace editor;
 
 namespace
 {
@@ -45,7 +45,7 @@ namespace
 		static reflect::Registry registry = []
 		{
 			reflect::Registry created = reflect::MakeRegistry();
-			RegisterEditorReflection(created);
+			editor::RegisterEditorReflection(created);
 			material::RegisterNodeRecords(created);
 			std::string errors;
 			reflect::FinalizeRegistry(created, &errors);
@@ -86,16 +86,16 @@ namespace
 	};
 
 	// A workspace without a window, with a new (savable, unmodified) document.
-	std::unique_ptr<Workspace> MakeFileWorkspace()
+	std::unique_ptr<editor::Workspace> MakeFileWorkspace()
 	{
-		std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
+		std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
 		workspace->m_Engine.m_Registry = &FileTestRegistry();
-		LoadScene(*workspace, NEW_DOCUMENT_SCENE);
+		editor::LoadScene(*workspace, editor::NEW_DOCUMENT_SCENE);
 
 		return workspace;
 	}
 
-	void MoveFirstNode(Workspace& workspace)
+	void MoveFirstNode(editor::Workspace& workspace)
 	{
 		const u32 node = 0;
 		workspace.m_Document->EndCoalescing();
@@ -103,22 +103,22 @@ namespace
 	}
 
 	// Changes the document and lets the run `sessionId` autosave them into `folder`; the path of the autosave file.
-	std::string AutosaveChanges(Workspace& workspace, const std::string& folder, u64 sessionId)
+	std::string AutosaveChanges(editor::Workspace& workspace, const std::string& folder, u64 sessionId)
 	{
-		EnableAutosave(workspace, folder.c_str(), sessionId);
+		editor::EnableAutosave(workspace, folder.c_str(), sessionId);
 		workspace.m_AutosaveIntervalSeconds = TEST_INTERVAL_SECONDS;
 		MoveFirstNode(workspace);
-		UpdateAutosave(workspace, static_cast<f32>(TEST_INTERVAL_SECONDS));
+		editor::UpdateAutosave(workspace, static_cast<f32>(TEST_INTERVAL_SECONDS));
 
 		return workspace.m_Autosave.m_WrittenPath;
 	}
 
 	// A run that starts after those: it has looked for what they left in `folder`.
-	std::unique_ptr<Workspace> MakeLaterRun(const std::string& folder, u64 sessionId)
+	std::unique_ptr<editor::Workspace> MakeLaterRun(const std::string& folder, u64 sessionId)
 	{
-		std::unique_ptr<Workspace> workspace = MakeFileWorkspace();
-		EnableAutosave(*workspace, folder.c_str(), sessionId);
-		FindRecoveryOffers(*workspace);
+		std::unique_ptr<editor::Workspace> workspace = MakeFileWorkspace();
+		editor::EnableAutosave(*workspace, folder.c_str(), sessionId);
+		editor::FindRecoveryOffers(*workspace);
 
 		return workspace;
 	}
@@ -202,26 +202,26 @@ namespace
 	// The recovery record beside the autosave file at `autosavePath`.
 	RecoveryRecord ReadTestRecord(const std::string& autosavePath)
 	{
-		RecoveryRecord record;
+		editor::RecoveryRecord record;
 		const reflect::TypeInfo* recordType = reflect::FindType(FileTestRegistry(), "editor::RecoveryRecord");
 
 		REQUIRE(recordType != nullptr);
 		std::string text;
-		const std::string recordPath = RecoveryRecordPath(autosavePath);
+		const std::string recordPath = editor::RecoveryRecordPath(autosavePath);
 		REQUIRE(platform::ReadWholeFile(recordPath.c_str(), text) == platform::PlatformStatus::OK);
 		REQUIRE(reflect::ReadJSON(text, &record, *recordType).m_IsOk);
 
 		return record;
 	}
 
-	void WriteTestRecord(const std::string& autosavePath, const RecoveryRecord& record)
+	void WriteTestRecord(const std::string& autosavePath, const editor::RecoveryRecord& record)
 	{
 		const reflect::TypeInfo* recordType = reflect::FindType(FileTestRegistry(), "editor::RecoveryRecord");
 
 		REQUIRE(recordType != nullptr);
 		std::string text;
 		reflect::WriteJSON(text, &record, *recordType, { .m_UsePrettyPrint = true });
-		const std::string recordPath = RecoveryRecordPath(autosavePath);
+		const std::string recordPath = editor::RecoveryRecordPath(autosavePath);
 		REQUIRE(platform::WriteFileAtomically(recordPath.c_str(), text) == platform::PlatformStatus::OK);
 	}
 } // namespace
@@ -229,9 +229,9 @@ namespace
 TEST_CASE("TheRecentListKeepsTheNewestFirstWithoutRepeats")
 {
 	std::vector<std::string> recentFiles;
-	AddRecentFile(recentFiles, "folder/first.prismdoc");
-	AddRecentFile(recentFiles, "folder/second.prismdoc");
-	AddRecentFile(recentFiles, "folder/first.prismdoc");
+	editor::AddRecentFile(recentFiles, "folder/first.prismdoc");
+	editor::AddRecentFile(recentFiles, "folder/second.prismdoc");
+	editor::AddRecentFile(recentFiles, "folder/first.prismdoc");
 	REQUIRE(recentFiles.size() == 2);
 	CHECK(recentFiles[0] == "folder/first.prismdoc");
 	CHECK(recentFiles[1] == "folder/second.prismdoc");
@@ -241,10 +241,10 @@ TEST_CASE("TheRecentListKeepsTheNewestFirstWithoutRepeats")
 	REQUIRE(recentFiles.size() == 2);
 	CHECK(recentFiles[0] == "folder/second.prismdoc");
 
-	AddRecentFile(recentFiles, "");
+	editor::AddRecentFile(recentFiles, "");
 	CHECK(recentFiles.size() == 2);
 
-	RemoveRecentFile(recentFiles, recentFiles[0]);
+	editor::RemoveRecentFile(recentFiles, recentFiles[0]);
 	REQUIRE(recentFiles.size() == 1);
 	CHECK(recentFiles[0] == "folder/first.prismdoc");
 }
@@ -253,13 +253,13 @@ TEST_CASE("TheRecentListDropsItsOldestEntryAtTheCapacity")
 {
 	std::vector<std::string> recentFiles;
 
-	for (u32 i = 0; i <= RECENT_FILE_CAPACITY; ++i)
+	for (u32 i = 0; i <= editor::RECENT_FILE_CAPACITY; ++i)
 	{
-		AddRecentFile(recentFiles, "file" + std::to_string(i));
+		editor::AddRecentFile(recentFiles, "file" + std::to_string(i));
 	}
 
-	REQUIRE(recentFiles.size() == RECENT_FILE_CAPACITY);
-	CHECK(recentFiles.front() == "file" + std::to_string(RECENT_FILE_CAPACITY));
+	REQUIRE(recentFiles.size() == editor::RECENT_FILE_CAPACITY);
+	CHECK(recentFiles.front() == "file" + std::to_string(editor::RECENT_FILE_CAPACITY));
 	CHECK(recentFiles.back() == "file1");
 }
 
@@ -267,13 +267,13 @@ TEST_CASE("ALoadedRecentListIsCleanedInItsOrder")
 {
 	std::vector<std::string> recentFiles = { "b", "", "a", "b" };
 
-	for (u32 i = 0; i < RECENT_FILE_CAPACITY; ++i)
+	for (u32 i = 0; i < editor::RECENT_FILE_CAPACITY; ++i)
 	{
 		recentFiles.push_back("file" + std::to_string(i));
 	}
 
-	CleanRecentFiles(recentFiles);
-	REQUIRE(recentFiles.size() == RECENT_FILE_CAPACITY);
+	editor::CleanRecentFiles(recentFiles);
+	REQUIRE(recentFiles.size() == editor::RECENT_FILE_CAPACITY);
 	CHECK(recentFiles[0] == "b");
 	CHECK(recentFiles[1] == "a");
 	CHECK(recentFiles[2] == "file0");
@@ -281,13 +281,13 @@ TEST_CASE("ALoadedRecentListIsCleanedInItsOrder")
 
 TEST_CASE("PathsCompareAsThePlatformSpellsThem")
 {
-	CHECK(IsSameFilePath("folder/wall.prismdoc", "folder/wall.prismdoc"));
-	CHECK(!IsSameFilePath("folder/wall.prismdoc", "folder/floor.prismdoc"));
-	CHECK(!IsSameFilePath("folder/wall", "folder/wall.prismdoc"));
+	CHECK(editor::IsSameFilePath("folder/wall.prismdoc", "folder/wall.prismdoc"));
+	CHECK(!editor::IsSameFilePath("folder/wall.prismdoc", "folder/floor.prismdoc"));
+	CHECK(!editor::IsSameFilePath("folder/wall", "folder/wall.prismdoc"));
 #if defined(_WIN32)
-	CHECK(IsSameFilePath("Folder\\Wall.prismdoc", "folder/wall.prismdoc"));
+	CHECK(editor::IsSameFilePath("Folder\\Wall.prismdoc", "folder/wall.prismdoc"));
 #else
-	CHECK(!IsSameFilePath("Folder/Wall.prismdoc", "folder/wall.prismdoc"));
+	CHECK(!editor::IsSameFilePath("Folder/Wall.prismdoc", "folder/wall.prismdoc"));
 #endif
 }
 
@@ -296,12 +296,12 @@ TEST_CASE("SaveAndOpenPutTheFileAtTheTopOfTheRecentList")
 	const TestFolder folder;
 	const std::string first = folder.File("first.prismdoc");
 	const std::string second = folder.File("second.prismdoc");
-	const std::unique_ptr<Workspace> workspace = MakeFileWorkspace();
-	REQUIRE(SaveDocumentToPath(*workspace, first.c_str()));
-	REQUIRE(SaveDocumentToPath(*workspace, second.c_str()));
+	const std::unique_ptr<editor::Workspace> workspace = MakeFileWorkspace();
+	REQUIRE(editor::SaveDocumentToPath(*workspace, first.c_str()));
+	REQUIRE(editor::SaveDocumentToPath(*workspace, second.c_str()));
 	REQUIRE(workspace->m_RecentFiles.size() == 2);
 	CHECK(workspace->m_RecentFiles[0] == second);
-	REQUIRE(OpenDocumentFromPath(*workspace, first.c_str()));
+	REQUIRE(editor::OpenDocumentFromPath(*workspace, first.c_str()));
 	REQUIRE(workspace->m_RecentFiles.size() == 2);
 	CHECK(workspace->m_RecentFiles[0] == first);
 }
@@ -310,17 +310,17 @@ TEST_CASE("SaveKeepsTheUndoHistoryBesideTheFileAndOpenRestoresIt")
 {
 	const TestFolder folder;
 	const std::string path = folder.File("wall.prismdoc");
-	const std::unique_ptr<Workspace> workspace = MakeFileWorkspace();
+	const std::unique_ptr<editor::Workspace> workspace = MakeFileWorkspace();
 	MoveFirstNode(*workspace);
 	const u32 savedStepCount = undo::StepCount(*workspace->m_Document->History());
 	REQUIRE(savedStepCount > 1);
-	REQUIRE(SaveDocumentToPath(*workspace, path.c_str()));
+	REQUIRE(editor::SaveDocumentToPath(*workspace, path.c_str()));
 	std::vector<u8> undoBytes;
-	REQUIRE(platform::ReadWholeFile(UndoFilePath(path.c_str()).c_str(), undoBytes) == platform::PlatformStatus::OK);
+	REQUIRE(platform::ReadWholeFile(editor::UndoFilePath(path.c_str()).c_str(), undoBytes) == platform::PlatformStatus::OK);
 
 	// A later run opens the file: the history comes back, and the step that moved the node can be undone.
-	const std::unique_ptr<Workspace> reopened = MakeFileWorkspace();
-	REQUIRE(OpenDocumentFromPath(*reopened, path.c_str()));
+	const std::unique_ptr<editor::Workspace> reopened = MakeFileWorkspace();
+	REQUIRE(editor::OpenDocumentFromPath(*reopened, path.c_str()));
 	CHECK(undo::StepCount(*reopened->m_Document->History()) == savedStepCount);
 	CHECK(!reopened->m_Document->IsModified());
 	REQUIRE(reopened->m_Document->CanUndo());
@@ -328,16 +328,16 @@ TEST_CASE("SaveKeepsTheUndoHistoryBesideTheFileAndOpenRestoresIt")
 	CHECK(reopened->m_Document->IsModified());
 
 	// The file is changed outside the editor (no undo file written with it): the history no longer fits and is not loaded.
-	const std::unique_ptr<Workspace> editedElsewhere = MakeFileWorkspace();
+	const std::unique_ptr<editor::Workspace> editedElsewhere = MakeFileWorkspace();
 	MoveFirstNode(*editedElsewhere);
 	MoveFirstNode(*editedElsewhere);
 	std::string error;
-	const MaterialDocument* edited = dynamic_cast<const MaterialDocument*>(editedElsewhere->m_Document.get());
+	const editor::MaterialDocument* edited = dynamic_cast<const editor::MaterialDocument*>(editedElsewhere->m_Document.get());
 
 	REQUIRE(edited != nullptr);
-	REQUIRE(SaveDocumentFile(FileTestRegistry(), *edited, path.c_str(), &error));
-	const std::unique_ptr<Workspace> stale = MakeFileWorkspace();
-	REQUIRE(OpenDocumentFromPath(*stale, path.c_str()));
+	REQUIRE(editor::SaveDocumentFile(FileTestRegistry(), *edited, path.c_str(), &error));
+	const std::unique_ptr<editor::Workspace> stale = MakeFileWorkspace();
+	REQUIRE(editor::OpenDocumentFromPath(*stale, path.c_str()));
 	CHECK(undo::StepCount(*stale->m_Document->History()) == 1);
 	CHECK(!stale->m_Document->CanUndo());
 }
@@ -346,37 +346,39 @@ TEST_CASE("ADocumentThatLostANodeKeepsNoUndoFileBecauseItsSlotsDoNotReload")
 {
 	const TestFolder folder;
 	const std::string path = folder.File("wall.prismdoc");
-	const std::unique_ptr<Workspace> workspace = MakeFileWorkspace();
-	REQUIRE(SaveDocumentToPath(*workspace, path.c_str()));
+	const std::unique_ptr<editor::Workspace> workspace = MakeFileWorkspace();
+	REQUIRE(editor::SaveDocumentToPath(*workspace, path.c_str()));
 	std::vector<u8> undoBytes;
-	REQUIRE(platform::ReadWholeFile(UndoFilePath(path.c_str()).c_str(), undoBytes) == platform::PlatformStatus::OK);
+	REQUIRE(platform::ReadWholeFile(editor::UndoFilePath(path.c_str()).c_str(), undoBytes) == platform::PlatformStatus::OK);
 
 	ui::SelectionBitset first;
 	first.Resize(static_cast<u32>(workspace->m_Document->View().m_Nodes.size()));
 	first.Set(0);
 	workspace->m_Document->DeleteAndReconnect(first);
-	REQUIRE(SaveDocumentToPath(*workspace, path.c_str()));
-	CHECK(platform::ReadWholeFile(UndoFilePath(path.c_str()).c_str(), undoBytes) == platform::PlatformStatus::NOT_FOUND);
+	REQUIRE(editor::SaveDocumentToPath(*workspace, path.c_str()));
+	CHECK(platform::ReadWholeFile(editor::UndoFilePath(path.c_str()).c_str(), undoBytes)
+		== platform::PlatformStatus::NOT_FOUND);
 }
 
 TEST_CASE("ADocumentWithAnUndoneNodeKeepsNoUndoFileBecauseRedoCouldNotReviveItsSlot")
 {
 	const TestFolder folder;
 	const std::string path = folder.File("wall.prismdoc");
-	const std::unique_ptr<Workspace> workspace = MakeFileWorkspace();
+	const std::unique_ptr<editor::Workspace> workspace = MakeFileWorkspace();
 	const std::size_t nodeCount = workspace->m_Document->View().m_Nodes.size();
 	workspace->m_Document->AddNode(0, { .x = 800.0f, .y = 800.0f });
 	REQUIRE(workspace->m_Document->View().m_Nodes.size() == nodeCount + 1);
 	REQUIRE(workspace->m_Document->Undo());
 	REQUIRE(workspace->m_Document->View().m_Nodes.size() == nodeCount);
-	REQUIRE(SaveDocumentToPath(*workspace, path.c_str()));
+	REQUIRE(editor::SaveDocumentToPath(*workspace, path.c_str()));
 
 	// The undone node's slot is retired, which a reloaded graph cannot reproduce: no history is written, so no broken redo.
 	std::vector<u8> undoBytes;
-	CHECK(platform::ReadWholeFile(UndoFilePath(path.c_str()).c_str(), undoBytes) == platform::PlatformStatus::NOT_FOUND);
+	CHECK(platform::ReadWholeFile(editor::UndoFilePath(path.c_str()).c_str(), undoBytes)
+		== platform::PlatformStatus::NOT_FOUND);
 
-	const std::unique_ptr<Workspace> reopened = MakeFileWorkspace();
-	REQUIRE(OpenDocumentFromPath(*reopened, path.c_str()));
+	const std::unique_ptr<editor::Workspace> reopened = MakeFileWorkspace();
+	REQUIRE(editor::OpenDocumentFromPath(*reopened, path.c_str()));
 	CHECK(reopened->m_Document->View().m_Nodes.size() == nodeCount);
 	CHECK(!reopened->m_Document->CanUndo());
 	CHECK(!reopened->m_Document->CanRedo());
@@ -386,16 +388,16 @@ TEST_CASE("ARecentFileOpensAfterTheUnsavedQuestion")
 {
 	const TestFolder folder;
 	const std::string path = folder.File("wall.prismdoc");
-	const std::unique_ptr<Workspace> workspace = MakeFileWorkspace();
-	REQUIRE(SaveDocumentToPath(*workspace, path.c_str()));
-	REQUIRE(LoadScene(*workspace, NEW_DOCUMENT_SCENE));
+	const std::unique_ptr<editor::Workspace> workspace = MakeFileWorkspace();
+	REQUIRE(editor::SaveDocumentToPath(*workspace, path.c_str()));
+	REQUIRE(editor::LoadScene(*workspace, editor::NEW_DOCUMENT_SCENE));
 	MoveFirstNode(*workspace);
-	RequestOpenRecentDocument(*workspace, workspace->m_RecentFiles[0].c_str());
-	CHECK(workspace->m_PendingDiscard == DiscardAction::OPEN_RECENT_DOCUMENT);
+	editor::RequestOpenRecentDocument(*workspace, workspace->m_RecentFiles[0].c_str());
+	CHECK(workspace->m_PendingDiscard == editor::DiscardAction::OPEN_RECENT_DOCUMENT);
 	CHECK(workspace->m_PendingOpenPath.empty());
-	AnswerDiscardQuestion(*workspace, DiscardAnswer::DISCARD);
+	editor::AnswerDiscardQuestion(*workspace, editor::DiscardAnswer::DISCARD);
 	CHECK(workspace->m_PendingOpenPath == path);
-	REQUIRE(OpenRecentDocument(*workspace, path.c_str()));
+	REQUIRE(editor::OpenRecentDocument(*workspace, path.c_str()));
 	CHECK(workspace->m_DocumentPath == path);
 	CHECK(!workspace->m_Document->IsModified());
 }
@@ -404,152 +406,152 @@ TEST_CASE("AMissingRecentFileLeavesTheListAndTheDocumentStays")
 {
 	const TestFolder folder;
 	const std::string path = folder.File("gone.prismdoc");
-	const std::unique_ptr<Workspace> workspace = MakeFileWorkspace();
-	AddRecentFile(workspace->m_RecentFiles, path);
+	const std::unique_ptr<editor::Workspace> workspace = MakeFileWorkspace();
+	editor::AddRecentFile(workspace->m_RecentFiles, path);
 	MoveFirstNode(*workspace);
-	const IDocument* const before = workspace->m_Document.get();
+	const editor::IDocument* const before = workspace->m_Document.get();
 	const std::size_t logSize = workspace->m_Log.size();
-	RequestOpenRecentDocument(*workspace, workspace->m_RecentFiles[0].c_str());
+	editor::RequestOpenRecentDocument(*workspace, workspace->m_RecentFiles[0].c_str());
 	CHECK(workspace->m_RecentFiles.empty());
-	CHECK(workspace->m_PendingDiscard == DiscardAction::NONE);
+	CHECK(workspace->m_PendingDiscard == editor::DiscardAction::NONE);
 	CHECK(workspace->m_Document.get() == before);
 	CHECK(workspace->m_Log.size() == logSize + 1);
 
 	// Gone between the answer and the open.
 	AddRecentFile(workspace->m_RecentFiles, path);
-	CHECK(!OpenRecentDocument(*workspace, path.c_str()));
+	CHECK(!editor::OpenRecentDocument(*workspace, path.c_str()));
 	CHECK(workspace->m_RecentFiles.empty());
 	CHECK(workspace->m_Document.get() == before);
 }
 
 TEST_CASE("TheRecentListGoesThroughTheSettingsFile")
 {
-	std::unique_ptr<Workspace> written = std::make_unique<Workspace>();
-	AddRecentFile(written->m_RecentFiles, "folder/first.prismdoc");
-	AddRecentFile(written->m_RecentFiles, "folder/second.prismdoc");
-	const std::string text = WriteSettingsText(FileTestRegistry(), ReadUserSettings(*written));
-	UserSettings loaded;
+	std::unique_ptr<editor::Workspace> written = std::make_unique<editor::Workspace>();
+	editor::AddRecentFile(written->m_RecentFiles, "folder/first.prismdoc");
+	editor::AddRecentFile(written->m_RecentFiles, "folder/second.prismdoc");
+	const std::string text = editor::WriteSettingsText(FileTestRegistry(), editor::ReadUserSettings(*written));
+	editor::UserSettings loaded;
 	std::string error;
-	REQUIRE(ReadSettingsText(FileTestRegistry(), text, loaded, &error));
-	const std::unique_ptr<Workspace> read = std::make_unique<Workspace>();
-	ApplyUserSettings(loaded, *read);
+	REQUIRE(editor::ReadSettingsText(FileTestRegistry(), text, loaded, &error));
+	const std::unique_ptr<editor::Workspace> read = std::make_unique<editor::Workspace>();
+	editor::ApplyUserSettings(loaded, *read);
 	CHECK(read->m_RecentFiles == written->m_RecentFiles);
 
 	// A settings file without the field gives an empty list.
 	UserSettings older;
-	REQUIRE(ReadSettingsText(FileTestRegistry(), R"({"m_Version": 1, "m_Settings": {}})", older, &error));
+	REQUIRE(editor::ReadSettingsText(FileTestRegistry(), R"({"m_Version": 1, "m_Settings": {}})", older, &error));
 
 	CHECK(older.m_RecentFiles.empty());
 }
 
 TEST_CASE("AnAutosaveIsDueOnceTheIntervalPassedWithChangesNoFileHolds")
 {
-	AutosaveState state;
-	AutosaveDocument document{
+	editor::AutosaveState state;
+	editor::AutosaveDocument document{
 		.m_Serial = 1,
 		.m_Revision = 5,
 		.m_IsModified = true,
 	};
 
-	CHECK(!AdvanceAutosaveTimer(state, document, TEST_INTERVAL_SECONDS, 29.0f));
-	CHECK(AdvanceAutosaveTimer(state, document, TEST_INTERVAL_SECONDS, 1.0f));
-	RecordAutosave(state, document, "folder/file");
+	CHECK(!editor::AdvanceAutosaveTimer(state, document, TEST_INTERVAL_SECONDS, 29.0f));
+	CHECK(editor::AdvanceAutosaveTimer(state, document, TEST_INTERVAL_SECONDS, 1.0f));
+	editor::RecordAutosave(state, document, "folder/file");
 	// The revision is on disk: no further write, however long it takes.
-	CHECK(!AdvanceAutosaveTimer(state, document, TEST_INTERVAL_SECONDS, 100.0f));
+	CHECK(!editor::AdvanceAutosaveTimer(state, document, TEST_INTERVAL_SECONDS, 100.0f));
 	document.m_Revision = 6;
-	CHECK(!AdvanceAutosaveTimer(state, document, TEST_INTERVAL_SECONDS, 29.0f));
-	CHECK(AdvanceAutosaveTimer(state, document, TEST_INTERVAL_SECONDS, 1.0f));
+	CHECK(!editor::AdvanceAutosaveTimer(state, document, TEST_INTERVAL_SECONDS, 29.0f));
+	CHECK(editor::AdvanceAutosaveTimer(state, document, TEST_INTERVAL_SECONDS, 1.0f));
 }
 
 TEST_CASE("NoAutosaveIsDueWhenItIsOffOrNothingIsUnsaved")
 {
-	AutosaveState state;
-	const AutosaveDocument modified{
+	editor::AutosaveState state;
+	const editor::AutosaveDocument modified{
 		.m_Serial = 1,
 		.m_Revision = 5,
 		.m_IsModified = true,
 	};
 
-	const AutosaveDocument saved{
+	const editor::AutosaveDocument saved{
 		.m_Serial = 1,
 		.m_Revision = 5,
 		.m_IsModified = false,
 	};
 
-	CHECK(!AdvanceAutosaveTimer(state, modified, AUTOSAVE_OFF, 1000.0f));
-	CHECK(!AdvanceAutosaveTimer(state, saved, TEST_INTERVAL_SECONDS, 1000.0f));
+	CHECK(!editor::AdvanceAutosaveTimer(state, modified, editor::AUTOSAVE_OFF, 1000.0f));
+	CHECK(!editor::AdvanceAutosaveTimer(state, saved, TEST_INTERVAL_SECONDS, 1000.0f));
 	// A saved moment starts the wait again.
-	CHECK(!AdvanceAutosaveTimer(state, modified, TEST_INTERVAL_SECONDS, 29.0f));
-	CHECK(!AdvanceAutosaveTimer(state, saved, TEST_INTERVAL_SECONDS, 0.0f));
-	CHECK(!AdvanceAutosaveTimer(state, modified, TEST_INTERVAL_SECONDS, 29.0f));
+	CHECK(!editor::AdvanceAutosaveTimer(state, modified, TEST_INTERVAL_SECONDS, 29.0f));
+	CHECK(!editor::AdvanceAutosaveTimer(state, saved, TEST_INTERVAL_SECONDS, 0.0f));
+	CHECK(!editor::AdvanceAutosaveTimer(state, modified, TEST_INTERVAL_SECONDS, 29.0f));
 }
 
 TEST_CASE("AnotherDocumentStartsItsOwnAutosaveWait")
 {
-	AutosaveState state;
-	AutosaveDocument document{
+	editor::AutosaveState state;
+	editor::AutosaveDocument document{
 		.m_Serial = 1,
 		.m_Revision = 5,
 		.m_IsModified = true,
 	};
 
-	CHECK(!AdvanceAutosaveTimer(state, document, TEST_INTERVAL_SECONDS, 29.0f));
-	RecordAutosave(state, document, "folder/file");
+	CHECK(!editor::AdvanceAutosaveTimer(state, document, TEST_INTERVAL_SECONDS, 29.0f));
+	editor::RecordAutosave(state, document, "folder/file");
 	document.m_Serial = 2;
-	CHECK(!AdvanceAutosaveTimer(state, document, TEST_INTERVAL_SECONDS, 29.0f));
+	CHECK(!editor::AdvanceAutosaveTimer(state, document, TEST_INTERVAL_SECONDS, 29.0f));
 	CHECK(state.m_WrittenPath.empty());
-	CHECK(AdvanceAutosaveTimer(state, document, TEST_INTERVAL_SECONDS, 1.0f));
+	CHECK(editor::AdvanceAutosaveTimer(state, document, TEST_INTERVAL_SECONDS, 1.0f));
 }
 
 TEST_CASE("AShortAutosaveIntervalBecomesTheMinimum")
 {
-	CHECK(ValidAutosaveInterval(AUTOSAVE_OFF) == AUTOSAVE_OFF);
-	CHECK(ValidAutosaveInterval(1) == MINIMUM_AUTOSAVE_INTERVAL_SECONDS);
-	CHECK(ValidAutosaveInterval(600) == 600);
+	CHECK(editor::ValidAutosaveInterval(editor::AUTOSAVE_OFF) == editor::AUTOSAVE_OFF);
+	CHECK(editor::ValidAutosaveInterval(1) == editor::MINIMUM_AUTOSAVE_INTERVAL_SECONDS);
+	CHECK(editor::ValidAutosaveInterval(600) == 600);
 }
 
 TEST_CASE("TheAutosaveFileIsNamedAfterTheDocumentTheRunAndItsNumber")
 {
-	CHECK(AutosaveFilePath("folder/", "work/wall.prismdoc", 7, 3) == "folder/wall_7-3_autosave.prismdoc");
+	CHECK(editor::AutosaveFilePath("folder/", "work/wall.prismdoc", 7, 3) == "folder/wall_7-3_autosave.prismdoc");
 
-	CHECK(AutosaveFilePath("folder", "", 7, 3) == "folder/untitled_7-3_autosave.prismdoc");
-	CHECK(AutosaveFilePath("folder", "", 7, 3, 2) == "folder/untitled_7-3-2_autosave.prismdoc");
+	CHECK(editor::AutosaveFilePath("folder", "", 7, 3) == "folder/untitled_7-3_autosave.prismdoc");
+	CHECK(editor::AutosaveFilePath("folder", "", 7, 3, 2) == "folder/untitled_7-3-2_autosave.prismdoc");
 }
 
 TEST_CASE("OnlyASaveOfItsDocumentGivesUpAnAutosaveFile")
 {
-	AutosaveState state;
-	const AutosaveDocument document{
+	editor::AutosaveState state;
+	const editor::AutosaveDocument document{
 		.m_Serial = 2,
 		.m_Revision = 5,
 		.m_IsModified = true,
 	};
 
-	RecordAutosave(state, document, "folder/copy");
-	CHECK(TakeAutosaveToRemove(state, 3, "work/wall").empty());
-	CHECK(TakeAutosaveToRemove(state, 2, "work/wall") == "folder/copy");
-	CHECK(TakeAutosaveToRemove(state, 2, "work/wall").empty());
+	editor::RecordAutosave(state, document, "folder/copy");
+	CHECK(editor::TakeAutosaveToRemove(state, 3, "work/wall").empty());
+	CHECK(editor::TakeAutosaveToRemove(state, 2, "work/wall") == "folder/copy");
+	CHECK(editor::TakeAutosaveToRemove(state, 2, "work/wall").empty());
 	// Saved over the autosave file itself: it stays.
 	RecordAutosave(state, document, "folder/copy");
-	CHECK(TakeAutosaveToRemove(state, 2, "folder/copy").empty());
+	CHECK(editor::TakeAutosaveToRemove(state, 2, "folder/copy").empty());
 }
 
 TEST_CASE("AnAutosaveLeavesTheDocumentAndItsFileAloneAndGoesWithTheNextSave")
 {
 	const TestFolder folder;
 	const std::string path = folder.File("wall.prismdoc");
-	const std::unique_ptr<Workspace> workspace = MakeFileWorkspace();
-	REQUIRE(SaveDocumentToPath(*workspace, path.c_str()));
+	const std::unique_ptr<editor::Workspace> workspace = MakeFileWorkspace();
+	REQUIRE(editor::SaveDocumentToPath(*workspace, path.c_str()));
 	std::string savedText;
 	REQUIRE(platform::ReadWholeFile(path.c_str(), savedText) == platform::PlatformStatus::OK);
-	EnableAutosave(*workspace, folder.m_Path.c_str(), 7);
+	editor::EnableAutosave(*workspace, folder.m_Path.c_str(), 7);
 	workspace->m_AutosaveIntervalSeconds = TEST_INTERVAL_SECONDS;
 	MoveFirstNode(*workspace);
-	UpdateAutosave(*workspace, 30.0f);
+	editor::UpdateAutosave(*workspace, 30.0f);
 	const std::string autosavePath = workspace->m_Autosave.m_WrittenPath;
 	REQUIRE(!autosavePath.empty());
 	CHECK(autosavePath != path);
-	CHECK(!IsFileMissing(autosavePath.c_str()));
+	CHECK(!editor::IsFileMissing(autosavePath.c_str()));
 	CHECK(workspace->m_Document->IsModified());
 	CHECK(workspace->m_DocumentPath == path);
 	CHECK(workspace->m_RecentFiles.size() == 1);
@@ -561,30 +563,30 @@ TEST_CASE("AnAutosaveLeavesTheDocumentAndItsFileAloneAndGoesWithTheNextSave")
 
 	CHECK(autosaveText != savedText);
 
-	SaveOpenDocument(*workspace);
+	editor::SaveOpenDocument(*workspace);
 	CHECK(!workspace->m_Document->IsModified());
-	CHECK(IsFileMissing(autosavePath.c_str()));
+	CHECK(editor::IsFileMissing(autosavePath.c_str()));
 }
 
 TEST_CASE("ALaterRunWritesBesideTheAutosaveFileOfAnEarlierRun")
 {
 	const TestFolder folder;
 	// Two runs with the same session id, as when there is no clock to tell them apart.
-	const std::unique_ptr<Workspace> earlier = MakeFileWorkspace();
-	EnableAutosave(*earlier, folder.m_Path.c_str(), 0);
+	const std::unique_ptr<editor::Workspace> earlier = MakeFileWorkspace();
+	editor::EnableAutosave(*earlier, folder.m_Path.c_str(), 0);
 	earlier->m_AutosaveIntervalSeconds = TEST_INTERVAL_SECONDS;
 	MoveFirstNode(*earlier);
-	UpdateAutosave(*earlier, 30.0f);
+	editor::UpdateAutosave(*earlier, 30.0f);
 	const std::string earlierPath = earlier->m_Autosave.m_WrittenPath;
 	std::string earlierText;
 	REQUIRE(platform::ReadWholeFile(earlierPath.c_str(), earlierText) == platform::PlatformStatus::OK);
 
-	const std::unique_ptr<Workspace> later = MakeFileWorkspace();
-	EnableAutosave(*later, folder.m_Path.c_str(), 0);
+	const std::unique_ptr<editor::Workspace> later = MakeFileWorkspace();
+	editor::EnableAutosave(*later, folder.m_Path.c_str(), 0);
 	later->m_AutosaveIntervalSeconds = TEST_INTERVAL_SECONDS;
 	MoveFirstNode(*later);
 	MoveFirstNode(*later);
-	UpdateAutosave(*later, 30.0f);
+	editor::UpdateAutosave(*later, 30.0f);
 	const std::string laterPath = later->m_Autosave.m_WrittenPath;
 	REQUIRE(!laterPath.empty());
 	CHECK(laterPath != earlierPath);
@@ -595,102 +597,102 @@ TEST_CASE("ALaterRunWritesBesideTheAutosaveFileOfAnEarlierRun")
 
 	// The next autosave of the later run goes to its own file again.
 	MoveFirstNode(*later);
-	UpdateAutosave(*later, 30.0f);
+	editor::UpdateAutosave(*later, 30.0f);
 	CHECK(later->m_Autosave.m_WrittenPath == laterPath);
 }
 
 TEST_CASE("ScriptedRunsAndRunsWithoutAFolderWriteNoAutosave")
 {
 	const TestFolder folder;
-	const std::unique_ptr<Workspace> workspace = MakeFileWorkspace();
+	const std::unique_ptr<editor::Workspace> workspace = MakeFileWorkspace();
 	workspace->m_AutosaveIntervalSeconds = TEST_INTERVAL_SECONDS;
 	MoveFirstNode(*workspace);
-	UpdateAutosave(*workspace, 30.0f); // no folder named
+	editor::UpdateAutosave(*workspace, 30.0f); // no folder named
 	CHECK(workspace->m_Autosave.m_WrittenPath.empty());
-	EnableAutosave(*workspace, folder.m_Path.c_str(), 7);
+	editor::EnableAutosave(*workspace, folder.m_Path.c_str(), 7);
 	workspace->m_Options.m_IsScripted = true;
-	UpdateAutosave(*workspace, 30.0f);
+	editor::UpdateAutosave(*workspace, 30.0f);
 	CHECK(workspace->m_Autosave.m_WrittenPath.empty());
 	CHECK(std::filesystem::is_empty(folder.m_Path));
 }
 
 TEST_CASE("RecoveryIsOfferedForANewerAutosaveOfARunThatIsGone")
 {
-	RecoveryFacts facts{
+	editor::RecoveryFacts facts{
 		.m_HasAutosaveFile = true,
 		.m_HasDocumentFile = true,
 		.m_AutosaveTime = 2,
 		.m_DocumentTime = 1,
 	};
 
-	CHECK(ShouldOfferRecovery(facts));
+	CHECK(editor::ShouldOfferRecovery(facts));
 	facts.m_DocumentTime = 2; // not newer than the document
-	CHECK(!ShouldOfferRecovery(facts));
+	CHECK(!editor::ShouldOfferRecovery(facts));
 	facts.m_HasDocumentFile = false;
-	CHECK(ShouldOfferRecovery(facts));
+	CHECK(editor::ShouldOfferRecovery(facts));
 	facts.m_IsWriterRunning = true;
-	CHECK(!ShouldOfferRecovery(facts));
+	CHECK(!editor::ShouldOfferRecovery(facts));
 	facts.m_IsWriterRunning = false;
 	facts.m_IsOfThisRun = true;
-	CHECK(!ShouldOfferRecovery(facts));
+	CHECK(!editor::ShouldOfferRecovery(facts));
 	facts.m_IsOfThisRun = false;
 	facts.m_HasAutosaveFile = false;
-	CHECK(!ShouldOfferRecovery(facts));
+	CHECK(!editor::ShouldOfferRecovery(facts));
 }
 
 TEST_CASE("ARecordPathNamesItsAutosaveFile")
 {
-	const std::string recordPath = RecoveryRecordPath("folder/copy.prismdoc");
-	CHECK(AutosavePathOfRecord(recordPath) == "folder/copy.prismdoc");
-	CHECK(AutosavePathOfRecord("folder/copy.prismdoc").empty());
-	CHECK(AutosavePathOfRecord(RECOVERY_RECORD_SUFFIX).empty());
+	const std::string recordPath = editor::RecoveryRecordPath("folder/copy.prismdoc");
+	CHECK(editor::AutosavePathOfRecord(recordPath) == "folder/copy.prismdoc");
+	CHECK(editor::AutosavePathOfRecord("folder/copy.prismdoc").empty());
+	CHECK(editor::AutosavePathOfRecord(editor::RECOVERY_RECORD_SUFFIX).empty());
 }
 
 TEST_CASE("ARunForgetsOnlyTheRecoveryRecordsItWrote")
 {
-	AutosaveState state;
-	RememberRecoveryRecord(state, "folder/copy");
-	RememberRecoveryRecord(state, "folder/copy");
+	editor::AutosaveState state;
+	editor::RememberRecoveryRecord(state, "folder/copy");
+	editor::RememberRecoveryRecord(state, "folder/copy");
 	CHECK(state.m_RecordedAutosaves.size() == 1);
-	CHECK(!ForgetRecoveryRecord(state, "folder/other"));
-	CHECK(ForgetRecoveryRecord(state, "folder/copy"));
-	CHECK(!ForgetRecoveryRecord(state, "folder/copy"));
+	CHECK(!editor::ForgetRecoveryRecord(state, "folder/other"));
+	CHECK(editor::ForgetRecoveryRecord(state, "folder/copy"));
+	CHECK(!editor::ForgetRecoveryRecord(state, "folder/copy"));
 }
 
 TEST_CASE("NoProcessNumberAndTheOwnOneAreNotAnotherRunningProcess")
 {
-	CHECK(!IsOtherProcessRunning(0, 0));
-	CHECK(!IsOtherProcessRunning(CurrentProcessNumber(), 0));
+	CHECK(!editor::IsOtherProcessRunning(0, 0));
+	CHECK(!editor::IsOtherProcessRunning(editor::CurrentProcessNumber(), 0));
 }
 
 TEST_CASE("AProcessIsToldFromALaterOneWithItsNumberByItsStartTime")
 {
-	CHECK(ProcessStartTime(0) == 0);
+	CHECK(editor::ProcessStartTime(0) == 0);
 	const OtherProcess other;
 	REQUIRE(other.m_Number != 0);
-	const u64 startTime = ProcessStartTime(other.m_Number);
-	CHECK(IsOtherProcessRunning(other.m_Number, 0)); // a record that does not say
-	CHECK(IsOtherProcessRunning(other.m_Number, startTime));
+	const u64 startTime = editor::ProcessStartTime(other.m_Number);
+	CHECK(editor::IsOtherProcessRunning(other.m_Number, 0)); // a record that does not say
+	CHECK(editor::IsOtherProcessRunning(other.m_Number, startTime));
 #if defined(_WIN32) || defined(__linux__)
 	REQUIRE(startTime != 0);
-	CHECK(ProcessStartTime(other.m_Number) == startTime);
-	CHECK(!IsOtherProcessRunning(other.m_Number, startTime + 1));
+	CHECK(editor::ProcessStartTime(other.m_Number) == startTime);
+	CHECK(!editor::IsOtherProcessRunning(other.m_Number, startTime + 1));
 #endif
 }
 
 TEST_CASE("AReusedProcessNumberDoesNotHideAnOffer")
 {
 	const TestFolder folder;
-	const std::unique_ptr<Workspace> crashed = MakeFileWorkspace();
+	const std::unique_ptr<editor::Workspace> crashed = MakeFileWorkspace();
 	const std::string autosavePath = AutosaveChanges(*crashed, folder.m_Path, 1);
-	RecoveryRecord record = ReadTestRecord(autosavePath);
-	CHECK(record.m_ProcessStartTime == ProcessStartTime(CurrentProcessNumber()));
+	editor::RecoveryRecord record = ReadTestRecord(autosavePath);
+	CHECK(record.m_ProcessStartTime == editor::ProcessStartTime(editor::CurrentProcessNumber()));
 
 	// The record of a process that is still there: its autosave is its own.
 	const OtherProcess other;
 	REQUIRE(other.m_Number != 0);
 	record.m_ProcessNumber = other.m_Number;
-	record.m_ProcessStartTime = ProcessStartTime(other.m_Number);
+	record.m_ProcessStartTime = editor::ProcessStartTime(other.m_Number);
 	WriteTestRecord(autosavePath, record);
 	CHECK(MakeLaterRun(folder.m_Path, 2)->m_Autosave.m_RecoveryOffers.empty());
 
@@ -706,66 +708,66 @@ TEST_CASE("AnAutosaveLeftBehindIsRecoveredAsAnUnsavedChangeOfItsFile")
 {
 	const TestFolder folder;
 	const std::string path = folder.File("wall.prismdoc");
-	const std::unique_ptr<Workspace> crashed = MakeFileWorkspace();
-	REQUIRE(SaveDocumentToPath(*crashed, path.c_str()));
+	const std::unique_ptr<editor::Workspace> crashed = MakeFileWorkspace();
+	REQUIRE(editor::SaveDocumentToPath(*crashed, path.c_str()));
 	const std::string autosavePath = AutosaveChanges(*crashed, folder.m_Path, 1);
 	REQUIRE(!autosavePath.empty());
 	SetWriteTimeFrom(path, autosavePath, std::chrono::hours(-1));
 	std::string autosaveText;
 	REQUIRE(platform::ReadWholeFile(autosavePath.c_str(), autosaveText) == platform::PlatformStatus::OK);
 
-	const std::unique_ptr<Workspace> next = MakeLaterRun(folder.m_Path, 2);
+	const std::unique_ptr<editor::Workspace> next = MakeLaterRun(folder.m_Path, 2);
 	REQUIRE(next->m_Autosave.m_RecoveryOffers.size() == 1);
-	REQUIRE(RecoverAutosave(*next));
+	REQUIRE(editor::RecoverAutosave(*next));
 	CHECK(next->m_Autosave.m_RecoveryOffers.empty());
 	CHECK(next->m_Document->IsModified());
 	CHECK(std::filesystem::equivalent(next->m_DocumentPath, path));
-	const MaterialDocument* recovered = dynamic_cast<const MaterialDocument*>(next->m_Document.get());
+	const editor::MaterialDocument* recovered = dynamic_cast<const editor::MaterialDocument*>(next->m_Document.get());
 
 	REQUIRE(recovered != nullptr);
-	CHECK(WriteDocumentText(FileTestRegistry(), DescribeDocumentFile(*recovered)) == autosaveText);
+	CHECK(editor::WriteDocumentText(FileTestRegistry(), editor::DescribeDocumentFile(*recovered)) == autosaveText);
 
 	// The file has a name of the recovering run now.
 	const std::string takenPath = next->m_Autosave.m_WrittenPath;
 	CHECK(takenPath != autosavePath);
-	CHECK(IsFileMissing(autosavePath.c_str()));
-	CHECK(IsFileMissing(RecoveryRecordPath(autosavePath).c_str()));
-	CHECK(!IsFileMissing(takenPath.c_str()));
-	CHECK(!IsFileMissing(RecoveryRecordPath(takenPath).c_str()));
+	CHECK(editor::IsFileMissing(autosavePath.c_str()));
+	CHECK(editor::IsFileMissing(editor::RecoveryRecordPath(autosavePath).c_str()));
+	CHECK(!editor::IsFileMissing(takenPath.c_str()));
+	CHECK(!editor::IsFileMissing(editor::RecoveryRecordPath(takenPath).c_str()));
 
 	// The save takes the autosave file and its record with it.
 	SaveOpenDocument(*next);
 	CHECK(!next->m_Document->IsModified());
-	CHECK(IsFileMissing(takenPath.c_str()));
-	CHECK(IsFileMissing(RecoveryRecordPath(takenPath).c_str()));
+	CHECK(editor::IsFileMissing(takenPath.c_str()));
+	CHECK(editor::IsFileMissing(editor::RecoveryRecordPath(takenPath).c_str()));
 }
 
 TEST_CASE("AFileSavedAfterTheOfferIsNotWrittenOverByTheRecoveredDocument")
 {
 	const TestFolder folder;
 	const std::string path = folder.File("wall.prismdoc");
-	const std::unique_ptr<Workspace> crashed = MakeFileWorkspace();
-	REQUIRE(SaveDocumentToPath(*crashed, path.c_str()));
+	const std::unique_ptr<editor::Workspace> crashed = MakeFileWorkspace();
+	REQUIRE(editor::SaveDocumentToPath(*crashed, path.c_str()));
 	const std::string autosavePath = AutosaveChanges(*crashed, folder.m_Path, 1);
 	SetWriteTimeFrom(path, autosavePath, std::chrono::hours(-1));
-	const std::unique_ptr<Workspace> next = MakeLaterRun(folder.m_Path, 2);
+	const std::unique_ptr<editor::Workspace> next = MakeLaterRun(folder.m_Path, 2);
 	REQUIRE(next->m_Autosave.m_RecoveryOffers.size() == 1);
 	// Saved elsewhere while the question was open.
 	SetWriteTimeFrom(path, autosavePath, std::chrono::hours(1));
 	std::string savedText;
 	REQUIRE(platform::ReadWholeFile(path.c_str(), savedText) == platform::PlatformStatus::OK);
 
-	REQUIRE(RecoverAutosave(*next));
+	REQUIRE(editor::RecoverAutosave(*next));
 	CHECK(next->m_Document->IsModified());
 	CHECK(next->m_DocumentPath.empty());
-	SaveOpenDocument(*next);
-	CHECK(next->m_FileRequest == FileRequest::SAVE_DOCUMENT);
+	editor::SaveOpenDocument(*next);
+	CHECK(next->m_FileRequest == editor::FileRequest::SAVE_DOCUMENT);
 	std::string textAfter;
 	REQUIRE(platform::ReadWholeFile(path.c_str(), textAfter) == platform::PlatformStatus::OK);
 	CHECK(textAfter == savedText);
 
 	// The record names no file either: a later run offers the content as a document that was never saved.
-	const std::unique_ptr<Workspace> third = MakeLaterRun(folder.m_Path, 3);
+	const std::unique_ptr<editor::Workspace> third = MakeLaterRun(folder.m_Path, 3);
 	REQUIRE(third->m_Autosave.m_RecoveryOffers.size() == 1);
 	CHECK(third->m_Autosave.m_RecoveryOffers[0].m_DocumentPath.empty());
 }
@@ -773,15 +775,15 @@ TEST_CASE("AFileSavedAfterTheOfferIsNotWrittenOverByTheRecoveredDocument")
 TEST_CASE("OnlyOneRunRecoversAnAutosaveThatTwoWereOffered")
 {
 	const TestFolder folder;
-	const std::unique_ptr<Workspace> crashed = MakeFileWorkspace();
+	const std::unique_ptr<editor::Workspace> crashed = MakeFileWorkspace();
 	REQUIRE(!AutosaveChanges(*crashed, folder.m_Path, 1).empty());
-	const std::unique_ptr<Workspace> first = MakeLaterRun(folder.m_Path, 2);
-	const std::unique_ptr<Workspace> second = MakeLaterRun(folder.m_Path, 3);
+	const std::unique_ptr<editor::Workspace> first = MakeLaterRun(folder.m_Path, 2);
+	const std::unique_ptr<editor::Workspace> second = MakeLaterRun(folder.m_Path, 3);
 	REQUIRE(first->m_Autosave.m_RecoveryOffers.size() == 1);
 	REQUIRE(second->m_Autosave.m_RecoveryOffers.size() == 1);
-	REQUIRE(RecoverAutosave(*first));
-	const IDocument* const before = second->m_Document.get();
-	CHECK(!RecoverAutosave(*second));
+	REQUIRE(editor::RecoverAutosave(*first));
+	const editor::IDocument* const before = second->m_Document.get();
+	CHECK(!editor::RecoverAutosave(*second));
 	CHECK(second->m_Document.get() == before);
 	CHECK(second->m_Autosave.m_RecoveryOffers.empty());
 }
@@ -789,150 +791,150 @@ TEST_CASE("OnlyOneRunRecoversAnAutosaveThatTwoWereOffered")
 TEST_CASE("AnAutosaveThatCannotBeTakenLeavesTheOpenDocument")
 {
 	const TestFolder folder;
-	const std::unique_ptr<Workspace> crashed = MakeFileWorkspace();
+	const std::unique_ptr<editor::Workspace> crashed = MakeFileWorkspace();
 	const std::string autosavePath = AutosaveChanges(*crashed, folder.m_Path, 1);
-	const std::unique_ptr<Workspace> next = MakeLaterRun(folder.m_Path, 2);
+	const std::unique_ptr<editor::Workspace> next = MakeLaterRun(folder.m_Path, 2);
 	REQUIRE(next->m_Autosave.m_RecoveryOffers.size() == 1);
 	// The file loads, but the name it would move to is in a folder that is not there.
 	next->m_Autosave.m_Folder = folder.File("no-such-folder");
-	const IDocument* const before = next->m_Document.get();
-	CHECK(!RecoverAutosave(*next));
+	const editor::IDocument* const before = next->m_Document.get();
+	CHECK(!editor::RecoverAutosave(*next));
 	CHECK(next->m_Document.get() == before);
 	CHECK(next->m_Autosave.m_RecoveryOffers.empty());
-	CHECK(!IsFileMissing(autosavePath.c_str()));
-	CHECK(!IsFileMissing(RecoveryRecordPath(autosavePath).c_str()));
+	CHECK(!editor::IsFileMissing(autosavePath.c_str()));
+	CHECK(!editor::IsFileMissing(editor::RecoveryRecordPath(autosavePath).c_str()));
 }
 
 TEST_CASE("AManualSaveRemovesTheRecoveryOffer")
 {
 	const TestFolder folder;
 	const std::string path = folder.File("wall.prismdoc");
-	const std::unique_ptr<Workspace> workspace = MakeFileWorkspace();
+	const std::unique_ptr<editor::Workspace> workspace = MakeFileWorkspace();
 	const std::string autosavePath = AutosaveChanges(*workspace, folder.m_Path, 1);
-	REQUIRE(!IsFileMissing(RecoveryRecordPath(autosavePath).c_str()));
-	REQUIRE(SaveDocumentToPath(*workspace, path.c_str()));
-	CHECK(IsFileMissing(RecoveryRecordPath(autosavePath).c_str()));
-	const std::unique_ptr<Workspace> next = MakeLaterRun(folder.m_Path, 2);
+	REQUIRE(!editor::IsFileMissing(editor::RecoveryRecordPath(autosavePath).c_str()));
+	REQUIRE(editor::SaveDocumentToPath(*workspace, path.c_str()));
+	CHECK(editor::IsFileMissing(editor::RecoveryRecordPath(autosavePath).c_str()));
+	const std::unique_ptr<editor::Workspace> next = MakeLaterRun(folder.m_Path, 2);
 	CHECK(next->m_Autosave.m_RecoveryOffers.empty());
 }
 
 TEST_CASE("ADiscardedOfferDoesNotComeBackAndKeepsTheAutosaveFile")
 {
 	const TestFolder folder;
-	const std::unique_ptr<Workspace> crashed = MakeFileWorkspace();
+	const std::unique_ptr<editor::Workspace> crashed = MakeFileWorkspace();
 	const std::string autosavePath = AutosaveChanges(*crashed, folder.m_Path, 1);
-	const std::unique_ptr<Workspace> next = MakeLaterRun(folder.m_Path, 2);
+	const std::unique_ptr<editor::Workspace> next = MakeLaterRun(folder.m_Path, 2);
 	REQUIRE(next->m_Autosave.m_RecoveryOffers.size() == 1);
 	CHECK(next->m_Autosave.m_RecoveryOffers[0].m_DocumentPath.empty());
-	DiscardRecoveryOffer(*next);
+	editor::DiscardRecoveryOffer(*next);
 	CHECK(next->m_Autosave.m_RecoveryOffers.empty());
 	CHECK(!next->m_Document->IsModified());
-	CHECK(!IsFileMissing(autosavePath.c_str()));
-	CHECK(IsFileMissing(RecoveryRecordPath(autosavePath).c_str()));
-	const std::unique_ptr<Workspace> third = MakeLaterRun(folder.m_Path, 3);
+	CHECK(!editor::IsFileMissing(autosavePath.c_str()));
+	CHECK(editor::IsFileMissing(editor::RecoveryRecordPath(autosavePath).c_str()));
+	const std::unique_ptr<editor::Workspace> third = MakeLaterRun(folder.m_Path, 3);
 	CHECK(third->m_Autosave.m_RecoveryOffers.empty());
 }
 
 TEST_CASE("ANeverSavedDocumentIsRecoveredWithoutAFile")
 {
 	const TestFolder folder;
-	const std::unique_ptr<Workspace> crashed = MakeFileWorkspace();
+	const std::unique_ptr<editor::Workspace> crashed = MakeFileWorkspace();
 	REQUIRE(!AutosaveChanges(*crashed, folder.m_Path, 1).empty());
-	const std::unique_ptr<Workspace> next = MakeLaterRun(folder.m_Path, 2);
-	REQUIRE(RecoverAutosave(*next));
+	const std::unique_ptr<editor::Workspace> next = MakeLaterRun(folder.m_Path, 2);
+	REQUIRE(editor::RecoverAutosave(*next));
 	CHECK(next->m_Document->IsModified());
 	CHECK(next->m_DocumentPath.empty());
 
 	// The recovering run did not close cleanly either: the offer comes again.
-	const std::unique_ptr<Workspace> third = MakeLaterRun(folder.m_Path, 3);
+	const std::unique_ptr<editor::Workspace> third = MakeLaterRun(folder.m_Path, 3);
 	CHECK(third->m_Autosave.m_RecoveryOffers.size() == 1);
 }
 
 TEST_CASE("ACleanExitRemovesTheRecoveryRecordsOfItsRunOnly")
 {
 	const TestFolder folder;
-	const std::unique_ptr<Workspace> crashed = MakeFileWorkspace();
+	const std::unique_ptr<editor::Workspace> crashed = MakeFileWorkspace();
 	const std::string crashedPath = AutosaveChanges(*crashed, folder.m_Path, 1);
-	const std::unique_ptr<Workspace> closed = MakeFileWorkspace();
+	const std::unique_ptr<editor::Workspace> closed = MakeFileWorkspace();
 	const std::string closedPath = AutosaveChanges(*closed, folder.m_Path, 2);
-	RemoveRecoveryRecords(*closed);
-	CHECK(IsFileMissing(RecoveryRecordPath(closedPath).c_str()));
-	CHECK(!IsFileMissing(closedPath.c_str()));
-	CHECK(!IsFileMissing(RecoveryRecordPath(crashedPath).c_str()));
-	const std::unique_ptr<Workspace> next = MakeLaterRun(folder.m_Path, 3);
+	editor::RemoveRecoveryRecords(*closed);
+	CHECK(editor::IsFileMissing(editor::RecoveryRecordPath(closedPath).c_str()));
+	CHECK(!editor::IsFileMissing(closedPath.c_str()));
+	CHECK(!editor::IsFileMissing(editor::RecoveryRecordPath(crashedPath).c_str()));
+	const std::unique_ptr<editor::Workspace> next = MakeLaterRun(folder.m_Path, 3);
 	REQUIRE(next->m_Autosave.m_RecoveryOffers.size() == 1);
-	CHECK(IsSameFilePath(next->m_Autosave.m_RecoveryOffers[0].m_AutosavePath, crashedPath));
+	CHECK(editor::IsSameFilePath(next->m_Autosave.m_RecoveryOffers[0].m_AutosavePath, crashedPath));
 }
 
 TEST_CASE("AnOlderAutosaveAndAScriptedRunGetNoRecoveryOffer")
 {
 	const TestFolder folder;
 	const std::string path = folder.File("wall.prismdoc");
-	const std::unique_ptr<Workspace> crashed = MakeFileWorkspace();
-	REQUIRE(SaveDocumentToPath(*crashed, path.c_str()));
+	const std::unique_ptr<editor::Workspace> crashed = MakeFileWorkspace();
+	REQUIRE(editor::SaveDocumentToPath(*crashed, path.c_str()));
 	const std::string autosavePath = AutosaveChanges(*crashed, folder.m_Path, 1);
 	SetWriteTimeFrom(path, autosavePath, std::chrono::hours(1));
-	const std::unique_ptr<Workspace> next = MakeLaterRun(folder.m_Path, 2);
+	const std::unique_ptr<editor::Workspace> next = MakeLaterRun(folder.m_Path, 2);
 	CHECK(next->m_Autosave.m_RecoveryOffers.empty());
 
 	SetWriteTimeFrom(path, autosavePath, std::chrono::hours(-1));
-	const std::unique_ptr<Workspace> scripted = MakeFileWorkspace();
+	const std::unique_ptr<editor::Workspace> scripted = MakeFileWorkspace();
 	scripted->m_Options.m_IsScripted = true;
-	EnableAutosave(*scripted, folder.m_Path.c_str(), 3);
-	FindRecoveryOffers(*scripted);
+	editor::EnableAutosave(*scripted, folder.m_Path.c_str(), 3);
+	editor::FindRecoveryOffers(*scripted);
 	CHECK(scripted->m_Autosave.m_RecoveryOffers.empty());
-	CHECK(!IsFileMissing(RecoveryRecordPath(autosavePath).c_str()));
+	CHECK(!editor::IsFileMissing(editor::RecoveryRecordPath(autosavePath).c_str()));
 }
 
 TEST_CASE("DiscardedChangesAreNotOfferedAgain")
 {
 	const TestFolder folder;
-	const std::unique_ptr<Workspace> workspace = MakeFileWorkspace();
+	const std::unique_ptr<editor::Workspace> workspace = MakeFileWorkspace();
 	const std::string autosavePath = AutosaveChanges(*workspace, folder.m_Path, 1);
-	REQUIRE(!IsFileMissing(RecoveryRecordPath(autosavePath).c_str()));
-	CHECK(!RequestDiscard(*workspace, DiscardAction::NEW_SCENE, NEW_DOCUMENT_SCENE));
-	AnswerDiscardQuestion(*workspace, DiscardAnswer::DISCARD);
-	REQUIRE(LoadScene(*workspace, NEW_DOCUMENT_SCENE)); // what the next frame does with that answer
-	CHECK(IsFileMissing(RecoveryRecordPath(autosavePath).c_str()));
-	CHECK(!IsFileMissing(autosavePath.c_str()));
-	const std::unique_ptr<Workspace> next = MakeLaterRun(folder.m_Path, 2);
+	REQUIRE(!editor::IsFileMissing(editor::RecoveryRecordPath(autosavePath).c_str()));
+	CHECK(!editor::RequestDiscard(*workspace, editor::DiscardAction::NEW_SCENE, editor::NEW_DOCUMENT_SCENE));
+	editor::AnswerDiscardQuestion(*workspace, editor::DiscardAnswer::DISCARD);
+	REQUIRE(editor::LoadScene(*workspace, editor::NEW_DOCUMENT_SCENE)); // what the next frame does with that answer
+	CHECK(editor::IsFileMissing(editor::RecoveryRecordPath(autosavePath).c_str()));
+	CHECK(!editor::IsFileMissing(autosavePath.c_str()));
+	const std::unique_ptr<editor::Workspace> next = MakeLaterRun(folder.m_Path, 2);
 	CHECK(next->m_Autosave.m_RecoveryOffers.empty());
 }
 
 TEST_CASE("ADocumentUndoneToItsSavedStateIsNotOfferedUntilItChangesAgain")
 {
 	const TestFolder folder;
-	const std::unique_ptr<Workspace> workspace = MakeFileWorkspace();
+	const std::unique_ptr<editor::Workspace> workspace = MakeFileWorkspace();
 	const std::string autosavePath = AutosaveChanges(*workspace, folder.m_Path, 1);
-	REQUIRE(!IsFileMissing(RecoveryRecordPath(autosavePath).c_str()));
+	REQUIRE(!editor::IsFileMissing(editor::RecoveryRecordPath(autosavePath).c_str()));
 	REQUIRE(workspace->m_Document->Undo());
 	REQUIRE(!workspace->m_Document->IsModified());
-	UpdateAutosave(*workspace, 0.0f);
-	CHECK(IsFileMissing(RecoveryRecordPath(autosavePath).c_str()));
-	CHECK(!IsFileMissing(autosavePath.c_str()));
-	const std::unique_ptr<Workspace> next = MakeLaterRun(folder.m_Path, 2);
+	editor::UpdateAutosave(*workspace, 0.0f);
+	CHECK(editor::IsFileMissing(editor::RecoveryRecordPath(autosavePath).c_str()));
+	CHECK(!editor::IsFileMissing(autosavePath.c_str()));
+	const std::unique_ptr<editor::Workspace> next = MakeLaterRun(folder.m_Path, 2);
 	CHECK(next->m_Autosave.m_RecoveryOffers.empty());
 
 	REQUIRE(workspace->m_Document->Redo());
-	UpdateAutosave(*workspace, static_cast<f32>(TEST_INTERVAL_SECONDS));
+	editor::UpdateAutosave(*workspace, static_cast<f32>(TEST_INTERVAL_SECONDS));
 	CHECK(workspace->m_Autosave.m_WrittenPath == autosavePath);
-	CHECK(!IsFileMissing(RecoveryRecordPath(autosavePath).c_str()));
+	CHECK(!editor::IsFileMissing(editor::RecoveryRecordPath(autosavePath).c_str()));
 }
 
 TEST_CASE("ARecoveryRecordThatCannotBeWrittenIsTriedAgain")
 {
 	const TestFolder folder;
-	const std::unique_ptr<Workspace> workspace = MakeFileWorkspace();
-	const std::string autosavePath = AutosaveFilePath(folder.m_Path, "", 1, workspace->m_DocumentSerial);
+	const std::unique_ptr<editor::Workspace> workspace = MakeFileWorkspace();
+	const std::string autosavePath = editor::AutosaveFilePath(folder.m_Path, "", 1, workspace->m_DocumentSerial);
 
-	const std::string recordPath = RecoveryRecordPath(autosavePath);
+	const std::string recordPath = editor::RecoveryRecordPath(autosavePath);
 	// A folder with something in it has the record's name.
 	REQUIRE(std::filesystem::create_directories(recordPath + "/taken"));
 	REQUIRE(AutosaveChanges(*workspace, folder.m_Path, 1) == autosavePath);
 	CHECK(!workspace->m_Autosave.m_HasWritten);
 	std::filesystem::remove_all(recordPath);
 
-	UpdateAutosave(*workspace, static_cast<f32>(TEST_INTERVAL_SECONDS));
+	editor::UpdateAutosave(*workspace, static_cast<f32>(TEST_INTERVAL_SECONDS));
 	CHECK(workspace->m_Autosave.m_HasWritten);
 	CHECK(workspace->m_Autosave.m_WrittenPath == autosavePath);
 	CHECK(std::filesystem::is_regular_file(recordPath));
@@ -940,89 +942,92 @@ TEST_CASE("ARecoveryRecordThatCannotBeWrittenIsTriedAgain")
 
 TEST_CASE("TheAutosaveIntervalGoesThroughTheSettingsFile")
 {
-	const std::unique_ptr<Workspace> written = std::make_unique<Workspace>();
-	written->m_AutosaveIntervalSeconds = AUTOSAVE_OFF;
-	const std::string text = WriteSettingsText(FileTestRegistry(), ReadUserSettings(*written));
-	UserSettings loaded;
+	const std::unique_ptr<editor::Workspace> written = std::make_unique<editor::Workspace>();
+	written->m_AutosaveIntervalSeconds = editor::AUTOSAVE_OFF;
+	const std::string text = editor::WriteSettingsText(FileTestRegistry(), editor::ReadUserSettings(*written));
+	editor::UserSettings loaded;
 	std::string error;
-	REQUIRE(ReadSettingsText(FileTestRegistry(), text, loaded, &error));
-	const std::unique_ptr<Workspace> read = std::make_unique<Workspace>();
-	ApplyUserSettings(loaded, *read);
-	CHECK(read->m_AutosaveIntervalSeconds == AUTOSAVE_OFF);
+	REQUIRE(editor::ReadSettingsText(FileTestRegistry(), text, loaded, &error));
+	const std::unique_ptr<editor::Workspace> read = std::make_unique<editor::Workspace>();
+	editor::ApplyUserSettings(loaded, *read);
+	CHECK(read->m_AutosaveIntervalSeconds == editor::AUTOSAVE_OFF);
 
 	// A settings file without the field gives the default.
 	UserSettings older;
-	REQUIRE(ReadSettingsText(FileTestRegistry(), R"({"m_Version": 1, "m_Settings": {}})", older, &error));
+	REQUIRE(editor::ReadSettingsText(FileTestRegistry(), R"({"m_Version": 1, "m_Settings": {}})", older, &error));
 
-	CHECK(older.m_AutosaveIntervalSeconds == DEFAULT_AUTOSAVE_INTERVAL_SECONDS);
+	CHECK(older.m_AutosaveIntervalSeconds == editor::DEFAULT_AUTOSAVE_INTERVAL_SECONDS);
 }
 
 TEST_CASE("TheTooltipSwitchGoesThroughTheSettingsFile")
 {
-	const std::unique_ptr<Workspace> written = std::make_unique<Workspace>();
+	const std::unique_ptr<editor::Workspace> written = std::make_unique<editor::Workspace>();
 	written->m_ShowTooltips = false;
-	const std::string text = WriteSettingsText(FileTestRegistry(), ReadUserSettings(*written));
-	UserSettings loaded;
+	const std::string text = editor::WriteSettingsText(FileTestRegistry(), editor::ReadUserSettings(*written));
+	editor::UserSettings loaded;
 	std::string error;
-	REQUIRE(ReadSettingsText(FileTestRegistry(), text, loaded, &error));
-	const std::unique_ptr<Workspace> read = std::make_unique<Workspace>();
-	ApplyUserSettings(loaded, *read);
+	REQUIRE(editor::ReadSettingsText(FileTestRegistry(), text, loaded, &error));
+	const std::unique_ptr<editor::Workspace> read = std::make_unique<editor::Workspace>();
+	editor::ApplyUserSettings(loaded, *read);
 	CHECK_FALSE(read->m_ShowTooltips);
 
 	// A settings file without the field leaves tooltips on.
 	UserSettings older;
-	REQUIRE(ReadSettingsText(FileTestRegistry(), R"({"m_Version": 1, "m_Settings": {}})", older, &error));
+	REQUIRE(editor::ReadSettingsText(FileTestRegistry(), R"({"m_Version": 1, "m_Settings": {}})", older, &error));
 
 	CHECK(older.m_ShowTooltips);
 }
 
 TEST_CASE("ControlWithNOrOOrSNamesAFileCommand")
 {
-	CHECK(ChooseFileShortcut({ .m_IsControlDown = true, .m_WasNewPressed = true }) == FileShortcut::NEW_DOCUMENT);
+	CHECK(editor::ChooseFileShortcut({ .m_IsControlDown = true, .m_WasNewPressed = true })
+		== editor::FileShortcut::NEW_DOCUMENT);
 
-	CHECK(ChooseFileShortcut({ .m_IsControlDown = true, .m_WasOpenPressed = true }) == FileShortcut::OPEN_DOCUMENT);
+	CHECK(editor::ChooseFileShortcut({ .m_IsControlDown = true, .m_WasOpenPressed = true })
+		== editor::FileShortcut::OPEN_DOCUMENT);
 
-	CHECK(ChooseFileShortcut({ .m_IsControlDown = true, .m_WasSavePressed = true }) == FileShortcut::SAVE_DOCUMENT);
+	CHECK(editor::ChooseFileShortcut({ .m_IsControlDown = true, .m_WasSavePressed = true })
+		== editor::FileShortcut::SAVE_DOCUMENT);
 
-	CHECK(ChooseFileShortcut({ .m_IsControlDown = true }) == FileShortcut::NONE);
-	CHECK(ChooseFileShortcut({ .m_WasSavePressed = true }) == FileShortcut::NONE);
-	const FileShortcutKeys withShift{
+	CHECK(editor::ChooseFileShortcut({ .m_IsControlDown = true }) == editor::FileShortcut::NONE);
+	CHECK(editor::ChooseFileShortcut({ .m_WasSavePressed = true }) == editor::FileShortcut::NONE);
+	const editor::FileShortcutKeys withShift{
 		.m_IsControlDown = true,
 		.m_IsShiftDown = true,
 		.m_WasSavePressed = true,
 	};
 
-	CHECK(ChooseFileShortcut(withShift) == FileShortcut::NONE);
-	const FileShortcutKeys withAlt{
+	CHECK(editor::ChooseFileShortcut(withShift) == editor::FileShortcut::NONE);
+	const editor::FileShortcutKeys withAlt{
 		.m_IsControlDown = true,
 		.m_IsAltDown = true,
 		.m_WasOpenPressed = true,
 	};
 
-	CHECK(ChooseFileShortcut(withAlt) == FileShortcut::NONE);
+	CHECK(editor::ChooseFileShortcut(withAlt) == editor::FileShortcut::NONE);
 }
 
 TEST_CASE("NoFileShortcutActsInATextFieldOrOverAQuestion")
 {
-	FileShortcutKeys keys{
+	editor::FileShortcutKeys keys{
 		.m_IsControlDown = true,
 		.m_WasSavePressed = true,
 		.m_IsTextInputActive = true,
 	};
 
-	CHECK(ChooseFileShortcut(keys) == FileShortcut::NONE);
+	CHECK(editor::ChooseFileShortcut(keys) == editor::FileShortcut::NONE);
 	keys.m_IsTextInputActive = false;
 	keys.m_IsQuestionOpen = true;
-	CHECK(ChooseFileShortcut(keys) == FileShortcut::NONE);
+	CHECK(editor::ChooseFileShortcut(keys) == editor::FileShortcut::NONE);
 	keys.m_IsQuestionOpen = false;
-	CHECK(ChooseFileShortcut(keys) == FileShortcut::SAVE_DOCUMENT);
+	CHECK(editor::ChooseFileShortcut(keys) == editor::FileShortcut::SAVE_DOCUMENT);
 }
 
 TEST_CASE("TheNewDocumentCompilesCanBeSavedAndIsUnmodified")
 {
-	const std::unique_ptr<Workspace> workspace = MakeFileWorkspace();
+	const std::unique_ptr<editor::Workspace> workspace = MakeFileWorkspace();
 	REQUIRE(workspace->m_Document != nullptr);
-	CHECK(CanSaveDocument(*workspace));
+	CHECK(editor::CanSaveDocument(*workspace));
 	CHECK(!workspace->m_Document->IsModified());
 	CHECK(workspace->m_DocumentPath.empty());
 	workspace->m_Document->Update();
@@ -1034,30 +1039,30 @@ TEST_CASE("SaveAsksForANameOnceAndThenWritesTheSameFile")
 {
 	const TestFolder folder;
 	const std::string path = folder.File("wall.prismdoc");
-	const std::unique_ptr<Workspace> workspace = MakeFileWorkspace();
+	const std::unique_ptr<editor::Workspace> workspace = MakeFileWorkspace();
 	MoveFirstNode(*workspace);
-	SaveOpenDocument(*workspace);
-	CHECK(workspace->m_FileRequest == FileRequest::SAVE_DOCUMENT);
+	editor::SaveOpenDocument(*workspace);
+	CHECK(workspace->m_FileRequest == editor::FileRequest::SAVE_DOCUMENT);
 	CHECK(workspace->m_Document->IsModified());
 
-	workspace->m_FileRequest = FileRequest::NONE;
-	REQUIRE(SaveDocumentToPath(*workspace, path.c_str())); // what the answer of the dialog does
+	workspace->m_FileRequest = editor::FileRequest::NONE;
+	REQUIRE(editor::SaveDocumentToPath(*workspace, path.c_str())); // what the answer of the dialog does
 	CHECK(workspace->m_DocumentPath == path);
 	MoveFirstNode(*workspace);
 	REQUIRE(workspace->m_Document->IsModified());
-	SaveOpenDocument(*workspace);
-	CHECK(workspace->m_FileRequest == FileRequest::NONE);
+	editor::SaveOpenDocument(*workspace);
+	CHECK(workspace->m_FileRequest == editor::FileRequest::NONE);
 	CHECK(!workspace->m_Document->IsModified());
 }
 
 TEST_CASE("SaveAsksForANameWhenTheFileCannotBeWritten")
 {
 	const TestFolder folder;
-	const std::unique_ptr<Workspace> workspace = MakeFileWorkspace();
+	const std::unique_ptr<editor::Workspace> workspace = MakeFileWorkspace();
 	workspace->m_DocumentPath = folder.File("no-such-folder/wall.prismdoc");
 	MoveFirstNode(*workspace);
-	SaveOpenDocument(*workspace);
-	CHECK(workspace->m_FileRequest == FileRequest::SAVE_DOCUMENT);
+	editor::SaveOpenDocument(*workspace);
+	CHECK(workspace->m_FileRequest == editor::FileRequest::SAVE_DOCUMENT);
 	CHECK(workspace->m_Document->IsModified());
 }
 
@@ -1065,14 +1070,14 @@ TEST_CASE("AnotherDocumentForgetsTheFileOfSaveAndAnOpenedOneBringsItsOwn")
 {
 	const TestFolder folder;
 	const std::string path = folder.File("wall.prismdoc");
-	const std::unique_ptr<Workspace> workspace = MakeFileWorkspace();
-	REQUIRE(SaveDocumentToPath(*workspace, path.c_str()));
-	REQUIRE(LoadScene(*workspace, NEW_DOCUMENT_SCENE));
+	const std::unique_ptr<editor::Workspace> workspace = MakeFileWorkspace();
+	REQUIRE(editor::SaveDocumentToPath(*workspace, path.c_str()));
+	REQUIRE(editor::LoadScene(*workspace, editor::NEW_DOCUMENT_SCENE));
 	CHECK(workspace->m_DocumentPath.empty());
-	REQUIRE(OpenDocumentFromPath(*workspace, path.c_str()));
+	REQUIRE(editor::OpenDocumentFromPath(*workspace, path.c_str()));
 	CHECK(workspace->m_DocumentPath == path);
 	// Opened again through the workspace's own copy of the path, which the new document clears.
-	REQUIRE(OpenDocumentFromPath(*workspace, workspace->m_DocumentPath.c_str()));
+	REQUIRE(editor::OpenDocumentFromPath(*workspace, workspace->m_DocumentPath.c_str()));
 	CHECK(workspace->m_DocumentPath == path);
 }
 
@@ -1080,13 +1085,13 @@ TEST_CASE("SaveInTheUnsavedQuestionWritesTheFileOfTheDocumentWithoutADialog")
 {
 	const TestFolder folder;
 	const std::string path = folder.File("wall.prismdoc");
-	const std::unique_ptr<Workspace> workspace = MakeFileWorkspace();
-	REQUIRE(SaveDocumentToPath(*workspace, path.c_str()));
+	const std::unique_ptr<editor::Workspace> workspace = MakeFileWorkspace();
+	REQUIRE(editor::SaveDocumentToPath(*workspace, path.c_str()));
 	MoveFirstNode(*workspace);
-	CHECK(!RequestDiscard(*workspace, DiscardAction::NEW_SCENE, NEW_DOCUMENT_SCENE));
-	AnswerDiscardQuestion(*workspace, DiscardAnswer::SAVE);
-	CHECK(workspace->m_FileRequest == FileRequest::NONE);
+	CHECK(!editor::RequestDiscard(*workspace, editor::DiscardAction::NEW_SCENE, editor::NEW_DOCUMENT_SCENE));
+	editor::AnswerDiscardQuestion(*workspace, editor::DiscardAnswer::SAVE);
+	CHECK(workspace->m_FileRequest == editor::FileRequest::NONE);
 	CHECK(!workspace->m_Document->IsModified());
-	FinishDiscardAfterSave(*workspace);
-	CHECK(workspace->m_PendingScene == NEW_DOCUMENT_SCENE);
+	editor::FinishDiscardAfterSave(*workspace);
+	CHECK(workspace->m_PendingScene == editor::NEW_DOCUMENT_SCENE);
 }

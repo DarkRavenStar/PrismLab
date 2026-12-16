@@ -2,23 +2,30 @@
 // prismlab_render_dod_parallel_bench: what a jobs::JobSystem ParallelFor gives the DOD frame preparation of the renderer.
 //
 // Usage: prismlab_render_dod_parallel_bench [--repeat N] [--instances N]
-// Best of N runs (default 5), 100k instances by default, the stress scene of Docs/Benchmarks/Render.md (StressScene.h, camera at frame 0, forward pass).
+// Best of N runs (default 5), 100k instances by default, the stress scene of Docs/Benchmarks/Render.md (StressScene.h, camera
+// at frame 0, forward pass).
 // Free functions over the public tables of RenderTables.h and Cull.h; the only class used is jobs::JobSystem.
 //
-// Why this file exists: the library steps (CullInstances, BuildDrawItems, SortDrawItems, BuildDrawStream, AddInstance) are single-threaded
-// (no thread or jobs symbol in Cull.cpp or RenderTables.cpp). This bench does not change them: it re-implements each step in this file with a
-// ParallelFor, checks that the result is identical to the library's (same rows, same keys, same sorted order, same table columns), and
+// Why this file exists: the library steps (CullInstances, BuildDrawItems, SortDrawItems, BuildDrawStream, AddInstance) are
+// single-threaded
+// (no thread or jobs symbol in Cull.cpp or RenderTables.cpp). This bench does not change them: it re-implements each step in
+// this file with a
+// ParallelFor, checks that the result is identical to the library's (same rows, same keys, same sorted order, same table
+// columns), and
 // times both. What each variant costs to parallelize:
 //   cull        two phases: every chunk compacts its own visible rows (branch-free, into its own slice), then the chunk counts
-//               are prefix-summed (serial, at most a few dozen numbers) and a second ParallelFor moves each slice to its final place,
+// are prefix-summed (serial, at most a few dozen numbers) and a second ParallelFor moves each slice to its final place,
 //               so the output keeps the library's row order.
 //   items       one independent key per visible row: a plain ParallelFor map.
-//   sort        parallel LSD radix: per-chunk histograms (parallel), per-pass prefix over chunk x digit (serial: 2048 digits x chunks),
+// sort        parallel LSD radix: per-chunk histograms (parallel), per-pass prefix over chunk x digit (serial: 2048 digits x
+// chunks),
 //               stable scatter per chunk (parallel). The serial prefix and the scatter's scattered writes are the limit.
 //   stream      the run-length encoding is a serial scan over the sorted keys (17 microseconds at 100k): not parallelized, only
 //               timed; a ParallelFor call alone costs about as much (see "empty ParallelFor" below).
-//   table build the library's AddInstance loop (a push_back per column per row) against a resize + ParallelFor fill of the same rows.
+// table build the library's AddInstance loop (a push_back per column per row) against a resize + ParallelFor fill of the same
+// rows.
 // Run with nothing else running. Not a CTest test; build it in Release.
+
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
@@ -32,7 +39,6 @@
 #include "Render/RenderTables.h"
 #include "Render/StressScene.h"
 
-using namespace render;
 
 namespace
 {
@@ -85,42 +91,42 @@ namespace
 	// The parallel cull, key build and radix sort are library code (Source/Render/RenderSystems.h); the bench times them.
 	void CullParallel(
 		jobs::JobSystem& jobSystem,
-		const InstanceTable& table,
-		const CullView& view,
-		FrameScratch& scratch,
+		const render::InstanceTable& table,
+		const render::CullView& view,
+		render::FrameScratch& scratch,
 		std::vector<u32>& visibleRows
 	)
 	{
-		CullSystem({ .m_Jobs = &jobSystem }, table, view, scratch, visibleRows);
+		render::CullSystem({ .m_Jobs = &jobSystem }, table, view, scratch, visibleRows);
 	}
 
 	void BuildDrawItemsParallel(
 		jobs::JobSystem& jobSystem,
-		const InstanceTable& table,
-		const MaterialTable& materials,
-		const CullView& view,
+		const render::InstanceTable& table,
+		const render::MaterialTable& materials,
+		const render::CullView& view,
 		const std::vector<u32>& visibleRows,
-		std::vector<DrawItem>& items
+		std::vector<render::DrawItem>& items
 	)
 	{
-		DrawItemSystem({ .m_Jobs = &jobSystem }, table, materials, view, visibleRows, items);
+		render::DrawItemSystem({ .m_Jobs = &jobSystem }, table, materials, view, visibleRows, items);
 	}
 
 	// The ping-pong buffer is scratch.m_SortScratch.
-	void SortDrawItemsParallel(jobs::JobSystem& jobSystem, std::vector<DrawItem>& items, FrameScratch& scratch)
+	void SortDrawItemsParallel(jobs::JobSystem& jobSystem, std::vector<render::DrawItem>& items, render::FrameScratch& scratch)
 	{
-		SortSystem({ .m_Jobs = &jobSystem }, items, scratch);
+		render::SortSystem({ .m_Jobs = &jobSystem }, items, scratch);
 	}
 
 	// ------------------------------------------------------------------------------------------------ table build
 	struct StressRowSource
 	{
-		const std::vector<StressInstance>* m_Source = nullptr;
-		const StressScene* m_Scene = nullptr;
+		const std::vector<render::StressInstance>* m_Source = nullptr;
+		const render::StressScene* m_Scene = nullptr;
 	};
 
 	// The same rows AddInstance would write for the stress instances, filled by chunks into a table resized once.
-	void FillTableParallel(jobs::JobSystem& jobSystem, const StressScene& scene, InstanceTable& table)
+	void FillTableParallel(jobs::JobSystem& jobSystem, const render::StressScene& scene, render::InstanceTable& table)
 	{
 		const u32 count = static_cast<u32>(scene.m_SourceInstances.size());
 		table.m_BoundsX.resize(count);
@@ -142,8 +148,8 @@ namespace
 			{
 				for (u32 row = begin; row < end; ++row)
 				{
-					const StressInstance& source = scene.m_SourceInstances[row];
-					const MeshHandle mesh = scene.m_Shapes[source.m_Shape];
+					const render::StressInstance& source = scene.m_SourceInstances[row];
+					const render::MeshHandle mesh = scene.m_Shapes[source.m_Shape];
 					const core::Sphere bounds =
 						TransformSphere(scene.m_Meshes.m_Pool.m_Items[mesh.m_Index].m_BoundingSphere, source.m_WorldFromLocal);
 
@@ -152,7 +158,7 @@ namespace
 					table.m_BoundsZ[row] = bounds.m_Center.z;
 					table.m_BoundsRadius[row] = bounds.m_Radius;
 					table.m_WorldFromLocal[row] = source.m_WorldFromLocal;
-					table.m_PassMask[row] = PassBit(PassType::FORWARD);
+					table.m_PassMask[row] = render::PassBit(render::PassType::FORWARD);
 					table.m_Mesh[row] = mesh.m_Index;
 					table.m_MeshGeneration[row] = mesh.m_Generation;
 					table.m_Material[row] = scene.m_MaterialHandles[source.m_Material].m_Index;
@@ -161,11 +167,11 @@ namespace
 		);
 
 		// Every block changed at the table's current version: one store per block, set serially after the parallel fill.
-		const u32 blockCount = (count + DIRTY_BLOCK_ROWS - 1) / DIRTY_BLOCK_ROWS;
+		const u32 blockCount = (count + render::DIRTY_BLOCK_ROWS - 1) / render::DIRTY_BLOCK_ROWS;
 		table.m_DirtyRows.m_BlockVersions.assign(blockCount, table.m_DirtyRows.m_Version);
 	}
 
-	bool SameColumns(const InstanceTable& a, const InstanceTable& b)
+	bool SameColumns(const render::InstanceTable& a, const render::InstanceTable& b)
 	{
 		return a.m_BoundsX == b.m_BoundsX && a.m_BoundsY == b.m_BoundsY && a.m_BoundsZ == b.m_BoundsZ &&
 			a.m_BoundsRadius == b.m_BoundsRadius && a.m_PassMask == b.m_PassMask && a.m_Mesh == b.m_Mesh &&
@@ -178,7 +184,7 @@ namespace
 			) == 0;
 	}
 
-	bool SameItems(const std::vector<DrawItem>& a, const std::vector<DrawItem>& b)
+	bool SameItems(const std::vector<render::DrawItem>& a, const std::vector<render::DrawItem>& b)
 	{
 		if (a.size() != b.size())
 		{
@@ -196,14 +202,14 @@ namespace
 		return true;
 	}
 
-	void BuildTableSerial(const StressScene& scene, InstanceTable& table)
+	void BuildTableSerial(const render::StressScene& scene, render::InstanceTable& table)
 	{
 		table = {};
 		table.m_BoundsX.reserve(scene.m_SourceInstances.size());
 
-		for (const StressInstance& source : scene.m_SourceInstances)
+		for (const render::StressInstance& source : scene.m_SourceInstances)
 		{
-			AddInstance
+			render::AddInstance
 			(
 				table,
 				scene.m_Meshes,
@@ -232,13 +238,14 @@ int main(int argc, char** argv)
 		}
 	}
 
-	StressDesc desc;
+	render::StressDesc desc;
 	desc.m_InstanceCount = instanceCount;
-	StressScene scene;
-	CreateStressScene(scene, desc, STRESS_ASPECT);
-	const StressCameraState camera = MakeStressCamera(desc.m_InstanceCount, desc.m_Spacing, STRESS_ASPECT, 0.0f);
+	render::StressScene scene;
+	render::CreateStressScene(scene, desc, STRESS_ASPECT);
+	const render::StressCameraState camera = render::MakeStressCamera(desc.m_InstanceCount, desc.m_Spacing, STRESS_ASPECT, 0.0f);
 
-	const CullView view = MakeCullView(camera.m_ViewProjection, camera.m_Position, camera.m_FarDistance, PassType::FORWARD);
+	const render::CullView view = render::MakeCullView(camera.m_ViewProjection, camera.m_Position,
+		camera.m_FarDistance, render::PassType::FORWARD);
 
 	const auto none = []()
 	{
@@ -246,12 +253,12 @@ int main(int argc, char** argv)
 
 	// ---- serial library steps ----
 	std::vector<u32> referenceRows;
-	std::vector<DrawItem> pristineItems;
-	std::vector<DrawItem> referenceSorted;
-	std::vector<DrawItem> items;
-	std::vector<DrawItem> scratchItems;
-	DrawList stream;
-	InstanceTable builtTable;
+	std::vector<render::DrawItem> pristineItems;
+	std::vector<render::DrawItem> referenceSorted;
+	std::vector<render::DrawItem> items;
+	std::vector<render::DrawItem> scratchItems;
+	render::DrawList stream;
+	render::InstanceTable builtTable;
 	const f64 buildSerialMs = BestOf
 	(
 		repeat,
@@ -273,7 +280,7 @@ int main(int argc, char** argv)
 		none,
 		[&]()
 		{
-			CullInstances(scene.m_Instances, view, referenceRows);
+			render::CullInstances(scene.m_Instances, view, referenceRows);
 		}
 	);
 
@@ -283,7 +290,7 @@ int main(int argc, char** argv)
 		none,
 		[&]()
 		{
-			BuildDrawItems(scene.m_Instances, scene.m_Materials, view, referenceRows, pristineItems);
+			render::BuildDrawItems(scene.m_Instances, scene.m_Materials, view, referenceRows, pristineItems);
 		}
 	);
 
@@ -296,7 +303,7 @@ int main(int argc, char** argv)
 		},
 		[&]()
 		{
-			SortDrawItems(items, scratchItems);
+			render::SortDrawItems(items, scratchItems);
 		}
 	);
 
@@ -307,7 +314,7 @@ int main(int argc, char** argv)
 		none,
 		[&]()
 		{
-			BuildDrawStream(referenceSorted, stream);
+			render::BuildDrawStream(referenceSorted, stream);
 		}
 	);
 
@@ -355,7 +362,7 @@ int main(int argc, char** argv)
 			}
 		);
 
-		FrameScratch cullScratch;
+		render::FrameScratch cullScratch;
 		std::vector<u32> rows;
 		const f64 cullMs = BestOf
 		(
@@ -372,7 +379,7 @@ int main(int argc, char** argv)
 			Fail("parallel cull");
 		}
 
-		std::vector<DrawItem> parallelItems;
+		std::vector<render::DrawItem> parallelItems;
 		const f64 itemsMs = BestOf
 		(
 			repeat,
@@ -388,7 +395,7 @@ int main(int argc, char** argv)
 			Fail("parallel items");
 		}
 
-		FrameScratch sortScratch;
+		render::FrameScratch sortScratch;
 		const f64 sortMs = BestOf
 		(
 			repeat,
@@ -419,7 +426,7 @@ int main(int argc, char** argv)
 				BuildDrawItemsParallel(jobSystem, scene.m_Instances, scene.m_Materials, view, rows, items);
 
 				SortDrawItemsParallel(jobSystem, items, sortScratch);
-				BuildDrawStream(items, parallelStream);
+				render::BuildDrawStream(items, parallelStream);
 			}
 		);
 
@@ -429,7 +436,7 @@ int main(int argc, char** argv)
 			Fail("parallel frame stream");
 		}
 
-		InstanceTable filled;
+		render::InstanceTable filled;
 		const f64 fillMs = BestOf
 		(
 			repeat,
@@ -466,7 +473,7 @@ int main(int argc, char** argv)
 		);
 	}
 
-	DestroyStressScene(scene);
+	render::DestroyStressScene(scene);
 
 	return 0;
 }

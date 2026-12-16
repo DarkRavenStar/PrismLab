@@ -1,5 +1,6 @@
 // Source/Render/Renderer.cpp
 // The CPU-driven forward renderer (SDL GPU and Vulkan backends).
+
 #include "Renderer.h"
 
 #include <algorithm>

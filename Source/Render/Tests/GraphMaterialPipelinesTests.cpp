@@ -1,22 +1,23 @@
 // Source/Render/Tests/GraphMaterialPipelinesTests.cpp
 // Host-free tests of the graph-material pipeline swap: a rebuild that fails keeps the last good pipelines, and a later
 // good set replaces them and hands the old one back for destruction.
+
 #include "doctest/doctest.h"
 
 #include "Render/GraphMaterialPipelines.h"
 
-using namespace render;
 
 namespace
 {
 	// Handles as the device would return them; generation 0 is the null handle.
-	GraphMaterialPipelines MakeSet(u32 firstIndex, u64 blobHash, bool hasBothSides = true)
+	render::GraphMaterialPipelines MakeSet(u32 firstIndex, u64 blobHash, bool hasBothSides = true)
 	{
-		GraphMaterialPipelines set;
+		render::GraphMaterialPipelines set;
 		set.m_FragmentShader = { .m_Index = firstIndex, .m_Generation = 1 };
 		set.m_Pipeline = { .m_Index = firstIndex + 1, .m_Generation = 1 };
 		set.m_PipelineBothSides =
-			hasBothSides ? GraphicsPipelineHandle{ .m_Index = firstIndex + 2, .m_Generation = 1 } : GraphicsPipelineHandle{};
+			hasBothSides ? render::GraphicsPipelineHandle{ .m_Index = firstIndex + 2, .m_Generation = 1 }
+				: render::GraphicsPipelineHandle{};
 		set.m_BlobHash = blobHash;
 
 		return set;
@@ -29,18 +30,18 @@ namespace
 
 TEST_CASE("FailedGraphPipelineRebuildKeepsTheLastGoodSet")
 {
-	GraphMaterialPipelines current;
-	GraphMaterialPipelines retired;
+	render::GraphMaterialPipelines current;
+	render::GraphMaterialPipelines retired;
 
 	// First good set: nothing in use yet, so it is taken.
-	const GraphMaterialPipelines good = MakeSet(10, GOOD_BLOB);
-	CHECK(SwapGraphMaterialPipelines(current, good, retired));
+	const render::GraphMaterialPipelines good = MakeSet(10, GOOD_BLOB);
+	CHECK(render::SwapGraphMaterialPipelines(current, good, retired));
 	CHECK((current.m_Pipeline == good.m_Pipeline && current.m_BlobHash == GOOD_BLOB));
-	CHECK(!IsComplete(retired)); // nothing was in use before: nothing to destroy
+	CHECK(!render::IsComplete(retired)); // nothing was in use before: nothing to destroy
 
 	// An edit compiles, but the double-sided pipeline cannot be made: the good set stays, the partial one is retired.
-	const GraphMaterialPipelines partial = MakeSet(20, BAD_BLOB, false);
-	CHECK(!SwapGraphMaterialPipelines(current, partial, retired));
+	const render::GraphMaterialPipelines partial = MakeSet(20, BAD_BLOB, false);
+	CHECK(!render::SwapGraphMaterialPipelines(current, partial, retired));
 	CHECK((current.m_Pipeline == good.m_Pipeline &&
 		current.m_PipelineBothSides == good.m_PipelineBothSides));
 
@@ -49,8 +50,8 @@ TEST_CASE("FailedGraphPipelineRebuildKeepsTheLastGoodSet")
 		retired.m_FragmentShader == partial.m_FragmentShader));
 
 	// A later good edit replaces the set and hands the old one back for destruction.
-	const GraphMaterialPipelines next = MakeSet(30, NEXT_GOOD_BLOB);
-	CHECK(SwapGraphMaterialPipelines(current, next, retired));
+	const render::GraphMaterialPipelines next = MakeSet(30, NEXT_GOOD_BLOB);
+	CHECK(render::SwapGraphMaterialPipelines(current, next, retired));
 	CHECK((current.m_Pipeline == next.m_Pipeline && current.m_BlobHash == NEXT_GOOD_BLOB));
 	CHECK((retired.m_Pipeline == good.m_Pipeline &&
 		retired.m_PipelineBothSides == good.m_PipelineBothSides));

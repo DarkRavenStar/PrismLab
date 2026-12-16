@@ -1,5 +1,6 @@
 // Source/Render/TextureUpload.cpp
 // See TextureUpload.h.
+
 #include "TextureUpload.h"
 
 #include "Core/Log.h"

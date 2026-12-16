@@ -1,10 +1,13 @@
 // Source/Render/Tests/MSDFTextGPUTest.cpp
 // Golden test of the MSDF text path at three zoom levels (0.25x, 1x, 8x) on the Direct3D 12 and the Vulkan backend.
 // Three checks per scene: the CPU reference (ui::RasterizeTextQuads) against the stored golden PNG, the GPU image against the
-// same golden, and the GPU image against the CPU reference. The goldens are written from the CPU reference, so they do not depend on a
+// same golden, and the GPU image against the CPU reference. The goldens are written from the CPU reference, so they do not
+// depend on a
 // backend; the GPU is compared with a tolerance (rasterisation, filtering and derivatives round differently).
-//   prismlab_render_text_gpu_tests [--backend vulkan|sdlgpu|direct3d12|sdlgpu-vulkan] [--golden-dir DIR] [--write] [--out DIR] [--font FILE]
+// prismlab_render_text_gpu_tests [--backend vulkan|sdlgpu|direct3d12|sdlgpu-vulkan] [--golden-dir DIR] [--write] [--out DIR]
+// [--font FILE]
 //   exit 0 = pass, 1 = fail, 77 = skipped (no GPU or no shaders)
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -23,7 +26,8 @@
 #include "Render/UI/MSDFTextRenderer.h"
 #include "UI/MSDFText.h"
 
-using namespace render;
+
+namespace r = render;
 
 namespace
 {
@@ -31,7 +35,8 @@ namespace
 	constexpr int EXIT_SKIPPED = render::gputest::EXIT_SKIPPED;
 	constexpr u32 ATLAS_WORKERS = 3;
 	constexpr f32 UI_FONT_SIZE = 16.0f; // world size of node text; the zoom scales it
-	// GPU against golden / CPU: D3D12 and Vulkan filter the atlas with 8-bit weights and derive fwidth from 2x2 quads, so statistics.
+	// GPU against golden / CPU: D3D12 and Vulkan filter the atlas with 8-bit weights and derive fwidth from 2x2 quads, so
+	// statistics.
 	constexpr f64 GPU_MAX_MEAN_ERROR = 0.3;
 	constexpr u32 GPU_BAD_PIXEL_DIFFERENCE = 16;
 	constexpr f64 GPU_MAX_BAD_FRACTION = 0.002;
@@ -194,33 +199,35 @@ namespace
 	}
 
 	bool RenderOnGPU(
-		Device& device,
-		MSDFTextRenderer& renderer,
+		render::Device& device,
+		render::MSDFTextRenderer& renderer,
 		const ui::MSDFAtlas& atlas,
 		const Scene& scene,
 		std::vector<u8>& pixels
 	)
 	{
-		const TextureHandle target = CreateTexture
+		const render::TextureHandle target = render::CreateTexture
 		(
 			device,
 			{ .m_DebugName = "TextTarget",
 			  .m_Width = scene.m_Width,
 			  .m_Height = scene.m_Height,
-			  .m_Format = TextureFormat::RGBA8 }
+			  .m_Format = render::TextureFormat::RGBA8 }
 		);
 
-		if (core::IsNullHandle(target) || !BeginFrame(device))
+		if (core::IsNullHandle(target) || !render::BeginFrame(device))
 		{
 			return false;
 		}
 
 		const ui::TextStyle style = StyleOf(scene);
 		const bool drawn =
-			DrawMSDFText(renderer, target, BACKGROUND, LayoutScene(atlas, scene, style), style, scene.m_Width, scene.m_Height);
+			r::DrawMSDFText(
+				renderer, target, BACKGROUND, LayoutScene(atlas, scene, style), style, scene.m_Width, scene.m_Height
+			);
 
-		const bool ended = EndFrame(device, target, &pixels);
-		DestroyTexture(device, target);
+		const bool ended = render::EndFrame(device, target, &pixels);
+		render::DestroyTexture(device, target);
 
 		return drawn && ended && pixels.size() == static_cast<size_t>(scene.m_Width) * scene.m_Height * 4;
 	}
@@ -356,7 +363,7 @@ int main(int argc, char** argv)
 		return ok ? 0 : 1;
 	}
 
-	Device device;
+	render::Device device;
 
 	if (!render::gputest::CreateTestDevice(device, options.m_Common))
 	{
@@ -364,18 +371,18 @@ int main(int argc, char** argv)
 	}
 
 	char shaderDirectory[512];
-	DefaultShaderDirectory(shaderDirectory, sizeof shaderDirectory);
-	MSDFTextRenderer renderer;
+	render::DefaultShaderDirectory(shaderDirectory, sizeof shaderDirectory);
+	render::MSDFTextRenderer renderer;
 
-	if (!CreateMSDFTextRenderer(device, shaderDirectory, atlas, TextureFormat::RGBA8, renderer))
+	if (!render::CreateMSDFTextRenderer(device, shaderDirectory, atlas, render::TextureFormat::RGBA8, renderer))
 	{
 		std::printf("SKIP: MSDF text shaders missing (no DXC) or pipeline not available\n");
-		DestroyDevice(device);
+		render::DestroyDevice(device);
 
 		return ok ? EXIT_SKIPPED : 1;
 	}
 
-	std::printf("MSDF text on %s\n", GetBackendName(device));
+	std::printf("MSDF text on %s\n", render::GetBackendName(device));
 
 	for (size_t s = 0; s < std::size(SCENES); ++s)
 	{
@@ -393,7 +400,7 @@ int main(int argc, char** argv)
 		{
 			render::gputest::SavePNG
 			(
-				options.m_OutDirectory + "/" + scene.m_Name + "." + GetBackendName(device) + ".png",
+				options.m_OutDirectory + "/" + scene.m_Name + "." + render::GetBackendName(device) + ".png",
 				gpu,
 				scene.m_Width,
 				scene.m_Height
@@ -427,8 +434,8 @@ int main(int argc, char** argv)
 		);
 	}
 
-	DestroyMSDFTextRenderer(renderer);
-	DestroyDevice(device);
+	render::DestroyMSDFTextRenderer(renderer);
+	render::DestroyDevice(device);
 	std::printf("%s\n", ok ? "PASS" : "FAIL");
 
 	return ok ? 0 : 1;

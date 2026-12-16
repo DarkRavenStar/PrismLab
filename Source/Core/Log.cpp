@@ -1,5 +1,6 @@
 // Source/Core/Log.cpp
 // Level filter, default stderr sink and printf formatting for core::Log.
+
 #include <cstdarg>
 #include <cstdio>
 

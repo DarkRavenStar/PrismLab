@@ -1,5 +1,6 @@
 // Source/Core/Arena.cpp
 // Arena creation (heap, buffer, virtual), aligned allocation, rewind and reset, and the Allocator adapter.
+
 #include "Core/Arena.h"
 
 #include <cstdlib>

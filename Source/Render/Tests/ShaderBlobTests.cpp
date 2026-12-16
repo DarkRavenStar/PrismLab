@@ -1,6 +1,7 @@
 // Source/Render/Tests/ShaderBlobTests.cpp
 // Host-free tests of the shader blob reader (ShaderBlobs.h): only the file of the backend's format is read. The files
 // are short made-up bytes in a folder of the system's temporary directory; no device is created.
+
 #include <cstdio>
 #include <filesystem>
 #include <random>
@@ -12,8 +13,6 @@
 
 #include "Render/Device.h"
 #include "Render/ShaderBlobs.h"
-
-using namespace render;
 
 namespace
 {
@@ -71,31 +70,31 @@ TEST_CASE("ShaderBlobsReadOnlyTheFormatOfTheBackend")
 	// What the vectors held before is gone, also in the one that gets no file.
 	std::vector<u8> spirv = { 9 };
 	std::vector<u8> dxil = { 9 };
-	CHECK(ReadShaderBlobForBackend(folder.c_str(), "Both", "Entry", true, spirv, dxil));
+	CHECK(render::ReadShaderBlobForBackend(folder.c_str(), "Both", "Entry", true, spirv, dxil));
 	CHECK(spirv == spirvBytes);
 	CHECK(dxil.empty());
-	CHECK(ReadShaderBlobForBackend(folder.c_str(), "Both", "Entry", false, spirv, dxil));
+	CHECK(render::ReadShaderBlobForBackend(folder.c_str(), "Both", "Entry", false, spirv, dxil));
 	CHECK(spirv.empty());
 	CHECK(dxil == dxilBytes);
 
 	// Only the needed file has to exist.
-	CHECK(ReadShaderBlobForBackend(folder.c_str(), "SpirvOnly", "Entry", true, spirv, dxil));
+	CHECK(render::ReadShaderBlobForBackend(folder.c_str(), "SpirvOnly", "Entry", true, spirv, dxil));
 	CHECK(spirv == spirvBytes);
-	CHECK(!ReadShaderBlobForBackend(folder.c_str(), "SpirvOnly", "Entry", false, spirv, dxil));
+	CHECK(!render::ReadShaderBlobForBackend(folder.c_str(), "SpirvOnly", "Entry", false, spirv, dxil));
 	CHECK((spirv.empty() && dxil.empty()));
 	std::filesystem::remove_all(directory, ignored);
 }
 
 TEST_CASE("ShaderFormatFollowsTheBackendAndItsDriver")
 {
-	Device device;
-	device.m_Backend = DeviceBackend::VULKAN;
-	CHECK(UsesSpirvShaders(device));
-	device.m_Backend = DeviceBackend::SDL_GPU;
+	render::Device device;
+	device.m_Backend = render::DeviceBackend::VULKAN;
+	CHECK(render::UsesSpirvShaders(device));
+	device.m_Backend = render::DeviceBackend::SDL_GPU;
 	std::snprintf(device.m_Capabilities.m_Driver, sizeof device.m_Capabilities.m_Driver, "%s", "vulkan");
 
-	CHECK(UsesSpirvShaders(device));
+	CHECK(render::UsesSpirvShaders(device));
 	std::snprintf(device.m_Capabilities.m_Driver, sizeof device.m_Capabilities.m_Driver, "%s", "direct3d12");
 
-	CHECK(!UsesSpirvShaders(device));
+	CHECK(!render::UsesSpirvShaders(device));
 }

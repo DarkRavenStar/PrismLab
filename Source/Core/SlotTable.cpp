@@ -1,5 +1,6 @@
 // Source/Core/SlotTable.cpp
 // Slot allocation with generations: create, grow, allocate, free, retire, revive, release, and the live-slot bitset.
+
 #include "Core/SlotTable.h"
 
 #include <bit>

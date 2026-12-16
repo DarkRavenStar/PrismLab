@@ -2,6 +2,7 @@
 // volk initialised from SDL's vkGetInstanceProcAddr or a directly opened driver.
 // Several native devices may live at once (the editor preview opens its own beside the application's): the library stays
 // open while any of them does, and the pointers always come from a live instance.
+
 #include "VulkanLoader.h"
 
 #include <string>

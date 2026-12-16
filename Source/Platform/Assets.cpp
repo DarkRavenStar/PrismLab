@@ -1,5 +1,6 @@
 // Source/Platform/Assets.cpp
 // Path rules and plain-file asset access.
+
 #include "Platform/Assets.h"
 
 #include <cstdio>

@@ -1,5 +1,6 @@
 // Source/Render/Occlusion.cpp
 // Hi-Z occlusion maths (see Occlusion.h). The compute kernels repeat these functions; keep them in step.
+
 #include "Occlusion.h"
 
 #include <algorithm>

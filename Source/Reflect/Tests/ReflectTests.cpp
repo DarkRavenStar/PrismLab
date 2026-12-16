@@ -1,6 +1,7 @@
 // Source/Reflect/Tests/ReflectTests.cpp
 // Reflection tests for the generated table input. Registry, field iteration, lookups, attributes, .meta records,
 // JSON round trips of nested structs, enums, arrays and vectors, malformed JSON.
+
 #include <algorithm>
 #include <cmath>
 #include <cstddef>

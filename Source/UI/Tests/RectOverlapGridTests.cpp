@@ -1,5 +1,6 @@
 // Source/UI/Tests/RectOverlapGridTests.cpp
 // RectOverlapGrid: overlap answers equal a test against every added rectangle; reset, clamping and the full grid.
+
 #include <memory>
 
 #include "doctest/doctest.h"

@@ -1,5 +1,6 @@
 // Source/Core/Tests/LogAssertTests.cpp
 // Log level filtering and sink, assert handler replacement, type sizes.
+
 #include <cstring>
 #include <limits>
 
@@ -8,7 +9,6 @@
 #include "Core/Assert.h"
 #include "Core/Log.h"
 
-using namespace core;
 
 namespace
 {
@@ -25,11 +25,11 @@ namespace
 	struct CapturedLog
 	{
 		int m_LineCount = 0;
-		LogLevel m_LastLevel = LogLevel::TRACE;
+		core::LogLevel m_LastLevel = core::LogLevel::TRACE;
 		char m_LastText[128] = {};
 	};
 
-	void CaptureSink(void* userData, LogLevel level, const char* message)
+	void CaptureSink(void* userData, core::LogLevel level, const char* message)
 	{
 		CapturedLog* captured = static_cast<CapturedLog*>(userData);
 		++captured->m_LineCount;
@@ -48,26 +48,26 @@ namespace
 TEST_CASE("LogFiltersByLevelAndFormats")
 {
 	CapturedLog captured;
-	const LogLevel previous = GetMinimumLogLevel();
-	SetLogSink(CaptureSink, &captured);
-	SetMinimumLogLevel(LogLevel::WARNING);
+	const core::LogLevel previous = core::GetMinimumLogLevel();
+	core::SetLogSink(CaptureSink, &captured);
+	core::SetMinimumLogLevel(core::LogLevel::WARNING);
 	CORE_LOG_INFO("hidden %d", 1);
 	CHECK(captured.m_LineCount == 0);
 	CORE_LOG_ERROR("value=%d name=%s", 42, "x");
-	CHECK((captured.m_LineCount == 1 && captured.m_LastLevel == LogLevel::ERR));
+	CHECK((captured.m_LineCount == 1 && captured.m_LastLevel == core::LogLevel::ERR));
 	CHECK(std::strcmp(captured.m_LastText, "value=42 name=x") == 0);
-	SetMinimumLogLevel(previous);
-	SetLogSink(nullptr, nullptr);
+	core::SetMinimumLogLevel(previous);
+	core::SetLogSink(nullptr, nullptr);
 }
 
 TEST_CASE("AssertUsesReplaceableHandler")
 {
 	g_FailedAssertCount = 0;
-	const AssertHandler previous = SetAssertHandler(CountingHandler);
+	const core::AssertHandler previous = core::SetAssertHandler(CountingHandler);
 	CORE_ASSERT(1 == 2);
 	CORE_ASSERT_MESSAGE(false, "message");
 	CORE_ASSERT(1 == 1);
-	SetAssertHandler(previous);
+	core::SetAssertHandler(previous);
 #if CORE_ASSERTS_ENABLED
 	CHECK(g_FailedAssertCount == 2);
 #else
@@ -80,7 +80,7 @@ TEST_CASE("TypeAliasSizes")
 	static_assert(sizeof(u8) == 1 && sizeof(u16) == 2 && sizeof(u32) == 4 && sizeof(u64) == 8);
 	static_assert(sizeof(i8) == 1 && sizeof(i16) == 2 && sizeof(i32) == 4 && sizeof(i64) == 8);
 	static_assert(sizeof(f32) == 4 && sizeof(f64) == 8);
-	// The sizes above are compile-time facts; these check the value ranges the aliases are used for (a placeholder CHECK(true) proved nothing).
+	// The sizes above are compile-time facts; these check the value ranges the aliases are used for.
 	CHECK(std::numeric_limits<u8>::max() == 255u);
 	CHECK(std::numeric_limits<i8>::min() == -128);
 	CHECK(std::numeric_limits<u32>::max() == 4294967295u);
@@ -97,28 +97,28 @@ TEST_CASE("LogContextsFilterAndDeliverIndependently")
 {
 	CapturedLog quiet;
 	CapturedLog loud;
-	LogContext quietContext{
-		.m_MinimumLevel = LogLevel::ERR,
+	core::LogContext quietContext{
+		.m_MinimumLevel = core::LogLevel::ERR,
 		.m_Sink = CaptureSink,
 		.m_SinkUserData = &quiet,
 	};
 
-	LogContext loudContext{
-		.m_MinimumLevel = LogLevel::TRACE,
+	core::LogContext loudContext{
+		.m_MinimumLevel = core::LogLevel::TRACE,
 		.m_Sink = CaptureSink,
 		.m_SinkUserData = &loud,
 	};
 
-	LogTo(quietContext, LogLevel::INFO, "info %d", 1);
-	LogTo(loudContext, LogLevel::INFO, "info %d", 1);
-	LogTo(quietContext, LogLevel::ERR, "error");
+	core::LogTo(quietContext, core::LogLevel::INFO, "info %d", 1);
+	core::LogTo(loudContext, core::LogLevel::INFO, "info %d", 1);
+	core::LogTo(quietContext, core::LogLevel::ERR, "error");
 	CHECK(quiet.m_LineCount == 1);
 	CHECK(loud.m_LineCount == 1);
 	CHECK(std::strcmp(loud.m_LastText, "info 1") == 0);
-	SetMinimumLogLevel(quietContext, LogLevel::TRACE);
-	LogTo(quietContext, LogLevel::TRACE, "now visible");
+	core::SetMinimumLogLevel(quietContext, core::LogLevel::TRACE);
+	core::LogTo(quietContext, core::LogLevel::TRACE, "now visible");
 	CHECK(quiet.m_LineCount == 2);
 	// The process default is a context too, and the macros write to it.
-	CHECK(&DefaultLogContext() != &quietContext);
-	CHECK(GetMinimumLogLevel() == DefaultLogContext().m_MinimumLevel);
+	CHECK(&core::DefaultLogContext() != &quietContext);
+	CHECK(core::GetMinimumLogLevel() == core::DefaultLogContext().m_MinimumLevel);
 }

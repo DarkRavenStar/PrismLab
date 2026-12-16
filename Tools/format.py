@@ -159,7 +159,7 @@ def build_parser():
 
 def selftest():
     """Pure checks of the file selection and the argument rules; starts no process."""
-    suffixes = (".h", ".cpp", ".hlsl")
+    suffixes = (".h", ".cpp", ".hlsl", ".hlsli")
     skipped = ("ThirdParty", "build", "Golden")
     failures = []
 
@@ -168,6 +168,7 @@ def selftest():
             failures.append(name)
 
     expect("a Source file is formattable", is_formattable("Source/Render/Foo.cpp", suffixes, skipped))
+    expect("HLSL includes are formattable", is_formattable("Source/Render/Foo.hlsli", suffixes, skipped))
     expect("backslashes work", is_formattable("Source\\Render\\Foo.h", suffixes, skipped))
     expect("ThirdParty is skipped", not is_formattable("ThirdParty/foo/bar.cpp", suffixes, skipped))
     expect("a nested ThirdParty is skipped", not is_formattable("Source/ThirdParty/bar.h", suffixes, skipped))

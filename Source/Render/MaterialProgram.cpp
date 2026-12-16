@@ -1,6 +1,7 @@
 // Source/Render/MaterialProgram.cpp
 // Compiled materials on the GPU: HLSL wrapper, asynchronous compile through material::ShaderService, pipelines, and the
 // surface-dump pass the golden comparison with the CPU interpreter uses.
+
 #include "MaterialProgram.h"
 
 #include <algorithm>

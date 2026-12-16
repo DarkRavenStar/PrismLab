@@ -5,6 +5,7 @@
 // "Debug Error! abort() has been called" blocks an unattended test run until its timeout.
 // Every Windows build turns off the system's own boxes; only a build against the Microsoft C runtime has the runtime's
 // boxes too. Elsewhere this file compiles to nothing.
+
 #if defined(_WIN32)
 #include <windows.h>
 #if defined(_MSC_VER)

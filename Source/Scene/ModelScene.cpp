@@ -1,5 +1,6 @@
 // Source/Scene/ModelScene.cpp
 // Scene <-> model and renderer links. Free functions over the public tables.
+
 #include "ModelScene.h"
 
 #include <string>

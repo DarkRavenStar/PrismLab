@@ -1,6 +1,7 @@
 // Source/Editor/DemoScenes.cpp
 // Built-in demo scenes so the look can be checked without input: "material" (a small material graph), "stress"
 // (200 nodes, all socket types, frames and reroutes), "showcase" (every card state) and "empty".
+
 #include <cstring>
 
 #include "Editor/Document.h"

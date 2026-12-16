@@ -1,4 +1,5 @@
 // Adversarial coverage for collisions, ownership and refused capacity requests.
+
 #include <utility>
 
 #include "doctest/doctest.h"

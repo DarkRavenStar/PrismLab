@@ -5,6 +5,7 @@
 // MSDF text is queued (CanvasState::m_TextBatch) and drawn in one batch per layer (Painter::FlushText), so a layer's text is one
 // begin callback, one draw and one end callback: after the frames, after the cards, and after the overlays. A layer splits earlier
 // only when a shape about to be drawn overlaps a shape whose text is still queued (RectOverlapGrid), so the order on screen stays exact.
+
 #include <algorithm>
 #include <array>
 #include <cfloat>

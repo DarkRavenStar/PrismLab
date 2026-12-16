@@ -1,6 +1,7 @@
 // Source/Material/MaterialXMapping.cpp
 // The kind table and value text helpers shared by the MaterialX reader and writer (MaterialXMapping.h), plus the Report
 // type, AreEquivalent, DescribeGraph, BuildGraph and the sample material.
+
 #include "Material/MaterialXMapping.h"
 
 #include <algorithm>

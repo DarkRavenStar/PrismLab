@@ -6,6 +6,7 @@
 // A frame runs these steps, in order, each in its own function so it can be timed (PROFILE_ZONE) and tested alone:
 //   CullInstances -> BuildDrawItems -> SortDrawItems -> BuildDrawStream   (PrepareDrawStream chains them and fills FrameStats)
 // The GPU-driven tier (GPUCuller.cpp, Shaders/Cull.hlsl) replaces the first three with compute kernels and gives the same set.
+
 #include "Cull.h"
 
 #include <algorithm>

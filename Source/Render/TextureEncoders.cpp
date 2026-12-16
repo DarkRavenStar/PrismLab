@@ -1,5 +1,6 @@
 // Source/Render/TextureEncoders.cpp
 // Adapters from our RGBA8 levels to bc7enc_rdo (BC7, BC4, BC5) and astcenc (ASTC 4x4); see TextureEncoders.h.
+
 #include "TextureEncoders.h"
 
 #include <algorithm>

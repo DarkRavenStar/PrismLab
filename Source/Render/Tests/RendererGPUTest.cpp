@@ -34,7 +34,7 @@
 #include "Render/Tangents.h"
 #include "Render/UI/SdlTextureUpload.h"
 
-using namespace render;
+namespace rg = render;
 
 // 1 where the build has to make the shader blobs (Tests/CMakeLists.txt).
 #ifndef PRISMLAB_HAS_SHADER_BLOBS
@@ -76,18 +76,18 @@ namespace
 	}
 
 	// True when the renderer exists; else the section is reported and the caller returns.
-	bool CreateTestRenderer(Renderer& renderer, Device& device, const char* shaderDirectory, jobs::JobSystem& jobSystem)
+	bool CreateTestRenderer(rg::Renderer& renderer, rg::Device& device, const char* shaderDirectory, jobs::JobSystem& jobSystem)
 	{
-		ShaderBlobs blobs;
+		rg::ShaderBlobs blobs;
 
-		if (!LoadShaderBlobs(shaderDirectory, UsesSpirvShaders(device), blobs))
+		if (!rg::LoadShaderBlobs(shaderDirectory, rg::UsesSpirvShaders(device), blobs))
 		{
 			ReportMissingShaderBlobs();
 
 			return false;
 		}
 
-		if (!CreateRenderer(renderer, device, TARGET_SIZE, TARGET_SIZE, blobs, { .m_Jobs = &jobSystem }))
+		if (!rg::CreateRenderer(renderer, device, TARGET_SIZE, TARGET_SIZE, blobs, { .m_Jobs = &jobSystem }))
 		{
 			Check(false, "renderer created");
 
@@ -100,13 +100,14 @@ namespace
 	// ------------------------------------------------------------------------------------------------ particles
 	// The graph's transition of `buffer` before the compiled pass that holds the pass called `passName`; null when there is
 	// none, or the graph does not know the buffer.
-	const FrameGraphTransition* FindBufferTransition(const FrameGraph& graph, const char* passName, BufferHandle buffer)
+	const rg::FrameGraphTransition* FindBufferTransition(const rg::FrameGraph& graph, const char* passName,
+		rg::BufferHandle buffer)
 	{
-		for (const FrameGraphCompiledPass& compiledPass : graph.m_CompiledPasses)
+		for (const rg::FrameGraphCompiledPass& compiledPass : graph.m_CompiledPasses)
 		{
 			bool holdsPass = false;
 
-			for (const u32 passIndex : GetRows(graph.m_CompiledDeclaredPasses, compiledPass.m_DeclaredPasses))
+			for (const u32 passIndex : rg::GetRows(graph.m_CompiledDeclaredPasses, compiledPass.m_DeclaredPasses))
 			{
 				holdsPass = holdsPass || std::strcmp(graph.m_Passes[passIndex].m_Name, passName) == 0;
 			}
@@ -118,10 +119,10 @@ namespace
 
 			for (u32 row = 0; row < compiledPass.m_TransitionCount; ++row)
 			{
-				const FrameGraphTransition& transition = graph.m_Transitions[compiledPass.m_FirstTransition + row];
+				const rg::FrameGraphTransition& transition = graph.m_Transitions[compiledPass.m_FirstTransition + row];
 
 				if (transition.m_IsBuffer &&
-					graph.m_Buffers[transition.m_Resource].m_ExternalHandle == PackBufferHandle(buffer))
+					graph.m_Buffers[transition.m_Resource].m_ExternalHandle == rg::PackBufferHandle(buffer))
 				{
 					return &transition;
 				}
@@ -132,101 +133,101 @@ namespace
 	}
 
 	// True when the forward pass waits for the simulation's write of `buffer` before the stage that reads it.
-	bool IsDrawBehindSimulation(const FrameGraph& graph, BufferHandle buffer, PipelineStageFlags readingStage)
+	bool IsDrawBehindSimulation(const rg::FrameGraph& graph, rg::BufferHandle buffer, rg::PipelineStageFlags readingStage)
 	{
-		const FrameGraphTransition* const transition = FindBufferTransition(graph, "Forward", buffer);
+		const rg::FrameGraphTransition* const transition = FindBufferTransition(graph, "Forward", buffer);
 
 		return transition != nullptr &&
-			HasFlag(transition->m_Before.m_Access, AccessFlags::SHADER_STORAGE_WRITE) &&
-			HasFlag(transition->m_After.m_Stages, readingStage);
+			rg::HasFlag(transition->m_Before.m_Access, rg::AccessFlags::SHADER_STORAGE_WRITE) &&
+			rg::HasFlag(transition->m_After.m_Stages, readingStage);
 	}
 
-	void CheckParticleBarriers(Device& device, const char* shaderDirectory, jobs::JobSystem& jobSystem)
+	void CheckParticleBarriers(rg::Device& device, const char* shaderDirectory, jobs::JobSystem& jobSystem)
 	{
 		std::printf("Particles in the frame graph\n");
 		constexpr u32 PARTICLE_CAPACITY = 4096;
 		constexpr u32 FRAME_COUNT = 3; // the clear, then steps that spawn particles
 		constexpr u32 STRESS_INSTANCE_COUNT = 64;
-		Renderer renderer;
+		rg::Renderer renderer;
 
 		if (!CreateTestRenderer(renderer, device, shaderDirectory, jobSystem))
 		{
 			return;
 		}
 
-		ParticleSystem particles;
+		rg::ParticleSystem particles;
 
-		if (!CreateParticles(particles, device, { .m_Capacity = PARTICLE_CAPACITY }, shaderDirectory))
+		if (!rg::CreateParticles(particles, device, { .m_Capacity = PARTICLE_CAPACITY }, shaderDirectory))
 		{
 			ReportMissingShaderBlobs();
-			DestroyRenderer(renderer);
+			rg::DestroyRenderer(renderer);
 
 			return;
 		}
 
 		renderer.m_Particles = &particles;
-		renderer.m_CullMode = CullMode::CPU;
-		StressScene scene;
-		CreateStressScene(scene, { .m_InstanceCount = STRESS_INSTANCE_COUNT }, 1.0f);
-		const CullView cullView =
-			MakeCullView(scene.m_ViewProjection, scene.m_CameraPosition, scene.m_FarDistance, PassType::FORWARD);
+		renderer.m_CullMode = rg::CullMode::CPU;
+		rg::StressScene scene;
+		rg::CreateStressScene(scene, { .m_InstanceCount = STRESS_INSTANCE_COUNT }, 1.0f);
+		const rg::CullView cullView =
+			rg::MakeCullView(scene.m_ViewProjection, scene.m_CameraPosition, scene.m_FarDistance, rg::PassType::FORWARD);
 
-		ViewParameters view;
+		rg::ViewParameters view;
 		view.m_ViewProjection = scene.m_ViewProjection;
 		view.m_CameraPosition = scene.m_CameraPosition;
 
 		for (u32 frame = 0; frame < FRAME_COUNT; ++frame)
 		{
-			FrameStats stats;
+			rg::FrameStats stats;
 			Check
 			(
-				RenderScene(renderer, scene.m_Meshes, scene.m_Materials, scene.m_Instances, cullView, view, stats, nullptr),
+				rg::RenderScene(renderer, scene.m_Meshes, scene.m_Materials, scene.m_Instances, cullView, view, stats, nullptr),
 				"a frame with particles renders"
 			);
 		}
 
-		const FrameGraph& graph = renderer.m_FrameGraph;
+		const rg::FrameGraph& graph = renderer.m_FrameGraph;
 		Check
 		(
-			IsDrawBehindSimulation(graph, particles.m_DrawArguments, PipelineStageFlags::DRAW_INDIRECT),
+			IsDrawBehindSimulation(graph, particles.m_DrawArguments, rg::PipelineStageFlags::DRAW_INDIRECT),
 			"the draw arguments are read behind the simulation's write"
 		);
 
 		Check
 		(
-			IsDrawBehindSimulation(graph, particles.m_LiveIndices, PipelineStageFlags::VERTEX_SHADER),
+			IsDrawBehindSimulation(graph, particles.m_LiveIndices, rg::PipelineStageFlags::VERTEX_SHADER),
 			"the live list is read behind the simulation's write"
 		);
 
 		Check
 		(
-			IsDrawBehindSimulation(graph, particles.m_Particles, PipelineStageFlags::VERTEX_SHADER),
+			IsDrawBehindSimulation(graph, particles.m_Particles, rg::PipelineStageFlags::VERTEX_SHADER),
 			"the particles are read behind the simulation's write"
 		);
 
-		Check(ParticleLiveCount(particles) > 0, "particles are alive");
+		Check(rg::ParticleLiveCount(particles) > 0, "particles are alive");
 		renderer.m_Particles = nullptr;
-		DestroyParticles(particles);
-		DestroyStressScene(scene);
-		DestroyRenderer(renderer);
+		rg::DestroyParticles(particles);
+		rg::DestroyStressScene(scene);
+		rg::DestroyRenderer(renderer);
 	}
 
 	// ------------------------------------------------------------------------------------------------ tables of two scenes
 	// One instance of one mesh with one material at the origin.
 	struct SingleScene
 	{
-		MeshTable m_Meshes;
-		MaterialTable m_Materials;
-		InstanceTable m_Instances;
+		rg::MeshTable m_Meshes;
+		rg::MaterialTable m_Materials;
+		rg::InstanceTable m_Instances;
 	};
 
-	void CreateSingleScene(SingleScene& scene, MeshShape shape, const MaterialRecord& material)
+	void CreateSingleScene(SingleScene& scene, rg::MeshShape shape, const rg::MaterialRecord& material)
 	{
-		scene.m_Meshes = CreateMeshTable();
-		scene.m_Materials = CreateMaterialTable();
-		const MeshHandle mesh = AddMesh(scene.m_Meshes, MakeMesh(shape));
-		const MaterialHandle materialHandle = AddMaterial(scene.m_Materials, material);
-		AddInstance
+		scene.m_Meshes = rg::CreateMeshTable();
+		scene.m_Materials = rg::CreateMaterialTable();
+		const rg::MeshHandle mesh = rg::AddMesh(scene.m_Meshes, rg::MakeMesh(shape));
+		const rg::MaterialHandle materialHandle = rg::AddMaterial(scene.m_Materials, material);
+		rg::AddInstance
 		(
 			scene.m_Instances,
 			scene.m_Meshes,
@@ -249,12 +250,12 @@ namespace
 
 	void DestroySingleScene(SingleScene& scene)
 	{
-		DestroyMeshTable(scene.m_Meshes);
-		DestroyMaterialTable(scene.m_Materials);
+		rg::DestroyMeshTable(scene.m_Meshes);
+		rg::DestroyMaterialTable(scene.m_Materials);
 		scene = SingleScene{};
 	}
 
-	bool RenderSingleScene(Renderer& renderer, SingleScene& scene, std::vector<u8>& pixels)
+	bool RenderSingleScene(rg::Renderer& renderer, SingleScene& scene, std::vector<u8>& pixels)
 	{
 		constexpr f32 FIELD_OF_VIEW = 0.9f; // radians
 		constexpr f32 FAR_DISTANCE = 100.0f;
@@ -265,7 +266,7 @@ namespace
 			.z = 2.5f,
 		};
 
-		ViewParameters view;
+		rg::ViewParameters view;
 		view.m_ViewProjection = core::Multiply
 		(
 			core::Perspective(FIELD_OF_VIEW, 1.0f, 0.1f, FAR_DISTANCE),
@@ -286,41 +287,42 @@ namespace
 		);
 
 		view.m_CameraPosition = eye;
-		const CullView cullView = MakeCullView(view.m_ViewProjection, eye, FAR_DISTANCE, PassType::FORWARD);
+		const rg::CullView cullView = rg::MakeCullView(view.m_ViewProjection, eye, FAR_DISTANCE, rg::PassType::FORWARD);
 
-		FrameStats stats;
-
-		return RenderScene(renderer, scene.m_Meshes, scene.m_Materials, scene.m_Instances, cullView, view, stats, &pixels) &&
+		rg::FrameStats stats;
+		return rg::RenderScene(renderer, scene.m_Meshes, scene.m_Materials, scene.m_Instances, cullView, view,
+			stats, &pixels) &&
 			pixels.size() == TARGET_BYTES;
 	}
 
 	// A renderer that drew the first scene draws the second as a renderer that never saw another one does.
-	void CheckTablesOfAnotherScene(Device& device, const char* shaderDirectory, jobs::JobSystem& jobSystem, CullMode cullMode)
+	void CheckTablesOfAnotherScene(rg::Device& device, const char* shaderDirectory,
+		jobs::JobSystem& jobSystem, rg::CullMode cullMode)
 	{
-		std::printf("Tables of another scene, %s culling\n", cullMode == CullMode::GPU ? "GPU" : "CPU");
+		std::printf("Tables of another scene, %s culling\n", cullMode == rg::CullMode::GPU ? "GPU" : "CPU");
 
-		Renderer reused;
+		rg::Renderer reused;
 
 		if (!CreateTestRenderer(reused, device, shaderDirectory, jobSystem))
 		{
 			return;
 		}
 
-		Renderer fresh;
+		rg::Renderer fresh;
 
 		if (!CreateTestRenderer(fresh, device, shaderDirectory, jobSystem))
 		{
-			DestroyRenderer(reused);
+			rg::DestroyRenderer(reused);
 
 			return;
 		}
 
-		if (cullMode == CullMode::GPU &&
-			(!EnableGPUCulling(reused, shaderDirectory) || !EnableGPUCulling(fresh, shaderDirectory)))
+		if (cullMode == rg::CullMode::GPU &&
+			(!rg::EnableGPUCulling(reused, shaderDirectory) || !rg::EnableGPUCulling(fresh, shaderDirectory)))
 		{
 			ReportMissingShaderBlobs();
-			DestroyRenderer(fresh);
-			DestroyRenderer(reused);
+			rg::DestroyRenderer(fresh);
+			rg::DestroyRenderer(reused);
 
 			return;
 		}
@@ -329,18 +331,18 @@ namespace
 		fresh.m_CullMode = cullMode;
 		SingleScene first;
 		SingleScene second;
-		const MaterialRecord red =
+		const rg::MaterialRecord red =
 		{
 			.m_BaseColor = { 0.9f, 0.1f, 0.1f },
 		};
 
-		const MaterialRecord green =
+		const rg::MaterialRecord green =
 		{
 			.m_BaseColor = { 0.1f, 0.9f, 0.1f },
 		};
 
-		CreateSingleScene(first, MeshShape::CUBE, red);
-		CreateSingleScene(second, MeshShape::SPHERE, green);
+		CreateSingleScene(first, rg::MeshShape::CUBE, red);
+		CreateSingleScene(second, rg::MeshShape::SPHERE, green);
 		Check
 		(
 			first.m_Meshes.m_GeometryVersion == second.m_Meshes.m_GeometryVersion &&
@@ -358,32 +360,32 @@ namespace
 
 		Check
 		(
-			gputest::ComparePictures(firstPixels, freshPixels, PICTURE_THRESHOLD).m_BadFraction > 0.01,
+			rg::gputest::ComparePictures(firstPixels, freshPixels, PICTURE_THRESHOLD).m_BadFraction > 0.01,
 			"the two scenes look different"
 		);
 
 		Check
 		(
-			gputest::ComparePictures(secondPixels, freshPixels, PICTURE_THRESHOLD).m_BadFraction == 0.0,
+			rg::gputest::ComparePictures(secondPixels, freshPixels, PICTURE_THRESHOLD).m_BadFraction == 0.0,
 			"the reused renderer draws the second scene's mesh and material"
 		);
 
 		DestroySingleScene(second);
 		DestroySingleScene(first);
-		DestroyRenderer(fresh);
-		DestroyRenderer(reused);
+		rg::DestroyRenderer(fresh);
+		rg::DestroyRenderer(reused);
 	}
 
 	// ------------------------------------------------------------------------------------------------ normal map scale
 	// A sphere whose normal map is one texel everywhere: red `normalRed`, green the middle value, so the direction leans
 	// along the tangent alone.
-	ModelAsset MakeTiltedSphereModel(u8 normalRed, f32 normalScale, jobs::JobSystem* tangentJobs)
+	rg::ModelAsset MakeTiltedSphereModel(u8 normalRed, f32 normalScale, jobs::JobSystem* tangentJobs)
 	{
 		constexpr u32 IMAGE_SIZE = 4;
-		ModelAsset model;
+		rg::ModelAsset model;
 		model.m_Name = "tilted normal";
-		model.m_Primitives.push_back({ .m_Mesh = MakeMesh(MeshShape::SPHERE, 4), .m_Material = 0 });
-		ModelImage image;
+		model.m_Primitives.push_back({ .m_Mesh = rg::MakeMesh(rg::MeshShape::SPHERE, 4), .m_Material = 0 });
+		rg::ModelImage image;
 		image.m_Width = IMAGE_SIZE;
 		image.m_Height = IMAGE_SIZE;
 		image.m_IsSrgb = false;
@@ -394,7 +396,7 @@ namespace
 		}
 
 		model.m_Images.push_back(image);
-		ModelMaterial material;
+		rg::ModelMaterial material;
 		material.m_Name = "tilted";
 		material.m_Metallic = 0.0f;
 		material.m_Roughness = 0.8f;
@@ -415,21 +417,21 @@ namespace
 
 		if (tangentJobs != nullptr)
 		{
-			GenerateModelTangents(model, tangentJobs);
+			rg::GenerateModelTangents(model, tangentJobs);
 		}
 
-		ComputeModelBounds(model);
+		rg::ComputeModelBounds(model);
 
 		return model;
 	}
 
 	// A small baked sky: enough lighting for the viewer's pictures, quick to build.
-	BakedIBL MakeSmallEnvironment()
+	rg::BakedIBL MakeSmallEnvironment()
 	{
-		EnvironmentCube cube;
-		RenderSkyToCube({}, 64, cube);
-		BakedIBL ibl;
-		BuildIBL
+		rg::EnvironmentCube cube;
+		rg::RenderSkyToCube({}, 64, cube);
+		rg::BakedIBL ibl;
+		rg::BuildIBL
 		(
 			cube,
 			{
@@ -445,17 +447,18 @@ namespace
 		return ibl;
 	}
 
-	bool RenderModel(ModelViewer& viewer, const ModelAsset& model, jobs::JobSystem& jobSystem, std::vector<u8>& pixels)
+	bool RenderModel(rg::ModelViewer& viewer, const rg::ModelAsset& model, jobs::JobSystem& jobSystem, std::vector<u8>& pixels)
 	{
-		return ViewerSetModel(viewer, model, &jobSystem) && ViewerRender(viewer, {}, &pixels) && pixels.size() == TARGET_BYTES;
+		return rg::ViewerSetModel(viewer, model, &jobSystem) && rg::ViewerRender(viewer, {},
+			&pixels) && pixels.size() == TARGET_BYTES;
 	}
 
-	void CheckNormalScale(Device& device, const char* shaderDirectory, jobs::JobSystem& jobSystem)
+	void CheckNormalScale(rg::Device& device, const char* shaderDirectory, jobs::JobSystem& jobSystem)
 	{
 		std::printf("Normal map scale\n");
-		ModelViewer viewer;
+		rg::ModelViewer viewer;
 
-		if (!CreateModelViewer(viewer, device, TARGET_SIZE, TARGET_SIZE, shaderDirectory))
+		if (!rg::CreateModelViewer(viewer, device, TARGET_SIZE, TARGET_SIZE, shaderDirectory))
 		{
 			ReportMissingShaderBlobs();
 
@@ -463,16 +466,16 @@ namespace
 		}
 
 		viewer.m_IsTextureCompressionEnabled = false;
-		const BakedIBL ibl = MakeSmallEnvironment();
-		ShadowSettings shadow;
+		const rg::BakedIBL ibl = MakeSmallEnvironment();
+		rg::ShadowSettings shadow;
 		shadow.m_IsEnabled = false;
-		Check(ViewerSetEnvironment(viewer, ibl) && ViewerSetShadowSettings(viewer, shadow), "viewer prepared");
+		Check(rg::ViewerSetEnvironment(viewer, ibl) && rg::ViewerSetShadowSettings(viewer, shadow), "viewer prepared");
 
-		ViewerClearLights(viewer);
-		ViewerAddLight
+		rg::ViewerClearLights(viewer);
+		rg::ViewerAddLight
 		(
 			viewer,
-			MakeDirectionalLight
+			rg::MakeDirectionalLight
 			(
 				{
 					.x = -1.0f,
@@ -509,28 +512,28 @@ namespace
 
 			Check
 			(
-				gputest::ComparePictures(unscaled, flat, PICTURE_THRESHOLD).m_BadFraction > OTHER_PICTURE_BAD_FRACTION,
+				rg::gputest::ComparePictures(unscaled, flat, PICTURE_THRESHOLD).m_BadFraction > OTHER_PICTURE_BAD_FRACTION,
 				"the tilt shows in the picture"
 			);
 
 			Check
 			(
-				gputest::ComparePictures(scaled, unscaled, PICTURE_THRESHOLD).m_BadFraction <= SAME_PICTURE_BAD_FRACTION,
+				rg::gputest::ComparePictures(scaled, unscaled, PICTURE_THRESHOLD).m_BadFraction <= SAME_PICTURE_BAD_FRACTION,
 				"a half tilt at scale 2 looks like a full tilt at scale 1"
 			);
 		}
 
-		DestroyModelViewer(viewer);
+		rg::DestroyModelViewer(viewer);
 	}
 
 	// The same scene with a primitive of its own for every instance: no two draws can share a batch, so the viewer draws one
 	// instance per draw call, as it did before batching.
-	ModelAsset WithPrimitivePerInstance(const ModelAsset& source)
+	rg::ModelAsset WithPrimitivePerInstance(const rg::ModelAsset& source)
 	{
-		ModelAsset model = source;
+		rg::ModelAsset model = source;
 		model.m_Primitives.clear();
 
-		for (ModelInstance& instance : model.m_Instances)
+		for (rg::ModelInstance& instance : model.m_Instances)
 		{
 			const u32 primitive = static_cast<u32>(model.m_Primitives.size());
 			model.m_Primitives.push_back(source.m_Primitives[instance.m_Primitive]);
@@ -540,12 +543,12 @@ namespace
 		return model;
 	}
 
-	void CheckInstancedViewer(Device& device, const char* shaderDirectory, jobs::JobSystem& jobSystem)
+	void CheckInstancedViewer(rg::Device& device, const char* shaderDirectory, jobs::JobSystem& jobSystem)
 	{
 		std::printf("Model viewer instancing\n");
-		ModelViewer viewer;
+		rg::ModelViewer viewer;
 
-		if (!CreateModelViewer(viewer, device, TARGET_SIZE, TARGET_SIZE, shaderDirectory))
+		if (!rg::CreateModelViewer(viewer, device, TARGET_SIZE, TARGET_SIZE, shaderDirectory))
 		{
 			ReportMissingShaderBlobs();
 
@@ -564,16 +567,16 @@ namespace
 		viewer.m_IsTextureCompressionEnabled = false;
 		// every instance draws the full sphere, so the batch counts below are exact
 		viewer.m_UsesLods = false;
-		const BakedIBL ibl = MakeSmallEnvironment();
-		ShadowSettings shadow;
+		const rg::BakedIBL ibl = MakeSmallEnvironment();
+		rg::ShadowSettings shadow;
 		shadow.m_IsEnabled = true;
-		Check(ViewerSetEnvironment(viewer, ibl) && ViewerSetShadowSettings(viewer, shadow), "viewer prepared");
+		Check(rg::ViewerSetEnvironment(viewer, ibl) && rg::ViewerSetShadowSettings(viewer, shadow), "viewer prepared");
 
-		ViewerClearLights(viewer);
-		ViewerAddLight
+		rg::ViewerClearLights(viewer);
+		rg::ViewerAddLight
 		(
 			viewer,
-			MakeDirectionalLight
+			rg::MakeDirectionalLight
 			(
 				{
 					.x = -0.4f,
@@ -585,22 +588,22 @@ namespace
 			)
 		);
 
-		ModelAsset grid = MakeMaterialGridModel(GRID_SIDE, GRID_SIDE);
-		RepeatModelInstances(grid, INSTANCES);
+		rg::ModelAsset grid = rg::MakeMaterialGridModel(GRID_SIDE, GRID_SIDE);
+		rg::RepeatModelInstances(grid, INSTANCES);
 		std::vector<u8> instanced;
 
 		if (!RenderModel(viewer, grid, jobSystem, instanced))
 		{
 			Check(false, "the repeated grid renders");
-			DestroyModelViewer(viewer);
+			rg::DestroyModelViewer(viewer);
 
 			return;
 		}
 
 		// Without batching: a draw per shadow caster, a draw per instance and the background.
 		const u32 uninstancedDrawCalls = 1 + INSTANCES + INSTANCES;
-		const ViewerDrawLists& lists = viewer.m_DrawLists;
-		const ViewerFrameCost cost = viewer.m_FrameCost;
+		const rg::ViewerDrawLists& lists = viewer.m_DrawLists;
+		const rg::ViewerFrameCost cost = viewer.m_FrameCost;
 		std::printf
 		(
 			"  %u draw calls (%u without instancing), %u shadow, %u opaque, %u blend batches\n",
@@ -644,7 +647,7 @@ namespace
 
 		Check(viewer.m_DrawLists.m_OpaqueBatches.size() == INSTANCES, "and has a batch per instance");
 
-		const gputest::PictureDifference sameScene = gputest::ComparePictures(instanced, separate, PICTURE_THRESHOLD);
+		const rg::gputest::PictureDifference sameScene = rg::gputest::ComparePictures(instanced, separate, PICTURE_THRESHOLD);
 
 		std::printf
 		(
@@ -661,24 +664,24 @@ namespace
 		Check
 		(
 			RenderModel(viewer, grid, jobSystem, rendered) &&
-				gputest::ComparePictures(instanced, rendered, PICTURE_THRESHOLD).m_BadFraction == 0.0,
+				rg::gputest::ComparePictures(instanced, rendered, PICTURE_THRESHOLD).m_BadFraction == 0.0,
 			"the batched scene again"
 		);
 
 		std::vector<core::Affine> worlds;
 
-		for (const ModelInstance& instance : grid.m_Instances)
+		for (const rg::ModelInstance& instance : grid.m_Instances)
 		{
 			worlds.push_back(instance.m_WorldFromLocal);
 		}
 
 		const std::vector<u8> hidden(INSTANCES, 0);
-		ViewerSetInstanceTransforms(viewer, worlds, hidden);
+		rg::ViewerSetInstanceTransforms(viewer, worlds, hidden);
 		std::vector<u8> empty;
-		Check(ViewerRender(viewer, {}, &empty), "renders with every instance hidden");
+		Check(rg::ViewerRender(viewer, {}, &empty), "renders with every instance hidden");
 		Check
 		(
-			gputest::ComparePictures(instanced, empty, PICTURE_THRESHOLD).m_BadFraction > OTHER_PICTURE_BAD_FRACTION,
+			rg::gputest::ComparePictures(instanced, empty, PICTURE_THRESHOLD).m_BadFraction > OTHER_PICTURE_BAD_FRACTION,
 			"hidden instances leave the picture"
 		);
 
@@ -690,27 +693,27 @@ namespace
 			world.m_Values[7] += 1.0f;
 		}
 
-		ViewerSetInstanceTransforms(viewer, raised, {});
+		rg::ViewerSetInstanceTransforms(viewer, raised, {});
 		std::vector<u8> moved;
-		Check(ViewerRender(viewer, {}, &moved), "renders the moved instances");
+		Check(rg::ViewerRender(viewer, {}, &moved), "renders the moved instances");
 		Check
 		(
-			gputest::ComparePictures(instanced, moved, PICTURE_THRESHOLD).m_BadFraction > OTHER_PICTURE_BAD_FRACTION,
+			rg::gputest::ComparePictures(instanced, moved, PICTURE_THRESHOLD).m_BadFraction > OTHER_PICTURE_BAD_FRACTION,
 			"moved instances move in the picture"
 		);
 
-		ViewerSetInstanceTransforms(viewer, worlds, {});
-		Check(ViewerRender(viewer, {}, &rendered), "renders the instances back in place");
+		rg::ViewerSetInstanceTransforms(viewer, worlds, {});
+		Check(rg::ViewerRender(viewer, {}, &rendered), "renders the instances back in place");
 		Check
 		(
-			gputest::ComparePictures(instanced, rendered, PICTURE_THRESHOLD).m_BadFraction == 0.0,
+			rg::gputest::ComparePictures(instanced, rendered, PICTURE_THRESHOLD).m_BadFraction == 0.0,
 			"the first picture comes back"
 		);
 
 		// A frame that only moves the camera uploads the instance indices and no transform.
-		ViewerCamera orbit;
+		rg::ViewerCamera orbit;
 		orbit.m_Yaw += ORBIT_YAW;
-		Check(ViewerRender(viewer, orbit, &rendered), "renders an orbit frame");
+		Check(rg::ViewerRender(viewer, orbit, &rendered), "renders an orbit frame");
 		const u64 indexBytes = viewer.m_DrawLists.m_InstanceIndices.size() * sizeof(u32);
 		Check(!viewer.m_IsInstanceBufferDirty, "the instance buffer is current");
 		Check
@@ -720,7 +723,7 @@ namespace
 			"the orbit frame uploads the instance indices only"
 		);
 
-		DestroyModelViewer(viewer);
+		rg::DestroyModelViewer(viewer);
 	}
 
 	// RGBA8 of the given size with a lit shape in it: some pixel is not black and differs from the corner's background.
@@ -757,12 +760,12 @@ namespace
 	};
 
 	// A black, unlit sphere that only emits `emission` (linear light, times the strength): a light source far above 1.
-	ModelAsset MakeEmitterModel(f32 emission)
+	rg::ModelAsset MakeEmitterModel(f32 emission)
 	{
-		ModelAsset model;
+		rg::ModelAsset model;
 		model.m_Name = "emitter";
-		model.m_Primitives.push_back({ .m_Mesh = MakeMesh(MeshShape::SPHERE, 4), .m_Material = 0 });
-		ModelMaterial material;
+		model.m_Primitives.push_back({ .m_Mesh = rg::MakeMesh(rg::MeshShape::SPHERE, 4), .m_Material = 0 });
+		rg::ModelMaterial material;
 		material.m_Name = "emitter";
 		material.m_BaseColor[0] = material.m_BaseColor[1] = material.m_BaseColor[2] = 0.0f;
 		material.m_Metallic = 0.0f;
@@ -782,15 +785,15 @@ namespace
 										  1.0f
 									  ) });
 
-		ComputeModelBounds(model);
+		rg::ComputeModelBounds(model);
 
 		return model;
 	}
 
 	// A nearly black environment, so the only light in the picture is the emitter's.
-	BakedIBL MakeDarkEnvironment()
+	rg::BakedIBL MakeDarkEnvironment()
 	{
-		SkyDesc dark;
+		rg::SkyDesc dark;
 
 		for (u32 channel = 0; channel < 3; ++channel)
 		{
@@ -798,10 +801,10 @@ namespace
 			dark.m_SunRadiance[channel] = 0.0f;
 		}
 
-		EnvironmentCube cube;
-		RenderSkyToCube(dark, 16, cube);
-		BakedIBL ibl;
-		BuildIBL
+		rg::EnvironmentCube cube;
+		rg::RenderSkyToCube(dark, 16, cube);
+		rg::BakedIBL ibl;
+		rg::BuildIBL
 		(
 			cube,
 			{ .m_SpecularSize = 16,
@@ -841,7 +844,7 @@ namespace
 
 	// HDR scene colour and bloom (Post.hlsl): the forward passes keep light above 1 in an RGBA16F target, so a brighter emitter
 	// spreads more light around itself, and with bloom off the glow is gone while the rest of the picture is the same.
-	void CheckHDRBloom(Device& device, const char* shaderDirectory, jobs::JobSystem& jobSystem)
+	void CheckHDRBloom(rg::Device& device, const char* shaderDirectory, jobs::JobSystem& jobSystem)
 	{
 		std::printf("Model viewer HDR bloom\n");
 		constexpr u32 SIZE = 128;
@@ -853,9 +856,9 @@ namespace
 		constexpr f64 MIN_GLOW_LEVELS = 3.0; // mean 8-bit levels the glow must add in the ring
 		constexpr f32 DIM_EMISSION = 8.0f;
 		constexpr f32 BRIGHT_EMISSION = 80.0f;
-		ModelViewer viewer;
+		rg::ModelViewer viewer;
 
-		if (!CreateModelViewer(viewer, device, SIZE, SIZE, shaderDirectory))
+		if (!rg::CreateModelViewer(viewer, device, SIZE, SIZE, shaderDirectory))
 		{
 			ReportMissingShaderBlobs();
 
@@ -863,17 +866,17 @@ namespace
 		}
 
 		viewer.m_IsTextureCompressionEnabled = false;
-		ShadowSettings shadow;
+		rg::ShadowSettings shadow;
 		shadow.m_IsEnabled = false;
 		Check
 		(
-			ViewerSetEnvironment(viewer, MakeDarkEnvironment()) &&
-				ViewerSetShadowSettings(viewer, shadow),
+			rg::ViewerSetEnvironment(viewer, MakeDarkEnvironment()) &&
+				rg::ViewerSetShadowSettings(viewer, shadow),
 			"viewer prepared"
 		);
 
-		ViewerClearLights(viewer);
-		ViewerCamera view;
+		rg::ViewerClearLights(viewer);
+		rg::ViewerCamera view;
 		view.m_DistanceScale = DISTANCE_SCALE;
 		std::vector<u8> sharp[2];
 		std::vector<u8> glowing[2];
@@ -881,13 +884,13 @@ namespace
 
 		for (u32 i = 0; i < 2; ++i)
 		{
-			ViewerBloomSettings bloom;
+			rg::ViewerBloomSettings bloom;
 			bloom.m_IsEnabled = false;
-			ViewerSetBloom(viewer, bloom);
+			rg::ViewerSetBloom(viewer, bloom);
 			Check
 			(
-				ViewerSetModel(viewer, MakeEmitterModel(emissions[i]), &jobSystem) &&
-					ViewerRender(viewer, view, &sharp[i]) &&
+				rg::ViewerSetModel(viewer, MakeEmitterModel(emissions[i]), &jobSystem) &&
+					rg::ViewerRender(viewer, view, &sharp[i]) &&
 					sharp[i].size() == size_t{ SIZE } * SIZE * 4,
 				"renders with bloom off"
 			);
@@ -895,9 +898,9 @@ namespace
 			Check(viewer.m_FrameCost.m_PostPasses == 1, "bloom off: the composite is the only post pass");
 
 			bloom.m_IsEnabled = true;
-			ViewerSetBloom(viewer, bloom);
-			Check(ViewerRender(viewer, view, &glowing[i]), "renders with bloom on");
-			const u32 levels = ViewerBloomLevelCount(SIZE, SIZE, bloom.m_LevelCount);
+			rg::ViewerSetBloom(viewer, bloom);
+			Check(rg::ViewerRender(viewer, view, &glowing[i]), "renders with bloom on");
+			const u32 levels = rg::ViewerBloomLevelCount(SIZE, SIZE, bloom.m_LevelCount);
 			Check
 			(
 				levels >= 3 && viewer.m_FrameCost.m_PostPasses == 2 * levels,
@@ -937,25 +940,25 @@ namespace
 
 		// The same settings give the same picture, and a changed setting is part of the picture hash.
 		std::vector<u8> again;
-		Check(ViewerRender(viewer, view, &again) && again == glowing[1], "bloom renders the same picture again");
+		Check(rg::ViewerRender(viewer, view, &again) && again == glowing[1], "bloom renders the same picture again");
 
-		const u64 hashOn = HashViewerPicture(viewer, view);
-		ViewerBloomSettings softer = viewer.m_Bloom;
+		const u64 hashOn = rg::HashViewerPicture(viewer, view);
+		rg::ViewerBloomSettings softer = viewer.m_Bloom;
 		softer.m_Intensity *= 0.5f;
-		ViewerSetBloom(viewer, softer);
-		Check(HashViewerPicture(viewer, view) != hashOn, "the picture hash follows the bloom settings");
+		rg::ViewerSetBloom(viewer, softer);
+		Check(rg::HashViewerPicture(viewer, view) != hashOn, "the picture hash follows the bloom settings");
 
-		Check(viewer.m_ColorTarget.m_Index != 0 && ViewerRender(viewer, view, nullptr), "renders without a readback");
+		Check(viewer.m_ColorTarget.m_Index != 0 && rg::ViewerRender(viewer, view, nullptr), "renders without a readback");
 
-		DestroyModelViewer(viewer);
+		rg::DestroyModelViewer(viewer);
 	}
 
-	void CheckResizedViewer(Device& device, const char* shaderDirectory, jobs::JobSystem& jobSystem)
+	void CheckResizedViewer(rg::Device& device, const char* shaderDirectory, jobs::JobSystem& jobSystem)
 	{
 		std::printf("Model viewer resize\n");
-		ModelViewer viewer;
+		rg::ModelViewer viewer;
 
-		if (!CreateModelViewer(viewer, device, TARGET_SIZE, TARGET_SIZE, shaderDirectory))
+		if (!rg::CreateModelViewer(viewer, device, TARGET_SIZE, TARGET_SIZE, shaderDirectory))
 		{
 			ReportMissingShaderBlobs();
 
@@ -966,53 +969,53 @@ namespace
 		std::vector<u8> pixels;
 		Check
 		(
-			ViewerSetEnvironment(viewer, MakeSmallEnvironment()) &&
-				ViewerSetModel(viewer, MakeMaterialGridModel(3, 3), &jobSystem) &&
-				ViewerRender(viewer, {}, &pixels),
+			rg::ViewerSetEnvironment(viewer, MakeSmallEnvironment()) &&
+				rg::ViewerSetModel(viewer, rg::MakeMaterialGridModel(3, 3), &jobSystem) &&
+				rg::ViewerRender(viewer, {}, &pixels),
 			"viewer renders before the resize"
 		);
 
 		for (const PictureSize size : RESIZED_PICTURES)
 		{
-			const u64 oldHash = HashViewerPicture(viewer, {});
+			const u64 oldHash = rg::HashViewerPicture(viewer, {});
 			Check
 			(
-				ResizeModelViewer(viewer, size.m_Width, size.m_Height) && viewer.m_Width == size.m_Width &&
+				rg::ResizeModelViewer(viewer, size.m_Width, size.m_Height) && viewer.m_Width == size.m_Width &&
 					viewer.m_Height == size.m_Height,
 				"the viewer takes the new size"
 			);
 
-			Check(HashViewerPicture(viewer, {}) != oldHash, "the picture hash changes with the size");
+			Check(rg::HashViewerPicture(viewer, {}) != oldHash, "the picture hash changes with the size");
 
 			Check
 			(
-				ViewerRender(viewer, {}, &pixels) &&
+				rg::ViewerRender(viewer, {}, &pixels) &&
 					IsDrawnPicture(pixels, size.m_Width, size.m_Height),
 				"and renders a picture of that size"
 			);
 		}
 
-		const u64 hash = HashViewerPicture(viewer, {});
+		const u64 hash = rg::HashViewerPicture(viewer, {});
 		Check
 		(
-			ResizeModelViewer(viewer, viewer.m_Width, viewer.m_Height) &&
-				HashViewerPicture(viewer, {}) == hash,
+			rg::ResizeModelViewer(viewer, viewer.m_Width, viewer.m_Height) &&
+				rg::HashViewerPicture(viewer, {}) == hash,
 			"the same size changes nothing"
 		);
 
-		Check(!ResizeModelViewer(viewer, 0, TARGET_SIZE) && HashViewerPicture(viewer, {}) == hash, "zero is refused");
+		Check(!rg::ResizeModelViewer(viewer, 0, TARGET_SIZE) && rg::HashViewerPicture(viewer, {}) == hash, "zero is refused");
 
-		DestroyModelViewer(viewer);
+		rg::DestroyModelViewer(viewer);
 	}
 
-	void CheckResizedMaterialPreview(Device& device, const char* shaderDirectory, jobs::JobSystem& jobSystem)
+	void CheckResizedMaterialPreview(rg::Device& device, const char* shaderDirectory, jobs::JobSystem& jobSystem)
 	{
 		std::printf("Material preview resize\n");
-		ShaderBlobs blobs;
-		MaterialPreview preview;
+		rg::ShaderBlobs blobs;
+		rg::MaterialPreview preview;
 
-		if (!LoadShaderBlobs(shaderDirectory, UsesSpirvShaders(device), blobs) ||
-			!CreateMaterialPreview(preview, device, blobs, TARGET_SIZE, { .m_Jobs = &jobSystem }))
+		if (!rg::LoadShaderBlobs(shaderDirectory, rg::UsesSpirvShaders(device), blobs) ||
+			!rg::CreateMaterialPreview(preview, device, blobs, TARGET_SIZE, { .m_Jobs = &jobSystem }))
 		{
 			ReportMissingShaderBlobs();
 
@@ -1020,13 +1023,13 @@ namespace
 		}
 
 		std::vector<u8> pixels;
-		Check(RenderPreview(preview, pixels), "preview renders before the resize");
+		Check(rg::RenderPreview(preview, pixels), "preview renders before the resize");
 
 		for (const PictureSize size : RESIZED_PICTURES)
 		{
 			Check
 			(
-				ResizeMaterialPreview(preview, size.m_Width, size.m_Height) &&
+				rg::ResizeMaterialPreview(preview, size.m_Width, size.m_Height) &&
 					preview.m_Renderer.m_Width == size.m_Width &&
 					preview.m_Renderer.m_Height == size.m_Height,
 				"the preview takes the new size"
@@ -1034,13 +1037,13 @@ namespace
 
 			Check
 			(
-				RenderPreview(preview, pixels) &&
+				rg::RenderPreview(preview, pixels) &&
 					IsDrawnPicture(pixels, size.m_Width, size.m_Height),
 				"and renders a picture of that size"
 			);
 		}
 
-		DestroyMaterialPreview(preview);
+		rg::DestroyMaterialPreview(preview);
 	}
 
 	// ------------------------------------------------------------------------------------------------ zero readback
@@ -1089,13 +1092,13 @@ namespace
 	}
 
 	// Wraps the viewer's colour target for `renderer`: true when the last ViewerRender's picture can be drawn with no copy.
-	bool WrapViewerTarget(SDL_Renderer* renderer, const ModelViewer& viewer, SDL_Texture*& wrapped)
+	bool WrapViewerTarget(SDL_Renderer* renderer, const rg::ModelViewer& viewer, SDL_Texture*& wrapped)
 	{
-		return WrapSdlGPUTexture
+		return rg::WrapSdlGPUTexture
 		(
 			renderer,
 			wrapped,
-			GetNativeSdlGPUTexture(*viewer.m_Device, viewer.m_ColorTarget),
+			rg::GetNativeSdlGPUTexture(*viewer.m_Device, viewer.m_ColorTarget),
 			viewer.m_Width,
 			viewer.m_Height
 		);
@@ -1152,7 +1155,7 @@ namespace
 	// zero readback + wrap), draw it, and wait until the GPU is done, so both paths are timed to the same point. Over
 	// BENCHMARK_FRAME_COUNT frames after BENCHMARK_WARMUP_FRAME_COUNT; negative when a frame failed.
 	f64 MeasureDisplayFrames(
-		ModelViewer& viewer,
+		rg::ModelViewer& viewer,
 		SDL_Renderer* renderer,
 		SDL_GPUDevice* gpuDevice,
 		bool isZeroReadback,
@@ -1168,13 +1171,13 @@ namespace
 				start = SDL_GetPerformanceCounter();
 			}
 
-			ViewerCamera view;
+			rg::ViewerCamera view;
 			view.m_Yaw = static_cast<f32>(frame) * BENCHMARK_YAW_STEP;
 			const bool isHandedOver = isZeroReadback
-				? ViewerRender(viewer, view, nullptr) &&
+				? rg::ViewerRender(viewer, view, nullptr) &&
 					WrapViewerTarget(renderer, viewer, textures.m_Wrapped)
-													 : ViewerRender(viewer, view, &textures.m_Pixels) &&
-					UploadRGBAToSdlTexture(renderer,
+													 : rg::ViewerRender(viewer, view, &textures.m_Pixels) &&
+					rg::UploadRGBAToSdlTexture(renderer,
 										   textures.m_Uploaded,
 										   textures.m_Pixels.data(),
 										   viewer.m_Width,
@@ -1198,7 +1201,7 @@ namespace
 	}
 
 	// Times both display paths at every benchmark size and prints one "zero-readback benchmark:" line per size.
-	void BenchmarkZeroReadback(ModelViewer& viewer, SDL_Renderer* renderer, SDL_GPUDevice* gpuDevice)
+	void BenchmarkZeroReadback(rg::ModelViewer& viewer, SDL_Renderer* renderer, SDL_GPUDevice* gpuDevice)
 	{
 		DisplayTextures textures;
 
@@ -1206,7 +1209,7 @@ namespace
 		{
 			DestroyWrapper(textures.m_Wrapped); // it shows the colour target the resize releases
 
-			if (!ResizeModelViewer(viewer, size.m_Width, size.m_Height))
+			if (!rg::ResizeModelViewer(viewer, size.m_Width, size.m_Height))
 			{
 				Check(false, "the viewer takes the benchmark size");
 				continue;
@@ -1252,9 +1255,9 @@ namespace
 			SDL_CreateWindow("prismlab zero readback", ZERO_READBACK_WINDOW_SIZE, ZERO_READBACK_WINDOW_SIZE, SDL_WINDOW_HIDDEN);
 
 		SDL_Renderer* renderer = window != nullptr ? SDL_CreateRenderer(window, GPU_RENDERER_NAME) : nullptr;
-		SDL_GPUDevice* const gpuDevice = GetSdlRendererGPUDevice(renderer);
-		Device device;
-		ModelViewer viewer;
+		SDL_GPUDevice* const gpuDevice = rg::GetSdlRendererGPUDevice(renderer);
+		rg::Device device;
+		rg::ModelViewer viewer;
 		bool hasViewer = false;
 		DisplayTextures textures;
 
@@ -1262,11 +1265,11 @@ namespace
 		{
 			std::printf("  skipped: no SDL gpu renderer here (%s)\n", SDL_GetError());
 		}
-		else if (!CreateDevice(device, { .m_ExternalSdlGpuDevice = gpuDevice }))
+		else if (!rg::CreateDevice(device, { .m_ExternalSdlGpuDevice = gpuDevice }))
 		{
 			Check(false, "the device adopts the renderer's GPU device");
 		}
-		else if (!CreateModelViewer
+		else if (!rg::CreateModelViewer
 				 (
 					 viewer,
 					 device,
@@ -1276,30 +1279,30 @@ namespace
 				 ))
 		{
 			ReportMissingShaderBlobs();
-			DestroyDevice(device);
+			rg::DestroyDevice(device);
 		}
 		else
 		{
 			hasViewer = true;
 			Check
 			(
-				GetNativeSdlGPUDevice(device) == gpuDevice && !device.m_OwnsNativeDevice,
+				rg::GetNativeSdlGPUDevice(device) == gpuDevice && !device.m_OwnsNativeDevice,
 				"the device adopts the renderer's GPU device without owning it"
 			);
 
 			viewer.m_IsTextureCompressionEnabled = false;
-			const ModelAsset grid = MakeMaterialGridModel(ZERO_READBACK_GRID_SIDE, ZERO_READBACK_GRID_SIDE);
+			const rg::ModelAsset grid = rg::MakeMaterialGridModel(ZERO_READBACK_GRID_SIDE, ZERO_READBACK_GRID_SIDE);
 
 			Check
 			(
-				ViewerSetEnvironment(viewer, MakeSmallEnvironment()) && // the procedural sky
-					ViewerSetModel(viewer, grid, &jobSystem),
+				rg::ViewerSetEnvironment(viewer, MakeSmallEnvironment()) && // the procedural sky
+					rg::ViewerSetModel(viewer, grid, &jobSystem),
 				"viewer prepared with the material grid and the sky"
 			);
 
 			Check
 			(
-				ViewerRender(viewer, {}, nullptr) &&
+				rg::ViewerRender(viewer, {}, nullptr) &&
 					WrapViewerTarget(renderer, viewer, textures.m_Wrapped),
 				"renders with no readback and wraps its colour target"
 			);
@@ -1324,8 +1327,9 @@ namespace
 			std::vector<u8> readBack;
 			Check
 			(
-				ViewerRender(viewer, {}, &readBack) &&
-					gputest::ComparePictures(readBack, shown, PICTURE_THRESHOLD).m_BadFraction <= SHOWN_PICTURE_BAD_FRACTION,
+				rg::ViewerRender(viewer, {}, &readBack) &&
+					rg::gputest::ComparePictures(readBack, shown,
+						PICTURE_THRESHOLD).m_BadFraction <= SHOWN_PICTURE_BAD_FRACTION,
 				"and it is the picture the readback path gives"
 			);
 
@@ -1334,8 +1338,8 @@ namespace
 
 			Check
 			(
-				ResizeModelViewer(viewer, ZERO_READBACK_RESIZED.m_Width, ZERO_READBACK_RESIZED.m_Height) &&
-					ViewerRender(viewer, {}, nullptr) && WrapViewerTarget(renderer, viewer, textures.m_Wrapped) &&
+				rg::ResizeModelViewer(viewer, ZERO_READBACK_RESIZED.m_Width, ZERO_READBACK_RESIZED.m_Height) &&
+					rg::ViewerRender(viewer, {}, nullptr) && WrapViewerTarget(renderer, viewer, textures.m_Wrapped) &&
 					ReadDisplayedPicture(renderer, textures.m_Wrapped, viewer.m_Width, viewer.m_Height, shown) &&
 					IsDrawnPicture(shown, ZERO_READBACK_RESIZED.m_Width, ZERO_READBACK_RESIZED.m_Height),
 				"after a resize the new target is wrapped and drawn"
@@ -1347,14 +1351,14 @@ namespace
 
 		if (hasViewer)
 		{
-			DestroyModelViewer(viewer);
-			DestroyDevice(device);
+			rg::DestroyModelViewer(viewer);
+			rg::DestroyDevice(device);
 			SDL_SetRenderDrawColor(renderer, 0, 0, 0, SDL_ALPHA_OPAQUE);
 			const SDL_Rect pixel = { 0, 0, 1, 1 };
 			SDL_Surface* afterwards = SDL_RenderClear(renderer) ? SDL_RenderReadPixels(renderer, &pixel) : nullptr;
 			Check
 			(
-				afterwards != nullptr && GetSdlRendererGPUDevice(renderer) == gpuDevice,
+				afterwards != nullptr && rg::GetSdlRendererGPUDevice(renderer) == gpuDevice,
 				"the renderer's GPU device outlives the device that adopted it"
 			);
 
@@ -1388,33 +1392,33 @@ int main(int argc, char** argv)
 		render::gputest::ParseCommonOption(argc, argv, i, options);
 	}
 
-	Device device;
+	rg::Device device;
 
 	if (!render::gputest::CreateTestDevice(device, options))
 	{
 		return EXIT_SKIPPED;
 	}
 
-	std::printf("Renderer tables and barriers on %s\n", GetBackendName(device));
+	std::printf("Renderer tables and barriers on %s\n", rg::GetBackendName(device));
 	char shaderDirectory[512];
-	DefaultShaderDirectory(shaderDirectory, sizeof shaderDirectory);
+	rg::DefaultShaderDirectory(shaderDirectory, sizeof shaderDirectory);
 	{
 		jobs::JobSystem jobSystem(TEST_WORKER_COUNT);
 		CheckParticleBarriers(device, shaderDirectory, jobSystem);
-		CheckTablesOfAnotherScene(device, shaderDirectory, jobSystem, CullMode::CPU);
-		CheckTablesOfAnotherScene(device, shaderDirectory, jobSystem, CullMode::GPU);
-		Check(GetValidationMessageCount(device) == 0, "no validation messages from the renderer");
+		CheckTablesOfAnotherScene(device, shaderDirectory, jobSystem, rg::CullMode::CPU);
+		CheckTablesOfAnotherScene(device, shaderDirectory, jobSystem, rg::CullMode::GPU);
+		Check(rg::GetValidationMessageCount(device) == 0, "no validation messages from the renderer");
 		CheckNormalScale(device, shaderDirectory, jobSystem);
 		CheckInstancedViewer(device, shaderDirectory, jobSystem);
 		CheckResizedViewer(device, shaderDirectory, jobSystem);
 		CheckHDRBloom(device, shaderDirectory, jobSystem);
 		CheckResizedMaterialPreview(device, shaderDirectory, jobSystem);
-		Check(GetValidationMessageCount(device) == 0, "no validation messages from the model viewer");
+		Check(rg::GetValidationMessageCount(device) == 0, "no validation messages from the model viewer");
 
 		CheckZeroReadbackDisplay(shaderDirectory, jobSystem);
 	}
 
-	DestroyDevice(device);
+	rg::DestroyDevice(device);
 	const int exitCode = render::gputest::FinishTest(g_FailureCount);
 
 	if (exitCode == 0 && g_HasSkippedSection)

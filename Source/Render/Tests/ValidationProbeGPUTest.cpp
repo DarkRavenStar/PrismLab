@@ -8,6 +8,7 @@
 // It sets the validation environment itself, so every run of it checks the layer; with --use-environment it sets nothing and
 // checks the environment it was started with (the CTest entry that gives it PRISMLAB_GPU_SYNC_VALIDATION_ENVIRONMENT). It skips (exit code 77) when the layer is not
 // installed, so a machine without it never counts this program as passed.
+
 #include <cstdio>
 #include <cstring>
 
@@ -18,8 +19,6 @@
 #include "Render/Device.h"
 #include "Render/Vulkan/VulkanDevice.h"
 #include "Render/Vulkan/VulkanMemory.h"
-
-using namespace render;
 
 namespace
 {
@@ -45,10 +44,10 @@ namespace
 	}
 
 	// A zero-sized buffer is invalid usage (VUID-VkBufferCreateInfo-size-00912): the layer must report it.
-	u32 MessagesFromZeroSizedBuffer(Device& device)
+	u32 MessagesFromZeroSizedBuffer(render::Device& device)
 	{
-		vulkan::VulkanDevice& vk = *device.m_Vulkan;
-		const u32 before = GetValidationMessageCount(device);
+		render::vulkan::VulkanDevice& vk = *device.m_Vulkan;
+		const u32 before = render::GetValidationMessageCount(device);
 		const VkBufferCreateInfo info =
 		{
 			.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
@@ -64,18 +63,18 @@ namespace
 			vkDestroyBuffer(vk.m_Device, buffer, vk.m_AllocationCallbacks);
 		}
 
-		return GetValidationMessageCount(device) - before;
+		return render::GetValidationMessageCount(device) - before;
 	}
 
 	// Records two transfer writes to the same bytes in one command buffer, with a barrier between them when `isBarrierRecorded`,
 	// and returns how many messages the layer reported while it was recording (nothing is submitted).
-	u32 MessagesFromTwoWrites(Device& device, bool isBarrierRecorded)
+	u32 MessagesFromTwoWrites(render::Device& device, bool isBarrierRecorded)
 	{
-		vulkan::VulkanDevice& vk = *device.m_Vulkan;
+		render::vulkan::VulkanDevice& vk = *device.m_Vulkan;
 		VkBuffer buffer = VK_NULL_HANDLE;
 		VmaAllocation allocation = nullptr;
 
-		if (!vulkan::CreateDeviceBuffer(vk, PROBE_BUFFER_BYTES, VK_BUFFER_USAGE_TRANSFER_DST_BIT, &buffer, &allocation))
+		if (!render::vulkan::CreateDeviceBuffer(vk, PROBE_BUFFER_BYTES, VK_BUFFER_USAGE_TRANSFER_DST_BIT, &buffer, &allocation))
 		{
 			return ~0u;
 		}
@@ -109,7 +108,7 @@ namespace
 			if (vkAllocateCommandBuffers(vk.m_Device, &allocate, &commands) == VK_SUCCESS &&
 				vkBeginCommandBuffer(commands, &begin) == VK_SUCCESS)
 			{
-				const u32 before = GetValidationMessageCount(device);
+				const u32 before = render::GetValidationMessageCount(device);
 				vkCmdFillBuffer(commands, buffer, 0, PROBE_BUFFER_BYTES, FILL_VALUE_FIRST);
 
 				if (isBarrierRecorded)
@@ -139,14 +138,14 @@ namespace
 				}
 
 				vkCmdFillBuffer(commands, buffer, 0, PROBE_BUFFER_BYTES, FILL_VALUE_SECOND);
-				messages = GetValidationMessageCount(device) - before;
+				messages = render::GetValidationMessageCount(device) - before;
 				vkEndCommandBuffer(commands);
 			}
 
 			vkDestroyCommandPool(vk.m_Device, pool, vk.m_AllocationCallbacks);
 		}
 
-		vulkan::DestroyMappedBuffer(vk, buffer, allocation);
+		render::vulkan::DestroyMappedBuffer(vk, buffer, allocation);
 
 		return messages;
 	}
@@ -188,18 +187,18 @@ int main(int argc, char** argv)
 		return 1;
 	}
 
-	Device device;
+	render::Device device;
 
 	if (!gputest::CreateTestDevice(device, options))
 	{
 		return gputest::EXIT_SKIPPED;
 	}
 
-	if (!IsValidationActive(device))
+	if (!render::IsValidationActive(device))
 	{
 		std::printf("SKIP: the Khronos validation layer is not installed or has no message callback\n");
 
-		DestroyDevice(device);
+		render::DestroyDevice(device);
 
 		return gputest::EXIT_SKIPPED;
 	}
@@ -219,7 +218,7 @@ int main(int argc, char** argv)
 	std::printf("  two writes, no barrier: %u message(s)\n", hazardMessages);
 	Check(hazardMessages >= 1 && hazardMessages != ~0u, "synchronization validation reports a write-after-write hazard");
 
-	DestroyDevice(device);
+	render::DestroyDevice(device);
 
 	return gputest::FinishTest(g_FailureCount);
 }

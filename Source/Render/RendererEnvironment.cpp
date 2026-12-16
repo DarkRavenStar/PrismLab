@@ -1,6 +1,7 @@
 // Source/Render/RendererEnvironment.cpp
 // The optional image based lighting of the forward renderer (Renderer.h): its pipelines, textures and the two things a
 // frame records with them, the backdrop and the bindings of the lit pipeline. Shaders: ForwardEnvironment.hlsl.
+
 #include <cstring>
 #include <vector>
 

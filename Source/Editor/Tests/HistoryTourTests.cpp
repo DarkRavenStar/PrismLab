@@ -11,6 +11,7 @@
 // values, highlights and panel setups.
 // Also here, for the headless editor frames: a node move a canvas reports with a refused insert, the viewport's double
 // click, the menu items of recent files and the Inspector's reset button of a vector input.
+
 #include <algorithm>
 #include <array>
 #include <cstdio>
@@ -43,7 +44,6 @@
 #include "UI/Theme.h"
 #include "Undo/UndoHistory.h"
 
-using namespace editor;
 
 namespace
 {
@@ -77,7 +77,7 @@ namespace
 		static reflect::Registry registry = []
 		{
 			reflect::Registry created = reflect::MakeRegistry();
-			RegisterEditorReflection(created);
+			editor::RegisterEditorReflection(created);
 			material::RegisterNodeRecords(created);
 			std::string errors;
 			reflect::FinalizeRegistry(created, &errors);
@@ -123,21 +123,21 @@ namespace
 	};
 
 	// One frame of the whole editor without a renderer backend.
-	void DrawEditorFrame(Workspace& workspace)
+	void DrawEditorFrame(editor::Workspace& workspace)
 	{
 		ImGui::NewFrame();
-		DrawWorkspace(workspace, FRAMES_PER_SECOND);
+		editor::DrawWorkspace(workspace, FRAMES_PER_SECOND);
 		ImGui::Render();
 	}
 
 	// The bundled tour `fileStem`, read and checked; an empty file (with the reason printed) when it cannot be read.
 	TourFile LoadBundledTour(const char* fileStem)
 	{
-		TourFile file;
+		editor::TourFile file;
 		std::string error;
-		const std::string path = std::string(PRISMLAB_TOUR_FOLDER) + fileStem + TOUR_FILE_EXTENSION;
+		const std::string path = std::string(PRISMLAB_TOUR_FOLDER) + fileStem + editor::TOUR_FILE_EXTENSION;
 
-		if (!ReadTourFile(Registry(), path.c_str(), file, &error))
+		if (!editor::ReadTourFile(Registry(), path.c_str(), file, &error))
 		{
 			std::fprintf(stderr, "tour %s: %s\n", fileStem, error.c_str());
 		}
@@ -204,7 +204,7 @@ namespace
 		return text;
 	}
 
-	GraphSummary Summarize(const IDocument& document)
+	GraphSummary Summarize(const editor::IDocument& document)
 	{
 		GraphSummary summary;
 		const ui::GraphView view = document.View();
@@ -235,7 +235,7 @@ namespace
 	}
 
 	// View index of the first node of catalogue type `type`, or INVALID_INDEX.
-	u32 FirstNodeOfType(const IDocument& document, u32 type)
+	u32 FirstNodeOfType(const editor::IDocument& document, u32 type)
 	{
 		for (u32 node = 0; node < document.View().m_Nodes.size(); ++node)
 		{
@@ -249,7 +249,7 @@ namespace
 	}
 
 	// View index of input `name` of view node `node`, or INVALID_INDEX.
-	u32 InputSocket(const IDocument& document, u32 node, const char* name)
+	u32 InputSocket(const editor::IDocument& document, u32 node, const char* name)
 	{
 		const ui::GraphView view = document.View();
 		const ui::NodeRow& row = view.m_Nodes[node];
@@ -265,13 +265,13 @@ namespace
 		return ui::INVALID_INDEX;
 	}
 
-	TourFile LoadBasicsTour()
+	editor::TourFile LoadBasicsTour()
 	{
-		TourFile file;
+		editor::TourFile file;
 		std::string error;
-		const std::string path = std::string(PRISMLAB_TOUR_FOLDER) + "node_editor_basics" + TOUR_FILE_EXTENSION;
+		const std::string path = std::string(PRISMLAB_TOUR_FOLDER) + "node_editor_basics" + editor::TOUR_FILE_EXTENSION;
 
-		if (!ReadTourFile(Registry(), path.c_str(), file, &error))
+		if (!editor::ReadTourFile(Registry(), path.c_str(), file, &error))
 		{
 			std::fprintf(stderr, "tour: %s\n", error.c_str());
 		}
@@ -280,7 +280,7 @@ namespace
 	}
 
 	// Value of the input called `name` of view node `node`.
-	f32 InputValue(const IDocument& document, u32 node, const char* name)
+	f32 InputValue(const editor::IDocument& document, u32 node, const char* name)
 	{
 		const ui::GraphView view = document.View();
 		const ui::NodeRow& row = view.m_Nodes[node];
@@ -296,7 +296,7 @@ namespace
 		return -1.0f;
 	}
 
-	u32 TypeIndex(const IDocument& document, const char* name)
+	u32 TypeIndex(const editor::IDocument& document, const char* name)
 	{
 		for (u32 i = 0; i < document.NodeTypes().size(); ++i)
 		{
@@ -310,7 +310,7 @@ namespace
 	}
 
 	// Positions of every node: the part of the view the tests compare after jumps.
-	std::vector<ui::Vec2> Positions(const IDocument& document)
+	std::vector<ui::Vec2> Positions(const editor::IDocument& document)
 	{
 		std::vector<ui::Vec2> positions;
 
@@ -370,7 +370,7 @@ namespace
 		ImGui::SetNextWindowSize(ImVec2(DISPLAY_WIDTH, DISPLAY_HEIGHT));
 		ImGui::Begin("Paths", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove);
 		const int vertexCountBefore = ImGui::GetWindowDrawList()->VtxBuffer.Size;
-		frame.m_IsChosen = DrawPathMenuItem(path);
+		frame.m_IsChosen = editor::DrawPathMenuItem(path);
 		frame.m_AddedVertexCount = ImGui::GetWindowDrawList()->VtxBuffer.Size - vertexCountBefore;
 		frame.m_ItemCorner = ImGui::GetItemRectMin();
 		ImGui::End();
@@ -380,15 +380,15 @@ namespace
 	}
 
 	// A document whose node insert fails after it has moved the node, as when a half-done step cannot be taken back.
-	class HalfInsertingDocument final : public GraphDocument
+	class HalfInsertingDocument final : public editor::GraphDocument
 	{
 	public:
 		HalfInsertingDocument()
-			: GraphDocument("half insert") {}
+			: editor::GraphDocument("half insert") {}
 
 		bool InsertNodeInLink(const ui::LinkInsert& insert, ui::Vec2 delta) override
 		{
-			MoveSelection(std::span<const u32>(&insert.m_Node, 1), {}, delta);
+			editor::MoveSelection(std::span<const u32>(&insert.m_Node, 1), {}, delta);
 
 			return false;
 		}
@@ -417,28 +417,28 @@ TEST_CASE("ARefusedNodeInsertIsLoggedAndTheNodeMovesOnce")
 {
 	for (bool useGraph : BACKENDS)
 	{
-		std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
-		workspace->m_Document = MakeSceneWithBackend("empty", useGraph);
+		std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+		workspace->m_Document = editor::MakeSceneWithBackend("empty", useGraph);
 		REQUIRE(workspace->m_Document != nullptr);
 		const u32 value = TypeIndex(*workspace->m_Document, "Value");
 		REQUIRE(value != ui::INVALID_INDEX);
 		const u32 node = workspace->m_Document->AddNode(value, { .x = 0.0f, .y = 0.0f });
 
-		ApplyNodeMove(*workspace, RefusedInsertEvents(node, { .x = 40.0f, .y = 20.0f }));
+		editor::ApplyNodeMove(*workspace, RefusedInsertEvents(node, { .x = 40.0f, .y = 20.0f }));
 		const ui::Vec2 expectedPosition = { .x = 40.0f, .y = 20.0f };
 		CHECK(workspace->m_Document->View().m_Nodes[node].m_Position == expectedPosition);
 		REQUIRE(workspace->m_Log.size() == 1);
-		CHECK(workspace->m_Log[0].m_Level == LogLevel::WARN);
+		CHECK(workspace->m_Log[0].m_Level == editor::LogLevel::WARN);
 	}
 }
 
 TEST_CASE("ANodeMovedByARefusedInsertIsNotMovedAgain")
 {
-	std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
+	std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
 	workspace->m_Document = std::make_unique<HalfInsertingDocument>();
 	const u32 node = workspace->m_Document->AddNode(0, { .x = 0.0f, .y = 0.0f });
 
-	ApplyNodeMove(*workspace, RefusedInsertEvents(node, { .x = 40.0f, .y = 20.0f }));
+	editor::ApplyNodeMove(*workspace, RefusedInsertEvents(node, { .x = 40.0f, .y = 20.0f }));
 	const ui::Vec2 expectedPosition = { .x = 40.0f, .y = 20.0f };
 	CHECK(workspace->m_Document->View().m_Nodes[node].m_Position == expectedPosition);
 }
@@ -446,15 +446,15 @@ TEST_CASE("ANodeMovedByARefusedInsertIsNotMovedAgain")
 TEST_CASE("ADoubleClickOnTheViewportReachesThePreviewInput")
 {
 	const HeadlessUI headless;
-	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
-	InitializeWorkspace(*workspace, { .m_Scene = "material", .m_IsScripted = true }, { .m_Registry = &Registry() });
+	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+	editor::InitializeWorkspace(*workspace, { .m_Scene = "material", .m_IsScripted = true }, { .m_Registry = &Registry() });
 
 	for (u32 frame = 0; frame < SETTLE_FRAMES; ++frame)
 	{
 		DrawEditorFrame(*workspace);
 	}
 
-	const ViewportSlot& slot = workspace->m_Viewport;
+	const editor::ViewportSlot& slot = workspace->m_Viewport;
 	const ui::Vec2 point = slot.m_PanelOrigin + ui::Vec2{ .x = 120.0f, .y = 80.0f };
 	ImGuiIO& io = ImGui::GetIO();
 	io.AddMousePosEvent(point.x, point.y);
@@ -493,7 +493,7 @@ TEST_CASE("DocumentsKeepTheUndoneBranchAndJumpAcrossIt")
 {
 	for (bool useGraph : BACKENDS)
 	{
-		std::unique_ptr<IDocument> document = MakeSceneWithBackend("empty", useGraph);
+		std::unique_ptr<editor::IDocument> document = editor::MakeSceneWithBackend("empty", useGraph);
 		REQUIRE((document != nullptr && document->History() != nullptr));
 		const u32 value = TypeIndex(*document, "Value");
 		REQUIRE(value != ui::INVALID_INDEX);
@@ -531,7 +531,7 @@ TEST_CASE("TheViewNamesTheDocumentRevision")
 {
 	for (bool useGraph : BACKENDS)
 	{
-		std::unique_ptr<IDocument> document = MakeSceneWithBackend("material", useGraph);
+		std::unique_ptr<editor::IDocument> document = editor::MakeSceneWithBackend("material", useGraph);
 		REQUIRE(document != nullptr);
 		const u32 node = 0;
 		document->MoveSelection(std::span<const u32>(&node, 1), {}, { .x = 10.0f, .y = 0.0f });
@@ -550,7 +550,7 @@ TEST_CASE("RemovingSeveralLinksIsOneUndoStep")
 {
 	for (bool useGraph : BACKENDS)
 	{
-		std::unique_ptr<IDocument> document = MakeSceneWithBackend("material", useGraph);
+		std::unique_ptr<editor::IDocument> document = editor::MakeSceneWithBackend("material", useGraph);
 		REQUIRE(document != nullptr);
 		const std::size_t linkCount = document->View().m_Links.size();
 		REQUIRE(linkCount > 2);
@@ -568,7 +568,7 @@ TEST_CASE("PuttingANodeIntoALinkIsOneUndoStep")
 {
 	for (bool useGraph : BACKENDS)
 	{
-		std::unique_ptr<IDocument> document = MakeSceneWithBackend("empty", useGraph);
+		std::unique_ptr<editor::IDocument> document = editor::MakeSceneWithBackend("empty", useGraph);
 		REQUIRE(document != nullptr);
 		const u32 value = TypeIndex(*document, "Value");
 		const u32 math = TypeIndex(*document, "Math");
@@ -610,7 +610,7 @@ TEST_CASE("ARefusedNodeInsertChangesNothing")
 {
 	for (bool useGraph : BACKENDS)
 	{
-		std::unique_ptr<IDocument> document = MakeSceneWithBackend("empty", useGraph);
+		std::unique_ptr<editor::IDocument> document = editor::MakeSceneWithBackend("empty", useGraph);
 		REQUIRE(document != nullptr);
 		const u32 value = TypeIndex(*document, "Value");
 		const u32 emission = TypeIndex(*document, "Emission");
@@ -646,7 +646,7 @@ TEST_CASE("SavedStateTracksTheTreeNotTheEditCount")
 {
 	for (bool useGraph : BACKENDS)
 	{
-		std::unique_ptr<IDocument> document = MakeSceneWithBackend("material", useGraph);
+		std::unique_ptr<editor::IDocument> document = editor::MakeSceneWithBackend("material", useGraph);
 		REQUIRE(document != nullptr);
 		CHECK(!document->IsModified()); // a built scene starts saved
 		const u32 node = 0;
@@ -663,13 +663,13 @@ TEST_CASE("SavedStateTracksTheTreeNotTheEditCount")
 
 TEST_CASE("TourFileReadsAndChecksItsSteps")
 {
-	const TourFile file = LoadBasicsTour();
+	const editor::TourFile file = LoadBasicsTour();
 	REQUIRE(file.m_Steps.size() == BASICS_STEP_COUNT);
 	CHECK(file.m_Scene == "material_empty");
-	CHECK(file.m_Steps[1].m_Command == TourCommand::ADD_NODE);
+	CHECK(file.m_Steps[1].m_Command == editor::TourCommand::ADD_NODE);
 	CHECK
 	(
-		(file.m_Steps[STEP_JUMP].m_Command == TourCommand::JUMP_TO_STEP &&
+		(file.m_Steps[STEP_JUMP].m_Command == editor::TourCommand::JUMP_TO_STEP &&
 		 file.m_Steps[STEP_JUMP].m_TourStep == static_cast<i32>(STEP_GLOSSY))
 	);
 
@@ -677,30 +677,30 @@ TEST_CASE("TourFileReadsAndChecksItsSteps")
 	TourFile broken = file;
 	broken.m_Steps[3].m_ToNode = 9;
 	std::string error;
-	CHECK(!ReadTourText(Registry(), WriteTourText(Registry(), broken), broken, &error));
+	CHECK(!editor::ReadTourText(Registry(), editor::WriteTourText(Registry(), broken), broken, &error));
 	CHECK(error.find("step 3") != std::string::npos);
 	// The writer and the reader agree: the text written from the file reads back into the same steps.
 	TourFile again;
-	REQUIRE(ReadTourText(Registry(), WriteTourText(Registry(), file), again, &error));
+	REQUIRE(editor::ReadTourText(Registry(), editor::WriteTourText(Registry(), file), again, &error));
 	CHECK((again.m_Steps.size() == file.m_Steps.size() && again.m_Steps[5].m_Input == "base_color"));
 }
 
 TEST_CASE("TourRunsOnAFreshDocumentAndBuildsTheTreeItDescribes")
 {
-	REQUIRE(IsMaterialSceneAvailable());
-	const TourFile file = LoadBasicsTour();
+	REQUIRE(editor::IsMaterialSceneAvailable());
+	const editor::TourFile file = LoadBasicsTour();
 	REQUIRE(!file.m_Steps.empty());
-	TourRun run;
-	REQUIRE(StartTour(run, file, false) == TourStatus::READY);
-	std::unique_ptr<IDocument> document = MakeSceneWithBackend(run.m_File.m_Scene.c_str(), true);
+	editor::TourRun run;
+	REQUIRE(editor::StartTour(run, file, false) == editor::TourStatus::READY);
+	std::unique_ptr<editor::IDocument> document = editor::MakeSceneWithBackend(run.m_File.m_Scene.c_str(), true);
 	REQUIRE(document != nullptr);
 	REQUIRE(document->Material() != nullptr);
-	BeginTour(run, *document);
-	CHECK((run.m_Status == TourStatus::RUNNING && ShownTourStep(run) == nullptr));
+	editor::BeginTour(run, *document);
+	CHECK((run.m_Status == editor::TourStatus::RUNNING && editor::ShownTourStep(run) == nullptr));
 
 	for (u32 step = 0; step <= STEP_GLOSSY; ++step)
 	{
-		REQUIRE(TourNext(run, *document));
+		REQUIRE(editor::TourNext(run, *document));
 		CHECK(run.m_ShownStep == step);
 	}
 
@@ -709,43 +709,43 @@ TEST_CASE("TourRunsOnAFreshDocumentAndBuildsTheTreeItDescribes")
 	document->Update();
 	CHECK(document->Material()->m_IsOk);
 	CHECK(!document->Material()->m_Hlsl.empty());
-	const u32 surface = TourNodeViewIndex(run, *document, static_cast<i32>(SURFACE_NODE));
-	REQUIRE(surface != NO_TOUR_INDEX);
+	const u32 surface = editor::TourNodeViewIndex(run, *document, static_cast<i32>(SURFACE_NODE));
+	REQUIRE(surface != editor::NO_TOUR_INDEX);
 	CHECK(InputValue(*document, surface, "specular_roughness") == GLOSSY_ROUGHNESS);
-	REQUIRE(TourNext(run, *document)); // UNDO
+	REQUIRE(editor::TourNext(run, *document)); // UNDO
 	CHECK(InputValue(*document, surface, "specular_roughness") == DEFAULT_ROUGHNESS);
-	REQUIRE(TourNext(run, *document)); // a new branch
+	REQUIRE(editor::TourNext(run, *document)); // a new branch
 	CHECK(InputValue(*document, surface, "specular_roughness") == ROUGH_ROUGHNESS);
 	const undo::UndoHistory& history = *document->History();
 	const u32 beforeGlossy = undo::FindStepByID(history, run.m_StateBefore[STEP_GLOSSY]);
 	CHECK(undo::ChildCount(history, beforeGlossy) == 2); // two values made from one state
-	REQUIRE(TourNext(run, *document)); // jump to the first branch
+	REQUIRE(editor::TourNext(run, *document)); // jump to the first branch
 	CHECK(InputValue(*document, surface, "specular_roughness") == GLOSSY_ROUGHNESS);
 	CHECK(history.m_Current == undo::FindStepByID(history, run.m_StateAfter[STEP_GLOSSY]));
-	REQUIRE(TourNext(run, *document)); // the last step: text only
-	CHECK(run.m_Status == TourStatus::FINISHED);
-	CHECK(!TourNext(run, *document));
+	REQUIRE(editor::TourNext(run, *document)); // the last step: text only
+	CHECK(run.m_Status == editor::TourStatus::FINISHED);
+	CHECK(!editor::TourNext(run, *document));
 
 	// Back walks the same states in reverse; Next then replays them without new steps.
 	const u32 stepCount = undo::StepCount(history);
-	REQUIRE(TourBack(run, *document)); // before "Your turn": still the jumped-to state
-	REQUIRE(TourBack(run, *document)); // before the jump: specular_roughness 0.8
+	REQUIRE(editor::TourBack(run, *document)); // before "Your turn": still the jumped-to state
+	REQUIRE(editor::TourBack(run, *document)); // before the jump: specular_roughness 0.8
 	CHECK(InputValue(*document, surface, "specular_roughness") == ROUGH_ROUGHNESS);
 
-	while (TourBack(run, *document))
+	while (editor::TourBack(run, *document))
 	{
 	}
 
-	CHECK((ShownTourStep(run) == nullptr && document->View().m_Nodes.empty()));
+	CHECK((editor::ShownTourStep(run) == nullptr && document->View().m_Nodes.empty()));
 
 	for (u32 step = 0; step < BASICS_STEP_COUNT; ++step)
 	{
-		REQUIRE(TourNext(run, *document));
+		REQUIRE(editor::TourNext(run, *document));
 	}
 
 	CHECK(undo::StepCount(history) == stepCount);
-	const u32 replayedSurface = TourNodeViewIndex(run, *document, static_cast<i32>(SURFACE_NODE));
-	REQUIRE(replayedSurface != NO_TOUR_INDEX);
+	const u32 replayedSurface = editor::TourNodeViewIndex(run, *document, static_cast<i32>(SURFACE_NODE));
+	REQUIRE(replayedSurface != editor::NO_TOUR_INDEX);
 	CHECK(InputValue(*document, replayedSurface, "specular_roughness") == GLOSSY_ROUGHNESS);
 	CHECK(run.m_Error.empty());
 	MARK_UNUSED(STEP_UNDO);
@@ -754,31 +754,31 @@ TEST_CASE("TourRunsOnAFreshDocumentAndBuildsTheTreeItDescribes")
 
 TEST_CASE("TourAsksBeforeReplacingUnsavedWork")
 {
-	const TourFile file = LoadBasicsTour();
-	std::unique_ptr<IDocument> document = MakeSceneWithBackend("material", true);
+	const editor::TourFile file = LoadBasicsTour();
+	std::unique_ptr<editor::IDocument> document = editor::MakeSceneWithBackend("material", true);
 	REQUIRE(document != nullptr);
-	TourRun run;
-	CHECK(StartTour(run, file, document->IsModified()) == TourStatus::READY); // nothing to lose
+	editor::TourRun run;
+	CHECK(editor::StartTour(run, file, document->IsModified()) == editor::TourStatus::READY); // nothing to lose
 	const u32 node = 0;
 	document->MoveSelection(std::span<const u32>(&node, 1), {}, { .x = 10.0f, .y = 0.0f });
 	REQUIRE(document->IsModified());
-	CHECK(StartTour(run, file, document->IsModified()) == TourStatus::NEEDS_SAVE_DECISION);
+	CHECK(editor::StartTour(run, file, document->IsModified()) == editor::TourStatus::NEEDS_SAVE_DECISION);
 	// cancel: no tour, the document untouched
-	CHECK(AnswerSaveDecision(run, false) == TourStatus::IDLE);
+	CHECK(editor::AnswerSaveDecision(run, false) == editor::TourStatus::IDLE);
 
 	CHECK(document->IsModified());
-	CHECK(StartTour(run, file, document->IsModified()) == TourStatus::NEEDS_SAVE_DECISION);
+	CHECK(editor::StartTour(run, file, document->IsModified()) == editor::TourStatus::NEEDS_SAVE_DECISION);
 	document->MarkSaved(); // what a successful save does
-	CHECK(AnswerSaveDecision(run, true) == TourStatus::READY);
+	CHECK(editor::AnswerSaveDecision(run, true) == editor::TourStatus::READY);
 	CHECK(!document->IsModified());
 }
 
 TEST_CASE("ATourWaitingForASaveStartsOnlyOnThatSave")
 {
-	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
+	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
 	workspace->m_Engine.m_Registry = &Registry();
-	REQUIRE(LoadScene(*workspace, "showcase"));
-	const std::string path = std::string(PRISMLAB_TOUR_FOLDER) + "node_editor_basics" + TOUR_FILE_EXTENSION;
+	REQUIRE(editor::LoadScene(*workspace, "showcase"));
+	const std::string path = std::string(PRISMLAB_TOUR_FOLDER) + "node_editor_basics" + editor::TOUR_FILE_EXTENSION;
 	const u32 node = 0;
 	workspace->m_Document->MoveSelection(std::span<const u32>(&node, 1), {}, { .x = 10.0f, .y = 0.0f });
 
@@ -789,100 +789,100 @@ TEST_CASE("ATourWaitingForASaveStartsOnlyOnThatSave")
 	REQUIRE(workspace->m_Document->IsModified());
 
 	// The save dialog is cancelled, then Undo goes back to the state saved earlier: the document must stay.
-	REQUIRE(StartTourFromPath(*workspace, path.c_str()));
-	SaveBeforeTour(*workspace);
-	CHECK(workspace->m_FileRequest == FileRequest::SAVE_DOCUMENT);
-	FinishTourAfterSave(*workspace);
+	REQUIRE(editor::StartTourFromPath(*workspace, path.c_str()));
+	editor::SaveBeforeTour(*workspace);
+	CHECK(workspace->m_FileRequest == editor::FileRequest::SAVE_DOCUMENT);
+	editor::FinishTourAfterSave(*workspace);
 	CHECK(workspace->m_IsTourWaitingForSave);
 	REQUIRE(workspace->m_Document->Undo());
 	REQUIRE(!workspace->m_Document->IsModified());
-	FinishTourAfterSave(*workspace);
-	CHECK(workspace->m_Tour.m_Status == TourStatus::IDLE);
+	editor::FinishTourAfterSave(*workspace);
+	CHECK(workspace->m_Tour.m_Status == editor::TourStatus::IDLE);
 	CHECK(!workspace->m_IsTourStartPending);
 	CHECK(!workspace->m_IsTourWaitingForSave);
 	CHECK(workspace->m_Document->CanRedo());
 
 	// A save of the state the document is in starts the tour.
 	REQUIRE(workspace->m_Document->Redo());
-	REQUIRE(StartTourFromPath(*workspace, path.c_str()));
-	SaveBeforeTour(*workspace);
-	FinishTourAfterSave(*workspace);
+	REQUIRE(editor::StartTourFromPath(*workspace, path.c_str()));
+	editor::SaveBeforeTour(*workspace);
+	editor::FinishTourAfterSave(*workspace);
 	workspace->m_Document->MarkSaved(); // what a successful save does
-	FinishTourAfterSave(*workspace);
-	CHECK(workspace->m_Tour.m_Status == TourStatus::READY);
+	editor::FinishTourAfterSave(*workspace);
+	CHECK(workspace->m_Tour.m_Status == editor::TourStatus::READY);
 	CHECK(workspace->m_IsTourStartPending);
 	CHECK(!workspace->m_IsTourWaitingForSave);
 }
 
 TEST_CASE("CancellingASecondTourKeepsTheFirst")
 {
-	const TourFile file = LoadBasicsTour();
+	const editor::TourFile file = LoadBasicsTour();
 	REQUIRE(!file.m_Steps.empty());
-	TourFile second = file;
+	editor::TourFile second = file;
 	second.m_Name = "second";
-	TourRun run;
-	REQUIRE(StartTour(run, file, false) == TourStatus::READY);
-	std::unique_ptr<IDocument> document = MakeSceneWithBackend(run.m_File.m_Scene.c_str(), true);
+	editor::TourRun run;
+	REQUIRE(editor::StartTour(run, file, false) == editor::TourStatus::READY);
+	std::unique_ptr<editor::IDocument> document = editor::MakeSceneWithBackend(run.m_File.m_Scene.c_str(), true);
 	REQUIRE(document != nullptr);
-	BeginTour(run, *document);
-	REQUIRE(TourNext(run, *document));
-	REQUIRE(TourNext(run, *document));
+	editor::BeginTour(run, *document);
+	REQUIRE(editor::TourNext(run, *document));
+	REQUIRE(editor::TourNext(run, *document));
 
-	REQUIRE(StartTour(run, second, true) == TourStatus::NEEDS_SAVE_DECISION);
+	REQUIRE(editor::StartTour(run, second, true) == editor::TourStatus::NEEDS_SAVE_DECISION);
 	// asked for again before an answer
-	REQUIRE(StartTour(run, second, true) == TourStatus::NEEDS_SAVE_DECISION);
+	REQUIRE(editor::StartTour(run, second, true) == editor::TourStatus::NEEDS_SAVE_DECISION);
 
-	CHECK(AnswerSaveDecision(run, false) == TourStatus::RUNNING);
+	CHECK(editor::AnswerSaveDecision(run, false) == editor::TourStatus::RUNNING);
 	CHECK(run.m_File.m_Name == file.m_Name);
 	CHECK(run.m_ShownStep == 1);
-	CHECK(TourNext(run, *document));
+	CHECK(editor::TourNext(run, *document));
 
-	REQUIRE(StartTour(run, second, true) == TourStatus::NEEDS_SAVE_DECISION);
-	CHECK(AnswerSaveDecision(run, true) == TourStatus::READY);
+	REQUIRE(editor::StartTour(run, second, true) == editor::TourStatus::NEEDS_SAVE_DECISION);
+	CHECK(editor::AnswerSaveDecision(run, true) == editor::TourStatus::READY);
 	CHECK(run.m_File.m_Name == second.m_Name);
-	CHECK(run.m_ShownStep == NO_TOUR_INDEX);
+	CHECK(run.m_ShownStep == editor::NO_TOUR_INDEX);
 }
 
 TEST_CASE("ReplacingTheDocumentStopsABegunTour")
 {
-	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
-	LoadScene(*workspace, "empty");
-	constexpr TourStatus BEGUN[] = { TourStatus::RUNNING,
-		TourStatus::FINISHED,
-		TourStatus::NEEDS_SAVE_DECISION };
+	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+	editor::LoadScene(*workspace, "empty");
+	constexpr editor::TourStatus BEGUN[] = { editor::TourStatus::RUNNING,
+		editor::TourStatus::FINISHED,
+		editor::TourStatus::NEEDS_SAVE_DECISION };
 
-	for (const TourStatus status : BEGUN)
+	for (const editor::TourStatus status : BEGUN)
 	{
 		workspace->m_Tour.m_Status = status;
 		workspace->m_IsTourWaitingForSave = true;
-		LoadScene(*workspace, "showcase");
-		CHECK(workspace->m_Tour.m_Status == TourStatus::IDLE);
+		editor::LoadScene(*workspace, "showcase");
+		CHECK(workspace->m_Tour.m_Status == editor::TourStatus::IDLE);
 		CHECK(!workspace->m_IsTourWaitingForSave);
 	}
 
 	// not begun: the load is the tour's own fresh document
-	workspace->m_Tour.m_Status = TourStatus::READY;
-	LoadScene(*workspace, "empty");
-	CHECK(workspace->m_Tour.m_Status == TourStatus::READY);
+	workspace->m_Tour.m_Status = editor::TourStatus::READY;
+	editor::LoadScene(*workspace, "empty");
+	CHECK(workspace->m_Tour.m_Status == editor::TourStatus::READY);
 }
 
 // Close ends the run, which frees its steps, in the middle of the frame that still has the highlight to draw.
 TEST_CASE("TheFrameThatClosesATourOnItsLastStepDrawsNoHighlight")
 {
 	const HeadlessUI headless;
-	REQUIRE(IsMaterialSceneAvailable());
-	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
-	InitializeWorkspace(*workspace, { .m_Scene = "empty", .m_IsScripted = true }, { .m_Registry = &Registry() });
+	REQUIRE(editor::IsMaterialSceneAvailable());
+	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+	editor::InitializeWorkspace(*workspace, { .m_Scene = "empty", .m_IsScripted = true }, { .m_Registry = &Registry() });
 
-	const std::string path = std::string(PRISMLAB_TOUR_FOLDER) + "node_editor_basics" + TOUR_FILE_EXTENSION;
-	REQUIRE(StartTourFromPath(*workspace, path.c_str()));
+	const std::string path = std::string(PRISMLAB_TOUR_FOLDER) + "node_editor_basics" + editor::TOUR_FILE_EXTENSION;
+	REQUIRE(editor::StartTourFromPath(*workspace, path.c_str()));
 	DrawEditorFrame(*workspace); // begins the tour on its fresh document
-	REQUIRE(workspace->m_Tour.m_Status == TourStatus::RUNNING);
+	REQUIRE(workspace->m_Tour.m_Status == editor::TourStatus::RUNNING);
 	CHECK(workspace->m_Document->Material() != nullptr);
 
-	while (workspace->m_Tour.m_Status == TourStatus::RUNNING)
+	while (workspace->m_Tour.m_Status == editor::TourStatus::RUNNING)
 	{
-		REQUIRE(TourNext(workspace->m_Tour, *workspace->m_Document));
+		REQUIRE(editor::TourNext(workspace->m_Tour, *workspace->m_Document));
 	}
 
 	for (u32 frame = 0; frame < SETTLE_FRAMES; ++frame)
@@ -897,21 +897,21 @@ TEST_CASE("TheFrameThatClosesATourOnItsLastStepDrawsNoHighlight")
 	REQUIRE(tourWindow != nullptr);
 	ImGui::ActivateItemByID(tourWindow->GetID("Close"));
 	DrawEditorFrame(*workspace);
-	CHECK(workspace->m_Tour.m_Status == TourStatus::IDLE);
+	CHECK(workspace->m_Tour.m_Status == editor::TourStatus::IDLE);
 	CHECK(ImGui::GetForegroundDrawList(ImGui::GetMainViewport())->VtxBuffer.Size == 0);
 }
 
 TEST_CASE("TheTitleBarCloseDropsATourThatWaitsForASave")
 {
 	const HeadlessUI headless;
-	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
-	InitializeWorkspace(*workspace, { .m_Scene = "material" }, { .m_Registry = &Registry() });
+	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+	editor::InitializeWorkspace(*workspace, { .m_Scene = "material" }, { .m_Registry = &Registry() });
 	const u32 node = 0;
 	workspace->m_Document->MoveSelection(std::span<const u32>(&node, 1), {}, { .x = 10.0f, .y = 0.0f });
 
-	const std::string path = std::string(PRISMLAB_TOUR_FOLDER) + "node_editor_basics" + TOUR_FILE_EXTENSION;
-	REQUIRE(StartTourFromPath(*workspace, path.c_str()));
-	SaveBeforeTour(*workspace);
+	const std::string path = std::string(PRISMLAB_TOUR_FOLDER) + "node_editor_basics" + editor::TOUR_FILE_EXTENSION;
+	REQUIRE(editor::StartTourFromPath(*workspace, path.c_str()));
+	editor::SaveBeforeTour(*workspace);
 
 	for (u32 frame = 0; frame < SETTLE_FRAMES; ++frame)
 	{
@@ -922,7 +922,7 @@ TEST_CASE("TheTitleBarCloseDropsATourThatWaitsForASave")
 	REQUIRE(tourWindow != nullptr);
 	ImGui::ActivateItemByID(tourWindow->GetID("#CLOSE"));
 	DrawEditorFrame(*workspace);
-	CHECK(workspace->m_Tour.m_Status == TourStatus::IDLE);
+	CHECK(workspace->m_Tour.m_Status == editor::TourStatus::IDLE);
 	CHECK(!workspace->m_IsTourWaitingForSave);
 	CHECK(workspace->m_Document->IsModified());
 }
@@ -930,17 +930,17 @@ TEST_CASE("TheTitleBarCloseDropsATourThatWaitsForASave")
 TEST_CASE("TheMenuHighlightOutlinesTheMenuBar")
 {
 	const HeadlessUI headless;
-	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
-	InitializeWorkspace(*workspace, { .m_Scene = "empty", .m_IsScripted = true }, { .m_Registry = &Registry() });
+	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+	editor::InitializeWorkspace(*workspace, { .m_Scene = "empty", .m_IsScripted = true }, { .m_Registry = &Registry() });
 
-	TourFile file;
+	editor::TourFile file;
 	file.m_Scene = "empty";
 	file.m_Steps.resize(1);
 	file.m_Steps[0].m_Highlight = "menu";
-	StartTour(workspace->m_Tour, file, false);
+	editor::StartTour(workspace->m_Tour, file, false);
 	workspace->m_IsTourStartPending = true;
 	DrawEditorFrame(*workspace); // begins the tour on its fresh document
-	REQUIRE(TourNext(workspace->m_Tour, *workspace->m_Document));
+	REQUIRE(editor::TourNext(workspace->m_Tour, *workspace->m_Document));
 
 	for (u32 frame = 0; frame < SETTLE_FRAMES; ++frame)
 	{
@@ -953,8 +953,8 @@ TEST_CASE("TheMenuHighlightOutlinesTheMenuBar")
 TEST_CASE("EditsMadeWhileTypingAreOneUndoStep")
 {
 	const HeadlessUI headless;
-	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
-	InitializeWorkspace(*workspace, { .m_Scene = "material", .m_IsScripted = true }, { .m_Registry = &Registry() });
+	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+	editor::InitializeWorkspace(*workspace, { .m_Scene = "material", .m_IsScripted = true }, { .m_Registry = &Registry() });
 
 	for (u32 frame = 0; frame < SETTLE_FRAMES; ++frame)
 	{
@@ -977,7 +977,7 @@ TEST_CASE("EditsMadeWhileTypingAreOneUndoStep")
 
 		ImGui::InputText("hex", text, sizeof(text));
 		ImGui::End();
-		DrawWorkspace(*workspace, FRAMES_PER_SECOND);
+		editor::DrawWorkspace(*workspace, FRAMES_PER_SECOND);
 		ImGui::Render();
 	};
 
@@ -988,7 +988,7 @@ TEST_CASE("EditsMadeWhileTypingAreOneUndoStep")
 
 	REQUIRE(ImGui::GetIO().WantTextInput);
 
-	IDocument& document = *workspace->m_Document;
+	editor::IDocument& document = *workspace->m_Document;
 	const undo::UndoHistory& history = *document.History();
 	const u32 before = undo::StepCount(history);
 	document.SetSocketColor
@@ -1053,15 +1053,15 @@ TEST_CASE("EditsMadeWhileTypingAreOneUndoStep")
 TEST_CASE("TheResetButtonOfAVectorInputStandsBesideAllItsFields")
 {
 	const HeadlessUI headless;
-	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
-	InitializeWorkspace(*workspace, { .m_Scene = "empty", .m_IsScripted = true }, { .m_Registry = &Registry() });
+	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+	editor::InitializeWorkspace(*workspace, { .m_Scene = "empty", .m_IsScripted = true }, { .m_Registry = &Registry() });
 
 	for (u32 frame = 0; frame < SETTLE_FRAMES; ++frame)
 	{
 		DrawEditorFrame(*workspace);
 	}
 
-	IDocument& document = *workspace->m_Document;
+	editor::IDocument& document = *workspace->m_Document;
 	const u32 node = document.AddNode(TypeIndex(document, "Mapping"), { .x = 0.0f, .y = 0.0f });
 	REQUIRE(node != ui::INVALID_INDEX);
 	const ui::NodeRow row = document.View().m_Nodes[node];
@@ -1069,7 +1069,7 @@ TEST_CASE("TheResetButtonOfAVectorInputStandsBesideAllItsFields")
 	REQUIRE(document.View().m_Sockets[vectorInput].m_Type == ui::SocketType::VECTOR);
 	document.SetSocketComponent(vectorInput, 0, 2.0f);
 	workspace->m_Canvas.m_IsNodeSelected = { 1 };
-	WidgetProbe probe;
+	editor::WidgetProbe probe;
 	workspace->m_Probe = &probe;
 
 	for (u32 frame = 0; frame < SETTLE_FRAMES; ++frame)
@@ -1081,7 +1081,7 @@ TEST_CASE("TheResetButtonOfAVectorInputStandsBesideAllItsFields")
 	f32 rowHeight = 0.0f;
 	f32 vectorButtonHeight = 0.0f;
 
-	for (const ResetButtonRect& button : probe.m_ResetButtonRects)
+	for (const editor::ResetButtonRect& button : probe.m_ResetButtonRects)
 	{
 		const f32 height = button.m_Rect.max.y - button.m_Rect.min.y;
 
@@ -1101,61 +1101,61 @@ TEST_CASE("TheResetButtonOfAVectorInputStandsBesideAllItsFields")
 
 TEST_CASE("ModifiedDocumentAsksBeforeItIsDiscarded")
 {
-	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
-	REQUIRE(LoadScene(*workspace, "showcase"));
+	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+	REQUIRE(editor::LoadScene(*workspace, "showcase"));
 	// Nothing unsaved: every request runs at once.
-	CHECK(RequestDiscard(*workspace, DiscardAction::QUIT, ""));
+	CHECK(editor::RequestDiscard(*workspace, editor::DiscardAction::QUIT, ""));
 	CHECK(workspace->m_IsQuitRequested);
 	workspace->m_IsQuitRequested = false;
 
 	const u32 node = 0;
 	workspace->m_Document->MoveSelection(std::span<const u32>(&node, 1), {}, { .x = 10.0f, .y = 0.0f });
 
-	const IDocument* const edited = workspace->m_Document.get();
+	const editor::IDocument* const edited = workspace->m_Document.get();
 	const u32 editedRevision = edited->Revision();
 	// Unsaved changes: the request waits and nothing else changes, also after Cancel.
-	CHECK(!RequestDiscard(*workspace, DiscardAction::QUIT, ""));
-	CHECK(!RequestDiscard(*workspace, DiscardAction::OPEN_DOCUMENT, ""));
-	CHECK(!RequestDiscard(*workspace, DiscardAction::IMPORT_MATERIALX, ""));
-	CHECK(!RequestDiscard(*workspace, DiscardAction::NEW_SCENE, "empty"));
-	CHECK(workspace->m_PendingDiscard == DiscardAction::NEW_SCENE);
-	AnswerDiscardQuestion(*workspace, DiscardAnswer::CANCEL);
-	CHECK(workspace->m_PendingDiscard == DiscardAction::NONE);
+	CHECK(!editor::RequestDiscard(*workspace, editor::DiscardAction::QUIT, ""));
+	CHECK(!editor::RequestDiscard(*workspace, editor::DiscardAction::OPEN_DOCUMENT, ""));
+	CHECK(!editor::RequestDiscard(*workspace, editor::DiscardAction::IMPORT_MATERIALX, ""));
+	CHECK(!editor::RequestDiscard(*workspace, editor::DiscardAction::NEW_SCENE, "empty"));
+	CHECK(workspace->m_PendingDiscard == editor::DiscardAction::NEW_SCENE);
+	editor::AnswerDiscardQuestion(*workspace, editor::DiscardAnswer::CANCEL);
+	CHECK(workspace->m_PendingDiscard == editor::DiscardAction::NONE);
 	CHECK(!workspace->m_IsQuitRequested);
 	CHECK(workspace->m_PendingScene.empty());
-	CHECK(workspace->m_FileRequest == FileRequest::NONE);
+	CHECK(workspace->m_FileRequest == editor::FileRequest::NONE);
 	CHECK(workspace->m_Document.get() == edited);
 	CHECK((edited->Revision() == editedRevision && edited->IsModified()));
 	// A showcase scene cannot be saved: Save does nothing and the question stays.
-	CHECK(!RequestDiscard(*workspace, DiscardAction::NEW_SCENE, "empty"));
-	AnswerDiscardQuestion(*workspace, DiscardAnswer::SAVE);
-	CHECK((workspace->m_PendingDiscard == DiscardAction::NEW_SCENE &&
+	CHECK(!editor::RequestDiscard(*workspace, editor::DiscardAction::NEW_SCENE, "empty"));
+	editor::AnswerDiscardQuestion(*workspace, editor::DiscardAnswer::SAVE);
+	CHECK((workspace->m_PendingDiscard == editor::DiscardAction::NEW_SCENE &&
 		!workspace->m_IsDiscardWaitingForSave));
 
-	AnswerDiscardQuestion(*workspace, DiscardAnswer::DISCARD);
+	editor::AnswerDiscardQuestion(*workspace, editor::DiscardAnswer::DISCARD);
 	CHECK(workspace->m_PendingScene == "empty");
-	CHECK(workspace->m_PendingDiscard == DiscardAction::NONE);
+	CHECK(workspace->m_PendingDiscard == editor::DiscardAction::NONE);
 	// The allowed request holds for the state it was allowed for, not for a later edit made while a dialog is open.
-	CHECK(IsReplacementStillAllowed(*workspace, DiscardAction::OPEN_DOCUMENT));
+	CHECK(editor::IsReplacementStillAllowed(*workspace, editor::DiscardAction::OPEN_DOCUMENT));
 	workspace->m_Document->MoveSelection(std::span<const u32>(&node, 1), {}, { .x = 0.0f, .y = 10.0f });
 
-	CHECK(!IsReplacementStillAllowed(*workspace, DiscardAction::OPEN_DOCUMENT));
-	CHECK(workspace->m_PendingDiscard == DiscardAction::OPEN_DOCUMENT);
+	CHECK(!editor::IsReplacementStillAllowed(*workspace, editor::DiscardAction::OPEN_DOCUMENT));
+	CHECK(workspace->m_PendingDiscard == editor::DiscardAction::OPEN_DOCUMENT);
 	// A saved document needs no answer any more.
 	workspace->m_IsDiscardWaitingForSave = true;
-	FinishDiscardAfterSave(*workspace);
-	CHECK(workspace->m_PendingDiscard == DiscardAction::OPEN_DOCUMENT); // still unsaved
+	editor::FinishDiscardAfterSave(*workspace);
+	CHECK(workspace->m_PendingDiscard == editor::DiscardAction::OPEN_DOCUMENT); // still unsaved
 	workspace->m_Document->MarkSaved();
-	FinishDiscardAfterSave(*workspace);
-	CHECK(workspace->m_PendingDiscard == DiscardAction::NONE);
-	CHECK(workspace->m_FileRequest == FileRequest::OPEN_DOCUMENT);
+	editor::FinishDiscardAfterSave(*workspace);
+	CHECK(workspace->m_PendingDiscard == editor::DiscardAction::NONE);
+	CHECK(workspace->m_FileRequest == editor::FileRequest::OPEN_DOCUMENT);
 }
 
 TEST_CASE("ControlNAsksBeforeItReplacesAModifiedDocument")
 {
 	const HeadlessUI headless;
-	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
-	InitializeWorkspace(*workspace, { .m_Scene = "showcase" }, { .m_Registry = &Registry() });
+	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+	editor::InitializeWorkspace(*workspace, { .m_Scene = "showcase" }, { .m_Registry = &Registry() });
 
 	for (u32 frame = 0; frame < SETTLE_FRAMES; ++frame)
 	{
@@ -1170,8 +1170,8 @@ TEST_CASE("ControlNAsksBeforeItReplacesAModifiedDocument")
 	DrawEditorFrame(*workspace);
 	io.AddKeyEvent(ImGuiKey_N, true);
 	DrawEditorFrame(*workspace);
-	CHECK(workspace->m_PendingDiscard == DiscardAction::NEW_SCENE);
-	CHECK(workspace->m_PendingDiscardTarget == NEW_DOCUMENT_SCENE);
+	CHECK(workspace->m_PendingDiscard == editor::DiscardAction::NEW_SCENE);
+	CHECK(workspace->m_PendingDiscardTarget == editor::NEW_DOCUMENT_SCENE);
 	io.AddKeyEvent(ImGuiKey_N, false);
 	io.AddKeyEvent(ImGuiMod_Ctrl, false);
 	DrawEditorFrame(*workspace);
@@ -1180,15 +1180,15 @@ TEST_CASE("ControlNAsksBeforeItReplacesAModifiedDocument")
 TEST_CASE("ControlShiftSAsksForAFileNameAlsoWhenSaveHasOne")
 {
 	const HeadlessUI headless;
-	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
-	InitializeWorkspace(*workspace, { .m_Scene = NEW_DOCUMENT_SCENE }, { .m_Registry = &Registry() });
+	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+	editor::InitializeWorkspace(*workspace, { .m_Scene = editor::NEW_DOCUMENT_SCENE }, { .m_Registry = &Registry() });
 
 	for (u32 frame = 0; frame < SETTLE_FRAMES; ++frame)
 	{
 		DrawEditorFrame(*workspace);
 	}
 
-	REQUIRE(CanSaveDocument(*workspace));
+	REQUIRE(editor::CanSaveDocument(*workspace));
 	workspace->m_DocumentPath = "save_as_tests.prismdoc"; // Save would write here without asking
 	ImGuiIO& io = ImGui::GetIO();
 	io.AddKeyEvent(ImGuiMod_Ctrl, true);
@@ -1196,7 +1196,7 @@ TEST_CASE("ControlShiftSAsksForAFileNameAlsoWhenSaveHasOne")
 	DrawEditorFrame(*workspace);
 	io.AddKeyEvent(ImGuiKey_S, true);
 	DrawEditorFrame(*workspace);
-	CHECK(workspace->m_FileRequest == FileRequest::SAVE_DOCUMENT);
+	CHECK(workspace->m_FileRequest == editor::FileRequest::SAVE_DOCUMENT);
 	io.AddKeyEvent(ImGuiKey_S, false);
 	io.AddKeyEvent(ImGuiMod_Shift, false);
 	io.AddKeyEvent(ImGuiMod_Ctrl, false);
@@ -1206,8 +1206,8 @@ TEST_CASE("ControlShiftSAsksForAFileNameAlsoWhenSaveHasOne")
 TEST_CASE("F1OpensTheKeyboardShortcutsWindow")
 {
 	const HeadlessUI headless;
-	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
-	InitializeWorkspace(*workspace, { .m_Scene = "material", .m_IsScripted = true }, { .m_Registry = &Registry() });
+	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+	editor::InitializeWorkspace(*workspace, { .m_Scene = "material", .m_IsScripted = true }, { .m_Registry = &Registry() });
 
 	for (u32 frame = 0; frame < SETTLE_FRAMES; ++frame)
 	{
@@ -1226,10 +1226,10 @@ TEST_CASE("F1OpensTheKeyboardShortcutsWindow")
 
 TEST_CASE("EveryCommandWithAShortcutIsInTheKeyboardShortcutRows")
 {
-	const std::vector<ShortcutRow> listed = KeyboardShortcutRows();
+	const std::vector<editor::ShortcutRow> listed = editor::KeyboardShortcutRows();
 	u32 shortcutCount = 0;
 
-	for (const ShortcutRow& command : CommandShortcutRows())
+	for (const editor::ShortcutRow& command : editor::CommandShortcutRows())
 	{
 		if (command.m_Keys.empty())
 		{
@@ -1237,7 +1237,7 @@ TEST_CASE("EveryCommandWithAShortcutIsInTheKeyboardShortcutRows")
 		}
 
 		++shortcutCount;
-		const auto isSameRow = [&command](const ShortcutRow& row)
+		const auto isSameRow = [&command](const editor::ShortcutRow& row)
 		{
 			return row.m_Area == command.m_Area && row.m_Keys == command.m_Keys && row.m_Action == command.m_Action;
 		};
@@ -1248,32 +1248,32 @@ TEST_CASE("EveryCommandWithAShortcutIsInTheKeyboardShortcutRows")
 
 	CHECK(shortcutCount > 0);
 	// the rows of one area stand together
-	CHECK(std::ranges::is_sorted(listed, {}, &ShortcutRow::m_Area));
+	CHECK(std::ranges::is_sorted(listed, {}, &editor::ShortcutRow::m_Area));
 }
 
 TEST_CASE("QuitAsksAboutUnsavedOutlinerEdits")
 {
 	constexpr const char* SCENE_PATH = "quit_tests_scene.json";
-	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
-	REQUIRE(LoadScene(*workspace, "showcase"));
-	OutlinerPanel& outliner = workspace->m_OutlinerPanel;
+	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+	REQUIRE(editor::LoadScene(*workspace, "showcase"));
+	editor::OutlinerPanel& outliner = workspace->m_OutlinerPanel;
 	outliner.m_Registry = &Registry();
 	std::snprintf(outliner.m_ScenePath, sizeof(outliner.m_ScenePath), "%s", SCENE_PATH);
-	OutlinerAddNode(outliner, {}, "unsaved");
+	editor::OutlinerAddNode(outliner, {}, "unsaved");
 	REQUIRE(!workspace->m_Document->IsModified());
 	// A new document leaves the Outliner scene alone: nothing to ask.
-	CHECK(RequestDiscard(*workspace, DiscardAction::NEW_SCENE, "empty"));
+	CHECK(editor::RequestDiscard(*workspace, editor::DiscardAction::NEW_SCENE, "empty"));
 	// A quit loses it: the question comes, and Cancel keeps everything.
-	CHECK(!RequestDiscard(*workspace, DiscardAction::QUIT, ""));
+	CHECK(!editor::RequestDiscard(*workspace, editor::DiscardAction::QUIT, ""));
 	CHECK(!workspace->m_IsQuitRequested);
-	AnswerDiscardQuestion(*workspace, DiscardAnswer::CANCEL);
+	editor::AnswerDiscardQuestion(*workspace, editor::DiscardAnswer::CANCEL);
 	CHECK(outliner.m_HasUnsavedEdits);
 	// Save writes the scene without a file dialog, and then the quit runs.
-	CHECK(!RequestDiscard(*workspace, DiscardAction::QUIT, ""));
-	AnswerDiscardQuestion(*workspace, DiscardAnswer::SAVE);
+	CHECK(!editor::RequestDiscard(*workspace, editor::DiscardAction::QUIT, ""));
+	editor::AnswerDiscardQuestion(*workspace, editor::DiscardAnswer::SAVE);
 	CHECK(!outliner.m_HasUnsavedEdits);
-	CHECK(workspace->m_FileRequest == FileRequest::NONE);
-	FinishDiscardAfterSave(*workspace);
+	CHECK(workspace->m_FileRequest == editor::FileRequest::NONE);
+	editor::FinishDiscardAfterSave(*workspace);
 	CHECK(workspace->m_IsQuitRequested);
 	workspace->m_IsQuitRequested = false;
 	// With an unsaved document that cannot be saved too, Save writes the scene and the question stays.
@@ -1281,147 +1281,147 @@ TEST_CASE("QuitAsksAboutUnsavedOutlinerEdits")
 	const u32 node = 0;
 	workspace->m_Document->MoveSelection(std::span<const u32>(&node, 1), {}, { .x = 10.0f, .y = 0.0f });
 
-	CHECK(!RequestDiscard(*workspace, DiscardAction::QUIT, ""));
-	AnswerDiscardQuestion(*workspace, DiscardAnswer::SAVE);
-	FinishDiscardAfterSave(*workspace);
+	CHECK(!editor::RequestDiscard(*workspace, editor::DiscardAction::QUIT, ""));
+	editor::AnswerDiscardQuestion(*workspace, editor::DiscardAnswer::SAVE);
+	editor::FinishDiscardAfterSave(*workspace);
 	CHECK(!outliner.m_HasUnsavedEdits);
-	CHECK(workspace->m_PendingDiscard == DiscardAction::QUIT);
+	CHECK(workspace->m_PendingDiscard == editor::DiscardAction::QUIT);
 	CHECK(!workspace->m_IsQuitRequested);
 	std::remove(SCENE_PATH);
 }
 
 TEST_CASE("ALateSaveDialogAnswerDoesNotWriteAnotherDocument")
 {
-	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
-	REQUIRE(LoadScene(*workspace, "empty"));
+	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+	REQUIRE(editor::LoadScene(*workspace, "empty"));
 	const u32 serial = workspace->m_DocumentSerial;
-	CHECK(IsSaveStillAllowed(*workspace, serial));
+	CHECK(editor::IsSaveStillAllowed(*workspace, serial));
 	// A request made while a dialog is open waits for it.
-	workspace->m_FileRequest = FileRequest::OPEN_DOCUMENT;
-	CHECK(TakeFileRequest(*workspace, true) == FileRequest::NONE);
-	CHECK(workspace->m_FileRequest == FileRequest::OPEN_DOCUMENT);
-	CHECK(TakeFileRequest(*workspace, false) == FileRequest::OPEN_DOCUMENT);
-	CHECK(workspace->m_FileRequest == FileRequest::NONE);
+	workspace->m_FileRequest = editor::FileRequest::OPEN_DOCUMENT;
+	CHECK(editor::TakeFileRequest(*workspace, true) == editor::FileRequest::NONE);
+	CHECK(workspace->m_FileRequest == editor::FileRequest::OPEN_DOCUMENT);
+	CHECK(editor::TakeFileRequest(*workspace, false) == editor::FileRequest::OPEN_DOCUMENT);
+	CHECK(workspace->m_FileRequest == editor::FileRequest::NONE);
 	// Another document: a waiting save is dropped, and the open dialog's answer writes nothing.
-	workspace->m_FileRequest = FileRequest::SAVE_DOCUMENT;
-	REQUIRE(LoadScene(*workspace, "showcase"));
-	CHECK(workspace->m_FileRequest == FileRequest::NONE);
-	CHECK(!IsSaveStillAllowed(*workspace, serial));
+	workspace->m_FileRequest = editor::FileRequest::SAVE_DOCUMENT;
+	REQUIRE(editor::LoadScene(*workspace, "showcase"));
+	CHECK(workspace->m_FileRequest == editor::FileRequest::NONE);
+	CHECK(!editor::IsSaveStillAllowed(*workspace, serial));
 }
 
 TEST_CASE("AQuitQuestionSurvivesANewDocumentThatWasAllowedBefore")
 {
 	const HeadlessUI headless;
-	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
-	InitializeWorkspace(*workspace, { .m_Scene = "showcase" }, { .m_Registry = &Registry() });
+	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+	editor::InitializeWorkspace(*workspace, { .m_Scene = "showcase" }, { .m_Registry = &Registry() });
 	const u32 node = 0;
 	workspace->m_Document->MoveSelection(std::span<const u32>(&node, 1), {}, { .x = 10.0f, .y = 0.0f });
 
 	// Open was allowed, and the window is closed while its file dialog is up.
-	CHECK(!RequestDiscard(*workspace, DiscardAction::OPEN_DOCUMENT, ""));
-	AnswerDiscardQuestion(*workspace, DiscardAnswer::DISCARD);
-	CHECK(!RequestDiscard(*workspace, DiscardAction::QUIT, ""));
-	CHECK(!IsReplacementStillAllowed(*workspace, DiscardAction::OPEN_DOCUMENT));
-	CHECK(workspace->m_PendingDiscard == DiscardAction::QUIT);
+	CHECK(!editor::RequestDiscard(*workspace, editor::DiscardAction::OPEN_DOCUMENT, ""));
+	editor::AnswerDiscardQuestion(*workspace, editor::DiscardAnswer::DISCARD);
+	CHECK(!editor::RequestDiscard(*workspace, editor::DiscardAction::QUIT, ""));
+	CHECK(!editor::IsReplacementStillAllowed(*workspace, editor::DiscardAction::OPEN_DOCUMENT));
+	CHECK(workspace->m_PendingDiscard == editor::DiscardAction::QUIT);
 	// A new scene was allowed, and the window is closed before the frame that would load it.
-	AnswerDiscardQuestion(*workspace, DiscardAnswer::CANCEL);
-	CHECK(!RequestDiscard(*workspace, DiscardAction::NEW_SCENE, "empty"));
-	AnswerDiscardQuestion(*workspace, DiscardAnswer::DISCARD);
-	CHECK(!RequestDiscard(*workspace, DiscardAction::QUIT, ""));
+	AnswerDiscardQuestion(*workspace, editor::DiscardAnswer::CANCEL);
+	CHECK(!editor::RequestDiscard(*workspace, editor::DiscardAction::NEW_SCENE, "empty"));
+	editor::AnswerDiscardQuestion(*workspace, editor::DiscardAnswer::DISCARD);
+	CHECK(!editor::RequestDiscard(*workspace, editor::DiscardAction::QUIT, ""));
 	const u32 serial = workspace->m_DocumentSerial;
 	DrawEditorFrame(*workspace);
 	CHECK(workspace->m_DocumentSerial == serial);
-	CHECK(workspace->m_PendingDiscard == DiscardAction::QUIT);
-	AnswerDiscardQuestion(*workspace, DiscardAnswer::CANCEL);
+	CHECK(workspace->m_PendingDiscard == editor::DiscardAction::QUIT);
+	editor::AnswerDiscardQuestion(*workspace, editor::DiscardAnswer::CANCEL);
 	DrawEditorFrame(*workspace);
 	CHECK(workspace->m_DocumentSerial == serial + 1);
 }
 
 TEST_CASE("AnAllowedReplacementDoesNotCoverAnotherDocument")
 {
-	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
-	REQUIRE(LoadScene(*workspace, "showcase"));
+	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+	REQUIRE(editor::LoadScene(*workspace, "showcase"));
 	const u32 node = 0;
 	workspace->m_Document->MoveSelection(std::span<const u32>(&node, 1), {}, { .x = 10.0f, .y = 0.0f });
 
-	CHECK(!RequestDiscard(*workspace, DiscardAction::OPEN_DOCUMENT, ""));
-	AnswerDiscardQuestion(*workspace, DiscardAnswer::DISCARD);
-	CHECK(IsReplacementStillAllowed(*workspace, DiscardAction::OPEN_DOCUMENT));
+	CHECK(!editor::RequestDiscard(*workspace, editor::DiscardAction::OPEN_DOCUMENT, ""));
+	editor::AnswerDiscardQuestion(*workspace, editor::DiscardAnswer::DISCARD);
+	CHECK(editor::IsReplacementStillAllowed(*workspace, editor::DiscardAction::OPEN_DOCUMENT));
 	// While the dialog is open another document arrives, and the same edit brings it to the allowed revision.
-	REQUIRE(LoadScene(*workspace, "showcase"));
+	REQUIRE(editor::LoadScene(*workspace, "showcase"));
 	workspace->m_Document->MoveSelection(std::span<const u32>(&node, 1), {}, { .x = 10.0f, .y = 0.0f });
 
 	REQUIRE(workspace->m_Document->IsModified());
 	REQUIRE(workspace->m_Document->Revision() == workspace->m_DiscardAllowedRevision);
-	CHECK(!IsReplacementStillAllowed(*workspace, DiscardAction::OPEN_DOCUMENT));
-	CHECK(workspace->m_PendingDiscard == DiscardAction::OPEN_DOCUMENT);
+	CHECK(!editor::IsReplacementStillAllowed(*workspace, editor::DiscardAction::OPEN_DOCUMENT));
+	CHECK(workspace->m_PendingDiscard == editor::DiscardAction::OPEN_DOCUMENT);
 }
 
 TEST_CASE("ScriptedRunsNeverAskBeforeDiscarding")
 {
-	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
+	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
 	workspace->m_Options.m_IsScripted = true;
-	REQUIRE(LoadScene(*workspace, "showcase"));
+	REQUIRE(editor::LoadScene(*workspace, "showcase"));
 	const u32 node = 0;
 	workspace->m_Document->MoveSelection(std::span<const u32>(&node, 1), {}, { .x = 10.0f, .y = 0.0f });
 
 	REQUIRE(workspace->m_Document->IsModified());
-	CHECK(RequestDiscard(*workspace, DiscardAction::QUIT, ""));
+	CHECK(editor::RequestDiscard(*workspace, editor::DiscardAction::QUIT, ""));
 	CHECK(workspace->m_IsQuitRequested);
-	CHECK(workspace->m_PendingDiscard == DiscardAction::NONE);
+	CHECK(workspace->m_PendingDiscard == editor::DiscardAction::NONE);
 }
 
 TEST_CASE("DeleteIsAvailableForSelectedFramesAlone")
 {
-	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
-	REQUIRE(LoadScene(*workspace, "showcase"));
+	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+	REQUIRE(editor::LoadScene(*workspace, "showcase"));
 	const ui::GraphView view = workspace->m_Document->View();
 	REQUIRE((!view.m_Nodes.empty() && !view.m_Frames.empty()));
 	workspace->m_Canvas.m_IsNodeSelected.Assign(static_cast<u32>(view.m_Nodes.size()), false);
 	workspace->m_Canvas.m_IsFrameSelected.Assign(static_cast<u32>(view.m_Frames.size()), false);
-	CHECK(!CanDeleteSelection(*workspace));
+	CHECK(!editor::CanDeleteSelection(*workspace));
 	workspace->m_Canvas.m_IsFrameSelected.Set(0);
-	CHECK(CanDeleteSelection(*workspace));
+	CHECK(editor::CanDeleteSelection(*workspace));
 	workspace->m_Canvas.m_IsFrameSelected.Clear(0);
 	workspace->m_Canvas.m_IsNodeSelected.Set(0);
-	CHECK(CanDeleteSelection(*workspace));
+	CHECK(editor::CanDeleteSelection(*workspace));
 }
 
 TEST_CASE("DeleteIsAvailableForASelectedLinkAlone")
 {
-	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
-	REQUIRE(LoadScene(*workspace, "showcase"));
+	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+	REQUIRE(editor::LoadScene(*workspace, "showcase"));
 	const ui::GraphView view = workspace->m_Document->View();
 	REQUIRE(!view.m_Links.empty());
 	workspace->m_Canvas.m_IsNodeSelected.Assign(static_cast<u32>(view.m_Nodes.size()), false);
 	workspace->m_Canvas.m_IsFrameSelected.Assign(static_cast<u32>(view.m_Frames.size()), false);
 
 	ui::SelectLink(workspace->m_Canvas, view, 0);
-	CHECK(CanDeleteSelection(*workspace));
+	CHECK(editor::CanDeleteSelection(*workspace));
 }
 
 TEST_CASE("TheContextMenuGoesStaleWhenTheDocumentChanges")
 {
-	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
-	REQUIRE(LoadScene(*workspace, "showcase"));
+	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+	REQUIRE(editor::LoadScene(*workspace, "showcase"));
 	const u32 node = 0;
 	workspace->m_Document->MoveSelection(std::span<const u32>(&node, 1), {}, { .x = 10.0f, .y = 0.0f });
 
 	// what opening the menu stores
 	workspace->m_ContextMenuRevision = workspace->m_Document->Revision();
 
-	CHECK(IsContextMenuCurrent(*workspace));
+	CHECK(editor::IsContextMenuCurrent(*workspace));
 	REQUIRE(workspace->m_Document->Undo());
-	CHECK(!IsContextMenuCurrent(*workspace));
+	CHECK(!editor::IsContextMenuCurrent(*workspace));
 }
 
 TEST_CASE("StartupOptionsThatNameNothingFailTheRun")
 {
 	const HeadlessUI headless;
-	const auto startupFailure = [](const WorkspaceOptions& options)
+	const auto startupFailure = [](const editor::WorkspaceOptions& options)
 	{
-		const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
-		InitializeWorkspace(*workspace, options, { .m_Registry = &Registry() });
+		const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+		editor::InitializeWorkspace(*workspace, options, { .m_Registry = &Registry() });
 
 		return workspace->m_StartupFailure;
 	};
@@ -1431,8 +1431,8 @@ TEST_CASE("StartupOptionsThatNameNothingFailTheRun")
 	CHECK(!startupFailure({ .m_OpenPanel = "schedule-nothing" }).empty());
 
 	// A run of three frames, the shortest headless one, applies what was asked for.
-	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
-	InitializeWorkspace(*workspace, { .m_OpenPanel = "search", .m_IsScripted = true }, { .m_Registry = &Registry() });
+	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+	editor::InitializeWorkspace(*workspace, { .m_OpenPanel = "search", .m_IsScripted = true }, { .m_Registry = &Registry() });
 
 	for (u32 frame = 0; frame < 3; ++frame)
 	{
@@ -1448,10 +1448,10 @@ TEST_CASE("StartupOptionsThatNameNothingFailTheRun")
 TEST_CASE("TheStartupImportOpensAMaterialXExample")
 {
 	const HeadlessUI headless;
-	REQUIRE(IsMaterialSceneAvailable());
+	REQUIRE(editor::IsMaterialSceneAvailable());
 	const std::string example = std::string(PRISMLAB_TOUR_FOLDER) + "../../../Examples/01_brushed_copper.mtlx";
-	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
-	InitializeWorkspace
+	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+	editor::InitializeWorkspace
 	(
 		*workspace,
 		{
@@ -1467,8 +1467,8 @@ TEST_CASE("TheStartupImportOpensAMaterialXExample")
 	CHECK(workspace->m_StartupFailure.empty());
 	CHECK(!workspace->m_Document->View().m_Nodes.empty());
 
-	const std::unique_ptr<Workspace> missing = std::make_unique<Workspace>();
-	InitializeWorkspace
+	const std::unique_ptr<editor::Workspace> missing = std::make_unique<editor::Workspace>();
+	editor::InitializeWorkspace
 	(
 		*missing,
 		{
@@ -1487,11 +1487,11 @@ TEST_CASE("TheStartupImportOpensAMaterialXExample")
 TEST_CASE("UnknownStartupSceneFallsBackToMaterial")
 {
 	const HeadlessUI headless;
-	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
-	InitializeWorkspace(*workspace, { .m_Scene = "no-such-scene" }, { .m_Registry = &Registry() });
+	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+	editor::InitializeWorkspace(*workspace, { .m_Scene = "no-such-scene" }, { .m_Registry = &Registry() });
 	REQUIRE(workspace->m_Document != nullptr);
-	const std::unique_ptr<Workspace> expected = std::make_unique<Workspace>();
-	REQUIRE(LoadScene(*expected, "material"));
+	const std::unique_ptr<editor::Workspace> expected = std::make_unique<editor::Workspace>();
+	REQUIRE(editor::LoadScene(*expected, "material"));
 	CHECK(workspace->m_Document->View().m_Nodes.size() == expected->m_Document->View().m_Nodes.size());
 
 	CHECK(workspace->m_Document->View().m_Links.size() == expected->m_Document->View().m_Links.size());
@@ -1499,45 +1499,45 @@ TEST_CASE("UnknownStartupSceneFallsBackToMaterial")
 
 TEST_CASE("LoadingAnUnknownSceneKeepsTheDocument")
 {
-	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
-	REQUIRE(LoadScene(*workspace, "empty"));
-	const IDocument* const before = workspace->m_Document.get();
-	CHECK(!LoadScene(*workspace, "no-such-scene"));
+	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+	REQUIRE(editor::LoadScene(*workspace, "empty"));
+	const editor::IDocument* const before = workspace->m_Document.get();
+	CHECK(!editor::LoadScene(*workspace, "no-such-scene"));
 	CHECK(workspace->m_Document.get() == before);
 }
 
 TEST_CASE("ATourStepFindsNoNodeThatWasUndone")
 {
-	TourFile file;
+	editor::TourFile file;
 	file.m_Steps.resize(4);
-	file.m_Steps[0].m_Command = TourCommand::ADD_NODE;
+	file.m_Steps[0].m_Command = editor::TourCommand::ADD_NODE;
 	file.m_Steps[0].m_NodeType = "Value";
-	file.m_Steps[1].m_Command = TourCommand::UNDO;
-	file.m_Steps[2].m_Command = TourCommand::ADD_NODE;
+	file.m_Steps[1].m_Command = editor::TourCommand::UNDO;
+	file.m_Steps[2].m_Command = editor::TourCommand::ADD_NODE;
 	file.m_Steps[2].m_NodeType = "Value";
 	file.m_Steps[2].m_Position[0] = 300.0f;
-	file.m_Steps[3].m_Command = TourCommand::MOVE_NODE;
+	file.m_Steps[3].m_Command = editor::TourCommand::MOVE_NODE;
 	file.m_Steps[3].m_Node = 0; // the undone one
 	file.m_Steps[3].m_Position[1] = 80.0f;
 
 	for (bool useGraph : BACKENDS)
 	{
-		TourRun run;
-		StartTour(run, file, false);
-		std::unique_ptr<IDocument> document = MakeSceneWithBackend("empty", useGraph);
+		editor::TourRun run;
+		editor::StartTour(run, file, false);
+		std::unique_ptr<editor::IDocument> document = editor::MakeSceneWithBackend("empty", useGraph);
 		REQUIRE(document != nullptr);
-		BeginTour(run, *document);
-		REQUIRE(TourNext(run, *document));
-		CHECK(TourNodeViewIndex(run, *document, 0) == 0);
-		REQUIRE(TourNext(run, *document));
-		CHECK(TourNodeViewIndex(run, *document, 0) == NO_TOUR_INDEX);
-		REQUIRE(TourNext(run, *document));
+		editor::BeginTour(run, *document);
+		REQUIRE(editor::TourNext(run, *document));
+		CHECK(editor::TourNodeViewIndex(run, *document, 0) == 0);
+		REQUIRE(editor::TourNext(run, *document));
+		CHECK(editor::TourNodeViewIndex(run, *document, 0) == editor::NO_TOUR_INDEX);
+		REQUIRE(editor::TourNext(run, *document));
 		// the new node took its view index, not its place
-		CHECK(TourNodeViewIndex(run, *document, 0) == NO_TOUR_INDEX);
+		CHECK(editor::TourNodeViewIndex(run, *document, 0) == editor::NO_TOUR_INDEX);
 
-		CHECK(TourNodeViewIndex(run, *document, 1) == 0);
+		CHECK(editor::TourNodeViewIndex(run, *document, 1) == 0);
 		const std::vector<ui::Vec2> before = Positions(*document);
-		CHECK(!TourNext(run, *document));
+		CHECK(!editor::TourNext(run, *document));
 		CHECK(!run.m_Error.empty());
 		CHECK(SamePositions(Positions(*document), before));
 	}
@@ -1545,35 +1545,35 @@ TEST_CASE("ATourStepFindsNoNodeThatWasUndone")
 
 TEST_CASE("EditsBetweenTourStepsStayAsABranch")
 {
-	const TourFile file = LoadBasicsTour();
-	TourRun run;
-	StartTour(run, file, false);
-	std::unique_ptr<IDocument> document = MakeSceneWithBackend(run.m_File.m_Scene.c_str(), true);
+	const editor::TourFile file = LoadBasicsTour();
+	editor::TourRun run;
+	editor::StartTour(run, file, false);
+	std::unique_ptr<editor::IDocument> document = editor::MakeSceneWithBackend(run.m_File.m_Scene.c_str(), true);
 	REQUIRE(document != nullptr);
-	BeginTour(run, *document);
-	REQUIRE(TourNext(run, *document));
-	REQUIRE(TourNext(run, *document)); // one node added
-	CHECK(!IsTourOffPath(run, *document));
-	const u32 node = TourNodeViewIndex(run, *document, 0);
+	editor::BeginTour(run, *document);
+	REQUIRE(editor::TourNext(run, *document));
+	REQUIRE(editor::TourNext(run, *document)); // one node added
+	CHECK(!editor::IsTourOffPath(run, *document));
+	const u32 node = editor::TourNodeViewIndex(run, *document, 0);
 	// the user plays with the graph
 	document->MoveSelection(std::span<const u32>(&node, 1), {}, { .x = 0.0f, .y = 120.0f });
 
 	const u32 userState = document->History()->m_Current;
-	CHECK(IsTourOffPath(run, *document));
-	REQUIRE(ReturnToTour(run, *document));
-	CHECK(!IsTourOffPath(run, *document));
+	CHECK(editor::IsTourOffPath(run, *document));
+	REQUIRE(editor::ReturnToTour(run, *document));
+	CHECK(!editor::IsTourOffPath(run, *document));
 	CHECK((document->History()->m_Current != userState &&
 		userState < undo::StepCount(*document->History()))); // kept
 
-	REQUIRE(TourNext(run, *document));
+	REQUIRE(editor::TourNext(run, *document));
 	CHECK(document->View().m_Nodes.size() == 2);
 }
 
 TEST_CASE("ControlPOpensAndEscapeClosesTheCommandPalette")
 {
 	const HeadlessUI headless;
-	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
-	InitializeWorkspace(*workspace, { .m_Scene = "material", .m_IsScripted = true }, { .m_Registry = &Registry() });
+	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+	editor::InitializeWorkspace(*workspace, { .m_Scene = "material", .m_IsScripted = true }, { .m_Registry = &Registry() });
 
 	for (u32 frame = 0; frame < SETTLE_FRAMES; ++frame)
 	{
@@ -1600,8 +1600,8 @@ TEST_CASE("ControlPOpensAndEscapeClosesTheCommandPalette")
 TEST_CASE("ControlYRedoesAGraphEdit")
 {
 	const HeadlessUI headless;
-	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
-	InitializeWorkspace(*workspace, { .m_Scene = "material", .m_IsScripted = true }, { .m_Registry = &Registry() });
+	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+	editor::InitializeWorkspace(*workspace, { .m_Scene = "material", .m_IsScripted = true }, { .m_Registry = &Registry() });
 
 	for (u32 frame = 0; frame < SETTLE_FRAMES; ++frame)
 	{
@@ -1631,30 +1631,30 @@ TEST_CASE("ControlYRedoesAGraphEdit")
 TEST_CASE("EveryBundledTourPlaysToItsEndAndBackInTheEditor")
 {
 	const HeadlessUI headless;
-	REQUIRE(IsMaterialSceneAvailable());
+	REQUIRE(editor::IsMaterialSceneAvailable());
 
-	for (const BundledTour& bundled : BUNDLED_TOURS)
+	for (const editor::BundledTour& bundled : editor::BUNDLED_TOURS)
 	{
 		const std::string tourName = bundled.m_FileStem;
 		CAPTURE(tourName);
-		const TourFile file = LoadBundledTour(bundled.m_FileStem);
+		const editor::TourFile file = LoadBundledTour(bundled.m_FileStem);
 		REQUIRE(!file.m_Steps.empty());
-		const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
-		InitializeWorkspace(*workspace, { .m_Scene = "empty", .m_IsScripted = true }, { .m_Registry = &Registry() });
+		const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+		editor::InitializeWorkspace(*workspace, { .m_Scene = "empty", .m_IsScripted = true }, { .m_Registry = &Registry() });
 
-		const std::string path = std::string(PRISMLAB_TOUR_FOLDER) + bundled.m_FileStem + TOUR_FILE_EXTENSION;
-		REQUIRE(StartTourFromPath(*workspace, path.c_str()));
+		const std::string path = std::string(PRISMLAB_TOUR_FOLDER) + bundled.m_FileStem + editor::TOUR_FILE_EXTENSION;
+		REQUIRE(editor::StartTourFromPath(*workspace, path.c_str()));
 		DrawEditorFrame(*workspace); // begins the tour on a fresh document of its scene
-		TourRun& run = workspace->m_Tour;
-		REQUIRE(run.m_Status == TourStatus::RUNNING);
+		editor::TourRun& run = workspace->m_Tour;
+		REQUIRE(run.m_Status == editor::TourStatus::RUNNING);
 		u32 shownSteps = 0;
 
-		while (run.m_Status == TourStatus::RUNNING)
+		while (run.m_Status == editor::TourStatus::RUNNING)
 		{
-			REQUIRE_MESSAGE(TourNext(run, *workspace->m_Document), run.m_Error);
+			REQUIRE_MESSAGE(editor::TourNext(run, *workspace->m_Document), run.m_Error);
 			DrawEditorFrame(*workspace); // the step's panel setup and highlight
 			++shownSteps;
-			const TourStep& step = *ShownTourStep(run);
+			const editor::TourStep& step = *editor::ShownTourStep(run);
 
 			if (step.m_OpenPanel == "stress-3d" || step.m_OpenPanel == "stress-viewport")
 			{
@@ -1668,7 +1668,7 @@ TEST_CASE("EveryBundledTourPlaysToItsEndAndBackInTheEditor")
 				CHECK(workspace->m_ModelViewerPanel.m_Request.m_UsesGraphMaterial);
 			}
 
-			const TourPanelTarget* panel = FindTourPanelTarget(step.m_Highlight);
+			const editor::TourPanelTarget* panel = editor::FindTourPanelTarget(step.m_Highlight);
 
 			if (panel != nullptr && panel->m_IsFocused)
 			{
@@ -1678,22 +1678,22 @@ TEST_CASE("EveryBundledTourPlaysToItsEndAndBackInTheEditor")
 			}
 		}
 
-		CHECK(run.m_Status == TourStatus::FINISHED);
+		CHECK(run.m_Status == editor::TourStatus::FINISHED);
 		CHECK(shownSteps == file.m_Steps.size());
 		CHECK(run.m_Error.empty());
 
-		while (TourBack(run, *workspace->m_Document))
+		while (editor::TourBack(run, *workspace->m_Document))
 		{
 			DrawEditorFrame(*workspace);
 		}
 
-		CHECK(ShownTourStep(run) == nullptr);
+		CHECK(editor::ShownTourStep(run) == nullptr);
 		CHECK(run.m_Error.empty());
 
 		// A half-built graph may not compile between steps; the tour itself reports nothing wrong.
-		for (const LogLine& line : workspace->m_Log)
+		for (const editor::LogLine& line : workspace->m_Log)
 		{
-			const bool isTourError = line.m_Level == LogLevel::ERR && line.m_Text.rfind("Tour", 0) == 0;
+			const bool isTourError = line.m_Level == editor::LogLevel::ERR && line.m_Text.rfind("Tour", 0) == 0;
 			CHECK_MESSAGE(!isTourError, line.m_Text);
 		}
 	}
@@ -1702,10 +1702,10 @@ TEST_CASE("EveryBundledTourPlaysToItsEndAndBackInTheEditor")
 // The showcase tour visits every editor panel and uses every graph command, typed values of two types and a branch.
 TEST_CASE("TheShowcaseTourVisitsEveryPanelAndEveryGraphCommand")
 {
-	const TourFile file = LoadBundledTour("complete_feature_showcase");
+	const editor::TourFile file = LoadBundledTour("complete_feature_showcase");
 	REQUIRE(!file.m_Steps.empty());
 
-	for (const TourPanelTarget& panel : TOUR_PANEL_TARGETS)
+	for (const editor::TourPanelTarget& panel : editor::TOUR_PANEL_TARGETS)
 	{
 		const std::string name = panel.m_Name;
 		CAPTURE(name);
@@ -1713,57 +1713,57 @@ TEST_CASE("TheShowcaseTourVisitsEveryPanelAndEveryGraphCommand")
 		(
 			file.m_Steps.begin(),
 			file.m_Steps.end(),
-			[&name](const TourStep& step) { return step.m_Highlight == name; }
+			[&name](const editor::TourStep& step) { return step.m_Highlight == name; }
 		);
 
 		CHECK(isHighlighted);
 	}
 
-	const auto hasCommand = [&file](TourCommand command)
+	const auto hasCommand = [&file](editor::TourCommand command)
 	{
 		return std::any_of
 		(
 			file.m_Steps.begin(),
 			file.m_Steps.end(),
-			[command](const TourStep& step) { return step.m_Command == command; }
+			[command](const editor::TourStep& step) { return step.m_Command == command; }
 		);
 	};
 
-	constexpr TourCommand GRAPH_COMMANDS[] =
+	constexpr editor::TourCommand GRAPH_COMMANDS[] =
 	{
-		TourCommand::ADD_NODE,
-		TourCommand::CONNECT,
-		TourCommand::SET_VALUE,
-		TourCommand::MOVE_NODE,
-		TourCommand::SET_ACTIVE,
-		TourCommand::UNDO,
-		TourCommand::REDO,
-		TourCommand::JUMP_TO_STEP,
+		editor::TourCommand::ADD_NODE,
+		editor::TourCommand::CONNECT,
+		editor::TourCommand::SET_VALUE,
+		editor::TourCommand::MOVE_NODE,
+		editor::TourCommand::SET_ACTIVE,
+		editor::TourCommand::UNDO,
+		editor::TourCommand::REDO,
+		editor::TourCommand::JUMP_TO_STEP,
 	};
 
-	for (const TourCommand command : GRAPH_COMMANDS)
+	for (const editor::TourCommand command : GRAPH_COMMANDS)
 	{
 		CAPTURE(static_cast<u32>(command));
 		CHECK(hasCommand(command));
 	}
 
-	const auto hasValueType = [&file](TourValueType type)
+	const auto hasValueType = [&file](editor::TourValueType type)
 	{
 		return std::any_of
 		(
 			file.m_Steps.begin(),
 			file.m_Steps.end(),
-			[type](const TourStep& step)
+			[type](const editor::TourStep& step)
 			{
-				return step.m_Command == TourCommand::SET_VALUE && step.m_ValueType == type;
+				return step.m_Command == editor::TourCommand::SET_VALUE && step.m_ValueType == type;
 			}
 		);
 	};
 
-	CHECK(hasValueType(TourValueType::FLOAT));
-	CHECK(hasValueType(TourValueType::COLOR3));
+	CHECK(hasValueType(editor::TourValueType::FLOAT));
+	CHECK(hasValueType(editor::TourValueType::COLOR3));
 
-	for (const char* setup : TOUR_PANEL_SETUPS)
+	for (const char* setup : editor::TOUR_PANEL_SETUPS)
 	{
 		const std::string name = setup;
 		CAPTURE(name);
@@ -1771,7 +1771,7 @@ TEST_CASE("TheShowcaseTourVisitsEveryPanelAndEveryGraphCommand")
 		(
 			file.m_Steps.begin(),
 			file.m_Steps.end(),
-			[&name](const TourStep& step) { return step.m_OpenPanel == name; }
+			[&name](const editor::TourStep& step) { return step.m_OpenPanel == name; }
 		);
 
 		CHECK(isOpened);
@@ -1779,9 +1779,9 @@ TEST_CASE("TheShowcaseTourVisitsEveryPanelAndEveryGraphCommand")
 
 	const bool isInTheMenu = std::any_of
 	(
-		std::begin(BUNDLED_TOURS),
-		std::end(BUNDLED_TOURS),
-		[](const BundledTour& bundled)
+		std::begin(editor::BUNDLED_TOURS),
+		std::end(editor::BUNDLED_TOURS),
+		[](const editor::BundledTour& bundled)
 		{
 			return std::string_view(bundled.m_FileStem) == "complete_feature_showcase" &&
 				std::string_view(bundled.m_MenuName) == "Complete Feature Showcase";
@@ -1811,7 +1811,7 @@ namespace
 	};
 
 	// Names of the pairs of node cards of `document` that overlap, as "title / title".
-	std::vector<std::string> OverlappingCards(const IDocument& document)
+	std::vector<std::string> OverlappingCards(const editor::IDocument& document)
 	{
 		const ui::GraphView view = document.View();
 		const std::vector<u8> isLinked = ui::FindLinkedSockets(view);
@@ -1854,23 +1854,23 @@ namespace
 TEST_CASE("EveryExampleTourBuildsItsExample")
 {
 	const HeadlessUI headless;
-	REQUIRE(IsMaterialSceneAvailable());
+	REQUIRE(editor::IsMaterialSceneAvailable());
 
 	for (const ExampleTour& tour : EXAMPLE_TOURS)
 	{
 		const std::string tourName = tour.m_FileStem;
 		CAPTURE(tourName);
-		const TourFile file = LoadBundledTour(tour.m_FileStem);
+		const editor::TourFile file = LoadBundledTour(tour.m_FileStem);
 		REQUIRE(!file.m_Steps.empty());
-		TourRun run;
-		REQUIRE(StartTour(run, file, false) == TourStatus::READY);
-		std::unique_ptr<IDocument> built = MakeSceneWithBackend(run.m_File.m_Scene.c_str(), true);
+		editor::TourRun run;
+		REQUIRE(editor::StartTour(run, file, false) == editor::TourStatus::READY);
+		std::unique_ptr<editor::IDocument> built = editor::MakeSceneWithBackend(run.m_File.m_Scene.c_str(), true);
 		REQUIRE(built != nullptr);
-		BeginTour(run, *built);
+		editor::BeginTour(run, *built);
 
-		while (run.m_Status == TourStatus::RUNNING)
+		while (run.m_Status == editor::TourStatus::RUNNING)
 		{
-			REQUIRE_MESSAGE(TourNext(run, *built), run.m_Error);
+			REQUIRE_MESSAGE(editor::TourNext(run, *built), run.m_Error);
 		}
 
 		built->Update();
@@ -1884,11 +1884,11 @@ TEST_CASE("EveryExampleTourBuildsItsExample")
 		}
 
 		// The example, imported as File > Import MaterialX does it.
-		const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
-		InitializeWorkspace(*workspace, { .m_Scene = "empty", .m_IsScripted = true }, { .m_Registry = &Registry() });
+		const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+		editor::InitializeWorkspace(*workspace, { .m_Scene = "empty", .m_IsScripted = true }, { .m_Registry = &Registry() });
 
 		const std::string example = std::string(PRISMLAB_TOUR_FOLDER) + "../../../Examples/" + tour.m_Example;
-		REQUIRE(ImportMaterialXFile(*workspace, example.c_str()));
+		REQUIRE(editor::ImportMaterialXFile(*workspace, example.c_str()));
 		const GraphSummary expected = Summarize(*workspace->m_Document);
 		const GraphSummary actual = Summarize(*built);
 		CHECK(actual.m_Nodes == expected.m_Nodes);
@@ -1919,25 +1919,25 @@ TEST_CASE("TourSetValueWritesTypedValuesAndRefusesOtherTypes")
 	for (const bool useGraph : BACKENDS)
 	{
 		CAPTURE(useGraph);
-		std::unique_ptr<IDocument> document = MakeSceneWithBackend("empty", useGraph);
+		std::unique_ptr<editor::IDocument> document = editor::MakeSceneWithBackend("empty", useGraph);
 		REQUIRE(document != nullptr);
-		TourFile file;
+		editor::TourFile file;
 		file.m_Scene = "empty";
 		const char* const types[] = { "Integer", "Boolean Math", "Mapping", "RGB", "Value" };
 
 		for (u32 i = 0; i < std::size(types); ++i)
 		{
-			TourStep add;
-			add.m_Command = TourCommand::ADD_NODE;
+			editor::TourStep add;
+			add.m_Command = editor::TourCommand::ADD_NODE;
 			add.m_NodeType = types[i];
 			add.m_Position[0] = 300.0f * static_cast<f32>(i);
 			file.m_Steps.push_back(add);
 		}
 
-		auto setValue = [&file](i32 node, const char* input, TourValueType type, f32 value, f32 x, f32 y, f32 z)
+		auto setValue = [&file](i32 node, const char* input, editor::TourValueType type, f32 value, f32 x, f32 y, f32 z)
 		{
-			TourStep step;
-			step.m_Command = TourCommand::SET_VALUE;
+			editor::TourStep step;
+			step.m_Command = editor::TourCommand::SET_VALUE;
 			step.m_Node = node;
 			step.m_Input = input;
 			step.m_ValueType = type;
@@ -1948,32 +1948,32 @@ TEST_CASE("TourSetValueWritesTypedValuesAndRefusesOtherTypes")
 			file.m_Steps.push_back(step);
 		};
 
-		setValue(0, "Integer", TourValueType::INT, 7.0f, 0.0f, 0.0f, 0.0f);
-		setValue(1, "B", TourValueType::BOOL, 1.0f, 0.0f, 0.0f, 0.0f);
-		setValue(2, "Location", TourValueType::VECTOR3, 0.0f, 1.0f, -2.0f, 0.5f);
-		setValue(3, "Color", TourValueType::COLOR3, 0.0f, 0.92f, 0.5f, 0.3f);
-		setValue(4, "Value", TourValueType::FLOAT, 0.25f, 0.0f, 0.0f, 0.0f);
+		setValue(0, "Integer", editor::TourValueType::INT, 7.0f, 0.0f, 0.0f, 0.0f);
+		setValue(1, "B", editor::TourValueType::BOOL, 1.0f, 0.0f, 0.0f, 0.0f);
+		setValue(2, "Location", editor::TourValueType::VECTOR3, 0.0f, 1.0f, -2.0f, 0.5f);
+		setValue(3, "Color", editor::TourValueType::COLOR3, 0.0f, 0.92f, 0.5f, 0.3f);
+		setValue(4, "Value", editor::TourValueType::FLOAT, 0.25f, 0.0f, 0.0f, 0.0f);
 		const u32 typedSteps = static_cast<u32>(file.m_Steps.size());
 		// wrong types: a colour into a number, a 2-vector into a 3-vector, a float into a colour
-		setValue(4, "Value", TourValueType::COLOR3, 0.0f, 1.0f, 1.0f, 1.0f);
-		setValue(2, "Location", TourValueType::VECTOR2, 0.0f, 1.0f, 1.0f, 0.0f);
-		setValue(3, "Color", TourValueType::FLOAT, 0.5f, 0.0f, 0.0f, 0.0f);
+		setValue(4, "Value", editor::TourValueType::COLOR3, 0.0f, 1.0f, 1.0f, 1.0f);
+		setValue(2, "Location", editor::TourValueType::VECTOR2, 0.0f, 1.0f, 1.0f, 0.0f);
+		setValue(3, "Color", editor::TourValueType::FLOAT, 0.5f, 0.0f, 0.0f, 0.0f);
 		std::string error;
-		REQUIRE_MESSAGE(ReadTourText(Registry(), WriteTourText(Registry(), file), file, &error), error);
+		REQUIRE_MESSAGE(editor::ReadTourText(Registry(), editor::WriteTourText(Registry(), file), file, &error), error);
 
-		TourRun run;
-		REQUIRE(StartTour(run, file, false) == TourStatus::READY);
-		BeginTour(run, *document);
+		editor::TourRun run;
+		REQUIRE(editor::StartTour(run, file, false) == editor::TourStatus::READY);
+		editor::BeginTour(run, *document);
 
 		for (u32 step = 0; step < typedSteps; ++step)
 		{
-			REQUIRE_MESSAGE(TourNext(run, *document), run.m_Error);
+			REQUIRE_MESSAGE(editor::TourNext(run, *document), run.m_Error);
 		}
 
 		const ui::GraphView view = document->View();
 		const auto socket = [&](i32 node, const char* name)
 		{
-			return view.m_Sockets[InputSocket(*document, TourNodeViewIndex(run, *document, node), name)];
+			return view.m_Sockets[InputSocket(*document, editor::TourNodeViewIndex(run, *document, node), name)];
 		};
 
 		CHECK(socket(0, "Integer").m_Value == 7.0f);
@@ -1991,7 +1991,7 @@ TEST_CASE("TourSetValueWritesTypedValuesAndRefusesOtherTypes")
 		for (u32 step = typedSteps; step < file.m_Steps.size(); ++step)
 		{
 			const u32 revision = document->Revision();
-			CHECK(!TourNext(run, *document));
+			CHECK(!editor::TourNext(run, *document));
 			CHECK(run.m_Error.find(file.m_Steps[step].m_Input) != std::string::npos);
 			CHECK(document->Revision() == revision);
 			run.m_ShownStep = step; // past the refused step, as if the author had fixed it
@@ -2001,43 +2001,43 @@ TEST_CASE("TourSetValueWritesTypedValuesAndRefusesOtherTypes")
 
 TEST_CASE("TourFileRefusesBadValuesHighlightsAndPanelSetups")
 {
-	TourFile file;
+	editor::TourFile file;
 	file.m_Scene = "empty";
 	file.m_Steps.resize(2);
-	file.m_Steps[0].m_Command = TourCommand::ADD_NODE;
+	file.m_Steps[0].m_Command = editor::TourCommand::ADD_NODE;
 	file.m_Steps[0].m_NodeType = "Integer";
-	file.m_Steps[1].m_Command = TourCommand::SET_VALUE;
+	file.m_Steps[1].m_Command = editor::TourCommand::SET_VALUE;
 	file.m_Steps[1].m_Node = 0;
 	file.m_Steps[1].m_Input = "Integer";
 	std::string error;
 
-	const auto refuses = [&error](TourFile broken, const char* reason)
+	const auto refuses = [&error](editor::TourFile broken, const char* reason)
 	{
 		error.clear();
-		const bool isRead = ReadTourText(Registry(), WriteTourText(Registry(), broken), broken, &error);
+		const bool isRead = editor::ReadTourText(Registry(), editor::WriteTourText(Registry(), broken), broken, &error);
 
 		return !isRead && error.find(reason) != std::string::npos;
 	};
 
-	TourFile fractionalInteger = file;
-	fractionalInteger.m_Steps[1].m_ValueType = TourValueType::INT;
+	editor::TourFile fractionalInteger = file;
+	fractionalInteger.m_Steps[1].m_ValueType = editor::TourValueType::INT;
 	fractionalInteger.m_Steps[1].m_Value = 1.5f;
 	CHECK(refuses(fractionalInteger, "whole number"));
 
-	TourFile badBool = file;
-	badBool.m_Steps[1].m_ValueType = TourValueType::BOOL;
+	editor::TourFile badBool = file;
+	badBool.m_Steps[1].m_ValueType = editor::TourValueType::BOOL;
 	badBool.m_Steps[1].m_Value = 2.0f;
 	CHECK(refuses(badBool, "0 or 1"));
 
-	TourFile unknownPanel = file;
+	editor::TourFile unknownPanel = file;
 	unknownPanel.m_Steps[1].m_Highlight = "nowhere";
 	CHECK(refuses(unknownPanel, "is no panel"));
 
-	TourFile futureNode = file;
+	editor::TourFile futureNode = file;
 	futureNode.m_Steps[0].m_Highlight = "node:1";
 	CHECK(refuses(futureNode, "names no added node"));
 
-	TourFile unknownSetup = file;
+	editor::TourFile unknownSetup = file;
 	unknownSetup.m_Steps[1].m_OpenPanel = "palette";
 	CHECK(refuses(unknownSetup, "is no panel setup"));
 
@@ -2045,15 +2045,15 @@ TEST_CASE("TourFileRefusesBadValuesHighlightsAndPanelSetups")
 	TourFile accepted = file;
 	accepted.m_Steps[0].m_Highlight = "node:0";
 
-	for (const TourPanelTarget& target : TOUR_PANEL_TARGETS)
+	for (const editor::TourPanelTarget& target : editor::TOUR_PANEL_TARGETS)
 	{
 		accepted.m_Steps[1].m_Highlight = target.m_Name;
-		CHECK_MESSAGE(ReadTourText(Registry(), WriteTourText(Registry(), accepted), accepted, &error), error);
+		CHECK_MESSAGE(editor::ReadTourText(Registry(), editor::WriteTourText(Registry(), accepted), accepted, &error), error);
 	}
 
-	for (const char* setup : TOUR_PANEL_SETUPS)
+	for (const char* setup : editor::TOUR_PANEL_SETUPS)
 	{
 		accepted.m_Steps[1].m_OpenPanel = setup;
-		CHECK_MESSAGE(ReadTourText(Registry(), WriteTourText(Registry(), accepted), accepted, &error), error);
+		CHECK_MESSAGE(editor::ReadTourText(Registry(), editor::WriteTourText(Registry(), accepted), accepted, &error), error);
 	}
 }

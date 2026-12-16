@@ -1,6 +1,7 @@
 // Source/Platform/VirtualMemory.cpp
 // Reserve / commit / decommit with status values and range checks over Core/VirtualMemory.h, and read-only file
 // mapping: Windows (CreateFileMapping) and the Linux kernel family (mmap).
+
 #include "Platform/VirtualMemory.h"
 
 #include "Core/Allocator.h"

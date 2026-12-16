@@ -2,11 +2,13 @@
 // Where the time of a shader compile goes: the dxc child process against dxcompiler loaded into this process, for the
 // 200-node material, DXIL and SPIR-V, cold and warm, with 1, 2 and 4 compiles at the same time (blocking threads of the
 // job system). Results: Docs/Benchmarks/Material.md.
-// USAGE: prismlab_material_dxc_bench [--repeat N] [--batch K]     (N repeats of the warm batch, best taken; K compiles per batch)
+// USAGE: prismlab_material_dxc_bench [--repeat N] [--batch K]
+// N repeats of the warm batch, best taken; K compiles per batch.
 // Every compile gets a distinct text (a trailing comment) so no cache can answer it.
 // Cold = the first compile after the service is created (in process: includes loading dxcompiler.dll and creating the
 // first compiler instance); the operating system's file cache is not dropped, so a cold child process is cold for the
 // process, not for the disk. Warm = batches after that.
+
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -25,8 +27,8 @@
 #include "Material/ShaderService.h"
 #include "Reflect/Registry.h"
 
-using namespace material;
-using namespace material::bench;
+
+namespace mat = material;
 
 namespace
 {
@@ -50,13 +52,14 @@ namespace
 	};
 
 	// Compiles `count` distinct texts at the same time (as many as the service's blocking threads allow).
-	BatchTiming CompileBatch(ShaderService& service, const std::string& hlsl, ShaderTarget target, u32 count, u32 seed)
+	BatchTiming CompileBatch(mat::ShaderService& service, const std::string& hlsl, mat::ShaderTarget target,
+		u32 count, u32 seed)
 	{
-		const double start = NowSeconds();
+		const double start = mat::bench::NowSeconds();
 
 		for (u32 i = 0; i < count; ++i)
 		{
-			SubmitShader
+			mat::SubmitShader
 			(
 				service,
 				{ .m_Key = { .m_Material = seed + i },
@@ -65,17 +68,17 @@ namespace
 			);
 		}
 
-		WaitIdle(service);
+		mat::WaitIdle(service);
 		BatchTiming timing;
-		timing.m_WallMilliseconds = (NowSeconds() - start) * MILLISECONDS;
+		timing.m_WallMilliseconds = (mat::bench::NowSeconds() - start) * MILLISECONDS;
 		timing.m_IsOk = true;
 		double sum = 0.0;
 
 		for (u32 i = 0; i < count; ++i)
 		{
-			ShaderResult result;
-			QueryShader(service, { .m_Material = seed + i }, target, &result);
-			timing.m_IsOk = timing.m_IsOk && result.m_State == ShaderState::READY;
+			mat::ShaderResult result;
+			mat::QueryShader(service, { .m_Material = seed + i }, target, &result);
+			timing.m_IsOk = timing.m_IsOk && result.m_State == mat::ShaderState::READY;
 			sum += static_cast<double>(result.m_CompileMilliseconds);
 		}
 
@@ -83,8 +86,8 @@ namespace
 
 		if (!timing.m_IsOk)
 		{
-			ShaderResult failed;
-			QueryShader(service, { .m_Material = seed }, target, &failed);
+			mat::ShaderResult failed;
+			mat::QueryShader(service, { .m_Material = seed }, target, &failed);
 			std::printf("compile failed: %s\n", failed.m_Error.c_str());
 		}
 
@@ -110,7 +113,7 @@ int main(int argc, char** argv)
 		}
 	}
 
-	const std::string dxc = FindDxc();
+	const std::string dxc = mat::FindDxc();
 
 	if (dxc.empty())
 	{
@@ -120,35 +123,35 @@ int main(int argc, char** argv)
 	}
 
 	reflect::Registry registry = reflect::MakeRegistry();
-	RegisterNodeRecords(registry);
-	NodeCatalog catalogue;
+	mat::RegisterNodeRecords(registry);
+	mat::NodeCatalog catalogue;
 	std::string errors;
 
-	if (!BuildNodeCatalog(registry, catalogue, &errors))
+	if (!mat::BuildNodeCatalog(registry, catalogue, &errors))
 	{
 		std::printf("%s", errors.c_str());
 
 		return 1;
 	}
 
-	graph::Graph g = graph::CreateGraph({ .m_TypeRules = MakeTypeRules(), .m_ShouldRecordHistory = false });
+	graph::Graph g = graph::CreateGraph({ .m_TypeRules = mat::MakeTypeRules(), .m_ShouldRecordHistory = false });
 
-	BuildChain(g, catalogue, NODE_COUNT);
-	IR ir;
-	std::vector<Diagnostic> diagnostics;
+	mat::bench::BuildChain(g, catalogue, NODE_COUNT);
+	mat::IR ir;
+	std::vector<mat::Diagnostic> diagnostics;
 
-	if (!Lower(g, catalogue, {}, {}, ir, diagnostics))
+	if (!mat::Lower(g, catalogue, {}, {}, ir, diagnostics))
 	{
 		std::printf("lower failed\n");
 
 		return 1;
 	}
 
-	Optimize(ir);
-	HLSLOptions options;
+	mat::Optimize(ir);
+	mat::HLSLOptions options;
 	// self-contained text: the renderer's own declarations are not here
 	options.m_DeclareTextures = true;
-	const std::string hlsl = EmitHLSL(ir, options);
+	const std::string hlsl = mat::EmitHLSL(ir, options);
 	graph::DestroyGraph(g);
 	std::printf
 	(
@@ -159,15 +162,15 @@ int main(int argc, char** argv)
 	);
 
 	std::printf("dxc: %s\n", dxc.c_str());
-	std::printf("in-process DXC built: %s\n\n", IsDxcLibraryBuilt() ? "yes" : "no");
+	std::printf("in-process DXC built: %s\n\n", mat::IsDxcLibraryBuilt() ? "yes" : "no");
 
 	// Process start-up alone: `dxc -?` loads dxcompiler.dll, prints the help and exits.
 	std::vector<double> startups;
-	const double firstStartup = MeasureDxcStartup(dxc);
+	const double firstStartup = mat::MeasureDxcStartup(dxc);
 
 	for (u32 i = 0; i < STARTUP_SAMPLES; ++i)
 	{
-		startups.push_back(MeasureDxcStartup(dxc));
+		startups.push_back(mat::MeasureDxcStartup(dxc));
 	}
 
 	std::printf
@@ -194,34 +197,34 @@ int main(int argc, char** argv)
 
 	for (const bool isInProcess : { false, true })
 	{
-		if (isInProcess && !IsDxcLibraryBuilt())
+		if (isInProcess && !mat::IsDxcLibraryBuilt())
 		{
 			continue;
 		}
 
-		for (const ShaderTarget target : { ShaderTarget::DXIL, ShaderTarget::SPIRV })
+		for (const mat::ShaderTarget target : { mat::ShaderTarget::DXIL, mat::ShaderTarget::SPIRV })
 		{
 			for (const u32 workers : WORKER_COUNTS)
 			{
 				jobs::JobSystem jobSystem({ .m_WorkerThreadCount = 1,
 					.m_BlockingThreadCount = workers });
 
-				const double createStart = NowSeconds();
-				ShaderService* service = ShaderServiceCreate({ .m_UseInProcessCompiler = isInProcess }, &jobSystem);
+				const double createStart = mat::bench::NowSeconds();
+				mat::ShaderService* service = mat::ShaderServiceCreate({ .m_UseInProcessCompiler = isInProcess }, &jobSystem);
 
 				std::string reason;
 
-				if (isInProcess && !IsInProcess(*service, &reason))
+				if (isInProcess && !mat::IsInProcess(*service, &reason))
 				{
 					std::printf("in-process DXC not loaded: %s\n", reason.c_str());
-					ShaderServiceDestroy(service);
+					mat::ShaderServiceDestroy(service);
 					break;
 				}
 
 				// Cold: the first compile of this service (the library load of the in-process path counts).
 				const BatchTiming cold = CompileBatch(*service, hlsl, target, 1, 1000);
-				const double coldMilliseconds = (NowSeconds() - createStart) * MILLISECONDS;
-				// Warm: batches of `batch` compiles; the first one separately (second compile on every instance), then the best.
+				const double coldMilliseconds = (mat::bench::NowSeconds() - createStart) * MILLISECONDS;
+				// Warm: the first batch separately (second compile on every instance), then the best of the rest.
 				u32 seed = 2000;
 				const BatchTiming first = CompileBatch(*service, hlsl, target, batch, seed);
 				seed += batch;
@@ -244,7 +247,7 @@ int main(int argc, char** argv)
 				(
 					"%-10s %-7s %-7u %9.1f %12.1f %12.1f %12.2f %10.1f%s\n",
 					isInProcess ? "in-process" : "process",
-					target == ShaderTarget::DXIL ? "DXIL" : "SPIR-V",
+					target == mat::ShaderTarget::DXIL ? "DXIL" : "SPIR-V",
 					workers,
 					coldMilliseconds,
 					first.m_WallMilliseconds,
@@ -256,10 +259,10 @@ int main(int argc, char** argv)
 
 				if (isInProcess)
 				{
-					std::printf("           (compiler instances created: %u)\n", InProcessInstanceCount(*service));
+					std::printf("           (compiler instances created: %u)\n", mat::InProcessInstanceCount(*service));
 				}
 
-				ShaderServiceDestroy(service);
+				mat::ShaderServiceDestroy(service);
 			}
 		}
 	}

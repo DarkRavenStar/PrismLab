@@ -1,5 +1,6 @@
 // Source/Render/Tests/FrameSlotsGPUTest.cpp
 // Slot selection and completion tracking on a real device, per backend.
+
 #include <array>
 #include <cstdio>
 #include <vector>
@@ -11,7 +12,8 @@
 #include "Render/Device.h"
 #include "Render/Vulkan/VulkanDevice.h"
 
-using namespace render;
+
+namespace r = render;
 
 namespace
 {
@@ -23,14 +25,14 @@ namespace
 		g_FailureCount += ok ? 0u : 1u;
 	}
 
-	void CheckFrames(Device& device, u32 expectedSlots, const char* label)
+	void CheckFrames(render::Device& device, u32 expectedSlots, const char* label)
 	{
 		constexpr std::array<u32, 5> TWO_SLOT_SEQUENCE = { 0, 1, 0, 1, 0 };
-		Check(GetFrameSlotCount(device) == expectedSlots, label);
+		Check(render::GetFrameSlotCount(device) == expectedSlots, label);
 
 		for (u64 frameNumber = 1; frameNumber <= TWO_SLOT_SEQUENCE.size(); ++frameNumber)
 		{
-			const bool began = BeginFrame(device);
+			const bool began = render::BeginFrame(device);
 			Check(began, "BeginFrame");
 
 			if (!began)
@@ -39,54 +41,54 @@ namespace
 			}
 
 			const u32 expectedSlot = expectedSlots == 2 ? TWO_SLOT_SEQUENCE[frameNumber - 1] : 0;
-			Check(GetCurrentFrameSlot(device) == expectedSlot, "current frame slot");
-			const bool ended = EndFrame(device, {}, nullptr);
+			Check(render::GetCurrentFrameSlot(device) == expectedSlot, "current frame slot");
+			const bool ended = render::EndFrame(device, {}, nullptr);
 			Check(ended, "EndFrame");
-			Check(GetCompletedFrameNumber(device) == frameNumber, "completed frame number");
+			Check(render::GetCompletedFrameNumber(device) == frameNumber, "completed frame number");
 		}
 	}
 
-	void CheckRowsMatch(const Device& device)
+	void CheckRowsMatch(const render::Device& device)
 	{
-		const vulkan::VulkanDevice& vk = *device.m_Vulkan;
+		const render::vulkan::VulkanDevice& vk = *device.m_Vulkan;
 		Check(vk.m_DeferredDestroys.size() == vk.m_DeferredDestroyFrames.size(), "deferred destroy rows match");
 	}
 
 	// A destroy inside an open frame waits for that frame; one between frames goes at once. Native Vulkan only.
-	void CheckDeferredDestroys(Device& device)
+	void CheckDeferredDestroys(render::Device& device)
 	{
-		if (device.m_Backend != DeviceBackend::VULKAN)
+		if (device.m_Backend != render::DeviceBackend::VULKAN)
 		{
 			return;
 		}
 
 		constexpr u32 BUFFER_BYTES = 16;
-		const BufferDesc desc{
+		const render::BufferDesc desc{
 			.m_DebugName = "deferred destroy",
 			.m_Size = BUFFER_BYTES,
-			.m_Usage = BUFFER_USAGE_STORAGE_READ,
+			.m_Usage = render::BUFFER_USAGE_STORAGE_READ,
 		};
 
-		const BufferHandle inFrame = CreateBuffer(device, desc);
-		const bool hasOpenFrame = !core::IsNullHandle(inFrame) && BeginFrame(device);
+		const render::BufferHandle inFrame = render::CreateBuffer(device, desc);
+		const bool hasOpenFrame = !core::IsNullHandle(inFrame) && render::BeginFrame(device);
 		Check(hasOpenFrame, "buffer created and frame begun");
 
 		if (hasOpenFrame)
 		{
-			DestroyBuffer(device, inFrame);
+			render::DestroyBuffer(device, inFrame);
 			CheckRowsMatch(device);
 			Check(!device.m_Vulkan->m_DeferredDestroys.empty(), "in-frame destroy remains queued");
-			Check(EndFrame(device, {}, nullptr), "deferred destroy frame ends");
+			Check(render::EndFrame(device, {}, nullptr), "deferred destroy frame ends");
 			CheckRowsMatch(device);
 			Check(device.m_Vulkan->m_DeferredDestroys.empty(), "in-frame destroy completes");
 		}
 
-		const BufferHandle betweenFrames = CreateBuffer(device, desc);
+		const render::BufferHandle betweenFrames = render::CreateBuffer(device, desc);
 		Check(!core::IsNullHandle(betweenFrames), "second buffer created");
 
 		if (!core::IsNullHandle(betweenFrames))
 		{
-			DestroyBuffer(device, betweenFrames);
+			render::DestroyBuffer(device, betweenFrames);
 			CheckRowsMatch(device);
 			Check(device.m_Vulkan->m_DeferredDestroys.empty(), "between-frame destroy completes at once");
 		}
@@ -99,13 +101,13 @@ namespace
 
 	// The frame begin and end timestamps in the query range of `slot`, read without waiting; false when they are not both
 	// there.
-	bool ReadFrameTimestamps(const vulkan::VulkanDevice& vk, u32 slot, std::array<u64, FRAME_QUERY_COUNT>& ticks)
+	bool ReadFrameTimestamps(const render::vulkan::VulkanDevice& vk, u32 slot, std::array<u64, FRAME_QUERY_COUNT>& ticks)
 	{
 		const VkResult read = vkGetQueryPoolResults
 		(
 			vk.m_Device,
 			vk.m_TimestampPool,
-			slot * vulkan::TIMESTAMP_QUERY_COUNT,
+			slot * render::vulkan::TIMESTAMP_QUERY_COUNT,
 			FRAME_QUERY_COUNT,
 			sizeof ticks,
 			ticks.data(),
@@ -117,25 +119,25 @@ namespace
 	}
 
 	// Begins a frame with GPU work in it: an upload of `data` to `destination`.
-	bool BeginFrameWithUpload(Device& device, BufferHandle destination, const std::vector<u8>& data)
+	bool BeginFrameWithUpload(render::Device& device, render::BufferHandle destination, const std::vector<u8>& data)
 	{
-		if (!BeginFrame(device))
+		if (!render::BeginFrame(device))
 		{
 			return false;
 		}
 
-		const bool isQueued = UploadToBuffer(device, destination, 0, data.data(), static_cast<u32>(data.size()));
+		const bool isQueued = render::UploadToBuffer(device, destination, 0, data.data(), static_cast<u32>(data.size()));
 
-		FlushUploads(device);
+		render::FlushUploads(device);
 
 		return isQueued;
 	}
 
 	// Each of the two slots has command pools and descriptor pools no other slot uses.
-	void CheckSlotsOwnTheirPools(const vulkan::VulkanDevice& vk)
+	void CheckSlotsOwnTheirPools(const render::vulkan::VulkanDevice& vk)
 	{
-		const vulkan::VulkanFrameSlot& first = vk.m_FrameSlots[0];
-		const vulkan::VulkanFrameSlot& second = vk.m_FrameSlots[1];
+		const render::vulkan::VulkanFrameSlot& first = vk.m_FrameSlots[0];
+		const render::vulkan::VulkanFrameSlot& second = vk.m_FrameSlots[1];
 		const VkCommandPool firstPool = first.m_GraphicsCommands.m_Pool;
 		const VkCommandPool secondPool = second.m_GraphicsCommands.m_Pool;
 		Check
@@ -165,21 +167,21 @@ namespace
 
 	// Native Vulkan with two slots: a frame records into its slot's own command buffers and timestamp queries, so the next
 	// frame leaves them as they are until the slot comes back.
-	void CheckSlotsKeepTheirFrame(Device& device)
+	void CheckSlotsKeepTheirFrame(render::Device& device)
 	{
-		if (device.m_Backend != DeviceBackend::VULKAN)
+		if (device.m_Backend != render::DeviceBackend::VULKAN)
 		{
 			return;
 		}
 
-		const vulkan::VulkanDevice& vk = *device.m_Vulkan;
-		const BufferHandle buffer = CreateBuffer
+		const render::vulkan::VulkanDevice& vk = *device.m_Vulkan;
+		const render::BufferHandle buffer = render::CreateBuffer
 		(
 			device,
 			{
 				.m_DebugName = "frame slot upload",
 				.m_Size = TIMED_UPLOAD_BYTES,
-				.m_Usage = BUFFER_USAGE_STORAGE_READ,
+				.m_Usage = render::BUFFER_USAGE_STORAGE_READ,
 			}
 		);
 
@@ -193,7 +195,7 @@ namespace
 		Check(!core::IsNullHandle(buffer) && BeginFrameWithUpload(device, buffer, data), "frame 1 begins");
 
 		const VkCommandBuffer firstCommandBuffer = vk.m_CommandBuffer;
-		Check(EndFrame(device, {}, nullptr), "frame 1 ends");
+		Check(render::EndFrame(device, {}, nullptr), "frame 1 ends");
 		const u32 firstUsedBuffers = vk.m_FrameSlots[0].m_GraphicsCommands.m_UsedCommandBuffers;
 
 		if (hasTimestamps)
@@ -214,7 +216,7 @@ namespace
 			"frame 2 does not reset the command pool of frame 1"
 		);
 
-		Check(EndFrame(device, {}, nullptr), "frame 2 ends");
+		Check(render::EndFrame(device, {}, nullptr), "frame 2 ends");
 
 		if (hasTimestamps)
 		{
@@ -233,9 +235,9 @@ namespace
 			Check(isRead && ticks[1] > ticks[0], "frame 1's GPU time is above 0 ms at its slot's return");
 		}
 
-		Check(EndFrame(device, {}, nullptr), "frame 3 ends");
-		DestroyBuffer(device, buffer);
-		Check(GetValidationMessageCount(device) == 0, "no validation messages");
+		Check(render::EndFrame(device, {}, nullptr), "frame 3 ends");
+		render::DestroyBuffer(device, buffer);
+		Check(render::GetValidationMessageCount(device) == 0, "no validation messages");
 	}
 } // namespace
 
@@ -245,54 +247,54 @@ int main(int argc, char** argv)
 
 	// The environment wins over a requested slot count (a whole run switched with it), and this program is about the
 	// requested count: it drops the variable from its own environment.
-	if (!SDL_UnsetEnvironmentVariable(SDL_GetEnvironment(), FRAME_SLOTS_ENVIRONMENT))
+	if (!SDL_UnsetEnvironmentVariable(SDL_GetEnvironment(), render::FRAME_SLOTS_ENVIRONMENT))
 	{
-		std::printf("FAIL: cannot drop %s from the environment: %s\n", FRAME_SLOTS_ENVIRONMENT, SDL_GetError());
+		std::printf("FAIL: cannot drop %s from the environment: %s\n", render::FRAME_SLOTS_ENVIRONMENT, SDL_GetError());
 
 		return 1;
 	}
 
-	gputest::CommonOptions options;
+	render::gputest::CommonOptions options;
 
 	for (int i = 1; i < argc; ++i)
 	{
-		gputest::ParseCommonOption(argc, argv, i, options);
+		render::gputest::ParseCommonOption(argc, argv, i, options);
 	}
 
-	Device requestedDevice;
+	render::Device requestedDevice;
 	options.m_FrameSlotCount = 2;
 
-	if (!gputest::CreateTestDevice(requestedDevice, options))
+	if (!render::gputest::CreateTestDevice(requestedDevice, options))
 	{
-		return gputest::EXIT_SKIPPED;
+		return render::gputest::EXIT_SKIPPED;
 	}
 
-	const u32 requestedSlots = requestedDevice.m_Backend == DeviceBackend::VULKAN ? 2 : 1;
+	const u32 requestedSlots = requestedDevice.m_Backend == render::DeviceBackend::VULKAN ? 2 : 1;
 	CheckFrames(requestedDevice, requestedSlots, "requested frame slot count");
 	CheckDeferredDestroys(requestedDevice);
-	DestroyDevice(requestedDevice);
+	render::DestroyDevice(requestedDevice);
 
 	// A device of its own, so its first frame is the first one slot 0 records.
-	Device slotDevice;
+	render::Device slotDevice;
 
-	if (!gputest::CreateTestDevice(slotDevice, options))
+	if (!render::gputest::CreateTestDevice(slotDevice, options))
 	{
-		return g_FailureCount == 0 ? gputest::EXIT_SKIPPED : gputest::FinishTest(g_FailureCount);
+		return g_FailureCount == 0 ? render::gputest::EXIT_SKIPPED : render::gputest::FinishTest(g_FailureCount);
 	}
 
 	CheckSlotsKeepTheirFrame(slotDevice);
-	DestroyDevice(slotDevice);
+	render::DestroyDevice(slotDevice);
 
 	options.m_FrameSlotCount = 0;
-	Device defaultDevice;
+	render::Device defaultDevice;
 
-	if (!gputest::CreateTestDevice(defaultDevice, options))
+	if (!render::gputest::CreateTestDevice(defaultDevice, options))
 	{
-		return g_FailureCount == 0 ? gputest::EXIT_SKIPPED : gputest::FinishTest(g_FailureCount);
+		return g_FailureCount == 0 ? render::gputest::EXIT_SKIPPED : render::gputest::FinishTest(g_FailureCount);
 	}
 
 	CheckFrames(defaultDevice, 1, "default frame slot count");
-	DestroyDevice(defaultDevice);
+	render::DestroyDevice(defaultDevice);
 
-	return gputest::FinishTest(g_FailureCount);
+	return render::gputest::FinishTest(g_FailureCount);
 }

@@ -1,5 +1,6 @@
 // Source/UI/Tests/CanvasLogicTests.cpp
 // Canvas logic without a window: card layout, socket positions, hit tests, selection helpers, socket compatibility.
+
 #include "doctest/doctest.h"
 
 #include "UI/Canvas.h"

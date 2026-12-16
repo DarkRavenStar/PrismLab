@@ -1,6 +1,7 @@
 // Source/Editor/Tests/FrameSequenceTests.cpp
 // The parallel PNG sequence writer of --tour-frames and --selftest-frames (FrameSequence.h): every numbered file is
 // written, the repeated copies hold the same picture, the alpha is dropped, and the job path matches the inline one.
+
 #include <cstdio>
 #include <filesystem>
 #include <string>

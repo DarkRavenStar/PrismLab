@@ -1,6 +1,7 @@
 // Source/Profile/Tests/ProfileTests.cpp
 // Zone statistics (per-name summary, capacity, ending while other threads record) and the profiler macros with Tracy
 // compiled in but not started. No test starts Tracy: that would open a listening socket, and tests open none.
+
 #include <atomic>
 #include <cstdio>
 #include <cstring>

@@ -1,5 +1,6 @@
 // Source/Editor/GraphDocument.cpp
 // GraphDocument: engine::graph topology plus a UI sidecar, one undo tree for both.
+
 #include "Editor/GraphDocument.h"
 
 #include "Editor/MockNodeTypes.h"

@@ -1,4 +1,5 @@
 // Source/Render/MaterialCompile.cpp
+
 #include "MaterialCompile.h"
 
 #include <algorithm>

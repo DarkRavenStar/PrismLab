@@ -13,6 +13,7 @@
 //   - Version counters: m_StructureVersion invalidates the topological order cache, m_DataVersion only counts value edits.
 //   - Direct writes: an edit changes the tables at once.
 // Bench/GraphBench.cpp times insert, delete, validate and topological order.
+
 #include "Graph/Graph.h"
 
 #include <algorithm>

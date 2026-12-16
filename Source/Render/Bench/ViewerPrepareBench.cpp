@@ -1,5 +1,6 @@
 // Source/Render/Bench/ViewerPrepareBench.cpp
 // Measures the viewer's warmed per-frame draw-list preparation without a GPU.
+
 #include <algorithm>
 #include <chrono>
 #include <cstdio>

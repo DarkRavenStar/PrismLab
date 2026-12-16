@@ -7,7 +7,8 @@
 //   - detaching the environment gives back the picture from before it was attached, pixel for pixel.
 // The native Vulkan validation messages are counted here. The SDL GPU backends report through the layer's own output and
 // SDL's log, which the CTest entries fail on (Tests/CMakeLists.txt).
-//   prismlab_render_showcase_environment_gpu_tests [--backend direct3d12|sdlgpu-vulkan|vulkan]   0 = pass, 1 = fail, 77 = skipped
+// prismlab_render_showcase_environment_gpu_tests [--backend direct3d12|sdlgpu-vulkan|vulkan] 0 = pass, 1 = fail, 77 =
+// skipped
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -22,7 +23,7 @@
 #include "Render/ModelViewer.h"
 #include "Render/Renderer.h"
 
-using namespace render;
+namespace rg = render;
 
 // 1 where the build has to make the shader blobs (Tests/CMakeLists.txt).
 #ifndef PRISMLAB_HAS_SHADER_BLOBS
@@ -50,12 +51,12 @@ namespace
 		g_FailureCount += ok ? 0u : 1u;
 	}
 
-	BakedIBL MakeSmallEnvironment()
+	rg::BakedIBL MakeSmallEnvironment()
 	{
-		EnvironmentCube cube;
-		RenderSkyToCube({}, 64, cube);
-		BakedIBL ibl;
-		BuildIBL
+		rg::EnvironmentCube cube;
+		rg::RenderSkyToCube({}, 64, cube);
+		rg::BakedIBL ibl;
+		rg::BuildIBL
 		(
 			cube,
 			{
@@ -71,19 +72,19 @@ namespace
 		return ibl;
 	}
 
-	bool Render(Renderer& renderer, StressScene& scene, FrameStats& stats, std::vector<u8>& pixels)
+	bool Render(rg::Renderer& renderer, rg::StressScene& scene, rg::FrameStats& stats, std::vector<u8>& pixels)
 	{
-		const CullView cullView =
-			MakeCullView(scene.m_ViewProjection, scene.m_CameraPosition, scene.m_FarDistance, PassType::FORWARD);
+		const rg::CullView cullView =
+			rg::MakeCullView(scene.m_ViewProjection, scene.m_CameraPosition, scene.m_FarDistance, rg::PassType::FORWARD);
 
-		ViewParameters view;
+		rg::ViewParameters view;
 		view.m_ViewProjection = scene.m_ViewProjection;
 		view.m_CameraPosition = scene.m_CameraPosition;
 		bool ok = true;
 
 		for (u32 frame = 0; frame < SETTLE_FRAME_COUNT && ok; ++frame)
 		{
-			ok = RenderScene
+			ok = rg::RenderScene
 			(
 				renderer,
 				scene.m_Meshes,
@@ -113,24 +114,24 @@ namespace
 
 	bool IsSame(const std::vector<u8>& a, const std::vector<u8>& b)
 	{
-		return gputest::ComparePictures(a, b, PICTURE_THRESHOLD).m_BadFraction <= SAME_PICTURE_BAD_FRACTION;
+		return rg::gputest::ComparePictures(a, b, PICTURE_THRESHOLD).m_BadFraction <= SAME_PICTURE_BAD_FRACTION;
 	}
 
 	bool IsOther(const std::vector<u8>& a, const std::vector<u8>& b)
 	{
-		return gputest::ComparePictures(a, b, PICTURE_THRESHOLD).m_BadFraction > OTHER_PICTURE_BAD_FRACTION;
+		return rg::gputest::ComparePictures(a, b, PICTURE_THRESHOLD).m_BadFraction > OTHER_PICTURE_BAD_FRACTION;
 	}
 
-	void CheckShowcase(Renderer& renderer, StressScene& scene, const char* shaderDirectory)
+	void CheckShowcase(rg::Renderer& renderer, rg::StressScene& scene, const char* shaderDirectory)
 	{
-		FrameStats plainStats;
+		rg::FrameStats plainStats;
 		std::vector<u8> plain;
 		Check(Render(renderer, scene, plainStats, plain), "renders without an environment");
-		Check(!HasRendererEnvironment(renderer), "no environment by default");
+		Check(!rg::HasRendererEnvironment(renderer), "no environment by default");
 
-		Check(SetRendererEnvironment(renderer, MakeSmallEnvironment(), shaderDirectory), "the environment attaches");
+		Check(rg::SetRendererEnvironment(renderer, MakeSmallEnvironment(), shaderDirectory), "the environment attaches");
 
-		FrameStats stats;
+		rg::FrameStats stats;
 		std::vector<u8> lit;
 		Check(Render(renderer, scene, stats, lit), "renders with the environment");
 		std::printf
@@ -154,16 +155,16 @@ namespace
 
 		const f32 savedLodError = renderer.m_GpuCuller.m_LodMaxErrorPixels;
 		renderer.m_GpuCuller.m_LodMaxErrorPixels = 0.0f;
-		FrameStats fullDetailGpuStats;
+		rg::FrameStats fullDetailGpuStats;
 		std::vector<u8> fullDetailGpuLit;
 		Check(Render(renderer, scene, fullDetailGpuStats, fullDetailGpuLit), "renders GPU full detail for CPU parity");
 
 		renderer.m_GpuCuller.m_LodMaxErrorPixels = savedLodError;
 
-		renderer.m_CullMode = CullMode::CPU;
+		renderer.m_CullMode = rg::CullMode::CPU;
 		const f32 savedCpuLodError = renderer.m_CpuLodMaxErrorPixels;
 		renderer.m_CpuLodMaxErrorPixels = 0.0f;
-		FrameStats cpuStats;
+		rg::FrameStats cpuStats;
 		std::vector<u8> cpuLit;
 		Check(Render(renderer, scene, cpuStats, cpuLit), "renders through the CPU path");
 		Check(IsSame(fullDetailGpuLit, cpuLit), "the indirect draws give the CPU path's picture");
@@ -174,7 +175,7 @@ namespace
 
 		Check(IsSame(lit, cpuLodLit), "the CPU path's levels of detail give the GPU path's picture");
 
-		renderer.m_CullMode = CullMode::GPU;
+		renderer.m_CullMode = rg::CullMode::GPU;
 
 		renderer.m_UsesPackedInstances = true;
 		std::vector<u8> packed;
@@ -183,8 +184,8 @@ namespace
 		renderer.m_UsesPackedInstances = false;
 
 		// A scene with every instance far outside the view shows the backdrop alone.
-		StressScene empty;
-		CreateStressScene(empty, { .m_InstanceCount = 0 }, 1.0f);
+		rg::StressScene empty;
+		rg::CreateStressScene(empty, { .m_InstanceCount = 0 }, 1.0f);
 		empty.m_ViewProjection = scene.m_ViewProjection;
 		empty.m_CameraPosition = scene.m_CameraPosition;
 		empty.m_FarDistance = scene.m_FarDistance;
@@ -203,7 +204,7 @@ namespace
 		);
 
 		renderer.m_EnvironmentSettings = {};
-		DestroyStressScene(empty);
+		rg::DestroyStressScene(empty);
 
 		renderer.m_EnvironmentSettings.m_Exposure = 0.25f;
 		std::vector<u8> dim;
@@ -219,12 +220,12 @@ namespace
 
 		renderer.m_EnvironmentSettings = {};
 
-		Check(SetRendererEnvironment(renderer, MakeSmallEnvironment(), shaderDirectory), "a second environment attaches");
+		Check(rg::SetRendererEnvironment(renderer, MakeSmallEnvironment(), shaderDirectory), "a second environment attaches");
 
 		std::vector<u8> again;
 		Check(Render(renderer, scene, stats, again) && IsSame(lit, again), "and draws the same picture");
 
-		ClearRendererEnvironment(renderer);
+		rg::ClearRendererEnvironment(renderer);
 		std::vector<u8> restored;
 		Check(Render(renderer, scene, stats, restored), "renders after the environment is detached");
 
@@ -235,17 +236,17 @@ namespace
 int main(int argc, char** argv)
 {
 	std::setvbuf(stdout, nullptr, _IONBF, 0);
-	gputest::CommonOptions options;
+	rg::gputest::CommonOptions options;
 
 	for (int i = 1; i < argc; ++i)
 	{
-		gputest::ParseCommonOption(argc, argv, i, options);
+		rg::gputest::ParseCommonOption(argc, argv, i, options);
 	}
 
 	// Debug mode: SDL GPU loads the Vulkan validation layer or the Direct3D 12 debug layer.
-	Device device;
+	rg::Device device;
 
-	if (!CreateDevice
+	if (!rg::CreateDevice
 		(
 			device,
 			{
@@ -258,30 +259,30 @@ int main(int argc, char** argv)
 	{
 		std::printf("SKIP: no GPU device\n");
 
-		return gputest::EXIT_SKIPPED;
+		return rg::gputest::EXIT_SKIPPED;
 	}
 
-	std::printf("Showcase with an environment on %s\n", GetBackendName(device));
+	std::printf("Showcase with an environment on %s\n", rg::GetBackendName(device));
 	char shaderDirectory[512];
-	DefaultShaderDirectory(shaderDirectory, sizeof shaderDirectory);
+	rg::DefaultShaderDirectory(shaderDirectory, sizeof shaderDirectory);
 	bool hasShaders = false;
 	{
 		jobs::JobSystem jobSystem(TEST_WORKER_COUNT);
-		ShaderBlobs blobs;
-		Renderer renderer;
-		hasShaders = LoadShaderBlobs(shaderDirectory, UsesSpirvShaders(device), blobs) &&
-			CreateRenderer(renderer, device, WIDTH, HEIGHT, blobs, { .m_Jobs = &jobSystem }) &&
-			EnableGPUCulling(renderer, shaderDirectory);
+		rg::ShaderBlobs blobs;
+		rg::Renderer renderer;
+		hasShaders = rg::LoadShaderBlobs(shaderDirectory, rg::UsesSpirvShaders(device), blobs) &&
+			rg::CreateRenderer(renderer, device, WIDTH, HEIGHT, blobs, { .m_Jobs = &jobSystem }) &&
+			rg::EnableGPUCulling(renderer, shaderDirectory);
 
 		if (hasShaders)
 		{
-			renderer.m_CullMode = CullMode::GPU;
+			renderer.m_CullMode = rg::CullMode::GPU;
 			renderer.m_Occlusion.m_IsEnabled = true;
-			const ModelAsset model = MakeMaterialGridModel(3, 3);
-			StressScene scene;
+			const rg::ModelAsset model = rg::MakeMaterialGridModel(3, 3);
+			rg::StressScene scene;
 			Check
 			(
-				CreateModelShowcase
+				rg::CreateModelShowcase
 				(
 					scene,
 					{ &model },
@@ -292,40 +293,40 @@ int main(int argc, char** argv)
 			);
 
 			CheckShowcase(renderer, scene, shaderDirectory);
-			DestroyStressScene(scene);
+			rg::DestroyStressScene(scene);
 		}
 
-		DestroyRenderer(renderer);
+		rg::DestroyRenderer(renderer);
 	}
 
 	if (!hasShaders)
 	{
-		DestroyDevice(device);
+		rg::DestroyDevice(device);
 
 		if constexpr (PRISMLAB_HAS_SHADER_BLOBS != 0)
 		{
 			Check(false, "shader blobs of this build");
 
-			return gputest::FinishTest(g_FailureCount);
+			return rg::gputest::FinishTest(g_FailureCount);
 		}
 		else
 		{
 			std::printf("SKIP: shader blobs not built here (they need DXC)\n");
 
-			return gputest::EXIT_SKIPPED;
+			return rg::gputest::EXIT_SKIPPED;
 		}
 	}
 
 	const char* const validation = std::getenv("PRISMLAB_VULKAN_VALIDATION");
 
-	if (device.m_Backend == DeviceBackend::VULKAN && validation != nullptr && std::strcmp(validation, "1") == 0)
+	if (device.m_Backend == rg::DeviceBackend::VULKAN && validation != nullptr && std::strcmp(validation, "1") == 0)
 	{
-		std::printf("  validation layer active: %d\n", IsValidationActive(device) ? 1 : 0);
+		std::printf("  validation layer active: %d\n", rg::IsValidationActive(device) ? 1 : 0);
 	}
 
-	std::printf("  validation messages: %u\n", GetValidationMessageCount(device));
-	Check(GetValidationMessageCount(device) == 0, "no validation messages");
-	DestroyDevice(device);
+	std::printf("  validation messages: %u\n", rg::GetValidationMessageCount(device));
+	Check(rg::GetValidationMessageCount(device) == 0, "no validation messages");
+	rg::DestroyDevice(device);
 
-	return gputest::FinishTest(g_FailureCount);
+	return rg::gputest::FinishTest(g_FailureCount);
 }

@@ -1,5 +1,6 @@
 // Source/Render/BufferGrowth.cpp
 // See BufferGrowth.h.
+
 #include "BufferGrowth.h"
 
 #include "Core/Log.h"

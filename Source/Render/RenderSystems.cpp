@@ -1,6 +1,7 @@
 // Source/Render/RenderSystems.cpp
 // The render systems: parallel cull, key build and radix sort.
 // See RenderSystems.h for the contract.
+
 #include "RenderSystems.h"
 
 #include <algorithm>

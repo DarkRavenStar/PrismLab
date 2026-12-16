@@ -4,6 +4,7 @@
 // the graph is a strict DAG (a cycle-forming link is refused and changes nothing), no handle dangles, every live link joins
 // an OUTPUT socket to an INPUT socket of live nodes, every link goes from a lower level to a higher one, and the live
 // counts of the tables equal what the slot bookkeeping and the list queries say. Same seeds, same run.
+
 #include <vector>
 
 #include "doctest/doctest.h"
@@ -13,11 +14,6 @@
 
 namespace
 {
-	using graph::Direction;
-	using graph::Error;
-	using graph::LinkHandle;
-	using graph::NodeHandle;
-	using graph::SocketHandle;
 
 	constexpr u32 SEQUENCE_COUNT = 1000;
 	constexpr u32 OPERATIONS_PER_SEQUENCE = 40;
@@ -74,9 +70,9 @@ namespace
 	// The live counts agree: the slot bookkeeping, the Count queries and the List queries.
 	void CheckCounts(graph::Graph& g)
 	{
-		std::vector<NodeHandle> nodes;
-		std::vector<SocketHandle> sockets;
-		std::vector<LinkHandle> links;
+		std::vector<graph::NodeHandle> nodes;
+		std::vector<graph::SocketHandle> sockets;
+		std::vector<graph::LinkHandle> links;
 		graph::ListNodes(g, nodes);
 		graph::ListSockets(g, sockets);
 		graph::ListLinks(g, links);
@@ -91,28 +87,28 @@ namespace
 	// Every live socket sits on a live node, and every live link joins live sockets of the right directions.
 	void CheckHandles(graph::Graph& g)
 	{
-		std::vector<SocketHandle> sockets;
-		std::vector<LinkHandle> links;
+		std::vector<graph::SocketHandle> sockets;
+		std::vector<graph::LinkHandle> links;
 		graph::ListSockets(g, sockets);
 		graph::ListLinks(g, links);
 
-		for (const SocketHandle socket : sockets)
+		for (const graph::SocketHandle socket : sockets)
 		{
 			graph::SocketRecord record;
-			REQUIRE(graph::GetSocket(g, socket, &record) == Error::NONE);
+			REQUIRE(graph::GetSocket(g, socket, &record) == graph::Error::NONE);
 			CHECK(graph::IsValid(g, record.m_Node));
 		}
 
-		for (const LinkHandle link : links)
+		for (const graph::LinkHandle link : links)
 		{
 			graph::LinkRecord record;
 			graph::SocketRecord from;
 			graph::SocketRecord to;
-			REQUIRE(graph::GetLink(g, link, &record) == Error::NONE);
-			REQUIRE(graph::GetSocket(g, record.m_FromSocket, &from) == Error::NONE);
-			REQUIRE(graph::GetSocket(g, record.m_ToSocket, &to) == Error::NONE);
-			CHECK(from.m_Direction == Direction::OUTPUT);
-			CHECK(to.m_Direction == Direction::INPUT);
+			REQUIRE(graph::GetLink(g, link, &record) == graph::Error::NONE);
+			REQUIRE(graph::GetSocket(g, record.m_FromSocket, &from) == graph::Error::NONE);
+			REQUIRE(graph::GetSocket(g, record.m_ToSocket, &to) == graph::Error::NONE);
+			CHECK(from.m_Direction == graph::Direction::OUTPUT);
+			CHECK(to.m_Direction == graph::Direction::INPUT);
 			CHECK(graph::IsValid(g, from.m_Node));
 			CHECK(graph::IsValid(g, to.m_Node));
 		}
@@ -125,7 +121,7 @@ namespace
 		{
 			for (u32 i = levels.m_LevelStart[level]; i < levels.m_LevelStart[level + 1]; ++i)
 			{
-				const NodeHandle node = levels.m_Nodes[i];
+				const graph::NodeHandle node = levels.m_Nodes[i];
 				CHECK(graph::IsValid(g, node));
 				REQUIRE(node.m_Index < levelOfSlot.size());
 				CHECK(levelOfSlot[node.m_Index] == ~0u); // not listed twice
@@ -133,10 +129,10 @@ namespace
 			}
 		}
 
-		std::vector<NodeHandle> live;
+		std::vector<graph::NodeHandle> live;
 		graph::ListNodes(g, live);
 
-		for (const NodeHandle node : live)
+		for (const graph::NodeHandle node : live)
 		{
 			CHECK(levelOfSlot[node.m_Index] != ~0u); // not omitted
 		}
@@ -146,21 +142,21 @@ namespace
 	void CheckLevels(graph::Graph& g)
 	{
 		graph::NodeLevels levels;
-		REQUIRE(graph::TopologicalLevels(g, &levels) == Error::NONE); // NONE: no cycle
+		REQUIRE(graph::TopologicalLevels(g, &levels) == graph::Error::NONE); // NONE: no cycle
 		std::vector<u32> levelOfSlot(g.m_Nodes.m_Pool.m_Slots.m_Capacity, ~0u);
 		CollectLevels(g, levels, levelOfSlot);
 		CHECK(levels.m_Nodes.size() == graph::NodeCount(g));
-		std::vector<LinkHandle> links;
+		std::vector<graph::LinkHandle> links;
 		graph::ListLinks(g, links);
 
-		for (const LinkHandle link : links)
+		for (const graph::LinkHandle link : links)
 		{
 			graph::LinkRecord record;
 			graph::SocketRecord from;
 			graph::SocketRecord to;
-			REQUIRE(graph::GetLink(g, link, &record) == Error::NONE);
-			REQUIRE(graph::GetSocket(g, record.m_FromSocket, &from) == Error::NONE);
-			REQUIRE(graph::GetSocket(g, record.m_ToSocket, &to) == Error::NONE);
+			REQUIRE(graph::GetLink(g, link, &record) == graph::Error::NONE);
+			REQUIRE(graph::GetSocket(g, record.m_FromSocket, &from) == graph::Error::NONE);
+			REQUIRE(graph::GetSocket(g, record.m_ToSocket, &to) == graph::Error::NONE);
 			CHECK(levelOfSlot[from.m_Node.m_Index] < levelOfSlot[to.m_Node.m_Index]);
 		}
 	}
@@ -203,14 +199,14 @@ namespace
 			.m_OutputTypes = { outputs, outputCount },
 		};
 
-		NodeHandle node;
-		REQUIRE(graph::AddNode(g, desc, &node) == Error::NONE);
+		graph::NodeHandle node;
+		REQUIRE(graph::AddNode(g, desc, &node) == graph::Error::NONE);
 		CHECK(graph::IsValid(g, node));
 	}
 
 	void RemoveRandomNode(Fixture& fixture)
 	{
-		std::vector<NodeHandle> nodes;
+		std::vector<graph::NodeHandle> nodes;
 		graph::ListNodes(fixture.m_Graph, nodes);
 
 		if (nodes.empty())
@@ -218,15 +214,15 @@ namespace
 			return;
 		}
 
-		const NodeHandle node = nodes[fixture.m_Random.Below(static_cast<u32>(nodes.size()))];
-		REQUIRE(graph::RemoveNode(fixture.m_Graph, node) == Error::NONE);
+		const graph::NodeHandle node = nodes[fixture.m_Random.Below(static_cast<u32>(nodes.size()))];
+		REQUIRE(graph::RemoveNode(fixture.m_Graph, node) == graph::Error::NONE);
 		CHECK(!graph::IsValid(fixture.m_Graph, node)); // the handle is stale for good
-		CHECK(graph::RemoveNode(fixture.m_Graph, node) == Error::STALE_HANDLE);
+		CHECK(graph::RemoveNode(fixture.m_Graph, node) == graph::Error::STALE_HANDLE);
 	}
 
 	void AddRandomSocket(Fixture& fixture)
 	{
-		std::vector<NodeHandle> nodes;
+		std::vector<graph::NodeHandle> nodes;
 		graph::ListNodes(fixture.m_Graph, nodes);
 
 		if (nodes.empty())
@@ -234,11 +230,11 @@ namespace
 			return;
 		}
 
-		const NodeHandle node = nodes[fixture.m_Random.Below(static_cast<u32>(nodes.size()))];
-		const Direction direction = fixture.m_Random.Below(2) == 0 ? Direction::INPUT : Direction::OUTPUT;
+		const graph::NodeHandle node = nodes[fixture.m_Random.Below(static_cast<u32>(nodes.size()))];
+		const graph::Direction direction = fixture.m_Random.Below(2) == 0 ? graph::Direction::INPUT : graph::Direction::OUTPUT;
 		const auto type = static_cast<graph::SocketTypeID>(fixture.m_Random.Below(TYPE_COUNT));
-		SocketHandle socket;
-		REQUIRE(graph::AddSocket(fixture.m_Graph, node, direction, type, &socket) == Error::NONE);
+		graph::SocketHandle socket;
+		REQUIRE(graph::AddSocket(fixture.m_Graph, node, direction, type, &socket) == graph::Error::NONE);
 		CHECK(graph::IsValid(fixture.m_Graph, socket));
 	}
 
@@ -247,7 +243,7 @@ namespace
 	void ConnectRandomly(Fixture& fixture)
 	{
 		graph::Graph& g = fixture.m_Graph;
-		std::vector<SocketHandle> sockets;
+		std::vector<graph::SocketHandle> sockets;
 		graph::ListSockets(g, sockets);
 
 		if (sockets.empty())
@@ -255,21 +251,21 @@ namespace
 			return;
 		}
 
-		const SocketHandle from = sockets[fixture.m_Random.Below(static_cast<u32>(sockets.size()))];
-		const SocketHandle to = sockets[fixture.m_Random.Below(static_cast<u32>(sockets.size()))];
+		const graph::SocketHandle from = sockets[fixture.m_Random.Below(static_cast<u32>(sockets.size()))];
+		const graph::SocketHandle to = sockets[fixture.m_Random.Below(static_cast<u32>(sockets.size()))];
 		const u32 linksBefore = graph::LinkCount(g);
-		const Error expected = graph::CanLink(g, from, to);
-		LinkHandle link;
-		const Error result = graph::AddLink(g, from, to, &link);
+		const graph::Error expected = graph::CanLink(g, from, to);
+		graph::LinkHandle link;
+		const graph::Error result = graph::AddLink(g, from, to, &link);
 		CHECK(result == expected);
-		fixture.m_CycleRefusals += result == Error::CYCLE ? 1 : 0;
-		fixture.m_LinksMade += result == Error::NONE ? 1 : 0;
-		CHECK(graph::LinkCount(g) == linksBefore + (result == Error::NONE ? 1 : 0));
+		fixture.m_CycleRefusals += result == graph::Error::CYCLE ? 1 : 0;
+		fixture.m_LinksMade += result == graph::Error::NONE ? 1 : 0;
+		CHECK(graph::LinkCount(g) == linksBefore + (result == graph::Error::NONE ? 1 : 0));
 	}
 
 	void DisconnectRandomly(Fixture& fixture)
 	{
-		std::vector<LinkHandle> links;
+		std::vector<graph::LinkHandle> links;
 		graph::ListLinks(fixture.m_Graph, links);
 
 		if (links.empty())
@@ -277,8 +273,8 @@ namespace
 			return;
 		}
 
-		const LinkHandle link = links[fixture.m_Random.Below(static_cast<u32>(links.size()))];
-		REQUIRE(graph::RemoveLink(fixture.m_Graph, link) == Error::NONE);
+		const graph::LinkHandle link = links[fixture.m_Random.Below(static_cast<u32>(links.size()))];
+		REQUIRE(graph::RemoveLink(fixture.m_Graph, link) == graph::Error::NONE);
 		CHECK(!graph::IsValid(fixture.m_Graph, link));
 	}
 
@@ -288,9 +284,9 @@ namespace
 		graph::Graph& g = fixture.m_Graph;
 		const bool isRedo = fixture.m_Random.Below(UNDO_ONE_IN_N) == 0;
 		const bool isPossible = isRedo ? graph::CanRedo(g) : graph::CanUndo(g);
-		const Error empty = isRedo ? Error::NOTHING_TO_REDO : Error::NOTHING_TO_UNDO;
-		const Error result = isRedo ? graph::Redo(g) : graph::Undo(g);
-		CHECK(result == (isPossible ? Error::NONE : empty));
+		const graph::Error empty = isRedo ? graph::Error::NOTHING_TO_REDO : graph::Error::NOTHING_TO_UNDO;
+		const graph::Error result = isRedo ? graph::Redo(g) : graph::Undo(g);
+		CHECK(result == (isPossible ? graph::Error::NONE : empty));
 	}
 
 	void Step(Fixture& fixture)

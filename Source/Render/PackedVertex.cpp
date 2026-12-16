@@ -1,5 +1,6 @@
 // Source/Render/PackedVertex.cpp
 // Packing of the model viewer's vertex; see PackedVertex.h.
+
 #include "PackedVertex.h"
 
 #include <algorithm>

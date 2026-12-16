@@ -1,5 +1,6 @@
 // Source/Editor/Screenshot.cpp
 // Screenshot: SDL_RenderReadPixels, drop the alpha channel, SDL_SavePNG (SDL's own PNG writer, no extra dependency).
+
 #include "Editor/Screenshot.h"
 
 #include "SDL3/SDL.h"

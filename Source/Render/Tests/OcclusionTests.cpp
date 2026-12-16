@@ -1,7 +1,9 @@
 // Source/Render/Tests/OcclusionTests.cpp
 // Host-free tests of the Hi-Z maths (Occlusion.h): pyramid level sizes, the pyramid itself on sizes that are not powers of two,
 // the projection of a bounding sphere to a pixel rectangle and its nearest depth, the level choice, and the property the GPU
-// kernels rely on: a sphere reported as hidden lies behind every depth pixel under its rectangle (never culls a visible sphere).
+// kernels rely on: a sphere reported as hidden lies behind every depth pixel under its rectangle
+// (never culls a visible sphere).
+
 #include <algorithm>
 #include <cmath>
 #include <string>
@@ -16,7 +18,7 @@
 
 REFLECT_DECLARE_MODULE(prismlab_render_core);
 
-using namespace render;
+namespace r = render;
 
 namespace
 {
@@ -71,17 +73,17 @@ namespace
 
 TEST_CASE("PyramidLevelSizesFollowTheDepthBuffer")
 {
-	CHECK((HizLevelExtent(1280, 0) == 640 && HizLevelExtent(1280, 1) == 320 && HizLevelExtent(720, 0) == 360));
+	CHECK((r::HizLevelExtent(1280, 0) == 640 && r::HizLevelExtent(1280, 1) == 320 && r::HizLevelExtent(720, 0) == 360));
 
-	CHECK((HizLevelExtent(5, 0) == 3 && HizLevelExtent(5, 1) == 2 && HizLevelExtent(5, 2) == 1));
-	CHECK((HizLevelExtent(1, 0) == 1 && HizLevelExtent(1, 5) == 1));
-	CHECK(HizLevelCount(5, 3) == 3);
-	CHECK((HizLevelCount(1, 1) == 1 && HizLevelCount(2, 2) == 1));
-	CHECK(HizLevelCount(1280, 720) == 11); // 640, 320, ... 5, 3, 2, 1
-	CHECK((HizLevelExtent(1280, HizLevelCount(1280, 720) - 1) == 1 &&
-		HizLevelExtent(720, HizLevelCount(1280, 720) - 1) == 1));
+	CHECK((r::HizLevelExtent(5, 0) == 3 && r::HizLevelExtent(5, 1) == 2 && r::HizLevelExtent(5, 2) == 1));
+	CHECK((r::HizLevelExtent(1, 0) == 1 && r::HizLevelExtent(1, 5) == 1));
+	CHECK(r::HizLevelCount(5, 3) == 3);
+	CHECK((r::HizLevelCount(1, 1) == 1 && r::HizLevelCount(2, 2) == 1));
+	CHECK(r::HizLevelCount(1280, 720) == 11); // 640, 320, ... 5, 3, 2, 1
+	CHECK((r::HizLevelExtent(1280, r::HizLevelCount(1280, 720) - 1) == 1 &&
+		r::HizLevelExtent(720, r::HizLevelCount(1280, 720) - 1) == 1));
 
-	CHECK(HizLevelCount(100000, 100000) == HIZ_MAX_LEVELS);
+	CHECK(r::HizLevelCount(100000, 100000) == r::HIZ_MAX_LEVELS);
 }
 
 TEST_CASE("PyramidTexelsAreTheFarthestDepthOfTheirBlock")
@@ -96,14 +98,14 @@ TEST_CASE("PyramidTexelsAreTheFarthestDepthOfTheirBlock")
 		d = random.Next();
 	}
 
-	HizPyramid pyramid;
-	BuildHizPyramid(depth.data(), WIDTH, HEIGHT, pyramid);
-	REQUIRE(pyramid.m_LevelCount == HizLevelCount(WIDTH, HEIGHT));
+	r::HizPyramid pyramid;
+	r::BuildHizPyramid(depth.data(), WIDTH, HEIGHT, pyramid);
+	REQUIRE(pyramid.m_LevelCount == r::HizLevelCount(WIDTH, HEIGHT));
 	bool areAllTexelsRight = true;
 
 	for (u32 level = 0; level < pyramid.m_LevelCount; ++level)
 	{
-		const u32 block = 1u << (level + HIZ_BASE_SHIFT);
+		const u32 block = 1u << (level + r::HIZ_BASE_SHIFT);
 
 		for (u32 y = 0; y < pyramid.m_Height[level]; ++y)
 		{
@@ -130,22 +132,22 @@ TEST_CASE("PyramidTexelsAreTheFarthestDepthOfTheirBlock")
 
 TEST_CASE("LevelChoiceCoversTheRectangleWithTwoTexels")
 {
-	SphereScreenBounds bounds;
+	r::SphereScreenBounds bounds;
 	bounds.m_IsValid = true;
 	bounds.m_MinX = bounds.m_MinY = 0;
 	bounds.m_MaxX = bounds.m_MaxY = 1;
-	CHECK(SelectHizLevel(bounds, 10) == 0); // one level-0 texel
+	CHECK(r::SelectHizLevel(bounds, 10) == 0); // one level-0 texel
 	bounds.m_MaxX = bounds.m_MaxY = 3;
-	CHECK(SelectHizLevel(bounds, 10) == 0); // two texels per side is allowed
+	CHECK(r::SelectHizLevel(bounds, 10) == 0); // two texels per side is allowed
 	bounds.m_MaxX = bounds.m_MaxY = 5;
-	CHECK(SelectHizLevel(bounds, 10) == 1); // three at level 0, two at level 1
+	CHECK(r::SelectHizLevel(bounds, 10) == 1); // three at level 0, two at level 1
 	bounds.m_MinX = bounds.m_MinY = 3; // 3..5 straddles a level-1 boundary at 4: texels 1 and 1..2
 	bounds.m_MaxX = bounds.m_MaxY = 5;
-	CHECK(SelectHizLevel(bounds, 10) == 0);
+	CHECK(r::SelectHizLevel(bounds, 10) == 0);
 	bounds.m_MinX = bounds.m_MinY = 0;
 	bounds.m_MaxX = bounds.m_MaxY = 1000;
-	CHECK(SelectHizLevel(bounds, 4) == 3); // never past the last level
-	CHECK(SelectHizLevel(bounds, 1) == 0);
+	CHECK(r::SelectHizLevel(bounds, 4) == 3); // never past the last level
+	CHECK(r::SelectHizLevel(bounds, 1) == 0);
 }
 
 TEST_CASE("SphereProjectionGivesTheRectangleAndTheNearestDepth")
@@ -153,7 +155,7 @@ TEST_CASE("SphereProjectionGivesTheRectangleAndTheNearestDepth")
 	constexpr u32 WIDTH = 160;
 	constexpr u32 HEIGHT = 90;
 	const core::Mat4 camera = MakeCamera(static_cast<f32>(WIDTH) / HEIGHT);
-	const SphereScreenBounds centered = ProjectSphere
+	const r::SphereScreenBounds centered = r::ProjectSphere
 	(
 		camera,
 		{
@@ -180,7 +182,7 @@ TEST_CASE("SphereProjectionGivesTheRectangleAndTheNearestDepth")
 	CHECK((centered.m_MaxX - centered.m_MinX > 4 && centered.m_MaxX - centered.m_MinX < 40));
 	CHECK(std::fabs(centered.m_NearestDepth - AxisDepth(camera, 9.0f)) < 1e-4f);
 	// Up on the screen is row 0: a sphere above the axis has a smaller row than one below it.
-	const SphereScreenBounds above = ProjectSphere
+	const r::SphereScreenBounds above = r::ProjectSphere
 	(
 		camera,
 		{
@@ -196,7 +198,7 @@ TEST_CASE("SphereProjectionGivesTheRectangleAndTheNearestDepth")
 		HEIGHT
 	);
 
-	const SphereScreenBounds below = ProjectSphere
+	const r::SphereScreenBounds below = r::ProjectSphere
 	(
 		camera,
 		{
@@ -214,7 +216,7 @@ TEST_CASE("SphereProjectionGivesTheRectangleAndTheNearestDepth")
 
 	CHECK(above.m_MaxY < below.m_MinY);
 	// Farther away: a smaller rectangle and a larger depth.
-	const SphereScreenBounds far = ProjectSphere
+	const r::SphereScreenBounds far = r::ProjectSphere
 	(
 		camera,
 		{
@@ -234,7 +236,7 @@ TEST_CASE("SphereProjectionGivesTheRectangleAndTheNearestDepth")
 		far.m_NearestDepth > centered.m_NearestDepth));
 
 	// A box that reaches the camera plane cannot be bounded; behind the camera likewise.
-	CHECK(!ProjectSphere
+	CHECK(!r::ProjectSphere
 	(
 			   camera,
 			   {
@@ -246,7 +248,7 @@ TEST_CASE("SphereProjectionGivesTheRectangleAndTheNearestDepth")
 	)
 			   .m_IsValid);
 
-	CHECK(!ProjectSphere
+	CHECK(!r::ProjectSphere
 	(
 			   camera,
 			   {
@@ -259,7 +261,7 @@ TEST_CASE("SphereProjectionGivesTheRectangleAndTheNearestDepth")
 			   .m_IsValid);
 
 	// Partly outside the screen: clamped to the depth buffer.
-	const SphereScreenBounds edge = ProjectSphere
+	const r::SphereScreenBounds edge = r::ProjectSphere
 	(
 		camera,
 		{
@@ -285,9 +287,9 @@ TEST_CASE("AWallHidesWhatIsBehindItAndNotWhatIsInFrontOrInside")
 	const core::Mat4 camera = MakeCamera(static_cast<f32>(WIDTH) / HEIGHT);
 	const f32 wallDepth = AxisDepth(camera, 10.0f);
 	const std::vector<f32> wall(static_cast<size_t>(WIDTH) * HEIGHT, wallDepth);
-	HizPyramid pyramid;
-	BuildHizPyramid(wall.data(), WIDTH, HEIGHT, pyramid);
-	CHECK(IsSphereOccluded
+	r::HizPyramid pyramid;
+	r::BuildHizPyramid(wall.data(), WIDTH, HEIGHT, pyramid);
+	CHECK(r::IsSphereOccluded
 	(
 		pyramid,
 		camera,
@@ -299,7 +301,7 @@ TEST_CASE("AWallHidesWhatIsBehindItAndNotWhatIsInFrontOrInside")
 		HEIGHT
 	)); // behind
 
-	CHECK(!IsSphereOccluded
+	CHECK(!r::IsSphereOccluded
 	(
 		pyramid,
 		camera,
@@ -311,7 +313,7 @@ TEST_CASE("AWallHidesWhatIsBehindItAndNotWhatIsInFrontOrInside")
 		HEIGHT
 	)); // in front
 
-	CHECK(!IsSphereOccluded
+	CHECK(!r::IsSphereOccluded
 	(
 		pyramid,
 		camera,
@@ -323,7 +325,7 @@ TEST_CASE("AWallHidesWhatIsBehindItAndNotWhatIsInFrontOrInside")
 		HEIGHT
 	)); // sticks through the wall
 
-	CHECK(!IsSphereOccluded
+	CHECK(!r::IsSphereOccluded
 	(
 		pyramid,
 		camera,
@@ -353,13 +355,13 @@ TEST_CASE("AHoleInTheDepthKeepsTheSphereVisible")
 		.m_Radius = 1.0f,
 	};
 
-	HizPyramid pyramid;
-	BuildHizPyramid(depth.data(), WIDTH, HEIGHT, pyramid);
-	REQUIRE(IsSphereOccluded(pyramid, camera, sphere, WIDTH, HEIGHT));
+	r::HizPyramid pyramid;
+	r::BuildHizPyramid(depth.data(), WIDTH, HEIGHT, pyramid);
+	REQUIRE(r::IsSphereOccluded(pyramid, camera, sphere, WIDTH, HEIGHT));
 	// One far pixel (the clear value) inside the rectangle: the farthest depth over the rectangle is now the far plane.
 	depth[static_cast<size_t>(HEIGHT / 2) * WIDTH + WIDTH / 2] = 1.0f;
-	BuildHizPyramid(depth.data(), WIDTH, HEIGHT, pyramid);
-	CHECK(!IsSphereOccluded(pyramid, camera, sphere, WIDTH, HEIGHT));
+	r::BuildHizPyramid(depth.data(), WIDTH, HEIGHT, pyramid);
+	CHECK(!r::IsSphereOccluded(pyramid, camera, sphere, WIDTH, HEIGHT));
 }
 
 // The property the GPU relies on, on random depth buffers and random spheres: "occluded" means the sphere's nearest depth is
@@ -396,8 +398,8 @@ TEST_CASE("OccludedMeansBehindEveryPixelOfTheRectangle")
 			}
 		}
 
-		HizPyramid pyramid;
-		BuildHizPyramid(depth.data(), WIDTH, HEIGHT, pyramid);
+		r::HizPyramid pyramid;
+		r::BuildHizPyramid(depth.data(), WIDTH, HEIGHT, pyramid);
 
 		for (u32 sphereIndex = 0; sphereIndex < 200; ++sphereIndex)
 		{
@@ -410,9 +412,9 @@ TEST_CASE("OccludedMeansBehindEveryPixelOfTheRectangle")
 				.m_Radius = 0.2f + random.Next() * 4.0f,
 			};
 
-			const SphereScreenBounds bounds = ProjectSphere(camera, sphere, WIDTH, HEIGHT);
+			const r::SphereScreenBounds bounds = r::ProjectSphere(camera, sphere, WIDTH, HEIGHT);
 
-			if (!IsSphereOccluded(pyramid, camera, sphere, WIDTH, HEIGHT))
+			if (!r::IsSphereOccluded(pyramid, camera, sphere, WIDTH, HEIGHT))
 			{
 				++visibleCount;
 				continue;
@@ -426,7 +428,7 @@ TEST_CASE("OccludedMeansBehindEveryPixelOfTheRectangle")
 				{
 					isConservative &=
 						depth[static_cast<size_t>(y) * WIDTH + static_cast<size_t>(x)] +
-						HIZ_DEPTH_BIAS < bounds.m_NearestDepth;
+						r::HIZ_DEPTH_BIAS < bounds.m_NearestDepth;
 				}
 			}
 		}
@@ -450,10 +452,10 @@ TEST_CASE("PyramidOnTheJobSystemEqualsTheSerialBuild")
 	}
 
 	jobs::JobSystem jobSystem({ .m_WorkerThreadCount = 4 });
-	HizPyramid serial;
-	HizPyramid parallel;
-	BuildHizPyramid(depth.data(), WIDTH, HEIGHT, serial);
-	BuildHizPyramid(depth.data(), WIDTH, HEIGHT, parallel, &jobSystem);
+	r::HizPyramid serial;
+	r::HizPyramid parallel;
+	r::BuildHizPyramid(depth.data(), WIDTH, HEIGHT, serial);
+	r::BuildHizPyramid(depth.data(), WIDTH, HEIGHT, parallel, &jobSystem);
 	REQUIRE(serial.m_LevelCount == parallel.m_LevelCount);
 	bool areLevelsEqual = true;
 
@@ -467,7 +469,7 @@ TEST_CASE("PyramidOnTheJobSystemEqualsTheSerialBuild")
 
 TEST_CASE("FewerPyramidLevelsStillNeverCullAVisibleSphere")
 {
-	CHECK((HizLevelCount(1280, 720, 4) == 4 && HizLevelCount(1280, 720, 0) == 1 && HizLevelCount(1280, 720, 99) == 11));
+	CHECK((r::HizLevelCount(1280, 720, 4) == 4 && r::HizLevelCount(1280, 720, 0) == 1 && r::HizLevelCount(1280, 720, 99) == 11));
 
 	constexpr u32 WIDTH = 160;
 	constexpr u32 HEIGHT = 90;
@@ -475,8 +477,8 @@ TEST_CASE("FewerPyramidLevelsStillNeverCullAVisibleSphere")
 	std::vector<f32> depth(static_cast<size_t>(WIDTH) * HEIGHT, AxisDepth(camera, 10.0f));
 	// one far pixel in the middle
 	depth[static_cast<size_t>(HEIGHT / 2) * WIDTH + WIDTH / 2] = 1.0f;
-	HizPyramid pyramid;
-	BuildHizPyramid(depth.data(), WIDTH, HEIGHT, pyramid);
+	r::HizPyramid pyramid;
+	r::BuildHizPyramid(depth.data(), WIDTH, HEIGHT, pyramid);
 	const core::Sphere sphere =
 	{
 		.m_Center =
@@ -488,7 +490,7 @@ TEST_CASE("FewerPyramidLevelsStillNeverCullAVisibleSphere")
 		.m_Radius = 1.0f,
 	};
 
-	CHECK(!IsSphereOccluded(pyramid, camera, sphere, WIDTH, HEIGHT));
+	CHECK(!r::IsSphereOccluded(pyramid, camera, sphere, WIDTH, HEIGHT));
 	// A larger bias only ever hides less.
 	const core::Sphere behindWall =
 	{
@@ -501,8 +503,8 @@ TEST_CASE("FewerPyramidLevelsStillNeverCullAVisibleSphere")
 		.m_Radius = 1.0f,
 	};
 
-	const bool isHiddenByDefault = IsSphereOccluded(pyramid, camera, behindWall, WIDTH, HEIGHT);
-	const bool isHiddenWithHugeBias = IsSphereOccluded(pyramid, camera, behindWall, WIDTH, HEIGHT, 1.0f);
+	const bool isHiddenByDefault = r::IsSphereOccluded(pyramid, camera, behindWall, WIDTH, HEIGHT);
+	const bool isHiddenWithHugeBias = r::IsSphereOccluded(pyramid, camera, behindWall, WIDTH, HEIGHT, 1.0f);
 
 	CHECK((isHiddenByDefault && !isHiddenWithHugeBias));
 }
@@ -515,8 +517,8 @@ TEST_CASE("ASphereNeedingTooManyTexelsCountsAsVisible")
 	constexpr u32 HEIGHT = 90;
 	const core::Mat4 camera = MakeCamera(static_cast<f32>(WIDTH) / HEIGHT);
 	const std::vector<f32> wall(static_cast<size_t>(WIDTH) * HEIGHT, AxisDepth(camera, 10.0f));
-	HizPyramid pyramid;
-	BuildHizPyramid(wall.data(), WIDTH, HEIGHT, pyramid);
+	r::HizPyramid pyramid;
+	r::BuildHizPyramid(wall.data(), WIDTH, HEIGHT, pyramid);
 	const core::Sphere large =
 	{
 		.m_Center =
@@ -528,15 +530,15 @@ TEST_CASE("ASphereNeedingTooManyTexelsCountsAsVisible")
 		.m_Radius = 5.0f,
 	};
 
-	CHECK(IsSphereOccluded(pyramid, camera, large, WIDTH, HEIGHT));
-	const SphereScreenBounds bounds = ProjectSphere(camera, large, WIDTH, HEIGHT);
+	CHECK(r::IsSphereOccluded(pyramid, camera, large, WIDTH, HEIGHT));
+	const r::SphereScreenBounds bounds = r::ProjectSphere(camera, large, WIDTH, HEIGHT);
 	REQUIRE(bounds.m_IsValid);
-	const i32 levelZeroTexels = (bounds.m_MaxX >> HIZ_BASE_SHIFT) - (bounds.m_MinX >> HIZ_BASE_SHIFT) + 1;
-	REQUIRE(levelZeroTexels > static_cast<i32>(HIZ_MAX_SAMPLES_PER_AXIS));
+	const i32 levelZeroTexels = (bounds.m_MaxX >> r::HIZ_BASE_SHIFT) - (bounds.m_MinX >> r::HIZ_BASE_SHIFT) + 1;
+	REQUIRE(levelZeroTexels > static_cast<i32>(r::HIZ_MAX_SAMPLES_PER_AXIS));
 	pyramid.m_LevelCount = 1; // the "Most pyramid levels" setting at its lowest
-	CHECK(!IsSphereOccluded(pyramid, camera, large, WIDTH, HEIGHT));
+	CHECK(!r::IsSphereOccluded(pyramid, camera, large, WIDTH, HEIGHT));
 	// A small sphere still fits the bound at level 0 and stays hidden.
-	CHECK(IsSphereOccluded
+	CHECK(r::IsSphereOccluded
 	(
 		pyramid,
 		camera,
@@ -561,13 +563,13 @@ TEST_CASE("OcclusionSettingsAreReflectedAndRoundTripThroughJson")
 	CHECK(reflect::FindField(*type, "m_IsEnabled") != nullptr);
 	CHECK(reflect::FindField(*type, "m_DepthBias") != nullptr);
 	CHECK(reflect::FindField(*type, "m_MaxPyramidLevels") != nullptr);
-	OcclusionSettings settings;
+	r::OcclusionSettings settings;
 	settings.m_IsEnabled = true;
 	settings.m_DepthBias = 0.00025f;
 	settings.m_MaxPyramidLevels = 7;
 	std::string json;
 	reflect::WriteJSON(json, &settings, *type);
-	OcclusionSettings loaded;
+	r::OcclusionSettings loaded;
 	CHECK(reflect::ReadJSON(json, &loaded, *type).m_IsOk);
 	CHECK((loaded.m_IsEnabled && loaded.m_DepthBias == 0.00025f && loaded.m_MaxPyramidLevels == 7));
 }

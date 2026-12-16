@@ -7,6 +7,7 @@
 // No window: the SDL_Renderer that takes the textures is a software renderer on a surface.
 // USAGE: prismlab_editor_gpu_tests [folder]   with a folder, the three pictures of the shared run are saved there as .bmp.
 // Exit code 0 passed, 1 failed, 77 skipped (no video or GPU device, no compiled shaders or no DXC).
+
 #include <atomic>
 #include <cstdio>
 #include <cstring>

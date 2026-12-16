@@ -2,6 +2,7 @@
 // See TextureKtx2Writer.h. Layout of the file (KTX 2.0 specification, section "File structure"): identifier (12 bytes), header
 // (68 bytes), level index (24 bytes per level), data format descriptor, key/value data, then the level data from the smallest
 // level to the base level, each level aligned to lcm(texel block size, 4).
+
 #include "TextureKtx2Writer.h"
 
 #include <cstdlib>

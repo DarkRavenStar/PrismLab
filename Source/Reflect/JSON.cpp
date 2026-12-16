@@ -1,5 +1,6 @@
 // Source/Reflect/JSON.cpp
 // JSON writer and reader over reflected type tables. No DOM, no exceptions: errors are reader.m_Error.
+
 #include "Reflect/JSON.h"
 
 #include <charconv>

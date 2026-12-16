@@ -1,6 +1,7 @@
 // Source/Render/EditorPreview.cpp
 // The editor's material preview: compiled program + SDL_Texture, updated from the document's published result, on the caller's
 // device and shader service or on its own.
+
 #include "EditorPreview.h"
 
 #include "SDL3/SDL.h"

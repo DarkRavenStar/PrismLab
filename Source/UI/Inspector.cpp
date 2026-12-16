@@ -1,4 +1,5 @@
 // Source/UI/Inspector.cpp
+
 #include "UI/Inspector.h"
 
 #include <algorithm>

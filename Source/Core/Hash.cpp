@@ -1,6 +1,7 @@
 // Source/Core/Hash.cpp
 // XXH3 hashing (xxHash 0.8.2, BSD-2-Clause) behind Core/Hash.h. The library is used as a header in this one file: it does not
 // allocate (the streaming API, the only part that could, is compiled out) and has no threads or globals.
+
 #include "Core/Hash.h"
 
 #define XXH_INLINE_ALL

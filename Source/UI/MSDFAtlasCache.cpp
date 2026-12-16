@@ -1,5 +1,6 @@
 // Source/UI/MSDFAtlasCache.cpp
 // See MSDFAtlasCache.h.
+
 #include "UI/MSDFAtlasCache.h"
 
 #include <bit>

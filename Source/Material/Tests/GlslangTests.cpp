@@ -1,4 +1,5 @@
 // Compile the golden material bodies with the renderer's real wrapper and inspect SPIR-V descriptors.
+
 #include <cstring>
 #include <fstream>
 #include <iterator>

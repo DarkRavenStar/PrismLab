@@ -1,4 +1,5 @@
 // Source/Render/EnvironmentLighting.cpp
+
 #include "EnvironmentLighting.h"
 
 #include <cmath>

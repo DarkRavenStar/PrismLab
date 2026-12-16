@@ -2,6 +2,7 @@
 // Host-free tests of the direct light math: punctual attenuation and its range window, the spot cone ramp, the light table with
 // stale handles, the shader packing, and the directional shadow fit (the bounding sphere lands inside the shadow volume, texel
 // snapping makes the map translation stable).
+
 #include <cmath>
 
 #include "doctest/doctest.h"
@@ -10,8 +11,6 @@
 #include "Graph/Graph.h"
 #include "Render/Lights.h"
 #include "Render/RenderTables.h"
-
-using namespace render;
 
 namespace
 {
@@ -25,28 +24,28 @@ namespace
 
 TEST_CASE("PunctualAttenuationIsInverseSquareWithoutRange")
 {
-	CHECK(Near(PunctualAttenuation(1.0f, 0.0f), 1.0f));
-	CHECK(Near(PunctualAttenuation(2.0f, 0.0f), 0.25f));
-	CHECK(Near(PunctualAttenuation(10.0f, 0.0f), 0.01f));
+	CHECK(Near(render::PunctualAttenuation(1.0f, 0.0f), 1.0f));
+	CHECK(Near(render::PunctualAttenuation(2.0f, 0.0f), 0.25f));
+	CHECK(Near(render::PunctualAttenuation(10.0f, 0.0f), 0.01f));
 	// the distance floor keeps the centre finite
-	CHECK(std::isfinite(PunctualAttenuation(0.0f, 0.0f)));
+	CHECK(std::isfinite(render::PunctualAttenuation(0.0f, 0.0f)));
 }
 
 TEST_CASE("PunctualAttenuationRangeWindowReachesZeroAtTheRange")
 {
 	const f32 range = 5.0f;
-	CHECK(PunctualAttenuation(range, range) == 0.0f);
-	CHECK(PunctualAttenuation(range * 2.0f, range) == 0.0f);
+	CHECK(render::PunctualAttenuation(range, range) == 0.0f);
+	CHECK(render::PunctualAttenuation(range * 2.0f, range) == 0.0f);
 	// Near the light the window is almost 1, so the result is almost the pure inverse square.
-	CHECK(Near(PunctualAttenuation(0.5f, range), 4.0f, 0.01f));
+	CHECK(Near(render::PunctualAttenuation(0.5f, range), 4.0f, 0.01f));
 	// At half the range the window is (1 - 1/16)^2 = 0.87890625.
-	CHECK(Near(PunctualAttenuation(2.5f, range), 0.87890625f / 6.25f));
+	CHECK(Near(render::PunctualAttenuation(2.5f, range), 0.87890625f / 6.25f));
 	// Monotonic: farther is never brighter.
-	f32 previous = PunctualAttenuation(0.5f, range);
+	f32 previous = render::PunctualAttenuation(0.5f, range);
 
 	for (f32 distance = 0.75f; distance < range; distance += 0.25f)
 	{
-		const f32 current = PunctualAttenuation(distance, range);
+		const f32 current = render::PunctualAttenuation(distance, range);
 		CHECK(current <= previous);
 		previous = current;
 	}
@@ -56,25 +55,26 @@ TEST_CASE("SpotConeIsOneInsideTheInnerAndZeroOutsideTheOuterCone")
 {
 	const f32 inner = 0.3f;
 	const f32 outer = 0.6f;
-	CHECK(Near(SpotConeAttenuation(1.0f, inner, outer), 1.0f));
-	CHECK(Near(SpotConeAttenuation(std::cos(inner), inner, outer), 1.0f));
+	CHECK(Near(render::SpotConeAttenuation(1.0f, inner, outer), 1.0f));
+	CHECK(Near(render::SpotConeAttenuation(std::cos(inner), inner, outer), 1.0f));
 	// rounding may leave a tiny remainder
-	CHECK(Near(SpotConeAttenuation(std::cos(outer), inner, outer), 0.0f));
+	CHECK(Near(render::SpotConeAttenuation(std::cos(outer), inner, outer), 0.0f));
 
-	CHECK(SpotConeAttenuation(std::cos(outer + 0.2f), inner, outer) == 0.0f);
-	const f32 middle = SpotConeAttenuation(std::cos(0.45f), inner, outer);
+	CHECK(render::SpotConeAttenuation(std::cos(outer + 0.2f), inner, outer) == 0.0f);
+	const f32 middle = render::SpotConeAttenuation(std::cos(0.45f), inner, outer);
 	CHECK((middle > 0.0f && middle < 1.0f));
 	// Monotonic across the ramp.
-	CHECK(SpotConeAttenuation(std::cos(0.4f), inner, outer) > SpotConeAttenuation(std::cos(0.5f), inner, outer));
+	CHECK(render::SpotConeAttenuation(std::cos(0.4f), inner, outer) >
+		render::SpotConeAttenuation(std::cos(0.5f), inner, outer));
 
 	// An inner angle equal to the outer one is a hard edge, not a division by zero.
-	CHECK(std::isfinite(SpotConeAttenuation(std::cos(0.5f), 0.5f, 0.5f)));
+	CHECK(std::isfinite(render::SpotConeAttenuation(std::cos(0.5f), 0.5f, 0.5f)));
 }
 
 TEST_CASE("LightIrradianceFollowsTheLightType")
 {
 	f32 rgb[3];
-	const LightRecord sun = MakeDirectionalLight
+	const render::LightRecord sun = render::MakeDirectionalLight
 	(
 		{
 			.x = 0.0f,
@@ -84,11 +84,11 @@ TEST_CASE("LightIrradianceFollowsTheLightType")
 		3.0f
 	);
 
-	CHECK(LightIrradianceAt(sun, { 100.0f, 0.0f, -7.0f }, rgb));
+	CHECK(render::LightIrradianceAt(sun, { 100.0f, 0.0f, -7.0f }, rgb));
 	// lux does not fall off
 	CHECK((Near(rgb[0], 3.0f) && Near(rgb[1], 3.0f) && Near(rgb[2], 3.0f)));
 
-	LightRecord point = MakePointLight
+	render::LightRecord point = render::MakePointLight
 	(
 		{
 			.x = 0.0f,
@@ -101,9 +101,9 @@ TEST_CASE("LightIrradianceFollowsTheLightType")
 	point.m_Color[0] = 1.0f;
 	point.m_Color[1] = 0.5f;
 	point.m_Color[2] = 0.0f;
-	CHECK(LightIrradianceAt(point, { 0.0f, 0.0f, 0.0f }, rgb));
+	CHECK(render::LightIrradianceAt(point, { 0.0f, 0.0f, 0.0f }, rgb));
 	CHECK((Near(rgb[0], 2.0f) && Near(rgb[1], 1.0f) && Near(rgb[2], 0.0f))); // 8 cd at 2 m = 2 lux
-	const LightRecord spot = MakeSpotLight
+	const render::LightRecord spot = render::MakeSpotLight
 	(
 		{
 			.x = 0.0f,
@@ -120,42 +120,42 @@ TEST_CASE("LightIrradianceFollowsTheLightType")
 		0.4f
 	);
 
-	CHECK(LightIrradianceAt(spot, { 0.0f, 0.0f, 0.0f }, rgb));
+	CHECK(render::LightIrradianceAt(spot, { 0.0f, 0.0f, 0.0f }, rgb));
 	CHECK(Near(rgb[0], 2.0f));
 	// 63 degrees off the axis: outside the cone
-	CHECK(!LightIrradianceAt(spot, { 4.0f, 0.0f, 0.0f }, rgb));
+	CHECK(!render::LightIrradianceAt(spot, { 4.0f, 0.0f, 0.0f }, rgb));
 
-	LightRecord off = sun;
+	render::LightRecord off = sun;
 	off.m_IsEnabled = false;
-	CHECK(!LightIrradianceAt(off, { 0.0f, 0.0f, 0.0f }, rgb));
+	CHECK(!render::LightIrradianceAt(off, { 0.0f, 0.0f, 0.0f }, rgb));
 }
 
 TEST_CASE("LightTableHandlesDetectStaleUse")
 {
-	LightTable table = CreateLightTable(2);
-	const LightHandle first = AddLight(table, MakePointLight({}, 1.0f));
-	const LightHandle second = AddLight(table, MakePointLight({}, 2.0f));
+	render::LightTable table = render::CreateLightTable(2);
+	const render::LightHandle first = render::AddLight(table, render::MakePointLight({}, 1.0f));
+	const render::LightHandle second = render::AddLight(table, render::MakePointLight({}, 2.0f));
 	REQUIRE((!core::IsNullHandle(first) && !core::IsNullHandle(second)));
-	CHECK(core::IsNullHandle(AddLight(table, MakePointLight({}, 3.0f)))); // full
-	CHECK(LightCount(table) == 2);
-	CHECK(RemoveLight(table, first));
-	CHECK(!RemoveLight(table, first)); // stale
-	CHECK(FindLight(table, first) == nullptr);
-	const LightHandle reused = AddLight(table, MakePointLight({}, 4.0f));
+	CHECK(core::IsNullHandle(render::AddLight(table, render::MakePointLight({}, 3.0f)))); // full
+	CHECK(render::LightCount(table) == 2);
+	CHECK(render::RemoveLight(table, first));
+	CHECK(!render::RemoveLight(table, first)); // stale
+	CHECK(render::FindLight(table, first) == nullptr);
+	const render::LightHandle reused = render::AddLight(table, render::MakePointLight({}, 4.0f));
 	CHECK((reused.m_Index == first.m_Index && reused.m_Generation != first.m_Generation));
-	CHECK((FindLight(table, first) == nullptr && FindLight(table, reused) != nullptr));
-	ClearLights(table);
-	CHECK(LightCount(table) == 0);
-	DestroyLightTable(table);
+	CHECK((render::FindLight(table, first) == nullptr && render::FindLight(table, reused) != nullptr));
+	render::ClearLights(table);
+	CHECK(render::LightCount(table) == 0);
+	render::DestroyLightTable(table);
 }
 
 TEST_CASE("PackLightsSkipsDisabledAndPicksOneShadowCaster")
 {
-	LightTable table = CreateLightTable();
-	const LightHandle fill = AddLight
+	render::LightTable table = render::CreateLightTable();
+	const render::LightHandle fill = render::AddLight
 	(
 		table,
-		MakeDirectionalLight
+		render::MakeDirectionalLight
 		(
 			{
 				.x = 1.0f,
@@ -167,7 +167,7 @@ TEST_CASE("PackLightsSkipsDisabledAndPicksOneShadowCaster")
 		)
 	);
 
-	LightRecord hidden = MakePointLight
+	render::LightRecord hidden = render::MakePointLight
 	(
 		{
 			.x = 0.0f,
@@ -178,11 +178,11 @@ TEST_CASE("PackLightsSkipsDisabledAndPicksOneShadowCaster")
 	);
 
 	hidden.m_IsEnabled = false;
-	AddLight(table, hidden);
-	const LightHandle sun = AddLight
+	render::AddLight(table, hidden);
+	const render::LightHandle sun = render::AddLight
 	(
 		table,
-		MakeDirectionalLight
+		render::MakeDirectionalLight
 		(
 			{
 				.x = 0.0f,
@@ -195,10 +195,10 @@ TEST_CASE("PackLightsSkipsDisabledAndPicksOneShadowCaster")
 	);
 
 	// second caster: ignored
-	AddLight
+	render::AddLight
 	(
 		table,
-		MakeDirectionalLight
+		render::MakeDirectionalLight
 		(
 			{
 				.x = 0.0f,
@@ -210,8 +210,8 @@ TEST_CASE("PackLightsSkipsDisabledAndPicksOneShadowCaster")
 		)
 	);
 
-	ShaderLights packed;
-	CHECK(PackLights(table, packed) == 3);
+	render::ShaderLights packed;
+	CHECK(render::PackLights(table, packed) == 3);
 	CHECK(packed.m_ShadowCaster == sun);
 	CHECK(packed.m_Lights[0].m_SpotScaleOffset[2] == 0.0f);
 	CHECK(packed.m_Lights[1].m_SpotScaleOffset[2] == 1.0f);
@@ -220,23 +220,23 @@ TEST_CASE("PackLightsSkipsDisabledAndPicksOneShadowCaster")
 	CHECK(Near(packed.m_Lights[1].m_ColorIntensity[0], 4.0f));
 	CHECK(!(packed.m_ShadowCaster == fill));
 
-	for (u32 i = 0; i < 2 * MAX_SHADER_LIGHTS; ++i)
+	for (u32 i = 0; i < 2 * render::MAX_SHADER_LIGHTS; ++i)
 	{
-		AddLight(table, MakePointLight({}, 1.0f));
+		render::AddLight(table, render::MakePointLight({}, 1.0f));
 	}
 
-	CHECK(PackLights(table, packed) == MAX_SHADER_LIGHTS); // the constants hold a fixed number
-	DestroyLightTable(table);
+	CHECK(render::PackLights(table, packed) == render::MAX_SHADER_LIGHTS); // the constants hold a fixed number
+	render::DestroyLightTable(table);
 }
 
 TEST_CASE("ShadowDepthBiasAccountsForD16Quantization")
 {
-	ShadowFit fit = {};
+	render::ShadowFit fit = {};
 	fit.m_WorldUnitsPerTexel = 0.01f;
 	fit.m_DepthRange = 10.0f;
-	CHECK(ShadowDepthBias(0.0f, fit) == 0.0f);
-	CHECK(Near(ShadowDepthBias(2.0f, fit), 0.002f + 1.0f / 65535.0f, 1e-8f));
-	CHECK(ShadowDepthBias(2.0f, {}) == 0.0f);
+	CHECK(render::ShadowDepthBias(0.0f, fit) == 0.0f);
+	CHECK(Near(render::ShadowDepthBias(2.0f, fit), 0.002f + 1.0f / 65535.0f, 1e-8f));
+	CHECK(render::ShadowDepthBias(2.0f, {}) == 0.0f);
 }
 
 TEST_CASE("ShadowFitContainsTheBoundingSphere")
@@ -258,7 +258,7 @@ TEST_CASE("ShadowFitContainsTheBoundingSphere")
 		.z = -0.3f,
 	});
 
-	const ShadowFit fit = FitDirectionalShadow(direction, bounds, 1024);
+	const render::ShadowFit fit = render::FitDirectionalShadow(direction, bounds, 1024);
 	REQUIRE(fit.m_Resolution == 1024);
 	CHECK(Near(fit.m_WorldUnitsPerTexel, 8.0f / 1023.0f));
 	// Sample points on the sphere: every one is inside x, y in [-1, 1] and depth in [0, 1].
@@ -314,7 +314,7 @@ TEST_CASE("ShadowFitContainsTheBoundingSphere")
 	const core::Vec3 caster = core::ProjectPoint(fit.m_ViewProjection, bounds.m_Center - direction * bounds.m_Radius * 1.9f);
 
 	CHECK(caster.z >= 0.0f);
-	CHECK(Near(fit.m_DepthRange, bounds.m_Radius * (3.0f + SHADOW_DEPTH_MARGIN - 1.0f), 1e-3f));
+	CHECK(Near(fit.m_DepthRange, bounds.m_Radius * (3.0f + render::SHADOW_DEPTH_MARGIN - 1.0f), 1e-3f));
 }
 
 TEST_CASE("ShadowFitKeepsTheSphereInsideWhereverTheCentreFalls")
@@ -347,7 +347,7 @@ TEST_CASE("ShadowFitKeepsTheSphereInsideWhereverTheCentreFalls")
 			.m_Radius = radius,
 		};
 
-		const ShadowFit fit = FitDirectionalShadow(direction, bounds, resolution);
+		const render::ShadowFit fit = render::FitDirectionalShadow(direction, bounds, resolution);
 		REQUIRE(fit.m_Resolution == resolution);
 
 		// The light looks straight down, so the silhouette of the sphere is its circle in the xz plane.
@@ -374,7 +374,7 @@ TEST_CASE("ShadowFitKeepsTheSphereInsideWhereverTheCentreFalls")
 		.m_Radius = radius,
 	};
 
-	CHECK(FitDirectionalShadow(direction, atOrigin, MIN_SHADOW_RESOLUTION - 1).m_Resolution == 0);
+	CHECK(render::FitDirectionalShadow(direction, atOrigin, render::MIN_SHADOW_RESOLUTION - 1).m_Resolution == 0);
 }
 
 TEST_CASE("ShadowFitSnapsToWholeTexels")
@@ -406,7 +406,7 @@ TEST_CASE("ShadowFitSnapsToWholeTexels")
 		.z = -0.52f,
 	};
 
-	const ShadowFit base = FitDirectionalShadow(direction, a, resolution);
+	const render::ShadowFit base = render::FitDirectionalShadow(direction, a, resolution);
 	const core::Vec3 baseNdc = core::ProjectPoint(base.m_ViewProjection, probe);
 
 	for (u32 step = 1; step < 8; ++step)
@@ -417,7 +417,7 @@ TEST_CASE("ShadowFitSnapsToWholeTexels")
 			.m_Radius = 2.0f,
 		};
 
-		const ShadowFit fit = FitDirectionalShadow(direction, moved, resolution);
+		const render::ShadowFit fit = render::FitDirectionalShadow(direction, moved, resolution);
 		const core::Vec3 ndc = core::ProjectPoint(fit.m_ViewProjection, probe);
 		// Within a texel the box has either not moved at all or moved by exactly whole texels.
 		const f32 shiftInTexels = (ndc.x - baseNdc.x) * 0.5f * static_cast<f32>(resolution);
@@ -427,10 +427,10 @@ TEST_CASE("ShadowFitSnapsToWholeTexels")
 	}
 
 	// Degenerate input gives an empty fit.
-	CHECK(FitDirectionalShadow({}, a, resolution).m_Resolution == 0);
+	CHECK(render::FitDirectionalShadow({}, a, resolution).m_Resolution == 0);
 	CHECK
 	(
-		FitDirectionalShadow
+		render::FitDirectionalShadow
 		(
 			direction,
 			{
@@ -442,7 +442,7 @@ TEST_CASE("ShadowFitSnapsToWholeTexels")
 			.m_Resolution == 0
 	);
 
-	CHECK(FitDirectionalShadow(direction, a, 0).m_Resolution == 0);
+	CHECK(render::FitDirectionalShadow(direction, a, 0).m_Resolution == 0);
 }
 
 TEST_CASE("OrthographicMapsTheBoxToTheClipCube")
@@ -486,21 +486,21 @@ TEST_CASE("LightAndShadowSettingsAreReflectedAndSerialise")
 	const bool isFinalized = reflect::FinalizeRegistry(registry, &errors);
 	CHECK_MESSAGE(isFinalized, errors.c_str());
 	REQUIRE(isFinalized);
-	const reflect::TypeInfo* shadowType = reflect::TypeOf<ShadowSettings>(registry);
-	const reflect::TypeInfo* lightType = reflect::TypeOf<LightRecord>(registry);
+	const reflect::TypeInfo* shadowType = reflect::TypeOf<render::ShadowSettings>(registry);
+	const reflect::TypeInfo* lightType = reflect::TypeOf<render::LightRecord>(registry);
 	REQUIRE((shadowType != nullptr && lightType != nullptr));
 	CHECK(reflect::FindField(*shadowType, "m_NormalBiasTexels") != nullptr);
 	CHECK(reflect::FindField(*lightType, "m_Intensity") != nullptr);
-	ShadowSettings shadow;
+	render::ShadowSettings shadow;
 	shadow.m_PcfRadius = 2;
 	shadow.m_DepthBiasTexels = 3.5f;
 	std::string text;
 	reflect::WriteJSON(text, &shadow, *shadowType);
-	ShadowSettings restored;
+	render::ShadowSettings restored;
 	restored.m_PcfRadius = 0;
 	REQUIRE(reflect::ReadJSON(text, &restored, *shadowType).m_IsOk);
 	CHECK((restored.m_PcfRadius == 2 && restored.m_DepthBiasTexels == 3.5f));
-	LightRecord spot = MakeSpotLight
+	render::LightRecord spot = render::MakeSpotLight
 	(
 		{
 			.x = 1.0f,
@@ -519,9 +519,9 @@ TEST_CASE("LightAndShadowSettingsAreReflectedAndSerialise")
 	);
 
 	reflect::WriteJSON(text, &spot, *lightType);
-	LightRecord back;
+	render::LightRecord back;
 	REQUIRE(reflect::ReadJSON(text, &back, *lightType).m_IsOk);
-	CHECK((back.m_Type == LightType::SPOT && back.m_Intensity == 40.0f && back.m_Range == 12.0f));
+	CHECK((back.m_Type == render::LightType::SPOT && back.m_Intensity == 40.0f && back.m_Range == 12.0f));
 	CHECK(back.m_OuterConeAngle == 0.5f);
 	// Vec3 members are skipped, see Lights.h
 	CHECK(reflect::FindField(*lightType, "m_Position") == nullptr);
@@ -534,13 +534,13 @@ TEST_CASE("GraphAndRenderTablesReportTrackedPoolAllocations")
 
 	const core::Allocator allocator = core::TrackingAllocator(tracker);
 	graph::Graph graph = graph::CreateGraph({ .m_Allocator = allocator });
-	MeshTable meshes = CreateMeshTable(MAX_MESHES, allocator);
-	MaterialTable materials = CreateMaterialTable(MAX_MATERIALS, allocator);
-	LightTable lights = CreateLightTable(MAX_LIGHTS, allocator);
+	render::MeshTable meshes = render::CreateMeshTable(render::MAX_MESHES, allocator);
+	render::MaterialTable materials = render::CreateMaterialTable(render::MAX_MATERIALS, allocator);
+	render::LightTable lights = render::CreateLightTable(render::MAX_LIGHTS, allocator);
 	CHECK(core::GetAllocationStats(tracker).m_LiveCount > 0);
 	graph::DestroyGraph(graph);
-	DestroyMeshTable(meshes);
-	DestroyMaterialTable(materials);
-	DestroyLightTable(lights);
+	render::DestroyMeshTable(meshes);
+	render::DestroyMaterialTable(materials);
+	render::DestroyLightTable(lights);
 	CHECK(core::GetAllocationStats(tracker).m_LiveCount == 0);
 }

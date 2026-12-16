@@ -1,5 +1,6 @@
 // Source/Core/StackAllocator.cpp
 // Double-ended stack: front grows up, back grows down, both rewind to marks.
+
 #include "Core/Study/StackAllocator.h"
 
 #include "Core/Assert.h"

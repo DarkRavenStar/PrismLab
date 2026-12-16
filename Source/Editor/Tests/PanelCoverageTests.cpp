@@ -5,6 +5,7 @@
 // panel (summary, diagnostics, buffers and barriers) and the Renderer Stress controls.
 // How a widget is reached: the mouse is moved over a grid of points and the widget under it is read from ImGui (the hovered
 // id), so a test needs no layout numbers; the text that a frame draws is read from ImGui's own text log.
+
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -35,7 +36,8 @@
 #include "UI/Theme.h"
 #include "Undo/UndoHistory.h"
 
-using namespace editor;
+
+namespace ed = editor;
 
 namespace
 {
@@ -62,7 +64,7 @@ namespace
 		static reflect::Registry registry = []
 		{
 			reflect::Registry created = reflect::MakeRegistry();
-			RegisterEditorReflection(created);
+			ed::RegisterEditorReflection(created);
 			material::RegisterNodeRecords(created);
 			std::string errors;
 			reflect::FinalizeRegistry(created, &errors);
@@ -73,7 +75,8 @@ namespace
 		return registry;
 	}
 
-	// An ImGui context without a window or a renderer backend. Declare it before the panel or workspace, so that it outlives it.
+	// An ImGui context without a window or a renderer backend. Declare it before the panel or workspace,
+	// so that it outlives it.
 	struct HeadlessUI
 	{
 		HeadlessUI()
@@ -280,16 +283,16 @@ namespace
 
 	// ---- the workspace -------------------------------------------------------------------------------------------------
 
-	void DrawEditorFrame(Workspace& workspace)
+	void DrawEditorFrame(ed::Workspace& workspace)
 	{
 		ImGui::NewFrame();
-		DrawWorkspace(workspace, EDITOR_FRAMES_PER_SECOND);
+		ed::DrawWorkspace(workspace, EDITOR_FRAMES_PER_SECOND);
 		ImGui::Render();
 	}
 
-	void StartWorkspace(Workspace& workspace, const char* scene)
+	void StartWorkspace(ed::Workspace& workspace, const char* scene)
 	{
-		InitializeWorkspace(workspace, { .m_Scene = scene, .m_IsScripted = true }, { .m_Registry = &Registry() });
+		ed::InitializeWorkspace(workspace, { .m_Scene = scene, .m_IsScripted = true }, { .m_Registry = &Registry() });
 
 		for (u32 frame = 0; frame < SETTLE_FRAMES; ++frame)
 		{
@@ -297,11 +300,11 @@ namespace
 		}
 	}
 
-	u32 CountLogLinesStartingWith(const Workspace& workspace, const char* prefix)
+	u32 CountLogLinesStartingWith(const ed::Workspace& workspace, const char* prefix)
 	{
 		u32 count = 0;
 
-		for (const LogLine& line : workspace.m_Log)
+		for (const ed::LogLine& line : workspace.m_Log)
 		{
 			count += line.m_Text.rfind(prefix, 0) == 0 ? 1 : 0;
 		}
@@ -309,9 +312,9 @@ namespace
 		return count;
 	}
 
-	bool HasLogLine(const Workspace& workspace, const char* part)
+	bool HasLogLine(const ed::Workspace& workspace, const char* part)
 	{
-		for (const LogLine& line : workspace.m_Log)
+		for (const ed::LogLine& line : workspace.m_Log)
 		{
 			if (Contains(line.m_Text, part))
 			{
@@ -323,12 +326,12 @@ namespace
 	}
 
 	// The text of a frame of the editor with the window `windowName` in front (a tab of the bottom dock is drawn only then).
-	std::string ReadEditorText(Workspace& workspace, const char* windowName)
+	std::string ReadEditorText(ed::Workspace& workspace, const char* windowName)
 	{
 		ImGui::SetWindowFocus(windowName);
 		auto frame = [&]
 		{
-			DrawWorkspace(workspace, EDITOR_FRAMES_PER_SECOND);
+			ed::DrawWorkspace(workspace, EDITOR_FRAMES_PER_SECOND);
 		};
 
 		DrawEditorFrame(workspace);
@@ -342,9 +345,9 @@ namespace
 TEST_CASE("HistoryPanelButtonsAndRowsMoveTheDocument")
 {
 	const HeadlessUI headless;
-	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
+	const std::unique_ptr<ed::Workspace> workspace = std::make_unique<ed::Workspace>();
 	StartWorkspace(*workspace, "empty");
-	IDocument& document = *workspace->m_Document;
+	ed::IDocument& document = *workspace->m_Document;
 
 	for (u32 node = 0; node < HISTORY_NODE_COUNT; ++node)
 	{
@@ -425,8 +428,8 @@ TEST_CASE("HistoryPanelButtonsAndRowsMoveTheDocument")
 TEST_CASE("CompileChipSaysOkAfterLoadingAMaterial")
 {
 	const HeadlessUI headless;
-	REQUIRE(IsMaterialSceneAvailable());
-	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
+	REQUIRE(ed::IsMaterialSceneAvailable());
+	const std::unique_ptr<ed::Workspace> workspace = std::make_unique<ed::Workspace>();
 	StartWorkspace(*workspace, "pbr");
 	REQUIRE(workspace->m_Document->Material() != nullptr);
 	CHECK(workspace->m_Document->Material()->m_IsOk);
@@ -442,8 +445,8 @@ TEST_CASE("CompileChipSaysOkAfterLoadingAMaterial")
 TEST_CASE("CompileChipCountsTheErrorsOfABrokenMaterial")
 {
 	const HeadlessUI headless;
-	REQUIRE(IsMaterialSceneAvailable());
-	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
+	REQUIRE(ed::IsMaterialSceneAvailable());
+	const std::unique_ptr<ed::Workspace> workspace = std::make_unique<ed::Workspace>();
 	StartWorkspace(*workspace, "pbr_error");
 	REQUIRE(workspace->m_Document->Material() != nullptr);
 	REQUIRE(!workspace->m_Document->Material()->m_IsOk);
@@ -458,7 +461,7 @@ TEST_CASE("CompileChipCountsTheErrorsOfABrokenMaterial")
 TEST_CASE("CompileChipSaysWhenTheDocumentIsNotAMaterial")
 {
 	const HeadlessUI headless;
-	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
+	const std::unique_ptr<ed::Workspace> workspace = std::make_unique<ed::Workspace>();
 	StartWorkspace(*workspace, "stress");
 	REQUIRE(workspace->m_Document->Material() == nullptr);
 	CHECK(Contains(ReadEditorText(*workspace, "Log"), "Compile: not a material graph"));
@@ -467,12 +470,12 @@ TEST_CASE("CompileChipSaysWhenTheDocumentIsNotAMaterial")
 TEST_CASE("LogShowsTheLinesOfWhatTheEditorDid")
 {
 	const HeadlessUI headless;
-	REQUIRE(IsMaterialSceneAvailable());
-	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
+	REQUIRE(ed::IsMaterialSceneAvailable());
+	const std::unique_ptr<ed::Workspace> workspace = std::make_unique<ed::Workspace>();
 	StartWorkspace(*workspace, "pbr");
 	CHECK(HasLogLine(*workspace, "PrismLab editor started"));
 	CHECK(HasLogLine(*workspace, "Scene 'pbr' loaded"));
-	LogToWorkspace(*workspace, LogLevel::WARN, "a warning of the test");
+	ed::LogToWorkspace(*workspace, ed::LogLevel::WARN, "a warning of the test");
 
 	const std::string text = ReadEditorText(*workspace, "Log");
 	CHECK(Contains(text, "PrismLab editor started"));
@@ -487,7 +490,7 @@ namespace
 {
 	struct OutlinerFixture
 	{
-		OutlinerPanel m_Panel;
+		ed::OutlinerPanel m_Panel;
 		scene::NodeHandle m_Rig;
 		scene::NodeHandle m_Arm;
 	};
@@ -498,18 +501,18 @@ namespace
 		fixture.m_Arm = scene::CreateNode(fixture.m_Panel.m_Scene, { .m_Parent = fixture.m_Rig, .m_Name = "arm" });
 	}
 
-	void DrawOutlinerFrame(OutlinerPanel& panel)
+	void DrawOutlinerFrame(ed::OutlinerPanel& panel)
 	{
 		ImGui::NewFrame();
 		ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
 		ImGui::SetNextWindowSize(ImVec2(PANEL_WINDOW_WIDTH, PANEL_WINDOW_HEIGHT));
-		DrawOutlinerPanel(panel);
+		ed::DrawOutlinerPanel(panel);
 		ImGui::Render();
 	}
 
-	ImVec2 RowCenter(const OutlinerPanel& panel, scene::NodeHandle node)
+	ImVec2 RowCenter(const ed::OutlinerPanel& panel, scene::NodeHandle node)
 	{
-		for (const OutlinerRowRect& rect : panel.m_RowRects)
+		for (const ed::OutlinerRowRect& rect : panel.m_RowRects)
 		{
 			if (rect.m_Node == node)
 			{
@@ -522,7 +525,7 @@ namespace
 
 	// Right-clicks a row and scans the context menu that opens; the menu is the topmost open popup.
 	template <typename Frame>
-	ItemMap OpenRowMenu(Frame& frame, const OutlinerPanel& panel, scene::NodeHandle node, ImGuiWindow*& menu)
+	ItemMap OpenRowMenu(Frame& frame, const ed::OutlinerPanel& panel, scene::NodeHandle node, ImGuiWindow*& menu)
 	{
 		ClickAt(frame, RowCenter(panel, node), ImGuiMouseButton_Right);
 		const ImGuiContext& context = *ImGui::GetCurrentContext();
@@ -548,7 +551,7 @@ TEST_CASE("OutlinerRowMenuRenamesAddsAChildAndMakesARoot")
 {
 	const HeadlessUI headless;
 	OutlinerFixture fixture;
-	OutlinerPanel& panel = fixture.m_Panel;
+	ed::OutlinerPanel& panel = fixture.m_Panel;
 	BuildOutlinerFixture(fixture);
 	auto frame = [&]
 	{
@@ -607,7 +610,7 @@ TEST_CASE("OutlinerRowMenuDeletesTheRowAndItsChildren")
 {
 	const HeadlessUI headless;
 	OutlinerFixture fixture;
-	OutlinerPanel& panel = fixture.m_Panel;
+	ed::OutlinerPanel& panel = fixture.m_Panel;
 	BuildOutlinerFixture(fixture);
 	auto frame = [&]
 	{
@@ -632,7 +635,7 @@ TEST_CASE("OutlinerDropOnTheEmptyAreaMakesARoot")
 {
 	const HeadlessUI headless;
 	OutlinerFixture fixture;
-	OutlinerPanel& panel = fixture.m_Panel;
+	ed::OutlinerPanel& panel = fixture.m_Panel;
 	BuildOutlinerFixture(fixture);
 	auto frame = [&]
 	{
@@ -679,12 +682,12 @@ namespace
 	constexpr i32 FILTER_RADIUS_TYPED = 3;
 	constexpr f32 VALUE_TOLERANCE = 1e-3f;
 
-	void DrawViewerFrame(ModelViewerPanel& panel)
+	void DrawViewerFrame(ed::ModelViewerPanel& panel)
 	{
 		ImGui::NewFrame();
 		ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
 		ImGui::SetNextWindowSize(ImVec2(VIEWER_PANEL_WIDTH, VIEWER_PANEL_HEIGHT));
-		DrawModelViewerPanel(panel);
+		ed::DrawModelViewerPanel(panel);
 		ImGui::Render();
 	}
 
@@ -726,10 +729,10 @@ namespace
 TEST_CASE("ModelViewerCombosWriteThePathsOfTheRequest")
 {
 	const HeadlessUI headless;
-	ModelViewerPanel panel;
+	ed::ModelViewerPanel panel;
 	panel.m_IsScanned = true; // the folders are the test's, not the environment's
-	std::snprintf(panel.m_ModelFolder, ASSET_PATH_CAPACITY, "models");
-	std::snprintf(panel.m_EnvironmentFolder, ASSET_PATH_CAPACITY, "skies");
+	std::snprintf(panel.m_ModelFolder, ed::ASSET_PATH_CAPACITY, "models");
+	std::snprintf(panel.m_EnvironmentFolder, ed::ASSET_PATH_CAPACITY, "skies");
 	panel.m_ModelFileNames = { "a.glb", "b.glb" };
 	panel.m_EnvironmentFileNames = { "dawn.hdr" };
 	auto frame = [&]
@@ -770,7 +773,7 @@ TEST_CASE("ModelViewerCombosWriteThePathsOfTheRequest")
 TEST_CASE("ModelViewerSlidersAndTogglesWriteTheRequest")
 {
 	const HeadlessUI headless;
-	ModelViewerPanel panel;
+	ed::ModelViewerPanel panel;
 	panel.m_IsScanned = true;
 	panel.m_HasGraphMaterial = true;
 	auto frame = [&]
@@ -786,7 +789,7 @@ TEST_CASE("ModelViewerSlidersAndTogglesWriteTheRequest")
 	ImGuiWindow* controls = FindWindowByPrefix("Model Viewer/controls");
 	REQUIRE(controls != nullptr);
 	ItemMap items = ScanWindow(frame, *controls, VIEWER_SCAN_STEP_X);
-	const ModelViewerRequest defaults;
+	const ed::ModelViewerRequest defaults;
 
 	// exposure and environment rotation: type the value into the slider
 	ImVec2 position;
@@ -824,7 +827,7 @@ TEST_CASE("ModelViewerSlidersAndTogglesWriteTheRequest")
 TEST_CASE("ModelViewerLightsAndShadowsWriteTheRequest")
 {
 	const HeadlessUI headless;
-	ModelViewerPanel panel;
+	ed::ModelViewerPanel panel;
 	panel.m_IsScanned = true;
 	auto frame = [&]
 	{
@@ -844,8 +847,8 @@ TEST_CASE("ModelViewerLightsAndShadowsWriteTheRequest")
 	ImGuiWindow* controls = FindWindowByPrefix("Model Viewer/controls");
 	REQUIRE(controls != nullptr);
 	const ItemMap items = ScanWindow(frame, *controls, VIEWER_SCAN_STEP_X);
-	ModelViewerRequest& request = panel.m_Request;
-	const ModelViewerRequest defaults;
+	ed::ModelViewerRequest& request = panel.m_Request;
+	const ed::ModelViewerRequest defaults;
 	REQUIRE(defaults.m_UsesModelLights);
 	REQUIRE(defaults.m_IsShadowEnabled);
 	REQUIRE(!defaults.m_Lights[0].m_IsEnabled);
@@ -927,15 +930,15 @@ namespace
 TEST_CASE("FrameGraphPanelListsBuffersBarriersAndDiagnostics")
 {
 	const HeadlessUI headless;
-	FrameGraphPanel panel;
-	SetFrameGraph(panel, MakeBuffersAndDiagnosticsView(), false);
+	ed::FrameGraphPanel panel;
+	ed::SetFrameGraph(panel, MakeBuffersAndDiagnosticsView(), false);
 	CHECK(Contains(panel.m_SummaryText, "2 passes (0 culled, 0 merged)"));
 	CHECK(Contains(panel.m_SummaryText, "1 barriers"));
 	auto frame = [&]
 	{
 		ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
 		ImGui::SetNextWindowSize(ImVec2(DISPLAY_WIDTH, DISPLAY_HEIGHT));
-		DrawFrameGraphPanel(panel);
+		ed::DrawFrameGraphPanel(panel);
 	};
 
 	for (u32 settle = 0; settle < FIRST_FRAMES; ++settle)
@@ -967,8 +970,8 @@ TEST_CASE("FrameGraphPanelListsBuffersBarriersAndDiagnostics")
 TEST_CASE("FrameGraphPanelWithoutBuffersHasNoBuffersSection")
 {
 	const HeadlessUI headless;
-	FrameGraphPanel panel;
-	SetFrameGraph(panel, MakeDemoFrameGraph(), true);
+	ed::FrameGraphPanel panel;
+	ed::SetFrameGraph(panel, ed::MakeDemoFrameGraph(), true);
 	panel.m_View.m_Buffers.clear();
 	panel.m_View.m_Barriers.clear();
 	panel.m_View.m_Diagnostics.clear();
@@ -976,7 +979,7 @@ TEST_CASE("FrameGraphPanelWithoutBuffersHasNoBuffersSection")
 	{
 		ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
 		ImGui::SetNextWindowSize(ImVec2(DISPLAY_WIDTH, DISPLAY_HEIGHT));
-		DrawFrameGraphPanel(panel);
+		ed::DrawFrameGraphPanel(panel);
 	};
 
 	for (u32 settle = 0; settle < FIRST_FRAMES; ++settle)
@@ -1000,12 +1003,12 @@ namespace
 	constexpr const char* STRESS_SMALLEST_LABEL = "1 000";
 	constexpr const char* STRESS_LARGEST_LABEL = "100 000";
 
-	void DrawStressFrame(StressPanel& panel)
+	void DrawStressFrame(ed::StressPanel& panel)
 	{
 		ImGui::NewFrame();
 		ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
 		ImGui::SetNextWindowSize(ImVec2(PANEL_WINDOW_WIDTH, PANEL_WINDOW_HEIGHT));
-		DrawStressPanel(panel);
+		ed::DrawStressPanel(panel);
 		ImGui::Render();
 	}
 } // namespace
@@ -1013,7 +1016,7 @@ namespace
 TEST_CASE("StressPanelControlsWriteTheirChoices")
 {
 	const HeadlessUI headless;
-	StressPanel panel;
+	ed::StressPanel panel;
 	auto frame = [&]
 	{
 		DrawStressFrame(panel);
@@ -1085,8 +1088,8 @@ TEST_CASE("StressPanelControlsWriteTheirChoices")
 
 TEST_CASE("StressPictureIsRenderedAgainOnlyWhenSomethingItDependsOnChanges")
 {
-	StressGPU gpu;
-	StressPictureKey key =
+	ed::StressGPU gpu;
+	ed::StressPictureKey key =
 	{
 		.m_SceneSerial = 1,
 		.m_InstanceCount = 10000,
@@ -1101,34 +1104,34 @@ TEST_CASE("StressPictureIsRenderedAgainOnlyWhenSomethingItDependsOnChanges")
 	// nothing rendered yet: never current
 	CHECK_FALSE(IsStressPictureCurrent(gpu, key));
 	gpu.m_HasPicture = true;
-	gpu.m_PictureHash = HashStressPicture(key);
+	gpu.m_PictureHash = ed::HashStressPicture(key);
 	// an idle frame (Run off or Orbit off) asks for the same picture: kept, no readback and no upload
 	CHECK(IsStressPictureCurrent(gpu, key));
 
-	const StressPictureKey base = key;
+	const ed::StressPictureKey base = key;
 	auto changed = [&](auto edit)
 	{
-		StressPictureKey other = base;
+		ed::StressPictureKey other = base;
 		edit(other);
 
 		return !IsStressPictureCurrent(gpu, other);
 	};
 
-	CHECK(changed([](StressPictureKey& k) { k.m_SceneSerial = 2; }));
+	CHECK(changed([](ed::StressPictureKey& k) { k.m_SceneSerial = 2; }));
 
-	CHECK(changed([](StressPictureKey& k) { k.m_InstanceCount = 50000; }));
+	CHECK(changed([](ed::StressPictureKey& k) { k.m_InstanceCount = 50000; }));
 
-	CHECK(changed([](StressPictureKey& k) { k.m_OrbitAngle = 0.504f; }));
+	CHECK(changed([](ed::StressPictureKey& k) { k.m_OrbitAngle = 0.504f; }));
 
-	CHECK(changed([](StressPictureKey& k) { k.m_Width = 3840; }));
+	CHECK(changed([](ed::StressPictureKey& k) { k.m_Width = 3840; }));
 
-	CHECK(changed([](StressPictureKey& k) { k.m_Height = 2160; }));
+	CHECK(changed([](ed::StressPictureKey& k) { k.m_Height = 2160; }));
 
-	CHECK(changed([](StressPictureKey& k) { k.m_CpuLodMaxErrorPixels = 3.0f; }));
+	CHECK(changed([](ed::StressPictureKey& k) { k.m_CpuLodMaxErrorPixels = 3.0f; }));
 
-	CHECK(changed([](StressPictureKey& k) { k.m_GpuLodMaxErrorPixels = 3.0f; }));
+	CHECK(changed([](ed::StressPictureKey& k) { k.m_GpuLodMaxErrorPixels = 3.0f; }));
 
-	CHECK(changed([](StressPictureKey& k) { k.m_RendererSerial = 2; }));
+	CHECK(changed([](ed::StressPictureKey& k) { k.m_RendererSerial = 2; }));
 
 	// a renderer that was just made, or a resize, drops the picture
 	gpu.m_HasPicture = false;
@@ -1139,7 +1142,7 @@ TEST_CASE("StressPanelSkipsItsOwnCullWhileTheRendererPictureIsShown")
 {
 	const HeadlessUI headless;
 	jobs::JobSystem jobSystem(0);
-	StressPanel panel;
+	ed::StressPanel panel;
 	panel.m_Context = { .m_Jobs = &jobSystem };
 	panel.m_DisplayMode = 1;
 
@@ -1165,14 +1168,14 @@ TEST_CASE("StressPanelSkipsItsOwnCullWhileTheRendererPictureIsShown")
 	CHECK(panel.m_Stats.m_InstancesVisible == 123);
 	CHECK(panel.m_DrawStream.m_InstanceRows.empty());
 	CHECK(std::strstr(panel.m_OverlayText, "visible 123") != nullptr);
-	DestroyStressPanel(panel);
+	ed::DestroyStressPanel(panel);
 }
 
 TEST_CASE("StressPanelCullsOnceForTheMapAfterThe3DPictureLeftItsDrawStreamStale")
 {
 	const HeadlessUI headless;
 	jobs::JobSystem jobSystem(0);
-	StressPanel panel;
+	ed::StressPanel panel;
 	panel.m_Context = { .m_Jobs = &jobSystem };
 	panel.m_DisplayMode = 1;
 
@@ -1194,17 +1197,17 @@ TEST_CASE("StressPanelCullsOnceForTheMapAfterThe3DPictureLeftItsDrawStreamStale"
 	DrawStressFrame(panel);
 	CHECK_FALSE(panel.m_IsDrawStreamStale);
 	CHECK(panel.m_DrawStream.m_InstanceRows.size() > 0);
-	DestroyStressPanel(panel);
+	ed::DestroyStressPanel(panel);
 }
 
 TEST_CASE("CommandPaletteQueryMatchesEveryWordInAnyOrderIgnoringCase")
 {
-	CHECK(MatchesCommandQuery("View: Toggle Performance HUD", "perf hud"));
-	CHECK(MatchesCommandQuery("View: Toggle Performance HUD", "HUD   toggle"));
-	CHECK(MatchesCommandQuery("View: Toggle Performance HUD", ""));
-	CHECK(MatchesCommandQuery("View: Toggle Performance HUD", "  "));
-	CHECK_FALSE(MatchesCommandQuery("View: Toggle Performance HUD", "perf grid"));
-	CHECK_FALSE(MatchesCommandQuery("Edit: Undo", "perf hud"));
+	CHECK(ed::MatchesCommandQuery("View: Toggle Performance HUD", "perf hud"));
+	CHECK(ed::MatchesCommandQuery("View: Toggle Performance HUD", "HUD   toggle"));
+	CHECK(ed::MatchesCommandQuery("View: Toggle Performance HUD", ""));
+	CHECK(ed::MatchesCommandQuery("View: Toggle Performance HUD", "  "));
+	CHECK_FALSE(ed::MatchesCommandQuery("View: Toggle Performance HUD", "perf grid"));
+	CHECK_FALSE(ed::MatchesCommandQuery("Edit: Undo", "perf hud"));
 }
 
 // ---- the Performance panel and HUD ---------------------------------------------------------------------------------------
@@ -1219,76 +1222,76 @@ namespace
 	constexpr u64 SAMPLE_TRIANGLES = 1234;
 	constexpr u64 SAMPLE_UPLOAD_BYTES = 3 * 1024;
 
-	PerformanceSample MakeSample(f32 frameMs)
+	ed::PerformanceSample MakeSample(f32 frameMs)
 	{
 		return
 		{
 			.m_FrameMs = frameMs,
 			.m_CpuMs = 3.0f,
 			.m_CanvasMs = 1.0f,
-			.m_GpuMs = NO_GPU_TIME,
+			.m_GpuMs = ed::NO_GPU_TIME,
 			.m_DrawCount = SAMPLE_DRAWS,
 			.m_TriangleCount = SAMPLE_TRIANGLES,
 			.m_UploadBytes = SAMPLE_UPLOAD_BYTES,
 		};
 	}
 
-	void FillHistory(PerformancePanel& panel, u32 frames)
+	void FillHistory(ed::PerformancePanel& panel, u32 frames)
 	{
 		for (u32 i = 0; i < frames; ++i)
 		{
-			PushPerformanceSample(panel, MakeSample(i % SLOW_FRAME_EVERY == 0 ? SLOW_FRAME_MS : STEADY_FRAME_MS));
+			ed::PushPerformanceSample(panel, MakeSample(i % SLOW_FRAME_EVERY == 0 ? SLOW_FRAME_MS : STEADY_FRAME_MS));
 		}
 	}
 } // namespace
 
 TEST_CASE("PerformanceHistoryKeeps120FramesWithNearestRankPercentiles")
 {
-	PerformancePanel panel;
-	CHECK(ComputeFrameTimePercentiles(panel).m_P50 == 0.0f);
-	CHECK(AverageFramesPerSecond(panel) == 0.0f);
+	ed::PerformancePanel panel;
+	CHECK(ed::ComputeFrameTimePercentiles(panel).m_P50 == 0.0f);
+	CHECK(ed::AverageFramesPerSecond(panel) == 0.0f);
 
 	// the ring wraps: only the last 120 frames count
-	FillHistory(panel, PERFORMANCE_HISTORY_FRAMES + 30);
+	FillHistory(panel, ed::PERFORMANCE_HISTORY_FRAMES + 30);
 
-	CHECK(panel.m_Count == PERFORMANCE_HISTORY_FRAMES);
-	const FrameTimePercentiles percentiles = ComputeFrameTimePercentiles(panel);
+	CHECK(panel.m_Count == ed::PERFORMANCE_HISTORY_FRAMES);
+	const ed::FrameTimePercentiles percentiles = ed::ComputeFrameTimePercentiles(panel);
 	CHECK(percentiles.m_P50 == doctest::Approx(STEADY_FRAME_MS));
 	CHECK(percentiles.m_P95 == doctest::Approx(SLOW_FRAME_MS));
 	// 108 frames of 10 ms and 12 of 40 ms: 120 frames in 1560 ms
-	CHECK(AverageFramesPerSecond(panel) == doctest::Approx(120.0f * 1000.0f / 1560.0f));
-	CHECK(FRAME_BUDGET_120_FPS_MS == doctest::Approx(8.333f).epsilon(0.001));
-	CHECK(FRAME_BUDGET_60_FPS_MS == doctest::Approx(16.667f).epsilon(0.001));
+	CHECK(ed::AverageFramesPerSecond(panel) == doctest::Approx(120.0f * 1000.0f / 1560.0f));
+	CHECK(ed::FRAME_BUDGET_120_FPS_MS == doctest::Approx(8.333f).epsilon(0.001));
+	CHECK(ed::FRAME_BUDGET_60_FPS_MS == doctest::Approx(16.667f).epsilon(0.001));
 }
 
 TEST_CASE("PerformancePercentilesAreSortedOncePerSampleNotOncePerCall")
 {
-	PerformancePanel panel;
-	FillHistory(panel, PERFORMANCE_HISTORY_FRAMES);
-	const FrameTimePercentiles first = ComputeFrameTimePercentiles(panel);
+	ed::PerformancePanel panel;
+	FillHistory(panel, ed::PERFORMANCE_HISTORY_FRAMES);
+	const ed::FrameTimePercentiles first = ed::ComputeFrameTimePercentiles(panel);
 	// made for the current sample count: the next calls (the panel, then the HUD, in the same frame) read the cache
 	CHECK(panel.m_PercentilesSerial == panel.m_SampleSerial);
 	panel.m_CachedPercentiles.m_P50 = 99.0f; // a marker: a recomputation would overwrite it
-	CHECK(ComputeFrameTimePercentiles(panel).m_P50 == 99.0f);
+	CHECK(ed::ComputeFrameTimePercentiles(panel).m_P50 == 99.0f);
 	panel.m_CachedPercentiles = first;
 
 	// a new sample invalidates the cache and the numbers follow it
-	PushPerformanceSample(panel, MakeSample(SLOW_FRAME_MS));
+	ed::PushPerformanceSample(panel, MakeSample(SLOW_FRAME_MS));
 	CHECK(panel.m_PercentilesSerial != panel.m_SampleSerial);
-	CHECK(ComputeFrameTimePercentiles(panel).m_P95 == doctest::Approx(SLOW_FRAME_MS));
+	CHECK(ed::ComputeFrameTimePercentiles(panel).m_P95 == doctest::Approx(SLOW_FRAME_MS));
 	CHECK(panel.m_PercentilesSerial == panel.m_SampleSerial);
 }
 
 TEST_CASE("PerformancePanelShowsOnlyMeasuredNumbers")
 {
 	const HeadlessUI headless;
-	PerformancePanel panel;
-	FillHistory(panel, PERFORMANCE_HISTORY_FRAMES);
+	ed::PerformancePanel panel;
+	FillHistory(panel, ed::PERFORMANCE_HISTORY_FRAMES);
 	auto frame = [&]
 	{
 		ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
 		ImGui::SetNextWindowSize(ImVec2(PANEL_WINDOW_WIDTH, PANEL_WINDOW_HEIGHT));
-		DrawPerformancePanel(panel);
+		ed::DrawPerformancePanel(panel);
 	};
 
 	for (u32 settle = 0; settle < FIRST_FRAMES; ++settle)
@@ -1310,10 +1313,10 @@ TEST_CASE("PerformancePanelShowsOnlyMeasuredNumbers")
 	CHECK(Contains(unmeasured, "Thermal: unknown"));
 
 	// Measured: the numbers the host gave are shown as they are.
-	PerformanceSample sample = MakeSample(STEADY_FRAME_MS);
+	ed::PerformanceSample sample = MakeSample(STEADY_FRAME_MS);
 	sample.m_GpuMs = 1.25f;
-	PushPerformanceSample(panel, sample);
-	PerformanceContext& context = panel.m_Context;
+	ed::PushPerformanceSample(panel, sample);
+	ed::PerformanceContext& context = panel.m_Context;
 	std::snprintf(context.m_Device, sizeof(context.m_Device), "%s", "Test Adapter");
 	std::snprintf(context.m_Backend, sizeof(context.m_Backend), "%s", "gpu (vulkan)");
 	context.m_PixelWidth = 3840;
@@ -1336,17 +1339,17 @@ TEST_CASE("PerformancePanelShowsOnlyMeasuredNumbers")
 	CHECK(Contains(measured, "Thermal: moderate"));
 	// the sparkline marks both frame budgets (drawn as lines with labels, not as logged text)
 	REQUIRE(std::size(FRAME_BUDGET_LINES) == 2);
-	CHECK(FRAME_BUDGET_LINES[0].m_Milliseconds == FRAME_BUDGET_120_FPS_MS);
-	CHECK(std::strcmp(FRAME_BUDGET_LINES[0].m_Label, "8.33 ms (120 FPS)") == 0);
-	CHECK(FRAME_BUDGET_LINES[1].m_Milliseconds == FRAME_BUDGET_60_FPS_MS);
-	CHECK(std::strcmp(FRAME_BUDGET_LINES[1].m_Label, "16.67 ms (60 FPS)") == 0);
+	CHECK(ed::FRAME_BUDGET_LINES[0].m_Milliseconds == ed::FRAME_BUDGET_120_FPS_MS);
+	CHECK(std::strcmp(ed::FRAME_BUDGET_LINES[0].m_Label, "8.33 ms (120 FPS)") == 0);
+	CHECK(ed::FRAME_BUDGET_LINES[1].m_Milliseconds == ed::FRAME_BUDGET_60_FPS_MS);
+	CHECK(std::strcmp(ed::FRAME_BUDGET_LINES[1].m_Label, "16.67 ms (60 FPS)") == 0);
 }
 
 TEST_CASE("PerformanceTabDocksBesideTheLogAndTheHUDFollowsTheViewMenuFlag")
 {
 	const HeadlessUI headless;
-	const std::unique_ptr<Workspace> workspace = std::make_unique<Workspace>();
-	InitializeWorkspace
+	const std::unique_ptr<ed::Workspace> workspace = std::make_unique<ed::Workspace>();
+	ed::InitializeWorkspace
 	(
 		*workspace,
 		{
@@ -1357,7 +1360,7 @@ TEST_CASE("PerformanceTabDocksBesideTheLogAndTheHUDFollowsTheViewMenuFlag")
 		{ .m_Registry = &Registry() }
 	);
 
-	FillHistory(workspace->m_PerformancePanel, PERFORMANCE_HISTORY_FRAMES);
+	FillHistory(workspace->m_PerformancePanel, ed::PERFORMANCE_HISTORY_FRAMES);
 
 	for (u32 frame = 0; frame < SETTLE_FRAMES; ++frame)
 	{
@@ -1395,9 +1398,9 @@ TEST_CASE("PerformanceTabDocksBesideTheLogAndTheHUDFollowsTheViewMenuFlag")
 TEST_CASE("PerformanceHUDGrowsWithTheUIScale")
 {
 	const HeadlessUI headless;
-	PerformancePanel panel;
+	ed::PerformancePanel panel;
 	panel.m_IsHUDVisible = true;
-	FillHistory(panel, PERFORMANCE_HISTORY_FRAMES);
+	FillHistory(panel, ed::PERFORMANCE_HISTORY_FRAMES);
 	const ImGuiStyle baseline = ImGui::GetStyle();
 
 	auto hudWidthAt = [&](f32 scale)
@@ -1409,7 +1412,7 @@ TEST_CASE("PerformanceHUDGrowsWithTheUIScale")
 		for (u32 frame = 0; frame < FIRST_FRAMES; ++frame)
 		{
 			ImGui::NewFrame();
-			DrawPerformanceHUD(panel);
+			ed::DrawPerformanceHUD(panel);
 			ImGui::Render();
 		}
 

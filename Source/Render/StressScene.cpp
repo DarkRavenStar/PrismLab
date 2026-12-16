@@ -1,5 +1,6 @@
 // Source/Render/StressScene.cpp
 // Stress scene generator.
+
 #include "StressScene.h"
 
 #include <algorithm>

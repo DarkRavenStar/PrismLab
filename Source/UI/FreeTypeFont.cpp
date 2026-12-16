@@ -3,6 +3,7 @@
 // Outlines are loaded unscaled and unhinted (FT_LOAD_NO_SCALE | FT_LOAD_NO_HINTING), so every coordinate is in font units and the
 // result does not depend on a pixel size; dividing by units_per_EM gives em. FT_Outline_Decompose walks lines, conic (quadratic)
 // and cubic segments, each contour closed back to its start, into msdfgen contours.
+
 #include <algorithm>
 #include <cstddef>
 

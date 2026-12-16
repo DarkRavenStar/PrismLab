@@ -1,4 +1,5 @@
 // Source/Render/GraphMaterialPipelines.cpp
+
 #include "GraphMaterialPipelines.h"
 
 namespace render

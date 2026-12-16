@@ -1,5 +1,6 @@
 // Source/Editor/Workspace.cpp
 // PrismLab editor workspace: dock layout, panels, popups and the glue between the canvas events and the document.
+
 #include "Editor/Workspace.h"
 
 #include <algorithm>

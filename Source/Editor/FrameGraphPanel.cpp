@@ -1,5 +1,6 @@
 // Source/Editor/FrameGraphPanel.cpp
 // Frame Graph panel: FrameGraphDebugView -> canvas rows, summary, resource table.
+
 #include "Editor/FrameGraphPanel.h"
 
 #include <algorithm>

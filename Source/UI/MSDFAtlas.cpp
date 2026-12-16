@@ -7,6 +7,7 @@
 // bounding box plus a margin of ceil(range / 2) texels on every side, so the field fades out inside the cell.
 // Cells are separated by the same margin of zero texels (0 = far outside in every channel) so a shadow or outline sampled a
 // little beyond a cell reads "outside", never a neighbouring glyph.
+
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>

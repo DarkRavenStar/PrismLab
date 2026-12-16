@@ -1,5 +1,6 @@
 // Source/Editor/WindowsTouchpad.cpp
 // The SDL message hook that classifies WM_MOUSEWHEEL and WM_MOUSEHWHEEL.
+
 #include "Editor/WindowsTouchpad.h"
 
 #include <windows.h>

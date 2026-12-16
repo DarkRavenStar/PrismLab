@@ -1,4 +1,5 @@
 // Source/Render/ImageDecode.cpp
+
 #include "ImageDecode.h"
 
 #include <climits>

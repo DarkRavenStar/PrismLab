@@ -1,5 +1,6 @@
 // Source/Core/StringID.cpp
 // The interning table behind core::StringID; see StringID.h.
+
 #include "Core/StringID.h"
 
 #include <algorithm>

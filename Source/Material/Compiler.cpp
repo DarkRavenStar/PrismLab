@@ -2,6 +2,7 @@
 // Lowering (graph -> IR), IR validation, optimisation (constant folding + CSE in one forward pass, then DCE with
 // compaction) and the CPU reference interpreter. EvaluateOp is the single definition of every op's arithmetic:
 // folding uses it, the interpreter uses it, and HLSLBackend.cpp mirrors it line by line (tests compare both).
+
 #include "Material/Compiler.h"
 
 #include <cmath>

@@ -2,6 +2,7 @@
 // The only file that includes the MaterialX library. Every library call runs inside a try block: the library throws
 // (mx::Exception, mx::ExceptionParseError, std::bad_alloc), our code returns false with an ERROR message instead.
 // See MaterialXDocument.h for why the rest of the material code sees only the plain element table.
+
 #include "Material/MaterialXDocument.h"
 
 #include <algorithm>

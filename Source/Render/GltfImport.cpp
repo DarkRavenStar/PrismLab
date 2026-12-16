@@ -1,5 +1,6 @@
 // Source/Render/GltfImport.cpp
 // glTF 2.0 importer on cgltf and stb_image; see GltfImport.h for what is and is not imported.
+
 #include "GltfImport.h"
 
 #include <algorithm>

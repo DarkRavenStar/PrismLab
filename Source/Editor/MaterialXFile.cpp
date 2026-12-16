@@ -1,5 +1,6 @@
 // Source/Editor/MaterialXFile.cpp
 // MaterialX import and export for the editor (see MaterialXFile.h).
+
 #include "Editor/MaterialXFile.h"
 
 #include <cstdio>

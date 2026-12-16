@@ -1,5 +1,6 @@
 // Source/Render/Lights.cpp
 // The light table, the punctual light math and the shadow fit; see Lights.h.
+
 #include "Lights.h"
 
 #include <algorithm>

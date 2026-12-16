@@ -29,7 +29,7 @@ Required on every platform:
 | Ninja | any recent | the generator of every preset; it must be on `PATH` |
 | Python | 3 | the build, test and Android scripts in `Tools/` |
 | A C++20 compiler | see [Presets](#presets) | |
-| Git | any | the six submodules (SDL3, Dear ImGui, doctest, mimalloc, glslang, CodeFormat) |
+| Git | any | the five submodules (SDL3, Dear ImGui, doctest, mimalloc, glslang; the CodeFormat formatter is vendored in `Tools/CodeFormat`) |
 
 Needed for the GPU parts:
 
@@ -104,10 +104,10 @@ A filled `environment` block looks like this (the folders are made up):
 
 `python -I Tools/toolchains.py list` shows which presets found their tools and where, or the variable to set.
 
-### Building for Linux with zig
+### Building with zig (Windows target)
 
 We do not usually compile with zig.
-Anyone can use the `zig` preset to build for Linux without installing WSL: install zig, set `ZIG_ROOT` (or put `zig` on `PATH`), then follow the commands under [zig](#zig) in the Windows section.
+The `zig` preset (`cmake/toolchain/zig.cmake`) targets `x86_64-windows-gnu`, a Windows build with the zig clang compiler and no Visual Studio or MinGW install. For Linux use the `linux-gcc` or `linux-clang` presets (in WSL, a container or a Linux machine). To use it: install zig, set `ZIG_ROOT` (or put `zig` on `PATH`), then follow the commands under [zig](#zig) in the Windows section.
 
 ## Getting the source
 
@@ -205,7 +205,7 @@ python -I Tools/toolchains.py run zig -- cmake --build --preset zig
 ```
 
 Set `ZIG_ROOT` to the folder with `zig.exe` when it is not on `PATH`.
-We do not usually compile with zig, but anyone can use this preset to build for Linux from Windows without WSL.
+We do not usually compile with zig, but anyone can use this preset (target `x86_64-windows-gnu`) to build on Windows without Visual Studio or MinGW.
 zig builds the libraries, the tests and the editor; its programs carry no Windows manifest, because zig has no resource compiler.
 
 ## Linux

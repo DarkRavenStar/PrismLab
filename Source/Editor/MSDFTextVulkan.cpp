@@ -1,5 +1,6 @@
 // Source/Editor/MSDFTextVulkan.cpp
 // See MSDFTextVulkan.h.
+
 #include "Editor/MSDFTextVulkan.h"
 
 #include <cstdio>

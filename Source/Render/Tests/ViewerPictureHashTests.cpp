@@ -2,13 +2,14 @@
 // Host-free tests of HashViewerPicture (ModelViewer.h), the number a caller compares before it renders the model viewer
 // again: equal while nothing of the picture changed, different after each kind of change. The viewer here has no device:
 // only the calls that make no device call are used, and the handles of what a device would own are written by hand.
+
 #include <vector>
 
 #include "doctest/doctest.h"
 
 #include "Render/ModelViewer.h"
 
-using namespace render;
+namespace r = render;
 
 namespace
 {
@@ -20,8 +21,8 @@ namespace
 	// A viewer as it stands after a model and an environment were set, with two lights.
 	struct HashedViewer
 	{
-		ModelViewer m_Viewer;
-		std::vector<LightHandle> m_Lights;
+		r::ModelViewer m_Viewer;
+		std::vector<r::LightHandle> m_Lights;
 
 		HashedViewer()
 		{
@@ -36,13 +37,13 @@ namespace
 			m_Viewer.m_GraphCompile.m_Parameters = { 1.0f, 0.5f, 0.25f, 1.0f };
 			// One four-component slot: a parameter edit writes only where the material in use placed a slot.
 			m_Viewer.m_GraphCompile.m_ParameterPlaces = { material::ParameterPlace{} };
-			m_Viewer.m_Lights = CreateLightTable();
+			m_Viewer.m_Lights = r::CreateLightTable();
 			AddBothLights();
 		}
 
 		~HashedViewer()
 		{
-			DestroyLightTable(m_Viewer.m_Lights);
+			r::DestroyLightTable(m_Viewer.m_Lights);
 		}
 
 		HashedViewer(const HashedViewer&) = delete;
@@ -50,10 +51,10 @@ namespace
 
 		void AddBothLights()
 		{
-			m_Lights.push_back(ViewerAddLight
+			m_Lights.push_back(r::ViewerAddLight
 			(
 				m_Viewer,
-				MakeDirectionalLight
+				r::MakeDirectionalLight
 				(
 					{
 						.x = 0.0f,
@@ -64,10 +65,10 @@ namespace
 				)
 			));
 
-			m_Lights.push_back(ViewerAddLight
+			m_Lights.push_back(r::ViewerAddLight
 			(
 				m_Viewer,
-				MakePointLight
+				r::MakePointLight
 				(
 					{
 						.x = 1.0f,
@@ -85,99 +86,99 @@ namespace
 	bool IsSeen(Change&& change)
 	{
 		HashedViewer hashed;
-		ViewerCamera camera;
-		const u64 before = HashViewerPicture(hashed.m_Viewer, camera);
+		r::ViewerCamera camera;
+		const u64 before = r::HashViewerPicture(hashed.m_Viewer, camera);
 		change(hashed, camera);
-		const u64 after = HashViewerPicture(hashed.m_Viewer, camera);
+		const u64 after = r::HashViewerPicture(hashed.m_Viewer, camera);
 
-		return after != before && HashViewerPicture(hashed.m_Viewer, camera) == after;
+		return after != before && r::HashViewerPicture(hashed.m_Viewer, camera) == after;
 	}
 } // namespace
 
 TEST_CASE("AnUnchangedViewerKeepsItsPictureHash")
 {
 	HashedViewer hashed;
-	const ViewerCamera camera;
-	const u64 before = HashViewerPicture(hashed.m_Viewer, camera);
-	CHECK(HashViewerPicture(hashed.m_Viewer, camera) == before);
+	const r::ViewerCamera camera;
+	const u64 before = r::HashViewerPicture(hashed.m_Viewer, camera);
+	CHECK(r::HashViewerPicture(hashed.m_Viewer, camera) == before);
 
 	// Two equal viewers give one number: nothing of it comes from an address.
 	HashedViewer twin;
-	CHECK(HashViewerPicture(twin.m_Viewer, camera) == before);
+	CHECK(r::HashViewerPicture(twin.m_Viewer, camera) == before);
 
 	// Settings written again with the values they had.
-	ViewerUseGraphMaterial(hashed.m_Viewer, false);
-	ViewerSetModelLightsEnabled(hashed.m_Viewer, true);
-	REQUIRE(ViewerSetShadowSettings(hashed.m_Viewer, hashed.m_Viewer.m_Shadow));
-	CHECK(HashViewerPicture(hashed.m_Viewer, camera) == before);
+	r::ViewerUseGraphMaterial(hashed.m_Viewer, false);
+	r::ViewerSetModelLightsEnabled(hashed.m_Viewer, true);
+	REQUIRE(r::ViewerSetShadowSettings(hashed.m_Viewer, hashed.m_Viewer.m_Shadow));
+	CHECK(r::HashViewerPicture(hashed.m_Viewer, camera) == before);
 }
 
 TEST_CASE("LightsAddedAgainNewestRemovedFirstKeepThePictureHash")
 {
 	// What a panel does every frame: it removes its lights and adds them again. The handles are new each time.
 	HashedViewer hashed;
-	const ViewerCamera camera;
-	const u64 before = HashViewerPicture(hashed.m_Viewer, camera);
+	const r::ViewerCamera camera;
+	const u64 before = r::HashViewerPicture(hashed.m_Viewer, camera);
 
 	for (u32 frame = 0; frame < 3; ++frame)
 	{
 		for (size_t i = hashed.m_Lights.size(); i-- > 0;)
 		{
-			REQUIRE(ViewerRemoveLight(hashed.m_Viewer, hashed.m_Lights[i]));
+			REQUIRE(r::ViewerRemoveLight(hashed.m_Viewer, hashed.m_Lights[i]));
 		}
 
 		hashed.m_Lights.clear();
 		hashed.AddBothLights();
-		CHECK(HashViewerPicture(hashed.m_Viewer, camera) == before);
+		CHECK(r::HashViewerPicture(hashed.m_Viewer, camera) == before);
 	}
 }
 
 TEST_CASE("EveryViewerViewFieldChangesThePictureHash")
 {
-	CHECK(IsSeen([](HashedViewer&, ViewerCamera& camera) { camera.m_Yaw += 0.01f; }));
+	CHECK(IsSeen([](HashedViewer&, r::ViewerCamera& camera) { camera.m_Yaw += 0.01f; }));
 
-	CHECK(IsSeen([](HashedViewer&, ViewerCamera& camera) { camera.m_Pitch += 0.01f; }));
+	CHECK(IsSeen([](HashedViewer&, r::ViewerCamera& camera) { camera.m_Pitch += 0.01f; }));
 
-	CHECK(IsSeen([](HashedViewer&, ViewerCamera& camera) { camera.m_DistanceScale += 0.01f; }));
+	CHECK(IsSeen([](HashedViewer&, r::ViewerCamera& camera) { camera.m_DistanceScale += 0.01f; }));
 
-	CHECK(IsSeen([](HashedViewer&, ViewerCamera& camera) { camera.m_FieldOfView += 0.01f; }));
+	CHECK(IsSeen([](HashedViewer&, r::ViewerCamera& camera) { camera.m_FieldOfView += 0.01f; }));
 
-	CHECK(IsSeen([](HashedViewer&, ViewerCamera& camera) { camera.m_Exposure += 0.01f; }));
+	CHECK(IsSeen([](HashedViewer&, r::ViewerCamera& camera) { camera.m_Exposure += 0.01f; }));
 
-	CHECK(IsSeen([](HashedViewer&, ViewerCamera& camera) { camera.m_EnvironmentRotation += 0.01f; }));
+	CHECK(IsSeen([](HashedViewer&, r::ViewerCamera& camera) { camera.m_EnvironmentRotation += 0.01f; }));
 
-	CHECK(IsSeen([](HashedViewer&, ViewerCamera& camera) { camera.m_BackgroundPeak += 0.01f; }));
+	CHECK(IsSeen([](HashedViewer&, r::ViewerCamera& camera) { camera.m_BackgroundPeak += 0.01f; }));
 }
 
 TEST_CASE("EveryBloomSettingChangesThePictureHash")
 {
-	CHECK(IsSeen([](HashedViewer& hashed, ViewerCamera&) { hashed.m_Viewer.m_Bloom.m_IsEnabled = false; }));
+	CHECK(IsSeen([](HashedViewer& hashed, r::ViewerCamera&) { hashed.m_Viewer.m_Bloom.m_IsEnabled = false; }));
 
-	CHECK(IsSeen([](HashedViewer& hashed, ViewerCamera&) { hashed.m_Viewer.m_Bloom.m_Threshold += 0.1f; }));
+	CHECK(IsSeen([](HashedViewer& hashed, r::ViewerCamera&) { hashed.m_Viewer.m_Bloom.m_Threshold += 0.1f; }));
 
-	CHECK(IsSeen([](HashedViewer& hashed, ViewerCamera&) { hashed.m_Viewer.m_Bloom.m_Knee += 0.1f; }));
+	CHECK(IsSeen([](HashedViewer& hashed, r::ViewerCamera&) { hashed.m_Viewer.m_Bloom.m_Knee += 0.1f; }));
 
-	CHECK(IsSeen([](HashedViewer& hashed, ViewerCamera&) { hashed.m_Viewer.m_Bloom.m_Intensity += 0.01f; }));
+	CHECK(IsSeen([](HashedViewer& hashed, r::ViewerCamera&) { hashed.m_Viewer.m_Bloom.m_Intensity += 0.01f; }));
 
-	CHECK(IsSeen([](HashedViewer& hashed, ViewerCamera&) { hashed.m_Viewer.m_Bloom.m_Scatter -= 0.05f; }));
+	CHECK(IsSeen([](HashedViewer& hashed, r::ViewerCamera&) { hashed.m_Viewer.m_Bloom.m_Scatter -= 0.05f; }));
 
-	CHECK(IsSeen([](HashedViewer& hashed, ViewerCamera&) { hashed.m_Viewer.m_Bloom.m_LevelCount -= 1; }));
+	CHECK(IsSeen([](HashedViewer& hashed, r::ViewerCamera&) { hashed.m_Viewer.m_Bloom.m_LevelCount -= 1; }));
 
 	CHECK(IsSeen
 	(
-		[](HashedViewer& hashed, ViewerCamera&)
+		[](HashedViewer& hashed, r::ViewerCamera&)
 		{
-			ViewerBloomSettings softer = hashed.m_Viewer.m_Bloom;
+			r::ViewerBloomSettings softer = hashed.m_Viewer.m_Bloom;
 			softer.m_Intensity *= 0.5f;
-			ViewerSetBloom(hashed.m_Viewer, softer);
+			r::ViewerSetBloom(hashed.m_Viewer, softer);
 		}
 	));
 }
 
 TEST_CASE("BloomSettingsAreClampedToWhatTheShadersHandle")
 {
-	ModelViewer viewer;
-	ViewerSetBloom
+	r::ModelViewer viewer;
+	r::ViewerSetBloom
 	(
 		viewer,
 		{ .m_IsEnabled = true,
@@ -192,66 +193,66 @@ TEST_CASE("BloomSettingsAreClampedToWhatTheShadersHandle")
 	CHECK(viewer.m_Bloom.m_Knee > 0.0f); // the soft threshold divides by the knee
 	CHECK(viewer.m_Bloom.m_Intensity < 10.0f);
 	CHECK(viewer.m_Bloom.m_Scatter == 1.0f);
-	CHECK(viewer.m_Bloom.m_LevelCount == VIEWER_MAX_BLOOM_LEVELS);
-	ViewerSetBloom(viewer, { .m_LevelCount = 0 });
+	CHECK(viewer.m_Bloom.m_LevelCount == r::VIEWER_MAX_BLOOM_LEVELS);
+	r::ViewerSetBloom(viewer, { .m_LevelCount = 0 });
 	CHECK(viewer.m_Bloom.m_LevelCount == 1);
 }
 
 TEST_CASE("BloomLevelsHalveUntilTheSmallestKeepsEightTexels")
 {
-	CHECK(ViewerBloomLevelCount(1024, 1024, 5) == 5);
-	CHECK(ViewerBloomLevelCount(256, 256, 5) == 5); // 128, 64, 32, 16, 8
-	CHECK(ViewerBloomLevelCount(256, 256, 6) == 5); // a sixth level would be 4 texels
-	CHECK(ViewerBloomLevelCount(96, 96, 5) == 3); // 48, 24, 12
-	CHECK(ViewerBloomLevelCount(4096, 64, 6) == 3); // the short side decides: 32, 16, 8
-	CHECK(ViewerBloomLevelCount(15, 15, 5) == 0); // too small for a half-size level of 8
-	CHECK(ViewerBloomLevelCount(1024, 1024, 0) == 0);
-	CHECK(ViewerBloomLevelCount(1 << 20, 1 << 20, 99) == VIEWER_MAX_BLOOM_LEVELS);
+	CHECK(r::ViewerBloomLevelCount(1024, 1024, 5) == 5);
+	CHECK(r::ViewerBloomLevelCount(256, 256, 5) == 5); // 128, 64, 32, 16, 8
+	CHECK(r::ViewerBloomLevelCount(256, 256, 6) == 5); // a sixth level would be 4 texels
+	CHECK(r::ViewerBloomLevelCount(96, 96, 5) == 3); // 48, 24, 12
+	CHECK(r::ViewerBloomLevelCount(4096, 64, 6) == 3); // the short side decides: 32, 16, 8
+	CHECK(r::ViewerBloomLevelCount(15, 15, 5) == 0); // too small for a half-size level of 8
+	CHECK(r::ViewerBloomLevelCount(1024, 1024, 0) == 0);
+	CHECK(r::ViewerBloomLevelCount(1 << 20, 1 << 20, 99) == r::VIEWER_MAX_BLOOM_LEVELS);
 }
 
 TEST_CASE("SceneAndEnvironmentChangesChangeThePictureHash")
 {
 	CHECK(IsSeen
 	(
-		[](HashedViewer& hashed, ViewerCamera&)
+		[](HashedViewer& hashed, r::ViewerCamera&)
 		{
 			// Hiding a draw: the editor sends the worlds again.
 			const core::Affine worlds[DRAW_COUNT] = {};
 			const u8 shown[DRAW_COUNT] = { 1, 0 };
-			ViewerSetInstanceTransforms(hashed.m_Viewer, worlds, shown);
+			r::ViewerSetInstanceTransforms(hashed.m_Viewer, worlds, shown);
 		}
 	));
 
-	CHECK(IsSeen([](HashedViewer& hashed, ViewerCamera&) { ++hashed.m_Viewer.m_ContentRevision; }));
+	CHECK(IsSeen([](HashedViewer& hashed, r::ViewerCamera&) { ++hashed.m_Viewer.m_ContentRevision; }));
 
-	CHECK(IsSeen([](HashedViewer& hashed, ViewerCamera&) { hashed.m_Viewer.m_UsesLods = false; }));
+	CHECK(IsSeen([](HashedViewer& hashed, r::ViewerCamera&) { hashed.m_Viewer.m_UsesLods = false; }));
 
-	CHECK(IsSeen([](HashedViewer& hashed, ViewerCamera&) { hashed.m_Viewer.m_LodMaxErrorPixels *= 2.0f; }));
+	CHECK(IsSeen([](HashedViewer& hashed, r::ViewerCamera&) { hashed.m_Viewer.m_LodMaxErrorPixels *= 2.0f; }));
 
-	CHECK(IsSeen([](HashedViewer& hashed, ViewerCamera&) { hashed.m_Viewer.m_BoundingSphere.m_Radius = 2.0f; }));
+	CHECK(IsSeen([](HashedViewer& hashed, r::ViewerCamera&) { hashed.m_Viewer.m_BoundingSphere.m_Radius = 2.0f; }));
 
-	CHECK(IsSeen([](HashedViewer& hashed, ViewerCamera&) { hashed.m_Viewer.m_Width *= 2; }));
+	CHECK(IsSeen([](HashedViewer& hashed, r::ViewerCamera&) { hashed.m_Viewer.m_Width *= 2; }));
 
-	CHECK(IsSeen([](HashedViewer& hashed, ViewerCamera&) { ++hashed.m_Viewer.m_SpecularCube.m_Generation; }));
+	CHECK(IsSeen([](HashedViewer& hashed, r::ViewerCamera&) { ++hashed.m_Viewer.m_SpecularCube.m_Generation; }));
 
-	CHECK(IsSeen([](HashedViewer& hashed, ViewerCamera&) { ++hashed.m_Viewer.m_ColorTarget.m_Generation; }));
+	CHECK(IsSeen([](HashedViewer& hashed, r::ViewerCamera&) { ++hashed.m_Viewer.m_ColorTarget.m_Generation; }));
 }
 
 TEST_CASE("LightAndShadowChangesChangeThePictureHash")
 {
 	CHECK(IsSeen
 	(
-		[](HashedViewer& hashed, ViewerCamera&)
+		[](HashedViewer& hashed, r::ViewerCamera&)
 		{
-			ViewerRemoveLight(hashed.m_Viewer, hashed.m_Lights[1]);
+			r::ViewerRemoveLight(hashed.m_Viewer, hashed.m_Lights[1]);
 		}
 	));
 
 	CHECK(IsSeen
 	(
-		[](HashedViewer& hashed, ViewerCamera&)
+		[](HashedViewer& hashed, r::ViewerCamera&)
 		{
-			FindLight(hashed.m_Viewer.m_Lights, hashed.m_Lights[0])->m_Direction = { 1.0f,
+			r::FindLight(hashed.m_Viewer.m_Lights, hashed.m_Lights[0])->m_Direction = { 1.0f,
 				0.0f,
 				0.0f };
 		}
@@ -259,35 +260,35 @@ TEST_CASE("LightAndShadowChangesChangeThePictureHash")
 
 	CHECK(IsSeen
 	(
-		[](HashedViewer& hashed, ViewerCamera&)
+		[](HashedViewer& hashed, r::ViewerCamera&)
 		{
-			FindLight(hashed.m_Viewer.m_Lights, hashed.m_Lights[0])->m_CastsShadow = false;
+			r::FindLight(hashed.m_Viewer.m_Lights, hashed.m_Lights[0])->m_CastsShadow = false;
 		}
 	));
 
 	CHECK(IsSeen
 	(
-		[](HashedViewer& hashed, ViewerCamera&)
+		[](HashedViewer& hashed, r::ViewerCamera&)
 		{
-			FindLight(hashed.m_Viewer.m_Lights, hashed.m_Lights[1])->m_Color[2] = 0.25f;
+			r::FindLight(hashed.m_Viewer.m_Lights, hashed.m_Lights[1])->m_Color[2] = 0.25f;
 		}
 	));
 
-	CHECK(IsSeen([](HashedViewer& hashed, ViewerCamera&) { hashed.m_Viewer.m_Shadow.m_IsEnabled = false; }));
+	CHECK(IsSeen([](HashedViewer& hashed, r::ViewerCamera&) { hashed.m_Viewer.m_Shadow.m_IsEnabled = false; }));
 
-	CHECK(IsSeen([](HashedViewer& hashed, ViewerCamera&) { hashed.m_Viewer.m_Shadow.m_DepthBiasTexels += 1.0f; }));
+	CHECK(IsSeen([](HashedViewer& hashed, r::ViewerCamera&) { hashed.m_Viewer.m_Shadow.m_DepthBiasTexels += 1.0f; }));
 
-	CHECK(IsSeen([](HashedViewer& hashed, ViewerCamera&) { hashed.m_Viewer.m_Shadow.m_NormalBiasTexels += 1.0f; }));
+	CHECK(IsSeen([](HashedViewer& hashed, r::ViewerCamera&) { hashed.m_Viewer.m_Shadow.m_NormalBiasTexels += 1.0f; }));
 
-	CHECK(IsSeen([](HashedViewer& hashed, ViewerCamera&) { hashed.m_Viewer.m_Shadow.m_PcfRadius += 1; }));
+	CHECK(IsSeen([](HashedViewer& hashed, r::ViewerCamera&) { hashed.m_Viewer.m_Shadow.m_PcfRadius += 1; }));
 
-	CHECK(IsSeen([](HashedViewer& hashed, ViewerCamera&) { ++hashed.m_Viewer.m_ShadowMap.m_Generation; }));
+	CHECK(IsSeen([](HashedViewer& hashed, r::ViewerCamera&) { ++hashed.m_Viewer.m_ShadowMap.m_Generation; }));
 }
 
 TEST_CASE("GraphMaterialChangesChangeThePictureHash")
 {
 	// A finished compile: the polled viewer holds a complete set of pipelines.
-	const auto buildPipelines = [](ModelViewer& viewer)
+	const auto buildPipelines = [](r::ModelViewer& viewer)
 	{
 		viewer.m_GraphPipelines.m_FragmentShader = { .m_Index = 1, .m_Generation = 1 };
 		viewer.m_GraphPipelines.m_Pipeline = { .m_Index = 1, .m_Generation = 1 };
@@ -297,24 +298,24 @@ TEST_CASE("GraphMaterialChangesChangeThePictureHash")
 
 	CHECK(IsSeen
 	(
-		[&](HashedViewer& hashed, ViewerCamera&)
+		[&](HashedViewer& hashed, r::ViewerCamera&)
 		{
-			ViewerUseGraphMaterial(hashed.m_Viewer, true);
+			r::ViewerUseGraphMaterial(hashed.m_Viewer, true);
 			buildPipelines(hashed.m_Viewer);
 		}
 	));
 
-	CHECK(IsSeen([&](HashedViewer& hashed, ViewerCamera&) { buildPipelines(hashed.m_Viewer); }));
+	CHECK(IsSeen([&](HashedViewer& hashed, r::ViewerCamera&) { buildPipelines(hashed.m_Viewer); }));
 
-	CHECK(IsSeen([](HashedViewer& hashed, ViewerCamera&) { hashed.m_Viewer.m_GraphPipelines.m_BlobHash = 2; }));
+	CHECK(IsSeen([](HashedViewer& hashed, r::ViewerCamera&) { hashed.m_Viewer.m_GraphPipelines.m_BlobHash = 2; }));
 
 	CHECK(IsSeen
 	(
-		[](HashedViewer& hashed, ViewerCamera&)
+		[](HashedViewer& hashed, r::ViewerCamera&)
 		{
-			SetMaterialCompileParameter(hashed.m_Viewer.m_GraphCompile, 0, { 0.0f, 0.5f, 0.25f, 1.0f });
+			r::SetMaterialCompileParameter(hashed.m_Viewer.m_GraphCompile, 0, { 0.0f, 0.5f, 0.25f, 1.0f });
 		}
 	));
 
-	CHECK(IsSeen([](HashedViewer& hashed, ViewerCamera&) { ++hashed.m_Viewer.m_GraphTextures[0].m_Generation; }));
+	CHECK(IsSeen([](HashedViewer& hashed, r::ViewerCamera&) { ++hashed.m_Viewer.m_GraphTextures[0].m_Generation; }));
 }

@@ -105,11 +105,21 @@ max_uses = 1
 
 [[regex_rules]]
 id = "no_using_declarations"
-description = "production code qualifies symbols explicitly (editor::, render::, ui::) instead of using-declarations and using-directives"
+description = "Source code qualifies symbols explicitly instead of using-declarations and using-directives"
 dirs = ["Source"]
 suffixes = [".h", ".hpp", ".cpp", ".inl"]
-exempt_parts = ["Tests", "Bench", "ThirdParty", "thirdparty"]
+exempt_parts = ["ThirdParty", "thirdparty"]
 # A using-directive, or a using-declaration of a qualified name; type aliases 'using X = Y;' and the ADL idiom 'using std::swap;' stay.
-pattern = '^\s*using\s+(?:namespace\s+[\w:]+|(?!std::swap\b)[A-Za-z_]\w*(?:::\w+)+)\s*;'
-message = "using-declaration or using-directive in production Source/: qualify the symbol (editor::, render::, ui::, ...)"
+pattern = '(?:^|\n)[ \t]*using\s+(?:namespace\s+[\w:]+|(?!std::swap\b)[A-Za-z_]\w*(?:::\w+)+)\s*;'
+message = "using-declaration or using-directive in Source/: qualify the symbol (editor::, render::, ui::, ...)"
 max_uses = 0
+
+[[regex_rules]]
+id = "header_comment_spacing"
+description = "a leading line-comment block is followed by a blank line"
+dirs = ["Source"]
+suffixes = [".h", ".cpp", ".hlsl", ".hlsli"]
+exempt_parts = ["ThirdParty", "thirdparty", "build", "Golden", "Malformed"]
+pattern = '^(?://[^\n]*\n)+(?![ \t]*\n|//|$)'
+code_only = false
+message = "add a blank line after the header comment"

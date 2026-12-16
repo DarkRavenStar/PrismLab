@@ -7,6 +7,7 @@
 //   read       ReadJSON of the same text
 //   binary_write/read: WriteBinary and ReadBinary of the same 10k objects (with strings and small vectors)
 //   bulk_*: JSON and binary of 1M tightly packed points, where binary copies whole runs
+
 #include <algorithm>
 #include <chrono>
 #include <cstdio>

@@ -1,6 +1,7 @@
 // Source/Render/Tests/GltfMeshoptTests.cpp
 // Host-free tests of EXT_meshopt_compression in the glTF importer. Each file is generated here: one triangle, compressed with
 // the meshoptimizer encoders, with the compressed streams in a base64 buffer and a fallback buffer without bytes.
+
 #include <string>
 #include <vector>
 
@@ -11,7 +12,8 @@
 #include "Render/GltfImport.h"
 #include "Render/GltfMeshopt.h"
 
-using namespace render;
+
+namespace r = render;
 
 namespace
 {
@@ -150,24 +152,24 @@ namespace
 			", \"count\": 3, \"type\": \"SCALAR\" }";
 	}
 
-	bool Import(const std::string& text, ModelAsset& model, GltfReport& report, const GltfImportOptions& options)
+	bool Import(const std::string& text, r::ModelAsset& model, r::GltfReport& report, const r::GltfImportOptions& options)
 	{
-		return ImportGltfMemory(reinterpret_cast<const u8*>(text.data()), text.size(), "", model, report, options);
+		return render::ImportGltfMemory(reinterpret_cast<const u8*>(text.data()), text.size(), "", model, report, options);
 	}
 
 	// Without the mesh optimisation, which reorders vertices.
-	GltfImportOptions PlainOptions()
+	render::GltfImportOptions PlainOptions()
 	{
-		GltfImportOptions options;
+		render::GltfImportOptions options;
 		options.m_IsMeshOptimized = false;
 
 		return options;
 	}
 
-	void CheckTriangle(const ModelAsset& model)
+	void CheckTriangle(const render::ModelAsset& model)
 	{
 		REQUIRE(model.m_Primitives.size() == 1);
-		const MeshGeometry& mesh = model.m_Primitives[0].m_Mesh;
+		const render::MeshGeometry& mesh = model.m_Primitives[0].m_Mesh;
 		REQUIRE((mesh.m_Vertices.size() == 3 && mesh.m_Indices.size() == 3));
 		CHECK((mesh.m_Indices[0] == 0 && mesh.m_Indices[1] == 1 && mesh.m_Indices[2] == 2));
 
@@ -217,11 +219,11 @@ TEST_CASE("MeshoptCompressedGeometryImports")
 			core::AllocationTracker tracker{ .m_Parent = core::HeapAllocator(),
 				.m_Name = "meshopt" };
 
-			GltfImportOptions options = PlainOptions();
+			render::GltfImportOptions options = PlainOptions();
 			options.m_Allocator = core::TrackingAllocator(tracker);
 			options.m_Jobs = jobsToUse;
-			ModelAsset model;
-			GltfReport report;
+			render::ModelAsset model;
+			render::GltfReport report;
 			const bool isImported = Import(file, model, report, options);
 			REQUIRE_MESSAGE(isImported, report.m_Error.c_str());
 			CheckTriangle(model);
@@ -242,12 +244,12 @@ TEST_CASE("MeshoptDecodingSwitchedOffRefusesTheFileThatRequiresIt")
 		TriangleAccessors(5123)
 	);
 
-	GltfImportOptions options = PlainOptions();
+	render::GltfImportOptions options = PlainOptions();
 	options.m_AreMeshoptViewsDecoded = false;
-	ModelAsset model;
-	GltfReport report;
+	render::ModelAsset model;
+	render::GltfReport report;
 	CHECK(!Import(file, model, report, options));
-	CHECK(report.m_Error.find(MESHOPT_EXTENSION_NAME) != std::string::npos);
+	CHECK(report.m_Error.find(render::MESHOPT_EXTENSION_NAME) != std::string::npos);
 }
 
 TEST_CASE("MeshoptDamagedAndImpossibleViewsAreErrors")
@@ -257,8 +259,8 @@ TEST_CASE("MeshoptDamagedAndImpossibleViewsAreErrors")
 	const CompressedView indices = TriangleListView({ 0, 1, 2 }, 2);
 	const auto errorOf = [](const std::vector<CompressedView>& views)
 	{
-		ModelAsset model;
-		GltfReport report;
+		render::ModelAsset model;
+		render::GltfReport report;
 		CHECK(!Import(MeshoptGltf(views, TriangleAccessors(5123)), model, report, PlainOptions()));
 
 		return report.m_Error;
@@ -276,7 +278,7 @@ TEST_CASE("MeshoptDamagedAndImpossibleViewsAreErrors")
 	CompressedView huge = positions;
 	huge.m_Stride = 256;
 	huge.m_Count = 10'000'000;
-	static_assert(u64{ 256 } * 10'000'000 > MAX_MESHOPT_DECODED_BYTES);
+	static_assert(u64{ 256 } * 10'000'000 > render::MAX_MESHOPT_DECODED_BYTES);
 	CHECK(errorOf({ positions, indices, huge }).find("more bytes") != std::string::npos);
 }
 
@@ -299,8 +301,8 @@ TEST_CASE("MeshoptSparseIndicesAreCheckedAfterDecoding")
 		);
 	};
 
-	ModelAsset model;
-	GltfReport report;
+	render::ModelAsset model;
+	render::GltfReport report;
 	const bool isImported = Import(fileWithSparseIndex(1), model, report, PlainOptions());
 	REQUIRE_MESSAGE(isImported, report.m_Error.c_str());
 	CHECK(model.m_Primitives[0].m_Mesh.m_Vertices[1].m_Position[0] == 5.0f);

@@ -10,6 +10,7 @@
 //   delete   RemoveNode for DELETE_PERCENT of the nodes, each with its links (seeded shuffle), history on.
 // It also checks the results (no validation issues, all nodes ordered), so a wrong graph cannot produce a good-looking
 // number.
+
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>

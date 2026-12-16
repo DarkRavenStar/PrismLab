@@ -3,6 +3,7 @@
 // and the size against the HLSL layout, the type table carries the HLSL text (attribute HlslSource), and the build writes every
 // such text to GpuStructs.generated.hlsli, which the shaders include. This test checks the tags exist and that no shader declares a hand
 // copy any more (host-free: no GPU, only the shader source files).
+
 #include <algorithm>
 #include <cctype>
 #include <cstdio>

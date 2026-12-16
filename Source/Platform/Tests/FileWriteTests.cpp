@@ -1,6 +1,7 @@
 // Source/Platform/Tests/FileWriteTests.cpp
 // Tests for platform::WriteFileAtomically on the real file system: a new file, replacing an old one, and the failure cases
 // that must leave the old content intact (the reason the function exists).
+
 #include <filesystem>
 #include <fstream>
 #include <iterator>

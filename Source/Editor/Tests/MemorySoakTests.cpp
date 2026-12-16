@@ -4,6 +4,7 @@
 // an open document keeps every branch by design (bounded by its byte limit), so its arrays grow slowly while it is open.
 // What must hold: after a warm-up the number of live blocks inside a document stays exactly flat (a block leaked per frame would
 // add hundreds), and closing a document returns every byte (no leaked block, no broken guard). Runs in about a second.
+
 #include <vector>
 
 #include "doctest/doctest.h"

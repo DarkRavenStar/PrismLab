@@ -39,6 +39,7 @@
 // --stdout-file PATH                    write the output to PATH and end it with EXIT=<code> (an Android app has no console)
 // --actual-dir DIR                        golden checks also save the rendered image as DIR/<golden name>.<backend>.png (pass or fail),
 //                                         so a run on a device can be pulled and looked at (Tools/android.py render)
+
 #include <algorithm>
 #include <cerrno>
 #include <chrono>

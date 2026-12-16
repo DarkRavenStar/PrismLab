@@ -1,5 +1,6 @@
 // Source/Render/Tests/FrameSlotTests.cpp
 // Frame slot counts and which slot a frame uses (FrameSlots.h).
+
 #include <array>
 
 #include "doctest/doctest.h"

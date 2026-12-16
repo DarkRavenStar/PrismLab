@@ -12,6 +12,7 @@
 //   - an upload to a size, mip or layer the texture does not have: refused, no copy is queued;
 //   - a readback whose source was destroyed: EndFrame returns false and its destination is empty.
 //   prismlab_render_upload_gpu_tests [--backend direct3d12|sdlgpu-vulkan|vulkan]     exit 0 = pass, 1 = fail, 77 = skipped
+
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
@@ -23,7 +24,6 @@
 #include "Render/IBL.h" // CUBE_FACE_COUNT
 #include "Render/TextureFormatInfo.h"
 
-using namespace render;
 
 namespace
 {
@@ -36,7 +36,7 @@ namespace
 	// without holding 20 x 32 MiB of upload memory.
 	constexpr u32 SDL_RING_RECYCLE_COUNT = 4;
 	// two never share the ring: every upload recycles it
-	constexpr u32 RECYCLE_UPLOAD_BYTES = UPLOAD_RING_BYTES / 2 + 1024;
+	constexpr u32 RECYCLE_UPLOAD_BYTES = render::UPLOAD_RING_BYTES / 2 + 1024;
 	constexpr u32 SMALL_TEXTURE_SIZE = 4;
 	constexpr u32 BC7_WIDTH = 20; // 5 x 3 blocks; mip 1 is 10x6, not a whole number of blocks wide
 	constexpr u32 BC7_HEIGHT = 12;
@@ -67,9 +67,9 @@ namespace
 		}
 	}
 
-	void TestLargeMipChain(Device& device)
+	void TestLargeMipChain(render::Device& device)
 	{
-		std::printf("4096x4096 RGBA8 mip chain through a %u MiB ring\n", UPLOAD_RING_BYTES / (1024 * 1024));
+		std::printf("4096x4096 RGBA8 mip chain through a %u MiB ring\n", render::UPLOAD_RING_BYTES / (1024 * 1024));
 
 		u32 mipCount = 1;
 
@@ -78,23 +78,23 @@ namespace
 			++mipCount;
 		}
 
-		const TextureHandle texture = CreateTexture
+		const render::TextureHandle texture = render::CreateTexture
 		(
 			device,
 			{ .m_DebugName = "UploadTestLarge",
 			  .m_Width = LARGE_TEXTURE_SIZE,
 			  .m_Height = LARGE_TEXTURE_SIZE,
-			  .m_Format = TextureFormat::RGBA8,
+			  .m_Format = render::TextureFormat::RGBA8,
 			  .m_MipLevels = mipCount,
 			  .m_IsSampledOnly = true }
 		);
 
 		Check(!core::IsNullHandle(texture), "texture created");
 
-		if (core::IsNullHandle(texture) || !BeginFrame(device))
+		if (core::IsNullHandle(texture) || !render::BeginFrame(device))
 		{
 			Check(false, "frame begun");
-			DestroyTexture(device, texture);
+			render::DestroyTexture(device, texture);
 
 			return;
 		}
@@ -108,7 +108,8 @@ namespace
 			const u32 size = LARGE_TEXTURE_SIZE >> mip;
 			FillLevelPattern(pixels, size, size, mip);
 			isEveryLevelAccepted =
-				UploadToTextureLevel(device, texture, pixels.data(), static_cast<u32>(pixels.size()), size, size, mip, 0) &&
+				render::UploadToTextureLevel(
+					device, texture, pixels.data(), static_cast<u32>(pixels.size()), size, size, mip, 0) &&
 				isEveryLevelAccepted;
 
 			if (mip == 0)
@@ -119,14 +120,14 @@ namespace
 
 		Check(isEveryLevelAccepted, "every level accepted (mip 0 is larger than the ring)");
 		std::vector<u8> readback;
-		Check(EndFrame(device, texture, &readback), "frame submitted");
+		Check(render::EndFrame(device, texture, &readback), "frame submitted");
 		Check(readback.size() == mip0.size(), "readback is 4096 x 4096 x 4 bytes");
 
 		if (readback.size() == mip0.size())
 		{
 			// One row per band edge, and the whole level.
 			const size_t rowBytes = static_cast<size_t>(LARGE_TEXTURE_SIZE) * 4;
-			const u32 bandRows = UPLOAD_RING_BYTES / static_cast<u32>(rowBytes);
+			const u32 bandRows = render::UPLOAD_RING_BYTES / static_cast<u32>(rowBytes);
 			bool areBandEdgesEqual = true;
 
 			for (u32 row = 0; row < LARGE_TEXTURE_SIZE; row += bandRows)
@@ -145,14 +146,15 @@ namespace
 			Check(std::memcmp(readback.data(), mip0.data(), mip0.size()) == 0, "mip 0 reads back as uploaded");
 		}
 
-		DestroyTexture(device, texture);
+		render::DestroyTexture(device, texture);
 	}
 
-	void TestManyRingRecycles(Device& device)
+	void TestManyRingRecycles(render::Device& device)
 	{
-		const u32 recycleCount = device.m_Backend == DeviceBackend::VULKAN ? RING_RECYCLE_COUNT : SDL_RING_RECYCLE_COUNT;
+		const u32 recycleCount =
+			device.m_Backend == render::DeviceBackend::VULKAN ? RING_RECYCLE_COUNT : SDL_RING_RECYCLE_COUNT;
 		std::printf("%u ring recycles in one frame\n", recycleCount);
-		const BufferHandle buffer = CreateBuffer
+		const render::BufferHandle buffer = render::CreateBuffer
 		(
 			device,
 			{
@@ -162,10 +164,10 @@ namespace
 			}
 		);
 
-		if (core::IsNullHandle(buffer) || !BeginFrame(device))
+		if (core::IsNullHandle(buffer) || !render::BeginFrame(device))
 		{
 			Check(false, "buffer created and frame begun");
-			DestroyBuffer(device, buffer);
+			render::DestroyBuffer(device, buffer);
 
 			return;
 		}
@@ -181,7 +183,7 @@ namespace
 			}
 
 			isEveryUploadAccepted =
-				UploadToBuffer(device, buffer, 0, data.data(), static_cast<u32>(data.size())) &&
+				render::UploadToBuffer(device, buffer, 0, data.data(), static_cast<u32>(data.size())) &&
 				isEveryUploadAccepted;
 		}
 
@@ -189,39 +191,40 @@ namespace
 		Check(device.m_RingFlushesThisFrame >= recycleCount - 1, "the ring was recycled between the uploads");
 
 		std::vector<u8> readback;
-		QueueBufferReadback(device, buffer, RECYCLE_UPLOAD_BYTES, &readback);
-		Check(EndFrame(device, {}, nullptr), "frame submitted");
+		render::QueueBufferReadback(device, buffer, RECYCLE_UPLOAD_BYTES, &readback);
+		Check(render::EndFrame(device, {}, nullptr), "frame submitted");
 		Check(readback == data, "the buffer holds the last upload");
-		DestroyBuffer(device, buffer);
+		render::DestroyBuffer(device, buffer);
 	}
 
-	void TestHalfFloatTarget(Device& device)
+	void TestHalfFloatTarget(render::Device& device)
 	{
 		std::printf("RGBA16F texture: readback size and sampler\n");
-		const TextureHandle texture = CreateTexture
+		const render::TextureHandle texture = render::CreateTexture
 		(
 			device,
 			{ .m_DebugName = "UploadTestHalf",
 			  .m_Width = SMALL_TEXTURE_SIZE,
 			  .m_Height = SMALL_TEXTURE_SIZE,
-			  .m_Format = TextureFormat::RGBA16F }
+			  .m_Format = render::TextureFormat::RGBA16F }
 		);
 
-		if (core::IsNullHandle(texture) || !BeginFrame(device))
+		if (core::IsNullHandle(texture) || !render::BeginFrame(device))
 		{
 			Check(false, "texture created and frame begun");
-			DestroyTexture(device, texture);
+			render::DestroyTexture(device, texture);
 
 			return;
 		}
 
-		if (device.m_Backend == DeviceBackend::SDL_GPU)
+		if (device.m_Backend == render::DeviceBackend::SDL_GPU)
 		{
-			const TextureResource* record = core::FindHandlePoolItem(device.m_Textures, texture);
+			const render::TextureResource* record = core::FindHandlePoolItem(device.m_Textures, texture);
 			Check(record != nullptr && record->m_Sampler != nullptr, "an RGBA16F colour target has a sampler");
 		}
 
-		const u32 bytes = static_cast<u32>(TextureLevelBytes(TextureFormat::RGBA16F, SMALL_TEXTURE_SIZE, SMALL_TEXTURE_SIZE));
+		const u32 bytes = static_cast<u32>(
+			render::TextureLevelBytes(render::TextureFormat::RGBA16F, SMALL_TEXTURE_SIZE, SMALL_TEXTURE_SIZE));
 
 		std::vector<u8> pixels(bytes);
 
@@ -235,18 +238,18 @@ namespace
 
 		Check
 		(
-			UploadToTextureLevel(device, texture, pixels.data(), bytes, SMALL_TEXTURE_SIZE, SMALL_TEXTURE_SIZE, 0, 0),
+			render::UploadToTextureLevel(device, texture, pixels.data(), bytes, SMALL_TEXTURE_SIZE, SMALL_TEXTURE_SIZE, 0, 0),
 			"upload accepted"
 		);
 
 		std::vector<u8> readback;
-		Check(EndFrame(device, texture, &readback), "frame submitted");
+		Check(render::EndFrame(device, texture, &readback), "frame submitted");
 		Check(readback.size() == bytes, "readback is 8 bytes per pixel");
 		Check(readback == pixels, "pixels read back as uploaded");
-		DestroyTexture(device, texture);
+		render::DestroyTexture(device, texture);
 	}
 
-	void TestBlockCompressedMips(Device& device)
+	void TestBlockCompressedMips(render::Device& device)
 	{
 		if (!device.m_Capabilities.m_SupportsBC7)
 		{
@@ -256,21 +259,21 @@ namespace
 		}
 
 		std::printf("BC7 mip chain with block-unaligned mips\n");
-		const TextureHandle texture = CreateTexture
+		const render::TextureHandle texture = render::CreateTexture
 		(
 			device,
 			{ .m_DebugName = "UploadTestBc7",
 			  .m_Width = BC7_WIDTH,
 			  .m_Height = BC7_HEIGHT,
-			  .m_Format = TextureFormat::BC7,
+			  .m_Format = render::TextureFormat::BC7,
 			  .m_MipLevels = BC7_MIP_COUNT,
 			  .m_IsSampledOnly = true }
 		);
 
-		if (core::IsNullHandle(texture) || !BeginFrame(device))
+		if (core::IsNullHandle(texture) || !render::BeginFrame(device))
 		{
 			Check(false, "texture created and frame begun");
-			DestroyTexture(device, texture);
+			render::DestroyTexture(device, texture);
 
 			return;
 		}
@@ -282,7 +285,7 @@ namespace
 		{
 			const u32 width = std::max(1u, BC7_WIDTH >> mip);
 			const u32 height = std::max(1u, BC7_HEIGHT >> mip);
-			std::vector<u8> blocks(static_cast<size_t>(TextureLevelBytes(TextureFormat::BC7, width, height)));
+			std::vector<u8> blocks(static_cast<size_t>(render::TextureLevelBytes(render::TextureFormat::BC7, width, height)));
 
 			for (size_t i = 0; i < blocks.size(); ++i)
 			{
@@ -291,7 +294,8 @@ namespace
 			}
 
 			isEveryLevelAccepted =
-				UploadToTextureLevel(device, texture, blocks.data(), static_cast<u32>(blocks.size()), width, height, mip, 0) &&
+				render::UploadToTextureLevel(
+					device, texture, blocks.data(), static_cast<u32>(blocks.size()), width, height, mip, 0) &&
 				isEveryLevelAccepted;
 
 			if (mip == 0)
@@ -302,15 +306,15 @@ namespace
 
 		Check(isEveryLevelAccepted, "every level accepted");
 		std::vector<u8> readback;
-		Check(EndFrame(device, texture, &readback), "frame submitted");
+		Check(render::EndFrame(device, texture, &readback), "frame submitted");
 		Check(readback == mip0, "mip 0 blocks read back as uploaded");
-		DestroyTexture(device, texture);
+		render::DestroyTexture(device, texture);
 	}
 
-	void TestStaleDestinations(Device& device)
+	void TestStaleDestinations(render::Device& device)
 	{
 		std::printf("uploads to destroyed buffers and textures\n");
-		const BufferHandle buffer = CreateBuffer
+		const render::BufferHandle buffer = render::CreateBuffer
 		(
 			device,
 			{
@@ -320,17 +324,17 @@ namespace
 			}
 		);
 
-		const TextureHandle texture = CreateTexture
+		const render::TextureHandle texture = render::CreateTexture
 		(
 			device,
 			{ .m_DebugName = "UploadTestStaleTexture",
 			  .m_Width = SMALL_TEXTURE_SIZE,
 			  .m_Height = SMALL_TEXTURE_SIZE,
-			  .m_Format = TextureFormat::RGBA8,
+			  .m_Format = render::TextureFormat::RGBA8,
 			  .m_IsSampledOnly = true }
 		);
 
-		if (!BeginFrame(device))
+		if (!render::BeginFrame(device))
 		{
 			Check(false, "frame begun");
 
@@ -339,8 +343,8 @@ namespace
 
 		const u8 bytes[256] = {};
 		// Queued while alive, destroyed before the copy pass runs: the copy must be skipped.
-		UploadToBuffer(device, buffer, 0, bytes, sizeof bytes);
-		UploadToTextureLevel
+		render::UploadToBuffer(device, buffer, 0, bytes, sizeof bytes);
+		render::UploadToTextureLevel
 		(
 			device,
 			texture,
@@ -352,13 +356,13 @@ namespace
 			0
 		);
 
-		DestroyBuffer(device, buffer);
-		DestroyTexture(device, texture);
+		render::DestroyBuffer(device, buffer);
+		render::DestroyTexture(device, texture);
 		// Already stale when the upload is asked for.
-		UploadToBuffer(device, buffer, 0, bytes, sizeof bytes);
+		render::UploadToBuffer(device, buffer, 0, bytes, sizeof bytes);
 		Check
 		(
-			!UploadToTextureLevel
+			!render::UploadToTextureLevel
 			(
 				device,
 				texture,
@@ -372,38 +376,38 @@ namespace
 			"an upload to a destroyed texture is refused"
 		);
 
-		Check(EndFrame(device, {}, nullptr), "the frame completes");
+		Check(render::EndFrame(device, {}, nullptr), "the frame completes");
 	}
 
-	void TestLevelsTheTextureDoesNotHave(Device& device)
+	void TestLevelsTheTextureDoesNotHave(render::Device& device)
 	{
 		std::printf("uploads to levels a texture does not have\n");
-		const TextureHandle flat = CreateTexture
+		const render::TextureHandle flat = render::CreateTexture
 		(
 			device,
 			{ .m_DebugName = "UploadTestLevels",
 			  .m_Width = SMALL_TEXTURE_SIZE,
 			  .m_Height = SMALL_TEXTURE_SIZE,
-			  .m_Format = TextureFormat::RGBA8,
+			  .m_Format = render::TextureFormat::RGBA8,
 			  .m_IsSampledOnly = true }
 		);
 
-		const TextureHandle cube = CreateTexture
+		const render::TextureHandle cube = render::CreateTexture
 		(
 			device,
 			{ .m_DebugName = "UploadTestCubeLevels",
 			  .m_Width = SMALL_TEXTURE_SIZE,
 			  .m_Height = SMALL_TEXTURE_SIZE,
-			  .m_Format = TextureFormat::RGBA8,
-			  .m_Type = TextureType::TEXTURE_CUBE,
+			  .m_Format = render::TextureFormat::RGBA8,
+			  .m_Type = render::TextureType::TEXTURE_CUBE,
 			  .m_IsSampledOnly = true }
 		);
 
-		if (core::IsNullHandle(flat) || core::IsNullHandle(cube) || !BeginFrame(device))
+		if (core::IsNullHandle(flat) || core::IsNullHandle(cube) || !render::BeginFrame(device))
 		{
 			Check(false, "textures created and frame begun");
-			DestroyTexture(device, flat);
-			DestroyTexture(device, cube);
+			render::DestroyTexture(device, flat);
+			render::DestroyTexture(device, cube);
 
 			return;
 		}
@@ -415,39 +419,39 @@ namespace
 		const size_t queuedCount = device.m_PendingCopies.size();
 		Check
 		(
-			!UploadToTextureLevel(device, flat, pixels.data(), bytes, SIZE * 2, SIZE, 0, 0),
+			!render::UploadToTextureLevel(device, flat, pixels.data(), bytes, SIZE * 2, SIZE, 0, 0),
 			"a level wider than the texture is refused"
 		);
 
 		Check
 		(
-			!UploadToTextureLevel(device, flat, pixels.data(), bytes, SIZE / 2, SIZE / 2, 1, 0),
+			!render::UploadToTextureLevel(device, flat, pixels.data(), bytes, SIZE / 2, SIZE / 2, 1, 0),
 			"a mip the texture does not have is refused"
 		);
 
 		Check
 		(
-			!UploadToTextureLevel(device, flat, pixels.data(), bytes, SIZE, SIZE, 0, 1),
+			!render::UploadToTextureLevel(device, flat, pixels.data(), bytes, SIZE, SIZE, 0, 1),
 			"a second layer of a flat texture is refused"
 		);
 
 		Check
 		(
-			!UploadToTextureLevel(device, cube, pixels.data(), bytes, SIZE, SIZE, 0, CUBE_FACE_COUNT),
+			!render::UploadToTextureLevel(device, cube, pixels.data(), bytes, SIZE, SIZE, 0, render::CUBE_FACE_COUNT),
 			"a seventh cube face is refused"
 		);
 
 		Check(device.m_PendingCopies.size() == queuedCount, "no copy was queued");
-		Check(EndFrame(device, {}, nullptr), "the frame completes");
-		DestroyTexture(device, flat);
-		DestroyTexture(device, cube);
+		Check(render::EndFrame(device, {}, nullptr), "the frame completes");
+		render::DestroyTexture(device, flat);
+		render::DestroyTexture(device, cube);
 	}
 
-	void TestRangesPastTheBufferEnd(Device& device)
+	void TestRangesPastTheBufferEnd(render::Device& device)
 	{
 		std::printf("uploads and readbacks past the end of a buffer\n");
 		constexpr u32 BUFFER_BYTES = 256;
-		const BufferHandle buffer = CreateBuffer
+		const render::BufferHandle buffer = render::CreateBuffer
 		(
 			device,
 			{
@@ -457,7 +461,7 @@ namespace
 			}
 		);
 
-		if (!BeginFrame(device))
+		if (!render::BeginFrame(device))
 		{
 			Check(false, "frame begun");
 
@@ -467,37 +471,39 @@ namespace
 		std::vector<u8> bytes(BUFFER_BYTES * 4, 0x5a);
 		Check
 		(
-			!UploadToBuffer(device, buffer, 0, bytes.data(), BUFFER_BYTES * 4),
+			!render::UploadToBuffer(device, buffer, 0, bytes.data(), BUFFER_BYTES * 4),
 			"an upload larger than the buffer is refused"
 		);
 
 		Check
 		(
-			!UploadToBuffer(device, buffer, BUFFER_BYTES - 4, bytes.data(), 8),
+			!render::UploadToBuffer(device, buffer, BUFFER_BYTES - 4, bytes.data(), 8),
 			"an upload that ends past the buffer is refused"
 		);
 
-		Check(BeginUploadToBuffer(device, buffer, 0xfffffff0u, 0x20) == nullptr, "offset + size does not wrap around");
+		Check(render::BeginUploadToBuffer(device, buffer, 0xfffffff0u, 0x20) == nullptr, "offset + size does not wrap around");
 
-		Check(UploadToBuffer(device, buffer, 0, bytes.data(), BUFFER_BYTES), "an upload of the whole buffer is accepted");
+		Check(
+			render::UploadToBuffer(device, buffer, 0, bytes.data(), BUFFER_BYTES),
+			"an upload of the whole buffer is accepted");
 
 		std::vector<u8> tooBig(1, 0x77);
-		QueueBufferReadback(device, buffer, BUFFER_BYTES * 16, &tooBig);
+		render::QueueBufferReadback(device, buffer, BUFFER_BYTES * 16, &tooBig);
 		std::vector<u8> whole;
-		QueueBufferReadback(device, buffer, BUFFER_BYTES, &whole);
-		Check(EndFrame(device, {}, nullptr), "the frame completes");
+		render::QueueBufferReadback(device, buffer, BUFFER_BYTES, &whole);
+		Check(render::EndFrame(device, {}, nullptr), "the frame completes");
 		Check(tooBig.size() == 1 && tooBig[0] == 0x77, "the oversized readback left its destination alone");
 
 		Check(whole.size() == BUFFER_BYTES, "a readback of the whole buffer still runs");
-		DestroyBuffer(device, buffer);
+		render::DestroyBuffer(device, buffer);
 	}
 
 	// A readback the frame cannot deliver makes EndFrame return false and leaves its destination empty.
-	void TestReadbacksThatCannotBeDelivered(Device& device)
+	void TestReadbacksThatCannotBeDelivered(render::Device& device)
 	{
 		std::printf("readbacks that cannot be delivered\n");
 		constexpr u32 BUFFER_BYTES = 256;
-		const BufferHandle buffer = CreateBuffer
+		const render::BufferHandle buffer = render::CreateBuffer
 		(
 			device,
 			{
@@ -509,44 +515,44 @@ namespace
 
 		std::vector<u8> bytes(BUFFER_BYTES, 0x77);
 
-		if (!BeginFrame(device))
+		if (!render::BeginFrame(device))
 		{
 			Check(false, "frame begun");
 
 			return;
 		}
 
-		QueueBufferReadback(device, buffer, BUFFER_BYTES, &bytes);
-		DestroyBuffer(device, buffer);
-		Check(!EndFrame(device, {}, nullptr), "a frame whose readback source was destroyed returns false");
+		render::QueueBufferReadback(device, buffer, BUFFER_BYTES, &bytes);
+		render::DestroyBuffer(device, buffer);
+		Check(!render::EndFrame(device, {}, nullptr), "a frame whose readback source was destroyed returns false");
 
 		Check(bytes.empty(), "that readback's destination is empty");
 
-		const TextureHandle texture = CreateTexture
+		const render::TextureHandle texture = render::CreateTexture
 		(
 			device,
 			{
 				.m_DebugName = "UploadTestGoneTexture",
 				.m_Width = 4,
 				.m_Height = 4,
-				.m_Format = TextureFormat::RGBA8,
+				.m_Format = render::TextureFormat::RGBA8,
 			}
 		);
 
-		DestroyTexture(device, texture);
+		render::DestroyTexture(device, texture);
 		std::vector<u8> pixels(4, 0x77);
 
-		if (!BeginFrame(device))
+		if (!render::BeginFrame(device))
 		{
 			Check(false, "second frame begun");
 
 			return;
 		}
 
-		Check(!EndFrame(device, texture, &pixels), "a refused colour readback makes EndFrame return false");
+		Check(!render::EndFrame(device, texture, &pixels), "a refused colour readback makes EndFrame return false");
 
 		Check(pixels.empty(), "the colour destination is empty");
-		Check(BeginFrame(device) && EndFrame(device, {}, nullptr), "the next frame completes");
+		Check(render::BeginFrame(device) && render::EndFrame(device, {}, nullptr), "the next frame completes");
 	}
 } // namespace
 
@@ -560,14 +566,14 @@ int main(int argc, char** argv)
 		render::gputest::ParseCommonOption(argc, argv, i, options);
 	}
 
-	Device device;
+	render::Device device;
 
 	if (!render::gputest::CreateTestDevice(device, options))
 	{
 		return EXIT_SKIPPED;
 	}
 
-	std::printf("uploads on %s\n", GetBackendName(device));
+	std::printf("uploads on %s\n", render::GetBackendName(device));
 	TestStaleDestinations(device);
 	TestRangesPastTheBufferEnd(device);
 	TestReadbacksThatCannotBeDelivered(device);
@@ -576,7 +582,7 @@ int main(int argc, char** argv)
 	TestBlockCompressedMips(device);
 	TestManyRingRecycles(device);
 	TestLargeMipChain(device);
-	DestroyDevice(device);
+	render::DestroyDevice(device);
 
 	return render::gputest::FinishTest(g_FailureCount);
 }

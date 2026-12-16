@@ -1,4 +1,5 @@
 // Source/Undo/HistoryRows.cpp
+
 #include "Undo/HistoryRows.h"
 
 #include <cstddef>

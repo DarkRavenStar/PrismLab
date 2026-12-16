@@ -1,5 +1,6 @@
 // Source/Editor/EditorGPU.cpp
 // The shared device, fixed shaders and shader service, each created the first time a panel asks.
+
 #include "Editor/EditorGPU.h"
 
 #include "Core/Log.h"

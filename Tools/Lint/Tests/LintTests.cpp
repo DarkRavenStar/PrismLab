@@ -790,6 +790,25 @@ TEST_CASE("overlapping scan folders list and judge each file once")
 	CHECK(Has(report.m_Output, "no-printf: 2 matches (2 allowed)"));
 }
 
+TEST_CASE("header comments require a blank line")
+{
+	TempTree tree;
+	tree.Write("Source/Bad.cpp", "// header\n// details\n#include <x>\n");
+	tree.Write("Source/Good.cpp", "// header\n// details\n\n#include <x>\n");
+	tree.Write("Source/NoHeader.cpp", "#include <x>\n");
+	const std::string rules =
+		"[[regex_rules]]\nid = \"header_comment_spacing\"\ndirs = [\"Source\"]\nsuffixes = [\".cpp\"]\n"
+		R"(pattern = '^(?://[^\n]*\n)+(?![ \t]*\n|//|$)')"
+		"\ncode_only = false\nmessage = \"header\"\n";
+	RunReport report;
+	std::string error;
+	REQUIRE_MESSAGE(RunTree(tree, rules, {}, report, error), error);
+	CHECK(report.m_FailedRules == 1);
+	CHECK(Has(report.m_Output, "Source/Bad.cpp"));
+	CHECK_FALSE(Has(report.m_Output, "Source/Good.cpp"));
+	CHECK_FALSE(Has(report.m_Output, "Source/NoHeader.cpp"));
+}
+
 TEST_CASE("baseline counts are whole decimal numbers")
 {
 	std::int64_t count = 0;

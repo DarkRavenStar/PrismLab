@@ -1,4 +1,5 @@
 // Source/Render/GltfMeshopt.cpp
+
 #include "GltfMeshopt.h"
 
 #include <cstring>

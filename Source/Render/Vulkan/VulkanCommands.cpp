@@ -1,6 +1,7 @@
 // Source/Render/Vulkan/VulkanCommands.cpp
 // Native Vulkan backend, recording: frames and submissions (timeline semaphores), uploads, image layouts, render and compute
 // passes, the compat descriptor-set cache, draws (indirect and indirect-count), async compute, labels and timestamps.
+
 #include <algorithm>
 #include <cstdint>
 #include <cstring>

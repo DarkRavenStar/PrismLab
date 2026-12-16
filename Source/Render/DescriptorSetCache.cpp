@@ -1,5 +1,6 @@
 // Source/Render/DescriptorSetCache.cpp
 // See DescriptorSetCache.h.
+
 #include "DescriptorSetCache.h"
 
 #include <algorithm>

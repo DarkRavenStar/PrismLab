@@ -21,6 +21,7 @@
 // per layer (10 levels: shallow and wide). The critical path of the dependency chain, not the node count, bounds a parallel topologicalOrder sort.
 // The results are checked (same issue count as the library, same node count, every link goes forward in the order), so a fast wrong
 // pass cannot print a number. Run with nothing else running. Not a CTest test; build it in Release.
+
 #include <algorithm>
 #include <atomic>
 #include <chrono>

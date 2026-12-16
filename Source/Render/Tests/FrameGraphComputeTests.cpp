@@ -1,6 +1,8 @@
 // Source/Render/Tests/FrameGraphComputeTests.cpp
 // Host-free tests of the frame graph's compute and transfer passes: buffers as graph resources, storage textures, culling of
-// compute passes, read-before-write for buffers, and the derived barriers (read after write, write after read, write after write).
+// compute passes, read-before-write for buffers, and the derived barriers (read after write, write after read, write after
+// write).
+
 #include <cstring>
 #include <string>
 
@@ -8,7 +10,8 @@
 
 #include "Render/FrameGraph/FrameGraph.h"
 
-using namespace render;
+namespace rg = render;
+
 
 namespace
 {
@@ -16,7 +19,7 @@ namespace
 	constexpr u32 TEXTURE_HEIGHT = 128;
 	constexpr u64 BUFFER_BYTES = 64;
 
-	FrameGraphTextureDesc MakeTextureDesc(const char* name, TextureFormat format = TextureFormat::RGBA8)
+	rg::FrameGraphTextureDesc MakeTextureDesc(const char* name, rg::TextureFormat format = rg::TextureFormat::RGBA8)
 	{
 		return
 		{
@@ -27,11 +30,11 @@ namespace
 		};
 	}
 
-	void Nothing(const FrameGraphPassContext&) {}
+	void Nothing(const rg::FrameGraphPassContext&) {}
 
-	bool HasBarrier(const FrameGraph& graph, bool isBuffer, const char* name, u32 from, u32 to, FrameGraphHazard hazard)
+	bool HasBarrier(const rg::FrameGraph& graph, bool isBuffer, const char* name, u32 from, u32 to, rg::FrameGraphHazard hazard)
 	{
-		for (const FrameGraphBarrier& barrier : graph.m_Barriers)
+		for (const rg::FrameGraphBarrier& barrier : graph.m_Barriers)
 		{
 			const std::string& resourceName = barrier.m_IsBuffer
 				? graph.m_Buffers[barrier.m_Resource].m_Desc.m_DebugName
@@ -49,163 +52,166 @@ namespace
 } // namespace
 
 // The Hi-Z frame: a forward pass, a pyramid of two levels built by compute passes from its depth, a compute culling pass that
-// reads the pyramid and writes draw arguments, and a second forward pass that loads what the first drew and reads the arguments.
+// reads the pyramid and writes draw arguments, and a second forward pass that loads what the first drew and reads the
+// arguments.
 TEST_CASE("HizFrameDerivesOrderBarriersAndAttachmentOps")
 {
-	FrameGraph graph;
-	FrameGraphPool pool;
-	ResetFrameGraph(graph);
-	const FrameGraphTexture target = ImportTexture(graph, MakeTextureDesc("Preview"), false, 1);
-	MarkOutput(graph, target);
-	const FrameGraphBuffer arguments = ImportBuffer(graph, { .m_DebugName = "Args", .m_Size = BUFFER_BYTES }, false, 2);
+	rg::FrameGraph graph;
+	rg::FrameGraphPool pool;
+	rg::ResetFrameGraph(graph);
+	const rg::FrameGraphTexture target = rg::ImportTexture(graph, MakeTextureDesc("Preview"), false, 1);
+	rg::MarkOutput(graph, target);
+	const rg::FrameGraphBuffer arguments = rg::ImportBuffer(graph, { .m_DebugName = "Args", .m_Size = BUFFER_BYTES }, false, 2);
 
-	const FrameGraphBuffer history = ImportBuffer(graph, { .m_DebugName = "History", .m_Size = BUFFER_BYTES }, true, 3);
+	const rg::FrameGraphBuffer history = rg::ImportBuffer(graph, { .m_DebugName = "History", .m_Size = BUFFER_BYTES }, true, 3);
 
-	FrameGraphTexture depth;
-	FrameGraphTexture level0;
-	FrameGraphTexture level1;
-	AddPass
+	rg::FrameGraphTexture depth;
+	rg::FrameGraphTexture level0;
+	rg::FrameGraphTexture level1;
+	rg::AddPass
 	(
 		graph,
 		"Forward1",
-		[&](FrameGraphPassBuilder& builder)
+		[&](rg::FrameGraphPassBuilder& builder)
 		{
-			WriteColorAttachment(builder, target, { .m_HasClear = true });
-			depth = CreateTransientTexture(builder, MakeTextureDesc("Depth", TextureFormat::D32F));
-			WriteDepthAttachment(builder, depth, { .m_HasClear = true });
+			rg::WriteColorAttachment(builder, target, { .m_HasClear = true });
+			depth = rg::CreateTransientTexture(builder, MakeTextureDesc("Depth", rg::TextureFormat::D32F));
+			rg::WriteDepthAttachment(builder, depth, { .m_HasClear = true });
 		},
 		Nothing
 	);
 
-	AddPass
+	rg::AddPass
 	(
 		graph,
 		"HizLevel0",
-		[&](FrameGraphPassBuilder& builder)
+		[&](rg::FrameGraphPassBuilder& builder)
 		{
-			SetPassType(builder, FrameGraphPassType::COMPUTE);
-			SampleTexture(builder, depth);
-			level0 = CreateTransientTexture(builder, MakeTextureDesc("Level0", TextureFormat::R32F));
+			rg::SetPassType(builder, rg::FrameGraphPassType::COMPUTE);
+			rg::SampleTexture(builder, depth);
+			level0 = rg::CreateTransientTexture(builder, MakeTextureDesc("Level0", rg::TextureFormat::R32F));
 
-			WriteStorageTexture(builder, level0);
+			rg::WriteStorageTexture(builder, level0);
 		},
 		Nothing
 	);
 
-	AddPass
+	rg::AddPass
 	(
 		graph,
 		"HizLevel1",
-		[&](FrameGraphPassBuilder& builder)
+		[&](rg::FrameGraphPassBuilder& builder)
 		{
-			SetPassType(builder, FrameGraphPassType::COMPUTE);
-			SampleTexture(builder, level0);
-			level1 = CreateTransientTexture(builder, MakeTextureDesc("Level1", TextureFormat::R32F));
+			rg::SetPassType(builder, rg::FrameGraphPassType::COMPUTE);
+			rg::SampleTexture(builder, level0);
+			level1 = rg::CreateTransientTexture(builder, MakeTextureDesc("Level1", rg::TextureFormat::R32F));
 
-			WriteStorageTexture(builder, level1);
+			rg::WriteStorageTexture(builder, level1);
 		},
 		Nothing
 	);
 
-	AddPass
+	rg::AddPass
 	(
 		graph,
 		"Cull2",
-		[&](FrameGraphPassBuilder& builder)
+		[&](rg::FrameGraphPassBuilder& builder)
 		{
-			SetPassType(builder, FrameGraphPassType::COMPUTE);
-			ReadBuffer(builder, history);
-			SampleTexture(builder, level1);
-			WriteBuffer(builder, arguments);
+			rg::SetPassType(builder, rg::FrameGraphPassType::COMPUTE);
+			rg::ReadBuffer(builder, history);
+			rg::SampleTexture(builder, level1);
+			rg::WriteBuffer(builder, arguments);
 		},
 		Nothing
 	);
 
-	AddPass
+	rg::AddPass
 	(
 		graph,
 		"Forward2",
-		[&](FrameGraphPassBuilder& builder)
+		[&](rg::FrameGraphPassBuilder& builder)
 		{
-			WriteColorAttachment(builder, target, { .m_KeepsContents = true });
-			WriteDepthAttachment(builder, depth, { .m_KeepsContents = true });
-			ReadBuffer(builder, arguments);
+			rg::WriteColorAttachment(builder, target, { .m_KeepsContents = true });
+			rg::WriteDepthAttachment(builder, depth, { .m_KeepsContents = true });
+			rg::ReadBuffer(builder, arguments);
 		},
 		Nothing
 	);
 
-	REQUIRE(CompileFrameGraph(graph, pool));
-	const FrameGraphStats& stats = graph.m_Stats;
+	REQUIRE(rg::CompileFrameGraph(graph, pool));
+	const rg::FrameGraphStats& stats = graph.m_Stats;
 	CHECK((stats.m_DeclaredPassCount == 5 && stats.m_CulledPassCount == 0));
 	CHECK((stats.m_RenderPassCount == 2 && stats.m_ComputePassCount == 3 && stats.m_MergedPassCount == 0));
 
 	REQUIRE(graph.m_CompiledPasses.size() == 5);
-	CHECK(graph.m_CompiledPasses[1].m_Type == FrameGraphPassType::COMPUTE);
+	CHECK(graph.m_CompiledPasses[1].m_Type == rg::FrameGraphPassType::COMPUTE);
 	// Depth: the first pass stores it (the pyramid reads it), the second one loads it.
-	CHECK(graph.m_CompiledPasses[0].m_DepthAttachment.m_StoreOp == StoreOp::STORE);
-	CHECK(graph.m_CompiledPasses[4].m_DepthAttachment.m_LoadOp == LoadOp::LOAD);
-	CHECK(GetRows(graph.m_CompiledColorAttachments, graph.m_CompiledPasses[4].m_ColorAttachments)[0].m_LoadOp == LoadOp::LOAD);
+	CHECK(graph.m_CompiledPasses[0].m_DepthAttachment.m_StoreOp == rg::StoreOp::STORE);
+	CHECK(graph.m_CompiledPasses[4].m_DepthAttachment.m_LoadOp == rg::LoadOp::LOAD);
+	CHECK(rg::GetRows(graph.m_CompiledColorAttachments,
+		graph.m_CompiledPasses[4].m_ColorAttachments)[0].m_LoadOp == rg::LoadOp::LOAD);
 
 	// What the order owes: read after write along the chain, and the draw arguments from the culling pass to the draw.
-	CHECK(HasBarrier(graph, false, "Depth", 0, 1, FrameGraphHazard::READ_AFTER_WRITE));
-	CHECK(HasBarrier(graph, false, "Level0", 1, 2, FrameGraphHazard::READ_AFTER_WRITE));
-	CHECK(HasBarrier(graph, false, "Level1", 2, 3, FrameGraphHazard::READ_AFTER_WRITE));
-	CHECK(HasBarrier(graph, true, "Args", 3, 4, FrameGraphHazard::READ_AFTER_WRITE));
-	CHECK(HasBarrier(graph, false, "Preview", 0, 4, FrameGraphHazard::READ_AFTER_WRITE));
+	CHECK(HasBarrier(graph, false, "Depth", 0, 1, rg::FrameGraphHazard::READ_AFTER_WRITE));
+	CHECK(HasBarrier(graph, false, "Level0", 1, 2, rg::FrameGraphHazard::READ_AFTER_WRITE));
+	CHECK(HasBarrier(graph, false, "Level1", 2, 3, rg::FrameGraphHazard::READ_AFTER_WRITE));
+	CHECK(HasBarrier(graph, true, "Args", 3, 4, rg::FrameGraphHazard::READ_AFTER_WRITE));
+	CHECK(HasBarrier(graph, false, "Preview", 0, 4, rg::FrameGraphHazard::READ_AFTER_WRITE));
 	CHECK((stats.m_BarrierCount == graph.m_Barriers.size() && stats.m_BufferCount == 2));
-	const std::string text = DescribeFrameGraph(graph);
+	const std::string text = rg::DescribeFrameGraph(graph);
 	CHECK((text.find("compute") != std::string::npos && text.find("barrier") != std::string::npos));
-	const FrameGraphDebugView view = BuildDebugView(graph);
-	CHECK((view.m_Passes[1].m_Type == FrameGraphPassType::COMPUTE && view.m_Buffers.size() == 2));
+	const rg::FrameGraphDebugView view = rg::BuildDebugView(graph);
+	CHECK((view.m_Passes[1].m_Type == rg::FrameGraphPassType::COMPUTE && view.m_Buffers.size() == 2));
 }
 
 TEST_CASE("ComputePassesAreCulledUnlessTheyWriteSomethingThatLives")
 {
-	FrameGraph graph;
-	FrameGraphPool pool;
-	ResetFrameGraph(graph);
-	const FrameGraphTexture target = ImportTexture(graph, MakeTextureDesc("Target"), false, 0);
-	MarkOutput(graph, target);
-	const FrameGraphBuffer table = ImportBuffer(graph, { .m_DebugName = "Table", .m_Size = BUFFER_BYTES }, true, 5);
+	rg::FrameGraph graph;
+	rg::FrameGraphPool pool;
+	rg::ResetFrameGraph(graph);
+	const rg::FrameGraphTexture target = rg::ImportTexture(graph, MakeTextureDesc("Target"), false, 0);
+	rg::MarkOutput(graph, target);
+	const rg::FrameGraphBuffer table = rg::ImportBuffer(graph, { .m_DebugName = "Table", .m_Size = BUFFER_BYTES }, true, 5);
 
-	AddPass
+	rg::AddPass
 	(
 		graph,
 		"Scratch",
-		[&](FrameGraphPassBuilder& builder)
+		[&](rg::FrameGraphPassBuilder& builder)
 		{
-			SetPassType(builder, FrameGraphPassType::COMPUTE);
-			const FrameGraphTexture unused = CreateTransientTexture(builder, MakeTextureDesc("Unused", TextureFormat::R32F));
+			rg::SetPassType(builder, rg::FrameGraphPassType::COMPUTE);
+			const rg::FrameGraphTexture unused = rg::CreateTransientTexture(builder,
+				MakeTextureDesc("Unused", rg::TextureFormat::R32F));
 
-			WriteStorageTexture(builder, unused);
+			rg::WriteStorageTexture(builder, unused);
 		},
 		Nothing
 	);
 
-	AddPass
+	rg::AddPass
 	(
 		graph,
 		"Update",
-		[&](FrameGraphPassBuilder& builder)
+		[&](rg::FrameGraphPassBuilder& builder)
 		{
-			SetPassType(builder, FrameGraphPassType::COMPUTE);
-			WriteBuffer(builder, table);
+			rg::SetPassType(builder, rg::FrameGraphPassType::COMPUTE);
+			rg::WriteBuffer(builder, table);
 		},
 		Nothing
 	);
 
-	AddPass
+	rg::AddPass
 	(
 		graph,
 		"Draw",
-		[&](FrameGraphPassBuilder& builder)
+		[&](rg::FrameGraphPassBuilder& builder)
 		{
-			WriteColorAttachment(builder, target, { .m_HasClear = true });
+			rg::WriteColorAttachment(builder, target, { .m_HasClear = true });
 		},
 		Nothing
 	);
 
-	REQUIRE(CompileFrameGraph(graph, pool));
+	REQUIRE(rg::CompileFrameGraph(graph, pool));
 	CHECK(graph.m_Passes[0].m_IsCulled); // a storage texture nobody reads
 	CHECK(!graph.m_Passes[1].m_IsCulled); // an imported buffer outlives the frame
 	CHECK((graph.m_Stats.m_ComputePassCount == 1 && graph.m_Stats.m_CulledPassCount == 1));
@@ -213,104 +219,105 @@ TEST_CASE("ComputePassesAreCulledUnlessTheyWriteSomethingThatLives")
 
 TEST_CASE("BufferReadBeforeWriteIsAnErrorUnlessItHasContent")
 {
-	FrameGraph graph;
-	FrameGraphPool pool;
-	ResetFrameGraph(graph);
-	const FrameGraphBuffer empty = ImportBuffer(graph, { .m_DebugName = "Empty", .m_Size = BUFFER_BYTES }, false, 1);
+	rg::FrameGraph graph;
+	rg::FrameGraphPool pool;
+	rg::ResetFrameGraph(graph);
+	const rg::FrameGraphBuffer empty = rg::ImportBuffer(graph, { .m_DebugName = "Empty", .m_Size = BUFFER_BYTES }, false, 1);
 
-	const FrameGraphBuffer filled = ImportBuffer(graph, { .m_DebugName = "Filled", .m_Size = BUFFER_BYTES }, true, 2);
+	const rg::FrameGraphBuffer filled = rg::ImportBuffer(graph, { .m_DebugName = "Filled", .m_Size = BUFFER_BYTES }, true, 2);
 
-	const FrameGraphBuffer out = ImportBuffer(graph, { .m_DebugName = "Out", .m_Size = BUFFER_BYTES }, false, 3);
+	const rg::FrameGraphBuffer out = rg::ImportBuffer(graph, { .m_DebugName = "Out", .m_Size = BUFFER_BYTES }, false, 3);
 
-	AddPass
+	rg::AddPass
 	(
 		graph,
 		"Reader",
-		[&](FrameGraphPassBuilder& builder)
+		[&](rg::FrameGraphPassBuilder& builder)
 		{
-			SetPassType(builder, FrameGraphPassType::COMPUTE);
-			ReadBuffer(builder, empty);
-			ReadBuffer(builder, filled);
-			WriteBuffer(builder, out);
+			rg::SetPassType(builder, rg::FrameGraphPassType::COMPUTE);
+			rg::ReadBuffer(builder, empty);
+			rg::ReadBuffer(builder, filled);
+			rg::WriteBuffer(builder, out);
 		},
 		Nothing
 	);
 
-	CHECK(!CompileFrameGraph(graph, pool));
+	CHECK(!rg::CompileFrameGraph(graph, pool));
 	REQUIRE(graph.m_Diagnostics.size() == 1);
-	CHECK(graph.m_Diagnostics[0].m_Code == FrameGraphDiagnostic::Code::READ_BEFORE_WRITE);
+	CHECK(graph.m_Diagnostics[0].m_Code == rg::FrameGraphDiagnostic::Code::READ_BEFORE_WRITE);
 	CHECK(std::strstr(graph.m_Diagnostics[0].m_Message, "Empty") != nullptr);
 }
 
 TEST_CASE("ReadsBeforeAWriteOwnTheWriteAfterRead")
 {
-	FrameGraph graph;
-	FrameGraphPool pool;
-	ResetFrameGraph(graph);
-	const FrameGraphBuffer history = ImportBuffer(graph, { .m_DebugName = "History", .m_Size = BUFFER_BYTES }, true, 1);
+	rg::FrameGraph graph;
+	rg::FrameGraphPool pool;
+	rg::ResetFrameGraph(graph);
+	const rg::FrameGraphBuffer history = rg::ImportBuffer(graph, { .m_DebugName = "History", .m_Size = BUFFER_BYTES }, true, 1);
 
 	for (const char* name : { "ReadsA", "ReadsB" })
 	{
-		AddPass
+		rg::AddPass
 		(
 			graph,
 			name,
-			[&](FrameGraphPassBuilder& builder)
+			[&](rg::FrameGraphPassBuilder& builder)
 			{
-				SetPassType(builder, FrameGraphPassType::COMPUTE);
-				ReadBuffer(builder, history);
-				MarkSideEffect(builder);
+				rg::SetPassType(builder, rg::FrameGraphPassType::COMPUTE);
+				rg::ReadBuffer(builder, history);
+				rg::MarkSideEffect(builder);
 			},
 			Nothing
 		);
 	}
 
-	AddPass
+	rg::AddPass
 	(
 		graph,
 		"Writes",
-		[&](FrameGraphPassBuilder& builder)
+		[&](rg::FrameGraphPassBuilder& builder)
 		{
-			SetPassType(builder, FrameGraphPassType::COMPUTE);
-			WriteBuffer(builder, history);
+			rg::SetPassType(builder, rg::FrameGraphPassType::COMPUTE);
+			rg::WriteBuffer(builder, history);
 		},
 		Nothing
 	);
 
-	REQUIRE(CompileFrameGraph(graph, pool));
-	CHECK(HasBarrier(graph, true, "History", 0, 2, FrameGraphHazard::WRITE_AFTER_READ));
-	CHECK(HasBarrier(graph, true, "History", 1, 2, FrameGraphHazard::WRITE_AFTER_READ));
+	REQUIRE(rg::CompileFrameGraph(graph, pool));
+	CHECK(HasBarrier(graph, true, "History", 0, 2, rg::FrameGraphHazard::WRITE_AFTER_READ));
+	CHECK(HasBarrier(graph, true, "History", 1, 2, rg::FrameGraphHazard::WRITE_AFTER_READ));
 	CHECK(graph.m_Barriers.size() == 2);
 }
 
 TEST_CASE("ASampledTextureThatTheSamePassStorageWritesIsAFeedbackLoop")
 {
-	FrameGraph graph;
-	FrameGraphPool pool;
-	ResetFrameGraph(graph);
-	AddPass
+	rg::FrameGraph graph;
+	rg::FrameGraphPool pool;
+	rg::ResetFrameGraph(graph);
+	rg::AddPass
 	(
 		graph,
 		"Loop",
-		[&](FrameGraphPassBuilder& builder)
+		[&](rg::FrameGraphPassBuilder& builder)
 		{
-			SetPassType(builder, FrameGraphPassType::COMPUTE);
-			MarkSideEffect(builder);
-			const FrameGraphTexture level = CreateTransientTexture(builder, MakeTextureDesc("Level", TextureFormat::R32F));
+			rg::SetPassType(builder, rg::FrameGraphPassType::COMPUTE);
+			rg::MarkSideEffect(builder);
+			const rg::FrameGraphTexture level = rg::CreateTransientTexture(builder,
+				MakeTextureDesc("Level", rg::TextureFormat::R32F));
 
-			WriteStorageTexture(builder, level);
-			SampleTexture(builder, level);
+			rg::WriteStorageTexture(builder, level);
+			rg::SampleTexture(builder, level);
 		},
 		Nothing
 	);
 
-	CHECK(!CompileFrameGraph(graph, pool));
+	CHECK(!rg::CompileFrameGraph(graph, pool));
 	// (the same sample is also a read before any earlier pass wrote the level)
 	bool hasFeedbackLoop = false;
 
-	for (const FrameGraphDiagnostic& diagnostic : graph.m_Diagnostics)
+	for (const rg::FrameGraphDiagnostic& diagnostic : graph.m_Diagnostics)
 	{
-		hasFeedbackLoop |= diagnostic.m_Code == FrameGraphDiagnostic::Code::FEEDBACK_LOOP;
+		hasFeedbackLoop |= diagnostic.m_Code == rg::FrameGraphDiagnostic::Code::FEEDBACK_LOOP;
 	}
 
 	CHECK(hasFeedbackLoop);

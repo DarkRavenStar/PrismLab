@@ -1,4 +1,5 @@
 // Source/Editor/UIScale.cpp
+
 #include "Editor/UIScale.h"
 
 #include <algorithm>

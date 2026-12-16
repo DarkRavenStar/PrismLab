@@ -1,5 +1,6 @@
 // Source/Render/TextureCache.cpp
 // Reading (libktx) and writing (TextureKtx2Writer.cpp) the KTX2 cache file; see TextureCache.h for the layout.
+
 #include "TextureCache.h"
 
 #include <algorithm>

@@ -1,5 +1,6 @@
 // Source/Render/RenderTables.cpp
 // Mesh registry, material table, instance table and dirty-row tracking.
+
 #include "RenderTables.h"
 
 #include <algorithm>

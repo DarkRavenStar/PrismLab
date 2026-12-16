@@ -1,4 +1,5 @@
 // Platform entry point for the editor host.
+
 #if defined(__OHOS__) && !defined(PRISMLAB_OHOS_APP)
 #define SDL_MAIN_HANDLED
 #endif

@@ -3,14 +3,13 @@
 // the identity, rotations keep lengths and angles, quaternion -> matrix -> quaternion returns the rotation, the transpose of
 // a rotation is its inverse, a projection maps the near plane to depth 0 and the far plane to depth 1, and the frustum planes
 // contain the frustum's corner points. Tolerances are absolute and chosen for 32-bit floats with values of order 1 to 100.
+
 #include <cmath>
 #include <limits>
 
 #include "doctest/doctest.h"
 
 #include "Core/Math.h"
-
-using namespace core;
 
 namespace
 {
@@ -42,18 +41,18 @@ namespace
 		}
 	};
 
-	Vec3 RandomUnitVector(RandomSource& random)
+	core::Vec3 RandomUnitVector(RandomSource& random)
 	{
 		for (;;)
 		{
-			const Vec3 v =
+			const core::Vec3 v =
 			{
 				.x = random.Range(-1, 1),
 				.y = random.Range(-1, 1),
 				.z = random.Range(-1, 1),
 			};
 
-			const f32 length = Length(v);
+			const f32 length = core::Length(v);
 
 			if (length > 0.1f && length <= 1.0f)
 			{
@@ -62,32 +61,32 @@ namespace
 		}
 	}
 
-	Mat4 RandomRotation(RandomSource& random, f32 maxAngle)
+	core::Mat4 RandomRotation(RandomSource& random, f32 maxAngle)
 	{
-		return QuatToMat4(QuatFromAxisAngle(RandomUnitVector(random), random.Range(0.0f, maxAngle)));
+		return core::QuatToMat4(core::QuatFromAxisAngle(RandomUnitVector(random), random.Range(0.0f, maxAngle)));
 	}
 
 	// A random matrix that is safely invertible: a rotation, a scale between 0.5 and 3 per axis, and a translation.
-	Mat4 RandomInvertible(RandomSource& random)
+	core::Mat4 RandomInvertible(RandomSource& random)
 	{
-		Mat4 scale;
+		core::Mat4 scale;
 		scale.m_Values[0] = random.Range(0.5f, 3.0f);
 		scale.m_Values[5] = random.Range(0.5f, 3.0f);
 		scale.m_Values[10] = random.Range(0.5f, 3.0f);
-		Mat4 translation;
+		core::Mat4 translation;
 		translation.m_Values[3] = random.Range(-20.0f, 20.0f);
 		translation.m_Values[7] = random.Range(-20.0f, 20.0f);
 		translation.m_Values[11] = random.Range(-20.0f, 20.0f);
 
-		return Multiply(translation, Multiply(RandomRotation(random, PI), scale));
+		return core::Multiply(translation, core::Multiply(RandomRotation(random, core::PI), scale));
 	}
 
-	Vec3 RotateDirection(const Mat4& m, Vec3 v)
+	core::Vec3 RotateDirection(const core::Mat4& m, core::Vec3 v)
 	{
-		const Vec4 result = Multiply
+		const core::Vec4 result = core::Multiply
 		(
 			m,
-			Vec4{
+			core::Vec4{
 				.x = v.x,
 				.y = v.y,
 				.z = v.z,
@@ -103,7 +102,7 @@ namespace
 		};
 	}
 
-	void CheckIsIdentity(const Mat4& m, f32 tolerance)
+	void CheckIsIdentity(const core::Mat4& m, f32 tolerance)
 	{
 		for (u32 row = 0; row < 4; ++row)
 		{
@@ -121,11 +120,11 @@ TEST_CASE("InverseTimesMatrixIsIdentity")
 
 	for (u32 round = 0; round < ROUNDS; ++round)
 	{
-		const Mat4 m = RandomInvertible(random);
-		Mat4 inverse;
-		REQUIRE(Inverse(m, inverse));
-		CheckIsIdentity(Multiply(m, inverse), IDENTITY_TOLERANCE);
-		CheckIsIdentity(Multiply(inverse, m), IDENTITY_TOLERANCE);
+		const core::Mat4 m = RandomInvertible(random);
+		core::Mat4 inverse;
+		REQUIRE(core::Inverse(m, inverse));
+		CheckIsIdentity(core::Multiply(m, inverse), IDENTITY_TOLERANCE);
+		CheckIsIdentity(core::Multiply(inverse, m), IDENTITY_TOLERANCE);
 	}
 }
 
@@ -135,7 +134,7 @@ TEST_CASE("InverseOfProjectionTimesProjectionIsIdentity")
 
 	for (u32 round = 0; round < ROUNDS; ++round)
 	{
-		const Mat4 projection = Perspective
+		const core::Mat4 projection = core::Perspective
 		(
 			random.Range(0.4f, 2.0f),
 			random.Range(0.5f, 2.5f),
@@ -143,40 +142,40 @@ TEST_CASE("InverseOfProjectionTimesProjectionIsIdentity")
 			random.Range(20.0f, 200.0f)
 		);
 
-		Mat4 inverse;
-		REQUIRE(Inverse(projection, inverse));
-		CheckIsIdentity(Multiply(projection, inverse), IDENTITY_TOLERANCE);
+		core::Mat4 inverse;
+		REQUIRE(core::Inverse(projection, inverse));
+		CheckIsIdentity(core::Multiply(projection, inverse), IDENTITY_TOLERANCE);
 	}
 }
 
 TEST_CASE("InverseReportsSingularMatrices")
 {
-	Mat4 zeroRow;
+	core::Mat4 zeroRow;
 	zeroRow.m_Values[5] = 0.0f; // the second row becomes zero
-	Mat4 untouched;
+	core::Mat4 untouched;
 	untouched.m_Values[0] = 7.0f;
-	Mat4 out = untouched;
-	CHECK_FALSE(Inverse(zeroRow, out));
+	core::Mat4 out = untouched;
+	CHECK_FALSE(core::Inverse(zeroRow, out));
 	CHECK(out.m_Values[0] == 7.0f); // out is left as it was
-	Mat4 duplicated;
+	core::Mat4 duplicated;
 
 	for (u32 column = 0; column < 4; ++column)
 	{
 		duplicated.m_Values[4 + column] = duplicated.m_Values[column]; // row 1 = row 0
 	}
 
-	CHECK_FALSE(Inverse(duplicated, out));
-	Mat4 notANumber;
+	CHECK_FALSE(core::Inverse(duplicated, out));
+	core::Mat4 notANumber;
 	notANumber.m_Values[10] = std::nanf("");
-	CHECK_FALSE(Inverse(notANumber, out));
+	CHECK_FALSE(core::Inverse(notANumber, out));
 	// An infinite element, on the diagonal or beside it, with a matrix that is otherwise the identity.
 	const u32 elements[] = { 0, 3, 12 };
 
 	for (u32 element : elements)
 	{
-		Mat4 infinite;
+		core::Mat4 infinite;
 		infinite.m_Values[element] = std::numeric_limits<f32>::infinity();
-		CHECK_FALSE(Inverse(infinite, out));
+		CHECK_FALSE(core::Inverse(infinite, out));
 	}
 
 	CHECK(out.m_Values[0] == 7.0f);
@@ -188,50 +187,50 @@ TEST_CASE("RotationsKeepLengthsAndAngles")
 
 	for (u32 round = 0; round < ROUNDS; ++round)
 	{
-		const Mat4 rotation = RandomRotation(random, PI);
-		const Vec3 a =
+		const core::Mat4 rotation = RandomRotation(random, core::PI);
+		const core::Vec3 a =
 		{
 			.x = random.Range(-9, 9),
 			.y = random.Range(-9, 9),
 			.z = random.Range(-9, 9),
 		};
 
-		const Vec3 b =
+		const core::Vec3 b =
 		{
 			.x = random.Range(-9, 9),
 			.y = random.Range(-9, 9),
 			.z = random.Range(-9, 9),
 		};
 
-		const Vec3 ra = RotateDirection(rotation, a);
-		const Vec3 rb = RotateDirection(rotation, b);
-		const f32 scale = Length(a) * Length(b);
-		CHECK(std::fabs(Length(ra) - Length(a)) <= ROTATION_TOLERANCE * Length(a));
+		const core::Vec3 ra = RotateDirection(rotation, a);
+		const core::Vec3 rb = RotateDirection(rotation, b);
+		const f32 scale = core::Length(a) * core::Length(b);
+		CHECK(std::fabs(core::Length(ra) - core::Length(a)) <= ROTATION_TOLERANCE * core::Length(a));
 		// equal dot products = equal angles
-		CHECK(std::fabs(Dot(ra, rb) - Dot(a, b)) <= ROTATION_TOLERANCE * scale);
+		CHECK(std::fabs(core::Dot(ra, rb) - core::Dot(a, b)) <= ROTATION_TOLERANCE * scale);
 
-		const Vec3 crossBefore = Cross(a, b);
-		const Vec3 crossAfter = Cross(ra, rb);
+		const core::Vec3 crossBefore = core::Cross(a, b);
+		const core::Vec3 crossAfter = core::Cross(ra, rb);
 		// handedness is preserved (determinant +1)
-		const Vec3 rotatedCross = RotateDirection(rotation, crossBefore);
+		const core::Vec3 rotatedCross = RotateDirection(rotation, crossBefore);
 
-		CHECK(Length(crossAfter - rotatedCross) <= ROTATION_TOLERANCE * scale * 4.0f);
+		CHECK(core::Length(crossAfter - rotatedCross) <= ROTATION_TOLERANCE * scale * 4.0f);
 	}
 }
 
 TEST_CASE("RotationAboutAxisFixesTheAxisAndTurnsRightHanded")
 {
-	const Mat4 quarterTurnAboutZ = QuatToMat4(QuatFromAxisAngle
+	const core::Mat4 quarterTurnAboutZ = core::QuatToMat4(core::QuatFromAxisAngle
 	(
 		{
 			.x = 0,
 			.y = 0,
 			.z = 1,
 		},
-		PI * 0.5f
+		core::PI * 0.5f
 	));
 
-	const Vec3 x = RotateDirection
+	const core::Vec3 x = RotateDirection
 	(
 		quarterTurnAboutZ,
 		{
@@ -243,7 +242,7 @@ TEST_CASE("RotationAboutAxisFixesTheAxisAndTurnsRightHanded")
 
 	CHECK(std::fabs(x.x) <= 1e-6f);
 	CHECK(std::fabs(x.y - 1.0f) <= 1e-6f); // x turns towards y: counter-clockwise seen from +z
-	const Vec3 z = RotateDirection
+	const core::Vec3 z = RotateDirection
 	(
 		quarterTurnAboutZ,
 		{
@@ -262,11 +261,11 @@ TEST_CASE("QuaternionMatrixQuaternionRoundTrip")
 
 	for (u32 round = 0; round < ROUNDS * 3; ++round)
 	{
-		const Vec3 axis = RandomUnitVector(random);
+		const core::Vec3 axis = RandomUnitVector(random);
 		// Angles up to a full turn reach every branch of Mat4ToQuat (positive trace, and each of the three largest diagonals).
-		const f32 angle = random.Range(0.0f, 2.0f * PI);
-		const Quat q = QuatFromAxisAngle(axis, angle);
-		const Quat back = Mat4ToQuat(QuatToMat4(q));
+		const f32 angle = random.Range(0.0f, 2.0f * core::PI);
+		const core::Quat q = core::QuatFromAxisAngle(axis, angle);
+		const core::Quat back = core::Mat4ToQuat(core::QuatToMat4(q));
 		const f32 same = std::fabs(q.x - back.x) + std::fabs(q.y - back.y) + std::fabs(q.z - back.z) + std::fabs(q.w - back.w);
 
 		const f32 negated =
@@ -274,8 +273,8 @@ TEST_CASE("QuaternionMatrixQuaternionRoundTrip")
 
 		CHECK(std::fmin(same, negated) <= 1e-4f); // q and -q are the same rotation
 		// The matrix built from the recovered quaternion is the same matrix.
-		const Mat4 again = QuatToMat4(back);
-		const Mat4 original = QuatToMat4(q);
+		const core::Mat4 again = core::QuatToMat4(back);
+		const core::Mat4 original = core::QuatToMat4(q);
 
 		for (u32 i = 0; i < 16; ++i)
 		{
@@ -290,11 +289,11 @@ TEST_CASE("TransposeOfARotationIsItsInverse")
 
 	for (u32 round = 0; round < ROUNDS; ++round)
 	{
-		const Mat4 rotation = RandomRotation(random, PI);
-		const Mat4 transposed = Transpose(rotation);
-		CheckIsIdentity(Multiply(transposed, rotation), ROTATION_TOLERANCE * 4.0f);
-		Mat4 inverse;
-		REQUIRE(Inverse(rotation, inverse));
+		const core::Mat4 rotation = RandomRotation(random, core::PI);
+		const core::Mat4 transposed = core::Transpose(rotation);
+		CheckIsIdentity(core::Multiply(transposed, rotation), ROTATION_TOLERANCE * 4.0f);
+		core::Mat4 inverse;
+		REQUIRE(core::Inverse(rotation, inverse));
 
 		for (u32 i = 0; i < 16; ++i)
 		{
@@ -302,8 +301,8 @@ TEST_CASE("TransposeOfARotationIsItsInverse")
 		}
 
 		// Transposing twice returns the matrix, and the SIMD form equals the scalar form exactly (no arithmetic involved).
-		const Mat4 twice = Transpose(transposed);
-		const Mat4 reference = scalar::Transpose(rotation);
+		const core::Mat4 twice = core::Transpose(transposed);
+		const core::Mat4 reference = core::scalar::Transpose(rotation);
 
 		for (u32 i = 0; i < 16; ++i)
 		{
@@ -321,9 +320,10 @@ TEST_CASE("PerspectiveMapsNearToDepthZeroAndFarToDepthOne")
 	{
 		const f32 nearPlane = random.Range(0.05f, 2.0f);
 		const f32 farPlane = random.Range(10.0f, 500.0f);
-		const Mat4 projection = Perspective(random.Range(0.3f, 2.2f), random.Range(0.5f, 2.5f), nearPlane, farPlane);
+		const core::Mat4 projection =
+			core::Perspective(random.Range(0.3f, 2.2f), random.Range(0.5f, 2.5f), nearPlane, farPlane);
 
-		const Vec3 onNear = ProjectPoint
+		const core::Vec3 onNear = core::ProjectPoint
 		(
 			projection,
 			{
@@ -333,7 +333,7 @@ TEST_CASE("PerspectiveMapsNearToDepthZeroAndFarToDepthOne")
 			}
 		);
 
-		const Vec3 onFar = ProjectPoint
+		const core::Vec3 onFar = core::ProjectPoint
 		(
 			projection,
 			{
@@ -348,7 +348,7 @@ TEST_CASE("PerspectiveMapsNearToDepthZeroAndFarToDepthOne")
 		CHECK(std::fabs(onNear.x) <= 1e-6f); // the view axis stays in the middle of the screen
 		CHECK(std::fabs(onFar.y) <= 1e-6f);
 		// Depth grows with distance.
-		const Vec3 middle = ProjectPoint
+		const core::Vec3 middle = core::ProjectPoint
 		(
 			projection,
 			{
@@ -375,10 +375,10 @@ TEST_CASE("OrthographicMapsNearToDepthZeroAndFarToDepthOne")
 		const f32 right = random.Range(1.0f, 20.0f);
 		const f32 bottom = random.Range(-20.0f, -1.0f);
 		const f32 top = random.Range(1.0f, 20.0f);
-		const Mat4 projection = Orthographic(left, right, bottom, top, nearPlane, farPlane);
-		CHECK(std::fabs(ProjectPoint(projection, { left, bottom, -nearPlane }).z - 0.0f) <= 1e-4f);
-		CHECK(std::fabs(ProjectPoint(projection, { right, top, -farPlane }).z - 1.0f) <= 1e-4f);
-		const Vec3 corner = ProjectPoint
+		const core::Mat4 projection = core::Orthographic(left, right, bottom, top, nearPlane, farPlane);
+		CHECK(std::fabs(core::ProjectPoint(projection, { left, bottom, -nearPlane }).z - 0.0f) <= 1e-4f);
+		CHECK(std::fabs(core::ProjectPoint(projection, { right, top, -farPlane }).z - 1.0f) <= 1e-4f);
+		const core::Vec3 corner = core::ProjectPoint
 		(
 			projection,
 			{
@@ -401,43 +401,45 @@ TEST_CASE("FrustumPlanesContainTheirCornerPoints")
 
 	for (u32 round = 0; round < ROUNDS; ++round)
 	{
-		const Vec3 eye =
+		const core::Vec3 eye =
 		{
 			.x = random.Range(-10, 10),
 			.y = random.Range(-10, 10),
 			.z = random.Range(-10, 10),
 		};
 
-		const Vec3 target = eye + RandomUnitVector(random) * random.Range(1.0f, 5.0f);
-		const Vec3 up =
+		const core::Vec3 target = eye + RandomUnitVector(random) * random.Range(1.0f, 5.0f);
+		const core::Vec3 up =
 		{
 			.x = 0.0f,
 			.y = 1.0f,
 			.z = 0.0f,
 		};
 
-		if (Length(Cross(Normalize(target - eye), up)) < 0.2f)
+		if (core::Length(core::Cross(core::Normalize(target - eye), up)) < 0.2f)
 		{
 			continue; // looking nearly straight up or down: the look-at basis is poorly conditioned
 		}
 
-		const Mat4 viewProjection =
-			Multiply(Perspective(random.Range(0.5f, 1.8f), random.Range(0.7f, 2.0f), 0.5f, 50.0f), LookAt(eye, target, up));
+		const core::Mat4 viewProjection =
+			core::Multiply(
+				core::Perspective(random.Range(0.5f, 1.8f), random.Range(0.7f, 2.0f), 0.5f, 50.0f),
+				core::LookAt(eye, target, up));
 
-		const Frustum frustum = ExtractFrustum(viewProjection);
-		Mat4 inverse;
-		REQUIRE(Inverse(viewProjection, inverse));
+		const core::Frustum frustum = core::ExtractFrustum(viewProjection);
+		core::Mat4 inverse;
+		REQUIRE(core::Inverse(viewProjection, inverse));
 
 		for (u32 corner = 0; corner < 8; ++corner)
 		{
-			const Vec4 clip =
+			const core::Vec4 clip =
 			{ .x = (corner & 1u) ? 1.0f : -1.0f,
 								.y = (corner & 2u) ? 1.0f : -1.0f,
 								.z = (corner & 4u) ? 1.0f : 0.0f,
 								.w = 1.0f };
 
-			const Vec4 world = Multiply(inverse, clip);
-			const Vec3 point =
+			const core::Vec4 world = core::Multiply(inverse, clip);
+			const core::Vec3 point =
 			{
 				.x = world.x / world.w,
 				.y = world.y / world.w,
@@ -454,12 +456,12 @@ TEST_CASE("FrustumPlanesContainTheirCornerPoints")
 			}
 
 			CHECK(planesThrough == 3); // a corner is where exactly three planes meet
-			CHECK(IsSphereInFrustum(frustum, { point, 0.01f }));
+			CHECK(core::IsSphereInFrustum(frustum, { point, 0.01f }));
 		}
 
 		// The eye is outside (behind the near plane), the point halfway along the view axis is inside.
-		CHECK_FALSE(IsSphereInFrustum(frustum, { eye, 0.01f }));
-		const Vec3 forward = Normalize(target - eye);
-		CHECK(IsSphereInFrustum(frustum, { eye + forward * 10.0f, 0.01f }));
+		CHECK_FALSE(core::IsSphereInFrustum(frustum, { eye, 0.01f }));
+		const core::Vec3 forward = core::Normalize(target - eye);
+		CHECK(core::IsSphereInFrustum(frustum, { eye + forward * 10.0f, 0.01f }));
 	}
 }

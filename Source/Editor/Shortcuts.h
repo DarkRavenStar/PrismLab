@@ -1,7 +1,6 @@
 // Source/Editor/Shortcuts.h
-// The "Keyboard shortcuts" window (F1) and its rows: the bindings that are no command (canvas, Outliner, viewer and
-// popup keys and mouse gestures). The commands' own shortcuts come from the command table (Workspace.h).
-// A constant table of rows and free functions.
+// The "Keyboard shortcuts" window (F1) lists command shortcuts and input bindings handled outside the command table,
+// such as mouse gestures and keys in the canvas, Outliner, viewer and popups.
 //
 // A new key or gesture gets its row in Shortcuts.cpp; a new command with a shortcut appears by itself.
 
@@ -12,7 +11,7 @@
 
 namespace editor
 {
-	// One binding. The views point at constant text.
+	// One input binding. The caller must keep the text referenced by its views alive.
 	struct ShortcutRow
 	{
 		std::string_view m_Area; // the heading the row stands under
@@ -20,10 +19,10 @@ namespace editor
 		std::string_view m_Action;
 	};
 
-	// The bindings that are no command's shortcut.
+	// Returns bindings handled outside the command table; their text has static lifetime.
 	std::span<const ShortcutRow> GestureShortcutRows();
 
-	// The window; call it while `isOpen`, which turns false when it is closed (its button, or Escape while it has the
-	// focus). Rows of one area must stand next to each other.
+	// Draws the window; rows for each area must be adjacent, and their text must remain alive during the call.
+	// Closing the window with its button or Escape while focused sets isOpen to false.
 	void DrawShortcutsWindow(bool& isOpen, std::span<const ShortcutRow> rows);
 } // namespace editor

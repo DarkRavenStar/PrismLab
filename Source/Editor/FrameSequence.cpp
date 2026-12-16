@@ -1,6 +1,7 @@
 // Source/Editor/FrameSequence.cpp
 // See FrameSequence.h. The PNG is SDL's own writer (SDL_SavePNG_IO), encoded once per picture into memory and written to
 // each of its numbered files, on a job.
+
 #include "Editor/FrameSequence.h"
 
 #include <algorithm>

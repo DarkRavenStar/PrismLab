@@ -1,7 +1,9 @@
 // Source/Render/Tests/FrameGraphPrepareTests.cpp
 // Host-free tests of the frame graph's CPU preparation: a culled pass's prepare never runs, every surviving prepare is one job
 // on the job system passed down (the overlap and job-count tests fail if the work runs on the caller's own loop instead), and
-// recording sees what the prepare wrote. Tests/FrameGraphPrepareGPUTest.cpp checks the same through ExecuteFrameGraph and RenderScene.
+// recording sees what the prepare wrote. Tests/FrameGraphPrepareGPUTest.cpp checks the same through ExecuteFrameGraph and
+// RenderScene.
+
 #include <atomic>
 #include <chrono>
 #include <functional>
@@ -15,7 +17,8 @@
 #include "Render/FrameGraph/FrameGraph.h"
 #include "Render/RenderSystems.h"
 
-using namespace render;
+namespace rg = render;
+
 
 namespace
 {
@@ -23,37 +26,38 @@ namespace
 	constexpr u32 OVERLAP_WORKER_COUNT = 2;
 	constexpr auto OVERLAP_TIMEOUT = std::chrono::seconds(10);
 
-	FrameGraphTextureDesc MakeTargetDesc(const char* name)
+	rg::FrameGraphTextureDesc MakeTargetDesc(const char* name)
 	{
 		return
 		{
 			.m_DebugName = name,
 			.m_Width = TEXTURE_SIZE,
 			.m_Height = TEXTURE_SIZE,
-			.m_Format = TextureFormat::RGBA8,
+			.m_Format = rg::TextureFormat::RGBA8,
 		};
 	}
 
-	void DoNotRecord(const FrameGraphPassContext&) {}
+	void DoNotRecord(const rg::FrameGraphPassContext&) {}
 
-	// A pass drawing to its own imported target, which is marked as an output when `isOutput` (otherwise nothing reads the pass and it is culled).
-	void AddTargetPass(FrameGraph& graph, const char* name, bool isOutput, const std::function<void()>& prepare)
+	// A pass drawing to its own imported target, which is marked as an output when `isOutput` (otherwise nothing reads the
+	// pass and it is culled).
+	void AddTargetPass(rg::FrameGraph& graph, const char* name, bool isOutput, const std::function<void()>& prepare)
 	{
-		const FrameGraphTexture target = ImportTexture(graph, MakeTargetDesc(name), false, 1);
+		const rg::FrameGraphTexture target = rg::ImportTexture(graph, MakeTargetDesc(name), false, 1);
 
 		if (isOutput)
 		{
-			MarkOutput(graph, target);
+			rg::MarkOutput(graph, target);
 		}
 
-		FrameGraphPassBuilder builder = BeginPass(graph, name);
-		WriteColorAttachment(builder, target, { .m_HasClear = true });
+		rg::FrameGraphPassBuilder builder = rg::BeginPass(graph, name);
+		rg::WriteColorAttachment(builder, target, { .m_HasClear = true });
 
 		if (prepare) // an empty function: a pass without CPU work
 		{
-			SetPassPrepare(builder, prepare);
+			rg::SetPassPrepare(builder, prepare);
 		}
-		SetPassExecute(builder, DoNotRecord);
+		rg::SetPassExecute(builder, DoNotRecord);
 	}
 
 	// Blocks until `other` is set, or the timeout passes: only another thread running at the same time can set it.
@@ -80,10 +84,10 @@ TEST_CASE("PrepareOfACulledPassNeverRuns")
 	for (const u32 workerCount : { 0u, 2u })
 	{
 		jobs::JobSystem jobSystem(workerCount);
-		const RenderContext context = { .m_Jobs = &jobSystem };
-		FrameGraph graph;
-		FrameGraphPool pool;
-		ResetFrameGraph(graph);
+		const rg::RenderContext context = { .m_Jobs = &jobSystem };
+		rg::FrameGraph graph;
+		rg::FrameGraphPool pool;
+		rg::ResetFrameGraph(graph);
 		std::atomic<u32> keptRuns{ 0 };
 		std::atomic<u32> culledRuns{ 0 };
 		AddTargetPass
@@ -108,10 +112,10 @@ TEST_CASE("PrepareOfACulledPassNeverRuns")
 			}
 		);
 
-		REQUIRE(CompileFrameGraph(graph, pool));
+		REQUIRE(rg::CompileFrameGraph(graph, pool));
 		CHECK(graph.m_Stats.m_CulledPassCount == 1);
 		const u64 executedBefore = jobs::GetJobStats(jobSystem).m_ExecutedCount;
-		CHECK(RunFrameGraphPrepares(graph, context) == 1);
+		CHECK(rg::RunFrameGraphPrepares(graph, context) == 1);
 		CHECK(keptRuns.load() == 1);
 		CHECK(culledRuns.load() == 0);
 		CHECK(jobs::GetJobStats(jobSystem).m_ExecutedCount - executedBefore == 1);
@@ -123,10 +127,10 @@ TEST_CASE("PrepareOfACulledPassNeverRuns")
 TEST_CASE("PreparesOfIndependentPassesOverlapOnTheJobSystem")
 {
 	jobs::JobSystem jobSystem(OVERLAP_WORKER_COUNT);
-	const RenderContext context = { .m_Jobs = &jobSystem };
-	FrameGraph graph;
-	FrameGraphPool pool;
-	ResetFrameGraph(graph);
+	const rg::RenderContext context = { .m_Jobs = &jobSystem };
+	rg::FrameGraph graph;
+	rg::FrameGraphPool pool;
+	rg::ResetFrameGraph(graph);
 	std::atomic<bool> firstStarted{ false };
 	std::atomic<bool> secondStarted{ false };
 	std::atomic<bool> firstSawSecond{ false };
@@ -155,8 +159,8 @@ TEST_CASE("PreparesOfIndependentPassesOverlapOnTheJobSystem")
 		}
 	);
 
-	REQUIRE(CompileFrameGraph(graph, pool));
-	CHECK(RunFrameGraphPrepares(graph, context) == 2);
+	REQUIRE(rg::CompileFrameGraph(graph, pool));
+	CHECK(rg::RunFrameGraphPrepares(graph, context) == 2);
 	CHECK(firstSawSecond.load());
 	CHECK(secondSawFirst.load());
 }
@@ -165,10 +169,10 @@ TEST_CASE("OneJobPerSurvivingPrepareAndNoneWithoutPrepare")
 {
 	constexpr u32 PREPARED_PASS_COUNT = 5;
 	jobs::JobSystem jobSystem(OVERLAP_WORKER_COUNT);
-	const RenderContext context = { .m_Jobs = &jobSystem };
-	FrameGraph graph;
-	FrameGraphPool pool;
-	ResetFrameGraph(graph);
+	const rg::RenderContext context = { .m_Jobs = &jobSystem };
+	rg::FrameGraph graph;
+	rg::FrameGraphPool pool;
+	rg::ResetFrameGraph(graph);
 	std::atomic<u32> runs{ 0 };
 	std::vector<std::string> names;
 
@@ -188,9 +192,9 @@ TEST_CASE("OneJobPerSurvivingPrepareAndNoneWithoutPrepare")
 	}
 
 	AddTargetPass(graph, "NoPrepare", true, std::function<void()>{});
-	REQUIRE(CompileFrameGraph(graph, pool));
+	REQUIRE(rg::CompileFrameGraph(graph, pool));
 	const u64 executedBefore = jobs::GetJobStats(jobSystem).m_ExecutedCount;
-	CHECK(RunFrameGraphPrepares(graph, context) == PREPARED_PASS_COUNT);
+	CHECK(rg::RunFrameGraphPrepares(graph, context) == PREPARED_PASS_COUNT);
 	CHECK(runs.load() == PREPARED_PASS_COUNT);
 	CHECK(jobs::GetJobStats(jobSystem).m_ExecutedCount - executedBefore == PREPARED_PASS_COUNT);
 }
@@ -199,20 +203,20 @@ TEST_CASE("OneJobPerSurvivingPrepareAndNoneWithoutPrepare")
 TEST_CASE("EveryPassMergedIntoARenderPassIsPrepared")
 {
 	jobs::JobSystem jobSystem(OVERLAP_WORKER_COUNT);
-	const RenderContext context = { .m_Jobs = &jobSystem };
-	FrameGraph graph;
-	FrameGraphPool pool;
-	ResetFrameGraph(graph);
-	const FrameGraphTexture target = ImportTexture(graph, MakeTargetDesc("Target"), false, 1);
-	MarkOutput(graph, target);
+	const rg::RenderContext context = { .m_Jobs = &jobSystem };
+	rg::FrameGraph graph;
+	rg::FrameGraphPool pool;
+	rg::ResetFrameGraph(graph);
+	const rg::FrameGraphTexture target = rg::ImportTexture(graph, MakeTargetDesc("Target"), false, 1);
+	rg::MarkOutput(graph, target);
 	std::atomic<u32> runs{ 0 };
-	AddPass
+	rg::AddPass
 	(
 		graph,
 		"Opaque",
-		[target](FrameGraphPassBuilder& builder)
+		[target](rg::FrameGraphPassBuilder& builder)
 		{
-			WriteColorAttachment(builder, target, { .m_HasClear = true });
+			rg::WriteColorAttachment(builder, target, { .m_HasClear = true });
 		},
 		[&]
 		{
@@ -221,13 +225,13 @@ TEST_CASE("EveryPassMergedIntoARenderPassIsPrepared")
 		DoNotRecord
 	);
 
-	AddPass
+	rg::AddPass
 	(
 		graph,
 		"Transparent",
-		[target](FrameGraphPassBuilder& builder)
+		[target](rg::FrameGraphPassBuilder& builder)
 		{
-			WriteColorAttachment(builder, target, { .m_KeepsContents = true });
+			rg::WriteColorAttachment(builder, target, { .m_KeepsContents = true });
 		},
 		[&]
 		{
@@ -236,18 +240,18 @@ TEST_CASE("EveryPassMergedIntoARenderPassIsPrepared")
 		DoNotRecord
 	);
 
-	REQUIRE(CompileFrameGraph(graph, pool));
+	REQUIRE(rg::CompileFrameGraph(graph, pool));
 	CHECK(graph.m_Stats.m_RenderPassCount == 1);
 	CHECK(graph.m_Stats.m_MergedPassCount == 1);
-	CHECK(RunFrameGraphPrepares(graph, context) == 2);
+	CHECK(rg::RunFrameGraphPrepares(graph, context) == 2);
 	CHECK(runs.load() == 2);
 }
 
 TEST_CASE("WithoutAJobSystemPreparesRunInPlanOrderOnTheCaller")
 {
-	FrameGraph graph;
-	FrameGraphPool pool;
-	ResetFrameGraph(graph);
+	rg::FrameGraph graph;
+	rg::FrameGraphPool pool;
+	rg::ResetFrameGraph(graph);
 	// Not passed to the prepares: it only answers which thread is running (index 0 is this thread, the one that created it).
 	jobs::JobSystem threadIdentity(OVERLAP_WORKER_COUNT);
 	std::vector<u32> order;
@@ -291,8 +295,8 @@ TEST_CASE("WithoutAJobSystemPreparesRunInPlanOrderOnTheCaller")
 		}
 	);
 
-	REQUIRE(CompileFrameGraph(graph, pool));
-	CHECK(RunFrameGraphPrepares(graph, RenderContext{}) == 3);
+	REQUIRE(rg::CompileFrameGraph(graph, pool));
+	CHECK(rg::RunFrameGraphPrepares(graph, rg::RenderContext{}) == 3);
 	CHECK((order == std::vector<u32>{ 0, 1, 2 }));
 	CHECK(isOnCaller);
 }
@@ -300,37 +304,37 @@ TEST_CASE("WithoutAJobSystemPreparesRunInPlanOrderOnTheCaller")
 TEST_CASE("ARecordCallbackSeesWhatItsOwnPrepareWrote")
 {
 	jobs::JobSystem jobSystem(OVERLAP_WORKER_COUNT);
-	const RenderContext context = { .m_Jobs = &jobSystem };
-	FrameGraph graph;
-	FrameGraphPool pool;
-	ResetFrameGraph(graph);
+	const rg::RenderContext context = { .m_Jobs = &jobSystem };
+	rg::FrameGraph graph;
+	rg::FrameGraphPool pool;
+	rg::ResetFrameGraph(graph);
 	constexpr u32 PREPARED_VALUE = 1234;
 	// not atomic: the counter wait inside RunFrameGraphPrepares is what makes this visible
 	u32 written = 0;
 	u32 seen = 0;
-	const FrameGraphTexture target = ImportTexture(graph, MakeTargetDesc("Target"), false, 1);
-	MarkOutput(graph, target);
-	AddPass
+	const rg::FrameGraphTexture target = rg::ImportTexture(graph, MakeTargetDesc("Target"), false, 1);
+	rg::MarkOutput(graph, target);
+	rg::AddPass
 	(
 		graph,
 		"Forward",
-		[target](FrameGraphPassBuilder& builder)
+		[target](rg::FrameGraphPassBuilder& builder)
 		{
-			WriteColorAttachment(builder, target, { .m_HasClear = true });
+			rg::WriteColorAttachment(builder, target, { .m_HasClear = true });
 		},
 		[&]
 		{
 			written = PREPARED_VALUE;
 		},
-		[&](const FrameGraphPassContext&)
+		[&](const rg::FrameGraphPassContext&)
 		{
 			seen = written;
 		}
 	);
 
-	REQUIRE(CompileFrameGraph(graph, pool));
-	CHECK(RunFrameGraphPrepares(graph, context) == 1);
-	const FrameGraphPassContext passContext =
+	REQUIRE(rg::CompileFrameGraph(graph, pool));
+	CHECK(rg::RunFrameGraphPrepares(graph, context) == 1);
+	const rg::FrameGraphPassContext passContext =
 	{
 		.m_Graph = &graph,
 		.m_PassIndex = 0,
@@ -344,8 +348,8 @@ TEST_CASE("ARecordCallbackSeesWhatItsOwnPrepareWrote")
 TEST_CASE("AGraphThatIsNotCompiledPreparesNothing")
 {
 	jobs::JobSystem jobSystem(OVERLAP_WORKER_COUNT);
-	FrameGraph graph;
-	ResetFrameGraph(graph);
+	rg::FrameGraph graph;
+	rg::ResetFrameGraph(graph);
 	u32 runs = 0;
 	AddTargetPass
 	(
@@ -358,6 +362,6 @@ TEST_CASE("AGraphThatIsNotCompiledPreparesNothing")
 		}
 	);
 
-	CHECK(RunFrameGraphPrepares(graph, { .m_Jobs = &jobSystem }) == 0);
+	CHECK(rg::RunFrameGraphPrepares(graph, { .m_Jobs = &jobSystem }) == 0);
 	CHECK(runs == 0);
 }

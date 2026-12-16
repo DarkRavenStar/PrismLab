@@ -1,5 +1,6 @@
 // Source/UI/Color.cpp
 // Operations on packed colours (see Color.h).
+
 #include "UI/Color.h"
 
 #include <algorithm>

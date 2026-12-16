@@ -1,4 +1,5 @@
 // Source/Render/MeshOptimize.cpp
+
 #include "MeshOptimize.h"
 
 #include <algorithm>

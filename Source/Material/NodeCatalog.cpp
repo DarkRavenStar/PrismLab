@@ -1,6 +1,7 @@
 // Source/Material/NodeCatalog.cpp
 // Builds the Catalogue from the typed NodeRecord rows metagen generated from Nodes/*.meta (NodeRecord.h); every problem is one
 // error line. The rows are already typed (ops, socket types, attributes and builtins are enumerators), so this reads structs, not text.
+
 #include "Material/NodeCatalog.h"
 
 #include <cstring>

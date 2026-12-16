@@ -8,11 +8,14 @@
 // Part 1 measures the shipped UpdateTransforms on four hierarchy shapes: all rows dirty ("full"), 1 percent of the rows edited
 // ("sparse") and nothing edited ("idle"), serial and with 0 / 4 / 8 workers.
 // Part 2 measures the cost of finding the parent's world matrix: the same level-by-level kernel with the parent
-// found four ways: (A) parent row index, the shipped layout; (B) parent slot of a handle, one extra indirection through the slot
-// table; (C) parent handle (slot + generation), checked against the slot's generation; (D) no level order, each node walks to its
+// found four ways: (A) parent row index, the shipped layout; (B) parent slot of a handle, one extra indirection through the
+// slot
+// table; (C) parent handle (slot + generation), checked against the slot's generation; (D) no level order, each node walks to
+// its
 // root (the cost of not keeping rows sorted). All four produce the same matrices (checked by checksum).
 // Part 3 measures a structural edit: one node created and destroyed, each followed by UpdateTransforms (the flush
 // re-sorts rows).
+
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
@@ -24,7 +27,6 @@
 #include "Jobs/JobSystem.h"
 #include "Scene/Scene.h"
 
-using namespace scene;
 
 namespace
 {
@@ -79,13 +81,13 @@ namespace
 		}
 	};
 
-	LocalTransformComponent MakeLocal(Rng& rng)
+	scene::LocalTransformComponent MakeLocal(Rng& rng)
 	{
-		LocalTransformComponent local;
+		scene::LocalTransformComponent local;
 		local.m_Position[0] = rng.Unit() - 0.5f;
 		local.m_Position[1] = rng.Unit() - 0.5f;
 		local.m_Position[2] = rng.Unit() - 0.5f;
-		QuaternionFromAxisAngle
+		scene::QuaternionFromAxisAngle
 		(
 			{
 				.x = 0.0f,
@@ -105,32 +107,32 @@ namespace
 		switch (shape)
 		{
 		case Shape::FLAT: break;
-		case Shape::WIDE: return i == 0 ? NO_ROW : (i - 1) / 16;
-		case Shape::NARROW: return i == 0 ? NO_ROW : (i - 1) / 2;
-		case Shape::CHAINS: return i < CHAIN_COUNT ? NO_ROW : i - CHAIN_COUNT;
+		case Shape::WIDE: return i == 0 ? scene::NO_ROW : (i - 1) / 16;
+		case Shape::NARROW: return i == 0 ? scene::NO_ROW : (i - 1) / 2;
+		case Shape::CHAINS: return i < CHAIN_COUNT ? scene::NO_ROW : i - CHAIN_COUNT;
 		}
 
-		return NO_ROW;
+		return scene::NO_ROW;
 	}
 
 	// Builds a scene in level order (so the first flush moves nothing) and returns the handles in creation order.
-	std::vector<NodeHandle> BuildScene(SceneTables& scene, Shape shape, u32 count)
+	std::vector<scene::NodeHandle> BuildScene(scene::SceneTables& scene, Shape shape, u32 count)
 	{
 		Rng rng;
-		ReserveNodes(scene, count);
-		std::vector<NodeHandle> handles;
+		scene::ReserveNodes(scene, count);
+		std::vector<scene::NodeHandle> handles;
 		handles.reserve(count);
 
 		for (u32 i = 0; i < count; ++i)
 		{
-			NodeDesc desc;
+			scene::NodeDesc desc;
 			desc.m_Local = MakeLocal(rng);
 			const u32 parent = ParentIndexOf(shape, i);
-			desc.m_Parent = parent == NO_ROW ? NodeHandle{} : handles[parent];
-			handles.push_back(CreateNode(scene, desc));
+			desc.m_Parent = parent == scene::NO_ROW ? scene::NodeHandle{} : handles[parent];
+			handles.push_back(scene::CreateNode(scene, desc));
 		}
 
-		FlushStructure(scene);
+		scene::FlushStructure(scene);
 
 		return handles;
 	}
@@ -167,24 +169,24 @@ namespace
 	// ------------------------------------------------------------------------------------------------ part 1
 	void RunShipped(Shape shape, u32 count, u32 repeat, const std::vector<u32>& workerCounts)
 	{
-		SceneTables scene;
-		const std::vector<NodeHandle> handles = BuildScene(scene, shape, count);
+		scene::SceneTables scene;
+		const std::vector<scene::NodeHandle> handles = BuildScene(scene, shape, count);
 		jobs::JobSystem inlineJobs({ .m_WorkerThreadCount = 0 });
-		UpdateTransforms(scene, inlineJobs); // first full pass
-		const u64 checksum = SceneChecksum(scene);
+		scene::UpdateTransforms(scene, inlineJobs); // first full pass
+		const u64 checksum = scene::SceneChecksum(scene);
 		std::printf
 		(
 			"%-12s %8u nodes %4u levels | serial full %8.3f ms |",
 			ShapeName(shape),
 			count,
-			LevelCount(scene),
+			scene::LevelCount(scene),
 			BestOf
 			(
 				repeat,
 				[&]()
 				{
-					MarkAllDirty(scene);
-					UpdateTransformsSerial(scene);
+					scene::MarkAllDirty(scene);
+					scene::UpdateTransformsSerial(scene);
 				}
 			)
 		);
@@ -197,8 +199,8 @@ namespace
 				repeat,
 				[&]()
 				{
-					MarkAllDirty(scene);
-					UpdateTransforms(scene, jobs);
+					scene::MarkAllDirty(scene);
+					scene::UpdateTransforms(scene, jobs);
 				}
 			);
 
@@ -210,10 +212,10 @@ namespace
 				{
 					for (u32 pick : picks)
 					{
-						SetLocal(scene, handles[pick], scene.m_Locals[RowOf(scene, handles[pick])]);
+						scene::SetLocal(scene, handles[pick], scene.m_Locals[scene::RowOf(scene, handles[pick])]);
 					}
 
-					UpdateTransforms(scene, jobs);
+					scene::UpdateTransforms(scene, jobs);
 				}
 			);
 
@@ -222,36 +224,36 @@ namespace
 				repeat,
 				[&]()
 				{
-					UpdateTransforms(scene, jobs);
+					scene::UpdateTransforms(scene, jobs);
 				}
 			);
 
 			std::printf(" %uw full %8.3f sparse %8.3f idle %6.4f |", workers, full, sparse, idle);
 		}
 
-		MarkAllDirty(scene);
-		UpdateTransformsSerial(scene);
-		std::printf(" %s\n", SceneChecksum(scene) == checksum ? "same" : "DIFFERENT");
+		scene::MarkAllDirty(scene);
+		scene::UpdateTransformsSerial(scene);
+		std::printf(" %s\n", scene::SceneChecksum(scene) == checksum ? "same" : "DIFFERENT");
 	}
 
 	// ------------------------------------------------------------------------------------------------ part 3
 	// One structural edit pair per sample: create a node under a root, propagate, destroy it, propagate.
 	void RunStructural(Shape shape, u32 count, u32 repeat, u32 workers)
 	{
-		SceneTables scene;
-		const std::vector<NodeHandle> handles = BuildScene(scene, shape, count);
+		scene::SceneTables scene;
+		const std::vector<scene::NodeHandle> handles = BuildScene(scene, shape, count);
 		jobs::JobSystem jobs({ .m_WorkerThreadCount = workers });
-		UpdateTransforms(scene, jobs);
+		scene::UpdateTransforms(scene, jobs);
 		const f64 edit = BestOf
 		(
 			repeat,
 			[&]()
 			{
-				const NodeHandle added = CreateNode(scene, { .m_Parent = handles[0], .m_Name = "added" });
+				const scene::NodeHandle added = scene::CreateNode(scene, { .m_Parent = handles[0], .m_Name = "added" });
 
-				UpdateTransforms(scene, jobs);
-				DestroyNode(scene, added);
-				UpdateTransforms(scene, jobs);
+				scene::UpdateTransforms(scene, jobs);
+				scene::DestroyNode(scene, added);
+				scene::UpdateTransforms(scene, jobs);
 			}
 		);
 
@@ -268,7 +270,7 @@ namespace
 	// ------------------------------------------------------------------------------------------------ part 2
 	struct ParentHandle
 	{
-		u32 m_Slot = NO_ROW;
+		u32 m_Slot = scene::NO_ROW;
 		u32 m_Generation = 0;
 	};
 
@@ -279,7 +281,7 @@ namespace
 		const ParentHandle* m_ParentHandles = nullptr; // C
 		const u32* m_SlotRows = nullptr;
 		const u32* m_SlotGenerations = nullptr;
-		const LocalTransformComponent* m_Locals = nullptr;
+		const scene::LocalTransformComponent* m_Locals = nullptr;
 		core::Affine* m_Worlds = nullptr;
 	};
 
@@ -295,7 +297,7 @@ namespace
 	{
 		for (u32 row = begin; row < end; ++row)
 		{
-			u32 parent = NO_ROW;
+			u32 parent = scene::NO_ROW;
 
 			if constexpr (LOOKUP == Lookup::ROW)
 			{
@@ -304,19 +306,19 @@ namespace
 			else if constexpr (LOOKUP == Lookup::SLOT)
 			{
 				const u32 slot = c.m_ParentSlots[row];
-				parent = slot == NO_ROW ? NO_ROW : c.m_SlotRows[slot];
+				parent = slot == scene::NO_ROW ? scene::NO_ROW : c.m_SlotRows[slot];
 			}
 			else
 			{
 				const ParentHandle handle = c.m_ParentHandles[row];
-				parent = handle.m_Slot != NO_ROW &&
+				parent = handle.m_Slot != scene::NO_ROW &&
 					c.m_SlotGenerations[handle.m_Slot] == handle.m_Generation
 					? c.m_SlotRows[handle.m_Slot]
-					: NO_ROW;
+					: scene::NO_ROW;
 			}
 
-			const core::Affine local = LocalMatrix(c.m_Locals[row]);
-			c.m_Worlds[row] = parent == NO_ROW ? local : MultiplyAffine(c.m_Worlds[parent], local);
+			const core::Affine local = scene::LocalMatrix(c.m_Locals[row]);
+			c.m_Worlds[row] = parent == scene::NO_ROW ? local : scene::MultiplyAffine(c.m_Worlds[parent], local);
 		}
 	}
 
@@ -328,7 +330,7 @@ namespace
 			const u32 first = starts[level];
 			const u32 count = starts[level + 1] - first;
 
-			if (jobs == nullptr || count < PARALLEL_LEVEL_MIN_ROWS)
+			if (jobs == nullptr || count < scene::PARALLEL_LEVEL_MIN_ROWS)
 			{
 				ComposeRows<LOOKUP>(columns, first, first + count);
 			}
@@ -339,7 +341,7 @@ namespace
 					jobs,
 					"bench.compose",
 					count,
-					PROPAGATE_ROWS_PER_JOB,
+					scene::PROPAGATE_ROWS_PER_JOB,
 					[&columns, first](u32 begin, u32 end, u32)
 					{
 						ComposeRows<LOOKUP>(columns, first + begin, first + end);
@@ -358,16 +360,16 @@ namespace
 		{
 			chain.clear();
 
-			for (u32 up = row; up != NO_ROW; up = c.m_ParentRows[up])
+			for (u32 up = row; up != scene::NO_ROW; up = c.m_ParentRows[up])
 			{
 				chain.push_back(up);
 			}
 
-			core::Affine world = LocalMatrix(c.m_Locals[chain.back()]);
+			core::Affine world = scene::LocalMatrix(c.m_Locals[chain.back()]);
 
 			for (size_t i = chain.size() - 1; i-- > 0;)
 			{
-				world = MultiplyAffine(world, LocalMatrix(c.m_Locals[chain[i]]));
+				world = scene::MultiplyAffine(world, scene::LocalMatrix(c.m_Locals[chain[i]]));
 			}
 
 			c.m_Worlds[row] = world;
@@ -393,15 +395,15 @@ namespace
 
 	void RunLookupVariants(Shape shape, u32 count, u32 repeat, u32 workerCount)
 	{
-		SceneTables scene;
+		scene::SceneTables scene;
 		BuildScene(scene, shape, count);
-		const SceneRuntime& runtime = scene.m_Runtime;
-		std::vector<u32> parentSlots(count, NO_ROW);
+		const scene::SceneRuntime& runtime = scene.m_Runtime;
+		std::vector<u32> parentSlots(count, scene::NO_ROW);
 		std::vector<ParentHandle> parentHandles(count);
 
 		for (u32 row = 0; row < count; ++row)
 		{
-			if (scene.m_Parents[row] != NO_ROW)
+			if (scene.m_Parents[row] != scene::NO_ROW)
 			{
 				const u32 slot = runtime.m_Slots[scene.m_Parents[row]];
 				parentSlots[row] = slot;
@@ -503,7 +505,8 @@ namespace
 
 		std::printf
 		(
-			"%-12s %8u nodes | 1 thread: row %8.3f slot %8.3f handle %8.3f walk %8s | %uw: row %8.3f slot %8.3f handle %8.3f | %s\n",
+			"%-12s %8u nodes | 1 thread: row %8.3f slot %8.3f handle %8.3f walk %8s | "
+			"%uw: row %8.3f slot %8.3f handle %8.3f | %s\n",
 			ShapeName(shape),
 			count,
 			rowSerial,

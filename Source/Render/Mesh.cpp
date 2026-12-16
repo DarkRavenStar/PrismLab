@@ -1,5 +1,6 @@
 // Source/Render/Mesh.cpp
 // Procedural mesh generators.
+
 #include "Mesh.h"
 
 #include <algorithm>

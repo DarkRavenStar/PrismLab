@@ -1,4 +1,5 @@
 // Source/Render/Tests/GPUTestSupport.cpp: see GPUTestSupport.h.
+
 #include "GPUTestSupport.h"
 
 #include <algorithm>

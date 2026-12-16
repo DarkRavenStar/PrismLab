@@ -1,5 +1,6 @@
 // Source/Editor/Tests/PreviewHashTests.cpp
 // The thumbnail cache key: values that differ must hash differently.
+
 #include <bit>
 
 #include "doctest/doctest.h"

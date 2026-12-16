@@ -6,6 +6,7 @@
 //
 // std::thread itself takes memory with global new, on the thread that starts it. The program measures that cost for one
 // thread first and expects exactly that much per thread the job system starts.
+
 #include <atomic>
 #include <cstdio>
 #include <cstdlib>

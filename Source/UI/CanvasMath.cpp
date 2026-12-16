@@ -1,5 +1,6 @@
 // Source/UI/CanvasMath.cpp
 // Canvas geometry: see CanvasMath.h.
+
 #include "UI/CanvasMath.h"
 
 #include <algorithm>

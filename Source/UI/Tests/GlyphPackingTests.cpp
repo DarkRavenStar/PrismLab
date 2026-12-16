@@ -1,6 +1,7 @@
 // Source/UI/Tests/GlyphPackingTests.cpp
 // Atlas rectangle packing: every rectangle inside the atlas, none overlapping (spacing included), deterministic placement,
 // a clean failure when the atlas is too small, and the growing ladder picks the smallest size that fits.
+
 #include <vector>
 
 #include "doctest/doctest.h"

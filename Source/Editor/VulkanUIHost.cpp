@@ -1,5 +1,6 @@
 // Source/Editor/VulkanUIHost.cpp
 // Unified native Vulkan 1.3 swapchain + ImGui_ImplVulkan host.
+
 #include "Editor/VulkanUIHost.h"
 
 #include <algorithm>

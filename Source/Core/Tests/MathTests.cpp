@@ -1,14 +1,14 @@
 // Source/Core/Tests/MathTests.cpp
 // Vector, matrix and frustum math: products, look-at, perspective depth range, sphere culling.
+
 #include "doctest/doctest.h"
 
 #include "Core/Math.h"
 
-using namespace core;
 
 TEST_CASE("CrossAndDotOfAxes")
 {
-	const Vec3 z = Cross
+	const core::Vec3 z = core::Cross
 	(
 		{
 			.x = 1,
@@ -23,14 +23,14 @@ TEST_CASE("CrossAndDotOfAxes")
 	);
 
 	CHECK((z.x == 0.0f && z.y == 0.0f && z.z == 1.0f));
-	CHECK(Dot({ 1, 2, 3 }, { 4, 5, 6 }) == 32.0f);
-	CHECK(Length(Normalize({ 0, 3, 4 })) == doctest::Approx(1.0f));
-	CHECK(Length(Normalize({})) == 0.0f);
+	CHECK(core::Dot({ 1, 2, 3 }, { 4, 5, 6 }) == 32.0f);
+	CHECK(core::Length(core::Normalize({ 0, 3, 4 })) == doctest::Approx(1.0f));
+	CHECK(core::Length(core::Normalize({})) == 0.0f);
 }
 
 TEST_CASE("MultiplyIdentityAndAffineRoundTrip")
 {
-	const Affine a = MakeAffine
+	const core::Affine a = core::MakeAffine
 	(
 		{
 			.x = 1,
@@ -41,16 +41,16 @@ TEST_CASE("MultiplyIdentityAndAffineRoundTrip")
 		2.0f
 	);
 
-	const Mat4 product = Multiply(Mat4{}, ToMat4(a));
+	const core::Mat4 product = core::Multiply(core::Mat4{}, core::ToMat4(a));
 
 	for (u32 i = 0; i < 12; ++i)
 	{
-		CHECK(product.m_Values[i] == ToMat4(a).m_Values[i]);
+		CHECK(product.m_Values[i] == core::ToMat4(a).m_Values[i]);
 	}
 
-	const Vec3 p = TransformPoint
+	const core::Vec3 p = core::TransformPoint
 	(
-		ToAffine(product),
+		core::ToAffine(product),
 		{
 			.x = 0,
 			.y = 0,
@@ -59,12 +59,12 @@ TEST_CASE("MultiplyIdentityAndAffineRoundTrip")
 	);
 
 	CHECK((p.x == 1.0f && p.y == 2.0f && p.z == 3.0f));
-	CHECK(MaxAxisScale(a) == doctest::Approx(2.0f));
+	CHECK(core::MaxAxisScale(a) == doctest::Approx(2.0f));
 }
 
 TEST_CASE("LinearDeterminantIsTheVolumeScaleAndNegativeWhenMirrored")
 {
-	Affine a = MakeAffine
+	core::Affine a = core::MakeAffine
 	(
 		{
 			.x = 5,
@@ -75,26 +75,26 @@ TEST_CASE("LinearDeterminantIsTheVolumeScaleAndNegativeWhenMirrored")
 		2.0f
 	); // the translation plays no part
 
-	CHECK(LinearDeterminant(a) == doctest::Approx(8.0f));
+	CHECK(core::LinearDeterminant(a) == doctest::Approx(8.0f));
 	a.m_Values[0] = -a.m_Values[0]; // mirror x
 	a.m_Values[4] = -a.m_Values[4];
 	a.m_Values[8] = -a.m_Values[8];
-	CHECK(LinearDeterminant(a) == doctest::Approx(-8.0f));
+	CHECK(core::LinearDeterminant(a) == doctest::Approx(-8.0f));
 }
 
 TEST_CASE("FrustumKeepsVisibleSpheresAndRejectsOthers")
 {
-	const Vec3 eye =
+	const core::Vec3 eye =
 	{
 		.x = 0,
 		.y = 0,
 		.z = 10,
 	};
 
-	const Frustum frustum = ExtractFrustum(Multiply
+	const core::Frustum frustum = core::ExtractFrustum(core::Multiply
 	(
-		Perspective(PI * 0.5f, 1.0f, 0.1f, 100.0f),
-		LookAt
+		core::Perspective(core::PI * 0.5f, 1.0f, 0.1f, 100.0f),
+		core::LookAt
 		(
 			eye,
 			{
@@ -110,7 +110,7 @@ TEST_CASE("FrustumKeepsVisibleSpheresAndRejectsOthers")
 		)
 	));
 
-	CHECK(IsSphereInFrustum
+	CHECK(core::IsSphereInFrustum
 	(
 		frustum,
 		{
@@ -119,7 +119,7 @@ TEST_CASE("FrustumKeepsVisibleSpheresAndRejectsOthers")
 		}
 	));
 
-	CHECK_FALSE(IsSphereInFrustum
+	CHECK_FALSE(core::IsSphereInFrustum
 	(
 		frustum,
 		{
@@ -128,7 +128,7 @@ TEST_CASE("FrustumKeepsVisibleSpheresAndRejectsOthers")
 		}
 	));
 
-	CHECK_FALSE(IsSphereInFrustum
+	CHECK_FALSE(core::IsSphereInFrustum
 	(
 		frustum,
 		{
@@ -137,16 +137,16 @@ TEST_CASE("FrustumKeepsVisibleSpheresAndRejectsOthers")
 		}
 	));
 
-	CHECK(IsSphereInFrustum
+	CHECK(core::IsSphereInFrustum
 	(
 		frustum,
-		TransformSphere
+		core::TransformSphere
 		(
 			{
 				{ 0, 0, 0 },
 				1.0f,
 			},
-			MakeAffine({ 0, 0, 0 }, 0.0f, 3.0f)
+			core::MakeAffine({ 0, 0, 0 }, 0.0f, 3.0f)
 		)
 	));
 }

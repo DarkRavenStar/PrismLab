@@ -7,6 +7,7 @@
 //   * BuildViewerDrawBatchesSystem's shadow and opaque batches against a reference that sorts the batch items with std::sort
 //     by (pipeline variant or masked bit, material, first index, index count, base vertex, list position), for keys that pack
 //     into 64 bits, into 128 bits, and that do not pack at all.
+
 #include <algorithm>
 #include <bit>
 #include <cmath>
@@ -19,7 +20,6 @@
 
 #include "Render/ViewerDrawLists.h"
 
-using namespace render;
 
 namespace
 {
@@ -103,11 +103,11 @@ namespace
 
 			if (isBackToFront)
 			{
-				SortBackToFront(sorted, centers, eye, sortScratch);
+				render::SortBackToFront(sorted, centers, eye, sortScratch);
 			}
 			else
 			{
-				SortFrontToBack(sorted, centers, eye, sortScratch);
+				render::SortFrontToBack(sorted, centers, eye, sortScratch);
 			}
 
 			std::stable_sort
@@ -145,9 +145,9 @@ namespace
 	}
 
 	// The batches of `items` after std::sort by key then position, with their instances appended to `instances`.
-	std::vector<ViewerDrawBatch> BatchReference(
+	std::vector<render::ViewerDrawBatch> BatchReference(
 		std::vector<ReferenceItem> items,
-		const std::vector<ViewerDraw>& draws,
+		const std::vector<render::ViewerDraw>& draws,
 		bool isShadow,
 		std::vector<u32>& instances
 	)
@@ -162,7 +162,7 @@ namespace
 			}
 		);
 
-		std::vector<ViewerDrawBatch> batches;
+		std::vector<render::ViewerDrawBatch> batches;
 		std::vector<u32> firstItems;
 
 		for (u32 i = 0; i < items.size(); ++i)
@@ -182,8 +182,8 @@ namespace
 				.m_InstanceCount = 1,
 				.m_Order = item.m_Position,
 				.m_Variant =
-					isShadow ? ViewerPipelineVariant::SINGLE_SIDED
-					: static_cast<ViewerPipelineVariant>(item.m_KeyFlags),
+					isShadow ? render::ViewerPipelineVariant::SINGLE_SIDED
+					: static_cast<render::ViewerPipelineVariant>(item.m_KeyFlags),
 				.m_IsMasked = isShadow && (item.m_KeyFlags & SHADOW_KEY_MASKED) != 0,
 			});
 
@@ -210,11 +210,11 @@ namespace
 			);
 		}
 
-		std::vector<ViewerDrawBatch> ordered;
+		std::vector<render::ViewerDrawBatch> ordered;
 
 		for (const u32 batchIndex : batchOrder)
 		{
-			ViewerDrawBatch batch = batches[batchIndex];
+			render::ViewerDrawBatch batch = batches[batchIndex];
 			batch.m_FirstInstance = static_cast<u32>(instances.size());
 
 			for (u32 i = 0; i < batch.m_InstanceCount; ++i)
@@ -228,7 +228,7 @@ namespace
 		return ordered;
 	}
 
-	bool IsSameBatch(const ViewerDrawBatch& a, const ViewerDrawBatch& b)
+	bool IsSameBatch(const render::ViewerDrawBatch& a, const render::ViewerDrawBatch& b)
 	{
 		return a.m_FirstIndex == b.m_FirstIndex && a.m_IndexCount == b.m_IndexCount && a.m_BaseVertex == b.m_BaseVertex &&
 			a.m_Material == b.m_Material && a.m_FirstInstance == b.m_FirstInstance && a.m_InstanceCount == b.m_InstanceCount &&
@@ -244,8 +244,8 @@ namespace
 
 	struct Scene
 	{
-		std::vector<ViewerDraw> m_Draws;
-		std::vector<ViewerMaterial> m_Materials;
+		std::vector<render::ViewerDraw> m_Draws;
+		std::vector<render::ViewerMaterial> m_Materials;
 	};
 
 	Scene MakeScene(u32 drawCount, u32 materialCount, KeyRange range, std::mt19937& random)
@@ -253,12 +253,12 @@ namespace
 		Scene scene;
 		scene.m_Materials.resize(materialCount);
 
-		for (ViewerMaterial& material : scene.m_Materials)
+		for (render::ViewerMaterial& material : scene.m_Materials)
 		{
 			switch (random() % 6)
 			{
-			case 0: material.m_AlphaMode = AlphaMode::BLEND; break;
-			case 1: material.m_AlphaMode = AlphaMode::MASK; break;
+			case 0: material.m_AlphaMode = render::AlphaMode::BLEND; break;
+			case 1: material.m_AlphaMode = render::AlphaMode::MASK; break;
 			case 2: material.m_IsDoubleSided = true; break;
 			case 3: material.m_IsTransmissive = true; break;
 			default: break;
@@ -269,7 +269,7 @@ namespace
 		constexpr u32 INDICES_PER_MESH = 300;
 		scene.m_Draws.resize(drawCount);
 
-		for (ViewerDraw& draw : scene.m_Draws)
+		for (render::ViewerDraw& draw : scene.m_Draws)
 		{
 			const u32 mesh = random() % NARROW_MESH_COUNT;
 			draw.m_FirstIndex = range == KeyRange::FULL ? random() : mesh * INDICES_PER_MESH;
@@ -304,10 +304,10 @@ namespace
 	// Builds the frame's lists and batches and checks the shadow and opaque batches and instances against the reference.
 	void CheckBatchesMatchReference(const Scene& scene, bool usesDrawRanges, std::mt19937& random)
 	{
-		const std::vector<ViewerDraw>& draws = scene.m_Draws;
-		const std::vector<ViewerMaterial>& materials = scene.m_Materials;
-		ViewerDrawLists lists;
-		BuildViewerDrawListsSystem
+		const std::vector<render::ViewerDraw>& draws = scene.m_Draws;
+		const std::vector<render::ViewerMaterial>& materials = scene.m_Materials;
+		render::ViewerDrawLists lists;
+		render::BuildViewerDrawListsSystem
 		(
 			lists,
 			draws,
@@ -334,22 +334,22 @@ namespace
 			}
 		}
 
-		BuildViewerDrawBatchesSystem(lists, draws, materials, false, true);
+		render::BuildViewerDrawBatchesSystem(lists, draws, materials, false, true);
 
 		std::vector<ReferenceItem> shadowItems;
 
 		for (u32 i = 0; i < draws.size(); ++i)
 		{
-			const ViewerDraw& draw = draws[i];
-			const ViewerMaterial& material = materials[draw.m_Material];
+			const render::ViewerDraw& draw = draws[i];
+			const render::ViewerMaterial& material = materials[draw.m_Material];
 
-			if (!draw.m_IsVisible || draw.m_IndexCount == 0 || material.m_AlphaMode == AlphaMode::BLEND ||
+			if (!draw.m_IsVisible || draw.m_IndexCount == 0 || material.m_AlphaMode == render::AlphaMode::BLEND ||
 				material.m_IsTransmissive)
 			{
 				continue;
 			}
 
-			const bool isMasked = material.m_AlphaMode == AlphaMode::MASK;
+			const bool isMasked = material.m_AlphaMode == render::AlphaMode::MASK;
 			shadowItems.push_back({
 				.m_KeyFlags = isMasked ? SHADOW_KEY_MASKED : 0u,
 				.m_Material = isMasked ? draw.m_Material : 0u,
@@ -366,17 +366,17 @@ namespace
 		for (u32 position = 0; position < lists.m_OpaqueDraws.size(); ++position)
 		{
 			const u32 drawIndex = lists.m_OpaqueDraws[position];
-			const ViewerDraw& draw = draws[drawIndex];
-			const ViewerMaterial& material = materials[draw.m_Material];
-			const ViewerPipelineVariant variant = material.m_IsDoubleSided
-				? ViewerPipelineVariant::DOUBLE_SIDED
+			const render::ViewerDraw& draw = draws[drawIndex];
+			const render::ViewerMaterial& material = materials[draw.m_Material];
+			const render::ViewerPipelineVariant variant = material.m_IsDoubleSided
+				? render::ViewerPipelineVariant::DOUBLE_SIDED
 				: core::LinearDeterminant(draw.m_WorldFromLocal) < 0.0f
-				? ViewerPipelineVariant::MIRRORED
-																		   : ViewerPipelineVariant::SINGLE_SIDED;
+				? render::ViewerPipelineVariant::MIRRORED
+																		   : render::ViewerPipelineVariant::SINGLE_SIDED;
 
-			const ViewerIndexRange range = usesDrawRanges
+			const render::ViewerIndexRange range = usesDrawRanges
 				? lists.m_DrawRanges[drawIndex]
-				: ViewerIndexRange{ .m_FirstIndex = draw.m_FirstIndex,
+				: render::ViewerIndexRange{ .m_FirstIndex = draw.m_FirstIndex,
 					.m_IndexCount = draw.m_IndexCount };
 
 			opaqueItems.push_back({
@@ -391,9 +391,9 @@ namespace
 		}
 
 		std::vector<u32> instances;
-		const std::vector<ViewerDrawBatch> shadow = BatchReference(shadowItems, draws, true, instances);
+		const std::vector<render::ViewerDrawBatch> shadow = BatchReference(shadowItems, draws, true, instances);
 
-		const std::vector<ViewerDrawBatch> opaque = BatchReference(opaqueItems, draws, false, instances);
+		const std::vector<render::ViewerDrawBatch> opaque = BatchReference(opaqueItems, draws, false, instances);
 
 		REQUIRE(lists.m_ShadowBatches.size() == shadow.size());
 		REQUIRE(lists.m_OpaqueBatches.size() == opaque.size());
@@ -448,11 +448,11 @@ namespace
 
 			if (isBackToFront)
 			{
-				SortBackToFront(sorted, centers, eye, sortScratch);
+				render::SortBackToFront(sorted, centers, eye, sortScratch);
 			}
 			else
 			{
-				SortFrontToBack(sorted, centers, eye, sortScratch);
+				render::SortFrontToBack(sorted, centers, eye, sortScratch);
 			}
 
 			// The reference: a NaN is one value above +infinity, so the comparison is a strict weak order.
@@ -513,10 +513,10 @@ TEST_CASE("ViewerDistanceSortsPlaceEveryNanBeyondInfinity")
 
 		std::vector<u64> sortScratch;
 		std::vector<u32> nearFirst = { 0, 1 };
-		SortFrontToBack(nearFirst, centers, eye, sortScratch);
+		render::SortFrontToBack(nearFirst, centers, eye, sortScratch);
 		CHECK(nearFirst == std::vector<u32>{ 1, 0 });
 		std::vector<u32> farFirst = { 1, 0 };
-		SortBackToFront(farFirst, centers, eye, sortScratch);
+		render::SortBackToFront(farFirst, centers, eye, sortScratch);
 		CHECK(farFirst == std::vector<u32>{ 0, 1 });
 	}
 
@@ -564,8 +564,8 @@ TEST_CASE("ViewerBatchesMatchComparisonSortWhenKeysDoNotPack")
 TEST_CASE("ViewerBatchesMatchComparisonSortWhenEveryKeyIsEqual")
 {
 	// One mesh, one opaque material, no mirroring: every byte of every key is shared, so no radix pass runs.
-	std::vector<ViewerMaterial> materials(1);
-	std::vector<ViewerDraw> draws(1000);
+	std::vector<render::ViewerMaterial> materials(1);
+	std::vector<render::ViewerDraw> draws(1000);
 
 	for (u32 i = 0; i < draws.size(); ++i)
 	{

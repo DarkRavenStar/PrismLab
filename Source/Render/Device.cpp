@@ -1,6 +1,7 @@
 // Source/Render/Device.cpp
 // Device: backend selection, the handle pools, upload ring allocation, and the SDL GPU backend. Every function switches
 // on device.m_Backend; the native Vulkan backend lives in Vulkan/ (VulkanDevice.cpp, VulkanCommands.cpp).
+
 #include "Device.h"
 
 #include <algorithm>

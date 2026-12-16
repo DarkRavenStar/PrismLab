@@ -1,6 +1,7 @@
 // Source/Render/GPUCuller.cpp
 // GPU frustum and Hi-Z occlusion culling and compaction on compute (both backends), with compacted draws and a GPU-written
 // draw count.
+
 #include "GPUCuller.h"
 
 #include <algorithm>

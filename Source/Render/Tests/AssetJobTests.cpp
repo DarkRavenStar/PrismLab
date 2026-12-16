@@ -2,6 +2,7 @@
 // Proves glTF import is a real user of the shared job system: a model imported at any worker count equals the one imported
 // inline, and the job system's ParallelFor item counter moves by exactly one item per primitive. An importer that converted
 // its primitives in a plain loop would leave the counter at zero and fail here.
+
 #include <cstring>
 #include <string>
 #include <vector>
@@ -10,8 +11,6 @@
 
 #include "Jobs/JobSystem.h"
 #include "Render/GltfImport.h"
-
-using namespace render;
 
 namespace
 {
@@ -61,7 +60,7 @@ namespace
 		return text;
 	}
 
-	bool SameModel(const ModelAsset& a, const ModelAsset& b)
+	bool SameModel(const render::ModelAsset& a, const render::ModelAsset& b)
 	{
 		if (a.m_Primitives.size() != b.m_Primitives.size() ||
 			a.m_Instances.size() != b.m_Instances.size())
@@ -71,12 +70,13 @@ namespace
 
 		for (size_t i = 0; i < a.m_Primitives.size(); ++i)
 		{
-			const MeshGeometry& meshA = a.m_Primitives[i].m_Mesh;
-			const MeshGeometry& meshB = b.m_Primitives[i].m_Mesh;
+			const render::MeshGeometry& meshA = a.m_Primitives[i].m_Mesh;
+			const render::MeshGeometry& meshB = b.m_Primitives[i].m_Mesh;
 
 			if (meshA.m_Vertices.size() != meshB.m_Vertices.size() ||
 				meshA.m_Indices != meshB.m_Indices ||
-				std::memcmp(meshA.m_Vertices.data(), meshB.m_Vertices.data(), meshA.m_Vertices.size() * sizeof(Vertex)) != 0)
+				std::memcmp(meshA.m_Vertices.data(), meshB.m_Vertices.data(),
+					meshA.m_Vertices.size() * sizeof(render::Vertex)) != 0)
 			{
 				return false;
 			}
@@ -98,9 +98,9 @@ namespace
 TEST_CASE("GltfPrimitivesConvertOnTheJobSystemAndEqualTheInlineImport")
 {
 	const std::string text = MakeManyPrimitivesGltf();
-	const auto import = [&](jobs::JobSystem* jobSystem, ModelAsset& model, GltfReport& report)
+	const auto import = [&](jobs::JobSystem* jobSystem, render::ModelAsset& model, render::GltfReport& report)
 	{
-		return ImportGltfMemory
+		return render::ImportGltfMemory
 		(
 			reinterpret_cast<const u8*>(text.data()),
 			text.size(),
@@ -111,8 +111,8 @@ TEST_CASE("GltfPrimitivesConvertOnTheJobSystemAndEqualTheInlineImport")
 		);
 	};
 
-	ModelAsset reference;
-	GltfReport referenceReport;
+	render::ModelAsset reference;
+	render::GltfReport referenceReport;
 	REQUIRE(import(nullptr, reference, referenceReport));
 	CHECK(reference.m_Primitives.size() == TRIANGLE_MESH_COUNT);
 	// the line mesh and its instance are gone
@@ -124,8 +124,8 @@ TEST_CASE("GltfPrimitivesConvertOnTheJobSystemAndEqualTheInlineImport")
 	{
 		jobs::JobSystem jobSystem(workers);
 		const jobs::JobStats before = jobs::GetJobStats(jobSystem);
-		ModelAsset model;
-		GltfReport report;
+		render::ModelAsset model;
+		render::GltfReport report;
 		REQUIRE(import(&jobSystem, model, report));
 		const jobs::JobStats after = jobs::GetJobStats(jobSystem);
 		CHECK(SameModel(model, reference));

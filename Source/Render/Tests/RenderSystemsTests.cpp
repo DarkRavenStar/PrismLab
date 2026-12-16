@@ -13,7 +13,7 @@
 #include "Render/RenderTables.h"
 #include "Render/StressScene.h"
 
-using namespace render;
+namespace rg = render;
 
 namespace
 {
@@ -34,15 +34,15 @@ namespace
 		8,
 		9,
 		1000,
-		CULL_MINIMUM_ITEMS_PER_JOB + 1,
-		3 * CULL_MINIMUM_ITEMS_PER_JOB + 5,
+		rg::CULL_MINIMUM_ITEMS_PER_JOB + 1,
+		3 * rg::CULL_MINIMUM_ITEMS_PER_JOB + 5,
 	};
 	// The cull test's box: |x|, |y|, |z| <= this, grown by the radius. Centres are whole numbers and the radius is a half,
 	// so no sphere sits on a plane and every build (fused multiply-add or not) must give the same rows.
 	constexpr f32 CULL_TEST_BOX_HALF_SIZE = 10.0f;
 	constexpr f32 CULL_TEST_RADIUS = 0.5f;
 
-	bool SameItems(const std::vector<DrawItem>& a, const std::vector<DrawItem>& b)
+	bool SameItems(const std::vector<rg::DrawItem>& a, const std::vector<rg::DrawItem>& b)
 	{
 		if (a.size() != b.size())
 		{
@@ -68,25 +68,26 @@ namespace
 
 	struct SystemFixture
 	{
-		StressScene m_Scene;
-		CullView m_View;
+		rg::StressScene m_Scene;
+		rg::CullView m_View;
 
 		SystemFixture()
 		{
-			CreateStressScene(m_Scene, { .m_InstanceCount = SYSTEM_TEST_INSTANCE_COUNT }, 1.0f);
-			m_View = MakeCullView(m_Scene.m_ViewProjection, m_Scene.m_CameraPosition, m_Scene.m_FarDistance, PassType::FORWARD);
+			rg::CreateStressScene(m_Scene, { .m_InstanceCount = SYSTEM_TEST_INSTANCE_COUNT }, 1.0f);
+			m_View = rg::MakeCullView(m_Scene.m_ViewProjection, m_Scene.m_CameraPosition,
+				m_Scene.m_FarDistance, rg::PassType::FORWARD);
 		}
 		~SystemFixture()
 		{
-			DestroyStressScene(m_Scene);
+			rg::DestroyStressScene(m_Scene);
 		}
 	};
 
 	// A table holding only the five columns the cull reads. The centres walk through and past the test box on every axis,
 	// and the pass masks cycle through none, forward only, depth only and both.
-	InstanceTable MakeCullTestTable(u32 count)
+	rg::InstanceTable MakeCullTestTable(u32 count)
 	{
-		InstanceTable table;
+		rg::InstanceTable table;
 
 		for (u32 row = 0; row < count; ++row)
 		{
@@ -94,17 +95,17 @@ namespace
 			table.m_BoundsY.push_back(static_cast<f32>(static_cast<i32>(row * 5 % 27) - 13));
 			table.m_BoundsZ.push_back(static_cast<f32>(static_cast<i32>(row * 3 % 23) - 11));
 			table.m_BoundsRadius.push_back(CULL_TEST_RADIUS);
-			const u32 forward = (row & 1u) != 0 ? PassBit(PassType::FORWARD) : 0u;
-			const u32 depth = (row & 2u) != 0 ? PassBit(PassType::DEPTH) : 0u;
+			const u32 forward = (row & 1u) != 0 ? rg::PassBit(rg::PassType::FORWARD) : 0u;
+			const u32 depth = (row & 2u) != 0 ? rg::PassBit(rg::PassType::DEPTH) : 0u;
 			table.m_PassMask.push_back(forward | depth);
 		}
 
 		return table;
 	}
 
-	CullView MakeCullTestView(PassType pass)
+	rg::CullView MakeCullTestView(rg::PassType pass)
 	{
-		CullView view;
+		rg::CullView view;
 
 		for (u32 plane = 0; plane < 6; ++plane)
 		{
@@ -120,18 +121,18 @@ namespace
 
 	// The expected rows worked out from the box itself, so the check does not depend on the culling code that the serial
 	// and the parallel path share.
-	std::vector<u32> ExpectedCullRows(const InstanceTable& table, PassType pass)
+	std::vector<u32> ExpectedCullRows(const rg::InstanceTable& table, rg::PassType pass)
 	{
 		const f32 limit = CULL_TEST_BOX_HALF_SIZE + CULL_TEST_RADIUS;
 		std::vector<u32> rows;
 
-		for (u32 row = 0; row < InstanceRowCount(table); ++row)
+		for (u32 row = 0; row < rg::InstanceRowCount(table); ++row)
 		{
 			const bool isInside = std::fabs(table.m_BoundsX[row]) <= limit &&
 				std::fabs(table.m_BoundsY[row]) <= limit &&
 				std::fabs(table.m_BoundsZ[row]) <= limit;
 
-			if (isInside && (table.m_PassMask[row] & PassBit(pass)) != 0)
+			if (isInside && (table.m_PassMask[row] & rg::PassBit(pass)) != 0)
 			{
 				rows.push_back(row);
 			}
@@ -146,30 +147,30 @@ TEST_CASE("CullSystemKeepsEveryVisibleRowInOrderForUnalignedCountsAndPassMasks")
 	for (const u32 workers : WORKER_COUNTS)
 	{
 		jobs::JobSystem jobSystem(workers);
-		const RenderContext context{ .m_Jobs = &jobSystem };
+		const rg::RenderContext context{ .m_Jobs = &jobSystem };
 		// Reused across the counts, like a frame's scratch: rows of an earlier, larger table must not survive.
-		FrameScratch scratch;
+		rg::FrameScratch scratch;
 		std::vector<u32> serialRows;
 		std::vector<u32> parallelRows;
 
 		for (const u32 count : CULL_TEST_COUNTS)
 		{
-			const InstanceTable table = MakeCullTestTable(count);
+			const rg::InstanceTable table = MakeCullTestTable(count);
 
 			// No row carries the SWATCH_ENTRY_SOURCE bit: that pass must come out empty.
-			for (const PassType pass : { PassType::FORWARD, PassType::DEPTH, PassType::SWATCH_ENTRY_SOURCE })
+			for (const rg::PassType pass : { rg::PassType::FORWARD, rg::PassType::DEPTH, rg::PassType::SWATCH_ENTRY_SOURCE })
 			{
 				CAPTURE(workers);
 				CAPTURE(count);
 				CAPTURE(static_cast<u32>(pass));
-				const CullView view = MakeCullTestView(pass);
+				const rg::CullView view = MakeCullTestView(pass);
 				const std::vector<u32> expectedRows = ExpectedCullRows(table, pass);
-				CullInstances(table, view, serialRows);
-				CullSystem(context, table, view, scratch, parallelRows);
+				rg::CullInstances(table, view, serialRows);
+				rg::CullSystem(context, table, view, scratch, parallelRows);
 				CHECK(serialRows == expectedRows);
 				CHECK(parallelRows == expectedRows);
 
-				if (count > 1 && pass != PassType::SWATCH_ENTRY_SOURCE)
+				if (count > 1 && pass != rg::PassType::SWATCH_ENTRY_SOURCE)
 				{
 					// the comparisons above must compare something
 					CHECK_FALSE(expectedRows.empty());
@@ -182,13 +183,13 @@ TEST_CASE("CullSystemKeepsEveryVisibleRowInOrderForUnalignedCountsAndPassMasks")
 TEST_CASE("RenderSystemsMatchTheSerialReferenceAtEveryWorkerCountAndSeed")
 {
 	SystemFixture fixture;
-	const InstanceTable& table = fixture.m_Scene.m_Instances;
-	const MaterialTable& materials = fixture.m_Scene.m_Materials;
+	const rg::InstanceTable& table = fixture.m_Scene.m_Instances;
+	const rg::MaterialTable& materials = fixture.m_Scene.m_Materials;
 
-	FrameScratch referenceScratch;
-	DrawList referenceStream;
-	FrameStats referenceStats;
-	PrepareDrawStream(table, materials, fixture.m_View, referenceScratch, referenceStream, referenceStats);
+	rg::FrameScratch referenceScratch;
+	rg::DrawList referenceStream;
+	rg::FrameStats referenceStats;
+	rg::PrepareDrawStream(table, materials, fixture.m_View, referenceScratch, referenceStream, referenceStats);
 
 	REQUIRE(referenceStats.m_InstancesVisible > 0);
 
@@ -197,11 +198,11 @@ TEST_CASE("RenderSystemsMatchTheSerialReferenceAtEveryWorkerCountAndSeed")
 		for (const u32 seed : STEAL_SEEDS)
 		{
 			jobs::JobSystem jobSystem({ .m_WorkerThreadCount = workers, .m_StealSeed = seed });
-			const RenderContext context{ .m_Jobs = &jobSystem };
-			FrameScratch scratch;
-			DrawList stream;
-			FrameStats stats;
-			PrepareDrawStreamSystem(context, table, materials, fixture.m_View, scratch, stream, stats);
+			const rg::RenderContext context{ .m_Jobs = &jobSystem };
+			rg::FrameScratch scratch;
+			rg::DrawList stream;
+			rg::FrameStats stats;
+			rg::PrepareDrawStreamSystem(context, table, materials, fixture.m_View, scratch, stream, stats);
 
 			CHECK(scratch.m_VisibleRows == referenceScratch.m_VisibleRows);
 			CHECK(SameItems(scratch.m_Items, referenceScratch.m_Items));
@@ -216,47 +217,47 @@ TEST_CASE("RenderSystemsMatchTheSerialReferenceAtEveryWorkerCountAndSeed")
 TEST_CASE("SortSystemCountsAPassAgainOnlyAfterAScatter")
 {
 	// The key bits decide which passes see differing digits, and so which passes move items.
-	constexpr u64 DIGIT_MASK = SORT_DIGIT_COUNT - 1;
+	constexpr u64 DIGIT_MASK = rg::SORT_DIGIT_COUNT - 1;
 	constexpr SortPassCase CASES[] =
 	{
 		{ .m_KeyMask = 0, .m_MovingPassCount = 0 },
 		// The first pass is skipped: the one moving pass still uses the counts of the first scan.
-		{ .m_KeyMask = DIGIT_MASK << (3 * SORT_BITS_PER_PASS), .m_MovingPassCount = 1 },
-		{ .m_KeyMask = DIGIT_MASK | (DIGIT_MASK << (2 * SORT_BITS_PER_PASS)),
+		{ .m_KeyMask = DIGIT_MASK << (3 * rg::SORT_BITS_PER_PASS), .m_MovingPassCount = 1 },
+		{ .m_KeyMask = DIGIT_MASK | (DIGIT_MASK << (2 * rg::SORT_BITS_PER_PASS)),
 			.m_MovingPassCount = 2 },
-		{ .m_KeyMask = ~0ull, .m_MovingPassCount = SORT_PASS_COUNT },
+		{ .m_KeyMask = ~0ull, .m_MovingPassCount = rg::SORT_PASS_COUNT },
 	};
 
 	// several chunks, the last one shorter
-	constexpr u32 ITEM_COUNT = 3 * SORT_MINIMUM_CHUNK_ITEMS + 5;
+	constexpr u32 ITEM_COUNT = 3 * rg::SORT_MINIMUM_CHUNK_ITEMS + 5;
 	// odd: consecutive rows differ in every digit
 	constexpr u64 KEY_SCRAMBLE = 0x9E3779B97F4A7C15ull;
 
 	for (const u32 workers : WORKER_COUNTS)
 	{
 		jobs::JobSystem jobSystem(workers);
-		const RenderContext context{ .m_Jobs = &jobSystem };
+		const rg::RenderContext context{ .m_Jobs = &jobSystem };
 
 		for (const SortPassCase& sortCase : CASES)
 		{
 			CAPTURE(workers);
 			CAPTURE(sortCase.m_MovingPassCount);
-			std::vector<DrawItem> items;
+			std::vector<rg::DrawItem> items;
 
 			for (u32 row = 0; row < ITEM_COUNT; ++row)
 			{
-				DrawItem item{};
+				rg::DrawItem item{};
 				item.m_Key = (row * KEY_SCRAMBLE) & sortCase.m_KeyMask;
 				item.m_InstanceRow = row;
 				items.push_back(item);
 			}
 
-			std::vector<DrawItem> expected = items;
-			std::vector<DrawItem> expectedScratch;
-			SortDrawItems(expected, expectedScratch);
-			FrameScratch scratch;
+			std::vector<rg::DrawItem> expected = items;
+			std::vector<rg::DrawItem> expectedScratch;
+			rg::SortDrawItems(expected, expectedScratch);
+			rg::FrameScratch scratch;
 			const jobs::JobStats before = jobs::GetJobStats(jobSystem);
-			SortSystem(context, items, scratch);
+			rg::SortSystem(context, items, scratch);
 			const jobs::JobStats after = jobs::GetJobStats(jobSystem);
 			CHECK(SameItems(items, expected));
 			// The first scan, one scatter per moving pass, and one count for each moving pass after the first.
@@ -271,20 +272,20 @@ TEST_CASE("SortSystemCountsAPassAgainOnlyAfterAScatter")
 TEST_CASE("RenderSystemsCountTheirRowsInTheJobSystem")
 {
 	SystemFixture fixture;
-	const InstanceTable& table = fixture.m_Scene.m_Instances;
-	const u32 rows = InstanceRowCount(table);
+	const rg::InstanceTable& table = fixture.m_Scene.m_Instances;
+	const u32 rows = rg::InstanceRowCount(table);
 
 	for (const u32 workers : WORKER_COUNTS)
 	{
 		jobs::JobSystem jobSystem(workers);
-		const RenderContext context{ .m_Jobs = &jobSystem };
-		FrameScratch scratch;
+		const rg::RenderContext context{ .m_Jobs = &jobSystem };
+		rg::FrameScratch scratch;
 
 		// Cull: one item per instance row for the cull pass, one per chunk for the gather pass.
 		const jobs::JobStats beforeCull = jobs::GetJobStats(jobSystem);
-		CullSystem(context, table, fixture.m_View, scratch, scratch.m_VisibleRows);
+		rg::CullSystem(context, table, fixture.m_View, scratch, scratch.m_VisibleRows);
 		const jobs::JobStats afterCull = jobs::GetJobStats(jobSystem);
-		const u32 minimumItemsPerJob = CullMinimumItemsPerJob(rows, jobs::ThreadCount(jobSystem));
+		const u32 minimumItemsPerJob = rg::CullMinimumItemsPerJob(rows, jobs::ThreadCount(jobSystem));
 		const u32 chunks = (rows + minimumItemsPerJob - 1) / minimumItemsPerJob;
 		CHECK(afterCull.m_ParallelForItemCount - beforeCull.m_ParallelForItemCount == static_cast<u64>(rows) + chunks);
 
@@ -293,13 +294,13 @@ TEST_CASE("RenderSystemsCountTheirRowsInTheJobSystem")
 		// Keys: one item per visible row.
 		const u32 visibleCount = static_cast<u32>(scratch.m_VisibleRows.size());
 		REQUIRE(visibleCount > 0);
-		DrawItemSystem(context, table, fixture.m_Scene.m_Materials, fixture.m_View, scratch.m_VisibleRows, scratch.m_Items);
+		rg::DrawItemSystem(context, table, fixture.m_Scene.m_Materials, fixture.m_View, scratch.m_VisibleRows, scratch.m_Items);
 
 		const jobs::JobStats afterItems = jobs::GetJobStats(jobSystem);
 		CHECK(afterItems.m_ParallelForItemCount - afterCull.m_ParallelForItemCount == visibleCount);
 
 		// Sort: every ParallelFor of the sort covers all items (a histogram scan, then per pass a count and a scatter).
-		SortSystem(context, scratch.m_Items, scratch);
+		rg::SortSystem(context, scratch.m_Items, scratch);
 		const jobs::JobStats afterSort = jobs::GetJobStats(jobSystem);
 		const u64 sortItems = afterSort.m_ParallelForItemCount - afterItems.m_ParallelForItemCount;
 		CHECK((sortItems >= visibleCount && sortItems % visibleCount == 0));

@@ -1,6 +1,7 @@
 // Source/Core/Allocator.cpp
 // HeapAllocator (mimalloc when built with it), CrtHeapAllocator, PageAllocator (over VirtualMemory.h), Reallocate and
 // CopyString.
+
 #include "Core/Allocator.h"
 
 #include <cstddef>

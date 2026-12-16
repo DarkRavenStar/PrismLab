@@ -1,5 +1,6 @@
 // Source/Editor/MaterialDocument.cpp
 // MaterialDocument: material catalogue as node kinds, recompile on every edit, diagnostics and thumbnails.
+
 #include "Editor/MaterialDocument.h"
 
 #include <algorithm>

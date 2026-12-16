@@ -1,5 +1,6 @@
 // Source/Core/Tests/HashTests.cpp
 // FNV-1a known vectors (32 and 64 bit), constexpr use and the raw-bytes overload.
+
 #include <algorithm>
 #include <chrono>
 #include <set>
@@ -10,36 +11,34 @@
 #include "Core/Assert.h"
 #include "Core/Hash.h"
 
-using namespace core;
-
 TEST_CASE("Fnv1a32KnownVectors")
 {
-	CHECK(Fnv1a32("") == 0x811c9dc5u);
-	CHECK(Fnv1a32("a") == 0xe40c292cu);
-	CHECK(Fnv1a32("foobar") == 0xbf9cf968u);
+	CHECK(core::Fnv1a32("") == 0x811c9dc5u);
+	CHECK(core::Fnv1a32("a") == 0xe40c292cu);
+	CHECK(core::Fnv1a32("foobar") == 0xbf9cf968u);
 }
 
 TEST_CASE("Fnv1a64KnownVectors")
 {
-	CHECK(Fnv1a64("") == 0xcbf29ce484222325ull);
-	CHECK(Fnv1a64("a") == 0xaf63dc4c8601ec8cull);
-	CHECK(Fnv1a64("foobar") == 0x85944171f73967e8ull);
+	CHECK(core::Fnv1a64("") == 0xcbf29ce484222325ull);
+	CHECK(core::Fnv1a64("a") == 0xaf63dc4c8601ec8cull);
+	CHECK(core::Fnv1a64("foobar") == 0x85944171f73967e8ull);
 }
 
 TEST_CASE("Fnv1aIsConstexprAndBytesMatch")
 {
-	constexpr u32 compileTimeHash = Fnv1a32("foobar");
+	constexpr u32 compileTimeHash = core::Fnv1a32("foobar");
 	static_assert(compileTimeHash == 0xbf9cf968u);
 	const char bytes[] = { 'f', 'o', 'o', 'b', 'a', 'r' };
-	CHECK(Fnv1a32(bytes, sizeof(bytes)) == compileTimeHash);
-	CHECK(Fnv1a64(bytes, sizeof(bytes)) == Fnv1a64("foobar"));
+	CHECK(core::Fnv1a32(bytes, sizeof(bytes)) == compileTimeHash);
+	CHECK(core::Fnv1a64(bytes, sizeof(bytes)) == core::Fnv1a64("foobar"));
 }
 
 TEST_CASE("HashBytes64KnownVectorAndProperties")
 {
 	// XXH3_64bits of the empty input with seed 0 (xxHash's own test vector).
-	CHECK(HashBytes64(nullptr, 0) == 0x2D06800538D394C2ull);
-	CHECK(HashBytes64(nullptr, 0, 1) != HashBytes64(nullptr, 0, 0));
+	CHECK(core::HashBytes64(nullptr, 0) == 0x2D06800538D394C2ull);
+	CHECK(core::HashBytes64(nullptr, 0, 1) != core::HashBytes64(nullptr, 0, 0));
 	// Every prefix length from 0 to 400 bytes (the XXH3 code paths change at 16, 128 and 240) hashes differently.
 	std::vector<u8> bytes(400);
 
@@ -52,33 +51,33 @@ TEST_CASE("HashBytes64KnownVectorAndProperties")
 
 	for (size_t size = 0; size <= bytes.size(); ++size)
 	{
-		seen.insert(HashBytes64(bytes.data(), size));
+		seen.insert(core::HashBytes64(bytes.data(), size));
 	}
 
 	CHECK(seen.size() == bytes.size() + 1);
 	// The value does not depend on the alignment of the input.
 	std::vector<u8> shifted(bytes.size() + 1);
 	std::copy(bytes.begin(), bytes.end(), shifted.begin() + 1);
-	CHECK(HashBytes64(shifted.data() + 1, bytes.size()) == HashBytes64(bytes.data(), bytes.size()));
+	CHECK(core::HashBytes64(shifted.data() + 1, bytes.size()) == core::HashBytes64(bytes.data(), bytes.size()));
 }
 
 TEST_CASE("HashBytes64ChainsOrderDependent")
 {
 	const char a[] = "first range";
 	const char b[] = "second range";
-	const u64 ab = HashBytes64(b, sizeof(b), HashBytes64(a, sizeof(a)));
-	const u64 ba = HashBytes64(a, sizeof(a), HashBytes64(b, sizeof(b)));
+	const u64 ab = core::HashBytes64(b, sizeof(b), core::HashBytes64(a, sizeof(a)));
+	const u64 ba = core::HashBytes64(a, sizeof(a), core::HashBytes64(b, sizeof(b)));
 	CHECK(ab != ba);
-	CHECK(ab == HashBytes64(b, sizeof(b), HashBytes64(a, sizeof(a)))); // stable
+	CHECK(ab == core::HashBytes64(b, sizeof(b), core::HashBytes64(a, sizeof(a)))); // stable
 }
 
 TEST_CASE("HashBytes128KnownVector")
 {
-	const Hash128 empty = HashBytes128(nullptr, 0);
+	const core::Hash128 empty = core::HashBytes128(nullptr, 0);
 	CHECK(empty.m_High == 0x99aa06d3014798d8ull); // XXH3_128bits of the empty input
 	CHECK(empty.m_Low == 0x6001c324468d497full);
 	const char text[] = "abc";
-	CHECK(HashBytes128(text, 3).m_Low != HashBytes128(text, 3, 5).m_Low);
+	CHECK(core::HashBytes128(text, 3).m_Low != core::HashBytes128(text, 3, 5).m_Low);
 }
 
 // Not an assertion on speed (machines differ): prints bytes per second of FNV-1a and XXH3 over the same 16 MiB, so a reader of the
@@ -105,7 +104,7 @@ TEST_CASE("HashThroughputFnvVersusXxh3")
 	(
 		[&]
 		{
-			return Fnv1a64(bytes.data(), bytes.size());
+			return core::Fnv1a64(bytes.data(), bytes.size());
 		}
 	);
 
@@ -113,7 +112,7 @@ TEST_CASE("HashThroughputFnvVersusXxh3")
 	(
 		[&]
 		{
-			return HashBytes64(bytes.data(), bytes.size());
+			return core::HashBytes64(bytes.data(), bytes.size());
 		}
 	);
 

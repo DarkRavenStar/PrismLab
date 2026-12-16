@@ -1,5 +1,6 @@
 // Source/Platform/FileWrite.cpp
 // Atomic file replacement (see FileWrite.h). Windows uses the wide API with UTF-8 paths; everything else uses stdio and rename.
+
 #include "Platform/FileWrite.h"
 
 #include <atomic>

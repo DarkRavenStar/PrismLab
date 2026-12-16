@@ -1,5 +1,6 @@
 // Source/Platform/ContentUri.cpp
 // The registered content:// handler (see ContentUri.h).
+
 #include "Platform/ContentUri.h"
 
 #include <atomic>

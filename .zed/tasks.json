@@ -1,7 +1,20 @@
 // Zed tasks (Zed: task: spawn). Same commands as .vscode/tasks.json; run from the worktree root. See Docs/CI.md.
 // The MSVC tasks go through Tools/toolchains.py, which finds Visual Studio (vswhere) and runs the command in its environment,
-// so nothing machine specific lives here. Configure once first: python -IB Tools/toolchains.py run msvc -- cmake --preset msvc
+// so nothing machine specific lives here. The Run Editor task configures the msvc preset when its cache is missing.
 [
+    {
+        "label": "Run Editor",
+        "command": "python",
+        "args": [
+            "-IB",
+            "-c",
+            "import pathlib, subprocess, sys; pathlib.Path('build/msvc/CMakeCache.txt').is_file() or subprocess.check_call([sys.executable, '-IB', 'Tools/toolchains.py', 'run', 'msvc', '--', 'cmake', '--preset', 'msvc']); subprocess.check_call([sys.executable, '-IB', 'Tools/toolchains.py', 'run', 'msvc', '--', 'cmake', '--build', '--preset', 'msvc-release']); subprocess.check_call(['build/msvc/bin/Release/prismlab_editor.exe'])"
+        ],
+        "cwd": "$ZED_WORKTREE_ROOT",
+        "use_new_terminal": false,
+        "allow_concurrent_runs": false,
+        "reveal": "always"
+    },
     {
         "label": "prismlab: configure (msvc)",
         "command": "python",

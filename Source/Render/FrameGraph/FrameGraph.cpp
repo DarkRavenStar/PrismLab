@@ -1,5 +1,6 @@
 // Source/Render/FrameGraph/FrameGraph.cpp
 // Frame graph: declaration, compile (cull, validate, merge, ops, lifetimes, pool slots) and the debug view.
+
 #include "FrameGraph.h"
 
 #include <algorithm>

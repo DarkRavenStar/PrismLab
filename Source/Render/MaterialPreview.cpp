@@ -1,5 +1,6 @@
 // Source/Render/MaterialPreview.cpp
 // Material preview scene: one instance in the DOD tables, drawn by the forward renderer.
+
 #include "MaterialPreview.h"
 
 namespace

@@ -1,5 +1,6 @@
 // Source/Editor/NodeSettingsInspector.cpp
 // Reflection-driven inspector: one ImGui widget per field of a reflect::TypeInfo, attributes decide the drag range and tooltip.
+
 #include "Editor/NodeSettingsInspector.h"
 
 #include <cstdlib>

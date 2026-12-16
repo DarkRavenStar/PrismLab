@@ -7,6 +7,7 @@
 // allocator calls per run and peak bytes (from a core::AllocationTracker in a separate counting run, so the timed runs
 // carry no tracking cost).
 // USAGE: prismlab_material_allocator_bench [--repeat N]     (build Release: cmake --build --preset msvc-release)
+
 #include <algorithm>
 #include <atomic>
 #include <chrono>

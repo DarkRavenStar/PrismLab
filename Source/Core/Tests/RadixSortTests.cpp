@@ -1,6 +1,7 @@
 // Source/Core/Tests/RadixSortTests.cpp
 // RadixSortLsb: the same order as std::stable_sort by the same key bytes, for random keys, partial byte ranges, keys that
 // share every byte (no pass runs) and short lists.
+
 #include <algorithm>
 #include <random>
 #include <vector>
@@ -8,8 +9,6 @@
 #include "doctest/doctest.h"
 
 #include "Core/RadixSort.h"
-
-using namespace core;
 
 namespace
 {
@@ -36,7 +35,7 @@ namespace
 		std::vector<u64> items = values;
 		std::vector<u64> scratch(values.size());
 		const u64* sorted =
-			RadixSortLsb(items.data(), scratch.data(), static_cast<u32>(items.size()), firstByte, byteCount, ByteOf);
+			core::RadixSortLsb(items.data(), scratch.data(), static_cast<u32>(items.size()), firstByte, byteCount, ByteOf);
 
 		std::vector<u64> expected = values;
 		std::stable_sort
@@ -96,12 +95,12 @@ TEST_CASE("RadixSortLsbSkipsBytesEveryKeyShares")
 	// Every key has the same bytes: no pass runs and the items stay where they are.
 	std::vector<u64> items(100, 0x1122334455667788ull);
 	std::vector<u64> scratch(items.size());
-	CHECK(RadixSortLsb(items.data(), scratch.data(), static_cast<u32>(items.size()), 0, 8, ByteOf) == items.data());
+	CHECK(core::RadixSortLsb(items.data(), scratch.data(), static_cast<u32>(items.size()), 0, 8, ByteOf) == items.data());
 
 	// One varying byte: exactly one pass runs, so the result is in the scratch buffer.
 	std::vector<u64> oneByte = { 0x0300, 0x0100, 0x0200 };
 	std::vector<u64> oneByteScratch(oneByte.size());
-	const u64* sorted = RadixSortLsb(oneByte.data(), oneByteScratch.data(), 3, 0, 8, ByteOf);
+	const u64* sorted = core::RadixSortLsb(oneByte.data(), oneByteScratch.data(), 3, 0, 8, ByteOf);
 
 	CHECK(sorted == oneByteScratch.data());
 	CHECK((sorted[0] == 0x0100 && sorted[1] == 0x0200 && sorted[2] == 0x0300));
@@ -111,7 +110,7 @@ TEST_CASE("RadixSortLsbRefusesKeysWiderThanItsHistograms")
 {
 	std::vector<u64> items = { 2, 1 };
 	std::vector<u64> scratch(items.size());
-	CHECK(RadixSortLsb(items.data(), scratch.data(), 2, 0, RADIX_MAX_KEY_BYTES + 1, ByteOf) == items.data());
+	CHECK(core::RadixSortLsb(items.data(), scratch.data(), 2, 0, core::RADIX_MAX_KEY_BYTES + 1, ByteOf) == items.data());
 
 	CHECK((items[0] == 2 && items[1] == 1));
 }

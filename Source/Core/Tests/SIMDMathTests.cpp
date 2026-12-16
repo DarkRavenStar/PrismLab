@@ -3,6 +3,7 @@
 // cannot fuse multiply-adds (x86 without FMA, simd::IS_BITWISE_EXACT) the results are equal; elsewhere (NEON, FMA builds) each
 // result is within MAX_ULP_OF_MAGNITUDE * FLT_EPSILON * (sum of the absolute values of the terms of its dot product), the
 // bound a single changed rounding of the last addition cannot exceed.
+
 #include <cfloat>
 #include <cmath>
 #include <limits>
@@ -13,7 +14,6 @@
 
 #include "Core/Math.h"
 
-using namespace core;
 
 namespace
 {
@@ -44,7 +44,7 @@ namespace
 
 	bool IsClose(f32 simdValue, f32 scalarValue, f32 magnitude)
 	{
-		if (simd::IS_BITWISE_EXACT)
+		if (core::simd::IS_BITWISE_EXACT)
 		{
 			return simdValue == scalarValue; // equal values; +0 and -0 count as equal
 		}
@@ -52,9 +52,9 @@ namespace
 		return std::fabs(simdValue - scalarValue) <= MAX_ULP_OF_MAGNITUDE * FLT_EPSILON * magnitude;
 	}
 
-	Affine RandomAffine(RandomSource& random)
+	core::Affine RandomAffine(RandomSource& random)
 	{
-		Affine a;
+		core::Affine a;
 
 		for (f32& value : a.m_Values)
 		{
@@ -64,9 +64,9 @@ namespace
 		return a;
 	}
 
-	Mat4 RandomMat4(RandomSource& random)
+	core::Mat4 RandomMat4(RandomSource& random)
 	{
-		Mat4 m;
+		core::Mat4 m;
 
 		for (f32& value : m.m_Values)
 		{
@@ -76,7 +76,7 @@ namespace
 		return m;
 	}
 
-	Vec3 RandomVec3(RandomSource& random, f32 extent)
+	core::Vec3 RandomVec3(RandomSource& random, f32 extent)
 	{
 		return
 		{
@@ -87,21 +87,21 @@ namespace
 	}
 
 	// Sum of |a * b| of the dot product of one row with a point (x, y, z, 1): the magnitude the error bound scales with.
-	f32 RowMagnitude(const f32* row, Vec3 p)
+	f32 RowMagnitude(const f32* row, core::Vec3 p)
 	{
 		return std::fabs(row[0] * p.x) + std::fabs(row[1] * p.y) + std::fabs(row[2] * p.z) + std::fabs(row[3]);
 	}
 
 	const u32 COUNTS[] = { 0, 1, 3, 4, 5, 7, 8, 9, 15, 16, 17, 31, 100, 1001 };
 
-	Frustum MakeTestFrustum()
+	core::Frustum MakeTestFrustum()
 	{
-		const Mat4 projection = Perspective(PI * 0.4f, 1.6f, 0.5f, 60.0f);
+		const core::Mat4 projection = core::Perspective(core::PI * 0.4f, 1.6f, 0.5f, 60.0f);
 
-		return ExtractFrustum(Multiply
+		return core::ExtractFrustum(core::Multiply
 		(
 			projection,
-			LookAt
+			core::LookAt
 			(
 				{
 					.x = 3,
@@ -123,7 +123,7 @@ namespace
 	}
 
 	// Smallest |distance + radius| over the planes: how close a sphere is to flipping a cull decision.
-	f32 BoundaryMargin(const Frustum& frustum, Vec3 c, f32 radius)
+	f32 BoundaryMargin(const core::Frustum& frustum, core::Vec3 c, f32 radius)
 	{
 		f32 margin = 1e30f;
 
@@ -138,9 +138,10 @@ namespace
 
 TEST_CASE("SimdBackendIsNamed")
 {
-	MESSAGE("SIMD backend: " << simd::LevelName(simd::ACTIVE_LEVEL) << ", bitwise exact: " << simd::IS_BITWISE_EXACT);
+	MESSAGE("SIMD backend: " << core::simd::LevelName(core::simd::ACTIVE_LEVEL)
+		<< ", bitwise exact: " << core::simd::IS_BITWISE_EXACT);
 
-	CHECK(std::string(simd::LevelName(simd::ACTIVE_LEVEL)).size() > 0);
+	CHECK(std::string(core::simd::LevelName(core::simd::ACTIVE_LEVEL)).size() > 0);
 }
 
 TEST_CASE("SimdVectorOperationsMatchScalarMath")
@@ -148,35 +149,37 @@ TEST_CASE("SimdVectorOperationsMatchScalarMath")
 	const f32 a[4] = { 1.5f, -2.0f, 0.25f, 8.0f };
 	const f32 b[4] = { -0.5f, 4.0f, 0.25f, -8.0f };
 	f32 out[4];
-	simd::Store(out, simd::Add(simd::Load(a), simd::Load(b)));
+	core::simd::Store(out, core::simd::Add(core::simd::Load(a), core::simd::Load(b)));
 	CHECK((out[0] == 1.0f && out[1] == 2.0f && out[2] == 0.5f && out[3] == 0.0f));
-	simd::Store(out, simd::Mul(simd::Load(a), simd::Load(b)));
+	core::simd::Store(out, core::simd::Mul(core::simd::Load(a), core::simd::Load(b)));
 	CHECK((out[0] == -0.75f && out[1] == -8.0f && out[2] == 0.0625f && out[3] == -64.0f));
-	simd::Store(out, simd::Abs(simd::Load(b)));
+	core::simd::Store(out, core::simd::Abs(core::simd::Load(b)));
 	CHECK((out[0] == 0.5f && out[1] == 4.0f && out[2] == 0.25f && out[3] == 8.0f));
-	simd::Store(out, simd::Abs(simd::Splat(-0.0f)));
+	core::simd::Store(out, core::simd::Abs(core::simd::Splat(-0.0f)));
 	CHECK_FALSE(std::signbit(out[0])); // every backend clears the sign of a negative zero
-	simd::Store(out, simd::Sqrt(simd::Set(4.0f, 9.0f, 0.0f, 2.25f)));
+	core::simd::Store(out, core::simd::Sqrt(core::simd::Set(4.0f, 9.0f, 0.0f, 2.25f)));
 	CHECK((out[0] == 2.0f && out[1] == 3.0f && out[2] == 0.0f && out[3] == 1.5f));
 	// GreaterEqual: lanes 0, 2 and 3 true (1.5 >= -0.5, 0.25 >= 0.25, 8 >= -8); lane 1 false (-2 < 4).
-	CHECK(simd::MoveMask(simd::GreaterEqual(simd::Load(a), simd::Load(b))) == 13u);
-	simd::Store(out, simd::Select(simd::GreaterEqual(simd::Load(a), simd::Load(b)), simd::Splat(1.0f), simd::Splat(2.0f)));
+	CHECK(core::simd::MoveMask(core::simd::GreaterEqual(core::simd::Load(a), core::simd::Load(b))) == 13u);
+	core::simd::Store(out, core::simd::Select(
+		core::simd::GreaterEqual(core::simd::Load(a), core::simd::Load(b)),
+		core::simd::Splat(1.0f), core::simd::Splat(2.0f)));
 
 	CHECK((out[0] == 1.0f && out[1] == 2.0f && out[2] == 1.0f && out[3] == 1.0f));
 	// Greater: lanes 0 and 3 (1.5 > -0.5, 8 > -8); Less: lane 1 only (-2 < 4). Equal lanes (lane 2) and NaN are false for both.
-	CHECK(simd::MoveMask(simd::Greater(simd::Load(a), simd::Load(b))) == 9u);
-	CHECK(simd::MoveMask(simd::Less(simd::Load(a), simd::Load(b))) == 2u);
-	const simd::Float4 notANumber = simd::Splat(std::numeric_limits<f32>::quiet_NaN());
-	CHECK(simd::MoveMask(simd::Greater(notANumber, simd::Load(b))) == 0u);
-	CHECK(simd::MoveMask(simd::Less(simd::Load(a), notANumber)) == 0u);
-	simd::Float4 r0 = simd::Set(0, 1, 2, 3);
-	simd::Float4 r1 = simd::Set(4, 5, 6, 7);
-	simd::Float4 r2 = simd::Set(8, 9, 10, 11);
-	simd::Float4 r3 = simd::Set(12, 13, 14, 15);
-	simd::Transpose4x4(r0, r1, r2, r3);
-	simd::Store(out, r1);
+	CHECK(core::simd::MoveMask(core::simd::Greater(core::simd::Load(a), core::simd::Load(b))) == 9u);
+	CHECK(core::simd::MoveMask(core::simd::Less(core::simd::Load(a), core::simd::Load(b))) == 2u);
+	const core::simd::Float4 notANumber = core::simd::Splat(std::numeric_limits<f32>::quiet_NaN());
+	CHECK(core::simd::MoveMask(core::simd::Greater(notANumber, core::simd::Load(b))) == 0u);
+	CHECK(core::simd::MoveMask(core::simd::Less(core::simd::Load(a), notANumber)) == 0u);
+	core::simd::Float4 r0 = core::simd::Set(0, 1, 2, 3);
+	core::simd::Float4 r1 = core::simd::Set(4, 5, 6, 7);
+	core::simd::Float4 r2 = core::simd::Set(8, 9, 10, 11);
+	core::simd::Float4 r3 = core::simd::Set(12, 13, 14, 15);
+	core::simd::Transpose4x4(r0, r1, r2, r3);
+	core::simd::Store(out, r1);
 	CHECK((out[0] == 1.0f && out[1] == 5.0f && out[2] == 9.0f && out[3] == 13.0f));
-	simd::Store(out, r3);
+	core::simd::Store(out, r3);
 	CHECK((out[0] == 3.0f && out[1] == 7.0f && out[2] == 11.0f && out[3] == 15.0f));
 }
 
@@ -186,10 +189,10 @@ TEST_CASE("SimdMat4MultiplyMatchesScalar")
 
 	for (u32 round = 0; round < ROUNDS; ++round)
 	{
-		const Mat4 a = RandomMat4(random);
-		const Mat4 b = RandomMat4(random);
-		const Mat4 fast = Multiply(a, b);
-		const Mat4 reference = scalar::Multiply(a, b);
+		const core::Mat4 a = RandomMat4(random);
+		const core::Mat4 b = RandomMat4(random);
+		const core::Mat4 fast = core::Multiply(a, b);
+		const core::Mat4 reference = core::scalar::Multiply(a, b);
 
 		for (u32 row = 0; row < 4; ++row)
 		{
@@ -214,15 +217,15 @@ TEST_CASE("SimdMat4TimesVec4MatchesScalar")
 
 	for (u32 round = 0; round < ROUNDS; ++round)
 	{
-		const Mat4 m = RandomMat4(random);
-		const Vec4 v =
+		const core::Mat4 m = RandomMat4(random);
+		const core::Vec4 v =
 		{ .x = random.Range(-9, 9),
 						 .y = random.Range(-9, 9),
 						 .z = random.Range(-9, 9),
 						 .w = random.Range(-9, 9) };
 
-		const Vec4 fast = Multiply(m, v);
-		const Vec4 reference = scalar::Multiply(m, v);
+		const core::Vec4 fast = core::Multiply(m, v);
+		const core::Vec4 reference = core::scalar::Multiply(m, v);
 		const f32 inputs[4] = { v.x, v.y, v.z, v.w };
 		const f32 fastValues[4] = { fast.x, fast.y, fast.z, fast.w };
 		const f32 referenceValues[4] = { reference.x, reference.y, reference.z, reference.w };
@@ -247,22 +250,22 @@ TEST_CASE("SimdComposeMatchesScalarAndBatchMayRunInPlace")
 
 	for (u32 round = 0; round < ROUNDS; ++round)
 	{
-		const Affine outer = RandomAffine(random);
-		std::vector<Affine> inners(1 + round % 9);
+		const core::Affine outer = RandomAffine(random);
+		std::vector<core::Affine> inners(1 + round % 9);
 
-		for (Affine& inner : inners)
+		for (core::Affine& inner : inners)
 		{
 			inner = RandomAffine(random);
 		}
 
-		std::vector<Affine> batch = inners;
+		std::vector<core::Affine> batch = inners;
 		// in place
-		ComposeAffines(outer, batch.data(), static_cast<u32>(batch.size()), batch.data());
+		core::ComposeAffines(outer, batch.data(), static_cast<u32>(batch.size()), batch.data());
 
 		for (size_t i = 0; i < inners.size(); ++i)
 		{
-			const Affine single = Compose(outer, inners[i]);
-			const Affine reference = scalar::Compose(outer, inners[i]);
+			const core::Affine single = core::Compose(outer, inners[i]);
+			const core::Affine reference = core::scalar::Compose(outer, inners[i]);
 
 			for (u32 row = 0; row < 3; ++row)
 			{
@@ -291,9 +294,9 @@ TEST_CASE("SimdTransformPointsMatchScalar")
 
 	for (const u32 count : COUNTS)
 	{
-		const Affine a = RandomAffine(random);
+		const core::Affine a = RandomAffine(random);
 		std::vector<f32> x(count), y(count), z(count);
-		std::vector<Vec3> points(count);
+		std::vector<core::Vec3> points(count);
 
 		for (u32 i = 0; i < count; ++i)
 		{
@@ -304,12 +307,12 @@ TEST_CASE("SimdTransformPointsMatchScalar")
 		}
 
 		std::vector<f32> outX(count), outY(count), outZ(count);
-		TransformPoints(a, x.data(), y.data(), z.data(), count, outX.data(), outY.data(), outZ.data());
+		core::TransformPoints(a, x.data(), y.data(), z.data(), count, outX.data(), outY.data(), outZ.data());
 
-		std::vector<Vec3> outPoints(count);
-		TransformPoints(a, points.data(), count, outPoints.data());
+		std::vector<core::Vec3> outPoints(count);
+		core::TransformPoints(a, points.data(), count, outPoints.data());
 		std::vector<f32> inPlaceX = x, inPlaceY = y, inPlaceZ = z;
-		TransformPoints
+		core::TransformPoints
 		(
 			a,
 			inPlaceX.data(),
@@ -323,7 +326,7 @@ TEST_CASE("SimdTransformPointsMatchScalar")
 
 		for (u32 i = 0; i < count; ++i)
 		{
-			const Vec3 reference = TransformPoint(a, points[i]);
+			const core::Vec3 reference = core::TransformPoint(a, points[i]);
 			const f32 magnitudeX = RowMagnitude(a.m_Values, points[i]);
 			const f32 magnitudeY = RowMagnitude(a.m_Values + 4, points[i]);
 			const f32 magnitudeZ = RowMagnitude(a.m_Values + 8, points[i]);
@@ -344,14 +347,14 @@ TEST_CASE("TransformSphereCoversAShearedSphere")
 {
 	// A rotation of 45 degrees about Y under a parent that scales X by 2: the columns are no longer perpendicular and
 	// the longest one is 1.58, while the unit sphere reaches 2 along X.
-	Affine sheared = MakeAffine
+	Affine sheared = core::MakeAffine
 	(
 		{
 			.x = 0,
 			.y = 0,
 			.z = 0,
 		},
-		PI * 0.25f,
+		core::PI * 0.25f,
 		1.0f
 	);
 
@@ -360,15 +363,15 @@ TEST_CASE("TransformSphereCoversAShearedSphere")
 		sheared.m_Values[column] *= 2.0f;
 	}
 
-	const Sphere unit{
+	const core::Sphere unit{
 		.m_Center = {},
 		.m_Radius = 1.0f,
 	}; // at the origin
 
-	CHECK(TransformSphere(unit, sheared).m_Radius == doctest::Approx(2.0f));
-	CHECK(scalar::TransformSphere(unit, sheared).m_Radius == doctest::Approx(2.0f));
+	CHECK(core::TransformSphere(unit, sheared).m_Radius == doctest::Approx(2.0f));
+	CHECK(core::scalar::TransformSphere(unit, sheared).m_Radius == doctest::Approx(2.0f));
 	// Perpendicular axes keep the exact scale.
-	CHECK(TransformSphere(unit, MakeAffine({ 1, 2, 3 }, 0.7f, 3.0f)).m_Radius == doctest::Approx(3.0f));
+	CHECK(core::TransformSphere(unit, core::MakeAffine({ 1, 2, 3 }, 0.7f, 3.0f)).m_Radius == doctest::Approx(3.0f));
 
 	// Any transform: no point of the sphere's surface ends up outside the result.
 	constexpr f32 ROUNDING_SLACK = 1.0001f;
@@ -376,14 +379,14 @@ TEST_CASE("TransformSphereCoversAShearedSphere")
 
 	for (u32 round = 0; round < ROUNDS; ++round)
 	{
-		const Affine a = RandomAffine(random);
-		const Sphere bounds = TransformSphere(unit, a);
+		const core::Affine a = RandomAffine(random);
+		const core::Sphere bounds = core::TransformSphere(unit, a);
 
 		for (u32 sample = 0; sample < 32; ++sample)
 		{
-			const Vec3 surface = Normalize(RandomVec3(random, 1.0f));
-			const Vec3 moved = TransformPoint(a, surface);
-			CHECK(Length(moved - bounds.m_Center) <= bounds.m_Radius * ROUNDING_SLACK);
+			const core::Vec3 surface = core::Normalize(RandomVec3(random, 1.0f));
+			const core::Vec3 moved = core::TransformPoint(a, surface);
+			CHECK(core::Length(moved - bounds.m_Center) <= bounds.m_Radius * ROUNDING_SLACK);
 		}
 	}
 }
@@ -395,8 +398,8 @@ TEST_CASE("SimdTransformSphereAndBatchMatchScalar")
 	for (u32 round = 0; round < ROUNDS; ++round)
 	{
 		const u32 count = 1 + round % 13;
-		std::vector<Sphere> locals(count);
-		std::vector<Affine> transforms(count);
+		std::vector<core::Sphere> locals(count);
+		std::vector<core::Affine> transforms(count);
 
 		for (u32 i = 0; i < count; ++i)
 		{
@@ -406,22 +409,22 @@ TEST_CASE("SimdTransformSphereAndBatchMatchScalar")
 			transforms[i] = RandomAffine(random);
 		}
 
-		std::vector<Sphere> batch(count);
-		TransformSpheres(locals.data(), transforms.data(), count, batch.data());
+		std::vector<core::Sphere> batch(count);
+		core::TransformSpheres(locals.data(), transforms.data(), count, batch.data());
 
 		for (u32 i = 0; i < count; ++i)
 		{
-			const Sphere single = TransformSphere(locals[i], transforms[i]);
-			const Sphere reference = scalar::TransformSphere(locals[i], transforms[i]);
+			const core::Sphere single = core::TransformSphere(locals[i], transforms[i]);
+			const core::Sphere reference = core::scalar::TransformSphere(locals[i], transforms[i]);
 			const f32* m = transforms[i].m_Values;
 			const f32 scaleMagnitude = std::sqrt(m[0] * m[0] + m[4] * m[4] + m[8] * m[8]) +
 				std::sqrt(m[1] * m[1] + m[5] * m[5] + m[9] * m[9]) +
 				std::sqrt(m[2] * m[2] + m[6] * m[6] + m[10] * m[10]);
 
 			const f32 radiusMagnitude = locals[i].m_Radius * scaleMagnitude;
-			const Sphere candidates[2] = { single, batch[i] };
+			const core::Sphere candidates[2] = { single, batch[i] };
 
-			for (const Sphere& candidate : candidates)
+			for (const core::Sphere& candidate : candidates)
 			{
 				CHECK(IsClose(candidate.m_Center.x, reference.m_Center.x, RowMagnitude(m, locals[i].m_Center)));
 
@@ -442,10 +445,10 @@ TEST_CASE("SimdTransformAabbMatchesScalarAndEnclosesTheCorners")
 
 	for (u32 round = 0; round < ROUNDS; ++round)
 	{
-		const Affine a = RandomAffine(random);
-		const Vec3 corner = RandomVec3(random, 10.0f);
-		const Vec3 other = RandomVec3(random, 10.0f);
-		const Aabb box =
+		const core::Affine a = RandomAffine(random);
+		const core::Vec3 corner = RandomVec3(random, 10.0f);
+		const core::Vec3 other = RandomVec3(random, 10.0f);
+		const core::Aabb box =
 		{
 			.m_Min =
 			{ .x = std::fmin(corner.x, other.x),
@@ -457,8 +460,8 @@ TEST_CASE("SimdTransformAabbMatchesScalarAndEnclosesTheCorners")
 					   .z = std::fmax(corner.z, other.z) },
 		};
 
-		const Aabb fast = TransformAabb(a, box);
-		const Aabb reference = scalar::TransformAabb(a, box);
+		const core::Aabb fast = core::TransformAabb(a, box);
+		const core::Aabb reference = core::scalar::TransformAabb(a, box);
 		// |matrix| <= 4, |coordinates| <= 10 plus the extent: a generous bound
 		const f32 magnitude = 4.0f * 4.0f * 30.0f;
 		CHECK(IsClose(fast.m_Min.x, reference.m_Min.x, magnitude));
@@ -471,7 +474,7 @@ TEST_CASE("SimdTransformAabbMatchesScalarAndEnclosesTheCorners")
 		// Property: every transformed corner lies inside the result (up to rounding).
 		for (u32 corners = 0; corners < 8; ++corners)
 		{
-			const Vec3 p = TransformPoint
+			const core::Vec3 p = core::TransformPoint
 			(
 				a,
 				{ .x = (corners & 1u) ? box.m_Max.x : box.m_Min.x,
@@ -492,7 +495,7 @@ TEST_CASE("SimdTransformAabbMatchesScalarAndEnclosesTheCorners")
 TEST_CASE("SimdCullSpheresMatchesScalar")
 {
 	RandomSource random;
-	const Frustum frustum = MakeTestFrustum();
+	const core::Frustum frustum = MakeTestFrustum();
 	constexpr u32 PASS_BIT = 2;
 
 	for (const u32 count : COUNTS)
@@ -502,7 +505,7 @@ TEST_CASE("SimdCullSpheresMatchesScalar")
 
 		for (u32 i = 0; i < count; ++i)
 		{
-			const Vec3 c = RandomVec3(random, 60.0f);
+			const core::Vec3 c = RandomVec3(random, 60.0f);
 			x[i] = c.x;
 			y[i] = c.y;
 			z[i] = c.z;
@@ -515,9 +518,9 @@ TEST_CASE("SimdCullSpheresMatchesScalar")
 			const u32* mask = useMask ? passMask.data() : nullptr;
 			std::vector<u32> fastRows(count + 1), referenceRows(count + 1);
 			const u32 fastCount =
-				CullSpheres(frustum, x.data(), y.data(), z.data(), radius.data(), mask, PASS_BIT, count, fastRows.data());
+				core::CullSpheres(frustum, x.data(), y.data(), z.data(), radius.data(), mask, PASS_BIT, count, fastRows.data());
 
-			const u32 referenceCount = scalar::CullSpheres
+			const u32 referenceCount = core::scalar::CullSpheres
 			(
 				frustum,
 				x.data(),
@@ -549,7 +552,7 @@ TEST_CASE("SimdCullSpheresMatchesScalar")
 			{
 				if (inFast[i] != inReference[i])
 				{
-					CHECK_FALSE(simd::IS_BITWISE_EXACT);
+					CHECK_FALSE(core::simd::IS_BITWISE_EXACT);
 					CHECK(BoundaryMargin(frustum, { x[i], y[i], z[i] }, radius[i]) < CULL_BOUNDARY_TOLERANCE);
 				}
 
@@ -559,7 +562,7 @@ TEST_CASE("SimdCullSpheresMatchesScalar")
 				}
 			}
 
-			if (simd::IS_BITWISE_EXACT)
+			if (core::simd::IS_BITWISE_EXACT)
 			{
 				CHECK(fastCount == referenceCount);
 			}
@@ -570,13 +573,13 @@ TEST_CASE("SimdCullSpheresMatchesScalar")
 TEST_CASE("SimdCullSpheresAgreesWithIsSphereInFrustumAwayFromPlanes")
 {
 	RandomSource random;
-	const Frustum frustum = MakeTestFrustum();
+	const core::Frustum frustum = MakeTestFrustum();
 	constexpr u32 COUNT = 500;
 	std::vector<f32> x(COUNT), y(COUNT), z(COUNT), radius(COUNT);
 
 	for (u32 i = 0; i < COUNT; ++i)
 	{
-		const Vec3 c = RandomVec3(random, 60.0f);
+		const core::Vec3 c = RandomVec3(random, 60.0f);
 		x[i] = c.x;
 		y[i] = c.y;
 		z[i] = c.z;
@@ -584,13 +587,13 @@ TEST_CASE("SimdCullSpheresAgreesWithIsSphereInFrustumAwayFromPlanes")
 	}
 
 	std::vector<u32> rows(COUNT);
-	const u32 visible = CullSpheres(frustum, x.data(), y.data(), z.data(), radius.data(), nullptr, 0, COUNT, rows.data());
+	const u32 visible = core::CullSpheres(frustum, x.data(), y.data(), z.data(), radius.data(), nullptr, 0, COUNT, rows.data());
 
 	u32 cursor = 0;
 
 	for (u32 i = 0; i < COUNT; ++i)
 	{
-		const bool expected = IsSphereInFrustum
+		const bool expected = core::IsSphereInFrustum
 		(
 			frustum,
 			{
@@ -633,10 +636,10 @@ TEST_CASE("SimdTransformVec4sMatchesScalarAndMayRunInPlace")
 
 	for (const u32 count : COUNTS)
 	{
-		const Mat4 m = RandomMat4(random);
-		std::vector<Vec4> in(count);
+		const core::Mat4 m = RandomMat4(random);
+		std::vector<core::Vec4> in(count);
 
-		for (Vec4& v : in)
+		for (core::Vec4& v : in)
 		{
 			v =
 			{
@@ -647,10 +650,10 @@ TEST_CASE("SimdTransformVec4sMatchesScalarAndMayRunInPlace")
 			};
 		}
 
-		std::vector<Vec4> out(count), reference(count), inPlace = in;
-		TransformVec4s(m, in.data(), count, out.data());
-		scalar::TransformVec4s(m, in.data(), count, reference.data());
-		TransformVec4s(m, inPlace.data(), count, inPlace.data());
+		std::vector<core::Vec4> out(count), reference(count), inPlace = in;
+		core::TransformVec4s(m, in.data(), count, out.data());
+		core::scalar::TransformVec4s(m, in.data(), count, reference.data());
+		core::TransformVec4s(m, inPlace.data(), count, inPlace.data());
 
 		for (u32 i = 0; i < count; ++i)
 		{
@@ -659,10 +662,10 @@ TEST_CASE("SimdTransformVec4sMatchesScalarAndMayRunInPlace")
 			const f32 expected[4] = { reference[i].x, reference[i].y, reference[i].z, reference[i].w };
 
 			const f32 viaMultiply[4] =
-			{ Multiply(m, in[i]).x,
-										 Multiply(m, in[i]).y,
-										 Multiply(m, in[i]).z,
-										 Multiply(m, in[i]).w };
+			{ core::Multiply(m, in[i]).x,
+										 core::Multiply(m, in[i]).y,
+										 core::Multiply(m, in[i]).z,
+										 core::Multiply(m, in[i]).w };
 
 			const f32 inPlaceValues[4] = { inPlace[i].x, inPlace[i].y, inPlace[i].z, inPlace[i].w };
 

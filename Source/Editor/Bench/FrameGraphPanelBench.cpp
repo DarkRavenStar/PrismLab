@@ -2,6 +2,7 @@
 // Not a CTest test: the cost of rebuilding the Frame Graph panel's canvas rows (editor::SetFrameGraph), which a running
 // renderer triggers whenever its plan changes. Measures the demo frame and synthetic plans of many passes whose textures are
 // written once and read by later passes. Run the Release build: prismlab_frame_graph_panel_bench.
+
 #include <algorithm>
 #include <chrono>
 #include <cstdio>

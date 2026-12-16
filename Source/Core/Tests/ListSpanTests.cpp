@@ -1,16 +1,15 @@
 // Source/Core/Tests/ListSpanTests.cpp
 // ListSpan<T>: braced list argument, C array, std::span and std::vector conversions.
+
 #include <vector>
 
 #include "doctest/doctest.h"
 
 #include "Core/ListSpan.h"
 
-using namespace core;
-
 namespace
 {
-	int Sum(ListSpan<int> values)
+	int Sum(core::ListSpan<int> values)
 	{
 		int total = 0;
 
@@ -35,6 +34,6 @@ TEST_CASE("ListSpanTakesArraysAndSpans")
 	CHECK(Sum(array) == 9);
 	std::vector<int> numbers{ 1, 1, 1, 1 };
 	CHECK(Sum(std::span<const int>(numbers)) == 4);
-	ListSpan<int> span = std::span<const int>(array);
+	core::ListSpan<int> span = std::span<const int>(array);
 	CHECK((span.m_Count == 2 && span[1] == 5 && !span.IsEmpty()));
 }

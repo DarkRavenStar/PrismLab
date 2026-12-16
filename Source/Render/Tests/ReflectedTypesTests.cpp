@@ -1,6 +1,7 @@
 // Source/Render/Tests/ReflectedTypesTests.cpp
 // The renderer's settings and statistics types are in the application's registry: the inspector, the JSON files, the
 // command line and the profile plots read them from there.
+
 #include <string>
 
 #include "doctest/doctest.h"
@@ -12,12 +13,10 @@
 #include "Render/RenderReflection.h"
 #include "Render/StressScene.h"
 
-using namespace render;
-
 TEST_CASE("RendererTypesAreRegisteredAndFinalize")
 {
 	reflect::Registry registry = reflect::MakeRegistry();
-	RegisterRenderReflection(registry);
+	render::RegisterRenderReflection(registry);
 	std::string errors;
 	const bool isFinalized = reflect::FinalizeRegistry(registry, &errors);
 	CHECK_MESSAGE(isFinalized, errors.c_str());

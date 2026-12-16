@@ -78,9 +78,21 @@
             "problemMatcher": []
         },
         {
+            "label": "msvc: configure if missing",
+            "type": "process",
+            "command": "python",
+            "args": [
+                "-IB", "-c",
+                "import pathlib, subprocess, sys; pathlib.Path('build/msvc/CMakeCache.txt').is_file() or subprocess.check_call([sys.executable, '-IB', 'Tools/toolchains.py', 'run', 'msvc', '--', 'cmake', '--preset', 'msvc'])"
+            ],
+            "options": { "cwd": "${workspaceFolder}" },
+            "problemMatcher": []
+        },
+        {
             "label": "msvc: build",
             "type": "shell",
             "command": "python -IB Tools/toolchains.py run msvc -- cmake --build --preset msvc",
+            "dependsOn": "msvc: configure if missing",
             "problemMatcher": [
                 "$msCompile"
             ]
@@ -96,6 +108,7 @@
             "label": "msvc: build (release)",
             "type": "shell",
             "command": "python -IB Tools/toolchains.py run msvc -- cmake --build --preset msvc-release",
+            "dependsOn": "msvc: configure if missing",
             "problemMatcher": [
                 "$msCompile"
             ]

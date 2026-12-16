@@ -9,10 +9,13 @@
 //   * from the third frame of a static view on, the history holds only the not-hidden instances: drawn + occluded = the CPU's
 //     frustum-visible count, exactly (a repeat after a turn too, as the history of the frame before is the same view);
 //   * every frame after the first: occluded > 0 (the test does cull), drawn between "frustum - occluded" and "frustum".
-// Before the frames, the pyramid alone: for depth buffers of odd and even sizes up to full 11- and 12-level chains, every level the
+// Before the frames, the pyramid alone: for depth buffers of odd and even sizes up to full 11- and 12-level chains, every
+// level the
 // compute kernel builds (Shaders/Hiz.hlsl, HIZ_LEVELS_PER_PASS levels per dispatch) equals the CPU's (BuildHizPyramid) byte for
 // byte, the edge texels of odd sizes and of group tiles included.
-//   prismlab_render_occlusion_gpu_tests [--backend vulkan|sdlgpu|direct3d12|sdlgpu-vulkan] [--disable-tier bindless,...|all]     exit 0 = pass, 1 = fail, 77 = skipped
+//   prismlab_render_occlusion_gpu_tests [--backend vulkan|sdlgpu|direct3d12|sdlgpu-vulkan] [--disable-tier
+//   bindless,...|all]     exit 0 = pass, 1 = fail, 77 = skipped
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -31,8 +34,6 @@
 #include "Render/RenderSystems.h"
 #include "Render/RenderTables.h"
 #include "Render/Renderer.h"
-
-using namespace render;
 
 namespace
 {
@@ -88,7 +89,8 @@ namespace
 			.m_Height =
 			31 }, // level 0 one texel past a group tile (32) on one side, inside it on the other
 		{ .m_Width = 129, .m_Height = 65 }, // the second pass starts from an odd level 3 (9 x 5)
-		// Full chains: 11 levels (passes of 4, 4 and 3: the last pass binds a spare texture) and 12 levels (three full passes), odd
+		// Full chains: 11 levels (passes of 4, 4 and 3: the last pass binds a spare texture) and 12 levels (three full
+		// passes), odd
 		// on every level of the second.
 		{ .m_Width = 1920, .m_Height = 1080 },
 		{ .m_Width = 2049, .m_Height = 1025 },
@@ -114,43 +116,43 @@ namespace
 	}
 
 	// True when every level the compute kernel builds for a depth buffer of this size equals BuildHizPyramid's.
-	bool IsGPUPyramidEqualToCPU(Device& device, GPUCuller& culler, const DepthSize& size)
+	bool IsGPUPyramidEqualToCPU(render::Device& device, render::GPUCuller& culler, const DepthSize& size)
 	{
 		const std::vector<f32> depth = MakeDepthPattern(size.m_Width, size.m_Height);
-		HizPyramid reference;
-		BuildHizPyramid(depth.data(), size.m_Width, size.m_Height, reference);
+		render::HizPyramid reference;
+		render::BuildHizPyramid(depth.data(), size.m_Width, size.m_Height, reference);
 		// The source stands in for the depth buffer: it has the same nearest, clamping sampler and, unlike it, takes an upload.
-		const TextureHandle source = CreateTexture
+		const render::TextureHandle source = render::CreateTexture
 		(
 			device,
 			{ .m_DebugName = "HizTestDepth",
 			  .m_Width = size.m_Width,
 			  .m_Height = size.m_Height,
-			  .m_Format = TextureFormat::R32F,
+			  .m_Format = render::TextureFormat::R32F,
 			  .m_IsComputeWritable = true }
 		);
 
-		TextureHandle levels[HIZ_MAX_LEVELS];
+		render::TextureHandle levels[render::HIZ_MAX_LEVELS];
 		bool isOk = !core::IsNullHandle(source);
 
 		for (u32 level = 0; level < reference.m_LevelCount; ++level)
 		{
-			levels[level] = CreateTexture
+			levels[level] = render::CreateTexture
 			(
 				device,
 				{ .m_DebugName = "HizTestLevel",
 				  .m_Width = reference.m_Width[level],
 				  .m_Height = reference.m_Height[level],
-				  .m_Format = TextureFormat::R32F,
+				  .m_Format = render::TextureFormat::R32F,
 				  .m_IsComputeWritable = true }
 			);
 
 			isOk = isOk && !core::IsNullHandle(levels[level]);
 		}
 
-		if (isOk && BeginFrame(device))
+		if (isOk && render::BeginFrame(device))
 		{
-			isOk = UploadToTextureLevel
+			isOk = render::UploadToTextureLevel
 			(
 				device,
 				source,
@@ -162,11 +164,11 @@ namespace
 				0
 			);
 
-			FlushUploads(device);
+			render::FlushUploads(device);
 			isOk = isOk &&
-				RecordHizPyramid(culler, source, size.m_Width, size.m_Height, levels, reference.m_LevelCount);
+				render::RecordHizPyramid(culler, source, size.m_Width, size.m_Height, levels, reference.m_LevelCount);
 
-			isOk = EndFrame(device, {}, nullptr) && isOk;
+			isOk = render::EndFrame(device, {}, nullptr) && isOk;
 		}
 		else
 		{
@@ -177,7 +179,7 @@ namespace
 		for (u32 level = 0; level < reference.m_LevelCount && isOk; ++level)
 		{
 			std::vector<u8> bytes;
-			isOk = BeginFrame(device) && EndFrame(device, levels[level], &bytes);
+			isOk = render::BeginFrame(device) && render::EndFrame(device, levels[level], &bytes);
 			const size_t expectedSize = reference.m_Levels[level].size() * sizeof(f32);
 			isOk = isOk && bytes.size() == expectedSize &&
 				std::memcmp(bytes.data(), reference.m_Levels[level].data(), expectedSize) == 0;
@@ -188,21 +190,21 @@ namespace
 			}
 		}
 
-		for (TextureHandle& level : levels)
+		for (render::TextureHandle& level : levels)
 		{
-			DestroyTexture(device, level);
+			render::DestroyTexture(device, level);
 		}
 
-		DestroyTexture(device, source);
+		render::DestroyTexture(device, source);
 
 		return isOk;
 	}
 
-	void CheckGPUPyramids(Device& device, const char* shaderDirectory)
+	void CheckGPUPyramids(render::Device& device, const char* shaderDirectory)
 	{
-		GPUCuller culler;
+		render::GPUCuller culler;
 
-		if (!CreateGPUCuller(culler, device, shaderDirectory))
+		if (!render::CreateGPUCuller(culler, device, shaderDirectory))
 		{
 			Check(false, "culler for the pyramid comparison created");
 
@@ -217,39 +219,39 @@ namespace
 		}
 
 		Check(areAllEqual, "every GPU pyramid level equals the CPU's, at odd and even depth sizes");
-		DestroyGPUCuller(culler);
+		render::DestroyGPUCuller(culler);
 	}
 
 	struct OcclusionScene
 	{
-		MeshTable m_Meshes;
-		MaterialTable m_Materials;
-		InstanceTable m_Instances;
+		render::MeshTable m_Meshes;
+		render::MaterialTable m_Materials;
+		render::InstanceTable m_Instances;
 		u32 m_WallCount = 0;
 		u32 m_HiddenCount = 0;
 	};
 
 	void BuildScene(OcclusionScene& scene)
 	{
-		scene.m_Meshes = CreateMeshTable();
-		scene.m_Materials = CreateMaterialTable();
-		const MeshHandle cube = AddMesh(scene.m_Meshes, MakeMesh(MeshShape::CUBE));
-		const MeshHandle sphere = AddMesh(scene.m_Meshes, MakeMesh(MeshShape::SPHERE));
-		MaterialRecord wallMaterial;
+		scene.m_Meshes = render::CreateMeshTable();
+		scene.m_Materials = render::CreateMaterialTable();
+		const render::MeshHandle cube = render::AddMesh(scene.m_Meshes, render::MakeMesh(render::MeshShape::CUBE));
+		const render::MeshHandle sphere = render::AddMesh(scene.m_Meshes, render::MakeMesh(render::MeshShape::SPHERE));
+		render::MaterialRecord wallMaterial;
 		wallMaterial.m_BaseColor[0] = 0.5f;
 		wallMaterial.m_BaseColor[1] = 0.5f;
 		wallMaterial.m_BaseColor[2] = 0.55f;
-		MaterialRecord redMaterial;
+		render::MaterialRecord redMaterial;
 		redMaterial.m_BaseColor[0] = 0.9f;
 		redMaterial.m_BaseColor[1] = 0.2f;
 		redMaterial.m_BaseColor[2] = 0.2f;
-		MaterialRecord greenMaterial;
+		render::MaterialRecord greenMaterial;
 		greenMaterial.m_BaseColor[0] = 0.2f;
 		greenMaterial.m_BaseColor[1] = 0.8f;
 		greenMaterial.m_BaseColor[2] = 0.3f;
-		const MaterialHandle wall = AddMaterial(scene.m_Materials, wallMaterial);
-		const MaterialHandle red = AddMaterial(scene.m_Materials, redMaterial);
-		const MaterialHandle green = AddMaterial(scene.m_Materials, greenMaterial);
+		const render::MaterialHandle wall = render::AddMaterial(scene.m_Materials, wallMaterial);
+		const render::MaterialHandle red = render::AddMaterial(scene.m_Materials, redMaterial);
+		const render::MaterialHandle green = render::AddMaterial(scene.m_Materials, greenMaterial);
 		scene.m_Instances = {};
 
 		// The wall: 13 x 8 cubes of 3 units, a seamless slab from x = -19.5 to 19.5 at WALL_DISTANCE.
@@ -257,7 +259,7 @@ namespace
 		{
 			for (i32 row = -4; row < 4; ++row)
 			{
-				AddInstance
+				render::AddInstance
 				(
 					scene.m_Instances,
 					scene.m_Meshes,
@@ -278,14 +280,15 @@ namespace
 			}
 		}
 
-		// Behind the wall: two layers of a wide field of spheres. The ones past the wall's edges are visible once the camera turns.
+		// Behind the wall: two layers of a wide field of spheres. The ones past the wall's edges are visible once the
+		// camera turns.
 		for (i32 column = -10; column <= 10; ++column)
 		{
 			for (i32 row = -3; row <= 3; ++row)
 			{
 				for (u32 layer = 0; layer < 2; ++layer)
 				{
-					AddInstance
+					render::AddInstance
 					(
 						scene.m_Instances,
 						scene.m_Meshes,
@@ -312,7 +315,7 @@ namespace
 		for (u32 i = 0; i < 12; ++i)
 		{
 			const f32 angle = 0.5f * static_cast<f32>(i);
-			AddInstance
+			render::AddInstance
 			(
 				scene.m_Instances,
 				scene.m_Meshes,
@@ -364,23 +367,23 @@ namespace
 	}
 
 	bool MakeRenderer(
-		Renderer& renderer,
-		Device& device,
+		render::Renderer& renderer,
+		render::Device& device,
 		const char* shaderDirectory,
 		bool usesOcclusion,
-		const RenderContext& context
+		const render::RenderContext& context
 	)
 	{
-		ShaderBlobs blobs;
+		render::ShaderBlobs blobs;
 
-		if (!LoadShaderBlobs(shaderDirectory, UsesSpirvShaders(device), blobs) ||
-			!CreateRenderer(renderer, device, IMAGE_SIZE, IMAGE_SIZE, blobs, context) ||
-			!EnableGPUCulling(renderer, shaderDirectory))
+		if (!render::LoadShaderBlobs(shaderDirectory, render::UsesSpirvShaders(device), blobs) ||
+			!render::CreateRenderer(renderer, device, IMAGE_SIZE, IMAGE_SIZE, blobs, context) ||
+			!render::EnableGPUCulling(renderer, shaderDirectory))
 		{
 			return false;
 		}
 
-		renderer.m_CullMode = CullMode::GPU;
+		renderer.m_CullMode = render::CullMode::GPU;
 		renderer.m_Occlusion.m_IsEnabled = usesOcclusion;
 
 		return true;
@@ -389,16 +392,16 @@ namespace
 	struct FrameResult
 	{
 		std::vector<u8> m_Image;
-		FrameStats m_Stats;
+		render::FrameStats m_Stats;
 		u32 m_FrustumCount = 0;
 		bool m_Ok = false;
 	};
 
-	FrameResult RenderFrame(Renderer& renderer, OcclusionScene& scene, f32 yaw)
+	FrameResult RenderFrame(render::Renderer& renderer, OcclusionScene& scene, f32 yaw)
 	{
 		FrameResult result;
 		const core::Mat4 camera = MakeCamera(yaw);
-		const CullView cullView = MakeCullView
+		const render::CullView cullView = render::MakeCullView
 		(
 			camera,
 			{
@@ -407,13 +410,13 @@ namespace
 				.z = 0.0f,
 			},
 			FAR_PLANE,
-			PassType::FORWARD
+			render::PassType::FORWARD
 		);
 
 		std::vector<u32> frustumRows;
-		CullInstances(scene.m_Instances, cullView, frustumRows);
+		render::CullInstances(scene.m_Instances, cullView, frustumRows);
 		result.m_FrustumCount = static_cast<u32>(frustumRows.size());
-		ViewParameters view;
+		render::ViewParameters view;
 		view.m_ViewProjection = camera;
 		view.m_CameraPosition =
 		{
@@ -422,7 +425,7 @@ namespace
 			.z = 0.0f,
 		};
 
-		result.m_Ok = RenderScene
+		result.m_Ok = render::RenderScene
 		(
 			renderer,
 			scene.m_Meshes,
@@ -451,7 +454,7 @@ int main(int argc, char** argv)
 		}
 	}
 
-	Device device;
+	render::Device device;
 
 	if (!render::gputest::CreateTestDevice(device, options))
 	{
@@ -459,23 +462,23 @@ int main(int argc, char** argv)
 	}
 
 	char shaderDirectory[512];
-	DefaultShaderDirectory(shaderDirectory, sizeof shaderDirectory);
+	render::DefaultShaderDirectory(shaderDirectory, sizeof shaderDirectory);
 	jobs::JobSystem jobSystem(TEST_WORKER_COUNT);
-	const RenderContext renderContext{ .m_Jobs = &jobSystem };
-	Renderer plain;
-	Renderer occluding;
+	const render::RenderContext renderContext{ .m_Jobs = &jobSystem };
+	render::Renderer plain;
+	render::Renderer occluding;
 
 	if (!MakeRenderer(plain, device, shaderDirectory, false, renderContext))
 	{
 		std::printf("SKIP: shaders missing or compute pipelines not available\n");
-		DestroyDevice(device);
+		render::DestroyDevice(device);
 
 		return EXIT_SKIPPED;
 	}
 
 	Check(MakeRenderer(occluding, device, shaderDirectory, true, renderContext), "renderer with occlusion culling created");
 
-	std::printf("Hi-Z occlusion on %s\n", GetBackendName(device));
+	std::printf("Hi-Z occlusion on %s\n", render::GetBackendName(device));
 	CheckGPUPyramids(device, shaderDirectory);
 	OcclusionScene scene;
 	BuildScene(scene);
@@ -515,7 +518,8 @@ int main(int argc, char** argv)
 		const FrameResult reference = RenderFrame(plain, scene, steps[frame].m_Yaw);
 		const FrameResult test = RenderFrame(occluding, scene, steps[frame].m_Yaw);
 		Check(reference.m_Ok && test.m_Ok, "both frames render");
-		// The two paths order a mesh's instances differently (atomics), so exact depth ties may resolve differently on a few edge pixels.
+		// The two paths order a mesh's instances differently (atomics), so exact depth ties may resolve differently on a
+		// few edge pixels.
 		const render::gputest::PictureDifference difference =
 			render::gputest::ComparePictures(reference.m_Image, test.m_Image, CLEAR_DIFFERENCE);
 
@@ -523,7 +527,7 @@ int main(int argc, char** argv)
 		const f64 offShare = difference.m_BadFraction;
 		worstMean = std::max(worstMean, mean);
 		worstOffShare = std::max(worstOffShare, offShare);
-		const FrameStats& s = test.m_Stats;
+		const render::FrameStats& s = test.m_Stats;
 		std::printf
 		(
 			"    frame %zu yaw %.2f: frustum %u (reference %u), drawn %u, occluded %u, compute passes %u, mean diff "
@@ -591,11 +595,11 @@ int main(int argc, char** argv)
 	// PRISMLAB_PLANNED_BARRIERS=1 (the *_planned test): every planned layout agreed with the backend's own tracking.
 	Check(device.m_PlannedLayoutMismatchCount == 0, "planned transitions agree with the backend's texture layouts");
 
-	DestroyRenderer(occluding);
-	DestroyRenderer(plain);
-	DestroyMeshTable(scene.m_Meshes);
-	DestroyMaterialTable(scene.m_Materials);
-	DestroyDevice(device);
+	render::DestroyRenderer(occluding);
+	render::DestroyRenderer(plain);
+	render::DestroyMeshTable(scene.m_Meshes);
+	render::DestroyMaterialTable(scene.m_Materials);
+	render::DestroyDevice(device);
 
 	return render::gputest::FinishTest(g_FailureCount);
 }

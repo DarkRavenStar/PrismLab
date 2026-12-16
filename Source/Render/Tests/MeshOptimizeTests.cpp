@@ -1,6 +1,7 @@
 // Source/Render/Tests/MeshOptimizeTests.cpp
 // Host-free tests of the meshoptimizer wrapper: the triangles stay the same, the cache and fetch figures improve, per-vertex
 // streams follow the vertex reordering, LOD levels are valid, the job system gives the same result, and the importer runs it.
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -16,14 +17,12 @@
 #include "Render/GltfImport.h"
 #include "Render/MeshOptimize.h"
 
-using namespace render;
-
 namespace
 {
 	using PositionTriangle = std::array<std::array<f32, 3>, 3>;
 
 	// The set of triangles as sorted position triples: independent of vertex numbering and triangle order.
-	std::multiset<PositionTriangle> TriangleSet(const MeshGeometry& mesh)
+	std::multiset<PositionTriangle> TriangleSet(const render::MeshGeometry& mesh)
 	{
 		std::multiset<PositionTriangle> triangles;
 
@@ -33,7 +32,7 @@ namespace
 
 			for (size_t corner = 0; corner < 3; ++corner)
 			{
-				const Vertex& vertex = mesh.m_Vertices[mesh.m_Indices[i + corner]];
+				const render::Vertex& vertex = mesh.m_Vertices[mesh.m_Indices[i + corner]];
 				triangle[corner] = { vertex.m_Position[0], vertex.m_Position[1], vertex.m_Position[2] };
 			}
 
@@ -46,13 +45,14 @@ namespace
 		return triangles;
 	}
 
-	// A sphere whose triangles and vertices are in a deliberately bad (shuffled, deterministic) order: what a file exported without
+	// A sphere whose triangles and vertices are in a deliberately bad (shuffled, deterministic) order: what a file exported
+	// without
 	// optimisation looks like.
-	ModelPrimitive MakeShuffledSphere(u32 detail)
+	render::ModelPrimitive MakeShuffledSphere(u32 detail)
 	{
-		ModelPrimitive primitive;
-		primitive.m_Mesh = MakeMesh(MeshShape::SPHERE, detail);
-		MeshGeometry& mesh = primitive.m_Mesh;
+		render::ModelPrimitive primitive;
+		primitive.m_Mesh = render::MakeMesh(render::MeshShape::SPHERE, detail);
+		render::MeshGeometry& mesh = primitive.m_Mesh;
 		u32 state = 2463534242u;
 		const auto next = [&]()
 		{
@@ -76,7 +76,7 @@ namespace
 			std::swap(permutation[i], permutation[next() % (i + 1)]);
 		}
 
-		std::vector<Vertex> shuffled(vertexCount);
+		std::vector<render::Vertex> shuffled(vertexCount);
 
 		for (size_t i = 0; i < vertexCount; ++i)
 		{
@@ -102,7 +102,7 @@ namespace
 		}
 
 		// A second UV stream that depends only on the position, so a wrong reordering of it is visible.
-		for (const Vertex& vertex : mesh.m_Vertices)
+		for (const render::Vertex& vertex : mesh.m_Vertices)
 		{
 			primitive.m_SecondUv.push_back(vertex.m_Position[0] * 0.5f + 0.5f);
 			primitive.m_SecondUv.push_back(vertex.m_Position[1] * 0.25f);
@@ -114,11 +114,11 @@ namespace
 
 TEST_CASE("OptimizationKeepsTheTrianglesAndImprovesCacheAndFetch")
 {
-	ModelPrimitive primitive = MakeShuffledSphere(4);
+	render::ModelPrimitive primitive = MakeShuffledSphere(4);
 	const std::multiset<PositionTriangle> before = TriangleSet(primitive.m_Mesh);
-	const MeshQuality qualityBefore = AnalyzeMeshQuality(primitive.m_Mesh);
-	OptimizePrimitive(primitive, {});
-	const MeshQuality qualityAfter = AnalyzeMeshQuality(primitive.m_Mesh);
+	const render::MeshQuality qualityBefore = render::AnalyzeMeshQuality(primitive.m_Mesh);
+	render::OptimizePrimitive(primitive, {});
+	const render::MeshQuality qualityAfter = render::AnalyzeMeshQuality(primitive.m_Mesh);
 	CHECK(TriangleSet(primitive.m_Mesh) == before); // same triangles, same winding
 	// shuffled meshes sit near 3, optimised ones near 0.6
 	CHECK(qualityAfter.m_AverageCacheMissRatio < qualityBefore.m_AverageCacheMissRatio * 0.5f);
@@ -137,14 +137,14 @@ TEST_CASE("OptimizationKeepsTheTrianglesAndImprovesCacheAndFetch")
 
 TEST_CASE("SecondUvStreamFollowsTheVertexReordering")
 {
-	ModelPrimitive primitive = MakeShuffledSphere(3);
-	OptimizePrimitive(primitive, {});
+	render::ModelPrimitive primitive = MakeShuffledSphere(3);
+	render::OptimizePrimitive(primitive, {});
 	REQUIRE(primitive.m_SecondUv.size() == primitive.m_Mesh.m_Vertices.size() * 2);
 	bool isConsistent = true;
 
 	for (size_t i = 0; i < primitive.m_Mesh.m_Vertices.size(); ++i)
 	{
-		const Vertex& vertex = primitive.m_Mesh.m_Vertices[i];
+		const render::Vertex& vertex = primitive.m_Mesh.m_Vertices[i];
 		isConsistent = isConsistent &&
 			std::fabs(primitive.m_SecondUv[i * 2] - (vertex.m_Position[0] * 0.5f + 0.5f)) < 1e-6f &&
 			std::fabs(primitive.m_SecondUv[i * 2 + 1] - vertex.m_Position[1] * 0.25f) < 1e-6f;
@@ -155,16 +155,16 @@ TEST_CASE("SecondUvStreamFollowsTheVertexReordering")
 
 TEST_CASE("LodLevelsShrinkAndStayValid")
 {
-	ModelPrimitive primitive = MakeShuffledSphere(4);
-	MeshOptimizeOptions options;
+	render::ModelPrimitive primitive = MakeShuffledSphere(4);
+	render::MeshOptimizeOptions options;
 	options.m_LodCount = 3;
 	options.m_LodTargetError = 0.2f;
-	OptimizePrimitive(primitive, options);
+	render::OptimizePrimitive(primitive, options);
 	REQUIRE(!primitive.m_Lods.empty());
 	u32 previousCount = static_cast<u32>(primitive.m_Mesh.m_Indices.size());
 	f32 previousError = 0.0f;
 
-	for (const MeshLOD& lod : primitive.m_Lods)
+	for (const render::MeshLOD& lod : primitive.m_Lods)
 	{
 		CHECK((lod.m_IndexCount < previousCount && lod.m_IndexCount % 3 == 0));
 		CHECK(lod.m_Error >= previousError);
@@ -181,7 +181,7 @@ TEST_CASE("LodLevelsShrinkAndStayValid")
 
 	std::printf("sphere LODs: %zu indices, levels:", primitive.m_Mesh.m_Indices.size());
 
-	for (const MeshLOD& lod : primitive.m_Lods)
+	for (const render::MeshLOD& lod : primitive.m_Lods)
 	{
 		std::printf(" %u (error %.3f)", lod.m_IndexCount, lod.m_Error);
 	}
@@ -191,21 +191,21 @@ TEST_CASE("LodLevelsShrinkAndStayValid")
 
 TEST_CASE("OptimizingAgainWithoutLevelsDropsTheOldOnes")
 {
-	ModelPrimitive primitive = MakeShuffledSphere(4);
-	MeshOptimizeOptions options;
+	render::ModelPrimitive primitive = MakeShuffledSphere(4);
+	render::MeshOptimizeOptions options;
 	options.m_LodCount = 3;
 	options.m_LodTargetError = 0.2f;
-	OptimizePrimitive(primitive, options);
+	render::OptimizePrimitive(primitive, options);
 	REQUIRE(!primitive.m_Lods.empty());
 	options.m_LodCount = 0;
-	OptimizePrimitive(primitive, options);
+	render::OptimizePrimitive(primitive, options);
 	CHECK(primitive.m_Lods.empty());
 	CHECK(primitive.m_LodIndices.empty());
 }
 
 TEST_CASE("SelectLodUsesTheCoarsestLevelUnderThePixelError")
 {
-	ModelPrimitive primitive;
+	render::ModelPrimitive primitive;
 	primitive.m_Lods =
 	{ {
 							 .m_FirstIndex = 0,
@@ -225,23 +225,24 @@ TEST_CASE("SelectLodUsesTheCoarsestLevelUnderThePixelError")
 
 	const f32 pixelsPerUnit = 1000.0f; // a 1080-line view with a 55 degree field of view
 	// near: even the first level shows an error of 10 pixels
-	CHECK(SelectLOD(primitive, 1.0f, 1.0f, pixelsPerUnit) == 0);
+	CHECK(render::SelectLOD(primitive, 1.0f, 1.0f, pixelsPerUnit) == 0);
 	// 0.01 * 1000 / 12 = 0.8 px, 0.05 -> 4 px
-	CHECK(SelectLOD(primitive, 1.0f, 12.0f, pixelsPerUnit) == 1);
+	CHECK(render::SelectLOD(primitive, 1.0f, 12.0f, pixelsPerUnit) == 1);
 
-	CHECK(SelectLOD(primitive, 1.0f, 60.0f, pixelsPerUnit) == 2);
-	CHECK(SelectLOD(primitive, 1.0f, 1000.0f, pixelsPerUnit) == 3); // far: the coarsest
-	CHECK(SelectLOD(primitive, 4.0f, 60.0f, pixelsPerUnit) < SelectLOD(primitive, 1.0f, 60.0f, pixelsPerUnit) + 1);
+	CHECK(render::SelectLOD(primitive, 1.0f, 60.0f, pixelsPerUnit) == 2);
+	CHECK(render::SelectLOD(primitive, 1.0f, 1000.0f, pixelsPerUnit) == 3); // far: the coarsest
+	CHECK(render::SelectLOD(primitive, 4.0f, 60.0f, pixelsPerUnit) < render::SelectLOD(primitive, 1.0f, 60.0f,
+		pixelsPerUnit) + 1);
 
-	ModelPrimitive none;
-	CHECK(SelectLOD(none, 1.0f, 100.0f, pixelsPerUnit) == 0);
+	render::ModelPrimitive none;
+	CHECK(render::SelectLOD(none, 1.0f, 100.0f, pixelsPerUnit) == 0);
 }
 
 TEST_CASE("ModelOptimizationGivesTheSameResultWithAndWithoutJobs")
 {
 	const auto makeModel = []()
 	{
-		ModelAsset model;
+		render::ModelAsset model;
 
 		for (u32 detail = 1; detail <= 5; ++detail)
 		{
@@ -251,14 +252,14 @@ TEST_CASE("ModelOptimizationGivesTheSameResultWithAndWithoutJobs")
 		return model;
 	};
 
-	ModelAsset serial = makeModel();
-	ModelAsset parallel = makeModel();
-	MeshOptimizeOptions options;
+	render::ModelAsset serial = makeModel();
+	render::ModelAsset parallel = makeModel();
+	render::MeshOptimizeOptions options;
 	options.m_LodCount = 2;
 	options.m_LodTargetError = 0.2f;
 	jobs::JobSystem jobSystem({ .m_WorkerThreadCount = 3 });
-	const OptimizeReport serialReport = OptimizeModel(serial, options, nullptr);
-	const OptimizeReport parallelReport = OptimizeModel(parallel, options, &jobSystem);
+	const render::OptimizeReport serialReport = render::OptimizeModel(serial, options, nullptr);
+	const render::OptimizeReport parallelReport = render::OptimizeModel(parallel, options, &jobSystem);
 	REQUIRE(serial.m_Primitives.size() == parallel.m_Primitives.size());
 
 	for (size_t i = 0; i < serial.m_Primitives.size(); ++i)
@@ -313,17 +314,18 @@ TEST_CASE("ImporterOptimizesMeshesUnlessAskedNot")
       "meshes": [ { "primitives": [ { "attributes": { "POSITION": 0 }, "indices": 1 } ] } ],
       "buffers": [ { "byteLength": 60, "uri": "data:application/octet-stream;base64,)") +
 		Base64(buffer) + R"(" } ],
-      "bufferViews": [ { "buffer": 0, "byteOffset": 0, "byteLength": 48 }, { "buffer": 0, "byteOffset": 48, "byteLength": 12 } ],
+      "bufferViews": [ { "buffer": 0, "byteOffset": 0, "byteLength": 48 }, { "buffer": 0, "byteOffset": 48, "byteLength": 12 }
+	      ],
       "accessors": [
         { "bufferView": 0, "componentType": 5126, "count": 4, "type": "VEC3", "min": [ 0, 0, 0 ], "max": [ 1, 1, 0 ] },
         { "bufferView": 1, "componentType": 5123, "count": 6, "type": "SCALAR" } ] })";
-	ModelAsset optimized;
-	ModelAsset plain;
-	GltfReport optimizedReport;
-	GltfReport plainReport;
+	render::ModelAsset optimized;
+	render::ModelAsset plain;
+	render::GltfReport optimizedReport;
+	render::GltfReport plainReport;
 	const u8* bytes = reinterpret_cast<const u8*>(quad.data());
-	REQUIRE(ImportGltfMemory(bytes, quad.size(), "", optimized, optimizedReport));
-	REQUIRE(ImportGltfMemory(bytes, quad.size(), "", plain, plainReport, { .m_IsMeshOptimized = false }));
+	REQUIRE(render::ImportGltfMemory(bytes, quad.size(), "", optimized, optimizedReport));
+	REQUIRE(render::ImportGltfMemory(bytes, quad.size(), "", plain, plainReport, { .m_IsMeshOptimized = false }));
 
 	CHECK(TriangleSet(optimized.m_Primitives[0].m_Mesh) == TriangleSet(plain.m_Primitives[0].m_Mesh));
 

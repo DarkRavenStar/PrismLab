@@ -1,5 +1,6 @@
 // Source/Editor/NavigationSelection.cpp
 // Compares copied graph rows around history navigation and selects changed or surviving rows.
+
 #include "Editor/NavigationSelection.h"
 
 #include <algorithm>

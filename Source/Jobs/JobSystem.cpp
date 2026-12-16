@@ -22,6 +22,7 @@
 //     queue is empty (a thief took the last half), so a few jobs carry all chunks instead of one job per chunk.
 //   ONE_JOB_PER_CHUNK_BATCHED: ParallelFor submits its per-chunk jobs through SubmitBatch, 64 at a time.
 // Where the numbers are: Source/Jobs/README.md ("Measurements", "Wake-up cost") and Docs/Benchmarks/Jobs.md.
+
 #include "Jobs/JobSystem.h"
 
 #include <algorithm>

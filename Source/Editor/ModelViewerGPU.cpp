@@ -1,6 +1,7 @@
 // Source/Editor/ModelViewerGPU.cpp
 // Viewer created on first use on the shared device; the model and environment are re-uploaded only when the request's choice
 // changes.
+
 #include "Editor/ModelViewerGPU.h"
 
 #include <algorithm>

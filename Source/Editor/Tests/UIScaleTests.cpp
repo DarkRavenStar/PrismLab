@@ -6,6 +6,7 @@
 //   zooming keeps the point under the cursor, and a fit gives a 4K canvas at scale 2 the proportions of 1080p at scale 1;
 //   the stress picture's render size: the area it is shown in, tracked within its 4K range;
 //   the SDL renderer a window asks for: --renderer, "software" headless, "gpu" by default on Android (crisp MSDF text).
+
 #include <cmath>
 #include <cstring>
 
@@ -19,7 +20,6 @@
 #include "UI/CanvasMath.h"
 #include "UI/Theme.h"
 
-using namespace editor;
 
 namespace
 {
@@ -38,7 +38,7 @@ namespace
 	{
 		for (u32 i = 0; i < frames; ++i)
 		{
-			render::UpdatePanelRenderSize(tracker, width, height, STRESS_PICTURE_WIDTH, STRESS_PICTURE_HEIGHT);
+			render::UpdatePanelRenderSize(tracker, width, height, editor::STRESS_PICTURE_WIDTH, editor::STRESS_PICTURE_HEIGHT);
 		}
 	}
 } // namespace
@@ -46,52 +46,52 @@ namespace
 TEST_CASE("UIScaleParsesNumbersInItsRangeOnly")
 {
 	f32 scale = 0.0f;
-	CHECK(ParseUIScale("2", scale));
+	CHECK(editor::ParseUIScale("2", scale));
 	CHECK(scale == 2.0f);
-	CHECK(ParseUIScale("1.25", scale));
+	CHECK(editor::ParseUIScale("1.25", scale));
 	CHECK(scale == 1.25f);
-	CHECK(ParseUIScale("0.5", scale));
-	CHECK(ParseUIScale("4.0", scale));
-	CHECK(scale == MAX_UI_SCALE);
+	CHECK(editor::ParseUIScale("0.5", scale));
+	CHECK(editor::ParseUIScale("4.0", scale));
+	CHECK(scale == editor::MAX_UI_SCALE);
 
 	scale = 1.5f;
-	CHECK_FALSE(ParseUIScale("", scale));
-	CHECK_FALSE(ParseUIScale(nullptr, scale));
-	CHECK_FALSE(ParseUIScale("0.49", scale));
-	CHECK_FALSE(ParseUIScale("4.01", scale));
-	CHECK_FALSE(ParseUIScale("0", scale));
-	CHECK_FALSE(ParseUIScale("-1", scale));
-	CHECK_FALSE(ParseUIScale("2x", scale));
-	CHECK_FALSE(ParseUIScale("two", scale));
-	CHECK_FALSE(ParseUIScale("nan", scale));
-	CHECK_FALSE(ParseUIScale("inf", scale));
+	CHECK_FALSE(editor::ParseUIScale("", scale));
+	CHECK_FALSE(editor::ParseUIScale(nullptr, scale));
+	CHECK_FALSE(editor::ParseUIScale("0.49", scale));
+	CHECK_FALSE(editor::ParseUIScale("4.01", scale));
+	CHECK_FALSE(editor::ParseUIScale("0", scale));
+	CHECK_FALSE(editor::ParseUIScale("-1", scale));
+	CHECK_FALSE(editor::ParseUIScale("2x", scale));
+	CHECK_FALSE(editor::ParseUIScale("two", scale));
+	CHECK_FALSE(editor::ParseUIScale("nan", scale));
+	CHECK_FALSE(editor::ParseUIScale("inf", scale));
 	CHECK(scale == 1.5f); // a refused text leaves the scale alone
 
-	CHECK(IsValidUIScale(MIN_UI_SCALE));
-	CHECK(IsValidUIScale(MAX_UI_SCALE));
-	CHECK_FALSE(IsValidUIScale(NO_UI_SCALE));
-	CHECK_FALSE(IsValidUIScale(std::nanf("")));
+	CHECK(editor::IsValidUIScale(editor::MIN_UI_SCALE));
+	CHECK(editor::IsValidUIScale(editor::MAX_UI_SCALE));
+	CHECK_FALSE(editor::IsValidUIScale(editor::NO_UI_SCALE));
+	CHECK_FALSE(editor::IsValidUIScale(std::nanf("")));
 }
 
 TEST_CASE("UIScaleAppliesTheDisplayScaleOnceAndHeadlessRunsStayAtOne")
 {
 	// Windows: pixel coordinates (density 1), the content scale is the UI scale.
-	CHECK(IsNear(DisplayUIScale(WINDOWS_150_PERCENT, 1.0f), WINDOWS_150_PERCENT));
+	CHECK(IsNear(editor::DisplayUIScale(WINDOWS_150_PERCENT, 1.0f), WINDOWS_150_PERCENT));
 	// macOS / Wayland HiDPI: the density is already applied through the framebuffer scale, so it is divided out.
-	CHECK(IsNear(DisplayUIScale(RETINA_DENSITY, RETINA_DENSITY), 1.0f));
-	CHECK(IsNear(DisplayUIScale(RETINA_DENSITY * WINDOWS_150_PERCENT, RETINA_DENSITY), WINDOWS_150_PERCENT));
+	CHECK(IsNear(editor::DisplayUIScale(RETINA_DENSITY, RETINA_DENSITY), 1.0f));
+	CHECK(IsNear(editor::DisplayUIScale(RETINA_DENSITY * WINDOWS_150_PERCENT, RETINA_DENSITY), WINDOWS_150_PERCENT));
 
 	// Nonsense from the platform counts as 1; the result stays in range.
-	CHECK(IsNear(DisplayUIScale(0.0f, 0.0f), 1.0f));
-	CHECK(IsNear(DisplayUIScale(std::nanf(""), 1.0f), 1.0f));
-	CHECK(IsNear(DisplayUIScale(10.0f, 1.0f), MAX_UI_SCALE));
-	CHECK(IsNear(DisplayUIScale(0.1f, 1.0f), MIN_UI_SCALE));
+	CHECK(IsNear(editor::DisplayUIScale(0.0f, 0.0f), 1.0f));
+	CHECK(IsNear(editor::DisplayUIScale(std::nanf(""), 1.0f), 1.0f));
+	CHECK(IsNear(editor::DisplayUIScale(10.0f, 1.0f), editor::MAX_UI_SCALE));
+	CHECK(IsNear(editor::DisplayUIScale(0.1f, 1.0f), editor::MIN_UI_SCALE));
 
 	// An explicit scale wins everywhere; a headless run is deterministic whatever the display says.
-	CHECK(IsNear(ResolveUIScale(SCALE_4K, true, WINDOWS_150_PERCENT, 1.0f), SCALE_4K));
-	CHECK(IsNear(ResolveUIScale(SCALE_4K, false, WINDOWS_150_PERCENT, 1.0f), SCALE_4K));
-	CHECK(IsNear(ResolveUIScale(NO_UI_SCALE, true, WINDOWS_150_PERCENT, 1.0f), HEADLESS_UI_SCALE));
-	CHECK(IsNear(ResolveUIScale(NO_UI_SCALE, false, WINDOWS_150_PERCENT, 1.0f), WINDOWS_150_PERCENT));
+	CHECK(IsNear(editor::ResolveUIScale(SCALE_4K, true, WINDOWS_150_PERCENT, 1.0f), SCALE_4K));
+	CHECK(IsNear(editor::ResolveUIScale(SCALE_4K, false, WINDOWS_150_PERCENT, 1.0f), SCALE_4K));
+	CHECK(IsNear(editor::ResolveUIScale(editor::NO_UI_SCALE, true, WINDOWS_150_PERCENT, 1.0f), editor::HEADLESS_UI_SCALE));
+	CHECK(IsNear(editor::ResolveUIScale(editor::NO_UI_SCALE, false, WINDOWS_150_PERCENT, 1.0f), WINDOWS_150_PERCENT));
 }
 
 TEST_CASE("ScaledStyleStartsFromTheUnscaledBaselineEveryTime")
@@ -197,49 +197,49 @@ TEST_CASE("CanvasFitAt4KScaleTwoMatches1080pScaleOne")
 
 TEST_CASE("StressPictureIsRequestedAtTheSizeItIsShownAt")
 {
-	StressPanel panel;
+	editor::StressPanel panel;
 	panel.m_PictureAreaWidth = 1200;
 	panel.m_PictureAreaHeight = 500;
 
 	// Map mode, not in the Viewport: no picture is shown, so no size is asked for.
 	panel.m_DisplayMode = 0;
 	panel.m_ShowsInViewport = false;
-	StressPictureSize size = StressPictureRequest(panel, 3000, 1600);
+	editor::StressPictureSize size = editor::StressPictureRequest(panel, 3000, 1600);
 	CHECK(size.m_Width == 0);
 	CHECK(size.m_Height == 0);
 
 	// 3D in the panel: the panel's area.
 	panel.m_DisplayMode = 1;
-	size = StressPictureRequest(panel, 3000, 1600);
+	size = editor::StressPictureRequest(panel, 3000, 1600);
 	CHECK(size.m_Width == 1200);
 	CHECK(size.m_Height == 500);
 
 	// Also in a larger Viewport: the larger area, so neither is stretched up.
 	panel.m_ShowsInViewport = true;
-	size = StressPictureRequest(panel, 3000, 1600);
+	size = editor::StressPictureRequest(panel, 3000, 1600);
 	CHECK(size.m_Width == 3000);
 	CHECK(size.m_Height == 1600);
-	size = StressPictureRequest(panel, 800, 400);
+	size = editor::StressPictureRequest(panel, 800, 400);
 	CHECK(size.m_Width == 1200);
 
 	// Only in the Viewport (map in the panel).
 	panel.m_DisplayMode = 0;
-	size = StressPictureRequest(panel, 800, 400);
+	size = editor::StressPictureRequest(panel, 800, 400);
 	CHECK(size.m_Width == 800);
 	CHECK(size.m_Height == 400);
 }
 
 TEST_CASE("StressPictureSizeFollowsItsAreaUpTo4KWithHysteresis")
 {
-	render::PanelRenderSizeTracker tracker = MakeStressPictureSizeTracker();
+	render::PanelRenderSizeTracker tracker = editor::MakeStressPictureSizeTracker();
 	// Unknown area: the default 640 x 360.
-	CHECK(render::UpdatePanelRenderSize(tracker, 0, 0, STRESS_PICTURE_WIDTH, STRESS_PICTURE_HEIGHT));
+	CHECK(render::UpdatePanelRenderSize(tracker, 0, 0, editor::STRESS_PICTURE_WIDTH, editor::STRESS_PICTURE_HEIGHT));
 
-	CHECK(tracker.m_CurrentWidth == STRESS_PICTURE_WIDTH);
-	CHECK(tracker.m_CurrentHeight == STRESS_PICTURE_HEIGHT);
+	CHECK(tracker.m_CurrentWidth == editor::STRESS_PICTURE_WIDTH);
+	CHECK(tracker.m_CurrentHeight == editor::STRESS_PICTURE_HEIGHT);
 
 	// A 4K Viewport is taken 1:1 once it has settled, not on its first frame.
-	CHECK_FALSE(render::UpdatePanelRenderSize(tracker, 3840, 2160, STRESS_PICTURE_WIDTH, STRESS_PICTURE_HEIGHT));
+	CHECK_FALSE(render::UpdatePanelRenderSize(tracker, 3840, 2160, editor::STRESS_PICTURE_WIDTH, editor::STRESS_PICTURE_HEIGHT));
 
 	Settle(tracker, 3840, 2160, render::PANEL_RENDER_SETTLE_FRAMES);
 	CHECK(tracker.m_CurrentWidth == 3840);
@@ -252,29 +252,29 @@ TEST_CASE("StressPictureSizeFollowsItsAreaUpTo4KWithHysteresis")
 
 	// Larger than 4K is capped per side; tiny is raised to the minimum.
 	Settle(tracker, 7680, 4320, render::PANEL_RENDER_SETTLE_FRAMES);
-	CHECK(tracker.m_CurrentWidth == STRESS_PICTURE_MAX_SIDE);
-	CHECK(tracker.m_CurrentHeight == STRESS_PICTURE_MAX_SIDE);
+	CHECK(tracker.m_CurrentWidth == editor::STRESS_PICTURE_MAX_SIDE);
+	CHECK(tracker.m_CurrentHeight == editor::STRESS_PICTURE_MAX_SIDE);
 	Settle(tracker, 10, 10, render::PANEL_RENDER_SETTLE_FRAMES);
-	CHECK(tracker.m_CurrentWidth == STRESS_PICTURE_MIN_SIDE);
-	CHECK(tracker.m_CurrentHeight == STRESS_PICTURE_MIN_SIDE);
+	CHECK(tracker.m_CurrentWidth == editor::STRESS_PICTURE_MIN_SIDE);
+	CHECK(tracker.m_CurrentHeight == editor::STRESS_PICTURE_MIN_SIDE);
 }
 
 TEST_CASE("WindowAsksForTheGPURendererWhereItIsTheDefault")
 {
 	// --renderer wins
-	CHECK(std::strcmp(PickRendererName("software", false, true), "software") == 0);
+	CHECK(std::strcmp(editor::PickRendererName("software", false, true), "software") == 0);
 
-	CHECK(std::strcmp(PickRendererName("gpu", true, false), "gpu") == 0);
+	CHECK(std::strcmp(editor::PickRendererName("gpu", true, false), "gpu") == 0);
 	// headless needs no GPU
-	CHECK(std::strcmp(PickRendererName(nullptr, true, true), SOFTWARE_RENDERER_NAME) == 0);
+	CHECK(std::strcmp(editor::PickRendererName(nullptr, true, true), editor::SOFTWARE_RENDERER_NAME) == 0);
 
 	// Android window
-	CHECK(std::strcmp(PickRendererName(nullptr, false, true), GPU_RENDERER_NAME) == 0);
+	CHECK(std::strcmp(editor::PickRendererName(nullptr, false, true), editor::GPU_RENDERER_NAME) == 0);
 
-	CHECK(PickRendererName(nullptr, false, false) == nullptr); // desktop window: SDL's default
+	CHECK(editor::PickRendererName(nullptr, false, false) == nullptr); // desktop window: SDL's default
 #ifdef __ANDROID__
-	CHECK(IS_GPU_RENDERER_DEFAULT);
+	CHECK(editor::IS_GPU_RENDERER_DEFAULT);
 #else
-	CHECK(!IS_GPU_RENDERER_DEFAULT);
+	CHECK(!editor::IS_GPU_RENDERER_DEFAULT);
 #endif
 }

@@ -12,6 +12,7 @@
 // The last line, starting with "CSV,", is what Jobs/Bench/jobs_sweep.py collects for Docs/Benchmarks/Jobs.md.
 // Built with ENGINE_JOBS_MUTEX_QUEUES=ON the spin queue uses std::mutex (README "Measurements").
 // It also checks the results, so a scheduling bug prints WRONG RESULT instead of a fast but meaningless number.
+
 #if !JOBS_ENABLE_VARIANTS
 #error "This benchmark compares the benchmark-only job methods: build with ENGINE_JOBS_ENABLE_VARIANTS=ON"
 #endif

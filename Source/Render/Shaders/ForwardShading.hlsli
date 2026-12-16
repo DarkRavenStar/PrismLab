@@ -2,6 +2,7 @@
 // The forward shader's lighting, shared by Forward.hlsl (SDL GPU slots, both backends) and ForwardBindless.hlsl (native Vulkan,
 // bindless): one directional light, a small metallic/roughness BRDF (GGX, Smith-Schlick, Schlick Fresnel), a hemisphere
 // ambient term, output in display gamma (the target is plain UNORM).
+
 #ifndef PRISMLAB_FORWARD_SHADING_HLSLI
 #define PRISMLAB_FORWARD_SHADING_HLSLI
 

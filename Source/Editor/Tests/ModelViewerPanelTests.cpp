@@ -1,6 +1,7 @@
 // Source/Editor/Tests/ModelViewerPanelTests.cpp
 // The Model Viewer picture, drawn headless (no renderer backend): which mouse input reaches its camera, and that this input
 // neither moves nor scrolls the window. And the way back to the resting view of the material preview (ViewportSlot.h).
+
 #include <cmath>
 
 #include "doctest/doctest.h"

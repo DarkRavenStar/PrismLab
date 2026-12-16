@@ -1,5 +1,6 @@
 // Source/UI/Canvas.cpp
 // Canvas logic without drawing: layout of the cards, socket positions, hit tests, selection helpers, socket compatibility.
+
 #include "UI/Canvas.h"
 
 #include <algorithm>

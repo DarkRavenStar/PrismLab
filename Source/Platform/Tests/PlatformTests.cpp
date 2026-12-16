@@ -2,6 +2,7 @@
 // Tests for engine::platform: the pure logic on every platform (path rules, core classification, thermal policy, frame
 // target) and the desktop paths against the real system (virtual memory, file mapping, assets, thread role, thermal poll).
 // (they need a device) and are compiled by the Android and HarmonyOS builds only.
+
 #include <atomic>
 #include <cmath>
 #include <cstdio>
@@ -24,16 +25,16 @@
 
 TEST_CASE("ContentUriHandlersCanBeReplacedAndClearedRepeatedly")
 {
-	using namespace platform;
+
 	std::vector<u8> stored;
-	const ContentUriHandler handler{
+	const platform::ContentUriHandler handler{
 		.m_Read =
-			[](const char*, void* user, ContentUriAppendFn append, void* destination)
+			[](const char*, void* user, platform::ContentUriAppendFn append, void* destination)
 		{
 			const auto& bytes = *static_cast<std::vector<u8>*>(user);
 
-			return append(destination, bytes.data(), bytes.size()) ? PlatformStatus::OK
-				: PlatformStatus::OUT_OF_MEMORY;
+			return append(destination, bytes.data(), bytes.size()) ? platform::PlatformStatus::OK
+				: platform::PlatformStatus::OUT_OF_MEMORY;
 		},
 		.m_Write =
 			[](const char*, std::span<const u8> bytes, void* user)
@@ -41,22 +42,22 @@ TEST_CASE("ContentUriHandlersCanBeReplacedAndClearedRepeatedly")
 			auto& output = *static_cast<std::vector<u8>*>(user);
 			output.assign(bytes.begin(), bytes.end());
 
-			return PlatformStatus::OK;
+			return platform::PlatformStatus::OK;
 		},
 		.m_UserData = &stored,
 	};
 
 	for (u32 i = 0; i < 10000; ++i)
 	{
-		SetContentUriHandler(handler);
+		platform::SetContentUriHandler(handler);
 		const u8 bytes[] = { static_cast<u8>(i), static_cast<u8>(i >> 8) };
-		REQUIRE(WriteFileAtomically("content://test", bytes) == PlatformStatus::OK);
+		REQUIRE(platform::WriteFileAtomically("content://test", bytes) == platform::PlatformStatus::OK);
 		std::vector<u8> result;
-		REQUIRE(ReadWholeFile("content://test", result) == PlatformStatus::OK);
+		REQUIRE(platform::ReadWholeFile("content://test", result) == platform::PlatformStatus::OK);
 		REQUIRE(result == std::vector<u8>(bytes, bytes + 2));
-		SetContentUriHandler({});
-		CHECK(GetContentUriHandler().m_Read == nullptr);
-		CHECK(GetContentUriHandler().m_Write == nullptr);
+		platform::SetContentUriHandler({});
+		CHECK(platform::GetContentUriHandler().m_Read == nullptr);
+		CHECK(platform::GetContentUriHandler().m_Write == nullptr);
 	}
 }
 
@@ -125,22 +126,22 @@ namespace
 
 TEST_CASE("asset paths: accepted and rejected forms")
 {
-	using platform::IsValidAssetPath;
-	CHECK(IsValidAssetPath("shaders/pbr.hlsl"));
-	CHECK(IsValidAssetPath("NotoSans-Regular.ttf"));
-	CHECK(IsValidAssetPath("a/b/c.d.e"));
-	CHECK(IsValidAssetPath("dots...inside/file")); // "..." is not "." or ".."
-	CHECK_FALSE(IsValidAssetPath(nullptr));
-	CHECK_FALSE(IsValidAssetPath(""));
-	CHECK_FALSE(IsValidAssetPath("/absolute"));
-	CHECK_FALSE(IsValidAssetPath("a//b"));
-	CHECK_FALSE(IsValidAssetPath("a/"));
-	CHECK_FALSE(IsValidAssetPath("./a"));
-	CHECK_FALSE(IsValidAssetPath("a/../b"));
-	CHECK_FALSE(IsValidAssetPath(".."));
-	CHECK_FALSE(IsValidAssetPath("a\\b"));
-	CHECK_FALSE(IsValidAssetPath("C:/windows"));
-	CHECK_FALSE(IsValidAssetPath("tab\there"));
+
+	CHECK(platform::IsValidAssetPath("shaders/pbr.hlsl"));
+	CHECK(platform::IsValidAssetPath("NotoSans-Regular.ttf"));
+	CHECK(platform::IsValidAssetPath("a/b/c.d.e"));
+	CHECK(platform::IsValidAssetPath("dots...inside/file")); // "..." is not "." or ".."
+	CHECK_FALSE(platform::IsValidAssetPath(nullptr));
+	CHECK_FALSE(platform::IsValidAssetPath(""));
+	CHECK_FALSE(platform::IsValidAssetPath("/absolute"));
+	CHECK_FALSE(platform::IsValidAssetPath("a//b"));
+	CHECK_FALSE(platform::IsValidAssetPath("a/"));
+	CHECK_FALSE(platform::IsValidAssetPath("./a"));
+	CHECK_FALSE(platform::IsValidAssetPath("a/../b"));
+	CHECK_FALSE(platform::IsValidAssetPath(".."));
+	CHECK_FALSE(platform::IsValidAssetPath("a\\b"));
+	CHECK_FALSE(platform::IsValidAssetPath("C:/windows"));
+	CHECK_FALSE(platform::IsValidAssetPath("tab\there"));
 }
 
 TEST_CASE("asset paths: join adds exactly one separator and checks the capacity")
@@ -255,22 +256,22 @@ TEST_CASE("core score parser reads sysfs text")
 
 TEST_CASE("thread role policy: every role has a row and the order of importance holds")
 {
-	using platform::ThreadPriority;
-	using platform::ThreadRole;
-	CHECK(platform::GetThreadRolePolicy(ThreadRole::MAIN).m_Priority == ThreadPriority::USER_INTERACTIVE);
 
-	CHECK(platform::GetThreadRolePolicy(ThreadRole::RENDER).m_Priority == ThreadPriority::USER_INTERACTIVE);
 
-	CHECK(platform::GetThreadRolePolicy(ThreadRole::JOB_WORKER).m_Priority == ThreadPriority::USER_INITIATED);
+	CHECK(platform::GetThreadRolePolicy(platform::ThreadRole::MAIN).m_Priority == platform::ThreadPriority::USER_INTERACTIVE);
 
-	CHECK(platform::GetThreadRolePolicy(ThreadRole::BACKGROUND).m_Priority == ThreadPriority::BACKGROUND);
+	CHECK(platform::GetThreadRolePolicy(platform::ThreadRole::RENDER).m_Priority == platform::ThreadPriority::USER_INTERACTIVE);
 
-	CHECK(platform::GetThreadRolePolicy(ThreadRole::BACKGROUND).m_CoreClass == platform::CoreClass::EFFICIENCY);
+	CHECK(platform::GetThreadRolePolicy(platform::ThreadRole::JOB_WORKER).m_Priority == platform::ThreadPriority::USER_INITIATED);
 
-	CHECK(platform::GetThreadRolePolicy(ThreadRole::BACKGROUND).m_AllowPowerThrottling);
-	CHECK_FALSE(platform::GetThreadRolePolicy(ThreadRole::RENDER).m_AllowPowerThrottling);
+	CHECK(platform::GetThreadRolePolicy(platform::ThreadRole::BACKGROUND).m_Priority == platform::ThreadPriority::BACKGROUND);
+
+	CHECK(platform::GetThreadRolePolicy(platform::ThreadRole::BACKGROUND).m_CoreClass == platform::CoreClass::EFFICIENCY);
+
+	CHECK(platform::GetThreadRolePolicy(platform::ThreadRole::BACKGROUND).m_AllowPowerThrottling);
+	CHECK_FALSE(platform::GetThreadRolePolicy(platform::ThreadRole::RENDER).m_AllowPowerThrottling);
 	// A value outside the enum gives the default row instead of reading past the table.
-	CHECK(platform::GetThreadRolePolicy(ThreadRole::THREAD_ROLE_COUNT).m_Priority == ThreadPriority::DEFAULT);
+	CHECK(platform::GetThreadRolePolicy(platform::ThreadRole::THREAD_ROLE_COUNT).m_Priority == platform::ThreadPriority::DEFAULT);
 }
 
 TEST_CASE("frame target from refresh rate")
@@ -283,20 +284,20 @@ TEST_CASE("frame target from refresh rate")
 
 TEST_CASE("thermal level mapping")
 {
-	using platform::ThermalLevel;
-	CHECK(platform::GetThermalLevelFromAndroidStatus(0) == ThermalLevel::NONE);
-	CHECK(platform::GetThermalLevelFromAndroidStatus(3) == ThermalLevel::SEVERE);
-	CHECK(platform::GetThermalLevelFromAndroidStatus(6) == ThermalLevel::SHUTDOWN);
-	// ATHERMAL_STATUS_ERROR
-	CHECK(platform::GetThermalLevelFromAndroidStatus(-1) == ThermalLevel::UNKNOWN);
 
-	CHECK(platform::GetThermalLevelFromAndroidStatus(7) == ThermalLevel::UNKNOWN);
-	CHECK(platform::GetThermalLevelFromHarmonyLevel(0) == ThermalLevel::NONE);
-	CHECK(platform::GetThermalLevelFromHarmonyLevel(1) == ThermalLevel::NONE);
-	CHECK(platform::GetThermalLevelFromHarmonyLevel(3) == ThermalLevel::MODERATE);
-	CHECK(platform::GetThermalLevelFromHarmonyLevel(6) == ThermalLevel::EMERGENCY);
-	CHECK(platform::GetThermalLevelFromHarmonyLevel(7) == ThermalLevel::UNKNOWN);
-	CHECK(platform::GetThermalLevelFromHarmonyLevel(-1) == ThermalLevel::UNKNOWN);
+	CHECK(platform::GetThermalLevelFromAndroidStatus(0) == platform::ThermalLevel::NONE);
+	CHECK(platform::GetThermalLevelFromAndroidStatus(3) == platform::ThermalLevel::SEVERE);
+	CHECK(platform::GetThermalLevelFromAndroidStatus(6) == platform::ThermalLevel::SHUTDOWN);
+	// ATHERMAL_STATUS_ERROR
+	CHECK(platform::GetThermalLevelFromAndroidStatus(-1) == platform::ThermalLevel::UNKNOWN);
+
+	CHECK(platform::GetThermalLevelFromAndroidStatus(7) == platform::ThermalLevel::UNKNOWN);
+	CHECK(platform::GetThermalLevelFromHarmonyLevel(0) == platform::ThermalLevel::NONE);
+	CHECK(platform::GetThermalLevelFromHarmonyLevel(1) == platform::ThermalLevel::NONE);
+	CHECK(platform::GetThermalLevelFromHarmonyLevel(3) == platform::ThermalLevel::MODERATE);
+	CHECK(platform::GetThermalLevelFromHarmonyLevel(6) == platform::ThermalLevel::EMERGENCY);
+	CHECK(platform::GetThermalLevelFromHarmonyLevel(7) == platform::ThermalLevel::UNKNOWN);
+	CHECK(platform::GetThermalLevelFromHarmonyLevel(-1) == platform::ThermalLevel::UNKNOWN);
 }
 
 TEST_CASE("render scale policy: cooler is never smaller, headroom ramps, power saver caps")

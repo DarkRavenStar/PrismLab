@@ -1,5 +1,6 @@
 // Source/Platform/IdleRedraw.cpp
 // The idle redraw gate: change detection, the wait decision and the frame count arithmetic (all pure).
+
 #include "Platform/IdleRedraw.h"
 
 namespace platform

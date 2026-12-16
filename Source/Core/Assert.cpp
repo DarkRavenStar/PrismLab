@@ -1,5 +1,6 @@
 // Source/Core/Assert.cpp
 // Default assert handler (log, then abort) and the replaceable handler slot.
+
 #include "Core/Assert.h"
 
 #include <cstdlib>

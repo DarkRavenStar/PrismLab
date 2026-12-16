@@ -1,6 +1,7 @@
 // Source/UI/Theme.cpp
 // Palette, semantic colour lookup, fonts and ImGui style. Neutral greys, data-type colours and node category
 // header colours.
+
 #include "UI/Theme.h"
 
 #include <algorithm>

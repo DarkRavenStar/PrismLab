@@ -3,6 +3,7 @@
 // during a crash allocates nothing and, on POSIX, calls only functions POSIX lists as async-signal-safe (signal-safety(7))
 // plus plain system calls that touch no C library state (process_vm_readv, sigaltstack, syscall). See CrashHandler.h for
 // the output of each platform.
+
 #include "Platform/CrashHandler.h"
 
 #include <atomic>

@@ -4,6 +4,7 @@
 // clears it before the services go. These cases run that lifecycle with real services and check that the context stays a plain
 // borrower: defaults are empty, what is set arrives unchanged in every copy, and clearing it twice changes nothing and touches no
 // service.
+
 #include <utility>
 
 #include "doctest/doctest.h"

@@ -1,4 +1,5 @@
 // Source/Editor/NodeClipboard.cpp
+
 #include "Editor/NodeClipboard.h"
 
 #include <algorithm>

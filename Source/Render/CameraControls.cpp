@@ -1,5 +1,6 @@
 // Source/Render/CameraControls.cpp
 // The camera arithmetic of the material preview and the model viewer.
+
 #include "CameraControls.h"
 
 #include <algorithm>

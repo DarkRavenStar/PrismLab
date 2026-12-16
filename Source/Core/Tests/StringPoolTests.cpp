@@ -1,5 +1,6 @@
 // Source/Core/Tests/StringPoolTests.cpp
 // StringPool: dedupe, stable ids across growth, find without insert, empty string.
+
 #include <cstring>
 #include <ostream> // doctest prints a string_view operand through std::ostream; MSVC needs the full type
 #include <string>
@@ -10,8 +11,6 @@
 #include "Core/Study/StringPool.h"
 #include "Core/TrackingAllocator.h"
 
-using namespace core;
-
 namespace
 {
 	// An allocator that never resizes in place and overwrites memory before freeing it, so a read of a buffer that has
@@ -20,7 +19,7 @@ namespace
 
 	void* AllocateFromHeap(void*, u64 size, u64 alignment)
 	{
-		return Allocate(HeapAllocator(), size, alignment);
+		return core::Allocate(core::HeapAllocator(), size, alignment);
 	}
 
 	bool RefuseResize(void*, void*, u64, u64, u64)
@@ -31,10 +30,10 @@ namespace
 	void OverwriteAndFree(void*, void* memory, u64 size, u64 alignment)
 	{
 		std::memset(memory, FREED_MEMORY_BYTE, static_cast<size_t>(size));
-		Free(HeapAllocator(), memory, size, alignment);
+		core::Free(core::HeapAllocator(), memory, size, alignment);
 	}
 
-	constexpr AllocatorFunctions MOVING_FUNCTIONS =
+	constexpr core::AllocatorFunctions MOVING_FUNCTIONS =
 	{
 		.m_Allocate = AllocateFromHeap,
 		.m_Resize = RefuseResize,
@@ -44,111 +43,112 @@ namespace
 
 TEST_CASE("StringPoolInternsEqualTextOnce")
 {
-	StringPool pool = CreateStringPool(4096, HeapAllocator());
-	const StringPoolID alphaId = InternString(pool, "alpha");
-	const StringPoolID betaId = InternString(pool, "beta");
+	core::StringPool pool = core::CreateStringPool(4096, core::HeapAllocator());
+	const core::StringPoolID alphaId = core::InternString(pool, "alpha");
+	const core::StringPoolID betaId = core::InternString(pool, "beta");
 	CHECK((alphaId.m_Value != 0 && alphaId != betaId));
-	CHECK(InternString(pool, "alpha") == alphaId);
-	CHECK(GetStringView(pool, betaId) == "beta");
+	CHECK(core::InternString(pool, "alpha") == alphaId);
+	CHECK(core::GetStringView(pool, betaId) == "beta");
 	CHECK(pool.m_StringCount == 2);
-	CHECK(FindString(pool, "gamma").m_Value == 0);
-	CHECK(FindString(pool, "beta") == betaId);
+	CHECK(core::FindString(pool, "gamma").m_Value == 0);
+	CHECK(core::FindString(pool, "beta") == betaId);
 	CHECK(pool.m_StringCount == 2); // find never adds
-	DestroyStringPool(pool);
+	core::DestroyStringPool(pool);
 }
 
 TEST_CASE("StringPoolEmptyString")
 {
-	StringPool pool = CreateStringPool(4096, HeapAllocator());
-	const StringPoolID emptyId = InternString(pool, "");
+	core::StringPool pool = core::CreateStringPool(4096, core::HeapAllocator());
+	const core::StringPoolID emptyId = core::InternString(pool, "");
 	CHECK(emptyId.m_Value == 0);
-	CHECK(GetStringView(pool, emptyId).empty());
-	DestroyStringPool(pool);
+	CHECK(core::GetStringView(pool, emptyId).empty());
+	core::DestroyStringPool(pool);
 }
 
 TEST_CASE("StringPoolGrowsAndKeepsIds")
 {
-	StringPool pool = CreateStringPool(16, HeapAllocator());
+	core::StringPool pool = core::CreateStringPool(16, core::HeapAllocator());
 	constexpr int STRING_COUNT = 2000;
-	std::vector<StringPoolID> ids;
+	std::vector<core::StringPoolID> ids;
 
 	for (int i = 0; i < STRING_COUNT; ++i)
 	{
-		ids.push_back(InternString(pool, "name_" + std::to_string(i)));
+		ids.push_back(core::InternString(pool, "name_" + std::to_string(i)));
 	}
 
 	bool allMatch = true;
 
 	for (int i = 0; i < STRING_COUNT; ++i)
 	{
-		allMatch = allMatch && GetStringView(pool, ids[i]) == "name_" + std::to_string(i);
-		allMatch = allMatch && InternString(pool, "name_" + std::to_string(i)) == ids[i];
+		allMatch = allMatch && core::GetStringView(pool, ids[i]) == "name_" + std::to_string(i);
+		allMatch = allMatch && core::InternString(pool, "name_" + std::to_string(i)) == ids[i];
 	}
 
 	CHECK(allMatch);
 	CHECK(pool.m_StringCount == STRING_COUNT);
-	DestroyStringPool(pool);
+	core::DestroyStringPool(pool);
 }
 
 TEST_CASE("StringPoolInternsTextWithEmbeddedNulOnce")
 {
-	StringPool pool = CreateStringPool(4096, HeapAllocator());
+	core::StringPool pool = core::CreateStringPool(4096, core::HeapAllocator());
 	const std::string_view text("a\0b", 3);
-	const StringPoolID first = InternString(pool, text);
-	const StringPoolID second = InternString(pool, text);
+	const core::StringPoolID first = core::InternString(pool, text);
+	const core::StringPoolID second = core::InternString(pool, text);
 	CHECK(first == second);
 	CHECK(pool.m_StringCount == 1);
-	CHECK(GetStringView(pool, first) == text);
+	CHECK(core::GetStringView(pool, first) == text);
 	// "a" is a prefix of "a\0b" up to the NUL: it must stay a different string.
-	const StringPoolID prefix = InternString(pool, "a");
+	const core::StringPoolID prefix = core::InternString(pool, "a");
 	CHECK(prefix != first);
-	CHECK(GetStringView(pool, prefix) == "a");
-	DestroyStringPool(pool);
+	CHECK(core::GetStringView(pool, prefix) == "a");
+	core::DestroyStringPool(pool);
 }
 
 TEST_CASE("StringPoolInternsAViewOfItsOwnTextWhileGrowing")
 {
-	StringPool pool = CreateStringPool(16, Allocator{ .m_Context = nullptr, .m_Functions = &MOVING_FUNCTIONS });
+	core::StringPool pool =
+		core::CreateStringPool(16, core::Allocator{ .m_Context = nullptr, .m_Functions = &MOVING_FUNCTIONS });
 
-	const StringPoolID whole = InternString(pool, "abcdefghij"); // fills the 16 bytes exactly
+	const core::StringPoolID whole = core::InternString(pool, "abcdefghij"); // fills the 16 bytes exactly
 	REQUIRE(pool.m_UsedCharacterCount == pool.m_CharacterCapacity);
-	const StringPoolID tail = InternString(pool, GetStringView(pool, whole).substr(1));
-	CHECK(GetStringView(pool, tail) == "bcdefghij");
-	CHECK(GetStringView(pool, whole) == "abcdefghij");
-	CHECK(FindString(pool, "bcdefghij") == tail);
-	DestroyStringPool(pool);
+	const core::StringPoolID tail = core::InternString(pool, core::GetStringView(pool, whole).substr(1));
+	CHECK(core::GetStringView(pool, tail) == "bcdefghij");
+	CHECK(core::GetStringView(pool, whole) == "abcdefghij");
+	CHECK(core::FindString(pool, "bcdefghij") == tail);
+	core::DestroyStringPool(pool);
 }
 
 TEST_CASE("StringPoolRefusesTextTooLongForItsOffsets")
 {
 	if constexpr (sizeof(size_t) > 4)
 	{
-		StringPool pool = CreateStringPool(4096, HeapAllocator());
+		core::StringPool pool = core::CreateStringPool(4096, core::HeapAllocator());
 		char dummy = 'x';
 		// Never read: the size check comes before hashing. Offsets are 32 bits, so 4 GiB cannot be stored.
 		const std::string_view tooLong(&dummy, static_cast<size_t>(0x100000000ull));
-		CHECK(InternString(pool, tooLong) == StringPoolID{});
-		CHECK(FindString(pool, tooLong) == StringPoolID{});
+		CHECK(core::InternString(pool, tooLong) == core::StringPoolID{});
+		CHECK(core::FindString(pool, tooLong) == core::StringPoolID{});
 		CHECK(pool.m_StringCount == 0);
-		DestroyStringPool(pool);
+		core::DestroyStringPool(pool);
 	}
 }
 
 TEST_CASE("StringPoolGrowsAndFreesThroughItsAllocator")
 {
-	AllocationTracker tracker{ .m_Parent = HeapAllocator(), .m_Name = "string pool test" };
-	StringPool pool = CreateStringPool(16, TrackingAllocator(tracker));
+	core::AllocationTracker tracker{ .m_Parent = core::HeapAllocator(), .m_Name = "string pool test" };
+	core::StringPool pool = core::CreateStringPool(16, core::TrackingAllocator(tracker));
 
 	for (u32 i = 0; i < 500; ++i) // forces both the character buffer and the slot table to grow
 	{
 		const std::string text = "string number " + std::to_string(i);
-		CHECK(InternString(pool, text).m_Value != 0);
+		CHECK(core::InternString(pool, text).m_Value != 0);
 	}
 	CHECK(pool.m_StringCount == 500);
 	// one character buffer, one slot table, nothing else
-	CHECK(GetAllocationStats(tracker).m_LiveCount == 2);
+	CHECK(core::GetAllocationStats(tracker).m_LiveCount == 2);
 
-	DestroyStringPool(pool);
-	CHECK(GetAllocationStats(tracker).m_LiveBytes == 0);
-	CHECK(ReportLeaks(tracker, false) == 0);
+	core::DestroyStringPool(pool);
+	CHECK(core::GetAllocationStats(tracker).m_LiveBytes == 0);
+	CHECK(core::ReportLeaks(tracker, false) == 0);
 }

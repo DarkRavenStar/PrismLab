@@ -1,5 +1,6 @@
 // Source/Core/StringPool.cpp
 // Open-addressing intern table over a growing character buffer.
+
 #include "Core/Study/StringPool.h"
 
 #include <cstdint>

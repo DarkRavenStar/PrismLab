@@ -1,10 +1,9 @@
 // Source/Render/Tests/PanelRenderSizeTests.cpp
 // The panel-sized render target tracker: fallback size, caps and alignment, hysteresis, and settling after a drag.
+
 #include "doctest/doctest.h"
 
 #include "Render/PanelRenderSize.h"
-
-using namespace render;
 
 namespace
 {
@@ -12,15 +11,15 @@ namespace
 	constexpr u32 START_WIDTH = 640;
 	constexpr u32 START_HEIGHT = 480;
 
-	bool Update(PanelRenderSizeTracker& tracker, u32 width, u32 height)
+	bool Update(render::PanelRenderSizeTracker& tracker, u32 width, u32 height)
 	{
-		return UpdatePanelRenderSize(tracker, width, height, DEFAULT_SIDE, DEFAULT_SIDE);
+		return render::UpdatePanelRenderSize(tracker, width, height, DEFAULT_SIDE, DEFAULT_SIDE);
 	}
 } // namespace
 
 TEST_CASE("PanelRenderSizeUnknownRequestTakesTheDefaultOnceThenKeepsTheCurrentSize")
 {
-	PanelRenderSizeTracker tracker;
+	render::PanelRenderSizeTracker tracker;
 	CHECK(Update(tracker, 0, 0));
 	CHECK(tracker.m_CurrentWidth == DEFAULT_SIDE);
 	CHECK(tracker.m_CurrentHeight == DEFAULT_SIDE);
@@ -32,17 +31,17 @@ TEST_CASE("PanelRenderSizeUnknownRequestTakesTheDefaultOnceThenKeepsTheCurrentSi
 
 TEST_CASE("PanelRenderSizeIsClampedAndAligned")
 {
-	PanelRenderSizeTracker small;
+	render::PanelRenderSizeTracker small;
 	CHECK(Update(small, 1, 10));
-	CHECK(small.m_CurrentWidth == PANEL_RENDER_MIN_SIZE);
-	CHECK(small.m_CurrentHeight == PANEL_RENDER_MIN_SIZE);
+	CHECK(small.m_CurrentWidth == render::PANEL_RENDER_MIN_SIZE);
+	CHECK(small.m_CurrentHeight == render::PANEL_RENDER_MIN_SIZE);
 
-	PanelRenderSizeTracker large;
+	render::PanelRenderSizeTracker large;
 	CHECK(Update(large, 100000, 0xffffffffu));
-	CHECK(large.m_CurrentWidth == PANEL_RENDER_MAX_SIZE);
-	CHECK(large.m_CurrentHeight == PANEL_RENDER_MAX_SIZE);
+	CHECK(large.m_CurrentWidth == render::PANEL_RENDER_MAX_SIZE);
+	CHECK(large.m_CurrentHeight == render::PANEL_RENDER_MAX_SIZE);
 
-	PanelRenderSizeTracker uneven;
+	render::PanelRenderSizeTracker uneven;
 	CHECK(Update(uneven, 321, 197));
 	CHECK(uneven.m_CurrentWidth == 320);
 	CHECK(uneven.m_CurrentHeight == 200);
@@ -50,11 +49,11 @@ TEST_CASE("PanelRenderSizeIsClampedAndAligned")
 
 TEST_CASE("PanelRenderSizeIgnoresJitterBelowTheHysteresis")
 {
-	PanelRenderSizeTracker tracker;
+	render::PanelRenderSizeTracker tracker;
 	REQUIRE(Update(tracker, START_WIDTH, START_HEIGHT));
-	constexpr u32 JITTER = PANEL_RENDER_HYSTERESIS_PIXELS - PANEL_RENDER_ALIGNMENT;
+	constexpr u32 JITTER = render::PANEL_RENDER_HYSTERESIS_PIXELS - render::PANEL_RENDER_ALIGNMENT;
 
-	for (u32 frame = 0; frame < 4 * PANEL_RENDER_SETTLE_FRAMES; ++frame)
+	for (u32 frame = 0; frame < 4 * render::PANEL_RENDER_SETTLE_FRAMES; ++frame)
 	{
 		const u32 width = frame % 2 == 0 ? START_WIDTH + JITTER : START_WIDTH - JITTER;
 		CHECK_FALSE(Update(tracker, width, START_HEIGHT + JITTER));
@@ -67,20 +66,20 @@ TEST_CASE("PanelRenderSizeIgnoresJitterBelowTheHysteresis")
 
 TEST_CASE("PanelRenderSizeWaitsForADragToStop")
 {
-	PanelRenderSizeTracker tracker;
+	render::PanelRenderSizeTracker tracker;
 	REQUIRE(Update(tracker, START_WIDTH, START_HEIGHT));
 	u32 width = START_WIDTH;
 
 	for (u32 frame = 0; frame < 20; ++frame)
 	{
-		width += PANEL_RENDER_HYSTERESIS_PIXELS; // another aligned size every frame
+		width += render::PANEL_RENDER_HYSTERESIS_PIXELS; // another aligned size every frame
 		CHECK_FALSE(Update(tracker, width, START_HEIGHT));
 	}
 
 	CHECK(tracker.m_CurrentWidth == START_WIDTH);
 
 	// The last drag frame was the first one at `width`.
-	for (u32 frame = 2; frame < PANEL_RENDER_SETTLE_FRAMES; ++frame)
+	for (u32 frame = 2; frame < render::PANEL_RENDER_SETTLE_FRAMES; ++frame)
 	{
 		CHECK_FALSE(Update(tracker, width, START_HEIGHT));
 	}
@@ -91,12 +90,12 @@ TEST_CASE("PanelRenderSizeWaitsForADragToStop")
 
 TEST_CASE("PanelRenderSizeCommitsASettledSizeOnce")
 {
-	PanelRenderSizeTracker tracker;
+	render::PanelRenderSizeTracker tracker;
 	REQUIRE(Update(tracker, START_WIDTH, START_HEIGHT));
 	// exactly the threshold counts
-	constexpr u32 NEW_HEIGHT = START_HEIGHT + PANEL_RENDER_HYSTERESIS_PIXELS;
+	constexpr u32 NEW_HEIGHT = START_HEIGHT + render::PANEL_RENDER_HYSTERESIS_PIXELS;
 
-	for (u32 frame = 1; frame < PANEL_RENDER_SETTLE_FRAMES; ++frame)
+	for (u32 frame = 1; frame < render::PANEL_RENDER_SETTLE_FRAMES; ++frame)
 	{
 		CHECK_FALSE(Update(tracker, START_WIDTH, NEW_HEIGHT));
 	}
@@ -106,7 +105,7 @@ TEST_CASE("PanelRenderSizeCommitsASettledSizeOnce")
 	CHECK(tracker.m_PendingWidth == 0);
 	CHECK(tracker.m_PendingHeight == 0);
 
-	for (u32 frame = 0; frame < 2 * PANEL_RENDER_SETTLE_FRAMES; ++frame)
+	for (u32 frame = 0; frame < 2 * render::PANEL_RENDER_SETTLE_FRAMES; ++frame)
 	{
 		CHECK_FALSE(Update(tracker, START_WIDTH, NEW_HEIGHT));
 	}
@@ -118,12 +117,12 @@ TEST_CASE("RefusedRenderSizeIsNotRetriedUntilTheSizeChanges")
 {
 	constexpr u32 REFUSED_WIDTH = 3840;
 	constexpr u32 REFUSED_HEIGHT = 2160;
-	RefusedRenderSize refused;
-	CHECK(ShouldTryRenderSize(refused, REFUSED_WIDTH, REFUSED_HEIGHT));
+	render::RefusedRenderSize refused;
+	CHECK(render::ShouldTryRenderSize(refused, REFUSED_WIDTH, REFUSED_HEIGHT));
 
 	refused = { .m_Width = REFUSED_WIDTH, .m_Height = REFUSED_HEIGHT };
-	CHECK_FALSE(ShouldTryRenderSize(refused, REFUSED_WIDTH, REFUSED_HEIGHT));
-	CHECK_FALSE(ShouldTryRenderSize(refused, REFUSED_WIDTH, REFUSED_HEIGHT));
-	CHECK(ShouldTryRenderSize(refused, START_WIDTH, START_HEIGHT));
-	CHECK(ShouldTryRenderSize(refused, REFUSED_WIDTH, START_HEIGHT));
+	CHECK_FALSE(render::ShouldTryRenderSize(refused, REFUSED_WIDTH, REFUSED_HEIGHT));
+	CHECK_FALSE(render::ShouldTryRenderSize(refused, REFUSED_WIDTH, REFUSED_HEIGHT));
+	CHECK(render::ShouldTryRenderSize(refused, START_WIDTH, START_HEIGHT));
+	CHECK(render::ShouldTryRenderSize(refused, REFUSED_WIDTH, START_HEIGHT));
 }

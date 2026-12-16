@@ -1,4 +1,5 @@
 // Source/Undo/UndoHistory.cpp
+
 #include "Undo/UndoHistory.h"
 
 #include <algorithm>

@@ -1,5 +1,6 @@
 // Source/Editor/TouchpadWheel.cpp
 // Classification of wheel messages.
+
 #include "Editor/TouchpadWheel.h"
 
 #include <algorithm>

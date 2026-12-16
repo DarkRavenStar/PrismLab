@@ -1,5 +1,8 @@
 // Source/Editor/Shortcuts.cpp
+
 #include "Editor/Shortcuts.h"
+
+#include <algorithm>
 
 #include "imgui.h"
 
@@ -240,7 +243,7 @@ namespace
 			return;
 		}
 
-		ImGui::TableSetupColumn("Keys", ImGuiTableColumnFlags_WidthFixed, KEYS_COLUMN_WIDTH);
+		ImGui::TableSetupColumn("Keys", ImGuiTableColumnFlags_WidthFixed, ui::Scaled(KEYS_COLUMN_WIDTH));
 		ImGui::TableSetupColumn("Action", ImGuiTableColumnFlags_WidthStretch);
 		std::string_view area;
 
@@ -286,7 +289,11 @@ namespace editor
 		);
 
 		ImGui::SetNextWindowPos(centre, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
-		ImGui::SetNextWindowSize(ImVec2(ui::Scaled(WINDOW_WIDTH), ui::Scaled(WINDOW_HEIGHT)), ImGuiCond_Appearing);
+		ImGui::SetNextWindowSize
+		(
+			ImVec2(std::min(ui::Scaled(WINDOW_WIDTH), viewport->WorkSize.x), std::min(ui::Scaled(WINDOW_HEIGHT), viewport->WorkSize.y)),
+			ImGuiCond_Appearing
+		);
 
 		const ImGuiWindowFlags flags =
 			ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoCollapse;

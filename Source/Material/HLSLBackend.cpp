@@ -3,6 +3,7 @@
 // the base, normalize keeps a zero vector), so the CPU interpreter is a reference for the GPU result.
 // Register spaces follow SDL GPU's fragment-shader convention (uniform buffers in space3); the renderer
 // confirms them against SDL at run time (README.md).
+
 #include "Material/HLSLBackend.h"
 
 #include <cstdio>

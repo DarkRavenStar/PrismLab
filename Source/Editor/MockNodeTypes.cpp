@@ -1,5 +1,6 @@
 // Source/Editor/MockNodeTypes.cpp
 // The mock node catalogue (about thirty kinds across all categories and all socket types).
+
 #include "Editor/MockNodeTypes.h"
 
 #include <cctype>

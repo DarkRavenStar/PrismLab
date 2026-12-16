@@ -6,6 +6,7 @@
 // varies burst size (1, 8, 64 jobs) and the idle gap between rounds (0, 50, 1000 us) to cover polling, just-asleep and
 // fully asleep workers. It produced the "before / after" numbers of the m_WakePending fix, recorded in
 // Source/Jobs/README.md ("Wake-up cost: burst latency and its fix").
+
 #if !JOBS_ENABLE_VARIANTS
 #error "This benchmark compares the benchmark-only job methods: build with ENGINE_JOBS_ENABLE_VARIANTS=ON"
 #endif

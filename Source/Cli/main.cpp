@@ -8,6 +8,7 @@
 //   prismlab_cli --export-mtlx <out.mtlx> [--sample copper]
 //       Writes the built-in sample material as MaterialX.
 // Exit code: 0 success, 1 the operation failed (messages on stderr), 2 usage error.
+
 #include <cstdio>
 #include <string>
 
@@ -61,7 +62,6 @@ namespace
 		}
 	}
 
-	// Lowers and compiles a description; prints diagnostics. HLSL text goes to `hlsl` when the graph compiles.
 	bool Compile(const material::MaterialDescription& description, const material::NodeCatalog& catalogue, std::string& hlsl)
 	{
 		graph::Graph g = graph::CreateGraph({ .m_TypeRules = material::MakeTypeRules() });

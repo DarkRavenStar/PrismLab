@@ -1,5 +1,6 @@
 // Source/Editor/OutlinerPanel.cpp
 // The Outliner window and the editing functions behind it. Free functions over the public OutlinerPanel.
+
 #include "Editor/OutlinerPanel.h"
 
 #include <algorithm>

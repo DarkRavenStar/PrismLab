@@ -3,6 +3,7 @@
 // (a branch from a middle state follows by pushing after a jump) and a saved-form round trip. After every step the model
 // equals the state the active node should hold (a ground-truth snapshot kept per step), CanUndo / CanRedo equal what the
 // tree shape says, and a save then load keeps the whole tree. Same seeds, same run: no std::random_device.
+
 #include <cstddef>
 #include <cstring>
 #include <span>

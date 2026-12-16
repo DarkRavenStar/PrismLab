@@ -2,6 +2,7 @@
 // Host-free tests of the MikkTSpace wrapper: the frame follows the UVs (including a mirrored island), unit tangents orthogonal to
 // the normals, vertices split at frame changes, the second UV set, which primitives are processed, serial equals parallel,
 // and the importer (generated or file tangents).
+
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -15,8 +16,6 @@
 #include "Render/GltfImport.h"
 #include "Render/Tangents.h"
 
-using namespace render;
-
 namespace
 {
 	bool Near(f32 a, f32 b, f32 tolerance = 1e-4f)
@@ -25,9 +24,9 @@ namespace
 	}
 
 	// A quad in the XY plane facing +Z, two triangles, UV = (u * x, 1 - y) like a glTF texture whose top edge is at y = 1.
-	ModelPrimitive MakeQuad(f32 uScale)
+	render::ModelPrimitive MakeQuad(f32 uScale)
 	{
-		ModelPrimitive primitive;
+		render::ModelPrimitive primitive;
 		const f32 corners[4][2] =
 		{
 			{ 0, 0 },
@@ -38,7 +37,7 @@ namespace
 
 		for (const auto& corner : corners)
 		{
-			Vertex vertex;
+			render::Vertex vertex;
 			vertex.m_Position[0] = corner[0];
 			vertex.m_Position[1] = corner[1];
 			vertex.m_Normal[2] = 1.0f;
@@ -63,8 +62,8 @@ namespace
 
 TEST_CASE("TangentFollowsTheUvDirectionAndTheBitangentPointsUpTheImage")
 {
-	ModelPrimitive primitive = MakeQuad(1.0f);
-	REQUIRE(GenerateTangents(primitive, 0));
+	render::ModelPrimitive primitive = MakeQuad(1.0f);
+	REQUIRE(render::GenerateTangents(primitive, 0));
 	REQUIRE(primitive.m_Tangents.size() == primitive.m_Mesh.m_Vertices.size() * 4);
 
 	for (size_t i = 0; i < primitive.m_Mesh.m_Vertices.size(); ++i)
@@ -82,8 +81,8 @@ TEST_CASE("TangentFollowsTheUvDirectionAndTheBitangentPointsUpTheImage")
 
 TEST_CASE("MirroredUvsFlipTheSignNotTheBitangent")
 {
-	ModelPrimitive primitive = MakeQuad(-1.0f); // u decreases with x: a mirrored island
-	REQUIRE(GenerateTangents(primitive, 0));
+	render::ModelPrimitive primitive = MakeQuad(-1.0f); // u decreases with x: a mirrored island
+	REQUIRE(render::GenerateTangents(primitive, 0));
 
 	for (size_t i = 0; i < primitive.m_Mesh.m_Vertices.size(); ++i)
 	{
@@ -98,11 +97,11 @@ TEST_CASE("MirroredUvsFlipTheSignNotTheBitangent")
 
 TEST_CASE("TangentsAreUnitOrthogonalAndSeamsSplitVertices")
 {
-	ModelPrimitive primitive;
-	primitive.m_Mesh = MakeMesh(MeshShape::SPHERE, 3);
+	render::ModelPrimitive primitive;
+	primitive.m_Mesh = render::MakeMesh(render::MeshShape::SPHERE, 3);
 	const size_t verticesBefore = primitive.m_Mesh.m_Vertices.size();
 	const size_t trianglesBefore = primitive.m_Mesh.m_Indices.size() / 3;
-	REQUIRE(GenerateTangents(primitive, 0));
+	REQUIRE(render::GenerateTangents(primitive, 0));
 	CHECK(primitive.m_Mesh.m_Indices.size() / 3 == trianglesBefore);
 	CHECK(primitive.m_Mesh.m_Vertices.size() >= verticesBefore); // never fewer: seams add vertices
 	bool isValid = primitive.m_Tangents.size() == primitive.m_Mesh.m_Vertices.size() * 4;
@@ -123,22 +122,22 @@ TEST_CASE("TangentsAreUnitOrthogonalAndSeamsSplitVertices")
 
 TEST_CASE("SecondUvSetDrivesTheFrameWhenAsked")
 {
-	ModelPrimitive primitive = MakeQuad(1.0f);
+	render::ModelPrimitive primitive = MakeQuad(1.0f);
 
 	// UV set 1: the same quad with u and v swapped, so the tangent must run along +Y instead of +X.
-	for (const Vertex& vertex : primitive.m_Mesh.m_Vertices)
+	for (const render::Vertex& vertex : primitive.m_Mesh.m_Vertices)
 	{
 		primitive.m_SecondUv.push_back(1.0f - vertex.m_Position[1]);
 		primitive.m_SecondUv.push_back(vertex.m_Position[0]);
 	}
 
-	ModelPrimitive other = primitive;
-	REQUIRE(GenerateTangents(primitive, 1));
+	render::ModelPrimitive other = primitive;
+	REQUIRE(render::GenerateTangents(primitive, 1));
 	CHECK((Near(primitive.m_Tangents[0], 0.0f) && Near(std::fabs(primitive.m_Tangents[1]), 1.0f)));
-	REQUIRE(GenerateTangents(other, 0));
+	REQUIRE(render::GenerateTangents(other, 0));
 	CHECK(Near(other.m_Tangents[0], 1.0f));
-	ModelPrimitive withoutSecondSet = MakeQuad(1.0f);
-	CHECK(!GenerateTangents(withoutSecondSet, 1)); // no such UV set: unchanged
+	render::ModelPrimitive withoutSecondSet = MakeQuad(1.0f);
+	CHECK(!render::GenerateTangents(withoutSecondSet, 1)); // no such UV set: unchanged
 	CHECK((withoutSecondSet.m_Tangents.empty() && withoutSecondSet.m_Mesh.m_Vertices.size() == 4));
 }
 
@@ -146,16 +145,16 @@ TEST_CASE("OnlyNormalMappedPrimitivesWithoutTangentsAreProcessed")
 {
 	const auto makeModel = []()
 	{
-		ModelAsset model;
-		ModelMaterial normalMapped;
+		render::ModelAsset model;
+		render::ModelMaterial normalMapped;
 		normalMapped.m_NormalTexture.m_Image = 0;
 		model.m_Materials.push_back(normalMapped);
-		model.m_Materials.push_back(ModelMaterial{}); // no normal map
-		model.m_Images.push_back(ModelImage{});
+		model.m_Materials.push_back(render::ModelMaterial{}); // no normal map
+		model.m_Images.push_back(render::ModelImage{});
 
 		for (u32 i = 0; i < 6; ++i)
 		{
-			ModelPrimitive primitive = MakeQuad(1.0f);
+			render::ModelPrimitive primitive = MakeQuad(1.0f);
 			primitive.m_Material = i % 3 == 2 ? 1u : 0u; // every third has no normal map
 
 			if (i == 1)
@@ -169,11 +168,11 @@ TEST_CASE("OnlyNormalMappedPrimitivesWithoutTangentsAreProcessed")
 		return model;
 	};
 
-	ModelAsset serial = makeModel();
-	ModelAsset parallel = makeModel();
+	render::ModelAsset serial = makeModel();
+	render::ModelAsset parallel = makeModel();
 	jobs::JobSystem jobSystem({ .m_WorkerThreadCount = 3 });
-	const TangentReport serialReport = GenerateModelTangents(serial, nullptr);
-	const TangentReport parallelReport = GenerateModelTangents(parallel, &jobSystem);
+	const render::TangentReport serialReport = render::GenerateModelTangents(serial, nullptr);
+	const render::TangentReport parallelReport = render::GenerateModelTangents(parallel, &jobSystem);
 	// 0, 3 and 4 (1 has tangents, 2 and 5 no map)
 	CHECK((serialReport.m_PrimitiveCount == 6 && serialReport.m_GeneratedCount == 3));
 	CHECK(serialReport.m_ImportedCount == 1);
@@ -255,15 +254,15 @@ namespace
 
 TEST_CASE("ImporterGeneratesTangentsOrKeepsTheFilesOwn")
 {
-	ModelAsset generated;
-	ModelAsset fromFile;
-	ModelAsset disabled;
-	GltfReport generatedReport;
-	GltfReport fileReport;
-	GltfReport disabledReport;
+	render::ModelAsset generated;
+	render::ModelAsset fromFile;
+	render::ModelAsset disabled;
+	render::GltfReport generatedReport;
+	render::GltfReport fileReport;
+	render::GltfReport disabledReport;
 	const std::string withoutTangents = TriangleWithNormalMap(false);
 	const std::string withTangents = TriangleWithNormalMap(true);
-	REQUIRE(ImportGltfMemory
+	REQUIRE(render::ImportGltfMemory
 	(
 		reinterpret_cast<const u8*>(withoutTangents.data()),
 		withoutTangents.size(),
@@ -272,9 +271,10 @@ TEST_CASE("ImporterGeneratesTangentsOrKeepsTheFilesOwn")
 		generatedReport
 	));
 
-	REQUIRE(ImportGltfMemory(reinterpret_cast<const u8*>(withTangents.data()), withTangents.size(), "", fromFile, fileReport));
+	REQUIRE(render::ImportGltfMemory(
+		reinterpret_cast<const u8*>(withTangents.data()), withTangents.size(), "", fromFile, fileReport));
 
-	REQUIRE(ImportGltfMemory
+	REQUIRE(render::ImportGltfMemory
 	(
 		reinterpret_cast<const u8*>(withoutTangents.data()),
 		withoutTangents.size(),

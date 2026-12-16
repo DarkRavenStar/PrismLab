@@ -1,5 +1,6 @@
 // Source/Core/MemoryContext.cpp
 // Frame arenas (double-buffered) and the per-thread scratch arena table.
+
 #include "Core/MemoryContext.h"
 
 #include <atomic>

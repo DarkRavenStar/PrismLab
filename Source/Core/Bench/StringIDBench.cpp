@@ -2,6 +2,7 @@
 // Not a CTest test: core::StringTable (interned StringID) against a core::FlatMap<std::string, u32> name table, the shape the
 // importers use today. Measures interning names with repeats, finding them by std::string_view, comparing names for equality
 // and copying a list of names. Run the Release build: engine_core_string_id_bench [names] [repeats].
+
 #include <algorithm>
 #include <chrono>
 #include <cstdio>

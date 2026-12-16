@@ -3,6 +3,7 @@
 // the global heap.
 // Its own executable, because it replaces the global operator new to count. core::AllocationTracker would not do here: it sees
 // only what goes through a core::Allocator, and the std::vector storage of the lists does not.
+
 #include <algorithm>
 #include <atomic>
 #include <cstddef>
@@ -14,7 +15,6 @@
 
 #include "Render/ViewerDrawLists.h"
 
-using namespace render;
 
 namespace
 {
@@ -25,7 +25,8 @@ namespace
 	constexpr u32 MATERIAL_COUNT = 3;
 
 	// A third of the draws is blended: 3001 of them. std::stable_sort of the Microsoft library only goes to the heap above 2048
-	// four-byte elements, so a smaller scene would not notice its return. The odd number leaves a short run in the merge passes.
+	// four-byte elements, so a smaller scene would not notice its return. The odd number leaves a short run in the merge
+	// passes.
 	constexpr u32 LARGE_SCENE_DRAWS = 3001 * MATERIAL_COUNT;
 	constexpr u32 DISTINCT_DEPTHS = 7; // far fewer than the blended draws: most distances are ties
 	constexpr u32 REPEATED_FRAMES = 3;
@@ -72,9 +73,9 @@ namespace
 
 	// One frame of list building; returns how many allocations it made. Nothing of the test itself runs while counting.
 	u64 BuildAndCountAllocations(
-		ViewerDrawLists& lists,
-		const std::vector<ViewerDraw>& draws,
-		const std::vector<ViewerMaterial>& materials,
+		render::ViewerDrawLists& lists,
+		const std::vector<render::ViewerDraw>& draws,
+		const std::vector<render::ViewerMaterial>& materials,
 		bool usesGraphMaterial,
 		core::Vec3 eye,
 		const core::Frustum* frustum = nullptr
@@ -82,7 +83,7 @@ namespace
 	{
 		g_HeapCounter.m_Count.store(0);
 		g_HeapCounter.m_IsCounting.store(true);
-		BuildViewerDrawListsSystem(lists, draws, materials, usesGraphMaterial, eye, frustum);
+		render::BuildViewerDrawListsSystem(lists, draws, materials, usesGraphMaterial, eye, frustum);
 		g_HeapCounter.m_IsCounting.store(false);
 
 		return g_HeapCounter.m_Count.load();
@@ -90,17 +91,17 @@ namespace
 
 	// One frame of list and batch building, as ViewerRender does it; returns how many allocations it made.
 	u64 BuildBatchesAndCountAllocations(
-		ViewerDrawLists& lists,
-		const std::vector<ViewerDraw>& draws,
-		const std::vector<ViewerMaterial>& materials,
+		render::ViewerDrawLists& lists,
+		const std::vector<render::ViewerDraw>& draws,
+		const std::vector<render::ViewerMaterial>& materials,
 		bool usesGraphMaterial,
 		core::Vec3 eye
 	)
 	{
 		g_HeapCounter.m_Count.store(0);
 		g_HeapCounter.m_IsCounting.store(true);
-		BuildViewerDrawListsSystem(lists, draws, materials, usesGraphMaterial, eye);
-		BuildViewerDrawBatchesSystem(lists, draws, materials, usesGraphMaterial, true);
+		render::BuildViewerDrawListsSystem(lists, draws, materials, usesGraphMaterial, eye);
+		render::BuildViewerDrawBatchesSystem(lists, draws, materials, usesGraphMaterial, true);
 		g_HeapCounter.m_IsCounting.store(false);
 
 		return g_HeapCounter.m_Count.load();
@@ -108,19 +109,19 @@ namespace
 
 	// Lists and batches of one frame, without counting.
 	void BuildBatches(
-		ViewerDrawLists& lists,
-		const std::vector<ViewerDraw>& draws,
-		const std::vector<ViewerMaterial>& materials,
+		render::ViewerDrawLists& lists,
+		const std::vector<render::ViewerDraw>& draws,
+		const std::vector<render::ViewerMaterial>& materials,
 		bool usesGraphMaterial,
 		core::Vec3 eye
 	)
 	{
-		BuildViewerDrawListsSystem(lists, draws, materials, usesGraphMaterial, eye);
-		BuildViewerDrawBatchesSystem(lists, draws, materials, usesGraphMaterial, true);
+		render::BuildViewerDrawListsSystem(lists, draws, materials, usesGraphMaterial, eye);
+		render::BuildViewerDrawBatchesSystem(lists, draws, materials, usesGraphMaterial, true);
 	}
 
 	// The draw indices of a batch's instances, in instance order.
-	std::vector<u32> InstancesOf(const ViewerDrawLists& lists, const ViewerDrawBatch& batch)
+	std::vector<u32> InstancesOf(const render::ViewerDrawLists& lists, const render::ViewerDrawBatch& batch)
 	{
 		return std::vector<u32>
 		(
@@ -138,19 +139,19 @@ namespace
 		return mirrored;
 	}
 
-	std::vector<ViewerMaterial> MakeMaterials()
+	std::vector<render::ViewerMaterial> MakeMaterials()
 	{
-		std::vector<ViewerMaterial> materials(MATERIAL_COUNT);
-		materials[MASKED_MATERIAL].m_AlphaMode = AlphaMode::MASK;
-		materials[BLEND_MATERIAL].m_AlphaMode = AlphaMode::BLEND;
+		std::vector<render::ViewerMaterial> materials(MATERIAL_COUNT);
+		materials[MASKED_MATERIAL].m_AlphaMode = render::AlphaMode::MASK;
+		materials[BLEND_MATERIAL].m_AlphaMode = render::AlphaMode::BLEND;
 
 		return materials;
 	}
 
 	// A draw of one triangle whose centre lies on the z axis.
-	ViewerDraw MakeDraw(u32 material, f32 depth)
+	render::ViewerDraw MakeDraw(u32 material, f32 depth)
 	{
-		ViewerDraw draw;
+		render::ViewerDraw draw;
 		draw.m_IndexCount = 3;
 		draw.m_Material = material;
 		draw.m_WorldCenter =
@@ -164,7 +165,7 @@ namespace
 	}
 
 	// The blend order a library stable sort gives, worked out apart from the code under test.
-	std::vector<u32> ExpectedBlendOrder(const std::vector<ViewerDraw>& draws, core::Vec3 eye)
+	std::vector<u32> ExpectedBlendOrder(const std::vector<render::ViewerDraw>& draws, core::Vec3 eye)
 	{
 		std::vector<u32> order;
 
@@ -257,8 +258,8 @@ void operator delete[](void* memory, std::size_t, std::align_val_t) noexcept
 
 TEST_CASE("ViewerDrawListsSortOpaqueDrawsFrontToBackAndBlendedDrawsBackToFront")
 {
-	const std::vector<ViewerMaterial> materials = MakeMaterials();
-	std::vector<ViewerDraw> draws =
+	const std::vector<render::ViewerMaterial> materials = MakeMaterials();
+	std::vector<render::ViewerDraw> draws =
 	{
 		MakeDraw(BLEND_MATERIAL, 1.0f), // 0: the nearest blended draw
 		MakeDraw(OPAQUE_MATERIAL, 2.0f), // 1
@@ -274,8 +275,8 @@ TEST_CASE("ViewerDrawListsSortOpaqueDrawsFrontToBackAndBlendedDrawsBackToFront")
 	draws[5].m_IsVisible = false;
 	draws[6].m_IndexCount = 0;
 
-	ViewerDrawLists lists;
-	BuildViewerDrawListsSystem
+	render::ViewerDrawLists lists;
+	render::BuildViewerDrawListsSystem
 	(
 		lists,
 		draws,
@@ -292,7 +293,7 @@ TEST_CASE("ViewerDrawListsSortOpaqueDrawsFrontToBackAndBlendedDrawsBackToFront")
 	CHECK((lists.m_BlendDraws == std::vector<u32>{ 8, 2, 4, 7, 0 }));
 
 	// The same lists again, seen from the far side: refilled, not appended to.
-	BuildViewerDrawListsSystem
+	render::BuildViewerDrawListsSystem
 	(
 		lists,
 		draws,
@@ -309,7 +310,7 @@ TEST_CASE("ViewerDrawListsSortOpaqueDrawsFrontToBackAndBlendedDrawsBackToFront")
 	CHECK((lists.m_BlendDraws == std::vector<u32>{ 4, 0, 7, 2, 8 }));
 
 	// A graph material replaces every model material and is opaque.
-	BuildViewerDrawListsSystem
+	render::BuildViewerDrawListsSystem
 	(
 		lists,
 		draws,
@@ -328,16 +329,16 @@ TEST_CASE("ViewerDrawListsSortOpaqueDrawsFrontToBackAndBlendedDrawsBackToFront")
 
 TEST_CASE("ViewerOpaqueDrawsGoFrontToBackSingleSidedFirst")
 {
-	std::vector<ViewerMaterial> materials = MakeMaterials();
-	std::vector<ViewerDraw> draws =
+	std::vector<render::ViewerMaterial> materials = MakeMaterials();
+	std::vector<render::ViewerDraw> draws =
 	{
 		MakeDraw(OPAQUE_MATERIAL, 3.0f), // 0
 		MakeDraw(OPAQUE_MATERIAL, 1.0f), // 1
 		MakeDraw(OPAQUE_MATERIAL, 2.0f), // 2
 	};
 
-	ViewerDrawLists lists;
-	BuildViewerDrawListsSystem
+	render::ViewerDrawLists lists;
+	render::BuildViewerDrawListsSystem
 	(
 		lists,
 		draws,
@@ -353,13 +354,13 @@ TEST_CASE("ViewerOpaqueDrawsGoFrontToBackSingleSidedFirst")
 	CHECK((lists.m_OpaqueDraws == std::vector<u32>{ 1, 2, 0 }));
 
 	const u32 doubleSidedMaterial = static_cast<u32>(materials.size());
-	ViewerMaterial doubleSided;
+	render::ViewerMaterial doubleSided;
 	doubleSided.m_IsDoubleSided = true;
 	materials.push_back(doubleSided);
 	draws.push_back(MakeDraw(doubleSidedMaterial, 4.0f)); // 3
 	draws.push_back(MakeDraw(doubleSidedMaterial, 0.5f)); // 4: the nearest draw of all
 	draws.push_back(MakeDraw(MASKED_MATERIAL, -2.0f)); // 5: as far as draw 2, so it stays behind it
-	BuildViewerDrawListsSystem
+	render::BuildViewerDrawListsSystem
 	(
 		lists,
 		draws,
@@ -375,7 +376,7 @@ TEST_CASE("ViewerOpaqueDrawsGoFrontToBackSingleSidedFirst")
 	CHECK((lists.m_OpaqueDraws == std::vector<u32>{ 1, 2, 5, 0, 4, 3 }));
 
 	// A graph material has one pipeline for every surface: the distance alone orders the draws.
-	BuildViewerDrawListsSystem
+	render::BuildViewerDrawListsSystem
 	(
 		lists,
 		draws,
@@ -393,8 +394,8 @@ TEST_CASE("ViewerOpaqueDrawsGoFrontToBackSingleSidedFirst")
 
 TEST_CASE("ViewerDrawListsCullCameraSpheresWithoutAffectingShadowVisibility")
 {
-	const std::vector<ViewerMaterial> materials = MakeMaterials();
-	std::vector<ViewerDraw> draws =
+	const std::vector<render::ViewerMaterial> materials = MakeMaterials();
+	std::vector<render::ViewerDraw> draws =
 	{
 		MakeDraw(OPAQUE_MATERIAL, 0.0f),
 		MakeDraw(BLEND_MATERIAL, 12.0f),
@@ -413,18 +414,18 @@ TEST_CASE("ViewerDrawListsCullCameraSpheresWithoutAffectingShadowVisibility")
 		frustum.m_Planes[plane][3] = 10.0f;
 	}
 
-	ViewerDrawLists lists;
-	BuildViewerDrawListsSystem(lists, draws, materials, false, {}, &frustum);
+	render::ViewerDrawLists lists;
+	render::BuildViewerDrawListsSystem(lists, draws, materials, false, {}, &frustum);
 	CHECK((lists.m_OpaqueDraws == std::vector<u32>{ 0, 2 }));
 	CHECK((lists.m_BlendDraws == std::vector<u32>{ 3 }));
 	CHECK(draws[1].m_IsVisible);
-	BuildViewerDrawListsSystem(lists, draws, materials, true, {}, &frustum);
+	render::BuildViewerDrawListsSystem(lists, draws, materials, true, {}, &frustum);
 	CHECK((lists.m_OpaqueDraws == std::vector<u32>{ 0, 3, 2 }));
 	CHECK(lists.m_BlendDraws.empty());
 	CHECK(BuildAndCountAllocations(lists, draws, materials, false, {}, &frustum) == 0);
 
 	frustum.m_Planes[4][3] = -20.0f;
-	BuildViewerDrawListsSystem(lists, draws, materials, false, {}, &frustum);
+	render::BuildViewerDrawListsSystem(lists, draws, materials, false, {}, &frustum);
 	CHECK(lists.m_OpaqueDraws.empty());
 	CHECK(lists.m_BlendDraws.empty());
 }
@@ -442,7 +443,7 @@ TEST_CASE("ViewerBoundsKeepAnUnmovedSceneExactly")
 		.m_Radius = 5.0f,
 	};
 
-	ViewerDraw draw;
+	render::ViewerDraw draw;
 	draw.m_WorldCenter =
 	{
 		.x = 1.0f,
@@ -451,7 +452,8 @@ TEST_CASE("ViewerBoundsKeepAnUnmovedSceneExactly")
 	};
 
 	draw.m_LocalRadius = 2.0f;
-	const core::Sphere grownSphere = GrowViewerBoundingSphere(modelSphere, std::span<const ViewerDraw>(&draw, 1));
+	const core::Sphere grownSphere =
+		render::GrowViewerBoundingSphere(modelSphere, std::span<const render::ViewerDraw>(&draw, 1));
 
 	CHECK(grownSphere.m_Center.x == modelSphere.m_Center.x);
 	CHECK(grownSphere.m_Center.y == modelSphere.m_Center.y);
@@ -472,10 +474,10 @@ TEST_CASE("ViewerBoundsEncloseScaledMovedAndVisibleDraws")
 		.m_Radius = 1.0f,
 	};
 
-	ViewerDraw draw;
+	render::ViewerDraw draw;
 	draw.m_LocalRadius = 1.0f;
 	draw.m_WorldScale = 10.0f;
-	core::Sphere grownSphere = GrowViewerBoundingSphere(modelSphere, std::span<const ViewerDraw>(&draw, 1));
+	core::Sphere grownSphere = render::GrowViewerBoundingSphere(modelSphere, std::span<const render::ViewerDraw>(&draw, 1));
 
 	CHECK(grownSphere.m_Radius >= 10.0f);
 	CHECK
@@ -492,7 +494,7 @@ TEST_CASE("ViewerBoundsEncloseScaledMovedAndVisibleDraws")
 	};
 
 	draw.m_WorldScale = 1.0f;
-	grownSphere = GrowViewerBoundingSphere(modelSphere, std::span<const ViewerDraw>(&draw, 1));
+	grownSphere = render::GrowViewerBoundingSphere(modelSphere, std::span<const render::ViewerDraw>(&draw, 1));
 	CHECK(core::Length(grownSphere.m_Center - draw.m_WorldCenter) + draw.m_LocalRadius <= grownSphere.m_Radius);
 
 	CHECK(grownSphere.m_Radius > modelSphere.m_Radius);
@@ -506,12 +508,12 @@ TEST_CASE("ViewerBoundsEncloseScaledMovedAndVisibleDraws")
 	};
 
 	draw.m_WorldScale = 10.0f;
-	grownSphere = GrowViewerBoundingSphere(modelSphere, std::span<const ViewerDraw>(&draw, 1));
+	grownSphere = render::GrowViewerBoundingSphere(modelSphere, std::span<const render::ViewerDraw>(&draw, 1));
 	CHECK(grownSphere.m_Center.x == draw.m_WorldCenter.x);
 	CHECK(grownSphere.m_Radius == 10.0f);
 
 	draw.m_IsVisible = false;
-	grownSphere = GrowViewerBoundingSphere(modelSphere, std::span<const ViewerDraw>(&draw, 1));
+	grownSphere = render::GrowViewerBoundingSphere(modelSphere, std::span<const render::ViewerDraw>(&draw, 1));
 	CHECK(grownSphere.m_Center.x == modelSphere.m_Center.x);
 	CHECK(grownSphere.m_Center.y == modelSphere.m_Center.y);
 	CHECK(grownSphere.m_Center.z == modelSphere.m_Center.z);
@@ -520,8 +522,8 @@ TEST_CASE("ViewerBoundsEncloseScaledMovedAndVisibleDraws")
 
 TEST_CASE("ViewerRepeatedDrawListFrameDoesNotAllocate")
 {
-	const std::vector<ViewerMaterial> materials = MakeMaterials();
-	std::vector<ViewerDraw> draws;
+	const std::vector<render::ViewerMaterial> materials = MakeMaterials();
+	std::vector<render::ViewerDraw> draws;
 
 	for (u32 i = 0; i < LARGE_SCENE_DRAWS; ++i)
 	{
@@ -529,7 +531,7 @@ TEST_CASE("ViewerRepeatedDrawListFrameDoesNotAllocate")
 	}
 
 	// The first frame gives the lists their storage: this also shows that the counter counts.
-	ViewerDrawLists lists;
+	render::ViewerDrawLists lists;
 	core::Vec3 eye =
 	{
 		.x = 0.0f,
@@ -558,16 +560,16 @@ TEST_CASE("ViewerRepeatedDrawListFrameDoesNotAllocate")
 
 TEST_CASE("ViewerBatchesCollapseOneMeshAndMaterialIntoOneInstancedDraw")
 {
-	const std::vector<ViewerMaterial> materials = MakeMaterials();
+	const std::vector<render::ViewerMaterial> materials = MakeMaterials();
 	constexpr u32 COPIES = 25;
-	std::vector<ViewerDraw> draws;
+	std::vector<render::ViewerDraw> draws;
 
 	for (u32 i = 0; i < COPIES; ++i)
 	{
 		draws.push_back(MakeDraw(OPAQUE_MATERIAL, static_cast<f32>(i)));
 	}
 
-	ViewerDrawLists lists;
+	render::ViewerDrawLists lists;
 	BuildBatches
 	(
 		lists,
@@ -587,7 +589,7 @@ TEST_CASE("ViewerBatchesCollapseOneMeshAndMaterialIntoOneInstancedDraw")
 	CHECK(lists.m_ShadowBatches[0].m_InstanceCount == COPIES);
 	CHECK(lists.m_OpaqueBatches[0].m_InstanceCount == COPIES);
 	CHECK(lists.m_OpaqueBatches[0].m_Material == OPAQUE_MATERIAL);
-	CHECK(lists.m_OpaqueBatches[0].m_Variant == ViewerPipelineVariant::SINGLE_SIDED);
+	CHECK(lists.m_OpaqueBatches[0].m_Variant == render::ViewerPipelineVariant::SINGLE_SIDED);
 	CHECK(lists.m_InstanceIndices.size() == COPIES * 2);
 	// The opaque instances keep the front-to-back order of the list.
 	CHECK(InstancesOf(lists, lists.m_OpaqueBatches[0]) == lists.m_OpaqueDraws);
@@ -595,7 +597,7 @@ TEST_CASE("ViewerBatchesCollapseOneMeshAndMaterialIntoOneInstancedDraw")
 	CHECK(lists.m_OpaqueBatches[0].m_FirstInstance == COPIES);
 
 	// Without a shadow map there are no shadow batches and the camera instances start at 0.
-	BuildViewerDrawBatchesSystem(lists, draws, materials, false, false);
+	render::BuildViewerDrawBatchesSystem(lists, draws, materials, false, false);
 	CHECK(lists.m_ShadowBatches.empty());
 	REQUIRE(lists.m_OpaqueBatches.size() == 1);
 	CHECK(lists.m_OpaqueBatches[0].m_FirstInstance == 0);
@@ -625,15 +627,15 @@ TEST_CASE("ViewerBatchesShareShadowCastersAcrossMaterialsButNotTheOpaquePass")
 {
 	// a 5 x 5 material grid: one sphere mesh, a material per sphere
 	constexpr u32 GRID_MATERIALS = 25;
-	const std::vector<ViewerMaterial> materials(GRID_MATERIALS);
-	std::vector<ViewerDraw> draws;
+	const std::vector<render::ViewerMaterial> materials(GRID_MATERIALS);
+	std::vector<render::ViewerDraw> draws;
 
 	for (u32 i = 0; i < GRID_MATERIALS; ++i)
 	{
 		draws.push_back(MakeDraw(i, static_cast<f32>(i % DISTINCT_DEPTHS)));
 	}
 
-	ViewerDrawLists lists;
+	render::ViewerDrawLists lists;
 	BuildBatches
 	(
 		lists,
@@ -682,10 +684,10 @@ TEST_CASE("ViewerBatchesShareShadowCastersAcrossMaterialsButNotTheOpaquePass")
 
 TEST_CASE("ViewerShadowBatchesKeepMaskedMaterialsApartAndSkipBlendedOnes")
 {
-	std::vector<ViewerMaterial> materials = MakeMaterials();
+	std::vector<render::ViewerMaterial> materials = MakeMaterials();
 	const u32 secondMasked = static_cast<u32>(materials.size());
 	materials.push_back(materials[MASKED_MATERIAL]);
-	const std::vector<ViewerDraw> draws =
+	const std::vector<render::ViewerDraw> draws =
 	{
 		MakeDraw(MASKED_MATERIAL, 1.0f), // 0
 		MakeDraw(OPAQUE_MATERIAL, 2.0f), // 1
@@ -695,7 +697,7 @@ TEST_CASE("ViewerShadowBatchesKeepMaskedMaterialsApartAndSkipBlendedOnes")
 		MakeDraw(OPAQUE_MATERIAL, 6.0f), // 5
 	};
 
-	ViewerDrawLists lists;
+	render::ViewerDrawLists lists;
 	BuildBatches(lists, draws, materials, false, {});
 	REQUIRE(lists.m_ShadowBatches.size() == 3);
 	// Unmasked first, then the masked ones by material.
@@ -711,12 +713,12 @@ TEST_CASE("ViewerShadowBatchesKeepMaskedMaterialsApartAndSkipBlendedOnes")
 
 TEST_CASE("ViewerOpaqueBatchesKeepMirroredAndDoubleSidedDrawsApart")
 {
-	std::vector<ViewerMaterial> materials = MakeMaterials();
+	std::vector<render::ViewerMaterial> materials = MakeMaterials();
 	const u32 doubleSidedMaterial = static_cast<u32>(materials.size());
-	ViewerMaterial doubleSided;
+	render::ViewerMaterial doubleSided;
 	doubleSided.m_IsDoubleSided = true;
 	materials.push_back(doubleSided);
-	std::vector<ViewerDraw> draws =
+	std::vector<render::ViewerDraw> draws =
 	{
 		MakeDraw(OPAQUE_MATERIAL, 1.0f), // 0
 		MakeDraw(OPAQUE_MATERIAL, 2.0f), // 1: mirrored
@@ -734,15 +736,15 @@ TEST_CASE("ViewerOpaqueBatchesKeepMirroredAndDoubleSidedDrawsApart")
 	draws[3].m_WorldFromLocal = MakeMirroredAffine();
 	draws[5].m_WorldFromLocal = MakeMirroredAffine();
 
-	ViewerDrawLists lists;
+	render::ViewerDrawLists lists;
 	BuildBatches(lists, draws, materials, false, {});
 	REQUIRE(lists.m_OpaqueBatches.size() == 3);
 	// Ordered by the nearest instance, single-sided batches before the double-sided one.
-	CHECK(lists.m_OpaqueBatches[0].m_Variant == ViewerPipelineVariant::SINGLE_SIDED);
+	CHECK(lists.m_OpaqueBatches[0].m_Variant == render::ViewerPipelineVariant::SINGLE_SIDED);
 	CHECK((InstancesOf(lists, lists.m_OpaqueBatches[0]) == std::vector<u32>{ 0, 2 }));
-	CHECK(lists.m_OpaqueBatches[1].m_Variant == ViewerPipelineVariant::MIRRORED);
+	CHECK(lists.m_OpaqueBatches[1].m_Variant == render::ViewerPipelineVariant::MIRRORED);
 	CHECK((InstancesOf(lists, lists.m_OpaqueBatches[1]) == std::vector<u32>{ 1, 3 }));
-	CHECK(lists.m_OpaqueBatches[2].m_Variant == ViewerPipelineVariant::DOUBLE_SIDED);
+	CHECK(lists.m_OpaqueBatches[2].m_Variant == render::ViewerPipelineVariant::DOUBLE_SIDED);
 	CHECK((InstancesOf(lists, lists.m_OpaqueBatches[2]) == std::vector<u32>{ 4, 5 }));
 	// The shadow pass culls nothing: one batch of the opaque mesh, mirrored or not. The double-sided material is opaque too.
 	REQUIRE(lists.m_ShadowBatches.size() == 1);
@@ -751,16 +753,16 @@ TEST_CASE("ViewerOpaqueBatchesKeepMirroredAndDoubleSidedDrawsApart")
 
 TEST_CASE("ViewerOpaqueBatchesUseTheChosenLevelOfDetail")
 {
-	const std::vector<ViewerMaterial> materials = MakeMaterials();
-	const std::vector<ViewerDraw> draws =
+	const std::vector<render::ViewerMaterial> materials = MakeMaterials();
+	const std::vector<render::ViewerDraw> draws =
 	{
 		MakeDraw(OPAQUE_MATERIAL, 1.0f), // 0
 		MakeDraw(OPAQUE_MATERIAL, 2.0f), // 1
 		MakeDraw(OPAQUE_MATERIAL, 3.0f), // 2
 	};
 
-	ViewerDrawLists lists;
-	BuildViewerDrawListsSystem(lists, draws, materials, false, {});
+	render::ViewerDrawLists lists;
+	render::BuildViewerDrawListsSystem(lists, draws, materials, false, {});
 	lists.m_DrawRanges =
 	{
 		{ .m_FirstIndex = 0, .m_IndexCount = 3 },
@@ -768,7 +770,7 @@ TEST_CASE("ViewerOpaqueBatchesUseTheChosenLevelOfDetail")
 		{ .m_FirstIndex = 30, .m_IndexCount = 6 },
 	}; // the far two drew a simplified level
 
-	BuildViewerDrawBatchesSystem(lists, draws, materials, false, true);
+	render::BuildViewerDrawBatchesSystem(lists, draws, materials, false, true);
 	REQUIRE(lists.m_OpaqueBatches.size() == 2);
 	CHECK((InstancesOf(lists, lists.m_OpaqueBatches[0]) == std::vector<u32>{ 0 }));
 	CHECK(lists.m_OpaqueBatches[1].m_FirstIndex == 30);
@@ -781,10 +783,10 @@ TEST_CASE("ViewerOpaqueBatchesUseTheChosenLevelOfDetail")
 
 TEST_CASE("ViewerBlendBatchesKeepTheBackToFrontOrder")
 {
-	std::vector<ViewerMaterial> materials = MakeMaterials();
+	std::vector<render::ViewerMaterial> materials = MakeMaterials();
 	const u32 otherBlend = static_cast<u32>(materials.size());
 	materials.push_back(materials[BLEND_MATERIAL]);
-	const std::vector<ViewerDraw> draws =
+	const std::vector<render::ViewerDraw> draws =
 	{
 		MakeDraw(BLEND_MATERIAL, 1.0f), // 0
 		MakeDraw(BLEND_MATERIAL, 2.0f), // 1
@@ -793,7 +795,7 @@ TEST_CASE("ViewerBlendBatchesKeepTheBackToFrontOrder")
 		MakeDraw(BLEND_MATERIAL, 5.0f), // 4
 	};
 
-	ViewerDrawLists lists;
+	render::ViewerDrawLists lists;
 	BuildBatches(lists, draws, materials, false, {});
 	REQUIRE((lists.m_BlendDraws == std::vector<u32>{ 4, 3, 2, 1, 0 }));
 	// Neighbours merge; draw 2 stays between the two runs, so 4 and 3 never draw after 1 and 0.
@@ -810,12 +812,12 @@ TEST_CASE("ViewerBlendBatchesKeepTheBackToFrontOrder")
 
 TEST_CASE("ViewerRepeatedBatchFrameDoesNotAllocate")
 {
-	const std::vector<ViewerMaterial> materials = MakeMaterials();
-	std::vector<ViewerDraw> draws;
+	const std::vector<render::ViewerMaterial> materials = MakeMaterials();
+	std::vector<render::ViewerDraw> draws;
 
 	for (u32 i = 0; i < LARGE_SCENE_DRAWS; ++i)
 	{
-		ViewerDraw draw = MakeDraw(i % MATERIAL_COUNT, static_cast<f32>(i % DISTINCT_DEPTHS));
+		render::ViewerDraw draw = MakeDraw(i % MATERIAL_COUNT, static_cast<f32>(i % DISTINCT_DEPTHS));
 		// a few meshes, so batches have several instances
 		draw.m_FirstIndex = (i / MATERIAL_COUNT) % DISTINCT_DEPTHS * 3;
 
@@ -828,7 +830,7 @@ TEST_CASE("ViewerRepeatedBatchFrameDoesNotAllocate")
 	}
 
 	// The first frame gives the vectors their storage: this also shows that the counter counts.
-	ViewerDrawLists lists;
+	render::ViewerDrawLists lists;
 	core::Vec3 eye =
 	{
 		.x = 0.0f,
@@ -847,12 +849,12 @@ TEST_CASE("ViewerRepeatedBatchFrameDoesNotAllocate")
 		CHECK(BuildBatchesAndCountAllocations(lists, draws, materials, false, eye) == 0);
 		u32 cameraInstances = 0;
 
-		for (const ViewerDrawBatch& batch : lists.m_OpaqueBatches)
+		for (const render::ViewerDrawBatch& batch : lists.m_OpaqueBatches)
 		{
 			cameraInstances += batch.m_InstanceCount;
 		}
 
-		for (const ViewerDrawBatch& batch : lists.m_BlendBatches)
+		for (const render::ViewerDrawBatch& batch : lists.m_BlendBatches)
 		{
 			cameraInstances += batch.m_InstanceCount;
 		}
@@ -867,7 +869,7 @@ TEST_CASE("ViewerRepeatedBatchFrameDoesNotAllocate")
 
 TEST_CASE("ViewerTransmissiveDrawsHaveTheirOwnBackToFrontPass")
 {
-	std::vector<ViewerMaterial> materials = MakeMaterials();
+	std::vector<render::ViewerMaterial> materials = MakeMaterials();
 	const u32 glass = static_cast<u32>(materials.size());
 	materials.push_back(materials[OPAQUE_MATERIAL]);
 	materials[glass].m_IsTransmissive = true;
@@ -875,7 +877,7 @@ TEST_CASE("ViewerTransmissiveDrawsHaveTheirOwnBackToFrontPass")
 	const u32 blendGlass = static_cast<u32>(materials.size());
 	materials.push_back(materials[BLEND_MATERIAL]);
 	materials[blendGlass].m_IsTransmissive = true;
-	const std::vector<ViewerDraw> draws =
+	const std::vector<render::ViewerDraw> draws =
 	{
 		MakeDraw(glass, 1.0f), // 0
 		MakeDraw(OPAQUE_MATERIAL, 2.0f), // 1
@@ -884,7 +886,7 @@ TEST_CASE("ViewerTransmissiveDrawsHaveTheirOwnBackToFrontPass")
 		MakeDraw(BLEND_MATERIAL, 5.0f), // 4
 	};
 
-	ViewerDrawLists lists;
+	render::ViewerDrawLists lists;
 	BuildBatches(lists, draws, materials, false, {});
 	CHECK((lists.m_OpaqueDraws == std::vector<u32>{ 1 }));
 	CHECK((lists.m_TransmissionDraws == std::vector<u32>{ 3, 2, 0 })); // farthest first

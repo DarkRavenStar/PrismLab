@@ -1,4 +1,5 @@
 // Source/Core/SRGBConversion.cpp
+
 #include "Core/SRGBConversion.h"
 
 #include <algorithm>

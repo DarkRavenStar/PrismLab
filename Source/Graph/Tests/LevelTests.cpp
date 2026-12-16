@@ -1,6 +1,7 @@
 // Source/Graph/Tests/LevelTests.cpp
 // TopologicalLevels equals a serial reference on random graphs, and ForEachNodeByLevel is a real user of the job system:
 // the same result at 0, 1 and 8 workers and one ParallelFor item per node.
+
 #include <algorithm>
 #include <utility>
 #include <vector>
@@ -12,14 +13,10 @@
 
 namespace
 {
-	using graph::Direction;
-	using graph::Error;
-	using graph::NodeHandle;
-	using graph::SocketTypeID;
 
-	constexpr SocketTypeID FLOAT = 0;
-	constexpr SocketTypeID ONE_FLOAT[] = { FLOAT };
-	constexpr SocketTypeID TWO_FLOATS[] = { FLOAT, FLOAT };
+	constexpr graph::SocketTypeID FLOAT = 0;
+	constexpr graph::SocketTypeID ONE_FLOAT[] = { FLOAT };
+	constexpr graph::SocketTypeID TWO_FLOATS[] = { FLOAT, FLOAT };
 	constexpr u32 FUZZ_SEEDS[] = { 1, 2, 3, 7, 11, 42, 1234, 99991 };
 	constexpr u32 FUZZ_NODE_COUNT = 300;
 	constexpr u32 INPUTS_PER_NODE = 2;
@@ -40,7 +37,7 @@ namespace
 		}
 	};
 
-	graph::Graph MakeDag(u32 seed, std::vector<NodeHandle>& nodes)
+	graph::Graph MakeDag(u32 seed, std::vector<graph::NodeHandle>& nodes)
 	{
 		graph::GraphDesc desc;
 		desc.m_NodeCapacity = 8;
@@ -53,30 +50,30 @@ namespace
 
 		for (u32 i = 0; i < FUZZ_NODE_COUNT; ++i)
 		{
-			NodeHandle node;
+			graph::NodeHandle node;
 			const graph::NodeDesc nodeDesc =
 			{ .m_Type = 1,
 											   .m_Parameter = 0.0f,
 											   .m_InputTypes = TWO_FLOATS,
 											   .m_OutputTypes = ONE_FLOAT };
 
-			REQUIRE(graph::AddNode(g, nodeDesc, &node) == Error::NONE);
+			REQUIRE(graph::AddNode(g, nodeDesc, &node) == graph::Error::NONE);
 			nodes.push_back(node);
 
 			for (u32 slot = 0; slot < INPUTS_PER_NODE && i > 0; ++slot)
 			{
 				if (rng.Next() % LINK_ONE_IN_N != 0)
 				{
-					const NodeHandle from = nodes[rng.Next() % i];
+					const graph::NodeHandle from = nodes[rng.Next() % i];
 					REQUIRE
 					(
 						graph::AddLink
 						(
 							g,
-							graph::FindSocket(g, from, Direction::OUTPUT, 0),
-							graph::FindSocket(g, node, Direction::INPUT, slot),
+							graph::FindSocket(g, from, graph::Direction::OUTPUT, 0),
+							graph::FindSocket(g, node, graph::Direction::INPUT, slot),
 							nullptr
-						) == Error::NONE
+						) == graph::Error::NONE
 					);
 				}
 			}
@@ -134,10 +131,10 @@ TEST_CASE("TopologicalLevelsEqualASerialReferenceOnRandomGraphs")
 {
 	for (const u32 seed : FUZZ_SEEDS)
 	{
-		std::vector<NodeHandle> nodes;
+		std::vector<graph::NodeHandle> nodes;
 		graph::Graph g = MakeDag(seed, nodes);
 		graph::NodeLevels levels;
-		REQUIRE(graph::TopologicalLevels(g, &levels) == Error::NONE);
+		REQUIRE(graph::TopologicalLevels(g, &levels) == graph::Error::NONE);
 		CHECK(levels.m_Nodes.size() == nodes.size());
 		const std::vector<u32> reference = ReferenceLevels(g);
 
@@ -161,10 +158,10 @@ TEST_CASE("TopologicalLevelsEqualASerialReferenceOnRandomGraphs")
 
 TEST_CASE("ForEachNodeByLevelRunsOnTheJobSystemAndGivesTheSameResultAtEveryWorkerCount")
 {
-	std::vector<NodeHandle> nodes;
+	std::vector<graph::NodeHandle> nodes;
 	graph::Graph g = MakeDag(FUZZ_SEEDS[0], nodes);
 	graph::NodeLevels levels;
-	REQUIRE(graph::TopologicalLevels(g, &levels) == Error::NONE);
+	REQUIRE(graph::TopologicalLevels(g, &levels) == graph::Error::NONE);
 	const std::vector<u32> reference = ReferenceLevels(g);
 	std::vector<std::vector<u32>> predecessors(reference.size());
 
@@ -184,7 +181,7 @@ TEST_CASE("ForEachNodeByLevelRunsOnTheJobSystemAndGivesTheSameResultAtEveryWorke
 			jobSystem,
 			levels,
 			NODE_ITEMS_PER_JOB,
-			[&](NodeHandle node, u32)
+			[&](graph::NodeHandle node, u32)
 			{
 				u32 best = 0;
 
@@ -201,7 +198,7 @@ TEST_CASE("ForEachNodeByLevelRunsOnTheJobSystemAndGivesTheSameResultAtEveryWorke
 		CHECK(after.m_ParallelForItemCount - before.m_ParallelForItemCount == nodes.size());
 		CHECK(after.m_ParallelForCallCount - before.m_ParallelForCallCount == graph::LevelCount(levels));
 
-		for (const NodeHandle node : nodes)
+		for (const graph::NodeHandle node : nodes)
 		{
 			CHECK(value[node.m_Index] == reference[node.m_Index]);
 		}

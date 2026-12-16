@@ -4,6 +4,7 @@
 // level and inside plain nodegraphs); classify each by category and type; choose the nodes to import; create one
 // description node per mapped element; then read inputs, links and values per node. A node, input, output or value that
 // cannot be mapped is reported (WARNING) and left at its default; inputs no step reads are listed by ReportUnreadInputs.
+
 #include <algorithm>
 #include <cmath>
 

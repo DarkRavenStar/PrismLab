@@ -1,6 +1,7 @@
 // Source/Editor/DocumentTables.cpp
 // The free functions that read and edit a DocumentTables: the canvas view, the document's undo domain and every edit.
 // Each edit is one undo step: BeginStep, the graph edits (they join the open step), the sidecar records, EndStep.
+
 #include "Editor/DocumentTables.h"
 
 #include <algorithm>

@@ -1,6 +1,7 @@
 // Source/Core/VirtualMemory.cpp
 // The engine's anonymous virtual memory calls: VirtualAlloc / VirtualFree on Windows, mmap / mprotect / madvise /
 // munmap elsewhere.
+
 #include "Core/VirtualMemory.h"
 
 #include <cstddef>

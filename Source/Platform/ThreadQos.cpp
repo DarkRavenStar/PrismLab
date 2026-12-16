@@ -1,6 +1,7 @@
 // Source/Platform/ThreadQos.cpp
 // Role policy table, core classification (pure), per-platform thread priority and core placement, Android hint session.
 // Sections: pure logic, Windows, Linux kernel family (Linux, Android, HarmonyOS), Android hint session, public entry points.
+
 #include "Platform/ThreadQos.h"
 
 #include <cstdio>

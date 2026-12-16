@@ -1,5 +1,6 @@
 // Source/Render/TextureFormatInfo.cpp
 // See TextureFormatInfo.h.
+
 #include "TextureFormatInfo.h"
 
 #include <algorithm>

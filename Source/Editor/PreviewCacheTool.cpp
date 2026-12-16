@@ -1,4 +1,5 @@
 // Generate the shipped material previews without a GPU or window.
+
 #include <cstdio>
 #include <filesystem>
 
