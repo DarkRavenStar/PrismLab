@@ -186,8 +186,19 @@ namespace render
 			  .m_IsSampledOnly = true }
 		);
 
-		if (core::IsNullHandle(renderer.m_Pipeline) ||
-			core::IsNullHandle(renderer.m_AtlasTexture) || !BeginFrame(device))
+		const bool isPipelineNull = core::IsNullHandle(renderer.m_Pipeline);
+		const bool isAtlasNull = core::IsNullHandle(renderer.m_AtlasTexture);
+
+		if (isPipelineNull || isAtlasNull)
+		{
+			DestroyMSDFTextRenderer(renderer);
+
+			return false;
+		}
+
+		const bool isFrameStarted = BeginFrame(device);
+
+		if (!isFrameStarted)
 		{
 			DestroyMSDFTextRenderer(renderer);
 

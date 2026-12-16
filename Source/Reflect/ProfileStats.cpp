@@ -63,9 +63,22 @@ namespace
 
 		for (const FieldInfo& field : Fields(type))
 		{
-			if (field.m_Container != ContainerType::NONE || field.m_Type == nullptr ||
-				FindAttribute(field.m_Attributes, field.m_AttributeCount, "plot") == nullptr ||
-				!IsNumber(field.m_Type->m_Type))
+			if (field.m_Container != ContainerType::NONE || field.m_Type == nullptr)
+			{
+				continue;
+			}
+
+			const bool hasPlotAttribute =
+				FindAttribute(field.m_Attributes, field.m_AttributeCount, "plot") != nullptr;
+
+			if (!hasPlotAttribute)
+			{
+				continue;
+			}
+
+			const bool isNumeric = IsNumber(field.m_Type->m_Type);
+
+			if (!isNumeric)
 			{
 				continue;
 			}

@@ -1437,6 +1437,27 @@ namespace
 		return static_cast<u32>(found - lists.m_Groups.begin());
 	}
 
+	bool ReserveFreeSlotLists(FreeSlotLists& lists, size_t transientCount, size_t slotCount)
+	{
+		const bool hasGroups = core::Reserve(lists.m_Groups, transientCount);
+
+		if (!hasGroups)
+		{
+			return false;
+		}
+
+		const bool hasBusySlots = core::Reserve(lists.m_BusySlots, transientCount);
+
+		if (!hasBusySlots)
+		{
+			return false;
+		}
+
+		const bool hasReleasedSlots = core::Reserve(lists.m_ReleasedSlots, slotCount);
+
+		return hasReleasedSlots;
+	}
+
 	// Sorts the pool as it enters the frame (every slot free) into the lists. False when the allocator is out of memory.
 	bool BuildFreeSlotLists(
 		const FrameGraph& graph,
@@ -1446,9 +1467,9 @@ namespace
 		u64& operationCount
 	)
 	{
-		if (!core::Reserve(lists.m_Groups, transients.size()) ||
-			!core::Reserve(lists.m_BusySlots, transients.size()) ||
-			!core::Reserve(lists.m_ReleasedSlots, pool.m_Slots.size()))
+		const bool isReserved = ReserveFreeSlotLists(lists, transients.size(), pool.m_Slots.size());
+
+		if (!isReserved)
 		{
 			return false;
 		}
@@ -1880,6 +1901,33 @@ namespace
 		track.m_SyncedReadAccess = track.m_SyncedReadAccess | next.m_Access;
 	}
 
+	bool ReserveTransitionScratch(
+		core::Array<ResourceTrack>& textureTracks,
+		core::Array<ResourceTrack>& bufferTracks,
+		core::Array<ResourceNeed>& needs,
+		size_t textureCount,
+		size_t bufferCount
+	)
+	{
+		const bool hasTextureTracks = core::SetCount(textureTracks, textureCount);
+
+		if (!hasTextureTracks)
+		{
+			return false;
+		}
+
+		const bool hasBufferTracks = core::SetCount(bufferTracks, bufferCount);
+
+		if (!hasBufferTracks)
+		{
+			return false;
+		}
+
+		const bool hasNeeds = core::Reserve(needs, textureCount + bufferCount);
+
+		return hasNeeds;
+	}
+
 	// False when `frame` is out of memory.
 	bool PlanTransitions(FrameGraph& graph, core::Allocator frame)
 	{
@@ -1889,9 +1937,16 @@ namespace
 		core::Array<ResourceNeed> needs(frame);
 
 		// A compiled pass needs each resource once (uses of one resource combine), so the resource count bounds `needs`.
-		if (!core::SetCount(textureTracks, graph.m_Textures.size()) ||
-			!core::SetCount(bufferTracks, graph.m_Buffers.size()) ||
-			!core::Reserve(needs, graph.m_Textures.size() + graph.m_Buffers.size()))
+		const bool isReserved = ReserveTransitionScratch
+		(
+			textureTracks,
+			bufferTracks,
+			needs,
+			graph.m_Textures.size(),
+			graph.m_Buffers.size()
+		);
+
+		if (!isReserved)
 		{
 			return false;
 		}
@@ -2064,6 +2119,56 @@ namespace
 		}
 	}
 
+	bool ReserveCompileScratchBuffers(CompileState& s, u64 largestPassTextureCount)
+	{
+		const bool hasReads = core::Reserve(s.m_Reads, largestPassTextureCount);
+
+		if (!hasReads)
+		{
+			return false;
+		}
+
+		const bool hasWrites = core::Reserve(s.m_Writes, largestPassTextureCount);
+
+		if (!hasWrites)
+		{
+			return false;
+		}
+
+		const bool hasWanted = core::SetCount(s.m_IsTextureWanted, s.m_TextureCount);
+
+		if (!hasWanted)
+		{
+			return false;
+		}
+
+		const bool hasTextureWriters = core::SetCount(s.m_TextureWriters, s.m_TextureCount);
+
+		if (!hasTextureWriters)
+		{
+			return false;
+		}
+
+		const bool hasBufferWriters = core::SetCount(s.m_BufferWriters, s.m_Graph.m_Buffers.size());
+
+		if (!hasBufferWriters)
+		{
+			return false;
+		}
+
+		const bool hasLastReaders =
+			core::SetCount(s.m_LastReadingCompiledPass, s.m_TextureCount, -1);
+
+		if (!hasLastReaders)
+		{
+			return false;
+		}
+
+		const bool hasTransients = core::Reserve(s.m_Transients, s.m_TextureCount);
+
+		return hasTransients;
+	}
+
 	// Reserves every temporary list for the largest pass or the whole graph; false (with a diagnostic) when the frame is full.
 	bool ReserveCompileScratch(CompileState& s)
 	{
@@ -2079,13 +2184,9 @@ namespace
 				count > largestPassTextureCount ? count : largestPassTextureCount;
 		}
 
-		if (!core::Reserve(s.m_Reads, largestPassTextureCount) ||
-			!core::Reserve(s.m_Writes, largestPassTextureCount) ||
-			!core::SetCount(s.m_IsTextureWanted, s.m_TextureCount) ||
-			!core::SetCount(s.m_TextureWriters, s.m_TextureCount) ||
-			!core::SetCount(s.m_BufferWriters, graph.m_Buffers.size()) ||
-			!core::SetCount(s.m_LastReadingCompiledPass, s.m_TextureCount, -1) ||
-			!core::Reserve(s.m_Transients, s.m_TextureCount))
+		const bool isReserved = ReserveCompileScratchBuffers(s, largestPassTextureCount);
+
+		if (!isReserved)
 		{
 			FailCompile(graph, "out of frame memory while compiling");
 
@@ -3162,6 +3263,34 @@ namespace
 		}
 	}
 
+	bool ReserveBarrierPlannerScratch(
+		BarrierPlanner& planner,
+		size_t textureCount,
+		size_t bufferCount,
+		size_t maxReaderCount
+	)
+	{
+		const bool hasTextureStates =
+			core::SetCount(planner.m_TextureStates, textureCount, PlannerResourceState{});
+
+		if (!hasTextureStates)
+		{
+			return false;
+		}
+
+		const bool hasBufferStates =
+			core::SetCount(planner.m_BufferStates, bufferCount, PlannerResourceState{});
+
+		if (!hasBufferStates)
+		{
+			return false;
+		}
+
+		const bool hasReaderNodes = core::Reserve(planner.m_ReaderNodes, maxReaderCount);
+
+		return hasReaderNodes;
+	}
+
 	// 7. barriers: walk the passes in order, remember per resource its last writer and the readers since, and record what the
 	//    order owes (only between different compiled passes: passes merged into one render pass share their memory)
 	bool PlanBarriers(CompileState& s)
@@ -3169,15 +3298,15 @@ namespace
 		FrameGraph& graph = s.m_Graph;
 		const size_t maxReaderCount = CountMaxReaders(s);
 		BarrierPlanner planner(s.m_Frame);
+		const bool isPlannerReserved = ReserveBarrierPlannerScratch
+		(
+			planner,
+			s.m_TextureCount,
+			graph.m_Buffers.size(),
+			maxReaderCount
+		);
 
-		if (!core::SetCount(planner.m_TextureStates, s.m_TextureCount, PlannerResourceState{}) ||
-			!core::SetCount
-			(
-				planner.m_BufferStates,
-				graph.m_Buffers.size(),
-				PlannerResourceState{}
-			) ||
-			!core::Reserve(planner.m_ReaderNodes, maxReaderCount))
+		if (!isPlannerReserved)
 		{
 			FailCompile(graph, "out of frame memory while compiling");
 
@@ -3218,7 +3347,16 @@ namespace render
 		ResetCompileState(graph);
 		CompileState state(graph, pool, frame);
 
-		if (!ReserveCompileScratch(state) || !CheckHandles(state))
+		const bool hasCompileScratch = ReserveCompileScratch(state);
+
+		if (!hasCompileScratch)
+		{
+			return false;
+		}
+
+		const bool hasValidHandles = CheckHandles(state);
+
+		if (!hasValidHandles)
 		{
 			return false;
 		}
@@ -3236,7 +3374,16 @@ namespace render
 		ComputeBufferLifetimes(state);
 		DeriveAttachmentOps(state);
 
-		if (!AssignPoolSlots(state) || !PlanBarriers(state))
+		const bool areSlotsAssigned = AssignPoolSlots(state);
+
+		if (!areSlotsAssigned)
+		{
+			return false;
+		}
+
+		const bool areBarriersPlanned = PlanBarriers(state);
+
+		if (!areBarriersPlanned)
 		{
 			return false;
 		}

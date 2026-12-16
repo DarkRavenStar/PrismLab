@@ -35,8 +35,12 @@ namespace ui
 	// Float RGBA to the packed draw-list form.
 	constexpr u32 PackColor(const ColorRGBA& color)
 	{
-		return PackChannel(color.r) | (PackChannel(color.g) << 8) | (PackChannel(color.b) << 16) |
-			(PackChannel(color.a) << 24);
+		const u32 packedR = PackChannel(color.r);
+		const u32 packedG = PackChannel(color.g);
+		const u32 packedB = PackChannel(color.b);
+		const u32 packedA = PackChannel(color.a);
+
+		return packedR | (packedG << 8) | (packedB << 16) | (packedA << 24);
 	}
 
 	// Packed draw-list form back to float RGBA.

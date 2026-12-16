@@ -789,8 +789,16 @@ namespace
 			renderer.m_MaterialVersion = NO_MATERIAL_VERSION;
 		}
 
-		if (!SyncGeometry(frame.m_Device, renderer, frame.m_Meshes) ||
-			!SyncMaterials(frame.m_Device, renderer, frame.m_Materials))
+		const bool isGeometrySynced = SyncGeometry(frame.m_Device, renderer, frame.m_Meshes);
+
+		if (!isGeometrySynced)
+		{
+			return false;
+		}
+
+		const bool isMaterialsSynced = SyncMaterials(frame.m_Device, renderer, frame.m_Materials);
+
+		if (!isMaterialsSynced)
 		{
 			return false;
 		}
@@ -2207,7 +2215,16 @@ namespace render
 		const f64 syncStart = GetTimeInSeconds();
 		u32 dirtyRows = 0;
 
-		if (!SyncTables(frame, dirtyRows) || !PrepareDrawBuffers(frame))
+		const bool areTablesSynced = SyncTables(frame, dirtyRows);
+
+		if (!areTablesSynced)
+		{
+			return AbandonFrame(device);
+		}
+
+		const bool areDrawBuffersReady = PrepareDrawBuffers(frame);
+
+		if (!areDrawBuffersReady)
 		{
 			return AbandonFrame(device);
 		}

@@ -229,8 +229,19 @@ namespace render
 			  .m_IsSampledOnly = true }
 		);
 
-		if (core::IsNullHandle(textures.m_SpecularCube) || core::IsNullHandle(textures.m_BrdfLut) ||
-			!BeginFrame(device))
+		const bool isSpecularNull = core::IsNullHandle(textures.m_SpecularCube);
+		const bool isLutNull = core::IsNullHandle(textures.m_BrdfLut);
+
+		if (isSpecularNull || isLutNull)
+		{
+			DestroyEnvironmentTextures(device, textures);
+
+			return false;
+		}
+
+		const bool isFrameStarted = BeginFrame(device);
+
+		if (!isFrameStarted)
 		{
 			DestroyEnvironmentTextures(device, textures);
 

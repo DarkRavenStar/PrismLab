@@ -253,6 +253,9 @@ namespace render
 			return 0;
 		}
 
-		return BlockRowBytes(format, width) * detail::DivideRoundingUp(height, info.m_BlockHeight);
+		const u64 rowBytes = BlockRowBytes(format, width);
+		const u64 blockRows = detail::DivideRoundingUp(height, info.m_BlockHeight);
+
+		return rowBytes * blockRows;
 	}
 } // namespace render

@@ -6,6 +6,34 @@
 #include "Material/ShaderCache.h"
 #include "Render/MaterialProgram.h"
 
+namespace
+{
+	bool QueryAndStoreShader(
+		material::ShaderService& service,
+		const char* cacheDirectory,
+		const material::ShaderRequest& request,
+		material::ShaderResult& shader
+	)
+	{
+		const bool isQueried =
+			material::QueryShader(service, request.m_Key, request.m_Target, &shader);
+
+		if (!isQueried)
+		{
+			return false;
+		}
+
+		if (shader.m_State != material::ShaderState::READY)
+		{
+			return false;
+		}
+
+		const bool isStored = material::StorePortableShader(cacheDirectory, request, shader.m_Blob);
+
+		return isStored;
+	}
+} // namespace
+
 int main(int argc, char** argv)
 {
 	if (argc != 2)
@@ -75,9 +103,9 @@ int main(int argc, char** argv)
 			material::SubmitShader(*service, request);
 			material::ShaderResult shader;
 
-			if (!material::QueryShader(*service, request.m_Key, request.m_Target, &shader) ||
-				shader.m_State != material::ShaderState::READY ||
-				!material::StorePortableShader(argv[1], request, shader.m_Blob))
+			const bool isStored = QueryAndStoreShader(*service, argv[1], request, shader);
+
+			if (!isStored)
 			{
 				std::fprintf
 				(

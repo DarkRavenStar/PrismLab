@@ -164,8 +164,16 @@ namespace
 	// The link rule of the document, as engine::graph applies it: the types fit and the link closes no cycle.
 	bool CanAddLink(const ui::GraphView& view, u32 outputSocket, u32 inputSocket)
 	{
-		return ui::CanConnectSockets(view, outputSocket, inputSocket) &&
-			!LinkCycleIndex(view).ClosesCycle(outputSocket, inputSocket);
+		const bool canConnect = ui::CanConnectSockets(view, outputSocket, inputSocket);
+
+		if (!canConnect)
+		{
+			return false;
+		}
+
+		const bool closesCycle = LinkCycleIndex(view).ClosesCycle(outputSocket, inputSocket);
+
+		return !closesCycle;
 	}
 
 	template <typename T>
@@ -466,9 +474,21 @@ namespace editor
 			const u32 output = from.m_FirstSocket + link.m_FromOutput;
 			const u32 input = to.m_FirstSocket + to.m_OutputCount + link.m_ToInput;
 
-			if (link.m_FromOutput >= from.m_OutputCount || link.m_ToInput >= to.m_InputCount ||
-				!ui::CanConnectSockets(View(), output, input) ||
-				cycleIndex.ClosesCycle(output, input))
+			if (link.m_FromOutput >= from.m_OutputCount || link.m_ToInput >= to.m_InputCount)
+			{
+				return false;
+			}
+
+			const bool canConnect = ui::CanConnectSockets(View(), output, input);
+
+			if (!canConnect)
+			{
+				return false;
+			}
+
+			const bool closesCycle = cycleIndex.ClosesCycle(output, input);
+
+			if (closesCycle)
 			{
 				return false;
 			}

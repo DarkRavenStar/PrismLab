@@ -299,8 +299,24 @@ namespace editor
 			}
 		}
 
-		if (builtCount == 0 || !ui::PackMSDFAtlases(builtAtlases, builtCount, host.m_Sheet) ||
-			!CreateSheetTexture(host) || !CreateSheetState(host, style))
+		bool isSheetReady = builtCount > 0;
+
+		if (isSheetReady)
+		{
+			isSheetReady = ui::PackMSDFAtlases(builtAtlases, builtCount, host.m_Sheet);
+		}
+
+		if (isSheetReady)
+		{
+			isSheetReady = CreateSheetTexture(host);
+		}
+
+		if (isSheetReady)
+		{
+			isSheetReady = CreateSheetState(host, style);
+		}
+
+		if (!isSheetReady)
 		{
 			ShutdownMSDFTextHost(host);
 

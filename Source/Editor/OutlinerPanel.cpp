@@ -286,12 +286,18 @@ namespace
 			ImGui::PopStyleColor();
 		}
 
-		if (ImGui::IsItemClicked(ImGuiMouseButton_Left) && !ImGui::IsItemToggledOpen())
+		const bool isLeftClicked = ImGui::IsItemClicked(ImGuiMouseButton_Left);
+		const bool isToggledOpen = ImGui::IsItemToggledOpen();
+
+		if (isLeftClicked && !isToggledOpen)
 		{
 			editor::OutlinerSelect(panel, node, ImGui::GetIO().KeyCtrl);
 		}
 
-		if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
+		const bool isHovered = ImGui::IsItemHovered();
+		const bool isDoubleClicked = ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
+
+		if (isHovered && isDoubleClicked)
 		{
 			editor::OutlinerBeginRename(panel, node);
 		}
@@ -314,7 +320,14 @@ namespace
 		scene::SceneTables& sceneTables = panel.m_Scene;
 		const u32 row = line.m_Row;
 
-		if (IsTreeCurrent(panel) && ImGui::BeginPopupContextItem("##context"))
+		if (!IsTreeCurrent(panel))
+		{
+			return;
+		}
+
+		const bool isPopupOpen = ImGui::BeginPopupContextItem("##context");
+
+		if (isPopupOpen)
 		{
 			panel.m_ContextNode = node;
 
@@ -366,14 +379,30 @@ namespace
 		scene::SceneTables& sceneTables = panel.m_Scene;
 		const u32 row = line.m_Row;
 
-		if (IsTreeCurrent(panel) && ImGui::BeginDragDropSource())
+		const bool isTreeCurrentForSource = IsTreeCurrent(panel);
+		bool isDragSource = isTreeCurrentForSource;
+
+		if (isDragSource)
+		{
+			isDragSource = ImGui::BeginDragDropSource();
+		}
+
+		if (isDragSource)
 		{
 			ImGui::SetDragDropPayload(DRAG_PAYLOAD_TYPE, &node, sizeof(node));
 			ImGui::TextUnformatted(sceneTables.m_Names[row].c_str());
 			ImGui::EndDragDropSource();
 		}
 
-		if (IsTreeCurrent(panel) && ImGui::BeginDragDropTarget())
+		const bool isTreeCurrentForTarget = IsTreeCurrent(panel);
+		bool isDragTarget = isTreeCurrentForTarget;
+
+		if (isDragTarget)
+		{
+			isDragTarget = ImGui::BeginDragDropTarget();
+		}
+
+		if (isDragTarget)
 		{
 			if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(DRAG_PAYLOAD_TYPE))
 			{
@@ -1063,9 +1092,17 @@ namespace editor
 	bool OutlinerWouldReplaceForeignFile(const OutlinerPanel& panel)
 	{
 		// a path that cannot be looked at counts as free: the save then reports why it fails
-		std::error_code ignored;
+		const bool isOwnPath = IsOwnScenePath(panel);
 
-		return !IsOwnScenePath(panel) && std::filesystem::exists(ScenePathOf(panel), ignored);
+		if (isOwnPath)
+		{
+			return false;
+		}
+
+		std::error_code ignored;
+		const bool fileExists = std::filesystem::exists(ScenePathOf(panel), ignored);
+
+		return fileExists;
 	}
 
 	bool OutlinerRequestSave(OutlinerPanel& panel)

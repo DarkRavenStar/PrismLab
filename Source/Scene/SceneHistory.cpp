@@ -194,8 +194,10 @@ namespace
 		case SceneChangeOp::COUNT: return false;
 		}
 
-		return undo::OldBytes(history, change).size() == expectedSize &&
-			undo::NewBytes(history, change).size() == expectedSize;
+		const bool isOldSizeValid = undo::OldBytes(history, change).size() == expectedSize;
+		const bool isNewSizeValid = undo::NewBytes(history, change).size() == expectedSize;
+
+		return isOldSizeValid && isNewSizeValid;
 	}
 } // namespace
 
@@ -295,7 +297,16 @@ namespace scene
 	{
 		NodeRecord before;
 
-		if (!GetNodeRecord(scene, node, before) || SameLocal(before.m_Local, local))
+		const bool hasRecord = GetNodeRecord(scene, node, before);
+
+		if (!hasRecord)
+		{
+			return false;
+		}
+
+		const bool isSameLocal = SameLocal(before.m_Local, local);
+
+		if (isSameLocal)
 		{
 			return false;
 		}

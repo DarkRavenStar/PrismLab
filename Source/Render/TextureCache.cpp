@@ -374,8 +374,11 @@ namespace render
 		const TextureFormat format =
 			ChooseTextureFormat(support, role, image.m_IsSrgb, image.m_Width, image.m_Height);
 
-		if (IsBlockCompressed(format) &&
-			LoadOrCompressTexture
+		const bool isCompressedFormat = IsBlockCompressed(format);
+
+		if (isCompressedFormat)
+		{
+			const bool isCompressedReady = LoadOrCompressTexture
 			(
 				cacheDirectory,
 				image.m_Rgba.data(),
@@ -386,9 +389,12 @@ namespace render
 				options,
 				prepared.m_Compressed,
 				nullptr
-			))
-		{
-			return prepared;
+			);
+
+			if (isCompressedReady)
+			{
+				return prepared;
+			}
 		}
 
 		if (options.m_Cancel != nullptr && options.m_Cancel->load(std::memory_order_relaxed))

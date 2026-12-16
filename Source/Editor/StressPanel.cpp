@@ -457,7 +457,14 @@ namespace editor
 
 		DrawStressNumbers(panel);
 
-		if (RecordPictureArea(panel) && DrawPicture(panel))
+		bool isPictureDrawn = RecordPictureArea(panel);
+
+		if (isPictureDrawn)
+		{
+			isPictureDrawn = DrawPicture(panel);
+		}
+
+		if (isPictureDrawn)
 		{
 			ImGui::End();
 

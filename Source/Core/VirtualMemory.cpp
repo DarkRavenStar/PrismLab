@@ -108,8 +108,16 @@ namespace core
 		return VirtualFree(memory, static_cast<SIZE_T>(bytes), MEM_DECOMMIT) != 0;
 #else
 		// DONTNEED frees the pages (they read back as zero on the next commit); PROT_NONE makes stray access fault.
-		return madvise(memory, static_cast<size_t>(bytes), MADV_DONTNEED) == 0 &&
-			mprotect(memory, static_cast<size_t>(bytes), PROT_NONE) == 0;
+		const bool isAdvised = madvise(memory, static_cast<size_t>(bytes), MADV_DONTNEED) == 0;
+
+		if (!isAdvised)
+		{
+			return false;
+		}
+
+		const bool isProtected = mprotect(memory, static_cast<size_t>(bytes), PROT_NONE) == 0;
+
+		return isProtected;
 #endif
 	}
 
@@ -136,13 +144,20 @@ namespace core
 		const u64 guardSize = guardPageCount * pageSize;
 
 		// The guard pages and the rounded usable bytes together must fit as well.
-		if (!FitsAddressSpace(usableSize, pageSize) ||
-			guardSize > static_cast<u64>(SIZE_MAX) - AlignUp(usableSize ? usableSize : 1, pageSize))
+		const bool doesUsableFit = FitsAddressSpace(usableSize, pageSize);
+
+		if (!doesUsableFit)
 		{
 			return false;
 		}
 
 		const u64 usableBytes = AlignUp(usableSize ? usableSize : 1, pageSize);
+
+		if (guardSize > static_cast<u64>(SIZE_MAX) - usableBytes)
+		{
+			return false;
+		}
+
 		const u64 totalSize = guardSize + usableBytes;
 #if defined(_WIN32)
 		u8* base = static_cast<u8*>(ReserveVirtualMemory(totalSize));

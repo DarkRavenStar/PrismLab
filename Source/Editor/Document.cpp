@@ -577,8 +577,21 @@ namespace editor
 			const u32 fromNode = upstream.m_SocketNodes[link.m_FromSocket];
 			const u32 toNode = upstream.m_SocketNodes[link.m_ToSocket];
 
-			if (toNode == ui::INVALID_INDEX || !IsMarked(removedNodes, fromNode) ||
-				IsMarked(removedNodes, toNode))
+			if (toNode == ui::INVALID_INDEX)
+			{
+				continue;
+			}
+
+			const bool isFromRemoved = IsMarked(removedNodes, fromNode);
+
+			if (!isFromRemoved)
+			{
+				continue;
+			}
+
+			const bool isToRemoved = IsMarked(removedNodes, toNode);
+
+			if (isToRemoved)
 			{
 				continue;
 			}

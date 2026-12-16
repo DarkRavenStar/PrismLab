@@ -551,9 +551,25 @@ namespace material
 			graph::SocketRecord from;
 			graph::SocketRecord to;
 
-			if (graph::GetLink(graph, handle, &link) != graph::Error::NONE ||
-				graph::GetSocket(graph, link.m_FromSocket, &from) != graph::Error::NONE ||
-				graph::GetSocket(graph, link.m_ToSocket, &to) != graph::Error::NONE)
+			const bool hasLink = graph::GetLink(graph, handle, &link) == graph::Error::NONE;
+
+			if (!hasLink)
+			{
+				continue;
+			}
+
+			const bool hasFromSocket =
+				graph::GetSocket(graph, link.m_FromSocket, &from) == graph::Error::NONE;
+
+			if (!hasFromSocket)
+			{
+				continue;
+			}
+
+			const bool hasToSocket =
+				graph::GetSocket(graph, link.m_ToSocket, &to) == graph::Error::NONE;
+
+			if (!hasToSocket)
 			{
 				continue;
 			}

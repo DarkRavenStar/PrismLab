@@ -664,7 +664,16 @@ namespace reflect
 
 	bool ReadJSONKey(JSONReader& r, std::string& key)
 	{
-		return ReadJSONString(r, key) && ExpectJSONCharacter(r, ':');
+		const bool hasKey = ReadJSONString(r, key);
+
+		if (!hasKey)
+		{
+			return false;
+		}
+
+		const bool hasColon = ExpectJSONCharacter(r, ':');
+
+		return hasColon;
 	}
 
 	static bool ReadJSONBool(JSONReader& r, bool& value)
@@ -831,7 +840,23 @@ namespace reflect
 			}
 		}
 
-		if (ReadLiteral(r, "true") || ReadLiteral(r, "false") || ReadLiteral(r, "null"))
+		const bool isTrueLiteral = ReadLiteral(r, "true");
+
+		if (isTrueLiteral)
+		{
+			return true;
+		}
+
+		const bool isFalseLiteral = ReadLiteral(r, "false");
+
+		if (isFalseLiteral)
+		{
+			return true;
+		}
+
+		const bool isNullLiteral = ReadLiteral(r, "null");
+
+		if (isNullLiteral)
 		{
 			return true;
 		}
@@ -1068,9 +1093,16 @@ namespace reflect
 		reader.m_Options = options;
 		JSONResult result;
 
-		if (ReadJSONValue(reader, object, type) && SkipJSONWhitespace(reader))
+		const bool hasValue = ReadJSONValue(reader, object, type);
+
+		if (hasValue)
 		{
-			Fail(reader, "trailing characters after the value");
+			const bool hasTrailing = SkipJSONWhitespace(reader);
+
+			if (hasTrailing)
+			{
+				Fail(reader, "trailing characters after the value");
+			}
 		}
 
 		if (reader.m_Error)

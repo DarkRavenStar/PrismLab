@@ -62,8 +62,23 @@ namespace
 	// An undo history targets graph slots and generations, which only a compact graph reproduces on load (see SaveUndoFile).
 	bool IsGraphLayoutReproducible(const graph::Graph& graph)
 	{
-		return IsPoolCompact(graph.m_Nodes.m_Pool) && IsPoolCompact(graph.m_Sockets.m_Pool) &&
-			IsPoolCompact(graph.m_Links.m_Pool);
+		const bool areNodesCompact = IsPoolCompact(graph.m_Nodes.m_Pool);
+
+		if (!areNodesCompact)
+		{
+			return false;
+		}
+
+		const bool areSocketsCompact = IsPoolCompact(graph.m_Sockets.m_Pool);
+
+		if (!areSocketsCompact)
+		{
+			return false;
+		}
+
+		const bool areLinksCompact = IsPoolCompact(graph.m_Links.m_Pool);
+
+		return areLinksCompact;
 	}
 
 	// What this build can load from an undo file of a material document.
@@ -667,8 +682,16 @@ namespace editor
 		const material::NodeCatalog& catalogue = MaterialCatalogue();
 		std::vector<u32> kinds;
 
-		if (!ResolveNodeKinds(file, catalogue, kinds, error) ||
-			!ValidateDocumentLinks(file, catalogue, kinds, error))
+		const bool areNodeKindsResolved = ResolveNodeKinds(file, catalogue, kinds, error);
+
+		if (!areNodeKindsResolved)
+		{
+			return false;
+		}
+
+		const bool areLinksValid = ValidateDocumentLinks(file, catalogue, kinds, error);
+
+		if (!areLinksValid)
 		{
 			return false;
 		}
@@ -680,8 +703,16 @@ namespace editor
 			return false;
 		}
 
-		return ValidateDocumentValues(file, catalogue, kinds, error) &&
-			ValidateDocumentGeometry(file, error);
+		const bool areValuesValid = ValidateDocumentValues(file, catalogue, kinds, error);
+
+		if (!areValuesValid)
+		{
+			return false;
+		}
+
+		const bool isGeometryValid = ValidateDocumentGeometry(file, error);
+
+		return isGeometryValid;
 	}
 
 	std::unique_ptr<MaterialDocument> BuildDocumentFromFile(
@@ -1334,9 +1365,16 @@ namespace editor
 	bool OpenRecentDocument(Workspace& workspace, const char* path)
 	{
 		const std::string recentPath = path;
+		const bool isRecentPresent = CheckRecentFileExists(workspace, recentPath.c_str());
 
-		return CheckRecentFileExists(workspace, recentPath.c_str()) &&
-			OpenDocumentFromPath(workspace, recentPath.c_str());
+		if (!isRecentPresent)
+		{
+			return false;
+		}
+
+		const bool isOpened = OpenDocumentFromPath(workspace, recentPath.c_str());
+
+		return isOpened;
 	}
 
 	void EnableAutosave(Workspace& workspace, const char* folder, u64 sessionId)

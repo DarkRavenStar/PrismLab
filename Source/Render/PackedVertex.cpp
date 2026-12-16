@@ -173,8 +173,16 @@ namespace render
 			vertexCount += primitive.m_Mesh.m_Vertices.size();
 		}
 
-		if (!core::Reserve(packedVertices, vertexCount) ||
-			!core::Reserve(baseVertices, model.m_Primitives.size()))
+		const bool hasPackedVertices = core::Reserve(packedVertices, vertexCount);
+
+		if (!hasPackedVertices)
+		{
+			return false;
+		}
+
+		const bool hasBaseVertices = core::Reserve(baseVertices, model.m_Primitives.size());
+
+		if (!hasBaseVertices)
 		{
 			return false;
 		}

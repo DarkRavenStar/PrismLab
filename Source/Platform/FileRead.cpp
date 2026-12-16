@@ -202,7 +202,15 @@ namespace
 		// POSIX fopen succeeds on a folder and then reports an absurd size; a folder is not a file that can be read.
 		struct stat fileInfo;
 
-		if (fstat(fileno(file), &fileInfo) == 0 && S_ISDIR(fileInfo.st_mode))
+		const bool hasFileInfo = fstat(fileno(file), &fileInfo) == 0;
+		bool isDirectory = false;
+
+		if (hasFileInfo)
+		{
+			isDirectory = S_ISDIR(fileInfo.st_mode);
+		}
+
+		if (isDirectory)
 		{
 			std::fclose(file);
 

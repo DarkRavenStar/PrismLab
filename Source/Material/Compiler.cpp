@@ -264,8 +264,16 @@ namespace
 		core::Clear(state.m_InputSockets);
 		core::Clear(state.m_OutputSockets);
 
-		if (!core::SetCount(state.m_InputSockets, nk.m_InputCount) ||
-			!core::SetCount(state.m_OutputSockets, nk.m_OutputCount))
+		const bool hasInputSockets = core::SetCount(state.m_InputSockets, nk.m_InputCount);
+
+		if (!hasInputSockets)
+		{
+			return StepResult::OUT_OF_MEMORY;
+		}
+
+		const bool hasOutputSockets = core::SetCount(state.m_OutputSockets, nk.m_OutputCount);
+
+		if (!hasOutputSockets)
 		{
 			return StepResult::OUT_OF_MEMORY;
 		}
@@ -1031,13 +1039,28 @@ namespace material
 		case Op::POWER:
 		case Op::MINIMUM:
 		case Op::MAXIMUM:
-			if (!hasTwo || ir.m_Type[Argument(ir, i, 0)] != type ||
-				ir.m_Type[Argument(ir, i, 1)] != type)
+		{
+			if (!hasTwo)
+			{
+				return "needs two arguments of the result type";
+			}
+
+			const bool hasMatchingFirst = ir.m_Type[Argument(ir, i, 0)] == type;
+
+			if (!hasMatchingFirst)
+			{
+				return "needs two arguments of the result type";
+			}
+
+			const bool hasMatchingSecond = ir.m_Type[Argument(ir, i, 1)] == type;
+
+			if (!hasMatchingSecond)
 			{
 				return "needs two arguments of the result type";
 			}
 
 			break;
+		}
 		case Op::ABSOLUTE:
 		case Op::SQUARE_ROOT:
 		case Op::SINE:
@@ -1064,6 +1087,57 @@ namespace material
 		return nullptr;
 	}
 
+	static bool IsValidMixOp(const IR& ir, u32 i)
+	{
+		if (ir.m_ArgumentCount[i] != 3)
+		{
+			return false;
+		}
+
+		const ValueType type = ir.m_Type[i];
+		const bool hasFactor = ir.m_Type[Argument(ir, i, 0)] == ValueType::F1;
+
+		if (!hasFactor)
+		{
+			return false;
+		}
+
+		const bool hasMatchingFirst = ir.m_Type[Argument(ir, i, 1)] == type;
+
+		if (!hasMatchingFirst)
+		{
+			return false;
+		}
+
+		const bool hasMatchingSecond = ir.m_Type[Argument(ir, i, 2)] == type;
+
+		return hasMatchingSecond;
+	}
+
+	static bool IsValidDotOp(const IR& ir, u32 i)
+	{
+		if (ir.m_ArgumentCount[i] != 2)
+		{
+			return false;
+		}
+
+		if (ir.m_Type[i] != ValueType::F1)
+		{
+			return false;
+		}
+
+		const ValueType firstType = ir.m_Type[Argument(ir, i, 0)];
+
+		if (firstType == ValueType::SURFACE)
+		{
+			return false;
+		}
+
+		const ValueType secondType = ir.m_Type[Argument(ir, i, 1)];
+
+		return firstType == secondType;
+	}
+
 	// Per-op checks for vector, texture, surface and output ops. Returns nullptr when valid.
 	static const char* ValidateVectorOp(const IR& ir, u32 i)
 	{
@@ -1081,17 +1155,14 @@ namespace material
 
 			break;
 		case Op::MIX:
-			if (argumentCount != 3 || ir.m_Type[Argument(ir, i, 0)] != ValueType::F1 ||
-				ir.m_Type[Argument(ir, i, 1)] != type || ir.m_Type[Argument(ir, i, 2)] != type)
+			if (!IsValidMixOp(ir, i))
 			{
 				return "needs (f1 factor, a, b) of the result type";
 			}
 
 			break;
 		case Op::DOT:
-			if (argumentCount != 2 || type != ValueType::F1 ||
-				ir.m_Type[Argument(ir, i, 0)] == ValueType::SURFACE ||
-				ir.m_Type[Argument(ir, i, 0)] != ir.m_Type[Argument(ir, i, 1)])
+			if (!IsValidDotOp(ir, i))
 			{
 				return "needs two equal vector arguments and an f1 result";
 			}
@@ -1406,11 +1477,33 @@ namespace material
 		core::Array<u32> newId(scratch);
 		core::Array<u32> newParameterSlot(scratch);
 
-		if (!core::SetCount(remap, count) || !core::SetCount(live, count, u8{ 0 }) ||
-			!core::SetCount(newId, count, INVALID_VALUE) ||
-			!core::SetCount(newParameterSlot, ir.m_Parameters.size(), INVALID_VALUE))
+		const bool hasRemap = core::SetCount(remap, count);
+
+		if (!hasRemap)
 		{
 			return stats; // out of scratch memory: the IR is left unoptimised (still valid)
+		}
+
+		const bool hasLive = core::SetCount(live, count, u8{ 0 });
+
+		if (!hasLive)
+		{
+			return stats;
+		}
+
+		const bool hasNewId = core::SetCount(newId, count, INVALID_VALUE);
+
+		if (!hasNewId)
+		{
+			return stats;
+		}
+
+		const bool hasNewParameterSlot =
+			core::SetCount(newParameterSlot, ir.m_Parameters.size(), INVALID_VALUE);
+
+		if (!hasNewParameterSlot)
+		{
+			return stats;
 		}
 
 		core::FlatMap<std::string, u32, core::StringHash> seen;

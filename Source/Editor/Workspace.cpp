@@ -3302,8 +3302,21 @@ namespace
 	{
 		for (u32 i = 0; i < kinds.size(); ++i)
 		{
-			if (TypeMatches(kinds[i], workspace.m_SearchQuery) &&
-				(!filterByLink || TypeAcceptsLink(kinds[i], linkType, fromOutput, view)))
+			const bool matchesQuery = TypeMatches(kinds[i], workspace.m_SearchQuery);
+
+			if (!matchesQuery)
+			{
+				continue;
+			}
+
+			bool acceptsLink = !filterByLink;
+
+			if (!acceptsLink)
+			{
+				acceptsLink = TypeAcceptsLink(kinds[i], linkType, fromOutput, view);
+			}
+
+			if (acceptsLink)
 			{
 				hits.push_back(i);
 			}
@@ -3846,12 +3859,16 @@ namespace
 				ImGui::TextDisabled("No matching command");
 			}
 
-			if (ImGui::IsKeyPressed(ImGuiKey_Enter) && !hits.empty() &&
-				IsCommandEnabled
-				(
-					workspace,
-					COMMANDS[hits[static_cast<u32>(workspace.m_PaletteIndex)]].m_Command
-				))
+			bool shouldRunSelected = ImGui::IsKeyPressed(ImGuiKey_Enter) && !hits.empty();
+
+			if (shouldRunSelected)
+			{
+				const Command selectedCommand =
+					COMMANDS[hits[static_cast<u32>(workspace.m_PaletteIndex)]].m_Command;
+				shouldRunSelected = IsCommandEnabled(workspace, selectedCommand);
+			}
+
+			if (shouldRunSelected)
 			{
 				chosen = workspace.m_PaletteIndex;
 			}
@@ -3862,9 +3879,17 @@ namespace
 				keepOpen = false;
 			}
 
-			if (ImGui::IsKeyPressed(ImGuiKey_Escape) ||
-				(!workspace.m_WasPaletteJustOpened &&
-				 !ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows)))
+			bool shouldClosePalette = ImGui::IsKeyPressed(ImGuiKey_Escape);
+
+			if (!shouldClosePalette && !workspace.m_WasPaletteJustOpened)
+			{
+				const bool isFocused =
+					ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
+
+				shouldClosePalette = !isFocused;
+			}
+
+			if (shouldClosePalette)
 			{
 				keepOpen = false;
 			}
@@ -4374,7 +4399,14 @@ namespace
 			ui::ItemTooltip("Start the tour in a fresh document and drop the unsaved changes.");
 			ImGui::SameLine();
 
-			if (ImGui::Button("Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape, false))
+			bool isCancelled = ImGui::Button("Cancel");
+
+			if (!isCancelled)
+			{
+				isCancelled = ImGui::IsKeyPressed(ImGuiKey_Escape, false);
+			}
+
+			if (isCancelled)
 			{
 				AnswerSaveDecision(run, false);
 				ImGui::CloseCurrentPopup();
@@ -4602,7 +4634,10 @@ namespace
 
 	bool HasUnsavedWork(const Workspace& workspace, DiscardAction action)
 	{
-		return workspace.m_Document->IsModified() || IsOutlinerSceneAtStake(workspace, action);
+		const bool isDocumentModified = workspace.m_Document->IsModified();
+		const bool isOutlinerAtStake = IsOutlinerSceneAtStake(workspace, action);
+
+		return isDocumentModified || isOutlinerAtStake;
 	}
 
 	// Runs a request that was allowed: nothing is unsaved, or the user answered.
@@ -5179,12 +5214,15 @@ namespace editor
 				IsOutlinerSceneAtStake(workspace, workspace.m_PendingDiscard) &&
 				OutlinerSave(workspace.m_OutlinerPanel);
 
-			if (workspace.m_Document->IsModified() && CanSaveDocument(workspace))
+			const bool isDocumentModified = workspace.m_Document->IsModified();
+			const bool canSave = CanSaveDocument(workspace);
+
+			if (isDocumentModified && canSave)
 			{
 				workspace.m_IsDiscardWaitingForSave = true;
 				SaveOpenDocument(workspace);
 			}
-			else if (isSceneSaved && !workspace.m_Document->IsModified())
+			else if (isSceneSaved && !isDocumentModified)
 			{
 				// nothing is left: the request runs in the next frame
 				workspace.m_IsDiscardWaitingForSave = true;
@@ -5279,10 +5317,23 @@ namespace editor
 	bool CanDeleteSelection(const Workspace& workspace)
 	{
 		const ui::CanvasState& canvas = workspace.m_Canvas;
+		const bool hasSelectedNodes = ui::SelectedNodeCount(canvas) > 0;
 
-		return ui::SelectedNodeCount(canvas) > 0 ||
-			canvas.m_IsFrameSelected.Any() ||
-			ui::SelectedLink(canvas, workspace.m_Document->View()) != ui::INVALID_INDEX;
+		if (hasSelectedNodes)
+		{
+			return true;
+		}
+
+		const bool hasSelectedFrames = canvas.m_IsFrameSelected.Any();
+
+		if (hasSelectedFrames)
+		{
+			return true;
+		}
+
+		const u32 selectedLink = ui::SelectedLink(canvas, workspace.m_Document->View());
+
+		return selectedLink != ui::INVALID_INDEX;
 	}
 
 	bool IsContextMenuCurrent(const Workspace& workspace)

@@ -257,8 +257,10 @@ namespace
 		// Only an unchanged page count may keep the block. Shrinking by whole pages must fail: PageFree unmaps the size
 		// it is given (POSIX munmap), so a block that kept its old extent would leak the pages beyond the new size.
 		// Growing past the mapped pages would need the next pages to be free, so that fails too and callers copy.
-		return core::AlignUp(newSize ? newSize : 1, pageSize) ==
-			core::AlignUp(oldSize ? oldSize : 1, pageSize);
+		const u64 newAlignedSize = core::AlignUp(newSize ? newSize : 1, pageSize);
+		const u64 oldAlignedSize = core::AlignUp(oldSize ? oldSize : 1, pageSize);
+
+		return newAlignedSize == oldAlignedSize;
 	}
 
 	void PageFree(void* context, void* memory, u64 size, u64 alignment)

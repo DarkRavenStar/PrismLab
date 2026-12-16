@@ -170,9 +170,26 @@ namespace render
 		PROFILE_ZONE("render::SetRendererEnvironment");
 		ClearRendererEnvironment(renderer);
 
-		if (renderer.m_Device == nullptr ||
-			!CreateEnvironmentPipelines(renderer, shaderDirectory) ||
-			!CreateEnvironmentTextures(*renderer.m_Device, ibl, renderer.m_Environment.m_Textures))
+		if (renderer.m_Device == nullptr)
+		{
+			ClearRendererEnvironment(renderer);
+
+			return false;
+		}
+
+		const bool hasPipelines = CreateEnvironmentPipelines(renderer, shaderDirectory);
+
+		if (!hasPipelines)
+		{
+			ClearRendererEnvironment(renderer);
+
+			return false;
+		}
+
+		const bool hasTextures =
+			CreateEnvironmentTextures(*renderer.m_Device, ibl, renderer.m_Environment.m_Textures);
+
+		if (!hasTextures)
 		{
 			ClearRendererEnvironment(renderer);
 

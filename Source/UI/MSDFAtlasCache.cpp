@@ -264,8 +264,17 @@ namespace ui
 			std::memcpy(loaded.m_Kerning.data(), cursor, kerningBytes);
 		}
 
-		if (!AreGlyphsConsistent(loaded.m_Glyphs, loaded.m_Width, loaded.m_Height) ||
-			!IsKerningConsistent(loaded.m_Kerning))
+		const bool areGlyphsConsistent =
+			AreGlyphsConsistent(loaded.m_Glyphs, loaded.m_Width, loaded.m_Height);
+
+		if (!areGlyphsConsistent)
+		{
+			return false;
+		}
+
+		const bool isKerningConsistent = IsKerningConsistent(loaded.m_Kerning);
+
+		if (!isKerningConsistent)
 		{
 			return false;
 		}
@@ -300,8 +309,21 @@ namespace ui
 
 		std::vector<u8> file;
 
-		return platform::TryReadWholeFile(path.c_str(), file) &&
-			file.size() <= MAX_MSDF_ATLAS_CACHE_BYTES && DecodeMSDFAtlasCache(file, key, atlas);
+		const bool isFileRead = platform::TryReadWholeFile(path.c_str(), file);
+
+		if (!isFileRead)
+		{
+			return false;
+		}
+
+		if (file.size() > MAX_MSDF_ATLAS_CACHE_BYTES)
+		{
+			return false;
+		}
+
+		const bool isDecoded = DecodeMSDFAtlasCache(file, key, atlas);
+
+		return isDecoded;
 	}
 
 	bool SaveMSDFAtlasCache(const std::string& path, u64 key, const MSDFAtlas& atlas)

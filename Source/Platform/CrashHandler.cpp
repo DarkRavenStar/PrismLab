@@ -343,18 +343,26 @@ namespace
 		WCHAR directory[PATH_PREFIX_CAPACITY];
 		WCHAR prefix[PATH_PREFIX_CAPACITY];
 
-		if (!platform::detail::ConvertUTF8ToWidePath
-			(
-				desc.m_OutputDirectory,
-				directory,
-				PATH_PREFIX_CAPACITY
-			) ||
-			!platform::detail::ConvertUTF8ToWidePath
-			(
-				desc.m_FilePrefix,
-				prefix,
-				PATH_PREFIX_CAPACITY
-			))
+		const bool isDirectoryConverted = platform::detail::ConvertUTF8ToWidePath
+		(
+			desc.m_OutputDirectory,
+			directory,
+			PATH_PREFIX_CAPACITY
+		);
+
+		if (!isDirectoryConverted)
+		{
+			return PlatformStatus::INVALID_ARGUMENT;
+		}
+
+		const bool isPrefixConverted = platform::detail::ConvertUTF8ToWidePath
+		(
+			desc.m_FilePrefix,
+			prefix,
+			PATH_PREFIX_CAPACITY
+		);
+
+		if (!isPrefixConverted)
 		{
 			return PlatformStatus::INVALID_ARGUMENT;
 		}
@@ -1157,7 +1165,16 @@ namespace
 
 		struct stat information;
 
-		if (stat(desc.m_OutputDirectory, &information) != 0 || !S_ISDIR(information.st_mode))
+		const bool hasInformation = stat(desc.m_OutputDirectory, &information) == 0;
+
+		if (!hasInformation)
+		{
+			return PlatformStatus::NOT_FOUND;
+		}
+
+		const bool isDirectory = S_ISDIR(information.st_mode);
+
+		if (!isDirectory)
 		{
 			return PlatformStatus::NOT_FOUND;
 		}

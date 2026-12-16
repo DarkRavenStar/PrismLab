@@ -67,7 +67,16 @@ namespace scene
 	// False for a zero quaternion and for one that is not finite.
 	inline bool IsUsableRotation(const f32 (&rotation)[4])
 	{
-		return IsFiniteRotation(rotation) && RotationLengthSquared(rotation) > 0.0f;
+		const bool isFinite = IsFiniteRotation(rotation);
+
+		if (!isFinite)
+		{
+			return false;
+		}
+
+		const f32 lengthSquared = RotationLengthSquared(rotation);
+
+		return lengthSquared > 0.0f;
 	}
 
 	// For rotations that come from a file: one off unit length is scaled back to it, and one that is no rotation becomes

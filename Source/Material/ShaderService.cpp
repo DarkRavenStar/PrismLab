@@ -657,8 +657,16 @@ namespace
 			// The disk copy is a compressed frame (Source/Compression, zstd); the memory cache keeps the plain blob.
 			std::vector<u8> packed;
 
-			if (compress::Compress(blob.data(), blob.size(), {}, packed) == compress::Status::OK &&
-				WriteFileContents(partial, packed.data(), packed.size()))
+			const bool isCompressed =
+				compress::Compress(blob.data(), blob.size(), {}, packed) == compress::Status::OK;
+			bool isWritten = false;
+
+			if (isCompressed)
+			{
+				isWritten = WriteFileContents(partial, packed.data(), packed.size());
+			}
+
+			if (isWritten)
 			{
 				fs::rename(partial, cached, ec);
 				// left over when the rename failed (another process placed the same blob first)
@@ -803,11 +811,11 @@ namespace
 
 		std::error_code ec;
 
-		return std::to_string(fs::file_size(path, ec)) + ":" +
-			std::to_string
-			(
-				   static_cast<long long>(fs::last_write_time(path, ec).time_since_epoch().count())
-			);
+		const auto fileSize = fs::file_size(path, ec);
+		const auto lastWriteTicks =
+			static_cast<long long>(fs::last_write_time(path, ec).time_since_epoch().count());
+
+		return std::to_string(fileSize) + ":" + std::to_string(lastWriteTicks);
 	}
 } // namespace
 

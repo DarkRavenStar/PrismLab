@@ -167,6 +167,14 @@ namespace editor
 
 	f32 PinchNotches(f32 scale)
 	{
-		return scale > 0.0f ? std::log(scale) / std::log(PINCH_NOTCH_RATIO) : 0.0f;
+		if (!(scale > 0.0f))
+		{
+			return 0.0f;
+		}
+
+		const f32 logScale = std::log(scale);
+		const f32 logNotchRatio = std::log(PINCH_NOTCH_RATIO);
+
+		return logScale / logNotchRatio;
 	}
 }  // namespace editor

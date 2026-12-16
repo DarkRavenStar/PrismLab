@@ -729,6 +729,21 @@ namespace ui
 		return INVALID_INDEX;
 	}
 
+	static bool DoesCurveCrossNodeRect(const Bezier& curve, const Rect& nodeRect)
+	{
+		const Rect curveBounds = BezierBounds(curve);
+		const bool doBoundsOverlap = DoRectsOverlap(curveBounds, nodeRect);
+
+		if (!doBoundsOverlap)
+		{
+			return false;
+		}
+
+		const bool doesCurveCross = DoesBezierCrossRect(curve, nodeRect, INSERT_CURVE_SEGMENTS);
+
+		return doesCurveCross;
+	}
+
 	LinkInsert FindLinkInsert(
 		const CanvasState& state,
 		const GraphView& graph,
@@ -785,8 +800,7 @@ namespace ui
 
 			const Bezier curve = MakeLinkCurve(fromPosition, toPosition);
 
-			if (!DoRectsOverlap(BezierBounds(curve), nodeRect) ||
-				!DoesBezierCrossRect(curve, nodeRect, INSERT_CURVE_SEGMENTS))
+			if (!DoesCurveCrossNodeRect(curve, nodeRect))
 			{
 				continue;
 			}
@@ -895,8 +909,21 @@ namespace ui
 			selection.m_SocketCount == graph.m_Sockets.size() &&
 			selection.m_LinkCount == graph.m_Links.size();
 
-		if (!isSameView || selection.m_Link >= graph.m_Links.size() ||
-			state.m_IsNodeSelected.Any() || state.m_IsFrameSelected.Any())
+		if (!isSameView || selection.m_Link >= graph.m_Links.size())
+		{
+			return INVALID_INDEX;
+		}
+
+		const bool isAnyNodeSelected = state.m_IsNodeSelected.Any();
+
+		if (isAnyNodeSelected)
+		{
+			return INVALID_INDEX;
+		}
+
+		const bool isAnyFrameSelected = state.m_IsFrameSelected.Any();
+
+		if (isAnyFrameSelected)
 		{
 			return INVALID_INDEX;
 		}

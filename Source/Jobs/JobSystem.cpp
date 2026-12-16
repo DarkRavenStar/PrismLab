@@ -363,8 +363,16 @@ namespace
 #if defined(JOBS_MUTEX_QUEUES)
 		return lock.m_Mutex.try_lock();
 #else
-		return lock.m_LockedFlag.load(std::memory_order_relaxed) == 0 &&
-			lock.m_LockedFlag.exchange(1, std::memory_order_acquire) == 0;
+		const bool isUnlocked = lock.m_LockedFlag.load(std::memory_order_relaxed) == 0;
+
+		if (!isUnlocked)
+		{
+			return false;
+		}
+
+		const bool isAcquired = lock.m_LockedFlag.exchange(1, std::memory_order_acquire) == 0;
+
+		return isAcquired;
 #endif
 	}
 
@@ -617,8 +625,10 @@ namespace
 
 	bool IsSharedRingEmpty(const SharedRingBuffer& ring)
 	{
-		return ring.m_EnqueuePosition.load(std::memory_order_relaxed) ==
-			ring.m_DequeuePosition.load(std::memory_order_relaxed);
+		const u64 enqueuePosition = ring.m_EnqueuePosition.load(std::memory_order_relaxed);
+		const u64 dequeuePosition = ring.m_DequeuePosition.load(std::memory_order_relaxed);
+
+		return enqueuePosition == dequeuePosition;
 	}
 } // namespace
 
@@ -943,8 +953,17 @@ namespace jobs
 		// Shader compilation needs more than mobile defaults.
 		constexpr std::size_t WORKER_STACK_BYTES = 2u * 1024u * 1024u;
 
-		if (pthread_attr_init(&workerAttributes) != 0 ||
-			pthread_attr_setstacksize(&workerAttributes, WORKER_STACK_BYTES) != 0)
+		const bool isAttrInitialized = pthread_attr_init(&workerAttributes) == 0;
+
+		if (!isAttrInitialized)
+		{
+			std::abort();
+		}
+
+		const bool isStackSizeSet =
+			pthread_attr_setstacksize(&workerAttributes, WORKER_STACK_BYTES) == 0;
+
+		if (!isStackSizeSet)
 		{
 			std::abort();
 		}
@@ -1461,19 +1480,30 @@ namespace jobs
 	// of all running through the submitter.
 	void WakeOneSleeper(JobSystem& system)
 	{
-		if (!system.m_IsWakePending.load(std::memory_order_relaxed) &&
-			!system.m_IsWakePending.exchange(true, std::memory_order_acq_rel))
+		const bool isWakePending = system.m_IsWakePending.load(std::memory_order_relaxed);
+
+		if (isWakePending)
 		{
-			if (system.m_WakeType == JobWakeType::WAIT_ON_ADDRESS)
-			{
-				// release: a sleeper whose epoch read sees this bump also sees the job pushed before it.
-				system.m_WakeCounter.fetch_add(1, std::memory_order_release);
-				system.m_WakeCounter.notify_one();
-			}
-			else
-			{
-				system.m_SleepState->m_ConditionVariable.notify_one();
-			}
+			return;
+		}
+
+		const bool wasWakePending =
+			system.m_IsWakePending.exchange(true, std::memory_order_acq_rel);
+
+		if (wasWakePending)
+		{
+			return;
+		}
+
+		if (system.m_WakeType == JobWakeType::WAIT_ON_ADDRESS)
+		{
+			// release: a sleeper whose epoch read sees this bump also sees the job pushed before it.
+			system.m_WakeCounter.fetch_add(1, std::memory_order_release);
+			system.m_WakeCounter.notify_one();
+		}
+		else
+		{
+			system.m_SleepState->m_ConditionVariable.notify_one();
 		}
 	}
 
@@ -1507,8 +1537,10 @@ namespace jobs
 			return queue.m_JobCount.load(std::memory_order_relaxed) == 0;
 		}
 
-		return queue.m_Bottom.load(std::memory_order_relaxed) <=
-			queue.m_Top.load(std::memory_order_relaxed);
+		const i64 bottom = queue.m_Bottom.load(std::memory_order_relaxed);
+		const i64 top = queue.m_Top.load(std::memory_order_relaxed);
+
+		return bottom <= top;
 	}
 
 	// Executes one job and retires it. Called by TryRunOne (workers, HelpOne), and Wait (help).
@@ -1864,15 +1896,43 @@ namespace jobs
 		return false;
 	}
 
+	bool TryPopSharedRingOrOverflow(JobSystem& system, Job& job)
+	{
+		const bool isPoppedFromRing = PopFromSharedRing(*system.m_SharedRing, job);
+
+		if (isPoppedFromRing)
+		{
+			return true;
+		}
+
+		const bool isPoppedFromOverflow = TryPopOverflowJob(system, job);
+
+		return isPoppedFromOverflow;
+	}
+
+	bool TryPopOwnOrOverflow(JobSystem& system, u32 self, Job& job)
+	{
+		const bool isPoppedFromOwn = TryPopOwnJob(system, self, job);
+
+		if (isPoppedFromOwn)
+		{
+			return true;
+		}
+
+		const bool isPoppedFromOverflow = TryPopOverflowJob(system, job);
+
+		return isPoppedFromOverflow;
+	}
+
 	bool TryPopJob(JobSystem& system, u32 self, Job& job)
 	{
 		if (UsesSharedRing(system))
 		{
 			// one queue for all: nothing to steal
-			return PopFromSharedRing(*system.m_SharedRing, job) || TryPopOverflowJob(system, job);
+			return TryPopSharedRingOrOverflow(system, job);
 		}
 
-		if (TryPopOwnJob(system, self, job) || TryPopOverflowJob(system, job))
+		if (TryPopOwnOrOverflow(system, self, job))
 		{
 			return true;
 		}
@@ -2030,8 +2090,19 @@ namespace jobs
 		// A region does not park: the thread would go on to run unrelated jobs on another fiber, and a parked lock holder
 		// resumes only on this thread (IsolationScope), so one of those jobs waiting for that lock would deadlock it.
 		// A wait on pending background jobs does not park either: only a helping wait runs them itself.
-		if (system.m_FiberThreads != nullptr && !isIsolated && !IsCounterDone(counter) &&
-			counter.m_BackgroundPendingCount.load(std::memory_order_relaxed) == 0)
+		bool canSuspendFiber = system.m_FiberThreads != nullptr && !isIsolated;
+
+		if (canSuspendFiber)
+		{
+			canSuspendFiber = !IsCounterDone(counter);
+		}
+
+		if (canSuspendFiber)
+		{
+			canSuspendFiber = counter.m_BackgroundPendingCount.load(std::memory_order_relaxed) == 0;
+		}
+
+		if (canSuspendFiber)
 		{
 			FiberThread* fiberThread = CurrentFiberThread(system);
 
@@ -2201,10 +2272,23 @@ namespace jobs
 	bool HasQueuedJobs(const JobSystem& system)
 	{
 		// At the worker limit the lane is not work for this worker: counting it would keep idle workers polling forever.
-		if (system.m_BackgroundLane != nullptr &&
-			system.m_BackgroundLane->m_QueuedCount.load(std::memory_order_relaxed) != 0 &&
-			system.m_BackgroundLane->m_RunningCount.load(std::memory_order_relaxed) <
-				system.m_BackgroundLane->m_WorkerLimit)
+		bool hasRunnableBackground = false;
+
+		if (system.m_BackgroundLane != nullptr)
+		{
+			const bool hasQueuedBackground =
+				system.m_BackgroundLane->m_QueuedCount.load(std::memory_order_relaxed) != 0;
+
+			if (hasQueuedBackground)
+			{
+				const u32 runningCount =
+					system.m_BackgroundLane->m_RunningCount.load(std::memory_order_relaxed);
+
+				hasRunnableBackground = runningCount < system.m_BackgroundLane->m_WorkerLimit;
+			}
+		}
+
+		if (hasRunnableBackground)
 		{
 			return true;
 		}
@@ -2294,7 +2378,16 @@ namespace jobs
 
 	void WakeAnotherWorker(JobSystem& system)
 	{
-		if (HasQueuedJobs(system) && system.m_SleeperCount.load(std::memory_order_relaxed) != 0)
+		const bool hasQueuedJobs = HasQueuedJobs(system);
+
+		if (!hasQueuedJobs)
+		{
+			return;
+		}
+
+		const bool hasSleepers = system.m_SleeperCount.load(std::memory_order_relaxed) != 0;
+
+		if (hasSleepers)
 		{
 			WakeOneSleeper(system);
 		}
@@ -2337,7 +2430,15 @@ namespace jobs
 			// pairs with the fence in WakeAfterPush
 			std::atomic_thread_fence(std::memory_order_seq_cst);
 
-			if (!system.m_ShouldQuit.load(std::memory_order_relaxed) && !HasQueuedJobs(system))
+			const bool shouldQuit = system.m_ShouldQuit.load(std::memory_order_relaxed);
+			bool shouldWait = !shouldQuit;
+
+			if (shouldWait)
+			{
+				shouldWait = !HasQueuedJobs(system);
+			}
+
+			if (shouldWait)
 			{
 				system.m_WakeCounter.wait(epoch, std::memory_order_acquire);
 			}
@@ -2355,7 +2456,15 @@ namespace jobs
 		// pairs with the fence in WakeAfterPush
 		std::atomic_thread_fence(std::memory_order_seq_cst);
 
-		if (!system.m_ShouldQuit.load(std::memory_order_relaxed) && !HasQueuedJobs(system))
+		const bool shouldQuit = system.m_ShouldQuit.load(std::memory_order_relaxed);
+		bool shouldWait = !shouldQuit;
+
+		if (shouldWait)
+		{
+			shouldWait = !HasQueuedJobs(system);
+		}
+
+		if (shouldWait)
 		{
 			system.m_SleepState->m_ConditionVariable.wait_for
 			(
@@ -2479,8 +2588,21 @@ namespace jobs
 
 		while (!IsCounterDone(counter))
 		{
-			if (OWN_JOBS_BEFORE_PARKING && !UsesSharedRing(system) &&
-				TryPopOwnJob(system, self, job))
+			bool shouldTryOwnJob = OWN_JOBS_BEFORE_PARKING;
+
+			if (shouldTryOwnJob)
+			{
+				shouldTryOwnJob = !UsesSharedRing(system);
+			}
+
+			bool hasPoppedOwnJob = false;
+
+			if (shouldTryOwnJob)
+			{
+				hasPoppedOwnJob = TryPopOwnJob(system, self, job);
+			}
+
+			if (hasPoppedOwnJob)
 			{
 				RunJob(system, self, job);
 				continue;

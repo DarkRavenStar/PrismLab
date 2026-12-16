@@ -261,8 +261,14 @@ namespace reflect
 
 			for (const Record*& record : registry.m_Records)
 			{
-				if (std::strcmp(record->m_Type, records[i].m_Type) == 0 &&
-					std::strcmp(record->m_Name, records[i].m_Name) == 0)
+				bool isSameRecord = std::strcmp(record->m_Type, records[i].m_Type) == 0;
+
+				if (isSameRecord)
+				{
+					isSameRecord = std::strcmp(record->m_Name, records[i].m_Name) == 0;
+				}
+
+				if (isSameRecord)
 				{
 					record = &records[i];
 					wasReplaced = true;

@@ -79,8 +79,9 @@ namespace
 
 	f32 HistoryColumnX(const HistoryGeometry& geometry, u32 column)
 	{
-		return geometry.m_Origin.x + ColumnWidth() * 0.5f +
-			static_cast<f32>(column) * ColumnWidth();
+		const f32 columnWidth = ColumnWidth();
+
+		return geometry.m_Origin.x + columnWidth * 0.5f + static_cast<f32>(column) * columnWidth;
 	}
 
 	f32 HistoryRowY(const HistoryGeometry& geometry, u32 row)

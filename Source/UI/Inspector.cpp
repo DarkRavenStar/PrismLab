@@ -77,7 +77,14 @@ namespace
 	// No range unless the field declares "min" or "max"; the side it leaves out is open up to the limit of its type.
 	void ReadRange(const reflect::FieldInfo& field, InspectorRow& row)
 	{
-		if (NumberText(field, "min") == nullptr && NumberText(field, "max") == nullptr)
+		bool hasRange = NumberText(field, "min") != nullptr;
+
+		if (!hasRange)
+		{
+			hasRange = NumberText(field, "max") != nullptr;
+		}
+
+		if (!hasRange)
 		{
 			return;
 		}
@@ -462,9 +469,19 @@ namespace
 			return false;
 		}
 		case InspectorWidget::DRAG_INT:
-			return row.m_FieldType->m_Type == reflect::TypeCode::I32
-				? DrawIntegerEditor<i32>(row, ImGuiDataType_S32, rangeFlags, bytes)
-				: DrawIntegerEditor<u32>(row, ImGuiDataType_U32, rangeFlags, bytes);
+		{
+			if (row.m_FieldType->m_Type == reflect::TypeCode::I32)
+			{
+				const bool isEdited =
+					DrawIntegerEditor<i32>(row, ImGuiDataType_S32, rangeFlags, bytes);
+
+				return isEdited;
+			}
+
+			const bool isEdited = DrawIntegerEditor<u32>(row, ImGuiDataType_U32, rangeFlags, bytes);
+
+			return isEdited;
+		}
 		case InspectorWidget::COMBO: return DrawEnumCombo(*row.m_FieldType, bytes);
 		default: return false;
 		}

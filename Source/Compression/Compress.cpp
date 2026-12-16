@@ -145,11 +145,31 @@ namespace
 		layout.m_BlockSize = ReadU32(bytes + 12);
 		layout.m_BlockCount = ReadU32(bytes + 16);
 
-		if (layout.m_BlockSize < MIN_BLOCK_SIZE || layout.m_BlockSize > MAX_BLOCK_SIZE ||
-			layout.m_BlockCount > MAX_BLOCK_COUNT ||
-			BlockCountFor(layout.m_Size, layout.m_BlockSize) != layout.m_BlockCount ||
-			HEADER_FIXED_SIZE + static_cast<u64>(layout.m_BlockCount) * 4 > frameSize ||
-			!DoBlocksMatchTheFrame(bytes, frameSize, layout))
+		const bool isBlockSizeValid =
+			layout.m_BlockSize >= MIN_BLOCK_SIZE && layout.m_BlockSize <= MAX_BLOCK_SIZE;
+
+		if (!isBlockSizeValid || layout.m_BlockCount > MAX_BLOCK_COUNT)
+		{
+			return Status::CORRUPT;
+		}
+
+		const u64 expectedBlockCount = BlockCountFor(layout.m_Size, layout.m_BlockSize);
+
+		if (expectedBlockCount != layout.m_BlockCount)
+		{
+			return Status::CORRUPT;
+		}
+
+		const u64 headerEnd = HEADER_FIXED_SIZE + static_cast<u64>(layout.m_BlockCount) * 4;
+
+		if (headerEnd > frameSize)
+		{
+			return Status::CORRUPT;
+		}
+
+		const bool doBlocksMatch = DoBlocksMatchTheFrame(bytes, frameSize, layout);
+
+		if (!doBlocksMatch)
 		{
 			return Status::CORRUPT;
 		}
@@ -219,12 +239,19 @@ namespace
 						static_cast<size_t>(blockOffsets[block + 1] - blockOffsets[block])
 					);
 
-					if (ZSTD_isError(written) &&
-						ZSTD_getErrorCode(written) == ZSTD_error_memory_allocation)
+					const bool isError = ZSTD_isError(written);
+					bool isMemoryError = false;
+
+					if (isError)
+					{
+						isMemoryError = ZSTD_getErrorCode(written) == ZSTD_error_memory_allocation;
+					}
+
+					if (isMemoryError)
 					{
 						isOutOfMemory.store(true, std::memory_order_relaxed);
 					}
-					else if (ZSTD_isError(written) || written != length)
+					else if (isError || written != length)
 					{
 						isCorrupt.store(true, std::memory_order_relaxed);
 					}
@@ -417,8 +444,16 @@ namespace compress
 		core::Array<u8> scratch(options.m_Allocator);
 		core::Array<u32> compressedSizes(options.m_Allocator);
 
-		if (!core::Reserve(scratch, scratchBytes) ||
-			!core::SetCount(compressedSizes, blockCount))
+		const bool isScratchReserved = core::Reserve(scratch, scratchBytes);
+
+		if (!isScratchReserved)
+		{
+			return Status::OUT_OF_MEMORY;
+		}
+
+		const bool isCompressedSizesAllocated = core::SetCount(compressedSizes, blockCount);
+
+		if (!isCompressedSizesAllocated)
 		{
 			return Status::OUT_OF_MEMORY;
 		}

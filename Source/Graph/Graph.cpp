@@ -389,9 +389,23 @@ namespace
 	// False, with nothing written, when the record names no live node or no retired socket slot of that node.
 	[[nodiscard]] bool ReviveSocket(Graph& graph, const SocketRecord& record)
 	{
-		if (!core::IsHandleValid(graph.m_Nodes.m_Pool, record.m_Node) ||
-			!IsSocketRecordRevivable(graph, record) ||
-			!ReviveHandle(graph.m_Sockets.m_Pool, record.m_Socket))
+		const bool isNodeValid = core::IsHandleValid(graph.m_Nodes.m_Pool, record.m_Node);
+
+		if (!isNodeValid)
+		{
+			return false;
+		}
+
+		const bool isRevivable = IsSocketRecordRevivable(graph, record);
+
+		if (!isRevivable)
+		{
+			return false;
+		}
+
+		const bool isRevived = ReviveHandle(graph.m_Sockets.m_Pool, record.m_Socket);
+
+		if (!isRevived)
 		{
 			return false;
 		}
@@ -933,7 +947,10 @@ namespace
 			const SocketHandle from = graph.m_Links.m_FromSocket[l];
 			const SocketHandle to = graph.m_Links.m_ToSocket[l];
 
-			if (IsValid(graph, from) && IsValid(graph, to))
+			const bool isFromValid = IsValid(graph, from);
+			const bool isToValid = IsValid(graph, to);
+
+			if (isFromValid && isToValid)
 			{
 				++topologicalOrder.m_InDegree[graph.m_Sockets.m_Node[to.m_Index].m_Index];
 			}
@@ -1152,6 +1169,20 @@ namespace graph
 
 	// ---- Edits ---------------------------------------------------------------------------------------------------------
 
+	static bool ReserveNodeAndSockets(Graph& graph, u32 socketCount)
+	{
+		const bool isNodeReserved = ReserveFreeSlots(graph.m_Nodes.m_Pool, 1);
+
+		if (!isNodeReserved)
+		{
+			return false;
+		}
+
+		const bool areSocketsReserved = ReserveFreeSlots(graph.m_Sockets.m_Pool, socketCount);
+
+		return areSocketsReserved;
+	}
+
 	// Atomic: all argument checks and ReserveFreeSlots run BEFORE anything is changed, so the node and its sockets
 	// either all exist afterwards or nothing changed (out of memory cannot stop half-way). One ADD_NODE command holds the
 	// node row and all socket rows.
@@ -1184,8 +1215,7 @@ namespace graph
 		const u32 socketCount =
 			static_cast<u32>(desc.m_InputTypes.size() + desc.m_OutputTypes.size());
 
-		if (!ReserveFreeSlots(graph.m_Nodes.m_Pool, 1) ||
-			!ReserveFreeSlots(graph.m_Sockets.m_Pool, socketCount))
+		if (!ReserveNodeAndSockets(graph, socketCount))
 		{
 			return Error::OUT_OF_MEMORY;
 		}
@@ -1388,23 +1418,40 @@ namespace graph
 
 	Error SetNodeType(Graph& graph, NodeHandle node, u32 kind)
 	{
-		return IsValid(graph, node)
-			? SetNodeData(graph, node, kind, graph.m_Nodes.m_Parameter[node.m_Index])
-			: Error::STALE_HANDLE;
+		const bool isNodeValid = IsValid(graph, node);
+
+		if (!isNodeValid)
+		{
+			return Error::STALE_HANDLE;
+		}
+
+		const Error error = SetNodeData(graph, node, kind, graph.m_Nodes.m_Parameter[node.m_Index]);
+
+		return error;
 	}
 
 	Error SetNodeParameter(Graph& graph, NodeHandle node, f32 param)
 	{
-		return IsValid(graph, node)
-			? SetNodeData(graph, node, graph.m_Nodes.m_Type[node.m_Index], param)
-			: Error::STALE_HANDLE;
+		const bool isNodeValid = IsValid(graph, node);
+
+		if (!isNodeValid)
+		{
+			return Error::STALE_HANDLE;
+		}
+
+		const Error error = SetNodeData(graph, node, graph.m_Nodes.m_Type[node.m_Index], param);
+
+		return error;
 	}
 
 	// The checks run in the order the header promises, cheapest first, the cycle walk last. Nothing is modified (the cycle
 	// check only touches scratch stamps), so a rejected link leaves the graph and its versions untouched.
 	Error CanLink(Graph& graph, SocketHandle from, SocketHandle to)
 	{
-		if (!IsValid(graph, from) || !IsValid(graph, to))
+		const bool isFromValid = IsValid(graph, from);
+		const bool isToValid = IsValid(graph, to);
+
+		if (!isFromValid || !isToValid)
 		{
 			return Error::STALE_HANDLE;
 		}
@@ -1877,7 +1924,10 @@ namespace graph
 			const SocketHandle from = graph.m_Links.m_FromSocket[l];
 			const SocketHandle to = graph.m_Links.m_ToSocket[l];
 
-			if (!IsValid(graph, from) || !IsValid(graph, to))
+			const bool isFromValid = IsValid(graph, from);
+			const bool isToValid = IsValid(graph, to);
+
+			if (!isFromValid || !isToValid)
 			{
 				report(Error::DANGLING_LINK, link, NodeHandle{});
 			}

@@ -245,12 +245,17 @@ namespace material
 	{
 		ComReference<IDxcBlobUtf8> errors;
 
-		if (SUCCEEDED
-			(
-				result
-					.GetOutput(DXC_OUT_ERRORS, INTERFACE_ID_IDXCBLOBUTF8, errors.Receive(), nullptr)
-			) &&
-			errors.m_Pointer && errors.m_Pointer->GetStringLength() > 0)
+		const HRESULT errorsResult =
+			result.GetOutput(DXC_OUT_ERRORS, INTERFACE_ID_IDXCBLOBUTF8, errors.Receive(), nullptr);
+
+		bool hasErrors = SUCCEEDED(errorsResult) && errors.m_Pointer != nullptr;
+
+		if (hasErrors)
+		{
+			hasErrors = errors.m_Pointer->GetStringLength() > 0;
+		}
+
+		if (hasErrors)
 		{
 			output.m_Message.assign
 			(
@@ -262,13 +267,22 @@ namespace material
 		HRESULT status = E_FAIL;
 		result.GetStatus(&status);
 		ComReference<IDxcBlob> blob;
+		bool hasObjectBlob = SUCCEEDED(status);
 
-		if (SUCCEEDED(status) &&
-			SUCCEEDED
-			(
-				result.GetOutput(DXC_OUT_OBJECT, INTERFACE_ID_IDXCBLOB, blob.Receive(), nullptr)
-			) &&
-			blob.m_Pointer && blob.m_Pointer->GetBufferSize() > 0)
+		if (hasObjectBlob)
+		{
+			const HRESULT objectResult =
+				result.GetOutput(DXC_OUT_OBJECT, INTERFACE_ID_IDXCBLOB, blob.Receive(), nullptr);
+
+			hasObjectBlob = SUCCEEDED(objectResult) && blob.m_Pointer != nullptr;
+		}
+
+		if (hasObjectBlob)
+		{
+			hasObjectBlob = blob.m_Pointer->GetBufferSize() > 0;
+		}
+
+		if (hasObjectBlob)
 		{
 			const u8* bytes = static_cast<const u8*>(blob.m_Pointer->GetBufferPointer());
 			output.m_Blob.assign(bytes, bytes + blob.m_Pointer->GetBufferSize());

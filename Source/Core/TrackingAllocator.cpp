@@ -199,15 +199,23 @@ namespace
 		u8* user = static_cast<u8*>(memory);
 		u8* raw = user - PrefixSize(tracker, alignment);
 
-		if (!DoesRawSizeFit(tracker, newSize, alignment) ||
-			!core::Resize
-			(
-				tracker.m_Parent,
-				raw,
-				RawSize(tracker, oldSize, alignment),
-				RawSize(tracker, newSize, alignment),
-				BlockAlignment(alignment)
-			))
+		const bool doesRawSizeFit = DoesRawSizeFit(tracker, newSize, alignment);
+
+		if (!doesRawSizeFit)
+		{
+			return false;
+		}
+
+		const bool isResized = core::Resize
+		(
+			tracker.m_Parent,
+			raw,
+			RawSize(tracker, oldSize, alignment),
+			RawSize(tracker, newSize, alignment),
+			BlockAlignment(alignment)
+		);
+
+		if (!isResized)
 		{
 			return false;
 		}

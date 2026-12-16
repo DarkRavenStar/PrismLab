@@ -519,14 +519,23 @@ namespace
 		entry.m_Key = key;
 
 		// Only a complete entry is kept: a later request for the same key tries again.
-		if (std::exchange(vk.m_Faults.m_ShouldFailSetLayout, false) ||
-			vkCreateDescriptorSetLayout
+		const bool shouldInjectFault = std::exchange(vk.m_Faults.m_ShouldFailSetLayout, false);
+		bool isLayoutCreated = false;
+
+		if (!shouldInjectFault)
+		{
+			const VkResult createResult = vkCreateDescriptorSetLayout
 			(
 				vk.m_Device,
 				&info,
 				vk.m_AllocationCallbacks,
 				&entry.m_Layout
-			) != VK_SUCCESS)
+			);
+
+			isLayoutCreated = createResult == VK_SUCCESS;
+		}
+
+		if (!isLayoutCreated)
 		{
 			CORE_LOG_ERROR
 			(
@@ -538,11 +547,18 @@ namespace
 		}
 
 		// A uniform-only layout gets its sets now, one over the ring of each frame slot that has one.
-		if (IsUniformOnly(key) && !AllocateLayoutUniformSets(vk, key, entry))
-		{
-			vkDestroyDescriptorSetLayout(vk.m_Device, entry.m_Layout, vk.m_AllocationCallbacks);
+		const bool isUniformOnly = IsUniformOnly(key);
 
-			return NO_SET_LAYOUT;
+		if (isUniformOnly)
+		{
+			const bool areSetsAllocated = AllocateLayoutUniformSets(vk, key, entry);
+
+			if (!areSetsAllocated)
+			{
+				vkDestroyDescriptorSetLayout(vk.m_Device, entry.m_Layout, vk.m_AllocationCallbacks);
+
+				return NO_SET_LAYOUT;
+			}
 		}
 
 		vk.m_SetLayouts.push_back(entry);
@@ -1823,11 +1839,23 @@ namespace
 			VulkanFrameSlot& slot = vk.m_FrameSlots[slotIndex];
 			slot.m_TimestampFirstQuery = slotIndex * TIMESTAMP_QUERY_COUNT;
 
-			if (!CreateFrameCommands(vk, queues.m_Graphics, slot.m_GraphicsCommands) ||
-				(useAsyncCompute &&
-				 !CreateFrameCommands(vk, queues.m_AsyncCompute, slot.m_ComputeCommands)))
+			const bool hasGraphicsCommands =
+				CreateFrameCommands(vk, queues.m_Graphics, slot.m_GraphicsCommands);
+
+			if (!hasGraphicsCommands)
 			{
 				return "command pool setup failed";
+			}
+
+			if (useAsyncCompute)
+			{
+				const bool hasComputeCommands =
+					CreateFrameCommands(vk, queues.m_AsyncCompute, slot.m_ComputeCommands);
+
+				if (!hasComputeCommands)
+				{
+					return "command pool setup failed";
+				}
 			}
 
 			if (!AddFrameDescriptorPool(vk, slot))

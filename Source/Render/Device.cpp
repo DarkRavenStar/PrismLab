@@ -352,7 +352,16 @@ namespace render
 
 	bool UsesSpirvShaders(const Device& device)
 	{
-		return IsVulkan(device) || IsDriver(device, "vulkan");
+		const bool isVulkan = IsVulkan(device);
+
+		if (isVulkan)
+		{
+			return true;
+		}
+
+		const bool isVulkanDriver = IsDriver(device, "vulkan");
+
+		return isVulkanDriver;
 	}
 
 	SDL_GPUDevice* GetNativeSdlGPUDevice(const Device& device)
@@ -845,7 +854,14 @@ namespace render
 				BufferResource{ .m_Size = desc.m_Size, .m_Usage = desc.m_Usage }
 			);
 
-			if (!core::IsNullHandle(handle) && !vulkan::CreateVulkanBuffer(device, handle, desc))
+			if (core::IsNullHandle(handle))
+			{
+				return {};
+			}
+
+			const bool isCreated = vulkan::CreateVulkanBuffer(device, handle, desc);
+
+			if (!isCreated)
 			{
 				core::FreeHandle(device.m_Buffers, handle);
 
@@ -943,7 +959,14 @@ namespace render
 							 .m_Type = desc.m_Type }
 		);
 
-		if (!core::IsNullHandle(handle) && !vulkan::CreateVulkanTexture(device, handle, desc))
+		if (core::IsNullHandle(handle))
+		{
+			return {};
+		}
+
+		const bool isCreated = vulkan::CreateVulkanTexture(device, handle, desc);
+
+		if (!isCreated)
 		{
 			core::FreeHandle(device.m_Textures, handle);
 
@@ -1094,8 +1117,16 @@ namespace render
 
 	TextureHandle CreateTexture(Device& device, const TextureDesc& desc)
 	{
-		return IsVulkan(device) ? CreateVulkanTextureHandle(device, desc)
-								: CreateSdlTexture(device, desc);
+		if (IsVulkan(device))
+		{
+			const TextureHandle handle = CreateVulkanTextureHandle(device, desc);
+
+			return handle;
+		}
+
+		const TextureHandle handle = CreateSdlTexture(device, desc);
+
+		return handle;
 	}
 
 	void DestroyTexture(Device& device, TextureHandle handle)
@@ -1131,7 +1162,14 @@ namespace render
 			const ShaderHandle handle =
 				core::AllocateHandle(device.m_Shaders, ShaderResource{ .m_Stage = desc.m_Stage });
 
-			if (!core::IsNullHandle(handle) && !vulkan::CreateVulkanShader(device, handle, desc))
+			if (core::IsNullHandle(handle))
+			{
+				return {};
+			}
+
+			const bool isCreated = vulkan::CreateVulkanShader(device, handle, desc);
+
+			if (!isCreated)
 			{
 				core::FreeHandle(device.m_Shaders, handle);
 
@@ -1226,9 +1264,17 @@ namespace render
 		const bool isFragmentLeftOut =
 			core::IsNullHandle(desc.m_FragmentShader) && desc.m_ColorFormat == TextureFormat::NONE;
 
-		if (core::FindHandlePoolItem(device.m_Shaders, desc.m_VertexShader) == nullptr ||
-			(!isFragmentLeftOut &&
-			 core::FindHandlePoolItem(device.m_Shaders, desc.m_FragmentShader) == nullptr))
+		const bool hasVertexShader =
+			core::FindHandlePoolItem(device.m_Shaders, desc.m_VertexShader) != nullptr;
+		bool hasValidShaders = hasVertexShader;
+
+		if (hasValidShaders && !isFragmentLeftOut)
+		{
+			hasValidShaders =
+				core::FindHandlePoolItem(device.m_Shaders, desc.m_FragmentShader) != nullptr;
+		}
+
+		if (!hasValidShaders)
 		{
 			CORE_LOG_ERROR("render: pipeline '%s' needs valid shaders", desc.m_DebugName);
 
@@ -1238,8 +1284,14 @@ namespace render
 		const GraphicsPipelineHandle handle =
 			core::AllocateHandle(device.m_GraphicsPipelines, GraphicsPipelineResource{});
 
-		if (!core::IsNullHandle(handle) &&
-			!vulkan::CreateVulkanGraphicsPipeline(device, handle, desc))
+		if (core::IsNullHandle(handle))
+		{
+			return {};
+		}
+
+		const bool isCreated = vulkan::CreateVulkanGraphicsPipeline(device, handle, desc);
+
+		if (!isCreated)
 		{
 			core::FreeHandle(device.m_GraphicsPipelines, handle);
 
@@ -1384,8 +1436,16 @@ namespace render
 
 	GraphicsPipelineHandle CreateGraphicsPipeline(Device& device, const GraphicsPipelineDesc& desc)
 	{
-		return IsVulkan(device) ? CreateVulkanPipelineHandle(device, desc)
-								: CreateSdlGraphicsPipeline(device, desc);
+		if (IsVulkan(device))
+		{
+			const GraphicsPipelineHandle handle = CreateVulkanPipelineHandle(device, desc);
+
+			return handle;
+		}
+
+		const GraphicsPipelineHandle handle = CreateSdlGraphicsPipeline(device, desc);
+
+		return handle;
 	}
 
 	void DestroyGraphicsPipeline(Device& device, GraphicsPipelineHandle handle)
@@ -1416,8 +1476,14 @@ namespace render
 			const ComputePipelineHandle handle =
 				core::AllocateHandle(device.m_ComputePipelines, ComputePipelineResource{});
 
-			if (!core::IsNullHandle(handle) &&
-				!vulkan::CreateVulkanComputePipeline(device, handle, desc))
+			if (core::IsNullHandle(handle))
+			{
+				return {};
+			}
+
+			const bool isCreated = vulkan::CreateVulkanComputePipeline(device, handle, desc);
+
+			if (!isCreated)
 			{
 				core::FreeHandle(device.m_ComputePipelines, handle);
 
@@ -1511,7 +1577,14 @@ namespace render
 		{
 			const SamplerHandle handle = core::AllocateHandle(device.m_Samplers, SamplerResource{});
 
-			if (!core::IsNullHandle(handle) && !vulkan::CreateVulkanSampler(device, handle, desc))
+			if (core::IsNullHandle(handle))
+			{
+				return {};
+			}
+
+			const bool isCreated = vulkan::CreateVulkanSampler(device, handle, desc);
+
+			if (!isCreated)
 			{
 				core::FreeHandle(device.m_Samplers, handle);
 
@@ -1645,7 +1718,16 @@ namespace render
 
 	u32 GetBindlessIndex(const Device& device, TextureHandle handle)
 	{
-		if (!IsVulkan(device) || core::FindHandlePoolItem(device.m_Textures, handle) == nullptr)
+		const bool isVulkan = IsVulkan(device);
+
+		if (!isVulkan)
+		{
+			return INVALID_BINDLESS_INDEX;
+		}
+
+		const bool hasTexture = core::FindHandlePoolItem(device.m_Textures, handle) != nullptr;
+
+		if (!hasTexture)
 		{
 			return INVALID_BINDLESS_INDEX;
 		}
@@ -1655,7 +1737,16 @@ namespace render
 
 	u32 GetBindlessIndex(const Device& device, BufferHandle handle)
 	{
-		if (!IsVulkan(device) || core::FindHandlePoolItem(device.m_Buffers, handle) == nullptr)
+		const bool isVulkan = IsVulkan(device);
+
+		if (!isVulkan)
+		{
+			return INVALID_BINDLESS_INDEX;
+		}
+
+		const bool hasBuffer = core::FindHandlePoolItem(device.m_Buffers, handle) != nullptr;
+
+		if (!hasBuffer)
 		{
 			return INVALID_BINDLESS_INDEX;
 		}
@@ -1665,7 +1756,16 @@ namespace render
 
 	u64 GetBufferAddress(const Device& device, BufferHandle handle)
 	{
-		if (!IsVulkan(device) || core::FindHandlePoolItem(device.m_Buffers, handle) == nullptr)
+		const bool isVulkan = IsVulkan(device);
+
+		if (!isVulkan)
+		{
+			return 0;
+		}
+
+		const bool hasBuffer = core::FindHandlePoolItem(device.m_Buffers, handle) != nullptr;
+
+		if (!hasBuffer)
 		{
 			return 0;
 		}
@@ -1753,15 +1853,21 @@ namespace render
 							 .m_Type = desc.m_Type }
 		);
 
-		if (!core::IsNullHandle(handle) &&
-			!vulkan::CreateVulkanAliasedTexture
-			(
-				device,
-				handle,
-				desc,
-				static_cast<VmaAllocation>(block.m_Allocation),
-				offset
-			))
+		if (core::IsNullHandle(handle))
+		{
+			return {};
+		}
+
+		const bool isCreated = vulkan::CreateVulkanAliasedTexture
+		(
+			device,
+			handle,
+			desc,
+			static_cast<VmaAllocation>(block.m_Allocation),
+			offset
+		);
+
+		if (!isCreated)
 		{
 			core::FreeHandle(device.m_Textures, handle);
 

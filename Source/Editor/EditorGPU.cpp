@@ -106,8 +106,19 @@ namespace editor
 		const std::string*& error
 	)
 	{
-		if (!preview.m_HasTriedCreate && render::BeginEditorPreviewCreate(preview) &&
-			EnsureEditorShaderBlobs(gpu))
+		bool shouldCreatePreview = !preview.m_HasTriedCreate;
+
+		if (shouldCreatePreview)
+		{
+			shouldCreatePreview = render::BeginEditorPreviewCreate(preview);
+		}
+
+		if (shouldCreatePreview)
+		{
+			shouldCreatePreview = EnsureEditorShaderBlobs(gpu);
+		}
+
+		if (shouldCreatePreview)
 		{
 			render::CreateEditorPreview
 			(

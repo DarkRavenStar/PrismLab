@@ -563,7 +563,14 @@ namespace
 		FlushVulkanUploads(device);
 		CommandQueue& queue = *vk.m_RecordingQueue;
 
-		if (!SubmitRecording(vk) || !WaitForQueue(vk, queue))
+		bool isQueueDrained = SubmitRecording(vk);
+
+		if (isQueueDrained)
+		{
+			isQueueDrained = WaitForQueue(vk, queue);
+		}
+
+		if (!isQueueDrained)
 		{
 			CORE_LOG_ERROR
 			(
@@ -905,9 +912,23 @@ namespace
 		++device.m_DescriptorSetCacheMissesThisFrame;
 		ResourceSetWrites resourceWrites;
 
-		if (!WriteSampledTextureSet(device, bound, resourceWrites) ||
-			!WriteStorageTextureSet(device, bound, resourceWrites) ||
-			!WriteStorageBufferSet(device, bound, resourceWrites))
+		const bool hasSampledTextures = WriteSampledTextureSet(device, bound, resourceWrites);
+
+		if (!hasSampledTextures)
+		{
+			return VK_NULL_HANDLE;
+		}
+
+		const bool hasStorageTextures = WriteStorageTextureSet(device, bound, resourceWrites);
+
+		if (!hasStorageTextures)
+		{
+			return VK_NULL_HANDLE;
+		}
+
+		const bool hasStorageBuffers = WriteStorageBufferSet(device, bound, resourceWrites);
+
+		if (!hasStorageBuffers)
 		{
 			return VK_NULL_HANDLE;
 		}
@@ -1072,8 +1093,16 @@ namespace
 	// descriptor sets are bound.
 	bool PrepareDraw(Device& device)
 	{
-		return !IsReadingBrokenVertexSlot(*device.m_Vulkan) &&
-			FlushGraphicsBindings(device);
+		const bool isReadingBrokenSlot = IsReadingBrokenVertexSlot(*device.m_Vulkan);
+
+		if (isReadingBrokenSlot)
+		{
+			return false;
+		}
+
+		const bool areBindingsFlushed = FlushGraphicsBindings(device);
+
+		return areBindingsFlushed;
 	}
 
 	// The same for an indexed draw, which also needs the last index buffer bind to have worked.
@@ -1341,30 +1370,47 @@ namespace
 		};
 
 		// VK_NOT_READY: some queries are unavailable, the rest are valid.
-		if ((read == VK_SUCCESS || read == VK_NOT_READY) && isAvailable(0) && isAvailable(1))
+		bool hasFrameTimestamps = read == VK_SUCCESS || read == VK_NOT_READY;
+
+		if (hasFrameTimestamps)
 		{
-			const double period =
-				device.m_Capabilities.m_TimestampPeriodNs / NANOSECONDS_PER_MILLISECOND;
-			device.m_LastFrameGpuMilliseconds = static_cast<double>(ticks(1) - ticks(0)) * period;
+			hasFrameTimestamps = isAvailable(0);
+		}
 
-			for (u32 t = 0; t < vk.m_TimerCount; ++t)
+		if (hasFrameTimestamps)
+		{
+			hasFrameTimestamps = isAvailable(1);
+		}
+
+		if (!hasFrameTimestamps)
+		{
+			return;
+		}
+
+		const double period =
+			device.m_Capabilities.m_TimestampPeriodNs / NANOSECONDS_PER_MILLISECOND;
+		device.m_LastFrameGpuMilliseconds = static_cast<double>(ticks(1) - ticks(0)) * period;
+
+		for (u32 t = 0; t < vk.m_TimerCount; ++t)
+		{
+			const bool hasBeginTimestamp = isAvailable(2 + 2 * t);
+			const bool hasEndTimestamp = isAvailable(3 + 2 * t);
+
+			if (!hasBeginTimestamp || !hasEndTimestamp)
 			{
-				if (!isAvailable(2 + 2 * t) || !isAvailable(3 + 2 * t))
-				{
-					continue; // a scope whose end was never written
-				}
-
-				const u64 begin = ticks(2 + 2 * t);
-				const u64 end = ticks(3 + 2 * t);
-				device.m_LastFrameGpuTimings.push_back
-				(
-					{ .m_Name = vk.m_TimerNames[t],
-					  .m_Milliseconds = static_cast<double>(end - begin) * period }
-				);
+				continue; // a scope whose end was never written
 			}
 
-			PROFILE_PLOT("gpu frame ms", device.m_LastFrameGpuMilliseconds);
+			const u64 begin = ticks(2 + 2 * t);
+			const u64 end = ticks(3 + 2 * t);
+			device.m_LastFrameGpuTimings.push_back
+			(
+				{ .m_Name = vk.m_TimerNames[t],
+				  .m_Milliseconds = static_cast<double>(end - begin) * period }
+			);
 		}
+
+		PROFILE_PLOT("gpu frame ms", device.m_LastFrameGpuMilliseconds);
 	}
 } // namespace
 

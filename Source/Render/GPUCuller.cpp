@@ -681,15 +681,23 @@ namespace render
 		}
 
 		// The kernels bind the history in every mode: a small zeroed one when occlusion was never asked for.
-		return EnsureBuffer
-			   (
-				   device,
-				   culler.m_History,
-				   MIN_BUFFER_BYTES,
-				   BUFFER_USAGE_COMPUTE_WRITE,
-				   "CullHistory"
-			   ) != core::BufferGrowth::FAILED &&
-			ZeroNewHistory(culler);
+		const core::BufferGrowth growth = EnsureBuffer
+		(
+			device,
+			culler.m_History,
+			MIN_BUFFER_BYTES,
+			BUFFER_USAGE_COMPUTE_WRITE,
+			"CullHistory"
+		);
+
+		if (growth == core::BufferGrowth::FAILED)
+		{
+			return false;
+		}
+
+		const bool isHistoryZeroed = ZeroNewHistory(culler);
+
+		return isHistoryZeroed;
 	}
 
 	bool UploadCullTables(
@@ -734,8 +742,17 @@ namespace render
 
 		culler.m_RowCount = rows;
 
-		if (!UploadCullRecords(culler, instances, allRows, ranges, growth, rows) ||
-			!UploadMeshRecords(culler, meshes))
+		const bool areCullRecordsUploaded =
+			UploadCullRecords(culler, instances, allRows, ranges, growth, rows);
+
+		if (!areCullRecordsUploaded)
+		{
+			return false;
+		}
+
+		const bool areMeshRecordsUploaded = UploadMeshRecords(culler, meshes);
+
+		if (!areMeshRecordsUploaded)
 		{
 			return false;
 		}
@@ -763,8 +780,20 @@ namespace render
 			return false;
 		}
 
-		return (!needsSecondPhase || EnsureOutputs(culler, culler.m_Outputs[1], rows, "Phase2")) &&
-			EnsureCullHistory(culler, rows, needsSecondPhase);
+		if (needsSecondPhase)
+		{
+			const bool hasSecondPhaseOutputs =
+				EnsureOutputs(culler, culler.m_Outputs[1], rows, "Phase2");
+
+			if (!hasSecondPhaseOutputs)
+			{
+				return false;
+			}
+		}
+
+		const bool hasCullHistory = EnsureCullHistory(culler, rows, needsSecondPhase);
+
+		return hasCullHistory;
 	}
 
 	bool RecordGPUCullPhase(

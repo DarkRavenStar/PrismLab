@@ -103,7 +103,16 @@ namespace
 
 	bool FlushToDisk(std::FILE* file)
 	{
-		return std::fflush(file) == 0 && _commit(_fileno(file)) == 0;
+		const bool isFlushed = std::fflush(file) == 0;
+
+		if (!isFlushed)
+		{
+			return false;
+		}
+
+		const bool isCommitted = _commit(_fileno(file)) == 0;
+
+		return isCommitted;
 	}
 
 	void RemoveFile(const std::string& path)
@@ -121,8 +130,18 @@ namespace
 		std::wstring wideTemporary;
 		std::wstring widePath;
 
-		if (!platform::detail::ConvertUTF8ToWidePath(temporaryPath.c_str(), wideTemporary) ||
-			!platform::detail::ConvertUTF8ToWidePath(path.c_str(), widePath))
+		const bool isTemporaryConverted =
+			platform::detail::ConvertUTF8ToWidePath(temporaryPath.c_str(), wideTemporary);
+
+		if (!isTemporaryConverted)
+		{
+			return PlatformStatus::INVALID_ARGUMENT;
+		}
+
+		const bool isPathConverted =
+			platform::detail::ConvertUTF8ToWidePath(path.c_str(), widePath);
+
+		if (!isPathConverted)
 		{
 			return PlatformStatus::INVALID_ARGUMENT;
 		}
@@ -172,7 +191,15 @@ namespace
 	{
 		struct stat information;
 
-		if (stat(targetPath.c_str(), &information) == 0 && S_ISREG(information.st_mode))
+		const bool hasInformation = stat(targetPath.c_str(), &information) == 0;
+		bool isRegularFile = false;
+
+		if (hasInformation)
+		{
+			isRegularFile = S_ISREG(information.st_mode);
+		}
+
+		if (isRegularFile)
 		{
 			fchmod(fileno(file), information.st_mode & PERMISSION_BITS);
 		}
@@ -180,7 +207,16 @@ namespace
 
 	bool FlushToDisk(std::FILE* file)
 	{
-		return std::fflush(file) == 0 && fsync(fileno(file)) == 0;
+		const bool isFlushed = std::fflush(file) == 0;
+
+		if (!isFlushed)
+		{
+			return false;
+		}
+
+		const bool isSynced = fsync(fileno(file)) == 0;
+
+		return isSynced;
 	}
 
 	void RemoveFile(const std::string& path)

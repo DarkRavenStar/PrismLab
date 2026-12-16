@@ -212,7 +212,16 @@ namespace
 			encodeRows
 		);
 
-		return allSucceeded.load() && !IsCancelRequested(options);
+		const bool didAllSucceed = allSucceeded.load();
+
+		if (!didAllSucceed)
+		{
+			return false;
+		}
+
+		const bool isCancelRequested = IsCancelRequested(options);
+
+		return !isCancelRequested;
 	}
 } // namespace
 

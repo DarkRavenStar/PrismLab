@@ -241,7 +241,14 @@ namespace
 		const TypeInfo& type
 	)
 	{
-		if (!HasTypeIndex(type.m_Type) || ContainsType(types, &type))
+		if (!HasTypeIndex(type.m_Type))
+		{
+			return true;
+		}
+
+		const bool hasType = ContainsType(types, &type);
+
+		if (hasType)
 		{
 			return true;
 		}
@@ -256,9 +263,16 @@ namespace
 			return true;
 		}
 
-		if (IsPackedStruct(type) && !core::Push(packedStructs, &type))
+		const bool isPackedStruct = IsPackedStruct(type);
+
+		if (isPackedStruct)
 		{
-			return false;
+			const bool isPushed = core::Push(packedStructs, &type);
+
+			if (!isPushed)
+			{
+				return false;
+			}
 		}
 
 		for (u32 i = 0; i < type.m_FieldCount; ++i)
@@ -669,15 +683,37 @@ namespace
 
 		typeIndex = 0;
 
-		return !HasTypeIndex(kind) || ReadVarintU32(reader, typeIndex);
+		if (!HasTypeIndex(kind))
+		{
+			return true;
+		}
+
+		const bool isTypeIndexRead = ReadVarintU32(reader, typeIndex);
+
+		return isTypeIndexRead;
 	}
 
 	bool ParseEnumType(ReadState& reader, WireType& type)
 	{
 		u8 isSigned = 0;
 
-		if (!ReadU8(reader, type.m_EnumBytes) || !ReadU8(reader, isSigned) ||
-			!ReadVarintU32(reader, type.m_ItemCount))
+		const bool hasEnumBytes = ReadU8(reader, type.m_EnumBytes);
+
+		if (!hasEnumBytes)
+		{
+			return false;
+		}
+
+		const bool hasIsSigned = ReadU8(reader, isSigned);
+
+		if (!hasIsSigned)
+		{
+			return false;
+		}
+
+		const bool hasItemCount = ReadVarintU32(reader, type.m_ItemCount);
+
+		if (!hasItemCount)
 		{
 			return false;
 		}
@@ -700,7 +736,16 @@ namespace
 			WireEnumValue value;
 			u64 number = 0;
 
-			if (!ReadU64(reader, value.m_NameHash) || !ReadU64(reader, number))
+			const bool hasNameHash = ReadU64(reader, value.m_NameHash);
+
+			if (!hasNameHash)
+			{
+				return false;
+			}
+
+			const bool hasNumber = ReadU64(reader, number);
+
+			if (!hasNumber)
 			{
 				return false;
 			}
@@ -730,7 +775,16 @@ namespace
 			WireField field;
 			u8 container = 0;
 
-			if (!ReadU64(reader, field.m_NameHash) || !ReadU8(reader, container))
+			const bool hasNameHash = ReadU64(reader, field.m_NameHash);
+
+			if (!hasNameHash)
+			{
+				return false;
+			}
+
+			const bool hasContainer = ReadU8(reader, container);
+
+			if (!hasContainer)
 			{
 				return false;
 			}
@@ -906,8 +960,14 @@ namespace
 			}
 		}
 
-		if (GetRemainingBytes(reader) != 0 ||
-			!IsValidTypeReference(reader, rootType, rootTypeIndex))
+		if (GetRemainingBytes(reader) != 0)
+		{
+			return Fail(reader, BinaryStatus::MALFORMED);
+		}
+
+		const bool isRootValid = IsValidTypeReference(reader, rootType, rootTypeIndex);
+
+		if (!isRootValid)
 		{
 			return Fail(reader, BinaryStatus::MALFORMED);
 		}
@@ -1237,7 +1297,16 @@ namespace
 				u64 length = 0;
 				const u8* data = nullptr;
 
-				if (!ReadVarint(reader, length) || !TakeBytes(reader, length, data))
+				const bool hasLength = ReadVarint(reader, length);
+
+				if (!hasLength)
+				{
+					return false;
+				}
+
+				const bool hasBytes = TakeBytes(reader, length, data);
+
+				if (!hasBytes)
 				{
 					return false;
 				}
@@ -1432,7 +1501,16 @@ namespace
 			u64 length = 0;
 			const u8* data = nullptr;
 
-			if (!ReadVarint(reader, length) || !TakeBytes(reader, length, data))
+			const bool hasLength = ReadVarint(reader, length);
+
+			if (!hasLength)
+			{
+				return false;
+			}
+
+			const bool hasBytes = TakeBytes(reader, length, data);
+
+			if (!hasBytes)
 			{
 				return false;
 			}

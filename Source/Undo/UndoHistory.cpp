@@ -1467,7 +1467,16 @@ namespace undo
 
 	bool DropUnchangedStep(UndoHistory& history, std::span<const DomainBinding> bindings)
 	{
-		if (IsStepOpen(history) || !CanStillMerge(history))
+		const bool isStepOpen = IsStepOpen(history);
+
+		if (isStepOpen)
+		{
+			return false;
+		}
+
+		const bool canStillMerge = CanStillMerge(history);
+
+		if (!canStillMerge)
 		{
 			return false;
 		}
@@ -1479,7 +1488,16 @@ namespace undo
 			return FindBinding(bindings, change.m_Domain) != nullptr;
 		};
 
-		if (!std::all_of(changes.begin(), changes.end(), isBound) || !IsUnchanged(history, changes))
+		const bool areAllBound = std::all_of(changes.begin(), changes.end(), isBound);
+
+		if (!areAllBound)
+		{
+			return false;
+		}
+
+		const bool isUnchanged = IsUnchanged(history, changes);
+
+		if (!isUnchanged)
 		{
 			return false;
 		}
@@ -1863,8 +1881,16 @@ namespace undo
 		ApplyDirection direction
 	)
 	{
-		return direction == ApplyDirection::REVERT ? OldBytes(history, change)
-												   : NewBytes(history, change);
+		if (direction == ApplyDirection::REVERT)
+		{
+			const std::span<const u8> oldBytes = OldBytes(history, change);
+
+			return oldBytes;
+		}
+
+		const std::span<const u8> newBytes = NewBytes(history, change);
+
+		return newBytes;
 	}
 
 	const char* OpName(const UndoChange& change)

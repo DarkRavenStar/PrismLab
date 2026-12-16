@@ -388,8 +388,14 @@ namespace render
 
 			const u8 white[4] = { 255, 255, 255, 255 };
 			bool isFilled = false;
+			bool canFillWhiteTexture = !core::IsNullHandle(program.m_WhiteTexture);
 
-			if (!core::IsNullHandle(program.m_WhiteTexture) && BeginFrame(device))
+			if (canFillWhiteTexture)
+			{
+				canFillWhiteTexture = BeginFrame(device);
+			}
+
+			if (canFillWhiteTexture)
 			{
 				const bool isUploaded =
 					UploadToTexture(device, program.m_WhiteTexture, white, 1, 1);
@@ -831,9 +837,20 @@ namespace render
 	{
 		PROFILE_ZONE("render::DumpSurface");
 
-		if (program.m_Device == nullptr || core::IsNullHandle(program.m_Pipelines.m_DumpPipeline) ||
-			core::IsNullHandle(program.m_WhiteTexture) ||
-			!program.m_Device->m_Capabilities.m_SupportsRgba32FColor)
+		if (program.m_Device == nullptr)
+		{
+			return false;
+		}
+
+		const bool isDumpPipelineNull = core::IsNullHandle(program.m_Pipelines.m_DumpPipeline);
+		const bool isWhiteTextureNull = core::IsNullHandle(program.m_WhiteTexture);
+
+		if (isDumpPipelineNull || isWhiteTextureNull)
+		{
+			return false;
+		}
+
+		if (!program.m_Device->m_Capabilities.m_SupportsRgba32FColor)
 		{
 			return false;
 		}

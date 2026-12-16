@@ -145,16 +145,48 @@ namespace
 
 	bool ParseBool(std::string_view text, bool* out)
 	{
-		if (EqualsIgnoreCase(text, "true") || text == "1" || EqualsIgnoreCase(text, "on") ||
-			EqualsIgnoreCase(text, "yes"))
+		bool isTrue = EqualsIgnoreCase(text, "true");
+
+		if (!isTrue)
+		{
+			isTrue = text == "1";
+		}
+
+		if (!isTrue)
+		{
+			isTrue = EqualsIgnoreCase(text, "on");
+		}
+
+		if (!isTrue)
+		{
+			isTrue = EqualsIgnoreCase(text, "yes");
+		}
+
+		if (isTrue)
 		{
 			*out = true;
 
 			return true;
 		}
 
-		if (EqualsIgnoreCase(text, "false") || text == "0" || EqualsIgnoreCase(text, "off") ||
-			EqualsIgnoreCase(text, "no"))
+		bool isFalse = EqualsIgnoreCase(text, "false");
+
+		if (!isFalse)
+		{
+			isFalse = text == "0";
+		}
+
+		if (!isFalse)
+		{
+			isFalse = EqualsIgnoreCase(text, "off");
+		}
+
+		if (!isFalse)
+		{
+			isFalse = EqualsIgnoreCase(text, "no");
+		}
+
+		if (isFalse)
 		{
 			*out = false;
 
@@ -352,12 +384,18 @@ namespace
 
 		for (u32 i = 0; i < type.m_EnumValueCount; ++i)
 		{
-			if (EqualsIgnoreCase(type.m_EnumValues[i].m_Name, conversion.m_Text) ||
-				EqualsIgnoreCase
+			bool isMatch = EqualsIgnoreCase(type.m_EnumValues[i].m_Name, conversion.m_Text);
+
+			if (!isMatch)
+			{
+				isMatch = EqualsIgnoreCase
 				(
 					FlagNameOfField(std::string("m_") + type.m_EnumValues[i].m_Name),
 					conversion.m_Text
-				))
+				);
+			}
+
+			if (isMatch)
 			{
 				WriteEnum(conversion.m_Found.m_Address, type, type.m_EnumValues[i].m_Value);
 

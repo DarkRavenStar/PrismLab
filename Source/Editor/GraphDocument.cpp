@@ -165,9 +165,16 @@ namespace editor
 	)
 	{
 		// CanInsertNodes asks the document (CanAddReroute may be overridden), so it stays here.
-		return CanInsertNodes(*this, insertion)
-			? editor::InsertNodes(m_Tables, insertion, undoLabel)
-			: InsertionResult{};
+		const bool canInsert = CanInsertNodes(*this, insertion);
+
+		if (!canInsert)
+		{
+			return InsertionResult{};
+		}
+
+		const InsertionResult result = editor::InsertNodes(m_Tables, insertion, undoLabel);
+
+		return result;
 	}
 
 	void GraphDocument::MoveSelection(

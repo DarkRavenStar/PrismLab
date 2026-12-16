@@ -1160,8 +1160,10 @@ namespace
 			loop.m_HasSeenUIScaleSetting = true;
 			loop.m_AppliedUIScaleSetting = setting;
 
-			if (editor::IsValidUIScale(setting) && !host.m_IsHeadless &&
-				!editor::IsValidUIScale(host.m_Options.m_UIScale))
+			const bool isSettingValid = editor::IsValidUIScale(setting);
+			const bool hasOptionScale = editor::IsValidUIScale(host.m_Options.m_UIScale);
+
+			if (isSettingValid && !host.m_IsHeadless && !hasOptionScale)
 			{
 				ApplyHostUIScale(*host.m_Application, host, setting);
 			}
@@ -1355,13 +1357,22 @@ namespace
 		// m_IsQuitRequested; a minimized window comes back so that the question can be seen.
 		MARK_UNUSED(loop);
 
-		if (!editor::RequestDiscard
-			(
-				host.m_Application->m_Workspace,
-				editor::DiscardAction::QUIT,
-				""
-			) &&
-			(SDL_GetWindowFlags(host.m_Window.m_Window) & SDL_WINDOW_MINIMIZED) != 0)
+		const bool isDiscarded = editor::RequestDiscard
+		(
+			host.m_Application->m_Workspace,
+			editor::DiscardAction::QUIT,
+			""
+		);
+
+		if (isDiscarded)
+		{
+			return;
+		}
+
+		const bool isMinimized =
+			(SDL_GetWindowFlags(host.m_Window.m_Window) & SDL_WINDOW_MINIMIZED) != 0;
+
+		if (isMinimized)
 		{
 			SDL_RestoreWindow(host.m_Window.m_Window);
 		}

@@ -210,15 +210,22 @@ namespace ui
 		FT_Add_Default_Modules(library);
 		FT_Face face = nullptr;
 
-		if (FT_New_Memory_Face
-			(
-				library,
-				static_cast<const FT_Byte*>(fontData),
-				static_cast<FT_Long>(fontSize),
-				0,
-				&face
-			) != 0 ||
-			face->units_per_EM == 0 || !FT_IS_SCALABLE(face))
+		const bool isFaceCreated = FT_New_Memory_Face
+								   (
+									   library,
+									   static_cast<const FT_Byte*>(fontData),
+									   static_cast<FT_Long>(fontSize),
+									   0,
+									   &face
+								   ) == 0;
+		bool isFaceUsable = isFaceCreated && face->units_per_EM != 0;
+
+		if (isFaceUsable)
+		{
+			isFaceUsable = FT_IS_SCALABLE(face);
+		}
+
+		if (!isFaceUsable)
 		{
 			if (face != nullptr)
 			{

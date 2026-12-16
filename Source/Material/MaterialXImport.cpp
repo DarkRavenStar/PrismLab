@@ -594,7 +594,14 @@ namespace
 			return Source{};
 		}
 
-		if (FindAttribute(input, "nodename") || FindAttribute(input, "nodegraph"))
+		bool hasConnection = FindAttribute(input, "nodename") != nullptr;
+
+		if (!hasConnection)
+		{
+			hasConnection = FindAttribute(input, "nodegraph") != nullptr;
+		}
+
+		if (hasConnection)
 		{
 			std::string outputName;
 			const u32 sourceIndex = ResolveConnection(importer, consumer, inputElement, outputName);
@@ -848,8 +855,30 @@ namespace
 
 		const Element& element = ElementOf(importer, input);
 
-		return FindAttribute(element, "value") || FindAttribute(element, "nodename") ||
-			FindAttribute(element, "nodegraph") || FindAttribute(element, "interfacename");
+		const bool hasValue = FindAttribute(element, "value") != nullptr;
+
+		if (hasValue)
+		{
+			return true;
+		}
+
+		const bool hasNodeName = FindAttribute(element, "nodename") != nullptr;
+
+		if (hasNodeName)
+		{
+			return true;
+		}
+
+		const bool hasNodeGraph = FindAttribute(element, "nodegraph") != nullptr;
+
+		if (hasNodeGraph)
+		{
+			return true;
+		}
+
+		const bool hasInterfaceName = FindAttribute(element, "interfacename") != nullptr;
+
+		return hasInterfaceName;
 	}
 
 	// A checkerboard without a texcoord reads UV set 0 in MaterialX (defaultgeomprop UV0). PrismLab's CheckerTexture has
@@ -1948,10 +1977,23 @@ namespace
 		const u32 count = ComponentsOfTypeName(AttributeOr(factor, "type"));
 		Vec4 value;
 
-		if ((count != 1 && count != 3) ||
-			!ParseValue(AttributeOr(factor, "value"), count, value) ||
-			!(count == 1 ? std::fabs(value.x - VIEW_FLIP) < VALUE_TOLERANCE
-						 : IsGrey(value, VIEW_FLIP)))
+		if (count != 1 && count != 3)
+		{
+			return NONE;
+		}
+
+		const bool isValueParsed = ParseValue(AttributeOr(factor, "value"), count, value);
+
+		if (!isValueParsed)
+		{
+			return NONE;
+		}
+
+		const bool isViewFlip = count == 1
+			? std::fabs(value.x - VIEW_FLIP) < VALUE_TOLERANCE
+										   : IsGrey(value, VIEW_FLIP);
+
+		if (!isViewFlip)
 		{
 			return NONE;
 		}

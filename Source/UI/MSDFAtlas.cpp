@@ -526,8 +526,16 @@ namespace ui
 		std::vector<GlyphWork>& works = loaded.m_Works;
 		std::vector<PackRect> rects;
 
-		if (!SizeGlyphCells(works, settings, marginTexels) ||
-			!PackGlyphCells(works, settings, marginTexels, rects, atlas))
+		const bool isSized = SizeGlyphCells(works, settings, marginTexels);
+
+		if (!isSized)
+		{
+			return false;
+		}
+
+		const bool isPacked = PackGlyphCells(works, settings, marginTexels, rects, atlas);
+
+		if (!isPacked)
 		{
 			return false;
 		}

@@ -285,14 +285,25 @@ namespace
 	// The value of an on|off option: false (with `isOn` unchanged) for anything else.
 	bool ParseOnOff(const char* text, bool& isOn)
 	{
-		if (std::strcmp(text, "on") != 0 && std::strcmp(text, "off") != 0)
+		const bool isOnText = std::strcmp(text, "on") == 0;
+
+		if (isOnText)
 		{
-			return false;
+			isOn = true;
+
+			return true;
 		}
 
-		isOn = std::strcmp(text, "on") == 0;
+		const bool isOffText = std::strcmp(text, "off") == 0;
 
-		return true;
+		if (isOffText)
+		{
+			isOn = false;
+
+			return true;
+		}
+
+		return false;
 	}
 
 	// --cull cpu|gpu|auto, --occlusion on|off, --packed-instances on|off: a value outside its list is a usage error.
@@ -608,9 +619,30 @@ namespace
 	// The option `arg` with its `value`: false when `arg` is not an option that takes one.
 	bool ParseValueOption(FormatOptions& options, const std::string& arg, const char* value)
 	{
-		return ParseGoldenPathOption(options, arg, value) ||
-			ParseStringOption(options, arg, value) || ParseCountOption(options, arg, value) ||
-			ParseNumberOption(options, arg, value);
+		const bool isGoldenPath = ParseGoldenPathOption(options, arg, value);
+
+		if (isGoldenPath)
+		{
+			return true;
+		}
+
+		const bool isString = ParseStringOption(options, arg, value);
+
+		if (isString)
+		{
+			return true;
+		}
+
+		const bool isCount = ParseCountOption(options, arg, value);
+
+		if (isCount)
+		{
+			return true;
+		}
+
+		const bool isNumber = ParseNumberOption(options, arg, value);
+
+		return isNumber;
 	}
 
 	FormatOptions ParseOptions(int argc, char** argv)
@@ -1325,8 +1357,14 @@ namespace
 				frame
 			);
 
-			if (!ViewerRender(viewer, view, &rgba) ||
-				!SavePNG(path, rgba, options.m_Size, options.m_Size))
+			bool isFrameSaved = ViewerRender(viewer, view, &rgba);
+
+			if (isFrameSaved)
+			{
+				isFrameSaved = SavePNG(path, rgba, options.m_Size, options.m_Size);
+			}
+
+			if (!isFrameSaved)
 			{
 				std::fprintf
 				(
@@ -2510,22 +2548,28 @@ namespace
 		DefaultShaderDirectory(defaultDir, sizeof defaultDir);
 		BakedIBL ibl;
 
-		if (!BuildEnvironment
-			(
-				options.m_Environment,
-				nullptr,
-				true,
-				options.m_IBLSize,
-				options.m_BackgroundSize,
-				jobSystem,
-				ibl
-			) ||
-			!SetRendererEnvironment
+		bool isEnvironmentReady = BuildEnvironment
+		(
+			options.m_Environment,
+			nullptr,
+			true,
+			options.m_IBLSize,
+			options.m_BackgroundSize,
+			jobSystem,
+			ibl
+		);
+
+		if (isEnvironmentReady)
+		{
+			isEnvironmentReady = SetRendererEnvironment
 			(
 				renderer,
 				ibl,
 				options.m_ShaderDirectory ? options.m_ShaderDirectory : defaultDir
-			))
+			);
+		}
+
+		if (!isEnvironmentReady)
 		{
 			std::fprintf
 			(
@@ -3066,7 +3110,16 @@ int RunTool(int argc, char** argv)
 
 	if (options.m_ViewerModel != nullptr)
 	{
-		return options.m_IsBenchmark ? RunViewerBench(options) : RunViewer(options);
+		if (options.m_IsBenchmark)
+		{
+			const int benchExit = RunViewerBench(options);
+
+			return benchExit;
+		}
+
+		const int viewerExit = RunViewer(options);
+
+		return viewerExit;
 	}
 
 	if (options.m_PreviewPath != nullptr)

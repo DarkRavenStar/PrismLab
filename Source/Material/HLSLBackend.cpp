@@ -171,14 +171,36 @@ float4 PrismSwatchPS(PrismSwatchVaryings v) : SV_Target0
 	{
 		switch (type)
 		{
-		case ValueType::F1: return FloatLiteral(c.x);
-		case ValueType::F2: return "float2(" + FloatLiteral(c.x) + ", " + FloatLiteral(c.y) + ")";
+		case ValueType::F1:
+		{
+			const std::string xLiteral = FloatLiteral(c.x);
+
+			return xLiteral;
+		}
+		case ValueType::F2:
+		{
+			const std::string xLiteral = FloatLiteral(c.x);
+			const std::string yLiteral = FloatLiteral(c.y);
+
+			return "float2(" + xLiteral + ", " + yLiteral + ")";
+		}
 		case ValueType::F3:
-			return "float3(" + FloatLiteral(c.x) + ", " + FloatLiteral(c.y) + ", " +
-				FloatLiteral(c.z) + ")";
+		{
+			const std::string xLiteral = FloatLiteral(c.x);
+			const std::string yLiteral = FloatLiteral(c.y);
+			const std::string zLiteral = FloatLiteral(c.z);
+
+			return "float3(" + xLiteral + ", " + yLiteral + ", " + zLiteral + ")";
+		}
 		default:
-			return "float4(" + FloatLiteral(c.x) + ", " + FloatLiteral(c.y) + ", " +
-				FloatLiteral(c.z) + ", " + FloatLiteral(c.w) + ")";
+		{
+			const std::string xLiteral = FloatLiteral(c.x);
+			const std::string yLiteral = FloatLiteral(c.y);
+			const std::string zLiteral = FloatLiteral(c.z);
+			const std::string wLiteral = FloatLiteral(c.w);
+
+			return "float4(" + xLiteral + ", " + yLiteral + ", " + zLiteral + ", " + wLiteral + ")";
+		}
 		}
 	}
 
@@ -378,7 +400,16 @@ namespace material
 		{
 			std::string expression;
 
-			if (EmitStructuralOp(ir, i, out) || !BuildOpExpression(ir, i, places, out, expression))
+			const bool isStructuralOp = EmitStructuralOp(ir, i, out);
+
+			if (isStructuralOp)
+			{
+				continue;
+			}
+
+			const bool hasExpression = BuildOpExpression(ir, i, places, out, expression);
+
+			if (!hasExpression)
 			{
 				continue;
 			}

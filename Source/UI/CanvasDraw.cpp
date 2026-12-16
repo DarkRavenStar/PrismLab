@@ -2681,8 +2681,21 @@ namespace
 	{
 		const u32 node = canvasState.m_PressedNode;
 
-		if (node >= canvasState.m_IsNodeSelected.Size() || !canvasState.m_IsNodeSelected[node] ||
-			SelectedNodeCount(canvasState) != 1 || canvasState.m_IsFrameSelected.Any())
+		if (node >= canvasState.m_IsNodeSelected.Size() || !canvasState.m_IsNodeSelected[node])
+		{
+			return {};
+		}
+
+		const u32 selectedNodeCount = SelectedNodeCount(canvasState);
+
+		if (selectedNodeCount != 1)
+		{
+			return {};
+		}
+
+		const bool isAnyFrameSelected = canvasState.m_IsFrameSelected.Any();
+
+		if (isAnyFrameSelected)
 		{
 			return {};
 		}
@@ -2754,8 +2767,19 @@ namespace
 		const bool isGraphDrag =
 			type == DragType::MOVE || type == DragType::BOX_SELECT || type == DragType::LINK;
 
-		if (!isGraphDrag || !canvasState.m_WasDragged ||
-			!ImGui::IsMouseDown(ImGuiMouseButton_Left) || !ImGui::IsMousePosValid())
+		bool canEdgePan = isGraphDrag && canvasState.m_WasDragged;
+
+		if (canEdgePan)
+		{
+			canEdgePan = ImGui::IsMouseDown(ImGuiMouseButton_Left);
+		}
+
+		if (canEdgePan)
+		{
+			canEdgePan = ImGui::IsMousePosValid();
+		}
+
+		if (!canEdgePan)
 		{
 			canvasState.m_EdgeZoneSeconds = {};
 
@@ -3782,12 +3806,29 @@ namespace
 		// A left press that closes a popup (a menu, the add-node search) does not count as hovering the canvas. On empty
 		// canvas it still starts a box select; nothing is hit-tested for hover under a popup, so it is tested here. The
 		// press that closes the popup of a value only ends that edit: the selection stays.
-		if (!frame.m_Hovered && frame.m_IsHoveredBelowPopup &&
+		bool shouldStartBoxSelect = !frame.m_Hovered && frame.m_IsHoveredBelowPopup &&
 			canvasState.m_DragType == DragType::NONE && !frame.m_IsOverOverlay &&
-			!frame.m_IsSpaceHeld && !IsPopupValueEdit(canvasState.m_ValueEdit) &&
-			frame.m_IsLeftPressed &&
-			HitTestNode(canvasState, graphView, frame.m_MouseWorld) == INVALID_INDEX &&
-			HitTestFrameHeader(canvasState, graphView, frame.m_MouseWorld) == INVALID_INDEX)
+			!frame.m_IsSpaceHeld;
+
+		if (shouldStartBoxSelect)
+		{
+			const bool isPopupValueEdit = IsPopupValueEdit(canvasState.m_ValueEdit);
+			shouldStartBoxSelect = !isPopupValueEdit && frame.m_IsLeftPressed;
+		}
+
+		if (shouldStartBoxSelect)
+		{
+			shouldStartBoxSelect =
+				HitTestNode(canvasState, graphView, frame.m_MouseWorld) == INVALID_INDEX;
+		}
+
+		if (shouldStartBoxSelect)
+		{
+			shouldStartBoxSelect =
+				HitTestFrameHeader(canvasState, graphView, frame.m_MouseWorld) == INVALID_INDEX;
+		}
+
+		if (shouldStartBoxSelect)
 		{
 			canvasState.m_DragStart = frame.m_MouseScreen;
 			canvasState.m_DragStartWorld = frame.m_MouseWorld;

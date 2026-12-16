@@ -65,7 +65,14 @@ namespace
 			return Fail(run, "%s", "the tour state is gone (the history was cleared)");
 		}
 
-		return document.JumpToStep(step) || Fail(run, "%s", jumpError);
+		const bool isJumped = document.JumpToStep(step);
+
+		if (isJumped)
+		{
+			return true;
+		}
+
+		return Fail(run, "%s", jumpError);
 	}
 
 	// Index of the socket called `name` among the outputs (or inputs) of view node `viewNode`, as a view socket index.
@@ -251,8 +258,14 @@ namespace
 			);
 		}
 
-		return document.Connect(from, to) ||
-			Fail(run, "the document refused the link into '%s'", step.m_Input.c_str());
+		const bool isConnected = document.Connect(from, to);
+
+		if (isConnected)
+		{
+			return true;
+		}
+
+		return Fail(run, "the document refused the link into '%s'", step.m_Input.c_str());
 	}
 
 	bool ApplySetValueStep(TourRun& run, IDocument& document, u32 stepIndex)
@@ -337,8 +350,28 @@ namespace
 
 			return true;
 		}
-		case TourCommand::UNDO: return document.Undo() || Fail(run, "%s", "nothing to undo");
-		case TourCommand::REDO: return document.Redo() || Fail(run, "%s", "nothing to redo");
+		case TourCommand::UNDO:
+		{
+			const bool isUndone = document.Undo();
+
+			if (isUndone)
+			{
+				return true;
+			}
+
+			return Fail(run, "%s", "nothing to undo");
+		}
+		case TourCommand::REDO:
+		{
+			const bool isRedone = document.Redo();
+
+			if (isRedone)
+			{
+				return true;
+			}
+
+			return Fail(run, "%s", "nothing to redo");
+		}
 		case TourCommand::JUMP_TO_STEP: return ApplyJumpStep(run, document, stepIndex);
 		}
 
@@ -483,8 +516,16 @@ namespace
 				++nodeCount;
 			}
 
-			if (!CheckStepValue(step, where, error) ||
-				!CheckStepTargets(step, nodeCount, where, error))
+			const bool isValueValid = CheckStepValue(step, where, error);
+
+			if (!isValueValid)
+			{
+				return false;
+			}
+
+			const bool areTargetsValid = CheckStepTargets(step, nodeCount, where, error);
+
+			if (!areTargetsValid)
 			{
 				return false;
 			}

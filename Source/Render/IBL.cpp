@@ -928,17 +928,28 @@ namespace render
 		u32 width = 0;
 		u32 height = 0;
 
-		if (platform::ReadWholeFile(path, bytes) != platform::PlatformStatus::OK ||
-			!(DecodeHDRImage
-			  (
-				  bytes.data(),
-				  bytes.size(),
-				  width,
-				  height,
-				  rgb,
-				  core::HeapAllocator()
-			  ) ||
-			  DecodeEXRImage(bytes.data(), bytes.size(), width, height, rgb)))
+		const platform::PlatformStatus readStatus = platform::ReadWholeFile(path, bytes);
+		bool isDecoded = false;
+
+		if (readStatus == platform::PlatformStatus::OK)
+		{
+			isDecoded = DecodeHDRImage
+			(
+				bytes.data(),
+				bytes.size(),
+				width,
+				height,
+				rgb,
+				core::HeapAllocator()
+			);
+
+			if (!isDecoded)
+			{
+				isDecoded = DecodeEXRImage(bytes.data(), bytes.size(), width, height, rgb);
+			}
+		}
+
+		if (!isDecoded)
 		{
 			CORE_LOG_ERROR
 			(
@@ -979,9 +990,11 @@ namespace render
 
 	u32 PackRg11B10(f32 red, f32 green, f32 blue)
 	{
-		return PackUnsignedSmallFloat(red, RED_GREEN_MANTISSA_BITS) |
-			(PackUnsignedSmallFloat(green, RED_GREEN_MANTISSA_BITS) << GREEN_SHIFT) |
-			(PackUnsignedSmallFloat(blue, BLUE_MANTISSA_BITS) << BLUE_SHIFT);
+		const u32 packedRed = PackUnsignedSmallFloat(red, RED_GREEN_MANTISSA_BITS);
+		const u32 packedGreen = PackUnsignedSmallFloat(green, RED_GREEN_MANTISSA_BITS);
+		const u32 packedBlue = PackUnsignedSmallFloat(blue, BLUE_MANTISSA_BITS);
+
+		return packedRed | (packedGreen << GREEN_SHIFT) | (packedBlue << BLUE_SHIFT);
 	}
 
 	u32 SpecularMipSize(const BakedIBL& ibl, u32 mip)

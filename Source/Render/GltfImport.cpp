@@ -991,23 +991,35 @@ namespace
 			const cgltf_accessor_sparse& sparse = accessor.sparse;
 			const cgltf_size indexBytes = cgltf_component_size(sparse.indices_component_type);
 
-			if (sparse.indices_buffer_view == nullptr || sparse.values_buffer_view == nullptr ||
-				!IsRangeInside
-				(
-					sparse.indices_byte_offset,
-					sparse.count,
-					indexBytes,
-					indexBytes,
-					sparse.indices_buffer_view->size
-				) ||
-				!IsRangeInside
-				(
-					sparse.values_byte_offset,
-					sparse.count,
-					elementBytes,
-					elementBytes,
-					sparse.values_buffer_view->size
-				))
+			if (sparse.indices_buffer_view == nullptr || sparse.values_buffer_view == nullptr)
+			{
+				return false;
+			}
+
+			const bool isIndicesInside = IsRangeInside
+			(
+				sparse.indices_byte_offset,
+				sparse.count,
+				indexBytes,
+				indexBytes,
+				sparse.indices_buffer_view->size
+			);
+
+			if (!isIndicesInside)
+			{
+				return false;
+			}
+
+			const bool isValuesInside = IsRangeInside
+			(
+				sparse.values_byte_offset,
+				sparse.count,
+				elementBytes,
+				elementBytes,
+				sparse.values_buffer_view->size
+			);
+
+			if (!isValuesInside)
 			{
 				return false;
 			}
@@ -1028,8 +1040,17 @@ namespace
 		const cgltf_size wanted = accessor.count * components;
 		values.resize(wanted);
 
-		return cgltf_num_components(accessor.type) == components &&
-			cgltf_accessor_unpack_floats(&accessor, values.data(), wanted) == wanted;
+		const bool hasExpectedComponents = cgltf_num_components(accessor.type) == components;
+
+		if (!hasExpectedComponents)
+		{
+			return false;
+		}
+
+		const cgltf_size unpackedCount =
+			cgltf_accessor_unpack_floats(&accessor, values.data(), wanted);
+
+		return unpackedCount == wanted;
 	}
 
 	// The accessors of one primitive's vertex attributes (nullptr when absent).
@@ -1756,6 +1777,20 @@ namespace
 
 		return nullptr;
 	}
+
+	bool ValidateParsedGltf(cgltf_data& parsed)
+	{
+		const bool areRangesValid = IsEveryRangeInside(parsed);
+
+		if (!areRangesValid)
+		{
+			return false;
+		}
+
+		const bool isCgltfValid = cgltf_validate(&parsed) == cgltf_result_success;
+
+		return isCgltfValid;
+	}
 } // namespace
 
 namespace render
@@ -1827,7 +1862,7 @@ namespace render
 				: "a buffer URI ('" + bufferScope.m_RefusedUri +
 					"') is outside the model's folder and was not read";
 		}
-		else if (!IsEveryRangeInside(*parsed) || cgltf_validate(parsed) != cgltf_result_success)
+		else if (!ValidateParsedGltf(*parsed))
 		{
 			report.m_Error = "the glTF file failed validation";
 		}

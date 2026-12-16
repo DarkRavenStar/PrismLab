@@ -24,7 +24,16 @@ namespace
 	// A device, the fixed shaders and a shader service of the preview's own, then the preview on them.
 	void CreateStandaloneEditorPreview(EditorPreview& preview)
 	{
-		if (!BeginEditorPreviewCreate(preview) || !CreateDevice(preview.m_OwnDevice, {}))
+		const bool canCreate = BeginEditorPreviewCreate(preview);
+
+		if (!canCreate)
+		{
+			return;
+		}
+
+		const bool hasDevice = CreateDevice(preview.m_OwnDevice, {});
+
+		if (!hasDevice)
 		{
 			return;
 		}

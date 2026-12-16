@@ -91,11 +91,33 @@ namespace material
 	{
 		blob.clear();
 
-		if (data.size() <= HEADER_SIZE || Get64(data, 0) != CACHE_VERSION ||
-			Get64(data, 8) != PortableShaderHash(request) ||
-			Get64(data, 16) != data.size() - HEADER_SIZE ||
-			Get64(data, 24) !=
-				core::HashBytes64(data.data() + HEADER_SIZE, data.size() - HEADER_SIZE))
+		if (data.size() <= HEADER_SIZE)
+		{
+			return false;
+		}
+
+		if (Get64(data, 0) != CACHE_VERSION)
+		{
+			return false;
+		}
+
+		const u64 expectedHash = PortableShaderHash(request);
+
+		if (Get64(data, 8) != expectedHash)
+		{
+			return false;
+		}
+
+		const size_t payloadSize = data.size() - HEADER_SIZE;
+
+		if (Get64(data, 16) != payloadSize)
+		{
+			return false;
+		}
+
+		const u64 payloadHash = core::HashBytes64(data.data() + HEADER_SIZE, payloadSize);
+
+		if (Get64(data, 24) != payloadHash)
 		{
 			return false;
 		}
@@ -114,13 +136,21 @@ namespace material
 		std::vector<u8> data;
 		const std::string path = std::string(directory) + "/" + PortableShaderCacheName(request);
 
-		return EncodePortableShader(request, blob, data) &&
-			platform::WriteFileAtomically
-			(
-				path.c_str(),
-				data,
-				platform::FailedReplaceOp::REMOVE_TEMPORARY
-			) == platform::PlatformStatus::OK;
+		const bool isEncoded = EncodePortableShader(request, blob, data);
+
+		if (!isEncoded)
+		{
+			return false;
+		}
+
+		const platform::PlatformStatus writeStatus = platform::WriteFileAtomically
+		(
+			path.c_str(),
+			data,
+			platform::FailedReplaceOp::REMOVE_TEMPORARY
+		);
+
+		return writeStatus == platform::PlatformStatus::OK;
 	}
 
 	bool LoadPortableShader(

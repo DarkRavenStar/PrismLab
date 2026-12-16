@@ -206,7 +206,15 @@ namespace platform
 		// POSIX fopen opens a folder and then reports an absurd size. A folder is no asset, as on the other back ends.
 		struct stat fileInfo;
 
-		if (fstat(fileno(file), &fileInfo) == 0 && S_ISDIR(fileInfo.st_mode))
+		const bool hasFileInfo = fstat(fileno(file), &fileInfo) == 0;
+		bool isDirectory = false;
+
+		if (hasFileInfo)
+		{
+			isDirectory = S_ISDIR(fileInfo.st_mode);
+		}
+
+		if (isDirectory)
 		{
 			std::fclose(file);
 

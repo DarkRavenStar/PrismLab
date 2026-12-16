@@ -1353,8 +1353,23 @@ namespace editor
 		const u32 slot = tables.m_View.m_SocketHandles[socket].m_Index;
 		const ui::SocketRow before = tables.m_Sidecar.m_Sockets[slot];
 
-		if (component >= ui::ComponentCountOf(before) || !std::isfinite(value) ||
-			ui::SocketComponent(before, component) == value)
+		const u32 componentCount = ui::ComponentCountOf(before);
+
+		if (component >= componentCount)
+		{
+			return;
+		}
+
+		const bool isFinite = std::isfinite(value);
+
+		if (!isFinite)
+		{
+			return;
+		}
+
+		const f32 currentValue = ui::SocketComponent(before, component);
+
+		if (currentValue == value)
 		{
 			return;
 		}

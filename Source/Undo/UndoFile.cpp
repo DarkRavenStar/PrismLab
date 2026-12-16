@@ -222,8 +222,54 @@ namespace
 			return change.m_Encoding == PayloadEncoding::BYTES;
 		}
 
-		return IsPayloadValidForField(*change.m_Field, change.m_Encoding, change.m_OldSize) &&
+		const bool isOldPayloadValid =
+			IsPayloadValidForField(*change.m_Field, change.m_Encoding, change.m_OldSize);
+
+		const bool isNewPayloadValid =
 			IsPayloadValidForField(*change.m_Field, change.m_Encoding, change.m_NewSize);
+
+		return isOldPayloadValid && isNewPayloadValid;
+	}
+
+	bool IsChangeConsistent(const UndoHistory& history, const UndoChange& change, u64 byteCount)
+	{
+		if (static_cast<u64>(change.m_OldBegin) + change.m_OldSize > byteCount ||
+			static_cast<u64>(change.m_NewBegin) + change.m_NewSize > byteCount ||
+			change.m_Encoding > PayloadEncoding::VECTOR)
+		{
+			return false;
+		}
+
+		const bool isVectorValid = IsVectorPayloadValid(change);
+
+		if (!isVectorValid)
+		{
+			return false;
+		}
+
+		const bool isFieldValid = IsFieldPayloadValid(change);
+
+		if (!isFieldValid)
+		{
+			return false;
+		}
+
+		if (change.m_Domain->m_Validate != nullptr)
+		{
+			const bool isDomainValid = change.m_Domain->m_Validate(history, change);
+
+			if (!isDomainValid)
+			{
+				return false;
+			}
+		}
+
+		if (change.m_Domain->m_OpCount > 0 && change.m_Op >= change.m_Domain->m_OpCount)
+		{
+			return false;
+		}
+
+		return true;
 	}
 
 	// True when every index and range of the tables stays inside them, each step's changes follow the previous step's,
@@ -267,13 +313,9 @@ namespace
 
 		for (const UndoChange& change : history.m_Changes)
 		{
-			if (static_cast<u64>(change.m_OldBegin) + change.m_OldSize > byteCount ||
-				static_cast<u64>(change.m_NewBegin) + change.m_NewSize > byteCount ||
-				change.m_Encoding > PayloadEncoding::VECTOR || !IsVectorPayloadValid(change) ||
-				!IsFieldPayloadValid(change) ||
-				(change.m_Domain->m_Validate != nullptr &&
-				 !change.m_Domain->m_Validate(history, change)) ||
-				(change.m_Domain->m_OpCount > 0 && change.m_Op >= change.m_Domain->m_OpCount))
+			const bool isChangeConsistent = IsChangeConsistent(history, change, byteCount);
+
+			if (!isChangeConsistent)
 			{
 				return false;
 			}
@@ -525,8 +567,16 @@ namespace
 
 			for (const ChangeDomain* known : context.m_Domains)
 			{
-				if (std::strlen(known->m_Name) == length &&
-					std::memcmp(known->m_Name, name.data(), length) == 0)
+				const bool hasMatchingLength = std::strlen(known->m_Name) == length;
+
+				if (!hasMatchingLength)
+				{
+					continue;
+				}
+
+				const bool hasMatchingBytes = std::memcmp(known->m_Name, name.data(), length) == 0;
+
+				if (hasMatchingBytes)
 				{
 					fileDomains[i] = known;
 					break;

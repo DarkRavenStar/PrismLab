@@ -926,8 +926,23 @@ namespace editor
 
 	bool TypeMatches(const NodeType& kind, const char* query)
 	{
-		return ContainsIgnoreCase(kind.m_Name, query) ||
-			ContainsIgnoreCase(ui::NodeCategoryName(kind.m_Category), query) ||
-			ContainsIgnoreCase(kind.m_Description, query);
+		const bool matchesName = ContainsIgnoreCase(kind.m_Name, query);
+
+		if (matchesName)
+		{
+			return true;
+		}
+
+		const bool matchesCategory =
+			ContainsIgnoreCase(ui::NodeCategoryName(kind.m_Category), query);
+
+		if (matchesCategory)
+		{
+			return true;
+		}
+
+		const bool matchesDescription = ContainsIgnoreCase(kind.m_Description, query);
+
+		return matchesDescription;
 	}
 }  // namespace editor
