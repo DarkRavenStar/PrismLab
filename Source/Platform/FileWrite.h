@@ -35,9 +35,9 @@ namespace platform
 	//   PERMISSION_DENIED the temporary file or the replace was refused (read-only target, another program holds it open
 	//                     without share-delete, e.g. an editor or a virus scanner);
 	//   IO_ERROR          write, flush or close failed (disk full).
-	// For content:// paths, the registered handler writes directly; replacement is not atomic.
-	// For filesystem paths, failure before replacement removes the temporary file and leaves the target untouched.
-	// If replacement fails, the old target is untouched and `failedReplace` decides whether the temporary file stays.
+	// For content:// paths, the registered handler performs the write; atomicity depends on the handler.
+	// For filesystem paths, failure before replacement leaves the target untouched; temporary-file cleanup is best effort.
+	// If replacement fails, the target is untouched; `failedReplace` says whether to keep the temporary file or try to remove it.
 	// By default it stays, preserving the new content; each failed attempt leaves one file of its own.
 	// Elsewhere than Windows the new file keeps the permissions of the file it replaces, where the file system allows it,
 	// and the folder is flushed after the rename so the replacement itself survives a power cut (also as far as the file

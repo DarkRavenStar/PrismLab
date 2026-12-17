@@ -22,7 +22,6 @@ namespace platform
 	// Names are copied by the system tracer; string literals are cheapest. End matches the last Begin of this thread.
 	void TraceBegin(const char* name);
 
-	// Ends the most recent section on the calling thread.
 	void TraceEnd();
 
 	// Sections that start and end on different threads: begin and end share name and cookie.

@@ -34,7 +34,7 @@ namespace scene
 	// Replaces the scene's contents; selection and history are the caller's to reset. Handles from before the load are stale.
 	SceneCheck SceneFromJSON(SceneTables& scene, std::string_view text, const reflect::Registry& registry);
 
-	// Writes atomically; on failure returns false and writes a diagnostic to `error` when it is non-null.
+	// Writes filesystem paths atomically (`content://` paths directly); false on failure, with the reason in `error` when non-null.
 	bool SaveSceneFile(SceneTables& scene, const reflect::Registry& registry, const char* path, std::string* error);
 
 	// On failure returns false and writes a diagnostic to `error` when it is non-null.

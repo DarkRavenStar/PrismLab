@@ -107,7 +107,7 @@ namespace render
 
 	u32 LightCount(const LightTable& table);
 
-	// direction points along the light's travel and is normalized.
+	// direction points along the light's travel; the returned direction is normalized, or zero for a zero input.
 	LightRecord MakeDirectionalLight(core::Vec3 direction, f32 lux, bool castsShadow = true);
 
 	// A directional light that matches a disc of radiance `radiance` (linear RGB, as in IBL.h SkyDesc) seen under `angularRadius`

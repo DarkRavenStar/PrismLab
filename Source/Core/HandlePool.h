@@ -164,14 +164,14 @@ namespace core
 		return FreeSlot(pool.m_Slots, handle.m_Index, handle.m_Generation);
 	}
 
-	// The item, or nullptr for a stale/null handle.
+	// The item, or nullptr for a stale/null handle. Freeing it, pool growth or destruction invalidates the pointer.
 	template <typename T>
 	T* FindHandlePoolItem(HandlePool<T>& pool, Handle<T> handle)
 	{
 		return IsHandleValid(pool, handle) ? &pool.m_Items[handle.m_Index] : nullptr;
 	}
 
-	// The item, or nullptr for a stale/null handle. Growth or destruction invalidates the pointer.
+	// The item, or nullptr for a stale/null handle. Freeing it, pool growth or destruction invalidates the pointer.
 	template <typename T>
 	const T* FindHandlePoolItem(const HandlePool<T>& pool, Handle<T> handle)
 	{

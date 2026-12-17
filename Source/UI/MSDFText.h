@@ -182,7 +182,7 @@ namespace ui
 	// Half of the field range in em: the farthest an outline, shadow offset or weight can reach without leaving the glyph margin.
 	f32 MaxStyleReachEm(const MSDFAtlas& atlas);
 
-	// How far the supplied style reaches in em (the larger of weight, outline and shadow offset plus softness).
+	// Reach in em: the larger of |weight| and outline plus weight; a visible shadow adds its offset and softness to that.
 	f32 StyleReachEm(const TextStyle& style);
 
 	// The style with every length limited to MaxStyleReachEm.

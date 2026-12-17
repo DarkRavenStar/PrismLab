@@ -46,7 +46,7 @@ def main():
     in_toolchain("cmake", "--build", "--preset", build_preset)
 
     if options.run:
-        configuration = ("Release" if options.release else "Debug") if PRESET == "msvc" else ""
+        configuration = "Release" if PRESET == "msvc" and options.release else "Debug"
         call([build / "bin" / configuration / ("prismlab_editor.exe" if os.name == "nt" else "prismlab_editor")])
 
     return 0

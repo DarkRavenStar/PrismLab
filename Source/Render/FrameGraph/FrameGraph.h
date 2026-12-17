@@ -150,14 +150,14 @@ namespace render
 		u32 m_Count = 0;
 	};
 
-	// The range must lie within rows; the returned span is invalidated when rows is reallocated or destroyed.
+	// The range must lie within rows; the span is invalidated when its elements are erased or rows is reallocated or destroyed.
 	template <typename T>
 	std::span<const T> GetRows(const std::vector<T>& rows, FrameGraphRange range)
 	{
 		return std::span<const T>(rows.data() + range.m_First, range.m_Count);
 	}
 
-	// The range must lie within rows; the returned span is invalidated when rows is reallocated or destroyed.
+	// The range must lie within rows; the span is invalidated when its elements are erased or rows is reallocated or destroyed.
 	template <typename T>
 	std::span<T> GetRows(std::vector<T>& rows, FrameGraphRange range)
 	{
@@ -497,10 +497,10 @@ namespace render
 	// setup callable, run at once, so declarations are visible to later passes immediately.
 	FrameGraphPassBuilder BeginPass(FrameGraph& graph, const char* name);
 
-	// userData is borrowed and must remain valid until the execute callback runs.
+	// userData is borrowed and must remain valid through every execution of this callback.
 	void SetPassExecute(FrameGraphPassBuilder& builder, FrameGraphExecuteFunction execute, void* userData);
 
-	// userData is borrowed and must remain valid until the prepare callback runs.
+	// userData is borrowed and must remain valid through every execution of this callback, which may run on a worker.
 	void SetPassPrepare(FrameGraphPassBuilder& builder, FrameGraphPrepareFunction prepare, void* userData);
 
 	// Memory in the graph's storage for `size` bytes, valid until the next ResetFrameGraph; `destroy` (may be null) runs on the

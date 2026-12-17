@@ -43,8 +43,10 @@ endfunction()
 
 # Embeds the asInvoker manifest into an executable (Windows only; no-op elsewhere).
 #   cl:                      the .manifest file as a source (the linker embeds it).
-#   clang-cl, clang, mingw:  a resource (asInvoker.rc); with an MSVC-style linker the automatic manifest is switched off,
+#   clang-cl, mingw:         a resource (asInvoker.rc); with an MSVC-style linker the automatic manifest is switched off,
 #                            because merging it through llvm-mt produced exes that fail to start.
+#   clang++ (MSVC linker):   nothing to add. CMake always passes /MANIFEST:EMBED, after a switch in a response file too, so
+#                            a resource collides with it; lld-link's own manifest already asks for asInvoker.
 #   zig:                     no resource compiler, so no manifest.
 function(engine_embed_manifest target)
     if(NOT WIN32)
@@ -52,15 +54,12 @@ function(engine_embed_manifest target)
     endif()
     if(CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
         target_sources(${target} PRIVATE "${ENGINE_MANIFEST_FILE}")
+    elseif(CMAKE_CXX_SIMULATE_ID STREQUAL "MSVC" AND CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "GNU")
+        return()
     elseif(CMAKE_RC_COMPILER)
         target_sources(${target} PRIVATE "${ENGINE_MANIFEST_RC}")
         if(CMAKE_CXX_SIMULATE_ID STREQUAL "MSVC")
-            if(CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "GNU")
-                # clang++: CMake appends -Xlinker /MANIFEST:EMBED after link options, so the switch has to come later.
-                target_link_libraries(${target} PRIVATE "-Wl,/MANIFEST:NO")
-            else()
-                target_link_options(${target} PRIVATE /MANIFEST:NO)
-            endif()
+            target_link_options(${target} PRIVATE /MANIFEST:NO)
         endif()
     endif()
 endfunction()

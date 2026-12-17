@@ -712,6 +712,7 @@ namespace codeformat
 			  "standard: a wrapped template argument list becomes Name / < / one argument per line / >",
 			  &FormatOptions::m_TemplateArgsOwnLine,
 			  &TemplateArgsOwnLinePass },
+			{ "wrapped-list", "put wrapped initializer lists on separate lines", &FormatOptions::m_WrappedList, &WrappedListPass },
 			{ "expand-initializer",
 			  "standard: designated initializers with many fields or nested lists, and NxN matrices, one element per line",
 			  &FormatOptions::m_ExpandInitializer,

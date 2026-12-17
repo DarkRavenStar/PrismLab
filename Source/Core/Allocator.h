@@ -143,7 +143,7 @@ namespace core
 		return allocator.m_Functions->m_Resize(allocator.m_Context, memory, oldSize, newSize, alignment);
 	}
 
-	// Pass the allocation size and alignment; nullptr is accepted.
+	// Pass the block's current size and alignment; nullptr is accepted.
 	inline void Free(Allocator allocator, void* memory, u64 size, u64 alignment = MALLOC_ALIGNMENT)
 	{
 		if (memory)
@@ -224,7 +224,7 @@ namespace core
 		return static_cast<T*>(AllocateZeroed(allocator, sizeof(T) * count, alignof(T)));
 	}
 
-	// Pass the original count; no element destructors are called.
+	// Pass the current allocation count; no element destructors are called.
 	template <typename T>
 	void FreeArray(Allocator allocator, T* items, u64 count)
 	{

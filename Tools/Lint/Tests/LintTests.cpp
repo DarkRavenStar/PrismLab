@@ -801,6 +801,8 @@ TEST_CASE("header comments require a blank line")
 	tree.Write("Source/Bad.hlsli", "// header\ncode\n");
 	tree.Write("Source/End.cpp", "// header\n// last");
 	tree.Write("Source/EndNewline.cpp", "// header\n");
+	tree.Write("Source/EndSpaces.cpp", "// header\n \t");
+	tree.Write("Source/BadByteOrderMark.cpp", "\xEF\xBB\xBF// header\n#include <x>\n");
 	tree.Write("Source/Indented.cpp", " // not a header\ncode\n");
 	tree.Write("Source/ThirdParty/Skip.cpp", "// header\ncode\n");
 	tree.Write("Source/thirdparty/Skip.cpp", "// header\ncode\n");
@@ -818,7 +820,8 @@ TEST_CASE("header comments require a blank line")
 	CHECK(Has(report.m_Output, "Source/Bad.cpp:1: add a blank line after the header comment"));
 	CHECK(Has(report.m_Output, "Source/BadCRLF.h:1:"));
 	CHECK(Has(report.m_Output, "Source/Bad.hlsli:1:"));
-	CHECK(Has(report.m_Output, "header_comment_spacing: 3 matches (0 allowed)"));
+	CHECK(Has(report.m_Output, "Source/BadByteOrderMark.cpp:1:"));
+	CHECK(Has(report.m_Output, "header_comment_spacing: 4 matches (0 allowed)"));
 	CHECK_FALSE(Has(report.m_Output, "Source/Good.cpp"));
 	CHECK_FALSE(Has(report.m_Output, "Source/NoHeader.cpp"));
 	CHECK_FALSE(Has(report.m_Output, "Skip"));

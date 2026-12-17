@@ -44,7 +44,7 @@ namespace reflect
 	// Replaces the output; non-finite floating-point values are written as null.
 	void WriteJSON(std::string& out, const void* object, const TypeInfo& type, const JSONOptions& options = {});
 
-	// On failure, the object may already be partially modified; the result reports the byte offset and error.
+	// On failure, the object may be partially modified; the result contains an error and the byte position truncated to u32.
 	[[nodiscard]] JSONResult ReadJSON
 	(
 		std::string_view text,

@@ -131,7 +131,7 @@ namespace material
 	// compiles at the same time). The system must outlive the service. Null: each compile runs on the thread that submits it.
 	ShaderService* ShaderServiceCreate(const ShaderServiceDesc& desc, jobs::JobSystem* jobSystem);
 
-	// Cancels outstanding requests and waits for submitted jobs; accepts null.
+	// Requests cancellation and waits for submitted jobs; accepts null. Callers must stop using the service before destruction.
 	void ShaderServiceDestroy(ShaderService* service);
 	// Optional read-only packaged cache reader. Set before submitting requests.
 	using PackagedShaderReader = bool (*)(const char* name, std::vector<u8>& data);

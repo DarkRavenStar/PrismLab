@@ -434,7 +434,7 @@ namespace ui
 	// A reroute's sockets share its centre: left of it is the input, the centre and right of it the output.
 	u32 HitTestSocket(const CanvasState& state, const GraphView& graph, Vec2 world, f32 radius);
 
-	// Returns the highest-index frame under the world point, or INVALID_INDEX when none is hit.
+	// Returns the highest-index frame whose header contains the world point, or INVALID_INDEX when none is hit.
 	u32 HitTestFrameHeader(const GraphView& graph, Vec2 world);
 
 	// The same, through the hit grid when BuildHitGrid made one.

@@ -46,7 +46,7 @@ namespace render
 	// <directory>/<key as 16 hex digits>.ktx2
 	std::string TextureCacheFilePath(const std::string& directory, u64 key);
 
-	// Replaces the file atomically; returns false if serialization or writing fails.
+	// Writes filesystem paths atomically (`content://` paths directly); false if serialization or writing fails.
 	bool WriteTextureCacheFile(const std::string& path, const CompressedTexture& texture, u64 key);
 
 	// false when the file is missing, damaged, or carries another key than `expectedKey`.

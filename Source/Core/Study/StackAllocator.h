@@ -79,7 +79,7 @@ namespace core
 	}
 
 	// Allocator views borrow the stack. Front frees and resizes reclaim space only for the most recent block.
-	// Back frees need a recorded block; back resizes can only shrink and do not reclaim space.
+	// Back frees reclaim only the most recent block with a history record; back resizes only shrink and reclaim nothing.
 	Allocator StackFrontAllocator(StackAllocator& stack);
 
 	Allocator StackBackAllocator(StackAllocator& stack);

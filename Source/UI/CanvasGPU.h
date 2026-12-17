@@ -132,7 +132,7 @@ namespace ui
 		std::vector<CanvasGPURange> m_Pending[CANVAS_GPU_FRAME_SLOTS];
 	};
 
-	// Empty ranges are ignored; ranges starting inside the last range extend it, and excess ranges collapse to their cover.
+	// Ignores empty ranges; merges one starting inside or at the end of the last range; excess ranges collapse to their cover.
 	inline void AddPendingRange(std::vector<CanvasGPURange>& ranges, u32 first, u32 count)
 	{
 		if (count == 0)
@@ -224,7 +224,7 @@ namespace ui
 		u32 m_PinCount = 0;
 	};
 
-	// The camera: everything that changes while panning and zooming. screen = graph * m_Scale + m_Translate.
+	// The camera: everything that changes while panning and zooming. screen = graph * m_Scale + (m_TranslateX, m_TranslateY).
 	struct CanvasGPUView
 	{
 		f32 m_Scale = 1.0f; // pixels per graph unit (zoom times UI scale)

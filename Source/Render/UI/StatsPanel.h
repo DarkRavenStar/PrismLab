@@ -27,7 +27,7 @@ namespace render
 		u32 m_Next = 0;
 	};
 
-	// Overwrites the oldest sample in the fixed-size history.
+	// Stores the CPU frame time, overwriting the oldest entry of the fixed-size history.
 	void PushStats(StatsHistory& history, const FrameStats& stats);
 
 	// The inspector rows of render::FrameStats, built from the application's registry (the type is tagged `stats`, so every row

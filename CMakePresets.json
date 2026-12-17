@@ -28,7 +28,7 @@
             "name": "window",
             "displayName": "Windows default: MinGW GCC + Ninja + ccache; compiler found by Tools/toolchains.py",
             "inherits": "single-config",
-            "toolchainFile": "${sourceDir}/cmake/toolchain/gcc_x86_64-pc-windows.cmake"
+            "toolchainFile": "${sourceDir}/Cmake/Toolchain/gcc_x86_64-pc-windows.cmake"
         },
         {
             "name": "msvc",
@@ -58,7 +58,7 @@
             "name": "zig",
             "displayName": "zig c++ (clang based; libraries, tests and the SDL/ImGui editor)",
             "inherits": "single-config",
-            "toolchainFile": "${sourceDir}/cmake/toolchain/zig.cmake",
+            "toolchainFile": "${sourceDir}/Cmake/Toolchain/zig.cmake",
             "cacheVariables": { "CMAKE_CXX_SCAN_FOR_MODULES": "OFF" }
         },
         {

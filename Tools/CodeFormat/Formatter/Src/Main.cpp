@@ -684,6 +684,7 @@ namespace
 	{
 		{ "TrailingComma", &codeformat::FormatOptions::m_TrailingComma },
 		{ "BraceOwnLine", &codeformat::FormatOptions::m_BraceOwnLine },
+		{ "WrappedList", &codeformat::FormatOptions::m_WrappedList },
 		{ "BlankBetweenBlocks", &codeformat::FormatOptions::m_BlankBetweenBlocks },
 		{ "BlankBeforeBlocks", &codeformat::FormatOptions::m_BlankBeforeBlocks },
 		{ "BlankAfterFileHeader", &codeformat::FormatOptions::m_BlankAfterFileHeader },

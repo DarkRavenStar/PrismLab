@@ -118,7 +118,7 @@ namespace ui
 
 		void Count(const Rect& rect);
 
-		// False when the accumulated entries exceed the 32-bit index range; do not place or finish then.
+		// False when the grid's entries plus this layer's exceed the 32-bit index range; do not place or finish then.
 		bool Seal();
 
 		void Place(u32 id, const Rect& rect);

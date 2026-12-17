@@ -69,11 +69,11 @@ Out of memory is a value, not an exception: `CreateHandlePool` returns an empty 
 ### Tables built on it
 
 A table is a pool plus the columns that go with it.
-Meshes and materials are named by handles because other code holds them across frames ([`MeshTable`](../../Source/Render/RenderTables.h#L76)).
-The instance table is the SOA example: [`InstanceTable`](../../Source/Render/RenderTables.h#L234) keeps `m_BoundsX`, `m_BoundsY`, `m_BoundsZ`, `m_BoundsRadius` and `m_PassMask` apart from the rest, with the comment "the cull loop reads only these four arrays and the pass mask".
+Meshes and materials are named by handles because other code holds them across frames ([`MeshTable`](../../Source/Render/RenderTables.h#L104)).
+The instance table is the SOA example: [`InstanceTable`](../../Source/Render/RenderTables.h#L221) keeps `m_BoundsX`, `m_BoundsY`, `m_BoundsZ`, `m_BoundsRadius` and `m_PassMask` apart from the rest, with the comment "the cull loop reads only these four arrays and the pass mask".
 
-- [`AddInstance`](../../Source/Render/RenderTables.cpp#L427) checks the mesh handle first (a stale handle returns `INVALID_ROW`), then reuses a row from `m_FreeRows` or pushes one value onto every column.
-- [`CullInstances`](../../Source/Render/Cull.cpp#L150) passes the four bounds columns straight to `core::CullSpheres`, which tests four or eight spheres per SIMD step.
+- [`AddInstance`](../../Source/Render/RenderTables.cpp#L398) checks the mesh handle first (a stale handle returns `INVALID_ROW`), then reuses a row from `m_FreeRows` or pushes one value onto every column.
+- [`CullInstances`](../../Source/Render/Cull.cpp#L141) passes the four bounds columns straight to `core::CullSpheres`, which tests four or eight spheres per SIMD step.
   No object is ever assembled.
 
 An instance is a plain **row index** rather than a handle: rows stay put until `RemoveInstance`, and the column loop wants the cheapest possible name.
@@ -87,7 +87,7 @@ Links and sockets are connected by indices stored in columns (`m_FirstSocket`, `
 [`Graph`](../../Source/Graph/Graph.h#L113) keeps a version counter so derived data (the topological order) is a cache that rebuilds only when the version changed.
 
 One more state exists for undo: a **retired** row.
-[`RetireHandle`](../../Source/Graph/HandlePoolLifecycle.h#L84) marks the slot retired and keeps it off the free list, so every handle reads as stale, and yet [`ReviveHandle`](../../Source/Graph/HandlePoolLifecycle.h#L108) can bring the same handle back.
+[`RetireHandle`](../../Source/Graph/HandlePoolLifecycle.h#L77) marks the slot retired and keeps it off the free list, so every handle reads as stale, and yet [`ReviveHandle`](../../Source/Graph/HandlePoolLifecycle.h#L101) can bring the same handle back.
 That is how undo restores a deleted node with its old identity (see [the undo guide](06-undo-tree.md)).
 
 ## Try it

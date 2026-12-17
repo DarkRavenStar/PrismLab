@@ -81,12 +81,8 @@ namespace ex
 		{
 			return x + 1;
 		};
-		const int result = SomeVeryLongFunctionName(
-			firstArgumentValue,
-			secondArgumentValue,
-			thirdArgumentValue,
-			fourthArgument
-		);
+		const int result =
+			SomeVeryLongFunctionName(firstArgumentValue, secondArgumentValue, thirdArgumentValue, fourthArgument);
 	}
 
 	extern "C"
@@ -104,8 +100,8 @@ namespace ex
 	bool LongCondition(int argument)
 	{
 		const bool isReady = true;
-		if (isReady && argument != 1000 && argument != 2000 && argument != 3000 &&
-			argument != 4000 && argument != 5000 && argument != 6000)
+		if (isReady && argument != 1000 && argument != 2000 && argument != 3000 && argument != 4000 && argument != 5000 &&
+			argument != 6000)
 		{
 			return true;
 		}
@@ -114,8 +110,7 @@ namespace ex
 
 	int LongSum(int value)
 	{
-		return value + 1 + 2 + 3 + 4 + 5 + 6 + 7 + 8 + 9 + 10 + 11 + 12 + 13 + 14 + 15 + 16 + 17 +
-			18 + 19 + 20 + 21 + 22 + 23;
+		return value + 1 + 2 + 3 + 4 + 5 + 6 + 7 + 8 + 9 + 10 + 11 + 12 + 13 + 14 + 15 + 16 + 17 + 18 + 19 + 20 + 21 + 22 + 23;
 	}
 
 	struct Empty

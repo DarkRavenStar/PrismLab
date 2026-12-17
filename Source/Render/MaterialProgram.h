@@ -121,7 +121,7 @@ namespace render
 	void DestroyMaterial(MaterialProgram& program);
 
 	// Borrows the parameter block; refresh the binding after the block changes or reallocates.
-	// Empty texture slots use white; a missing fallback texture leaves the pipeline null.
+	// Empty texture slots use white; an empty slot without a fallback texture leaves the pipeline null.
 	MaterialBinding MakeMaterialBinding(const MaterialProgram& program);
 
 	// ---- editor feed. The editor compiles the material document on every edit and publishes (version, HLSL text, parameter

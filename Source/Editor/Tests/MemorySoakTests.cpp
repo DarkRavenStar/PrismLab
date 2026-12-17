@@ -87,6 +87,11 @@ TEST_CASE("MemorySoakTenThousandEditFramesLeaveNoBlockBehind")
 			{
 				EditFrame(document, frame);
 
+				if (frame % SOAK_GUARD_CHECK_INTERVAL == 0)
+				{
+					CHECK(core::CheckGuards(tracker) == 0);
+				}
+
 				if (frame + 1 == SOAK_WARMUP_FRAMES)
 				{
 					afterWarmup = core::GetAllocationStats(tracker);

@@ -188,6 +188,7 @@ namespace codeformat
 		u32 m_ParenOwnLineMinArguments = 0;
 		// Passes of the coding standard that clang-format cannot express; off until a .codeformat file or --passes enables them.
 		bool m_BraceOwnLine = false;
+		bool m_WrappedList = false;
 		bool m_ExpandInitializer = false;
 		bool m_BlankBetweenBlocks = false;
 		// a blank line between the file's header comment and `#pragma once`
@@ -388,6 +389,8 @@ namespace codeformat
 		EditTable& edits,
 		const FormatOptions& options
 	);
+
+	void WrappedListPass(const SourceText&, const TokenTable&, const StructureQuery&, TokenRange, EditTable&, const FormatOptions&);
 
 	void ExpandInitializerPass
 	(

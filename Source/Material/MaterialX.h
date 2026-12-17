@@ -137,7 +137,7 @@ namespace material
 		bool m_IsOk = false; // output
 	};
 
-	// A null job system processes items serially; results are ready on return.
+	// Requires items.size() <= UINT32_MAX; a null job system processes items serially. Results are ready on return.
 	void ImportMaterialXBatch(std::span<ImportBatchItem> items, const NodeCatalog& catalogue, jobs::JobSystem* jobs);
 
 	struct ExportBatchItem
@@ -148,7 +148,8 @@ namespace material
 		bool m_IsOk = false; // output
 	};
 
-	// A null description fails its item; a null job system processes items serially. Results are ready on return.
+	// Requires items.size() <= UINT32_MAX; a null description fails its item. A null job system processes items serially;
+	// results are ready on return.
 	void ExportMaterialXBatch(std::span<ExportBatchItem> items, const NodeCatalog& catalogue, jobs::JobSystem* jobs);
 
 	// Graph <-> description. `positions` (by node slot, optional) become DescriptionNode::m_Position.

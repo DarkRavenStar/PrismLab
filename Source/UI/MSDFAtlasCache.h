@@ -47,7 +47,7 @@ namespace ui
 		MAX_SUPPORTED_ATLAS_SIDE * MAX_SUPPORTED_ATLAS_SIDE * 4 + MAX_CACHED_GLYPHS * 32 + MAX_CACHED_KERNING_PAIRS * 12 +
 		ATLAS_CACHE_FOOTER_BYTES;
 
-	// XXH3 64 over the font bytes, the generator revision and the FontSettings values that decide the atlas.
+	// XXH3 64 of the font bytes, used as the seed of a second one over the generator revision and the atlas settings.
 	u64 MakeMSDFAtlasCacheKey(const void* fontData, size_t fontSize, const FontSettings& settings);
 
 	// `directory` (with or without a trailing separator) + `msdf_atlas_<slot>.bin`; empty when the directory is null or empty.

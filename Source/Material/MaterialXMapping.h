@@ -69,7 +69,7 @@ namespace material::mtlx
 	std::string FormatFloat(f32 value);
 
 	// Parses a MaterialX value of `componentCount` numbers (comma or space separated). False when the count is wrong.
-	// Numbers use the current C locale and must be finite: "nan", "inf", hex floats and a number that overflows are refused.
+	// Numbers use the C locale (commas always separate) and must be finite: "nan", "inf", hex floats and a number that overflows are refused.
 	bool ParseValue(std::string_view text, u32 componentCount, Vec4& value);
 
 	// Accepts a finite decimal token of at most 63 bytes; leaves number unchanged on failure.

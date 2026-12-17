@@ -1,8 +1,7 @@
 // Source/Editor/Shortcuts.h
-// The "Keyboard shortcuts" window (F1) lists command shortcuts and input bindings handled outside the command table,
-// such as mouse gestures and keys in the canvas, Outliner, viewer and popups.
-//
-// A new key or gesture gets its row in Shortcuts.cpp; a new command with a shortcut appears by itself.
+// The "Keyboard shortcuts" window (F1): a table of the keys and mouse gestures the editor reacts to.
+// Commands that have a shortcut are listed from the command table (Workspace.cpp). Gestures that are not commands, such as
+// dragging in the graph or Escape in a popup, are listed by GestureShortcutRows(); add a row for one in Shortcuts.cpp.
 
 #pragma once
 
@@ -11,18 +10,19 @@
 
 namespace editor
 {
-	// One input binding. The caller must keep the text referenced by its views alive.
+	// One line of the table. The text views must stay valid for every call that receives the row.
 	struct ShortcutRow
 	{
-		std::string_view m_Area; // the heading the row stands under
-		std::string_view m_Keys; // "" for a command without a shortcut
-		std::string_view m_Action;
+		std::string_view m_Area;   // heading the row is listed under, e.g. "Graph"
+		std::string_view m_Keys;   // key or gesture as shown, e.g. "Ctrl+P"
+		std::string_view m_Action; // what it does, e.g. "Command palette"
 	};
 
-	// Returns bindings handled outside the command table; their text has static lifetime.
+	// The gestures that are not commands (mouse and panel keys). The text is static, so the rows are valid for the whole run.
 	std::span<const ShortcutRow> GestureShortcutRows();
 
-	// Draws the window; rows for each area must be adjacent, and their text must remain alive during the call.
-	// Closing the window with its button or Escape while focused sets isOpen to false.
+	// Draws the window and sets isOpen to false when the user closes it (close button, or Escape while it has focus).
+	// Rows with the same m_Area must be next to each other: a new heading is drawn each time the area changes.
+	// The row text only has to stay valid during the call.
 	void DrawShortcutsWindow(bool& isOpen, std::span<const ShortcutRow> rows);
 } // namespace editor

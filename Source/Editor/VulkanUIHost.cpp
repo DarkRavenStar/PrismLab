@@ -899,10 +899,10 @@ namespace editor
 
 		CORE_LOG_INFO
 		(
-			"vulkan ui: unified native Vulkan swapchain %ux%u (%zu images, format %d, present mode %d)",
+			"vulkan ui: unified native Vulkan swapchain %ux%u (%u images, format %d, present mode %d)",
 			host.m_Extent.width,
 			host.m_Extent.height,
-			host.m_Images.size(),
+			static_cast<u32>(host.m_Images.size()),
 			static_cast<int>(host.m_SwapchainFormat),
 			static_cast<int>(host.m_PresentMode)
 		);

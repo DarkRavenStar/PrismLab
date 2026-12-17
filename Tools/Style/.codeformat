@@ -12,6 +12,7 @@ ParenOwnLine: CallsAndDeclarations  # '(' of a wrapped call or declaration on it
 ParenOwnLineMinArguments: 0         # every multi-line call, declaration, or macro puts its '(' on its own line
 TrailingComma: true
 BraceOwnLine: true
+WrappedList: true 
 ExpandInitializer:
   Enabled: true
   MinFields: 3

@@ -23,6 +23,7 @@
 
 #include "AnonymousNamespaces.h"
 #include "CppRules.h"
+#include "CppScan.h"
 #include "FastRead.h"
 #include "FastWalk.h"
 #include "FileIO.h"
@@ -1024,6 +1025,13 @@ namespace prismlint
 		{
 			std::size_t pos = 0;
 
+			if (text.starts_with(toolscommon::UTF8_BYTE_ORDER_MARK))
+			{
+				pos = toolscommon::UTF8_BYTE_ORDER_MARK.size();
+			}
+
+			const std::size_t first = pos;
+
 			while (text.substr(pos, 2) == "//")
 			{
 				const std::size_t end = text.find('\n', pos);
@@ -1036,7 +1044,7 @@ namespace prismlint
 				pos = end + 1;
 			}
 
-			if (pos == 0 || pos == text.size())
+			if (pos == first || pos == text.size())
 			{
 				return false;
 			}
@@ -1046,9 +1054,9 @@ namespace prismlint
 				++pos;
 			}
 
-			return pos == text.size() ||
-				(text[pos] != '\n' &&
-					!(text[pos] == '\r' && pos + 1 < text.size() && text[pos + 1] == '\n'));
+			return pos < text.size() &&
+				text[pos] != '\n' &&
+				!(text[pos] == '\r' && pos + 1 < text.size() && text[pos + 1] == '\n');
 		}
 
 		void RunRegex(
