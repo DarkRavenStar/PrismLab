@@ -79,158 +79,158 @@ namespace
 
 	constexpr UsageRow USAGE_TABLE[] =
 	{
-   {
-       .m_Usage = render::FrameGraphUsage::COLOR_ATTACHMENT_WRITE,
-       .m_Name = "colour attachment write",
-       .m_State =
-       {
-           .m_Stages = render::PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT,
-           .m_Access = render::AccessFlags::COLOR_ATTACHMENT_WRITE,
-           .m_Layout = render::TextureLayout::COLOR_ATTACHMENT,
-       },
-   },
-   {
-       .m_Usage = render::FrameGraphUsage::COLOR_ATTACHMENT_READ_WRITE,
-       .m_Name = "colour attachment read-write",
-       .m_State =
-       {
-           .m_Stages = render::PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT,
-           .m_Access = render::AccessFlags::COLOR_ATTACHMENT_READ | render::AccessFlags::COLOR_ATTACHMENT_WRITE,
-           .m_Layout = render::TextureLayout::COLOR_ATTACHMENT,
-       },
-   },
-   {
-       .m_Usage = render::FrameGraphUsage::DEPTH_ATTACHMENT,
-       .m_Name = "depth attachment",
-       .m_State =
-       {
-           .m_Stages = DEPTH_TEST_STAGES,
-           .m_Access = render::AccessFlags::DEPTH_ATTACHMENT_READ | render::AccessFlags::DEPTH_ATTACHMENT_WRITE,
-           .m_Layout = render::TextureLayout::DEPTH_ATTACHMENT,
-       },
-   },
-   {
-       .m_Usage = render::FrameGraphUsage::SAMPLED_IN_RENDER,
-       .m_Name = "sampled in render",
-       .m_State =
-       {
-           .m_Stages = DRAW_SHADER_STAGES,
-           .m_Access = render::AccessFlags::SHADER_SAMPLED_READ,
-           .m_Layout = render::TextureLayout::SHADER_READ,
-       },
-   },
-   {
-       .m_Usage = render::FrameGraphUsage::SAMPLED_IN_COMPUTE,
-       .m_Name = "sampled in compute",
-       .m_State =
-       {
-           .m_Stages = render::PipelineStageFlags::COMPUTE_SHADER,
-           .m_Access = render::AccessFlags::SHADER_SAMPLED_READ,
-           .m_Layout = render::TextureLayout::SHADER_READ,
-       },
-   },
-   {
-       .m_Usage = render::FrameGraphUsage::STORAGE_READ,
-       .m_Name = "storage read",
-       .m_State =
-       {
-           .m_Stages = render::PipelineStageFlags::COMPUTE_SHADER,
-           .m_Access = render::AccessFlags::SHADER_STORAGE_READ,
-           .m_Layout = render::TextureLayout::STORAGE,
-       },
-   },
-   {
-       .m_Usage = render::FrameGraphUsage::STORAGE_WRITE,
-       .m_Name = "storage write",
-       .m_State =
-       {
-           .m_Stages = render::PipelineStageFlags::COMPUTE_SHADER,
-           .m_Access = render::AccessFlags::SHADER_STORAGE_WRITE,
-           .m_Layout = render::TextureLayout::STORAGE,
-       },
-   },
-   {
-       .m_Usage = render::FrameGraphUsage::READBACK,
-       .m_Name = "readback",
-       .m_State =
-       {
-           .m_Stages = render::PipelineStageFlags::COPY,
-           .m_Access = render::AccessFlags::TRANSFER_READ,
-           .m_Layout = render::TextureLayout::TRANSFER_SOURCE,
-       },
-   },
-   {
-       .m_Usage = render::FrameGraphUsage::TEXTURE_WRITE_IN_TRANSFER,
-       .m_Name = "texture write in transfer",
-       .m_State =
-       {
-           .m_Stages = render::PipelineStageFlags::COPY,
-           .m_Access = render::AccessFlags::TRANSFER_WRITE,
-           .m_Layout = render::TextureLayout::EXTERNAL,
-       },
-   },
-   {
-       .m_Usage = render::FrameGraphUsage::BUFFER_READ_IN_RENDER,
-       .m_Name = "buffer read in render",
-       .m_State =
-       {
-           .m_Stages = render::PipelineStageFlags::DRAW_INDIRECT | render::PipelineStageFlags::VERTEX_INPUT | DRAW_SHADER_STAGES,
-           .m_Access = render::AccessFlags::INDIRECT_COMMAND_READ | render::AccessFlags::INDEX_READ | render::AccessFlags::VERTEX_ATTRIBUTE_READ |
-                       render::AccessFlags::UNIFORM_READ | render::AccessFlags::SHADER_STORAGE_READ,
-           .m_Layout = render::TextureLayout::UNDEFINED,
-       },
-   },
-   {
-       .m_Usage = render::FrameGraphUsage::BUFFER_WRITE_IN_RENDER,
-       .m_Name = "buffer write in render",
-       .m_State =
-       {
-           .m_Stages = DRAW_SHADER_STAGES,
-           .m_Access = render::AccessFlags::SHADER_STORAGE_READ | render::AccessFlags::SHADER_STORAGE_WRITE,
-           .m_Layout = render::TextureLayout::UNDEFINED,
-       },
-   },
-   {
-       .m_Usage = render::FrameGraphUsage::BUFFER_READ_IN_COMPUTE,
-       .m_Name = "buffer read in compute",
-       .m_State =
-       {
-           .m_Stages = render::PipelineStageFlags::DRAW_INDIRECT | render::PipelineStageFlags::COMPUTE_SHADER,
-           .m_Access = render::AccessFlags::INDIRECT_COMMAND_READ | render::AccessFlags::UNIFORM_READ | render::AccessFlags::SHADER_STORAGE_READ,
-           .m_Layout = render::TextureLayout::UNDEFINED,
-       },
-   },
-   {
-       .m_Usage = render::FrameGraphUsage::BUFFER_WRITE_IN_COMPUTE,
-       .m_Name = "buffer write in compute",
-       .m_State =
-       {
-           .m_Stages = render::PipelineStageFlags::COMPUTE_SHADER,
-           .m_Access = render::AccessFlags::SHADER_STORAGE_READ | render::AccessFlags::SHADER_STORAGE_WRITE,
-           .m_Layout = render::TextureLayout::UNDEFINED,
-       },
-   },
-   {
-       .m_Usage = render::FrameGraphUsage::BUFFER_READ_IN_TRANSFER,
-       .m_Name = "buffer read in transfer",
-       .m_State =
-       {
-           .m_Stages = render::PipelineStageFlags::COPY,
-           .m_Access = render::AccessFlags::TRANSFER_READ,
-           .m_Layout = render::TextureLayout::UNDEFINED,
-       },
-   },
-   {
-       .m_Usage = render::FrameGraphUsage::BUFFER_WRITE_IN_TRANSFER,
-       .m_Name = "buffer write in transfer",
-       .m_State =
-       {
-           .m_Stages = render::PipelineStageFlags::COPY,
-           .m_Access = render::AccessFlags::TRANSFER_WRITE,
-           .m_Layout = render::TextureLayout::UNDEFINED,
-       },
-   },
-};
+		{
+			.m_Usage = render::FrameGraphUsage::COLOR_ATTACHMENT_WRITE,
+			.m_Name = "colour attachment write",
+			.m_State =
+			{
+				.m_Stages = render::PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT,
+				.m_Access = render::AccessFlags::COLOR_ATTACHMENT_WRITE,
+				.m_Layout = render::TextureLayout::COLOR_ATTACHMENT,
+			},
+		},
+		{
+			.m_Usage = render::FrameGraphUsage::COLOR_ATTACHMENT_READ_WRITE,
+			.m_Name = "colour attachment read-write",
+			.m_State =
+			{
+				.m_Stages = render::PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT,
+				.m_Access = render::AccessFlags::COLOR_ATTACHMENT_READ | render::AccessFlags::COLOR_ATTACHMENT_WRITE,
+				.m_Layout = render::TextureLayout::COLOR_ATTACHMENT,
+			},
+		},
+		{
+			.m_Usage = render::FrameGraphUsage::DEPTH_ATTACHMENT,
+			.m_Name = "depth attachment",
+			.m_State =
+			{
+				.m_Stages = DEPTH_TEST_STAGES,
+				.m_Access = render::AccessFlags::DEPTH_ATTACHMENT_READ | render::AccessFlags::DEPTH_ATTACHMENT_WRITE,
+				.m_Layout = render::TextureLayout::DEPTH_ATTACHMENT,
+			},
+		},
+		{
+			.m_Usage = render::FrameGraphUsage::SAMPLED_IN_RENDER,
+			.m_Name = "sampled in render",
+			.m_State =
+			{
+				.m_Stages = DRAW_SHADER_STAGES,
+				.m_Access = render::AccessFlags::SHADER_SAMPLED_READ,
+				.m_Layout = render::TextureLayout::SHADER_READ,
+			},
+		},
+		{
+			.m_Usage = render::FrameGraphUsage::SAMPLED_IN_COMPUTE,
+			.m_Name = "sampled in compute",
+			.m_State =
+			{
+				.m_Stages = render::PipelineStageFlags::COMPUTE_SHADER,
+				.m_Access = render::AccessFlags::SHADER_SAMPLED_READ,
+				.m_Layout = render::TextureLayout::SHADER_READ,
+			},
+		},
+		{
+			.m_Usage = render::FrameGraphUsage::STORAGE_READ,
+			.m_Name = "storage read",
+			.m_State =
+			{
+				.m_Stages = render::PipelineStageFlags::COMPUTE_SHADER,
+				.m_Access = render::AccessFlags::SHADER_STORAGE_READ,
+				.m_Layout = render::TextureLayout::STORAGE,
+			},
+		},
+		{
+			.m_Usage = render::FrameGraphUsage::STORAGE_WRITE,
+			.m_Name = "storage write",
+			.m_State =
+			{
+				.m_Stages = render::PipelineStageFlags::COMPUTE_SHADER,
+				.m_Access = render::AccessFlags::SHADER_STORAGE_WRITE,
+				.m_Layout = render::TextureLayout::STORAGE,
+			},
+		},
+		{
+			.m_Usage = render::FrameGraphUsage::READBACK,
+			.m_Name = "readback",
+			.m_State =
+			{
+				.m_Stages = render::PipelineStageFlags::COPY,
+				.m_Access = render::AccessFlags::TRANSFER_READ,
+				.m_Layout = render::TextureLayout::TRANSFER_SOURCE,
+			},
+		},
+		{
+			.m_Usage = render::FrameGraphUsage::TEXTURE_WRITE_IN_TRANSFER,
+			.m_Name = "texture write in transfer",
+			.m_State =
+			{
+				.m_Stages = render::PipelineStageFlags::COPY,
+				.m_Access = render::AccessFlags::TRANSFER_WRITE,
+				.m_Layout = render::TextureLayout::EXTERNAL,
+			},
+		},
+		{
+			.m_Usage = render::FrameGraphUsage::BUFFER_READ_IN_RENDER,
+			.m_Name = "buffer read in render",
+			.m_State =
+			{
+				.m_Stages = render::PipelineStageFlags::DRAW_INDIRECT | render::PipelineStageFlags::VERTEX_INPUT | DRAW_SHADER_STAGES,
+				.m_Access = render::AccessFlags::INDIRECT_COMMAND_READ | render::AccessFlags::INDEX_READ | render::AccessFlags::VERTEX_ATTRIBUTE_READ |
+				            render::AccessFlags::UNIFORM_READ | render::AccessFlags::SHADER_STORAGE_READ,
+				.m_Layout = render::TextureLayout::UNDEFINED,
+			},
+		},
+		{
+			.m_Usage = render::FrameGraphUsage::BUFFER_WRITE_IN_RENDER,
+			.m_Name = "buffer write in render",
+			.m_State =
+			{
+				.m_Stages = DRAW_SHADER_STAGES,
+				.m_Access = render::AccessFlags::SHADER_STORAGE_READ | render::AccessFlags::SHADER_STORAGE_WRITE,
+				.m_Layout = render::TextureLayout::UNDEFINED,
+			},
+		},
+		{
+			.m_Usage = render::FrameGraphUsage::BUFFER_READ_IN_COMPUTE,
+			.m_Name = "buffer read in compute",
+			.m_State =
+			{
+				.m_Stages = render::PipelineStageFlags::DRAW_INDIRECT | render::PipelineStageFlags::COMPUTE_SHADER,
+				.m_Access = render::AccessFlags::INDIRECT_COMMAND_READ | render::AccessFlags::UNIFORM_READ | render::AccessFlags::SHADER_STORAGE_READ,
+				.m_Layout = render::TextureLayout::UNDEFINED,
+			},
+		},
+		{
+			.m_Usage = render::FrameGraphUsage::BUFFER_WRITE_IN_COMPUTE,
+			.m_Name = "buffer write in compute",
+			.m_State =
+			{
+				.m_Stages = render::PipelineStageFlags::COMPUTE_SHADER,
+				.m_Access = render::AccessFlags::SHADER_STORAGE_READ | render::AccessFlags::SHADER_STORAGE_WRITE,
+				.m_Layout = render::TextureLayout::UNDEFINED,
+			},
+		},
+		{
+			.m_Usage = render::FrameGraphUsage::BUFFER_READ_IN_TRANSFER,
+			.m_Name = "buffer read in transfer",
+			.m_State =
+			{
+				.m_Stages = render::PipelineStageFlags::COPY,
+				.m_Access = render::AccessFlags::TRANSFER_READ,
+				.m_Layout = render::TextureLayout::UNDEFINED,
+			},
+		},
+		{
+			.m_Usage = render::FrameGraphUsage::BUFFER_WRITE_IN_TRANSFER,
+			.m_Name = "buffer write in transfer",
+			.m_State =
+			{
+				.m_Stages = render::PipelineStageFlags::COPY,
+				.m_Access = render::AccessFlags::TRANSFER_WRITE,
+				.m_Layout = render::TextureLayout::UNDEFINED,
+			},
+		},
+	};
 	static_assert(
 		sizeof USAGE_TABLE / sizeof USAGE_TABLE[0] == render::FRAME_GRAPH_USAGE_COUNT,
 		"one usage table row per FrameGraphUsage"
@@ -525,7 +525,8 @@ namespace render
 			if (aliasBefore.m_Stages != render::PipelineStageFlags::NONE &&
 				aliasAfter.m_Stages != render::PipelineStageFlags::NONE)
 			{
-				out.push_back({
+				out.push_back(
+				{
 					.m_CompiledPass = p,
 					.m_Before = aliasBefore,
 					.m_After = aliasAfter,
@@ -604,10 +605,13 @@ namespace render
 			if (graph.m_Textures[t].m_IsImported && textureTouched[t] != 0 &&
 				(current.m_Layout != render::TextureLayout::EXTERNAL || render::HasWriteAccess(current.m_Access)))
 			{
-				out.push_back({ .m_IsBuffer = false,
-								.m_Resource = t,
-								.m_Before = current,
-								.m_After = render::FRAME_GRAPH_IMPORTED_EXIT_STATE });
+				out.push_back(
+				{
+					.m_IsBuffer = false,
+					.m_Resource = t,
+					.m_Before = current,
+					.m_After = render::FRAME_GRAPH_IMPORTED_EXIT_STATE,
+				});
 			}
 		}
 
@@ -618,7 +622,8 @@ namespace render
 		{
 			if (bufferTouched[b] != 0 && render::HasWriteAccess(bufferStates[b].m_Access))
 			{
-				out.push_back({
+				out.push_back(
+				{
 					.m_IsBuffer = true,
 					.m_Resource = b,
 					.m_Before = bufferStates[b],
@@ -1213,7 +1218,8 @@ namespace
 		va_start(arguments, format);
 		std::vsnprintf(message, sizeof(message), format, arguments);
 		va_end(arguments);
-		graph.m_Diagnostics.push_back({
+		graph.m_Diagnostics.push_back(
+		{
 			.m_Code = code,
 			.m_PassName = pass,
 			.m_TextureName = texture,
@@ -1731,7 +1737,8 @@ namespace
 				before.m_Layout = render::TextureLayout::UNDEFINED;
 			}
 
-			graph.m_Transitions.push_back({
+			graph.m_Transitions.push_back(
+			{
 				.m_IsBuffer = need.m_IsBuffer,
 				.m_Resource = need.m_Resource,
 				.m_Before = before,
@@ -1842,10 +1849,13 @@ namespace
 			if (texture.m_IsImported && texture.m_FirstCompiledPass >= 0 &&
 				(current.m_Layout != render::TextureLayout::EXTERNAL || render::HasWriteAccess(current.m_Access)))
 			{
-				graph.m_Transitions.push_back({ .m_IsBuffer = false,
-												.m_Resource = t,
-												.m_Before = current,
-												.m_After = render::FRAME_GRAPH_IMPORTED_EXIT_STATE });
+				graph.m_Transitions.push_back(
+				{
+					.m_IsBuffer = false,
+					.m_Resource = t,
+					.m_Before = current,
+					.m_After = render::FRAME_GRAPH_IMPORTED_EXIT_STATE,
+				});
 			}
 		}
 
@@ -1857,7 +1867,8 @@ namespace
 			{
 				render::ResourceState bufferExit = render::FRAME_GRAPH_IMPORTED_EXIT_STATE;
 				bufferExit.m_Layout = render::TextureLayout::UNDEFINED;
-				graph.m_Transitions.push_back({
+				graph.m_Transitions.push_back(
+				{
 					.m_IsBuffer = true,
 					.m_Resource = b,
 					.m_Before = current,
@@ -2497,10 +2508,12 @@ namespace
 		for (const render::FrameGraphAttachment& c : render::GetRows(graph.m_PassColorAttachments, p.m_ColorAttachments))
 		{
 			const render::FrameGraphAttachmentPlan plan =
-			{ .m_Texture = c.m_Texture,
-															.m_LoadOp = DeriveLoadOp(c.m_Desc),
-															.m_StoreOp = render::StoreOp::DONT_CARE,
-															.m_ClearValue = c.m_Desc.m_ClearValue };
+			{
+				.m_Texture = c.m_Texture,
+				.m_LoadOp = DeriveLoadOp(c.m_Desc),
+				.m_StoreOp = render::StoreOp::DONT_CARE,
+				.m_ClearValue = c.m_Desc.m_ClearValue,
+			};
 
 			AppendCompiledRow(graph.m_CompiledColorAttachments, compiledPass.m_ColorAttachments, plan);
 		}
@@ -3409,7 +3422,8 @@ namespace render
 
 		for (const render::FrameGraphDiagnostic& d : graph.m_Diagnostics)
 		{
-			view.m_Diagnostics.push_back({
+			view.m_Diagnostics.push_back(
+			{
 				.m_Code = d.m_Code,
 				.m_PassName = d.m_PassName,
 				.m_TextureName = d.m_TextureName,
@@ -3512,11 +3526,14 @@ namespace render
 	{
 		for (const render::FrameGraphBufferRecord& bufferRecord : graph.m_Buffers)
 		{
-			view.m_Buffers.push_back({ .m_Name = bufferRecord.m_Desc.m_DebugName,
-									   .m_Size = bufferRecord.m_Desc.m_Size,
-									   .m_HasContent = bufferRecord.m_HasContent,
-									   .m_FirstCompiledPass = bufferRecord.m_FirstCompiledPass,
-									   .m_LastCompiledPass = bufferRecord.m_LastCompiledPass });
+			view.m_Buffers.push_back(
+			{
+				.m_Name = bufferRecord.m_Desc.m_DebugName,
+				.m_Size = bufferRecord.m_Desc.m_Size,
+				.m_HasContent = bufferRecord.m_HasContent,
+				.m_FirstCompiledPass = bufferRecord.m_FirstCompiledPass,
+				.m_LastCompiledPass = bufferRecord.m_LastCompiledPass,
+			});
 		}
 
 		for (const FrameGraphBarrier& barrier : graph.m_Barriers)
@@ -3524,11 +3541,14 @@ namespace render
 			const std::string& name = barrier.m_IsBuffer
 				? graph.m_Buffers[barrier.m_Resource].m_Desc.m_DebugName
 														 : graph.m_Textures[barrier.m_Resource].m_Desc.m_DebugName;
-			view.m_Barriers.push_back({ .m_ResourceName = name,
-										.m_IsBuffer = barrier.m_IsBuffer,
-										.m_FromCompiledPass = barrier.m_FromCompiledPass,
-										.m_ToCompiledPass = barrier.m_ToCompiledPass,
-										.m_Hazard = barrier.m_Hazard });
+			view.m_Barriers.push_back(
+			{
+				.m_ResourceName = name,
+				.m_IsBuffer = barrier.m_IsBuffer,
+				.m_FromCompiledPass = barrier.m_FromCompiledPass,
+				.m_ToCompiledPass = barrier.m_ToCompiledPass,
+				.m_Hazard = barrier.m_Hazard,
+			});
 		}
 	}
 
@@ -3540,11 +3560,14 @@ namespace render
 	{
 		const render::FrameGraphTextureRecord& textureRecord = graph.m_Textures[a.m_Texture.m_Index];
 		const u64 bytes = TextureBytes(textureRecord.m_Desc);
-		debugCompiledPass.m_Attachments.push_back({ .m_TextureName = textureRecord.m_Desc.m_DebugName,
-													.m_LoadOp = a.m_LoadOp,
-													.m_StoreOp = a.m_StoreOp,
-													.m_Bytes = (a.m_LoadOp == render::LoadOp::LOAD ? bytes : 0) +
-														(a.m_StoreOp == render::StoreOp::STORE ? bytes : 0) });
+		debugCompiledPass.m_Attachments.push_back(
+		{
+			.m_TextureName = textureRecord.m_Desc.m_DebugName,
+			.m_LoadOp = a.m_LoadOp,
+			.m_StoreOp = a.m_StoreOp,
+			.m_Bytes = (a.m_LoadOp == render::LoadOp::LOAD ? bytes : 0) +
+			(a.m_StoreOp == render::StoreOp::STORE ? bytes : 0),
+		});
 	}
 
 	static FrameGraphDebugCompiledPass BuildDebugCompiledPass(

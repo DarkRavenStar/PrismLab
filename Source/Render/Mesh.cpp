@@ -20,9 +20,11 @@ namespace
 	render::Vertex MakeVertex(core::Vec3 position, core::Vec3 normal, f32 u, f32 v)
 	{
 		return
-		{ .m_Position = { position.x, position.y, position.z },
-				 .m_Normal = { normal.x, normal.y, normal.z },
-				 .m_Uv = { u, v } };
+		{
+			.m_Position = { position.x, position.y, position.z },
+			.m_Normal = { normal.x, normal.y, normal.z },
+			.m_Uv = { u, v },
+		};
 	}
 
 	// A grid of (columns x rows) quads over a surface; `at` maps (u, v) in 0..1 to a position and writes the normal.
@@ -235,7 +237,8 @@ namespace
 				};
 
 				normal = ring * std::cos(phi) +
-					core::Vec3{
+					core::Vec3
+					{
 						.x = 0.0f,
 						.y = std::sin(phi),
 						.z = 0.0f,
@@ -265,7 +268,8 @@ namespace
 					.z = std::sin(theta),
 				};
 
-				return core::Vec3{
+				return core::Vec3
+				{
 					.x = normal.x * 0.5f,
 					.y = v - 0.5f,
 					.z = normal.z * 0.5f,
@@ -420,14 +424,18 @@ namespace render
 		for (const render::Vertex& v : mesh.m_Vertices)
 		{
 			low =
-			{ .x = std::fmin(low.x, v.m_Position[0]),
-					.y = std::fmin(low.y, v.m_Position[1]),
-					.z = std::fmin(low.z, v.m_Position[2]) };
+			{
+				.x = std::fmin(low.x, v.m_Position[0]),
+				.y = std::fmin(low.y, v.m_Position[1]),
+				.z = std::fmin(low.z, v.m_Position[2]),
+			};
 
 			high =
-			{ .x = std::fmax(high.x, v.m_Position[0]),
-					 .y = std::fmax(high.y, v.m_Position[1]),
-					 .z = std::fmax(high.z, v.m_Position[2]) };
+			{
+				.x = std::fmax(high.x, v.m_Position[0]),
+				.y = std::fmax(high.y, v.m_Position[1]),
+				.z = std::fmax(high.z, v.m_Position[2]),
+			};
 		}
 
 		const core::Vec3 center = (low + high) * 0.5f;
@@ -440,7 +448,8 @@ namespace render
 				radius,
 				Length
 				(
-					core::Vec3{
+					core::Vec3
+					{
 						.x = v.m_Position[0],
 						.y = v.m_Position[1],
 						.z = v.m_Position[2],

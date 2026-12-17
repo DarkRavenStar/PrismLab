@@ -412,13 +412,15 @@ namespace
 
 		std::vector<core::Affine> worlds(count);
 		const VariantColumns columns =
-		{ .m_ParentRows = scene.m_Parents.data(),
-										 .m_ParentSlots = parentSlots.data(),
-										 .m_ParentHandles = parentHandles.data(),
-										 .m_SlotRows = runtime.m_SlotRows.data(),
-										 .m_SlotGenerations = runtime.m_SlotGenerations.data(),
-										 .m_Locals = scene.m_Locals.data(),
-										 .m_Worlds = worlds.data() };
+		{
+			.m_ParentRows = scene.m_Parents.data(),
+			.m_ParentSlots = parentSlots.data(),
+			.m_ParentHandles = parentHandles.data(),
+			.m_SlotRows = runtime.m_SlotRows.data(),
+			.m_SlotGenerations = runtime.m_SlotGenerations.data(),
+			.m_Locals = scene.m_Locals.data(),
+			.m_Worlds = worlds.data(),
+		};
 
 		jobs::JobSystem jobs({ .m_WorkerThreadCount = workerCount });
 		const std::vector<u32>& starts = runtime.m_LevelStarts;

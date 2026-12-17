@@ -330,7 +330,8 @@ namespace jobs::fiber
 	{
 		unsigned char* const begin = context->m_StackMapping.m_Base;
 
-		return StackOverflowGuard{
+		return StackOverflowGuard
+		{
 			.m_Begin = begin,
 			.m_End = begin + context->m_StackMapping.m_GuardSize,
 		};

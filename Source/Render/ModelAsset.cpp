@@ -199,7 +199,8 @@ namespace
 
 	void AddInstance(render::ModelAsset& model, u32 primitive, u32 material, const core::Affine& transform)
 	{
-		model.m_Instances.push_back({
+		model.m_Instances.push_back(
+		{
 			.m_Primitive = primitive,
 			.m_Material = material,
 			.m_WorldFromLocal = transform,
@@ -462,14 +463,18 @@ namespace render
 				TransformSphere(model.m_Primitives[instance.m_Primitive].m_Mesh.m_BoundingSphere, instance.m_WorldFromLocal);
 
 			low =
-			{ .x = std::fmin(low.x, sphere.m_Center.x - sphere.m_Radius),
-					.y = std::fmin(low.y, sphere.m_Center.y - sphere.m_Radius),
-					.z = std::fmin(low.z, sphere.m_Center.z - sphere.m_Radius) };
+			{
+				.x = std::fmin(low.x, sphere.m_Center.x - sphere.m_Radius),
+				.y = std::fmin(low.y, sphere.m_Center.y - sphere.m_Radius),
+				.z = std::fmin(low.z, sphere.m_Center.z - sphere.m_Radius),
+			};
 
 			high =
-			{ .x = std::fmax(high.x, sphere.m_Center.x + sphere.m_Radius),
-					 .y = std::fmax(high.y, sphere.m_Center.y + sphere.m_Radius),
-					 .z = std::fmax(high.z, sphere.m_Center.z + sphere.m_Radius) };
+			{
+				.x = std::fmax(high.x, sphere.m_Center.x + sphere.m_Radius),
+				.y = std::fmax(high.y, sphere.m_Center.y + sphere.m_Radius),
+				.z = std::fmax(high.z, sphere.m_Center.z + sphere.m_Radius),
+			};
 		}
 
 		const core::Vec3 centre = (low + high) * 0.5f;
@@ -557,31 +562,37 @@ namespace render
 		block.m_Roughness = 0.5f;
 		const u32 blockMaterial = static_cast<u32>(model.m_Materials.size());
 		model.m_Materials.push_back(block);
-		model.m_Instances.push_back({ .m_Primitive = planePrimitive,
-									  .m_Material = groundMaterial,
-									  .m_WorldFromLocal = core::MakeAffine
-									  (
-										  {
-											  .x = 0.0f,
-											  .y = groundHeight,
-											  .z = 0.0f,
-										  },
-										  0.0f,
-										  GROUND_SIZE
-									  ) });
+		model.m_Instances.push_back(
+		{
+			.m_Primitive = planePrimitive,
+			.m_Material = groundMaterial,
+			.m_WorldFromLocal = core::MakeAffine
+			(
+				{
+					.x = 0.0f,
+					.y = groundHeight,
+					.z = 0.0f,
+				},
+				0.0f,
+				GROUND_SIZE
+			),
+		});
 
-		model.m_Instances.push_back({ .m_Primitive = cubePrimitive,
-									  .m_Material = blockMaterial,
-									  .m_WorldFromLocal = core::MakeAffine
-									  (
-										  {
-											  .x = 0.0f,
-											  .y = groundHeight + 0.5f * CUBE_SIZE,
-											  .z = CUBE_FRONT_OFFSET,
-										  },
-										  CUBE_YAW,
-										  CUBE_SIZE
-									  ) });
+		model.m_Instances.push_back(
+		{
+			.m_Primitive = cubePrimitive,
+			.m_Material = blockMaterial,
+			.m_WorldFromLocal = core::MakeAffine
+			(
+				{
+					.x = 0.0f,
+					.y = groundHeight + 0.5f * CUBE_SIZE,
+					.z = CUBE_FRONT_OFFSET,
+				},
+				CUBE_YAW,
+				CUBE_SIZE
+			),
+		});
 
 		ComputeModelBounds(model);
 

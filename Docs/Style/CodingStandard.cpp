@@ -155,8 +155,12 @@ u32 AddNode(NodeTable& nodes, u32 kindIndex)
 Color BlendColors(const Color& from, const Color& to, float amount)
 {
     return
-    { from.r + (to.r - from.r) * amount, from.g + (to.g - from.g) * amount,
-             from.b + (to.b - from.b) * amount, from.a + (to.a - from.a) * amount };
+    {
+        from.r + (to.r - from.r) * amount,
+        from.g + (to.g - from.g) * amount,
+        from.b + (to.b - from.b) * amount,
+        from.a + (to.a - from.a) * amount,
+    };
 }
 
 Color BlendColorsInLinearSpace

@@ -207,21 +207,23 @@ TEST_CASE("SelectLodUsesTheCoarsestLevelUnderThePixelError")
 {
 	render::ModelPrimitive primitive;
 	primitive.m_Lods =
-	{ {
-							 .m_FirstIndex = 0,
-							 .m_IndexCount = 300,
-							 .m_Error = 0.01f,
-						 },
-						 {
-							 .m_FirstIndex = 300,
-							 .m_IndexCount = 150,
-							 .m_Error = 0.05f,
-						 },
-						 {
-							 .m_FirstIndex = 450,
-							 .m_IndexCount = 60,
-							 .m_Error = 0.2f,
-						 } };
+	{
+		{
+			.m_FirstIndex = 0,
+			.m_IndexCount = 300,
+			.m_Error = 0.01f,
+		},
+		{
+			.m_FirstIndex = 300,
+			.m_IndexCount = 150,
+			.m_Error = 0.05f,
+		},
+		{
+			.m_FirstIndex = 450,
+			.m_IndexCount = 60,
+			.m_Error = 0.2f,
+		},
+	};
 
 	const f32 pixelsPerUnit = 1000.0f; // a 1080-line view with a 55 degree field of view
 	// near: even the first level shows an error of 10 pixels

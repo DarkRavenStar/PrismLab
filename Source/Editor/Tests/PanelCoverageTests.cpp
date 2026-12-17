@@ -904,23 +904,31 @@ namespace
 		view.m_Stats.m_DeclaredPassCount = SAMPLE_PASS_COUNT;
 		view.m_Stats.m_RenderPassCount = SAMPLE_PASS_COUNT;
 		view.m_Stats.m_BarrierCount = SAMPLE_BARRIER_COUNT;
-		view.m_Buffers.push_back({ .m_Name = "particles",
-								   .m_Size = SAMPLE_BUFFER_BYTES,
-								   .m_HasContent = true,
-								   .m_FirstCompiledPass = 0,
-								   .m_LastCompiledPass = 1 });
+		view.m_Buffers.push_back(
+		{
+			.m_Name = "particles",
+			.m_Size = SAMPLE_BUFFER_BYTES,
+			.m_HasContent = true,
+			.m_FirstCompiledPass = 0,
+			.m_LastCompiledPass = 1,
+		});
 
-		view.m_Barriers.push_back({ .m_ResourceName = "particles",
-									.m_IsBuffer = true,
-									.m_FromCompiledPass = 0,
-									.m_ToCompiledPass = 1,
-									.m_Hazard = render::FrameGraphHazard::READ_AFTER_WRITE });
+		view.m_Barriers.push_back(
+		{
+			.m_ResourceName = "particles",
+			.m_IsBuffer = true,
+			.m_FromCompiledPass = 0,
+			.m_ToCompiledPass = 1,
+			.m_Hazard = render::FrameGraphHazard::READ_AFTER_WRITE,
+		});
 
-		view.m_Diagnostics.push_back({ .m_Code =
-			render::FrameGraphDiagnostic::Code::READ_BEFORE_WRITE,
-									   .m_PassName = "shade",
-									   .m_TextureName = "color",
-									   .m_Message = "reads color before any pass writes it" });
+		view.m_Diagnostics.push_back(
+		{
+			.m_Code = render::FrameGraphDiagnostic::Code::READ_BEFORE_WRITE,
+			.m_PassName = "shade",
+			.m_TextureName = "color",
+			.m_Message = "reads color before any pass writes it",
+		});
 
 		return view;
 	}

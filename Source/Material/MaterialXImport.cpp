@@ -152,12 +152,26 @@ namespace
 	{
 		static const char* const NON_NODES[] =
 		{
-			"nodedef",       "nodegraph",  "output",     "implementation", "typedef",
-			"look",        "materialassign",
-			"variantassign", "variantset", "collection",
-			"geominfo",       "unitdef", "unittypedef", "attributedef",
+			"nodedef",
+			"nodegraph",
+			"output",
+			"implementation",
+			"typedef",
+			"look",
+			"materialassign",
+			"variantassign",
+			"variantset",
+			"collection",
+			"geominfo",
+			"unitdef",
+			"unittypedef",
+			"attributedef",
 			"targetdef",
-			"visibility", "property",   "propertyset",    "input",   "token",
+			"visibility",
+			"property",
+			"propertyset",
+			"input",
+			"token",
 		};
 
 		if (!material::mtlx::FindAttribute(element, "type"))
@@ -652,7 +666,8 @@ namespace
 
 	void AddLinkDescription(Importer& importer, u32 fromNode, u32 fromOutput, u32 toNode, u32 toInput)
 	{
-		importer.m_Description.m_Links.push_back({
+		importer.m_Description.m_Links.push_back(
+		{
 			.m_FromNode = fromNode,
 			.m_FromOutput = fromOutput,
 			.m_ToNode = toNode,
@@ -684,7 +699,8 @@ namespace
 				return;
 			}
 
-			importer.m_Description.m_Values.push_back({
+			importer.m_Description.m_Values.push_back(
+			{
 				.m_Node = toNode,
 				.m_Input = input,
 				.m_Value = value,
@@ -1235,93 +1251,99 @@ namespace
 	{
 		static const Plan PLANS[] =
 		{
-			{ .m_Color = "base_color",
-			  .m_ColorDefault =
-			  {
-			      .x = 0.8f,
-			      .y = 0.8f,
-			      .z = 0.8f,
-			      .w = 0,
-			  },
-			  .m_ColorWeight = "base_weight",
-			  .m_ColorWeightDefault = 1.0f,
-			  .m_Metalness = "base_metalness",
-			  .m_MetalnessDefault = 0.0f,
-			  .m_Roughness = "specular_roughness",
-			  .m_RoughnessDefault = 0.3f,
-			  .m_Ior = "specular_ior",
-			  .m_IorDefault = 1.5f,
-			  .m_Emission = "emission_color",
-			  .m_EmissionDefault =
-			  {
-			      .x = 1,
-			      .y = 1,
-			      .z = 1,
-			      .w = 0,
-			  },
-			  .m_EmissionWeight = "emission_luminance",
-			  .m_EmissionWeightDefault = 0.0f,
-			  .m_Normal = "geometry_normal",
-			  .m_Opacity = "geometry_opacity",
-			  .m_IsOpacityColor = false },
-			{ .m_Color = "base_color",
-			  .m_ColorDefault =
-			  {
-			      .x = 0.8f,
-			      .y = 0.8f,
-			      .z = 0.8f,
-			      .w = 0,
-			  },
-			  .m_ColorWeight = "base",
-			  .m_ColorWeightDefault = 1.0f,
-			  .m_Metalness = "metalness",
-			  .m_MetalnessDefault = 0.0f,
-			  .m_Roughness = "specular_roughness",
-			  .m_RoughnessDefault = 0.2f,
-			  .m_Ior = "specular_IOR",
-			  .m_IorDefault = 1.5f,
-			  .m_Emission = "emission_color",
-			  .m_EmissionDefault =
-			  {
-			      .x = 1,
-			      .y = 1,
-			      .z = 1,
-			      .w = 0,
-			  },
-			  .m_EmissionWeight = "emission",
-			  .m_EmissionWeightDefault = 0.0f,
-			  .m_Normal = "normal",
-			  .m_Opacity = "opacity",
-			  .m_IsOpacityColor = true },
-			{ .m_Color = "base_color",
-			  .m_ColorDefault =
-			  {
-			      .x = 1,
-			      .y = 1,
-			      .z = 1,
-			      .w = 0,
-			  },
-			  .m_ColorWeight = nullptr,
-			  .m_ColorWeightDefault = 1.0f,
-			  .m_Metalness = "metallic",
-			  .m_MetalnessDefault = 1.0f,
-			  .m_Roughness = "roughness",
-			  .m_RoughnessDefault = 1.0f,
-			  .m_Ior = "ior",
-			  .m_IorDefault = 1.5f,
-			  .m_Emission = "emissive",
-			  .m_EmissionDefault =
-			  {
-			      .x = 0,
-			      .y = 0,
-			      .z = 0,
-			      .w = 0,
-			  },
-			  .m_EmissionWeight = "emissive_strength",
-			  .m_EmissionWeightDefault = 1.0f,
-			  .m_Normal = "normal",
-			  .m_Opacity = "alpha",
-			  .m_IsOpacityColor = false },
+			{
+				.m_Color = "base_color",
+				.m_ColorDefault =
+				{
+					.x = 0.8f,
+					.y = 0.8f,
+					.z = 0.8f,
+					.w = 0,
+				},
+				.m_ColorWeight = "base_weight",
+				.m_ColorWeightDefault = 1.0f,
+				.m_Metalness = "base_metalness",
+				.m_MetalnessDefault = 0.0f,
+				.m_Roughness = "specular_roughness",
+				.m_RoughnessDefault = 0.3f,
+				.m_Ior = "specular_ior",
+				.m_IorDefault = 1.5f,
+				.m_Emission = "emission_color",
+				.m_EmissionDefault =
+				{
+					.x = 1,
+					.y = 1,
+					.z = 1,
+					.w = 0,
+				},
+				.m_EmissionWeight = "emission_luminance",
+				.m_EmissionWeightDefault = 0.0f,
+				.m_Normal = "geometry_normal",
+				.m_Opacity = "geometry_opacity",
+				.m_IsOpacityColor = false,
+			},
+			{
+				.m_Color = "base_color",
+				.m_ColorDefault =
+				{
+					.x = 0.8f,
+					.y = 0.8f,
+					.z = 0.8f,
+					.w = 0,
+				},
+				.m_ColorWeight = "base",
+				.m_ColorWeightDefault = 1.0f,
+				.m_Metalness = "metalness",
+				.m_MetalnessDefault = 0.0f,
+				.m_Roughness = "specular_roughness",
+				.m_RoughnessDefault = 0.2f,
+				.m_Ior = "specular_IOR",
+				.m_IorDefault = 1.5f,
+				.m_Emission = "emission_color",
+				.m_EmissionDefault =
+				{
+					.x = 1,
+					.y = 1,
+					.z = 1,
+					.w = 0,
+				},
+				.m_EmissionWeight = "emission",
+				.m_EmissionWeightDefault = 0.0f,
+				.m_Normal = "normal",
+				.m_Opacity = "opacity",
+				.m_IsOpacityColor = true,
+			},
+			{
+				.m_Color = "base_color",
+				.m_ColorDefault =
+				{
+					.x = 1,
+					.y = 1,
+					.z = 1,
+					.w = 0,
+				},
+				.m_ColorWeight = nullptr,
+				.m_ColorWeightDefault = 1.0f,
+				.m_Metalness = "metallic",
+				.m_MetalnessDefault = 1.0f,
+				.m_Roughness = "roughness",
+				.m_RoughnessDefault = 1.0f,
+				.m_Ior = "ior",
+				.m_IorDefault = 1.5f,
+				.m_Emission = "emissive",
+				.m_EmissionDefault =
+				{
+					.x = 0,
+					.y = 0,
+					.z = 0,
+					.w = 0,
+				},
+				.m_EmissionWeight = "emissive_strength",
+				.m_EmissionWeightDefault = 1.0f,
+				.m_Normal = "normal",
+				.m_Opacity = "alpha",
+				.m_IsOpacityColor = false,
+			},
 		};
 
 		return PLANS[static_cast<u32>(variant)];
@@ -1380,12 +1402,13 @@ namespace
 			node,
 			used,
 			plan.m_Opacity,
-			plan.m_IsOpacityColor ? ColorDefaultSource({
-										.x = 1,
-										.y = 1,
-										.z = 1,
-										.w = 0,
-									})
+			plan.m_IsOpacityColor ? ColorDefaultSource(
+			{
+				.x = 1,
+				.y = 1,
+				.z = 1,
+				.w = 0,
+			})
 								  : ValueSource(1.0f)
 		);
 
@@ -2134,7 +2157,8 @@ namespace material
 	)
 	{
 		description = material::MaterialDescription{};
-		Importer importer{
+		Importer importer
+		{
 			.m_Catalogue = catalogue,
 			.m_Description = description,
 			.m_Report = report,

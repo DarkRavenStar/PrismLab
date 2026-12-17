@@ -247,14 +247,15 @@ TEST_CASE("ShadowFitContainsTheBoundingSphere")
 	{
 		.m_Center =
 		{
-		    .x = 1.0f,
-		    .y = 2.0f,
-		    .z = -3.0f,
+			.x = 1.0f,
+			.y = 2.0f,
+			.z = -3.0f,
 		},
 		.m_Radius = 4.0f,
 	};
 
-	const core::Vec3 direction = core::Normalize({
+	const core::Vec3 direction = core::Normalize(
+	{
 		.x = -0.4f,
 		.y = -1.0f,
 		.z = -0.3f,
@@ -342,9 +343,9 @@ TEST_CASE("ShadowFitKeepsTheSphereInsideWhereverTheCentreFalls")
 		{
 			.m_Center =
 			{
-			    .x = offset,
-			    .y = 0.0f,
-			    .z = -1.3f * offset,
+				.x = offset,
+				.y = 0.0f,
+				.z = -1.3f * offset,
 			},
 			.m_Radius = radius,
 		};
@@ -358,7 +359,8 @@ TEST_CASE("ShadowFitKeepsTheSphereInsideWhereverTheCentreFalls")
 			const f32 angle = FULL_TURN * static_cast<f32>(point) / static_cast<f32>(RING_POINT_COUNT);
 
 			const core::Vec3 onRing = bounds.m_Center +
-				core::Vec3{
+				core::Vec3
+				{
 					.x = std::cos(angle) * radius,
 					.y = 0.0f,
 					.z = std::sin(angle) * radius,
@@ -381,7 +383,8 @@ TEST_CASE("ShadowFitKeepsTheSphereInsideWhereverTheCentreFalls")
 
 TEST_CASE("ShadowFitSnapsToWholeTexels")
 {
-	const core::Vec3 direction = core::Normalize({
+	const core::Vec3 direction = core::Normalize(
+	{
 		.x = 0.3f,
 		.y = -1.0f,
 		.z = 0.2f,
@@ -392,9 +395,9 @@ TEST_CASE("ShadowFitSnapsToWholeTexels")
 	{
 		.m_Center =
 		{
-		    .x = 0.0f,
-		    .y = 0.0f,
-		    .z = 0.0f,
+			.x = 0.0f,
+			.y = 0.0f,
+			.z = 0.0f,
 		},
 		.m_Radius = 2.0f,
 	};

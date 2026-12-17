@@ -65,9 +65,11 @@ namespace
 	void IgnoreFree(void*, void*, u64, u64) {}
 
 	const core::AllocatorFunctions REFUSING_FUNCTIONS =
-	{ .m_Allocate = RefuseAllocate,
-														  .m_Resize = RefuseResize,
-														  .m_Free = IgnoreFree };
+	{
+		.m_Allocate = RefuseAllocate,
+		.m_Resize = RefuseResize,
+		.m_Free = IgnoreFree,
+	};
 
 	// An allocator that serves a number of allocations from the heap and then none: memory running out part way.
 	struct AllocationBudget

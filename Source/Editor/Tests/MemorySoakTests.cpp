@@ -68,7 +68,8 @@ namespace
 
 TEST_CASE("MemorySoakTenThousandEditFramesLeaveNoBlockBehind")
 {
-	core::AllocationTracker tracker{
+	core::AllocationTracker tracker
+	{
 		.m_Parent = core::HeapAllocator(),
 		.m_Name = "soak",
 		.m_GuardSize = SOAK_GUARD_BYTES,
@@ -122,7 +123,8 @@ TEST_CASE("MemorySoakTenThousandEditFramesLeaveNoBlockBehind")
 
 TEST_CASE("MemorySoakTrackerSeesAnIntentionalLeak")
 {
-	core::AllocationTracker tracker{
+	core::AllocationTracker tracker
+	{
 		.m_Parent = core::HeapAllocator(),
 		.m_Name = "leak",
 		.m_GuardSize = SOAK_GUARD_BYTES,

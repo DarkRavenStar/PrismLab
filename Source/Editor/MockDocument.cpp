@@ -15,7 +15,12 @@ namespace
 {
 	const char* const MOCK_DOCUMENT_OP_NAMES[] =
 	{
-		"NODES", "NODE_TYPES", "SOCKETS", "LINKS", "FRAMES", "FRAME_TITLES",
+		"NODES",
+		"NODE_TYPES",
+		"SOCKETS",
+		"LINKS",
+		"FRAMES",
+		"FRAME_TITLES",
 	};
 
 	// Every title followed by a zero byte.

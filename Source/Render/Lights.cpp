@@ -17,15 +17,17 @@ namespace
 	core::Vec3 AnyPerpendicular(core::Vec3 axis)
 	{
 		const core::Vec3 helper = std::fabs(axis.y) < 0.99f
-			? core::Vec3{
-			    .x = 0.0f,
-			    .y = 1.0f,
-			    .z = 0.0f,
+			? core::Vec3
+			{
+				.x = 0.0f,
+				.y = 1.0f,
+				.z = 0.0f,
 			}
-			: core::Vec3{
-			    .x = 1.0f,
-			    .y = 0.0f,
-			    .z = 0.0f,
+			: core::Vec3
+			{
+				.x = 1.0f,
+				.y = 0.0f,
+				.z = 0.0f,
 			};
 
 		return core::Normalize(core::Cross(helper, axis));
@@ -265,8 +267,24 @@ namespace render
 		const core::Vec3 up = core::Cross(forward, right);
 		core::Mat4 viewMatrix;
 		const f32 view[16] =
-		{ right.x,    right.y,    right.z,    0.0f, up.x, up.y, up.z, 0.0f,
-							   -forward.x, -forward.y, -forward.z, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f };
+		{
+			right.x,
+			right.y,
+			right.z,
+			0.0f,
+			up.x,
+			up.y,
+			up.z,
+			0.0f,
+			-forward.x,
+			-forward.y,
+			-forward.z,
+			0.0f,
+			0.0f,
+			0.0f,
+			0.0f,
+			1.0f,
+		};
 
 		for (u32 i = 0; i < 16; ++i)
 		{

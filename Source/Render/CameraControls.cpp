@@ -27,15 +27,17 @@ namespace render
 {
 	core::Vec3 PreviewRestingEye(MeshShape shape)
 	{
-		return shape == MeshShape::PLANE ? core::Vec3{
-		    .x = 0.0f,
-		    .y = 1.5f,
-		    .z = 2.3f,
+		return shape == MeshShape::PLANE ? core::Vec3
+		{
+			.x = 0.0f,
+			.y = 1.5f,
+			.z = 2.3f,
 		}
-										 : core::Vec3{
-										     .x = 0.0f,
-										     .y = 0.55f,
-										     .z = 2.7f,
+										 : core::Vec3
+										 {
+										 	.x = 0.0f,
+										 	.y = 0.55f,
+										 	.z = 2.7f,
 										 };
 	}
 
@@ -84,7 +86,8 @@ namespace render
 
 		const f32 distance = core::Length(restingEye) * camera.m_DistanceScale;
 		// From the target to the eye, in the vertical plane of the resting view: sideways drags turn the shape instead.
-		const core::Vec3 offset = core::Vec3{
+		const core::Vec3 offset = core::Vec3
+		{
 			.x = 0.0f,
 			.y = std::sin(elevation),
 			.z = std::cos(elevation),

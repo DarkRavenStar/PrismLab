@@ -74,7 +74,8 @@ namespace
 			const ImGuiID openStateId = ImGui::GetID(label);
 			// Open unless the user closed it.
 			const bool isOpen = tree.m_FirstChild[row] != scene::NO_ROW && openStates.GetInt(openStateId, 1) != 0;
-			tree.m_Lines.push_back({
+			tree.m_Lines.push_back(
+			{
 				.m_Row = row,
 				.m_Depth = depth,
 				.m_OpenStateId = openStateId,
@@ -441,11 +442,14 @@ namespace
 		}
 
 		// Where the row is on screen: the cursor before the row and the width of the window's content area.
-		panel.m_RowRects.push_back({ .m_Node = node,
-									 .m_MinX = rowCursor.x,
-									 .m_MinY = rowCursor.y,
-									 .m_MaxX = ImGui::GetItemRectMax().x,
-									 .m_MaxY = rowCursor.y + ImGui::GetTextLineHeight() });
+		panel.m_RowRects.push_back(
+		{
+			.m_Node = node,
+			.m_MinX = rowCursor.x,
+			.m_MinY = rowCursor.y,
+			.m_MaxX = ImGui::GetItemRectMax().x,
+			.m_MaxY = rowCursor.y + ImGui::GetTextLineHeight(),
+		});
 
 		DrawRowContextMenu(panel, line, node);
 		DrawRowDragDrop(panel, line, node);

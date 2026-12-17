@@ -170,7 +170,8 @@ namespace
 		}
 		void Draw(u32 first, u32 count)
 		{
-			m_Draws.push_back({
+			m_Draws.push_back(
+			{
 				.m_Pipeline = m_Pipeline,
 				.m_Mesh = m_Mesh,
 				.m_First = first,
@@ -794,9 +795,11 @@ TEST_CASE("CullMatchesTheBruteForceTest")
 		const core::Sphere sphere =
 		{
 			.m_Center =
-			{ .x = scene.m_Instances.m_BoundsX[row],
-						  .y = scene.m_Instances.m_BoundsY[row],
-						  .z = scene.m_Instances.m_BoundsZ[row] },
+			{
+				.x = scene.m_Instances.m_BoundsX[row],
+				.y = scene.m_Instances.m_BoundsY[row],
+				.z = scene.m_Instances.m_BoundsZ[row],
+			},
 			.m_Radius = scene.m_Instances.m_BoundsRadius[row],
 		};
 
@@ -828,7 +831,8 @@ TEST_CASE("PassMaskFiltersInstances")
 
 TEST_CASE("SortKeyFieldsRoundTrip")
 {
-	const u64 key = rg::MakeSortKey({
+	const u64 key = rg::MakeSortKey(
+	{
 		.m_Pass = 2,
 		.m_Pipeline = 7,
 		.m_Mesh = 1234,
@@ -840,11 +844,12 @@ TEST_CASE("SortKeyFieldsRoundTrip")
 	CHECK(rg::SortKeyMesh(key) == 1234);
 	CHECK
 	(
-		rg::MakeSortKey({ .m_Mesh = 1 }) > rg::MakeSortKey({
-											   .m_Mesh = 0,
-											   .m_Material = 65535,
-											   .m_NormalizedDepth = 1.0f,
-										   })
+		rg::MakeSortKey({ .m_Mesh = 1 }) > rg::MakeSortKey(
+		{
+			.m_Mesh = 0,
+			.m_Material = 65535,
+			.m_NormalizedDepth = 1.0f,
+		})
 	); // mesh outranks material and depth
 
 	CHECK

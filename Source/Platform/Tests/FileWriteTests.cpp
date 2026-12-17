@@ -297,7 +297,8 @@ TEST_CASE("WriteFileAtomically hands a content:// URI to the handler and passes 
 {
 	const WriteHandlerRestore restore;
 	MockTarget mock;
-	platform::SetContentUriHandler({
+	platform::SetContentUriHandler(
+	{
 		.m_Write = WriteMockTarget,
 		.m_UserData = &mock,
 	});

@@ -293,10 +293,14 @@ namespace material
 		}
 
 		std::vector<std::wstring> argumentText =
-		{ L"-E",  Widen(request.m_EntryPoint),
-			L"-T", Widen(request.m_Profile),
+		{
+			L"-E",
+			Widen(request.m_EntryPoint),
+			L"-T",
+			Widen(request.m_Profile),
 			L"-HV",
-												   L"2021" };
+			L"2021",
+		};
 
 		if (request.m_Target == ShaderTarget::SPIRV)
 		{
@@ -311,7 +315,8 @@ namespace material
 			arguments.push_back(text.c_str());
 		}
 
-		DxcBuffer source{
+		DxcBuffer source
+		{
 			.Ptr = request.m_Hlsl.data(),
 			.Size = request.m_Hlsl.size(),
 			.Encoding = DXC_CP_UTF8,

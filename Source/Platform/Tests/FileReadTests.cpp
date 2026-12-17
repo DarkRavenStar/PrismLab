@@ -292,7 +292,8 @@ TEST_CASE("ReadWholeFile collects the pieces of a content:// handler")
 		mock.m_Content.push_back(static_cast<char>(i));
 	}
 
-	platform::SetContentUriHandler({
+	platform::SetContentUriHandler(
+	{
 		.m_Read = ReadMockContent,
 		.m_UserData = &mock,
 	});
@@ -314,7 +315,8 @@ TEST_CASE("ReadWholeFile passes on a content:// handler's error and leaves the b
 	const ReadHandlerRestore restore;
 	MockContent mock;
 	mock.m_Content = "partial content";
-	platform::SetContentUriHandler({
+	platform::SetContentUriHandler(
+	{
 		.m_Read = ReadMockContent,
 		.m_UserData = &mock,
 	});

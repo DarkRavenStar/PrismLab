@@ -54,11 +54,13 @@ namespace render
 	CullView MakeCullView(const core::Mat4& viewProjection, core::Vec3 cameraPosition, f32 farDistance, PassType pass)
 	{
 		return
-		{ .m_Frustum = ExtractFrustum(viewProjection),
-				 .m_ViewProjection = viewProjection,
-				 .m_CameraPosition = cameraPosition,
-				 .m_FarDistance = farDistance,
-				 .m_Pass = pass };
+		{
+			.m_Frustum = ExtractFrustum(viewProjection),
+			.m_ViewProjection = viewProjection,
+			.m_CameraPosition = cameraPosition,
+			.m_FarDistance = farDistance,
+			.m_Pass = pass,
+		};
 	}
 
 	// What: packs pass | pipeline | mesh | level of detail | material | depth into one 64-bit integer (field widths: KEY_BITS_* and KEY_SHIFT_* in Cull.h).
@@ -181,19 +183,26 @@ namespace render
 		{
 			const u32 row = visibleRows[i];
 			const core::Vec3 delta =
-			{ .x = table.m_BoundsX[row] - view.m_CameraPosition.x,
-									   .y = table.m_BoundsY[row] - view.m_CameraPosition.y,
-									   .z = table.m_BoundsZ[row] - view.m_CameraPosition.z };
+			{
+				.x = table.m_BoundsX[row] - view.m_CameraPosition.x,
+				.y = table.m_BoundsY[row] - view.m_CameraPosition.y,
+				.z = table.m_BoundsZ[row] - view.m_CameraPosition.z,
+			};
 
 			const u32 materialIndex = table.m_Material[row];
 			items[i] =
-			{ .m_Key = MakeSortKey({ .m_Pass = pass,
-												.m_Pipeline = materials.m_Pool.m_Items[materialIndex].m_Pipeline,
-												.m_Mesh = table.m_Mesh[row],
-												.m_Lod = SelectInstanceLOD(table, view, row),
-												.m_Material = materialIndex,
-												.m_NormalizedDepth = Length(delta) * inverseFar }),
-						 .m_InstanceRow = row };
+			{
+				.m_Key = MakeSortKey(
+				{
+					.m_Pass = pass,
+					.m_Pipeline = materials.m_Pool.m_Items[materialIndex].m_Pipeline,
+					.m_Mesh = table.m_Mesh[row],
+					.m_Lod = SelectInstanceLOD(table, view, row),
+					.m_Material = materialIndex,
+					.m_NormalizedDepth = Length(delta) * inverseFar,
+				}),
+				.m_InstanceRow = row,
+			};
 		}
 	}
 

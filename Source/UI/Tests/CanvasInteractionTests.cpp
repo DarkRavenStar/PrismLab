@@ -385,7 +385,8 @@ namespace
 	{
 		canvas.m_Sockets.push_back({ .m_Name = "Out", .m_Type = ui::SocketType::FLOAT });
 		canvas.m_Sockets.push_back({ .m_Name = "In", .m_Type = ui::SocketType::FLOAT });
-		canvas.m_Nodes.push_back({
+		canvas.m_Nodes.push_back(
+		{
 			.m_Title = "Free",
 			.m_Position = FREE_NODE_POSITION,
 			.m_FirstSocket = FREE_NODE_OUTPUT,
@@ -1577,7 +1578,8 @@ TEST_CASE("MSDF canvas text clips glyph geometry and brackets it with callbacks"
 	atlas.m_Width = 100;
 	atlas.m_Height = 100;
 	atlas.m_AscentEm = 1.0f;
-	atlas.m_Glyphs.push_back({
+	atlas.m_Glyphs.push_back(
+	{
 		.m_Codepoint = 'A',
 		.m_AdvanceEm = 1.0f,
 		.m_LeftEm = 0.0f,
@@ -1662,7 +1664,8 @@ namespace
 		atlas.m_Width = 100;
 		atlas.m_Height = 100;
 		atlas.m_AscentEm = 1.0f;
-		atlas.m_Glyphs.push_back({
+		atlas.m_Glyphs.push_back(
+		{
 			.m_Codepoint = '?',
 			.m_AdvanceEm = 1.0f,
 			.m_LeftEm = 0.0f,
@@ -2019,7 +2022,8 @@ namespace
 		const u32 outputSocket = static_cast<u32>(canvas.m_Sockets.size());
 		canvas.m_Sockets.push_back({ .m_Name = "Out", .m_Type = ui::SocketType::FLOAT });
 		canvas.m_Sockets.push_back({ .m_Name = "In", .m_Type = ui::SocketType::FLOAT });
-		canvas.m_Nodes.push_back({
+		canvas.m_Nodes.push_back(
+		{
 			.m_Title = "Card",
 			.m_Flags = ui::NODE_SHOW_PREVIEW,
 			.m_Position = position,
@@ -2460,7 +2464,8 @@ namespace
 			node.m_OutputCount = 1;
 			node.m_InputCount = isReroute ? 1 : 2;
 			graph.m_Sockets.push_back({ .m_Name = "Out", .m_Type = ui::SocketType::FLOAT });
-			graph.m_Sockets.push_back({
+			graph.m_Sockets.push_back(
+			{
 				.m_Name = "A",
 				.m_Type = ui::SocketType::FLOAT,
 				.m_Value = 0.5f,
@@ -2468,7 +2473,8 @@ namespace
 
 			if (!isReroute)
 			{
-				graph.m_Sockets.push_back({
+				graph.m_Sockets.push_back(
+				{
 					.m_Name = "B",
 					.m_Type = ui::SocketType::FLOAT,
 					.m_Value = 0.25f,
@@ -2634,15 +2640,23 @@ namespace
 			CompareHitTests
 			(
 				scene,
-				{ .x = visible.min.x + (random.Next() * 1.3f - 0.15f) * size.x,
-				  .y = visible.min.y + (random.Next() * 1.3f - 0.15f) * size.y },
+				{
+					.x = visible.min.x + (random.Next() * 1.3f - 0.15f) * size.x,
+					.y = visible.min.y + (random.Next() * 1.3f - 0.15f) * size.y,
+				},
 				counts
 			);
 		}
 
 		const f32 edges[] =
 		{
-			0.0f, 0.001f, -0.001f, 3.0f, -3.0f, scene.m_PinRadius, -scene.m_PinRadius,
+			0.0f,
+			0.001f,
+			-0.001f,
+			3.0f,
+			-3.0f,
+			scene.m_PinRadius,
+			-scene.m_PinRadius,
 		};
 
 		for (u32 n = 0; n < view.m_Nodes.size(); n += nodeStride)

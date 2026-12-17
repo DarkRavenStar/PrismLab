@@ -157,7 +157,8 @@ TEST_CASE("KnownLookAtMatrices")
 		const core::Vec4 origin = core::Multiply
 		(
 			view,
-			core::Vec4{
+			core::Vec4
+			{
 				.x = 0,
 				.y = 0,
 				.z = 0,
@@ -218,7 +219,8 @@ TEST_CASE("KnownProductsAndTransforms")
 	const core::Vec4 moved = core::Multiply
 	(
 		core::Multiply(a, scale),
-		core::Vec4{
+		core::Vec4
+		{
 			.x = 1,
 			.y = 1,
 			.z = 1,
@@ -329,12 +331,14 @@ TEST_CASE("KnownFrustumPlanesAndSphereCases")
 
 	const f32 h = 0.70710678f;
 	const f32 expectedPlanes[6][4] =
-	{ { h, 0, -h, 0 },
-	{ -h, 0, -h, 0 },
-	{ 0, h, -h, 0 },
-									   { 0, -h, -h, 0 },
-									   { 0, 0, -1, -1 },
-									   { 0, 0, 1, 3 } };
+	{
+		{ h, 0, -h, 0 },
+		{ -h, 0, -h, 0 },
+		{ 0, h, -h, 0 },
+		{ 0, -h, -h, 0 },
+		{ 0, 0, -1, -1 },
+		{ 0, 0, 1, 3 },
+	};
 
 	for (u32 plane = 0; plane < 6; ++plane)
 	{
@@ -360,110 +364,112 @@ TEST_CASE("KnownFrustumPlanesAndSphereCases")
 		bool m_IsInside;
 	};
 	const Case cases[] =
-	{ {
-							   .m_Sphere=
-							   {
-								   .m_Center=
-								   {
-								       .x=0,
-								       .y=0,
-								       .z=-2,
-								   },
-								   .m_Radius=0.1f,
-							   },
-							   .m_IsInside=true,
-						   },
-						   {
-							   .m_Sphere=
-							   {
-								   .m_Center=
-								   {
-								       .x=-5,
-								       .y=0,
-								       .z=-2,
-								   },
-								   .m_Radius=0.1f,
-							   },
-							   .m_IsInside=false,
-						   },
-						   {
-							   .m_Sphere=
-							   {
-								   .m_Center=
-								   {
-								       .x=0,
-								       .y=0,
-								       .z=-0.5f,
-								   },
-								   .m_Radius=0.1f,
-							   },
-							   .m_IsInside=false,
-						   },
-						   {
-							   .m_Sphere=
-							   {
-								   .m_Center=
-								   {
-								       .x=0,
-								       .y=0,
-								       .z=-0.95f,
-								   },
-								   .m_Radius=0.1f,
-							   },
-							   .m_IsInside=true,
-						   },
-						   {
-							   .m_Sphere=
-							   {
-								   .m_Center=
-								   {
-								       .x=0,
-								       .y=0,
-								       .z=-3.05f,
-								   },
-								   .m_Radius=0.1f,
-							   },
-							   .m_IsInside=true,
-						   },
-						   {
-							   .m_Sphere=
-							   {
-								   .m_Center=
-								   {
-								       .x=0,
-								       .y=0,
-								       .z=-3.5f,
-								   },
-								   .m_Radius=0.1f,
-							   },
-							   .m_IsInside=false,
-						   },
-						   {
-							   .m_Sphere=
-							   {
-								   .m_Center=
-								   {
-								       .x=0,
-								       .y=5,
-								       .z=-2,
-								   },
-								   .m_Radius=0.1f,
-							   },
-							   .m_IsInside=false,
-						   },
-						   {
-							   .m_Sphere=
-							   {
-								   .m_Center=
-								   {
-								       .x=1.9f,
-								       .y=0,
-								       .z=-2,
-								   },
-								   .m_Radius=0.1f,
-							   },
-							   .m_IsInside=true,
-						   } };
+	{
+		{
+			.m_Sphere=
+			{
+				.m_Center=
+				{
+					.x=0,
+					.y=0,
+					.z=-2,
+				},
+				.m_Radius=0.1f,
+			},
+			.m_IsInside=true,
+		},
+		{
+			.m_Sphere=
+			{
+				.m_Center=
+				{
+					.x=-5,
+					.y=0,
+					.z=-2,
+				},
+				.m_Radius=0.1f,
+			},
+			.m_IsInside=false,
+		},
+		{
+			.m_Sphere=
+			{
+				.m_Center=
+				{
+					.x=0,
+					.y=0,
+					.z=-0.5f,
+				},
+				.m_Radius=0.1f,
+			},
+			.m_IsInside=false,
+		},
+		{
+			.m_Sphere=
+			{
+				.m_Center=
+				{
+					.x=0,
+					.y=0,
+					.z=-0.95f,
+				},
+				.m_Radius=0.1f,
+			},
+			.m_IsInside=true,
+		},
+		{
+			.m_Sphere=
+			{
+				.m_Center=
+				{
+					.x=0,
+					.y=0,
+					.z=-3.05f,
+				},
+				.m_Radius=0.1f,
+			},
+			.m_IsInside=true,
+		},
+		{
+			.m_Sphere=
+			{
+				.m_Center=
+				{
+					.x=0,
+					.y=0,
+					.z=-3.5f,
+				},
+				.m_Radius=0.1f,
+			},
+			.m_IsInside=false,
+		},
+		{
+			.m_Sphere=
+			{
+				.m_Center=
+				{
+					.x=0,
+					.y=5,
+					.z=-2,
+				},
+				.m_Radius=0.1f,
+			},
+			.m_IsInside=false,
+		},
+		{
+			.m_Sphere=
+			{
+				.m_Center=
+				{
+					.x=1.9f,
+					.y=0,
+					.z=-2,
+				},
+				.m_Radius=0.1f,
+			},
+			.m_IsInside=true,
+		},
+	};
 
 	for (const Case& test : cases)
 	{

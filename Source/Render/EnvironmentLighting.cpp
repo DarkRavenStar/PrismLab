@@ -85,13 +85,15 @@ namespace render
 		textures.m_BackgroundCube = CreateTexture
 		(
 			device,
-			{ .m_DebugName = "EnvironmentBackground",
-			  .m_Width = ibl.m_BackgroundSize,
-			  .m_Height = ibl.m_BackgroundSize,
-			  .m_Format = TextureFormat::RGBA16F,
-			  .m_Type = TextureType::TEXTURE_CUBE,
-			  .m_MipLevels = 1,
-			  .m_IsSampledOnly = true }
+			{
+				.m_DebugName = "EnvironmentBackground",
+				.m_Width = ibl.m_BackgroundSize,
+				.m_Height = ibl.m_BackgroundSize,
+				.m_Format = TextureFormat::RGBA16F,
+				.m_Type = TextureType::TEXTURE_CUBE,
+				.m_MipLevels = 1,
+				.m_IsSampledOnly = true,
+			}
 		);
 
 		const size_t backgroundFaceTexels = static_cast<size_t>(ibl.m_BackgroundSize) * ibl.m_BackgroundSize;
@@ -193,23 +195,27 @@ namespace render
 		textures.m_SpecularCube = CreateTexture
 		(
 			device,
-			{ .m_DebugName = "EnvironmentSpecular",
-			  .m_Width = ibl.m_SpecularSize,
-			  .m_Height = ibl.m_SpecularSize,
-			  .m_Format = TextureFormat::RG11B10F,
-			  .m_Type = TextureType::TEXTURE_CUBE,
-			  .m_MipLevels = ibl.m_SpecularMipCount,
-			  .m_IsSampledOnly = true }
+			{
+				.m_DebugName = "EnvironmentSpecular",
+				.m_Width = ibl.m_SpecularSize,
+				.m_Height = ibl.m_SpecularSize,
+				.m_Format = TextureFormat::RG11B10F,
+				.m_Type = TextureType::TEXTURE_CUBE,
+				.m_MipLevels = ibl.m_SpecularMipCount,
+				.m_IsSampledOnly = true,
+			}
 		);
 
 		textures.m_BrdfLut = CreateTexture
 		(
 			device,
-			{ .m_DebugName = "BrdfTable",
-			  .m_Width = ibl.m_LutSize,
-			  .m_Height = ibl.m_LutSize,
-			  .m_Format = TextureFormat::RG16F,
-			  .m_IsSampledOnly = true }
+			{
+				.m_DebugName = "BrdfTable",
+				.m_Width = ibl.m_LutSize,
+				.m_Height = ibl.m_LutSize,
+				.m_Format = TextureFormat::RG16F,
+				.m_IsSampledOnly = true,
+			}
 		);
 
 		const bool isSpecularNull = core::IsNullHandle(textures.m_SpecularCube);

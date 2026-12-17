@@ -114,7 +114,8 @@ namespace
 
 		using AppendContext = AppendState<Destination, ResizeFunction, DataFunction>;
 
-		AppendContext context{
+		AppendContext context
+		{
 			.m_Destination = &destination,
 			.m_Resize = &Resize,
 			.m_Data = &Data,

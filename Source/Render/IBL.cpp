@@ -71,15 +71,17 @@ namespace
 	void TangentFrame(core::Vec3 normal, core::Vec3& tangent, core::Vec3& bitangent)
 	{
 		const core::Vec3 up = std::fabs(normal.y) < 0.999f
-			? core::Vec3{
-			    .x = 0.0f,
-			    .y = 1.0f,
-			    .z = 0.0f,
+			? core::Vec3
+			{
+				.x = 0.0f,
+				.y = 1.0f,
+				.z = 0.0f,
 			}
-			: core::Vec3{
-			    .x = 1.0f,
-			    .y = 0.0f,
-			    .z = 0.0f,
+			: core::Vec3
+			{
+				.x = 1.0f,
+				.y = 0.0f,
+				.z = 0.0f,
 			};
 
 		tangent = Normalize(Cross(up, normal));
@@ -556,31 +558,39 @@ namespace
 				// the cubic overshoot below zero next to it, a black ring, and the inverse below restores the range.
 				const f32 weight = weightsX[tapX] * weightsY[tapY];
 				const core::Vec3 compressed =
-				{ .x = pixel[0] / (1.0f + pixel[0]),
-												.y = pixel[1] / (1.0f + pixel[1]),
-												.z = pixel[2] / (1.0f + pixel[2]) };
+				{
+					.x = pixel[0] / (1.0f + pixel[0]),
+					.y = pixel[1] / (1.0f + pixel[1]),
+					.z = pixel[2] / (1.0f + pixel[2]),
+				};
 
 				smooth = smooth + compressed * weight;
 
 				if ((tapX == 1 || tapX == 2) && (tapY == 1 || tapY == 2))
 				{
 					lowest =
-					{ .x = std::fmin(lowest.x, compressed.x),
-							   .y = std::fmin(lowest.y, compressed.y),
-							   .z = std::fmin(lowest.z, compressed.z) };
+					{
+						.x = std::fmin(lowest.x, compressed.x),
+						.y = std::fmin(lowest.y, compressed.y),
+						.z = std::fmin(lowest.z, compressed.z),
+					};
 
 					highest =
-					{ .x = std::fmax(highest.x, compressed.x),
-								.y = std::fmax(highest.y, compressed.y),
-								.z = std::fmax(highest.z, compressed.z) };
+					{
+						.x = std::fmax(highest.x, compressed.x),
+						.y = std::fmax(highest.y, compressed.y),
+						.z = std::fmax(highest.z, compressed.z),
+					};
 				}
 			}
 		}
 
 		return
-		{ .x = RestoreCompressed(smooth.x, lowest.x, highest.x),
-				 .y = RestoreCompressed(smooth.y, lowest.y, highest.y),
-				 .z = RestoreCompressed(smooth.z, lowest.z, highest.z) };
+		{
+			.x = RestoreCompressed(smooth.x, lowest.x, highest.x),
+			.y = RestoreCompressed(smooth.y, lowest.y, highest.y),
+			.z = RestoreCompressed(smooth.z, lowest.z, highest.z),
+		};
 	}
 
 	// Bilinear lookup of an equirectangular image at (u, v), wrapping around in longitude.
@@ -605,7 +615,8 @@ namespace
 
 			const f32* pixel = rgb + (static_cast<size_t>(cy) * width + static_cast<size_t>(cx)) * 3;
 			value = value +
-				core::Vec3{
+				core::Vec3
+				{
 					.x = pixel[0],
 					.y = pixel[1],
 					.z = pixel[2],
@@ -885,11 +896,13 @@ namespace render
 	IBLDesc MakeShowcaseIBLDesc()
 	{
 		return
-		{ .m_SpecularSize = 256,
-				 .m_SpecularMipCount = 9,
-				 .m_SpecularSampleCount = 128,
-				 .m_LutSize = 64,
-				 .m_BrdfLutSampleCount = 128 };
+		{
+			.m_SpecularSize = 256,
+			.m_SpecularMipCount = 9,
+			.m_SpecularSampleCount = 128,
+			.m_LutSize = 64,
+			.m_BrdfLutSampleCount = 128,
+		};
 	}
 
 	void EvaluateShBasis(core::Vec3 direction, f32 (&basis)[render::SH_COEFFICIENT_COUNT])
@@ -967,9 +980,14 @@ namespace render
 
 		const f32 lobe[render::SH_COEFFICIENT_COUNT] =
 		{
-			core::PI,        2.0f * core::PI / 3.0f, 2.0f * core::PI / 3.0f, 2.0f * core::PI / 3.0f,
+			core::PI,
+			2.0f * core::PI / 3.0f,
+			2.0f * core::PI / 3.0f,
+			2.0f * core::PI / 3.0f,
 			core::PI / 4.0f,
-			core::PI / 4.0f, core::PI / 4.0f,        core::PI / 4.0f,
+			core::PI / 4.0f,
+			core::PI / 4.0f,
+			core::PI / 4.0f,
 			core::PI / 4.0f,
 		};
 

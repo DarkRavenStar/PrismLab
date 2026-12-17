@@ -390,7 +390,8 @@ namespace codeformat
 		const FormatOptions& options
 	);
 
-	void WrappedListPass(const SourceText&, const TokenTable&, const StructureQuery&, TokenRange, EditTable&, const FormatOptions&);
+	void
+	WrappedListPass(const SourceText&, const TokenTable&, const StructureQuery&, TokenRange, EditTable&, const FormatOptions&);
 
 	void ExpandInitializerPass
 	(

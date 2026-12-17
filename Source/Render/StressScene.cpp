@@ -67,9 +67,12 @@ namespace render
 
 			const f32 scale = MIN_SCALE + (MAX_SCALE - MIN_SCALE) * rng.NextUnitFloat();
 			const f32 yaw = rng.NextUnitFloat() * 2.0f * core::PI;
-			out.push_back({ .m_Shape = rng.Next() % COUNT,
-							.m_Material = rng.Next() % std::max(desc.m_MaterialVariantCount, 1u),
-							.m_WorldFromLocal = MakeAffine(position, yaw, scale) });
+			out.push_back(
+			{
+				.m_Shape = rng.Next() % COUNT,
+				.m_Material = rng.Next() % std::max(desc.m_MaterialVariantCount, 1u),
+				.m_WorldFromLocal = MakeAffine(position, yaw, scale),
+			});
 		}
 
 		return out;
@@ -167,9 +170,11 @@ namespace render
 			(
 				scene.m_Instances,
 				scene.m_Meshes,
-				{ .m_Mesh = scene.m_MeshSlots[slot],
-				  .m_Material = scene.m_MaterialHandles[source.m_Material],
-				  .m_WorldFromLocal = source.m_WorldFromLocal }
+				{
+					.m_Mesh = scene.m_MeshSlots[slot],
+					.m_Material = scene.m_MaterialHandles[source.m_Material],
+					.m_WorldFromLocal = source.m_WorldFromLocal,
+				}
 			);
 		}
 

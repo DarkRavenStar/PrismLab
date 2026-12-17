@@ -32,11 +32,14 @@ namespace
 	// EXT_meshopt_compression is not in the list: GltfImportOptions::m_AreMeshoptViewsDecoded decides (GltfMeshopt.h).
 	const char* const IMPLEMENTED_EXTENSIONS[] =
 	{
-		"KHR_texture_transform",   "KHR_materials_emissive_strength",
+		"KHR_texture_transform",
+		"KHR_materials_emissive_strength",
 		"KHR_materials_ior",
 		"KHR_materials_specular",
-		"KHR_materials_clearcoat", "KHR_lights_punctual",
-		"KHR_mesh_quantization",   "KHR_materials_sheen",
+		"KHR_materials_clearcoat",
+		"KHR_lights_punctual",
+		"KHR_mesh_quantization",
+		"KHR_materials_sheen",
 	};
 
 	// A generated vertex normal shorter than this (squared) is treated as zero: the faces around the vertex have no area, or
@@ -243,7 +246,8 @@ namespace
 				render::ModelAsset& model = *context.m_Model;
 				packed.m_Slot.m_Image = static_cast<u32>(model.m_Images.size());
 				model.m_Images.emplace_back();
-				context.m_DerivedImages.push_back({
+				context.m_DerivedImages.push_back(
+				{
 					.m_Source = primarySlot.m_Image,
 					.m_ChannelSource = secondarySlot.m_Image,
 					.m_Channel = channel,
@@ -1218,9 +1222,11 @@ namespace
 		);
 
 		const core::Vec3 along =
-		{ .x = -worldFromLocal.m_Values[2],
-								   .y = -worldFromLocal.m_Values[6],
-								   .z = -worldFromLocal.m_Values[10] };
+		{
+			.x = -worldFromLocal.m_Values[2],
+			.y = -worldFromLocal.m_Values[6],
+			.z = -worldFromLocal.m_Values[10],
+		};
 
 		light.m_Direction = core::Normalize(along);
 		light.m_CastsShadow = light.m_Type == render::LightType::DIRECTIONAL;
@@ -1314,7 +1320,8 @@ namespace
 	// children in ModelAsset::m_Nodes. On its own stack: a file may chain more nodes than the call stack has room for.
 	void ImportNodeTree(ImportContext& context, const cgltf_node& root)
 	{
-		std::vector<PendingNode> pending{
+		std::vector<PendingNode> pending
+		{
 			{ .m_Node = &root, .m_Parent = render::NO_INDEX },
 		};
 
@@ -1648,7 +1655,8 @@ namespace render
 	{
 		model = render::ModelAsset{};
 		report = render::GltfReport{};
-		core::LibraryAllocator adaptor{
+		core::LibraryAllocator adaptor
+		{
 			.m_Allocator = options.m_Allocator,
 		}; // outlives `parsed`: cgltf_free runs below
 
@@ -1688,7 +1696,8 @@ namespace render
 		// cgltf wants a file path to resolve relative buffer URIs; a placeholder name in the directory does the job.
 		const std::string fakePath = context.m_BaseDirectory + "model.gltf";
 		// External buffer files are read through a reader that refuses URIs leaving the model's folder, as images are.
-		BufferFileScope bufferScope{
+		BufferFileScope bufferScope
+		{
 			.m_BaseDirectory = &context.m_BaseDirectory,
 			.m_RefusedUri = {},
 		};

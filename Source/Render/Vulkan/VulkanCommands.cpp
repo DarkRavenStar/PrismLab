@@ -49,9 +49,11 @@ namespace
 		};
 
 		const VkDependencyInfo dependency =
-		{ .sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO,
-											  .memoryBarrierCount = 1,
-											  .pMemoryBarriers = &barrier };
+		{
+			.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO,
+			.memoryBarrierCount = 1,
+			.pMemoryBarriers = &barrier,
+		};
 
 		vkCmdPipelineBarrier2(commandBuffer, &dependency);
 	}
@@ -60,17 +62,20 @@ namespace
 	void HostReadBarrier(VkCommandBuffer commandBuffer)
 	{
 		const VkMemoryBarrier2 barrier =
-		{ .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
-										   .srcStageMask =
-			VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,
-										   .srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT,
-										   .dstStageMask = VK_PIPELINE_STAGE_2_HOST_BIT,
-										   .dstAccessMask = VK_ACCESS_2_HOST_READ_BIT };
+		{
+			.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
+			.srcStageMask = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,
+			.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT,
+			.dstStageMask = VK_PIPELINE_STAGE_2_HOST_BIT,
+			.dstAccessMask = VK_ACCESS_2_HOST_READ_BIT,
+		};
 
 		const VkDependencyInfo dependency =
-		{ .sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO,
-											  .memoryBarrierCount = 1,
-											  .pMemoryBarriers = &barrier };
+		{
+			.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO,
+			.memoryBarrierCount = 1,
+			.pMemoryBarriers = &barrier,
+		};
 
 		vkCmdPipelineBarrier2(commandBuffer, &dependency);
 	}
@@ -95,7 +100,8 @@ namespace
 		}
 
 		texture.m_FirstLayoutChange = static_cast<u32>(vk.m_RecordedLayoutChanges.size());
-		vk.m_RecordedLayoutChanges.push_back({
+		vk.m_RecordedLayoutChanges.push_back(
+		{
 			.m_TextureSlot = textureSlot,
 			.m_Image = texture.m_Image,
 			.m_PreviousLayout = texture.m_Layout,
@@ -155,17 +161,21 @@ namespace
 			.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
 			.image = texture.m_Image,
 			.subresourceRange =
-			{ .aspectMask = texture.m_Aspect,
-								  .baseMipLevel = 0,
-								  .levelCount = VK_REMAINING_MIP_LEVELS,
-								  .baseArrayLayer = 0,
-								  .layerCount = VK_REMAINING_ARRAY_LAYERS },
+			{
+				.aspectMask = texture.m_Aspect,
+				.baseMipLevel = 0,
+				.levelCount = VK_REMAINING_MIP_LEVELS,
+				.baseArrayLayer = 0,
+				.layerCount = VK_REMAINING_ARRAY_LAYERS,
+			},
 		};
 
 		const VkDependencyInfo dependency =
-		{ .sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO,
-											  .imageMemoryBarrierCount = 1,
-											  .pImageMemoryBarriers = &barrier };
+		{
+			.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO,
+			.imageMemoryBarrierCount = 1,
+			.pImageMemoryBarriers = &barrier,
+		};
 
 		vkCmdPipelineBarrier2(vk.m_CommandBuffer, &dependency);
 		SetTrackedLayout(vk, texture, layout);
@@ -347,8 +357,10 @@ namespace
 
 		FlushMapped(vk, GetCurrentFrameDataRing(vk).m_Allocation, 0, vk.m_FrameDataOffset);
 		VkSemaphoreSubmitInfo wait =
-		{ .sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO,
-									   .stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT };
+		{
+			.sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO,
+			.stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+		};
 
 		u32 waitCount = 0;
 		const bool isCompute = &queue == &vk.m_Compute;
@@ -371,12 +383,12 @@ namespace
 		// wait on it hang.
 		const u64 signalValue = queue.m_TimelineValue + 1;
 		const VkSemaphoreSubmitInfo signal =
-		{ .sType =
-			VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO,
-											   .semaphore = queue.m_Timeline,
-											   .value = signalValue,
-											   .stageMask =
-			VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT };
+		{
+			.sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO,
+			.semaphore = queue.m_Timeline,
+			.value = signalValue,
+			.stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+		};
 
 		const VkCommandBufferSubmitInfo commandInfo =
 		{
@@ -385,13 +397,15 @@ namespace
 		};
 
 		const VkSubmitInfo2 submit =
-		{ .sType = VK_STRUCTURE_TYPE_SUBMIT_INFO_2,
-									   .waitSemaphoreInfoCount = waitCount,
-									   .pWaitSemaphoreInfos = &wait,
-									   .commandBufferInfoCount = 1,
-									   .pCommandBufferInfos = &commandInfo,
-									   .signalSemaphoreInfoCount = 1,
-									   .pSignalSemaphoreInfos = &signal };
+		{
+			.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO_2,
+			.waitSemaphoreInfoCount = waitCount,
+			.pWaitSemaphoreInfos = &wait,
+			.commandBufferInfoCount = 1,
+			.pCommandBufferInfos = &commandInfo,
+			.signalSemaphoreInfoCount = 1,
+			.pSignalSemaphoreInfos = &signal,
+		};
 
 		const bool isFailureOrdered =
 			std::exchange(isCompute ? vk.m_Faults.m_ShouldFailComputeSubmit
@@ -432,10 +446,12 @@ namespace
 	bool WaitForQueueValue(render::vulkan::VulkanDevice& vk, const render::vulkan::CommandQueue& queue, u64 value)
 	{
 		const VkSemaphoreWaitInfo info =
-		{ .sType = VK_STRUCTURE_TYPE_SEMAPHORE_WAIT_INFO,
-										   .semaphoreCount = 1,
-										   .pSemaphores = &queue.m_Timeline,
-										   .pValues = &value };
+		{
+			.sType = VK_STRUCTURE_TYPE_SEMAPHORE_WAIT_INFO,
+			.semaphoreCount = 1,
+			.pSemaphores = &queue.m_Timeline,
+			.pValues = &value,
+		};
 
 		const VkResult waited = vkWaitSemaphores(vk.m_Device, &info, WAIT_FOREVER);
 
@@ -802,11 +818,13 @@ namespace
 			};
 
 			out.m_Writes[i] =
-			{ .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-								.dstBinding = i,
-								.descriptorCount = 1,
-								.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-								.pImageInfo = &out.m_Images[i] };
+			{
+				.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+				.dstBinding = i,
+				.descriptorCount = 1,
+				.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+				.pImageInfo = &out.m_Images[i],
+			};
 		}
 
 		return true;
@@ -831,11 +849,13 @@ namespace
 				.imageLayout = VK_IMAGE_LAYOUT_GENERAL };
 
 			out.m_Writes[binding] =
-			{ .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-									  .dstBinding = binding,
-									  .descriptorCount = 1,
-									  .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,
-									  .pImageInfo = &out.m_Images[binding] };
+			{
+				.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+				.dstBinding = binding,
+				.descriptorCount = 1,
+				.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,
+				.pImageInfo = &out.m_Images[binding],
+			};
 		}
 
 		return true;
@@ -865,11 +885,13 @@ namespace
 			};
 
 			out.m_Writes[imageCount + i] =
-			{ .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-											 .dstBinding = imageCount + i,
-											 .descriptorCount = 1,
-											 .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
-											 .pBufferInfo = &out.m_BufferInfos[i] };
+			{
+				.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+				.dstBinding = imageCount + i,
+				.descriptorCount = 1,
+				.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
+				.pBufferInfo = &out.m_BufferInfos[i],
+			};
 		}
 
 		return true;
@@ -1015,11 +1037,13 @@ namespace
 				(
 					device,
 					pipeline.m_SetLayouts[stageSets.m_ResourceSet],
-					{ .m_Textures = bindings.m_Textures,
-					  .m_Samplers = bindings.m_Samplers,
-					  .m_TextureCount = resourceKey.m_SamplerCount,
-					  .m_Buffers = bindings.m_StorageBuffers,
-					  .m_BufferCount = resourceKey.m_StorageBufferCount }
+					{
+						.m_Textures = bindings.m_Textures,
+						.m_Samplers = bindings.m_Samplers,
+						.m_TextureCount = resourceKey.m_SamplerCount,
+						.m_Buffers = bindings.m_StorageBuffers,
+						.m_BufferCount = resourceKey.m_StorageBufferCount,
+					}
 				);
 
 				if (set == VK_NULL_HANDLE)
@@ -1115,11 +1139,13 @@ namespace
 			(
 				device,
 				pipeline.m_SetLayouts[render::vulkan::COMPUTE_SET_READ_ONLY],
-				{ .m_Textures = bindings.m_Textures,
-				  .m_Samplers = bindings.m_Samplers,
-				  .m_TextureCount = readOnlyKey.m_SamplerCount,
-				  .m_Buffers = bindings.m_StorageBuffers,
-				  .m_BufferCount = readOnlyKey.m_StorageBufferCount }
+				{
+					.m_Textures = bindings.m_Textures,
+					.m_Samplers = bindings.m_Samplers,
+					.m_TextureCount = readOnlyKey.m_SamplerCount,
+					.m_Buffers = bindings.m_StorageBuffers,
+					.m_BufferCount = readOnlyKey.m_StorageBufferCount,
+				}
 			);
 		}
 
@@ -1137,10 +1163,12 @@ namespace
 			(
 				device,
 				pipeline.m_SetLayouts[render::vulkan::COMPUTE_SET_READ_WRITE],
-				{ .m_StorageTextures = vk.m_ComputeReadWriteTextures,
-				  .m_StorageTextureCount = readWriteKey.m_StorageImageCount,
-				  .m_Buffers = vk.m_ComputeReadWrite,
-				  .m_BufferCount = readWriteKey.m_StorageBufferCount }
+				{
+					.m_StorageTextures = vk.m_ComputeReadWriteTextures,
+					.m_StorageTextureCount = readWriteKey.m_StorageImageCount,
+					.m_Buffers = vk.m_ComputeReadWrite,
+					.m_BufferCount = readWriteKey.m_StorageBufferCount,
+				}
 			);
 		}
 
@@ -1409,14 +1437,20 @@ namespace
 				.m_Vulkan = VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT },
 			{ .m_Stage = render::PipelineStageFlags::FRAGMENT_SHADER,
 				.m_Vulkan = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT },
-			{ .m_Stage = render::PipelineStageFlags::EARLY_FRAGMENT_TESTS,
-			  .m_Vulkan = VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT },
-			{ .m_Stage = render::PipelineStageFlags::LATE_FRAGMENT_TESTS,
-			  .m_Vulkan = VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT },
-			{ .m_Stage = render::PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT,
-			  .m_Vulkan = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT },
+			{
+				.m_Stage = render::PipelineStageFlags::EARLY_FRAGMENT_TESTS,
+				.m_Vulkan = VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT,
+			},
+			{
+				.m_Stage = render::PipelineStageFlags::LATE_FRAGMENT_TESTS,
+				.m_Vulkan = VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
+			},
+			{
+				.m_Stage = render::PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT,
+				.m_Vulkan = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+			},
 			{ .m_Stage = render::PipelineStageFlags::COMPUTE_SHADER,
-			  	.m_Vulkan = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT },
+				.m_Vulkan = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT },
 			{ .m_Stage = render::PipelineStageFlags::COPY,
 				.m_Vulkan = VK_PIPELINE_STAGE_2_COPY_BIT },
 			{ .m_Stage = render::PipelineStageFlags::ALL_COMMANDS,
@@ -1460,12 +1494,16 @@ namespace
 				.m_Vulkan = VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT },
 			{ .m_Access = render::AccessFlags::COLOR_ATTACHMENT_WRITE,
 				.m_Vulkan = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT },
-			{ .m_Access = render::AccessFlags::DEPTH_ATTACHMENT_READ,
-			  .m_Vulkan = VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT },
-			{ .m_Access = render::AccessFlags::DEPTH_ATTACHMENT_WRITE,
-			  .m_Vulkan = VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT },
+			{
+				.m_Access = render::AccessFlags::DEPTH_ATTACHMENT_READ,
+				.m_Vulkan = VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT,
+			},
+			{
+				.m_Access = render::AccessFlags::DEPTH_ATTACHMENT_WRITE,
+				.m_Vulkan = VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+			},
 			{ .m_Access = render::AccessFlags::TRANSFER_READ,
-			  	.m_Vulkan = VK_ACCESS_2_TRANSFER_READ_BIT },
+				.m_Vulkan = VK_ACCESS_2_TRANSFER_READ_BIT },
 			{ .m_Access = render::AccessFlags::TRANSFER_WRITE,
 				.m_Vulkan = VK_ACCESS_2_TRANSFER_WRITE_BIT },
 			{ .m_Access = render::AccessFlags::MEMORY_READ,
@@ -1732,9 +1770,11 @@ namespace render
 					}
 
 					const VkBufferCopy region =
-					{ .srcOffset = copy.m_SourceOffset,
-												  .dstOffset = copy.m_DestinationOffset,
-												  .size = copy.m_Size };
+					{
+						.srcOffset = copy.m_SourceOffset,
+						.dstOffset = copy.m_DestinationOffset,
+						.size = copy.m_Size,
+					};
 
 					vkCmdCopyBuffer(vk.m_CommandBuffer, frameSlot.m_UploadRing, destination->m_Buffer, 1, &region);
 
@@ -1758,10 +1798,12 @@ namespace render
 					.bufferRowLength = 0,
 					.bufferImageHeight = 0,
 					.imageSubresource =
-					{ .aspectMask = texture->m_Aspect,
-										  .mipLevel = copy.m_TextureMip,
-										  .baseArrayLayer = copy.m_TextureLayer,
-										  .layerCount = 1 },
+					{
+						.aspectMask = texture->m_Aspect,
+						.mipLevel = copy.m_TextureMip,
+						.baseArrayLayer = copy.m_TextureLayer,
+						.layerCount = 1,
+					},
 					.imageOffset = { 0, static_cast<i32>(copy.m_TextureFirstRow), 0 },
 					.imageExtent = { copy.m_TextureWidth, copy.m_TextureHeight, 1 },
 				};
@@ -1885,10 +1927,12 @@ namespace render
 				const VkBufferImageCopy region =
 				{
 					.imageSubresource =
-					{ .aspectMask = texture->m_Aspect,
-										  .mipLevel = 0,
-										  .baseArrayLayer = 0,
-										  .layerCount = 1 },
+					{
+						.aspectMask = texture->m_Aspect,
+						.mipLevel = 0,
+						.baseArrayLayer = 0,
+						.layerCount = 1,
+					},
 					.imageExtent = { record->m_Width, record->m_Height, 1 },
 				};
 
@@ -2120,11 +2164,13 @@ namespace render
 				);
 
 				colors[c] =
-				{ .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
-							  .imageView = texture->m_AttachmentView,
-							  .imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-							  .loadOp = ToVulkanLoadOp(attachment.m_LoadOp),
-							  .storeOp = ToVulkanStoreOp(attachment.m_StoreOp) };
+				{
+					.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
+					.imageView = texture->m_AttachmentView,
+					.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+					.loadOp = ToVulkanLoadOp(attachment.m_LoadOp),
+					.storeOp = ToVulkanStoreOp(attachment.m_StoreOp),
+				};
 
 				std::memcpy(colors[c].clearValue.color.float32, attachment.m_ClearColor, sizeof attachment.m_ClearColor);
 
@@ -2214,16 +2260,18 @@ namespace render
 			const u32 height = extent.m_Height;
 			PushVulkanDebugGroup(device, desc.m_DebugName);
 			const VkRenderingInfo info =
-			{ .sType = VK_STRUCTURE_TYPE_RENDERING_INFO,
-			  .renderArea =
-			  {
-			      { 0, 0 },
-			      { width, height },
-			  },
-			  .layerCount = 1,
-			  .colorAttachmentCount = desc.m_ColorCount,
-			  .pColorAttachments = colors,
-			  .pDepthAttachment = desc.m_HasDepth ? &depth : nullptr };
+			{
+				.sType = VK_STRUCTURE_TYPE_RENDERING_INFO,
+				.renderArea =
+				{
+					{ 0, 0 },
+					{ width, height },
+				},
+				.layerCount = 1,
+				.colorAttachmentCount = desc.m_ColorCount,
+				.pColorAttachments = colors,
+				.pDepthAttachment = desc.m_HasDepth ? &depth : nullptr,
+			};
 
 			vkCmdBeginRendering(vk.m_CommandBuffer, &info);
 			// The flipped viewport of SDL GPU's Vulkan driver: +Y up in clip space, as on Direct3D 12, so one shader serves both.
@@ -3024,23 +3072,27 @@ namespace render
 
 			const VkImageLayout newLayout = ToVulkanLayout(transition.m_After.m_Layout, *texture);
 
-			vk.m_PlannedImageBarriers.push_back({ .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
-												  .srcStageMask = scope.m_SrcStages,
-												  .srcAccessMask = scope.m_SrcAccess,
-												  .dstStageMask = scope.m_DstStages,
-												  .dstAccessMask = scope.m_DstAccess,
-												  .oldLayout = oldLayout,
-												  .newLayout = newLayout,
-												  .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-												  .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-												  .image = texture->m_Image,
-												  .subresourceRange =
-												  {
-												  	.aspectMask = texture->m_Aspect,
-																		.baseMipLevel = 0,
-																		.levelCount = VK_REMAINING_MIP_LEVELS,
-																		.baseArrayLayer = 0,
-																		.layerCount = VK_REMAINING_ARRAY_LAYERS } });
+			vk.m_PlannedImageBarriers.push_back(
+			{
+				.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
+				.srcStageMask = scope.m_SrcStages,
+				.srcAccessMask = scope.m_SrcAccess,
+				.dstStageMask = scope.m_DstStages,
+				.dstAccessMask = scope.m_DstAccess,
+				.oldLayout = oldLayout,
+				.newLayout = newLayout,
+				.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+				.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+				.image = texture->m_Image,
+				.subresourceRange =
+				{
+					.aspectMask = texture->m_Aspect,
+					.baseMipLevel = 0,
+					.levelCount = VK_REMAINING_MIP_LEVELS,
+					.baseArrayLayer = 0,
+					.layerCount = VK_REMAINING_ARRAY_LAYERS,
+				},
+			});
 
 			SetTrackedLayout(vk, *texture, newLayout);
 
@@ -3070,16 +3122,19 @@ namespace render
 
 			if (buffer != nullptr)
 			{
-				vk.m_PlannedBufferBarriers.push_back({ .sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2,
-													   .srcStageMask = scope.m_SrcStages,
-													   .srcAccessMask = scope.m_SrcAccess,
-													   .dstStageMask = scope.m_DstStages,
-													   .dstAccessMask = scope.m_DstAccess,
-													   .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-													   .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-													   .buffer = buffer->m_Buffer,
-													   .offset = 0,
-													   .size = VK_WHOLE_SIZE });
+				vk.m_PlannedBufferBarriers.push_back(
+				{
+					.sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2,
+					.srcStageMask = scope.m_SrcStages,
+					.srcAccessMask = scope.m_SrcAccess,
+					.dstStageMask = scope.m_DstStages,
+					.dstAccessMask = scope.m_DstAccess,
+					.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+					.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+					.buffer = buffer->m_Buffer,
+					.offset = 0,
+					.size = VK_WHOLE_SIZE,
+				});
 			}
 
 			return true;
@@ -3094,11 +3149,14 @@ namespace render
 				return;
 			}
 
-			vk.m_PlannedMemoryBarriers.push_back({ .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
-												   .srcStageMask = scope.m_SrcStages,
-												   .srcAccessMask = scope.m_SrcAccess,
-												   .dstStageMask = scope.m_DstStages,
-												   .dstAccessMask = scope.m_DstAccess });
+			vk.m_PlannedMemoryBarriers.push_back(
+			{
+				.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
+				.srcStageMask = scope.m_SrcStages,
+				.srcAccessMask = scope.m_SrcAccess,
+				.dstStageMask = scope.m_DstStages,
+				.dstAccessMask = scope.m_DstAccess,
+			});
 		}
 
 		void RecordVulkanTransitions(render::Device& device, const ResourceTransition* transitions, u32 count)

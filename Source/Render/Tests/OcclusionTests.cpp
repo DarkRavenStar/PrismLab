@@ -164,9 +164,9 @@ TEST_CASE("SphereProjectionGivesTheRectangleAndTheNearestDepth")
 		{
 			.m_Center =
 			{
-			    .x = 0.0f,
-			    .y = 0.0f,
-			    .z = -10.0f,
+				.x = 0.0f,
+				.y = 0.0f,
+				.z = -10.0f,
 			},
 			.m_Radius = 1.0f,
 		},
@@ -191,9 +191,9 @@ TEST_CASE("SphereProjectionGivesTheRectangleAndTheNearestDepth")
 		{
 			.m_Center =
 			{
-			    .x = 0.0f,
-			    .y = 3.0f,
-			    .z = -10.0f,
+				.x = 0.0f,
+				.y = 3.0f,
+				.z = -10.0f,
 			},
 			.m_Radius = 1.0f,
 		},
@@ -207,9 +207,9 @@ TEST_CASE("SphereProjectionGivesTheRectangleAndTheNearestDepth")
 		{
 			.m_Center =
 			{
-			    .x = 0.0f,
-			    .y = -3.0f,
-			    .z = -10.0f,
+				.x = 0.0f,
+				.y = -3.0f,
+				.z = -10.0f,
 			},
 			.m_Radius = 1.0f,
 		},
@@ -225,9 +225,9 @@ TEST_CASE("SphereProjectionGivesTheRectangleAndTheNearestDepth")
 		{
 			.m_Center =
 			{
-			    .x = 0.0f,
-			    .y = 0.0f,
-			    .z = -40.0f,
+				.x = 0.0f,
+				.y = 0.0f,
+				.z = -40.0f,
 			},
 			.m_Radius = 1.0f,
 		},
@@ -243,8 +243,8 @@ TEST_CASE("SphereProjectionGivesTheRectangleAndTheNearestDepth")
 	(
 			   camera,
 			   {
-				   { 0.0f, 0.0f, -0.5f },
-				   1.0f,
+			   	{ 0.0f, 0.0f, -0.5f },
+			   	1.0f,
 			   },
 			   WIDTH,
 			   HEIGHT
@@ -255,8 +255,8 @@ TEST_CASE("SphereProjectionGivesTheRectangleAndTheNearestDepth")
 	(
 			   camera,
 			   {
-				   { 0.0f, 0.0f, 5.0f },
-				   1.0f,
+			   	{ 0.0f, 0.0f, 5.0f },
+			   	1.0f,
 			   },
 			   WIDTH,
 			   HEIGHT
@@ -270,9 +270,9 @@ TEST_CASE("SphereProjectionGivesTheRectangleAndTheNearestDepth")
 		{
 			.m_Center =
 			{
-			    .x = -30.0f,
-			    .y = 0.0f,
-			    .z = -10.0f,
+				.x = -30.0f,
+				.y = 0.0f,
+				.z = -10.0f,
 			},
 			.m_Radius = 1.0f,
 		},
@@ -351,9 +351,9 @@ TEST_CASE("AHoleInTheDepthKeepsTheSphereVisible")
 	{
 		.m_Center =
 		{
-		    .x = 0.0f,
-		    .y = 0.0f,
-		    .z = -20.0f,
+			.x = 0.0f,
+			.y = 0.0f,
+			.z = -20.0f,
 		},
 		.m_Radius = 1.0f,
 	};
@@ -409,9 +409,11 @@ TEST_CASE("OccludedMeansBehindEveryPixelOfTheRectangle")
 			const core::Sphere sphere =
 			{
 				.m_Center =
-				{ .x = (random.Next() - 0.5f) * 40.0f,
-							  .y = (random.Next() - 0.5f) * 24.0f,
-							  .z = -(1.0f + random.Next() * 60.0f) },
+				{
+					.x = (random.Next() - 0.5f) * 40.0f,
+					.y = (random.Next() - 0.5f) * 24.0f,
+					.z = -(1.0f + random.Next() * 60.0f),
+				},
 				.m_Radius = 0.2f + random.Next() * 4.0f,
 			};
 
@@ -487,9 +489,9 @@ TEST_CASE("FewerPyramidLevelsStillNeverCullAVisibleSphere")
 	{
 		.m_Center =
 		{
-		    .x = 0.0f,
-		    .y = 0.0f,
-		    .z = -20.0f,
+			.x = 0.0f,
+			.y = 0.0f,
+			.z = -20.0f,
 		},
 		.m_Radius = 1.0f,
 	};
@@ -500,9 +502,9 @@ TEST_CASE("FewerPyramidLevelsStillNeverCullAVisibleSphere")
 	{
 		.m_Center =
 		{
-		    .x = 20.0f,
-		    .y = 0.0f,
-		    .z = -40.0f,
+			.x = 20.0f,
+			.y = 0.0f,
+			.z = -40.0f,
 		},
 		.m_Radius = 1.0f,
 	};
@@ -527,9 +529,9 @@ TEST_CASE("ASphereNeedingTooManyTexelsCountsAsVisible")
 	{
 		.m_Center =
 		{
-		    .x = 0.0f,
-		    .y = 0.0f,
-		    .z = -20.0f,
+			.x = 0.0f,
+			.y = 0.0f,
+			.z = -20.0f,
 		},
 		.m_Radius = 5.0f,
 	};

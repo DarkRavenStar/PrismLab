@@ -354,7 +354,8 @@ TEST_CASE("BlockPoolExhaustionAndReuse")
 
 TEST_CASE("TrackingAllocatorCountsPeakLeaksAndGuards")
 {
-	core::AllocationTracker tracker{
+	core::AllocationTracker tracker
+	{
 		.m_Parent = core::HeapAllocator(),
 		.m_Name = "test",
 		.m_GuardSize = 16,
@@ -527,7 +528,8 @@ TEST_CASE("ScratchScopesRewindAndAvoidTheCallersArena")
 {
 	core::ScratchArenas scratch;
 	REQUIRE(core::CreateScratchArenas(scratch, core::HeapAllocator(), 3, 64ull << 20));
-	core::MemoryContext memory{
+	core::MemoryContext memory
+	{
 		.m_Mode = core::AllocatorMode::PASSED,
 		.m_Persistent = core::HeapAllocator(),
 		.m_Scratch = &scratch,
@@ -761,7 +763,8 @@ namespace
 			REQUIRE(memory != nullptr);
 			CHECK(IsAligned(memory, alignment));
 			std::memset(memory, static_cast<int>(i & 0xff), static_cast<size_t>(size));
-			blocks[i] = Block{
+			blocks[i] = Block
+			{
 				.m_Memory = memory,
 				.m_Size = size,
 				.m_Alignment = alignment,
@@ -1130,10 +1133,12 @@ TEST_CASE("AllocateZeroedArrayUsesTheZeroedEntryWhenTheAllocatorHasOne")
 TEST_CASE("EveryHeapGivesZeroedMemoryAtEveryAlignment")
 {
 	const core::Allocator heaps[] =
-	{ core::HeapAllocator(),
-									  core::CrtHeapAllocator(),
-									  core::MimallocHeapAllocator(),
-									  core::PageAllocator() };
+	{
+		core::HeapAllocator(),
+		core::CrtHeapAllocator(),
+		core::MimallocHeapAllocator(),
+		core::PageAllocator(),
+	};
 
 	constexpr u64 SIZE = 4096;
 

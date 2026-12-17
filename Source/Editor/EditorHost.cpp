@@ -234,7 +234,8 @@ namespace
 	{
 		ContentUriRegistration()
 		{
-			platform::SetContentUriHandler({
+			platform::SetContentUriHandler(
+			{
 				.m_Read = ReadContentUri,
 				.m_Write = WriteContentUri,
 			});
@@ -1116,7 +1117,8 @@ namespace
 		const editor_host::HostArguments& options = host.m_Options;
 		loop.m_DefaultIdleAfterFrames = loop.m_FrameLimiterConfig.m_IdleAfterFrames;
 		loop.m_IsIdleRedrawAllowed = loop.m_FrameLimiterConfig.m_IsEnabled &&
-			platform::IsIdleRedrawAllowed({
+			platform::IsIdleRedrawAllowed(
+			{
 				.m_IsHeadless = host.m_IsHeadless,
 				.m_IsScripted = options.m_DemoName[0] != '\0' || options.m_IsSelfTest ||
 					options.m_Workspace.m_TourPath[0] != '\0' || options.m_TourFramePrefix != nullptr ||
@@ -2824,7 +2826,8 @@ namespace
 		// The application owns the one job system and passes it down with the registry (App/EngineContext.h).
 		const u32 hardwareThreads = std::max(1u, std::thread::hardware_concurrency());
 		const u32 defaultWorkerCount = hardwareThreads > RESERVED_THREAD_COUNT ? hardwareThreads - RESERVED_THREAD_COUNT : 0;
-		WorkerStartContext workerStart{
+		WorkerStartContext workerStart
+		{
 			.m_Platform = host.m_Platform,
 			.m_CrashHandler = crashHandler.m_State != nullptr ? &crashHandler : nullptr,
 		};
@@ -2848,7 +2851,8 @@ namespace
 			return 1;
 		}
 
-		const core::MemoryContext memoryContext{
+		const core::MemoryContext memoryContext
+		{
 			.m_Mode = core::DEFAULT_ALLOCATOR_MODE,
 			.m_Persistent = host.m_Allocator,
 			.m_Frames = nullptr,
@@ -3015,7 +3019,8 @@ int RunEditor(int argc, char** argv)
 	// Debug builds count what the owners that take this allocator ask for, and report what they did not free. Declared
 	// first, so that the tracker outlives every one of them.
 #ifndef NDEBUG
-	core::AllocationTracker allocationTracker{
+	core::AllocationTracker allocationTracker
+	{
 		.m_Parent = core::HeapAllocator(),
 		.m_Name = "editor",
 		.m_GuardSize = LEAK_GUARD_BYTES,

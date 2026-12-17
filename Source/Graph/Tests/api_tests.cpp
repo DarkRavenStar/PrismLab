@@ -53,10 +53,12 @@ namespace
 	{
 		graph::NodeHandle node;
 		const graph::NodeDesc desc =
-		{ .m_Type = kind,
-									   .m_Parameter = param,
-									   .m_InputTypes = TWO_FLOATS,
-									   .m_OutputTypes = ONE_FLOAT };
+		{
+			.m_Type = kind,
+			.m_Parameter = param,
+			.m_InputTypes = TWO_FLOATS,
+			.m_OutputTypes = ONE_FLOAT,
+		};
 
 		return graph::AddNode(g, desc, &node) == graph::Error::NONE ? node : graph::NodeHandle{};
 	}

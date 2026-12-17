@@ -429,7 +429,22 @@ TEST_CASE("TextureMips_BoxFilter")
 	// sRGB averaging happens in linear light: black and white average to 0.5 linear = about 188 encoded, not 128.
 	std::vector<u8> pattern =
 	{
-		0, 0, 0, 255, 255, 255, 255, 255, 255, 255, 255, 255, 0, 0, 0, 255,
+		0,
+		0,
+		0,
+		255,
+		255,
+		255,
+		255,
+		255,
+		255,
+		255,
+		255,
+		255,
+		0,
+		0,
+		0,
+		255,
 	};
 
 	const std::vector<rg::MipImage> checker = rg::BuildMipChain(pattern.data(), 2, 2, rg::TextureRole::COLOR, true);

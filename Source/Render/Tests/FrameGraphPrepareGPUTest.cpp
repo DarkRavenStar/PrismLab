@@ -89,10 +89,12 @@ namespace
 		rg::FrameGraphPool pool;
 		rg::FrameGraphGPUPool gpuPool;
 		const rg::FrameGraphTextureDesc desc =
-		{ .m_DebugName = "Target",
-												 .m_Width = TARGET_SIZE,
-												 .m_Height = TARGET_SIZE,
-												 .m_Format = rg::TextureFormat::RGBA8 };
+		{
+			.m_DebugName = "Target",
+			.m_Width = TARGET_SIZE,
+			.m_Height = TARGET_SIZE,
+			.m_Format = rg::TextureFormat::RGBA8,
+		};
 
 		const rg::FrameGraphTexture first = rg::ImportTexture(graph, desc, false, rg::PackTextureHandle(firstTarget));
 

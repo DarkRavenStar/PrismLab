@@ -243,10 +243,12 @@ namespace
 					const render::FrameGraphTexture color = render::CreateTransientTexture
 					(
 						builder,
-						{ .m_DebugName = "Color",
-						  .m_Width = 1920,
-						  .m_Height = 1080,
-						  .m_Format = render::TextureFormat::RGBA16F }
+						{
+							.m_DebugName = "Color",
+							.m_Width = 1920,
+							.m_Height = 1080,
+							.m_Format = render::TextureFormat::RGBA16F,
+						}
 					);
 
 					render::WriteColorAttachment(builder, color, { .m_HasClear = true });
@@ -256,10 +258,12 @@ namespace
 						const render::FrameGraphTexture depth = render::CreateTransientTexture
 						(
 							builder,
-							{ .m_DebugName = "Depth",
-							  .m_Width = 1920,
-							  .m_Height = 1080,
-							  .m_Format = render::TextureFormat::D32F }
+							{
+								.m_DebugName = "Depth",
+								.m_Width = 1920,
+								.m_Height = 1080,
+								.m_Format = render::TextureFormat::D32F,
+							}
 						);
 
 						render::WriteDepthAttachment(builder, depth, { .m_HasClear = true });
@@ -372,10 +376,13 @@ int main(int argc, char** argv)
 
 		for (core::AllocatorMode mode : { core::AllocatorMode::PASSED, core::AllocatorMode::GLOBAL })
 		{
-			const core::MemoryContext memory{ .m_Mode = mode,
-											  .m_Persistent = core::HeapAllocator(),
-											  .m_Frames = &frameArenas,
-											  .m_Scratch = &scratchArenas };
+			const core::MemoryContext memory
+			{
+				.m_Mode = mode,
+				.m_Persistent = core::HeapAllocator(),
+				.m_Frames = &frameArenas,
+				.m_Scratch = &scratchArenas,
+			};
 
 			const Timing timing = Measure
 			(
@@ -409,10 +416,13 @@ int main(int argc, char** argv)
 
 		for (core::AllocatorMode mode : { core::AllocatorMode::PASSED, core::AllocatorMode::GLOBAL })
 		{
-			const core::MemoryContext memory{ .m_Mode = mode,
-											  .m_Persistent = core::HeapAllocator(),
-											  .m_Frames = &frameArenas,
-											  .m_Scratch = &scratchArenas };
+			const core::MemoryContext memory
+			{
+				.m_Mode = mode,
+				.m_Persistent = core::HeapAllocator(),
+				.m_Frames = &frameArenas,
+				.m_Scratch = &scratchArenas,
+			};
 
 			BuildFrameGraph(graph);
 			const Timing timing = Measure

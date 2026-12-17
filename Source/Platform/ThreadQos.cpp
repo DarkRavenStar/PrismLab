@@ -38,21 +38,31 @@ namespace
 	// frame threads win a contended core; streaming is ordinary; background work yields to everything and may be slow.
 	constexpr platform::ThreadRolePolicy ROLE_POLICIES[] =
 	{
-		{ .m_Priority = platform::ThreadPriority::USER_INTERACTIVE,
-		  .m_CoreClass = platform::CoreClass::PERFORMANCE,
-		  .m_AllowPowerThrottling = false },
-		{ .m_Priority = platform::ThreadPriority::USER_INTERACTIVE,
-		  .m_CoreClass = platform::CoreClass::PERFORMANCE,
-		  .m_AllowPowerThrottling = false },
-		{ .m_Priority = platform::ThreadPriority::USER_INITIATED,
-		  .m_CoreClass = platform::CoreClass::PERFORMANCE,
-		  .m_AllowPowerThrottling = false },
-		{ .m_Priority = platform::ThreadPriority::DEFAULT,
-		  .m_CoreClass = platform::CoreClass::ANY,
-		  .m_AllowPowerThrottling = false },
-		{ .m_Priority = platform::ThreadPriority::BACKGROUND,
-		  .m_CoreClass = platform::CoreClass::EFFICIENCY,
-		  .m_AllowPowerThrottling = true },
+		{
+			.m_Priority = platform::ThreadPriority::USER_INTERACTIVE,
+			.m_CoreClass = platform::CoreClass::PERFORMANCE,
+			.m_AllowPowerThrottling = false,
+		},
+		{
+			.m_Priority = platform::ThreadPriority::USER_INTERACTIVE,
+			.m_CoreClass = platform::CoreClass::PERFORMANCE,
+			.m_AllowPowerThrottling = false,
+		},
+		{
+			.m_Priority = platform::ThreadPriority::USER_INITIATED,
+			.m_CoreClass = platform::CoreClass::PERFORMANCE,
+			.m_AllowPowerThrottling = false,
+		},
+		{
+			.m_Priority = platform::ThreadPriority::DEFAULT,
+			.m_CoreClass = platform::CoreClass::ANY,
+			.m_AllowPowerThrottling = false,
+		},
+		{
+			.m_Priority = platform::ThreadPriority::BACKGROUND,
+			.m_CoreClass = platform::CoreClass::EFFICIENCY,
+			.m_AllowPowerThrottling = true,
+		},
 	};
 	static_assert(
 		sizeof(ROLE_POLICIES) / sizeof(ROLE_POLICIES[0]) == static_cast<std::size_t>(platform::ThreadRole::THREAD_ROLE_COUNT),

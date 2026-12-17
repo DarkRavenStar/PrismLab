@@ -32,12 +32,32 @@ namespace codeformat
 		{
 			static constexpr std::string_view NON_CALL_KEYWORDS[] =
 			{
-				"if",     "for",      "while",     "switch",   "catch",    "return", "sizeof",
-				"alignof",       "decltype",
-				"typeof", "throw",    "co_return", "co_await", "co_yield",
-				"else",   "do",     "case",          "new",
-				"delete", "requires", "noexcept",
-				"defined",  "and",      "or",     "not",    "static_assert",
+				"if",
+				"for",
+				"while",
+				"switch",
+				"catch",
+				"return",
+				"sizeof",
+				"alignof",
+				"decltype",
+				"typeof",
+				"throw",
+				"co_return",
+				"co_await",
+				"co_yield",
+				"else",
+				"do",
+				"case",
+				"new",
+				"delete",
+				"requires",
+				"noexcept",
+				"defined",
+				"and",
+				"or",
+				"not",
+				"static_assert",
 			};
 
 			for (const std::string_view word : NON_CALL_KEYWORDS)
@@ -163,7 +183,8 @@ namespace codeformat
 			}
 
 			// one entry per open `{`; the outer one is the candidate temporary
-			std::vector<bool> m_BraceIsLambda{
+			std::vector<bool> m_BraceIsLambda
+			{
 				false,
 			};
 

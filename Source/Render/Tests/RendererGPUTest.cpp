@@ -421,17 +421,20 @@ namespace
 		material.m_NormalScale = normalScale;
 		material.m_NormalTexture.m_Image = 0;
 		model.m_Materials.push_back(material);
-		model.m_Instances.push_back({ .m_Primitive = 0,
-									  .m_WorldFromLocal = core::MakeAffine
-									  (
-										  {
-											  .x = 0.0f,
-											  .y = 0.0f,
-											  .z = 0.0f,
-										  },
-										  0.0f,
-										  1.0f
-									  ) });
+		model.m_Instances.push_back(
+		{
+			.m_Primitive = 0,
+			.m_WorldFromLocal = core::MakeAffine
+			(
+				{
+					.x = 0.0f,
+					.y = 0.0f,
+					.z = 0.0f,
+				},
+				0.0f,
+				1.0f
+			),
+		});
 
 		if (tangentJobs != nullptr)
 		{
@@ -791,17 +794,20 @@ namespace
 		material.m_Emissive[0] = material.m_Emissive[1] = material.m_Emissive[2] = 1.0f;
 		material.m_EmissiveStrength = emission;
 		model.m_Materials.push_back(material);
-		model.m_Instances.push_back({ .m_Primitive = 0,
-									  .m_WorldFromLocal = core::MakeAffine
-									  (
-										  {
-											  .x = 0.0f,
-											  .y = 0.0f,
-											  .z = 0.0f,
-										  },
-										  0.0f,
-										  1.0f
-									  ) });
+		model.m_Instances.push_back(
+		{
+			.m_Primitive = 0,
+			.m_WorldFromLocal = core::MakeAffine
+			(
+				{
+					.x = 0.0f,
+					.y = 0.0f,
+					.z = 0.0f,
+				},
+				0.0f,
+				1.0f
+			),
+		});
 
 		rg::ComputeModelBounds(model);
 
@@ -825,11 +831,13 @@ namespace
 		rg::BuildIBL
 		(
 			cube,
-			{ .m_SpecularSize = 16,
-			  .m_SpecularMipCount = 3,
-			  .m_SpecularSampleCount = 16,
-			  .m_LutSize = 16,
-			  .m_BrdfLutSampleCount = 16 },
+			{
+				.m_SpecularSize = 16,
+				.m_SpecularMipCount = 3,
+				.m_SpecularSampleCount = 16,
+				.m_LutSize = 16,
+				.m_BrdfLutSampleCount = 16,
+			},
 			ibl
 		);
 

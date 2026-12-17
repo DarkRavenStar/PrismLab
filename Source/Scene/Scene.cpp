@@ -160,13 +160,15 @@ namespace
 		scene::SceneRuntime& runtime = scene.m_Runtime;
 
 		return
-		{ .m_Parents = scene.m_Parents.data(),
-				 .m_Locals = scene.m_Locals.data(),
-				 .m_IsVisible = scene.m_IsVisible.data(),
-				 .m_Worlds = runtime.m_Worlds.data(),
-				 .m_LocalDirty = runtime.m_LocalDirty.data(),
-				 .m_WorldChanged = runtime.m_WorldChanged.data(),
-				 .m_IsShown = runtime.m_IsShown.data() };
+		{
+			.m_Parents = scene.m_Parents.data(),
+			.m_Locals = scene.m_Locals.data(),
+			.m_IsVisible = scene.m_IsVisible.data(),
+			.m_Worlds = runtime.m_Worlds.data(),
+			.m_LocalDirty = runtime.m_LocalDirty.data(),
+			.m_WorldChanged = runtime.m_WorldChanged.data(),
+			.m_IsShown = runtime.m_IsShown.data(),
+		};
 	}
 
 	// Returns false when there is nothing to propagate (after clearing last frame's changed flags).
@@ -741,11 +743,13 @@ namespace scene
 		}
 
 		out =
-		{ .m_Name = scene.m_Names[row],
-				.m_Local = scene.m_Locals[row],
-				.m_IsVisible = scene.m_IsVisible[row] != 0,
-				.m_ModelInstance = scene.m_ModelInstances[row],
-				.m_SourceNode = scene.m_SourceNodes[row] };
+		{
+			.m_Name = scene.m_Names[row],
+			.m_Local = scene.m_Locals[row],
+			.m_IsVisible = scene.m_IsVisible[row] != 0,
+			.m_ModelInstance = scene.m_ModelInstances[row],
+			.m_SourceNode = scene.m_SourceNodes[row],
+		};
 
 		return true;
 	}

@@ -80,12 +80,14 @@ namespace
 		const render::TextureHandle texture = render::CreateTexture
 		(
 			device,
-			{ .m_DebugName = "UploadTestLarge",
-			  .m_Width = LARGE_TEXTURE_SIZE,
-			  .m_Height = LARGE_TEXTURE_SIZE,
-			  .m_Format = render::TextureFormat::RGBA8,
-			  .m_MipLevels = mipCount,
-			  .m_IsSampledOnly = true }
+			{
+				.m_DebugName = "UploadTestLarge",
+				.m_Width = LARGE_TEXTURE_SIZE,
+				.m_Height = LARGE_TEXTURE_SIZE,
+				.m_Format = render::TextureFormat::RGBA8,
+				.m_MipLevels = mipCount,
+				.m_IsSampledOnly = true,
+			}
 		);
 
 		Check(!core::IsNullHandle(texture), "texture created");
@@ -210,10 +212,12 @@ namespace
 		const render::TextureHandle texture = render::CreateTexture
 		(
 			device,
-			{ .m_DebugName = "UploadTestHalf",
-			  .m_Width = SMALL_TEXTURE_SIZE,
-			  .m_Height = SMALL_TEXTURE_SIZE,
-			  .m_Format = render::TextureFormat::RGBA16F }
+			{
+				.m_DebugName = "UploadTestHalf",
+				.m_Width = SMALL_TEXTURE_SIZE,
+				.m_Height = SMALL_TEXTURE_SIZE,
+				.m_Format = render::TextureFormat::RGBA16F,
+			}
 		);
 
 		if (core::IsNullHandle(texture) || !render::BeginFrame(device))
@@ -269,12 +273,14 @@ namespace
 		const render::TextureHandle texture = render::CreateTexture
 		(
 			device,
-			{ .m_DebugName = "UploadTestBc7",
-			  .m_Width = BC7_WIDTH,
-			  .m_Height = BC7_HEIGHT,
-			  .m_Format = render::TextureFormat::BC7,
-			  .m_MipLevels = BC7_MIP_COUNT,
-			  .m_IsSampledOnly = true }
+			{
+				.m_DebugName = "UploadTestBc7",
+				.m_Width = BC7_WIDTH,
+				.m_Height = BC7_HEIGHT,
+				.m_Format = render::TextureFormat::BC7,
+				.m_MipLevels = BC7_MIP_COUNT,
+				.m_IsSampledOnly = true,
+			}
 		);
 
 		if (core::IsNullHandle(texture) || !render::BeginFrame(device))
@@ -342,11 +348,13 @@ namespace
 		const render::TextureHandle texture = render::CreateTexture
 		(
 			device,
-			{ .m_DebugName = "UploadTestStaleTexture",
-			  .m_Width = SMALL_TEXTURE_SIZE,
-			  .m_Height = SMALL_TEXTURE_SIZE,
-			  .m_Format = render::TextureFormat::RGBA8,
-			  .m_IsSampledOnly = true }
+			{
+				.m_DebugName = "UploadTestStaleTexture",
+				.m_Width = SMALL_TEXTURE_SIZE,
+				.m_Height = SMALL_TEXTURE_SIZE,
+				.m_Format = render::TextureFormat::RGBA8,
+				.m_IsSampledOnly = true,
+			}
 		);
 
 		if (!render::BeginFrame(device))
@@ -400,22 +408,26 @@ namespace
 		const render::TextureHandle flat = render::CreateTexture
 		(
 			device,
-			{ .m_DebugName = "UploadTestLevels",
-			  .m_Width = SMALL_TEXTURE_SIZE,
-			  .m_Height = SMALL_TEXTURE_SIZE,
-			  .m_Format = render::TextureFormat::RGBA8,
-			  .m_IsSampledOnly = true }
+			{
+				.m_DebugName = "UploadTestLevels",
+				.m_Width = SMALL_TEXTURE_SIZE,
+				.m_Height = SMALL_TEXTURE_SIZE,
+				.m_Format = render::TextureFormat::RGBA8,
+				.m_IsSampledOnly = true,
+			}
 		);
 
 		const render::TextureHandle cube = render::CreateTexture
 		(
 			device,
-			{ .m_DebugName = "UploadTestCubeLevels",
-			  .m_Width = SMALL_TEXTURE_SIZE,
-			  .m_Height = SMALL_TEXTURE_SIZE,
-			  .m_Format = render::TextureFormat::RGBA8,
-			  .m_Type = render::TextureType::TEXTURE_CUBE,
-			  .m_IsSampledOnly = true }
+			{
+				.m_DebugName = "UploadTestCubeLevels",
+				.m_Width = SMALL_TEXTURE_SIZE,
+				.m_Height = SMALL_TEXTURE_SIZE,
+				.m_Format = render::TextureFormat::RGBA8,
+				.m_Type = render::TextureType::TEXTURE_CUBE,
+				.m_IsSampledOnly = true,
+			}
 		);
 
 		if (core::IsNullHandle(flat) || core::IsNullHandle(cube) || !render::BeginFrame(device))

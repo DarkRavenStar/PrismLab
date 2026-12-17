@@ -137,40 +137,52 @@ namespace
 
 		desc.m_SlotCount = 2;
 		desc.m_Attributes[0] =
-		{ .m_Location = 0,
-								 .m_Slot = 0,
-								 .m_Format = render::VertexFormat::FLOAT3,
-								 .m_Offset = offsetof(render::PackedVertex, m_Position) };
+		{
+			.m_Location = 0,
+			.m_Slot = 0,
+			.m_Format = render::VertexFormat::FLOAT3,
+			.m_Offset = offsetof(render::PackedVertex, m_Position),
+		};
 
 		desc.m_Attributes[1] =
-		{ .m_Location = 1,
-								 .m_Slot = 0,
-								 .m_Format = render::VertexFormat::SHORT2_NORM,
-								 .m_Offset = offsetof(render::PackedVertex, m_Normal) };
+		{
+			.m_Location = 1,
+			.m_Slot = 0,
+			.m_Format = render::VertexFormat::SHORT2_NORM,
+			.m_Offset = offsetof(render::PackedVertex, m_Normal),
+		};
 
 		desc.m_Attributes[2] =
-		{ .m_Location = 2,
-								 .m_Slot = 0,
-								 .m_Format = render::VertexFormat::HALF2,
-								 .m_Offset = offsetof(render::PackedVertex, m_Uv0) };
+		{
+			.m_Location = 2,
+			.m_Slot = 0,
+			.m_Format = render::VertexFormat::HALF2,
+			.m_Offset = offsetof(render::PackedVertex, m_Uv0),
+		};
 
 		desc.m_Attributes[3] =
-		{ .m_Location = VERTEX_LOCATION_SECOND_UV,
-								 .m_Slot = 0,
-								 .m_Format = render::VertexFormat::HALF2,
-								 .m_Offset = offsetof(render::PackedVertex, m_Uv1) };
+		{
+			.m_Location = VERTEX_LOCATION_SECOND_UV,
+			.m_Slot = 0,
+			.m_Format = render::VertexFormat::HALF2,
+			.m_Offset = offsetof(render::PackedVertex, m_Uv1),
+		};
 
 		desc.m_Attributes[4] =
-		{ .m_Location = VERTEX_LOCATION_TANGENT,
-								 .m_Slot = 0,
-								 .m_Format = render::VertexFormat::SHORT2_NORM,
-								 .m_Offset = offsetof(render::PackedVertex, m_Tangent) };
+		{
+			.m_Location = VERTEX_LOCATION_TANGENT,
+			.m_Slot = 0,
+			.m_Format = render::VertexFormat::SHORT2_NORM,
+			.m_Offset = offsetof(render::PackedVertex, m_Tangent),
+		};
 
 		desc.m_Attributes[5] =
-		{ .m_Location = VERTEX_LOCATION_INSTANCE_INDEX,
-								 .m_Slot = VERTEX_SLOT_INSTANCE_INDEX,
-								 .m_Format = render::VertexFormat::UINT1,
-								 .m_Offset = 0 };
+		{
+			.m_Location = VERTEX_LOCATION_INSTANCE_INDEX,
+			.m_Slot = VERTEX_SLOT_INSTANCE_INDEX,
+			.m_Format = render::VertexFormat::UINT1,
+			.m_Offset = 0,
+		};
 
 		desc.m_AttributeCount = 6;
 	}
@@ -198,14 +210,16 @@ namespace
 		return CreateSampler
 		(
 			device,
-			{ .m_DebugName = "ModelSampler",
-			  .m_MinFilter = ToDevice(sampler.m_MinFilter),
-			  .m_MagFilter = ToDevice(sampler.m_MagFilter),
-			  .m_MipFilter = ToDevice(sampler.m_MipFilter),
-			  .m_AddressU = ToDevice(sampler.m_WrapU),
-			  .m_AddressV = ToDevice(sampler.m_WrapV),
-			  .m_AddressW = render::SamplerAddressMode::REPEAT,
-			  .m_UsesMips = sampler.m_UsesMips }
+			{
+				.m_DebugName = "ModelSampler",
+				.m_MinFilter = ToDevice(sampler.m_MinFilter),
+				.m_MagFilter = ToDevice(sampler.m_MagFilter),
+				.m_MipFilter = ToDevice(sampler.m_MipFilter),
+				.m_AddressU = ToDevice(sampler.m_WrapU),
+				.m_AddressV = ToDevice(sampler.m_WrapV),
+				.m_AddressW = render::SamplerAddressMode::REPEAT,
+				.m_UsesMips = sampler.m_UsesMips,
+			}
 		);
 	}
 
@@ -326,11 +340,13 @@ namespace
 		return CreateTexture
 		(
 			*viewer.m_Device,
-			{ .m_DebugName = name,
-			  .m_Width = 1,
-			  .m_Height = 1,
-			  .m_Format = render::TextureFormat::RGBA8,
-			  .m_IsSampledOnly = true }
+			{
+				.m_DebugName = name,
+				.m_Width = 1,
+				.m_Height = 1,
+				.m_Format = render::TextureFormat::RGBA8,
+				.m_IsSampledOnly = true,
+			}
 		);
 	}
 
@@ -775,11 +791,13 @@ namespace render
 		viewer.m_PostSampler = CreateSampler
 		(
 			device,
-			{ .m_DebugName = "ViewerPostLinear",
-			  .m_AddressU = render::SamplerAddressMode::CLAMP_TO_EDGE,
-			  .m_AddressV = render::SamplerAddressMode::CLAMP_TO_EDGE,
-			  .m_AddressW = render::SamplerAddressMode::CLAMP_TO_EDGE,
-			  .m_UsesMips = false }
+			{
+				.m_DebugName = "ViewerPostLinear",
+				.m_AddressU = render::SamplerAddressMode::CLAMP_TO_EDGE,
+				.m_AddressV = render::SamplerAddressMode::CLAMP_TO_EDGE,
+				.m_AddressW = render::SamplerAddressMode::CLAMP_TO_EDGE,
+				.m_UsesMips = false,
+			}
 		);
 
 		render::GraphicsPipelineDesc postPipeline;
@@ -836,25 +854,29 @@ namespace render
 		viewer.m_ShadowMap = CreateTexture
 		(
 			device,
-			{ .m_DebugName = "ViewerShadowMap",
-			  .m_Width = viewer.m_Shadow.m_Resolution,
-			  .m_Height = viewer.m_Shadow.m_Resolution,
-			  .m_Format = render::TextureFormat::D16,
-			  .m_IsSampledDepth = true }
+			{
+				.m_DebugName = "ViewerShadowMap",
+				.m_Width = viewer.m_Shadow.m_Resolution,
+				.m_Height = viewer.m_Shadow.m_Resolution,
+				.m_Format = render::TextureFormat::D16,
+				.m_IsSampledDepth = true,
+			}
 		);
 
 		viewer.m_ShadowSampler = CreateSampler
 		(
 			device,
-			{ .m_DebugName = "ViewerShadowCompare",
-			  .m_MinFilter = render::SamplerFilterMode::NEAREST,
-			  .m_MagFilter = render::SamplerFilterMode::NEAREST,
-			  .m_MipFilter = render::SamplerFilterMode::NEAREST,
-			  .m_AddressU = render::SamplerAddressMode::CLAMP_TO_EDGE,
-			  .m_AddressV = render::SamplerAddressMode::CLAMP_TO_EDGE,
-			  .m_AddressW = render::SamplerAddressMode::CLAMP_TO_EDGE,
-			  .m_UsesMips = false,
-			  .m_IsComparison = true }
+			{
+				.m_DebugName = "ViewerShadowCompare",
+				.m_MinFilter = render::SamplerFilterMode::NEAREST,
+				.m_MagFilter = render::SamplerFilterMode::NEAREST,
+				.m_MipFilter = render::SamplerFilterMode::NEAREST,
+				.m_AddressU = render::SamplerAddressMode::CLAMP_TO_EDGE,
+				.m_AddressV = render::SamplerAddressMode::CLAMP_TO_EDGE,
+				.m_AddressW = render::SamplerAddressMode::CLAMP_TO_EDGE,
+				.m_UsesMips = false,
+				.m_IsComparison = true,
+			}
 		);
 
 		viewer.m_ModelPipeline = CreateGraphicsPipeline(device, modelPipeline);
@@ -1116,7 +1138,8 @@ namespace render
 
 			for (const MeshLOD& lod : source.m_Lods)
 			{
-				viewer.m_LodRanges.push_back({
+				viewer.m_LodRanges.push_back(
+				{
 					.m_FirstIndex = lodBase + lod.m_FirstIndex,
 					.m_IndexCount = lod.m_IndexCount,
 					.m_Error = lod.m_Error,
@@ -1689,11 +1712,13 @@ namespace render
 			const render::TextureHandle resized = CreateTexture
 			(
 				device,
-				{ .m_DebugName = "ViewerShadowMap",
-				  .m_Width = clamped.m_Resolution,
-				  .m_Height = clamped.m_Resolution,
-				  .m_Format = render::TextureFormat::D16,
-				  .m_IsSampledDepth = true }
+				{
+					.m_DebugName = "ViewerShadowMap",
+					.m_Width = clamped.m_Resolution,
+					.m_Height = clamped.m_Resolution,
+					.m_Format = render::TextureFormat::D16,
+					.m_IsSampledDepth = true,
+				}
 			);
 
 			if (core::IsNullHandle(resized))
@@ -1901,10 +1926,12 @@ namespace
 		const f32 distance = radius / std::sin(view.m_FieldOfView * 0.5f) * FIT_MARGIN * view.m_DistanceScale;
 		const core::Vec3 orbitCenter = viewer.m_BoundingSphere.m_Center;
 		const core::Vec3 eye = orbitCenter +
-			core::Vec3{ .x = std::cos(view.m_Pitch) * std::sin(view.m_Yaw),
-						.y = std::sin(view.m_Pitch),
-						.z = std::cos(view.m_Pitch) * std::cos(view.m_Yaw) } *
-				distance;
+			core::Vec3
+			{
+				.x = std::cos(view.m_Pitch) * std::sin(view.m_Yaw),
+				.y = std::sin(view.m_Pitch),
+				.z = std::cos(view.m_Pitch) * std::cos(view.m_Yaw),
+			} * distance;
 		const f32 aspect = static_cast<f32>(viewer.m_Width) / static_cast<f32>(viewer.m_Height);
 		const core::Mat4 viewProjection = Multiply
 		(
@@ -2105,10 +2132,12 @@ namespace
 		frame.m_ShadowTexture = ImportTexture
 		(
 			frame.m_Graph,
-			{ .m_DebugName = "ViewerShadowMap",
-			  .m_Width = shadowFit.m_Resolution,
-			  .m_Height = shadowFit.m_Resolution,
-			  .m_Format = render::TextureFormat::D16 },
+			{
+				.m_DebugName = "ViewerShadowMap",
+				.m_Width = shadowFit.m_Resolution,
+				.m_Height = shadowFit.m_Resolution,
+				.m_Format = render::TextureFormat::D16,
+			},
 			false,
 			PackTextureHandle(frame.m_Viewer.m_ShadowMap)
 		);
@@ -2138,10 +2167,12 @@ namespace
 		frame.m_Target = ImportTexture
 		(
 			frame.m_Graph,
-			{ .m_DebugName = "ViewerColor",
-			  .m_Width = viewer.m_Width,
-			  .m_Height = viewer.m_Height,
-			  .m_Format = render::TextureFormat::RGBA8 },
+			{
+				.m_DebugName = "ViewerColor",
+				.m_Width = viewer.m_Width,
+				.m_Height = viewer.m_Height,
+				.m_Format = render::TextureFormat::RGBA8,
+			},
 			false,
 			PackTextureHandle(viewer.m_ColorTarget)
 		);
@@ -2601,20 +2632,24 @@ namespace
 		frame.m_HdrColor = CreateTransientTexture
 		(
 			builder,
-			{ .m_DebugName = "ViewerHdr",
-			  .m_Width = viewer.m_Width,
-			  .m_Height = viewer.m_Height,
-			  .m_Format = render::VIEWER_HDR_FORMAT }
+			{
+				.m_DebugName = "ViewerHdr",
+				.m_Width = viewer.m_Width,
+				.m_Height = viewer.m_Height,
+				.m_Format = render::VIEWER_HDR_FORMAT,
+			}
 		);
 
 		WriteColorAttachment(builder, frame.m_HdrColor, colorDecl);
 		frame.m_ViewerDepth = CreateTransientTexture
 		(
 			builder,
-			{ .m_DebugName = "ViewerDepth",
-			  .m_Width = viewer.m_Width,
-			  .m_Height = viewer.m_Height,
-			  .m_Format = render::TextureFormat::D32F }
+			{
+				.m_DebugName = "ViewerDepth",
+				.m_Width = viewer.m_Width,
+				.m_Height = viewer.m_Height,
+				.m_Format = render::TextureFormat::D32F,
+			}
 		);
 
 		render::FrameGraphAttachmentDesc depthDecl = { .m_HasClear = true };
@@ -2682,10 +2717,12 @@ namespace
 		frame.m_SceneLevels[level] = CreateTransientTexture
 		(
 			builder,
-			{ .m_DebugName = frame.m_SceneNames[level],
-			  .m_Width = render::SceneColorLevelExtent(viewer.m_Width, level),
-			  .m_Height = render::SceneColorLevelExtent(viewer.m_Height, level),
-			  .m_Format = render::VIEWER_HDR_FORMAT }
+			{
+				.m_DebugName = frame.m_SceneNames[level],
+				.m_Width = render::SceneColorLevelExtent(viewer.m_Width, level),
+				.m_Height = render::SceneColorLevelExtent(viewer.m_Height, level),
+				.m_Format = render::VIEWER_HDR_FORMAT,
+			}
 		);
 
 		WriteColorAttachment(builder, frame.m_SceneLevels[level], {});
@@ -2724,10 +2761,12 @@ namespace
 		frame.m_SceneAtlas = CreateTransientTexture
 		(
 			builder,
-			{ .m_DebugName = "ViewerSceneAtlas",
-			  .m_Width = render::SceneColorAtlasWidth(viewer.m_Width),
-			  .m_Height = viewer.m_Height,
-			  .m_Format = render::VIEWER_HDR_FORMAT }
+			{
+				.m_DebugName = "ViewerSceneAtlas",
+				.m_Width = render::SceneColorAtlasWidth(viewer.m_Width),
+				.m_Height = viewer.m_Height,
+				.m_Format = render::VIEWER_HDR_FORMAT,
+			}
 		);
 
 		WriteColorAttachment(builder, frame.m_SceneAtlas, {});
@@ -2915,10 +2954,12 @@ namespace
 		texture = CreateTransientTexture
 		(
 			builder,
-			{ .m_DebugName = name,
-			  .m_Width = BloomLevelExtent(viewer.m_Width, level),
-			  .m_Height = BloomLevelExtent(viewer.m_Height, level),
-			  .m_Format = render::VIEWER_HDR_FORMAT }
+			{
+				.m_DebugName = name,
+				.m_Width = BloomLevelExtent(viewer.m_Width, level),
+				.m_Height = BloomLevelExtent(viewer.m_Height, level),
+				.m_Format = render::VIEWER_HDR_FORMAT,
+			}
 		);
 
 		WriteColorAttachment(builder, texture, {});

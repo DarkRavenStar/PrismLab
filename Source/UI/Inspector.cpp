@@ -466,11 +466,14 @@ namespace
 				std::vector<u8> oldBytes(address, address + fieldByteCount);
 				std::vector<u8> newBytes = oldBytes;
 				std::memcpy(newBytes.data() + lineBegin, editedBytes, lineByteCount);
-				edits.push_back({ .m_TypeId = rootTypeId,
-								  .m_FieldPath = row.m_FieldPath,
-								  .m_Offset = row.m_Offset,
-								  .m_OldBytes = std::move(oldBytes),
-								  .m_NewBytes = std::move(newBytes) });
+				edits.push_back(
+				{
+					.m_TypeId = rootTypeId,
+					.m_FieldPath = row.m_FieldPath,
+					.m_Offset = row.m_Offset,
+					.m_OldBytes = std::move(oldBytes),
+					.m_NewBytes = std::move(newBytes),
+				});
 			}
 
 			ImGui::PopID();

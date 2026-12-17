@@ -69,7 +69,8 @@ namespace jobs
 	{
 		QueueLock m_Lock;
 		// approximate count, read without the lock by idle workers deciding whether to sleep
-		std::atomic<u32> m_JobCount{
+		std::atomic<u32> m_JobCount
+		{
 			0,
 		};
 
@@ -199,7 +200,8 @@ namespace jobs
 		u32 m_Head = 0; // oldest queued job; under m_Mutex
 		u32 m_WorkerLimit = 1;
 		// written under m_Mutex; idle workers read it without the lock
-		std::atomic<u32> m_QueuedCount{
+		std::atomic<u32> m_QueuedCount
+		{
 			0,
 		};
 		std::atomic<u32> m_RunningCount{ 0 }; // workers inside TryRunBackgroundJob
@@ -219,7 +221,8 @@ namespace jobs
 		std::mutex m_Mutex;
 		std::deque<Job, core::StdAllocator<Job>> m_Jobs; // FIFO; under m_Mutex
 		// written under m_Mutex; read without the lock to skip an empty list
-		std::atomic<u32> m_QueuedCount{
+		std::atomic<u32> m_QueuedCount
+		{
 			0,
 		};
 	};

@@ -301,9 +301,11 @@ namespace
 			const f32 azimuth = light.m_AzimuthDegrees * DEGREES_TO_RADIANS;
 			const f32 elevation = light.m_ElevationDegrees * DEGREES_TO_RADIANS;
 			const core::Vec3 towardsLight =
-			{ .x = std::cos(elevation) * std::sin(azimuth),
-											  .y = std::sin(elevation),
-											  .z = std::cos(elevation) * std::cos(azimuth) };
+			{
+				.x = std::cos(elevation) * std::sin(azimuth),
+				.y = std::sin(elevation),
+				.z = std::cos(elevation) * std::cos(azimuth),
+			};
 
 			const core::Vec3 position = bounds.m_Center + towardsLight * (radius * light.m_DistanceRadii);
 

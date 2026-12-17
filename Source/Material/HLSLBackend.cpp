@@ -336,11 +336,15 @@ namespace material
 	static bool EmitStructuralOp(const IR& ir, u32 i, std::string& out)
 	{
 		static const char* const SURFACE_FIELD_NAMES[] =
-		{ "base_color",      "base_metalness",
+		{
+			"base_color",
+			"base_metalness",
 			"specular_roughness",
-														   "specular_ior",
-			"emission_color", "geometry_normal",
-														   "geometry_opacity" };
+			"specular_ior",
+			"emission_color",
+			"geometry_normal",
+			"geometry_opacity",
+		};
 
 		if (ir.m_Op[i] == material::Op::OUTPUT)
 		{

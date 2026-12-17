@@ -165,7 +165,8 @@ namespace
 	void CopyFromLibrary(const mx::ConstDocumentPtr& source, material::mtlx::Document& document)
 	{
 		document = material::mtlx::Document{};
-		std::vector<std::pair<mx::ConstElementPtr, u32>> stack{
+		std::vector<std::pair<mx::ConstElementPtr, u32>> stack
+		{
 			{ source, material::mtlx::NO_ELEMENT },
 		};
 
@@ -216,7 +217,8 @@ namespace
 			target->setAttribute(attribute.m_Name, attribute.m_Value);
 		}
 
-		std::vector<std::pair<u32, mx::ElementPtr>> stack{
+		std::vector<std::pair<u32, mx::ElementPtr>> stack
+		{
 			{ document.m_Root, target },
 		};
 
@@ -352,9 +354,11 @@ namespace material::mtlx
 		Document document;
 		Element root;
 		root.m_Category = "materialx";
-		root.m_Attributes.push_back({ .m_Name = "version",
-									  .m_Value = std::to_string(MATERIALX_MAJOR_VERSION) + "." +
-										  std::to_string(MATERIALX_MINOR_VERSION) });
+		root.m_Attributes.push_back(
+		{
+			.m_Name = "version",
+			.m_Value = std::to_string(MATERIALX_MAJOR_VERSION) + "." + std::to_string(MATERIALX_MINOR_VERSION),
+		});
 
 		document.m_Elements.push_back(std::move(root));
 		document.m_Root = 0;

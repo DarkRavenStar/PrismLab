@@ -67,7 +67,8 @@ namespace jobs
 		// may run jobs of the background lane. Beside m_PendingCount on purpose: it fills the padding before the pointer, so the record stays 16 bytes.
 		std::atomic<i32> m_BackgroundPendingCount{ 0 };
 		// JobSystem.cpp's SuspendedFiber record, set while the flag is in
-		std::atomic<void*> m_SuspendedWaiter{
+		std::atomic<void*> m_SuspendedWaiter
+		{
 			nullptr,
 		};
 	};
@@ -371,16 +372,19 @@ namespace jobs
 		u64 m_SystemId = 0;
 		std::thread::id m_CreatorThreadId; // owns Chase-Lev deque 0
 		// set by DestroyJobSystem; workers leave their loop when they see it
-		std::atomic<bool> m_ShouldQuit{
+		std::atomic<bool> m_ShouldQuit
+		{
 			false,
 		};
 		std::atomic<u32> m_SleeperCount{ 0 }; // workers asleep or about to sleep; a submit reads it
 		// a sleeper was notified and has not started looking for work yet
-		std::atomic<bool> m_IsWakePending{
+		std::atomic<bool> m_IsWakePending
+		{
 			false,
 		};
 		// WAIT_ON_ADDRESS: bumped by every wake; sleepers wait for it to change
-		std::atomic<u32> m_WakeCounter{
+		std::atomic<u32> m_WakeCounter
+		{
 			0,
 		};
 		SleepState* m_SleepState = nullptr;

@@ -75,17 +75,21 @@ namespace
 		renderer.m_Vertices = render::CreateBuffer
 		(
 			device,
-			{ .m_DebugName = "MsdfTextVertices",
-			  .m_Size = capacity * ui::VERTICES_PER_GLYPH * render::TEXT_VERTEX_STRIDE,
-			  .m_Usage = render::BUFFER_USAGE_VERTEX }
+			{
+				.m_DebugName = "MsdfTextVertices",
+				.m_Size = capacity * ui::VERTICES_PER_GLYPH * render::TEXT_VERTEX_STRIDE,
+				.m_Usage = render::BUFFER_USAGE_VERTEX,
+			}
 		);
 
 		renderer.m_Indices = render::CreateBuffer
 		(
 			device,
-			{ .m_DebugName = "MsdfTextIndices",
-			  .m_Size = capacity * ui::INDICES_PER_GLYPH * IndexBytes(renderer.m_IndexType),
-			  .m_Usage = render::BUFFER_USAGE_INDEX }
+			{
+				.m_DebugName = "MsdfTextIndices",
+				.m_Size = capacity * ui::INDICES_PER_GLYPH * IndexBytes(renderer.m_IndexType),
+				.m_Usage = render::BUFFER_USAGE_INDEX,
+			}
 		);
 
 		renderer.m_GlyphCapacity = capacity;
@@ -129,22 +133,28 @@ namespace render
 		pipeline.m_Slots[0] = { .m_Stride = render::TEXT_VERTEX_STRIDE, .m_IsPerInstance = false };
 		pipeline.m_AttributeCount = 3;
 		pipeline.m_Attributes[0] =
-		{ .m_Location = VERTEX_LOCATION_POSITION,
-									 .m_Slot = 0,
-									 .m_Format = VertexFormat::FLOAT2,
-									 .m_Offset = offsetof(ui::TextVertex, x) };
+		{
+			.m_Location = VERTEX_LOCATION_POSITION,
+			.m_Slot = 0,
+			.m_Format = VertexFormat::FLOAT2,
+			.m_Offset = offsetof(ui::TextVertex, x),
+		};
 
 		pipeline.m_Attributes[1] =
-		{ .m_Location = VERTEX_LOCATION_UV,
-									 .m_Slot = 0,
-									 .m_Format = VertexFormat::FLOAT2,
-									 .m_Offset = offsetof(ui::TextVertex, m_U) };
+		{
+			.m_Location = VERTEX_LOCATION_UV,
+			.m_Slot = 0,
+			.m_Format = VertexFormat::FLOAT2,
+			.m_Offset = offsetof(ui::TextVertex, m_U),
+		};
 
 		pipeline.m_Attributes[2] =
-		{ .m_Location = VERTEX_LOCATION_COLOR,
-									 .m_Slot = 0,
-									 .m_Format = VertexFormat::UBYTE4_NORM,
-									 .m_Offset = offsetof(ui::TextVertex, m_Color) };
+		{
+			.m_Location = VERTEX_LOCATION_COLOR,
+			.m_Slot = 0,
+			.m_Format = VertexFormat::UBYTE4_NORM,
+			.m_Offset = offsetof(ui::TextVertex, m_Color),
+		};
 
 		pipeline.m_ColorFormat = targetFormat;
 		pipeline.m_DepthFormat = TextureFormat::NONE;
@@ -156,11 +166,13 @@ namespace render
 		renderer.m_AtlasTexture = CreateTexture
 		(
 			device,
-			{ .m_DebugName = "MSDFAtlas",
-			  .m_Width = atlas.m_Width,
-			  .m_Height = atlas.m_Height,
-			  .m_Format = TextureFormat::RGBA8,
-			  .m_IsSampledOnly = true }
+			{
+				.m_DebugName = "MSDFAtlas",
+				.m_Width = atlas.m_Width,
+				.m_Height = atlas.m_Height,
+				.m_Format = TextureFormat::RGBA8,
+				.m_IsSampledOnly = true,
+			}
 		);
 
 		const bool isPipelineNull = core::IsNullHandle(renderer.m_Pipeline);

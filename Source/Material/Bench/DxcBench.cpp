@@ -66,9 +66,11 @@ namespace
 			mat::SubmitShader
 			(
 				service,
-				{ .m_Key = { .m_Material = seed + i },
-				  .m_Hlsl = hlsl + "\n// batch " + std::to_string(seed + i) + "\n",
-				  .m_Target = target }
+				{
+					.m_Key = { .m_Material = seed + i },
+					.m_Hlsl = hlsl + "\n// batch " + std::to_string(seed + i) + "\n",
+					.m_Target = target,
+				}
 			);
 		}
 

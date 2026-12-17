@@ -526,10 +526,11 @@ namespace render
 		ProbeSdlTextureFormats(device);
 		CreatePools(device, desc.m_Allocator);
 		const SDL_GPUTransferBufferCreateInfo ringInfo =
-		{ .usage =
-			SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD,
-														   .size = render::UPLOAD_RING_BYTES,
-														   .props = 0 };
+		{
+			.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD,
+			.size = render::UPLOAD_RING_BYTES,
+			.props = 0,
+		};
 
 		device.m_UploadRing = SDL_CreateGPUTransferBuffer(device.m_Native, &ringInfo);
 
@@ -821,7 +822,8 @@ namespace render
 		const render::BufferHandle handle = core::AllocateHandle
 		(
 			device.m_Buffers,
-			render::BufferResource{
+			render::BufferResource
+			{
 				.m_Native = native,
 				.m_Size = desc.m_Size,
 				.m_Usage = desc.m_Usage,
@@ -861,11 +863,14 @@ namespace render
 		const render::TextureHandle handle = core::AllocateHandle
 		(
 			device.m_Textures,
-			render::TextureResource{ .m_Width = desc.m_Width,
-									 .m_Height = desc.m_Height,
-									 .m_MipLevels = std::max(1u, desc.m_MipLevels),
-									 .m_Format = desc.m_Format,
-									 .m_Type = desc.m_Type }
+			render::TextureResource
+			{
+				.m_Width = desc.m_Width,
+				.m_Height = desc.m_Height,
+				.m_MipLevels = std::max(1u, desc.m_MipLevels),
+				.m_Format = desc.m_Format,
+				.m_Type = desc.m_Type,
+			}
 		);
 
 		if (core::IsNullHandle(handle))
@@ -966,16 +971,18 @@ namespace render
 
 		const bool isCube = desc.m_Type == TextureType::TEXTURE_CUBE;
 		const SDL_GPUTextureCreateInfo info =
-		{ .type = isCube ? SDL_GPU_TEXTURETYPE_CUBE
+		{
+			.type = isCube ? SDL_GPU_TEXTURETYPE_CUBE
 			: SDL_GPU_TEXTURETYPE_2D,
-												.format = ToSdl(desc.m_Format),
-												.usage = ChooseSdlTextureUsage(desc, isDepth),
-												.width = desc.m_Width,
-												.height = desc.m_Height,
-												.layer_count_or_depth = isCube ? 6u : 1u,
-												.num_levels = std::max(1u, desc.m_MipLevels),
-												.sample_count = SDL_GPU_SAMPLECOUNT_1,
-												.props = properties };
+			.format = ToSdl(desc.m_Format),
+			.usage = ChooseSdlTextureUsage(desc, isDepth),
+			.width = desc.m_Width,
+			.height = desc.m_Height,
+			.layer_count_or_depth = isCube ? 6u : 1u,
+			.num_levels = std::max(1u, desc.m_MipLevels),
+			.sample_count = SDL_GPU_SAMPLECOUNT_1,
+			.props = properties,
+		};
 
 		SDL_GPUTexture* native = SDL_CreateGPUTexture(device.m_Native, &info);
 		SDL_DestroyProperties(properties);
@@ -999,13 +1006,16 @@ namespace render
 		const render::TextureHandle handle = core::AllocateHandle
 		(
 			device.m_Textures,
-			render::TextureResource{ .m_Native = native,
-									 .m_Sampler = sampler,
-									 .m_Width = desc.m_Width,
-									 .m_Height = desc.m_Height,
-									 .m_MipLevels = std::max(1u, desc.m_MipLevels),
-									 .m_Format = desc.m_Format,
-									 .m_Type = desc.m_Type }
+			render::TextureResource
+			{
+				.m_Native = native,
+				.m_Sampler = sampler,
+				.m_Width = desc.m_Width,
+				.m_Height = desc.m_Height,
+				.m_MipLevels = std::max(1u, desc.m_MipLevels),
+				.m_Format = desc.m_Format,
+				.m_Type = desc.m_Type,
+			}
 		);
 
 		if (core::IsNullHandle(handle))
@@ -1204,21 +1214,26 @@ namespace render
 		for (u32 i = 0; i < desc.m_SlotCount; ++i)
 		{
 			slots[i] =
-			{ .slot = i,
-						 .pitch = desc.m_Slots[i].m_Stride,
-						 .input_rate = desc.m_Slots[i].m_IsPerInstance
-						 	? SDL_GPU_VERTEXINPUTRATE_INSTANCE
-																	   : SDL_GPU_VERTEXINPUTRATE_VERTEX,
-						 .instance_step_rate = 0 };
+			{
+				.slot = i,
+				.pitch = desc.m_Slots[i].m_Stride,
+				.input_rate =
+					desc.m_Slots[i].m_IsPerInstance
+					? SDL_GPU_VERTEXINPUTRATE_INSTANCE
+					: SDL_GPU_VERTEXINPUTRATE_VERTEX,
+				.instance_step_rate = 0,
+			};
 		}
 
 		for (u32 i = 0; i < desc.m_AttributeCount; ++i)
 		{
 			attributes[i] =
-			{ .location = desc.m_Attributes[i].m_Location,
-							  .buffer_slot = desc.m_Attributes[i].m_Slot,
-							  .format = ToSdl(desc.m_Attributes[i].m_Format),
-							  .offset = desc.m_Attributes[i].m_Offset };
+			{
+				.location = desc.m_Attributes[i].m_Location,
+				.buffer_slot = desc.m_Attributes[i].m_Slot,
+				.format = ToSdl(desc.m_Attributes[i].m_Format),
+				.offset = desc.m_Attributes[i].m_Offset,
+			};
 		}
 	}
 
@@ -1275,10 +1290,12 @@ namespace render
 		info.vertex_shader = vertex->m_Native;
 		info.fragment_shader = fragment != nullptr ? fragment->m_Native : nullptr;
 		info.vertex_input_state =
-		{ .vertex_buffer_descriptions = slots,
-									.num_vertex_buffers = desc.m_SlotCount,
-									.vertex_attributes = attributes,
-									.num_vertex_attributes = desc.m_AttributeCount };
+		{
+			.vertex_buffer_descriptions = slots,
+			.num_vertex_buffers = desc.m_SlotCount,
+			.vertex_attributes = attributes,
+			.num_vertex_attributes = desc.m_AttributeCount,
+		};
 
 		info.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
 		info.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
@@ -1554,7 +1571,8 @@ namespace render
 			return;
 		}
 
-		device.m_BufferReadbacks.push_back({
+		device.m_BufferReadbacks.push_back(
+		{
 			.m_Source = source,
 			.m_Size = size,
 			.m_Destination = out,
@@ -1654,9 +1672,11 @@ namespace render
 			vulkan::GetImageMemoryRequirements(*device.m_Vulkan, vulkan::MakeImageInfo(*device.m_Vulkan, desc));
 
 		return
-		{ .m_Size = requirements.size,
-				 .m_Alignment = requirements.alignment,
-				 .m_MemoryTypeBits = requirements.memoryTypeBits };
+		{
+			.m_Size = requirements.size,
+			.m_Alignment = requirements.alignment,
+			.m_MemoryTypeBits = requirements.memoryTypeBits,
+		};
 	}
 
 	bool CreateAliasingBlock(render::Device& device, u64 size, u64 alignment, u32 memoryTypeBits, AliasingBlock& block)
@@ -1709,11 +1729,14 @@ namespace render
 		const render::TextureHandle handle = core::AllocateHandle
 		(
 			device.m_Textures,
-			render::TextureResource{ .m_Width = desc.m_Width,
-									 .m_Height = desc.m_Height,
-									 .m_MipLevels = std::max(1u, desc.m_MipLevels),
-									 .m_Format = desc.m_Format,
-									 .m_Type = desc.m_Type }
+			render::TextureResource
+			{
+				.m_Width = desc.m_Width,
+				.m_Height = desc.m_Height,
+				.m_MipLevels = std::max(1u, desc.m_MipLevels),
+				.m_Format = desc.m_Format,
+				.m_Type = desc.m_Type,
+			}
 		);
 
 		if (core::IsNullHandle(handle))
@@ -1846,13 +1869,17 @@ namespace render
 			}
 
 			const SDL_GPUTransferBufferLocation source =
-			{ .transfer_buffer = device.m_UploadRing,
-														   .offset = copy.m_SourceOffset };
+			{
+				.transfer_buffer = device.m_UploadRing,
+				.offset = copy.m_SourceOffset,
+			};
 
 			const SDL_GPUBufferRegion destination =
-			{ .buffer = buffer,
-													  .offset = copy.m_DestinationOffset,
-													  .size = copy.m_Size };
+			{
+				.buffer = buffer,
+				.offset = copy.m_DestinationOffset,
+				.size = copy.m_Size,
+			};
 
 			SDL_UploadToGPUBuffer(pass, &source, &destination, false);
 		}
@@ -2490,10 +2517,12 @@ namespace render
 			const ColorAttachment& attachment = desc.m_Colors[c];
 			colors[c].texture = GetNative(device, attachment.m_Texture);
 			colors[c].clear_color =
-			{ .r = attachment.m_ClearColor[0],
-									  .g = attachment.m_ClearColor[1],
-									  .b = attachment.m_ClearColor[2],
-									  .a = attachment.m_ClearColor[3] };
+			{
+				.r = attachment.m_ClearColor[0],
+				.g = attachment.m_ClearColor[1],
+				.b = attachment.m_ClearColor[2],
+				.a = attachment.m_ClearColor[3],
+			};
 
 			colors[c].load_op = ToSdl(attachment.m_LoadOp);
 			colors[c].store_op = ToSdl(attachment.m_StoreOp);

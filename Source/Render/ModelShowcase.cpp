@@ -26,14 +26,16 @@ namespace
 	void TintFor(u32 variant, f32 (&tint)[3])
 	{
 		static const f32 PATTERN[8][3] =
-		{ { 1.0f, 1.0f, 1.0f },
-		{ 1.0f, 0.55f, 0.45f },
-		{ 0.5f, 0.85f, 0.5f },
-										   { 0.5f, 0.6f, 1.0f },
-										   { 1.0f, 0.9f, 0.4f },
-										   { 0.9f, 0.5f, 0.9f },
-										   { 0.5f, 0.95f, 0.95f },
-										   { 0.7f, 0.7f, 0.7f } };
+		{
+			{ 1.0f, 1.0f, 1.0f },
+			{ 1.0f, 0.55f, 0.45f },
+			{ 0.5f, 0.85f, 0.5f },
+			{ 0.5f, 0.6f, 1.0f },
+			{ 1.0f, 0.9f, 0.4f },
+			{ 0.9f, 0.5f, 0.9f },
+			{ 0.5f, 0.95f, 0.95f },
+			{ 0.7f, 0.7f, 0.7f },
+		};
 
 		for (u32 c = 0; c < 3; ++c)
 		{
@@ -83,9 +85,12 @@ namespace
 			}
 
 			previousError = lod.m_Error;
-			levels.push_back({ .m_Indices = source->m_LodIndices.data() + lod.m_FirstIndex,
-							   .m_IndexCount = lod.m_IndexCount,
-							   .m_Error = lod.m_Error });
+			levels.push_back(
+			{
+				.m_Indices = source->m_LodIndices.data() + lod.m_FirstIndex,
+				.m_IndexCount = lod.m_IndexCount,
+				.m_Error = lod.m_Error,
+			});
 		}
 
 		return levels;
@@ -283,9 +288,11 @@ namespace
 			(
 				scene.m_Instances,
 				scene.m_Meshes,
-				{ .m_Mesh = modelHandles.m_Meshes[instance.m_Primitive],
-				  .m_Material = modelHandles.m_Materials[block * variants + variant],
-				  .m_WorldFromLocal = composed[nodeIndex++] }
+				{
+					.m_Mesh = modelHandles.m_Meshes[instance.m_Primitive],
+					.m_Material = modelHandles.m_Materials[block * variants + variant],
+					.m_WorldFromLocal = composed[nodeIndex++],
+				}
 			);
 		}
 	}

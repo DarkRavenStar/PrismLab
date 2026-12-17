@@ -181,12 +181,14 @@ TEST_CASE("BloomSettingsAreClampedToWhatTheShadersHandle")
 	r::ViewerSetBloom
 	(
 		viewer,
-		{ .m_IsEnabled = true,
-		  .m_Threshold = -3.0f,
-		  .m_Knee = 0.0f,
-		  .m_Intensity = 1e9f,
-		  .m_Scatter = 7.0f,
-		  .m_LevelCount = 99 }
+		{
+			.m_IsEnabled = true,
+			.m_Threshold = -3.0f,
+			.m_Knee = 0.0f,
+			.m_Intensity = 1e9f,
+			.m_Scatter = 7.0f,
+			.m_LevelCount = 99,
+		}
 	);
 
 	CHECK(viewer.m_Bloom.m_Threshold == 0.0f);

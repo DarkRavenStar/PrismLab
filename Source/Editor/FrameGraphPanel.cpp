@@ -426,10 +426,12 @@ namespace editor
 				sceneColor = render::CreateTransientTexture
 				(
 					builder,
-					{ .m_DebugName = "SceneColor",
-					  .m_Width = 1280,
-					  .m_Height = 720,
-					  .m_Format = render::TextureFormat::RGBA16F }
+					{
+						.m_DebugName = "SceneColor",
+						.m_Width = 1280,
+						.m_Height = 720,
+						.m_Format = render::TextureFormat::RGBA16F,
+					}
 				);
 
 				depth = render::CreateTransientTexture
@@ -620,8 +622,11 @@ namespace editor
 
 		for (const LinkPair& pair : FindLinkPairs(resourceSockets, nameSlots))
 		{
-			panel.m_Links.push_back({ .m_FromSocket = resourceSockets[pair.m_Writer].m_Socket,
-									  .m_ToSocket = resourceSockets[pair.m_Reader].m_Socket });
+			panel.m_Links.push_back(
+			{
+				.m_FromSocket = resourceSockets[pair.m_Writer].m_Socket,
+				.m_ToSocket = resourceSockets[pair.m_Reader].m_Socket,
+			});
 		}
 
 		AddMergedPassFrames(panel);

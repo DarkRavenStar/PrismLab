@@ -219,11 +219,13 @@ namespace
 			culler.m_MeshRecords };
 
 		const render::BufferHandle readWrite[READ_WRITE_BUFFER_COUNT] =
-		{ outputs.m_State,
-																		  outputs.m_VisibleRows,
-																		  outputs.m_DrawArguments,
-																		  culler.m_History,
-																		  culler.m_BucketPositions };
+		{
+			outputs.m_State,
+			outputs.m_VisibleRows,
+			outputs.m_DrawArguments,
+			culler.m_History,
+			culler.m_BucketPositions,
+		};
 
 		render::TextureHandle levelBindings[render::HIZ_MAX_LEVELS];
 		FillPyramidBindings(culler, pyramid, levelBindings);
@@ -304,11 +306,13 @@ namespace
 		culler.m_DummyLevel = CreateTexture
 		(
 			device,
-			{ .m_DebugName = "HizDummy",
-			  .m_Width = 1,
-			  .m_Height = 1,
-			  .m_Format = render::TextureFormat::R32F,
-			  .m_IsComputeWritable = true }
+			{
+				.m_DebugName = "HizDummy",
+				.m_Width = 1,
+				.m_Height = 1,
+				.m_Format = render::TextureFormat::R32F,
+				.m_IsComputeWritable = true,
+			}
 		);
 
 		if (core::IsNullHandle(culler.m_HizKernel) || core::IsNullHandle(culler.m_DummyLevel))
@@ -321,11 +325,13 @@ namespace
 			spare = CreateTexture
 			(
 				device,
-				{ .m_DebugName = "HizSpareLevel",
-				  .m_Width = 1,
-				  .m_Height = 1,
-				  .m_Format = render::TextureFormat::R32F,
-				  .m_IsComputeWritable = true }
+				{
+					.m_DebugName = "HizSpareLevel",
+					.m_Width = 1,
+					.m_Height = 1,
+					.m_Format = render::TextureFormat::R32F,
+					.m_IsComputeWritable = true,
+				}
 			);
 
 			if (core::IsNullHandle(spare))
@@ -404,9 +410,11 @@ namespace render
 		if (!CreateGPUCuller(probe, device, shaderDir))
 		{
 			return
-			{ .m_IsSupported = false,
-					 .m_IsRecommended = false,
-					 .m_Reason = "compute culling shaders or compute pipelines are not available" };
+			{
+				.m_IsSupported = false,
+				.m_IsRecommended = false,
+				.m_Reason = "compute culling shaders or compute pipelines are not available",
+			};
 		}
 
 		DestroyGPUCuller(probe);
@@ -533,8 +541,10 @@ namespace render
 			for (u32 done = 0; done < range.m_Count; done += PIECE_ROWS)
 			{
 				const RowRange piece =
-				{ .m_First = range.m_First + done,
-										 .m_Count = std::min(PIECE_ROWS, range.m_Count - done) };
+				{
+					.m_First = range.m_First + done,
+					.m_Count = std::min(PIECE_ROWS, range.m_Count - done),
+				};
 
 				void* target = BeginUploadToBuffer
 				(

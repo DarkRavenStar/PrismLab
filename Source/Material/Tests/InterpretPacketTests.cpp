@@ -180,15 +180,28 @@ namespace
 		const u32 missingParameter = mat::AppendInstruction(ir, mat::Op::PARAMETER, mat::ValueType::F4, {}, 5, {});
 		const u32 inputs[] = { varying, plain, special, zeros, parameter, missingParameter, edgeLow };
 		const mat::Op binaryOps[] =
-		{ mat::Op::ADD,   mat::Op::SUBTRACT, mat::Op::MULTIPLY, mat::Op::DIVIDE,
-									  mat::Op::POWER, mat::Op::MINIMUM,  mat::Op::MAXIMUM };
+		{
+			mat::Op::ADD,
+			mat::Op::SUBTRACT,
+			mat::Op::MULTIPLY,
+			mat::Op::DIVIDE,
+			mat::Op::POWER,
+			mat::Op::MINIMUM,
+			mat::Op::MAXIMUM,
+		};
 
 		const mat::Op unaryOps[] =
-		{ mat::Op::SATURATE, mat::Op::ABSOLUTE, mat::Op::SQUARE_ROOT,
-									 mat::Op::SINE,     mat::Op::COSINE,
+		{
+			mat::Op::SATURATE,
+			mat::Op::ABSOLUTE,
+			mat::Op::SQUARE_ROOT,
+			mat::Op::SINE,
+			mat::Op::COSINE,
 			mat::Op::FLOOR,
-									 mat::Op::FRACTION,
-			mat::Op::LENGTH,   mat::Op::NORMALIZE };
+			mat::Op::FRACTION,
+			mat::Op::LENGTH,
+			mat::Op::NORMALIZE,
+		};
 
 		const mat::ValueType types[] = { mat::ValueType::F4, mat::ValueType::F3, mat::ValueType::F2, mat::ValueType::F1 };
 

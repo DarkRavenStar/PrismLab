@@ -28,7 +28,8 @@ namespace
 
 	CellRange CellsOf(const ui::RectOverlapGrid& grid, const ui::Rect& rect)
 	{
-		return CellRange{
+		return CellRange
+		{
 			.m_FirstX = CellOf(rect.min.x, grid.m_Area.min.x, grid.m_CellsPerPixel.x),
 			.m_FirstY = CellOf(rect.min.y, grid.m_Area.min.y, grid.m_CellsPerPixel.y),
 			.m_LastX = CellOf(rect.max.x, grid.m_Area.min.x, grid.m_CellsPerPixel.x),
@@ -62,7 +63,8 @@ namespace
 
 	CellRange HitCellsOf(const ui::HitGrid& grid, const ui::Rect& rect)
 	{
-		return CellRange{
+		return CellRange
+		{
 			.m_FirstX = CellOf(rect.min.x, grid.m_Area.min.x, grid.m_CellsPerUnit.x),
 			.m_FirstY = CellOf(rect.min.y, grid.m_Area.min.y, grid.m_CellsPerUnit.y),
 			.m_LastX = CellOf(rect.max.x, grid.m_Area.min.x, grid.m_CellsPerUnit.x),

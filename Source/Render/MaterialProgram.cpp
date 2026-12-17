@@ -671,7 +671,8 @@ namespace render
 		const f32 inverse = 1.0f / static_cast<f32>(size);
 		inputs.m_Uv[0] = (static_cast<f32>(x) + 0.5f) * inverse;
 		inputs.m_Uv[1] = (static_cast<f32>(y) + 0.5f) * inverse;
-		const core::Vec3 normal = core::Normalize({
+		const core::Vec3 normal = core::Normalize(
+		{
 			.x = inputs.m_Uv[0] - 0.5f,
 			.y = inputs.m_Uv[1] - 0.5f,
 			.z = 1.0f,
@@ -683,7 +684,8 @@ namespace render
 		inputs.m_Position[0] = inputs.m_Uv[0];
 		inputs.m_Position[1] = inputs.m_Uv[1];
 		inputs.m_Position[2] = 0.0f;
-		const core::Vec3 view = core::Normalize({
+		const core::Vec3 view = core::Normalize(
+		{
 			.x = 0.3f,
 			.y = 0.2f,
 			.z = 1.0f,

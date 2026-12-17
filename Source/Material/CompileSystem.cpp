@@ -87,7 +87,8 @@ namespace material
 		CompileResult& result
 	)
 	{
-		static const core::MemoryContext HEAP_ONLY{
+		static const core::MemoryContext HEAP_ONLY
+		{
 			.m_Persistent = core::HeapAllocator(),
 		}; // no scratch arenas: ScratchScope falls back to the persistent heap
 
@@ -231,7 +232,8 @@ namespace material
 			return; // no pixels or no requested values: nothing to evaluate (and no output element to address)
 		}
 
-		const ImageRowRequest request{
+		const ImageRowRequest request
+		{
 			.m_IR = &ir,
 			.m_Parameters = &parameters,
 			.m_Width = width,

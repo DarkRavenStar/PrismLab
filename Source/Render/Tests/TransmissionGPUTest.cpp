@@ -91,8 +91,11 @@ namespace
 		model.m_Name = "transmission probe";
 		model.m_Primitives.push_back({ .m_Mesh = render::MakeMesh(render::MeshShape::CUBE), .m_Material = render::NO_INDEX });
 
-		model.m_Primitives.push_back({ .m_Mesh = render::MakeMesh(render::MeshShape::SPHERE, 3),
-									   .m_Material = render::NO_INDEX });
+		model.m_Primitives.push_back(
+		{
+			.m_Mesh = render::MakeMesh(render::MeshShape::SPHERE, 3),
+			.m_Material = render::NO_INDEX,
+		});
 
 		const f32 wallColors[2][3] =
 		{
@@ -114,21 +117,24 @@ namespace
 			wall.m_Roughness = 0.9f;
 			model.m_Materials.push_back(wall);
 			const f32 x = (half == 0 ? -0.5f : 0.5f) * WALL_HALF_SIZE;
-			model.m_Instances.push_back({ .m_Primitive = 0,
-										  .m_Material = half,
-										  .m_WorldFromLocal = MakeBox
-										  (
-											  {
-												  .x = x,
-												  .y = 0.0f,
-												  .z = WALL_DEPTH,
-											  },
-											  {
-												  .x = WALL_HALF_SIZE,
-												  .y = WALL_HALF_SIZE * 1.5f,
-												  .z = 0.1f,
-											  }
-										  ) });
+			model.m_Instances.push_back(
+			{
+				.m_Primitive = 0,
+				.m_Material = half,
+				.m_WorldFromLocal = MakeBox
+				(
+					{
+						.x = x,
+						.y = 0.0f,
+						.z = WALL_DEPTH,
+					},
+					{
+						.x = WALL_HALF_SIZE,
+						.y = WALL_HALF_SIZE * 1.5f,
+						.z = 0.1f,
+					}
+				),
+			});
 		}
 
 		render::ModelMaterial sphere;
@@ -145,18 +151,21 @@ namespace
 		}
 
 		model.m_Materials.push_back(sphere);
-		model.m_Instances.push_back({ .m_Primitive = 1,
-									  .m_Material = 2,
-									  .m_WorldFromLocal = core::MakeAffine
-									  (
-										  {
-											  .x = 0.0f,
-											  .y = 0.0f,
-											  .z = 0.0f,
-										  },
-										  0.0f,
-										  1.0f
-									  ) });
+		model.m_Instances.push_back(
+		{
+			.m_Primitive = 1,
+			.m_Material = 2,
+			.m_WorldFromLocal = core::MakeAffine
+			(
+				{
+					.x = 0.0f,
+					.y = 0.0f,
+					.z = 0.0f,
+				},
+				0.0f,
+				1.0f
+			),
+		});
 
 		render::ComputeModelBounds(model);
 

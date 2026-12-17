@@ -48,7 +48,8 @@ namespace
 	constexpr u32 ALL_PANEL_BITS = MODEL_VIEWER_BIT | STRESS_BIT | PREVIEW_BIT;
 
 	// devices the renderer reported creating, either backend
-	std::atomic<u32> g_LoggedDeviceCount{
+	std::atomic<u32> g_LoggedDeviceCount
+	{
 		0,
 	};
 	u32 g_FailureCount = 0;
@@ -525,7 +526,8 @@ int main(int argumentCount, char** arguments)
 	SDL_Surface* surface = SDL_CreateSurface(64, 64, SDL_PIXELFORMAT_RGBA32);
 	SDL_Renderer* renderer = surface != nullptr ? SDL_CreateSoftwareRenderer(surface) : nullptr;
 	jobs::JobSystem jobSystem(TEST_WORKER_COUNT);
-	const SharedInputs inputs{
+	const SharedInputs inputs
+	{
 		.m_Jobs = &jobSystem,
 		.m_Renderer = renderer,
 		.m_Material = document != nullptr ? document->Material() : nullptr,

@@ -595,7 +595,8 @@ TEST_CASE("binary: runs of packed structs round trip and fall back when a field 
 	for (u32 i = 0; i < 100; ++i)
 	{
 		const f32 value = static_cast<f32>(i);
-		source.m_Points.push_back({
+		source.m_Points.push_back(
+		{
 			.x = value,
 			.y = value * 2.0f,
 			.z = value * 3.0f,

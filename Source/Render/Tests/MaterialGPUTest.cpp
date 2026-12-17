@@ -422,9 +422,9 @@ namespace
 				.m_Inputs=
 				{
 					{
-					    .x=-3.0f,
-					    .y=0.0f,
-					    .z=-4.0f,
+						.x=-3.0f,
+						.y=0.0f,
+						.z=-4.0f,
 					},
 				},
 			},
@@ -591,22 +591,28 @@ namespace
 				};
 
 				shading.m_Normal =
-				{ .x = dumpInputs.m_Normal[0],
-									 .y = dumpInputs.m_Normal[1],
-									 .z = dumpInputs.m_Normal[2],
-									 .w = 0.0f };
+				{
+					.x = dumpInputs.m_Normal[0],
+					.y = dumpInputs.m_Normal[1],
+					.z = dumpInputs.m_Normal[2],
+					.w = 0.0f,
+				};
 
 				shading.m_Position =
-				{ .x = dumpInputs.m_Position[0],
-									   .y = dumpInputs.m_Position[1],
-									   .z = dumpInputs.m_Position[2],
-									   .w = 0.0f };
+				{
+					.x = dumpInputs.m_Position[0],
+					.y = dumpInputs.m_Position[1],
+					.z = dumpInputs.m_Position[2],
+					.w = 0.0f,
+				};
 
 				shading.m_ViewDirection =
-				{ .x = dumpInputs.m_View[0],
-											.y = dumpInputs.m_View[1],
-											.z = dumpInputs.m_View[2],
-											.w = 0.0f };
+				{
+					.x = dumpInputs.m_View[0],
+					.y = dumpInputs.m_View[1],
+					.z = dumpInputs.m_View[2],
+					.w = 0.0f,
+				};
 
 				shading.m_Textures = textures;
 				material::MaterialSurface cpuSurface;
@@ -1210,11 +1216,13 @@ namespace
 		render::BuildIBL
 		(
 			cube,
-			{ .m_SpecularSize = 32,
-			  .m_SpecularMipCount = 4,
-			  .m_SpecularSampleCount = 32,
-			  .m_LutSize = 32,
-			  .m_BrdfLutSampleCount = 32 },
+			{
+				.m_SpecularSize = 32,
+				.m_SpecularMipCount = 4,
+				.m_SpecularSampleCount = 32,
+				.m_LutSize = 32,
+				.m_BrdfLutSampleCount = 32,
+			},
 			ibl
 		);
 
@@ -1776,10 +1784,12 @@ namespace
 		render::FrameGraphPool pool;
 		render::FrameGraphGPUPool gpuPool;
 		const render::FrameGraphTextureDesc desc =
-		{ .m_DebugName = "T",
-													 .m_Width = SIZE,
-													 .m_Height = SIZE,
-													 .m_Format = render::TextureFormat::RGBA8 };
+		{
+			.m_DebugName = "T",
+			.m_Width = SIZE,
+			.m_Height = SIZE,
+			.m_Format = render::TextureFormat::RGBA8,
+		};
 
 		std::vector<render::TextureHandle> firstFrameTextures;
 
@@ -1819,7 +1829,7 @@ namespace
 							.m_HasClear = true,
 							.m_ClearValue =
 							{
-							    { 1.0f, 0.0f, 0.0f, 1.0f },
+								{ 1.0f, 0.0f, 0.0f, 1.0f },
 							},
 						}
 					);
@@ -1846,7 +1856,7 @@ namespace
 							.m_HasClear = true,
 							.m_ClearValue =
 							{
-							    { 0.0f, 0.0f, 1.0f, 1.0f },
+								{ 0.0f, 0.0f, 1.0f, 1.0f },
 							},
 						}
 					);
@@ -1873,7 +1883,7 @@ namespace
 							.m_HasClear = true,
 							.m_ClearValue =
 							{
-							    { 1.0f, 1.0f, 0.0f, 1.0f },
+								{ 1.0f, 1.0f, 0.0f, 1.0f },
 							},
 						}
 					);
@@ -1899,7 +1909,7 @@ namespace
 							.m_HasClear = true,
 							.m_ClearValue =
 							{
-							    { 0.0f, 1.0f, 0.0f, 1.0f },
+								{ 0.0f, 1.0f, 0.0f, 1.0f },
 							},
 						}
 					);

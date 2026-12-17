@@ -32,10 +32,22 @@ namespace prismlint
 		constexpr std::string_view PURE_TAILS[] = { "0", "default", "delete" };
 		constexpr std::string_view CONTROL_WORDS[] =
 		{
-			"if",      "for",     "while",         "switch",   "catch",    "return",
-			"sizeof",     "decltype",
-			"alignof", "alignas", "static_assert", "noexcept",
-			"requires", "throw",  "__declspec", "__attribute__",
+			"if",
+			"for",
+			"while",
+			"switch",
+			"catch",
+			"return",
+			"sizeof",
+			"decltype",
+			"alignof",
+			"alignas",
+			"static_assert",
+			"noexcept",
+			"requires",
+			"throw",
+			"__declspec",
+			"__attribute__",
 		};
 		constexpr std::string_view OPERATOR_WORD = "operator";
 

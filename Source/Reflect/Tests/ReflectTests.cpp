@@ -486,24 +486,26 @@ TEST_CASE("CommandLineSetsEveryFieldType")
 	};
 
 	const char* argv[] =
-	{ "program",
-						   "positional",
-						   "--t.scale=2.5",
-						   "--t.position.x=1.5",
-						   "--t.channel=blue",
-						   "--t.offset",
-						   "back",
-						   "--n.is-visible=false",
-						   "--n.name=hello",
-						   "--n.large-signed=-9000000000",
-						   "--n.precise=0.5",
-						   "--n.small-unsigned=65535",
-						   "--n.large-unsigned=18446744073709551615",
-						   "--n.small-signed=-100",
-						   "--s.version=-7",
-						   "--p.count=4000000000",
-						   "--w.medium=-32768",
-						   "--w.tiny=+255" };
+	{
+		"program",
+		"positional",
+		"--t.scale=2.5",
+		"--t.position.x=1.5",
+		"--t.channel=blue",
+		"--t.offset",
+		"back",
+		"--n.is-visible=false",
+		"--n.name=hello",
+		"--n.large-signed=-9000000000",
+		"--n.precise=0.5",
+		"--n.small-unsigned=65535",
+		"--n.large-unsigned=18446744073709551615",
+		"--n.small-signed=-100",
+		"--s.version=-7",
+		"--p.count=4000000000",
+		"--w.medium=-32768",
+		"--w.tiny=+255",
+	};
 
 	reflect::CommandLineResult result =
 		reflect::ParseCommandLine(TestRegistry(), static_cast<int>(std::size(argv)), argv, targets, aliases);

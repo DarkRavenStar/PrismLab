@@ -375,7 +375,8 @@ namespace editor
 		for (u32 frameIndex = 0; frameIndex < view.m_Frames.size(); ++frameIndex)
 		{
 			const ui::FrameRow& frame = view.m_Frames[frameIndex];
-			snapshot.m_Frames.push_back({
+			snapshot.m_Frames.push_back(
+			{
 				.m_Title = frame.m_Title ? frame.m_Title : "",
 				.m_Position = frame.m_Position,
 				.m_Size = frame.m_Size,

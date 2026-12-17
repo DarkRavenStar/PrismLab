@@ -435,9 +435,9 @@ TEST_CASE("ViewerBoundsKeepAnUnmovedSceneExactly")
 	{
 		.m_Center =
 		{
-		    .x = 1.0f,
-		    .y = 2.0f,
-		    .z = 3.0f,
+			.x = 1.0f,
+			.y = 2.0f,
+			.z = 3.0f,
 		},
 		.m_Radius = 5.0f,
 	};
@@ -466,9 +466,9 @@ TEST_CASE("ViewerBoundsEncloseScaledMovedAndVisibleDraws")
 	{
 		.m_Center =
 		{
-		    .x = 0.0f,
-		    .y = 0.0f,
-		    .z = 0.0f,
+			.x = 0.0f,
+			.y = 0.0f,
+			.z = 0.0f,
 		},
 		.m_Radius = 1.0f,
 	};

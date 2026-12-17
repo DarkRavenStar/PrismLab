@@ -45,11 +45,13 @@ namespace
 	r::IBLDesc MakeSmallIBLDesc()
 	{
 		return
-		{ .m_SpecularSize = 16,
-				 .m_SpecularMipCount = 4,
-				 .m_SpecularSampleCount = 64,
-				 .m_LutSize = 16,
-				 .m_BrdfLutSampleCount = 64 };
+		{
+			.m_SpecularSize = 16,
+			.m_SpecularMipCount = 4,
+			.m_SpecularSampleCount = 64,
+			.m_LutSize = 16,
+			.m_BrdfLutSampleCount = 64,
+		};
 	}
 } // namespace
 
@@ -92,25 +94,29 @@ TEST_CASE("ConstantEnvironmentGivesConstantIrradianceAndSpecular")
 	r::BakedIBL ibl;
 	r::BuildIBL(MakeConstantCube(16, 1.0f), MakeSmallIBLDesc(), ibl);
 
-	for (const core::Vec3 normal : { core::Vec3{
-										 .x = 0,
-										 .y = 1,
-										 .z = 0,
+	for (const core::Vec3 normal : { core::Vec3
+	{
+		.x = 0,
+		.y = 1,
+		.z = 0,
+	},
+									 core::Vec3
+									 {
+									 	.x = 0,
+									 	.y = -1,
+									 	.z = 0,
 									 },
-									 core::Vec3{
-										 .x = 0,
-										 .y = -1,
-										 .z = 0,
+									 core::Vec3
+									 {
+									 	.x = 1,
+									 	.y = 0,
+									 	.z = 0,
 									 },
-									 core::Vec3{
-										 .x = 1,
-										 .y = 0,
-										 .z = 0,
-									 },
-									 core::Normalize({
-										 .x = 1,
-										 .y = 2,
-										 .z = -3,
+									 core::Normalize(
+									 {
+									 	.x = 1,
+									 	.y = 2,
+									 	.z = -3,
 									 }) })
 	{
 		CHECK(std::fabs(EvaluateSh(ibl, normal, 0) - 1.0f) < 0.02f); // radiance 1: albedo * 1
@@ -329,7 +335,14 @@ TEST_CASE("ExrHeaderLargerThanTheImageLimitIsRefused")
 		// magic number, version 2, no flags
 		std::vector<u8> bytes =
 		{
-			0x76, 0x2f, 0x31, 0x01, 2, 0, 0, 0,
+			0x76,
+			0x2f,
+			0x31,
+			0x01,
+			2,
+			0,
+			0,
+			0,
 		};
 
 		const auto addText = [&bytes](const char* text)
@@ -412,11 +425,14 @@ TEST_CASE("BakingOnTheJobSystemGivesTheSameBytesAsOnOneThread")
 
 	// A larger and a smaller desc: mips that split into several jobs and mips of a single row per face.
 	for (const r::IBLDesc& desc : { MakeSmallIBLDesc(),
-									r::IBLDesc{ .m_SpecularSize = 32,
-												.m_SpecularMipCount = 6,
-												.m_SpecularSampleCount = 24,
-												.m_LutSize = 12,
-												.m_BrdfLutSampleCount = 24 } })
+									r::IBLDesc
+									{
+										.m_SpecularSize = 32,
+										.m_SpecularMipCount = 6,
+										.m_SpecularSampleCount = 24,
+										.m_LutSize = 12,
+										.m_BrdfLutSampleCount = 24,
+									} })
 	{
 		r::BakedIBL serial;
 		r::BuildIBL(cube, desc, serial);
@@ -452,11 +468,14 @@ TEST_CASE("TinyOddCubesWithBrightEdgesBakeIdentically")
 			}
 		}
 
-		const r::IBLDesc desc{ .m_SpecularSize = size,
-							   .m_SpecularMipCount = 3,
-							   .m_SpecularSampleCount = 16,
-							   .m_LutSize = size,
-							   .m_BrdfLutSampleCount = 16 };
+		const r::IBLDesc desc
+		{
+			.m_SpecularSize = size,
+			.m_SpecularMipCount = 3,
+			.m_SpecularSampleCount = 16,
+			.m_LutSize = size,
+			.m_BrdfLutSampleCount = 16,
+		};
 
 		r::BakedIBL serial;
 		r::BakedIBL parallel;
@@ -513,11 +532,13 @@ TEST_CASE("ABrightTexelDoesNotMakeSingleSamplesFlashInARoughMip")
 	r::BuildIBL
 	(
 		cube,
-		{ .m_SpecularSize = 16,
-		  .m_SpecularMipCount = 3,
-		  .m_SpecularSampleCount = 64,
-		  .m_LutSize = 8,
-		  .m_BrdfLutSampleCount = 8 },
+		{
+			.m_SpecularSize = 16,
+			.m_SpecularMipCount = 3,
+			.m_SpecularSampleCount = 64,
+			.m_LutSize = 8,
+			.m_BrdfLutSampleCount = 8,
+		},
 		ibl
 	);
 
@@ -574,25 +595,29 @@ TEST_CASE("TheStudioEnvironmentLoadsAsHdrLight")
 	r::BuildIBL(cube, MakeSmallIBLDesc(), ibl);
 	f32 irradiance = 0.0f;
 
-	for (const core::Vec3 normal : { core::Vec3{
-										 .x = 0,
-										 .y = 1,
-										 .z = 0,
+	for (const core::Vec3 normal : { core::Vec3
+	{
+		.x = 0,
+		.y = 1,
+		.z = 0,
+	},
+									 core::Vec3
+									 {
+									 	.x = 0,
+									 	.y = -1,
+									 	.z = 0,
 									 },
-									 core::Vec3{
-										 .x = 0,
-										 .y = -1,
-										 .z = 0,
+									 core::Vec3
+									 {
+									 	.x = 1,
+									 	.y = 0,
+									 	.z = 0,
 									 },
-									 core::Vec3{
-										 .x = 1,
-										 .y = 0,
-										 .z = 0,
-									 },
-									 core::Vec3{
-										 .x = -1,
-										 .y = 0,
-										 .z = 0,
+									 core::Vec3
+									 {
+									 	.x = -1,
+									 	.y = 0,
+									 	.z = 0,
 									 } })
 	{
 		irradiance = std::fmax(irradiance, EvaluateSh(ibl, normal, 1));

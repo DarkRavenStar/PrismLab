@@ -62,7 +62,8 @@ namespace
 		}
 
 		constexpr u32 BUFFER_BYTES = 16;
-		const render::BufferDesc desc{
+		const render::BufferDesc desc
+		{
 			.m_DebugName = "deferred destroy",
 			.m_Size = BUFFER_BYTES,
 			.m_Usage = render::BUFFER_USAGE_STORAGE_READ,

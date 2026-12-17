@@ -9,7 +9,8 @@
 
 TEST_CASE("PreviewValueHashSeparatesValuesThatDifferInTwoComponents")
 {
-	const material::Vec4 first{
+	const material::Vec4 first
+	{
 		.x = 0.5f,
 		.y = 0.25f,
 		.z = 0.5f,

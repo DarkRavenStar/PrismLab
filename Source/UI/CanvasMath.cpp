@@ -95,8 +95,10 @@ namespace ui
 	Rect RectUnion(const Rect& a, const Rect& b)
 	{
 		return
-		{ .min = { .x = std::min(a.min.x, b.min.x), .y = std::min(a.min.y, b.min.y) },
-				 .max = { .x = std::max(a.max.x, b.max.x), .y = std::max(a.max.y, b.max.y) } };
+		{
+			.min = { .x = std::min(a.min.x, b.min.x), .y = std::min(a.min.y, b.min.y) },
+			.max = { .x = std::max(a.max.x, b.max.x), .y = std::max(a.max.y, b.max.y) },
+		};
 	}
 
 	Rect MakeRectFromCorners(Vec2 a, Vec2 b)
@@ -192,19 +194,27 @@ namespace ui
 		const f32 w3 = t * t * t;
 
 		return
-		{ .x = w0 * curve.p0.x + w1 * curve.p1.x + w2 * curve.p2.x + w3 * curve.p3.x,
-				 .y = w0 * curve.p0.y + w1 * curve.p1.y + w2 * curve.p2.y + w3 * curve.p3.y };
+		{
+			.x = w0 * curve.p0.x + w1 * curve.p1.x + w2 * curve.p2.x + w3 * curve.p3.x,
+			.y = w0 * curve.p0.y + w1 * curve.p1.y + w2 * curve.p2.y + w3 * curve.p3.y,
+		};
 	}
 
 	Rect BezierBounds(const Bezier& c)
 	{
 		return
-		{ .min =
-		{ .x = std::min(std::min(c.p0.x, c.p1.x), std::min(c.p2.x, c.p3.x)),
-						  .y = std::min(std::min(c.p0.y, c.p1.y), std::min(c.p2.y, c.p3.y)) },
-				 .max =
-				 { .x = std::max(std::max(c.p0.x, c.p1.x), std::max(c.p2.x, c.p3.x)),
-						  .y = std::max(std::max(c.p0.y, c.p1.y), std::max(c.p2.y, c.p3.y)) } };
+		{
+			.min =
+			{
+				.x = std::min(std::min(c.p0.x, c.p1.x), std::min(c.p2.x, c.p3.x)),
+				.y = std::min(std::min(c.p0.y, c.p1.y), std::min(c.p2.y, c.p3.y)),
+			},
+			.max =
+			{
+				.x = std::max(std::max(c.p0.x, c.p1.x), std::max(c.p2.x, c.p3.x)),
+				.y = std::max(std::max(c.p0.y, c.p1.y), std::max(c.p2.y, c.p3.y)),
+			},
+		};
 	}
 
 	static f32 DistanceSquaredToSegment(Vec2 p, Vec2 a, Vec2 b)

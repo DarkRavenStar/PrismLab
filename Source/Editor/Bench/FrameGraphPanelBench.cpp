@@ -36,7 +36,8 @@ namespace
 				const std::string name = "bloom_mip_" + std::to_string(pass) + "_attachment_" + std::to_string(write);
 
 				debugPass.m_Writes.push_back(name);
-				view.m_Textures.push_back({
+				view.m_Textures.push_back(
+				{
 					.m_Name = name,
 					.m_Width = 64,
 					.m_Height = 64,

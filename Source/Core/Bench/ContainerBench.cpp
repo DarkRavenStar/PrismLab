@@ -139,7 +139,8 @@ namespace
 				index = (index + 1) & mask;
 			}
 
-			m_Slots[index] = Slot{
+			m_Slots[index] = Slot
+			{
 				.m_Key = key,
 				.m_Value = 0,
 				.m_IsUsed = true,
@@ -301,10 +302,11 @@ namespace
 					return m_Slots[PlaceFrom
 								   (
 									   index,
-									   Slot{
-										   .m_Key = key,
-										   .m_Value = 0,
-										   .m_Distance = distance,
+									   Slot
+									   {
+									   	.m_Key = key,
+									   	.m_Value = 0,
+									   	.m_Distance = distance,
 									   }
 								   )]
 						.m_Value;
@@ -1022,7 +1024,8 @@ namespace
 					handles.push_back(core::AllocateHandle
 					(
 						pool,
-						PoolItem{
+						PoolItem
+						{
 							.m_Position = { 1.0f, 2.0f, 3.0f },
 							.m_Flags = i,
 						}

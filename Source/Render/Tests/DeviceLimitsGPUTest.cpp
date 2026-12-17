@@ -149,10 +149,12 @@ namespace
 		return render::CreateTexture
 		(
 			device,
-			{ .m_DebugName = "LimitsTexture",
-			  .m_Width = TEXTURE_SIZE,
-			  .m_Height = TEXTURE_SIZE,
-			  .m_Format = render::TextureFormat::RGBA8 }
+			{
+				.m_DebugName = "LimitsTexture",
+				.m_Width = TEXTURE_SIZE,
+				.m_Height = TEXTURE_SIZE,
+				.m_Format = render::TextureFormat::RGBA8,
+			}
 		);
 	}
 
@@ -308,11 +310,13 @@ namespace
 		const render::TextureHandle texture = render::CreateTexture
 		(
 			device,
-			{ .m_DebugName = "LimitsStorageTexture",
-			  .m_Width = TEXTURE_SIZE,
-			  .m_Height = TEXTURE_SIZE,
-			  .m_Format = render::TextureFormat::R32F,
-			  .m_IsComputeWritable = true }
+			{
+				.m_DebugName = "LimitsStorageTexture",
+				.m_Width = TEXTURE_SIZE,
+				.m_Height = TEXTURE_SIZE,
+				.m_Format = render::TextureFormat::R32F,
+				.m_IsComputeWritable = true,
+			}
 		);
 
 		const render::BufferHandle buffer = render::CreateBuffer
@@ -1155,10 +1159,12 @@ namespace
 		render::EndComputePass(device);
 
 		const render::BufferHandle lateBound[PARTICLE_READ_WRITE_BUFFER_COUNT] =
-		{ lateBuffer,
-																				   lateBuffer,
-																				   lateBuffer,
-																				   lateBuffer };
+		{
+			lateBuffer,
+			lateBuffer,
+			lateBuffer,
+			lateBuffer,
+		};
 
 		if (!render::BeginComputePass(device, nullptr, 0, lateBound, PARTICLE_READ_WRITE_BUFFER_COUNT))
 		{

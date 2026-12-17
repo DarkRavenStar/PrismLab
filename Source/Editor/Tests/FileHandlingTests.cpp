@@ -450,7 +450,8 @@ TEST_CASE("TheRecentListGoesThroughTheSettingsFile")
 TEST_CASE("AnAutosaveIsDueOnceTheIntervalPassedWithChangesNoFileHolds")
 {
 	editor::AutosaveState state;
-	editor::AutosaveDocument document{
+	editor::AutosaveDocument document
+	{
 		.m_Serial = 1,
 		.m_Revision = 5,
 		.m_IsModified = true,
@@ -469,13 +470,15 @@ TEST_CASE("AnAutosaveIsDueOnceTheIntervalPassedWithChangesNoFileHolds")
 TEST_CASE("NoAutosaveIsDueWhenItIsOffOrNothingIsUnsaved")
 {
 	editor::AutosaveState state;
-	const editor::AutosaveDocument modified{
+	const editor::AutosaveDocument modified
+	{
 		.m_Serial = 1,
 		.m_Revision = 5,
 		.m_IsModified = true,
 	};
 
-	const editor::AutosaveDocument saved{
+	const editor::AutosaveDocument saved
+	{
 		.m_Serial = 1,
 		.m_Revision = 5,
 		.m_IsModified = false,
@@ -492,7 +495,8 @@ TEST_CASE("NoAutosaveIsDueWhenItIsOffOrNothingIsUnsaved")
 TEST_CASE("AnotherDocumentStartsItsOwnAutosaveWait")
 {
 	editor::AutosaveState state;
-	editor::AutosaveDocument document{
+	editor::AutosaveDocument document
+	{
 		.m_Serial = 1,
 		.m_Revision = 5,
 		.m_IsModified = true,
@@ -524,7 +528,8 @@ TEST_CASE("TheAutosaveFileIsNamedAfterTheDocumentTheRunAndItsNumber")
 TEST_CASE("OnlyASaveOfItsDocumentGivesUpAnAutosaveFile")
 {
 	editor::AutosaveState state;
-	const editor::AutosaveDocument document{
+	const editor::AutosaveDocument document
+	{
 		.m_Serial = 2,
 		.m_Revision = 5,
 		.m_IsModified = true,
@@ -621,7 +626,8 @@ TEST_CASE("ScriptedRunsAndRunsWithoutAFolderWriteNoAutosave")
 
 TEST_CASE("RecoveryIsOfferedForANewerAutosaveOfARunThatIsGone")
 {
-	editor::RecoveryFacts facts{
+	editor::RecoveryFacts facts
+	{
 		.m_HasAutosaveFile = true,
 		.m_HasDocumentFile = true,
 		.m_AutosaveTime = 2,
@@ -1000,14 +1006,16 @@ TEST_CASE("ControlWithNOrOOrSNamesAFileCommand")
 
 	CHECK(editor::ChooseFileShortcut({ .m_IsControlDown = true }) == editor::FileShortcut::NONE);
 	CHECK(editor::ChooseFileShortcut({ .m_WasSavePressed = true }) == editor::FileShortcut::NONE);
-	const editor::FileShortcutKeys withShift{
+	const editor::FileShortcutKeys withShift
+	{
 		.m_IsControlDown = true,
 		.m_IsShiftDown = true,
 		.m_WasSavePressed = true,
 	};
 
 	CHECK(editor::ChooseFileShortcut(withShift) == editor::FileShortcut::NONE);
-	const editor::FileShortcutKeys withAlt{
+	const editor::FileShortcutKeys withAlt
+	{
 		.m_IsControlDown = true,
 		.m_IsAltDown = true,
 		.m_WasOpenPressed = true,
@@ -1018,7 +1026,8 @@ TEST_CASE("ControlWithNOrOOrSNamesAFileCommand")
 
 TEST_CASE("NoFileShortcutActsInATextFieldOrOverAQuestion")
 {
-	editor::FileShortcutKeys keys{
+	editor::FileShortcutKeys keys
+	{
 		.m_IsControlDown = true,
 		.m_WasSavePressed = true,
 		.m_IsTextInputActive = true,

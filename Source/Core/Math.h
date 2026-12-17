@@ -139,9 +139,11 @@ namespace core
 	inline Vec3 TransformPoint(const Affine& a, Vec3 p)
 	{
 		return
-		{ a.m_Values[0] * p.x + a.m_Values[1] * p.y + a.m_Values[2] * p.z + a.m_Values[3],
-				 a.m_Values[4] * p.x + a.m_Values[5] * p.y + a.m_Values[6] * p.z + a.m_Values[7],
-				 a.m_Values[8] * p.x + a.m_Values[9] * p.y + a.m_Values[10] * p.z + a.m_Values[11] };
+		{
+			a.m_Values[0] * p.x + a.m_Values[1] * p.y + a.m_Values[2] * p.z + a.m_Values[3],
+			a.m_Values[4] * p.x + a.m_Values[5] * p.y + a.m_Values[6] * p.z + a.m_Values[7],
+			a.m_Values[8] * p.x + a.m_Values[9] * p.y + a.m_Values[10] * p.z + a.m_Values[11],
+		};
 	}
 
 	// The factor a bounding sphere radius grows by: never less than the most the linear part lengthens any direction.
@@ -203,7 +205,22 @@ namespace core
 		Mat4 m;
 		const f32 v[16] =
 		{
-			s.x, s.y, s.z, -Dot(s, eye), u.x, u.y, u.z, -Dot(u, eye), -f.x, -f.y, -f.z, Dot(f, eye), 0, 0, 0, 1,
+			s.x,
+			s.y,
+			s.z,
+			-Dot(s, eye),
+			u.x,
+			u.y,
+			u.z,
+			-Dot(u, eye),
+			-f.x,
+			-f.y,
+			-f.z,
+			Dot(f, eye),
+			0,
+			0,
+			0,
+			1,
 		};
 
 		for (u32 i = 0; i < 16; ++i)
@@ -222,8 +239,22 @@ namespace core
 		const f32 range = nearPlane - farPlane;
 		const f32 v[16] =
 		{
-			t / aspect, 0, 0, 0, 0, t, 0, 0, 0, 0, farPlane / range, nearPlane * farPlane / range,
-			0, 0, -1, 0,
+			t / aspect,
+			0,
+			0,
+			0,
+			0,
+			t,
+			0,
+			0,
+			0,
+			0,
+			farPlane / range,
+			nearPlane * farPlane / range,
+			0,
+			0,
+			-1,
+			0,
 		};
 
 		for (u32 i = 0; i < 16; ++i)
@@ -243,22 +274,24 @@ namespace core
 		const f32 depth = nearPlane - farPlane;
 		Mat4 m;
 		const f32 v[16] =
-		{ 2.0f / width,
-							0,
-							0,
-							-(right + left) / width,
-							0,
-							2.0f / height,
-							0,
-							-(top + bottom) / height,
-							0,
-							0,
-							1.0f / depth,
-							nearPlane / depth,
-							0,
-							0,
-							0,
-							1 };
+		{
+			2.0f / width,
+			0,
+			0,
+			-(right + left) / width,
+			0,
+			2.0f / height,
+			0,
+			-(top + bottom) / height,
+			0,
+			0,
+			1.0f / depth,
+			nearPlane / depth,
+			0,
+			0,
+			0,
+			1,
+		};
 
 		for (u32 i = 0; i < 16; ++i)
 		{
@@ -366,10 +399,12 @@ namespace core
 			const f32* a = m.m_Values;
 
 			return
-			{ a[0] * v.x + a[1] * v.y + a[2] * v.z + a[3] * v.w,
-					 a[4] * v.x + a[5] * v.y + a[6] * v.z + a[7] * v.w,
-					 a[8] * v.x + a[9] * v.y + a[10] * v.z + a[11] * v.w,
-					 a[12] * v.x + a[13] * v.y + a[14] * v.z + a[15] * v.w };
+			{
+				a[0] * v.x + a[1] * v.y + a[2] * v.z + a[3] * v.w,
+				a[4] * v.x + a[5] * v.y + a[6] * v.z + a[7] * v.w,
+				a[8] * v.x + a[9] * v.y + a[10] * v.z + a[11] * v.w,
+				a[12] * v.x + a[13] * v.y + a[14] * v.z + a[15] * v.w,
+			};
 		}
 
 		inline void TransformVec4s(const Mat4& m, const Vec4* in, u32 count, Vec4* out)
@@ -1109,22 +1144,24 @@ namespace core
 		const f32 zw = q.z * q.w;
 		Mat4 m;
 		const f32 v[16] =
-		{ 1.0f - 2.0f * (yy + zz),
-							2.0f * (xy - zw),
-							2.0f * (xz + yw),
-							0.0f,
-							2.0f * (xy + zw),
-							1.0f - 2.0f * (xx + zz),
-							2.0f * (yz - xw),
-							0.0f,
-							2.0f * (xz - yw),
-							2.0f * (yz + xw),
-							1.0f - 2.0f * (xx + yy),
-							0.0f,
-							0.0f,
-							0.0f,
-							0.0f,
-							1.0f };
+		{
+			1.0f - 2.0f * (yy + zz),
+			2.0f * (xy - zw),
+			2.0f * (xz + yw),
+			0.0f,
+			2.0f * (xy + zw),
+			1.0f - 2.0f * (xx + zz),
+			2.0f * (yz - xw),
+			0.0f,
+			2.0f * (xz - yw),
+			2.0f * (yz + xw),
+			1.0f - 2.0f * (xx + yy),
+			0.0f,
+			0.0f,
+			0.0f,
+			0.0f,
+			1.0f,
+		};
 
 		for (u32 i = 0; i < 16; ++i)
 		{

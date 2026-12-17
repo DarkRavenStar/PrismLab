@@ -541,8 +541,10 @@ namespace
 			for (u32 done = 0; done < range.m_Count; done += pieceRows)
 			{
 				const render::RowRange piece =
-				{ .m_First = range.m_First + done,
-												 .m_Count = std::min(pieceRows, range.m_Count - done) };
+				{
+					.m_First = range.m_First + done,
+					.m_Count = std::min(pieceRows, range.m_Count - done),
+				};
 
 				void* target =
 					BeginUploadToBuffer(device, renderer.m_Instances, piece.m_First * recordBytes, piece.m_Count * recordBytes);
@@ -1166,10 +1168,12 @@ namespace
 			frame.m_Depth = CreateTransientTexture
 			(
 				builder,
-				{ .m_DebugName = "Depth",
-				  .m_Width = renderer.m_Width,
-				  .m_Height = renderer.m_Height,
-				  .m_Format = render::TextureFormat::D32F }
+				{
+					.m_DebugName = "Depth",
+					.m_Width = renderer.m_Width,
+					.m_Height = renderer.m_Height,
+					.m_Format = render::TextureFormat::D32F,
+				}
 			);
 		}
 
@@ -1324,10 +1328,12 @@ namespace
 					frame.m_HizLevels[level] = CreateTransientTexture
 					(
 						builder,
-						{ .m_DebugName = HIZ_LEVEL_NAMES[level],
-						  .m_Width = render::HizLevelExtent(frame.m_Renderer.m_Width, level),
-						  .m_Height = render::HizLevelExtent(frame.m_Renderer.m_Height, level),
-						  .m_Format = render::TextureFormat::R32F }
+						{
+							.m_DebugName = HIZ_LEVEL_NAMES[level],
+							.m_Width = render::HizLevelExtent(frame.m_Renderer.m_Width, level),
+							.m_Height = render::HizLevelExtent(frame.m_Renderer.m_Height, level),
+							.m_Format = render::TextureFormat::R32F,
+						}
 					);
 
 					WriteStorageTexture(builder, frame.m_HizLevels[level]);
@@ -1491,10 +1497,12 @@ namespace
 		frame.m_Target = ImportTexture
 		(
 			frame.m_Graph,
-			{ .m_DebugName = "Preview",
-			  .m_Width = renderer.m_Width,
-			  .m_Height = renderer.m_Height,
-			  .m_Format = render::TextureFormat::RGBA8 },
+			{
+				.m_DebugName = "Preview",
+				.m_Width = renderer.m_Width,
+				.m_Height = renderer.m_Height,
+				.m_Format = render::TextureFormat::RGBA8,
+			},
 			false,
 			PackTextureHandle(renderer.m_ColorTarget)
 		);
@@ -1714,22 +1722,28 @@ namespace render
 		pipeline.m_Slots[1] = { .m_Stride = INSTANCE_ROW_STRIDE, .m_IsPerInstance = true };
 		pipeline.m_SlotCount = 2;
 		pipeline.m_Attributes[0] =
-		{ .m_Location = 0,
-									 .m_Slot = 0,
-									 .m_Format = VertexFormat::FLOAT3,
-									 .m_Offset = offsetof(render::Vertex, m_Position) };
+		{
+			.m_Location = 0,
+			.m_Slot = 0,
+			.m_Format = VertexFormat::FLOAT3,
+			.m_Offset = offsetof(render::Vertex, m_Position),
+		};
 
 		pipeline.m_Attributes[1] =
-		{ .m_Location = 1,
-									 .m_Slot = 0,
-									 .m_Format = VertexFormat::FLOAT3,
-									 .m_Offset = offsetof(render::Vertex, m_Normal) };
+		{
+			.m_Location = 1,
+			.m_Slot = 0,
+			.m_Format = VertexFormat::FLOAT3,
+			.m_Offset = offsetof(render::Vertex, m_Normal),
+		};
 
 		pipeline.m_Attributes[2] =
-		{ .m_Location = 2,
-									 .m_Slot = 0,
-									 .m_Format = VertexFormat::FLOAT2,
-									 .m_Offset = offsetof(render::Vertex, m_Uv) };
+		{
+			.m_Location = 2,
+			.m_Slot = 0,
+			.m_Format = VertexFormat::FLOAT2,
+			.m_Offset = offsetof(render::Vertex, m_Uv),
+		};
 
 		pipeline.m_Attributes[3] =
 		{

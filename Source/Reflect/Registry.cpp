@@ -293,7 +293,8 @@ namespace reflect
 			}
 		}
 
-		registry.m_TypedRecords.push_back({
+		registry.m_TypedRecords.push_back(
+		{
 			.m_Kind = kind,
 			.m_Rows = rows,
 			.m_RowCount = count,

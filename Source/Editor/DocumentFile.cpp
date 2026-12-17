@@ -237,7 +237,8 @@ namespace
 			return false;
 		}
 
-		const editor::RecoveryRecord record{
+		const editor::RecoveryRecord record
+		{
 			.m_Version = editor::RECOVERY_RECORD_VERSION,
 			.m_DocumentPath = MakeAbsolutePathText(documentPath),
 			.m_SessionId = workspace.m_Autosave.m_SessionId,
@@ -414,15 +415,19 @@ namespace editor
 
 		for (const material::DescriptionLink& link : description.m_Links)
 		{
-			file.m_Links.push_back({ .m_FromNode = link.m_FromNode,
-									 .m_FromOutput = link.m_FromOutput,
-									 .m_ToNode = link.m_ToNode,
-									 .m_ToInput = link.m_ToInput });
+			file.m_Links.push_back(
+			{
+				.m_FromNode = link.m_FromNode,
+				.m_FromOutput = link.m_FromOutput,
+				.m_ToNode = link.m_ToNode,
+				.m_ToInput = link.m_ToInput,
+			});
 		}
 
 		for (const material::DescriptionValue& value : description.m_Values)
 		{
-			file.m_Values.push_back({
+			file.m_Values.push_back(
+			{
 				.m_Node = value.m_Node,
 				.m_Input = value.m_Input,
 				.m_Value = { value.m_Value.x, value.m_Value.y, value.m_Value.z, value.m_Value.w },
@@ -431,10 +436,13 @@ namespace editor
 
 		for (const ui::FrameRow& frame : document.View().m_Frames)
 		{
-			file.m_Frames.push_back({ .m_Title = frame.m_Title,
-									  .m_Position = { frame.m_Position.x, frame.m_Position.y },
-									  .m_Size = { frame.m_Size.x, frame.m_Size.y },
-									  .m_NestingDepth = frame.m_NestingDepth });
+			file.m_Frames.push_back(
+			{
+				.m_Title = frame.m_Title,
+				.m_Position = { frame.m_Position.x, frame.m_Position.y },
+				.m_Size = { frame.m_Size.x, frame.m_Size.y },
+				.m_NestingDepth = frame.m_NestingDepth,
+			});
 		}
 
 		return file;
@@ -662,29 +670,38 @@ namespace editor
 
 		for (const DocumentNode& node : file.m_Nodes)
 		{
-			description.m_Nodes.push_back({ .m_Type = material::FindNodeType(catalogue, node.m_Type),
-											.m_Position = { node.m_Position[0], node.m_Position[1] } });
+			description.m_Nodes.push_back(
+			{
+				.m_Type = material::FindNodeType(catalogue, node.m_Type),
+				.m_Position = { node.m_Position[0], node.m_Position[1] },
+			});
 		}
 
 		for (const editor::DocumentLink& link : file.m_Links)
 		{
-			description.m_Links.push_back({ .m_FromNode = link.m_FromNode,
-											.m_FromOutput = link.m_FromOutput,
-											.m_ToNode = link.m_ToNode,
-											.m_ToInput = link.m_ToInput });
+			description.m_Links.push_back(
+			{
+				.m_FromNode = link.m_FromNode,
+				.m_FromOutput = link.m_FromOutput,
+				.m_ToNode = link.m_ToNode,
+				.m_ToInput = link.m_ToInput,
+			});
 		}
 
 		for (const DocumentValue& value : file.m_Values)
 		{
-			description.m_Values.push_back({ .m_Node = value.m_Node,
-											 .m_Input = value.m_Input,
-											 .m_Value =
-											 {
-												 .x = value.m_Value[0],
-												 .y = value.m_Value[1],
-												 .z = value.m_Value[2],
-												 .w = value.m_Value[3],
-											 } });
+			description.m_Values.push_back(
+			{
+				.m_Node = value.m_Node,
+				.m_Input = value.m_Input,
+				.m_Value =
+				{
+					.x = value.m_Value[0],
+					.y = value.m_Value[1],
+					.z = value.m_Value[2],
+					.w = value.m_Value[3],
+				},
+			});
 		}
 
 		std::unique_ptr<editor::MaterialDocument> document =
@@ -1220,7 +1237,8 @@ namespace editor
 			return;
 		}
 
-		const AutosaveDocument openDocument{
+		const AutosaveDocument openDocument
+		{
 			.m_Serial = workspace.m_DocumentSerial,
 			.m_Revision = workspace.m_Document->Revision(),
 			.m_IsModified = workspace.m_Document->IsModified(),
@@ -1311,7 +1329,8 @@ namespace editor
 				continue;
 			}
 
-			RecoveryFacts facts{
+			RecoveryFacts facts
+			{
 				.m_IsOfThisRun =
 					record.m_SessionId == state.m_SessionId &&
 				record.m_ProcessNumber == editor::CurrentProcessNumber(),
@@ -1326,7 +1345,8 @@ namespace editor
 
 			if (ShouldOfferRecovery(facts))
 			{
-				state.m_RecoveryOffers.push_back({
+				state.m_RecoveryOffers.push_back(
+				{
 					.m_AutosavePath = autosavePath,
 					.m_DocumentPath = record.m_DocumentPath,
 					.m_AutosaveTime = facts.m_AutosaveTime,
@@ -1412,7 +1432,8 @@ namespace editor
 		}
 
 		// The autosave file is this run's now: the next autosave writes it again, and a save removes it.
-		const AutosaveDocument recovered{
+		const AutosaveDocument recovered
+		{
 			.m_Serial = workspace.m_DocumentSerial,
 			.m_Revision = workspace.m_Document->Revision(),
 			.m_IsModified = true,

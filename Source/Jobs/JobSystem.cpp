@@ -2057,7 +2057,8 @@ namespace jobs
 		const bool canQueueJobs = system.m_WorkerThreadCount != 0 &&
 			system.m_QueueType == jobs::JobQueueType::CHASE_LEV_DEQUE && !IsLockedQueue(system, self);
 
-		t_ThreadSlot.m_Isolation = jobs::IsolationRegion{
+		t_ThreadSlot.m_Isolation = jobs::IsolationRegion
+		{
 			.m_SystemId = system.m_SystemId,
 			.m_QueueBottomAtEntry = canQueueJobs ? system.m_Queues[self].m_Bottom.load(std::memory_order_relaxed) : 0,
 			.m_CanQueueJobs = canQueueJobs,
@@ -2922,7 +2923,8 @@ namespace jobs
 		if (system.m_ParallelForType == jobs::ParallelForType::LAZY_BINARY_SPLITTING)
 		{
 			jobs::Counter counter;
-			const RangeJob task{
+			const RangeJob task
+			{
 				.m_System = &system,
 				.m_Name = name,
 				.m_ChunkFunction = function,

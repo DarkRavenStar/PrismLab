@@ -94,8 +94,9 @@ namespace
 
 	// Fixed-function state shared by the four pipelines: a triangle strip quad per instance, premultiplied-alpha blending.
 	const VkPipelineVertexInputStateCreateInfo VERTEX_INPUT =
-	{ .sType =
-																	VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO };
+	{
+		.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO,
+	};
 	const VkPipelineInputAssemblyStateCreateInfo INPUT_ASSEMBLY =
 	{
 		.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO,
@@ -162,14 +163,18 @@ namespace
 		{
 			const VkPipelineShaderStageCreateInfo stages[2] =
 			{
-				{ .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
-				  .stage = VK_SHADER_STAGE_VERTEX_BIT,
-				  .module = vertex,
-				  .pName = ENTRY_NAMES[variant][0] },
-				{ .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
-				  .stage = VK_SHADER_STAGE_FRAGMENT_BIT,
-				  .module = fragment,
-				  .pName = ENTRY_NAMES[variant][1] },
+				{
+					.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
+					.stage = VK_SHADER_STAGE_VERTEX_BIT,
+					.module = vertex,
+					.pName = ENTRY_NAMES[variant][0],
+				},
+				{
+					.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
+					.stage = VK_SHADER_STAGE_FRAGMENT_BIT,
+					.module = fragment,
+					.pName = ENTRY_NAMES[variant][1],
+				},
 			};
 
 			const VkPipelineRenderingCreateInfo rendering =
@@ -217,10 +222,12 @@ namespace
 	void DestroyPipelines(editor::VulkanCanvasRenderer& renderer)
 	{
 		VkPipeline* pipelines[4] =
-		{ &renderer.m_GridPipeline,
-									 &renderer.m_NodePipeline,
-									 &renderer.m_PinPipeline,
-									 &renderer.m_WirePipeline };
+		{
+			&renderer.m_GridPipeline,
+			&renderer.m_NodePipeline,
+			&renderer.m_PinPipeline,
+			&renderer.m_WirePipeline,
+		};
 
 		for (VkPipeline* pipeline : pipelines)
 		{

@@ -324,8 +324,14 @@ namespace
 
 StructureQuery MakeFullQuery(const SourceText& source, const TokenTable& tokens, const StructureTable& annotation)
 {
-	return StructureQuery{
-		&FindFullPartnerBracket, &GetFullBraceType, &source, &tokens, &annotation, nullptr,
+	return StructureQuery
+	{
+		&FindFullPartnerBracket,
+		&GetFullBraceType,
+		&source,
+		&tokens,
+		&annotation,
+		nullptr,
 	};
 }
 
@@ -334,7 +340,13 @@ StructureQuery MakeLocalQuery(const SourceText& source, const TokenTable& tokens
 	scratch.m_OpenBraces.clear();
 	scratch.m_BraceTypes.clear();
 
-	return StructureQuery{
-		&FindLocalPartnerBracket, &GetLocalBraceType, &source, &tokens, nullptr, &scratch,
+	return StructureQuery
+	{
+		&FindLocalPartnerBracket,
+		&GetLocalBraceType,
+		&source,
+		&tokens,
+		nullptr,
+		&scratch,
 	};
 }

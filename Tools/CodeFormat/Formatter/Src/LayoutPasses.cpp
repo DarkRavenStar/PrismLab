@@ -1372,16 +1372,46 @@ namespace codeformat
 		// Words that stand where a declared name could, without naming anything a namespace declares.
 		constexpr std::string_view NEVER_DECLARED_NAMES[] =
 		{
-			"__attribute__", "__declspec", "alignas",   "alignof",  "auto",     "bool",
-			"char",          "class",
-			"concept",       "const",      "constexpr", "decltype",
-			"double",   "enum",   "explicit",      "extern",
-			"final",         "float",
-			"friend",    "inline",   "int",      "long",   "namespace",     "noexcept",
-			"operator",      "requires",   "short",     "signed",   "sizeof",   "static",
-			"static_assert", "struct",
-			"template",      "typedef",    "typename",  "union",
-			"unsigned", "using",  "virtual",       "void",
+			"__attribute__",
+			"__declspec",
+			"alignas",
+			"alignof",
+			"auto",
+			"bool",
+			"char",
+			"class",
+			"concept",
+			"const",
+			"constexpr",
+			"decltype",
+			"double",
+			"enum",
+			"explicit",
+			"extern",
+			"final",
+			"float",
+			"friend",
+			"inline",
+			"int",
+			"long",
+			"namespace",
+			"noexcept",
+			"operator",
+			"requires",
+			"short",
+			"signed",
+			"sizeof",
+			"static",
+			"static_assert",
+			"struct",
+			"template",
+			"typedef",
+			"typename",
+			"union",
+			"unsigned",
+			"using",
+			"virtual",
+			"void",
 		};
 
 		// What the walk knows about the statement it is in, written directly in a namespace body.
@@ -2133,10 +2163,13 @@ namespace codeformat
 						return false;
 					}
 
-					lineEdits.push_back({ i,
-										  i == list.m_Close ? bracketIndent
-															: bracketIndent +
-						std::string(indent.substr(closeIndent.size())) });
+					lineEdits.push_back(
+					{
+						i,
+						i == list.m_Close ? bracketIndent
+						: bracketIndent +
+						std::string(indent.substr(closeIndent.size())),
+					});
 				}
 
 				return true;

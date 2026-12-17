@@ -26,7 +26,8 @@ namespace
 	constexpr std::chrono::milliseconds POLL_INTERVAL{ 5 };
 	constexpr std::chrono::seconds EVENT_TIMEOUT{ 10 };
 	// for tests that check something does NOT arrive
-	constexpr std::chrono::milliseconds QUIET_PERIOD{
+	constexpr std::chrono::milliseconds QUIET_PERIOD
+	{
 		200,
 	};
 #if PLATFORM_HAS_LINUX_KERNEL

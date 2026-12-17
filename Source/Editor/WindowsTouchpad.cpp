@@ -37,7 +37,8 @@ namespace
 	{
 		if (message->message == WM_MOUSEWHEEL || message->message == WM_MOUSEHWHEEL)
 		{
-			const editor::WheelEvent event{
+			const editor::WheelEvent event
+			{
 				.m_Message =
 					message->message == WM_MOUSEHWHEEL ? editor::WheelMessage::HORIZONTAL
 				: editor::WheelMessage::VERTICAL,

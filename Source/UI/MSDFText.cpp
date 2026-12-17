@@ -79,7 +79,8 @@ namespace
 		(
 			atlas.m_Kerning.begin(),
 			atlas.m_Kerning.end(),
-			ui::KerningPair{
+			ui::KerningPair
+			{
 				.m_LeftCodepoint = left,
 				.m_RightCodepoint = right,
 				.m_AdvanceEm = 0.0f,
@@ -369,7 +370,8 @@ namespace ui
 				const f32 u1 = (static_cast<f32>(glyph->m_AtlasX + glyph->m_AtlasWidth) + expandTexels) * inverseWidth;
 				const f32 v0 = (static_cast<f32>(glyph->m_AtlasY) - expandTexels) * inverseHeight;
 				const f32 v1 = (static_cast<f32>(glyph->m_AtlasY + glyph->m_AtlasHeight) + expandTexels) * inverseHeight;
-				vertices.push_back({
+				vertices.push_back(
+				{
 					.x = left,
 					.y = top,
 					.m_U = u0,
@@ -377,7 +379,8 @@ namespace ui
 					.m_Color = color,
 				});
 
-				vertices.push_back({
+				vertices.push_back(
+				{
 					.x = right,
 					.y = top,
 					.m_U = u1,
@@ -385,7 +388,8 @@ namespace ui
 					.m_Color = color,
 				});
 
-				vertices.push_back({
+				vertices.push_back(
+				{
 					.x = right,
 					.y = bottom,
 					.m_U = u1,
@@ -393,7 +397,8 @@ namespace ui
 					.m_Color = color,
 				});
 
-				vertices.push_back({
+				vertices.push_back(
+				{
 					.x = left,
 					.y = bottom,
 					.m_U = u0,

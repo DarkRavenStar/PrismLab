@@ -594,8 +594,8 @@ namespace
 			.sType = VK_STRUCTURE_TYPE_RENDERING_INFO,
 			.renderArea =
 			{
-			    { 0, 0 },
-			    host.m_Extent,
+				{ 0, 0 },
+				host.m_Extent,
 			},
 			.layerCount = 1,
 			.colorAttachmentCount = 1,

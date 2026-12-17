@@ -714,12 +714,15 @@ namespace
 		}
 
 		const u32 kind = nodeRecord.m_Type;
-		const NodeKind nk{ .m_Node = node,
-						   .m_Kind = kind,
-						   .m_InputBegin = catalog.m_InputBegin[kind],
-						   .m_InputCount = catalog.m_InputCount[kind],
-						   .m_OutputBegin = catalog.m_OutputBegin[kind],
-						   .m_OutputCount = catalog.m_OutputCount[kind] };
+		const NodeKind nk
+		{
+			.m_Node = node,
+			.m_Kind = kind,
+			.m_InputBegin = catalog.m_InputBegin[kind],
+			.m_InputCount = catalog.m_InputCount[kind],
+			.m_OutputBegin = catalog.m_OutputBegin[kind],
+			.m_OutputCount = catalog.m_OutputCount[kind],
+		};
 
 		StepResult step = ResolveSockets(state, nk);
 
@@ -1597,10 +1600,12 @@ namespace material
 		{
 		case material::Op::SATURATE:
 			result =
-			{ .x = Saturate(arguments[0].x),
-					   .y = Saturate(arguments[0].y),
-					   .z = Saturate(arguments[0].z),
-					   .w = Saturate(arguments[0].w) };
+			{
+				.x = Saturate(arguments[0].x),
+				.y = Saturate(arguments[0].y),
+				.z = Saturate(arguments[0].z),
+				.w = Saturate(arguments[0].w),
+			};
 
 			break;
 		case material::Op::ABSOLUTE:
@@ -1735,10 +1740,13 @@ namespace material
 		case material::Op::NORMALIZE:
 		{
 			const f32 length = std::sqrt(Dot4(arguments[0], arguments[0]));
-			result = length > 0.0f ? material::Vec4{ .x = arguments[0].x / length,
-													 .y = arguments[0].y / length,
-													 .z = arguments[0].z / length,
-													 .w = arguments[0].w / length }
+			result = length > 0.0f ? material::Vec4
+			{
+				.x = arguments[0].x / length,
+				.y = arguments[0].y / length,
+				.z = arguments[0].z / length,
+				.w = arguments[0].w / length,
+			}
 								   : material::Vec4{};
 			break;
 		}

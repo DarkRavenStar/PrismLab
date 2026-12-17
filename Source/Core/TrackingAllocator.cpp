@@ -154,7 +154,8 @@ namespace
 
 		u8* user = raw + PrefixSize(tracker, alignment);
 		core::TrackingHeader* header = HeaderOf(user);
-		*header = core::TrackingHeader{
+		*header = core::TrackingHeader
+		{
 			.m_Previous = nullptr,
 			.m_Next = tracker.m_LiveList,
 			.m_Size = size,

@@ -304,7 +304,8 @@ namespace
 	{
 		RunMetrics metrics;
 		g_Metrics = &metrics;
-		jobs::JobSystem system({
+		jobs::JobSystem system(
+		{
 			.m_WorkerThreadCount = workerCount,
 			.m_WaitType = waitType,
 			.m_BlockingThreadCount = 0,
@@ -380,7 +381,8 @@ namespace
 	{
 		RunMetrics metrics;
 		g_Metrics = &metrics;
-		jobs::JobSystem system({
+		jobs::JobSystem system(
+		{
 			.m_WorkerThreadCount = workerCount,
 			.m_WaitType = waitType,
 			.m_BlockingThreadCount = 0,

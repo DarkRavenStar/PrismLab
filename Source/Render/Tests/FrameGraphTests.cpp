@@ -115,7 +115,7 @@ namespace
 						.m_HasClear = true,
 						.m_ClearValue =
 						{
-						    { 1.0f },
+							{ 1.0f },
 						},
 					}
 				);
@@ -1166,21 +1166,29 @@ namespace
 
 	// Hand-written states, spelled out (not read from the usage table) so the tests check the table as well as the walk.
 	constexpr rg::ResourceState ENTRY_DISCARDED =
-	{ .m_Stages = Stage::ALL_COMMANDS,
-													.m_Access = Access::MEMORY_WRITE,
-													.m_Layout = Layout::UNDEFINED };
+	{
+		.m_Stages = Stage::ALL_COMMANDS,
+		.m_Access = Access::MEMORY_WRITE,
+		.m_Layout = Layout::UNDEFINED,
+	};
 	constexpr rg::ResourceState IMPORTED_ENTRY =
-	{ .m_Stages = Stage::ALL_COMMANDS,
-												   .m_Access = Access::MEMORY_WRITE,
-												   .m_Layout = Layout::EXTERNAL };
+	{
+		.m_Stages = Stage::ALL_COMMANDS,
+		.m_Access = Access::MEMORY_WRITE,
+		.m_Layout = Layout::EXTERNAL,
+	};
 	constexpr rg::ResourceState EXIT =
-	{ .m_Stages = Stage::ALL_COMMANDS,
-										 .m_Access = Access::MEMORY_READ | Access::MEMORY_WRITE,
-										 .m_Layout = Layout::EXTERNAL };
+	{
+		.m_Stages = Stage::ALL_COMMANDS,
+		.m_Access = Access::MEMORY_READ | Access::MEMORY_WRITE,
+		.m_Layout = Layout::EXTERNAL,
+	};
 	constexpr rg::ResourceState BUFFER_EXIT =
-	{ .m_Stages = Stage::ALL_COMMANDS,
-												.m_Access = Access::MEMORY_READ | Access::MEMORY_WRITE,
-												.m_Layout = Layout::UNDEFINED };
+	{
+		.m_Stages = Stage::ALL_COMMANDS,
+		.m_Access = Access::MEMORY_READ | Access::MEMORY_WRITE,
+		.m_Layout = Layout::UNDEFINED,
+	};
 	constexpr rg::ResourceState DEPTH_TEST =
 	{
 		.m_Stages = Stage::EARLY_FRAGMENT_TESTS | Stage::LATE_FRAGMENT_TESTS,
@@ -1189,36 +1197,46 @@ namespace
 		.m_Layout = Layout::DEPTH_ATTACHMENT,
 	};
 	constexpr rg::ResourceState COLOR_WRITE =
-	{ .m_Stages = Stage::COLOR_ATTACHMENT_OUTPUT,
-												.m_Access = Access::COLOR_ATTACHMENT_WRITE,
-												.m_Layout = Layout::COLOR_ATTACHMENT };
+	{
+		.m_Stages = Stage::COLOR_ATTACHMENT_OUTPUT,
+		.m_Access = Access::COLOR_ATTACHMENT_WRITE,
+		.m_Layout = Layout::COLOR_ATTACHMENT,
+	};
 	constexpr rg::ResourceState SAMPLED_BY_COMPUTE =
-	{ .m_Stages = Stage::COMPUTE_SHADER,
-													   .m_Access = Access::SHADER_SAMPLED_READ,
-													   .m_Layout = Layout::SHADER_READ };
+	{
+		.m_Stages = Stage::COMPUTE_SHADER,
+		.m_Access = Access::SHADER_SAMPLED_READ,
+		.m_Layout = Layout::SHADER_READ,
+	};
 	constexpr rg::ResourceState SAMPLED_BY_DRAW =
-	{ .m_Stages =
-		Stage::VERTEX_SHADER | Stage::FRAGMENT_SHADER,
-													.m_Access = Access::SHADER_SAMPLED_READ,
-													.m_Layout = Layout::SHADER_READ };
+	{
+		.m_Stages = Stage::VERTEX_SHADER | Stage::FRAGMENT_SHADER,
+		.m_Access = Access::SHADER_SAMPLED_READ,
+		.m_Layout = Layout::SHADER_READ,
+	};
 	constexpr rg::ResourceState STORAGE_WRITTEN =
-	{ .m_Stages = Stage::COMPUTE_SHADER,
-													.m_Access = Access::SHADER_STORAGE_WRITE,
-													.m_Layout = Layout::STORAGE };
+	{
+		.m_Stages = Stage::COMPUTE_SHADER,
+		.m_Access = Access::SHADER_STORAGE_WRITE,
+		.m_Layout = Layout::STORAGE,
+	};
 	constexpr Stage DRAW_READ_STAGES =
 		Stage::DRAW_INDIRECT | Stage::VERTEX_INPUT | Stage::VERTEX_SHADER | Stage::FRAGMENT_SHADER;
 	constexpr Access DRAW_READ_ACCESS = Access::INDIRECT_COMMAND_READ | Access::INDEX_READ | Access::VERTEX_ATTRIBUTE_READ |
 		Access::UNIFORM_READ | Access::SHADER_STORAGE_READ;
 	constexpr rg::ResourceState BUFFER_READ_BY_DRAW =
-	{ .m_Stages = DRAW_READ_STAGES,
-														.m_Access = DRAW_READ_ACCESS,
-														.m_Layout = Layout::UNDEFINED };
+	{
+		.m_Stages = DRAW_READ_STAGES,
+		.m_Access = DRAW_READ_ACCESS,
+		.m_Layout = Layout::UNDEFINED,
+	};
 	constexpr rg::ResourceState BUFFER_WRITTEN_BY_COMPUTE =
-	{ .m_Stages = Stage::COMPUTE_SHADER,
-															  .m_Access =
-																  Access::SHADER_STORAGE_READ |
+	{
+		.m_Stages = Stage::COMPUTE_SHADER,
+		.m_Access = Access::SHADER_STORAGE_READ |
 		Access::SHADER_STORAGE_WRITE,
-															  .m_Layout = Layout::UNDEFINED };
+		.m_Layout = Layout::UNDEFINED,
+	};
 
 	struct ExpectedTransition
 	{
@@ -1326,7 +1344,7 @@ TEST_CASE("DepthPrepassHizAndLightingGetTheirPlannedTransitions")
 					.m_HasClear = true,
 					.m_ClearValue =
 					{
-					    { 1.0f },
+						{ 1.0f },
 					},
 				}
 			);
@@ -1409,11 +1427,13 @@ TEST_CASE("DepthPrepassHizAndLightingGetTheirPlannedTransitions")
 			.m_Before = ENTRY_DISCARDED,
 			.m_After = DEPTH_TEST,
 		},
-		{ .m_CompiledPass = 0,
-		  .m_IsBuffer = true,
-		  .m_Resource = a,
-		  .m_Before = ENTRY_DISCARDED,
-		  .m_After = BUFFER_READ_BY_DRAW },
+		{
+			.m_CompiledPass = 0,
+			.m_IsBuffer = true,
+			.m_Resource = a,
+			.m_Before = ENTRY_DISCARDED,
+			.m_After = BUFFER_READ_BY_DRAW,
+		},
 		// 1 HizLevel0: read after write of the depth, which changes from attachment to shader-read layout.
 		{
 			.m_CompiledPass = 1,
@@ -1430,11 +1450,13 @@ TEST_CASE("DepthPrepassHizAndLightingGetTheirPlannedTransitions")
 			.m_After = STORAGE_WRITTEN,
 		},
 		// 2 HizLevel1: each level is read after the pass before wrote it.
-		{ .m_CompiledPass = 2,
-		  .m_IsBuffer = false,
-		  .m_Resource = h0,
-		  .m_Before = STORAGE_WRITTEN,
-		  .m_After = SAMPLED_BY_COMPUTE },
+		{
+			.m_CompiledPass = 2,
+			.m_IsBuffer = false,
+			.m_Resource = h0,
+			.m_Before = STORAGE_WRITTEN,
+			.m_After = SAMPLED_BY_COMPUTE,
+		},
 		{
 			.m_CompiledPass = 2,
 			.m_IsBuffer = false,
@@ -1444,19 +1466,25 @@ TEST_CASE("DepthPrepassHizAndLightingGetTheirPlannedTransitions")
 		},
 		// 3 OcclusionCull: the arguments are rewritten after the prepass read them (write after read: the "before" holds
 		//   every use since the last write, the entry included).
-		{ .m_CompiledPass = 3,
-		  .m_IsBuffer = false,
-		  .m_Resource = h1,
-		  .m_Before = STORAGE_WRITTEN,
-		  .m_After = SAMPLED_BY_COMPUTE },
-		{ .m_CompiledPass = 3,
-		  .m_IsBuffer = true,
-		  .m_Resource = a,
-		  .m_Before =
-		  { .m_Stages = Stage::ALL_COMMANDS | DRAW_READ_STAGES,
-						.m_Access = Access::MEMORY_WRITE | DRAW_READ_ACCESS,
-						.m_Layout = Layout::UNDEFINED },
-		  .m_After = BUFFER_WRITTEN_BY_COMPUTE },
+		{
+			.m_CompiledPass = 3,
+			.m_IsBuffer = false,
+			.m_Resource = h1,
+			.m_Before = STORAGE_WRITTEN,
+			.m_After = SAMPLED_BY_COMPUTE,
+		},
+		{
+			.m_CompiledPass = 3,
+			.m_IsBuffer = true,
+			.m_Resource = a,
+			.m_Before =
+			{
+				.m_Stages = Stage::ALL_COMMANDS | DRAW_READ_STAGES,
+				.m_Access = Access::MEMORY_WRITE | DRAW_READ_ACCESS,
+				.m_Layout = Layout::UNDEFINED,
+			},
+			.m_After = BUFFER_WRITTEN_BY_COMPUTE,
+		},
 		// 4 Lighting: the target is cleared, the depth goes back to an attachment (write after the Hi-Z read), the shadow map
 		//   leaves its outside layout, the draw reads the arguments the cull wrote.
 		{
@@ -1466,17 +1494,19 @@ TEST_CASE("DepthPrepassHizAndLightingGetTheirPlannedTransitions")
 			.m_Before = ENTRY_DISCARDED,
 			.m_After = COLOR_WRITE,
 		},
-		{ .m_CompiledPass = 4,
-		  .m_IsBuffer = false,
-		  .m_Resource = d,
-		  .m_Before =
-		  { .m_Stages = Stage::EARLY_FRAGMENT_TESTS | Stage::LATE_FRAGMENT_TESTS |
-		  	Stage::COMPUTE_SHADER,
-						.m_Access =
-							Access::DEPTH_ATTACHMENT_READ | Access::DEPTH_ATTACHMENT_WRITE |
-		  	Access::SHADER_SAMPLED_READ,
-						.m_Layout = Layout::SHADER_READ },
-		  .m_After = DEPTH_TEST },
+		{
+			.m_CompiledPass = 4,
+			.m_IsBuffer = false,
+			.m_Resource = d,
+			.m_Before =
+			{
+				.m_Stages = Stage::EARLY_FRAGMENT_TESTS | Stage::LATE_FRAGMENT_TESTS | Stage::COMPUTE_SHADER,
+				.m_Access =
+				Access::DEPTH_ATTACHMENT_READ | Access::DEPTH_ATTACHMENT_WRITE | Access::SHADER_SAMPLED_READ,
+				.m_Layout = Layout::SHADER_READ,
+			},
+			.m_After = DEPTH_TEST,
+		},
 		{
 			.m_CompiledPass = 4,
 			.m_IsBuffer = false,
@@ -1484,11 +1514,13 @@ TEST_CASE("DepthPrepassHizAndLightingGetTheirPlannedTransitions")
 			.m_Before = IMPORTED_ENTRY,
 			.m_After = SAMPLED_BY_DRAW,
 		},
-		{ .m_CompiledPass = 4,
-		  .m_IsBuffer = true,
-		  .m_Resource = a,
-		  .m_Before = BUFFER_WRITTEN_BY_COMPUTE,
-		  .m_After = BUFFER_READ_BY_DRAW },
+		{
+			.m_CompiledPass = 4,
+			.m_IsBuffer = true,
+			.m_Resource = a,
+			.m_Before = BUFFER_WRITTEN_BY_COMPUTE,
+			.m_After = BUFFER_READ_BY_DRAW,
+		},
 		// Exit: the imported textures go back to their outside layout; the written buffer is made visible to what follows.
 		{
 			.m_CompiledPass = -1,
@@ -1497,23 +1529,30 @@ TEST_CASE("DepthPrepassHizAndLightingGetTheirPlannedTransitions")
 			.m_Before = COLOR_WRITE,
 			.m_After = EXIT,
 		},
-		{ .m_CompiledPass = -1,
-		  .m_IsBuffer = false,
-		  .m_Resource = s,
-		  .m_Before =
-		  { .m_Stages =
-		  	Stage::ALL_COMMANDS | Stage::VERTEX_SHADER | Stage::FRAGMENT_SHADER,
-						.m_Access = Access::MEMORY_WRITE | Access::SHADER_SAMPLED_READ,
-						.m_Layout = Layout::SHADER_READ },
-		  .m_After = EXIT },
-		{ .m_CompiledPass = -1,
-		  .m_IsBuffer = true,
-		  .m_Resource = a,
-		  .m_Before =
-		  { .m_Stages = Stage::COMPUTE_SHADER | DRAW_READ_STAGES,
-						.m_Access = Access::SHADER_STORAGE_WRITE | DRAW_READ_ACCESS,
-						.m_Layout = Layout::UNDEFINED },
-		  .m_After = BUFFER_EXIT },
+		{
+			.m_CompiledPass = -1,
+			.m_IsBuffer = false,
+			.m_Resource = s,
+			.m_Before =
+			{
+				.m_Stages = Stage::ALL_COMMANDS | Stage::VERTEX_SHADER | Stage::FRAGMENT_SHADER,
+				.m_Access = Access::MEMORY_WRITE | Access::SHADER_SAMPLED_READ,
+				.m_Layout = Layout::SHADER_READ,
+			},
+			.m_After = EXIT,
+		},
+		{
+			.m_CompiledPass = -1,
+			.m_IsBuffer = true,
+			.m_Resource = a,
+			.m_Before =
+			{
+				.m_Stages = Stage::COMPUTE_SHADER | DRAW_READ_STAGES,
+				.m_Access = Access::SHADER_STORAGE_WRITE | DRAW_READ_ACCESS,
+				.m_Layout = Layout::UNDEFINED,
+			},
+			.m_After = BUFFER_EXIT,
+		},
 	};
 
 	CheckTransitions(graph, expected, sizeof expected / sizeof expected[0]);
@@ -1592,18 +1631,18 @@ TEST_CASE("AReadAlreadyCoveredRecordsNoTransition")
 	const ExpectedTransition expected[] =
 	{
 		{
-		    .m_CompiledPass = 0,
-		    .m_IsBuffer = false,
-		    .m_Resource = c,
-		    .m_Before = ENTRY_DISCARDED,
-		    .m_After = COLOR_WRITE,
+			.m_CompiledPass = 0,
+			.m_IsBuffer = false,
+			.m_Resource = c,
+			.m_Before = ENTRY_DISCARDED,
+			.m_After = COLOR_WRITE,
 		},
 		{
-		    .m_CompiledPass = 1,
-		    .m_IsBuffer = false,
-		    .m_Resource = c,
-		    .m_Before = COLOR_WRITE,
-		    .m_After = SAMPLED_BY_COMPUTE,
+			.m_CompiledPass = 1,
+			.m_IsBuffer = false,
+			.m_Resource = c,
+			.m_Before = COLOR_WRITE,
+			.m_After = SAMPLED_BY_COMPUTE,
 		},
 		{
 			.m_CompiledPass = 1,
@@ -1611,46 +1650,54 @@ TEST_CASE("AReadAlreadyCoveredRecordsNoTransition")
 			.m_Resource = r,
 			.m_Before =
 			{
-			    .m_Stages = Stage::ALL_COMMANDS,
-			    .m_Access = Access::MEMORY_WRITE,
-			    .m_Layout = Layout::UNDEFINED,
+				.m_Stages = Stage::ALL_COMMANDS,
+				.m_Access = Access::MEMORY_WRITE,
+				.m_Layout = Layout::UNDEFINED,
 			},
 			.m_After = BUFFER_WRITTEN_BY_COMPUTE,
 		},
 		// ReduceB: the colour read is covered; only the buffer (write after write) needs a transition.
-		{ .m_CompiledPass = 2,
-		  .m_IsBuffer = true,
-		  .m_Resource = r,
-		  .m_Before = BUFFER_WRITTEN_BY_COMPUTE,
-		  .m_After = BUFFER_WRITTEN_BY_COMPUTE },
 		{
-		    .m_CompiledPass = 3,
-		    .m_IsBuffer = false,
-		    .m_Resource = t,
-		    .m_Before = ENTRY_DISCARDED,
-		    .m_After = COLOR_WRITE,
+			.m_CompiledPass = 2,
+			.m_IsBuffer = true,
+			.m_Resource = r,
+			.m_Before = BUFFER_WRITTEN_BY_COMPUTE,
+			.m_After = BUFFER_WRITTEN_BY_COMPUTE,
+		},
+		{
+			.m_CompiledPass = 3,
+			.m_IsBuffer = false,
+			.m_Resource = t,
+			.m_Before = ENTRY_DISCARDED,
+			.m_After = COLOR_WRITE,
 		},
 		// Compose samples in a fragment shader: the compute read did not cover that stage.
-		{ .m_CompiledPass = 3,
-		  .m_IsBuffer = false,
-		  .m_Resource = c,
-		  .m_Before =
-		  { .m_Stages = Stage::COLOR_ATTACHMENT_OUTPUT | Stage::COMPUTE_SHADER,
-						.m_Access = Access::COLOR_ATTACHMENT_WRITE | Access::SHADER_SAMPLED_READ,
-						.m_Layout = Layout::SHADER_READ },
-		  .m_After = SAMPLED_BY_DRAW },
 		{
-		    .m_CompiledPass = -1,
-		    .m_IsBuffer = false,
-		    .m_Resource = t,
-		    .m_Before = COLOR_WRITE,
-		    .m_After = EXIT,
+			.m_CompiledPass = 3,
+			.m_IsBuffer = false,
+			.m_Resource = c,
+			.m_Before =
+			{
+				.m_Stages = Stage::COLOR_ATTACHMENT_OUTPUT | Stage::COMPUTE_SHADER,
+				.m_Access = Access::COLOR_ATTACHMENT_WRITE | Access::SHADER_SAMPLED_READ,
+				.m_Layout = Layout::SHADER_READ,
+			},
+			.m_After = SAMPLED_BY_DRAW,
 		},
-		{ .m_CompiledPass = -1,
-		  .m_IsBuffer = true,
-		  .m_Resource = r,
-		  .m_Before = BUFFER_WRITTEN_BY_COMPUTE,
-		  .m_After = BUFFER_EXIT },
+		{
+			.m_CompiledPass = -1,
+			.m_IsBuffer = false,
+			.m_Resource = t,
+			.m_Before = COLOR_WRITE,
+			.m_After = EXIT,
+		},
+		{
+			.m_CompiledPass = -1,
+			.m_IsBuffer = true,
+			.m_Resource = r,
+			.m_Before = BUFFER_WRITTEN_BY_COMPUTE,
+			.m_After = BUFFER_EXIT,
+		},
 	};
 
 	CheckTransitions(graph, expected, sizeof expected / sizeof expected[0]);
@@ -1695,23 +1742,29 @@ TEST_CASE("MergedPassesShareOneSetOfTransitions")
 	REQUIRE(rg::CompileFrameGraph(graph, pool));
 	REQUIRE(graph.m_CompiledPasses.size() == 1);
 	const rg::ResourceState colorReadWrite =
-	{ .m_Stages = Stage::COLOR_ATTACHMENT_OUTPUT,
-											   .m_Access = Access::COLOR_ATTACHMENT_READ |
+	{
+		.m_Stages = Stage::COLOR_ATTACHMENT_OUTPUT,
+		.m_Access = Access::COLOR_ATTACHMENT_READ |
 		Access::COLOR_ATTACHMENT_WRITE,
-											   .m_Layout = Layout::COLOR_ATTACHMENT };
+		.m_Layout = Layout::COLOR_ATTACHMENT,
+	};
 
 	const ExpectedTransition expected[] =
 	{
-		{ .m_CompiledPass = 0,
-		  .m_IsBuffer = false,
-		  .m_Resource = target.m_Index,
-		  .m_Before = IMPORTED_ENTRY,
-		  .m_After = colorReadWrite }, // loaded: the outside layout is kept, not discarded
-		{ .m_CompiledPass = -1,
-		  .m_IsBuffer = false,
-		  .m_Resource = target.m_Index,
-		  .m_Before = colorReadWrite,
-		  .m_After = EXIT },
+		{
+			.m_CompiledPass = 0,
+			.m_IsBuffer = false,
+			.m_Resource = target.m_Index,
+			.m_Before = IMPORTED_ENTRY,
+			.m_After = colorReadWrite,
+		}, // loaded: the outside layout is kept, not discarded
+		{
+			.m_CompiledPass = -1,
+			.m_IsBuffer = false,
+			.m_Resource = target.m_Index,
+			.m_Before = colorReadWrite,
+			.m_After = EXIT,
+		},
 	};
 
 	CheckTransitions(graph, expected, sizeof expected / sizeof expected[0]);

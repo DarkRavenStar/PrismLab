@@ -381,7 +381,12 @@ namespace reflect
 				static const char HEX_DIGITS[] = "0123456789abcdef";
 				const char escape[] =
 				{
-					'\\', 'u', '0', '0', HEX_DIGITS[c >> 4], HEX_DIGITS[c & 15],
+					'\\',
+					'u',
+					'0',
+					'0',
+					HEX_DIGITS[c >> 4],
+					HEX_DIGITS[c & 15],
 				};
 
 				out.append(escape, sizeof(escape));

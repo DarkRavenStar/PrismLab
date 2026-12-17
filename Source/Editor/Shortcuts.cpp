@@ -51,7 +51,6 @@ namespace
 			.m_Keys = "Double-click a number",
 			.m_Action = "Type its value",
 		},
-
 		{
 			.m_Area = "Graph",
 			.m_Keys = "Ctrl+A",
@@ -177,7 +176,6 @@ namespace
 			.m_Keys = "Click a switch or colour",
 			.m_Action = "Switch it, or open the colour picker",
 		},
-
 		{
 			.m_Area = "Outliner",
 			.m_Keys = "Ctrl+click",
@@ -213,7 +211,6 @@ namespace
 			.m_Keys = "Ctrl+Shift+Z, Ctrl+Y",
 			.m_Action = "Redo a scene edit",
 		},
-
 		{
 			.m_Area = "Viewer",
 			.m_Keys = "Left drag",

@@ -688,44 +688,48 @@ namespace
 	{
 		std::mt19937 rng(12345);
 		std::vector<std::string> seeds =
-		{ ReadFileContents(goldenDirectory / "components.h"),
-										   ReadFileContents(goldenDirectory / "nodes.meta") };
+		{
+			ReadFileContents(goldenDirectory / "components.h"),
+			ReadFileContents(goldenDirectory / "nodes.meta"),
+		};
 
 		const char* const pieces[] =
-		{ "META_STRUCT(",
-									   "META_ENUM(",
-									   "META_PROPERTY(",
-									   "struct",
-									   "enum",
-									   "class",
-									   "{",
-									   "}",
-									   "(",
-									   ")",
-									   "[",
-									   "]",
-									   ";",
-									   ",",
-									   "=",
-									   ":",
-									   "::",
-									   "<",
-									   ">",
-									   "m_X",
-									   "f32",
-									   "std::vector<",
-									   "\"",
-									   "'",
-									   "/*",
-									   "*/",
-									   "//",
-									   "\n",
-									   "#if",
-									   "@node",
-									   "template",
-									   "namespace",
-									   " ",
-									   "R\"(" };
+		{
+			"META_STRUCT(",
+			"META_ENUM(",
+			"META_PROPERTY(",
+			"struct",
+			"enum",
+			"class",
+			"{",
+			"}",
+			"(",
+			")",
+			"[",
+			"]",
+			";",
+			",",
+			"=",
+			":",
+			"::",
+			"<",
+			">",
+			"m_X",
+			"f32",
+			"std::vector<",
+			"\"",
+			"'",
+			"/*",
+			"*/",
+			"//",
+			"\n",
+			"#if",
+			"@node",
+			"template",
+			"namespace",
+			" ",
+			"R\"(",
+		};
 
 		const auto start = std::chrono::steady_clock::now();
 		// every parsed model, even an erroneous one, still emits its file header
@@ -970,9 +974,11 @@ namespace
 
 		metagen::RunOptions options;
 		options.m_Inputs =
-		{ (src / "core" / "Types.h").string(),
-							 (src / "graph" / "Types.h").string(),
-							 (src / "Solo.h").string() };
+		{
+			(src / "core" / "Types.h").string(),
+			(src / "graph" / "Types.h").string(),
+			(src / "Solo.h").string(),
+		};
 
 		options.m_OutputDirectory = out.string();
 		options.m_Target = "names";

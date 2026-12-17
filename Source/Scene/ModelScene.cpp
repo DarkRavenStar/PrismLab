@@ -74,10 +74,12 @@ namespace scene
 				CreateNode
 				(
 					scene,
-					{ .m_Parent = root,
-					  .m_Name = "Instance " + std::to_string(i),
-					  .m_Local = LocalFromAffine(model.m_Instances[i].m_WorldFromLocal),
-					  .m_ModelInstance = i }
+					{
+						.m_Parent = root,
+						.m_Name = "Instance " + std::to_string(i),
+						.m_Local = LocalFromAffine(model.m_Instances[i].m_WorldFromLocal),
+						.m_ModelInstance = i,
+					}
 				);
 			}
 		}
@@ -126,11 +128,13 @@ namespace scene
 					CreateNode
 					(
 						scene,
-						{ .m_Parent = nodeHandles[n],
-						  .m_Name = desc.m_Name + " primitive " + std::to_string(k),
-						  .m_Local = {},
-						  .m_ModelInstance = carried[k],
-						  .m_SourceNode = n }
+						{
+							.m_Parent = nodeHandles[n],
+							.m_Name = desc.m_Name + " primitive " + std::to_string(k),
+							.m_Local = {},
+							.m_ModelInstance = carried[k],
+							.m_SourceNode = n,
+						}
 					);
 				}
 			}
@@ -204,9 +208,11 @@ namespace scene
 				(
 					instances,
 					meshes,
-					{ .m_Mesh = binding.m_PrimitiveMeshes[instance.m_Primitive],
-					  .m_Material = MaterialOf(binding, instance),
-					  .m_WorldFromLocal = runtime.m_Worlds[row] }
+					{
+						.m_Mesh = binding.m_PrimitiveMeshes[instance.m_Primitive],
+						.m_Material = MaterialOf(binding, instance),
+						.m_WorldFromLocal = runtime.m_Worlds[row],
+					}
 				);
 
 				++stats.m_Added;

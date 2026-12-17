@@ -191,7 +191,8 @@ namespace core
 
 		u8* base = static_cast<u8*>(memory);
 #endif
-		mapping = GuardedMapping{
+		mapping = GuardedMapping
+		{
 			.m_Base = base,
 			.m_SizeBytes = totalSize,
 			.m_GuardSize = guardSize,

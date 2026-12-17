@@ -553,18 +553,20 @@ namespace
 	{
 		const material::ShaderRequest& request = job.m_Request;
 		std::vector<std::string> args =
-		{ service.m_DxcPath,
-										  "-nologo",
-										  "-HV",
-										  "2021",
-										  "-T",
-										  request.m_Profile,
-										  "-E",
-										  request.m_EntryPoint,
-										  "-Fo",
-										  files.m_Output.string(),
-										  "-Fe",
-										  files.m_ErrorLog.string() };
+		{
+			service.m_DxcPath,
+			"-nologo",
+			"-HV",
+			"2021",
+			"-T",
+			request.m_Profile,
+			"-E",
+			request.m_EntryPoint,
+			"-Fo",
+			files.m_Output.string(),
+			"-Fe",
+			files.m_ErrorLog.string(),
+		};
 
 		if (request.m_Target == material::ShaderTarget::SPIRV)
 		{

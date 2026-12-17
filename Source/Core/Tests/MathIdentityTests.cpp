@@ -86,7 +86,8 @@ namespace
 		const core::Vec4 result = core::Multiply
 		(
 			m,
-			core::Vec4{
+			core::Vec4
+			{
 				.x = v.x,
 				.y = v.y,
 				.z = v.z,
@@ -434,10 +435,12 @@ TEST_CASE("FrustumPlanesContainTheirCornerPoints")
 		for (u32 corner = 0; corner < 8; ++corner)
 		{
 			const core::Vec4 clip =
-			{ .x = (corner & 1u) ? 1.0f : -1.0f,
-									  .y = (corner & 2u) ? 1.0f : -1.0f,
-									  .z = (corner & 4u) ? 1.0f : 0.0f,
-									  .w = 1.0f };
+			{
+				.x = (corner & 1u) ? 1.0f : -1.0f,
+				.y = (corner & 2u) ? 1.0f : -1.0f,
+				.z = (corner & 4u) ? 1.0f : 0.0f,
+				.w = 1.0f,
+			};
 
 			const core::Vec4 world = core::Multiply(inverse, clip);
 			const core::Vec3 point =

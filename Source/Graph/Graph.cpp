@@ -1003,9 +1003,11 @@ namespace
 		if (graph.m_ShouldRecordHistory)
 		{
 			const graph::NodeRecord before =
-			{ .m_Node = node,
-											   .m_Type = graph.m_Nodes.m_Type[node.m_Index],
-											   .m_Parameter = graph.m_Nodes.m_Parameter[node.m_Index] };
+			{
+				.m_Node = node,
+				.m_Type = graph.m_Nodes.m_Type[node.m_Index],
+				.m_Parameter = graph.m_Nodes.m_Parameter[node.m_Index],
+			};
 
 			const graph::NodeRecord after =
 			{
@@ -1293,9 +1295,11 @@ namespace graph
 		if (shouldRecord)
 		{
 			const graph::NodeRecord record =
-			{ .m_Node = node,
-											   .m_Type = graph.m_Nodes.m_Type[node.m_Index],
-											   .m_Parameter = graph.m_Nodes.m_Parameter[node.m_Index] };
+			{
+				.m_Node = node,
+				.m_Type = graph.m_Nodes.m_Type[node.m_Index],
+				.m_Parameter = graph.m_Nodes.m_Parameter[node.m_Index],
+			};
 
 			AppendRecord(payload, record);
 
@@ -1447,9 +1451,11 @@ namespace graph
 		if (graph.m_ShouldRecordHistory)
 		{
 			const graph::LinkRecord record =
-			{ .m_Link = link,
-											   .m_FromSocket = graph.m_Links.m_FromSocket[link.m_Index],
-											   .m_ToSocket = graph.m_Links.m_ToSocket[link.m_Index] };
+			{
+				.m_Link = link,
+				.m_FromSocket = graph.m_Links.m_FromSocket[link.m_Index],
+				.m_ToSocket = graph.m_Links.m_ToSocket[link.m_Index],
+			};
 
 			RecordGraphChange(graph, graph::GraphOp::REMOVE_LINK, link, "link", BytesOf(record), {});
 		}
@@ -1470,7 +1476,12 @@ namespace graph
 
 	const char* const GRAPH_OP_NAMES[] =
 	{
-		"ADD_NODE", "REMOVE_NODE", "ADD_SOCKET", "ADD_LINK", "REMOVE_LINK", "SET_NODE_DATA",
+		"ADD_NODE",
+		"REMOVE_NODE",
+		"ADD_SOCKET",
+		"ADD_LINK",
+		"REMOVE_LINK",
+		"SET_NODE_DATA",
 	};
 
 	const undo::ChangeDomain GRAPH_CHANGES =
@@ -1604,9 +1615,11 @@ namespace graph
 		}
 
 		*out =
-		{ .m_Node = node,
-				 .m_Type = graph.m_Nodes.m_Type[node.m_Index],
-				 .m_Parameter = graph.m_Nodes.m_Parameter[node.m_Index] };
+		{
+			.m_Node = node,
+			.m_Type = graph.m_Nodes.m_Type[node.m_Index],
+			.m_Parameter = graph.m_Nodes.m_Parameter[node.m_Index],
+		};
 
 		return graph::Error::NONE;
 	}
@@ -1639,9 +1652,11 @@ namespace graph
 		}
 
 		*out =
-		{ .m_Link = link,
-				 .m_FromSocket = graph.m_Links.m_FromSocket[link.m_Index],
-				 .m_ToSocket = graph.m_Links.m_ToSocket[link.m_Index] };
+		{
+			.m_Link = link,
+			.m_FromSocket = graph.m_Links.m_FromSocket[link.m_Index],
+			.m_ToSocket = graph.m_Links.m_ToSocket[link.m_Index],
+		};
 
 		return graph::Error::NONE;
 	}

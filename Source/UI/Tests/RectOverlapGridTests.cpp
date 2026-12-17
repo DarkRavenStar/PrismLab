@@ -17,7 +17,8 @@ namespace
 
 	ui::Rect MakeTestRect(f32 x, f32 y, f32 width, f32 height)
 	{
-		return ui::Rect{
+		return ui::Rect
+		{
 			.min = { .x = x, .y = y },
 			.max = { .x = x + width, .y = y + height },
 		};

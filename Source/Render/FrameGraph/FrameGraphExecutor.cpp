@@ -90,13 +90,15 @@ namespace
 	render::TextureDesc MakeSlotTextureDesc(const char* debugName, const render::FrameGraphTextureDesc& want, bool isTransient)
 	{
 		return
-		{ .m_DebugName = debugName,
-				 .m_Width = want.m_Width,
-				 .m_Height = want.m_Height,
-				 .m_Format = want.m_Format,
-				 .m_IsSampledDepth = IsDepthFormat(want.m_Format) && !isTransient,
-				 .m_IsComputeWritable = want.m_Format == render::TextureFormat::R32F,
-				 .m_IsTransient = isTransient };
+		{
+			.m_DebugName = debugName,
+			.m_Width = want.m_Width,
+			.m_Height = want.m_Height,
+			.m_Format = want.m_Format,
+			.m_IsSampledDepth = IsDepthFormat(want.m_Format) && !isTransient,
+			.m_IsComputeWritable = want.m_Format == render::TextureFormat::R32F,
+			.m_IsTransient = isTransient,
+		};
 	}
 
 	render::TextureHandle FindGPUTexture(
@@ -334,9 +336,11 @@ namespace
 		}
 
 		const render::FrameGraphPassContext passContext =
-		{ .m_Graph = &graph,
-															.m_PassIndex = passIndex,
-															.m_GpuPool = &gpuPool };
+		{
+			.m_Graph = &graph,
+			.m_PassIndex = passIndex,
+			.m_GpuPool = &gpuPool,
+		};
 
 		pass.m_Execute(passContext, pass.m_ExecuteData);
 	}
@@ -349,10 +353,12 @@ namespace
 	)
 	{
 		render::ResourceTransition resolved =
-		{ .m_Texture = {},
-												.m_Buffer = {},
-												.m_Before = transition.m_Before,
-												.m_After = transition.m_After };
+		{
+			.m_Texture = {},
+			.m_Buffer = {},
+			.m_Before = transition.m_Before,
+			.m_After = transition.m_After,
+		};
 
 		if (transition.m_IsBuffer)
 		{
@@ -383,7 +389,8 @@ namespace
 
 		if (aliasBarrier != nullptr)
 		{
-			scratch.push_back({
+			scratch.push_back(
+			{
 				.m_Texture = {},
 				.m_Buffer = {},
 				.m_Before = aliasBarrier->m_Before,

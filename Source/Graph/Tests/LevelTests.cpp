@@ -52,10 +52,12 @@ namespace
 		{
 			graph::NodeHandle node;
 			const graph::NodeDesc nodeDesc =
-			{ .m_Type = 1,
-											   .m_Parameter = 0.0f,
-											   .m_InputTypes = TWO_FLOATS,
-											   .m_OutputTypes = ONE_FLOAT };
+			{
+				.m_Type = 1,
+				.m_Parameter = 0.0f,
+				.m_InputTypes = TWO_FLOATS,
+				.m_OutputTypes = ONE_FLOAT,
+			};
 
 			REQUIRE(graph::AddNode(g, nodeDesc, &node) == graph::Error::NONE);
 			nodes.push_back(node);

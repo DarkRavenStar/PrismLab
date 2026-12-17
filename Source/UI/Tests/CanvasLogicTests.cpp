@@ -38,10 +38,12 @@ namespace
 		graph.m_Sockets[3] = { .m_Name = "", .m_Type = ui::SocketType::FLOAT };
 		graph.m_Sockets[4] = { .m_Name = "", .m_Type = ui::SocketType::FLOAT };
 		graph.m_Nodes[0] =
-		{ .m_Title = "SourceText",
-							 .m_Position = { .x = 0.0f, .y = 0.0f },
-							 .m_FirstSocket = 0,
-							 .m_OutputCount = 1 };
+		{
+			.m_Title = "SourceText",
+			.m_Position = { .x = 0.0f, .y = 0.0f },
+			.m_FirstSocket = 0,
+			.m_OutputCount = 1,
+		};
 
 		graph.m_Nodes[1] =
 		{
@@ -52,12 +54,14 @@ namespace
 		};
 
 		graph.m_Nodes[2] =
-		{ .m_Title = "",
-							 .m_Flags = ui::NODE_REROUTE,
-							 .m_Position = { .x = 200.0f, .y = 300.0f },
-							 .m_FirstSocket = 3,
-							 .m_OutputCount = 1,
-							 .m_InputCount = 1 };
+		{
+			.m_Title = "",
+			.m_Flags = ui::NODE_REROUTE,
+			.m_Position = { .x = 200.0f, .y = 300.0f },
+			.m_FirstSocket = 3,
+			.m_OutputCount = 1,
+			.m_InputCount = 1,
+		};
 
 		graph.m_Links[0] = { .m_FromSocket = 0, .m_ToSocket = 1 };
 		graph.m_Frames[0] =

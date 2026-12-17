@@ -172,7 +172,8 @@ namespace
 
 	VkImageMemoryBarrier2 AtlasBarrier(VkImage image, VkImageLayout from, VkImageLayout to, bool isUpload)
 	{
-		return VkImageMemoryBarrier2{
+		return VkImageMemoryBarrier2
+		{
 			.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
 			.srcStageMask = isUpload ? VK_PIPELINE_STAGE_2_NONE : VK_PIPELINE_STAGE_2_COPY_BIT,
 			.srcAccessMask = isUpload ? VK_ACCESS_2_NONE : VK_ACCESS_2_TRANSFER_WRITE_BIT,

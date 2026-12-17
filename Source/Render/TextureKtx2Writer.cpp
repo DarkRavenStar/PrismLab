@@ -15,7 +15,18 @@ namespace
 {
 	constexpr u8 IDENTIFIER[12] =
 	{
-		0xAB, 'K', 'T', 'X', ' ', '2', '0', 0xBB, '\r', '\n', 0x1A, '\n',
+		0xAB,
+		'K',
+		'T',
+		'X',
+		' ',
+		'2',
+		'0',
+		0xBB,
+		'\r',
+		'\n',
+		0x1A,
+		'\n',
 	};
 	constexpr u32 IDENTIFIER_BYTES = 12;
 	// identifier + header + the index of the descriptor, key/value and supercompression blocks

@@ -125,11 +125,13 @@ namespace
 		const render::TextureHandle source = render::CreateTexture
 		(
 			device,
-			{ .m_DebugName = "HizTestDepth",
-			  .m_Width = size.m_Width,
-			  .m_Height = size.m_Height,
-			  .m_Format = render::TextureFormat::R32F,
-			  .m_IsComputeWritable = true }
+			{
+				.m_DebugName = "HizTestDepth",
+				.m_Width = size.m_Width,
+				.m_Height = size.m_Height,
+				.m_Format = render::TextureFormat::R32F,
+				.m_IsComputeWritable = true,
+			}
 		);
 
 		render::TextureHandle levels[render::HIZ_MAX_LEVELS];
@@ -140,11 +142,13 @@ namespace
 			levels[level] = render::CreateTexture
 			(
 				device,
-				{ .m_DebugName = "HizTestLevel",
-				  .m_Width = reference.m_Width[level],
-				  .m_Height = reference.m_Height[level],
-				  .m_Format = render::TextureFormat::R32F,
-				  .m_IsComputeWritable = true }
+				{
+					.m_DebugName = "HizTestLevel",
+					.m_Width = reference.m_Width[level],
+					.m_Height = reference.m_Height[level],
+					.m_Format = render::TextureFormat::R32F,
+					.m_IsComputeWritable = true,
+				}
 			);
 
 			isOk = isOk && !core::IsNullHandle(levels[level]);
@@ -264,17 +268,11 @@ namespace
 				(
 					scene.m_Instances,
 					scene.m_Meshes,
-					{ .m_Mesh = cube,
-					  .m_Material = wall,
-					  .m_WorldFromLocal = MakeBox
-						(
-						column * 3.0f,
-						row * 3.0f + 1.5f,
-						-WALL_DISTANCE,
-						3.0f,
-						3.0f,
-						1.0f
-						) }
+					{
+						.m_Mesh = cube,
+						.m_Material = wall,
+						.m_WorldFromLocal = MakeBox(column * 3.0f, row * 3.0f + 1.5f, -WALL_DISTANCE, 3.0f, 3.0f, 1.0f),
+					}
 				);
 
 				++scene.m_WallCount;
@@ -293,18 +291,11 @@ namespace
 					(
 						scene.m_Instances,
 						scene.m_Meshes,
-						{ .m_Mesh = sphere,
-						  .m_Material = red,
-						  .m_WorldFromLocal =
-							MakeBox
-							(
-							column * 7.0f,
-							row * 6.0f,
-							-22.0f - 12.0f * layer,
-							2.0f,
-							2.0f,
-							2.0f
-							) }
+						{
+							.m_Mesh = sphere,
+							.m_Material = red,
+							.m_WorldFromLocal = MakeBox(column * 7.0f, row * 6.0f, -22.0f - 12.0f * layer, 2.0f, 2.0f, 2.0f),
+						}
 					);
 
 					++scene.m_HiddenCount;
@@ -320,17 +311,11 @@ namespace
 			(
 				scene.m_Instances,
 				scene.m_Meshes,
-				{ .m_Mesh = sphere,
-				  .m_Material = green,
-				  .m_WorldFromLocal = MakeBox
-					(
-					2.5f * std::cos(angle),
-					2.0f * std::sin(angle),
-					-5.0f,
-					1.0f,
-					1.0f,
-					1.0f
-					) }
+				{
+					.m_Mesh = sphere,
+					.m_Material = green,
+					.m_WorldFromLocal = MakeBox(2.5f * std::cos(angle), 2.0f * std::sin(angle), -5.0f, 1.0f, 1.0f, 1.0f),
+				}
 			);
 		}
 	}

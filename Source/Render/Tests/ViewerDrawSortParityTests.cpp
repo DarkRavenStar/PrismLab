@@ -327,8 +327,10 @@ namespace
 				// a coarser level for some draws
 				const bool isSimplified = random() % 2 == 0;
 				lists.m_DrawRanges[i] =
-				{ .m_FirstIndex = draws[i].m_FirstIndex + (isSimplified ? 3u : 0u),
-										  .m_IndexCount = isSimplified ? 3u : draws[i].m_IndexCount };
+				{
+					.m_FirstIndex = draws[i].m_FirstIndex + (isSimplified ? 3u : 0u),
+					.m_IndexCount = isSimplified ? 3u : draws[i].m_IndexCount,
+				};
 			}
 		}
 
@@ -348,7 +350,8 @@ namespace
 			}
 
 			const bool isMasked = material.m_AlphaMode == render::AlphaMode::MASK;
-			shadowItems.push_back({
+			shadowItems.push_back(
+			{
 				.m_KeyFlags = isMasked ? SHADOW_KEY_MASKED : 0u,
 				.m_Material = isMasked ? draw.m_Material : 0u,
 				.m_FirstIndex = draw.m_FirstIndex,

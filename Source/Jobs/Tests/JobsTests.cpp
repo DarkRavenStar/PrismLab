@@ -581,7 +581,8 @@ namespace
 				{
 					for (jobs::JobWaitType waitType : WAIT_KINDS)
 					{
-						descs.push_back(jobs::JobSystemDesc{
+						descs.push_back(jobs::JobSystemDesc
+						{
 							.m_WorkerThreadCount = workerCount,
 							.m_QueueCapacity = capacity,
 							.m_QueueType = queueType,
@@ -903,7 +904,8 @@ TEST_CASE("JobsEveryWakeTypeRunsBurstsAfterSleep")
 	{
 		for (jobs::JobQueueType queue : QUEUE_KINDS)
 		{
-			jobs::JobSystem system(jobs::JobSystemDesc{
+			jobs::JobSystem system(jobs::JobSystemDesc
+			{
 				.m_WorkerThreadCount = 8,
 				.m_QueueType = queue,
 				.m_WakeType = wake,
@@ -1135,7 +1137,8 @@ TEST_CASE("JobsFiberWaitRunsForkJoin")
 	{
 		for (u32 fibersPerThread : { 2u, jobs::DEFAULT_FIBERS_PER_THREAD })
 		{
-			jobs::JobSystem system({
+			jobs::JobSystem system(
+			{
 				.m_WorkerThreadCount = workers,
 				.m_WaitType = jobs::JobWaitType::SUSPEND_FIBER,
 				.m_FibersPerThread = fibersPerThread,
@@ -1372,7 +1375,8 @@ namespace
 
 TEST_CASE("JobsFiberWaitResumesOnceWhileJobsAreAdded")
 {
-	jobs::JobSystem system(jobs::JobSystemDesc{
+	jobs::JobSystem system(jobs::JobSystemDesc
+	{
 		.m_WorkerThreadCount = 2,
 		.m_WaitType = jobs::JobWaitType::SUSPEND_FIBER,
 		.m_BlockingThreadCount = 1,
@@ -1385,12 +1389,14 @@ TEST_CASE("JobsFiberWaitResumesOnceWhileJobsAreAdded")
 // The added jobs belong to a system that never parks a fiber: its jobs resume the other system's waiter too.
 TEST_CASE("JobsFiberWaitResumesOnceWhileAnotherSystemAddsJobs")
 {
-	jobs::JobSystem system(jobs::JobSystemDesc{
+	jobs::JobSystem system(jobs::JobSystemDesc
+	{
 		.m_WorkerThreadCount = 2,
 		.m_WaitType = jobs::JobWaitType::SUSPEND_FIBER,
 	});
 
-	jobs::JobSystem producerSystem(jobs::JobSystemDesc{
+	jobs::JobSystem producerSystem(jobs::JobSystemDesc
+	{
 		.m_WorkerThreadCount = 1,
 		.m_WaitType = jobs::JobWaitType::HELP,
 		.m_BlockingThreadCount = 1,
@@ -1405,7 +1411,8 @@ TEST_CASE("JobsFiberWaitResumesOnceWhileAnotherSystemAddsJobs")
 // gets a background job. A worker must still be able to take that job.
 TEST_CASE("JobsFiberWaitInBackgroundJobGivesItsPlaceBack")
 {
-	jobs::JobSystem system(jobs::JobSystemDesc{
+	jobs::JobSystem system(jobs::JobSystemDesc
+	{
 		.m_WorkerThreadCount = 2,
 		.m_WaitType = jobs::JobWaitType::SUSPEND_FIBER,
 		.m_BackgroundWorkerLimit = 1,
@@ -1630,7 +1637,8 @@ TEST_CASE("JobsFiberRunOneQueuedJobResumesReadyFibers")
 // opens one gate at a time and sees each fiber on the ready stack before it yields.
 TEST_CASE("JobsFiberYieldResumesFiberThatBecomesReadyLate")
 {
-	jobs::JobSystem system(jobs::JobSystemDesc{
+	jobs::JobSystem system(jobs::JobSystemDesc
+	{
 		.m_WorkerThreadCount = 1,
 		.m_WaitType = jobs::JobWaitType::SUSPEND_FIBER,
 		.m_BlockingThreadCount = 2,
@@ -1905,7 +1913,8 @@ namespace
 	// runs on a blocking thread, so while the holder waits it has nothing of its own to do.
 	LockThenWaitResult RunLockThenWait(bool useIsolate, jobs::JobWaitType waitType)
 	{
-		jobs::JobSystem system({
+		jobs::JobSystem system(
+		{
 			.m_WorkerThreadCount = 1,
 			.m_WaitType = waitType,
 			.m_BlockingThreadCount = 1,
@@ -1985,7 +1994,8 @@ namespace
 	// job is queued only once the worker is inside the stolen job, so the worker's steal cannot reach it first.
 	bool RunStolenJobWait(bool useIsolate, jobs::JobWaitType waitType)
 	{
-		jobs::JobSystem system({
+		jobs::JobSystem system(
+		{
 			.m_WorkerThreadCount = 1,
 			.m_WaitType = waitType,
 			.m_BlockingThreadCount = 1,
@@ -2178,7 +2188,8 @@ TEST_CASE("JobsIsolationCompletesOnEveryVariant")
 				CAPTURE(static_cast<int>(queueType));
 				CAPTURE(static_cast<int>(parallelForType));
 				CAPTURE(workers);
-				jobs::JobSystem system({
+				jobs::JobSystem system(
+				{
 					.m_WorkerThreadCount = workers,
 					.m_QueueType = queueType,
 					.m_ParallelForType = parallelForType,
@@ -2386,7 +2397,8 @@ TEST_CASE("JobsBackgroundWorkersStayWithinTheLimit")
 	{
 		CAPTURE(limitCase.m_WorkerCount);
 		CAPTURE(limitCase.m_RequestedLimit);
-		jobs::JobSystem system({
+		jobs::JobSystem system(
+		{
 			.m_WorkerThreadCount = limitCase.m_WorkerCount,
 			.m_BackgroundWorkerLimit = limitCase.m_RequestedLimit,
 		});
@@ -2485,7 +2497,8 @@ TEST_CASE("JobsNestedBackgroundJobsFinishAtALimitOfOne")
 	for (jobs::JobWaitType waitType : WAIT_KINDS)
 	{
 		CAPTURE(static_cast<int>(waitType));
-		jobs::JobSystem system({
+		jobs::JobSystem system(
+		{
 			.m_WorkerThreadCount = 2,
 			.m_WaitType = waitType,
 			.m_BackgroundWorkerLimit = 1,
@@ -2756,7 +2769,8 @@ TEST_CASE("JobsBlockingJobsWithoutThreadsOrRoom")
 		CHECK(ranOn == caller);
 	}
 
-	jobs::JobSystem system({
+	jobs::JobSystem system(
+	{
 		.m_WorkerThreadCount = 2,
 		.m_BlockingThreadCount = 1,
 		.m_BlockingQueueCapacity = 2,
@@ -2885,9 +2899,11 @@ TEST_CASE("JobsWorkerStartCallbackRunsOncePerWorkerOnTheWorkerThread")
 	record.m_CreatorThreadId = std::this_thread::get_id();
 	{
 		const jobs::JobSystemDesc desc =
-		{ .m_WorkerThreadCount = WORKER_COUNT,
-										   .m_WorkerStartCallback = RecordWorkerStart,
-										   .m_WorkerStartUserData = &record };
+		{
+			.m_WorkerThreadCount = WORKER_COUNT,
+			.m_WorkerStartCallback = RecordWorkerStart,
+			.m_WorkerStartUserData = &record,
+		};
 
 		jobs::JobSystem system(desc);
 		// Workers start asynchronously: wait for all hook calls with a deadline instead of a fixed sleep.
@@ -2907,9 +2923,11 @@ TEST_CASE("JobsWorkerStartCallbackRunsOncePerWorkerOnTheWorkerThread")
 	WorkerStartRecord inlineRecord;
 	{
 		const jobs::JobSystemDesc inlineDesc =
-		{ .m_WorkerThreadCount = 0,
-												 .m_WorkerStartCallback = RecordWorkerStart,
-												 .m_WorkerStartUserData = &inlineRecord };
+		{
+			.m_WorkerThreadCount = 0,
+			.m_WorkerStartCallback = RecordWorkerStart,
+			.m_WorkerStartUserData = &inlineRecord,
+		};
 
 		jobs::JobSystem system(inlineDesc);
 	}
@@ -3095,7 +3113,8 @@ TEST_CASE("JobsFullRingQueuesEveryJobBeforeRunningAny")
 		{
 			CAPTURE(static_cast<u32>(queueType));
 			CAPTURE(useBatch);
-			jobs::JobSystem system({
+			jobs::JobSystem system(
+			{
 				.m_WorkerThreadCount = 1,
 				.m_QueueCapacity = SMALL_QUEUE_CAPACITY,
 				.m_QueueType = queueType,
@@ -3296,7 +3315,8 @@ namespace
 
 	core::MemoryContext MakeScratchMemory(core::ScratchArenas& scratch)
 	{
-		return core::MemoryContext{
+		return core::MemoryContext
+		{
 			.m_Mode = core::AllocatorMode::PASSED,
 			.m_Persistent = core::HeapAllocator(),
 			.m_Frames = nullptr,
@@ -3311,8 +3331,11 @@ namespace
 // (Written with the fix: before it, CurrentScratchSlot and ScratchSlotCount did not exist.)
 TEST_CASE("JobsScratchSlotsGiveEveryThreadItsOwnArena")
 {
-	jobs::JobSystem system({ .m_WorkerThreadCount = SCRATCH_TEST_WORKER_COUNT,
-							 .m_BlockingThreadCount = SCRATCH_TEST_BLOCKING_COUNT });
+	jobs::JobSystem system(
+	{
+		.m_WorkerThreadCount = SCRATCH_TEST_WORKER_COUNT,
+		.m_BlockingThreadCount = SCRATCH_TEST_BLOCKING_COUNT,
+	});
 
 	jobs::JobSystem* systemPointer = &system;
 	CHECK(jobs::ScratchSlotCount(system) == 1 + SCRATCH_TEST_WORKER_COUNT + SCRATCH_TEST_BLOCKING_COUNT);
@@ -3473,7 +3496,8 @@ TEST_CASE("JobsScratchSlotSharedByTwoThreadsAsserts")
 // blocking job, which is never on its own deque, so the wait really parks when no scope is open.
 TEST_CASE("JobsFiberWaitWithAnOpenScratchScopeDoesNotPark")
 {
-	jobs::JobSystem system({
+	jobs::JobSystem system(
+	{
 		.m_WorkerThreadCount = 1,
 		.m_WaitType = jobs::JobWaitType::SUSPEND_FIBER,
 		.m_BlockingThreadCount = 1,
@@ -3539,7 +3563,8 @@ TEST_CASE("JobsQueueRowsShowQueuedJobs")
 {
 	constexpr u32 QUEUED_JOB_COUNT = 5;
 	// The queue type is named: the process default may be another one (PRISMLAB_JOB_POLICY=queue=spin).
-	jobs::JobSystem system({
+	jobs::JobSystem system(
+	{
 		.m_WorkerThreadCount = 1,
 		.m_QueueType = jobs::JobQueueType::CHASE_LEV_DEQUE,
 		.m_BlockingThreadCount = 0,
@@ -3645,7 +3670,8 @@ TEST_CASE("JobsPolicyDefaultsAreTheMeasuredBest")
 TEST_CASE("JobSystemLowersLaneSizesFromAHandBuiltDesc")
 {
 	// Lane sizes this large must be lowered: the allocation of the size as written (64 GB) fails and the system aborts.
-	jobs::JobSystem system(jobs::JobSystemDesc{
+	jobs::JobSystem system(jobs::JobSystemDesc
+	{
 		.m_WorkerThreadCount = 2,
 		.m_BlockingThreadCount = 1000000,
 		.m_BlockingQueueCapacity = 0xffffffffu,
@@ -3967,7 +3993,8 @@ TEST_CASE("JobsDescsTakeTheProcessDefaultPolicyForFieldsTheyLeaveOut")
 		CHECK(system.m_BlockingLane == nullptr);
 
 		// A field the desc names wins over the default.
-		jobs::JobSystem named({
+		jobs::JobSystem named(
+		{
 			.m_WorkerThreadCount = 2,
 			.m_QueueType = jobs::JobQueueType::CHASE_LEV_DEQUE,
 			.m_BlockingThreadCount = 1,

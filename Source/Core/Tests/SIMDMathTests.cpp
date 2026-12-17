@@ -228,10 +228,12 @@ TEST_CASE("SimdMat4TimesVec4MatchesScalar")
 	{
 		const core::Mat4 m = RandomMat4(random);
 		const core::Vec4 v =
-		{ .x = random.Range(-9, 9),
-							   .y = random.Range(-9, 9),
-							   .z = random.Range(-9, 9),
-							   .w = random.Range(-9, 9) };
+		{
+			.x = random.Range(-9, 9),
+			.y = random.Range(-9, 9),
+			.z = random.Range(-9, 9),
+			.w = random.Range(-9, 9),
+		};
 
 		const core::Vec4 fast = core::Multiply(m, v);
 		const core::Vec4 reference = core::scalar::Multiply(m, v);
@@ -372,7 +374,8 @@ TEST_CASE("TransformSphereCoversAShearedSphere")
 		sheared.m_Values[column] *= 2.0f;
 	}
 
-	const core::Sphere unit{
+	const core::Sphere unit
+	{
 		.m_Center = {},
 		.m_Radius = 1.0f,
 	}; // at the origin
@@ -460,13 +463,17 @@ TEST_CASE("SimdTransformAabbMatchesScalarAndEnclosesTheCorners")
 		const core::Aabb box =
 		{
 			.m_Min =
-			{ .x = std::fmin(corner.x, other.x),
-					   .y = std::fmin(corner.y, other.y),
-					   .z = std::fmin(corner.z, other.z) },
+			{
+				.x = std::fmin(corner.x, other.x),
+				.y = std::fmin(corner.y, other.y),
+				.z = std::fmin(corner.z, other.z),
+			},
 			.m_Max =
-			{ .x = std::fmax(corner.x, other.x),
-					   .y = std::fmax(corner.y, other.y),
-					   .z = std::fmax(corner.z, other.z) },
+			{
+				.x = std::fmax(corner.x, other.x),
+				.y = std::fmax(corner.y, other.y),
+				.z = std::fmax(corner.z, other.z),
+			},
 		};
 
 		const core::Aabb fast = core::TransformAabb(a, box);
@@ -486,9 +493,11 @@ TEST_CASE("SimdTransformAabbMatchesScalarAndEnclosesTheCorners")
 			const core::Vec3 p = core::TransformPoint
 			(
 				a,
-				{ .x = (corners & 1u) ? box.m_Max.x : box.m_Min.x,
-				  .y = (corners & 2u) ? box.m_Max.y : box.m_Min.y,
-				  .z = (corners & 4u) ? box.m_Max.z : box.m_Min.z }
+				{
+					.x = (corners & 1u) ? box.m_Max.x : box.m_Min.x,
+					.y = (corners & 2u) ? box.m_Max.y : box.m_Min.y,
+					.z = (corners & 4u) ? box.m_Max.z : box.m_Min.z,
+				}
 			);
 
 			CHECK(p.x >= fast.m_Min.x - 1e-3f);
@@ -608,9 +617,9 @@ TEST_CASE("SimdCullSpheresAgreesWithIsSphereInFrustumAwayFromPlanes")
 			{
 				.m_Center =
 				{
-				    .x = x[i],
-				    .y = y[i],
-				    .z = z[i],
+					.x = x[i],
+					.y = y[i],
+					.z = z[i],
 				},
 				.m_Radius = radius[i],
 			}
@@ -671,10 +680,12 @@ TEST_CASE("SimdTransformVec4sMatchesScalarAndMayRunInPlace")
 			const f32 expected[4] = { reference[i].x, reference[i].y, reference[i].z, reference[i].w };
 
 			const f32 viaMultiply[4] =
-			{ core::Multiply(m, in[i]).x,
-										 core::Multiply(m, in[i]).y,
-										 core::Multiply(m, in[i]).z,
-										 core::Multiply(m, in[i]).w };
+			{
+				core::Multiply(m, in[i]).x,
+				core::Multiply(m, in[i]).y,
+				core::Multiply(m, in[i]).z,
+				core::Multiply(m, in[i]).w,
+			};
 
 			const f32 inPlaceValues[4] = { inPlace[i].x, inPlace[i].y, inPlace[i].z, inPlace[i].w };
 

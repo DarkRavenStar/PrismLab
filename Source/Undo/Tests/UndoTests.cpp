@@ -1746,7 +1746,8 @@ TEST_CASE("RowsDiffRecordsChangedRangesAndWholeTables")
 	);
 
 	before = rows;
-	rows.push_back({
+	rows.push_back(
+	{
 		.x = 9.0f,
 		.y = 9.0f,
 		.m_Flags = 1,

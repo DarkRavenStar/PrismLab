@@ -321,7 +321,8 @@ namespace editor
 
 			if (slot < bySlot.size())
 			{
-				bySlot[slot] = graph::SocketHandle{
+				bySlot[slot] = graph::SocketHandle
+				{
 					.m_Index = s,
 					.m_Generation = core::GetSlotGeneration(graph.m_Sockets.m_Pool.m_Slots, s),
 				};
@@ -466,8 +467,11 @@ namespace editor
 
 			if (graph::GetLink(tables.m_Graph, handle, &record) == graph::Error::NONE)
 			{
-				tables.m_View.m_Links.push_back({ .m_FromSocket = socketToView[record.m_FromSocket.m_Index],
-												  .m_ToSocket = socketToView[record.m_ToSocket.m_Index] });
+				tables.m_View.m_Links.push_back(
+				{
+					.m_FromSocket = socketToView[record.m_FromSocket.m_Index],
+					.m_ToSocket = socketToView[record.m_ToSocket.m_Index],
+				});
 
 				tables.m_View.m_LinkHandles.push_back(handle);
 			}

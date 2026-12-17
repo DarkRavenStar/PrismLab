@@ -340,8 +340,18 @@ namespace metagen
 		// Declarations that start with one of these words are not data members.
 		constexpr const char* NON_DATA_MEMBER_KEYWORDS[] =
 		{
-			"static",    "using",  "typedef",   "friend",  "static_assert", "template",
-			"constexpr", "inline", "consteval", "virtual", "explicit",      "operator",
+			"static",
+			"using",
+			"typedef",
+			"friend",
+			"static_assert",
+			"template",
+			"constexpr",
+			"inline",
+			"consteval",
+			"virtual",
+			"explicit",
+			"operator",
 		};
 
 		// Tokens `std :: vector <` / `std :: array <` come before the template arguments.

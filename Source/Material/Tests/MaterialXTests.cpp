@@ -287,8 +287,13 @@ TEST_CASE("MaterialXDocumentReadsWritesAndRejects")
 
 	const char* bad[] =
 	{
-		"", "<a>", "<materialx></b>", "<materialx x=1/>", "<materialx x=\"1/>",
-		"just text", "<other/>",
+		"",
+		"<a>",
+		"<materialx></b>",
+		"<materialx x=1/>",
+		"<materialx x=\"1/>",
+		"just text",
+		"<other/>",
 	};
 
 	for (const char* text : bad)
@@ -780,22 +785,24 @@ TEST_CASE("ExportedTextureSlotsAndScaleRoundTrip")
 {
 	material::MaterialDescription d;
 	d.m_Nodes =
-	{ {
-					  .m_Type = material::FindNodeType(Catalog(), "ImageTexture"),
-					  .m_Position = {},
-				  },
-				  {
-					  .m_Type = material::FindNodeType(Catalog(), "ImageTexture"),
-					  .m_Position = {},
-				  },
-				  {
-					  .m_Type = material::FindNodeType(Catalog(), "OpenPbrSurface"),
-					  .m_Position = {},
-				  },
-				  {
-					  .m_Type = material::FindNodeType(Catalog(), "MaterialOutput"),
-					  .m_Position = {},
-				  } };
+	{
+		{
+			.m_Type = material::FindNodeType(Catalog(), "ImageTexture"),
+			.m_Position = {},
+		},
+		{
+			.m_Type = material::FindNodeType(Catalog(), "ImageTexture"),
+			.m_Position = {},
+		},
+		{
+			.m_Type = material::FindNodeType(Catalog(), "OpenPbrSurface"),
+			.m_Position = {},
+		},
+		{
+			.m_Type = material::FindNodeType(Catalog(), "MaterialOutput"),
+			.m_Position = {},
+		},
+	};
 
 	d.m_Values =
 	{
@@ -804,10 +811,10 @@ TEST_CASE("ExportedTextureSlotsAndScaleRoundTrip")
 			.m_Input = 1,
 			.m_Value =
 			{
-			    .x = 2.5f,
-			    .y = 0,
-			    .z = 0,
-			    .w = 0,
+				.x = 2.5f,
+				.y = 0,
+				.z = 0,
+				.w = 0,
 			},
 		},
 		{
@@ -815,10 +822,10 @@ TEST_CASE("ExportedTextureSlotsAndScaleRoundTrip")
 			.m_Input = 2,
 			.m_Value =
 			{
-			    .x = 3.0f,
-			    .y = 0,
-			    .z = 0,
-			    .w = 0,
+				.x = 3.0f,
+				.y = 0,
+				.z = 0,
+				.w = 0,
 			},
 		},
 		{
@@ -826,10 +833,10 @@ TEST_CASE("ExportedTextureSlotsAndScaleRoundTrip")
 			.m_Input = 2,
 			.m_Value =
 			{
-			    .x = 1.0f,
-			    .y = 0,
-			    .z = 0,
-			    .w = 0,
+				.x = 1.0f,
+				.y = 0,
+				.z = 0,
+				.w = 0,
 			},
 		},
 	};
@@ -874,10 +881,12 @@ TEST_CASE("BatchImportAndExportRunOnTheCallersJobSystem")
 {
 	// The same files imported serially and on a job system with workers give the same descriptions and reports.
 	const std::string files[4] =
-	{ Fixture("open_pbr_basic.mtlx"),
-								   Fixture("standard_surface.mtlx"),
-								   Fixture("gltf_pbr.mtlx"),
-								   Fixture("unsupported_nodes.mtlx") };
+	{
+		Fixture("open_pbr_basic.mtlx"),
+		Fixture("standard_surface.mtlx"),
+		Fixture("gltf_pbr.mtlx"),
+		Fixture("unsupported_nodes.mtlx"),
+	};
 
 	std::vector<material::ImportBatchItem> serial(8);
 	std::vector<material::ImportBatchItem> parallel(8);

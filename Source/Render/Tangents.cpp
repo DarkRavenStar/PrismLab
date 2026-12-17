@@ -144,9 +144,11 @@ namespace
 				.size = sizeof(render::Vertex),
 				.stride = sizeof(render::Vertex),
 			},
-			{ .data = cornerTangents.data(),
-			  .size = render::TANGENT_COMPONENTS * sizeof(f32),
-			  .stride = render::TANGENT_COMPONENTS * sizeof(f32) },
+			{
+				.data = cornerTangents.data(),
+				.size = render::TANGENT_COMPONENTS * sizeof(f32),
+				.stride = render::TANGENT_COMPONENTS * sizeof(f32),
+			},
 			{
 				.data = cornerSecondUv.data(),
 				.size = 2 * sizeof(f32),

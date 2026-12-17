@@ -744,7 +744,8 @@ namespace material
 			return false;
 		}
 
-		Writer writer{
+		Writer writer
+		{
 			.m_Description = description,
 			.m_Catalogue = catalogue,
 			.m_Report = report,

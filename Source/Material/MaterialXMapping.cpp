@@ -508,7 +508,8 @@ namespace material
 
 				if (socket.m_Index < defaults.m_IsSet.size() && defaults.m_IsSet[socket.m_Index])
 				{
-					description.m_Values.push_back({
+					description.m_Values.push_back(
+					{
 						.m_Node = indexBySlot[handle.m_Index],
 						.m_Input = input,
 						.m_Value = defaults.m_Value[socket.m_Index],
@@ -552,7 +553,8 @@ namespace material
 
 			if (fromNode != 0xffffffffu && toNode != 0xffffffffu)
 			{
-				description.m_Links.push_back({
+				description.m_Links.push_back(
+				{
 					.m_FromNode = fromNode,
 					.m_FromOutput = from.m_Position,
 					.m_ToNode = toNode,
@@ -699,10 +701,10 @@ namespace material
 				.m_Input = 1,
 				.m_Value =
 				{
-				    .x = 6.0f,
-				    .y = 0,
-				    .z = 0,
-				    .w = 0,
+					.x = 6.0f,
+					.y = 0,
+					.z = 0,
+					.w = 0,
 				},
 			},
 			{
@@ -710,10 +712,10 @@ namespace material
 				.m_Input = 0,
 				.m_Value =
 				{
-				    .x = 0.851f,
-				    .y = 0.451f,
-				    .z = 0.227f,
-				    .w = 1.0f,
+					.x = 0.851f,
+					.y = 0.451f,
+					.z = 0.227f,
+					.w = 1.0f,
 				},
 			},
 			{
@@ -721,10 +723,10 @@ namespace material
 				.m_Input = 0,
 				.m_Value =
 				{
-				    .x = 0.35f,
-				    .y = 0,
-				    .z = 0,
-				    .w = 0,
+					.x = 0.35f,
+					.y = 0,
+					.z = 0,
+					.w = 0,
 				},
 			},
 			{
@@ -732,10 +734,10 @@ namespace material
 				.m_Input = 0,
 				.m_Value =
 				{
-				    .x = 0.35f,
-				    .y = 0,
-				    .z = 0,
-				    .w = 0,
+					.x = 0.35f,
+					.y = 0,
+					.z = 0,
+					.w = 0,
 				},
 			},
 		};
@@ -751,19 +753,28 @@ namespace material
 		}
 
 		const char* kinds[] =
-		{ "TextureCoordinate", "CheckerTexture", "RGB",
-			"Fresnel", "MixColor", "Value",
-								"OpenPbrSurface",    "MaterialOutput" };
+		{
+			"TextureCoordinate",
+			"CheckerTexture",
+			"RGB",
+			"Fresnel",
+			"MixColor",
+			"Value",
+			"OpenPbrSurface",
+			"MaterialOutput",
+		};
 
 		const Vec2 positions[] =
-		{ { 0, 60 },
-		{ 300, -10 },
-		{ 300, 290 },
-		{ 300, 540 },
-								   { 620, 40 },
-								   { 620, 330 },
-								   { 940, -30 },
-								   { 1260, 120 } };
+		{
+			{ 0, 60 },
+			{ 300, -10 },
+			{ 300, 290 },
+			{ 300, 540 },
+			{ 620, 40 },
+			{ 620, 330 },
+			{ 940, -30 },
+			{ 1260, 120 },
+		};
 
 		for (u32 i = 0; i < 8; ++i)
 		{

@@ -96,13 +96,15 @@ TEST_CASE("LogContextsFilterAndDeliverIndependently")
 {
 	CapturedLog quiet;
 	CapturedLog loud;
-	core::LogContext quietContext{
+	core::LogContext quietContext
+	{
 		.m_MinimumLevel = core::LogLevel::ERR,
 		.m_Sink = CaptureSink,
 		.m_SinkUserData = &quiet,
 	};
 
-	core::LogContext loudContext{
+	core::LogContext loudContext
+	{
 		.m_MinimumLevel = core::LogLevel::TRACE,
 		.m_Sink = CaptureSink,
 		.m_SinkUserData = &loud,

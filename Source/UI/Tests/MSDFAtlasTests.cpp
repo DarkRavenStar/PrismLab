@@ -301,7 +301,8 @@ TEST_CASE("MsdfAtlasHoldsBothRangesInAnyOrder")
 
 	for (const ui::GlyphOutlineBackend backend : { ui::GlyphOutlineBackend::FREETYPE, ui::GlyphOutlineBackend::STB_TRUETYPE })
 	{
-		const ui::FontSettings settings{
+		const ui::FontSettings settings
+		{
 			.m_OutlineBackend = backend,
 			.m_FirstCodepoint = 'A',
 			.m_LastCodepoint = 'B',
@@ -908,26 +909,30 @@ namespace
 
 		atlas.m_Glyphs =
 		{
-			{ .m_Codepoint = 'A',
-			  .m_AdvanceEm = 0.6f,
-			  .m_LeftEm = -0.1f,
-			  .m_BottomEm = -0.1f,
-			  .m_RightEm = 0.5f,
-			  .m_TopEm = 0.8f,
-			  .m_AtlasX = 0,
-			  .m_AtlasY = 0,
-			  .m_AtlasWidth = 4,
-			  .m_AtlasHeight = 4 },
-			{ .m_Codepoint = 'B',
-			  .m_AdvanceEm = 0.5f,
-			  .m_LeftEm = -0.1f,
-			  .m_BottomEm = -0.1f,
-			  .m_RightEm = 0.4f,
-			  .m_TopEm = 0.8f,
-			  .m_AtlasX = 4,
-			  .m_AtlasY = 0,
-			  .m_AtlasWidth = 4,
-			  .m_AtlasHeight = 4 },
+			{
+				.m_Codepoint = 'A',
+				.m_AdvanceEm = 0.6f,
+				.m_LeftEm = -0.1f,
+				.m_BottomEm = -0.1f,
+				.m_RightEm = 0.5f,
+				.m_TopEm = 0.8f,
+				.m_AtlasX = 0,
+				.m_AtlasY = 0,
+				.m_AtlasWidth = 4,
+				.m_AtlasHeight = 4,
+			},
+			{
+				.m_Codepoint = 'B',
+				.m_AdvanceEm = 0.5f,
+				.m_LeftEm = -0.1f,
+				.m_BottomEm = -0.1f,
+				.m_RightEm = 0.4f,
+				.m_TopEm = 0.8f,
+				.m_AtlasX = 4,
+				.m_AtlasY = 0,
+				.m_AtlasWidth = 4,
+				.m_AtlasHeight = 4,
+			},
 		};
 
 		atlas.m_Kerning =

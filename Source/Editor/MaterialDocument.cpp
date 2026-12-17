@@ -106,10 +106,12 @@ namespace
 			sockets.m_Type[socket] != material::SocketType::SURFACE;
 		declaration.m_Value = sockets.m_Default[socket].x;
 		declaration.m_Color =
-		{ .r = sockets.m_Default[socket].x,
-								.g = sockets.m_Default[socket].y,
-								.b = sockets.m_Default[socket].z,
-								.a = 1.0f };
+		{
+			.r = sockets.m_Default[socket].x,
+			.g = sockets.m_Default[socket].y,
+			.b = sockets.m_Default[socket].z,
+			.a = 1.0f,
+		};
 
 		declaration.m_Vector = { sockets.m_Default[socket].x, sockets.m_Default[socket].y, sockets.m_Default[socket].z };
 
@@ -210,7 +212,8 @@ namespace
 			return std::pow(std::clamp(c, 0.0f, 1.0f), 1.0f / ui::DISPLAY_GAMMA);
 		};
 
-		return ui::PackColor({
+		return ui::PackColor(
+		{
 			.r = encode(r),
 			.g = encode(g),
 			.b = encode(b),
@@ -633,7 +636,8 @@ namespace editor
 				const graph::SocketHandle socket = graph::FindSocket(m_Tables.m_Graph, handle, graph::Direction::INPUT, i);
 
 				const ui::SocketRow& row = m_Tables.m_Sidecar.m_Sockets[socket.m_Index];
-				material::Vec4 defaultValue{
+				material::Vec4 defaultValue
+				{
 					.x = row.m_Value,
 					.y = row.m_Value,
 					.z = row.m_Value,

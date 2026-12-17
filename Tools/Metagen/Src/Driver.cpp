@@ -250,7 +250,8 @@ namespace metagen
 			}
 
 			std::string name = typeText.substr(static_cast<size_t>(typeConsumed));
-			entry.m_Types.push_back({
+			entry.m_Types.push_back(
+			{
 				std::move(name),
 				declaredLine,
 				{},

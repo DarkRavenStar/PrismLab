@@ -222,9 +222,12 @@ namespace render
 			table.m_GeometryChanges.erase(table.m_GeometryChanges.begin());
 		}
 
-		table.m_GeometryChanges.push_back({ .m_Version = table.m_GeometryVersion,
-											.m_Vertices = { .m_First = firstVertex, .m_Count = record.m_VertexCount },
-											.m_Indices = { .m_First = firstIndex, .m_Count = record.m_TotalIndexCount } });
+		table.m_GeometryChanges.push_back(
+		{
+			.m_Version = table.m_GeometryVersion,
+			.m_Vertices = { .m_First = firstVertex, .m_Count = record.m_VertexCount },
+			.m_Indices = { .m_First = firstIndex, .m_Count = record.m_TotalIndexCount },
+		});
 
 		return handle;
 	}
@@ -383,7 +386,8 @@ namespace
 	// The mesh a live row draws, or nullptr when that mesh was removed (its slot may hold another mesh by now).
 	const render::MeshRecord* FindInstanceMesh(const render::InstanceTable& table, const render::MeshTable& meshes, u32 row)
 	{
-		const render::MeshHandle handle{
+		const render::MeshHandle handle
+		{
 			.m_Index = table.m_Mesh[row],
 			.m_Generation = table.m_MeshGeneration[row],
 		};
@@ -636,14 +640,18 @@ namespace render
 
 				// the levels not in use stay zero
 				u32* lodFirst[MAX_GPU_LOD_COUNT - 1] =
-				{ &out[i].m_Lod1FirstIndex,
-														 &out[i].m_Lod2FirstIndex,
-														 &out[i].m_Lod3FirstIndex };
+				{
+					&out[i].m_Lod1FirstIndex,
+					&out[i].m_Lod2FirstIndex,
+					&out[i].m_Lod3FirstIndex,
+				};
 
 				u32* lodCount[MAX_GPU_LOD_COUNT - 1] =
-				{ &out[i].m_Lod1IndexCount,
-														 &out[i].m_Lod2IndexCount,
-														 &out[i].m_Lod3IndexCount };
+				{
+					&out[i].m_Lod1IndexCount,
+					&out[i].m_Lod2IndexCount,
+					&out[i].m_Lod3IndexCount,
+				};
 
 				f32* lodError[MAX_GPU_LOD_COUNT - 1] = { &out[i].m_Lod1Error, &out[i].m_Lod2Error, &out[i].m_Lod3Error };
 

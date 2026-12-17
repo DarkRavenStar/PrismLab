@@ -408,11 +408,13 @@ namespace
 			for (u32 i = 0; i < count; ++i)
 			{
 				bindings[bindingCount] =
-				{ .binding = bindingCount,
-										   .descriptorType = type,
-										   .descriptorCount = 1,
-										   .stageFlags = key.m_Stages,
-										   .pImmutableSamplers = nullptr };
+				{
+					.binding = bindingCount,
+					.descriptorType = type,
+					.descriptorCount = 1,
+					.stageFlags = key.m_Stages,
+					.pImmutableSamplers = nullptr,
+				};
 
 				++bindingCount;
 			}
@@ -476,9 +478,11 @@ namespace
 	{
 		// The local patch for the allocator callbacks is described in THIRD_PARTY_NOTICES.md.
 		const OffsetAllocator::MemoryCallbacks memory =
-		{ .allocate = AllocateFromCore,
-														  .free = FreeToCore,
-														  .user = &vk.m_CpuAllocator };
+		{
+			.allocate = AllocateFromCore,
+			.free = FreeToCore,
+			.user = &vk.m_CpuAllocator,
+		};
 
 		vk.m_TextureIndices = core::Create<OffsetAllocator::Allocator>
 		(
@@ -520,18 +524,24 @@ namespace
 
 		const VkDescriptorSetLayoutBinding bindings[3] =
 		{
-			{ .binding = BINDLESS_BINDING_TEXTURES,
-			  .descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE,
-			  .descriptorCount = render::BINDLESS_TEXTURE_CAPACITY,
-			  .stageFlags = VK_SHADER_STAGE_ALL },
-			{ .binding = BINDLESS_BINDING_SAMPLERS,
-			  .descriptorType = VK_DESCRIPTOR_TYPE_SAMPLER,
-			  .descriptorCount = render::BINDLESS_TEXTURE_CAPACITY,
-			  .stageFlags = VK_SHADER_STAGE_ALL },
-			{ .binding = BINDLESS_BINDING_BUFFERS,
-			  .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
-			  .descriptorCount = render::BINDLESS_BUFFER_CAPACITY,
-			  .stageFlags = VK_SHADER_STAGE_ALL },
+			{
+				.binding = BINDLESS_BINDING_TEXTURES,
+				.descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE,
+				.descriptorCount = render::BINDLESS_TEXTURE_CAPACITY,
+				.stageFlags = VK_SHADER_STAGE_ALL,
+			},
+			{
+				.binding = BINDLESS_BINDING_SAMPLERS,
+				.descriptorType = VK_DESCRIPTOR_TYPE_SAMPLER,
+				.descriptorCount = render::BINDLESS_TEXTURE_CAPACITY,
+				.stageFlags = VK_SHADER_STAGE_ALL,
+			},
+			{
+				.binding = BINDLESS_BINDING_BUFFERS,
+				.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
+				.descriptorCount = render::BINDLESS_BUFFER_CAPACITY,
+				.stageFlags = VK_SHADER_STAGE_ALL,
+			},
 		};
 
 		const VkDescriptorSetLayoutCreateInfo layoutInfo =
@@ -593,9 +603,11 @@ namespace
 		}
 
 		const VkPushConstantRange pushRange =
-		{ .stageFlags = VK_SHADER_STAGE_ALL,
-												.offset = 0,
-												.size = render::PUSH_CONSTANT_BYTES };
+		{
+			.stageFlags = VK_SHADER_STAGE_ALL,
+			.offset = 0,
+			.size = render::PUSH_CONSTANT_BYTES,
+		};
 
 		const VkPipelineLayoutCreateInfo pipelineLayoutInfo =
 		{
@@ -741,14 +753,16 @@ namespace
 	)
 	{
 		const VkSamplerCreateInfo info =
-		{ .sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO,
-										   .magFilter = filter,
-										   .minFilter = filter,
-										   .mipmapMode = mipmap,
-										   .addressModeU = address,
-										   .addressModeV = address,
-										   .addressModeW = address,
-										   .maxLod = maxLod };
+		{
+			.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO,
+			.magFilter = filter,
+			.minFilter = filter,
+			.mipmapMode = mipmap,
+			.addressModeU = address,
+			.addressModeV = address,
+			.addressModeW = address,
+			.maxLod = maxLod,
+		};
 
 		VkSampler sampler = VK_NULL_HANDLE;
 		vkCreateSampler(vk.m_Device, &info, vk.m_AllocationCallbacks, &sampler);
@@ -844,20 +858,24 @@ namespace
 
 		const VkWriteDescriptorSet writes[2] =
 		{
-			{ .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-			  .dstSet = vk.m_HeapSet,
-			  .dstBinding = BINDLESS_BINDING_TEXTURES,
-			  .dstArrayElement = texture.m_BindlessIndex,
-			  .descriptorCount = 1,
-			  .descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE,
-			  .pImageInfo = &image },
-			{ .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-			  .dstSet = vk.m_HeapSet,
-			  .dstBinding = BINDLESS_BINDING_SAMPLERS,
-			  .dstArrayElement = texture.m_BindlessIndex,
-			  .descriptorCount = 1,
-			  .descriptorType = VK_DESCRIPTOR_TYPE_SAMPLER,
-			  .pImageInfo = &sampler },
+			{
+				.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+				.dstSet = vk.m_HeapSet,
+				.dstBinding = BINDLESS_BINDING_TEXTURES,
+				.dstArrayElement = texture.m_BindlessIndex,
+				.descriptorCount = 1,
+				.descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE,
+				.pImageInfo = &image,
+			},
+			{
+				.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+				.dstSet = vk.m_HeapSet,
+				.dstBinding = BINDLESS_BINDING_SAMPLERS,
+				.dstArrayElement = texture.m_BindlessIndex,
+				.descriptorCount = 1,
+				.descriptorType = VK_DESCRIPTOR_TYPE_SAMPLER,
+				.pImageInfo = &sampler,
+			},
 		};
 
 		vkUpdateDescriptorSets(vk.m_Device, 2, writes, 0, nullptr);
@@ -941,11 +959,13 @@ namespace
 			.viewType = isCube ? VK_IMAGE_VIEW_TYPE_CUBE : VK_IMAGE_VIEW_TYPE_2D,
 			.format = texture.m_Format,
 			.subresourceRange =
-			{ .aspectMask = texture.m_Aspect,
-								  .baseMipLevel = 0,
-								  .levelCount = mips,
-								  .baseArrayLayer = 0,
-								  .layerCount = texture.m_LayerCount },
+			{
+				.aspectMask = texture.m_Aspect,
+				.baseMipLevel = 0,
+				.levelCount = mips,
+				.baseArrayLayer = 0,
+				.layerCount = texture.m_LayerCount,
+			},
 		};
 
 		if (vkCreateImageView(vk.m_Device, &viewInfo, vk.m_AllocationCallbacks, &texture.m_View) != VK_SUCCESS)
@@ -1123,12 +1143,14 @@ namespace
 		}
 
 		const VkApplicationInfo application =
-		{ .sType = VK_STRUCTURE_TYPE_APPLICATION_INFO,
-												.pApplicationName = "PrismLab",
-												.applicationVersion = 1,
-												.pEngineName = "PrismLab",
-												.engineVersion = 1,
-												.apiVersion = REQUIRED_API_VERSION };
+		{
+			.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO,
+			.pApplicationName = "PrismLab",
+			.applicationVersion = 1,
+			.pEngineName = "PrismLab",
+			.engineVersion = 1,
+			.apiVersion = REQUIRED_API_VERSION,
+		};
 
 		const VkInstanceCreateInfo instanceInfo =
 		{
@@ -1493,14 +1515,18 @@ namespace
 		const float priority = 1.0f;
 		const VkDeviceQueueCreateInfo queueInfos[2] =
 		{
-			{ .sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO,
-			  .queueFamilyIndex = queues.m_Graphics,
-			  .queueCount = 1,
-			  .pQueuePriorities = &priority },
-			{ .sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO,
-			  .queueFamilyIndex = queues.m_AsyncCompute,
-			  .queueCount = 1,
-			  .pQueuePriorities = &priority },
+			{
+				.sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO,
+				.queueFamilyIndex = queues.m_Graphics,
+				.queueCount = 1,
+				.pQueuePriorities = &priority,
+			},
+			{
+				.sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO,
+				.queueFamilyIndex = queues.m_AsyncCompute,
+				.queueCount = 1,
+				.pQueuePriorities = &priority,
+			},
 		};
 
 		const char* enabledDeviceExtensions[2] = {};
@@ -2568,15 +2594,15 @@ namespace render
 				};
 
 				const VkWriteDescriptorSet write =
-				{ .sType =
-					VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-													 .dstSet = vk.m_HeapSet,
-													 .dstBinding = BINDLESS_BINDING_BUFFERS,
-													 .dstArrayElement = buffer.m_BindlessIndex,
-													 .descriptorCount = 1,
-													 .descriptorType =
-					VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
-													 .pBufferInfo = &info };
+				{
+					.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+					.dstSet = vk.m_HeapSet,
+					.dstBinding = BINDLESS_BINDING_BUFFERS,
+					.dstArrayElement = buffer.m_BindlessIndex,
+					.descriptorCount = 1,
+					.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
+					.pBufferInfo = &info,
+				};
 
 				vkUpdateDescriptorSets(vk.m_Device, 1, &write, 0, nullptr);
 			}
@@ -3203,10 +3229,11 @@ namespace render
 		{
 			pipeline = VulkanComputePipeline{};
 			pipeline.m_SetKeys[COMPUTE_SET_READ_ONLY] =
-			{ .m_SamplerCount = desc.m_SamplerCount,
-														  .m_StorageBufferCount =
-				desc.m_ReadOnlyStorageBufferCount,
-														  .m_Stages = VK_SHADER_STAGE_COMPUTE_BIT };
+			{
+				.m_SamplerCount = desc.m_SamplerCount,
+				.m_StorageBufferCount = desc.m_ReadOnlyStorageBufferCount,
+				.m_Stages = VK_SHADER_STAGE_COMPUTE_BIT,
+			};
 
 			pipeline.m_SetKeys[COMPUTE_SET_READ_WRITE] =
 			{
@@ -3216,9 +3243,10 @@ namespace render
 			};
 
 			pipeline.m_SetKeys[COMPUTE_SET_UNIFORMS] =
-			{ .m_UniformCount =
-				desc.m_UniformBufferCount,
-														 .m_Stages = VK_SHADER_STAGE_COMPUTE_BIT };
+			{
+				.m_UniformCount = desc.m_UniformBufferCount,
+				.m_Stages = VK_SHADER_STAGE_COMPUTE_BIT,
+			};
 
 			pipeline.m_Layout = CreatePipelineSetLayouts(vk, pipeline.m_SetKeys, pipeline.m_SetLayouts, COMPUTE_SET_COUNT);
 
@@ -3271,10 +3299,12 @@ namespace render
 			{
 				.sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO,
 				.stage =
-				{ .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
-						   .stage = VK_SHADER_STAGE_COMPUTE_BIT,
-						   .module = module,
-						   .pName = desc.m_EntryPoint },
+				{
+					.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
+					.stage = VK_SHADER_STAGE_COMPUTE_BIT,
+					.module = module,
+					.pName = desc.m_EntryPoint,
+				},
 				.layout = pipeline.m_Layout,
 			};
 

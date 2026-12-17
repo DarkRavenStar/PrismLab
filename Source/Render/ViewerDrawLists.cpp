@@ -540,7 +540,8 @@ namespace render
 			}
 
 			const bool isMasked = alphaMode == AlphaMode::MASK;
-			lists.m_BatchScratch.push_back({
+			lists.m_BatchScratch.push_back(
+			{
 				.m_KeyFlags = isMasked ? SHADOW_KEY_MASKED : 0u,
 				.m_Material = isMasked ? draw.m_Material : 0u,
 				.m_FirstIndex = draw.m_FirstIndex,

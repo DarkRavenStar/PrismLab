@@ -215,9 +215,11 @@ namespace
 			(
 				table,
 				scene.m_Meshes,
-				{ .m_Mesh = scene.m_Shapes[source.m_Shape],
-				  .m_Material = scene.m_MaterialHandles[source.m_Material],
-				  .m_WorldFromLocal = source.m_WorldFromLocal }
+				{
+					.m_Mesh = scene.m_Shapes[source.m_Shape],
+					.m_Material = scene.m_MaterialHandles[source.m_Material],
+					.m_WorldFromLocal = source.m_WorldFromLocal,
+				}
 			);
 		}
 	}

@@ -244,7 +244,8 @@ namespace profile
 				total += durations[i].m_DurationMicroseconds;
 			}
 
-			lines.push_back(ZoneSummary{
+			lines.push_back(ZoneSummary
+			{
 				.m_Name = durations[begin].m_Name,
 				.m_Count = count,
 				.m_TotalMicroseconds = total,

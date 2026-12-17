@@ -847,9 +847,11 @@ TEST_CASE("ReplacingTheDocumentStopsABegunTour")
 	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
 	editor::LoadScene(*workspace, "empty");
 	constexpr editor::TourStatus BEGUN[] =
-	{ editor::TourStatus::RUNNING,
-											 editor::TourStatus::FINISHED,
-											 editor::TourStatus::NEEDS_SAVE_DECISION };
+	{
+		editor::TourStatus::RUNNING,
+		editor::TourStatus::FINISHED,
+		editor::TourStatus::NEEDS_SAVE_DECISION,
+	};
 
 	for (const editor::TourStatus status : BEGUN)
 	{
@@ -1822,7 +1824,8 @@ namespace
 			const f32 width = node.m_Width > 0.0f ? node.m_Width : ui::NODE_WIDTH;
 			const f32 height = ui::NodeCardHeight(view, node, isLinked);
 
-			return std::array<f32, 4>{
+			return std::array<f32, 4>
+			{
 				node.m_Position.x,
 				node.m_Position.y,
 				node.m_Position.x + width,

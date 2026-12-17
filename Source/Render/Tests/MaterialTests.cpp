@@ -563,7 +563,8 @@ TEST_CASE("PackedVertexKeepsDirectionsAndBitangentSigns")
 
 		const f32 radius = std::sqrt(1.0f - z * z);
 		const f32 angle = static_cast<f32>(i) * GOLDEN_ANGLE;
-		directions.push_back({
+		directions.push_back(
+		{
 			.x = radius * std::cos(angle),
 			.y = radius * std::sin(angle),
 			.z = z,
@@ -574,31 +575,36 @@ TEST_CASE("PackedVertexKeepsDirectionsAndBitangentSigns")
 	// which is the code for "no tangent".
 	for (const f32 sign : { 1.0f, -1.0f })
 	{
-		directions.push_back({
+		directions.push_back(
+		{
 			.x = sign,
 			.y = 0.0f,
 			.z = 0.0f,
 		});
 
-		directions.push_back({
+		directions.push_back(
+		{
 			.x = 0.0f,
 			.y = sign,
 			.z = 0.0f,
 		});
 
-		directions.push_back({
+		directions.push_back(
+		{
 			.x = 0.0f,
 			.y = 0.0f,
 			.z = sign,
 		});
 
-		directions.push_back({
+		directions.push_back(
+		{
 			.x = sign * 1e-7f,
 			.y = 1e-7f,
 			.z = -1.0f,
 		});
 
-		directions.push_back({
+		directions.push_back(
+		{
 			.x = sign * 1e-7f,
 			.y = -1e-7f,
 			.z = -1.0f,

@@ -201,7 +201,8 @@ namespace editor
 
 	NodeRows BuildRerouteRows(ui::Vec2 position, ui::SocketType type)
 	{
-		const ui::SocketRow socket{
+		const ui::SocketRow socket
+		{
 			.m_Name = "",
 			.m_Type = type,
 			.m_Shape = ui::SocketShape::CIRCLE,

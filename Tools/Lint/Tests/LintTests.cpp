@@ -294,11 +294,13 @@ TEST_CASE("simd byte scans match the scalar reference")
 {
 	std::mt19937 random(RANDOM_SEED);
 	const simdscan::ByteSet sets[] =
-	{ simdscan::ByteSet("\n"),
-									   simdscan::ByteSet("{}();"),
-									   simdscan::ByteSet("/\"'"),
-									   simdscan::ByteSet("escu"),
-									   simdscan::ByteSet("\x80\xff\x01") };
+	{
+		simdscan::ByteSet("\n"),
+		simdscan::ByteSet("{}();"),
+		simdscan::ByteSet("/\"'"),
+		simdscan::ByteSet("escu"),
+		simdscan::ByteSet("\x80\xff\x01"),
+	};
 
 	const std::string alphabet = std::string("{}();/\"'escu\n \t\x80\xff\x01") + "abcXYZ019";
 
@@ -380,12 +382,20 @@ TEST_CASE("the TOML reader takes the lint_rules.toml subset and refuses the rest
 	CHECK(document.Find("r")->m_Items[1].Find("id")->m_String == "two");
 
 	const char* refused[] =
-	{ "a.b = 1\n",           "x = 1\nx = 2\n", "x = 1.5\n",
-							  "x = \"\"\"m\"\"\"\n", "x = \"open\n",
+	{
+		"a.b = 1\n",
+		"x = 1\nx = 2\n",
+		"x = 1.5\n",
+		"x = \"\"\"m\"\"\"\n",
+		"x = \"open\n",
 		"x = { a = 1,\n b = 2 }\n",
-							  "[t]\n[t]\n",          "x = 1 y = 2\n",  "x = 01\n",
-							  "x = nope\n",          "x = [1 2]\n",
-		"x = 1979-05-27\n" };
+		"[t]\n[t]\n",
+		"x = 1 y = 2\n",
+		"x = 01\n",
+		"x = nope\n",
+		"x = [1 2]\n",
+		"x = 1979-05-27\n",
+	};
 
 	for (const char* text : refused)
 	{
@@ -596,7 +606,8 @@ TEST_CASE("acronyms")
 	CHECK
 	(
 		AcronymNames("void DrawUi();\n") ==
-		Names{
+		Names
+		{
 			{ "function", "DrawUi" },
 		}
 	);
@@ -605,7 +616,8 @@ TEST_CASE("acronyms")
 	(
 		AcronymNames("class Panel\n{\npublic:\n\tvirtual void DrawUi() = 0;\n\tGpuBuffer* MakeGpu() const override;\n"
 					 "\tPanel(const Panel&) = delete;\n\tstatic int IdOf(int a);\n};\n") ==
-		Names{
+		Names
+		{
 			{ "function", "DrawUi" },
 			{ "function", "MakeGpu" },
 			{ "function", "IdOf" },
@@ -615,7 +627,8 @@ TEST_CASE("acronyms")
 	CHECK
 	(
 		AcronymNames("extern \"C\" void LoadPNG(int a);\ntemplate <class T>\nT ReadJson(const char* a);\n") ==
-		Names{
+		Names
+		{
 			{ "function", "LoadPNG" },
 			{ "function", "ReadJson" },
 		}
@@ -634,7 +647,8 @@ TEST_CASE("acronyms")
 	(
 		AcronymNames("class UiPanel;\nstruct GpuBuffer : Base\n{\n};\nclass IdTable final\n{\n};\nenum class PngMode : int;\n"
 		) ==
-		Names{
+		Names
+		{
 			{ "type", "UiPanel" },
 			{ "type", "GpuBuffer" },
 			{ "type", "IdTable" },
@@ -650,7 +664,8 @@ TEST_CASE("acronyms")
 	CHECK
 	(
 		AcronymNames("namespace Ir::Detail::inline Ui\n{\n}\nnamespace Json = Ir::Detail;\n") ==
-		Names{
+		Names
+		{
 			{ "type", "Ir" },
 			{ "type", "Ui" },
 			{ "type", "Json" },
@@ -660,7 +675,8 @@ TEST_CASE("acronyms")
 	CHECK
 	(
 		AcronymNames("namespace a::UiB {}\n") ==
-		Names{
+		Names
+		{
 			{ "type", "UiB" },
 		}
 	);
@@ -669,11 +685,14 @@ TEST_CASE("acronyms")
 	(
 		AcronymNames("namespace Ir\n{\nclass PRISMLAB_API LodTable;\nusing JsonValue = int;\nenum class PngMode { };\n"
 					 "void Panel::DrawUi()\n{\n\tint uiScale = 0;\n}\n}\n") ==
-		Names{ { "type", "Ir" },
-			   { "type", "LodTable" },
-			   { "type", "JsonValue" },
-			   { "type", "PngMode" },
-			   { "function", "DrawUi" } }
+		Names
+		{
+			{ "type", "Ir" },
+			{ "type", "LodTable" },
+			{ "type", "JsonValue" },
+			{ "type", "PngMode" },
+			{ "function", "DrawUi" },
+		}
 	);
 
 	CHECK(AcronymNames("// class UiPanel\nvoid F()\n{\n\tDrawUi(\"struct UiX\");\n}\n").empty());
@@ -1153,9 +1172,12 @@ TEST_CASE("--update-baseline only shrinks, --init-baseline creates (the invarian
 	CHECK
 	(
 		BaselineRows(tree, "Tools/acronym_baseline.tsv") ==
-		std::vector<std::string>{ "Source/UiPanel.cpp\tfile\tUiPanel",
-								  "Source/UiPanel.cpp\ttype\tNodeId",
-								  "Source/UiPanel.cpp\ttype\tUi" }
+		std::vector<std::string>
+		{
+			"Source/UiPanel.cpp\tfile\tUiPanel",
+			"Source/UiPanel.cpp\ttype\tNodeId",
+			"Source/UiPanel.cpp\ttype\tUi",
+		}
 	);
 
 	// a new violation is never added by --update-baseline; a fixed one is dropped

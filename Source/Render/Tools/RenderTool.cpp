@@ -1044,11 +1044,13 @@ namespace
 	constexpr u32 VIEWER_GRID_COLUMNS = 7;
 	constexpr u32 VIEWER_GRID_ROWS = 5;
 	const render::IBLDesc VIEWER_IBL =
-	{ .m_SpecularSize = 128,
-										 .m_SpecularMipCount = 6,
-										 .m_SpecularSampleCount = 96,
-										 .m_LutSize = 64,
-										 .m_BrdfLutSampleCount = 128 };
+	{
+		.m_SpecularSize = 128,
+		.m_SpecularMipCount = 6,
+		.m_SpecularSampleCount = 96,
+		.m_LutSize = 64,
+		.m_BrdfLutSampleCount = 128,
+	};
 
 	// the source cube made from an equirectangular image for the showcase bake
 	constexpr u32 STUDIO_CUBE_SIZE = 256;
@@ -1201,7 +1203,8 @@ namespace
 			else if (name == "point")
 			{
 				const core::Vec3 position = bounds.m_Center +
-					core::Vec3{
+					core::Vec3
+					{
 						.x = -0.6f,
 						.y = 0.7f,
 						.z = 0.8f,
@@ -1215,7 +1218,8 @@ namespace
 			else if (name == "spot")
 			{
 				const core::Vec3 position = bounds.m_Center +
-					core::Vec3{
+					core::Vec3
+					{
 						.x = 0.5f,
 						.y = 1.2f,
 						.z = 1.2f,
@@ -2348,9 +2352,11 @@ namespace
 		}
 
 		renderer.m_EnvironmentSettings =
-		{ .m_Yaw = options.m_EnvironmentYaw,
-										   .m_Exposure = options.m_Exposure,
-										   .m_BackgroundPeak = options.m_BackgroundPeak };
+		{
+			.m_Yaw = options.m_EnvironmentYaw,
+			.m_Exposure = options.m_Exposure,
+			.m_BackgroundPeak = options.m_BackgroundPeak,
+		};
 
 		return true;
 	}

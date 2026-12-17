@@ -1100,8 +1100,10 @@ namespace
 		if (!isEditMenuOpen && workspace.m_Probe != nullptr)
 		{
 			workspace.m_Probe->m_EditMenuRect =
-			{ .min = FromImVec2(ImGui::GetItemRectMin()),
-												  .max = FromImVec2(ImGui::GetItemRectMax()) };
+			{
+				.min = FromImVec2(ImGui::GetItemRectMin()),
+				.max = FromImVec2(ImGui::GetItemRectMax()),
+			};
 		}
 
 		if (isEditMenuOpen)
@@ -1177,8 +1179,10 @@ namespace
 		if (!isViewMenuOpen && workspace.m_Probe != nullptr)
 		{
 			workspace.m_Probe->m_ViewMenuRect =
-			{ .min = FromImVec2(ImGui::GetItemRectMin()),
-												  .max = FromImVec2(ImGui::GetItemRectMax()) };
+			{
+				.min = FromImVec2(ImGui::GetItemRectMin()),
+				.max = FromImVec2(ImGui::GetItemRectMax()),
+			};
 		}
 
 		if (isViewMenuOpen)
@@ -1203,10 +1207,10 @@ namespace
 			if (workspace.m_Probe != nullptr)
 			{
 				workspace.m_Probe->m_ViewGridRect =
-				{ .min =
-					FromImVec2(ImGui::GetItemRectMin()),
-													  .max =
-					FromImVec2(ImGui::GetItemRectMax()) };
+				{
+					.min = FromImVec2(ImGui::GetItemRectMin()),
+					.max = FromImVec2(ImGui::GetItemRectMax()),
+				};
 			}
 
 			ui::ItemTooltip(CommandTooltip(Command::TOGGLE_GRID));
@@ -1242,8 +1246,10 @@ namespace
 		if (!isNodeMenuOpen && workspace.m_Probe != nullptr)
 		{
 			workspace.m_Probe->m_NodeMenuRect =
-			{ .min = FromImVec2(ImGui::GetItemRectMin()),
-												  .max = FromImVec2(ImGui::GetItemRectMax()) };
+			{
+				.min = FromImVec2(ImGui::GetItemRectMin()),
+				.max = FromImVec2(ImGui::GetItemRectMax()),
+			};
 		}
 
 		if (isNodeMenuOpen)
@@ -1601,9 +1607,12 @@ namespace
 		const bool isFiltering = workspace.m_LibraryFilter[0] != '\0';
 		static const ui::NodeCategory CATEGORY_ORDER[] =
 		{
-			ui::NodeCategory::INPUT,  ui::NodeCategory::TEXTURE, ui::NodeCategory::COLOR,
+			ui::NodeCategory::INPUT,
+			ui::NodeCategory::TEXTURE,
+			ui::NodeCategory::COLOR,
 			ui::NodeCategory::VECTOR,
-			ui::NodeCategory::SHADER, ui::NodeCategory::UTILITY,
+			ui::NodeCategory::SHADER,
+			ui::NodeCategory::UTILITY,
 			ui::NodeCategory::OUTPUT,
 		};
 
@@ -1653,7 +1662,8 @@ namespace
 	{
 		if (workspace.m_Probe != nullptr)
 		{
-			workspace.m_Probe->m_ResetButtonRects.push_back({
+			workspace.m_Probe->m_ResetButtonRects.push_back(
+			{
 				.m_Socket = socket,
 				.m_Rect = { .min = FromImVec2(ImGui::GetItemRectMin()),
 					.max = FromImVec2(ImGui::GetItemRectMax()) },
@@ -2219,10 +2229,12 @@ namespace
 			};
 
 			baseColor =
-			{ .r = encode(material->m_BaseColor[0]),
-						  .g = encode(material->m_BaseColor[1]),
-						  .b = encode(material->m_BaseColor[2]),
-						  .a = 1.0f };
+			{
+				.r = encode(material->m_BaseColor[0]),
+				.g = encode(material->m_BaseColor[1]),
+				.b = encode(material->m_BaseColor[2]),
+				.a = 1.0f,
+			};
 
 			title = editor::MaterialGPUPreviewTitle(*material, slot.m_MaterialProgramState, slot.m_HasMaterialPipeline);
 		}
@@ -2670,9 +2682,10 @@ namespace
 			std::strcmp(workspace.m_Probe->m_ContextItemLabel, label) == 0)
 		{
 			workspace.m_Probe->m_ContextItemRect =
-			{ .min = FromImVec2(ImGui::GetItemRectMin()),
-													 .max =
-				FromImVec2(ImGui::GetItemRectMax()) };
+			{
+				.min = FromImVec2(ImGui::GetItemRectMin()),
+				.max = FromImVec2(ImGui::GetItemRectMax()),
+			};
 		}
 	}
 
@@ -3469,7 +3482,8 @@ namespace
 	void HandleFileShortcuts(editor::Workspace& workspace, bool isQuestionOpen)
 	{
 		const ImGuiIO& io = ImGui::GetIO();
-		const editor::FileShortcutKeys keys{
+		const editor::FileShortcutKeys keys
+		{
 			.m_IsControlDown = io.KeyCtrl,
 			.m_IsShiftDown = io.KeyShift,
 			.m_IsAltDown = io.KeyAlt,
@@ -4561,7 +4575,8 @@ namespace editor
 			const std::string_view name = entry.m_Name;
 			const std::size_t separator = name.find(AREA_SEPARATOR);
 			const bool hasArea = separator != std::string_view::npos;
-			rows.push_back({
+			rows.push_back(
+			{
 				.m_Area = hasArea ? name.substr(0, separator) : std::string_view(),
 				.m_Keys = entry.m_Shortcut,
 				.m_Action = hasArea ? name.substr(separator + AREA_SEPARATOR.size()) : name,

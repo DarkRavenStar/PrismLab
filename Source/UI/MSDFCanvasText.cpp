@@ -43,7 +43,8 @@ namespace
 		const f32 v0 = quad[0].m_V + (quad[2].m_V - quad[0].m_V) * (top - quad[0].y) / height;
 		const f32 v1 = quad[0].m_V + (quad[2].m_V - quad[0].m_V) * (bottom - quad[0].y) / height;
 		const u32 color = quad[0].m_Color;
-		out[0] = ui::TextVertex{
+		out[0] = ui::TextVertex
+		{
 			.x = left,
 			.y = top,
 			.m_U = u0,
@@ -51,7 +52,8 @@ namespace
 			.m_Color = color,
 		};
 
-		out[1] = ui::TextVertex{
+		out[1] = ui::TextVertex
+		{
 			.x = right,
 			.y = top,
 			.m_U = u1,
@@ -59,7 +61,8 @@ namespace
 			.m_Color = color,
 		};
 
-		out[2] = ui::TextVertex{
+		out[2] = ui::TextVertex
+		{
 			.x = right,
 			.y = bottom,
 			.m_U = u1,
@@ -67,7 +70,8 @@ namespace
 			.m_Color = color,
 		};
 
-		out[3] = ui::TextVertex{
+		out[3] = ui::TextVertex
+		{
 			.x = left,
 			.y = bottom,
 			.m_U = u0,

@@ -120,8 +120,11 @@ namespace
 		// strike-through lines waiting for the text flush (null: drawn at once)
 		std::vector<ui::StrikeLine>* m_PendingStrikes = nullptr;
 		// screen rectangle of queued text that sticks out of its card (grown by IncludeTextBounds, taken by EndTextOwner)
-		mutable ui::Rect m_ProtrudingTextBounds{ .min = core::Vec2{ FLT_MAX, FLT_MAX },
-												 .max = core::Vec2{ -FLT_MAX, -FLT_MAX } };
+		mutable ui::Rect m_ProtrudingTextBounds
+		{
+			.min = core::Vec2{ FLT_MAX, FLT_MAX },
+			.max = core::Vec2{ -FLT_MAX, -FLT_MAX },
+		};
 		// type of the dragged link, NONE when no link is being dragged
 		u32 m_DraggedLinkType = ui::INVALID_INDEX;
 		bool m_IsLinkFromOutput = true;
@@ -146,9 +149,12 @@ namespace
 		{
 			const u32 index = static_cast<u32>(m_GpuScene->m_Commands.size());
 			m_GpuScene->m_Commands.push_back(command);
-			ui::CanvasGPUCallbackData data{ .m_Scene = m_GpuScene,
-											.m_Context = m_GpuOptions->m_Context,
-											.m_CommandIndex = index };
+			ui::CanvasGPUCallbackData data
+			{
+				.m_Scene = m_GpuScene,
+				.m_Context = m_GpuOptions->m_Context,
+				.m_CommandIndex = index,
+			};
 
 			m_DrawList->AddCallback(m_GpuOptions->m_DrawCallback, &data, sizeof data);
 			m_DrawList->AddCallback(ImDrawCallback_ResetRenderState, nullptr, 0);
@@ -257,7 +263,8 @@ namespace
 				return;
 			}
 
-			m_PendingStrikes->push_back(ui::StrikeLine{
+			m_PendingStrikes->push_back(ui::StrikeLine
+			{
 				.m_From = from,
 				.m_To = to,
 				.m_Color = color,
@@ -2437,7 +2444,8 @@ namespace
 		{
 			if (canvasState.m_DetachedLink != ui::INVALID_INDEX)
 			{
-				events.m_MovedLinks.push_back({
+				events.m_MovedLinks.push_back(
+				{
 					.m_Link = canvasState.m_DetachedLink,
 					.m_FromSocket = outputSocket,
 					.m_ToSocket = inputSocket,
@@ -4190,8 +4198,11 @@ namespace
 			ui::InitRectOverlapGrid
 			(
 				gpuOwners,
-				ui::Rect{ .min = FromImVec2(origin),
-						  .max = core::Vec2{ .x = origin.x + canvasSize.x, .y = origin.y + canvasSize.y } }
+				ui::Rect
+				{
+					.min = FromImVec2(origin),
+					.max = core::Vec2{ .x = origin.x + canvasSize.x, .y = origin.y + canvasSize.y },
+				}
 			);
 
 			painter.m_GpuOwners = &gpuOwners;
@@ -4211,7 +4222,8 @@ namespace
 			ui::InitRectOverlapGrid
 			(
 				queuedTextOwners,
-				ui::Rect{
+				ui::Rect
+				{
 					.min = FromImVec2(origin),
 					.max = core::Vec2{ .x = origin.x + canvasSize.x, .y = origin.y + canvasSize.y },
 				}

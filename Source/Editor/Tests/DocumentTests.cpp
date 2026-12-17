@@ -392,7 +392,8 @@ TEST_CASE("DocumentFileValidationRejectsWhatCannotBeBuilt")
 	CHECK(editor::BuildDocumentFromFile(unknownType, "x", &error) == nullptr);
 
 	editor::DocumentFile badLink = good;
-	badLink.m_Links.push_back({
+	badLink.m_Links.push_back(
+	{
 		.m_FromNode = 0,
 		.m_FromOutput = 0,
 		.m_ToNode = 9999,
@@ -402,7 +403,8 @@ TEST_CASE("DocumentFileValidationRejectsWhatCannotBeBuilt")
 	CHECK(!editor::ValidateDocumentFile(badLink, &error));
 
 	editor::DocumentFile badSocket = good;
-	badSocket.m_Links.push_back({
+	badSocket.m_Links.push_back(
+	{
 		.m_FromNode = 0,
 		.m_FromOutput = 9999,
 		.m_ToNode = 0,
@@ -412,7 +414,8 @@ TEST_CASE("DocumentFileValidationRejectsWhatCannotBeBuilt")
 	CHECK(!editor::ValidateDocumentFile(badSocket, &error));
 
 	editor::DocumentFile badValue = good;
-	badValue.m_Values.push_back({
+	badValue.m_Values.push_back(
+	{
 		.m_Node = 0,
 		.m_Input = 9999,
 		.m_Value = {},
@@ -1175,14 +1178,16 @@ TEST_CASE("DocumentValidationRejectsDoubleInputsAndCycles")
 	loop.m_Nodes.resize(2);
 	loop.m_Nodes[0].m_Type = "MixColor";
 	loop.m_Nodes[1].m_Type = "MixColor";
-	loop.m_Links.push_back({
+	loop.m_Links.push_back(
+	{
 		.m_FromNode = 0,
 		.m_FromOutput = 0,
 		.m_ToNode = 1,
 		.m_ToInput = 0,
 	});
 
-	loop.m_Links.push_back({
+	loop.m_Links.push_back(
+	{
 		.m_FromNode = 1,
 		.m_FromOutput = 0,
 		.m_ToNode = 0,
@@ -1217,24 +1222,28 @@ TEST_CASE("DocumentLoadCountsLinksTheGraphRefuses")
 
 	REQUIRE(input < catalogue.m_InputCount[mix]);
 	material::MaterialDescription description;
-	description.m_Nodes.push_back({
+	description.m_Nodes.push_back(
+	{
 		.m_Type = mix,
 		.m_Position = { 0.0f, 0.0f },
 	});
 
-	description.m_Nodes.push_back({
+	description.m_Nodes.push_back(
+	{
 		.m_Type = mix,
 		.m_Position = { 300.0f, 0.0f },
 	});
 
-	description.m_Links.push_back({
+	description.m_Links.push_back(
+	{
 		.m_FromNode = 0,
 		.m_FromOutput = 0,
 		.m_ToNode = 1,
 		.m_ToInput = input,
 	});
 
-	description.m_Links.push_back({
+	description.m_Links.push_back(
+	{
 		.m_FromNode = 1,
 		.m_FromOutput = 0,
 		.m_ToNode = 0,
@@ -1313,10 +1322,10 @@ TEST_CASE("AVectorInputKeepsEveryComponent")
 			.m_Input = 0,
 			.m_Value =
 			{
-			    .x = 1.0f,
-			    .y = 2.0f,
-			    .z = 3.0f,
-			    .w = 0.0f,
+				.x = 1.0f,
+				.y = 2.0f,
+				.z = 3.0f,
+				.w = 0.0f,
 			},
 		},
 		{
@@ -1324,10 +1333,10 @@ TEST_CASE("AVectorInputKeepsEveryComponent")
 			.m_Input = 1,
 			.m_Value =
 			{
-			    .x = defaultX,
-			    .y = defaultX + 4.0f,
-			    .z = defaultX + 5.0f,
-			    .w = 0.0f,
+				.x = defaultX,
+				.y = defaultX + 4.0f,
+				.z = defaultX + 5.0f,
+				.w = 0.0f,
 			},
 		},
 	};
@@ -1381,29 +1390,34 @@ TEST_CASE("VectorComponentsSurviveAMaterialXRoundTrip")
 	REQUIRE(output != material::INVALID_TYPE);
 	REQUIRE(normalize != material::INVALID_TYPE);
 	material::MaterialDescription description;
-	description.m_Nodes.push_back({
+	description.m_Nodes.push_back(
+	{
 		.m_Type = surface,
 		.m_Position = { 0.0f, 0.0f },
 	});
 
-	description.m_Nodes.push_back({
+	description.m_Nodes.push_back(
+	{
 		.m_Type = output,
 		.m_Position = { 300.0f, 0.0f },
 	});
 
-	description.m_Nodes.push_back({
+	description.m_Nodes.push_back(
+	{
 		.m_Type = normalize,
 		.m_Position = { -300.0f, 0.0f },
 	});
 
-	description.m_Links.push_back({
+	description.m_Links.push_back(
+	{
 		.m_FromNode = 0,
 		.m_FromOutput = 0,
 		.m_ToNode = 1,
 		.m_ToInput = 0,
 	});
 
-	description.m_Links.push_back({
+	description.m_Links.push_back(
+	{
 		.m_FromNode = 2,
 		.m_FromOutput = 0,
 		.m_ToNode = 0,
@@ -1627,14 +1641,16 @@ TEST_CASE("AnInsertedCycleLosesItsClosingLinkInBothDocuments")
 		insertion.m_Nodes.resize(2);
 		insertion.m_Nodes[0].m_NodeTypeIndex = editor::FindNodeType("Math");
 		insertion.m_Nodes[1].m_NodeTypeIndex = editor::FindNodeType("Math");
-		insertion.m_Links.push_back({
+		insertion.m_Links.push_back(
+		{
 			.m_FromNode = 0,
 			.m_FromOutput = 0,
 			.m_ToNode = 1,
 			.m_ToInput = 0,
 		});
 
-		insertion.m_Links.push_back({
+		insertion.m_Links.push_back(
+		{
 			.m_FromNode = 1,
 			.m_FromOutput = 0,
 			.m_ToNode = 0,
@@ -2012,24 +2028,28 @@ TEST_CASE("MaterialXImportReportsSkippedLinks")
 	const u32 mix = material::FindNodeType(editor::MaterialCatalogue(), "MixColor");
 	REQUIRE(mix != material::INVALID_TYPE);
 	material::MaterialDescription description;
-	description.m_Nodes.push_back({
+	description.m_Nodes.push_back(
+	{
 		.m_Type = mix,
 		.m_Position = { 0.0f, 0.0f },
 	});
 
-	description.m_Nodes.push_back({
+	description.m_Nodes.push_back(
+	{
 		.m_Type = mix,
 		.m_Position = { 300.0f, 0.0f },
 	});
 
-	description.m_Links.push_back({
+	description.m_Links.push_back(
+	{
 		.m_FromNode = 0,
 		.m_FromOutput = 0,
 		.m_ToNode = 1,
 		.m_ToInput = 1,
 	});
 
-	description.m_Links.push_back({
+	description.m_Links.push_back(
+	{
 		.m_FromNode = 1,
 		.m_FromOutput = 0,
 		.m_ToNode = 0,
@@ -2835,7 +2855,8 @@ TEST_CASE("APasteChecksCyclesAgainstOneAdjacencyThatFollowsReplacedInputs")
 
 	for (u32 i = 0; i < 3; ++i)
 	{
-		insertion.m_Nodes.push_back({
+		insertion.m_Nodes.push_back(
+		{
 			.m_NodeTypeIndex = math,
 			.m_Position = { .x = 300.0f * i, .y = 0.0f },
 			.m_Settings = {},
@@ -2910,7 +2931,8 @@ TEST_CASE("APasteIntoADocumentWithLinksChecksCyclesThroughTheExistingOnes")
 
 		for (u32 i = 0; i < 2; ++i)
 		{
-			insertion.m_Nodes.push_back({
+			insertion.m_Nodes.push_back(
+			{
 				.m_NodeTypeIndex = math,
 				.m_Position = { .x = 300.0f * i, .y = 400.0f },
 				.m_Settings = {},
@@ -3155,7 +3177,8 @@ TEST_CASE("EditorMicrobenchmarkAt2000Nodes")
 
 		for (u32 i = 0; i < PASTED_NODES; ++i)
 		{
-			insertion.m_Nodes.push_back({
+			insertion.m_Nodes.push_back(
+			{
 				.m_NodeTypeIndex = editor::FindNodeType("Math"),
 				.m_Position = { .x = 300.0f * i, .y = -400.0f },
 				.m_Settings = {},
@@ -3164,7 +3187,8 @@ TEST_CASE("EditorMicrobenchmarkAt2000Nodes")
 
 		for (u32 i = 0; i + 1 < PASTED_NODES; ++i)
 		{
-			insertion.m_Links.push_back({
+			insertion.m_Links.push_back(
+			{
 				.m_FromNode = i,
 				.m_FromOutput = 0,
 				.m_ToNode = i + 1,

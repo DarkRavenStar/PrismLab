@@ -45,7 +45,8 @@ namespace editor
 			{
 				if (!finger.m_IsActive)
 				{
-					finger = editor::TouchFinger{
+					finger = editor::TouchFinger
+					{
 						.m_Id = fingerId,
 						.x = x,
 						.y = y,

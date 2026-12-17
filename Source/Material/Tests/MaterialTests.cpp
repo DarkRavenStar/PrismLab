@@ -780,9 +780,9 @@ TEST_CASE("MathNodesEvaluateZeroAndNegativeInputs")
 			.m_Inputs=
 			{
 				{
-				    .x=-3.0f,
-				    .y=0.0f,
-				    .z=-4.0f,
+					.x=-3.0f,
+					.y=0.0f,
+					.z=-4.0f,
 				},
 			},
 			.m_Expected=5.0f,
@@ -793,9 +793,9 @@ TEST_CASE("MathNodesEvaluateZeroAndNegativeInputs")
 			.m_Inputs=
 			{
 				{
-				    .x=0.0f,
-				    .y=0.0f,
-				    .z=0.0f,
+					.x=0.0f,
+					.y=0.0f,
+					.z=0.0f,
 				},
 			},
 			.m_Expected=0.0f,
@@ -1016,7 +1016,8 @@ TEST_CASE("ParameterPackingUsesThePassedAllocator")
 	for (const material::ValueType type : types)
 	{
 		const u32 slot = static_cast<u32>(ir.m_Parameters.size());
-		ir.m_Parameters.push_back({
+		ir.m_Parameters.push_back(
+		{
 			.x = 1.0f,
 			.y = 2.0f,
 			.z = 3.0f,
@@ -1209,16 +1210,20 @@ TEST_CASE("ValidateIRRejectsBadImmediatesAndArity")
 		  .m_Type = material::ValueType::F2,
 		  .m_Immediate = static_cast<u32>(material::Attribute::COUNT),
 		  .m_ArgumentCount = 0 },
-		{ .m_Name = "extract component 4",
-		  .m_Op = material::Op::EXTRACT,
-		  .m_Type = material::ValueType::F1,
-		  .m_Immediate = 4,
-		  .m_ArgumentCount = 1 },
-		{ .m_Name = "extract past the argument (f2 has x, y)",
-		  .m_Op = material::Op::EXTRACT,
-		  .m_Type = material::ValueType::F1,
-		  .m_Immediate = 2,
-		  .m_ArgumentCount = 1 },
+		{
+			.m_Name = "extract component 4",
+			.m_Op = material::Op::EXTRACT,
+			.m_Type = material::ValueType::F1,
+			.m_Immediate = 4,
+			.m_ArgumentCount = 1,
+		},
+		{
+			.m_Name = "extract past the argument (f2 has x, y)",
+			.m_Op = material::Op::EXTRACT,
+			.m_Type = material::ValueType::F1,
+			.m_Immediate = 2,
+			.m_ArgumentCount = 1,
+		},
 		{ .m_Name = "builtin past the table",
 		  .m_Op = material::Op::CALL,
 		  .m_Type = material::ValueType::F3,
@@ -1229,42 +1234,55 @@ TEST_CASE("ValidateIRRejectsBadImmediatesAndArity")
 		  .m_Type = material::ValueType::F3,
 		  .m_Immediate = static_cast<u32>(material::Builtin::CHECKER),
 		  .m_ArgumentCount = 1 },
-		{ .m_Name = "saturate with two arguments",
-		  .m_Op = material::Op::SATURATE,
-		  .m_Type = material::ValueType::F1,
-		  .m_Immediate = 0,
-		  .m_ArgumentCount = 2 },
-		{ .m_Name = "normalize with no argument",
-		  .m_Op = material::Op::NORMALIZE,
-		  .m_Type = material::ValueType::F2,
-		  .m_Immediate = 0,
-		  .m_ArgumentCount = 0 },
-		{ .m_Name = "combine with one argument",
-		  .m_Op = material::Op::COMBINE_XYZ,
-		  .m_Type = material::ValueType::F3,
-		  .m_Immediate = 0,
-		  .m_ArgumentCount = 1 },
-		{ .m_Name = "smooth step with two arguments",
-		  .m_Op = material::Op::SMOOTH_STEP,
-		  .m_Type = material::ValueType::F1,
-		  .m_Immediate = 0,
-		  .m_ArgumentCount = 2 },
-		{ .m_Name = "length with a vector result",
-		  .m_Op = material::Op::LENGTH,
-		  .m_Type = material::ValueType::F2,
-		  .m_Immediate = 0,
-		  .m_ArgumentCount = 1 },
-		{ .m_Name = "absolute value with a result of another type",
-		  .m_Op = material::Op::ABSOLUTE,
-		  .m_Type = material::ValueType::F1,
-		  .m_Immediate = 0,
-		  .m_ArgumentCount = 1 },
+		{
+			.m_Name = "saturate with two arguments",
+			.m_Op = material::Op::SATURATE,
+			.m_Type = material::ValueType::F1,
+			.m_Immediate = 0,
+			.m_ArgumentCount = 2,
+		},
+		{
+			.m_Name = "normalize with no argument",
+			.m_Op = material::Op::NORMALIZE,
+			.m_Type = material::ValueType::F2,
+			.m_Immediate = 0,
+			.m_ArgumentCount = 0,
+		},
+		{
+			.m_Name = "combine with one argument",
+			.m_Op = material::Op::COMBINE_XYZ,
+			.m_Type = material::ValueType::F3,
+			.m_Immediate = 0,
+			.m_ArgumentCount = 1,
+		},
+		{
+			.m_Name = "smooth step with two arguments",
+			.m_Op = material::Op::SMOOTH_STEP,
+			.m_Type = material::ValueType::F1,
+			.m_Immediate = 0,
+			.m_ArgumentCount = 2,
+		},
+		{
+			.m_Name = "length with a vector result",
+			.m_Op = material::Op::LENGTH,
+			.m_Type = material::ValueType::F2,
+			.m_Immediate = 0,
+			.m_ArgumentCount = 1,
+		},
+		{
+			.m_Name = "absolute value with a result of another type",
+			.m_Op = material::Op::ABSOLUTE,
+			.m_Type = material::ValueType::F1,
+			.m_Immediate = 0,
+			.m_ArgumentCount = 1,
+		},
 	};
 
 	for (const Case& testCase : cases)
 	{
 		material::IR ir;
-		ir.m_Constants.push_back({
+		ir.m_Constants.push_back(
+		{
 			.x = 1.0f,
 			.y = 2.0f,
 			.z = 0.0f,
@@ -1328,7 +1346,8 @@ TEST_CASE("NonFiniteConstantIsADiagnosticOnItsNode")
 	const graph::NodeHandle output = f.AddNode("MaterialOutput");
 	f.Link(surface, 0, output, 0);
 	REQUIRE(f.m_AllSucceeded);
-	material::CompileRequest request{
+	material::CompileRequest request
+	{
 		.m_Graph = &f.m_Graph,
 		.m_Defaults = &f.m_Defaults,
 		.m_Options = { .m_BakeDefaults = true },
@@ -1468,7 +1487,22 @@ namespace
 	// A 2 x 2 RGBA8 test texture: red, green / blue, yellow (top row first).
 	const u8 TEXELS[2 * 2 * 4] =
 	{
-		255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 0, 128,
+		255,
+		0,
+		0,
+		255,
+		0,
+		255,
+		0,
+		255,
+		0,
+		0,
+		255,
+		255,
+		255,
+		255,
+		0,
+		128,
 	};
 
 	// uv -> ImageTexture (scale 2, slot 2) -> base colour; returns the output node of the texture for diagnostics.
@@ -1492,7 +1526,8 @@ TEST_CASE("TextureOpSamplesItsSlot")
 {
 	// Sampler by hand: texel centres at 0.25 / 0.75; (0.5, 0.25) lies halfway between red and green on the top row;
 	// (0.5, 0.5) is the average of all four; (1.25, -0.75) wraps to (0.25, 0.25) = red; empty texture = white.
-	const material::RGBA8Image texture{
+	const material::RGBA8Image texture
+	{
 		.m_Rgba8 = TEXELS,
 		.m_Width = 2,
 		.m_Height = 2,
@@ -2429,7 +2464,8 @@ TEST_CASE("CompileMaterialsMatchesTheSerialPipelineAndUsesTheJobSystem")
 	{
 		fixtures.push_back(std::make_unique<Fixture>());
 		BuildFullGraph(*fixtures.back());
-		requests.push_back({
+		requests.push_back(
+		{
 			.m_Graph = &fixtures.back()->m_Graph,
 			.m_Defaults = &fixtures.back()->m_Defaults,
 			.m_Options = {},
@@ -2479,7 +2515,8 @@ TEST_CASE("CompileMaterialsUsesPerThreadScratchArenasAndRewindsThem")
 	{
 		fixtures.push_back(std::make_unique<Fixture>());
 		BuildFullGraph(*fixtures.back());
-		requests.push_back({
+		requests.push_back(
+		{
 			.m_Graph = &fixtures.back()->m_Graph,
 			.m_Defaults = &fixtures.back()->m_Defaults,
 			.m_Options = {},
@@ -2500,7 +2537,8 @@ TEST_CASE("CompileMaterialsUsesPerThreadScratchArenasAndRewindsThem")
 		core::ScratchArenas scratch;
 		REQUIRE(core::CreateScratchArenas(scratch, core::HeapAllocator(), jobs::ScratchSlotCount(jobSystem), ARENA_RESERVE));
 
-		const core::MemoryContext memory{
+		const core::MemoryContext memory
+		{
 			.m_Mode = core::AllocatorMode::PASSED,
 			.m_Persistent = core::HeapAllocator(),
 			.m_Frames = nullptr,

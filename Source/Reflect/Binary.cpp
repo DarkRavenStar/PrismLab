@@ -1395,7 +1395,8 @@ namespace
 		}
 
 		// The stored number is kept (with or without a name), so it has to fit the current type.
-		const NumberValue number{
+		const NumberValue number
+		{
 			.m_Signed = value,
 			.m_Unsigned = raw,
 			.m_IsSigned = type.m_IsEnumSigned,

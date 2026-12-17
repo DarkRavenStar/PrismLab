@@ -96,12 +96,14 @@ namespace render
 		constexpr TextureFormatInfo Compressed(TextureFormat format, const char* name, u32 bytesPerBlock, bool isSrgb)
 		{
 			return
-			{ .m_Format = format,
-					 .m_Name = name,
-					 .m_BlockWidth = COMPRESSED_BLOCK_SIZE,
-					 .m_BlockHeight = COMPRESSED_BLOCK_SIZE,
-					 .m_BytesPerBlock = bytesPerBlock,
-					 .m_IsSrgb = isSrgb };
+			{
+				.m_Format = format,
+				.m_Name = name,
+				.m_BlockWidth = COMPRESSED_BLOCK_SIZE,
+				.m_BlockHeight = COMPRESSED_BLOCK_SIZE,
+				.m_BytesPerBlock = bytesPerBlock,
+				.m_IsSrgb = isSrgb,
+			};
 		}
 	} // namespace detail
 

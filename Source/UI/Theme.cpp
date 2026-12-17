@@ -318,12 +318,28 @@ namespace
 
 	constexpr const char* SOCKET_TYPE_NAMES[static_cast<u32>(ui::SocketType::COUNT)] =
 	{
-		"Float", "Vector", "Color", "Int", "Bool", "Shader", "Texture", "Mask", "String", "Unknown",
+		"Float",
+		"Vector",
+		"Color",
+		"Int",
+		"Bool",
+		"Shader",
+		"Texture",
+		"Mask",
+		"String",
+		"Unknown",
 	};
 
 	constexpr const char* CATEGORY_NAMES[static_cast<u32>(ui::NodeCategory::COUNT)] =
 	{
-		"Output", "Input", "Texture", "Color", "Vector", "Shader", "Utility", "Layout",
+		"Output",
+		"Input",
+		"Texture",
+		"Color",
+		"Vector",
+		"Shader",
+		"Utility",
+		"Layout",
 	};
 
 	// The calls that take no ui::Context use the current one, as Dear ImGui's calls use ImGui's: draw code deep inside a

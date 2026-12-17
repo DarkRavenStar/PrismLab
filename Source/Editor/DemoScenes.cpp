@@ -339,7 +339,12 @@ namespace editor
 	{
 		static const char* const SCENE_NAMES_WITH_MATERIAL[] =
 		{
-			"pbr", "pbr_error", "material", "stress", "showcase", "empty",
+			"pbr",
+			"pbr_error",
+			"material",
+			"stress",
+			"showcase",
+			"empty",
 		};
 
 		if (IsMaterialSceneAvailable())

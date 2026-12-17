@@ -10,10 +10,12 @@ namespace render
 	TextureCodecSupport QueryTextureCodecSupport(const Capabilities& capabilities)
 	{
 		return
-		{ .m_HasBC7 = capabilities.m_SupportsBC7,
-				 .m_HasBC5 = capabilities.m_SupportsBC5,
-				 .m_HasBC4 = capabilities.m_SupportsBC4,
-				 .m_Astc4x4 = capabilities.m_SupportsAstc4x4 };
+		{
+			.m_HasBC7 = capabilities.m_SupportsBC7,
+			.m_HasBC5 = capabilities.m_SupportsBC5,
+			.m_HasBC4 = capabilities.m_SupportsBC4,
+			.m_Astc4x4 = capabilities.m_SupportsAstc4x4,
+		};
 	}
 
 	TextureHandle CreateTextureFromCompressed(Device& device, const CompressedTexture& texture, const char* debugName)

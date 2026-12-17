@@ -65,7 +65,8 @@ namespace
 		local.m_Position[0] = random.Unit() * 4.0f - 2.0f;
 		local.m_Position[1] = random.Unit() * 4.0f - 2.0f;
 		local.m_Position[2] = random.Unit() * 4.0f - 2.0f;
-		const core::Vec3 axis = core::Normalize({
+		const core::Vec3 axis = core::Normalize(
+		{
 			.x = random.Unit() + 0.1f,
 			.y = random.Unit(),
 			.z = random.Unit(),

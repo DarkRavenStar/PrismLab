@@ -494,7 +494,8 @@ namespace editor
 			if (isReroute)
 			{
 				const f32 socketType = static_cast<f32>(view.m_Sockets[row.m_FirstSocket].m_Type);
-				file.m_Values.push_back({
+				file.m_Values.push_back(
+				{
 					.m_Node = copy,
 					.m_Input = 0,
 					.m_Value = { socketType, 0.0f, 0.0f, 0.0f },
@@ -516,10 +517,13 @@ namespace editor
 
 			if (isCopied && from.m_IsOutput && !to.m_IsOutput)
 			{
-				file.m_Links.push_back({ .m_FromNode = from.m_Node,
-										 .m_FromOutput = from.m_Position,
-										 .m_ToNode = to.m_Node,
-										 .m_ToInput = to.m_Position });
+				file.m_Links.push_back(
+				{
+					.m_FromNode = from.m_Node,
+					.m_FromOutput = from.m_Position,
+					.m_ToNode = to.m_Node,
+					.m_ToInput = to.m_Position,
+				});
 			}
 		}
 
@@ -669,7 +673,8 @@ namespace editor
 
 			if (from != ui::INVALID_INDEX && to != ui::INVALID_INDEX)
 			{
-				insertion.m_Links.push_back({
+				insertion.m_Links.push_back(
+				{
 					.m_FromNode = from,
 					.m_FromOutput = link.m_FromOutput,
 					.m_ToNode = to,

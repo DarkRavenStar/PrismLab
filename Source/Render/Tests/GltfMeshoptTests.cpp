@@ -29,9 +29,15 @@ namespace
 	// The triangle (0,0,0) (1,0,0) (0,1,0).
 	const f32 TRIANGLE_POSITIONS[9] =
 	{
-		0.0f, 0.0f, 0.0f,
-		1.0f, 0.0f, 0.0f,
-		0.0f, 1.0f, 0.0f,
+		0.0f,
+		0.0f,
+		0.0f,
+		1.0f,
+		0.0f,
+		0.0f,
+		0.0f,
+		1.0f,
+		0.0f,
 	};
 	constexpr u32 TRIANGLE_VERTEX_COUNT = 3;
 	constexpr u32 POSITION_BYTES = 3 * sizeof(f32);
@@ -39,7 +45,8 @@ namespace
 	// The extension allows version 0 of the vertex stream.
 	CompressedView AttributeView(const void* elements, u32 count, u32 stride, const char* filter = "NONE")
 	{
-		CompressedView view{
+		CompressedView view
+		{
 			.m_Stride = stride,
 			.m_Count = count,
 			.m_Filter = filter,
@@ -56,7 +63,8 @@ namespace
 
 	CompressedView TriangleListView(const std::vector<u32>& indices, u32 stride)
 	{
-		CompressedView view{
+		CompressedView view
+		{
 			.m_Stride = stride,
 			.m_Count = indices.size(),
 			.m_Mode = "TRIANGLES",
@@ -74,7 +82,8 @@ namespace
 	// `indexBound` is one more than the largest index.
 	CompressedView IndexSequenceView(const std::vector<u32>& indices, u32 stride, u32 indexBound)
 	{
-		CompressedView view{
+		CompressedView view
+		{
 			.m_Stride = stride,
 			.m_Count = indices.size(),
 			.m_Mode = "INDICES",
