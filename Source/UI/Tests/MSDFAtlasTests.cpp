@@ -999,6 +999,16 @@ TEST_CASE("AtlasCacheFileRoundTripsABakedAtlasBitForBit")
 	CHECK(ui::FindGlyph(loaded, 'B')->m_AtlasX == 4);
 }
 
+TEST_CASE("AtlasCacheRejectsZeroFieldRange")
+{
+	ui::MSDFAtlas atlas = MakeCacheTestAtlas();
+	atlas.m_FieldRangePixels = 0.0f;
+	const std::vector<u8> file = ui::EncodeMSDFAtlasCache(atlas, TEST_CACHE_KEY);
+	ui::MSDFAtlas loaded;
+	CHECK_FALSE(ui::DecodeMSDFAtlasCache(file, TEST_CACHE_KEY, loaded));
+	CHECK(ui::BuildTextUniforms(atlas, ui::TextStyle{}).m_EmToField == 0.0f);
+}
+
 TEST_CASE("AtlasCacheFileRoundTripsWithAnEmptyKerningTable")
 {
 	ui::MSDFAtlas atlas = MakeCacheTestAtlas();

@@ -86,6 +86,14 @@
             ]
         },
         {
+            "label": "clang-cl: build",
+            "type": "shell",
+            "command": "python -IB Tools/run_editor.py --preset clang-cl",
+            "problemMatcher": [
+                "$msCompile"
+            ]
+        },
+        {
             "label": "msvc: test",
             "type": "shell",
             "command": "python -IB Tools/toolchains.py run msvc -- ctest --preset msvc",
@@ -118,6 +126,20 @@
             "type": "shell",
             "command": "python -IB Tools/check.py --compilers all",
             "problemMatcher": []
+        },
+        // Lint: prismlab_lint prints path:line: message, which the problem matcher turns into entries in the Problems panel (click to jump).
+        {
+            "label": "prismlab: lint",
+            "type": "shell",
+            "command": "python -IB Tools/lint.py",
+            "group": "test",
+            "presentation": { "reveal": "silent", "panel": "shared" },
+            "problemMatcher": {
+                "owner": "prismlab-lint",
+                "severity": "error",
+                "fileLocation": [ "relative", "${workspaceFolder}" ],
+                "pattern": { "regexp": "^([^:\\s][^:]*):(\\d+): (.*)$", "file": 1, "line": 2, "message": 3 }
+            }
         },
         // Formatting: clang-format, then codeformat (Docs/TOOLS.md). Files under ThirdParty/ are never changed.
         {

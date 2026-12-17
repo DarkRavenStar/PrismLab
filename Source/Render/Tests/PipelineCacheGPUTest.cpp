@@ -251,7 +251,7 @@ namespace
 
 		render::vulkan::VulkanDevice* vk = device.m_Vulkan;
 		render::DestroyDevice(device);
-		(void)vk; // freed by DestroyDevice; the saved size is read from the file below
+		MARK_UNUSED(vk); // freed by DestroyDevice; the saved size is read from the file below
 
 		return result;
 	}

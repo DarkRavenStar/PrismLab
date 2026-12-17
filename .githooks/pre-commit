@@ -1,0 +1,21 @@
+#!/bin/sh
+# pre-commit: the coding standard is a gate, not advice (2026-12-17). Enable once per clone: git config core.hooksPath .githooks
+# 1. Staged files must equal their working copies, because the checks below read the working tree (a fix left unstaged must not pass).
+# 2. Whole-tree lint (about 0.1 s warm). Its max_uses caps only shrink, and a cap above the real count also fails here, so a fix lowers the cap
+#    in the same commit (python -IB Tools/lint.py --update-baseline) and cannot leave room for a new violation elsewhere.
+# 3. The formatter check on the staged files.
+cd "$(git rev-parse --show-toplevel)" || exit 1
+staged=$(git diff --cached --name-only --diff-filter=ACM)
+if [ -n "$staged" ] && ! git diff --quiet -- $staged; then
+	echo "pre-commit: a staged file has unstaged edits; stage or revert them so the checks see what is committed"
+	exit 1
+fi
+lint=Tools/bin/prismlab_lint.exe
+[ -x "$lint" ] || lint="python -IB Tools/lint.py" # the C++ engine directly when built; the launcher builds it first otherwise
+report=$($lint) || { echo "$report"; echo "pre-commit: lint failed (Tools/lint_rules.toml)"; exit 1; }
+if echo "$report" | grep -q "lower its max_uses"; then
+	echo "$report" | grep "lower its max_uses"
+	echo "pre-commit: a cap is above its count; run $lint --update-baseline and stage Tools/lint_rules.toml"
+	exit 1
+fi
+python -IB Tools/format.py --staged --check || { echo "pre-commit: run python -IB Tools/format.py --staged, re-stage, commit again"; exit 1; }

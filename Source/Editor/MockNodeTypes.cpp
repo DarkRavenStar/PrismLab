@@ -371,7 +371,7 @@ namespace
 		});
 	}
 
-	static void AddColorNodeTypes(std::vector<editor::NodeType>& kinds)
+	static void AddColorNodeTypesA(std::vector<editor::NodeType>& kinds)
 	{
 		const u32 previewFlag = ui::NODE_SHOW_PREVIEW;
 		kinds.push_back(
@@ -434,7 +434,10 @@ namespace
 				.a = 1.0f,
 			},
 		});
+	}
 
+	static void AddColorNodeTypesB(std::vector<editor::NodeType>& kinds)
+	{
 		kinds.push_back(
 		{
 			.m_Name = "Hue Saturation",
@@ -711,7 +714,7 @@ namespace
 		});
 	}
 
-	static void AddUtilityNodeTypes(std::vector<editor::NodeType>& kinds)
+	static void AddUtilityNodeTypesA(std::vector<editor::NodeType>& kinds)
 	{
 		kinds.push_back(
 		{
@@ -769,7 +772,10 @@ namespace
 				.a = 1.0f,
 			},
 		});
+	}
 
+	static void AddUtilityNodeTypesB(std::vector<editor::NodeType>& kinds)
+	{
 		kinds.push_back(
 		{
 			.m_Name = "Boolean Math",
@@ -888,11 +894,13 @@ namespace
 		AddInputNodeTypes(kinds);
 		AddTextureNodeTypesA(kinds);
 		AddTextureNodeTypesB(kinds);
-		AddColorNodeTypes(kinds);
+		AddColorNodeTypesA(kinds);
+		AddColorNodeTypesB(kinds);
 		AddVectorNodeTypes(kinds);
 		AddShaderNodeTypesA(kinds);
 		AddShaderNodeTypesB(kinds);
-		AddUtilityNodeTypes(kinds);
+		AddUtilityNodeTypesA(kinds);
+		AddUtilityNodeTypesB(kinds);
 		AddOutputNodeTypes(kinds);
 
 		return kinds;

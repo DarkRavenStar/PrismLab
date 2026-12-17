@@ -1180,7 +1180,6 @@ namespace
 	{
 		CORE_ASSERT(vk.m_Instance != VK_NULL_HANDLE);
 
-		render::vulkan::LoadInstanceFunctions(vk.m_Instance);
 		vk.m_HasDebugUtils = probe.m_UseDebugUtils &&
 			vkSetDebugUtilsObjectNameEXT != nullptr &&
 			vkCmdBeginDebugUtilsLabelEXT != nullptr &&
@@ -1985,6 +1984,17 @@ namespace render
 			if (!CreateInstance(*vk, probe, desc.m_PresentationWindow))
 			{
 				return fail("vkCreateInstance failed for Vulkan 1.3");
+			}
+
+			if (!LoadInstanceFunctions(vk->m_Instance))
+			{
+				const PFN_vkDestroyInstance destroyInstance =
+					reinterpret_cast<PFN_vkDestroyInstance>(vkGetInstanceProcAddr(vk->m_Instance, "vkDestroyInstance"));
+
+				destroyInstance(vk->m_Instance, vk->m_AllocationCallbacks);
+				vk->m_Instance = VK_NULL_HANDLE;
+
+				return fail("Vulkan live instance limit reached");
 			}
 
 			SetupValidation(*vk, probe);

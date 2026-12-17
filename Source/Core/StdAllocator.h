@@ -11,6 +11,7 @@
 
 #include <cstddef>
 #include <functional>
+#include <limits>
 #include <string>
 #include <type_traits>
 #include <unordered_map>
@@ -45,6 +46,11 @@ namespace core
 		// Aborts if the underlying allocator cannot satisfy the request.
 		T* allocate(size_t count)
 		{
+			if (count > std::numeric_limits<size_t>::max() / sizeof(T))
+			{
+				ReportStdAllocatorOutOfMemory(std::numeric_limits<u64>::max());
+			}
+
 			void* memory = Allocate(m_Allocator, sizeof(T) * count, alignof(T));
 
 			if (!memory)

@@ -470,6 +470,25 @@ namespace layout
         return false;
     }
 
+    // [flow.named-condition] A condition with two or more && or || is not written inline.
+    // Each part is a named local first, so a debugger shows every part.
+    // That evaluates every part, so a part that must run only when an earlier one held (a null check, a bounds check)
+    // stays in a nested if instead.
+    // Checked by: prismlab_lint, regex rule compound_condition (Tools/lint_rules.toml; the cap shrinks, a new violation fails).
+    bool NamedCondition(const Device& device, u32 id, u32 flags)
+    {
+        const bool isReady = IsReady(device, flags);
+        const bool isVisible = IsVisible(id);
+        const bool isUsable = isReady && isVisible;
+
+        if (isUsable)
+        {
+            return true;
+        }
+
+        return false;
+    }
+
     // [flow.ternary] A ternary on one line when short.
     // Otherwise ? and : lead their lines.
     // Checked by: clang-format.

@@ -698,6 +698,33 @@ TEST_CASE("TextureCache_RejectsDamagedFiles")
 	CHECK(!rg::ParseCompressedTexture(badFormat.data(), badFormat.size(), parsed, key));
 }
 
+TEST_CASE("TextureCache_FailedReadsAndCompressionClearTheOutput")
+{
+	rg::CompressedTexture texture;
+	texture.m_Data.push_back(1);
+	u64 key = 0;
+	const u8 invalid[] = { 1 };
+	CHECK(!rg::ParseCompressedTexture(invalid, sizeof invalid, texture, key));
+	CHECK(texture.m_Data.empty());
+	CHECK(texture.m_Levels.empty());
+
+	texture.m_Data.push_back(1);
+	CHECK(!rg::ReadTextureCacheFile("", 0, texture));
+	CHECK(texture.m_Data.empty());
+	CHECK(texture.m_Levels.empty());
+
+	texture.m_Data.push_back(1);
+	bool wasCached = true;
+	CHECK
+	(
+		!rg::LoadOrCompressTexture("", nullptr, 0, 0, rg::TextureRole::COLOR, rg::TextureFormat::RGBA8, {}, texture, &wasCached)
+	);
+
+	CHECK(!wasCached);
+	CHECK(texture.m_Data.empty());
+	CHECK(texture.m_Levels.empty());
+}
+
 TEST_CASE("TextureCache_LoadOrCompressUsesTheFile")
 {
 #ifdef _WIN32

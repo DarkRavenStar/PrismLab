@@ -32,10 +32,13 @@ namespace render
 		u32 m_Height = 0;
 	};
 
+	// A u32 shifted by this many bits or more is undefined behaviour, so such levels are answered without shifting.
+	constexpr u32 SCENE_COLOR_SHIFT_LIMIT = 32;
+
 	// Edge of level `level` for a scene edge of `edge`: halved per level, rounding down, never below 1 texel.
 	constexpr u32 SceneColorLevelExtent(u32 edge, u32 level)
 	{
-		return std::max(1u, edge >> level);
+		return level >= SCENE_COLOR_SHIFT_LIMIT ? 1u : std::max(1u, edge >> level);
 	}
 
 	// Number of levels (level 0 included) for a scene of width x height: as many as keep SCENE_COLOR_MIN_LEVEL_EDGE texels on the

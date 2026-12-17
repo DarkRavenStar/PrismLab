@@ -1,6 +1,6 @@
 {
     // window tree: gdb from MinGW-w64 (needs gdb on PATH, or set miDebuggerPath in your user settings).
-    // msvc tree: the Visual Studio debugger (cppvsdbg).
+    // msvc and clang-cl trees: the Visual Studio debugger (cppvsdbg).
     "version": "0.2.0",
     "configurations": [
         {
@@ -20,6 +20,15 @@
             "args": [],
             "cwd": "${workspaceFolder}",
             "preLaunchTask": "msvc: build (release)"
+        },
+        {
+            "name": "clang-cl: editor (Debug)",
+            "type": "cppvsdbg",
+            "request": "launch",
+            "program": "${workspaceFolder}/build/clang-cl/bin/Debug/prismlab_editor.exe",
+            "args": [],
+            "cwd": "${workspaceFolder}",
+            "preLaunchTask": "clang-cl: build"
         },
         {
             "name": "window: editor (gdb)",

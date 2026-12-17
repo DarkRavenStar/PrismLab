@@ -9,6 +9,15 @@
 
 #include "Render/SceneColorAtlas.h"
 
+TEST_CASE("SceneColorLevelExtentHandlesLargeLevels")
+{
+	constexpr u32 MAX_EDGE = 0xffffffffu;
+
+	CHECK(render::SceneColorLevelExtent(MAX_EDGE, render::SCENE_COLOR_SHIFT_LIMIT - 1) == 1);
+	CHECK(render::SceneColorLevelExtent(MAX_EDGE, render::SCENE_COLOR_SHIFT_LIMIT) == 1);
+	CHECK(render::SceneColorLevelExtent(MAX_EDGE, render::SCENE_COLOR_SHIFT_LIMIT * 3) == 1);
+}
+
 TEST_CASE("SceneColorLevelCountStopsAtTheMinimumEdge")
 {
 	// 1024 .. 16, capped at seven levels

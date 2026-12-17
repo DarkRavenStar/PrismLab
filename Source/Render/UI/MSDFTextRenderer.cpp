@@ -113,7 +113,6 @@ namespace render
 		renderer.m_Device = &device;
 		renderer.m_Atlas = &atlas;
 		renderer.m_VertexShader = LoadShader(device, shaderDirectory, "VSMsdfText", render::ShaderStage::VERTEX, 1, 0);
-
 		renderer.m_FragmentShader = LoadShader(device, shaderDirectory, "PSMsdfText", render::ShaderStage::FRAGMENT, 1, 1);
 
 		if (core::IsNullHandle(renderer.m_VertexShader) ||
@@ -195,9 +194,19 @@ namespace render
 		}
 
 		// The atlas holds distances, not colours: RGBA8 UNORM (not sRGB) so the values reach the shader unchanged.
-		UploadToTexture(device, renderer.m_AtlasTexture, atlas.m_Pixels.data(), atlas.m_Width, atlas.m_Height);
+		const bool uploaded =
+			UploadToTexture(device, renderer.m_AtlasTexture, atlas.m_Pixels.data(), atlas.m_Width, atlas.m_Height);
 
-		return EndFrame(device, {}, nullptr);
+		const bool ended = EndFrame(device, {}, nullptr);
+
+		if (!uploaded || !ended)
+		{
+			DestroyMSDFTextRenderer(renderer);
+
+			return false;
+		}
+
+		return true;
 	}
 
 	void DestroyMSDFTextRenderer(render::MSDFTextRenderer& renderer)
@@ -250,17 +259,24 @@ namespace render
 				}
 			}
 
-			UploadToBuffer
-			(
-				device,
-				renderer.m_Vertices,
-				0,
-				vertices.data(),
-				static_cast<u32>(vertices.size() * render::TEXT_VERTEX_STRIDE)
-			);
+			if (!UploadToBuffer
+				(
+					device,
+					renderer.m_Vertices,
+					0,
+					vertices.data(),
+					glyphCount * ui::VERTICES_PER_GLYPH * render::TEXT_VERTEX_STRIDE
+				))
+			{
+				return false;
+			}
 
 			const std::vector<u8> indexBytes = PackIndices(indices, renderer.m_IndexType);
-			UploadToBuffer(device, renderer.m_Indices, 0, indexBytes.data(), static_cast<u32>(indexBytes.size()));
+
+			if (!UploadToBuffer(device, renderer.m_Indices, 0, indexBytes.data(), static_cast<u32>(indexBytes.size())))
+			{
+				return false;
+			}
 		}
 
 		FlushUploads(device); // the buffers must be on the GPU before the pass reads them

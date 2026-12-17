@@ -117,18 +117,19 @@ namespace render
 			return true;
 		}
 
-		void LoadInstanceFunctions(VkInstance instance)
+		bool LoadInstanceFunctions(VkInstance instance)
 		{
-			if (g_Loader.m_InstanceCount < MAX_LIVE_INSTANCES)
+			if (g_Loader.m_InstanceCount == MAX_LIVE_INSTANCES)
 			{
-				g_Loader.m_Instances[g_Loader.m_InstanceCount++] = instance;
-			}
-			else
-			{
-				CORE_LOG_WARNING("render: more than %u Vulkan instances at once", MAX_LIVE_INSTANCES);
+				CORE_LOG_WARNING("render: Vulkan instance limit of %u reached", MAX_LIVE_INSTANCES);
+
+				return false;
 			}
 
+			g_Loader.m_Instances[g_Loader.m_InstanceCount++] = instance;
 			volkLoadInstance(instance);
+
+			return true;
 		}
 
 		void ForgetInstance(VkInstance instance)

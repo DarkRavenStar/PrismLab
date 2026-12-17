@@ -1,7 +1,8 @@
 # Tools/run_editor.py
 """Build the editor, from a fresh clone or an existing one, and optionally start it. The F5 and "Run Editor" tasks call it.
 
-Usage: python -IB Tools/run_editor.py [--release] [--run]
+Usage: python -IB Tools/run_editor.py [--release] [--run] [--preset NAME]
+--preset picks another compiler: clang-cl (Windows, Debug only) or window (MinGW, Debug only); the default is the one below.
 Fetches the submodules and configures the preset when they are missing, then builds: on Windows the msvc preset through
 Tools/toolchains.py (Debug, or Release with --release), on Linux the linux-gcc preset. --run starts the editor afterwards."""
 import argparse
@@ -11,7 +12,9 @@ import subprocess
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-PRESET = "msvc" if os.name == "nt" else "linux-gcc"
+DEFAULT_PRESET = "msvc" if os.name == "nt" else "linux-gcc"
+PRESETS = ("msvc", "clang-cl", "window") if os.name == "nt" else ("linux-gcc", "linux-clang")
+PRESET = DEFAULT_PRESET  # set from --preset in main(); the helpers below read it
 
 
 def call(command):
@@ -28,10 +31,13 @@ def has_missing_submodules():
 
 
 def main():
+    global PRESET
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--preset", choices=PRESETS, default=DEFAULT_PRESET, help="compiler preset to build (default: %(default)s)")
     parser.add_argument("--release", action="store_true", help="build the Release configuration (Windows)")
     parser.add_argument("--run", action="store_true", help="start the editor after the build")
     options = parser.parse_args()
+    PRESET = options.preset
 
     if has_missing_submodules():
         call(["git", "submodule", "update", "--init", "--recursive"])

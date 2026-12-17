@@ -264,6 +264,8 @@ namespace render
 
 		if (platform::ReadWholeFile(path.c_str(), bytes) != platform::PlatformStatus::OK)
 		{
+			texture = {};
+
 			return false;
 		}
 

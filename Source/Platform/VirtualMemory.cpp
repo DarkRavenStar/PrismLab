@@ -78,9 +78,7 @@ namespace platform
 
 	PlatformStatus ReserveAddressSpace(u64 sizeBytes, VirtualRegion& region)
 	{
-		region = VirtualRegion{};
-
-		if (sizeBytes == 0)
+		if (sizeBytes == 0 || region.m_Base != nullptr)
 		{
 			return PlatformStatus::INVALID_ARGUMENT;
 		}
@@ -154,7 +152,11 @@ namespace platform
 
 	PlatformStatus MapFileReadOnly(const char* path, MappedFile& file)
 	{
-		file = MappedFile{};
+		if (file.m_Data != nullptr || file.m_NativeHandles[0] != nullptr || file.m_NativeHandles[1] != nullptr)
+		{
+			return PlatformStatus::INVALID_ARGUMENT;
+		}
+
 		wchar_t widePath[WIDE_PATH_CAPACITY];
 
 		if (!platform::detail::ConvertUTF8ToWidePath(path, widePath, static_cast<int>(WIDE_PATH_CAPACITY)))
@@ -244,9 +246,8 @@ namespace platform
 
 	PlatformStatus MapFileReadOnly(const char* path, MappedFile& file)
 	{
-		file = MappedFile{};
-
-		if (path == nullptr)
+		if (path == nullptr || file.m_Data != nullptr || file.m_NativeHandles[0] != nullptr ||
+			file.m_NativeHandles[1] != nullptr)
 		{
 			return PlatformStatus::INVALID_ARGUMENT;
 		}

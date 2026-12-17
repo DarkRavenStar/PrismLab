@@ -13,6 +13,16 @@
 #include "Editor/FrameSequence.h"
 #include "Jobs/JobSystem.h"
 
+TEST_CASE("FrameSequenceFailureSurvivesLazyInitialization")
+{
+	editor::FrameSequenceWriter writer;
+	CHECK_FALSE(editor::QueueSequenceFrame(writer, nullptr, "", 1, 1));
+	SDL_Surface* surface = SDL_CreateSurface(1, 1, SDL_PIXELFORMAT_RGBA32);
+	REQUIRE(surface != nullptr);
+	CHECK_FALSE(editor::QueueSequenceSurface(writer, surface, "", 1, 1));
+	CHECK_FALSE(editor::FinishFrameSequence(writer));
+}
+
 namespace
 {
 	constexpr int PICTURE_WIDTH = 64;

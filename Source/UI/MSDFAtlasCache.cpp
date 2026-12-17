@@ -61,7 +61,8 @@ namespace
 	bool AreMetricsFinite(const CacheHeader& header)
 	{
 		return std::isfinite(header.m_PixelsPerEm) && header.m_PixelsPerEm > 0.0f && std::isfinite(header.m_FieldRangePixels) &&
-			std::isfinite(header.m_AscentEm) && std::isfinite(header.m_DescentEm) && std::isfinite(header.m_LineGapEm);
+			header.m_FieldRangePixels > 0.0f && std::isfinite(header.m_AscentEm) && std::isfinite(header.m_DescentEm) &&
+			std::isfinite(header.m_LineGapEm);
 	}
 
 	// Glyph cells inside the atlas, code points strictly increasing (BuildGlyphLookup and the binary search need that), finite metrics.

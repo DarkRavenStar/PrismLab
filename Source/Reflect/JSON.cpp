@@ -182,7 +182,65 @@ namespace
 			}
 		}
 
-		return r.m_Text.substr(begin, end - begin);
+		const std::string_view span = r.m_Text.substr(begin, end - begin);
+		size_t i = 0;
+
+		if (i < span.size() && span[i] == '-')
+		{
+			++i;
+		}
+
+		if (i == span.size() || span[i] < '0' || span[i] > '9')
+		{
+			return span.substr(0, 0);
+		}
+
+		if (span[i++] != '0')
+		{
+			while (i < span.size() && span[i] >= '0' && span[i] <= '9')
+			{
+				++i;
+			}
+		}
+
+		if (i < span.size() && span[i] == '.')
+		{
+			const size_t digits = ++i;
+
+			while (i < span.size() && span[i] >= '0' && span[i] <= '9')
+			{
+				++i;
+			}
+
+			if (i == digits)
+			{
+				return span.substr(0, 0);
+			}
+		}
+
+		if (i < span.size() && (span[i] == 'e' || span[i] == 'E'))
+		{
+			++i;
+
+			if (i < span.size() && (span[i] == '+' || span[i] == '-'))
+			{
+				++i;
+			}
+
+			const size_t digits = i;
+
+			while (i < span.size() && span[i] >= '0' && span[i] <= '9')
+			{
+				++i;
+			}
+
+			if (i == digits)
+			{
+				return span.substr(0, 0);
+			}
+		}
+
+		return i == span.size() ? span : span.substr(0, 0);
 	}
 
 	// Reads the number at the current position. A magnitude beyond the f64 range comes back as infinity: a skipped

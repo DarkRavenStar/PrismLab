@@ -124,7 +124,9 @@ namespace editor
 	{
 		if (writer.m_SlotCount == 0)
 		{
+			const bool hasFailed = writer.m_HasFailed;
 			InitFrameSequenceWriter(writer, nullptr);
+			writer.m_HasFailed = hasFailed;
 		}
 
 		FrameSequenceSlot& slot = writer.m_Slots[writer.m_NextSlot];
@@ -177,6 +179,14 @@ namespace editor
 		u32 copyCount
 	)
 	{
+		if (renderer == nullptr)
+		{
+			CORE_LOG_ERROR("frame sequence: capture requires an SDL renderer; native Vulkan capture is unsupported");
+			writer.m_HasFailed = true;
+
+			return false;
+		}
+
 		const u64 start = SDL_GetPerformanceCounter();
 		SDL_Surface* pixels = SDL_RenderReadPixels(renderer, nullptr);
 

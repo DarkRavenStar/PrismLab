@@ -120,3 +120,49 @@ dirs = ["Source"]
 suffixes = [".h", ".cpp", ".hlsl", ".hlsli"]
 exempt_parts = ["ThirdParty", "thirdparty", "build", "Golden", "Malformed"]
 max_uses = 0
+
+# Rules every new line must meet; existing debt is a shrinking cap in max_uses.
+# They are regex rules, so no engine code changed; a rule needing more than a regex belongs in Tools/Lint/Src/CppRules.cpp with a test.
+
+[[regex_rules]]
+id = "compound_condition"
+description = "an if or while condition that joins operands with && or || and contains a function call: the call results are named locals first, so a debugger shows each one"
+dirs = ["Source", "Tools/Metagen", "Tools/Common", "Tools/CodeFormat/Formatter/Src", "Tools/Lint/Src"]
+suffixes = [".h", ".hpp", ".cpp", ".inl"]
+exempt_parts = ["ThirdParty", "thirdparty", "Tests", "Bench"]
+# Plain operands (variables, members, comparisons, !x) may be joined freely. A call (IsReady(x), list.size() > 0) or a transformation inside a joined condition is the case.
+# The condition may span lines; sizeof, alignof, decltype, casts and CORE_/MARK_ macros are not calls here.
+pattern = '\b(?:if|while)\s*\((?=[^;{}]*(?:&&|\|\|))[^;{}]*?\b(?!(?:sizeof|alignof|decltype|static_cast|reinterpret_cast|const_cast|defined|if|while)\b)[A-Za-z_]\w*(?:(?:::|\.|->)\w+)*\s*\('
+message = "joined condition (&& / ||) with a function call: assign the call result to a named local first (CodingStandard.cpp [flow.named-condition])"
+max_uses = 1019
+
+[[regex_rules]]
+id = "line_width"
+description = "no line longer than the 128-column limit of .codeformat (ColumnLimit)"
+dirs = ["Source", "Tools/Metagen", "Tools/Common", "Tools/CodeFormat/Formatter/Src", "Tools/Lint/Src"]
+suffixes = [".h", ".hpp", ".cpp", ".inl"]
+exempt_parts = ["ThirdParty", "thirdparty"]
+pattern = '(?:^|\n)[^\r\n]{129,}'
+message = "line over 128 columns: wrap it"
+code_only = false
+max_uses = 529
+
+[[regex_rules]]
+id = "no_leading_spaces"
+description = "code is indented with tabs (TabWidth 4 in .codeformat), never with a run of leading spaces"
+dirs = ["Source", "Tools/Metagen", "Tools/Common", "Tools/CodeFormat/Formatter/Src", "Tools/Lint/Src"]
+suffixes = [".h", ".hpp", ".cpp", ".inl"]
+exempt_parts = ["ThirdParty", "thirdparty"]
+pattern = '(?:^|\n)\t* {2,}\S'
+message = "leading spaces: indent with tabs"
+max_uses = 2259
+
+[[regex_rules]]
+id = "no_void_cast_unused"
+description = "an unused parameter is marked MARK_UNUSED(x), not (void)x"
+dirs = ["Source", "Tools/Metagen", "Tools/Common", "Tools/CodeFormat/Formatter/Src", "Tools/Lint/Src"]
+suffixes = [".h", ".hpp", ".cpp", ".inl"]
+exempt_parts = ["ThirdParty", "thirdparty"]
+pattern = '(?:\(void\)\s*\(?\s*|static_cast<void>\s*\(\s*)[A-Za-z_]\w*\s*\)?\s*;'
+message = "(void)x: use MARK_UNUSED(x)"
+max_uses = 0

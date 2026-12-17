@@ -932,7 +932,7 @@ namespace editor
 			std::filesystem::permissions(MakeFilePath(backupPath), permissions, permissionError);
 		}
 #else
-		static_cast<void>(path);
+		MARK_UNUSED(path);
 #endif
 
 		return true;

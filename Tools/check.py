@@ -1,6 +1,6 @@
 # Tools/check.py
 # One command: configure, build, test, smoke run and manifest check per compiler, plus clang-format; prints a matrix.
-"""Usage: python -I Tools/check.py [--fast] [--clean-after] [--enforce-format] [--compilers window|all|a,b,...] [--config Debug] [--skip step,...]
+"""Usage: python -I Tools/check.py [--fast] [--clean-after] [--no-enforce-format] [--compilers window|all|a,b,...] [--config Debug] [--skip step,...]
                                 [--require gpu,dxc,extension] [--allow-missing a,b] [--sanitizers] [--tidy] [-v]
        python -I Tools/check.py --selftest    # checks this script's own judgements; starts nothing
        python -I Tools/check.py --function-baseline    # prints the rows of Tools/function_length_baseline.tsv for today's tree
@@ -33,7 +33,7 @@ killed, with everything it started, and fails. --sanitizers also runs Tools/sani
 --tidy also runs clang-tidy with the checks in .clang-tidy over Source/ (findings are a WARN; never default).
 Steps per compiler: configure build test smoke manifest. Once per run: format, lint, tools (codeformat unit tests, test_cli.py, VS Code extension unit tests when Node is present), spirv (spirv-val on the SPIR-V blobs of the built presets; SKIP without the Vulkan SDK), windows (FAIL if a build or test child process opened a visible window on the
 desktop: the checks run in the background only, see Tools/window_watch.py; skip it with --skip windows).
-format: files the formatter would change are a WARN; --enforce-format makes them a FAIL, and then a format step that could not
+format: files the formatter would change are a FAIL (default; --no-enforce-format makes them a WARN), and then a format step that could not
 check anything (no clang-format, no compiler for codeformat) fails too. The clang-format is the one of Tools/toolchains.py
 find_clang_format. A formatter or clang-tidy batch that crashed fails the step whatever the other batches returned.
 lint: the rules of Tools/lint_rules.toml run by Tools/lint.py (python -IB Tools/lint.py runs them alone): banned containers and
@@ -819,7 +819,7 @@ def report_format(status, out, options):
     # Files that differ are a WARN by default;
     # --enforce-format makes them a FAIL. A formatter that cannot be built is always a FAIL.
     if status == "WARN":
-        return ["format: " + out.strip().splitlines()[0].replace("need formatting", "differ") + " (not enforced; --enforce-format fails the run)"]
+        return ["format: " + out.strip().splitlines()[0].replace("need formatting", "differ") + " (not enforced; drop --no-enforce-format to fail the run)"]
     return [failure_tail("format", out)] if status == "FAIL" else []
 
 
@@ -926,8 +926,8 @@ def main():
     parser.add_argument("--compilers", default=None, help="default: window on Windows, linux-gcc elsewhere; with --fast: msvc / linux-gcc")
     parser.add_argument("--config", default="Debug")
     parser.add_argument("--skip", default="")
-    parser.add_argument("--enforce-format", action="store_true",
-                        help="a file that differs from the formatter's output fails the run (default: reported as WARN, exit code unchanged)")
+    parser.add_argument("--enforce-format", action=argparse.BooleanOptionalAction, default=True,
+                        help="a file that differs from the formatter's output fails the run (default since 2026-12-17; --no-enforce-format reports it as WARN)")
     parser.add_argument("--format-clang-only", action="store_true",
                         help="check formatting with clang-format alone; the default is clang-format then codeformat (Tools/CodeFormat)")
     parser.add_argument("--require", default=None,

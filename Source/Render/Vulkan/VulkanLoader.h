@@ -23,8 +23,8 @@ namespace render
 		// Selects a direct driver for the next load; null or empty selects the SDL loader. Ignored while loaded.
 		void SetDirectDriver(const char* libraryName);
 
-		// Loads the instance- and device-level entry points from `instance` and remembers it as live.
-		void LoadInstanceFunctions(VkInstance instance);
+		// Loads and remembers `instance`; false when the live instance table is full.
+		bool LoadInstanceFunctions(VkInstance instance);
 
 		// Before vkDestroyInstance: the pointers are reloaded from another live instance, if there is one.
 		void ForgetInstance(VkInstance instance);

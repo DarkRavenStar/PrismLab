@@ -569,6 +569,10 @@ TEST_CASE("virtual memory (desktop): reserve, commit, write, decommit, recommit 
 	REQUIRE(platform::ReserveAddressSpace(reservedBytes, region) == platform::PlatformStatus::OK);
 	REQUIRE(region.m_Base != nullptr);
 	CHECK(region.m_SizeBytes >= reservedBytes);
+	void* originalBase = region.m_Base;
+	CHECK(platform::ReserveAddressSpace(0, region) == platform::PlatformStatus::INVALID_ARGUMENT);
+	CHECK(platform::ReserveAddressSpace(pageSize, region) == platform::PlatformStatus::INVALID_ARGUMENT);
+	CHECK(region.m_Base == originalBase);
 
 	// Invalid ranges are refused without touching the system.
 	CHECK(platform::CommitPages(region, 1, pageSize) == platform::PlatformStatus::INVALID_ARGUMENT);
@@ -612,6 +616,10 @@ TEST_CASE("memory-mapped file (desktop): contents, empty file, missing file, dir
 	platform::MappedFile file;
 	REQUIRE(platform::MapFileReadOnly(path.c_str(), file) == platform::PlatformStatus::OK);
 	REQUIRE(file.m_SizeBytes == 5000);
+	CHECK(std::memcmp(file.m_Data, text.data(), 5000) == 0);
+	const void* originalData = file.m_Data;
+	CHECK(platform::MapFileReadOnly(path.c_str(), file) == platform::PlatformStatus::INVALID_ARGUMENT);
+	CHECK(file.m_Data == originalData);
 	CHECK(std::memcmp(file.m_Data, text.data(), 5000) == 0);
 	platform::UnmapFile(file);
 	CHECK(file.m_Data == nullptr);

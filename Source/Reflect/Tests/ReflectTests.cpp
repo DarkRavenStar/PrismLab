@@ -324,6 +324,27 @@ TEST_CASE("JsonErrors")
 	CHECK(!reflect::ReadJSON(deeplyNestedText, &n, *nodeType).m_IsOk);
 }
 
+TEST_CASE("JsonNumberGrammar")
+{
+	REQUIRE(FinalizeTestRegistry());
+	const reflect::TypeInfo* nodeType = reflect::TypeOf<reflect_test::scene::Node>(TestRegistry());
+	const char* const accepted[] = { "0", "-0", "12", "-12.5", "1e2", "1E-2", "1e+2" };
+	const char* const rejected[] = { "+1", "01", "-01", "1.", ".1", "1e", "1e+", "--1" };
+
+	for (const char* number : accepted)
+	{
+		reflect_test::scene::Node node;
+		CHECK_MESSAGE(reflect::ReadJSON(std::string("{\"m_Precise\":") + number + "}", &node, *nodeType).m_IsOk, number);
+	}
+
+	for (const char* number : rejected)
+	{
+		reflect_test::scene::Node node;
+		CHECK_MESSAGE(!reflect::ReadJSON(std::string("{\"m_Precise\":") + number + "}", &node, *nodeType).m_IsOk, number);
+		CHECK_MESSAGE(!reflect::ReadJSON(std::string("{\"m_Unknown\":") + number + "}", &node, *nodeType).m_IsOk, number);
+	}
+}
+
 // A number that does not fit its field is an error, not another number.
 TEST_CASE("JsonRefusesNumbersOutOfRange")
 {

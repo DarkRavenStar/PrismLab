@@ -1,4 +1,6 @@
 // Layout wrapped initializer lists without changing the tokens in their elements.
+#include <algorithm>
+
 #include "CodeFormat.h"
 
 namespace codeformat
@@ -40,6 +42,55 @@ namespace codeformat
 			u32 last;
 		};
 
+		// Is the list inside the parentheses of a call to a macro-like name (`M(T{1` ... `})`)? A comma added there would
+		// change the number of macro arguments, so such lists are left alone.
+		bool IsInMacroLikeCall(const SourceText& source, const TokenTable& tokens, u32 open)
+		{
+			u32 depth = 0;
+
+			for (u32 i = open; i-- > 0;)
+			{
+				const char c = Punct(source, tokens, i);
+
+				if (c == ')' || c == ']' || c == '}')
+				{
+					++depth;
+				}
+				else if (c == '(' || c == '[' || c == '{')
+				{
+					if (depth > 0)
+					{
+						--depth;
+						continue;
+					}
+
+					if (c != '(' || i == 0 || tokens.m_Types[i - 1] != TokenType::IDENTIFIER)
+					{
+						return false;
+					}
+
+					const std::string_view name = source.m_Text.substr(tokens.m_Offsets[i - 1], tokens.m_Lengths[i - 1]);
+					const bool hasLetter = std::any_of
+					(
+						name.begin(),
+						name.end(),
+						[](char ch) { return ch >= 'A' && ch <= 'Z'; }
+					);
+
+					const bool hasLower = std::any_of
+					(
+						name.begin(),
+						name.end(),
+						[](char ch) { return ch >= 'a' && ch <= 'z'; }
+					);
+
+					return name.size() >= 2 && hasLetter && !hasLower;
+				}
+			}
+
+			return false;
+		}
+
 		bool Parse(
 			const SourceText& source,
 			const TokenTable& tokens,
@@ -57,6 +108,13 @@ namespace codeformat
 
 				if (type == TokenType::LINE_COMMENT || type == TokenType::BLOCK_COMMENT || type == TokenType::PREPROCESSOR ||
 					c == '<' || c == ';')
+				{
+					return false;
+				}
+
+				// A string that spans lines (a raw string, a literal with a line splice) must keep its bytes: re-indenting
+				// the lines of the element would change the value.
+				if (type == TokenType::STRING && tokens.m_Lines[i] != tokens.m_EndLines[i])
 				{
 					return false;
 				}
@@ -169,7 +227,7 @@ namespace codeformat
 
 			std::vector<Element> elements;
 
-			if (!Parse(source, tokens, query, open, close, elements))
+			if (IsInMacroLikeCall(source, tokens, open) || !Parse(source, tokens, query, open, close, elements))
 			{
 				continue;
 			}
@@ -195,7 +253,7 @@ namespace codeformat
 			if (source.m_Text.substr(start, end - start) != replacement)
 			{
 				edits.Add(start, end - start, tokens.m_Lines[open], replacement);
-				open = close; // nested lists are handled in the next round
+				// Nested wrapped lists produce edits that overlap this one: the driver skips them and runs another round.
 			}
 		}
 	}

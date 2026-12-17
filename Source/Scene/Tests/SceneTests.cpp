@@ -762,7 +762,7 @@ namespace
 
 		for (const std::filesystem::directory_entry& entry : std::filesystem::directory_iterator(folder))
 		{
-			static_cast<void>(entry);
+			MARK_UNUSED(entry);
 			++count;
 		}
 

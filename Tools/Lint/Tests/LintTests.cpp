@@ -606,8 +606,7 @@ TEST_CASE("acronyms")
 	CHECK
 	(
 		AcronymNames("void DrawUi();\n") ==
-		Names
-		{
+		Names{
 			{ "function", "DrawUi" },
 		}
 	);
@@ -616,8 +615,7 @@ TEST_CASE("acronyms")
 	(
 		AcronymNames("class Panel\n{\npublic:\n\tvirtual void DrawUi() = 0;\n\tGpuBuffer* MakeGpu() const override;\n"
 					 "\tPanel(const Panel&) = delete;\n\tstatic int IdOf(int a);\n};\n") ==
-		Names
-		{
+		Names{
 			{ "function", "DrawUi" },
 			{ "function", "MakeGpu" },
 			{ "function", "IdOf" },
@@ -627,8 +625,7 @@ TEST_CASE("acronyms")
 	CHECK
 	(
 		AcronymNames("extern \"C\" void LoadPNG(int a);\ntemplate <class T>\nT ReadJson(const char* a);\n") ==
-		Names
-		{
+		Names{
 			{ "function", "LoadPNG" },
 			{ "function", "ReadJson" },
 		}
@@ -647,8 +644,7 @@ TEST_CASE("acronyms")
 	(
 		AcronymNames("class UiPanel;\nstruct GpuBuffer : Base\n{\n};\nclass IdTable final\n{\n};\nenum class PngMode : int;\n"
 		) ==
-		Names
-		{
+		Names{
 			{ "type", "UiPanel" },
 			{ "type", "GpuBuffer" },
 			{ "type", "IdTable" },
@@ -664,8 +660,7 @@ TEST_CASE("acronyms")
 	CHECK
 	(
 		AcronymNames("namespace Ir::Detail::inline Ui\n{\n}\nnamespace Json = Ir::Detail;\n") ==
-		Names
-		{
+		Names{
 			{ "type", "Ir" },
 			{ "type", "Ui" },
 			{ "type", "Json" },
@@ -675,8 +670,7 @@ TEST_CASE("acronyms")
 	CHECK
 	(
 		AcronymNames("namespace a::UiB {}\n") ==
-		Names
-		{
+		Names{
 			{ "type", "UiB" },
 		}
 	);
@@ -685,8 +679,7 @@ TEST_CASE("acronyms")
 	(
 		AcronymNames("namespace Ir\n{\nclass PRISMLAB_API LodTable;\nusing JsonValue = int;\nenum class PngMode { };\n"
 					 "void Panel::DrawUi()\n{\n\tint uiScale = 0;\n}\n}\n") ==
-		Names
-		{
+		Names{
 			{ "type", "Ir" },
 			{ "type", "LodTable" },
 			{ "type", "JsonValue" },
@@ -1172,8 +1165,7 @@ TEST_CASE("--update-baseline only shrinks, --init-baseline creates (the invarian
 	CHECK
 	(
 		BaselineRows(tree, "Tools/acronym_baseline.tsv") ==
-		std::vector<std::string>
-		{
+		std::vector<std::string>{
 			"Source/UiPanel.cpp\tfile\tUiPanel",
 			"Source/UiPanel.cpp\ttype\tNodeId",
 			"Source/UiPanel.cpp\ttype\tUi",

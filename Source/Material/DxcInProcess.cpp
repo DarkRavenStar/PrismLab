@@ -7,6 +7,7 @@
 
 #if defined(PRISMLAB_HAS_DXC_API) && defined(_WIN32)
 
+#include <atomic>
 #include <mutex>
 #include <utility>
 
@@ -102,7 +103,7 @@ namespace material
 		std::mutex m_Mutex;
 		// one per calling thread: DXC objects are created and used on one thread
 		std::vector<std::pair<DWORD, IDxcCompiler3*>> m_Compilers;
-		u32 m_InstanceCount = 0;
+		std::atomic<u32> m_InstanceCount = 0;
 	};
 
 	bool IsDxcLibraryBuilt()
@@ -193,7 +194,7 @@ namespace material
 
 	u32 DxcInstanceCount(const DxcLibrary& library)
 	{
-		return library.m_InstanceCount;
+		return library.m_InstanceCount.load();
 	}
 
 	// The compiler of this thread: created on its first compile, kept for the thread's later ones. DXC documents

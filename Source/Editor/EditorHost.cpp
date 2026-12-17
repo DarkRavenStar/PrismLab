@@ -2901,6 +2901,14 @@ namespace
 		bool isHeadless
 	)
 	{
+		if (editor::IsNativeVulkanRenderer(options.m_RendererName) &&
+			(options.m_TourFramePrefix != nullptr || options.m_SelfTestFramePrefix != nullptr))
+		{
+			CORE_LOG_ERROR("frame sequence capture is not supported with the native Vulkan renderer");
+
+			return 1;
+		}
+
 		// Before the job system: its threads name themselves in Tracy as they start, and the profiler must outlive them.
 		const profile::ProfilerLifetime profilerLifetime(options.m_ShouldStartProfiler);
 

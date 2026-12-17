@@ -463,7 +463,7 @@ namespace ui
 		uniforms.m_FieldRangePixels = atlas.m_FieldRangePixels;
 		uniforms.m_AtlasWidth = static_cast<f32>(atlas.m_Width);
 		uniforms.m_AtlasHeight = static_cast<f32>(atlas.m_Height);
-		uniforms.m_EmToField = atlas.m_PixelsPerEm / atlas.m_FieldRangePixels;
+		uniforms.m_EmToField = atlas.m_FieldRangePixels > 0.0f ? atlas.m_PixelsPerEm / atlas.m_FieldRangePixels : 0.0f;
 		uniforms.m_Weight = clamped.m_Weight * uniforms.m_EmToField;
 		uniforms.m_OutlineWidth = clamped.m_OutlineWidth * uniforms.m_EmToField;
 		uniforms.m_ShadowSoftness = clamped.m_ShadowSoftness * uniforms.m_EmToField;
