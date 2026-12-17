@@ -226,7 +226,7 @@ namespace layout
     // CALLS
     // ----------------------------------------------------------------------------------------------------------------
 
-    // [call.short] A call that fits in 120 columns stays on one line.
+    // [call.short] A call that fits in 128 columns stays on one line.
     // Its initializer argument must be short: 2 fields at most, no nested list.
     // Checked by: clang-format, codeformat.
     u32 CallsThatFit(Device& device)
@@ -455,7 +455,7 @@ namespace layout
 
     // [flow.condition] A long condition breaks BEFORE the logical operator.
     // The continuation is indented one level.
-    // Lines are filled up to 120 columns.
+    // Lines are filled up to 128 columns.
     // One operand per line is not produced by clang-format.
     // It would need a codeformat pass.
     // Checked by: clang-format (BreakBeforeBinaryOperators: NonAssignment).

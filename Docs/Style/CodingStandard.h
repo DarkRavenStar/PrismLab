@@ -41,13 +41,13 @@
 
 // [basic.layout] Tabs for indentation and continuation, 4 columns wide.
 //   Allman braces.
-//   120 columns.
+//   128 columns.
 //   LF line ends, UTF-8, one final newline.
 //   The limit is a named constant here only to show the ruler.
-//   The next line is exactly 120 wide.
+//   The next line is exactly 128 wide.
 // Checked by: clang-format.
-inline constexpr u32 COLUMN_LIMIT = 120;
-// ------------------------------------------------------------------------------------------------------------------
+inline constexpr u32 COLUMN_LIMIT = 128;
+// -----------------------------------------------------------------------------------------------------------------------------
 inline u32 ClampToColumnLimit(u32 column)
 {
     if (column > COLUMN_LIMIT)
@@ -523,7 +523,7 @@ inline constexpr Matrix4 IDENTITY_MATRIX =
 struct NodeTable;
 u32 AddNode(NodeTable& nodes, u32 kindIndex);
 
-// [func.params] A declaration that does not fit in 120 columns has this form.
+// [func.params] A declaration that does not fit in 128 columns has this form.
 //   "(" on its own line below the name.
 //   One parameter per line.
 //   ")" on its own line.
@@ -635,7 +635,7 @@ struct Light
 //   /* */ only to disable code temporarily, and then it is not committed.
 //   A comment explains why, or what is not obvious.
 //   A comment never repeats the code.
-//   Keep comment lines within 120 columns.
+//   Keep comment lines within 128 columns.
 // Checked by: review.
 inline u32 WrapIndex(u32 index, u32 count)
 {
