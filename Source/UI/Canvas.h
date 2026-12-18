@@ -41,6 +41,9 @@ namespace ui
 	inline constexpr f32 CANVAS_LOD_LINK_WIDTH = 1.8f;
 	// text and pins smaller than this on screen are not drawn
 	inline constexpr f32 CANVAS_LOD_MIN_READABLE_PIXELS = 4.0f;
+	// A card title smaller than CANVAS_LOD_MIN_READABLE_PIXELS is drawn this size instead (pixels at UI scale 1), word-wrapped
+	// over its card and shortened with an ellipsis, so a zoomed-out graph still names its nodes.
+	inline constexpr f32 CANVAS_ZOOMED_OUT_TITLE_PIXELS = 10.0f;
 	inline constexpr f32 FIT_MARGIN = 48.0f; // pixels kept free around the graph by FitView
 	// A move, box select or link drag pans the view while the cursor is near an edge of the canvas, or beyond it. Beyond
 	// the edge it pans at once. Inside the zone it pans once the cursor has stayed there for EDGE_PAN_DELAY_SECONDS, so

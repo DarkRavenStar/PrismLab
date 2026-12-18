@@ -2,7 +2,7 @@
 
 | File | Family | Licence | Source |
 |---|---|---|---|
-| `NotoSans-Regular.ttf`, `NotoSans-Bold.ttf` | Noto Sans (UI text, titles) | SIL OFL 1.1 | see [../../THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md) |
+| `NotoSans-Regular.ttf`, `NotoSans-Bold.ttf` | Noto Sans (UI text, titles) | SIL OFL 1.1 | see [third-party notices](../../Docs/THIRD_PARTY_NOTICES.md) |
 | `CascadiaCode.ttf` | Cascadia Code (values, log) | SIL OFL 1.1 | upstream release v2407.24 (`ttf/CascadiaCode.ttf`), see the notices file |
 
 Licence text and copyright notices: [OFL.txt](OFL.txt).

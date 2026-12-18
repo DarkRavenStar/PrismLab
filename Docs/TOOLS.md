@@ -82,10 +82,10 @@ codeformat --list-passes
 
 Run it from inside the repository: the command line reads the `.codeformat` at or above the folder it runs in.
 
-`Tools/CodeFormat` is a git submodule: run `git submodule update --init Tools/CodeFormat` after a clone or checkout.
+`Tools/CodeFormat` is vendored in the repository.
 `check.py` builds it once into `Tools/CodeFormat/Formatter/build/msvc` and runs it as the `format` step.
 Where no MSVC is found it builds it with GCC (MinGW on Windows) into `Tools/CodeFormat/Formatter/build/gate-gcc`; that program needs `clang-format` on `PATH`, as the MSVC one does.
-Differences are a warning until `--enforce-format` is given.
+Differences fail the check by default; `--no-enforce-format` reports them as warnings.
 To build it yourself: `cd Tools/CodeFormat/Formatter`, then `cmake --preset msvc` and `cmake --build --preset msvc`; its `msvc` preset uses the Visual Studio 17 2022 generator.
 The program is `Tools/CodeFormat/Formatter/build/msvc/Release/codeformat.exe`, and a copy in [Tools/bin](#toolsbin-the-built-tools); neither is on `PATH`, so call it by path or add the folder to `PATH`.
 `codeformat --server` keeps one process alive for editors.

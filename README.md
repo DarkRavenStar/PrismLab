@@ -8,7 +8,7 @@ Author OpenPBR node graphs, compile them live to HLSL (DXIL and SPIR-V), inspect
 ## Highlights
 
 - **Live OpenPBR & MaterialX 1.39 pipeline**: visual node editor with constant folding, CSE, dead-code elimination, CPU reference interpreter, and `.mtlx` import/export.
-- **Two-tier shader compilation (`DXC` + in-process `glslang`)**: fixed renderer shaders compile with DXC to DXIL/SPIR-V at build time, while live MaterialX/OpenPBR graphs compile in-process via `glslang` to SPIR-V on desktop, Android, and OpenHarmony without shipping external compiler binaries.
+- **Two-tier shader compilation (`DXC` + in-process `glslang`)**: fixed renderer shaders compile with DXC to DXIL/SPIR-V at build time, while live MaterialX/OpenPBR graphs use DXC when available, with in-process `glslang` as the SPIR-V fallback on desktop, Android, and OpenHarmony.
 - **Dual-backend PBR renderer**: native Vulkan 1.3 (bindless + `DrawIndexedIndirectCount` with automatic fallback tiers) and SDL GPU (D3D12 / Vulkan) behind one device abstraction, featuring a transient-aliasing frame graph, two-phase Hi-Z occlusion culling, IBL, and GPU particles.
 - **Data-oriented C++20 core**: caller-supplied allocators, generational handles, lock-free work-stealing job system, compile-time reflection via `Metagen`, and sanitizer-verified (ASan / UBSan / TSan) multi-compiler builds.
 - **Reproducible benchmarks**: see [BENCHMARKS.md](Docs/Benchmarks/README.md) for Release timings, draw-call reduction measurements, and hardware methodology.
@@ -109,7 +109,7 @@ flowchart BT
         profile["Profile: Tracy & native trace zones"]
     end
     subgraph L2["Layer 2–3 · Concurrency & Data Services"]
-        jobs["Jobs: lock-free work-stealing fibers"]
+        jobs["Jobs: lock-free work stealing, help while waiting"]
         reflect["Reflect: compile-time type tables, JSON/binary"]
         undo["Undo: branching history tree"]
         compress["Compress: zstd / xxHash"]

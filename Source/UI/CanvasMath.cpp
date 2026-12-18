@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <limits>
 
 namespace
@@ -287,5 +288,72 @@ namespace ui
 		}
 
 		return length;
+	}
+
+	u32 WrapTextLines(
+		const char* text,
+		f32 maxWidth,
+		u32 maxLines,
+		MeasureTextFunction measure,
+		const void* context,
+		TextLine* lines
+	)
+	{
+		const size_t length = std::strlen(text);
+		size_t begin = 0;
+		u32 count = 0;
+
+		while (count < maxLines)
+		{
+			while (begin < length && text[begin] == ' ')
+			{
+				++begin;
+			}
+
+			if (begin >= length)
+			{
+				break;
+			}
+
+			const bool isLastLine = count + 1 == maxLines;
+			size_t fitEnd = begin;
+
+			// whole words while they fit; the last line skips this and takes the rest
+			while (!isLastLine && fitEnd < length)
+			{
+				size_t wordEnd = fitEnd;
+
+				while (wordEnd < length && text[wordEnd] == ' ')
+				{
+					++wordEnd;
+				}
+
+				while (wordEnd < length && text[wordEnd] != ' ')
+				{
+					++wordEnd;
+				}
+
+				if (measure(context, text + begin, wordEnd - begin) > maxWidth)
+				{
+					break;
+				}
+
+				fitEnd = wordEnd;
+			}
+
+			// the last line, or a first word too wide for a line: the rest of the text, shortened by the caller
+			const bool takesTheRest = isLastLine || fitEnd == begin;
+			const size_t end = takesTheRest ? length : fitEnd;
+			lines[count++] = TextLine{ .m_Begin = static_cast<u32>(begin), .m_End = static_cast<u32>(end) };
+
+			if (takesTheRest)
+			{
+				break;
+			}
+
+			begin = end;
+		}
+
+		return count;
 	}
 } // namespace ui

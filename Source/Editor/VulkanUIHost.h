@@ -9,6 +9,7 @@
 
 #include "Core/BasicTypes.h"
 #include "Editor/VulkanCanvas.h"
+#include "Editor/VulkanPreRotation.h"
 #include "Render/Device.h"
 #include "Render/Vulkan/VulkanPresentation.h"
 
@@ -38,9 +39,9 @@ namespace editor
 		VkDescriptorSet m_DescriptorSet = VK_NULL_HANDLE;
 	};
 
-	// Called when the swapchain's colour format changed, before the next UI frame is recorded: whoever owns a pipeline that draws
-	// inside the ImGui pass (the MSDF text) rebuilds it for `format`.
-	using VulkanFormatChangedFunction = void (*)(void* context, VkFormat format);
+	// Called when the swapchain's colour format or turn changed, before the next UI frame is recorded: whoever owns a
+	// pipeline that draws inside the ImGui pass (the MSDF text) rebuilds it for `format` and `rotation`.
+	using VulkanSwapchainChangedFunction = void (*)(void* context, VkFormat format, SurfaceRotation rotation);
 
 	struct VulkanUIHost
 	{
@@ -51,7 +52,13 @@ namespace editor
 		VkFormat m_SwapchainFormat = VK_FORMAT_UNDEFINED;
 		VkColorSpaceKHR m_SwapchainColorSpace = VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
 		VkPresentModeKHR m_PresentMode = VK_PRESENT_MODE_FIFO_KHR;
+		// The swapchain image size, in the display's native orientation (portrait on a phone).
 		VkExtent2D m_Extent = {};
+		// The size the UI is laid out at: the window's pixels (landscape on a phone in landscape). Equal to m_Extent when unturned.
+		VkExtent2D m_DisplayExtent = {};
+		// The turn and the turned ImGui pipeline; the pipeline exists only when the surface reports a quarter turn
+		// (VulkanPreRotation.h).
+		VulkanPreRotation m_PreRotation;
 		VkImageUsageFlags m_SwapchainUsage = 0;
 		u32 m_MinImageCount = 2;
 		std::vector<VkImage> m_Images;
@@ -71,8 +78,8 @@ namespace editor
 		bool m_IsImGuiVulkanInitialized = false;
 		bool m_IsImGuiSDLInitialized = false;
 		bool m_IsReady = false;
-		VulkanFormatChangedFunction m_FormatChanged = nullptr;
-		void* m_FormatChangedContext = nullptr;
+		VulkanSwapchainChangedFunction m_SwapchainChanged = nullptr;
+		void* m_SwapchainChangedContext = nullptr;
 	};
 
 	// Initializes the swapchain, frame synchronization objects, ImGui_ImplSDL3 (Vulkan) and ImGui_ImplVulkan.
@@ -96,11 +103,17 @@ namespace editor
 	// Presents the swapchain image rendered by the last RenderVulkanUIFrame.
 	void PresentVulkanUIFrame(VulkanUIHost& host);
 
-	// Saves the last rendered swapchain image to `path` as an RGB PNG (requires TRANSFER_SRC swapchain usage).
+	// Saves the last rendered UI to `path` as an RGB PNG, upright as the user sees it: the swapchain image (requires TRANSFER_SRC
+	// swapchain usage), turned back on the CPU on a turned display.
 	bool SaveVulkanUIScreenshot(VulkanUIHost& host, const char* path);
 
 	// Requests swapchain recreation on a subsequent render.
 	void MarkVulkanSwapchainDirty(VulkanUIHost& host);
+
+	// Android destroys the window's native surface when the app goes to the background (app switch, screen lock). Destroys
+	// the swapchain and the presentation surface; the next RenderVulkanUIFrame makes both again once the platform has a
+	// native window. Safe to call when they are already gone.
+	void ReleaseVulkanUISurface(VulkanUIHost& host);
 
 	// Returns an ImTextureID (VkDescriptorSet cast to u64) for `handle`, caching until handle/view changes.
 	u64 SyncVulkanPanelTexture

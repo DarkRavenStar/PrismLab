@@ -42,7 +42,7 @@ namespace
 		u32 m_MajorDotColor = 0;
 		u32 m_SelectionColor = 0;
 		u32 m_FirstInstance = 0;
-		u32 m_Reserved0 = 0;
+		u32 m_SurfaceQuarterTurns = 0; // editor::SurfaceRotation of the swapchain (PreRotation.hlsli)
 		u32 m_Reserved1 = 0;
 	};
 
@@ -614,6 +614,8 @@ namespace
 		return true;
 	}
 
+	// In swapchain pixels: on a turned display the clip rectangle and DisplaySize are already the swapchain's
+	// (TurnImGuiDrawDataForSwapchain).
 	void SetScissor(VkCommandBuffer commandBuffer, const ImDrawCmd* command, const ImDrawData* drawData)
 	{
 		const ImVec2 offset = drawData->DisplayPos;
@@ -633,11 +635,19 @@ namespace
 		vkCmdSetScissor(commandBuffer, 0, 1, &scissor);
 	}
 
-	CanvasPushConstants MakePushConstants(const ui::CanvasGPUView& view, const ImDrawData* drawData)
+	CanvasPushConstants MakePushConstants(
+		const ui::CanvasGPUView& view,
+		const ImDrawData* drawData,
+		editor::SurfaceRotation rotation
+	)
 	{
 		// SDL reports one framebuffer scale for both axes; the shader's circles and widths rely on it
 		const f32 fb = drawData->FramebufferScale.x;
 		const ImVec2 offset = drawData->DisplayPos;
+		// on a turned display DisplaySize is the swapchain's (TurnImGuiDrawDataForSwapchain); the canvas works upright
+		const bool swapsAxes = editor::SwapsAxes(rotation);
+		const f32 uprightWidth = swapsAxes ? drawData->DisplaySize.y : drawData->DisplaySize.x;
+		const f32 uprightHeight = swapsAxes ? drawData->DisplaySize.x : drawData->DisplaySize.y;
 		CanvasPushConstants constants;
 		constants.m_Scale = view.m_Scale * fb;
 		constants.m_TranslateX = (view.m_TranslateX - offset.x) * fb;
@@ -647,8 +657,9 @@ namespace
 		constants.m_Canvas[1] = (view.m_CanvasMinY - offset.y) * fb;
 		constants.m_Canvas[2] = (view.m_CanvasMaxX - offset.x) * fb;
 		constants.m_Canvas[3] = (view.m_CanvasMaxY - offset.y) * fb;
-		constants.m_FramebufferWidth = drawData->DisplaySize.x * fb;
-		constants.m_FramebufferHeight = drawData->DisplaySize.y * fb;
+		constants.m_FramebufferWidth = uprightWidth * fb;
+		constants.m_FramebufferHeight = uprightHeight * fb;
+		constants.m_SurfaceQuarterTurns = static_cast<u32>(rotation);
 		constants.m_UIScale = view.m_PixelScale;
 		constants.m_Flags = (view.m_IsLowZoom != 0 ? FLAG_LOW_ZOOM : 0u) | (view.m_ShowsGrid != 0 ? FLAG_SHOWS_GRID : 0u);
 		constants.m_GridSpacing = view.m_GridSpacing;
@@ -765,7 +776,7 @@ namespace editor
 		renderer = VulkanCanvasRenderer{};
 	}
 
-	void BeginVulkanCanvasFrame(VulkanCanvasRenderer& renderer, u32 frameSlot, VkFormat colorFormat)
+	void BeginVulkanCanvasFrame(VulkanCanvasRenderer& renderer, u32 frameSlot, VkFormat colorFormat, SurfaceRotation rotation)
 	{
 		if (!renderer.m_IsReady)
 		{
@@ -780,6 +791,7 @@ namespace editor
 
 		CORE_ASSERT(frameSlot < ui::CANVAS_GPU_FRAME_SLOTS);
 		renderer.m_FrameSlot = frameSlot;
+		renderer.m_Rotation = rotation;
 		++renderer.m_FrameSerial;
 		renderer.m_UploadBytes = 0;
 		renderer.m_DrawCalls = 0;
@@ -827,7 +839,7 @@ namespace editor
 			nullptr
 		);
 
-		CanvasPushConstants constants = MakePushConstants(data.m_Scene->m_View, drawData);
+		CanvasPushConstants constants = MakePushConstants(data.m_Scene->m_View, drawData, renderer.m_Rotation);
 		RecordCommand(renderer, commandBuffer, data.m_Scene->m_Commands[data.m_CommandIndex], constants);
 	}
 } // namespace editor

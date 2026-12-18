@@ -79,6 +79,11 @@ namespace
 	// Bytes of a label that DrawClippedText shortens with an ellipsis; a longer label is cut here first.
 	constexpr size_t MAX_SHORTENED_TEXT_BYTES = 255;
 	constexpr char ELLIPSIS[] = "...";
+	// A zoomed-out title (CANVAS_ZOOMED_OUT_TITLE_PIXELS): pixels kept free at the card's sides, line pitch in font sizes,
+	// and the most lines it wraps over.
+	constexpr f32 ZOOMED_OUT_TITLE_PADDING = 2.0f;
+	constexpr f32 ZOOMED_OUT_TITLE_LINE_SPACING = 1.1f;
+	constexpr u32 ZOOMED_OUT_TITLE_MAX_LINES = 4;
 
 	ImVec2 ToImVec2(core::Vec2 vector)
 	{
@@ -1367,8 +1372,95 @@ namespace
 	}
 
 	// The clipped title, struck through when the card is bypassed.
+	// The font a zoomed-out title is measured with (MeasureTitleBytes).
+	struct TitleMeasure
+	{
+		const Painter* m_Painter = nullptr;
+		f32 m_WorldSize = 0.0f;
+	};
+
+	f32 MeasureTitleBytes(const void* context, const char* text, size_t bytes)
+	{
+		const TitleMeasure& measure = *static_cast<const TitleMeasure*>(context);
+		char buffer[MAX_SHORTENED_TEXT_BYTES + 1];
+		const size_t count = std::min(bytes, MAX_SHORTENED_TEXT_BYTES);
+		std::memcpy(buffer, text, count);
+		buffer[count] = '\0';
+
+		return measure.m_Painter->TextWidth(measure.m_Painter->m_Fonts->m_Bold, measure.m_WorldSize, buffer);
+	}
+
+	// A title too small to read at this zoom: drawn at CANVAS_ZOOMED_OUT_TITLE_PIXELS instead, word-wrapped over the whole card
+	// (centred on it) and its last line shortened with an ellipsis. A card lower than one line shows no title; hovering a
+	// shortened title shows it whole.
+	void DrawZoomedOutTitle(const Painter& painter, const CardLayout& card, const ui::NodeRow& node)
+	{
+		const f32 pixels = painter.Px(ui::CANVAS_ZOOMED_OUT_TITLE_PIXELS);
+		const f32 padding = painter.Px(ZOOMED_OUT_TITLE_PADDING);
+		const ImVec4 clip(card.m_A.x + padding, card.m_A.y, card.m_B.x - padding, card.m_B.y);
+		const f32 width = clip.z - clip.x;
+		const f32 height = clip.w - clip.y;
+
+		if (width <= 0.0f || height < pixels)
+		{
+			return;
+		}
+
+		const f32 lineHeight = pixels * ZOOMED_OUT_TITLE_LINE_SPACING;
+		const u32 fittingLines = static_cast<u32>((height - pixels) / lineHeight) + 1u;
+		const u32 maxLines = std::min(fittingLines, ZOOMED_OUT_TITLE_MAX_LINES);
+		const TitleMeasure measure
+		{
+			.m_Painter = &painter,
+			.m_WorldSize = pixels / painter.m_Zoom,
+		};
+
+		ui::TextLine lines[ZOOMED_OUT_TITLE_MAX_LINES];
+		const u32 lineCount = ui::WrapTextLines(node.m_Title, width, maxLines, MeasureTitleBytes, &measure, lines);
+
+		if (lineCount == 0)
+		{
+			return;
+		}
+
+		const u32 titleColor =
+			card.m_IsBypassed ? ui::WithAlpha(ui::ThemeColor(ui::ColorRole::TEXT), 150)
+			: ui::ThemeColor(ui::ColorRole::TEXT);
+
+		const f32 blockHeight = pixels + lineHeight * static_cast<f32>(lineCount - 1);
+		f32 y = (clip.y + clip.w - blockHeight) * 0.5f;
+		char line[MAX_SHORTENED_TEXT_BYTES + 1];
+
+		for (u32 i = 0; i < lineCount; ++i)
+		{
+			const size_t bytes = std::min<size_t>(lines[i].m_End - lines[i].m_Begin, MAX_SHORTENED_TEXT_BYTES);
+			std::memcpy(line, node.m_Title + lines[i].m_Begin, bytes);
+			line[bytes] = '\0';
+			// no hover tooltip here: it would keep a pointer to this buffer
+			const ImVec2 position(clip.x, y);
+			painter.DrawClippedText(painter.m_Fonts->m_Bold, measure.m_WorldSize, position, titleColor, line, clip, false);
+			y += lineHeight;
+		}
+
+		const ui::TextLine& last = lines[lineCount - 1];
+		const bool isShortened = MeasureTitleBytes(&measure, node.m_Title + last.m_Begin, last.m_End - last.m_Begin) > width ||
+			node.m_Title[last.m_End] != '\0';
+
+		if (card.m_IsHovered && isShortened)
+		{
+			painter.m_ClippedTextTooltip = node.m_Title;
+		}
+	}
+
 	void DrawCardTitle(const Painter& painter, const CardLayout& card, const ui::NodeRow& node, f32 titleRight)
 	{
+		if (FontPixelSize(TITLE_FONT_SIZE, painter.m_Zoom) < ui::CANVAS_LOD_MIN_READABLE_PIXELS)
+		{
+			DrawZoomedOutTitle(painter, card, node);
+
+			return;
+		}
+
 		const ImVec2 a = card.m_A;
 		const f32 cy = card.m_CenterY;
 		const bool isBypassed = card.m_IsBypassed;
@@ -1610,9 +1702,9 @@ namespace
 		);
 	}
 
-	// The card at low zoom: a coloured block under a title bar, plus the title when it is readable. No shadow, chevron, badge,
-	// sockets, labels, values or preview. A socket pin (2 * SOCKET_RADIUS) is under CANVAS_LOD_MIN_READABLE_PIXELS wide on screen
-	// at every zoom that uses this, so the sockets go too.
+	// The card at low zoom: a coloured block under a title bar, plus the title (drawn larger when it would be too small to
+	// read). No shadow, chevron, badge, sockets, labels, values or preview. A socket pin (2 * SOCKET_RADIUS) is under
+	// CANVAS_LOD_MIN_READABLE_PIXELS wide on screen at every zoom that uses this, so the sockets go too.
 	void DrawLowZoomCard(const Painter& painter, const CardLayout& card, const ui::NodeRow& node, const CardOutline& outline)
 	{
 		static_assert(ui::SOCKET_RADIUS * 2.0f * ui::CANVAS_LOD_LOW_ZOOM < ui::CANVAS_LOD_MIN_READABLE_PIXELS);
@@ -1636,11 +1728,8 @@ namespace
 		);
 
 		painter.m_DrawList->AddRect(a, b, outline.m_Color, 0.0f, 0, outline.m_Width);
-
-		if (FontPixelSize(TITLE_FONT_SIZE, painter.m_Zoom) >= ui::CANVAS_LOD_MIN_READABLE_PIXELS)
-		{
-			DrawCardTitle(painter, card, node, b.x - painter.ToScreenLength(10.0f));
-		}
+		// a title too small to read is drawn larger, over the card (DrawZoomedOutTitle)
+		DrawCardTitle(painter, card, node, b.x - painter.ToScreenLength(10.0f));
 	}
 
 	// While a link is dragged, the sockets it can drop on keep their glow and pin even at low zoom, so the valid targets stay
@@ -1704,10 +1793,7 @@ namespace
 	{
 		if (painter.IsGPU())
 		{
-			if (FontPixelSize(TITLE_FONT_SIZE, painter.m_Zoom) >= ui::CANVAS_LOD_MIN_READABLE_PIXELS)
-			{
-				DrawCardTitle(painter, card, node, card.m_B.x - painter.ToScreenLength(10.0f));
-			}
+			DrawCardTitle(painter, card, node, card.m_B.x - painter.ToScreenLength(10.0f));
 
 			return;
 		}

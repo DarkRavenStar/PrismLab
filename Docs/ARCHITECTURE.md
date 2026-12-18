@@ -102,7 +102,7 @@ Every module may also use the layers below the ones it points at.
 
 1. A module may link only to modules in the same or a lower layer (`Tools/layers.toml`). Links inside one layer exist (`Source/Undo` uses `Source/Reflect`) and must not form a cycle.
 2. Engine modules (`Source/Core`, `Source/Jobs`, `Source/Reflect`, `Source/UI`, ...) never include a header from the application modules (`Source/App`, `Source/Editor`, `Source/Cli`, `Source/Material`, `Source/Render`, `Source/Scene`).
-3. Only layer 6 and above include SDL GPU or Vulkan headers, and only `Device.cpp`, `Source/Render/Vulkan` and the editor's `MSDFTextHost.cpp` call them. Only `Source/UI`, the editor and the render UI panels include Dear ImGui.
+3. Only layer 6 and above include SDL GPU or Vulkan headers; calls occur in `Device.cpp`, `Source/Render/Vulkan` and editor rendering files including `MSDFTextHost.cpp`, `VulkanUIHost.cpp`, `VulkanCanvas.cpp`, `VulkanImGuiPipeline.cpp`, `MSDFTextVulkan.cpp` and `VulkanPreRotation.cpp`. Only `Source/UI`, the editor and the render UI panels include Dear ImGui.
 4. Generated code depends only on `Source/Reflect` and on the header it was generated from.
 
 `Tools/check_layers.py` inspects CMake files and compares recognized library links with the layer table; `Tools/check.py` and CTest run it.
@@ -406,8 +406,16 @@ If the SDL device cannot be adopted, the editor creates its own.
 The stress panel still reads back.
 
 The model viewer and material preview render at the panel's size ([PanelRenderSize.h](../Source/Render/PanelRenderSize.h)).
-Each side is clamped to 64-2048 px and aligned to 8 px.
+Each side is clamped to 64-3840 px and aligned to 8 px.
 A resize needs a change of at least 32 px on one side that holds for 4 frames.
+
+### Editor renderer selection
+
+A window draws with native Vulkan by default (`--renderer auto`): the native Vulkan UI host uses a Vulkan 1.3 device and swapchain for the editor UI.
+When native Vulkan cannot start (no Vulkan 1.3, or no usable driver) the window is made again without Vulkan and draws through an SDL renderer: `gpu` on Android (SDL's default if `gpu` cannot be created), SDL's own default on desktop.
+`--renderer vulkan-native` never falls back, and `--renderer gpu` or `software` selects an SDL renderer directly.
+Headless runs default to SDL's software renderer.
+`Docs/RUNNING.md` lists the flag.
 
 ## Adding a system
 
@@ -436,7 +444,7 @@ The window, input and file access come from SDL; the GPU device is SDL GPU's or 
 |---|---|---|
 | Windows | Direct3D 12 (Vulkan also tested) | golden images pass on both |
 | Linux | Vulkan | editor runs; GPU renderer not run |
-| Android | Vulkan (minSdk 29, Vulkan 1.1) | editor runs on SDL_Renderer; the GPU renderer tool is run by `Tools/android.py render` |
+| Android | Vulkan (minSdk 29, Vulkan 1.1) | the editor draws with native Vulkan (Vulkan 1.3 devices), else through an SDL renderer; the GPU renderer tool is run by `Tools/android.py render` |
 | OpenHarmony | Vulkan | build step in `Tools/check.py --compilers ohos`; see `Docs/PLATFORM_STATUS.md` |
 
 SDL GPU exposes a small common feature set.

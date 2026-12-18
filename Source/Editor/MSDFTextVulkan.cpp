@@ -3,17 +3,15 @@
 
 #include "Editor/MSDFTextVulkan.h"
 
-#include <cstdio>
 #include <cstring>
-#include <vector>
 
 #include "imgui.h"
 
 #include "imgui_impl_vulkan.h"
 
 #include "Core/Log.h"
-#include "Render/Renderer.h"
-#include "Render/ShaderBlobs.h"
+#include "Editor/VulkanImGuiPipeline.h"
+#include "Editor/VulkanPreRotation.h"
 
 namespace
 {
@@ -21,16 +19,11 @@ namespace
 	constexpr const char* SHADER_NAME = "MSDFTextImGui";
 	constexpr const char* VERTEX_ENTRY = "VSMsdfTextImGui";
 	constexpr const char* FRAGMENT_ENTRY = "PSMsdfTextImGui";
-	constexpr u32 SET_IMAGE = 0;
-	constexpr u32 SET_SAMPLER = 1;
+	constexpr u32 SET_IMAGE = editor::IMGUI_VULKAN_SET_IMAGE;
+	constexpr u32 SET_SAMPLER = editor::IMGUI_VULKAN_SET_SAMPLER;
 	constexpr u32 SET_TEXT = 2;
-	// scale (xy) and translate (zw) of the backend's vertex push constants
-	constexpr u32 PUSH_CONSTANT_BYTES = sizeof(float) * 4;
 	constexpr u64 FENCE_TIMEOUT_NANOSECONDS = ~0ull;
 	constexpr u32 BYTES_PER_PIXEL = 4;
-	// ImDrawVert: float2 position, float2 uv, RGBA8 colour
-	constexpr u32 VERTEX_COLOR_OFFSET = 16;
-	constexpr u32 VERTEX_UV_OFFSET = 8;
 
 	struct HostBuffer
 	{
@@ -39,26 +32,6 @@ namespace
 		void* m_Mapped = nullptr;
 	};
 
-	// The memory type of `typeBits` that has all of `flags`; ~0u when none does.
-	u32 FindMemoryType(VkPhysicalDevice physicalDevice, u32 typeBits, VkMemoryPropertyFlags flags)
-	{
-		VkPhysicalDeviceMemoryProperties properties = {};
-		vkGetPhysicalDeviceMemoryProperties(physicalDevice, &properties);
-
-		for (u32 i = 0; i < properties.memoryTypeCount; ++i)
-		{
-			const bool isAllowed = (typeBits & (1u << i)) != 0;
-			const bool hasFlags = (properties.memoryTypes[i].propertyFlags & flags) == flags;
-
-			if (isAllowed && hasFlags)
-			{
-				return i;
-			}
-		}
-
-		return ~0u;
-	}
-
 	bool AllocateAndBind(
 		const render::VulkanPresentationHandles& handles,
 		const VkMemoryRequirements& requirements,
@@ -66,7 +39,7 @@ namespace
 		VkDeviceMemory& memory
 	)
 	{
-		const u32 type = FindMemoryType(handles.m_PhysicalDevice, requirements.memoryTypeBits, flags);
+		const u32 type = editor::FindVulkanMemoryType(handles.m_PhysicalDevice, requirements.memoryTypeBits, flags);
 
 		if (type == ~0u)
 		{
@@ -83,7 +56,6 @@ namespace
 		return vkAllocateMemory(handles.m_Device, &info, handles.m_AllocationCallbacks, &memory) == VK_SUCCESS;
 	}
 
-	// A host visible, coherent, persistently mapped buffer.
 	bool CreateHostBuffer(
 		const render::VulkanPresentationHandles& handles,
 		VkDeviceSize size,
@@ -326,30 +298,6 @@ namespace
 		return isUploaded;
 	}
 
-	// One binding of one descriptor, fragment stage: the same definition as the layouts of the ImGui backend (its first two sets).
-	VkDescriptorSetLayout CreateSingleBindingLayout(const render::VulkanPresentationHandles& handles, VkDescriptorType type)
-	{
-		const VkDescriptorSetLayoutBinding binding =
-		{
-			.binding = 0,
-			.descriptorType = type,
-			.descriptorCount = 1,
-			.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT,
-		};
-
-		const VkDescriptorSetLayoutCreateInfo info =
-		{
-			.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
-			.bindingCount = 1,
-			.pBindings = &binding,
-		};
-
-		VkDescriptorSetLayout layout = VK_NULL_HANDLE;
-		vkCreateDescriptorSetLayout(handles.m_Device, &info, handles.m_AllocationCallbacks, &layout);
-
-		return layout;
-	}
-
 	bool CreateSampler(editor::MSDFVulkanText& text)
 	{
 		// the same as the backend's linear sampler: the atlas is read with bilinear filtering and clamped at its edges
@@ -375,9 +323,9 @@ namespace
 	bool CreateDescriptors(editor::MSDFVulkanText& text, const ui::TextUniforms& uniforms)
 	{
 		const render::VulkanPresentationHandles& handles = text.m_Handles;
-		text.m_SetLayouts[SET_IMAGE] = CreateSingleBindingLayout(handles, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE);
-		text.m_SetLayouts[SET_SAMPLER] = CreateSingleBindingLayout(handles, VK_DESCRIPTOR_TYPE_SAMPLER);
-		text.m_SetLayouts[SET_TEXT] = CreateSingleBindingLayout(handles, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER);
+		text.m_SetLayouts[SET_IMAGE] = editor::CreateImGuiSetLayout(handles, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE);
+		text.m_SetLayouts[SET_SAMPLER] = editor::CreateImGuiSetLayout(handles, VK_DESCRIPTOR_TYPE_SAMPLER);
+		text.m_SetLayouts[SET_TEXT] = editor::CreateImGuiSetLayout(handles, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER);
 
 		// a failed layout stays null: nothing below may use it
 		const bool isEveryLayoutMade = text.m_SetLayouts[SET_IMAGE] != VK_NULL_HANDLE &&
@@ -475,7 +423,7 @@ namespace
 		{
 			.stageFlags = VK_SHADER_STAGE_VERTEX_BIT,
 			.offset = 0,
-			.size = PUSH_CONSTANT_BYTES,
+			.size = editor::IMGUI_VULKAN_PUSH_CONSTANT_BYTES,
 		};
 
 		const VkPipelineLayoutCreateInfo info =
@@ -493,211 +441,27 @@ namespace
 			VK_SUCCESS;
 	}
 
-	VkShaderModule CreateShaderModule(const render::VulkanPresentationHandles& handles, const char* entry)
-	{
-		char directory[512];
-		render::DefaultShaderDirectory(directory, sizeof directory);
-		char blobName[128];
-		std::snprintf(blobName, sizeof blobName, "%s.%s.spv", SHADER_NAME, entry);
-		std::vector<u8> code;
-
-		if (!render::ReadShaderBlob(directory, blobName, code))
-		{
-			CORE_LOG_WARNING
-			(
-				"MSDF text (Vulkan): shader blob %s not found in %s (build prismlab_render_shaders)",
-				blobName,
-				directory
-			);
-
-			return VK_NULL_HANDLE;
-		}
-
-		const VkShaderModuleCreateInfo info =
-		{
-			.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO,
-			.codeSize = code.size(),
-			.pCode = reinterpret_cast<const u32*>(code.data()),
-		};
-
-		VkShaderModule module = VK_NULL_HANDLE;
-		vkCreateShaderModule(handles.m_Device, &info, handles.m_AllocationCallbacks, &module);
-
-		return module;
-	}
-
-	// The fixed-function state of the pipeline. Its create infos point into this struct, so it is filled in place and never copied.
-	struct PipelineStates
-	{
-		VkVertexInputBindingDescription m_Binding = {};
-		VkVertexInputAttributeDescription m_Attributes[3] = {};
-		VkPipelineVertexInputStateCreateInfo m_VertexInput = {};
-		VkPipelineInputAssemblyStateCreateInfo m_InputAssembly = {};
-		VkPipelineViewportStateCreateInfo m_Viewport = {};
-		VkPipelineRasterizationStateCreateInfo m_Raster = {};
-		VkPipelineMultisampleStateCreateInfo m_Multisample = {};
-		VkPipelineColorBlendAttachmentState m_BlendAttachment = {};
-		VkPipelineColorBlendStateCreateInfo m_Blend = {};
-		VkDynamicState m_DynamicStates[2] = {};
-		VkPipelineDynamicStateCreateInfo m_Dynamic = {};
-		VkPipelineDepthStencilStateCreateInfo m_Depth = {};
-	};
-
-	// Triangles of ImDrawVert, dynamic viewport and scissor, no culling or depth, straight-alpha blending: the state of the ImGui
-	// backend's main pipeline (imgui_impl_vulkan.cpp), so the glyph draws composite like every other ImGui draw.
-	void FillPipelineStates(PipelineStates& states)
-	{
-		static_assert(offsetof(ImDrawVert, uv) == VERTEX_UV_OFFSET && offsetof(ImDrawVert, col) == VERTEX_COLOR_OFFSET);
-
-		states.m_Binding = { 0, sizeof(ImDrawVert), VK_VERTEX_INPUT_RATE_VERTEX };
-		states.m_Attributes[0] = { 0, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(ImDrawVert, pos) };
-		states.m_Attributes[1] = { 1, 0, VK_FORMAT_R32G32_SFLOAT, VERTEX_UV_OFFSET };
-		states.m_Attributes[2] = { 2, 0, VK_FORMAT_R8G8B8A8_UNORM, VERTEX_COLOR_OFFSET };
-		states.m_VertexInput =
-		{
-			.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO,
-			.vertexBindingDescriptionCount = 1,
-			.pVertexBindingDescriptions = &states.m_Binding,
-			.vertexAttributeDescriptionCount = 3,
-			.pVertexAttributeDescriptions = states.m_Attributes,
-		};
-
-		states.m_InputAssembly =
-		{
-			.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO,
-			.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST,
-		};
-
-		states.m_Viewport =
-		{
-			.sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO,
-			.viewportCount = 1,
-			.scissorCount = 1,
-		};
-
-		states.m_Raster =
-		{
-			.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO,
-			.polygonMode = VK_POLYGON_MODE_FILL,
-			.cullMode = VK_CULL_MODE_NONE,
-			.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE,
-			.lineWidth = 1.0f,
-		};
-
-		states.m_Multisample =
-		{
-			.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO,
-			.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT,
-		};
-
-		states.m_BlendAttachment =
-		{
-			.blendEnable = VK_TRUE,
-			.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA,
-			.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA,
-			.colorBlendOp = VK_BLEND_OP_ADD,
-			.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE,
-			.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA,
-			.alphaBlendOp = VK_BLEND_OP_ADD,
-			.colorWriteMask =
-				VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT |
-			VK_COLOR_COMPONENT_A_BIT,
-		};
-
-		states.m_Blend =
-		{
-			.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO,
-			.attachmentCount = 1,
-			.pAttachments = &states.m_BlendAttachment,
-		};
-
-		states.m_DynamicStates[0] = VK_DYNAMIC_STATE_VIEWPORT;
-		states.m_DynamicStates[1] = VK_DYNAMIC_STATE_SCISSOR;
-		states.m_Dynamic =
-		{
-			.sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO,
-			.dynamicStateCount = 2,
-			.pDynamicStates = states.m_DynamicStates,
-		};
-
-		states.m_Depth = { .sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO };
-	}
-
-	VkPipeline BuildPipeline(
-		const editor::MSDFVulkanText& text,
-		VkFormat colorFormat,
-		VkShaderModule vertex,
-		VkShaderModule fragment
-	)
-	{
-		const VkPipelineShaderStageCreateInfo stages[2] =
-		{
-			{
-				.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
-				.stage = VK_SHADER_STAGE_VERTEX_BIT,
-				.module = vertex,
-				.pName = VERTEX_ENTRY,
-			},
-			{
-				.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
-				.stage = VK_SHADER_STAGE_FRAGMENT_BIT,
-				.module = fragment,
-				.pName = FRAGMENT_ENTRY,
-			},
-		};
-
-		PipelineStates states;
-		FillPipelineStates(states);
-		const VkPipelineRenderingCreateInfo rendering =
-		{
-			.sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO,
-			.colorAttachmentCount = 1,
-			.pColorAttachmentFormats = &colorFormat,
-		};
-
-		const VkGraphicsPipelineCreateInfo info =
-		{
-			.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO,
-			.pNext = &rendering,
-			.stageCount = 2,
-			.pStages = stages,
-			.pVertexInputState = &states.m_VertexInput,
-			.pInputAssemblyState = &states.m_InputAssembly,
-			.pViewportState = &states.m_Viewport,
-			.pRasterizationState = &states.m_Raster,
-			.pMultisampleState = &states.m_Multisample,
-			.pDepthStencilState = &states.m_Depth,
-			.pColorBlendState = &states.m_Blend,
-			.pDynamicState = &states.m_Dynamic,
-			.layout = text.m_PipelineLayout,
-		};
-
-		const render::VulkanPresentationHandles& handles = text.m_Handles;
-		VkPipeline pipeline = VK_NULL_HANDLE;
-		vkCreateGraphicsPipelines
-		(
-			handles.m_Device,
-			handles.m_PipelineCache,
-			1,
-			&info,
-			handles.m_AllocationCallbacks,
-			&pipeline
-		);
-
-		return pipeline;
-	}
-
-	// The pipeline for `colorFormat`; the shader modules live only as long as the build.
-	bool CreatePipeline(editor::MSDFVulkanText& text, VkFormat colorFormat)
+	// The pipeline for `colorFormat` and `rotation`; the shader modules live only as long as the build.
+	bool CreatePipeline(editor::MSDFVulkanText& text, VkFormat colorFormat, editor::SurfaceRotation rotation)
 	{
 		const render::VulkanPresentationHandles& handles = text.m_Handles;
-		const VkShaderModule vertex = CreateShaderModule(handles, VERTEX_ENTRY);
-		const VkShaderModule fragment = CreateShaderModule(handles, FRAGMENT_ENTRY);
+		const VkShaderModule vertex = editor::LoadEditorShaderModule(handles, SHADER_NAME, VERTEX_ENTRY);
+		const VkShaderModule fragment = editor::LoadEditorShaderModule(handles, SHADER_NAME, FRAGMENT_ENTRY);
 		VkPipeline pipeline = VK_NULL_HANDLE;
 
 		if (vertex != VK_NULL_HANDLE && fragment != VK_NULL_HANDLE)
 		{
-			pipeline = BuildPipeline(text, colorFormat, vertex, fragment);
+			pipeline = editor::CreateImGuiStylePipeline
+			(
+				handles,
+				text.m_PipelineLayout,
+				colorFormat,
+				vertex,
+				VERTEX_ENTRY,
+				fragment,
+				FRAGMENT_ENTRY,
+				rotation
+			);
 		}
 
 		vkDestroyShaderModule(handles.m_Device, vertex, handles.m_AllocationCallbacks);
@@ -711,6 +475,7 @@ namespace
 		vkDestroyPipeline(handles.m_Device, text.m_Pipeline, handles.m_AllocationCallbacks);
 		text.m_Pipeline = pipeline;
 		text.m_ColorFormat = colorFormat;
+		text.m_Rotation = rotation;
 
 		return true;
 	}
@@ -722,6 +487,7 @@ namespace editor
 		MSDFVulkanText& text,
 		const render::VulkanPresentationHandles& handles,
 		VkFormat colorFormat,
+		SurfaceRotation rotation,
 		const ui::MSDFAtlas& sheet,
 		const ui::TextStyle& style
 	)
@@ -732,7 +498,7 @@ namespace editor
 
 		const bool isBuilt = handles.m_Device != VK_NULL_HANDLE && UploadSheet(text, sheet) &&
 			CreateDescriptors(text, uniforms) && AllocateAndWriteSets(text) && CreatePipelineLayout(text) &&
-			CreatePipeline(text, colorFormat);
+			CreatePipeline(text, colorFormat, rotation);
 
 		if (!isBuilt)
 		{
@@ -791,16 +557,16 @@ namespace editor
 		text = MSDFVulkanText{};
 	}
 
-	bool RecreateMSDFVulkanPipeline(MSDFVulkanText& text, VkFormat colorFormat)
+	bool RecreateMSDFVulkanPipeline(MSDFVulkanText& text, VkFormat colorFormat, SurfaceRotation rotation)
 	{
-		if (!text.m_IsReady || text.m_ColorFormat == colorFormat)
+		if (!text.m_IsReady || (text.m_ColorFormat == colorFormat && text.m_Rotation == rotation))
 		{
 			return text.m_IsReady;
 		}
 
 		// the old pipeline may still be bound in a submitted UI frame
 		vkDeviceWaitIdle(text.m_Handles.m_Device);
-		text.m_IsReady = CreatePipeline(text, colorFormat);
+		text.m_IsReady = CreatePipeline(text, colorFormat, rotation);
 
 		return text.m_IsReady;
 	}
@@ -812,7 +578,8 @@ namespace editor
 	)
 	{
 		const VkCommandBuffer commands = state.CommandBuffer;
-		// the backend's own transform (ImGui_ImplVulkan_SetupRenderState): the pipeline switch keeps the viewport and scissor
+		// the backend's own transform (ImGui_ImplVulkan_SetupRenderState): the pipeline switch keeps the viewport and scissor; on a
+		// turned display DisplaySize is the swapchain's and the vertex shader turns (VulkanPreRotation.h)
 		const float scaleX = 2.0f / drawData.DisplaySize.x;
 		const float scaleY = 2.0f / drawData.DisplaySize.y;
 		const float transform[4] =

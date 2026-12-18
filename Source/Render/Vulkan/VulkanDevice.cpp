@@ -3472,6 +3472,56 @@ namespace render
 		return true;
 	}
 
+	void ReleaseVulkanPresentationSurface(Device& device)
+	{
+		if (device.m_Backend != DeviceBackend::VULKAN || device.m_Vulkan == nullptr)
+		{
+			return;
+		}
+
+		vulkan::VulkanDevice& vk = *device.m_Vulkan;
+
+		if (vk.m_Surface != VK_NULL_HANDLE)
+		{
+			SDL_Vulkan_DestroySurface(vk.m_Instance, vk.m_Surface, vk.m_AllocationCallbacks);
+			vk.m_Surface = VK_NULL_HANDLE;
+		}
+	}
+
+	bool RecreateVulkanPresentationSurface(Device& device, SDL_Window* window)
+	{
+		if (device.m_Backend != DeviceBackend::VULKAN || device.m_Vulkan == nullptr || window == nullptr)
+		{
+			return false;
+		}
+
+		ReleaseVulkanPresentationSurface(device);
+		vulkan::VulkanDevice& vk = *device.m_Vulkan;
+		VkSurfaceKHR surface = VK_NULL_HANDLE;
+
+		// fails quietly while Android has no native window yet; the caller tries again next frame
+		if (!SDL_Vulkan_CreateSurface(window, vk.m_Instance, vk.m_AllocationCallbacks, &surface))
+		{
+			return false;
+		}
+
+		VkBool32 canPresent = VK_FALSE;
+		const VkResult supportResult =
+			vkGetPhysicalDeviceSurfaceSupportKHR(vk.m_PhysicalDevice, vk.m_Graphics.m_Family, surface, &canPresent);
+
+		if (supportResult != VK_SUCCESS || canPresent != VK_TRUE)
+		{
+			CORE_LOG_ERROR("render: graphics queue cannot present to the new surface (%d)", static_cast<int>(supportResult));
+			SDL_Vulkan_DestroySurface(vk.m_Instance, surface, vk.m_AllocationCallbacks);
+
+			return false;
+		}
+
+		vk.m_Surface = surface;
+
+		return true;
+	}
+
 	VkImageView GetVulkanTextureView(const render::Device& device, render::TextureHandle handle)
 	{
 		if (device.m_Backend != DeviceBackend::VULKAN || device.m_Vulkan == nullptr ||

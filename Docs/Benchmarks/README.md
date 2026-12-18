@@ -128,7 +128,7 @@ Measured with `prismlab_cli --cache-lines all` (64-byte cache lines, Release):
 | `render::InstancePackedGPU` | 32 | 1 | 2.00 | 0.0 |
 | `render::CullRecordGPU` | 32 | 1 | 2.00 | 0.0 |
 | `render::MaterialGPU` | 32 | 1 | 2.00 | 0.0 |
-| `render::MeshRecordGPU` | 16 | 1 | 4.00 | 0.0 |
+| `render::MeshRecordGPU` | 64 | 1 | 1.00 | 0.0 |
 | `render::ModelTextureSlot` | 32 | 1 | 2.00 | 0.0 |
 | `render::SkyDesc` | 64 | 1 | 1.00 | 0.0 |
 | `material::OptimizeStats` | 16 | 1 | 4.00 | 0.0 |

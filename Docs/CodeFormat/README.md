@@ -21,11 +21,11 @@ Names: the folder, repository, runner and docs are `CodeFormat`; the program `co
 
 | Folder | What |
 |---|---|
-| `formatter/` | the C++ formatter (`README.md` there: passes, CLI, how to add a pass), CMake presets, golden tests; it builds against the header-only helpers of [`Tools/Common`](../../Tools/Common) (`FileIO.h`, `ParallelFor.h`, `CppScan.h`, `SIMDScan.h`, shared with metagen and prismlab_lint), added as `../../Common` unless a `tools_common` target exists |
+| `Formatter/` | the C++ formatter ([documentation](Formatter.md): passes, CLI, how to add a pass), CMake presets, golden tests; it builds against the header-only helpers of [`Tools/Common`](../../Tools/Common) (`FileIO.h`, `ParallelFor.h`, `CppScan.h`, `SIMDScan.h`, shared with metagen and prismlab_lint), added as `../../Common` unless a `tools_common` target exists |
 | `vscode/` | the extension `codeformat-cpp` (format provider, designated-initializer helpers, meta-tag colouring) |
 | `templates/` | `.codeformat` (the rules, YAML), `.clang-format` (PrismLab style), `include-groups.clang-format.snippet` |
 | `CodeFormat.py`, `CodeFormat.bat` | build / init / format / check / install |
-| `Docs/` | `MANUAL_TEST.md`, `Examples/` (before/after picture of the layout colours) |
+| [Docs/CodeFormat](.) | formatter documentation and `MANUAL_TEST.md` |
 
 ## Enable it for a project
 
@@ -34,7 +34,7 @@ Names: the folder, repository, runner and docs are `CodeFormat`; the program `co
 3. Per project: `CodeFormat.bat init <project folder>` creates `.codeformat` (the marker and the rules) and a `.clang-format` if there is none; edit both to taste and commit them.
 4. Ctrl+S now runs clang-format then codeformat for files under that folder.
 
-`.codeformat` is the file codeformat itself reads (YAML: one key per rule, `ParenOwnLine`, `ExpandInitializer`, `MaxRounds`, ...; the keys and passes are in `formatter/README.md`; the old `passes = ...` form still works for one release).
+`.codeformat` is the file codeformat itself reads (YAML: one key per rule, `ParenOwnLine`, `ExpandInitializer`, `MaxRounds`, ...; the keys and passes are in [Formatter.md](Formatter.md); the old `passes = ...` form still works for one release).
 One file therefore both switches the project on and holds the rules (a separate `.codeformat.json` would be a second source of truth).
 The nearest `.codeformat` above a file wins, so a subfolder can have its own; saving a `.codeformat` restarts the formatter process.
 
@@ -48,12 +48,11 @@ Limit: if the extension is the default formatter, `codeformat.format.enabled` = 
 ## Settings
 
 New names `codeformat.*` (`clangFormatPath`, `codeformatPath`, `clangdPath`, `clangPath`, `compileCommandsDir`, `format.enabled`, `completion.mode`, `inlayHints.enabled`, `sortDesignatedOnSave`, `hover.metaTags`, `meta.schemaHeader`, `meta.namespace`).
-The old `prismlabCpp.*` names are read as a fallback when the new one is not set (`vscode/Src/config.ts`).
 Commands: `codeformat.formatDocument`, `codeformat.sortDesignatedInitializer`, `codeformat.toggleMetaTagsInHover` (old `prismlabCpp.*` command ids are gone).
 
 ## Runner
 
-From the repository root (from elsewhere, give the path to `CodeFormat.bat`):
+From `Tools/CodeFormat` (from elsewhere, give the path to `CodeFormat.bat`):
 
 ```powershell
 .\CodeFormat.bat format src\a.cpp include\
@@ -65,7 +64,7 @@ From the repository root (from elsewhere, give the path to `CodeFormat.bat`):
 ## Tests
 
 Steps and expected results: [Docs/MANUAL_TEST.md](MANUAL_TEST.md).
-The formatter golden tests and `test_cli.py` run offline (`formatter/Tests/Proposed/.clang-format` makes the layout-pass test independent of PrismLab); the extension unit tests that need the program are skipped unless `CODEFORMAT_EXE` is set.
+The formatter golden tests and `test_cli.py` run offline (`Formatter/Tests/Proposed/.clang-format` makes the layout-pass test independent of PrismLab); the extension unit tests that need the program are skipped unless `CODEFORMAT_EXE` is set.
 `npm run test:host` starts a VS Code window, which takes the screen while it runs.
 
 ## Include order
@@ -77,5 +76,4 @@ So ordering needs no extra tool once the snippet is in `.clang-format`; convert 
 
 - Names: `prismlab-cpp` / `prismlabCpp` became `codeformat-cpp` / `codeformat`; publisher `codeformat`.
 - Opt-in marker and per-folder server; plain clang-format fallback only when `codeformat.formatOutsideProjects` is on (default off).
-- The PrismLab host suite runs as `npm run test:host:prismlab`, with `CODEFORMAT_HOST_REPO` naming the PrismLab checkout instead of `PRISMLAB_ROOT`.
 - `.clang-format` template has `NamespaceIndentation: All` (PrismLab style); use `None` if your project does not indent namespaces.

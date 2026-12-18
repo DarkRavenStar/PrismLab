@@ -127,6 +127,8 @@ namespace
 	};
 #endif
 	constexpr int EXIT_SKIPPED = 77; // CTest SKIP_RETURN_CODE
+	// Internal only, never a process exit code: native Vulkan could not start by default, so the window starts again on SDL.
+	constexpr int EXIT_NATIVE_VULKAN_UNAVAILABLE = -77;
 	// font bakes and the dock layout make the first frames slow
 	constexpr int TIMING_WARMUP_FRAMES = 4;
 	constexpr int SELF_TEST_ACTION_VIDEO_FRAMES = 45;
@@ -419,6 +421,7 @@ namespace
 		int m_Width = 0;
 		int m_Height = 0;
 		bool m_IsNativeVulkan = false;
+		bool m_MayFallBackToSdl = false; // native Vulkan by default: a failed start goes on with an SDL renderer
 	};
 
 	// The long-lived owners the startup stages borrow from; each stage fills in what it owns, and the owners themselves stay
@@ -430,6 +433,7 @@ namespace
 		const core::Allocator& m_Allocator;
 		HostWindow m_Window;
 		bool m_IsHeadless = false;
+		bool m_HasNativeVulkanFailed = false; // InitFrameLoop could not start native Vulkan
 		const char* m_BasePath = nullptr;
 		const BundledFonts* m_Fonts = nullptr;
 		platform::PlatformContext* m_Platform = nullptr;
@@ -670,10 +674,12 @@ namespace
 	}
 
 	// Creates the window and its renderer. On failure it logs, destroys the window if there is one, quits SDL and returns false.
+	// `isNativeRefused`: native Vulkan already failed to start by default, so the window takes an SDL renderer.
 	bool CreateHostWindow(
 		const editor_host::HostArguments& options,
 		const editor::AppOptions& appOptions,
 		bool isHeadless,
+		bool isNativeRefused,
 		HostWindow& result
 	)
 	{
@@ -695,22 +701,30 @@ namespace
 			windowFlags = HEADLESS_WINDOW_FLAGS;
 		}
 
-		const bool isNativeVulkan = editor::IsNativeVulkanRenderer(options.m_RendererName);
-
-		if (isNativeVulkan)
-		{
-			windowFlags |= SDL_WINDOW_VULKAN;
-		}
+		const bool isNativeVulkan = editor::ShouldTryNativeVulkan(options.m_RendererName, isHeadless, isNativeRefused);
+		const bool mayFallBack = editor::MayFallBackFromNativeVulkan(options.m_RendererName);
 
 #ifdef __ANDROID__
 		// Landscape only, turning between the two landscape sides (sensorLandscape, as EditorActivity.java asks).
 		SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
 #endif
-		SDL_Window* window = SDL_CreateWindow("PrismLab", result.m_Width, result.m_Height, windowFlags);
+		SDL_Window* window = nullptr;
 
 		if (isNativeVulkan)
 		{
-			if (!window)
+			window = SDL_CreateWindow("PrismLab", result.m_Width, result.m_Height, windowFlags | SDL_WINDOW_VULKAN);
+
+			if (window != nullptr)
+			{
+				result.m_Window = window;
+				result.m_Renderer = nullptr;
+				result.m_IsNativeVulkan = true;
+				result.m_MayFallBackToSdl = mayFallBack;
+
+				return true;
+			}
+
+			if (!mayFallBack)
 			{
 				CORE_LOG_ERROR("Vulkan window creation failed: %s", SDL_GetError());
 				SDL_Quit();
@@ -718,19 +732,20 @@ namespace
 				return false;
 			}
 
-			result.m_Window = window;
-			result.m_Renderer = nullptr;
-			result.m_IsNativeVulkan = true;
-
-			return true;
+			// no Vulkan loader: the window draws with an SDL renderer
+			CORE_LOG_WARNING("native Vulkan window unavailable (%s); using an SDL renderer", SDL_GetError());
 		}
+
+		window = SDL_CreateWindow("PrismLab", result.m_Width, result.m_Height, windowFlags);
 
 		const char* const rendererName =
 			editor::PickRendererName(options.m_RendererName, isHeadless, editor::IS_GPU_RENDERER_DEFAULT);
 
 		SDL_Renderer* renderer = window ? SDL_CreateRenderer(window, rendererName) : nullptr;
 
-		if (window != nullptr && renderer == nullptr && options.m_RendererName == nullptr && rendererName != nullptr)
+		const bool isRendererDefault = options.m_RendererName == nullptr || editor::IsAutoRenderer(options.m_RendererName);
+
+		if (window != nullptr && renderer == nullptr && isRendererDefault && rendererName != nullptr)
 		{
 			// the default "gpu" renderer needs a GPU driver this device lacks: SDL's own default draws instead
 			CORE_LOG_WARNING("renderer '%s' unavailable (%s); using SDL's default", rendererName, SDL_GetError());
@@ -914,13 +929,13 @@ namespace
 		}
 	}
 
-	// The swapchain format changed: the MSDF text pipeline is rebuilt for it (VulkanUIHost::m_FormatChanged). When that fails the
-	// canvas goes back to the bitmap glyphs: its MSDF quads would otherwise be drawn with ImGui's own pipeline.
-	void RebuildMSDFTextForFormat(void* context, VkFormat format)
+	// The swapchain format or turn changed: the MSDF text pipeline is rebuilt for it (VulkanUIHost::m_SwapchainChanged). When that
+	// fails the canvas goes back to the bitmap glyphs: its MSDF quads would otherwise be drawn with ImGui's own pipeline.
+	void RebuildMSDFTextForSwapchain(void* context, VkFormat format, editor::SurfaceRotation rotation)
 	{
 		EditorApplication& application = *static_cast<EditorApplication*>(context);
 
-		if (!editor::SyncMSDFTextVulkanFormat(application.m_MsdfText, format))
+		if (!editor::SyncMSDFTextVulkanSwapchain(application.m_MsdfText, format, rotation))
 		{
 			CORE_LOG_ERROR
 			(
@@ -993,6 +1008,7 @@ namespace
 								   msdfText,
 								   vulkanUi.m_Handles,
 								   vulkanUi.m_SwapchainFormat,
+								   vulkanUi.m_PreRotation.m_Rotation,
 								   msdfFonts,
 								   ui::TextStyle{},
 								   host.m_Jobs
@@ -1003,8 +1019,8 @@ namespace
 			return;
 		}
 
-		vulkanUi.m_FormatChanged = RebuildMSDFTextForFormat;
-		vulkanUi.m_FormatChangedContext = &application;
+		vulkanUi.m_SwapchainChanged = RebuildMSDFTextForSwapchain;
+		vulkanUi.m_SwapchainChangedContext = &application;
 		ui::SetMSDFText
 		(
 			application.m_Ui,
@@ -1221,7 +1237,16 @@ namespace
 					options.m_ShouldDisableFrameLimit
 				))
 			{
-				CORE_LOG_ERROR("vulkan ui: unified native Vulkan initialization failed");
+				host.m_HasNativeVulkanFailed = true;
+
+				if (host.m_Window.m_MayFallBackToSdl)
+				{
+					CORE_LOG_WARNING("vulkan ui: native Vulkan cannot start on this device; the editor starts again on SDL");
+				}
+				else
+				{
+					CORE_LOG_ERROR("vulkan ui: unified native Vulkan initialization failed");
+				}
 
 				return false;
 			}
@@ -1373,6 +1398,16 @@ namespace
 			return;
 		}
 #endif
+		const bool isBackgroundChange =
+			event.type == SDL_EVENT_WILL_ENTER_BACKGROUND || event.type == SDL_EVENT_DID_ENTER_FOREGROUND;
+
+		if (isBackgroundChange && host.m_Window.m_IsNativeVulkan)
+		{
+			// Android destroys the window's surface in the background: the swapchain and the surface go now (both events,
+			// because a paused app may see them only after it is back) and the next frame makes them again.
+			editor::ReleaseVulkanUISurface(host.m_Application->m_VulkanUi);
+		}
+
 		if (event.type == SDL_EVENT_WILL_ENTER_BACKGROUND)
 		{
 			loop.m_IsBackgrounded = true;
@@ -2596,6 +2631,12 @@ namespace
 		}
 	}
 
+	// True when native Vulkan failed to start by default: this run ends and the window starts again on an SDL renderer.
+	bool IsFallingBackToSdl(const HostRun& host)
+	{
+		return host.m_HasNativeVulkanFailed && host.m_Window.m_MayFallBackToSdl;
+	}
+
 	// What the editor does when the frame loop ends: clears its recovery records after a clean exit and lets go of a file
 	// dialog that is still showing.
 	void EndFrameLoop(HostRun& host, FrameLoop& loop)
@@ -2683,6 +2724,11 @@ namespace
 			}
 		}
 
+		if (IsFallingBackToSdl(host))
+		{
+			return; // SDL and the zone statistics stay for the run on the SDL renderer
+		}
+
 		SDL_Quit();
 
 		if (options.m_ZoneSummaryPath)
@@ -2763,6 +2809,11 @@ namespace
 		{
 			EndFrameLoop(host, loop);
 			ShutdownEditor(host, loop, settingsPath);
+
+			if (IsFallingBackToSdl(host))
+			{
+				return EXIT_NATIVE_VULKAN_UNAVAILABLE;
+			}
 
 			return host.m_IsHeadless ? EXIT_SKIPPED : 1;
 		}
@@ -2890,6 +2941,47 @@ namespace
 		return RunWithApplication(host);
 	}
 
+	// The window with its ImGui backends and everything after it, on a running SDL. `isNativeRefused`: native Vulkan already
+	// failed to start by default, so the window takes an SDL renderer. Returns EXIT_NATIVE_VULKAN_UNAVAILABLE when native
+	// Vulkan fails to start by default, with everything torn down but SDL.
+	int RunHostWindow(
+		editor_host::HostArguments& options,
+		const editor::AppOptions& appOptions,
+		reflect::Registry& registry,
+		const core::Allocator& editorAllocator,
+		const core::AllocationTracker* allocationTracker,
+		bool isHeadless,
+		bool isNativeRefused
+	)
+	{
+		HostWindow window;
+
+		if (!CreateHostWindow(options, appOptions, isHeadless, isNativeRefused, window))
+		{
+			if (isHeadless && options.m_RendererName != nullptr)
+			{
+				// the requested renderer is not available here (CTest SKIP_RETURN_CODE)
+				return EXIT_SKIPPED;
+			}
+
+			return 1;
+		}
+
+		if (!InitImGui(window, isHeadless))
+		{
+			SDL_DestroyRenderer(window.m_Renderer);
+			SDL_DestroyWindow(window.m_Window);
+			SDL_Quit();
+
+			return 1;
+		}
+
+		HostRun host{ options, registry, editorAllocator, window, isHeadless };
+		host.m_AllocationTracker = allocationTracker;
+
+		return RunWithPlatform(host);
+	}
+
 	// The stage that owns the profiler and the SDL window with its ImGui backends. Failures before the window exists need
 	// no teardown beyond what the failing helper does; a backend failure leaves the renderer, the window and SDL to close.
 	int RunWithWindow(
@@ -2901,8 +2993,11 @@ namespace
 		bool isHeadless
 	)
 	{
-		if (editor::IsNativeVulkanRenderer(options.m_RendererName) &&
-			(options.m_TourFramePrefix != nullptr || options.m_SelfTestFramePrefix != nullptr))
+		const bool capturesFrames = options.m_TourFramePrefix != nullptr || options.m_SelfTestFramePrefix != nullptr;
+
+		const bool isNativeVulkanNamed = editor::IsNativeVulkanRenderer(options.m_RendererName);
+
+		if (isNativeVulkanNamed && capturesFrames)
 		{
 			CORE_LOG_ERROR("frame sequence capture is not supported with the native Vulkan renderer");
 
@@ -2940,32 +3035,17 @@ namespace
 			return 1;
 		}
 
-		HostWindow window;
+		// a frame sequence is captured through an SDL renderer only, so "auto" starts there
+		const int exitCode =
+			RunHostWindow(options, appOptions, registry, editorAllocator, allocationTracker, isHeadless, capturesFrames);
 
-		if (!CreateHostWindow(options, appOptions, isHeadless, window))
+		if (exitCode != EXIT_NATIVE_VULKAN_UNAVAILABLE)
 		{
-			if (isHeadless && options.m_RendererName != nullptr)
-			{
-				// the requested renderer is not available here (CTest SKIP_RETURN_CODE)
-				return EXIT_SKIPPED;
-			}
-
-			return 1;
+			return exitCode;
 		}
 
-		if (!InitImGui(window, isHeadless))
-		{
-			SDL_DestroyRenderer(window.m_Renderer);
-			SDL_DestroyWindow(window.m_Window);
-			SDL_Quit();
-
-			return 1;
-		}
-
-		HostRun host{ options, registry, editorAllocator, window, isHeadless };
-		host.m_AllocationTracker = allocationTracker;
-
-		return RunWithPlatform(host);
+		// everything of the native run is gone but SDL: the same arguments again, with an SDL renderer
+		return RunHostWindow(options, appOptions, registry, editorAllocator, allocationTracker, isHeadless, true);
 	}
 
 	// The stage that owns the reflection registry and the parsed options.

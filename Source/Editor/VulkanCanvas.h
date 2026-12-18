@@ -7,6 +7,7 @@
 #pragma once
 
 #include "Core/BasicTypes.h"
+#include "Editor/PreRotation.h"
 #include "Render/Vulkan/VulkanLoader.h"
 #include "UI/CanvasGPU.h"
 
@@ -62,6 +63,8 @@ namespace editor
 		u32 m_SceneCount = 0;
 		u32 m_FrameSlot = 0;
 		u64 m_FrameSerial = 0;
+		// The swapchain's turn this frame (VulkanPreRotation.h): the shaders turn positions and read upright pixels.
+		SurfaceRotation m_Rotation = SurfaceRotation::NONE;
 		// Counters of the frame being recorded (reset by BeginVulkanCanvasFrame); the last frame's values stay in m_Last*.
 		u64 m_UploadBytes = 0;
 		u32 m_DrawCalls = 0;
@@ -86,8 +89,9 @@ namespace editor
 	// The device must be idle (the host waits first).
 	void ShutdownVulkanCanvas(VulkanCanvasRenderer& renderer);
 
-	// Call once per frame after the slot's fence wait and before ImGui_ImplVulkan_RenderDrawData.
-	void BeginVulkanCanvasFrame(VulkanCanvasRenderer& renderer, u32 frameSlot, VkFormat colorFormat);
+	// Call once per frame after the slot's fence wait and before ImGui_ImplVulkan_RenderDrawData; `rotation` is the swapchain's
+	// turn (VulkanPreRotation.h).
+	void BeginVulkanCanvasFrame(VulkanCanvasRenderer& renderer, u32 frameSlot, VkFormat colorFormat, SurfaceRotation rotation);
 
 	// Closes the counters of the frame (call after the draw data was recorded).
 	void EndVulkanCanvasFrame(VulkanCanvasRenderer& renderer);

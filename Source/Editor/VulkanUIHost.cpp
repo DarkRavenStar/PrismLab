@@ -192,6 +192,7 @@ namespace
 	void DestroySwapchain(editor::VulkanUIHost& host)
 	{
 		DestroySwapchainViewsAndSemaphores(host);
+		editor::DestroyVulkanPreRotation(host.m_PreRotation, host.m_Handles);
 
 		if (host.m_Swapchain != VK_NULL_HANDLE)
 		{
@@ -201,6 +202,7 @@ namespace
 		}
 
 		host.m_Extent = {};
+		host.m_DisplayExtent = {};
 		host.m_HasAcquiredImage = false;
 		host.m_AcquiredImageIndex = ~0u;
 	}
@@ -256,7 +258,7 @@ namespace
 		return true;
 	}
 
-	void UpdateImGuiSwapchainState(editor::VulkanUIHost& host, bool formatChanged)
+	void UpdateImGuiSwapchainState(editor::VulkanUIHost& host, bool formatChanged, bool rotationChanged)
 	{
 		if (!host.m_IsImGuiVulkanInitialized)
 		{
@@ -274,11 +276,11 @@ namespace
 			};
 
 			ImGui_ImplVulkan_CreateMainPipeline(&pipelineInfo);
+		}
 
-			if (host.m_FormatChanged != nullptr)
-			{
-				host.m_FormatChanged(host.m_FormatChangedContext, host.m_SwapchainFormat);
-			}
+		if ((formatChanged || rotationChanged) && host.m_SwapchainChanged != nullptr)
+		{
+			host.m_SwapchainChanged(host.m_SwapchainChangedContext, host.m_SwapchainFormat, host.m_PreRotation.m_Rotation);
 		}
 	}
 
@@ -289,7 +291,8 @@ namespace
 		VkPresentModeKHR presentMode,
 		VkExtent2D extent,
 		u32 imageCount,
-		VkImageUsageFlags usage
+		VkImageUsageFlags usage,
+		VkSurfaceTransformFlagBitsKHR preTransform
 	)
 	{
 		const VkDevice device = host.m_Handles.m_Device;
@@ -306,7 +309,7 @@ namespace
 			.imageArrayLayers = 1,
 			.imageUsage = usage,
 			.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE,
-			.preTransform = capabilities.currentTransform,
+			.preTransform = preTransform,
 			.compositeAlpha = PickCompositeAlpha(capabilities),
 			.presentMode = presentMode,
 			.clipped = VK_TRUE,
@@ -331,6 +334,125 @@ namespace
 		return newSwapchain;
 	}
 
+	// The two sizes of a swapchain: the UI's (the window's pixels) and the image's (the display's native orientation).
+	struct SwapchainExtents
+	{
+		VkExtent2D m_Display = {};
+		VkExtent2D m_Swapchain = {};
+	};
+
+	editor::PixelSize PixelSizeOf(VkExtent2D extent)
+	{
+		return
+		{
+			.m_Width = extent.width,
+			.m_Height = extent.height,
+		};
+	}
+
+	VkExtent2D ExtentOf(editor::PixelSize size)
+	{
+		return { size.m_Width, size.m_Height };
+	}
+
+	// A phone in landscape reports a quarter turn: the UI keeps the window's size and the swapchain image takes the native
+	// (turned) size, clamped to the surface's image extent range (TurnedSwapchainSizes of PreRotation.h).
+	SwapchainExtents ResolveSwapchainExtents(
+		const VkSurfaceCapabilitiesKHR& capabilities,
+		int pixelWidth,
+		int pixelHeight,
+		editor::SurfaceRotation rotation
+	)
+	{
+		if (!editor::NeedsPreRotation(rotation))
+		{
+			const VkExtent2D extent = ResolveSwapchainExtent(capabilities, pixelWidth, pixelHeight);
+
+			return
+			{
+				.m_Display = extent,
+				.m_Swapchain = extent,
+			};
+		}
+
+		const editor::PixelSize window =
+		{
+			.m_Width = static_cast<u32>(pixelWidth),
+			.m_Height = static_cast<u32>(pixelHeight),
+		};
+
+		const editor::TurnedSizes sizes = editor::TurnedSwapchainSizes
+		(
+			window,
+			PixelSizeOf(capabilities.minImageExtent),
+			PixelSizeOf(capabilities.maxImageExtent),
+			rotation
+		);
+
+		return
+		{
+			.m_Display = ExtentOf(sizes.m_Display),
+			.m_Swapchain = ExtentOf(sizes.m_Swapchain),
+		};
+	}
+
+	// The swapchain image views and semaphores, then the turned ImGui pipeline when the surface is turned.
+	bool CreateImageResources(
+		editor::VulkanUIHost& host,
+		editor::SurfaceRotation rotation,
+		const VkSurfaceCapabilitiesKHR& capabilities
+	)
+	{
+		if (!CreateSwapchainViewsAndSemaphores(host))
+		{
+			return false;
+		}
+
+		const bool isTurnedUIMissing = editor::NeedsPreRotation(rotation) &&
+			!editor::CreateVulkanPreRotation(host.m_PreRotation, host.m_Handles, rotation, host.m_SwapchainFormat);
+
+		if (isTurnedUIMissing)
+		{
+			return false;
+		}
+
+		const VkExtent2D image = host.m_Extent;
+		const VkExtent2D ui = host.m_DisplayExtent;
+		const VkExtent2D surface = capabilities.currentExtent;
+		const u32 degrees = static_cast<u32>(rotation) * editor::DEGREES_PER_QUARTER_TURN;
+		CORE_LOG_INFO("vulkan ui: swapchain image %ux%u, turned %u degrees", image.width, image.height, degrees);
+		CORE_LOG_INFO("vulkan ui: UI %ux%u, surface currentExtent %ux%u", ui.width, ui.height, surface.width, surface.height);
+
+		return true;
+	}
+
+	// The surface after ReleaseVulkanUISurface: made again from the window's current native window; false while there is none.
+	bool RecreateSurface(editor::VulkanUIHost& host)
+	{
+		if (host.m_RenderDevice == nullptr)
+		{
+			return false;
+		}
+
+		if (!render::RecreateVulkanPresentationSurface(*host.m_RenderDevice, host.m_Window))
+		{
+			return false;
+		}
+
+		render::VulkanPresentationHandles handles;
+
+		if (!render::GetVulkanPresentationHandles(*host.m_RenderDevice, handles))
+		{
+			return false;
+		}
+
+		host.m_Handles.m_Surface = handles.m_Surface;
+		host.m_NeedsRecreate = true;
+		CORE_LOG_INFO("vulkan ui: presentation surface made again");
+
+		return true;
+	}
+
 	bool CreateOrRecreateSwapchain(editor::VulkanUIHost& host)
 	{
 		int pixelWidth = 0;
@@ -345,12 +467,24 @@ namespace
 		const VkSurfaceKHR surface = host.m_Handles.m_Surface;
 		VkSurfaceCapabilitiesKHR capabilities = {};
 
-		if (vkGetPhysicalDeviceSurfaceCapabilitiesKHR(physicalDevice, surface, &capabilities) != VK_SUCCESS)
+		const VkResult capabilitiesResult = vkGetPhysicalDeviceSurfaceCapabilitiesKHR(physicalDevice, surface, &capabilities);
+
+		if (capabilitiesResult == VK_ERROR_SURFACE_LOST_KHR)
+		{
+			editor::ReleaseVulkanUISurface(host);
+
+			return false;
+		}
+
+		if (capabilitiesResult != VK_SUCCESS)
 		{
 			return false;
 		}
 
-		const VkExtent2D extent = ResolveSwapchainExtent(capabilities, pixelWidth, pixelHeight);
+		const editor::PreTransformChoice preTransform = editor::ChooseVulkanPreTransform(capabilities);
+		const editor::SurfaceRotation rotation = preTransform.m_Rotation;
+		const SwapchainExtents extents = ResolveSwapchainExtents(capabilities, pixelWidth, pixelHeight, rotation);
+		const VkExtent2D extent = extents.m_Swapchain;
 
 		if (extent.width == 0 || extent.height == 0)
 		{
@@ -358,6 +492,8 @@ namespace
 		}
 
 		vkDeviceWaitIdle(host.m_Handles.m_Device);
+		const editor::SurfaceRotation previousRotation = host.m_PreRotation.m_Rotation;
+		editor::DestroyVulkanPreRotation(host.m_PreRotation, host.m_Handles);
 		const VkSurfaceFormatKHR surfaceFormat = PickSurfaceFormat(physicalDevice, surface);
 		const VkPresentModeKHR presentMode = PickPresentMode(physicalDevice, surface, host.m_DisableVSync);
 
@@ -375,7 +511,9 @@ namespace
 			usage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
 		}
 
-		host.m_Swapchain = CreateSwapchainHandle(host, capabilities, surfaceFormat, presentMode, extent, imageCount, usage);
+		const VkSurfaceTransformFlagBitsKHR transform = static_cast<VkSurfaceTransformFlagBitsKHR>(preTransform.m_Transform);
+		host.m_Swapchain =
+			CreateSwapchainHandle(host, capabilities, surfaceFormat, presentMode, extent, imageCount, usage, transform);
 
 		if (host.m_Swapchain == VK_NULL_HANDLE)
 		{
@@ -387,20 +525,22 @@ namespace
 		host.m_SwapchainColorSpace = surfaceFormat.colorSpace;
 		host.m_PresentMode = presentMode;
 		host.m_Extent = extent;
+		host.m_DisplayExtent = extents.m_Display;
 		host.m_SwapchainUsage = usage;
 		host.m_MinImageCount = imageCount;
 		host.m_NeedsRecreate = false;
 		host.m_HasAcquiredImage = false;
 		host.m_AcquiredImageIndex = ~0u;
 
-		if (!CreateSwapchainViewsAndSemaphores(host))
+		if (!CreateImageResources(host, rotation, capabilities))
 		{
 			DestroySwapchain(host);
 
 			return false;
 		}
 
-		UpdateImGuiSwapchainState(host, formatChanged);
+		const bool rotationChanged = host.m_IsImGuiVulkanInitialized && previousRotation != rotation;
+		UpdateImGuiSwapchainState(host, formatChanged, rotationChanged);
 
 		return true;
 	}
@@ -480,66 +620,6 @@ namespace
 		}
 	}
 
-	u32 FindHostVisibleMemoryType(VkPhysicalDevice physicalDevice, u32 typeFilter, VkMemoryPropertyFlags properties)
-	{
-		VkPhysicalDeviceMemoryProperties memoryProperties = {};
-		vkGetPhysicalDeviceMemoryProperties(physicalDevice, &memoryProperties);
-
-		for (u32 i = 0; i < memoryProperties.memoryTypeCount; ++i)
-		{
-			if ((typeFilter & (1u << i)) != 0 &&
-				(memoryProperties.memoryTypes[i].propertyFlags & properties) == properties)
-			{
-				return i;
-			}
-		}
-
-		return ~0u;
-	}
-
-	void TransitionSwapchainImage(
-		VkCommandBuffer commandBuffer,
-		VkImage image,
-		VkImageLayout oldLayout,
-		VkImageLayout newLayout,
-		VkPipelineStageFlags2 srcStage,
-		VkAccessFlags2 srcAccess,
-		VkPipelineStageFlags2 dstStage,
-		VkAccessFlags2 dstAccess
-	)
-	{
-		const VkImageMemoryBarrier2 barrier =
-		{
-			.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
-			.srcStageMask = srcStage,
-			.srcAccessMask = srcAccess,
-			.dstStageMask = dstStage,
-			.dstAccessMask = dstAccess,
-			.oldLayout = oldLayout,
-			.newLayout = newLayout,
-			.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-			.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-			.image = image,
-			.subresourceRange =
-			{
-				.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
-				.baseMipLevel = 0,
-				.levelCount = 1,
-				.baseArrayLayer = 0,
-				.layerCount = 1,
-			},
-		};
-
-		const VkDependencyInfo dependency =
-		{
-			.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO,
-			.imageMemoryBarrierCount = 1,
-			.pImageMemoryBarriers = &barrier,
-		};
-
-		vkCmdPipelineBarrier2(commandBuffer, &dependency);
-	}
-
 	bool RecordImGuiPass(
 		editor::VulkanUIHost& host,
 		const editor::VulkanUIFrameSlot& slot,
@@ -563,7 +643,7 @@ namespace
 			return false;
 		}
 
-		TransitionSwapchainImage
+		editor::TransitionVulkanColorImage
 		(
 			slot.m_CommandBuffer,
 			host.m_Images[imageIndex],
@@ -602,13 +682,29 @@ namespace
 			.pColorAttachments = &colorAttachment,
 		};
 
+		// On a turned display the UI keeps its upright layout: its scissors are turned here and its vertex shaders turn the
+		// positions (VulkanPreRotation.h), so it draws straight into the swapchain image.
+		editor::VulkanPreRotation& preRotation = host.m_PreRotation;
+		const bool isTurned = editor::NeedsPreRotation(preRotation.m_Rotation);
+		ImDrawData& drawData = *ImGui::GetDrawData();
+
+		if (isTurned)
+		{
+			editor::TurnImGuiDrawDataForSwapchain(drawData, preRotation);
+		}
+
 		vkCmdBeginRendering(slot.m_CommandBuffer, &renderingInfo);
-		editor::BeginVulkanCanvasFrame(host.m_Canvas, host.m_FrameSlot, host.m_SwapchainFormat);
-		ImGui_ImplVulkan_RenderDrawData(ImGui::GetDrawData(), slot.m_CommandBuffer);
+		editor::BeginVulkanCanvasFrame(host.m_Canvas, host.m_FrameSlot, host.m_SwapchainFormat, preRotation.m_Rotation);
+		ImGui_ImplVulkan_RenderDrawData(&drawData, slot.m_CommandBuffer, preRotation.m_ImGuiPipeline);
 		editor::EndVulkanCanvasFrame(host.m_Canvas);
 		vkCmdEndRendering(slot.m_CommandBuffer);
 
-		TransitionSwapchainImage
+		if (isTurned)
+		{
+			editor::RestoreImGuiDrawData(drawData, preRotation);
+		}
+
+		editor::TransitionVulkanColorImage
 		(
 			slot.m_CommandBuffer,
 			host.m_Images[imageIndex],
@@ -693,9 +789,11 @@ namespace
 		return false;
 	}
 
-	bool CopySwapchainImageToBuffer(
+	// Copies swapchain image `sourceImage` (`extent` pixels, resting in PRESENT_SRC) into `stagingBuffer` and puts it back.
+	bool CopyColorImageToBuffer(
 		const editor::VulkanUIHost& host,
 		VkImage sourceImage,
+		VkExtent2D extent,
 		VkBuffer stagingBuffer,
 		VkCommandPool copyPool
 	)
@@ -722,7 +820,7 @@ namespace
 			return false;
 		}
 
-		TransitionSwapchainImage
+		editor::TransitionVulkanColorImage
 		(
 			copyCmd,
 			sourceImage,
@@ -743,12 +841,12 @@ namespace
 				.baseArrayLayer = 0,
 				.layerCount = 1,
 			},
-			.imageExtent = { host.m_Extent.width, host.m_Extent.height, 1 },
+			.imageExtent = { extent.width, extent.height, 1 },
 		};
 
 		vkCmdCopyImageToBuffer(copyCmd, sourceImage, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, stagingBuffer, 1, &region);
 
-		TransitionSwapchainImage
+		editor::TransitionVulkanColorImage
 		(
 			copyCmd,
 			sourceImage,
@@ -788,6 +886,28 @@ namespace
 		return true;
 	}
 
+	// The upright picture of `swapchain` (four-byte pixels of a `rotation`-turned swapchain image), as the user sees it.
+	std::vector<u32> UprightPixelsOfSwapchain(const void* swapchain, VkExtent2D extent, editor::SurfaceRotation rotation)
+	{
+		const editor::PixelSize swapchainSize = { .m_Width = extent.width, .m_Height = extent.height };
+		// turning back by the same quarter turns the other way gives the display size: the axes swap the same way
+		const editor::PixelSize display = editor::SwapchainSizeOfDisplay(swapchainSize, rotation);
+		const u32* source = static_cast<const u32*>(swapchain);
+		std::vector<u32> upright(static_cast<size_t>(display.m_Width) * display.m_Height);
+
+		for (u32 v = 0; v < swapchainSize.m_Height; ++v)
+		{
+			for (u32 u = 0; u < swapchainSize.m_Width; ++u)
+			{
+				const editor::Pixel shown = editor::DisplayPixelOfSwapchainPixel({ .x = u, .y = v }, display, rotation);
+				upright[static_cast<size_t>(shown.y) * display.m_Width + shown.x] =
+					source[static_cast<size_t>(v) * swapchainSize.m_Width + u];
+			}
+		}
+
+		return upright;
+	}
+
 	bool WriteMappedPixelsToPNG(const void* pixels, u32 width, u32 height, SDL_PixelFormat format, const char* path)
 	{
 		SDL_Surface* raw = SDL_CreateSurfaceFrom
@@ -816,6 +936,23 @@ namespace
 		SDL_DestroySurface(rgb);
 
 		return saved;
+	}
+
+	// The mapped swapchain copy as an upright PNG: on a turned display the swapchain image is sideways and is turned back first.
+	bool SaveUprightPNG(const editor::VulkanUIHost& host, const void* mapped, SDL_PixelFormat format, const char* path)
+	{
+		const editor::SurfaceRotation rotation = host.m_PreRotation.m_Rotation;
+		const VkExtent2D extent = host.m_Extent;
+
+		if (!editor::NeedsPreRotation(rotation))
+		{
+			return WriteMappedPixelsToPNG(mapped, extent.width, extent.height, format, path);
+		}
+
+		const std::vector<u32> upright = UprightPixelsOfSwapchain(mapped, extent, rotation);
+		const VkExtent2D display = host.m_DisplayExtent;
+
+		return WriteMappedPixelsToPNG(upright.data(), display.width, display.height, format, path);
 	}
 } // namespace
 
@@ -983,8 +1120,22 @@ namespace editor
 			return false;
 		}
 
-		if (host.m_NeedsRecreate || host.m_Swapchain == VK_NULL_HANDLE || static_cast<u32>(pixelWidth) != host.m_Extent.width ||
-			static_cast<u32>(pixelHeight) != host.m_Extent.height)
+		// the window size is compared with the size the UI draws at: on a turned display the swapchain image has it sideways
+		const bool isResized = static_cast<u32>(pixelWidth) != host.m_DisplayExtent.width ||
+			static_cast<u32>(pixelHeight) != host.m_DisplayExtent.height;
+
+		if (host.m_Handles.m_Surface == VK_NULL_HANDLE)
+		{
+			// released when the app went to the background, or lost: made again once the platform has a window
+			const bool hasSurface = RecreateSurface(host);
+
+			if (!hasSurface)
+			{
+				return false;
+			}
+		}
+
+		if (host.m_NeedsRecreate || host.m_Swapchain == VK_NULL_HANDLE || isResized)
 		{
 			if (!CreateOrRecreateSwapchain(host))
 			{
@@ -1014,6 +1165,13 @@ namespace editor
 		if (acquireResult == VK_ERROR_OUT_OF_DATE_KHR)
 		{
 			host.m_NeedsRecreate = true;
+
+			return false;
+		}
+
+		if (acquireResult == VK_ERROR_SURFACE_LOST_KHR)
+		{
+			editor::ReleaseVulkanUISurface(host);
 
 			return false;
 		}
@@ -1063,25 +1221,30 @@ namespace editor
 
 		const VkResult presentResult = vkQueuePresentKHR(host.m_Handles.m_GraphicsQueue, &presentInfo);
 
+		host.m_HasAcquiredImage = false;
+		host.m_FrameSlot = (host.m_FrameSlot + 1) % editor::VULKAN_UI_FRAMES_IN_FLIGHT;
+
 		if (presentResult == VK_ERROR_OUT_OF_DATE_KHR || presentResult == VK_SUBOPTIMAL_KHR)
 		{
 			host.m_NeedsRecreate = true;
+		}
+		else if (presentResult == VK_ERROR_SURFACE_LOST_KHR)
+		{
+			editor::ReleaseVulkanUISurface(host);
 		}
 		else if (presentResult != VK_SUCCESS)
 		{
 			CORE_LOG_ERROR("vulkan ui: vkQueuePresentKHR failed (%d)", static_cast<int>(presentResult));
 		}
-
-		host.m_HasAcquiredImage = false;
-		host.m_FrameSlot = (host.m_FrameSlot + 1) % editor::VULKAN_UI_FRAMES_IN_FLIGHT;
 	}
 
 	bool SaveVulkanUIScreenshot(editor::VulkanUIHost& host, const char* path)
 	{
 		SDL_PixelFormat sdlFormat = SDL_PIXELFORMAT_UNKNOWN;
 
-		if (!host.m_IsReady || !host.m_HasAcquiredImage || path == nullptr ||
-			(host.m_SwapchainUsage & VK_IMAGE_USAGE_TRANSFER_SRC_BIT) == 0 ||
+		const bool canCopy = (host.m_SwapchainUsage & VK_IMAGE_USAGE_TRANSFER_SRC_BIT) != 0;
+
+		if (!host.m_IsReady || !host.m_HasAcquiredImage || path == nullptr || !canCopy ||
 			!IsFourByteScreenshotFormat(host.m_SwapchainFormat, sdlFormat))
 		{
 			return false;
@@ -1089,8 +1252,9 @@ namespace editor
 
 		const VkDevice device = host.m_Handles.m_Device;
 		const VkAllocationCallbacks* allocator = host.m_Handles.m_AllocationCallbacks;
-		const VkDeviceSize byteSize = static_cast<VkDeviceSize>(host.m_Extent.width) * host.m_Extent.height * 4u;
 		const VkImage sourceImage = host.m_Images[host.m_AcquiredImageIndex];
+		const VkExtent2D extent = host.m_Extent;
+		const VkDeviceSize byteSize = static_cast<VkDeviceSize>(extent.width) * extent.height * 4u;
 
 		vkDeviceWaitIdle(device);
 
@@ -1111,7 +1275,7 @@ namespace editor
 		{
 			VkMemoryRequirements memReq = {};
 			vkGetBufferMemoryRequirements(device, stagingBuffer, &memReq);
-			const u32 memoryType = FindHostVisibleMemoryType
+			const u32 memoryType = editor::FindVulkanMemoryType
 			(
 				host.m_Handles.m_PhysicalDevice,
 				memReq.memoryTypeBits,
@@ -1136,14 +1300,14 @@ namespace editor
 				vkAllocateMemory(device, &allocInfo, allocator, &stagingMemory) == VK_SUCCESS &&
 				vkBindBufferMemory(device, stagingBuffer, stagingMemory, 0) == VK_SUCCESS &&
 				vkCreateCommandPool(device, &poolInfo, allocator, &copyPool) == VK_SUCCESS &&
-				CopySwapchainImageToBuffer(host, sourceImage, stagingBuffer, copyPool);
+				CopyColorImageToBuffer(host, sourceImage, extent, stagingBuffer, copyPool);
 
 			void* mapped = nullptr;
 
 			if (prepared &&
 				vkMapMemory(device, stagingMemory, 0, byteSize, 0, &mapped) == VK_SUCCESS)
 			{
-				saved = WriteMappedPixelsToPNG(mapped, host.m_Extent.width, host.m_Extent.height, sdlFormat, path);
+				saved = SaveUprightPNG(host, mapped, sdlFormat, path);
 
 				vkUnmapMemory(device, stagingMemory);
 			}
@@ -1170,6 +1334,25 @@ namespace editor
 	void MarkVulkanSwapchainDirty(editor::VulkanUIHost& host)
 	{
 		host.m_NeedsRecreate = true;
+	}
+
+	void ReleaseVulkanUISurface(editor::VulkanUIHost& host)
+	{
+		if (!host.m_IsReady || host.m_RenderDevice == nullptr)
+		{
+			return;
+		}
+
+		if (host.m_Swapchain == VK_NULL_HANDLE && host.m_Handles.m_Surface == VK_NULL_HANDLE)
+		{
+			return;
+		}
+
+		vkDeviceWaitIdle(host.m_Handles.m_Device);
+		DestroySwapchain(host);
+		render::ReleaseVulkanPresentationSurface(*host.m_RenderDevice);
+		host.m_Handles.m_Surface = VK_NULL_HANDLE;
+		CORE_LOG_INFO("vulkan ui: swapchain and presentation surface released");
 	}
 
 	u64 SyncVulkanPanelTexture(

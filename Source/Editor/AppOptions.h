@@ -64,7 +64,7 @@ namespace editor
 		META_PROPERTY(tooltip = "Demo scene to open (pbr, material, stress, showcase, empty)")
 		std::string m_Scene;
 
-		META_PROPERTY(tooltip = "SDL renderer to use: gpu, software, ...; empty = the default (software for headless runs)")
+		META_PROPERTY(tooltip = "vulkan-native, auto (Vulkan, else SDL), gpu, software; unset = auto (headless: software)")
 		std::string m_RendererName;
 
 		META_PROPERTY(tooltip = "Name of a scripted demo to run")

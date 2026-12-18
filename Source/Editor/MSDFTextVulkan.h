@@ -9,6 +9,7 @@
 
 #pragma once
 
+#include "Editor/PreRotation.h"
 #include "Render/Vulkan/VulkanPresentation.h"
 #include "UI/MSDFText.h"
 
@@ -23,6 +24,8 @@ namespace editor
 	{
 		render::VulkanPresentationHandles m_Handles;
 		VkFormat m_ColorFormat = VK_FORMAT_UNDEFINED;
+		// the swapchain's turn the pipeline was built for (VulkanPreRotation.h)
+		SurfaceRotation m_Rotation = SurfaceRotation::NONE;
 		VkImage m_Image = VK_NULL_HANDLE;
 		VkDeviceMemory m_ImageMemory = VK_NULL_HANDLE;
 		VkImageView m_ImageView = VK_NULL_HANDLE;
@@ -40,14 +43,15 @@ namespace editor
 		bool m_IsReady = false;
 	};
 
-	// Uploads `sheet` (RGBA8) and builds everything above for a swapchain of `colorFormat`. Needs the ImGui Vulkan backend initialised
-	// (the atlas is registered with it) and the compiled shaders. Idle GPU work on the queue is waited for. False (nothing is left
-	// allocated, the reason is logged) on any failure.
+	// Uploads `sheet` (RGBA8) and builds everything above for a swapchain of `colorFormat` turned by `rotation`. Needs the ImGui
+	// Vulkan backend initialised (the atlas is registered with it) and the compiled shaders. Idle GPU work on the queue is waited
+	// for. False (nothing is left allocated, the reason is logged) on any failure.
 	bool CreateMSDFVulkanText
 	(
 		MSDFVulkanText& text,
 		const render::VulkanPresentationHandles& handles,
 		VkFormat colorFormat,
+		SurfaceRotation rotation,
 		const ui::MSDFAtlas& sheet,
 		const ui::TextStyle& style
 	);
@@ -55,9 +59,10 @@ namespace editor
 	// Waits for the device, removes the atlas from the ImGui backend (still alive) and destroys everything. Safe on a half-built or empty block.
 	void DestroyMSDFVulkanText(MSDFVulkanText& text);
 
-	// Builds the pipeline again for a new swapchain format (waits for the device first, since the old pipeline may still be in
-	// flight). A no-op when `colorFormat` is the current one. False when the pipeline cannot be built: the text is then not ready.
-	bool RecreateMSDFVulkanPipeline(MSDFVulkanText& text, VkFormat colorFormat);
+	// Builds the pipeline again for a new swapchain format or turn (waits for the device first, since the old pipeline may still
+	// be in flight). A no-op when `colorFormat` and `rotation` are the current ones. False when the pipeline cannot be built: the
+	// text is then not ready.
+	bool RecreateMSDFVulkanPipeline(MSDFVulkanText& text, VkFormat colorFormat, SurfaceRotation rotation);
 
 	// The begin callback body: binds the pipeline, the transform of `drawData` and the sampler and text uniform sets on the command buffer of `state`.
 	void RecordMSDFVulkanBegin

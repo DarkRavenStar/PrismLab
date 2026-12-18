@@ -15,6 +15,8 @@
 // shader: VSCanvasWire vs vulkan1.3
 // shader: PSCanvasWire ps vulkan1.3
 
+#include "PreRotation.hlsli"
+
 struct CanvasParams
 {
 	float scale; // framebuffer pixels per graph unit
@@ -32,7 +34,7 @@ struct CanvasParams
 	uint majorDotColor;
 	uint selectionColor;
 	uint firstInstance;
-	uint reserved0;
+	uint surfaceQuarterTurns; // editor::SurfaceRotation of the swapchain (PreRotation.hlsli)
 	uint reserved1;
 };
 
@@ -74,9 +76,21 @@ struct VertexOutput
 	nointerpolation uint id : TEXCOORD0;
 };
 
+// framebufferWidth and framebufferHeight are the upright size; on a turned display the clip position is turned into the swapchain
+// image (PreRotation.hlsli)
 float4 ToClip(float2 pixel)
 {
-	return float4(pixel.x / g_P.framebufferWidth * 2.0 - 1.0, pixel.y / g_P.framebufferHeight * 2.0 - 1.0, 0.0, 1.0);
+	const float2 upright = float2(pixel.x / g_P.framebufferWidth * 2.0 - 1.0, pixel.y / g_P.framebufferHeight * 2.0 - 1.0);
+
+	return float4(SwapchainClipOfDisplayClip(upright, g_P.surfaceQuarterTurns), 0.0, 1.0);
+}
+
+// The upright framebuffer pixel under SV_Position (which is in swapchain pixels).
+float2 UprightPixel(float4 position)
+{
+	const float2 display = float2(g_P.framebufferWidth, g_P.framebufferHeight);
+
+	return DisplayPointOfSwapchainPoint(position.xy, display, g_P.surfaceQuarterTurns);
 }
 
 VertexOutput Culled()
@@ -163,7 +177,7 @@ float Span(float pixel, float center, float halfSize)
 float4 PSCanvasGrid(VertexOutput input)
 	: SV_Target
 {
-	const float2 pixel = input.clip.xy;
+	const float2 pixel = UprightPixel(input.clip);
 	const float step = g_P.scale * g_P.gridSpacing;
 	const float2 origin = float2(g_P.translateX, g_P.translateY);
 	const float2 index = round((pixel - origin) / step);
@@ -334,7 +348,7 @@ float4 PSCanvasNode(VertexOutput input)
 	: SV_Target
 {
 	const NodeRecord node = LoadNode(input.id);
-	const float2 pixel = input.clip.xy;
+	const float2 pixel = UprightPixel(input.clip);
 
 	if ((node.meta.x & NODE_REROUTE) != 0u)
 	{
@@ -419,7 +433,7 @@ float4 PSCanvasPin(VertexOutput input)
 	: SV_Target
 {
 	const PinRecord pin = LoadPin(input.id);
-	const float2 p = input.clip.xy - ToPixel(pin.geometry.xy);
+	const float2 p = UprightPixel(input.clip) - ToPixel(pin.geometry.xy);
 	const float inner = pin.geometry.w * g_P.scale;
 	const float outer = pin.geometry.z * g_P.scale;
 	const uint shape = pin.meta.x & PIN_SHAPE_MASK;
@@ -601,7 +615,7 @@ float4 PSCanvasWire(VertexOutput input)
 	: SV_Target
 {
 	const WireRecord wire = LoadWire(input.id);
-	const float2 pixel = input.clip.xy;
+	const float2 pixel = UprightPixel(input.clip);
 	const float2 a = ToPixel(wire.p01.xy);
 	const float2 b = ToPixel(wire.p01.zw);
 	const float2 c = ToPixel(wire.p23.xy);

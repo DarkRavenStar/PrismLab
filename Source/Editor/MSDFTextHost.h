@@ -73,23 +73,25 @@ namespace editor
 
 	// The same on the native Vulkan editor: the text is drawn by Shaders/MSDFTextImGui.hlsl through draw callbacks that switch the
 	// ImGui Vulkan backend's pipeline. Call it once the Vulkan device and the ImGui Vulkan backend are initialised
-	// (InitVulkanUIHost), and ShutdownMSDFTextHost BEFORE ShutdownVulkanUIHost. `colorFormat` is the swapchain format.
+	// (InitVulkanUIHost), and ShutdownMSDFTextHost BEFORE ShutdownVulkanUIHost. `colorFormat` is the swapchain format and
+	// `rotation` its turn (VulkanPreRotation.h).
 	// The same fallback rules as InitMSDFTextHost: false leaves nothing allocated and the bitmap glyphs stay.
 	bool InitMSDFTextHostVulkan
 	(
 		MSDFTextHost& host,
 		const render::VulkanPresentationHandles& handles,
 		VkFormat colorFormat,
+		SurfaceRotation rotation,
 		const MSDFFontBytes (&fonts)[MSDF_FONT_COUNT],
 		const ui::TextStyle& style,
 		jobs::JobSystem* jobs,
 		const char* cacheDirectory = nullptr
 	);
 
-	// Rebuilds the Vulkan pipeline when the swapchain format changed; call before the UI frame is recorded. A no-op (true) on other
-	// hosts. False when the pipeline could not be rebuilt: the caller must stop using the canvas backends (ui::SetMSDFText with
-	// nullptrs) before the next frame.
-	bool SyncMSDFTextVulkanFormat(MSDFTextHost& host, VkFormat colorFormat);
+	// Rebuilds the Vulkan pipeline when the swapchain format or turn changed; call before the UI frame is recorded. A no-op (true)
+	// on other hosts. False when the pipeline could not be rebuilt: the caller must stop using the canvas backends
+	// (ui::SetMSDFText with nullptrs) before the next frame.
+	bool SyncMSDFTextVulkanSwapchain(MSDFTextHost& host, VkFormat colorFormat, SurfaceRotation rotation);
 
 	// Call before destroying the renderer or the Vulkan device and ImGui backend; borrowed backends become invalid.
 	void ShutdownMSDFTextHost(MSDFTextHost& host);

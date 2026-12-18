@@ -14,6 +14,17 @@ namespace
 	{
 		return std::fabs(a - b) <= tolerance;
 	}
+
+	// every byte one unit wide, so the expected lines can be counted by hand
+	f32 MeasureOneUnitPerByte(const void*, const char*, size_t bytes)
+	{
+		return static_cast<f32>(bytes);
+	}
+
+	bool IsLine(const ui::TextLine& line, u32 begin, u32 end)
+	{
+		return line.m_Begin == begin && line.m_End == end;
+	}
 } // namespace
 
 TEST_CASE("UiWorldScreenRoundTrip")
@@ -144,4 +155,37 @@ TEST_CASE("UiCenterOn")
 	const ui::View centered = ui::CenterViewOn(view, screen, { .x = 1000.0f, .y = 500.0f });
 	const ui::Vec2 screenPosition = ui::WorldToScreen(centered, {}, { .x = 1000.0f, .y = 500.0f });
 	CHECK((IsNear(screenPosition.x, 200.0f) && IsNear(screenPosition.y, 150.0f)));
+}
+
+TEST_CASE("WrapTextLines splits at spaces and leaves the rest of the text to the last line")
+{
+	constexpr u32 MAX_LINES = 4;
+	ui::TextLine lines[MAX_LINES];
+
+	// "Texture Coordinate": 7 + 1 + 10 bytes
+	CHECK(ui::WrapTextLines("Texture Coordinate", 20.0f, MAX_LINES, MeasureOneUnitPerByte, nullptr, lines) == 1);
+	CHECK(IsLine(lines[0], 0, 18));
+
+	// "Texture" fits 8; "Coordinate" (10) is wider than a line: it takes the rest, for the caller to shorten
+	REQUIRE(ui::WrapTextLines("Texture Coordinate", 8.0f, MAX_LINES, MeasureOneUnitPerByte, nullptr, lines) == 2);
+	CHECK(IsLine(lines[0], 0, 7));
+	CHECK(IsLine(lines[1], 8, 18));
+
+	// one line allowed: the whole text, shortened by the caller
+	REQUIRE(ui::WrapTextLines("Texture Coordinate", 8.0f, 1, MeasureOneUnitPerByte, nullptr, lines) == 1);
+	CHECK(IsLine(lines[0], 0, 18));
+
+	// several words per line, and the last line takes what is left even when it is too wide
+	REQUIRE(ui::WrapTextLines("A B C D E", 3.0f, 2, MeasureOneUnitPerByte, nullptr, lines) == 2);
+	CHECK(IsLine(lines[0], 0, 3));
+	CHECK(IsLine(lines[1], 4, 9));
+
+	// spaces at the start of a line are skipped
+	REQUIRE(ui::WrapTextLines("  Mix  Color", 5.0f, MAX_LINES, MeasureOneUnitPerByte, nullptr, lines) == 2);
+	CHECK(IsLine(lines[0], 2, 5));
+	CHECK(IsLine(lines[1], 7, 12));
+
+	// nothing to draw
+	CHECK(ui::WrapTextLines("", 8.0f, MAX_LINES, MeasureOneUnitPerByte, nullptr, lines) == 0);
+	CHECK(ui::WrapTextLines("   ", 8.0f, MAX_LINES, MeasureOneUnitPerByte, nullptr, lines) == 0);
 }

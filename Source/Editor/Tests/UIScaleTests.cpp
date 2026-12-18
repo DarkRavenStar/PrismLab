@@ -272,9 +272,37 @@ TEST_CASE("WindowAsksForTheGPURendererWhereItIsTheDefault")
 	CHECK(std::strcmp(editor::PickRendererName(nullptr, false, true), editor::GPU_RENDERER_NAME) == 0);
 
 	CHECK(editor::PickRendererName(nullptr, false, false) == nullptr); // desktop window: SDL's default
+
+	// "auto" already tried native Vulkan: it picks like no name
+	CHECK(std::strcmp(editor::PickRendererName(editor::AUTO_RENDERER_NAME, true, true), editor::SOFTWARE_RENDERER_NAME) == 0);
+	CHECK(std::strcmp(editor::PickRendererName(editor::AUTO_RENDERER_NAME, false, true), editor::GPU_RENDERER_NAME) == 0);
+	CHECK(editor::PickRendererName(editor::AUTO_RENDERER_NAME, false, false) == nullptr);
 #ifdef __ANDROID__
 	CHECK(editor::IS_GPU_RENDERER_DEFAULT);
 #else
 	CHECK(!editor::IS_GPU_RENDERER_DEFAULT);
 #endif
+}
+
+TEST_CASE("RendererChoiceStartsAWindowOnNativeVulkanAndFallsBackOnlyWhenNotNamed")
+{
+	// a window with no renderer named, or "auto": native Vulkan first
+	CHECK(editor::ShouldTryNativeVulkan(nullptr, false, false));
+	CHECK(editor::ShouldTryNativeVulkan(editor::AUTO_RENDERER_NAME, false, false));
+	CHECK(editor::ShouldTryNativeVulkan(editor::AUTO_RENDERER_NAME, true, false));
+
+	// a headless run without a name keeps "software"; another named SDL renderer is kept
+	CHECK_FALSE(editor::ShouldTryNativeVulkan(nullptr, true, false));
+	CHECK_FALSE(editor::ShouldTryNativeVulkan(editor::GPU_RENDERER_NAME, false, false));
+	CHECK_FALSE(editor::ShouldTryNativeVulkan(editor::SOFTWARE_RENDERER_NAME, false, false));
+
+	// after native Vulkan failed to start by default, the second start is on SDL
+	CHECK_FALSE(editor::ShouldTryNativeVulkan(nullptr, false, true));
+	CHECK_FALSE(editor::ShouldTryNativeVulkan(editor::AUTO_RENDERER_NAME, false, true));
+
+	// a named "vulkan-native" is always native Vulkan and never falls back
+	CHECK(editor::ShouldTryNativeVulkan(editor::NATIVE_VULKAN_RENDERER_NAME, true, true));
+	CHECK_FALSE(editor::MayFallBackFromNativeVulkan(editor::NATIVE_VULKAN_RENDERER_NAME));
+	CHECK(editor::MayFallBackFromNativeVulkan(nullptr));
+	CHECK(editor::MayFallBackFromNativeVulkan(editor::AUTO_RENDERER_NAME));
 }

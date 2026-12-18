@@ -38,6 +38,8 @@ The Android build also uses the Android SDK and NDK and the Gradle wrapper that 
 
 ## Notes
 
+- **DirectX Shader Compiler**: The LLVM-based [DXC project](https://github.com/microsoft/DirectXShaderCompiler) is distributed under the University of Illinois Open Source License; see its [licence](https://github.com/microsoft/DirectXShaderCompiler/blob/main/LICENSE.TXT).
+  The Windows editor zip includes `dxcompiler.dll` when the build or the Vulkan SDK has it; `dxil.dll` is not shipped (the editor uses the one of an installed Windows SDK).
 - **Tracy (`v0.14.1`)**:
   - Upstream [wolfpld/tracy](https://github.com/wolfpld/tracy), Copyright (c) 2017–2026 Bartosz Taudul
   - Bundles `libbacktrace` (BSD-3-Clause, [LICENSE](../ThirdParty/tracy/public/libbacktrace/LICENSE)) and `rpmalloc` (public domain)

@@ -301,7 +301,7 @@ They never include a header from the application modules; `Tools/check_layers.py
 
 | Option | Default | Effect |
 |---|---|---|
-| `PRISMLAB_BUILD_APPS` | `ON` (`OFF` in `ohos-arm64`) | build the editor, the CLI and the renderer tool |
+| `PRISMLAB_BUILD_APPS` | `ON` (`OFF` in `ohos-arm64` and `ohos-x86_64`) | build the editor, the CLI and the renderer tool |
 | `PRISMLAB_BUILD_TESTS` | `ON` (`OFF` in the Android and OpenHarmony presets) | build the tests (engine tests included) |
 | `PRISMLAB_ENABLE_GLSLANG` | `ON` | build the in-process SPIR-V fallback (including Android and OpenHarmony); requires the glslang submodule |
 | `PRISMLAB_REQUIRE_DXC` | `OFF` | a missing DXC fails the shader step instead of skipping it, and fails the DXC tests of `prismlab_material_tests` |

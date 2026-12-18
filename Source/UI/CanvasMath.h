@@ -120,4 +120,28 @@ namespace ui
 	// Bytes of the prefix of the NUL-terminated UTF-8 `text` that is at most `maxBytes` long and never ends inside a multibyte
 	// character (a cut in front of a continuation byte backs up to the character's first byte).
 	size_t UTF8PrefixLength(const char* text, size_t maxBytes);
+
+	// One line of wrapped text: bytes [m_Begin, m_End) of the text.
+	struct TextLine
+	{
+		u32 m_Begin = 0;
+		u32 m_End = 0;
+	};
+
+	// The width of `bytes` bytes of `text` (not NUL-terminated there), as the caller's font draws them.
+	using MeasureTextFunction = f32 (*)(const void* context, const char* text, size_t bytes);
+
+	// Greedy word wrap of the NUL-terminated `text` into at most `maxLines` (>= 1) lines of whole words no wider than
+	// `maxWidth`, split at spaces. The last line takes all the text that is left, so the caller shortens it with an
+	// ellipsis when it is too wide; so does a line whose first word is wider than `maxWidth`, which ends the wrap. `lines`
+	// has room for `maxLines`; returns the number of lines (0 for an empty or all-space text).
+	u32 WrapTextLines
+	(
+		const char* text,
+		f32 maxWidth,
+		u32 maxLines,
+		MeasureTextFunction measure,
+		const void* context,
+		TextLine* lines
+	);
 } // namespace ui

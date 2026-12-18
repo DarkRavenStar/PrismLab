@@ -372,6 +372,7 @@ namespace editor
 		editor::MSDFTextHost& host,
 		const render::VulkanPresentationHandles& handles,
 		VkFormat colorFormat,
+		SurfaceRotation rotation,
 		const MSDFFontBytes (&fonts)[MSDF_FONT_COUNT],
 		const ui::TextStyle& style,
 		jobs::JobSystem* jobs,
@@ -381,7 +382,7 @@ namespace editor
 		host = editor::MSDFTextHost{};
 		bool isBuilt[MSDF_FONT_COUNT] = {};
 		bool isReady = BuildSheet(host, fonts, jobs, cacheDirectory, isBuilt) &&
-			CreateMSDFVulkanText(host.m_Vulkan, handles, colorFormat, host.m_Sheet, style);
+			CreateMSDFVulkanText(host.m_Vulkan, handles, colorFormat, rotation, host.m_Sheet, style);
 
 		if (!isReady)
 		{
@@ -404,14 +405,14 @@ namespace editor
 		return true;
 	}
 
-	bool SyncMSDFTextVulkanFormat(editor::MSDFTextHost& host, VkFormat colorFormat)
+	bool SyncMSDFTextVulkanSwapchain(editor::MSDFTextHost& host, VkFormat colorFormat, editor::SurfaceRotation rotation)
 	{
 		if (!host.m_Vulkan.m_IsReady)
 		{
 			return true;
 		}
 
-		return RecreateMSDFVulkanPipeline(host.m_Vulkan, colorFormat);
+		return RecreateMSDFVulkanPipeline(host.m_Vulkan, colorFormat, rotation);
 	}
 
 	void ShutdownMSDFTextHost(editor::MSDFTextHost& host)

@@ -6,10 +6,13 @@
        python -IB Tools/package_release.py --selftest                     checks the helpers below; builds and packs nothing
 
 Windows x64 writes
-    <out>/prismlab-tools-win-x64.zip    prismlab_lint.exe, codeformat.exe, metagen.exe, README.txt
+    <out>/prismlab-tools-win-x64.zip    prismlab_lint.exe, codeformat.exe, metagen.exe, README.txt, LICENSE.txt, THIRD_PARTY_NOTICES.md
     <out>/prismlab-editor-win-x64.zip   prismlab_editor.exe, prismlab_cli.exe, the DLLs built next to them (SDL3.dll, dxcompiler.dll,
-                                        dxil.dll when the build or the SDK has them), fonts/, tours/, shaders, Assets/, Examples/
-Linux x64 writes <out>/prismlab-tools-linux-x64.tar.gz (the same three tools); the editor is Windows only here.
+                                        dxil.dll when the build or the SDKs have them), fonts/, tours/, shaders, Assets/, Examples/,
+                                        README.txt, LICENSE.txt, THIRD_PARTY_NOTICES.md
+Linux x64 writes <out>/prismlab-tools-linux-x64.tar.gz (the same three tools and files); the editor is Windows only here.
+Every archive carries the repository's LICENSE and Docs/THIRD_PARTY_NOTICES.md; packing fails when either is missing.
+dxil.dll (the DXIL signer) is packed beside the editor when found, so a machine without a Windows SDK still signs live DXIL.
 Both write <out>/SHA256SUMS.txt (name it with --sums-name when two machines upload to one release).
 
 The builds are the repository's own: Tools/Lint, Tools/CodeFormat/Formatter and Tools/Metagen from their folders (tests off), and
@@ -46,6 +49,8 @@ RUNTIME_DLL_SUFFIX = ".dll"
 GPU_SKIP_EXIT_CODE = 77  # CTest's convention in this repository: no GPU or shaders here, not a failure
 # Optional runtime files of the editor: copied when found (build folder, then the SDKs), reported when not.
 OPTIONAL_DLLS = ("dxcompiler.dll", "dxil.dll")
+# Licence files every archive carries: (name in the archive, path below the root).
+NOTICE_FILES = (("LICENSE.txt", "LICENSE"), ("THIRD_PARTY_NOTICES.md", "Docs/THIRD_PARTY_NOTICES.md"))
 # Run order of the smoke test: (archive key, program, arguments).
 SMOKE_RUNS = (
     ("tools", "prismlab_lint" + EXE, ["--version", "--root", "."]),  # without --root it looks for a repository and exits 2
@@ -171,6 +176,7 @@ metagen{exe}         reflection and table code generator                 metagen
 
 Run them from a PrismLab checkout (they read its .codeformat, lint_rules.toml and sources), or point them at any folder.
 Nothing is installed: the programs are standalone, put this folder on PATH if you like.
+LICENSE.txt is the licence of these programs; THIRD_PARTY_NOTICES.md lists the licences of the code they include.
 Windows: if a program reports a missing VCRUNTIME140.dll or MSVCP140.dll, install the Microsoft Visual C++ Redistributable 2015-2022 (x64):
 https://aka.ms/vs/17/release/vc_redist.x64.exe
 Check the download with SHA256SUMS.txt:  certutil -hashfile <archive> SHA256   (PowerShell: Get-FileHash <archive>)
@@ -186,9 +192,20 @@ fonts/ tours/         read by the editor from beside the executable; keep them n
 
 Requires the Microsoft Visual C++ Redistributable 2015-2022 (x64), https://aka.ms/vs/17/release/vc_redist.x64.exe, when VCRUNTIME140.dll
 or MSVCP140.dll is reported missing. Keep the DLLs next to the executables. Check the editor without a window:  prismlab_editor.exe --smoke --scene material
-A GPU with Vulkan or Direct3D 12 is needed for the GPU renderer; without one the editor falls back to the software renderer.
+The editor draws with Vulkan 1.3 when the GPU has it, else through an SDL renderer (Docs/RUNNING.md, --renderer).
+dxcompiler.dll and dxil.dll compile and sign live materials for Direct3D 12; an installed Windows SDK's dxil.dll is used first.
+LICENSE.txt is the licence of PrismLab; THIRD_PARTY_NOTICES.md lists the licences of the libraries, fonts and assets it includes.
 Check the download with SHA256SUMS.txt:  Get-FileHash <archive> -Algorithm SHA256
 """
+
+
+def add_notices(entries, top, root=ROOT):
+    """Add NOTICE_FILES below `top`; raises PackagingError when one is missing (an archive never ships without its licences)."""
+    for archive_name, relative in NOTICE_FILES:
+        path = root / relative
+        if not path.is_file():
+            raise PackagingError(f"{path} not found: every archive carries the licence and the third-party notices")
+        entries[f"{top}/{archive_name}"] = path
 
 
 def tools_entries():
@@ -196,6 +213,7 @@ def tools_entries():
     entries = {}
     for folder, _w, program in TOOLS:
         entries[f"{top}/{program}{EXE}"] = find_tool(folder, program)
+    add_notices(entries, top)
     return top, entries
 
 
@@ -221,6 +239,7 @@ def editor_entries():
         add_tree(entries, sub, f"{top}/{sub.name}")
     for folder in ("Assets", "Examples"):
         add_tree(entries, ROOT / folder, f"{top}/{folder}")
+    add_notices(entries, top)
     prefix = f"{top}/shaders/".lower()  # Windows folders are case-insensitive
     if not any(name.lower().startswith(prefix) and name.lower().endswith(SHADER_BLOB_SUFFIXES) for name in entries):
         raise PackagingError(f"no compiled shaders ({' / '.join(SHADER_BLOB_SUFFIXES)}) in {bin_dir / 'shaders'}: build the msvc-release preset "
@@ -290,6 +309,10 @@ def smoke_test(archives):
             raise PackagingError(f"smoke folder {scratch} is inside the repository")
         say(f"smoke test folder: {scratch}")
         folders = {key: unpack(path, scratch / key) for key, path in archives.items()}
+        for key, folder in folders.items():
+            for archive_name, _relative in NOTICE_FILES:
+                if not (folder / archive_name).is_file():
+                    raise PackagingError(f"smoke: {archive_name} is not in the {key} archive")
         for key, program, arguments in SMOKE_RUNS:
             if key not in folders:
                 continue
@@ -334,6 +357,15 @@ def selftest():
         (Path(folder) / "sub" / "x.txt").write_text("x")
         add_tree(tree, Path(folder) / "sub", "top/sub")
         expect("add_tree names", list(tree) == ["top/sub/x.txt"])
+        notices = {}
+        add_notices(notices, "top")
+        expect("the licence and the notices of the repository are packed", sorted(notices) == ["top/LICENSE.txt", "top/THIRD_PARTY_NOTICES.md"])
+        try:
+            add_notices({}, "top", root=Path(folder))
+            expect("a missing licence stops packing", False)
+        except PackagingError:
+            pass
+    expect("dxcompiler.dll and dxil.dll are packed when found", set(OPTIONAL_DLLS) == {"dxcompiler.dll", "dxil.dll"})
     expect("clean PATH has no repository", str(ROOT) not in clean_environment()["PATH"])
     for failure in failures:
         print("FAIL:", failure)

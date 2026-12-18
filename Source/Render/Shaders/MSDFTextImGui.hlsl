@@ -6,17 +6,23 @@
 //   set 2 binding 0  uniform buffer, ui::TextUniforms (ours; the layout adds it after the backend's two sets)
 //   push constants   scale (xy) then translate (zw) of the vertex stage, offset 0
 // Vertex input is ImDrawVert (position, uv, RGBA8 colour at locations 0, 1, 2). The fragment code is ShadeText of MSDFTextShading.hlsli.
+// On a turned display the vertex shader turns each position like the backend's own draws (PreRotation.hlsl, PreRotation.hlsli);
+// the turn is a specialisation constant, one pipeline per rotation (MSDFTextVulkan.cpp).
 //
-// shader: VSMsdfTextImGui vs
-// shader: PSMsdfTextImGui ps
+// shader: VSMsdfTextImGui vs vulkan1.3
+// shader: PSMsdfTextImGui ps vulkan1.3
 
 #include "MSDFTextConstants.hlsli"
+#include "PreRotation.hlsli"
 
 struct ImGuiPushConstants
 {
 	float2 scale;
 	float2 translate;
 };
+
+// editor::SurfaceRotation of the swapchain (VK_SPECIALIZATION constant 0, set by MSDFTextVulkan.cpp)
+[[vk::constant_id(0)]] const uint SURFACE_QUARTER_TURNS = 0;
 
 [[vk::push_constant]] ImGuiPushConstants g_Push;
 [[vk::binding(0, 0)]] Texture2D g_Atlas;
@@ -41,7 +47,7 @@ struct ImGuiVertexOutput
 ImGuiVertexOutput VSMsdfTextImGui(ImGuiVertexInput input)
 {
 	ImGuiVertexOutput output;
-	output.clip = float4(input.position * g_Push.scale + g_Push.translate, 0.0, 1.0);
+	output.clip = ImGuiClipOfPosition(input.position, g_Push.scale, g_Push.translate, SURFACE_QUARTER_TURNS);
 	output.color = input.color;
 	output.uv = input.uv;
 
