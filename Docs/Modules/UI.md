@@ -41,7 +41,7 @@ bool ok = ui::BuildMSDFAtlas(fontBytes, fontSize, ui::FontSettings{}, &jobSystem
   - the file holds the pixels, the glyph table and the kerning pairs, tagged with a key (the font's bytes and every setting that changes the atlas, XXH3) and ended by an XXH3 footer
   - a matching file is loaded instead of baked; a cut, damaged, other-version or other-key file is baked again and replaced (written as `<file>.tmp`, then renamed)
   - the editor keeps the files of its three faces in the preference folder (`SDL_GetPrefPath`); the tests use a temporary folder
-  - the three faces: about 140 ms to bake on 3 workers, about 2 ms to load
+  - the three faces: about 140 ms to bake on 3 workers, about 2 ms to load (measured before 2026-12-18, not repeated)
 - `atlas.m_Pixels` is an RGBA8 image of `m_Width` x `m_Height` texels. Upload it as a **linear** texture (UNORM, not sRGB): the channels are distances, not colours.
 - Example size: 191 glyphs in a 512 x 512 atlas.
 - Kerning comes from stb_truetype for both loaders: the legacy `kern` table and GPOS pair adjustments.

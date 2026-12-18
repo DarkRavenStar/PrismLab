@@ -15,7 +15,9 @@ Author OpenPBR node graphs, compile them live to HLSL (DXIL and SPIR-V), inspect
 
 ## Quick start
 
-Prerequisites: C++20 compiler (MSVC 2022, Clang, or GCC), CMake 3.22+ (3.25+ for CMake Presets), Git, Python 3, and the Vulkan SDK (for DXC shader compilation and GPU validation). See [Docs/BUILDING.md](Docs/BUILDING.md#prerequisites) for details.
+Prerequisites: C++20 compiler (MSVC 2022, Clang, or GCC), CMake 3.22+ (3.25+ for CMake Presets), Ninja (the Linux and single-config presets use it), Git, Python 3, and the Vulkan SDK (for DXC shader compilation and GPU validation). See [Docs/BUILDING.md](Docs/BUILDING.md#prerequisites) for details.
+
+Replace `<repository URL>` with the repository address before running these commands.
 
 ```sh
 git clone --recursive <repository URL> prismlab
@@ -38,14 +40,25 @@ ctest --test-dir build -C Release --output-on-failure
 
 ### Option 3: CMake Presets CLI
 
+On Windows, use a Visual Studio developer command prompt with Ninja on `PATH` for the `msvc` preset.
+
 ```sh
 cmake --list-presets
-cmake --preset <preset>
-cmake --build --preset <preset>
-ctest --preset <preset>
+
+# Windows, Visual Studio
+cmake --preset msvc
+cmake --build --preset msvc-release
+ctest --preset msvc-release
+
+# Linux
+cmake --preset linux-gcc
+cmake --build --preset linux-gcc
+ctest --preset linux-gcc
 ```
 
-Start the editor once built:
+The configure, build and test preset names are not always the same (`msvc` is the configure preset of the build and test preset `msvc-release`); `cmake --list-presets=build` and `=test` list the exact names.
+
+Start the editor once built with the standard CMake commands on Windows (preset builds use their own `build/<preset>` directory):
 
 ```sh
 ./build/bin/Release/prismlab_editor --scene pbr

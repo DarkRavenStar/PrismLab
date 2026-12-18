@@ -1,6 +1,8 @@
 # Source/Render (`render::`)
 
-The renderer: a GPU device with two backends, native Vulkan 1.3 and SDL GPU.
+The renderer has native Vulkan 1.3 and SDL GPU backends; SDL GPU supports Vulkan and Direct3D 12 drivers.
+By default it tries native Vulkan first and falls back to SDL GPU with SDL's choice of driver.
+Use `--backend vulkan` for native Vulkan only, `--backend sdlgpu-vulkan` for SDL GPU on Vulkan, or `--backend direct3d12` for SDL GPU on Direct3D 12; `--backend sdlgpu` lets SDL choose its driver.
 It also has material preview, a golden test, instance tables, CPU culling, sort keys, a draw stream and stats.
 Numbers: [Benchmarks/Render.md](../Benchmarks/Render.md).
 
@@ -423,10 +425,8 @@ The viewer uploads the cube as RG11B10F (red, green and blue, no sign, negative 
 The environment is the procedural sky, an equirectangular Radiance `.hdr` image or an OpenEXR file (`LoadEnvironmentCube` picks the decoder from the bytes).
 OpenEXR files load through tinyexr ([ThirdParty/tinyexr](../../ThirdParty/tinyexr/README.md), `DecodeEXRImage`), but only with the compressions tinyexr knows: none, RLE, ZIPS, ZIP and PIZ.
 An EXR with more than `MAX_DECODED_IMAGE_PIXELS` pixels is refused from its header, and a DWAA, DWAB, B44 or PXR24 file is refused with a message that names its compression.
-The default showcase lighting is the CC0 studio environment (`FindStudioEnvironment`): `Assets/studio.exr` is DWAB compressed and tinyexr cannot read it, so the renderer ships a lossless ZIP re-encode of the same picture and looks for that first.
-That copy is `Source/Render/Environments/studio.exr`: the CC0 "studio" HDRI from Blender's studio lights (1024 x 512, equirectangular, linear Rec.709, brightest texel about 118), stored with ZIP compression and half floats (1.5 MB instead of 98 KB).
-DWAB decodes to half floats, so the conversion is lossless; [Environments/convert_exr.py](../../Source/Render/Environments/convert_exr.py) re-encodes a file and checks that no texel changed.
-Re-encoding `Assets/studio.exr` in place with that script makes the copy unnecessary.
+The default showcase lighting is the CC0 studio environment (`FindStudioEnvironment`): `Assets/studio.exr`, the CC0 "studio" HDRI from Blender's studio lights (1024 x 512, equirectangular, linear Rec.709, brightest texel about 118), stored with ZIP compression and half floats (1.5 MB), which tinyexr reads.
+The original is DWAB compressed (98 KB), which tinyexr cannot read; DWAB decodes to half floats, so the ZIP conversion is lossless, and [Environments/convert_exr.py](../../Source/Render/Environments/convert_exr.py) re-encodes a file and checks that no texel changed.
 `prismlab_render --env studio` (the default of `--viewer`) uses it and falls back to the procedural sky, with a message, when no file is found.
 The test `TheStudioEnvironmentLoadsAsHdrLight` ([Tests/IBLTests.cpp](../../Source/Render/Tests/IBLTests.cpp)) loads it, so the ZIP path is covered.
 `PBR.hlsl` reads base colour, metal-rough, normal, occlusion and emissive textures.
@@ -932,10 +932,9 @@ To refresh the golden after an intended shading change: `prismlab_render --golde
 The renderer has these limits:
 
 - The preview and the stress path use one opaque pipeline with colour, metallic and roughness. The model viewer draws glTF materials (see above).
-- One frame is in flight: the device waits for the GPU each frame.
 - GPU-driven culling is opt-in (`Renderer::m_CullMode`), not the default. A scene with more than `MAX_CULL_ROWS` instance rows (4194240) is culled on the CPU.
 - Placed-resource aliasing exists only on native Vulkan. SDL GPU has pool reuse.
-- The native backend renders offscreen only, with no swapchain yet. By default its barriers are full memory barriers at pass boundaries; the planned transitions above are behind a switch.
+- Native Vulkan uses planned transitions by default; the full barrier path can be selected with `PRISMLAB_PLANNED_BARRIERS=0`.
 - The editor draws the model viewer, the stress view and the material preview one after another on its one GPU device, each in frames of its own, and shows their pictures by reading them back to the CPU.
 - Native Vulkan and SDL GPU share one device file that branches on the backend call by call.
 - Textures are compressed on the CPU.
@@ -950,8 +949,6 @@ Android: `render_core` and `render_gpu` compile.
 
 These are not built yet:
 
-- Two frames in flight, so the CPU no longer waits for the GPU every frame.
-- Planned barriers on by default on native Vulkan, once the CPU time is shown to stay within 5 % ([Benchmarks/Render.md](../Benchmarks/Render.md), "Planned barriers").
 - One draw path: the model viewer as passes of the shared renderer.
 - One backend function table in place of the per-call Vulkan and SDL GPU branches.
 - Texture encoders on GPU compute, if measurements show a need.

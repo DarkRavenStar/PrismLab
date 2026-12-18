@@ -923,6 +923,37 @@ TEST_CASE("given contents (the git index of --staged) win over the working tree"
 	CHECK(Has(report.m_Output, "Source/Log.cpp:3: printf"));
 }
 
+TEST_CASE("--changed prints every finding of the selected files even under the allowance, and judges nothing more")
+{
+	TempTree tree;
+	tree.Write("Source/Log.cpp", "void Log()\n{\n\tprintf(\"a\");\n\tprintf(\"b\");\n}\n");
+	tree.Write("Source/Other.cpp", "void Other()\n{\n\tprintf(\"c\");\n}\n");
+
+	// the allowance of 10 covers all three uses, so a plain filtered run prints none of them
+	const std::string rules = "[[regex_rules]]\nid = \"no-printf\"\ndirs = [\"Source\"]\nsuffixes = [\".cpp\"]\n"
+							  "pattern = 'printf'\nmessage = \"printf\"\nmax_uses = 10\n";
+	TomlValue document;
+	std::string error;
+	REQUIRE(ParseToml(rules, document, error));
+	REQUIRE(ValidateRules(document, tree.m_Root, false).empty());
+
+	RunOptions options;
+	options.m_Root = tree.m_Root;
+	options.m_HasFileFilter = true;
+	options.m_Files = { "Source/Log.cpp" };
+	RunReport report;
+	REQUIRE_MESSAGE(RunLint(BuildConfig(document), options, report, error), error);
+	CHECK(report.m_FailedRules == 0);
+	CHECK_FALSE(Has(report.m_Output, "Source/Log.cpp:3: printf"));
+
+	options.m_PrintAllMatches = true;
+	REQUIRE_MESSAGE(RunLint(BuildConfig(document), options, report, error), error);
+	CHECK(report.m_FailedRules == 0);
+	CHECK(Has(report.m_Output, "Source/Log.cpp:3: printf"));
+	CHECK(Has(report.m_Output, "Source/Log.cpp:4: printf"));
+	CHECK_FALSE(Has(report.m_Output, "Source/Other.cpp"));
+}
+
 TEST_CASE("nested_anonymous_namespaces counts the files codeformat's pass would change")
 {
 	TempTree tree;

@@ -4,7 +4,7 @@ Numbered steps to see everything that exists, in about 30 minutes.
 Commands are for a PowerShell terminal opened in the repository root unless it says otherwise.
 They use the `window` preset; after a build with another preset, replace `build\window` with `build\<preset>` (for example `build\msvc`).
 Steps that open a window or need your eyes are marked: check those by eye.
-Pictures that show what to expect are committed in [Docs/Screenshots](screenshots).
+Pictures that show what to expect are committed in [Docs/Screenshots](Screenshots).
 
 ## 1. Open the workspace
 
@@ -277,7 +277,7 @@ By hand, with a window and a GPU (check by eye): start `prismlab_editor --scene 
 build\window\bin\Debug\prismlab_editor.exe --scene stress --report-timing --screenshot build\screenshots\m_stress.png --after 30
 ```
 
-Expect `timing scene=stress ... visible_nodes=200` and canvas CPU time well under 1 ms (median 0.58 ms, software renderer, no window).
+Expect `timing scene=stress ... visible_nodes=200` and canvas CPU time well under 1 ms (median 0.58 ms, software renderer, no window; measured before 2026-12-18, not repeated).
 
 ## 8. Android emulator (about 4 minutes)
 

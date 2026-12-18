@@ -1,7 +1,7 @@
 # Tools/Style
 
 `.clang-format` is the machine-readable half of the code style in `Docs/Style/README.md`.
-It targets clang-format 19.1.5, which Visual Studio 2022 ships.
+It targets clang-format 19.1.5.
 `codeformat` (settings in `.codeformat`, a YAML file that reads like `.clang-format`; copied to the root by `sync.py`) adds what clang-format cannot do.
 Its keys are listed in the [formatter README](../CodeFormat/Formatter/README.md).
 Run order: `clang-format`, then `codeformat`.
@@ -25,7 +25,7 @@ Run `python -I sync.py` to update them.
 | `QualifierAlignment: Custom`, `QualifierOrder` | `friend inline static constexpr const volatile restrict`, then the type: `static constexpr const T` |
 | `AllowShortCaseLabelsOnASingleLine: true` | `case X: return y;` stays on one line |
 | `PointerAlignment: Left`, `ReferenceAlignment: Pointer` | `T* p`, `T& r` |
-| `AlignAfterOpenBracket: BlockIndent`, `BinPackArguments/Parameters: false`, `AllowAll*OnNextLine: false` | `name(` / one argument per line / `)`; codeformat pass `paren-own-line` then puts the `(` of a list with five or more arguments on its own line |
+| `AlignAfterOpenBracket: BlockIndent`, `BinPackArguments/Parameters: false`, `AllowAll*OnNextLine: false` | `name(` / one argument per line / `)`; codeformat pass `paren-own-line` can then put the `(` on its own line |
 | `AlignOperands: DontAlign`, `BreakBeforeBinaryOperators: None` | a long chain ends each line with the operator and continues one tab in |
 | `Cpp11BracedListStyle: false` | `{ 1, 2, 3 }` |
 | `AllowShortEnumsOnASingleLine: false` | one enum value per line |
@@ -37,7 +37,7 @@ clang-format cannot do these; codeformat does, as set in `.codeformat`:
 
 | Key | Layout |
 |---|---|
-| `ParenOwnLine`, `ParenOwnLineMinArguments: 1` | `(` on its own line for a call or declaration that wraps past the column limit (one argument or more); a list that fits on one line keeps `name(`, and so does a definition with a body |
+| `ParenOwnLine`, `ParenOwnLineMinArguments: 0` | `(` on its own line for a multi-line call, declaration or macro |
 | `TrailingComma` | a comma after the last element of a multi-line braced list |
 | `BraceOwnLine` | `{` of a multi-line initializer after `=` or `return` on its own line |
 | `ExpandInitializer` | a one-line designated initializer with three or more fields, a one-line list that holds a braced list and a 4 x 4 matrix are expanded |
@@ -59,7 +59,6 @@ Neither tool enforces these (some are left to the author on purpose):
 - member prefix, function naming, field order, file header (checked in review)
 - `struct Tag {};` on one line (clang-format splits the brace)
 - where a wrapped right-hand side starts (`AssignmentRhsOwnLine: false`)
-- blank lines between steps (`BlankBetweenBlocks` and `BlankLineGroups` are off)
 
 ## Test
 

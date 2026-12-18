@@ -30,7 +30,7 @@ Key features:
 - Build-time reflection from `META_STRUCT`, `META_ENUM`, `META_PROPERTY` and `.meta` tables.
 - HLSL structs for GPU data: `metagen_target(... HLSL_HEADER GpuStructs.generated.hlsli)` writes every struct tagged `.Hlsl = true` into one include.
 - Layout checks: the generated C++ `static_assert`s each member offset and the total size against the HLSL layout.
-- Speed: 2.6 ms warm and 18.8 ms cold over 64 input files, measured in process ([BENCHMARKS.md](../Tools/Metagen/BENCHMARKS.md)).
+- Speed: 2.6 ms warm and 18.8 ms cold over 64 input files (2026-11-01); 2000 synthetic headers: 175-182 ms warm and 1.73 s cold (2026-12-18), measured in process ([BENCHMARKS.md](../Tools/Metagen/BENCHMARKS.md)).
 
 By hand, for example to check that generated files are up to date:
 

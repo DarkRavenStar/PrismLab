@@ -29,6 +29,8 @@ namespace prismlint
 		// repository-relative paths (forward slashes) the run is limited to; used when m_HasFileFilter
 		std::vector<std::string> m_Files;
 		bool m_HasFileFilter = false;
+		// Print matches within allowances as well, without changing the judgement.
+		bool m_PrintAllMatches = false;
 		// texts read instead of the file on disk, by repository-relative path (--staged: the git index), used when m_HasContents
 		std::map<std::string, std::string> m_Contents;
 		bool m_HasContents = false;

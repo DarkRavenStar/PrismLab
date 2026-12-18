@@ -107,9 +107,11 @@ A filled `environment` block looks like this (the folders are made up):
 ### Building with zig (Windows target)
 
 We do not usually compile with zig.
-The `zig` preset (`cmake/toolchain/zig.cmake`) targets `x86_64-windows-gnu`, a Windows build with the zig clang compiler and no Visual Studio or MinGW install. For Linux use the `linux-gcc` or `linux-clang` presets (in WSL, a container or a Linux machine). To use it: install zig, set `ZIG_ROOT` (or put `zig` on `PATH`), then follow the commands under [zig](#zig) in the Windows section.
+The `zig` preset (`Cmake/Toolchain/zig.cmake`) targets `x86_64-windows-gnu`, a Windows build with the zig clang compiler and no Visual Studio or MinGW install. For Linux use the `linux-gcc` or `linux-clang` presets (in WSL, a container or a Linux machine). To use it: install zig, set `ZIG_ROOT` (or put `zig` on `PATH`), then follow the commands under [zig](#zig) in the Windows section.
 
 ## Getting the source
+
+Replace `<repository URL>` with the repository address before running these commands.
 
 ```powershell
 git clone --recursive <repository URL> prismlab

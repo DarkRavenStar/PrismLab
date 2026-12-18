@@ -26,7 +26,7 @@ python -IB Tools/package_release.py --out dist --skip-build     # pack what is a
 - `prismlab-tools-linux-x64.tar.gz`: the three tools (Linux job).
 - `SHA256SUMS.txt`: `sha256sum -c` format.
 
-Packaging rules: the Windows jobs run on `windows-2022` because the presets use the `Visual Studio 17 2022` generator (`windows-latest` now ships Visual Studio 2026).
+Packaging rules: the Windows jobs run on `windows-2022`.
 The packager never packs a path with a `Debug` folder, and it fails (never falls back to raw HLSL) when the editor build has no compiled `.spv` or `.dxil` shaders in `shaders/`.
 On Linux each tool is configured directly with `cmake -G Ninja -DCMAKE_BUILD_TYPE=Release` (no preset needed).
 The programs link the dynamic C runtime: users need the Microsoft Visual C++ Redistributable 2015-2022 (x64), <https://aka.ms/vs/17/release/vc_redist.x64.exe>, if `VCRUNTIME140.dll` or `MSVCP140.dll` is reported missing; both `README.txt` files say so.

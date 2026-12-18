@@ -412,8 +412,8 @@ Its thread-local slot then keeps the destroyed system's id, so it finds its inde
 - Destroying the system drops jobs still queued: wait on your counters first.
 - Inside an `IsolationScope`, a push onto a full ring still runs the job on the submitter: only that thread may take a job of its region.
 - A full blocking or background queue still runs the job on the caller.
-- A thread in `Wait` runs other jobs, spins and yields; it never sleeps, so a long wait with nothing to run keeps a core busy.
-- Planned, not built: a wait that sleeps after spinning, jobs that start after another job finishes, and a queue for work that must run on the main thread.
+- With `JobWaitType::HELP`, a thread in `Wait` runs other jobs, spins and yields, so a long wait with nothing to run keeps a core busy.
+- Future work includes a wait that sleeps after spinning, job dependencies, and a queue for work that must run on the main thread.
 - `JobQueueType::SHARED_RING_BUFFER` cannot run jobs that submit and wait, as in recursive fork-join.
   Help-while-wait takes the oldest job, so the stack grows with the number of queued jobs ([Benchmarks/Jobs.md](../Benchmarks/Jobs.md), "Known limits").
 - Zone names are string literals.

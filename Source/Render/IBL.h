@@ -97,13 +97,11 @@ namespace render
 		bool isSmooth = false
 	);
 
-	// The bundled studio environment: a CC0 equirectangular OpenEXR, the default showcase lighting of the viewer and of the render
-	// tool; the procedural sky stays the fallback when no file can be found or read. Two paths relative to the repository root:
-	// the lossless ZIP re-encode next to the renderer (Docs/Modules/Render.md), and the DWAB compressed original in
-	// Assets/, which the vendored tinyexr cannot read; it works once that file is re-encoded in place.
+	// The bundled studio environment: a CC0 equirectangular OpenEXR (ZIP compressed half floats, which the vendored tinyexr
+	// reads), the default showcase lighting of the viewer and of the render tool; the procedural sky stays the fallback when no
+	// file can be found or read. The path is relative to the repository root.
 	inline constexpr std::string_view STUDIO_ENVIRONMENT_PATHS[] =
 	{
-		"Source/Render/Environments/studio.exr",
 		"Assets/studio.exr",
 	};
 

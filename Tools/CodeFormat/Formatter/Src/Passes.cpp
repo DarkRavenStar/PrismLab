@@ -427,7 +427,8 @@ namespace codeformat
 				{
 					return false; // a statement outside any lambda: a body
 				}
-				else if (p == '{' && !AcceptInnerBrace(source, tokens, b, prev, before, scan))
+
+				if (p == '{' && !AcceptInnerBrace(source, tokens, b, prev, before, scan))
 				{
 					return false;
 				}
@@ -605,7 +606,8 @@ namespace codeformat
 				{
 					continue;
 				}
-				else if (c == '<' && t > 0 && tokens.m_Types[t - 1] == TokenType::IDENTIFIER)
+
+				if (c == '<' && t > 0 && tokens.m_Types[t - 1] == TokenType::IDENTIFIER)
 				{
 					++angles; // a template argument list: its commas belong to it
 				}
@@ -617,30 +619,36 @@ namespace codeformat
 				{
 					continue;
 				}
-				else if (c == '?')
+
+				if (c == '?')
 				{
 					// a ternary: an expression, its `:` is no initializer list
 					return TailKind::OTHER;
 				}
-				else if (c == '{')
+
+				if (c == '{')
 				{
 					return TailKind::BODY;
 				}
-				else if (c == ';')
+
+				if (c == ';')
 				{
 					return TailKind::BODYLESS;
 				}
-				else if (c == ',')
+
+				if (c == ',')
 				{
 					return TailKind::OTHER;
 				}
-				else if (IsLonePunctuation(source, tokens, t, ':'))
+
+				if (IsLonePunctuation(source, tokens, t, ':'))
 				{
 					return TailKind::BODY; // constructor initializer list
 				}
-				else if (IsLonePunctuation(source, tokens, t, '=') && t + 1 < tokens.Count() &&
-						 PunctuationAt(source, tokens, t - 1) != '<' && PunctuationAt(source, tokens, t - 1) != '>' &&
-						 PunctuationAt(source, tokens, t - 1) != '!')
+
+				if (IsLonePunctuation(source, tokens, t, '=') && t + 1 < tokens.Count() &&
+					PunctuationAt(source, tokens, t - 1) != '<' && PunctuationAt(source, tokens, t - 1) != '>' &&
+					PunctuationAt(source, tokens, t - 1) != '!')
 				{
 					return IsBodylessInitializer(source, tokens, t + 1) ? TailKind::BODYLESS
 						: TailKind::BODY;

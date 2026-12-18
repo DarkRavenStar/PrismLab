@@ -1,5 +1,56 @@
 # metagen benchmarks
 
+Two measured sets, newest first. Neither replaces the other: the machine, compiler and corpus differ, and both stay as facts.
+
+## Measured 2026-12-18
+
+Release build with a Release build at commit `9c78b8a6`, MSVC 14.40.33807, on Windows 11 with an Intel Core i7-14700KF (28 hardware threads) and NVIDIA RTX 4070.
+The `metagen_bench --scaling` run used 2000 synthetic headers (7031.0 KB); timings depend on the machine and file system.
+The benchmark implementation is in [Bench/Bench.cpp](Bench/Bench.cpp).
+
+Reproduce from `Tools\Metagen` after a Release build (PowerShell):
+
+```powershell
+build\msvc\Release\metagen_bench.exe --scaling build\bench-scale-2000 2000
+```
+
+### Profiles and scaling
+
+The in-memory, single-thread stage split uses the best of 5 measurements per file.
+Lex took 26.00 ms, parse 57.48 ms and emit 171.27 ms, for 254.75 ms total (7851 files/s, 27.0 MB/s).
+
+The following thread scaling results are the best of 3 runs.
+Compare reads, parses, emits and compares existing outputs; write creates outputs in an empty folder.
+
+| Threads | Compare | Write |
+|---|---|---|
+| 1 | 748.05 ms | 2878.03 ms |
+| 2 | 487.49 ms | 1840.79 ms |
+| 4 | 327.52 ms | 1524.71 ms |
+| 8 | 246.76 ms | 1492.43 ms |
+| 16 | 236.07 ms | 1522.16 ms |
+| 28 | 225.53 ms | 1616.27 ms |
+
+### Cache cases
+
+These are single runs in sequence, not medians.
+
+| Case | Time | Cache hits | Parsed | Written |
+|---|---|---|---|---|
+| Cold, no cache or outputs | 1732.07 ms | 0 | 2000 | 2001 |
+| Warm, size and time hit | 181.61 ms | 2000 | 0 | 0 |
+| Touched, content hash hit | 197.96 ms | 2000 | 0 | 0 |
+| Warm again | 175.36 ms | 2000 | 0 | 0 |
+| Cache file deleted, compare outputs | 240.03 ms | 0 | 2000 | 0 |
+| Selected outputs deleted | 972.18 ms | 889 | 1111 | 1111 |
+
+### Compile cost and batching
+
+`metagen_target(... BATCH_SIZE n)` groups generated files into translation units; the default `REFLECT_METAGEN_BATCH_SIZE` is 16 ([Metagen.cmake](../../Source/Reflect/Cmake/Metagen.cmake)).
+The [build benchmark](Bench/BuildBench/measure_build.py) measures clean builds and single-header rebuilds with different batch sizes.
+
+## Measured 2026-11-01 (earlier set, kept whole)
+
 Budgets: warm run of the repository < 10 ms, cold run < 100 ms, typical header < 1 ms.
 Measured 2026-11-01 on the machine described under "Profiles and scaling" (Windows 11, MSVC 19.40 Release build of `metagen_bench`, NTFS, nothing else running), with [Bench/Bench.cpp](Bench/Bench.cpp).
 Re-measure (PowerShell, from `Tools\Metagen` after a Release build):
@@ -9,7 +60,7 @@ build\msvc\Release\metagen_bench.exe --synthetic build\bench-syn 100
 build\msvc\Release\metagen_bench.exe build\bench-repo @inputs.txt   # inputs.txt: one header path per line
 ```
 
-## Results
+### Results
 
 In-process times of `metagen::Run` (the whole pipeline: cache, stat, read, parse, emit, write-if-changed, registry, cache file).
 
@@ -26,7 +77,7 @@ Process wall time (Python `subprocess`, 20 runs):
 
 About 8 ms of every invocation is therefore Windows process creation (and the antivirus scan of a fresh process), not metagen.
 
-## Against the budgets
+### Against the budgets
 
 | Budget | Result | Outcome |
 |---|---|---|
@@ -34,7 +85,7 @@ About 8 ms of every invocation is therefore Windows process creation (and the an
 | cold run < 100 ms | 18.8 ms (repository), 36 ms (100 headers) | met; 1000 headers take 348 ms (the repository is far from that) |
 | typical header < 1 ms | 0.06 ms per tagged header, untagged headers cost only the tag pre-scans | met; only the 200-struct fixture (57 KB, 2000 fields) takes 1.9 ms |
 
-## What the time goes to, and what changed
+### What the time goes to, and what changed
 
 - Before the change the warm path took 6.7 ms for 100 headers (67 us per file).
   `status`, `file_size`, `last_write_time` and an `exists` on the output were four file-system queries per input.
@@ -49,7 +100,7 @@ About 8 ms of every invocation is therefore Windows process creation (and the an
   Untagged headers stop after the pre-scans for `//[[` and `META_`.
 - Repeated warm runs vary (max 8.4 ms against a 2.6 ms median for the repository): Windows file-system caching and background processes, not the tool.
 
-## Profiles and scaling (2026-11-01)
+### Profiles and scaling (2026-11-01)
 
 Machine: Intel Core i7-14700KF (20 cores, 28 hardware threads), 32 GB, Samsung 990 PRO 2 TB NVMe, Windows 11 Home 10.0.26200, NTFS, Microsoft Defender on.
 Build: MSVC 19.40, Release.
@@ -154,7 +205,7 @@ It does not today, see the next tables.
   The file count, not the bytes, is therefore the likely limit.
   No disk counters were recorded.
 
-## Compile cost and batching (2026-11-02)
+### Compile cost and batching (2026-11-02)
 
 Same machine as above.
 MSVC 19.40 Release (`/O2`), Ninja, nothing else running.
@@ -221,7 +272,7 @@ Edit = one header gains a field, rebuild.
   Each test target compiles one batch object.
   The record arrays of `.meta` tables carry the file stem (`RECORDS_nodes`), so files of one target can share a translation unit.
 
-### Pre-scan for comment tags (`metagen_bench --prescan @list`, 823 real headers of engine and prismlab including thirdparty, 17.3 MB, best of 20)
+#### Pre-scan for comment tags (`metagen_bench --prescan @list`, 823 real headers of engine and prismlab including thirdparty, 17.3 MB, best of 20)
 
 | Scan | Time | Throughput | Files with a hit |
 |---|---|---|---|

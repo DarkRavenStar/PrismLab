@@ -155,7 +155,7 @@ suffixes = [".h", ".hpp", ".cpp", ".inl"]
 exempt_parts = ["ThirdParty", "thirdparty"]
 pattern = '(?:^|\n)\t* {2,}\S'
 message = "leading spaces: indent with tabs"
-max_uses = 2259
+max_uses = 2258
 
 [[regex_rules]]
 id = "no_void_cast_unused"
@@ -166,3 +166,23 @@ exempt_parts = ["ThirdParty", "thirdparty"]
 pattern = '(?:\(void\)\s*\(?\s*|static_cast<void>\s*\(\s*)[A-Za-z_]\w*\s*\)?\s*;'
 message = "(void)x: use MARK_UNUSED(x)"
 max_uses = 0
+
+[[regex_rules]]
+id = "else_after_exit"
+description = "an if block that ends in return, continue, break or throw is not followed by else: exit early and keep the main path unnested ([flow.early])"
+dirs = ["Source", "Tools/Metagen", "Tools/Common", "Tools/CodeFormat/Formatter/Src", "Tools/Lint/Src"]
+suffixes = [".h", ".hpp", ".cpp", ".inl"]
+exempt_parts = ["ThirdParty", "thirdparty"]
+pattern = '\b(?:return|continue|break|throw)\b[^;{}]*;\s*\}\s*else\b'
+message = "else after return/continue/break/throw: drop the else and let the main path continue unnested ([flow.early])"
+max_uses = 65
+
+[[regex_rules]]
+id = "call_before_null_check"
+description = "a call through a pointer is made before the same pointer is compared with nullptr a few lines later: the check comes first, the call inside it"
+dirs = ["Source", "Tools/Metagen", "Tools/Common", "Tools/CodeFormat/Formatter/Src", "Tools/Lint/Src"]
+suffixes = [".h", ".hpp", ".cpp", ".inl"]
+exempt_parts = ["ThirdParty", "thirdparty"]
+pattern = '\b([A-Za-z_]\w*)->\w+\([^;{}]*\);(?:[^\n]*\n){1,4}[^\n]*\b\1\s*(?:!=|==)\s*nullptr'
+message = "call through a pointer before its nullptr check: test the pointer first and make the call inside the check"
+max_uses = 1  # one known false positive: Source/Editor/Tests/PanelCoverageTests.cpp, the pointer is assigned again before its check

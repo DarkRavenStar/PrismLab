@@ -28,7 +28,7 @@ The [status table](#status) at the end says which parts are implemented.
 |---|---|---|
 | 0 | `Source/Core` | fixed-width types, assertions, logging, arenas and pools, generational handles, hashing, vector and matrix math |
 | 0 | `Source/Platform` | what SDL does not cover on Windows, Linux, Android and HarmonyOS: thread roles and core placement, system trace markers, thermal state, bundled-asset access, virtual memory |
-| 1 | `Source/Profile` | zones, frame marks, plots through Tracy (default); in-process zone statistics for tests and benchmarks; forwards zones and plots to `Source/Platform` trace markers |
+| 0 | `Source/Profile` | zones, frame marks, plots through Tracy (default); in-process zone statistics for tests and benchmarks; forwards zones and plots to `Source/Platform` trace markers |
 | 2 | `Source/Jobs` | work-stealing job system: jobs, counters, `ParallelFor`, help-while-wait, blocking-work lane |
 | 3a | `Source/Reflect` | generated type tables, attributes, JSON |
 | 3b | `Source/Undo` | the undo tree: steps, changes and a payload arena as plain tables, branch navigation, reflected field changes |
@@ -105,7 +105,8 @@ Every module may also use the layers below the ones it points at.
 3. Only layer 6 and above include SDL GPU or Vulkan headers, and only `Device.cpp`, `Source/Render/Vulkan` and the editor's `MSDFTextHost.cpp` call them. Only `Source/UI`, the editor and the render UI panels include Dear ImGui.
 4. Generated code depends only on `Source/Reflect` and on the header it was generated from.
 
-`Tools/check_layers.py` reads the `target_link_libraries` calls of every `CMakeLists.txt` and compares them with the layer table; `Tools/check.py` and CTest run it, so a new dependency that points up fails the check.
+`Tools/check_layers.py` inspects CMake files and compares recognized library links with the layer table; `Tools/check.py` and CTest run it.
+It also reports libraries missing from the table and its unlayered list; its text-based analysis does not recognize every possible way to construct a link.
 
 ## Ownership and context structs
 
@@ -184,7 +185,7 @@ They are standalone programs with no engine dependency and keep their own small 
 | glTF import: per-primitive processing, tangents, mesh optimisation | render core | one job range per primitive or mesh after the serial parse | implemented: [GltfImport.cpp](../Source/Render/GltfImport.cpp), [Tangents.cpp](../Source/Render/Tangents.cpp), [MeshOptimize.cpp](../Source/Render/MeshOptimize.cpp) |
 | Image decode, CPU mip generation, texture compression | render core | one job per image; `ParallelFor` over rows or block rows within a large mip | implemented: image decode in `GltfImport.cpp`, mip chains in [ModelAsset.cpp](../Source/Render/ModelAsset.cpp), block rows in [TextureCompression.cpp](../Source/Render/TextureCompression.cpp) |
 | Hi-Z reduction for occlusion culling | render core | `ParallelFor` over the rows of each level | implemented: [Occlusion.cpp](../Source/Render/Occlusion.cpp) |
-| IBL bake steps that run on the CPU (SH projection, sky tables) | render | `ParallelFor` over faces or samples | planned: [IBL.cpp](../Source/Render/IBL.cpp) runs on the calling thread |
+| IBL bake steps that run on the CPU | render | `ParallelFor` over faces or rows | implemented for source mips, prefiltering, SH projection and the BRDF table in [IBL.cpp](../Source/Render/IBL.cpp) |
 | Graph evaluation and topological work in large graphs | graph | level-by-level: nodes of one level run in parallel, levels in order | implemented as a library (`Source/Graph/GraphJobs.h`, tested in `LevelTests.cpp`); no application calls it yet |
 | Material lowering and optimisation of several materials | material | one job per material | implemented as a library (`CompileMaterials` in [CompileSystem.h](../Source/Material/CompileSystem.h), covered by tests); no application calls it yet, and the editor lowers its one material on the calling thread |
 | CPU interpreter reference images | material | `ParallelFor` over pixel rows | implemented: "material.interpret" in [CompileSystem.cpp](../Source/Material/CompileSystem.cpp) |
@@ -459,7 +460,7 @@ Metal on Apple platforms is not built and not run (there is no preset for it).
 | Platform layer (`Source/Platform`): thread roles, trace markers, thermal state, bundled assets, virtual memory | written for Windows, Linux, Android and HarmonyOS; desktop paths covered by tests; mobile paths compiled only by the mobile builds and not yet run on a device |
 | Fork-join tuning, fiber-based waits | implemented: three `ParallelForType` strategies and `JobWaitType::SUSPEND_FIBER` (benchmark set only, `ENGINE_JOBS_ENABLE_VARIANTS`); costs in `Docs/Benchmarks/Jobs.md` |
 | Blocking-work lane; shader service on it | implemented: `SubmitBlocking` (two threads by default); the shader service submits its compiles to it. File reads do not use it yet |
-| Culling, packing, draw streams, decoding and baking as jobs | partial: see the State column of "What runs as jobs"; packing, per-pass draw streams, the CPU IBL bake and file reads are planned |
+| Culling, packing, draw streams, decoding and baking as jobs | partial: see the State column of "What runs as jobs"; packing, per-pass draw streams and file reads are planned |
 | Frame task graph | not implemented |
 | Profile zone per job | implemented: each job records a zone named after `Job::m_Name` while a capture runs (`m_ShouldRecordJobZones`, on by default) |
 | Reflection of the material node catalogue and node settings | implemented |

@@ -34,7 +34,7 @@ GitHub Actions runs `check`-style jobs on every pull request and builds the rele
 ## Format check
 
 The `format` step of `check.py` runs `clang-format`, then `codeformat`, in check mode.
-It only warns about a difference unless you pass `--enforce-format`.
+It fails on a difference by default; pass `--no-enforce-format` to report differences as warnings.
 
 To check or format single files, use `codeformat`, which `check.py` builds with MSVC into `Tools/CodeFormat/Formatter/build/msvc/Release` ([without MSVC](Docs/TOOLS.md#codeformat-the-formatter) it builds with GCC into another folder):
 

@@ -52,6 +52,7 @@ namespace
 		std::filesystem::path m_Config;
 		prismlint::RunOptions m_Run;
 		bool m_IsStaged = false;
+		bool m_IsChanged = false;
 		bool m_IsBenchmark = false;
 		bool m_IsCacheOff = false;
 		bool m_IsVersion = false;
@@ -60,7 +61,8 @@ namespace
 	};
 
 	constexpr const char* USAGE =
-		"usage: prismlab_lint [--root <repo>] [--config <lint_rules.toml>] [--only rule,rule] [--file <paths...> | --staged]\n"
+		"usage: prismlab_lint [--root <repo>] [--config <lint_rules.toml>] [--only rule,rule]\n"
+		"                     [--file <paths...> | --staged | --changed]\n"
 		"                     [--update-baseline | --init-baseline] [--threads N] [--benchmark] [--no-cache] [--protocol N] [--version]\n"
 		"--no-cache neither reads nor writes Tools/bin/.lint_cache.bin (the findings of unchanged files): a full cold run.\n"
 		"--update-baseline rewrites the baselines of the selected rules (rows only shrink or go; a missing file is an error);\n"
@@ -127,10 +129,11 @@ namespace
 			return true;
 		}
 
-		if (option == "--staged" || option == "--benchmark" || option == "--no-cache" || option == "--version" ||
-			option == "--help" || option == "-h")
+		if (option == "--staged" || option == "--changed" || option == "--benchmark" || option == "--no-cache" ||
+			option == "--version" || option == "--help" || option == "-h")
 		{
 			arguments.m_IsStaged |= option == "--staged";
+			arguments.m_IsChanged |= option == "--changed";
 			arguments.m_IsBenchmark |= option == "--benchmark";
 			arguments.m_IsCacheOff |= option == "--no-cache";
 			arguments.m_IsVersion |= option == "--version";
@@ -263,6 +266,28 @@ namespace
 		return fields;
 	}
 
+	bool ReadChangedFiles(const std::filesystem::path& root, std::vector<std::string>& files, std::string& error)
+	{
+		const std::string git = "git -c core.quotepath=false -C \"" + root.string() + "\" ";
+		std::string names;
+
+		const bool isDiffRead = ReadCommand(git + "diff --name-only --diff-filter=ACMR HEAD -z", names);
+		const bool isUntrackedRead = ReadCommand(git + "ls-files --others --exclude-standard -z", names);
+
+		if (!isDiffRead || !isUntrackedRead)
+		{
+			error = "git diff HEAD / ls-files --others failed in " + root.string();
+
+			return false;
+		}
+
+		files = SplitNul(names);
+		std::sort(files.begin(), files.end());
+		files.erase(std::unique(files.begin(), files.end()), files.end());
+
+		return true;
+	}
+
 	// The staged files (added, copied, modified; a rename counts as its new path) and their texts in the git index, so an
 	// unstaged edit of the working tree cannot hide a staged violation. Paths come raw (-z, core.quotepath=false); each text
 	// is read by the blob id `git ls-files --stage` gives the path, which is what `git show :<path>` prints and needs no path
@@ -361,9 +386,10 @@ namespace
 			file = RepositoryRelative(arguments.m_Root, file);
 		}
 
-		if (arguments.m_IsStaged && arguments.m_Run.m_HasFileFilter)
+		if ((arguments.m_IsStaged && arguments.m_Run.m_HasFileFilter) ||
+			(arguments.m_IsChanged && (arguments.m_IsStaged || arguments.m_Run.m_HasFileFilter)))
 		{
-			error = "--file and --staged exclude each other";
+			error = "--file, --staged and --changed exclude each other";
 
 			return false;
 		}
@@ -374,7 +400,25 @@ namespace
 			return false;
 		}
 
-		arguments.m_Run.m_HasFileFilter |= arguments.m_IsStaged;
+		if (arguments.m_IsChanged && arguments.m_Run.m_UpdateBaseline)
+		{
+			error = "--changed cannot be combined with --update-baseline or --init-baseline";
+
+			return false;
+		}
+
+		if (arguments.m_IsChanged)
+		{
+			const bool isRead = ReadChangedFiles(arguments.m_Root, arguments.m_Run.m_Files, error);
+
+			if (!isRead)
+			{
+				return false;
+			}
+		}
+
+		arguments.m_Run.m_HasFileFilter |= arguments.m_IsStaged || arguments.m_IsChanged;
+		arguments.m_Run.m_PrintAllMatches = arguments.m_IsChanged;
 		arguments.m_Run.m_HasContents = arguments.m_IsStaged;
 
 		return true;

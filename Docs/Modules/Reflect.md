@@ -91,8 +91,6 @@ That is still much memory for a corrupt count to ask for, so check the size of u
 
 You cannot map the file and use it in place: strings and vectors are packed inline, and `ReadBinary` builds normal objects.
 
-| | Write | 118.46 / 89.15 | 0.40 / 0.39 | 300 / 227 times faster |
-| | Read | 183.23 / 175.83 | 1.39 / 1.28 | 132 / 137 times faster |
 
 The packed points are where the format pays most.
 A run of structs whose memory equals their stored form is written and read as one copy.

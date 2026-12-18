@@ -3,7 +3,7 @@
 PrismLab's C and C++ formatter, project-agnostic and opt-in.
 Pipeline: clang-format first, then `codeformat` (`(` on its own line, trailing commas, optional layout passes).
 Ported from PrismLab's `Tools/codeformat` and `Tools/vscode/prismlab-cpp`.
-PrismLab takes this repository as its `Tools/CodeFormat` submodule.
+The formatter and extension are tracked in PrismLab under `Tools/CodeFormat`.
 Names: the folder, repository, runner and docs are `CodeFormat`; the program `codeformat.exe`, the marker `.codeformat`, the extension `codeformat-cpp` and the `codeformat.*` settings stay lowercase.
 
 ## Contents
@@ -40,7 +40,7 @@ The nearest `.codeformat` above a file wins, so a subfolder can have its own; sa
 
 ## What happens without the marker
 
-A file with no `.codeformat` above it gets plain clang-format from the same formatter.
+A file with no `.codeformat` above it is left alone (no edits), unless `codeformat.formatOutsideProjects` is on: then it gets plain clang-format.
 The designated-initializer completion, hints, sort and meta-tag helpers also run only for opted-in files.
 Projects that do not want the extension as formatter keep their own `editor.defaultFormatter`.
 Limit: if the extension is the default formatter, `codeformat.format.enabled` = false removes it from the provider list.
@@ -76,6 +76,6 @@ So ordering needs no extra tool once the snippet is in `.clang-format`; convert 
 ## Differences from PrismLab
 
 - Names: `prismlab-cpp` / `prismlabCpp` became `codeformat-cpp` / `codeformat`; publisher `codeformat`.
-- Opt-in marker and per-folder server; plain clang-format fallback.
+- Opt-in marker and per-folder server; plain clang-format fallback only when `codeformat.formatOutsideProjects` is on (default off).
 - The PrismLab host suite runs as `npm run test:host:prismlab`, with `CODEFORMAT_HOST_REPO` naming the PrismLab checkout instead of `PRISMLAB_ROOT`.
 - `.clang-format` template has `NamespaceIndentation: All` (PrismLab style); use `None` if your project does not indent namespaces.

@@ -2,7 +2,7 @@
 
 Each layer in a few lines: what it is for, the smallest useful example, and where its full documentation is.
 Lower layers come first; a module may use only modules in its own or a lower layer ([ARCHITECTURE.md](ARCHITECTURE.md#layers)).
-Every engine module is a CMake target `engine::<module>`, a folder `Source/<Module>`, a namespace `<module>::`, and headers included as `#include <Module/File.h>`.
+Engine modules generally live under `Source/<Module>` and expose headers as `#include <Module/File.h>`; target names and namespaces vary by module.
 
 ## Contents
 

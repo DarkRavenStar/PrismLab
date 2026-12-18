@@ -2,7 +2,7 @@
     "name": "codeformat-cpp",
     "displayName": "PrismLab Code Formatter",
     "description": "PrismLab Code Formatter: clang-format + codeformat formatting for the shared C++ style, designated-initializer helpers, own-line layout colours, guide links and style lint. Each part can be switched off.",
-    "version": "0.2.0",
+    "version": "0.2.1",
     "publisher": "codeformat",
     "license": "UNLICENSED",
     "private": true,
@@ -78,7 +78,13 @@
                     "default": true,
                     "description": "Syntax: colours for the own-line ( and < layouts (see codeformat.syntax.layoutTokens) and clickable guide paths in comments and Markdown line links. The grammar colours (//[[meta::...]] tags, own-line <) are static and stay on. Reload the window after a change."
                 },
-                "codeformat.parts.lint": {
+                "codeformat.formatOutsideProjects": {
+        "type": "boolean",
+        "default": false,
+        "scope": "resource",
+        "description": "Format C++ files that have no .codeformat file above them with plain clang-format. Off: only projects that opted in (a .codeformat marker) are formatted, so saving any other C++ file changes nothing."
+      },
+      "codeformat.parts.lint": {
                     "type": "boolean",
                     "default": true,
                     "description": "Lint: an information mark on each range that Format Document would change, in projects with a .codeformat file. Reload the window after a change."

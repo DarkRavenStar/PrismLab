@@ -71,7 +71,7 @@ groups `(?P<x>)`, inline flags `(?i)`) is reported as an invalid pattern of that
 cd Tools\Lint
 cmake --preset msvc; cmake --build --preset msvc     # Release, /W4 /WX; clang-cl and gcc presets too
 build\msvc\Release\lint_tests.exe                     # doctest: SIMD vs scalar, TOML schema, every rule
-python -IB ..\..\Tools\Lint\Tests\cli_tests.py --timing   # from the repository root: the real programs; median wall ms
+python -IB Tools\Lint\Tests\cli_tests.py --timing   # from the repository root: the real programs; median wall ms
 ```
 
 `-DPRISMLINT_AVX2=ON` builds 32-byte lanes (needs an AVX2 CPU); the default SSE2 build runs on every x64 machine.

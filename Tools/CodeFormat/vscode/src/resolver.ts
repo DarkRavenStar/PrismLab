@@ -56,6 +56,38 @@ export function findTool(configured: string, names: string[]): string | undefine
     return undefined;
 }
 
+/** The codeformat built inside the project: Tools/bin/codeformat(.exe) in the folder of the .codeformat marker or above it. */
+export function projectCodeformat(markerFolder: string): string | undefined
+{
+    const name = process.platform === 'win32' ? 'codeformat.exe' : 'codeformat';
+    for (let dir = markerFolder; ; dir = path.dirname(dir))
+    {
+        const candidate = path.join(dir, 'Tools', 'bin', name);
+        if (fs.existsSync(candidate))
+        {
+            return candidate;
+        }
+        if (path.dirname(dir) === dir)
+        {
+            return undefined;
+        }
+    }
+}
+
+/** Changes whenever the exe is rebuilt or replaced: a running server that started with another stamp is stale. */
+export function exeStamp(exe: string): string
+{
+    try
+    {
+        const info = fs.statSync(exe);
+        return `${info.mtimeMs}:${info.size}`;
+    }
+    catch
+    {
+        return '';
+    }
+}
+
 /** The error shown when findTool found nothing: names the setting to fill in and what was searched. */
 export function missingToolMessage(tool: string, setting: string, configured: string): string
 {

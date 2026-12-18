@@ -8,14 +8,12 @@ Developer tools of the PrismLab repository.
 - `codeformat`: C++ formatter and formatting server ([README](CodeFormat/Formatter/README.md)).
 - `prismlab_lint`:
   the C++ engine of the rules in `lint_rules.toml`; `lint.py` launches it (building it when missing or stale) ([README](Lint/README.md)).
-- `style`: the coding standard the formatter follows.
+- `style`: the coding standard and formatter fixtures ([README](Style/README.md)).
 
 ## Scripts
 
 Run from the repository root, for example `python -I Tools/check.py --compilers window`.
 
-  Names that other structs declare too are renamed only in files that mention a mapped type and no other declarer; the rest are listed, not changed.
-  The header of the script has the rules.
 - `include_order.py` (`include_order.bat`):
   the include rule `[header.incl.order]` of `Docs/Style/CodingStandard.h`: quotes project, third-party and Tools/Common headers and sorts every include run into six groups (own header, standard, other angled, third party, same folder, project).
   `--dry-run` prints what would change (default), `--check` exits 1 when a file would change (a `check.py` lint step), `--apply` rewrites the files, `--selftest` checks the rules and that `.clang-format` `IncludeCategories` give the same groups.
@@ -33,8 +31,8 @@ Run from the repository root, for example `python -I Tools/check.py --compilers 
   It prints a matrix of the results.
   - The format check builds `Tools/CodeFormat` once, into `Tools/CodeFormat/Formatter/build/msvc`.
     `--clean-after` keeps that build.
-    Files that differ are a WARN line.
-    `--enforce-format` makes them fail the run.
+    Files that differ fail the run by default.
+    `--no-enforce-format` reports differences as a warning.
   - Iterate with `python -I Tools/check.py --fast` (one compiler, msvc on Windows, without the Release build), run `--compilers all` once before committing.
   - `--clean-after` deletes each preset's build folder once all its steps passed (for a nearly full disk).
   - A row `gltf_samples<TAB><Models folder of a glTF-Sample-Assets clone>` in the untracked `deps.local.tsv` makes the glTF sample-model test run.
@@ -55,7 +53,8 @@ Run from the repository root, for example `python -I Tools/check.py --compilers 
     `--allow-missing a,b` lets the named presets be absent (they print `SKIP`).
   - A skipped test (exit code 77, for example a GPU test without an adapter) is not a pass: the cell reads `PASS+<n>SKIP` and the skipped names are listed.
     `--require gpu` turns a skipped GPU test on a Windows preset into a failure; `--require dxc` makes a missing DXC fail the shader step.
-    Both are on by default with `--compilers all`; `--require none` turns them off.
+    `--require extension` requires the VS Code extension tests.
+    All three are on by default with `--compilers all`; `--require none` turns them off.
   - Every test runs under a 1 GB per-process commit cap (`test_memory_cap.py`, set as `CMAKE_TEST_LAUNCHER` on the Windows presets).
     A test that commits more fails and is named in a `memory cap` block.
   - Every step has a time limit (`STEP_TIMEOUT_SECONDS`); a step that runs over is killed with its process tree and fails.
@@ -93,7 +92,7 @@ Run from the repository root, for example `python -I Tools/check.py --compilers 
 - `vsdev.cmd`:
   loads the Visual Studio build environment and runs the command given after it.
 - `check_doc_links.py`:
-  checks the learning guides in `Docs/Learn`: every link resolves, a link on a code name still finds the name at its line, every `// Guide:` comment in the code names an existing guide; `python -I Tools/check_doc_links.py`.
+  checks links in the learning guides and `Docs/WALKTHROUGH.md` by default, and checks `// Guide:` comments in the code; pass Markdown paths to check other files.
 - `symbolize_crash.py`: turns a crash report from `engine::platform` into function names.
   It applies to Linux, Android and HarmonyOS.
   It uses kept unstripped files matched by build id.

@@ -1,7 +1,7 @@
 # Source/Undo: the undo tree
 
 Undo and redo for any data, stored as plain tables.
-Undoing and then editing keeps the old branch, so every state ever reached can be visited again, the way Vim's undo tree works (`u`, `CTRL-R`, `g-`, `g+`, `:undo N`, `:earlier 10s`).
+Undoing and then editing keeps the old branch, so retained states can be visited again, the way Vim's undo tree works (`u`, `CTRL-R`, `g-`, `g+`, `:undo N`, `:earlier 10s`).
 
 ## The problem
 

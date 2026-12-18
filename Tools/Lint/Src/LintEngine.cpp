@@ -487,6 +487,7 @@ namespace prismlint
 			std::vector<CompiledRegex> m_Regex;
 			std::set<std::string> m_Filter;
 			bool m_HasFilter = false;
+			bool m_PrintAllMatches = false;
 			TreeIndex m_Tree; // the folders of every selected rule, walked once
 			// the root as UTF-8 with forward slashes, no trailing slash: a file opens at root + '/' + path
 			std::string m_RootUTF8;
@@ -949,6 +950,7 @@ namespace prismlint
 			const HotContainersRule& hot = config.m_HotContainers;
 			const FunctionLengthRule& functions = config.m_FunctionLength;
 			inputs.m_HasFilter = options.m_HasFileFilter;
+			inputs.m_PrintAllMatches = options.m_PrintAllMatches;
 			inputs.m_Filter.insert(options.m_Files.begin(), options.m_Files.end());
 
 			if (!WalkRuleFolders(config, root, inputs, error))
@@ -2073,6 +2075,13 @@ namespace prismlint
 				);
 			}
 
+			const bool hasNoFailures = out.m_Failures.empty();
+
+			if (inputs.m_PrintAllMatches && hasNoFailures)
+			{
+				out.m_Notes.insert(out.m_Notes.end(), found.begin(), found.end());
+			}
+
 			Emit
 			(
 				report,
@@ -2127,6 +2136,13 @@ namespace prismlint
 					rule.m_Name + ": " + std::to_string(found.size()) + " matches now: lower its max_uses from " +
 					std::to_string(rule.m_MaxUses)
 				);
+			}
+
+			const bool hasNoFailures = out.m_Failures.empty();
+
+			if (inputs.m_PrintAllMatches && hasNoFailures)
+			{
+				out.m_Notes.insert(out.m_Notes.end(), found.begin(), found.end());
 			}
 
 			Emit

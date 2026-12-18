@@ -12,7 +12,7 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import { CodeformatServer, formatPipeline, minimalEdit, runClangFormat } from './format';
 import { designatedLists, enclosingBrace, ListInfo, mayHaveSideEffects, parse, Parsed, parseList, planSort, typeBefore } from './initlist';
-import { FieldInfo, FieldService, findTool, missingToolMessage, Settings } from './resolver';
+import { exeStamp, FieldInfo, FieldService, findTool, missingToolMessage, projectCodeformat, Settings } from './resolver';
 import { MARKER_FILE, excludedFolderOf, markerDir, setting } from './config';
 import { ownClangFormat } from './exclude';
 import { stripTags, structNameForTag, tagContextAt, tagFieldAt } from './metatag';
@@ -83,6 +83,7 @@ class Features
 {
     readonly fields: FieldService;
     private readonly servers = new Map<string, CodeformatServer>();
+    private readonly serverStamps = new Map<string, string>(); // the exe's modified time and size when its server started
     private readonly hintCache = new Map<string, string | undefined>();
 
     constructor()
@@ -424,20 +425,32 @@ class Features
         const dir = markerDir(doc.uri.fsPath);
         if (dir === undefined)
         {
-            return { clangFormat, server: undefined }; // not opted in: plain clang-format
+            // Not opted in. Formatting a file of a project without a .codeformat marker changes files the user never chose, so
+            // it happens only when the user asked for the plain clang-format fallback (codeformat.formatOutsideProjects).
+            return setting<boolean>('formatOutsideProjects', false) ? { clangFormat, server: undefined } : undefined;
         }
+        // The project's own build (Tools/bin/codeformat) wins over the setting and PATH, so a rebuild reaches every window and a stale
+        // copy on this machine can never format with an older style than the source in front of you.
         const codeformatSetting = setting<string>('codeformatPath', '');
-        const exe = findTool(codeformatSetting, ['codeformat']);
+        const exe = projectCodeformat(dir) ?? findTool(codeformatSetting, ['codeformat']);
         if (exe === undefined)
         {
             this.fields.problem(missingToolMessage('codeformat', 'codeformat.codeformatPath', codeformatSetting));
             return undefined;
         }
+        const stamp = exeStamp(exe);
         let server = this.servers.get(dir);
+        if (server !== undefined && this.serverStamps.get(dir) !== stamp)
+        {
+            server.dispose(); // the exe was rebuilt (or replaced): the running server still holds the old code
+            this.servers.delete(dir);
+            server = undefined;
+        }
         if (server === undefined)
         {
             server = new CodeformatServer(exe, dir); // cwd = marker folder: codeformat loads that .codeformat
             this.servers.set(dir, server);
+            this.serverStamps.set(dir, stamp);
         }
         return { clangFormat, server };
     }

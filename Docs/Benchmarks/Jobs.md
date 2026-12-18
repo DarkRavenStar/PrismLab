@@ -492,7 +492,7 @@ Each column has 5 runs, given as median and then range in brackets.
 From the engine folder, after building `jobs_bench` in Release with the `msvc` preset:
 
 ```
-python -I Jobs/Bench/jobs_sweep.py build/msvc/Jobs/Release/jobs_bench.exe --csv sweep.csv --markdown sweep.md
+python -I Source/Jobs/Bench/jobs_sweep.py build/msvc/Jobs/Release/jobs_bench.exe --csv sweep.csv --markdown sweep.md
 ```
 
 One cell by hand: `jobs_bench 27 chaselev futex split` (27 workers + the producer = 28 threads).

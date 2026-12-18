@@ -70,10 +70,16 @@
     "codeformat.parts.lint": false,
     "[cpp]": {
         "editor.defaultFormatter": "codeformat.codeformat-cpp",
+        "editor.insertSpaces": false,
+        "editor.tabSize": 4,
+        "editor.detectIndentation": false,
         "editor.formatOnSave": true
     },
     "[c]": {
         "editor.defaultFormatter": "codeformat.codeformat-cpp",
+        "editor.insertSpaces": false,
+        "editor.tabSize": 4,
+        "editor.detectIndentation": false,
         "editor.formatOnSave": true
     }
 }

@@ -1665,7 +1665,8 @@ namespace metagen
 					declaratorEnd = k;
 					break;
 				}
-				else if (token.Is('(') || token.Is('['))
+
+				if (token.Is('(') || token.Is('['))
 				{
 					k = FindClosingBracket(k);
 				}
@@ -1679,7 +1680,8 @@ namespace metagen
 
 					return false;
 				}
-				else if (angle == 0 && token.Is(':'))
+
+				if (angle == 0 && token.Is(':'))
 				{
 					ReportError(token, "bit-field members cannot be reflected (" + declaration.m_Name + ")");
 

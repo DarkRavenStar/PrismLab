@@ -603,6 +603,13 @@ TEST_CASE("KeepAuthorBreaksOperatorChain")
 		"std::string Join()\n{\n    const std::string message = first + second + third;\n}\n"
 	);
 
+	// Several operands per line: only the gaps the author broke are kept, the operators inside a line stay joined.
+	CheckRestored
+	(
+		"void F()\n{\n    const bool ok = isVisible && hasMesh && isInsideView &&\n        isNotCulled && isMaterialReady &&\n        isAlphaNonZero;\n}\n",
+		"void F()\n{\n    const bool ok = isVisible && hasMesh && isInsideView && isNotCulled && isMaterialReady && isAlphaNonZero;\n}\n"
+	);
+
 	// A ranges pipeline: the `|` at the end of the line.
 	CheckRestored
 	(

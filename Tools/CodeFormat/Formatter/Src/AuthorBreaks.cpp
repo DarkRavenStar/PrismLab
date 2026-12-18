@@ -345,8 +345,8 @@ namespace codeformat
 				m_Out.m_Records.push_back(std::move(record));
 			}
 
-			// Every occurrence of one chain operator at the end of its line: one operand per line (even `a &&` / `b`: the author
-			// chose to break there).
+			// Every occurrence of one chain operator at the end of its line is a break the author chose, whether the lines hold one
+			// operand or several (`a && b &&` / `c && d`): those gaps are kept and the operators inside a line stay joined.
 			void RecordOperatorChains(u32 begin, u32 end, const std::vector<OperatorToken>& operators)
 			{
 				std::vector<std::string> done;
@@ -361,7 +361,7 @@ namespace codeformat
 
 					done.push_back(op.m_Text);
 					std::vector<u32> gaps;
-					bool allAtLineEnd = true;
+					bool foundOperator = false;
 
 					for (const OperatorToken& other : operators)
 					{
@@ -370,20 +370,20 @@ namespace codeformat
 							continue;
 						}
 
+						foundOperator = true;
 						const bool isBinary = other.m_First > begin && other.m_Last + 1 < end;
-						allAtLineEnd = allAtLineEnd && isBinary && EndsLine(other.m_Last);
-						gaps.push_back(other.m_Last - begin);
+						const bool isAtLineEnd = EndsLine(other.m_Last);
+
+						if (isBinary && isAtLineEnd)
+						{
+							gaps.push_back(other.m_Last - begin);
+						}
 					}
 
-					// A chain laid out some other way is recorded too, with no breaks: if the same tokens appear elsewhere
+					// A chain the author wrote on one line is recorded too, with no breaks: if the same tokens appear elsewhere
 					// with the author's breaks, the two disagree and neither is restored (see DropConflicts).
-					if (!gaps.empty())
+					if (foundOperator)
 					{
-						if (!allAtLineEnd)
-						{
-							gaps.clear();
-						}
-
 						Add(AuthorBreakKind::OPERATOR_CHAIN,
 							begin,
 							end,

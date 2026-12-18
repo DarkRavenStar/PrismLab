@@ -12,11 +12,12 @@ The files here differ from it in many options; some are listed below.
 | `SeparateDefinitionBlocks` | default (`Leave`) | `Always` | one blank line between function definitions |
 | `BreakBeforeBinaryOperators` | `None` | `NonAssignment` | long conditions break before `&&` and `\|\|` |
 
+The root configuration uses a 128-column limit; this folder uses 120 columns.
+
 Both files share these settings:
 
 - enums never on one line (`AllowShortEnumsOnASingleLine: false`)
 - Allman braces
-- 120 columns
 - `Cpp11BracedListStyle: false`
 - leading-comma constructor initializers
 - pointers aligned left
@@ -37,15 +38,14 @@ The [codeformat](../../CodeFormat/Formatter/README.md) keys in [.codeformat](.co
 | `BlankBetweenBlocks: true` | one blank line after the closing `}` of an `if`/`for`/`while`/`switch`/`try` block when another statement follows in the same scope (not before `else`, `case`, a closing brace or a preprocessor line) | keeps whatever blank lines exist |
 | `ExpandInitializer` (`MinFields: 3`, `MatrixSize: 4`) | a designated initializer with 3 or more fields, or a nested one, is always multi-line; an N x N list of plain values (`MatrixSize`) is written one row per line | keeps it on one line if it fits |
 
-Golden tests: `layout_brace`, `layout_blank` and `layout_expand` in [../../CodeFormat/formatter/tests](../../CodeFormat/formatter/tests).
-A rule for one operand per line in long conditions is not implemented.
-clang-format fills lines instead.
+Golden tests: `layout_brace`, `layout_blank` and `layout_expand` in [../../CodeFormat/Formatter/Tests](../../CodeFormat/Formatter/Tests).
+This configuration does not enable the `OneOperandPerLine` and `KeepAuthorBreaks` options.
 
 ## Running
 
 ```powershell
 clang-format -i --style=file:Tools/Style/Standard/.clang-format <file>
-codeformat --config=Tools/Style/Standard/.codeformat -i <file>   # without --config: the .codeformat at or above the current folder
+codeformat --config=Tools/Style/Standard/.codeformat -i <file>   # without --config: the .codeformat at or above each source file
 ```
 
 `codeformat --clang-format` runs both in a loop until the text stops changing.

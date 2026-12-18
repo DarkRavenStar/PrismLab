@@ -78,7 +78,7 @@ The tags are therefore macros that expand to nothing.
   - template member types other than `std::vector` / `std::array`
   - `#if` inside a tagged body
   - unknown `META_*` tags (typos)
-- Most cases have a file in [Tests/malformed](Tests/malformed).
+- Most cases have a file in [Tests/Malformed](Tests/Malformed).
 - There is no preprocessor, no includes and no AST.
   A member's C++ type is never interpreted by metagen.
   The generated code uses `sizeof` / `decltype` on the member itself.
@@ -100,13 +100,13 @@ The tags are therefore macros that expand to nothing.
   - BYPRODUCTS are the generated files.
     metagen rewrites them only when their bytes change.
   - With Ninja `restat`, touching a header reruns metagen in milliseconds and recompiles only what changed.
-  - There is a depfile.
+  - A depfile is used with supported generators.
   - The inputs go through a response file, written only when the list changes.
 - metagen is built in the same tree with the same compiler, through `add_subdirectory` from `Source/Reflect`.
-  The seven host presets of the matrix therefore build it and run its tests.
+  Host builds can build it and run its tests.
 - A cross build to another OS, such as the `android-*` presets, cannot run a target binary.
   It needs a host `METAGEN_EXECUTABLE`, which `Tools/toolchains.py host-metagen` builds and the cross presets receive.
-  Without one the configure stops: every build generates its code ([Source/Reflect/README.md](../../Docs/Modules/Reflect.md), "Every build generates its code, cross builds too").
+  Without one the configure stops: every build generates its code ([Reflect documentation](../../Docs/Modules/Reflect.md), "Every build generates its code, cross builds too").
 
 ### Cache and threads
 
@@ -116,7 +116,6 @@ The tags are therefore macros that expand to nothing.
 - A touched but unchanged file is read and hashed, 8 bytes per step instead of FNV's one byte, and still hits.
 - Only changed files are parsed.
 - Files are read with a plain `fread` of the whole file.
-  For headers of a few KB, memory mapping would cost more system calls than it saves.
   BENCHMARKS.md has the cold numbers.
 - Changed files go to a pool of `std::thread`s pulling from an atomic index.
   Below 4 files everything runs inline, because thread start-up costs more than parsing.

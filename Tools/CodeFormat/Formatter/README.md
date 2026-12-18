@@ -158,7 +158,7 @@ The reader is strict: an unknown key, a repeated key, a bad value or a tab in th
 clang-format joins or moves line breaks the author chose on purpose.
 With `KeepAuthorBreaks: true` the pipeline notes, in the original text, each construct laid out line by line and puts those breaks back after clang-format and the passes have run:
 
-- an operator chain broken after the operator, one operand per line (a single break counts) (operators from `OneOperandPerLine`, for example `[ "&&", "||", "+" ]`, and always the `|` of a ranges pipeline),
+- an operator chain broken after the operator, with one operand or several per line (every break at the end of a line is kept, the operators inside a line stay joined; a single break counts) (operators from `OneOperandPerLine`, for example `[ "&&", "||", "+" ]`, and always the `|` of a ranges pipeline),
 - a method chain with one `.Call()` / `->Call()` per line,
 - a ternary with one arm per line (every `:` at the end of its line, or every `:` at the start of one),
 - a braced list of plain values written over several lines (R8: no nested braces, brackets or comments; the author's rows and a closing `}` on its own line or after the last value are kept, continuation lines one indent in),
