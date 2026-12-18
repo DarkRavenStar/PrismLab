@@ -365,7 +365,7 @@ namespace
 
 		if (history.m_Saved == step)
 		{
-			history.m_Saved = undo::NO_STEP;
+			history.m_Saved = row.m_ChangeCount == 0 ? row.m_Parent : undo::NO_STEP;
 		}
 
 		u32 byteEnd = static_cast<u32>(history.m_Bytes.size());

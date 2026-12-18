@@ -63,6 +63,27 @@ namespace scene
 		return std::isfinite(RotationLengthSquared(rotation));
 	}
 
+	inline bool IsFiniteLocal(const LocalTransformComponent& local)
+	{
+		for (f32 value : local.m_Position)
+		{
+			if (!std::isfinite(value))
+			{
+				return false;
+			}
+		}
+
+		for (f32 value : local.m_Scale)
+		{
+			if (!std::isfinite(value))
+			{
+				return false;
+			}
+		}
+
+		return IsFiniteRotation(local.m_Rotation);
+	}
+
 	// False for a zero quaternion and for one that is not finite.
 	inline bool IsUsableRotation(const f32 (&rotation)[4])
 	{

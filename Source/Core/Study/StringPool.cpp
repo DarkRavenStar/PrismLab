@@ -1,4 +1,4 @@
-// Source/Core/StringPool.cpp
+// Source/Core/Study/StringPool.cpp
 // Open-addressing intern table over a growing character buffer.
 
 #include "Core/Study/StringPool.h"

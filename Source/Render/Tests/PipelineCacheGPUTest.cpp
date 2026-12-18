@@ -319,6 +319,12 @@ int main(int argc, char** argv)
 	CheckLazyMemoryFallback();
 	CheckCacheFileFormat();
 
+	// The checks above need no device: a failure there is a failure, never a skip.
+	if (g_FailureCount != 0)
+	{
+		return render::gputest::FinishTest(g_FailureCount);
+	}
+
 	if (options.m_Backend == nullptr || std::strcmp(options.m_Backend, "vulkan") != 0)
 	{
 		std::printf("SKIP: the pipeline cache belongs to native Vulkan (--backend vulkan)\n");

@@ -6,13 +6,8 @@
 // at frame 0, forward pass).
 // Free functions over the public tables of RenderTables.h and Cull.h; the only class used is jobs::JobSystem.
 //
-// Why this file exists: the library steps (CullInstances, BuildDrawItems, SortDrawItems, BuildDrawStream, AddInstance) are
-// single-threaded
-// (no thread or jobs symbol in Cull.cpp or RenderTables.cpp). This bench does not change them: it re-implements each step in
-// this file with a
-// ParallelFor, checks that the result is identical to the library's (same rows, same keys, same sorted order, same table
-// columns), and
-// times both. What each variant costs to parallelize:
+// This bench compares the serial library steps with the parallel cull, item and sort systems and a parallel table fill.
+// It checks the resulting rows, keys, sorted order and table columns and times both paths. What each variant costs:
 //   cull        two phases: every chunk compacts its own visible rows (branch-free, into its own slice), then the chunk counts
 // are prefix-summed (serial, at most a few dozen numbers) and a second ParallelFor moves each slice to its final place,
 //               so the output keeps the library's row order.
@@ -118,12 +113,6 @@ namespace
 	}
 
 	// ------------------------------------------------------------------------------------------------ table build
-	struct StressRowSource
-	{
-		const std::vector<render::StressInstance>* m_Source = nullptr;
-		const render::StressScene* m_Scene = nullptr;
-	};
-
 	// The same rows AddInstance would write for the stress instances, filled by chunks into a table resized once.
 	void FillTableParallel(jobs::JobSystem& jobSystem, const render::StressScene& scene, render::InstanceTable& table)
 	{

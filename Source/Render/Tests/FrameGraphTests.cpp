@@ -2092,9 +2092,8 @@ TEST_CASE("PlanAliasingBarriersEmitsHandoffForOverlappingPhysicalSlots")
 	{
 	};
 
-	// Pass 0 writes `first` (RGBA8, 256x256); pass 1 samples `first` and writes `second` (RGBA16F, 256x256, different slot).
-	// Wait: to keep `first` and `second` strictly disjoint in compiled-pass lifetimes so they alias in memory,
-	// pass 1 writes a bridge to `output`, pass 2 writes `second`, and pass 3 samples `second` into `output`.
+	// Pass 0 writes `first`; pass 1 samples it into `output`. Pass 2 writes `second`, and pass 3 samples it into `output`.
+	// The transient lifetimes are disjoint so their physical memory can alias.
 	rg::AddPass
 	(
 		graph,

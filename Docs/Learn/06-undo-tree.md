@@ -86,7 +86,7 @@ Rows read in the debugger without help, since labels and paths are character arr
 - [`Undo`](../../Source/Undo/UndoHistory.cpp#L1519) reverts the current step and moves to the parent, remembering the child it left so `Redo` follows it.
 - [`JumpToStep`](../../Source/Undo/UndoHistory.cpp#L1576) is the tree part: find the common ancestor with [`CommonAncestor`](../../Source/Undo/UndoHistory.cpp#L1743), undo up to it, then redo down the path.
 - [`ApplyFieldChange`](../../Source/Undo/UndoHistory.cpp#L1837) is the generic patch: it writes only what fits the target object and its reflected type.
-- Before a step writes any byte, every domain it touches must have a binding; an unbound domain returns `UNBOUND_DOMAIN` and that step changes nothing (a jump stops there) ([`UnboundDomainChangesNothing`](../../Source/Undo/Tests/UndoTests.cpp#L928)).
+- Before a step writes any byte, every domain it touches must have a binding; an unbound domain returns `UNBOUND_DOMAIN` and that step changes nothing (a jump stops there) ([`UnboundDomainChangesNothing`](../../Source/Undo/Tests/UndoTests.cpp#L937)).
   A generic patch that does not suit its target refuses the whole step the same way, with `APPLY_FAILED`.
 
 ### How the graph uses it

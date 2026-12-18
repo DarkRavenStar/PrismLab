@@ -360,29 +360,35 @@ namespace
 		if (!render::BeginFrame(device))
 		{
 			Check(false, "frame begun");
+			render::DestroyBuffer(device, buffer);
+			render::DestroyTexture(device, texture);
 
 			return;
 		}
 
 		const u8 bytes[256] = {};
 		// Queued while alive, destroyed before the copy pass runs: the copy must be skipped.
-		render::UploadToBuffer(device, buffer, 0, bytes, sizeof bytes);
-		render::UploadToTextureLevel
+		Check(render::UploadToBuffer(device, buffer, 0, bytes, sizeof bytes), "an upload to a live buffer is accepted");
+		Check
 		(
-			device,
-			texture,
-			bytes,
-			SMALL_TEXTURE_SIZE * SMALL_TEXTURE_SIZE * 4,
-			SMALL_TEXTURE_SIZE,
-			SMALL_TEXTURE_SIZE,
-			0,
-			0
+			render::UploadToTextureLevel
+			(
+				device,
+				texture,
+				bytes,
+				SMALL_TEXTURE_SIZE * SMALL_TEXTURE_SIZE * 4,
+				SMALL_TEXTURE_SIZE,
+				SMALL_TEXTURE_SIZE,
+				0,
+				0
+			),
+			"an upload to a live texture is accepted"
 		);
 
 		render::DestroyBuffer(device, buffer);
 		render::DestroyTexture(device, texture);
 		// Already stale when the upload is asked for.
-		render::UploadToBuffer(device, buffer, 0, bytes, sizeof bytes);
+		Check(!render::UploadToBuffer(device, buffer, 0, bytes, sizeof bytes), "an upload to a destroyed buffer is refused");
 		Check
 		(
 			!render::UploadToTextureLevel
@@ -444,6 +450,12 @@ namespace
 		const std::vector<u8> pixels(static_cast<size_t>(SIZE) * SIZE * 4 * 2, 0);
 		const u32 bytes = static_cast<u32>(pixels.size());
 		const size_t queuedCount = device.m_PendingCopies.size();
+		Check
+		(
+			!render::UploadToTextureLevel(device, flat, pixels.data(), SIZE * SIZE * 4 - 1, SIZE, SIZE, 0, 0),
+			"a level with one byte missing is refused"
+		);
+
 		Check
 		(
 			!render::UploadToTextureLevel(device, flat, pixels.data(), bytes, SIZE * 2, SIZE, 0, 0),

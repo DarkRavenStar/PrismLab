@@ -93,6 +93,14 @@ namespace
 
 			void* address = static_cast<unsigned char*>(object) + field.m_Offset;
 
+			// The help leaves transient fields out; the parser must agree and not write a runtime-only field.
+			if ((field.m_Flags & reflect::field_flags::TRANSIENT) != 0)
+			{
+				*problem = std::string("flag for ") + field.m_Name + ": a transient field is not settable";
+
+				return {};
+			}
+
 			if (field.m_Container != reflect::ContainerType::NONE)
 			{
 				*problem = std::string("flag for ") + field.m_Name + ": arrays and vectors are not supported";
@@ -202,23 +210,23 @@ namespace
 		return true;
 	}
 
-	bool IsFlagIntegerType(reflect::TypeCode kind)
+	bool IsFlagIntegerType(reflect::TypeCode typeCode)
 	{
-		return kind >= reflect::TypeCode::I8 && kind <= reflect::TypeCode::U64;
+		return typeCode >= reflect::TypeCode::I8 && typeCode <= reflect::TypeCode::U64;
 	}
 
-	bool IsSignedType(reflect::TypeCode kind)
+	bool IsSignedType(reflect::TypeCode typeCode)
 	{
-		return kind >= reflect::TypeCode::I8 && kind <= reflect::TypeCode::I64;
+		return typeCode >= reflect::TypeCode::I8 && typeCode <= reflect::TypeCode::I64;
 	}
 
-	// Smallest / largest value an integer kind holds, as doubles for the range message and long long / unsigned long long
+	// Smallest / largest value an integer type holds, as doubles for the range message and long long / unsigned long long
 	// comparisons below.
-	bool FitsInteger(reflect::TypeCode kind, u32 size, bool isNegative, unsigned long long magnitude)
+	bool FitsInteger(reflect::TypeCode typeCode, u32 size, bool isNegative, unsigned long long magnitude)
 	{
 		const unsigned bits = size * 8;
 
-		if (IsSignedType(kind))
+		if (IsSignedType(typeCode))
 		{
 			const unsigned long long limit = (1ull << (bits - 1)) - (isNegative ? 0ull : 1ull);
 
@@ -617,7 +625,22 @@ namespace
 		{
 			if (found.m_Field->m_Type->m_Type == reflect::TypeCode::BOOL)
 			{
-				flag.m_Value = "true";
+				bool value = false;
+				bool nextIsBool = false;
+
+				if (i + 1 < argc)
+				{
+					nextIsBool = ParseBool(argv[i + 1], &value);
+				}
+
+				if (nextIsBool)
+				{
+					flag.m_Value = argv[++i];
+				}
+				else
+				{
+					flag.m_Value = "true";
+				}
 			}
 			else if (i + 1 < argc)
 			{

@@ -1181,7 +1181,9 @@ TEST_CASE("EmptyViewMakesAnEmptyStream")
 	rg::DrawList stream;
 	rg::FrameStats stats;
 	rg::PrepareDrawStream(scene.m_Instances, scene.m_Materials, view, scratch, stream, stats);
-	CHECK((stream.m_Words.empty() && stats.m_InstancesVisible == 0 && stats.m_DrawCalls == 0));
+	CHECK(stream.m_Words.empty());
+	CHECK(stats.m_InstancesVisible == 0);
+	CHECK(stats.m_DrawCalls == 0);
 	rg::DestroyStressScene(scene);
 }
 

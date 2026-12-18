@@ -981,7 +981,7 @@ namespace
 
 	// Shared by SetNodeType and SetNodeParameter: records before and after as two node records (SET_NODE_DATA) and bumps only
 	// dataVersion, because the topology did not change and the topologicalOrder cache stays valid.
-	graph::Error SetNodeData(graph::Graph& graph, graph::NodeHandle node, u32 kind, f32 param)
+	graph::Error SetNodeData(graph::Graph& graph, graph::NodeHandle node, u32 nodeType, f32 param)
 	{
 		if (!IsValid(graph, node))
 		{
@@ -990,7 +990,7 @@ namespace
 
 		// An unchanged write is no edit: no undo step, the redo stack stays. The parameter is compared bit by bit,
 		// so the same NaN again changes nothing and minus zero over zero does.
-		const bool isUnchanged = graph.m_Nodes.m_Type[node.m_Index] == kind &&
+		const bool isUnchanged = graph.m_Nodes.m_Type[node.m_Index] == nodeType &&
 			std::bit_cast<u32>(graph.m_Nodes.m_Parameter[node.m_Index]) == std::bit_cast<u32>(param);
 
 		if (isUnchanged)
@@ -1012,14 +1012,14 @@ namespace
 			const graph::NodeRecord after =
 			{
 				.m_Node = node,
-				.m_Type = kind,
+				.m_Type = nodeType,
 				.m_Parameter = param,
 			};
 
 			RecordGraphChange(graph, graph::GraphOp::SET_NODE_DATA, node, "node", BytesOf(before), BytesOf(after));
 		}
 
-		graph.m_Nodes.m_Type[node.m_Index] = kind;
+		graph.m_Nodes.m_Type[node.m_Index] = nodeType;
 		graph.m_Nodes.m_Parameter[node.m_Index] = param;
 		++graph.m_DataVersion;
 
@@ -1342,7 +1342,7 @@ namespace graph
 		return graph::Error::NONE;
 	}
 
-	graph::Error SetNodeType(graph::Graph& graph, graph::NodeHandle node, u32 kind)
+	graph::Error SetNodeType(graph::Graph& graph, graph::NodeHandle node, u32 nodeType)
 	{
 		const bool isNodeValid = IsValid(graph, node);
 
@@ -1351,7 +1351,7 @@ namespace graph
 			return graph::Error::STALE_HANDLE;
 		}
 
-		const graph::Error error = SetNodeData(graph, node, kind, graph.m_Nodes.m_Parameter[node.m_Index]);
+		const graph::Error error = SetNodeData(graph, node, nodeType, graph.m_Nodes.m_Parameter[node.m_Index]);
 
 		return error;
 	}

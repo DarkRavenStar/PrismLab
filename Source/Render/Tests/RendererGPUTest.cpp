@@ -1273,6 +1273,7 @@ namespace
 		if (!SDL_InitSubSystem(SDL_INIT_VIDEO))
 		{
 			std::printf("  skipped: no video subsystem (%s)\n", SDL_GetError());
+			g_HasSkippedSection = true;
 
 			return;
 		}
@@ -1290,6 +1291,7 @@ namespace
 		if (gpuDevice == nullptr)
 		{
 			std::printf("  skipped: no SDL gpu renderer here (%s)\n", SDL_GetError());
+			g_HasSkippedSection = true;
 		}
 		else if (!rg::CreateDevice(device, { .m_ExternalSDLGPUDevice = gpuDevice }))
 		{

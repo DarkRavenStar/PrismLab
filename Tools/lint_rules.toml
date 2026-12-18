@@ -166,7 +166,7 @@ suffixes = [".h", ".hpp", ".cpp", ".inl"]
 exempt_parts = ["ThirdParty", "thirdparty"]
 pattern = '(?:^|\n)\t* {2,}\S'
 message = "leading spaces: indent with tabs"
-max_uses = 2258
+max_uses = 2257
 
 [[regex_rules]]
 id = "no_void_cast_unused"

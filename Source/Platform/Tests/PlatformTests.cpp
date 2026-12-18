@@ -22,6 +22,7 @@
 #include "Platform/PlatformContext.h"
 #include "Platform/Trace.h"
 #include "Platform/VirtualMemory.h"
+#include "Test/TestSkip.h"
 
 TEST_CASE("ContentUriHandlersCanBeReplacedAndClearedRepeatedly")
 {
@@ -58,6 +59,64 @@ TEST_CASE("ContentUriHandlersCanBeReplacedAndClearedRepeatedly")
 		CHECK(platform::GetContentUriHandler().m_Read == nullptr);
 		CHECK(platform::GetContentUriHandler().m_Write == nullptr);
 	}
+}
+
+TEST_CASE("ContentUriConcurrentReadersObserveCompleteHandlers")
+{
+	int firstData = 0;
+	int secondData = 0;
+	const platform::ContentUriHandler first{
+		.m_Read =
+			[](const char*, void*, platform::ContentUriAppendFn, void*) { return platform::PlatformStatus::OK; },
+		.m_Write =
+			[](const char*, std::span<const u8>, void*) { return platform::PlatformStatus::OK; },
+		.m_UserData = &firstData,
+	};
+
+	const platform::ContentUriHandler second{
+		.m_Read =
+			[](const char*, void*, platform::ContentUriAppendFn, void*) { return platform::PlatformStatus::IO_ERROR; },
+		.m_Write =
+			[](const char*, std::span<const u8>, void*) { return platform::PlatformStatus::IO_ERROR; },
+		.m_UserData = &secondData,
+	};
+
+	constexpr u32 UPDATE_COUNT = 100000; // Exercise many overlapping snapshots on weakly ordered CPUs.
+	std::atomic<bool> done{ false };
+	std::atomic<bool> torn{ false };
+	platform::SetContentUriHandler(first);
+	std::thread writer
+	(
+		[&]
+		{
+			for (u32 index = 0; index < UPDATE_COUNT; ++index)
+			{
+				platform::SetContentUriHandler((index & 1) == 0 ? second : first);
+			}
+
+			done.store(true, std::memory_order_release);
+		}
+	);
+
+	while (!done.load(std::memory_order_acquire))
+	{
+		const platform::ContentUriHandler observed = platform::GetContentUriHandler();
+		const bool matchesFirst =
+			observed.m_Read == first.m_Read && observed.m_Write == first.m_Write &&
+			observed.m_UserData == first.m_UserData;
+		const bool matchesSecond =
+			observed.m_Read == second.m_Read && observed.m_Write == second.m_Write &&
+			observed.m_UserData == second.m_UserData;
+
+		if (!matchesFirst && !matchesSecond)
+		{
+			torn.store(true, std::memory_order_relaxed);
+		}
+	}
+
+	writer.join();
+	platform::SetContentUriHandler({});
+	CHECK_FALSE(torn.load(std::memory_order_relaxed));
 }
 
 #if PLATFORM_IS_WINDOWS
@@ -797,6 +856,7 @@ TEST_CASE("thread names (Windows): a long name is cut between characters")
 	if (getThreadDescription == nullptr)
 	{
 		MESSAGE("skipped: this Windows has no thread descriptions");
+		engine::test::MarkTestSkipped();
 
 		return;
 	}

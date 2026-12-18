@@ -6,6 +6,7 @@
 #include <chrono>
 #include <cstdio>
 #include <filesystem>
+#include <fstream>
 #include <string>
 #include <thread>
 #include <vector>
@@ -16,6 +17,7 @@
 
 #include "Jobs/JobSystem.h"
 #include "Platform/FileWatcher.h"
+#include "Test/TestSkip.h"
 
 #if PLATFORM_HAS_LINUX_KERNEL
 #include <unistd.h>
@@ -23,6 +25,39 @@
 
 namespace
 {
+#if PLATFORM_IS_WINDOWS
+	struct FailingWatcherAllocator
+	{
+		bool m_Fail = false;
+		core::Allocator m_Parent = core::HeapAllocator();
+	};
+
+	const core::AllocatorFunctions FAILING_WATCHER_ALLOCATOR_FUNCTIONS{
+		.m_Allocate = [](void* context, u64 size, u64 alignment) -> void*
+		{
+			auto& state = *static_cast<FailingWatcherAllocator*>(context);
+
+			return state.m_Fail ? nullptr : core::Allocate(state.m_Parent, size, alignment);
+		},
+		.m_Resize =
+			[](void* context, void* memory, u64 oldSize, u64 newSize, u64 alignment)
+		{
+			auto& state = *static_cast<FailingWatcherAllocator*>(context);
+
+			if (state.m_Fail)
+			{
+				return false;
+			}
+
+			return core::Resize(state.m_Parent, memory, oldSize, newSize, alignment);
+		},
+		.m_Free =
+			[](void* context, void* memory, u64 size, u64 alignment)
+		{
+			core::Free(static_cast<FailingWatcherAllocator*>(context)->m_Parent, memory, size, alignment);
+		},
+	};
+#endif
 	constexpr std::chrono::milliseconds POLL_INTERVAL{ 5 };
 	constexpr std::chrono::seconds EVENT_TIMEOUT{ 10 };
 	// for tests that check something does NOT arrive
@@ -164,6 +199,7 @@ namespace
 		if (queueLimit == 0 || queueLimit > MAXIMUM_TESTED_QUEUE_LIMIT)
 		{
 			MESSAGE("skipped: the inotify queue limit is unknown or too large to fill");
+			engine::test::MarkTestSkipped();
 
 			return false;
 		}
@@ -193,6 +229,54 @@ TEST_CASE("file watcher: bad roots are reported")
 	platform::FileChangeBatch batch;
 	CHECK(platform::PollFileWatcher(watcher, batch) == platform::PlatformStatus::INVALID_ARGUMENT);
 }
+
+#if PLATFORM_IS_WINDOWS
+TEST_CASE("file watcher: allocation failure while consuming events reports overflow on recovery")
+{
+	const std::filesystem::path path = platform_test::MakeUniqueTemporaryFolder("prismlab_watcher_failure");
+	REQUIRE(std::filesystem::create_directories(path));
+	FailingWatcherAllocator allocator;
+	const std::u8string rootUtf8 = path.generic_u8string();
+	const std::string root(rootUtf8.begin(), rootUtf8.end());
+	platform::FileWatcher watcher;
+	const platform::FileWatcherDesc desc
+	{
+		.m_RootDirectory = root.c_str(),
+		.m_IsRecursive = false,
+		.m_Allocator = { .m_Context = &allocator, .m_Functions = &FAILING_WATCHER_ALLOCATOR_FUNCTIONS },
+	};
+
+	REQUIRE(platform::CreateFileWatcher(desc, watcher) == platform::PlatformStatus::OK);
+	{
+		std::ofstream file(path / "change.txt", std::ios::binary);
+		REQUIRE(file.is_open());
+	}
+	allocator.m_Fail = true;
+	platform::FileChangeBatch batch;
+	platform::PlatformStatus status = platform::PlatformStatus::OK;
+	const auto deadline = std::chrono::steady_clock::now() + EVENT_TIMEOUT;
+
+	while (status == platform::PlatformStatus::OK && std::chrono::steady_clock::now() < deadline)
+	{
+		status = platform::PollFileWatcher(watcher, batch);
+		std::this_thread::sleep_for(POLL_INTERVAL);
+	}
+
+	CHECK(status == platform::PlatformStatus::OUT_OF_MEMORY);
+	allocator.m_Fail = false;
+	CHECK(platform::PollFileWatcher(watcher, batch) == platform::PlatformStatus::OK);
+	bool sawOverflow = false;
+
+	for (u32 index = 0; index < batch.m_Count; ++index)
+	{
+		sawOverflow |= batch.m_Changes[index].m_Type == platform::FileChangeType::OVERFLOWED;
+	}
+
+	CHECK(sawOverflow);
+	platform::DestroyFileWatcher(watcher);
+	std::filesystem::remove_all(path);
+}
+#endif
 
 TEST_CASE("file watcher: create, modify, rename and delete in a real folder")
 {
@@ -328,6 +412,7 @@ TEST_CASE("file watcher: a queue overflow survives a root that may no longer be 
 	if (geteuid() == 0)
 	{
 		MESSAGE("skipped: the root user may read every folder");
+		engine::test::MarkTestSkipped();
 
 		return;
 	}
@@ -352,6 +437,7 @@ TEST_CASE("file watcher: a folder that becomes readable is watched")
 	if (geteuid() == 0)
 	{
 		MESSAGE("skipped: the root user may read every folder");
+		engine::test::MarkTestSkipped();
 
 		return;
 	}
@@ -378,6 +464,7 @@ TEST_CASE("file watcher: an unreadable folder is skipped")
 	if (geteuid() == 0)
 	{
 		MESSAGE("skipped: the root user may read every folder");
+		engine::test::MarkTestSkipped();
 
 		return;
 	}
@@ -434,6 +521,7 @@ TEST_CASE("file watcher: recursive setup handles a deep directory tree")
 	if (error)
 	{
 		MESSAGE("skipped: this filesystem does not allow the nested path");
+		engine::test::MarkTestSkipped();
 
 		return;
 	}

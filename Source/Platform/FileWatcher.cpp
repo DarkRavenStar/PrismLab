@@ -1158,6 +1158,9 @@ namespace platform
 
 		if (status != platform::PlatformStatus::OK)
 		{
+			// PollNative may already have consumed events or a previous overflow notification.
+			native.m_ReportOverflow = true;
+
 			return status;
 		}
 

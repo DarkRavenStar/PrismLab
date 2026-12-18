@@ -369,6 +369,15 @@ TEST_CASE("CoalescingMergesOneDragIntoOneStep")
 	CHECK((undo::StepCount(history) == 5 && undo::IsModified(history)));
 }
 
+TEST_CASE("SavingDuringAnEmptyStepKeepsTheParentSaved")
+{
+	undo::UndoHistory history = undo::CreateHistory();
+	undo::BeginStep(history, "Empty");
+	undo::MarkSaved(history);
+	REQUIRE(undo::EndStep(history) == undo::UndoError::NONE);
+	CHECK_FALSE(undo::IsModified(history));
+}
+
 TEST_CASE("CoalescingTakesNewBytesOfAnotherSize")
 {
 	undo::UndoHistory history = undo::CreateHistory();

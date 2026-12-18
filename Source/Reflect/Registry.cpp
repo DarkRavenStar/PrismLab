@@ -14,13 +14,13 @@ namespace
 	// The smallest magnitude that rounds to infinity as an f32: the largest finite f32 plus half of its last step.
 	constexpr f64 F32_OVERFLOW_MAGNITUDE = 0x1.ffffffp+127;
 
-	constexpr reflect::TypeInfo MakeBuiltinType(const char* name, reflect::TypeCode kind, u32 size, u32 align)
+	constexpr reflect::TypeInfo MakeBuiltinType(const char* name, reflect::TypeCode typeCode, u32 size, u32 align)
 	{
 		reflect::TypeInfo type{};
 		type.m_Name = name;
 		type.m_Namespace = "";
 		type.m_Id = reflect::TypeIDFromName(name);
-		type.m_Type = kind;
+		type.m_Type = typeCode;
 		type.m_Size = size;
 		type.m_AlignmentBytes = align;
 
@@ -275,7 +275,7 @@ namespace reflect
 		}
 	}
 
-	void AddTypedRecords(reflect::Registry& registry, const char* kind, const void* rows, u32 count, u32 rowSize)
+	void AddTypedRecords(reflect::Registry& registry, const char* recordType, const void* rows, u32 count, u32 rowSize)
 	{
 		for (TypedRecords& table : registry.m_TypedRecords)
 		{
@@ -283,7 +283,7 @@ namespace reflect
 			{
 				table =
 				{
-					.m_Kind = kind,
+					.m_Kind = recordType,
 					.m_Rows = rows,
 					.m_RowCount = count,
 					.m_RowSize = rowSize,
@@ -295,7 +295,7 @@ namespace reflect
 
 		registry.m_TypedRecords.push_back(
 		{
-			.m_Kind = kind,
+			.m_Kind = recordType,
 			.m_Rows = rows,
 			.m_RowCount = count,
 			.m_RowSize = rowSize,
@@ -450,13 +450,13 @@ namespace reflect
 		return nullptr;
 	}
 
-	std::vector<const Record*> FindRecords(const reflect::Registry& registry, std::string_view kind)
+	std::vector<const Record*> FindRecords(const reflect::Registry& registry, std::string_view recordType)
 	{
 		std::vector<const Record*> matchingRecords;
 
 		for (const Record* r : registry.m_Records)
 		{
-			if (kind == r->m_Type)
+			if (recordType == r->m_Type)
 			{
 				matchingRecords.push_back(r);
 			}
@@ -465,13 +465,13 @@ namespace reflect
 		return matchingRecords;
 	}
 
-	std::vector<TypedRecords> FindTypedTables(const reflect::Registry& registry, std::string_view kind, u32 rowSize)
+	std::vector<TypedRecords> FindTypedTables(const reflect::Registry& registry, std::string_view recordType, u32 rowSize)
 	{
 		std::vector<TypedRecords> tables;
 
 		for (const TypedRecords& table : registry.m_TypedRecords)
 		{
-			if (kind == table.m_Kind && table.m_RowSize == rowSize)
+			if (recordType == table.m_Kind && table.m_RowSize == rowSize)
 			{
 				tables.push_back(table);
 			}

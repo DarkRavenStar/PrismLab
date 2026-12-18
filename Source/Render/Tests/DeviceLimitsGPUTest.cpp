@@ -207,6 +207,27 @@ namespace
 			oldSlots.push_back(vk.m_Textures[texture.m_Index].m_BindlessIndex);
 		}
 
+		// Without a bindless heap (tier off or not supported) every slot is invalid and nothing below could fail.
+		bool hasHeapSlots = true;
+
+		for (const u32 oldSlot : oldSlots)
+		{
+			hasHeapSlots = hasHeapSlots && oldSlot != render::INVALID_BINDLESS_INDEX;
+		}
+
+		if (!hasHeapSlots)
+		{
+			std::printf("  skipped: this device has no bindless heap slots for textures\n");
+			g_HasSkippedSection = true;
+
+			for (const render::TextureHandle texture : old)
+			{
+				render::DestroyTexture(device, texture);
+			}
+
+			return;
+		}
+
 		bool isReused = false;
 		render::TextureHandle fresh[REUSE_COUNT] = {};
 

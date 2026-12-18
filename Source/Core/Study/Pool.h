@@ -1,4 +1,4 @@
-// Source/Core/Pool.h
+// Source/Core/Study/Pool.h
 // Pool<T>: fixed-capacity free-list pool addressed by u32 index, for objects that need no stale-handle detection.
 
 #pragma once

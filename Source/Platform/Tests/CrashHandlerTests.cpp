@@ -20,6 +20,7 @@
 #include "TestFolders.h"
 
 #include "Platform/CrashHandler.h"
+#include "Test/TestSkip.h"
 
 #if PLATFORM_IS_WINDOWS
 #include <windows.h>
@@ -462,6 +463,9 @@ TEST_CASE("crash handler: a clean exit leaves no file")
 	CHECK(exitCode == 0);
 #endif
 	CHECK(folder.ListFiles().empty());
+#else
+	MESSAGE("skipped: crash child tests are unavailable on this platform");
+	engine::test::MarkTestSkipped();
 #endif
 }
 
@@ -524,5 +528,8 @@ TEST_CASE("crash handler: a crash writes a complete file, headless")
 	{
 		CheckCrash("prismlab_crash_trap", "trap", SIGTRAP, "SIGTRAP");
 	}
+#else
+	MESSAGE("skipped: crash handler tests are unavailable on this platform or sanitizer build");
+	engine::test::MarkTestSkipped();
 #endif
 }

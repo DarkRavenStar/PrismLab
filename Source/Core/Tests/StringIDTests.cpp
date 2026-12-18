@@ -9,6 +9,7 @@
 
 #include "doctest/doctest.h"
 
+#include "Core/Assert.h"
 #include "Core/Hash.h"
 #include "Core/StringID.h"
 
@@ -109,7 +110,7 @@ TEST_CASE("StringIDClearDropsEverything")
 
 	for (u32 i = 0; i < 5000; ++i)
 	{
-		(void)core::InternStringID(table, "name_" + std::to_string(i) + std::string(40, 'p'));
+		MARK_UNUSED(core::InternStringID(table, "name_" + std::to_string(i) + std::string(40, 'p')));
 	}
 
 	core::ClearStringTable(table);

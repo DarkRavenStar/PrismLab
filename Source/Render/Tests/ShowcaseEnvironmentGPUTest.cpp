@@ -431,7 +431,13 @@ namespace
 		std::vector<u8> backdrop;
 		Check(Render(renderer, empty, stats, backdrop), "renders the backdrop alone");
 		const size_t lastPixel = PICTURE_BYTES - 4;
-		Check(std::memcmp(backdrop.data(), &backdrop[lastPixel], 3) != 0, "the backdrop is a picture, not a clear colour");
+		const bool isBackdropComplete = backdrop.size() == PICTURE_BYTES;
+		Check(isBackdropComplete, "the backdrop picture has the full size");
+		Check
+		(
+			isBackdropComplete && std::memcmp(backdrop.data(), &backdrop[lastPixel], 3) != 0,
+			"the backdrop is a picture, not a clear colour"
+		);
 
 		renderer.m_EnvironmentSettings.m_BackgroundPeak = 0.05f;
 		std::vector<u8> limited;

@@ -310,6 +310,7 @@ namespace
 
 		for (u32 operation = 0; operation < OPERATIONS_PER_SEQUENCE; ++operation)
 		{
+			INFO("sequence " << sequence << " operation " << operation);
 			Step(fixture, sequence);
 		}
 

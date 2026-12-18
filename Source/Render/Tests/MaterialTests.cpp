@@ -16,11 +16,15 @@
 #include "Core/Arena.h"
 #include "Core/TrackingAllocator.h"
 #include "Jobs/JobSystem.h"
+#include "Reflect/JSON.h"
+#include "Reflect/Registry.h"
 #include "Render/GltfImport.h"
 #include "Render/IBL.h"
 #include "Render/ModelAsset.h"
 #include "Render/PBRConstants.h"
 #include "Render/PackedVertex.h"
+
+REFLECT_DECLARE_MODULE(prismlab_render_core);
 
 namespace
 {
@@ -741,7 +745,7 @@ TEST_CASE("PackedModelVerticesHoldEveryPrimitiveAndMarkWhatItLacks")
 
 TEST_CASE("BlendedDrawsSortBackToFront")
 {
-	// Centres at z = 5, 1, 3, 3 seen from the origin: farthest first, the two equal ones keep their order.
+	// Centres at z = 5, 1, 3, -3 seen from the origin: farthest first, the two equal ones keep their order.
 	const std::vector<core::Vec3> centers =
 	{
 		{
@@ -795,7 +799,7 @@ TEST_CASE("BlendedDrawsSortBackToFront")
 		sortScratch
 	);
 
-	CHECK((order.front() == 3 && order.back() == 0));
+	CHECK((order == std::vector<u32>{ 3, 1, 2, 0 }));
 }
 
 TEST_CASE("SceneBuildersMakeBlendedMaskedAndTransformedMaterials")
@@ -824,11 +828,6 @@ TEST_CASE("SceneBuildersMakeBlendedMaskedAndTransformedMaterials")
 
 	CHECK((coated == 4 && usingSecondSet == 1));
 }
-
-#include "Reflect/JSON.h"
-#include "Reflect/Registry.h"
-
-REFLECT_DECLARE_MODULE(prismlab_render_core);
 
 // The material structs are reflected (metagen): the inspector reads their fields and they serialise to JSON.
 TEST_CASE("MaterialStructsAreReflectedAndSerialise")

@@ -139,9 +139,8 @@ namespace
 
 			scene::LocalTransformComponent local;
 			std::memcpy(&local, bytes.data(), sizeof(local));
-			scene::SetLocal(scene, node, local);
 
-			return undo::UndoError::NONE;
+			return scene::SetLocal(scene, node, local) ? undo::UndoError::NONE : undo::UndoError::APPLY_FAILED;
 		}
 		case scene::SceneChangeOp::SET_VISIBLE:
 			if (bytes.size() != 1)
@@ -275,8 +274,9 @@ namespace scene
 		NodeRecord before;
 
 		const bool hasRecord = GetNodeRecord(scene, node, before);
+		const bool isFinite = scene::IsFiniteLocal(local);
 
-		if (!hasRecord)
+		if (!hasRecord || !isFinite)
 		{
 			return false;
 		}

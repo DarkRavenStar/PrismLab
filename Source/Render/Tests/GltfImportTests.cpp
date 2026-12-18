@@ -1,7 +1,7 @@
 // Source/Render/Tests/GltfImportTests.cpp
 // Host-free tests of the glTF importer. The first tests use a tiny file embedded in this source (always runs). The last test
 // walks real models from a local clone of Khronos' glTF-Sample-Assets when the environment variable PRISMLAB_GLTF_SAMPLES names
-// its "Models" folder; without it that test prints a note and passes (the assets are never committed).
+// its "Models" folder; without it that test only prints a note (the assets are never committed; Tools/check.py reports it).
 
 #include <algorithm>
 #include <chrono>
@@ -240,7 +240,9 @@ TEST_CASE("PunctualLightsImportAsWorldSpaceLights")
 	REQUIRE(model.m_Lights.size() == 2);
 	const render::LightRecord& sun = model.m_Lights[0];
 	CHECK(sun.m_Type == render::LightType::DIRECTIONAL);
-	CHECK((std::fabs(sun.m_Direction.y + 1.0f) < 1e-4f && std::fabs(sun.m_Direction.x) < 1e-4f));
+	CHECK(std::fabs(sun.m_Direction.y + 1.0f) < 1e-4f);
+	CHECK(std::fabs(sun.m_Direction.x) < 1e-4f);
+	CHECK(std::fabs(sun.m_Direction.z) < 1e-4f);
 	CHECK((sun.m_Intensity == 3.0f && sun.m_Color[1] == 0.5f));
 	CHECK(sun.m_CastsShadow);
 	const render::LightRecord& spot = model.m_Lights[1];
@@ -609,6 +611,16 @@ TEST_CASE("ImageUriOutsideTheModelFolderIsRefused")
 		("prismlab_gltf_uri_test_" + std::to_string(processId) + "_" +
 		 std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
 
+	struct TemporaryFolder
+	{
+		std::filesystem::path m_Path;
+		~TemporaryFolder()
+		{
+			std::error_code error;
+			std::filesystem::remove_all(m_Path, error);
+		}
+	};
+	const TemporaryFolder temporaryFolder{ .m_Path = root };
 	std::error_code error;
 	const bool directoriesCreated = std::filesystem::create_directories(root / "model", error);
 	CHECK(directoriesCreated);
@@ -681,7 +693,6 @@ TEST_CASE("ImageUriOutsideTheModelFolderIsRefused")
 
 	REQUIRE(insideModel.m_Images.size() == 1);
 	CHECK_FALSE(insideModel.m_Images[0].m_Rgba.empty());
-	std::filesystem::remove_all(root, error);
 }
 
 TEST_CASE("DegenerateTriangleGetsAUnitNormal")
@@ -795,7 +806,7 @@ TEST_CASE("MirroredNodeKeepsItsNegativeScale")
 	}
 }
 
-// Last on purpose: before the fix this one read from address 64 and ended the test executable.
+// Before the fix this case read from address 64 and ended the test executable.
 TEST_CASE("ImageInABufferWithoutDataIsAWarningNotACrash")
 {
 	std::string text = TriangleWithImage("{ \"bufferView\": 2, \"mimeType\": \"image/png\" }");
@@ -829,7 +840,9 @@ TEST_CASE("SampleModelsFromTheLocalKhronosCloneImport")
 
 	if (root == nullptr)
 	{
-		std::printf("    PRISMLAB_GLTF_SAMPLES is not set: sample-model import not exercised\n");
+		// Optional data: Tools/check.py reads the machine's gltf_samples row, runs this test with the variable set and fails when
+		// no model was imported, so a missing folder is reported there. A skip here would mark the whole executable skipped.
+		MESSAGE("PRISMLAB_GLTF_SAMPLES is not set: the sample models are not exercised");
 
 		return;
 	}
@@ -848,6 +861,8 @@ TEST_CASE("SampleModelsFromTheLocalKhronosCloneImport")
 		"FlightHelmet/glTF/FlightHelmet.gltf",
 	};
 
+	u32 importedCount = 0;
+
 	for (const char* relativePath : MODELS)
 	{
 		const std::string path = std::string(root) + "/" + relativePath;
@@ -858,6 +873,7 @@ TEST_CASE("SampleModelsFromTheLocalKhronosCloneImport")
 
 		if (ok)
 		{
+			++importedCount;
 			u64 triangles = 0;
 			u32 decodedImageCount = 0;
 
@@ -892,6 +908,8 @@ TEST_CASE("SampleModelsFromTheLocalKhronosCloneImport")
 			CHECK((!ok || model.m_BoundingSphere.m_Radius > 0.0f));
 		}
 	}
+
+	CHECK_MESSAGE(importedCount > 0, "no sample model was imported from " << root);
 }
 
 TEST_CASE("ShowcaseNumbersTheImagesItsMaterialsReadAndKeepsTheFactors")

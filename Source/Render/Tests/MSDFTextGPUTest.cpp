@@ -1,5 +1,5 @@
 // Source/Render/Tests/MSDFTextGPUTest.cpp
-// Golden test of the MSDF text path at three zoom levels (0.25x, 1x, 8x) on the Direct3D 12 and the Vulkan backend.
+// Golden test of the MSDF text path at three zoom levels (0.25x, 1x, 8x) on the supported GPU backends.
 // Three checks per scene: the CPU reference (ui::RasterizeTextQuads) against the stored golden PNG, the GPU image against the
 // same golden, and the GPU image against the CPU reference. The goldens are written from the CPU reference, so they do not
 // depend on a
@@ -34,8 +34,7 @@ namespace
 	constexpr int EXIT_SKIPPED = render::gputest::EXIT_SKIPPED;
 	constexpr u32 ATLAS_WORKERS = 3;
 	constexpr f32 UI_FONT_SIZE = 16.0f; // world size of node text; the zoom scales it
-	// GPU against golden / CPU: D3D12 and Vulkan filter the atlas with 8-bit weights and derive fwidth from 2x2 quads, so
-	// statistics.
+	// GPU against golden / CPU: filtering precision and derivatives from 2x2 pixel quads allow small differences.
 	constexpr f64 GPU_MAX_MEAN_ERROR = 0.3;
 	constexpr u32 GPU_BAD_PIXEL_DIFFERENCE = 16;
 	constexpr f64 GPU_MAX_BAD_FRACTION = 0.002;

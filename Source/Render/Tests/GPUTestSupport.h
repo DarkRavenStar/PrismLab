@@ -36,7 +36,11 @@ namespace render::gputest
 	// Writes RGBA8 pixels as a PNG; false (with the SDL message on stderr) when the file cannot be written.
 	bool SavePNG(const std::string& path, const std::vector<u8>& rgba, u32 width, u32 height);
 
+	// Largest possible difference of one 8-bit channel.
+	constexpr f64 MAXIMUM_CHANNEL_DIFFERENCE = 255.0;
+
 	// Difference of two RGBA8 pictures over their colour channels (alpha is ignored).
+	// An empty picture or two pictures of different sizes count as completely different (mean 255, bad fraction 1).
 	struct PictureDifference
 	{
 		f64 m_Mean = 0.0; // mean absolute channel difference, 0..255

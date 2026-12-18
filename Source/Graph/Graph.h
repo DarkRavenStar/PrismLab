@@ -148,7 +148,7 @@ namespace graph
 
 	Error RemoveNode(Graph& graph, NodeHandle node); // also removes every link attached to the node
 
-	Error SetNodeType(Graph& graph, NodeHandle node, u32 kind);
+	Error SetNodeType(Graph& graph, NodeHandle node, u32 nodeType);
 
 	Error SetNodeParameter(Graph& graph, NodeHandle node, f32 parameter);
 

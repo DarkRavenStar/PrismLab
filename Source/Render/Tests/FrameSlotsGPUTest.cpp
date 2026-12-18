@@ -1,5 +1,6 @@
 // Source/Render/Tests/FrameSlotsGPUTest.cpp
 // Slot selection and completion tracking on a real device, per backend.
+// prismlab_render_frame_slots_gpu_tests [--backend BACKEND]: exit 0 = pass, 1 = fail, 77 = skipped.
 
 #include <array>
 #include <cstdio>

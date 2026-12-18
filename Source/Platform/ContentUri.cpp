@@ -39,6 +39,8 @@ namespace platform
 			sequence = s_Sequence.load(std::memory_order_relaxed);
 		}
 
+		// Publish the odd sequence before any handler field can become visible to a reader.
+		std::atomic_thread_fence(std::memory_order_release);
 		s_Read.store(handler.m_Read, std::memory_order_relaxed);
 		s_Write.store(handler.m_Write, std::memory_order_relaxed);
 		s_UserData.store(handler.m_UserData, std::memory_order_relaxed);

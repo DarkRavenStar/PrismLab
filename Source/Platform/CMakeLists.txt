@@ -67,6 +67,7 @@ if(ENGINE_BUILD_TESTS)
 
     engine_add_tests(engine_platform_tests LIBS engine::platform engine::platform_study engine::jobs
                      SOURCES Tests/PlatformTests.cpp Tests/FileWatcherTests.cpp Tests/FileWriteTests.cpp Tests/FileReadTests.cpp Tests/CrashHandlerTests.cpp Tests/FrameLimiterTests.cpp Tests/IdleRedrawTests.cpp)
+    set_tests_properties(engine_platform_tests PROPERTIES SKIP_RETURN_CODE 77)
     add_dependencies(engine_platform_tests engine_platform_crash_child)
     target_compile_definitions(engine_platform_tests PRIVATE ENGINE_CRASH_CHILD_PATH="$<TARGET_FILE:engine_platform_crash_child>")
 endif()

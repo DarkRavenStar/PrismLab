@@ -1,3 +1,6 @@
+// Source/Platform/Tests/TestFolders.h
+// Unique temporary paths for platform tests.
+
 #pragma once
 
 #include <atomic>

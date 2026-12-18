@@ -117,5 +117,13 @@ TEST_CASE("HashThroughputFnvVersusXxh3")
 	);
 
 	MESSAGE("16 MiB: FNV-1a 64 ", fnvMs, " ms, XXH3 64 ", xxhMs, " ms");
-	CHECK(xxhMs > 0.0);
+
+	// A timing cannot fail, so the same run checks what a hash must do: repeat itself and notice one changed byte.
+	const u64 fnvBefore = core::Fnv1a64(bytes.data(), bytes.size());
+	const u64 xxhBefore = core::HashBytes64(bytes.data(), bytes.size());
+	CHECK(fnvBefore == core::Fnv1a64(bytes.data(), bytes.size()));
+	CHECK(xxhBefore == core::HashBytes64(bytes.data(), bytes.size()));
+	bytes.back() ^= 1u;
+	CHECK(fnvBefore != core::Fnv1a64(bytes.data(), bytes.size()));
+	CHECK(xxhBefore != core::HashBytes64(bytes.data(), bytes.size()));
 }

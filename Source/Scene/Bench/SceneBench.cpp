@@ -30,6 +30,11 @@
 namespace
 {
 	constexpr u32 DEFAULT_REPEAT = 7;
+	constexpr unsigned long MAXIMUM_REPEAT = 1000000;
+	constexpr const char* USAGE = "usage: prismlab_scene_propagation_bench [--repeat N] [--sizes a,b] [--workers a,b]\n";
+
+	// Set when a variant computes other world matrices than the shipped path: the run then exits with 1.
+	bool g_HasWrongResult = false;
 	constexpr u32 SPARSE_PERCENT = 1;
 	constexpr u32 CHAIN_COUNT = 1000; // the "chains" shape: this many roots, each a straight line
 	constexpr u32 NAIVE_WALK_MAX_NODES = 1000000;
@@ -232,7 +237,9 @@ namespace
 
 		scene::MarkAllDirty(scene);
 		scene::UpdateTransformsSerial(scene);
-		std::printf(" %s\n", scene::SceneChecksum(scene) == checksum ? "same" : "DIFFERENT");
+		const bool isSame = scene::SceneChecksum(scene) == checksum;
+		g_HasWrongResult = g_HasWrongResult || !isSame;
+		std::printf(" %s\n", isSame ? "same" : "DIFFERENT");
 	}
 
 	// ------------------------------------------------------------------------------------------------ part 3
@@ -504,6 +511,8 @@ namespace
 			walkSame = Checksum(worlds) == checksum;
 		}
 
+		const bool isSame = slotSame && handleSame && walkSame;
+		g_HasWrongResult = g_HasWrongResult || !isSame;
 		std::printf
 		(
 			"%-12s %8u nodes | 1 thread: row %8.3f slot %8.3f handle %8.3f walk %8s | "
@@ -518,7 +527,7 @@ namespace
 			rowParallel,
 			slotParallel,
 			handleParallel,
-			slotSame && handleSame && walkSame ? "same" : "DIFFERENT"
+			isSame ? "same" : "DIFFERENT"
 		);
 	}
 
@@ -560,11 +569,28 @@ int main(int argc, char** argv)
 	std::vector<u32> sizes = { 10000, 100000, 1000000 };
 	std::vector<u32> workers = { 0, 4, 8 };
 
-	for (int i = 1; i + 1 < argc; i += 2)
+	for (int i = 1; i < argc; i += 2)
 	{
+		if (i + 1 >= argc)
+		{
+			std::printf("option %s needs a value\n%s", argv[i], USAGE);
+
+			return 1;
+		}
+
 		if (std::strcmp(argv[i], "--repeat") == 0)
 		{
-			repeat = static_cast<u32>(std::atoi(argv[i + 1]));
+			char* end = nullptr;
+			const unsigned long value = std::strtoul(argv[i + 1], &end, 10);
+
+			if (end == argv[i + 1] || *end != '\0' || value == 0 || value > MAXIMUM_REPEAT)
+			{
+				std::printf("invalid --repeat (1 to %lu)\n", MAXIMUM_REPEAT);
+
+				return 1;
+			}
+
+			repeat = static_cast<u32>(value);
 		}
 		else if (std::strcmp(argv[i], "--sizes") == 0)
 		{
@@ -587,6 +613,12 @@ int main(int argc, char** argv)
 
 				return 1;
 			}
+		}
+		else
+		{
+			std::printf("unknown option %s\n%s", argv[i], USAGE);
+
+			return 1;
 		}
 	}
 
@@ -627,5 +659,5 @@ int main(int argc, char** argv)
 		}
 	}
 
-	return 0;
+	return g_HasWrongResult ? 1 : 0;
 }

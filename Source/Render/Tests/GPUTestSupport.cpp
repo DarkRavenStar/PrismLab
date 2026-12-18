@@ -10,12 +10,6 @@
 
 #include "SDL3/SDL.h"
 
-namespace
-{
-	// The largest difference of one 8-bit channel: what a picture that cannot be compared reports.
-	constexpr u32 MAX_CHANNEL_DIFFERENCE = 255;
-}
-
 namespace render::gputest
 {
 	bool ParseCommonOption(int argc, char** argv, int& i, CommonOptions& options)
@@ -118,9 +112,9 @@ namespace render::gputest
 		// so a check for "the same picture" fails instead of passing on nothing.
 		if (pixels == 0 || a.size() != b.size())
 		{
-			result.m_Mean = MAX_CHANNEL_DIFFERENCE;
+			result.m_Mean = MAXIMUM_CHANNEL_DIFFERENCE;
 			result.m_BadFraction = 1.0;
-			result.m_MaxDifference = MAX_CHANNEL_DIFFERENCE;
+			result.m_MaxDifference = static_cast<u32>(MAXIMUM_CHANNEL_DIFFERENCE);
 
 			return result;
 		}

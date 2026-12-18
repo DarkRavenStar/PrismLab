@@ -1,11 +1,11 @@
 # Source/Jobs/Bench/jobs_sweep.py
 # Runs jobs_bench for every job-system variant at several thread counts and prints Markdown tables (Docs/Benchmarks/Jobs.md).
-"""Usage (from the engine folder, after building jobs_bench in Release):
-  python -I Jobs/Bench/jobs_sweep.py <path to jobs_bench(.exe)> [--threads 1,2,4,8,...] [--variants all|name,...]
+"""Usage (from the repository root, after building jobs_bench in Release):
+  python -I Source/Jobs/Bench/jobs_sweep.py <path to jobs_bench(.exe)> [--threads 1,2,4,8,...] [--variants all|name,...]
                                      [--csv out.csv] [--markdown out.md]
 
 Timing run: run it with nothing else competing for the cores, e.g.
-  python -I Jobs/Bench/jobs_sweep.py ...
+  python -I Source/Jobs/Bench/jobs_sweep.py ...
 
 Each (variant, thread count) is one jobs_bench process; jobs_bench already keeps the best of 5 repeats per test.
 Threads = workers + 1 (the producer / creating thread counts as one). 1 thread is inline mode, the same for every

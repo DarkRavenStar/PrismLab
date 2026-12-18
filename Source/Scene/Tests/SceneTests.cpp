@@ -8,6 +8,7 @@
 #include <cstring>
 #include <filesystem>
 #include <limits>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -18,6 +19,7 @@
 #include "doctest/doctest.h"
 
 #include "Jobs/JobSystem.h"
+#include "Platform/Tests/TestFolders.h"
 #include "Reflect/JSON.h"
 #include "Reflect/Registry.h"
 #include "Render/GltfImport.h"
@@ -26,6 +28,7 @@
 #include "Scene/Scene.h"
 #include "Scene/SceneHistory.h"
 #include "Scene/SceneJSON.h"
+#include "Test/TestSkip.h"
 #include "Undo/UndoFile.h"
 
 namespace
@@ -464,6 +467,21 @@ TEST_CASE("SelectionFollowsRowsThroughReorders")
 	CHECK(scene::SelectionCount(scene) == 0);
 }
 
+TEST_CASE("ADestroyedSelectedNodeIsNotCountedAsSelected")
+{
+	scene::SceneTables scene;
+	const scene::NodeHandle keep = scene::CreateNode(scene, { .m_Name = "keep" });
+	const scene::NodeHandle doomed = scene::CreateNode(scene, { .m_Name = "doomed" });
+	scene::SetSelected(scene, keep, true);
+	scene::SetSelected(scene, doomed, true);
+	REQUIRE(scene::SelectionCount(scene) == 2);
+
+	scene::DestroyNode(scene, doomed);
+	// SelectionCount is const and does not flush: the dead row must already be unselected.
+	CHECK(scene::SelectionCount(scene) == 1);
+	CHECK(scene::IsSelected(scene, keep));
+}
+
 TEST_CASE("TransformVersionIgnoresSelectionAndNames")
 {
 	scene::SceneTables scene;
@@ -667,6 +685,87 @@ TEST_CASE("RotationsFromFilesAreRefusedOrRepaired")
 	CHECK(noRotation[3] == 1.0f);
 }
 
+TEST_CASE("NonFiniteTransformsAreRejectedBySceneAndHistory")
+{
+	scene::SceneTables scene;
+	scene::SceneHistory history;
+	const scene::NodeHandle node = scene::CreateNode(scene, { .m_Name = "keep" });
+	const f32 invalidValues[] = { std::numeric_limits<f32>::quiet_NaN(), std::numeric_limits<f32>::infinity() };
+
+	for (f32 value : invalidValues)
+	{
+		for (u32 field = 0; field < 3; ++field)
+		{
+			scene::LocalTransformComponent invalid;
+
+			if (field == 0)
+			{
+				invalid.m_Position[0] = value;
+			}
+			else if (field == 1)
+			{
+				invalid.m_Rotation[0] = value;
+			}
+			else
+			{
+				invalid.m_Scale[0] = value;
+			}
+
+			scene::NodeRecord record;
+			REQUIRE(scene::GetNodeRecord(scene, node, record));
+			record.m_Name = "changed";
+			record.m_Local = invalid;
+			CHECK_FALSE(scene::SetNodeRecord(scene, node, record));
+			CHECK_FALSE(scene::SetLocal(scene, node, invalid));
+			CHECK_FALSE(scene::EditSetLocal(scene, history, node, invalid));
+			CHECK(undo::StepCount(history.m_Undo) == 1);
+			REQUIRE(scene::GetNodeRecord(scene, node, record));
+			CHECK(record.m_Name == "keep");
+			CHECK(record.m_Local.m_Position[0] == 0.0f);
+			CHECK(record.m_Local.m_Rotation[0] == 0.0f);
+			CHECK(record.m_Local.m_Scale[0] == 1.0f);
+
+			scene.m_Locals[0] = invalid;
+			CHECK_FALSE(scene::CheckSavedColumns(scene).m_IsValid);
+			scene.m_Locals[0] = {};
+		}
+	}
+
+	scene::LocalTransformComponent invalid;
+	invalid.m_Position[0] = std::numeric_limits<f32>::quiet_NaN();
+	const scene::LocalTransformComponent valid;
+	const auto bytes = [](const scene::LocalTransformComponent& local)
+	{
+		return std::span<const u8>(reinterpret_cast<const u8*>(&local), sizeof(local));
+	};
+
+	undo::BeginStep(history.m_Undo, "Invalid transform");
+	undo::RecordChange
+	(
+		history.m_Undo,
+		{
+			.m_Domain = &scene::SCENE_CHANGES,
+			.m_Op = static_cast<u16>(scene::SceneChangeOp::SET_LOCAL),
+			.m_TargetIndex = node.m_Index,
+			.m_TargetGeneration = node.m_Generation,
+		},
+		bytes(invalid),
+		bytes(valid)
+	);
+
+	undo::EndStep(history.m_Undo);
+	const undo::DomainBinding bindings[] =
+	{
+		{
+			.m_Domain = &scene::SCENE_CHANGES,
+			.m_Context = &scene,
+		},
+	};
+
+	CHECK(undo::Undo(history.m_Undo, bindings) == undo::UndoError::APPLY_FAILED);
+	CHECK(scene::CheckSavedColumns(scene).m_IsValid);
+}
+
 TEST_CASE("ASceneSavedWithAZeroRotationLoadsWithTheIdentity")
 {
 	SceneRegistry registry;
@@ -776,23 +875,23 @@ TEST_CASE("SceneFilesReportErrorsWithoutAnErrorPointerAndSaveAtomically")
 	REQUIRE(registry.m_IsReady);
 	scene::SceneTables scene;
 	scene::CreateNode(scene, { .m_Name = "keep" });
+	const std::filesystem::path folder = platform_test::MakeUniqueTemporaryFolder("prismlab_scene_atomic");
+	REQUIRE(std::filesystem::create_directories(folder));
+	const std::string missing = (folder / "missing.json").generic_string();
+	const std::string missingFolder = (folder / "missing" / "scene.json").generic_string();
+	const std::string path = (folder / "scene.json").generic_string();
 	// A null error pointer is allowed: a failure path that writes through it crashes here.
-	CHECK(!scene::LoadSceneFile(scene, registry.m_Registry, "no_such_scene_file.json", nullptr));
-	CHECK(!scene::SaveSceneFile(scene, registry.m_Registry, "no_such_scene_folder/scene.json", nullptr));
+	CHECK(!scene::LoadSceneFile(scene, registry.m_Registry, missing.c_str(), nullptr));
+	CHECK(!scene::SaveSceneFile(scene, registry.m_Registry, missingFolder.c_str(), nullptr));
 	std::string error;
-	CHECK(!scene::LoadSceneFile(scene, registry.m_Registry, "no_such_scene_file.json", &error));
+	CHECK(!scene::LoadSceneFile(scene, registry.m_Registry, missing.c_str(), &error));
 	CHECK(!error.empty());
 
 	// The save goes through a temporary file: when it cannot finish, the old scene file stays as it was.
-	const char* const folder = "scene_tests_atomic";
-	const char* const path = "scene_tests_atomic/scene.json";
-	SetSaveBlocked(path, false); // a run that stopped half way may have left it blocked
-	std::filesystem::remove_all(folder);
-	std::filesystem::create_directories(folder);
-	REQUIRE(scene::SaveSceneFile(scene, registry.m_Registry, path, &error));
+	REQUIRE(scene::SaveSceneFile(scene, registry.m_Registry, path.c_str(), &error));
 	std::string saved;
 	{
-		std::FILE* file = std::fopen(path, "rb");
+		std::FILE* file = std::fopen(path.c_str(), "rb");
 		REQUIRE(file != nullptr);
 		char buffer[4096];
 		size_t count = 0;
@@ -809,15 +908,17 @@ TEST_CASE("SceneFilesReportErrorsWithoutAnErrorPointerAndSaveAtomically")
 	if (!CanBlockSaves())
 	{
 		std::filesystem::remove_all(folder);
+		MESSAGE("skipped: root can write despite the folder permissions");
+		engine::test::MarkTestSkipped();
 
 		return;
 	}
 
 	SetSaveBlocked(path, true);
-	CHECK(!scene::SaveSceneFile(scene, registry.m_Registry, path, &error));
+	CHECK(!scene::SaveSceneFile(scene, registry.m_Registry, path.c_str(), &error));
 	std::string after;
 	{
-		std::FILE* file = std::fopen(path, "rb");
+		std::FILE* file = std::fopen(path.c_str(), "rb");
 		REQUIRE(file != nullptr);
 		char buffer[4096];
 		size_t count = 0;
@@ -833,7 +934,7 @@ TEST_CASE("SceneFilesReportErrorsWithoutAnErrorPointerAndSaveAtomically")
 	SetSaveBlocked(path, false);
 	RemoveTemporaryFiles(folder);
 
-	REQUIRE(scene::SaveSceneFile(scene, registry.m_Registry, path, &error));
+	REQUIRE(scene::SaveSceneFile(scene, registry.m_Registry, path.c_str(), &error));
 	CHECK(CountEntries(folder) == 1);
 	std::filesystem::remove_all(folder);
 }

@@ -561,6 +561,20 @@ TEST_CASE("CommandLineSetsEveryFieldType")
 	CHECK_MESSAGE(result.m_IsOk, result.m_Error);
 	CHECK(node.m_IsVisible);
 	CHECK(transform.m_Scale == 4.0f);
+
+	const char* separated[] = { "program", "--n.is-visible", "false", "remaining" };
+	result = reflect::ParseCommandLine(TestRegistry(), 4, separated, targets, aliases);
+	CHECK_MESSAGE(result.m_IsOk, result.m_Error);
+	CHECK_FALSE(node.m_IsVisible);
+	REQUIRE(result.m_Positional.size() == 1);
+	CHECK(result.m_Positional[0] == "remaining");
+
+	const char* bare[] = { "program", "--n.is-visible", "remaining" };
+	result = reflect::ParseCommandLine(TestRegistry(), 3, bare, targets, aliases);
+	CHECK_MESSAGE(result.m_IsOk, result.m_Error);
+	CHECK(node.m_IsVisible);
+	REQUIRE(result.m_Positional.size() == 1);
+	CHECK(result.m_Positional[0] == "remaining");
 }
 
 TEST_CASE("CommandLineReportsBadInput")
@@ -589,6 +603,9 @@ TEST_CASE("CommandLineReportsBadInput")
 		return reflect::ParseCommandLine(TestRegistry(), 2, argv, targets);
 	};
 
+	CHECK(!parse("--n.is-visible=maybe").m_IsOk);
+	CHECK(!parse("--t.cache-key=5").m_IsOk); // a transient field is no flag
+	CHECK(transform.m_CacheKey == 0);
 	CHECK(!parse("--t.nope=1").m_IsOk); // unknown field
 	CHECK(!parse("--zzz.scale=1").m_IsOk); // unknown prefix
 	CHECK(!parse("--t.scale=0.001").m_IsOk); // below min = 0.01

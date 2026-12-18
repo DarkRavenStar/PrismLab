@@ -997,7 +997,7 @@ int main(int argc, char** argv)
 	CheckParticles(device, shaderDirectory);
 	CheckWaveSimulation(device, shaderDirectory);
 	CheckTooManyRowsAreRefused(device, culler, scene.m_Meshes);
-	// PRISMLAB_PLANNED_BARRIERS=1 (the *_planned test): every planned layout agreed with the backend's own tracking.
+	// Planned barriers (default): every planned layout agreed with the backend's own tracking.
 	Check(device.m_PlannedLayoutMismatchCount == 0, "planned transitions agree with the backend's texture layouts");
 
 	render::DestroyStressScene(scene);

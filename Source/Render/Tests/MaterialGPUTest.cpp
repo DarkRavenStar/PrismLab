@@ -6,6 +6,7 @@
 // recompile) and a final lit preview are checked as well.
 //   prismlab_render_material_gpu_tests [--backend direct3d12|vulkan] [--out DIR]     exit 0 = pass, 1 = fail, 77 = skipped
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdio>
@@ -1334,25 +1335,34 @@ namespace
 		render::ViewerUseGraphMaterial(viewer, true);
 		Check(context, render::ViewerRender(viewer, view, &graphMaterialImage), "renders with the graph material");
 
+		// Only the colour channels count: alpha is 255 everywhere and would hide a black picture.
+		constexpr size_t BYTES_PER_PIXEL = 4;
+		constexpr size_t COLOUR_CHANNEL_COUNT = 3;
+		constexpr u64 MINIMUM_MEAN_BRIGHTNESS = 20; // of 255 per colour channel
 		u64 difference = 0;
 		u64 brightness = 0;
+		const size_t pixelCount = std::min(ownMaterialsImage.size(), graphMaterialImage.size()) / BYTES_PER_PIXEL;
 
-		for (size_t i = 0; i < ownMaterialsImage.size() && i < graphMaterialImage.size(); ++i)
+		for (size_t pixel = 0; pixel < pixelCount; ++pixel)
 		{
-			difference +=
-				static_cast<u64>(std::abs(static_cast<int>(ownMaterialsImage[i]) - static_cast<int>(graphMaterialImage[i])));
+			for (size_t channel = 0; channel < COLOUR_CHANNEL_COUNT; ++channel)
+			{
+				const size_t at = pixel * BYTES_PER_PIXEL + channel;
+				difference += static_cast<u64>
+				(
+					std::abs(static_cast<int>(ownMaterialsImage[at]) - static_cast<int>(graphMaterialImage[at]))
+				);
 
-			brightness += graphMaterialImage[i];
+				brightness += graphMaterialImage[at];
+			}
 		}
 
-		Check
-		(
-			context,
-			difference > static_cast<u64>(ownMaterialsImage.size()),
-			"the graph picture differs from the model's own materials"
-		);
+		const u64 colourChannelCount = static_cast<u64>(pixelCount) * COLOUR_CHANNEL_COUNT;
+		Check(context, pixelCount > 0, "both pictures have pixels");
 
-		Check(context, brightness > static_cast<u64>(graphMaterialImage.size()) * 20, "and is lit by the environment");
+		Check(context, difference > colourChannelCount, "the graph picture differs from the model's own materials");
+
+		Check(context, brightness > colourChannelCount * MINIMUM_MEAN_BRIGHTNESS, "and is lit by the environment");
 
 		// A value edit: every parameter slot to 0.3 changes the picture; the pipeline stays (no recompile).
 		for (u32 slot = 0; slot < ir.m_Parameters.size(); ++slot)
@@ -2045,6 +2055,14 @@ int main(int argc, char** argv)
 		&compileJobs
 	);
 
+	if (context.m_ShaderService == nullptr)
+	{
+		std::printf("FAIL: the shader service cannot be created\n");
+		render::DestroyDevice(device);
+
+		return 1;
+	}
+
 	std::printf
 	(
 		"material golden on %s, DXC %s\n",
@@ -2076,7 +2094,8 @@ int main(int argc, char** argv)
 
 	if (render::BeginFrame(device))
 	{
-		render::UploadToTexture(device, context.m_Texture, context.m_TexturePixels.data(), 4, 4);
+		const bool isUploaded = render::UploadToTexture(device, context.m_Texture, context.m_TexturePixels.data(), 4, 4);
+		Check(context, isUploaded, "the fixture texture upload is accepted");
 		render::EndFrame(device, {}, nullptr);
 	}
 

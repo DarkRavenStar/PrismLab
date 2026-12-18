@@ -47,24 +47,24 @@ namespace
 	constexpr u32 HEADER_OFFSET_PAYLOAD_BYTES = 24;
 	static_assert(HEADER_OFFSET_PAYLOAD_BYTES + sizeof(u64) == reflect::BINARY_HEADER_BYTES);
 
-	bool IsNumberType(reflect::TypeCode kind)
+	bool IsNumberType(reflect::TypeCode typeCode)
 	{
-		return kind >= reflect::TypeCode::I8 && kind <= reflect::TypeCode::F64;
+		return typeCode >= reflect::TypeCode::I8 && typeCode <= reflect::TypeCode::F64;
 	}
 
-	bool IsIntegerType(reflect::TypeCode kind)
+	bool IsIntegerType(reflect::TypeCode typeCode)
 	{
-		return kind >= reflect::TypeCode::I8 && kind <= reflect::TypeCode::U64;
+		return typeCode >= reflect::TypeCode::I8 && typeCode <= reflect::TypeCode::U64;
 	}
 
-	bool HasTypeIndex(reflect::TypeCode kind)
+	bool HasTypeIndex(reflect::TypeCode typeCode)
 	{
-		return kind == reflect::TypeCode::STRUCT || kind == reflect::TypeCode::ENUM;
+		return typeCode == reflect::TypeCode::STRUCT || typeCode == reflect::TypeCode::ENUM;
 	}
 
-	u32 GetScalarBytes(reflect::TypeCode kind)
+	u32 GetScalarBytes(reflect::TypeCode typeCode)
 	{
-		switch (kind)
+		switch (typeCode)
 		{
 		case reflect::TypeCode::BOOL:
 		case reflect::TypeCode::I8:
@@ -637,7 +637,7 @@ namespace
 		return true;
 	}
 
-	bool ReadType(ReadState& reader, reflect::TypeCode& kind)
+	bool ReadType(ReadState& reader, reflect::TypeCode& typeCode)
 	{
 		u8 raw = 0;
 
@@ -651,21 +651,21 @@ namespace
 			return Fail(reader, reflect::BinaryStatus::MALFORMED);
 		}
 
-		kind = static_cast<reflect::TypeCode>(raw);
+		typeCode = static_cast<reflect::TypeCode>(raw);
 
 		return true;
 	}
 
-	bool ReadTypeAndTypeIndex(ReadState& reader, reflect::TypeCode& kind, u32& typeIndex)
+	bool ReadTypeAndTypeIndex(ReadState& reader, reflect::TypeCode& typeCode, u32& typeIndex)
 	{
-		if (!ReadType(reader, kind))
+		if (!ReadType(reader, typeCode))
 		{
 			return false;
 		}
 
 		typeIndex = 0;
 
-		if (!HasTypeIndex(kind))
+		if (!HasTypeIndex(typeCode))
 		{
 			return true;
 		}
@@ -797,10 +797,10 @@ namespace
 		return true;
 	}
 
-	bool IsValidTypeReference(const ReadState& reader, reflect::TypeCode kind, u32 typeIndex)
+	bool IsValidTypeReference(const ReadState& reader, reflect::TypeCode typeCode, u32 typeIndex)
 	{
-		return !HasTypeIndex(kind) ||
-			(typeIndex < reader.m_Types.m_Count && reader.m_Types.m_Items[typeIndex].m_Type == kind);
+		return !HasTypeIndex(typeCode) ||
+			(typeIndex < reader.m_Types.m_Count && reader.m_Types.m_Items[typeIndex].m_Type == typeCode);
 	}
 
 	u64 MultiplySaturated(u64 a, u64 b)
@@ -813,26 +813,26 @@ namespace
 		return b > SATURATED_BYTES - a ? SATURATED_BYTES : a + b;
 	}
 
-	u64 GetElementMinimumBytes(const ReadState& reader, reflect::TypeCode kind, u32 typeIndex)
+	u64 GetElementMinimumBytes(const ReadState& reader, reflect::TypeCode typeCode, u32 typeIndex)
 	{
-		switch (kind)
+		switch (typeCode)
 		{
 		case reflect::TypeCode::NONE: return 0;
 		case reflect::TypeCode::STRING: return 1; // the length
 		case reflect::TypeCode::ENUM:
 		case reflect::TypeCode::STRUCT: return reader.m_Types.m_Items[typeIndex].m_MinimumBytes;
-		default: return GetScalarBytes(kind);
+		default: return GetScalarBytes(typeCode);
 		}
 	}
 
-	bool IsElementFixedSize(const ReadState& reader, reflect::TypeCode kind, u32 typeIndex)
+	bool IsElementFixedSize(const ReadState& reader, reflect::TypeCode typeCode, u32 typeIndex)
 	{
-		if (kind == reflect::TypeCode::STRING)
+		if (typeCode == reflect::TypeCode::STRING)
 		{
 			return false;
 		}
 
-		return kind != reflect::TypeCode::STRUCT || reader.m_Types.m_Items[typeIndex].m_IsFixedSize;
+		return typeCode != reflect::TypeCode::STRUCT || reader.m_Types.m_Items[typeIndex].m_IsFixedSize;
 	}
 
 	// Computes the minimum and fixed sizes. A struct can only contain itself through a vector, so a cycle through
@@ -1096,31 +1096,31 @@ namespace
 		bool m_IsSigned = false;
 	};
 
-	NumberValue DecodeNumber(reflect::TypeCode kind, const u8* data)
+	NumberValue DecodeNumber(reflect::TypeCode typeCode, const u8* data)
 	{
 		NumberValue number;
-		number.m_IsFloat = kind == reflect::TypeCode::F32 || kind == reflect::TypeCode::F64;
-		number.m_IsSigned = kind >= reflect::TypeCode::I8 && kind <= reflect::TypeCode::I64;
+		number.m_IsFloat = typeCode == reflect::TypeCode::F32 || typeCode == reflect::TypeCode::F64;
+		number.m_IsSigned = typeCode >= reflect::TypeCode::I8 && typeCode <= reflect::TypeCode::I64;
 
-		if (kind == reflect::TypeCode::F32)
+		if (typeCode == reflect::TypeCode::F32)
 		{
 			f32 value = 0.0f;
 			std::memcpy(&value, data, sizeof(value));
 			number.m_Float = value;
 		}
-		else if (kind == reflect::TypeCode::F64)
+		else if (typeCode == reflect::TypeCode::F64)
 		{
 			std::memcpy(&number.m_Float, data, sizeof(number.m_Float));
 		}
 		else
 		{
 			u64 raw = 0;
-			std::memcpy(&raw, data, GetScalarBytes(kind));
+			std::memcpy(&raw, data, GetScalarBytes(typeCode));
 			number.m_Unsigned = raw;
 
 			if (number.m_IsSigned)
 			{
-				const u32 unusedBits = 64 - GetScalarBytes(kind) * 8;
+				const u32 unusedBits = 64 - GetScalarBytes(typeCode) * 8;
 				number.m_Signed = static_cast<i64>(raw << unusedBits) >> unusedBits;
 			}
 		}
@@ -1166,9 +1166,9 @@ namespace
 		return true;
 	}
 
-	bool StoreNumber(ReadState& reader, const NumberValue& number, reflect::TypeCode kind, void* target)
+	bool StoreNumber(ReadState& reader, const NumberValue& number, reflect::TypeCode typeCode, void* target)
 	{
-		if (kind == reflect::TypeCode::F32 || kind == reflect::TypeCode::F64)
+		if (typeCode == reflect::TypeCode::F32 || typeCode == reflect::TypeCode::F64)
 		{
 			f64 value = number.m_Float;
 
@@ -1178,7 +1178,7 @@ namespace
 					: static_cast<f64>(number.m_Unsigned);
 			}
 
-			if (kind == reflect::TypeCode::F64)
+			if (typeCode == reflect::TypeCode::F64)
 			{
 				std::memcpy(target, &value, sizeof(value));
 			}
@@ -1204,9 +1204,9 @@ namespace
 			return Fail(reader, reflect::BinaryStatus::VALUE_OUT_OF_RANGE);
 		}
 
-		const u32 bytes = GetScalarBytes(kind);
+		const u32 bytes = GetScalarBytes(typeCode);
 		const u32 bits = bytes * 8;
-		const bool isSignedTarget = kind >= reflect::TypeCode::I8 && kind <= reflect::TypeCode::I64;
+		const bool isSignedTarget = typeCode >= reflect::TypeCode::I8 && typeCode <= reflect::TypeCode::I64;
 		const u64 topBit = 1ull << (bits - 1);
 		const u64 fullRange = bits == 64 ? ~0ull : (1ull << bits) - 1;
 		const u64 positiveLimit = isSignedTarget ? topBit - 1 : fullRange;
@@ -1223,7 +1223,7 @@ namespace
 		return true;
 	}
 
-	bool SkipElements(ReadState& reader, reflect::TypeCode kind, u32 typeIndex, u64 count);
+	bool SkipElements(ReadState& reader, reflect::TypeCode typeCode, u32 typeIndex, u64 count);
 	bool ReadField(ReadState& reader, const WireField& wire, char* object, const reflect::FieldInfo& local);
 
 	bool SkipField(ReadState& reader, const WireField& wire)
@@ -1238,9 +1238,9 @@ namespace
 		return SkipElements(reader, wire.m_Type, wire.m_TypeIndex, count);
 	}
 
-	bool SkipElements(ReadState& reader, reflect::TypeCode kind, u32 typeIndex, u64 count)
+	bool SkipElements(ReadState& reader, reflect::TypeCode typeCode, u32 typeIndex, u64 count)
 	{
-		const u64 elementBytes = GetElementMinimumBytes(reader, kind, typeIndex);
+		const u64 elementBytes = GetElementMinimumBytes(reader, typeCode, typeIndex);
 
 		if (elementBytes == 0)
 		{
@@ -1252,14 +1252,14 @@ namespace
 			return Fail(reader, reflect::BinaryStatus::TRUNCATED);
 		}
 
-		if (IsElementFixedSize(reader, kind, typeIndex))
+		if (IsElementFixedSize(reader, typeCode, typeIndex))
 		{
 			reader.m_Position += count * elementBytes;
 
 			return true;
 		}
 
-		if (kind == reflect::TypeCode::STRING)
+		if (typeCode == reflect::TypeCode::STRING)
 		{
 			for (u64 i = 0; i < count; ++i)
 			{

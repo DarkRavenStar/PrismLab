@@ -233,10 +233,8 @@ TEST_CASE("SelectLodUsesTheCoarsestLevelUnderThePixelError")
 
 	CHECK(render::SelectLOD(primitive, 1.0f, 60.0f, pixelsPerUnit) == 2);
 	CHECK(render::SelectLOD(primitive, 1.0f, 1000.0f, pixelsPerUnit) == 3); // far: the coarsest
-	CHECK
-	(
-		render::SelectLOD(primitive, 4.0f, 60.0f, pixelsPerUnit) < render::SelectLOD(primitive, 1.0f, 60.0f, pixelsPerUnit) + 1
-	);
+	// Scaling the object up increases projected error and selects a finer level.
+	CHECK(render::SelectLOD(primitive, 4.0f, 60.0f, pixelsPerUnit) == 1);
 
 	render::ModelPrimitive none;
 	CHECK(render::SelectLOD(none, 1.0f, 100.0f, pixelsPerUnit) == 0);

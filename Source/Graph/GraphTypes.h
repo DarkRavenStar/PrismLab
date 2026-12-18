@@ -80,7 +80,7 @@ namespace graph
 	// Called by CanLink (before a link is added) and by Validate (to re-check existing links after the rules changed).
 	bool CanConnectTypes(const TypeRules& rules, SocketTypeID from, SocketTypeID to);
 
-	// Node creation: `kind` indexes the user's node catalogue, `param` is one example parameter column, the spans list
+	// Node creation: `nodeType` indexes the user's node catalogue, `param` is one example parameter column, the spans list
 	// the socket types in slot order.
 	struct NodeDesc
 	{

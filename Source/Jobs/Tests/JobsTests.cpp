@@ -10,6 +10,8 @@
 #include <atomic>
 #include <bit>
 #include <chrono>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <iterator>
 #include <mutex>
@@ -21,10 +23,9 @@
 
 #include "doctest/doctest.h"
 
-#include "../Fiber.h"
-
 #include "Core/Assert.h"
 #include "Core/MemoryContext.h"
+#include "Jobs/Fiber.h"
 #include "Jobs/JobSystem.h"
 #include "Jobs/JobSystemTypes.h"
 #include "Profile/Profile.h"
@@ -479,7 +480,32 @@ TEST_CASE("JobsRecordIsOneCacheLine")
 	CHECK(jobs::JOB_CAPTURED_DATA_BYTES == 40);
 }
 
-// Bursts after idle gaps long enough for every worker to sleep: all jobs must run and Wait must return.
+namespace
+{
+	constexpr std::chrono::seconds COUNTER_POLL_TIMEOUT{ 10 };
+
+	// Waits for `counter` WITHOUT helping: jobs::Wait runs jobs on the calling thread, so a worker that was never woken
+	// would go unnoticed. False when the workers did not finish the jobs in time.
+	bool WaitForCounterByPolling(const jobs::Counter& counter)
+	{
+		const auto deadline = std::chrono::steady_clock::now() + COUNTER_POLL_TIMEOUT;
+
+		while (!jobs::IsCounterDone(counter))
+		{
+			if (std::chrono::steady_clock::now() > deadline)
+			{
+				return false;
+			}
+
+			std::this_thread::yield();
+		}
+
+		return true;
+	}
+} // namespace
+
+// Bursts after idle gaps long enough for every worker to sleep: all jobs must run. The caller only polls the counter, so
+// the workers themselves must be woken and run the burst.
 // Exercises the single-notification wake path; its latency is measured by engine_jobs_burst_bench, not asserted here.
 TEST_CASE("JobsBurstsAfterIdleGapsRunEverything")
 {
@@ -488,8 +514,8 @@ TEST_CASE("JobsBurstsAfterIdleGapsRunEverything")
 	// longer than the worker sleep timeout, so workers are asleep
 	constexpr auto GAP = std::chrono::milliseconds(3);
 
+	std::atomic<u32> total{ 0 }; // declared before the system: the destructor drains jobs that still touch it
 	jobs::JobSystem system(8u);
-	std::atomic<u32> total{ 0 };
 
 	for (u32 round = 0; round < ROUND_COUNT; ++round)
 	{
@@ -510,7 +536,16 @@ TEST_CASE("JobsBurstsAfterIdleGapsRunEverything")
 			);
 		}
 
-		jobs::Wait(system, counter);
+		const bool isDone = WaitForCounterByPolling(counter);
+		CHECK_MESSAGE(isDone, "the workers did not run the burst of round " << round);
+
+		if (!isDone)
+		{
+			// the jobs still point at this round's counter: wait for them (helping) before it goes out of scope
+			jobs::Wait(system, counter);
+
+			break;
+		}
 	}
 
 	CHECK(total.load() == ROUND_COUNT * BURST_JOB_COUNT);
@@ -904,14 +939,13 @@ TEST_CASE("JobsEveryWakeTypeRunsBurstsAfterSleep")
 	{
 		for (jobs::JobQueueType queue : QUEUE_KINDS)
 		{
+			std::atomic<u32> total{ 0 }; // declared before the system: the destructor drains jobs that still touch it
 			jobs::JobSystem system(jobs::JobSystemDesc
 			{
 				.m_WorkerThreadCount = 8,
 				.m_QueueType = queue,
 				.m_WakeType = wake,
 			});
-
-			std::atomic<u32> total{ 0 };
 
 			for (u32 round = 0; round < 8; ++round)
 			{
@@ -932,7 +966,16 @@ TEST_CASE("JobsEveryWakeTypeRunsBurstsAfterSleep")
 					);
 				}
 
-				jobs::Wait(system, counter);
+				const bool isDone = WaitForCounterByPolling(counter);
+				CHECK_MESSAGE(isDone, "the workers did not run the burst of round " << round);
+
+				if (!isDone)
+				{
+					// the jobs still point at this round's counter: wait for them (helping) before it goes out of scope
+					jobs::Wait(system, counter);
+
+					break;
+				}
 			}
 
 			CHECK(total.load() == 8 * 64);
@@ -1895,10 +1938,21 @@ namespace
 	// long enough for an unrelated job to be picked up if it can be
 	constexpr u32 ISOLATION_CONTROL_WAIT_MILLISECONDS = 30;
 
+	// A scheduler regression that never starts a blocker must end the run with a message, not hang until the ctest time limit.
+	constexpr std::chrono::seconds SPIN_WATCHDOG_TIMEOUT{ 60 };
+
 	void SpinUntil(const std::atomic<bool>& flag)
 	{
+		const auto deadline = std::chrono::steady_clock::now() + SPIN_WATCHDOG_TIMEOUT;
+
 		while (!flag.load(std::memory_order_acquire))
 		{
+			if (std::chrono::steady_clock::now() > deadline)
+			{
+				std::fprintf(stderr, "JobsTests: a job or thread never reached the awaited state within the watchdog time\n");
+				std::abort();
+			}
+
 			std::this_thread::yield();
 		}
 	}

@@ -4,6 +4,7 @@
 // Thresholds are deliberately loose (about 6 dB under what the encoders reach on these smooth fixtures); the verification
 // build prints the measured values (PRISMLAB_TEXTURE_TEST_VERBOSE=1) so they can be tightened.
 
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -643,7 +644,51 @@ TEST_CASE("TextureCache_SerializeParseRoundTrip")
 	CHECK(parsed.m_Format == rg::TextureFormat::BC5);
 	CHECK(parsed.m_Role == rg::TextureRole::NORMAL);
 	CHECK((parsed.m_Width == FIXTURE_SIZE && parsed.m_Height == FIXTURE_SIZE));
-	// Another image, role, format or quality gives another key.
+	// Each input contributes to the key.
+	std::vector<u8> changedSource = source;
+	changedSource[0] ^= 1u;
+	CHECK
+	(
+		key !=
+		rg::MakeTextureCacheKey
+		(
+			changedSource.data(),
+			FIXTURE_SIZE,
+			FIXTURE_SIZE,
+			rg::TextureRole::NORMAL,
+			format,
+			options.m_Quality
+		)
+	);
+
+	CHECK
+	(
+		key !=
+		rg::MakeTextureCacheKey
+		(
+			source.data(),
+			FIXTURE_SIZE / 2,
+			FIXTURE_SIZE * 2,
+			rg::TextureRole::NORMAL,
+			format,
+			options.m_Quality
+		)
+	);
+
+	CHECK
+	(
+		key !=
+		rg::MakeTextureCacheKey
+		(
+			source.data(),
+			FIXTURE_SIZE,
+			FIXTURE_SIZE,
+			rg::TextureRole::NORMAL,
+			rg::TextureFormat::BC7_SRGB,
+			options.m_Quality
+		)
+	);
+
 	CHECK
 	(
 		key !=

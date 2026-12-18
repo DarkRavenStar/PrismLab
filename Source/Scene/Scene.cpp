@@ -65,6 +65,7 @@ namespace
 	void MarkRowDead(scene::SceneRuntime& runtime, u32 row)
 	{
 		runtime.m_IsDead[row] = 1;
+		runtime.m_IsSelected[row] = 0; // SelectionCount must not count a destroyed node before the next flush
 		FreeSlot(runtime, runtime.m_Slots[row]);
 
 		if (runtime.m_RenderRows[row] != scene::NO_LINK)
@@ -757,8 +758,9 @@ namespace scene
 	bool SetNodeRecord(scene::SceneTables& scene, scene::NodeHandle node, const NodeRecord& record)
 	{
 		const u32 row = RowOfNoFlush(scene.m_Runtime, node);
+		const bool isFinite = IsFiniteLocal(record.m_Local);
 
-		if (row == scene::NO_ROW)
+		if (row == scene::NO_ROW || !isFinite)
 		{
 			return false;
 		}
@@ -791,8 +793,9 @@ namespace scene
 	bool SetLocal(scene::SceneTables& scene, scene::NodeHandle node, const scene::LocalTransformComponent& local)
 	{
 		const u32 row = RowOfNoFlush(scene.m_Runtime, node);
+		const bool isFinite = IsFiniteLocal(local);
 
-		if (row == scene::NO_ROW)
+		if (row == scene::NO_ROW || !isFinite)
 		{
 			return false;
 		}
@@ -1047,11 +1050,13 @@ namespace scene
 			}
 
 			// A zero rotation passes: it can be edited and saved, and the load turns it into the identity (RepairRotation).
-			if (!IsFiniteRotation(scene.m_Locals[row].m_Rotation))
+			if (!IsFiniteLocal(scene.m_Locals[row]))
 			{
-				return { .m_IsValid = false,
-					.m_Message =
-					"row " + std::to_string(row) + " has a rotation that is not finite" };
+				return
+				{
+					.m_IsValid = false,
+					.m_Message = "row " + std::to_string(row) + " has a transform that is not finite",
+				};
 			}
 		}
 
