@@ -1,5 +1,6 @@
 // Source/Material/HLSLBackend.h
-// HLSL backend: one self-contained HLSL text per material IR. Contract with the renderer (README.md, "Shader API"):
+// HLSL backend: one self-contained HLSL text per material IR.
+// Contract with the renderer (Docs/Modules/Material.md, "Shader API"):
 //   struct MaterialInputs  { float2 uv; float3 normal; float3 position; float3 view; };
 //   struct MaterialSurface { float3 base_color; float base_metalness; float specular_roughness; float specular_ior;
 //                            float3 emission_color; float3 geometry_normal; float geometry_opacity; };

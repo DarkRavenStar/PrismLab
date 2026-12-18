@@ -1,6 +1,6 @@
 // Tools/Metagen/Bench/Bench.cpp
 // metagen speed against its budgets: warm run of the repository < 10 ms, cold run
-// < 100 ms, typical header < 1 ms. Results go to ../BENCHMARKS.md.
+// < 100 ms, typical header < 1 ms. Results go to Docs/Metagen/BENCHMARKS.md.
 //
 // USAGE: metagen_bench <out-dir> <inputs...> [@response-file]   in-process timings of the whole pipeline:
 //          cold (no cache, empty output folder), warm (cache hit), touched (hash hit), and parse+emit per file.

@@ -1,6 +1,6 @@
 // Source/Material/MaterialXMapping.h
 // Internal to the MaterialX reader and writer: the view of the node catalogue's `mtlx*` metadata (Nodes/*.meta) and small
-// helpers for value text. The mapping is documented for users in Source/Material/README.md ("MaterialX").
+// helpers for value text. The mapping is documented for users in Docs/Modules/Material.md ("MaterialX").
 
 #pragma once
 
@@ -38,7 +38,7 @@ namespace material::mtlx
 	// First kind with this code path, INVALID_TYPE when the catalogue has none.
 	u32 FindKindByForm(const NodeCatalog& catalogue, Form form);
 
-	// Names that tie a PrismLab convention to a MaterialX construct (documented in the README).
+	// Names that tie a PrismLab convention to a MaterialX construct (documented in Docs/Modules/Material.md).
 	// helper nodes written beside a node carry this in their name
 	inline constexpr const char* HELPER_MARK = "__";
 	inline constexpr const char* FRESNEL_NODEDEF = "ND_prism_fresnel_float";

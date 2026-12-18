@@ -1,6 +1,6 @@
 // Source/Material/MaterialXExport.cpp
 // MaterialX writer: MaterialDescription -> element table (MaterialXDocument.h) -> .mtlx text written by the MaterialX library
-// (see MaterialX.h and the README for the node mapping).
+// (see MaterialX.h and Docs/Modules/Material.md for the node mapping).
 
 #include <algorithm>
 #include <cmath>

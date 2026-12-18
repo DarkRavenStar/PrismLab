@@ -41,7 +41,8 @@ if(ENGINE_BUILD_TESTS)
     endif()
 
     # The stress scenarios under the process default policy: `PRISMLAB_JOB_POLICY=blocking=0 engine_jobs_stress_tests` runs them
-    # under another combination with no rebuild (see JobPolicy in JobSystem.h and the "Job policy" section of README.md).
+    # under another combination with no rebuild (see JobPolicy in JobSystem.h and the "Job policy" section of
+    # Docs/Modules/Jobs.md).
     engine_add_tests(engine_jobs_stress_tests LABELS stress LIBS engine::jobs engine::profile SOURCES Tests/JobsStressTests.cpp)
 
     # The debugger view (jobs.natvis): well-formed, in the schema subset the project's views use. JobsQueueRows in

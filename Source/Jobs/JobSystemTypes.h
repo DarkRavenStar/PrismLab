@@ -33,7 +33,8 @@ namespace jobs
 	// The lock of a spin-locked queue (JobQueueType::SPIN_LOCKED_DEQUE, and the foreign-thread queue in CHASE_LEV_DEQUE
 	// mode). Why a lock at all: the critical section is one 64-byte copy and two index updates, so a test-and-set spin lock is
 	// cheap, and thieves only try-lock (never block). JOBS_MUTEX_QUEUES swaps in std::mutex so the two can be measured
-	// against each other (see Jobs/README.md, "Measurements"); it must then be defined for every file that includes this one.
+	// against each other (see Docs/Modules/Jobs.md, "Measurements"); it must then be defined for every file that
+	// includes this one.
 	// 1 = held. The functions are in JobSystem.cpp (LockQueue, TryLockQueue, UnlockQueue).
 	struct QueueLock
 	{

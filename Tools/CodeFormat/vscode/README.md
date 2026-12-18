@@ -35,7 +35,7 @@ Two parts fix it (2026-11-25):
 - `src/layouttokens.ts`: a semantic-token provider that looks at the next code line: a name before a `(` line is a `function` (with `declaration` and parameter/type tokens for the parameters of a declaration), a name before a `<` line is a `type`.
   Setting `codeformat.syntax.layoutTokens`: `auto` (default) provides them only when clangd and the C/C++ extension's IntelliSense are both off, because VS Code uses the first provider that answers and theirs are richer; `on`, `off`.
   Unit test: `test/unit/layouttokens.test.ts`.
-  Manual check: open `test/fixtures/layout_colours.cpp`; each own-line block must look like the one-line lines 8 and 9 (before and after: `docs/examples/layout_colours_before_after.png` in the repository, measured: `CallDefaultLambdaB` #9CDCFE before, #DCDCAA after; `function`, `tuple`, `array` #9CDCFE or white before, #4EC9B0 after).
+  Manual check: open `test/fixtures/layout_colours.cpp`; each own-line block must look like the one-line lines 8 and 9 (before and after: `Docs/CodeFormat/Examples/layout_colours_before_after.png` in the repository, measured: `CallDefaultLambdaB` #9CDCFE before, #DCDCAA after; `function`, `tuple`, `array` #9CDCFE or white before, #4EC9B0 after).
 
 ### Guide links (g)
 

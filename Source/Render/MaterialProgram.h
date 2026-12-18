@@ -3,7 +3,8 @@
 // the HLSL with the renderer's vertex shader and lighting, DXC compiles it through material::ShaderService (asynchronously,
 // cached, last known good kept), and the result becomes a pipeline the forward renderer draws with (Renderer::m_MaterialBinding).
 //
-// Binding contract with the generated HLSL (Source/Material/README.md, "Shader API"), checked against SDL main of 2026-10-25 (dedb925):
+// Binding contract with the generated HLSL (Docs/Modules/Material.md, "Shader API"), checked against SDL main of
+// 2026-10-25 (dedb925):
 //   fragment uniform slot 0  cbuffer MaterialParams : register(b0, space3)   float4 g_MaterialParams[N]   (edit = rewrite it)
 //   fragment uniform slot 1  frame constants of the renderer                  register(b1, space3)
 //   vertex   uniform slot 0  frame constants (view-projection, camera, light)  register(b0, space1)

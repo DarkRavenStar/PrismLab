@@ -21,7 +21,7 @@
 //   LAZY_BINARY_SPLITTING: ParallelFor runs its range on the caller and gives away the upper half whenever the caller's
 //     queue is empty (a thief took the last half), so a few jobs carry all chunks instead of one job per chunk.
 //   ONE_JOB_PER_CHUNK_BATCHED: ParallelFor submits its per-chunk jobs through SubmitBatch, 64 at a time.
-// Where the numbers are: Source/Jobs/README.md ("Measurements", "Wake-up cost") and Docs/Benchmarks/Jobs.md.
+// Where the numbers are: Docs/Modules/Jobs.md ("Measurements", "Wake-up cost") and Docs/Benchmarks/Jobs.md.
 
 #include "Jobs/JobSystem.h"
 
@@ -213,7 +213,7 @@ namespace
 	// Thread 0 is whoever created the system (and any foreign thread); workers are 1..N. Both thread_locals below are
 	// thread-wide, not per system, which is why ThreadSlot remembers which system set it.
 	// The three thread_locals of this file (t_ThreadSlot, t_BlockingThreadSlot, t_RandomState) are a recorded decision, not
-	// an omission (Source/Jobs/README.md, "The record and its rows"): a thread's identity is per thread, SubmitJob and Wait
+	// an omission (Docs/Modules/Jobs.md, "The record and its rows"): a thread's identity is per thread, SubmitJob and Wait
 	// read it on every call, and one TLS read is the cheapest way to get it.
 	// Which queue belongs to the current thread: workers of *this* system and its creator (index 0) are recorded here;
 	// every other thread (a foreign thread, or a worker of a different JobSystem) misses and OwnQueueIndex decides.
@@ -1370,7 +1370,7 @@ namespace jobs
 	}
 
 	// At most one notification is in flight: a burst of submits costs one futex wake, not one per job (under WSL2 a wake of
-	// a sleeping thread costs tens of microseconds on the caller, see Jobs/README.md "Measurements"). The woken worker
+	// a sleeping thread costs tens of microseconds on the caller, see Docs/Modules/Jobs.md "Measurements"). The woken worker
 	// clears the flag and wakes the next sleeper itself if work is left, so wake-ups fan out across the workers instead
 	// of all running through the submitter.
 	void WakeOneSleeper(jobs::JobSystem& system)
@@ -2179,8 +2179,8 @@ namespace jobs
 	// queues are re-checked; the submitter does push, seq_cst fence, read m_SleeperCount (store-buffer pattern), so either
 	// the worker sees the new job or the submitter sees the sleeper. The 2 ms timeout is the backstop for what that misses.
 	// m_IsWakePending: notifying for every job while any worker counts as asleep would make a burst of 64 jobs cost
-	// about 64 futex wake calls on the submitter (see README "Wake-up cost: burst latency and its fix"). Now only the
-	// submit that flips the flag false -> true notifies; the woken worker (hasJustWoken) passes the wake-up on if work
+	// about 64 futex wake calls on the submitter (see Docs/Modules/Jobs.md "Wake-up cost: burst latency and its fix").
+	// Now only the submit that flips the flag false -> true notifies; the woken worker (hasJustWoken) passes the wake-up on if work
 	// is still queued, and both going to sleep and leaving the wait clear the flag so a stale one never mutes submits.
 	void WorkerMain(jobs::JobSystem& system, u32 threadIndex)
 	{

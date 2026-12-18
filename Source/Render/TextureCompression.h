@@ -12,7 +12,7 @@
 //
 // The choice is made in one function (ChooseTextureFormat); the native Vulkan backend only has to fill TextureCodecSupport.
 // Mip chains are built here (sRGB-correct box filter) and each level is compressed on its own.
-// Compressed results are stored in a small cache file (TextureCache.h). See README.md in this folder.
+// Compressed results are stored in a small cache file (TextureCache.h). See Docs/Modules/Render.md.
 
 #pragma once
 

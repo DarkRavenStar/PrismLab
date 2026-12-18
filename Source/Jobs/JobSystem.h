@@ -13,7 +13,7 @@
 // ParallelFor splits ranges in halves on demand (the default), or submits every chunk up front, or in batches
 // (ParallelForType). The measurements for each are in Docs/Benchmarks/Jobs.md.
 // Wait() runs any job while it waits (help-while-wait), so nested parallelism cannot starve the pool.
-// 0 workers = inline mode: Submit runs the job on the spot. See Source/Jobs/README.md for the measurements.
+// 0 workers = inline mode: Submit runs the job on the spot. See Docs/Modules/Jobs.md for the measurements.
 // Who calls it: the application owns one (editor main) and passes it down; the render systems (RenderSystems.h), the
 // material and asset systems and the graph evaluation take it through their context structs. The list is kept true by
 // the item-count tests of each system; `git grep "jobs::"` shows the callers.

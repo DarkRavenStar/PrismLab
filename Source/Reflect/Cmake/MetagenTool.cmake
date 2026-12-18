@@ -21,7 +21,7 @@ endif()
 # Code generation is part of every build: a build without metagen is a configure error, not a build with less in it.
 # A cross build to another OS (Android, OpenHarmony) cannot run a metagen built for its target, so it gets one built for
 # the build host, the way LLVM cross builds take a host llvm-tblgen through LLVM_TABLEGEN or LLVM_NATIVE_TOOL_DIR
-# (https://llvm.org/docs/CMake.html). Tools/toolchains.py builds it and passes it in; Source/Reflect/README.md explains.
+# (https://llvm.org/docs/CMake.html). Tools/toolchains.py builds it and passes it in; Docs/Modules/Reflect.md explains.
 set(METAGEN_EXECUTABLE "" CACHE FILEPATH "metagen built for the build host; required when cross-compiling to another OS (Tools/toolchains.py host-metagen)")
 set(METAGEN_HOST_STEP "python -I Tools/toolchains.py host-metagen (Tools/check.py and Tools/android.py run it for you)")
 if(NOT TARGET metagen AND METAGEN_EXECUTABLE)

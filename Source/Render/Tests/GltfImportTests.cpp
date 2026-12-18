@@ -810,7 +810,7 @@ TEST_CASE("SampleModelsFromTheLocalKhronosCloneImport")
 		return;
 	}
 
-	// Models with their licence as recorded in the sample assets' own README (checked 2026-11-02, see Source/Render/README.md
+	// Models with their licence as recorded in the sample assets' own README (checked 2026-11-02, see Docs/Modules/Render.md
 	// "Test assets"): Box, BoxTextured, Avocado, MetalRoughSpheres, FlightHelmet, BoomBox, WaterBottle are CC-BY 4.0 or CC0;
 	// DamagedHelmet is excluded because part of its history is CC-BY-NC.
 	const char* const MODELS[] =

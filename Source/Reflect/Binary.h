@@ -8,7 +8,7 @@
 //   reflect::BinaryReadResult result = reflect::ReadBinary(core::AsSpan(bytes), &scene, *type, scratch);
 //   if (result.m_Status != reflect::BinaryStatus::OK) { log(reflect::GetBinaryStatusName(result.m_Status), result.m_Offset); }
 //
-// Format (little-endian, details in Source/Reflect/README.md): a 32-byte header, a schema block describing every struct
+// Format (little-endian, details in Docs/Modules/Reflect.md): a 32-byte header, a schema block describing every struct
 // and enum in the file once, then the values packed in schema order with no per-value tags.
 // Like JSON, the reader matches fields by name (a 64-bit name hash), so fields may be added, removed or reordered:
 // unknown fields are skipped, missing fields keep their current value, and TRANSIENT fields are neither written nor read.

@@ -27,7 +27,7 @@ target_compile_features(engine_platform PUBLIC cxx_std_20)
 target_link_libraries(engine_platform PUBLIC engine::core engine::trace)
 engine_target_warnings(engine_platform)
 
-# Working code that only tests exercise (README.md, "Used by"): engine::platform does not contain it.
+# Working code that only tests exercise (Docs/Modules/Platform.md, "Used by"): engine::platform does not contain it.
 add_library(engine_platform_study STATIC FileWatcher.cpp VirtualMemory.cpp)
 add_library(engine::platform_study ALIAS engine_platform_study)
 target_link_libraries(engine_platform_study PUBLIC engine::platform)

@@ -33,7 +33,7 @@ option(ENGINE_WARNINGS_AS_ERRORS "Treat warnings in engine targets as errors" ON
 set(ENGINE_BUILD_TESTS ${PRISMLAB_BUILD_TESTS} CACHE BOOL "" FORCE)  # engine tests run in this tree too, with every compiler
 set(ENGINE_BUILD_UI ${PRISMLAB_BUILD_APPS} CACHE BOOL "" FORCE)  # engine::ui needs the imgui target defined below
 set(ENGINE_UI_TEST_FONT "${CMAKE_SOURCE_DIR}/ThirdParty/fonts/NotoSans-Regular.ttf" CACHE FILEPATH "" FORCE)  # the MSDF atlas tests load this font
-# Profiler behind PROFILE_ZONE / PROFILE_FRAME / PROFILE_PLOT (Source/Profile/README.md):
+# Profiler behind PROFILE_ZONE / PROFILE_FRAME / PROFILE_PLOT (Docs/Modules/Profile.md):
 #   tracy   the Tracy client is compiled in and idle until profile::StartProfiler() (default);
 #   native  no Tracy: zones and plots reach only the system tracer (ATrace, HiTrace, PIX) and the zone statistics.
 #           HarmonyOS always builds this way when tracy is asked for (Source/Profile/CMakeLists.txt says why);
@@ -51,11 +51,7 @@ include(Cmake/EngineUtil.cmake)
 include(Cmake/TracyClient.cmake)
 engine_enable_resources()
 
-# First-party tools (metagen codegen) live in Tools/; Source/Reflect builds metagen with this compiler.
-set(PRISMLAB_TOOLS_DIR "${CMAKE_SOURCE_DIR}/tools")
-if(EXISTS "${PRISMLAB_TOOLS_DIR}/metagen/CMakeLists.txt")
-    set(ENGINE_METAGEN_DIR "${PRISMLAB_TOOLS_DIR}/metagen" CACHE PATH "" FORCE)
-endif()
+# metagen (Tools/Metagen) is found by Source/Reflect/Cmake/MetagenTool.cmake and built with this compiler.
 if(PRISMLAB_BUILD_TESTS)
     prismlab_dep_dir(doctest DOCTEST_DIR)  # tests written with doctest (engine::doctest)
     set(ENGINE_DOCTEST_DIR "${DOCTEST_DIR}" CACHE PATH "" FORCE)

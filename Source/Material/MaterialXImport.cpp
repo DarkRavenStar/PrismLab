@@ -1,5 +1,5 @@
 // Source/Material/MaterialXImport.cpp
-// MaterialX reader: .mtlx text -> MaterialDescription (see MaterialX.h and the README for the node mapping).
+// MaterialX reader: .mtlx text -> MaterialDescription (see MaterialX.h and Docs/Modules/Material.md for the node mapping).
 // Steps: the MaterialX library reads the file into the element table (MaterialXDocument.h); index every node element (top
 // level and inside plain nodegraphs); classify each by category and type; choose the nodes to import; create one
 // description node per mapped element; then read inputs, links and values per node. A node, input, output or value that

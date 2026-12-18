@@ -1,6 +1,6 @@
 // Source/Material/Bench/MaterialBench.cpp
 // Compile-time benchmark of the material compiler: lower + optimise + HLSL for chains of 20, 200 and 2000 nodes,
-// then one DXC compile (DXIL and SPIR-V) of the 200-node material when DXC is found. Results: Source/Material/README.md.
+// then one DXC compile (DXIL and SPIR-V) of the 200-node material when DXC is found. Results: Docs/Modules/Material.md.
 // It also times InterpretImage (SIMD packets) against the per-pixel scalar Interpret loop it replaced (ms and MPix/s).
 // USAGE: prismlab_material_bench [--repeat N]
 

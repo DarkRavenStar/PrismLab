@@ -2,7 +2,7 @@
 # Whole-build measurement: one static library over BUILD_BENCH_COUNT synthetic tagged headers (written by
 # metagen_bench --synthetic into BUILD_BENCH_SOURCE), reflected with metagen_target(... BATCH_SIZE ...).
 # Used by measure_build.py (same folder) to compare one compiled file per header against batch files; results in
-# ../../BENCHMARKS.md, "Compile cost". The engine modules it links are the ones of this repository (Source/, Cmake/).
+# Docs/Metagen/BENCHMARKS.md, "Compile cost". The engine modules it links are the ones of this repository (Source/, Cmake/).
 cmake_minimum_required(VERSION 3.22)
 project(metagen_build_bench LANGUAGES CXX)
 

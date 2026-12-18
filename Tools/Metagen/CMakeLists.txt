@@ -1,5 +1,5 @@
 # Tools/Metagen/CMakeLists.txt
-# metagen: reflection and table codegen (README.md). Standalone project, also usable with add_subdirectory()
+# metagen: reflection and table codegen (Docs/Metagen/README.md). Standalone project, also usable with add_subdirectory()
 # (Source/Reflect does that to build the tool in the same tree with the same compiler).
 cmake_minimum_required(VERSION 3.22)
 project(metagen LANGUAGES CXX)

@@ -1,7 +1,7 @@
 # Tools
 
 PrismLab ships its own code generator, formatter and editor extension, plus Python scripts that build and test every platform.
-All of them live in [Tools/](Tools/README.md) and run from the repository root unless a section says otherwise.
+All of them live in [Tools/](../Tools/) and run from the repository root unless a section says otherwise.
 The Python scripts run with `python -I` (isolated mode), so nothing from the current folder or the user's site packages leaks in.
 
 ## Contents

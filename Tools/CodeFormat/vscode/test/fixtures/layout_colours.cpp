@@ -1,4 +1,4 @@
-// layout_colours.cpp - manual colour check for the own-line layouts (docs/MANUAL_TEST.md): each pair must look the same.
+// layout_colours.cpp - manual colour check for the own-line layouts (Docs/CodeFormat/MANUAL_TEST.md): each pair must look the same.
 #include <array>
 #include <functional>
 #include <tuple>
