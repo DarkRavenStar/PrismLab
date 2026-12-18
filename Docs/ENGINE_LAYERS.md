@@ -31,7 +31,7 @@ CORE_LOG_INFO("loaded %u meshes", meshCount);
 ```
 
 Allocators are values passed into every function that allocates, so a frame arena or a mimalloc heap can be swapped in without touching the callee.
-Read: [Source/Core/README.md](Modules/Core.md) (every container and allocator with an example), [Docs/Benchmarks/Core.md](Benchmarks/Core.md).
+Read: [Core module page](Modules/Core.md) (every container and allocator with an example), [Docs/Benchmarks/Core.md](Benchmarks/Core.md).
 
 ## platform
 
@@ -49,7 +49,7 @@ platform::DestroyPlatformContext(platformContext);
 ```
 
 Crash files from Linux, Android and HarmonyOS are turned into function names by `python -I Tools/symbolize_crash.py`.
-Read: [Source/Platform/README.md](Modules/Platform.md).
+Read: [Platform module page](Modules/Platform.md).
 
 ## profile
 
@@ -69,7 +69,7 @@ PROFILE_FRAME();
 
 `profile::ProfilerLifetime profiler(shouldStart);` starts Tracy; declare it before the job system so worker threads are named.
 Run the editor with `--profile` and connect Tracy, or with `--zone-summary FILE` for a table without Tracy ([RUNNING.md](RUNNING.md#profiling)).
-Read: [Source/Profile/README.md](Modules/Profile.md).
+Read: [Profile module page](Modules/Profile.md).
 
 ## jobs
 
@@ -88,7 +88,7 @@ jobs::ParallelFor(system, "Integrate", count, 512, [&](u32 begin, u32 end, u32 c
 
 One job system per application, created in `main` and passed down; every parallel loop in the code goes through it, and `Tools/check_integration.py` fails the check run when other code starts a thread of its own.
 Each job is a profiler zone named after the job.
-Read: [Source/Jobs/README.md](Modules/Jobs.md); the measurements behind every default: [Docs/Benchmarks/Jobs.md](Benchmarks/Jobs.md).
+Read: [Jobs module page](Modules/Jobs.md); the measurements behind every default: [Docs/Benchmarks/Jobs.md](Benchmarks/Jobs.md).
 
 ## reflect and metagen
 
@@ -125,7 +125,7 @@ reflect::WriteJSON(text, &transform, *reflect::TypeOf<Transform>(registry));
 ```
 
 Cross builds run a `metagen` built for the build machine ([BUILDING.md](BUILDING.md#android)).
-Read: [Source/Reflect/README.md](Modules/Reflect.md) (every usage, JSON and binary formats), [Docs/Metagen/README.md](Metagen/README.md) (tags, command line), [Docs/Metagen/HOW_IT_WORKS.md](Metagen/HOW_IT_WORKS.md).
+Read: [Reflect module page](Modules/Reflect.md) (every usage, JSON and binary formats), [Docs/Metagen/README.md](Metagen/README.md) (tags, command line), [Docs/Metagen/HOW_IT_WORKS.md](Metagen/HOW_IT_WORKS.md).
 
 ## undo
 
@@ -140,7 +140,7 @@ undo::EndStep(history);                          // an empty step is dropped
 
 `undo::RecordReflectedDiff` compares two reflected values and records one change per changed field, so a new field in a reflected struct is undoable with no new code.
 The editor's History panel draws the tree.
-Read: [Source/Undo/README.md](Modules/Undo.md).
+Read: [Undo module page](Modules/Undo.md).
 
 ## compress
 
@@ -151,7 +151,7 @@ std::vector<u8> packed;
 compress::Compress(blob.data(), blob.size(), { .m_Level = 3, .m_Jobs = &jobSystem }, packed);
 ```
 
-Read: [Source/Compression/README.md](Modules/Compress.md).
+Read: [Compress module page](Modules/Compress.md).
 
 ## graph
 
@@ -172,12 +172,12 @@ graph::Graph g = graph::CreateGraph({ .m_NodeCapacity = 256, .m_TypeRules = rule
 graph::DestroyGraph(g);
 ```
 
-Read: [Source/Graph/README.md](Modules/Graph.md).
+Read: [Graph module page](Modules/Graph.md).
 
 ## ui
 
 Theme, semantic colours, fonts, the zoomable node canvas on Dear ImGui, the reflected inspector, and MSDF text that stays sharp at every zoom.
-Read: [Source/UI/README.md](Modules/UI.md).
+Read: [UI module page](Modules/UI.md).
 
 ## render: device, Vulkan and frame graph
 
@@ -225,18 +225,19 @@ std::string plan = DescribeFrameGraph(graph);           // prismlab_render --fra
 
 A pass may add a CPU prepare callback; the executor runs every surviving pass's prepare as a job, then records in plan order.
 The editor's Frame Graph panel (`--open framegraph`) shows the plan.
-Read: [Source/Render/README.md](Modules/Render.md) (frame graph, GPU culling, Hi-Z occlusion, glTF, IBL, tiers), [Docs/Benchmarks/Render.md](Benchmarks/Render.md).
+Read: [Render module page](Modules/Render.md) (frame graph, GPU culling, Hi-Z occlusion, glTF, IBL, tiers), [Docs/Benchmarks/Render.md](Benchmarks/Render.md).
 
 ## material
 
 The node graph becomes an IR, an optimiser folds constants and removes common subexpressions and dead code, and a backend writes HLSL; a CPU interpreter runs the same IR to check the GPU result.
 A shader service compiles in the background on the job system's blocking lane and keeps the last good shader while you edit.
 MaterialX 1.39 import and export is here too.
-Read: [Source/Material/README.md](Modules/Material.md).
+Read: [Material module page](Modules/Material.md).
 
 ## scene
 
-Read: [Source/Scene/README.md](Modules/Scene.md), [Docs/Benchmarks/Scene.md](Benchmarks/Scene.md).
+The editor scene as data-oriented tables: nodes in rows, a hierarchy kept sorted by depth so transforms update level by level on the job system, and edits recorded in the undo tree.
+Read: [Scene module page](Modules/Scene.md), [Docs/Benchmarks/Scene.md](Benchmarks/Scene.md).
 
 ## The applications
 

@@ -26,7 +26,7 @@ Run from the repository root, for example `python -I Tools/check.py --compilers 
   `list` prints the rows, `run NAME` runs one, `--dry-run` prints the commands without running them, `--selftest` checks the script.
   A new combination is one more line in `matrix.tsv`; the header of the script has the exit codes.
 - `check.py`:
-  configure, build, test, smoke run and manifest check per compiler, plus the format, lint, tools, SPIR-V, engine and window checks.
+  configure, build, test, smoke run and manifest check per compiler, plus the format, lint, tools, SPIR-V and window checks.
   A Linux test step that leaves a WSL crash dump in `%TEMP%/wsl-crashes` fails (`wsl_crash_dumps.py`, below).
   It prints a matrix of the results.
   - The format check builds `Tools/CodeFormat` once, into `Tools/CodeFormat/Formatter/build/msvc`.
@@ -58,7 +58,7 @@ Run from the repository root, for example `python -I Tools/check.py --compilers 
   - Every test runs under a 1 GB per-process commit cap (`test_memory_cap.py`, set as `CMAKE_TEST_LAUNCHER` on the Windows presets).
     A test that commits more fails and is named in a `memory cap` block.
   - Every step has a time limit (`STEP_TIMEOUT_SECONDS`); a step that runs over is killed with its process tree and fails.
-  - A `tools` step runs the codeformat unit tests, `test_cli.py` and `style/test_golden.py`, and the unit tests of the VS Code extension in `CodeFormat/vscode` when Node and its installed packages are present (otherwise the reason is printed).
+  - A `tools` step runs the codeformat unit tests, `test_cli.py` and `Tools/Style/test_golden.py`, and the unit tests of the VS Code extension in `CodeFormat/vscode` when Node and its installed packages are present (otherwise the reason is printed).
     Without MSVC to build codeformat its tests are skipped and named, and the other parts still run.
   - `--sanitizers` also runs `sanitize.py`.
 - `test_memory_cap.py`:
@@ -92,7 +92,7 @@ Run from the repository root, for example `python -I Tools/check.py --compilers 
 - `vsdev.cmd`:
   loads the Visual Studio build environment and runs the command given after it.
 - `check_doc_links.py`:
-  checks links in the learning guides and `Docs/WALKTHROUGH.md` by default, and checks `// Guide:` comments in the code; pass Markdown paths to check other files.
+  checks links in the learning guides (and `Docs/WALKTHROUGH.md` when that file exists) by default, and checks `// Guide:` comments in the code; pass Markdown paths to check other files.
 - `symbolize_crash.py`: turns a crash report from `engine::platform` into function names.
   It applies to Linux, Android and HarmonyOS.
   It uses kept unstripped files matched by build id.

@@ -92,7 +92,7 @@ python -I Tools/scene_screenshots.py --compilers msvc                           
 ```
 
 `--after N` renders N frames before the picture is taken (default 8).
-`--open` takes `palette`, `search`, `framegraph`, `history`, `model-viewer`, `model-viewer-graph`, `stress`, `stress-3d` or `stress-viewport`.
+`--open` takes `palette`, `search`, `framegraph`, `history`, `performance`, `model-viewer`, `model-viewer-graph`, `stress`, `stress-3d` or `stress-viewport`.
 The demos fake the pointer for one frame inside the app; nothing is sent to the operating system.
 
 ### 4K captures and HiDPI displays
@@ -120,8 +120,11 @@ Each has a long form (`--app.screenshot-path=out.png`) and, for the common ones,
 | `--after N` | `--app.screenshot-after-frames` | frames before the screenshot |
 | `--size WxH` | `--app.size` | window or screenshot size |
 | `--ui-scale F` | `--app.ui-scale` | UI scale from 0.5 to 4: fonts, panels, node graph and their hit tests; default 1 headless, the display's scale in a window |
+| `--fullscreen` | `--app.is-fullscreen` | a borderless window covering the display |
 | `--smoke` | `--app.is-smoke-run` | render a few frames headless and exit |
 | `--selftest` | `--app.is-self-test` | run the scripted self test headless and exit |
+| `--selftest-frames PREFIX` | `--app.self-test-frame-prefix` | record the self test to numbered PNG files named with this prefix |
+| `--tour-frames PREFIX` | `--app.tour-frame-prefix` | record a headless tour to numbered PNG files named with this prefix |
 | `--demo NAME` | `--app.demo-name` | scripted demo: `link`, `box`, `hover`, `menu` |
 | `--open PANEL` | `--app.open-panel` | panel or popup to open on the first frames |
 | `--select 1,2` | `--app.select-nodes` | nodes to select on the first frame |
@@ -133,6 +136,7 @@ Each has a long form (`--app.screenshot-path=out.png`) and, for the common ones,
 | `--import FILE.mtlx` | `--app.import-path` | import a MaterialX file on the first frame; a file that does not import fails a headless run |
 | `--report-timing` | `--app.should-report-timing` | print frame timings at exit |
 | `--perf-hud` | `--app.should-show-performance-hud` | show the Performance HUD from the first frame (View > Performance HUD) |
+| `--no-frame-limit` | `--app.should-disable-frame-limit` | never rest between frames (for benchmarks); by default frames are limited to save power |
 | `--profile` | `--app.should-start-profiler` | start the Tracy client |
 | `--zone-summary FILE` | `--app.zone-summary-path` | write a per-zone timing table (count, total, median, p99) |
 
@@ -159,14 +163,17 @@ build/msvc/bin/Debug/prismlab_render.exe --golden-check Source/Render/Tests/Gold
 | `--shaders DIR` | the compiled shaders, default `shaders/` next to the program |
 | `--preview FILE`, `--shape S`, `--size N`, `--color r,g,b`, `--metallic M`, `--roughness R` | the material preview written as a PNG |
 | `--screenshot FILE` | the picture of the viewer or the stress scene |
-| `--viewer grid\|lit-grid\|alpha-blend\|clearcoat-transform\|normal-map\|FILE` | the model viewer's scene |
-| `--env sky\|FILE.hdr`, `--yaw R`, `--pitch R`, `--size N` | environment and camera of the viewer |
+| `--viewer grid\|lit-grid\|alpha-blend\|clearcoat-transform\|normal-map\|transmission\|FILE` | the model viewer's scene |
+| `--env studio\|sky\|FILE.hdr`, `--env-yaw R`, `--yaw R`, `--pitch R`, `--size N` | environment and camera of the viewer (angles in radians) |
+| `--bloom on\|off`, `--bloom-intensity F`, `--exposure F`, `--distance-scale F`, `--ibl-size N`, `--background-size N`, `--background-peak L` | look of the viewer: bloom, exposure, environment cube sizes, brightest radiance of the visible backdrop |
+| `--turntable DIR --frames F` | one full orbit of the camera written as `DIR/frame_0000.png` and on, F square frames |
+| `--ibl-bench` | bake the environment on one thread and on the job system, print both times and compare the bytes |
 | `--light model\|none\|sun\|point\|spot[,...]`, `--shadow on\|off`, `--shadow-size N`, `--sun-scale S` | direct lights of the viewer |
 | `--tangents on\|off` | vertex tangents of the `normal-map` scene |
-| `--particles N`, `--models a.glb,b.glb` | GPU particles; models instanced in the stress scene |
+| `--particles N`, `--models a.glb,b.glb`, `--meshes N`, `--material-variants N` | GPU particles; models instanced in the stress scene; number of meshes; tint variants of the stress scene's materials (default 32) |
 | `--lods N` | simplified levels of detail per primitive of an imported model |
-| `--scene stress`, `--instances N`, `--frames F`, `--animate P`, `--cull cpu\|gpu\|auto`, `--occlusion on\|off`, `--frame-graph`, `--bench` | the stress scene and its benchmark; `--cull` defaults to `auto` (the GPU culling probe's recommendation); `--frame-graph` prints the frame graph plan. `--bench` without `--screenshot` is the CPU benchmark (no GPU device): it refuses the GPU path's options (`--backend`, `--cull`, `--occlusion`, `--frame-graph`, `--particles`, `--models`, ...) with exit code 2 |
-| `--viewer ... --bench`, `--frames F`, `--instances N` | the model viewer's benchmark: CPU milliseconds per frame by stage ([Source/Render/README.md](Modules/Render.md)) |
+| `--scene stress`, `--instances N`, `--frames F`, `--animate P`, `--cull cpu\|gpu\|auto`, `--occlusion on\|off`, `--frame-graph`, `--bench`, `--supersample N`, `--packed-instances`, `--frame-slots 1\|2` | the stress scene and its benchmark; `--supersample N` renders at N times `--size` (1 to 4) and averages down; `--frame-slots` asks the device for one or two frame slots; `--cull` defaults to `auto` (the GPU culling probe's recommendation); `--frame-graph` prints the frame graph plan. `--bench` without `--screenshot` is the CPU benchmark (no GPU device): it refuses the GPU path's options (`--backend`, `--cull`, `--occlusion`, `--frame-graph`, `--particles`, `--models`, ...) with exit code 2 |
+| `--viewer ... --bench`, `--frames F`, `--instances N` | the model viewer's benchmark: CPU milliseconds per frame by stage ([Render module page](Modules/Render.md)) |
 | `--golden-check FILE`, `--viewer-golden FILE`, ... `[--write]` | render a picture and compare it with a stored golden; `--write` replaces the golden ([TESTING.md](TESTING.md#golden-images)) |
 | `--actual-dir DIR` | golden checks also save the rendered image in DIR |
 | `--stdout-file FILE` | write the output to a file and end it with `EXIT=<code>` (for Android, which has no console) |
@@ -188,6 +195,7 @@ build/msvc/bin/Debug/prismlab_cli.exe --import-mtlx Source/Material/Tests/Mtlx/s
 
 `--import-mtlx` reads a MaterialX file, compiles it and lists every node or input it could not map as a warning.
 `--material NAME` picks one material of a file that holds several.
+`--cache-lines NAME|all [--cache-line-bytes N]` prints the cache-line layout and padding of a reflected struct (or of all of them) and needs no other option.
 Exit code 0 is success, 1 a failed operation (the reason is on stderr), 2 a usage error.
 
 ## Profiling

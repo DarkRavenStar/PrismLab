@@ -1,0 +1,21 @@
+{
+  "m_Version": 1,
+  "m_Name": "Frame capture",
+  "m_Description": "Two steps, for the test that records a frame sequence with the native Vulkan renderer.",
+  "m_Scene": "material_empty",
+  "m_Steps": [
+    {
+      "m_Title": "An empty material graph",
+      "m_Text": "The middle of the window is the node canvas.",
+      "m_Highlight": "canvas"
+    },
+    {
+      "m_Title": "Add a node",
+      "m_Text": "TextureCoordinate gives every point of the surface its UV position.",
+      "m_Command": "ADD_NODE",
+      "m_NodeType": "TextureCoordinate",
+      "m_Position": [0.0, 60.0],
+      "m_Highlight": "library"
+    }
+  ]
+}

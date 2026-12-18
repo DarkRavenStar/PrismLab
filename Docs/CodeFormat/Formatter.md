@@ -4,7 +4,7 @@ A small, fast formatter for what `clang-format` cannot do.
 It lexes C++ into structure-of-arrays tokens (kind, offset, length, line).
 It annotates brackets once, lets each pass append edits, and applies all edits in one emit pass.
 It serves the style rules in `Docs/Style/README.md`, such as `(` placement and trailing commas.
-The clang-format half is in [../../Style/README.md](../Style/Setup.md).
+The clang-format half is described in [Style setup](../Style/Setup.md).
 
 ## Passes (v1)
 
@@ -19,9 +19,9 @@ They leave comments, strings, raw strings, character literals and preprocessor l
 ## Build
 
 ```powershell
-cd Tools\codeformat
-cmake --preset msvc ; cmake --build --preset msvc          # build\msvc\Release\codeformat.exe
-cmake --preset clang-cl ; cmake --build --preset clang-cl  # build\clang-cl\Release\codeformat.exe
+cd Tools\CodeFormat\Formatter
+cmake --preset msvc ; cmake --build --preset msvc --config Release          # build\msvc\Release\codeformat.exe
+cmake --preset clang-cl ; cmake --build --preset clang-cl --config Release  # build\clang-cl\Release\codeformat.exe
 ```
 
 ## Usage
@@ -61,10 +61,10 @@ Do not run clang-format alone on files in final form.
 Format-on-save with clang-format only would undo long call layout.
 The VS Code extension runs both.
 
-## VS Code (folder-level tasks, until the extension exists)
+## VS Code
 
-Open the `tools` folder in VS Code and use *Terminal > Run Task* with the tasks in the `tools` workspace folder:
-`codeformat: build (msvc)`, `codeformat: test`, `codeformat: bench`, `codeformat: format current file`, `codeformat: check folder`.
+The extension in `Tools/CodeFormat/vscode` runs both programs on save ([TOOLS.md](../TOOLS.md#the-vs-code-extension)).
+The repository's tasks *prismlab: format active file*, *prismlab: format all (check)* and *prismlab: format all* run `Tools/format.py`.
 To format on demand in another project, add a task there that runs `codeformat -i --clang-format "${file}"` (`codeformat` on PATH, or its full path).
 
 ## Tests
@@ -76,7 +76,7 @@ python -I Tests\test_codeformat_py.py                       # CodeFormat.py form
 ctest --preset msvc                                          # golden tests and the benchmark on an empty file
 ```
 
-Golden cases are `Tests/golden/NAME.in.cpp` and `NAME.out.cpp`, with an optional `NAME.args` containing `passes a,b`, `lines A:B` and/or `column_limit N`.
+Golden cases are `Tests/Golden/NAME.in.cpp` and `NAME.out.cpp`, with an optional `NAME.args` containing `passes a,b`, `lines A:B` and/or `column_limit N`.
 Cases:
 
 - `paren_basic` and `comma_basic`: each pass
@@ -107,7 +107,7 @@ A one-line edit in a 238 KB document takes about 27 us in process, see [BENCHMAR
    Add a `bool x = true;` to `FormatOptions`.
    Add a row to `RADIX_PASS_COUNT` in `Src/CodeFormat.cpp` with name, summary, member pointer and function.
    `--passes` and `--list-passes` pick it up.
-3. Add `Tests/golden/x.in.cpp` / `x.out.cpp`.
+3. Add `Tests/Golden/x.in.cpp` / `x.out.cpp`.
    Use `x.args` with `passes x` to test it alone.
    Include a case that must not change, such as comments, strings or macros.
 4. Keep it idempotent: after the edit, the condition that triggered it must be false.
@@ -142,7 +142,7 @@ Each file uses the nearest `.codeformat` at or above its own folder, or the one 
 `--stdin` looks above `--assume-filename`, and `--server` above the folder it is started in.
 `--no-config` ignores it.
 It is a small YAML subset: `#` comments, `Key: scalar`, one nested key level, and flow lists.
-The rules are written one per key beside `.clang-format`; see [../templates/.codeformat](../../Tools/CodeFormat/Templates/.codeformat).
+The rules are written one per key beside `.clang-format`; see the [template .codeformat](../../Tools/CodeFormat/Templates/.codeformat).
 `ParenOwnLine` is `Calls`, `CallsAndDeclarations`, or `Off`; `ExpandInitializer` holds `MinFields` and `MatrixSize`, and giving either switches the pass on; `Enabled: false` in that section switches it off whichever line comes first.
 A key the file leaves out keeps its default: `ParenOwnLine` and `TrailingComma` stay on, every other pass stays off (the old form is the other way round: a pass missing from `passes =` is off).
 The reader is strict: an unknown key, a repeated key, a bad value or a tab in the indentation stops the run with exit code 2 and the line number; a UTF-8 byte order mark at the start is ignored.
@@ -162,7 +162,7 @@ With `KeepAuthorBreaks: true` the pipeline notes, in the original text, each con
 - a method chain with one `.Call()` / `->Call()` per line,
 - a ternary with one arm per line (every `:` at the end of its line, or every `:` at the start of one),
 - a braced list of plain values written over several lines (R8: no nested braces, brackets or comments; the author's rows and a closing `}` on its own line or after the last value are kept, continuation lines one indent in),
-- a lambda written on one line (clang-format would expand it; the author's spacing inside is kept, and so is the call around it when the lambda is the call's only argument, as in `std::views::filter([](../../Tools/CodeFormat/Formatter/int item) { ... })`).
+- a lambda written on one line (clang-format would expand it; the author's spacing inside is kept, and so is the call around it when the lambda is the call's only argument, as in `std::views::filter([](int item) { ... })`).
 
 Constructs are matched by their token sequence, never by line number.
 Anything not recorded is never touched; a construct with a comment inside is not recorded; the same tokens laid out two different ways in one file are ignored. A chain is restored only where the token before and after it match too, so the same tokens inside another statement stay as formatted; a lambda written as a block counts as a second layout of the same tokens.
@@ -171,7 +171,7 @@ A chain the author did not write one operand per line gets clang-format's balanc
 It is applied after the last clang-format round, so it needs the original text: the command line does this by itself.
 `--server` takes the original text as an optional fifth number on the `F` header (`F <nameLen> <textLen> <first> <last> <origLen>`, `origLen` more bytes follow the text); without it the server cannot keep breaks.
 Range runs (`--lines`) do not restore breaks.
-For one release, existing `key = value` files (`passes`, `expand_min_fields`, `matrix_size`) still work as they always did and print an upgrade hint: an empty `passes =` means no pass, a line without `=`, an unknown key or an unknown pass name only warns or is skipped, and an unreadable `.codeformat` found by searching is skipped.
+Older `key = value` files (`passes`, `expand_min_fields`, `matrix_size`) still work as they always did and print an upgrade hint: an empty `passes =` means no pass, a line without `=`, an unknown key or an unknown pass name only warns or is skipped, and an unreadable `.codeformat` found by searching is skipped.
 Command-line options are read after the file and win.
 
 With `--clang-format` the pair clang-format + codeformat repeats until nothing changes.

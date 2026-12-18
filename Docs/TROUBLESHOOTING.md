@@ -50,7 +50,7 @@ The log of every step of a check run is in `build/check-logs/<preset>-<step>.log
 | a test fails and is named in a `memory cap` block | it committed more than the 1 GB per-process cap | find the allocation that grew; the cap protects the machine during parallel test runs |
 | a step fails after a long silence | it ran past its time limit and was ended | the log shows where it stopped; a test stuck on a dialog or a deadlock is the usual cause |
 | the `windows` step fails | a build or test process opened a visible window | the step lists the process and its command line; tests must render offscreen (`--screenshot`, `--smoke`, dummy video driver) |
-| the `format` step is `WARN` | files differ from the formatter's output | `codeformat -i --clang-format <file>` ([TOOLS.md](TOOLS.md#codeformat-the-formatter)); it fails only with `--enforce-format` |
+| the `format` step is `WARN` | files differ from the formatter's output | `codeformat -i --clang-format <file>` ([TOOLS.md](TOOLS.md#codeformat-the-formatter)); it fails the run by default; `--no-enforce-format` reports it as a warning |
 | the `lint` step fails | a link to a higher layer, a bypassed shared system, a stale member name in a comment, or an unreflected `*Settings` struct | the last lines of the step name the file and rule |
 | `material` golden tests refuse `MATERIAL_UPDATE_GOLDEN=1` | updates are refused under CTest on purpose | run `prismlab_material_tests` by hand with the variable set, then review the diff |
 
@@ -60,11 +60,10 @@ The log of every step of a check run is in `build/check-logs/<preset>-<step>.log
 |---|---|---|
 | the editor opens with a broken or squashed panel layout | an old `imgui.ini` | `--reset-layout`, or View > Reset panel layout |
 | `--profile` prints that the build has no Tracy | the build was configured with `ENGINE_PROFILER=native` or `off` | reconfigure with `-DENGINE_PROFILER=tracy` |
-| a headless run needs a display | `--renderer` was given, which needs a real window | leave `--renderer` out for headless runs |
 
 ## IntelliSense and editors
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| clangd shows "Unknown type name 'u8'" or "undeclared identifier 'core'" in every header | clangd found no compile database: `.clangd` points at `build/window`, or clangd started before the database existed | configure `window` (or point `CompilationDatabase` in `.clangd` at your preset's folder), then run **clangd: Restart language server**; reopening files does not help |
+| clangd shows "Unknown type name 'u8'" or "undeclared identifier 'core'" in every header | clangd found no `compile_commands.json` in the repository root (`.clangd` reads it from there), or it started before the file existed | run `python -IB Tools/gen_compile_commands.py` (the task *generate compile_commands.json*), then run **clangd: Restart language server**; reopening files does not help |
 | Format Document undoes the open-parenthesis-on-its-own-line layout | `clang-format` ran alone | use the Code Formatter extension, which runs `clang-format` then `codeformat` ([TOOLS.md](TOOLS.md#the-vs-code-extension)) |

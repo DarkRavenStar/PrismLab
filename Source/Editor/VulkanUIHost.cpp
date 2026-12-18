@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstring>
+#include <utility>
 
 #include "SDL3/SDL.h"
 #include "imgui.h"
@@ -426,7 +427,8 @@ namespace
 		return true;
 	}
 
-	// The surface after ReleaseVulkanUISurface: made again from the window's current native window; false while there is none.
+	// The surface after ReleaseVulkanUISurface: made again from the window's current native window; false while there
+	// is none.
 	bool RecreateSurface(editor::VulkanUIHost& host)
 	{
 		if (host.m_RenderDevice == nullptr)
@@ -545,6 +547,288 @@ namespace
 		return true;
 	}
 
+	// ---- Frame capture: the read-back buffer of a slot
+	// ---------------------------------------------------------------------
+
+	// Memory for a read-back buffer, best first: cached (the CPU reads it fast), then any coherent host memory.
+	// Coherent in both,
+	// so the read after the fence needs no invalidate.
+	constexpr VkMemoryPropertyFlags READBACK_MEMORY_PREFERRED =
+		VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+
+	constexpr VkMemoryPropertyFlags READBACK_MEMORY_REQUIRED =
+		VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+
+	// Frees the buffer; the GPU must be done with it (the slot's fence has signalled, or the device is idle). Keeps
+	// nothing.
+	void DestroyReadbackBuffer(const editor::VulkanUIHost& host, editor::VulkanFrameReadback& readback)
+	{
+		const VkDevice device = host.m_Handles.m_Device;
+		const VkAllocationCallbacks* allocator = host.m_Handles.m_AllocationCallbacks;
+
+		if (readback.m_Mapped != nullptr)
+		{
+			vkUnmapMemory(device, readback.m_Memory);
+		}
+
+		if (readback.m_Buffer != VK_NULL_HANDLE)
+		{
+			vkDestroyBuffer(device, readback.m_Buffer, allocator);
+		}
+
+		if (readback.m_Memory != VK_NULL_HANDLE)
+		{
+			vkFreeMemory(device, readback.m_Memory, allocator);
+		}
+
+		readback = editor::VulkanFrameReadback{};
+	}
+
+	// Makes sure `readback` holds a mapped buffer of at least `byteSize` bytes, making it again when it is smaller.
+	// The GPU must
+	// be done with the old buffer (the caller has waited for the slot's fence).
+	bool EnsureReadbackBuffer(const editor::VulkanUIHost& host, editor::VulkanFrameReadback& readback, VkDeviceSize byteSize)
+	{
+		if (readback.m_Buffer != VK_NULL_HANDLE && readback.m_Capacity >= byteSize)
+		{
+			return true;
+		}
+
+		DestroyReadbackBuffer(host, readback);
+		const VkDevice device = host.m_Handles.m_Device;
+		const VkAllocationCallbacks* allocator = host.m_Handles.m_AllocationCallbacks;
+
+		const VkBufferCreateInfo bufferInfo =
+		{
+			.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
+			.size = byteSize,
+			.usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+			.sharingMode = VK_SHARING_MODE_EXCLUSIVE,
+		};
+
+		if (vkCreateBuffer(device, &bufferInfo, allocator, &readback.m_Buffer) != VK_SUCCESS)
+		{
+			DestroyReadbackBuffer(host, readback);
+
+			return false;
+		}
+
+		VkMemoryRequirements memReq = {};
+		vkGetBufferMemoryRequirements(device, readback.m_Buffer, &memReq);
+		u32 memoryType =
+			editor::FindVulkanMemoryType(host.m_Handles.m_PhysicalDevice, memReq.memoryTypeBits, READBACK_MEMORY_PREFERRED);
+
+		if (memoryType == ~0u)
+		{
+			memoryType =
+				editor::FindVulkanMemoryType(host.m_Handles.m_PhysicalDevice, memReq.memoryTypeBits, READBACK_MEMORY_REQUIRED);
+		}
+
+		const VkMemoryAllocateInfo allocInfo =
+		{
+			.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
+			.allocationSize = memReq.size,
+			.memoryTypeIndex = memoryType,
+		};
+
+		void* mapped = nullptr;
+
+		const bool isReady = memoryType != ~0u &&
+			vkAllocateMemory(device, &allocInfo, allocator, &readback.m_Memory) == VK_SUCCESS &&
+			vkBindBufferMemory(device, readback.m_Buffer, readback.m_Memory, 0) == VK_SUCCESS &&
+			vkMapMemory(device, readback.m_Memory, 0, VK_WHOLE_SIZE, 0, &mapped) == VK_SUCCESS;
+
+		if (!isReady)
+		{
+			DestroyReadbackBuffer(host, readback);
+
+			return false;
+		}
+
+		readback.m_Mapped = static_cast<const u8*>(mapped);
+		readback.m_Capacity = byteSize;
+
+		return true;
+	}
+
+	// The byte order of a swapchain format the capture can copy (four bytes a pixel, red and blue in a fixed place).
+	bool CapturedByteOrderOfFormat(VkFormat format, editor::CapturedByteOrder& order)
+	{
+		if (format == VK_FORMAT_B8G8R8A8_UNORM || format == VK_FORMAT_B8G8R8A8_SRGB)
+		{
+			order = editor::CapturedByteOrder::BGRA;
+
+			return true;
+		}
+
+		if (format == VK_FORMAT_R8G8B8A8_UNORM || format == VK_FORMAT_R8G8B8A8_SRGB)
+		{
+			order = editor::CapturedByteOrder::RGBA;
+
+			return true;
+		}
+
+		return false;
+	}
+
+	// The upright RGBA picture of a copy that is in `readback` (SDL_PIXELFORMAT_RGBA32 is R, G, B, A in memory on
+	// every platform);
+	// null when the surface cannot be made.
+	SDL_Surface* MakeCapturedSurface(const editor::VulkanFrameReadback& readback)
+	{
+		const editor::PixelSize display = editor::SwapchainSizeOfDisplay(readback.m_SwapchainSize, readback.m_Rotation);
+		SDL_Surface* surface =
+			SDL_CreateSurface(static_cast<int>(display.m_Width), static_cast<int>(display.m_Height), SDL_PIXELFORMAT_RGBA32);
+
+		if (surface == nullptr)
+		{
+			return nullptr;
+		}
+
+		editor::ConvertCapturedPixels
+		(
+			readback.m_Mapped,
+			readback.m_SwapchainSize,
+			readback.m_ByteOrder,
+			readback.m_Rotation,
+			static_cast<u8*>(surface->pixels),
+			static_cast<u32>(surface->pitch)
+		);
+
+		return surface;
+	}
+
+	// Takes the copy a finished slot holds (its fence has signalled) as a picture for the frame sequence.
+	void ReadSlotCapture(editor::VulkanUIHost& host, editor::VulkanUIFrameSlot& slot)
+	{
+		editor::VulkanFrameReadback& readback = slot.m_Readback;
+
+		if (!readback.m_IsPending)
+		{
+			return;
+		}
+
+		readback.m_IsPending = false;
+		SDL_Surface* surface = MakeCapturedSurface(readback);
+
+		if (surface == nullptr)
+		{
+			CORE_LOG_ERROR("vulkan ui: frame capture surface failed: %s", SDL_GetError());
+			host.m_HasCaptureFailed = true;
+
+			return;
+		}
+
+		host.m_CapturedPictures.push_back({ .m_Pixels = surface, .m_Request = std::move(readback.m_Request) });
+	}
+
+	// The state of a swapchain image around a copy: where it comes from and where it goes afterwards.
+	struct ImageCopyState
+	{
+		VkImageLayout m_Layout;
+		VkPipelineStageFlags2 m_Stage;
+		VkAccessFlags2 m_Access;
+	};
+
+	// Records the copy of swapchain image `image` (`extent` pixels, in `before`) into `buffer` and puts the image in
+	// `after`; the
+	// buffer's writes are made available to the host, which reads them once the submission's fence has signalled. The
+	// one copy
+	// of the screenshot (device idle) and of the frame capture (the frame's own command buffer).
+	void RecordImageToBufferCopy(
+		VkCommandBuffer commandBuffer,
+		VkImage image,
+		VkExtent2D extent,
+		VkBuffer buffer,
+		const ImageCopyState& before,
+		const ImageCopyState& after
+	)
+	{
+		editor::TransitionVulkanColorImage
+		(
+			commandBuffer,
+			image,
+			before.m_Layout,
+			VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+			before.m_Stage,
+			before.m_Access,
+			VK_PIPELINE_STAGE_2_COPY_BIT,
+			VK_ACCESS_2_TRANSFER_READ_BIT
+		);
+
+		const VkBufferImageCopy region =
+		{
+			.imageSubresource =
+			{
+				.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
+				.mipLevel = 0,
+				.baseArrayLayer = 0,
+				.layerCount = 1,
+			},
+			.imageExtent = { extent.width, extent.height, 1 },
+		};
+
+		vkCmdCopyImageToBuffer(commandBuffer, image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, buffer, 1, &region);
+
+		const VkBufferMemoryBarrier2 toHost =
+		{
+			.sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2,
+			.srcStageMask = VK_PIPELINE_STAGE_2_COPY_BIT,
+			.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT,
+			.dstStageMask = VK_PIPELINE_STAGE_2_HOST_BIT,
+			.dstAccessMask = VK_ACCESS_2_HOST_READ_BIT,
+			.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+			.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+			.buffer = buffer,
+			.offset = 0,
+			.size = VK_WHOLE_SIZE,
+		};
+
+		const VkDependencyInfo dependency =
+		{
+			.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO,
+			.bufferMemoryBarrierCount = 1,
+			.pBufferMemoryBarriers = &toHost,
+		};
+
+		vkCmdPipelineBarrier2(commandBuffer, &dependency);
+
+		editor::TransitionVulkanColorImage
+		(
+			commandBuffer,
+			image,
+			VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+			after.m_Layout,
+			VK_PIPELINE_STAGE_2_COPY_BIT,
+			VK_ACCESS_2_TRANSFER_READ_BIT,
+			after.m_Stage,
+			after.m_Access
+		);
+	}
+
+	// The swapchain image as the frame's last pass leaves it, and as the present wants it.
+	constexpr ImageCopyState AFTER_DRAWING =
+	{
+		.m_Layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+		.m_Stage = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+		.m_Access = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
+	};
+
+	constexpr ImageCopyState READY_TO_PRESENT =
+	{
+		.m_Layout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
+		.m_Stage = VK_PIPELINE_STAGE_2_NONE,
+		.m_Access = 0,
+	};
+
+	// A presented image at rest (a screenshot's copy runs after everything the image went through).
+	constexpr ImageCopyState AT_REST_PRESENTED =
+	{
+		.m_Layout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
+		.m_Stage = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+		.m_Access = VK_ACCESS_2_MEMORY_WRITE_BIT,
+	};
+
 	bool CreateFrameSlots(editor::VulkanUIHost& host)
 	{
 		const VkDevice device = host.m_Handles.m_Device;
@@ -601,6 +885,8 @@ namespace
 
 		for (editor::VulkanUIFrameSlot& slot : host.m_Frames)
 		{
+			DestroyReadbackBuffer(host, slot.m_Readback);
+
 			if (slot.m_InFlight != VK_NULL_HANDLE)
 			{
 				vkDestroyFence(device, slot.m_InFlight, allocator);
@@ -620,11 +906,166 @@ namespace
 		}
 	}
 
+	// Gets `slot`'s read-back buffer ready for the frame about to be recorded and notes what the copy will be. The
+	// slot's fence has
+	// signalled and its last copy is read, so the buffer is free (and is made again when the swapchain grew). False,
+	// logged, when
+	// the buffer cannot be had: the request is dropped.
+	bool PrepareCapture(editor::VulkanUIHost& host, editor::VulkanUIFrameSlot& slot)
+	{
+		editor::VulkanFrameReadback& readback = slot.m_Readback;
+		const VkExtent2D extent = host.m_Extent;
+		const VkDeviceSize byteSize =
+			static_cast<VkDeviceSize>(extent.width) * extent.height * editor::CAPTURED_BYTES_PER_PIXEL;
+
+		editor::CapturedByteOrder order = editor::CapturedByteOrder::BGRA;
+
+		const bool isFormatKnown = CapturedByteOrderOfFormat(host.m_SwapchainFormat, order);
+		const bool isBufferReady = isFormatKnown && EnsureReadbackBuffer(host, readback, byteSize);
+
+		if (!isBufferReady)
+		{
+			const unsigned long long byteCount = byteSize;
+			CORE_LOG_ERROR("vulkan ui: the frame capture buffer of %llu bytes cannot be made", byteCount);
+			host.m_HasCaptureFailed = true;
+			host.m_HasCaptureRequest = false;
+
+			return false;
+		}
+
+		readback.m_SwapchainSize = { .m_Width = extent.width, .m_Height = extent.height };
+		readback.m_ByteOrder = order;
+		readback.m_Rotation = host.m_PreRotation.m_Rotation;
+
+		return true;
+	}
+
+	// The end of the frame's command buffer: the image goes to the present transition, copied into `captureBuffer`
+	// first when there
+	// is one (after the draw, before the transition).
+	void RecordFrameEnd(
+		const editor::VulkanUIHost& host,
+		const editor::VulkanUIFrameSlot& slot,
+		u32 imageIndex,
+		VkBuffer captureBuffer
+	)
+	{
+		if (captureBuffer != VK_NULL_HANDLE)
+		{
+			// the frame is copied after it is drawn and before it goes to the present transition
+			RecordImageToBufferCopy
+			(
+				slot.m_CommandBuffer,
+				host.m_Images[imageIndex],
+				host.m_Extent,
+				captureBuffer,
+				AFTER_DRAWING,
+				READY_TO_PRESENT
+			);
+		}
+		else
+		{
+			editor::TransitionVulkanColorImage
+			(
+				slot.m_CommandBuffer,
+				host.m_Images[imageIndex],
+				AFTER_DRAWING.m_Layout,
+				READY_TO_PRESENT.m_Layout,
+				AFTER_DRAWING.m_Stage,
+				AFTER_DRAWING.m_Access,
+				READY_TO_PRESENT.m_Stage,
+				READY_TO_PRESENT.m_Access
+			);
+		}
+	}
+
+	// Acquires the next swapchain image for `slot` (signalling its semaphore). False when there is none to draw into:
+	// the swapchain
+	// is out of date, the surface is lost or the call failed.
+	// After a frame failed between the acquire and a finished submit: nothing of the slot is on the GPU, but its fence may have
+	// been reset (it would never signal) and its semaphore may be signalled (acquiring with it again is invalid). Both are made
+	// again, the fence signalled, so the next frame neither hangs on the fence nor reuses the semaphore.
+	void RenewSlotSynchronization(const editor::VulkanUIHost& host, editor::VulkanUIFrameSlot& slot)
+	{
+		const VkDevice device = host.m_Handles.m_Device;
+		const VkAllocationCallbacks* allocator = host.m_Handles.m_AllocationCallbacks;
+		const VkSemaphoreCreateInfo semaphoreInfo = { .sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO };
+		const VkFenceCreateInfo fenceInfo =
+		{
+			.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO,
+			.flags = VK_FENCE_CREATE_SIGNALED_BIT,
+		};
+
+		vkDestroySemaphore(device, slot.m_ImageAcquired, allocator);
+		vkDestroyFence(device, slot.m_InFlight, allocator);
+		slot.m_ImageAcquired = VK_NULL_HANDLE;
+		slot.m_InFlight = VK_NULL_HANDLE;
+		const VkResult semaphoreResult = vkCreateSemaphore(device, &semaphoreInfo, allocator, &slot.m_ImageAcquired);
+		const VkResult fenceResult = vkCreateFence(device, &fenceInfo, allocator, &slot.m_InFlight);
+
+		if (semaphoreResult != VK_SUCCESS || fenceResult != VK_SUCCESS)
+		{
+			CORE_LOG_ERROR("vulkan ui: the frame slot's synchronization objects cannot be made again");
+		}
+	}
+
+	bool AcquireSwapchainImage(editor::VulkanUIHost& host, const editor::VulkanUIFrameSlot& slot, u32& imageIndex)
+	{
+		const VkResult acquireResult = vkAcquireNextImageKHR
+		(
+			host.m_Handles.m_Device,
+			host.m_Swapchain,
+			FENCE_TIMEOUT_NANOSECONDS,
+			slot.m_ImageAcquired,
+			VK_NULL_HANDLE,
+			&imageIndex
+		);
+
+		if (acquireResult == VK_ERROR_OUT_OF_DATE_KHR)
+		{
+			host.m_NeedsRecreate = true;
+
+			return false;
+		}
+
+		if (acquireResult == VK_ERROR_SURFACE_LOST_KHR)
+		{
+			editor::ReleaseVulkanUISurface(host);
+
+			return false;
+		}
+
+		if (acquireResult == VK_SUBOPTIMAL_KHR)
+		{
+			host.m_NeedsRecreate = true;
+		}
+		else if (acquireResult != VK_SUCCESS)
+		{
+			CORE_LOG_ERROR("vulkan ui: vkAcquireNextImageKHR failed (%d)", static_cast<int>(acquireResult));
+
+			return false;
+		}
+
+		return true;
+	}
+
+	// The slot's copy was submitted with the frame: it is read when the slot's fence is next waited.
+	void NoteCaptureSubmitted(editor::VulkanUIHost& host, editor::VulkanUIFrameSlot& slot)
+	{
+		editor::VulkanFrameReadback& readback = slot.m_Readback;
+		readback.m_IsPending = true;
+		readback.m_Request = std::move(host.m_CaptureRequest);
+		host.m_CaptureRequest = editor::VulkanFrameCaptureRequest{};
+		host.m_HasCaptureRequest = false;
+		host.m_WasCaptureRecorded = true;
+	}
+
 	bool RecordImGuiPass(
 		editor::VulkanUIHost& host,
 		const editor::VulkanUIFrameSlot& slot,
 		u32 imageIndex,
-		const float clearColor[4]
+		const float clearColor[4],
+		VkBuffer captureBuffer
 	)
 	{
 		if (vkResetCommandPool(host.m_Handles.m_Device, slot.m_CommandPool, 0) != VK_SUCCESS)
@@ -704,17 +1145,7 @@ namespace
 			editor::RestoreImGuiDrawData(drawData, preRotation);
 		}
 
-		editor::TransitionVulkanColorImage
-		(
-			slot.m_CommandBuffer,
-			host.m_Images[imageIndex],
-			VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-			VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
-			VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
-			VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
-			VK_PIPELINE_STAGE_2_NONE,
-			0
-		);
+		RecordFrameEnd(host, slot, imageIndex, captureBuffer);
 
 		return vkEndCommandBuffer(slot.m_CommandBuffer) == VK_SUCCESS;
 	}
@@ -743,7 +1174,8 @@ namespace
 		{
 			.sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO,
 			.semaphore = host.m_RenderFinishedSemaphores[imageIndex],
-			// the present transition is the last write of the image and runs after the colour output stage: the signal must cover it
+			// the present transition is the last write of the image and runs after the colour output stage: the signal
+			// must cover it
 			.stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
 		};
 
@@ -770,26 +1202,9 @@ namespace
 		return true;
 	}
 
-	bool IsFourByteScreenshotFormat(VkFormat format, SDL_PixelFormat& outSdlFormat)
-	{
-		if (format == VK_FORMAT_B8G8R8A8_UNORM || format == VK_FORMAT_B8G8R8A8_SRGB)
-		{
-			outSdlFormat = SDL_PIXELFORMAT_BGRA32;
-
-			return true;
-		}
-
-		if (format == VK_FORMAT_R8G8B8A8_UNORM || format == VK_FORMAT_R8G8B8A8_SRGB)
-		{
-			outSdlFormat = SDL_PIXELFORMAT_RGBA32;
-
-			return true;
-		}
-
-		return false;
-	}
-
-	// Copies swapchain image `sourceImage` (`extent` pixels, resting in PRESENT_SRC) into `stagingBuffer` and puts it back.
+	// Copies swapchain image `sourceImage` (`extent` pixels, resting in PRESENT_SRC) into `stagingBuffer` and puts it
+	// back, with the
+	// device idle afterwards (a screenshot is one picture, not a stream).
 	bool CopyColorImageToBuffer(
 		const editor::VulkanUIHost& host,
 		VkImage sourceImage,
@@ -820,43 +1235,7 @@ namespace
 			return false;
 		}
 
-		editor::TransitionVulkanColorImage
-		(
-			copyCmd,
-			sourceImage,
-			VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
-			VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-			VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
-			VK_ACCESS_2_MEMORY_WRITE_BIT,
-			VK_PIPELINE_STAGE_2_COPY_BIT,
-			VK_ACCESS_2_TRANSFER_READ_BIT
-		);
-
-		const VkBufferImageCopy region =
-		{
-			.imageSubresource =
-			{
-				.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
-				.mipLevel = 0,
-				.baseArrayLayer = 0,
-				.layerCount = 1,
-			},
-			.imageExtent = { extent.width, extent.height, 1 },
-		};
-
-		vkCmdCopyImageToBuffer(copyCmd, sourceImage, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, stagingBuffer, 1, &region);
-
-		editor::TransitionVulkanColorImage
-		(
-			copyCmd,
-			sourceImage,
-			VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-			VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
-			VK_PIPELINE_STAGE_2_COPY_BIT,
-			VK_ACCESS_2_TRANSFER_READ_BIT,
-			VK_PIPELINE_STAGE_2_NONE,
-			0
-		);
+		RecordImageToBufferCopy(copyCmd, sourceImage, extent, stagingBuffer, AT_REST_PRESENTED, READY_TO_PRESENT);
 
 		if (vkEndCommandBuffer(copyCmd) != VK_SUCCESS)
 		{
@@ -886,46 +1265,18 @@ namespace
 		return true;
 	}
 
-	// The upright picture of `swapchain` (four-byte pixels of a `rotation`-turned swapchain image), as the user sees it.
-	std::vector<u32> UprightPixelsOfSwapchain(const void* swapchain, VkExtent2D extent, editor::SurfaceRotation rotation)
+	// The copy in `readback` as an upright RGB PNG, through the same conversion as the frame sequence's pictures.
+	bool SaveCapturedPNG(const editor::VulkanFrameReadback& readback, const char* path)
 	{
-		const editor::PixelSize swapchainSize = { .m_Width = extent.width, .m_Height = extent.height };
-		// turning back by the same quarter turns the other way gives the display size: the axes swap the same way
-		const editor::PixelSize display = editor::SwapchainSizeOfDisplay(swapchainSize, rotation);
-		const u32* source = static_cast<const u32*>(swapchain);
-		std::vector<u32> upright(static_cast<size_t>(display.m_Width) * display.m_Height);
+		SDL_Surface* rgba = MakeCapturedSurface(readback);
 
-		for (u32 v = 0; v < swapchainSize.m_Height; ++v)
-		{
-			for (u32 u = 0; u < swapchainSize.m_Width; ++u)
-			{
-				const editor::Pixel shown = editor::DisplayPixelOfSwapchainPixel({ .x = u, .y = v }, display, rotation);
-				upright[static_cast<size_t>(shown.y) * display.m_Width + shown.x] =
-					source[static_cast<size_t>(v) * swapchainSize.m_Width + u];
-			}
-		}
-
-		return upright;
-	}
-
-	bool WriteMappedPixelsToPNG(const void* pixels, u32 width, u32 height, SDL_PixelFormat format, const char* path)
-	{
-		SDL_Surface* raw = SDL_CreateSurfaceFrom
-		(
-			static_cast<int>(width),
-			static_cast<int>(height),
-			format,
-			const_cast<void*>(pixels),
-			static_cast<int>(width * 4u)
-		);
-
-		if (raw == nullptr)
+		if (rgba == nullptr)
 		{
 			return false;
 		}
 
-		SDL_Surface* rgb = SDL_ConvertSurface(raw, SDL_PIXELFORMAT_RGB24);
-		SDL_DestroySurface(raw);
+		SDL_Surface* rgb = SDL_ConvertSurface(rgba, SDL_PIXELFORMAT_RGB24);
+		SDL_DestroySurface(rgba);
 
 		if (rgb == nullptr)
 		{
@@ -936,23 +1287,6 @@ namespace
 		SDL_DestroySurface(rgb);
 
 		return saved;
-	}
-
-	// The mapped swapchain copy as an upright PNG: on a turned display the swapchain image is sideways and is turned back first.
-	bool SaveUprightPNG(const editor::VulkanUIHost& host, const void* mapped, SDL_PixelFormat format, const char* path)
-	{
-		const editor::SurfaceRotation rotation = host.m_PreRotation.m_Rotation;
-		const VkExtent2D extent = host.m_Extent;
-
-		if (!editor::NeedsPreRotation(rotation))
-		{
-			return WriteMappedPixelsToPNG(mapped, extent.width, extent.height, format, path);
-		}
-
-		const std::vector<u32> upright = UprightPixelsOfSwapchain(mapped, extent, rotation);
-		const VkExtent2D display = host.m_DisplayExtent;
-
-		return WriteMappedPixelsToPNG(upright.data(), display.width, display.height, format, path);
 	}
 } // namespace
 
@@ -1075,6 +1409,12 @@ namespace editor
 			DestroySwapchain(host);
 		}
 
+		// pictures nobody took
+		for (const editor::VulkanCapturedPicture& picture : host.m_CapturedPictures)
+		{
+			SDL_DestroySurface(picture.m_Pixels);
+		}
+
 		host = editor::VulkanUIHost{};
 	}
 
@@ -1105,6 +1445,7 @@ namespace editor
 	bool RenderVulkanUIFrame(editor::VulkanUIHost& host, const float clearColor[4])
 	{
 		host.m_HasAcquiredImage = false;
+		host.m_WasCaptureRecorded = false;
 
 		if (!host.m_IsReady)
 		{
@@ -1120,7 +1461,8 @@ namespace editor
 			return false;
 		}
 
-		// the window size is compared with the size the UI draws at: on a turned display the swapchain image has it sideways
+		// the window size is compared with the size the UI draws at: on a turned display the swapchain image has it
+		// sideways
 		const bool isResized = static_cast<u32>(pixelWidth) != host.m_DisplayExtent.width ||
 			static_cast<u32>(pixelHeight) != host.m_DisplayExtent.height;
 
@@ -1151,48 +1493,30 @@ namespace editor
 			return false;
 		}
 
+		// the fence has signalled: the copy this slot made two frames ago is in its buffer
+		ReadSlotCapture(host, slot);
+
 		u32 imageIndex = 0;
-		const VkResult acquireResult = vkAcquireNextImageKHR
-		(
-			device,
-			host.m_Swapchain,
-			FENCE_TIMEOUT_NANOSECONDS,
-			slot.m_ImageAcquired,
-			VK_NULL_HANDLE,
-			&imageIndex
-		);
 
-		if (acquireResult == VK_ERROR_OUT_OF_DATE_KHR)
+		if (!AcquireSwapchainImage(host, slot, imageIndex))
 		{
-			host.m_NeedsRecreate = true;
-
 			return false;
 		}
 
-		if (acquireResult == VK_ERROR_SURFACE_LOST_KHR)
-		{
-			editor::ReleaseVulkanUISurface(host);
+		const bool isCapturing = host.m_HasCaptureRequest && PrepareCapture(host, slot);
 
-			return false;
-		}
-
-		if (acquireResult == VK_SUBOPTIMAL_KHR)
-		{
-			host.m_NeedsRecreate = true;
-		}
-		else if (acquireResult != VK_SUCCESS)
-		{
-			CORE_LOG_ERROR("vulkan ui: vkAcquireNextImageKHR failed (%d)", static_cast<int>(acquireResult));
-
-			return false;
-		}
-
-		if (!RecordImGuiPass(host, slot, imageIndex, clearColor) ||
+		if (!RecordImGuiPass(host, slot, imageIndex, clearColor, isCapturing ? slot.m_Readback.m_Buffer : VK_NULL_HANDLE) ||
 			!SubmitImGuiPass(host, slot, imageIndex))
 		{
+			RenewSlotSynchronization(host, slot);
 			host.m_NeedsRecreate = true;
 
 			return false;
+		}
+
+		if (isCapturing)
+		{
+			NoteCaptureSubmitted(host, slot);
 		}
 
 		host.m_AcquiredImageIndex = imageIndex;
@@ -1238,79 +1562,129 @@ namespace editor
 		}
 	}
 
+	bool CanCaptureVulkanUIFrames(const editor::VulkanUIHost& host)
+	{
+		editor::CapturedByteOrder order = editor::CapturedByteOrder::BGRA;
+
+		return (host.m_SwapchainUsage & VK_IMAGE_USAGE_TRANSFER_SRC_BIT) != 0 &&
+			CapturedByteOrderOfFormat(host.m_SwapchainFormat, order);
+	}
+
+	bool RequestVulkanUIFrameCapture(editor::VulkanUIHost& host, const editor::VulkanFrameCaptureRequest& request)
+	{
+		const bool isCapturable = editor::CanCaptureVulkanUIFrames(host);
+
+		if (!host.m_IsReady || !isCapturable)
+		{
+			const unsigned usage = static_cast<unsigned>(host.m_SwapchainUsage);
+			const int format = static_cast<int>(host.m_SwapchainFormat);
+			CORE_LOG_ERROR("vulkan ui: frames cannot be captured (usage 0x%x lacks TRANSFER_SRC, or format %d)", usage, format);
+
+			return false;
+		}
+
+		if (host.m_HasCaptureRequest || request.m_CopyCount == 0)
+		{
+			return false;
+		}
+
+		host.m_CaptureRequest = request;
+		host.m_HasCaptureRequest = true;
+
+		return true;
+	}
+
+	bool EndVulkanUIFrameCapture(editor::VulkanUIHost& host)
+	{
+		// a request the frame did not take (the frame was skipped) is dropped
+		host.m_HasCaptureRequest = false;
+		host.m_CaptureRequest = editor::VulkanFrameCaptureRequest{};
+
+		return host.m_WasCaptureRecorded;
+	}
+
+	void TakeVulkanUICapturedPictures(editor::VulkanUIHost& host, std::vector<editor::VulkanCapturedPicture>& pictures)
+	{
+		pictures.insert(pictures.end(), host.m_CapturedPictures.begin(), host.m_CapturedPictures.end());
+		host.m_CapturedPictures.clear();
+	}
+
+	bool HasVulkanUICaptureFailed(const editor::VulkanUIHost& host)
+	{
+		return host.m_HasCaptureFailed;
+	}
+
+	void FlushVulkanUICaptures(editor::VulkanUIHost& host)
+	{
+		if (host.m_Handles.m_Device == VK_NULL_HANDLE)
+		{
+			return;
+		}
+
+		// oldest first: the slot to be used next was submitted longest ago
+		for (u32 offset = 0; offset < editor::VULKAN_UI_FRAMES_IN_FLIGHT; ++offset)
+		{
+			editor::VulkanUIFrameSlot& slot = host.m_Frames[(host.m_FrameSlot + offset) % editor::VULKAN_UI_FRAMES_IN_FLIGHT];
+
+			if (!slot.m_Readback.m_IsPending)
+			{
+				continue;
+			}
+
+			if (vkWaitForFences(host.m_Handles.m_Device, 1, &slot.m_InFlight, VK_TRUE, FENCE_TIMEOUT_NANOSECONDS) != VK_SUCCESS)
+			{
+				CORE_LOG_ERROR("vulkan ui: waiting for the last captured frame failed");
+				host.m_HasCaptureFailed = true;
+				slot.m_Readback.m_IsPending = false;
+
+				continue;
+			}
+
+			ReadSlotCapture(host, slot);
+		}
+	}
+
 	bool SaveVulkanUIScreenshot(editor::VulkanUIHost& host, const char* path)
 	{
-		SDL_PixelFormat sdlFormat = SDL_PIXELFORMAT_UNKNOWN;
+		const bool isCapturable = editor::CanCaptureVulkanUIFrames(host);
 
-		const bool canCopy = (host.m_SwapchainUsage & VK_IMAGE_USAGE_TRANSFER_SRC_BIT) != 0;
-
-		if (!host.m_IsReady || !host.m_HasAcquiredImage || path == nullptr || !canCopy ||
-			!IsFourByteScreenshotFormat(host.m_SwapchainFormat, sdlFormat))
+		if (!host.m_IsReady || !host.m_HasAcquiredImage || path == nullptr || !isCapturable)
 		{
 			return false;
 		}
 
 		const VkDevice device = host.m_Handles.m_Device;
 		const VkAllocationCallbacks* allocator = host.m_Handles.m_AllocationCallbacks;
-		const VkImage sourceImage = host.m_Images[host.m_AcquiredImageIndex];
 		const VkExtent2D extent = host.m_Extent;
-		const VkDeviceSize byteSize = static_cast<VkDeviceSize>(extent.width) * extent.height * 4u;
+		const VkDeviceSize byteSize =
+			static_cast<VkDeviceSize>(extent.width) * extent.height * editor::CAPTURED_BYTES_PER_PIXEL;
 
 		vkDeviceWaitIdle(device);
 
-		const VkBufferCreateInfo bufferInfo =
-		{
-			.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
-			.size = byteSize,
-			.usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-			.sharingMode = VK_SHARING_MODE_EXCLUSIVE,
-		};
-
-		VkBuffer stagingBuffer = VK_NULL_HANDLE;
-		VkDeviceMemory stagingMemory = VK_NULL_HANDLE;
+		editor::VulkanFrameReadback readback;
 		VkCommandPool copyPool = VK_NULL_HANDLE;
 		bool saved = false;
 
-		if (vkCreateBuffer(device, &bufferInfo, allocator, &stagingBuffer) == VK_SUCCESS)
+		const VkCommandPoolCreateInfo poolInfo =
 		{
-			VkMemoryRequirements memReq = {};
-			vkGetBufferMemoryRequirements(device, stagingBuffer, &memReq);
-			const u32 memoryType = editor::FindVulkanMemoryType
-			(
-				host.m_Handles.m_PhysicalDevice,
-				memReq.memoryTypeBits,
-				VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT
-			);
+			.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO,
+			.flags = VK_COMMAND_POOL_CREATE_TRANSIENT_BIT,
+			.queueFamilyIndex = host.m_Handles.m_GraphicsQueueFamily,
+		};
 
-			const VkMemoryAllocateInfo allocInfo =
-			{
-				.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
-				.allocationSize = memReq.size,
-				.memoryTypeIndex = memoryType,
-			};
+		editor::CapturedByteOrder order = editor::CapturedByteOrder::BGRA;
 
-			const VkCommandPoolCreateInfo poolInfo =
-			{
-				.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO,
-				.flags = VK_COMMAND_POOL_CREATE_TRANSIENT_BIT,
-				.queueFamilyIndex = host.m_Handles.m_GraphicsQueueFamily,
-			};
+		const bool isFormatKnown = CapturedByteOrderOfFormat(host.m_SwapchainFormat, order);
+		const bool isBufferReady = isFormatKnown && EnsureReadbackBuffer(host, readback, byteSize);
+		const bool isPoolReady = isBufferReady && vkCreateCommandPool(device, &poolInfo, allocator, &copyPool) == VK_SUCCESS;
+		const VkImage image = host.m_Images[host.m_AcquiredImageIndex];
 
-			const bool prepared = memoryType != ~0u &&
-				vkAllocateMemory(device, &allocInfo, allocator, &stagingMemory) == VK_SUCCESS &&
-				vkBindBufferMemory(device, stagingBuffer, stagingMemory, 0) == VK_SUCCESS &&
-				vkCreateCommandPool(device, &poolInfo, allocator, &copyPool) == VK_SUCCESS &&
-				CopyColorImageToBuffer(host, sourceImage, extent, stagingBuffer, copyPool);
-
-			void* mapped = nullptr;
-
-			if (prepared &&
-				vkMapMemory(device, stagingMemory, 0, byteSize, 0, &mapped) == VK_SUCCESS)
-			{
-				saved = SaveUprightPNG(host, mapped, sdlFormat, path);
-
-				vkUnmapMemory(device, stagingMemory);
-			}
+		if (isPoolReady && CopyColorImageToBuffer(host, image, extent, readback.m_Buffer, copyPool))
+		{
+			readback.m_SwapchainSize = { .m_Width = extent.width, .m_Height = extent.height };
+			readback.m_ByteOrder = order;
+			readback.m_Rotation = host.m_PreRotation.m_Rotation;
+			saved = SaveCapturedPNG(readback, path);
 		}
 
 		if (copyPool != VK_NULL_HANDLE)
@@ -1318,15 +1692,7 @@ namespace editor
 			vkDestroyCommandPool(device, copyPool, allocator);
 		}
 
-		if (stagingBuffer != VK_NULL_HANDLE)
-		{
-			vkDestroyBuffer(device, stagingBuffer, allocator);
-		}
-
-		if (stagingMemory != VK_NULL_HANDLE)
-		{
-			vkFreeMemory(device, stagingMemory, allocator);
-		}
+		DestroyReadbackBuffer(host, readback);
 
 		return saved;
 	}

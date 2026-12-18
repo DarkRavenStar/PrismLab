@@ -9,7 +9,7 @@ It holds:
 - Links to glTF nodes and to the renderer's instance table.
 - A JSON file, written and read through `Source/Reflect`.
 
-Target `prismlab::scene` links `prismlab::render_core`, `engine::undo`, `engine::core`, `engine::jobs`, `engine::reflect` and `engine::platform`.
+Target `prismlab::scene` links `prismlab::render_core`, `engine::undo`, `engine::core`, `engine::jobs` and `engine::reflect` publicly, and `engine::platform` privately.
 It is host-free, so it builds with every preset.
 The Android and OpenHarmony presets set `PRISMLAB_BUILD_TESTS=OFF`, so they build no tests.
 The editor's Outliner panel ([Source/Editor/OutlinerPanel.h](../../Source/Editor/OutlinerPanel.h)) is the user interface on top of it.
@@ -120,7 +120,8 @@ scene::SaveSceneFile(scene, registry, "scene.json", &error);  scene::LoadSceneFi
 ## Make your own
 
 - A new saved column:
-  - Add a `std::vector<T>` to `SceneTables`. The type must be reflected or a builtin.
+  - Add a `std::vector<T>` to `SceneTables`.
+    The type must be reflected or a builtin.
   - Append it in `CreateNode`.
   - Permute it in `FlushStructure` (`PermuteColumn`).
   - Clear it in `ClearScene`.
@@ -128,7 +129,8 @@ scene::SaveSceneFile(scene, registry, "scene.json", &error);  scene::LoadSceneFi
   - Move it in `SceneFromJSON` ([SceneJSON.cpp](../../Source/Scene/SceneJSON.cpp)).
 - A new per-row value the propagation job should compute: add it to `SceneRuntime` and to `PropagateColumns`/`PropagateRows` in [Scene.cpp](../../Source/Scene/Scene.cpp).
   Rows of one level are independent, so a row may read its parent's row and write only its own.
-- A new undoable edit: a `SceneChangeOp` value (and its name in `SCENE_OP_NAMES`), a case in `ApplySceneChange` and an `Edit...` function in [SceneHistory.cpp](../../Source/Scene/SceneHistory.cpp).
+- A new undoable edit:
+  a `SceneChangeOp` value (and its name in `SCENE_OP_NAMES`), a case in `ApplySceneChange` and an `Edit...` function in [SceneHistory.cpp](../../Source/Scene/SceneHistory.cpp).
 
 ## Run it by hand
 

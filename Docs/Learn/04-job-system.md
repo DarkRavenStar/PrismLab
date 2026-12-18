@@ -11,7 +11,7 @@ Naive solutions have known costs:
 
 - `std::async` or a thread per task: expensive to start, and the machine ends up with more threads than cores.
 - A shared queue with one lock: every thread fights over the same lock.
-- `std::function` per job: a heap allocation and reference counting each time (the first prototype measured a few hundred nanoseconds per job).
+- `std::function` per job: a heap allocation and reference counting each time (this cost is not measured in this repository).
 - A job that waits for its children and sleeps: with a few threads, every thread can end up asleep waiting, and nothing runs.
 
 ## The idea

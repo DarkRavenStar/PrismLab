@@ -77,14 +77,14 @@ When you call `cmake` directly, export the variables or inherit `prismlab-local`
 The running editor reads only the environment, never the file and never a drive path.
 
 The example file holds `<path to ...>` placeholders; replace each one you keep with your own path (the Python tools ignore a value that still starts with `<`, CMake does not).
-A filled `environment` block looks like this (the folders are made up):
+The `environment` block looks like this, with each placeholder replaced by a path on your machine:
 
 ```json
 "environment": {
-    "VULKAN_SDK": "C:/Example/VulkanSDK/1.4.321.1",
-    "MINGW_ROOT": "C:/Example/mingw64",
-    "ANDROID_HOME": "C:/Example/Android/Sdk",
-    "ANDROID_NDK_HOME": "C:/Example/Android/Sdk/ndk/28.0.12674087"
+    "VULKAN_SDK": "<path to Vulkan SDK>",
+    "MINGW_ROOT": "<path to MinGW-w64>",
+    "ANDROID_HOME": "<path to Android SDK>",
+    "ANDROID_NDK_HOME": "<path to Android SDK>/ndk/<version>"
 }
 ```
 
@@ -143,6 +143,7 @@ It fetches missing submodules and configures the preset first (Windows: `msvc`; 
 | `window` | MinGW-w64 GCC, ccache when found | Ninja | Windows | yes |
 | `msvc` | MSVC `cl` | Ninja Multi-Config | Windows, inside the Visual Studio environment | yes |
 | `msvc-release` | build and test preset: `msvc` in Release | | Windows | yes |
+| `msvc-unity` | `msvc` with `CMAKE_UNITY_BUILD=ON` (unity build); its Release build and test preset is `msvc-unity-release` | Ninja Multi-Config | Windows, inside the Visual Studio environment | yes |
 | `clang-cl` | `clang-cl` with the MSVC libraries | Ninja Multi-Config | Windows, inside the Visual Studio environment | yes |
 | `clang` | `clang++` (GNU driver) with the MSVC libraries | Ninja Multi-Config | Windows, inside the Visual Studio environment | yes |
 | `zig` | `zig c++` | Ninja | Windows | yes |
@@ -264,12 +265,12 @@ python -I Tools/android.py stop                        # end that emulator
 | `--fullscreen` | `run`, `show`: reset the display size override and use the native display size |
 | `--rebuild` | `show`: build the APK again instead of reusing the built one |
 
-`host` only generates the Gradle project in `build/android-host/<abi>`.
+The `host` command only generates the Gradle project in `build/android-host/<abi>`.
 The baseline is minSdk 29 (Android 10) and Vulkan 1.1.
 `--abi arm64-v8a` runs on the emulator when an image translates arm64, such as the API 36 x86_64 image with Google APIs.
 The Gradle build runs offline from the cache in `GRADLE_USER_HOME`.
 The presets `android-arm64` and `android-x86_64` build only the native libraries; `python -I Tools/check.py --compilers android-arm64` runs them.
-[Platform/Android/README.md](Modules/Android.md) describes the project template, and [PLATFORM_STATUS.md](PLATFORM_STATUS.md) what has run where.
+[The Android module page](Modules/Android.md) describes the project template, and [PLATFORM_STATUS.md](PLATFORM_STATUS.md) what has run where.
 
 Reflection code is generated at build time by `metagen`, which must run on the build machine.
 A cross build therefore builds a host `metagen` first (`python -I Tools/toolchains.py host-metagen`, output in `build/host-tools`) and passes it to CMake through `PRISMLAB_HOST_METAGEN`.

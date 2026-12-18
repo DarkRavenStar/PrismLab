@@ -43,7 +43,7 @@ Then, once per run:
 
 | Step | What it does |
 |---|---|
-| `format` | `clang-format`, then [codeformat](CodeFormat/Formatter.md), in check mode over `Source`, `tests`, `Tools/Metagen` and `Docs/Style` (the formatter's own sources in `Tools/CodeFormat` are built and tested, not format-checked); differences are a FAIL by default and a WARN with `--no-enforce-format`; a format check that cannot run (no formatter result) is a FAIL by default and a SKIP with `--no-enforce-format`; a formatter that cannot be built is always a FAIL |
+| `format` | `clang-format`, then [codeformat](CodeFormat/Formatter.md), in check mode over the folders listed under `[format]` in [lint_rules.toml](../Tools/lint_rules.toml) (`Source`, `Tests`, `Tools/Metagen`, `Tools/Common`, the formatter's own sources and tests, `Tools/Lint` and `Docs/Style`); differences are a FAIL by default and a WARN with `--no-enforce-format`; a format check that cannot run (no formatter result) is a FAIL by default and a SKIP with `--no-enforce-format`; a formatter that cannot be built is always a FAIL |
 | `lint` | [check_layers.py](../Tools/check_layers.py) (no link to a higher layer), [check_integration.py](../Tools/check_integration.py) (no bypass of the shared job system or registry), [check_comment_identifiers.py](../Tools/check_comment_identifiers.py) (member names in comments exist), [check_reflected_types.py](../Tools/check_reflected_types.py) (`*Settings`, `*Desc`, `*Stats`, `*Options` structs are reflected), the selftests of `include_order.py`, `window_watch.py` and `wsl_crash_dumps.py`, `include_order.py --check`, [check_doc_links.py](../Tools/check_doc_links.py) (the links of the learning guides), and the rules of [lint_rules.toml](../Tools/lint_rules.toml) run by [lint.py](../Tools/lint.py) (hot-module containers, function length, control nesting, local types, acronym casing, regex rules, anonymous-namespace count) |
 | `tools` | the codeformat golden tests and `test_cli.py`, `Tools/Style/test_golden.py`, `toolchains.py selftest`, `check.py --selftest`, and the unit tests of the VS Code extension in `Tools/CodeFormat/vscode` when Node, npm and its installed packages are present; a host with neither MSVC nor GCC to build codeformat skips its tests (and `test_golden.py` when `clang-format` is not on PATH), names them and runs the rest |
 | `spirv` | `spirv-val` on every SPIR-V blob of the built presets; SKIP without the Vulkan SDK |
@@ -56,15 +56,17 @@ Then, once per run:
 | `--fast` | one compiler (`msvc` on Windows, `linux-gcc` elsewhere), no Release build |
 | `--compilers a,b` / `all` | the presets to run; `ohos` is short for `ohos-arm64`; `all` is every preset in `Tools/toolchains.py` except the sanitizer ones |
 | `--config Release` | Release, for `msvc` only; every other preset has a Debug build and test preset only (default `Debug`) |
-| `--skip a,b` | skip once-per-run steps by name: `format`, `lint`, `tools`, `spirv`, `engine`, `windows`, `sanitizers`, `release`, `tidy` |
+| `--skip a,b` | skip steps by name: the per-compiler steps `configure`, `build`, `test`, `smoke`, `manifest`, and the once-per-run steps `format`, `lint`, `tools`, `spirv`, `windows`, `sanitizers`, `tidy`, `release` (the extra `msvc-rel` row) |
 | `--tidy` | also run the clang-tidy step |
 | `--require gpu,dxc` | a skipped GPU test on a Windows preset fails, and a missing DXC fails the shader step; on by default with `--compilers all`; `--require none` turns it off |
 | `--allow-missing a,b` | these presets may be absent (SKIP); any other requested preset that is not installed fails as `MISSING` |
-| `--enforce-format` | formatting differences fail the run |
+| `--no-enforce-format` | report formatting differences as WARN instead of failing the run (they fail by default) |
 | `--format-clang-only` | check formatting with `clang-format` alone |
 | `--clean-after` | delete each preset's build folder once all its steps passed (its SPIR-V blobs are validated first), for a nearly full disk; not together with `--tidy` |
 | `--sanitizers` | also run [sanitize.py](#sanitizers) (slow) |
 | `-v` | print the output of every step |
+| `--selftest` | check the script's own judgements and exit; builds nothing |
+| `--function-baseline` | print the current function-length baseline of the lint step |
 
 The exit code is the number of failed steps, so 0 means everything passed.
 The log of every step is in `build/check-logs/<preset>-<step>.log`; a failed step also prints its last 25 lines.
@@ -184,7 +186,8 @@ build/msvc/bin/Release/jobs_bench.exe
 | Scene | `prismlab_scene_propagation_bench` (`--repeat`, `--sizes` and `--workers` options) | [Docs/Benchmarks/Scene.md](Benchmarks/Scene.md) |
 | Material compiler | `prismlab_material_bench`, `prismlab_material_dxc_bench` | [Docs/Benchmarks/Material.md](Benchmarks/Material.md) |
 | Renderer | `prismlab_render --scene stress --bench --instances N --frames 200` | [Docs/Benchmarks/Render.md](Benchmarks/Render.md) |
-| Model viewer | `prismlab_render --viewer grid --bench --instances 5000 --frames 600` | [Source/Render/README.md](Modules/Render.md) |
+| Model viewer | `prismlab_render --viewer grid --bench --instances 5000 --frames 600` | [The Render module page](Modules/Render.md) |
+| Other engine and editor benchmarks | `engine_core_container_bench`, `engine_core_log_bench`, `engine_core_simd_math_bench`, `engine_core_string_id_bench`, `engine_graph_bench`, `engine_graph_dod_parallel_bench`, `engine_reflect_bench`, `prismlab_frame_graph_panel_bench`, `prismlab_render_dod_parallel_bench`, `prismlab_viewer_prepare_bench` | run the program; the module pages under [Docs/Modules](Modules/Core.md) and the pages above quote the numbers they have |
 | metagen | `metagen_bench` | [Docs/Metagen/BENCHMARKS.md](Metagen/BENCHMARKS.md) |
 | codeformat | `codeformat_bench` | [Tools/CodeFormat/Formatter/BENCHMARKS.md](../Tools/CodeFormat/Formatter/BENCHMARKS.md) |
 

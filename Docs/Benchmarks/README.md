@@ -1,6 +1,6 @@
 # PrismLab Benchmarks
 
-Measured Release numbers from the benchmark executables in this repository, run with nothing else on the machine (`MSVC 14.40.33807`, Release `/O2`, Windows x64, RTX 4070, commit `dbf49e77`). Every number below is reproducible from the listed command; detailed per-module tables live in [Docs/Benchmarks/Core.md](Core.md), [Docs/Benchmarks/Jobs.md](Jobs.md), [Docs/Benchmarks/Material.md](Material.md), [Docs/Benchmarks/Render.md](Render.md), and [Docs/Benchmarks/Scene.md](Scene.md).
+Measured Release numbers from the benchmark executables in this repository, run with nothing else on the machine (`MSVC 14.40.33807`, Release `/O2`, Windows x64, RTX 4070, commit `dbf49e77`). Every number below was measured at that commit and is reproducible from the listed command (later commits are not re-measured, so a struct size or time can differ today); detailed per-module tables live in [Docs/Benchmarks/Core.md](Core.md), [Docs/Benchmarks/Jobs.md](Jobs.md), [Docs/Benchmarks/Material.md](Material.md), [Docs/Benchmarks/Render.md](Render.md), and [Docs/Benchmarks/Scene.md](Scene.md).
 
 ## Build & Verification Matrix
 
@@ -121,13 +121,14 @@ Best of 5 runs (ms):
 ## Cache-Line Layout Audit
 
 Measured with `prismlab_cli --cache-lines all` (64-byte cache lines, Release):
+The rows come from the run at commit `dbf49e77` except where a row says otherwise; later layout changes are not re-measured here.
 
 | Hot GPU / Core Struct | Row (B) | Lines/row | Rows/line | Straddling (%) |
 |---|---:|---:|---:|---:|
 | `render::InstanceGPU` | 64 | 1 | 1.00 | 0.0 |
 | `render::InstancePackedGPU` | 32 | 1 | 2.00 | 0.0 |
 | `render::CullRecordGPU` | 32 | 1 | 2.00 | 0.0 |
-| `render::MaterialGPU` | 32 | 1 | 2.00 | 0.0 |
+| `render::MaterialGPU` (80 B since the texture indices joined the row; not re-measured, computed by the audit's formula from `static_assert(sizeof(MaterialGPU) == 80)`) | 80 | 2 | 0.80 | 0.0 |
 | `render::MeshRecordGPU` | 64 | 1 | 1.00 | 0.0 |
 | `render::ModelTextureSlot` | 32 | 1 | 2.00 | 0.0 |
 | `render::SkyDesc` | 64 | 1 | 1.00 | 0.0 |

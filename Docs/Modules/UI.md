@@ -41,8 +41,10 @@ bool ok = ui::BuildMSDFAtlas(fontBytes, fontSize, ui::FontSettings{}, &jobSystem
   - the file holds the pixels, the glyph table and the kerning pairs, tagged with a key (the font's bytes and every setting that changes the atlas, XXH3) and ended by an XXH3 footer
   - a matching file is loaded instead of baked; a cut, damaged, other-version or other-key file is baked again and replaced (written as `<file>.tmp`, then renamed)
   - the editor keeps the files of its three faces in the preference folder (`SDL_GetPrefPath`); the tests use a temporary folder
-  - the three faces: about 140 ms to bake on 3 workers, about 2 ms to load (measured before 2026-12-18, not repeated)
-- `atlas.m_Pixels` is an RGBA8 image of `m_Width` x `m_Height` texels. Upload it as a **linear** texture (UNORM, not sRGB): the channels are distances, not colours.
+  - the three faces:
+    about 140 ms to bake on 3 workers, about 2 ms to load (measured before 2026-12-18, not repeated)
+- `atlas.m_Pixels` is an RGBA8 image of `m_Width` x `m_Height` texels.
+  Upload it as a **linear** texture (UNORM, not sRGB): the channels are distances, not colours.
 - Example size: 191 glyphs in a 512 x 512 atlas.
 - Kerning comes from stb_truetype for both loaders: the legacy `kern` table and GPOS pair adjustments.
   FreeType alone could not read GPOS.
@@ -68,10 +70,12 @@ The canvas uses the backend automatically when `ui::Fonts::m_MsdfRegular`, `m_Ms
 A font without a backend keeps Dear ImGui's bitmap glyphs.
 Sizes are Dear ImGui's: a font size is the height of one line, the number `ImDrawList::AddText` takes.
 
-The editor does this for SDL's GPU renderer: start it with `prismlab_editor --renderer gpu` (`Source/Editor/MSDFTextHost.cpp`).
-The callbacks switch SDL to `PSMsdfTextSdl` of `Source/Render/Shaders/MSDFText.hlsl` through `SDL_GPURenderState` and back.
-`ui::BuildTextUniforms` fills its constant buffer.
-Other renderers (software, Direct3D 11) cannot run the shader, so they draw with the bitmap fonts.
+The editor does this on two renderers (`Source/Editor/MSDFTextHost.h`):
+SDL's GPU renderer, which is the default on Android and can be asked for with `prismlab_editor --renderer gpu` (`Source/Editor/MSDFTextHost.cpp`), and native Vulkan, the default of a desktop window (`--renderer vulkan-native`, `Source/Editor/MSDFTextVulkan.h`).
+On SDL's GPU renderer the callbacks switch SDL to `PSMsdfTextSdl` of `Source/Render/Shaders/MSDFText.hlsl` through `SDL_GPURenderState` and back.
+On native Vulkan they switch to the pipeline of `Shaders/MSDFTextImGui.hlsl` between two Dear ImGui draw commands.
+`ui::BuildTextUniforms` fills the constant buffer.
+Every other renderer (software, or SDL's default renderer) cannot run the shader, so it draws with the bitmap fonts.
 
 ### Draw it without Dear ImGui
 
@@ -116,18 +120,24 @@ Dear ImGui's own Alt (a hundred times finer) and its keyboard tweaking are uncha
   - style limits
   - edge sharpness from 0.25x to 8x
   - outline and shadow
-- `engine_ui_inspector_allocation_tests` draws the inspector headless: a frame without an edit allocates nothing, and an edit carries the whole field.
-- `prismlab_render_text_gpu_tests` (`Source/Render/Tests`): the text at 0.25x, 1x and 8x on Direct3D 12 and Vulkan against stored images in `Source/Render/Tests/Golden/msdf_text_zoom_*.png`.
+- `engine_ui_inspector_allocation_tests` draws the inspector headless:
+  a frame without an edit allocates nothing, and an edit carries the whole field.
+- `prismlab_render_text_gpu_tests` (`Source/Render/Tests`):
+  the text at 0.25x, 1x and 8x on Direct3D 12 and Vulkan against stored images in `Source/Render/Tests/Golden/msdf_text_zoom_*.png`.
   `prismlab_render_text_gpu_tests --write` writes the images from the CPU reference.
   Exit code 77 means skipped (no GPU or no compiled shaders).
 
 ### Third-party code
 
 - [msdfgen](../../ThirdParty/msdfgen): MIT, generator only.
-- [FreeType](../../ThirdParty/freetype): FTL. It provides glyph outlines and metrics, and is the default source.
-- [stb_truetype](../../ThirdParty/stb_truetype): public domain or MIT. It does the same job and is kept beside FreeType.
+- [FreeType](../../ThirdParty/freetype):
+  FTL.
+  It provides glyph outlines and metrics, and is the default source.
+- [stb_truetype](../../ThirdParty/stb_truetype):
+  public domain or MIT.
+  It does the same job and is kept beside FreeType.
 
-See [ThirdParty/ENGINE_UI.md](../../ThirdParty/ENGINE_UI.md).
+See [Docs/THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
 
 Outline sources: `FontSettings::m_OutlineBackend` picks `FREETYPE` (default) or `STB_TRUETYPE`.
 Both give the same atlas for TrueType fonts (test `FreeTypeAndStbGiveTheSameAtlas`):

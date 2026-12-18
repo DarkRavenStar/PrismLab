@@ -232,7 +232,7 @@ The function reads what earlier levels wrote and writes only data of its own nod
 
 ## Tests
 
-`engine_graph_tests` (CTest) runs [api_tests.cpp](../../Source/Graph/Tests/api_tests.cpp) and [SupportTests.cpp](../../Source/Graph/Tests/SupportTests.cpp) and [LevelTests.cpp](../../Source/Graph/Tests/LevelTests.cpp).
+`engine_graph_tests` (CTest) runs [api_tests.cpp](../../Source/Graph/Tests/api_tests.cpp), [SupportTests.cpp](../../Source/Graph/Tests/SupportTests.cpp), [LevelTests.cpp](../../Source/Graph/Tests/LevelTests.cpp), [PruneTests.cpp](../../Source/Graph/Tests/PruneTests.cpp) (the step and byte limits of the history) and [GraphPropertyTests.cpp](../../Source/Graph/Tests/GraphPropertyTests.cpp) (random edits keep the graph an acyclic, consistent DAG).
 The API tests cover:
 
 - stale handles after removal and after slot reuse
@@ -258,6 +258,6 @@ cmake --preset msvc && cmake --build --preset msvc --target engine_graph_tests &
 ## Benchmarks
 
 `engine_graph_bench` measures insert, delete, validate and topological sort of layered DAGs (1k, 10k and 100k nodes).
-`engine_graph_dod_parallel_bench` measures what `jobs::ParallelFor` gives the read-only passes.
+`engine_graph_dod_parallel_bench` measures what `jobs::ParallelFor` gives the read-only passes (options `--repeat N`, `--nodes N`, `--width W,W,...`).
 Configure with `-DENGINE_GRAPH_BENCH=ON`, then run the Release build: `build/<preset>/bin/Release/engine_graph_bench` (options `--repeat N`, `--sizes 1000,10000`).
 A list option (`--sizes`, `--width`) that is not whole numbers above 0 separated by commas is refused.

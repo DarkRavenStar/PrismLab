@@ -1,6 +1,6 @@
 # codeformat benchmarks
 
-Run: `codeformat_bench ../style/expected <folder with a large C++ code base> --reps=400` (task "codeformat: bench").
+Run: `codeformat_bench ../../Style/Expected <folder with a large C++ code base> --reps=400` from `Tools/CodeFormat/Formatter` (source: `Bench/Bench.cpp`).
 Corpus: 50 files, 993 KB.
 It holds a third-party C++ code base (read only, not part of this repository) and `Tools/Style/Expected/*.cpp`.
 Machine: 28 hardware threads, Windows 11, Release builds, 2026-11-01.
@@ -42,7 +42,7 @@ The clang-cl table is [bench-output-clang-cl.txt](bench-output-clang-cl.txt).
   Annotation (bracket matching and brace classification) takes most of the rest.
   The passes and emit are negligible on typical input.
 - **On-type speed:** `codeformat --server` keeps the token arrays per document and re-lexes only the damaged region.
-  The cost follows the edit, not the file (see [README.md](../../../Docs/CodeFormat/Formatter.md)).
+  The cost follows the edit, not the file (see [the formatter page](../../../Docs/CodeFormat/Formatter.md)).
 - **Parallel scaling:** the corpus runs 4x faster with the pool, not 28x.
   50 small files finish in 3 ms single-threaded, so thread start-up (about 20-30 µs each) and the largest file dominate.
   The pool pays off for hundreds of files.
@@ -114,7 +114,7 @@ How it works:
 - Tests: `codeformat_tests` applies 150 random structure-changing edits per document (braces, quotes, `/*`, `#`, newlines, raw-string prefixes).
   - It requires the repaired tokens to equal a fresh lex in every column.
   - It compares local-query range runs with full-annotate range runs on edited valid code.
-  - All 50 files of a sample project and the golden inputs pass.
+  - All 50 corpus files and the golden inputs pass.
 - The server speaks it, in `codeformat --server`:
   - `O` opens a document.
   - `C` applies an edit by byte offset.

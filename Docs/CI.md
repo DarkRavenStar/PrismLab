@@ -21,10 +21,10 @@ python -IB Tools/package_release.py --out dist --skip-build     # pack what is a
 
 `dist/` is git-ignored.
 
-- `prismlab-tools-win-x64.zip`: `prismlab_lint.exe`, `codeformat.exe`, `metagen.exe`, `README.txt`.
-- `prismlab-editor-win-x64.zip`: `prismlab_editor.exe`, `prismlab_cli.exe`, the DLLs built beside them, `fonts/`, `tours/`, compiled `shaders/`, `Assets/`, `Examples/`.
-- `prismlab-tools-linux-x64.tar.gz`: the three tools (Linux job).
-- `SHA256SUMS.txt`: `sha256sum -c` format.
+- `prismlab-tools-win-x64.zip`: `prismlab_lint.exe`, `codeformat.exe`, `metagen.exe`, `README.txt`, `LICENSE.txt`, `THIRD_PARTY_NOTICES.md`.
+- `prismlab-editor-win-x64.zip`: `prismlab_editor.exe`, `prismlab_cli.exe`, the DLLs built beside them, `fonts/`, `tours/`, compiled `shaders/`, `Assets/`, `Examples/`, `README.txt`, `LICENSE.txt`, `THIRD_PARTY_NOTICES.md`.
+- `prismlab-tools-linux-x64.tar.gz`: the three tools and the same text files (Linux job).
+- `SHA256SUMS.txt`: `sha256sum -c` format; the Linux job names its file `SHA256SUMS-linux.txt` (`--sums-name`) so two machines can upload to one release.
 
 Packaging rules: the Windows jobs run on `windows-2022`.
 The packager never packs a path with a `Debug` folder, and it fails (never falls back to raw HLSL) when the editor build has no compiled `.spv` or `.dxil` shaders in `shaders/`.

@@ -5,8 +5,8 @@ Run from `Tools/CodeFormat`. Expected results in the last column.
 | # | Step | Expect |
 |---|---|---|
 | 1 | `CodeFormat.bat build` | prints `built: ...codeformat.exe and ...codeformat-cpp.vsix` |
-| 2 | `formatter\build\msvc\Release\codeformat_tests.exe formatter\Tests\golden` | `0 failures` |
-| 3 | `python -I formatter\Tests\test_cli.py formatter\build\msvc\Release\codeformat.exe` | no line starts with `FAIL` |
+| 2 | `Formatter\build\msvc\Release\codeformat_tests.exe Formatter\Tests\Golden` | `0 failures` |
+| 3 | `python -I Formatter\Tests\test_cli.py Formatter\build\msvc\Release\codeformat.exe` | no line starts with `FAIL` |
 | 4 | `cd vscode; npm run test:unit` | `fail 0` |
 | 5 | Copy a folder with a `.cpp` to a scratch place, `CodeFormat.bat init <scratch>`, `CodeFormat.bat format <scratch>\a.cpp` | the file changes (`(` on its own line, trailing commas) |
 | 6 | Repeat step 5's `format`, then `CodeFormat.bat check <scratch>\a.cpp` | exit code 0, nothing listed (second run changes nothing) |

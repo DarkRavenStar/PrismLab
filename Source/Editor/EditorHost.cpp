@@ -127,7 +127,8 @@ namespace
 	};
 #endif
 	constexpr int EXIT_SKIPPED = 77; // CTest SKIP_RETURN_CODE
-	// Internal only, never a process exit code: native Vulkan could not start by default, so the window starts again on SDL.
+	// Internal only, never a process exit code: native Vulkan could not start by default, so the window starts again
+	// on SDL.
 	constexpr int EXIT_NATIVE_VULKAN_UNAVAILABLE = -77;
 	// font bakes and the dock layout make the first frames slow
 	constexpr int TIMING_WARMUP_FRAMES = 4;
@@ -364,7 +365,8 @@ namespace
 		return values[index];
 	}
 
-	// Everything the editor owns for its lifetime, in one struct (these were function-local statics). Large (text buffers), so it
+	// Everything the editor owns for its lifetime, in one struct (these were function-local statics). Large (text
+	// buffers), so it
 	// lives on the heap; its members are destroyed in reverse order when its owner goes out of scope, after the explicit
 	// shutdown calls.
 	struct EditorApplication
@@ -383,7 +385,8 @@ namespace
 		editor::VulkanPanelTexture m_PreviewVulkanTexture;
 	};
 
-	// Per-thread scratch memory for the temporaries of one job or one function (Core/MemoryContext.h): one table sized for the
+	// Per-thread scratch memory for the temporaries of one job or one function (Core/MemoryContext.h): one table sized
+	// for the
 	// job system's threads, handed down in the EngineContext. Declared after the job system, so it is released first.
 	struct ScratchOwner
 	{
@@ -401,7 +404,8 @@ namespace
 		bool m_IsCreated = false;
 	};
 
-	// MaterialX file dialogs (File menu): SDL calls the callback when the user chooses or cancels, possibly on another thread.
+	// MaterialX file dialogs (File menu): SDL calls the callback when the user chooses or cancels, possibly on another
+	// thread.
 	struct FileDialogResult
 	{
 		std::mutex m_Mutex;
@@ -424,7 +428,8 @@ namespace
 		bool m_MayFallBackToSdl = false; // native Vulkan by default: a failed start goes on with an SDL renderer
 	};
 
-	// The long-lived owners the startup stages borrow from; each stage fills in what it owns, and the owners themselves stay
+	// The long-lived owners the startup stages borrow from; each stage fills in what it owns, and the owners
+	// themselves stay
 	// alive on the stack of the stage that created them, so they are destroyed in the order they were declared in reverse.
 	struct HostRun
 	{
@@ -447,7 +452,8 @@ namespace
 		const core::AllocationTracker* m_AllocationTracker = nullptr;
 	};
 
-	// The state of the frame loop. It owns the self test, so the position of its local in the run fixes when the self test is destroyed.
+	// The state of the frame loop. It owns the self test, so the position of its local in the run fixes when the self
+	// test is destroyed.
 	struct FrameLoop
 	{
 		editor::SelfTest m_SelfTest;
@@ -462,12 +468,14 @@ namespace
 		std::vector<float> m_CanvasMillis;
 		std::vector<float> m_FrameMillis;
 		u32 m_VisibleNodeCount = 0;
-		// Dear ImGui draw commands (ImDrawCmd, callbacks included) of the last reported frame: the whole UI and the canvas alone.
+		// Dear ImGui draw commands (ImDrawCmd, callbacks included) of the last reported frame: the whole UI and the
+		// canvas alone.
 		u32 m_UiDrawCommandCount = 0;
 		u32 m_CanvasDrawCommandCount = 0;
 		u64 m_PreviousMicros = 0;
 		f32 m_FrameIntervalMillis = 0.0f; // start of the previous frame to the start of this one
-		// The renderers' picture counts the Performance panel last counted: a renderer's numbers count once per new picture.
+		// The renderers' picture counts the Performance panel last counted: a renderer's numbers count once per new
+		// picture.
 		u32 m_SeenStressPictureCount = 0;
 		u64 m_SeenModelViewerRenderCount = 0;
 		u32 m_SeenPreviewRenderCount = 0;
@@ -479,17 +487,21 @@ namespace
 		platform::FrameClock m_FrameClock;
 		platform::ThermalState m_ThermalState;
 		u64 m_LastThermalPollMicros = 0;
-		// The LOD error factor every LOD path uses now (Thermal.h GetLODErrorScale, smoothed); 1 = the renderer's default error.
+		// The LOD error factor every LOD path uses now (Thermal.h GetLODErrorScale, smoothed); 1 = the renderer's
+		// default error.
 		f32 m_ThermalLodErrorScale = 1.0f;
 		u64 m_LastThermalLodMicros = 0;
-		// Idle redraw gate (Platform/IdleRedraw.h): an idle editor waits for the next event instead of drawing the same frame.
+		// Idle redraw gate (Platform/IdleRedraw.h): an idle editor waits for the next event instead of drawing the
+		// same frame.
 		platform::IdleRedrawConfig m_IdleRedrawConfig;
 		platform::IdleRedrawState m_IdleRedrawState;
-		// whether the run may use the idle redraw gate at all (ConfigureIdleRedraw); Edit > Preferences can only turn it off
+		// whether the run may use the idle redraw gate at all (ConfigureIdleRedraw); Edit > Preferences can only turn
+		// it off
 		bool m_IsIdleRedrawAllowed = false;
 		// the frame limiter's idle frame count before Preferences turned the power-save off
 		u32 m_DefaultIdleAfterFrames = platform::FrameLimiterConfig{}.m_IdleAfterFrames;
-		// Edit > Preferences' UI scale as the host last applied it; the first frame only notes it (--ui-scale still wins until the user
+		// Edit > Preferences' UI scale as the host last applied it; the first frame only notes it (--ui-scale still
+		// wins until the user
 		// changes it)
 		bool m_HasSeenUIScaleSetting = false;
 		f32 m_AppliedUIScaleSetting = 0.0f;
@@ -673,7 +685,8 @@ namespace
 		return isScreenshotRun ? screenshotSize : windowSize;
 	}
 
-	// Creates the window and its renderer. On failure it logs, destroys the window if there is one, quits SDL and returns false.
+	// Creates the window and its renderer. On failure it logs, destroys the window if there is one, quits SDL and
+	// returns false.
 	// `isNativeRefused`: native Vulkan already failed to start by default, so the window takes an SDL renderer.
 	bool CreateHostWindow(
 		const editor_host::HostArguments& options,
@@ -929,7 +942,8 @@ namespace
 		}
 	}
 
-	// The swapchain format or turn changed: the MSDF text pipeline is rebuilt for it (VulkanUIHost::m_SwapchainChanged). When that
+	// The swapchain format or turn changed: the MSDF text pipeline is rebuilt for it
+	// (VulkanUIHost::m_SwapchainChanged). When that
 	// fails the canvas goes back to the bitmap glyphs: its MSDF quads would otherwise be drawn with ImGui's own pipeline.
 	void RebuildMSDFTextForSwapchain(void* context, VkFormat format, editor::SurfaceRotation rotation)
 	{
@@ -947,7 +961,8 @@ namespace
 		}
 	}
 
-	// Crisp canvas text at any zoom: only with SDL's GPU renderer (`--renderer gpu`); other renderers keep the bitmap glyphs.
+	// Crisp canvas text at any zoom: only with SDL's GPU renderer (`--renderer gpu`); other renderers keep the bitmap
+	// glyphs.
 	void InitCanvasMSDFText(HostRun& host)
 	{
 		CORE_ASSERT_MESSAGE
@@ -981,7 +996,8 @@ namespace
 		}
 	}
 
-	// Crisp canvas text on the unified native Vulkan editor: the MSDF atlas image and pipeline live on the Vulkan UI host's device,
+	// Crisp canvas text on the unified native Vulkan editor: the MSDF atlas image and pipeline live on the Vulkan UI
+	// host's device,
 	// so this runs after InitFrameLoop created it. Without the shaders or on any failure the bitmap glyphs stay.
 	void InitCanvasMSDFTextVulkan(HostRun& host)
 	{
@@ -1111,7 +1127,8 @@ namespace
 		return targetFrameCount;
 	}
 
-	// The active rate is the display's own (120 Hz panels run at 120 FPS); 60 when the display reports nothing. Called at start
+	// The active rate is the display's own (120 Hz panels run at 120 FPS); 60 when the display reports nothing. Called
+	// at start
 	// and when the window moves to another display or its display changes mode.
 	void RefreshFrameLimiterTarget(const HostRun& host, FrameLoop& loop)
 	{
@@ -1126,7 +1143,8 @@ namespace
 			platform::GetTargetFramesPerSecondForRefreshRate(mode ? mode->refresh_rate : 0.0f);
 	}
 
-	// The idle redraw gate is on only in an interactive window with the frame limiter: never in a headless, scripted (demo, tour,
+	// The idle redraw gate is on only in an interactive window with the frame limiter: never in a headless, scripted
+	// (demo, tour,
 	// self test) or frame-counted run (smoke, screenshot, timing report, benchmark), which must draw every frame.
 	void ConfigureIdleRedraw(const HostRun& host, FrameLoop& loop)
 	{
@@ -1147,7 +1165,8 @@ namespace
 		loop.m_IdleRedrawConfig.m_IsEnabled = loop.m_IsIdleRedrawAllowed;
 	}
 
-	// Edit > Preferences, live: the idle power-save (frame limiter idle rate and idle redraw gate), whether this frame is throttled by
+	// Edit > Preferences, live: the idle power-save (frame limiter idle rate and idle redraw gate), whether this frame
+	// is throttled by
 	// it (the Performance HUD says so), and the UI scale. Called between frames, before the ImGui frame starts.
 	void ApplyPreferences(HostRun& host, FrameLoop& loop, bool hasInputEvent)
 	{
@@ -1228,14 +1247,29 @@ namespace
 		{
 			editor::AttachEditorGPUWindow(editorGpu, host.m_Window.m_Window);
 
-			if (!editor::EnsureEditorGPU(editorGpu) ||
-				!editor::InitVulkanUIHost
+			bool isStarted = editor::EnsureEditorGPU(editorGpu) &&
+				editor::InitVulkanUIHost
 				(
-					application.m_VulkanUi,
-					host.m_Window.m_Window,
-					editorGpu.m_Device,
-					options.m_ShouldDisableFrameLimit
-				))
+								 application.m_VulkanUi,
+								 host.m_Window.m_Window,
+								 editorGpu.m_Device,
+								 options.m_ShouldDisableFrameLimit
+				);
+
+			// A frame sequence copies the swapchain image: a surface that cannot be copied (no TRANSFER_SRC usage, or a
+			// format of another size than four bytes) cannot record, and a window that may fall back records on SDL
+			// instead.
+			const bool capturesFrames = options.m_TourFramePrefix != nullptr || options.m_SelfTestFramePrefix != nullptr;
+
+			const bool isCopyable = editor::CanCaptureVulkanUIFrames(application.m_VulkanUi);
+
+			if (isStarted && capturesFrames && !isCopyable)
+			{
+				CORE_LOG_WARNING("vulkan ui: this swapchain cannot be copied, so it cannot record a frame sequence");
+				isStarted = false;
+			}
+
+			if (!isStarted)
 			{
 				host.m_HasNativeVulkanFailed = true;
 
@@ -1534,7 +1568,8 @@ namespace
 		if (host.m_Window.m_IsNativeVulkan)
 		{
 			editor::NewVulkanUIFrame(host.m_Application->m_VulkanUi);
-			// The node canvases draw their grid, cards, sockets and links through the GPU-driven pass; PRISMLAB_CPU_CANVAS=1 keeps the
+			// The node canvases draw their grid, cards, sockets and links through the GPU-driven pass;
+			// PRISMLAB_CPU_CANVAS=1 keeps the
 			// CPU tessellation (to compare the two).
 			const bool isCpuCanvas = SDL_getenv(CPU_CANVAS_ENVIRONMENT) != nullptr;
 			const ui::CanvasGPUHost gpuOptions =
@@ -1885,7 +1920,8 @@ namespace
 		loop.m_LoggedShaderError = programError;
 	}
 
-	// Updates the renderer's live picture of the material into the Viewport slot (Source/Render/EditorPreview.h): a new HLSL
+	// Updates the renderer's live picture of the material into the Viewport slot (Source/Render/EditorPreview.h): a
+	// new HLSL
 	// version recompiles in the background, value edits rewrite the parameter block, no GPU or DXC keeps the CPU
 	// placeholder in the panel.
 	void UpdateMaterialPreview(
@@ -2225,7 +2261,8 @@ namespace
 				static_cast<u64>(drawData->TotalIdxCount) * sizeof(ImDrawIdx);
 		}
 
-		// Each GPU picture's numbers count only on the frame that drew it; the GPU time adds up the pictures drawn this frame.
+		// Each GPU picture's numbers count only on the frame that drew it; the GPU time adds up the pictures drawn
+		// this frame.
 		if (stress.m_PictureCount != loop.m_SeenStressPictureCount)
 		{
 			loop.m_SeenStressPictureCount = stress.m_PictureCount;
@@ -2330,15 +2367,26 @@ namespace
 		}
 	}
 
-	// Writes this frame to the tour's or the self test's numbered picture sequence (a self test frame repeats to fit the video).
-	void SaveSequenceFrames(HostRun& host, FrameLoop& loop, const FrameInfo& frame)
+	// The numbered files of the tour's or the self test's picture sequence that this frame fills.
+	struct SequenceFramePlan
+	{
+		const char* m_Prefix = nullptr;
+		u32 m_FirstNumber = 0;
+		u32 m_CopyCount = 0; // 0: this frame is not recorded
+		bool m_IsRequested = false; // native Vulkan: the frame was asked for before it is rendered
+	};
+
+	// Decides whether this frame is recorded and which files it fills (a self test frame repeats to fit the video),
+	// and takes
+	// those numbers.
+	SequenceFramePlan PlanSequenceFrame(const HostRun& host, FrameLoop& loop, const FrameInfo& frame)
 	{
 		const editor_host::HostArguments& options = host.m_Options;
 		const char* framePrefix = options.m_TourFramePrefix ? options.m_TourFramePrefix : options.m_SelfTestFramePrefix;
 
 		if (!framePrefix || !(options.m_TourFramePrefix || frame.m_SelfTest.m_Name != nullptr))
 		{
-			return;
+			return {};
 		}
 
 		int copies = 1;
@@ -2359,24 +2407,137 @@ namespace
 			}
 		}
 
-		// One read-back per frame; the copies share one PNG encoded on a job (FrameSequence.h).
-		const u32 firstNumber = static_cast<u32>(loop.m_RecordedFrameCount) + 1;
+		const SequenceFramePlan plan =
+		{
+			.m_Prefix = framePrefix,
+			.m_FirstNumber = static_cast<u32>(loop.m_RecordedFrameCount) + 1,
+			.m_CopyCount = static_cast<u32>(copies),
+		};
+
 		loop.m_RecordedFrameCount += copies;
 
+		return plan;
+	}
+
+	// Gives the file numbers of a frame that was not recorded back, so the sequence stays without gaps.
+	void CancelSequenceFrame(FrameLoop& loop, SequenceFramePlan& plan)
+	{
+		loop.m_RecordedFrameCount -= static_cast<int>(plan.m_CopyCount);
+		plan = {};
+	}
+
+	// Native Vulkan copies the frame inside its own command buffer, so the copy is asked for before the frame is
+	// rendered; the
+	// picture reaches the writer two frames later (TakeVulkanSequencePictures). An SDL renderer reads the frame back
+	// after it.
+	void RequestSequenceFrame(HostRun& host, FrameLoop& loop, SequenceFramePlan& plan)
+	{
+		if (plan.m_CopyCount == 0 || !host.m_Window.m_IsNativeVulkan)
+		{
+			return;
+		}
+
+		const editor::VulkanFrameCaptureRequest request =
+		{
+			.m_Prefix = plan.m_Prefix,
+			.m_FirstNumber = plan.m_FirstNumber,
+			.m_CopyCount = plan.m_CopyCount,
+		};
+
+		if (editor::RequestVulkanUIFrameCapture(host.m_Application->m_VulkanUi, request))
+		{
+			plan.m_IsRequested = true;
+
+			return;
+		}
+
+		loop.m_HasScreenshotFailed = true;
+		CancelSequenceFrame(loop, plan);
+	}
+
+	// Hands the pictures that native Vulkan has read back to the writer (it owns them from there) and notes a failed
+	// read-back.
+	void TakeVulkanSequencePictures(HostRun& host, FrameLoop& loop)
+	{
+		editor::VulkanUIHost& vulkanUi = host.m_Application->m_VulkanUi;
+		std::vector<editor::VulkanCapturedPicture> pictures;
+		editor::TakeVulkanUICapturedPictures(vulkanUi, pictures);
+		const u64 start = SDL_GetPerformanceCounter();
+
+		for (editor::VulkanCapturedPicture& picture : pictures)
+		{
+			const editor::VulkanFrameCaptureRequest& request = picture.m_Request;
+
+			if (!editor::QueueSequenceSurface
+				(
+					loop.m_FrameSequence,
+					picture.m_Pixels,
+					request.m_Prefix,
+					request.m_FirstNumber,
+					request.m_CopyCount
+				))
+			{
+				loop.m_HasScreenshotFailed = true;
+			}
+		}
+
+		loop.m_FrameSequence.m_CallerTicks += SDL_GetPerformanceCounter() - start;
+
+		if (editor::HasVulkanUICaptureFailed(vulkanUi))
+		{
+			loop.m_HasScreenshotFailed = true;
+		}
+	}
+
+	// Writes this frame to the tour's or the self test's numbered picture sequence.
+	void SaveSequenceFrames(HostRun& host, FrameLoop& loop, SequenceFramePlan& plan)
+	{
+		if (host.m_Window.m_IsNativeVulkan)
+		{
+			// a frame the Vulkan host skipped (a minimised window) was not copied: its numbers go back
+			if (plan.m_IsRequested && !editor::EndVulkanUIFrameCapture(host.m_Application->m_VulkanUi))
+			{
+				CancelSequenceFrame(loop, plan);
+			}
+
+			TakeVulkanSequencePictures(host, loop);
+
+			return;
+		}
+
+		if (plan.m_CopyCount == 0)
+		{
+			return;
+		}
+
+		// One read-back per frame; the copies share one PNG encoded on a job (FrameSequence.h).
 		if (!editor::QueueSequenceFrame
 			(
 				loop.m_FrameSequence,
 				host.m_Window.m_Renderer,
-				framePrefix,
-				firstNumber,
-				static_cast<u32>(copies)
+				plan.m_Prefix,
+				plan.m_FirstNumber,
+				plan.m_CopyCount
 			))
 		{
 			loop.m_HasScreenshotFailed = true;
 		}
 	}
 
-	// Hot device (SEVERE or CRITICAL level, or low headroom): coarser levels of detail on every LOD path (the stress renderer's GPU
+	// After the last frame: waits for the copies still on the GPU (on their frames' fences) and hands them to the writer.
+	void FinishVulkanSequencePictures(HostRun& host, FrameLoop& loop)
+	{
+		if (!host.m_Window.m_IsNativeVulkan)
+		{
+			return;
+		}
+
+		editor::FlushVulkanUICaptures(host.m_Application->m_VulkanUi);
+		TakeVulkanSequencePictures(host, loop);
+	}
+
+	// Hot device (SEVERE or CRITICAL level, or low headroom): coarser levels of detail on every LOD path (the stress
+	// renderer's GPU
 	// and CPU culling, and the model viewer), eased in over a second or two.
 	void ApplyThermalLOD(HostRun& host, FrameLoop& loop, u64 nowMicros)
 	{
@@ -2402,7 +2563,8 @@ namespace
 		application.m_ModelViewerGpu.m_Viewer.m_LodMaxErrorPixels = render::LOD_MAX_ERROR_PIXELS * loop.m_ThermalLodErrorScale;
 	}
 
-	// Tells the idle redraw gate whether this frame had input or something that moves by itself: turntables and a running stress
+	// Tells the idle redraw gate whether this frame had input or something that moves by itself: turntables and a
+	// running stress
 	// scene keep every frame.
 	void NoteIdleFrame(const HostRun& host, FrameLoop& loop, bool hasInputEvent)
 	{
@@ -2496,6 +2658,8 @@ namespace
 		}
 
 		FinishSelfTestFrame(host, loop, frame);
+		SequenceFramePlan sequencePlan = PlanSequenceFrame(host, loop, frame);
+		RequestSequenceFrame(host, loop, sequencePlan);
 		const f32 cpuMillis = RenderImGuiFrame(host, frame.m_StartMicros);
 		PushPerformanceFrame(host, loop, cpuMillis);
 		++loop.m_FrameCount;
@@ -2520,7 +2684,7 @@ namespace
 		}
 
 		SaveTargetScreenshot(host, loop);
-		SaveSequenceFrames(host, loop, frame);
+		SaveSequenceFrames(host, loop, sequencePlan);
 		PresentFrame(host, loop, hasInputEvent);
 
 		if (loop.m_FrameCount == SMOKE_FRAME_COUNT)
@@ -2671,7 +2835,8 @@ namespace
 		if (host.m_Window.m_IsNativeVulkan)
 		{
 			render::WaitVulkanDeviceIdle(editorGpu.m_Device);
-			// the canvas stops using the atlas, then its image and pipeline go while the ImGui Vulkan backend (which owns the
+			// the canvas stops using the atlas, then its image and pipeline go while the ImGui Vulkan backend (which
+			// owns the
 			// atlas descriptor set) and the device are still alive
 			ui::SetMSDFText(application.m_Ui, nullptr, nullptr, nullptr);
 			editor::ShutdownMSDFTextHost(application.m_MsdfText);
@@ -2783,7 +2948,8 @@ namespace
 		return 0;
 	}
 
-	// The last stage: the workspace and the frame loop, then the shutdown. Everything it borrows lives in the stages above it.
+	// The last stage: the workspace and the frame loop, then the shutdown. Everything it borrows lives in the stages
+	// above it.
 	int RunWithEngine(HostRun& host)
 	{
 		CORE_ASSERT_MESSAGE
@@ -2825,6 +2991,7 @@ namespace
 
 		editor::InitFrameSequenceWriter(loop.m_FrameSequence, host.m_Jobs);
 		RunFrameLoop(host, loop);
+		FinishVulkanSequencePictures(host, loop);
 
 		// The last pictures of a recording are still encoding on jobs.
 		const u32 sequencePictures = loop.m_FrameSequence.m_PictureCount;
@@ -2941,7 +3108,8 @@ namespace
 		return RunWithApplication(host);
 	}
 
-	// The window with its ImGui backends and everything after it, on a running SDL. `isNativeRefused`: native Vulkan already
+	// The window with its ImGui backends and everything after it, on a running SDL. `isNativeRefused`: native Vulkan
+	// already
 	// failed to start by default, so the window takes an SDL renderer. Returns EXIT_NATIVE_VULKAN_UNAVAILABLE when native
 	// Vulkan fails to start by default, with everything torn down but SDL.
 	int RunHostWindow(
@@ -2993,17 +3161,6 @@ namespace
 		bool isHeadless
 	)
 	{
-		const bool capturesFrames = options.m_TourFramePrefix != nullptr || options.m_SelfTestFramePrefix != nullptr;
-
-		const bool isNativeVulkanNamed = editor::IsNativeVulkanRenderer(options.m_RendererName);
-
-		if (isNativeVulkanNamed && capturesFrames)
-		{
-			CORE_LOG_ERROR("frame sequence capture is not supported with the native Vulkan renderer");
-
-			return 1;
-		}
-
 		// Before the job system: its threads name themselves in Tracy as they start, and the profiler must outlive them.
 		const profile::ProfilerLifetime profilerLifetime(options.m_ShouldStartProfiler);
 
@@ -3023,7 +3180,8 @@ namespace
 		{
 			CORE_LOG_ERROR("SDL_Init failed: %s", SDL_GetError());
 
-			// A headless GPU run on a machine with no video device (a Linux container) is skipped, like a missing GPU (CTest
+			// A headless GPU run on a machine with no video device (a Linux container) is skipped, like a missing GPU
+			// (CTest
 			// SKIP_RETURN_CODE). Every other SDL failure stays a failure.
 			const bool hasNoVideoDevice = std::strstr(SDL_GetError(), "No available video device") != nullptr;
 
@@ -3035,9 +3193,9 @@ namespace
 			return 1;
 		}
 
-		// a frame sequence is captured through an SDL renderer only, so "auto" starts there
+		// native Vulkan records a frame sequence too (a swapchain that cannot be copied is turned down in InitFrameLoop)
 		const int exitCode =
-			RunHostWindow(options, appOptions, registry, editorAllocator, allocationTracker, isHeadless, capturesFrames);
+			RunHostWindow(options, appOptions, registry, editorAllocator, allocationTracker, isHeadless, false);
 
 		if (exitCode != EXIT_NATIVE_VULKAN_UNAVAILABLE)
 		{

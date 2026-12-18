@@ -20,6 +20,9 @@ python -I Tools/android.py doctor                 # what was found: SDK, NDK, JD
 python -I Tools/android.py host --abi x86_64      # generate the Gradle host only
 python -I Tools/android.py build --abi x86_64     # generate the host and build the debug APK (Gradle --offline)
 python -I Tools/android.py run                    # build, start the AVD headless, install, launch, read logcat, stop the emulator
+python -I Tools/android.py run --touch            # the same run, plus a two-finger pinch and drag injected into the canvas
+python -I Tools/android.py show                   # build, start the AVD with a window, launch the editor and leave it running for hand testing
+python -I Tools/android.py stop                   # end the emulator that show left open
 python -I Tools/android.py render                 # prismlab_render as a render-only APK: device caps and golden checks on the emulator
 ```
 

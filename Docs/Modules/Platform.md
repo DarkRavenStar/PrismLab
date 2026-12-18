@@ -8,10 +8,12 @@ It covers:
 - thermal state
 - frame limiter with idle rest
 - access to bundled data
+- reading whole files by UTF-8 path, and `content://` URIs on Android
 - virtual memory
 - file change notification
 - crash files
 - atomic file writing
+- an idle gate that skips redraws of an unchanged picture
 
 ## Used by
 
@@ -23,12 +25,14 @@ It covers:
 | `FileWrite` | used | editor documents and settings, scene JSON |
 | `FileRead` | used | editor documents and settings, MaterialX files, scene JSON, the CLI, the shader cache, glTF and texture-cache readers |
 | `ThreadQos` | used | the job system (`Source/Jobs/JobSystem.cpp`) |
-| `Trace` | used | `Source/Profile/Profile.h` |
+| `Trace` | used | `Source/Profile/Profile.h`; built as its own small target, `engine::trace` |
 | `VirtualMemory` | study | tests only, in `engine::platform_study`; status values and range checks over `Core/VirtualMemory.h`, plus read-only file mapping |
 | `CrashHandler` | used | the editor (`Source/Editor/main.cpp`; crash files in its preferences folder) |
 | `FileWatcher` | study | tests only, in `engine::platform_study`; the editor does not watch files yet |
 | `Thermal` | used | the editor polls it once per second for the frame limiter; no scheduler reads it yet |
-| `FrameLimiter` | used | the editor (`Source/Editor/main.cpp`); `--no-frame-limit` turns it off |
+| `FrameLimiter` | used | the editor loop (`Source/Editor/EditorHost.cpp`); `--no-frame-limit` turns it off |
+| `IdleRedraw` | used | the editor loop (`Source/Editor/EditorHost.cpp`); only in an interactive window, never in a scripted or frame-counted run |
+| `ContentUri` | used | `FileRead.cpp` and `FileWrite.cpp` look the handler up; the editor host registers it on Android (`Source/Editor/EditorHost.cpp`) |
 
 SDL stays responsible for the window, input, audio and the app lifecycle.
 This module only adds the calls SDL has no equivalent for.
@@ -150,6 +154,7 @@ The editor calls `platform::EndFrame(config, state, clock, thermal, hasChanged)`
 It measures the time the frame took, rests the remainder, and returns the rest it asked for.
 
 - `FrameLimiterConfig` holds the named rates: 60 fps normal, 30 fps throttled, 15 fps idle, plus `m_IdleAfterFrames` (30) and `m_SpinNanoseconds` (1.5 ms).
+  The editor sets the normal rate to the refresh rate of its display, clamped to 60 to 240 fps (`GetTargetFramesPerSecondForRefreshRate`), and keeps 60 fps when the display reports none.
 - Throttled means the thermal headroom forecast reaches `ThermalPolicy::m_HeadroomSoftLimit`, the level is `MODERATE` or worse, or the power saver is on.
 - Idle means `m_IdleAfterFrames` frames in a row reported no change; the editor reports a change when SDL delivered an event. The next event returns to the full rate at once.
 - When several rates apply the slowest wins.
@@ -164,6 +169,12 @@ It measures the time the frame took, rests the remainder, and returns the rest i
 `m_IsEnabled = false` makes `EndFrame` never rest.
 The editor turns the limiter off for headless runs (`--smoke`, `--screenshot`, `--selftest`), for `--demo`, and with `--no-frame-limit`, which benchmarks need.
 The Android and HarmonyOS back ends compile but have not run on a device yet.
+
+### Idle redraw (`IdleRedraw.h`)
+
+An editor whose picture has not changed for `IdleRedrawConfig::m_IdleAfterFrames` frames (120) waits for the next system event instead of drawing it again, for at most `m_KeepAliveMilliseconds` (250 ms).
+The caller fills an `IdleRedrawFrame` after every drawn frame and calls `NoteIdleRedrawFrame`; the functions are pure and the caller does the waiting.
+`IsIdleRedrawAllowed` is false for headless, scripted, frame-counted and benchmark runs, which draw every frame.
 
 ### Bundled assets (`Assets.h`)
 
@@ -305,11 +316,12 @@ If a system forbids it, the report still has the signal and registers, but no mo
 
 ## Build
 
-`engine::platform` links `engine::core` only.
+`engine::platform` links `engine::core` and `engine::trace`.
+`FileWatcher` and `VirtualMemory` are in a second target, `engine::platform_study`, which only tests link.
 `dbghelp.dll` is loaded at run time rather than linked.
 On Android it links `android` and defines `__ANDROID_UNAVAILABLE_SYMBOLS_ARE_WEAK__` so newer NDK functions can be named behind `__builtin_available`.
 On HarmonyOS it links `qos` and `hitrace_ndk.z`.
-Tests: `engine_platform_tests` (needs `ENGINE_DOCTEST_DIR`).
+Tests: `engine_platform_tests` (built when `ENGINE_BUILD_TESTS` is on; it links `engine::platform_study` too).
 `Tests/FileWriteTests.cpp` writes into a folder under the system temp directory: a new file, a replaced file, a missing folder and a target that cannot be replaced.
 `Tests/CrashHandlerTests.cpp` starts `engine_platform_crash_child`, which crashes itself, and checks the file it leaves.
 `Tests/FileWatcherTests.cpp` watches a real folder under the system temp directory.

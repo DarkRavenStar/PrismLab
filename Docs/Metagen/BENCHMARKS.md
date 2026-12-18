@@ -4,7 +4,7 @@ Two measured sets, newest first. Neither replaces the other: the machine, compil
 
 ## Measured 2026-12-18
 
-Release build with a Release build at commit `9c78b8a6`, MSVC 14.40.33807, on Windows 11 with an Intel Core i7-14700KF (28 hardware threads) and NVIDIA RTX 4070.
+Release build of `metagen_bench` at commit `9c78b8a6`, MSVC 14.40.33807, on Windows 11 with an Intel Core i7-14700KF (28 hardware threads) and NVIDIA RTX 4070.
 The `metagen_bench --scaling` run used 2000 synthetic headers (7031.0 KB); timings depend on the machine and file system.
 The benchmark implementation is in [Bench/Bench.cpp](../../Tools/Metagen/Bench/Bench.cpp).
 
@@ -66,7 +66,7 @@ In-process times of `metagen::Run` (the whole pipeline: cache, stat, read, parse
 
 | Input set | Files | Size | Cold | Warm (median of 20) | Touched (stat miss, hash hit) | Parse + emit per file |
 |---|---|---|---|---|---|---|
-| Repository: every `.h`/`.hpp`/`.meta` in `engine`, `source`, metagen's golden inputs | 64 | 277 KB | 18.8 ms | **2.6 ms** | 3.9 ms | untagged: memchr only (0.000 ms); tagged golden header 0.06 ms; the 200-struct fixture (57 KB) 1.9 ms |
+| Repository at that date (an earlier folder layout, so the file count is not today's): every `.h`/`.hpp`/`.meta` in the engine and source folders, metagen's golden inputs | 64 | 277 KB | 18.8 ms | **2.6 ms** | 3.9 ms | untagged: memchr only (0.000 ms); tagged golden header 0.06 ms; the 200-struct fixture (57 KB) 1.9 ms |
 | Synthetic, 10 tagged structs x 9 fields per header | 100 | 344 KB | 36.0 ms | 4.2 ms | 6.0 ms | 0.062 ms median, 0.064 ms worst |
 | Synthetic, same headers | 1000 | 3.45 MB | 348 ms | 38.3 ms | 46.8 ms | 0.062 ms median, 0.102 ms worst |
 
@@ -251,7 +251,7 @@ Each translation unit spends about 270 ms more parsing `Reflect/Registry.h` and 
 Each generated file adds about 3.4 ms.
 For 1000 headers compiled one by one that is about 300 s of compiler time, against about 0.3 s for metagen to write the files.
 
-### Whole build by `BATCH_SIZE` (`Bench/build_Bench/measure_build.py`, 1000 synthetic headers)
+### Whole build by `BATCH_SIZE` (`Tools/Metagen/Bench/BuildBench/measure_build.py`, 1000 synthetic headers)
 
 `metagen_target(... BATCH_SIZE n)` compiles `<target>.batch<k>.meta.cpp` files, each including up to n generated files.
 The generated files themselves are unchanged.
@@ -265,7 +265,7 @@ Edit = one header gains a field, rebuild.
 | **16 (new default)** | **63** | **3.3 s** | **0.74 s** |
 | 64 | 16 | 1.9 s | 0.92 s |
 
-- 16 is the default (`REFLECT_METAGEN_BATCH_SIZE`, engine `Reflect/Cmake/Metagen.cmake`).
+- 16 is the default (`REFLECT_METAGEN_BATCH_SIZE`, `Source/Reflect/Cmake/Metagen.cmake`).
   It gives ten times faster clean builds and no slower edits.
   64 builds faster from clean but makes every edit recompile 64 files' worth of tables.
 - Source/Reflect's tests pass with the default.

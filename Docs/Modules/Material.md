@@ -3,7 +3,8 @@
 Target `prismlab::material` has the namespace `material::`.
 It is built for every preset.
 The tests and the benchmark need metagen, so they build only on the host.
-The tests run on the host compilers. Where DXC exists, they compile DXIL and SPIR-V and check the SPIR-V header.
+The tests run on the host compilers.
+Where DXC exists, they compile DXIL and SPIR-V and check the SPIR-V header; the glslang tests ([Tests/GlslangTests.cpp](../../Source/Material/Tests/GlslangTests.cpp)) compile SPIR-V without DXC.
 The renderer tests cover GPU execution and golden images. They use the API below.
 
 ```text
@@ -147,6 +148,8 @@ material::ShaderServiceDestroy(service);
   The application passes it in `ShaderServiceDesc::m_DxilFolder`; the in-process compiler loads that `dxil.dll` by path and the dxc child process gets it in front of `PATH` in its own environment block.
   The `PATH` of the editor process is never changed.
 - SPIR-V targets Vulkan 1.1, the Android baseline.
+- When no DXC is found, a SPIR-V request is compiled in process by glslang 15.4.0 ([GlslangCompiler.h](../../Source/Material/GlslangCompiler.h), built when `PRISMLAB_ENABLE_GLSLANG` is ON, the default); a DXIL request then fails, because glslang makes no DXIL.
+  The glslang version is part of the cache key.
 - DXIL is signed only when a `dxil.dll` is found (see above).
   The Vulkan SDK's DXC has no `dxil.dll`.
   Signing needs Microsoft's `dxil.dll`.

@@ -1,6 +1,6 @@
 # engine::core
 
-Types, assert, log, memory (Allocator interface, Arena, StackAllocator, BlockPool, Pool, HandlePool, tracking, frame and scratch memory), Array, ListSpan, StringPool, FNV-1a and XXH3 hashes.
+Types, assert, log, memory (Allocator interface, Arena, StackAllocator, BlockPool, Pool, HandlePool, tracking, frame and scratch memory), Array, FlatMap, ListSpan, StringID (interned names), SIMD math, FNV-1a and XXH3 hashes.
 Link with `target_link_libraries(app PRIVATE engine::core)`.
 Include headers as `#include <Core/<header>.h>`.
 No function or type in this library picks a heap for you: every create function and container that takes heap memory takes the `Allocator` it uses (virtual arenas and mimalloc heaps take none), and an `Array` or `StdAllocator` cannot be made without one.
@@ -16,10 +16,14 @@ State of every module of the library, so nothing that no program calls is mistak
 | Module | State | Used by |
 |---|---|---|
 | Allocator, Arena, Array, StdAllocator, LibraryAllocators, MemoryContext (frame and scratch memory), VirtualMemory | used | graph, material, reflect, compress, render, editor |
-| HandlePool, SlotTable | used | graph, render tables, device |
+| HandlePool | used | graph, render tables, scene |
+| SlotTable | used | graph (and `HandlePool`) |
 | BinnedHeap | used | `HeapAllocator()` back end chosen by `PRISMLAB_HEAP`; the allocator benchmark |
 | `MimallocHeap.h` | no application caller | tests |
 | ListSpan, Hash, Math, SIMD, Log, Assert | used | everything |
+| FlatMap | used | material, reflect |
+| StringID (`StringTable`) | used | editor |
+| RadixSort, HalfFloat, BufferGrowth, PendingSlots, SRGBConversion | used | render |
 | `Study/StackAllocator.h` | study | tests, allocator benchmark |
 | `Study/BlockPool.h` | study | tests, allocator benchmark |
 | `Study/Pool.h` | study | tests |
@@ -54,7 +58,7 @@ core::LogTo(mine, core::LogLevel::INFO, "own log %d", 1);  // a log with its own
 ```
 
 The enum value is `LogLevel::ERR` (not `ERROR`, a `<windows.h>` macro).
-Lines are cut at 1023 characters.
+Formatted output is cut at 1023 bytes.
 
 ## Allocator.h: allocators are passed down
 
@@ -147,7 +151,7 @@ These systems take allocators:
 Their older signatures without an allocator remain and use the heap.
 Measurements: [Benchmarks/Core.md](../Benchmarks/Core.md).
 
-The general-purpose heap is [mimalloc](https://github.com/microsoft/mimalloc) (`ThirdParty/mimalloc`, v2.1.2, MIT).
+The general-purpose heap is [mimalloc](https://github.com/microsoft/mimalloc) (`ThirdParty/mimalloc`, MIT, commit pinned in `deps.tsv`).
 PrismLab sets `ENGINE_MIMALLOC_DIR` to it.
 Source/Core then compiles `src/static.c` as the static library `engine::mimalloc`, without a malloc override.
 `HeapAllocator()` calls `mi_malloc_aligned`, `mi_expand` and `mi_free_size_aligned`.
@@ -422,7 +426,7 @@ Math tests come in three layers, none of them depending on another math library:
    - `Inverse` reports singular matrices
 3. `Tests/MathKnownValueTests.cpp`: a small table of hand-derived values, with the derivation written next to each.
    The values cover perspective, orthographic and look-at matrices, a projected point, products, rotations, frustum planes and sphere cases.
-`Bench/SIMDMathBench.cpp` (target `engine_core_simd_math_bench`, Release build) prints the scalar and the SIMD time of each function.
+`Bench/SIMDMathBench.cpp` (target `engine_core_simd_math_bench`, built with `-DENGINE_CORE_BENCH=ON`, run it in a Release build) prints the scalar and the SIMD time of each function.
 
 ## Study/StackAllocator.h
 
@@ -475,6 +479,6 @@ There is no GDB or LLDB version of these views.
 
 ## Tests
 
-`engine_core_tests` (CTest name the same): hashes, arena, pools, handle pool, slot table, list span, string pool, log and assert, the three math layers above and the allocators.
+`engine_core_tests` (CTest name the same): hashes, arena, pools, handle pool, slot table, flat map, radix sort, list span, string pool, string ids, log and assert, the three math layers above and the allocators.
 The allocator tests cover alignment, in-place resize, rewind, double-ended collisions and pool exhaustion.
 They also cover tracking counts, leaks and guards, frame and scratch arenas, and `Array` and `StdAllocator` in both modes.

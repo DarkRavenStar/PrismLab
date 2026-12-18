@@ -189,7 +189,7 @@ They are standalone programs with no engine dependency and keep their own small 
 | Graph evaluation and topological work in large graphs | graph | level-by-level: nodes of one level run in parallel, levels in order | implemented as a library (`Source/Graph/GraphJobs.h`, tested in `LevelTests.cpp`); no application calls it yet |
 | Material lowering and optimisation of several materials | material | one job per material | implemented as a library (`CompileMaterials` in [CompileSystem.h](../Source/Material/CompileSystem.h), covered by tests); no application calls it yet, and the editor lowers its one material on the calling thread |
 | CPU interpreter reference images | material | `ParallelFor` over pixel rows | implemented: "material.interpret" in [CompileSystem.cpp](../Source/Material/CompileSystem.cpp) |
-| MaterialX import and export of several documents | material | `ParallelFor` over documents | implemented: [MaterialXBatch.cpp](../Source/Material/MaterialXBatch.cpp) |
+| MaterialX import and export of several documents | material | `ParallelFor` over documents | implemented as a library (`ImportMaterialXBatch` and `ExportMaterialXBatch` in [MaterialXBatch.cpp](../Source/Material/MaterialXBatch.cpp), covered by tests); no application calls it yet |
 | MSDF glyph atlas generation | ui | `ParallelFor` over glyph cells | implemented: [MSDFAtlas.cpp](../Source/UI/MSDFAtlas.cpp) |
 | Shader compilation (DXC, in process; dxc child process as the fallback) | material | blocking lane, see below | implemented: `ShaderService` submits with `SubmitBlocking` |
 | File reads and writes, GPU readback waits | all | blocking lane | planned: file reads do not use the lane yet |
@@ -319,7 +319,7 @@ Tagging a lower type is planned to put its generated table in a separate library
   One generic function sends the fields tagged for plotting as `PROFILE_PLOT` values each frame.
   A new tagged counter in `FrameStats` therefore appears in the trace without extra code.
 - Tracy is the profiler, compiled in by default (CMake `ENGINE_PROFILER=tracy`).
-  `--profile` starts it; connect the Tracy viewer to 127.0.0.1 ([Source/Profile/README.md](Modules/Profile.md)).
+  `--profile` starts it; connect the Tracy viewer to 127.0.0.1 ([Profile module page](Modules/Profile.md)).
   `--zone-summary <file>` writes a per-zone timing table at exit, with no viewer needed.
 - GPU timestamps exist only on the native Vulkan backend (the `DEVICE_TIER_TIMESTAMPS` tier in `Device.h`); SDL GPU has no timestamp queries.
   The frame graph reports the CPU time to record each pass, and on SDL GPU whole-frame GPU time is the time between submissions under a fixed workload.
@@ -344,7 +344,7 @@ Compiling the graph does the following:
   A compute pass writes the visible-instance buffer, and a render pass draws from it.
   Their declared reads and writes order them, not call order alone.
 - **CPU preparation.** A pass may declare a CPU preparation callback next to its GPU recording callback.
-  After compilation, the executor submits the preparation of every surviving pass as a job and waits on their counters before recording.
+  After compilation, `RunFrameGraphPrepares` submits the preparation of every surviving pass as a job and waits on their counters before recording.
   A culled pass costs no CPU time at all.
   Preparation writes only the pass's own outputs (a draw stream, an upload slice), so the jobs stay independent.
 - **Recording.** GPU recording runs in plan order on the thread that owns the device, reading only data that preparation produced.
@@ -372,7 +372,7 @@ The two scene paths ask different things of the device.
 - **`ModelViewer`** ([ModelViewer.cpp](../Source/Render/ModelViewer.cpp), the glTF and material viewport) stays on the portable feature set, the same on native Vulkan and SDL GPU.
   It draws instanced batches (`BuildViewerDrawBatchesSystem` in [ViewerDrawLists.cpp](../Source/Render/ViewerDrawLists.cpp)).
   [PBR.hlsl](../Source/Render/Shaders/PBR.hlsl) reads a `StructuredBuffer<DrawConstantsVertex>`, indexed by a per-instance `UINT1` vertex stream.
-  For 100 spheres in 25 materials with shadows this takes 27 draw calls instead of 201 (7.44x fewer).
+  For 100 spheres in 25 materials with shadows this takes 27 draw calls instead of 201 (7.44x fewer; measured, see [Docs/Benchmarks/README.md](Benchmarks/README.md)).
   A GPU test checks the 27 calls and that no pixel differs from the unbatched picture by more than 2 channel levels.
 
 Planned, not implemented: a Vulkan 1.3 bindless and multi-draw-indirect path for `ModelViewer`, with the same capability tiers as `Renderer`.
@@ -399,7 +399,7 @@ No pixels travel to the CPU and back.
 | 512x512 | 1.883 ms/frame | 0.660 ms/frame | 2.85x |
 | 1024x1024 | 2.725 ms/frame | 0.673 ms/frame | 4.05x |
 
-Measured on an RTX 4070.
+Measured on an RTX 4070 (20 frames per size, `--renderer gpu`); the numbers come from [Docs/Benchmarks/README.md](Benchmarks/README.md).
 
 Other SDL renderers (such as `software` for headless screenshots and the self-test), or a renderer on a different device, use readback and `UploadRGBAToSdlTexture`.
 If the SDL device cannot be adopted, the editor creates its own.
@@ -443,7 +443,7 @@ The window, input and file access come from SDL; the GPU device is SDL GPU's or 
 | Platform | GPU backend through SDL | Status |
 |---|---|---|
 | Windows | Direct3D 12 (Vulkan also tested) | golden images pass on both |
-| Linux | Vulkan | editor runs; GPU renderer not run |
+| Linux | Vulkan | unit tests and headless scene screenshots pass under WSL (GCC and clang); no GPU window run |
 | Android | Vulkan (minSdk 29, Vulkan 1.1) | the editor draws with native Vulkan (Vulkan 1.3 devices), else through an SDL renderer; the GPU renderer tool is run by `Tools/android.py render` |
 | OpenHarmony | Vulkan | build step in `Tools/check.py --compilers ohos`; see `Docs/PLATFORM_STATUS.md` |
 

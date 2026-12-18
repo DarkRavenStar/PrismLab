@@ -65,7 +65,8 @@ For the first struct, the generated file contains rows like this ([the expected 
   sizeof(::scene::nodes::Transform::m_Scale), 1, reflect::ContainerType::NONE, 0, nullptr, ATTRIBUTES_..._m_Scale, 3, nullptr },
 ```
 
-That is a plain table row: name, name hash, spelled type, offset, size, count, container kind, flags, attributes.
+That is a plain table row:
+name, name hash, spelled type, type id (0 means resolve by name), offset, element size, element count, container type, flags, vector operations, attributes and their count, and the resolved type (filled in by `FinalizeRegistry`).
 You can read it in the debugger without any visualiser.
 
 ## The real code
@@ -84,12 +85,14 @@ The comment form uses designators in any order, and the generated check assigns 
 - [`EmitTableField`](../../Tools/Metagen/Src/Emit.cpp#L195) and [`EmitTableStruct`](../../Tools/Metagen/Src/Emit.cpp#L225) write one `FieldInfo` row per field and one `TypeInfo` per struct.
   Sizes and offsets are expressions (`offsetof`, `sizeof`), not numbers metagen computed, so the compiler has the last word.
 - [`EmitTagChecks`](../../Tools/Metagen/Src/Emit.cpp#L126) writes the compile-time check of comment tags.
-- [`EmitHLSLLayoutChecks`](../../Tools/Metagen/Src/Emit.cpp#L150) is the GPU layout check: for a struct tagged `.Hlsl = true`, metagen writes the matching HLSL struct with constant-buffer packing, and this function emits `static_assert`s for every C++ offset and the total size.
+- [`EmitHLSLLayoutChecks`](../../Tools/Metagen/Src/Emit.cpp#L150) is the GPU layout check:
+  for a struct tagged `.Hlsl = true`, metagen writes the matching HLSL struct with constant-buffer packing, and this function emits `static_assert`s for every C++ offset and the total size.
   [`InstanceGPU`](../../Source/Render/RenderTables.h#L298) in the renderer is an example: if a field order stops matching constant-buffer packing, the C++ file stops compiling, not the picture.
 
 ### The build
 
-[`metagen_target`](../../Source/Reflect/Cmake/Metagen.cmake#L32) is the CMake function: one custom command per target, outputs rewritten only when their bytes change, a depfile and a cache so a warm build costs one `stat` per input.
+[`metagen_target`](../../Source/Reflect/Cmake/Metagen.cmake#L32) is the CMake function:
+one custom command per target, outputs rewritten only when their bytes change, a depfile and a cache so a warm build costs one `stat` per input.
 The render core uses it in [Source/Render/CMakeLists.txt](../../Source/Render/CMakeLists.txt#L36).
 Registration is an explicit function, `MetaRegister_<target>(registry)`, never a static constructor that the linker could drop; hot reload just calls it again.
 

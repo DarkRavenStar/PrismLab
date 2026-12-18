@@ -15,6 +15,8 @@ Each guide links to the code it explains, and the code points back at its guide.
 | [6. The undo tree](06-undo-tree.md) | How can undo keep every branch, for every kind of data? | [UndoHistory.h](../../Source/Undo/UndoHistory.h) |
 | [7. Importing assets](07-asset-import.md) | How do glTF and MaterialX files become plain tables safely? | [GltfImport.h](../../Source/Render/GltfImport.h) |
 
+There is no guide 2:
+the number was kept free when that guide was removed, so the file names of the others stay stable.
 Guide 1 is the data foundation; guides 3 and 4 explain the reflection and job systems used by later guides.
 Read them in order the first time, then jump to the one you need.
 
@@ -23,7 +25,8 @@ Read them in order the first time, then jump to the one you need.
 1. **The problem**: what goes wrong without it.
 2. **The idea**: the few rules the design follows, with a Mermaid diagram.
 3. **A small example**: a few lines that run or are taken from a test.
-4. **The real code**: links to the files and lines, in the order you would read them.
+4. **The real code**:
+   links to the files and lines, in the order you would read them.
 5. **Try it**: things to run, read or break.
 6. **Without the VS Code extension**: how to open every link by hand.
 
@@ -41,7 +44,8 @@ Read them in order the first time, then jump to the one you need.
 
 ## Opening the links
 
-With the Code Formatter extension (`Tools/CodeFormat/vscode`), the paths in comments are underlined: Ctrl+click opens the file, at the line when the path ends in `#L40`.
+With the Code Formatter extension (`Tools/CodeFormat/vscode`), the paths in comments are underlined:
+Ctrl+click opens the file, at the line when the path ends in `#L40`.
 Links in a guide open the same way.
 
 Without the extension:

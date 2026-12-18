@@ -1,18 +1,18 @@
 # Layout rules of the coding standard
 
 [CodingStandard.h](CodingStandard.h) and [CodingStandard.cpp](CodingStandard.cpp) show the layout this configuration produces.
-This folder holds the formatter configuration that produces it: [.clang-format](../../Tools/Style/Standard/.clang-format) and [.codeformat](../../Tools/Style/Standard/.codeformat).
-The root `.clang-format` (a copy of [../.clang-format](../../Tools/Style/.clang-format)) is the current layout; this folder holds the older 4-space one.
-The files here differ from it in many options; some are listed below.
+The folder `Tools/Style/Standard` holds the formatter configuration that produces it: [.clang-format](../../Tools/Style/Standard/.clang-format) and [.codeformat](../../Tools/Style/Standard/.codeformat).
+The root `.clang-format` (a copy of [Tools/Style/.clang-format](../../Tools/Style/.clang-format)) is the current layout; `Tools/Style/Standard` holds the older one, indented with spaces.
+The files there differ from the root ones in many options; some are listed below.
 
 ## clang-format options
 
-| Option | Root file | This folder | Effect |
+| Option | Root file | `Tools/Style/Standard` | Effect |
 |---|---|---|---|
 | `SeparateDefinitionBlocks` | default (`Leave`) | `Always` | one blank line between function definitions |
 | `BreakBeforeBinaryOperators` | `None` | `NonAssignment` | long conditions break before `&&` and `\|\|` |
 
-The root configuration uses a 128-column limit; this folder uses 120 columns.
+The root configuration uses a 128-column limit; `Tools/Style/Standard` uses 120 columns.
 
 Both files share these settings:
 
@@ -38,7 +38,7 @@ The [codeformat](../CodeFormat/Formatter.md) keys in [.codeformat](../../Tools/S
 | `BlankBetweenBlocks: true` | one blank line after the closing `}` of an `if`/`for`/`while`/`switch`/`try` block when another statement follows in the same scope (not before `else`, `case`, a closing brace or a preprocessor line) | keeps whatever blank lines exist |
 | `ExpandInitializer` (`MinFields: 3`, `MatrixSize: 4`) | a designated initializer with 3 or more fields, or a nested one, is always multi-line; an N x N list of plain values (`MatrixSize`) is written one row per line | keeps it on one line if it fits |
 
-Golden tests: `layout_brace`, `layout_blank` and `layout_expand` in [../../CodeFormat/Formatter/Tests](../../Tools/CodeFormat/Formatter/Tests).
+Golden tests: `layout_brace`, `layout_blank` and `layout_expand` in [Tools/CodeFormat/Formatter/Tests](../../Tools/CodeFormat/Formatter/Tests).
 This configuration does not enable the `OneOperandPerLine` and `KeepAuthorBreaks` options.
 
 ## Running

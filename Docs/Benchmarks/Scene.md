@@ -107,5 +107,5 @@ Vectors can hold more capacity than the rows in use.
 | total | 158 |
 
 At 100,000 rows that is 15.8 MB (1 MB = 1,000,000 bytes).
-Not included: `m_LevelStarts` (4 bytes per level), the lists of free slots and removed render rows, the scratch of `ExtractToInstances`, the undo history.
+Not included: `m_RenderLinks` (4 bytes per render row), `m_LevelStarts` (4 bytes per level), the lists of free slots and removed render rows, the scratch of `ExtractToInstances`, the undo history.
 

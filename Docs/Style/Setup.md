@@ -1,11 +1,11 @@
 # Tools/Style
 
-`.clang-format` is the machine-readable half of the code style in `Docs/Style/README.md`.
+`Tools/Style/.clang-format` is the machine-readable half of the code style in `Docs/Style/README.md`.
 It targets clang-format 19.1.5.
 `codeformat` (settings in `.codeformat`, a YAML file that reads like `.clang-format`; copied to the root by `sync.py`) adds what clang-format cannot do.
 Its keys are listed in the [formatter README](../CodeFormat/Formatter.md).
 Run order: `clang-format`, then `codeformat`.
-The layout of the coding standard (namespace indentation, blank lines between definitions) is in [standard/](Standard.md).
+The older layout of the coding standard (namespace indentation, blank lines between definitions) is in [Standard.md](Standard.md).
 These two files are the source of truth.
 The copies sit at the repository root.
 Run `python -I Tools/Style/sync.py` to update them.
@@ -63,6 +63,6 @@ Neither tool enforces these (some are left to the author on purpose):
 ## Test
 
 ```powershell
-python -I Tools/Style/test_golden.py            # formats Examples/*.cpp, compares to expected/*.cpp, dry-run --Werror on expected/
-python -I Tools/Style/test_golden.py --update   # regenerate expected/ after a deliberate config change; review the diff
+python -I Tools/Style/test_golden.py            # formats Tools/Style/Examples/*.cpp, compares to Tools/Style/Expected/*.cpp, dry-run --Werror on Expected/
+python -I Tools/Style/test_golden.py --update   # regenerate Expected/ after a deliberate config change; review the diff
 ```

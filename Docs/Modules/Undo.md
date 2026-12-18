@@ -5,7 +5,8 @@ Undoing and then editing keeps the old branch, so retained states can be visited
 
 ## The problem
 
-A linear undo stack throws work away: undo three times, change one value, and the three undone edits are gone for good.
+A linear undo stack throws work away:
+undo three times, change one value, and the three undone edits are gone for good.
 An editor also has several kinds of data (graph rows, layout rows, settings structs, scene nodes), and each kind used to come with its own stack.
 This library is one history for all of them.
 The data stays in its owner's tables, and the history stores only what changed.
@@ -121,7 +122,8 @@ the step stays open when a revert is refused, and is closed, holding its changes
 
 Helpers do the comparing for you:
 
-- [UndoReflect.h](../../Source/Undo/UndoReflect.h): `RecordReflectedDiff(before, after)` walks the generated reflection and records one change per changed field.
+- [UndoReflect.h](../../Source/Undo/UndoReflect.h):
+  `RecordReflectedDiff(before, after)` walks the generated reflection and records one change per changed field.
   It handles builtins, enums, nested structs, fixed arrays, `std::string`, and `std::vector` of plain elements.
   A new field in a reflected struct is undoable with no new code.
   `RecordFieldChange` records one field the caller already knows (an inspector edit).
@@ -151,7 +153,8 @@ For a domain with its own `m_Apply` this relies on old and new bytes that say wh
   Load it with `command script import Source/Undo/Lldb/undo_formatters.py`, or for CodeLLDB in a launch configuration:
   `"initCommands": ["command script import ${workspaceFolder}/Source/Undo/Lldb/undo_formatters.py"]`.
   It reads libc++, libstdc++ and MSVC STL vectors through their members; `python -I Source/Undo/Lldb/undo_formatters.py --selftest` checks the row texts without a debugger.
-- Without either, the rows still read: labels and paths are char arrays, names are one pointer away.
+- Without either, the rows still read:
+  labels and paths are char arrays, names are one pointer away.
 
 ## The history panel ([HistoryRows.h](../../Source/Undo/HistoryRows.h))
 
@@ -187,7 +190,7 @@ The panel only draws the rows in view.
   Code that remembers a state across edits keeps its `UndoStep::m_Id`, which pruning keeps, and asks `FindStepByID` for the row.
   The scene, the plain-array document and the graph use the default limits.
   A `graph::Graph` on its own prunes once its steps are past the step limit by a slack or its bytes past the byte limit; the editor's graph document calls `PruneHistory` after each of its edit steps.
-While pruning, `m_IsPruning` is set: a `m_Release` must keep what a surviving change can still bring back, and asks `IsChangeApplied` which side of the current state a change is on.
+  While pruning, `m_IsPruning` is set: a `m_Release` must keep what a surviving change can still bring back, and asks `IsChangeApplied` which side of the current state a change is on.
   Payload offsets are 32-bit, so the arena must stay below 4 GB (pruning to the byte limit keeps it there).
 - The saved form ([UndoFile.h](../../Source/Undo/UndoFile.h), Vim's undofile) fits only the document state it was saved with.
   A live history holds pointers to static domain and type tables; the file stores domain names, type ids and field indexes with a name hash, and the reader looks them up again (`UndoFileContext`).
@@ -196,7 +199,8 @@ While pruning, `m_IsPruning` is set: a `m_Release` must keep what a surviving ch
   The reader also checks every index and range of the tables and, for a domain without `m_Apply`, that both payloads of a change suit its field in their encoding (`MALFORMED` otherwise).
   Offsets are checked when a change is applied, because the file does not say what the target is.
   The values themselves are not checked: bytes patched into a `bool`, an enum or a domain's own rows are written as the file holds them.
-  File > Save and File > Open of the editor use them (`editor::SaveUndoFile`, `LoadUndoFile`: `wall.prismdoc.undo` beside the document, [DocumentFile.cpp](../../Source/Editor/DocumentFile.cpp)). `UndoFileContext::m_DocumentHash` is `HashDocumentState` of the document as saved, so a file edited outside the editor refuses the history (`DOCUMENT_CHANGED`) and Open keeps the empty one. The material graph's changes name graph slots and generations, which a graph rebuilt from the file reproduces only when no node, socket or link was ever freed; Save therefore writes the undo file only for such a graph and removes an older one otherwise.
+  File > Save and File > Open of the editor use them (`editor::SaveUndoFile`, `LoadUndoFile`: `wall.prismdoc.undo` beside the document, [DocumentFile.cpp](../../Source/Editor/DocumentFile.cpp)). `UndoFileContext::m_DocumentHash` is `HashDocumentState` of the document as saved, so a file edited outside the editor refuses the history (`DOCUMENT_CHANGED`) and Open keeps the empty one.
+  The material graph's changes name graph slots and generations, which a graph rebuilt from the file reproduces only when no node, socket or link was ever freed; Save therefore writes the undo file only for such a graph and removes an older one otherwise.
 
 ## Tests
 
@@ -208,11 +212,16 @@ While pruning, `m_IsPruning` is set: a `m_Release` must keep what a surviving ch
 - Earlier and Later, and jumps by time;
 - coalescing, including text of another length;
 - cancel, unbound domains, and the saved state;
-- dropped drags: which steps are dropped, the redo branch (also after pruning), the bytes of row and table changes;
+- dropped drags:
+  which steps are dropped, the redo branch (also after pruning), the bytes of row and table changes;
 - release on clear;
-- pruning: the oldest states and their branches go, the redo side stays, releases are counted;
-- the byte limit: the oldest steps and branches go, a newest step larger than the limit stays, few rebuilds under small edits, the byte count after undo, redo, branches, cancelled and coalesced steps, and a packed arena;
-- the saved form: round trip with branches, a changed document, an old build, every truncation, a reflected type and field, a payload that does not suit its field;
-- refused patches: past or across the end of the object, a field that is not at the offset, a whole table of part rows;
+- pruning:
+  the oldest states and their branches go, the redo side stays, releases are counted;
+- the byte limit:
+  the oldest steps and branches go, a newest step larger than the limit stays, few rebuilds under small edits, the byte count after undo, redo, branches, cancelled and coalesced steps, and a packed arena;
+- the saved form:
+  round trip with branches, a changed document, an old build, every truncation, a reflected type and field, a payload that does not suit its field;
+- refused patches:
+  past or across the end of the object, a field that is not at the offset, a whole table of part rows;
 - a reflected round trip of every field kind;
 - rows diffs, the panel rows, and memory per edit.

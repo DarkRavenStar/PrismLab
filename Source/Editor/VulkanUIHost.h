@@ -5,14 +5,17 @@
 
 #pragma once
 
+#include <string>
 #include <vector>
 
 #include "Core/BasicTypes.h"
+#include "Editor/FrameCapturePixels.h"
 #include "Editor/VulkanCanvas.h"
 #include "Editor/VulkanPreRotation.h"
 #include "Render/Device.h"
 #include "Render/Vulkan/VulkanPresentation.h"
 
+struct SDL_Surface;
 struct SDL_Window;
 
 namespace editor
@@ -23,12 +26,48 @@ namespace editor
 		"the canvas tables keep one pending list per frame slot"
 	);
 
+	// One frame the frame sequence is to hold: the files <prefix>NNNNNN.png for NNNNNN = first number .. first number
+	// + copy
+	// count - 1 (the numbers are the SDL path's, FrameSequence.h).
+	struct VulkanFrameCaptureRequest
+	{
+		std::string m_Prefix;
+		u32 m_FirstNumber = 0;
+		u32 m_CopyCount = 0;
+	};
+
+	// The read-back buffer of one frame slot: host-visible, mapped for as long as it exists. The copy command sits in
+	// the slot's
+	// own command buffer, so the slot's fence says when the pixels are in it; nothing waits for the device.
+	struct VulkanFrameReadback
+	{
+		VkBuffer m_Buffer = VK_NULL_HANDLE;
+		VkDeviceMemory m_Memory = VK_NULL_HANDLE;
+		const u8* m_Mapped = nullptr;
+		VkDeviceSize m_Capacity = 0;
+		// A copy was submitted with the slot's fence and has not been read yet.
+		bool m_IsPending = false;
+		VulkanFrameCaptureRequest m_Request;
+		// What the copy is, kept from the frame it was recorded in (the swapchain can change before it is read).
+		PixelSize m_SwapchainSize;
+		CapturedByteOrder m_ByteOrder = CapturedByteOrder::BGRA;
+		SurfaceRotation m_Rotation = SurfaceRotation::NONE;
+	};
+
+	// A read-back frame as an upright RGBA picture, ready for the frame sequence writer (QueueSequenceSurface takes it).
+	struct VulkanCapturedPicture
+	{
+		SDL_Surface* m_Pixels = nullptr; // owned by whoever takes it
+		VulkanFrameCaptureRequest m_Request;
+	};
+
 	struct VulkanUIFrameSlot
 	{
 		VkCommandPool m_CommandPool = VK_NULL_HANDLE;
 		VkCommandBuffer m_CommandBuffer = VK_NULL_HANDLE;
 		VkSemaphore m_ImageAcquired = VK_NULL_HANDLE;
 		VkFence m_InFlight = VK_NULL_HANDLE;
+		VulkanFrameReadback m_Readback;
 	};
 
 	// Cached ImGui descriptor set for one 3D panel's render::TextureHandle (re-registered only on handle/view change).
@@ -54,7 +93,8 @@ namespace editor
 		VkPresentModeKHR m_PresentMode = VK_PRESENT_MODE_FIFO_KHR;
 		// The swapchain image size, in the display's native orientation (portrait on a phone).
 		VkExtent2D m_Extent = {};
-		// The size the UI is laid out at: the window's pixels (landscape on a phone in landscape). Equal to m_Extent when unturned.
+		// The size the UI is laid out at: the window's pixels (landscape on a phone in landscape). Equal to m_Extent
+		// when unturned.
 		VkExtent2D m_DisplayExtent = {};
 		// The turn and the turned ImGui pipeline; the pipeline exists only when the surface reports a quarter turn
 		// (VulkanPreRotation.h).
@@ -78,6 +118,14 @@ namespace editor
 		bool m_IsImGuiVulkanInitialized = false;
 		bool m_IsImGuiSDLInitialized = false;
 		bool m_IsReady = false;
+		// Frame capture (RequestVulkanUIFrameCapture): the request the next frame records, whether the last frame
+		// recorded one,
+		// and the pictures read back so far.
+		bool m_HasCaptureRequest = false;
+		bool m_WasCaptureRecorded = false;
+		bool m_HasCaptureFailed = false; // a read-back picture could not be made (sticky)
+		VulkanFrameCaptureRequest m_CaptureRequest;
+		std::vector<VulkanCapturedPicture> m_CapturedPictures;
 		VulkanSwapchainChangedFunction m_SwapchainChanged = nullptr;
 		void* m_SwapchainChangedContext = nullptr;
 	};
@@ -93,7 +141,8 @@ namespace editor
 	// Starts the Vulkan backend frame and releases retired descriptors; does nothing until the host is ready.
 	void NewVulkanUIFrame(VulkanUIHost& host);
 
-	// How a canvas draws through the GPU-driven pass; an empty set of options (callback null) when the pass could not be created.
+	// How a canvas draws through the GPU-driven pass; an empty set of options (callback null) when the pass could not
+	// be created.
 	ui::CanvasGPUHost GetVulkanCanvasOptions(VulkanUIHost& host);
 
 	// Acquires a swapchain image, records dynamic rendering + ImGui_ImplVulkan_RenderDrawData and submits.
@@ -103,9 +152,42 @@ namespace editor
 	// Presents the swapchain image rendered by the last RenderVulkanUIFrame.
 	void PresentVulkanUIFrame(VulkanUIHost& host);
 
-	// Saves the last rendered UI to `path` as an RGB PNG, upright as the user sees it: the swapchain image (requires TRANSFER_SRC
+	// Saves the last rendered UI to `path` as an RGB PNG, upright as the user sees it: the swapchain image (requires
+	// TRANSFER_SRC
 	// swapchain usage), turned back on the CPU on a turned display.
 	bool SaveVulkanUIScreenshot(VulkanUIHost& host, const char* path);
+
+	// True when the swapchain can be copied to the CPU: it has TRANSFER_SRC usage (the surface may not offer it) and a
+	// four-byte
+	// RGBA or BGRA format. Known after InitVulkanUIHost.
+	bool CanCaptureVulkanUIFrames(const VulkanUIHost& host);
+
+	// Asks for the next RenderVulkanUIFrame to be copied into its frame slot's read-back buffer, in the same command buffer
+	// that draws it (a copy after the draw, before the present transition). Call it before RenderVulkanUIFrame; one
+	// request at
+	// a time. False, with the reason logged, when frames cannot be captured or a request is still waiting.
+	// The picture is read when the slot's fence has signalled: at the slot's next use (two frames later at the latest)
+	// or at
+	// FlushVulkanUICaptures. The device is never waited for.
+	bool RequestVulkanUIFrameCapture(VulkanUIHost& host, const VulkanFrameCaptureRequest& request);
+
+	// After RenderVulkanUIFrame: true when the frame took the request. A frame that was skipped (a minimised window,
+	// an out of
+	// date swapchain) did not: the request is dropped and the caller gives its file numbers back.
+	bool EndVulkanUIFrameCapture(VulkanUIHost& host);
+
+	// Moves the pictures read back so far to `pictures` (appended, oldest first). Every picture of a run arrives in
+	// order of its
+	// request.
+	void TakeVulkanUICapturedPictures(VulkanUIHost& host, std::vector<VulkanCapturedPicture>& pictures);
+
+	// True when a picture could not be made from a copy; the run's frame sequence is incomplete.
+	bool HasVulkanUICaptureFailed(const VulkanUIHost& host);
+
+	// Waits on the fences of the slots that still hold a copy (not for the device) and reads them; call before the
+	// frame sequence
+	// writer finishes, then TakeVulkanUICapturedPictures.
+	void FlushVulkanUICaptures(VulkanUIHost& host);
 
 	// Requests swapchain recreation on a subsequent render.
 	void MarkVulkanSwapchainDirty(VulkanUIHost& host);

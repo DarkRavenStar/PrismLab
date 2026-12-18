@@ -119,7 +119,7 @@ The executor runs a readback pass's callback at its place in the plan and lists 
 `QueueFrameGraphReadbacks(device, result, pixels)` between `ExecuteFrameGraph` and `EndFrame` copies them all: `pixels[i]` holds the texture of readback `i` (a device-level `QueueTextureReadback` does the same for any texture).
 A caller that reads one texture may still pass `m_ReadbackTexture` (the last) to `EndFrame`.
 A compute or transfer pass is never merged.
-The executor gives its callback no render pass, so `m_NativeRenderPass` is null.
+The executor opens no render pass for it (`BeginRenderPass` is called only for render passes, FrameGraphExecutor.cpp:678).
 A compute callback records its own compute passes (`BeginComputePass`), and the `Uploads` transfer pass runs `FlushUploads`.
 `ResolveGraphTexture` / `ResolveGraphBuffer` ([FrameGraph/FrameGraphExecutor.h](../../Source/Render/FrameGraph/FrameGraphExecutor.h)) turn a graph handle into the GPU object inside a callback.
 A pass that writes an imported buffer is never culled, because the data outlives the frame.
@@ -416,8 +416,8 @@ The bytes are the same for any thread count (each value is written by one job, t
 `IBLDesc` defaults to a 128 texel specular cube with 8 mips; `MakeShowcaseIBLDesc()` is 256 texels, 9 mips and 128 samples for pictures that are looked at closely.
 Release build, studio environment, 8 threads (`prismlab_render --ibl-bench`, three runs, the spread is under 10 percent):
 
-|---|---|---|---|
 | Bake | One thread (ms) | Job system (ms) | Speed-up (x) |
+|---|---|---|---|
 | `IBLDesc` default: 128 texels, 8 mips, 96 samples | 225 | 38 | 6.0 |
 | Showcase: 256 texels, 9 mips, 128 samples | 1070 | 145 to 163 | 6.6 to 7.4 |
 

@@ -48,7 +48,7 @@ The device does not compile them at startup.
 
 ### Tier 2: material graphs, compiled on the device
 
-An edited MaterialX graph lowers to HLSL, which the vendored `glslang` compiles in process to SPIR-V on Android and OpenHarmony.
+An edited MaterialX graph lowers to HLSL, which the vendored `glslang` compiles in process to SPIR-V on Android and OpenHarmony (and on desktop when DXC is absent).
 A package may also carry shaders precompiled on the desktop (`preview_cache`), which the editor looks up through `ReadPackagedPreviewShader`.
 `Tools/ohos.py app` generates that cache; `Tools/android.py` does so only with `--shaders`.
 
@@ -57,7 +57,8 @@ Not verified: editing a graph interactively on a device (the Pixel 6 Pro runs we
 
 ## Notes
 
-- SDL is pinned to a commit of SDL main (dedb925, 2026-10-25) for every platform: release 3.4.10 has no OpenHarmony port.
+- SDL is pinned to a commit of SDL main (dedb925, 2026-10-25) for every platform, because the OpenHarmony port is on SDL main.
+  Unverified: that the latest SDL release lacks that port; it was not rechecked for this page.
 - Cross builds (Android, OpenHarmony) generate the reflection code with a `metagen` built for the build machine (`python -I Tools/toolchains.py host-metagen`).
 - OpenHarmony ABI packaging: `Tools/ohos.py` resolves `arm64-v8a` (`aarch64-linux-ohos`, `entry/libs/arm64-v8a`) and `x86_64` (`x86_64-linux-ohos`, `entry/libs/x86_64`) from `CMakeCache.txt` or `--abi` (unit-tested in `Tools/test_ohos.py`). The emulator launcher script remains `qemu-system-x86_64`.
 - Evidence for the items above:

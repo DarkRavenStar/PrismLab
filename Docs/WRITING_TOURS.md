@@ -164,3 +164,8 @@ The encoder requires `ffmpeg` on PATH and uses 60 frames per second. Use a fresh
 recording; existing files are overwritten and leftover frames from a longer run would be included.
 The frame prefix cannot be combined with another scripted mode or `--tour-steps`.
 For a crisp 4K recording add `--size 3840x2160 --ui-scale 2 --renderer gpu`: MSDF node-graph text and panel-sized GPU pictures.
+To record what the native Vulkan renderer draws, add `--renderer vulkan-native` (the window stays hidden; it needs a Vulkan 1.3 device and
+a surface whose swapchain images can be copied, and exits with code 77 without one).
+The renderer copies each frame into a buffer of its frame slot while it draws it and reads the buffer two frames later, when the slot's
+fence has signalled, so the recording never waits for the GPU; the files are numbered and written as with the other renderers.
+`--renderer auto` records with native Vulkan when it starts and with an SDL renderer when it does not.

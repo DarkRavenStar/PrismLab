@@ -13,14 +13,14 @@ Pair them with the bundled CC0 1.0 showcase assets in `Assets/` (`studio.exr`, `
 
 ## Quick try
 
-Compile any example to HLSL on the command line:
+Compile any example to HLSL on the command line (replace `<preset>` with the preset you built, for example `msvc`; see [BUILDING.md](../BUILDING.md#what-a-build-produces)):
 
 ```sh
-./build/bin/Release/prismlab_cli --import-mtlx Examples/02_clearcoat_carpaint.mtlx --hlsl out.hlsl
+./build/<preset>/bin/Release/prismlab_cli --import-mtlx Examples/02_clearcoat_carpaint.mtlx --hlsl out.hlsl
 ```
 
 Or launch the editor and import from **File > Import MaterialX...**:
 
 ```sh
-./build/bin/Release/prismlab_editor --scene pbr
+./build/<preset>/bin/Release/prismlab_editor --scene pbr
 ```

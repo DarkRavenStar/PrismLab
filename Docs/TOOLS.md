@@ -137,8 +137,9 @@ The VS Code tasks `prismlab: format active file` and `prismlab: format all` run 
 ## VS Code tasks and clangd
 
 The repository includes VS Code tasks and launch configurations in `.vscode/` (configure, build, test, run, debug with gdb or the Visual Studio debugger); [MANUAL_TESTING.md](MANUAL_TESTING.md#2-vs-code-extensions-tasks-and-debugging) lists them.
-Every preset writes `build/<preset>/compile_commands.json`; clangd reads the one named in `.clangd`, `build/window`.
-With another preset, change `CompilationDatabase` in your local `.clangd` to `build/<preset>` (do not commit it) and restart clangd.
+`.clangd` reads `compile_commands.json` from the repository root (`CompilationDatabase: .`).
+`python -IB Tools/gen_compile_commands.py` writes it without creating a build folder; `--preset <preset>` or `--from-build <folder>` take the commands from a preset or an existing build, and the VS Code task *ensure compile_commands.json* runs it with `--if-missing` when the folder opens.
+Restart clangd after the file changes.
 
 ## prismlab_cli --cache-lines
 
@@ -161,7 +162,7 @@ build/msvc/bin/Debug/prismlab_cli.exe --cache-lines render:: --cache-line-bytes 
 - Coverage: reflected structs of the modules the program links (command line, material, renderer core, scene); editor types are not included.
 - Exit code 1 when no struct matches.
 
-Read: [Source/Reflect/README.md](Modules/Reflect.md#cache-line-report).
+Read: [the Reflect module page](Modules/Reflect.md#cache-line-report).
 
 ## Build and check scripts
 
@@ -174,7 +175,7 @@ python -I Tools/check.py --fast --require gpu,dxc    # fail instead of skipping 
 python -I Tools/sanitize.py                          # all three sanitizer presets
 ```
 
-`check.py` runs the Android and OpenHarmony tool unit tests ([test_android.py](../Tools/test_android.py), [test_ohos.py](../Tools/test_ohos.py)) in its `tools` step.
+`check.py` runs the Android, OpenHarmony and window-size tool unit tests ([test_android.py](../Tools/test_android.py), [test_ohos.py](../Tools/test_ohos.py), [test_window_size.py](../Tools/test_window_size.py)) in its `tools` step.
 `sanitize.py` configures, builds and runs every stress and fuzz test under `msvc-asan` (Windows), `linux-clang-asan-ubsan` and `linux-clang-tsan` (WSL).
 A missing toolchain fails the run unless `--allow-missing` is given.
 
@@ -206,6 +207,10 @@ python -I Tools/ohos.py app --build <build folder> --shaders <folder> --abi x86_
 | [compile_shaders.py](../Tools/compile_shaders.py) | HLSL to DXIL and SPIR-V with DXC; run by the build |
 | [android.py](../Tools/android.py) | `doctor`, `host`, `build`, `run`, `render`, `show` and `stop` for Android ([BUILDING.md](BUILDING.md#android)) |
 | [ohos.py](../Tools/ohos.py) | `run` and `app` on an OpenHarmony emulator, with `--abi arm64-v8a` or `x86_64` |
+| [gen_compile_commands.py](../Tools/gen_compile_commands.py) | writes `compile_commands.json` at the repository root for clangd, from a preset or an existing build |
+| [run_editor.py](../Tools/run_editor.py) | fetches missing submodules, configures and builds the editor (`--preset msvc\|clang-cl\|window`, `--release`) and starts it with `--run`; the F5 and *Run Editor* tasks call it |
+| [package_release.py](../Tools/package_release.py) | builds and packs the release archives ([CI.md](CI.md#release-archives)) |
+| [format.py](../Tools/format.py) | formats or checks files with `clang-format` then `codeformat` (`--file`, `--staged`, `--all`, `--check`) |
 | [scene_screenshots.py](../Tools/scene_screenshots.py) | every editor scene rendered headless for the given presets, into `build/screenshots` |
 | [sanitize.py](../Tools/sanitize.py) | the AddressSanitizer, UBSan and ThreadSanitizer builds on the stress and fuzz tests |
 | [check_layers.py](../Tools/check_layers.py) | no target links a target of a higher layer ([layers.toml](../Tools/layers.toml)) |

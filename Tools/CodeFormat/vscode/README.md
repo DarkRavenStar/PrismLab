@@ -21,7 +21,7 @@ Each part has a switch; a change takes effect after **Developer: Reload Window**
 |---|---|---|
 | (a) Designated-initializer completion | Type `.` inside `{ ... }`: the fields of the struct in declaration order; only fields after the last one already used are normal, earlier or already-set fields are dimmed (strikethrough) and sort last. Spec: `designated_initializer_plugin.cpp` | Type of the `{` from clangd (`textDocument/ast`), fields from `clang -Xclang -ast-dump=json` |
 | (b) Type inlay hint | `Texture{ .width = 2 }`-style hint: the struct type is shown before an anonymous `{` call argument (`f(0, ` **Texture** `{ ... })`) | clangd `textDocument/ast` per `{` argument |
-| (c) Sort | Command **PrismLab: Sort Designated Initializer** sorts the list under the cursor into declaration order, keeping comments with their elements; setting `codeformat.sortDesignatedOnSave` does it for the whole file on save | Same field order; refuses on positional elements, unknown or repeated fields, comments between value and comma, and when the order of two elements with side effects (calls, assignment, `++`) would change |
+| (c) Sort | Command **PrismLab Code Formatter: Sort Designated Initializer** sorts the list under the cursor into declaration order, keeping comments with their elements; setting `codeformat.sortDesignatedOnSave` does it for the whole file on save | Same field order; refuses on positional elements, unknown or repeated fields, comments between value and comma, and when the order of two elements with side effects (calls, assignment, `++`) would change |
 | (d) Formatting | Format Document / Format Selection run **clang-format, then codeformat** (`(` on its own line, trailing commas) | `clang-format --assume-filename` per request; one persistent `codeformat --server` process |
 | (e) Meta tags | `//[[meta::property[.EditorOnly = true, .Slider(0.0f, 1.0f, 0.1f)]]]` lines: the text inside `[[ ]]` gets C++ colouring (a TextMate injection), typing `.` completes the unused fields of the real meta struct in declaration order, hovering a field shows its type | Tag `meta::property` is the struct `<codeformat.meta.namespace>::Property`; its fields come from clang's AST dump (`codeformat.meta.schemaHeader` is passed as `-include` when the file does not include it). Design and schema: see below |
 
@@ -39,7 +39,7 @@ Two parts fix it (2026-11-25):
 
 ### Guide links (g)
 
-A path in a C or C++ comment (`// Guide: docs/learn/command-buffer.md`) and a Markdown link whose relative target ends in a line fragment such as `#L40` become clickable when the file exists, relative to the file's folder or the workspace folder.
+A path in a C or C++ comment (`// Guide: Docs/Learn/01-dod-tables-and-handles.md`) and a Markdown link whose relative target ends in a line fragment such as `#L40` become clickable when the file exists, relative to the file's folder or the workspace folder.
 Source `src/doclinks.ts` , unit test `test/unit/doclinks.test.ts`, fixtures `test/fixtures/guide_links.*`.
 
 ### Lint (h)
@@ -51,7 +51,7 @@ Only in projects with a `.codeformat` file; intent patterns (I1 to I7 of the sha
 
 - Colouring: `syntaxes/meta-tag.injection.json` injects the C++ grammar between `[[meta::name` and `]]` inside a `//` comment; other comments are untouched. Tested by tokenizing with the installed VS Code's own `vscode-textmate` (`test/unit/metatag.test.ts`, skipped without VS Code).
 - Completion and hover: fields come from the real struct, so they can never drift from the code. Completion lists only fields not yet written in the tag, in declaration order; hover shows `type name`. Tag names (`meta::` completion) and argument checking are not built: they need the tag list from metagen.
-- clangd and the tag lines: clangd attaches the comment lines above a declaration to its hover documentation, so each `//[[meta::...]]` line appears there (verified against clangd: the tags are joined with the ordinary comment text in one paragraph). `codeformat.hover.metaTags` = `hide` removes them from clangd's hover text (through the clangd extension's hover middleware); command **PrismLab: Show or Hide //[[meta::...]] Tags in Hover** flips it. Default `show`. The strip function is unit-tested; the live middleware path is not covered by a host test yet.
+- clangd and the tag lines: clangd attaches the comment lines above a declaration to its hover documentation, so each `//[[meta::...]]` line appears there (verified against clangd: the tags are joined with the ordinary comment text in one paragraph). `codeformat.hover.metaTags` = `hide` removes them from clangd's hover text (through the clangd extension's hover middleware); command **PrismLab Code Formatter: Show or Hide //[[meta::...]] Tags in Hover** flips it. Default `show`. The strip function is unit-tested; the live middleware path is not covered by a host test yet.
 
 Everything fails closed: if the type or the fields cannot be determined (no clangd, no clang, macro that hides the braces, template not instantiated), nothing is offered and nothing is changed.
 Braced lists written inside a macro argument list (`MAKE(.a = 1)`) are not lists to the scanner and are left alone.
@@ -60,7 +60,7 @@ Braced lists written inside a macro argument list (`MAKE(.a = 1)`) are not lists
 
 - clangd and clang: the setting (`codeformat.clangdPath` / `clangPath`) if set, else `PATH`; if neither finds it you get an error message that names the setting. Nothing else is searched.
 - clang-format 19 (same order; `codeformat.clangFormatPath`).
-- `codeformat` built from `tools/codeformat`, on `PATH` or set in `codeformat.codeformatPath`. The four path settings are global and can be overridden per workspace or folder (scope machine-overridable).
+- `codeformat` built from `Tools/CodeFormat/Formatter`, on `PATH` or set in `codeformat.codeformatPath`. The four path settings are global and can be overridden per workspace or folder (scope machine-overridable).
 - Compile flags: `compile_commands.json` or `compile_flags.txt` in a parent folder of the file (or `codeformat.compileCommandsDir`); default `-std=c++20`.
 
 The extension starts its own clangd for AST queries (indexing off, one process per window) so it works without the clangd extension; it does not replace it.

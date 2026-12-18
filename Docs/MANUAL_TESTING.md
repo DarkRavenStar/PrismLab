@@ -15,13 +15,11 @@ Pictures that show what to expect are committed in [Docs/Screenshots](Screenshot
    python -I Tools/deps.py status
    python -I Tools/toolchains.py list
    ```
-   You should see `sdl`, `imgui`, `doctest`, `mimalloc` all `ok`, and every preset you installed (`window msvc clang-cl clang zig android-arm64 android-x86_64 ohos-arm64 linux-gcc linux-clang`) `found`.
-3. IntelliSense (clangd) reads `build/window/compile_commands.json` of each of these CMake projects: the repository root, `Tools/Metagen` and `Tools/CodeFormat/Formatter`.
-   Run the `window: configure` task at the repository root.
-   Run `cmake --preset window` once in `Tools/Metagen` and `Tools/CodeFormat/Formatter`.
+   You should see `sdl`, `imgui`, `doctest`, `mimalloc` and `glslang` all `ok`, and every preset you installed (`window msvc clang-cl clang zig android-arm64 android-x86_64 ohos-arm64 ohos-x86_64 linux-gcc linux-clang`) `found`.
+3. IntelliSense (clangd) reads `compile_commands.json` in the repository root (`.clangd` sets `CompilationDatabase: .`).
+   The task `prismlab: ensure compile_commands.json` writes it when the folder opens; run `prismlab: generate compile_commands.json` to write it again.
    Then run the command **clangd: Restart language server** (Ctrl+Shift+P).
-   The restart is needed because a clangd that started before the compile database existed keeps the flags it guessed.
-   Every header then shows "Unknown type name 'u8'" or "undeclared identifier 'core'".
+   The restart is needed because a clangd that started before the compile database existed keeps the flags it guessed, and every header shows "Unknown type name 'u8'" or "undeclared identifier 'core'".
    Closing and reopening the file or touching `.clangd` does not help. Only a new clangd process does.
    Switch Source/Header (Alt+O) works from headers after clangd's background index has finished the first time.
 
@@ -46,12 +44,17 @@ The tasks only call the commands below. Click each one in VS Code and check that
 | `prismlab: deps init` | `python -I Tools/deps.py init` |
 | `prismlab: toolchains` | `python -I Tools/toolchains.py list` |
 | `window: configure` | `python -I Tools/toolchains.py run window -- cmake --preset window` |
+| `prismlab: ensure compile_commands.json` (runs when the folder opens), `prismlab: generate compile_commands.json` | `python -IB Tools/gen_compile_commands.py --if-missing`, `python -IB Tools/gen_compile_commands.py` |
 | `window: build` (Ctrl+Shift+B) | `python -I Tools/toolchains.py run window -- cmake --build --preset window` |
 | `window: test` (builds first) | `python -I Tools/toolchains.py run window -- ctest --preset window` |
 | `window: run editor` (builds first) | starts `build\window\bin\Debug\prismlab_editor.exe` |
 | `msvc: configure` | `python -I Tools/toolchains.py run msvc -- cmake --preset msvc` |
 | `msvc: build` | `python -I Tools/toolchains.py run msvc -- cmake --build --preset msvc` |
 | `msvc: test` (builds first) | `python -I Tools/toolchains.py run msvc -- ctest --preset msvc` |
+| `msvc: build (release)`, `msvc: test (release)` | the same with `msvc-release` |
+| `clang-cl: build` | `python -I Tools/toolchains.py run clang-cl -- cmake --build --preset clang-cl` |
+| `prismlab: lint` | `python -IB Tools/lint.py` |
+| `prismlab: format active file`, `prismlab: format all (check)`, `prismlab: format all` | `python -IB Tools/format.py` with `--file <file>`, `--all --check`, `--all` |
 | `prismlab: check (window)` | `python -I Tools/check.py` |
 | `prismlab: check (all compilers)` | `python -I Tools/check.py --compilers all` |
 | `android: doctor` | `python -I Tools/android.py doctor` |
@@ -85,6 +88,8 @@ The `gdb` entries need `gdb` on PATH (it comes with MinGW-w64).
 
 | Entry | Program started | Builds with |
 |---|---|---|
+| `msvc: editor (Debug)`, `msvc: editor (Release)` | `prismlab_editor.exe` of the `msvc` build | `msvc: build`, `msvc: build (release)` |
+| `clang-cl: editor (Debug)` | `prismlab_editor.exe` of the `clang-cl` build | `clang-cl: build` |
 | `window: editor (gdb)` | `prismlab_editor.exe` | `window: build` |
 | `window: editor --smoke (gdb)` | `prismlab_editor.exe --smoke` | `window: build` |
 | `window: tests (gdb)` | `prismlab_tests.exe` | `window: build` |
@@ -100,7 +105,7 @@ python -I Tools/check.py
 
 Prints a table: configure, build, test, smoke, manifest for the default `window` tree (MinGW GCC + Ninja + ccache), then `format`, `lint`, `tools`, `spirv` and `windows`.
 Expected: all PASS. If the `test` step fails, `build/check-logs/window-test.log` names the failing test (for example a GPU golden image test on a machine without a suitable GPU).
-`--compilers all` runs the same for every compiler and takes about 4 minutes.
+`--compilers all` runs the same for every compiler and takes much longer; the time depends on the machine (not measured here).
 `msvc` can fail to link while a stuck `prismlab_render_material_gpu_tests.exe` from an earlier run is still alive. Check with `tasklist`.
 End that process and run again.
 
@@ -205,7 +210,7 @@ In the editor (`--scene pbr`), select the RGB or Value node and change its colou
 The chip at the top right shows the compile result (`Compile: OK ... ms`).
 The editor compiles the material graph.
 The scene `pbr` is the default of `--smoke`. It shows 8 nodes: OpenPbrSurface, MixColor, Fresnel and so on.
-The compile chip reads `Compile: OK 0.22 ms, 16 instr`, and the log line is `Compiled material: 16 instructions`.
+The compile chip reads `Compile: OK`, the time and the instruction count, and the log line is `Compiled material: N instructions`.
 Screenshots are in `Docs/Screenshots/pbr*.png`.
 Command: `build\window\bin\Debug\prismlab_editor.exe --scene pbr --screenshot build\screenshots\m_pbr.png --after 8`.
 In the headless screenshots of the older scenes the preview is a CPU placeholder.
@@ -279,7 +284,7 @@ build\window\bin\Debug\prismlab_editor.exe --scene stress --report-timing --scre
 
 Expect `timing scene=stress ... visible_nodes=200` and canvas CPU time well under 1 ms (median 0.58 ms, software renderer, no window; measured before 2026-12-18, not repeated).
 
-## 8. Android emulator (about 4 minutes)
+## 8. Android emulator
 
 ```
 python -I Tools/android.py doctor
@@ -295,7 +300,7 @@ The command does the following:
 - Injects a two-finger pinch and drag.
 - Reads the log and stops the emulator.
 
-Expect the lines `emulator ... booted`, `apk installed`, `screenshot ...`, `touch (injected two-finger events): pinch out zoom 0.620 -> 1.550 (OK)`, `two-finger drag: pan ... (OK)`, `rendered 3 frames: video driver android, renderer opengles2`, `emulator stopped`, exit code 0.
+Expect the lines `emulator ... booted`, `apk installed`, `screenshot ...`, `touch (injected two-finger events): pinch out zoom 0.620 -> 1.550 (OK)`, `two-finger drag: pan ... (OK)`, `rendered 3 frames: video driver android, renderer <name>` (`vulkan-native`, or the SDL renderer's name when native Vulkan cannot start), `emulator stopped`, exit code 0.
 Pictures:
 
 - [android_showcase.png](Screenshots/android_showcase.png) is the view before.
@@ -319,7 +324,6 @@ Then expect `screenshot written: build/screenshots/m_wsl.png (frame 5, 1920x1080
 [linux_showcase.png](Screenshots/linux_showcase.png) is this scene rendered by an earlier Linux build, so its compile chip, tabs and left side differ from what the program shows now.
 The `pbr` scene rendered in WSL is [linux_pbr.png](Screenshots/linux_pbr.png).
 `python -I Tools/scene_screenshots.py --compilers window,linux-gcc` renders all six scenes (pbr, pbr_error, material, stress, showcase, empty) for both.
-A first build in WSL takes about 2 to 3 minutes.
 
 ## 10. Other compilers
 
@@ -370,7 +374,7 @@ The Outliner dock is on the left, under the Library. It shows the built-in model
    Any edit or undo brings the `*` back.
 7. In the debugger (Visual Studio or VS Code with `cppvsdbg`), watch `workspace.m_Document` and expand `m_Graph.m_History`.
    `[steps]` and `[changes]` list the rows with labels and typed values ([Source/Undo/undo.natvis](../Source/Undo/undo.natvis)).
-   For GDB, see [Source/Undo/README.md](Modules/Undo.md).
+   For GDB, see [the Undo module page](Modules/Undo.md).
 
 ## File shortcuts
 

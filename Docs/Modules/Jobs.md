@@ -1,7 +1,7 @@
 # Source/Jobs (`jobs::`)
 
 Work-stealing job system: per-thread deques, caller-owned counters, a `Wait` that helps, and an inline mode (0 workers) for debugging.
-Target `engine::jobs` (links `engine::core`, `engine::profile`).
+Target `engine::jobs` (links `engine::core` publicly, `engine::platform` and `engine::profile` privately).
 
 - Header: [JobSystem.h](../../Source/Jobs/JobSystem.h): the `JobSystem` record and the free functions (`CreateJobSystem`, `Submit`, `Wait`, `ParallelFor`, ...)
 - The rows it points at (queues, per-thread counters, lanes, fiber records): [JobSystemTypes.h](../../Source/Jobs/JobSystemTypes.h)
@@ -101,7 +101,7 @@ jobs::WorkerCount(system); jobs::ThreadCount(system); jobs::IsInlineMode(system)
 core::ScratchArenas scratch;
 core::CreateScratchArenas(scratch, core::HeapAllocator(), jobs::ScratchSlotCount(system), 1ull << 30);  // false when memory runs out
 core::ScratchScope temporary(memory, jobs::CurrentScratchSlot(system));
-jobs::JobStats s = jobs::GetJobStats(system);  // m_ExecutedCount, m_StealCount, m_FailedStealCount, m_OverflowQueuedCount, m_BlockingExecutedCount
+jobs::JobStats s = jobs::GetJobStats(system);  // m_ExecutedCount, m_StealCount, m_FailedStealCount, m_OverflowQueuedCount, m_BlockingExecutedCount, m_BackgroundExecutedCount
 ```
 
 Rules a job body must follow:

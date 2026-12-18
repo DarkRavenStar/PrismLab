@@ -50,7 +50,7 @@ struct Light
 | One property per line | Several `meta::property` lines above one member add up (the style: one property per line unless the combined line stays short). The macro form still errors on two `META_PROPERTY` in a row. |
 | Type check | The designators are fields of the structs `meta::Struct`, `meta::Enum`, `meta::Property` in [MetaTags.h](../../Source/Reflect/MetaTags.h). The generated file assigns each designator to a `meta::<Type>` object inside a `static_assert`, so an unknown name or a wrong value type is a compile error there (the order the designators are written in does not matter). To allow a new designator, add a field to the struct; metagen needs no change. |
 | In the type tables | Each designator becomes a `reflect::Attribute` (key `Serialize`, value `true`; string values lose their quotes). `Skip = true` drops the member, `Transient = true` keeps it out of serialisation, `Type = "Vec4"` names an alias's real type (the macro flags `skip`, `transient`, `type = Vec4`). |
-| Errors | Unknown tag (`meta::strukt`), item that is not `.Name = value`, `meta::property` outside a struct or at the end of one or before a function, `meta::struct` / `meta::enum` inside a struct or function, a tag without `]]` on its line. All with `path:line:col`; cases in [Tests/malformed](../../Tools/Metagen/Tests/Malformed) (`comment_*.h`). |
+| Errors | Unknown tag (`meta::strukt`), item that is not `.Name = value`, `meta::property` outside a struct or at the end of one or before a function, `meta::struct` / `meta::enum` inside a struct or function, a tag without `]]` on its line. All with `path:line:col`; cases in [Tests/Malformed](../../Tools/Metagen/Tests/Malformed) (`comment_*.h`). |
 | Macro form | `META_STRUCT(...)`, `META_ENUM(...)`, `META_PROPERTY(...)` keep working, also in the same file; free-form `key = value` arguments (`META_PROPERTY(skip)`, `(transient)`, `(type = Real)`), no type check. |
 | Supported designators today | `meta::Property`: `Skip`, `Transient`, `Serialize`, `EditorOnly`, `DebugName`, `Label`, `Tooltip`, `Type`, `Min`, `Max`, `Step`, `Widget`. `meta::Struct`: `Inspect`, `Hlsl`, `HlslName`, `HlslStructured`, `DebugName`. `meta::Enum`: `Flags`, `DebugName`. Designators are stored as attributes; `Skip`, `Transient` and `Type` also control reflection behavior. |
 | Layer-by-layer use (render settings, lights, camera, job desc, stats, documents) | Tag the struct and its members; the editor reads `Label`/`Min`/`Max`/`Step`/`Widget`, the serialiser honours `Skip`/`Transient`/`Serialize`. Nothing else is needed per type. |
@@ -83,7 +83,7 @@ Exit codes: 0 ok, 1 stale outputs (`--check`), 2 errors. Parse errors are `path:
 
 ## Build, test, benchmark by hand
 
-There are no VS Code tasks for metagen in the `tools` folder yet.
+There are no VS Code tasks for metagen yet.
 Run these from a PowerShell terminal, in the `Tools/Metagen` folder of the repository:
 
 ```powershell
@@ -94,7 +94,6 @@ $env:METAGEN_UPDATE_GOLDEN = "1"; build\msvc\Release\metagen_tests.exe   # rewri
 build\msvc\Release\metagen_bench.exe --synthetic build\bench 100 # 100 synthetic headers: cold/warm/touched/per file
 ```
 
-The template runtime was measured against the table runtime and gave at most a 13% run-time gain for JSON, often less than run-to-run noise. It was removed.
 Inside the engine and prismlab builds, `metagen_tests` and `engine_reflect_tests_table` run with `ctest` on every matrix compiler.
 
 ## Make your own
@@ -104,13 +103,13 @@ Inside the engine and prismlab builds, `metagen_tests` and `engine_reflect_tests
   - a branch in `HeaderParser::Run` ([Src/ParseHeader.cpp](../../Tools/Metagen/Src/ParseHeader.cpp))
   - a field in the model ([Src/Metagen.h](../../Tools/Metagen/Src/Metagen.h))
   - a case in both emitters ([Src/Emit.cpp](../../Tools/Metagen/Src/Emit.cpp))
-  - a golden input in [Tests/golden](../../Tools/Metagen/Tests/Golden)
-  - a malformed case in [Tests/malformed](../../Tools/Metagen/Tests/Malformed), whose first line is `// expect: <error text>`
+  - a golden input in [Tests/Golden](../../Tools/Metagen/Tests/Golden)
+  - a malformed case in [Tests/Malformed](../../Tools/Metagen/Tests/Malformed), whose first line is `// expect: <error text>`
 - A new `.meta` record kind needs no tool change.
-- **Typed rows (metagen 1.7.0):** a `@schema <kind> { header: "...", row: ns::Row, key: [type, member, ...] }` record in the same `.meta` file turns every `@<kind>` record into a designated initializer of `ns::Row` (a `const` array in the generated file, registered with `reflect::AddTypedRecords`, read with `reflect::FindTypedRecords<Row>`), so no program parses the record text at start-up.
+- **Typed rows (since metagen 1.7.0; the tool is at 1.8.0):** a `@schema <kind> { header: "...", row: ns::Row, key: [type, member, ...] }` record in the same `.meta` file turns every `@<kind>` record into a designated initializer of `ns::Row` (a `const` array in the generated file, registered with `reflect::AddTypedRecords`, read with `reflect::FindTypedRecords<Row>`), so no program parses the record text at start-up.
   Words that name an enumerator become `Enum::UPPERCASE_WORD`: the C++ compiler rejects an unknown name.
   Field types (`string`, `enum`, `op`, `ops`, `sockets`, `names`) are listed in [Src/TypedRecords.cpp](../../Tools/Metagen/Src/TypedRecords.cpp); a key outside the schema, a repeated key or a value of the wrong shape is a metagen error at the record's line.
-  Records of a kind without a schema stay generic string trees. Worked example: `Source/Material/Nodes/material_nodes.meta` and `Source/Material/NodeRecord.h`; golden `Tests/golden/typed_nodes.meta`.
+  Records of a kind without a schema stay generic string trees. Worked example: `Source/Material/Nodes/material_nodes.meta` and `Source/Material/NodeRecord.h`; golden `Tests/Golden/typed_nodes.meta`.
   A consumer reads generic records with `reflect::FindRecords(registry, "kind")`.
 - Bump `TOOL_VERSION` in `Metagen.h` whenever the generated text changes for the same input: it is part of every cache key.
 

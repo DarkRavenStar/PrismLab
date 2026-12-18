@@ -118,12 +118,12 @@ The tags are therefore macros that expand to nothing.
 - Files are read with a plain `fread` of the whole file.
   BENCHMARKS.md has the cold numbers.
 - Changed files go to a pool of `std::thread`s pulling from an atomic index.
-  Below 4 files everything runs inline, because thread start-up costs more than parsing.
+  Below 4 files (`PARALLEL_MIN_FILES`) everything runs inline, because thread start-up costs more than parsing.
 - The serial steps are the stat pass, the registry, the cache file, the depfile and the stamp.
 
 ### Runtime tables
 
-- **Table**: plain arrays `reflect::FieldInfo { name, name hash, spelled element type, offset, element size, count, container, flags, vector ops, attributes }` and one `reflect::TypeInfo` per type.
+- **Table**: plain arrays `reflect::FieldInfo { name, name hash, spelled element type, type id, offset, element size, count, container, flags, vector ops, attributes, attribute count, resolved type }` and one `reflect::TypeInfo` per type.
   Field types are resolved by spelled name in `reflect::FinalizeRegistry`.
   The search runs from the owner's namespace outwards like C++ lookup, with builtin aliases (`float`, `uint32_t`, `int`).
   Every element size is checked against the resolved type.
@@ -144,6 +144,6 @@ The tags are therefore macros that expand to nothing.
 - Enum values are names only.
   The values come from the compiler through `static_cast`.
   Per-value attributes are not read yet.
-- Field type resolution in the table variant needs the field's type to be reflected or builtin.
+- Field type resolution needs the field's type to be reflected or builtin.
   Aliases need `META_PROPERTY(type = Real)`.
 - There is no `--verify` mode: the generated code computes offsets with `offsetof` itself.

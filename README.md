@@ -11,7 +11,7 @@ Author OpenPBR node graphs, compile them live to HLSL (DXIL and SPIR-V), inspect
 - **Two-tier shader compilation (`DXC` + in-process `glslang`)**: fixed renderer shaders compile with DXC to DXIL/SPIR-V at build time, while live MaterialX/OpenPBR graphs use DXC when available, with in-process `glslang` as the SPIR-V fallback on desktop, Android, and OpenHarmony.
 - **Dual-backend PBR renderer**: native Vulkan 1.3 (bindless + `DrawIndexedIndirectCount` with automatic fallback tiers) and SDL GPU (D3D12 / Vulkan) behind one device abstraction, featuring a transient-aliasing frame graph, two-phase Hi-Z occlusion culling, IBL, and GPU particles.
 - **Data-oriented C++20 core**: caller-supplied allocators, generational handles, lock-free work-stealing job system, compile-time reflection via `Metagen`, and sanitizer-verified (ASan / UBSan / TSan) multi-compiler builds.
-- **Reproducible benchmarks**: see [BENCHMARKS.md](Docs/Benchmarks/README.md) for Release timings, draw-call reduction measurements, and hardware methodology.
+- **Reproducible benchmarks**: see [the benchmark page](Docs/Benchmarks/README.md) for Release timings, draw-call reduction measurements, and hardware methodology.
 
 ## Quick start
 
@@ -45,7 +45,7 @@ On Windows, use a Visual Studio developer command prompt with Ninja on `PATH` fo
 ```sh
 cmake --list-presets
 
-# Windows, Visual Studio
+# Windows, MSVC (Ninja Multi-Config)
 cmake --preset msvc
 cmake --build --preset msvc-release
 ctest --preset msvc-release
@@ -58,11 +58,15 @@ ctest --preset linux-gcc
 
 The configure, build and test preset names are not always the same (`msvc` is the configure preset of the build and test preset `msvc-release`); `cmake --list-presets=build` and `=test` list the exact names.
 
-Start the editor once built with the standard CMake commands on Windows (preset builds use their own `build/<preset>` directory):
+Start the editor once built.
+Programs land in `<build folder>/bin/<configuration>/`: `build/bin/Release/` for Option 2, and `build/<preset>/bin/<configuration>/` for a preset (for example `build/msvc/bin/Release/prismlab_editor.exe`, or `build/linux-gcc/bin/Debug/prismlab_editor`: the single-config presets build Debug).
 
 ```sh
 ./build/bin/Release/prismlab_editor --scene pbr
 ```
+
+The window draws with native Vulkan 1.3 by default.
+If native Vulkan cannot start on the machine, the editor starts again on SDL's default renderer (on Android, on SDL's `gpu` renderer first); `--renderer vulkan-native` never falls back, and `--renderer software` needs no GPU.
 
 > **Note on shaders & GPUs:** The fixed renderer shaders are compiled at build time with DXC (from the Vulkan SDK or `PRISMLAB_DXC`); live material graphs compile with DXC when present and with the built-in glslang otherwise. GPU rendering needs a Vulkan 1.3 or Direct3D 12 GPU. On machines without a shader compiler at build time or without a supported GPU, shader compilation and GPU tests are skipped cleanly and the editor falls back to a CPU preview (see [Docs/TROUBLESHOOTING.md](Docs/TROUBLESHOOTING.md#shaders-and-the-gpu)).
 
@@ -103,7 +107,7 @@ Modules are organized in strict bottom-to-top horizontal engine layers; `Tools/c
 
 ```mermaid
 flowchart BT
-    subgraph L0["Layer 0–1 · Foundation & Profiling"]
+    subgraph L0["Layer 0 · Foundation & Profiling"]
         core["Core: types, allocators, handles, SIMD math"]
         platform["Platform: threads, assets, file watch, crash logs"]
         profile["Profile: Tracy & native trace zones"]
@@ -153,6 +157,8 @@ Start at [Docs/README.md](Docs/README.md):
 | [Tools](Docs/TOOLS.md) | `Metagen`, `CodeFormat`, cache-line audit, and check scripts |
 | [Troubleshooting](Docs/TROUBLESHOOTING.md) | Common GPU, shader, and toolchain issues |
 | [Architecture](Docs/ARCHITECTURE.md) | Layers, ownership, jobs, reflection, profiling, and frame graph |
+| [Platform status](Docs/PLATFORM_STATUS.md) | What has been run on which platform, and how far |
+| [Learn](Docs/Learn/README.md) | Step-by-step guides to one part of the code each |
 | [Benchmarks](Docs/Benchmarks/README.md) | Release performance numbers and methodology |
 | [Contributing](Docs/CONTRIBUTING.md) | Multi-compiler checks, formatting, and commit guidelines |
 

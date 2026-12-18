@@ -12,6 +12,8 @@ Start with the task you have; each page links on to the detail.
 | run the tests, read the results, update a golden image, benchmark | [TESTING.md](TESTING.md): `Tools/check.py` and its flags, CTest, GPU tests, goldens, sanitizers, benchmarks |
 | try every feature by hand with pictures to compare | [MANUAL_TESTING.md](MANUAL_TESTING.md) |
 | know what runs on which platform | [PLATFORM_STATUS.md](PLATFORM_STATUS.md) |
+| see which editor controls and gestures a test covers | [EDITOR_FEATURES.md](EDITOR_FEATURES.md) |
+| know what the continuous integration builds and publishes, and set up the editor | [CI.md](CI.md) |
 | fix an error | [TROUBLESHOOTING.md](TROUBLESHOOTING.md) |
 
 ## Understand and extend it
@@ -19,10 +21,10 @@ Start with the task you have; each page links on to the detail.
 | I want to | Read |
 |---|---|
 | see how the code is layered and who owns what | [ARCHITECTURE.md](ARCHITECTURE.md) |
-| use one engine layer in my own code | [ENGINE_LAYERS.md](ENGINE_LAYERS.md): each layer with an example and its module README |
+| use one engine layer in my own code | [ENGINE_LAYERS.md](ENGINE_LAYERS.md): each layer with an example and a link to its module page |
 | use the code generator, the formatter or the VS Code extension | [TOOLS.md](TOOLS.md) |
-| write code in the house style | [style/README.md](Style/README.md): the coding standard, as code that compiles and runs as a test |
-| learn one part of the code step by step | [learn/README.md](Learn/README.md) |
+| write code in the house style | [Style/README.md](Style/README.md): the coding standard, as code that compiles and runs as a test |
+| learn one part of the code step by step | [Learn/README.md](Learn/README.md) |
 | write a guided tour for the editor | [WRITING_TOURS.md](WRITING_TOURS.md) |
 | look up a keyboard shortcut, gesture or command-palette action | [SHORTCUTS.md](SHORTCUTS.md) |
 
@@ -44,10 +46,10 @@ Each engine module and library has its documentation in `Docs/Modules/`, and the
 | `Source/UI` | [UI.md](Modules/UI.md) | |
 | `Source/Test` | [Test.md](Modules/Test.md) | |
 | `Source/Material` | [Material.md](Modules/Material.md) | [BENCHMARKS](Benchmarks/Material.md) |
-| `Source/Render` | [README](Modules/Render.md) | [BENCHMARKS](Benchmarks/Render.md) |
+| `Source/Render` | [Render.md](Modules/Render.md) | [BENCHMARKS](Benchmarks/Render.md) |
 | `Source/Scene` | [Scene.md](Modules/Scene.md) | [BENCHMARKS](Benchmarks/Scene.md) |
-| `Tools/Metagen` | [README](Metagen/README.md) | [BENCHMARKS](Metagen/BENCHMARKS.md) |
-| `Tools/CodeFormat` | [README](CodeFormat/Formatter.md) | [BENCHMARKS](../Tools/CodeFormat/Formatter/BENCHMARKS.md) |
+| `Tools/Metagen` | [Metagen/README.md](Metagen/README.md) | [BENCHMARKS](Metagen/BENCHMARKS.md) |
+| `Tools/CodeFormat` | [Formatter.md](CodeFormat/Formatter.md) | [BENCHMARKS](../Tools/CodeFormat/Formatter/BENCHMARKS.md) |
 | `Platform/Android` | [Android.md](Modules/Android.md) | |
 
 ## Tools, project and build files
@@ -62,7 +64,7 @@ Every document of the repository lives under `Docs/`; the tools and the build fo
 | formatter `Tools/CodeFormat` | [CodeFormat/README.md](CodeFormat/README.md), [formatter options](CodeFormat/Formatter.md), [manual test](CodeFormat/MANUAL_TEST.md) |
 | style files `Tools/Style` | [Setup.md](Style/Setup.md), [Standard.md](Style/Standard.md) |
 | examples scenes `Examples/` | [Examples/README.md](Examples/README.md) |
-| Zig stub libraries `Cmake/Toolchain` | [Build/ZigStubLibs.md](Build/ZigStubLibs.md) |
+| Zig stub libraries `Cmake/Toolchain/ZigStubLibs` | [Build/ZigStubLibs.md](Build/ZigStubLibs.md) |
 | contributing | [CONTRIBUTING.md](CONTRIBUTING.md) |
 | third-party licences and asset credits | [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) |
 | all benchmark pages | [Benchmarks/README.md](Benchmarks/README.md) |
