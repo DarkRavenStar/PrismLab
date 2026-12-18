@@ -52,6 +52,8 @@ static const uint PBR_FEATURE_SHEEN_COLOR_MAP = 64;
 static const uint PBR_FEATURE_SHEEN_ROUGHNESS_MAP = 128;
 static const uint PBR_FEATURE_TRANSMISSION_MAP = 256;
 static const uint PBR_FEATURE_THICKNESS_MAP = 512;
+// Avoid division by a near-zero UV determinant when constructing the derivative tangent frame.
+static const float TANGENT_DETERMINANT_EPSILON = 1e-12;
 
 struct MaterialConstants
 {
@@ -244,7 +246,7 @@ float3 PerturbedNormal(
 	const float2 uvDx = ddx(uv);
 	const float2 uvDy = ddy(uv);
 	const float determinant = uvDx.x * uvDy.y - uvDy.x * uvDx.y;
-	const float safeDeterminant = abs(determinant) > 1e-12 ? determinant : 1e-12;
+	const float safeDeterminant = abs(determinant) > TANGENT_DETERMINANT_EPSILON ? determinant : TANGENT_DETERMINANT_EPSILON;
 	float3 tangent = (uvDy.y * positionDx - uvDx.y * positionDy) / safeDeterminant;
 	// The direction of growing v on the surface. glTF's v grows down the image, the normal map's green points up the image.
 	const float3 towardsDecreasingV = -(uvDx.x * positionDy - uvDy.x * positionDx) / safeDeterminant;

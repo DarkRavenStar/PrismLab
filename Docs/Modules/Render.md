@@ -704,6 +704,14 @@ SDL GPU has no bindless tables, so the tables carry colour, metallic and roughne
 A texture array indexed by material is possible if needed.
 The viewer draws textured models, one draw per instance.
 
+On native Vulkan with the bindless tier the showcase draws the models' real materials: base colour, metallic-roughness, normal, occlusion and emissive textures times their factors, as glTF 2.0 defines them.
+[Shaders/BindlessCommon.hlsli](../../Source/Render/Shaders/BindlessCommon.hlsli) reads the material once (`EvaluateBindlessSurface`); [ForwardBindless.hlsl](../../Source/Render/Shaders/ForwardBindless.hlsl) lights it with one directional light and [ForwardEnvironmentBindless.hlsl](../../Source/Render/Shaders/ForwardEnvironmentBindless.hlsl) with the image based lighting of `--env`.
+`--models` uses the studio environment (`Assets/studio.exr`) when it is found; `--no-env` keeps the directional light, `--env sky|file` names another environment, and `--no-tint` keeps every copy's own colours.
+Without the bindless tier the showcase is not drawn (the textures need it).
+Normal maps use the mesh's tangent (`Vertex::m_Tangent`, glTF `TANGENT`: xyz and the bitangent sign) when the model has one, and a frame derived per pixel from the UV derivatives when it has none; the map's blue channel is read, so the showcase stores normal maps with all channels (BC7) and not as BC5.
+The vertex is 36 bytes (position, normal, UV, and a four-byte SNORM tangent).
+`prismlab_render_showcase_environment_gpu_tests` draws a checkerboard sphere through both shaders and fails when the model's pixels are black or vary no more than the same model with factors only.
+
 ## GPU particles ([ParticleSystem.h](../../Source/Render/ParticleSystem.h), [Shaders/Particles.hlsl](../../Source/Render/Shaders/Particles.hlsl))
 
 A pool of particles is simulated by three compute kernels: reset, simulate plus compaction of the live ones, and indirect-draw arguments.

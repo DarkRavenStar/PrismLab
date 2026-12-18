@@ -912,6 +912,83 @@ TEST_CASE("ShowcaseNumbersTheImagesItsMaterialsReadAndKeepsTheFactors")
 	render::DestroyStressScene(plain);
 }
 
+TEST_CASE("ShowcaseVariantZeroKeepsTheModelColoursAndTheFileTangentsReachTheMeshTable")
+{
+	// Variant 0 of the per-copy tint is the model's own colour, bit for bit; the other variants differ.
+	render::ModelAsset model = render::MakeMaterialGridModel(1, 1);
+	REQUIRE(model.m_Materials.size() == 1);
+	model.m_Materials[0].m_BaseColor[0] = 0.8f;
+	model.m_Materials[0].m_BaseColor[1] = 0.4f;
+	model.m_Materials[0].m_BaseColor[2] = 0.2f;
+	// The primitive's own tangents (xyz and the bitangent sign) are copied into the vertices the scene tables hold.
+	constexpr f32 TANGENT_X = 0.25f;
+	constexpr f32 TANGENT_Z = 0.5f;
+	constexpr f32 TANGENT_SIGN = -1.0f;
+	render::ModelPrimitive& primitive = model.m_Primitives[0];
+	const size_t vertexCount = primitive.m_Mesh.m_Vertices.size();
+	primitive.m_Tangents.assign(vertexCount * render::MODEL_TANGENT_FLOATS, 0.0f);
+
+	for (size_t v = 0; v < vertexCount; ++v)
+	{
+		primitive.m_Tangents[v * render::MODEL_TANGENT_FLOATS + 0] = TANGENT_X;
+		primitive.m_Tangents[v * render::MODEL_TANGENT_FLOATS + 2] = TANGENT_Z;
+		primitive.m_Tangents[v * render::MODEL_TANGENT_FLOATS + 3] = TANGENT_SIGN;
+	}
+
+	constexpr u32 VARIANTS = 4;
+	const render::StressDesc desc = { .m_InstanceCount = 16, .m_MaterialVariantCount = VARIANTS };
+	render::StressScene scene;
+	REQUIRE(render::CreateModelShowcase(scene, { &model }, desc, 1.0f));
+	u32 untintedCount = 0;
+	u32 tintedCount = 0;
+
+	for (size_t k = 0; k < scene.m_SourceInstances.size(); ++k)
+	{
+		const u32 row = scene.m_PlacementFirstRow[k];
+		const render::MaterialRecord& record = scene.m_Materials.m_Pool.m_Items[scene.m_Instances.m_Material[row]];
+		const bool isVariantZero = scene.m_SourceInstances[k].m_Material % VARIANTS == 0;
+
+		if (isVariantZero)
+		{
+			++untintedCount;
+			CHECK(record.m_BaseColor[0] == model.m_Materials[0].m_BaseColor[0]);
+			CHECK(record.m_BaseColor[1] == model.m_Materials[0].m_BaseColor[1]);
+			CHECK(record.m_BaseColor[2] == model.m_Materials[0].m_BaseColor[2]);
+		}
+		else
+		{
+			++tintedCount;
+			CHECK
+			(
+				(record.m_BaseColor[0] != model.m_Materials[0].m_BaseColor[0] ||
+				 record.m_BaseColor[1] != model.m_Materials[0].m_BaseColor[1] ||
+				 record.m_BaseColor[2] != model.m_Materials[0].m_BaseColor[2])
+			);
+		}
+	}
+
+	CHECK(untintedCount > 0);
+	CHECK(tintedCount > 0);
+	REQUIRE(scene.m_Meshes.m_Vertices.size() >= vertexCount);
+
+	for (size_t v = 0; v < vertexCount; ++v)
+	{
+		CHECK(scene.m_Meshes.m_Vertices[v].m_Tangent[0] == 32);
+		CHECK(scene.m_Meshes.m_Vertices[v].m_Tangent[1] == 0.0f);
+		CHECK(scene.m_Meshes.m_Vertices[v].m_Tangent[2] == 64);
+		CHECK(scene.m_Meshes.m_Vertices[v].m_Tangent[3] == -127);
+	}
+
+	render::DestroyStressScene(scene);
+
+	// A primitive without tangents leaves them all zero: the shader derives the frame.
+	render::ModelAsset bare = render::MakeMaterialGridModel(1, 1);
+	REQUIRE(render::CreateModelShowcase(scene, { &bare }, desc, 1.0f));
+	REQUIRE(!scene.m_Meshes.m_Vertices.empty());
+	CHECK(scene.m_Meshes.m_Vertices[0].m_Tangent[3] == 0.0f);
+	render::DestroyStressScene(scene);
+}
+
 TEST_CASE("ShowcaseMakesCopiesOfModelsWithMaterialVariants")
 {
 	// 6 instances of one sphere mesh, 6 materials

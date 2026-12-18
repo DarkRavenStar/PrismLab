@@ -109,16 +109,32 @@ namespace
 	constexpr const char* GENERATED_STRUCTS_INCLUDE = "GpuStructs.generated.hlsli";
 } // namespace
 
-// ForwardBindless.hlsl reads raw bytes: its offsets come from the include Renderer.cpp checks against the C++ structs,
-// so the shader must not state an offset or a row size of its own.
+// The bindless shaders read raw bytes: their offsets come from the include Renderer.cpp checks against the C++ structs, so
+// no shader may state an offset or a row size of its own. BindlessCommon.hlsli reads the material rows and holds the include.
 TEST_CASE("BindlessShaderReadsTheTablesAtTheSharedOffsets")
 {
-	const std::string shaderText = ReadTextFile(std::string(PRISMLAB_SHADER_SOURCE_DIR) + "/ForwardBindless.hlsl");
+	const char* const files[] = { "ForwardBindless.hlsl", "ForwardEnvironmentBindless.hlsl", "BindlessCommon.hlsli" };
 
-	REQUIRE(!shaderText.empty());
-	CHECK(shaderText.find("#include \"BindlessTableLayout.hlsli\"") != std::string::npos);
-	CHECK(!HasLiteralOffset(shaderText));
-	CHECK(shaderText.find("min(material, g_Push.materialCount - 1)") != std::string::npos);
+	for (const char* file : files)
+	{
+		const std::string shaderText = ReadTextFile(std::string(PRISMLAB_SHADER_SOURCE_DIR) + "/" + file);
+		INFO(file);
+		REQUIRE(!shaderText.empty());
+		CHECK(!HasLiteralOffset(shaderText));
+	}
+
+	const std::string commonText = ReadTextFile(std::string(PRISMLAB_SHADER_SOURCE_DIR) + "/BindlessCommon.hlsli");
+	CHECK(commonText.find("#include \"BindlessTableLayout.hlsli\"") != std::string::npos);
+	CHECK(commonText.find("min(material, g_Push.materialCount - 1)") != std::string::npos);
+
+	// the two pixel shader files take the table readers and the material from the shared include
+	for (const char* file : { "ForwardBindless.hlsl", "ForwardEnvironmentBindless.hlsl" })
+	{
+		const std::string shaderText = ReadTextFile(std::string(PRISMLAB_SHADER_SOURCE_DIR) + "/" + file);
+		INFO(file);
+		CHECK(shaderText.find("#include \"BindlessCommon.hlsli\"") != std::string::npos);
+		CHECK(shaderText.find("EvaluateBindlessSurface") != std::string::npos);
+	}
 }
 
 TEST_CASE("GpuRecordStructsComeFromTheGeneratedInclude")

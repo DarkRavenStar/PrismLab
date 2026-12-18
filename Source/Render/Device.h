@@ -231,6 +231,7 @@ namespace render
 		FLOAT3,
 		FLOAT4,
 		UINT1,
+		BYTE4_NORM, // four signed 8-bit values, read as -1 to 1
 		SHORT2_NORM, // two signed 16-bit values, read as -1 to 1
 		HALF2, // two half floats
 		UBYTE4_NORM, // four bytes, read as 0 to 1; the first byte is x

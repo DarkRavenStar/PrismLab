@@ -14,6 +14,10 @@
 //   --scene stress ... --env studio|sky|file [--env-yaw R] [--exposure f] [--background-peak L]
 //                                           light the instances with this environment and draw it behind them
 //   --scene stress ... --supersample N      render at N times --size and average down to it (1 to 4; the screenshot's anti-aliasing)
+//   --scene stress --models a.glb,b.glb    copies of these models (the textured showcase), lit by the studio environment
+//                                           (Assets/studio.exr) when found, unless --no-env or --env is given
+//   --no-env                                the showcase is lit by the directional light alone, without the environment
+//   --no-tint                               every copy keeps the model's own colours (= --material-variants 1)
 //   --material-variants N                   tint variants of the stress scene's materials (1 = the models' own colours; default 32)
 //   --env-yaw R                             turns the environment (lighting and backdrop) around the up axis, radians
 //   --background-size N                     edge of the backdrop's own cube per face (default 1024; 0 = the lighting cube's mip 0)
@@ -127,6 +131,12 @@ namespace
 		// --env: "studio" (the bundled Assets/studio.exr), "sky" or a .hdr / .exr file
 		const char* m_Environment = "studio";
 		bool m_HasEnvironment = false; // --env was given: the stress scene is lit by it
+		// --no-env: the textured showcase (--models) is not lit by the studio environment it gets by default
+		bool m_IsEnvironmentOff = false;
+		// the environment is the showcase's default (no --env was given): failing to use it falls back to the directional light
+		bool m_IsEnvironmentDefault = false;
+		// --no-tint: every copy keeps the model's own colours (one tint variant)
+		bool m_IsTintOff = false;
 		const char* m_ViewerStudioGoldenPath = nullptr; // --viewer-studio-golden
 		// --bloom on|off (the golden runs of the older scenes keep it off)
 		bool m_IsBloomEnabled = true;
@@ -346,6 +356,14 @@ namespace
 		else if (arg == "--bench")
 		{
 			options.m_IsBenchmark = true;
+		}
+		else if (arg == "--no-env")
+		{
+			options.m_IsEnvironmentOff = true;
+		}
+		else if (arg == "--no-tint")
+		{
+			options.m_IsTintOff = true;
 		}
 		else
 		{
@@ -2116,6 +2134,12 @@ namespace
 			desc.m_MaterialVariantCount = options.m_MaterialVariants;
 		}
 
+		// One variant is the identity tint: the models keep their own colours.
+		if (options.m_IsTintOff)
+		{
+			desc.m_MaterialVariantCount = 1;
+		}
+
 		return desc;
 	}
 
@@ -2212,16 +2236,6 @@ namespace
 				std::fprintf(stderr, "prismlab_render: the showcase could not be built\n");
 
 				return 1;
-			}
-
-			if (options.m_HasEnvironment)
-			{
-				// The environment surface shader reads the material factors only (ForwardEnvironment.hlsl).
-				std::fprintf
-				(
-					stderr,
-					"prismlab_render: warning: --env draws the model materials with their factors only; the textures show without --env\n"
-				);
 			}
 
 			// The textures go into the bindless heap; the device frees them with its pools.
@@ -2615,8 +2629,29 @@ namespace
 		return ok;
 	}
 
-	int RunStressGPU(const FormatOptions& options)
+	// The options of a stress run: a showcase (--models) with no --env of its own is lit by the studio environment when
+	// Assets/studio.exr is found, unless --no-env says otherwise; a plain stress scene keeps the directional light.
+	FormatOptions WithDefaultShowcaseEnvironment(const FormatOptions& requested)
 	{
+		FormatOptions options = requested;
+		const bool isShowcaseWithoutChoice =
+			options.m_Models != nullptr && !options.m_HasEnvironment && !options.m_IsEnvironmentOff;
+
+		std::string studioPath;
+		const bool hasStudio = isShowcaseWithoutChoice && render::FindStudioEnvironment(studioPath);
+
+		if (hasStudio)
+		{
+			options.m_HasEnvironment = true;
+			options.m_IsEnvironmentDefault = true;
+		}
+
+		return options;
+	}
+
+	int RunStressGPU(const FormatOptions& requested)
+	{
+		const FormatOptions options = WithDefaultShowcaseEnvironment(requested);
 		render::Device device;
 		render::ShaderBlobs blobs;
 
@@ -2659,7 +2694,10 @@ namespace
 
 		ConfigureStressCullMode(renderer, device, options);
 
-		if (options.m_HasEnvironment && !SetupStressEnvironment(options, jobSystem, renderer))
+		const bool isEnvironmentUsed = !options.m_HasEnvironment || SetupStressEnvironment(options, jobSystem, renderer);
+
+		// a default environment that cannot be used leaves the directional light; one the user asked for is an error
+		if (!isEnvironmentUsed && !options.m_IsEnvironmentDefault)
 		{
 			render::DestroyRenderer(renderer);
 			render::DestroyStressScene(scene);

@@ -58,6 +58,50 @@ namespace
 		);
 	}
 
+	// The bindless surface pipeline of ForwardEnvironmentBindless.hlsl, when the device runs the forward renderer bindless and
+	// the blobs exist. Optional: without it the environment draws the material factors only.
+	void CreateBindlessSurfacePipeline(render::Renderer& renderer, const char* directory)
+	{
+		render::Device& device = *renderer.m_Device;
+
+		if (core::IsNullHandle(renderer.m_BindlessPipeline))
+		{
+			return;
+		}
+
+		const bool usesAddresses = renderer.m_UsesBufferAddresses;
+		const char* entry = usesAddresses ? "PSEnvironmentBindlessAddress" : "PSEnvironmentBindlessHeap";
+		std::vector<u8> spirv;
+		std::vector<u8> dxil;
+
+		if (!render::ReadShaderBlobForBackend(directory, "ForwardEnvironmentBindless", entry, true, spirv, dxil))
+		{
+			const char* const message = "render: ForwardEnvironmentBindless.%s not in %s; the environment shows factors only";
+			CORE_LOG_WARNING(message, entry, directory);
+
+			return;
+		}
+
+		render::RendererEnvironment& environment = renderer.m_Environment;
+		environment.m_BindlessSurfaceShader = render::CreateShader
+		(
+			device,
+			{
+				.m_DebugName = entry,
+				.m_Stage = render::ShaderStage::FRAGMENT,
+				.m_EntryPoint = entry,
+				.m_Spirv = spirv.data(),
+				.m_SpirvSize = static_cast<u32>(spirv.size()),
+			}
+		);
+
+		render::GraphicsPipelineDesc surface =
+			render::MakeBindlessForwardPipelineDesc(renderer.m_BindlessVertexShader, environment.m_BindlessSurfaceShader);
+
+		surface.m_DebugName = usesAddresses ? "forwardEnvironmentBindlessAddress" : "forwardEnvironmentBindlessHeap";
+		environment.m_BindlessSurfacePipeline = render::CreateGraphicsPipeline(device, surface);
+	}
+
 	bool CreateEnvironmentPipelines(render::Renderer& renderer, const char* directory)
 	{
 		render::Device& device = *renderer.m_Device;
@@ -99,6 +143,7 @@ namespace
 		sky.m_IsDepthWriteEnabled = false;
 		sky.m_IsBackFaceCullingEnabled = false;
 		environment.m_SkyPipeline = render::CreateGraphicsPipeline(device, sky);
+		CreateBindlessSurfacePipeline(renderer, directory);
 
 		return !core::IsNullHandle(environment.m_SurfacePipeline) &&
 			!core::IsNullHandle(environment.m_SkyPipeline);
@@ -133,6 +178,27 @@ namespace render
 		return !core::IsNullHandle(renderer.m_Environment.m_Textures.m_SpecularCube);
 	}
 
+	bool HasBindlessEnvironment(const Renderer& renderer)
+	{
+		const bool hasEnvironment = HasRendererEnvironment(renderer);
+		const bool hasPipeline = !core::IsNullHandle(renderer.m_Environment.m_BindlessSurfacePipeline);
+
+		return hasEnvironment && hasPipeline;
+	}
+
+	BindlessEnvironmentConstants MakeBindlessEnvironmentConstants(const Renderer& renderer)
+	{
+		const RendererEnvironment& environment = renderer.m_Environment;
+		const RendererEnvironmentSettings& settings = renderer.m_EnvironmentSettings;
+		BindlessEnvironmentConstants constants = {};
+		std::memcpy(constants.m_Sh, environment.m_ShIrradiance, sizeof constants.m_Sh);
+		constants.m_ExposureAndSpecularMip[0] = settings.m_Exposure;
+		constants.m_ExposureAndSpecularMip[1] = static_cast<f32>(environment.m_SpecularMipCount - 1);
+		constants.m_ExposureAndSpecularMip[2] = settings.m_Yaw;
+
+		return constants;
+	}
+
 	void ClearRendererEnvironment(Renderer& renderer)
 	{
 		if (renderer.m_Device == nullptr)
@@ -145,6 +211,8 @@ namespace render
 		DestroyEnvironmentTextures(device, environment.m_Textures);
 		DestroyGraphicsPipeline(device, environment.m_SurfacePipeline);
 		DestroyGraphicsPipeline(device, environment.m_SkyPipeline);
+		DestroyGraphicsPipeline(device, environment.m_BindlessSurfacePipeline);
+		DestroyShader(device, environment.m_BindlessSurfaceShader);
 		DestroyShader(device, environment.m_SurfaceShader);
 		DestroyShader(device, environment.m_SkyVertexShader);
 		DestroyShader(device, environment.m_SkyFragmentShader);

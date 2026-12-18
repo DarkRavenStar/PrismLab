@@ -6,6 +6,16 @@
 #include <algorithm>
 #include <cmath>
 
+void render::PackTangent(const f32* tangent, i8 (&packed)[4])
+{
+	constexpr f32 SNORM8_MAX = 127.0f;
+
+	for (u32 c = 0; c < 4; ++c)
+	{
+		packed[c] = static_cast<i8>(std::round(std::clamp(tangent[c], -1.0f, 1.0f) * SNORM8_MAX));
+	}
+}
+
 namespace
 {
 

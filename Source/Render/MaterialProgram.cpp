@@ -12,6 +12,8 @@
 #include "SDL3/SDL.h"
 #include "SDL3/SDL_gpu.h"
 
+#include "Mesh.h"
+
 #include "Core/Log.h"
 #include "Material/HLSLBackend.h"
 #include "Profile/Profile.h"
@@ -438,7 +440,7 @@ namespace render
 		lit.m_DebugName = "materialLit";
 		lit.m_VertexShader = candidate.m_LitVertexShader;
 		lit.m_FragmentShader = candidate.m_LitFragmentShader;
-		lit.m_Slots[0] = { .m_Stride = sizeof(f32) * 8, .m_IsPerInstance = false };
+		lit.m_Slots[0] = { .m_Stride = sizeof(Vertex), .m_IsPerInstance = false };
 		lit.m_Slots[1] = { .m_Stride = sizeof(u32), .m_IsPerInstance = true };
 		lit.m_SlotCount = 2;
 		lit.m_Attributes[0] =

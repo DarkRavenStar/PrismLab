@@ -61,6 +61,7 @@ namespace
 		case render::VertexFormat::FLOAT3: return SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3;
 		case render::VertexFormat::FLOAT4: return SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4;
 		case render::VertexFormat::UINT1: return SDL_GPU_VERTEXELEMENTFORMAT_UINT;
+		case render::VertexFormat::BYTE4_NORM: return SDL_GPU_VERTEXELEMENTFORMAT_BYTE4_NORM;
 		case render::VertexFormat::SHORT2_NORM: return SDL_GPU_VERTEXELEMENTFORMAT_SHORT2_NORM;
 		case render::VertexFormat::HALF2: return SDL_GPU_VERTEXELEMENTFORMAT_HALF2;
 		case render::VertexFormat::UBYTE4_NORM: return SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4_NORM;

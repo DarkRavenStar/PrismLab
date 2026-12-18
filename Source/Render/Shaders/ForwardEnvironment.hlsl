@@ -13,27 +13,10 @@
 #include "ForwardInterface.hlsli"
 #include "GpuStructs.generated.hlsli"
 #include "PBRLighting.hlsli"
+#include "SpecularAntiAliasing.hlsli"
 #include "ToneMapping.hlsli"
 
 [[vk::binding(2, 2)]] StructuredBuffer<MaterialGPU> g_Materials : register(t2, space2);
-
-static const float DIELECTRIC_F0 = 0.04;
-static const float MIN_ROUGHNESS = 0.04;
-// Specular anti-aliasing: how much of the normal's change across a pixel widens the GGX lobe, and the most it may add to
-// alpha squared. Distant instances are a few pixels wide and would sparkle without it.
-static const float SPECULAR_AA_VARIANCE_SCALE = 0.25;
-static const float SPECULAR_AA_MAX_KERNEL = 0.18;
-
-float FilteredRoughness(float roughness, float3 normal)
-{
-	const float3 dx = ddx(normal);
-	const float3 dy = ddy(normal);
-	const float kernel = min(SPECULAR_AA_VARIANCE_SCALE * (dot(dx, dx) + dot(dy, dy)), SPECULAR_AA_MAX_KERNEL);
-
-	const float alpha = roughness * roughness;
-
-	return sqrt(sqrt(saturate(alpha * alpha + kernel)));
-}
 
 float4 ToDisplay(float3 radiance)
 {

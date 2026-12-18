@@ -126,7 +126,10 @@ namespace render
 				continue;
 			}
 
-			const TextureRole role = roles[showcase.m_Images[n].m_Model][showcase.m_Images[n].m_Image];
+			// The bindless forward shaders read the normal map's blue channel (glTF 2.0). The two-channel format of the NORMAL
+			// role (BC5) drops it, so a normal map is stored as data, with all channels (BC7 takes the same space as BC5).
+			TextureRole role = roles[showcase.m_Images[n].m_Model][showcase.m_Images[n].m_Image];
+			role = role == TextureRole::NORMAL ? TextureRole::DATA : role;
 			textures[n] = CreateModelImageTexture(device, image, role, std::string(), support, { .m_Jobs = jobs });
 			heapIndex[n] = core::IsNullHandle(textures[n]) ? NO_MATERIAL_TEXTURE : GetBindlessIndex(device, textures[n]);
 			isUploaded = !core::IsNullHandle(textures[n]);

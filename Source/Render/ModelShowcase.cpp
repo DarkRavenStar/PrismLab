@@ -43,6 +43,26 @@ namespace
 		}
 	}
 
+	// A copy of `primitive` whose vertices carry its tangents (Vertex::m_Tangent), so the scene tables hold them. A primitive
+	// without tangents (or with a count that does not match its vertices) keeps all-zero ones: the shader derives the frame.
+	render::ModelPrimitive WithVertexTangents(const render::ModelPrimitive& primitive)
+	{
+		render::ModelPrimitive copy = primitive;
+		const size_t vertexCount = copy.m_Mesh.m_Vertices.size();
+
+		if (primitive.m_Tangents.size() != vertexCount * render::MODEL_TANGENT_FLOATS)
+		{
+			return copy;
+		}
+
+		for (size_t v = 0; v < vertexCount; ++v)
+		{
+			render::PackTangent(&primitive.m_Tangents[v * render::MODEL_TANGENT_FLOATS], copy.m_Mesh.m_Vertices[v].m_Tangent);
+		}
+
+		return copy;
+	}
+
 	// Levels the showcase builds for a primitive that came without any: the GPU culler picks per instance by screen-space error.
 	constexpr u32 SHOWCASE_LOD_COUNT = render::MAX_GPU_LOD_COUNT - 1;
 	// each level keeps about this share of the indices of the one before; the error limit is MeshOptimizeOptions' default
@@ -284,8 +304,9 @@ namespace render
 
 			for (const render::ModelPrimitive& primitive : model.m_Primitives)
 			{
+				const render::ModelPrimitive tangented = WithVertexTangents(primitive);
 				render::ModelPrimitive builtLevels;
-				const render::MeshHandle mesh = AddMesh(scene.m_Meshes, primitive.m_Mesh, LevelsOf(primitive, builtLevels));
+				const render::MeshHandle mesh = AddMesh(scene.m_Meshes, tangented.m_Mesh, LevelsOf(tangented, builtLevels));
 
 				if (core::IsNullHandle(mesh))
 				{

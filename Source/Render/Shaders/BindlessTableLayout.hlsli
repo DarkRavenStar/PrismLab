@@ -1,6 +1,6 @@
 // Source/Render/Shaders/BindlessTableLayout.hlsli
-// The byte offsets at which ForwardBindless.hlsl reads the tables, which it sees as raw bytes. Renderer.cpp includes this
-// file too and checks every offset against the C++ struct it belongs to, so a field that moves fails the build instead of
+// The byte offsets at which ForwardBindless.hlsl and ForwardEnvironmentBindless.hlsl read the tables, which they see as raw bytes.
+// Renderer.cpp includes this file too and checks every offset against the C++ struct it belongs to, so a field that moves fails the build instead of
 // drawing wrong data. Preprocessor definitions only: both languages read it.
 
 #pragma once
@@ -28,3 +28,10 @@
 #define BINDLESS_FRAME_LIGHT_DIRECTION_OFFSET 80
 #define BINDLESS_FRAME_LIGHT_COLOR_OFFSET 96
 #define BINDLESS_FRAME_AMBIENT_COLOR_OFFSET 112
+
+// BindlessEnvironmentConstants (Renderer.h), stored in the frame buffer right after the FrameConstants: nine spherical-harmonic
+// irradiance coefficients (rgb in xyz), then x exposure, y highest specular mip, z environment yaw (offsets from the start of the frame buffer)
+#define BINDLESS_ENVIRONMENT_OFFSET 128
+#define BINDLESS_ENVIRONMENT_SH_COUNT 9
+#define BINDLESS_ENVIRONMENT_PARAMETERS_OFFSET 272
+#define BINDLESS_ENVIRONMENT_BYTES 160

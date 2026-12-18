@@ -838,6 +838,7 @@ namespace
 		case render::VertexFormat::FLOAT3: return VK_FORMAT_R32G32B32_SFLOAT;
 		case render::VertexFormat::FLOAT4: return VK_FORMAT_R32G32B32A32_SFLOAT;
 		case render::VertexFormat::UINT1: return VK_FORMAT_R32_UINT;
+		case render::VertexFormat::BYTE4_NORM: return VK_FORMAT_R8G8B8A8_SNORM;
 		case render::VertexFormat::SHORT2_NORM: return VK_FORMAT_R16G16_SNORM;
 		case render::VertexFormat::HALF2: return VK_FORMAT_R16G16_SFLOAT;
 		case render::VertexFormat::UBYTE4_NORM: return VK_FORMAT_R8G8B8A8_UNORM;

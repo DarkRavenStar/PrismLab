@@ -56,6 +56,13 @@ namespace
 	};
 	static_assert(sizeof(FrameConstants) == 128);
 
+	// What the bindless pipelines read as the frame buffer: the frame constants, then the environment's (zeros without one).
+	struct BindlessFrameConstants
+	{
+		FrameConstants m_Frame;
+		render::BindlessEnvironmentConstants m_Environment;
+	};
+
 	// ForwardBindless.hlsl reads the three tables as raw bytes at the offsets of BindlessTableLayout.hlsli.
 	static_assert(sizeof(render::InstanceGPU) == BINDLESS_INSTANCE_BYTES);
 	static_assert(offsetof(render::InstanceGPU, m_Row0) == BINDLESS_INSTANCE_ROW0_OFFSET);
@@ -75,6 +82,13 @@ namespace
 	static_assert(offsetof(FrameConstants, m_LightDirection) == BINDLESS_FRAME_LIGHT_DIRECTION_OFFSET);
 	static_assert(offsetof(FrameConstants, m_LightColor) == BINDLESS_FRAME_LIGHT_COLOR_OFFSET);
 	static_assert(offsetof(FrameConstants, m_AmbientColor) == BINDLESS_FRAME_AMBIENT_COLOR_OFFSET);
+	static_assert(offsetof(BindlessFrameConstants, m_Environment) == BINDLESS_ENVIRONMENT_OFFSET);
+	static_assert(sizeof(render::BindlessEnvironmentConstants) == BINDLESS_ENVIRONMENT_BYTES);
+	static_assert(
+		offsetof(render::BindlessEnvironmentConstants, m_ExposureAndSpecularMip) ==
+		BINDLESS_ENVIRONMENT_PARAMETERS_OFFSET - BINDLESS_ENVIRONMENT_OFFSET
+	);
+	static_assert(render::SH_COEFFICIENT_COUNT == BINDLESS_ENVIRONMENT_SH_COUNT);
 
 	constexpr u32 MIN_BUFFER_BYTES = 256; // SDL does not accept empty buffers
 	constexpr u32 VERTEX_STRIDE = sizeof(render::Vertex);
@@ -111,16 +125,15 @@ namespace
 		u32 m_FrameBuffer = 0;
 		// rows of the material table, at least 1: the pixel shader clamps the id to it
 		u32 m_MaterialCount = 1;
+		// heap indices of the environment's specular cube and BRDF table (ForwardEnvironmentBindless.hlsl); unused without one
+		u32 m_SpecularCube = 0;
+		u32 m_BrdfTable = 0;
 	};
-	static_assert(sizeof(BindlessPushConstants) == 40);
+	static_assert(sizeof(BindlessPushConstants) == 48);
 
 	// Creates the bindless forward pipeline when the device has the tier and the blobs exist; the compat pipeline stays the
 	// fallback. Not an error when it is unavailable.
-	void CreateBindlessPipeline(
-		render::Renderer& renderer,
-		const render::ShaderBlobs& blobs,
-		const render::GraphicsPipelineDesc& compat
-	)
+	void CreateBindlessPipeline(render::Renderer& renderer, const render::ShaderBlobs& blobs)
 	{
 		render::Device& device = *renderer.m_Device;
 
@@ -163,18 +176,17 @@ namespace
 			  .m_SpirvSize = static_cast<u32>(fragment.size()) }
 		);
 
-		render::GraphicsPipelineDesc pipeline = compat;
+		render::GraphicsPipelineDesc pipeline =
+			render::MakeBindlessForwardPipelineDesc(renderer.m_BindlessVertexShader, renderer.m_BindlessFragmentShader);
+
 		pipeline.m_DebugName = usesAddresses ? "ForwardBindlessAddress" : "ForwardBindlessHeap";
-		pipeline.m_VertexShader = renderer.m_BindlessVertexShader;
-		pipeline.m_FragmentShader = renderer.m_BindlessFragmentShader;
-		pipeline.m_IsBindless = true;
 		renderer.m_BindlessPipeline = render::CreateGraphicsPipeline(device, pipeline);
 		renderer.m_FrameData = CreateBuffer
 		(
 			device,
 			{
 				.m_DebugName = "FrameConstants",
-				.m_Size = MIN_BUFFER_BYTES,
+				.m_Size = sizeof(BindlessFrameConstants),
 				.m_Usage = render::BUFFER_USAGE_STORAGE_READ,
 			}
 		);
@@ -284,6 +296,8 @@ namespace
 		bool m_UsesEnvironment = false;
 		bool m_UsesPackedInstances = false;
 		bool m_UsesBindless = false;
+		// the bindless pipeline draws the environment's surfaces (with textures); implies m_UsesBindless and m_UsesEnvironment
+		bool m_UsesBindlessEnvironment = false;
 		FrameConstants m_FrameConstants = {};
 
 		render::FrameGraphBuffer m_InstancesBuffer;
@@ -744,20 +758,23 @@ namespace
 		}
 
 		frame.m_FrameConstants = MakeFrameConstants(frame.m_View);
-		frame.m_UsesBindless = !frame.m_UsesEnvironment &&
-			!core::IsNullHandle(renderer.m_BindlessPipeline) &&
-			core::IsNullHandle(renderer.m_MaterialBinding.m_Pipeline);
+		// An environment draws bindless too when its textured surface pipeline exists; otherwise the fixed one, factors only.
+		const bool canDrawEnvironment = !frame.m_UsesEnvironment || render::HasBindlessEnvironment(renderer);
+		const bool hasBindlessPipeline = !core::IsNullHandle(renderer.m_BindlessPipeline);
+		const bool hasMaterialBinding = !core::IsNullHandle(renderer.m_MaterialBinding.m_Pipeline);
+		frame.m_UsesBindless = canDrawEnvironment && hasBindlessPipeline && !hasMaterialBinding;
+		frame.m_UsesBindlessEnvironment = frame.m_UsesBindless && frame.m_UsesEnvironment;
 
 		if (frame.m_UsesBindless)
 		{
-			if (!render::UploadToBuffer
-				(
-					device,
-					renderer.m_FrameData,
-					0,
-					&frame.m_FrameConstants,
-					sizeof frame.m_FrameConstants
-				))
+			BindlessFrameConstants bindlessFrame = { .m_Frame = frame.m_FrameConstants };
+
+			if (frame.m_UsesBindlessEnvironment)
+			{
+				bindlessFrame.m_Environment = render::MakeBindlessEnvironmentConstants(renderer);
+			}
+
+			if (!render::UploadToBuffer(device, renderer.m_FrameData, 0, &bindlessFrame, sizeof bindlessFrame))
 			{
 				return false;
 			}
@@ -979,7 +996,12 @@ namespace
 		if (frame.m_UsesBindless)
 		{
 			// Bindless: one pipeline bind binds the heap; the tables are named by heap index or buffer address.
-			render::BindGraphicsPipeline(device, renderer.m_BindlessPipeline);
+			render::BindGraphicsPipeline
+			(
+				device,
+				frame.m_UsesBindlessEnvironment ? renderer.m_Environment.m_BindlessSurfacePipeline : renderer.m_BindlessPipeline
+			);
+
 			BindlessPushConstants push;
 
 			if (renderer.m_UsesBufferAddresses)
@@ -993,6 +1015,12 @@ namespace
 			push.m_MaterialBuffer = GetBindlessIndex(device, renderer.m_Materials);
 			push.m_FrameBuffer = GetBindlessIndex(device, renderer.m_FrameData);
 			push.m_MaterialCount = static_cast<u32>(std::max<size_t>(renderer.m_MaterialStaging.size(), 1));
+
+			if (frame.m_UsesBindlessEnvironment)
+			{
+				push.m_SpecularCube = GetBindlessIndex(device, renderer.m_Environment.m_Textures.m_SpecularCube);
+				push.m_BrdfTable = GetBindlessIndex(device, renderer.m_Environment.m_Textures.m_BrdfLut);
+			}
 
 			PushConstants(device, &push, sizeof push);
 		}
@@ -1033,11 +1061,15 @@ namespace
 			PushFragmentUniforms(device, 1, &constants, sizeof constants);
 			BindFragmentTextures(device, 0, renderer.m_MaterialBinding.m_Textures, render::MATERIAL_TEXTURE_SLOT_COUNT);
 		}
+		else if (frame.m_UsesBindless)
+		{
+			// the tables and the environment's textures are named by the push constants
+		}
 		else if (frame.m_UsesEnvironment)
 		{
 			BindEnvironmentSurface(renderer, frame.m_View);
 		}
-		else if (!frame.m_UsesBindless)
+		else
 		{
 			PushFragmentUniforms(device, 0, &constants, sizeof constants);
 		}
@@ -1715,6 +1747,22 @@ namespace render
 		return ok;
 	}
 
+	render::GraphicsPipelineDesc MakeBindlessForwardPipelineDesc(ShaderHandle vertexShader, ShaderHandle fragmentShader)
+	{
+		render::GraphicsPipelineDesc pipeline = MakeForwardPipelineDesc(vertexShader, fragmentShader);
+		pipeline.m_Attributes[pipeline.m_AttributeCount++] =
+		{
+			.m_Location = 4,
+			.m_Slot = 0,
+			.m_Format = VertexFormat::BYTE4_NORM,
+			.m_Offset = offsetof(render::Vertex, m_Tangent),
+		};
+
+		pipeline.m_IsBindless = true;
+
+		return pipeline;
+	}
+
 	render::GraphicsPipelineDesc MakeForwardPipelineDesc(ShaderHandle vertexShader, ShaderHandle fragmentShader)
 	{
 		render::GraphicsPipelineDesc pipeline;
@@ -1808,7 +1856,7 @@ namespace render
 			MakeForwardPipelineDesc(renderer.m_VertexShader, renderer.m_FragmentShader);
 
 		renderer.m_Pipeline = render::CreateGraphicsPipeline(device, pipeline);
-		CreateBindlessPipeline(renderer, blobs, pipeline);
+		CreateBindlessPipeline(renderer, blobs);
 
 		if (!blobs.m_PackedVertexSpirv.empty() || !blobs.m_PackedVertexDxil.empty())
 		{

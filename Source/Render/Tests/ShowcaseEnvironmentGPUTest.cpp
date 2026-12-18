@@ -4,12 +4,17 @@
 //   - GPU culling with Hi-Z occlusion stays on: it keeps the same instances as without the environment, and its picture
 //     matches the CPU path's;
 //   - the packed record switch and the yaw, exposure and backdrop peak settings do what Renderer.h says;
-//   - detaching the environment gives back the picture from before it was attached, pixel for pixel.
+//   - detaching the environment gives back the picture from before it was attached, pixel for pixel;
+//   - a textured showcase (a model whose base colour is a checkerboard) draws its texture, with and without the environment:
+//     the pixels of the model are not black and show the texture's sharp cell borders, which the same model drawn with its
+//     factors only does not. That check needs the bindless tier; without it the section is reported as skipped.
 // The native Vulkan validation messages are counted here. The SDL GPU backends report through the layer's own output and
 // SDL's log, which the CTest entries fail on (Tests/CMakeLists.txt).
 // prismlab_render_showcase_environment_gpu_tests [--backend direct3d12|sdlgpu-vulkan|vulkan] 0 = pass, 1 = fail, 77 =
 // skipped
 
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -20,6 +25,7 @@
 #include "Jobs/JobSystem.h"
 #include "Render/Device.h"
 #include "Render/IBL.h"
+#include "Render/ModelImages.h"
 #include "Render/ModelShowcase.h"
 #include "Render/ModelViewer.h"
 #include "Render/Renderer.h"
@@ -44,6 +50,24 @@ namespace
 	constexpr f64 OTHER_PICTURE_BAD_FRACTION = 0.05;
 	// frames before a picture is taken: occlusion culling draws from the last frame's history
 	constexpr u32 SETTLE_FRAME_COUNT = 3;
+	// The textured showcase section: a few copies of one sphere with a checkerboard as its base colour.
+	constexpr u32 TEXTURED_INSTANCE_COUNT = 9;
+	constexpr u32 CHECKER_IMAGE_SIZE = 64;
+	constexpr u32 CHECKER_CELL_SIZE = 8; // texels per square
+	constexpr u8 CHECKER_DARK = 24;
+	constexpr u8 CHECKER_BRIGHT = 235;
+	// a pixel belongs to the model when some channel differs from the backdrop's by more than this
+	constexpr u32 MODEL_PIXEL_THRESHOLD = 8;
+	// fewest pixels the textured spheres must cover, so the statistics below mean something
+	constexpr size_t MIN_MODEL_PIXELS = 400;
+	// mean luminance (0 to 255) of the model's pixels under which the model counts as drawn black
+	constexpr f64 MIN_MODEL_MEAN = 12.0;
+	// Two neighbouring model pixels whose luminance differs by more than this lie on an edge of the checkerboard: smooth lighting
+	// changes by a few levels per pixel, the cell borders by the contrast of the texture
+	constexpr f64 EDGE_LUMINANCE_STEP = 30.0;
+	// fewest edge pixels the textured models show, and how many times more than the same models with factors only
+	constexpr size_t MIN_EDGE_PIXELS = 100;
+	constexpr size_t TEXTURE_EDGE_RATIO = 4;
 	u32 g_FailureCount = 0;
 
 	void Check(bool ok, const char* what)
@@ -121,6 +145,220 @@ namespace
 	bool IsOther(const std::vector<u8>& a, const std::vector<u8>& b)
 	{
 		return rg::gputest::ComparePictures(a, b, PICTURE_THRESHOLD).m_BadFraction > OTHER_PICTURE_BAD_FRACTION;
+	}
+
+	// The luminance (0 to 255) statistics of the pixels that differ from `backdrop` by more than MODEL_PIXEL_THRESHOLD.
+	struct ModelStatistics
+	{
+		size_t m_PixelCount = 0;
+		f64 m_Mean = 0.0;
+		// model pixels whose right neighbour is a model pixel of a luminance more than EDGE_LUMINANCE_STEP away
+		size_t m_EdgePixelCount = 0;
+	};
+
+	ModelStatistics MeasureModel(const std::vector<u8>& pixels, const std::vector<u8>& backdrop)
+	{
+		constexpr f64 RED_WEIGHT = 0.2126;
+		constexpr f64 GREEN_WEIGHT = 0.7152;
+		constexpr f64 BLUE_WEIGHT = 0.0722;
+		const size_t pixelCount = std::min(pixels.size(), backdrop.size()) / 4;
+		// luminance per pixel, negative where the pixel is the backdrop's
+		std::vector<f64> luminance(pixelCount, -1.0);
+		ModelStatistics statistics;
+		f64 sum = 0.0;
+
+		for (size_t p = 0; p < pixelCount; ++p)
+		{
+			u32 largestDifference = 0;
+
+			for (size_t c = 0; c < 3; ++c)
+			{
+				const size_t at = p * 4 + c;
+				const u32 difference =
+					static_cast<u32>(std::abs(static_cast<int>(pixels[at]) - static_cast<int>(backdrop[at])));
+
+				largestDifference = std::max(largestDifference, difference);
+			}
+
+			if (largestDifference <= MODEL_PIXEL_THRESHOLD)
+			{
+				continue;
+			}
+
+			luminance[p] = RED_WEIGHT * pixels[p * 4] + GREEN_WEIGHT * pixels[p * 4 + 1] + BLUE_WEIGHT * pixels[p * 4 + 2];
+			sum += luminance[p];
+			++statistics.m_PixelCount;
+		}
+
+		for (size_t p = 0; p + 1 < pixelCount; ++p)
+		{
+			const bool areBothModel = luminance[p] >= 0.0 && luminance[p + 1] >= 0.0;
+			const bool hasEdge = areBothModel && std::fabs(luminance[p + 1] - luminance[p]) > EDGE_LUMINANCE_STEP;
+			statistics.m_EdgePixelCount += hasEdge ? 1u : 0u;
+		}
+
+		if (statistics.m_PixelCount > 0)
+		{
+			const f64 count = static_cast<f64>(statistics.m_PixelCount);
+			statistics.m_Mean = sum / count;
+		}
+
+		return statistics;
+	}
+
+	// One sphere model whose base colour factor is white and whose base colour texture is a checkerboard.
+	rg::ModelAsset MakeCheckerModel()
+	{
+		rg::ModelAsset model = rg::MakeMaterialGridModel(1, 1);
+		rg::ModelImage image;
+		image.m_Width = CHECKER_IMAGE_SIZE;
+		image.m_Height = CHECKER_IMAGE_SIZE;
+		image.m_IsSrgb = true;
+		image.m_Rgba.resize(size_t{ CHECKER_IMAGE_SIZE } * CHECKER_IMAGE_SIZE * 4);
+
+		for (u32 y = 0; y < CHECKER_IMAGE_SIZE; ++y)
+		{
+			for (u32 x = 0; x < CHECKER_IMAGE_SIZE; ++x)
+			{
+				const bool isBright = ((x / CHECKER_CELL_SIZE) + (y / CHECKER_CELL_SIZE)) % 2 == 0;
+				const u8 value = isBright ? CHECKER_BRIGHT : CHECKER_DARK;
+				u8* texel = &image.m_Rgba[(size_t{ y } * CHECKER_IMAGE_SIZE + x) * 4];
+				texel[0] = texel[1] = texel[2] = value;
+				texel[3] = 255;
+			}
+		}
+
+		model.m_Images.push_back(std::move(image));
+		rg::ModelMaterial& material = model.m_Materials[0];
+		material.m_BaseColor[0] = material.m_BaseColor[1] = material.m_BaseColor[2] = 1.0f;
+		material.m_Metallic = 0.0f;
+		material.m_Roughness = 0.6f;
+		material.m_BaseColorTexture.m_Image = 0;
+
+		return model;
+	}
+
+	// Renders `scene` in the current lighting and measures what differs from the backdrop picture.
+	bool MeasureScene(
+		rg::Renderer& renderer,
+		rg::StressScene& scene,
+		const std::vector<u8>& backdrop,
+		ModelStatistics& statistics
+	)
+	{
+		rg::FrameStats stats;
+		std::vector<u8> pixels;
+
+		if (!Render(renderer, scene, stats, pixels))
+		{
+			return false;
+		}
+
+		statistics = MeasureModel(pixels, backdrop);
+
+		return true;
+	}
+
+	// The textured showcase in the lighting of the renderer now: not black, and more varied than its factors-only twin.
+	void CheckTexturedLighting(
+		rg::Renderer& renderer,
+		rg::StressScene& textured,
+		rg::StressScene& factorsOnly,
+		const rg::StressScene& view,
+		const char* name
+	)
+	{
+		rg::StressScene empty;
+		rg::CreateStressScene(empty, { .m_InstanceCount = 0 }, 1.0f);
+		empty.m_ViewProjection = view.m_ViewProjection;
+		empty.m_CameraPosition = view.m_CameraPosition;
+		empty.m_FarDistance = view.m_FarDistance;
+		rg::FrameStats stats;
+		std::vector<u8> backdrop;
+		const bool hasBackdrop = Render(renderer, empty, stats, backdrop);
+		rg::DestroyStressScene(empty);
+		ModelStatistics withTexture;
+		ModelStatistics withFactors;
+		const bool isRendered = hasBackdrop && MeasureScene(renderer, textured, backdrop, withTexture) &&
+			MeasureScene(renderer, factorsOnly, backdrop, withFactors);
+
+		const char* const report = "  %s: textured %zu px, mean %.1f, %zu edges; factors %zu px, mean %.1f, %zu edges\n";
+		std::printf
+		(
+			report,
+			name,
+			withTexture.m_PixelCount,
+			withTexture.m_Mean,
+			withTexture.m_EdgePixelCount,
+			withFactors.m_PixelCount,
+			withFactors.m_Mean,
+			withFactors.m_EdgePixelCount
+		);
+
+		Check(isRendered, "both pictures render");
+		Check(withTexture.m_PixelCount >= MIN_MODEL_PIXELS, "the textured models cover enough pixels");
+		Check(withTexture.m_Mean > MIN_MODEL_MEAN, "the textured models are not drawn black");
+		Check(withTexture.m_EdgePixelCount >= MIN_EDGE_PIXELS, "the checkerboard's cell borders show in the models");
+		Check
+		(
+			withTexture.m_EdgePixelCount > TEXTURE_EDGE_RATIO * withFactors.m_EdgePixelCount,
+			"the textured models have far more sharp borders than the same models with factors only"
+		);
+	}
+
+	// The checkerboard sphere through the bindless forward shader and through the environment's bindless surface shader.
+	void CheckTexturedShowcase(
+		rg::Device& device,
+		rg::Renderer& renderer,
+		jobs::JobSystem& jobSystem,
+		const char* shaderDirectory
+	)
+	{
+		if (!rg::HasTier(device.m_Capabilities, rg::DEVICE_TIER_BINDLESS))
+		{
+			std::printf("  textured showcase: skipped, the device has no bindless tier\n");
+
+			return;
+		}
+
+		const rg::ModelAsset model = MakeCheckerModel();
+		const rg::StressDesc desc = { .m_InstanceCount = TEXTURED_INSTANCE_COUNT, .m_MaterialVariantCount = 1 };
+		const f32 aspect = static_cast<f32>(WIDTH) / static_cast<f32>(HEIGHT);
+		rg::StressScene textured;
+		rg::StressScene factorsOnly;
+		rg::ShowcaseTextures showcaseTextures;
+		std::vector<rg::TextureHandle> textureHandles;
+		const bool isBuilt =
+			rg::CreateModelShowcase(textured, { &model }, desc, aspect, core::HeapAllocator(), &showcaseTextures) &&
+			rg::CreateModelShowcase(factorsOnly, { &model }, desc, aspect);
+
+		Check(isBuilt, "the textured showcase is built");
+		const bool isUploaded =
+			isBuilt && rg::UploadShowcaseTextures(device, textured, { &model }, showcaseTextures, &jobSystem, textureHandles);
+
+		Check(isUploaded, "the showcase textures upload");
+
+		if (isUploaded)
+		{
+			Check(!rg::HasRendererEnvironment(renderer), "no environment before the textured run");
+			CheckTexturedLighting(renderer, textured, factorsOnly, textured, "directional light");
+
+			Check(rg::SetRendererEnvironment(renderer, MakeSmallEnvironment(), shaderDirectory), "the environment attaches");
+			Check(rg::HasBindlessEnvironment(renderer), "the environment has its bindless surface pipeline");
+			CheckTexturedLighting(renderer, textured, factorsOnly, textured, "environment");
+			rg::ClearRendererEnvironment(renderer);
+		}
+
+		for (const rg::TextureHandle texture : textureHandles)
+		{
+			if (!core::IsNullHandle(texture))
+			{
+				rg::DestroyTexture(device, texture);
+			}
+		}
+
+		rg::DestroyStressScene(textured);
+		rg::DestroyStressScene(factorsOnly);
 	}
 
 	void CheckShowcase(rg::Renderer& renderer, rg::StressScene& scene, const char* shaderDirectory)
@@ -295,6 +533,8 @@ int main(int argc, char** argv)
 
 			CheckShowcase(renderer, scene, shaderDirectory);
 			rg::DestroyStressScene(scene);
+			renderer.m_CullMode = rg::CullMode::GPU;
+			CheckTexturedShowcase(device, renderer, jobSystem, shaderDirectory);
 		}
 
 		rg::DestroyRenderer(renderer);

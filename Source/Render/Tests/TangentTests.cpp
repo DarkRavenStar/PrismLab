@@ -60,6 +60,39 @@ namespace
 	}
 } // namespace
 
+TEST_CASE("VertexTangentSnorm8RoundTrip")
+{
+	constexpr f32 MAX_ANGLE_ERROR_DEGREES = 0.5f;
+	constexpr f32 RAD_TO_DEGREES = 57.2957795f;
+	const f32 tangents[][4] =
+	{
+		{ 1.0f, 0.0f, 0.0f, 1.0f },
+		{ 0.0f, -1.0f, 0.0f, -1.0f },
+		{ 0.0f, 0.0f, 1.0f, 1.0f },
+		{ 0.6f, 0.8f, 0.0f, -1.0f },
+	};
+
+	for (const auto& tangent : tangents)
+	{
+		i8 packed[4] = {};
+		render::PackTangent(tangent, packed);
+		const f32 x = packed[0] / 127.0f;
+		const f32 y = packed[1] / 127.0f;
+		const f32 z = packed[2] / 127.0f;
+		const f32 dot = (x * tangent[0] + y * tangent[1] + z * tangent[2]) / std::sqrt(x * x + y * y + z * z);
+		CHECK(std::acos(std::fmin(1.0f, std::fmax(-1.0f, dot))) * RAD_TO_DEGREES < MAX_ANGLE_ERROR_DEGREES);
+		CHECK(packed[3] == (tangent[3] < 0.0f ? -127 : 127));
+	}
+
+	const f32 clamped[4] = { 2.0f, -2.0f, 0.0f, -1.0f };
+	i8 packed[4] = {};
+	render::PackTangent(clamped, packed);
+	CHECK((packed[0] == 127 && packed[1] == -127 && packed[2] == 0 && packed[3] == -127));
+	const f32 zero[4] = {};
+	render::PackTangent(zero, packed);
+	CHECK((packed[0] == 0 && packed[1] == 0 && packed[2] == 0 && packed[3] == 0));
+}
+
 TEST_CASE("TangentFollowsTheUvDirectionAndTheBitangentPointsUpTheImage")
 {
 	render::ModelPrimitive primitive = MakeQuad(1.0f);

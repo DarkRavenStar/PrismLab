@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <cstddef>
 #include <vector>
 
 #include "Core/BasicTypes.h"
@@ -10,13 +11,22 @@
 
 namespace render
 {
-	// 32 bytes; the GPU vertex layout of the forward shader (position, normal, uv).
+	// 36 bytes; the GPU vertex layout of the forward shaders (position, normal, uv, tangent).
 	struct Vertex
 	{
 		f32 m_Position[3] = {};
 		f32 m_Normal[3] = {};
 		f32 m_Uv[2] = {};
+		// glTF TANGENT: xyz the direction of growing u, w the bitangent sign (+1 or -1). All zero = the mesh has none, and the
+		// bindless forward shaders derive the frame from the screen-space derivatives of the UVs instead.
+		i8 m_Tangent[4] = {};
 	};
+	static_assert(sizeof(Vertex) == 36, "the forward pipelines (Renderer.cpp) and compiled materials read this stride");
+
+	static_assert(offsetof(Vertex, m_Tangent) == 32);
+
+	// Clamp and round glTF tangent components to signed normalized bytes.
+	void PackTangent(const f32* tangent, i8 (&packed)[4]);
 
 	struct MeshGeometry
 	{

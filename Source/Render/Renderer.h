@@ -72,9 +72,21 @@ namespace render
 		ShaderHandle m_SkyFragmentShader;
 		GraphicsPipelineHandle m_SurfacePipeline;
 		GraphicsPipelineHandle m_SkyPipeline;
+		// Native Vulkan with the bindless tier: the surface drawn with the model's textures (ForwardEnvironmentBindless.hlsl).
+		// Null elsewhere (and when its blobs are missing): m_SurfacePipeline then draws the material factors only.
+		ShaderHandle m_BindlessSurfaceShader;
+		GraphicsPipelineHandle m_BindlessSurfacePipeline;
 		EnvironmentTextures m_Textures;
 		f32 m_ShIrradiance[SH_COEFFICIENT_COUNT][4] = {};
 		u32 m_SpecularMipCount = 1;
+	};
+
+	// What ForwardEnvironmentBindless.hlsl reads of the environment, stored in the frame buffer after the frame constants
+	// (BindlessTableLayout.hlsli checks the offsets).
+	struct BindlessEnvironmentConstants
+	{
+		f32 m_Sh[SH_COEFFICIENT_COUNT][4]; // irradiance / pi, rgb in xyz
+		f32 m_ExposureAndSpecularMip[4]; // x exposure, y highest specular mip, z yaw, w unused
 	};
 
 	// How the attached environment is shown; may change between frames.
@@ -215,6 +227,12 @@ namespace render
 
 	bool HasRendererEnvironment(const Renderer& renderer);
 
+	// True when the attached environment lights the surfaces with their textures: the bindless surface pipeline exists.
+	bool HasBindlessEnvironment(const Renderer& renderer);
+
+	// The environment's constants for the bindless surface shader in this frame (the settings may change between frames).
+	BindlessEnvironmentConstants MakeBindlessEnvironmentConstants(const Renderer& renderer);
+
 	// Parts of RenderScene, inside its forward pass. The sky binds its own pipeline and draws; the surface call binds the
 	// fragment resources of m_Environment.m_SurfacePipeline, which the caller has bound.
 	void RecordEnvironmentSky(Renderer& renderer, const ViewParameters& view);
@@ -223,6 +241,9 @@ namespace render
 
 	// The vertex layout and state of the forward pipelines.
 	GraphicsPipelineDesc MakeForwardPipelineDesc(ShaderHandle vertexShader, ShaderHandle fragmentShader);
+
+	// The same for the bindless shaders: the vertex also carries its tangent (location 4), and the layout is the heap's.
+	GraphicsPipelineDesc MakeBindlessForwardPipelineDesc(ShaderHandle vertexShader, ShaderHandle fragmentShader);
 
 	// Snapshot the native Vulkan frame-data rings; other backends report zero slots and peaks.
 	void CopyFrameDataStats(const Device& device, FrameStats& stats);
