@@ -1,7 +1,7 @@
 # .codeformat - the codeformat rules the layout of the coding standard (Docs/Style/CodingStandard.h/.cpp) needs on top of
 # clang-format (.clang-format beside this file). Pass it with --config=Tools/Style/Standard/.codeformat; without that option
 # the command line reads the nearest .codeformat at or above the folder it runs in.
-# A key left out keeps the formatter's default; an unknown key stops the run. Keys: Tools/CodeFormat/Formatter/README.md.
+# A key left out keeps the formatter's default; an unknown key stops the run. Keys: Docs/CodeFormat/Formatter.md.
 Version: 1
 ClangFormat: .clang-format
 ParenOwnLine: CallsAndDeclarations  # '(' of a multi-line call or declaration on its own line

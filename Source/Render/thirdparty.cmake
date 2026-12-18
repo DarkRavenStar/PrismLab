@@ -5,7 +5,7 @@
 # miniz (deflate for EXR files): third-party C, compiled without our warning flags.
 add_library(prismlab_miniz STATIC ${CMAKE_SOURCE_DIR}/ThirdParty/miniz/miniz.c)
 target_include_directories(prismlab_miniz SYSTEM PUBLIC ${CMAKE_SOURCE_DIR}/ThirdParty/miniz)
-# Texture encoders (vendored, see THIRD_PARTY_NOTICES.md): bc7enc_rdo (BC7, BC4/BC5, BC7 decoder) and astcenc (ASTC 4x4).
+# Texture encoders (vendored, see Docs/THIRD_PARTY_NOTICES.md): bc7enc_rdo (BC7, BC4/BC5, BC7 decoder) and astcenc (ASTC 4x4).
 # Third-party code, compiled without our warning flags. astcenc is built without SIMD (ASTCENC_*=0, the portable vector
 # library) so one source list serves Windows, Android and HarmonyOS with every compiler; speed is the price.
 add_library(prismlab_bc7enc STATIC

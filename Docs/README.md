@@ -46,6 +46,23 @@ Each engine module and library has its documentation in `Docs/Modules/`, and the
 | `Source/Material` | [Material.md](Modules/Material.md) | [BENCHMARKS](Benchmarks/Material.md) |
 | `Source/Render` | [README](Modules/Render.md) | [BENCHMARKS](Benchmarks/Render.md) |
 | `Source/Scene` | [Scene.md](Modules/Scene.md) | [BENCHMARKS](Benchmarks/Scene.md) |
-| `Tools/Metagen` | [README](../Tools/Metagen/README.md) | [BENCHMARKS](../Tools/Metagen/BENCHMARKS.md) |
-| `Tools/CodeFormat` | [README](../Tools/CodeFormat/Formatter/README.md) | [BENCHMARKS](../Tools/CodeFormat/Formatter/BENCHMARKS.md) |
+| `Tools/Metagen` | [README](Metagen/README.md) | [BENCHMARKS](Metagen/BENCHMARKS.md) |
+| `Tools/CodeFormat` | [README](CodeFormat/Formatter.md) | [BENCHMARKS](../Tools/CodeFormat/Formatter/BENCHMARKS.md) |
 | `Platform/Android` | [Android.md](Modules/Android.md) | |
+
+## Tools, project and build files
+
+Every document of the repository lives under `Docs/`; the tools and the build folders hold code and project files only.
+
+| Subject | Documentation |
+|---|---|
+| all tools and scripts in `Tools/` | [Tools/README.md](Tools/README.md) |
+| code generator `Tools/Metagen` | [Metagen/README.md](Metagen/README.md), [how it works](Metagen/HOW_IT_WORKS.md), [benchmarks](Metagen/BENCHMARKS.md) |
+| linter `Tools/Lint` | [Lint/README.md](Lint/README.md) |
+| formatter `Tools/CodeFormat` | [CodeFormat/README.md](CodeFormat/README.md), [formatter options](CodeFormat/Formatter.md), [manual test](CodeFormat/MANUAL_TEST.md) |
+| style files `Tools/Style` | [Setup.md](Style/Setup.md), [Standard.md](Style/Standard.md) |
+| examples scenes `Examples/` | [Examples/README.md](Examples/README.md) |
+| Zig stub libraries `Cmake/Toolchain` | [Build/ZigStubLibs.md](Build/ZigStubLibs.md) |
+| contributing | [CONTRIBUTING.md](CONTRIBUTING.md) |
+| third-party licences and asset credits | [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) |
+| all benchmark pages | [Benchmarks/README.md](Benchmarks/README.md) |

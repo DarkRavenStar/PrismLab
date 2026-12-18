@@ -49,7 +49,7 @@ if(PRISMLAB_BUILD_APPS)
     # Native Vulkan backend: the Khronos headers, volk and VulkanMemoryAllocator are vendored (ThirdParty/vulkan, ThirdParty/volk,
     # ThirdParty/vma); volk loads the entry points at run time from the loader SDL opens (VK_NO_PROTOTYPES), so nothing links
     # against a Vulkan library. Third-party Vulkan plumbing, compiled without our warning flags (versions in
-    # THIRD_PARTY_NOTICES.md): volk (entry points), OffsetAllocator (Aaltonen's O(1) allocator, for bindless heap ranges).
+    # Docs/THIRD_PARTY_NOTICES.md): volk (entry points), OffsetAllocator (Aaltonen's O(1) allocator, for bindless heap ranges).
     add_library(prismlab_vulkan_thirdparty STATIC ${CMAKE_SOURCE_DIR}/ThirdParty/volk/volk.c ${CMAKE_SOURCE_DIR}/ThirdParty/offset_allocator/offsetAllocator.cpp)
     target_include_directories(
         prismlab_vulkan_thirdparty SYSTEM PUBLIC

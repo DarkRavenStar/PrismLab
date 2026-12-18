@@ -4,11 +4,11 @@ Developer tools of the PrismLab repository.
 
 ## Programs
 
-- `metagen`: code generator for reflection and tables ([README](Metagen/README.md)).
-- `codeformat`: C++ formatter and formatting server ([README](CodeFormat/Formatter/README.md)).
+- `metagen`: code generator for reflection and tables ([README](../Metagen/README.md)).
+- `codeformat`: C++ formatter and formatting server ([README](../CodeFormat/Formatter.md)).
 - `prismlab_lint`:
-  the C++ engine of the rules in `lint_rules.toml`; `lint.py` launches it (building it when missing or stale) ([README](Lint/README.md)).
-- `style`: the coding standard and formatter fixtures ([README](Style/README.md)).
+  the C++ engine of the rules in `lint_rules.toml`; `lint.py` launches it (building it when missing or stale) ([README](../Lint/README.md)).
+- `style`: the coding standard and formatter fixtures ([README](../Style/Setup.md)).
 
 ## Scripts
 

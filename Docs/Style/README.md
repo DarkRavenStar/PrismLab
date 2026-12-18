@@ -20,7 +20,7 @@ This page summarises the rules and says what enforces each.
 | hover | the struct type of an anonymous `{ ... }` argument is visible through clangd hover and parameter-name inlay hints; the Code Formatter extension adds a type inlay hint before `{` | extension |
 | short designated initializers | one line or block both allowed | - |
 | braces spacing | spaces inside braces: `{ 1, 2, 3 }` (`Cpp11BracedListStyle: false`, clang-format 19.1.5) | `.clang-format` |
-| reflection tags | comment lines `//[[meta::struct[...]]]`, `//[[meta::enum[...]]]`, `//[[meta::property[.Name = value, ...]]]` above the declaration; one property per line unless the combined line stays short; designators are fields of `meta::Struct` / `meta::Enum` / `meta::Property`, type-checked by the generated code; the macro form keeps working | metagen (`Tools/Metagen/README.md`), Code Formatter extension colouring |
+| reflection tags | comment lines `//[[meta::struct[...]]]`, `//[[meta::enum[...]]]`, `//[[meta::property[.Name = value, ...]]]` above the declaration; one property per line unless the combined line stays short; designators are fields of `meta::Struct` / `meta::Enum` / `meta::Property`, type-checked by the generated code; the macro form keeps working | metagen (`Docs/Metagen/README.md`), Code Formatter extension colouring |
 | field order | completion in declaration order offering only later fields, plus safe reorder on save, plus a command that updates every initializer when a struct's declaration order changes | Code Formatter extension (and its `reorder-initializers` command line) |
 | file header | short: path and one-line summary | review |
 

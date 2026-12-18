@@ -1,8 +1,8 @@
 # prismlab_lint
 
-The C++ engine of the lint rules in [`Tools/lint_rules.toml`](../lint_rules.toml): `hot_containers`, `function_length`,
+The C++ engine of the lint rules in [`Tools/lint_rules.toml`](../../Tools/lint_rules.toml): `hot_containers`, `function_length`,
 `local_types`, `control_nesting`, `acronyms`, `header_comment_spacing`, `nested_anonymous_namespaces` and `[[regex_rules]]`. It is the only implementation:
-[`Tools/lint.py`](../lint.py) is a pass-through launcher. One pass per file on all cores reads each file once; newline, brace and
+[`Tools/lint.py`](../../Tools/lint.py) is a pass-through launcher. One pass per file on all cores reads each file once; newline, brace and
 literal bytes are found with SSE2 / AVX2 / NEON lanes, type keywords with a first/last-byte sequence search. `nested_anonymous_namespaces`
 runs codeformat's own `move-anonymous-namespace` pass in check mode, linked in from `codeformat_core` (`../CodeFormat/Formatter`),
 only on files a structural pre-filter cannot rule out (no `namespace` keyword, or no anonymous namespace inside a named one).

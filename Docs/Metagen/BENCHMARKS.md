@@ -6,7 +6,7 @@ Two measured sets, newest first. Neither replaces the other: the machine, compil
 
 Release build with a Release build at commit `9c78b8a6`, MSVC 14.40.33807, on Windows 11 with an Intel Core i7-14700KF (28 hardware threads) and NVIDIA RTX 4070.
 The `metagen_bench --scaling` run used 2000 synthetic headers (7031.0 KB); timings depend on the machine and file system.
-The benchmark implementation is in [Bench/Bench.cpp](Bench/Bench.cpp).
+The benchmark implementation is in [Bench/Bench.cpp](../../Tools/Metagen/Bench/Bench.cpp).
 
 Reproduce from `Tools\Metagen` after a Release build (PowerShell):
 
@@ -47,12 +47,12 @@ These are single runs in sequence, not medians.
 ### Compile cost and batching
 
 `metagen_target(... BATCH_SIZE n)` groups generated files into translation units; the default `REFLECT_METAGEN_BATCH_SIZE` is 16 ([Metagen.cmake](../../Source/Reflect/Cmake/Metagen.cmake)).
-The [build benchmark](Bench/BuildBench/measure_build.py) measures clean builds and single-header rebuilds with different batch sizes.
+The [build benchmark](../../Tools/Metagen/Bench/BuildBench/measure_build.py) measures clean builds and single-header rebuilds with different batch sizes.
 
 ## Measured 2026-11-01 (earlier set, kept whole)
 
 Budgets: warm run of the repository < 10 ms, cold run < 100 ms, typical header < 1 ms.
-Measured 2026-11-01 on the machine described under "Profiles and scaling" (Windows 11, MSVC 19.40 Release build of `metagen_bench`, NTFS, nothing else running), with [Bench/Bench.cpp](Bench/Bench.cpp).
+Measured 2026-11-01 on the machine described under "Profiles and scaling" (Windows 11, MSVC 19.40 Release build of `metagen_bench`, NTFS, nothing else running), with [Bench/Bench.cpp](../../Tools/Metagen/Bench/Bench.cpp).
 Re-measure (PowerShell, from `Tools\Metagen` after a Release build):
 
 ```powershell

@@ -1,7 +1,7 @@
 # Tools
 
 PrismLab ships its own code generator, formatter and editor extension, plus Python scripts that build and test every platform.
-All of them live in [Tools/](../Tools/README.md) and run from the repository root unless a section says otherwise.
+All of them live in [Tools/](Tools/README.md) and run from the repository root unless a section says otherwise.
 The Python scripts run with `python -I` (isolated mode), so nothing from the current folder or the user's site packages leaks in.
 
 ## Contents
@@ -30,7 +30,7 @@ Key features:
 - Build-time reflection from `META_STRUCT`, `META_ENUM`, `META_PROPERTY` and `.meta` tables.
 - HLSL structs for GPU data: `metagen_target(... HLSL_HEADER GpuStructs.generated.hlsli)` writes every struct tagged `.Hlsl = true` into one include.
 - Layout checks: the generated C++ `static_assert`s each member offset and the total size against the HLSL layout.
-- Speed: 2.6 ms warm and 18.8 ms cold over 64 input files (2026-11-01); 2000 synthetic headers: 175-182 ms warm and 1.73 s cold (2026-12-18), measured in process ([BENCHMARKS.md](../Tools/Metagen/BENCHMARKS.md)).
+- Speed: 2.6 ms warm and 18.8 ms cold over 64 input files (2026-11-01); 2000 synthetic headers: 175-182 ms warm and 1.73 s cold (2026-12-18), measured in process ([BENCHMARKS.md](Metagen/BENCHMARKS.md)).
 
 By hand, for example to check that generated files are up to date:
 
@@ -51,7 +51,7 @@ python -I ../toolchains.py run msvc -- cmake --build --preset msvc
 python -I ../toolchains.py run msvc -- ctest --preset msvc
 ```
 
-Read: [Tools/Metagen/README.md](../Tools/Metagen/README.md) (tags, every option, how to add a generator), [HOW_IT_WORKS.md](../Tools/Metagen/HOW_IT_WORKS.md).
+Read: [Docs/Metagen/README.md](Metagen/README.md) (tags, every option, how to add a generator), [HOW_IT_WORKS.md](Metagen/HOW_IT_WORKS.md).
 
 ## Tools/bin: the built tools
 
@@ -69,7 +69,7 @@ cd Tools/Lint; cmake --preset msvc; cmake --build --preset msvc                 
 ## codeformat: the formatter
 
 A small, fast C++ formatter for the layout rules `clang-format` cannot express: an open parenthesis on its own line for wrapped call and declaration lists, trailing commas in multi-line initializers, and the other passes of the [coding standard](Style/README.md).
-Its settings are the YAML file `.codeformat` at the repository root, a copy of `Tools/Style/.codeformat` ([Tools/Style/README.md](../Tools/Style/README.md) lists what each key does).
+Its settings are the YAML file `.codeformat` at the repository root, a copy of `Tools/Style/.codeformat` ([Docs/Style/Setup.md](Style/Setup.md) lists what each key does).
 The pipeline is always `clang-format`, then `codeformat`; `--clang-format` runs both in one call.
 
 Key features: layout passes on top of `clang-format`, settings in `.codeformat`, a `--server` mode and a [VS Code extension](#the-vs-code-extension).
@@ -89,7 +89,7 @@ Differences are a warning until `--enforce-format` is given.
 To build it yourself: `cd Tools/CodeFormat/Formatter`, then `cmake --preset msvc` and `cmake --build --preset msvc`; its `msvc` preset uses the Visual Studio 17 2022 generator.
 The program is `Tools/CodeFormat/Formatter/build/msvc/Release/codeformat.exe`, and a copy in [Tools/bin](#toolsbin-the-built-tools); neither is on `PATH`, so call it by path or add the folder to `PATH`.
 `codeformat --server` keeps one process alive for editors.
-Read: [Tools/CodeFormat/Formatter/README.md](../Tools/CodeFormat/Formatter/README.md), [Tools/Style/README.md](../Tools/Style/README.md).
+Read: [Docs/CodeFormat/Formatter.md](CodeFormat/Formatter.md), [Docs/Style/Setup.md](Style/Setup.md).
 
 ## The VS Code extension
 
@@ -213,18 +213,18 @@ python -I Tools/ohos.py app --build <build folder> --shaders <folder> --abi x86_
 | [check_comment_identifiers.py](../Tools/check_comment_identifiers.py) | every `m_Name` in a header comment exists in the code |
 | [check_reflected_types.py](../Tools/check_reflected_types.py) | every `*Settings`, `*Desc`, `*Stats` and `*Options` struct is reflected |
 | [check_doc_links.py](../Tools/check_doc_links.py) | the links of the learning guides resolve and still name the code they point at |
-| [lint.py](../Tools/lint.py) | the data-driven rules of [lint_rules.toml](../Tools/lint_rules.toml): hot-module containers, function length, control nesting, local types, acronym casing, anonymous namespaces inside named ones, custom regex rules (a pass-through launcher of the C++ engine `prismlab_lint` in [Tools/bin](#toolsbin-the-built-tools), built on demand, [Tools/Lint/README.md](../Tools/Lint/README.md)); `--only`, `--file`, `--staged`, `--benchmark`, `--update-baseline` (shrinks only; refuses a missing baseline), `--init-baseline` (creates a missing one), `--selftest`; keys are schema-checked and every scan folder must exist |
+| [lint.py](../Tools/lint.py) | the data-driven rules of [lint_rules.toml](../Tools/lint_rules.toml): hot-module containers, function length, control nesting, local types, acronym casing, anonymous namespaces inside named ones, custom regex rules (a pass-through launcher of the C++ engine `prismlab_lint` in [Tools/bin](#toolsbin-the-built-tools), built on demand, [Docs/Lint/README.md](Lint/README.md)); `--only`, `--file`, `--staged`, `--benchmark`, `--update-baseline` (shrinks only; refuses a missing baseline), `--init-baseline` (creates a missing one), `--selftest`; keys are schema-checked and every scan folder must exist |
 | [test_memory_cap.py](../Tools/test_memory_cap.py) | runs one command with a cap on its committed memory (the CTest launcher on Windows) |
 | [window_watch.py](../Tools/window_watch.py) | logs every window a command and its children open; the check run fails on any |
 | [symbolize_crash.py](../Tools/symbolize_crash.py) | turns a crash file from `Source/Platform` into function names |
 | [vsdev.cmd](../Tools/vsdev.cmd) | loads the Visual Studio build environment and runs the command given after it (`Tools\vsdev.cmd cmake --preset msvc`) |
 
 Every lint script except `check_doc_links.py` has `--selftest`; `check_layers`, `check_integration` and `check_reflected_types` also run in CTest as `prismlab_<script>`.
-[Tools/README.md](../Tools/README.md) has more details on several of them.
+[Docs/Tools/README.md](Tools/README.md) has more details on several of them.
 
 ## Writing your own tool
 
 - A Python tool goes in `Tools/`, loads [tool_common.py](../Tools/tool_common.py) by path the way the others do (isolated mode keeps `Tools/` off `sys.path`), opens files with an explicit `encoding="utf-8"`, and carries a usage docstring.
 - A pattern rule needs no script: add a `[[regex_rules]]` table to [lint_rules.toml](../Tools/lint_rules.toml) (documented example in its comments).
 - A lint that should run on every check gets a `--selftest`, a CTest entry beside the others in the root `CMakeLists.txt`, and a call in `check.py`'s `lint` step.
-- A generator for reflected data is a metagen generator: see "Make your own" in [Tools/Metagen/README.md](../Tools/Metagen/README.md).
+- A generator for reflected data is a metagen generator: see "Make your own" in [Docs/Metagen/README.md](Metagen/README.md).

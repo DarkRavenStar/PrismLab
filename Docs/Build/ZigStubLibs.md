@@ -7,7 +7,7 @@ Each is 72 bytes: the archive signature `!<arch>\n` followed by one empty symbol
 
 SDL3 (main) asks the linker for the Windows import library `mincore`.
 Zig's bundled MinGW does not ship it, and every function SDL calls from it also resolves from `kernel32`, so an empty library of that name is enough to link.
-[../zig.cmake](../zig.cmake) puts this folder on the library path (`-L`) for the zig toolchain only; no other toolchain reads it.
+[../zig.cmake](../../Cmake/Toolchain/zig.cmake) puts this folder on the library path (`-L`) for the zig toolchain only; no other toolchain reads it.
 
 ## Regenerate
 

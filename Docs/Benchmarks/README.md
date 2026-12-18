@@ -1,6 +1,6 @@
 # PrismLab Benchmarks
 
-Measured Release numbers from the benchmark executables in this repository, run with nothing else on the machine (`MSVC 14.40.33807`, Release `/O2`, Windows x64, RTX 4070, commit `dbf49e77`). Every number below is reproducible from the listed command; detailed per-module tables live in [Docs/Benchmarks/Core.md](Docs/Benchmarks/Core.md), [Docs/Benchmarks/Jobs.md](Docs/Benchmarks/Jobs.md), [Docs/Benchmarks/Material.md](Docs/Benchmarks/Material.md), [Docs/Benchmarks/Render.md](Docs/Benchmarks/Render.md), and [Docs/Benchmarks/Scene.md](Docs/Benchmarks/Scene.md).
+Measured Release numbers from the benchmark executables in this repository, run with nothing else on the machine (`MSVC 14.40.33807`, Release `/O2`, Windows x64, RTX 4070, commit `dbf49e77`). Every number below is reproducible from the listed command; detailed per-module tables live in [Docs/Benchmarks/Core.md](Core.md), [Docs/Benchmarks/Jobs.md](Jobs.md), [Docs/Benchmarks/Material.md](Material.md), [Docs/Benchmarks/Render.md](Render.md), and [Docs/Benchmarks/Scene.md](Scene.md).
 
 ## Build & Verification Matrix
 

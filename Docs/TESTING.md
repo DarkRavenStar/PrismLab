@@ -43,7 +43,7 @@ Then, once per run:
 
 | Step | What it does |
 |---|---|
-| `format` | `clang-format`, then [codeformat](../Tools/CodeFormat/Formatter/README.md), in check mode over `Source`, `tests`, `Tools/Metagen` and `Docs/Style` (the formatter's own sources in `Tools/CodeFormat` are built and tested, not format-checked); differences are a WARN unless `--enforce-format` is given; SKIP when codeformat cannot be built (neither MSVC nor GCC), when it was built with GCC and `clang-format` is not on `PATH`, or with `--format-clang-only` and no `clang-format` |
+| `format` | `clang-format`, then [codeformat](CodeFormat/Formatter.md), in check mode over `Source`, `tests`, `Tools/Metagen` and `Docs/Style` (the formatter's own sources in `Tools/CodeFormat` are built and tested, not format-checked); differences are a WARN unless `--enforce-format` is given; SKIP when codeformat cannot be built (neither MSVC nor GCC), when it was built with GCC and `clang-format` is not on `PATH`, or with `--format-clang-only` and no `clang-format` |
 | `lint` | [check_layers.py](../Tools/check_layers.py) (no link to a higher layer), [check_integration.py](../Tools/check_integration.py) (no bypass of the shared job system or registry), [check_comment_identifiers.py](../Tools/check_comment_identifiers.py) (member names in comments exist), [check_reflected_types.py](../Tools/check_reflected_types.py) (`*Settings`, `*Desc`, `*Stats`, `*Options` structs are reflected), the selftests of `include_order.py`, `window_watch.py` and `wsl_crash_dumps.py`, `include_order.py --check`, [check_doc_links.py](../Tools/check_doc_links.py) (the links of the learning guides), and the rules of [lint_rules.toml](../Tools/lint_rules.toml) run by [lint.py](../Tools/lint.py) (hot-module containers, function length, control nesting, local types, acronym casing, regex rules, anonymous-namespace count) |
 | `tools` | the codeformat golden tests and `test_cli.py`, `Tools/Style/test_golden.py`, `toolchains.py selftest`, `check.py --selftest`, and the unit tests of the VS Code extension in `Tools/CodeFormat/vscode` when Node, npm and its installed packages are present; a host with neither MSVC nor GCC to build codeformat skips its tests (and `test_golden.py` when `clang-format` is not on PATH), names them and runs the rest |
 | `spirv` | `spirv-val` on every SPIR-V blob of the built presets; SKIP without the Vulkan SDK |
@@ -185,7 +185,7 @@ build/msvc/bin/Release/jobs_bench.exe
 | Material compiler | `prismlab_material_bench`, `prismlab_material_dxc_bench` | [Docs/Benchmarks/Material.md](Benchmarks/Material.md) |
 | Renderer | `prismlab_render --scene stress --bench --instances N --frames 200` | [Docs/Benchmarks/Render.md](Benchmarks/Render.md) |
 | Model viewer | `prismlab_render --viewer grid --bench --instances 5000 --frames 600` | [Source/Render/README.md](Modules/Render.md) |
-| metagen | `metagen_bench` | [Tools/Metagen/BENCHMARKS.md](../Tools/Metagen/BENCHMARKS.md) |
+| metagen | `metagen_bench` | [Docs/Metagen/BENCHMARKS.md](Metagen/BENCHMARKS.md) |
 | codeformat | `codeformat_bench` | [Tools/CodeFormat/Formatter/BENCHMARKS.md](../Tools/CodeFormat/Formatter/BENCHMARKS.md) |
 
 How to read the result pages:

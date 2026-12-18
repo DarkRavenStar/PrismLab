@@ -871,7 +871,7 @@ viewer.m_IsTextureCompressionEnabled = false;   // RGBA8 only (golden images)
 render::ViewerSetModel(viewer, model, &jobs);          // blocks are compressed in parallel (chunks of 32 block rows)
 ```
 
-Libraries, all vendored (see [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md)):
+Libraries, all vendored (see [Docs/THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)):
 
 - [bc7enc_rdo](../../ThirdParty/bc7enc_rdo) for BC7, BC4 and BC5 (MIT or public domain).
 - [astcenc](../../ThirdParty/astcenc) 5.3.0 for ASTC 4x4 (Apache-2.0).

@@ -107,7 +107,7 @@ Registration is an explicit function, `MetaRegister_<target>(registry)`, never a
 - Run `python -I Tools/check.py --fast` and open the generated `*.meta.cpp` under the build folder; compare a row with the struct.
 - Add `//[[meta::property[.Transient = true]]]` above a field of a test struct and see the attribute appear in the generated table.
 - Misspell a designator (`.Transiant`) and read the compile error in the generated file.
-- Read [Tools/Metagen/HOW_IT_WORKS.md](../../Tools/Metagen/HOW_IT_WORKS.md) for the cache, the thread pool and the limits.
+- Read [Docs/Metagen/HOW_IT_WORKS.md](../Metagen/HOW_IT_WORKS.md) for the cache, the thread pool and the limits.
 
 ## Without the VS Code extension
 

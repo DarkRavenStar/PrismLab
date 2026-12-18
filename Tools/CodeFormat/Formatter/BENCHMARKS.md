@@ -42,7 +42,7 @@ The clang-cl table is [bench-output-clang-cl.txt](bench-output-clang-cl.txt).
   Annotation (bracket matching and brace classification) takes most of the rest.
   The passes and emit are negligible on typical input.
 - **On-type speed:** `codeformat --server` keeps the token arrays per document and re-lexes only the damaged region.
-  The cost follows the edit, not the file (see [README.md](README.md)).
+  The cost follows the edit, not the file (see [README.md](../../../Docs/CodeFormat/Formatter.md)).
 - **Parallel scaling:** the corpus runs 4x faster with the pool, not 28x.
   50 small files finish in 3 ms single-threaded, so thread start-up (about 20-30 µs each) and the largest file dominate.
   The pool pays off for hundreds of files.

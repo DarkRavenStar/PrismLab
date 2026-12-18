@@ -1,7 +1,7 @@
 # .clang-format -- the automatic part of the PrismLab / kit code style (prismlab/docs/style/README.md).
 # Source of truth: Tools/Style/.clang-format; copies sit at the roots of kit and prismlab (Tools/Style/sync.ps1).
 # Tool: clang-format 19.1.5. Order of tools: clang-format first, then codeformat (Tools/codeformat) for what clang-format cannot do.
-# Every option names the S item it serves; Tools/Style/README.md lists them.
+# Every option names the S item it serves; Docs/Style/Setup.md lists them.
 BasedOnStyle: Microsoft
 Language: Cpp
 Standard: c++20

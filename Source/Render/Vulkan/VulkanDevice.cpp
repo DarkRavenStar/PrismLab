@@ -476,7 +476,7 @@ namespace
 	// Heap slots for CreateBindlessHeap: OffsetAllocator over the slot range, its nodes in our allocator.
 	bool CreateBindlessSlotAllocators(render::vulkan::VulkanDevice& vk)
 	{
-		// The local patch for the allocator callbacks is described in THIRD_PARTY_NOTICES.md.
+		// The local patch for the allocator callbacks is described in Docs/THIRD_PARTY_NOTICES.md.
 		const OffsetAllocator::MemoryCallbacks memory =
 		{
 			.allocate = AllocateFromCore,

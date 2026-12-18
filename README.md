@@ -11,7 +11,7 @@ Author OpenPBR node graphs, compile them live to HLSL (DXIL and SPIR-V), inspect
 - **Two-tier shader compilation (`DXC` + in-process `glslang`)**: fixed renderer shaders compile with DXC to DXIL/SPIR-V at build time, while live MaterialX/OpenPBR graphs compile in-process via `glslang` to SPIR-V on desktop, Android, and OpenHarmony without shipping external compiler binaries.
 - **Dual-backend PBR renderer**: native Vulkan 1.3 (bindless + `DrawIndexedIndirectCount` with automatic fallback tiers) and SDL GPU (D3D12 / Vulkan) behind one device abstraction, featuring a transient-aliasing frame graph, two-phase Hi-Z occlusion culling, IBL, and GPU particles.
 - **Data-oriented C++20 core**: caller-supplied allocators, generational handles, lock-free work-stealing job system, compile-time reflection via `Metagen`, and sanitizer-verified (ASan / UBSan / TSan) multi-compiler builds.
-- **Reproducible benchmarks**: see [BENCHMARKS.md](BENCHMARKS.md) for Release timings, draw-call reduction measurements, and hardware methodology.
+- **Reproducible benchmarks**: see [BENCHMARKS.md](Docs/Benchmarks/README.md) for Release timings, draw-call reduction measurements, and hardware methodology.
 
 ## Quick start
 
@@ -66,7 +66,7 @@ Start the editor once built with the standard CMake commands on Windows (preset 
 
 > **Note on shaders & GPUs:** Live GPU rendering requires DXC (from the Vulkan SDK or `PRISMLAB_DXC`) and a Vulkan 1.3 or Direct3D 12 GPU. On machines without DXC or a supported GPU, shader compilation and GPU tests are skipped cleanly and the editor falls back to a CPU preview (see [Docs/TROUBLESHOOTING.md](Docs/TROUBLESHOOTING.md#shaders-and-the-gpu)).
 
-For Linux, Android, OpenHarmony, Clang, MinGW, Zig, and contributor test commands, see [Docs/BUILDING.md](Docs/BUILDING.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
+For Linux, Android, OpenHarmony, Clang, MinGW, Zig, and contributor test commands, see [Docs/BUILDING.md](Docs/BUILDING.md) and [Docs/CONTRIBUTING.md](Docs/CONTRIBUTING.md).
 
 ## Showcase
 
@@ -153,10 +153,10 @@ Start at [Docs/README.md](Docs/README.md):
 | [Tools](Docs/TOOLS.md) | `Metagen`, `CodeFormat`, cache-line audit, and check scripts |
 | [Troubleshooting](Docs/TROUBLESHOOTING.md) | Common GPU, shader, and toolchain issues |
 | [Architecture](Docs/ARCHITECTURE.md) | Layers, ownership, jobs, reflection, profiling, and frame graph |
-| [Benchmarks](BENCHMARKS.md) | Release performance numbers and methodology |
-| [Contributing](CONTRIBUTING.md) | Multi-compiler checks, formatting, and commit guidelines |
+| [Benchmarks](Docs/Benchmarks/README.md) | Release performance numbers and methodology |
+| [Contributing](Docs/CONTRIBUTING.md) | Multi-compiler checks, formatting, and commit guidelines |
 
 ## Licence
 
 MIT, see [LICENSE](LICENSE).
-Third-party licences and asset credits are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Third-party licences and asset credits are listed in [Docs/THIRD_PARTY_NOTICES.md](Docs/THIRD_PARTY_NOTICES.md).

@@ -44,7 +44,7 @@ allowed = {}
 [local_types]
 allowed = {}
 
-# Hot modules stay data-oriented and lock-free (CONTRIBUTING.md, "Hot modules"): no node-based or type-erased std containers,
+# Hot modules stay data-oriented and lock-free (Docs/CONTRIBUTING.md, "Hot modules"): no node-based or type-erased std containers,
 # no mutex. Test folders are exempt. max_uses caps the cold sites that still use one (per file and name); caps never grow.
 [hot_containers]
 dirs = ["Source/Render", "Source/Core", "Source/Graph", "Source/Scene", "Source/UI", "Source/Undo", "Source/Reflect"]

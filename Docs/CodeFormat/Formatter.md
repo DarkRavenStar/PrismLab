@@ -4,7 +4,7 @@ A small, fast formatter for what `clang-format` cannot do.
 It lexes C++ into structure-of-arrays tokens (kind, offset, length, line).
 It annotates brackets once, lets each pass append edits, and applies all edits in one emit pass.
 It serves the style rules in `Docs/Style/README.md`, such as `(` placement and trailing commas.
-The clang-format half is in [../../Style/README.md](../../Style/README.md).
+The clang-format half is in [../../Style/README.md](../Style/Setup.md).
 
 ## Passes (v1)
 
@@ -97,7 +97,7 @@ A header it cannot read is answered with `E` and ends the process.
 `F` formats a whole text once.
 `O` / `C` / `G` open a document, apply a byte-offset edit and return the edits for a line range.
 Only the damaged tokens are re-lexed, and the file is not annotated.
-A one-line edit in a 238 KB document takes about 27 us in process, see [BENCHMARKS.md](BENCHMARKS.md).
+A one-line edit in a 238 KB document takes about 27 us in process, see [BENCHMARKS.md](../../Tools/CodeFormat/Formatter/BENCHMARKS.md).
 
 ## Adding a pass
 
@@ -142,7 +142,7 @@ Each file uses the nearest `.codeformat` at or above its own folder, or the one 
 `--stdin` looks above `--assume-filename`, and `--server` above the folder it is started in.
 `--no-config` ignores it.
 It is a small YAML subset: `#` comments, `Key: scalar`, one nested key level, and flow lists.
-The rules are written one per key beside `.clang-format`; see [../templates/.codeformat](../Templates/.codeformat).
+The rules are written one per key beside `.clang-format`; see [../templates/.codeformat](../../Tools/CodeFormat/Templates/.codeformat).
 `ParenOwnLine` is `Calls`, `CallsAndDeclarations`, or `Off`; `ExpandInitializer` holds `MinFields` and `MatrixSize`, and giving either switches the pass on; `Enabled: false` in that section switches it off whichever line comes first.
 A key the file leaves out keeps its default: `ParenOwnLine` and `TrailingComma` stay on, every other pass stays off (the old form is the other way round: a pass missing from `passes =` is off).
 The reader is strict: an unknown key, a repeated key, a bad value or a tab in the indentation stops the run with exit code 2 and the line number; a UTF-8 byte order mark at the start is ignored.
@@ -162,7 +162,7 @@ With `KeepAuthorBreaks: true` the pipeline notes, in the original text, each con
 - a method chain with one `.Call()` / `->Call()` per line,
 - a ternary with one arm per line (every `:` at the end of its line, or every `:` at the start of one),
 - a braced list of plain values written over several lines (R8: no nested braces, brackets or comments; the author's rows and a closing `}` on its own line or after the last value are kept, continuation lines one indent in),
-- a lambda written on one line (clang-format would expand it; the author's spacing inside is kept, and so is the call around it when the lambda is the call's only argument, as in `std::views::filter([](int item) { ... })`).
+- a lambda written on one line (clang-format would expand it; the author's spacing inside is kept, and so is the call around it when the lambda is the call's only argument, as in `std::views::filter([](../../Tools/CodeFormat/Formatter/int item) { ... })`).
 
 Constructs are matched by their token sequence, never by line number.
 Anything not recorded is never touched; a construct with a comment inside is not recorded; the same tokens laid out two different ways in one file are ignored. A chain is restored only where the token before and after it match too, so the same tokens inside another statement stay as formatted; a lambda written as a block counts as a second layout of the same tokens.
@@ -190,4 +190,4 @@ Run it on a copy of the files to see how many lines the passes would change.
 - Edits of different passes that would overlap are resolved by skipping the later one.
   A whole-file run repeats the passes (at most 4 times) until none is skipped; a range run applies it the next time.
 - Range mode filters edits by line but still lexes the whole file.
-  See [BENCHMARKS.md](BENCHMARKS.md).
+  See [BENCHMARKS.md](../../Tools/CodeFormat/Formatter/BENCHMARKS.md).

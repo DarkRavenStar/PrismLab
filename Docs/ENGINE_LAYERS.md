@@ -10,7 +10,7 @@ Engine modules generally live under `Source/<Module>` and expose headers as `#in
 |---|---|---|
 | 0 | [core](#core), [platform](#platform), [profile](#profile) | [Core](Modules/Core.md), [Platform](Modules/Platform.md), [Profile](Modules/Profile.md) |
 | 2 | [jobs](#jobs) | [Source/Jobs](Modules/Jobs.md) |
-| 3 | [reflect and metagen](#reflect-and-metagen), [undo](#undo), [compress](#compress) | [Source/Reflect](Modules/Reflect.md), [Tools/Metagen](../Tools/Metagen/README.md), [Source/Undo](Modules/Undo.md), [Source/Compression](Modules/Compress.md) |
+| 3 | [reflect and metagen](#reflect-and-metagen), [undo](#undo), [compress](#compress) | [Source/Reflect](Modules/Reflect.md), [Tools/Metagen](Metagen/README.md), [Source/Undo](Modules/Undo.md), [Source/Compression](Modules/Compress.md) |
 | 4 | [graph](#graph), [ui](#ui) | [Source/Graph](Modules/Graph.md), [Source/UI](Modules/UI.md) |
 | 5 and 6 | [render: device, Vulkan, frame graph](#render-device-vulkan-and-frame-graph), [material](#material), [scene](#scene) | [Source/Render](Modules/Render.md), [Source/Material](Modules/Material.md), [Source/Scene](Modules/Scene.md) |
 | 7 | [the applications](#the-applications) | [Source/Editor](../Source/Editor), [Source/Cli](../Source/Cli) |
@@ -125,7 +125,7 @@ reflect::WriteJSON(text, &transform, *reflect::TypeOf<Transform>(registry));
 ```
 
 Cross builds run a `metagen` built for the build machine ([BUILDING.md](BUILDING.md#android)).
-Read: [Source/Reflect/README.md](Modules/Reflect.md) (every usage, JSON and binary formats), [Tools/Metagen/README.md](../Tools/Metagen/README.md) (tags, command line), [Tools/Metagen/HOW_IT_WORKS.md](../Tools/Metagen/HOW_IT_WORKS.md).
+Read: [Source/Reflect/README.md](Modules/Reflect.md) (every usage, JSON and binary formats), [Docs/Metagen/README.md](Metagen/README.md) (tags, command line), [Docs/Metagen/HOW_IT_WORKS.md](Metagen/HOW_IT_WORKS.md).
 
 ## undo
 

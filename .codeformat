@@ -2,7 +2,7 @@
 # The source is Tools/Style/.codeformat; `python -I Tools/Style/sync.py` copies it to the repository root.
 # The command line reads the nearest .codeformat at or above the folder it runs in; the editor extension reads the one
 # nearest above the source file, and works in a project only when there is one.
-# A key left out keeps the formatter's default; an unknown key stops the run. Keys: Tools/CodeFormat/Formatter/README.md.
+# A key left out keeps the formatter's default; an unknown key stops the run. Keys: Docs/CodeFormat/Formatter.md.
 Version: 1
 ClangFormat: .clang-format
 MaxRounds: 4                        # at most this many clang-format + codeformat rounds until the text stops changing

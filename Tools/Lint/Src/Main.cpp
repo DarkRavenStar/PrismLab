@@ -1,5 +1,5 @@
 // Tools/Lint/Src/Main.cpp
-// prismlab_lint: the C++ engine of the rules of Tools/lint_rules.toml (see Tools/Lint/README.md).
+// prismlab_lint: the C++ engine of the rules of Tools/lint_rules.toml (see Docs/Lint/README.md).
 // Usage: prismlab_lint [--root <repo>] [--config <lint_rules.toml>] [--only a,b] [--file <paths...> | --staged]
 //                      [--update-baseline | --init-baseline | --function-baseline] [--threads N] [--benchmark] [--no-cache]
 //                      [--protocol N] [--version] [--dump]

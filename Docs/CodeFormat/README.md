@@ -21,7 +21,7 @@ Names: the folder, repository, runner and docs are `CodeFormat`; the program `co
 
 | Folder | What |
 |---|---|
-| `formatter/` | the C++ formatter (`README.md` there: passes, CLI, how to add a pass), CMake presets, golden tests; it builds against the header-only helpers of [`Tools/Common`](../Common) (`FileIO.h`, `ParallelFor.h`, `CppScan.h`, `SIMDScan.h`, shared with metagen and prismlab_lint), added as `../../Common` unless a `tools_common` target exists |
+| `formatter/` | the C++ formatter (`README.md` there: passes, CLI, how to add a pass), CMake presets, golden tests; it builds against the header-only helpers of [`Tools/Common`](../../Tools/Common) (`FileIO.h`, `ParallelFor.h`, `CppScan.h`, `SIMDScan.h`, shared with metagen and prismlab_lint), added as `../../Common` unless a `tools_common` target exists |
 | `vscode/` | the extension `codeformat-cpp` (format provider, designated-initializer helpers, meta-tag colouring) |
 | `templates/` | `.codeformat` (the rules, YAML), `.clang-format` (PrismLab style), `include-groups.clang-format.snippet` |
 | `CodeFormat.py`, `CodeFormat.bat` | build / init / format / check / install |
@@ -64,7 +64,7 @@ From the repository root (from elsewhere, give the path to `CodeFormat.bat`):
 
 ## Tests
 
-Steps and expected results: [Docs/MANUAL_TEST.md](Docs/MANUAL_TEST.md).
+Steps and expected results: [Docs/MANUAL_TEST.md](MANUAL_TEST.md).
 The formatter golden tests and `test_cli.py` run offline (`formatter/Tests/Proposed/.clang-format` makes the layout-pass test independent of PrismLab); the extension unit tests that need the program are skipped unless `CODEFORMAT_EXE` is set.
 `npm run test:host` starts a VS Code window, which takes the screen while it runs.
 

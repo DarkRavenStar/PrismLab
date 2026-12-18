@@ -1,4 +1,4 @@
-# Option matrix of the whole tree (Tools/test_matrix.py, Tools/README.md).
+# Option matrix of the whole tree (Tools/test_matrix.py, Docs/Tools/README.md).
 # Columns, tab separated: name, what the row covers, extra cmake arguments (split like a shell line).
 # Each row is configured, built and tested again in build/matrix/<name> of the build folder (the default configuration is build/window).
 # Option names are PrismLab's own (grep "option(" and CACHE STRING in the CMakeLists.txt files); cmake ignores a -D name nothing reads, so keep rows in step with the CMake files.

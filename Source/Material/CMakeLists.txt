@@ -29,7 +29,7 @@ if(PRISMLAB_ENABLE_GLSLANG)
     target_compile_definitions(prismlab_material PRIVATE PRISMLAB_HAS_GLSLANG)
 endif()
 
-# MaterialX 1.39.5 (Apache-2.0, ThirdParty/materialx; THIRD_PARTY_NOTICES.md): MaterialXCore and MaterialXFormat with the
+# MaterialX 1.39.5 (Apache-2.0, ThirdParty/materialx; Docs/THIRD_PARTY_NOTICES.md): MaterialXCore and MaterialXFormat with the
 # pugixml it carries, read and write .mtlx files. Third-party code, compiled without our warning flags, as a static
 # library (MATERIALX_BUILD_SHARED_LIBS stays undefined, so its export macros are empty). Generated.h is configured here
 # the way the upstream CMakeLists does it (version and the versioned namespace MaterialX_v1_39_5).

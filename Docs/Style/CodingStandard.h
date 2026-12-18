@@ -613,7 +613,7 @@ inline u32 SquareExample(u32 value)
 //   (Source/Reflect/MetaTags.h): metagen emits a compile-time check per tag, so a misspelled designator or a
 //   value of the wrong type is a compile error in the generated file, whatever order the designators are written in. The tag
 //   is a //-comment, so every tool may ignore it; the Code Formatter extension colours the tag name, designators and values.
-//   Details and errors: Tools/Metagen/README.md; design: Tools/Metagen/HOW_IT_WORKS.md. The macro form (META_STRUCT / META_PROPERTY) keeps working.
+//   Details and errors: Docs/Metagen/README.md; design: Docs/Metagen/HOW_IT_WORKS.md. The macro form (META_STRUCT / META_PROPERTY) keeps working.
 // Checked by: metagen (designators and value types, at compile time), review.
 //[[meta::struct[.Inspect = true]]]
 struct Light

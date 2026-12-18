@@ -15,7 +15,7 @@
 # - BATCH_SIZE (default REFLECT_METAGEN_BATCH_SIZE): with n > 1 the generated files are not compiled one by one; each
 #   <target>.batch<k>.meta.cpp includes up to n of them and is compiled instead. Every translation unit pays for
 #   parsing Registry.h and the standard headers (about 300 ms with MSVC) and each generated file adds about 3 ms, so a
-#   batch of 16 compiles in about the time of one file (Tools/Metagen/BENCHMARKS.md, "Compile cost"). The generated
+#   batch of 16 compiles in about the time of one file (Docs/Metagen/BENCHMARKS.md, "Compile cost"). The generated
 #   files themselves are unchanged and stay readable; an edit to one header recompiles its batch.
 # - HLSL_HEADER: also writes every //[[meta::struct[.Hlsl = true]]] struct of the target as HLSL into <file name> in the output
 #   folder (the shaders `#include` it, so no GPU struct is copied by hand). The target property METAGEN_OUTPUT_DIRECTORY names that
@@ -23,7 +23,7 @@
 
 
 # 16: a clean build of 1000 tagged headers takes 3.3 s instead of 33 s, an edit of one header 0.74 s instead of 0.87 s
-# (Tools/Metagen/BENCHMARKS.md, "Compile cost").
+# (Docs/Metagen/BENCHMARKS.md, "Compile cost").
 set(REFLECT_METAGEN_BATCH_SIZE "16" CACHE STRING "Generated files per compiled batch file (1 = each file on its own)")
 
 function(metagen_target target)

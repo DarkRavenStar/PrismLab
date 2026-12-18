@@ -78,7 +78,7 @@ The tags are therefore macros that expand to nothing.
   - template member types other than `std::vector` / `std::array`
   - `#if` inside a tagged body
   - unknown `META_*` tags (typos)
-- Most cases have a file in [Tests/Malformed](Tests/Malformed).
+- Most cases have a file in [Tests/Malformed](../../Tools/Metagen/Tests/Malformed).
 - There is no preprocessor, no includes and no AST.
   A member's C++ type is never interpreted by metagen.
   The generated code uses `sizeof` / `decltype` on the member itself.
@@ -106,7 +106,7 @@ The tags are therefore macros that expand to nothing.
   Host builds can build it and run its tests.
 - A cross build to another OS, such as the `android-*` presets, cannot run a target binary.
   It needs a host `METAGEN_EXECUTABLE`, which `Tools/toolchains.py host-metagen` builds and the cross presets receive.
-  Without one the configure stops: every build generates its code ([Reflect documentation](../../Docs/Modules/Reflect.md), "Every build generates its code, cross builds too").
+  Without one the configure stops: every build generates its code ([Reflect documentation](../Modules/Reflect.md), "Every build generates its code, cross builds too").
 
 ### Cache and threads
 

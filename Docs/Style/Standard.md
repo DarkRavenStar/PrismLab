@@ -1,8 +1,8 @@
 # Layout rules of the coding standard
 
-[CodingStandard.h](../../../Docs/Style/CodingStandard.h) and [CodingStandard.cpp](../../../Docs/Style/CodingStandard.cpp) show the layout this configuration produces.
-This folder holds the formatter configuration that produces it: [.clang-format](.clang-format) and [.codeformat](.codeformat).
-The root `.clang-format` (a copy of [../.clang-format](../.clang-format)) is the current layout; this folder holds the older 4-space one.
+[CodingStandard.h](CodingStandard.h) and [CodingStandard.cpp](CodingStandard.cpp) show the layout this configuration produces.
+This folder holds the formatter configuration that produces it: [.clang-format](../../Tools/Style/Standard/.clang-format) and [.codeformat](../../Tools/Style/Standard/.codeformat).
+The root `.clang-format` (a copy of [../.clang-format](../../Tools/Style/.clang-format)) is the current layout; this folder holds the older 4-space one.
 The files here differ from it in many options; some are listed below.
 
 ## clang-format options
@@ -28,7 +28,7 @@ Both files share these settings:
 ## Layout that needs codeformat
 
 clang-format cannot produce these.
-The [codeformat](../../CodeFormat/Formatter/README.md) keys in [.codeformat](.codeformat) switch on the passes that do.
+The [codeformat](../CodeFormat/Formatter.md) keys in [.codeformat](../../Tools/Style/Standard/.codeformat) switch on the passes that do.
 
 | Key | Layout | What clang-format does instead |
 |---|---|---|
@@ -38,7 +38,7 @@ The [codeformat](../../CodeFormat/Formatter/README.md) keys in [.codeformat](.co
 | `BlankBetweenBlocks: true` | one blank line after the closing `}` of an `if`/`for`/`while`/`switch`/`try` block when another statement follows in the same scope (not before `else`, `case`, a closing brace or a preprocessor line) | keeps whatever blank lines exist |
 | `ExpandInitializer` (`MinFields: 3`, `MatrixSize: 4`) | a designated initializer with 3 or more fields, or a nested one, is always multi-line; an N x N list of plain values (`MatrixSize`) is written one row per line | keeps it on one line if it fits |
 
-Golden tests: `layout_brace`, `layout_blank` and `layout_expand` in [../../CodeFormat/Formatter/Tests](../../CodeFormat/Formatter/Tests).
+Golden tests: `layout_brace`, `layout_blank` and `layout_expand` in [../../CodeFormat/Formatter/Tests](../../Tools/CodeFormat/Formatter/Tests).
 This configuration does not enable the `OneOperandPerLine` and `KeepAuthorBreaks` options.
 
 ## Running

@@ -2181,7 +2181,7 @@ namespace prismlint
 						out.m_Failures.push_back
 						(
 							path + ":" + std::to_string(use.m_Line) + ": std::" + use.m_Name +
-							" is banned in hot modules (see CONTRIBUTING.md)"
+							" is banned in hot modules (see Docs/CONTRIBUTING.md)"
 						);
 					}
 				}
