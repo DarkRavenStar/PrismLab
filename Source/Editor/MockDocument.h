@@ -64,9 +64,9 @@ namespace editor
 			return MockNodeTypes();
 		}
 
-		u32 AddNode(u32 kind, ui::Vec2 position) override;
+		u32 AddNode(u32 nodeType, ui::Vec2 position) override;
 
-		u32 AddLinkedNode(u32 kind, ui::Vec2 position, u32 fromSocket) override;
+		u32 AddLinkedNode(u32 nodeType, ui::Vec2 position, u32 fromSocket) override;
 
 		u32 AddReroute(ui::Vec2 position, ui::SocketType type) override;
 
@@ -179,7 +179,7 @@ namespace editor
 		};
 
 		// The row changes of an edit, called inside its EditScope. `kindIndex` is a valid index of MockNodeTypes().
-		u32 AppendNode(u32 kindIndex, ui::Vec2 position);
+		u32 AppendNode(u32 nodeTypeIndex, ui::Vec2 position);
 
 		// Appends the sockets and the node of `rows`; `typeIndex` is ui::INVALID_INDEX for a reroute. Returns the node.
 		u32 AppendRows(const NodeRows& rows, u32 typeIndex);

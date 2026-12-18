@@ -412,7 +412,16 @@ namespace editor
 			return true;
 		}
 
-		return RecreateMSDFVulkanPipeline(host.m_Vulkan, colorFormat, rotation);
+		const bool isReady = RecreateMSDFVulkanPipeline(host.m_Vulkan, colorFormat, rotation);
+
+		// Without a pipeline the pass records nothing, and the quads of the connected fonts would be drawn by the plain ImGui
+		// pipeline, which reads the distance field as a colour: the fonts go back to the normal text until the host is rebuilt.
+		if (!isReady)
+		{
+			host.m_IsActive = false;
+		}
+
+		return isReady;
 	}
 
 	void ShutdownMSDFTextHost(editor::MSDFTextHost& host)

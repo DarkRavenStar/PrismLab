@@ -1,3 +1,7 @@
+// Source/Editor/EditorHostSupport.h
+// Host argument parsing and touch input helpers.
+// USAGE: ParseOptionsReflected(registry, argc, argv, options, arguments, &exitCode);
+
 #pragma once
 #include "SDL3/SDL.h"
 #include "imgui.h"

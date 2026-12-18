@@ -301,8 +301,8 @@ namespace
 			.m_Name = "Node: Bypass selection",
 			.m_Shortcut = "M",
 			.m_Tooltip =
-			"Toggle the bypass mark of the selected nodes: the cards are dimmed; the compiled material does "
-						 "not change yet (M).",
+			"Bypass the selected nodes: the cards are dimmed and the compiled material passes each matching input "
+						 "through (M).",
 		},
 		{
 			.m_Command = Command::FRAME_SELECTION,
@@ -1460,19 +1460,19 @@ namespace
 		return rows;
 	}
 
-	// One filter pass over the kinds counts every category (`filter` null: no filter).
+	// One filter pass over the types counts every category (`filter` null: no filter).
 	void CountLibraryCategories(
-		const std::vector<editor::NodeType>& kinds,
+		const std::vector<editor::NodeType>& nodeTypes,
 		const char* filter,
 		u32 (&counts)[LIBRARY_CATEGORY_SLOTS]
 	)
 	{
-		for (const editor::NodeType& kind : kinds)
+		for (const editor::NodeType& nodeType : nodeTypes)
 		{
-			const u32 slot = static_cast<u32>(kind.m_Category);
+			const u32 slot = static_cast<u32>(nodeType.m_Category);
 
 			if (slot < LIBRARY_CATEGORY_SLOTS &&
-				(filter == nullptr || editor::TypeMatches(kind, filter)))
+				(filter == nullptr || editor::TypeMatches(nodeType, filter)))
 			{
 				++counts[slot];
 			}
@@ -1480,7 +1480,7 @@ namespace
 	}
 
 	// The tooltip of the library row just drawn; its 512-byte text is formatted only for the row under the pointer.
-	void DrawLibraryTooltip(const editor::NodeType& kind)
+	void DrawLibraryTooltip(const editor::NodeType& nodeType)
 	{
 		if (!ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
 		{
@@ -1493,7 +1493,7 @@ namespace
 			tooltip,
 			sizeof(tooltip),
 			"%s\nClick to add it at the centre of the graph view, or drag it onto the graph.",
-			kind.m_Description
+			nodeType.m_Description
 		);
 
 		ui::ItemTooltip(tooltip);
@@ -1539,7 +1539,7 @@ namespace
 		return isOpen;
 	}
 
-	static void DrawLibraryRow(editor::Workspace& workspace, const editor::NodeType& kind, u32 i)
+	static void DrawLibraryRow(editor::Workspace& workspace, const editor::NodeType& nodeType, u32 i)
 	{
 		ImGui::PushID(static_cast<int>(i));
 		const ImVec2 rowMin = ImGui::GetCursorScreenPos();
@@ -1550,31 +1550,31 @@ namespace
 			const u32 node = workspace.m_Document->AddNode(i, workspace.m_GraphCenterWorld);
 
 			SelectOnly(workspace, node);
-			editor::LogToWorkspace(workspace, editor::LogLevel::INFO, "Added %s", kind.m_Name);
+			editor::LogToWorkspace(workspace, editor::LogLevel::INFO, "Added %s", nodeType.m_Name);
 		}
 
 		if (ImGui::BeginDragDropSource(ImGuiDragDropFlags_SourceAllowNullID))
 		{
 			ImGui::SetDragDropPayload("NODE_TYPE", &i, sizeof(i));
-			ImGui::TextUnformatted(kind.m_Name);
+			ImGui::TextUnformatted(nodeType.m_Name);
 			ImGui::EndDragDropSource();
 		}
 
-		DrawLibraryTooltip(kind);
+		DrawLibraryTooltip(nodeType);
 		ImDrawList* rowDrawList = ImGui::GetWindowDrawList();
 		const f32 centerY = rowMin.y + ui::Scaled(ROW_HEIGHT - 2.0f) * 0.5f;
 		rowDrawList->AddText
 		(
 			ImVec2(rowMin.x + 12.0f, centerY - ImGui::GetFontSize() * 0.5f),
 			ui::ThemeColor(ui::ColorRole::TEXT),
-			kind.m_Name
+			nodeType.m_Name
 		);
 
 		f32 dotX = rowMin.x + rowWidth - 10.0f;
 
-		for (std::size_t o = kind.m_Outputs.size(); o-- > 0;)
+		for (std::size_t o = nodeType.m_Outputs.size(); o-- > 0;)
 		{
-			DrawDot(rowDrawList, ImVec2(dotX, centerY), 3.5f, ui::SocketColor(kind.m_Outputs[o].m_Type));
+			DrawDot(rowDrawList, ImVec2(dotX, centerY), 3.5f, ui::SocketColor(nodeType.m_Outputs[o].m_Type));
 
 			dotX -= 11.0f;
 		}
@@ -1603,9 +1603,10 @@ namespace
 		ui::ItemTooltip("List only the nodes whose name, category or description contains this text; letter case is ignored.");
 
 		ImGui::Spacing();
-		const std::vector<editor::NodeType>& kinds = workspace.m_Document->NodeTypes();
+		const std::vector<editor::NodeType>& nodeTypes = workspace.m_Document->NodeTypes();
 		const bool isFiltering = workspace.m_LibraryFilter[0] != '\0';
-		static const ui::NodeCategory CATEGORY_ORDER[] =
+		// LAYOUT is left out on purpose: only the Reroute has it, and it is not offered in the Library.
+		static constexpr ui::NodeCategory CATEGORY_ORDER[] =
 		{
 			ui::NodeCategory::INPUT,
 			ui::NodeCategory::TEXTURE,
@@ -1616,10 +1617,15 @@ namespace
 			ui::NodeCategory::OUTPUT,
 		};
 
+		static_assert(
+			std::size(CATEGORY_ORDER) + 1 == static_cast<std::size_t>(ui::NodeCategory::COUNT),
+			"a new node category must be added to CATEGORY_ORDER or be left out on purpose, like LAYOUT"
+		);
+
 		ImGui::BeginChild("##library_list", ImVec2(0, 0), ImGuiChildFlags_None);
 
 		u32 categoryCounts[LIBRARY_CATEGORY_SLOTS] = {};
-		CountLibraryCategories(kinds, isFiltering ? workspace.m_LibraryFilter : nullptr, categoryCounts);
+		CountLibraryCategories(nodeTypes, isFiltering ? workspace.m_LibraryFilter : nullptr, categoryCounts);
 
 		for (ui::NodeCategory category : CATEGORY_ORDER)
 		{
@@ -1638,17 +1644,17 @@ namespace
 				continue;
 			}
 
-			for (u32 i = 0; i < kinds.size(); ++i)
+			for (u32 i = 0; i < nodeTypes.size(); ++i)
 			{
-				const editor::NodeType& kind = kinds[i];
+				const editor::NodeType& nodeType = nodeTypes[i];
 
-				if (kind.m_Category != category ||
-					(isFiltering && !editor::TypeMatches(kind, workspace.m_LibraryFilter)))
+				if (nodeType.m_Category != category ||
+					(isFiltering && !editor::TypeMatches(nodeType, workspace.m_LibraryFilter)))
 				{
 					continue;
 				}
 
-				DrawLibraryRow(workspace, kind, i);
+				DrawLibraryRow(workspace, nodeType, i);
 			}
 
 			ImGui::TreePop();
@@ -1782,7 +1788,7 @@ namespace
 
 	static void DrawInspectorIntValue(editor::Workspace& workspace, const ui::SocketRow& socket, u32 socketIndex)
 	{
-		int value = static_cast<int>(socket.m_Value);
+		int value = ui::SocketValueToInteger(socket.m_Value);
 		const ui::ValueDragInput dragInput = ui::BeginValueDragWidget();
 		const bool isDragged = ImGui::DragInt("##i", &value);
 		RecordInspectorSocket(workspace, socketIndex, 0);
@@ -2134,11 +2140,11 @@ namespace
 			ImGui::PopStyleColor();
 		}
 
-		const u32 kind = workspace.m_Document->NodeTypeIndex(node);
+		const u32 nodeType = workspace.m_Document->NodeTypeIndex(node);
 
-		if (kind != ui::INVALID_INDEX)
+		if (nodeType != ui::INVALID_INDEX)
 		{
-			ImGui::TextDisabled("%s", workspace.m_Document->NodeTypes()[kind].m_Description);
+			ImGui::TextDisabled("%s", workspace.m_Document->NodeTypes()[nodeType].m_Description);
 		}
 
 		ImGui::Spacing();
@@ -2180,7 +2186,6 @@ namespace
 			ImVec2(imageOrigin.x + size.x, imageOrigin.y + size.y)
 		);
 
-		title = "renderer";
 		const bool isShaderNotReady = slot.m_MaterialProgramState == render::MaterialProgramState::COMPILING ||
 			slot.m_MaterialProgramState == render::MaterialProgramState::FAILED;
 		const editor::MaterialResult* material = workspace.m_Document->Material();
@@ -2693,10 +2698,19 @@ namespace
 	{
 		if (ImGui::BeginDragDropTarget())
 		{
-			if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("NODE_TYPE"))
+			const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("NODE_TYPE");
+			// the payload comes from the Library of the document that was open at the start of the drag
+			const int payloadBytes = static_cast<int>(sizeof(u32));
+			const bool isPayloadWhole = payload != nullptr && payload->DataSize == payloadBytes;
+			u32 nodeType = ui::INVALID_INDEX;
+
+			if (isPayloadWhole)
 			{
-				u32 kind = 0;
-				std::memcpy(&kind, payload->Data, sizeof(kind));
+				std::memcpy(&nodeType, payload->Data, sizeof(nodeType));
+			}
+
+			if (nodeType < workspace.m_Document->NodeTypes().size())
+			{
 				const ui::Vec2 world = ScreenToWorld
 				(
 					workspace.m_Canvas.m_View,
@@ -2704,14 +2718,14 @@ namespace
 					FromImVec2(ImGui::GetIO().MousePos)
 				);
 
-				const u32 node = workspace.m_Document->AddNode(kind, world);
+				const u32 node = workspace.m_Document->AddNode(nodeType, world);
 				SelectOnly(workspace, node);
 				editor::LogToWorkspace
 				(
 					workspace,
 					editor::LogLevel::INFO,
 					"Added %s",
-					workspace.m_Document->NodeTypes()[kind].m_Name
+					workspace.m_Document->NodeTypes()[nodeType].m_Name
 				);
 			}
 
@@ -2909,13 +2923,13 @@ namespace
 		bool filterByLink,
 		u32 linkType,
 		bool fromOutput,
-		const std::vector<editor::NodeType>& kinds,
+		const std::vector<editor::NodeType>& nodeTypes,
 		std::vector<u32>& hits
 	)
 	{
-		for (u32 i = 0; i < kinds.size(); ++i)
+		for (u32 i = 0; i < nodeTypes.size(); ++i)
 		{
-			const bool matchesQuery = editor::TypeMatches(kinds[i], workspace.m_SearchQuery);
+			const bool matchesQuery = editor::TypeMatches(nodeTypes[i], workspace.m_SearchQuery);
 
 			if (!matchesQuery)
 			{
@@ -2926,7 +2940,7 @@ namespace
 
 			if (!acceptsLink)
 			{
-				acceptsLink = TypeAcceptsLink(kinds[i], linkType, fromOutput, view);
+				acceptsLink = TypeAcceptsLink(nodeTypes[i], linkType, fromOutput, view);
 			}
 
 			if (acceptsLink)
@@ -3010,13 +3024,13 @@ namespace
 
 	static void DrawSearchRow(
 		editor::Workspace& workspace,
-		const std::vector<editor::NodeType>& kinds,
+		const std::vector<editor::NodeType>& nodeTypes,
 		const std::vector<u32>& hits,
 		u32 row,
 		i32& chosen
 	)
 	{
-		const editor::NodeType& kind = kinds[hits[row]];
+		const editor::NodeType& nodeType = nodeTypes[hits[row]];
 		ImGui::PushID(static_cast<int>(row));
 		const ImVec2 origin = ImGui::GetCursorScreenPos();
 
@@ -3031,14 +3045,14 @@ namespace
 			chosen = static_cast<i32>(row);
 		}
 
-		ui::ItemTooltip(kind.m_Description);
+		ui::ItemTooltip(nodeType.m_Description);
 		ImDrawList* drawList = ImGui::GetWindowDrawList();
 		const f32 centerY = origin.y + ui::Scaled(ROW_HEIGHT - 2.0f) * 0.5f;
 		drawList->AddRectFilled
 		(
 			ImVec2(origin.x + 6.0f, centerY - 5.0f),
 			ImVec2(origin.x + 16.0f, centerY + 5.0f),
-			ui::NodeCategoryColor(kind.m_Category),
+			ui::NodeCategoryColor(nodeType.m_Category),
 			3.0f
 		);
 
@@ -3046,10 +3060,10 @@ namespace
 		(
 			ImVec2(origin.x + 26.0f, centerY - ImGui::GetFontSize() * 0.5f),
 			ui::ThemeColor(ui::ColorRole::TEXT),
-			kind.m_Name
+			nodeType.m_Name
 		);
 
-		const char* cat = ui::NodeCategoryName(kind.m_Category);
+		const char* cat = ui::NodeCategoryName(nodeType.m_Category);
 		drawList->AddText
 		(
 			ImVec2
@@ -3066,14 +3080,14 @@ namespace
 
 	static void AddSearchedNode(
 		editor::Workspace& workspace,
-		const std::vector<editor::NodeType>& kinds,
+		const std::vector<editor::NodeType>& nodeTypes,
 		const std::vector<u32>& hits,
 		i32 chosen,
 		bool filterByLink,
 		bool fromOutput
 	)
 	{
-		const u32 kindIndex = hits[static_cast<u32>(chosen)];
+		const u32 nodeTypeIndex = hits[static_cast<u32>(chosen)];
 		ui::Vec2 position = workspace.m_SearchWorldPosition;
 		position.y -= 20.0f;
 
@@ -3082,10 +3096,10 @@ namespace
 			position.x -= ui::NODE_WIDTH;
 		}
 
-		const u32 node = workspace.m_Document->AddLinkedNode(kindIndex, position, workspace.m_SearchFromSocket);
+		const u32 node = workspace.m_Document->AddLinkedNode(nodeTypeIndex, position, workspace.m_SearchFromSocket);
 
 		SelectOnly(workspace, node);
-		editor::LogToWorkspace(workspace, editor::LogLevel::INFO, "Added %s", kinds[kindIndex].m_Name);
+		editor::LogToWorkspace(workspace, editor::LogLevel::INFO, "Added %s", nodeTypes[nodeTypeIndex].m_Name);
 	}
 
 	void DrawSearchPopup(editor::Workspace& workspace)
@@ -3104,11 +3118,11 @@ namespace
 
 		ResolveSearchLink(workspace, view, filterByLink, linkType, linkDisplayType, fromOutput);
 
-		const std::vector<editor::NodeType>& kinds = workspace.m_Document->NodeTypes();
+		const std::vector<editor::NodeType>& nodeTypes = workspace.m_Document->NodeTypes();
 		std::vector<u32>& hits = workspace.m_SearchHits;
 		hits.clear();
 
-		CollectSearchHits(workspace, view, filterByLink, linkType, fromOutput, kinds, hits);
+		CollectSearchHits(workspace, view, filterByLink, linkType, fromOutput, nodeTypes, hits);
 
 		const ImVec2 mouse = ImGui::GetIO().MousePos;
 
@@ -3132,7 +3146,7 @@ namespace
 
 			for (u32 row = first; row < hits.size() && row < first + SEARCH_VISIBLE_ROWS; ++row)
 			{
-				DrawSearchRow(workspace, kinds, hits, row, chosen);
+				DrawSearchRow(workspace, nodeTypes, hits, row, chosen);
 			}
 
 			if (hits.empty())
@@ -3147,7 +3161,7 @@ namespace
 
 			if (chosen >= 0)
 			{
-				AddSearchedNode(workspace, kinds, hits, chosen, filterByLink, fromOutput);
+				AddSearchedNode(workspace, nodeTypes, hits, chosen, filterByLink, fromOutput);
 				keepOpen = false;
 			}
 
@@ -4287,7 +4301,11 @@ namespace
 			return;
 		}
 
-		if (!ImGui::IsPopupOpen(RECOVERY_POPUP_TITLE))
+		// Escape counts only for an offer the user has seen: in the frame the offer opens, the same key press may have just
+		// closed the question about the open document.
+		const bool wasOfferShown = ImGui::IsPopupOpen(RECOVERY_POPUP_TITLE);
+
+		if (!wasOfferShown)
 		{
 			ImGui::OpenPopup(RECOVERY_POPUP_TITLE);
 		}
@@ -4311,6 +4329,8 @@ namespace
 		const bool isDiscardPressed = ImGui::Button("Discard");
 		ui::ItemTooltip("Do not ask about these changes again. The autosave file stays.");
 
+		const bool isEscapePressed = wasOfferShown && ImGui::IsKeyPressed(ImGuiKey_Escape, false);
+
 		// Both answers change the list `offer` is in: nothing reads it from here on.
 		if (isRecoverPressed)
 		{
@@ -4322,7 +4342,7 @@ namespace
 			DiscardRecoveryOffer(workspace);
 			ImGui::CloseCurrentPopup();
 		}
-		else if (ImGui::IsKeyPressed(ImGuiKey_Escape, false))
+		else if (isEscapePressed)
 		{
 			// Dismiss for this session; keep the recovery record for the next launch.
 			workspace.m_Autosave.m_RecoveryOffers.erase(workspace.m_Autosave.m_RecoveryOffers.begin());
@@ -4340,6 +4360,12 @@ namespace
 		{
 			if (!TourNext(workspace.m_Tour, *workspace.m_Document))
 			{
+				// no reason: the tour has fewer steps than asked for, which is not an error
+				if (workspace.m_Tour.m_Error.empty())
+				{
+					break;
+				}
+
 				editor::LogToWorkspace
 				(
 					workspace,
@@ -4349,10 +4375,7 @@ namespace
 					workspace.m_Tour.m_Error.c_str()
 				);
 
-				if (!workspace.m_Tour.m_Error.empty()) // empty: the tour has fewer steps than asked for
-				{
-					workspace.m_StartupFailure = workspace.m_Log.back().m_Text;
-				}
+				workspace.m_StartupFailure = workspace.m_Log.back().m_Text;
 				break;
 			}
 		}
@@ -4554,10 +4577,21 @@ namespace editor
 
 	void LogToWorkspace(editor::Workspace& workspace, editor::LogLevel level, const char* format, ...)
 	{
-		char text[256];
 		std::va_list args;
 		va_start(args, format);
-		std::vsnprintf(text, sizeof(text), format, args);
+		std::va_list copy;
+		va_copy(copy, args);
+		const int length = std::vsnprintf(nullptr, 0, format, copy);
+		va_end(copy);
+		std::string text;
+
+		if (length >= 0)
+		{
+			text.resize(static_cast<size_t>(length) + 1);
+			std::vsnprintf(text.data(), text.size(), format, args);
+			text.resize(static_cast<size_t>(length));
+		}
+
 		va_end(args);
 
 		workspace.m_Log.push_back({ .m_Level = level, .m_Text = text });

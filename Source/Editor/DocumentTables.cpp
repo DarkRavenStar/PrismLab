@@ -199,7 +199,7 @@ namespace editor
 	u32 CreateNode(
 		DocumentTables& tables,
 		const ui::NodeRow& row,
-		u32 kind,
+		u32 nodeType,
 		const std::vector<ui::SocketRow>& outputs,
 		const std::vector<ui::SocketRow>& inputs,
 		const std::vector<graph::SocketTypeID>* outputTypes,
@@ -230,7 +230,7 @@ namespace editor
 		}
 
 		graph::NodeDesc desc;
-		desc.m_Type = kind;
+		desc.m_Type = nodeType;
 		desc.m_InputTypes = resolvedInputTypes;
 		desc.m_OutputTypes = resolvedOutputTypes;
 		graph::NodeHandle node;
@@ -260,7 +260,7 @@ namespace editor
 		tables.m_Sidecar.m_Nodes[node.m_Index].m_Key = ++tables.m_LastNodeKey;
 		tables.m_Sidecar.m_Nodes[node.m_Index].m_OutputCount = static_cast<u16>(outputs.size());
 		tables.m_Sidecar.m_Nodes[node.m_Index].m_InputCount = static_cast<u16>(inputs.size());
-		tables.m_Sidecar.m_NodeTypes[node.m_Index] = kind;
+		tables.m_Sidecar.m_NodeTypes[node.m_Index] = nodeType;
 
 		for (u32 slot = 0; slot < outputs.size(); ++slot)
 		{
@@ -644,17 +644,17 @@ namespace editor
 	// ---- Edits -----------------------------------------------------------------------------------------------------------
 	// Each edit is one undo step: BeginStep, the graph edits (they join the open step), the sidecar records, EndStep.
 
-	u32 AddNode(DocumentTables& tables, u32 kindIndex, ui::Vec2 pos)
+	u32 AddNode(DocumentTables& tables, u32 nodeTypeIndex, ui::Vec2 pos)
 	{
-		if (kindIndex >= tables.m_Types->size())
+		if (nodeTypeIndex >= tables.m_Types->size())
 		{
-			// an unknown kind name gives an invalid kind index: refuse it, do not read past the table
+			// an unknown type name gives an invalid type index: refuse it, do not read past the table
 			return ui::INVALID_INDEX;
 		}
 
-		const NodeRows rows = BuildNodeRows((*tables.m_Types)[kindIndex], pos);
+		const NodeRows rows = BuildNodeRows((*tables.m_Types)[nodeTypeIndex], pos);
 		undo::BeginStep(tables.m_Graph.m_History, "Add node");
-		const u32 slot = CreateNodeFromRows(tables, rows, kindIndex);
+		const u32 slot = CreateNodeFromRows(tables, rows, nodeTypeIndex);
 		EndEditStep(tables);
 		BumpRevision(tables);
 
@@ -774,14 +774,14 @@ namespace editor
 		return result;
 	}
 
-	u32 AddLinkedNode(DocumentTables& tables, u32 kindIndex, ui::Vec2 pos, u32 fromSocket)
+	u32 AddLinkedNode(DocumentTables& tables, u32 nodeTypeIndex, ui::Vec2 pos, u32 fromSocket)
 	{
 		EnsureView(tables);
 
-		if (kindIndex >= tables.m_Types->size() ||
+		if (nodeTypeIndex >= tables.m_Types->size() ||
 			fromSocket >= tables.m_View.m_SocketHandles.size())
 		{
-			return AddNode(tables, kindIndex, pos);
+			return AddNode(tables, nodeTypeIndex, pos);
 		}
 
 		// Adding the node rebuilds the view: the dragged socket is found again by its handle.
@@ -789,7 +789,7 @@ namespace editor
 		// the steps of AddNode and Connect join this one
 		undo::BeginStep(tables.m_Graph.m_History, "Add node");
 
-		const u32 node = AddNode(tables, kindIndex, pos);
+		const u32 node = AddNode(tables, nodeTypeIndex, pos);
 		const ui::GraphView view = MakeGraphView(tables);
 		u32 draggedSocket = ui::INVALID_INDEX;
 
@@ -809,7 +809,7 @@ namespace editor
 		if (isRefused && !undo::IsStepOpen(tables.m_Graph.m_History))
 		{
 			// A refused link cancels the whole open step, the node with it: add the node alone.
-			return AddNode(tables, kindIndex, pos);
+			return AddNode(tables, nodeTypeIndex, pos);
 		}
 
 		// A step that could not be cancelled is still open and holds the node: it is closed like any other.
@@ -856,7 +856,10 @@ namespace editor
 
 			for (u32 f : frames)
 			{
-				tables.m_Sidecar.m_Frames[f].m_Position = tables.m_Sidecar.m_Frames[f].m_Position + delta;
+				if (f < tables.m_Sidecar.m_Frames.size())
+				{
+					tables.m_Sidecar.m_Frames[f].m_Position = tables.m_Sidecar.m_Frames[f].m_Position + delta;
+				}
 			}
 
 			RecordFrames(tables, beforeFrames, beforeTitles);

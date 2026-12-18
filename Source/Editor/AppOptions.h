@@ -73,7 +73,11 @@ namespace editor
 		META_PROPERTY(tooltip = "Comma separated node indices to select on the first frame")
 		std::string m_SelectNodes;
 
-		META_PROPERTY(tooltip = "Open this popup on the first frames: palette or search")
+		META_PROPERTY
+		(
+			tooltip = "Open on the first frames: framegraph, history, model-viewer, model-viewer-graph, palette, performance, "
+					  "search, stress, stress-3d, stress-viewport"
+		)
 		std::string m_OpenPanel;
 
 		META_PROPERTY(min = 0.0f, tooltip = "Canvas zoom on the first frame, 0 = default")

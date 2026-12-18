@@ -19,7 +19,7 @@ TEST_CASE("FrameSequenceFailureSurvivesLazyInitialization")
 	CHECK_FALSE(editor::QueueSequenceFrame(writer, nullptr, "", 1, 1));
 	SDL_Surface* surface = SDL_CreateSurface(1, 1, SDL_PIXELFORMAT_RGBA32);
 	REQUIRE(surface != nullptr);
-	CHECK_FALSE(editor::QueueSequenceSurface(writer, surface, "", 1, 1));
+	CHECK_FALSE(editor::QueueSequenceSurface(writer, surface, "frame_sequence_failure_", 1, 1));
 	CHECK_FALSE(editor::FinishFrameSequence(writer));
 }
 

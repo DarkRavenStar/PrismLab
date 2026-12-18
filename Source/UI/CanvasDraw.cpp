@@ -174,7 +174,7 @@ namespace
 			{
 				m_GpuBatchFirst = index;
 				m_GpuBatchCommand =
-					AddGPUCommand(ui::CanvasGPUCommand{ .m_Kind = ui::CanvasGPUCommandKind::NODES, .m_First = index });
+					AddGPUCommand(ui::CanvasGPUCommand{ .m_Type = ui::CanvasGPUCommandType::NODES, .m_First = index });
 			}
 
 			m_GpuBatchEnd = index + 1;
@@ -551,7 +551,7 @@ namespace
 		{
 			if (painter.m_GpuScene->m_View.m_ShowsGrid != 0)
 			{
-				painter.AddGPUCommand(ui::CanvasGPUCommand{ .m_Kind = ui::CanvasGPUCommandKind::GRID });
+				painter.AddGPUCommand(ui::CanvasGPUCommand{ .m_Type = ui::CanvasGPUCommandType::GRID });
 			}
 
 			return;
@@ -907,7 +907,7 @@ namespace
 
 		if (socket.m_Type == ui::SocketType::INT)
 		{
-			std::snprintf(text, sizeof(text), "%d", static_cast<int>(socket.m_Value));
+			std::snprintf(text, sizeof(text), "%d", ui::SocketValueToInteger(socket.m_Value));
 		}
 		else
 		{
@@ -2034,7 +2034,7 @@ namespace
 		if (painter.IsGPU() && !graphView.m_Links.empty())
 		{
 			painter.AddGPUCommand(ui::CanvasGPUCommand{
-				.m_Kind = ui::CanvasGPUCommandKind::WIRES,
+				.m_Type = ui::CanvasGPUCommandType::WIRES,
 				.m_Count = static_cast<u32>(graphView.m_Links.size()),
 			});
 		}
@@ -2284,14 +2284,14 @@ namespace
 		return map.m_Origin + (world - map.m_World.min) * map.m_Scale;
 	}
 
-	enum class OverlayButtonKind : u8
+	enum class OverlayButtonType : u8
 	{
 		ZOOM_IN,
 		ZOOM_OUT,
 		FIT,
 	};
 
-	void DrawOverlayButton(const Painter& painter, const ui::Rect& rect, OverlayButtonKind kind, bool isHovered)
+	void DrawOverlayButton(const Painter& painter, const ui::Rect& rect, OverlayButtonType nodeType, bool isHovered)
 	{
 		const ImVec2 a = ToImVec2(rect.min);
 		const ImVec2 b = ToImVec2(rect.max);
@@ -2311,13 +2311,13 @@ namespace
 		const f32 iconHalfSize = painter.Px(OVERLAY_ICON_HALF_SIZE);
 		const f32 iconThickness = painter.Px(OVERLAY_ICON_THICKNESS);
 
-		if (kind == OverlayButtonKind::ZOOM_IN ||
-			kind == OverlayButtonKind::ZOOM_OUT) // plus, minus
+		if (nodeType == OverlayButtonType::ZOOM_IN ||
+			nodeType == OverlayButtonType::ZOOM_OUT) // plus, minus
 		{
 			painter.m_DrawList
 				->AddLine(ImVec2(c.x - iconHalfSize, c.y), ImVec2(c.x + iconHalfSize, c.y), iconColor, iconThickness);
 
-			if (kind == OverlayButtonKind::ZOOM_IN)
+			if (nodeType == OverlayButtonType::ZOOM_IN)
 			{
 				painter.m_DrawList
 					->AddLine(ImVec2(c.x, c.y - iconHalfSize), ImVec2(c.x, c.y + iconHalfSize), iconColor, iconThickness);
@@ -2979,7 +2979,7 @@ namespace
 	{
 		if (socket.m_Type == ui::SocketType::INT)
 		{
-			std::snprintf(text, capacity, "%d", static_cast<int>(socket.m_Value));
+			std::snprintf(text, capacity, "%d", ui::SocketValueToInteger(socket.m_Value));
 		}
 		else
 		{
@@ -3000,7 +3000,11 @@ namespace
 
 		if (isNewNumber)
 		{
-			ReportValue(canvasState, edit.m_Socket, socket.m_Type == ui::SocketType::INT ? std::round(parsed) : parsed, events);
+			// a whole number is cut to the i32 range, as the field shows it
+			const f32 reported =
+				socket.m_Type == ui::SocketType::INT ? static_cast<f32>(ui::SocketValueToInteger(std::round(parsed))) : parsed;
+
+			ReportValue(canvasState, edit.m_Socket, reported, events);
 		}
 	}
 
@@ -4245,11 +4249,11 @@ namespace
 	{
 		const OverlayRects& overlays = frame.m_Overlays;
 		DrawStatusPill(painter, frame.m_State);
-		DrawOverlayButton(painter, overlays.m_ZoomInButton, OverlayButtonKind::ZOOM_IN, frame.m_IsOverZoomIn);
+		DrawOverlayButton(painter, overlays.m_ZoomInButton, OverlayButtonType::ZOOM_IN, frame.m_IsOverZoomIn);
 
-		DrawOverlayButton(painter, overlays.m_ZoomOutButton, OverlayButtonKind::ZOOM_OUT, frame.m_IsOverZoomOut);
+		DrawOverlayButton(painter, overlays.m_ZoomOutButton, OverlayButtonType::ZOOM_OUT, frame.m_IsOverZoomOut);
 
-		DrawOverlayButton(painter, overlays.m_FitButton, OverlayButtonKind::FIT, frame.m_IsOverFitButton);
+		DrawOverlayButton(painter, overlays.m_FitButton, OverlayButtonType::FIT, frame.m_IsOverFitButton);
 	}
 
 	// Draws the canvas inside its clip rectangle: grid, frames, links, cards, live link, overlays.
@@ -4346,7 +4350,7 @@ namespace
 		drawList->PopClipRect();
 	}
 
-	// The tooltip of a hovered socket: its type, name, kind and how to unlink it.
+	// The tooltip of a hovered socket: its type, name, type and how to unlink it.
 	void ShowSocketTooltip(const ui::CanvasState& canvasState, const ui::GraphView& graphView)
 	{
 		CORE_ASSERT(canvasState.m_HoveredSocket < graphView.m_Sockets.size());

@@ -396,6 +396,34 @@ TEST_CASE("OutlinerUndoBackToTheSavedSceneIsNotUnsaved")
 	std::filesystem::remove(SCENE_PATH);
 }
 
+TEST_CASE("OutlinerFailedAddKeepsUndoHistory")
+{
+	editor::OutlinerPanel panel;
+	const scene::NodeHandle node = editor::OutlinerAddNode(panel, {}, "first");
+	editor::OutlinerBeginRename(panel, node);
+	std::snprintf(panel.m_RenameBuffer, sizeof(panel.m_RenameBuffer), "%s", "second");
+	REQUIRE(editor::OutlinerCommitRename(panel));
+	const scene::NodeHandle staleParent = { .m_Index = node.m_Index, .m_Generation = node.m_Generation + 1 };
+	CHECK(editor::OutlinerAddNode(panel, staleParent, "child").m_Generation == 0);
+	REQUIRE(editor::OutlinerUndo(panel));
+	scene::NodeRecord record;
+	REQUIRE(scene::GetNodeRecord(panel.m_Scene, node, record));
+	CHECK(record.m_Name == "first");
+}
+
+TEST_CASE("OutlinerRefusesToTruncateALongUtf8Name")
+{
+	editor::OutlinerPanel panel;
+	const std::string name = std::string(sizeof(panel.m_RenameBuffer) - 2, 'a') + "\xc3\xa9";
+	const scene::NodeHandle node = editor::OutlinerAddNode(panel, {}, name);
+	editor::OutlinerBeginRename(panel, node);
+	CHECK(panel.m_Renaming.m_Generation == 0);
+	CHECK(!editor::OutlinerCommitRename(panel));
+	scene::NodeRecord record;
+	REQUIRE(scene::GetNodeRecord(panel.m_Scene, node, record));
+	CHECK(record.m_Name == name);
+}
+
 // The panel writes back the local transform and the visibility only, so the links to the model have no editor.
 TEST_CASE("OutlinerShowsImportLinksReadOnly")
 {

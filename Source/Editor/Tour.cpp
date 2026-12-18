@@ -436,6 +436,16 @@ namespace
 		{
 			const editor::TourStep& step = file.m_Steps[i];
 			const std::string where = "step " + std::to_string(i) + " (" + step.m_Title + "): ";
+
+			const bool placesNode =
+				step.m_Command == editor::TourCommand::ADD_NODE || step.m_Command == editor::TourCommand::MOVE_NODE;
+			const bool positionIsFinite = std::isfinite(step.m_Position[0]) && std::isfinite(step.m_Position[1]);
+
+			if (placesNode && !positionIsFinite)
+			{
+				return fail(where + "m_Position must be finite");
+			}
+
 			const bool needsNode = step.m_Command == editor::TourCommand::CONNECT ||
 				step.m_Command == editor::TourCommand::SET_VALUE ||
 				step.m_Command == editor::TourCommand::MOVE_NODE ||

@@ -291,8 +291,10 @@ namespace ui
 		}
 
 		// refuse an unreadable or oversized file before allocating anything for it
+		// the path is UTF-8 text, so it is read as UTF-8 and not as the narrow code page of the system
 		std::error_code sizeError;
-		const std::uintmax_t fileBytes = std::filesystem::file_size(path, sizeError);
+		const std::filesystem::path filePath(reinterpret_cast<const char8_t*>(path.c_str()));
+		const std::uintmax_t fileBytes = std::filesystem::file_size(filePath, sizeError);
 
 		if (sizeError || fileBytes > MAX_MSDF_ATLAS_CACHE_BYTES)
 		{

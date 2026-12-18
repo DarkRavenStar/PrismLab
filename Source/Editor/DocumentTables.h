@@ -32,7 +32,7 @@ namespace editor
 		}
 
 		core::StdVector<ui::NodeRow> m_Nodes; // by node slot
-		core::StdVector<u32> m_NodeTypes; // by node slot: catalogue index or ui::NONE
+		core::StdVector<u32> m_NodeTypes; // by node slot: catalogue index or ui::INVALID_INDEX
 		core::StdVector<ui::SocketRow> m_Sockets; // by socket slot
 		core::StdVector<ui::FrameRow> m_Frames;
 		std::vector<std::string> m_FrameTitles;
@@ -176,7 +176,7 @@ namespace editor
 	NodeSettings StoredNodeSettings(const DocumentTables& tables, u32 node);
 
 	// By node slot (the handle index of the graph node), which does not move when the view list has nodes the description
-	// skips (a reroute has no catalogue kind). A default width stays 0 here, for the file.
+	// skips (a reroute has no catalogue type). A default width stays 0 here, for the file.
 	NodeSettings StoredNodeSettingsOfSlot(const DocumentTables& tables, u32 slot);
 
 	// ---- Building and loading (no undo entries; follow with ResetDocumentHistory) ----------------------------------------------
@@ -200,7 +200,7 @@ namespace editor
 	(
 		DocumentTables& tables,
 		const ui::NodeRow& row,
-		u32 kind,
+		u32 nodeType,
 		const std::vector<ui::SocketRow>& outputs,
 		const std::vector<ui::SocketRow>& inputs,
 		const std::vector<graph::SocketTypeID>* outputTypes = nullptr,
@@ -242,9 +242,9 @@ namespace editor
 	);
 
 	// ---- Edits: the behaviour of the IDocument functions of the same names -------------------------------------------------------
-	u32 AddNode(DocumentTables& tables, u32 kind, ui::Vec2 pos);
+	u32 AddNode(DocumentTables& tables, u32 nodeType, ui::Vec2 pos);
 
-	u32 AddLinkedNode(DocumentTables& tables, u32 kind, ui::Vec2 pos, u32 fromSocket);
+	u32 AddLinkedNode(DocumentTables& tables, u32 nodeType, ui::Vec2 pos, u32 fromSocket);
 
 	u32 AddReroute(DocumentTables& tables, ui::Vec2 pos, ui::SocketType type);
 

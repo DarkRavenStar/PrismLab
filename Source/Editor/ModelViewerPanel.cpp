@@ -102,8 +102,15 @@ namespace
 
 			if (ImGui::Selectable(names[entry].c_str(), selected))
 			{
-				index = static_cast<i32>(entry);
-				editor::JoinAssetPath(folder, names[entry].c_str(), path, editor::ASSET_PATH_CAPACITY);
+				MARK_UNUSED(editor::SelectAssetFile
+				(
+					folder,
+					names[entry].c_str(),
+					static_cast<i32>(entry),
+					index,
+					path,
+					editor::ASSET_PATH_CAPACITY
+				));
 			}
 
 			ui::ItemTooltip(tooltip);
@@ -283,18 +290,28 @@ namespace editor
 		std::error_code error;
 		const std::filesystem::path folderPath(reinterpret_cast<const char8_t*>(folder));
 
-		for (const auto& entry : std::filesystem::directory_iterator(folderPath, error))
+		std::filesystem::directory_iterator entry(folderPath, error);
+
+		for (; entry != std::filesystem::directory_iterator(); entry.increment(error))
 		{
-			if (!entry.is_regular_file(error))
+			// a failed construction leaves the end iterator; a failed increment sets the error: stop on either
+			if (error)
+			{
+				break;
+			}
+
+			std::error_code statusError;
+
+			if (!entry->is_regular_file(statusError))
 			{
 				continue;
 			}
 
-			const std::string extension = LowercaseExtension(entry.path());
+			const std::string extension = LowercaseExtension(entry->path());
 
 			if (std::find(extensions.begin(), extensions.end(), extension) != extensions.end())
 			{
-				names.push_back(ToUTF8(entry.path().filename()));
+				names.push_back(ToUTF8(entry->path().filename()));
 			}
 		}
 
@@ -306,6 +323,22 @@ namespace editor
 		const int written = std::snprintf(out, capacity, "%s/%s", folder, name);
 
 		return written > 0 && static_cast<u32>(written) < capacity;
+	}
+
+	bool SelectAssetFile(const char* folder, const char* name, i32 selectedIndex, i32& index, char* path, u32 capacity)
+	{
+		char candidate[ASSET_PATH_CAPACITY];
+		const u32 candidateCapacity = std::min(capacity, ASSET_PATH_CAPACITY);
+
+		if (!JoinAssetPath(folder, name, candidate, candidateCapacity))
+		{
+			return false;
+		}
+
+		CopyText(path, capacity, candidate);
+		index = selectedIndex;
+
+		return true;
 	}
 
 	static bool DrawPicturePane(ModelViewerPanel& panel)

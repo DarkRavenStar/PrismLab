@@ -26,7 +26,7 @@ namespace editor
 	{
 		std::string m_CacheDirectory;
 		render::TextureCodecSupport m_Support;
-		render::CompressionQuality m_Quality;
+		render::CompressionQuality m_Quality = render::CompressionQuality::BALANCED;
 	};
 
 	using ModelImportFunction =

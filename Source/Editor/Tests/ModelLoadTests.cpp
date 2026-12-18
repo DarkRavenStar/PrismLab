@@ -15,27 +15,40 @@ namespace
 		std::atomic<bool> m_IsStarted{ false };
 		std::atomic<bool> m_IsOpen{ false };
 		std::atomic<bool> m_ShouldSucceed{ true };
+		std::atomic<bool> m_HasTimedOut{ false };
+		std::atomic<bool> m_HasFinished{ false }; // the import functor returned
 	};
+
+	// The longest a test waits for a job thread before it fails instead of hanging until the test timeout.
+	constexpr std::chrono::seconds GATE_WAIT_LIMIT{ 10 };
 
 	bool GatedImport(const char*, render::ModelAsset&, render::GltfReport&, void* userData)
 	{
 		ImportGate& gate = *static_cast<ImportGate*>(userData);
 		gate.m_IsStarted.store(true, std::memory_order_release);
+		const auto deadline = std::chrono::steady_clock::now() + GATE_WAIT_LIMIT;
 
-		while (!gate.m_IsOpen.load(std::memory_order_acquire))
+		while (!gate.m_IsOpen.load(std::memory_order_acquire) && std::chrono::steady_clock::now() < deadline)
 		{
 			std::this_thread::yield();
 		}
+
+		gate.m_HasTimedOut.store(!gate.m_IsOpen.load(std::memory_order_acquire), std::memory_order_release);
+		gate.m_HasFinished.store(true, std::memory_order_release);
 
 		return gate.m_ShouldSucceed.load(std::memory_order_acquire);
 	}
 
 	void WaitForImportStart(const ImportGate& gate)
 	{
-		while (!gate.m_IsStarted.load(std::memory_order_acquire))
+		const auto deadline = std::chrono::steady_clock::now() + GATE_WAIT_LIMIT;
+
+		while (!gate.m_IsStarted.load(std::memory_order_acquire) && std::chrono::steady_clock::now() < deadline)
 		{
 			std::this_thread::yield();
 		}
+
+		REQUIRE(gate.m_IsStarted.load(std::memory_order_acquire));
 	}
 
 	void UpdateUntilTerminal(editor::ModelLoad& load, jobs::JobSystem& system)
@@ -109,6 +122,9 @@ TEST_CASE("model load shutdown waits for its held import")
 	);
 
 	editor::ShutdownModelLoad(load, system);
+	// shutdown returned only after the held import did: a shutdown that stopped waiting would leave this false
+	CHECK(gate.m_HasFinished.load(std::memory_order_acquire));
+	CHECK(!gate.m_HasTimedOut.load(std::memory_order_acquire));
 	jobs::Wait(system, opened);
 	CHECK(load.m_Stage == editor::ModelLoadStage::IDLE);
 }

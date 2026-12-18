@@ -4,7 +4,7 @@ This is a source-based starting inventory, not proof that every editor feature w
 
 ## Controls found in editor source
 
-This section lists 124 ImGui calls with a literal label in `Source/Editor`, at the line numbers of this commit; the numbers drift when the files change, so search for the label.
+This section lists 142 ImGui calls in `Source/Editor` and `Source/UI` (124 with a literal label in `Source/Editor`, plus 18 more: Library, Inspector, Graph, viewport, tour and modal controls, the canvas hit area and colour picker, and the reflected Inspector fields), at the line numbers of this commit; the numbers drift when the files change, so search for the label. A label of `(dynamic)` is built at run time. Not counted: the status bar, the self-test caption bar and `render::DrawStatsWindow` (no caller), which draw text only.
 
 ### FrameGraphPanel.cpp
 
@@ -13,30 +13,30 @@ This section lists 124 ImGui calls with a literal label in `Source/Editor`, at t
 
 ### ModelViewerPanel.cpp
 
-- [x] `InvisibleButton` `##picture_camera` (line 120): `ModelViewerPictureDragOrbitsAndKeepsTheWindow`, `ModelViewerPictureWheelZoomsWithoutScrolling`, `ModelViewerPictureDoubleClickGoesBackToTheFirstView`
-- [ ] `BeginCombo` `Type` (line 155): none
-- [ ] `ColorEdit4` `Colour` (line 182): none
-- [ ] `DragFloat` `Intensity` (line 187): none
-- [ ] `SliderFloat` `Azimuth` (line 191): none
-- [ ] `SliderFloat` `Elevation` (line 194): none
-- [ ] `SliderFloat` `Distance` (line 200): none
-- [ ] `SliderFloat` `Cone` (line 207): none
-- [ ] `Checkbox` `Casts shadows` (line 213): none
-- [ ] `CollapsingHeader` `Lights` (line 221): none
-- [ ] `Checkbox` `Use the model's lights` (line 229): none
-- [ ] `Checkbox` `##enabled` (line 238): none
-- [ ] `Checkbox` `Shadows` (line 254): none
-- [ ] `SliderFloat` `Depth bias (texels)` (line 257): none
-- [ ] `SliderFloat` `Normal bias (texels)` (line 261): none
-- [ ] `SliderInt` `Filter radius (texels)` (line 265): none
-- [ ] `InputText` `Model folder` (line 363): none
-- [ ] `InputText` `Environment folder` (line 379): none
-- [ ] `RadioButton` `Model materials` (line 397): none
-- [ ] `RadioButton` `Open material graph` (line 400): none
-- [ ] `SliderFloat` `Exposure` (line 405): none
-- [ ] `SliderFloat` `Environment rotation` (line 409): none
-- [ ] `Checkbox` `Orbit` (line 413): none
-- [ ] `Begin` `Model Viewer` (line 427): none
+- [x] `InvisibleButton` `##picture_camera` (line 127): `ModelViewerPictureDragOrbitsAndKeepsTheWindow`, `ModelViewerPictureWheelZoomsWithoutScrolling`, `ModelViewerPictureDoubleClickGoesBackToTheFirstView`
+- [ ] `BeginCombo` `Type` (line 162): none
+- [ ] `ColorEdit4` `Colour` (line 189): none
+- [ ] `DragFloat` `Intensity` (line 194): none
+- [ ] `SliderFloat` `Azimuth` (line 198): none
+- [ ] `SliderFloat` `Elevation` (line 201): none
+- [ ] `SliderFloat` `Distance` (line 207): none
+- [ ] `SliderFloat` `Cone` (line 214): none
+- [ ] `Checkbox` `Casts shadows` (line 220): none
+- [ ] `CollapsingHeader` `Lights` (line 228): none
+- [ ] `Checkbox` `Use the model's lights` (line 236): none
+- [ ] `Checkbox` `##enabled` (line 245): none
+- [ ] `Checkbox` `Shadows` (line 261): none
+- [ ] `SliderFloat` `Depth bias (texels)` (line 264): none
+- [ ] `SliderFloat` `Normal bias (texels)` (line 268): none
+- [ ] `SliderInt` `Filter radius (texels)` (line 272): none
+- [ ] `InputText` `Model folder` (line 396): none
+- [ ] `InputText` `Environment folder` (line 412): none
+- [ ] `RadioButton` `Model materials` (line 430): none
+- [ ] `RadioButton` `Open material graph` (line 433): none
+- [ ] `SliderFloat` `Exposure` (line 438): none
+- [ ] `SliderFloat` `Environment rotation` (line 442): none
+- [ ] `Checkbox` `Orbit` (line 446): none
+- [ ] `Begin` `Model Viewer` (line 460): none
 
 ### OutlinerPanel.cpp
 
@@ -57,8 +57,8 @@ This section lists 124 ImGui calls with a literal label in `Source/Editor`, at t
 - [ ] `Button` `Replace file` (line 661): none
 - [ ] `Button` `Cancel##save` (line 669): none
 - [ ] `InputText` `##path` (line 679): none
-- [ ] `Begin` `Outliner` (line 1072): none
-- [ ] `InvisibleButton` `##root-drop` (line 1112): none
+- [ ] `Begin` `Outliner` (line 1079): none
+- [ ] `InvisibleButton` `##root-drop` (line 1119): none
 
 ### PerformancePanel.cpp
 
@@ -98,9 +98,12 @@ This section lists 124 ImGui calls with a literal label in `Source/Editor`, at t
 - [ ] `BeginMenu` `Help` (line 1271): none
 - [ ] `MenuItem` `Command palette...` (line 1273): none
 - [ ] `BeginMenu` `Tours` (line 1283): none
+- [ ] `TreeNodeEx` `(dynamic)` (line 1520): Library category header, collapsible; none
 - [ ] `Selectable` `##kind` (line 1548): none
 - [ ] `Begin` `Library` (line 1587): none
 - [ ] `DragFloat` `##v` (line 1702): none
+- [ ] `BeginPopupContextItem` `(dynamic)` (line 1715): Inspector field context menu; none
+- [ ] `MenuItem` `(dynamic)` (line 1720): Inspector field context menu, reset one component; none
 - [ ] `MenuItem` `Reset to default` (line 1727): none
 - [ ] `ColorEdit3` `##c` (line 1747): none
 - [ ] `Checkbox` `##b` (line 1772): none
@@ -114,42 +117,63 @@ This section lists 124 ImGui calls with a literal label in `Source/Editor`, at t
 - [x] `Button` `Reset all inputs` (line 2035): `Reset all inputs restores every changed input as one undo step` (SelfTest.cpp)
 - [ ] `CollapsingHeader` `Outputs` (line 2056): none
 - [ ] `Begin` `Inspector` (line 2094): none
-- [ ] `Begin` `Viewport` (line 2338): none
-- [ ] `Begin` `Log` (line 2395): none
-- [ ] `SmallButton` `Clear` (line 2402): none
-- [x] `MenuItem` `Reset to default` (line 2644): `right-click on a field resets it from the menu` (SelfTest.cpp)
-- [ ] `MenuItem` `Reset all inputs` (line 2656): none
-- [ ] `MenuItem` `Add node...` (line 2724): none
-- [ ] `MenuItem` `Bypass` (line 2741): none
-- [ ] `MenuItem` `Frame selection` (line 2749): none
-- [ ] `MenuItem` `Preview this node` (line 2757): none
-- [ ] `MenuItem` `Cut` (line 2769): none
-- [ ] `MenuItem` `Copy` (line 2777): none
-- [ ] `MenuItem` `Paste` (line 2785): none
-- [ ] `MenuItem` `Duplicate` (line 2793): none
-- [ ] `MenuItem` `Delete` (line 2801): none
-- [ ] `MenuItem` `Delete and reconnect` (line 2809): none
-- [ ] `Begin` `##add_node_search` (line 3123): none
-- [ ] `Begin` `Preferences` (line 3186): none
-- [ ] `Checkbox` `Idle power-save (15 FPS when idle)` (line 3193): none
-- [ ] `Checkbox` `Performance HUD` (line 3200): none
-- [ ] `SliderFloat` `##ui_scale` (line 3213): none
-- [ ] `Button` `Reset` (line 3224): none
-- [ ] `Begin` `##command_palette` (line 3387): none
-- [ ] `Begin` `History` (line 3707): none
-- [ ] `Button` `Save first` (line 3904): none
-- [ ] `Button` `Discard and start` (line 3916): none
-- [ ] `Button` `Cancel` (line 3926): none
-- [ ] `Button` `Return to the tour` (line 3983): none
-- [ ] `Button` `Back` (line 3996): none
-- [ ] `Begin` `Tour` (line 4079): none
-- [ ] `Button` `Cancel the tour` (line 4089): none
-- [ ] `Button` `Save` (line 4245): none
-- [ ] `Button` `Discard` (line 4254): none
-- [ ] `Button` `Cancel` (line 4261): none
-- [ ] `Button` `Recover` (line 4307): none
-- [ ] `Button` `Discard` (line 4311): none
-- [ ] `Selectable` `##path` (line 4613): none
+- [ ] `Begin` `Viewport` (line 2337): none
+- [ ] `InvisibleButton` `##viewport_input` (line 2380): Viewport panel mouse input; none
+- [ ] `Begin` `Log` (line 2394): none
+- [ ] `SmallButton` `Clear` (line 2401): none
+- [ ] `MenuItem` `(dynamic)` (line 2638): graph value-field context menu, reset one component (tooltip "Put this component back to the default of its node type."); none
+- [x] `MenuItem` `Reset to default` (line 2643): `right-click on a field resets it from the menu` (SelfTest.cpp)
+- [ ] `MenuItem` `Reset all inputs` (line 2655): none
+- [ ] `MenuItem` `Add node...` (line 2723): none
+- [ ] `MenuItem` `Bypass` (line 2740): none
+- [ ] `MenuItem` `Frame selection` (line 2748): none
+- [ ] `MenuItem` `Preview this node` (line 2756): none
+- [ ] `MenuItem` `Cut` (line 2768): none
+- [ ] `MenuItem` `Copy` (line 2776): none
+- [ ] `MenuItem` `Paste` (line 2784): none
+- [ ] `MenuItem` `Duplicate` (line 2792): none
+- [ ] `MenuItem` `Delete` (line 2800): none
+- [ ] `MenuItem` `Delete and reconnect` (line 2808): none
+- [ ] `Begin` `Graph` (line 2822): the node canvas window; none
+- [ ] `Begin` `##add_node_search` (line 3122): none
+- [ ] `Begin` `Preferences` (line 3185): none
+- [ ] `Checkbox` `Idle power-save (15 FPS when idle)` (line 3192): none
+- [ ] `Checkbox` `Performance HUD` (line 3199): none
+- [ ] `SliderFloat` `##ui_scale` (line 3212): none
+- [ ] `Button` `Reset` (line 3223): none
+- [ ] `InputInt` `Autosave (seconds, 0 = off)` (line 3233): Preferences, typed or +/- step; none
+- [ ] `Begin` `##command_palette` (line 3386): none
+- [ ] `Begin` `History` (line 3706): none
+- [ ] `BeginPopupModal` `Start the tour?` (line 3896): modal frame, its three buttons have rows above; none
+- [ ] `Button` `Save first` (line 3903): none
+- [ ] `Button` `Discard and start` (line 3915): none
+- [ ] `Button` `Cancel` (line 3925): none
+- [ ] `Button` `Return to the tour` (line 3982): none
+- [ ] `Button` `Back` (line 3995): none
+- [ ] `Button` `Start` (line 4007): tour player, one call: the label switches between Start and Next; none
+- [ ] `Begin` `Tour` (line 4078): none
+- [ ] `Button` `Cancel the tour` (line 4088): none
+- [ ] `Button` `Close` (line 4109): tour player, one call: the label switches between Stop and Close; none
+- [ ] `BeginPopupModal` `Unsaved changes` (line 4203): modal frame (title is a constant), its Save, Discard and Cancel buttons have rows above; none
+- [ ] `Button` `Save` (line 4244): none
+- [ ] `Button` `Discard` (line 4253): none
+- [ ] `Button` `Cancel` (line 4260): none
+- [ ] `BeginPopupModal` `Recover last session` (line 4294): modal frame (title is a constant), its Recover and Discard buttons have rows above; none
+- [ ] `Button` `Recover` (line 4306): none
+- [ ] `Button` `Discard` (line 4310): none
+- [ ] `Selectable` `##path` (line 4623): none
+
+### CanvasDraw.cpp (Source/UI)
+
+- [ ] `ColorPicker3` `##color` (line 3042): colour picker popup of a card swatch: none
+- [ ] `InvisibleButton` `##node_canvas` (line 3205): canvas hit area, every canvas gesture starts here: none
+
+### Inspector.cpp (Source/UI)
+
+- [ ] `DragScalar` `##v` (line 278): reflected integer field (Outliner record: Model Instance, Source Node): none
+- [ ] `DragFloat` `##v` (line 1702): reflected float field (`NodeSettings` Width): none
+- [ ] `DragScalarN` `##v` (line 389): reflected float array (Outliner Position, Rotation, Scale): none
+- [ ] `TreeNodeEx` `(dynamic)` (line 586): reflected group header (Local transform of the Outliner record): none
 
 ## Listed gestures and shortcuts
 
@@ -198,12 +222,31 @@ These are the gesture rows in `Shortcuts.cpp`; command-defined shortcuts also re
 - [x] Viewer: Wheel - Zoom: ModelViewerPictureWheelZoomsWithoutScrolling
 - [x] Viewer: Double-click - Return to the first view: ModelViewerPictureDoubleClickGoesBackToTheFirstView
 
+## Keys and gestures outside the shortcuts table
+
+The rows above come from `Shortcuts.cpp`. These exist in the code and are not in that table.
+
+- [ ] Key: Android and OHOS back key - closes the top popup, else asks to quit (`HandleBackKey`, `EditorHost.cpp`): none
+- [ ] Key: ImGui keyboard navigation - Tab, arrows, Enter and Space on widgets (`NavEnableKeyboard`, `EditorHost.cpp`; the Graph window sets `NoNavInputs`): none
+- [ ] Graph: Drag the end of an existing link (press an occupied input) - Move or remove that link: none
+- [ ] Graph: Drop a new link on empty canvas - Opens the add-node search with that socket: none
+- [ ] Graph: Overlay buttons zoom in, zoom out and Fit (bottom corner of the canvas; View > Zoom controls and status hides them): none
+- [ ] Graph: Drag near the canvas edge - Edge pan while a move, box or link drag is held (after `EDGE_PAN_DELAY_SECONDS`): none
+- [ ] Graph: Press and drag a number field - Change the value (the Shift and double-click rows above are the variants): none
+- [ ] Graph: Press a frame header - Select the frame with its nodes and drag them: none
+- [ ] Library: Click a row - Add the node at the view centre; drag a row onto the graph also adds it: none
+- [ ] Library: Click a category header - Collapse or expand it: none
+- [ ] Outliner: Click select, Ctrl+click add or remove, expand arrow, double-click rename, right-click menu, drag to re-parent or to root, visibility checkbox: individual cases are listed above.
+- [ ] Viewport (material preview): Left drag turns the shape, wheel zooms, middle drag pans, double-click resets (`ControlPreviewView`, `ViewportSlot.h`): none
+- [ ] Touch: Long press (500 ms) - Same as a right click (`TOUCH_LONG_PRESS_MILLISECONDS`, `TouchGestures.h`): none
+- [ ] Docking: Drag a window tab to move, split or tab a panel; `imgui.ini` keeps the layout (View > Reset panel layout restores it): none
+- [ ] Windows: Close box of Preferences, Keyboard shortcuts, the add-node search and the command palette (`Begin(..., &open)`): none
+
 ## Other existing interaction coverage
 
 - [x] Graph zoom, pan, selection, links and node fields: individually named above where the full gesture is covered by `Source/Editor/SelfTest.cpp`.
 - [x] Outliner visibility: `OutlinerVisibilityCheckboxTakesTheClick`.
 - [x] Keyboard shortcuts window: `F1OpensTheKeyboardShortcutsWindow`.
-- [ ] Flow graph controls: none mapped.
 - [ ] Frame graph controls: none mapped.
 - [ ] Complete dynamic menus and reflected property controls: none mapped.
 
@@ -250,6 +293,7 @@ A command's menu item and palette entry are separate interaction paths. Unless a
 - [ ] Menu `Model Viewer, Outliner and lights` (Help > Tours): none
 - [ ] Menu `Renderer stress and Frame Graph` (Help > Tours): none
 - [ ] Menu `Complete Feature Showcase` (Help > Tours): none
+- [ ] Menu `Editor graph features` (Help > Tours, the tenth bundled tour, `all_features.tour.json`): none; it has no palette command
 - [ ] Menu `Bundled Examples`, each of the five `.mtlx` files (File menu): none
 
 - [x] Palette `Edit: Undo` (Ctrl+Z): `palette: Edit: Undo` (SelfTest.cpp)
@@ -306,7 +350,7 @@ A command's menu item and palette entry are separate interaction paths. Unless a
 - [x] File > Open recent, each path: `ARecentPathWithTwoHashSignsIsShownWholeAndCanBeChosen` (path menu item interaction).
 - [ ] Model Viewer > Model and Environment: built-in choice and each scanned file: none
 - [ ] Model Viewer > Lights: expand section and each light; per-light controls appear according to light type: none
-- [ ] Library: search field, category selectors, each node type and drag-to-canvas: none
+- [ ] Library: search field, collapsible category headers, each node type (click adds it at the view centre, drag onto the graph also adds it): none
 - [ ] Inspector: expand Node, Inputs and Outputs; reflected `NodeSettings` fields Show Thumbnail, Is Bypassed, Is Collapsed, Is Active and Width: none
 - [ ] Inspector: each node-type input (scalar, vector components, colour, boolean, integer and enum), and linked-input disabled state: none
 - [x] Inspector: reset one input and reset all inputs: `the Inspector's reset button restores the default, undo brings the value back`; `Reset all inputs restores every changed input as one undo step` (SelfTest.cpp).
@@ -317,9 +361,52 @@ A command's menu item and palette entry are separate interaction paths. Unless a
 - [ ] Tour: the `Start`, `Next`, `Back`, `Stop` and `Close` buttons, return, cancel and discard/save choices: none as a complete group; tour state is tested by named cases in `HistoryTourTests.cpp`.
 - [ ] Search and command palette: text entry, result selection, Up/Down and Enter: none
 - [ ] Native file dialogs and their open/save/import/export answers: none
-- [ ] Flow graph-specific controls: none; no flow-graph-specific panel was identified in `Source/Editor` during this pass.
 
 The `none` entries remain unproven: they need interaction tests for the individual UI paths, including conditional controls and dynamic items. Some underlying document and tour operations have unit coverage, but those tests do not establish that their controls route input correctly. This inventory still needs a manual audit of custom canvas widgets and reflected scene fields; it is not an exhaustive proof.
+
+## Command-line options
+
+The editor's options are the reflected struct `AppOptions` (`Source/Editor/AppOptions.h`); each field is the flag `--app.<name>`, and the older spelling in brackets, `(alias ...)`, is an alias. `--help` lists them with their tooltips, and an unknown flag is an error. A packaged app also reads extra arguments from `arguments.txt` (`EditorHost.cpp`). None of these is exercised by a tour; `tour-path`, `tour-step-count` and `tour-frame-prefix` play tours, and `open-panel` and `scene` share names with the tour fields.
+
+- [ ] `--app.is-smoke-run` (alias `--smoke`)
+- [ ] `--app.is-self-test` (alias `--selftest`)
+- [ ] `--app.self-test-frame-prefix` (alias `--selftest-frames`)
+- [ ] `--app.should-start-profiler` (alias `--profile`)
+- [ ] `--app.zone-summary-path` (alias `--zone-summary`)
+- [ ] `--app.screenshot-path` (alias `--screenshot`)
+- [ ] `--app.tour-frame-prefix` (alias `--tour-frames`)
+- [ ] `--app.screenshot-after-frames` (alias `--after`)
+- [ ] `--app.size` (alias `--size`)
+- [ ] `--app.ui-scale` (alias `--ui-scale`)
+- [ ] `--app.is-fullscreen` (alias `--fullscreen`)
+- [ ] `--app.should-report-timing` (alias `--report-timing`)
+- [ ] `--app.should-show-performance-hud` (alias `--perf-hud`)
+- [ ] `--app.should-disable-frame-limit` (alias `--no-frame-limit`)
+- [ ] `--app.scene` (alias `--scene`)
+- [ ] `--app.renderer-name` (alias `--renderer`)
+- [ ] `--app.demo-name` (alias `--demo`)
+- [ ] `--app.select-nodes` (alias `--select`)
+- [ ] `--app.open-panel` (alias `--open`)
+- [ ] `--app.zoom` (alias `--zoom`)
+- [ ] `--app.focus-node` (alias `--focus`)
+- [ ] `--app.should-reset-layout` (alias `--reset-layout`)
+- [ ] `--app.worker-thread-count` (alias `--jobs`)
+- [ ] `--app.tour-path` (alias `--tour`)
+- [ ] `--app.import-path` (alias `--import`)
+- [ ] `--app.tour-step-count` (alias `--tour-steps`)
+- [ ] `--help` and the errors for unknown flags (`reflect::CommandLine`)
+- [ ] Environment variables: `PRISMLAB_MODELS` and `PRISMLAB_ENVIRONMENTS` (start folders of the Model Viewer, `ModelViewerPanel.cpp`), `PRISMLAB_CPU_CANVAS` (draw the canvas on the CPU, `EditorHost.cpp`), `PRISMLAB_PLANNED_BARRIERS` (`0` disables planned barriers, `Source/Render/Device.cpp`)
+- [ ] The separate `prismlab_cli` tool (`Source/Cli/CLIOptions.h`): `--cli.import-mtlx`, `--cli.export-mtlx`, `--cli.hlsl`, `--cli.material`, `--cli.sample`, `--cli.cache-lines`, `--cli.cache-line-bytes`, `--version`, `--help`
+
+## Tour model
+
+A tour is a `.tour.json` file ([Docs/WRITING_TOURS.md](WRITING_TOURS.md) has the format; the types are in `Source/Editor/Tour.h`). A tour step edits the document through `IDocument` or a panel setup; no step drives a widget, so a tour does not prove that a control works. One test, `EveryBundledTourPlaysToItsEndAndBackInTheEditor` (`HistoryTourTests.cpp`), plays every bundled tour in a headless workspace.
+
+- [ ] `TourCommand`: `NONE`, `ADD_NODE`, `CONNECT`, `SET_VALUE`, `MOVE_NODE`, `SET_ACTIVE`, `UNDO`, `REDO`, `JUMP_TO_STEP`
+- [ ] `TourValueType`: `FLOAT`, `INT`, `BOOL`, `VECTOR2`, `VECTOR3`, `COLOR3` (no bundled tour sets an `INT`, `BOOL`, `VECTOR2` or `VECTOR3` value)
+- [ ] Panel targets (`m_Highlight`, `TOUR_PANEL_TARGETS`): `library`, `inspector`, `history`, `canvas`, `viewport`, `log`, `outliner`, `model_viewer`, `frame_graph`, `stress`, `menu`, or `node:N`
+- [ ] Panel setups (`m_OpenPanel`, `TOUR_PANEL_SETUPS`): `framegraph`, `history`, `model-viewer`, `model-viewer-graph`, `stress`, `stress-3d`, `stress-viewport`
+- [ ] Bundled tours (`BUNDLED_TOURS`, Help > Tours, 10): node editor basics, brushed copper, clearcoat car paint, emissive energy core, matte ceramic, procedural anodized metal, Model Viewer and Outliner, renderer stress and Frame Graph, Complete Feature Showcase, Editor graph features
 
 ## Additional literal controls
 

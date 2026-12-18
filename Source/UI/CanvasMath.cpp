@@ -356,4 +356,27 @@ namespace ui
 
 		return count;
 	}
+
+	i32 SocketValueToInteger(f32 value)
+	{
+		// 2^31 is exactly representable as f32; INT_MAX itself is not
+		constexpr f32 INTEGER_RANGE_LIMIT = 2147483648.0f;
+
+		if (std::isnan(value))
+		{
+			return 0;
+		}
+
+		if (value >= INTEGER_RANGE_LIMIT)
+		{
+			return std::numeric_limits<i32>::max();
+		}
+
+		if (value <= -INTEGER_RANGE_LIMIT)
+		{
+			return std::numeric_limits<i32>::min();
+		}
+
+		return static_cast<i32>(value);
+	}
 } // namespace ui

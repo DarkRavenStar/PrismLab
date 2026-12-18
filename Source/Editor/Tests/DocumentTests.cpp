@@ -920,7 +920,7 @@ TEST_CASE("TheResettableInputsOfANodeAreThoseThatCanResetAcceptsOneByOne")
 	}
 }
 
-TEST_CASE("MockDocumentRefusesAnUnknownNodeKind")
+TEST_CASE("MockDocumentRefusesAnUnknownNodeType")
 {
 	std::unique_ptr<editor::IDocument> mock = editor::MakeSceneWithBackend("empty", false);
 	REQUIRE(mock != nullptr);
@@ -1199,6 +1199,25 @@ TEST_CASE("DocumentValidationRejectsDoubleInputsAndCycles")
 	CHECK(editor::BuildDocumentFromFile(loop, "x", &error) == nullptr);
 }
 
+TEST_CASE("DocumentFileRejectsNonFiniteSocketValues")
+{
+	REQUIRE(editor::IsMaterialSceneAvailable());
+	editor::DocumentFile file;
+	file.m_Nodes.push_back({ .m_Type = "MixColor" });
+	file.m_Values.push_back({ .m_Node = 0, .m_Input = 0 });
+	std::string error;
+	CHECK(editor::ValidateDocumentFile(file, &error));
+
+	for (u32 component = 0; component < 4; ++component)
+	{
+		file.m_Values[0].m_Value[component] = std::numeric_limits<f32>::infinity();
+		CHECK(!editor::ValidateDocumentFile(file, &error));
+		file.m_Values[0].m_Value[component] = std::numeric_limits<f32>::quiet_NaN();
+		CHECK(!editor::ValidateDocumentFile(file, &error));
+		file.m_Values[0].m_Value[component] = 0.0f;
+	}
+}
+
 TEST_CASE("DocumentLoadCountsLinksTheGraphRefuses")
 {
 	REQUIRE(editor::IsMaterialSceneAvailable());
@@ -1302,15 +1321,15 @@ TEST_CASE("AVectorInputKeepsEveryComponent")
 {
 	REQUIRE(editor::IsMaterialSceneAvailable());
 	const material::NodeCatalog& catalogue = editor::MaterialCatalogue();
-	const u32 kind = material::FindNodeType(catalogue, "DotProduct");
-	REQUIRE(kind != material::INVALID_TYPE);
+	const u32 nodeType = material::FindNodeType(catalogue, "DotProduct");
+	REQUIRE(nodeType != material::INVALID_TYPE);
 	// The number of the second input is its default: only the other components differ.
-	const f32 defaultX = catalogue.m_Sockets.m_Default[catalogue.m_InputBegin[kind] + 1].x;
+	const f32 defaultX = catalogue.m_Sockets.m_Default[catalogue.m_InputBegin[nodeType] + 1].x;
 	material::MaterialDescription description;
 	description.m_Nodes =
 	{
 		{
-			.m_Type = kind,
+			.m_Type = nodeType,
 			.m_Position = { 0.0f, 0.0f },
 		},
 	};
@@ -2655,7 +2674,7 @@ TEST_CASE("ASliderDragPatchesTheViewAndMatchesAFullRebuild")
 		REQUIRE(document->Connect(FirstOutput(*document, nodes[i]), InputAt(*document, nodes[i + 1], 0)));
 	}
 
-	(void)document->View();
+	MARK_UNUSED(document->View());
 
 	const u32 rebuildsBefore = tables.m_View.m_RebuildCount;
 	const u32 patchesBefore = tables.m_View.m_PatchCount;
@@ -2690,7 +2709,7 @@ TEST_CASE("ASliderDragPatchesTheViewAndMatchesAFullRebuild")
 	// a colour edit and a reset patch too
 	const u32 resetInput = InputAt(*document, nodes[3], 1);
 	document->SetSocketValue(resetInput, 0.9f);
-	(void)document->View();
+	MARK_UNUSED(document->View());
 	document->ResetSocketsToDefault({ &resetInput, 1 });
 	CHECK(document->View().m_Sockets[resetInput].m_Value == doctest::Approx(0.5f));
 	CHECK(tables.m_View.m_PatchCount > patchesBefore + 30);
@@ -2698,7 +2717,7 @@ TEST_CASE("ASliderDragPatchesTheViewAndMatchesAFullRebuild")
 	// a structural edit falls back to a rebuild, and a patch after it still matches
 	const u32 rebuildsMid = tables.m_View.m_RebuildCount;
 	const u32 added = document->AddNode(editor::FindNodeType("Math"), { .x = 0.0f, .y = 300.0f });
-	(void)document->View();
+	MARK_UNUSED(document->View());
 	CHECK(tables.m_View.m_RebuildCount == rebuildsMid + 1);
 	document->SetSocketValue(InputAt(*document, added, 1), 0.25f);
 	CHECK(document->View().m_Sockets[InputAt(*document, added, 1)].m_Value == doctest::Approx(0.25f));
@@ -2735,7 +2754,7 @@ TEST_CASE("AResetOfMoreInputsThanThePatchLimitRebuildsTheView")
 	}
 
 	document->EndCoalescing();
-	(void)document->View();
+	MARK_UNUSED(document->View());
 	const u32 rebuildsBefore = tables.m_View.m_RebuildCount;
 	const u32 patchesBefore = tables.m_View.m_PatchCount;
 
@@ -3041,11 +3060,11 @@ TEST_CASE("EditorMicrobenchmarkAt2000Nodes")
 
 		for (u32 i = 0; i + 1 < nodes.size(); ++i)
 		{
-			(void)document->Connect(FirstOutput(*document, nodes[i]), InputAt(*document, nodes[i + 1], 0));
+			MARK_UNUSED(document->Connect(FirstOutput(*document, nodes[i]), InputAt(*document, nodes[i + 1], 0)));
 		}
 
 		const u32 input = InputAt(*document, nodes[NODES / 2], 1);
-		(void)document->View();
+		MARK_UNUSED(document->View());
 		u32 sink = 0;
 		const f64 patched = MicrosecondsPerCall
 		(
@@ -3101,7 +3120,7 @@ TEST_CASE("EditorMicrobenchmarkAt2000Nodes")
 
 		for (u32 i = 0; i + 1 < NODES; i += 2)
 		{
-			(void)document->Connect(FirstOutput(*document, i), InputAt(*document, i + 1, 0));
+			MARK_UNUSED(document->Connect(FirstOutput(*document, i), InputAt(*document, i + 1, 0)));
 		}
 
 		for (const u32 input : inputs)
@@ -3165,12 +3184,12 @@ TEST_CASE("EditorMicrobenchmarkAt2000Nodes")
 
 		for (u32 i = 0; i < NODES; ++i)
 		{
-			(void)document->AddNode(editor::FindNodeType("Math"), { .x = 300.0f * (i % 50), .y = 200.0f * (i / 50) });
+			MARK_UNUSED(document->AddNode(editor::FindNodeType("Math"), { .x = 300.0f * (i % 50), .y = 200.0f * (i / 50) }));
 		}
 
 		for (u32 i = 0; i + 1 < NODES; ++i)
 		{
-			(void)document->Connect(FirstOutput(*document, i), InputAt(*document, i + 1, 0));
+			MARK_UNUSED(document->Connect(FirstOutput(*document, i), InputAt(*document, i + 1, 0)));
 		}
 
 		editor::NodeInsertion insertion;
@@ -3202,13 +3221,13 @@ TEST_CASE("EditorMicrobenchmarkAt2000Nodes")
 		const f64 withoutLinks = MicrosecondsPerCall
 		(
 			1,
-			[&](u32) { (void)document->InsertNodes(nodesOnly, editor::PASTE_STEP_LABEL); }
+			[&](u32) { MARK_UNUSED(document->InsertNodes(nodesOnly, editor::PASTE_STEP_LABEL)); }
 		);
 
 		const f64 withLinks = MicrosecondsPerCall
 		(
 			1,
-			[&](u32) { (void)document->InsertNodes(insertion, editor::PASTE_STEP_LABEL); }
+			[&](u32) { MARK_UNUSED(document->InsertNodes(insertion, editor::PASTE_STEP_LABEL)); }
 		);
 
 		std::printf
@@ -3224,5 +3243,67 @@ TEST_CASE("EditorMicrobenchmarkAt2000Nodes")
 			withLinks - withoutLinks,
 			(withLinks - withoutLinks) / (PASTED_NODES - 1)
 		);
+	}
+}
+
+TEST_CASE("MoveSelectionIgnoresStaleIndicesInBothDocuments")
+{
+	editor::GraphDocument graph("graph");
+	editor::MockDocument mock("mock");
+	editor::IDocument* documents[] = { &graph, &mock };
+
+	for (editor::IDocument* document : documents)
+	{
+		const u32 node = document->AddNode(0, { .x = 0.0f, .y = 0.0f });
+		REQUIRE(node != ui::INVALID_INDEX);
+		const u32 nodes[] = { node, ui::INVALID_INDEX };
+		const u32 frames[] = { ui::INVALID_INDEX };
+		document->MoveSelection(nodes, frames, { .x = 5.0f, .y = 0.0f });
+		CHECK(document->View().m_Nodes[node].m_Position.x == 5.0f);
+		REQUIRE(document->Undo());
+		CHECK(document->View().m_Nodes[node].m_Position.x == 0.0f);
+	}
+}
+
+TEST_CASE("DocumentValidationRejectsExcessiveItemCounts")
+{
+	editor::DocumentFile file;
+	std::string error;
+	const size_t excessive = static_cast<size_t>(editor::MAXIMUM_DOCUMENT_ITEM_COUNT) + 1;
+	file.m_Nodes.resize(excessive);
+	CHECK_FALSE(editor::ValidateDocumentFile(file, &error));
+	CHECK(error.find("maximum item count") != std::string::npos);
+	file.m_Nodes.clear();
+	file.m_Links.resize(excessive);
+	CHECK_FALSE(editor::ValidateDocumentFile(file, &error));
+	CHECK(error.find("maximum item count") != std::string::npos);
+	file.m_Links.clear();
+	file.m_Values.resize(excessive);
+	CHECK_FALSE(editor::ValidateDocumentFile(file, &error));
+	CHECK(error.find("maximum item count") != std::string::npos);
+	file.m_Values.clear();
+	file.m_Frames.resize(excessive);
+	CHECK_FALSE(editor::ValidateDocumentFile(file, &error));
+	CHECK(error.find("maximum item count") != std::string::npos);
+}
+
+TEST_CASE("EveryDemoSceneBuildsWithoutALinkTheGraphRefuses")
+{
+	u32 count = 0;
+	const char* const* names = editor::SceneNames(count);
+	REQUIRE(count > 0);
+
+	for (u32 index = 0; index < count; ++index)
+	{
+		const std::string name = names[index];
+		CAPTURE(name);
+		const std::unique_ptr<editor::IDocument> document = editor::MakeScene(name.c_str());
+		REQUIRE(document != nullptr);
+		const editor::GraphDocument* const graphDocument = dynamic_cast<const editor::GraphDocument*>(document.get());
+
+		if (graphDocument != nullptr)
+		{
+			CHECK(graphDocument->LoadIssueCount() == 0);
+		}
 	}
 }

@@ -114,7 +114,7 @@ namespace editor
 	// Frames per second over the history (frames / their summed time); 0 while it is empty.
 	f32 AverageFramesPerSecond(const PerformancePanel& panel);
 
-	// "NONE", "LIGHT", ..., "UNKNOWN".
+	// "none", "light", ..., "unknown" (lower case).
 	const char* ThermalLevelName(platform::ThermalLevel level);
 
 	// The "Performance" dock window.

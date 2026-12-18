@@ -328,10 +328,12 @@ namespace
 	bool HasLinkCycle(const editor::DocumentFile& file)
 	{
 		std::vector<u32> incomingCount(file.m_Nodes.size(), 0);
+		std::vector<std::vector<u32>> outgoing(file.m_Nodes.size());
 
 		for (const editor::DocumentLink& link : file.m_Links)
 		{
 			++incomingCount[link.m_ToNode];
+			outgoing[link.m_FromNode].push_back(link.m_ToNode);
 		}
 
 		std::vector<u32> ready;
@@ -352,11 +354,11 @@ namespace
 			ready.pop_back();
 			++peeledCount;
 
-			for (const editor::DocumentLink& link : file.m_Links)
+			for (u32 destination : outgoing[node])
 			{
-				if (link.m_FromNode == node && --incomingCount[link.m_ToNode] == 0)
+				if (--incomingCount[destination] == 0)
 				{
-					ready.push_back(link.m_ToNode);
+					ready.push_back(destination);
 				}
 			}
 		}
@@ -448,30 +450,30 @@ namespace editor
 		return file;
 	}
 
-	// Resolves the kind of every node into `kinds`; false with `error` set when one is unknown.
-	static bool ResolveNodeKinds(
+	// Resolves the type of every node into `types`; false with `error` set when one is unknown.
+	static bool ResolveNodeTypes(
 		const editor::DocumentFile& file,
 		const material::NodeCatalog& catalogue,
-		std::vector<u32>& kinds,
+		std::vector<u32>& nodeTypes,
 		std::string* error
 	)
 	{
 		for (size_t i = 0; i < file.m_Nodes.size(); ++i)
 		{
-			const u32 kind = material::FindNodeType(catalogue, file.m_Nodes[i].m_Type);
+			const u32 nodeType = material::FindNodeType(catalogue, file.m_Nodes[i].m_Type);
 
-			if (kind == material::INVALID_TYPE)
+			if (nodeType == material::INVALID_TYPE)
 			{
 				SetDocumentFileError
 				(
 					error,
-					"node " + std::to_string(i) + " has the unknown kind \"" + file.m_Nodes[i].m_Type + "\""
+					"node " + std::to_string(i) + " has the unknown node type \"" + file.m_Nodes[i].m_Type + "\""
 				);
 
 				return false;
 			}
 
-			kinds.push_back(kind);
+			nodeTypes.push_back(nodeType);
 		}
 
 		return true;
@@ -481,7 +483,7 @@ namespace editor
 	static bool ValidateDocumentLinks(
 		const editor::DocumentFile& file,
 		const material::NodeCatalog& catalogue,
-		const std::vector<u32>& kinds,
+		const std::vector<u32>& nodeTypes,
 		std::string* error
 	)
 	{
@@ -489,9 +491,9 @@ namespace editor
 		{
 			const editor::DocumentLink& link = file.m_Links[i];
 
-			if (link.m_FromNode >= kinds.size() || link.m_ToNode >= kinds.size() ||
-				link.m_FromOutput >= catalogue.m_OutputCount[kinds[link.m_FromNode]] ||
-				link.m_ToInput >= catalogue.m_InputCount[kinds[link.m_ToNode]])
+			if (link.m_FromNode >= nodeTypes.size() || link.m_ToNode >= nodeTypes.size() ||
+				link.m_FromOutput >= catalogue.m_OutputCount[nodeTypes[link.m_FromNode]] ||
+				link.m_ToInput >= catalogue.m_InputCount[nodeTypes[link.m_ToNode]])
 			{
 				SetDocumentFileError(error, "link " + std::to_string(i) + " names a node or socket that does not exist");
 
@@ -500,22 +502,42 @@ namespace editor
 		}
 
 		// One link per input: a second one would silently replace the first when the document is built.
-		for (size_t i = 0; i < file.m_Links.size(); ++i)
-		{
-			for (size_t j = i + 1; j < file.m_Links.size(); ++j)
-			{
-				if (file.m_Links[i].m_ToNode == file.m_Links[j].m_ToNode &&
-					file.m_Links[i].m_ToInput == file.m_Links[j].m_ToInput)
-				{
-					SetDocumentFileError
-					(
-						error,
-						"links " + std::to_string(i) + " and " + std::to_string(j) + " both feed input " +
-							std::to_string(file.m_Links[i].m_ToInput) + " of node " + std::to_string(file.m_Links[i].m_ToNode)
-					);
+		std::vector<size_t> order(file.m_Links.size());
 
-					return false;
-				}
+		for (size_t i = 0; i < order.size(); ++i)
+		{
+			order[i] = i;
+		}
+
+		std::sort
+		(
+			order.begin(),
+			order.end(),
+			[&file](size_t first, size_t second)
+			{
+				const DocumentLink& a = file.m_Links[first];
+				const DocumentLink& b = file.m_Links[second];
+
+				return std::pair(a.m_ToNode, a.m_ToInput) < std::pair(b.m_ToNode, b.m_ToInput);
+			}
+		);
+
+		for (size_t index = 1; index < order.size(); ++index)
+		{
+			const size_t i = order[index - 1];
+			const size_t j = order[index];
+
+			if (file.m_Links[i].m_ToNode == file.m_Links[j].m_ToNode &&
+				file.m_Links[i].m_ToInput == file.m_Links[j].m_ToInput)
+			{
+				SetDocumentFileError
+				(
+					error,
+					"links " + std::to_string(i) + " and " + std::to_string(j) + " both feed input " +
+						std::to_string(file.m_Links[i].m_ToInput) + " of node " + std::to_string(file.m_Links[i].m_ToNode)
+				);
+
+				return false;
 			}
 		}
 
@@ -526,7 +548,7 @@ namespace editor
 	static bool ValidateDocumentValues(
 		const editor::DocumentFile& file,
 		const material::NodeCatalog& catalogue,
-		const std::vector<u32>& kinds,
+		const std::vector<u32>& nodeTypes,
 		std::string* error
 	)
 	{
@@ -534,12 +556,22 @@ namespace editor
 		{
 			const DocumentValue& value = file.m_Values[i];
 
-			if (value.m_Node >= kinds.size() ||
-				value.m_Input >= catalogue.m_InputCount[kinds[value.m_Node]])
+			if (value.m_Node >= nodeTypes.size() ||
+				value.m_Input >= catalogue.m_InputCount[nodeTypes[value.m_Node]])
 			{
 				SetDocumentFileError(error, "value " + std::to_string(i) + " names a node or input that does not exist");
 
 				return false;
+			}
+
+			for (f32 component : value.m_Value)
+			{
+				if (!std::isfinite(component))
+				{
+					SetDocumentFileError(error, "value " + std::to_string(i) + " contains a non-finite component");
+
+					return false;
+				}
 			}
 		}
 
@@ -586,6 +618,16 @@ namespace editor
 
 	bool ValidateDocumentFile(const editor::DocumentFile& file, std::string* error)
 	{
+		const size_t largestTable =
+			std::max({ file.m_Nodes.size(), file.m_Links.size(), file.m_Values.size(), file.m_Frames.size() });
+
+		if (largestTable > MAXIMUM_DOCUMENT_ITEM_COUNT)
+		{
+			SetDocumentFileError(error, "document exceeds the maximum item count");
+
+			return false;
+		}
+
 		if (file.m_Version > DOCUMENT_FILE_VERSION)
 		{
 			SetDocumentFileError
@@ -613,16 +655,16 @@ namespace editor
 		}
 
 		const material::NodeCatalog& catalogue = MaterialCatalogue();
-		std::vector<u32> kinds;
+		std::vector<u32> nodeTypes;
 
-		const bool areNodeKindsResolved = ResolveNodeKinds(file, catalogue, kinds, error);
+		const bool areNodeTypesResolved = ResolveNodeTypes(file, catalogue, nodeTypes, error);
 
-		if (!areNodeKindsResolved)
+		if (!areNodeTypesResolved)
 		{
 			return false;
 		}
 
-		const bool areLinksValid = ValidateDocumentLinks(file, catalogue, kinds, error);
+		const bool areLinksValid = ValidateDocumentLinks(file, catalogue, nodeTypes, error);
 
 		if (!areLinksValid)
 		{
@@ -636,7 +678,7 @@ namespace editor
 			return false;
 		}
 
-		const bool areValuesValid = ValidateDocumentValues(file, catalogue, kinds, error);
+		const bool areValuesValid = ValidateDocumentValues(file, catalogue, nodeTypes, error);
 
 		if (!areValuesValid)
 		{

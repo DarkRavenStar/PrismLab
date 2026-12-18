@@ -463,7 +463,8 @@ namespace
 		const u8* source = static_cast<const u8*>(view.m_Data);
 		u8* target = static_cast<u8*>(buffer.m_Mapped);
 
-		if (isFull)
+		// an empty table has no data pointer (memcpy with a null source is undefined even for zero bytes)
+		if (isFull && bytes > 0)
 		{
 			std::memcpy(target, source, static_cast<std::size_t>(bytes));
 			written = bytes;
@@ -597,14 +598,22 @@ namespace
 			written += UploadTable(renderer, slot.m_Tables[table], views[table], isGrown, isFailed);
 		}
 
+		// Remembered in the slot: a table that grew has a new buffer and the descriptor set still names the old one, also when
+		// a later table fails and this frame returns early. The next upload that succeeds writes the set.
+		if (isGrown)
+		{
+			slot.m_AreDescriptorsStale = true;
+		}
+
 		if (isFailed)
 		{
 			return false;
 		}
 
-		if (isGrown)
+		if (slot.m_AreDescriptorsStale)
 		{
 			WriteDescriptors(renderer, slot);
+			slot.m_AreDescriptorsStale = false;
 		}
 
 		slot.m_UploadedFrame = renderer.m_FrameSerial;
@@ -708,13 +717,13 @@ namespace
 		CanvasPushConstants& constants
 	)
 	{
-		switch (command.m_Kind)
+		switch (command.m_Type)
 		{
-		case ui::CanvasGPUCommandKind::GRID: DrawRun(renderer, commandBuffer, renderer.m_GridPipeline, constants, 0, 1); break;
-		case ui::CanvasGPUCommandKind::WIRES:
+		case ui::CanvasGPUCommandType::GRID: DrawRun(renderer, commandBuffer, renderer.m_GridPipeline, constants, 0, 1); break;
+		case ui::CanvasGPUCommandType::WIRES:
 			DrawRun(renderer, commandBuffer, renderer.m_WirePipeline, constants, command.m_First, command.m_Count);
 			break;
-		case ui::CanvasGPUCommandKind::NODES:
+		case ui::CanvasGPUCommandType::NODES:
 			DrawRun(renderer, commandBuffer, renderer.m_NodePipeline, constants, command.m_First, command.m_Count);
 			DrawRun(renderer, commandBuffer, renderer.m_PinPipeline, constants, command.m_FirstPin, command.m_PinCount);
 			break;

@@ -1,5 +1,5 @@
 // Source/Editor/MockNodeTypes.cpp
-// The mock node catalogue (about thirty kinds across all categories and all socket types).
+// The mock node catalogue (about thirty types across all categories and all socket types).
 
 #include "Editor/MockNodeTypes.h"
 
@@ -133,10 +133,10 @@ namespace
 		};
 	}
 
-	static void AddInputNodeTypes(std::vector<editor::NodeType>& kinds)
+	static void AddInputNodeTypes(std::vector<editor::NodeType>& nodeTypes)
 	{
 		const u32 previewFlag = ui::NODE_SHOW_PREVIEW;
-		kinds.push_back(
+		nodeTypes.push_back(
 		{
 			.m_Name = "Texture Coordinate",
 			.m_Category = ui::NodeCategory::INPUT,
@@ -158,7 +158,7 @@ namespace
 			},
 		});
 
-		kinds.push_back(
+		nodeTypes.push_back(
 		{
 			.m_Name = "Time",
 			.m_Category = ui::NodeCategory::INPUT,
@@ -175,7 +175,7 @@ namespace
 			},
 		});
 
-		kinds.push_back(
+		nodeTypes.push_back(
 		{
 			.m_Name = "Value",
 			.m_Category = ui::NodeCategory::INPUT,
@@ -186,7 +186,7 @@ namespace
 			.m_PreviewColor = DEFAULT_SOCKET_COLOR,
 		});
 
-		kinds.push_back(
+		nodeTypes.push_back(
 		{
 			.m_Name = "RGB",
 			.m_Category = ui::NodeCategory::INPUT,
@@ -216,10 +216,10 @@ namespace
 		});
 	}
 
-	static void AddTextureNodeTypesA(std::vector<editor::NodeType>& kinds)
+	static void AddTextureNodeTypesA(std::vector<editor::NodeType>& nodeTypes)
 	{
 		const u32 previewFlag = ui::NODE_SHOW_PREVIEW;
-		kinds.push_back(
+		nodeTypes.push_back(
 		{
 			.m_Name = "Noise Texture",
 			.m_Category = ui::NodeCategory::TEXTURE,
@@ -247,7 +247,7 @@ namespace
 			.m_Badge = "GPU",
 		});
 
-		kinds.push_back(
+		nodeTypes.push_back(
 		{
 			.m_Name = "Image Texture",
 			.m_Category = ui::NodeCategory::TEXTURE,
@@ -274,10 +274,10 @@ namespace
 		});
 	}
 
-	static void AddTextureNodeTypesB(std::vector<editor::NodeType>& kinds)
+	static void AddTextureNodeTypesB(std::vector<editor::NodeType>& nodeTypes)
 	{
 		const u32 previewFlag = ui::NODE_SHOW_PREVIEW;
-		kinds.push_back(
+		nodeTypes.push_back(
 		{
 			.m_Name = "Checker Texture",
 			.m_Category = ui::NodeCategory::TEXTURE,
@@ -322,7 +322,7 @@ namespace
 			},
 		});
 
-		kinds.push_back(
+		nodeTypes.push_back(
 		{
 			.m_Name = "Gradient Texture",
 			.m_Category = ui::NodeCategory::TEXTURE,
@@ -343,7 +343,7 @@ namespace
 			},
 		});
 
-		kinds.push_back(
+		nodeTypes.push_back(
 		{
 			.m_Name = "Voronoi Texture",
 			.m_Category = ui::NodeCategory::TEXTURE,
@@ -371,10 +371,10 @@ namespace
 		});
 	}
 
-	static void AddColorNodeTypesA(std::vector<editor::NodeType>& kinds)
+	static void AddColorNodeTypesA(std::vector<editor::NodeType>& nodeTypes)
 	{
 		const u32 previewFlag = ui::NODE_SHOW_PREVIEW;
-		kinds.push_back(
+		nodeTypes.push_back(
 		{
 			.m_Name = "Mix Color",
 			.m_Category = ui::NodeCategory::COLOR,
@@ -414,7 +414,7 @@ namespace
 			},
 		});
 
-		kinds.push_back(
+		nodeTypes.push_back(
 		{
 			.m_Name = "Color Ramp",
 			.m_Category = ui::NodeCategory::COLOR,
@@ -436,9 +436,9 @@ namespace
 		});
 	}
 
-	static void AddColorNodeTypesB(std::vector<editor::NodeType>& kinds)
+	static void AddColorNodeTypesB(std::vector<editor::NodeType>& nodeTypes)
 	{
-		kinds.push_back(
+		nodeTypes.push_back(
 		{
 			.m_Name = "Hue Saturation",
 			.m_Category = ui::NodeCategory::COLOR,
@@ -461,7 +461,7 @@ namespace
 			},
 		});
 
-		kinds.push_back(
+		nodeTypes.push_back(
 		{
 			.m_Name = "Invert",
 			.m_Category = ui::NodeCategory::COLOR,
@@ -479,9 +479,9 @@ namespace
 		});
 	}
 
-	static void AddVectorNodeTypes(std::vector<editor::NodeType>& kinds)
+	static void AddVectorNodeTypes(std::vector<editor::NodeType>& nodeTypes)
 	{
-		kinds.push_back(
+		nodeTypes.push_back(
 		{
 			.m_Name = "Mapping",
 			.m_Category = ui::NodeCategory::VECTOR,
@@ -504,7 +504,7 @@ namespace
 			},
 		});
 
-		kinds.push_back(
+		nodeTypes.push_back(
 		{
 			.m_Name = "Normal Map",
 			.m_Category = ui::NodeCategory::VECTOR,
@@ -535,7 +535,7 @@ namespace
 			},
 		});
 
-		kinds.push_back(
+		nodeTypes.push_back(
 		{
 			.m_Name = "Vector Math",
 			.m_Category = ui::NodeCategory::VECTOR,
@@ -556,7 +556,7 @@ namespace
 			},
 		});
 
-		kinds.push_back(
+		nodeTypes.push_back(
 		{
 			.m_Name = "Bump",
 			.m_Category = ui::NodeCategory::VECTOR,
@@ -579,10 +579,10 @@ namespace
 		});
 	}
 
-	static void AddShaderNodeTypesA(std::vector<editor::NodeType>& kinds)
+	static void AddShaderNodeTypesA(std::vector<editor::NodeType>& nodeTypes)
 	{
 		const u32 previewFlag = ui::NODE_SHOW_PREVIEW;
-		kinds.push_back(
+		nodeTypes.push_back(
 		{
 			.m_Name = "Principled BSDF",
 			.m_Category = ui::NodeCategory::SHADER,
@@ -626,7 +626,7 @@ namespace
 			.m_Badge = "GPU",
 		});
 
-		kinds.push_back(
+		nodeTypes.push_back(
 		{
 			.m_Name = "Diffuse BSDF",
 			.m_Category = ui::NodeCategory::SHADER,
@@ -658,10 +658,10 @@ namespace
 		});
 	}
 
-	static void AddShaderNodeTypesB(std::vector<editor::NodeType>& kinds)
+	static void AddShaderNodeTypesB(std::vector<editor::NodeType>& nodeTypes)
 	{
 		const u32 previewFlag = ui::NODE_SHOW_PREVIEW;
-		kinds.push_back(
+		nodeTypes.push_back(
 		{
 			.m_Name = "Emission",
 			.m_Category = ui::NodeCategory::SHADER,
@@ -691,7 +691,7 @@ namespace
 			},
 		});
 
-		kinds.push_back(
+		nodeTypes.push_back(
 		{
 			.m_Name = "Mix Shader",
 			.m_Category = ui::NodeCategory::SHADER,
@@ -714,9 +714,9 @@ namespace
 		});
 	}
 
-	static void AddUtilityNodeTypesA(std::vector<editor::NodeType>& kinds)
+	static void AddUtilityNodeTypesA(std::vector<editor::NodeType>& nodeTypes)
 	{
-		kinds.push_back(
+		nodeTypes.push_back(
 		{
 			.m_Name = "Math",
 			.m_Category = ui::NodeCategory::UTILITY,
@@ -733,7 +733,7 @@ namespace
 			},
 		});
 
-		kinds.push_back(
+		nodeTypes.push_back(
 		{
 			.m_Name = "Map Range",
 			.m_Category = ui::NodeCategory::UTILITY,
@@ -756,7 +756,7 @@ namespace
 			},
 		});
 
-		kinds.push_back(
+		nodeTypes.push_back(
 		{
 			.m_Name = "Integer",
 			.m_Category = ui::NodeCategory::UTILITY,
@@ -774,9 +774,9 @@ namespace
 		});
 	}
 
-	static void AddUtilityNodeTypesB(std::vector<editor::NodeType>& kinds)
+	static void AddUtilityNodeTypesB(std::vector<editor::NodeType>& nodeTypes)
 	{
-		kinds.push_back(
+		nodeTypes.push_back(
 		{
 			.m_Name = "Boolean Math",
 			.m_Category = ui::NodeCategory::UTILITY,
@@ -793,7 +793,7 @@ namespace
 			},
 		});
 
-		kinds.push_back(
+		nodeTypes.push_back(
 		{
 			.m_Name = "Threshold",
 			.m_Category = ui::NodeCategory::UTILITY,
@@ -814,7 +814,7 @@ namespace
 			},
 		});
 
-		kinds.push_back(
+		nodeTypes.push_back(
 		{
 			.m_Name = "Sampler",
 			.m_Category = ui::NodeCategory::UTILITY,
@@ -832,10 +832,10 @@ namespace
 		});
 	}
 
-	static void AddOutputNodeTypes(std::vector<editor::NodeType>& kinds)
+	static void AddOutputNodeTypes(std::vector<editor::NodeType>& nodeTypes)
 	{
 		const u32 previewFlag = ui::NODE_SHOW_PREVIEW;
-		kinds.push_back(
+		nodeTypes.push_back(
 		{
 			.m_Name = "Material Output",
 			.m_Category = ui::NodeCategory::OUTPUT,
@@ -857,7 +857,7 @@ namespace
 			},
 		});
 
-		kinds.push_back(
+		nodeTypes.push_back(
 		{
 			.m_Name = "Preview",
 			.m_Category = ui::NodeCategory::OUTPUT,
@@ -890,20 +890,20 @@ namespace
 
 	std::vector<editor::NodeType> BuildMockNodeTypes()
 	{
-		std::vector<editor::NodeType> kinds;
-		AddInputNodeTypes(kinds);
-		AddTextureNodeTypesA(kinds);
-		AddTextureNodeTypesB(kinds);
-		AddColorNodeTypesA(kinds);
-		AddColorNodeTypesB(kinds);
-		AddVectorNodeTypes(kinds);
-		AddShaderNodeTypesA(kinds);
-		AddShaderNodeTypesB(kinds);
-		AddUtilityNodeTypesA(kinds);
-		AddUtilityNodeTypesB(kinds);
-		AddOutputNodeTypes(kinds);
+		std::vector<editor::NodeType> nodeTypes;
+		AddInputNodeTypes(nodeTypes);
+		AddTextureNodeTypesA(nodeTypes);
+		AddTextureNodeTypesB(nodeTypes);
+		AddColorNodeTypesA(nodeTypes);
+		AddColorNodeTypesB(nodeTypes);
+		AddVectorNodeTypes(nodeTypes);
+		AddShaderNodeTypesA(nodeTypes);
+		AddShaderNodeTypesB(nodeTypes);
+		AddUtilityNodeTypesA(nodeTypes);
+		AddUtilityNodeTypesB(nodeTypes);
+		AddOutputNodeTypes(nodeTypes);
 
-		return kinds;
+		return nodeTypes;
 	}
 
 	char ToLower(char c)
@@ -943,9 +943,9 @@ namespace editor
 
 	const std::vector<NodeType>& MockNodeTypes()
 	{
-		static const std::vector<NodeType> kinds = BuildMockNodeTypes();
+		static const std::vector<NodeType> nodeTypes = BuildMockNodeTypes();
 
-		return kinds;
+		return nodeTypes;
 	}
 
 	ui::SocketRow MakeSocketRow(const SocketDeclaration& declaration)
@@ -965,11 +965,11 @@ namespace editor
 
 	u32 FindNodeType(const char* name)
 	{
-		const std::vector<NodeType>& kinds = MockNodeTypes();
+		const std::vector<NodeType>& nodeTypes = MockNodeTypes();
 
-		for (u32 i = 0; i < kinds.size(); ++i)
+		for (u32 i = 0; i < nodeTypes.size(); ++i)
 		{
-			if (std::strcmp(kinds[i].m_Name, name) == 0)
+			if (std::strcmp(nodeTypes[i].m_Name, name) == 0)
 			{
 				return i;
 			}
@@ -978,9 +978,9 @@ namespace editor
 		return ui::INVALID_INDEX;
 	}
 
-	bool TypeAcceptsLink(const NodeType& kind, u32 typeId, bool fromOutput, const ui::GraphView& view)
+	bool TypeAcceptsLink(const NodeType& nodeType, u32 typeId, bool fromOutput, const ui::GraphView& view)
 	{
-		const std::vector<SocketDeclaration>& candidateSockets = fromOutput ? kind.m_Inputs : kind.m_Outputs;
+		const std::vector<SocketDeclaration>& candidateSockets = fromOutput ? nodeType.m_Inputs : nodeType.m_Outputs;
 
 		for (const SocketDeclaration& declaration : candidateSockets)
 		{
@@ -1049,23 +1049,23 @@ namespace editor
 		return table;
 	}
 
-	bool TypeMatches(const NodeType& kind, const char* query)
+	bool TypeMatches(const NodeType& nodeType, const char* query)
 	{
-		const bool matchesName = ContainsIgnoreCase(kind.m_Name, query);
+		const bool matchesName = ContainsIgnoreCase(nodeType.m_Name, query);
 
 		if (matchesName)
 		{
 			return true;
 		}
 
-		const bool matchesCategory = ContainsIgnoreCase(ui::NodeCategoryName(kind.m_Category), query);
+		const bool matchesCategory = ContainsIgnoreCase(ui::NodeCategoryName(nodeType.m_Category), query);
 
 		if (matchesCategory)
 		{
 			return true;
 		}
 
-		const bool matchesDescription = ContainsIgnoreCase(kind.m_Description, query);
+		const bool matchesDescription = ContainsIgnoreCase(nodeType.m_Description, query);
 
 		return matchesDescription;
 	}

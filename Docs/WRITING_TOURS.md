@@ -129,6 +129,7 @@ A wrong name shows "This step could not run: ..." in the tour window and leaves 
   - [model_viewer_and_outliner.tour.json](../Source/Editor/Tours/model_viewer_and_outliner.tour.json) walks through the Model Viewer (models, environments, lights, shadows), the Outliner and the Frame Graph.
   - [stress_and_frame_graph.tour.json](../Source/Editor/Tours/stress_and_frame_graph.tour.json) shows the 200-node graph, the Renderer Stress panel with its map and 3D picture, and the Frame Graph.
   - [complete_feature_showcase.tour.json](../Source/Editor/Tours/complete_feature_showcase.tour.json) visits every editor panel (Library, Outliner, Inspector, Viewport, Log, Frame Graph, Renderer Stress, Model Viewer, History) and the graph features: nodes, sockets, typed float and colour values, frames, bypass, copy and paste, and a branching undo tree.
+  - [all_features.tour.json](../Source/Editor/Tours/all_features.tour.json) (Help > Tours > Editor graph features) uses every graph command in 16 steps: adding, connecting, setting a value, making a node active, moving, undo, redo, a history branch and a jump between states.
 - To add a tour to the Help menu, add a row to `BUNDLED_TOURS`; the menu and the tests pick it up.
 
 ## Testing a tour

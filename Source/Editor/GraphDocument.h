@@ -26,14 +26,14 @@ namespace editor
 	class GraphDocument : public IDocument
 	{
 	public:
-		// `kinds` (default: the mock catalogue) must outlive the document; `rules` are the socket type rules of the graph
+		// `types` (default: the mock catalogue) must outlive the document; `rules` are the socket type rules of the graph
 		// (default: every pair editor::AreMockSocketTypesCompatible allows, type id = ui::SocketType). `allocator` holds the
 		// graph's slot pools and the sidecar and view rows, and must outlive the document; the graph columns, the undo
 		// history and the frame titles stay on the global heap.
 		explicit GraphDocument
 		(
 			const char* name,
-			const std::vector<NodeType>* kinds = nullptr,
+			const std::vector<NodeType>* nodeTypes = nullptr,
 			const graph::TypeRules* rules = nullptr,
 			core::Allocator allocator = core::HeapAllocator()
 		);
@@ -58,9 +58,9 @@ namespace editor
 			return *m_Tables.m_Types;
 		}
 
-		u32 AddNode(u32 kind, ui::Vec2 pos) override;
+		u32 AddNode(u32 nodeType, ui::Vec2 pos) override;
 
-		u32 AddLinkedNode(u32 kind, ui::Vec2 pos, u32 fromSocket) override;
+		u32 AddLinkedNode(u32 nodeType, ui::Vec2 pos, u32 fromSocket) override;
 
 		u32 AddReroute(ui::Vec2 pos, ui::SocketType type) override;
 
@@ -149,7 +149,7 @@ namespace editor
 		NodeSettings StoredNodeSettings(u32 node) const;
 
 		// By node slot (the handle index of the graph node), which does not move when the view list has nodes the
-		// description skips (a reroute has no catalogue kind). A default width stays 0 here, for the file.
+		// description skips (a reroute has no catalogue type). A default width stays 0 here, for the file.
 		NodeSettings StoredNodeSettingsOfSlot(u32 slot) const;
 
 		// Writes the settings of a node without an undo entry (loading a document; follow with ResetHistory).
@@ -158,6 +158,13 @@ namespace editor
 		// Appends a frame without an undo entry (loading a document; follow with ResetHistory). `title` is copied and
 		// replaces frame.m_Title.
 		void AddStoredFrame(const ui::FrameRow& frame, const std::string& title);
+
+		// Problems found when the document was built from mock rows: links that could not be added plus the issues that
+		// graph::Validate reports. 0 for a sound scene; a demo scene with a bad link is a mistake of its builder.
+		u32 LoadIssueCount() const
+		{
+			return m_LoadIssueCount;
+		}
 
 		// The document's data tables (read only), for tests and tools. The address never changes during the document's life.
 		const DocumentTables& Tables() const
@@ -183,6 +190,7 @@ namespace editor
 
 		// The tables: never copied or moved (GraphDocument is neither), so the addresses the undo bindings hold stay valid.
 		DocumentTables m_Tables;
+		u32 m_LoadIssueCount = 0;
 
 	private:
 		static void DecorateThroughDocument(const void* context, u32 viewIndex, graph::NodeHandle node, ui::NodeRow& row);

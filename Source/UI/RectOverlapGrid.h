@@ -71,7 +71,7 @@ namespace ui
 	// Two layers share the retained entry vector: cards (node and frame ids, built together) and links (built when the first link
 	// test asks). Storage grows as needed and is reused across frames so dense graphs stay indexed instead of falling back to
 	// brute-force scans.
-	// ids of a card layer: the kind in the top two bits, the index in the rest
+	// ids of a card layer: the type in the top two bits, the index in the rest
 	inline constexpr u32 HIT_ID_INDEX_BITS = 30;
 	inline constexpr u32 HIT_ID_INDEX_MASK = (1u << HIT_ID_INDEX_BITS) - 1;
 	inline constexpr u32 HIT_ID_NODE = 0u;

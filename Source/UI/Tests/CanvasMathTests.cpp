@@ -3,6 +3,7 @@
 
 #include <cmath>
 #include <initializer_list>
+#include <limits>
 
 #include "doctest/doctest.h"
 
@@ -188,4 +189,17 @@ TEST_CASE("WrapTextLines splits at spaces and leaves the rest of the text to the
 	// nothing to draw
 	CHECK(ui::WrapTextLines("", 8.0f, MAX_LINES, MeasureOneUnitPerByte, nullptr, lines) == 0);
 	CHECK(ui::WrapTextLines("   ", 8.0f, MAX_LINES, MeasureOneUnitPerByte, nullptr, lines) == 0);
+}
+
+TEST_CASE("SocketValueToInteger cuts to the i32 range and maps NaN to zero")
+{
+	CHECK(ui::SocketValueToInteger(0.0f) == 0);
+	CHECK(ui::SocketValueToInteger(41.9f) == 41);
+	CHECK(ui::SocketValueToInteger(-41.9f) == -41);
+	CHECK(ui::SocketValueToInteger(3.0e9f) == 2147483647);
+	CHECK(ui::SocketValueToInteger(-3.0e9f) == -2147483647 - 1);
+	CHECK(ui::SocketValueToInteger(1.0e20f) == 2147483647);
+	CHECK(ui::SocketValueToInteger(std::numeric_limits<f32>::infinity()) == 2147483647);
+	CHECK(ui::SocketValueToInteger(-std::numeric_limits<f32>::infinity()) == -2147483647 - 1);
+	CHECK(ui::SocketValueToInteger(std::numeric_limits<f32>::quiet_NaN()) == 0);
 }

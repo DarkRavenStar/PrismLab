@@ -208,7 +208,7 @@ namespace ui
 	}
 
 	// Which pipeline run a draw command stands for.
-	enum class CanvasGPUCommandKind : u8
+	enum class CanvasGPUCommandType : u8
 	{
 		GRID,
 		WIRES,
@@ -217,7 +217,7 @@ namespace ui
 
 	struct CanvasGPUCommand
 	{
-		CanvasGPUCommandKind m_Kind = CanvasGPUCommandKind::GRID;
+		CanvasGPUCommandType m_Type = CanvasGPUCommandType::GRID;
 		u32 m_First = 0;
 		u32 m_Count = 0;
 		u32 m_FirstPin = 0;

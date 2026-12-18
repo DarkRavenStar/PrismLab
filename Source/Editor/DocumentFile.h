@@ -35,6 +35,8 @@ namespace editor
 {
 	// 2 adds m_Frames: a build that reads only 1 refuses the file instead of dropping them
 	inline constexpr u32 DOCUMENT_FILE_VERSION = 2;
+	// Bound validation and document construction for unusually large input files.
+	inline constexpr u32 MAXIMUM_DOCUMENT_ITEM_COUNT = 100000;
 	// DocumentFile::m_Type of a material graph
 	inline constexpr const char* DOCUMENT_TYPE_MATERIAL = "material";
 	inline constexpr const char* DOCUMENT_FILE_EXTENSION = "prismdoc";
@@ -51,9 +53,9 @@ namespace editor
 	struct DocumentLink
 	{
 		u32 m_FromNode = 0; // index into DocumentFile::m_Nodes
-		u32 m_FromOutput = 0; // output position within the kind
+		u32 m_FromOutput = 0; // output position within the type
 		u32 m_ToNode = 0;
-		u32 m_ToInput = 0; // input position within the kind
+		u32 m_ToInput = 0; // input position within the type
 	};
 
 	// A value typed into an unlinked input: float uses [0], vec2 [0..1], vec3 and colour [0..2].
@@ -107,7 +109,8 @@ namespace editor
 	// The content of an open material document (nodes in view order, so m_Nodes[i] is canvas node i).
 	DocumentFile DescribeDocumentFile(const MaterialDocument& document);
 
-	// Checks `file` against the catalogue (kinds exist, indices and socket positions are in range, no two links feed one input, the
+	// Checks `file` against the catalogue (types exist, indices and socket positions are in range, no two links feed one input,
+	// the
 	// links form no cycle, version is not newer than this build, frames are finite with no negative size); false with
 	// the first problem in `error`.
 	bool ValidateDocumentFile(const DocumentFile& file, std::string* error);

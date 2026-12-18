@@ -197,7 +197,7 @@ namespace editor
 
 		virtual u32 NodeTypeIndex(u32 node) const = 0; // catalogue index
 
-		// the node kinds this document can add (library, search)
+		// the node types this document can add (library, search)
 		virtual const std::vector<NodeType>& NodeTypes() const = 0;
 		virtual void Update() {} // once per frame: recompile and refresh derived data
 		virtual const char* NodeDiagnostic(u32) const
@@ -209,11 +209,11 @@ namespace editor
 			return nullptr;
 		}
 
-		virtual u32 AddNode(u32 kind, ui::Vec2 pos) = 0; // returns the new node index
+		virtual u32 AddNode(u32 nodeType, ui::Vec2 pos) = 0; // returns the new node index
 
 		// AddNode for a link dragged from `fromSocket` and dropped on empty canvas: the node and its link (FindLinkToNode) are
 		// one undo step. When no socket fits, or `fromSocket` is no socket (ui::INVALID_INDEX), the node is added alone.
-		virtual u32 AddLinkedNode(u32 kind, ui::Vec2 pos, u32 fromSocket) = 0;
+		virtual u32 AddLinkedNode(u32 nodeType, ui::Vec2 pos, u32 fromSocket) = 0;
 
 		virtual u32 AddReroute(ui::Vec2 pos, ui::SocketType type) = 0;
 		// False for a document whose graph has no reroute node.

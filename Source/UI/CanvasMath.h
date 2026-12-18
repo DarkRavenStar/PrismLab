@@ -121,6 +121,10 @@ namespace ui
 	// character (a cut in front of a continuation byte backs up to the character's first byte).
 	size_t UTF8PrefixLength(const char* text, size_t maxBytes);
 
+	// A socket value (stored as f32) as a whole number: rounded toward zero, cut to the i32 range (a float outside it makes a
+	// plain conversion undefined), 0 for NaN.
+	i32 SocketValueToInteger(f32 value);
+
 	// One line of wrapped text: bytes [m_Begin, m_End) of the text.
 	struct TextLine
 	{

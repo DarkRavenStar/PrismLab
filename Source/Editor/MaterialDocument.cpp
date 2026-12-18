@@ -1,5 +1,5 @@
 // Source/Editor/MaterialDocument.cpp
-// MaterialDocument: material catalogue as node kinds, recompile on every edit, diagnostics and thumbnails.
+// MaterialDocument: material catalogue as node types, recompile on every edit, diagnostics and thumbnails.
 
 #include "Editor/MaterialDocument.h"
 
@@ -135,44 +135,44 @@ namespace
 
 		const material::NodeCatalog& catalog = kit.m_Catalogue;
 
-		for (u32 kindIndex = 0; kindIndex < catalog.Count(); ++kindIndex)
+		for (u32 nodeTypeIndex = 0; nodeTypeIndex < catalog.Count(); ++nodeTypeIndex)
 		{
-			editor::NodeType kind;
-			kind.m_Name = catalog.m_Name[kindIndex].c_str();
-			kind.m_Category = ToUICategory(catalog.m_Category[kindIndex]);
-			kind.m_Description = catalog.m_Description[kindIndex].c_str();
+			editor::NodeType nodeType;
+			nodeType.m_Name = catalog.m_Name[nodeTypeIndex].c_str();
+			nodeType.m_Category = ToUICategory(catalog.m_Category[nodeTypeIndex]);
+			nodeType.m_Description = catalog.m_Description[nodeTypeIndex].c_str();
 
-			for (u32 i = 0; i < catalog.m_OutputCount[kindIndex]; ++i)
+			for (u32 i = 0; i < catalog.m_OutputCount[nodeTypeIndex]; ++i)
 			{
 				editor::SocketDeclaration declaration =
-					MakeSocketDeclaration(catalog, catalog.m_OutputBegin[kindIndex] + i, false);
+					MakeSocketDeclaration(catalog, catalog.m_OutputBegin[nodeTypeIndex] + i, false);
 
-				if (catalog.m_Sockets.m_Op[catalog.m_OutputBegin[kindIndex] + i] == material::Op::ATTRIBUTE)
+				if (catalog.m_Sockets.m_Op[catalog.m_OutputBegin[nodeTypeIndex] + i] == material::Op::ATTRIBUTE)
 				{
 					declaration.m_Shape = ui::SocketShape::DIAMOND; // varies per pixel
 				}
 
-				kind.m_Outputs.push_back(declaration);
+				nodeType.m_Outputs.push_back(declaration);
 			}
 
-			for (u32 i = 0; i < catalog.m_InputCount[kindIndex]; ++i)
+			for (u32 i = 0; i < catalog.m_InputCount[nodeTypeIndex]; ++i)
 			{
-				kind.m_Inputs.push_back(MakeSocketDeclaration(catalog, catalog.m_InputBegin[kindIndex] + i, true));
+				nodeType.m_Inputs.push_back(MakeSocketDeclaration(catalog, catalog.m_InputBegin[nodeTypeIndex] + i, true));
 			}
 
-			const bool isSurface = !kind.m_Outputs.empty() && kind.m_Outputs[0].m_Type == ui::SocketType::SHADER;
-			kind.m_Flags = ui::NODE_SHOW_PREVIEW;
+			const bool isSurface = !nodeType.m_Outputs.empty() && nodeType.m_Outputs[0].m_Type == ui::SocketType::SHADER;
+			nodeType.m_Flags = ui::NODE_SHOW_PREVIEW;
 
 			if (isSurface)
 			{
-				kind.m_Flags = ui::NODE_SHOW_PREVIEW | ui::NODE_PREVIEW_SPHERE;
+				nodeType.m_Flags = ui::NODE_SHOW_PREVIEW | ui::NODE_PREVIEW_SPHERE;
 			}
-			else if (kind.m_Category == ui::NodeCategory::OUTPUT)
+			else if (nodeType.m_Category == ui::NodeCategory::OUTPUT)
 			{
-				kind.m_Flags = 0u;
+				nodeType.m_Flags = 0u;
 			}
 
-			kind.m_PreviewColor =
+			nodeType.m_PreviewColor =
 			{
 				.r = 0.439f,
 				.g = 0.439f,
@@ -180,7 +180,7 @@ namespace
 				.a = 1.0f,
 			};
 
-			kit.m_NodeTypes.push_back(std::move(kind));
+			kit.m_NodeTypes.push_back(std::move(nodeType));
 		}
 
 		kit.m_TypeRules = material::MakeTypeRules();
@@ -231,6 +231,29 @@ namespace
 		default: return EncodeDisplayColor(color.x, color.y, color.z);
 		}
 	}
+
+	// The socket block of a node: where its outputs start and how many there are (its inputs follow them).
+	struct NodeSocketRange
+	{
+		u32 m_FirstSocket = 0;
+		u32 m_OutputCount = 0;
+	};
+
+	// Copies of the socket rows of the nodes `viewNodes`: the view spans are valid only until the next change of the document,
+	// and Connect and the value setters are changes.
+	std::vector<NodeSocketRange> CopySocketRanges(const ui::GraphView& view, const std::vector<u32>& viewNodes)
+	{
+		std::vector<NodeSocketRange> ranges;
+
+		for (const u32 viewIndex : viewNodes)
+		{
+			const ui::NodeRow& row = view.m_Nodes[viewIndex];
+
+			ranges.push_back({ .m_FirstSocket = row.m_FirstSocket, .m_OutputCount = row.m_OutputCount });
+		}
+
+		return ranges;
+	}
 } // namespace
 
 namespace editor
@@ -247,19 +270,19 @@ namespace editor
 		return GetMaterialNodeLibrary().m_IsValid;
 	}
 
-	MaterialDocument::MaterialDocument(const char* name, const std::vector<NodeType>* kinds, const graph::TypeRules* rules)
-		: GraphDocument(name, kinds, rules) {}
+	MaterialDocument::MaterialDocument(const char* name, const std::vector<NodeType>* nodeTypes, const graph::TypeRules* rules)
+		: GraphDocument(name, nodeTypes, rules) {}
 
 	const char* MaterialDocument::TypeName() const
 	{
 		return DOCUMENT_TYPE_MATERIAL;
 	}
 
-	u32 MaterialDocument::AddSceneNode(const char* kindName, ui::Vec2 pos)
+	u32 MaterialDocument::AddSceneNode(const char* nodeTypeName, ui::Vec2 pos)
 	{
 		const material::NodeCatalog& catalog = GetMaterialNodeLibrary().m_Catalogue;
 
-		return AddNode(material::FindNodeType(catalog, kindName), pos);
+		return AddNode(material::FindNodeType(catalog, nodeTypeName), pos);
 	}
 
 	u32 MaterialDocument::FindInput(u32 node, const char* input) const
@@ -955,19 +978,19 @@ namespace editor
 
 			if (viewIndex == ui::INVALID_INDEX)
 			{
-				// a kind the catalogue does not have: the description cannot be built
+				// a node type the catalogue does not have: the description cannot be built
 				return nullptr;
 			}
 
 			viewNode.push_back(viewIndex);
 		}
 
-		const ui::GraphView view = document->View();
+		const std::vector<NodeSocketRange> socketRanges = CopySocketRanges(document->View(), viewNode);
 
 		for (const material::DescriptionLink& link : description.m_Links)
 		{
-			const ui::NodeRow& from = view.m_Nodes[viewNode[link.m_FromNode]];
-			const ui::NodeRow& to = view.m_Nodes[viewNode[link.m_ToNode]];
+			const NodeSocketRange& from = socketRanges[link.m_FromNode];
+			const NodeSocketRange& to = socketRanges[link.m_ToNode];
 			// The graph refuses a link that breaks a type rule, closes a cycle or doubles an input: count it so the caller can warn
 			// instead of loading a document that silently differs from its file.
 			const bool isConnected =
@@ -983,10 +1006,10 @@ namespace editor
 
 		for (const material::DescriptionValue& value : description.m_Values)
 		{
-			const ui::NodeRow& row = view.m_Nodes[viewNode[value.m_Node]];
+			const NodeSocketRange& row = socketRanges[value.m_Node];
 			const u32 socket = row.m_FirstSocket + row.m_OutputCount + value.m_Input;
-			const u32 kind = description.m_Nodes[value.m_Node].m_Type;
-			const material::SocketType type = catalog.m_Sockets.m_Type[catalog.m_InputBegin[kind] + value.m_Input];
+			const u32 nodeType = description.m_Nodes[value.m_Node].m_Type;
+			const material::SocketType type = catalog.m_Sockets.m_Type[catalog.m_InputBegin[nodeType] + value.m_Input];
 
 			if (type == material::SocketType::COLOR)
 			{

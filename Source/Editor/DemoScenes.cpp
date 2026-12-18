@@ -16,14 +16,14 @@ namespace
 	constexpr const char* MOCK_SCENE_NAMES[] = { "material", "stress", "showcase", "empty" };
 
 	// Adds a node without an undo entry (scene building).
-	u32 AddSceneNode(editor::MockDocument& document, const char* kindName, f32 x, f32 y, u32 flags = 0)
+	u32 AddSceneNode(editor::MockDocument& document, const char* nodeTypeName, f32 x, f32 y, u32 flags = 0)
 	{
-		const u32 kindIndex = editor::FindNodeType(kindName);
-		const u32 node = document.AddNode(kindIndex, { .x = x, .y = y });
+		const u32 nodeTypeIndex = editor::FindNodeType(nodeTypeName);
+		const u32 node = document.AddNode(nodeTypeIndex, { .x = x, .y = y });
 
 		if (node == ui::INVALID_INDEX)
 		{
-			return node; // a misspelt kind name adds nothing
+			return node; // a misspelt type name adds nothing
 		}
 
 		document.Rows().m_Nodes[node].m_Flags |= flags;
@@ -230,7 +230,7 @@ namespace
 		constexpr f32 ROW_SPACING = 340.0f;
 		auto document = std::make_unique<editor::MockDocument>("Stress: 200 nodes (190 cards, 10 reroutes)");
 
-		const std::vector<editor::NodeType>& kinds = editor::MockNodeTypes();
+		const std::vector<editor::NodeType>& nodeTypes = editor::MockNodeTypes();
 		Lcg random;
 		std::vector<u32> grid(COLUMNS * ROWS, ui::INVALID_INDEX);
 
@@ -238,7 +238,7 @@ namespace
 		{
 			for (u32 r = 0; r < ROWS; ++r)
 			{
-				const u32 kind = random.Next() % static_cast<u32>(kinds.size());
+				const u32 nodeType = random.Next() % static_cast<u32>(nodeTypes.size());
 				const f32 jitterY = static_cast<f32>(random.Next() % 40);
 				u32 flags = 0;
 				const u32 roll = random.Next() % 40;
@@ -258,7 +258,7 @@ namespace
 
 				const u32 node = document->AddNode
 				(
-					kind,
+					nodeType,
 					{ .x = static_cast<f32>(c) * COLUMN_SPACING,
 					.y = static_cast<f32>(r) * ROW_SPACING + jitterY }
 				);

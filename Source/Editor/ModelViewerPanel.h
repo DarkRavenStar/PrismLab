@@ -104,5 +104,8 @@ namespace editor
 	// Joins a folder and a file name with one forward slash into `out`; returns false when it does not fit.
 	bool JoinAssetPath(const char* folder, const char* name, char* path, u32 capacity);
 
+	// Changes the selection only when its complete path fits in the destination.
+	bool SelectAssetFile(const char* folder, const char* name, i32 selectedIndex, i32& index, char* path, u32 capacity);
+
 	void DrawModelViewerPanel(ModelViewerPanel& panel);
 } // namespace editor

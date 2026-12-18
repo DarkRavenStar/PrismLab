@@ -83,7 +83,7 @@ namespace editor
 	// A copy of the unsaved changes in a file of its own, written on a timer. It never takes the place of the document's
 	// file and does not count as a save.
 	inline constexpr u32 AUTOSAVE_OFF = 0; // an interval: write none
-	inline constexpr u32 DEFAULT_AUTOSAVE_INTERVAL_SECONDS = 2 * 60; // Blender's default
+	inline constexpr u32 DEFAULT_AUTOSAVE_INTERVAL_SECONDS = 2 * 60; // a common default
 	inline constexpr u32 MINIMUM_AUTOSAVE_INTERVAL_SECONDS = 10;
 	// ends the file name, before the extension
 	inline constexpr const char* AUTOSAVE_NAME_SUFFIX = "_autosave";

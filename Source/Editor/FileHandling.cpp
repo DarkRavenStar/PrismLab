@@ -3,9 +3,11 @@
 #include "Editor/FileHandling.h"
 
 #include <algorithm>
+#include <filesystem>
 #include <utility>
 
 #include "Editor/DocumentFile.h"
+#include "Platform/ContentUri.h"
 #include "Platform/FileRead.h"
 
 #if defined(_WIN32)
@@ -29,6 +31,12 @@ namespace
 #endif
 	// in the autosave name of a document without a file
 	constexpr std::string_view UNNAMED_DOCUMENT = "untitled";
+
+	// The path that the UTF-8 text names.
+	std::filesystem::path MakeFilePath(const char* text)
+	{
+		return std::filesystem::path(reinterpret_cast<const char8_t*>(text));
+	}
 
 	// The file name of `path` without its folder and extension.
 	std::string_view FileStem(std::string_view path)
@@ -184,9 +192,24 @@ namespace editor
 
 	bool IsFileMissing(const char* path)
 	{
-		std::vector<u8> bytes;
+		if (path == nullptr || path[0] == '\0')
+		{
+			return false;
+		}
 
-		return platform::ReadWholeFile(path, bytes) == platform::PlatformStatus::NOT_FOUND;
+		// A content:// URI is not a file system path: only its handler can say whether it exists.
+		if (platform::IsContentUri(path))
+		{
+			std::vector<u8> bytes;
+
+			return platform::ReadWholeFile(path, bytes) == platform::PlatformStatus::NOT_FOUND;
+		}
+
+		// A status call, not a read: the file is not loaded just to learn that it exists.
+		std::error_code error;
+		const std::filesystem::file_status status = std::filesystem::status(MakeFilePath(path), error);
+
+		return status.type() == std::filesystem::file_type::not_found;
 	}
 
 	BackupRestoreOp ChooseBackupRestore(bool isOldBackupSetAside, bool isNewBackupWritten)

@@ -1,5 +1,5 @@
 // Source/Editor/MaterialDocument.h
-// MaterialDocument: the editor's document as a material graph. Node kinds and socket types come from Source/Material (its
+// MaterialDocument: the editor's document as a material graph. Node types and socket types come from Source/Material (its
 // .meta catalogue), edits go through engine::graph commands (GraphDocument), and every change is compiled again:
 // Lower -> Optimize -> HLSL, with diagnostics shown on the offending node and per-node thumbnails computed by the CPU
 // interpreter (cached by a content hash of the node's upstream IR, so only dirty nodes are evaluated again).
@@ -44,7 +44,7 @@ namespace editor
 		// distinct thumbnails kept before the cache starts again
 		static constexpr u32 THUMBNAIL_CACHE_LIMIT = 4096;
 
-		MaterialDocument(const char* name, const std::vector<NodeType>* kinds, const graph::TypeRules* rules);
+		MaterialDocument(const char* name, const std::vector<NodeType>* nodeTypes, const graph::TypeRules* rules);
 
 		const char* TypeName() const override;
 
@@ -64,7 +64,7 @@ namespace editor
 		const char* NodeDiagnostic(u32 node) const override;
 		u32 AddReroute(ui::Vec2, ui::SocketType) override
 		{
-			return ui::INVALID_INDEX; // material graphs have no reroute kind yet
+			return ui::INVALID_INDEX; // material graphs have no reroute type yet
 		}
 		bool CanAddReroute() const override
 		{
@@ -72,7 +72,7 @@ namespace editor
 		}
 
 		// Scene building helpers (no undo entries when followed by ResetHistory).
-		u32 AddSceneNode(const char* kindName, ui::Vec2 pos);
+		u32 AddSceneNode(const char* nodeTypeName, ui::Vec2 pos);
 
 		// Node indices must be valid; false if a named socket is missing or the graph rejects the link.
 		bool ConnectByName(u32 fromNode, const char* output, u32 toNode, const char* input);
@@ -156,7 +156,7 @@ namespace editor
 	std::unique_ptr<MaterialDocument> MakeEmptyMaterialDocument();
 
 	// A new material document with the nodes, links and values of `description` (a MaterialX import); null when the build
-	// has no material catalogue or the description names a kind it does not have. `name` must outlive the document.
+	// has no material catalogue or the description names a type it does not have. `name` must outlive the document.
 	// A link the graph refuses (type rule, cycle, second link into one input) is left out; `skippedLinkCount` (optional) receives how many.
 	std::unique_ptr<MaterialDocument> MakeMaterialDocument
 	(

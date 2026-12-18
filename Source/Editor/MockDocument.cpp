@@ -360,28 +360,28 @@ namespace editor
 		return FinishNavigation(undo::Redo(m_History, bindings));
 	}
 
-	u32 MockDocument::AddNode(u32 kindIndex, ui::Vec2 pos)
+	u32 MockDocument::AddNode(u32 nodeTypeIndex, ui::Vec2 pos)
 	{
-		if (kindIndex >= MockNodeTypes().size())
+		if (nodeTypeIndex >= MockNodeTypes().size())
 		{
-			// an unknown kind name gives an invalid kind index (FindNodeType): refuse it, as GraphDocument does
+			// an unknown type name gives an invalid type index (FindNodeType): refuse it, as GraphDocument does
 			return ui::INVALID_INDEX;
 		}
 
 		const EditScope edit(*this, "Add node");
 
-		return AppendNode(kindIndex, pos);
+		return AppendNode(nodeTypeIndex, pos);
 	}
 
-	u32 MockDocument::AddLinkedNode(u32 kindIndex, ui::Vec2 pos, u32 fromSocket)
+	u32 MockDocument::AddLinkedNode(u32 nodeTypeIndex, ui::Vec2 pos, u32 fromSocket)
 	{
-		if (kindIndex >= MockNodeTypes().size())
+		if (nodeTypeIndex >= MockNodeTypes().size())
 		{
 			return ui::INVALID_INDEX;
 		}
 
 		const EditScope edit(*this, "Add node");
-		const u32 node = AppendNode(kindIndex, pos);
+		const u32 node = AppendNode(nodeTypeIndex, pos);
 		ui::LinkRow link;
 
 		if (FindLinkToNode(View(), node, fromSocket, link))
@@ -392,9 +392,9 @@ namespace editor
 		return node;
 	}
 
-	u32 MockDocument::AppendNode(u32 kindIndex, ui::Vec2 pos)
+	u32 MockDocument::AppendNode(u32 nodeTypeIndex, ui::Vec2 pos)
 	{
-		return AppendRows(BuildNodeRows(MockNodeTypes()[kindIndex], pos), kindIndex);
+		return AppendRows(BuildNodeRows(MockNodeTypes()[nodeTypeIndex], pos), nodeTypeIndex);
 	}
 
 	u32 MockDocument::AppendRows(const NodeRows& rows, u32 typeIndex)
@@ -519,12 +519,18 @@ namespace editor
 
 		for (u32 node : nodes)
 		{
-			m_Rows.m_Nodes[node].m_Position = m_Rows.m_Nodes[node].m_Position + delta;
+			if (node < m_Rows.m_Nodes.size())
+			{
+				m_Rows.m_Nodes[node].m_Position = m_Rows.m_Nodes[node].m_Position + delta;
+			}
 		}
 
 		for (u32 f : frames)
 		{
-			m_Rows.m_Frames[f].m_Position = m_Rows.m_Frames[f].m_Position + delta;
+			if (f < m_Rows.m_Frames.size())
+			{
+				m_Rows.m_Frames[f].m_Position = m_Rows.m_Frames[f].m_Position + delta;
+			}
 		}
 	}
 

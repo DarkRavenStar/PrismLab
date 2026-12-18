@@ -1,5 +1,5 @@
 // Source/Editor/MockNodeTypes.h
-// Node catalogue: the node kinds the editor can add (name, category, sockets). A mock until the real node registry
+// Node catalogue: the node types the editor can add (name, category, sockets). A mock until the real node registry
 // (Source/Graph + reflection) exists; the library panel, the search popup and the demo scenes read it.
 
 #pragma once
@@ -45,13 +45,13 @@ namespace editor
 
 	const std::vector<NodeType>& MockNodeTypes();
 
-	// Index of the kind with this exact name, or ui::NONE.
+	// Index of the type with this exact name, or ui::INVALID_INDEX.
 	u32 FindNodeType(const char* name);
 
-	// True when the kind has a socket on the opposite side that a link from `type` could end on.
+	// True when the type has a socket on the opposite side that a link from `type` could end on.
 	// fromOutput: the dragged link starts at an output, so the new node needs a compatible input.
 	// `view` carries the document's type compatibility table; `typeId` is the dragged socket's type id.
-	bool TypeAcceptsLink(const NodeType& kind, u32 typeId, bool fromOutput, const ui::GraphView& view);
+	bool TypeAcceptsLink(const NodeType& nodeType, u32 typeId, bool fromOutput, const ui::GraphView& view);
 
 	// The mock documents' rule, kept here (not in Source/UI): same type, number to number, vector to colour, scalar to
 	// vector or colour, texture to colour. Documents over Source/Graph use their graph::TypeRules instead.
@@ -65,5 +65,5 @@ namespace editor
 	bool ContainsIgnoreCase(const char* haystack, const char* needle);
 
 	// Case-insensitive substring match on name, category and description.
-	bool TypeMatches(const NodeType& kind, const char* query);
+	bool TypeMatches(const NodeType& nodeType, const char* query);
 } // namespace editor

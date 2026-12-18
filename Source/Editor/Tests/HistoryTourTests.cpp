@@ -44,6 +44,34 @@
 #include "UI/Theme.h"
 #include "Undo/UndoHistory.h"
 
+TEST_CASE("TourRejectsNonFiniteNodePositions")
+{
+	const char* texts[] =
+	{
+		R"({"m_Steps":[{"m_Command":"ADD_NODE","m_Position":[null,0]}]})",
+		R"({"m_Steps":[{"m_Command":"ADD_NODE"},{"m_Command":"MOVE_NODE","m_Node":0,"m_Position":[0,null]}]})",
+	};
+
+	for (const char* text : texts)
+	{
+		reflect::Registry registry = reflect::MakeRegistry();
+		editor::RegisterEditorReflection(registry);
+		editor::TourFile file;
+		std::string error;
+		CHECK_FALSE(editor::ReadTourText(registry, text, file, &error));
+		CHECK(error.find("m_Position") != std::string::npos);
+	}
+}
+
+TEST_CASE("WorkspaceLogKeepsLongMessages")
+{
+	const auto workspace = std::make_unique<editor::Workspace>();
+	const std::string path(512, 'p');
+	editor::LogToWorkspace(*workspace, editor::LogLevel::WARN, "Open %s: %s", path.c_str(), "reason");
+	REQUIRE(workspace->m_Log.size() == 1);
+	CHECK(workspace->m_Log.back().m_Text == "Open " + path + ": reason");
+}
+
 namespace
 {
 	// GraphDocument (engine::graph), MockDocument (plain arrays)
@@ -57,8 +85,6 @@ namespace
 	constexpr u32 BASICS_LINK_COUNT = 3;
 	constexpr u32 SURFACE_NODE = 2; // tour node number of the OpenPbrSurface
 	constexpr u32 STEP_GLOSSY = 8; // specular_roughness 0.15
-	constexpr u32 STEP_UNDO = 9;
-	constexpr u32 STEP_BRANCH = 10; // specular_roughness 0.8
 	constexpr u32 STEP_JUMP = 11; // back to step 8's state
 	constexpr f32 DEFAULT_ROUGHNESS = 0.3f;
 	constexpr f32 GLOSSY_ROUGHNESS = 0.15f;
@@ -747,8 +773,6 @@ TEST_CASE("TourRunsOnAFreshDocumentAndBuildsTheTreeItDescribes")
 	REQUIRE(replayedSurface != editor::NO_TOUR_INDEX);
 	CHECK(InputValue(*document, replayedSurface, "specular_roughness") == GLOSSY_ROUGHNESS);
 	CHECK(run.m_Error.empty());
-	MARK_UNUSED(STEP_UNDO);
-	MARK_UNUSED(STEP_BRANCH);
 }
 
 TEST_CASE("TourAsksBeforeReplacingUnsavedWork")
@@ -1599,6 +1623,75 @@ TEST_CASE("ControlPOpensAndEscapeClosesTheCommandPalette")
 	DrawEditorFrame(*workspace);
 }
 
+TEST_CASE("EscapeThatClosesTheDiscardQuestionDoesNotDismissTheRecoveryOffer")
+{
+	const HeadlessUI headless;
+	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+	editor::InitializeWorkspace(*workspace, { .m_Scene = "material" }, { .m_Registry = &Registry() });
+
+	for (u32 frame = 0; frame < SETTLE_FRAMES; ++frame)
+	{
+		DrawEditorFrame(*workspace);
+	}
+
+	const u32 node = 0;
+	workspace->m_Document->MoveSelection(std::span<const u32>(&node, 1), {}, { .x = 10.0f, .y = 0.0f });
+	workspace->m_Autosave.m_RecoveryOffers.push_back({ .m_AutosavePath = "offer_one.autosave" });
+	workspace->m_Autosave.m_RecoveryOffers.push_back({ .m_AutosavePath = "offer_two.autosave" });
+	REQUIRE(!editor::RequestDiscard(*workspace, editor::DiscardAction::NEW_SCENE, "empty"));
+
+	// the question about the open document is drawn and open
+	for (u32 frame = 0; frame < SETTLE_FRAMES; ++frame)
+	{
+		DrawEditorFrame(*workspace);
+	}
+
+	REQUIRE(workspace->m_PendingDiscard == editor::DiscardAction::NEW_SCENE);
+	ImGui::GetIO().AddKeyEvent(ImGuiKey_Escape, true);
+	DrawEditorFrame(*workspace);
+	ImGui::GetIO().AddKeyEvent(ImGuiKey_Escape, false);
+
+	// Escape answered the question; the offers wait for their own turn
+	CHECK(workspace->m_PendingDiscard == editor::DiscardAction::NONE);
+	CHECK(workspace->m_Autosave.m_RecoveryOffers.size() == 2);
+	DrawEditorFrame(*workspace);
+	CHECK(workspace->m_Autosave.m_RecoveryOffers.size() == 2);
+}
+
+TEST_CASE("AStartupTourWithMoreStepsThanItHasEndsWithoutAnError")
+{
+	const HeadlessUI headless;
+	const std::string tourPath = std::string(PRISMLAB_TOUR_FOLDER) + "node_editor_basics" + editor::TOUR_FILE_EXTENSION;
+	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+	editor::InitializeWorkspace
+	(
+		*workspace,
+		{
+			.m_Scene = "empty",
+			.m_TourPath = tourPath.c_str(),
+			.m_TourStepCount = 1000,
+			.m_IsScripted = true,
+		},
+		{ .m_Registry = &Registry() }
+	);
+
+	for (u32 frame = 0; frame < SETTLE_FRAMES; ++frame)
+	{
+		DrawEditorFrame(*workspace);
+	}
+
+	// the tour ran to its end: that is no failure, and the log has no error line without a reason
+	CHECK(workspace->m_StartupFailure.empty());
+	u32 errorCount = 0;
+
+	for (const editor::LogLine& line : workspace->m_Log)
+	{
+		errorCount += line.m_Level == editor::LogLevel::ERR ? 1u : 0u;
+	}
+
+	CHECK(errorCount == 0);
+}
+
 TEST_CASE("ControlYRedoesAGraphEdit")
 {
 	const HeadlessUI headless;
@@ -1628,6 +1721,18 @@ TEST_CASE("ControlYRedoesAGraphEdit")
 	io.AddKeyEvent(ImGuiKey_Y, false);
 	io.AddKeyEvent(ImGuiMod_Ctrl, false);
 	DrawEditorFrame(*workspace);
+}
+
+TEST_CASE("EditorGraphFeaturesTourIsBundled")
+{
+	const bool isBundled = std::any_of
+	(
+		std::begin(editor::BUNDLED_TOURS),
+		std::end(editor::BUNDLED_TOURS),
+		[](const editor::BundledTour& bundled) { return std::string_view(bundled.m_FileStem) == "all_features"; }
+	);
+
+	CHECK(isBundled);
 }
 
 TEST_CASE("EveryBundledTourPlaysToItsEndAndBackInTheEditor")

@@ -4,6 +4,7 @@
 #include "UI/MSDFCanvasText.h"
 
 #include <algorithm>
+#include <iterator>
 
 namespace
 {
@@ -13,13 +14,30 @@ namespace
 	// indices (ThirdParty/imgui_user_config.h) nothing splits, and a whole layer's text is one reserve.
 	constexpr size_t MAX_GLYPHS_PER_RESERVE = sizeof(ImDrawIdx) >= 4 ? static_cast<size_t>(1) << 24 : 8192;
 
+	// True when two styles ask for the same outline and shadow.
+	bool IsSameTextStyle(const ui::TextStyle& a, const ui::TextStyle& b)
+	{
+		const bool isSameOutlineColor =
+			std::equal(std::begin(a.m_OutlineColor), std::end(a.m_OutlineColor), std::begin(b.m_OutlineColor));
+
+		const bool isSameShadowColor =
+			std::equal(std::begin(a.m_ShadowColor), std::end(a.m_ShadowColor), std::begin(b.m_ShadowColor));
+
+		return a.m_Weight == b.m_Weight && a.m_OutlineWidth == b.m_OutlineWidth && isSameOutlineColor &&
+			a.m_ShadowOffsetX == b.m_ShadowOffsetX && a.m_ShadowOffsetY == b.m_ShadowOffsetY &&
+			a.m_ShadowSoftness == b.m_ShadowSoftness && isSameShadowColor;
+	}
+
 	// True when text of `a` and `b` can share one begin callback, texture bind and draw: the backends point at the same
-	// texture, callbacks and host (the editor packs all its fonts into one sheet, so they do).
+	// texture, callbacks and host (the editor packs all its fonts into one sheet, so they do) and ask for the same style (the
+	// begin callback reads the style of the backend that starts the run).
 	bool SharesDrawState(const ui::MSDFTextBackend& a, const ui::MSDFTextBackend& b)
 	{
+		const bool isSameStyle = IsSameTextStyle(a.m_Style, b.m_Style);
+
 		return &a == &b ||
 			(a.m_AtlasTexture == b.m_AtlasTexture && a.m_BeginCallback == b.m_BeginCallback &&
-			 a.m_EndCallback == b.m_EndCallback && a.m_HostData == b.m_HostData);
+			 a.m_EndCallback == b.m_EndCallback && a.m_HostData == b.m_HostData && isSameStyle);
 	}
 
 	// Cuts an axis-aligned glyph quad (vertices 0 top-left, 2 bottom-right) at a clip rectangle into `out` (which may be

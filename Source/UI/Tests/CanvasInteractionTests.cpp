@@ -1822,6 +1822,28 @@ TEST_CASE("MSDF text batch draws each font's queued strings in one draw after on
 	ImGui::Render();
 }
 
+TEST_CASE("MSDF text batch starts a new run for a font with another style")
+{
+	HeadlessCanvas canvas;
+	const ui::MSDFAtlas atlas = MakeQuestionMarkAtlas();
+	const ui::MSDFTextBackend plain = MakeTestBackend(atlas, REGULAR_ATLAS_TEXTURE);
+	ui::MSDFTextBackend outlined = MakeTestBackend(atlas, REGULAR_ATLAS_TEXTURE);
+	outlined.m_Style.m_OutlineWidth = 0.1f;
+	ui::MSDFTextBatch batch;
+
+	ImGui::NewFrame();
+	ImGui::Begin("MSDF style batch");
+	ImDrawList* drawList = ImGui::GetWindowDrawList();
+
+	// the same sheet, callbacks and host, but the second font asks for an outline: one begin callback would draw it plain
+	CHECK(ui::QueueMSDFText(batch, plain, TEST_LINE_HEIGHT, ImVec2(0, 0), OPAQUE_WHITE, "a", nullptr));
+	CHECK(ui::QueueMSDFText(batch, outlined, TEST_LINE_HEIGHT, ImVec2(0, 20), OPAQUE_WHITE, "b", nullptr));
+	CHECK(ui::FlushMSDFTextBatch(batch, drawList) == 2);
+	CHECK(CountCallbacks(*drawList, BeginTestMSDF) == 2);
+	ImGui::End();
+	ImGui::Render();
+}
+
 TEST_CASE("MSDF text batch reports a full font table and draws again after a flush")
 {
 	HeadlessCanvas canvas;
@@ -2016,7 +2038,7 @@ TEST_CASE("Canvas of 200 separate cards stays within the draw command budget")
 namespace
 {
 	// A card with one output and one input (a link target and source), at `position`; the output of `previous` feeds the input
-	// when `previous` is a card of this kind.
+	// when `previous` is a card of this type.
 	void AddChainedCardAt(HeadlessCanvas& canvas, ui::Vec2 position, u32 previousOutputSocket)
 	{
 		const u32 outputSocket = static_cast<u32>(canvas.m_Sockets.size());
@@ -3074,13 +3096,13 @@ namespace
 		return count;
 	}
 
-	u32 CountGPUCommands(const ui::CanvasGPUScene& scene, ui::CanvasGPUCommandKind kind)
+	u32 CountGPUCommands(const ui::CanvasGPUScene& scene, ui::CanvasGPUCommandType nodeType)
 	{
 		u32 count = 0;
 
 		for (const ui::CanvasGPUCommand& command : scene.m_Commands)
 		{
-			count += command.m_Kind == kind ? 1u : 0u;
+			count += command.m_Type == nodeType ? 1u : 0u;
 		}
 
 		return count;
@@ -3114,16 +3136,16 @@ TEST_CASE("GPU canvas draws the grid and the cards through callbacks, without CP
 	canvas.DrawFrame();
 	const ui::CanvasGPUScene& scene = canvas.m_State.m_GpuScene;
 	CHECK(CountVerticesOfColor(dotColor) == 0);
-	CHECK(CountGPUCommands(scene, ui::CanvasGPUCommandKind::GRID) == 1);
-	CHECK(CountGPUCommands(scene, ui::CanvasGPUCommandKind::WIRES) == 1);
-	CHECK(CountGPUCommands(scene, ui::CanvasGPUCommandKind::NODES) == 1);
+	CHECK(CountGPUCommands(scene, ui::CanvasGPUCommandType::GRID) == 1);
+	CHECK(CountGPUCommands(scene, ui::CanvasGPUCommandType::WIRES) == 1);
+	CHECK(CountGPUCommands(scene, ui::CanvasGPUCommandType::NODES) == 1);
 	CHECK(scene.m_Nodes.m_Records.size() == canvas.m_Nodes.size());
 	CHECK(scene.m_Wires.m_Records.size() == canvas.m_Links.size());
 	REQUIRE(scene.m_Commands.size() == 3);
 	// grid, then links, then cards; the one card batch covers every card and every pin
-	CHECK(scene.m_Commands[0].m_Kind == ui::CanvasGPUCommandKind::GRID);
-	CHECK(scene.m_Commands[1].m_Kind == ui::CanvasGPUCommandKind::WIRES);
-	CHECK(scene.m_Commands[2].m_Kind == ui::CanvasGPUCommandKind::NODES);
+	CHECK(scene.m_Commands[0].m_Type == ui::CanvasGPUCommandType::GRID);
+	CHECK(scene.m_Commands[1].m_Type == ui::CanvasGPUCommandType::WIRES);
+	CHECK(scene.m_Commands[2].m_Type == ui::CanvasGPUCommandType::NODES);
 	CHECK(scene.m_Commands[2].m_Count == canvas.m_Nodes.size());
 	CHECK(scene.m_Commands[2].m_PinCount == scene.m_Pins.m_Records.size());
 }
@@ -3182,7 +3204,7 @@ TEST_CASE("GPU canvas ends a card batch where a later card covers an earlier one
 
 	for (const ui::CanvasGPUCommand& command : scene.m_Commands)
 	{
-		if (command.m_Kind == ui::CanvasGPUCommandKind::NODES)
+		if (command.m_Type == ui::CanvasGPUCommandType::NODES)
 		{
 			batches.push_back(command);
 		}
@@ -3214,7 +3236,7 @@ TEST_CASE("GPU canvas keeps the MSDF text flush order of a card covered by a lat
 	AddCardAt(canvas, ui::Vec2{ .x = 20.0f, .y = 30.0f });
 	// the source card's text is flushed before the covering card's shapes, as without the GPU path
 	CHECK(DrawCanvasWithMSDFText(canvas) == 2);
-	CHECK(CountGPUCommands(canvas.m_State.m_GpuScene, ui::CanvasGPUCommandKind::NODES) >= 2);
+	CHECK(CountGPUCommands(canvas.m_State.m_GpuScene, ui::CanvasGPUCommandType::NODES) >= 2);
 	ui::SetMSDFText(canvas.m_Ui, nullptr, nullptr, nullptr);
 }
 

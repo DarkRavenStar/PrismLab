@@ -1,4 +1,4 @@
-// Source/Editor/main.cpp
+// Source/Editor/EditorHost.cpp
 // PrismLab editor host: SDL3 window, Dear ImGui docking, the editor workspace (Editor/Workspace.h).
 // `--smoke` renders 3 frames headless and exits. `--screenshot out.png --after N` renders N frames headless (dummy video
 // driver, software renderer: no window, no input) and writes the last one as a PNG. `--scene` picks a demo scene.
@@ -2023,7 +2023,10 @@ namespace
 		UpdateModelViewerPicture(host, loop);
 		UpdateStressPicture(host);
 		const editor::StressPanel& stress = workspace.m_StressPanel;
-		const bool stressInViewport = stress.m_ShowsInViewport && stress.m_TextureId != 0;
+		// A hidden Stress panel does not step or render (m_WantsPicture is false): its last picture would stay frozen in the
+		// Viewport.
+		const bool isStressPictureLive = stress.m_ShowsInViewport && stress.m_WantsPicture;
+		const bool stressInViewport = isStressPictureLive && stress.m_TextureId != 0;
 		// Only a material preview below says anything about a shader.
 		slot.m_MaterialProgramState = render::MaterialProgramState::EMPTY;
 		slot.m_HasMaterialPipeline = false;

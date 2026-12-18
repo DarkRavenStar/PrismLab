@@ -9,6 +9,7 @@
 
 #include "Editor/ModelViewerPanel.h"
 #include "Editor/ViewportSlot.h"
+#include "UI/MSDFText.h"
 
 namespace
 {
@@ -103,6 +104,35 @@ namespace
 		return context;
 	}
 } // namespace
+
+TEST_CASE("TextStyleClampHandlesNegativeFieldRange")
+{
+	ui::MSDFAtlas atlas;
+	atlas.m_PixelsPerEm = 1.0f;
+	atlas.m_FieldRangePixels = -1.0f;
+	ui::TextStyle style;
+	style.m_Weight = 1.0f;
+	style.m_OutlineWidth = 1.0f;
+	style.m_ShadowSoftness = 1.0f;
+	style.m_ShadowOffsetX = 1.0f;
+	const ui::TextStyle result = ui::ClampTextStyle(atlas, style);
+	CHECK(result.m_Weight == 0.0f);
+	CHECK(result.m_OutlineWidth == 0.0f);
+	CHECK(result.m_ShadowSoftness == 0.0f);
+	CHECK(result.m_ShadowOffsetX == 0.0f);
+}
+
+TEST_CASE("ModelViewerSelectionKeepsThePreviousPathWhenTheNewPathDoesNotFit")
+{
+	char path[16] = "old/model.glb";
+	i32 index = 1;
+	CHECK(!editor::SelectAssetFile("a-long-folder-name", "model.glb", 2, index, path, sizeof(path)));
+	CHECK(index == 1);
+	CHECK(std::string(path) == "old/model.glb");
+	CHECK(editor::SelectAssetFile("new", "model.glb", 2, index, path, sizeof(path)));
+	CHECK(index == 2);
+	CHECK(std::string(path) == "new/model.glb");
+}
 
 TEST_CASE("ModelViewerPictureDragOrbitsAndKeepsTheWindow")
 {

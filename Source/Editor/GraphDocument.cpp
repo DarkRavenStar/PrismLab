@@ -46,11 +46,11 @@ namespace editor
 {
 	GraphDocument::GraphDocument(
 		const char* name,
-		const std::vector<NodeType>* kinds,
+		const std::vector<NodeType>* nodeTypes,
 		const graph::TypeRules* rules,
 		core::Allocator allocator
 	)
-		: m_Tables(name, kinds ? kinds : &MockNodeTypes(), MakeGraph(rules, allocator), allocator)
+		: m_Tables(name, nodeTypes ? nodeTypes : &MockNodeTypes(), MakeGraph(rules, allocator), allocator)
 	{
 		m_Tables.m_ViewDecorator = { .m_Decorate = &DecorateThroughDocument, .m_Context = this };
 	}
@@ -98,14 +98,19 @@ namespace editor
 
 		for (const ui::LinkRow& link : source.m_Links)
 		{
-			graph::AddLinkUnchecked
+			const graph::Error error = graph::AddLinkUnchecked
 			(
 				m_Tables.m_Graph,
 				socketHandles[link.m_FromSocket],
 				socketHandles[link.m_ToSocket],
 				nullptr
 			);
+
+			m_LoadIssueCount += error == graph::Error::NONE ? 0u : 1u;
 		}
+
+		// the loader path checks nothing: a doubled input or a type that does not fit shows up here, not later in an undo
+		m_LoadIssueCount += graph::Validate(m_Tables.m_Graph, nullptr, 0);
 
 		m_Tables.m_Sidecar.m_Frames.assign(source.m_Frames.begin(), source.m_Frames.end());
 		m_Tables.m_Sidecar.m_FrameTitles = source.m_FrameTitles;
@@ -128,14 +133,14 @@ namespace editor
 		return editor::NodeTypeIndex(m_Tables, node);
 	}
 
-	u32 GraphDocument::AddNode(u32 kind, ui::Vec2 pos)
+	u32 GraphDocument::AddNode(u32 nodeType, ui::Vec2 pos)
 	{
-		return editor::AddNode(m_Tables, kind, pos);
+		return editor::AddNode(m_Tables, nodeType, pos);
 	}
 
-	u32 GraphDocument::AddLinkedNode(u32 kind, ui::Vec2 pos, u32 fromSocket)
+	u32 GraphDocument::AddLinkedNode(u32 nodeType, ui::Vec2 pos, u32 fromSocket)
 	{
-		return editor::AddLinkedNode(m_Tables, kind, pos, fromSocket);
+		return editor::AddLinkedNode(m_Tables, nodeType, pos, fromSocket);
 	}
 
 	u32 GraphDocument::AddReroute(ui::Vec2 pos, ui::SocketType type)

@@ -1,7 +1,9 @@
+// Source/Editor/PreviewCacheTool.cpp
 // Generate the shipped material previews without a GPU or window.
 
 #include <cstdio>
 #include <filesystem>
+#include <memory>
 
 #include "Editor/MaterialDocument.h"
 #include "Material/ShaderCache.h"
@@ -9,6 +11,9 @@
 
 namespace
 {
+	// The bundled PBR example and the empty material each need cached shaders.
+	constexpr int PREVIEW_SCENE_COUNT = 2;
+
 	bool QueryAndStoreShader(
 		material::ShaderService& service,
 		const char* cacheDirectory,
@@ -62,7 +67,7 @@ int main(int argc, char** argv)
 
 	bool ok = true;
 
-	for (int scene = 0; scene < 2 && ok; ++scene)
+	for (int scene = 0; scene < PREVIEW_SCENE_COUNT && ok; ++scene)
 	{
 		std::unique_ptr<editor::IDocument> document;
 

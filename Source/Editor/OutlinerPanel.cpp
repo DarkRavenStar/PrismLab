@@ -896,6 +896,14 @@ namespace editor
 			return;
 		}
 
+		if (record.m_Name.size() >= sizeof(panel.m_RenameBuffer))
+		{
+			panel.m_Renaming = {};
+			SetStatus(panel, "Name is too long to rename here.");
+
+			return;
+		}
+
 		std::snprintf(panel.m_RenameBuffer, sizeof(panel.m_RenameBuffer), "%s", record.m_Name.c_str());
 
 		panel.m_Renaming = node;
@@ -927,11 +935,10 @@ namespace editor
 	{
 		const scene::NodeHandle node = scene::CreateNode(panel.m_Scene, { .m_Parent = parent, .m_Name = name });
 
-		// Older edits may name nodes that a later undo would resurrect out of order.
-		DropHistory(panel, node.m_Generation != 0);
-
 		if (node.m_Generation != 0)
 		{
+			// Older edits may name nodes that a later undo would resurrect out of order.
+			DropHistory(panel, true);
 			OutlinerSelect(panel, node, false);
 		}
 

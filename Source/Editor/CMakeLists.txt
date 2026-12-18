@@ -9,7 +9,7 @@ engine_target_warnings(prismlab_editor_lib)
 # The inspector, the command line, the settings and document files and the tours are generated from these reflected types.
 metagen_target(prismlab_editor_lib HEADERS NodeSettings.h AppOptions.h Settings.h DocumentFile.h Tour.h INCLUDE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/..")
 
-# --selftest and the --demo scripts (SelfTest.cpp, 4,700 lines of scripted input) are test code: a release build leaves them out
+# --selftest and the --demo scripts (SelfTest.cpp, scripted input) are test code: a release build leaves them out
 # (ENGINE_EDITOR_SELFTEST=OFF) and links SelfTestDisabled.cpp, whose stubs make the editor refuse --selftest and every demo.
 option(ENGINE_EDITOR_SELFTEST "Build --selftest and --demo into prismlab_editor" ON)
 if(ENGINE_EDITOR_SELFTEST)

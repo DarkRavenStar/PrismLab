@@ -439,14 +439,14 @@ namespace ui
 
 	TextStyle ClampTextStyle(const ui::MSDFAtlas& atlas, const TextStyle& style)
 	{
-		const f32 limit = MaxStyleReachEm(atlas);
+		const f32 limit = std::max(0.0f, MaxStyleReachEm(atlas));
 		TextStyle result = style;
 		result.m_Weight = std::clamp(style.m_Weight, -limit, limit);
 		const f32 boldReach = std::max(result.m_Weight, 0.0f);
-		result.m_OutlineWidth = std::clamp(style.m_OutlineWidth, 0.0f, limit - boldReach);
+		result.m_OutlineWidth = std::clamp(style.m_OutlineWidth, 0.0f, std::max(0.0f, limit - boldReach));
 		const f32 used = result.m_OutlineWidth + boldReach;
-		result.m_ShadowSoftness = std::clamp(style.m_ShadowSoftness, 0.0f, limit - used);
-		const f32 offsetLimit = limit - used - result.m_ShadowSoftness;
+		result.m_ShadowSoftness = std::clamp(style.m_ShadowSoftness, 0.0f, std::max(0.0f, limit - used));
+		const f32 offsetLimit = std::max(0.0f, limit - used - result.m_ShadowSoftness);
 		const f32 offset = std::max(AbsoluteValue(style.m_ShadowOffsetX), AbsoluteValue(style.m_ShadowOffsetY));
 
 		const f32 factor = offset > offsetLimit && offset > 0.0f ? offsetLimit / offset : 1.0f;

@@ -21,7 +21,7 @@ namespace
 	constexpr u32 SOAK_FRAMES_PER_DOCUMENT = 500;
 	// frames before the live blocks are counted: the pools and vectors have grown to what one frame needs
 	constexpr u32 SOAK_WARMUP_FRAMES = 100;
-	constexpr u32 NODE_KIND = 0;
+	constexpr u32 NODE_TYPE = 0;
 	constexpr f32 NODE_SPACING = 40.0f;
 	// bytes of guard before and after every block; the guards are scanned while the blocks are live
 	constexpr u32 SOAK_GUARD_BYTES = 16;
@@ -32,8 +32,8 @@ namespace
 	void EditFrame(editor::GraphDocument& document, u32 frame)
 	{
 		const f32 x = static_cast<f32>(frame % 16) * NODE_SPACING;
-		const u32 first = document.AddNode(NODE_KIND, { .x = x, .y = 0.0f });
-		const u32 second = document.AddNode(NODE_KIND, { .x = x, .y = NODE_SPACING });
+		const u32 first = document.AddNode(NODE_TYPE, { .x = x, .y = 0.0f });
+		const u32 second = document.AddNode(NODE_TYPE, { .x = x, .y = NODE_SPACING });
 		REQUIRE(first != ui::INVALID_INDEX);
 		REQUIRE(second != ui::INVALID_INDEX);
 		document.MoveSelection(std::vector<u32>{ first, second }, std::vector<u32>{}, { .x = 3.0f, .y = 2.0f });

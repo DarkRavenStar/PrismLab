@@ -149,7 +149,7 @@ namespace
 		ui::NodeRow node;
 		node.m_Title = StoreName(panel, pass.m_Name);
 
-		// Header colour by kind: render passes shader, compute vector (blue), transfer input, copy utility.
+		// Header colour by type: render passes shader, compute vector (blue), transfer input, copy utility.
 		switch (pass.m_Type)
 		{
 		case render::FrameGraphPassType::COPY: node.m_Category = ui::NodeCategory::UTILITY; break;

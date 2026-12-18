@@ -1131,6 +1131,25 @@ TEST_CASE("AtlasCacheFilesAreWrittenAtomicallyAndOnlyReadWhenIntact")
 	CHECK_FALSE(ui::SaveMSDFAtlasCache("", TEST_CACHE_KEY, atlas));
 }
 
+// The cache folder is UTF-8 text (a preference folder of a user with a non-ASCII name): the size probe must not read it as the
+// narrow code page of the system.
+TEST_CASE("AtlasCacheLoadsFromAFolderWithANonASCIIName")
+{
+	const TemporaryFolder folder("prismlab_msdf_cache_unicode");
+	const std::filesystem::path unicodeFolder = folder.m_Path / std::filesystem::path(u8"caf\u00e9_\u00fcber");
+	std::error_code error;
+	REQUIRE(std::filesystem::create_directory(unicodeFolder, error));
+	const std::u8string folderText = unicodeFolder.u8string();
+	const std::string path = ui::MakeMSDFAtlasCachePath(reinterpret_cast<const char*>(folderText.c_str()), 3);
+	REQUIRE(!path.empty());
+
+	const ui::MSDFAtlas atlas = MakeCacheTestAtlas();
+	ui::MSDFAtlas loaded;
+	REQUIRE(ui::SaveMSDFAtlasCache(path, TEST_CACHE_KEY, atlas));
+	REQUIRE(ui::LoadMSDFAtlasCache(path, TEST_CACHE_KEY, loaded));
+	CheckSameAtlas(atlas, loaded);
+}
+
 TEST_CASE("AtlasCacheKeyFollowsTheFontBytesAndEverySettingThatChangesTheAtlas")
 {
 	const std::vector<u8> font = { 1, 2, 3, 4, 5, 6, 7, 8 };

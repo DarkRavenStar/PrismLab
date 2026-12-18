@@ -4,6 +4,7 @@
 // a folder of their own in the working directory and remove it.
 
 #include <chrono>
+#include <cstdio>
 #include <filesystem>
 #include <memory>
 #include <span>
@@ -574,6 +575,28 @@ TEST_CASE("AnAutosaveLeavesTheDocumentAndItsFileAloneAndGoesWithTheNextSave")
 	editor::SaveOpenDocument(*workspace);
 	CHECK(!workspace->m_Document->IsModified());
 	CHECK(editor::IsFileMissing(autosavePath.c_str()));
+}
+
+// The oracle is the standard library, not the function under test; the answer is a status call and reads no file.
+TEST_CASE("IsFileMissingAgreesWithTheFileSystem")
+{
+	const TestFolder folder;
+	const std::string present = folder.File("present.txt");
+	const std::string absent = folder.File("absent.txt");
+	const std::string subfolder = folder.File("sub");
+	REQUIRE(std::filesystem::create_directory(subfolder));
+	std::FILE* file = std::fopen(present.c_str(), "wb");
+	REQUIRE(file != nullptr);
+	std::fclose(file);
+
+	CHECK(std::filesystem::exists(present));
+	CHECK(!editor::IsFileMissing(present.c_str()));
+	CHECK(!std::filesystem::exists(absent));
+	CHECK(editor::IsFileMissing(absent.c_str()));
+	CHECK(!editor::IsFileMissing(subfolder.c_str()));
+	CHECK(editor::IsFileMissing(folder.File("sub/inside.txt").c_str()));
+	CHECK(!editor::IsFileMissing(""));
+	CHECK(!editor::IsFileMissing(nullptr));
 }
 
 TEST_CASE("ALaterRunWritesBesideTheAutosaveFileOfAnEarlierRun")

@@ -33,6 +33,7 @@ namespace editor
 		VulkanCanvasBuffer m_Tables[VULKAN_CANVAS_TABLE_COUNT];
 		VkDescriptorSet m_DescriptorSet = VK_NULL_HANDLE;
 		u64 m_UploadedFrame = ~0ull; // frame serial of the last upload
+		bool m_AreDescriptorsStale = false; // a buffer was replaced and the descriptor set was not written since
 	};
 
 	// Frames after its last use a scene's buffers are certainly idle (every slot's fence has been waited since).

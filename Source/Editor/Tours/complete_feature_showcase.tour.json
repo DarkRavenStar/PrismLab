@@ -11,7 +11,7 @@
     },
     {
       "m_Title": "The Library",
-      "m_Text": "The Library lists every node type by category. Drag a type onto the graph or double-click it to add a node; double-clicking empty graph space opens the same search.",
+      "m_Text": "The Library lists every node type by category. Drag a type onto the graph or click it to add a node at the centre of the view; double-clicking empty graph space opens the same search.",
       "m_Highlight": "library"
     },
     {
@@ -261,7 +261,7 @@
     },
     {
       "m_Title": "End",
-      "m_Text": "That is every panel of PrismLab. Help > Tours has the focused tours: node editor basics, the brushed copper material, the Model Viewer, and Renderer Stress."
+      "m_Text": "That is every panel of PrismLab. Help > Tours has ten tours: node editor basics, five PBR material builds (brushed copper, clearcoat car paint, emissive energy core, matte ceramic, procedural anodized metal), the Model Viewer, Renderer Stress, the editor graph features, and this showcase."
     }
   ]
 }
