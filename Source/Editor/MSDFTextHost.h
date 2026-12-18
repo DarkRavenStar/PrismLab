@@ -1,7 +1,7 @@
 // Source/Editor/MSDFTextHost.h
 // Editor side of the crisp canvas text: builds the MSDF atlases of the bundled fonts, packs them into one sheet, uploads it as one SDL texture and gives the canvas
-// (ui::Fonts::m_MsdfRegular and its siblings) backends whose draw callbacks switch SDL's GPU renderer to the MSDF fragment shader
-// (Source/Render/Shaders/MSDFText.hlsl, entry PSMsdfTextSdl) through SDL_GPURenderState and back.
+// (ui::Fonts::m_MSDFRegular and its siblings) backends whose draw callbacks switch SDL's GPU renderer to the MSDF fragment shader
+// (Source/Render/Shaders/MSDFText.hlsl, entry PSMSDFTextSDL) through SDL_GPURenderState and back.
 // The renderer named "gpu" does this through SDL (InitMSDFTextHost; `--renderer gpu`). The unified native Vulkan editor
 // (`--renderer vulkan-native`) does it through its own pipeline between two ImGui draw commands (InitMSDFTextHostVulkan,
 // MSDFTextVulkan.h). Every other renderer keeps ImGui's bitmap glyphs (both Init functions return false).

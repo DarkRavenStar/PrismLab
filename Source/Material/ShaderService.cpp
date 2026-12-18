@@ -344,10 +344,21 @@ namespace
 	}
 #endif
 
+	// The platform file functions take UTF-8; fs::path::string() is the ANSI code page on Windows, which breaks a folder with
+	// a non-ASCII name (a user profile such as <user-home> + u-umlaut + rgen).
+	std::string PlatformPath(const fs::path& path)
+	{
+		const std::u8string utf8 = path.u8string();
+
+		return std::string(utf8.begin(), utf8.end());
+	}
+
 	bool WriteFileContents(const fs::path& path, const void* data, size_t size)
 	{
-		return platform::WriteFileAtomically(path.string().c_str(), std::span<const u8>(static_cast<const u8*>(data), size)) ==
-			platform::PlatformStatus::OK;
+		const std::string utf8Path = PlatformPath(path);
+		const std::span<const u8> bytes(static_cast<const u8*>(data), size);
+
+		return platform::WriteFileAtomically(utf8Path.c_str(), bytes) == platform::PlatformStatus::OK;
 	}
 
 	std::string Hex(u64 v)
@@ -517,7 +528,7 @@ namespace
 			outcome.m_Message = "cannot start " + dxcPath;
 		}
 		else if (processResult.m_ExitCode == 0 && !processResult.m_WasCanceled &&
-				 platform::TryReadWholeFile(files.m_Output.string().c_str(), text))
+				 platform::TryReadWholeFile(PlatformPath(files.m_Output).c_str(), text))
 		{
 			outcome.m_Blob.assign(text.begin(), text.end());
 			outcome.m_IsOk = true;
@@ -525,7 +536,7 @@ namespace
 		else
 		{
 			// A missing log leaves the message empty; the fallback text below covers that.
-			static_cast<void>(platform::TryReadWholeFile(files.m_ErrorLog.string().c_str(), outcome.m_Message));
+			static_cast<void>(platform::TryReadWholeFile(PlatformPath(files.m_ErrorLog).c_str(), outcome.m_Message));
 
 			if (outcome.m_Message.empty())
 			{
@@ -534,7 +545,7 @@ namespace
 
 			std::string consoleText;
 
-			if (platform::TryReadWholeFile(files.m_ConsoleLog.string().c_str(), consoleText) &&
+			if (platform::TryReadWholeFile(PlatformPath(files.m_ConsoleLog).c_str(), consoleText) &&
 				!consoleText.empty())
 			{
 				// what DXC printed (file errors go here, not to -Fe)
@@ -582,15 +593,8 @@ namespace
 	}
 
 	// Keeps a successful blob: in memory for every later Submit, and on disk when a cache folder is set.
-	static void CacheCompiledBlob(
-		material::ShaderService& service,
-		const CompileJob& job,
-		const std::string& stem,
-		const std::vector<u8>& blob
-	)
+	static void CacheCompiledBlob(material::ShaderService& service, const CompileJob& job, const std::vector<u8>& blob)
 	{
-		std::error_code ec;
-
 		{
 			// Memory first, so a Submit of the same text from now on never looks at the disk copy being written.
 			// The copy is made before the lock is taken.
@@ -602,28 +606,20 @@ namespace
 
 		if (!service.m_Desc.m_CacheDirectory.empty())
 		{
-			// Written under this job's own name, then renamed into place: another process sharing the cache folder reads
-			// either no file or a whole one, never a half-written blob.
+			// WriteFileContents is atomic (a temporary file beside the target, then a rename on the same volume), so another
+			// process sharing the cache folder reads either no file or a whole one, never a half-written blob. Writing into
+			// the work directory and renaming across would fail silently when it is on another volume than the cache.
 			const fs::path cached =
 				fs::path(service.m_Desc.m_CacheDirectory) / (Hex(job.m_Hash) + Extension(job.m_Request.m_Target));
 
-			const fs::path partial = service.m_WorkDirectory / (stem + ".cache");
 			// The disk copy is a compressed frame (Source/Compression, zstd); the memory cache keeps the plain blob.
 			std::vector<u8> packed;
 
 			const bool isCompressed = compress::Compress(blob.data(), blob.size(), {}, packed) == compress::Status::OK;
-			bool isWritten = false;
 
 			if (isCompressed)
 			{
-				isWritten = WriteFileContents(partial, packed.data(), packed.size());
-			}
-
-			if (isWritten)
-			{
-				fs::rename(partial, cached, ec);
-				// left over when the rename failed (another process placed the same blob first)
-				fs::remove(partial, ec);
+				WriteFileContents(cached, packed.data(), packed.size());
 			}
 		}
 	}
@@ -709,7 +705,7 @@ namespace
 
 		if (outcome.m_IsOk)
 		{
-			CacheCompiledBlob(service, job, stem, outcome.m_Blob);
+			CacheCompiledBlob(service, job, outcome.m_Blob);
 		}
 
 		PublishCompileResult(service, job, outcome);
@@ -1094,7 +1090,7 @@ namespace material
 				std::lock_guard<std::mutex> lock(service.m_Mutex);
 				isInMemory = service.m_MemoryCache.Contains(hash);
 			}
-			if (!isInMemory && !diskPath.empty() && platform::TryReadWholeFile(diskPath.string().c_str(), diskBlob))
+			if (!isInMemory && !diskPath.empty() && platform::TryReadWholeFile(PlatformPath(diskPath).c_str(), diskBlob))
 			{
 				// A file that is not a valid frame (an old uncompressed cache entry, a damaged file) counts as a miss and is rebuilt.
 				std::vector<u8> plain;
@@ -1153,6 +1149,7 @@ namespace material
 			slot.m_Result.m_Hash = hash;
 			slot.m_Result.m_Error.clear();
 			slot.m_Result.m_IsFromCache = true;
+			slot.m_Result.m_CompileMilliseconds = 0.0f;
 
 			return nullptr;
 		}

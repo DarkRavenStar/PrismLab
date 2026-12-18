@@ -224,15 +224,15 @@ namespace
 
 			if (font == m_Fonts->m_Regular)
 			{
-				backend = m_Fonts->m_MsdfRegular;
+				backend = m_Fonts->m_MSDFRegular;
 			}
 			else if (font == m_Fonts->m_Bold)
 			{
-				backend = m_Fonts->m_MsdfBold;
+				backend = m_Fonts->m_MSDFBold;
 			}
 			else if (font == m_Fonts->m_Monospace)
 			{
-				backend = m_Fonts->m_MsdfMonospace;
+				backend = m_Fonts->m_MSDFMonospace;
 			}
 
 			return backend != nullptr && backend->m_BeginCallback != nullptr && backend->m_EndCallback != nullptr
@@ -4307,7 +4307,7 @@ namespace
 		ui::RectOverlapGrid queuedTextOwners;
 		const ui::Fonts& fonts = *painter.m_Fonts;
 
-		if (fonts.m_MsdfRegular != nullptr || fonts.m_MsdfBold != nullptr || fonts.m_MsdfMonospace != nullptr)
+		if (fonts.m_MSDFRegular != nullptr || fonts.m_MSDFBold != nullptr || fonts.m_MSDFMonospace != nullptr)
 		{
 			ui::InitRectOverlapGrid
 			(

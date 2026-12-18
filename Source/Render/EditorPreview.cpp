@@ -9,7 +9,7 @@
 #include "Core/Log.h"
 #include "Material/ShaderService.h"
 #include "Render/ShaderBlobs.h"
-#include "UI/SdlTextureUpload.h"
+#include "UI/SDLTextureUpload.h"
 
 namespace
 {
@@ -72,11 +72,11 @@ namespace
 		}
 
 		const bool isShown = RenderPreview(preview.m_Preview, nullptr) &&
-			render::WrapSdlGPUTexture
+			render::WrapSDLGPUTexture
 			(
 								 renderer,
 								 preview.m_Texture,
-								 GetNativeSdlGPUTexture(*preview.m_Device, preview.m_Preview.m_Renderer.m_ColorTarget),
+								 GetNativeSDLGPUTexture(*preview.m_Device, preview.m_Preview.m_Renderer.m_ColorTarget),
 								 width,
 								 height
 			);
@@ -99,7 +99,7 @@ namespace
 		}
 
 		const bool isShown = RenderPreview(preview.m_Preview, &preview.m_Pixels) &&
-			render::UploadRGBAToSdlTexture(renderer, preview.m_Texture, preview.m_Pixels.data(), width, height);
+			render::UploadRGBAToSDLTexture(renderer, preview.m_Texture, preview.m_Pixels.data(), width, height);
 
 		preview.m_UsesZeroReadback = false;
 
@@ -233,9 +233,9 @@ namespace render
 
 		// The window renderer can draw the preview's colour target itself (same SDL_GPUDevice): no readback, no upload.
 		const bool isNativeVulkanUI = renderer == nullptr;
-		SDL_GPUDevice* const rendererDevice = isNativeVulkanUI ? nullptr : GetSdlRendererGPUDevice(renderer);
+		SDL_GPUDevice* const rendererDevice = isNativeVulkanUI ? nullptr : GetSDLRendererGPUDevice(renderer);
 
-		const bool canZeroReadback = rendererDevice != nullptr && GetNativeSdlGPUDevice(*preview.m_Device) == rendererDevice;
+		const bool canZeroReadback = rendererDevice != nullptr && GetNativeSDLGPUDevice(*preview.m_Device) == rendererDevice;
 		ApplyPreviewResize(preview);
 
 		const u32 width = preview.m_Preview.m_Renderer.m_Width;

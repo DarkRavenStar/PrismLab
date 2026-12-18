@@ -14,7 +14,7 @@ namespace render
 	// create (Vulkan maxImageDimension2D on current desktop drivers), so a bigger image could not be used anyway.
 	inline constexpr u32 MAX_DECODED_IMAGE_SIDE = 16384;
 
-	// Largest pixel count an 8-bit decode accepts: 8192 x 8192, 256 MiB of RGBA. Model textures decode in parallel, one job per
+	// Largest pixel count a decode accepts: 8192 x 8192, 256 MiB of RGBA8. Model textures decode in parallel, one job per
 	// image, so without a cap a few hundred bytes of PNG header can ask for gigabytes at once.
 	inline constexpr u64 MAX_DECODED_IMAGE_PIXELS = u64{ 8192 } * 8192;
 
@@ -29,8 +29,26 @@ namespace render
 	// MAX_DECODED_IMAGE_PIXELS pixels (checked from the header, before any pixel memory is allocated).
 	bool DecodeLdrImage(const u8* data, u64 size, u32& width, u32& height, std::vector<u8>& rgba, core::Allocator allocator);
 
-	// Linear float RGB (3 floats per pixel, row 0 on top) from a Radiance .hdr file's bytes; false otherwise.
+	// Linear float RGB (3 floats per pixel, row 0 on top) from a Radiance .hdr file's bytes; false for invalid or oversized
+	// images.
 	bool DecodeHDRImage(const u8* data, u64 size, u32& width, u32& height, std::vector<f32>& rgb, core::Allocator allocator);
+
+	// Largest radiance an environment texel keeps: the largest finite half-float. A larger value (or an infinity) would turn
+	// the tone-mapped sampling in IBL.cpp (pixel / (1 + pixel)) and the spherical-harmonics projection into NaN.
+	inline constexpr f32 MAX_ENVIRONMENT_TEXEL = 65504.0f;
+
+	// An environment texel made safe for filtering: NaN and negative values become 0, large ones and infinity are clamped to
+	// MAX_ENVIRONMENT_TEXEL.
+	inline f32 SanitizeEnvironmentTexel(f32 value)
+	{
+		// NaN fails every comparison, so the first test catches it together with the negative values
+		if (!(value > 0.0f))
+		{
+			return 0.0f;
+		}
+
+		return value < MAX_ENVIRONMENT_TEXEL ? value : MAX_ENVIRONMENT_TEXEL;
+	}
 
 	// True when the bytes start with an OpenEXR header whose data window holds at most MAX_DECODED_IMAGE_PIXELS pixels.
 	// Reads the header only.

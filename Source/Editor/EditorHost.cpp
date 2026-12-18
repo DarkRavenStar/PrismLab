@@ -372,7 +372,7 @@ namespace
 	struct EditorApplication
 	{
 		ui::Context m_Ui; // fonts and canvas text backends
-		editor::MSDFTextHost m_MsdfText;
+		editor::MSDFTextHost m_MSDFText;
 		editor::Workspace m_Workspace;
 		// the one GPU device and shader service of the three below, created on first use
 		editor::EditorGPU m_EditorGpu;
@@ -425,7 +425,7 @@ namespace
 		int m_Width = 0;
 		int m_Height = 0;
 		bool m_IsNativeVulkan = false;
-		bool m_MayFallBackToSdl = false; // native Vulkan by default: a failed start goes on with an SDL renderer
+		bool m_MayFallBackToSDL = false; // native Vulkan by default: a failed start goes on with an SDL renderer
 	};
 
 	// The long-lived owners the startup stages borrow from; each stage fills in what it owns, and the owners
@@ -732,7 +732,7 @@ namespace
 				result.m_Window = window;
 				result.m_Renderer = nullptr;
 				result.m_IsNativeVulkan = true;
-				result.m_MayFallBackToSdl = mayFallBack;
+				result.m_MayFallBackToSDL = mayFallBack;
 
 				return true;
 			}
@@ -949,7 +949,7 @@ namespace
 	{
 		EditorApplication& application = *static_cast<EditorApplication*>(context);
 
-		if (!editor::SyncMSDFTextVulkanSwapchain(application.m_MsdfText, format, rotation))
+		if (!editor::SyncMSDFTextVulkanSwapchain(application.m_MSDFText, format, rotation))
 		{
 			CORE_LOG_ERROR
 			(
@@ -973,7 +973,7 @@ namespace
 
 		EditorApplication& application = *host.m_Application;
 		const BundledFonts& fonts = *host.m_Fonts;
-		editor::MSDFTextHost& msdfText = application.m_MsdfText;
+		editor::MSDFTextHost& msdfText = application.m_MSDFText;
 		// The glyph atlases are built on the application's one job system.
 		const editor::MSDFFontBytes msdfFonts[editor::MSDF_FONT_COUNT] =
 		{
@@ -1009,7 +1009,7 @@ namespace
 
 		EditorApplication& application = *host.m_Application;
 		const BundledFonts& fonts = *host.m_Fonts;
-		editor::MSDFTextHost& msdfText = application.m_MsdfText;
+		editor::MSDFTextHost& msdfText = application.m_MSDFText;
 		editor::VulkanUIHost& vulkanUi = application.m_VulkanUi;
 		const editor::MSDFFontBytes msdfFonts[editor::MSDF_FONT_COUNT] =
 		{
@@ -1273,7 +1273,7 @@ namespace
 			{
 				host.m_HasNativeVulkanFailed = true;
 
-				if (host.m_Window.m_MayFallBackToSdl)
+				if (host.m_Window.m_MayFallBackToSDL)
 				{
 					CORE_LOG_WARNING("vulkan ui: native Vulkan cannot start on this device; the editor starts again on SDL");
 				}
@@ -2799,9 +2799,9 @@ namespace
 	}
 
 	// True when native Vulkan failed to start by default: this run ends and the window starts again on an SDL renderer.
-	bool IsFallingBackToSdl(const HostRun& host)
+	bool IsFallingBackToSDL(const HostRun& host)
 	{
-		return host.m_HasNativeVulkanFailed && host.m_Window.m_MayFallBackToSdl;
+		return host.m_HasNativeVulkanFailed && host.m_Window.m_MayFallBackToSDL;
 	}
 
 	// What the editor does when the frame loop ends: clears its recovery records after a clean exit and lets go of a file
@@ -2842,7 +2842,7 @@ namespace
 			// owns the
 			// atlas descriptor set) and the device are still alive
 			ui::SetMSDFText(application.m_Ui, nullptr, nullptr, nullptr);
-			editor::ShutdownMSDFTextHost(application.m_MsdfText);
+			editor::ShutdownMSDFTextHost(application.m_MSDFText);
 			editor::ReleaseVulkanPanelTexture(application.m_VulkanUi, application.m_ModelViewerVulkanTexture);
 
 			editor::ReleaseVulkanPanelTexture(application.m_VulkanUi, application.m_StressVulkanTexture);
@@ -2866,7 +2866,7 @@ namespace
 			editor::DestroyEditorGPU(editorGpu);
 
 			ui::SetMSDFText(application.m_Ui, nullptr, nullptr, nullptr);
-			editor::ShutdownMSDFTextHost(application.m_MsdfText);
+			editor::ShutdownMSDFTextHost(application.m_MSDFText);
 			ImGui_ImplSDLRenderer3_Shutdown();
 			ImGui_ImplSDL3_Shutdown();
 		}
@@ -2892,7 +2892,7 @@ namespace
 			}
 		}
 
-		if (IsFallingBackToSdl(host))
+		if (IsFallingBackToSDL(host))
 		{
 			return; // SDL and the zone statistics stay for the run on the SDL renderer
 		}
@@ -2979,7 +2979,7 @@ namespace
 			EndFrameLoop(host, loop);
 			ShutdownEditor(host, loop, settingsPath);
 
-			if (IsFallingBackToSdl(host))
+			if (IsFallingBackToSDL(host))
 			{
 				return EXIT_NATIVE_VULKAN_UNAVAILABLE;
 			}

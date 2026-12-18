@@ -190,6 +190,7 @@ TEST_CASE("AFailedMaterialCompileKeepsWhatIsInUse")
 	Submit(compile, shaders, "first", FIRST_VALUE);
 	CHECK(!PollAndBuild(compile, true));
 	CHECK(compile.m_State == render::MaterialProgramState::READY);
+	CHECK(compile.m_Error.empty());
 }
 
 TEST_CASE("AFailureBeforeTheSubmitEndsTheOlderOne")

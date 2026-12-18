@@ -148,6 +148,32 @@ namespace
 	}
 } // namespace
 
+TEST_CASE("RenderSystemsRunWithoutAJobSystem")
+{
+	SystemFixture fixture;
+	rg::FrameScratch scratch;
+	rg::DrawList stream;
+	rg::FrameStats stats;
+	rg::PrepareDrawStreamSystem
+	(
+		{},
+		fixture.m_Scene.m_Instances,
+		fixture.m_Scene.m_Materials,
+		fixture.m_View,
+		scratch,
+		stream,
+		stats
+	);
+
+	CHECK(stats.m_InstancesVisible > 0);
+	CHECK(scratch.m_Items.size() == stats.m_InstancesVisible);
+
+	for (size_t index = 1; index < scratch.m_Items.size(); ++index)
+	{
+		CHECK(scratch.m_Items[index - 1].m_Key <= scratch.m_Items[index].m_Key);
+	}
+}
+
 TEST_CASE("CullSystemKeepsEveryVisibleRowInOrderForUnalignedCountsAndPassMasks")
 {
 	for (const u32 workers : WORKER_COUNTS)

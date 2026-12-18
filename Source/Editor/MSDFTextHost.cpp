@@ -26,7 +26,7 @@ namespace
 {
 
 	constexpr const char* GPU_RENDERER_NAME = "gpu";
-	constexpr const char* FRAGMENT_ENTRY = "PSMsdfTextSdl";
+	constexpr const char* FRAGMENT_ENTRY = "PSMSDFTextSDL";
 	constexpr u32 UNIFORM_SLOT = 0;
 
 	SDL_GPUShader* CreateFragmentShader(SDL_GPUDevice* device)

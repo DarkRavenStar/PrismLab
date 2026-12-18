@@ -1688,6 +1688,16 @@ namespace render
 
 		ImportContext context;
 		context.m_BaseDirectory = baseDirectory != nullptr ? baseDirectory : "";
+
+		const bool hasBaseDirectory = !context.m_BaseDirectory.empty();
+		const char lastCharacter = hasBaseDirectory ? context.m_BaseDirectory.back() : '/';
+		const bool hasSeparator = lastCharacter == '/' || lastCharacter == '\\';
+
+		if (hasBaseDirectory && !hasSeparator)
+		{
+			context.m_BaseDirectory += '/';
+		}
+
 		context.m_Report = &report;
 		context.m_Model = &model;
 		context.m_Jobs = options.m_Jobs;

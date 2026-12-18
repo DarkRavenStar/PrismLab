@@ -58,7 +58,7 @@ bool ok = ui::BuildMSDFAtlas(fontBytes, fontSize, ui::FontSettings{}, &jobSystem
 ui::MSDFTextBackend backend;
 backend.m_Atlas = &atlas;
 backend.m_AtlasTexture = myImTextureId;             // the uploaded atlas
-backend.m_BeginCallback = SwitchToMsdfShader;       // ImDrawCallback: the host binds the MSDF fragment shader
+backend.m_BeginCallback = SwitchToMSDFShader;       // ImDrawCallback: the host binds the MSDF fragment shader
 backend.m_EndCallback = SwitchBackToDefaultShader;
 ui::SetMSDFText(&backend, &backend, &backend);      // the canvas now draws its text through it
 
@@ -66,13 +66,13 @@ ui::AddMSDFText(drawList, backend, lineHeight, position, color, "Base Color", nu
 ```
 
 Fonts live in a `ui::Context` (`ui::SetCurrentContext(&context)` makes it the one the calls without a context argument use; `ui::LoadFonts(context, sources)`, `ui::SetMSDFText(context, ...)` and `CanvasOptions::m_Context` name one explicitly), so two windows or tests can hold different fonts.
-The canvas uses the backend automatically when `ui::Fonts::m_MsdfRegular`, `m_MsdfBold` or `m_MsdfMonospace` is set (`ui::SetMSDFText`).
+The canvas uses the backend automatically when `ui::Fonts::m_MSDFRegular`, `m_MSDFBold` or `m_MSDFMonospace` is set (`ui::SetMSDFText`).
 A font without a backend keeps Dear ImGui's bitmap glyphs.
 Sizes are Dear ImGui's: a font size is the height of one line, the number `ImDrawList::AddText` takes.
 
 The editor does this on two renderers (`Source/Editor/MSDFTextHost.h`):
 SDL's GPU renderer, which is the default on Android and can be asked for with `prismlab_editor --renderer gpu` (`Source/Editor/MSDFTextHost.cpp`), and native Vulkan, the default of a desktop window (`--renderer vulkan-native`, `Source/Editor/MSDFTextVulkan.h`).
-On SDL's GPU renderer the callbacks switch SDL to `PSMsdfTextSdl` of `Source/Render/Shaders/MSDFText.hlsl` through `SDL_GPURenderState` and back.
+On SDL's GPU renderer the callbacks switch SDL to `PSMSDFTextSDL` of `Source/Render/Shaders/MSDFText.hlsl` through `SDL_GPURenderState` and back.
 On native Vulkan they switch to the pipeline of `Shaders/MSDFTextImGui.hlsl` between two Dear ImGui draw commands.
 `ui::BuildTextUniforms` fills the constant buffer.
 Every other renderer (software, or SDL's default renderer) cannot run the shader, so it draws with the bitmap fonts.
@@ -82,7 +82,7 @@ Every other renderer (software, or SDL's default renderer) cannot run the shader
 ```cpp
 std::vector<ui::TextVertex> vertices;
 ui::AppendTextQuads(atlas, "Roughness", 16.0f * zoom, x, baselineY, 0xfff2f2f2u, ui::StyleReachEm(style), vertices);
-// 4 vertices per glyph, indices 0 1 2 0 2 3; draw with MSDFText.hlsl (VSMsdfText / PSMsdfText)
+// 4 vertices per glyph, indices 0 1 2 0 2 3; draw with MSDFText.hlsl (VSMSDFText / PSMSDFText)
 ```
 
 `render::MSDFTextRenderer` does this on a `render::Device` (the SDL GPU backend on Direct3D 12 or Vulkan, and the native Vulkan backend).

@@ -377,6 +377,17 @@ if(PRISMLAB_BUILD_APPS)
                                        --frames --no-such-option --caps)
         prismlab_add_render_usage_test(prismlab_render_rejects_bad_cull_mode "--cull fast: expected cpu, gpu or auto"
                                        --caps --cull fast)
+        # A count or size option that is negative, too large or not a number is a usage error, not a wrapped 32-bit value.
+        prismlab_add_render_usage_test(prismlab_render_rejects_negative_ibl_size
+                                       "--ibl-size -1: expected a whole number from 0 to 16384" --caps --ibl-size -1)
+        prismlab_add_render_usage_test(prismlab_render_rejects_negative_lods
+                                       "--lods -1: expected a whole number from 0 to 16" --caps --lods -1)
+        prismlab_add_render_usage_test(prismlab_render_rejects_particle_text
+                                       "--particles many: expected a whole number from 0 to 1048576" --caps --particles many)
+        prismlab_add_render_usage_test(prismlab_render_rejects_size_without_height
+                                       "--size 512x: expected N or WxH, each from 1 to 16384" --caps --size 512x)
+        prismlab_add_render_usage_test(prismlab_render_rejects_zero_size
+                                       "--size 0x0: expected N or WxH, each from 1 to 16384" --caps --size 0x0)
         foreach(gpuOnlyOption "--backend;vulkan" "--cull;gpu" "--occlusion;on" "--frame-graph" "--particles;100")
             list(GET gpuOnlyOption 0 optionName)
             string(REPLACE "--" "" testSuffix "${optionName}")

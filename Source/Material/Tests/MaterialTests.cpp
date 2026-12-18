@@ -23,6 +23,7 @@
 
 #include "Compression/Compress.h"
 #include "Core/Arena.h"
+#include "Core/SIMD.h"
 #include "Core/TrackingAllocator.h"
 #include "Material/CompileSystem.h"
 #include "Material/Compiler.h"
@@ -37,6 +38,20 @@
 #include "Test/TestSkip.h"
 
 namespace fs = std::filesystem;
+
+TEST_CASE("DiagnosticNamesAreCorrectAndInvalidCodesAreSafe")
+{
+	CHECK
+	(
+		std::strcmp
+		(
+			material::DiagnosticCodeName(material::DiagnosticCode::REQUIRED_INPUT_UNLINKED),
+			"REQUIRED_INPUT_UNLINKED"
+		) == 0
+	);
+
+	CHECK(std::strcmp(material::DiagnosticCodeName(static_cast<material::DiagnosticCode>(255)), "UNKNOWN_DIAGNOSTIC") == 0);
+}
 
 namespace
 {
@@ -1366,6 +1381,12 @@ TEST_CASE("NonFiniteConstantIsADiagnosticOnItsNode")
 	}
 
 	CHECK(isOnPowerNode);
+
+	material::CompileResult inlineResult;
+	material::CompileMaterials({}, TestCatalog(), { &request, 1 }, { &inlineResult, 1 });
+	CHECK_FALSE(inlineResult.m_IsOk);
+	REQUIRE_FALSE(inlineResult.m_Diagnostics.empty());
+	CHECK(inlineResult.m_Diagnostics[0].m_Code == material::DiagnosticCode::NON_FINITE_CONSTANT);
 }
 
 TEST_CASE("PowerAndFresnelStayFiniteOnSingularInputs")
@@ -1876,6 +1897,7 @@ TEST_CASE("DxcCompilesDxilAndSpirvWithCache")
 		REQUIRE(material::QueryShader(*service, { .m_Material = 1 }, target, &r));
 		CHECK_MESSAGE(r.m_State == material::ShaderState::READY, r.m_Error.c_str());
 		CHECK(r.m_Blob.size() > 100);
+		CHECK(r.m_CompileMilliseconds > 0.0f);
 
 		if (target == material::ShaderTarget::SPIRV && r.m_Blob.size() >= 4)
 		{
@@ -1883,6 +1905,22 @@ TEST_CASE("DxcCompilesDxilAndSpirvWithCache")
 			CHECK((r.m_Blob[0] == 0x03 && r.m_Blob[1] == 0x02 && r.m_Blob[2] == 0x23 && r.m_Blob[3] == 0x07));
 		}
 	}
+
+	// Reuse the same slot: a cache hit must discard the previous compile's timing.
+	material::SubmitShader
+	(
+		*service,
+		{
+			.m_Key = { .m_Material = 1 },
+			.m_Hlsl = hlsl,
+			.m_Target = material::ShaderTarget::SPIRV,
+		}
+	);
+
+	material::ShaderResult sameSlot;
+	REQUIRE(material::QueryShader(*service, { .m_Material = 1 }, material::ShaderTarget::SPIRV, &sameSlot));
+	CHECK(sameSlot.m_IsFromCache);
+	CHECK(sameSlot.m_CompileMilliseconds == 0.0f);
 
 	// Same text again (another key): served from the cache, no DXC run.
 	material::SubmitShader
@@ -2004,6 +2042,65 @@ TEST_CASE("DxcCompilesDxilAndSpirvWithCache")
 	material::ShaderResult disk;
 	material::QueryShader(*service, { .m_Material = 9 }, material::ShaderTarget::DXIL, &disk);
 	CHECK((disk.m_State == material::ShaderState::READY && disk.m_IsFromCache));
+	material::ShaderServiceDestroy(service);
+	fs::remove_all(cache, ec);
+}
+
+TEST_CASE("ShaderDiskCacheWorksInAFolderWithANonAsciiName")
+{
+	const std::string dxc = material::FindDxc();
+
+	if (dxc.empty())
+	{
+		SkipWithoutDxc();
+
+		return;
+	}
+
+	Fixture f;
+	BuildFullGraph(f);
+	material::IR ir;
+	std::vector<material::Diagnostic> diagnostics;
+	REQUIRE(material::Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics));
+	material::Optimize(ir);
+	const std::string hlsl = material::EmitHLSL(ir);
+	// u-umlaut: not ASCII, so the ANSI and the UTF-8 spelling of the path differ on Windows.
+	std::random_device entropy;
+	const std::u8string name = u8"prismlab_material_tests_J\u00fcrgen_";
+	const fs::path cache = fs::temp_directory_path() / (fs::path(name) += std::to_string(entropy()));
+
+	std::error_code ec;
+	fs::remove_all(cache, ec);
+	jobs::JobSystem jobSystem(1);
+	material::ShaderService* service = material::ShaderServiceCreate({ .m_CacheDirectory = cache.string() }, &jobSystem);
+	material::SubmitShader
+	(
+		*service,
+		{
+			.m_Key = { .m_Material = 1 },
+			.m_Hlsl = hlsl,
+			.m_Target = material::ShaderTarget::SPIRV,
+		}
+	);
+
+	material::WaitIdle(*service);
+	material::ShaderServiceDestroy(service);
+
+	// A new service finds the blob that the first one wrote into the non-ASCII folder.
+	service = material::ShaderServiceCreate({ .m_CacheDirectory = cache.string() }, &jobSystem);
+	material::SubmitShader
+	(
+		*service,
+		{
+			.m_Key = { .m_Material = 2 },
+			.m_Hlsl = hlsl,
+			.m_Target = material::ShaderTarget::SPIRV,
+		}
+	);
+
+	material::ShaderResult result;
+	REQUIRE(material::QueryShader(*service, { .m_Material = 2 }, material::ShaderTarget::SPIRV, &result));
+	CHECK((result.m_State == material::ShaderState::READY && result.m_IsFromCache));
 	material::ShaderServiceDestroy(service);
 	fs::remove_all(cache, ec);
 }
@@ -2588,6 +2685,44 @@ TEST_CASE("ShaderServiceTypesAreReflected")
 
 // The interpreter image equals a per-pixel serial Interpret at any worker count, and moves the ParallelFor counter by
 // ImageSlotCount items (one logical scratch slot each).
+namespace
+{
+	// Packet and scalar interpreters agree bit for bit only where the SIMD layer cannot fuse multiply-adds
+	// (core::simd::IS_BITWISE_EXACT); with FMA or AVX2 contraction they differ in the last bits.
+	bool AreColorsEquivalent(const std::vector<material::Vec4>& colors, const std::vector<material::Vec4>& reference)
+	{
+		if (colors.size() != reference.size())
+		{
+			return false;
+		}
+
+		if (core::simd::IS_BITWISE_EXACT)
+		{
+			return std::memcmp(colors.data(), reference.data(), colors.size() * sizeof(material::Vec4)) == 0;
+		}
+
+		constexpr f32 ROUNDING_TOLERANCE = 1e-4f;
+
+		const auto isClose = [](f32 value, f32 expected)
+		{
+			return std::fabs(value - expected) <= ROUNDING_TOLERANCE * (1.0f + std::fabs(expected));
+		};
+
+		for (size_t i = 0; i < colors.size(); ++i)
+		{
+			const bool isMatch = isClose(colors[i].x, reference[i].x) && isClose(colors[i].y, reference[i].y) &&
+				isClose(colors[i].z, reference[i].z) && isClose(colors[i].w, reference[i].w);
+
+			if (!isMatch)
+			{
+				return false;
+			}
+		}
+
+		return true;
+	}
+} // namespace
+
 TEST_CASE("InterpretImageMatchesPerPixelInterpretAndUsesTheJobSystem")
 {
 	constexpr u32 IMAGE_WIDTH = 17;
@@ -2634,14 +2769,50 @@ TEST_CASE("InterpretImageMatchesPerPixelInterpretAndUsesTheJobSystem")
 		);
 
 		REQUIRE(colors.size() == reference.size());
-		CHECK(std::memcmp(colors.data(), reference.data(), colors.size() * sizeof(material::Vec4)) == 0);
+		CHECK(AreColorsEquivalent(colors, reference));
 	}
 
 	std::vector<material::Vec4> inlineColors;
 	// no job system: inline rows
 	material::InterpretImage({}, ir, {}, IMAGE_WIDTH, IMAGE_HEIGHT, valueIds, inlineColors);
 
-	CHECK(std::memcmp(inlineColors.data(), reference.data(), inlineColors.size() * sizeof(material::Vec4)) == 0);
+	CHECK(AreColorsEquivalent(inlineColors, reference));
+}
+
+TEST_CASE("InterpretImageLeavesColorsZeroForAValueIdOutsideTheIR")
+{
+	Fixture fixture;
+	BuildFullGraph(fixture);
+	material::IR ir;
+	std::vector<material::Diagnostic> diagnostics;
+	REQUIRE(material::Lower(fixture.m_Graph, TestCatalog(), fixture.m_Defaults, {}, ir, diagnostics));
+	material::Optimize(ir);
+	REQUIRE(ir.Count() > 0);
+	// the second id is one past the last instruction
+	const std::vector<u32> valueIds = { 0, ir.Count() };
+	std::vector<material::Vec4> colors;
+	material::InterpretImage({}, ir, {}, 3, 2, valueIds, colors);
+
+	REQUIRE(colors.size() == 3 * 2 * valueIds.size());
+
+	for (const material::Vec4& color : colors)
+	{
+		CHECK((color.x == 0.0f && color.y == 0.0f && color.z == 0.0f && color.w == 0.0f));
+	}
+}
+
+TEST_CASE("InProcessDxcRefusesABareExecutableName")
+{
+	if (!material::IsDxcLibraryBuilt())
+	{
+		engine::test::MarkTestSkipped();
+
+		return;
+	}
+
+	std::string error;
+	CHECK(material::DxcLibraryLoad("dxc", "", &error) == nullptr);
+	CHECK(error.find("folder") != std::string::npos);
 }
 
 TEST_CASE("InProcessDxcMatchesTheChildProcess")
@@ -2884,7 +3055,8 @@ TEST_CASE("DxilCacheKeyNamesTheSigner")
 
 TEST_CASE("portable shader cache validates hits, misses and damage")
 {
-	const fs::path folder = fs::temp_directory_path() / "prismlab_portable_cache_test";
+	std::random_device entropy;
+	const fs::path folder = fs::temp_directory_path() / ("prismlab_portable_cache_test_" + std::to_string(entropy()));
 	std::error_code error;
 	fs::create_directories(folder, error);
 	REQUIRE_FALSE(error);

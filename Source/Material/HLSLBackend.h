@@ -29,5 +29,7 @@ namespace material
 		bool m_DeclareTextures = false;
 	};
 
+	// `ir` must have passed ValidateIR (Compiler.h): the emitter indexes its tables with the immediates of the instructions
+	// unchecked.
 	std::string EmitHLSL(const IR& ir, const HLSLOptions& options = {});
 } // namespace material

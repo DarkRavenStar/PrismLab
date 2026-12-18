@@ -418,6 +418,18 @@ TEST_CASE("ExrHeaderLargerThanTheImageLimitIsRefused")
 	CHECK(!render::IsEXRWithinPixelLimit(nullptr, 0));
 }
 
+TEST_CASE("EnvironmentTexelsAreMadeFiniteAndNonNegative")
+{
+	// pixel / (1 + pixel) in the filtering turns an infinity into NaN and a texel of exactly -1 into a division by zero
+	CHECK(render::SanitizeEnvironmentTexel(std::numeric_limits<f32>::quiet_NaN()) == 0.0f);
+	CHECK(render::SanitizeEnvironmentTexel(-1.0f) == 0.0f);
+	CHECK(render::SanitizeEnvironmentTexel(-std::numeric_limits<f32>::infinity()) == 0.0f);
+	CHECK(render::SanitizeEnvironmentTexel(std::numeric_limits<f32>::infinity()) == render::MAX_ENVIRONMENT_TEXEL);
+	CHECK(render::SanitizeEnvironmentTexel(1.0e30f) == render::MAX_ENVIRONMENT_TEXEL);
+	CHECK(render::SanitizeEnvironmentTexel(0.0f) == 0.0f);
+	CHECK(render::SanitizeEnvironmentTexel(12.5f) == 12.5f);
+}
+
 TEST_CASE("BakingOnTheJobSystemGivesTheSameBytesAsOnOneThread")
 {
 	r::EnvironmentCube cube;

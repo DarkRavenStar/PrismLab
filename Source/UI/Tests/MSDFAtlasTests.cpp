@@ -132,14 +132,14 @@ namespace
 	}
 } // namespace
 
-TEST_CASE("MsdfTestFontThatCannotBeReadIsNotASkip")
+TEST_CASE("MSDFTestFontThatCannotBeReadIsNotASkip")
 {
 	std::vector<u8> bytes;
 	CHECK(ReadFontFile("", bytes) == FontRead::NOT_CONFIGURED);
 	CHECK(ReadFontFile("there-is-no-such-font.ttf", bytes) == FontRead::UNREADABLE);
 }
 
-TEST_CASE("MsdfAtlasHoldsInsideAndOutsideOfAStem")
+TEST_CASE("MSDFAtlasHoldsInsideAndOutsideOfAStem")
 {
 	std::vector<u8> font;
 
@@ -170,7 +170,7 @@ TEST_CASE("MsdfAtlasHoldsInsideAndOutsideOfAStem")
 	);
 }
 
-TEST_CASE("MsdfAtlasGlyphCellsAreInsideAndSeparate")
+TEST_CASE("MSDFAtlasGlyphCellsAreInsideAndSeparate")
 {
 	std::vector<u8> font;
 
@@ -215,7 +215,7 @@ TEST_CASE("MsdfAtlasGlyphCellsAreInsideAndSeparate")
 	}
 }
 
-TEST_CASE("MsdfAtlasIsTheSameWithAndWithoutJobs")
+TEST_CASE("MSDFAtlasIsTheSameWithAndWithoutJobs")
 {
 	std::vector<u8> font;
 
@@ -235,7 +235,7 @@ TEST_CASE("MsdfAtlasIsTheSameWithAndWithoutJobs")
 	CHECK(serial.m_Pixels == parallel.m_Pixels);
 }
 
-TEST_CASE("MsdfAtlasRejectsBadInput")
+TEST_CASE("MSDFAtlasRejectsBadInput")
 {
 	std::vector<u8> font;
 
@@ -262,7 +262,7 @@ TEST_CASE("MsdfAtlasRejectsBadInput")
 }
 
 // Sizes that are no numbers, or that the 16-bit glyph rectangles cannot hold, are refused before any cell is sized.
-TEST_CASE("MsdfAtlasRejectsSizesItCannotHold")
+TEST_CASE("MSDFAtlasRejectsSizesItCannotHold")
 {
 	std::vector<u8> font;
 
@@ -290,7 +290,7 @@ TEST_CASE("MsdfAtlasRejectsSizesItCannotHold")
 }
 
 // The extra range may lie below the first one.
-TEST_CASE("MsdfAtlasHoldsBothRangesInAnyOrder")
+TEST_CASE("MSDFAtlasHoldsBothRangesInAnyOrder")
 {
 	std::vector<u8> font;
 
@@ -319,7 +319,7 @@ TEST_CASE("MsdfAtlasHoldsBothRangesInAnyOrder")
 	}
 }
 
-TEST_CASE("MsdfTextLayoutMeasuresAndAppendsQuads")
+TEST_CASE("MSDFTextLayoutMeasuresAndAppendsQuads")
 {
 	std::vector<u8> font;
 
@@ -382,7 +382,7 @@ TEST_CASE("DecodeUtf8RefusesSequencesThatNameNoCharacter")
 	CHECK(*smallest == '\0');
 }
 
-TEST_CASE("MsdfTextStaysSharpFromQuarterToEightTimesZoom")
+TEST_CASE("MSDFTextStaysSharpFromQuarterToEightTimesZoom")
 {
 	std::vector<u8> font;
 
@@ -432,7 +432,7 @@ TEST_CASE("MsdfTextStaysSharpFromQuarterToEightTimesZoom")
 	}
 }
 
-TEST_CASE("MsdfTextOutlineAndShadowAddCoverage")
+TEST_CASE("MSDFTextOutlineAndShadowAddCoverage")
 {
 	std::vector<u8> font;
 
@@ -486,7 +486,7 @@ TEST_CASE("MsdfTextOutlineAndShadowAddCoverage")
 	CHECK(AlphaAt(shadowedImage, stemRight + 2, row + 3) > 20);
 }
 
-TEST_CASE("MsdfTextStyleIsLimitedToTheFieldMargin")
+TEST_CASE("MSDFTextStyleIsLimitedToTheFieldMargin")
 {
 	std::vector<u8> font;
 

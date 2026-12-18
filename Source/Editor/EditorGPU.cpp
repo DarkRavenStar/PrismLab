@@ -5,19 +5,19 @@
 
 #include "Core/Log.h"
 #include "Render/ShaderBlobs.h"
-#include "Render/UI/SdlTextureUpload.h"
+#include "Render/UI/SDLTextureUpload.h"
 
 namespace editor
 {
 	void AttachEditorGPURenderer(EditorGPU& gpu, SDL_Renderer* renderer)
 	{
-		gpu.m_ExternalSdlGpuDevice = render::GetSdlRendererGPUDevice(renderer);
+		gpu.m_ExternalSDLGPUDevice = render::GetSDLRendererGPUDevice(renderer);
 	}
 
 	void AttachEditorGPUWindow(EditorGPU& gpu, SDL_Window* window)
 	{
 		gpu.m_PresentationWindow = window;
-		gpu.m_ExternalSdlGpuDevice = nullptr;
+		gpu.m_ExternalSDLGPUDevice = nullptr;
 	}
 
 	bool EnsureEditorGPU(EditorGPU& gpu)
@@ -27,7 +27,7 @@ namespace editor
 			gpu.m_HasTriedCreate = true;
 			++gpu.m_DeviceCreateCount;
 			render::DeviceDesc desc;
-			desc.m_ExternalSdlGpuDevice = gpu.m_ExternalSdlGpuDevice;
+			desc.m_ExternalSDLGPUDevice = gpu.m_ExternalSDLGPUDevice;
 
 			if (gpu.m_PresentationWindow != nullptr)
 			{
@@ -37,12 +37,12 @@ namespace editor
 
 			gpu.m_IsReady = render::CreateDevice(gpu.m_Device, desc);
 
-			if (!gpu.m_IsReady && gpu.m_ExternalSdlGpuDevice != nullptr)
+			if (!gpu.m_IsReady && gpu.m_ExternalSDLGPUDevice != nullptr)
 			{
 				// The renderer's device cannot take the shaders: a device of its own, and the panels read back as before.
 				CORE_LOG_INFO("editor gpu: the SDL renderer's GPU device was not adopted; using a device of its own");
 
-				gpu.m_ExternalSdlGpuDevice = nullptr;
+				gpu.m_ExternalSDLGPUDevice = nullptr;
 				++gpu.m_DeviceCreateCount;
 				gpu.m_IsReady = render::CreateDevice(gpu.m_Device, {});
 			}

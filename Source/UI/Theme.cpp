@@ -476,9 +476,9 @@ namespace ui
 		const MSDFTextBackend* monospace
 	)
 	{
-		context.m_Fonts.m_MsdfRegular = regular;
-		context.m_Fonts.m_MsdfBold = bold;
-		context.m_Fonts.m_MsdfMonospace = monospace;
+		context.m_Fonts.m_MSDFRegular = regular;
+		context.m_Fonts.m_MSDFBold = bold;
+		context.m_Fonts.m_MSDFMonospace = monospace;
 	}
 
 	void ApplyScaledStyle(Context& context, ImGuiStyle& style, f32 scale)

@@ -7,7 +7,7 @@
 //   - the model viewer draws repeated meshes as instanced batches, with no per-draw uniform push, and the same picture as
 //     one draw per instance; a camera-only frame uploads no transforms;
 //   - zero readback: on a device that adopted the SDL "gpu" renderer's SDL_GPUDevice, the model viewer's colour target is
-//     shown by that renderer with no readback (WrapSdlGPUTexture), also after a resize, and the device leaves the renderer's
+//     shown by that renderer with no readback (WrapSDLGPUTexture), also after a resize, and the device leaves the renderer's
 //     GPU device alive; then a benchmark of readback + upload against zero readback ("zero-readback benchmark:" lines).
 //     Skipped (not failed) where SDL has no "gpu" renderer.
 // With PRISMLAB_PLANNED_BARRIERS=1 and synchronisation validation (a CTest entry on native Vulkan) the renderer's two parts
@@ -33,7 +33,7 @@
 #include "Render/Renderer.h"
 #include "Render/StressScene.h"
 #include "Render/Tangents.h"
-#include "Render/UI/SdlTextureUpload.h"
+#include "Render/UI/SDLTextureUpload.h"
 
 namespace rg = render;
 
@@ -1120,11 +1120,11 @@ namespace
 	// Wraps the viewer's colour target for `renderer`: true when the last ViewerRender's picture can be drawn with no copy.
 	bool WrapViewerTarget(SDL_Renderer* renderer, const rg::ModelViewer& viewer, SDL_Texture*& wrapped)
 	{
-		return rg::WrapSdlGPUTexture
+		return rg::WrapSDLGPUTexture
 		(
 			renderer,
 			wrapped,
-			rg::GetNativeSdlGPUTexture(*viewer.m_Device, viewer.m_ColorTarget),
+			rg::GetNativeSDLGPUTexture(*viewer.m_Device, viewer.m_ColorTarget),
 			viewer.m_Width,
 			viewer.m_Height
 		);
@@ -1203,7 +1203,7 @@ namespace
 				? rg::ViewerRender(viewer, view, nullptr) &&
 					WrapViewerTarget(renderer, viewer, textures.m_Wrapped)
 													 : rg::ViewerRender(viewer, view, &textures.m_Pixels) &&
-					rg::UploadRGBAToSdlTexture(renderer,
+					rg::UploadRGBAToSDLTexture(renderer,
 											   textures.m_Uploaded,
 											   textures.m_Pixels.data(),
 											   viewer.m_Width,
@@ -1249,8 +1249,8 @@ namespace
 
 			std::printf
 			(
-				"  zero-readback benchmark: %ux%u, %u frames: readback + UploadRGBAToSdlTexture %.3f ms/frame, "
-				"zero-readback + WrapSdlGPUTexture %.3f ms/frame (%.2fx, %.3f ms saved per frame)\n",
+				"  zero-readback benchmark: %ux%u, %u frames: readback + UploadRGBAToSDLTexture %.3f ms/frame, "
+				"zero-readback + WrapSDLGPUTexture %.3f ms/frame (%.2fx, %.3f ms saved per frame)\n",
 				size.m_Width,
 				size.m_Height,
 				BENCHMARK_FRAME_COUNT,
@@ -1281,7 +1281,7 @@ namespace
 			SDL_CreateWindow("prismlab zero readback", ZERO_READBACK_WINDOW_SIZE, ZERO_READBACK_WINDOW_SIZE, SDL_WINDOW_HIDDEN);
 
 		SDL_Renderer* renderer = window != nullptr ? SDL_CreateRenderer(window, GPU_RENDERER_NAME) : nullptr;
-		SDL_GPUDevice* const gpuDevice = rg::GetSdlRendererGPUDevice(renderer);
+		SDL_GPUDevice* const gpuDevice = rg::GetSDLRendererGPUDevice(renderer);
 		rg::Device device;
 		rg::ModelViewer viewer;
 		bool hasViewer = false;
@@ -1291,7 +1291,7 @@ namespace
 		{
 			std::printf("  skipped: no SDL gpu renderer here (%s)\n", SDL_GetError());
 		}
-		else if (!rg::CreateDevice(device, { .m_ExternalSdlGpuDevice = gpuDevice }))
+		else if (!rg::CreateDevice(device, { .m_ExternalSDLGPUDevice = gpuDevice }))
 		{
 			Check(false, "the device adopts the renderer's GPU device");
 		}
@@ -1312,7 +1312,7 @@ namespace
 			hasViewer = true;
 			Check
 			(
-				rg::GetNativeSdlGPUDevice(device) == gpuDevice && !device.m_OwnsNativeDevice,
+				rg::GetNativeSDLGPUDevice(device) == gpuDevice && !device.m_OwnsNativeDevice,
 				"the device adopts the renderer's GPU device without owning it"
 			);
 
@@ -1384,7 +1384,7 @@ namespace
 			SDL_Surface* afterwards = SDL_RenderClear(renderer) ? SDL_RenderReadPixels(renderer, &pixel) : nullptr;
 			Check
 			(
-				afterwards != nullptr && rg::GetSdlRendererGPUDevice(renderer) == gpuDevice,
+				afterwards != nullptr && rg::GetSDLRendererGPUDevice(renderer) == gpuDevice,
 				"the renderer's GPU device outlives the device that adopted it"
 			);
 

@@ -131,9 +131,9 @@ namespace render
 
 		for (size_t i = 0; i < pixelCount; ++i)
 		{
-			rgb[i * 3 + 0] = rgba[i * 4 + 0];
-			rgb[i * 3 + 1] = rgba[i * 4 + 1];
-			rgb[i * 3 + 2] = rgba[i * 4 + 2];
+			rgb[i * 3 + 0] = render::SanitizeEnvironmentTexel(rgba[i * 4 + 0]);
+			rgb[i * 3 + 1] = render::SanitizeEnvironmentTexel(rgba[i * 4 + 1]);
+			rgb[i * 3 + 2] = render::SanitizeEnvironmentTexel(rgba[i * 4 + 2]);
 		}
 
 		std::free(rgba);

@@ -125,6 +125,22 @@ namespace material
 		const size_t slash = dxcPath.find_last_of("/\\");
 		const std::string folder = slash == std::string::npos ? std::string() : dxcPath.substr(0, slash + 1);
 
+		if (folder.empty())
+		{
+			// A bare name would be searched along the standard order, current directory included (DLL planting).
+			if (dxilModule)
+			{
+				FreeLibrary(dxilModule);
+			}
+
+			if (error)
+			{
+				*error = "the in-process compiler needs a dxc path with a folder, not the bare name " + dxcPath;
+			}
+
+			return nullptr;
+		}
+
 		const std::string libraryPath = folder + "dxcompiler.dll";
 		HMODULE module = LoadLibraryExA(libraryPath.c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
 

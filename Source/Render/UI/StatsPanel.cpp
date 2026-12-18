@@ -3,6 +3,9 @@
 
 #include "StatsPanel.h"
 
+#include <algorithm>
+#include <cfloat>
+
 #include "imgui.h"
 
 #include "Reflect/Registry.h"
@@ -103,7 +106,7 @@ namespace render
 		{
 			ImGui::SeparatorText("Vulkan frame data");
 
-			for (u32 slot = 0; slot < stats.m_FrameDataSlotCount; ++slot)
+			for (u32 slot = 0; slot < std::min(stats.m_FrameDataSlotCount, FRAME_SLOT_COUNT); ++slot)
 			{
 				ImGui::Text
 				(

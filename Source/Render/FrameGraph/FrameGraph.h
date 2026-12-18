@@ -609,8 +609,9 @@ namespace render
 	void WriteStorageTexture(FrameGraphPassBuilder& builder, FrameGraphTexture texture);
 
 	// ------------------------------------------------------------------------------------------------ compiling
-	// Cull, validate, merge, derive ops, lifetimes, pool slots. Errors are collected in m_Diagnostics (and m_Stats.m_Errors);
-	// a graph with errors must not be executed. Temporaries come from `frame` (core::GetFrameAllocator: the per-frame arena,
+	// Cull, validate, merge, derive ops, lifetimes, pool slots. Errors are collected in m_Diagnostics
+	// (and m_Stats.m_ErrorCount); a graph with errors must not be executed.
+	// Temporaries come from `frame` (core::GetFrameAllocator: the per-frame arena,
 	// or the heap in AllocatorMode::GLOBAL); the overload without it uses the heap.
 	bool CompileFrameGraph(FrameGraph& graph, FrameGraphPool& pool, core::Allocator frame);
 	inline bool CompileFrameGraph(FrameGraph& graph, FrameGraphPool& pool)

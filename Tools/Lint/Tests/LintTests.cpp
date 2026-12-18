@@ -109,7 +109,7 @@ namespace
 	}
 
 	const std::vector<std::string> SELFTEST_PREFERRED = { "UI", "IBL", "IR", "ID",
-		"GPU", "LOD", "JSON", "PNG" };
+		"GPU", "LOD", "JSON", "PNG", "SDL", "MSDF" };
 
 	// (kind, name) of the acronym findings of a file's declarations (the file name is checked by the engine).
 	std::vector<std::pair<std::string, std::string>> AcronymNames(std::string_view text)
@@ -697,6 +697,10 @@ TEST_CASE("acronyms")
 	CHECK(AcronymProblem("GpuId", SELFTEST_PREFERRED) == "write GPU, not Gpu, write ID, not Id");
 	CHECK(AcronymProblem("GPUID", SELFTEST_PREFERRED).empty());
 	CHECK(AcronymProblem("UI_ID", SELFTEST_PREFERRED).empty());
+	CHECK(AcronymProblem("SdlTextureUpload", SELFTEST_PREFERRED) == "write SDL, not Sdl");
+	CHECK(AcronymProblem("MsdfTextRenderer", SELFTEST_PREFERRED) == "write MSDF, not Msdf");
+	CHECK(AcronymProblem("SDLTextureUpload", SELFTEST_PREFERRED).empty());
+	CHECK(AcronymProblem("MSDFTextRenderer", SELFTEST_PREFERRED).empty());
 	CHECK(FileStem("Source/X/IblBaker.cpp") == "IblBaker");
 	CHECK(FileSuffix("Source/a.tar.gz") == ".gz");
 	CHECK(FileSuffix("Source/.gitignore").empty());
@@ -1668,5 +1672,44 @@ TEST_CASE("no_std_node_containers flags production Source/ and exempts Tests, Be
 	CHECK_FALSE(Has(report.m_Output, "Prod.cpp:2:"));
 	CHECK_FALSE(Has(report.m_Output, "Unit.cpp"));
 	CHECK_FALSE(Has(report.m_Output, "Micro.cpp"));
+	CHECK_FALSE(Has(report.m_Output, "Vendor.h"));
+}
+
+TEST_CASE("no_title_case_sdl_msdf flags Sdl and Msdf everywhere, comments included, and accepts SDL and MSDF")
+{
+	TempTree tree;
+	tree.Write
+	(
+		"Source/Mod/Names.cpp",
+		"void SDLTextureUpload();\n"
+		"void SdlTextureUpload();\n"
+		"// MsdfText in a comment\n"
+		"u32 m_MsdfRegular = 0;\n"
+		"const char* entry = \"PSMSDFText\";\n"
+		"const char* old = \"PSMsdfTextSdl\";\n"
+	);
+
+	tree.Write("Source/ThirdParty/Vendor.h", "Sdl Msdf\n");
+
+	const std::string rules = "[[regex_rules]]\n"
+							  "id = \"no_title_case_sdl_msdf\"\n"
+							  "dirs = [\"Source\"]\n"
+							  "suffixes = [\".h\", \".cpp\"]\n"
+							  "exempt_parts = [\"ThirdParty\"]\n"
+							  "pattern = '(?:Sdl|Msdf)'\n"
+							  "message = \"write SDL / MSDF in capitals\"\n"
+							  "code_only = false\n"
+							  "max_uses = 0\n";
+
+	RunReport report;
+	std::string error;
+	REQUIRE_MESSAGE(RunTree(tree, rules, {}, report, error), error);
+	CHECK(report.m_FailedRules == 1);
+	CHECK_FALSE(Has(report.m_Output, "Names.cpp:1:"));
+	CHECK(Has(report.m_Output, "Names.cpp:2:"));
+	CHECK(Has(report.m_Output, "Names.cpp:3:"));
+	CHECK(Has(report.m_Output, "Names.cpp:4:"));
+	CHECK_FALSE(Has(report.m_Output, "Names.cpp:5:"));
+	CHECK(Has(report.m_Output, "Names.cpp:6:"));
 	CHECK_FALSE(Has(report.m_Output, "Vendor.h"));
 }

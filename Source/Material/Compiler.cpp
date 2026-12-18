@@ -816,7 +816,7 @@ namespace material
 			"SOCKET_MISMATCH",
 			"NO_OUTPUT",
 			"MULTIPLE_OUTPUTS",
-			"UNLINKED_REQUIRED",
+			"REQUIRED_INPUT_UNLINKED",
 			"TYPE_MISMATCH",
 			"CYCLE",
 			"INVALID_IR",
@@ -829,7 +829,9 @@ namespace material
 			sizeof(NAMES) / sizeof(NAMES[0]) == static_cast<size_t>(material::DiagnosticCode::NON_FINITE_CONSTANT) + 1
 		);
 
-		return NAMES[static_cast<u32>(code)];
+		const u32 index = static_cast<u32>(code);
+
+		return index < sizeof(NAMES) / sizeof(NAMES[0]) ? NAMES[index] : "UNKNOWN_DIAGNOSTIC";
 	}
 
 	void SetDefault(material::SocketDefaults& defaults, graph::SocketHandle socket, material::Vec4 value)
@@ -1239,7 +1241,7 @@ namespace material
 					material::DiagnosticCode::NON_FINITE_CONSTANT,
 					ir.m_Source[i].m_Node,
 					ir.m_Source[i].m_IsOutput ? 0 : ir.m_Source[i].m_Slot,
-					"the value is infinite or not a number (for example 0 raised to a negative power)"
+					"the value is infinite or not a number (for example a power or product that overflows)"
 				);
 			}
 		}

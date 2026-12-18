@@ -7,7 +7,7 @@
 // version changes, rewrites only the parameter block when only values changed, renders when something changed, and returns
 // the texture. Without a GPU (headless runs, no driver, no DXC) it returns nullptr and the panel keeps its placeholder.
 // When the SDL_Renderer is SDL's "gpu" renderer on the preview's own SDL_GPUDevice (the editor's device adopted it), nothing
-// is read back: m_Texture wraps the preview's colour target (WrapSdlGPUTexture, UI/SdlTextureUpload.h).
+// is read back: m_Texture wraps the preview's colour target (WrapSDLGPUTexture, UI/SDLTextureUpload.h).
 //
 // USE with a device and service of its own (after DrawWorkspace of the previous frame):
 //   static render::EditorPreview preview;                               // Create on first use, Destroy at exit

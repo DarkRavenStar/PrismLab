@@ -111,6 +111,12 @@ namespace
 	// radians; the visible set changes a little every frame
 	constexpr f32 BENCH_ORBIT_PER_FRAME = 0.01f;
 	constexpr u32 MAX_INSTANCE_COUNT = 1000000; // the largest scene --instances may ask for
+	// the largest value of the other count options (--particles, --meshes, --material-variants)
+	constexpr u32 MAX_COUNT_OPTION = 1u << 20;
+	// the largest --lods (levels per primitive of an imported model)
+	constexpr u32 MAX_LOD_COUNT_OPTION = 16;
+	// the largest side of --size, --ibl-size, --background-size and --shadow-size: no desktop GPU creates a larger texture
+	constexpr u32 MAX_SIZE_OPTION = render::MAX_DECODED_IMAGE_SIDE;
 
 	// The visible backdrop of a showcase picture: the source seen directly, so its cube is larger than the lighting's (an equirectangular
 	// file of 2048 pixels across has about 512 per cube face; 1024 keeps every pixel of it and lets the sampler interpolate).
@@ -222,18 +228,52 @@ namespace
 		return render::MeshShape::SPHERE;
 	}
 
-	// The value of --instances: a whole number from 0 to MAX_INSTANCE_COUNT. False for anything else, which leaves `count`.
-	bool ParseInstanceCount(const char* text, u32& count)
+	// A whole number from 0 to `maximum` (no sign, no trailing text). False for anything else, which leaves `count`.
+	bool ParseBoundedCount(const char* text, u32 maximum, u32& count)
 	{
 		char* end = nullptr;
 		const long long value = std::strtoll(text, &end, 10);
 
-		if (end == text || *end != 0 || value < 0 || value > static_cast<long long>(MAX_INSTANCE_COUNT))
+		if (end == text || *end != 0 || value < 0 || value > static_cast<long long>(maximum))
 		{
 			return false;
 		}
 
 		count = static_cast<u32>(value);
+
+		return true;
+	}
+
+	// The value of --instances: a whole number from 0 to MAX_INSTANCE_COUNT. False for anything else, which leaves `count`.
+	bool ParseInstanceCount(const char* text, u32& count)
+	{
+		return ParseBoundedCount(text, MAX_INSTANCE_COUNT, count);
+	}
+
+	// The value of --size: "N" (a square) or "WxH", each side from 1 to MAX_SIZE_OPTION. False for anything else, which leaves
+	// both.
+	bool ParseSizeOption(const char* text, u32& width, u32& height)
+	{
+		const char* separator = std::strchr(text, 'x');
+		const std::string widthText = separator != nullptr ? std::string(text, separator) : std::string(text);
+		u32 parsedWidth = 0;
+		u32 parsedHeight = 0;
+
+		if (!ParseBoundedCount(widthText.c_str(), MAX_SIZE_OPTION, parsedWidth))
+		{
+			return false;
+		}
+
+		const bool isSquare = separator == nullptr;
+		const bool hasHeight = isSquare || ParseBoundedCount(separator + 1, MAX_SIZE_OPTION, parsedHeight);
+
+		if (!hasHeight || parsedWidth == 0 || (!isSquare && parsedHeight == 0))
+		{
+			return false;
+		}
+
+		width = parsedWidth;
+		height = isSquare ? parsedWidth : parsedHeight;
 
 		return true;
 	}
@@ -476,37 +516,49 @@ namespace
 		return true;
 	}
 
+	// Stores the value of a count option, or reports it (exit code 2) when it is not a whole number from 0 to `maximum`: a
+	// typo such as --ibl-size -1 is a usage error, not four billion texels.
+	void SetCountOption(FormatOptions& options, const std::string& arg, const char* value, u32 maximum, u32& count)
+	{
+		if (!ParseBoundedCount(value, maximum, count))
+		{
+			char expected[64];
+			std::snprintf(expected, sizeof expected, "a whole number from 0 to %u", maximum);
+			ReportBadValue(options, arg, value, expected);
+		}
+	}
+
 	// The options whose value is a count or a size.
 	bool ParseCountOption(FormatOptions& options, const std::string& arg, const char* value)
 	{
 		if (arg == "--particles")
 		{
-			options.m_ParticleCount = static_cast<u32>(std::atoi(value));
+			SetCountOption(options, arg, value, MAX_COUNT_OPTION, options.m_ParticleCount);
 		}
 		else if (arg == "--meshes")
 		{
-			options.m_MeshCount = static_cast<u32>(std::atoi(value));
+			SetCountOption(options, arg, value, MAX_COUNT_OPTION, options.m_MeshCount);
 			options.m_WasMeshesSpecified = true;
 		}
 		else if (arg == "--material-variants")
 		{
-			options.m_MaterialVariants = static_cast<u32>(std::atoi(value));
+			SetCountOption(options, arg, value, MAX_COUNT_OPTION, options.m_MaterialVariants);
 		}
 		else if (arg == "--background-size")
 		{
-			options.m_BackgroundSize = static_cast<u32>(std::atoi(value));
+			SetCountOption(options, arg, value, MAX_SIZE_OPTION, options.m_BackgroundSize);
 		}
 		else if (arg == "--ibl-size")
 		{
-			options.m_IBLSize = static_cast<u32>(std::atoi(value));
+			SetCountOption(options, arg, value, MAX_SIZE_OPTION, options.m_IBLSize);
 		}
 		else if (arg == "--lods")
 		{
-			options.m_LodCount = static_cast<u32>(std::atoi(value));
+			SetCountOption(options, arg, value, MAX_LOD_COUNT_OPTION, options.m_LodCount);
 		}
 		else if (arg == "--shadow-size")
 		{
-			options.m_ShadowSize = static_cast<u32>(std::atoi(value));
+			SetCountOption(options, arg, value, MAX_SIZE_OPTION, options.m_ShadowSize);
 		}
 		else if (arg == "--frame-slots")
 		{
@@ -518,8 +570,16 @@ namespace
 		}
 		else if (arg == "--size")
 		{
-			std::sscanf(value, "%ux%u", &options.m_Width, &options.m_Height);
-			options.m_Size = options.m_Width;
+			if (ParseSizeOption(value, options.m_Width, options.m_Height))
+			{
+				options.m_Size = options.m_Width;
+			}
+			else
+			{
+				char expected[64];
+				std::snprintf(expected, sizeof expected, "N or WxH, each from 1 to %u", MAX_SIZE_OPTION);
+				ReportBadValue(options, arg, value, expected);
+			}
 		}
 		else if (arg == "--instances")
 		{
@@ -2649,6 +2709,25 @@ namespace
 		return options;
 	}
 
+	// Prints how many particles were alive in the last frame and frees the fountain, when the run had one.
+	void ReportAndDestroyParticles(const FormatOptions& options, render::Renderer& renderer, render::ParticleSystem& particles)
+	{
+		if (renderer.m_Particles == nullptr)
+		{
+			return;
+		}
+
+		std::printf
+		(
+			"particles: %u of %u alive in the last frame\n",
+			render::ParticleLiveCount(particles),
+			options.m_ParticleCount
+		);
+
+		render::DestroyParticles(particles);
+		renderer.m_Particles = nullptr;
+	}
+
 	int RunStressGPU(const FormatOptions& requested)
 	{
 		const FormatOptions options = WithDefaultShowcaseEnvironment(requested);
@@ -2707,7 +2786,11 @@ namespace
 		}
 
 		render::ParticleSystem particles;
-		SetupStressParticles(options, desc, device, renderer, particles);
+
+		if (options.m_ParticleCount != 0) // a zero-capacity fountain would build kernels and fail on empty buffers
+		{
+			SetupStressParticles(options, desc, device, renderer, particles);
+		}
 
 		StressRun run;
 		bool ok = RunStressFrames(options, desc, aspect, device, renderer, scene, run);
@@ -2727,19 +2810,7 @@ namespace
 			}
 		}
 
-		if (renderer.m_Particles != nullptr)
-		{
-			std::printf
-			(
-				"particles: %u of %u alive in the last frame\n",
-				render::ParticleLiveCount(particles),
-				options.m_ParticleCount
-			);
-
-			render::DestroyParticles(particles);
-			renderer.m_Particles = nullptr;
-		}
-
+		ReportAndDestroyParticles(options, renderer, particles);
 		ok = IsDeviceRunClean(device) && ok;
 		render::DestroyRenderer(renderer);
 		render::DestroyStressScene(scene);

@@ -465,9 +465,9 @@ TEST_CASE("UiContextsKeepTheirOwnFonts")
 	static int msdfBackend = 0;
 	const ui::MSDFTextBackend* backend = reinterpret_cast<const ui::MSDFTextBackend*>(&msdfBackend);
 	ui::SetMSDFText(contextA, backend, backend, backend);
-	REQUIRE(contextA.m_Fonts.m_MsdfRegular == backend);
+	REQUIRE(contextA.m_Fonts.m_MSDFRegular == backend);
 	ui::SetMSDFText(contextA, nullptr, nullptr, nullptr);
-	CHECK(contextA.m_Fonts.m_MsdfRegular == nullptr);
+	CHECK(contextA.m_Fonts.m_MSDFRegular == nullptr);
 }
 
 TEST_CASE("SelectionBitset: set, clear, toggle and count")

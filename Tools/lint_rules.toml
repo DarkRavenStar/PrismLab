@@ -15,7 +15,7 @@
 # Checked: PascalCase file names, and PascalCase type / namespace / alias / function declarations. Not checked: camelCase
 # locals and members (uiScale), ALL_CAPS macros, text in comments and strings.
 [acronyms]
-preferred = ["UI", "IBL", "IR", "ID", "IO", "GPU", "CPU", "PBR", "HLSL", "MSDF", "LOD", "SRGB", "HDR", "RGB", "RGBA", "BRDF", "SIMD",
+preferred = ["UI", "IBL", "IR", "ID", "IO", "GPU", "CPU", "PBR", "HLSL", "MSDF", "SDL", "LOD", "SRGB", "HDR", "RGB", "RGBA", "BRDF", "SIMD",
              "API", "DPI", "UTF", "EXR", "PNG", "JSON", "XML", "CLI"]
 check_filenames = true
 check_declarations = true
@@ -145,7 +145,18 @@ exempt_parts = ["ThirdParty", "thirdparty"]
 pattern = '(?:^|\n)[^\r\n]{129,}'
 message = "line over 128 columns: wrap it"
 code_only = false
-max_uses = 519
+max_uses = 518
+
+[[regex_rules]]
+id = "no_title_case_sdl_msdf"
+description = "SDL and MSDF keep their capitals in every identifier, file name, test name and comment (SDLTextureUpload, not SdlTextureUpload; MSDFText, not MsdfText)"
+dirs = ["Source", "Tests", "Docs", "Tools/Metagen", "Tools/Common", "Tools/CodeFormat/Formatter/Src"]
+suffixes = [".h", ".hpp", ".cpp", ".inl", ".hlsl", ".hlsli", ".md", ".txt"]
+exempt_parts = ["ThirdParty", "thirdparty"]
+pattern = '(?:Sdl|Msdf)'
+message = "write SDL / MSDF in capitals, not Sdl / Msdf (acronym rule)"
+code_only = false
+max_uses = 0
 
 [[regex_rules]]
 id = "no_leading_spaces"

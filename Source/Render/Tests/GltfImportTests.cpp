@@ -657,6 +657,30 @@ TEST_CASE("ImageUriOutsideTheModelFolderIsRefused")
 	render::ModelAsset model;
 	render::GltfReport report;
 	CHECK(!render::ImportGltfFile(gltfPath.string().c_str(), model, report));
+	// Importing memory with a directory lacking a trailing separator resolves buffers and images inside it.
+	constexpr u32 BUFFER_BYTES = 44;
+	const u8 buffer[BUFFER_BYTES] = {};
+	writeFile(root / "model" / "inside.bin", buffer, sizeof buffer);
+	std::string insideText = TriangleWithImage("{ \"uri\": \"inside.png\" }");
+	const size_t uriBegin = insideText.find("data:application/octet-stream");
+	REQUIRE(uriBegin != std::string::npos);
+	const size_t uriEnd = insideText.find('"', uriBegin);
+	insideText.replace(uriBegin, uriEnd - uriBegin, "inside.bin");
+
+	render::ModelAsset insideModel;
+	render::GltfReport insideReport;
+	const std::string directory = (root / "model").string();
+	CHECK(render::ImportGltfMemory
+	(
+		reinterpret_cast<const u8*>(insideText.data()),
+		insideText.size(),
+		directory.c_str(),
+		insideModel,
+		insideReport
+	));
+
+	REQUIRE(insideModel.m_Images.size() == 1);
+	CHECK_FALSE(insideModel.m_Images[0].m_Rgba.empty());
 	std::filesystem::remove_all(root, error);
 }
 
@@ -1104,4 +1128,36 @@ TEST_CASE("AnimatedShowcaseKeepsTheNodeScaleBelowEachPlacement")
 	}
 
 	render::DestroyStressScene(scene);
+}
+
+TEST_CASE("OversizedHDRIsRejectedBeforePixelAllocation")
+{
+	const char header[] = "#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 16384 +X 16384\n";
+	u32 width = 0;
+	u32 height = 0;
+	REQUIRE(render::ReadImageSize(reinterpret_cast<const u8*>(header), sizeof(header) - 1, width, height));
+	CHECK((width == 16384 && height == 16384));
+	u32 allocations = 0;
+	const core::AllocatorFunctions functions =
+	{
+		.m_Allocate = [](void* context, u64, u64) -> void*
+		{
+			++*static_cast<u32*>(context);
+
+			return nullptr;
+		},
+	};
+
+	std::vector<f32> rgb;
+	CHECK_FALSE(render::DecodeHDRImage
+	(
+		reinterpret_cast<const u8*>(header),
+		sizeof(header) - 1,
+		width,
+		height,
+		rgb,
+		{ .m_Context = &allocations, .m_Functions = &functions }
+	));
+
+	CHECK(allocations == 0);
 }

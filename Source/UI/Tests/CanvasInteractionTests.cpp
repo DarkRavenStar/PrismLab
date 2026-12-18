@@ -1682,17 +1682,17 @@ namespace
 	}
 
 	// Distinct bodies: identical empty functions may share one address (MSVC /OPT:ICF), and the tests tell them apart by address.
-	u32 g_TestMsdfBeginCount = 0;
-	u32 g_TestMsdfEndCount = 0;
+	u32 g_TestMSDFBeginCount = 0;
+	u32 g_TestMSDFEndCount = 0;
 
 	void BeginTestMSDF(const ImDrawList*, const ImDrawCmd*)
 	{
-		++g_TestMsdfBeginCount;
+		++g_TestMSDFBeginCount;
 	}
 
 	void EndTestMSDF(const ImDrawList*, const ImDrawCmd*)
 	{
-		++g_TestMsdfEndCount;
+		++g_TestMSDFEndCount;
 	}
 
 	ui::MSDFTextBackend MakeTestBackend(const ui::MSDFAtlas& atlas, ImTextureID texture)

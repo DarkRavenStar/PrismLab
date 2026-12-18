@@ -10,7 +10,7 @@
 
 using namespace editor;
 
-TEST_CASE("OneFingerIsLeftToSdl")
+TEST_CASE("OneFingerIsLeftToSDL")
 {
 	TouchState state;
 	TouchResult down = UpdateTouch(state, 1, TouchPhase::DOWN, 100.0f, 100.0f, 0);

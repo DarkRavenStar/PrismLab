@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstring>
 #include <limits>
+#include <string>
 #include <vector>
 
 #include "doctest/doctest.h"
@@ -20,6 +21,7 @@
 #include "Render/RenderTables.h"
 #include "Render/StressScene.h"
 #include "Render/TextureFormatInfo.h"
+#include "Render/Vulkan/VulkanSpirv.h"
 
 namespace rg = render;
 
@@ -888,6 +890,50 @@ TEST_CASE("SortKeyFieldsRoundTrip")
 	(
 		rg::MakeSortKey({ .m_NormalizedDepth = 0.2f }) < rg::MakeSortKey({ .m_NormalizedDepth = 0.3f })
 	); // nearer sorts first
+}
+
+TEST_CASE("SpirvBlobsAreCheckedBeforeTheDriverSeesThem")
+{
+	constexpr u32 MAGIC = render::vulkan::SPIRV_MAGIC_NUMBER;
+	const u32 valid[] = { MAGIC, 0x00010500u, 0u, 8u, 0u, 0x00020011u };
+	const u32 wrongMagic[] = { 0u, 0u, 0u, 0u, 0u, 0u };
+	CHECK(render::vulkan::IsPlausibleSpirvModule(valid, sizeof valid));
+	CHECK_FALSE(render::vulkan::IsPlausibleSpirvModule(nullptr, sizeof valid));
+	CHECK_FALSE(render::vulkan::IsPlausibleSpirvModule(valid, 0));
+	CHECK_FALSE(render::vulkan::IsPlausibleSpirvModule(valid, sizeof valid - 1)); // a truncated file
+	CHECK_FALSE(render::vulkan::IsPlausibleSpirvModule(valid, render::vulkan::SPIRV_HEADER_BYTES)); // header only
+	CHECK_FALSE(render::vulkan::IsPlausibleSpirvModule(wrongMagic, sizeof wrongMagic));
+
+	const u8* misaligned = reinterpret_cast<const u8*>(valid) + 1;
+	CHECK_FALSE(render::vulkan::IsPlausibleSpirvModule(misaligned, sizeof valid - 4));
+
+	CHECK(render::vulkan::IsValidEntryPointName("main"));
+	CHECK_FALSE(render::vulkan::IsValidEntryPointName(nullptr));
+	CHECK_FALSE(render::vulkan::IsValidEntryPointName(""));
+	const std::string longest(render::vulkan::MAX_ENTRY_POINT_LENGTH, 'a');
+	CHECK(render::vulkan::IsValidEntryPointName(longest.c_str()));
+	const std::string tooLong(render::vulkan::MAX_ENTRY_POINT_LENGTH + 1, 'a');
+	CHECK_FALSE(render::vulkan::IsValidEntryPointName(tooLong.c_str()));
+}
+
+TEST_CASE("InverseFarDistanceIsZeroForAFarDistanceThatCannotNormalize")
+{
+	CHECK(rg::InverseFarDistance(4.0f) == 0.25f);
+	CHECK(rg::InverseFarDistance(0.0f) == 0.0f);
+	CHECK(rg::InverseFarDistance(-5.0f) == 0.0f);
+	CHECK(rg::InverseFarDistance(std::numeric_limits<f32>::infinity()) == 0.0f);
+	CHECK(rg::InverseFarDistance(std::numeric_limits<f32>::quiet_NaN()) == 0.0f);
+}
+
+TEST_CASE("SortKeyHandlesNonFiniteDepth")
+{
+	const f32 nan = std::numeric_limits<f32>::quiet_NaN();
+	CHECK(rg::MakeSortKey({ .m_NormalizedDepth = nan }) == rg::MakeSortKey({ .m_NormalizedDepth = 0.0f }));
+	CHECK
+	(
+		rg::MakeSortKey({ .m_NormalizedDepth = std::numeric_limits<f32>::infinity() }) ==
+		rg::MakeSortKey({ .m_NormalizedDepth = 1.0f })
+	);
 }
 
 TEST_CASE("ThermalPressureCoarsensTheCpuLevelOfDetail")

@@ -63,7 +63,7 @@ namespace render
 	void SetPreviewProgram(MaterialPreview& preview, const MaterialProgram* program);
 
 	// Renders one frame into m_Renderer.m_ColorTarget; `rgba` (optional) receives width x height x 4 bytes (m_Renderer's size),
-	// top row first. Without it nothing is read back: the picture stays on the GPU (zero readback, UI/SdlTextureUpload.h).
+	// top row first. Without it nothing is read back: the picture stays on the GPU (zero readback, UI/SDLTextureUpload.h).
 	bool RenderPreview(MaterialPreview& preview, std::vector<u8>* rgba);
 
 	// The same, always read back into `rgba`.

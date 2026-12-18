@@ -1987,6 +1987,38 @@ namespace
 		std::filesystem::remove_all(folder, ignored);
 	}
 
+	// Native Vulkan: a pass with more colour attachments than MAX_COLOR_ATTACHMENTS is refused, not read past the array.
+	void CheckRenderPassWithTooManyColorAttachmentsIsRefused(render::Device& device)
+	{
+		if (device.m_Backend != render::DeviceBackend::VULKAN)
+		{
+			return;
+		}
+
+		std::printf("Too many colour attachments\n");
+		const render::TextureHandle target = CreateSmallTexture(device);
+		render::RenderPassDesc passDesc;
+		passDesc.m_DebugName = "LimitsTooManyColors";
+		passDesc.m_ColorCount = render::MAX_COLOR_ATTACHMENTS + 1;
+
+		for (u32 c = 0; c < render::MAX_COLOR_ATTACHMENTS; ++c)
+		{
+			passDesc.m_Colors[c] = { .m_Texture = target };
+		}
+
+		if (render::BeginFrame(device))
+		{
+			Check(!render::BeginRenderPass(device, passDesc), "a pass with too many colour attachments is refused");
+			render::EndFrame(device, {}, nullptr);
+		}
+		else
+		{
+			Check(false, "BeginFrame");
+		}
+
+		render::DestroyTexture(device, target);
+	}
+
 	// Native Vulkan with an async-compute queue: a section that is not submitted drops the rest of the frame.
 	void CheckFailedAsyncComputeSubmitFailsTheFrame(render::Device& device)
 	{
@@ -2017,6 +2049,23 @@ namespace
 		}
 
 		Check(render::BeginFrame(device) && render::EndFrame(device, {}, nullptr), "the next frame returns true");
+
+		// A refused graphics submit keeps the wait on the compute result for the submit that follows it.
+		constexpr u64 PENDING_COMPUTE_WAIT = 1;
+
+		if (render::BeginFrame(device))
+		{
+			vk.m_ComputeWaitValue = PENDING_COMPUTE_WAIT;
+			vk.m_Faults.m_ShouldFailGraphicsSubmit = true;
+			Check(!render::EndFrame(device, {}, nullptr), "the injected graphics submit failure is reported");
+			Check(vk.m_ComputeWaitValue == PENDING_COMPUTE_WAIT, "a refused submit keeps the compute wait");
+		}
+		else
+		{
+			Check(false, "BeginFrame");
+		}
+
+		Check(render::BeginFrame(device) && render::EndFrame(device, {}, nullptr), "the frame after it returns true");
 		render::DestroyBuffer(device, buffer);
 	}
 
@@ -2149,6 +2198,7 @@ int main(int argc, char** argv)
 	CheckFailedReadbackAllocationFailsTheFrame(device);
 	CheckFailedGraphicsSubmitRestoresLayouts(device);
 	CheckFailedWhiteTextureIsDropped(device);
+	CheckRenderPassWithTooManyColorAttachmentsIsRefused(device);
 	CheckFailedAsyncComputeSubmitFailsTheFrame(device);
 	CheckSampledTextureStaysOffTheComputeQueue(device);
 	CheckFailedSetLayoutIsNotCached(options);

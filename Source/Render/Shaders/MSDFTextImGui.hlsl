@@ -9,8 +9,8 @@
 // On a turned display the vertex shader turns each position like the backend's own draws (PreRotation.hlsl, PreRotation.hlsli);
 // the turn is a specialisation constant, one pipeline per rotation (MSDFTextVulkan.cpp).
 //
-// shader: VSMsdfTextImGui vs vulkan1.3
-// shader: PSMsdfTextImGui ps vulkan1.3
+// shader: VSMSDFTextImGui vs vulkan1.3
+// shader: PSMSDFTextImGui ps vulkan1.3
 
 #include "MSDFTextConstants.hlsli"
 #include "PreRotation.hlsli"
@@ -44,7 +44,7 @@ struct ImGuiVertexOutput
 	[[vk::location(1)]] float2 uv : TEXCOORD1;
 };
 
-ImGuiVertexOutput VSMsdfTextImGui(ImGuiVertexInput input)
+ImGuiVertexOutput VSMSDFTextImGui(ImGuiVertexInput input)
 {
 	ImGuiVertexOutput output;
 	output.clip = ImGuiClipOfPosition(input.position, g_Push.scale, g_Push.translate, SURFACE_QUARTER_TURNS);
@@ -54,7 +54,7 @@ ImGuiVertexOutput VSMsdfTextImGui(ImGuiVertexInput input)
 	return output;
 }
 
-float4 PSMsdfTextImGui(ImGuiVertexOutput input)
+float4 PSMSDFTextImGui(ImGuiVertexOutput input)
 	: SV_Target
 {
 	return ShadeText(input.uv, input.color);

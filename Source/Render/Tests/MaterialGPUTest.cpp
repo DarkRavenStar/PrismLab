@@ -37,7 +37,7 @@
 #include "Render/ModelViewer.h"
 #include "Render/Renderer.h"
 #include "Render/Tangents.h"
-#include "Render/UI/SdlTextureUpload.h"
+#include "Render/UI/SDLTextureUpload.h"
 
 namespace
 {

@@ -731,7 +731,7 @@ A vertex carries its colour as four bytes, red in the low byte, which the vertex
 Edges are exactly one screen pixel wide at any zoom.
 `CreateMSDFTextRenderer` uploads the atlas and builds the pipeline.
 `DrawMSDFText` records one pass (clear, then the quads) with weight, outline and shadow from a `ui::TextStyle`.
-The shader has a second fragment entry, `PSMsdfTextSdl`, for SDL's GPU renderer (`SDL_GPURenderState`).
+The shader has a second fragment entry, `PSMSDFTextSDL`, for SDL's GPU renderer (`SDL_GPURenderState`).
 The editor uses it with `--renderer gpu`.
 `prismlab_render_text_gpu_tests` renders the text at 0.25x, 1x and 8x on each backend.
 It compares the result with the CPU reference and with `Tests/Golden/msdf_text_zoom_*.png`.

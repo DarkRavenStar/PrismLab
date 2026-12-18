@@ -13,6 +13,8 @@
 
 #pragma once
 
+#include <vector>
+
 #include "Device.h"
 #include "ParticleDesc.h"
 
@@ -42,7 +44,7 @@ namespace render
 		bool m_IsInitialized = false;
 		// the frame that recorded the tick 0 clear reached the GPU
 		bool m_IsFirstStepSubmitted = false;
-		u32 m_Tick = 0; // steps recorded in full: the simulation clears the particles at tick 0
+		u32 m_Tick = 0; // steps recorded in full: the simulation clears at tick 0, including after u32 wraparound
 		// the live count of the last submitted frame (4 bytes) once EndFrame has run
 		std::vector<u8> m_CounterReadback;
 	};
@@ -55,7 +57,7 @@ namespace render
 
 	// Records the three compute passes for a step of `seconds`; needs BeginFrame and must run outside a render pass. Also uploads
 	// the clear state and the quad index buffer the first time. `readbackCount` queues the live-count readback.
-	bool RecordParticles(ParticleSystem& system, f32 timeStep, bool readsBackLiveCount);
+	bool RecordParticles(ParticleSystem& system, f32 seconds, bool readbackCount);
 
 	// Tells the system what EndFrame returned for a frame that may have recorded a step (RenderScene does it; a caller of
 	// RecordParticles calls it after its own EndFrame). Until one such frame was submitted, a failed one makes the next

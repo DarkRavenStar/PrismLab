@@ -68,10 +68,17 @@ namespace render
 	// the fields is the order of significance (high to low: pass, pipeline, mesh, material, depth), most expensive state change
 	// first, so a sorted list changes pipeline least often. Depth sits in the lowest bits, so inside one material the items come
 	// out near-to-far (early-z).
+	f32 InverseFarDistance(f32 farDistance)
+	{
+		const bool isUsable = farDistance > 0.0f && std::isfinite(farDistance);
+
+		return isUsable ? 1.0f / farDistance : 0.0f;
+	}
+
 	u64 MakeSortKey(const SortKeyParts& parts)
 	{
 		constexpr u32 DEPTH_MAX = (1u << KEY_BITS_DEPTH) - 1u;
-		const f32 depth = std::clamp(parts.m_NormalizedDepth, 0.0f, 1.0f);
+		const f32 depth = std::isnan(parts.m_NormalizedDepth) ? 0.0f : std::clamp(parts.m_NormalizedDepth, 0.0f, 1.0f);
 		const u64 depthBits = static_cast<u64>(depth * static_cast<f32>(DEPTH_MAX));
 
 		return (static_cast<u64>(parts.m_Pass) << KEY_SHIFT_PASS) |
@@ -176,7 +183,7 @@ namespace render
 	{
 		PROFILE_ZONE("render::BuildDrawItems");
 		items.resize(visibleRows.size());
-		const f32 inverseFar = 1.0f / view.m_FarDistance;
+		const f32 inverseFar = InverseFarDistance(view.m_FarDistance);
 		const u32 pass = static_cast<u32>(view.m_Pass);
 
 		for (size_t i = 0; i < visibleRows.size(); ++i)

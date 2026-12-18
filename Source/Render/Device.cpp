@@ -28,7 +28,7 @@ namespace
 	// transitions (DeviceDesc::m_ShouldUsePlannedBarriers is on by default).
 	constexpr const char* PLANNED_BARRIERS_ENVIRONMENT = "PRISMLAB_PLANNED_BARRIERS";
 
-	SDL_GPUTextureFormat ToSdl(render::TextureFormat format)
+	SDL_GPUTextureFormat ToSDL(render::TextureFormat format)
 	{
 		switch (format)
 		{
@@ -53,7 +53,7 @@ namespace
 		return SDL_GPU_TEXTUREFORMAT_INVALID;
 	}
 
-	SDL_GPUVertexElementFormat ToSdl(render::VertexFormat format)
+	SDL_GPUVertexElementFormat ToSDL(render::VertexFormat format)
 	{
 		switch (format)
 		{
@@ -141,7 +141,7 @@ namespace
 	};
 
 	// SDL GPU: releases every live graphics pipeline, compute pipeline and shader (DestroyDevice, before the device goes).
-	void ReleaseSdlPipelinesAndShaders(render::Device& device)
+	void ReleaseSDLPipelinesAndShaders(render::Device& device)
 	{
 		for (u32 i = 0; i < device.m_GraphicsPipelines.m_Slots.m_Capacity; ++i)
 		{
@@ -318,7 +318,7 @@ namespace render
 		return isVulkanDriver;
 	}
 
-	SDL_GPUDevice* GetNativeSdlGPUDevice(const render::Device& device)
+	SDL_GPUDevice* GetNativeSDLGPUDevice(const render::Device& device)
 	{
 		return device.m_Backend == render::DeviceBackend::SDL_GPU ? device.m_Native : nullptr;
 	}
@@ -409,7 +409,7 @@ namespace render
 	}
 
 	// Maps a backend name to the SDL GPU driver name (nullptr = SDL's choice); false for an unknown name.
-	static bool ResolveSdlDriver(const char* backend, bool isNamed, const char*& sdlDriver)
+	static bool ResolveSDLDriver(const char* backend, bool isNamed, const char*& sdlDriver)
 	{
 		sdlDriver = nullptr; // "sdlgpu" (or the fallback): SDL's choice
 
@@ -432,11 +432,11 @@ namespace render
 	}
 
 	// Creates (or adopts) the SDL GPU device and reads its driver and shader formats; false when there is none.
-	static bool OpenSdlNativeDevice(render::Device& device, const DeviceDesc& desc, const char* sdlDriver)
+	static bool OpenSDLNativeDevice(render::Device& device, const DeviceDesc& desc, const char* sdlDriver)
 	{
-		if (desc.m_ExternalSdlGpuDevice != nullptr)
+		if (desc.m_ExternalSDLGPUDevice != nullptr)
 		{
-			device.m_Native = desc.m_ExternalSdlGpuDevice;
+			device.m_Native = desc.m_ExternalSDLGPUDevice;
 			device.m_OwnsNativeDevice = false;
 		}
 		else
@@ -469,7 +469,7 @@ namespace render
 	}
 
 	// Probes the texture formats the SDL GPU device can use (ChooseTextureFormat reads only these flags).
-	static void ProbeSdlTextureFormats(render::Device& device)
+	static void ProbeSDLTextureFormats(render::Device& device)
 	{
 		constexpr SDL_GPUTextureUsageFlags COLOR_USAGE = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
 		device.m_Capabilities.m_SupportsRgba8Color = SDL_GPUTextureSupportsFormat
@@ -522,9 +522,9 @@ namespace render
 	}
 
 	// Probes the formats, makes the pools and the upload ring, and logs the result; false when the ring fails.
-	static bool FinishSdlDeviceCreation(render::Device& device, const DeviceDesc& desc)
+	static bool FinishSDLDeviceCreation(render::Device& device, const DeviceDesc& desc)
 	{
-		ProbeSdlTextureFormats(device);
+		ProbeSDLTextureFormats(device);
 		CreatePools(device, desc.m_Allocator);
 		const SDL_GPUTransferBufferCreateInfo ringInfo =
 		{
@@ -621,7 +621,7 @@ namespace render
 		device.m_OwnsVideoSubsystem = true;
 		// Backend: "vulkan" = native Vulkan only; no name = native Vulkan when the probe passes, else SDL GPU. An adopted SDL GPU
 		// device decides alone: the name is not read.
-		const bool adoptsExternal = desc.m_ExternalSdlGpuDevice != nullptr;
+		const bool adoptsExternal = desc.m_ExternalSDLGPUDevice != nullptr;
 		const char* backend = adoptsExternal ? nullptr : desc.m_Backend;
 		const bool isNamed = backend != nullptr && backend[0] != 0;
 		char fallbackReason[sizeof device.m_Capabilities.m_FallbackReason] = {};
@@ -655,7 +655,7 @@ namespace render
 
 		const char* sdlDriver = nullptr;
 
-		if (!ResolveSdlDriver(backend, isNamed, sdlDriver))
+		if (!ResolveSDLDriver(backend, isNamed, sdlDriver))
 		{
 			if (device.m_OwnsVideoSubsystem)
 			{
@@ -672,7 +672,7 @@ namespace render
 
 		LimitToOneFrameSlot(device);
 
-		if (!OpenSdlNativeDevice(device, desc, sdlDriver))
+		if (!OpenSDLNativeDevice(device, desc, sdlDriver))
 		{
 			return false;
 		}
@@ -682,7 +682,7 @@ namespace render
 			return false;
 		}
 
-		return FinishSdlDeviceCreation(device, desc);
+		return FinishSDLDeviceCreation(device, desc);
 	}
 
 	void DestroyDevice(render::Device& device)
@@ -717,7 +717,7 @@ namespace render
 				SDL_ReleaseGPUTransferBuffer(device.m_Native, device.m_UploadRing);
 			}
 
-			ReleaseSdlPipelinesAndShaders(device);
+			ReleaseSDLPipelinesAndShaders(device);
 
 			for (u32 i = 0; i < device.m_Samplers.m_Slots.m_Capacity; ++i)
 			{
@@ -891,7 +891,7 @@ namespace render
 		return handle;
 	}
 
-	static SDL_GPUTextureUsageFlags ChooseSdlTextureUsage(const TextureDesc& desc, bool isDepth)
+	static SDL_GPUTextureUsageFlags ChooseSDLTextureUsage(const TextureDesc& desc, bool isDepth)
 	{
 		// 32-bit float targets are not filterable everywhere: colour target only.
 		const SDL_GPUTextureUsageFlags colorUsage = desc.m_Format == render::TextureFormat::RGBA32F
@@ -920,7 +920,7 @@ namespace render
 	}
 
 	// The sampler every sampled SDL GPU texture gets (nullptr for a plain depth target).
-	static SDL_GPUSampler* CreateSdlTextureSampler(render::Device& device, const TextureDesc& desc, bool isDepth)
+	static SDL_GPUSampler* CreateSDLTextureSampler(render::Device& device, const TextureDesc& desc, bool isDepth)
 	{
 		const bool isCube = desc.m_Type == TextureType::TEXTURE_CUBE;
 		SDL_GPUSampler* sampler = nullptr;
@@ -964,7 +964,7 @@ namespace render
 		return sampler;
 	}
 
-	static render::TextureHandle CreateSdlTexture(render::Device& device, const TextureDesc& desc)
+	static render::TextureHandle CreateSDLTexture(render::Device& device, const TextureDesc& desc)
 	{
 		const bool isDepth = IsDepthFormat(desc.m_Format);
 		const SDL_PropertiesID properties = SDL_CreateProperties();
@@ -975,8 +975,8 @@ namespace render
 		{
 			.type = isCube ? SDL_GPU_TEXTURETYPE_CUBE
 			: SDL_GPU_TEXTURETYPE_2D,
-			.format = ToSdl(desc.m_Format),
-			.usage = ChooseSdlTextureUsage(desc, isDepth),
+			.format = ToSDL(desc.m_Format),
+			.usage = ChooseSDLTextureUsage(desc, isDepth),
 			.width = desc.m_Width,
 			.height = desc.m_Height,
 			.layer_count_or_depth = isCube ? 6u : 1u,
@@ -1002,7 +1002,7 @@ namespace render
 			return {};
 		}
 
-		SDL_GPUSampler* sampler = CreateSdlTextureSampler(device, desc, isDepth);
+		SDL_GPUSampler* sampler = CreateSDLTextureSampler(device, desc, isDepth);
 
 		const render::TextureHandle handle = core::AllocateHandle
 		(
@@ -1037,7 +1037,7 @@ namespace render
 			return handle;
 		}
 
-		const render::TextureHandle handle = CreateSdlTexture(device, desc);
+		const render::TextureHandle handle = CreateSDLTexture(device, desc);
 
 		return handle;
 	}
@@ -1063,7 +1063,7 @@ namespace render
 		}
 	}
 
-	SDL_GPUTexture* GetNativeSdlGPUTexture(const render::Device& device, render::TextureHandle handle)
+	SDL_GPUTexture* GetNativeSDLGPUTexture(const render::Device& device, render::TextureHandle handle)
 	{
 		return device.m_Backend == render::DeviceBackend::SDL_GPU ? GetNative(device, handle) : nullptr;
 	}
@@ -1206,7 +1206,7 @@ namespace render
 		return handle;
 	}
 
-	static void FillSdlVertexInput(
+	static void FillSDLVertexInput(
 		SDL_GPUVertexBufferDescription (&slots)[MAX_VERTEX_SLOTS],
 		SDL_GPUVertexAttribute (&attributes)[MAX_VERTEX_ATTRIBUTES],
 		const GraphicsPipelineDesc& desc
@@ -1232,16 +1232,16 @@ namespace render
 			{
 				.location = desc.m_Attributes[i].m_Location,
 				.buffer_slot = desc.m_Attributes[i].m_Slot,
-				.format = ToSdl(desc.m_Attributes[i].m_Format),
+				.format = ToSDL(desc.m_Attributes[i].m_Format),
 				.offset = desc.m_Attributes[i].m_Offset,
 			};
 		}
 	}
 
-	static SDL_GPUColorTargetDescription MakeSdlColorTarget(const GraphicsPipelineDesc& desc)
+	static SDL_GPUColorTargetDescription MakeSDLColorTarget(const GraphicsPipelineDesc& desc)
 	{
 		SDL_GPUColorTargetDescription color = {};
-		color.format = ToSdl(desc.m_ColorFormat);
+		color.format = ToSDL(desc.m_ColorFormat);
 		color.blend_state.color_write_mask =
 			SDL_GPU_COLORCOMPONENT_R | SDL_GPU_COLORCOMPONENT_G | SDL_GPU_COLORCOMPONENT_B | SDL_GPU_COLORCOMPONENT_A;
 
@@ -1259,7 +1259,7 @@ namespace render
 		return color;
 	}
 
-	static render::GraphicsPipelineHandle CreateSdlGraphicsPipeline(render::Device& device, const GraphicsPipelineDesc& desc)
+	static render::GraphicsPipelineHandle CreateSDLGraphicsPipeline(render::Device& device, const GraphicsPipelineDesc& desc)
 	{
 		if (desc.m_IsBindless)
 		{
@@ -1284,8 +1284,8 @@ namespace render
 
 		SDL_GPUVertexBufferDescription slots[MAX_VERTEX_SLOTS] = {};
 		SDL_GPUVertexAttribute attributes[MAX_VERTEX_ATTRIBUTES] = {};
-		FillSdlVertexInput(slots, attributes, desc);
-		SDL_GPUColorTargetDescription color = MakeSdlColorTarget(desc);
+		FillSDLVertexInput(slots, attributes, desc);
+		SDL_GPUColorTargetDescription color = MakeSDLColorTarget(desc);
 
 		SDL_GPUGraphicsPipelineCreateInfo info = {};
 		info.vertex_shader = vertex->m_Native;
@@ -1312,7 +1312,7 @@ namespace render
 		info.depth_stencil_state.enable_depth_write = desc.m_IsDepthWriteEnabled;
 		info.target_info.color_target_descriptions = &color;
 		info.target_info.num_color_targets = isDepthOnly ? 0 : 1;
-		info.target_info.depth_stencil_format = ToSdl(desc.m_DepthFormat);
+		info.target_info.depth_stencil_format = ToSDL(desc.m_DepthFormat);
 		info.target_info.has_depth_stencil_target = desc.m_DepthFormat != render::TextureFormat::NONE;
 		SDL_GPUGraphicsPipeline* native = SDL_CreateGPUGraphicsPipeline(device.m_Native, &info);
 
@@ -1343,7 +1343,7 @@ namespace render
 			return handle;
 		}
 
-		const render::GraphicsPipelineHandle handle = CreateSdlGraphicsPipeline(device, desc);
+		const render::GraphicsPipelineHandle handle = CreateSDLGraphicsPipeline(device, desc);
 
 		return handle;
 	}
@@ -2439,7 +2439,7 @@ namespace render
 
 namespace
 {
-	SDL_GPULoadOp ToSdl(render::LoadOp op)
+	SDL_GPULoadOp ToSDL(render::LoadOp op)
 	{
 		switch (op)
 		{
@@ -2451,7 +2451,7 @@ namespace
 		return SDL_GPU_LOADOP_DONT_CARE;
 	}
 
-	SDL_GPUStoreOp ToSdl(render::StoreOp op)
+	SDL_GPUStoreOp ToSDL(render::StoreOp op)
 	{
 		return op == render::StoreOp::STORE ? SDL_GPU_STOREOP_STORE : SDL_GPU_STOREOP_DONT_CARE;
 	}
@@ -2525,8 +2525,8 @@ namespace render
 				.a = attachment.m_ClearColor[3],
 			};
 
-			colors[c].load_op = ToSdl(attachment.m_LoadOp);
-			colors[c].store_op = ToSdl(attachment.m_StoreOp);
+			colors[c].load_op = ToSDL(attachment.m_LoadOp);
+			colors[c].store_op = ToSDL(attachment.m_StoreOp);
 		}
 
 		SDL_GPUDepthStencilTargetInfo depth = {};
@@ -2535,8 +2535,8 @@ namespace render
 		{
 			depth.texture = GetNative(device, desc.m_Depth.m_Texture);
 			depth.clear_depth = desc.m_Depth.m_ClearDepth;
-			depth.load_op = ToSdl(desc.m_Depth.m_LoadOp);
-			depth.store_op = ToSdl(desc.m_Depth.m_StoreOp);
+			depth.load_op = ToSDL(desc.m_Depth.m_LoadOp);
+			depth.store_op = ToSDL(desc.m_Depth.m_StoreOp);
 		}
 
 		PushDebugGroup(device, desc.m_DebugName);

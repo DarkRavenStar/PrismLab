@@ -6,13 +6,13 @@
 // Output is straight alpha: the pipeline blends with source alpha / one minus source alpha.
 // Resource slots follow SDL GPU: vertex uniforms b0 space1, fragment texture + sampler t0 / s0 space2, fragment uniforms b0 space3.
 //
-// Two fragment entry points share the code: PSMsdfText for the renderer's own pipeline (vertex shader VSMsdfText) and PSMsdfTextSdl for
+// Two fragment entry points share the code: PSMSDFText for the renderer's own pipeline (vertex shader VSMSDFText) and PSMSDFTextSDL for
 // SDL's GPU renderer (SDL_GPURenderState, used by the editor): SDL's vertex shader feeds colour (location 0) and uv (location 1), its draw texture is
 // the atlas at sampler 0, and the uniform buffer at slot 0 is ui::TextUniforms.
 //
-// shader: VSMsdfText vs
-// shader: PSMsdfText ps
-// shader: PSMsdfTextSdl ps
+// shader: VSMSDFText vs
+// shader: PSMSDFText ps
+// shader: PSMSDFTextSDL ps
 
 struct ViewConstants
 {
@@ -42,7 +42,7 @@ struct VertexOutput
 	float4 color : TEXCOORD1;
 };
 
-VertexOutput VSMsdfText(VertexInput input)
+VertexOutput VSMSDFText(VertexInput input)
 {
 	VertexOutput output;
 	output.clip =
@@ -54,7 +54,7 @@ VertexOutput VSMsdfText(VertexInput input)
 	return output;
 }
 
-float4 PSMsdfText(VertexOutput input)
+float4 PSMSDFText(VertexOutput input)
 	: SV_Target
 {
 	return ShadeText(input.uv, input.color);
@@ -62,13 +62,13 @@ float4 PSMsdfText(VertexOutput input)
 
 // SDL's own shaders (built with SDL_shadercross) pass colour and uv between stages as locations 0 and 1; in DXIL those are TEXCOORD0 and
 // TEXCOORD1 (not COLOR0), and the semantics must match its vertex shader's outputs or the pipeline cannot be created.
-struct SdlFragmentInput
+struct SDLFragmentInput
 {
 	float4 color : TEXCOORD0;
 	float2 uv : TEXCOORD1;
 };
 
-float4 PSMsdfTextSdl(SdlFragmentInput input)
+float4 PSMSDFTextSDL(SDLFragmentInput input)
 	: SV_Target
 {
 	return ShadeText(input.uv, input.color);

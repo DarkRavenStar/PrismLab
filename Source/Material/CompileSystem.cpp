@@ -142,12 +142,11 @@ namespace material
 	)
 	{
 		PROFILE_ZONE("material::CompileMaterials");
-		jobs::JobSystem& jobSystem = *context.m_Jobs;
 		const u32 count = static_cast<u32>(requests.size() < results.size() ? requests.size() : results.size());
 
 		jobs::ParallelFor
 		(
-			jobSystem,
+			context.m_Jobs,
 			"material.compile",
 			count,
 			1,
@@ -155,7 +154,8 @@ namespace material
 			{
 				// The scratch slot, not CurrentThreadIndex: that is 0 for blocking and foreign threads too, so a chunk they
 				// run would share the main thread's arena.
-				const u32 threadIndex = jobs::CurrentScratchSlot(jobSystem);
+				const u32 threadIndex =
+					context.m_Jobs != nullptr ? jobs::CurrentScratchSlot(*context.m_Jobs) : core::NO_SCRATCH_SLOT;
 
 				for (u32 i = begin; i < end; ++i)
 				{
@@ -230,6 +230,15 @@ namespace material
 		if (colors.empty())
 		{
 			return; // no pixels or no requested values: nothing to evaluate (and no output element to address)
+		}
+
+		for (const u32 valueId : valueIds)
+		{
+			if (valueId >= ir.Count())
+			{
+				// a value id outside the IR names no instruction: every pixel stays zero instead of reading past the values
+				return;
+			}
 		}
 
 		const ImageRowRequest request

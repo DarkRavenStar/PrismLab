@@ -17,6 +17,7 @@
 #include "VulkanMemory.h"
 #include "VulkanPipelineCacheFile.h"
 #include "VulkanPresentation.h"
+#include "VulkanSpirv.h"
 #include "VulkanTilePolicy.h"
 #include "offsetAllocator.hpp"
 
@@ -2828,6 +2829,33 @@ namespace render
 			texture = render::vulkan::VulkanTexture{};
 		}
 
+		// False (with a log line) for a blob or entry point name the driver must not see: see VulkanSpirv.h.
+		bool IsShaderBlobAcceptable(
+			const char* what,
+			const char* debugName,
+			const u8* spirv,
+			u32 spirvSize,
+			const char* entryPoint
+		)
+		{
+			if (!render::vulkan::IsPlausibleSpirvModule(spirv, spirvSize))
+			{
+				CORE_LOG_ERROR("render: %s '%s' is not a SPIR-V module (%u bytes)", what, debugName, spirvSize);
+
+				return false;
+			}
+
+			if (!render::vulkan::IsValidEntryPointName(entryPoint))
+			{
+				constexpr const char* MESSAGE = "render: %s '%s' has no entry point name or one over %zu characters";
+				CORE_LOG_ERROR(MESSAGE, what, debugName, render::vulkan::MAX_ENTRY_POINT_LENGTH);
+
+				return false;
+			}
+
+			return true;
+		}
+
 		bool CreateVulkanShader(render::Device& device, ShaderHandle handle, const ShaderDesc& desc)
 		{
 			render::vulkan::VulkanDevice& vk = *device.m_Vulkan;
@@ -2836,6 +2864,11 @@ namespace render
 			{
 				CORE_LOG_ERROR("render: shader '%s' has no SPIR-V blob for the Vulkan backend", desc.m_DebugName);
 
+				return false;
+			}
+
+			if (!IsShaderBlobAcceptable("shader", desc.m_DebugName, desc.m_Spirv, desc.m_SpirvSize, desc.m_EntryPoint))
+			{
 				return false;
 			}
 
@@ -3299,6 +3332,13 @@ namespace render
 			{
 				CORE_LOG_ERROR("render: compute pipeline '%s' has no SPIR-V blob", desc.m_DebugName);
 
+				return false;
+			}
+
+			const char* const subject = "compute pipeline";
+
+			if (!IsShaderBlobAcceptable(subject, desc.m_DebugName, desc.m_Spirv, desc.m_SpirvSize, desc.m_EntryPoint))
+			{
 				return false;
 			}
 

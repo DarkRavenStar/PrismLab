@@ -9,7 +9,7 @@
 // GPU state first, then call DestroyEditorGPU, which destroys the shader service and then the device (before the SDL_Renderer).
 //
 // Zero readback: with SDL's "gpu" renderer the device adopts that renderer's SDL_GPUDevice, so the panels hand their colour
-// targets straight to ImGui (render::WrapSdlGPUTexture). Any other renderer keeps a device of its own and the readback path.
+// targets straight to ImGui (render::WrapSDLGPUTexture). Any other renderer keeps a device of its own and the readback path.
 
 #pragma once
 
@@ -35,7 +35,7 @@ namespace editor
 		render::RenderContext m_Context;
 		// The SDL renderer's own GPU device when it is the "gpu" renderer (AttachEditorGPURenderer), adopted by m_Device on
 		// creation; nullptr = m_Device creates (and owns) a device of its own. Not owned.
-		SDL_GPUDevice* m_ExternalSdlGpuDevice = nullptr;
+		SDL_GPUDevice* m_ExternalSDLGPUDevice = nullptr;
 		// When non-null (AttachEditorGPUWindow), m_Device is created as native Vulkan with presentation enabled for this
 		// SDL_WINDOW_VULKAN window. Not owned; must outlive EditorGPU.
 		SDL_Window* m_PresentationWindow = nullptr;

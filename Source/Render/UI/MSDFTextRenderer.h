@@ -36,8 +36,8 @@ namespace render
 		u32 m_GlyphCapacity = 0;
 	};
 
-	// Loads MSDFText.*.spv / .dxil from `shaderDirectory` and uploads the atlas (call between BeginFrame and EndFrame is not needed:
-	// the upload is flushed here). `targetFormat` is the colour format of the pass. Returns false (and logs) on failure.
+	// Loads MSDFText.*.spv / .dxil from `shaderDirectory` and uploads the atlas in its own frame; call outside a device frame.
+	// `targetFormat` is the colour format of the pass. Returns false (and logs) on failure.
 	bool CreateMSDFTextRenderer
 	(
 		Device& device,

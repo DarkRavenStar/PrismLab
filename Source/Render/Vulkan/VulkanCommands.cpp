@@ -340,6 +340,42 @@ namespace
 		RestoreRecordedLayouts(vk);
 	}
 
+	// What a submission waits for: a compute submission the graphics work before it, a graphics submission the compute work it
+	// depends on. Returns the wait count (0 or 1). `isWaitingOnCompute` tells the caller to clear the compute wait once the
+	// submit is accepted: a refused submit never waited, so the next graphics submit still has to.
+	u32 ChooseSubmitWait(
+		render::vulkan::VulkanDevice& vk,
+		bool isCompute,
+		VkSemaphoreSubmitInfo& wait,
+		bool& isWaitingOnCompute
+	)
+	{
+		wait =
+		{
+			.sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO,
+			.stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+		};
+
+		if (isCompute && vk.m_Graphics.m_TimelineValue > 0)
+		{
+			wait.semaphore = vk.m_Graphics.m_Timeline;
+			wait.value = vk.m_Graphics.m_TimelineValue;
+
+			return 1;
+		}
+
+		if (!isCompute && vk.m_ComputeWaitValue > 0)
+		{
+			wait.semaphore = vk.m_Compute.m_Timeline;
+			wait.value = vk.m_ComputeWaitValue;
+			isWaitingOnCompute = true;
+
+			return 1;
+		}
+
+		return 0;
+	}
+
 	// Ends the recording command buffer and submits it to its queue, signalling the next timeline value. A graphics submission
 	// waits for the compute work it depends on (async-compute tier); a compute submission waits for the graphics work before it.
 	// On failure the recording is dropped (DropRecording).
@@ -356,28 +392,10 @@ namespace
 		}
 
 		FlushMapped(vk, GetCurrentFrameDataRing(vk).m_Allocation, 0, vk.m_FrameDataOffset);
-		VkSemaphoreSubmitInfo wait =
-		{
-			.sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO,
-			.stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
-		};
-
-		u32 waitCount = 0;
 		const bool isCompute = &queue == &vk.m_Compute;
-
-		if (isCompute && vk.m_Graphics.m_TimelineValue > 0)
-		{
-			wait.semaphore = vk.m_Graphics.m_Timeline;
-			wait.value = vk.m_Graphics.m_TimelineValue;
-			waitCount = 1;
-		}
-		else if (!isCompute && vk.m_ComputeWaitValue > 0)
-		{
-			wait.semaphore = vk.m_Compute.m_Timeline;
-			wait.value = vk.m_ComputeWaitValue;
-			waitCount = 1;
-			vk.m_ComputeWaitValue = 0;
-		}
+		bool isWaitingOnCompute = false;
+		VkSemaphoreSubmitInfo wait = {};
+		const u32 waitCount = ChooseSubmitWait(vk, isCompute, wait, isWaitingOnCompute);
 
 		// The queue's value moves on only once the submission is accepted: a value no submission signals would make every later
 		// wait on it hang.
@@ -429,6 +447,11 @@ namespace
 		vk.m_CommandBuffer = VK_NULL_HANDLE;
 		vk.m_RecordedLayoutChanges.clear();
 		queue.m_TimelineValue = signalValue;
+
+		if (isWaitingOnCompute)
+		{
+			vk.m_ComputeWaitValue = 0;
+		}
 
 		// the open frame's slot learns what to wait for before it is reused (only an accepted submit has a value to wait for)
 		if (vk.m_IsFrameOpen)
@@ -1288,6 +1311,15 @@ namespace
 	// Every attachment is checked before the first one is moved, so a refused pass leaves the layouts as they were.
 	bool AreAttachmentsValid(render::Device& device, const render::RenderPassDesc& desc)
 	{
+		if (desc.m_ColorCount > render::MAX_COLOR_ATTACHMENTS)
+		{
+			// vkCmdBeginRendering would read the attachment array past its end
+			constexpr const char* MESSAGE = "render: render pass has %u colour attachments; at most %u are supported";
+			CORE_LOG_ERROR(MESSAGE, desc.m_ColorCount, render::MAX_COLOR_ATTACHMENTS);
+
+			return false;
+		}
+
 		for (u32 c = 0; c < desc.m_ColorCount && c < render::MAX_COLOR_ATTACHMENTS; ++c)
 		{
 			if (FindTexture(device, desc.m_Colors[c].m_Texture) == nullptr)

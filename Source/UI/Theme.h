@@ -72,9 +72,9 @@ namespace ui
 		ImFont* m_Monospace = nullptr;
 		// Optional crisp-at-any-zoom text for the node canvas (UI/MSDFCanvasText.h): one backend per font above, set by the host when its
 		// renderer can run the MSDF shader. Null = the canvas draws that font with ImGui's bitmap glyphs.
-		const MSDFTextBackend* m_MsdfRegular = nullptr;
-		const MSDFTextBackend* m_MsdfBold = nullptr;
-		const MSDFTextBackend* m_MsdfMonospace = nullptr;
+		const MSDFTextBackend* m_MSDFRegular = nullptr;
+		const MSDFTextBackend* m_MSDFBold = nullptr;
+		const MSDFTextBackend* m_MSDFMonospace = nullptr;
 	};
 
 	// What one UI instance owns beyond Dear ImGui's own context: its fonts. Plain data, so a test or a second window holds its own;

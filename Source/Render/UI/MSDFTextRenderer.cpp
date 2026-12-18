@@ -76,7 +76,7 @@ namespace
 		(
 			device,
 			{
-				.m_DebugName = "MsdfTextVertices",
+				.m_DebugName = "MSDFTextVertices",
 				.m_Size = capacity * ui::VERTICES_PER_GLYPH * render::TEXT_VERTEX_STRIDE,
 				.m_Usage = render::BUFFER_USAGE_VERTEX,
 			}
@@ -86,7 +86,7 @@ namespace
 		(
 			device,
 			{
-				.m_DebugName = "MsdfTextIndices",
+				.m_DebugName = "MSDFTextIndices",
 				.m_Size = capacity * ui::INDICES_PER_GLYPH * IndexBytes(renderer.m_IndexType),
 				.m_Usage = render::BUFFER_USAGE_INDEX,
 			}
@@ -112,8 +112,8 @@ namespace render
 		renderer = render::MSDFTextRenderer{};
 		renderer.m_Device = &device;
 		renderer.m_Atlas = &atlas;
-		renderer.m_VertexShader = LoadShader(device, shaderDirectory, "VSMsdfText", render::ShaderStage::VERTEX, 1, 0);
-		renderer.m_FragmentShader = LoadShader(device, shaderDirectory, "PSMsdfText", render::ShaderStage::FRAGMENT, 1, 1);
+		renderer.m_VertexShader = LoadShader(device, shaderDirectory, "VSMSDFText", render::ShaderStage::VERTEX, 1, 0);
+		renderer.m_FragmentShader = LoadShader(device, shaderDirectory, "PSMSDFText", render::ShaderStage::FRAGMENT, 1, 1);
 
 		if (core::IsNullHandle(renderer.m_VertexShader) ||
 			core::IsNullHandle(renderer.m_FragmentShader))
@@ -235,6 +235,11 @@ namespace render
 		u32 height
 	)
 	{
+		if (renderer.m_Device == nullptr)
+		{
+			return false;
+		}
+
 		render::Device& device = *renderer.m_Device;
 		const u32 glyphCount = static_cast<u32>(vertices.size() / ui::VERTICES_PER_GLYPH);
 

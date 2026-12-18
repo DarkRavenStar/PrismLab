@@ -259,6 +259,12 @@ namespace render
 	bool RecordParticles(ParticleSystem& system, f32 seconds, bool readbackCount)
 	{
 		PROFILE_ZONE("render::RecordParticles");
+
+		if (system.m_Device == nullptr)
+		{
+			return false;
+		}
+
 		render::Device& device = *system.m_Device;
 		bool areQuadIndicesQueued = true;
 
@@ -395,7 +401,9 @@ namespace render
 	void ComputeCameraAxes(core::Vec3 position, core::Vec3 target, core::Vec3& right, core::Vec3& up)
 	{
 		const core::Vec3 forward = Normalize(target - position);
-		right = Normalize(Cross
+		// A world-up cross product near the poles is too small to give a stable billboard basis.
+		constexpr f32 MINIMUM_AXIS_LENGTH = 0.0001f;
+		core::Vec3 side = Cross
 		(
 			forward,
 			{
@@ -403,8 +411,22 @@ namespace render
 				.y = 1.0f,
 				.z = 0.0f,
 			}
-		));
+		);
 
+		if (Length(side) < MINIMUM_AXIS_LENGTH)
+		{
+			side = Cross
+			(
+				forward,
+				{
+					.x = 0.0f,
+					.y = 0.0f,
+					.z = 1.0f,
+				}
+			);
+		}
+
+		right = Normalize(side);
 		up = Cross(right, forward);
 	}
 } // namespace render

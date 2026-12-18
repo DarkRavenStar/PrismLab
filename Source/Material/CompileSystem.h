@@ -57,7 +57,8 @@ namespace material
 		CompileResult& result
 	);
 
-	// results.size() must be requests.size(). One ParallelFor item per request; zone material::CompileMaterials.
+	// results.size() must be requests.size(). One ParallelFor item per request; a null job system runs them inline.
+	// Zone material::CompileMaterials.
 	void CompileMaterials
 	(
 		const MaterialContext& context,
@@ -70,9 +71,12 @@ namespace material
 	// normal and view direction +z, no textures) and stores the values of the instructions in `valueIds` per pixel:
 	// colors[(y * width + x) * valueIds.size() + k] = value valueIds[k] at pixel (x, y). `colors` is resized. Four pixels of a
 	// row at a time through the SIMD packet evaluator (InterpretPacket.h), the 1 .. 3 pixels left at a row end through Interpret;
-	// every value equals what Interpret gives that pixel. ImageSlotCount ParallelFor items, each owning one scratch that is
+	// results are bitwise equal to Interpret when core::simd::IS_BITWISE_EXACT is true; otherwise floating-point rounding
+	// may differ.
+	// ImageSlotCount ParallelFor items, each owning one scratch that is
 	// allocated before the dispatch (no allocation inside a job) and the rows slot, slot + count, ...; the result is the same
-	// for any worker count. Without a job system (null) the items run inline. Zone material::InterpretImage.
+	// for any worker count. Without a job system (null) the items run inline. A value id that is not below ir.Count() leaves
+	// every color zero. Zone material::InterpretImage.
 	void InterpretImage
 	(
 		const MaterialContext& context,

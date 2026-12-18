@@ -120,10 +120,16 @@ namespace render
 
 	bool DecodeHDRImage(const u8* data, u64 size, u32& width, u32& height, std::vector<f32>& rgb, core::Allocator allocator)
 	{
-		if (data == nullptr || size == 0 || size > INT_MAX) // stb_image takes the length as an int
+		u32 headerWidth = 0;
+		u32 headerHeight = 0;
+
+		const bool hasSize = ReadImageSize(data, size, headerWidth, headerHeight);
+
+		if (!hasSize || u64{ headerWidth } * headerHeight > MAX_DECODED_IMAGE_PIXELS)
 		{
 			return false;
 		}
+
 		StbiAllocatorScope scope(allocator);
 
 		if (!stbi_is_hdr_from_memory(data, static_cast<int>(size)))

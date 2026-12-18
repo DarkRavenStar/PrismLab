@@ -17,8 +17,8 @@ namespace
 {
 
 	constexpr const char* SHADER_NAME = "MSDFTextImGui";
-	constexpr const char* VERTEX_ENTRY = "VSMsdfTextImGui";
-	constexpr const char* FRAGMENT_ENTRY = "PSMsdfTextImGui";
+	constexpr const char* VERTEX_ENTRY = "VSMSDFTextImGui";
+	constexpr const char* FRAGMENT_ENTRY = "PSMSDFTextImGui";
 	constexpr u32 SET_IMAGE = editor::IMGUI_VULKAN_SET_IMAGE;
 	constexpr u32 SET_SAMPLER = editor::IMGUI_VULKAN_SET_SAMPLER;
 	constexpr u32 SET_TEXT = 2;

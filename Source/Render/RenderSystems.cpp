@@ -84,8 +84,8 @@ namespace render
 			return;
 		}
 
-		jobs::JobSystem& jobs = *context.m_Jobs;
-		const u32 minimumItemsPerJob = CullMinimumItemsPerJob(count, jobs::ThreadCount(jobs));
+		jobs::JobSystem* jobs = context.m_Jobs;
+		const u32 minimumItemsPerJob = CullMinimumItemsPerJob(count, (jobs != nullptr ? jobs::ThreadCount(*jobs) : 1u));
 		const u32 chunkCount = (count + minimumItemsPerJob - 1) / minimumItemsPerJob;
 		scratch.m_CullSlices.resize(count);
 		scratch.m_CullCounts.assign(static_cast<size_t>(chunkCount) * render::CULL_COUNTER_STRIDE, 0);
@@ -146,17 +146,23 @@ namespace render
 	)
 	{
 		PROFILE_ZONE("render::DrawItemSystem");
-		jobs::JobSystem& jobs = *context.m_Jobs;
+		jobs::JobSystem* jobs = context.m_Jobs;
 		const u32 count = static_cast<u32>(visibleRows.size());
 		items.resize(count);
-		const f32 inverseFar = 1.0f / view.m_FarDistance;
+		const f32 inverseFar = render::InverseFarDistance(view.m_FarDistance);
 		const u32 pass = static_cast<u32>(view.m_Pass);
 		jobs::ParallelFor
 		(
 			jobs,
 			"render.items",
 			count,
-			ChooseMinimumItemsPerJob(count, jobs::ThreadCount(jobs), ITEM_MINIMUM_ITEMS_PER_JOB, ITEM_CHUNKS_PER_THREAD),
+			ChooseMinimumItemsPerJob
+			(
+				count,
+				(jobs != nullptr ? jobs::ThreadCount(*jobs) : 1u),
+				ITEM_MINIMUM_ITEMS_PER_JOB,
+				ITEM_CHUNKS_PER_THREAD
+			),
 			[&](u32 begin, u32 end, u32)
 			{
 				for (u32 i = begin; i < end; ++i)
@@ -193,7 +199,7 @@ namespace render
 
 	// Parallel: the histograms of every pass for every chunk in one scan.
 	static void CountAllPassHistograms(
-		jobs::JobSystem& jobs,
+		jobs::JobSystem* jobs,
 		const std::vector<DrawItem>& items,
 		u32 itemCount,
 		u32 minimumItemsPerJob,
@@ -225,7 +231,7 @@ namespace render
 
 	// One pass's per-chunk digit counts, counted again over `from` in its current order (parallel).
 	static void RecountPassHistogram(
-		jobs::JobSystem& jobs,
+		jobs::JobSystem* jobs,
 		const std::vector<DrawItem>& from,
 		u32 itemCount,
 		u32 minimumItemsPerJob,
@@ -283,7 +289,7 @@ namespace render
 
 	// Parallel stable scatter of `source` into `target` by one digit.
 	static void ScatterPass(
-		jobs::JobSystem& jobs,
+		jobs::JobSystem* jobs,
 		const std::vector<DrawItem>& source,
 		std::vector<DrawItem>& target,
 		u32 itemCount,
@@ -320,12 +326,12 @@ namespace render
 			return;
 		}
 
-		jobs::JobSystem& jobs = *context.m_Jobs;
+		jobs::JobSystem* jobs = context.m_Jobs;
 		std::vector<DrawItem>& scratchItems = scratch.m_SortScratch;
 		scratchItems.resize(itemCount);
 		const u32 chunkTarget = std::clamp
 		(
-			jobs::ThreadCount(jobs),
+			(jobs != nullptr ? jobs::ThreadCount(*jobs) : 1u),
 			1u,
 			std::min(SORT_MAX_CHUNKS, std::max(1u, itemCount / SORT_MINIMUM_CHUNK_ITEMS))
 		);

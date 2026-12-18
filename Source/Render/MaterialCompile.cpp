@@ -180,6 +180,7 @@ namespace render
 			// the same text submitted again, perhaps with other values
 			TakePendingParameters(compile);
 
+			compile.m_Error.clear();
 			compile.m_State = MaterialProgramState::READY;
 
 			return false;
@@ -249,6 +250,7 @@ namespace render
 		compile.m_HasBuilt = true;
 		compile.m_HasFailedBuild = false;
 		TakePendingParameters(compile); // the new shaders read the new layout
+		compile.m_Error.clear();
 		compile.m_State = MaterialProgramState::READY;
 	}
 

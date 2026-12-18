@@ -17,13 +17,14 @@
 // USAGE:
 //   material::ShaderService* service = material::ShaderServiceCreate({ .m_CacheDirectory = cacheDir }, &jobSystem);
 //   render::MaterialProgram program;
-//   render::SubmitMaterial(program, device, *service, materialId, ir);   // returns at once
+//   render::SubmitMaterial(program, device, *service, materialId, ir, false);   // returns at once
 //   while (render::PollMaterial(program) == render::MaterialProgramState::COMPILING) { /* draw with the last good one */ }
 //   renderer.m_MaterialBinding = render::MakeMaterialBinding(program);             // draws with it
 //   render::SetMaterialParameter(program, slot, { 0.5f });                  // a value edit: no recompile
 
 #pragma once
 
+#include <span>
 #include <string>
 #include <vector>
 

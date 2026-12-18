@@ -7,6 +7,7 @@
 
 #include <cstdlib>
 #include <cstring>
+#include <numeric>
 
 #include "dfdutils/dfd.h"
 #include "ktx.h"
@@ -127,9 +128,7 @@ namespace render
 		const u32 levelCount = static_cast<u32>(levels.size());
 		const u64 descriptorOffset = HEADER_BYTES + static_cast<u64>(levelCount) * LEVEL_INDEX_ENTRY_BYTES;
 		const u64 keyValueOffset = descriptorOffset + descriptorBytes;
-		const u64 levelAlignment = AlignUp(blockBytes, WORD_ALIGNMENT) == blockBytes
-			? blockBytes
-			: blockBytes * WORD_ALIGNMENT;
+		const u64 levelAlignment = std::lcm(static_cast<u64>(blockBytes), static_cast<u64>(WORD_ALIGNMENT));
 		std::vector<u64> levelOffsets(levelCount);
 		u64 cursor = AlignUp(keyValueOffset + keyValueBytes, levelAlignment);
 

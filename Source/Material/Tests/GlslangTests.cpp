@@ -13,6 +13,7 @@
 
 #include "Material/GlslangCompiler.h"
 #include "Material/ShaderService.h"
+#include "Test/TestSkip.h"
 
 namespace
 {
@@ -159,6 +160,8 @@ TEST_CASE("GlslangCompilesGoldenMaterialsAndPreservesVulkanBindings")
 {
 	if (!material::IsGlslangBuilt())
 	{
+		engine::test::MarkTestSkipped();
+
 		return;
 	}
 

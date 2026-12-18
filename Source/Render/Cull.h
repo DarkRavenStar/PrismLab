@@ -65,6 +65,10 @@ namespace render
 
 	// Depth is clamped to [0, 1]; the other fields must fit their KEY_BITS_* widths.
 	u64 MakeSortKey(const SortKeyParts& parts);
+
+	// 1 / farDistance for the normalized depth of the sort key; 0 (every item at depth 0) for a far distance that is not a
+	// positive finite number, instead of an infinity or NaN.
+	f32 InverseFarDistance(f32 farDistance);
 	inline u64 SortKeyGroup(u64 key)
 	{
 		return key >> KEY_SHIFT_GROUP;

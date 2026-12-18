@@ -7,7 +7,7 @@
 // so MSDF text replaces AddText at the same position and size.
 //
 // Host side (editor): the two callbacks. For the SDL renderer on its GPU driver they call SDL_SetGPURenderState with a render state
-// whose fragment shader is MSDFText.hlsl's PSMsdfText (SDL_CreateGPURenderState) and SDL_SetGPURenderState(renderer, nullptr)
+// whose fragment shader is MSDFText.hlsl's PSMSDFText (SDL_CreateGPURenderState) and SDL_SetGPURenderState(renderer, nullptr)
 // to go back; the uniform data is BuildTextUniforms(atlas, style). On any other renderer leave the backend null: text then
 // falls back to ImGui's own bitmap fonts.
 //

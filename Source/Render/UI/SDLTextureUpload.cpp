@@ -1,7 +1,7 @@
-// Source/Render/UI/SdlTextureUpload.cpp
+// Source/Render/UI/SDLTextureUpload.cpp
 // RGBA8 pixels to an SDL_Texture.
 
-#include "SdlTextureUpload.h"
+#include "SDLTextureUpload.h"
 
 #include <cstring>
 
@@ -15,7 +15,7 @@ namespace
 
 namespace render
 {
-	bool UploadRGBAToSdlTexture(SDL_Renderer* renderer, SDL_Texture*& texture, const u8* rgba, u32 width, u32 height)
+	bool UploadRGBAToSDLTexture(SDL_Renderer* renderer, SDL_Texture*& texture, const u8* rgba, u32 width, u32 height)
 	{
 		float currentWidth = 0.0f;
 		float currentHeight = 0.0f;
@@ -54,7 +54,7 @@ namespace render
 		return SDL_UpdateTexture(texture, nullptr, rgba, static_cast<int>(width * 4));
 	}
 
-	bool UploadRGBAToSdlTextureDeferringOld(
+	bool UploadRGBAToSDLTextureDeferringOld(
 		SDL_Renderer* renderer,
 		SDL_Texture*& texture,
 		SDL_Texture*& retiredTexture,
@@ -72,16 +72,16 @@ namespace render
 			if (static_cast<u32>(currentWidth) != width ||
 				static_cast<u32>(currentHeight) != height)
 			{
-				ReleaseRetiredSdlTexture(retiredTexture);
+				ReleaseRetiredSDLTexture(retiredTexture);
 				retiredTexture = texture;
 				texture = nullptr;
 			}
 		}
 
-		return UploadRGBAToSdlTexture(renderer, texture, rgba, width, height);
+		return UploadRGBAToSDLTexture(renderer, texture, rgba, width, height);
 	}
 
-	void ReleaseRetiredSdlTexture(SDL_Texture*& retiredTexture)
+	void ReleaseRetiredSDLTexture(SDL_Texture*& retiredTexture)
 	{
 		if (retiredTexture != nullptr)
 		{
@@ -90,7 +90,7 @@ namespace render
 		}
 	}
 
-	bool WrapSdlGPUTexture(SDL_Renderer* renderer, SDL_Texture*& texture, SDL_GPUTexture* gpuTexture, u32 width, u32 height)
+	bool WrapSDLGPUTexture(SDL_Renderer* renderer, SDL_Texture*& texture, SDL_GPUTexture* gpuTexture, u32 width, u32 height)
 	{
 		if (renderer == nullptr || gpuTexture == nullptr || width == 0 || height == 0)
 		{
@@ -138,7 +138,7 @@ namespace render
 		return true;
 	}
 
-	SDL_GPUDevice* GetSdlRendererGPUDevice(SDL_Renderer* renderer)
+	SDL_GPUDevice* GetSDLRendererGPUDevice(SDL_Renderer* renderer)
 	{
 		if (renderer == nullptr)
 		{

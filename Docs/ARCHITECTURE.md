@@ -390,8 +390,8 @@ Two frames in flight are deferred until profiling shows that this serialisation 
 
 ### Viewport display without readback
 
-With `--renderer gpu`, `EditorGPU` ([EditorGPU.cpp](../Source/Editor/EditorGPU.cpp)) adopts the SDL renderer's `SDL_GPUDevice` when a panel first needs a device (`DeviceDesc::m_ExternalSdlGpuDevice`, not owned).
-The model viewer and the material preview then wrap their colour target in an `SDL_Texture` (`WrapSdlGPUTexture` in [SdlTextureUpload.cpp](../Source/Render/UI/SdlTextureUpload.cpp), using `SDL_PROP_TEXTURE_CREATE_GPU_TEXTURE_POINTER`).
+With `--renderer gpu`, `EditorGPU` ([EditorGPU.cpp](../Source/Editor/EditorGPU.cpp)) adopts the SDL renderer's `SDL_GPUDevice` when a panel first needs a device (`DeviceDesc::m_ExternalSDLGPUDevice`, not owned).
+The model viewer and the material preview then wrap their colour target in an `SDL_Texture` (`WrapSDLGPUTexture` in [SDLTextureUpload.cpp](../Source/Render/UI/SDLTextureUpload.cpp), using `SDL_PROP_TEXTURE_CREATE_GPU_TEXTURE_POINTER`).
 No pixels travel to the CPU and back.
 
 | Target size | Readback and upload | Zero readback | Speed-up |
@@ -401,7 +401,7 @@ No pixels travel to the CPU and back.
 
 Measured on an RTX 4070 (20 frames per size, `--renderer gpu`); the numbers come from [Docs/Benchmarks/README.md](Benchmarks/README.md).
 
-Other SDL renderers (such as `software` for headless screenshots and the self-test), or a renderer on a different device, use readback and `UploadRGBAToSdlTexture`.
+Other SDL renderers (such as `software` for headless screenshots and the self-test), or a renderer on a different device, use readback and `UploadRGBAToSDLTexture`.
 If the SDL device cannot be adopted, the editor creates its own.
 The stress panel still reads back.
 

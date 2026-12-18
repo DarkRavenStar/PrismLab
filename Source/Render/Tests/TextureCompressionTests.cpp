@@ -22,6 +22,7 @@
 #include "Jobs/JobSystem.h"
 #include "Render/TextureCache.h"
 #include "Render/TextureCompression.h"
+#include "Render/TextureKtx2Writer.h"
 
 namespace rg = render;
 
@@ -856,4 +857,38 @@ TEST_CASE("DecompressLevel_RejectsOverflowingLevelBounds")
 	texture.m_Levels[0].m_Height = 4;
 	texture.m_Levels[0].m_Size = 32; // smaller than 4*4*4
 	CHECK(!rg::DecompressLevel(texture, 0, rgba));
+}
+
+TEST_CASE("Ktx2TwoByteBlocksUseFourByteAlignment")
+{
+	// VK_FORMAT_R8G8_UNORM has two bytes per texel; the smallest level precedes the base level.
+	constexpr u32 FORMAT_R8G8_UNORM = 16;
+	constexpr u32 HEADER_BYTES = 80;
+	constexpr u32 LEVEL_ENTRY_BYTES = 24;
+	constexpr u64 ALIGNMENT = 4;
+	const u8 base[8] = {};
+	const u8 small[2] = {};
+	const std::vector<rg::Ktx2Level> levels =
+	{
+		{ .m_Data = base, .m_Size = sizeof base },
+		{ .m_Data = small, .m_Size = sizeof small },
+	};
+
+	std::vector<u8> bytes;
+	REQUIRE(rg::WriteKtx2(FORMAT_R8G8_UNORM, 2, 2, levels, 2, {}, bytes));
+	const auto offsetAt = [&bytes](size_t at)
+	{
+		u64 value = 0;
+
+		for (u32 byte = 0; byte < sizeof value; ++byte)
+		{
+			value |= static_cast<u64>(bytes[at + byte]) << (byte * 8);
+		}
+
+		return value;
+	};
+
+	const u64 baseOffset = offsetAt(HEADER_BYTES);
+	const u64 smallOffset = offsetAt(HEADER_BYTES + LEVEL_ENTRY_BYTES);
+	CHECK(baseOffset == (smallOffset + sizeof small + ALIGNMENT - 1) / ALIGNMENT * ALIGNMENT);
 }

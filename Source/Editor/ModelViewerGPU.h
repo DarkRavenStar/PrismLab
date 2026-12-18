@@ -48,7 +48,7 @@ namespace editor
 		std::vector<f32> m_GraphParameters;
 		SDL_Texture* m_Texture = nullptr;
 		std::vector<u8> m_Pixels; // the readback path's picture (empty under zero readback)
-		// m_Texture wraps the viewer's colour target (render::WrapSdlGPUTexture) instead of holding a copy: it must go before
+		// m_Texture wraps the viewer's colour target (render::WrapSDLGPUTexture) instead of holding a copy: it must go before
 		// that target is replaced (resize) or destroyed.
 		bool m_UsesZeroReadback = false;
 		// follows the panel's m_PanelWidth / m_PanelHeight

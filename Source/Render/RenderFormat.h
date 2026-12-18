@@ -14,7 +14,7 @@
 //   render::TextureLevelBytes(render::TextureFormat::RGBA16F, 256, 256)        // 512 KiB
 //   render::IsDepthFormat(format), render::IsSRGBFormat(format), render::TextureFormatName(format)
 // Adding a format: one enumerator here and one row in TEXTURE_FORMAT_INFO (the static_asserts fail until both exist), then
-// the backends' native mappings (ToSdlFormat in Device.cpp, ToVulkanFormat in Vulkan/VulkanDevice.cpp).
+// the backends' native mappings (ToSDLFormat in Device.cpp, ToVulkanFormat in Vulkan/VulkanDevice.cpp).
 
 #pragma once
 

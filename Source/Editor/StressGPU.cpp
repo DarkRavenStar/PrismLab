@@ -10,7 +10,7 @@
 #include "Core/Log.h"
 #include "Editor/EditorGPU.h"
 #include "Render/Cull.h"
-#include "Render/UI/SdlTextureUpload.h"
+#include "Render/UI/SDLTextureUpload.h"
 
 namespace
 {
@@ -47,7 +47,7 @@ namespace
 	{
 		if (gpu.m_Texture != nullptr)
 		{
-			render::ReleaseRetiredSdlTexture(gpu.m_RetiredTexture);
+			render::ReleaseRetiredSDLTexture(gpu.m_RetiredTexture);
 			gpu.m_RetiredTexture = gpu.m_Texture;
 			gpu.m_Texture = nullptr;
 			gpu.m_HasPicture = false;
@@ -194,11 +194,11 @@ namespace
 			return true;
 		}
 
-		if (render::WrapSdlGPUTexture
+		if (render::WrapSDLGPUTexture
 			(
 				renderer,
 				gpu.m_Texture,
-				render::GetNativeSdlGPUTexture(editorGpu.m_Device, gpu.m_Renderer.m_ColorTarget),
+				render::GetNativeSDLGPUTexture(editorGpu.m_Device, gpu.m_Renderer.m_ColorTarget),
 				gpu.m_Width,
 				gpu.m_Height
 			))
@@ -273,7 +273,7 @@ namespace
 				gpu.m_HasPicture = true;
 				gpu.m_PictureHash = editor::HashStressPicture(pictureKey);
 			}
-			else if (render::UploadRGBAToSdlTextureDeferringOld
+			else if (render::UploadRGBAToSDLTextureDeferringOld
 					 (
 						 renderer,
 						 gpu.m_Texture,
@@ -318,7 +318,7 @@ namespace editor
 		);
 
 		// The texture the last resize replaced was drawn by the last frame's ImGui render, which is done by now.
-		render::ReleaseRetiredSdlTexture(gpu.m_RetiredTexture);
+		render::ReleaseRetiredSDLTexture(gpu.m_RetiredTexture);
 
 		if (!gpu.m_HasTriedCreate)
 		{
@@ -363,9 +363,9 @@ namespace editor
 			return gpu.m_Texture;
 		}
 
-		SDL_GPUDevice* const rendererDevice = render::GetSdlRendererGPUDevice(renderer);
+		SDL_GPUDevice* const rendererDevice = render::GetSDLRendererGPUDevice(renderer);
 		const bool canZeroReadback = renderer != nullptr && rendererDevice != nullptr &&
-			render::GetNativeSdlGPUDevice(editorGpu.m_Device) == rendererDevice;
+			render::GetNativeSDLGPUDevice(editorGpu.m_Device) == rendererDevice;
 		RenderStressPicture(gpu, editorGpu, panel, renderer, pictureKey, canZeroReadback);
 
 		return gpu.m_Texture;
@@ -380,7 +380,7 @@ namespace editor
 			SDL_DestroyTexture(gpu.m_Texture);
 		}
 
-		render::ReleaseRetiredSdlTexture(gpu.m_RetiredTexture);
+		render::ReleaseRetiredSDLTexture(gpu.m_RetiredTexture);
 
 		if (gpu.m_RendererInstanceCount != 0)
 		{

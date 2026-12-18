@@ -80,7 +80,7 @@ LitVaryings VSLit(LitVertexInput input)
 
 static const float PI = 3.14159265;
 
-// Same lighting as Source/Render/Shaders/Forward.hlsl, fed by the evaluated material surface.
+// Same lighting as Source/Render/Shaders/ForwardShading.hlsli, fed by the evaluated material surface.
 float4 MaterialPS(LitVaryings v) : SV_Target0
 {
     MaterialInputs mi;
@@ -165,6 +165,7 @@ float4 DumpPS(DumpVaryings v) : SV_Target0
 )";
 
 	// Declared ahead of the generated text so that it can call prism_texture(slot, uv).
+	static_assert(render::TEXTURE_SLOT_COUNT == 4, "Update the HLSL texture declarations when the slot count changes");
 	const char* const TEXTURE_DECLARATIONS_HLSL =
 		R"(// ---- texture slots (Source/Render/MaterialProgram.cpp): set 2, Texture2D + sampler pairs
 [[vk::combinedImageSampler]] Texture2D g_Texture0 : register(t0, space2);

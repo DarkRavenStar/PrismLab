@@ -19,7 +19,7 @@
 #include "Render/IBL.h"
 #include "Render/ImageDecode.h"
 #include "Render/TextureUpload.h"
-#include "Render/UI/SdlTextureUpload.h"
+#include "Render/UI/SDLTextureUpload.h"
 
 namespace
 {
@@ -574,11 +574,11 @@ namespace editor
 			}
 
 			gpu.m_HasPicture = render::ViewerRender(gpu.m_Viewer, view, nullptr) &&
-				render::WrapSdlGPUTexture
+				render::WrapSDLGPUTexture
 				(
 								   renderer,
 								   gpu.m_Texture,
-								   render::GetNativeSdlGPUTexture(editorGpu.m_Device, gpu.m_Viewer.m_ColorTarget),
+								   render::GetNativeSDLGPUTexture(editorGpu.m_Device, gpu.m_Viewer.m_ColorTarget),
 								   gpu.m_Viewer.m_Width,
 								   gpu.m_Viewer.m_Height
 				);
@@ -597,7 +597,7 @@ namespace editor
 		}
 
 		gpu.m_HasPicture = render::ViewerRender(gpu.m_Viewer, view, &gpu.m_Pixels) &&
-			render::UploadRGBAToSdlTexture
+			render::UploadRGBAToSDLTexture
 			(
 							   renderer,
 							   gpu.m_Texture,
@@ -648,10 +648,10 @@ namespace editor
 		SendSceneTransforms(gpu, outliner);
 
 		// The window renderer can draw the viewer's colour target itself (same SDL_GPUDevice): no readback, no upload.
-		SDL_GPUDevice* const rendererDevice = render::GetSdlRendererGPUDevice(renderer);
+		SDL_GPUDevice* const rendererDevice = render::GetSDLRendererGPUDevice(renderer);
 		const bool canZeroReadback =
 			rendererDevice != nullptr &&
-			render::GetNativeSdlGPUDevice(editorGpu.m_Device) == rendererDevice;
+			render::GetNativeSDLGPUDevice(editorGpu.m_Device) == rendererDevice;
 		ResizeViewerToPanel(gpu);
 		UpdateLights(gpu, panel.m_Request);
 		UpdateGraphMaterial(gpu, editorGpu, panel, material);
