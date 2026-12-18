@@ -921,7 +921,23 @@ namespace
 			return render::vulkan::SamplerType::NEAREST_CLAMP;
 		}
 
-		if (desc.m_Format == render::TextureFormat::RGBA8 && !isCube)
+		// Material images (glTF samplers repeat by default): the plain and sRGB colour formats and the block-compressed ones.
+		bool isMaterialImage = false;
+
+		switch (desc.m_Format)
+		{
+		case render::TextureFormat::RGBA8:
+		case render::TextureFormat::RGBA8_SRGB:
+		case render::TextureFormat::BC7:
+		case render::TextureFormat::BC7_SRGB:
+		case render::TextureFormat::BC5:
+		case render::TextureFormat::BC4:
+		case render::TextureFormat::ASTC_4X4:
+		case render::TextureFormat::ASTC_4X4_SRGB: isMaterialImage = true; break;
+		default: break;
+		}
+
+		if (isMaterialImage && !isCube)
 		{
 			return hasMips ? render::vulkan::SamplerType::LINEAR_REPEAT_MIPS : render::vulkan::SamplerType::LINEAR_REPEAT;
 		}
@@ -1383,7 +1399,9 @@ namespace
 		u32 probed = render::DEVICE_TIER_ALIASING | render::DEVICE_TIER_PIPELINE_CACHE;
 
 		if (f12.descriptorIndexing && f12.runtimeDescriptorArray && f12.descriptorBindingPartiallyBound &&
-			f12.descriptorBindingSampledImageUpdateAfterBind && f12.descriptorBindingStorageBufferUpdateAfterBind &&
+			f12.shaderSampledImageArrayNonUniformIndexing &&
+			f12.descriptorBindingSampledImageUpdateAfterBind &&
+			f12.descriptorBindingStorageBufferUpdateAfterBind &&
 			properties12.maxDescriptorSetUpdateAfterBindSampledImages >= render::BINDLESS_TEXTURE_CAPACITY &&
 			properties12.maxDescriptorSetUpdateAfterBindSamplers >= render::BINDLESS_TEXTURE_CAPACITY &&
 			properties12.maxDescriptorSetUpdateAfterBindStorageBuffers >= render::BINDLESS_BUFFER_CAPACITY &&

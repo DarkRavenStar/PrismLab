@@ -96,80 +96,6 @@ namespace
 		return levels;
 	}
 
-	// The mean colour of an image, one value per channel, 0..1 and linear when the image is sRGB (alpha is left out). Every texel
-	// of a small image is read, a regular subset of a large one (about MEAN_SAMPLE_COUNT texels): a mean needs no more.
-	struct ImageMean
-	{
-		f32 m_Rgb[3] = { 1.0f, 1.0f, 1.0f };
-	};
-	constexpr u64 MEAN_SAMPLE_COUNT = 1u << 16;
-	// below it the sRGB curve is a straight line
-	constexpr f64 SRGB_LINEAR_SEGMENT_END = 0.04045;
-
-	ImageMean MeanOfImage(const render::ModelImage& image)
-	{
-		ImageMean mean;
-		const u64 texelCount = static_cast<u64>(image.m_Width) * image.m_Height;
-
-		if (texelCount == 0 || image.m_Rgba.size() < texelCount * 4)
-		{
-			// an image that did not decode stays neutral white: the factor alone colours the surface
-			return mean;
-		}
-
-		const u64 stride = std::max<u64>(texelCount / MEAN_SAMPLE_COUNT, 1);
-		f64 sum[3] = {};
-		u64 count = 0;
-
-		for (u64 texel = 0; texel < texelCount; texel += stride, ++count)
-		{
-			for (u32 c = 0; c < 3; ++c)
-			{
-				const f64 value = static_cast<f64>(image.m_Rgba[texel * 4 + c]) / 255.0;
-				f64 linear = value;
-
-				if (image.m_IsSrgb)
-				{
-					linear = value <= SRGB_LINEAR_SEGMENT_END
-						? value / 12.92
-						: std::pow((value + 0.055) / 1.055, 2.4);
-				}
-
-				sum[c] += linear;
-			}
-		}
-
-		for (u32 c = 0; c < 3; ++c)
-		{
-			mean.m_Rgb[c] = static_cast<f32>(sum[c] / static_cast<f64>(count));
-		}
-
-		return mean;
-	}
-
-	// The mean of the image a texture slot reads, or white when the slot has no usable image. Each image is reduced once and the
-	// result is shared by every material (and every tint variant, and so every copy) that reads it.
-	ImageMean SharedMean(
-		const render::ModelAsset& model,
-		std::vector<ImageMean>& cache,
-		std::vector<u8>& isCached,
-		const render::ModelTextureSlot& slot
-	)
-	{
-		if (slot.m_Image == render::NO_INDEX || slot.m_Image >= model.m_Images.size())
-		{
-			return {};
-		}
-
-		if (isCached[slot.m_Image] == 0)
-		{
-			cache[slot.m_Image] = MeanOfImage(model.m_Images[slot.m_Image]);
-			isCached[slot.m_Image] = 1;
-		}
-
-		return cache[slot.m_Image];
-	}
-
 	// Per model: a mesh per primitive, a material per (model material, tint variant) plus one default per variant.
 	struct ModelHandles
 	{
@@ -179,13 +105,25 @@ namespace
 		core::Affine m_NormalizingTransform;
 	};
 
+	// The number of the image a texture slot reads (imageBase + image index), or NO_MATERIAL_TEXTURE when the slot has no
+	// usable image or the caller wants factors only (imageBase == NO_INDEX).
+	u32 ImageNumber(const render::ModelAsset& model, const render::ModelTextureSlot& slot, u32 imageBase)
+	{
+		if (imageBase == render::NO_INDEX || slot.m_Image == render::NO_INDEX || slot.m_Image >= model.m_Images.size())
+		{
+			return render::NO_MATERIAL_TEXTURE;
+		}
+
+		return imageBase + slot.m_Image;
+	}
+
 	// The record for one (model material, tint variant) pair; `material` equal to the material count is the default one.
+	// The glTF factors are copied as they are (base colour scaled by the variant tint); the texture fields hold image numbers.
 	render::MaterialRecord MakeShowcaseMaterialRecord(
 		const render::ModelAsset& model,
 		size_t material,
 		u32 variant,
-		std::vector<ImageMean>& imageMeans,
-		std::vector<u8>& isMeanCached
+		u32 imageBase
 	)
 	{
 		render::MaterialRecord record;
@@ -198,19 +136,22 @@ namespace
 		const render::ModelMaterial& source = model.m_Materials[material];
 		f32 tint[3];
 		TintFor(variant, tint);
-		const ImageMean baseMean = SharedMean(model, imageMeans, isMeanCached, source.m_BaseColorTexture);
-
-		const ImageMean metalRoughMean = SharedMean(model, imageMeans, isMeanCached, source.m_MetallicRoughnessTexture);
 
 		for (u32 c = 0; c < 3; ++c)
 		{
-			record.m_BaseColor[c] = source.m_BaseColor[c] * baseMean.m_Rgb[c] * tint[c];
+			record.m_BaseColor[c] = source.m_BaseColor[c] * tint[c];
+			record.m_Emissive[c] = source.m_Emissive[c] * source.m_EmissiveStrength;
 		}
 
-		// blue = metallic
-		record.m_Metallic = source.m_Metallic * metalRoughMean.m_Rgb[2];
-		// green = roughness
-		record.m_Roughness = source.m_Roughness * metalRoughMean.m_Rgb[1];
+		record.m_Metallic = source.m_Metallic;
+		record.m_Roughness = source.m_Roughness;
+		record.m_NormalScale = source.m_NormalScale;
+		record.m_OcclusionStrength = source.m_OcclusionStrength;
+		record.m_BaseColorTexture = ImageNumber(model, source.m_BaseColorTexture, imageBase);
+		record.m_MetallicRoughnessTexture = ImageNumber(model, source.m_MetallicRoughnessTexture, imageBase);
+		record.m_NormalTexture = ImageNumber(model, source.m_NormalTexture, imageBase);
+		record.m_OcclusionTexture = ImageNumber(model, source.m_OcclusionTexture, imageBase);
+		record.m_EmissiveTexture = ImageNumber(model, source.m_EmissiveTexture, imageBase);
 
 		return record;
 	}
@@ -220,8 +161,7 @@ namespace
 		render::MaterialTable& materials,
 		const render::ModelAsset& model,
 		u32 variants,
-		std::vector<ImageMean>& imageMeans,
-		std::vector<u8>& isMeanCached,
+		u32 imageBase,
 		ModelHandles& modelHandles
 	)
 	{
@@ -229,8 +169,7 @@ namespace
 		{
 			for (u32 variant = 0; variant < variants; ++variant)
 			{
-				const render::MaterialRecord record =
-					MakeShowcaseMaterialRecord(model, material, variant, imageMeans, isMeanCached);
+				const render::MaterialRecord record = MakeShowcaseMaterialRecord(model, material, variant, imageBase);
 
 				const render::MaterialHandle handle = AddMaterial(materials, record);
 
@@ -305,10 +244,16 @@ namespace render
 		const std::vector<const render::ModelAsset*>& models,
 		const StressDesc& desc,
 		f32 aspect,
-		core::Allocator allocator
+		core::Allocator allocator,
+		ShowcaseTextures* textures
 	)
 	{
 		scene = render::StressScene{};
+
+		if (textures != nullptr)
+		{
+			textures->m_Images.clear();
+		}
 
 		if (models.empty())
 		{
@@ -324,10 +269,18 @@ namespace render
 		{
 			const render::ModelAsset& model = *models[m];
 			handles[m].m_NormalizingTransform = NormalizingTransform(model);
-			// The tables hold no textures (ModelShowcase.h), so a textured material is stood in for by the mean of its textures:
-			// a leather helmet is brown, not white.
-			std::vector<ImageMean> imageMeans(model.m_Images.size());
-			std::vector<u8> isMeanCached(model.m_Images.size(), 0);
+			// Every image of the model gets a number; the materials point at them (ShowcaseTextures).
+			u32 imageBase = render::NO_INDEX;
+
+			if (textures != nullptr)
+			{
+				imageBase = static_cast<u32>(textures->m_Images.size());
+
+				for (u32 image = 0; image < model.m_Images.size(); ++image)
+				{
+					textures->m_Images.push_back({ .m_Model = static_cast<u32>(m), .m_Image = image });
+				}
+			}
 
 			for (const render::ModelPrimitive& primitive : model.m_Primitives)
 			{
@@ -342,7 +295,7 @@ namespace render
 				handles[m].m_Meshes.push_back(mesh);
 			}
 
-			if (!AddModelMaterials(scene.m_Materials, model, variants, imageMeans, isMeanCached, handles[m]))
+			if (!AddModelMaterials(scene.m_Materials, model, variants, imageBase, handles[m]))
 			{
 				return false;
 			}

@@ -146,13 +146,23 @@ namespace render
 	bool RemoveMesh(MeshTable& table, MeshHandle handle);
 
 	// ------------------------------------------------------------------------------------------------ materials
-	// The shader reads this record from a storage buffer by material id (16 bytes x 2 on the GPU, see PackMaterialGpu).
+	inline constexpr u32 NO_MATERIAL_TEXTURE = 0xffffffffu;
+
+	// The shader reads this record from a storage buffer by material id.
 	struct MaterialRecord
 	{
 		f32 m_BaseColor[3] = { 0.8f, 0.8f, 0.8f };
 		f32 m_Metallic = 0.0f;
 		f32 m_Roughness = 0.5f;
 		u32 m_Pipeline = PIPELINE_OPAQUE;
+		f32 m_Emissive[3] = {};
+		f32 m_NormalScale = 1.0f;
+		f32 m_OcclusionStrength = 1.0f;
+		u32 m_BaseColorTexture = NO_MATERIAL_TEXTURE;
+		u32 m_MetallicRoughnessTexture = NO_MATERIAL_TEXTURE;
+		u32 m_NormalTexture = NO_MATERIAL_TEXTURE;
+		u32 m_OcclusionTexture = NO_MATERIAL_TEXTURE;
+		u32 m_EmissiveTexture = NO_MATERIAL_TEXTURE;
 	};
 
 	using MaterialHandle = core::Handle<MaterialRecord>;
@@ -310,14 +320,19 @@ namespace render
 	static_assert(sizeof(InstancePackedGPU) == 32);
 	static_assert(MAX_MATERIALS <= 65536, "the packed record keeps the material id in 16 bits");
 
-	// 32 bytes per material: base colour + metallic, roughness + padding.
+	// Five float4/uint4 registers, shared by fixed and bindless forward shaders: base colour and metallic; roughness (x) and
+	// occlusion strength (y); emissive factor and normal scale (w); the texture numbers (base colour, metallic-roughness,
+	// normal, occlusion); the emissive texture number.
 	//[[meta::struct[.Hlsl = true]]]
 	struct MaterialGPU
 	{
 		f32 m_BaseColorMetallic[4];
-		f32 m_RoughnessPadding[4];
+		f32 m_RoughnessOcclusionStrength[4];
+		f32 m_EmissiveNormalScale[4];
+		u32 m_TextureIndices[4];
+		u32 m_EmissiveTexturePadding[4];
 	};
-	static_assert(sizeof(MaterialGPU) == 32);
+	static_assert(sizeof(MaterialGPU) == 80);
 
 	// 32 bytes per instance for the GPU culling kernels (Shaders/Cull.hlsl): world-space bounding sphere, mesh pool slot, pass mask.
 	//[[meta::struct[.Hlsl = true, .HlslName = "CullRecord"]]]

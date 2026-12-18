@@ -64,7 +64,10 @@ namespace
 	static_assert(offsetof(render::InstanceGPU, m_Material) == BINDLESS_INSTANCE_MATERIAL_OFFSET);
 	static_assert(sizeof(render::MaterialGPU) == BINDLESS_MATERIAL_BYTES);
 	static_assert(offsetof(render::MaterialGPU, m_BaseColorMetallic) == BINDLESS_MATERIAL_BASE_COLOR_METALLIC_OFFSET);
-	static_assert(offsetof(render::MaterialGPU, m_RoughnessPadding) == BINDLESS_MATERIAL_ROUGHNESS_OFFSET);
+	static_assert(offsetof(render::MaterialGPU, m_RoughnessOcclusionStrength) == BINDLESS_MATERIAL_ROUGHNESS_OFFSET);
+	static_assert(offsetof(render::MaterialGPU, m_EmissiveNormalScale) == BINDLESS_MATERIAL_EMISSIVE_NORMAL_SCALE_OFFSET);
+	static_assert(offsetof(render::MaterialGPU, m_TextureIndices) == BINDLESS_MATERIAL_TEXTURE_INDICES_OFFSET);
+	static_assert(offsetof(render::MaterialGPU, m_EmissiveTexturePadding) == BINDLESS_MATERIAL_EMISSIVE_TEXTURE_OFFSET);
 	static_assert(sizeof(FrameConstants) == BINDLESS_FRAME_BYTES);
 	static_assert(offsetof(FrameConstants, m_ViewProjection) == BINDLESS_FRAME_VIEW_PROJECTION_OFFSET);
 	static_assert(sizeof(core::Mat4) == 4 * BINDLESS_MATRIX_ROW_BYTES);

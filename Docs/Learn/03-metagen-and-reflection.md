@@ -85,7 +85,7 @@ The comment form uses designators in any order, and the generated check assigns 
   Sizes and offsets are expressions (`offsetof`, `sizeof`), not numbers metagen computed, so the compiler has the last word.
 - [`EmitTagChecks`](../../Tools/Metagen/Src/Emit.cpp#L126) writes the compile-time check of comment tags.
 - [`EmitHLSLLayoutChecks`](../../Tools/Metagen/Src/Emit.cpp#L150) is the GPU layout check: for a struct tagged `.Hlsl = true`, metagen writes the matching HLSL struct with constant-buffer packing, and this function emits `static_assert`s for every C++ offset and the total size.
-  [`InstanceGPU`](../../Source/Render/RenderTables.h#L288) in the renderer is an example: if a field order stops matching constant-buffer packing, the C++ file stops compiling, not the picture.
+  [`InstanceGPU`](../../Source/Render/RenderTables.h#L298) in the renderer is an example: if a field order stops matching constant-buffer packing, the C++ file stops compiling, not the picture.
 
 ### The build
 

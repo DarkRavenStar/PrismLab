@@ -11,7 +11,8 @@
 #include "ForwardShading.hlsli"
 
 // InstanceGPU (m_Row0..m_Row2: the 3x4 world-from-local transform, translation in .w; m_Material) and MaterialGPU
-// (m_BaseColorMetallic, m_RoughnessPadding) come from the C++ structs in RenderTables.h: metagen writes them to GpuStructs.generated.hlsli.
+// (m_BaseColorMetallic, m_RoughnessOcclusionStrength) come from the C++ structs in RenderTables.h: metagen writes them to
+// GpuStructs.generated.hlsli.
 #include "GpuStructs.generated.hlsli"
 
 [[vk::binding(0, 0)]] StructuredBuffer<InstanceGPU> g_Instances : register(t0, space0);
@@ -52,7 +53,7 @@ float4 PSMain(VertexOutput input)
 	(
 		material.m_BaseColorMetallic.rgb,
 		material.m_BaseColorMetallic.a,
-		material.m_RoughnessPadding.x,
+		material.m_RoughnessOcclusionStrength.x,
 		input.worldNormal,
 		input.worldPosition,
 		g_FrameFragment.cameraPosition.xyz,

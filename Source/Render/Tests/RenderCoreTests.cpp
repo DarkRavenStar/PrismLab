@@ -23,6 +23,38 @@
 
 namespace rg = render;
 
+TEST_CASE("MaterialTexturePacking")
+{
+	rg::MaterialTable materials = rg::CreateMaterialTable(2);
+	rg::MaterialRecord source;
+	const rg::MaterialHandle defaults = rg::AddMaterial(materials, source);
+	source.m_BaseColorTexture = 7;
+	source.m_MetallicRoughnessTexture = 8;
+	source.m_NormalTexture = 9;
+	source.m_OcclusionTexture = 10;
+	source.m_EmissiveTexture = 11;
+	source.m_Emissive[2] = 0.75f;
+	source.m_NormalScale = 0.25f;
+	source.m_OcclusionStrength = 0.5f;
+	const rg::MaterialHandle textured = rg::AddMaterial(materials, source);
+	std::vector<rg::MaterialGPU> packed;
+	rg::PackMaterialsGPU(materials, packed);
+	REQUIRE(packed.size() > textured.m_Index);
+
+	for (u32 index = 0; index < 4; ++index)
+	{
+		CHECK(packed[defaults.m_Index].m_TextureIndices[index] == rg::NO_MATERIAL_TEXTURE);
+		CHECK(packed[textured.m_Index].m_TextureIndices[index] == 7 + index);
+	}
+
+	CHECK(packed[defaults.m_Index].m_EmissiveTexturePadding[0] == rg::NO_MATERIAL_TEXTURE);
+	CHECK(packed[textured.m_Index].m_EmissiveTexturePadding[0] == 11);
+	CHECK(packed[textured.m_Index].m_EmissiveNormalScale[2] == 0.75f);
+	CHECK(packed[textured.m_Index].m_EmissiveNormalScale[3] == 0.25f);
+	CHECK(packed[textured.m_Index].m_RoughnessOcclusionStrength[1] == 0.5f);
+	rg::DestroyMaterialTable(materials);
+}
+
 TEST_CASE("LodValidationAndIntegerPacking")
 {
 	rg::MeshTable meshes = rg::CreateMeshTable(4);

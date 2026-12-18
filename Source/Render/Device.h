@@ -309,7 +309,7 @@ namespace render
 	// fallback (tests run every golden with each tier off). The SDL GPU backend has none of them.
 	enum DeviceFeature : u32
 	{
-		DEVICE_TIER_BINDLESS = 1u << 0, // descriptor indexing: one global heap of textures, samplers and storage buffers
+		DEVICE_TIER_BINDLESS = 1u << 0, // descriptor indexing, including non-uniform sampled image indexing
 		DEVICE_TIER_BUFFER_ADDRESS = 1u << 1, // buffer device address: shaders read tables through 64-bit pointers
 		DEVICE_TIER_INDIRECT_COUNT = 1u << 2, // vkCmdDrawIndexedIndirectCount: the GPU writes the draw count
 		DEVICE_TIER_LOCAL_READ = 1u << 3, // VK_KHR_dynamic_rendering_local_read: merged passes read attachments in tile memory

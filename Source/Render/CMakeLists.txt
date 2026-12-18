@@ -41,7 +41,7 @@ if(PRISMLAB_BUILD_APPS)
     # GPU side: Device (native Vulkan and SDL GPU backends), the forward renderer, the material preview.
     add_library(
         prismlab_render_gpu STATIC
-        Device.cpp ShaderBlobs.cpp Renderer.cpp MaterialPreview.cpp MaterialCompile.cpp MaterialProgram.cpp EditorPreview.cpp UI/SdlTextureUpload.cpp FrameGraph/FrameGraphExecutor.cpp GPUCuller.cpp ModelViewer.cpp ParticleSystem.cpp UI/MSDFTextRenderer.cpp TextureUpload.cpp BufferGrowth.cpp EnvironmentLighting.cpp RendererEnvironment.cpp
+        Device.cpp ShaderBlobs.cpp Renderer.cpp MaterialPreview.cpp MaterialCompile.cpp MaterialProgram.cpp EditorPreview.cpp UI/SdlTextureUpload.cpp FrameGraph/FrameGraphExecutor.cpp GPUCuller.cpp ModelImages.cpp ModelViewer.cpp ParticleSystem.cpp UI/MSDFTextRenderer.cpp TextureUpload.cpp BufferGrowth.cpp EnvironmentLighting.cpp RendererEnvironment.cpp
         Vulkan/VulkanLoader.cpp Vulkan/VulkanPipelineCacheFile.cpp Vulkan/VulkanDevice.cpp Vulkan/VulkanCommands.cpp Vulkan/VulkanMemory.cpp
     )
     add_library(prismlab::render_gpu ALIAS prismlab_render_gpu)

@@ -870,10 +870,10 @@ TEST_CASE("SampleModelsFromTheLocalKhronosCloneImport")
 	}
 }
 
-TEST_CASE("ShowcaseStandsInForTexturesWithTheirMeanAndSharesIt")
+TEST_CASE("ShowcaseNumbersTheImagesItsMaterialsReadAndKeepsTheFactors")
 {
-	// Two materials read the same sRGB image (two texels, black and white): both get the mean of the image, once, as their
-	// colour.
+	// Two materials read the same image: both point at image number 0 and keep their factors; without a ShowcaseTextures the
+	// texture fields stay empty.
 	render::ModelAsset model = render::MakeMaterialGridModel(2, 1);
 	REQUIRE(model.m_Materials.size() == 2);
 	render::ModelImage image;
@@ -885,19 +885,31 @@ TEST_CASE("ShowcaseStandsInForTexturesWithTheirMeanAndSharesIt")
 
 	for (render::ModelMaterial& material : model.m_Materials)
 	{
-		material.m_BaseColor[0] = material.m_BaseColor[1] = material.m_BaseColor[2] = 1.0f;
+		material.m_BaseColor[0] = material.m_BaseColor[1] = material.m_BaseColor[2] = 0.25f;
+		material.m_NormalScale = 2.0f;
 		material.m_BaseColorTexture.m_Image = 0;
 	}
 
-	render::StressScene scene;
 	const render::StressDesc desc = { .m_InstanceCount = 4, .m_MaterialVariantCount = 1 };
-	REQUIRE(render::CreateModelShowcase(scene, { &model }, desc, 1.0f));
+	render::StressScene scene;
+	render::ShowcaseTextures textures;
+	REQUIRE(render::CreateModelShowcase(scene, { &model }, desc, 1.0f, core::HeapAllocator(), &textures));
+	CHECK(textures.m_Images.size() == 1);
+	CHECK(textures.m_Images[0].m_Model == 0);
+	CHECK(textures.m_Images[0].m_Image == 0);
 	const render::MaterialRecord& material = scene.m_Materials.m_Pool.m_Items[scene.m_Instances.m_Material[0]];
-	// (0 + 1) / 2 in linear light: white is 1.0, not its sRGB 0.5 step
-	CHECK(material.m_BaseColor[0] == doctest::Approx(0.5f));
-	CHECK(material.m_BaseColor[1] == doctest::Approx(0.5f));
-	CHECK(material.m_BaseColor[2] == doctest::Approx(0.5f));
+	CHECK(material.m_BaseColorTexture == 0);
+	CHECK(material.m_NormalTexture == render::NO_MATERIAL_TEXTURE);
+	CHECK(material.m_EmissiveTexture == render::NO_MATERIAL_TEXTURE);
+	// the factor is the glTF factor, not a mean of the texture
+	CHECK(material.m_BaseColor[0] == doctest::Approx(0.25f));
+	CHECK(material.m_NormalScale == doctest::Approx(2.0f));
 	render::DestroyStressScene(scene);
+
+	render::StressScene plain;
+	REQUIRE(render::CreateModelShowcase(plain, { &model }, desc, 1.0f));
+	CHECK(plain.m_Materials.m_Pool.m_Items[plain.m_Instances.m_Material[0]].m_BaseColorTexture == render::NO_MATERIAL_TEXTURE);
+	render::DestroyStressScene(plain);
 }
 
 TEST_CASE("ShowcaseMakesCopiesOfModelsWithMaterialVariants")

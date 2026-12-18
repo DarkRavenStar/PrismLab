@@ -46,7 +46,7 @@ float4 PSEnvironment(VertexOutput input)
 	const MaterialGPU material = g_Materials[input.material];
 	const float3 normal = normalize(input.worldNormal);
 	const float3 view = normalize(g_Frame.cameraPosition.xyz - input.worldPosition);
-	const float roughness = FilteredRoughness(clamp(material.m_RoughnessPadding.x, MIN_ROUGHNESS, 1.0), normal);
+	const float roughness = FilteredRoughness(clamp(material.m_RoughnessOcclusionStrength.x, MIN_ROUGHNESS, 1.0), normal);
 
 	return ToDisplay(ShadePbr
 	(

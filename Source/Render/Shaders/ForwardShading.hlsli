@@ -8,7 +8,7 @@
 
 static const float PI = 3.14159265;
 
-float4 ShadeForward(
+float4 ShadeForwardMaterial(
 	float3 baseColor,
 	float metallic,
 	float roughnessIn,
@@ -17,7 +17,9 @@ float4 ShadeForward(
 	float3 cameraPosition,
 	float3 lightDirection,
 	float3 lightColor,
-	float3 ambientColor
+	float3 ambientColor,
+	float occlusion,
+	float3 emissive
 )
 {
 	const float roughness = clamp(roughnessIn, 0.04, 1.0);
@@ -41,9 +43,39 @@ float4 ShadeForward(
 	const float3 diffuse = (1.0 - fresnel) * (1.0 - metallic) * baseColor / PI;
 	const float hemisphere = 0.5 + 0.5 * n.y;
 	float3 color = (diffuse + specular) * lightColor * nl;
-	color += ambientColor * baseColor * hemisphere * (1.0 - 0.5 * metallic);
+	color += ambientColor * baseColor * hemisphere * (1.0 - 0.5 * metallic) * occlusion;
+	color += emissive;
 
 	return float4(pow(saturate(color), 1.0 / 2.2), 1.0);
+}
+
+// The fixed forward path keeps its original factor-only lighting.
+float4 ShadeForward(
+	float3 baseColor,
+	float metallic,
+	float roughness,
+	float3 worldNormal,
+	float3 worldPosition,
+	float3 cameraPosition,
+	float3 lightDirection,
+	float3 lightColor,
+	float3 ambientColor
+)
+{
+	return ShadeForwardMaterial
+	(
+		baseColor,
+		metallic,
+		roughness,
+		worldNormal,
+		worldPosition,
+		cameraPosition,
+		lightDirection,
+		lightColor,
+		ambientColor,
+		1.0,
+		float3(0.0, 0.0, 0.0)
+	);
 }
 
 #endif

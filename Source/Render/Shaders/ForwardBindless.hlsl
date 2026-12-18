@@ -26,6 +26,8 @@ struct BindlessPushConstants
 };
 
 [[vk::push_constant]] BindlessPushConstants g_Push;
+[[vk::binding(0, 0)]] Texture2D g_Textures[];
+[[vk::binding(1, 0)]] SamplerState g_Samplers[];
 [[vk::binding(2, 0)]] ByteAddressBuffer g_Buffers[];
 
 float4 LoadHeap(uint buffer, uint offset)
@@ -63,6 +65,7 @@ struct VertexOutput
 	float3 worldPosition : TEXCOORD0;
 	float3 worldNormal : TEXCOORD1;
 	nointerpolation uint material : TEXCOORD2;
+	float2 uv : TEXCOORD3;
 };
 
 VertexOutput TransformVertex(VertexInput input, float4 row0, float4 row1, float4 row2, uint material, float4x4 viewProjection)
@@ -76,6 +79,7 @@ VertexOutput TransformVertex(VertexInput input, float4 row0, float4 row1, float4
 	output.worldPosition = world;
 	output.worldNormal = normal;
 	output.material = material;
+	output.uv = input.uv;
 
 	return output;
 }
@@ -130,21 +134,112 @@ VertexOutput VSBindlessAddress(VertexInput input)
 	);
 }
 
+// Texture and sampler descriptors share a heap index. Explicit gradients remain valid across material-dependent branches.
+float4 SampleMaterialTexture(uint index, float2 uv, float2 uvDx, float2 uvDy)
+{
+	return g_Textures[NonUniformResourceIndex(index)].SampleGrad(g_Samplers[NonUniformResourceIndex(index)], uv, uvDx, uvDy);
+}
+
+float4 ShadeBindless(
+	VertexOutput input,
+	float4 baseColorMetallic,
+	float4 roughnessOcclusionStrength,
+	float4 emissiveNormalScale,
+	uint4 textureIndices,
+	uint emissiveTexture,
+	float3 camera,
+	float3 lightDirection,
+	float3 lightColor,
+	float3 ambient
+)
+{
+	static const uint NO_TEXTURE = 0xffffffffu;
+	// Below this the texture mapping of the pixel (or the tangent) is degenerate and the geometric normal stays.
+	static const float DEGENERATE_EPSILON = 1e-12;
+	const float2 uvDx = ddx(input.uv);
+	const float2 uvDy = ddy(input.uv);
+	const float3 positionDx = ddx(input.worldPosition);
+	const float3 positionDy = ddy(input.worldPosition);
+	float3 baseColor = baseColorMetallic.rgb;
+	float metallic = baseColorMetallic.a;
+	float roughness = roughnessOcclusionStrength.x;
+	float3 normal = input.worldNormal;
+	float occlusion = 1.0;
+	float3 emissive = emissiveNormalScale.rgb;
+
+	if (textureIndices.x != NO_TEXTURE)
+	{
+		baseColor *= SampleMaterialTexture(textureIndices.x, input.uv, uvDx, uvDy).rgb;
+	}
+
+	if (textureIndices.y != NO_TEXTURE)
+	{
+		const float4 sample = SampleMaterialTexture(textureIndices.y, input.uv, uvDx, uvDy);
+		roughness *= sample.g;
+		metallic *= sample.b;
+	}
+
+	if (textureIndices.z != NO_TEXTURE)
+	{
+		const float2 sample = SampleMaterialTexture(textureIndices.z, input.uv, uvDx, uvDy).xy * 2.0 - 1.0;
+		const float determinant = uvDx.x * uvDy.y - uvDy.x * uvDx.y;
+		const float3 geometricNormal = normalize(normal);
+
+		if (abs(determinant) > DEGENERATE_EPSILON)
+		{
+			float3 tangent = (uvDy.y * positionDx - uvDx.y * positionDy) / determinant;
+			const float3 decreasingV = -(uvDx.x * positionDy - uvDy.x * positionDx) / determinant;
+			tangent -= geometricNormal * dot(geometricNormal, tangent);
+
+			if (dot(tangent, tangent) > DEGENERATE_EPSILON)
+			{
+				tangent = normalize(tangent);
+				float3 bitangent = cross(geometricNormal, tangent);
+				bitangent *= dot(bitangent, decreasingV) < 0.0 ? -1.0 : 1.0;
+				const float3 local = float3(sample * emissiveNormalScale.w, sqrt(saturate(1.0 - dot(sample, sample))));
+				normal = normalize(tangent * local.x + bitangent * local.y + geometricNormal * local.z);
+			}
+		}
+	}
+
+	if (textureIndices.w != NO_TEXTURE)
+	{
+		occlusion = lerp(1.0, SampleMaterialTexture(textureIndices.w, input.uv, uvDx, uvDy).r, roughnessOcclusionStrength.y);
+	}
+
+	if (emissiveTexture != NO_TEXTURE)
+	{
+		emissive *= SampleMaterialTexture(emissiveTexture, input.uv, uvDx, uvDy).rgb;
+	}
+
+	return ShadeForwardMaterial
+	(
+		baseColor,
+		metallic,
+		roughness,
+		normal,
+		input.worldPosition,
+		camera,
+		lightDirection,
+		lightColor,
+		ambient,
+		occlusion,
+		emissive
+	);
+}
+
 float4 PSBindlessHeap(VertexOutput input)
 	: SV_Target0
 {
 	const uint material = MaterialOffset(input.material);
-	const float4 baseColorMetallic = LoadHeap(g_Push.materialBuffer, material + BINDLESS_MATERIAL_BASE_COLOR_METALLIC_OFFSET);
-
-	const float4 roughnessPadding = LoadHeap(g_Push.materialBuffer, material + BINDLESS_MATERIAL_ROUGHNESS_OFFSET);
-
-	return ShadeForward
+	return ShadeBindless
 	(
-		baseColorMetallic.rgb,
-		baseColorMetallic.a,
-		roughnessPadding.x,
-		input.worldNormal,
-		input.worldPosition,
+		input,
+		LoadHeap(g_Push.materialBuffer, material + BINDLESS_MATERIAL_BASE_COLOR_METALLIC_OFFSET),
+		LoadHeap(g_Push.materialBuffer, material + BINDLESS_MATERIAL_ROUGHNESS_OFFSET),
+		LoadHeap(g_Push.materialBuffer, material + BINDLESS_MATERIAL_EMISSIVE_NORMAL_SCALE_OFFSET),
+		g_Buffers[g_Push.materialBuffer].Load4(material + BINDLESS_MATERIAL_TEXTURE_INDICES_OFFSET),
+		LoadHeapUint(g_Push.materialBuffer, material + BINDLESS_MATERIAL_EMISSIVE_TEXTURE_OFFSET),
 		LoadHeap(g_Push.frameBuffer, BINDLESS_FRAME_CAMERA_POSITION_OFFSET).xyz,
 		LoadHeap(g_Push.frameBuffer, BINDLESS_FRAME_LIGHT_DIRECTION_OFFSET).xyz,
 		LoadHeap(g_Push.frameBuffer, BINDLESS_FRAME_LIGHT_COLOR_OFFSET).xyz,
@@ -156,17 +251,14 @@ float4 PSBindlessAddress(VertexOutput input)
 	: SV_Target0
 {
 	const uint material = MaterialOffset(input.material);
-	const float4 baseColorMetallic = LoadAddress(g_Push.materials, material + BINDLESS_MATERIAL_BASE_COLOR_METALLIC_OFFSET);
-
-	const float4 roughnessPadding = LoadAddress(g_Push.materials, material + BINDLESS_MATERIAL_ROUGHNESS_OFFSET);
-
-	return ShadeForward
+	return ShadeBindless
 	(
-		baseColorMetallic.rgb,
-		baseColorMetallic.a,
-		roughnessPadding.x,
-		input.worldNormal,
-		input.worldPosition,
+		input,
+		LoadAddress(g_Push.materials, material + BINDLESS_MATERIAL_BASE_COLOR_METALLIC_OFFSET),
+		LoadAddress(g_Push.materials, material + BINDLESS_MATERIAL_ROUGHNESS_OFFSET),
+		LoadAddress(g_Push.materials, material + BINDLESS_MATERIAL_EMISSIVE_NORMAL_SCALE_OFFSET),
+		vk::RawBufferLoad<uint4>(g_Push.materials + material + BINDLESS_MATERIAL_TEXTURE_INDICES_OFFSET, 16),
+		LoadAddressUint(g_Push.materials, material + BINDLESS_MATERIAL_EMISSIVE_TEXTURE_OFFSET),
 		LoadAddress(g_Push.frame, BINDLESS_FRAME_CAMERA_POSITION_OFFSET).xyz,
 		LoadAddress(g_Push.frame, BINDLESS_FRAME_LIGHT_DIRECTION_OFFSET).xyz,
 		LoadAddress(g_Push.frame, BINDLESS_FRAME_LIGHT_COLOR_OFFSET).xyz,

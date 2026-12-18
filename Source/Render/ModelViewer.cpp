@@ -15,6 +15,7 @@
 
 #include "Cull.h" // GetTimeInSeconds
 #include "EnvironmentLighting.h"
+#include "ModelImages.h"
 #include "PackedVertex.h"
 #include "SceneColorAtlas.h"
 #include "ShaderBlobs.h"
@@ -348,86 +349,6 @@ namespace
 				.m_IsSampledOnly = true,
 			}
 		);
-	}
-
-	// The codecs the viewer may compress model images to: none when compression is off.
-	render::TextureCodecSupport ViewerCodecSupport(const render::ModelViewer& viewer)
-	{
-		return viewer.m_IsTextureCompressionEnabled
-			? QueryTextureCodecSupport(viewer.m_Device->m_Capabilities)
-													: render::TextureCodecSupport{};
-	}
-
-	// A model image with a full mip chain, compressed to the best format the device samples (BC7/BC5/BC4, ASTC 4x4;
-	// TextureCompression.h) through the cache directory when the viewer has one; an image that stays RGBA8 is uploaded level
-	// by level. Its prepared pixels (PrepareModelImage) are freed on return.
-	render::TextureHandle CreateImageTexture(
-		render::ModelViewer& viewer,
-		const render::ModelImage& image,
-		render::TextureRole role,
-		jobs::JobSystem* jobs,
-		const render::PreparedModelImage* ready = nullptr
-	)
-	{
-		const bool isReady = ready != nullptr &&
-			(!ready->m_Compressed.m_Levels.empty() || !ready->m_MipChain.m_Levels.empty());
-
-		render::PreparedModelImage made;
-
-		if (!isReady)
-		{
-			made = render::PrepareModelImage
-			(
-				viewer.m_TextureCacheDirectory,
-				image,
-				role,
-				ViewerCodecSupport(viewer),
-				{ .m_Quality = viewer.m_TextureQuality, .m_Jobs = jobs }
-			);
-		}
-
-		const render::PreparedModelImage& prepared = isReady ? *ready : made;
-
-		if (!prepared.m_Compressed.m_Levels.empty())
-		{
-			return render::CreateTextureFromCompressed(*viewer.m_Device, prepared.m_Compressed, "ModelImage");
-		}
-
-		const render::ImageMipChain& chain = prepared.m_MipChain;
-		const render::TextureHandle texture = CreateTexture
-		(
-			*viewer.m_Device,
-			{ .m_DebugName = "ModelImage",
-			  .m_Width = image.m_Width,
-			  .m_Height = image.m_Height,
-			  .m_Format = image.m_IsSrgb ? render::TextureFormat::RGBA8_SRGB : render::TextureFormat::RGBA8,
-			  .m_MipLevels = static_cast<u32>(chain.m_Levels.size()),
-			  .m_IsSampledOnly = true }
-		);
-
-		if (core::IsNullHandle(texture))
-		{
-			return texture;
-		}
-
-		for (u32 level = 0; level < chain.m_Levels.size(); ++level)
-		{
-			const u32 width = chain.m_Widths[level];
-			const u32 height = chain.m_Heights[level];
-			const u32 bytes = static_cast<u32>(chain.m_Levels[level].size());
-
-			if (!UploadToTextureLevel(*viewer.m_Device, texture, chain.m_Levels[level].data(), bytes, width, height, level, 0))
-			{
-				// A texture with a level missing would sample undefined memory: drop it, the material then reads its default.
-				CORE_LOG_ERROR("render: upload of level %u (%ux%u) of a model image failed", level, width, height);
-
-				DestroyTexture(*viewer.m_Device, texture);
-
-				return {};
-			}
-		}
-
-		return texture;
 	}
 
 	// Everything that belongs to the loaded model, set aside while its replacement is built (ViewerSetModel).
@@ -1252,7 +1173,19 @@ namespace render
 			{
 				const render::PreparedModelImage* const ready =
 					prepared != nullptr && i < prepared->size() ? &(*prepared)[i] : nullptr;
-				imageTextures[i] = CreateImageTexture(viewer, image, imageRoles[i], jobs, ready);
+				imageTextures[i] = CreateModelImageTexture
+				(
+					device,
+					image,
+					imageRoles[i],
+					viewer.m_TextureCacheDirectory,
+					viewer.m_IsTextureCompressionEnabled
+						? QueryTextureCodecSupport(device.m_Capabilities)
+														 : TextureCodecSupport{},
+					{ .m_Quality = viewer.m_TextureQuality, .m_Jobs = jobs },
+					ready
+				);
+
 				viewer.m_ModelTextures.push_back(imageTextures[i]);
 			}
 		}

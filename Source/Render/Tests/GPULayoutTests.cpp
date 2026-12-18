@@ -139,7 +139,7 @@ TEST_CASE("GpuRecordStructsComeFromTheGeneratedInclude")
 			.m_CppName = "render::MaterialGPU",
 			.m_HlslName = "MaterialGPU",
 			.m_ShaderFile = "Forward.hlsl",
-			.m_ExpectedSize = 32,
+			.m_ExpectedSize = 80,
 		},
 		{
 			.m_CppName = "render::CullRecordGPU",

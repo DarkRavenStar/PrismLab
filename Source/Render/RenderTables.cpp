@@ -689,7 +689,20 @@ namespace render
 			out[i].m_BaseColorMetallic[1] = record.m_BaseColor[1];
 			out[i].m_BaseColorMetallic[2] = record.m_BaseColor[2];
 			out[i].m_BaseColorMetallic[3] = record.m_Metallic;
-			out[i].m_RoughnessPadding[0] = record.m_Roughness;
+			out[i].m_RoughnessOcclusionStrength[0] = record.m_Roughness;
+			out[i].m_RoughnessOcclusionStrength[1] = record.m_OcclusionStrength;
+
+			for (u32 channel = 0; channel < 3; ++channel)
+			{
+				out[i].m_EmissiveNormalScale[channel] = record.m_Emissive[channel];
+			}
+
+			out[i].m_EmissiveNormalScale[3] = record.m_NormalScale;
+			out[i].m_TextureIndices[0] = record.m_BaseColorTexture;
+			out[i].m_TextureIndices[1] = record.m_MetallicRoughnessTexture;
+			out[i].m_TextureIndices[2] = record.m_NormalTexture;
+			out[i].m_TextureIndices[3] = record.m_OcclusionTexture;
+			out[i].m_EmissiveTexturePadding[0] = record.m_EmissiveTexture;
 		}
 	}
 } // namespace render

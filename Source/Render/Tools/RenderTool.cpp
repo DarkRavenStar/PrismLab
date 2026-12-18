@@ -76,6 +76,7 @@
 #include "Render/IBL.h"
 #include "Render/ImageDecode.h"
 #include "Render/MaterialPreview.h"
+#include "Render/ModelImages.h"
 #include "Render/ModelShowcase.h"
 #include "Render/ModelViewer.h"
 #include "Render/ParticleSystem.h"
@@ -2159,7 +2160,14 @@ namespace
 	}
 
 	// The scene of the GPU stress run: the stress lattice, or with --models copies of those models (showcase). 0 = ok.
-	int MakeSceneForRun(const FormatOptions& options, render::StressScene& scene, const render::StressDesc& desc, f32 aspect)
+	int MakeSceneForRun(
+		const FormatOptions& options,
+		render::Device& device,
+		jobs::JobSystem& jobSystem,
+		render::StressScene& scene,
+		const render::StressDesc& desc,
+		f32 aspect
+	)
 	{
 		std::vector<render::ModelAsset> showcaseModels; // kept alive until the pointers are used
 
@@ -2197,9 +2205,31 @@ namespace
 				pointers.push_back(&model);
 			}
 
-			if (!render::CreateModelShowcase(scene, pointers, desc, aspect))
+			render::ShowcaseTextures showcaseTextures;
+
+			if (!render::CreateModelShowcase(scene, pointers, desc, aspect, core::HeapAllocator(), &showcaseTextures))
 			{
 				std::fprintf(stderr, "prismlab_render: the showcase could not be built\n");
+
+				return 1;
+			}
+
+			if (options.m_HasEnvironment)
+			{
+				// The environment surface shader reads the material factors only (ForwardEnvironment.hlsl).
+				std::fprintf
+				(
+					stderr,
+					"prismlab_render: warning: --env draws the model materials with their factors only; the textures show without --env\n"
+				);
+			}
+
+			// The textures go into the bindless heap; the device frees them with its pools.
+			std::vector<render::TextureHandle> showcaseTextureHandles;
+
+			if (!render::UploadShowcaseTextures(device, scene, pointers, showcaseTextures, &jobSystem, showcaseTextureHandles))
+			{
+				std::fprintf(stderr, "prismlab_render: the showcase textures need native Vulkan with the bindless tier\n");
 
 				return 1;
 			}
@@ -2599,12 +2629,16 @@ namespace
 		const f32 aspect = static_cast<f32>(options.m_Width) / static_cast<f32>(options.m_Height);
 		render::StressScene scene;
 
-		if (const int code = MakeSceneForRun(options, scene, desc, aspect))
+		jobs::JobSystem jobSystem(TOOL_WORKER_COUNT);
+
+		if (const int code = MakeSceneForRun(options, device, jobSystem, scene, desc, aspect))
 		{
+			render::DestroyStressScene(scene);
+			render::DestroyDevice(device);
+
 			return code;
 		}
 
-		jobs::JobSystem jobSystem(TOOL_WORKER_COUNT);
 		render::Renderer renderer;
 
 		if (!render::CreateRenderer
