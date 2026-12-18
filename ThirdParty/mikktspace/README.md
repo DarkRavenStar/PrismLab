@@ -4,7 +4,7 @@
 |---|---|
 | What | The tangent space algorithm of Morten S. Mikkelsen that glTF names for normal maps without tangents |
 | Source | https://github.com/mmikk/MikkTSpace (the reference implementation, 2011) |
-| Copied from | `external/mikktspace` of NVIDIA Falcor; byte-identical to the copies in WickedEngine and EquilibriumEngine, unchanged |
+| Copied from | the reference files `mikktspace.c` and `mikktspace.h`, unchanged (SHA-256 below) |
 | Licence | zlib licence, in the header of both files (the notice must stay) |
 | Size | `mikktspace.c` 59,338 bytes, `mikktspace.h` 8,354 bytes |
 | SHA-256 `mikktspace.c` | `31effb49d61f6e338c8afe3e7a325cef46fa9e8f357f54ee9229ed0fa955c621` |

@@ -4,7 +4,7 @@
 |---|---|
 | What | Mesh optimisation: vertex cache and fetch order, simplification (LOD), meshlets, quantisation, glTF mesh compression codecs |
 | Source | https://github.com/zeux/meshoptimizer, version 1.2 (`MESHOPTIMIZER_VERSION 1020`), commit `9d9890c73011d75920af614485296d1e03e95448` |
-| Copied from | the folder the Godot engine vendors (`thirdparty/meshoptimizer`: all files of upstream `src/`), unchanged |
+| Copied from | all files of upstream `src/` at that commit, unchanged |
 | Licence | MIT, [LICENSE.md](LICENSE.md) |
 | Size | 22 files, 591,367 bytes |
 | SHA-256 `meshoptimizer.h` | `21a72040a75bacf6ddefb7e74f1cf566af1e68ea5e4dc0db598278f4681e0b87` |

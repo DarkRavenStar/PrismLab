@@ -64,7 +64,7 @@ Start the editor once built with the standard CMake commands on Windows (preset 
 ./build/bin/Release/prismlab_editor --scene pbr
 ```
 
-> **Note on shaders & GPUs:** Live GPU rendering requires DXC (from the Vulkan SDK or `PRISMLAB_DXC`) and a Vulkan 1.3 or Direct3D 12 GPU. On machines without DXC or a supported GPU, shader compilation and GPU tests are skipped cleanly and the editor falls back to a CPU preview (see [Docs/TROUBLESHOOTING.md](Docs/TROUBLESHOOTING.md#shaders-and-the-gpu)).
+> **Note on shaders & GPUs:** The fixed renderer shaders are compiled at build time with DXC (from the Vulkan SDK or `PRISMLAB_DXC`); live material graphs compile with DXC when present and with the built-in glslang otherwise. GPU rendering needs a Vulkan 1.3 or Direct3D 12 GPU. On machines without a shader compiler at build time or without a supported GPU, shader compilation and GPU tests are skipped cleanly and the editor falls back to a CPU preview (see [Docs/TROUBLESHOOTING.md](Docs/TROUBLESHOOTING.md#shaders-and-the-gpu)).
 
 For Linux, Android, OpenHarmony, Clang, MinGW, Zig, and contributor test commands, see [Docs/BUILDING.md](Docs/BUILDING.md) and [Docs/CONTRIBUTING.md](Docs/CONTRIBUTING.md).
 

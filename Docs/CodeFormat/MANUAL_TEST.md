@@ -1,6 +1,6 @@
 # Manual test: codeformat opt-in
 
-Run from the repository root. Expected results in the last column.
+Run from `Tools/CodeFormat`. Expected results in the last column.
 
 | # | Step | Expect |
 |---|---|---|

@@ -8,4 +8,4 @@
 
 `msdfgen` is an unmodified trimmed copy (upstream's `core/` files without `export-svg.*` and `save-*.*`, and an `msdfgen.h` without the includes of those files).
 It is compiled as the target `engine_msdfgen` with `MSDFGEN_PUBLIC=` and `MSDFGEN_USE_CPP11`, and without the engine's warning flags.
-`stb_truetype.h` (195,472 bytes, SHA-256 `b45fcddfd6453f813962e0a75a10ee9c3c27a913966d50e1bdd4f8891ccf5204`) is compiled in `MsdfAtlas.cpp` only, with `STBTT_STATIC`.
+`stb_truetype.h` (195,472 bytes, SHA-256 `b45fcddfd6453f813962e0a75a10ee9c3c27a913966d50e1bdd4f8891ccf5204`) is compiled in `MSDFAtlas.cpp` only, with `STBTT_STATIC`.

@@ -1,7 +1,7 @@
 # The job system
 
 One `jobs::JobSystem` runs all parallel work in the application.
-No module starts a thread of its own; the application creates the system once and passes it down.
+No module starts a thread of its own for its work; the application creates the system once and passes it down (the one exception is the crash handler's own thread, `Source/Platform/CrashHandler.cpp`).
 This guide shows how a job moves from a submit call to a finished counter.
 
 ## The problem

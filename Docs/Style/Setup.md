@@ -8,7 +8,7 @@ Run order: `clang-format`, then `codeformat`.
 The layout of the coding standard (namespace indentation, blank lines between definitions) is in [standard/](Standard.md).
 These two files are the source of truth.
 The copies sit at the repository root.
-Run `python -I sync.py` to update them.
+Run `python -I Tools/Style/sync.py` to update them.
 
 ## Options
 
@@ -63,6 +63,6 @@ Neither tool enforces these (some are left to the author on purpose):
 ## Test
 
 ```powershell
-python -I test_golden.py            # formats Examples/*.cpp, compares to expected/*.cpp, dry-run --Werror on expected/
-python -I test_golden.py --update   # regenerate expected/ after a deliberate config change; review the diff
+python -I Tools/Style/test_golden.py            # formats Examples/*.cpp, compares to expected/*.cpp, dry-run --Werror on expected/
+python -I Tools/Style/test_golden.py --update   # regenerate expected/ after a deliberate config change; review the diff
 ```
