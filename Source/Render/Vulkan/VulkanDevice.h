@@ -361,6 +361,8 @@ namespace render
 			// resource today, ranges (a material's texture table) use the same call with a size.
 			OffsetAllocator::Allocator* m_TextureIndices = nullptr;
 			OffsetAllocator::Allocator* m_BufferIndices = nullptr;
+			// textures created while the heap was full (logged once, on the first)
+			u32 m_TexturesWithoutBindlessIndex = 0;
 
 			// bytes the open frame has used of its slot's frame-data ring
 			u32 m_FrameDataOffset = 0;

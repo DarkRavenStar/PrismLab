@@ -126,3 +126,12 @@ TEST_CASE("RefusedRenderSizeIsNotRetriedUntilTheSizeChanges")
 	CHECK(render::ShouldTryRenderSize(refused, START_WIDTH, START_HEIGHT));
 	CHECK(render::ShouldTryRenderSize(refused, REFUSED_WIDTH, START_HEIGHT));
 }
+
+TEST_CASE("PanelRenderSizeWithMinimumAboveMaximumDoesNotCrash")
+{
+	render::PanelRenderSizeTracker tracker;
+	tracker.m_MinSize = 512;
+	tracker.m_MaxSize = 128;
+	CHECK(render::FitPanelRenderSide(tracker, 64) == 512u);
+	CHECK(render::FitPanelRenderSide(tracker, 4096) == 512u);
+}

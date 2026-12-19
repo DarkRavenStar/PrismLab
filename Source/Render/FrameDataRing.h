@@ -7,6 +7,7 @@
 
 #include <algorithm>
 
+#include "Core/Assert.h"
 #include "Core/BasicTypes.h"
 
 namespace render
@@ -14,6 +15,8 @@ namespace render
 	// Where a push starts after `usedBytes`: rounded up to `alignment`, a power of two.
 	inline u64 AlignFrameDataOffset(u64 usedBytes, u64 alignment)
 	{
+		CORE_ASSERT(alignment != 0 && (alignment & (alignment - 1)) == 0);
+
 		return (usedBytes + alignment - 1) & ~(alignment - 1);
 	}
 

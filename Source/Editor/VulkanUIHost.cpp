@@ -1028,6 +1028,15 @@ namespace
 			return false;
 		}
 
+		if (acquireResult == VK_ERROR_DEVICE_LOST)
+		{
+			// One error, then the host sees m_IsDeviceLost and quits; no log line per frame.
+			CORE_LOG_ERROR("vulkan ui: the device was lost (VK_ERROR_DEVICE_LOST); the editor quits");
+			host.m_IsDeviceLost = true;
+
+			return false;
+		}
+
 		if (acquireResult == VK_ERROR_SURFACE_LOST_KHR)
 		{
 			editor::ReleaseVulkanUISurface(host);
@@ -1150,7 +1159,7 @@ namespace
 		return vkEndCommandBuffer(slot.m_CommandBuffer) == VK_SUCCESS;
 	}
 
-	bool SubmitImGuiPass(const editor::VulkanUIHost& host, const editor::VulkanUIFrameSlot& slot, u32 imageIndex)
+	bool SubmitImGuiPass(editor::VulkanUIHost& host, const editor::VulkanUIFrameSlot& slot, u32 imageIndex)
 	{
 		if (vkResetFences(host.m_Handles.m_Device, 1, &slot.m_InFlight) != VK_SUCCESS)
 		{
@@ -1195,6 +1204,7 @@ namespace
 		if (result != VK_SUCCESS)
 		{
 			CORE_LOG_ERROR("vulkan ui: vkQueueSubmit2 failed (%d)", static_cast<int>(result));
+			host.m_IsDeviceLost = result == VK_ERROR_DEVICE_LOST;
 
 			return false;
 		}
@@ -1447,7 +1457,7 @@ namespace editor
 		host.m_HasAcquiredImage = false;
 		host.m_WasCaptureRecorded = false;
 
-		if (!host.m_IsReady)
+		if (!host.m_IsReady || host.m_IsDeviceLost)
 		{
 			return false;
 		}
@@ -1559,6 +1569,7 @@ namespace editor
 		else if (presentResult != VK_SUCCESS)
 		{
 			CORE_LOG_ERROR("vulkan ui: vkQueuePresentKHR failed (%d)", static_cast<int>(presentResult));
+			host.m_IsDeviceLost = presentResult == VK_ERROR_DEVICE_LOST;
 		}
 	}
 

@@ -66,16 +66,15 @@ namespace
 		if (!preview.m_UsesZeroReadback && preview.m_Texture != nullptr)
 		{
 			// a copy from the readback path: replaced by the wrapper
-			SDL_DestroyTexture(preview.m_Texture);
-
-			preview.m_Texture = nullptr;
+			render::RetireSDLTexture(preview.m_Texture, preview.m_RetiredTexture);
 		}
 
 		const bool isShown = RenderPreview(preview.m_Preview, nullptr) &&
-			render::WrapSDLGPUTexture
+			render::WrapSDLGPUTextureDeferringOld
 			(
 								 renderer,
 								 preview.m_Texture,
+								 preview.m_RetiredTexture,
 								 GetNativeSDLGPUTexture(*preview.m_Device, preview.m_Preview.m_Renderer.m_ColorTarget),
 								 width,
 								 height
@@ -93,9 +92,7 @@ namespace
 		if (preview.m_UsesZeroReadback && preview.m_Texture != nullptr)
 		{
 			// a wrapper: the readback path needs a texture of its own
-			SDL_DestroyTexture(preview.m_Texture);
-
-			preview.m_Texture = nullptr;
+			render::RetireSDLTexture(preview.m_Texture, preview.m_RetiredTexture);
 		}
 
 		const bool isShown = RenderPreview(preview.m_Preview, &preview.m_Pixels) &&
@@ -133,8 +130,8 @@ namespace
 		if (isResizeDue && preview.m_UsesZeroReadback && preview.m_Texture != nullptr)
 		{
 			// The wrapper shows the colour target the resize releases: it goes first (a null texture renders again below).
-			SDL_DestroyTexture(preview.m_Texture);
-			preview.m_Texture = nullptr;
+			// Retired, not destroyed: the last frame's draw data may still reference it.
+			render::RetireSDLTexture(preview.m_Texture, preview.m_RetiredTexture);
 		}
 
 		// No-op while the size is the same; a failed resize keeps the old size and is tried again next frame.
@@ -236,6 +233,8 @@ namespace render
 		SDL_GPUDevice* const rendererDevice = isNativeVulkanUI ? nullptr : GetSDLRendererGPUDevice(renderer);
 
 		const bool canZeroReadback = rendererDevice != nullptr && GetNativeSDLGPUDevice(*preview.m_Device) == rendererDevice;
+		// The texture the last resize replaced was drawn by the last frame's ImGui render, which is done by now.
+		ReleaseRetiredSDLTexture(preview.m_RetiredTexture);
 		ApplyPreviewResize(preview);
 
 		const u32 width = preview.m_Preview.m_Renderer.m_Width;
@@ -280,6 +279,8 @@ namespace render
 			// first: under zero readback it wraps the preview's colour target
 			SDL_DestroyTexture(preview.m_Texture);
 		}
+
+		ReleaseRetiredSDLTexture(preview.m_RetiredTexture);
 
 		if (preview.m_IsReady)
 		{

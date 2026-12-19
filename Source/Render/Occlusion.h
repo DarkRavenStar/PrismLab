@@ -32,7 +32,8 @@ namespace jobs
 
 namespace render
 {
-	// levels the shaders bind (one texture each); 12 reach 1x1 for sizes up to 8192
+	// levels the shaders bind (one texture each); level 0 is half resolution, so 12 levels end at 2x2
+	// for sizes up to 8192 (4096 >> 11)
 	inline constexpr u32 HIZ_MAX_LEVELS = 12;
 	inline constexpr u32 HIZ_BASE_SHIFT = 1; // level 0 texel = 2 x 2 depth pixels
 	// Levels one compute dispatch builds (Shaders/Hiz.hlsl CSBuildLevels): one read-write storage texture each, and 4 is what every

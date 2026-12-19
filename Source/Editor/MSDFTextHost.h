@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include "Core/Allocator.h"
 #include "Editor/MSDFTextVulkan.h"
 #include "UI/MSDFCanvasText.h"
 
@@ -68,6 +69,7 @@ namespace editor
 		const MSDFFontBytes (&fonts)[MSDF_FONT_COUNT],
 		const ui::TextStyle& style,
 		jobs::JobSystem* jobs,
+		core::Allocator allocator,
 		const char* cacheDirectory = nullptr
 	);
 
@@ -85,6 +87,7 @@ namespace editor
 		const MSDFFontBytes (&fonts)[MSDF_FONT_COUNT],
 		const ui::TextStyle& style,
 		jobs::JobSystem* jobs,
+		core::Allocator allocator,
 		const char* cacheDirectory = nullptr
 	);
 

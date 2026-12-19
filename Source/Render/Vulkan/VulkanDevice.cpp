@@ -766,7 +766,14 @@ namespace
 		};
 
 		VkSampler sampler = VK_NULL_HANDLE;
-		vkCreateSampler(vk.m_Device, &info, vk.m_AllocationCallbacks, &sampler);
+		const VkResult result = vkCreateSampler(vk.m_Device, &info, vk.m_AllocationCallbacks, &sampler);
+
+		if (result != VK_SUCCESS)
+		{
+			CORE_LOG_ERROR("render: vkCreateSampler failed (%d)", static_cast<int>(result));
+
+			return VK_NULL_HANDLE;
+		}
 
 		return sampler;
 	}
@@ -1020,6 +1027,14 @@ namespace
 				texture.m_BindlessIndex = slot.offset;
 				texture.m_BindlessMetadata = slot.metadata;
 				WriteBindlessTexture(vk, texture);
+			}
+			else
+			{
+				if (vk.m_TexturesWithoutBindlessIndex++ == 0)
+				{
+					const char* name = desc.m_DebugName;
+					CORE_LOG_WARNING("render: bindless heap full; \"%s\" and later textures get no bindless index", name);
+				}
 			}
 		}
 
@@ -1408,7 +1423,8 @@ namespace
 			properties12.maxDescriptorSetUpdateAfterBindSamplers >= render::BINDLESS_TEXTURE_CAPACITY &&
 			properties12.maxDescriptorSetUpdateAfterBindStorageBuffers >= render::BINDLESS_BUFFER_CAPACITY &&
 			vk.m_Properties.limits.maxPushConstantsSize >= render::PUSH_CONSTANT_BYTES &&
-			features.shaderStorageBufferArrayDynamicIndexing && features.shaderSampledImageArrayDynamicIndexing)
+			features.shaderStorageBufferArrayDynamicIndexing && features.shaderSampledImageArrayDynamicIndexing &&
+			features.shaderInt64)
 		{
 			probed |= render::DEVICE_TIER_BINDLESS;
 		}
@@ -1709,8 +1725,8 @@ namespace
 		return nullptr;
 	}
 
-	// The five built-in samplers, indexed by SamplerType.
-	void CreateBuiltInSamplers(render::vulkan::VulkanDevice& vk)
+	// The five built-in samplers, indexed by SamplerType. False when one could not be created.
+	bool CreateBuiltInSamplers(render::vulkan::VulkanDevice& vk)
 	{
 		vk.m_Samplers[static_cast<u32>(render::vulkan::SamplerType::NEAREST_CLAMP)] =
 			CreateSampler(vk, VK_FILTER_NEAREST, VK_SAMPLER_MIPMAP_MODE_NEAREST, VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE, 0.0f);
@@ -1738,10 +1754,21 @@ namespace
 			VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
 			NO_MIP_CLAMP
 		);
+
+		for (const VkSampler sampler : vk.m_Samplers)
+		{
+			if (sampler == VK_NULL_HANDLE)
+			{
+				return false;
+			}
+		}
+
+		return true;
 	}
 
 	// The timestamp query pool (its result is not checked, as before), samplers, pipeline cache and resource tables.
-	void CreateDeviceResources(render::vulkan::VulkanDevice& vk, u32 tiers, const char* cacheDirectory)
+	// A failure reason, or nullptr.
+	const char* CreateDeviceResources(render::vulkan::VulkanDevice& vk, u32 tiers, const char* cacheDirectory)
 	{
 		CORE_ASSERT(vk.m_Device != VK_NULL_HANDLE);
 
@@ -1757,7 +1784,11 @@ namespace
 			vkCreateQueryPool(vk.m_Device, &queryInfo, vk.m_AllocationCallbacks, &vk.m_TimestampPool);
 		}
 
-		CreateBuiltInSamplers(vk);
+		if (!CreateBuiltInSamplers(vk))
+		{
+			return "vkCreateSampler failed for a built-in sampler";
+		}
+
 		vk.m_PipelineCacheDirectory = cacheDirectory != nullptr ? cacheDirectory : "";
 		CreatePipelineCache(vk, (tiers & render::DEVICE_TIER_PIPELINE_CACHE) != 0);
 		vk.m_Buffers.resize(render::MAX_BUFFERS);
@@ -1768,6 +1799,8 @@ namespace
 		vk.m_GraphicsPipelines.resize(render::MAX_GRAPHICS_PIPELINES);
 		vk.m_ComputePipelines.resize(render::MAX_COMPUTE_PIPELINES);
 		vk.m_ExplicitSamplers.resize(render::MAX_SAMPLERS, VK_NULL_HANDLE);
+
+		return nullptr;
 	}
 
 	// The format-support flags of the capabilities (compressed formats: the whole probe, ChooseTextureFormat reads only these flags).
@@ -1952,7 +1985,11 @@ namespace render
 				return why;
 			}
 
-			CreateDeviceResources(vk, tiers, desc.m_PipelineCacheDirectory);
+			if (const char* why = CreateDeviceResources(vk, tiers, desc.m_PipelineCacheDirectory))
+			{
+				return why;
+			}
+
 			FillCapabilities(device.m_Capabilities, vk);
 
 			return nullptr;

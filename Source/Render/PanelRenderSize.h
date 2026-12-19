@@ -37,10 +37,12 @@ namespace render
 	// One side of a requested size: rounded to the alignment and clamped to the tracker's range.
 	inline u32 FitPanelRenderSide(const PanelRenderSizeTracker& tracker, u32 requested)
 	{
-		const u32 clamped = std::clamp(requested, tracker.m_MinSize, tracker.m_MaxSize);
+		// the fields are public: a maximum below the minimum would make std::clamp undefined, so the minimum wins
+		const u32 maxSize = std::max(tracker.m_MinSize, tracker.m_MaxSize);
+		const u32 clamped = std::clamp(requested, tracker.m_MinSize, maxSize);
 		const u32 aligned = (clamped + PANEL_RENDER_ALIGNMENT / 2) / PANEL_RENDER_ALIGNMENT * PANEL_RENDER_ALIGNMENT;
 
-		return std::clamp(aligned, tracker.m_MinSize, tracker.m_MaxSize);
+		return std::clamp(aligned, tracker.m_MinSize, maxSize);
 	}
 
 	inline void ClearPendingPanelRenderSize(PanelRenderSizeTracker& tracker)

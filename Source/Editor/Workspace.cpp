@@ -61,6 +61,34 @@ namespace
 												 "The viewport of a material graph keeps showing the material.";
 	constexpr f32 HEADING_FONT_SIZE = 15.0f;
 	constexpr f32 ROW_HEIGHT = 26.0f;
+	// Pixel sizes of the drawn decorations at UI scale 1; every use goes through ui::Scaled, like the fonts.
+	constexpr f32 STATUS_CHIP_PADDING = 28.0f; // width added to the compile chip text (dot and gap)
+	constexpr f32 STATUS_CHIP_MARGIN = 12.0f; // chip distance from the right window edge
+	constexpr f32 STATUS_CHIP_DOT_X = 6.0f;
+	constexpr f32 STATUS_CHIP_DOT_Y_OFFSET = 3.0f; // below the middle of the text line
+	constexpr f32 STATUS_CHIP_DOT_RADIUS = 3.5f;
+	constexpr f32 STATUS_CHIP_TEXT_INDENT = 18.0f;
+	constexpr f32 READY_DOT_X = 4.0f;
+	constexpr f32 READY_DOT_RADIUS = 4.0f;
+	constexpr f32 READY_TEXT_INDENT = 16.0f;
+	constexpr f32 CATEGORY_SWATCH_LEFT = 22.0f; // the library's category header colour square
+	constexpr f32 CATEGORY_SWATCH_RIGHT = 34.0f;
+	constexpr f32 CATEGORY_SWATCH_HALF_HEIGHT = 6.0f;
+	constexpr f32 SWATCH_ROUNDING = 3.0f;
+	constexpr f32 LIBRARY_ROW_TEXT_X = 12.0f;
+	constexpr f32 LIBRARY_DOT_EDGE = 10.0f; // output socket dots: distance of the first from the row's right edge
+	constexpr f32 LIBRARY_DOT_STEP = 11.0f;
+	constexpr f32 LIBRARY_DOT_RADIUS = 3.5f;
+	constexpr f32 SEARCH_SWATCH_LEFT = 6.0f; // the add-node search row's colour square
+	constexpr f32 SEARCH_SWATCH_RIGHT = 16.0f;
+	constexpr f32 SEARCH_SWATCH_HALF_HEIGHT = 5.0f;
+	constexpr f32 SEARCH_ROW_TEXT_X = 26.0f;
+	constexpr f32 TITLE_BAND_HEIGHT = 34.0f; // the node settings title band
+	constexpr f32 TITLE_BAND_ROUNDING = 7.0f;
+	constexpr f32 TITLE_BAND_PADDING_X = 12.0f;
+	constexpr f32 TITLE_BAND_TITLE_Y = 8.0f;
+	constexpr f32 TITLE_BAND_CATEGORY_Y = 9.0f;
+	constexpr f32 TITLE_BAND_SPACE = 38.0f; // band plus gap
 	constexpr const char* RESET_BUTTON_LABEL = "Reset";
 	// small scenes open readable (cropped) instead of fitted at 35 percent
 	constexpr f32 INITIAL_MIN_ZOOM = 0.62f;
@@ -1045,7 +1073,7 @@ namespace
 		{
 			if (ImGui::MenuItem(example))
 			{
-				ImportMaterialXFile(workspace, (std::string("Examples/") + example).c_str());
+				ImportMaterialXFile(workspace, editor::BundledExamplePath(workspace, example).c_str());
 			}
 
 			ui::ItemTooltip("Import this MaterialX example into the open graph.");
@@ -1327,13 +1355,19 @@ namespace
 		}
 
 		const char* chip = chipText;
-		const f32 chipWidth = ImGui::CalcTextSize(chip).x + 28.0f;
-		ImGui::SetCursorPosX(ImGui::GetWindowWidth() - chipWidth - 12.0f);
+		const f32 chipWidth = ImGui::CalcTextSize(chip).x + ui::Scaled(STATUS_CHIP_PADDING);
+		ImGui::SetCursorPosX(ImGui::GetWindowWidth() - chipWidth - ui::Scaled(STATUS_CHIP_MARGIN));
 		const ImVec2 origin = ImGui::GetCursorScreenPos();
 		ImDrawList* drawList = ImGui::GetWindowDrawList();
-		DrawDot(drawList, ImVec2(origin.x + 6.0f, origin.y + ImGui::GetTextLineHeight() * 0.5f + 3.0f), 3.5f, chipColor);
+		const ImVec2 chipDotCenter
+		(
+			origin.x + ui::Scaled(STATUS_CHIP_DOT_X),
+			origin.y + ImGui::GetTextLineHeight() * 0.5f + ui::Scaled(STATUS_CHIP_DOT_Y_OFFSET)
+		);
 
-		ImGui::SetCursorPosX(ImGui::GetCursorPosX() + 18.0f);
+		DrawDot(drawList, chipDotCenter, ui::Scaled(STATUS_CHIP_DOT_RADIUS), chipColor);
+
+		ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ui::Scaled(STATUS_CHIP_TEXT_INDENT));
 		ImGui::TextDisabled("%s", chip);
 	}
 
@@ -1406,12 +1440,12 @@ namespace
 			DrawDot
 			(
 				drawList,
-				ImVec2(origin.x + 4.0f, origin.y + ImGui::GetTextLineHeight() * 0.5f),
-				4.0f,
+				ImVec2(origin.x + ui::Scaled(READY_DOT_X), origin.y + ImGui::GetTextLineHeight() * 0.5f),
+				ui::Scaled(READY_DOT_RADIUS),
 				ui::ThemeColor(ui::ColorRole::STATUS_OK)
 			);
 
-			ImGui::SetCursorPosX(ImGui::GetCursorPosX() + 16.0f);
+			ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ui::Scaled(READY_TEXT_INDENT));
 			ImGui::TextUnformatted("Ready");
 			ImGui::SameLine();
 			ImGui::TextDisabled("   %s%s", workspace.m_Document->Name(), workspace.m_Document->IsModified() ? " *" : "");
@@ -1528,10 +1562,10 @@ namespace
 		ImDrawList* drawList = ImGui::GetWindowDrawList();
 		drawList->AddRectFilled
 		(
-			ImVec2(itemMin.x + 22.0f, midY - 6.0f),
-			ImVec2(itemMin.x + 34.0f, midY + 6.0f),
+			ImVec2(itemMin.x + ui::Scaled(CATEGORY_SWATCH_LEFT), midY - ui::Scaled(CATEGORY_SWATCH_HALF_HEIGHT)),
+			ImVec2(itemMin.x + ui::Scaled(CATEGORY_SWATCH_RIGHT), midY + ui::Scaled(CATEGORY_SWATCH_HALF_HEIGHT)),
 			ui::NodeCategoryColor(category),
-			3.0f
+			ui::Scaled(SWATCH_ROUNDING)
 		);
 
 		ui::ItemTooltip("Show or hide the nodes of this category; while a search is typed, matching categories stay open.");
@@ -1565,18 +1599,24 @@ namespace
 		const f32 centerY = rowMin.y + ui::Scaled(ROW_HEIGHT - 2.0f) * 0.5f;
 		rowDrawList->AddText
 		(
-			ImVec2(rowMin.x + 12.0f, centerY - ImGui::GetFontSize() * 0.5f),
+			ImVec2(rowMin.x + ui::Scaled(LIBRARY_ROW_TEXT_X), centerY - ImGui::GetFontSize() * 0.5f),
 			ui::ThemeColor(ui::ColorRole::TEXT),
 			nodeType.m_Name
 		);
 
-		f32 dotX = rowMin.x + rowWidth - 10.0f;
+		f32 dotX = rowMin.x + rowWidth - ui::Scaled(LIBRARY_DOT_EDGE);
 
 		for (std::size_t o = nodeType.m_Outputs.size(); o-- > 0;)
 		{
-			DrawDot(rowDrawList, ImVec2(dotX, centerY), 3.5f, ui::SocketColor(nodeType.m_Outputs[o].m_Type));
+			DrawDot
+			(
+				rowDrawList,
+				ImVec2(dotX, centerY),
+				ui::Scaled(LIBRARY_DOT_RADIUS),
+				ui::SocketColor(nodeType.m_Outputs[o].m_Type)
+			);
 
-			dotX -= 11.0f;
+			dotX -= ui::Scaled(LIBRARY_DOT_STEP);
 		}
 
 		ImGui::PopID();
@@ -1918,24 +1958,33 @@ namespace
 		drawList->AddRectFilled
 		(
 			bandOrigin,
-			ImVec2(bandOrigin.x + w, bandOrigin.y + 34.0f),
+			ImVec2(bandOrigin.x + w, bandOrigin.y + ui::Scaled(TITLE_BAND_HEIGHT)),
 			ui::ScaleBrightness(ui::NodeCategoryColor(row.m_Category), 0.9f),
-			7.0f
+			ui::Scaled(TITLE_BAND_ROUNDING)
 		);
 
 		ImGui::PushFont(fonts.m_Bold, HEADING_FONT_SIZE);
-		drawList->AddText(ImVec2(bandOrigin.x + 12.0f, bandOrigin.y + 8.0f), ui::ThemeColor(ui::ColorRole::TEXT), row.m_Title);
+		drawList->AddText
+		(
+			ImVec2(bandOrigin.x + ui::Scaled(TITLE_BAND_PADDING_X), bandOrigin.y + ui::Scaled(TITLE_BAND_TITLE_Y)),
+			ui::ThemeColor(ui::ColorRole::TEXT),
+			row.m_Title
+		);
 
 		ImGui::PopFont();
 		const char* categoryName = ui::NodeCategoryName(row.m_Category);
 		drawList->AddText
 		(
-			ImVec2(bandOrigin.x + w - ImGui::CalcTextSize(categoryName).x - 12.0f, bandOrigin.y + 9.0f),
+			ImVec2
+			(
+				bandOrigin.x + w - ImGui::CalcTextSize(categoryName).x - ui::Scaled(TITLE_BAND_PADDING_X),
+				bandOrigin.y + ui::Scaled(TITLE_BAND_CATEGORY_Y)
+			),
 			ui::WithAlpha(ui::ThemeColor(ui::ColorRole::TEXT), 170),
 			categoryName
 		);
 
-		ImGui::Dummy(ImVec2(w, 38.0f));
+		ImGui::Dummy(ImVec2(w, ui::Scaled(TITLE_BAND_SPACE)));
 	}
 
 	static void DrawNodeSettingsSection(
@@ -3050,15 +3099,15 @@ namespace
 		const f32 centerY = origin.y + ui::Scaled(ROW_HEIGHT - 2.0f) * 0.5f;
 		drawList->AddRectFilled
 		(
-			ImVec2(origin.x + 6.0f, centerY - 5.0f),
-			ImVec2(origin.x + 16.0f, centerY + 5.0f),
+			ImVec2(origin.x + ui::Scaled(SEARCH_SWATCH_LEFT), centerY - ui::Scaled(SEARCH_SWATCH_HALF_HEIGHT)),
+			ImVec2(origin.x + ui::Scaled(SEARCH_SWATCH_RIGHT), centerY + ui::Scaled(SEARCH_SWATCH_HALF_HEIGHT)),
 			ui::NodeCategoryColor(nodeType.m_Category),
-			3.0f
+			ui::Scaled(SWATCH_ROUNDING)
 		);
 
 		drawList->AddText
 		(
-			ImVec2(origin.x + 26.0f, centerY - ImGui::GetFontSize() * 0.5f),
+			ImVec2(origin.x + ui::Scaled(SEARCH_ROW_TEXT_X), centerY - ImGui::GetFontSize() * 0.5f),
 			ui::ThemeColor(ui::ColorRole::TEXT),
 			nodeType.m_Name
 		);
@@ -4516,6 +4565,11 @@ namespace editor
 		}
 
 		return true;
+	}
+
+	std::string BundledExamplePath(const Workspace& workspace, const char* fileName)
+	{
+		return std::string(workspace.m_Options.m_ExampleFolder) + fileName;
 	}
 
 	bool StartBundledTour(editor::Workspace& workspace, const char* fileStem)

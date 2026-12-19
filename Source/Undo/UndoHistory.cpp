@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "Core/Assert.h"
+#include "Core/Log.h"
 #include "Reflect/Registry.h"
 #include "Undo/UndoReflect.h"
 #include "Undo/UndoRows.h"
@@ -382,14 +383,25 @@ namespace
 		history.m_Steps.pop_back();
 	}
 
+	// Offsets into the byte arena are u32: RecordChange refuses a change that would pass this, and a history is pruned
+	// (PruneHistory) before its payload gets close.
+	constexpr u64 MAX_ARENA_BYTES = 0xffffffffull;
+
 	u32 AppendBytes(undo::UndoHistory& history, std::span<const u8> bytes)
 	{
-		// Offsets are u32: a history must be pruned (PruneHistory) before its payload reaches 4 GB.
-		CORE_ASSERT(history.m_Bytes.size() + bytes.size() < 0xffffffffull);
+		CORE_ASSERT(history.m_Bytes.size() + bytes.size() < MAX_ARENA_BYTES);
 		const u32 begin = static_cast<u32>(history.m_Bytes.size());
 		history.m_Bytes.insert(history.m_Bytes.end(), bytes.begin(), bytes.end());
 
 		return begin;
+	}
+
+	// A change too large for the arena is not recorded. The caller has already changed the document, so it no longer matches
+	// the saved file: the history stops counting as saved.
+	void RefuseOversizedChange(undo::UndoHistory& history)
+	{
+		CORE_LOG_ERROR("undo: the history payload would pass 4 GB; this change is not recorded and cannot be undone");
+		history.m_Saved = undo::NO_STEP;
 	}
 
 	// Copies the new side of a kept change of the reopened step, once per edit, before the edit writes over it.
@@ -1440,6 +1452,17 @@ namespace undo
 		std::span<const u8> newBytes
 	)
 	{
+		// Offsets into the byte arena are u32. A change that would take the arena past 4 GB is refused (and logged) instead of
+		// wrapping its offsets; twice the sizes leaves room for a widened patch that copies both sides.
+		const u64 requiredBytes = static_cast<u64>(history.m_Bytes.size()) + 2ull * (oldBytes.size() + newBytes.size());
+
+		if (requiredBytes >= MAX_ARENA_BYTES)
+		{
+			RefuseOversizedChange(history);
+
+			return;
+		}
+
 		const bool isOwnStep = history.m_OpenDepth == 0;
 
 		if (isOwnStep)
@@ -1490,6 +1513,19 @@ namespace undo
 			}
 
 			// A change the drag had not touched yet: append it. The step is the newest, so its rows are the last ones.
+		}
+
+		// a widened patch can be larger than the edit the first check measured
+		if (static_cast<u64>(history.m_Bytes.size()) + oldBytes.size() + newBytes.size() >= MAX_ARENA_BYTES)
+		{
+			RefuseOversizedChange(history);
+
+			if (isOwnStep)
+			{
+				EndStep(history);
+			}
+
+			return;
 		}
 
 		undo::UndoChange change;

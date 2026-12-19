@@ -167,6 +167,8 @@ namespace editor
 		bool m_ShouldResetLayout = false;
 		// folder of the bundled tours (<exe folder>/tours/), for Help > Tours
 		const char* m_TourFolder = "";
+		// folder of the bundled MaterialX examples (<exe folder>/Examples/), for File > Bundled Examples
+		const char* m_ExampleFolder = "Examples/";
 		const char* m_TourPath = ""; // start this tour on the first frames (screenshots, demos)
 		i32 m_TourStepCount = 0; // with m_TourPath: press Next this many times at start
 		// import this MaterialX file on the first frame (screenshots, recordings)
@@ -445,6 +447,9 @@ namespace editor
 	// True when every whitespace-separated token of `query` is in `name`, ignoring case ("perf hud" finds "View: Toggle Performance
 	// HUD"); an empty query matches everything. The command palette's match.
 	bool MatchesCommandQuery(const char* name, const char* query);
+
+	// The path of the bundled example file `fileName`: <m_ExampleFolder><fileName> (the folder ends in a slash).
+	std::string BundledExamplePath(const Workspace& workspace, const char* fileName);
 
 	// The bundled tour "Node editor basics" (<m_TourFolder>/node_editor_basics.tour.json).
 	bool StartDefaultTour(Workspace& workspace);

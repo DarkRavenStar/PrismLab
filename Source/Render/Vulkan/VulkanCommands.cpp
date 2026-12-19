@@ -2714,7 +2714,11 @@ namespace render
 				return false;
 			}
 
-			if (count != nullptr && HasTier(device.m_Capabilities, DEVICE_TIER_INDIRECT_COUNT))
+			// The GPU-written count must stay within the device's limit on draws per indirect call: a device that allows one
+			// draw per call takes the loop below instead, which draws every bucket (empty ones carry zero instances).
+			const bool canDrawCount = device.m_Capabilities.m_MaxDrawIndirectCount > 1;
+
+			if (count != nullptr && canDrawCount && HasTier(device.m_Capabilities, DEVICE_TIER_INDIRECT_COUNT))
 			{
 				vkCmdDrawIndexedIndirectCount
 				(

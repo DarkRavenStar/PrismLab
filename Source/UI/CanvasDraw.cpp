@@ -1383,7 +1383,9 @@ namespace
 	{
 		const TitleMeasure& measure = *static_cast<const TitleMeasure*>(context);
 		char buffer[MAX_SHORTENED_TEXT_BYTES + 1];
-		const size_t count = std::min(bytes, MAX_SHORTENED_TEXT_BYTES);
+		// a cut at the buffer size must not end inside a multibyte character: the prefix is found on the source, where the
+		// byte after the cut is still there
+		const size_t count = ui::UTF8PrefixLength(text, std::min(bytes, MAX_SHORTENED_TEXT_BYTES));
 		std::memcpy(buffer, text, count);
 		buffer[count] = '\0';
 
@@ -1433,8 +1435,11 @@ namespace
 
 		for (u32 i = 0; i < lineCount; ++i)
 		{
-			const size_t bytes = std::min<size_t>(lines[i].m_End - lines[i].m_Begin, MAX_SHORTENED_TEXT_BYTES);
-			std::memcpy(line, node.m_Title + lines[i].m_Begin, bytes);
+			// a line over the buffer size is cut on a character boundary, found on the title itself
+			const char* lineStart = node.m_Title + lines[i].m_Begin;
+			const size_t lineBytes = std::min<size_t>(lines[i].m_End - lines[i].m_Begin, MAX_SHORTENED_TEXT_BYTES);
+			const size_t bytes = ui::UTF8PrefixLength(lineStart, lineBytes);
+			std::memcpy(line, lineStart, bytes);
 			line[bytes] = '\0';
 			// no hover tooltip here: it would keep a pointer to this buffer
 			const ImVec2 position(clip.x, y);

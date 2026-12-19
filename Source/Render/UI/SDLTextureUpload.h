@@ -37,11 +37,27 @@ namespace render
 	// Destroys a texture retired by UploadRGBAToSDLTextureDeferringOld, if any, and sets it to nullptr.
 	void ReleaseRetiredSDLTexture(SDL_Texture*& retiredTexture);
 
+	// The one-frame deferred retire: moves `texture` to `retiredTexture` (destroying an older retired one first) and sets
+	// `texture` to nullptr, so ImGui draw data recorded this frame can still present it. No-op when `texture` is null.
+	void RetireSDLTexture(SDL_Texture*& texture, SDL_Texture*& retiredTexture);
+
 	// Makes `texture` an SDL_Texture of `renderer` that shows `gpuTexture` (RGBA8 colour target with sampler usage, width x
 	// height, on the renderer's own SDL_GPUDevice): no copy. Keeps `texture` when it already wraps that GPU texture at that size,
 	// else destroys it and wraps anew. Invalid arguments leave `texture` unchanged; SDL creation failure leaves it null.
 	// The wrapper does not own the GPU texture: destroy the wrapper (SDL_DestroyTexture) before the GPU texture goes.
 	bool WrapSDLGPUTexture(SDL_Renderer* renderer, SDL_Texture*& texture, SDL_GPUTexture* gpuTexture, u32 width, u32 height);
+
+	// WrapSDLGPUTexture for a wrapper ImGui may still draw this frame: a replaced wrapper moves to `retiredTexture`
+	// (RetireSDLTexture) instead of being destroyed; call ReleaseRetiredSDLTexture at the next update.
+	bool WrapSDLGPUTextureDeferringOld
+	(
+		SDL_Renderer* renderer,
+		SDL_Texture*& texture,
+		SDL_Texture*& retiredTexture,
+		SDL_GPUTexture* gpuTexture,
+		u32 width,
+		u32 height
+	);
 
 	// The SDL_GPUDevice of `renderer` when it is SDL's "gpu" renderer; nullptr for any other renderer (software, direct3d11,
 	// opengl, ...) or none.

@@ -925,6 +925,16 @@ TEST_CASE("InverseFarDistanceIsZeroForAFarDistanceThatCannotNormalize")
 	CHECK(rg::InverseFarDistance(std::numeric_limits<f32>::quiet_NaN()) == 0.0f);
 }
 
+TEST_CASE("SortKeyMasksFieldsToTheirWidths")
+{
+	// an oversized mesh index must not leak into the pipeline field (or any other neighbour)
+	const u32 oversizedMesh = (1u << rg::KEY_BITS_MESH) + 5u;
+	const u64 key = rg::MakeSortKey({ .m_Pipeline = 3, .m_Mesh = oversizedMesh });
+	CHECK(rg::SortKeyPipeline(key) == 3u);
+	CHECK(rg::SortKeyMesh(key) == 5u);
+	CHECK(rg::SortKeyLOD(key) == 0u);
+}
+
 TEST_CASE("SortKeyHandlesNonFiniteDepth")
 {
 	const f32 nan = std::numeric_limits<f32>::quiet_NaN();

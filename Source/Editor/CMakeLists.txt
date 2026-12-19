@@ -58,7 +58,8 @@ elseif(NOT ANDROID)
     # Bundled fonts (ThirdParty/fonts, SIL OFL) next to the executable: the editor reads <exe folder>/fonts/.
     add_custom_command(TARGET prismlab_editor POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/ThirdParty/fonts" "$<TARGET_FILE_DIR:prismlab_editor>/fonts"
-        COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/Tours" "$<TARGET_FILE_DIR:prismlab_editor>/tours")
+        COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/Tours" "$<TARGET_FILE_DIR:prismlab_editor>/tours"
+        COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/Examples" "$<TARGET_FILE_DIR:prismlab_editor>/Examples")
     engine_embed_manifest(prismlab_editor)
     add_test(NAME prismlab_editor_smoke COMMAND prismlab_editor --smoke)
     # One headless smoke run per demo scene; the screenshot test also proves the PNG path works.

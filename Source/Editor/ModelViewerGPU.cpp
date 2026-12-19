@@ -240,21 +240,18 @@ namespace
 		}
 		else
 		{
+			// A Radiance file of the largest accepted image takes 4 bytes a pixel (RGBE, flat); a bigger one cannot decode.
+			constexpr u64 MAX_ENVIRONMENT_FILE_BYTES = render::MAX_DECODED_IMAGE_PIXELS * 4;
+			SDL_PathInfo pathInfo{};
+			const bool hasInfo = SDL_GetPathInfo(path, &pathInfo);
+			const bool isTooLarge = hasInfo && pathInfo.size > MAX_ENVIRONMENT_FILE_BYTES;
 			size_t byteCount = 0;
-			void* bytes = SDL_LoadFile(path, &byteCount);
+			void* bytes = isTooLarge ? nullptr : SDL_LoadFile(path, &byteCount);
 			std::vector<f32> rgbPixels;
 			u32 width = 0;
 			u32 height = 0;
 			const bool decoded = bytes != nullptr &&
-				render::DecodeHDRImage
-				(
-									 static_cast<const u8*>(bytes),
-									 byteCount,
-									 width,
-									 height,
-									 rgbPixels,
-									 core::HeapAllocator()
-				);
+				render::DecodeHDRImage(static_cast<const u8*>(bytes), byteCount, width, height, rgbPixels, gpu.m_Allocator);
 
 			SDL_free(bytes);
 
@@ -508,8 +505,8 @@ namespace editor
 		if (isResizeDue && gpu.m_UsesZeroReadback && gpu.m_Texture != nullptr)
 		{
 			// The wrapper shows the colour target the resize releases: it goes first, and the next render wraps the new one.
-			SDL_DestroyTexture(gpu.m_Texture);
-			gpu.m_Texture = nullptr;
+			// Retired, not destroyed: the last frame's draw data may still reference it.
+			render::RetireSDLTexture(gpu.m_Texture, gpu.m_RetiredTexture);
 			gpu.m_HasPicture = false;
 		}
 
@@ -568,20 +565,17 @@ namespace editor
 			if (!gpu.m_UsesZeroReadback && gpu.m_Texture != nullptr)
 			{
 				// a copy from the readback path: replaced by the wrapper
-				SDL_DestroyTexture(gpu.m_Texture);
-
-				gpu.m_Texture = nullptr;
+				render::RetireSDLTexture(gpu.m_Texture, gpu.m_RetiredTexture);
 			}
 
-			gpu.m_HasPicture = render::ViewerRender(gpu.m_Viewer, view, nullptr) &&
-				render::WrapSDLGPUTexture
-				(
-								   renderer,
-								   gpu.m_Texture,
-								   render::GetNativeSDLGPUTexture(editorGpu.m_Device, gpu.m_Viewer.m_ColorTarget),
-								   gpu.m_Viewer.m_Width,
-								   gpu.m_Viewer.m_Height
-				);
+			const bool isRendered = render::ViewerRender(gpu.m_Viewer, view, nullptr);
+			SDL_GPUTexture* const colorTarget = render::GetNativeSDLGPUTexture(editorGpu.m_Device, gpu.m_Viewer.m_ColorTarget);
+			SDL_Texture*& texture = gpu.m_Texture;
+			SDL_Texture*& retiredTexture = gpu.m_RetiredTexture;
+			const u32 width = gpu.m_Viewer.m_Width;
+			const u32 height = gpu.m_Viewer.m_Height;
+			gpu.m_HasPicture = isRendered &&
+				render::WrapSDLGPUTextureDeferringOld(renderer, texture, retiredTexture, colorTarget, width, height);
 
 			// Whatever m_Texture holds now is a wrapper (or nothing), also after a failed render that kept the old one.
 			gpu.m_UsesZeroReadback = true;
@@ -592,8 +586,7 @@ namespace editor
 		if (gpu.m_UsesZeroReadback && gpu.m_Texture != nullptr)
 		{
 			// a wrapper: the readback path needs a texture of its own to upload into
-			SDL_DestroyTexture(gpu.m_Texture);
-			gpu.m_Texture = nullptr;
+			render::RetireSDLTexture(gpu.m_Texture, gpu.m_RetiredTexture);
 		}
 
 		gpu.m_HasPicture = render::ViewerRender(gpu.m_Viewer, view, &gpu.m_Pixels) &&
@@ -628,6 +621,9 @@ namespace editor
 			MODEL_VIEWER_PICTURE_SIZE,
 			MODEL_VIEWER_PICTURE_SIZE
 		);
+
+		// The texture the last resize replaced was drawn by the last frame's ImGui render, which is done by now.
+		render::ReleaseRetiredSDLTexture(gpu.m_RetiredTexture);
 
 		if (!gpu.m_HasTriedCreate)
 		{
@@ -697,6 +693,8 @@ namespace editor
 			// first: under zero readback it wraps the viewer's colour target
 			SDL_DestroyTexture(gpu.m_Texture);
 		}
+
+		render::ReleaseRetiredSDLTexture(gpu.m_RetiredTexture);
 
 		if (gpu.m_IsReady)
 		{

@@ -370,6 +370,17 @@ namespace
 
 		const u64 vertexCount = meshes.m_Vertices.size();
 		const u64 indexCount = meshes.m_Indices.size();
+
+		// UploadToBuffer takes u32 byte sizes: a table above 4 GiB fails the upload instead of wrapping the size
+		constexpr u64 MAX_UPLOAD_BYTES = 0xffffffffull;
+		const bool isVertexTableTooLarge = vertexCount * sizeof(render::Vertex) > MAX_UPLOAD_BYTES;
+		const bool isIndexTableTooLarge = indexCount * sizeof(u32) > MAX_UPLOAD_BYTES;
+
+		if (isVertexTableTooLarge || isIndexTableTooLarge)
+		{
+			return false;
+		}
+
 		bool isGeometryUploaded = true;
 		// Only the rows written since the version this renderer holds: streaming N meshes in uploads each once, not the whole
 		// table N times, and a mesh that reuses a hole uploads just that hole. A recreated buffer holds nothing, and a
@@ -1108,7 +1119,13 @@ namespace
 		{
 			// One indexed indirect draw per non-empty mesh slot; with the indirect-count tier the GPU-written count bounds the
 			// draws, otherwise every slot is drawn (empty ones carry zero instances).
-			// bounded by the device's limit on draws per indirect call
+			// bounded by the device's limit on draws per indirect call; a limit of 1 means the backend loops one draw per
+			// bucket itself, so the full bucket count must reach it
+			const bool hasMultiDraw = device.m_Capabilities.m_MaxDrawIndirectCount > 1;
+			const u32 limitedDrawCount =
+				std::min(renderer.m_GpuCuller.m_BucketCount, device.m_Capabilities.m_MaxDrawIndirectCount);
+
+			const u32 maxDrawCount = hasMultiDraw ? limitedDrawCount : renderer.m_GpuCuller.m_BucketCount;
 			render::DrawIndexedIndirectCount
 			(
 				device,
@@ -1116,7 +1133,7 @@ namespace
 				0,
 				gpuOutputs->m_State,
 				GPUCullDrawCountOffset(renderer.m_GpuCuller),
-				std::min(renderer.m_GpuCuller.m_BucketCount, device.m_Capabilities.m_MaxDrawIndirectCount)
+				maxDrawCount
 			);
 		}
 		else

@@ -300,9 +300,19 @@ namespace
 	}
 
 	// Revive = undo of retire: the same handle becomes live again and the row is rewritten from the command record.
-	// False, with nothing written, when the record's handle names no retired slot (a damaged change).
+	// False, with nothing written, when the record's handle names no retired slot
+	// or an endpoint socket is not live (a damaged change).
 	[[nodiscard]] bool ReviveLink(graph::Graph& graph, const graph::LinkRecord& record)
 	{
+		// A tampered record could name a dangling endpoint: both sockets must be live before anything is written.
+		const bool isFromLive = core::IsHandleValid(graph.m_Sockets.m_Pool, record.m_FromSocket);
+		const bool isToLive = core::IsHandleValid(graph.m_Sockets.m_Pool, record.m_ToSocket);
+
+		if (!isFromLive || !isToLive)
+		{
+			return false;
+		}
+
 		if (!ReviveHandle(graph.m_Links.m_Pool, record.m_Link))
 		{
 			return false;

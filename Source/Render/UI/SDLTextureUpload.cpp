@@ -11,6 +11,69 @@ namespace
 {
 	// SDL_GetRendererName of SDL's SDL_GPU renderer
 	constexpr const char* GPU_RENDERER_NAME = "gpu";
+
+	// Shared body of both public wrappers; `retiredTexture` is null for the immediate-destroy variant.
+	bool WrapSDLGPUTextureImpl(
+		SDL_Renderer* renderer,
+		SDL_Texture*& texture,
+		SDL_Texture** retiredTexture,
+		SDL_GPUTexture* gpuTexture,
+		u32 width,
+		u32 height
+	)
+	{
+		if (renderer == nullptr || gpuTexture == nullptr || width == 0 || height == 0)
+		{
+			return false;
+		}
+
+		if (texture != nullptr)
+		{
+			const SDL_GPUTexture* wrapped = static_cast<const SDL_GPUTexture*>
+			(
+				SDL_GetPointerProperty(SDL_GetTextureProperties(texture), SDL_PROP_TEXTURE_GPU_TEXTURE_POINTER, nullptr)
+			);
+
+			float currentWidth = 0.0f;
+			float currentHeight = 0.0f;
+			SDL_GetTextureSize(texture, &currentWidth, &currentHeight);
+
+			if (wrapped == gpuTexture && static_cast<u32>(currentWidth) == width && static_cast<u32>(currentHeight) == height)
+			{
+				return true; // already shows that texture: nothing to do
+			}
+
+			if (retiredTexture != nullptr)
+			{
+				render::RetireSDLTexture(texture, *retiredTexture);
+			}
+			else
+			{
+				SDL_DestroyTexture(texture); // an external GPU texture is not released with its wrapper
+				texture = nullptr;
+			}
+		}
+
+		const SDL_PropertiesID properties = SDL_CreateProperties();
+		SDL_SetPointerProperty(properties, SDL_PROP_TEXTURE_CREATE_GPU_TEXTURE_POINTER, gpuTexture);
+		SDL_SetNumberProperty(properties, SDL_PROP_TEXTURE_CREATE_FORMAT_NUMBER, SDL_PIXELFORMAT_RGBA32);
+
+		SDL_SetNumberProperty(properties, SDL_PROP_TEXTURE_CREATE_ACCESS_NUMBER, SDL_TEXTUREACCESS_STATIC);
+
+		SDL_SetNumberProperty(properties, SDL_PROP_TEXTURE_CREATE_WIDTH_NUMBER, width);
+		SDL_SetNumberProperty(properties, SDL_PROP_TEXTURE_CREATE_HEIGHT_NUMBER, height);
+		texture = SDL_CreateTextureWithProperties(renderer, properties);
+		SDL_DestroyProperties(properties);
+
+		if (texture == nullptr)
+		{
+			return false;
+		}
+
+		SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_NONE);
+
+		return true;
+	}
 } // namespace
 
 namespace render
@@ -72,9 +135,7 @@ namespace render
 			if (static_cast<u32>(currentWidth) != width ||
 				static_cast<u32>(currentHeight) != height)
 			{
-				ReleaseRetiredSDLTexture(retiredTexture);
-				retiredTexture = texture;
-				texture = nullptr;
+				RetireSDLTexture(texture, retiredTexture);
 			}
 		}
 
@@ -90,52 +151,31 @@ namespace render
 		}
 	}
 
-	bool WrapSDLGPUTexture(SDL_Renderer* renderer, SDL_Texture*& texture, SDL_GPUTexture* gpuTexture, u32 width, u32 height)
+	void RetireSDLTexture(SDL_Texture*& texture, SDL_Texture*& retiredTexture)
 	{
-		if (renderer == nullptr || gpuTexture == nullptr || width == 0 || height == 0)
-		{
-			return false;
-		}
-
 		if (texture != nullptr)
 		{
-			const SDL_GPUTexture* wrapped = static_cast<const SDL_GPUTexture*>
-			(
-				SDL_GetPointerProperty(SDL_GetTextureProperties(texture), SDL_PROP_TEXTURE_GPU_TEXTURE_POINTER, nullptr)
-			);
-
-			float currentWidth = 0.0f;
-			float currentHeight = 0.0f;
-			SDL_GetTextureSize(texture, &currentWidth, &currentHeight);
-
-			if (wrapped == gpuTexture && static_cast<u32>(currentWidth) == width && static_cast<u32>(currentHeight) == height)
-			{
-				return true; // already shows that texture: nothing to do
-			}
-
-			SDL_DestroyTexture(texture); // an external GPU texture is not released with its wrapper
+			ReleaseRetiredSDLTexture(retiredTexture);
+			retiredTexture = texture;
 			texture = nullptr;
 		}
+	}
 
-		const SDL_PropertiesID properties = SDL_CreateProperties();
-		SDL_SetPointerProperty(properties, SDL_PROP_TEXTURE_CREATE_GPU_TEXTURE_POINTER, gpuTexture);
-		SDL_SetNumberProperty(properties, SDL_PROP_TEXTURE_CREATE_FORMAT_NUMBER, SDL_PIXELFORMAT_RGBA32);
+	bool WrapSDLGPUTexture(SDL_Renderer* renderer, SDL_Texture*& texture, SDL_GPUTexture* gpuTexture, u32 width, u32 height)
+	{
+		return WrapSDLGPUTextureImpl(renderer, texture, nullptr, gpuTexture, width, height);
+	}
 
-		SDL_SetNumberProperty(properties, SDL_PROP_TEXTURE_CREATE_ACCESS_NUMBER, SDL_TEXTUREACCESS_STATIC);
-
-		SDL_SetNumberProperty(properties, SDL_PROP_TEXTURE_CREATE_WIDTH_NUMBER, width);
-		SDL_SetNumberProperty(properties, SDL_PROP_TEXTURE_CREATE_HEIGHT_NUMBER, height);
-		texture = SDL_CreateTextureWithProperties(renderer, properties);
-		SDL_DestroyProperties(properties);
-
-		if (texture == nullptr)
-		{
-			return false;
-		}
-
-		SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_NONE);
-
-		return true;
+	bool WrapSDLGPUTextureDeferringOld(
+		SDL_Renderer* renderer,
+		SDL_Texture*& texture,
+		SDL_Texture*& retiredTexture,
+		SDL_GPUTexture* gpuTexture,
+		u32 width,
+		u32 height
+	)
+	{
+		return WrapSDLGPUTextureImpl(renderer, texture, &retiredTexture, gpuTexture, width, height);
 	}
 
 	SDL_GPUDevice* GetSDLRendererGPUDevice(SDL_Renderer* renderer)

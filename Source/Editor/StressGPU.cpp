@@ -47,9 +47,7 @@ namespace
 	{
 		if (gpu.m_Texture != nullptr)
 		{
-			render::ReleaseRetiredSDLTexture(gpu.m_RetiredTexture);
-			gpu.m_RetiredTexture = gpu.m_Texture;
-			gpu.m_Texture = nullptr;
+			render::RetireSDLTexture(gpu.m_Texture, gpu.m_RetiredTexture);
 			gpu.m_HasPicture = false;
 		}
 	}

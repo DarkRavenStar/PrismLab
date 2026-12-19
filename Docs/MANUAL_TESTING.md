@@ -179,7 +179,7 @@ build\window\bin\Debug\prismlab_editor.exe --scene showcase --screenshot build\s
 python -I Tools/scene_screenshots.py --compilers window,linux-gcc
 ```
 
-`--smoke` prints `smoke ok: 3 frames, driver dummy`, then the crash folder and `workers started N of N` (every job worker took its thread role and registered for crash reports).
+`--smoke` prints `smoke ok: 3 frames (0 not drawn), driver dummy`, then the crash folder and `workers started N of N` (every job worker took its thread role and registered for crash reports).
 The screenshot command prints `screenshot written: ... (frame 5, 1920x1080)`.
 Open the PNG and compare it with [showcase.png](Screenshots/showcase.png).
 `Tools/scene_screenshots.py` renders all six scenes for the listed compilers into `build/screenshots/<compiler>-<scene>.png` and prints a PASS row each.

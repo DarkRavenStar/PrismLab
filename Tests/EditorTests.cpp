@@ -756,3 +756,12 @@ TEST_CASE("EditorMaterialXExportImportReplacesTheDocument")
 
 	CHECK(workspace.m_Log.back().m_Level == editor::LogLevel::ERR);
 }
+
+TEST_CASE("BundledExamplePathFollowsTheExampleFolder")
+{
+	editor::Workspace workspace;
+	// The default is the working folder relative one; the host sets the folder beside the executable.
+	CHECK(editor::BundledExamplePath(workspace, "a.mtlx") == "Examples/a.mtlx");
+	workspace.m_Options.m_ExampleFolder = "/opt/app/Examples/";
+	CHECK(editor::BundledExamplePath(workspace, "a.mtlx") == "/opt/app/Examples/a.mtlx");
+}

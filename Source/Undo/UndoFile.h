@@ -81,6 +81,7 @@ namespace undo
 		// payload does not suit its field (UndoHistory.h, ApplyFieldChange; the two sides of a generic byte patch must
 		// also be equally long).
 		MALFORMED,
+		TOO_LARGE, // writing: the step, change or payload count does not fit the file's u32 fields (4 GB)
 		DOCUMENT_CHANGED, // the document state the file was saved with is not the one now
 	};
 

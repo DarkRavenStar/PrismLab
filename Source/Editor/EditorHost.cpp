@@ -457,7 +457,11 @@ namespace
 	struct FrameLoop
 	{
 		editor::SelfTest m_SelfTest;
+		// Loop passes: demos, tours, screenshots and the self test step by it, so it advances on every pass.
 		int m_FrameCount = 0;
+		// passes whose native Vulkan frame was not drawn (no swapchain image yet); --smoke reports them
+		int m_SkippedFrameCount = 0;
+		bool m_IsFrameSkipped = false; // the native Vulkan frame of this loop pass was not drawn
 		int m_RecordedFrameCount = 0;
 		int m_SelfTestHoverFrames = 0;
 		int m_TargetFrameCount = 0;
@@ -961,6 +965,14 @@ namespace
 		}
 	}
 
+	// The allocator of the glyph atlas bake: the engine context's persistent one (the heap when there is no memory context).
+	core::Allocator MSDFAllocator(const HostRun& host)
+	{
+		const bool hasMemory = host.m_Engine != nullptr && host.m_Engine->m_Memory != nullptr;
+
+		return hasMemory ? core::GetPersistentAllocator(*host.m_Engine->m_Memory) : core::HeapAllocator();
+	}
+
 	// Crisp canvas text at any zoom: only with SDL's GPU renderer (`--renderer gpu`); other renderers keep the bitmap
 	// glyphs.
 	void InitCanvasMSDFText(HostRun& host)
@@ -974,6 +986,7 @@ namespace
 		EditorApplication& application = *host.m_Application;
 		const BundledFonts& fonts = *host.m_Fonts;
 		editor::MSDFTextHost& msdfText = application.m_MSDFText;
+		const core::Allocator allocator = MSDFAllocator(host);
 		// The glyph atlases are built on the application's one job system.
 		const editor::MSDFFontBytes msdfFonts[editor::MSDF_FONT_COUNT] =
 		{
@@ -982,7 +995,7 @@ namespace
 			{ .m_Data = fonts.m_MonoData, .m_Size = fonts.m_MonoSize },
 		};
 
-		if (editor::InitMSDFTextHost(msdfText, host.m_Window.m_Renderer, msdfFonts, ui::TextStyle{}, host.m_Jobs))
+		if (editor::InitMSDFTextHost(msdfText, host.m_Window.m_Renderer, msdfFonts, ui::TextStyle{}, host.m_Jobs, allocator))
 		{
 			ui::SetMSDFText
 			(
@@ -1010,6 +1023,7 @@ namespace
 		EditorApplication& application = *host.m_Application;
 		const BundledFonts& fonts = *host.m_Fonts;
 		editor::MSDFTextHost& msdfText = application.m_MSDFText;
+		const core::Allocator allocator = MSDFAllocator(host);
 		editor::VulkanUIHost& vulkanUi = application.m_VulkanUi;
 		const editor::MSDFFontBytes msdfFonts[editor::MSDF_FONT_COUNT] =
 		{
@@ -1018,17 +1032,22 @@ namespace
 			{ .m_Data = fonts.m_MonoData, .m_Size = fonts.m_MonoSize },
 		};
 
-		const bool isStarted = vulkanUi.m_IsReady &&
-			editor::InitMSDFTextHostVulkan
-			(
-								   msdfText,
-								   vulkanUi.m_Handles,
-								   vulkanUi.m_SwapchainFormat,
-								   vulkanUi.m_PreRotation.m_Rotation,
-								   msdfFonts,
-								   ui::TextStyle{},
-								   host.m_Jobs
-			);
+		if (!vulkanUi.m_IsReady)
+		{
+			return;
+		}
+
+		const bool isStarted = editor::InitMSDFTextHostVulkan
+		(
+			msdfText,
+			vulkanUi.m_Handles,
+			vulkanUi.m_SwapchainFormat,
+			vulkanUi.m_PreRotation.m_Rotation,
+			msdfFonts,
+			ui::TextStyle{},
+			host.m_Jobs,
+			allocator
+		);
 
 		if (!isStarted)
 		{
@@ -1397,12 +1416,21 @@ namespace
 #endif
 	}
 
+	// Writes the autosave now instead of at the next timer tick (an interval's worth of seconds makes it due; nothing is
+	// written when autosave is off, the document has no unsaved changes or the run is scripted). For the moments an Android
+	// app may be killed without a close request.
+	void AutosaveNow(HostRun& host)
+	{
+		editor::Workspace& workspace = host.m_Application->m_Workspace;
+		editor::UpdateAutosave(workspace, static_cast<f32>(workspace.m_AutosaveIntervalSeconds));
+	}
+
 	// The window close request.
 	void HandleQuitEvent(HostRun& host, FrameLoop& loop)
 	{
 #ifdef __ANDROID__
-		// the activity is going away and waits for this thread: nothing can be asked
-		MARK_UNUSED(host);
+		// the activity is going away and waits for this thread: nothing can be asked, so keep the unsaved changes
+		AutosaveNow(host);
 		loop.m_IsRunning = false;
 #else
 		// The window close request. With unsaved changes the editor asks first and quits later through
@@ -1443,6 +1471,16 @@ namespace
 			// Android destroys the window's surface in the background: the swapchain and the surface go now (both events,
 			// because a paused app may see them only after it is back) and the next frame makes them again.
 			editor::ReleaseVulkanUISurface(host.m_Application->m_VulkanUi);
+		}
+
+		// The app may be killed while it is in the background or low on memory: the autosave is written now.
+		// WILL_ENTER_BACKGROUND is the event the app is given time for; the later ones are kept in case it was missed.
+		const bool isLeaving = event.type == SDL_EVENT_WILL_ENTER_BACKGROUND || event.type == SDL_EVENT_DID_ENTER_BACKGROUND;
+		const bool isAtRisk = isLeaving || event.type == SDL_EVENT_TERMINATING || event.type == SDL_EVENT_LOW_MEMORY;
+
+		if (isAtRisk)
+		{
+			AutosaveNow(host);
 		}
 
 		if (event.type == SDL_EVENT_WILL_ENTER_BACKGROUND)
@@ -2299,7 +2337,7 @@ namespace
 
 	// Renders ImGui's draw data into the window's renderer; returns the CPU time of the frame so far, the UI's
 	// draw recording included (the present and its vsync wait are not).
-	f32 RenderImGuiFrame(HostRun& host, u64 startMicros)
+	f32 RenderImGuiFrame(HostRun& host, FrameLoop& loop, u64 startMicros)
 	{
 		ImGui::Render();
 		const ImVec4 clearColor = ImGui::GetStyle().Colors[ImGuiCol_DockingEmptyBg];
@@ -2307,7 +2345,12 @@ namespace
 		if (host.m_Window.m_IsNativeVulkan)
 		{
 			const float rgba[4] = { clearColor.x, clearColor.y, clearColor.z, 1.0f };
-			MARK_UNUSED(editor::RenderVulkanUIFrame(host.m_Application->m_VulkanUi, rgba));
+			loop.m_IsFrameSkipped = !editor::RenderVulkanUIFrame(host.m_Application->m_VulkanUi, rgba);
+
+			if (host.m_Application->m_VulkanUi.m_IsDeviceLost)
+			{
+				loop.m_IsRunning = false; // the one error is logged; no frame can be drawn again
+			}
 		}
 		else
 		{
@@ -2666,9 +2709,11 @@ namespace
 		FinishSelfTestFrame(host, loop, frame);
 		SequenceFramePlan sequencePlan = PlanSequenceFrame(host, loop, frame);
 		RequestSequenceFrame(host, loop, sequencePlan);
-		const f32 cpuMillis = RenderImGuiFrame(host, frame.m_StartMicros);
+		const f32 cpuMillis = RenderImGuiFrame(host, loop, frame.m_StartMicros);
 		PushPerformanceFrame(host, loop, cpuMillis);
 		++loop.m_FrameCount;
+		loop.m_SkippedFrameCount += loop.m_IsFrameSkipped ? 1 : 0;
+
 		LogCanvasViewChange(loop, workspace);
 
 		// Collected for the report only: without it a long session would grow two samples a frame.
@@ -2924,6 +2969,14 @@ namespace
 			return 1;
 		}
 
+		// a run that lost its device ended early: never a success
+		if (host.m_Window.m_IsNativeVulkan && host.m_Application->m_VulkanUi.m_IsDeviceLost)
+		{
+			std::fprintf(stderr, "prismlab_editor: the Vulkan device was lost after %d frames\n", loop.m_FrameCount);
+
+			return 1;
+		}
+
 		if (host.m_IsHeadless && !workspace.m_StartupFailure.empty())
 		{
 			std::fprintf(stderr, "prismlab_editor: %s\n", workspace.m_StartupFailure.c_str());
@@ -2941,8 +2994,9 @@ namespace
 			// The crash folder and the worker start count prove that the editor runs its crash handler and thread roles.
 			std::printf
 			(
-				"smoke ok: %d frames, driver %s, scene %s, crash folder %s, workers started %u of %u\n",
+				"smoke ok: %d frames (%d not drawn), driver %s, scene %s, crash folder %s, workers started %u of %u\n",
 				loop.m_FrameCount,
+				loop.m_SkippedFrameCount,
 				videoDriver.c_str(),
 				options.m_Workspace.m_Scene,
 				host.m_CrashFolder->empty() ? "(none)" : host.m_CrashFolder->c_str(),
@@ -2972,6 +3026,14 @@ namespace
 		// Bundled tours sit next to the executable (copied by the build), like the fonts.
 		const std::string tourFolder = std::string(host.m_BasePath ? host.m_BasePath : "") + "tours/";
 		options.m_Workspace.m_TourFolder = tourFolder.c_str();
+		// The bundled examples are copied beside the executable too. Android (BundledFile maps the path to the APK assets) and
+		// OpenHarmony keep the relative path they read before.
+#if defined(__ANDROID__) || defined(__OHOS__)
+		const std::string exampleFolder = "Examples/";
+#else
+		const std::string exampleFolder = std::string(host.m_BasePath ? host.m_BasePath : "") + "Examples/";
+#endif
+		options.m_Workspace.m_ExampleFolder = exampleFolder.c_str();
 		editor::InitializeWorkspace(workspace, options.m_Workspace, *host.m_Engine);
 		std::string settingsPath;
 		LoadHostSettings(host, settingsPath);

@@ -114,6 +114,8 @@ namespace editor
 		u32 m_AcquiredImageIndex = ~0u;
 		bool m_HasAcquiredImage = false;
 		bool m_NeedsRecreate = false;
+		// acquire, submit or present reported VK_ERROR_DEVICE_LOST: no frame can be drawn again, the host quits with an error
+		bool m_IsDeviceLost = false;
 		bool m_DisableVSync = false;
 		bool m_IsImGuiVulkanInitialized = false;
 		bool m_IsImGuiSDLInitialized = false;

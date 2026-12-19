@@ -63,7 +63,8 @@ namespace render
 		f32 m_NormalizedDepth = 0.0f; // 0 = at the camera, 1 = at the far distance
 	};
 
-	// Depth is clamped to [0, 1]; the other fields must fit their KEY_BITS_* widths.
+	// Depth is clamped to [0, 1]; the other fields are masked to their KEY_BITS_* widths (an oversized value wraps
+	// inside its own field and never touches the neighbours).
 	u64 MakeSortKey(const SortKeyParts& parts);
 
 	// 1 / farDistance for the normalized depth of the sort key; 0 (every item at depth 0) for a far distance that is not a

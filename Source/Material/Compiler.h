@@ -65,7 +65,8 @@ namespace material
 		// true (final build): they become constants and fold away.
 		bool m_BakeDefaults = false;
 		// Optional per-node-slot bypass flags (indexed by NodeHandle::m_Index; non-zero = bypassed).
-		// A bypassed node passes its first type-compatible input straight through to each output.
+		// A bypassed node passes its first linked type-compatible input straight through to each output; with none linked, its
+		// first type-compatible input (Compiler.cpp FindBypassValue).
 		std::span<const u8> m_IsBypassed{};
 	};
 

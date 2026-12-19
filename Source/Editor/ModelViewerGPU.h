@@ -47,6 +47,8 @@ namespace editor
 		// MaterialResult::m_Parameters last sent, to find value edits
 		std::vector<f32> m_GraphParameters;
 		SDL_Texture* m_Texture = nullptr;
+		// a replaced m_Texture the last frame's ImGui draw data may still show: destroyed at the next update
+		SDL_Texture* m_RetiredTexture = nullptr;
 		std::vector<u8> m_Pixels; // the readback path's picture (empty under zero readback)
 		// m_Texture wraps the viewer's colour target (render::WrapSDLGPUTexture) instead of holding a copy: it must go before
 		// that target is replaced (resize) or destroyed.

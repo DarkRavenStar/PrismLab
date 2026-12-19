@@ -51,6 +51,29 @@ namespace
 		);
 	}
 
+	// Writes the quad indices (0 1 2, 0 2 3 per glyph) of `glyphCapacity` glyphs into the index buffer. They never change: a draw
+	// of N glyphs uses the first N * 6, so this runs once per growth instead of once per draw.
+	bool FillQuadIndices(render::MSDFTextRenderer& renderer, u32 glyphCapacity)
+	{
+		std::vector<u32> indices(static_cast<size_t>(glyphCapacity) * ui::INDICES_PER_GLYPH);
+
+		for (u32 glyph = 0; glyph < glyphCapacity; ++glyph)
+		{
+			const u32 base = glyph * ui::VERTICES_PER_GLYPH;
+			const u32 quad[ui::INDICES_PER_GLYPH] = { base, base + 1, base + 2, base, base + 2, base + 3 };
+
+			for (u32 i = 0; i < ui::INDICES_PER_GLYPH; ++i)
+			{
+				indices[static_cast<size_t>(glyph) * ui::INDICES_PER_GLYPH + i] = quad[i];
+			}
+		}
+
+		const std::vector<u8> indexBytes = render::PackIndices(indices, renderer.m_IndexType);
+		const u32 byteCount = static_cast<u32>(indexBytes.size());
+
+		return render::UploadToBuffer(*renderer.m_Device, renderer.m_Indices, 0, indexBytes.data(), byteCount);
+	}
+
 	bool EnsureCapacity(render::MSDFTextRenderer& renderer, u32 glyphCount)
 	{
 		if (glyphCount <= renderer.m_GlyphCapacity && !core::IsNullHandle(renderer.m_Vertices) &&
@@ -92,10 +115,23 @@ namespace
 			}
 		);
 
+		const bool areBuffersCreated = !core::IsNullHandle(renderer.m_Vertices) && !core::IsNullHandle(renderer.m_Indices);
+
+		const bool areIndicesFilled = areBuffersCreated && FillQuadIndices(renderer, capacity);
+
+		if (!areIndicesFilled)
+		{
+			// no half-initialised buffers: the next call starts again from the initial capacity
+			render::DestroyBuffer(device, renderer.m_Vertices);
+			render::DestroyBuffer(device, renderer.m_Indices);
+			renderer.m_GlyphCapacity = 0;
+
+			return false;
+		}
+
 		renderer.m_GlyphCapacity = capacity;
 
-		return !core::IsNullHandle(renderer.m_Vertices) &&
-			!core::IsNullHandle(renderer.m_Indices);
+		return true;
 	}
 } // namespace
 
@@ -250,20 +286,6 @@ namespace render
 				return false;
 			}
 
-			std::vector<u32> indices(static_cast<size_t>(glyphCount) * ui::INDICES_PER_GLYPH);
-
-			for (u32 glyph = 0; glyph < glyphCount; ++glyph)
-			{
-				const u32 base = glyph * ui::VERTICES_PER_GLYPH;
-				const u32 quad[ui::INDICES_PER_GLYPH] = { base, base + 1, base + 2,
-					base, base + 2, base + 3 };
-
-				for (u32 i = 0; i < ui::INDICES_PER_GLYPH; ++i)
-				{
-					indices[static_cast<size_t>(glyph) * ui::INDICES_PER_GLYPH + i] = quad[i];
-				}
-			}
-
 			if (!UploadToBuffer
 				(
 					device,
@@ -272,13 +294,6 @@ namespace render
 					vertices.data(),
 					glyphCount * ui::VERTICES_PER_GLYPH * render::TEXT_VERTEX_STRIDE
 				))
-			{
-				return false;
-			}
-
-			const std::vector<u8> indexBytes = PackIndices(indices, renderer.m_IndexType);
-
-			if (!UploadToBuffer(device, renderer.m_Indices, 0, indexBytes.data(), static_cast<u32>(indexBytes.size())))
 			{
 				return false;
 			}

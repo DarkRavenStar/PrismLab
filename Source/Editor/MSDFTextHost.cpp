@@ -248,6 +248,7 @@ namespace
 		editor::MSDFTextHost& host,
 		const editor::MSDFFontBytes (&fonts)[editor::MSDF_FONT_COUNT],
 		jobs::JobSystem* jobs,
+		core::Allocator allocator,
 		const char* cacheDirectory,
 		bool (&isBuilt)[editor::MSDF_FONT_COUNT]
 	)
@@ -269,7 +270,7 @@ namespace
 							 ui::FontSettings{},
 							 jobs,
 							 host.m_Fonts[i].m_Atlas,
-							 core::HeapAllocator(),
+							 allocator,
 							 preferences.Path(),
 							 i
 				);
@@ -308,6 +309,7 @@ namespace editor
 		const MSDFFontBytes (&fonts)[MSDF_FONT_COUNT],
 		const ui::TextStyle& style,
 		jobs::JobSystem* jobs,
+		core::Allocator allocator,
 		const char* cacheDirectory
 	)
 	{
@@ -341,7 +343,7 @@ namespace editor
 		}
 
 		bool isBuilt[MSDF_FONT_COUNT] = {};
-		bool isSheetReady = BuildSheet(host, fonts, jobs, cacheDirectory, isBuilt);
+		bool isSheetReady = BuildSheet(host, fonts, jobs, allocator, cacheDirectory, isBuilt);
 
 		if (isSheetReady)
 		{
@@ -376,12 +378,13 @@ namespace editor
 		const MSDFFontBytes (&fonts)[MSDF_FONT_COUNT],
 		const ui::TextStyle& style,
 		jobs::JobSystem* jobs,
+		core::Allocator allocator,
 		const char* cacheDirectory
 	)
 	{
 		host = editor::MSDFTextHost{};
 		bool isBuilt[MSDF_FONT_COUNT] = {};
-		bool isReady = BuildSheet(host, fonts, jobs, cacheDirectory, isBuilt) &&
+		bool isReady = BuildSheet(host, fonts, jobs, allocator, cacheDirectory, isBuilt) &&
 			CreateMSDFVulkanText(host.m_Vulkan, handles, colorFormat, rotation, host.m_Sheet, style);
 
 		if (!isReady)

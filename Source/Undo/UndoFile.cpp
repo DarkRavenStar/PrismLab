@@ -733,6 +733,7 @@ namespace undo
 		case undo::UndoFileStatus::UNSUPPORTED_VERSION: return "UNSUPPORTED_VERSION";
 		case undo::UndoFileStatus::TRUNCATED: return "TRUNCATED";
 		case undo::UndoFileStatus::MALFORMED: return "MALFORMED";
+		case undo::UndoFileStatus::TOO_LARGE: return "TOO_LARGE";
 		case undo::UndoFileStatus::DOCUMENT_CHANGED: return "DOCUMENT_CHANGED";
 		}
 
@@ -744,6 +745,17 @@ namespace undo
 		if (IsStepOpen(history))
 		{
 			return undo::UndoFileStatus::STEP_IS_OPEN;
+		}
+
+		// The header and the tables count in u32: a larger history is an error, not a silent truncation.
+		constexpr u64 MAX_U32_COUNT = 0xffffffffull;
+		const bool isStepCountTooLarge = history.m_Steps.size() > MAX_U32_COUNT;
+		const bool isChangeCountTooLarge = history.m_Changes.size() > MAX_U32_COUNT;
+		const bool isPayloadTooLarge = history.m_Bytes.size() > MAX_U32_COUNT;
+
+		if (isStepCountTooLarge || isChangeCountTooLarge || isPayloadTooLarge)
+		{
+			return undo::UndoFileStatus::TOO_LARGE;
 		}
 
 		// Resolve every pointer first, so a failure leaves nothing half written.

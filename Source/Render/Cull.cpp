@@ -81,11 +81,19 @@ namespace render
 		const f32 depth = std::isnan(parts.m_NormalizedDepth) ? 0.0f : std::clamp(parts.m_NormalizedDepth, 0.0f, 1.0f);
 		const u64 depthBits = static_cast<u64>(depth * static_cast<f32>(DEPTH_MAX));
 
-		return (static_cast<u64>(parts.m_Pass) << KEY_SHIFT_PASS) |
-			(static_cast<u64>(parts.m_Pipeline) << KEY_SHIFT_PIPELINE) |
-			(static_cast<u64>(parts.m_Mesh) << KEY_SHIFT_MESH) |
-			(static_cast<u64>(parts.m_Lod) << KEY_SHIFT_LOD) |
-			(static_cast<u64>(parts.m_Material) << KEY_SHIFT_MATERIAL) |
+		// every field is masked to its width, so an oversized index wraps inside its own field instead of corrupting the
+		// neighbouring fields (and the draw order)
+		constexpr u64 PASS_MASK = (1ull << KEY_BITS_PASS) - 1ull;
+		constexpr u64 PIPELINE_MASK = (1ull << KEY_BITS_PIPELINE) - 1ull;
+		constexpr u64 MESH_MASK = (1ull << KEY_BITS_MESH) - 1ull;
+		constexpr u64 LOD_MASK = (1ull << KEY_BITS_LOD) - 1ull;
+		constexpr u64 MATERIAL_MASK = (1ull << KEY_BITS_MATERIAL) - 1ull;
+
+		return ((static_cast<u64>(parts.m_Pass) & PASS_MASK) << KEY_SHIFT_PASS) |
+			((static_cast<u64>(parts.m_Pipeline) & PIPELINE_MASK) << KEY_SHIFT_PIPELINE) |
+			((static_cast<u64>(parts.m_Mesh) & MESH_MASK) << KEY_SHIFT_MESH) |
+			((static_cast<u64>(parts.m_Lod) & LOD_MASK) << KEY_SHIFT_LOD) |
+			((static_cast<u64>(parts.m_Material) & MATERIAL_MASK) << KEY_SHIFT_MATERIAL) |
 			(depthBits << KEY_SHIFT_DEPTH);
 	}
 
@@ -196,7 +204,9 @@ namespace render
 				.z = table.m_BoundsZ[row] - view.m_CameraPosition.z,
 			};
 
-			const u32 materialIndex = table.m_Material[row];
+			// a stale or foreign material index falls back to slot 0 (the pool always allocates one) instead of reading past it
+			const bool isMaterialInPool = table.m_Material[row] < materials.m_Pool.m_Slots.m_Capacity;
+			const u32 materialIndex = isMaterialInPool ? table.m_Material[row] : 0;
 			items[i] =
 			{
 				.m_Key = MakeSortKey(

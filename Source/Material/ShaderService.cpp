@@ -336,6 +336,14 @@ namespace
 		{
 			// mkdtemp keeps the new folder private even in a shared temp folder
 			parent = fs::temp_directory_path(ec);
+
+			const bool isTempUnavailable = static_cast<bool>(ec) || parent.empty();
+
+			if (isTempUnavailable)
+			{
+				// No cache and no temp folder (no HOME and no TMPDIR): never fall back to a folder in the working directory.
+				return fs::path();
+			}
 		}
 
 		std::string pattern = (parent / (std::string(prefix) + "XXXXXX")).string();
@@ -592,6 +600,23 @@ namespace
 		ReadDxcProcessResult(service.m_DxcPath, files, processResult, outcome);
 	}
 
+	// The most blobs the memory cache keeps; one more empties it (a plain bound: the next Submit of a text reads the disk
+	// cache or recompiles). One blob per distinct HLSL text would otherwise grow for the whole session.
+	constexpr u64 MEMORY_CACHE_MAX_ENTRIES = 512;
+
+	// Called with the service mutex held, before an insert into m_MemoryCache: a full cache is emptied for a new key (a key
+	// already there is only refreshed and keeps the others).
+	static void BoundMemoryCache(material::ShaderService& service, u64 newKey)
+	{
+		const bool isNewKey = !service.m_MemoryCache.Contains(newKey);
+		const bool isFull = service.m_MemoryCache.Size() >= MEMORY_CACHE_MAX_ENTRIES;
+
+		if (isNewKey && isFull)
+		{
+			service.m_MemoryCache.Clear();
+		}
+	}
+
 	// Keeps a successful blob: in memory for every later Submit, and on disk when a cache folder is set.
 	static void CacheCompiledBlob(material::ShaderService& service, const CompileJob& job, const std::vector<u8>& blob)
 	{
@@ -601,6 +626,7 @@ namespace
 			SharedBlob shared = std::make_shared<const std::vector<u8>>(blob);
 			std::lock_guard<std::mutex> lock(service.m_Mutex);
 			// useful even when superseded: the user may go back to this graph
+			BoundMemoryCache(service, job.m_Hash);
 			service.m_MemoryCache.FindOrInsert(job.m_Hash) = std::move(shared);
 		}
 
@@ -687,6 +713,10 @@ namespace
 			outcome.m_Message = service.m_PackagedReader != nullptr
 				? "Preview shader is not packaged.\nDXC is unavailable on this device."
 				: "DXC not found: set PRISMLAB_DXC to dxc, or VULKAN_SDK to the Vulkan SDK folder (Docs/BUILDING.md)";
+		}
+		else if (service.m_WorkDirectory.empty())
+		{
+			outcome.m_Message = "no folder for shader files: the cache and temp folders are unavailable (set TMPDIR)";
 		}
 		else if (!WriteFileContents(files.m_Source, request.m_Hlsl.data(), request.m_Hlsl.size()))
 		{
@@ -915,14 +945,25 @@ namespace material
 		{
 #ifdef _WIN32
 			// %TEMP% is per user
-			service->m_WorkDirectory = fs::temp_directory_path(ec) / "prismlab_shaders";
+			const fs::path tempFolder = fs::temp_directory_path(ec);
+
+			const bool isTempAvailable = !ec && !tempFolder.empty();
+
+			if (isTempAvailable)
+			{
+				service->m_WorkDirectory = tempFolder / "prismlab_shaders";
+			}
 #else
 			service->m_WorkDirectory = MakePrivateDirectory("prismlab_shaders_");
 			service->m_OwnsWorkDirectory = true;
 #endif
 		}
 
-		fs::create_directories(service->m_WorkDirectory, ec);
+		// An empty work folder stays empty: a compile that needs files fails with an explicit message (RunCompileJob).
+		if (!service->m_WorkDirectory.empty())
+		{
+			fs::create_directories(service->m_WorkDirectory, ec);
+		}
 
 		return service;
 	}
@@ -1112,7 +1153,8 @@ namespace material
 		const material::ShaderRequest& request,
 		u64 hash,
 		SharedBlob fresh,
-		bool isPackaged
+		bool isPackaged,
+		u64 ticket
 	)
 	{
 		std::lock_guard<std::mutex> lock(service.m_Mutex);
@@ -1120,6 +1162,7 @@ namespace material
 		if (fresh)
 		{
 			// a packaged blob replaces a cached one; a disk blob only fills a gap (another thread may have published first)
+			BoundMemoryCache(service, hash);
 			SharedBlob& entry = service.m_MemoryCache.FindOrInsert(hash);
 
 			if (!entry || isPackaged)
@@ -1130,12 +1173,18 @@ namespace material
 
 		ResultSlot& slot = service.m_Slots.FindOrInsert(MakeResultKey(request.m_Key, request.m_Target));
 
+		// The ticket was taken before the disk read: a slower, earlier call must not supersede a newer request of the key.
+		if (slot.m_Ticket > ticket)
+		{
+			return nullptr;
+		}
+
 		if (slot.m_IsCancelRequested)
 		{
 			slot.m_IsCancelRequested->store(true); // supersede the previous request
 		}
 
-		slot.m_Ticket = service.m_NextTicket++;
+		slot.m_Ticket = ticket;
 		slot.m_IsCancelRequested = std::make_shared<std::atomic<bool>>(false);
 		// a cache hit or COMPILING: the result changes either way
 		slot.m_Result.m_Revision = service.m_NextRevision++;
@@ -1167,9 +1216,16 @@ namespace material
 	void SubmitShader(material::ShaderService& service, const material::ShaderRequest& request)
 	{
 		const u64 hash = ShaderHash(service, request);
+		u64 ticket = 0;
+		{
+			// Before the disk read, so the order of the tickets is the order of the calls.
+			std::lock_guard<std::mutex> lock(service.m_Mutex);
+			ticket = service.m_NextTicket++;
+		}
+
 		bool isPackaged = false;
 		SharedBlob fresh = LoadReusableBlob(service, request, hash, isPackaged);
-		CompileJob* job = BeginCompileJob(service, request, hash, std::move(fresh), isPackaged);
+		CompileJob* job = BeginCompileJob(service, request, hash, std::move(fresh), isPackaged, ticket);
 
 		if (job == nullptr)
 		{
