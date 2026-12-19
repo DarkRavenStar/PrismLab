@@ -53,6 +53,8 @@ namespace render
 		ShaderHandle m_DumpFragmentShader;
 		GraphicsPipelineHandle m_LitPipeline;
 		GraphicsPipelineHandle m_DumpPipeline; // with a surface dump only
+		// the samples per pixel m_LitPipeline was built for; it draws only into a pass with the same count
+		u32 m_LitSampleCount = SINGLE_SAMPLE;
 	};
 
 	struct MaterialProgram
@@ -65,6 +67,8 @@ namespace render
 		// bound to the material's texture slots; empty ones read white
 		TextureHandle m_Textures[TEXTURE_SLOT_COUNT];
 		TextureHandle m_WhiteTexture; // 1 x 1 white, made by SubmitMaterial
+		// samples per pixel of the pass the lit pipeline draws into (Renderer::m_SampleCount); read at the next build
+		u32 m_SampleCount = SINGLE_SAMPLE;
 	};
 
 	// The texture slot declarations that precede generated material HLSL (g_Texture0..3, prism_texture); exposed so other

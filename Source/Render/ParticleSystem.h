@@ -35,6 +35,8 @@ namespace render
 		ShaderHandle m_VertexShader;
 		ShaderHandle m_FragmentShader;
 		GraphicsPipelineHandle m_Pipeline;
+		// samples per pixel m_Pipeline was made for: the forward pass that draws the particles must have as many
+		u32 m_SampleCount = SINGLE_SAMPLE;
 		BufferHandle m_Particles;
 		BufferHandle m_LiveIndices;
 		BufferHandle m_Counter;
@@ -51,7 +53,15 @@ namespace render
 
 	// Loads Particles.{CSReset,CSSimulate,CSDrawArguments,VSParticle,PSParticle}.{spv,dxil} from `shaderDirectory`; false when missing.
 	// With the wave-ops tier (native Vulkan) CSSimulateWave.spv takes CSSimulate's place.
-	bool CreateParticles(ParticleSystem& system, Device& device, const ParticleDesc& desc, const char* shaderDirectory);
+	// `sampleCount`: the samples per pixel of the renderer that draws them (Renderer::m_SampleCount).
+	bool CreateParticles
+	(
+		ParticleSystem& system,
+		Device& device,
+		const ParticleDesc& desc,
+		const char* shaderDirectory,
+		u32 sampleCount = SINGLE_SAMPLE
+	);
 
 	void DestroyParticles(ParticleSystem& system);
 

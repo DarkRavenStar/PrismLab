@@ -179,6 +179,7 @@ namespace
 			render::MakeBindlessForwardPipelineDesc(renderer.m_BindlessVertexShader, renderer.m_BindlessFragmentShader);
 
 		pipeline.m_DebugName = usesAddresses ? "ForwardBindlessAddress" : "ForwardBindlessHeap";
+		pipeline.m_SampleCount = renderer.m_SampleCount;
 		renderer.m_BindlessPipeline = render::CreateGraphicsPipeline(device, pipeline);
 		renderer.m_FrameData = CreateBuffer
 		(
@@ -315,9 +316,42 @@ namespace
 		render::FrameGraphBuffer m_ParticleCounterBuffer;
 		render::FrameGraphBuffer m_ParticleArgumentsBuffer;
 		render::FrameGraphTexture m_Target;
-		render::FrameGraphTexture m_Depth;
+		// Above one sample: the multisampled colour the forward passes draw into, resolved into m_Target (invalid otherwise)
+		render::FrameGraphTexture m_MultisampleColor;
+		render::FrameGraphTexture m_Depth; // as many samples as the forward passes
+		// Multisampled with occlusion only: the first forward pass's depth resolved with MAX into one sample (invalid otherwise)
+		render::FrameGraphTexture m_ResolvedDepth;
 		render::FrameGraphTexture m_HizLevels[render::HIZ_MAX_LEVELS];
 	};
+
+	// Whether Hi-Z occlusion may run at the renderer's sample count. The pyramid's first level is built from the forward
+	// pass's depth and must hold the farthest depth of every sample it covers, or it culls what shows through a sample:
+	//   * one sample: the depth itself;
+	//   * more: the first forward pass resolves its depth with MAX into a single-sample depth (our depth is forward Z, so
+	//     MAX is the farthest sample) and the Hi-Z build samples that. MAX is optional in VK_KHR_depth_stencil_resolve (core
+	//     in 1.2; only SAMPLE_ZERO is required, and sample 0 may hold a nearer surface than the others, so it is never used
+	//     here), hence Capabilities::m_SupportsDepthResolveMax;
+	//   * SDL GPU can neither sample a multisampled texture nor resolve a depth target (SDL_gpu.c refuses both), and some
+	//     devices lack MAX: there the view culls by the frustum alone.
+	// The Hi-Z build is the renderer's only reader of depth, so no pass ever samples the multisampled depth.
+	bool AllowsOcclusion(SceneFrame& frame)
+	{
+		render::Renderer& renderer = frame.m_Renderer;
+
+		if (renderer.m_SampleCount == render::SINGLE_SAMPLE || frame.m_Device.m_Capabilities.m_SupportsDepthResolveMax)
+		{
+			return true;
+		}
+
+		if (!renderer.m_HasReportedOcclusionSampleCount)
+		{
+			constexpr const char* MESSAGE = "render: occlusion at %u samples needs a MAX depth resolve: frustum only";
+			CORE_LOG_WARNING(MESSAGE, renderer.m_SampleCount);
+			renderer.m_HasReportedOcclusionSampleCount = true;
+		}
+
+		return false;
+	}
 
 	// Chooses the culling path and the instance record of this frame.
 	void ChooseFramePath(SceneFrame& frame)
@@ -337,7 +371,7 @@ namespace
 
 		renderer.m_DidLastFrameUseGpuCulling = frame.m_UsesGpuCulling;
 
-		frame.m_UsesOcclusion = frame.m_UsesGpuCulling && renderer.m_Occlusion.m_IsEnabled;
+		frame.m_UsesOcclusion = frame.m_UsesGpuCulling && renderer.m_Occlusion.m_IsEnabled && AllowsOcclusion(frame);
 		// The CPU path's view: the caller's plus the level-of-detail inputs (the same projection scale as GPUCuller.cpp).
 		frame.m_CpuCullView.m_Meshes = &frame.m_Meshes;
 		frame.m_CpuCullView.m_LodMaxErrorPixels = renderer.m_CpuLodMaxErrorPixels;
@@ -1141,7 +1175,15 @@ namespace
 			RunDrawList(renderer.m_DrawStream, sink);
 		}
 
-		if (drawsParticles && renderer.m_Particles != nullptr)
+		// A particle pipeline made for another sample count cannot draw in this pass (CreateParticles' sampleCount).
+		const bool hasMatchingParticles =
+			renderer.m_Particles != nullptr && renderer.m_Particles->m_SampleCount == renderer.m_SampleCount;
+
+		// maybe unused: the assert compiles to nothing in a release build
+		[[maybe_unused]] constexpr const char* PARTICLES_MESSAGE = "particles are created with the renderer's sample count";
+		CORE_ASSERT_MESSAGE(renderer.m_Particles == nullptr || hasMatchingParticles, PARTICLES_MESSAGE);
+
+		if (drawsParticles && hasMatchingParticles)
 		{
 			DrawParticles(*renderer.m_Particles, device, view.m_ViewProjection, view.m_CameraRight, view.m_CameraUp);
 		}
@@ -1190,6 +1232,91 @@ namespace
 		frame.m_Stats.m_TrianglesSubmitted = CountStreamTriangles(renderer.m_DrawStream, frame.m_Meshes);
 	}
 
+	// The colour and depth of a forward pass (the first creates them, a later phase loads them). With one sample it draws into
+	// the imported target. With more it draws into a multisampled colour and depth of the frame graph, and the colour is
+	// resolved into the target when the render pass ends. No pass samples either multisampled texture, so without occlusion
+	// compile leaves both DONT_CARE: with the transient tier a tile GPU keeps their samples in tile memory only (lazily
+	// allocated, FrameGraphExecutor.h), and only the resolved picture is written to memory. With occlusion the second phase
+	// loads them (so they are stored), and the first phase also resolves its depth with MAX into a single-sample depth that
+	// the Hi-Z build samples (AllowsOcclusion).
+	void DeclareForwardAttachments(SceneFrame& frame, render::FrameGraphPassBuilder& builder, bool isFirst)
+	{
+		const render::Renderer& renderer = frame.m_Renderer;
+		const u32 samples = renderer.m_SampleCount;
+		const bool isMultisampled = samples > render::SINGLE_SAMPLE;
+		const bool resolvesDepth = isFirst && isMultisampled && frame.m_UsesOcclusion;
+
+		if (isFirst && isMultisampled)
+		{
+			frame.m_MultisampleColor = CreateTransientTexture
+			(
+				builder,
+				{
+					.m_DebugName = "ColorMultisample",
+					.m_Width = renderer.m_Width,
+					.m_Height = renderer.m_Height,
+					.m_Format = render::TextureFormat::RGBA8, // the format of the target it is resolved into
+					.m_SampleCount = samples,
+				}
+			);
+		}
+
+		if (isFirst)
+		{
+			frame.m_Depth = CreateTransientTexture
+			(
+				builder,
+				{
+					.m_DebugName = "Depth",
+					.m_Width = renderer.m_Width,
+					.m_Height = renderer.m_Height,
+					.m_Format = render::TextureFormat::D32F,
+					.m_SampleCount = samples,
+				}
+			);
+		}
+
+		render::FrameGraphAttachmentDesc colorAttachment = { .m_KeepsContents = !isFirst,
+			.m_HasClear = isFirst };
+
+		for (u32 c = 0; c < 4; ++c)
+		{
+			colorAttachment.m_ClearValue.m_Value[c] = frame.m_View.m_ClearColor[c];
+		}
+
+		colorAttachment.m_ResolveTarget = isMultisampled ? frame.m_Target : render::FrameGraphTexture{};
+		render::WriteColorAttachment(builder, isMultisampled ? frame.m_MultisampleColor : frame.m_Target, colorAttachment);
+		render::FrameGraphAttachmentDesc depthAttachment = { .m_KeepsContents = !isFirst,
+			.m_HasClear = isFirst };
+
+		depthAttachment.m_ClearValue.m_Value[0] = 1.0f;
+
+		if (resolvesDepth)
+		{
+			frame.m_ResolvedDepth = CreateTransientTexture
+			(
+				builder,
+				{
+					.m_DebugName = "DepthResolved",
+					.m_Width = renderer.m_Width,
+					.m_Height = renderer.m_Height,
+					.m_Format = render::TextureFormat::D32F,
+				}
+			);
+
+			depthAttachment.m_ResolveTarget = frame.m_ResolvedDepth;
+			depthAttachment.m_ResolveMode = render::ResolveMode::MAX; // forward Z: the farthest sample, conservative
+		}
+
+		render::WriteDepthAttachment(builder, frame.m_Depth, depthAttachment);
+	}
+
+	// The depth the Hi-Z build reduces: the MAX-resolved depth under MSAA, otherwise the forward pass's own depth.
+	render::FrameGraphTexture HizSourceDepth(const SceneFrame& frame)
+	{
+		return render::IsValid(frame.m_ResolvedDepth) ? frame.m_ResolvedDepth : frame.m_Depth;
+	}
+
 	// Declares the attachments and reads of a forward pass; `phaseSet` -1 = the CPU stream, otherwise the output set of the
 	// GPU culling phase this pass draws.
 	void DeclareForwardPass(
@@ -1206,36 +1333,7 @@ namespace
 			"a phase draws one of the cull output sets"
 		);
 
-		const render::Renderer& renderer = frame.m_Renderer;
-		render::FrameGraphAttachmentDesc colorAttachment = { .m_KeepsContents = !isFirst,
-			.m_HasClear = isFirst };
-
-		for (u32 c = 0; c < 4; ++c)
-		{
-			colorAttachment.m_ClearValue.m_Value[c] = frame.m_View.m_ClearColor[c];
-		}
-
-		render::WriteColorAttachment(builder, frame.m_Target, colorAttachment);
-
-		if (isFirst)
-		{
-			frame.m_Depth = CreateTransientTexture
-			(
-				builder,
-				{
-					.m_DebugName = "Depth",
-					.m_Width = renderer.m_Width,
-					.m_Height = renderer.m_Height,
-					.m_Format = render::TextureFormat::D32F,
-				}
-			);
-		}
-
-		render::FrameGraphAttachmentDesc depthAttachment = { .m_KeepsContents = !isFirst,
-			.m_HasClear = isFirst };
-
-		depthAttachment.m_ClearValue.m_Value[0] = 1.0f;
-		render::WriteDepthAttachment(builder, frame.m_Depth, depthAttachment);
+		DeclareForwardAttachments(frame, builder, isFirst);
 
 		for (const render::FrameGraphBuffer input : { frame.m_InstancesBuffer,
 													  frame.m_MaterialsBuffer,
@@ -1375,7 +1473,7 @@ namespace
 			[&frame, firstLevel, passLevelCount](render::FrameGraphPassBuilder& builder)
 			{
 				render::SetPassType(builder, render::FrameGraphPassType::COMPUTE);
-				SampleTexture(builder, firstLevel == 0 ? frame.m_Depth : frame.m_HizLevels[firstLevel - 1]);
+				SampleTexture(builder, firstLevel == 0 ? HizSourceDepth(frame) : frame.m_HizLevels[firstLevel - 1]);
 
 				for (u32 level = firstLevel; level < firstLevel + passLevelCount; ++level)
 				{
@@ -1414,7 +1512,11 @@ namespace
 				RecordHizPass
 				(
 					renderer.m_GpuCuller,
-					render::ResolveGraphTexture(context, firstLevel == 0 ? frame.m_Depth : frame.m_HizLevels[firstLevel - 1]),
+					render::ResolveGraphTexture
+					(
+						context,
+						firstLevel == 0 ? HizSourceDepth(frame) : frame.m_HizLevels[firstLevel - 1]
+					),
 					renderer.m_Width,
 					renderer.m_Height,
 					firstLevel,
@@ -1834,7 +1936,8 @@ namespace render
 		u32 width,
 		u32 height,
 		const render::ShaderBlobs& blobs,
-		const RenderContext& context
+		const RenderContext& context,
+		u32 requestedSampleCount
 	)
 	{
 		renderer = render::Renderer{};
@@ -1842,6 +1945,7 @@ namespace render
 		renderer.m_Context = context;
 		renderer.m_Width = width;
 		renderer.m_Height = height;
+		renderer.m_SampleCount = ChooseSampleCount(requestedSampleCount, device.m_Capabilities.m_AttachmentSampleCounts);
 		renderer.m_ColorTarget = CreatePreviewColorTarget(device, width, height);
 		renderer.m_VertexShader = CreateShader
 		(
@@ -1871,9 +1975,9 @@ namespace render
 			  .m_UniformBufferCount = 1 }
 		);
 
-		const render::GraphicsPipelineDesc pipeline =
-			MakeForwardPipelineDesc(renderer.m_VertexShader, renderer.m_FragmentShader);
+		render::GraphicsPipelineDesc pipeline = MakeForwardPipelineDesc(renderer.m_VertexShader, renderer.m_FragmentShader);
 
+		pipeline.m_SampleCount = renderer.m_SampleCount; // the packed copy below keeps it
 		renderer.m_Pipeline = render::CreateGraphicsPipeline(device, pipeline);
 		CreateBindlessPipeline(renderer, blobs);
 

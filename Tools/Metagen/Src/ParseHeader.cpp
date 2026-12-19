@@ -1390,14 +1390,25 @@ namespace metagen
 
 					// `MACRO(args) Type m_Name;` (an alignment or export macro before a member): a call in front of a type and a
 					// name is no parameter list. ClassifyMemberStart reports it, so the member is not lost without a word.
-					const bool isMacroPrefix =
-						afterGroup + 1 < close && scanIndex == SkipLeadingAttributes(begin, close) + 1 &&
-						m_Tokens[scanIndex - 1].m_Type == TokenType::IDENTIFIER &&
-						m_Tokens[afterGroup].m_Type == TokenType::IDENTIFIER &&
-						!IsFunctionQualifier(m_Tokens[afterGroup]) &&
-						(m_Tokens[afterGroup + 1].m_Type == TokenType::IDENTIFIER || m_Tokens[afterGroup + 1].Is("::") ||
-							m_Tokens[afterGroup + 1].Is('<') || m_Tokens[afterGroup + 1].Is('*') || m_Tokens[afterGroup + 1].Is('&') ||
-							m_Tokens[afterGroup + 1].Is("&&"));
+					const size_t firstMemberToken = SkipLeadingAttributes(begin, close);
+					const bool isFirstGroup = afterGroup + 1 < close && scanIndex == firstMemberToken + 1;
+					bool isMacroPrefix = false;
+
+					if (isFirstGroup)
+					{
+						const Token& macroName = m_Tokens[scanIndex - 1];
+						const Token& groupFollower = m_Tokens[afterGroup];
+						const Token& followerNext = m_Tokens[afterGroup + 1];
+						const bool isNameStart =
+							followerNext.m_Type == TokenType::IDENTIFIER || followerNext.Is("::") || followerNext.Is('<');
+
+						const bool isTypeSuffix = followerNext.Is('*') || followerNext.Is('&') || followerNext.Is("&&");
+						const bool isTypeToken =
+							groupFollower.m_Type == TokenType::IDENTIFIER && !IsFunctionQualifier(groupFollower);
+
+						isMacroPrefix =
+							macroName.m_Type == TokenType::IDENTIFIER && isTypeToken && (isNameStart || isTypeSuffix);
+					}
 
 					if (!hasAssignment && angleDepth == 0 && !hasParenthesis && !isDeclarationSpecifier && !isMacroPrefix)
 					{
@@ -1589,13 +1600,15 @@ namespace metagen
 			return false;
 		}
 
-		// True for `union { ... };` (or struct / class) with no name and no declarator and no `skip`: its members would become members
-		// of the enclosing struct, which the reflection cannot express.
+		// True for `union { ... };` (or struct / class) with no name and no declarator and no `skip`: its members would become
+		// members of the enclosing struct, which the reflection cannot express.
 		bool HeaderParser::IsAnonymousRecord(size_t typeStart, size_t end, const std::vector<Attribute>& pending) const
 		{
 			const Token& first = m_Tokens[typeStart];
 
-			if (!(first.Is("union") || first.Is("struct") || first.Is("class")) || typeStart + 1 >= end)
+			const bool isRecordKeyword = first.Is("union") || first.Is("struct") || first.Is("class");
+
+			if (!isRecordKeyword || typeStart + 1 >= end)
 			{
 				return false;
 			}
@@ -1603,7 +1616,17 @@ namespace metagen
 			// `union alignas(16) { ... };` and `struct [[attr]] { ... };` are anonymous too: the brace follows the attributes.
 			const size_t brace = SkipLeadingAttributes(typeStart + 1, end);
 
-			if (brace >= end || !m_Tokens[brace].Is('{') || FindClosingBracket(brace) + 1 < end)
+			if (brace >= end)
+			{
+				return false;
+			}
+
+			if (!m_Tokens[brace].Is('{'))
+			{
+				return false;
+			}
+
+			if (FindClosingBracket(brace) + 1 < end)
 			{
 				return false;
 			}
@@ -1649,7 +1672,8 @@ namespace metagen
 				(
 					first,
 					"anonymous " + std::string(first.m_Text) + " in " + declaration.m_Name +
-						": its members would join the struct and metagen cannot reflect them; name the type and declare a member of it, or tag it skip"
+						": its members would join the struct and metagen cannot reflect them; "
+						"name the type and declare a member of it, or tag it skip"
 				);
 
 				return MemberStatus::FINISHED;
@@ -1695,7 +1719,9 @@ namespace metagen
 			// A member cannot start with `name(`: a macro call before the type (ScanMemberExtent let it through as data).
 			const Token& head = m_Tokens[typeStart];
 
-			if (head.m_Type == TokenType::IDENTIFIER && typeStart + 1 < end && m_Tokens[typeStart + 1].Is('('))
+			const bool isCallStart = typeStart + 1 < end && m_Tokens[typeStart + 1].Is('(');
+
+			if (head.m_Type == TokenType::IDENTIFIER && isCallStart)
 			{
 				ReportError
 				(

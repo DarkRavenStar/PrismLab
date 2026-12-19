@@ -40,6 +40,20 @@ namespace
 		}                                                                  \
 	} while (false)
 
+	// One source line per element, so the test headers read as a column (adjacent string literals would be aligned with spaces).
+	std::string JoinLines(const std::vector<std::string>& lines)
+	{
+		std::string joined;
+
+		for (const std::string& line : lines)
+		{
+			joined += line;
+			joined += '\n';
+		}
+
+		return joined;
+	}
+
 	std::string ReadFileContents(const fs::path& path)
 	{
 		std::string text;
@@ -787,26 +801,34 @@ namespace
 		std::printf("fuzz: %d inputs x 2 parsers in %.0f ms\n", ITERATIONS, seconds * 1000.0);
 	}
 
-	// Members metagen cannot read are reported (Malformed/macro_prefix_member.h, anonymous_union_member.h); skip is the user's way to
-	// leave one out, and the members around them are still read.
+	// Members metagen cannot read are reported (Malformed/macro_prefix_member.h, anonymous_union_member.h); skip is the user's
+	// way to leave one out, and the members around them are still read.
 	void TestUnreadableMembers()
 	{
-		const metagen::FileModel skipped = metagen::ParseHeader
+		const std::vector<std::string> skippedLines =
+		{
+			"META_STRUCT()",
+			"struct A",
+			"{",
+			"    META_PROPERTY(skip)",
+			"    union { f32 m_X; u32 m_Bits; };",
+			"    META_PROPERTY(skip)",
+			"    GPU_ALIGN(16) f32 m_Tint;",
+			"    alignas(16) f32 m_Aligned = 0.0f;",
+			"    f32 Length() const;",
+			"    f32 m_After = 1.0f;",
+			"};",
+		};
+
+		const metagen::FileModel skipped = metagen::ParseHeader(JoinLines(skippedLines));
+
+		CHECK_FMT
 		(
-			"META_STRUCT()\n"
-			"struct A\n"
-			"{\n"
-			"    META_PROPERTY(skip)\n"
-			"    union { f32 m_X; u32 m_Bits; };\n"
-			"    META_PROPERTY(skip)\n"
-			"    GPU_ALIGN(16) f32 m_Tint;\n"
-			"    alignas(16) f32 m_Aligned = 0.0f;\n"
-			"    f32 Length() const;\n"
-			"    f32 m_After = 1.0f;\n"
-			"};\n"
+			skipped.m_Diagnostics.empty(),
+			"skip leaves a member out silently: %zu diagnostics",
+			skipped.m_Diagnostics.size()
 		);
 
-		CHECK_FMT(skipped.m_Diagnostics.empty(), "skip leaves a member out silently: %zu diagnostics", skipped.m_Diagnostics.size());
 		CHECK_FMT
 		(
 			skipped.m_Types.size() == 1 && skipped.m_Types[0].m_Fields.size() == 2 &&
@@ -814,37 +836,41 @@ namespace
 			"the other members are read"
 		);
 
-		const metagen::FileModel unreadable = metagen::ParseHeader
-		(
-			"META_STRUCT()\n"
-			"struct B\n"
-			"{\n"
-			"    GPU_ALIGN(16) f32 m_Tint;\n"
-			"    f32 m_After = 1.0f;\n"
-			"};\n"
-		);
+		const std::vector<std::string> unreadableLines =
+		{
+			"META_STRUCT()",
+			"struct B",
+			"{",
+			"    GPU_ALIGN(16) f32 m_Tint;",
+			"    f32 m_After = 1.0f;",
+			"};",
+		};
+
+		const metagen::FileModel unreadable = metagen::ParseHeader(JoinLines(unreadableLines));
 
 		CHECK_FMT(unreadable.m_Diagnostics.size() == 1, "one error for the macro member: %zu", unreadable.m_Diagnostics.size());
 
 		// Pointer and reference members behind a macro, and an anonymous union with its own attributes, are reported one by one.
-		const metagen::FileModel shapes = metagen::ParseHeader
-		(
-			"META_STRUCT()\n"
-			"struct C\n"
-			"{\n"
-			"    GPU_ALIGN(16) f32* m_Pointer = nullptr;\n"
-			"    GPU_ALIGN(16) Vec4& m_Reference;\n"
-			"    GPU_ALIGN(16) Vec4&& m_Moved;\n"
-			"    union alignas(16) { f32 m_Z; };\n"
-			"    f32 m_After = 1.0f;\n"
-			"};\n"
-		);
+		const std::vector<std::string> shapesLines =
+		{
+			"META_STRUCT()",
+			"struct C",
+			"{",
+			"    GPU_ALIGN(16) f32* m_Pointer = nullptr;",
+			"    GPU_ALIGN(16) Vec4& m_Reference;",
+			"    GPU_ALIGN(16) Vec4&& m_Moved;",
+			"    union alignas(16) { f32 m_Z; };",
+			"    f32 m_After = 1.0f;",
+			"};",
+		};
+
+		const metagen::FileModel shapes = metagen::ParseHeader(JoinLines(shapesLines));
 
 		CHECK_FMT(shapes.m_Diagnostics.size() == 4, "four errors: %zu", shapes.m_Diagnostics.size());
 	}
 
-	// Writes that fail are reported: a depfile or stamp that cannot be written fails the run (a stale depfile hides a new header from
-	// the build system), a cache that cannot be written only warns. A folder where the file should be makes the write fail.
+	// Writes that fail are reported: a depfile or stamp that cannot be written fails the run (a stale depfile hides a new header
+	// from the build system), a cache that cannot be written only warns. A folder where the file should be makes the write fail.
 	void TestWriteFailures(const fs::path& goldenDirectory)
 	{
 		const fs::path root = fs::temp_directory_path() /

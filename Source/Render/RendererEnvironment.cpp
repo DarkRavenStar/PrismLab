@@ -99,6 +99,7 @@ namespace
 			render::MakeBindlessForwardPipelineDesc(renderer.m_BindlessVertexShader, environment.m_BindlessSurfaceShader);
 
 		surface.m_DebugName = usesAddresses ? "forwardEnvironmentBindlessAddress" : "forwardEnvironmentBindlessHeap";
+		surface.m_SampleCount = renderer.m_SampleCount;
 		environment.m_BindlessSurfacePipeline = render::CreateGraphicsPipeline(device, surface);
 	}
 
@@ -132,6 +133,7 @@ namespace
 			render::MakeForwardPipelineDesc(renderer.m_VertexShader, environment.m_SurfaceShader);
 
 		surface.m_DebugName = "forwardEnvironment";
+		surface.m_SampleCount = renderer.m_SampleCount; // drawn in the forward passes, like the sky below
 		environment.m_SurfacePipeline = render::CreateGraphicsPipeline(device, surface);
 
 		// Drawn first in the forward pass, so the geometry covers it: it neither tests nor writes the pass's depth.
@@ -142,6 +144,7 @@ namespace
 		sky.m_IsDepthTestEnabled = false;
 		sky.m_IsDepthWriteEnabled = false;
 		sky.m_IsBackFaceCullingEnabled = false;
+		sky.m_SampleCount = renderer.m_SampleCount;
 		environment.m_SkyPipeline = render::CreateGraphicsPipeline(device, sky);
 		CreateBindlessSurfacePipeline(renderer, directory);
 

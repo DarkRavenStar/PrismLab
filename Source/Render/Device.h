@@ -23,6 +23,7 @@
 #include "IndexData.h"
 #include "RenderFormat.h"
 #include "ResourceState.h"
+#include "SampleCount.h"
 
 #include "Core/Allocator.h"
 #include "Core/BasicTypes.h"
@@ -118,6 +119,7 @@ namespace render
 		u32 m_MipLevels = 1;
 		TextureFormat m_Format = TextureFormat::NONE;
 		TextureType m_Type = TextureType::TEXTURE_2D;
+		u32 m_SampleCount = SINGLE_SAMPLE; // TextureDesc::m_SampleCount
 	};
 
 	enum class ShaderStage : u8
@@ -208,6 +210,12 @@ namespace render
 		// An attachment that is never stored, sampled or read back (it lives inside one render pass): on native Vulkan with the
 		// `transient` tier it gets lazily allocated memory, so a tile GPU may keep it in tile memory only.
 		bool m_IsTransient = false;
+		// Samples per pixel (SampleCount.h; one of Capabilities::m_AttachmentSampleCounts). Above SINGLE_SAMPLE the texture
+		// is a multisampled colour or depth attachment: 2D, one mip, never sampled, read back or uploaded to. Its pixels reach
+		// a single-sample texture through a resolve at the end of a render pass (ColorAttachment::m_ResolveTexture,
+		// DepthAttachment::m_ResolveTexture). With
+		// m_IsTransient as well (its samples never leave the pass) a tile GPU keeps them in tile memory only.
+		u32 m_SampleCount = SINGLE_SAMPLE;
 	};
 
 	// Both blobs are given; the one matching the device's backend is used (SPIR-V for Vulkan, DXIL for Direct3D 12).
@@ -296,6 +304,8 @@ namespace render
 		// Native Vulkan with the `bindless` tier only: the layout is the global descriptor heap (set 0) plus PUSH_CONSTANT_BYTES
 		// of push constants, instead of the per-stage sets. Creation fails without the tier; callers keep a compat pipeline.
 		bool m_IsBindless = false;
+		// Samples per pixel of the render passes it draws in: the TextureDesc::m_SampleCount of their attachments.
+		u32 m_SampleCount = SINGLE_SAMPLE;
 	};
 
 	// ------------------------------------------------------------------------------------------------ backends and tiers
@@ -363,6 +373,14 @@ namespace render
 		bool m_SupportsBC4 = false; // BC4 unorm
 		bool m_SupportsAstc4x4 = false; // ASTC 4x4 unorm and sRGB (LDR)
 		bool m_SupportsIndirectDraw = true; // multi-draw indirect with a CPU count (both backends)
+		// Sample counts an RGBA8 colour target and a D32F depth target can both have (SampleCount.h: the bit of a count is the
+		// count). Native Vulkan: framebufferColorSampleCounts & framebufferDepthSampleCounts; SDL GPU:
+		// SDL_GPUTextureSupportsSampleCount for both formats. SINGLE_SAMPLE is always in it.
+		u32 m_AttachmentSampleCounts = SINGLE_SAMPLE;
+		// A multisampled depth attachment can be resolved with ResolveMode::MAX (DepthAttachment::m_ResolveTexture). Native
+		// Vulkan only: VkPhysicalDeviceVulkan12Properties::supportedDepthResolveModes has VK_RESOLVE_MODE_MAX_BIT (only
+		// SAMPLE_ZERO is required). SDL GPU cannot resolve depth at all, so it is false there.
+		bool m_SupportsDepthResolveMax = false;
 	};
 
 	inline bool HasTier(const Capabilities& capabilities, u32 tierBit)
@@ -672,6 +690,10 @@ namespace render
 		float m_ClearColor[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
 		LoadOp m_LoadOp = LoadOp::CLEAR;
 		StoreOp m_StoreOp = StoreOp::STORE;
+		// Not null: m_Texture is multisampled and its samples are averaged into this single-sample texture of the same format
+		// and size when the pass ends (Vulkan dynamic rendering's resolve attachment, SDL GPU's STOREOP_RESOLVE). Every pixel
+		// of it is written, so its old contents are never loaded. m_StoreOp still says whether the samples themselves are kept.
+		TextureHandle m_ResolveTexture = {};
 	};
 
 	struct DepthAttachment
@@ -680,6 +702,11 @@ namespace render
 		float m_ClearDepth = 1.0f;
 		LoadOp m_LoadOp = LoadOp::CLEAR;
 		StoreOp m_StoreOp = StoreOp::DONT_CARE;
+		// Not null: m_Texture is multisampled and its samples are resolved with m_ResolveMode into this single-sample depth
+		// texture of the same format and size when the pass ends (native Vulkan with Capabilities::m_SupportsDepthResolveMax
+		// only; refused elsewhere). Every pixel of it is written. m_StoreOp still says whether the samples themselves are kept.
+		TextureHandle m_ResolveTexture = {};
+		ResolveMode m_ResolveMode = ResolveMode::MAX; // the only depth mode supported
 	};
 
 	struct RenderPassDesc

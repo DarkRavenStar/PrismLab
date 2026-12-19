@@ -72,6 +72,8 @@ namespace
 				{
 					mark(attachment.m_Texture);
 				}
+
+				mark(attachment.m_ResolveTarget); // the resolve writes it to memory (an invalid handle marks nothing)
 			}
 
 			if (group.m_HasDepth &&
@@ -80,25 +82,41 @@ namespace
 			{
 				mark(group.m_DepthAttachment.m_Texture);
 			}
+
+			if (group.m_HasDepth)
+			{
+				mark(group.m_DepthAttachment.m_ResolveTarget); // the depth resolve writes it to memory (invalid: nothing)
+			}
 		}
 	}
 
 	constexpr u64 NOT_IN_BLOCK = ~0ull;
 
 	// The device texture of a pool slot. Depth is sampled (the Hi-Z build reads it) and R32F is a compute storage texture (the Hi-Z
-	// levels) unless the slot is transient: lazily allocated memory allows attachment usage only.
+	// levels) unless the slot is transient: lazily allocated memory allows attachment usage only. A multisampled slot is an
+	// attachment only on every backend (compile refuses any other use of it).
 	render::TextureDesc MakeSlotTextureDesc(const char* debugName, const render::FrameGraphTextureDesc& want, bool isTransient)
 	{
+		const bool isSingleSample = want.m_SampleCount == render::SINGLE_SAMPLE;
+
 		return
 		{
 			.m_DebugName = debugName,
 			.m_Width = want.m_Width,
 			.m_Height = want.m_Height,
 			.m_Format = want.m_Format,
-			.m_IsSampledDepth = IsDepthFormat(want.m_Format) && !isTransient,
-			.m_IsComputeWritable = want.m_Format == render::TextureFormat::R32F,
+			.m_IsSampledDepth = IsDepthFormat(want.m_Format) && !isTransient && isSingleSample,
+			.m_IsComputeWritable = want.m_Format == render::TextureFormat::R32F && isSingleSample,
 			.m_IsTransient = isTransient,
+			.m_SampleCount = want.m_SampleCount,
 		};
+	}
+
+	// Whether a pool texture made for `have` serves a slot that now wants `want` (names do not count).
+	bool IsSameSlotTexture(const render::FrameGraphTextureDesc& have, const render::FrameGraphTextureDesc& want)
+	{
+		return have.m_Width == want.m_Width && have.m_Height == want.m_Height && have.m_Format == want.m_Format &&
+			have.m_SampleCount == want.m_SampleCount;
 	}
 
 	render::TextureHandle FindGPUTexture(
@@ -199,8 +217,7 @@ namespace
 		{
 			const render::FrameGraphTextureDesc& have = gpuPool.m_Descs[slotIndex];
 			const render::FrameGraphTextureDesc& want = pool.m_Slots[slotIndex].m_Desc;
-			isSame = offsets[slotIndex] == NOT_IN_BLOCK ||
-				(have.m_Width == want.m_Width && have.m_Height == want.m_Height && have.m_Format == want.m_Format);
+			isSame = offsets[slotIndex] == NOT_IN_BLOCK || IsSameSlotTexture(have, want);
 		}
 
 		return isSame;
@@ -478,8 +495,7 @@ namespace render
 			const render::FrameGraphTextureDesc& want = slot.m_Desc;
 			const render::FrameGraphTextureDesc& have = gpuPool.m_Descs[slotIndex];
 			const u8 isTransient = needsMemory[slotIndex] == 0 ? 1 : 0;
-			const bool matches = !core::IsNullHandle(gpuPool.m_Textures[slotIndex]) && have.m_Width == want.m_Width &&
-				have.m_Height == want.m_Height && have.m_Format == want.m_Format &&
+			const bool matches = !core::IsNullHandle(gpuPool.m_Textures[slotIndex]) && IsSameSlotTexture(have, want) &&
 				gpuPool.m_IsTransient[slotIndex] == isTransient;
 
 			if (!matches)
@@ -560,6 +576,8 @@ namespace render
 
 			color.m_LoadOp = a.m_LoadOp;
 			color.m_StoreOp = a.m_StoreOp;
+			color.m_ResolveTexture = render::IsValid(a.m_ResolveTarget) ? FindGPUTexture(graph, gpuPool, a.m_ResolveTarget)
+																		: render::TextureHandle{};
 		}
 
 		passDesc.m_HasDepth = group.m_HasDepth;
@@ -571,6 +589,11 @@ namespace render
 			passDesc.m_Depth.m_ClearDepth = group.m_DepthAttachment.m_ClearValue.m_Value[0];
 			passDesc.m_Depth.m_LoadOp = group.m_DepthAttachment.m_LoadOp;
 			passDesc.m_Depth.m_StoreOp = group.m_DepthAttachment.m_StoreOp;
+			const render::FrameGraphTexture depthResolve = group.m_DepthAttachment.m_ResolveTarget;
+			passDesc.m_Depth.m_ResolveTexture =
+				render::IsValid(depthResolve) ? FindGPUTexture(graph, gpuPool, depthResolve) : render::TextureHandle{};
+
+			passDesc.m_Depth.m_ResolveMode = group.m_DepthAttachment.m_ResolveMode;
 		}
 
 		return passDesc;

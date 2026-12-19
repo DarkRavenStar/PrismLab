@@ -9,6 +9,10 @@
 //   * from the third frame of a static view on, the history holds only the not-hidden instances: drawn + occluded = the CPU's
 //     frustum-visible count, exactly (a repeat after a turn too, as the history of the frame before is the same view);
 //   * every frame after the first: occluded > 0 (the test does cull), drawn between "frustum - occluded" and "frustum".
+// All of it runs at one sample and again at 4 samples: there the pyramid is built from the depth resolved with MAX (native
+// Vulkan with the mode, printed at start); without the mode the 4-sample view must cull by the frustum alone. With the mode
+// a targeted case follows: a cube seen only through a wall gap narrower than a pixel, through two of the four samples, must
+// stay drawn (CheckSubPixelGap; a SAMPLE_ZERO or MIN resolve would cull it).
 // Before the frames, the pyramid alone: for depth buffers of odd and even sizes up to full 11- and 12-level chains, every
 // level the
 // compute kernel builds (Shaders/Hiz.hlsl, HIZ_LEVELS_PER_PASS levels per dispatch) equals the CPU's (BuildHizPyramid) byte for
@@ -357,13 +361,14 @@ namespace
 		render::Device& device,
 		const char* shaderDirectory,
 		bool usesOcclusion,
-		const render::RenderContext& context
+		const render::RenderContext& context,
+		u32 sampleCount
 	)
 	{
 		render::ShaderBlobs blobs;
 
 		if (!render::LoadShaderBlobs(shaderDirectory, render::UsesSpirvShaders(device), blobs) ||
-			!render::CreateRenderer(renderer, device, IMAGE_SIZE, IMAGE_SIZE, blobs, context) ||
+			!render::CreateRenderer(renderer, device, IMAGE_SIZE, IMAGE_SIZE, blobs, context, sampleCount) ||
 			!render::EnableGPUCulling(renderer, shaderDirectory))
 		{
 			return false;
@@ -425,6 +430,318 @@ namespace
 
 		return result;
 	}
+
+	struct Step
+	{
+		f32 m_Yaw;
+		bool m_IsRepeat; // same view as the frame before
+	};
+
+	// Turn the camera: frame 0 is the empty history, frames 1 and 2 repeat frame 1's view, then the view turns on.
+	std::vector<Step> MakeSteps()
+	{
+		std::vector<Step> steps =
+		{
+			{ .m_Yaw = 0.0f, .m_IsRepeat = false },
+			{ .m_Yaw = 0.0f, .m_IsRepeat = true },
+			{ .m_Yaw = 0.0f, .m_IsRepeat = true },
+		};
+
+		for (u32 i = 1; i <= TURN_FRAME_COUNT; ++i)
+		{
+			steps.push_back({ .m_Yaw = 0.14f * static_cast<f32>(i), .m_IsRepeat = false });
+		}
+
+		steps.push_back({ .m_Yaw = 0.14f * TURN_FRAME_COUNT, .m_IsRepeat = true });
+
+		return steps;
+	}
+
+	// Renders the turning frames with a frustum-only and an occluding renderer at `sampleCount` and checks that the pictures
+	// match and the statistics add up. `expectsOcclusion` false: the occluding renderer must fall back to the frustum alone
+	// (a multisampled view on a device without a MAX depth resolve) and report nothing occluded.
+	void CheckOcclusionAgainstFrustum(
+		render::Device& device,
+		const char* shaderDirectory,
+		const render::RenderContext& renderContext,
+		OcclusionScene& scene,
+		u32 sampleCount,
+		bool expectsOcclusion
+	)
+	{
+		render::Renderer plain;
+		render::Renderer occluding;
+		const bool isPlainMade = MakeRenderer(plain, device, shaderDirectory, false, renderContext, sampleCount);
+		const bool isOccludingMade = MakeRenderer(occluding, device, shaderDirectory, true, renderContext, sampleCount);
+		Check(isPlainMade && isOccludingMade, "renderers with and without occlusion culling created");
+
+		if (!isPlainMade || !isOccludingMade)
+		{
+			render::DestroyRenderer(occluding);
+			render::DestroyRenderer(plain);
+
+			return;
+		}
+
+		Check
+		(
+			plain.m_SampleCount == sampleCount && occluding.m_SampleCount == sampleCount,
+			"both renderers took the sample count asked for"
+		);
+
+		const std::vector<Step> steps = MakeSteps();
+		bool isEveryPictureEqual = true;
+		bool isEveryFrameCulling = true;
+		bool isNothingOccluded = true;
+		bool areCountsConsistent = true;
+		bool isIdentityExact = true;
+		bool isFirstFrameDrawingAll = true;
+		u32 totalOccluded = 0;
+		u32 totalDrawn = 0;
+		u32 totalFrustum = 0;
+		f64 worstMean = 0.0;
+		f64 worstOffShare = 0.0;
+
+		for (u32 frame = 0; frame < static_cast<u32>(steps.size()); ++frame)
+		{
+			const FrameResult reference = RenderFrame(plain, scene, steps[frame].m_Yaw);
+			const FrameResult test = RenderFrame(occluding, scene, steps[frame].m_Yaw);
+			Check(reference.m_Ok && test.m_Ok, "both frames render");
+			// The two paths order a mesh's instances differently (atomics), so exact depth ties may resolve differently on a
+			// few edge pixels.
+			const render::gputest::PictureDifference difference =
+				render::gputest::ComparePictures(reference.m_Image, test.m_Image, CLEAR_DIFFERENCE);
+
+			const f64 mean = difference.m_Mean;
+			const f64 offShare = difference.m_BadFraction;
+			worstMean = std::max(worstMean, mean);
+			worstOffShare = std::max(worstOffShare, offShare);
+			const render::FrameStats& s = test.m_Stats;
+			std::printf
+			(
+				"    frame %u yaw %.2f: frustum %u (reference %u), drawn %u, occluded %u, compute passes %u, mean diff "
+				"%.3f, off %.4f %%\n",
+				frame,
+				steps[frame].m_Yaw,
+				test.m_FrustumCount,
+				reference.m_Stats.m_InstancesVisible,
+				s.m_InstancesVisible,
+				s.m_InstancesOccluded,
+				s.m_ComputePasses,
+				mean,
+				offShare * 100.0
+			);
+
+			isEveryPictureEqual &= mean < 0.5 && offShare < 0.001;
+			isEveryFrameCulling &= frame == 0 || s.m_InstancesOccluded > 0;
+			isNothingOccluded &= s.m_InstancesOccluded == 0;
+			areCountsConsistent &= reference.m_Stats.m_InstancesVisible == test.m_FrustumCount;
+			areCountsConsistent &= s.m_InstancesVisible + s.m_InstancesOccluded >= test.m_FrustumCount &&
+				s.m_InstancesVisible <= test.m_FrustumCount;
+
+			if (frame == 0)
+			{
+				isFirstFrameDrawingAll &= s.m_InstancesVisible == test.m_FrustumCount && s.m_InstancesOccluded == 0;
+			}
+			else if (steps[frame].m_IsRepeat && frame >= 2)
+			{
+				isIdentityExact &= s.m_InstancesVisible + s.m_InstancesOccluded == test.m_FrustumCount;
+			}
+
+			totalOccluded += s.m_InstancesOccluded;
+			totalDrawn += s.m_InstancesVisible;
+			totalFrustum += test.m_FrustumCount;
+		}
+
+		Check(isEveryPictureEqual, "every picture equals the frustum-only picture (nothing visible was culled)");
+
+		std::printf
+		(
+			"    worst mean difference %.3f, worst share of clearly different pixels %.4f %%\n",
+			worstMean,
+			worstOffShare * 100.0
+		);
+
+		Check
+		(
+			areCountsConsistent,
+			"drawn instances lie between 'frustum - occluded' and 'frustum', and match the CPU's frustum count"
+		);
+
+		Check(isFirstFrameDrawingAll, "frame 0 (no history, no depth yet) draws everything in the frustum and hides nothing");
+
+		Check
+		(
+			isIdentityExact,
+			"repeated frames from the third of a static view: drawn + occluded equals the frustum-visible count exactly"
+		);
+
+		std::printf("    over all frames: frustum %u, drawn %u, occluded %u\n", totalFrustum, totalDrawn, totalOccluded);
+
+		if (expectsOcclusion)
+		{
+			Check(isEveryFrameCulling, "the test culls: every frame after the first has occluded instances");
+			Check(totalDrawn < totalFrustum, "with occlusion fewer instances are drawn than the frustum alone passes");
+		}
+		else
+		{
+			Check(isNothingOccluded, "no MAX depth resolve here: the multisampled view falls back to the frustum alone");
+		}
+
+		render::DestroyRenderer(occluding);
+		render::DestroyRenderer(plain);
+	}
+
+	// The sub-pixel gap case: a wall that fills the picture has a vertical gap narrower than a pixel, placed inside one pixel
+	// column so that two of the four standard sample positions (x 0.625 and 0.875 of the pixel) see through it and the other
+	// two (x 0.125 and 0.375, sample 0 among them) and the pixel centre do not. A red cube behind the wall shows only through
+	// those samples. The depth the pyramid reads must keep them: with MAX the gap pixels hold the cube's depth, so it stays
+	// drawn; SAMPLE_ZERO or MIN would hand the pyramid the wall's depth there and cull the cube.
+	constexpr u32 GAP_COLUMN = 100; // the pixel column the gap crosses
+	constexpr f32 GAP_START = 0.56f; // the gap in that column, as a fraction of the pixel
+	constexpr f32 GAP_END = 0.94f;
+	constexpr f32 GAP_WALL_DISTANCE = 5.0f;
+	constexpr f32 GAP_WALL_HALF_SIZE = 10.0f; // wider and higher than the view at GAP_WALL_DISTANCE
+	constexpr f32 GAP_WALL_THICKNESS = 0.002f; // thin, so the gap's edges project from one depth
+	constexpr f32 GAP_CUBE_DISTANCE = 20.0f;
+	constexpr f32 GAP_CUBE_SIZE = 1.5f;
+	constexpr f32 GAP_HIDDEN_CUBE_X = -3.0f; // a second cube far from the gap: wholly behind the wall, so it is culled
+	constexpr u32 GAP_FRAME_COUNT = 4; // the history settles in the third frame; the last is checked
+	// a pixel shows the red cube when its red channel exceeds its green by more than this (the wall is grey)
+	constexpr i32 RED_EXCESS = 16;
+	constexpr u32 RGBA_BYTES = 4;
+
+	// The world x at `distance` in front of the yaw-0 camera that lands on framebuffer x `pixelX` (x is linear in ndc there).
+	f32 WorldXForPixel(const core::Mat4& camera, f32 distance, f32 pixelX)
+	{
+		const core::Vec3 zero =
+		{
+			.x = 0.0f,
+			.y = 0.0f,
+			.z = -distance,
+		};
+
+		const core::Vec3 one =
+		{
+			.x = 1.0f,
+			.y = 0.0f,
+			.z = -distance,
+		};
+
+		const f32 ndcAtZero = core::ProjectPoint(camera, zero).x;
+		const f32 ndcAtOne = core::ProjectPoint(camera, one).x;
+		const f32 ndc = pixelX / static_cast<f32>(IMAGE_SIZE) * 2.0f - 1.0f;
+
+		return (ndc - ndcAtZero) / (ndcAtOne - ndcAtZero);
+	}
+
+	void BuildGapScene(OcclusionScene& scene, const core::Mat4& camera)
+	{
+		scene.m_Meshes = render::CreateMeshTable();
+		scene.m_Materials = render::CreateMaterialTable();
+		scene.m_Instances = {};
+		const render::MeshHandle cube = render::AddMesh(scene.m_Meshes, render::MakeMesh(render::MeshShape::CUBE));
+		render::MaterialRecord wallMaterial;
+		wallMaterial.m_BaseColor[0] = 0.5f;
+		wallMaterial.m_BaseColor[1] = 0.5f;
+		wallMaterial.m_BaseColor[2] = 0.5f;
+		render::MaterialRecord redMaterial;
+		redMaterial.m_BaseColor[0] = 0.9f;
+		redMaterial.m_BaseColor[1] = 0.1f;
+		redMaterial.m_BaseColor[2] = 0.1f;
+		const render::MaterialHandle wall = render::AddMaterial(scene.m_Materials, wallMaterial);
+		const render::MaterialHandle red = render::AddMaterial(scene.m_Materials, redMaterial);
+		const f32 gapLeft = WorldXForPixel(camera, GAP_WALL_DISTANCE, static_cast<f32>(GAP_COLUMN) + GAP_START);
+		const f32 gapRight = WorldXForPixel(camera, GAP_WALL_DISTANCE, static_cast<f32>(GAP_COLUMN) + GAP_END);
+		const f32 wallSize = 2.0f * GAP_WALL_HALF_SIZE;
+		const f32 leftWidth = gapLeft + GAP_WALL_HALF_SIZE;
+		const f32 rightWidth = GAP_WALL_HALF_SIZE - gapRight;
+		const f32 cubeX = WorldXForPixel(camera, GAP_CUBE_DISTANCE, static_cast<f32>(GAP_COLUMN) + 0.5f);
+		// the two halves of the wall, the cube seen through the gap, the hidden cube
+		const core::Affine boxes[] =
+		{
+			MakeBox(gapLeft - 0.5f * leftWidth, 0.0f, -GAP_WALL_DISTANCE, leftWidth, wallSize, GAP_WALL_THICKNESS),
+			MakeBox(gapRight + 0.5f * rightWidth, 0.0f, -GAP_WALL_DISTANCE, rightWidth, wallSize, GAP_WALL_THICKNESS),
+			MakeBox(cubeX, 0.0f, -GAP_CUBE_DISTANCE, GAP_CUBE_SIZE, GAP_CUBE_SIZE, GAP_CUBE_SIZE),
+			MakeBox(GAP_HIDDEN_CUBE_X, 0.0f, -GAP_CUBE_DISTANCE, GAP_CUBE_SIZE, GAP_CUBE_SIZE, GAP_CUBE_SIZE),
+		};
+
+		for (u32 i = 0; i < std::size(boxes); ++i)
+		{
+			render::AddInstance
+			(
+				scene.m_Instances,
+				scene.m_Meshes,
+				{
+					.m_Mesh = cube,
+					.m_Material = i < 2 ? wall : red,
+					.m_WorldFromLocal = boxes[i],
+				}
+			);
+		}
+	}
+
+	// Whether the pixel at `row` of the gap column shows the red cube.
+	bool ShowsCube(const std::vector<u8>& image, u32 row)
+	{
+		const size_t at = (static_cast<size_t>(row) * IMAGE_SIZE + GAP_COLUMN) * RGBA_BYTES;
+		const i32 redExcess = static_cast<i32>(image[at]) - static_cast<i32>(image[at + 1]);
+
+		return redExcess > RED_EXCESS;
+	}
+
+	// Native Vulkan with the MAX depth resolve, at `sampleCount` samples: the cube seen through the sub-pixel gap is never
+	// culled. Assumes the standard sample positions (VkPhysicalDeviceLimits::standardSampleLocations).
+	void CheckSubPixelGap(
+		render::Device& device,
+		const char* shaderDirectory,
+		const render::RenderContext& renderContext,
+		u32 sampleCount
+	)
+	{
+		const core::Mat4 camera = MakeCamera(0.0f);
+		OcclusionScene scene;
+		BuildGapScene(scene, camera);
+		render::Renderer plain;
+		render::Renderer occluding;
+		const bool isPlainMade = MakeRenderer(plain, device, shaderDirectory, false, renderContext, sampleCount);
+		const bool isOccludingMade = MakeRenderer(occluding, device, shaderDirectory, true, renderContext, sampleCount);
+		Check(isPlainMade && isOccludingMade, "renderers for the sub-pixel gap created");
+		u32 cubePixelCount = 0;
+		u32 lostPixelCount = 0;
+		u32 lastOccluded = 0;
+		bool areFramesRendered = isPlainMade && isOccludingMade;
+
+		for (u32 frame = 0; frame < GAP_FRAME_COUNT && areFramesRendered; ++frame)
+		{
+			const FrameResult reference = RenderFrame(plain, scene, 0.0f);
+			const FrameResult test = RenderFrame(occluding, scene, 0.0f);
+			areFramesRendered = reference.m_Ok && test.m_Ok;
+			lastOccluded = test.m_Stats.m_InstancesOccluded;
+			const bool isLastFrame = frame + 1 == GAP_FRAME_COUNT;
+
+			for (u32 row = 0; row < IMAGE_SIZE && isLastFrame && areFramesRendered; ++row)
+			{
+				const bool isCubeInReference = ShowsCube(reference.m_Image, row);
+				const bool isCubeInTest = ShowsCube(test.m_Image, row);
+				cubePixelCount += isCubeInReference ? 1u : 0u;
+				lostPixelCount += (isCubeInReference && !isCubeInTest) ? 1u : 0u;
+			}
+		}
+
+		constexpr const char* MESSAGE = "    gap column %u: cube in %u pixels of the reference, lost in %u; occluded %u\n";
+		std::printf(MESSAGE, GAP_COLUMN, cubePixelCount, lostPixelCount, lastOccluded);
+
+		Check(areFramesRendered, "the sub-pixel gap frames render");
+		Check(cubePixelCount > 0, "the reference shows the cube through the sub-pixel gap (two of four samples)");
+		Check(lostPixelCount == 0, "occlusion keeps the cube seen only through some samples (MAX depth resolve)");
+		Check(lastOccluded > 0, "the cube wholly behind the wall is culled (the pyramid is in use)");
+
+		render::DestroyRenderer(occluding);
+		render::DestroyRenderer(plain);
+		render::DestroyMeshTable(scene.m_Meshes);
+		render::DestroyMaterialTable(scene.m_Materials);
+	}
 } // namespace
 
 int main(int argc, char** argv)
@@ -451,10 +768,9 @@ int main(int argc, char** argv)
 	render::DefaultShaderDirectory(shaderDirectory, sizeof shaderDirectory);
 	jobs::JobSystem jobSystem(TEST_WORKER_COUNT);
 	const render::RenderContext renderContext{ .m_Jobs = &jobSystem };
-	render::Renderer plain;
-	render::Renderer occluding;
+	render::Renderer probe;
 
-	if (!MakeRenderer(plain, device, shaderDirectory, false, renderContext))
+	if (!MakeRenderer(probe, device, shaderDirectory, false, renderContext, render::SINGLE_SAMPLE))
 	{
 		std::printf("SKIP: shaders missing or compute pipelines not available\n");
 		render::DestroyDevice(device);
@@ -462,127 +778,46 @@ int main(int argc, char** argv)
 		return EXIT_SKIPPED;
 	}
 
-	Check(MakeRenderer(occluding, device, shaderDirectory, true, renderContext), "renderer with occlusion culling created");
+	render::DestroyRenderer(probe);
+	const render::Capabilities& caps = device.m_Capabilities;
+	constexpr const char* HEADER = "Hi-Z occlusion on %s (%s): depth resolve MAX %s\n";
+	std::printf
+	(
+		HEADER,
+		render::GetBackendName(device),
+		caps.m_DeviceName,
+		caps.m_SupportsDepthResolveMax ? "supported" : "not supported"
+	);
 
-	std::printf("Hi-Z occlusion on %s\n", render::GetBackendName(device));
 	CheckGPUPyramids(device, shaderDirectory);
 	OcclusionScene scene;
 	BuildScene(scene);
+	std::printf("one sample\n");
+	CheckOcclusionAgainstFrustum(device, shaderDirectory, renderContext, scene, render::SINGLE_SAMPLE, true);
+	// Under MSAA the first forward pass resolves its depth with MAX for the pyramid (native Vulkan with the mode); elsewhere
+	// the view must fall back to the frustum alone and still draw the same picture.
+	constexpr u32 MULTISAMPLE_COUNT = render::DEFAULT_VIEW_SAMPLE_COUNT;
 
-	// Turn the camera: frame 0 is the empty history, frames 1 and 2 repeat frame 1's view, then the view turns on.
-	struct Step
+	if ((caps.m_AttachmentSampleCounts & MULTISAMPLE_COUNT) != 0)
 	{
-		f32 m_Yaw;
-		bool m_IsRepeat; // same view as the frame before
-	};
-	std::vector<Step> steps =
-	{
-		{ .m_Yaw = 0.0f, .m_IsRepeat = false },
-		{ .m_Yaw = 0.0f, .m_IsRepeat = true },
-		{ .m_Yaw = 0.0f, .m_IsRepeat = true },
-	};
+		std::printf("%u samples\n", MULTISAMPLE_COUNT);
+		const bool expectsOcclusion = caps.m_SupportsDepthResolveMax;
+		CheckOcclusionAgainstFrustum(device, shaderDirectory, renderContext, scene, MULTISAMPLE_COUNT, expectsOcclusion);
 
-	for (u32 i = 1; i <= TURN_FRAME_COUNT; ++i)
-	{
-		steps.push_back({ .m_Yaw = 0.14f * static_cast<f32>(i), .m_IsRepeat = false });
-	}
-
-	steps.push_back({ .m_Yaw = 0.14f * TURN_FRAME_COUNT, .m_IsRepeat = true });
-	bool isEveryPictureEqual = true;
-	bool isEveryFrameCulling = true;
-	bool areCountsConsistent = true;
-	bool isIdentityExact = true;
-	bool isFirstFrameDrawingAll = true;
-	u32 totalOccluded = 0;
-	u32 totalDrawn = 0;
-	u32 totalFrustum = 0;
-	f64 worstMean = 0.0;
-	f64 worstOffShare = 0.0;
-
-	for (size_t frame = 0; frame < steps.size(); ++frame)
-	{
-		const FrameResult reference = RenderFrame(plain, scene, steps[frame].m_Yaw);
-		const FrameResult test = RenderFrame(occluding, scene, steps[frame].m_Yaw);
-		Check(reference.m_Ok && test.m_Ok, "both frames render");
-		// The two paths order a mesh's instances differently (atomics), so exact depth ties may resolve differently on a
-		// few edge pixels.
-		const render::gputest::PictureDifference difference =
-			render::gputest::ComparePictures(reference.m_Image, test.m_Image, CLEAR_DIFFERENCE);
-
-		const f64 mean = difference.m_Mean;
-		const f64 offShare = difference.m_BadFraction;
-		worstMean = std::max(worstMean, mean);
-		worstOffShare = std::max(worstOffShare, offShare);
-		const render::FrameStats& s = test.m_Stats;
-		std::printf
-		(
-			"    frame %zu yaw %.2f: frustum %u (reference %u), drawn %u, occluded %u, compute passes %u, mean diff "
-			"%.3f, off %.4f %%\n",
-			frame,
-			steps[frame].m_Yaw,
-			test.m_FrustumCount,
-			reference.m_Stats.m_InstancesVisible,
-			s.m_InstancesVisible,
-			s.m_InstancesOccluded,
-			s.m_ComputePasses,
-			mean,
-			offShare * 100.0
-		);
-
-		isEveryPictureEqual &= mean < 0.5 && offShare < 0.001;
-		isEveryFrameCulling &= frame == 0 || s.m_InstancesOccluded > 0;
-		areCountsConsistent &= reference.m_Stats.m_InstancesVisible == test.m_FrustumCount;
-		areCountsConsistent &=
-			s.m_InstancesVisible + s.m_InstancesOccluded >= test.m_FrustumCount && s.m_InstancesVisible <= test.m_FrustumCount;
-
-		if (frame == 0)
+		if (expectsOcclusion)
 		{
-			isFirstFrameDrawingAll &= s.m_InstancesVisible == test.m_FrustumCount && s.m_InstancesOccluded == 0;
+			std::printf("%u samples, a cube seen through a sub-pixel gap\n", MULTISAMPLE_COUNT);
+			CheckSubPixelGap(device, shaderDirectory, renderContext, MULTISAMPLE_COUNT);
 		}
-		else if (steps[frame].m_IsRepeat && frame >= 2)
-		{
-			isIdentityExact &= s.m_InstancesVisible + s.m_InstancesOccluded == test.m_FrustumCount;
-		}
-
-		totalOccluded += s.m_InstancesOccluded;
-		totalDrawn += s.m_InstancesVisible;
-		totalFrustum += test.m_FrustumCount;
 	}
-
-	Check(isEveryPictureEqual, "every picture equals the frustum-only picture (nothing visible was culled)");
-
-	std::printf
-	(
-		"    worst mean difference %.3f, worst share of clearly different pixels %.4f %%\n",
-		worstMean,
-		worstOffShare * 100.0
-	);
-
-	Check
-	(
-		areCountsConsistent,
-		"drawn instances lie between 'frustum - occluded' and 'frustum', and match the CPU's frustum count"
-	);
-
-	Check(isFirstFrameDrawingAll, "frame 0 (no history, no depth yet) draws everything in the frustum and hides nothing");
-
-	Check
-	(
-		isIdentityExact,
-		"repeated frames from the third of a static view: drawn + occluded equals the frustum-visible count exactly"
-	);
-
-	Check(isEveryFrameCulling, "the test culls: every frame after the first has occluded instances");
-
-	std::printf("    over all frames: frustum %u, drawn %u, occluded %u\n", totalFrustum, totalDrawn, totalOccluded);
-
-	Check(totalDrawn < totalFrustum, "with occlusion fewer instances are drawn than the frustum alone passes");
+	else
+	{
+		std::printf("%u samples: not supported by this device, skipped\n", MULTISAMPLE_COUNT);
+	}
 
 	// Planned barriers (default): every planned layout agreed with the backend's own tracking.
 	Check(device.m_PlannedLayoutMismatchCount == 0, "planned transitions agree with the backend's texture layouts");
 
-	render::DestroyRenderer(occluding);
-	render::DestroyRenderer(plain);
 	render::DestroyMeshTable(scene.m_Meshes);
 	render::DestroyMaterialTable(scene.m_Materials);
 	render::DestroyDevice(device);

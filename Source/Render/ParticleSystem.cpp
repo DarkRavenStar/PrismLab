@@ -183,11 +183,18 @@ namespace render
 		);
 	}
 
-	bool CreateParticles(ParticleSystem& system, render::Device& device, const ParticleDesc& desc, const char* shaderDirectory)
+	bool CreateParticles(
+		ParticleSystem& system,
+		render::Device& device,
+		const ParticleDesc& desc,
+		const char* shaderDirectory,
+		u32 sampleCount
+	)
 	{
 		system = ParticleSystem{};
 		system.m_Device = &device;
 		system.m_Desc = desc;
+		system.m_SampleCount = sampleCount;
 
 		// Before the buffer sizes below: capacity * PARTICLE_BYTES wraps in u32 for a large capacity, and the kernels
 		// would then write past a small buffer.
@@ -216,6 +223,7 @@ namespace render
 		pipeline.m_VertexShader = system.m_VertexShader;
 		pipeline.m_FragmentShader = system.m_FragmentShader;
 		pipeline.m_IsBackFaceCullingEnabled = false;
+		pipeline.m_SampleCount = sampleCount;
 		system.m_Pipeline = CreateGraphicsPipeline(device, pipeline);
 		CreateParticleBuffers(system, device, desc.m_Capacity);
 

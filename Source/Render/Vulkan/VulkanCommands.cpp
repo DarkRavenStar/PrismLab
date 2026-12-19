@@ -1328,11 +1328,32 @@ namespace
 
 				return false;
 			}
+
+			const render::TextureHandle resolve = desc.m_Colors[c].m_ResolveTexture;
+			const bool isResolveMissing = !core::IsNullHandle(resolve) && FindTexture(device, resolve) == nullptr;
+
+			if (isResolveMissing)
+			{
+				CORE_LOG_ERROR("render: render pass colour attachment %u resolves into a texture that is not valid", c);
+
+				return false;
+			}
 		}
 
 		if (desc.m_HasDepth && FindTexture(device, desc.m_Depth.m_Texture) == nullptr)
 		{
 			CORE_LOG_ERROR("render: render pass depth attachment is not a valid texture");
+
+			return false;
+		}
+
+		const render::TextureHandle depthResolve = desc.m_Depth.m_ResolveTexture;
+		const bool isDepthResolveMissing =
+			desc.m_HasDepth && !core::IsNullHandle(depthResolve) && FindTexture(device, depthResolve) == nullptr;
+
+		if (isDepthResolveMissing)
+		{
+			CORE_LOG_ERROR("render: render pass depth attachment resolves into a texture that is not valid");
 
 			return false;
 		}
@@ -2171,6 +2192,30 @@ namespace render
 			u32 m_Height = 0;
 		};
 
+		// A colour attachment with a resolve texture (ColorAttachment::m_ResolveTexture): the texture moves to the colour
+		// attachment layout (its old contents are discarded: the resolve writes every pixel) and the rendering info averages
+		// the samples into it when the pass ends. The resolve happens inside vkCmdEndRendering, so on a tile GPU the samples
+		// are averaged in tile memory and only the single-sample result is written out.
+		static void BeginResolveAttachment(
+			render::Device& device,
+			const ColorAttachment& attachment,
+			VkRenderingAttachmentInfo& color
+		)
+		{
+			if (core::IsNullHandle(attachment.m_ResolveTexture))
+			{
+				return;
+			}
+
+			render::vulkan::VulkanDevice& vk = *device.m_Vulkan;
+			render::vulkan::VulkanTexture* resolve = FindTexture(device, attachment.m_ResolveTexture);
+			TransitionForPass(device, *resolve, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, true);
+			color.resolveMode = VK_RESOLVE_MODE_AVERAGE_BIT; // our colour formats are UNORM or float, never integer
+			color.resolveImageView = resolve->m_AttachmentView;
+			color.resolveImageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+			vk.m_PassAttachments[vk.m_PassAttachmentCount++] = attachment.m_ResolveTexture;
+		}
+
 		// Moves the colour attachments into their layout and fills their rendering infos, one per colour of `desc`.
 		static void BeginColorAttachments(
 			render::Device& device,
@@ -2207,6 +2252,7 @@ namespace render
 				std::memcpy(colors[c].clearValue.color.float32, attachment.m_ClearColor, sizeof attachment.m_ClearColor);
 
 				vk.m_PassAttachments[vk.m_PassAttachmentCount++] = attachment.m_Texture;
+				BeginResolveAttachment(device, attachment, colors[c]);
 				extent.m_Width = extent.m_Width == 0 ? record->m_Width : extent.m_Width;
 				extent.m_Height = extent.m_Height == 0 ? record->m_Height : extent.m_Height;
 			}
@@ -2238,6 +2284,20 @@ namespace render
 			depth.storeOp = ToVulkanStoreOp(desc.m_Depth.m_StoreOp);
 			depth.clearValue.depthStencil.depth = desc.m_Depth.m_ClearDepth;
 			vk.m_PassAttachments[vk.m_PassAttachmentCount++] = desc.m_Depth.m_Texture;
+
+			// A depth resolve (DepthAttachment::m_ResolveTexture): like a colour resolve it happens inside vkCmdEndRendering,
+			// so a tile GPU writes only the single-sample result. MAX is the one mode we use (BeginRenderPass refuses any other
+			// and a device without it): the farthest sample under forward Z.
+			if (!core::IsNullHandle(desc.m_Depth.m_ResolveTexture))
+			{
+				render::vulkan::VulkanTexture* resolve = FindTexture(device, desc.m_Depth.m_ResolveTexture);
+				TransitionForPass(device, *resolve, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL, true);
+				depth.resolveMode = VK_RESOLVE_MODE_MAX_BIT;
+				depth.resolveImageView = resolve->m_AttachmentView;
+				depth.resolveImageLayout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
+				vk.m_PassAttachments[vk.m_PassAttachmentCount++] = desc.m_Depth.m_ResolveTexture;
+			}
+
 			extent.m_Width = extent.m_Width == 0 ? record->m_Width : extent.m_Width;
 			extent.m_Height = extent.m_Height == 0 ? record->m_Height : extent.m_Height;
 		}

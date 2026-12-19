@@ -159,11 +159,24 @@ namespace render
 		preview.m_HasTriedCreate = true;
 		preview.m_Context = context;
 
-		if (!CreateMaterialPreview(preview.m_Preview, device, blobs, EDITOR_PREVIEW_SIZE, preview.m_Context))
+		// a view the user looks at: multisampled where the device can (the previews of tests and tools stay single sample)
+		const bool isCreated = CreateMaterialPreview
+		(
+			preview.m_Preview,
+			device,
+			blobs,
+			EDITOR_PREVIEW_SIZE,
+			preview.m_Context,
+			DEFAULT_VIEW_SAMPLE_COUNT
+		);
+
+		if (!isCreated)
 		{
 			return false;
 		}
 
+		// the material's lit pipeline is built for the preview's passes
+		preview.m_Program.m_SampleCount = preview.m_Preview.m_Renderer.m_SampleCount;
 		preview.m_Device = &device;
 		preview.m_Service = &service;
 		SetPreviewProgram(preview.m_Preview, &preview.m_Program);

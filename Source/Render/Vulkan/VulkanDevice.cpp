@@ -900,6 +900,12 @@ namespace
 		return (static_cast<u64>(handle.m_Generation) << 32) | handle.m_Index;
 	}
 
+	// SampleCount.h counts are the VkSampleCountFlagBits values themselves (1, 2, 4, 8); CreateTexture has refused the rest.
+	VkSampleCountFlagBits ToVulkanSampleCount(u32 count)
+	{
+		return static_cast<VkSampleCountFlagBits>(count);
+	}
+
 	static VkImageLayout ChooseRestingLayout(const render::TextureDesc& desc, bool isDepth, bool isSampled)
 	{
 		if (desc.m_IsComputeWritable)
@@ -970,7 +976,9 @@ namespace
 		texture.m_Format = render::vulkan::ToVulkanFormat(desc.m_Format);
 		texture.m_LayerCount = isCube ? 6u : 1u;
 		texture.m_Layout = VK_IMAGE_LAYOUT_UNDEFINED;
-		const bool isSampled = !desc.m_IsTransient &&
+		// a multisampled texture is an attachment only (MakeImageInfo gives it no sampled usage): no bindless slot either
+		const bool isMultisampled = desc.m_SampleCount > render::SINGLE_SAMPLE;
+		const bool isSampled = !desc.m_IsTransient && !isMultisampled &&
 			(desc.m_IsSampledOnly ||
 				(isDepth ? desc.m_IsSampledDepth : desc.m_Format != render::TextureFormat::RGBA32F));
 
@@ -1849,6 +1857,11 @@ namespace
 		capabilities.m_ApiVersion = vk.m_Properties.apiVersion;
 		capabilities.m_TimestampPeriodNs = vk.m_Properties.limits.timestampPeriod;
 		capabilities.m_MaxDrawIndirectCount = vk.m_Properties.limits.maxDrawIndirectCount;
+		// The counts a colour and a depth attachment both take; the bit of a count is the count, as in SampleCount.h.
+		const VkSampleCountFlags attachmentSampleCounts =
+			vk.m_Properties.limits.framebufferColorSampleCounts & vk.m_Properties.limits.framebufferDepthSampleCounts;
+
+		capabilities.m_AttachmentSampleCounts = static_cast<u32>(attachmentSampleCounts) | render::SINGLE_SAMPLE;
 		capabilities.m_SupportsSpirv = true;
 		capabilities.m_SupportsDxil = false;
 		FillFormatCapabilities(capabilities, vk.m_PhysicalDevice);
@@ -1995,6 +2008,18 @@ namespace render
 			}
 
 			FillCapabilities(device.m_Capabilities, vk);
+			// Only SAMPLE_ZERO is required of supportedDepthResolveModes; MAX is the conservative depth for occlusion culling.
+			const VkResolveModeFlags depthResolveModes = support.m_Properties12.supportedDepthResolveModes;
+			device.m_Capabilities.m_SupportsDepthResolveMax = (depthResolveModes & VK_RESOLVE_MODE_MAX_BIT) != 0;
+			// Logged once per device: whether occlusion culling can run under MSAA here (Renderer.cpp AllowsOcclusion).
+			constexpr const char* MESSAGE = "render: '%s' depth resolve modes 0x%x (MAX %s)";
+			CORE_LOG_INFO
+			(
+				MESSAGE,
+				device.m_Capabilities.m_DeviceName,
+				static_cast<u32>(depthResolveModes),
+				device.m_Capabilities.m_SupportsDepthResolveMax ? "yes" : "no"
+			);
 
 			// Without multiDrawIndirect an indirect call takes one draw, whatever maxDrawIndirectCount says (Mali-G78).
 			if (enabled.m_Features2.features.multiDrawIndirect == VK_FALSE)
@@ -2725,6 +2750,12 @@ namespace render
 					: VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
 				usage |= VK_IMAGE_USAGE_TRANSIENT_ATTACHMENT_BIT | VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT;
 			}
+			else if (desc.m_SampleCount > render::SINGLE_SAMPLE)
+			{
+				// Multisampled and kept between passes (a later pass loads its samples again): still an attachment only, never
+				// sampled or copied; its pixels leave through a resolve (BeginVulkanRenderPass).
+				usage = isDepth ? VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT : VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+			}
 			else if (desc.m_IsSampledOnly)
 			{
 				usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
@@ -2762,7 +2793,7 @@ namespace render
 					 .extent = { desc.m_Width, desc.m_Height, 1 },
 					 .mipLevels = std::max(1u, desc.m_MipLevels),
 					 .arrayLayers = isCube ? 6u : 1u,
-					 .samples = VK_SAMPLE_COUNT_1_BIT,
+					 .samples = ToVulkanSampleCount(desc.m_SampleCount),
 					 .tiling = VK_IMAGE_TILING_OPTIMAL,
 					 .usage = usage,
 					 .sharingMode = isShared ? VK_SHARING_MODE_CONCURRENT : VK_SHARING_MODE_EXCLUSIVE,
@@ -3154,7 +3185,7 @@ namespace render
 			states.m_Multisample =
 			{
 				.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO,
-				.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT,
+				.rasterizationSamples = ToVulkanSampleCount(desc.m_SampleCount),
 			};
 
 			states.m_DepthStencil =

@@ -419,6 +419,7 @@ namespace render
 	static bool BuildLitPipeline(
 		render::Device& device,
 		const material::ShaderResult* results,
+		u32 sampleCount,
 		render::MaterialPipelines& candidate
 	)
 	{
@@ -477,7 +478,9 @@ namespace render
 		};
 
 		lit.m_AttributeCount = 4;
+		lit.m_SampleCount = sampleCount;
 		candidate.m_LitPipeline = CreateGraphicsPipeline(device, lit);
+		candidate.m_LitSampleCount = sampleCount;
 
 		return !core::IsNullHandle(candidate.m_LitPipeline);
 	}
@@ -546,7 +549,7 @@ namespace render
 		const bool wantsSurfaceDump = program.m_Compile.m_PartCount > PART_DUMP_VERTEX;
 		// built beside the set in use, which stays until every new object exists
 		render::MaterialPipelines candidate;
-		bool ok = BuildLitPipeline(device, results, candidate);
+		bool ok = BuildLitPipeline(device, results, program.m_SampleCount, candidate);
 
 		if (wantsSurfaceDump)
 		{

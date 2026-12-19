@@ -103,12 +103,13 @@ namespace render
 		Device& device,
 		const ShaderBlobs& blobs,
 		u32 size,
-		const RenderContext& context
+		const RenderContext& context,
+		u32 requestedSampleCount
 	)
 	{
 		preview = render::MaterialPreview{};
 
-		if (!CreateRenderer(preview.m_Renderer, device, size, size, blobs, context))
+		if (!CreateRenderer(preview.m_Renderer, device, size, size, blobs, context, requestedSampleCount))
 		{
 			return false;
 		}
@@ -184,8 +185,13 @@ namespace render
 	bool RenderPreview(render::MaterialPreview& preview, std::vector<u8>* rgba)
 	{
 		// The override is refreshed every frame: the program's parameter block may have been reallocated or edited.
-		const bool useProgram =
+		const bool hasProgramPipeline =
 			preview.m_Program != nullptr && !core::IsNullHandle(preview.m_Program->m_Pipelines.m_LitPipeline);
+
+		// A pipeline built for another sample count cannot draw into this pass (both APIs reject it); the fixed
+		// pipeline draws until the program is rebuilt with MaterialProgram::m_SampleCount set to the renderer's.
+		const bool useProgram =
+			hasProgramPipeline && preview.m_Program->m_Pipelines.m_LitSampleCount == preview.m_Renderer.m_SampleCount;
 
 		preview.m_Renderer.m_MaterialBinding = useProgram ? MakeMaterialBinding(*preview.m_Program) : MaterialBinding{};
 

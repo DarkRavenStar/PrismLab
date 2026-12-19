@@ -4,7 +4,7 @@
 # Variables and targets of the parent folder that this file uses: PRISMLAB_RENDER_SOURCE_DIRECTORY, prismlab::render_gpu,
 # prismlab_render_gpu_test_support, prismlab_render, prismlab_render_shaders (set or created before add_subdirectory(Tests)).
 if(PRISMLAB_BUILD_TESTS)
-    engine_add_tests(prismlab_render_tests SOURCES RenderCoreTests.cpp FrameGraphTests.cpp FrameGraphComputeTests.cpp FrameGraphPrepareTests.cpp OcclusionTests.cpp GltfImportTests.cpp GltfMeshoptTests.cpp GraphMaterialPipelinesTests.cpp IBLTests.cpp LightTests.cpp MaterialTests.cpp ViewerDrawSortParityTests.cpp MeshOptimizeTests.cpp TangentTests.cpp RenderSystemsTests.cpp AssetJobTests.cpp ReflectedTypesTests.cpp GPULayoutTests.cpp TextureCompressionTests.cpp PendingSlotsTests.cpp DescriptorSetCacheTests.cpp FrameDataRingTests.cpp FrameSlotTests.cpp CameraControlsTests.cpp PanelRenderSizeTests.cpp SceneColorAtlasTests.cpp LIBS prismlab::render_import engine::core_study engine::graph prismlab_meshoptimizer)
+    engine_add_tests(prismlab_render_tests SOURCES RenderCoreTests.cpp SampleCountTests.cpp FrameGraphTests.cpp FrameGraphMultisampleTests.cpp FrameGraphComputeTests.cpp FrameGraphPrepareTests.cpp OcclusionTests.cpp GltfImportTests.cpp GltfMeshoptTests.cpp GraphMaterialPipelinesTests.cpp IBLTests.cpp LightTests.cpp MaterialTests.cpp ViewerDrawSortParityTests.cpp MeshOptimizeTests.cpp TangentTests.cpp RenderSystemsTests.cpp AssetJobTests.cpp ReflectedTypesTests.cpp GPULayoutTests.cpp TextureCompressionTests.cpp PendingSlotsTests.cpp DescriptorSetCacheTests.cpp FrameDataRingTests.cpp FrameSlotTests.cpp CameraControlsTests.cpp PanelRenderSizeTests.cpp SceneColorAtlasTests.cpp LIBS prismlab::render_import engine::core_study engine::graph prismlab_meshoptimizer)
     target_compile_definitions(prismlab_render_tests PRIVATE PRISMLAB_SHADER_SOURCE_DIR="${PRISMLAB_RENDER_SOURCE_DIRECTORY}/Shaders")
     # Its own executable because it replaces the global operator new: a repeated frame of the model viewer's draw lists allocates nothing.
     if(NOT "thread" IN_LIST PRISMLAB_SANITIZE)  # Cmake/Sanitizers.cmake
@@ -267,6 +267,16 @@ if(PRISMLAB_BUILD_APPS)
                 prismlab_render_renderer_vulkan_sync_validation COMMAND prismlab_render_renderer_gpu_tests --backend vulkan
                 ENVIRONMENT PRISMLAB_PLANNED_BARRIERS=1 ${PRISMLAB_GPU_SYNC_VALIDATION_ENVIRONMENT}
             )
+            # MSAA: a 4-sample clear resolved without shaders, the multisampled readback refused, and the material preview at 1 and
+            # 4 samples (partly covered edge pixels only with 4), per backend; on native Vulkan again with the planned barriers
+            # under synchronisation validation (the resolve target's transition and the multisampled attachments).
+            prismlab_add_gpu_test(
+                prismlab_render_multisample_gpu_tests SOURCES MultisampleGPUTest.cpp NAME_PREFIX prismlab_render_multisample
+            )
+            prismlab_add_gpu_case(
+                prismlab_render_multisample_vulkan_sync_validation COMMAND prismlab_render_multisample_gpu_tests --backend vulkan
+                ENVIRONMENT PRISMLAB_PLANNED_BARRIERS=1 ${PRISMLAB_GPU_SYNC_VALIDATION_ENVIRONMENT}
+            )
             # The model showcase lit by an environment, with the debug layers on, per backend; on native Vulkan again with planned
             # barriers under synchronisation validation. A message of a layer fails the run, whichever way it is reported.
             prismlab_add_gpu_test(
@@ -292,7 +302,8 @@ if(PRISMLAB_BUILD_APPS)
                 foreach(target prismlab_render_frame_prepare_gpu_tests prismlab_render_device_limits_gpu_tests
                         prismlab_render_renderer_gpu_tests prismlab_render_transmission_gpu_tests prismlab_render
                         prismlab_render_showcase_environment_gpu_tests prismlab_render_material_gpu_tests
-                        prismlab_render_pipeline_cache_gpu_tests)
+                        prismlab_render_pipeline_cache_gpu_tests
+                        prismlab_render_multisample_gpu_tests)
                     target_compile_definitions(${target} PRIVATE PRISMLAB_HAS_SHADER_BLOBS=1)
                 endforeach()
                 # prismlab_render in such a build: a picture run that cannot load its shaders fails and is not skipped.
@@ -332,6 +343,17 @@ if(PRISMLAB_BUILD_APPS)
             )
             prismlab_add_gpu_case(
                 prismlab_render_occlusion_vulkan_planned COMMAND prismlab_render_occlusion_gpu_tests --backend vulkan ENVIRONMENT "PRISMLAB_PLANNED_BARRIERS=1"
+            )
+            # Again under synchronisation validation: on a device with a MAX depth resolve the 4-sample case covers the barrier
+            # from the depth resolve (end of the first forward pass) to the Hi-Z build that samples the resolved depth. A message
+            # of the layer fails the run.
+            prismlab_add_gpu_case(
+                prismlab_render_occlusion_vulkan_sync_validation COMMAND prismlab_render_occlusion_gpu_tests --backend vulkan
+                TIMEOUT ${PRISMLAB_GPU_PICTURE_TIMEOUT_SECONDS} ENVIRONMENT PRISMLAB_PLANNED_BARRIERS=1 ${PRISMLAB_GPU_SYNC_VALIDATION_ENVIRONMENT}
+            )
+            set_tests_properties(
+                prismlab_render_occlusion_vulkan_sync_validation
+                PROPERTIES FAIL_REGULAR_EXPRESSION "Validation Error;Validation Warning;VUID-"
             )
             # The tiers off, for the programs that report a culling result.
             foreach(tier bindless buffer-address indirect-count transient aliasing async-compute timestamps pipeline-cache wave-ops all)
@@ -389,7 +411,17 @@ if(PRISMLAB_BUILD_APPS)
                                        "--size 512x: expected N or WxH, each from 1 to 16384" --caps --size 512x)
         prismlab_add_render_usage_test(prismlab_render_rejects_zero_size
                                        "--size 0x0: expected N or WxH, each from 1 to 16384" --caps --size 0x0)
-        foreach(gpuOnlyOption "--backend;vulkan" "--cull;gpu" "--occlusion;on" "--frame-graph" "--particles;100")
+        # --msaa takes 1, 2, 4 or 8 only. A multisample count with --occlusion on needs a device with a MAX depth resolve (the
+        # Hi-Z pyramid reads the depth resolved with MAX): SDL GPU has none, so the GPU stress run is refused there instead of
+        # silently measuring frustum culling. Needs a GPU (skipped without one).
+        prismlab_add_render_usage_test(prismlab_render_rejects_bad_msaa "--msaa 3: expected 1, 2, 4 or 8" --caps --msaa 3)
+        prismlab_add_render_usage_test(prismlab_render_rejects_msaa_with_occlusion_without_max_resolve
+                                       "--occlusion on --msaa [248]: no MAX depth resolve on sdlgpu"
+                                       --scene stress --backend sdlgpu --instances 100 --frames 1 --cull gpu --occlusion on
+                                       --msaa 4 --screenshot "${CMAKE_CURRENT_BINARY_DIR}/msaa_occlusion_unused.png")
+        set_tests_properties(prismlab_render_rejects_msaa_with_occlusion_without_max_resolve
+                             PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: no GPU device" RESOURCE_LOCK gpu)
+        foreach(gpuOnlyOption "--backend;vulkan" "--cull;gpu" "--occlusion;on" "--frame-graph" "--particles;100" "--msaa;4")
             list(GET gpuOnlyOption 0 optionName)
             string(REPLACE "--" "" testSuffix "${optionName}")
             prismlab_add_render_usage_test(prismlab_render_stress_bench_rejects_${testSuffix}

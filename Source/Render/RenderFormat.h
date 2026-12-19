@@ -64,6 +64,15 @@ namespace render
 		DONT_CARE, // nobody does: on a tile GPU the contents never leave tile memory
 	};
 
+	// How the samples of a multisampled attachment become the one value per pixel of its single-sample resolve target.
+	enum class ResolveMode : u8
+	{
+		AVERAGE, // the mean of the samples: colour (our colour formats are UNORM or float, never integer)
+		// The largest sample: depth. Our depth is forward Z (0 near, 1 far), so this is the farthest sample of the pixel, the
+		// conservative value for occlusion culling. Optional in Vulkan (Capabilities::m_SupportsDepthResolveMax).
+		MAX,
+	};
+
 	struct TextureFormatInfo
 	{
 		// the row's own format: the table is checked to be in enum order

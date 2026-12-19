@@ -59,15 +59,15 @@ If no pass wrote `target`, or nothing marked an output, the pass would be culled
 
 ### Declaring
 
-- [`FrameGraph`](../../Source/Render/FrameGraph/FrameGraph.h#L430) is plain vectors: textures, buffers, passes, barriers, compiled passes, diagnostics.
-- [`AddPass`](../../Source/Render/FrameGraph/FrameGraph.h#L563) takes a setup callback and an execute callback; a second overload adds a *prepare* callback for CPU work.
-- [`FrameGraphPassBuilder`](../../Source/Render/FrameGraph/FrameGraph.h#L462) is the only way a pass declares what it touches: `WriteColorAttachment`, `WriteDepthAttachment`, `SampleTexture`, `ReadStorageTexture`, `WriteStorageTexture`, `ReadBuffer`, `WriteBuffer`, `ReadbackTexture`.
-- [`FrameGraphPassType`](../../Source/Render/FrameGraph/FrameGraph.h#L112) is render, copy (readback), compute or transfer.
+- [`FrameGraph`](../../Source/Render/FrameGraph/FrameGraph.h#L455) is plain vectors: textures, buffers, passes, barriers, compiled passes, diagnostics.
+- [`AddPass`](../../Source/Render/FrameGraph/FrameGraph.h#L587) takes a setup callback and an execute callback; a second overload adds a *prepare* callback for CPU work.
+- [`FrameGraphPassBuilder`](../../Source/Render/FrameGraph/FrameGraph.h#L487) is the only way a pass declares what it touches: `WriteColorAttachment`, `WriteDepthAttachment`, `SampleTexture`, `ReadStorageTexture`, `WriteStorageTexture`, `ReadBuffer`, `WriteBuffer`, `ReadbackTexture`.
+- [`FrameGraphPassType`](../../Source/Render/FrameGraph/FrameGraph.h#L120) is render, copy (readback), compute or transfer.
   Compute and transfer passes get no render pass; they record their own work between the render passes.
 
 ### Compiling
 
-[`CompileFrameGraph`](../../Source/Render/FrameGraph/FrameGraph.cpp#L3133) works in numbered steps, one helper function per step, called in this order:
+[`CompileFrameGraph`](../../Source/Render/FrameGraph/FrameGraph.cpp#L3278) works in numbered steps, one helper function per step, called in this order:
 
 1. [culling](../../Source/Render/FrameGraph/FrameGraph.cpp#L2200): a pass is needed when it writes an output or has a side effect, and so is every earlier writer of what it reads;
 2. [validation](../../Source/Render/FrameGraph/FrameGraph.cpp#L2343): read before write, and feedback loops;
@@ -78,8 +78,8 @@ If no pass wrote `target`, or nothing marked an output, the pass would be culled
 7. [barriers](../../Source/Render/FrameGraph/FrameGraph.cpp#L3077) between passes, from the last writer and the readers since.
 8. [planned transitions](../../Source/Render/FrameGraph/FrameGraph.cpp#L1786): the state every resource is in before each pass, and the transitions the next use needs.
 
-It reports problems as [`FrameGraphDiagnostic`](../../Source/Render/FrameGraph/FrameGraph.h#L226) values (a read of something nobody wrote, an out-of-memory), never as an exception.
-Textures with equal format and size and disjoint lifetimes share a pool slot ([`FrameGraphPool`](../../Source/Render/FrameGraph/FrameGraph.h#L394)); a slot unused for more than `FRAME_GRAPH_POOL_IDLE_FRAMES` (8) frames is released.
+It reports problems as [`FrameGraphDiagnostic`](../../Source/Render/FrameGraph/FrameGraph.h#L243) values (a read of something nobody wrote, an out-of-memory), never as an exception.
+Textures with equal format and size and disjoint lifetimes share a pool slot ([`FrameGraphPool`](../../Source/Render/FrameGraph/FrameGraph.h#L419)); a slot unused for more than `FRAME_GRAPH_POOL_IDLE_FRAMES` (8) frames is released.
 The tests that pin each rule have no GPU: [FrameGraphTests.cpp](../../Source/Render/Tests/FrameGraphTests.cpp#L211) builds the material-preview graph and checks culling, merging, load/store ops and pool reuse.
 
 ### Memory and barriers: what the plan buys
@@ -89,7 +89,7 @@ Two things in the plan are easy to skip over and are the reason to have a plan a
 **Memory reuse has two levels.**
 The first is the pool slot above, on every backend: two textures of equal format and size that are never alive at the same time share one GPU texture.
 The second is memory aliasing, native Vulkan only (the `aliasing` tier).
-[`PlanAliasing`](../../Source/Render/FrameGraph/FrameGraph.cpp#L273) takes the pool slots with their byte sizes and lifetimes and places them in one memory block.
+[`PlanAliasing`](../../Source/Render/FrameGraph/FrameGraph.cpp#L286) takes the pool slots with their byte sizes and lifetimes and places them in one memory block.
 It sorts the slots by size, largest first, and puts each at the lowest aligned offset that overlaps no already placed slot that is alive at the same time.
 So a depth buffer and a Hi-Z level that are never alive together can share the same bytes, even though their formats differ.
 When bytes are reused, a hand-off barrier is recorded so the GPU finishes the old user before the new one starts.
@@ -98,7 +98,7 @@ The executor rebuilds the block only when the placement changes, so a steady fra
 **Barriers come from the plan, not from habit.**
 A GPU must be told when one piece of work waits for another and in which layout a texture's memory must be for its next use.
 The safe default is a full barrier at every pass boundary.
-The plan knows every use of every resource, so [`PlanTransitions`](../../Source/Render/FrameGraph/FrameGraph.cpp#L1793) records, per pass, only the transitions that are needed: the resource, its state before (stages, access, layout) and after.
+The plan knows every use of every resource, so [`PlanTransitions`](../../Source/Render/FrameGraph/FrameGraph.cpp#L1840) records, per pass, only the transitions that are needed: the resource, its state before (stages, access, layout) and after.
 A second read at a stage that already saw the last write records nothing.
 On native Vulkan the executor batches each pass's rows into `vkCmdPipelineBarrier2` calls: none when the pass needs no barrier, and a separate earlier call for aliasing barriers.
 That is on by default (`DeviceDesc::m_ShouldUsePlannedBarriers`, [Device.h](../../Source/Render/Device.h#L491)); the environment variable `PRISMLAB_PLANNED_BARRIERS=0` turns it off and brings back the full barrier.
@@ -108,26 +108,26 @@ Measured on native Vulkan in [Benchmarks/Render.md](../Benchmarks/Render.md) ("P
 
 ### Preparing: where the job system comes in
 
-[`RunFrameGraphPrepares`](../../Source/Render/FrameGraph/FrameGraph.cpp#L950) walks the surviving passes and submits one job per prepare callback on the application's job system ([guide 4](04-job-system.md)).
+[`RunFrameGraphPrepares`](../../Source/Render/FrameGraph/FrameGraph.cpp#L968) walks the surviving passes and submits one job per prepare callback on the application's job system ([guide 4](04-job-system.md)).
 A culled pass costs nothing: its prepare is never submitted.
 A prepare reads only what its pass declared, writes only what its own execute reads, and makes no GPU call, so prepares of one frame may overlap safely.
 
 ### Executing
 
-[`ExecuteFrameGraph`](../../Source/Render/FrameGraph/FrameGraphExecutor.cpp#L696) creates and recreates the GPU textures of the pool slots ([`FrameGraphGPUPool`](../../Source/Render/FrameGraph/FrameGraphExecutor.h#L47)), turns each compiled render pass into one device render pass with the planned load and store operations, and calls the execute callbacks of the passes merged into it.
+[`ExecuteFrameGraph`](../../Source/Render/FrameGraph/FrameGraphExecutor.cpp#L719) creates and recreates the GPU textures of the pool slots ([`FrameGraphGPUPool`](../../Source/Render/FrameGraph/FrameGraphExecutor.h#L47)), turns each compiled render pass into one device render pass with the planned load and store operations, and calls the execute callbacks of the passes merged into it.
 Recording happens on the calling thread, because the device has one open command buffer with one set of binding state at a time.
-Real graphs are built in [`RenderScene`](../../Source/Render/Renderer.cpp#L2007) and [`ViewerRender`](../../Source/Render/ModelViewer.cpp#L3086).
+Real graphs are built in [`RenderScene`](../../Source/Render/Renderer.cpp#L2113) and [`ViewerRender`](../../Source/Render/ModelViewer.cpp#L3086).
 
 ### One `Device`, two backends
 
-[`DeviceBackend`](../../Source/Render/Device.h#L298) is `SDL_GPU` or `VULKAN`.
-[`Device`](../../Source/Render/Device.h#L420) holds the backend tag, pointers to both backend states (only one is set) and the resources as handle pools ([guide 1](01-dod-tables-and-handles.md)): `m_Buffers`, `m_Textures`, `m_Shaders` and more.
+[`DeviceBackend`](../../Source/Render/Device.h#L312) is `SDL_GPU` or `VULKAN`.
+[`Device`](../../Source/Render/Device.h#L439) holds the backend tag, pointers to both backend states (only one is set) and the resources as handle pools ([guide 1](01-dod-tables-and-handles.md)): `m_Buffers`, `m_Textures`, `m_Shaders` and more.
 Callers never see an SDL or Vulkan header; a `TextureHandle` is a generation-checked index, not a native object.
 
-[`CreateDevice`](../../Source/Render/Device.cpp#L650) tries native Vulkan first: [`CreateVulkanDevice`](../../Source/Render/Vulkan/VulkanDevice.h) probes the features and, if they are all there, the backend is `VULKAN`; otherwise it fills a fallback reason and SDL GPU is used (Direct3D 12 on Windows).
+[`CreateDevice`](../../Source/Render/Device.cpp#L836) tries native Vulkan first: [`CreateVulkanDevice`](../../Source/Render/Vulkan/VulkanDevice.h) probes the features and, if they are all there, the backend is `VULKAN`; otherwise it fills a fallback reason and SDL GPU is used (Direct3D 12 on Windows).
 Each API function then dispatches on the tag.
-[`BindGraphicsPipeline`](../../Source/Render/Device.cpp#L2631) is the typical shape: `if (IsVulkan(device)) { vulkan::BindVulkanGraphicsPipeline(...); return; }`, else the SDL call.
-Features above the Vulkan 1.3 baseline (bindless, aliasing, transient attachments) are *tiers*, probed per device, each with a fallback path ([`DeviceFeature`](../../Source/Render/Device.h#L307)).
+[`BindGraphicsPipeline`](../../Source/Render/Device.cpp#L2882) is the typical shape: `if (IsVulkan(device)) { vulkan::BindVulkanGraphicsPipeline(...); return; }`, else the SDL call.
+Features above the Vulkan 1.3 baseline (bindless, aliasing, transient attachments) are *tiers*, probed per device, each with a fallback path ([`DeviceFeature`](../../Source/Render/Device.h#L321)).
 
 The frame graph never touches a backend directly, so the same plan runs on both.
 The golden-image tests render a scene on each backend and compare the pictures.

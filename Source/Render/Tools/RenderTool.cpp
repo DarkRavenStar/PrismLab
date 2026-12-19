@@ -37,6 +37,8 @@
 //   --lods N                                simplified levels (meshoptimizer) per primitive of an imported model; the viewer picks one per draw
 //   --scene stress [--instances N] [--meshes N] [--frames F] [--screenshot out.png] [--bench] [--animate P]
 //   --frame-slots 1|2                       frame slots asked of the device (SDL GPU keeps one)
+//   --msaa 1|2|4|8                          samples per pixel of --preview and --scene stress (default 1; the device may
+//                                           give fewer than asked; --occlusion on needs 1); golden checks always draw 1
 // --backend vulkan|sdlgpu|direct3d12|sdlgpu-vulkan picks the GPU backend (default: native Vulkan when the probe passes, else
 // SDL GPU); --disable-tier bindless,indirect-count,... forces tier fallbacks (native Vulkan); --shaders DIR points at the
 // compiled shaders. --caps prints the backend, the device and every tier with its state.
@@ -97,6 +99,9 @@ namespace
 {
 	constexpr int EXIT_SKIPPED = render::gputest::EXIT_SKIPPED; // CTest SKIP_RETURN_CODE
 	constexpr u32 GOLDEN_SIZE = 256;
+	// Golden images are drawn with one sample per pixel whatever --msaa says: where a multisampled edge pixel lands depends on
+	// the device's sample positions and resolve, which the APIs leave to the vendor, so a 4x golden would differ per GPU.
+	constexpr u32 GOLDEN_SAMPLE_COUNT = render::SINGLE_SAMPLE;
 	constexpr f32 GOLDEN_YAW = 0.6f;
 	// Golden comparison tolerance: D3D12 and Vulkan rasterize and round differently at triangle edges and in the pow() of the
 	// shader, so the image is compared statistically, not bit for bit.
@@ -212,6 +217,10 @@ namespace
 		bool m_PrintFrameGraph = false;
 		// --packed-instances on|off: the 32-byte instance record (Renderer.h)
 		bool m_UsesPackedInstances = false;
+		// --msaa 1|2|4|8: samples per pixel of --preview and --scene stress (the device may give fewer; golden checks keep 1).
+		// One by default, so stress benchmarks and preview pictures stay comparable with those measured before MSAA existed;
+		// the editor's views ask for DEFAULT_VIEW_SAMPLE_COUNT.
+		u32 m_SampleCount = render::SINGLE_SAMPLE;
 		render::MaterialRecord m_Material;
 	};
 
@@ -294,6 +303,7 @@ namespace
 		"--supersample",
 		"--frame-slots",
 		"--disable-tier",
+		"--msaa",
 	};
 
 	// The first GPU-only stress option on the command line, or null.
@@ -687,9 +697,32 @@ namespace
 		return true;
 	}
 
+	// --msaa 1|2|4|8: any other value is a usage error. False when `arg` is not --msaa.
+	bool ParseSampleCountOption(FormatOptions& options, const std::string& arg, const char* value)
+	{
+		if (arg != "--msaa")
+		{
+			return false;
+		}
+
+		if (!render::ParseSampleCount(value, options.m_SampleCount))
+		{
+			ReportBadValue(options, arg, value, "1, 2, 4 or 8");
+		}
+
+		return true;
+	}
+
 	// The option `arg` with its `value`: false when `arg` is not an option that takes one.
 	bool ParseValueOption(FormatOptions& options, const std::string& arg, const char* value)
 	{
+		const bool isSampleCount = ParseSampleCountOption(options, arg, value);
+
+		if (isSampleCount)
+		{
+			return true;
+		}
+
 		const bool isGoldenPath = ParseGoldenPathOption(options, arg, value);
 
 		if (isGoldenPath)
@@ -899,6 +932,22 @@ namespace
 			caps.m_SupportsIndirectDraw
 		);
 
+		std::printf("multisample counts (colour and depth targets):");
+
+		for (u32 count = render::SINGLE_SAMPLE; count <= render::MAX_SAMPLE_COUNT; count *= 2)
+		{
+			const bool isSupported = (caps.m_AttachmentSampleCounts & count) != 0;
+
+			if (isSupported)
+			{
+				std::printf(" %u", count);
+			}
+		}
+
+		std::printf("\n");
+		// whether --occlusion on works with --msaa above 1 (CheckOcclusionSampleCount)
+		std::printf("depth resolve MAX (occlusion under MSAA): %d\n", caps.m_SupportsDepthResolveMax);
+
 		if (caps.m_FallbackReason[0] != 0)
 		{
 			std::printf("native Vulkan not used: %s\n", caps.m_FallbackReason);
@@ -936,7 +985,17 @@ namespace
 		jobs::JobSystem jobSystem(TOOL_WORKER_COUNT);
 		render::MaterialPreview preview;
 
-		if (!render::CreateMaterialPreview(preview, device, blobs, options.m_Size, { .m_Jobs = &jobSystem }))
+		const bool isCreated = render::CreateMaterialPreview
+		(
+			preview,
+			device,
+			blobs,
+			options.m_Size,
+			{ .m_Jobs = &jobSystem },
+			options.m_SampleCount
+		);
+
+		if (!isCreated)
 		{
 			render::DestroyDevice(device);
 
@@ -974,7 +1033,10 @@ namespace
 		jobs::JobSystem jobSystem(TOOL_WORKER_COUNT);
 		render::MaterialPreview preview;
 
-		if (!render::CreateMaterialPreview(preview, device, blobs, GOLDEN_SIZE, { .m_Jobs = &jobSystem }))
+		const bool isCreated =
+			render::CreateMaterialPreview(preview, device, blobs, GOLDEN_SIZE, { .m_Jobs = &jobSystem }, GOLDEN_SAMPLE_COUNT);
+
+		if (!isCreated)
 		{
 			return false;
 		}
@@ -2496,7 +2558,8 @@ namespace
 				particles,
 				device,
 				particleDesc,
-				options.m_ShaderDirectory ? options.m_ShaderDirectory : defaultDir
+				options.m_ShaderDirectory ? options.m_ShaderDirectory : defaultDir,
+				renderer.m_SampleCount // drawn inside the renderer's forward pass
 			))
 		{
 			std::fprintf(stderr, "prismlab_render: particle shaders not found\n");
@@ -2730,6 +2793,28 @@ namespace
 		renderer.m_Particles = nullptr;
 	}
 
+	// --occlusion on with --msaa above 1: the Hi-Z pyramid then reads the depth resolved with MAX (Renderer::m_Occlusion),
+	// which only native Vulkan devices with Capabilities::m_SupportsDepthResolveMax have. Elsewhere the renderer would drop
+	// the occlusion culling the run is meant to measure, so the run is refused: 2 (a usage error), otherwise 0. The count is
+	// the one the renderer will take (ChooseSampleCount, as CreateRenderer does): a device that gives one sample for the
+	// request culls with occlusion as asked.
+	int CheckOcclusionSampleCount(const FormatOptions& options, const render::Device& device)
+	{
+		const render::Capabilities& caps = device.m_Capabilities;
+		const u32 sampleCount = render::ChooseSampleCount(options.m_SampleCount, caps.m_AttachmentSampleCounts);
+		const bool isMultisampleWithOcclusion = options.m_IsOcclusionOn && sampleCount > render::SINGLE_SAMPLE;
+
+		if (!isMultisampleWithOcclusion || caps.m_SupportsDepthResolveMax)
+		{
+			return 0;
+		}
+
+		constexpr const char* MESSAGE = "prismlab_render: --occlusion on --msaa %u: no MAX depth resolve on %s\n";
+		std::fprintf(stderr, MESSAGE, sampleCount, render::GetBackendName(device));
+
+		return 2;
+	}
+
 	int RunStressGPU(const FormatOptions& requested)
 	{
 		const FormatOptions options = WithDefaultShowcaseEnvironment(requested);
@@ -2738,6 +2823,13 @@ namespace
 
 		if (const int code = OpenDeviceAndShaders(options, device, blobs))
 		{
+			return code;
+		}
+
+		if (const int code = CheckOcclusionSampleCount(options, device))
+		{
+			render::DestroyDevice(device);
+
 			return code;
 		}
 
@@ -2764,7 +2856,8 @@ namespace
 				options.m_Width * options.m_Supersample,
 				options.m_Height * options.m_Supersample,
 				blobs,
-				{ .m_Jobs = &jobSystem }
+				{ .m_Jobs = &jobSystem },
+				options.m_SampleCount
 			))
 		{
 			render::DestroyStressScene(scene);

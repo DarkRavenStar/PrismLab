@@ -404,7 +404,9 @@ namespace render
 			bool m_IsComputePassOpen = false;
 			// the next graphics submission waits for this compute timeline value
 			u64 m_ComputeWaitValue = 0;
-			TextureHandle m_PassAttachments[MAX_COLOR_ATTACHMENTS + 1];
+			// the open pass's attachments: every colour and its resolve texture, the depth and its resolve texture (moved to
+			// rest when the pass ends)
+			TextureHandle m_PassAttachments[2 * MAX_COLOR_ATTACHMENTS + 2];
 			u32 m_PassAttachmentCount = 0;
 			u32 m_GraphicsPipeline = INVALID_BINDLESS_INDEX; // slot of the bound pipeline
 			u32 m_ComputePipeline = INVALID_BINDLESS_INDEX;

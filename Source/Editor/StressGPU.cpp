@@ -95,7 +95,8 @@ namespace
 				gpu.m_Width,
 				gpu.m_Height,
 				editorGpu.m_ShaderBlobs,
-				editorGpu.m_Context
+				editorGpu.m_Context,
+				render::DEFAULT_VIEW_SAMPLE_COUNT // a view the user looks at; the device may give fewer
 			))
 		{
 			return false;

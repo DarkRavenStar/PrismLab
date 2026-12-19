@@ -906,7 +906,12 @@ namespace metagen
 			// The cache only speeds up the next run: a failed write is reported and the run goes on.
 			if (!WriteFileContents(state.m_CachePath, text))
 			{
-				std::fprintf(stderr, "%s: warning: cannot write the cache; the next run reads every header again\n", state.m_CachePath.c_str());
+				std::fprintf
+				(
+					stderr,
+					"%s: warning: cannot write the cache; the next run reads every header again\n",
+					state.m_CachePath.c_str()
+				);
 			}
 		}
 

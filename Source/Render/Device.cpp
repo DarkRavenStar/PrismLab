@@ -94,6 +94,191 @@ namespace
 		return device.m_Backend == render::DeviceBackend::VULKAN;
 	}
 
+	// SampleCount.h counts as SDL's enum; IsSampleCountAllowed has refused every other count before a texture gets here.
+	SDL_GPUSampleCount ToSDLSampleCount(u32 count)
+	{
+		switch (count)
+		{
+		case 2: return SDL_GPU_SAMPLECOUNT_2;
+		case 4: return SDL_GPU_SAMPLECOUNT_4;
+		case 8: return SDL_GPU_SAMPLECOUNT_8;
+		default: return SDL_GPU_SAMPLECOUNT_1;
+		}
+	}
+
+	// Capabilities::m_AttachmentSampleCounts of an SDL GPU device: every count both the RGBA8 colour target and the D32F depth
+	// target take (the forward renderer's attachments).
+	u32 ProbeSDLSampleCounts(SDL_GPUDevice* device)
+	{
+		u32 counts = render::SINGLE_SAMPLE;
+
+		for (u32 count = render::SINGLE_SAMPLE * 2; count <= render::MAX_SAMPLE_COUNT; count *= 2)
+		{
+			const SDL_GPUSampleCount native = ToSDLSampleCount(count);
+			const bool hasColor = SDL_GPUTextureSupportsSampleCount(device, SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM, native);
+			const bool hasDepth = SDL_GPUTextureSupportsSampleCount(device, SDL_GPU_TEXTUREFORMAT_D32_FLOAT, native);
+			counts |= (hasColor && hasDepth) ? count : 0u;
+		}
+
+		return counts;
+	}
+
+	// A texture's sample count: one the device supports and, above one sample, only for what a multisampled attachment can be
+	// (2D, one mip, not uploaded to, compute-written or sampled). Logs and returns false for anything else.
+	bool IsSampleCountAllowed(const render::Device& device, const render::TextureDesc& desc)
+	{
+		if (desc.m_SampleCount == render::SINGLE_SAMPLE)
+		{
+			return true;
+		}
+
+		const bool isSupported = render::IsValidSampleCount(desc.m_SampleCount) &&
+			(device.m_Capabilities.m_AttachmentSampleCounts & desc.m_SampleCount) != 0;
+
+		const bool isAttachmentOnly = desc.m_Type == render::TextureType::TEXTURE_2D && desc.m_MipLevels <= 1 &&
+			!desc.m_IsSampledOnly && !desc.m_IsComputeWritable && !desc.m_IsSampledDepth;
+
+		if (isSupported && isAttachmentOnly)
+		{
+			return true;
+		}
+
+		constexpr const char* MESSAGE = "render: texture '%s': %u samples refused (supported 0x%x; 2D one-mip only)";
+		CORE_LOG_ERROR(MESSAGE, desc.m_DebugName, desc.m_SampleCount, device.m_Capabilities.m_AttachmentSampleCounts);
+
+		return false;
+	}
+
+	// The depth resolve of a render pass, if it has one: from a multisampled depth into a single-sample texture of the same
+	// format and size, with MAX, on a device that has it (Capabilities::m_SupportsDepthResolveMax: never on SDL GPU, which
+	// refuses depth resolves). Logs and returns false otherwise.
+	bool IsDepthResolveValid(const render::Device& device, const render::RenderPassDesc& desc)
+	{
+		const bool hasResolve = desc.m_HasDepth && !core::IsNullHandle(desc.m_Depth.m_ResolveTexture);
+
+		if (!hasResolve)
+		{
+			return true;
+		}
+
+		const render::TextureResource* source = core::FindHandlePoolItem(device.m_Textures, desc.m_Depth.m_Texture);
+		const render::TextureResource* target = core::FindHandlePoolItem(device.m_Textures, desc.m_Depth.m_ResolveTexture);
+		const bool areBothAlive = source != nullptr && target != nullptr;
+		const bool isShapeValid = areBothAlive && source->m_SampleCount > render::SINGLE_SAMPLE &&
+			target->m_SampleCount == render::SINGLE_SAMPLE && source->m_Format == target->m_Format &&
+			source->m_Width == target->m_Width && source->m_Height == target->m_Height;
+
+		const bool isModeSupported =
+			desc.m_Depth.m_ResolveMode == render::ResolveMode::MAX && device.m_Capabilities.m_SupportsDepthResolveMax;
+
+		if (isShapeValid && isModeSupported)
+		{
+			return true;
+		}
+
+		constexpr const char* MESSAGE = "render: pass '%s' depth: invalid resolve (sample counts, format, size or mode %s)";
+		CORE_LOG_ERROR(MESSAGE, desc.m_DebugName, isModeSupported ? "ok" : "not supported here");
+
+		return false;
+	}
+
+	// The resolves of a render pass: each from a multisampled colour attachment into a single-sample texture of the same format
+	// and size, and the depth resolve (IsDepthResolveValid). Checked on both backends before anything is recorded; logs and
+	// returns false for the first that is not.
+	bool AreResolvesValid(const render::Device& device, const render::RenderPassDesc& desc)
+	{
+		for (u32 c = 0; c < desc.m_ColorCount && c < render::MAX_COLOR_ATTACHMENTS; ++c)
+		{
+			const render::ColorAttachment& attachment = desc.m_Colors[c];
+
+			if (core::IsNullHandle(attachment.m_ResolveTexture))
+			{
+				continue;
+			}
+
+			const render::TextureResource* source = core::FindHandlePoolItem(device.m_Textures, attachment.m_Texture);
+			const render::TextureResource* target = core::FindHandlePoolItem(device.m_Textures, attachment.m_ResolveTexture);
+			const bool areBothAlive = source != nullptr && target != nullptr;
+			const bool isValid = areBothAlive && source->m_SampleCount > render::SINGLE_SAMPLE &&
+				target->m_SampleCount == render::SINGLE_SAMPLE && source->m_Format == target->m_Format &&
+				source->m_Width == target->m_Width && source->m_Height == target->m_Height;
+
+			if (!isValid)
+			{
+				constexpr const char* MESSAGE = "render: pass '%s' colour %u: invalid resolve (sample counts, format or size)";
+				CORE_LOG_ERROR(MESSAGE, desc.m_DebugName, c);
+
+				return false;
+			}
+		}
+
+		return IsDepthResolveValid(device, desc);
+	}
+
+	// m_AttachmentSampleCounts holds the counts of RGBA8 and D32F only (ProbeSDLSampleCounts): a multisampled SDL GPU texture
+	// of another format is checked for its own format. Logs and returns false when SDL does not support that count for it.
+	bool IsSDLFormatSampleCountSupported(const render::Device& device, const render::TextureDesc& desc)
+	{
+		if (desc.m_SampleCount == render::SINGLE_SAMPLE)
+		{
+			return true;
+		}
+
+		const SDL_GPUSampleCount native = ToSDLSampleCount(desc.m_SampleCount);
+		const bool isSupported = SDL_GPUTextureSupportsSampleCount(device.m_Native, ToSDL(desc.m_Format), native);
+
+		if (isSupported)
+		{
+			return true;
+		}
+
+		constexpr const char* MESSAGE = "render: texture '%s': %u samples refused (not supported for its format)";
+		CORE_LOG_ERROR(MESSAGE, desc.m_DebugName, desc.m_SampleCount);
+
+		return false;
+	}
+
+	// A graphics pipeline's sample count, checked like a texture's (IsSampleCountAllowed): 1, 2, 4 or 8 and one of the
+	// device's attachment counts. Otherwise SDL GPU would draw with one sample (ToSDLSampleCount) and Vulkan would get an
+	// invalid VkSampleCountFlagBits. Logs and returns false for a refused count.
+	bool IsPipelineSampleCountAllowed(const render::Device& device, const render::GraphicsPipelineDesc& desc)
+	{
+		const u32 supportedCounts = device.m_Capabilities.m_AttachmentSampleCounts;
+		const bool isValid = render::IsValidSampleCount(desc.m_SampleCount);
+		const bool isSupported = isValid && (supportedCounts & desc.m_SampleCount) != 0;
+
+		if (isSupported)
+		{
+			return true;
+		}
+
+		constexpr const char* MESSAGE = "render: pipeline '%s': %u samples refused (supported 0x%x)";
+		CORE_LOG_ERROR(MESSAGE, desc.m_DebugName, desc.m_SampleCount, supportedCounts);
+
+		return false;
+	}
+
+	// Sampled bindings: a multisampled texture is an attachment only (no sampler on SDL GPU, no sampled usage or bindless slot
+	// on Vulkan); its resolve target is bound instead. Logs and returns false at the first multisampled one.
+	bool AreTexturesSampleable(const render::Device& device, const render::TextureHandle* textures, u32 count)
+	{
+		for (u32 i = 0; i < count; ++i)
+		{
+			const render::TextureResource* texture = core::FindHandlePoolItem(device.m_Textures, textures[i]);
+			const bool isMultisampled = texture != nullptr && texture->m_SampleCount > render::SINGLE_SAMPLE;
+
+			if (isMultisampled)
+			{
+				constexpr const char* MESSAGE = "render: texture binding %u refused: %u samples (bind its resolve target)";
+				CORE_LOG_ERROR(MESSAGE, i, texture->m_SampleCount);
+
+				return false;
+			}
+		}
+
+		return true;
+	}
+
 	void CreatePools(render::Device& device, core::Allocator allocator)
 	{
 		device.m_Buffers = core::CreateHandlePool<render::BufferResource>(render::MAX_BUFFERS, allocator);
@@ -527,6 +712,7 @@ namespace render
 	static bool FinishSDLDeviceCreation(render::Device& device, const DeviceDesc& desc)
 	{
 		ProbeSDLTextureFormats(device);
+		device.m_Capabilities.m_AttachmentSampleCounts = ProbeSDLSampleCounts(device.m_Native);
 		CreatePools(device, desc.m_Allocator);
 		const SDL_GPUTransferBufferCreateInfo ringInfo =
 		{
@@ -919,6 +1105,7 @@ namespace render
 				.m_MipLevels = std::max(1u, desc.m_MipLevels),
 				.m_Format = desc.m_Format,
 				.m_Type = desc.m_Type,
+				.m_SampleCount = desc.m_SampleCount,
 			}
 		);
 
@@ -962,6 +1149,13 @@ namespace render
 		if (desc.m_IsComputeWritable)
 		{
 			usage = computeWritableUsage;
+		}
+
+		// SDL GPU binds no multisampled texture to a sampler: a multisampled one is an attachment only, resolved at the end of
+		// its pass (SDL_gpu.c refuses SAMPLER bindings of such textures).
+		if (desc.m_SampleCount > render::SINGLE_SAMPLE)
+		{
+			usage = isDepth ? SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET : SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;
 		}
 
 		return usage;
@@ -1014,6 +1208,11 @@ namespace render
 
 	static render::TextureHandle CreateSDLTexture(render::Device& device, const TextureDesc& desc)
 	{
+		if (!IsSDLFormatSampleCountSupported(device, desc))
+		{
+			return {};
+		}
+
 		const bool isDepth = IsDepthFormat(desc.m_Format);
 		const SDL_PropertiesID properties = SDL_CreateProperties();
 		SDL_SetStringProperty(properties, SDL_PROP_GPU_TEXTURE_CREATE_NAME_STRING, desc.m_DebugName);
@@ -1029,7 +1228,7 @@ namespace render
 			.height = desc.m_Height,
 			.layer_count_or_depth = isCube ? 6u : 1u,
 			.num_levels = std::max(1u, desc.m_MipLevels),
-			.sample_count = SDL_GPU_SAMPLECOUNT_1,
+			.sample_count = ToSDLSampleCount(desc.m_SampleCount),
 			.props = properties,
 		};
 
@@ -1050,7 +1249,9 @@ namespace render
 			return {};
 		}
 
-		SDL_GPUSampler* sampler = CreateSDLTextureSampler(device, desc, isDepth);
+		// a multisampled texture is never sampled: no sampler
+		const bool isMultisampled = desc.m_SampleCount > render::SINGLE_SAMPLE;
+		SDL_GPUSampler* sampler = isMultisampled ? nullptr : CreateSDLTextureSampler(device, desc, isDepth);
 
 		const render::TextureHandle handle = core::AllocateHandle
 		(
@@ -1064,6 +1265,7 @@ namespace render
 				.m_MipLevels = std::max(1u, desc.m_MipLevels),
 				.m_Format = desc.m_Format,
 				.m_Type = desc.m_Type,
+				.m_SampleCount = desc.m_SampleCount,
 			}
 		);
 
@@ -1078,6 +1280,11 @@ namespace render
 
 	render::TextureHandle CreateTexture(render::Device& device, const TextureDesc& desc)
 	{
+		if (!IsSampleCountAllowed(device, desc))
+		{
+			return {};
+		}
+
 		if (IsVulkan(device))
 		{
 			const render::TextureHandle handle = CreateVulkanTextureHandle(device, desc);
@@ -1354,7 +1561,7 @@ namespace render
 			? SDL_GPU_FRONTFACE_CLOCKWISE
 			: SDL_GPU_FRONTFACE_COUNTER_CLOCKWISE;
 		info.rasterizer_state.enable_depth_clip = true;
-		info.multisample_state.sample_count = SDL_GPU_SAMPLECOUNT_1;
+		info.multisample_state.sample_count = ToSDLSampleCount(desc.m_SampleCount);
 		info.depth_stencil_state.compare_op = SDL_GPU_COMPAREOP_LESS;
 		info.depth_stencil_state.enable_depth_test = desc.m_IsDepthTestEnabled;
 		info.depth_stencil_state.enable_depth_write = desc.m_IsDepthWriteEnabled;
@@ -1384,6 +1591,11 @@ namespace render
 
 	render::GraphicsPipelineHandle CreateGraphicsPipeline(render::Device& device, const GraphicsPipelineDesc& desc)
 	{
+		if (!IsPipelineSampleCountAllowed(device, desc))
+		{
+			return {};
+		}
+
 		if (IsVulkan(device))
 		{
 			const render::GraphicsPipelineHandle handle = CreateVulkanPipelineHandle(device, desc);
@@ -1637,15 +1849,16 @@ namespace render
 			? TextureLevelBytes(resource->m_Format, resource->m_Width, resource->m_Height)
 			: 0;
 
-		if (destination == nullptr || levelBytes == 0 || levelBytes > UINT32_MAX)
+		// neither API copies the samples of a multisampled image to a buffer: its resolve target is read back instead
+		const bool isMultisampled = resource != nullptr && resource->m_SampleCount > render::SINGLE_SAMPLE;
+
+		if (destination == nullptr || levelBytes == 0 || levelBytes > UINT32_MAX || isMultisampled)
 		{
-			CORE_LOG_ERROR
-			(
-				"render: texture readback of %llu bytes refused: %s",
-				static_cast<unsigned long long>(levelBytes),
-				resource == nullptr ? "the texture does not exist"
-									: "no destination, or the level does not fit a transfer buffer"
-			);
+			const char* reason = "no destination, or the level does not fit a transfer buffer";
+			reason = isMultisampled ? "the texture is multisampled (read back its resolve target)" : reason;
+			reason = resource == nullptr ? "the texture does not exist" : reason;
+			constexpr const char* MESSAGE = "render: texture readback of %llu bytes refused: %s";
+			CORE_LOG_ERROR(MESSAGE, static_cast<unsigned long long>(levelBytes), reason);
 
 			return;
 		}
@@ -1717,6 +1930,14 @@ namespace render
 			return {};
 		}
 
+		// The image info goes to Vulkan as it is: a count the device lacks, or a multisampled texture that is more than an
+		// attachment, is refused (with a log line) before Vulkan sees it. A multisampled attachment is measured: the frame
+		// graph places its multisampled targets in the aliasing block too.
+		if (!IsSampleCountAllowed(device, desc))
+		{
+			return {};
+		}
+
 		const VkMemoryRequirements requirements =
 			vulkan::GetImageMemoryRequirements(*device.m_Vulkan, vulkan::MakeImageInfo(*device.m_Vulkan, desc));
 
@@ -1770,7 +1991,9 @@ namespace render
 		u64 offset
 	)
 	{
-		if (!IsVulkan(device) || block.m_Allocation == nullptr)
+		const bool isAllowed = IsSampleCountAllowed(device, desc);
+
+		if (!IsVulkan(device) || block.m_Allocation == nullptr || !isAllowed)
 		{
 			return {};
 		}
@@ -1785,6 +2008,7 @@ namespace render
 				.m_MipLevels = std::max(1u, desc.m_MipLevels),
 				.m_Format = desc.m_Format,
 				.m_Type = desc.m_Type,
+				.m_SampleCount = desc.m_SampleCount,
 			}
 		);
 
@@ -2063,6 +2287,16 @@ namespace render
 
 		if (texture == nullptr || pixels == nullptr)
 		{
+			return false;
+		}
+
+		// A buffer-to-image copy needs a single-sample destination, and a multisampled texture has no transfer usage either:
+		// refused before any upload memory is reserved.
+		if (texture->m_SampleCount > render::SINGLE_SAMPLE)
+		{
+			constexpr const char* MESSAGE = "render: upload refused: the texture has %u samples (uploads need one)";
+			CORE_LOG_ERROR(MESSAGE, texture->m_SampleCount);
+
 			return false;
 		}
 
@@ -2505,6 +2739,17 @@ namespace
 		return op == render::StoreOp::STORE ? SDL_GPU_STOREOP_STORE : SDL_GPU_STOREOP_DONT_CARE;
 	}
 
+	// A colour attachment with a resolve texture resolves at the end of the pass, and keeps its samples only when it stores.
+	SDL_GPUStoreOp ToSDLStoreOp(const render::ColorAttachment& attachment)
+	{
+		if (core::IsNullHandle(attachment.m_ResolveTexture))
+		{
+			return ToSDL(attachment.m_StoreOp);
+		}
+
+		return attachment.m_StoreOp == render::StoreOp::STORE ? SDL_GPU_STOREOP_RESOLVE_AND_STORE : SDL_GPU_STOREOP_RESOLVE;
+	}
+
 	void GatherNativeBuffers(
 		const render::Device& device,
 		const render::BufferHandle* buffers,
@@ -2553,6 +2798,11 @@ namespace render
 			return false;
 		}
 
+		if (!AreResolvesValid(device, desc))
+		{
+			return false;
+		}
+
 		device.m_IsRenderPassLabelled = desc.m_DebugName != nullptr && desc.m_DebugName[0] != 0;
 
 		if (IsVulkan(device))
@@ -2575,7 +2825,8 @@ namespace render
 			};
 
 			colors[c].load_op = ToSDL(attachment.m_LoadOp);
-			colors[c].store_op = ToSDL(attachment.m_StoreOp);
+			colors[c].store_op = ToSDLStoreOp(attachment);
+			colors[c].resolve_texture = GetNative(device, attachment.m_ResolveTexture);
 		}
 
 		SDL_GPUDepthStencilTargetInfo depth = {};
@@ -2728,6 +2979,11 @@ namespace render
 		u32 count
 	)
 	{
+		if (!AreTexturesSampleable(device, textures, count))
+		{
+			return;
+		}
+
 		if (IsVulkan(device))
 		{
 			vulkan::BindVulkanTextures(device, vulkan::STAGE_FRAGMENT, firstSlot, textures, samplers, count);
@@ -2969,6 +3225,11 @@ namespace render
 
 	void BindComputeTextures(render::Device& device, u32 firstSlot, const render::TextureHandle* textures, u32 count)
 	{
+		if (!AreTexturesSampleable(device, textures, count))
+		{
+			return;
+		}
+
 		if (IsVulkan(device))
 		{
 			vulkan::BindVulkanTextures(device, vulkan::STAGE_COMPUTE, firstSlot, textures, nullptr, count);

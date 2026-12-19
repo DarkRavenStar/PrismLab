@@ -56,6 +56,7 @@
 
 #include "../RenderFormat.h"
 #include "../ResourceState.h"
+#include "../SampleCount.h"
 
 #include "Core/Allocator.h"
 #include "Core/Arena.h"
@@ -75,11 +76,16 @@ namespace render
 		u32 m_Width = 0;
 		u32 m_Height = 0;
 		TextureFormat m_Format = TextureFormat::RGBA8;
+		// Samples per pixel (SampleCount.h). A multisampled texture is a render pass attachment only: no pass samples, reads as
+		// storage or reads back one; an attachment's samples reach a single-sample texture through its resolve target
+		// (FrameGraphAttachmentDesc::m_ResolveTarget). Pool slots are shared only between equal counts.
+		u32 m_SampleCount = SINGLE_SAMPLE;
 	};
 
+	// Every sample counts: a 4-sample target holds four times the bytes of its resolved picture.
 	inline u64 TextureBytes(const FrameGraphTextureDesc& desc)
 	{
-		return TextureLevelBytes(desc.m_Format, desc.m_Width, desc.m_Height);
+		return TextureLevelBytes(desc.m_Format, desc.m_Width, desc.m_Height) * desc.m_SampleCount;
 	}
 
 	// Typed handle: an index into the graph's buffer table for this frame. Buffers are imported only (the cull state, the instance
@@ -132,6 +138,16 @@ namespace render
 		// otherwise, when not loading, the pass overwrites every pixel (DONT_CARE)
 		bool m_HasClear = false;
 		FrameGraphClearValue m_ClearValue = {};
+		// Valid: the attachment is multisampled and the render pass ends by resolving its samples into this single-sample
+		// texture of the same format and size (MSAA resolve), with m_ResolveMode. The pass writes the target (every pixel, so
+		// nothing of it is loaded); the samples themselves are stored only when a later pass loads them, so on a tile GPU an
+		// attachment that is only resolved never leaves tile memory. Passes merge only when they resolve into the same target.
+		// A depth resolve needs a device with Capabilities::m_SupportsDepthResolveMax (the caller checks; the graph has no
+		// device).
+		FrameGraphTexture m_ResolveTarget = {};
+		// AVERAGE for a colour attachment, MAX for a depth attachment (the farthest sample under forward Z); compile refuses
+		// any other pairing (SAMPLE_COUNT_MISMATCH).
+		ResolveMode m_ResolveMode = ResolveMode::AVERAGE;
 	};
 
 	// ------------------------------------------------------------------------------------------------ the graph
@@ -234,6 +250,10 @@ namespace render
 			INVALID_BUFFER_HANDLE, // the same for a buffer
 			OUT_OF_MEMORY, // the frame allocator passed to CompileFrameGraph ran out
 			DECLARATION_OUTSIDE_SETUP, // a pass declared a resource after a later pass had begun
+			// A pass's attachments differ in sample count, a resolve is not multisampled into single-sample of the same
+			// format and size or has the wrong mode for its attachment (colour AVERAGE, depth MAX), or a multisampled
+			// texture is sampled, read as storage or read back.
+			SAMPLE_COUNT_MISMATCH,
 		};
 		Code m_Code = Code::READ_BEFORE_WRITE;
 		// All three point into the graph's storage (or at a literal): a diagnostic is a plain row, valid until ResetFrameGraph.
@@ -250,6 +270,9 @@ namespace render
 		LoadOp m_LoadOp = LoadOp::DONT_CARE;
 		StoreOp m_StoreOp = StoreOp::DONT_CARE;
 		FrameGraphClearValue m_ClearValue = {};
+		// where the samples are resolved when the render pass ends, and how (FrameGraphAttachmentDesc::m_ResolveTarget)
+		FrameGraphTexture m_ResolveTarget = {};
+		ResolveMode m_ResolveMode = ResolveMode::AVERAGE;
 	};
 
 	// A compiled render pass (or copy): one or more declared passes merged.
@@ -289,6 +312,7 @@ namespace render
 		COLOR_ATTACHMENT_WRITE, // a colour attachment cleared or overwritten
 		COLOR_ATTACHMENT_READ_WRITE, // a colour attachment that keeps its contents (loaded, blended)
 		DEPTH_ATTACHMENT, // the depth test reads and writes it, cleared or loaded
+		DEPTH_RESOLVE_WRITE, // the single-sample target of a depth resolve, written when the render pass ends
 		SAMPLED_IN_RENDER, // sampled by a vertex or fragment shader
 		SAMPLED_IN_COMPUTE, // sampled by a compute shader
 		STORAGE_READ, // a storage image read by compute
@@ -760,6 +784,7 @@ namespace render
 		u32 m_Width = 0;
 		u32 m_Height = 0;
 		TextureFormat m_Format = TextureFormat::RGBA8;
+		u32 m_SampleCount = SINGLE_SAMPLE;
 		u64 m_Bytes = 0;
 		bool m_IsImported = false;
 		bool m_IsOutput = false;

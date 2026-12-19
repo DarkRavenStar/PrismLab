@@ -106,6 +106,11 @@ namespace render
 		u32 m_Width = 0;
 		u32 m_Height = 0;
 		TextureHandle m_ColorTarget;
+		// Samples per pixel of the forward passes (CreateRenderer's choice, fixed for the renderer's life: every pipeline it
+		// draws with is made for it). Above SINGLE_SAMPLE the forward passes draw into a multisampled colour and depth of the
+		// frame graph and resolve the colour into m_ColorTarget when they end; the depth is resolved
+		// (with MAX) only for the Hi-Z occlusion pass (see m_Occlusion).
+		u32 m_SampleCount = SINGLE_SAMPLE;
 		ShaderHandle m_VertexShader;
 		ShaderHandle m_FragmentShader;
 		GraphicsPipelineHandle m_Pipeline;
@@ -162,8 +167,12 @@ namespace render
 		// frame the next stays on it down to GPU_CULL_STAY_MIN_INSTANCES (ShouldAutoUseGPUCulling). An application that remakes a
 		// renderer for a new scene may carry it over.
 		bool m_DidLastFrameUseGpuCulling = false;
-		// GPU culling only: two-phase Hi-Z occlusion (GPUCuller.h) when m_Occlusion.m_IsEnabled
+		// GPU culling only: two-phase Hi-Z occlusion (GPUCuller.h) when m_Occlusion.m_IsEnabled. The Hi-Z build samples the
+		// forward pass's depth; with more than one sample it samples that depth resolved with MAX (the farthest sample), which
+		// needs Capabilities::m_SupportsDepthResolveMax (native Vulkan). Without it RenderScene logs once and culls by the
+		// frustum alone (AllowsOcclusion in Renderer.cpp).
 		OcclusionSettings m_Occlusion;
+		bool m_HasReportedOcclusionSampleCount = false; // the log line above was written
 		std::vector<u8> m_SecondStateReadback; // counters of the occlusion phase 2
 		// an upload failed part way: the next frame uploads every instance row
 		bool m_AreInstancesStale = false;
@@ -200,7 +209,9 @@ namespace render
 	};
 
 	// The device and context dependencies must outlive the renderer. False if the target or forward pipeline cannot be created;
-	// resources created by this call are released on failure.
+	// resources created by this call are released on failure. `requestedSampleCount`: samples per pixel of the forward passes
+	// (SampleCount.h); the device's nearest supported count at or below it becomes Renderer::m_SampleCount. One sample by
+	// default, so tests and golden images stay exact; the views the user looks at ask for DEFAULT_VIEW_SAMPLE_COUNT.
 	bool CreateRenderer
 	(
 		Renderer& renderer,
@@ -208,7 +219,8 @@ namespace render
 		u32 width,
 		u32 height,
 		const ShaderBlobs& blobs,
-		const RenderContext& context
+		const RenderContext& context,
+		u32 requestedSampleCount = SINGLE_SAMPLE
 	);
 
 	// Creates the GPU culling pipelines (Cull.CS*.spv / .dxil in `shaderDir`); false when they are not available. Then

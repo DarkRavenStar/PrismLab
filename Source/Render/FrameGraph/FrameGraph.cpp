@@ -110,6 +110,19 @@ namespace
 			},
 		},
 		{
+			// Vulkan runs every multisample resolve, colour or depth, in the colour attachment output stage with colour
+			// attachment access (renderpass chapter, "multisample resolve operations"; **Unverified** in the fetched spec
+			// text): the late depth test stage and depth write are added so the barrier covers either reading.
+			.m_Usage = render::FrameGraphUsage::DEPTH_RESOLVE_WRITE,
+			.m_Name = "depth resolve write",
+			.m_State =
+			{
+				.m_Stages = render::PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT | render::PipelineStageFlags::LATE_FRAGMENT_TESTS,
+				.m_Access = render::AccessFlags::COLOR_ATTACHMENT_WRITE | render::AccessFlags::DEPTH_ATTACHMENT_WRITE,
+				.m_Layout = render::TextureLayout::DEPTH_ATTACHMENT,
+			},
+		},
+		{
 			.m_Usage = render::FrameGraphUsage::SAMPLED_IN_RENDER,
 			.m_Name = "sampled in render",
 			.m_State =
@@ -1151,11 +1164,23 @@ namespace
 		for (const render::FrameGraphAttachment& c : render::GetRows(graph.m_PassColorAttachments, pass.m_ColorAttachments))
 		{
 			AddCollectedTexture(out, c.m_Texture);
+
+			// the resolve at the end of the pass writes its target
+			if (IsValid(c.m_Desc.m_ResolveTarget))
+			{
+				AddCollectedTexture(out, c.m_Desc.m_ResolveTarget);
+			}
 		}
 
 		if (IsValid(pass.m_DepthAttachment.m_Texture))
 		{
 			AddCollectedTexture(out, pass.m_DepthAttachment.m_Texture);
+
+			// a depth resolve writes its target too
+			if (IsValid(pass.m_DepthAttachment.m_Desc.m_ResolveTarget))
+			{
+				AddCollectedTexture(out, pass.m_DepthAttachment.m_Desc.m_ResolveTarget);
+			}
 		}
 
 		for (const render::FrameGraphTexture t : render::GetRows(graph.m_PassStorageWriteTextures, pass.m_StorageWriteTextures))
@@ -1227,12 +1252,15 @@ namespace
 		});
 	}
 
+	// Size, format and sample count: what a pool slot's texture is made for (a multisampled texture never shares a slot with
+	// a single-sample one of the same size).
 	bool HaveSameSizeAndFormat(const render::FrameGraphTextureDesc& a, const render::FrameGraphTextureDesc& b)
 	{
-		return a.m_Width == b.m_Width && a.m_Height == b.m_Height && a.m_Format == b.m_Format;
+		return a.m_Width == b.m_Width && a.m_Height == b.m_Height && a.m_Format == b.m_Format &&
+			a.m_SampleCount == b.m_SampleCount;
 	}
 
-	// A total order over size and format (names do not take part), for the binary search of the free slot groups.
+	// A total order over size, format and sample count (names do not take part), for the binary search of the free slot groups.
 	bool IsOrderedBeforeBySizeAndFormat(const render::FrameGraphTextureDesc& a, const render::FrameGraphTextureDesc& b)
 	{
 		if (a.m_Width != b.m_Width)
@@ -1245,7 +1273,12 @@ namespace
 			return a.m_Height < b.m_Height;
 		}
 
-		return a.m_Format < b.m_Format;
+		if (a.m_Format != b.m_Format)
+		{
+			return a.m_Format < b.m_Format;
+		}
+
+		return a.m_SampleCount < b.m_SampleCount;
 	}
 
 	// ------------------------------------------------------------------------------------------------ free pool slots
@@ -1660,6 +1693,13 @@ namespace
 					usage,
 					IsDiscardedAttachment(graph, compiledPass, color.m_Texture)
 				);
+
+				// The resolve writes every pixel of its target as a colour attachment write: the old contents go.
+				if (IsValid(color.m_Desc.m_ResolveTarget))
+				{
+					const u32 target = color.m_Desc.m_ResolveTarget.m_Index;
+					isOk &= AddNeed(needs, false, target, render::FrameGraphUsage::COLOR_ATTACHMENT_WRITE, true);
+				}
 			}
 
 			if (IsValid(pass.m_DepthAttachment.m_Texture))
@@ -1672,6 +1712,13 @@ namespace
 					render::FrameGraphUsage::DEPTH_ATTACHMENT,
 					IsDiscardedAttachment(graph, compiledPass, pass.m_DepthAttachment.m_Texture)
 				);
+
+				// The depth resolve writes every pixel of its target: the old contents go.
+				if (IsValid(pass.m_DepthAttachment.m_Desc.m_ResolveTarget))
+				{
+					const u32 target = pass.m_DepthAttachment.m_Desc.m_ResolveTarget.m_Index;
+					isOk &= AddNeed(needs, false, target, render::FrameGraphUsage::DEPTH_RESOLVE_WRITE, true);
+				}
 			}
 
 			for (const render::FrameGraphTexture texture : render::GetRows(graph.m_PassSampledTextures, pass.m_SampledTextures))
@@ -2025,12 +2072,17 @@ namespace
 	bool ReserveCompileScratch(CompileState& s)
 	{
 		render::FrameGraph& graph = s.m_Graph;
-		u64 largestPassTextureCount = 2; // depth attachment + readback source
+		// depth attachment + readback source
+		constexpr u64 OTHER_PASS_TEXTURE_COUNT = 2;
+		// a colour attachment names its own texture and may name a resolve target as well
+		constexpr u64 TEXTURES_PER_COLOR_ATTACHMENT = 2;
+		u64 largestPassTextureCount = OTHER_PASS_TEXTURE_COUNT;
 
 		for (const render::FrameGraphPassRecord& p : graph.m_Passes)
 		{
+			const u64 colorTextureCount = TEXTURES_PER_COLOR_ATTACHMENT * p.m_ColorAttachments.m_Count;
 			const u64 count = static_cast<u64>(p.m_SampledTextures.m_Count) + p.m_StorageReadTextures.m_Count +
-				p.m_StorageWriteTextures.m_Count + p.m_ColorAttachments.m_Count + 2;
+				p.m_StorageWriteTextures.m_Count + colorTextureCount + OTHER_PASS_TEXTURE_COUNT;
 			largestPassTextureCount = count > largestPassTextureCount ? count : largestPassTextureCount;
 		}
 
@@ -2058,6 +2110,77 @@ namespace
 	{
 		CollectWrittenTextures(s.m_Graph, pass, s.m_Writes);
 		s.m_OperationCount += 1 + s.m_Writes.m_Count;
+	}
+
+	// The sample count of a texture of the graph (the caller has checked the handle).
+	u32 SampleCountOf(const render::FrameGraph& graph, render::FrameGraphTexture texture)
+	{
+		return graph.m_Textures[texture.m_Index].m_Desc.m_SampleCount;
+	}
+
+	// A resolve from `source` into `target`: multisampled into single-sample of the same format and size.
+	bool IsResolvePossible(const render::FrameGraph& graph, render::FrameGraphTexture source, render::FrameGraphTexture target)
+	{
+		const render::FrameGraphTextureDesc& from = graph.m_Textures[source.m_Index].m_Desc;
+		const render::FrameGraphTextureDesc& to = graph.m_Textures[target.m_Index].m_Desc;
+
+		return from.m_SampleCount > render::SINGLE_SAMPLE && to.m_SampleCount == render::SINGLE_SAMPLE &&
+			from.m_Format == to.m_Format && from.m_Width == to.m_Width && from.m_Height == to.m_Height;
+	}
+
+	// Whether every texture of `list` has one sample.
+	bool AreSingleSample(const render::FrameGraph& graph, std::span<const render::FrameGraphTexture> list)
+	{
+		for (const render::FrameGraphTexture t : list)
+		{
+			if (SampleCountOf(graph, t) != render::SINGLE_SAMPLE)
+			{
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	// Step 0 for one pass whose handles are valid, the sample count rules: the attachments of a pass have one sample count,
+	// a resolve goes from multisampled into single-sample of the same format and size, and a multisampled texture is never
+	// sampled, read or written as storage, or read back (no backend can). False (with a diagnostic) when one is broken.
+	bool CheckPassSampleCounts(render::FrameGraph& graph, const render::FrameGraphPassRecord& p)
+	{
+		const bool hasDepth = IsValid(p.m_DepthAttachment.m_Texture);
+		u32 passSamples = hasDepth ? SampleCountOf(graph, p.m_DepthAttachment.m_Texture) : 0u;
+		bool isValid = true;
+
+		for (const render::FrameGraphAttachment& c : render::GetRows(graph.m_PassColorAttachments, p.m_ColorAttachments))
+		{
+			const u32 samples = SampleCountOf(graph, c.m_Texture);
+			isValid &= passSamples == 0 || samples == passSamples;
+			passSamples = samples;
+			const bool hasResolve = IsValid(c.m_Desc.m_ResolveTarget);
+			isValid &= !hasResolve || IsResolvePossible(graph, c.m_Texture, c.m_Desc.m_ResolveTarget);
+			isValid &= !hasResolve || c.m_Desc.m_ResolveMode == render::ResolveMode::AVERAGE;
+		}
+
+		// A depth resolve keeps the farthest sample (MAX): an average of depths is no surface at all.
+		const bool hasDepthResolve = hasDepth && IsValid(p.m_DepthAttachment.m_Desc.m_ResolveTarget);
+		isValid &= !hasDepthResolve ||
+			IsResolvePossible(graph, p.m_DepthAttachment.m_Texture, p.m_DepthAttachment.m_Desc.m_ResolveTarget);
+
+		isValid &= !hasDepthResolve || p.m_DepthAttachment.m_Desc.m_ResolveMode == render::ResolveMode::MAX;
+
+		isValid &= AreSingleSample(graph, render::GetRows(graph.m_PassSampledTextures, p.m_SampledTextures));
+		isValid &= AreSingleSample(graph, render::GetRows(graph.m_PassStorageReadTextures, p.m_StorageReadTextures));
+		isValid &= AreSingleSample(graph, render::GetRows(graph.m_PassStorageWriteTextures, p.m_StorageWriteTextures));
+		const bool hasReadback = IsValid(p.m_ReadbackSource);
+		isValid &= !hasReadback || SampleCountOf(graph, p.m_ReadbackSource) == render::SINGLE_SAMPLE;
+
+		if (!isValid)
+		{
+			constexpr const char* MESSAGE = "sample counts: mixed attachments, a bad resolve, or a multisampled texture read";
+			AddDiagnostic(graph, render::FrameGraphDiagnostic::Code::SAMPLE_COUNT_MISMATCH, p.m_Name, "?", "%s", MESSAGE);
+		}
+
+		return isValid;
 	}
 
 	// Step 0 for one pass: late declarations, texture handles out of range, a copy without a source. False when any is found.
@@ -2116,6 +2239,12 @@ namespace
 			);
 
 			areHandlesValid = false;
+		}
+
+		// only with every handle in range: the sample counts are read from the texture rows
+		if (areHandlesValid)
+		{
+			areHandlesValid = CheckPassSampleCounts(graph, p);
 		}
 
 		return areHandlesValid;
@@ -2445,15 +2574,19 @@ namespace
 			render::GetRows(graph.m_PassColorAttachments, p.m_ColorAttachments);
 
 		bool hasSameAttachments = firstColors.size() == colors.size() &&
-			SameTexture(firstPass.m_DepthAttachment.m_Texture, p.m_DepthAttachment.m_Texture);
+			SameTexture(firstPass.m_DepthAttachment.m_Texture, p.m_DepthAttachment.m_Texture) &&
+			SameTexture(firstPass.m_DepthAttachment.m_Desc.m_ResolveTarget, p.m_DepthAttachment.m_Desc.m_ResolveTarget);
 
 		bool keepsContents = IsValid(p.m_DepthAttachment.m_Texture)
 			? p.m_DepthAttachment.m_Desc.m_KeepsContents
 			: true;
 
+		// The resolve happens once, when the merged render pass ends: every pass in it must name the same target.
 		for (size_t c = 0; hasSameAttachments && c < colors.size(); ++c)
 		{
-			hasSameAttachments = SameTexture(firstColors[c].m_Texture, colors[c].m_Texture);
+			hasSameAttachments = SameTexture(firstColors[c].m_Texture, colors[c].m_Texture) &&
+				SameTexture(firstColors[c].m_Desc.m_ResolveTarget, colors[c].m_Desc.m_ResolveTarget);
+
 			keepsContents &= colors[c].m_Desc.m_KeepsContents;
 		}
 
@@ -2464,10 +2597,12 @@ namespace
 			for (const render::FrameGraphAttachment& c :
 				 render::GetRows(graph.m_PassColorAttachments, firstPass.m_ColorAttachments))
 			{
-				samplesAttachment |= SameTexture(t, c.m_Texture);
+				// a resolve target holds the result only after the render pass has ended
+				samplesAttachment |= SameTexture(t, c.m_Texture) || SameTexture(t, c.m_Desc.m_ResolveTarget);
 			}
 
-			samplesAttachment |= SameTexture(t, firstPass.m_DepthAttachment.m_Texture);
+			samplesAttachment |= SameTexture(t, firstPass.m_DepthAttachment.m_Texture) ||
+				SameTexture(t, firstPass.m_DepthAttachment.m_Desc.m_ResolveTarget);
 		}
 
 		return hasSameAttachments && keepsContents && !samplesAttachment;
@@ -2513,6 +2648,8 @@ namespace
 				.m_LoadOp = DeriveLoadOp(c.m_Desc),
 				.m_StoreOp = render::StoreOp::DONT_CARE,
 				.m_ClearValue = c.m_Desc.m_ClearValue,
+				.m_ResolveTarget = c.m_Desc.m_ResolveTarget,
+				.m_ResolveMode = c.m_Desc.m_ResolveMode,
 			};
 
 			AppendCompiledRow(graph.m_CompiledColorAttachments, compiledPass.m_ColorAttachments, plan);
@@ -2527,6 +2664,8 @@ namespace
 				.m_LoadOp = DeriveLoadOp(p.m_DepthAttachment.m_Desc),
 				.m_StoreOp = render::StoreOp::DONT_CARE,
 				.m_ClearValue = p.m_DepthAttachment.m_Desc.m_ClearValue,
+				.m_ResolveTarget = p.m_DepthAttachment.m_Desc.m_ResolveTarget,
+				.m_ResolveMode = p.m_DepthAttachment.m_Desc.m_ResolveMode,
 			};
 		}
 
@@ -2703,6 +2842,12 @@ namespace
 		attachment.m_StoreOp = usedLater ? render::StoreOp::STORE : render::StoreOp::DONT_CARE;
 		const u64 bytes = TextureBytes(texture.m_Desc);
 		graph.m_Stats.m_AttachmentBytes += (attachment.m_LoadOp == render::LoadOp::LOAD ? bytes : 0) + (usedLater ? bytes : 0);
+
+		// a resolve writes its single-sample picture to memory
+		if (IsValid(attachment.m_ResolveTarget))
+		{
+			graph.m_Stats.m_AttachmentBytes += TextureBytes(graph.m_Textures[attachment.m_ResolveTarget.m_Index].m_Desc);
+		}
 	}
 
 	// 5. attachment ops: loads came from the declarations; a store is needed when the result is used afterwards or leaves the
@@ -3268,6 +3413,8 @@ namespace render
 			pass.m_ColorAttachments.m_Count,
 			pass.m_DepthAttachment.m_Texture.m_Index,
 			pass.m_DepthAttachment.m_Desc.m_KeepsContents,
+			pass.m_DepthAttachment.m_Desc.m_ResolveTarget.m_Index,
+			static_cast<u64>(pass.m_DepthAttachment.m_Desc.m_ResolveMode),
 			pass.m_ReadbackSource.m_Index,
 		};
 
@@ -3277,8 +3424,13 @@ namespace render
 			 render::GetRows(graph.m_PassColorAttachments, pass.m_ColorAttachments))
 		{
 			// A kept attachment is listed among the reads of the pass.
-			const u64 attachmentValues[] = { attachment.m_Texture.m_Index,
-				attachment.m_Desc.m_KeepsContents };
+			const u64 attachmentValues[] =
+			{
+				attachment.m_Texture.m_Index,
+				attachment.m_Desc.m_KeepsContents,
+				attachment.m_Desc.m_ResolveTarget.m_Index,
+				static_cast<u64>(attachment.m_Desc.m_ResolveMode),
+			};
 
 			hash = HashNumbers(attachmentValues, hash);
 		}
@@ -3304,6 +3456,7 @@ namespace render
 				texture.m_Desc.m_Width,
 				texture.m_Desc.m_Height,
 				static_cast<u64>(texture.m_Desc.m_Format),
+				texture.m_Desc.m_SampleCount,
 				texture.m_IsImported,
 				texture.m_IsOutput,
 				static_cast<u64>(texture.m_FirstCompiledPass),
@@ -3362,6 +3515,8 @@ namespace render
 			attachment.m_Texture.m_Index,
 			static_cast<u64>(attachment.m_LoadOp),
 			static_cast<u64>(attachment.m_StoreOp),
+			attachment.m_ResolveTarget.m_Index,
+			static_cast<u64>(attachment.m_ResolveMode),
 		};
 
 		return HashNumbers(attachmentValues, hash);
@@ -3506,6 +3661,7 @@ namespace render
 			r.m_Width = textureRecord.m_Desc.m_Width;
 			r.m_Height = textureRecord.m_Desc.m_Height;
 			r.m_Format = textureRecord.m_Desc.m_Format;
+			r.m_SampleCount = textureRecord.m_Desc.m_SampleCount;
 			r.m_Bytes = TextureBytes(textureRecord.m_Desc);
 			r.m_IsImported = textureRecord.m_IsImported;
 			r.m_IsOutput = textureRecord.m_IsOutput;
@@ -3723,6 +3879,11 @@ namespace render
 			);
 
 			out += line;
+
+			if (r.m_SampleCount > render::SINGLE_SAMPLE)
+			{
+				out += " samples " + std::to_string(r.m_SampleCount);
+			}
 
 			for (const std::string& other : r.m_SharesSlotWith)
 			{

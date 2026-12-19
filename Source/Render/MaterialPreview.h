@@ -36,13 +36,16 @@ namespace render
 	};
 
 	// The preview shows `shape` with `material`; the camera frames the shape (planes are seen at an angle).
+	// `requestedSampleCount` is passed to CreateRenderer (the device may give fewer); a MaterialProgram drawn here must be
+	// built with its m_SampleCount set to m_Renderer.m_SampleCount, or the preview draws with the fixed shader.
 	bool CreateMaterialPreview
 	(
 		MaterialPreview& preview,
 		Device& device,
 		const ShaderBlobs& blobs,
 		u32 size,
-		const RenderContext& context
+		const RenderContext& context,
+		u32 requestedSampleCount = SINGLE_SAMPLE
 	);
 
 	void DestroyMaterialPreview(MaterialPreview& preview);
