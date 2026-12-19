@@ -572,7 +572,7 @@ int main(int argc, char** argv)
 	}
 
 	std::printf("  validation messages: %u\n", rg::GetValidationMessageCount(device));
-	Check(rg::GetValidationMessageCount(device) == 0, "no validation messages");
+	Check(rg::gputest::HasNoValidationMessages(device), "no validation messages");
 	rg::DestroyDevice(device);
 
 	return rg::gputest::FinishTest(g_FailureCount);

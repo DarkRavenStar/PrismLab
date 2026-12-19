@@ -1755,9 +1755,13 @@ namespace
 			NO_MIP_CLAMP
 		);
 
-		for (const VkSampler sampler : vk.m_Samplers)
+		// SamplerType::NONE (slot 0) has no sampler by design: the check starts at the first real type.
+		constexpr u32 FIRST_SAMPLER_TYPE = static_cast<u32>(render::vulkan::SamplerType::NEAREST_CLAMP);
+		constexpr u32 SAMPLER_SLOT_COUNT = static_cast<u32>(render::vulkan::SamplerType::SAMPLER_TYPE_COUNT);
+
+		for (u32 type = FIRST_SAMPLER_TYPE; type < SAMPLER_SLOT_COUNT; ++type)
 		{
-			if (sampler == VK_NULL_HANDLE)
+			if (vk.m_Samplers[type] == VK_NULL_HANDLE)
 			{
 				return false;
 			}

@@ -10,6 +10,7 @@
 #include "SDL3/SDL.h"
 #include "imgui.h"
 
+#include "Core/Log.h"
 #include "UI/Theme.h"
 #include "UI/Tooltip.h"
 #include "UI/ValueDrag.h"
@@ -102,7 +103,7 @@ namespace
 
 			if (ImGui::Selectable(names[entry].c_str(), selected))
 			{
-				MARK_UNUSED(editor::SelectAssetFile
+				const bool isSelected = editor::SelectAssetFile
 				(
 					folder,
 					names[entry].c_str(),
@@ -110,7 +111,13 @@ namespace
 					index,
 					path,
 					editor::ASSET_PATH_CAPACITY
-				));
+				);
+
+				if (!isSelected)
+				{
+					// the selection stays as it was; say why the click did nothing
+					CORE_LOG_WARNING("editor: %s/%s is too long for an asset path", folder, names[entry].c_str());
+				}
 			}
 
 			ui::ItemTooltip(tooltip);

@@ -50,6 +50,10 @@ namespace render
 	// (Shaders/Post.hlsl) turns it into the RGBA8 ModelViewer::m_ColorTarget.
 	inline constexpr TextureFormat VIEWER_HDR_FORMAT = TextureFormat::RGBA16F;
 
+	// How much room the model gets around its bounding sphere when the viewer fits it (ModelViewer.cpp; the transmission test's
+	// probe computes where the sphere lands with the same value).
+	inline constexpr f32 VIEWER_FIT_MARGIN = 1.08f;
+
 	struct ViewerCamera
 	{
 		f32 m_Yaw = VIEWER_START_YAW; // radians around +Y

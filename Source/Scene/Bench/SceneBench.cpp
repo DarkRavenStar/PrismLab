@@ -571,6 +571,15 @@ int main(int argc, char** argv)
 
 	for (int i = 1; i < argc; i += 2)
 	{
+		const bool wantsHelp = std::strcmp(argv[i], "--help") == 0 || std::strcmp(argv[i], "-h") == 0;
+
+		if (wantsHelp)
+		{
+			std::printf("%s", USAGE);
+
+			return 0;
+		}
+
 		if (i + 1 >= argc)
 		{
 			std::printf("option %s needs a value\n%s", argv[i], USAGE);

@@ -202,10 +202,9 @@ namespace
 	// against what it refracts, so its disc cannot be found from the picture.
 	Probe LocateSphere(const render::ModelViewer& viewer, const render::ViewerCamera& camera)
 	{
-		// ModelViewer.cpp FIT_MARGIN: the room a model gets around its bounding sphere
-		constexpr f32 FIT_MARGIN = 1.08f;
 		const f32 radius = std::fmax(viewer.m_BoundingSphere.m_Radius, 1e-3f);
-		const f32 distance = radius / std::sin(camera.m_FieldOfView * 0.5f) * FIT_MARGIN * camera.m_DistanceScale;
+		const f32 distance =
+			radius / std::sin(camera.m_FieldOfView * 0.5f) * render::VIEWER_FIT_MARGIN * camera.m_DistanceScale;
 		const core::Vec3 center = viewer.m_BoundingSphere.m_Center;
 		const f32 depth = center.z + distance; // from the eye to the sphere's centre at the origin
 		const f32 pixelsPerUnit = 0.5f * static_cast<f32>(viewer.m_Height) / (depth * std::tan(camera.m_FieldOfView * 0.5f));
@@ -234,6 +233,15 @@ namespace
 
 		const u32 y = static_cast<u32>(std::lround(probe.m_CenterY - 0.5f));
 		const size_t i = (static_cast<size_t>(y) * width + x) * 4;
+
+		// A probe that lands outside the picture (the viewer's fit changed) is a clear failure, not an out-of-range read.
+		const bool isInside = i + 2 < pixels.size();
+		Check(isInside, "the probed pixel lies inside the picture");
+
+		if (!isInside)
+		{
+			return {};
+		}
 
 		return
 		{
@@ -499,7 +507,7 @@ namespace
 			Check(false, "the frosted sphere renders");
 		}
 
-		Check(render::GetValidationMessageCount(device) == 0, "no validation messages from the transmission pass");
+		Check(render::gputest::HasNoValidationMessages(device), "no validation messages from the transmission pass");
 
 		render::DestroyModelViewer(viewer);
 	}
@@ -572,7 +580,7 @@ namespace
 		);
 
 		Check(glassAgain == glass, "the picture after the resize back is the picture before it");
-		Check(render::GetValidationMessageCount(device) == 0, "no validation messages from the transmission scene");
+		Check(render::gputest::HasNoValidationMessages(device), "no validation messages from the transmission scene");
 
 		render::DestroyModelViewer(viewer);
 	}

@@ -40,10 +40,19 @@
 #include "Render/Tangents.h"
 #include "Render/UI/SDLTextureUpload.h"
 
+// 1 where the build has to make the shader blobs and has DXC (Tests/CMakeLists.txt, PRISMLAB_REQUIRE_DXC).
+#ifndef PRISMLAB_HAS_SHADER_BLOBS
+#define PRISMLAB_HAS_SHADER_BLOBS 0
+#endif
+
 namespace
 {
+	constexpr bool ARE_SHADER_BLOBS_REQUIRED = PRISMLAB_HAS_SHADER_BLOBS != 0;
 	// CTest SKIP_RETURN_CODE (GPUTestSupport.h)
 	constexpr int EXIT_SKIPPED = render::gputest::EXIT_SKIPPED;
+	// the first preview compile, DXC cache cleared, on a loaded machine
+	constexpr u64 PREVIEW_COMPILE_DEADLINE_MILLISECONDS = 60000;
+	constexpr u32 PREVIEW_POLL_MILLISECONDS = 10;
 	constexpr u32 GRID_SIZE = 32;
 	// The interpreter and the GPU use the same formulas; the differences left are rounding of pow / normalize / interpolation.
 	constexpr f32 TOLERANCE_ABSOLUTE = 2e-4f;
@@ -1156,11 +1165,15 @@ namespace
 
 		SDL_Texture* texture = nullptr;
 
-		for (int attempt = 0; attempt < 400 && texture == nullptr; ++attempt) // the compile runs in the background
+		// The compile runs in the background: poll until the deadline, so a loaded machine or an empty DXC cache has time.
+		const u64 deadline = SDL_GetTicks() + PREVIEW_COMPILE_DEADLINE_MILLISECONDS;
+
+		while (texture == nullptr && SDL_GetTicks() < deadline)
 		{
 			texture = render::UpdateEditorPreview(preview, renderer, input);
-			SDL_Delay(10);
+			SDL_Delay(PREVIEW_POLL_MILLISECONDS);
 		}
+
 		Check(context, texture != nullptr, "a texture appears once the first compile is done");
 
 		if (texture != nullptr)
@@ -2017,9 +2030,10 @@ int main(int argc, char** argv)
 
 	if (material::FindDxc().empty())
 	{
-		std::printf("SKIP: DXC not found\n");
+		// Where the build has to make the shader blobs, a missing DXC is a failure; elsewhere a visible skip.
+		std::printf("%s: DXC not found\n", ARE_SHADER_BLOBS_REQUIRED ? "FAIL" : "SKIP");
 
-		return EXIT_SKIPPED;
+		return ARE_SHADER_BLOBS_REQUIRED ? 1 : EXIT_SKIPPED;
 	}
 
 	render::Device device;
@@ -2032,10 +2046,19 @@ int main(int argc, char** argv)
 	char shaderDir[512];
 	render::DefaultShaderDirectory(shaderDir, sizeof shaderDir);
 
-	if (!render::LoadShaderBlobs(shaderDir, render::UsesSpirvShaders(device), context.m_Blobs) ||
-		!device.m_Capabilities.m_SupportsRgba32FColor)
+	const bool hasBlobs = render::LoadShaderBlobs(shaderDir, render::UsesSpirvShaders(device), context.m_Blobs);
+
+	if (!hasBlobs)
 	{
-		std::printf("SKIP: fixed shaders not compiled or no RGBA32F colour target\n");
+		std::printf("%s: fixed shaders not compiled\n", ARE_SHADER_BLOBS_REQUIRED ? "FAIL" : "SKIP");
+		render::DestroyDevice(device);
+
+		return ARE_SHADER_BLOBS_REQUIRED ? 1 : EXIT_SKIPPED;
+	}
+
+	if (!device.m_Capabilities.m_SupportsRgba32FColor)
+	{
+		std::printf("SKIP: no RGBA32F colour target\n");
 		render::DestroyDevice(device);
 
 		return EXIT_SKIPPED;

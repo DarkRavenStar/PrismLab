@@ -573,7 +573,13 @@ TEST_CASE("ABrightTexelDoesNotMakeSingleSamplesFlashInARoughMip")
 TEST_CASE("TheStudioEnvironmentLoadsAsHdrLight")
 {
 	std::string path;
-	REQUIRE_MESSAGE(r::FindStudioEnvironment(path), "no studio environment file from the current directory up");
+	// Searched upward from the source tree (a folder of this repository, set by Tests/CMakeLists.txt), not from the working
+	// directory, so the test passes from any folder.
+	REQUIRE_MESSAGE
+	(
+		r::FindStudioEnvironment(path, PRISMLAB_SHADER_SOURCE_DIR),
+		"no studio environment file from the source tree up"
+	);
 
 	constexpr u32 SIZE = 64;
 	r::EnvironmentCube cube;

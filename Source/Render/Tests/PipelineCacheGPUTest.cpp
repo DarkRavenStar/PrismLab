@@ -35,8 +35,14 @@
 #include "Render/Vulkan/VulkanPipelineCacheFile.h"
 #include "Render/Vulkan/VulkanTilePolicy.h"
 
+// 1 where the build has to make the shader blobs (Tests/CMakeLists.txt).
+#ifndef PRISMLAB_HAS_SHADER_BLOBS
+#define PRISMLAB_HAS_SHADER_BLOBS 0
+#endif
+
 namespace
 {
+	constexpr bool ARE_SHADER_BLOBS_REQUIRED = PRISMLAB_HAS_SHADER_BLOBS != 0;
 	// characters of the compiled shaders' folder path
 	constexpr u32 SHADER_DIRECTORY_CAPACITY = 512;
 	constexpr u32 VIEWER_SIZE = 64; // the viewer's target; no frame is drawn
@@ -338,21 +344,36 @@ int main(int argc, char** argv)
 	const std::filesystem::path directory = MakeUniqueTestDirectory();
 	const std::filesystem::path file = directory / render::vulkan::PIPELINE_CACHE_FILE_NAME;
 
+	// The blobs are probed apart from the viewer: where they are missing the run skips (or fails where the build has to
+	// make them); a viewer that fails to build with the blobs present is a failure.
+	render::ShaderBlobs probedBlobs;
+	const bool hasBlobs = render::LoadShaderBlobs(shaderDirectory, true, probedBlobs); // native Vulkan takes SPIR-V
+
+	if (!hasBlobs)
+	{
+		std::printf("%s: shader blobs not built\n", ARE_SHADER_BLOBS_REQUIRED ? "FAIL" : "SKIP");
+
+		return ARE_SHADER_BLOBS_REQUIRED ? 1 : render::gputest::EXIT_SKIPPED;
+	}
+
 	std::printf("Cold start\n");
 	const RunResult cold = RunOnce(options, directory.string(), shaderDirectory);
 
 	if (!cold.m_IsDeviceCreated)
 	{
-		std::printf("SKIP: no GPU device for backend vulkan\n");
+		const bool isGpuRequired = render::gputest::IsGPURequired();
+		std::printf("%s: no GPU device for backend vulkan\n", isGpuRequired ? "FAIL" : "SKIP");
+		std::filesystem::remove_all(directory, error);
 
-		return render::gputest::EXIT_SKIPPED;
+		return isGpuRequired ? 1 : render::gputest::EXIT_SKIPPED;
 	}
 
 	if (!cold.m_IsViewerCreated)
 	{
-		std::printf("SKIP: shader blobs not built\n");
+		Check(false, "viewer pipelines created although the shader blobs load");
+		std::filesystem::remove_all(directory, error);
 
-		return render::gputest::EXIT_SKIPPED;
+		return render::gputest::FinishTest(g_FailureCount);
 	}
 
 	const std::vector<u8> saved = ReadAll(file);

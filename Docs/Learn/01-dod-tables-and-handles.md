@@ -73,7 +73,7 @@ Meshes and materials are named by handles because other code holds them across f
 The instance table is the SOA example: [`InstanceTable`](../../Source/Render/RenderTables.h#L231) keeps `m_BoundsX`, `m_BoundsY`, `m_BoundsZ`, `m_BoundsRadius` and `m_PassMask` apart from the rest, with the comment "the cull loop reads only these four arrays and the pass mask".
 
 - [`AddInstance`](../../Source/Render/RenderTables.cpp#L398) checks the mesh handle first (a stale handle returns `INVALID_ROW`), then reuses a row from `m_FreeRows` or pushes one value onto every column.
-- [`CullInstances`](../../Source/Render/Cull.cpp#L150) passes the four bounds columns straight to `core::CullSpheres`, which tests four or eight spheres per SIMD step.
+- [`CullInstances`](../../Source/Render/Cull.cpp#L158) passes the four bounds columns straight to `core::CullSpheres`, which tests four or eight spheres per SIMD step.
   No object is ever assembled.
 
 An instance is a plain **row index** rather than a handle: rows stay put until `RemoveInstance`, and the column loop wants the cheapest possible name.

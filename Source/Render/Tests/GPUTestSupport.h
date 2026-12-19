@@ -28,7 +28,16 @@ namespace render::gputest
 	bool ParseCommonOption(int argc, char** argv, int& i, CommonOptions& options);
 
 	// Creates the device the options ask for. On failure prints "SKIP: no GPU device ..." and returns false: the caller returns EXIT_SKIPPED.
+	// With PRISMLAB_REQUIRE_GPU set (not empty, not 0) it prints "FAIL: no GPU device ..." and exits with 1 instead, without
+	// running destructors (a device created earlier may still be alive).
 	bool CreateTestDevice(Device& device, const CommonOptions& options);
+
+	// True when PRISMLAB_REQUIRE_GPU is set (not empty, not 0): a device that cannot be created is a failure, not a skip.
+	bool IsGPURequired();
+
+	// True when the device's validation layer reported no message. When the layer is not loaded (native Vulkan loads it with
+	// PRISMLAB_VULKAN_VALIDATION=1) "no messages" proves nothing: the first call prints that once, so the log says so.
+	bool HasNoValidationMessages(const Device& device);
 
 	// Closing line "PASS (n failed checks)" or "FAIL (...)"; returns the process exit code (0 pass, 1 fail).
 	int FinishTest(u32 failureCount);

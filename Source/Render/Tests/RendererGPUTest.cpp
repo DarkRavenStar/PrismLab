@@ -76,6 +76,23 @@ namespace
 		}
 	}
 
+	// For a section whose viewer, particles or preview could not be created: the blobs are probed apart from the creation, so
+	// a creation that fails with the blobs loaded is a failed check (a pipeline or driver regression) and never a skip.
+	void ReportCreationFailure(rg::Device& device, const char* shaderDirectory)
+	{
+		rg::ShaderBlobs blobs;
+		const bool hasBlobs = rg::LoadShaderBlobs(shaderDirectory, rg::UsesSpirvShaders(device), blobs);
+
+		if (hasBlobs)
+		{
+			Check(false, "creation failed although the shader blobs load");
+
+			return;
+		}
+
+		ReportMissingShaderBlobs();
+	}
+
 	// True when the renderer exists; else the section is reported and the caller returns.
 	bool CreateTestRenderer(rg::Renderer& renderer, rg::Device& device, const char* shaderDirectory, jobs::JobSystem& jobSystem)
 	{
@@ -163,7 +180,7 @@ namespace
 
 		if (!rg::CreateParticles(particles, device, { .m_Capacity = PARTICLE_CAPACITY }, shaderDirectory))
 		{
-			ReportMissingShaderBlobs();
+			ReportCreationFailure(device, shaderDirectory);
 			rg::DestroyRenderer(renderer);
 
 			return;
@@ -481,7 +498,7 @@ namespace
 
 		if (!rg::CreateModelViewer(viewer, device, TARGET_SIZE, TARGET_SIZE, shaderDirectory))
 		{
-			ReportMissingShaderBlobs();
+			ReportCreationFailure(device, shaderDirectory);
 
 			return;
 		}
@@ -571,7 +588,7 @@ namespace
 
 		if (!rg::CreateModelViewer(viewer, device, TARGET_SIZE, TARGET_SIZE, shaderDirectory))
 		{
-			ReportMissingShaderBlobs();
+			ReportCreationFailure(device, shaderDirectory);
 
 			return;
 		}
@@ -886,7 +903,7 @@ namespace
 
 		if (!rg::CreateModelViewer(viewer, device, SIZE, SIZE, shaderDirectory))
 		{
-			ReportMissingShaderBlobs();
+			ReportCreationFailure(device, shaderDirectory);
 
 			return;
 		}
@@ -986,7 +1003,7 @@ namespace
 
 		if (!rg::CreateModelViewer(viewer, device, TARGET_SIZE, TARGET_SIZE, shaderDirectory))
 		{
-			ReportMissingShaderBlobs();
+			ReportCreationFailure(device, shaderDirectory);
 
 			return;
 		}
@@ -1043,7 +1060,7 @@ namespace
 		if (!rg::LoadShaderBlobs(shaderDirectory, rg::UsesSpirvShaders(device), blobs) ||
 			!rg::CreateMaterialPreview(preview, device, blobs, TARGET_SIZE, { .m_Jobs = &jobSystem }))
 		{
-			ReportMissingShaderBlobs();
+			ReportCreationFailure(device, shaderDirectory);
 
 			return;
 		}
@@ -1306,7 +1323,7 @@ namespace
 					 shaderDirectory
 				 ))
 		{
-			ReportMissingShaderBlobs();
+			ReportCreationFailure(device, shaderDirectory);
 			rg::DestroyDevice(device);
 		}
 		else
@@ -1435,13 +1452,13 @@ int main(int argc, char** argv)
 		CheckParticleBarriers(device, shaderDirectory, jobSystem);
 		CheckTablesOfAnotherScene(device, shaderDirectory, jobSystem, rg::CullMode::CPU);
 		CheckTablesOfAnotherScene(device, shaderDirectory, jobSystem, rg::CullMode::GPU);
-		Check(rg::GetValidationMessageCount(device) == 0, "no validation messages from the renderer");
+		Check(rg::gputest::HasNoValidationMessages(device), "no validation messages from the renderer");
 		CheckNormalScale(device, shaderDirectory, jobSystem);
 		CheckInstancedViewer(device, shaderDirectory, jobSystem);
 		CheckResizedViewer(device, shaderDirectory, jobSystem);
 		CheckHDRBloom(device, shaderDirectory, jobSystem);
 		CheckResizedMaterialPreview(device, shaderDirectory, jobSystem);
-		Check(rg::GetValidationMessageCount(device) == 0, "no validation messages from the model viewer");
+		Check(rg::gputest::HasNoValidationMessages(device), "no validation messages from the model viewer");
 
 		CheckZeroReadbackDisplay(shaderDirectory, jobSystem);
 	}

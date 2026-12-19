@@ -9,6 +9,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <limits>
@@ -16,6 +17,7 @@
 #include <span>
 #include <string>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 #if !defined(_WIN32)
@@ -67,6 +69,26 @@ namespace
 #endif
 		return std::string(prefix) + "_" + std::to_string(processId) + "_" + std::to_string(ticks);
 	}
+
+	// Removes a file when the scope ends, so a failed REQUIRE leaves nothing behind.
+	struct ScopedFileRemoval
+	{
+		std::string m_Path;
+
+		explicit ScopedFileRemoval(std::string path)
+			: m_Path(std::move(path))
+		{
+			std::remove(m_Path.c_str());
+		}
+
+		~ScopedFileRemoval()
+		{
+			std::remove(m_Path.c_str());
+		}
+
+		ScopedFileRemoval(const ScopedFileRemoval&) = delete;
+		ScopedFileRemoval& operator=(const ScopedFileRemoval&) = delete;
+	};
 
 	// One registry for all tests, built the way the application builds it.
 	reflect::Registry& TestRegistry()
@@ -307,7 +329,9 @@ TEST_CASE("DocumentFileSavesAndLoadsAFile")
 	std::unique_ptr<editor::MaterialDocument> document = MakePBR();
 	REQUIRE(document != nullptr);
 	const reflect::Registry& registry = TestRegistry();
-	const char* const path = "document_tests_roundtrip.prismdoc";
+	// A name of its own: two runs in one folder must not meet over the same file.
+	const ScopedFileRemoval fileRemoval(UniqueTestFolder("document_tests_roundtrip") + ".prismdoc");
+	const char* const path = fileRemoval.m_Path.c_str();
 	std::string error;
 	REQUIRE(editor::SaveDocumentFile(registry, *document, path, &error));
 	std::unique_ptr<editor::MaterialDocument> loaded = editor::LoadDocumentFile(registry, path, &error);
@@ -992,6 +1016,26 @@ namespace
 #endif
 	}
 
+	// Puts the folder (or file) back to writable when the scope ends, so a failed check or an exception leaves it usable.
+	struct SaveBlockGuard
+	{
+		std::filesystem::path m_Target;
+
+		explicit SaveBlockGuard(std::filesystem::path target)
+			: m_Target(std::move(target))
+		{
+			SetSaveBlocked(m_Target, true);
+		}
+
+		~SaveBlockGuard()
+		{
+			SetSaveBlocked(m_Target, false);
+		}
+
+		SaveBlockGuard(const SaveBlockGuard&) = delete;
+		SaveBlockGuard& operator=(const SaveBlockGuard&) = delete;
+	};
+
 	// A refused rename keeps its temporary file; the test removes it before it counts what a good save leaves.
 	void RemoveTemporaryFiles(const std::filesystem::path& folder)
 	{
@@ -1044,13 +1088,20 @@ TEST_CASE("DocumentSaveKeepsTheOldFileWhenTheNewOneCannotBeWritten")
 	// A save that cannot finish must fail without touching the target.
 	if (CanBlockSaves())
 	{
-		SetSaveBlocked(std::filesystem::path(ATOMIC_SAVE_PATH), true);
-		CHECK(!editor::SaveDocumentFile(registry, *document, ATOMIC_SAVE_PATH.c_str(), &error));
-		CHECK(error.find("cannot write") != std::string::npos);
-		CHECK(ReadTextFile(ATOMIC_SAVE_PATH.c_str()) == saved);
-		CHECK(!std::filesystem::exists(ATOMIC_SAVE_PATH + editor::BACKUP_FILE_SUFFIX));
-		SetSaveBlocked(std::filesystem::path(ATOMIC_SAVE_PATH), false);
+		{
+			const SaveBlockGuard blocked{ std::filesystem::path(ATOMIC_SAVE_PATH) };
+			CHECK(!editor::SaveDocumentFile(registry, *document, ATOMIC_SAVE_PATH.c_str(), &error));
+			CHECK(error.find("cannot write") != std::string::npos);
+			CHECK(ReadTextFile(ATOMIC_SAVE_PATH.c_str()) == saved);
+			CHECK(!std::filesystem::exists(ATOMIC_SAVE_PATH + editor::BACKUP_FILE_SUFFIX));
+		}
+
 		RemoveTemporaryFiles(ATOMIC_SAVE_FOLDER);
+	}
+	else
+	{
+		// Root writes in spite of the permissions: say so in the log instead of passing without the check.
+		MESSAGE("the blocked-save half of this test did not run: this user can write to a read-only folder");
 	}
 
 	// With the way clear the save goes through and leaves only the backup beside it; the file loads and saves to the same
@@ -2028,8 +2079,8 @@ TEST_CASE("UndoFileBesideTheDocumentRoundTripsAndRefusesAnotherDocumentState")
 TEST_CASE("SettingsFileThatCannotBeReadIsToldApartFromAMissingOne")
 {
 	const reflect::Registry& registry = TestRegistry();
-	const char* const path = "document_tests_settings.json";
-	std::remove(path);
+	const ScopedFileRemoval fileRemoval(UniqueTestFolder("document_tests_settings") + ".json");
+	const char* const path = fileRemoval.m_Path.c_str();
 	editor::UserSettings settings;
 	CHECK(editor::LoadSettingsFile(registry, path, settings) == editor::SettingsLoadStatus::ABSENT);
 	std::FILE* file = std::fopen(path, "wb");
@@ -2043,7 +2094,6 @@ TEST_CASE("SettingsFileThatCannotBeReadIsToldApartFromAMissingOne")
 	editor::UserSettings loaded;
 	CHECK(editor::LoadSettingsFile(registry, path, loaded) == editor::SettingsLoadStatus::LOADED);
 	CHECK(!loaded.m_ShowGrid);
-	std::remove(path);
 }
 
 TEST_CASE("MaterialXImportReportsSkippedLinks")
@@ -3038,12 +3088,14 @@ TEST_CASE("EditorMicrobenchmarkAt2000Nodes")
 {
 #ifdef NDEBUG
 	constexpr u32 NODES = 2000;
-	// timings of an optimized build compare the two ways; an unoptimized build only checks that both run
-	constexpr bool IS_TIMING_COMPARED = true;
+	// Timings of an optimized build are compared only when PRISMLAB_TIMING_CHECKS=1: a loaded CI machine flips a ratio with
+	// no bug behind it. Without it (and in an unoptimized build) both ways run and print.
+	const char* const timingChecks = std::getenv("PRISMLAB_TIMING_CHECKS");
+	const bool isTimingCompared = timingChecks != nullptr && std::strcmp(timingChecks, "1") == 0;
 #else
 	// an unoptimized build commits a multiple of the optimized peak: 2000 nodes would pass the 1 GB cap of the test launcher
 	constexpr u32 NODES = 500;
-	constexpr bool IS_TIMING_COMPARED = false;
+	const bool isTimingCompared = false;
 #endif
 	constexpr u32 SLIDER_EDITS = 400;
 	constexpr u32 RESET_SOCKETS = 64;
@@ -3104,7 +3156,7 @@ TEST_CASE("EditorMicrobenchmarkAt2000Nodes")
 			sink
 		);
 
-		CHECK((!IS_TIMING_COMPARED || patched < rebuilt));
+		CHECK((!isTimingCompared || patched < rebuilt));
 	}
 
 	// 2. ResetSocketsToDefault of 64 changed inputs
@@ -3180,7 +3232,7 @@ TEST_CASE("EditorMicrobenchmarkAt2000Nodes")
 			sink
 		);
 
-		CHECK((!IS_TIMING_COMPARED || newWay < oldWay));
+		CHECK((!isTimingCompared || newWay < oldWay));
 	}
 
 	// 3. a paste of PASTED_NODES nodes in a chain into a document of NODES nodes and as many links
@@ -3248,6 +3300,9 @@ TEST_CASE("EditorMicrobenchmarkAt2000Nodes")
 			withLinks - withoutLinks,
 			(withLinks - withoutLinks) / (PASTED_NODES - 1)
 		);
+
+		// Both pastes must have gone in: the document holds its own nodes and at least one pasted set.
+		CHECK(document->View().m_Nodes.size() >= NODES + PASTED_NODES);
 	}
 }
 
@@ -3290,6 +3345,11 @@ TEST_CASE("DocumentValidationRejectsExcessiveItemCounts")
 	file.m_Frames.resize(excessive);
 	CHECK_FALSE(editor::ValidateDocumentFile(file, &error));
 	CHECK(error.find("maximum item count") != std::string::npos);
+
+	// a huge file from a newer build reports its version, the reason an update helps
+	file.m_Version = editor::DOCUMENT_FILE_VERSION + 1;
+	CHECK_FALSE(editor::ValidateDocumentFile(file, &error));
+	CHECK(error.find("this build reads up to") != std::string::npos);
 }
 
 TEST_CASE("EveryDemoSceneBuildsWithoutALinkTheGraphRefuses")

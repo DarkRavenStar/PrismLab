@@ -337,3 +337,51 @@ TEST_CASE("TheGeneratorGivesTheSameSequenceForTheSameSeed")
 		CHECK(first.Next() == second.Next());
 	}
 }
+
+// A jump whose apply fails part way (a binding that is too short for the last field refuses every change that writes it) stops
+// on a whole step: the model equals that step's snapshot, nothing stays open, and a jump with the whole binding then reaches
+// the target.
+TEST_CASE("AJumpThatFailsPartWayLeavesTheModelOnAWholeStep")
+{
+	constexpr u32 FAILURE_SEQUENCE_COUNT = 200;
+	constexpr u32 PUSHES_PER_SEQUENCE = 12;
+	constexpr u32 JUMPS_PER_SEQUENCE = 8;
+	constexpr u32 FAILURE_SEED_OFFSET = 100000; // keeps these sequences apart from the seeds of the main property test
+
+	for (u32 sequence = 0; sequence < FAILURE_SEQUENCE_COUNT; ++sequence)
+	{
+		Fixture fixture;
+		fixture.m_Random.m_State = SEED_BASE * (sequence + FAILURE_SEED_OFFSET + 1);
+		fixture.m_StepStates.push_back(fixture.m_Model);
+
+		for (u32 push = 0; push < PUSHES_PER_SEQUENCE; ++push)
+		{
+			Push(fixture);
+		}
+
+		const undo::DomainBinding whole = Bind(fixture);
+		undo::DomainBinding shortened = whole;
+		shortened.m_ObjectSize = static_cast<u32>((MODEL_FIELD_COUNT - 1) * sizeof(i32)); // the last field lies outside
+
+		for (u32 jump = 0; jump < JUMPS_PER_SEQUENCE; ++jump)
+		{
+			INFO("sequence " << sequence << " jump " << jump);
+			const u32 target = fixture.m_Random.Below(undo::StepCount(fixture.m_History));
+			const undo::UndoError error = undo::JumpToStep(fixture.m_History, { &shortened, 1 }, target);
+			CHECK((error == undo::UndoError::NONE || error == undo::UndoError::APPLY_FAILED));
+			CHECK(fixture.m_History.m_OpenStep == undo::NO_STEP);
+			REQUIRE(fixture.m_History.m_Current < fixture.m_StepStates.size());
+			CHECK(SameModel(fixture.m_Model, fixture.m_StepStates[fixture.m_History.m_Current]));
+
+			if (error == undo::UndoError::NONE)
+			{
+				CHECK(fixture.m_History.m_Current == target);
+			}
+
+			CheckTreeShape(fixture.m_History);
+			REQUIRE(undo::JumpToStep(fixture.m_History, { &whole, 1 }, target) == undo::UndoError::NONE);
+			CHECK(fixture.m_History.m_Current == target);
+			CHECK(SameModel(fixture.m_Model, fixture.m_StepStates[target]));
+		}
+	}
+}

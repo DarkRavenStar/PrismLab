@@ -1935,8 +1935,29 @@ TEST_CASE("JobsFiberStackBytesAboveTheGuardAreUsable")
 // prove nothing. The one worker is kept busy or the steal order forced, so neither run depends on timing.
 namespace
 {
-	// long enough for an unrelated job to be picked up if it can be
-	constexpr u32 ISOLATION_CONTROL_WAIT_MILLISECONDS = 30;
+	// The control run (no IsolationScope) waits for the unrelated job to run, so it ends as soon as the job has run and a slow
+	// machine only makes it wait longer; the deadline is the time after which the hazard is called absent.
+	constexpr u32 ISOLATION_CONTROL_DEADLINE_MILLISECONDS = 10000;
+	// The isolated run has no event to wait for: the unrelated job must not run, so this is the window it is watched for.
+	constexpr u32 ISOLATION_ABSENCE_WINDOW_MILLISECONDS = 30;
+
+	// Spins until `flag` is set or `milliseconds` have passed; true when the flag was set.
+	bool SpinUntilFlagOrMilliseconds(const std::atomic<bool>& flag, u32 milliseconds)
+	{
+		const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(milliseconds);
+
+		while (!flag.load(std::memory_order_acquire))
+		{
+			if (std::chrono::steady_clock::now() >= deadline)
+			{
+				return false;
+			}
+
+			std::this_thread::yield();
+		}
+
+		return true;
+	}
 
 	// A scheduler regression that never starts a blocker must end the run with a message, not hang until the ctest time limit.
 	constexpr std::chrono::seconds SPIN_WATCHDOG_TIMEOUT{ 60 };
@@ -1993,19 +2014,22 @@ namespace
 		const std::thread::id holderThread = std::this_thread::get_id();
 		std::atomic<bool> isHoldingLock{ false };
 		std::atomic<bool> wasRunInsideLock{ false };
+		std::atomic<bool> hasUnrelatedRun{ false };
 		jobs::Counter unrelated;
 		jobs::Submit
 		(
 			system,
 			"unrelated",
 			&unrelated,
-			[&isHoldingLock, &wasRunInsideLock, holderThread]()
+			[&isHoldingLock, &wasRunInsideLock, &hasUnrelatedRun, holderThread]()
 			{
 				if (std::this_thread::get_id() == holderThread &&
 					isHoldingLock.load(std::memory_order_acquire))
 				{
 					wasRunInsideLock.store(true, std::memory_order_release);
 				}
+
+				hasUnrelatedRun.store(true, std::memory_order_release);
 			}
 		);
 
@@ -2024,9 +2048,13 @@ namespace
 				system,
 				"awaited",
 				&awaited,
-				[]()
+				[&hasUnrelatedRun, useIsolate]()
 				{
-					std::this_thread::sleep_for(std::chrono::milliseconds(ISOLATION_CONTROL_WAIT_MILLISECONDS));
+					SpinUntilFlagOrMilliseconds
+					(
+						hasUnrelatedRun,
+						useIsolate ? ISOLATION_ABSENCE_WINDOW_MILLISECONDS : ISOLATION_CONTROL_DEADLINE_MILLISECONDS
+					);
 				}
 			);
 
@@ -2081,7 +2109,7 @@ namespace
 				system,
 				"stolen",
 				&stolen,
-				[systemPointer, statePointer]()
+				[systemPointer, statePointer, useIsolate]()
 				{
 					statePointer->m_Thread.store(std::this_thread::get_id(), std::memory_order_release);
 
@@ -2093,16 +2121,13 @@ namespace
 						*systemPointer,
 						"awaited",
 						&awaited,
-						[statePointer]()
+						[statePointer, useIsolate]()
 						{
-							const auto deadline = std::chrono::steady_clock::now() +
-								std::chrono::milliseconds(ISOLATION_CONTROL_WAIT_MILLISECONDS);
-
-							while (!statePointer->m_WasUnrelatedRun.load(std::memory_order_acquire) &&
-								   std::chrono::steady_clock::now() < deadline)
-							{
-								std::this_thread::yield();
-							}
+							SpinUntilFlagOrMilliseconds
+							(
+								statePointer->m_WasUnrelatedRun,
+								useIsolate ? ISOLATION_ABSENCE_WINDOW_MILLISECONDS : ISOLATION_CONTROL_DEADLINE_MILLISECONDS
+							);
 						}
 					);
 
@@ -2295,7 +2320,9 @@ TEST_CASE("JobsIsolationCompletesOnEveryVariant")
 // ---- Background lane (SubmitBackground) ------------------------------------------------------------------------------
 namespace
 {
-	constexpr u32 BACKGROUND_TEST_WAIT_MILLISECONDS = 30;
+	// The plain-Submit control waits for the job to run (ends at once when it does); the background run is watched this long.
+	constexpr u32 BACKGROUND_CONTROL_DEADLINE_MILLISECONDS = 10000;
+	constexpr u32 BACKGROUND_ABSENCE_WINDOW_MILLISECONDS = 30;
 	// long enough for the workers to be asleep
 	constexpr u32 SLEEP_PAST_WORKER_IDLE_MILLISECONDS = 20;
 
@@ -2364,9 +2391,13 @@ TEST_CASE("JobsWaitDoesNotPickUpBackgroundJobs")
 			system,
 			"awaited",
 			&awaited,
-			[]()
+			[&wasRun, useBackgroundLane]()
 			{
-				std::this_thread::sleep_for(std::chrono::milliseconds(BACKGROUND_TEST_WAIT_MILLISECONDS));
+				SpinUntilFlagOrMilliseconds
+				(
+					wasRun,
+					useBackgroundLane ? BACKGROUND_ABSENCE_WINDOW_MILLISECONDS : BACKGROUND_CONTROL_DEADLINE_MILLISECONDS
+				);
 			}
 		);
 
@@ -3003,8 +3034,6 @@ namespace
 	constexpr u32 CHUNK_PROPERTY_MAX_CHUNK_COUNT = 64;
 	// Counts in the property test lie within this distance below UINT32_MAX.
 	constexpr u32 CHUNK_PROPERTY_COUNT_SPREAD = 4096;
-	// How long the shutdown test's job sleeps before it submits, so the destructor has started by then.
-	constexpr std::chrono::milliseconds LATE_SUBMIT_DELAY{ 20 };
 
 	// Spins until `flag` is set; false when the watchdog ran out first.
 	bool SpinUntilOrTimeout(const std::atomic<bool>& flag)
@@ -3272,7 +3301,8 @@ TEST_CASE("JobsDestroyWhileAJobSubmitsBlockingWork")
 			[systemPointer, &isJobRunning, &hasLateJobRun, &hasSubmitReturned, &lateCounter]()
 			{
 				isJobRunning.store(true, std::memory_order_release);
-				std::this_thread::sleep_for(LATE_SUBMIT_DELAY);
+				// the destructor has started once it has raised the quit flag: submit only then
+				MARK_UNUSED(SpinUntilOrTimeout(systemPointer->m_ShouldQuit));
 				jobs::SubmitBlocking
 				(
 					*systemPointer,
@@ -3289,7 +3319,7 @@ TEST_CASE("JobsDestroyWhileAJobSubmitsBlockingWork")
 		);
 
 		SpinUntil(isJobRunning);
-	} // the destructor runs while the job sleeps
+	} // the destructor runs while the job waits for it
 	core::SetAssertHandler(previousHandler);
 	CHECK(hasSubmitReturned.load());
 	CHECK(hasLateJobRun.load());
@@ -3343,8 +3373,10 @@ namespace
 	constexpr u32 SCRATCH_TEST_WORKER_COUNT = 2;
 	constexpr u32 SCRATCH_TEST_BLOCKING_COUNT = 2;
 #if JOBS_ENABLE_VARIANTS && JOBS_HAS_FIBERS
-	// How long the fiber test's blocking job keeps its counter pending, so the waiting job really parks.
-	constexpr std::chrono::milliseconds PARKED_WAIT_DELAY{ 20 };
+	// How long the fiber test's blocking job waits for the waiting job to park (the run that must park ends as soon as it does),
+	// and how long it watches for a park that must not happen.
+	constexpr u32 PARKED_WAIT_DEADLINE_MILLISECONDS = 10000;
+	constexpr u32 PARKED_ABSENCE_WINDOW_MILLISECONDS = 20;
 #endif
 
 	// Holds every caller until `count` threads have arrived, so each job of a group runs on a thread of its own.
@@ -3589,9 +3621,20 @@ TEST_CASE("JobsFiberWaitWithAnOpenScratchScopeDoesNotPark")
 					*systemPointer,
 					"slow",
 					&slow,
-					[&slow, &hasParked]()
+					[&slow, &hasParked, isScopeOpen]()
 					{
-						std::this_thread::sleep_for(PARKED_WAIT_DELAY);
+						const auto deadline =
+							std::chrono::steady_clock::now() +
+							std::chrono::milliseconds
+							(
+								isScopeOpen ? PARKED_ABSENCE_WINDOW_MILLISECONDS : PARKED_WAIT_DEADLINE_MILLISECONDS
+							);
+
+						while (slow.m_SuspendedWaiter.load() == nullptr && std::chrono::steady_clock::now() < deadline)
+						{
+							std::this_thread::yield();
+						}
+
 						hasParked.store(slow.m_SuspendedWaiter.load() != nullptr);
 					}
 				);

@@ -55,7 +55,6 @@ namespace
 		return std::max(1u, edge >> (level + 1));
 	}
 
-	constexpr f32 FIT_MARGIN = 1.08f; // how much room the model gets around its bounding sphere
 	constexpr u32 VERTEX_UNIFORM_SLOT_VIEW = 0;
 	// view constants; the instance transforms are in the instance buffer
 	constexpr u32 VERTEX_UNIFORM_COUNT_MODEL = 1;
@@ -1856,7 +1855,7 @@ namespace
 		const f32 radius = std::fmax(viewer.m_BoundingSphere.m_Radius, 1e-3f);
 		const f32 grownExtent = core::Length(viewer.m_GrownBoundingSphere.m_Center - viewer.m_BoundingSphere.m_Center) +
 			viewer.m_GrownBoundingSphere.m_Radius;
-		const f32 distance = radius / std::sin(view.m_FieldOfView * 0.5f) * FIT_MARGIN * view.m_DistanceScale;
+		const f32 distance = radius / std::sin(view.m_FieldOfView * 0.5f) * render::VIEWER_FIT_MARGIN * view.m_DistanceScale;
 		const core::Vec3 orbitCenter = viewer.m_BoundingSphere.m_Center;
 		const core::Vec3 eye = orbitCenter +
 			core::Vec3

@@ -53,6 +53,44 @@ namespace
 		0,
 	};
 	u32 g_FailureCount = 0;
+	bool g_HasSkippedSection = false; // a section did not run: the exit code is 77, not a pass
+
+	// Sets an environment variable for the scope and puts the earlier value (or its absence) back after it.
+	struct ScopedEnvironmentVariable
+	{
+		const char* m_Name;
+		std::string m_PreviousValue;
+		bool m_HadValue;
+
+		ScopedEnvironmentVariable(const char* name, const char* value)
+			: m_Name(name)
+		{
+			const char* previous = SDL_getenv(name);
+			m_HadValue = previous != nullptr;
+
+			if (m_HadValue)
+			{
+				m_PreviousValue = previous;
+			}
+
+			SDL_setenv_unsafe(name, value, 1);
+		}
+
+		~ScopedEnvironmentVariable()
+		{
+			if (m_HadValue)
+			{
+				SDL_setenv_unsafe(m_Name, m_PreviousValue.c_str(), 1);
+			}
+			else
+			{
+				SDL_unsetenv_unsafe(m_Name);
+			}
+		}
+
+		ScopedEnvironmentVariable(const ScopedEnvironmentVariable&) = delete;
+		ScopedEnvironmentVariable& operator=(const ScopedEnvironmentVariable&) = delete;
+	};
 
 	void CountDevicesLogSink(void*, core::LogLevel, const char* message)
 	{
@@ -256,11 +294,12 @@ namespace
 		if (window == nullptr)
 		{
 			std::printf("SKIP: no Vulkan window: %s\n", SDL_GetError());
+			g_HasSkippedSection = true;
 
 			return;
 		}
 
-		SDL_setenv_unsafe("PRISMLAB_VULKAN_VALIDATION", "1", 1);
+		const ScopedEnvironmentVariable validation("PRISMLAB_VULKAN_VALIDATION", "1");
 		editor::EditorGPU editorGpu;
 		editorGpu.m_Context = { .m_Jobs = inputs.m_Jobs };
 		editor::AttachEditorGPUWindow(editorGpu, window);
@@ -277,6 +316,7 @@ namespace
 		if (!AreDrawn(*panels, STRESS_BIT))
 		{
 			std::printf("SKIP: no native Vulkan device\n");
+			g_HasSkippedSection = true;
 			DestroyPanels(*panels, editorGpu);
 			SDL_DestroyWindow(window);
 
@@ -582,5 +622,17 @@ int main(int argumentCount, char** arguments)
 	SDL_Quit();
 	std::printf("%u check(s) failed\n", g_FailureCount);
 
-	return g_FailureCount == 0 ? 0 : 1;
+	if (g_FailureCount != 0)
+	{
+		return 1;
+	}
+
+	if (g_HasSkippedSection)
+	{
+		std::printf("SKIP: at least one section did not run\n");
+
+		return EXIT_SKIPPED;
+	}
+
+	return 0;
 }

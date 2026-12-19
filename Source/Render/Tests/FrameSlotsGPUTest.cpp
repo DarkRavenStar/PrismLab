@@ -238,7 +238,7 @@ namespace
 
 		Check(render::EndFrame(device, {}, nullptr), "frame 3 ends");
 		render::DestroyBuffer(device, buffer);
-		Check(render::GetValidationMessageCount(device) == 0, "no validation messages");
+		Check(render::gputest::HasNoValidationMessages(device), "no validation messages");
 	}
 } // namespace
 

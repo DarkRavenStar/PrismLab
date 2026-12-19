@@ -329,6 +329,26 @@ One reader, [ShaderBlobs.h](../../Source/Render/ShaderBlobs.h) (`ReadShaderBlob`
 Each of them reads only the format the device's backend takes (`UsesSpirvShaders`); the forward renderer passes that to `LoadShaderBlobs`.
 `Forward.hlsl` is the fixed shader, used when no compiled material is bound.
 
+### Two tiers: precompiled shaders and graphs compiled on the device
+
+#### Tier 1: fixed shaders, precompiled
+
+The fixed renderer, viewer and preview shaders (`Source/Render/Shaders/*.hlsl`) are compiled to SPIR-V by DXC on the build machine and packaged with the app.
+The device does not compile them at startup.
+
+- Android: in `Assets/shaders/` of the APK.
+  When `--shaders` is omitted, `Tools/android.py build` runs the native build, then `Tools/compile_shaders.py --spirv-only`.
+  Without DXC it warns and builds the APK without them.
+  With `--shaders`, it copies that folder.
+- OpenHarmony: in `resources/rawfile/shaders/` of the HAP.
+  `Tools/ohos.py app` requires `--shaders`, the shader folder of a desktop build of the same commit.
+
+#### Tier 2: material graphs, compiled on the device
+
+An edited MaterialX graph lowers to HLSL, which the vendored `glslang` compiles in process to SPIR-V on Android and OpenHarmony (and on desktop when DXC is absent).
+A package may also carry shaders precompiled on the desktop (`preview_cache`), which the editor looks up through `ReadPackagedPreviewShader`.
+`Tools/ohos.py app` generates that cache; `Tools/android.py` does so only with `--shaders`.
+
 ### Vulkan binding attributes (`[[vk::binding(0, 2)]]`)
 
 Example, from [Cull.hlsl](../../Source/Render/Shaders/Cull.hlsl): `[[vk::binding(0, 2)]] ConstantBuffer<CullParameters> g_CullParameters : register(b0, space2);`.

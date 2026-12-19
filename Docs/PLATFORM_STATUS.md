@@ -18,7 +18,7 @@ There is no macOS or iOS preset, and neither platform has been built or run.
 |---|---|---|---|
 | Windows, MinGW GCC (`window`, default tree) | headless run | `python -I Tools/check.py` and `python -I Tools/scene_screenshots.py --compilers window` | unit tests and `--smoke` PASS; the 4 scenes of that date (`material`, `stress`, `showcase`, `empty`) rendered headless: `build/screenshots/window-<scene>.png`; the script now renders six, and no run of `pbr` or `pbr_error` is recorded here; GPU golden-image rows are in `Source/Render` |
 | Windows, MSVC | headless run | `python -I Tools/check.py --compilers msvc` and `python -I Tools/scene_screenshots.py --compilers msvc` | tests, smoke, `asInvoker` manifest check PASS; `build/screenshots/msvc-<scene>.png` |
-| Windows, clang-cl, clang++ | headless run | `python -I Tools/check.py --compilers clang-cl,clang` | tests, smoke, manifest PASS (last full matrix run, 2026-11-02, `check.py --compilers all`); the scenes were not rendered |
+| Windows, clang-cl, clang++ | headless run | `python -I Tools/check.py --compilers clang-cl,clang` | tests, smoke, manifest PASS (last full matrix run, 2026-12-19 on `main` `dbf0c905`, `check.py --compilers all`); the scenes were not rendered |
 | Windows, zig c++ | headless run | `python -I Tools/check.py --compilers zig` | libraries, tests and the SDL/ImGui editor build; `--smoke` and a showcase screenshot ran (2026-11-01, `build/zig-app`); `python -I Tools/check.py --compilers zig` PASS (configure, build, test, smoke) |
 | Linux (WSL Ubuntu), GCC 13 | headless run | `python -I Tools/check.py --compilers linux-gcc` and `python -I Tools/scene_screenshots.py --compilers linux-gcc` | tests and `--smoke` PASS; `--scene material\|stress\|showcase\|empty --screenshot` all PASS (1920x1080 PNGs): `build/screenshots/linux-gcc-<scene>.png` |
 | Linux (WSL Ubuntu), clang | headless run | `python -I Tools/check.py --compilers linux-clang` and `python -I Tools/scene_screenshots.py --compilers linux-clang` | same as GCC: `build/screenshots/linux-clang-<scene>.png` |
@@ -28,40 +28,12 @@ There is no macOS or iOS preset, and neither platform has been built or run.
 | Android x86_64 emulator, Vulkan (`prismlab_render` as a render-only APK) | emulator: images rendered and compared with the goldens, with `-gpu host` on both backends; on SwiftShader one golden only | `python -I Tools/android.py render --abi x86_64 --gpu host` (native Vulkan) and the same with `--backend sdlgpu-vulkan`; SwiftShader: `--gpu swiftshader_indirect --backend sdlgpu-vulkan` | With `-gpu host` (host card NVIDIA GeForce RTX 4070 through the emulator's Vulkan translation, API 1.3) native Vulkan and SDL GPU on Vulkan each render `preview_sphere`, `viewer_material_grid` and `viewer_lit_grid` and pass the golden comparison in the app, exit 0: mean error 0.000, 0.152 and 0.075 (limit 1.0), off pixels 0.000, 0.006 and 0.005 % (limit 0.5 %), the same numbers on both backends; the rendered PNGs are pulled from the device. With `-gpu swiftshader_indirect` SDL GPU passes `preview_sphere` (mean error 0.024, off pixels 0.011 %); the emulator then stops answering during `viewer_material_grid`, with no fatal line in its log, cause not found, so the other SwiftShader goldens and native Vulkan on SwiftShader did not run. This host-GPU path checks API and shader correctness on Android. It is not a mobile GPU; the Pixel 6 Pro row covers a physical arm64 device. Android specifics in the code: shader and golden files are copied with `adb push` and `run-as cp` with a size check, because copying through `adb shell` standard input cut them at their first byte 0x1A; the mimalloc NUMA node count is set explicitly, because its probe made a raw `access` system call that Android's seccomp filter answers with SIGSYS on x86_64; object names are set on Android only with validation, because `vkSetDebugUtilsObjectNameEXT` crashes in the emulator's driver `vulkan.ranchu.so`. Results are written to `build/android-render/` |
 | OpenHarmony arm64 (`ohos-arm64`) | compiles | `python -I Tools/check.py --compilers ohos` (core libraries, part of `--compilers all`: PASS); `python -I Tools/toolchains.py run ohos-arm64 -- cmake --preset ohos-arm64 -B build/ohos-apps -DPRISMLAB_BUILD_APPS=ON` then `cmake --build build/ohos-apps --target prismlab_render` | the OpenHarmony NDK (`ohos.toolchain.cmake`, clang for aarch64-linux-ohos) builds the core libraries and, with the apps switched on, SDL's OpenHarmony port, the GPU renderer and the tool `prismlab_render`: 461 build steps, 0 failures, `file` reports `ELF 64-bit LSB pie executable, ARM aarch64 ... interpreter /lib/ld-musl-aarch64.so.1` (25 MB). The preset keeps the apps off, so `check.py --compilers ohos` builds only the libraries. The editor target was not built for OpenHarmony. Never run: there is no OpenHarmony system image, and the DevEco emulator is a windowed application, so it was not used. An image comes through DevEco's SDK manager (a download and a Huawei account) |
 | OpenHarmony x86_64 (`ohos-x86_64`) | runs on an emulator, offscreen | `prismlab_render --caps` and its three golden checks (`--golden-check`, `--viewer-golden`, `--viewer-lights-golden`) with `--backend vulkan` | Oniro 7.0 QEMU emulator in software emulation, SwiftShader loaded directly as the Vulkan driver: all three checks pass. No window, no real GPU, editor not built. See BUILDING.md |
-| OpenHarmony x86_64 editor app | starts and draws on an emulator | `Tools/ohos.py app`: package, signature, install, start, screen capture | Oniro 7.0 QEMU emulator in software emulation: the editor draws its panels and node canvas in an app window. The model viewer and the material preview render on the packaged SwiftShader Vulkan driver (a CPU driver, no real GPU); the preview uses shaders compiled on the desktop and packaged, so an edited graph keeps the last picture. Starts in landscape 1280x720. Known limits of this emulator setup, accepted for now: no guest GPU driver, the Windows hypervisor does not boot the image, about 1 to 13 frames per second. Touch not exercised, no physical device. See BUILDING.md |
+| OpenHarmony x86_64 editor app | starts and draws on an emulator | `Tools/ohos.py app`: package, signature, install, start, screen capture | Oniro 7.0 QEMU emulator in software emulation: the editor draws its panels and node canvas in an app window. The model viewer and the material preview render on the packaged SwiftShader Vulkan driver (a CPU driver, no real GPU); the preview starts from shaders compiled on the desktop and packaged; an edited graph compiles in process with `glslang` (on by default, `PRISMLAB_ENABLE_GLSLANG`; the two shader tiers are in [Modules/Render.md](Modules/Render.md#two-tiers-precompiled-shaders-and-graphs-compiled-on-the-device)). Starts in landscape 1280x720. Known limits of this emulator setup, accepted for now: no guest GPU driver, the Windows hypervisor does not boot the image, about 1 to 13 frames per second. Touch not exercised, no physical device. See BUILDING.md |
 
 Android details (renderer choice, touch mapping, system bars, `content://` files) are in [Modules/Android.md](Modules/Android.md).
 
-## Two-tier shader model
+## Evidence
 
-### Tier 1: fixed shaders, precompiled
-
-The fixed renderer, viewer and preview shaders (`Source/Render/Shaders/*.hlsl`) are compiled to SPIR-V by DXC on the build machine and packaged with the app.
-The device does not compile them at startup.
-
-- Android: in `Assets/shaders/` of the APK.
-  When `--shaders` is omitted, `Tools/android.py build` runs the native build, then `Tools/compile_shaders.py --spirv-only`.
-  Without DXC it warns and builds the APK without them.
-  With `--shaders`, it copies that folder.
-- OpenHarmony: in `resources/rawfile/shaders/` of the HAP.
-  `Tools/ohos.py app` requires `--shaders`, the shader folder of a desktop build of the same commit.
-
-### Tier 2: material graphs, compiled on the device
-
-An edited MaterialX graph lowers to HLSL, which the vendored `glslang` compiles in process to SPIR-V on Android and OpenHarmony (and on desktop when DXC is absent).
-A package may also carry shaders precompiled on the desktop (`preview_cache`), which the editor looks up through `ReadPackagedPreviewShader`.
-`Tools/ohos.py app` generates that cache; `Tools/android.py` does so only with `--shaders`.
-
-Verified: with no preview cache packaged, the material preview compiled and drew on the Android x86_64 and OpenHarmony x86_64 emulators.
-Not verified: editing a graph interactively on a device (the Pixel 6 Pro runs were started from `adb` and not touched).
-
-## Notes
-
-- SDL is pinned to a commit of SDL main (dedb925, 2026-10-25) for every platform, because the OpenHarmony port is on SDL main.
-  Unverified: that the latest SDL release lacks that port; it was not rechecked for this page.
-- Cross builds (Android, OpenHarmony) generate the reflection code with a `metagen` built for the build machine (`python -I Tools/toolchains.py host-metagen`).
-- OpenHarmony ABI packaging: `Tools/ohos.py` resolves `arm64-v8a` (`aarch64-linux-ohos`, `entry/libs/arm64-v8a`) and `x86_64` (`x86_64-linux-ohos`, `entry/libs/x86_64`) from `CMakeCache.txt` or `--abi` (unit-tested in `Tools/test_ohos.py`). The emulator launcher script remains `qemu-system-x86_64`.
-- Evidence for the items above:
-  - Unit-tested on the desktop: `content://` file access, Android default shader compilation (`Tools/test_android.py`), OpenHarmony ABI packaging (`Tools/test_ohos.py`).
-  - Emulator-verified: in-process `glslang` preview compilation ([above](#two-tier-shader-model)).
-  - Not yet verified: `content://` files used interactively, touch input on physical hardware.
+- Unit-tested on the desktop: `content://` file access, Android default shader compilation (`Tools/test_android.py`), OpenHarmony ABI packaging (`Tools/test_ohos.py`).
+- Emulator-verified: in-process `glslang` preview compilation, with no preview cache packaged, on the Android x86_64 and OpenHarmony x86_64 emulators (the two shader tiers are described in [Modules/Render.md](Modules/Render.md#two-tiers-precompiled-shaders-and-graphs-compiled-on-the-device)).
+- Not yet verified: `content://` files used interactively, touch input on physical hardware, editing a graph interactively on a device (the Pixel 6 Pro runs were started from `adb` and not touched).

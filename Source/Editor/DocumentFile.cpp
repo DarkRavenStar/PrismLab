@@ -619,16 +619,7 @@ namespace editor
 
 	bool ValidateDocumentFile(const editor::DocumentFile& file, std::string* error)
 	{
-		const size_t largestTable =
-			std::max({ file.m_Nodes.size(), file.m_Links.size(), file.m_Values.size(), file.m_Frames.size() });
-
-		if (largestTable > MAXIMUM_DOCUMENT_ITEM_COUNT)
-		{
-			SetDocumentFileError(error, "document exceeds the maximum item count");
-
-			return false;
-		}
-
+		// the version first: a file from a newer build says so, whatever else is wrong with it
 		if (file.m_Version > DOCUMENT_FILE_VERSION)
 		{
 			SetDocumentFileError
@@ -637,6 +628,17 @@ namespace editor
 				"the file is version " + std::to_string(file.m_Version) + ", this build reads up to " +
 					std::to_string(DOCUMENT_FILE_VERSION)
 			);
+
+			return false;
+		}
+
+		const size_t largestTable =
+			std::max({ file.m_Nodes.size(), file.m_Links.size(), file.m_Values.size(), file.m_Frames.size() });
+
+		if (largestTable > MAXIMUM_DOCUMENT_ITEM_COUNT)
+		{
+			const std::string limit = std::to_string(MAXIMUM_DOCUMENT_ITEM_COUNT);
+			SetDocumentFileError(error, "document exceeds the maximum item count of " + limit);
 
 			return false;
 		}

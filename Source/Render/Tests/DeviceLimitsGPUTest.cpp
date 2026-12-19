@@ -109,6 +109,7 @@ namespace
 	constexpr u32 SLOT_DATA_STEP = 0x100u;
 	u32 g_FailureCount = 0;
 	bool g_HasSkippedSection = false;
+	u32 g_NativeVulkanOnlySectionCount = 0; // sections this backend does not have (SkipUnlessNativeVulkan)
 
 	void Check(bool ok, const char* what)
 	{
@@ -129,6 +130,21 @@ namespace
 			std::printf("  skipped: shader blobs not built here (they need DXC)\n");
 			g_HasSkippedSection = true;
 		}
+	}
+
+	// For a section that only native Vulkan has: other backends say so and count it, not a silent pass. It is not a skipped
+	// section (exit code 77): the path does not exist on that backend, so a run there that passes the rest is a pass.
+	bool SkipUnlessNativeVulkan(const render::Device& device)
+	{
+		const bool isNativeVulkan = device.m_Backend == render::DeviceBackend::VULKAN;
+
+		if (!isNativeVulkan)
+		{
+			std::printf("  not on this backend: native Vulkan only\n");
+			++g_NativeVulkanOnlySectionCount;
+		}
+
+		return !isNativeVulkan;
 	}
 
 	render::BufferHandle CreateSmallBuffer(render::Device& device)
@@ -191,7 +207,7 @@ namespace
 	// Native Vulkan only: inside a frame, a destroyed texture's heap slot is not handed to a texture created later in the frame.
 	void CheckBindlessSlotsWaitForTheFrame(render::Device& device)
 	{
-		if (device.m_Backend != render::DeviceBackend::VULKAN)
+		if (SkipUnlessNativeVulkan(device))
 		{
 			return;
 		}
@@ -268,7 +284,7 @@ namespace
 	// The flag is cleared by hand where a draw would clear it.
 	void CheckUnchangedBindsStayClean(render::Device& device)
 	{
-		if (device.m_Backend != render::DeviceBackend::VULKAN)
+		if (SkipUnlessNativeVulkan(device))
 		{
 			return;
 		}
@@ -320,7 +336,7 @@ namespace
 	// its slot and mark the compute sets. The flag is cleared by hand where a dispatch would clear it.
 	void CheckDestroyedReadWriteResourcesLeaveTheSets(render::Device& device)
 	{
-		if (device.m_Backend != render::DeviceBackend::VULKAN)
+		if (SkipUnlessNativeVulkan(device))
 		{
 			return;
 		}
@@ -429,7 +445,7 @@ namespace
 	// The system must not count that as its first step, or the draw would read arguments no kernel wrote.
 	void CheckFailedParticleStepIsNotDrawn(render::Device& device)
 	{
-		if (device.m_Backend != render::DeviceBackend::VULKAN)
+		if (SkipUnlessNativeVulkan(device))
 		{
 			return;
 		}
@@ -725,7 +741,7 @@ namespace
 	// draws have no indices or vertices, so only whether they are recorded is checked.
 	void CheckBrokenBindsSkipDraws(render::Device& device)
 	{
-		if (device.m_Backend != render::DeviceBackend::VULKAN)
+		if (SkipUnlessNativeVulkan(device))
 		{
 			return;
 		}
@@ -896,7 +912,7 @@ namespace
 	// Native Vulkan only: the early return of the two pipeline binds.
 	void CheckBoundPipelinesAreKept(render::Device& device)
 	{
-		if (device.m_Backend != render::DeviceBackend::VULKAN)
+		if (SkipUnlessNativeVulkan(device))
 		{
 			return;
 		}
@@ -962,7 +978,7 @@ namespace
 	// Native Vulkan only: more distinct resource sets than the cache holds, in one frame and again in later ones.
 	void CheckDescriptorSetCacheStaysBounded(render::Device& device)
 	{
-		if (device.m_Backend != render::DeviceBackend::VULKAN)
+		if (SkipUnlessNativeVulkan(device))
 		{
 			return;
 		}
@@ -1415,7 +1431,7 @@ namespace
 	// Native Vulkan only: the frame-data ring grows, rolls over at the same size, and reports an irrecoverable lost push.
 	void CheckFrameDataRingGrows(render::Device& device)
 	{
-		if (device.m_Backend != render::DeviceBackend::VULKAN)
+		if (SkipUnlessNativeVulkan(device))
 		{
 			return;
 		}
@@ -1737,7 +1753,7 @@ namespace
 		}
 
 		render::DestroyComputePipeline(device, copyPipeline);
-		Check(render::GetValidationMessageCount(device) == 0, "no validation messages on the two-slot device");
+		Check(render::gputest::HasNoValidationMessages(device), "no validation messages on the two-slot device");
 
 		render::DestroyDevice(device);
 	}
@@ -1859,7 +1875,7 @@ namespace
 	// Native Vulkan only: a pass refused for a later attachment leaves the layouts of the earlier ones alone.
 	void CheckRefusedPassMovesNoAttachment(render::Device& device)
 	{
-		if (device.m_Backend != render::DeviceBackend::VULKAN)
+		if (SkipUnlessNativeVulkan(device))
 		{
 			return;
 		}
@@ -1895,7 +1911,7 @@ namespace
 	// Native Vulkan only: a readback whose staging memory cannot be allocated fails the frame and leaves no old bytes.
 	void CheckFailedReadbackAllocationFailsTheFrame(render::Device& device)
 	{
-		if (device.m_Backend != render::DeviceBackend::VULKAN)
+		if (SkipUnlessNativeVulkan(device))
 		{
 			return;
 		}
@@ -1934,7 +1950,7 @@ namespace
 	// Native Vulkan only: layouts recorded into a command buffer that is never submitted are taken back.
 	void CheckFailedGraphicsSubmitRestoresLayouts(render::Device& device)
 	{
-		if (device.m_Backend != render::DeviceBackend::VULKAN)
+		if (SkipUnlessNativeVulkan(device))
 		{
 			return;
 		}
@@ -1975,7 +1991,7 @@ namespace
 	// submit makes it again. The compiles themselves fail (there is no compiler behind the service), which is not looked at.
 	void CheckFailedWhiteTextureIsDropped(render::Device& device)
 	{
-		if (device.m_Backend != render::DeviceBackend::VULKAN)
+		if (SkipUnlessNativeVulkan(device))
 		{
 			return;
 		}
@@ -2011,7 +2027,7 @@ namespace
 	// Native Vulkan: a pass with more colour attachments than MAX_COLOR_ATTACHMENTS is refused, not read past the array.
 	void CheckRenderPassWithTooManyColorAttachmentsIsRefused(render::Device& device)
 	{
-		if (device.m_Backend != render::DeviceBackend::VULKAN)
+		if (SkipUnlessNativeVulkan(device))
 		{
 			return;
 		}
@@ -2178,7 +2194,7 @@ namespace
 		Check(!core::IsNullHandle(retried), "the next pipeline with the same layout is made");
 		render::DestroyComputePipeline(device, failed);
 		render::DestroyComputePipeline(device, retried);
-		Check(render::GetValidationMessageCount(device) == 0, "no validation messages on the second device");
+		Check(render::gputest::HasNoValidationMessages(device), "no validation messages on the second device");
 
 		render::DestroyDevice(device);
 	}
@@ -2225,8 +2241,14 @@ int main(int argc, char** argv)
 	CheckFailedSetLayoutIsNotCached(options);
 	const u32 validationMessages = render::GetValidationMessageCount(device);
 	std::printf("  validation messages: %u\n", validationMessages);
-	Check(validationMessages == 0, "no validation messages");
+	Check(render::gputest::HasNoValidationMessages(device), "no validation messages");
 	render::DestroyDevice(device);
+
+	if (g_NativeVulkanOnlySectionCount > 0)
+	{
+		std::printf("%u sections are native Vulkan only and did not apply to this backend\n", g_NativeVulkanOnlySectionCount);
+	}
+
 	const int exitCode = render::gputest::FinishTest(g_FailureCount);
 
 	if (exitCode == 0 && g_HasSkippedSection)

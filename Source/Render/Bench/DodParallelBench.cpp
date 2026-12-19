@@ -39,10 +39,9 @@ namespace
 	constexpr u32 DEFAULT_INSTANCE_COUNT = 100000;
 	constexpr u32 DEFAULT_REPEAT = 5;
 	constexpr u32 WORKER_COUNTS[] = { 0, 2, 4, 8, 16 };
-	// flat loops: a few chunks per thread so one slow chunk does not stall the join
-	constexpr u32 CHUNKS_PER_THREAD = 4;
-	// rows per chunk below which a job costs more than it saves
-	constexpr u32 MINIMUM_ITEMS_PER_JOB = 2048;
+	// flat loops: the render library's own chunking, so the bench measures what the renderer runs
+	constexpr u32 CHUNKS_PER_THREAD = render::CULL_CHUNKS_PER_THREAD;
+	constexpr u32 MINIMUM_ITEMS_PER_JOB = render::CULL_MINIMUM_ITEMS_PER_JOB;
 	constexpr f32 STRESS_ASPECT = 960.0f / 540.0f;
 
 	using Clock = std::chrono::steady_clock;
@@ -166,7 +165,8 @@ namespace
 	{
 		return a.m_BoundsX == b.m_BoundsX && a.m_BoundsY == b.m_BoundsY && a.m_BoundsZ == b.m_BoundsZ &&
 			a.m_BoundsRadius == b.m_BoundsRadius && a.m_PassMask == b.m_PassMask && a.m_Mesh == b.m_Mesh &&
-			a.m_MeshGeneration == b.m_MeshGeneration && a.m_Material == b.m_Material &&
+			a.m_MeshGeneration == b.m_MeshGeneration && a.m_Material == b.m_Material && a.m_FreeRows == b.m_FreeRows &&
+			a.m_DirtyRows.m_BlockVersions.size() == b.m_DirtyRows.m_BlockVersions.size() &&
 			std::memcmp
 			(
 				a.m_WorldFromLocal.data(),

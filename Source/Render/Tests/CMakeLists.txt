@@ -291,7 +291,8 @@ if(PRISMLAB_BUILD_APPS)
             if(PRISMLAB_REQUIRE_DXC AND TARGET prismlab_render_shaders AND NOT ANDROID)
                 foreach(target prismlab_render_frame_prepare_gpu_tests prismlab_render_device_limits_gpu_tests
                         prismlab_render_renderer_gpu_tests prismlab_render_transmission_gpu_tests prismlab_render
-                        prismlab_render_showcase_environment_gpu_tests)
+                        prismlab_render_showcase_environment_gpu_tests prismlab_render_material_gpu_tests
+                        prismlab_render_pipeline_cache_gpu_tests)
                     target_compile_definitions(${target} PRIVATE PRISMLAB_HAS_SHADER_BLOBS=1)
                 endforeach()
                 # prismlab_render in such a build: a picture run that cannot load its shaders fails and is not skipped.

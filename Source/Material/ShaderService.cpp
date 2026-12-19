@@ -353,7 +353,7 @@ namespace
 #endif
 
 	// The platform file functions take UTF-8; fs::path::string() is the ANSI code page on Windows, which breaks a folder with
-	// a non-ASCII name (a user profile such as <user-home> + u-umlaut + rgen).
+	// a non-ASCII name (for example a user profile folder whose name has an umlaut).
 	std::string PlatformPath(const fs::path& path)
 	{
 		const std::u8string utf8 = path.u8string();

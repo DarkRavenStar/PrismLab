@@ -10,7 +10,7 @@
 | SHA-256 `miniz.h` | `9495549a47d4d40d59cf7fe80b0ca0d6603d6999c25b773ff3001c200b4a5ae2` |
 | SHA-256 `miniz.c` | `a5edc10aac81a5e5d408e20a03c91a2b2b7e0355e45987ff2821b5df01f08d60` |
 
-`Source/Render/ImageDecodeExr.cpp` is the only place that defines `TINYEXR_IMPLEMENTATION`.
+`Source/Render/ImageDecodeEXR.cpp` is the only place that defines `TINYEXR_IMPLEMENTATION`.
 It sets `TINYEXR_USE_MINIZ` to 1, so tinyexr compiles the miniz embedded in `tinyexr.h` (its source comment says v1.15) in the namespace `miniz`.
 The separate copy lives in [../miniz](../miniz); `Source/Render/thirdparty.cmake` builds its `miniz.c` as a small static library (`prismlab_miniz`) and links it into `prismlab_libktx`.
 The copy is from 2024; replace it with a current upstream release when convenient.

@@ -122,6 +122,8 @@ python -I Tools/deps.py status
 `deps.py status` prints one line per dependency, ending in `ok`, `ok (dirty)`, `MISSING (run init)` or `DIFFERENT <commit> != pin <commit>`; the last two make it exit 1.
 In a clone made without `--recursive`, run `git submodule update --init` or `python -I Tools/deps.py init`.
 The pins of all five external submodules are listed in [deps.tsv](../deps.tsv): `ThirdParty/sdl`, `ThirdParty/imgui`, `ThirdParty/doctest`, `ThirdParty/mimalloc`, and `ThirdParty/glslang`.
+SDL is pinned to a commit of SDL main (dedb925, 2026-10-25) for every platform, because the OpenHarmony port is on SDL main.
+Unverified: that the latest SDL release lacks that port.
 
 The project's C++ formatter lives directly in `Tools/CodeFormat` (no separate submodule required).
 
@@ -279,6 +281,8 @@ A cross build therefore builds a host `metagen` first (`python -I Tools/toolchai
 ## OpenHarmony
 
 Set `OHOS_SDK_NATIVE` to the `native` folder of the OpenHarmony SDK (the folder that holds `build/cmake/ohos.toolchain.cmake`).
+ABI packaging: `Tools/ohos.py` resolves `arm64-v8a` (`aarch64-linux-ohos`, `entry/libs/arm64-v8a`) and `x86_64` (`x86_64-linux-ohos`, `entry/libs/x86_64`) from `CMakeCache.txt` or `--abi` (unit-tested in `Tools/test_ohos.py`).
+The emulator launcher script remains `qemu-system-x86_64`.
 
 ```powershell
 python -I Tools/check.py --compilers ohos

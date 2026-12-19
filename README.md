@@ -1,6 +1,6 @@
 # PrismLab
 
-PrismLab is a node-based material and scene editor built on a data-oriented C++20 engine and a GPU-driven PBR renderer.
+PrismLab is a node-based material and scene editor built on a data-oriented C++20 engine and a PBR renderer with GPU culling and indirect drawing.
 Author OpenPBR node graphs, compile them live to HLSL (DXIL and SPIR-V), inspect the frame graph, and preview glTF 2.0 assets over native Vulkan 1.3 or SDL GPU (Direct3D 12 and Vulkan).
 
 ![Material graph with a live PBR preview](Docs/Screenshots/pbr_live.png)
@@ -9,8 +9,8 @@ Author OpenPBR node graphs, compile them live to HLSL (DXIL and SPIR-V), inspect
 
 - **Live OpenPBR & MaterialX 1.39 pipeline**: visual node editor with constant folding, CSE, dead-code elimination, CPU reference interpreter, and `.mtlx` import/export.
 - **Two-tier shader compilation (`DXC` + in-process `glslang`)**: fixed renderer shaders compile with DXC to DXIL/SPIR-V at build time, while live MaterialX/OpenPBR graphs use DXC when available, with in-process `glslang` as the SPIR-V fallback on desktop, Android, and OpenHarmony.
-- **Dual-backend PBR renderer**: native Vulkan 1.3 (bindless + `DrawIndexedIndirectCount` with automatic fallback tiers) and SDL GPU (D3D12 / Vulkan) behind one device abstraction, featuring a transient-aliasing frame graph, two-phase Hi-Z occlusion culling, IBL, and GPU particles.
-- **Data-oriented C++20 core**: caller-supplied allocators, generational handles, lock-free work-stealing job system, compile-time reflection via `Metagen`, and sanitizer-verified (ASan / UBSan / TSan) multi-compiler builds.
+- **Dual-backend PBR renderer**: native Vulkan 1.3 (bindless + `DrawIndexedIndirectCount` with automatic fallback tiers) and SDL GPU (D3D12 / Vulkan) behind one device abstraction, featuring a transient-aliasing frame graph, optional two-phase Hi-Z occlusion culling, IBL, and GPU particles.
+- **Data-oriented C++20 core**: caller-supplied allocators, generational handles, lock-free work-stealing job system, compile-time reflection via `Metagen`, multi-compiler builds, and ASan / UBSan / TSan runs of the stress and fuzz tests (`Tools/sanitize.py`).
 - **Reproducible benchmarks**: see [the benchmark page](Docs/Benchmarks/README.md) for Release timings, draw-call reduction measurements, and hardware methodology.
 
 ## Quick start
@@ -28,7 +28,7 @@ cd prismlab
 
 Open the repository folder directly. `CMakePresets.json` is auto-detected.
 
-### Option 2: Command line (Windows, Linux, and macOS)
+### Option 2: Command line (Windows and Linux)
 
 The same three standard CMake commands work across platforms:
 

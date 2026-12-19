@@ -34,6 +34,11 @@ namespace
 	constexpr u32 PARALLEL_FIXTURE_HEIGHT = 256; // 64 block rows: two chunks of BLOCK_ROWS_PER_JOB
 	constexpr u32 WORKER_COUNT = 3;
 	constexpr u32 KTX2_IDENTIFIER_BYTES = 12; // the file identifier; the u32 vkFormat follows
+	constexpr u32 KTX2_WORD_BYTES = 4; // the header fields are u32, little endian
+	constexpr u32 KTX2_PIXEL_WIDTH_OFFSET = KTX2_IDENTIFIER_BYTES + 2 * KTX2_WORD_BYTES; // after vkFormat and typeSize
+	constexpr u32 KTX2_LEVEL_COUNT_OFFSET = KTX2_IDENTIFIER_BYTES + 7 * KTX2_WORD_BYTES;
+	constexpr u32 KTX2_LEVEL_INDEX_OFFSET = 80; // the 48-byte header and the 32 bytes of data-format and key-value offsets
+	constexpr u32 HUGE_DIMENSION = 0x7FFFFFFF; // far past the file, as a size or a byte offset
 
 	// Channel masks for PeakSignalToNoise.
 	constexpr u32 CHANNELS_RGBA = 0xF;
@@ -742,6 +747,30 @@ TEST_CASE("TextureCache_RejectsDamagedFiles")
 	badFormat[KTX2_IDENTIFIER_BYTES] = 0; // vkFormat: no longer a format PrismLab writes
 	badFormat[KTX2_IDENTIFIER_BYTES + 1] = 0;
 	CHECK(!rg::ParseCompressedTexture(badFormat.data(), badFormat.size(), parsed, key));
+
+	// A valid header over damaged geometry or level data is refused too (KTX 2.0 header after the identifier: vkFormat,
+	// typeSize, pixelWidth, pixelHeight, pixelDepth, layerCount, faceCount, levelCount; the level index starts at byte 80).
+	const auto withWord = [&good](u32 offset, u32 value)
+	{
+		std::vector<u8> damaged = good;
+
+		for (u32 i = 0; i < KTX2_WORD_BYTES; ++i)
+		{
+			damaged[offset + i] = static_cast<u8>(value >> (8 * i));
+		}
+
+		return damaged;
+	};
+
+	const std::vector<u8> zeroLevels = withWord(KTX2_LEVEL_COUNT_OFFSET, 0);
+	CHECK(!rg::ParseCompressedTexture(zeroLevels.data(), zeroLevels.size(), parsed, key));
+	const std::vector<u8> hugeWidth = withWord(KTX2_PIXEL_WIDTH_OFFSET, HUGE_DIMENSION);
+	CHECK(!rg::ParseCompressedTexture(hugeWidth.data(), hugeWidth.size(), parsed, key));
+	const std::vector<u8> zeroWidth = withWord(KTX2_PIXEL_WIDTH_OFFSET, 0);
+	CHECK(!rg::ParseCompressedTexture(zeroWidth.data(), zeroWidth.size(), parsed, key));
+	// low word of level 0's byteOffset
+	const std::vector<u8> levelOutsideFile = withWord(KTX2_LEVEL_INDEX_OFFSET, HUGE_DIMENSION);
+	CHECK(!rg::ParseCompressedTexture(levelOutsideFile.data(), levelOutsideFile.size(), parsed, key));
 }
 
 TEST_CASE("TextureCache_FailedReadsAndCompressionClearTheOutput")

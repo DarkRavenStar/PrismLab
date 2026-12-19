@@ -10,6 +10,12 @@
 
 #include "SDL3/SDL.h"
 
+namespace
+{
+	// Environment variable that turns "no device" from a skip into a failure (Docs/Modules/Test.md).
+	constexpr const char* REQUIRE_GPU_VARIABLE = "PRISMLAB_REQUIRE_GPU";
+} // namespace
+
 namespace render::gputest
 {
 	bool ParseCommonOption(int argc, char** argv, int& i, CommonOptions& options)
@@ -56,17 +62,52 @@ namespace render::gputest
 				}
 			))
 		{
+			const bool isGpuRequired = IsGPURequired();
 			std::printf
 			(
-				"SKIP: no GPU device%s%s\n",
+				"%s: no GPU device%s%s\n",
+				isGpuRequired ? "FAIL" : "SKIP",
 				options.m_Backend ? " for backend " : "",
 				options.m_Backend ? options.m_Backend : ""
 			);
+
+			if (isGpuRequired)
+			{
+				// _Exit skips the static destructors, which could crash with a device the caller created before this one
+				std::fflush(nullptr);
+				std::_Exit(EXIT_FAILURE);
+			}
 
 			return false;
 		}
 
 		return true;
+	}
+
+	bool IsGPURequired()
+	{
+		// A machine that has a GPU sets PRISMLAB_REQUIRE_GPU.
+		const char* requireGpu = SDL_getenv(REQUIRE_GPU_VARIABLE);
+
+		return requireGpu != nullptr && requireGpu[0] != '\0' && requireGpu[0] != '0';
+	}
+
+	bool HasNoValidationMessages(const Device& device)
+	{
+		static bool hasNoted = false;
+		const bool isLayerActive = IsValidationActive(device);
+
+		if (!isLayerActive && !hasNoted)
+		{
+			std::printf
+			(
+				"  note: the validation layer is not active on this device; the validation message checks prove nothing\n"
+			);
+
+			hasNoted = true;
+		}
+
+		return GetValidationMessageCount(device) == 0;
 	}
 
 	int FinishTest(u32 failureCount)
@@ -126,7 +167,7 @@ namespace render::gputest
 		{
 			u32 worst = 0;
 
-			for (u32 c = 0; c < 3; ++c)  // alpha is always 255
+			for (u32 c = 0; c < 3; ++c) // alpha is always 255
 			{
 				const u32 d = static_cast<u32>(std::abs(static_cast<int>(a[p * 4 + c]) - static_cast<int>(b[p * 4 + c])));
 
@@ -142,4 +183,4 @@ namespace render::gputest
 
 		return result;
 	}
-}  // namespace render::gputest
+} // namespace render::gputest

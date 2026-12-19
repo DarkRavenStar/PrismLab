@@ -92,7 +92,7 @@ A prepare reads only what its pass declared, writes only what its own execute re
 
 [`ExecuteFrameGraph`](../../Source/Render/FrameGraph/FrameGraphExecutor.cpp#L696) creates and recreates the GPU textures of the pool slots ([`FrameGraphGPUPool`](../../Source/Render/FrameGraph/FrameGraphExecutor.h#L47)), turns each compiled render pass into one device render pass with the planned load and store operations, and calls the execute callbacks of the passes merged into it.
 Recording happens on the calling thread, because the device has one open command buffer with one set of binding state at a time.
-Real graphs are built in [`RenderScene`](../../Source/Render/Renderer.cpp#L1990) and [`ViewerRender`](../../Source/Render/ModelViewer.cpp#L3086).
+Real graphs are built in [`RenderScene`](../../Source/Render/Renderer.cpp#L2007) and [`ViewerRender`](../../Source/Render/ModelViewer.cpp#L3086).
 
 ### One `Device`, two backends
 
