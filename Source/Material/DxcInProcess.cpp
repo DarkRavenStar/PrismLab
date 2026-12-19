@@ -9,6 +9,7 @@
 
 #include <atomic>
 #include <mutex>
+#include <string>
 #include <utility>
 
 #include <windows.h>
@@ -23,6 +24,22 @@
 
 namespace
 {
+	// The paths of the service are UTF-8 (ShaderServiceDesc); LoadLibraryExA would read them in the ANSI code page.
+	HMODULE LoadLibraryFromUtf8Path(const std::string& path)
+	{
+		const int length = MultiByteToWideChar(CP_UTF8, 0, path.c_str(), -1, nullptr, 0);
+
+		if (length <= 0)
+		{
+			return nullptr;
+		}
+
+		std::wstring wide(static_cast<size_t>(length), L'\0');
+		MultiByteToWideChar(CP_UTF8, 0, path.c_str(), -1, wide.data(), length);
+
+		return LoadLibraryExW(wide.c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
+	}
+
 	// Interface ids written out (values from dxc/dxcapi.h CROSS_PLATFORM_UUIDOF): __uuidof is an MSVC extension that gcc and
 	// the clang of the mingw toolchains reject or leave undefined.
 	constexpr GUID INTERFACE_ID_IDXCCOMPILER3 =
@@ -119,7 +136,7 @@ namespace material
 		{
 			const std::string dxilPath = dxilFolder + "/dxil.dll";
 			// stays loaded: dxcompiler resolves "dxil.dll" to it
-			dxilModule = LoadLibraryExA(dxilPath.c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
+			dxilModule = LoadLibraryFromUtf8Path(dxilPath);
 		}
 
 		const size_t slash = dxcPath.find_last_of("/\\");
@@ -142,7 +159,7 @@ namespace material
 		}
 
 		const std::string libraryPath = folder + "dxcompiler.dll";
-		HMODULE module = LoadLibraryExA(libraryPath.c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
+		HMODULE module = LoadLibraryFromUtf8Path(libraryPath);
 
 		if (!module)
 		{

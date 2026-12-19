@@ -1030,8 +1030,8 @@ namespace
 
 		if (acquireResult == VK_ERROR_DEVICE_LOST)
 		{
-			// One error, then the host sees m_IsDeviceLost and quits; no log line per frame.
-			CORE_LOG_ERROR("vulkan ui: the device was lost (VK_ERROR_DEVICE_LOST); the editor quits");
+			// One error, then the editor host sees m_IsDeviceLost and recreates the device; no log line per frame.
+			CORE_LOG_ERROR("vulkan ui: the device was lost (VK_ERROR_DEVICE_LOST)");
 			host.m_IsDeviceLost = true;
 
 			return false;

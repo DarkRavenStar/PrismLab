@@ -96,7 +96,7 @@ namespace editor
 		std::vector<ui::InspectorRow> m_NodeRecordRows;
 		// retained inspector scratch so drawing the active node reuses string & edit vector capacities
 		scene::NodeRecord m_InspectorRecord;
-		std::vector<ui::FieldEdit> m_InspectorEdits;
+		ui::FieldEdits m_InspectorEdits;
 
 		scene::NodeHandle m_Active; // the node the inspector section shows (the last one clicked)
 		scene::NodeHandle m_Renaming;

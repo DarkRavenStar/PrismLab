@@ -80,6 +80,12 @@ elseif(NOT ANDROID)
     endforeach()
     add_test(NAME prismlab_editor_screenshot
              COMMAND prismlab_editor --screenshot ${CMAKE_BINARY_DIR}/smoke_screenshot.png --after 6 --scene material --size 960x600)
+    # Device loss: the native Vulkan device is declared lost at frame 3 of a hidden window; the run must recreate the device, the swapchain and
+    # the GPU resources, keep the document and finish the smoke frames, and say so (exit 77 = no native Vulkan here).
+    add_test(NAME prismlab_editor_smoke_device_lost
+             COMMAND prismlab_editor --smoke --renderer vulkan-native --inject-device-loss 3)
+    set_tests_properties(prismlab_editor_smoke_device_lost PROPERTIES
+        PASS_REGULAR_EXPRESSION "device loss: recovered 1 time" SKIP_RETURN_CODE 77 TIMEOUT 120 RESOURCE_LOCK gpu)
     # The editor tests may create a GPU device (preview, stress scene): one at a time, like the render tests (RESOURCE_LOCK gpu).
     set_tests_properties(prismlab_editor_smoke prismlab_editor_screenshot PROPERTIES RESOURCE_LOCK gpu)
     if(ENGINE_EDITOR_SELFTEST)
@@ -171,6 +177,10 @@ if(PRISMLAB_BUILD_TESTS AND NOT ANDROID)
     engine_add_tests(prismlab_editor_document_tests SOURCES Tests/DocumentTests.cpp Tests/HistoryTourTests.cpp Tests/OutlinerPanelTests.cpp Tests/TouchpadWheelTests.cpp Tests/ModelLoadTests.cpp
         Tests/PreviewHashTests.cpp Tests/FileHandlingTests.cpp Tests/ModelViewerPanelTests.cpp Tests/NodeClipboardTests.cpp Tests/FrameGraphPanelTests.cpp Tests/UIScaleTests.cpp Tests/PreRotationTests.cpp Tests/FrameCapturePixelsTests.cpp Tests/PanelCoverageTests.cpp Tests/MemorySoakTests.cpp
         LIBS prismlab::editor)
+    # Its own executable because it replaces the global operator new: what a drag frame's recompile and node read take from the heap.
+    if(NOT "thread" IN_LIST PRISMLAB_SANITIZE)  # ThreadSanitizer's runtime defines operator new itself
+        engine_add_tests(prismlab_editor_allocation_tests SOURCES Tests/EditorAllocationTests.cpp LIBS prismlab::editor)
+    endif()
     # Not a CTest test: the cost of rebuilding the Frame Graph panel's rows when the plan changes.
     engine_add_benchmark(prismlab_frame_graph_panel_bench SOURCES Bench/FrameGraphPanelBench.cpp LIBS prismlab::editor)
     # The tour tests read the bundled tours from the source tree (a build-time path, not a committed one).

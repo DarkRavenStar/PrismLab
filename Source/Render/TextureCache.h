@@ -58,7 +58,7 @@ namespace render
 	bool LoadOrCompressTexture
 	(
 		const std::string& cacheDirectory,
-		const u8* rgba,
+		std::span<const u8> rgba,
 		u32 width,
 		u32 height,
 		TextureRole role,

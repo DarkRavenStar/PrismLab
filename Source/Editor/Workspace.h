@@ -246,7 +246,7 @@ namespace editor
 		std::vector<u8> m_LinkedInputs;
 		std::vector<u32> m_ResettableInputs;
 		std::vector<u32> m_SocketsToReset;
-		std::vector<ui::FieldEdit> m_FieldEdits;
+		ui::FieldEdits m_FieldEdits;
 	};
 
 	struct Workspace

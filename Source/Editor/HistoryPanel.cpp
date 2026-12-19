@@ -140,6 +140,18 @@ namespace
 			static_cast<f64>(history.m_ByteLimit) / BYTES_PER_MIB,
 			undo::IsModified(history) ? ", modified" : ""
 		);
+
+		if (history.m_RefusedChangeCount > 0)
+		{
+			// The edit is in the document but the history could not take it (its payload would pass 4 GB).
+			ImGui::TextColored
+			(
+				ImGui::ColorConvertU32ToFloat4(ui::ThemeColor(ui::ColorRole::STATUS_WARNING)),
+				"%u %s too large to record: cannot be undone",
+				history.m_RefusedChangeCount,
+				history.m_RefusedChangeCount == 1 ? "edit was" : "edits were"
+			);
+		}
 	}
 
 	// The lines come first, so the dots lie on them. A line can cross the visible part with both of its rows outside it.

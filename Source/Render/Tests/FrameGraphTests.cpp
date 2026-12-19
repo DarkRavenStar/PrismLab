@@ -3,6 +3,7 @@
 // attachment bytes, pool aliasing and reuse across frames, the debug view, the usage table and the planned transitions.
 
 #include <atomic>
+#include <chrono>
 #include <cstdlib>
 #include <cstring>
 #include <new>
@@ -2158,6 +2159,317 @@ TEST_CASE("PlanAliasingBarriersEmitsHandoffForOverlappingPhysicalSlots")
 	CHECK(rg::HasFlag(barriers[0].m_Before.m_Access, rg::AccessFlags::SHADER_SAMPLED_READ));
 	CHECK(rg::HasFlag(barriers[0].m_After.m_Stages, rg::PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT));
 	CHECK(rg::HasFlag(barriers[0].m_After.m_Access, rg::AccessFlags::COLOR_ATTACHMENT_WRITE));
+}
+
+// Three slots whose bytes overlap are used one after the other: the memory goes A -> B -> C, and C's first pass must wait for
+// both earlier owners, not only the nearest one (a handoff could be missed once memory had passed to another
+// slot). A is the largest, so the planner places it first at offset 0; B and C then fit inside it.
+TEST_CASE("PlanAliasingBarriersWaitsForEveryEarlierOwnerOfTheBytes")
+{
+	rg::FrameGraph graph;
+	rg::FrameGraphPool pool;
+	rg::ResetFrameGraph(graph);
+	const rg::FrameGraphTexture output = rg::ImportTexture(graph, MakeTextureDesc("Output"), false, 1);
+	rg::MarkOutput(graph, output);
+	rg::FrameGraphTexture first;
+	rg::FrameGraphTexture second;
+	rg::FrameGraphTexture third;
+	const auto noExecute = [](const rg::FrameGraphPassContext&)
+	{
+	};
+
+	// Owner 0 is written by a color pass and sampled; owner 1 is written by a color pass and only sampled by a later pass;
+	// owner 2 is the last owner. Different formats keep them in three pool slots.
+	rg::AddPass
+	(
+		graph,
+		"WriteFirst",
+		[&](rg::FrameGraphPassBuilder& b)
+		{
+			first = rg::CreateTransientTexture(b, MakeTextureDesc("First", rg::TextureFormat::RGBA16F));
+			rg::WriteColorAttachment(b, first, { .m_HasClear = true });
+		},
+		noExecute
+	);
+
+	rg::AddPass
+	(
+		graph,
+		"ConsumeFirst",
+		[&](rg::FrameGraphPassBuilder& b)
+		{
+			rg::SampleTexture(b, first);
+			rg::WriteColorAttachment(b, output, { .m_HasClear = true });
+		},
+		noExecute
+	);
+
+	rg::AddPass
+	(
+		graph,
+		"WriteSecond",
+		[&](rg::FrameGraphPassBuilder& b)
+		{
+			second = rg::CreateTransientTexture(b, MakeTextureDesc("Second", rg::TextureFormat::RGBA8));
+			rg::WriteColorAttachment(b, second, { .m_HasClear = true });
+		},
+		noExecute
+	);
+
+	rg::AddPass
+	(
+		graph,
+		"ConsumeSecond",
+		[&](rg::FrameGraphPassBuilder& b)
+		{
+			rg::SampleTexture(b, second);
+			rg::WriteColorAttachment(b, output, {});
+		},
+		noExecute
+	);
+
+	rg::AddPass
+	(
+		graph,
+		"WriteThird",
+		[&](rg::FrameGraphPassBuilder& b)
+		{
+			third = rg::CreateTransientTexture(b, MakeTextureDesc("Third", rg::TextureFormat::R32F));
+			rg::WriteColorAttachment(b, third, { .m_HasClear = true });
+		},
+		noExecute
+	);
+
+	rg::AddPass
+	(
+		graph,
+		"ConsumeThird",
+		[&](rg::FrameGraphPassBuilder& b)
+		{
+			rg::SampleTexture(b, third);
+			rg::WriteColorAttachment(b, output, {});
+		},
+		noExecute
+	);
+
+	REQUIRE(rg::CompileFrameGraph(graph, pool));
+	REQUIRE(pool.m_Slots.size() == 3);
+	const std::vector<u64> slotBytes = { RGBA16F_BYTES, RGBA8_BYTES, RGBA8_BYTES / 2 };
+	const std::vector<u64> slotAlignments = { 4096ull, 4096ull, 4096ull };
+	const rg::FrameGraphAliasingPlan plan = rg::PlanAliasing(graph, slotBytes, slotAlignments);
+	REQUIRE(plan.m_Offsets[0] == 0);
+	REQUIRE(plan.m_Offsets[1] == 0);
+	REQUIRE(plan.m_Offsets[2] == 0);
+
+	std::vector<rg::FrameGraphAliasBarrier> barriers;
+	rg::PlanAliasingBarriers(graph, plan, slotBytes, barriers);
+	REQUIRE(barriers.size() == 2);
+	CHECK(barriers[0].m_CompiledPass == 2);
+	CHECK(barriers[1].m_CompiledPass == 4);
+	// Both earlier owners sampled in the fragment stage: the handoff to the third owner waits for that, and nothing it does
+	// is allowed to start before the barrier.
+	CHECK(rg::HasFlag(barriers[1].m_Before.m_Stages, rg::PipelineStageFlags::FRAGMENT_SHADER));
+	CHECK(rg::HasFlag(barriers[1].m_Before.m_Access, rg::AccessFlags::SHADER_SAMPLED_READ));
+	CHECK(rg::HasFlag(barriers[1].m_After.m_Stages, rg::PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT));
+	CHECK(rg::HasFlag(barriers[1].m_After.m_Access, rg::AccessFlags::COLOR_ATTACHMENT_WRITE));
+}
+
+// The same owner twice: slot 0 holds two textures with disjoint passes, so its lifetime is their union and a slot that
+// overlaps its bytes cannot be placed between them in time. The planner must keep it apart in time or give it other bytes.
+TEST_CASE("PlanAliasingNeverPlacesASlotInsideTheGapOfAReusedSlot")
+{
+	rg::FrameGraph graph;
+	rg::FrameGraphPool pool;
+	rg::ResetFrameGraph(graph);
+	const rg::FrameGraphTexture output = rg::ImportTexture(graph, MakeTextureDesc("Output"), false, 1);
+	rg::MarkOutput(graph, output);
+	rg::FrameGraphTexture early;
+	rg::FrameGraphTexture middle;
+	rg::FrameGraphTexture late;
+	const auto noExecute = [](const rg::FrameGraphPassContext&)
+	{
+	};
+
+	// `early` and `late` have the same description, so they share one slot; `middle` lives in the gap between them.
+	rg::AddPass
+	(
+		graph,
+		"WriteEarly",
+		[&](rg::FrameGraphPassBuilder& b)
+		{
+			early = rg::CreateTransientTexture(b, MakeTextureDesc("Early", rg::TextureFormat::RGBA8));
+			rg::WriteColorAttachment(b, early, { .m_HasClear = true });
+		},
+		noExecute
+	);
+
+	rg::AddPass
+	(
+		graph,
+		"ConsumeEarly",
+		[&](rg::FrameGraphPassBuilder& b)
+		{
+			rg::SampleTexture(b, early);
+			rg::WriteColorAttachment(b, output, { .m_HasClear = true });
+		},
+		noExecute
+	);
+
+	rg::AddPass
+	(
+		graph,
+		"WriteMiddle",
+		[&](rg::FrameGraphPassBuilder& b)
+		{
+			middle = rg::CreateTransientTexture(b, MakeTextureDesc("Middle", rg::TextureFormat::RGBA16F));
+			rg::WriteColorAttachment(b, middle, { .m_HasClear = true });
+		},
+		noExecute
+	);
+
+	rg::AddPass
+	(
+		graph,
+		"ConsumeMiddle",
+		[&](rg::FrameGraphPassBuilder& b)
+		{
+			rg::SampleTexture(b, middle);
+			rg::WriteColorAttachment(b, output, {});
+		},
+		noExecute
+	);
+
+	rg::AddPass
+	(
+		graph,
+		"WriteLate",
+		[&](rg::FrameGraphPassBuilder& b)
+		{
+			late = rg::CreateTransientTexture(b, MakeTextureDesc("Late", rg::TextureFormat::RGBA8));
+			rg::WriteColorAttachment(b, late, { .m_HasClear = true });
+		},
+		noExecute
+	);
+
+	rg::AddPass
+	(
+		graph,
+		"ConsumeLate",
+		[&](rg::FrameGraphPassBuilder& b)
+		{
+			rg::SampleTexture(b, late);
+			rg::WriteColorAttachment(b, output, {});
+		},
+		noExecute
+	);
+
+	REQUIRE(rg::CompileFrameGraph(graph, pool));
+	const std::vector<u64> slotBytes(pool.m_Slots.size(), RGBA16F_BYTES);
+	const std::vector<u64> slotAlignments(pool.m_Slots.size(), 4096ull);
+	const rg::FrameGraphAliasingPlan plan = rg::PlanAliasing(graph, slotBytes, slotAlignments);
+
+	// Whatever the planner chose, no two slots alive in the same compiled passes may share bytes.
+	for (u32 a = 0; a < pool.m_Slots.size(); ++a)
+	{
+		for (u32 b = a + 1; b < pool.m_Slots.size(); ++b)
+		{
+			i32 firstA = 1 << 30;
+			i32 lastA = -1;
+			i32 firstB = 1 << 30;
+			i32 lastB = -1;
+
+			for (const rg::FrameGraphTextureRecord& record : graph.m_Textures)
+			{
+				if (record.m_FirstCompiledPass < 0)
+				{
+					continue;
+				}
+
+				if (record.m_PoolSlot == static_cast<i32>(a))
+				{
+					firstA = std::min(firstA, record.m_FirstCompiledPass);
+					lastA = std::max(lastA, record.m_LastCompiledPass);
+				}
+
+				if (record.m_PoolSlot == static_cast<i32>(b))
+				{
+					firstB = std::min(firstB, record.m_FirstCompiledPass);
+					lastB = std::max(lastB, record.m_LastCompiledPass);
+				}
+			}
+
+			const bool isAliveTogether = firstA <= lastB && firstB <= lastA;
+			const bool isBytesShared = plan.m_Offsets[a] < plan.m_Offsets[b] + slotBytes[b] &&
+				plan.m_Offsets[b] < plan.m_Offsets[a] + slotBytes[a];
+			CHECK(!(isAliveTogether && isBytesShared));
+		}
+	}
+}
+
+// The alias planner and the handoff planner scan every slot for every slot or transition, so their cost grows with the square of
+// the number of slots alive together. A real frame has tens of them; this guards the
+// cost at 1500 slots alive at once, far past any frame, so a change that makes it cubic or worse is caught. The bound is
+// loose on purpose (seconds, not milliseconds) so a slow or busy machine does not fail it.
+TEST_CASE("AliasPlanningStaysCheapWithManySlotsAliveTogether")
+{
+	constexpr u32 SLOT_COUNT = 1500;
+	constexpr f64 MAX_SECONDS = 5.0;
+	rg::FrameGraph graph;
+	rg::FrameGraphPool pool;
+	rg::ResetFrameGraph(graph);
+	const rg::FrameGraphTexture output = rg::ImportTexture(graph, MakeTextureDesc("Output"), false, 1);
+	rg::MarkOutput(graph, output);
+	std::vector<rg::FrameGraphTexture> textures(SLOT_COUNT);
+	const auto noExecute = [](const rg::FrameGraphPassContext&)
+	{
+	};
+
+	// Every pass writes its own texture and none is read before the last pass, so no two share a slot or bytes.
+	for (u32 i = 0; i < SLOT_COUNT; ++i)
+	{
+		rg::AddPass
+		(
+			graph,
+			"Write",
+			[&, i](rg::FrameGraphPassBuilder& b)
+			{
+				textures[i] = rg::CreateTransientTexture(b, MakeTextureDesc("T", rg::TextureFormat::RGBA8));
+				rg::WriteColorAttachment(b, textures[i], { .m_HasClear = true });
+			},
+			noExecute
+		);
+	}
+
+	rg::AddPass
+	(
+		graph,
+		"ReadAll",
+		[&](rg::FrameGraphPassBuilder& b)
+		{
+			for (const rg::FrameGraphTexture texture : textures)
+			{
+				rg::SampleTexture(b, texture);
+			}
+
+			rg::WriteColorAttachment(b, output, { .m_HasClear = true });
+		},
+		noExecute
+	);
+
+	REQUIRE(rg::CompileFrameGraph(graph, pool));
+	REQUIRE(pool.m_Slots.size() == SLOT_COUNT);
+	const std::vector<u64> slotBytes(SLOT_COUNT, RGBA8_BYTES);
+	const std::vector<u64> slotAlignments(SLOT_COUNT, 4096ull);
+	const auto start = std::chrono::steady_clock::now();
+	const rg::FrameGraphAliasingPlan plan = rg::PlanAliasing(graph, slotBytes, slotAlignments);
+	std::vector<rg::FrameGraphAliasBarrier> barriers;
+	rg::PlanAliasingBarriers(graph, plan, slotBytes, barriers);
+	const f64 seconds = std::chrono::duration<f64>(std::chrono::steady_clock::now() - start).count();
+
+	CHECK(seconds < MAX_SECONDS);
+	CHECK(plan.m_TotalBytes == static_cast<u64>(SLOT_COUNT) * RGBA8_BYTES); // all alive together: nothing aliases
+	CHECK(barriers.empty());
+	MESSAGE("planned ", SLOT_COUNT, " slots in ", seconds * 1000.0, " ms");
 }
 
 // Early BeginRenderPass failure aborts later compiled groups; prefix exit transitions must reflect only the

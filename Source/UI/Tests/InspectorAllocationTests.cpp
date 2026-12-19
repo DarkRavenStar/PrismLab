@@ -1,14 +1,17 @@
 // Source/UI/Tests/InspectorAllocationTests.cpp
-// The inspector headless (one ImGui context, no backend): a frame without an edit takes nothing from the global heap, an
-// edit carries the whole field, and a drag edits the field in its own type and range.
-// Its own executable, because it replaces the global operator new to count. ImGui allocates through the C runtime, so only
-// the containers of the inspector itself are counted.
+// The inspector headless (one ImGui context, no backend): a frame without an edit takes nothing from the global heap, nor a
+// frame of a drag once the edit list has its rows; an edit carries the whole field, and a drag edits the field in its own
+// type and range.
+// Its own executable, because it replaces the global operator new to count: these are operator new counts. ImGui allocates
+// through the C runtime (its own allocator functions), which is not counted; only the containers of the inspector itself are.
 
+#include <algorithm>
 #include <atomic>
 #include <cstddef>
 #include <cstdlib>
 #include <cstring>
 #include <new>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -189,7 +192,7 @@ namespace
 		f32 m_LineHeight = 0.0f; // of one line of drag fields
 	};
 
-	DrawnFrame DrawProbeFrame(const std::vector<ui::InspectorRow>& rows, const void* probe, std::vector<ui::FieldEdit>& edits)
+	DrawnFrame DrawProbeFrame(const std::vector<ui::InspectorRow>& rows, const void* probe, ui::FieldEdits& edits)
 	{
 		DrawnFrame frame;
 		ImGui::NewFrame();
@@ -214,7 +217,7 @@ namespace
 	// top line, which for a single-line row is the row) and drags it sideways. Returns the edits of the drag.
 	std::vector<ui::FieldEdit> DragLastRow(const std::vector<ui::InspectorRow>& rows, const void* probe, u32 line, f32 distance)
 	{
-		std::vector<ui::FieldEdit> edits;
+		ui::FieldEdits edits;
 		DrawnFrame drawn;
 
 		for (u32 frame = 0; frame < WARM_UP_FRAMES; ++frame)
@@ -230,13 +233,15 @@ namespace
 		DrawProbeFrame(rows, probe, edits);
 		io.AddMouseButtonEvent(LEFT_MOUSE_BUTTON, true);
 		DrawProbeFrame(rows, probe, edits);
-		CHECK(edits.empty());
+		CHECK(edits.m_Count == 0);
 		io.AddMousePosEvent(x + distance, y);
 		DrawProbeFrame(rows, probe, edits);
 		io.AddMouseButtonEvent(LEFT_MOUSE_BUTTON, false);
 		DrawProbeFrame(rows, probe, edits);
 
-		return edits;
+		const std::span<const ui::FieldEdit> made = ui::EditsOf(edits);
+
+		return std::vector<ui::FieldEdit>(made.begin(), made.end());
 	}
 } // namespace
 
@@ -308,7 +313,7 @@ TEST_CASE("InspectorFrameWithoutAnEditDoesNotAllocate")
 	const ProbeTypes types = MakeProbeTypes();
 	const std::vector<ui::InspectorRow> rows = MakeProbeRows(types);
 	const Probe probe;
-	std::vector<ui::FieldEdit> edits;
+	ui::FieldEdits edits;
 
 	for (u32 frame = 0; frame < WARM_UP_FRAMES; ++frame)
 	{
@@ -320,7 +325,7 @@ TEST_CASE("InspectorFrameWithoutAnEditDoesNotAllocate")
 		CHECK(DrawProbeFrame(rows, &probe, edits).m_AllocationCount == 0);
 	}
 
-	CHECK(edits.empty());
+	CHECK(edits.m_Count == 0);
 	ImGui::DestroyContext(context);
 }
 
@@ -374,7 +379,7 @@ TEST_CASE("InspectorReadOnlyRowsDoNotAllocate")
 
 	rows[1].m_Container = reflect::ContainerType::VECTOR;
 	rows[1].m_VectorOperations = reflect::VectorOperationsFor<std::vector<std::string>>();
-	std::vector<ui::FieldEdit> edits;
+	ui::FieldEdits edits;
 
 	for (u32 frame = 0; frame < WARM_UP_FRAMES; ++frame)
 	{
@@ -464,6 +469,58 @@ TEST_CASE("InspectorKeepsADraggedArrayElementInItsRange")
 	f32 edited = 0.0f;
 	std::memcpy(&edited, edits.front().m_NewBytes.data(), sizeof edited);
 	CHECK(edited == RANGE_MAXIMUM);
+	ImGui::DestroyContext(context);
+}
+
+// Every frame of a drag edits the field again; the caller clears its edits each frame, as the outliner and the node
+// settings panel do. The rows of the edit list are reused, so a drag frame takes nothing from the heap (3 operator new per
+// edited field before the list kept its rows: two byte vectors and the field path).
+TEST_CASE("InspectorDragFrameDoesNotAllocate")
+{
+	constexpr u32 DRAG_FRAMES = 6;
+	constexpr f32 DRAG_STEP_PIXELS = 8.0f;
+	ImGuiContext* context = CreateHeadlessContext();
+	const ProbeTypes types = MakeProbeTypes();
+	const std::vector<ui::InspectorRow> rows = MakeProbeRows(types);
+	const Probe probe;
+	ui::FieldEdits edits;
+	DrawnFrame drawn;
+
+	for (u32 frame = 0; frame < WARM_UP_FRAMES; ++frame)
+	{
+		drawn = DrawProbeFrame(rows, &probe, edits);
+	}
+
+	ImGuiIO& io = ImGui::GetIO();
+	const f32 x = drawn.m_LastItemMinimum.x + FIRST_FIELD_INSET_PIXELS;
+	const f32 y = drawn.m_LastItemMinimum.y + drawn.m_LineHeight * 0.5f;
+	io.AddMousePosEvent(x, y);
+	DrawProbeFrame(rows, &probe, edits);
+	io.AddMouseButtonEvent(LEFT_MOUSE_BUTTON, true);
+	DrawProbeFrame(rows, &probe, edits);
+	u64 most = 0;
+	u32 editedFrames = 0;
+
+	for (u32 frame = 1; frame <= DRAG_FRAMES; ++frame)
+	{
+		ui::ClearFieldEdits(edits);
+		io.AddMousePosEvent(x + DRAG_STEP_PIXELS * static_cast<f32>(frame), y);
+		const u64 count = DrawProbeFrame(rows, &probe, edits).m_AllocationCount;
+
+		if (edits.m_Count > 0)
+		{
+			// the first edited frame adds the row of the edit list; every later one reuses it
+			most = editedFrames == 0 ? most : std::max(most, count);
+			++editedFrames;
+		}
+	}
+
+	io.AddMouseButtonEvent(LEFT_MOUSE_BUTTON, false);
+	DrawProbeFrame(rows, &probe, edits);
+	// the first frames may still be under ImGui's drag threshold; the later ones all edit
+	CHECK(editedFrames >= DRAG_FRAMES - 1);
+	MESSAGE("inspector drag frame with one edit: ", most, " operator new (most of the frames after the first edit)");
+	CHECK(most == 0);
 	ImGui::DestroyContext(context);
 }
 

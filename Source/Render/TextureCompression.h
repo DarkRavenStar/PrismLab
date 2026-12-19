@@ -7,7 +7,7 @@
 //   const render::TextureCodecSupport support = render::QueryTextureCodecSupport(device.m_Capabilities);  // Device.h
 //   const render::TextureFormat format = render::ChooseTextureFormat(support, render::TextureRole::NORMAL, false, w, h);
 //   render::CompressedTexture texture;
-//   render::CompressTexture(rgba, w, h, render::TextureRole::NORMAL, format, { .m_Jobs = &jobs }, texture);
+//   render::CompressTexture(rgbaBytes, w, h, render::TextureRole::NORMAL, format, { .m_Jobs = &jobs }, texture);
 //   // texture.m_Levels[i] is one mip level: texture.m_Data.data() + m_Offset, m_Size bytes, ready for UploadToTextureLevel.
 //
 // The choice is made in one function (ChooseTextureFormat); the native Vulkan backend only has to fill TextureCodecSupport.
@@ -17,6 +17,7 @@
 #pragma once
 
 #include <atomic>
+#include <span>
 #include <vector>
 
 #include "ModelAsset.h"
@@ -116,10 +117,26 @@ namespace render
 
 	inline constexpr u32 BLOCK_ROWS_PER_JOB = 32; // block rows per job: 128 texel rows of one level
 
-	// Mip chain + compression of every level. `rgba` is width x height x 4 bytes. false = unsupported size or an encoder error.
+	// The largest width or height the compressor takes. Desktop devices offer 32768 (maxImageDimension2D), so this leaves room;
+	// below it the byte count of an RGBA8 image (16 GiB at 65536 x 65536) fits u64, and the mip count stays at 17 levels.
+	inline constexpr u32 MAX_COMPRESS_DIMENSION = 65536;
+
+	// Bytes of a tightly packed RGBA8 image of width x height; 0 when a side is 0 or over MAX_COMPRESS_DIMENSION.
+	constexpr u64 RgbaImageBytes(u32 width, u32 height)
+	{
+		if (width == 0 || height == 0 || width > MAX_COMPRESS_DIMENSION || height > MAX_COMPRESS_DIMENSION)
+		{
+			return 0;
+		}
+
+		return static_cast<u64>(width) * height * 4;
+	}
+
+	// Mip chain + compression of every level. `rgba` holds the image: width x height x 4 bytes, no more is read. false = a size
+	// of 0 or over MAX_COMPRESS_DIMENSION, fewer bytes than the image needs, an unsupported size or an encoder error.
 	bool CompressTexture
 	(
-		const u8* rgba,
+		std::span<const u8> rgba,
 		u32 width,
 		u32 height,
 		TextureRole role,

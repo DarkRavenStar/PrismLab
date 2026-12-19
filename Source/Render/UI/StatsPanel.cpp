@@ -94,7 +94,7 @@ namespace render
 
 		if (rows != nullptr && rows->m_Type != nullptr)
 		{
-			std::vector<ui::FieldEdit> edits; // the stats rows are read-only, so this stays empty
+			ui::FieldEdits edits; // the stats rows are read-only, so this stays empty
 			ui::DrawInspector(rows->m_Rows, &stats, rows->m_Type->m_Id, edits);
 		}
 		else

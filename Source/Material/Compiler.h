@@ -116,6 +116,11 @@ namespace material
 	// Out of scratch memory: returns zero stats and leaves `ir` unoptimised (still valid).
 	OptimizeStats Optimize(IR& ir, core::Allocator scratch);
 
+	// The same, compacting into `spare` (its memory reused) and then swapping the two, so `spare` ends up holding the
+	// unoptimised IR. A caller that keeps both between compiles (Editor/MaterialDocument.cpp) takes nothing from the heap once
+	// their capacities have settled. `spare` may be `ir` itself: Optimize then compacts through a spare of its own.
+	OptimizeStats Optimize(IR& ir, IR& spare, core::Allocator scratch);
+
 	inline OptimizeStats Optimize(IR& ir)
 	{
 		return Optimize(ir, core::HeapAllocator());

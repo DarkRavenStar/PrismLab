@@ -362,7 +362,7 @@ namespace render
 	}
 
 	bool CompressTexture(
-		const u8* rgba,
+		std::span<const u8> rgba,
 		u32 width,
 		u32 height,
 		TextureRole role,
@@ -378,7 +378,10 @@ namespace render
 			return false;
 		}
 
-		if (rgba == nullptr || width == 0 || height == 0)
+		// The size is checked against the bytes handed over, in u64: a short buffer or a size no device holds never reaches a read.
+		const u64 imageBytes = RgbaImageBytes(width, height);
+
+		if (imageBytes == 0 || rgba.size() < imageBytes)
 		{
 			return false;
 		}
@@ -421,7 +424,7 @@ namespace render
 		MipImage mip;
 		mip.m_Width = width;
 		mip.m_Height = height;
-		mip.m_Rgba.assign(rgba, rgba + static_cast<size_t>(width) * height * CHANNEL_COUNT);
+		mip.m_Rgba.assign(rgba.begin(), rgba.begin() + static_cast<std::ptrdiff_t>(imageBytes));
 
 		for (u32 index = 0; index < mipCount; ++index)
 		{

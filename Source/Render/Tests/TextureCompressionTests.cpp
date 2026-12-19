@@ -180,7 +180,7 @@ namespace
 	)
 	{
 		rg::CompressedTexture texture;
-		REQUIRE(rg::CompressTexture(source.data(), FIXTURE_SIZE, FIXTURE_SIZE, role, format, {}, texture));
+		REQUIRE(rg::CompressTexture(source, FIXTURE_SIZE, FIXTURE_SIZE, role, format, {}, texture));
 
 		CHECK(texture.m_Levels.size() == rg::FullMipCount(FIXTURE_SIZE, FIXTURE_SIZE));
 		u64 total = 0;
@@ -559,7 +559,7 @@ TEST_CASE("TextureRoundTrip_Rgba8FallbackIsExact")
 	rg::CompressedTexture texture;
 	REQUIRE(rg::CompressTexture
 	(
-		source.data(),
+		source,
 		FIXTURE_SIZE,
 		FIXTURE_SIZE,
 		rg::TextureRole::COLOR,
@@ -584,7 +584,35 @@ TEST_CASE("TextureRoundTrip_Rgba8FallbackIsExact")
 
 	// Block codecs refuse sizes that are not whole blocks.
 	rg::CompressedTexture refused;
-	CHECK(!rg::CompressTexture(source.data(), 30, 32, rg::TextureRole::COLOR, rg::TextureFormat::BC7, {}, refused));
+	CHECK(!rg::CompressTexture(source, 30, 32, rg::TextureRole::COLOR, rg::TextureFormat::BC7, {}, refused));
+}
+
+// The input is a pointer and two sizes, so a short buffer (an importer that decoded fewer bytes than width x height x 4) was
+// read past its end, and sizes whose product overflows were not caught. With the byte count, both are refused.
+TEST_CASE("TextureCompression_RefusesInputsThatAreTooSmallOrTooLarge")
+{
+	const std::vector<u8> source = MakeColorFixture(FIXTURE_SIZE, FIXTURE_SIZE);
+	rg::CompressedTexture texture;
+
+	CHECK(rg::CompressTexture(source, FIXTURE_SIZE, FIXTURE_SIZE, rg::TextureRole::COLOR, rg::TextureFormat::BC7, {}, texture));
+
+	// One pixel short, and empty.
+	const std::span<const u8> oneShort(source.data(), source.size() - 4);
+	CHECK(!rg::CompressTexture(oneShort, FIXTURE_SIZE, FIXTURE_SIZE, rg::TextureRole::COLOR, rg::TextureFormat::BC7, {}, texture));
+	CHECK(texture.m_Data.empty());
+	CHECK(!rg::CompressTexture({}, FIXTURE_SIZE, FIXTURE_SIZE, rg::TextureRole::COLOR, rg::TextureFormat::RGBA8, {}, texture));
+
+	// A size no device holds: refused before anything is allocated or read, however large the claimed buffer.
+	constexpr u32 TOO_LARGE = 1u << 20;
+	CHECK(!rg::CompressTexture(source, TOO_LARGE, TOO_LARGE, rg::TextureRole::COLOR, rg::TextureFormat::BC7, {}, texture));
+	CHECK(texture.m_Data.empty());
+	CHECK(!rg::CompressTexture(source, 0xFFFFFFFCu, 0xFFFFFFFCu, rg::TextureRole::COLOR, rg::TextureFormat::RGBA8, {}, texture));
+	CHECK(texture.m_Levels.empty());
+
+	// A long thin image past 16384 pixels is a valid input: only the bytes and the device limit decide.
+	const std::vector<u8> thin(4ull * 16385, 0x80);
+	CHECK(rg::CompressTexture(thin, 16385, 1, rg::TextureRole::COLOR, rg::TextureFormat::RGBA8, {}, texture));
+	CHECK(texture.m_Levels.size() == 15);
 }
 
 TEST_CASE("TextureCompression_ParallelEqualsSerial")
@@ -603,7 +631,7 @@ TEST_CASE("TextureCompression_ParallelEqualsSerial")
 		rg::CompressedTexture parallel;
 		REQUIRE(rg::CompressTexture
 		(
-			source.data(),
+			source,
 			PARALLEL_FIXTURE_WIDTH,
 			PARALLEL_FIXTURE_HEIGHT,
 			rg::TextureRole::COLOR,
@@ -614,7 +642,7 @@ TEST_CASE("TextureCompression_ParallelEqualsSerial")
 
 		REQUIRE(rg::CompressTexture
 		(
-			source.data(),
+			source,
 			PARALLEL_FIXTURE_WIDTH,
 			PARALLEL_FIXTURE_HEIGHT,
 			rg::TextureRole::COLOR,
@@ -634,7 +662,7 @@ TEST_CASE("TextureCache_SerializeParseRoundTrip")
 	const rg::TextureFormat format = rg::TextureFormat::BC5;
 	rg::CompressOptions options;
 	options.m_Quality = rg::CompressionQuality::FAST;
-	REQUIRE(rg::CompressTexture(source.data(), FIXTURE_SIZE, FIXTURE_SIZE, rg::TextureRole::NORMAL, format, options, texture));
+	REQUIRE(rg::CompressTexture(source, FIXTURE_SIZE, FIXTURE_SIZE, rg::TextureRole::NORMAL, format, options, texture));
 
 	const u64 key =
 		rg::MakeTextureCacheKey(source.data(), FIXTURE_SIZE, FIXTURE_SIZE, rg::TextureRole::NORMAL, format, options.m_Quality);
@@ -723,7 +751,7 @@ TEST_CASE("TextureCache_RejectsDamagedFiles")
 	options.m_Quality = rg::CompressionQuality::FAST;
 	REQUIRE(rg::CompressTexture
 	(
-		source.data(),
+		source,
 		FIXTURE_SIZE,
 		FIXTURE_SIZE,
 		rg::TextureRole::COLOR,
@@ -792,7 +820,7 @@ TEST_CASE("TextureCache_FailedReadsAndCompressionClearTheOutput")
 	bool wasCached = true;
 	CHECK
 	(
-		!rg::LoadOrCompressTexture("", nullptr, 0, 0, rg::TextureRole::COLOR, rg::TextureFormat::RGBA8, {}, texture, &wasCached)
+		!rg::LoadOrCompressTexture("", {}, 0, 0, rg::TextureRole::COLOR, rg::TextureFormat::RGBA8, {}, texture, &wasCached)
 	);
 
 	CHECK(!wasCached);
@@ -826,7 +854,7 @@ TEST_CASE("TextureCache_LoadOrCompressUsesTheFile")
 	CHECK(rg::LoadOrCompressTexture
 	(
 		directoryText,
-		source.data(),
+		source,
 		FIXTURE_SIZE,
 		FIXTURE_SIZE,
 		rg::TextureRole::COLOR,
@@ -839,7 +867,7 @@ TEST_CASE("TextureCache_LoadOrCompressUsesTheFile")
 	CHECK(rg::LoadOrCompressTexture
 	(
 		directoryText,
-		source.data(),
+		source,
 		FIXTURE_SIZE,
 		FIXTURE_SIZE,
 		rg::TextureRole::COLOR,
@@ -858,7 +886,7 @@ TEST_CASE("TextureCache_LoadOrCompressUsesTheFile")
 	CHECK(rg::LoadOrCompressTexture
 	(
 		directoryText,
-		source.data(),
+		source,
 		FIXTURE_SIZE,
 		FIXTURE_SIZE,
 		rg::TextureRole::COLOR,

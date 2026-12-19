@@ -4,6 +4,7 @@
 // review the diff), and DXC compiles through the shader service
 // (without DXC: a failure when PRISMLAB_REQUIRE_DXC is defined, else a skip).
 
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -2072,7 +2073,9 @@ TEST_CASE("ShaderDiskCacheWorksInAFolderWithANonAsciiName")
 	std::error_code ec;
 	fs::remove_all(cache, ec);
 	jobs::JobSystem jobSystem(1);
-	material::ShaderService* service = material::ShaderServiceCreate({ .m_CacheDirectory = cache.string() }, &jobSystem);
+	const std::u8string cacheUtf8 = cache.u8string(); // the service takes UTF-8
+	const std::string cacheText(cacheUtf8.begin(), cacheUtf8.end());
+	material::ShaderService* service = material::ShaderServiceCreate({ .m_CacheDirectory = cacheText }, &jobSystem);
 	material::SubmitShader
 	(
 		*service,
@@ -2087,7 +2090,7 @@ TEST_CASE("ShaderDiskCacheWorksInAFolderWithANonAsciiName")
 	material::ShaderServiceDestroy(service);
 
 	// A new service finds the blob that the first one wrote into the non-ASCII folder.
-	service = material::ShaderServiceCreate({ .m_CacheDirectory = cache.string() }, &jobSystem);
+	service = material::ShaderServiceCreate({ .m_CacheDirectory = cacheText }, &jobSystem);
 	material::SubmitShader
 	(
 		*service,
@@ -2104,6 +2107,81 @@ TEST_CASE("ShaderDiskCacheWorksInAFolderWithANonAsciiName")
 	material::ShaderServiceDestroy(service);
 	fs::remove_all(cache, ec);
 }
+
+// The cache folder is given as UTF-8 (ShaderServiceDesc::m_CacheDirectory). Characters outside the system code page (here Greek and
+// Han) are not in the ANSI spelling of the path, so reading the bytes as ANSI created a folder with another name.
+TEST_CASE("ShaderServiceTakesTheCacheFolderAsUtf8")
+{
+	std::random_device entropy;
+	const std::u8string name = u8"prismlab_shader_utf8_\u03a9\u65e5\u672c_";
+	const fs::path cache = fs::temp_directory_path() / (fs::path(name) += std::to_string(entropy()));
+	const std::u8string utf8Text = cache.u8string();
+	const std::string utf8Path(utf8Text.begin(), utf8Text.end());
+	std::error_code ec;
+	fs::remove_all(cache, ec);
+	material::ShaderService* service = material::ShaderServiceCreate
+	(
+		{
+			.m_CacheDirectory = utf8Path,
+			.m_DxcPath = "prismlab_no_such_dxc",
+			.m_UseInProcessCompiler = false,
+		},
+		nullptr
+	);
+
+	CHECK(fs::is_directory(cache, ec));
+	material::ShaderServiceDestroy(service);
+	fs::remove_all(cache, ec);
+}
+
+#ifdef _WIN32
+// The DXC fallback starts a child process: its path, its arguments and its output files must survive a folder name that the
+// system code page cannot spell. The stand-in is a copy of cmd.exe named dxc.exe in such a folder; it fails on the DXC arguments,
+// but it must START (the old code reported "cannot start" because the narrow CreateProcess saw a different name).
+TEST_CASE("DxcFallbackProcessStartsFromAFolderTheCodePageCannotSpell")
+{
+	std::random_device entropy;
+	const std::u8string name = u8"prismlab_dxc_utf8_\u03a9\u65e5\u672c_";
+	const fs::path folder = fs::temp_directory_path() / (fs::path(name) += std::to_string(entropy()));
+	std::error_code ec;
+	fs::create_directories(folder, ec);
+	REQUIRE(fs::is_directory(folder, ec));
+	const char* const systemRoot = std::getenv("SystemRoot");
+	REQUIRE(systemRoot != nullptr);
+	const fs::path standIn = folder / "dxc.exe";
+	REQUIRE(fs::copy_file(fs::path(systemRoot) / "System32" / "cmd.exe", standIn, ec));
+	const std::u8string standInText = standIn.u8string();
+	const std::u8string cacheText = (folder / "cache").u8string();
+	jobs::JobSystem jobSystem(1);
+	material::ShaderService* service = material::ShaderServiceCreate
+	(
+		{
+			.m_CacheDirectory = std::string(cacheText.begin(), cacheText.end()),
+			.m_DxcPath = std::string(standInText.begin(), standInText.end()),
+			.m_UseInProcessCompiler = false,
+		},
+		&jobSystem
+	);
+
+	material::SubmitShader
+	(
+		*service,
+		{
+			.m_Key = { .m_Material = 1 },
+			.m_Hlsl = "float4 main() : SV_Target { return 0; }",
+			.m_Target = material::ShaderTarget::SPIRV,
+		}
+	);
+
+	material::WaitIdle(*service);
+	material::ShaderResult result;
+	REQUIRE(material::QueryShader(*service, { .m_Material = 1 }, material::ShaderTarget::SPIRV, &result));
+	CHECK(result.m_State == material::ShaderState::FAILED); // the stand-in is not a compiler
+	CHECK(result.m_Error.find("cannot start") == std::string::npos);
+	material::ShaderServiceDestroy(service);
+	fs::remove_all(folder, ec);
+}
+#endif
 
 TEST_CASE("ShaderStatusRevisionChangesOnlyWithTheResult")
 {
@@ -3050,6 +3128,50 @@ TEST_CASE("DxilCacheKeyNamesTheSigner")
 
 	CHECK(dxil[0] != dxil[1]);
 	CHECK(spirv[0] == spirv[1]); // SPIR-V is not signed
+	fs::remove_all(folder, ec);
+}
+
+// The compiler's identity in a cache key was the size and write time of dxc: a replaced binary that keeps both (a copy that keeps the
+// time, a restore from a backup, a build in the same second) kept every stale blob. The bytes of the file are part of the key now.
+TEST_CASE("DxcCacheKeyChangesWithTheBytesOfTheCompilerNotOnlyItsSizeAndTime")
+{
+	std::random_device entropy;
+	const fs::path folder = fs::temp_directory_path() / ("prismlab_material_tests_identity_" + std::to_string(entropy()));
+	std::error_code ec;
+	fs::create_directories(folder / "a", ec);
+	fs::create_directories(folder / "b", ec);
+	const char* const contents[2] = { "compiler build one", "compiler build two" };
+	static_assert(sizeof("compiler build one") == sizeof("compiler build two"), "the two binaries have the same size");
+	const fs::file_time_type sameTime = fs::file_time_type::clock::now() - std::chrono::hours(24);
+	const char* const names[2] = { "a", "b" };
+	u64 hashes[2] = {};
+
+	for (u32 i = 0; i < 2; ++i)
+	{
+		const fs::path dxc = folder / names[i] / "dxc.exe";
+		{
+			std::ofstream file(dxc, std::ios::binary);
+			file << contents[i];
+			REQUIRE(file.good());
+		}
+
+		fs::last_write_time(dxc, sameTime, ec);
+		REQUIRE(!ec);
+		const std::u8string dxcText = dxc.u8string();
+		material::ShaderService* service = material::ShaderServiceCreate
+		(
+			{
+				.m_DxcPath = std::string(dxcText.begin(), dxcText.end()),
+				.m_UseInProcessCompiler = false,
+			},
+			nullptr
+		);
+
+		hashes[i] = material::ShaderHash(*service, { .m_Hlsl = "text", .m_Target = material::ShaderTarget::SPIRV });
+		material::ShaderServiceDestroy(service);
+	}
+
+	CHECK(hashes[0] != hashes[1]);
 	fs::remove_all(folder, ec);
 }
 

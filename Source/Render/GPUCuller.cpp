@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <span>
 
 #include "SDL3/SDL.h"
 
@@ -527,18 +528,14 @@ namespace render
 	{
 		render::Device& device = *culler.m_Device;
 		const bool recreated = growth == core::BufferGrowth::RECREATED;
-		std::vector<RowRange> full;
-		const std::vector<RowRange>* rangesToUpload = &ranges;
-
-		if (recreated || allRows)
-		{
-			full.push_back({ .m_First = 0, .m_Count = rows });
-			rangesToUpload = &full;
-		}
+		// every row: one range on the stack instead of a vector allocated on each such frame
+		const RowRange full = { .m_First = 0, .m_Count = rows };
+		const std::span<const RowRange> rangesToUpload =
+			recreated || allRows ? std::span<const RowRange>(&full, 1) : std::span<const RowRange>(ranges);
 
 		constexpr u32 PIECE_ROWS = UPLOAD_RING_BYTES / sizeof(CullRecordGPU) / 2;
 
-		for (const RowRange& range : *rangesToUpload)
+		for (const RowRange& range : rangesToUpload)
 		{
 			for (u32 done = 0; done < range.m_Count; done += PIECE_ROWS)
 			{

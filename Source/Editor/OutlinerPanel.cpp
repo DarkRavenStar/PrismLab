@@ -741,16 +741,16 @@ namespace
 		}
 
 		const bool wasVisible = record.m_IsVisible;
-		std::vector<ui::FieldEdit>& edits = panel.m_InspectorEdits;
-		edits.clear();
+		ui::FieldEdits& edits = panel.m_InspectorEdits;
+		ui::ClearFieldEdits(edits);
 		ui::DrawInspector(panel.m_NodeRecordRows, &record, type->m_Id, edits);
 
-		for (const ui::FieldEdit& edit : edits)
+		for (const ui::FieldEdit& edit : ui::EditsOf(edits))
 		{
 			ui::ApplyFieldEdit(&record, edit, true);
 		}
 
-		const bool isChanged = !edits.empty();
+		const bool isChanged = edits.m_Count > 0;
 		const bool isButtonDown = ImGui::IsMouseDown(ImGuiMouseButton_Left);
 
 		if (isChanged)

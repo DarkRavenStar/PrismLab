@@ -3658,4 +3658,17 @@ namespace render
 			vkDeviceWaitIdle(device.m_Vulkan->m_Device);
 		}
 	}
+
+	bool IsVulkanDeviceLost(const render::Device& device)
+	{
+		return device.m_Backend == DeviceBackend::VULKAN && device.m_Vulkan != nullptr && device.m_Vulkan->m_IsDeviceLost;
+	}
+
+	void InjectVulkanDeviceLoss(render::Device& device)
+	{
+		if (device.m_Backend == DeviceBackend::VULKAN && device.m_Vulkan != nullptr)
+		{
+			device.m_Vulkan->m_IsDeviceLost = true;
+		}
+	}
 } // namespace render

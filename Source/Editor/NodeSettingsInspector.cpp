@@ -80,11 +80,7 @@ namespace editor
 		return inspector.m_Type != nullptr;
 	}
 
-	bool DrawNodeSettingsInspector(
-		const NodeSettingsInspector& inspector,
-		NodeSettings& settings,
-		std::vector<ui::FieldEdit>& edits
-	)
+	bool DrawNodeSettingsInspector(const NodeSettingsInspector& inspector, NodeSettings& settings, ui::FieldEdits& edits)
 	{
 		if (inspector.m_Type == nullptr)
 		{
@@ -93,14 +89,14 @@ namespace editor
 
 		// The generic inspector (UI/Inspector.h) returns the edits; this panel applies them to its copy at once and the
 		// workspace hands them to the document as field-level undo steps (NodeFieldEdit.h).
-		const size_t firstEdit = edits.size();
+		const u32 firstEdit = edits.m_Count;
 		ui::DrawInspector(inspector.m_Rows, &settings, inspector.m_Type->m_Id, edits);
 
-		for (size_t i = firstEdit; i < edits.size(); ++i)
+		for (u32 i = firstEdit; i < edits.m_Count; ++i)
 		{
-			ui::ApplyFieldEdit(&settings, edits[i], true);
+			ui::ApplyFieldEdit(&settings, edits.m_Rows[i], true);
 		}
 
-		return edits.size() > firstEdit;
+		return edits.m_Count > firstEdit;
 	}
 } // namespace editor

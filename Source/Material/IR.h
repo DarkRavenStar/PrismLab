@@ -169,6 +169,9 @@ namespace material
 	// starts a new row when the rest of the current one is too small. A slot no instruction reads keeps a whole row.
 	[[nodiscard]] bool PlaceParameters(const IR& ir, core::Array<ParameterPlace>& places);
 
+	// Into a vector the caller keeps: its memory is reused (Editor/MaterialDocument.cpp, once per recompile).
+	void PlaceParameters(const IR& ir, std::vector<ParameterPlace>& places);
+
 	std::vector<ParameterPlace> PlaceParameters(const IR& ir);
 
 	// at least 1: HLSL has no zero-size arrays
@@ -190,6 +193,14 @@ namespace material
 	);
 
 	std::vector<f32> PackParameterBlock(const std::vector<ParameterPlace>& places, const std::vector<Vec4>& values);
+
+	// Empties every column and keeps its memory: an IR reused across compiles stops allocating once its capacities have
+	// settled (Lower starts with it).
+	void ClearIR(IR& ir);
+
+	// Exchanges the columns of two IRs. Unlike std::swap it builds no temporary IR, which in a build with checked iterators
+	// (MSVC Debug) allocates one bookkeeping block per column.
+	void SwapIR(IR& first, IR& second);
 
 	// `value` and `index` must identify an existing instruction and one of its arguments.
 	u32 Argument(const IR& ir, u32 value, u32 index);

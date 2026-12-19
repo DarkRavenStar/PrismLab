@@ -431,14 +431,9 @@ namespace
 	}
 
 	// The widgets of one editable row. An array of more than MAXIMUM_ARRAY_DRAG_COUNT elements takes several lines,
-	// each editing its own elements; an edit carries the whole field. The widgets work on a copy on the stack: an
-	// edit is rare, so the field goes to the heap only when it changed.
-	void DrawEditableRow(
-		const ui::InspectorRow& row,
-		const unsigned char* address,
-		u64 rootTypeId,
-		std::vector<ui::FieldEdit>& edits
-	)
+	// each editing its own elements; an edit carries the whole field. The widgets work on a copy on the stack; a changed
+	// field is written into a reused row of `edits`.
+	void DrawEditableRow(const ui::InspectorRow& row, const unsigned char* address, u64 rootTypeId, ui::FieldEdits& edits)
 	{
 		const u32 fieldByteCount = row.m_FieldType->m_Size * row.m_ElementCount;
 		const bool hasSeveralLines = fieldByteCount > MAXIMUM_EDITED_BYTES;
@@ -463,17 +458,14 @@ namespace
 
 			if (isEdited)
 			{
-				std::vector<u8> oldBytes(address, address + fieldByteCount);
-				std::vector<u8> newBytes = oldBytes;
-				std::memcpy(newBytes.data() + lineBegin, editedBytes, lineByteCount);
-				edits.push_back(
-				{
-					.m_TypeId = rootTypeId,
-					.m_FieldPath = row.m_FieldPath,
-					.m_Offset = row.m_Offset,
-					.m_OldBytes = std::move(oldBytes),
-					.m_NewBytes = std::move(newBytes),
-				});
+				// assigned field by field, so the row's string and byte vectors keep their memory
+				ui::FieldEdit& edit = ui::AppendFieldEdit(edits);
+				edit.m_TypeId = rootTypeId;
+				edit.m_FieldPath.assign(row.m_FieldPath);
+				edit.m_Offset = row.m_Offset;
+				edit.m_OldBytes.assign(address, address + fieldByteCount);
+				edit.m_NewBytes.assign(address, address + fieldByteCount);
+				std::memcpy(edit.m_NewBytes.data() + lineBegin, editedBytes, lineByteCount);
 			}
 
 			ImGui::PopID();
@@ -536,20 +528,35 @@ namespace ui
 		AppendRows(type, "", 0, isReadOnly, rows);
 	}
 
+	void ClearFieldEdits(ui::FieldEdits& edits)
+	{
+		edits.m_Count = 0;
+	}
+
+	ui::FieldEdit& AppendFieldEdit(ui::FieldEdits& edits)
+	{
+		if (edits.m_Count == edits.m_Rows.size())
+		{
+			edits.m_Rows.emplace_back();
+		}
+
+		return edits.m_Rows[edits.m_Count++];
+	}
+
+	std::span<const ui::FieldEdit> EditsOf(const ui::FieldEdits& edits)
+	{
+		return std::span<const ui::FieldEdit>(edits.m_Rows.data(), edits.m_Count);
+	}
+
 	void ApplyFieldEdit(void* object, const ui::FieldEdit& edit, bool isForward)
 	{
 		const std::vector<u8>& bytes = isForward ? edit.m_NewBytes : edit.m_OldBytes;
 		std::memcpy(static_cast<unsigned char*>(object) + edit.m_Offset, bytes.data(), bytes.size());
 	}
 
-	bool DrawInspector(
-		std::span<const ui::InspectorRow> rows,
-		const void* object,
-		u64 rootTypeId,
-		std::vector<ui::FieldEdit>& edits
-	)
+	bool DrawInspector(std::span<const ui::InspectorRow> rows, const void* object, u64 rootTypeId, ui::FieldEdits& edits)
 	{
-		const size_t editCountBefore = edits.size();
+		const u32 editCountBefore = edits.m_Count;
 		int openGroupDepth = 0;
 		int hiddenGroupDepth = 0; // inside a collapsed group: rows are skipped until its GROUP_END
 
@@ -637,6 +644,6 @@ namespace ui
 			ImGui::TreePop();
 		}
 
-		return edits.size() > editCountBefore;
+		return edits.m_Count > editCountBefore;
 	}
 } // namespace ui

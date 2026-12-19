@@ -42,4 +42,12 @@ namespace render
 
 	// Waits for all work on the native Vulkan device to finish (used on rare swapchain/panel resize and shutdown).
 	void WaitVulkanDeviceIdle(Device& device);
+
+	// True once a queue submit, a wait or a present of this device returned VK_ERROR_DEVICE_LOST (or a wait failed): no frame
+	// can be recorded on it again. The owner destroys the device and creates a new one (the editor's recovery).
+	bool IsVulkanDeviceLost(const Device& device);
+
+	// Marks the device lost as a real loss would, without touching the GPU (the debug switch that tests the recovery:
+	// `--inject-device-loss N` of the editor). The next BeginFrame refuses, as it does after a real loss.
+	void InjectVulkanDeviceLoss(Device& device);
 } // namespace render

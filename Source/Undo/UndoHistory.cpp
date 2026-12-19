@@ -402,6 +402,7 @@ namespace
 	{
 		CORE_LOG_ERROR("undo: the history payload would pass 4 GB; this change is not recorded and cannot be undone");
 		history.m_Saved = undo::NO_STEP;
+		++history.m_RefusedChangeCount;
 	}
 
 	// Copies the new side of a kept change of the reopened step, once per edit, before the edit writes over it.

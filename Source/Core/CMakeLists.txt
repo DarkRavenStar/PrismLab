@@ -82,6 +82,7 @@ if(ENGINE_BUILD_TESTS)
     engine_add_benchmark(engine_core_string_id_bench SOURCES Bench/StringIDBench.cpp LIBS engine::core)
     engine_add_benchmark(engine_core_log_bench SOURCES Bench/LogBench.cpp LIBS engine::core)
     engine_add_benchmark(engine_core_container_bench SOURCES Bench/ContainerBench.cpp LIBS engine::core)
+    engine_add_benchmark(engine_core_container_pattern_bench SOURCES Bench/ContainerPatternBench.cpp LIBS engine::core)
 
     # The debugger view (core.natvis): well-formed, in the schema subset the project's views use.
     find_package(Python3 COMPONENTS Interpreter REQUIRED)

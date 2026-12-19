@@ -6,6 +6,8 @@
 
 #include <cstddef>
 #include <cstring>
+#include <memory>
+#include <new>
 #include <span>
 #include <string>
 #include <vector>
@@ -2237,4 +2239,55 @@ TEST_CASE("SavedHistoryRefusesOrphanedChildAndDisconnectedRedoChild")
 	SealUndoFile(badRedo);
 	CHECK(undo::ReadHistory(badRedo, context, target) == undo::UndoFileStatus::MALFORMED);
 	CHECK(undo::StepCount(target) == 2);
+}
+
+// A change whose payload would take the arena past 4 GB (offsets are u32) is refused without a crash: the edit stays in the
+// document, it is not recorded, so it cannot be undone, the document no longer counts as saved, and the history counts the
+// refusal so the panel can say so. The sizes are only spans over a small buffer: the guard answers before any byte is read.
+TEST_CASE("AChangePastTheFourGigabyteLimitIsKeptButNotUndoable")
+{
+	undo::UndoHistory history = undo::CreateHistory();
+	Counter counter;
+	const undo::DomainBinding bindings[] = { undo::BindObject(&undo::OBJECT_FIELDS, counter) };
+	SetValue(history, counter, 10, "Fits");
+	history.m_Saved = history.m_Current;
+	REQUIRE(!undo::IsModified(history));
+	const u32 stepsBefore = undo::StepCount(history);
+	const u64 bytesBefore = undo::HistoryBytes(history);
+
+	constexpr std::size_t HALF_OF_THE_LIMIT = 0x40000000; // old and new side together make 2 GiB, and the guard doubles that
+	// A real, untouched allocation: the span must cover bytes that exist. The pages are never read or written.
+	const std::unique_ptr<u8[]> hugeBytes(new (std::nothrow) u8[HALF_OF_THE_LIMIT]);
+
+	if (hugeBytes == nullptr)
+	{
+		MESSAGE("1 GiB of address space is not available; the test did not run");
+
+		return;
+	}
+
+	const std::span<const u8> huge(hugeBytes.get(), HALF_OF_THE_LIMIT);
+	undo::BeginStep(history, "Too large");
+	undo::ChangeDesc desc;
+	desc.m_Domain = &undo::OBJECT_FIELDS;
+	desc.m_Offset = offsetof(Counter, m_Value);
+	undo::RecordChange(history, desc, huge, huge);
+	counter.m_Value = 99; // the caller changed the document before it recorded
+	CHECK(undo::EndStep(history) == undo::UndoError::NONE);
+
+	CHECK(counter.m_Value == 99); // the edit stays
+	CHECK(history.m_RefusedChangeCount == 1);
+	CHECK(undo::IsModified(history));
+	CHECK(undo::HistoryBytes(history) == bytesBefore); // nothing was written to the arena
+	CHECK(undo::StepCount(history) == stepsBefore); // the empty step is dropped, not left as a step that undoes nothing
+
+	// The history still works for what it did record.
+	REQUIRE(undo::Undo(history, bindings) == undo::UndoError::NONE);
+	CHECK(counter.m_Value == 0);
+	REQUIRE(undo::Redo(history, bindings) == undo::UndoError::NONE);
+	CHECK(counter.m_Value == 10);
+
+	// Starting over: the new root is the document as it is, so there is nothing refused any more.
+	undo::ClearHistory(history, bindings);
+	CHECK(history.m_RefusedChangeCount == 0);
 }

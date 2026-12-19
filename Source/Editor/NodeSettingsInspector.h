@@ -49,10 +49,5 @@ namespace editor
 	// field the user changed this frame to `edits` (also applied to `settings`, so the next widgets of the frame see it); the
 	// document turns them into undo steps (IDocument::EditNodeFields). True when something changed. Returns false and draws
 	// nothing when reflection is not available.
-	bool DrawNodeSettingsInspector
-	(
-		const NodeSettingsInspector& inspector,
-		NodeSettings& settings,
-		std::vector<ui::FieldEdit>& edits
-	);
+	bool DrawNodeSettingsInspector(const NodeSettingsInspector& inspector, NodeSettings& settings, ui::FieldEdits& edits);
 } // namespace editor

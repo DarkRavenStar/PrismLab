@@ -81,10 +81,16 @@ namespace material
 		return true;
 	}
 
+	void PlaceParameters(const IR& ir, std::vector<ParameterPlace>& places)
+	{
+		places.resize(ir.m_Parameters.size());
+		FillParameterPlaces(ir, places);
+	}
+
 	std::vector<ParameterPlace> PlaceParameters(const IR& ir)
 	{
-		std::vector<ParameterPlace> places(ir.m_Parameters.size());
-		FillParameterPlaces(ir, places);
+		std::vector<ParameterPlace> places;
+		PlaceParameters(ir, places);
 
 		return places;
 	}
@@ -162,6 +168,34 @@ namespace material
 	u32 Argument(const IR& ir, u32 value, u32 index)
 	{
 		return ir.m_Arguments[ir.m_ArgumentBegin[value] + index];
+	}
+
+	void ClearIR(IR& ir)
+	{
+		ir.m_Op.clear();
+		ir.m_Type.clear();
+		ir.m_ArgumentBegin.clear();
+		ir.m_ArgumentCount.clear();
+		ir.m_Immediate.clear();
+		ir.m_Source.clear();
+		ir.m_Arguments.clear();
+		ir.m_Constants.clear();
+		ir.m_Parameters.clear();
+		ir.m_ParameterSource.clear();
+	}
+
+	void SwapIR(IR& first, IR& second)
+	{
+		first.m_Op.swap(second.m_Op);
+		first.m_Type.swap(second.m_Type);
+		first.m_ArgumentBegin.swap(second.m_ArgumentBegin);
+		first.m_ArgumentCount.swap(second.m_ArgumentCount);
+		first.m_Immediate.swap(second.m_Immediate);
+		first.m_Source.swap(second.m_Source);
+		first.m_Arguments.swap(second.m_Arguments);
+		first.m_Constants.swap(second.m_Constants);
+		first.m_Parameters.swap(second.m_Parameters);
+		first.m_ParameterSource.swap(second.m_ParameterSource);
 	}
 
 	u32 ComponentCount(ValueType type)

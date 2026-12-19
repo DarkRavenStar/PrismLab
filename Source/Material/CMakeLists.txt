@@ -90,6 +90,10 @@ if(PRISMLAB_BUILD_TESTS)
     if(PRISMLAB_REQUIRE_DXC)  # the option of Source/Render: the DXC tests then fail instead of skipping
         target_compile_definitions(prismlab_material_tests PRIVATE PRISMLAB_REQUIRE_DXC)
     endif()
+    # Its own executable because it replaces the global operator new: what one material recompile takes from the heap.
+    if(NOT "thread" IN_LIST PRISMLAB_SANITIZE)  # ThreadSanitizer's runtime defines operator new itself
+        engine_add_tests(prismlab_material_allocation_tests SOURCES Tests/MaterialAllocationTests.cpp LIBS prismlab::material)
+    endif()
     engine_add_benchmark(prismlab_material_bench SOURCES Bench/MaterialBench.cpp LIBS prismlab::material)
     # Where a shader compile spends its time: dxc child process against in-process dxcompiler (Docs/Benchmarks/Material.md).
     engine_add_benchmark(prismlab_material_dxc_bench SOURCES Bench/DxcBench.cpp LIBS prismlab::material)

@@ -637,9 +637,18 @@ namespace editor
 	// Values typed into unlinked inputs, by graph socket slot.
 	material::SocketDefaults MaterialDocument::BuildDefaults() const
 	{
-		const material::NodeCatalog& catalog = GetMaterialNodeLibrary().m_Catalogue;
 		material::SocketDefaults defaults;
 		std::vector<graph::NodeHandle> nodes;
+		FillDefaults(defaults, nodes);
+
+		return defaults;
+	}
+
+	void MaterialDocument::FillDefaults(material::SocketDefaults& defaults, std::vector<graph::NodeHandle>& nodes) const
+	{
+		const material::NodeCatalog& catalog = GetMaterialNodeLibrary().m_Catalogue;
+		defaults.m_Value.clear();
+		defaults.m_IsSet.clear();
 		graph::ListNodes(m_Tables.m_Graph, nodes);
 
 		for (graph::NodeHandle handle : nodes)
@@ -698,13 +707,13 @@ namespace editor
 				material::SetDefault(defaults, socket, defaultValue);
 			}
 		}
-
-		return defaults;
 	}
 
+	// Appends the text of each diagnostic to the slot of its node; every slot written first lands in `writtenSlots`.
 	static void RecordDiagnostics(
 		std::vector<std::string>& nodeDiagnostics,
-		const std::vector<material::Diagnostic>& diagnostics
+		const std::vector<material::Diagnostic>& diagnostics,
+		std::vector<u32>& writtenSlots
 	)
 	{
 		for (const material::Diagnostic& declaration : diagnostics)
@@ -713,8 +722,19 @@ namespace editor
 				declaration.m_Node.m_Index < nodeDiagnostics.size())
 			{
 				std::string& text = nodeDiagnostics[declaration.m_Node.m_Index];
-				text += (text.empty() ? "" : "\n") + std::string(material::DiagnosticCodeName(declaration.m_Code)) + ": " +
-					declaration.m_Message;
+
+				if (text.empty())
+				{
+					writtenSlots.push_back(declaration.m_Node.m_Index);
+				}
+				else
+				{
+					text += '\n';
+				}
+
+				text += material::DiagnosticCodeName(declaration.m_Code);
+				text += ": ";
+				text += declaration.m_Message;
 			}
 		}
 	}
@@ -771,7 +791,8 @@ namespace editor
 		const u64 start = profile::CurrentTimeMicroseconds();
 		const material::NodeCatalog& catalog = GetMaterialNodeLibrary().m_Catalogue;
 
-		const material::SocketDefaults defaults = BuildDefaults();
+		FillDefaults(m_Defaults, m_DefaultsNodes);
+		const material::SocketDefaults& defaults = m_Defaults;
 
 		// The lowering tables live in the calling thread's scratch arena and are released when this function returns. The slot
 		// comes from the job system (the caller is not always the main thread); without one the scope takes the heap.
@@ -790,8 +811,10 @@ namespace editor
 			isBypassed[i] = (m_Tables.m_Sidecar.m_Nodes[i].m_Flags & ui::NODE_BYPASSED) != 0 ? 1u : 0u;
 		}
 
-		material::IR ir;
-		std::vector<material::Diagnostic> diagnostics;
+		// The IR and the diagnostics live in members, so their memory is reused from one recompile to the next.
+		material::IR& ir = m_IR;
+		std::vector<material::Diagnostic>& diagnostics = m_Diagnostics;
+		diagnostics.clear();
 		const bool isLowered = material::Lower
 		(
 			m_Tables.m_Graph,
@@ -803,8 +826,18 @@ namespace editor
 			scratch.m_Allocator
 		);
 
-		m_NodeDiagnostics.assign(m_Tables.m_Graph.m_Nodes.m_Pool.m_Slots.m_Capacity, std::string());
-		RecordDiagnostics(m_NodeDiagnostics, diagnostics);
+		// Only the slots the last update wrote hold text: empty those (their memory kept), then size the column to the slots.
+		for (const u32 slot : m_DiagnosticSlots)
+		{
+			if (slot < m_NodeDiagnostics.size())
+			{
+				m_NodeDiagnostics[slot].clear();
+			}
+		}
+
+		m_DiagnosticSlots.clear();
+		m_NodeDiagnostics.resize(m_Tables.m_Graph.m_Nodes.m_Pool.m_Slots.m_Capacity);
+		RecordDiagnostics(m_NodeDiagnostics, diagnostics, m_DiagnosticSlots);
 
 		m_Result.m_ErrorCount = static_cast<u32>(diagnostics.size());
 		m_Result.m_IsOk = isLowered;
@@ -814,11 +847,13 @@ namespace editor
 			// on the unoptimised IR: every node, even an unlinked one, still has its own instructions
 			BuildThumbnails(ir);
 
-			material::Optimize(ir, scratch.m_Allocator);
-			material::HLSLOptions options;
-			std::string hlsl = material::EmitHLSL(ir, options);
+			material::Optimize(ir, m_OptimizeSpare, scratch.m_Allocator);
+			// the places are computed once: the text reads them, and the renderer packs the parameters with them
+			material::PlaceParameters(ir, m_Result.m_ParameterPlaces);
+			const material::HLSLOptions options;
+			material::EmitHLSL(ir, options, m_Result.m_ParameterPlaces, m_HlslScratch);
 			// value edits change m_Parameters only: the renderer keeps its pipeline
-			const bool hasTextChanged = hlsl != m_Result.m_Hlsl;
+			const bool hasTextChanged = m_HlslScratch != m_Result.m_Hlsl;
 			m_Result.m_Parameters.clear();
 
 			for (const material::Vec4& p : ir.m_Parameters)
@@ -826,13 +861,13 @@ namespace editor
 				m_Result.m_Parameters.insert(m_Result.m_Parameters.end(), { p.x, p.y, p.z, p.w });
 			}
 
-			m_Result.m_ParameterPlaces = material::PlaceParameters(ir);
 			m_Result.m_InstructionCount = ir.Count();
 			SummarizeSurface(ir, m_CenterValues, m_Result);
 
 			if (hasTextChanged)
 			{
-				m_Result.m_Hlsl = std::move(hlsl);
+				// the old text stays in the scratch string, whose memory the next recompile reuses
+				m_Result.m_Hlsl.swap(m_HlslScratch);
 				m_Result.m_Version = ++lastMaterialVersion;
 			}
 		}

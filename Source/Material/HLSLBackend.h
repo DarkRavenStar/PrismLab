@@ -12,12 +12,13 @@
 
 #pragma once
 
+#include <span>
 #include <string>
+
+#include "Material/IR.h"
 
 namespace material
 {
-	struct IR;
-
 	inline constexpr const char* SWATCH_ENTRY = "PrismSwatchPS";
 
 	struct HLSLOptions
@@ -32,4 +33,9 @@ namespace material
 	// `ir` must have passed ValidateIR (Compiler.h): the emitter indexes its tables with the immediates of the instructions
 	// unchecked.
 	std::string EmitHLSL(const IR& ir, const HLSLOptions& options = {});
+
+	// The same text into `out` (its contents replaced), with the IR's parameter places (PlaceParameters) given: a caller that
+	// keeps `out` and the places between compiles (Editor/MaterialDocument.cpp) reuses their memory, and every piece is
+	// appended in place instead of through a temporary string per instruction.
+	void EmitHLSL(const IR& ir, const HLSLOptions& options, std::span<const ParameterPlace> places, std::string& out);
 } // namespace material

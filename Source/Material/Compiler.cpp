@@ -8,10 +8,11 @@
 #include <cmath>
 #include <cstring>
 #include <string>
+#include <utility>
 
 #include "Core/Array.h"
 #include "Core/Assert.h"
-#include "Core/FlatMap.h"
+#include "Core/Hash.h"
 
 namespace
 {
@@ -24,6 +25,27 @@ namespace
 	constexpr u32 TEXTURE_SLOT_INPUT = 2;
 	constexpr f32 TEXEL_CENTER = 0.5f;
 	constexpr f32 BYTE_MAX = 255.0f;
+	// The longest common-subexpression key: op and type (1 byte each), a constant's value, then one u32 per argument of the
+	// op with the most arguments (SURFACE).
+	constexpr u32 CSE_KEY_MAX_BYTES =
+		static_cast<u32>(2 + sizeof(material::Vec4) + material::SURFACE_FIELD_COUNT * sizeof(u32));
+	// Slots of the CSE table per instruction (a power of two at least twice the count keeps probe runs short).
+	constexpr u32 CSE_TABLE_SLOTS_PER_INSTRUCTION = 2;
+	constexpr u32 CSE_TABLE_MINIMUM_SLOTS = 16;
+
+	// The common-subexpression key of one instruction, as bytes: two constants match only when their bits do.
+	struct CSEKey
+	{
+		u8 m_Bytes[CSE_KEY_MAX_BYTES] = {};
+		u32 m_Length = 0;
+	};
+
+	// The common-subexpression table of one Optimize run, on its scratch allocator: two columns by slot.
+	struct CSETable
+	{
+		core::Array<u32> m_Instructions; // instruction id, material::INVALID_VALUE = empty slot
+		core::Array<u64> m_Hashes; // core::HashBytes64 of the key of m_Instructions
+	};
 
 	void AddDiagnostic(
 		std::vector<material::Diagnostic>& diagnostics,
@@ -856,7 +878,7 @@ namespace material
 		core::Allocator scratch
 	)
 	{
-		ir = material::IR{};
+		material::ClearIR(ir); // keeps the columns' memory for a caller that reuses `ir`
 		const size_t errorsBefore = diagnostics.size();
 		std::span<const graph::NodeHandle> order;
 
@@ -899,14 +921,14 @@ namespace material
 			AddDiagnostic(diagnostics, material::DiagnosticCode::NO_OUTPUT, {}, 0, "the material has no MaterialOutput node");
 		}
 
-		if (diagnostics.size() == errorsBefore)
+		// The message is only built for a broken IR: a valid one (every recompile of a drag) needs no string.
+		const bool isBroken = diagnostics.size() == errorsBefore && !ValidateIR(ir, nullptr);
+
+		if (isBroken)
 		{
 			std::string error;
-
-			if (!ValidateIR(ir, &error))
-			{
-				AddDiagnostic(diagnostics, material::DiagnosticCode::INVALID_IR, {}, 0, error);
-			}
+			ValidateIR(ir, &error);
+			AddDiagnostic(diagnostics, material::DiagnosticCode::INVALID_IR, {}, 0, error);
 		}
 
 		return diagnostics.size() == errorsBefore;
@@ -1298,25 +1320,76 @@ namespace material
 		++stats.m_Folded;
 	}
 
-	// Builds the common-subexpression key: op, type, immediate (constant value for CONSTANT) and arguments.
-	static void BuildCSEKey(const material::IR& ir, u32 i, std::string& key)
+	static void AppendKeyBytes(CSEKey& key, const void* bytes, size_t byteCount)
 	{
-		key.assign(reinterpret_cast<const char*>(&ir.m_Op[i]), 1);
-		key.append(reinterpret_cast<const char*>(&ir.m_Type[i]), 1);
+		std::memcpy(key.m_Bytes + key.m_Length, bytes, byteCount);
+		key.m_Length += static_cast<u32>(byteCount);
+	}
+
+	// Builds the common-subexpression key: op, type, immediate (constant value for CONSTANT) and arguments. False when the
+	// instruction has more arguments than any valid op (only in an IR that fails ValidateIR): it is then never merged.
+	static bool BuildCSEKey(const material::IR& ir, u32 i, CSEKey& key)
+	{
+		if (ir.m_ArgumentCount[i] > material::SURFACE_FIELD_COUNT)
+		{
+			return false;
+		}
+
+		key.m_Length = 0;
+		AppendKeyBytes(key, &ir.m_Op[i], sizeof(material::Op));
+		AppendKeyBytes(key, &ir.m_Type[i], sizeof(material::ValueType));
 
 		if (ir.m_Op[i] == material::Op::CONSTANT)
 		{
-			key.append(reinterpret_cast<const char*>(&ir.m_Constants[ir.m_Immediate[i]]), sizeof(material::Vec4));
+			AppendKeyBytes(key, &ir.m_Constants[ir.m_Immediate[i]], sizeof(material::Vec4));
 		}
 		else
 		{
-			key.append(reinterpret_cast<const char*>(&ir.m_Immediate[i]), sizeof(u32));
+			AppendKeyBytes(key, &ir.m_Immediate[i], sizeof(u32));
 		}
 
 		for (u32 a = 0; a < ir.m_ArgumentCount[i]; ++a)
 		{
 			const u32 arg = Argument(ir, i, a);
-			key.append(reinterpret_cast<const char*>(&arg), sizeof(u32));
+			AppendKeyBytes(key, &arg, sizeof(u32));
+		}
+
+		return true;
+	}
+
+	static bool AreKeysEqual(const CSEKey& first, const CSEKey& second)
+	{
+		return first.m_Length == second.m_Length && std::memcmp(first.m_Bytes, second.m_Bytes, first.m_Length) == 0;
+	}
+
+	// The first instruction with the key of `instruction`, which is entered when no earlier one has it. The table holds
+	// instruction ids by open addressing (power-of-two size); a stored entry's key is rebuilt from the IR, since the forward
+	// pass never changes an instruction it has passed.
+	static u32 FindOrInsertCSE(const material::IR& ir, CSETable& table, const CSEKey& key, u32 instruction)
+	{
+		const u64 hash = core::HashBytes64(key.m_Bytes, key.m_Length);
+		const u64 mask = table.m_Instructions.m_Count - 1;
+		CSEKey storedKey;
+
+		for (u64 slot = hash & mask;; slot = (slot + 1) & mask)
+		{
+			const u32 stored = table.m_Instructions[slot];
+
+			if (stored == material::INVALID_VALUE)
+			{
+				table.m_Instructions[slot] = instruction;
+				table.m_Hashes[slot] = hash;
+
+				return instruction;
+			}
+
+			const bool isSameKey =
+				table.m_Hashes[slot] == hash && BuildCSEKey(ir, stored, storedKey) && AreKeysEqual(key, storedKey);
+
+			if (isSameKey)
+			{
+				return stored;
+			}
 		}
 	}
 
@@ -1388,8 +1461,37 @@ namespace material
 		}
 	}
 
+	// Sizes an empty CSE table for count instructions: a power of two, at least CSE_TABLE_SLOTS_PER_INSTRUCTION slots each.
+	// False when the scratch allocator is out of memory.
+	static bool ResizeCSETable(CSETable& table, u32 count)
+	{
+		u64 tableSlotCount = CSE_TABLE_MINIMUM_SLOTS;
+
+		while (tableSlotCount < static_cast<u64>(count) * CSE_TABLE_SLOTS_PER_INSTRUCTION)
+		{
+			tableSlotCount *= 2;
+		}
+
+		return core::SetCount(table.m_Instructions, tableSlotCount, material::INVALID_VALUE) &&
+			core::SetCount(table.m_Hashes, tableSlotCount, u64{ 0 });
+	}
+
 	OptimizeStats Optimize(material::IR& ir, core::Allocator scratch)
 	{
+		material::IR spare;
+
+		return Optimize(ir, spare, scratch);
+	}
+
+	OptimizeStats Optimize(material::IR& ir, material::IR& spare, core::Allocator scratch)
+	{
+		const bool isSpareTheInput = &ir == &spare; // compaction clears the spare before it reads the input
+
+		if (isSpareTheInput)
+		{
+			return Optimize(ir, scratch);
+		}
+
 		OptimizeStats stats;
 		const u32 count = ir.Count();
 		core::Array<u32> remap(scratch);
@@ -1425,9 +1527,15 @@ namespace material
 			return stats;
 		}
 
-		core::FlatMap<std::string, u32, core::StringHash> seen;
-		seen.Reserve(count);
-		std::string key;
+		CSETable seen{ .m_Instructions = core::Array<u32>(scratch), .m_Hashes = core::Array<u64>(scratch) };
+		const bool hasTable = ResizeCSETable(seen, count);
+
+		if (!hasTable)
+		{
+			return stats;
+		}
+
+		CSEKey key;
 
 		for (u32 i = 0; i < count; ++i)
 		{
@@ -1447,28 +1555,29 @@ namespace material
 				continue; // parameters are separate edit slots even with equal values
 			}
 
-			BuildCSEKey(ir, i, key);
-
-			if (const u32* existing = seen.Find(std::string_view(key)))
+			if (!BuildCSEKey(ir, i, key))
 			{
-				remap[i] = *existing;
-				++stats.m_Merged;
+				continue;
 			}
-			else
+
+			const u32 first = FindOrInsertCSE(ir, seen, key, i);
+
+			if (first != i)
 			{
-				seen.FindOrInsert(key) = i;
+				remap[i] = first;
+				++stats.m_Merged;
 			}
 		}
 
 		MarkLiveInstructions(ir, live);
 
-		material::IR out;
-		out.m_Op.reserve(count);
-		CompactLiveInstructions(ir, live, newId, newParameterSlot, out, stats);
+		material::ClearIR(spare);
+		spare.m_Op.reserve(count);
+		CompactLiveInstructions(ir, live, newId, newParameterSlot, spare, stats);
 
-		stats.m_ParametersRemoved = static_cast<u32>(ir.m_Parameters.size() - out.m_Parameters.size());
+		stats.m_ParametersRemoved = static_cast<u32>(ir.m_Parameters.size() - spare.m_Parameters.size());
 
-		ir = std::move(out);
+		material::SwapIR(ir, spare);
 
 		return stats;
 	}

@@ -233,6 +233,9 @@ namespace undo
 		// true during PruneHistory's m_Release calls (later changes survive)
 		bool m_IsPruning = false;
 		u32 m_NextStepId = 1; // UndoStep::m_Id of the next new step (the first root has 0)
+		// Edits the document took but the history refused to record because its payload would pass 4 GB (RecordChange). They
+		// cannot be undone; the history panel says so. ClearHistory resets it (the new root is the document as it is).
+		u32 m_RefusedChangeCount = 0;
 	};
 
 	// Description of one change for RecordChange (everything but the bytes).

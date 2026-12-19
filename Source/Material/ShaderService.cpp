@@ -56,6 +56,60 @@ namespace
 	// how often a running DXC is checked for completion or cancellation
 	constexpr u32 POLL_MS = 2;
 
+	// Every path string of the service (the cache folder, the DXC and DXIL paths, the arguments of the child) is UTF-8. A
+	// narrow std::filesystem::path and the narrow Windows calls read it in the ANSI code page, which breaks a name with a
+	// character the code page lacks (a user folder named in Greek or Chinese), so these two helpers and the wide Windows calls
+	// below are the only way in and out.
+	fs::path PathFromUtf8(const std::string& text)
+	{
+		return fs::path(std::u8string(text.begin(), text.end()));
+	}
+
+	std::string Utf8Generic(const fs::path& path)
+	{
+		const std::u8string utf8 = path.generic_u8string();
+
+		return std::string(utf8.begin(), utf8.end());
+	}
+
+#ifdef _WIN32
+	std::wstring WideFromUtf8(const std::string& text)
+	{
+		if (text.empty())
+		{
+			return {};
+		}
+
+		const int length = MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), nullptr, 0);
+		std::wstring wide(static_cast<size_t>(length > 0 ? length : 0), L'\0');
+
+		if (length > 0)
+		{
+			MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), wide.data(), length);
+		}
+
+		return wide;
+	}
+
+	std::string Utf8FromWide(const wchar_t* wide, size_t count)
+	{
+		if (count == 0)
+		{
+			return {};
+		}
+
+		const int length = WideCharToMultiByte(CP_UTF8, 0, wide, static_cast<int>(count), nullptr, 0, nullptr, nullptr);
+		std::string text(static_cast<size_t>(length > 0 ? length : 0), '\0');
+
+		if (length > 0)
+		{
+			WideCharToMultiByte(CP_UTF8, 0, wide, static_cast<int>(count), text.data(), length, nullptr, nullptr);
+		}
+
+		return text;
+	}
+#endif
+
 	struct ProcessResult
 	{
 		bool m_HasStarted = false;
@@ -64,45 +118,46 @@ namespace
 	};
 
 #ifdef _WIN32
-	// The environment of this process with `folder` put in front of PATH, as the double-NUL-terminated block
-	// CreateProcess takes. Only the child sees it: the PATH of this process is not touched (editing it, as
+	// The environment of this process with `folder` (UTF-8) put in front of PATH, as the double-NUL-terminated wide block
+	// CreateProcessW takes. Only the child sees it: the PATH of this process is not touched (editing it, as
 	// SDL_setenv_unsafe does, is unsafe while other threads may be reading it).
-	std::vector<char> EnvironmentBlockWithPathFirst(const std::string& folder)
+	std::vector<wchar_t> EnvironmentBlockWithPathFirst(const std::string& folder)
 	{
-		std::vector<char> block;
-		char* strings = GetEnvironmentStringsA();
+		std::vector<wchar_t> block;
+		wchar_t* strings = GetEnvironmentStringsW();
 
 		if (!strings)
 		{
 			return block;
 		}
 
+		const std::wstring wideFolder = WideFromUtf8(folder);
 		bool isPathWritten = false;
 
-		for (const char* entry = strings; *entry; entry += std::strlen(entry) + 1)
+		for (const wchar_t* entry = strings; *entry; entry += std::wcslen(entry) + 1)
 		{
-			const size_t length = std::strlen(entry);
-			std::string text(entry, length);
+			const size_t length = std::wcslen(entry);
+			std::wstring text(entry, length);
 
-			if (!isPathWritten && length > 5 && _strnicmp(entry, "PATH=", 5) == 0)
+			if (!isPathWritten && length > 5 && _wcsnicmp(entry, L"PATH=", 5) == 0)
 			{
-				text = "PATH=" + folder + ";" + (entry + 5);
+				text = L"PATH=" + wideFolder + L";" + (entry + 5);
 				isPathWritten = true;
 			}
 
 			block.insert(block.end(), text.begin(), text.end());
-			block.push_back('\0');
+			block.push_back(L'\0');
 		}
 
 		if (!isPathWritten)
 		{
-			const std::string text = "PATH=" + folder;
+			const std::wstring text = L"PATH=" + wideFolder;
 			block.insert(block.end(), text.begin(), text.end());
-			block.push_back('\0');
+			block.push_back(L'\0');
 		}
 
-		block.push_back('\0');
-		FreeEnvironmentStringsA(strings);
+		block.push_back(L'\0');
+		FreeEnvironmentStringsW(strings);
 
 		return block;
 	}
@@ -119,20 +174,21 @@ namespace
 	{
 		ProcessResult result;
 #ifdef _WIN32
-		std::string commandLine;
+		// The arguments are UTF-8; the child gets them as UTF-16 (CreateProcessW).
+		std::wstring commandLine;
 
 		for (const std::string& a : args)
 		{
-			commandLine += (commandLine.empty() ? "\"" : " \"") + a + "\"";
+			commandLine += (commandLine.empty() ? L"\"" : L" \"") + WideFromUtf8(a) + L"\"";
 		}
 
 		SECURITY_ATTRIBUTES inherit{ sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE };
-		HANDLE nullDevice = CreateFileA("NUL", GENERIC_WRITE, FILE_SHARE_WRITE, &inherit, OPEN_EXISTING, 0, nullptr);
+		HANDLE nullDevice = CreateFileW(L"NUL", GENERIC_WRITE, FILE_SHARE_WRITE, &inherit, OPEN_EXISTING, 0, nullptr);
 
 		const DWORD shareAll = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
-		HANDLE output = CreateFileA
+		HANDLE output = CreateFileW
 		(
-			outputPath.string().c_str(),
+			outputPath.c_str(),
 			GENERIC_WRITE,
 			shareAll,
 			&inherit,
@@ -167,7 +223,7 @@ namespace
 				UpdateProcThreadAttribute(attributeList, 0, attribute, inherited, inheritedBytes, nullptr, nullptr) != FALSE;
 		}
 
-		STARTUPINFOEXA startup{};
+		STARTUPINFOEXW startup{};
 		startup.StartupInfo.cb = sizeof(startup);
 		startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
 		startup.StartupInfo.hStdInput = nullDevice;
@@ -175,20 +231,20 @@ namespace
 		startup.StartupInfo.hStdError = output;
 		startup.lpAttributeList = isAttributeListReady ? attributeList : nullptr;
 		PROCESS_INFORMATION process{};
-		std::vector<char> environment;
+		std::vector<wchar_t> environment;
 
 		if (!dxilFolder.empty())
 		{
 			environment = EnvironmentBlockWithPathFirst(dxilFolder);
 		}
 
-		const DWORD flags = CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT;
+		const DWORD flags = CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT;
 		bool created = false;
 
 		if (isAttributeListReady)
 		{
-			LPSTARTUPINFOA info = &startup.StartupInfo;
-			created = CreateProcessA
+			LPSTARTUPINFOW info = &startup.StartupInfo;
+			created = CreateProcessW
 					  (
 						  nullptr,
 						  commandLine.data(),
@@ -431,7 +487,7 @@ namespace material
 		std::string m_DxcPath;
 		DxcLibrary* m_Library = nullptr; // in-process DXC, null = child processes
 		std::string m_LibraryError; // why m_Library is null when it was requested
-		std::string m_DxcIdentity; // size and time of the DXC binary: part of every cache key
+		std::string m_DxcIdentity; // size and content hash of the DXC binary: part of every cache key
 		// size and time of the dxil.dll that signs, empty = none: part of every DXIL key
 		std::string m_SignerIdentity;
 		fs::path m_WorkDirectory;
@@ -582,9 +638,9 @@ namespace
 			"-E",
 			request.m_EntryPoint,
 			"-Fo",
-			files.m_Output.string(),
+			PlatformPath(files.m_Output),
 			"-Fe",
-			files.m_ErrorLog.string(),
+			PlatformPath(files.m_ErrorLog),
 		};
 
 		if (request.m_Target == material::ShaderTarget::SPIRV)
@@ -593,7 +649,7 @@ namespace
 			args.push_back("-fspv-target-env=vulkan1.1");
 		}
 
-		args.push_back(files.m_Source.string());
+		args.push_back(PlatformPath(files.m_Source));
 		const ProcessResult processResult = RunProcess(args, *job.m_Cancel, files.m_ConsoleLog, service.m_Desc.m_DxilFolder);
 
 		outcome.m_CompileMilliseconds = MillisecondsSince(compileStart);
@@ -636,7 +692,7 @@ namespace
 			// process sharing the cache folder reads either no file or a whole one, never a half-written blob. Writing into
 			// the work directory and renaming across would fail silently when it is on another volume than the cache.
 			const fs::path cached =
-				fs::path(service.m_Desc.m_CacheDirectory) / (Hex(job.m_Hash) + Extension(job.m_Request.m_Target));
+				PathFromUtf8(service.m_Desc.m_CacheDirectory) / (Hex(job.m_Hash) + Extension(job.m_Request.m_Target));
 
 			// The disk copy is a compressed frame (Source/Compression, zstd); the memory cache keeps the plain blob.
 			std::vector<u8> packed;
@@ -720,7 +776,7 @@ namespace
 		}
 		else if (!WriteFileContents(files.m_Source, request.m_Hlsl.data(), request.m_Hlsl.size()))
 		{
-			outcome.m_Message = "cannot write " + files.m_Source.string();
+			outcome.m_Message = "cannot write " + Utf8Generic(files.m_Source);
 		}
 		else
 		{
@@ -759,9 +815,25 @@ namespace
 
 	std::string EnvironmentVariable(const char* name)
 	{
+#ifdef _WIN32
+		// The wide environment, converted: the narrow one is in the ANSI code page.
+		const std::wstring wideName = WideFromUtf8(name);
+		const DWORD length = GetEnvironmentVariableW(wideName.c_str(), nullptr, 0);
+
+		if (length == 0)
+		{
+			return {};
+		}
+
+		std::wstring value(length, L'\0');
+		const DWORD written = GetEnvironmentVariableW(wideName.c_str(), value.data(), length);
+
+		return Utf8FromWide(value.data(), written);
+#else
 		const char* v = std::getenv(name);
 
 		return v ? v : "";
+#endif
 	}
 
 	bool IsFile(const fs::path& p)
@@ -771,8 +843,9 @@ namespace
 		return fs::is_regular_file(p, ec);
 	}
 
-	// Size and write time of a file: what tells one build of a binary from another in a cache key. Empty when there is
-	// no such file.
+	// Size and content hash of a file: what tells one build of a binary from another in a cache key. The write time is left
+	// out on purpose: a restore or a copy that keeps size and time (or a build within the same second) kept every stale blob.
+	// Read once per service; a missing or unreadable file gives an empty text.
 	std::string FileIdentity(const fs::path& path)
 	{
 		if (!IsFile(path))
@@ -780,12 +853,14 @@ namespace
 			return {};
 		}
 
-		std::error_code ec;
+		std::vector<u8> bytes;
 
-		const auto fileSize = fs::file_size(path, ec);
-		const auto lastWriteTicks = static_cast<long long>(fs::last_write_time(path, ec).time_since_epoch().count());
+		if (platform::ReadWholeFile(PlatformPath(path).c_str(), bytes) != platform::PlatformStatus::OK)
+		{
+			return {};
+		}
 
-		return std::to_string(fileSize) + ":" + std::to_string(lastWriteTicks);
+		return std::to_string(bytes.size()) + ":" + Hex(core::HashBytes64(bytes.data(), bytes.size()));
 	}
 } // namespace
 
@@ -800,17 +875,18 @@ namespace material
 
 		if (const std::string sdkDirectory = EnvironmentVariable("WindowsSdkDir"); !sdkDirectory.empty())
 		{
-			roots.emplace_back(sdkDirectory);
+			roots.emplace_back(PathFromUtf8(sdkDirectory));
 		}
 
-		char registryRoot[MAX_PATH] = {};
+		// The wide call: the Windows SDK folder can hold a character the ANSI code page lacks.
+		wchar_t registryRoot[MAX_PATH] = {};
 		DWORD registryRootSize = sizeof(registryRoot);
 
-		if (RegGetValueA
+		if (RegGetValueW
 			(
 				HKEY_LOCAL_MACHINE,
-				"SOFTWARE\\Microsoft\\Windows Kits\\Installed Roots",
-				"KitsRoot10",
+				L"SOFTWARE\\Microsoft\\Windows Kits\\Installed Roots",
+				L"KitsRoot10",
 				RRF_RT_REG_SZ | RRF_SUBKEY_WOW6432KEY,
 				nullptr,
 				registryRoot,
@@ -822,12 +898,12 @@ namespace material
 
 		if (const std::string programFiles = EnvironmentVariable("ProgramFiles(x86)"); !programFiles.empty())
 		{
-			roots.emplace_back(fs::path(programFiles) / "Windows Kits" / "10");
+			roots.emplace_back(PathFromUtf8(programFiles) / "Windows Kits" / "10");
 		}
 
 		// PRISMLAB_DXIL_DIR names the folder holding dxil.dll itself (for a Windows SDK in a non-standard place); it wins.
 		if (const std::string explicitFolder = EnvironmentVariable("PRISMLAB_DXIL_DIR");
-			!explicitFolder.empty() && IsFile(fs::path(explicitFolder) / "dxil.dll"))
+			!explicitFolder.empty() && IsFile(PathFromUtf8(explicitFolder) / "dxil.dll"))
 		{
 			return explicitFolder;
 		}
@@ -838,7 +914,7 @@ namespace material
 
 			if (IsFile(folder / "dxil.dll"))
 			{
-				return folder.generic_string();
+				return Utf8Generic(folder);
 			}
 		}
 #endif
@@ -854,20 +930,20 @@ namespace material
 		const char* exe = "dxc";
 		const char separator = ':';
 #endif
-		if (const std::string explicitPath = EnvironmentVariable("PRISMLAB_DXC"); !explicitPath.empty() && IsFile(explicitPath))
+		if (const std::string explicitPath = EnvironmentVariable("PRISMLAB_DXC"); !explicitPath.empty() && IsFile(PathFromUtf8(explicitPath)))
 		{
-			return fs::path(explicitPath).generic_string();
+			return Utf8Generic(PathFromUtf8(explicitPath));
 		}
 
 		if (const std::string sdk = EnvironmentVariable("VULKAN_SDK"); !sdk.empty())
 		{
 			for (const char* bin : { "Bin", "bin" })
 			{
-				const fs::path candidate = fs::path(sdk) / bin / exe;
+				const fs::path candidate = PathFromUtf8(sdk) / bin / exe;
 
 				if (IsFile(candidate))
 				{
-					return candidate.generic_string();
+					return Utf8Generic(candidate);
 				}
 			}
 		}
@@ -886,11 +962,11 @@ namespace material
 
 			if (end > begin)
 			{
-				const fs::path candidate = fs::path(path.substr(begin, end - begin)) / exe;
+				const fs::path candidate = PathFromUtf8(path.substr(begin, end - begin)) / exe;
 
 				if (IsFile(candidate))
 				{
-					return candidate.generic_string();
+					return Utf8Generic(candidate);
 				}
 			}
 
@@ -924,12 +1000,12 @@ namespace material
 
 		if (!service->m_DxcPath.empty())
 		{
-			service->m_DxcIdentity = FileIdentity(service->m_DxcPath);
+			service->m_DxcIdentity = FileIdentity(PathFromUtf8(service->m_DxcPath));
 		}
 
 		// The signer: dxil.dll of the folder handed to the compiler, else the one beside dxc.
 		const fs::path signerFolder =
-			desc.m_DxilFolder.empty() ? fs::path(service->m_DxcPath).parent_path() : fs::path(desc.m_DxilFolder);
+			desc.m_DxilFolder.empty() ? PathFromUtf8(service->m_DxcPath).parent_path() : PathFromUtf8(desc.m_DxilFolder);
 
 		if (!signerFolder.empty())
 		{
@@ -938,8 +1014,8 @@ namespace material
 
 		if (!desc.m_CacheDirectory.empty())
 		{
-			fs::create_directories(desc.m_CacheDirectory, ec);
-			service->m_WorkDirectory = fs::path(desc.m_CacheDirectory) / "tmp";
+			fs::create_directories(PathFromUtf8(desc.m_CacheDirectory), ec);
+			service->m_WorkDirectory = PathFromUtf8(desc.m_CacheDirectory) / "tmp";
 		}
 		else
 		{
@@ -1114,7 +1190,7 @@ namespace material
 		isPackaged = !packagedBlob.empty();
 		const fs::path diskPath = service.m_Desc.m_CacheDirectory.empty()
 			? fs::path()
-			: fs::path(service.m_Desc.m_CacheDirectory) / (Hex(hash) + Extension(request.m_Target));
+			: PathFromUtf8(service.m_Desc.m_CacheDirectory) / (Hex(hash) + Extension(request.m_Target));
 
 		// The memory cache is checked under the lock; the disk read and the decompression run unlocked, and the result is
 		// published only if no other thread cached the same hash meanwhile.

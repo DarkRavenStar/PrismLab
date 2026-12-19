@@ -27,6 +27,7 @@ namespace
 		{ .m_Flag = "report-timing", .m_Target = "app.should-report-timing" },
 		{ .m_Flag = "perf-hud", .m_Target = "app.should-show-performance-hud" },
 		{ .m_Flag = "no-frame-limit", .m_Target = "app.should-disable-frame-limit" },
+		{ .m_Flag = "inject-device-loss", .m_Target = "app.inject-device-loss-frame" },
 		{ .m_Flag = "scene", .m_Target = "app.scene" },
 		{ .m_Flag = "renderer", .m_Target = "app.renderer-name" },
 		{ .m_Flag = "cull", .m_Target = "app.cull-mode" },
@@ -202,6 +203,7 @@ namespace editor_host
 		options.m_IsSelfTest = storage.m_IsSelfTest;
 		options.m_ShouldReportTiming = storage.m_ShouldReportTiming;
 		options.m_ShouldDisableFrameLimit = storage.m_ShouldDisableFrameLimit;
+		options.m_InjectDeviceLossFrame = storage.m_InjectDeviceLossFrame;
 		options.m_ShouldStartProfiler = storage.m_ShouldStartProfiler;
 		options.m_ZoneSummaryPath = storage.m_ZoneSummaryPath.empty() ? nullptr : storage.m_ZoneSummaryPath.c_str();
 

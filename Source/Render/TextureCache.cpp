@@ -284,7 +284,7 @@ namespace render
 
 	bool LoadOrCompressTexture(
 		const std::string& cacheDirectory,
-		const u8* rgba,
+		std::span<const u8> rgba,
 		u32 width,
 		u32 height,
 		TextureRole role,
@@ -299,6 +299,14 @@ namespace render
 			*wasCached = false;
 		}
 
+		// The key hashes width x height x 4 bytes of the pixels: refuse a short buffer or an absurd size before it is read.
+		if (RgbaImageBytes(width, height) == 0 || rgba.size() < RgbaImageBytes(width, height))
+		{
+			texture = {};
+
+			return false;
+		}
+
 		// RGBA8 is the uncompressed fallback: reading it back from disk would be no faster than rebuilding it.
 		const bool usesCache = !cacheDirectory.empty() && IsBlockCompressed(format);
 		u64 key = 0;
@@ -306,7 +314,7 @@ namespace render
 
 		if (usesCache)
 		{
-			key = MakeTextureCacheKey(rgba, width, height, role, format, options.m_Quality);
+			key = MakeTextureCacheKey(rgba.data(), width, height, role, format, options.m_Quality);
 			path = TextureCacheFilePath(cacheDirectory, key);
 
 			if (ReadTextureCacheFile(path, key, texture))
@@ -365,7 +373,7 @@ namespace render
 			const bool isCompressedReady = LoadOrCompressTexture
 			(
 				cacheDirectory,
-				image.m_Rgba.data(),
+				image.m_Rgba,
 				image.m_Width,
 				image.m_Height,
 				role,

@@ -8,9 +8,10 @@
 //
 // USAGE:
 //   std::vector<ui::InspectorRow> rows;  ui::BuildInspectorRows(*type, rows);      // once per type
-//   std::vector<ui::FieldEdit> edits;
+//   ui::FieldEdits edits;                                                          // kept between frames
+//   ui::ClearFieldEdits(edits);
 //   ui::DrawInspector(rows, &object, type->m_Id, edits);                           // every frame, inside a window
-//   for (const ui::FieldEdit& edit : edits) { ui::ApplyFieldEdit(&object, edit, true); }
+//   for (const ui::FieldEdit& edit : ui::EditsOf(edits)) { ui::ApplyFieldEdit(&object, edit, true); }
 // Who calls it: the node settings inspector (editor), the stats panel, the frame graph and model viewer panels.
 
 #pragma once
@@ -67,6 +68,23 @@ namespace ui
 		std::vector<u8> m_NewBytes;
 	};
 
+	// The edits of a frame, kept by the caller from frame to frame: the first m_Count rows are this frame's, and the rows
+	// behind them keep their memory, so a drag that edits a field on every frame takes nothing from the heap once the rows
+	// have their size.
+	struct FieldEdits
+	{
+		std::vector<FieldEdit> m_Rows;
+		u32 m_Count = 0;
+	};
+
+	// Drops the edits; the rows keep their memory.
+	void ClearFieldEdits(FieldEdits& edits);
+
+	// A row for one more edit (a reused one when there is one), every field to be written by the caller.
+	FieldEdit& AppendFieldEdit(FieldEdits& edits);
+
+	std::span<const FieldEdit> EditsOf(const FieldEdits& edits);
+
 	// Rows of `type` in field order, nested structs as GROUP_BEGIN ... GROUP_END. Transient fields are skipped; containers
 	// are listed read-only.
 	void BuildInspectorRows(const reflect::TypeInfo& type, std::vector<InspectorRow>& rows);
@@ -84,5 +102,5 @@ namespace ui
 
 	// Draws the rows for `object` (ImGui, inside a window). Appends one FieldEdit per widget the user changed this frame to
 	// `edits`; `object` itself is not modified. Returns true when something was appended. `rootTypeId` fills FieldEdit::m_TypeId.
-	bool DrawInspector(std::span<const InspectorRow> rows, const void* object, u64 rootTypeId, std::vector<FieldEdit>& edits);
+	bool DrawInspector(std::span<const InspectorRow> rows, const void* object, u64 rootTypeId, FieldEdits& edits);
 } // namespace ui

@@ -743,14 +743,13 @@ namespace scene
 			return false;
 		}
 
-		out =
-		{
-			.m_Name = scene.m_Names[row],
-			.m_Local = scene.m_Locals[row],
-			.m_IsVisible = scene.m_IsVisible[row] != 0,
-			.m_ModelInstance = scene.m_ModelInstances[row],
-			.m_SourceNode = scene.m_SourceNodes[row],
-		};
+		// Field by field, not through a temporary record: the name is copied into the memory `out` already has, so a
+		// caller that reads every frame into one record (the outliner inspector) takes nothing from the heap.
+		out.m_Name.assign(scene.m_Names[row]);
+		out.m_Local = scene.m_Locals[row];
+		out.m_IsVisible = scene.m_IsVisible[row] != 0;
+		out.m_ModelInstance = scene.m_ModelInstances[row];
+		out.m_SourceNode = scene.m_SourceNodes[row];
 
 		return true;
 	}

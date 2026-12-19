@@ -356,6 +356,125 @@ TEST_CASE("JobsFullRingLosesNoJob")
 	CHECK(runCount.load() == 10000); // nothing is lost when a ring is full
 }
 
+// Every kind of submitter meets a full ring at once: foreign threads, workers whose jobs fan out and wait for their children.
+// The overflow lane is behind a mutex and a count read without it: no job may be lost, no wait
+// may hang, and the lane must be drained (its count back to zero) when the system is idle.
+TEST_CASE("JobsOverflowLaneUnderManySubmittersLosesNothingAndDrains")
+{
+	constexpr u32 FOREIGN_THREAD_COUNT = 4;
+	constexpr u32 JOBS_PER_FOREIGN_THREAD = 3000;
+	constexpr u32 FAN_OUT_PARENTS = 48;
+	constexpr u32 CHILDREN_PER_PARENT = 64;
+	jobs::JobSystem system(jobs::JobSystemDesc{ .m_WorkerThreadCount = 3, .m_QueueCapacity = 8 });
+	std::atomic<u32> foreignRunCount{ 0 };
+	std::atomic<u32> childRunCount{ 0 };
+	jobs::Counter foreignCounter;
+	jobs::Counter parentCounter;
+	jobs::Counter blockerCounter;
+	std::vector<std::thread> threads;
+
+	// Every worker is held inside a job until the foreign threads have submitted, so the queues must fill and spill; without the
+	// hold, workers could drain the tiny jobs as fast as they arrive and the lane would never be used.
+	constexpr u32 WORKER_COUNT = 3;
+	std::atomic<u32> blockersRunning{ 0 };
+	std::atomic<bool> isReleased{ false };
+
+	for (u32 blocker = 0; blocker < WORKER_COUNT; ++blocker)
+	{
+		jobs::Submit
+		(
+			system,
+			"blocker",
+			&blockerCounter,
+			[&]()
+			{
+				blockersRunning.fetch_add(1, std::memory_order_acq_rel);
+
+				while (!isReleased.load(std::memory_order_acquire))
+				{
+					std::this_thread::yield();
+				}
+			}
+		);
+	}
+
+	while (blockersRunning.load(std::memory_order_acquire) < WORKER_COUNT)
+	{
+		std::this_thread::yield();
+	}
+
+	for (u32 t = 0; t < FOREIGN_THREAD_COUNT; ++t)
+	{
+		threads.emplace_back
+		(
+			[&]()
+			{
+				for (u32 i = 0; i < JOBS_PER_FOREIGN_THREAD; ++i)
+				{
+					jobs::Submit
+					(
+						system,
+						"foreign-tiny",
+						&foreignCounter,
+						[&foreignRunCount]()
+						{
+							foreignRunCount.fetch_add(1, std::memory_order_relaxed);
+						}
+					);
+				}
+			}
+		);
+	}
+
+	for (std::thread& thread : threads)
+	{
+		thread.join();
+	}
+
+	threads.clear();
+	CHECK(jobs::GetJobStats(system).m_OverflowQueuedCount > 0); // the lane really was used
+	isReleased.store(true, std::memory_order_release);
+	jobs::Wait(system, blockerCounter);
+
+	for (u32 parent = 0; parent < FAN_OUT_PARENTS; ++parent)
+	{
+		jobs::Submit
+		(
+			system,
+			"parent",
+			&parentCounter,
+			[&]()
+			{
+				jobs::Counter children;
+
+				for (u32 child = 0; child < CHILDREN_PER_PARENT; ++child)
+				{
+					jobs::Submit
+					(
+						system,
+						"child",
+						&children,
+						[&childRunCount]()
+						{
+							childRunCount.fetch_add(1, std::memory_order_relaxed);
+						}
+					);
+				}
+
+				jobs::Wait(system, children);
+			}
+		);
+	}
+
+	jobs::Wait(system, parentCounter);
+	jobs::Wait(system, foreignCounter);
+	CHECK(foreignRunCount.load() == FOREIGN_THREAD_COUNT * JOBS_PER_FOREIGN_THREAD);
+	CHECK(childRunCount.load() == FAN_OUT_PARENTS * CHILDREN_PER_PARENT);
+	REQUIRE(system.m_OverflowLane != nullptr);
+	CHECK(system.m_OverflowLane->m_QueuedCount.load() == 0);
+	CHECK(system.m_OverflowLane->m_Jobs.empty());
+}
+
 // A capacity no queue can have is lowered, as the lane capacities are, instead of looping in the round-up.
 TEST_CASE("JobsQueueCapacityIsLimited")
 {

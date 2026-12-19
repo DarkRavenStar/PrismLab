@@ -130,6 +130,11 @@ namespace
 	// Internal only, never a process exit code: native Vulkan could not start by default, so the window starts again
 	// on SDL.
 	constexpr int EXIT_NATIVE_VULKAN_UNAVAILABLE = -77;
+	// A lost device is rebuilt this many times in one run; a GPU that keeps going away ends the run as it did before.
+	constexpr int MAX_DEVICE_RECOVERIES = 3;
+	// Attempts at creating the new device after a loss (the driver may still be resetting) and the pause between them.
+	constexpr int DEVICE_RECREATE_ATTEMPTS = 3;
+	constexpr u32 DEVICE_RECREATE_PAUSE_MS = 250;
 	// font bakes and the dock layout make the first frames slow
 	constexpr int TIMING_WARMUP_FRAMES = 4;
 	constexpr int SELF_TEST_ACTION_VIDEO_FRAMES = 45;
@@ -468,6 +473,10 @@ namespace
 		bool m_IsRunning = true;
 		bool m_IsBackgrounded = false;
 		bool m_HasScreenshotFailed = false;
+		// Native Vulkan device losses the run recovered from (RecoverNativeVulkan), and whether the --inject-device-loss one
+		// was made.
+		int m_DeviceRecoveryCount = 0;
+		bool m_HasInjectedDeviceLoss = false;
 		editor::FrameSequenceWriter m_FrameSequence; // --tour-frames, --selftest-frames
 		std::vector<float> m_CanvasMillis;
 		std::vector<float> m_FrameMillis;
@@ -1328,6 +1337,139 @@ namespace
 		loop.m_WheelMarkerEvent = editor::InstallWindowsTouchpadHook(loop.m_WheelHold);
 #endif
 		return true;
+	}
+
+	// Destroys the native Vulkan GPU state in the one safe order: the canvas text and the panel descriptors first (they live on
+	// the ImGui backend and the device), then the UI host, the panels' GPU objects, and the shader service and the device last.
+	// Only GPU objects go: the workspace (document, undo history, panel requests) is CPU data, and a panel's picture is made
+	// again from its request the next time it is asked for. `loadJobs` is the one the model viewer loads with.
+	void DestroyNativeVulkanGPU(EditorApplication& application, jobs::JobSystem* loadJobs)
+	{
+		editor::EditorGPU& editorGpu = application.m_EditorGpu;
+		render::WaitVulkanDeviceIdle(editorGpu.m_Device);
+		// the canvas stops using the atlas, then its image and pipeline go while the ImGui Vulkan backend (which owns the
+		// atlas descriptor set) and the device are still alive
+		ui::SetMSDFText(application.m_Ui, nullptr, nullptr, nullptr);
+		editor::ShutdownMSDFTextHost(application.m_MSDFText);
+		editor::ReleaseVulkanPanelTexture(application.m_VulkanUi, application.m_ModelViewerVulkanTexture);
+		editor::ReleaseVulkanPanelTexture(application.m_VulkanUi, application.m_StressVulkanTexture);
+		editor::ReleaseVulkanPanelTexture(application.m_VulkanUi, application.m_PreviewVulkanTexture);
+		editor::ShutdownVulkanUIHost(application.m_VulkanUi);
+		editor::DestroyModelViewerGPU(application.m_ModelViewerGpu, editorGpu, loadJobs);
+		editor::DestroyStressGPU(application.m_StressGPU, editorGpu);
+		render::DestroyEditorPreview(application.m_EditorPreview);
+		editor::DestroyEditorGPU(editorGpu);
+	}
+
+	// True when the UI host or the shared render device saw VK_ERROR_DEVICE_LOST.
+	bool IsNativeVulkanLost(const HostRun& host)
+	{
+		const EditorApplication& application = *host.m_Application;
+
+		return host.m_Window.m_IsNativeVulkan &&
+			(application.m_VulkanUi.m_IsDeviceLost || render::IsVulkanDeviceLost(application.m_EditorGpu.m_Device));
+	}
+
+	// Creates the device, the swapchain and the UI backends again, the way InitFrameLoop did the first time; true when the
+	// editor can draw again.
+	bool StartNativeVulkan(HostRun& host)
+	{
+		EditorApplication& application = *host.m_Application;
+		editor::EditorGPU& editorGpu = application.m_EditorGpu;
+		editorGpu.m_Context = { .m_Jobs = host.m_Jobs, .m_Allocator = host.m_Allocator };
+		editor::AttachEditorGPUWindow(editorGpu, host.m_Window.m_Window);
+		// as in InitFrameLoop: a headless run's hidden window never waits for vsync
+		const bool shouldDisableVSync = host.m_Options.m_ShouldDisableFrameLimit || host.m_IsHeadless;
+
+		return editor::EnsureEditorGPU(editorGpu) &&
+			editor::InitVulkanUIHost(application.m_VulkanUi, host.m_Window.m_Window, editorGpu.m_Device, shouldDisableVSync);
+	}
+
+	// The panels name their pictures by the ids of descriptor sets of the old device (ReleaseVulkanPanelTexture freed them): none
+	// is drawn until a new picture is made, and the counters that follow the renderers' picture counts start over with them.
+	void ForgetPanelPictures(EditorApplication& application, FrameLoop& loop)
+	{
+		editor::Workspace& workspace = application.m_Workspace;
+		editor::ModelViewerPanel& modelViewer = workspace.m_ModelViewerPanel;
+		modelViewer.m_Texture = 0;
+		modelViewer.m_TextureWidth = 0;
+		modelViewer.m_TextureHeight = 0;
+		editor::StressPanel& stress = workspace.m_StressPanel;
+		stress.m_TextureId = 0;
+		stress.m_TextureWidth = 0;
+		stress.m_TextureHeight = 0;
+		editor::ViewportSlot& slot = editor::GetViewport(workspace);
+		slot.m_TextureId = 0;
+		slot.m_Width = 0;
+		slot.m_Height = 0;
+		loop.m_SeenStressPictureCount = 0;
+		loop.m_SeenModelViewerRenderCount = 0;
+		loop.m_SeenPreviewRenderCount = 0;
+	}
+
+	// The Vulkan device was lost (a driver reset, a GPU hang, a removed GPU): destroys everything that lived on it and makes
+	// the device, the swapchain and the UI backends again. The document and every panel's request stay; the panels' pictures
+	// and the canvas text are made again from them. False when it could not be done (or the GPU keeps going away): the run ends
+	// with the error, as a loss did before there was a recovery.
+	bool RecoverNativeVulkan(HostRun& host, FrameLoop& loop)
+	{
+		EditorApplication& application = *host.m_Application;
+
+		if (loop.m_DeviceRecoveryCount >= MAX_DEVICE_RECOVERIES)
+		{
+			CORE_LOG_ERROR("vulkan ui: the device was lost %d times in this run; the editor quits", loop.m_DeviceRecoveryCount + 1);
+
+			return false;
+		}
+
+		CORE_LOG_WARNING("vulkan ui: the device was lost; recreating the device, the swapchain and the GPU resources (the document is kept)");
+		const std::string textureCacheFolder = application.m_ModelViewerGpu.m_TextureCacheDirectory;
+		DestroyNativeVulkanGPU(application, loop.m_LoadJobs);
+		ForgetPanelPictures(application, loop);
+		application.m_ModelViewerGpu.m_TextureCacheDirectory = textureCacheFolder;
+		bool isStarted = false;
+
+		for (int attempt = 0; attempt < DEVICE_RECREATE_ATTEMPTS && !isStarted; ++attempt)
+		{
+			if (attempt > 0)
+			{
+				SDL_Delay(DEVICE_RECREATE_PAUSE_MS);
+				DestroyNativeVulkanGPU(application, loop.m_LoadJobs);
+			}
+
+			isStarted = StartNativeVulkan(host);
+		}
+
+		if (!isStarted)
+		{
+			CORE_LOG_ERROR("vulkan ui: the device could not be created again after it was lost");
+			application.m_VulkanUi.m_IsDeviceLost = true; // FinishRun reports the run as lost
+
+			return false;
+		}
+
+		InitCanvasMSDFTextVulkan(host);
+		++loop.m_DeviceRecoveryCount;
+		CORE_LOG_INFO("vulkan ui: the device was recreated (recovery %d)", loop.m_DeviceRecoveryCount);
+
+		return true;
+	}
+
+	// --inject-device-loss N: after frame N the device is declared lost, on both the UI host and the render device, as a driver
+	// reset would leave them. Once per run.
+	void InjectDeviceLossIfOrdered(HostRun& host, FrameLoop& loop)
+	{
+		const int frame = host.m_Options.m_InjectDeviceLossFrame;
+
+		if (!host.m_Window.m_IsNativeVulkan || frame <= 0 || loop.m_HasInjectedDeviceLoss || loop.m_FrameCount + 1 < frame)
+		{
+			return;
+		}
+
+		loop.m_HasInjectedDeviceLoss = true;
+		CORE_LOG_WARNING("vulkan ui: --inject-device-loss: the device is declared lost after frame %d", loop.m_FrameCount + 1);
+		host.m_Application->m_VulkanUi.m_IsDeviceLost = true;
+		render::InjectVulkanDeviceLoss(host.m_Application->m_EditorGpu.m_Device);
 	}
 
 #ifdef _WIN32
@@ -2377,11 +2519,7 @@ namespace
 		{
 			const float rgba[4] = { clearColor.x, clearColor.y, clearColor.z, 1.0f };
 			loop.m_IsFrameSkipped = !editor::RenderVulkanUIFrame(host.m_Application->m_VulkanUi, rgba);
-
-			if (host.m_Application->m_VulkanUi.m_IsDeviceLost)
-			{
-				loop.m_IsRunning = false; // the one error is logged; no frame can be drawn again
-			}
+			InjectDeviceLossIfOrdered(host, loop);
 		}
 		else
 		{
@@ -2665,6 +2803,12 @@ namespace
 		if (host.m_Window.m_IsNativeVulkan)
 		{
 			editor::PresentVulkanUIFrame(host.m_Application->m_VulkanUi);
+
+			// A loss seen by the acquire, the submit, the present or a panel's frame: rebuild the GPU side now, between frames.
+			if (IsNativeVulkanLost(host) && !RecoverNativeVulkan(host, loop))
+			{
+				loop.m_IsRunning = false; // the error is logged; FinishRun reports the lost device
+			}
 		}
 		else
 		{
@@ -2924,24 +3068,8 @@ namespace
 
 		if (host.m_Window.m_IsNativeVulkan)
 		{
-			render::WaitVulkanDeviceIdle(editorGpu.m_Device);
-			// the canvas stops using the atlas, then its image and pipeline go while the ImGui Vulkan backend (which
-			// owns the
-			// atlas descriptor set) and the device are still alive
-			ui::SetMSDFText(application.m_Ui, nullptr, nullptr, nullptr);
-			editor::ShutdownMSDFTextHost(application.m_MSDFText);
-			editor::ReleaseVulkanPanelTexture(application.m_VulkanUi, application.m_ModelViewerVulkanTexture);
-
-			editor::ReleaseVulkanPanelTexture(application.m_VulkanUi, application.m_StressVulkanTexture);
-
-			editor::ReleaseVulkanPanelTexture(application.m_VulkanUi, application.m_PreviewVulkanTexture);
-
-			editor::ShutdownVulkanUIHost(application.m_VulkanUi);
-			editor::DestroyModelViewerGPU(application.m_ModelViewerGpu, editorGpu, loop.m_LoadJobs);
-			editor::DestroyStressGPU(application.m_StressGPU, editorGpu);
+			DestroyNativeVulkanGPU(application, loop.m_LoadJobs);
 			editor::DestroyStressPanel(workspace.m_StressPanel);
-			render::DestroyEditorPreview(application.m_EditorPreview);
-			editor::DestroyEditorGPU(editorGpu);
 		}
 		else
 		{
@@ -3060,7 +3188,13 @@ namespace
 			return 1;
 		}
 
-		// a run that lost its device ended early: never a success
+		// recovered losses are not failures; the line is what the device-loss test looks for
+		if (loop.m_DeviceRecoveryCount > 0)
+		{
+			std::printf("prismlab_editor: device loss: recovered %d time(s)\n", loop.m_DeviceRecoveryCount);
+		}
+
+		// a run that lost its device and could not recover ended early: never a success
 		if (host.m_Window.m_IsNativeVulkan && host.m_Application->m_VulkanUi.m_IsDeviceLost)
 		{
 			std::fprintf(stderr, "prismlab_editor: the Vulkan device was lost after %d frames\n", loop.m_FrameCount);

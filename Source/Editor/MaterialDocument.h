@@ -99,6 +99,9 @@ namespace editor
 
 	private:
 		material::SocketDefaults BuildDefaults() const; // values typed into unlinked inputs
+
+		// BuildDefaults into the caller's tables (their memory reused); `nodes` is scratch.
+		void FillDefaults(material::SocketDefaults& defaults, std::vector<graph::NodeHandle>& nodes) const;
 		using Thumbnail = std::array<u32, THUMBNAIL_SIZE * THUMBNAIL_SIZE>;
 
 		u32 FindInput(u32 node, const char* input) const;
@@ -139,6 +142,15 @@ namespace editor
 		std::vector<material::Vec4> m_ThumbnailColors;
 		std::vector<material::Vec4> m_CenterValues;
 		std::vector<u8> m_IsBypassed; // scratch of Update, by node slot
+		// More scratch of Update, kept so a recompile (every frame of a value drag) takes nothing from the heap once the
+		// capacities have settled.
+		material::SocketDefaults m_Defaults;
+		std::vector<graph::NodeHandle> m_DefaultsNodes;
+		material::IR m_IR;
+		material::IR m_OptimizeSpare; // Optimize compacts into it, then swaps it with m_IR
+		std::vector<material::Diagnostic> m_Diagnostics;
+		std::string m_HlslScratch; // the new text; swapped into m_Result.m_Hlsl when it changed
+		std::vector<u32> m_DiagnosticSlots; // the m_NodeDiagnostics slots the last Update wrote
 		// by node slot: index into m_Thumbnails.m_Pixels, ui::INVALID_INDEX = none
 		std::vector<u32> m_NodeThumbnails;
 		// by node slot: packed surface colour + 1, 0 = not a surface node

@@ -1998,8 +1998,8 @@ namespace
 		{
 			// Generated from the NodeSettings type table (Source/Reflect): add a tagged field there and it shows up here.
 			editor::NodeSettings settings = editor::ReadNodeSettings(row);
-			std::vector<ui::FieldEdit>& edits = scratch.m_FieldEdits;
-			edits.clear();
+			ui::FieldEdits& edits = scratch.m_FieldEdits;
+			ui::ClearFieldEdits(edits);
 			const bool isNodeSectionOpen = ImGui::CollapsingHeader("Node", ImGuiTreeNodeFlags_DefaultOpen);
 
 			ui::ItemTooltip("Show or hide the settings of the node itself.");
@@ -2008,7 +2008,7 @@ namespace
 				DrawNodeSettingsInspector(workspace.m_NodeSettingsInspector, settings, edits))
 			{
 				// Field-level undo: the document keeps the bytes of each changed field (flags reach the whole selection).
-				workspace.m_Document->EditNodeFields(node, workspace.m_Canvas.m_IsNodeSelected, edits);
+				workspace.m_Document->EditNodeFields(node, workspace.m_Canvas.m_IsNodeSelected, ui::EditsOf(edits));
 			}
 		}
 		else
