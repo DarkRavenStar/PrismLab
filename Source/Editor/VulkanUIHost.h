@@ -135,7 +135,7 @@ namespace editor
 
 	// Initializes the swapchain, frame synchronization objects, ImGui_ImplSDL3 (Vulkan) and ImGui_ImplVulkan.
 	// Expects an active ImGui context and a native Vulkan `device` created with `m_PresentationWindow == window`.
-	bool InitVulkanUIHost(VulkanUIHost& host, SDL_Window* window, render::Device& device, bool disableVSync);
+	bool InitializeVulkanUIHost(VulkanUIHost& host, SDL_Window* window, render::Device& device, bool disableVSync);
 
 	// Waits for device idle, shuts down ImGui_ImplVulkan / ImGui_ImplSDL3 and destroys swapchain/sync objects.
 	// Call ReleaseVulkanPanelTexture on every panel texture BEFORE this, and DestroyEditorGPU AFTER this.
@@ -162,7 +162,7 @@ namespace editor
 
 	// True when the swapchain can be copied to the CPU: it has TRANSFER_SRC usage (the surface may not offer it) and a
 	// four-byte
-	// RGBA or BGRA format. Known after InitVulkanUIHost.
+	// RGBA or BGRA format. Known after InitializeVulkanUIHost.
 	bool CanCaptureVulkanUIFrames(const VulkanUIHost& host);
 
 	// Asks for the next RenderVulkanUIFrame to be copied into its frame slot's read-back buffer, in the same command buffer

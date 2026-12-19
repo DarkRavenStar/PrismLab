@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "CppText.h"
+#include "ToolTypes.h"
 
 namespace prismlint
 {
@@ -18,37 +19,37 @@ namespace prismlint
 	struct FunctionDefinition
 	{
 		std::string m_Name;
-		std::uint32_t m_Open = 0;
-		std::uint32_t m_Close = 0;
+		u32 m_Open = 0;
+		u32 m_Close = 0;
 	};
 
 	// A body-less function declaration (`void F();`, `virtual F() = 0;`) and its line.
 	struct FunctionDeclaration
 	{
 		std::string m_Name;
-		std::uint32_t m_Line = 0;
+		u32 m_Line = 0;
 	};
 
 	// The deepest control-flow nesting of a body and the line offset (from the body's first line) where it is reached.
 	struct Nesting
 	{
-		std::uint32_t m_Depth = 0;
-		std::uint32_t m_LineOffset = 0;
+		u32 m_Depth = 0;
+		u32 m_LineOffset = 0;
 	};
 
 	// One use of a banned container: its name (map, mutex, ...) and line.
 	struct ContainerUse
 	{
 		std::string m_Name;
-		std::uint32_t m_Line = 0;
+		u32 m_Line = 0;
 	};
 
 	// One PascalCase name that spells a preferred acronym in title case.
 	struct AcronymFinding
 	{
-		std::string m_Kind; // file, type or function
+		std::string m_Entity; // file, type or function
 		std::string m_Name;
-		std::uint32_t m_Line = 0;
+		u32 m_Line = 0;
 		std::string m_Problem; // "write UI, not Ui"
 	};
 

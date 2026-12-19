@@ -216,7 +216,7 @@ namespace scene
 	{
 		NodeRecord before;
 
-		if (!GetNodeRecord(scene, node, before) || before.m_Name == name)
+		if (!FindNodeRecord(scene, node, before) || before.m_Name == name)
 		{
 			return false;
 		}
@@ -273,7 +273,7 @@ namespace scene
 	{
 		NodeRecord before;
 
-		const bool hasRecord = GetNodeRecord(scene, node, before);
+		const bool hasRecord = FindNodeRecord(scene, node, before);
 		const bool isFinite = scene::IsFiniteLocal(local);
 
 		if (!hasRecord || !isFinite)
@@ -307,7 +307,7 @@ namespace scene
 	{
 		NodeRecord before;
 
-		if (!GetNodeRecord(scene, node, before) || before.m_IsVisible == isVisible)
+		if (!FindNodeRecord(scene, node, before) || before.m_IsVisible == isVisible)
 		{
 			return false;
 		}

@@ -409,7 +409,7 @@ namespace
 				editor::LogLevel::WARN,
 				"%s: %u link(s) the document refuses were left out",
 				operation,
-				static_cast<unsigned>(result.m_RefusedLinkCount)
+				static_cast<u32>(result.m_RefusedLinkCount)
 			);
 		}
 
@@ -419,7 +419,7 @@ namespace
 			editor::LogLevel::INFO,
 			"%s: added %u node(s)",
 			operation,
-			static_cast<unsigned>(result.m_Nodes.size())
+			static_cast<u32>(result.m_Nodes.size())
 		);
 	}
 } // namespace
@@ -762,7 +762,7 @@ namespace editor
 			return false;
 		}
 
-		LogToWorkspace(workspace, LogLevel::INFO, "Copied %u node(s)", static_cast<unsigned>(nodeCount));
+		LogToWorkspace(workspace, LogLevel::INFO, "Copied %u node(s)", static_cast<u32>(nodeCount));
 
 		return true;
 	}
@@ -779,7 +779,7 @@ namespace editor
 		workspace.m_Document->RemoveSelection(workspace.m_Canvas.m_IsNodeSelected, {}, CUT_STEP_LABEL);
 
 		ui::ClearSelection(workspace.m_Canvas);
-		LogToWorkspace(workspace, LogLevel::INFO, "Cut %u node(s)", static_cast<unsigned>(nodeCount));
+		LogToWorkspace(workspace, LogLevel::INFO, "Cut %u node(s)", static_cast<u32>(nodeCount));
 	}
 
 	void PasteClipboardNodes(Workspace& workspace, const ui::Vec2* cursorWorld)

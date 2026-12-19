@@ -19,9 +19,9 @@ namespace
 	}
 
 // False for kinds that are not numbers.
-	bool ReadNumber(const void* address, reflect::TypeCode kind, f64* out)
+	bool ReadNumber(const void* address, reflect::TypeCode type, f64* out)
 	{
-		switch (kind)
+		switch (type)
 		{
 		case reflect::TypeCode::BOOL: *out = ReadAs<u8>(address) != 0 ? 1.0 : 0.0; return true;
 		case reflect::TypeCode::I8: *out = ReadAs<i8>(address); return true;
@@ -117,7 +117,7 @@ namespace reflect
 		{
 			const PlotSeries& series = names.m_Series[i];
 			f64 value = 0.0;
-			ReadNumber(static_cast<const unsigned char*>(object) + series.m_Offset, series.m_ValueType, &value);
+			ReadNumber(static_cast<const u8*>(object) + series.m_Offset, series.m_ValueType, &value);
 
 			const char* name = names.m_Names[i].c_str();
 			PROFILE_PLOT(name, value);

@@ -461,7 +461,7 @@ namespace editor
 		{
 			u64 h = HashCombine64
 			(
-				HashCombine64(14695981039346656037ull, static_cast<u64>(ir.m_Op[i])),
+				HashCombine64(core::FNV1A_64_OFFSET_BASIS, static_cast<u64>(ir.m_Op[i])),
 				static_cast<u64>(ir.m_Type[i])
 			);
 
@@ -655,7 +655,7 @@ namespace editor
 		{
 			graph::NodeRecord record;
 
-			if (graph::GetNode(m_Tables.m_Graph, handle, &record) != graph::Error::NONE ||
+			if (graph::FindNodeRecord(m_Tables.m_Graph, handle, &record) != graph::Error::NONE ||
 				record.m_Type >= catalog.Count())
 			{
 				continue;

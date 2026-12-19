@@ -207,7 +207,7 @@ namespace
 	const u8 CONTAINER_VECTOR = static_cast<u8>(reflect::ContainerType::VECTOR);
 
 	// One struct with one field; the caller's schema bytes for a root of that struct.
-	std::vector<u8> MakeOneFieldSchema(u64 nameHash, u8 container, u8 kind, bool hasTypeIndex)
+	std::vector<u8> MakeOneFieldSchema(u64 nameHash, u8 container, u8 typeCode, bool hasTypeIndex)
 	{
 		std::vector<u8> schema;
 		schema.push_back(TYPE_STRUCT);
@@ -217,7 +217,7 @@ namespace
 		AppendVarint(schema, 1); // one field
 		AppendU64(schema, nameHash);
 		schema.push_back(container);
-		schema.push_back(kind);
+		schema.push_back(typeCode);
 
 		if (hasTypeIndex)
 		{

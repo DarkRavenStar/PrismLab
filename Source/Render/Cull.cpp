@@ -178,6 +178,40 @@ namespace render
 		visibleRows.resize(visibleCount);
 	}
 
+	DrawItem MakeDrawItem(
+		const InstanceTable& table,
+		const MaterialTable& materials,
+		const CullView& view,
+		u32 pass,
+		f32 inverseFar,
+		u32 row
+	)
+	{
+		const core::Vec3 delta =
+		{
+			.x = table.m_BoundsX[row] - view.m_CameraPosition.x,
+			.y = table.m_BoundsY[row] - view.m_CameraPosition.y,
+			.z = table.m_BoundsZ[row] - view.m_CameraPosition.z,
+		};
+
+		const bool isMaterialInPool = table.m_Material[row] < materials.m_Pool.m_Slots.m_Capacity;
+		const u32 materialIndex = isMaterialInPool ? table.m_Material[row] : 0;
+
+		return
+		{
+			.m_Key = MakeSortKey(
+			{
+				.m_Pass = pass,
+				.m_Pipeline = materials.m_Pool.m_Items[materialIndex].m_Pipeline,
+				.m_Mesh = table.m_Mesh[row],
+				.m_Lod = SelectInstanceLOD(table, view, row),
+				.m_Material = materialIndex,
+				.m_NormalizedDepth = Length(delta) * inverseFar,
+			}),
+			.m_InstanceRow = row,
+		};
+	}
+
 	// What: one (sort key, row) pair per visible row. Why a separate step: the key needs the camera distance and the material's
 	// pipeline, which are not part of the cull test, and building it as its own loop keeps the cull loop branch-free and the keys
 	// contiguous for the radix sort. The distance is normalised by the far distance so it fits KEY_BITS_DEPTH bits.
@@ -196,30 +230,7 @@ namespace render
 
 		for (size_t i = 0; i < visibleRows.size(); ++i)
 		{
-			const u32 row = visibleRows[i];
-			const core::Vec3 delta =
-			{
-				.x = table.m_BoundsX[row] - view.m_CameraPosition.x,
-				.y = table.m_BoundsY[row] - view.m_CameraPosition.y,
-				.z = table.m_BoundsZ[row] - view.m_CameraPosition.z,
-			};
-
-			// a stale or foreign material index falls back to slot 0 (the pool always allocates one) instead of reading past it
-			const bool isMaterialInPool = table.m_Material[row] < materials.m_Pool.m_Slots.m_Capacity;
-			const u32 materialIndex = isMaterialInPool ? table.m_Material[row] : 0;
-			items[i] =
-			{
-				.m_Key = MakeSortKey(
-				{
-					.m_Pass = pass,
-					.m_Pipeline = materials.m_Pool.m_Items[materialIndex].m_Pipeline,
-					.m_Mesh = table.m_Mesh[row],
-					.m_Lod = SelectInstanceLOD(table, view, row),
-					.m_Material = materialIndex,
-					.m_NormalizedDepth = Length(delta) * inverseFar,
-				}),
-				.m_InstanceRow = row,
-			};
+			items[i] = MakeDrawItem(table, materials, view, pass, inverseFar, visibleRows[i]);
 		}
 	}
 

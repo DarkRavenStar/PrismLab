@@ -1,4 +1,4 @@
-"""Regenerates the sample table in BENCHMARKS.md from bench-output.txt. Usage: python -I make_table.py"""
+"""Regenerates the sample table in Docs/CodeFormat/BENCHMARKS.md from bench-output.txt. Usage: python -I make_table.py"""
 import pathlib
 import re
 
@@ -13,7 +13,7 @@ for line in (HERE / "bench-output.txt").read_text().splitlines():
         name = m.group(1).replace(chr(92), "/").split("/")[-1]
         rows.append(f"| {name} | {m.group(2)} | {m.group(3)} µs | {m.group(4)} / {m.group(5)} µs | {m.group(6)} / {m.group(7)} µs |")
 
-doc = HERE / "BENCHMARKS.md"
+doc = HERE.parents[2] / "Docs" / "CodeFormat" / "BENCHMARKS.md"
 text = doc.read_text(encoding="utf-8")
 marker = "|---|---:|---:|---:|---:|\n"
 head, rest = text.split(marker, 1)

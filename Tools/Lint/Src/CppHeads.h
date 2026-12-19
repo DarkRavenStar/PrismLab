@@ -8,9 +8,11 @@
 #include <string>
 #include <string_view>
 
+#include "ToolTypes.h"
+
 namespace prismlint
 {
-	enum class HeadKind : unsigned char
+	enum class HeadType : u8
 	{
 		Other, // an initializer, a statement, a macro call
 		Function, // a function body follows; the name is its qualified name as written
@@ -19,7 +21,7 @@ namespace prismlint
 
 	struct HeadClass
 	{
-		HeadKind m_Kind = HeadKind::Other;
+		HeadType m_Type = HeadType::Other;
 		std::string m_Name;
 	};
 

@@ -138,7 +138,7 @@ namespace render
 
 	// Reuses a hole left by RemoveMesh when one is big enough (first fit), else appends. `lods` (finest first, at most
 	// MAX_GPU_LOD_COUNT - 1 used, empty ones skipped) are stored behind the full mesh for the GPU culler's level choice.
-	MeshHandle AddMesh(MeshTable& table, const MeshGeometry& data, const std::vector<MeshLODSource>& lods = {});
+	[[nodiscard]] MeshHandle AddMesh(MeshTable& table, const MeshGeometry& data, const std::vector<MeshLODSource>& lods = {});
 
 	// Frees the slot and returns the vertex and index ranges to the free lists. Instances still using the handle are
 	// rejected by AddInstance/SetTransform from then on (stale handle) and hidden by HideInstancesOfRemovedMeshes;

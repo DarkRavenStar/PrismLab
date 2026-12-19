@@ -457,7 +457,7 @@ namespace
 		u64 checksum = 0;
 		std::memcpy(&checksum, bytes.data() + reader.m_Bytes.size(), undo::UNDO_FILE_CHECKSUM_BYTES);
 
-		if (checksum != core::Fnv1a64(reader.m_Bytes.data(), reader.m_Bytes.size()))
+		if (checksum != core::HashBytes64(reader.m_Bytes.data(), reader.m_Bytes.size()))
 		{
 			return undo::UndoFileStatus::MALFORMED;
 		}
@@ -785,7 +785,7 @@ namespace undo
 		WriteFileSteps(writer, history);
 		WriteFileChanges(writer, history, ids);
 		writer.PutBytes(history.m_Bytes.data(), history.m_Bytes.size());
-		writer.Put<u64>(core::Fnv1a64(file.data(), file.size()));
+		writer.Put<u64>(core::HashBytes64(file.data(), file.size()));
 		bytes = std::move(file);
 
 		return undo::UndoFileStatus::OK;

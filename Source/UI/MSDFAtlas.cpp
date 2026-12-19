@@ -200,7 +200,7 @@ namespace ui
 
 	void ReadKerningWithStb(const void* fontData, core::Allocator allocator, LoadedFont& loaded)
 	{
-		const unsigned char* bytes = static_cast<const unsigned char*>(fontData);
+		const u8* bytes = static_cast<const u8*>(fontData);
 		core::LibraryAllocator adaptor{ .m_Allocator = allocator };
 		stbtt_fontinfo font;
 		font.userdata = &adaptor; // stbtt_InitFont keeps it
@@ -244,7 +244,7 @@ namespace ui
 	)
 	{
 		MARK_UNUSED(fontSize);
-		const unsigned char* bytes = static_cast<const unsigned char*>(fontData);
+		const u8* bytes = static_cast<const u8*>(fontData);
 		core::LibraryAllocator adaptor{ .m_Allocator = allocator };
 		stbtt_fontinfo font;
 		font.userdata = &adaptor; // stbtt_InitFont keeps it

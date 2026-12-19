@@ -46,7 +46,7 @@ namespace
 			::LOG_WARN,
 			::LOG_ERROR };
 
-		constexpr unsigned int OHOS_LOG_DOMAIN = 0x0001;
+		constexpr u32 OHOS_LOG_DOMAIN = 0x0001;
 		const ::LogLevel priority = OHOS_PRIORITIES[static_cast<int>(level)];
 		OH_LOG_Print(LOG_APP, priority, OHOS_LOG_DOMAIN, "engine", "%{public}s", message);
 #endif

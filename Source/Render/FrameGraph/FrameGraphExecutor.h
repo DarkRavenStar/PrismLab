@@ -73,17 +73,17 @@ namespace render
 	// Imported textures carry their handle in FrameGraphTextureRecord::m_ExternalHandle.
 	u64 PackTextureHandle(TextureHandle handle);
 
-	TextureHandle UnpackTextureHandle(u64 userData);
+	[[nodiscard]] TextureHandle UnpackTextureHandle(u64 userData);
 
 	// The same for imported buffers (ImportBuffer's `externalHandle`).
 	u64 PackBufferHandle(BufferHandle handle);
 
-	BufferHandle UnpackBufferHandle(u64 userData);
+	[[nodiscard]] BufferHandle UnpackBufferHandle(u64 userData);
 
 	// Inside a pass callback: the GPU object behind a graph handle (a pool slot's texture, an imported texture or buffer).
 	TextureHandle ResolveGraphTexture(const FrameGraphPassContext& context, FrameGraphTexture texture);
 
-	BufferHandle ResolveGraphBuffer(const FrameGraphPassContext& context, FrameGraphBuffer buffer);
+	[[nodiscard]] BufferHandle ResolveGraphBuffer(const FrameGraphPassContext& context, FrameGraphBuffer buffer);
 
 	// Requires a compiled, error-free graph and an active frame. A failed result may follow partial recording.
 	FrameGraphExecuteResult ExecuteFrameGraph

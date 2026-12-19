@@ -75,7 +75,9 @@ namespace
 	{
 		for (u32 axis = 0; axis < 2; ++axis)
 		{
-			packed[axis] = core::FloatToHalf(std::clamp(uv[axis], -LARGEST_HALF, LARGEST_HALF));
+			// std::clamp returns a NaN unchanged, and a half made from it is arbitrary: a NaN coordinate becomes 0
+			const f32 coordinate = std::isnan(uv[axis]) ? 0.0f : uv[axis];
+			packed[axis] = core::FloatToHalf(std::clamp(coordinate, -LARGEST_HALF, LARGEST_HALF));
 		}
 	}
 } // namespace
@@ -170,6 +172,9 @@ namespace render
 			vertexCount += primitive.m_Mesh.m_Vertices.size();
 		}
 
+		// cleared first: a failed reserve below must not leave the rows of the last model for a caller that ignores the result
+		core::Clear(packedVertices);
+		core::Clear(baseVertices);
 		const bool hasPackedVertices = core::Reserve(packedVertices, vertexCount);
 
 		if (!hasPackedVertices)
@@ -183,9 +188,6 @@ namespace render
 		{
 			return false;
 		}
-
-		core::Clear(packedVertices);
-		core::Clear(baseVertices);
 
 		for (const ModelPrimitive& primitive : model.m_Primitives)
 		{

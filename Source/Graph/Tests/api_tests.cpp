@@ -49,12 +49,12 @@ namespace
 	}
 
 	// A "math" node: two float inputs, one float output.
-	graph::NodeHandle AddMath(graph::Graph& g, u32 kind = 1, f32 param = 0.0f)
+	graph::NodeHandle AddMath(graph::Graph& g, u32 nodeType = 1, f32 param = 0.0f)
 	{
 		graph::NodeHandle node;
 		const graph::NodeDesc desc =
 		{
-			.m_Type = kind,
+			.m_Type = nodeType,
 			.m_Parameter = param,
 			.m_InputTypes = TWO_FLOATS,
 			.m_OutputTypes = ONE_FLOAT,
@@ -105,17 +105,17 @@ namespace
 
 		for (graph::NodeHandle node : nodes)
 		{
-			graph::GetNode(g, node, &snapshot.nodes.emplace_back());
+			graph::FindNodeRecord(g, node, &snapshot.nodes.emplace_back());
 		}
 
 		for (graph::SocketHandle socket : sockets)
 		{
-			graph::GetSocket(g, socket, &snapshot.sockets.emplace_back());
+			graph::FindSocketRecord(g, socket, &snapshot.sockets.emplace_back());
 		}
 
 		for (graph::LinkHandle link : links)
 		{
-			graph::GetLink(g, link, &snapshot.links.emplace_back());
+			graph::FindLinkRecord(g, link, &snapshot.links.emplace_back());
 		}
 
 		return snapshot;
@@ -192,10 +192,10 @@ namespace
 			graph::LinkRecord record;
 			graph::SocketRecord from;
 			graph::SocketRecord to;
-			graph::GetLink(g, link, &record);
+			graph::FindLinkRecord(g, link, &record);
 
-			if (graph::GetSocket(g, record.m_FromSocket, &from) != graph::Error::NONE ||
-				graph::GetSocket(g, record.m_ToSocket, &to) != graph::Error::NONE)
+			if (graph::FindSocketRecord(g, record.m_FromSocket, &from) != graph::Error::NONE ||
+				graph::FindSocketRecord(g, record.m_ToSocket, &to) != graph::Error::NONE)
 			{
 				return false;
 			}
@@ -345,17 +345,17 @@ TEST_CASE("AddNodeAndQuery")
 	CHECK(graph::IsValid(g, node));
 	CHECK((graph::NodeCount(g) == 1 && graph::SocketCount(g) == 3 && graph::LinkCount(g) == 0));
 	graph::NodeRecord record;
-	REQUIRE(graph::GetNode(g, node, &record) == graph::Error::NONE);
+	REQUIRE(graph::FindNodeRecord(g, node, &record) == graph::Error::NONE);
 	CHECK((record.m_Type == 7 && record.m_Parameter == 0.5f));
 	graph::SocketRecord socket;
-	REQUIRE(graph::GetSocket(g, In(g, node, 1), &socket) == graph::Error::NONE);
+	REQUIRE(graph::FindSocketRecord(g, In(g, node, 1), &socket) == graph::Error::NONE);
 	CHECK
 	(
 		(socket.m_Node == node && socket.m_Type == VEC3 && socket.m_Direction == graph::Direction::INPUT &&
 		 socket.m_Position == 1)
 	);
 
-	REQUIRE(graph::GetSocket(g, Out(g, node), &socket) == graph::Error::NONE);
+	REQUIRE(graph::FindSocketRecord(g, Out(g, node), &socket) == graph::Error::NONE);
 	CHECK((socket.m_Type == COLOR && socket.m_Direction == graph::Direction::OUTPUT && socket.m_Position == 0));
 
 	CHECK(core::IsNullHandle(In(g, node, 2)));
@@ -380,7 +380,7 @@ TEST_CASE("StaleHandlesAreDetected")
 	REQUIRE(graph::RemoveNode(g, a) == graph::Error::NONE);
 	CHECK((!graph::IsValid(g, a) && !graph::IsValid(g, aOut) && !graph::IsValid(g, link)));
 	graph::NodeRecord record;
-	CHECK(graph::GetNode(g, a, &record) == graph::Error::STALE_HANDLE);
+	CHECK(graph::FindNodeRecord(g, a, &record) == graph::Error::STALE_HANDLE);
 	CHECK(graph::RemoveNode(g, a) == graph::Error::STALE_HANDLE);
 	CHECK(graph::RemoveLink(g, link) == graph::Error::STALE_HANDLE);
 	CHECK(graph::SetNodeParameter(g, a, 1.0f) == graph::Error::STALE_HANDLE);
@@ -1030,7 +1030,7 @@ TEST_CASE("TablesGrowAndKeepHandles")
 	for (u32 i = 0; i < nodes.size(); i += 97)
 	{
 		graph::NodeRecord record;
-		CHECK((graph::GetNode(g, nodes[i], &record) == graph::Error::NONE && record.m_Type == i));
+		CHECK((graph::FindNodeRecord(g, nodes[i], &record) == graph::Error::NONE && record.m_Type == i));
 	}
 
 	std::span<const graph::NodeHandle> order;
@@ -1062,10 +1062,10 @@ TEST_CASE("AddNodeWithManySocketsKeepsCreationOrder")
 	{
 		graph::SocketRecord record;
 		const graph::SocketHandle in = graph::FindSocket(g, node, graph::Direction::INPUT, position);
-		REQUIRE(graph::GetSocket(g, in, &record) == graph::Error::NONE);
+		REQUIRE(graph::FindSocketRecord(g, in, &record) == graph::Error::NONE);
 		CHECK((record.m_Type == FLOAT && record.m_Position == position));
 		const graph::SocketHandle out = graph::FindSocket(g, node, graph::Direction::OUTPUT, position);
-		REQUIRE(graph::GetSocket(g, out, &record) == graph::Error::NONE);
+		REQUIRE(graph::FindSocketRecord(g, out, &record) == graph::Error::NONE);
 		CHECK((record.m_Type == VEC3 && record.m_Position == position));
 	}
 
@@ -1087,7 +1087,7 @@ TEST_CASE("AddNodeWithManySocketsKeepsCreationOrder")
 			{
 				graph::SocketRecord record;
 				const graph::SocketHandle socket = graph::FindSocket(g, node, direction, position);
-				REQUIRE(graph::GetSocket(g, socket, &record) == graph::Error::NONE);
+				REQUIRE(graph::FindSocketRecord(g, socket, &record) == graph::Error::NONE);
 				REQUIRE(record.m_Position == position);
 				REQUIRE(record.m_Type == (direction == graph::Direction::INPUT ? FLOAT : VEC3));
 			}

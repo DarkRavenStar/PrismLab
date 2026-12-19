@@ -158,7 +158,7 @@ namespace
 	}
 
 	template <typename T>
-	T ReadValue(const unsigned char* address)
+	T ReadValue(const u8* address)
 	{
 		T value;
 		std::memcpy(&value, address, sizeof value);
@@ -168,7 +168,7 @@ namespace
 
 	// The text of one value, formatted into `buffer` unless the value or a constant already is the text. A type without a
 	// text form shows its name.
-	const char* DescribeScalar(const reflect::TypeInfo& type, const unsigned char* address, std::span<char> buffer)
+	const char* DescribeScalar(const reflect::TypeInfo& type, const u8* address, std::span<char> buffer)
 	{
 		char* text = buffer.data();
 		const size_t capacity = buffer.size();
@@ -177,11 +177,11 @@ namespace
 		{
 		case reflect::TypeCode::BOOL: return *address != 0 ? "true" : "false";
 		case reflect::TypeCode::I8: std::snprintf(text, capacity, "%d", static_cast<int>(ReadValue<i8>(address))); break;
-		case reflect::TypeCode::U8: std::snprintf(text, capacity, "%u", static_cast<unsigned>(ReadValue<u8>(address))); break;
+		case reflect::TypeCode::U8: std::snprintf(text, capacity, "%u", static_cast<u32>(ReadValue<u8>(address))); break;
 		case reflect::TypeCode::I16: std::snprintf(text, capacity, "%d", static_cast<int>(ReadValue<i16>(address))); break;
-		case reflect::TypeCode::U16: std::snprintf(text, capacity, "%u", static_cast<unsigned>(ReadValue<u16>(address))); break;
+		case reflect::TypeCode::U16: std::snprintf(text, capacity, "%u", static_cast<u32>(ReadValue<u16>(address))); break;
 		case reflect::TypeCode::I32: std::snprintf(text, capacity, "%d", static_cast<int>(ReadValue<i32>(address))); break;
-		case reflect::TypeCode::U32: std::snprintf(text, capacity, "%u", static_cast<unsigned>(ReadValue<u32>(address))); break;
+		case reflect::TypeCode::U32: std::snprintf(text, capacity, "%u", static_cast<u32>(ReadValue<u32>(address))); break;
 		case reflect::TypeCode::I64:
 			std::snprintf(text, capacity, "%lld", static_cast<long long>(ReadValue<i64>(address)));
 
@@ -200,11 +200,11 @@ namespace
 	}
 
 	// "[first, second]" for the array or the std::vector at `address`, cut with "..." where `buffer` ends.
-	const char* DescribeElements(const ui::InspectorRow& row, const unsigned char* address, std::span<char> buffer)
+	const char* DescribeElements(const ui::InspectorRow& row, const u8* address, std::span<char> buffer)
 	{
 		u64 count = row.m_ElementCount;
 		u32 stride = row.m_FieldType->m_Size;
-		const unsigned char* elements = address;
+		const u8* elements = address;
 
 		if (row.m_Container == reflect::ContainerType::VECTOR)
 		{
@@ -218,7 +218,7 @@ namespace
 			count = operations->m_ElementCount(address);
 			stride = operations->m_ElementSize;
 			// m_Data has no const form; it only hands out the pointer.
-			elements = static_cast<const unsigned char*>(operations->m_Data(const_cast<unsigned char*>(address)));
+			elements = static_cast<const u8*>(operations->m_Data(const_cast<u8*>(address)));
 		}
 
 		if (buffer.size() <= sizeof CUT_LIST_END)
@@ -433,7 +433,7 @@ namespace
 	// The widgets of one editable row. An array of more than MAXIMUM_ARRAY_DRAG_COUNT elements takes several lines,
 	// each editing its own elements; an edit carries the whole field. The widgets work on a copy on the stack; a changed
 	// field is written into a reused row of `edits`.
-	void DrawEditableRow(const ui::InspectorRow& row, const unsigned char* address, u64 rootTypeId, ui::FieldEdits& edits)
+	void DrawEditableRow(const ui::InspectorRow& row, const u8* address, u64 rootTypeId, ui::FieldEdits& edits)
 	{
 		const u32 fieldByteCount = row.m_FieldType->m_Size * row.m_ElementCount;
 		const bool hasSeveralLines = fieldByteCount > MAXIMUM_EDITED_BYTES;
@@ -511,7 +511,7 @@ namespace ui
 			return "";
 		}
 
-		const unsigned char* address = static_cast<const unsigned char*>(object) + row.m_Offset;
+		const u8* address = static_cast<const u8*>(object) + row.m_Offset;
 
 		if (row.m_Container != reflect::ContainerType::NONE)
 		{
@@ -551,7 +551,7 @@ namespace ui
 	void ApplyFieldEdit(void* object, const ui::FieldEdit& edit, bool isForward)
 	{
 		const std::vector<u8>& bytes = isForward ? edit.m_NewBytes : edit.m_OldBytes;
-		std::memcpy(static_cast<unsigned char*>(object) + edit.m_Offset, bytes.data(), bytes.size());
+		std::memcpy(static_cast<u8*>(object) + edit.m_Offset, bytes.data(), bytes.size());
 	}
 
 	bool DrawInspector(std::span<const ui::InspectorRow> rows, const void* object, u64 rootTypeId, ui::FieldEdits& edits)
@@ -607,7 +607,7 @@ namespace ui
 				continue;
 			}
 
-			const unsigned char* address = static_cast<const unsigned char*>(object) + row.m_Offset;
+			const u8* address = static_cast<const u8*>(object) + row.m_Offset;
 			ImGui::PushID(row.m_FieldPath.c_str());
 			ImGui::AlignTextToFramePadding();
 			ImGui::TextUnformatted(row.m_Label.c_str());

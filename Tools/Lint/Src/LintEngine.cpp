@@ -29,6 +29,7 @@
 #include "FileIO.h"
 #include "LintCache.h"
 #include "ParallelFor.h"
+#include "ToolTypes.h"
 
 namespace prismlint
 {
@@ -36,13 +37,13 @@ namespace prismlint
 	{
 		// what a file is needed for; the bits are those of the `computed` mask of a cache record
 		// function_length, local_types, control_nesting
-		constexpr std::uint8_t NEEDS_FUNCTIONS = COMPUTED_FUNCTIONS;
-		constexpr std::uint8_t NEEDS_HOT = COMPUTED_HOT; // hot_containers
+		constexpr u8 NEEDS_FUNCTIONS = COMPUTED_FUNCTIONS;
+		constexpr u8 NEEDS_HOT = COMPUTED_HOT; // hot_containers
 		// acronym declarations (C++ files of [acronyms])
-		constexpr std::uint8_t NEEDS_ACRONYMS = COMPUTED_ACRONYMS;
+		constexpr u8 NEEDS_ACRONYMS = COMPUTED_ACRONYMS;
 		// nested_anonymous_namespaces (the .cpp files of its dirs)
-		constexpr std::uint8_t NEEDS_ANONYMOUS = COMPUTED_ANONYMOUS;
-		constexpr std::uint8_t NEEDS_HEADER_COMMENT = COMPUTED_HEADER_COMMENT;
+		constexpr u8 NEEDS_ANONYMOUS = COMPUTED_ANONYMOUS;
+		constexpr u8 NEEDS_HEADER_COMMENT = COMPUTED_HEADER_COMMENT;
 		constexpr std::string_view CODEFORMAT_FILE_NAME = ".codeformat";
 		constexpr std::string_view ANONYMOUS_SUFFIX = ".cpp";
 		constexpr std::string_view ANONYMOUS_NAMESPACE_LINE = "anonymous namespaces: ";
@@ -79,13 +80,13 @@ namespace prismlint
 		struct FileTable
 		{
 			std::vector<std::string> m_Paths;
-			std::vector<std::uint8_t> m_Needs;
+			std::vector<u8> m_Needs;
 			std::vector<FileStamp> m_Stamps; // per file: (mtime, size) from the directory listing
 			// per file: selected regex positions that scan it
-			std::vector<std::vector<std::uint16_t>> m_RegexRules;
-			std::unordered_map<std::string, std::uint32_t> m_Index;
+			std::vector<std::vector<u16>> m_RegexRules;
+			std::unordered_map<std::string, u32> m_Index;
 
-			std::uint32_t Add(const std::string& path, std::uint8_t needs, const FileStamp& stamp)
+			u32 Add(const std::string& path, u8 needs, const FileStamp& stamp)
 			{
 				const auto found = m_Index.find(path);
 
@@ -96,7 +97,7 @@ namespace prismlint
 					return found->second;
 				}
 
-				const auto index = static_cast<std::uint32_t>(m_Paths.size());
+				const auto index = static_cast<u32>(m_Paths.size());
 				m_Index.emplace(path, index);
 				m_Paths.push_back(path);
 				m_Needs.push_back(needs);
@@ -320,7 +321,7 @@ namespace prismlint
 				(
 					m_Walks.size(),
 					toolscommon::ResolveWorkerCount(0, m_Walks.size()),
-					[&](std::size_t i, unsigned)
+					[&](std::size_t i, u32)
 					{
 						std::sort(m_Walks[i].m_Files.begin(), m_Walks[i].m_Files.end());
 					}
@@ -477,13 +478,13 @@ namespace prismlint
 		{
 			Selection m_Selection;
 			FileTable m_Files;
-			std::vector<std::uint32_t> m_HotFiles;
-			std::vector<std::uint32_t> m_FunctionFiles;
-			std::vector<std::uint32_t> m_AcronymFiles;
-			std::vector<std::uint32_t> m_AnonymousFiles;
-			std::vector<std::uint32_t> m_HeaderCommentFiles;
+			std::vector<u32> m_HotFiles;
+			std::vector<u32> m_FunctionFiles;
+			std::vector<u32> m_AcronymFiles;
+			std::vector<u32> m_AnonymousFiles;
+			std::vector<u32> m_HeaderCommentFiles;
 			AnonymousNamespaceCheck m_AnonymousCheck;
-			std::vector<std::vector<std::uint32_t>> m_RegexFiles; // per selected regex position
+			std::vector<std::vector<u32>> m_RegexFiles; // per selected regex position
 			std::vector<CompiledRegex> m_Regex;
 			std::set<std::string> m_Filter;
 			bool m_HasFilter = false;
@@ -492,20 +493,20 @@ namespace prismlint
 			// the root as UTF-8 with forward slashes, no trailing slash: a file opens at root + '/' + path
 			std::string m_RootUTF8;
 			// --benchmark: nanoseconds the workers spent per step, summed (each worker adds its own at the end of a file)
-			mutable std::atomic<std::uint64_t> m_ReadNs{ 0 };
-			mutable std::atomic<std::uint64_t> m_AnonymousNs{ 0 };
-			mutable std::atomic<std::uint64_t> m_RulesNs{ 0 };
+			mutable std::atomic<u64> m_ReadNs{ 0 };
+			mutable std::atomic<u64> m_AnonymousNs{ 0 };
+			mutable std::atomic<u64> m_RulesNs{ 0 };
 		};
 
 		// The given file indices, biggest file first: the workers take them in this order, so the last files left for them are
 		// small ones and no worker is still reading a large one when the others are done.
-		std::vector<std::uint32_t> LargestFirst(const RunInputs& inputs, std::vector<std::uint32_t> order)
+		std::vector<u32> LargestFirst(const RunInputs& inputs, std::vector<u32> order)
 		{
 			std::stable_sort
 			(
 				order.begin(),
 				order.end(),
-				[&inputs](std::uint32_t a, std::uint32_t b)
+				[&inputs](u32 a, u32 b)
 				{
 					return inputs.m_Files.m_Stamps[a].m_Size > inputs.m_Files.m_Stamps[b].m_Size;
 				}
@@ -517,13 +518,12 @@ namespace prismlint
 		using Clock = std::chrono::steady_clock;
 		constexpr double NANOSECONDS_PER_MILLISECOND = 1e6;
 
-		std::uint64_t ElapsedNs(Clock::time_point since)
+		u64 ElapsedNs(Clock::time_point since)
 		{
-			return static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - since).count()
-			);
+			return static_cast<u64>(std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - since).count());
 		}
 
-		double ToMs(std::uint64_t nanoseconds)
+		double ToMs(u64 nanoseconds)
 		{
 			return static_cast<double>(nanoseconds) / NANOSECONDS_PER_MILLISECOND;
 		}
@@ -753,8 +753,8 @@ namespace prismlint
 			const std::vector<std::string>& dirs,
 			const std::vector<std::string>& suffixes,
 			const std::vector<std::string>& exemptParts,
-			std::uint8_t needs,
-			std::vector<std::uint32_t>& list,
+			u8 needs,
+			std::vector<u32>& list,
 			std::string& error
 		)
 		{
@@ -793,7 +793,7 @@ namespace prismlint
 
 			for (const ScannedFile& file : scanned)
 			{
-				const std::uint8_t needs = rule.m_ChecksDeclarations && IsCppFile(file.m_Path) ? NEEDS_ACRONYMS : 0;
+				const u8 needs = rule.m_ChecksDeclarations && IsCppFile(file.m_Path) ? NEEDS_ACRONYMS : 0;
 
 				if (!inputs.m_HasFilter || inputs.m_Filter.count(file.m_Path) != 0)
 				{
@@ -810,7 +810,7 @@ namespace prismlint
 			{
 				CompiledRegex& compiled = inputs.m_Regex.emplace_back();
 				compiled.m_Rule = &config.m_RegexRules[inputs.m_Selection.m_Regex[position]];
-				std::vector<std::uint32_t>& list = inputs.m_RegexFiles.emplace_back();
+				std::vector<u32>& list = inputs.m_RegexFiles.emplace_back();
 
 				try
 				{
@@ -829,11 +829,11 @@ namespace prismlint
 					return false;
 				}
 
-				const auto rulePosition = static_cast<std::uint16_t>(position);
+				const auto rulePosition = static_cast<u16>(position);
 
-				for (const std::uint32_t file : list)
+				for (const u32 file : list)
 				{
-					std::vector<std::uint16_t>& rules = inputs.m_Files.m_RegexRules[file];
+					std::vector<u16>& rules = inputs.m_Files.m_RegexRules[file];
 
 					// positions arrive in order, so a repeat of this rule is always the last entry
 					if (rules.empty() || rules.back() != rulePosition)
@@ -1061,12 +1061,7 @@ namespace prismlint
 				!(text[pos] == '\r' && pos + 1 < text.size() && text[pos + 1] == '\n');
 		}
 
-		void RunRegex(
-			const SourceFile& file,
-			const CompiledRegex& compiled,
-			std::vector<std::uint32_t>& lines,
-			std::string& error
-		)
+		void RunRegex(const SourceFile& file, const CompiledRegex& compiled, std::vector<u32>& lines, std::string& error)
 		{
 			const std::string& text = compiled.m_Rule->m_IsCodeOnly ? file.m_Code : file.m_Text;
 
@@ -1111,7 +1106,7 @@ namespace prismlint
 				}
 			}
 
-			std::vector<std::pair<std::string_view, std::uint32_t>> functions;
+			std::vector<std::pair<std::string_view, u32>> functions;
 
 			for (const FunctionDefinition& definition : definitions)
 			{
@@ -1176,12 +1171,12 @@ namespace prismlint
 			const LintConfig& config,
 			const RunOptions& options,
 			const RunInputs& inputs,
-			std::uint32_t index,
+			u32 index,
 			FileFindings& findings
 		)
 		{
-			const std::uint8_t needs = inputs.m_Files.m_Needs[index];
-			const std::vector<std::uint16_t>& regexRules = inputs.m_Files.m_RegexRules[index];
+			const u8 needs = inputs.m_Files.m_Needs[index];
+			const std::vector<u16>& regexRules = inputs.m_Files.m_RegexRules[index];
 
 			if (needs == 0 && regexRules.empty())
 			{
@@ -1223,7 +1218,7 @@ namespace prismlint
 			}
 
 			file.m_Text = NormalizeSource(bytes);
-			const std::uint8_t needsStructure = needs & (NEEDS_FUNCTIONS | NEEDS_ACRONYMS | NEEDS_ANONYMOUS);
+			const u8 needsStructure = needs & (NEEDS_FUNCTIONS | NEEDS_ACRONYMS | NEEDS_ANONYMOUS);
 
 			PrepareSource(file, needsStructure != 0);
 			inputs.m_RulesNs += ElapsedNs(stepStart);
@@ -1286,7 +1281,7 @@ namespace prismlint
 
 			findings.m_RegexLines.resize(inputs.m_Regex.size());
 
-			for (const std::uint16_t position : regexRules)
+			for (const u16 position : regexRules)
 			{
 				RunRegex(file, inputs.m_Regex[position], findings.m_RegexLines[position], findings.m_Error);
 			}
@@ -1324,8 +1319,8 @@ namespace prismlint
 			const std::string* m_Path = nullptr;
 			// qualified, with #N from the second definition of a name in one file; views the findings, or an owned name
 			std::string_view m_Name;
-			std::int64_t m_Lines = 0;
-			std::uint32_t m_First = 0;
+			i64 m_Lines = 0;
+			u32 m_First = 0;
 			const std::vector<std::string>* m_LocalTypes = nullptr;
 			Nesting m_Nesting;
 		};
@@ -1340,7 +1335,7 @@ namespace prismlint
 			std::vector<FunctionRow> rows;
 			std::size_t total = 0;
 
-			for (const std::uint32_t file : inputs.m_FunctionFiles)
+			for (const u32 file : inputs.m_FunctionFiles)
 			{
 				total += findings[file].m_Functions.size();
 			}
@@ -1348,7 +1343,7 @@ namespace prismlint
 			rows.reserve(total);
 			std::unordered_map<std::string_view, int> seen;
 
-			for (const std::uint32_t file : inputs.m_FunctionFiles)
+			for (const u32 file : inputs.m_FunctionFiles)
 			{
 				const FileFindings& found = findings[file];
 				seen.clear();
@@ -1366,7 +1361,7 @@ namespace prismlint
 						row.m_Name = owned.emplace_back(name + std::string(DUPLICATE_MARK) + std::to_string(count));
 					}
 
-					row.m_Lines = static_cast<std::int64_t>(fact.m_LastLine) - fact.m_FirstLine + 1;
+					row.m_Lines = static_cast<i64>(fact.m_LastLine) - fact.m_FirstLine + 1;
 					row.m_First = fact.m_FirstLine;
 					row.m_LocalTypes = &fact.m_LocalTypes;
 					row.m_Nesting = fact.m_Nesting;
@@ -1392,7 +1387,7 @@ namespace prismlint
 			// below every byte of a path or a name
 			static constexpr char KEY_SEPARATOR = 1;
 
-			explicit KeyTable(const std::map<PathKey, std::int64_t>& ordered)
+			explicit KeyTable(const std::map<PathKey, i64>& ordered)
 			{
 				m_Keys.reserve(ordered.size());
 				m_Values.reserve(ordered.size());
@@ -1417,7 +1412,7 @@ namespace prismlint
 				return *m_Keys[slot];
 			}
 
-			std::int64_t ValueAt(std::size_t slot) const
+			i64 ValueAt(std::size_t slot) const
 			{
 				return m_Values[slot];
 			}
@@ -1444,7 +1439,7 @@ namespace prismlint
 			}
 
 			std::vector<const PathKey*> m_Keys;
-			std::vector<std::int64_t> m_Values;
+			std::vector<i64> m_Values;
 			std::unordered_map<std::string, std::size_t> m_Slots;
 			mutable std::string m_Scratch;
 		};
@@ -1452,14 +1447,14 @@ namespace prismlint
 		RuleReport JudgeFunctionLength(
 			const RunInputs& inputs,
 			const std::vector<FunctionRow>& rows,
-			const std::map<PathKey, std::int64_t>& baseline,
-			std::int64_t maxLines
+			const std::map<PathKey, i64>& baseline,
+			i64 maxLines
 		)
 		{
 			RuleReport out;
 			const KeyTable table(baseline);
 			// the longest definition of each baseline row; -1: the function was not found
-			std::vector<std::int64_t> longest(table.Size(), -1);
+			std::vector<i64> longest(table.Size(), -1);
 
 			for (const FunctionRow& row : rows)
 			{
@@ -1523,9 +1518,9 @@ namespace prismlint
 			return out;
 		}
 
-		std::map<PathKey, std::int64_t> AllowanceMap(const std::vector<Allowance>& allowances)
+		std::map<PathKey, i64> AllowanceMap(const std::vector<Allowance>& allowances)
 		{
-			std::map<PathKey, std::int64_t> out;
+			std::map<PathKey, i64> out;
 
 			for (const Allowance& row : allowances)
 			{
@@ -1535,18 +1530,18 @@ namespace prismlint
 			return out;
 		}
 
-		std::int64_t AllowanceOf(const std::map<PathKey, std::int64_t>& allowed, const PathKey& key)
+		i64 AllowanceOf(const std::map<PathKey, i64>& allowed, const PathKey& key)
 		{
 			const auto found = allowed.find(key);
 
 			return found == allowed.end() ? 0 : found->second;
 		}
 
-		RuleReport JudgeLocalTypes(const std::vector<FunctionRow>& rows, const std::map<PathKey, std::int64_t>& allowed)
+		RuleReport JudgeLocalTypes(const std::vector<FunctionRow>& rows, const std::map<PathKey, i64>& allowed)
 		{
 			RuleReport out;
 			const KeyTable table(allowed);
-			std::vector<std::int64_t> counts(table.Size(), 0);
+			std::vector<i64> counts(table.Size(), 0);
 
 			for (const FunctionRow& row : rows)
 			{
@@ -1556,12 +1551,12 @@ namespace prismlint
 				}
 
 				const std::size_t slot = table.Find(*row.m_Path, row.m_Name);
-				const std::int64_t allowance = slot == KeyTable::NONE ? 0 : table.ValueAt(slot);
+				const i64 allowance = slot == KeyTable::NONE ? 0 : table.ValueAt(slot);
 
 				for (const std::string& typeName : *row.m_LocalTypes)
 				{
 					// a function without an allowance fails on its first local type
-					const std::int64_t count = slot == KeyTable::NONE ? 1 : ++counts[slot];
+					const i64 count = slot == KeyTable::NONE ? 1 : ++counts[slot];
 
 					if (count > allowance)
 					{
@@ -1580,17 +1575,17 @@ namespace prismlint
 		RuleReport JudgeNesting(
 			const RunInputs& inputs,
 			const std::vector<FunctionRow>& rows,
-			const std::map<PathKey, std::int64_t>& allowed,
-			std::int64_t maxDepth
+			const std::map<PathKey, i64>& allowed,
+			i64 maxDepth
 		)
 		{
 			RuleReport out;
 			const KeyTable table(allowed);
-			std::vector<std::int64_t> deepest(table.Size(), 0);
+			std::vector<i64> deepest(table.Size(), 0);
 
 			for (const FunctionRow& row : rows)
 			{
-				const std::int64_t depth = row.m_Nesting.m_Depth;
+				const i64 depth = row.m_Nesting.m_Depth;
 				const std::size_t slot = table.Find(*row.m_Path, row.m_Name);
 
 				if (slot != KeyTable::NONE)
@@ -1598,7 +1593,7 @@ namespace prismlint
 					deepest[slot] = std::max(deepest[slot], depth);
 				}
 
-				const std::int64_t allowance = slot == KeyTable::NONE ? 0 : table.ValueAt(slot);
+				const i64 allowance = slot == KeyTable::NONE ? 0 : table.ValueAt(slot);
 
 				if (depth > std::max(maxDepth, allowance))
 				{
@@ -1632,7 +1627,7 @@ namespace prismlint
 			const LintConfig& config,
 			const RunInputs& inputs,
 			const std::vector<FunctionRow>& rows,
-			const std::map<PathKey, std::int64_t>& baseline,
+			const std::map<PathKey, i64>& baseline,
 			RunReport& report
 		)
 		{
@@ -1678,9 +1673,9 @@ namespace prismlint
 
 			if (selection.m_Nesting)
 			{
-				const std::map<PathKey, std::int64_t> allowed = AllowanceMap(config.m_ControlNesting.m_Allowed);
+				const std::map<PathKey, i64> allowed = AllowanceMap(config.m_ControlNesting.m_Allowed);
 
-				std::uint32_t deepest = 0;
+				u32 deepest = 0;
 
 				for (const FunctionRow& row : rows)
 				{
@@ -1700,7 +1695,7 @@ namespace prismlint
 
 		bool ReadFunctionBaseline(
 			const std::filesystem::path& path,
-			std::map<PathKey, std::int64_t>& baseline,
+			std::map<PathKey, i64>& baseline,
 			BaselineLayout& layout,
 			std::string& error
 		)
@@ -1714,7 +1709,7 @@ namespace prismlint
 
 			for (const std::vector<std::string>& row : rows)
 			{
-				std::int64_t count = 0;
+				i64 count = 0;
 
 				if (!ParseBaselineCount(row[2], count))
 				{
@@ -1778,15 +1773,15 @@ namespace prismlint
 		}
 
 		// The longest definition of every function over the limit.
-		std::map<PathKey, std::int64_t> FunctionsOverLimit(const std::vector<FunctionRow>& rows, std::int64_t maxLines)
+		std::map<PathKey, i64> FunctionsOverLimit(const std::vector<FunctionRow>& rows, i64 maxLines)
 		{
-			std::map<PathKey, std::int64_t> current;
+			std::map<PathKey, i64> current;
 
 			for (const FunctionRow& row : rows)
 			{
 				if (row.m_Lines > maxLines)
 				{
-					std::int64_t& longest = current[PathKey(*row.m_Path, std::string(row.m_Name))];
+					i64& longest = current[PathKey(*row.m_Path, std::string(row.m_Name))];
 					longest = std::max(longest, row.m_Lines);
 				}
 			}
@@ -1795,9 +1790,9 @@ namespace prismlint
 		}
 
 		// The rows of a function baseline (name -> lines, all over maxLines), the longest function first.
-		std::string FunctionBaselineRows(const std::map<PathKey, std::int64_t>& rows, std::int64_t maxLines)
+		std::string FunctionBaselineRows(const std::map<PathKey, i64>& rows, i64 maxLines)
 		{
-			std::vector<std::pair<std::int64_t, PathKey>> sorted;
+			std::vector<std::pair<i64, PathKey>> sorted;
 
 			for (const auto& [key, lines] : rows)
 			{
@@ -1827,14 +1822,14 @@ namespace prismlint
 			return text;
 		}
 
-		std::string DefaultFunctionBaselineHeader(std::int64_t maxLines)
+		std::string DefaultFunctionBaselineHeader(i64 maxLines)
 		{
 			return std::string(FUNCTION_BASELINE_HEADER_FIRST) + std::to_string(maxLines) +
 				std::string(FUNCTION_BASELINE_HEADER_REST);
 		}
 
 		// The baseline file text of `rows`: the header, then the longest function first.
-		std::string FormatFunctionBaseline(const std::map<PathKey, std::int64_t>& rows, std::int64_t maxLines)
+		std::string FormatFunctionBaseline(const std::map<PathKey, i64>& rows, i64 maxLines)
 		{
 			return DefaultFunctionBaselineHeader(maxLines) + FunctionBaselineRows(rows, maxLines);
 		}
@@ -1881,7 +1876,7 @@ namespace prismlint
 			const RunOptions& options,
 			const std::vector<FunctionRow>& rows,
 			const BaselineLayout& layout,
-			std::map<PathKey, std::int64_t>& baseline,
+			std::map<PathKey, i64>& baseline,
 			std::string& error
 		)
 		{
@@ -1894,8 +1889,8 @@ namespace prismlint
 				return false;
 			}
 
-			const std::int64_t maxLines = config.m_FunctionLength.m_MaxLines;
-			std::map<PathKey, std::int64_t> kept;
+			const i64 maxLines = config.m_FunctionLength.m_MaxLines;
+			std::map<PathKey, i64> kept;
 
 			for (const auto& [key, lines] : FunctionsOverLimit(rows, maxLines))
 			{
@@ -1948,13 +1943,13 @@ namespace prismlint
 
 			std::set<AcronymKey> current;
 
-			for (const std::uint32_t file : inputs.m_AcronymFiles)
+			for (const u32 file : inputs.m_AcronymFiles)
 			{
 				const std::string& name = inputs.m_Files.m_Paths[file];
 
 				for (const AcronymFinding& item : AcronymFindingsOf(config.m_Acronyms, name, findings[file]))
 				{
-					current.emplace(name, item.m_Kind, item.m_Name);
+					current.emplace(name, item.m_Entity, item.m_Name);
 				}
 			}
 
@@ -1996,7 +1991,7 @@ namespace prismlint
 			std::set<AcronymKey> current;
 			std::size_t total = 0;
 
-			for (const std::uint32_t file : inputs.m_AcronymFiles)
+			for (const u32 file : inputs.m_AcronymFiles)
 			{
 				const std::string& path = inputs.m_Files.m_Paths[file];
 				const std::vector<AcronymFinding> found = AcronymFindingsOf(rule, path, findings[file]);
@@ -2005,16 +2000,13 @@ namespace prismlint
 
 				for (const AcronymFinding& item : found)
 				{
-					const AcronymKey key(path, item.m_Kind, item.m_Name);
+					const AcronymKey key(path, item.m_Entity, item.m_Name);
 					current.insert(key);
 
 					if (baseline.count(key) == 0)
 					{
-						out.m_Failures.push_back
-						(
-							path + ":" + std::to_string(item.m_Line) + ": " + item.m_Kind + " " + item.m_Name + ": " +
-							item.m_Problem
-						);
+						const std::string where = path + ":" + std::to_string(item.m_Line);
+						out.m_Failures.push_back(where + ": " + item.m_Entity + " " + item.m_Name + ": " + item.m_Problem);
 					}
 				}
 			}
@@ -2052,7 +2044,7 @@ namespace prismlint
 			RuleReport out;
 			std::vector<std::string> found;
 
-			for (const std::uint32_t file : inputs.m_HeaderCommentFiles)
+			for (const u32 file : inputs.m_HeaderCommentFiles)
 			{
 				if (findings[file].m_HasHeaderCommentViolation)
 				{
@@ -2060,13 +2052,13 @@ namespace prismlint
 				}
 			}
 
-			const std::int64_t maxUses = config.m_HeaderComment.m_MaxUses;
+			const i64 maxUses = config.m_HeaderComment.m_MaxUses;
 
-			if (found.size() > static_cast<std::size_t>(std::max<std::int64_t>(maxUses, 0)))
+			if (found.size() > static_cast<std::size_t>(std::max<i64>(maxUses, 0)))
 			{
 				out.m_Failures = found;
 			}
-			else if (found.size() < static_cast<std::size_t>(std::max<std::int64_t>(maxUses, 0)))
+			else if (found.size() < static_cast<std::size_t>(std::max<i64>(maxUses, 0)))
 			{
 				out.m_Notes.push_back
 				(
@@ -2115,15 +2107,15 @@ namespace prismlint
 
 			std::vector<std::string> found;
 
-			for (const std::uint32_t file : inputs.m_RegexFiles[position])
+			for (const u32 file : inputs.m_RegexFiles[position])
 			{
-				for (const std::uint32_t line : findings[file].m_RegexLines[position])
+				for (const u32 line : findings[file].m_RegexLines[position])
 				{
 					found.push_back(inputs.m_Files.m_Paths[file] + ":" + std::to_string(line) + ": " + rule.m_Message);
 				}
 			}
 
-			const auto limit = static_cast<std::size_t>(std::max<std::int64_t>(rule.m_MaxUses, 0));
+			const auto limit = static_cast<std::size_t>(std::max<i64>(rule.m_MaxUses, 0));
 
 			if (found.size() > limit)
 			{
@@ -2160,7 +2152,7 @@ namespace prismlint
 			RunReport& report
 		)
 		{
-			std::map<PathKey, std::int64_t> caps;
+			std::map<PathKey, i64> caps;
 
 			for (const UseCap& cap : config.m_HotContainers.m_Caps)
 			{
@@ -2169,10 +2161,10 @@ namespace prismlint
 
 			RuleReport out;
 
-			for (const std::uint32_t file : inputs.m_HotFiles)
+			for (const u32 file : inputs.m_HotFiles)
 			{
 				const std::string& path = inputs.m_Files.m_Paths[file];
-				std::map<std::string, std::int64_t> seen;
+				std::map<std::string, i64> seen;
 
 				for (const ContainerUse& use : findings[file].m_ContainerUses)
 				{
@@ -2242,7 +2234,7 @@ namespace prismlint
 					std::to_string(row.m_Nesting.m_LineOffset) + "\t" + JoinTypes(*row.m_LocalTypes) + "\n";
 			}
 
-			for (const std::uint32_t file : inputs.m_AcronymFiles)
+			for (const u32 file : inputs.m_AcronymFiles)
 			{
 				const std::string& path = inputs.m_Files.m_Paths[file];
 				const std::string stem = FileStem(path);
@@ -2258,12 +2250,12 @@ namespace prismlint
 
 				for (const AcronymFinding& item : findings[file].m_Acronyms)
 				{
-					report.m_Output += "A\t" + path + "\t" + item.m_Kind + "\t" + item.m_Name + "\t" +
+					report.m_Output += "A\t" + path + "\t" + item.m_Entity + "\t" + item.m_Name + "\t" +
 						std::to_string(item.m_Line) + "\t" + item.m_Problem + "\n";
 				}
 			}
 
-			for (const std::uint32_t file : inputs.m_HotFiles)
+			for (const u32 file : inputs.m_HotFiles)
 			{
 				for (const ContainerUse& use : findings[file].m_ContainerUses)
 				{
@@ -2272,7 +2264,7 @@ namespace prismlint
 				}
 			}
 
-			for (const std::uint32_t file : inputs.m_AnonymousFiles)
+			for (const u32 file : inputs.m_AnonymousFiles)
 			{
 				if (findings[file].m_HasMovableAnonymous)
 				{
@@ -2301,9 +2293,9 @@ namespace prismlint
 			}
 
 			std::string listed;
-			std::int64_t count = 0;
+			i64 count = 0;
 
-			for (const std::uint32_t file : inputs.m_AnonymousFiles)
+			for (const u32 file : inputs.m_AnonymousFiles)
 			{
 				if (findings[file].m_HasMovableAnonymous)
 				{
@@ -2330,7 +2322,7 @@ namespace prismlint
 				}
 			}
 
-			const std::int64_t maxAllowed = config.m_AnonymousNamespaces.m_MaxAllowed;
+			const i64 maxAllowed = config.m_AnonymousNamespaces.m_MaxAllowed;
 			std::string line =
 				std::string(ANONYMOUS_NAMESPACE_LINE) + std::to_string(count) + " .cpp files have one inside a named namespace";
 
@@ -2363,7 +2355,7 @@ namespace prismlint
 		)
 		{
 			const Selection& selection = inputs.m_Selection;
-			std::map<PathKey, std::int64_t> functionBaseline;
+			std::map<PathKey, i64> functionBaseline;
 			std::set<AcronymKey> acronymBaseline;
 			BaselineLayout functionLayout;
 			BaselineLayout acronymLayout;
@@ -2472,7 +2464,7 @@ namespace prismlint
 
 		// A hash of every .codeformat the nested_anonymous_namespaces pass can read for the walked files: those in the walked folders and
 		// in every folder above them (the nearest one wins, searched upwards), by name and bytes.
-		std::uint64_t HashCodeFormatFiles(const std::filesystem::path& root, const TreeIndex& tree)
+		u64 HashCodeFormatFiles(const std::filesystem::path& root, const TreeIndex& tree)
 		{
 			std::error_code ignored;
 			const std::filesystem::path absoluteRoot = std::filesystem::absolute(root, ignored).lexically_normal();
@@ -2512,7 +2504,7 @@ namespace prismlint
 			}
 
 			constexpr std::string_view SEPARATOR("\0", 1);
-			std::uint64_t hash = FNV_OFFSET_BASIS;
+			u64 hash = FNV_OFFSET_BASIS;
 			std::string bytes;
 
 			for (const auto& [name, path] : found)
@@ -2528,10 +2520,10 @@ namespace prismlint
 		}
 
 		// The kind of findings the selection extracts from file `index`: what a cache record has to hold to stand for it.
-		std::uint8_t ComputedMask(const RunInputs& inputs, std::uint32_t index)
+		u8 ComputedMask(const RunInputs& inputs, u32 index)
 		{
-			const std::uint8_t needs = inputs.m_Files.m_Needs[index];
-			std::uint8_t mask = needs;
+			const u8 needs = inputs.m_Files.m_Needs[index];
+			u8 mask = needs;
 
 			if ((needs & NEEDS_FUNCTIONS) != 0)
 			{
@@ -2543,7 +2535,7 @@ namespace prismlint
 		}
 
 		// A file with no need beyond its name is not analysed (and not cached).
-		bool IsAnalysed(const RunInputs& inputs, std::uint32_t index)
+		bool IsAnalysed(const RunInputs& inputs, u32 index)
 		{
 			return inputs.m_Files.m_Needs[index] != 0 ||
 				!inputs.m_Files.m_RegexRules[index].empty();
@@ -2576,7 +2568,7 @@ namespace prismlint
 			}
 
 			CacheIdentity& identity = session.m_Identity;
-			identity.m_Protocol = static_cast<std::uint32_t>(PROTOCOL_VERSION);
+			identity.m_Protocol = static_cast<u32>(PROTOCOL_VERSION);
 			identity.m_ConfigHash = config.m_SourceHash;
 			identity.m_CodeFormatHash = inputs.m_Selection.m_Anonymous
 				? HashCodeFormatFiles(options.m_Root, inputs.m_Tree)
@@ -2588,28 +2580,24 @@ namespace prismlint
 
 		// Decodes the findings of every analysed file the cache answers into `findings`; returns the files that need a read and a
 		// parse (all of them without a cache).
-		std::vector<std::uint32_t> TakeCachedFindings(
-			const RunInputs& inputs,
-			CacheSession& session,
-			std::vector<FileFindings>& findings
-		)
+		std::vector<u32> TakeCachedFindings(const RunInputs& inputs, CacheSession& session, std::vector<FileFindings>& findings)
 		{
-			std::vector<std::uint32_t> missing;
+			std::vector<u32> missing;
 
-			for (std::uint32_t i = 0; i < findings.size(); ++i)
+			for (u32 i = 0; i < findings.size(); ++i)
 			{
 				if (!IsAnalysed(inputs, i))
 				{
 					continue;
 				}
 
-				const FindingsKind kind{ ComputedMask(inputs, i), inputs.m_Files.m_RegexRules[i] };
+				const FindingsSelection selection{ ComputedMask(inputs, i), inputs.m_Files.m_RegexRules[i] };
 				std::string_view record;
 
 				if (session.m_IsRead &&
 					session.m_Cache.Find(inputs.m_Files.m_Paths[i], inputs.m_Files.m_Stamps[i], record))
 				{
-					if (LintCache::Decode(record, kind, findings[i]))
+					if (LintCache::Decode(record, selection, findings[i]))
 					{
 						session.m_Records[i] = record;
 						++session.m_Hits;
@@ -2647,7 +2635,7 @@ namespace prismlint
 			std::vector<std::string_view> records;
 			records.reserve(findings.size());
 
-			for (std::uint32_t i = 0; i < findings.size(); ++i)
+			for (u32 i = 0; i < findings.size(); ++i)
 			{
 				if (!IsAnalysed(inputs, i))
 				{
@@ -2656,9 +2644,9 @@ namespace prismlint
 
 				if (session.m_Records[i].empty())
 				{
-					const FindingsKind kind{ ComputedMask(inputs, i), inputs.m_Files.m_RegexRules[i] };
+					const FindingsSelection selection{ ComputedMask(inputs, i), inputs.m_Files.m_RegexRules[i] };
 
-					EncodeRecord(encoded[i], inputs.m_Files.m_Paths[i], inputs.m_Files.m_Stamps[i], kind, findings[i]);
+					EncodeRecord(encoded[i], inputs.m_Files.m_Paths[i], inputs.m_Files.m_Stamps[i], selection, findings[i]);
 
 					session.m_Records[i] = encoded[i];
 				}
@@ -2670,7 +2658,7 @@ namespace prismlint
 		}
 	} // namespace
 
-	bool ParseBaselineCount(std::string_view field, std::int64_t& count)
+	bool ParseBaselineCount(std::string_view field, i64& count)
 	{
 		const char* const end = field.data() + field.size();
 		const std::from_chars_result parsed = std::from_chars(field.data(), end, count);
@@ -2719,30 +2707,30 @@ namespace prismlint
 
 		inputs.m_RootUTF8 = UTF8Root(options.m_Root);
 		const std::size_t fileCount = inputs.m_Files.m_Paths.size();
-		const std::uint64_t discoveryNs = ElapsedNs(discoveryStart);
+		const u64 discoveryNs = ElapsedNs(discoveryStart);
 
 		// files the cache answers are decoded; the rest are read and analysed on all cores
 		const Clock::time_point cacheStart = Clock::now();
 		CacheSession session;
 		OpenCache(config, options, inputs, session);
 		std::vector<FileFindings> findings(fileCount);
-		const std::vector<std::uint32_t> missing = TakeCachedFindings(inputs, session, findings);
-		const std::uint64_t cacheLoadNs = ElapsedNs(cacheStart);
+		const std::vector<u32> missing = TakeCachedFindings(inputs, session, findings);
+		const u64 cacheLoadNs = ElapsedNs(cacheStart);
 
 		const Clock::time_point analysisStart = Clock::now();
-		const unsigned workers = toolscommon::ResolveWorkerCount(options.m_Workers, missing.size());
-		const std::vector<std::uint32_t> order = LargestFirst(inputs, missing);
+		const u32 workers = toolscommon::ResolveWorkerCount(options.m_Workers, missing.size());
+		const std::vector<u32> order = LargestFirst(inputs, missing);
 		toolscommon::ParallelFor
 		(
 			order.size(),
 			workers,
-			[&](std::size_t position, unsigned)
+			[&](std::size_t position, u32)
 			{
 				AnalyseFile(config, options, inputs, order[position], findings[order[position]]);
 			}
 		);
 
-		const std::uint64_t analysisNs = ElapsedNs(analysisStart);
+		const u64 analysisNs = ElapsedNs(analysisStart);
 
 		for (const FileFindings& found : findings)
 		{
@@ -2756,7 +2744,7 @@ namespace prismlint
 
 		const Clock::time_point writeStart = Clock::now();
 		const bool isCacheSaved = SaveCache(options, inputs, findings, missing.size(), session);
-		const std::uint64_t cacheWriteNs = ElapsedNs(writeStart);
+		const u64 cacheWriteNs = ElapsedNs(writeStart);
 
 		report = RunReport{};
 		report.m_FileCount = fileCount;

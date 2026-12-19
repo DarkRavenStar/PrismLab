@@ -86,7 +86,7 @@ namespace
 			io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
 			io.DisplaySize = ImVec2(DISPLAY_WIDTH, DISPLAY_HEIGHT);
 			io.DeltaTime = SECONDS_PER_FRAME;
-			unsigned char* pixels = nullptr;
+			u8* pixels = nullptr;
 			int width = 0;
 			int height = 0;
 			// headless: build the atlas ourselves
@@ -580,7 +580,7 @@ TEST_CASE("OutlinerRowMenuRenamesAddsAChildAndMakesARoot")
 	ClickItem(frame, items, menu->GetID("Add child"), "Add child item");
 	CHECK(scene::NodeCount(panel.m_Scene) == 3);
 	scene::NodeRecord added;
-	REQUIRE(scene::GetNodeRecord(panel.m_Scene, panel.m_Active, added));
+	REQUIRE(scene::FindNodeRecord(panel.m_Scene, panel.m_Active, added));
 	CHECK(added.m_Name == "New node");
 	CHECK(scene::ParentOf(panel.m_Scene, panel.m_Active) == fixture.m_Arm);
 

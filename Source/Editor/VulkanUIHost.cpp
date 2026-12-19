@@ -443,7 +443,7 @@ namespace
 
 		render::VulkanPresentationHandles handles;
 
-		if (!render::GetVulkanPresentationHandles(*host.m_RenderDevice, handles))
+		if (!render::FindVulkanPresentationHandles(*host.m_RenderDevice, handles))
 		{
 			return false;
 		}
@@ -1302,14 +1302,14 @@ namespace
 
 namespace editor
 {
-	bool InitVulkanUIHost(editor::VulkanUIHost& host, SDL_Window* window, render::Device& device, bool disableVSync)
+	bool InitializeVulkanUIHost(editor::VulkanUIHost& host, SDL_Window* window, render::Device& device, bool disableVSync)
 	{
 		host = editor::VulkanUIHost{};
 		host.m_Window = window;
 		host.m_RenderDevice = &device;
 		host.m_DisableVSync = disableVSync;
 
-		if (window == nullptr || !render::GetVulkanPresentationHandles(device, host.m_Handles))
+		if (window == nullptr || !render::FindVulkanPresentationHandles(device, host.m_Handles))
 		{
 			CORE_LOG_ERROR("vulkan ui: render device has no native Vulkan presentation surface");
 
@@ -1367,7 +1367,7 @@ namespace editor
 
 		host.m_IsImGuiVulkanInitialized = true;
 		host.m_IsReady = true;
-		MARK_UNUSED(editor::InitVulkanCanvas
+		MARK_UNUSED(editor::InitializeVulkanCanvas
 		(
 			host.m_Canvas,
 			host.m_Handles.m_Instance,
@@ -1587,7 +1587,7 @@ namespace editor
 
 		if (!host.m_IsReady || !isCapturable)
 		{
-			const unsigned usage = static_cast<unsigned>(host.m_SwapchainUsage);
+			const u32 usage = static_cast<u32>(host.m_SwapchainUsage);
 			const int format = static_cast<int>(host.m_SwapchainFormat);
 			CORE_LOG_ERROR("vulkan ui: frames cannot be captured (usage 0x%x lacks TRANSFER_SRC, or format %d)", usage, format);
 

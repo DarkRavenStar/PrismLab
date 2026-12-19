@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <filesystem>
 #include <functional>
 #include <system_error>
@@ -395,7 +396,7 @@ namespace editor
 		{
 			graph::NodeRecord record;
 
-			if (graph::GetNode(document.Graph(), handle, &record) == graph::Error::NONE &&
+			if (graph::FindNodeRecord(document.Graph(), handle, &record) == graph::Error::NONE &&
 				record.m_Type < catalogue.Count())
 			{
 				describedSlots.push_back(handle.m_Index);
@@ -1079,10 +1080,24 @@ namespace editor
 		return BuildDocumentFromFile(file, LOADED_DOCUMENT_NAME, error, skippedLinkCount);
 	}
 
+	const editor::MaterialDocument* AsMaterialDocument(const editor::Workspace& workspace)
+	{
+		const editor::IDocument* document = workspace.m_Document.get();
+		const bool isMaterial = document != nullptr && std::strcmp(document->TypeName(), DOCUMENT_TYPE_MATERIAL) == 0;
+
+		return isMaterial ? static_cast<const editor::MaterialDocument*>(document) : nullptr;
+	}
+
+	editor::MaterialDocument* AsMaterialDocument(editor::Workspace& workspace)
+	{
+		const editor::Workspace& constWorkspace = workspace;
+
+		return const_cast<editor::MaterialDocument*>(AsMaterialDocument(constWorkspace));
+	}
+
 	bool CanSaveDocument(const editor::Workspace& workspace)
 	{
-		return workspace.m_Engine.m_Registry != nullptr &&
-			dynamic_cast<const editor::MaterialDocument*>(workspace.m_Document.get()) != nullptr;
+		return workspace.m_Engine.m_Registry != nullptr && AsMaterialDocument(workspace) != nullptr;
 	}
 
 	// Writes the undo tree beside the saved file, so the history survives a restart. The hash is of the document as saved: an edit
@@ -1134,7 +1149,7 @@ namespace editor
 
 	bool SaveDocumentToPath(editor::Workspace& workspace, const char* path)
 	{
-		const editor::MaterialDocument* document = dynamic_cast<const editor::MaterialDocument*>(workspace.m_Document.get());
+		const editor::MaterialDocument* document = AsMaterialDocument(workspace);
 
 		if (document == nullptr || workspace.m_Engine.m_Registry == nullptr)
 		{
@@ -1207,7 +1222,7 @@ namespace editor
 				editor::LogLevel::WARN,
 				"Open %s: %u link(s) were left out because the graph refuses them (type rule); saving would drop them",
 				path,
-				static_cast<unsigned>(skippedLinkCount)
+				static_cast<u32>(skippedLinkCount)
 			);
 		}
 
@@ -1541,7 +1556,7 @@ namespace editor
 				workspace,
 				editor::LogLevel::WARN,
 				"Recover: %u link(s) were left out (type rule); Save asks for a file name",
-				static_cast<unsigned>(skippedLinkCount)
+				static_cast<u32>(skippedLinkCount)
 			);
 
 			return true;

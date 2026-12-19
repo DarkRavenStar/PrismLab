@@ -183,14 +183,14 @@ namespace scene
 	u32 RowOf(SceneTables& scene, NodeHandle node);
 
 	// Handle of the node in `row` (the scene must be flushed).
-	NodeHandle HandleAt(const SceneTables& scene, u32 row);
+	[[nodiscard]] NodeHandle HandleAt(const SceneTables& scene, u32 row);
 
-	NodeHandle ParentOf(SceneTables& scene, NodeHandle node); // null for a root or a stale handle
+	[[nodiscard]] NodeHandle ParentOf(SceneTables& scene, NodeHandle node); // null for a root or a stale handle
 
 	// ------------------------------------------------------------------------------------------------ edits
 
 	// Returns false for a stale handle, leaving `out` unchanged.
-	bool GetNodeRecord(SceneTables& scene, NodeHandle node, NodeRecord& out);
+	bool FindNodeRecord(SceneTables& scene, NodeHandle node, NodeRecord& out);
 
 	// Writes name, local transform and visibility (the model links too); marks the row dirty.
 	bool SetNodeRecord(SceneTables& scene, NodeHandle node, const NodeRecord& record);

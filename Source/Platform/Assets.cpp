@@ -97,7 +97,7 @@ namespace platform
 			}
 
 			// Backslashes, drive colons and control characters would mean different things on different platforms.
-			if (character == '\\' || character == ':' || static_cast<unsigned char>(character) < 0x20)
+			if (character == '\\' || character == ':' || static_cast<u8>(character) < 0x20)
 			{
 				return false;
 			}

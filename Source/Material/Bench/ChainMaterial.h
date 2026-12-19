@@ -17,10 +17,10 @@ namespace material::bench
 	// A chain: uv -> texture -> (Multiply colour, MixColor, ...) repeated, plus float math on a side chain, into a surface.
 	inline void BuildChain(graph::Graph& g, const NodeCatalog& catalog, u32 nodeCount)
 	{
-		auto add = [&](const char* kind)
+		auto add = [&](const char* typeName)
 		{
 			graph::NodeHandle n;
-			AddMaterialNode(g, catalog, FindNodeType(catalog, kind), &n);
+			AddMaterialNode(g, catalog, FindNodeType(catalog, typeName), &n);
 
 			return n;
 		};

@@ -7,6 +7,7 @@
 #include <bit>
 #include <cmath>
 #include <cstring>
+#include <limits>
 #include <numbers>
 #include <string>
 #include <vector>
@@ -14,6 +15,7 @@
 #include "doctest/doctest.h"
 
 #include "Core/Arena.h"
+#include "Core/HalfFloat.h"
 #include "Core/TrackingAllocator.h"
 #include "Jobs/JobSystem.h"
 #include "Reflect/JSON.h"
@@ -648,6 +650,19 @@ TEST_CASE("PackedVertexKeepsDirectionsAndBitangentSigns")
 	CHECK(largestError < LARGEST_ALLOWED_ERROR_DEGREES);
 	CHECK(wrongSigns == 0);
 	CHECK(lostTangents == 0);
+}
+
+TEST_CASE("PackedVertexMapsANotANumberCoordinateToZero")
+{
+	constexpr f32 NOT_A_NUMBER = std::numeric_limits<f32>::quiet_NaN();
+	render::Vertex vertex;
+	vertex.m_Uv[0] = NOT_A_NUMBER;
+	vertex.m_Uv[1] = 0.5f;
+	const f32 tangent[render::MODEL_TANGENT_FLOATS] = { 1.0f, 0.0f, 0.0f, 1.0f };
+	const render::PackedVertex packed = render::PackVertex(vertex, nullptr, tangent);
+
+	CHECK(packed.m_Uv0[0] == core::FloatToHalf(0.0f));
+	CHECK(packed.m_Uv0[1] == core::FloatToHalf(0.5f));
 }
 
 TEST_CASE("PackedModelVerticesHoldEveryPrimitiveAndMarkWhatItLacks")

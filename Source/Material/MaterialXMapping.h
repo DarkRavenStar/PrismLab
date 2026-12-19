@@ -17,9 +17,9 @@ namespace material::mtlx
 
 	// What the catalogue says about one kind's MaterialX mapping: the node category and type, and the MaterialX names of its
 	// sockets, all read from the reflected `@node` record (`mtlx`, `mtlx_type`, `mtlx_inputs`, `mtlx_outputs`).
-	struct KindMapping
+	struct NodeTypeMapping
 	{
-		Form m_Form = Form::NONE; // NONE: the kind has no `mtlx` entry
+		Form m_Form = Form::NONE; // NONE: the node type has no `mtlx` entry
 		const char* m_Category = "";
 		const char* m_Type = "";
 		const NodeCatalog* m_Catalogue = nullptr;
@@ -33,10 +33,10 @@ namespace material::mtlx
 
 	// Borrows catalogue storage; keep it alive and unchanged while using the mapping and its socket names.
 	// An invalid or unmapped kind has form NONE; socket name access requires a valid kind and index.
-	KindMapping MappingFor(const NodeCatalog& catalogue, u32 kind);
+	NodeTypeMapping MappingFor(const NodeCatalog& catalogue, u32 nodeType);
 
 	// First kind with this code path, INVALID_TYPE when the catalogue has none.
-	u32 FindKindByForm(const NodeCatalog& catalogue, Form form);
+	u32 FindNodeTypeByForm(const NodeCatalog& catalogue, Form form);
 
 	// Names that tie a PrismLab convention to a MaterialX construct (documented in Docs/Modules/Material.md).
 	// helper nodes written beside a node carry this in their name

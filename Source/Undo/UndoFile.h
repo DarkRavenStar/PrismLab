@@ -23,7 +23,7 @@
 //            value type id (u64, 0 = none), field owner id (u64, 0 = none), field index (u32), field name hash (u64),
 //            path[PATH_CAPACITY], offset, old begin, old size, new begin, new size (u32 each)
 //   bytes:   the payload arena
-//   u64 checksum: core::Fnv1a64 of every byte before it
+//   u64 checksum: core::HashBytes64 (XXH3) of every byte before it; version 2 used core::Fnv1a64
 // The checksum finds accidental damage (a changed offset or payload would patch the wrong bytes); it is no protection
 // against a file made to do harm. A new field goes at the end of its record with a new UNDO_FILE_VERSION; a reader
 // reads its own version only and refuses every other one.
@@ -59,7 +59,7 @@ namespace undo
 {
 	// "PUDO" as a little-endian u32: the first four bytes of a file.
 	inline constexpr u32 UNDO_FILE_MAGIC = 0x4F445550;
-	inline constexpr u32 UNDO_FILE_VERSION = 2;
+	inline constexpr u32 UNDO_FILE_VERSION = 3;
 	// the checksum at the end of a file
 	inline constexpr u32 UNDO_FILE_CHECKSUM_BYTES = sizeof(u64);
 	// longest domain name a file may hold (a larger length is a damaged file)

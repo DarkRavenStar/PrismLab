@@ -292,7 +292,7 @@ namespace editor
 		ui::SocketRow row = tables.m_Sidecar.m_Sockets[socket.m_Index];
 		graph::SocketRecord record;
 
-		if (graph::GetSocket(tables.m_Graph, socket, &record) == graph::Error::NONE)
+		if (graph::FindSocketRecord(tables.m_Graph, socket, &record) == graph::Error::NONE)
 		{
 			row.m_TypeId = record.m_Type;
 		}
@@ -466,7 +466,7 @@ namespace editor
 		{
 			graph::LinkRecord record;
 
-			if (graph::GetLink(tables.m_Graph, handle, &record) == graph::Error::NONE)
+			if (graph::FindLinkRecord(tables.m_Graph, handle, &record) == graph::Error::NONE)
 			{
 				tables.m_View.m_Links.push_back(
 				{
@@ -1127,13 +1127,15 @@ namespace editor
 
 		for (u32 i = 0; i < tables.m_View.m_NodeHandles.size() && i < nodes.Size(); ++i)
 		{
-			if (nodes[i])
+			if (!nodes[i])
 			{
-				const u32 slot = tables.m_View.m_NodeHandles[i].m_Index;
-				const ui::NodeRow before = tables.m_Sidecar.m_Nodes[slot];
-				tables.m_Sidecar.m_Nodes[slot].m_Flags ^= flag;
-				RecordNodeRow(tables, slot, before);
+				continue;
 			}
+
+			const u32 slot = tables.m_View.m_NodeHandles[i].m_Index;
+			const ui::NodeRow before = tables.m_Sidecar.m_Nodes[slot];
+			tables.m_Sidecar.m_Nodes[slot].m_Flags ^= flag;
+			RecordNodeRow(tables, slot, before);
 		}
 
 		EndEditStep(tables);

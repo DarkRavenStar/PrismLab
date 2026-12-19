@@ -91,7 +91,7 @@ namespace
 				continue;
 			}
 
-			void* address = static_cast<unsigned char*>(object) + field.m_Offset;
+			void* address = static_cast<u8*>(object) + field.m_Offset;
 
 			// The help leaves transient fields out; the parser must agree and not write a runtime-only field.
 			if ((field.m_Flags & reflect::field_flags::TRANSIENT) != 0)
@@ -224,7 +224,7 @@ namespace
 	// comparisons below.
 	bool FitsInteger(reflect::TypeCode typeCode, u32 size, bool isNegative, unsigned long long magnitude)
 	{
-		const unsigned bits = size * 8;
+		const u32 bits = size * 8;
 
 		if (IsSignedType(typeCode))
 		{

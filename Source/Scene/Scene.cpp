@@ -734,7 +734,7 @@ namespace scene
 	}
 
 	// ------------------------------------------------------------------------------------------------ edits
-	bool GetNodeRecord(scene::SceneTables& scene, scene::NodeHandle node, NodeRecord& out)
+	bool FindNodeRecord(scene::SceneTables& scene, scene::NodeHandle node, NodeRecord& out)
 	{
 		const u32 row = RowOfNoFlush(scene.m_Runtime, node);
 

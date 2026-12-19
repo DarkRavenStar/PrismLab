@@ -19,6 +19,7 @@
 #include <vector>
 
 #include "CodeFormat.h"
+#include "ToolTypes.h"
 
 namespace prismlint
 {
@@ -55,7 +56,7 @@ namespace prismlint
 	// comments, literals and directives blanked, `braces` the offsets of its `{` and `}`. True means only that the codeformat pass
 	// has to decide (an anonymous namespace inside a named one's braces, or braces that do not balance). A superset of what the
 	// pass moves, so a file this rules out is never listed by it.
-	bool MayHaveNestedAnonymousNamespace(std::string_view code, const std::vector<std::uint32_t>& braces);
+	bool MayHaveNestedAnonymousNamespace(std::string_view code, const std::vector<u32>& braces);
 
 	// Turns on only the pass named `passName` and remembers `root`, which relative paths are taken from.
 	// False with `error` set for an unknown pass.

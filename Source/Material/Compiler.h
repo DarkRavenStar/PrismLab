@@ -27,8 +27,8 @@ namespace material
 {
 	enum class DiagnosticCode : u8
 	{
-		UNKNOWN_TYPE, // node kind is not a catalogue row
-		SOCKET_MISMATCH, // the node's sockets do not match its kind (count or type)
+		UNKNOWN_TYPE, // node type is not a catalogue row
+		SOCKET_MISMATCH, // the node's sockets do not match its type (count or type)
 		NO_OUTPUT, // no MaterialOutput node
 		MULTIPLE_OUTPUTS, // more than one MaterialOutput node
 		REQUIRED_INPUT_UNLINKED, // a surface input without a link

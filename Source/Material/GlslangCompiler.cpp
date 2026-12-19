@@ -125,7 +125,7 @@ namespace material
 			return;
 		}
 
-		std::vector<unsigned int> words;
+		std::vector<u32> words;
 		spv::SpvBuildLogger logger;
 		glslang::SpvOptions options;
 		options.disableOptimizer = true;

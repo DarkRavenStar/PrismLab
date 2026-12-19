@@ -854,11 +854,11 @@ namespace
 		// which fails on an existing one, so a folder that is not ours is never reused or deleted.
 		explicit TemporaryFolder(const char* name)
 		{
-			static unsigned counter = 0;
+			static u32 counter = 0;
 			const std::filesystem::path root = std::filesystem::temp_directory_path();
 			const auto token = std::chrono::steady_clock::now().time_since_epoch().count();
 
-			for (unsigned attempt = 0; attempt < 100; ++attempt)
+			for (u32 attempt = 0; attempt < 100; ++attempt)
 			{
 				const std::filesystem::path candidate =
 					root / (std::string(name) + "_" + std::to_string(token) + "_" + std::to_string(counter++));

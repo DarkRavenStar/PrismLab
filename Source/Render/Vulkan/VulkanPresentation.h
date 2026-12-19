@@ -24,7 +24,7 @@ namespace render
 	};
 
 	// Fills `handles` when `device` is on the native Vulkan backend with a live VkSurfaceKHR; false otherwise.
-	bool GetVulkanPresentationHandles(const Device& device, VulkanPresentationHandles& handles);
+	bool FindVulkanPresentationHandles(const Device& device, VulkanPresentationHandles& handles);
 
 	// Android destroys a window's native surface on every app switch and screen lock, which leaves the VkSurfaceKHR lost.
 	// Destroys the device's presentation surface; every swapchain made from it must be destroyed first.

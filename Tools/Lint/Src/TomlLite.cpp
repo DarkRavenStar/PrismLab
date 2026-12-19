@@ -8,17 +8,19 @@
 #include <limits>
 #include <utility>
 
+#include "ToolTypes.h"
+
 namespace prismlint
 {
 	namespace
 	{
 		constexpr int HEX_DIGITS_SHORT = 4; // \uXXXX
 		constexpr int HEX_DIGITS_LONG = 8; // \UXXXXXXXX
-		constexpr std::uint32_t UNICODE_MAX = 0x10FFFF;
+		constexpr u32 UNICODE_MAX = 0x10FFFF;
 		// UTF-16 surrogate halves: code points but not Unicode scalar values, which TOML escapes must be
-		constexpr std::uint32_t SURROGATE_FIRST = 0xD800;
-		constexpr std::uint32_t SURROGATE_LAST = 0xDFFF;
-		constexpr unsigned char FIRST_PRINTABLE = 0x20; // bytes below it are control characters
+		constexpr u32 SURROGATE_FIRST = 0xD800;
+		constexpr u32 SURROGATE_LAST = 0xDFFF;
+		constexpr u8 FIRST_PRINTABLE = 0x20; // bytes below it are control characters
 		constexpr int DECIMAL_BASE = 10;
 
 		bool IsBareKeyCharacter(char c)
@@ -51,7 +53,7 @@ namespace prismlint
 			return -1;
 		}
 
-		void AppendUTF8(std::string& out, std::uint32_t code)
+		void AppendUTF8(std::string& out, u32 code)
 		{
 			if (code < 0x80)
 			{
@@ -268,7 +270,7 @@ namespace prismlint
 			}
 
 			const int digits = c == 'u' ? HEX_DIGITS_SHORT : HEX_DIGITS_LONG;
-			std::uint32_t code = 0;
+			u32 code = 0;
 
 			for (int i = 0; i < digits; ++i)
 			{
@@ -279,7 +281,7 @@ namespace prismlint
 					return Fail("bad unicode escape");
 				}
 
-				code = code * 16 + static_cast<std::uint32_t>(value);
+				code = code * 16 + static_cast<u32>(value);
 				++m_Pos;
 			}
 
@@ -311,7 +313,7 @@ namespace prismlint
 			{
 				const char c = Peek();
 
-				if (c == '\n' || (static_cast<unsigned char>(c) < FIRST_PRINTABLE && c != '\t'))
+				if (c == '\n' || (static_cast<u8>(c) < FIRST_PRINTABLE && c != '\t'))
 				{
 					return Fail("unterminated string");
 				}
@@ -395,7 +397,7 @@ namespace prismlint
 			}
 
 			const std::size_t first = m_Pos;
-			std::int64_t number = 0;
+			i64 number = 0;
 
 			for (char c = Peek(); IsDigit(c) || (c == '_' && IsDigit(Peek(1))); c = Peek())
 			{
@@ -406,7 +408,7 @@ namespace prismlint
 					continue;
 				}
 
-				if (number > (std::numeric_limits<std::int64_t>::max() - (c - '0')) / DECIMAL_BASE)
+				if (number > (std::numeric_limits<i64>::max() - (c - '0')) / DECIMAL_BASE)
 				{
 					return Fail("integer out of range");
 				}

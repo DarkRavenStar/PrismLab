@@ -68,7 +68,7 @@ namespace
 		}
 	}
 
-	// FNV-1a 64 over the native bytes of `value`, continuing from `hash`.
+	// FNV-1a 64 over the native bytes of `value`, continuing from `hash` (8 bytes: the serial multiply chain is short).
 	u64 HashValue(u64 hash, u64 value)
 	{
 		return core::Fnv1a64(&value, sizeof value, hash);
@@ -93,7 +93,8 @@ namespace render
 		hash = HashValue(hash, static_cast<u64>(role));
 		hash = HashValue(hash, static_cast<u64>(format));
 		hash = HashValue(hash, static_cast<u64>(quality));
-		hash = core::Fnv1a64(rgba, static_cast<u64>(width) * height * 4, hash);
+		// the whole image: XXH3, not byte-serial FNV
+		hash = core::HashBytes64(rgba, static_cast<u64>(width) * height * 4, hash);
 
 		return hash;
 	}

@@ -854,7 +854,7 @@ namespace
 					{
 						char label[LABEL_BUFFER_BYTES];
 						const int written =
-							std::snprintf(label, sizeof(label), "%s%u", piece.c_str(), static_cast<unsigned>(r % 1000));
+							std::snprintf(label, sizeof(label), "%s%u", piece.c_str(), static_cast<u32>(r % 1000));
 
 						total += static_cast<u64>(written) + static_cast<u8>(label[1]);
 					}

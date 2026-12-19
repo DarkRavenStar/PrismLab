@@ -21,6 +21,8 @@ namespace core
 
 namespace
 {
+	constexpr u64 SCRATCH_TABLE_ALIGNMENT = 64; // one cache line
+
 	// Count scopes in every build so fiber waits can avoid switching while a scope is open.
 	thread_local u32 t_OpenScratchScopeCount = 0;
 
@@ -106,14 +108,16 @@ namespace core
 		slotCount = slotCount ? slotCount : 1;
 		const u64 count = static_cast<u64>(slotCount) * SCRATCH_ARENAS_PER_THREAD;
 		scratch.m_Allocator = tables;
-		scratch.m_Arenas = static_cast<Arena*>(Allocate(tables, sizeof(Arena) * count, alignof(Arena)));
+		// cache-line aligned: a thread writes the used and peak sizes of its own 64-byte rows on every scratch allocation, and the
+		// row of the thread next to it must not share the line
+		scratch.m_Arenas = static_cast<Arena*>(Allocate(tables, sizeof(Arena) * count, SCRATCH_TABLE_ALIGNMENT));
 
 		scratch.m_SlotOwners =
 			static_cast<ScratchSlotOwner*>(Allocate(tables, sizeof(ScratchSlotOwner) * slotCount, alignof(ScratchSlotOwner)));
 
 		if (!scratch.m_Arenas || !scratch.m_SlotOwners)
 		{
-			Free(tables, scratch.m_Arenas, sizeof(Arena) * count, alignof(Arena));
+			Free(tables, scratch.m_Arenas, sizeof(Arena) * count, SCRATCH_TABLE_ALIGNMENT);
 			Free(tables, scratch.m_SlotOwners, sizeof(ScratchSlotOwner) * slotCount, alignof(ScratchSlotOwner));
 
 			scratch = ScratchArenas{};
@@ -155,7 +159,7 @@ namespace core
 			DestroyArena(scratch.m_Arenas[i]);
 		}
 
-		Free(scratch.m_Allocator, scratch.m_Arenas, sizeof(Arena) * count, alignof(Arena));
+		Free(scratch.m_Allocator, scratch.m_Arenas, sizeof(Arena) * count, SCRATCH_TABLE_ALIGNMENT);
 
 		for (u32 i = 0; i < scratch.m_SlotCount; ++i)
 		{

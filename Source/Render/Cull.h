@@ -169,6 +169,19 @@ namespace render
 	// Row indices of the instances that draw in the view's pass and are inside the frustum, in row order.
 	void CullInstances(const InstanceTable& table, const CullView& view, std::vector<u32>& visibleRows);
 
+	// The DrawItem of one visible row: its sort key (camera distance normalised by `inverseFar`, pipeline, mesh, level of detail,
+	// material) and the row. BuildDrawItems and DrawItemSystem both call it, so the serial and the parallel path stay byte-equal.
+	// A stale or foreign material index falls back to slot 0 (the pool always allocates one) instead of reading past the pool.
+	DrawItem MakeDrawItem
+	(
+		const InstanceTable& table,
+		const MaterialTable& materials,
+		const CullView& view,
+		u32 pass,
+		f32 inverseFar,
+		u32 row
+	);
+
 	// One DrawItem per visible row, with its sort key.
 	void BuildDrawItems
 	(

@@ -732,7 +732,7 @@ namespace
 		scene::NodeRecord& record = panel.m_InspectorRecord;
 		const reflect::TypeInfo* type = panel.m_NodeRecordType;
 
-		if (type == nullptr || !scene::GetNodeRecord(panel.m_Scene, panel.m_Active, record))
+		if (type == nullptr || !scene::FindNodeRecord(panel.m_Scene, panel.m_Active, record))
 		{
 			ImGui::TextDisabled("Select a node to inspect it.");
 			panel.m_IsInspectorDragging = false;
@@ -891,7 +891,7 @@ namespace editor
 	{
 		scene::NodeRecord record;
 
-		if (!scene::GetNodeRecord(panel.m_Scene, node, record))
+		if (!scene::FindNodeRecord(panel.m_Scene, node, record))
 		{
 			return;
 		}

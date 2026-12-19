@@ -94,11 +94,11 @@ namespace
 		for (const graph::LinkHandle link : links)
 		{
 			graph::LinkRecord record;
-			graph::GetLink(g, link, &record);
+			graph::FindLinkRecord(g, link, &record);
 			graph::SocketRecord from;
 			graph::SocketRecord to;
-			graph::GetSocket(g, record.m_FromSocket, &from);
-			graph::GetSocket(g, record.m_ToSocket, &to);
+			graph::FindSocketRecord(g, record.m_FromSocket, &from);
+			graph::FindSocketRecord(g, record.m_ToSocket, &to);
 			edges.push_back({ from.m_Node.m_Index, to.m_Node.m_Index });
 		}
 

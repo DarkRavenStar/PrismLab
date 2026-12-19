@@ -27,7 +27,7 @@ namespace
 	constexpr u32 JSON_MAX_NESTING_DEPTH = 256;
 	constexpr u32 PRETTY_INDENT_SPACES = 2;
 	// Characters below this one (the ASCII control characters) appear in a JSON string only as escapes.
-	constexpr unsigned char FIRST_UNESCAPED_CHARACTER = 0x20;
+	constexpr u8 FIRST_UNESCAPED_CHARACTER = 0x20;
 	// A number up to this length is parsed from the stack; longer ones are copied to the heap.
 	constexpr size_t SHORT_NUMBER_BYTES = 64;
 
@@ -417,7 +417,7 @@ namespace reflect
 
 		for (size_t i = 0; i < value.size(); ++i)
 		{
-			const unsigned char c = static_cast<unsigned char>(value[i]);
+			const u8 c = static_cast<u8>(value[i]);
 
 			if (c >= FIRST_UNESCAPED_CHARACTER && c != '"' && c != '\\')
 			{
@@ -650,7 +650,7 @@ namespace reflect
 			size_t runEnd = r.m_Position;
 
 			while (runEnd < r.m_Text.size() && r.m_Text[runEnd] != '"' && r.m_Text[runEnd] != '\\' &&
-				   static_cast<unsigned char>(r.m_Text[runEnd]) >= FIRST_UNESCAPED_CHARACTER)
+				   static_cast<u8>(r.m_Text[runEnd]) >= FIRST_UNESCAPED_CHARACTER)
 			{
 				++runEnd;
 			}

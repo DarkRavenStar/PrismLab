@@ -50,7 +50,7 @@ namespace
 			const size_t after = at + declaration.size();
 
 			if (after >= text.size() ||
-				(text[after] != '_' && !std::isalnum(static_cast<unsigned char>(text[after]))))
+				(text[after] != '_' && !std::isalnum(static_cast<u8>(text[after]))))
 			{
 				return true;
 			}
@@ -80,12 +80,11 @@ namespace
 				}
 
 				const std::string offset = text.substr(comma + 2, lineEnd - comma - 2);
-				const bool startsWithNumber = !offset.empty() && std::isdigit(static_cast<unsigned char>(offset[0]));
+				const bool startsWithNumber = !offset.empty() && std::isdigit(static_cast<u8>(offset[0]));
 
 				const size_t plus = offset.find("+ ");
 				const bool addsNumber = plus != std::string::npos && plus + 2 < offset.size() &&
-					std::isdigit(static_cast<unsigned char>(offset[plus + 2])) &&
-					offset.find(" * BINDLESS_", plus) == std::string::npos;
+					std::isdigit(static_cast<u8>(offset[plus + 2])) && offset.find(" * BINDLESS_", plus) == std::string::npos;
 
 				if (startsWithNumber || addsNumber)
 				{

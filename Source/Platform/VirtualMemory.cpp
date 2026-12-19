@@ -109,7 +109,7 @@ namespace platform
 			return PlatformStatus::INVALID_ARGUMENT;
 		}
 
-		void* address = static_cast<unsigned char*>(region.m_Base) + offsetBytes;
+		void* address = static_cast<u8*>(region.m_Base) + offsetBytes;
 
 		return core::CommitVirtualMemory(address, sizeBytes) ? PlatformStatus::OK
 			: PlatformStatus::OUT_OF_MEMORY;
@@ -122,7 +122,7 @@ namespace platform
 			return PlatformStatus::INVALID_ARGUMENT;
 		}
 
-		void* address = static_cast<unsigned char*>(region.m_Base) + offsetBytes;
+		void* address = static_cast<u8*>(region.m_Base) + offsetBytes;
 
 		return core::DecommitVirtualMemory(address, sizeBytes) ? PlatformStatus::OK
 			: PlatformStatus::IO_ERROR;

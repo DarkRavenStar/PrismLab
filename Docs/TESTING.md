@@ -221,7 +221,7 @@ build/msvc/bin/Release/jobs_bench.exe
 | Model viewer | `prismlab_render --viewer grid --bench --instances 5000 --frames 600` | [the Render module page](Modules/Render.md) |
 | Other engine and editor benchmarks | `engine_core_container_bench`, `engine_core_log_bench`, `engine_core_simd_math_bench`, `engine_core_string_id_bench`, `engine_graph_bench`, `engine_graph_dod_parallel_bench`, `engine_reflect_bench_table` (with `ENGINE_REFLECT_BENCH=ON`), `prismlab_frame_graph_panel_bench`, `prismlab_render_dod_parallel_bench`, `prismlab_viewer_prepare_bench` | run the program; the module pages under [Modules](Modules/Core.md) and the pages above quote the numbers they have |
 | metagen | `metagen_bench` | [Metagen/BENCHMARKS.md](Metagen/BENCHMARKS.md) |
-| codeformat | `codeformat_bench` | [Tools/CodeFormat/Formatter/BENCHMARKS.md](../Tools/CodeFormat/Formatter/BENCHMARKS.md) |
+| codeformat | `codeformat_bench` | [CodeFormat/BENCHMARKS.md](CodeFormat/BENCHMARKS.md) |
 
 How to read the result pages:
 

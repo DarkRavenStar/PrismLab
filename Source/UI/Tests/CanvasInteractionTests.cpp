@@ -78,7 +78,7 @@ namespace
 			ImGuiIO& io = ImGui::GetIO();
 			io.IniFilename = nullptr;
 			io.DisplaySize = ImVec2(DISPLAY_WIDTH, DISPLAY_HEIGHT);
-			unsigned char* pixels = nullptr;
+			u8* pixels = nullptr;
 			int width = 0;
 			int height = 0;
 			// no renderer backend: the atlas is built here
@@ -2891,7 +2891,7 @@ TEST_CASE("HitGridReusesStorageAcrossSteadyRebuilds")
 {
 	HitScene scene;
 	scene.Prepare(288, 24, false, 1.0f, { .x = -50.0f, .y = -50.0f });
-	(void)ui::HitTestLink(scene.m_Grid, scene.m_Graph.View(), scene.m_Options, { .x = 400.0f, .y = 300.0f });
+	MARK_UNUSED(ui::HitTestLink(scene.m_Grid, scene.m_Graph.View(), scene.m_Options, { .x = 400.0f, .y = 300.0f }));
 
 	const void* const entries = scene.m_Grid.m_HitGrid.m_Entries.data();
 
@@ -2899,7 +2899,7 @@ TEST_CASE("HitGridReusesStorageAcrossSteadyRebuilds")
 	for (u32 i = 0; i < 50; ++i)
 	{
 		scene.BuildGrid();
-		(void)ui::HitTestLink(scene.m_Grid, scene.m_Graph.View(), scene.m_Options, { .x = 400.0f, .y = 300.0f });
+		MARK_UNUSED(ui::HitTestLink(scene.m_Grid, scene.m_Graph.View(), scene.m_Options, { .x = 400.0f, .y = 300.0f }));
 	}
 
 	CHECK(scene.m_Grid.m_HitGrid.m_Entries.data() == entries);
@@ -2987,7 +2987,7 @@ TEST_CASE("HitGridMicrobenchmarkAt200And2000Nodes")
 		const f64 socketGrid = time(scene.m_Grid, socketTest);
 		const f64 frameBrute = time(scene.m_Brute, frameTest);
 		const f64 frameGrid = time(scene.m_Grid, frameTest);
-		(void)linkTest(scene.m_Grid, points[0]); // builds the link layer once
+		MARK_UNUSED(linkTest(scene.m_Grid, points[0])); // builds the link layer once
 		const f64 linkBrute = time(scene.m_Brute, linkTest);
 		const f64 linkGrid = time(scene.m_Grid, linkTest);
 		const f64 buildMicroseconds = NanosecondsPerCall
@@ -3009,7 +3009,7 @@ TEST_CASE("HitGridMicrobenchmarkAt200And2000Nodes")
 											  {
 												  ui::InvalidateHitGrid(scene.m_Grid.m_HitGrid);
 												  scene.BuildGrid();
-												  (void)linkTest(scene.m_Grid, points[0]);
+												  MARK_UNUSED(linkTest(scene.m_Grid, points[0]));
 											  }
 										  ) *
 			0.001;

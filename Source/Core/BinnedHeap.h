@@ -5,7 +5,7 @@
 // pages. The free list of a class threads through its free blocks. Because every Free passes its size (Allocator.h),
 // the class is computed from the size: no block header, no pointer-to-span lookup.
 // USAGE:
-//   core::BinnedHeap heap;  core::InitBinnedHeap(heap);
+//   core::BinnedHeap heap;  core::InitializeBinnedHeap(heap);
 //   core::Allocator general = core::BinnedHeapAllocator(heap);       // thread-safe (one spin lock per size class)
 //   core::DestroyBinnedHeap(heap);                                   // returns every span to the OS
 // Alignment: up to 16 bytes for every size; larger alignments (up to the page size) round the request up to a power of
@@ -24,7 +24,14 @@ namespace core
 	inline constexpr u64 BINNED_HEAP_LARGEST_CLASS = 32768; // larger requests go to PageAllocator
 	inline constexpr u64 BINNED_HEAP_SPAN_SIZE = 64 * 1024; // the OS allocation granularity
 
-	struct BinnedHeapClass
+#if defined(_MSC_VER)
+#pragma warning(push)
+#pragma warning(disable : 4324) // "structure was padded due to alignment specifier": the padding is intentional
+#endif
+
+	// One cache line per class: the spin lock and free list of a class are written by whichever threads allocate in it, and
+	// neighbouring classes must not share the line.
+	struct alignas(64) BinnedHeapClass
 	{
 		void* m_FreeHead = nullptr; // freed blocks; each stores the next one in its first bytes
 		u8* m_SpanCursor = nullptr; // next never-used block in the class's newest span
@@ -45,8 +52,12 @@ namespace core
 		std::atomic<bool> m_IsSpanListLocked{ false };
 	};
 
+#if defined(_MSC_VER)
+#pragma warning(pop)
+#endif
+
 	// Call before obtaining allocations from a fresh heap.
-	void InitBinnedHeap(BinnedHeap& heap);
+	void InitializeBinnedHeap(BinnedHeap& heap);
 
 	// Releases all small-block spans; free large allocations and stop concurrent use before destroying the heap.
 	void DestroyBinnedHeap(BinnedHeap& heap);

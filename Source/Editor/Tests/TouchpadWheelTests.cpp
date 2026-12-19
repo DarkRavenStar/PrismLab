@@ -57,7 +57,7 @@ TEST_CASE("EditorWheelTotalsFollowImGuiConsumedEvents")
 	ImGuiIO& io = ImGui::GetIO();
 	io.IniFilename = nullptr;
 	io.DisplaySize = ImVec2(800.0f, 600.0f);
-	unsigned char* pixels = nullptr;
+	u8* pixels = nullptr;
 	int width = 0;
 	int height = 0;
 	io.Fonts->GetTexDataAsRGBA32(&pixels, &width, &height);

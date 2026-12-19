@@ -12,12 +12,13 @@
 #include "FastWalk.h"
 #include "FileIO.h"
 #include "LintCache.h"
+#include "ToolTypes.h"
 
 namespace prismlint
 {
 	namespace
 	{
-		enum class KeyKind : std::uint8_t
+		enum class KeyType : u8
 		{
 			String,
 			Integer,
@@ -30,7 +31,7 @@ namespace prismlint
 		struct KeySpec
 		{
 			std::string_view m_Name;
-			KeyKind m_Kind;
+			KeyType m_Type;
 			bool m_IsRequired;
 		};
 
@@ -44,89 +45,89 @@ namespace prismlint
 		// Per table: the required keys first, then the optional ones, each in Tools/lint.py SCHEMA order.
 		constexpr KeySpec ACRONYM_KEYS[] =
 		{
-			{ "preferred", KeyKind::Strings, true },
-			{ "scan_dirs", KeyKind::Strings, true },
-			{ "baseline", KeyKind::String, true },
-			{ "enabled", KeyKind::Boolean, false },
-			{ "check_filenames", KeyKind::Boolean, false },
-			{ "check_declarations", KeyKind::Boolean, false },
-			{ "exempt_parts", KeyKind::Strings, false },
+			{ "preferred", KeyType::Strings, true },
+			{ "scan_dirs", KeyType::Strings, true },
+			{ "baseline", KeyType::String, true },
+			{ "enabled", KeyType::Boolean, false },
+			{ "check_filenames", KeyType::Boolean, false },
+			{ "check_declarations", KeyType::Boolean, false },
+			{ "exempt_parts", KeyType::Strings, false },
 		};
 		constexpr KeySpec FUNCTION_LENGTH_KEYS[] =
 		{
-			{ "max_lines", KeyKind::Integer, true },
-			{ "scan_dirs", KeyKind::Strings, true },
-			{ "suffixes", KeyKind::Strings, true },
-			{ "baseline", KeyKind::String, true },
-			{ "enabled", KeyKind::Boolean, false },
-			{ "exempt_parts", KeyKind::Strings, false },
+			{ "max_lines", KeyType::Integer, true },
+			{ "scan_dirs", KeyType::Strings, true },
+			{ "suffixes", KeyType::Strings, true },
+			{ "baseline", KeyType::String, true },
+			{ "enabled", KeyType::Boolean, false },
+			{ "exempt_parts", KeyType::Strings, false },
 		};
 		constexpr KeySpec CONTROL_NESTING_KEYS[] =
 		{
-			{ "max_depth", KeyKind::Integer, true },
-			{ "enabled", KeyKind::Boolean, false },
-			{ "allowed", KeyKind::AllowanceMap, false },
+			{ "max_depth", KeyType::Integer, true },
+			{ "enabled", KeyType::Boolean, false },
+			{ "allowed", KeyType::AllowanceMap, false },
 		};
 		constexpr KeySpec LOCAL_TYPES_KEYS[] =
 		{
-			{ "enabled", KeyKind::Boolean, false },
-			{ "allowed", KeyKind::AllowanceMap, false },
+			{ "enabled", KeyType::Boolean, false },
+			{ "allowed", KeyType::AllowanceMap, false },
 		};
 		constexpr KeySpec HOT_CONTAINERS_KEYS[] =
 		{
-			{ "dirs", KeyKind::Strings, true },
-			{ "suffixes", KeyKind::Strings, true },
-			{ "banned", KeyKind::Strings, true },
-			{ "enabled", KeyKind::Boolean, false },
-			{ "exempt_parts", KeyKind::Strings, false },
-			{ "max_uses", KeyKind::CapList, false },
+			{ "dirs", KeyType::Strings, true },
+			{ "suffixes", KeyType::Strings, true },
+			{ "banned", KeyType::Strings, true },
+			{ "enabled", KeyType::Boolean, false },
+			{ "exempt_parts", KeyType::Strings, false },
+			{ "max_uses", KeyType::CapList, false },
 		};
 		constexpr KeySpec ANONYMOUS_KEYS[] =
 		{
-			{ "dirs", KeyKind::Strings, true },
-			{ "pass_name", KeyKind::String, true },
-			{ "max_allowed", KeyKind::Integer, true },
-			{ "enabled", KeyKind::Boolean, false },
-			{ "exempt_parts", KeyKind::Strings, false },
+			{ "dirs", KeyType::Strings, true },
+			{ "pass_name", KeyType::String, true },
+			{ "max_allowed", KeyType::Integer, true },
+			{ "enabled", KeyType::Boolean, false },
+			{ "exempt_parts", KeyType::Strings, false },
 		};
 		constexpr KeySpec HEADER_COMMENT_KEYS[] =
 		{
-			{ "dirs", KeyKind::Strings, true },
-			{ "suffixes", KeyKind::Strings, true },
-			{ "enabled", KeyKind::Boolean, false },
-			{ "exempt_parts", KeyKind::Strings, false },
-			{ "max_uses", KeyKind::Integer, false },
+			{ "dirs", KeyType::Strings, true },
+			{ "suffixes", KeyType::Strings, true },
+			{ "enabled", KeyType::Boolean, false },
+			{ "exempt_parts", KeyType::Strings, false },
+			{ "max_uses", KeyType::Integer, false },
 		};
 		constexpr KeySpec FORMAT_KEYS[] =
 		{
-			{ "dirs", KeyKind::Strings, true },
-			{ "suffixes", KeyKind::Strings, true },
-			{ "skip_folders", KeyKind::Strings, true },
+			{ "dirs", KeyType::Strings, true },
+			{ "suffixes", KeyType::Strings, true },
+			{ "skip_folders", KeyType::Strings, true },
 		};
 		constexpr KeySpec REGEX_KEYS[] =
 		{
-			{ "id", KeyKind::String, true },
-			{ "dirs", KeyKind::Strings, true },
-			{ "pattern", KeyKind::String, true },
-			{ "message", KeyKind::String, true },
-			{ "enabled", KeyKind::Boolean, false },
-			{ "description", KeyKind::String, false },
-			{ "suffixes", KeyKind::Strings, false },
-			{ "exempt_parts", KeyKind::Strings, false },
-			{ "max_uses", KeyKind::Integer, false },
-			{ "code_only", KeyKind::Boolean, false },
+			{ "id", KeyType::String, true },
+			{ "dirs", KeyType::Strings, true },
+			{ "pattern", KeyType::String, true },
+			{ "message", KeyType::String, true },
+			{ "enabled", KeyType::Boolean, false },
+			{ "description", KeyType::String, false },
+			{ "suffixes", KeyType::Strings, false },
+			{ "exempt_parts", KeyType::Strings, false },
+			{ "max_uses", KeyType::Integer, false },
+			{ "code_only", KeyType::Boolean, false },
 		};
 		constexpr KeySpec ALLOWANCE_KEYS[] =
 		{
-			{ "max", KeyKind::Integer, true },
-			{ "reason", KeyKind::String, false },
+			{ "max", KeyType::Integer, true },
+			{ "reason", KeyType::String, false },
 		};
 		constexpr KeySpec CAP_KEYS[] =
 		{
-			{ "path", KeyKind::String, true },
-			{ "name", KeyKind::String, true },
-			{ "count", KeyKind::Integer, true },
-			{ "reason", KeyKind::String, false },
+			{ "path", KeyType::String, true },
+			{ "name", KeyType::String, true },
+			{ "count", KeyType::Integer, true },
+			{ "reason", KeyType::String, false },
 		};
 
 		constexpr std::string_view REGEX_TABLE = "regex_rules";
@@ -229,25 +230,25 @@ namespace prismlint
 				);
 		}
 
-		bool KindMatches(const TomlValue& value, KeyKind kind)
+		bool KeyTypeMatches(const TomlValue& value, KeyType keyType)
 		{
-			switch (kind)
+			switch (keyType)
 			{
-			case KeyKind::String: return value.m_Type == TomlType::String;
-			case KeyKind::Integer: return value.m_Type == TomlType::Integer;
-			case KeyKind::Boolean: return value.m_Type == TomlType::Boolean;
-			case KeyKind::Strings: return IsStringList(value);
+			case KeyType::String: return value.m_Type == TomlType::String;
+			case KeyType::Integer: return value.m_Type == TomlType::Integer;
+			case KeyType::Boolean: return value.m_Type == TomlType::Boolean;
+			case KeyType::Strings: return IsStringList(value);
 			default: return true;
 			}
 		}
 
-		std::string_view KindLabel(KeyKind kind)
+		std::string_view KeyTypeLabel(KeyType keyType)
 		{
-			switch (kind)
+			switch (keyType)
 			{
-			case KeyKind::String: return "str";
-			case KeyKind::Integer: return "int";
-			case KeyKind::Boolean: return "bool";
+			case KeyType::String: return "str";
+			case KeyType::Integer: return "int";
+			case KeyType::Boolean: return "bool";
 			default: return "list of strings";
 			}
 		}
@@ -261,9 +262,9 @@ namespace prismlint
 		);
 
 		// A table of tables (allowed = { "a:F" = { max = 1 } }) or an array of tables (max_uses = [{ ... }]).
-		void CheckNested(const std::string& where, const TomlValue& value, KeyKind kind, std::vector<std::string>& errors)
+		void CheckNested(const std::string& where, const TomlValue& value, KeyType keyType, std::vector<std::string>& errors)
 		{
-			const bool isMap = kind == KeyKind::AllowanceMap;
+			const bool isMap = keyType == KeyType::AllowanceMap;
 			const std::span<const KeySpec> keys =
 				isMap ? std::span<const KeySpec>(ALLOWANCE_KEYS)
 				: std::span<const KeySpec>(CAP_KEYS);
@@ -368,18 +369,17 @@ namespace prismlint
 			{
 				const KeySpec* key = FindKey(keys, table.m_Keys[i]);
 				const bool isNested =
-					key != nullptr &&
-					(key->m_Kind == KeyKind::AllowanceMap || key->m_Kind == KeyKind::CapList);
+					key != nullptr && (key->m_Type == KeyType::AllowanceMap || key->m_Type == KeyType::CapList);
 
 				if (isNested)
 				{
-					CheckNested(where + "." + table.m_Keys[i], table.m_Items[i], key->m_Kind, errors);
+					CheckNested(where + "." + table.m_Keys[i], table.m_Items[i], key->m_Type, errors);
 				}
-				else if (key != nullptr && !KindMatches(table.m_Items[i], key->m_Kind))
+				else if (key != nullptr && !KeyTypeMatches(table.m_Items[i], key->m_Type))
 				{
 					errors.push_back
 					(
-						where + "." + table.m_Keys[i] + " must be a " + std::string(KindLabel(key->m_Kind)) + ", not " +
+						where + "." + table.m_Keys[i] + " must be a " + std::string(KeyTypeLabel(key->m_Type)) + ", not " +
 						Describe(table.m_Items[i])
 					);
 				}
@@ -558,7 +558,7 @@ namespace prismlint
 			return value != nullptr ? value->m_String : std::string();
 		}
 
-		std::int64_t ReadInteger(const TomlValue& table, std::string_view key, std::int64_t fallback)
+		i64 ReadInteger(const TomlValue& table, std::string_view key, i64 fallback)
 		{
 			const TomlValue* value = table.Find(key);
 

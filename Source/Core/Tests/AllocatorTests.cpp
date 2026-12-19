@@ -4,6 +4,7 @@
 // and the same heap tests on every general-purpose heap (CRT, mimalloc, BinnedHeap, HeapAllocator).
 
 #include <atomic>
+#include <cstdint>
 #include <cstring>
 #include <thread>
 
@@ -484,6 +485,87 @@ TEST_CASE("TrackingOverArenaKeepsInPlaceResize")
 	core::DestroyArena(arena);
 }
 
+namespace
+{
+	// Wraps the heap and remembers the size and alignment of every live block, so a Free that passes other values than the
+	// Allocate did (which the CRT path turns into a free of the wrong kind) is counted.
+	struct FreeMatchChecker
+	{
+		static constexpr u32 MAX_BLOCKS = 16;
+		void* m_Block[MAX_BLOCKS] = {};
+		u64 m_Size[MAX_BLOCKS] = {};
+		u64 m_Alignment[MAX_BLOCKS] = {};
+		u32 m_Count = 0;
+		u32 m_MismatchCount = 0;
+	};
+
+	void* CheckerAllocate(void* context, u64 size, u64 alignment)
+	{
+		FreeMatchChecker& checker = *static_cast<FreeMatchChecker*>(context);
+		void* memory = core::Allocate(core::HeapAllocator(), size, alignment);
+
+		if (memory != nullptr && checker.m_Count < FreeMatchChecker::MAX_BLOCKS)
+		{
+			checker.m_Block[checker.m_Count] = memory;
+			checker.m_Size[checker.m_Count] = size;
+			checker.m_Alignment[checker.m_Count] = alignment;
+			++checker.m_Count;
+		}
+
+		return memory;
+	}
+
+	bool CheckerResize(void*, void*, u64, u64, u64)
+	{
+		return false;
+	}
+
+	void CheckerFree(void* context, void* memory, u64 size, u64 alignment)
+	{
+		FreeMatchChecker& checker = *static_cast<FreeMatchChecker*>(context);
+
+		for (u32 i = 0; i < checker.m_Count; ++i)
+		{
+			if (checker.m_Block[i] != memory)
+			{
+				continue;
+			}
+
+			if (checker.m_Size[i] != size || checker.m_Alignment[i] != alignment)
+			{
+				++checker.m_MismatchCount;
+			}
+
+			checker.m_Block[i] = nullptr;
+		}
+
+		core::Free(core::HeapAllocator(), memory, size, alignment);
+	}
+
+	constexpr core::AllocatorFunctions FREE_MATCH_FUNCTIONS =
+	{
+		.m_Allocate = CheckerAllocate,
+		.m_Resize = CheckerResize,
+		.m_Free = CheckerFree,
+	};
+} // namespace
+
+// Each thread writes the sizes of its own arena row on every scratch allocation; rows must not share a line with a neighbour.
+// The table is allocated 64-byte aligned, so it must be freed with that alignment too.
+TEST_CASE("ScratchArenaRowsStartOnACacheLine")
+{
+	constexpr std::uintptr_t CACHE_LINE_BYTES = 64;
+	FreeMatchChecker checker;
+	const core::Allocator allocator = { .m_Context = &checker, .m_Functions = &FREE_MATCH_FUNCTIONS };
+	core::ScratchArenas scratch;
+	REQUIRE(core::CreateScratchArenas(scratch, allocator, 3, 64ull << 20));
+	REQUIRE(checker.m_Count > 0);
+	CHECK(reinterpret_cast<std::uintptr_t>(scratch.m_Arenas) % CACHE_LINE_BYTES == 0);
+	CHECK(alignof(core::BinnedHeapClass) == CACHE_LINE_BYTES);
+	core::DestroyScratchArenas(scratch);
+	CHECK(checker.m_MismatchCount == 0);
+}
+
 TEST_CASE("OpenScratchScopesAreCountedInEveryBuild")
 {
 	core::ScratchArenas scratch;
@@ -826,7 +908,7 @@ namespace
 TEST_CASE("EveryHeapPassesTheSameTests")
 {
 	core::BinnedHeap binned;
-	core::InitBinnedHeap(binned);
+	core::InitializeBinnedHeap(binned);
 	const struct
 	{
 		const char* m_Name;
@@ -888,7 +970,7 @@ TEST_CASE("BinnedHeapClassTable")
 TEST_CASE("BinnedHeapCountsALargeBlockResizedInPlace")
 {
 	core::BinnedHeap binned;
-	core::InitBinnedHeap(binned);
+	core::InitializeBinnedHeap(binned);
 	const core::Allocator heap = core::BinnedHeapAllocator(binned);
 	// Both sizes take the same number of pages, with 4 KB and with 16 KB pages, so the block stays where it is.
 	constexpr u64 FIRST_SIZE = 40000;

@@ -124,7 +124,7 @@ namespace
 			io.IniFilename = nullptr;
 			io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
 			io.DisplaySize = ImVec2(DISPLAY_WIDTH, DISPLAY_HEIGHT);
-			unsigned char* pixels = nullptr;
+			u8* pixels = nullptr;
 			int width = 0;
 			int height = 0;
 			// headless: build the atlas ourselves

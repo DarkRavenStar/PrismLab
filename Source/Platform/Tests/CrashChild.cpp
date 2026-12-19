@@ -106,25 +106,25 @@ int main(int argumentCount, char** arguments)
 		return EXIT_NOT_INSTALLED;
 	}
 
-	const char* kind = arguments[2];
+	const char* scenario = arguments[2];
 
-	if (std::strcmp(kind, "access") == 0)
+	if (std::strcmp(scenario, "access") == 0)
 	{
 		CrashWithBadPointer();
 	}
-	else if (std::strcmp(kind, "abort") == 0)
+	else if (std::strcmp(scenario, "abort") == 0)
 	{
 		std::abort();
 	}
-	else if (std::strcmp(kind, "divide") == 0)
+	else if (std::strcmp(scenario, "divide") == 0)
 	{
 		CrashWithDivision();
 	}
-	else if (std::strcmp(kind, "stack") == 0)
+	else if (std::strcmp(scenario, "stack") == 0)
 	{
 		return static_cast<int>(RecurseForever(0));
 	}
-	else if (std::strcmp(kind, "thread") == 0)
+	else if (std::strcmp(scenario, "thread") == 0)
 	{
 		std::thread worker
 		(
@@ -139,12 +139,12 @@ int main(int argumentCount, char** arguments)
 		worker.join();
 	}
 #if !defined(_WIN32)
-	else if (std::strcmp(kind, "trap") == 0)
+	else if (std::strcmp(scenario, "trap") == 0)
 	{
 		CrashWithBreakpoint();
 	}
 #endif
-	else if (std::strcmp(kind, "exit") == 0)
+	else if (std::strcmp(scenario, "exit") == 0)
 	{
 		platform::UninstallCrashHandler(handler);
 

@@ -175,7 +175,7 @@ namespace
 		ImGuiIO& io = ImGui::GetIO();
 		io.IniFilename = nullptr;
 		io.DisplaySize = ImVec2(DISPLAY_WIDTH, DISPLAY_HEIGHT);
-		unsigned char* pixels = nullptr;
+		u8* pixels = nullptr;
 		int width = 0;
 		int height = 0;
 		// no renderer backend: the atlas is built here

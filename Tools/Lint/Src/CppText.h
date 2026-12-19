@@ -13,22 +13,24 @@
 #include <string_view>
 #include <vector>
 
+#include "ToolTypes.h"
+
 namespace prismlint
 {
 	// Python whitespace (str.isspace, \s) for ASCII: space, \t \n \v \f \r and the separators 0x1C-0x1F.
-	inline bool IsSpace(unsigned char c)
+	inline bool IsSpace(u8 c)
 	{
 		return c == ' ' || (c >= '\t' && c <= '\r') || (c >= 0x1C && c <= 0x1F);
 	}
 
 	// Python \w: letters, digits, underscore; any byte of a multi-byte UTF-8 character counts as a letter.
-	inline bool IsWord(unsigned char c)
+	inline bool IsWord(u8 c)
 	{
 		return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c >= 0x80;
 	}
 
 	// [A-Za-z_]: the first character of an identifier in the Python patterns.
-	inline bool IsIdentifierStart(unsigned char c)
+	inline bool IsIdentifierStart(u8 c)
 	{
 		return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_';
 	}
@@ -44,12 +46,12 @@ namespace prismlint
 		std::string m_Code; // m_Text with comments, string and character literals blanked to spaces
 		// m_Code with preprocessor directives (and their continuation lines) blanked
 		std::string m_Stripped;
-		std::vector<std::uint32_t> m_Newlines; // offsets of every '\n'
-		std::vector<std::uint32_t> m_Structure; // offsets of every { } ( ) ; of m_Stripped
-		std::vector<std::uint32_t> m_Braces; // offsets of every { } of m_Stripped
+		std::vector<u32> m_Newlines; // offsets of every '\n'
+		std::vector<u32> m_Structure; // offsets of every { } ( ) ; of m_Stripped
+		std::vector<u32> m_Braces; // offsets of every { } of m_Stripped
 
 		// 1-based line of a byte offset.
-		std::uint32_t LineOf(std::size_t offset) const;
+		u32 LineOf(std::size_t offset) const;
 	};
 
 	// The bytes of a file as Python's read_text gives them: CR LF and lone CR become LF; a leading byte order mark becomes
@@ -71,5 +73,5 @@ namespace prismlint
 	std::size_t MatchingBrace(const SourceFile& file, std::size_t open, std::size_t stop);
 
 	// Index of the first entry of a sorted offset array that is >= offset.
-	std::size_t FirstAtOrAfter(const std::vector<std::uint32_t>& offsets, std::size_t offset);
+	std::size_t FirstAtOrAfter(const std::vector<u32>& offsets, std::size_t offset);
 } // namespace prismlint

@@ -28,34 +28,34 @@ namespace
 		// the file as the plain element table; the MaterialX library writes it (MaterialXDocument.h)
 		material::mtlx::Document m_Document;
 		std::vector<std::string> m_Names; // by node
-		std::vector<material::mtlx::KindMapping> m_Mapping; // by node, form NONE = not written
+		std::vector<material::mtlx::NodeTypeMapping> m_Mapping; // by node, form NONE = not written
 		std::vector<u32> m_InputBase; // by node: first entry in m_IncomingLink
 		std::vector<u32> m_IncomingLink; // by input base + position: link index or NO_LINK
 	};
 
-	const material::mtlx::KindMapping& MappingOf(const Writer& writer, u32 node)
+	const material::mtlx::NodeTypeMapping& MappingOf(const Writer& writer, u32 node)
 	{
 		return writer.m_Mapping[node];
 	}
 
-	u32 KindOf(const Writer& writer, u32 node)
+	u32 NodeTypeOf(const Writer& writer, u32 node)
 	{
 		return writer.m_Description.m_Nodes[node].m_Type;
 	}
 
 	material::SocketType InputType(const Writer& writer, u32 node, u32 input)
 	{
-		return writer.m_Catalogue.m_Sockets.m_Type[writer.m_Catalogue.m_InputBegin[KindOf(writer, node)] + input];
+		return writer.m_Catalogue.m_Sockets.m_Type[writer.m_Catalogue.m_InputBegin[NodeTypeOf(writer, node)] + input];
 	}
 
 	material::SocketType OutputType(const Writer& writer, u32 node, u32 output)
 	{
-		return writer.m_Catalogue.m_Sockets.m_Type[writer.m_Catalogue.m_OutputBegin[KindOf(writer, node)] + output];
+		return writer.m_Catalogue.m_Sockets.m_Type[writer.m_Catalogue.m_OutputBegin[NodeTypeOf(writer, node)] + output];
 	}
 
-	material::DefaultType InputDefaultKind(const Writer& writer, u32 node, u32 input)
+	material::DefaultType InputDefaultType(const Writer& writer, u32 node, u32 input)
 	{
-		return writer.m_Catalogue.m_Sockets.m_DefaultType[writer.m_Catalogue.m_InputBegin[KindOf(writer, node)] + input];
+		return writer.m_Catalogue.m_Sockets.m_DefaultType[writer.m_Catalogue.m_InputBegin[NodeTypeOf(writer, node)] + input];
 	}
 
 	u32 IncomingLink(const Writer& writer, u32 node, u32 input)
@@ -159,9 +159,9 @@ namespace
 	// connections need identical types where PrismLab's graph broadcasts floats and treats colour and vec3 alike.
 	void EmitConversions(Writer& writer, u32 node)
 	{
-		const u32 kind = KindOf(writer, node);
+		const u32 nodeType = NodeTypeOf(writer, node);
 
-		for (u32 input = 0; input < writer.m_Catalogue.m_InputCount[kind]; ++input)
+		for (u32 input = 0; input < writer.m_Catalogue.m_InputCount[nodeType]; ++input)
 		{
 			const u32 linkIndex = IncomingLink(writer, node, input);
 
@@ -255,7 +255,7 @@ namespace
 			return;
 		}
 
-		if (InputDefaultKind(writer, node, input) == material::DefaultType::ATTRIBUTE)
+		if (InputDefaultType(writer, node, input) == material::DefaultType::ATTRIBUTE)
 		{
 			if (!attributeNode.empty())
 			{
@@ -357,7 +357,7 @@ namespace
 			WriteInput(writer, multiply, node, IMAGE_SCALE_INPUT, "in2");
 		}
 
-		const material::mtlx::KindMapping& mapping = MappingOf(writer, node);
+		const material::mtlx::NodeTypeMapping& mapping = MappingOf(writer, node);
 		const u32 image = OpenNode(writer, node, mapping.m_Category, mapping.m_Type);
 		AddTextInput
 		(
@@ -382,7 +382,7 @@ namespace
 		AddTextInput(writer, image, "filtertype", "string", "linear");
 	}
 
-	void WriteGeometryNode(Writer& writer, u32 node, const material::mtlx::KindMapping& mapping)
+	void WriteGeometryNode(Writer& writer, u32 node, const material::mtlx::NodeTypeMapping& mapping)
 	{
 		if (std::string_view(mapping.m_Category) == material::mtlx::VIEW_DIRECTION_CATEGORY)
 		{
@@ -397,7 +397,7 @@ namespace
 		AddTextInput(writer, element, "space", "string", "world");
 	}
 
-	void WriteCheckerNode(Writer& writer, u32 node, const material::mtlx::KindMapping& mapping)
+	void WriteCheckerNode(Writer& writer, u32 node, const material::mtlx::NodeTypeMapping& mapping)
 	{
 		// MaterialX paints the tile at the origin (even floor(u) + floor(v)) with color2: the dark one, as in Compiler.cpp.
 		EmitConversions(writer, node);
@@ -437,9 +437,9 @@ namespace
 		AddValueInput(writer, element, "uvoffset", material::SocketType::VEC2, {});
 	}
 
-	void WriteFresnelNode(Writer& writer, u32 node, const material::mtlx::KindMapping& mapping, u32 kind)
+	void WriteFresnelNode(Writer& writer, u32 node, const material::mtlx::NodeTypeMapping& mapping, u32 nodeType)
 	{
-		const u32 firstOutput = writer.m_Catalogue.m_InputBegin[kind];
+		const u32 firstOutput = writer.m_Catalogue.m_InputBegin[nodeType];
 		const std::string normalName = writer.m_Names[node] + material::mtlx::HELPER_MARK + "attr_normal";
 		const std::string viewName = writer.m_Names[node] + material::mtlx::HELPER_MARK + "attr_view";
 		EmitConversions(writer, node);
@@ -460,7 +460,7 @@ namespace
 		WriteInput(writer, element, node, 2, mapping.InputName(2), viewName);
 	}
 
-	void WriteSurfaceNode(Writer& writer, u32 node, const material::mtlx::KindMapping& mapping)
+	void WriteSurfaceNode(Writer& writer, u32 node, const material::mtlx::NodeTypeMapping& mapping)
 	{
 		// OpenPBR: emission = emission_luminance * emission_color, and the nodedef default for the luminance is 0,
 		// so it is always written as 1 (PrismLab's emission_color is the radiance itself).
@@ -478,8 +478,8 @@ namespace
 
 	void WriteNode(Writer& writer, u32 node)
 	{
-		const material::mtlx::KindMapping& mapping = MappingOf(writer, node);
-		const u32 kind = KindOf(writer, node);
+		const material::mtlx::NodeTypeMapping& mapping = MappingOf(writer, node);
+		const u32 nodeType = NodeTypeOf(writer, node);
 
 		switch (mapping.m_Form)
 		{
@@ -503,7 +503,7 @@ namespace
 			EmitConversions(writer, node);
 			const u32 element = OpenNode(writer, node, mapping.m_Category, mapping.m_Type);
 
-			for (u32 input = 0; input < writer.m_Catalogue.m_InputCount[kind]; ++input)
+			for (u32 input = 0; input < writer.m_Catalogue.m_InputCount[nodeType]; ++input)
 			{
 				WriteInput(writer, element, node, input, mapping.InputName(input));
 			}
@@ -521,7 +521,7 @@ namespace
 		}
 		case material::mtlx::Form::IMAGE: WriteImage(writer, node); break;
 		case material::mtlx::Form::CHECKER: WriteCheckerNode(writer, node, mapping); break;
-		case material::mtlx::Form::FRESNEL: WriteFresnelNode(writer, node, mapping, kind); break;
+		case material::mtlx::Form::FRESNEL: WriteFresnelNode(writer, node, mapping, nodeType); break;
 		case material::mtlx::Form::SURFACE: WriteSurfaceNode(writer, node, mapping); break;
 		case material::mtlx::Form::OUTPUT:
 		{
@@ -547,7 +547,7 @@ namespace
 	{
 		material::mtlx::Document& document = writer.m_Document;
 		const u32 root = document.m_Root;
-		const u32 fresnelKind = material::mtlx::FindKindByForm(writer.m_Catalogue, material::mtlx::Form::FRESNEL);
+		const u32 fresnelType = material::mtlx::FindNodeTypeByForm(writer.m_Catalogue, material::mtlx::Form::FRESNEL);
 		const u32 comment = material::mtlx::AddElement(document, root, material::mtlx::COMMENT_CATEGORY, "");
 		material::mtlx::SetAttribute
 		(
@@ -563,7 +563,7 @@ namespace
 			document,
 			definition,
 			"node",
-			material::mtlx::MappingFor(writer.m_Catalogue, fresnelKind).m_Category
+			material::mtlx::MappingFor(writer.m_Catalogue, fresnelType).m_Category
 		);
 
 		AddFloatInput(writer, definition, "ior", 1.5f);
@@ -664,9 +664,9 @@ namespace
 
 		for (u32 node = 0; node < nodeCount; ++node)
 		{
-			const u32 kind = description.m_Nodes[node].m_Type;
+			const u32 nodeType = description.m_Nodes[node].m_Type;
 
-			if (kind >= catalogue.Count())
+			if (nodeType >= catalogue.Count())
 			{
 				report.Add
 				(
@@ -677,17 +677,17 @@ namespace
 				return false;
 			}
 
-			writer.m_Names[node] = catalogue.m_Name[kind] + "_" + std::to_string(node);
-			writer.m_Mapping[node] = material::mtlx::MappingFor(catalogue, kind);
+			writer.m_Names[node] = catalogue.m_Name[nodeType] + "_" + std::to_string(node);
+			writer.m_Mapping[node] = material::mtlx::MappingFor(catalogue, nodeType);
 			writer.m_InputBase[node] = inputTotal;
-			inputTotal += catalogue.m_InputCount[kind];
+			inputTotal += catalogue.m_InputCount[nodeType];
 
 			if (writer.m_Mapping[node].m_Form == material::mtlx::Form::NONE)
 			{
 				report.Add
 				(
 					material::Severity::WARNING,
-					"node " + writer.m_Names[node] + " (" + catalogue.m_Name[kind] +
+					"node " + writer.m_Names[node] + " (" + catalogue.m_Name[nodeType] +
 						") has no MaterialX equivalent: not exported, links through it are cut"
 				);
 			}
@@ -768,7 +768,7 @@ namespace material
 		(
 			writer.m_Mapping.begin(),
 			writer.m_Mapping.end(),
-			[](const material::mtlx::KindMapping& mapping)
+			[](const material::mtlx::NodeTypeMapping& mapping)
 			{
 				return mapping.m_Form == material::mtlx::Form::FRESNEL;
 			}

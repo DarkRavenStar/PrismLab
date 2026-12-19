@@ -11,6 +11,7 @@
 
 #include "CppText.h"
 #include "SIMDScan.h"
+#include "ToolTypes.h"
 
 namespace prismlint::textmatch
 {
@@ -29,13 +30,13 @@ namespace prismlint::textmatch
 	// \b before `at` (the byte at `at` being a word character).
 	inline bool BoundaryBefore(std::string_view text, std::size_t at)
 	{
-		return at == 0 || !IsWord(static_cast<unsigned char>(text[at - 1]));
+		return at == 0 || !IsWord(static_cast<u8>(text[at - 1]));
 	}
 
 	// \b after a word that ends at `at`.
 	inline bool BoundaryAfter(std::string_view text, std::size_t at)
 	{
-		return at >= text.size() || !IsWord(static_cast<unsigned char>(text[at]));
+		return at >= text.size() || !IsWord(static_cast<u8>(text[at]));
 	}
 
 	// `word` at `at` followed by \b.
@@ -46,12 +47,12 @@ namespace prismlint::textmatch
 
 	inline bool IsSpaceAt(std::string_view text, std::size_t at)
 	{
-		return at < text.size() && IsSpace(static_cast<unsigned char>(text[at]));
+		return at < text.size() && IsSpace(static_cast<u8>(text[at]));
 	}
 
 	inline bool IsIdentifierStartAt(std::string_view text, std::size_t at)
 	{
-		return at < text.size() && IsIdentifierStart(static_cast<unsigned char>(text[at]));
+		return at < text.size() && IsIdentifierStart(static_cast<u8>(text[at]));
 	}
 
 	inline std::size_t SkipSpaces(std::string_view text, std::size_t at)
@@ -66,7 +67,7 @@ namespace prismlint::textmatch
 
 	inline std::size_t WordEnd(std::string_view text, std::size_t at)
 	{
-		while (at < text.size() && IsWord(static_cast<unsigned char>(text[at])))
+		while (at < text.size() && IsWord(static_cast<u8>(text[at])))
 		{
 			++at;
 		}

@@ -58,7 +58,7 @@ namespace
 
 		for (const material::Message& message : report.m_Messages)
 		{
-			std::fprintf(stderr, "%s: %s\n", SEVERITY_NAMES[static_cast<unsigned>(message.m_Severity)], message.m_Text.c_str());
+			std::fprintf(stderr, "%s: %s\n", SEVERITY_NAMES[static_cast<u32>(message.m_Severity)], message.m_Text.c_str());
 		}
 	}
 

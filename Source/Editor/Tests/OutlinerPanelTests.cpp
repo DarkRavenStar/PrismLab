@@ -93,7 +93,7 @@ TEST_CASE("OutlinerDrawsTheRowsInViewFromAKeptTree")
 	io.IniFilename = nullptr;
 	io.DisplaySize = ImVec2(DISPLAY_SIZE, DISPLAY_SIZE);
 	io.DeltaTime = SECONDS_PER_FRAME;
-	unsigned char* pixels = nullptr;
+	u8* pixels = nullptr;
 	int width = 0;
 	int height = 0;
 	// headless: build the atlas ourselves, no renderer backend
@@ -157,7 +157,7 @@ TEST_CASE("OutlinerVisibilityCheckboxTakesTheClick")
 	io.IniFilename = nullptr;
 	io.DisplaySize = ImVec2(DISPLAY_SIZE, DISPLAY_SIZE);
 	io.DeltaTime = SECONDS_PER_FRAME;
-	unsigned char* pixels = nullptr;
+	u8* pixels = nullptr;
 	int width = 0;
 	int height = 0;
 	// headless: build the atlas ourselves, no renderer backend
@@ -181,7 +181,7 @@ TEST_CASE("OutlinerVisibilityCheckboxTakesTheClick")
 	ClickAt(panel, ImVec2(checkboxLeft + checkboxHalfSize, (rect.m_MinY + rect.m_MaxY) * 0.5f));
 
 	scene::NodeRecord record;
-	REQUIRE(scene::GetNodeRecord(panel.m_Scene, node, record));
+	REQUIRE(scene::FindNodeRecord(panel.m_Scene, node, record));
 	CHECK(!record.m_IsVisible);
 	// the row under the checkbox did not take the click
 	CHECK(!scene::IsSelected(panel.m_Scene, node));
@@ -197,7 +197,7 @@ TEST_CASE("OutlinerInspectorDragWithAPauseIsOneUndoStep")
 	io.IniFilename = nullptr;
 	io.DisplaySize = ImVec2(DISPLAY_SIZE, DISPLAY_SIZE);
 	io.DeltaTime = SECONDS_PER_FRAME;
-	unsigned char* pixels = nullptr;
+	u8* pixels = nullptr;
 	int width = 0;
 	int height = 0;
 	// headless: build the atlas ourselves, no renderer backend
@@ -407,7 +407,7 @@ TEST_CASE("OutlinerFailedAddKeepsUndoHistory")
 	CHECK(editor::OutlinerAddNode(panel, staleParent, "child").m_Generation == 0);
 	REQUIRE(editor::OutlinerUndo(panel));
 	scene::NodeRecord record;
-	REQUIRE(scene::GetNodeRecord(panel.m_Scene, node, record));
+	REQUIRE(scene::FindNodeRecord(panel.m_Scene, node, record));
 	CHECK(record.m_Name == "first");
 }
 
@@ -420,7 +420,7 @@ TEST_CASE("OutlinerRefusesToTruncateALongUtf8Name")
 	CHECK(panel.m_Renaming.m_Generation == 0);
 	CHECK(!editor::OutlinerCommitRename(panel));
 	scene::NodeRecord record;
-	REQUIRE(scene::GetNodeRecord(panel.m_Scene, node, record));
+	REQUIRE(scene::FindNodeRecord(panel.m_Scene, node, record));
 	CHECK(record.m_Name == name);
 }
 
@@ -459,7 +459,7 @@ TEST_CASE("OutlinerLeavesAltHistoryKeysToTheWorkspace")
 	io.IniFilename = nullptr;
 	io.DisplaySize = ImVec2(DISPLAY_SIZE, DISPLAY_SIZE);
 	io.DeltaTime = SECONDS_PER_FRAME;
-	unsigned char* pixels = nullptr;
+	u8* pixels = nullptr;
 	int width = 0;
 	int height = 0;
 	// headless: build the atlas ourselves, no renderer backend
@@ -494,12 +494,12 @@ TEST_CASE("OutlinerLeavesAltHistoryKeysToTheWorkspace")
 
 	pressZ(true);
 	CHECK(!panel.m_IsHistoryKeyConsumed);
-	REQUIRE(scene::GetNodeRecord(panel.m_Scene, node, record));
+	REQUIRE(scene::FindNodeRecord(panel.m_Scene, node, record));
 	CHECK(record.m_Name == "second");
 
 	pressZ(false);
 	CHECK(panel.m_IsHistoryKeyConsumed);
-	REQUIRE(scene::GetNodeRecord(panel.m_Scene, node, record));
+	REQUIRE(scene::FindNodeRecord(panel.m_Scene, node, record));
 	CHECK(record.m_Name == "first");
 
 	ImGui::DestroyContext(context);
@@ -512,7 +512,7 @@ TEST_CASE("OutlinerDeleteWithCtrlOrAltDeletesNothing")
 	io.IniFilename = nullptr;
 	io.DisplaySize = ImVec2(DISPLAY_SIZE, DISPLAY_SIZE);
 	io.DeltaTime = SECONDS_PER_FRAME;
-	unsigned char* pixels = nullptr;
+	u8* pixels = nullptr;
 	int width = 0;
 	int height = 0;
 	// headless: build the atlas ourselves, no renderer backend
@@ -545,13 +545,13 @@ TEST_CASE("OutlinerDeleteWithCtrlOrAltDeletesNothing")
 	scene::NodeRecord record;
 
 	pressDeleteWith(ImGuiMod_Ctrl);
-	CHECK(scene::GetNodeRecord(panel.m_Scene, node, record));
+	CHECK(scene::FindNodeRecord(panel.m_Scene, node, record));
 	pressDeleteWith(ImGuiMod_Alt);
-	CHECK(scene::GetNodeRecord(panel.m_Scene, node, record));
+	CHECK(scene::FindNodeRecord(panel.m_Scene, node, record));
 
 	setKey(ImGuiKey_Delete, true);
 	setKey(ImGuiKey_Delete, false);
-	CHECK(!scene::GetNodeRecord(panel.m_Scene, node, record));
+	CHECK(!scene::FindNodeRecord(panel.m_Scene, node, record));
 
 	ImGui::DestroyContext(context);
 }

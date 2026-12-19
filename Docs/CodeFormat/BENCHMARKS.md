@@ -1,7 +1,7 @@
 # codeformat benchmarks
 
 This page is for anyone who changes the formatter and wants to know what a run costs and where the time goes.
-How the formatter works and how to use it: [Formatter.md](../../../Docs/CodeFormat/Formatter.md).
+How the formatter works and how to use it: [Formatter.md](Formatter.md).
 
 Summary (measured below): a typical 5-20 KB file takes 5-30 µs warm, the largest corpus file (96 KB) about 0.4 ms, and one edit in a 238 KB document takes about 27 µs with `codeformat --server`.
 
@@ -13,8 +13,8 @@ Setup of the measurements:
 - Machine: 28 hardware threads, Windows 11, Release builds, 2026-11-01.
 - Timings are warm: the workspace is reused and the text is in memory, the way an editor server would run them.
   The CLI adds process start and file IO on top.
-- Full table: [bench-output.txt](bench-output.txt) for the msvc build.
-  The clang-cl table is [bench-output-clang-cl.txt](bench-output-clang-cl.txt).
+- Full table: [bench-output.txt](../../Tools/CodeFormat/Formatter/bench-output.txt) for the msvc build.
+  The clang-cl table is [bench-output-clang-cl.txt](../../Tools/CodeFormat/Formatter/bench-output-clang-cl.txt).
 
 ## Results (min / median of 400 repetitions per file)
 
@@ -49,7 +49,7 @@ Setup of the measurements:
   Annotation (bracket matching and brace classification) takes most of the rest.
   The passes and emit are negligible on typical input.
 - **On-type speed:** `codeformat --server` keeps the token arrays per document and re-lexes only the damaged region.
-  The cost follows the edit, not the file (see [the formatter page](../../../Docs/CodeFormat/Formatter.md)).
+  The cost follows the edit, not the file (see [the formatter page](Formatter.md)).
 - **Parallel scaling:** the corpus runs 4x faster with the pool, not 28x.
   50 small files finish in 3 ms single-threaded, so thread start-up (about 20-30 µs each) and the largest file dominate.
   The pool pays off for hundreds of files.

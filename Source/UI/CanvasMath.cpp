@@ -282,7 +282,7 @@ namespace ui
 		}
 
 		// text[length] is the byte after the prefix: a continuation byte there means the cut splits a character
-		while (length > 0 && text[length] != '\0' && (static_cast<unsigned char>(text[length]) & 0xc0) == 0x80)
+		while (length > 0 && text[length] != '\0' && (static_cast<u8>(text[length]) & 0xc0) == 0x80)
 		{
 			--length;
 		}

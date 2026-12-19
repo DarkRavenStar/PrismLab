@@ -8,6 +8,7 @@
 #include <cstring>
 #include <limits>
 
+#include "Core/Assert.h"
 #include "Core/LibraryAllocators.h"
 
 #define ZSTD_STATIC_LINKING_ONLY  // ZSTD_createCCtx_advanced and ZSTD_customMem
@@ -124,7 +125,7 @@ namespace
 	// the plain size must be within the caller's maximum. Nothing is allocated here.
 	compress::Status CheckFrame(const void* frame, u64 frameSize, const compress::CompressOptions& options, FrameLayout& layout)
 	{
-		if (const compress::Status status = compress::GetDecompressedSize(frame, frameSize, layout.m_Size);
+		if (const compress::Status status = compress::FindDecompressedSize(frame, frameSize, layout.m_Size);
 			status != compress::Status::OK)
 		{
 			return status;
@@ -370,6 +371,7 @@ namespace compress
 		case compress::Status::NOT_A_FRAME: return "not a compressed frame";
 		case compress::Status::CORRUPT: return "corrupt frame";
 		case compress::Status::OUTPUT_TOO_LARGE: return "output larger than the caller allows";
+		case compress::Status::INPUT_TOO_LARGE: return "input needs more blocks than a frame can record";
 		}
 
 		return "?";
@@ -399,12 +401,14 @@ namespace compress
 
 	compress::Status Compress(const void* data, u64 size, const compress::CompressOptions& options, std::vector<u8>& out)
 	{
+		CORE_ASSERT(data != nullptr || size == 0); // a null pointer with a size is a caller bug
+
 		const u32 blockSize = std::clamp(options.m_BlockSize, compress::MIN_BLOCK_SIZE, compress::MAX_BLOCK_SIZE);
 		const u64 blockCount64 = BlockCountFor(size, blockSize);
 
 		if (blockCount64 > MAX_BLOCK_COUNT)
 		{
-			return compress::Status::CORRUPT; // would not be readable back; pick a larger block size
+			return compress::Status::INPUT_TOO_LARGE; // would not be readable back; pick a larger block size
 		}
 
 		const u32 blockCount = static_cast<u32>(blockCount64);
@@ -467,7 +471,7 @@ namespace compress
 		return AssembleFrame(size, blockSize, blockCount, slotBytes, scratch, compressedSizes, out);
 	}
 
-	compress::Status GetDecompressedSize(const void* frame, u64 frameSize, u64& size)
+	compress::Status FindDecompressedSize(const void* frame, u64 frameSize, u64& size)
 	{
 		const u8* bytes = static_cast<const u8*>(frame);
 

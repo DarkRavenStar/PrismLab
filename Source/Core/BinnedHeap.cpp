@@ -5,6 +5,7 @@
 
 #include "Core/BinnedHeap.h"
 
+#include <bit>
 #include <cstring>
 #include <new>
 
@@ -26,26 +27,15 @@ namespace
 
 	u32 FloorLog2(u64 value)
 	{
-		u32 result = 0;
-
-		while (value >>= 1)
-		{
-			++result;
-		}
-
-		return result;
+		// 0 gives 0, like the loop this replaced
+		return value == 0 ? 0u : static_cast<u32>(std::bit_width(value)) - 1u;
 	}
 
+	// The caller asserts the alignment is a power of two and the size is at most BINNED_HEAP_LARGEST_CLASS, so the value
+	// is at most 2^63, the largest power of two a u64 holds (bit_ceil is undefined above it).
 	u64 RoundUpToPowerOfTwo(u64 value)
 	{
-		u64 result = 1;
-
-		while (result < value)
-		{
-			result <<= 1;
-		}
-
-		return result;
+		return std::bit_ceil(value);
 	}
 
 	// Tells the CPU this is a spin loop (saves power, frees the hyper-thread sibling). The same instructions as
@@ -320,7 +310,7 @@ namespace core
 		return static_cast<u64>(CLASSES_PER_DOUBLING + quarter + 1) << (log2 - 2);
 	}
 
-	void InitBinnedHeap(BinnedHeap& heap)
+	void InitializeBinnedHeap(BinnedHeap& heap)
 	{
 		for (u32 i = 0; i < BINNED_HEAP_CLASS_COUNT; ++i)
 		{
@@ -358,11 +348,11 @@ namespace core
 	{
 		// Constructed in static storage on first use and never destroyed, so allocations made by other statics stay
 		// valid until the process exits (the C runtime heap behaves the same).
-		alignas(BinnedHeap) static unsigned char storage[sizeof(BinnedHeap)];
+		alignas(BinnedHeap) static u8 storage[sizeof(BinnedHeap)];
 		static BinnedHeap* const heap = []
 		{
 			BinnedHeap* created = new (storage) BinnedHeap;
-			InitBinnedHeap(*created);
+			InitializeBinnedHeap(*created);
 
 			return created;
 		}();

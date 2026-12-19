@@ -242,13 +242,15 @@ namespace editor
 
 		for (const InsertedValue& value : insertion.m_Values)
 		{
-			if (value.m_Node < rows.size() && value.m_Input < rows[value.m_Node].m_Inputs.size())
+			if (value.m_Node >= rows.size() || value.m_Input >= rows[value.m_Node].m_Inputs.size())
 			{
-				ui::SocketRow& input = rows[value.m_Node].m_Inputs[value.m_Input];
-				input.m_Value = value.m_Value;
-				input.m_Color = value.m_Color;
-				input.m_Vector = value.m_Vector;
+				continue;
 			}
+
+			ui::SocketRow& input = rows[value.m_Node].m_Inputs[value.m_Input];
+			input.m_Value = value.m_Value;
+			input.m_Color = value.m_Color;
+			input.m_Vector = value.m_Vector;
 		}
 
 		return rows;

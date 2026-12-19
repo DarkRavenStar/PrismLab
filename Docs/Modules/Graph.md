@@ -89,9 +89,9 @@ After a removal every copy of the handle fails `IsValid` and every call taking i
 ```cpp
 graph::IsValid(g, node);  graph::IsValid(g, socket);  graph::IsValid(g, link);
 graph::NodeCount(g);  graph::SocketCount(g);  graph::LinkCount(g);
-graph::NodeRecord n;   graph::GetNode(g, node, &n);      // n.m_Type, n.m_Parameter
-graph::SocketRecord s; graph::GetSocket(g, socket, &s);  // s.m_Node, s.m_Type, s.m_Direction, s.m_Position
-graph::LinkRecord l;   graph::GetLink(g, link, &l);      // l.m_FromSocket, l.m_ToSocket
+graph::NodeRecord n;   graph::FindNodeRecord(g, node, &n);      // n.m_Type, n.m_Parameter
+graph::SocketRecord s; graph::FindSocketRecord(g, socket, &s);  // s.m_Node, s.m_Type, s.m_Direction, s.m_Position
+graph::LinkRecord l;   graph::FindLinkRecord(g, link, &l);      // l.m_FromSocket, l.m_ToSocket
 std::vector<graph::NodeHandle> all; graph::ListNodes(g, all);   // also ListSockets, ListLinks; ascending index
 ```
 
@@ -211,7 +211,7 @@ The order of links inside a socket's adjacency list is not part of the state and
   - add a `std::vector` to `NodeTable`
   - resize it in `ResizeNodeColumns`
   - write it in `AddNode`
-  - add it to `NodeRecord` if undo must restore it, and then `GetNode`, `ReviveNodeRows` and `RemoveNode` copy it
+  - add it to `NodeRecord` if undo must restore it, and then `FindNodeRecord`, `ReviveNodeRows` and `RemoveNode` copy it
 - **A new undoable operation**, such as move node or set socket default:
   - add a `GraphOp` and its name in `GRAPH_OP_NAMES`
   - record its before/after records with `RecordGraphChange` in the edit function

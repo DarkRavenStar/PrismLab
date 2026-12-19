@@ -29,6 +29,8 @@ namespace
 
 	u32 BucketMask(const render::DescriptorSetCache& cache)
 	{
+		CORE_ASSERT(!cache.m_Buckets.empty()); // CreateDescriptorSetCache first
+
 		return static_cast<u32>(cache.m_Buckets.size()) - 1;
 	}
 
@@ -113,6 +115,8 @@ namespace render
 {
 	void CreateDescriptorSetCache(render::DescriptorSetCache& cache, u32 capacity)
 	{
+		// the bucket count is the next power of two of capacity * BUCKETS_PER_ROW, which must fit a u32
+		CORE_ASSERT(capacity <= (1u << 30) / BUCKETS_PER_ROW);
 		cache.m_Rows.assign(capacity, render::CachedSetRow{});
 		cache.m_Buckets.assign(std::bit_ceil(capacity * BUCKETS_PER_ROW), render::NO_CACHED_SET);
 		cache.m_FreeCachedSets.clear();

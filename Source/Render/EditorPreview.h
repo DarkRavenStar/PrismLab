@@ -93,7 +93,7 @@ namespace render
 		f32 m_RenderedYaw = -1.0f;
 		PreviewCamera m_RenderedCamera;
 		MeshShape m_RenderedShape = MeshShape::SPHERE;
-		u32 m_RenderedPipelineStamp = 0;
+		GraphicsPipelineHandle m_RenderedLitPipeline; // a new handle means a compile finished
 		u32 m_RenderCount = 0; // pictures rendered so far (tests, statistics)
 	};
 

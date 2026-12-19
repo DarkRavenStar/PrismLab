@@ -28,7 +28,7 @@ namespace
 TEST_CASE("RectOverlapGrid finds overlaps and only overlaps")
 {
 	auto grid = std::make_unique<ui::RectOverlapGrid>();
-	ui::InitRectOverlapGrid(*grid, GRID_AREA);
+	ui::InitializeRectOverlapGrid(*grid, GRID_AREA);
 	CHECK(ui::IsRectOverlapGridEmpty(*grid));
 	CHECK_FALSE(ui::DoesRectOverlapGrid(*grid, GRID_AREA));
 
@@ -46,7 +46,7 @@ TEST_CASE("RectOverlapGrid finds overlaps and only overlaps")
 TEST_CASE("RectOverlapGrid agrees with a brute-force test on a dense layout")
 {
 	auto grid = std::make_unique<ui::RectOverlapGrid>();
-	ui::InitRectOverlapGrid(*grid, GRID_AREA);
+	ui::InitializeRectOverlapGrid(*grid, GRID_AREA);
 	ui::Rect added[64];
 	u32 addedCount = 0;
 	u32 seed = 12345u;
@@ -77,7 +77,7 @@ TEST_CASE("RectOverlapGrid agrees with a brute-force test on a dense layout")
 TEST_CASE("RectOverlapGrid reset forgets every rectangle and a full grid refuses more")
 {
 	auto grid = std::make_unique<ui::RectOverlapGrid>();
-	ui::InitRectOverlapGrid(*grid, GRID_AREA);
+	ui::InitializeRectOverlapGrid(*grid, GRID_AREA);
 	REQUIRE(ui::AddRectToGrid(*grid, GRID_AREA));
 	CHECK(ui::DoesRectOverlapGrid(*grid, MakeTestRect(10.0f, 10.0f, 1.0f, 1.0f)));
 	ui::ResetRectOverlapGrid(*grid);

@@ -70,7 +70,7 @@ namespace editor
 		f32 m_OrbitAngle = 0.0f;
 		u32 m_FrameCount = 0;
 		f32 m_History[STRESS_HISTORY_LENGTH] = {}; // CPU ms per frame
-		u32 m_HistoryWriteIndex = 0;
+		u32 m_HistoryWriteIndex = 0; // next slot of m_History, always below STRESS_HISTORY_LENGTH (it wraps, never counts up)
 		f32 m_BuildMs = 0.0f; // time to build the scene
 	};
 

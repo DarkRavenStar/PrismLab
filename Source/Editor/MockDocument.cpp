@@ -654,11 +654,13 @@ namespace editor
 
 		for (u32 link : links)
 		{
-			if (link < isRemoved.size())
+			if (link >= isRemoved.size())
 			{
-				isRemoved[link] = 1;
-				hasRemovedLink = true;
+				continue;
 			}
+
+			isRemoved[link] = 1;
+			hasRemovedLink = true;
 		}
 
 		if (!hasRemovedLink)

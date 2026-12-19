@@ -62,6 +62,7 @@ namespace compress
 		NOT_A_FRAME, // wrong magic, or too short to hold the header
 		CORRUPT, // the header disagrees with the data, or a block does not decode to its size
 		OUTPUT_TOO_LARGE, // the frame is consistent but records more than CompressOptions::m_MaximumOutputBytes
+		INPUT_TOO_LARGE, // Compress only: the input needs more blocks than a frame can record; use a larger block size
 	};
 
 	const char* StatusName(Status status);
@@ -70,7 +71,7 @@ namespace compress
 	[[nodiscard]] Status Compress(const void* data, u64 size, const CompressOptions& options, std::vector<u8>& out);
 
 	// The uncompressed size recorded in the frame header (no decoding).
-	[[nodiscard]] Status GetDecompressedSize(const void* frame, u64 frameSize, u64& size);
+	[[nodiscard]] Status FindDecompressedSize(const void* frame, u64 frameSize, u64& size);
 
 	// `out` is resized to the recorded size and filled. m_BlockSize and m_Level of the options are ignored. The header is
 	// checked against the frame and against m_MaximumOutputBytes before anything is allocated. On any status but OK, `out`

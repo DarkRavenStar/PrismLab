@@ -368,7 +368,7 @@ namespace
 	// fork-join.
 	void StoreSlot(jobs::JobSlot& slot, const jobs::Job& job)
 	{
-		const unsigned char* bytes = reinterpret_cast<const unsigned char*>(&job);
+		const u8* bytes = reinterpret_cast<const u8*>(&job);
 
 		for (u32 i = 0; i < jobs::JOB_WORD_COUNT; ++i)
 		{
@@ -380,7 +380,7 @@ namespace
 
 	void LoadSlot(const jobs::JobSlot& slot, jobs::Job& job)
 	{
-		unsigned char* bytes = reinterpret_cast<unsigned char*>(&job);
+		u8* bytes = reinterpret_cast<u8*>(&job);
 
 		for (u32 i = 0; i < jobs::JOB_WORD_COUNT; ++i)
 		{
@@ -1830,11 +1830,16 @@ namespace jobs
 			t_RandomState = (system.m_StealSeed * 2654435761u + self) | 1u;
 		}
 
-		const u32 startVictimIndex = NextXorShift32(t_RandomState) % system.m_ScannedQueueCount;
+		// multiply-shift range reduction: a 32-bit divide per steal attempt costs more than the whole victim check
+		const u32 startVictimIndex =
+			static_cast<u32>((static_cast<u64>(NextXorShift32(t_RandomState)) * system.m_ScannedQueueCount) >> 32);
 
 		for (u32 k = 0; k < system.m_ScannedQueueCount; ++k)
 		{
-			const u32 victimIndex = (startVictimIndex + k) % system.m_ScannedQueueCount;
+			// startVictimIndex and k are both below the count, so one subtract wraps
+			const u32 wrappedIndex = startVictimIndex + k;
+			const u32 victimIndex =
+				wrappedIndex >= system.m_ScannedQueueCount ? wrappedIndex - system.m_ScannedQueueCount : wrappedIndex;
 
 			if (victimIndex == self)
 			{

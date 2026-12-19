@@ -76,7 +76,7 @@ namespace editor
 
 	// Creates the layouts, the descriptor pool and the pipelines for `colorFormat`. False (and the canvas keeps tessellating on the
 	// CPU) when a shader blob or a Vulkan object is missing.
-	bool InitVulkanCanvas
+	bool InitializeVulkanCanvas
 	(
 		VulkanCanvasRenderer& renderer,
 		VkInstance instance,

@@ -629,38 +629,40 @@ namespace render
 
 		for (u32 i = 0; i < slots; ++i)
 		{
-			if (core::IsSlotInUse(meshes.m_Pool.m_Slots, i))
+			if (!core::IsSlotInUse(meshes.m_Pool.m_Slots, i))
 			{
-				const render::MeshRecord& record = meshes.m_Pool.m_Items[i];
-				out[i].m_IndexCount = record.m_IndexCount;
-				out[i].m_FirstIndex = record.m_FirstIndex;
-				out[i].m_BaseVertex = record.m_BaseVertex;
-				out[i].m_IsValid = 1;
-				out[i].m_LodCount = record.m_LodCount;
+				continue;
+			}
 
-				// the levels not in use stay zero
-				u32* lodFirst[MAX_GPU_LOD_COUNT - 1] =
-				{
-					&out[i].m_Lod1FirstIndex,
-					&out[i].m_Lod2FirstIndex,
-					&out[i].m_Lod3FirstIndex,
-				};
+			const render::MeshRecord& record = meshes.m_Pool.m_Items[i];
+			out[i].m_IndexCount = record.m_IndexCount;
+			out[i].m_FirstIndex = record.m_FirstIndex;
+			out[i].m_BaseVertex = record.m_BaseVertex;
+			out[i].m_IsValid = 1;
+			out[i].m_LodCount = record.m_LodCount;
 
-				u32* lodCount[MAX_GPU_LOD_COUNT - 1] =
-				{
-					&out[i].m_Lod1IndexCount,
-					&out[i].m_Lod2IndexCount,
-					&out[i].m_Lod3IndexCount,
-				};
+			// the levels not in use stay zero
+			u32* lodFirst[MAX_GPU_LOD_COUNT - 1] =
+			{
+				&out[i].m_Lod1FirstIndex,
+				&out[i].m_Lod2FirstIndex,
+				&out[i].m_Lod3FirstIndex,
+			};
 
-				f32* lodError[MAX_GPU_LOD_COUNT - 1] = { &out[i].m_Lod1Error, &out[i].m_Lod2Error, &out[i].m_Lod3Error };
+			u32* lodCount[MAX_GPU_LOD_COUNT - 1] =
+			{
+				&out[i].m_Lod1IndexCount,
+				&out[i].m_Lod2IndexCount,
+				&out[i].m_Lod3IndexCount,
+			};
 
-				for (u32 k = 0; k < record.m_LodCount; ++k)
-				{
-					*lodFirst[k] = record.m_Lods[k].m_FirstIndex;
-					*lodCount[k] = record.m_Lods[k].m_IndexCount;
-					*lodError[k] = record.m_Lods[k].m_RelativeError;
-				}
+			f32* lodError[MAX_GPU_LOD_COUNT - 1] = { &out[i].m_Lod1Error, &out[i].m_Lod2Error, &out[i].m_Lod3Error };
+
+			for (u32 k = 0; k < record.m_LodCount; ++k)
+			{
+				*lodFirst[k] = record.m_Lods[k].m_FirstIndex;
+				*lodCount[k] = record.m_Lods[k].m_IndexCount;
+				*lodError[k] = record.m_Lods[k].m_RelativeError;
 			}
 		}
 	}

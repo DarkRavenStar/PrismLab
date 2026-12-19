@@ -19,7 +19,7 @@ TEST_CASE("StatsPanelDrawsAFrame")
 	ImGuiIO& io = ImGui::GetIO();
 	io.IniFilename = nullptr;
 	io.DisplaySize = ImVec2(640.0f, 480.0f);
-	unsigned char* pixels = nullptr;
+	u8* pixels = nullptr;
 	int width = 0;
 	int height = 0;
 	// headless: build the atlas ourselves, no renderer backend
@@ -75,7 +75,7 @@ TEST_CASE("StatsPanelListsFrameStatsFromTheRegistry")
 	ImGuiIO& io = ImGui::GetIO();
 	io.IniFilename = nullptr;
 	io.DisplaySize = ImVec2(640.0f, 480.0f);
-	unsigned char* pixels = nullptr;
+	u8* pixels = nullptr;
 	int width = 0;
 	int height = 0;
 	io.Fonts->GetTexDataAsRGBA32(&pixels, &width, &height);

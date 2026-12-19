@@ -19,3 +19,19 @@ if echo "$report" | grep -q "lower its max_uses"; then
 	exit 1
 fi
 python -IB Tools/format.py --staged --check || { echo "pre-commit: run python -IB Tools/format.py --staged, re-stage, commit again"; exit 1; }
+
+# 2026-12-20, design rule: the two warnings below do not block yet; a later change turns them into failures.
+# Tools are C++: a new .py file is reported (the existing ones shrink to launchers; scripting pipelines for golden tests and setup may stay).
+new_python=$(git diff --cached --name-only --diff-filter=A -- '*.py')
+[ -n "$new_python" ] && echo "pre-commit: warning: new Python file (tools are C++, design rule): $new_python"
+# Third-party code is used, never edited: a change under ThirdParty/ other than a submodule pointer bump is reported.
+edited_third_party=$(git diff --cached --raw -- ThirdParty | awk '$1 != ":160000" && $2 != "160000" { print $NF }')
+[ -n "$edited_third_party" ] && echo "pre-commit: warning: ThirdParty edited, not a submodule bump (design rule; a documented local patch needs its note in Docs/THIRD_PARTY_NOTICES.md): $edited_third_party"
+# design rule (generated files live in one disposable folder): a Python cache, a cloc cache or a pytest cache must not be committed.
+generated=$(git diff --cached --name-only --diff-filter=ACM | grep -E '(^|/)(__pycache__|\.cloc|\.pytest_cache)(/|$)|\.pyc$')
+if [ -n "$generated" ]; then
+	echo "$generated"
+	echo "pre-commit: generated files are staged: unstage them; caches belong in the ignored generated folder"
+	exit 1
+fi
+exit 0

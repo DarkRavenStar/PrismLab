@@ -207,7 +207,7 @@ namespace
 	void SealUndoFile(std::vector<u8>& file)
 	{
 		const std::size_t bodyBytes = file.size() - undo::UNDO_FILE_CHECKSUM_BYTES;
-		const u64 checksum = core::Fnv1a64(file.data(), bodyBytes);
+		const u64 checksum = core::HashBytes64(file.data(), bodyBytes);
 		std::memcpy(file.data() + bodyBytes, &checksum, sizeof(checksum));
 	}
 } // namespace
@@ -1685,7 +1685,7 @@ TEST_CASE("SavedHistoryRefusesAFileWithOneChangedByte")
 	}
 }
 
-TEST_CASE("ReflectedDiffRoundTripsEveryFieldKind")
+TEST_CASE("ReflectedDiffRoundTripsEveryFieldType")
 {
 	undo::UndoHistory history = undo::CreateHistory();
 	undo_test::Material material;

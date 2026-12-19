@@ -48,6 +48,11 @@ namespace
 
 	u32 FindSocket(const editor::MockGraphRows& data, u32 nodeIndex, const char* name, bool output)
 	{
+		if (nodeIndex >= data.m_Nodes.size())
+		{
+			return ui::INVALID_INDEX; // the node was never added (a misspelt type name)
+		}
+
 		const ui::NodeRow& node = data.m_Nodes[nodeIndex];
 		const u32 begin = output ? 0u : node.m_OutputCount;
 		const u32 end = output ? node.m_OutputCount : static_cast<u32>(node.m_OutputCount) + node.m_InputCount;
@@ -91,7 +96,11 @@ namespace
 		const u32 emission = AddSceneNode(*document, "Emission", 1640, 410, ui::NODE_BYPASSED);
 		const u32 output = AddSceneNode(*document, "Material Output", 1980, 110);
 		const u32 reroute = document->AddReroute({ .x = 1530, .y = 452 }, ui::SocketType::FLOAT);
-		document->Rows().m_Nodes[mix].m_Width = 250.0f;
+
+		if (mix != ui::INVALID_INDEX)
+		{
+			document->Rows().m_Nodes[mix].m_Width = 250.0f;
+		}
 
 		Link(*document, textureCoordinate, "UV", mapping, "Vector");
 		Link(*document, mapping, "Vector", noise, "Vector");
@@ -361,7 +370,15 @@ namespace editor
 
 	std::unique_ptr<IDocument> MakeSceneWithBackend(const char* name, bool useGraph)
 	{
-		if (std::strncmp(name, "pbr", 3) == 0)
+		if (name == nullptr)
+		{
+			return nullptr;
+		}
+
+		const bool isPbr = std::strcmp(name, "pbr") == 0;
+		const bool isPbrError = std::strcmp(name, "pbr_error") == 0;
+
+		if (isPbr || isPbrError)
 		{
 			return MakeMaterialScene(name);
 		}

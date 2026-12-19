@@ -211,12 +211,31 @@ def selftest(layers):
     return 0
 
 
+# design rule (testable by construction): every Source module that has .cpp files keeps a Tests folder beside them, so its
+# systems can run without a window or a device. Source/Test is the test-support library itself.
+MODULES_WITHOUT_TESTS = ("Test",)
+
+
+def modules_without_tests(root):
+    missing = []
+    for module in sorted((root / "Source").iterdir()):
+        if not module.is_dir() or module.name in MODULES_WITHOUT_TESTS:
+            continue
+        if any(module.glob("*.cpp")) and not (module / "Tests").is_dir():
+            missing.append(module.name)
+    return missing
+
+
 def main():
     layers = load_layers(ROOT)
     failures = selftest(layers) if "--selftest" in sys.argv else 0
     problems = check_tree(ROOT, layers, load_unlayered(ROOT))
     for problem in problems:
         print("layer violation:", problem)
+    untested = modules_without_tests(ROOT)
+    for module in untested:
+        print(f"no tests: Source/{module} has .cpp files but no Tests folder")
+    problems = problems + untested
     if not problems and not failures:
         print(f"layers ok: {len(layers)} targets")
     return 1 if failures or problems else 0

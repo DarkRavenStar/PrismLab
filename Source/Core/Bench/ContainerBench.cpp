@@ -422,7 +422,7 @@ namespace
 			return m_Count;
 		}
 
-		void Init(u64 groupCount)
+		void Initialize(u64 groupCount)
 		{
 			m_Control.assign(groupCount * GROUP_WIDTH, CONTROL_EMPTY);
 			m_Slots.assign(groupCount * GROUP_WIDTH, Slot{});
@@ -464,7 +464,7 @@ namespace
 			std::vector<i8> oldControl = std::move(m_Control);
 			std::vector<Slot> oldSlots = std::move(m_Slots);
 			const u64 count = m_Count;
-			Init(groups);
+			Initialize(groups);
 
 			for (u64 slot = 0; slot < oldControl.size(); ++slot)
 			{
@@ -753,7 +753,7 @@ namespace
 		u32 m_Count = 0;
 	};
 
-	void InitLifoTable(LifoTable& table, u32 capacity)
+	void InitializeLifoTable(LifoTable& table, u32 capacity)
 	{
 		table.m_Rows.assign(capacity, core::SlotRow{});
 		table.m_FreeHead = core::SLOT_INDEX_NONE;
@@ -859,7 +859,7 @@ namespace
 			}
 
 			LifoTable lifo;
-			InitLifoTable(lifo, SLOT_CAPACITY);
+			InitializeLifoTable(lifo, SLOT_CAPACITY);
 			std::mt19937 lifoOrder(RANDOM_SEED);
 			std::vector<u32> lifoLive = FillThenThin
 			(

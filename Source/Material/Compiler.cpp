@@ -164,7 +164,7 @@ namespace
 		for (graph::LinkHandle link : links)
 		{
 			graph::LinkRecord linkRecord;
-			graph::GetLink(g, link, &linkRecord);
+			graph::FindLinkRecord(g, link, &linkRecord);
 
 			if (index.m_From.m_Count <= linkRecord.m_ToSocket.m_Index &&
 				!core::SetCount(index.m_From, linkRecord.m_ToSocket.m_Index + 1))
@@ -200,10 +200,10 @@ namespace
 	};
 
 	// The catalogue rows of the node being lowered.
-	struct NodeKind
+	struct NodeRows
 	{
 		graph::NodeHandle m_Node;
-		u32 m_Kind = 0;
+		u32 m_Type = 0;
 		u32 m_InputBegin = 0;
 		u32 m_InputCount = 0;
 		u32 m_OutputBegin = 0;
@@ -234,14 +234,14 @@ namespace
 	}
 
 	// The "input 'x' of kind <tail>" message shared by the per-input diagnostics.
-	std::string InputMessage(const LowerState& state, const NodeKind& nk, u32 row, const char* tail)
+	std::string InputMessage(const LowerState& state, const NodeRows& nk, u32 row, const char* tail)
 	{
-		return std::string("input '") + state.m_Catalog.m_Sockets.m_Name[row] + "' of " + state.m_Catalog.m_Name[nk.m_Kind] +
+		return std::string("input '") + state.m_Catalog.m_Sockets.m_Name[row] + "' of " + state.m_Catalog.m_Name[nk.m_Type] +
 			tail;
 	}
 
 	// Finds the sockets of a node and checks that they match its kind: count and types, slot by slot.
-	StepResult ResolveSockets(LowerState& state, const NodeKind& nk)
+	StepResult ResolveSockets(LowerState& state, const NodeRows& nk)
 	{
 		graph::Graph& g = state.m_Graph;
 		const material::NodeCatalog& catalog = state.m_Catalog;
@@ -271,7 +271,7 @@ namespace
 			state.m_InputSockets[slot] = graph::FindSocket(g, node, graph::Direction::INPUT, slot);
 
 			graph::SocketRecord socketRecord;
-			isShapeValid = graph::GetSocket(g, state.m_InputSockets[slot], &socketRecord) == graph::Error::NONE &&
+			isShapeValid = graph::FindSocketRecord(g, state.m_InputSockets[slot], &socketRecord) == graph::Error::NONE &&
 				socketRecord.m_Type == static_cast<graph::SocketTypeID>(catalog.m_Sockets.m_Type[nk.m_InputBegin + slot]);
 		}
 
@@ -280,7 +280,7 @@ namespace
 			state.m_OutputSockets[slot] = graph::FindSocket(g, node, graph::Direction::OUTPUT, slot);
 
 			graph::SocketRecord socketRecord;
-			isShapeValid = graph::GetSocket(g, state.m_OutputSockets[slot], &socketRecord) == graph::Error::NONE &&
+			isShapeValid = graph::FindSocketRecord(g, state.m_OutputSockets[slot], &socketRecord) == graph::Error::NONE &&
 				socketRecord.m_Type == static_cast<graph::SocketTypeID>(catalog.m_Sockets.m_Type[nk.m_OutputBegin + slot]);
 		}
 
@@ -292,7 +292,7 @@ namespace
 				material::DiagnosticCode::SOCKET_MISMATCH,
 				node,
 				0,
-				"the sockets of this node do not match its kind " + catalog.m_Name[nk.m_Kind]
+				"the sockets of this node do not match its kind " + catalog.m_Name[nk.m_Type]
 			);
 
 			return StepResult::SKIP_NODE;
@@ -302,7 +302,7 @@ namespace
 	}
 
 	// Reads the compile-time texture slot input into `textureSlot`; false when it is linked or not finite.
-	bool ReadTextureSlot(LowerState& state, const NodeKind& nk, u32 slot, u32& textureSlot)
+	bool ReadTextureSlot(LowerState& state, const NodeRows& nk, u32 slot, u32& textureSlot)
 	{
 		CORE_ASSERT(slot < state.m_InputSockets.m_Count);
 		const material::NodeCatalog& catalog = state.m_Catalog;
@@ -353,7 +353,7 @@ namespace
 	}
 
 	// Lowers a linked input, splatting a scalar where a vector is wanted; false on a failed source or type mismatch.
-	bool LowerLinkedInput(LowerState& state, const NodeKind& nk, u32 slot, graph::SocketHandle from)
+	bool LowerLinkedInput(LowerState& state, const NodeRows& nk, u32 slot, graph::SocketHandle from)
 	{
 		CORE_ASSERT(slot < state.m_Arguments.m_Count);
 		const u32 row = nk.m_InputBegin + slot;
@@ -409,7 +409,7 @@ namespace
 	}
 
 	// Lowers an unlinked input: a parameter, a baked constant or an attribute; false when it must be linked.
-	bool LowerUnlinkedInput(LowerState& state, const NodeKind& nk, u32 slot)
+	bool LowerUnlinkedInput(LowerState& state, const NodeRows& nk, u32 slot)
 	{
 		CORE_ASSERT(slot < state.m_Arguments.m_Count);
 		const material::NodeCatalog& catalog = state.m_Catalog;
@@ -493,7 +493,7 @@ namespace
 	}
 
 	// Inputs: linked values (converted), or defaults as parameters / constants / attributes.
-	StepResult LowerInputs(LowerState& state, const NodeKind& nk, u32& textureSlot)
+	StepResult LowerInputs(LowerState& state, const NodeRows& nk, u32& textureSlot)
 	{
 		core::Clear(state.m_Arguments);
 
@@ -509,7 +509,7 @@ namespace
 		{
 			const graph::SocketHandle from = LinkedFrom(state, state.m_InputSockets[slot]);
 
-			if (state.m_Catalog.m_NodeOp[nk.m_Kind] == material::Op::TEXTURE &&
+			if (state.m_Catalog.m_NodeOp[nk.m_Type] == material::Op::TEXTURE &&
 				slot == TEXTURE_SLOT_INPUT)
 			{
 				areInputsValid = ReadTextureSlot(state, nk, slot, textureSlot) && areInputsValid;
@@ -564,7 +564,7 @@ namespace
 
 	// Prefer the first linked input with a matching value type, then the first unlinked input of the
 	// same type. Nodes with no compatible input (generators, surface shaders) evaluate normally.
-	u32 FindBypassValue(const LowerState& state, const NodeKind& nk, material::ValueType type)
+	u32 FindBypassValue(const LowerState& state, const NodeRows& nk, material::ValueType type)
 	{
 		u32 linkedValue = material::INVALID_VALUE;
 		u32 fallbackInput = material::INVALID_VALUE;
@@ -604,7 +604,7 @@ namespace
 	}
 
 	// Emits the instruction(s) computing one output socket of a node and returns its value.
-	u32 EmitOutputValue(LowerState& state, const NodeKind& nk, u32 slot, u32 textureSlot)
+	u32 EmitOutputValue(LowerState& state, const NodeRows& nk, u32 slot, u32 textureSlot)
 	{
 		const material::NodeCatalog& catalog = state.m_Catalog;
 		material::IR& ir = state.m_Ir;
@@ -675,7 +675,7 @@ namespace
 	}
 
 	// Lowers every output socket of a node and records its value and type; false when scratch memory runs out.
-	bool LowerOutputs(LowerState& state, const NodeKind& nk, u32 textureSlot)
+	bool LowerOutputs(LowerState& state, const NodeRows& nk, u32 textureSlot)
 	{
 		CORE_ASSERT(state.m_OutputSockets.m_Count == nk.m_OutputCount);
 		const bool isNodeBypassed =
@@ -718,7 +718,7 @@ namespace
 	bool LowerNode(LowerState& state, graph::NodeHandle node)
 	{
 		graph::NodeRecord nodeRecord;
-		graph::GetNode(state.m_Graph, node, &nodeRecord);
+		graph::FindNodeRecord(state.m_Graph, node, &nodeRecord);
 		const material::NodeCatalog& catalog = state.m_Catalog;
 
 		if (nodeRecord.m_Type >= catalog.Count())
@@ -735,15 +735,15 @@ namespace
 			return true;
 		}
 
-		const u32 kind = nodeRecord.m_Type;
-		const NodeKind nk
+		const u32 nodeType = nodeRecord.m_Type;
+		const NodeRows nk
 		{
 			.m_Node = node,
-			.m_Kind = kind,
-			.m_InputBegin = catalog.m_InputBegin[kind],
-			.m_InputCount = catalog.m_InputCount[kind],
-			.m_OutputBegin = catalog.m_OutputBegin[kind],
-			.m_OutputCount = catalog.m_OutputCount[kind],
+			.m_Type = nodeType,
+			.m_InputBegin = catalog.m_InputBegin[nodeType],
+			.m_InputCount = catalog.m_InputCount[nodeType],
+			.m_OutputBegin = catalog.m_OutputBegin[nodeType],
+			.m_OutputCount = catalog.m_OutputCount[nodeType],
 		};
 
 		StepResult step = ResolveSockets(state, nk);
@@ -753,7 +753,7 @@ namespace
 			u32 textureSlot = 0;
 			step = LowerInputs(state, nk, textureSlot);
 
-			if (step == StepResult::OK && catalog.m_NodeOp[kind] == material::Op::OUTPUT)
+			if (step == StepResult::OK && catalog.m_NodeOp[nodeType] == material::Op::OUTPUT)
 			{
 				LowerOutputNode(state, node);
 			}

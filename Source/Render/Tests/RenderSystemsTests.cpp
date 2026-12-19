@@ -301,6 +301,41 @@ TEST_CASE("SortSystemCountsAPassAgainOnlyAfterAScatter")
 	}
 }
 
+// A row whose material index is not in the pool falls back to slot 0 on the serial and on the parallel path alike.
+TEST_CASE("DrawItemSystemKeepsAForeignMaterialIndexInsideThePool")
+{
+	constexpr u32 FOREIGN_MATERIAL_OFFSET = 1000;
+	constexpr u32 WORKER_COUNT = 3;
+	SystemFixture fixture;
+	rg::InstanceTable& table = fixture.m_Scene.m_Instances;
+	jobs::JobSystem jobSystem(WORKER_COUNT);
+	const rg::RenderContext context{ .m_Jobs = &jobSystem };
+	rg::FrameScratch scratch;
+	rg::CullSystem(context, table, fixture.m_View, scratch, scratch.m_VisibleRows);
+	REQUIRE(!scratch.m_VisibleRows.empty());
+	const u32 firstVisibleRow = scratch.m_VisibleRows[0];
+
+	// What the row must give: the same item as with material 0 written into it.
+	table.m_Material[firstVisibleRow] = 0;
+	std::vector<rg::DrawItem> expected;
+	rg::BuildDrawItems(table, fixture.m_Scene.m_Materials, fixture.m_View, scratch.m_VisibleRows, expected);
+
+	table.m_Material[firstVisibleRow] = fixture.m_Scene.m_Materials.m_Pool.m_Slots.m_Capacity + FOREIGN_MATERIAL_OFFSET;
+	std::vector<rg::DrawItem> serial;
+	rg::BuildDrawItems(table, fixture.m_Scene.m_Materials, fixture.m_View, scratch.m_VisibleRows, serial);
+	rg::DrawItemSystem(context, table, fixture.m_Scene.m_Materials, fixture.m_View, scratch.m_VisibleRows, scratch.m_Items);
+
+	REQUIRE(serial.size() == expected.size());
+	REQUIRE(scratch.m_Items.size() == expected.size());
+
+	for (size_t index = 0; index < expected.size(); ++index)
+	{
+		CHECK(serial[index].m_Key == expected[index].m_Key);
+		CHECK(scratch.m_Items[index].m_Key == expected[index].m_Key);
+		CHECK(scratch.m_Items[index].m_InstanceRow == expected[index].m_InstanceRow);
+	}
+}
+
 TEST_CASE("RenderSystemsCountTheirRowsInTheJobSystem")
 {
 	SystemFixture fixture;

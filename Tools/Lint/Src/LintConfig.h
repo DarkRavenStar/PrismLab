@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "TomlLite.h"
+#include "ToolTypes.h"
 
 namespace prismlint
 {
@@ -20,7 +21,7 @@ namespace prismlint
 	{
 		std::string m_Path;
 		std::string m_Name;
-		std::int64_t m_Max = 0;
+		i64 m_Max = 0;
 	};
 
 	// One [hot_containers] max_uses row.
@@ -28,7 +29,7 @@ namespace prismlint
 	{
 		std::string m_Path;
 		std::string m_Name;
-		std::int64_t m_Count = 0;
+		i64 m_Count = 0;
 	};
 
 	// What every rule table has: whether the file holds it and whether it is turned on.
@@ -55,7 +56,7 @@ namespace prismlint
 
 	struct FunctionLengthRule : RuleSwitch
 	{
-		std::int64_t m_MaxLines = 0;
+		i64 m_MaxLines = 0;
 		std::vector<std::string> m_ScanDirs;
 		std::vector<std::string> m_Suffixes;
 		std::vector<std::string> m_ExemptParts;
@@ -64,7 +65,7 @@ namespace prismlint
 
 	struct ControlNestingRule : RuleSwitch
 	{
-		std::int64_t m_MaxDepth = 0;
+		i64 m_MaxDepth = 0;
 		std::vector<Allowance> m_Allowed;
 	};
 
@@ -89,7 +90,7 @@ namespace prismlint
 		std::vector<std::string> m_Dirs;
 		std::vector<std::string> m_ExemptParts;
 		std::string m_PassName;
-		std::int64_t m_MaxAllowed = 0;
+		i64 m_MaxAllowed = 0;
 	};
 
 	struct HeaderCommentRule : RuleSwitch
@@ -97,7 +98,7 @@ namespace prismlint
 		std::vector<std::string> m_Dirs;
 		std::vector<std::string> m_Suffixes;
 		std::vector<std::string> m_ExemptParts;
-		std::int64_t m_MaxUses = 0;
+		i64 m_MaxUses = 0;
 	};
 
 	struct RegexRule : RuleSwitch
@@ -108,7 +109,7 @@ namespace prismlint
 		std::vector<std::string> m_Dirs;
 		std::vector<std::string> m_Suffixes;
 		std::vector<std::string> m_ExemptParts;
-		std::int64_t m_MaxUses = 0;
+		i64 m_MaxUses = 0;
 		bool m_IsCodeOnly = true;
 	};
 
@@ -123,7 +124,7 @@ namespace prismlint
 		HeaderCommentRule m_HeaderComment;
 		std::vector<RegexRule> m_RegexRules;
 		// FNV-1a of the lint_rules.toml bytes LoadConfig read (0 for a config built from a document): part of the cache identity
-		std::uint64_t m_SourceHash = 0;
+		u64 m_SourceHash = 0;
 	};
 
 	// Rule names of the report, in report order (nested_anonymous_namespaces is last).

@@ -104,7 +104,7 @@ namespace
 
 namespace editor
 {
-	void InitFrameSequenceWriter(FrameSequenceWriter& writer, jobs::JobSystem* jobs)
+	void InitializeFrameSequenceWriter(FrameSequenceWriter& writer, jobs::JobSystem* jobs)
 	{
 		const u32 workerCount = jobs != nullptr ? jobs::WorkerCount(*jobs) : 0;
 		writer = FrameSequenceWriter{};
@@ -125,7 +125,7 @@ namespace editor
 		if (writer.m_SlotCount == 0)
 		{
 			const bool hasFailed = writer.m_HasFailed;
-			InitFrameSequenceWriter(writer, nullptr);
+			InitializeFrameSequenceWriter(writer, nullptr);
 			writer.m_HasFailed = hasFailed;
 		}
 

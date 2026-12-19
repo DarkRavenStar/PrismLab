@@ -568,11 +568,11 @@ namespace render
 	// or for a handle that holds no texture.
 	SDL_GPUTexture* GetNativeSDLGPUTexture(const Device& device, TextureHandle handle);
 
-	ShaderHandle CreateShader(Device& device, const ShaderDesc& desc);
+	[[nodiscard]] ShaderHandle CreateShader(Device& device, const ShaderDesc& desc);
 
 	void DestroyShader(Device& device, ShaderHandle handle);
 
-	GraphicsPipelineHandle CreateGraphicsPipeline(Device& device, const GraphicsPipelineDesc& desc);
+	[[nodiscard]] GraphicsPipelineHandle CreateGraphicsPipeline(Device& device, const GraphicsPipelineDesc& desc);
 
 	void DestroyGraphicsPipeline(Device& device, GraphicsPipelineHandle handle);
 

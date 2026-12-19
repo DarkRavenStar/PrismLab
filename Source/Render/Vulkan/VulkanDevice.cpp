@@ -1966,7 +1966,7 @@ namespace render
 		}
 
 		// Creates logical device, queues, allocator, frame pools, caches, heap and default resources; returns failure reason or nullptr.
-		static const char* InitVulkanDeviceObjects(
+		static const char* InitializeVulkanDeviceObjects(
 			render::Device& device,
 			render::vulkan::VulkanDevice& vk,
 			const render::DeviceDesc& desc,
@@ -2114,7 +2114,8 @@ namespace render
 			const u32 probed = ProbeTiers(*vk, support, queues, probe.m_UseDebugUtils);
 			ResolveTiers(device.m_Capabilities, probed, desc.m_DisabledTiers);
 
-			if (const char* why = InitVulkanDeviceObjects(device, *vk, desc, queues, support, device.m_Capabilities.m_Tiers))
+			if (const char* why =
+					InitializeVulkanDeviceObjects(device, *vk, desc, queues, support, device.m_Capabilities.m_Tiers))
 			{
 				return fail(why);
 			}
@@ -3585,7 +3586,7 @@ namespace render
 		}
 	} // namespace vulkan
 
-	bool GetVulkanPresentationHandles(const render::Device& device, VulkanPresentationHandles& handles)
+	bool FindVulkanPresentationHandles(const render::Device& device, VulkanPresentationHandles& handles)
 	{
 		handles = VulkanPresentationHandles{};
 

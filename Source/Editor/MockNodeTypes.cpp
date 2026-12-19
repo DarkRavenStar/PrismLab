@@ -908,7 +908,7 @@ namespace
 
 	char ToLower(char c)
 	{
-		return static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+		return static_cast<char>(std::tolower(static_cast<u8>(c)));
 	}
 }  // namespace
 

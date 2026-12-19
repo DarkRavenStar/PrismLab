@@ -130,7 +130,8 @@ namespace
 	void DrawHistorySummary(const undo::UndoHistory& history)
 	{
 		// the root is the state before the first step
-		const u32 stepCount = undo::StepCount(history) - 1;
+		const u32 totalSteps = undo::StepCount(history);
+		const u32 stepCount = totalSteps > 0 ? totalSteps - 1 : 0;
 		ImGui::TextDisabled
 		(
 			"%u %s kept, %.1f / %.0f MiB%s",

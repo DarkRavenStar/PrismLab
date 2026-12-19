@@ -72,7 +72,7 @@ namespace
 		const std::string prefix = (folder / "frame_").string();
 
 		editor::FrameSequenceWriter writer;
-		editor::InitFrameSequenceWriter(writer, jobs);
+		editor::InitializeFrameSequenceWriter(writer, jobs);
 
 		for (u32 picture = 0; picture < PICTURE_COUNT; ++picture)
 		{
@@ -127,7 +127,7 @@ TEST_CASE("frame sequence: a file that cannot be written fails the sequence")
 {
 	jobs::JobSystem system(TEST_WORKER_COUNT);
 	editor::FrameSequenceWriter writer;
-	editor::InitFrameSequenceWriter(writer, &system);
+	editor::InitializeFrameSequenceWriter(writer, &system);
 	const std::string prefix = (std::filesystem::temp_directory_path() / "prismlab_no_such_folder" / "sub" / "frame_").string();
 
 	for (u32 picture = 0; picture < PICTURE_COUNT; ++picture)

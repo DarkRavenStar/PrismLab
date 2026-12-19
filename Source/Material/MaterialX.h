@@ -42,9 +42,9 @@ namespace material
 	struct DescriptionLink
 	{
 		u32 m_FromNode = 0; // index into MaterialDescription::m_Nodes
-		u32 m_FromOutput = 0; // output position within the kind
+		u32 m_FromOutput = 0; // output position within the node type
 		u32 m_ToNode = 0;
-		u32 m_ToInput = 0; // input position within the kind
+		u32 m_ToInput = 0; // input position within the node type
 	};
 
 	// A value typed into an unlinked input (only inputs with a plain default take values).

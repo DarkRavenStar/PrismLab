@@ -3,6 +3,7 @@
 #include "Editor/PerformancePanel.h"
 
 #include <algorithm>
+#include <cmath>
 
 #include "imgui.h"
 
@@ -44,7 +45,7 @@ namespace
 
 	f32 NearestRank(const f32* sorted, u32 count, f32 fraction)
 	{
-		const u32 rank = static_cast<u32>(fraction * static_cast<f32>(count) + 0.999f);
+		const u32 rank = static_cast<u32>(std::ceil(fraction * static_cast<f32>(count)));
 
 		return sorted[std::clamp(rank, 1u, count) - 1];
 	}

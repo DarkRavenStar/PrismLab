@@ -27,8 +27,8 @@ namespace
 	// OpDecorate, OpTypeSampledImage, OpTypePointer and OpVariable: enough to check descriptor type as well as numbers.
 	struct Descriptor
 	{
-		unsigned m_Set = ~0u;
-		unsigned m_Binding = ~0u;
+		u32 m_Set = ~0u;
+		u32 m_Binding = ~0u;
 		bool m_Combined = false;
 	};
 
@@ -39,7 +39,7 @@ namespace
 			return {};
 		}
 
-		std::vector<unsigned> words(blob.size() / 4);
+		std::vector<u32> words(blob.size() / 4);
 		std::memcpy(words.data(), blob.data(), blob.size());
 
 		if (words[0] != 0x07230203)
@@ -47,13 +47,13 @@ namespace
 			return {};
 		}
 
-		std::map<unsigned, Descriptor> decorations;
-		std::map<unsigned, unsigned> pointers, variables;
-		std::set<unsigned> sampledImages;
+		std::map<u32, Descriptor> decorations;
+		std::map<u32, u32> pointers, variables;
+		std::set<u32> sampledImages;
 
 		for (size_t i = 5; i < words.size();)
 		{
-			const unsigned count = words[i] >> 16, op = words[i] & 0xffff;
+			const u32 count = words[i] >> 16, op = words[i] & 0xffff;
 
 			if (!count || i + count > words.size())
 			{
@@ -119,12 +119,12 @@ namespace
 			return false;
 		}
 
-		std::vector<unsigned> words(blob.size() / 4);
+		std::vector<u32> words(blob.size() / 4);
 		std::memcpy(words.data(), blob.data(), blob.size());
 
 		for (size_t i = 5; i < words.size();)
 		{
-			const unsigned count = words[i] >> 16, op = words[i] & 0xffff;
+			const u32 count = words[i] >> 16, op = words[i] & 0xffff;
 
 			if (!count || i + count > words.size())
 			{
@@ -142,7 +142,7 @@ namespace
 		return false;
 	}
 
-	bool HasDescriptor(const std::vector<Descriptor>& ds, unsigned set, unsigned binding, bool combined = false)
+	bool HasDescriptor(const std::vector<Descriptor>& ds, u32 set, u32 binding, bool combined = false)
 	{
 		for (const Descriptor& d : ds)
 		{
@@ -209,7 +209,7 @@ TEST_CASE("GlslangCompilesGoldenMaterialsAndPreservesVulkanBindings")
 				}
 				else
 				{
-					for (unsigned binding = 0; binding != 4; ++binding)
+					for (u32 binding = 0; binding != 4; ++binding)
 					{
 						CHECK(HasDescriptor(descriptors, 2, binding, true));
 					}

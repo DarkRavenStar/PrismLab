@@ -164,7 +164,7 @@ namespace editor
 	u32 NodeTypeIndex(const DocumentTables& tables, u32 node);
 
 	// The graph node of view index `viewIndex`; a handle with generation 0 when there is none.
-	graph::NodeHandle NodeAt(const DocumentTables& tables, u32 viewIndex);
+	[[nodiscard]] graph::NodeHandle NodeAt(const DocumentTables& tables, u32 viewIndex);
 
 	// The view index of the node in graph slot `slot`; ui::INVALID_INDEX when there is none.
 	u32 FindViewNode(const DocumentTables& tables, u32 slot);

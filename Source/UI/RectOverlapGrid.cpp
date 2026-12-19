@@ -75,7 +75,7 @@ namespace
 
 namespace ui
 {
-	void InitRectOverlapGrid(RectOverlapGrid& grid, const Rect& area)
+	void InitializeRectOverlapGrid(RectOverlapGrid& grid, const Rect& area)
 	{
 		grid.m_Area = area;
 		const f32 width = std::max(area.max.x - area.min.x, 1.0f);
@@ -168,7 +168,7 @@ namespace ui
 		grid.m_Links.m_IsReady = false;
 	}
 
-	void InitHitGrid(HitGrid& grid, const Rect& area, f32 pinRadius, f32 linkMargin)
+	void InitializeHitGrid(HitGrid& grid, const Rect& area, f32 pinRadius, f32 linkMargin)
 	{
 		grid.m_Area = area;
 		const f32 width = std::max(area.max.x - area.min.x, 1.0f);

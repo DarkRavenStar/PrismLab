@@ -2,9 +2,9 @@
 // Editor side of the crisp canvas text: builds the MSDF atlases of the bundled fonts, packs them into one sheet, uploads it as one SDL texture and gives the canvas
 // (ui::Fonts::m_MSDFRegular and its siblings) backends whose draw callbacks switch SDL's GPU renderer to the MSDF fragment shader
 // (Source/Render/Shaders/MSDFText.hlsl, entry PSMSDFTextSDL) through SDL_GPURenderState and back.
-// The renderer named "gpu" does this through SDL (InitMSDFTextHost; `--renderer gpu`). The unified native Vulkan editor
-// (`--renderer vulkan-native`) does it through its own pipeline between two ImGui draw commands (InitMSDFTextHostVulkan,
-// MSDFTextVulkan.h). Every other renderer keeps ImGui's bitmap glyphs (both Init functions return false).
+// The renderer named "gpu" does this through SDL (InitializeMSDFTextHost; `--renderer gpu`). The unified native Vulkan editor
+// (`--renderer vulkan-native`) does it through its own pipeline between two ImGui draw commands (InitializeMSDFTextHostVulkan,
+// MSDFTextVulkan.h). Every other renderer keeps ImGui's bitmap glyphs (both Initialize functions return false).
 
 #pragma once
 
@@ -62,7 +62,7 @@ namespace editor
 	// "gpu", the shader is missing, no font could be built or the sheet, texture or state fails.
 	// Each baked atlas is kept in `cacheDirectory` (ui::BuildMSDFAtlasCached), so the next start loads instead of baking:
 	// nullptr = the per-user preference folder (SDL_GetPrefPath), "" = no cache files.
-	bool InitMSDFTextHost
+	bool InitializeMSDFTextHost
 	(
 		MSDFTextHost& host,
 		SDL_Renderer* renderer,
@@ -75,10 +75,10 @@ namespace editor
 
 	// The same on the native Vulkan editor: the text is drawn by Shaders/MSDFTextImGui.hlsl through draw callbacks that switch the
 	// ImGui Vulkan backend's pipeline. Call it once the Vulkan device and the ImGui Vulkan backend are initialised
-	// (InitVulkanUIHost), and ShutdownMSDFTextHost BEFORE ShutdownVulkanUIHost. `colorFormat` is the swapchain format and
+	// (InitializeVulkanUIHost), and ShutdownMSDFTextHost BEFORE ShutdownVulkanUIHost. `colorFormat` is the swapchain format and
 	// `rotation` its turn (VulkanPreRotation.h).
-	// The same fallback rules as InitMSDFTextHost: false leaves nothing allocated and the bitmap glyphs stay.
-	bool InitMSDFTextHostVulkan
+	// The same fallback rules as InitializeMSDFTextHost: false leaves nothing allocated and the bitmap glyphs stay.
+	bool InitializeMSDFTextHostVulkan
 	(
 		MSDFTextHost& host,
 		const render::VulkanPresentationHandles& handles,

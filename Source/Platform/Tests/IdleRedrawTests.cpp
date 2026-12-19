@@ -35,16 +35,16 @@ TEST_CASE("idle redraw: every kind of change ends the idle state at once")
 {
 	const platform::IdleRedrawConfig config;
 
-	for (u32 kind = 0; kind < 4; ++kind)
+	for (u32 changeIndex = 0; changeIndex < 4; ++changeIndex)
 	{
 		platform::IdleRedrawState state;
 		RunUnchangedFrames(state, config.m_IdleAfterFrames * 2);
 		REQUIRE(platform::GetIdleWaitMilliseconds(config, state) > 0);
 		platform::IdleRedrawFrame changed;
-		changed.m_HasInputEvent = kind == 0;
-		changed.m_IsAnimating = kind == 1;
-		changed.m_IsCameraMoving = kind == 2;
-		changed.m_HasPendingWork = kind == 3;
+		changed.m_HasInputEvent = changeIndex == 0;
+		changed.m_IsAnimating = changeIndex == 1;
+		changed.m_IsCameraMoving = changeIndex == 2;
+		changed.m_HasPendingWork = changeIndex == 3;
 		CHECK(platform::HasIdleRedrawChange(changed));
 		platform::NoteIdleRedrawFrame(state, changed);
 		CHECK(state.m_UnchangedFrameCount == 0);

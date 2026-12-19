@@ -1,7 +1,7 @@
 // Source/Render/Vulkan/VulkanPipelineCacheFile.h
 // The on-disk form of the native Vulkan backend's VkPipelineCache: `<directory>/vk_pipeline_cache.bin`.
-// The file is the driver's blob followed by an 8-byte footer, the FNV-1a 64 hash of the blob. A file is handed to the driver
-// only when its footer matches (a cut or damaged file never reaches the driver: some drivers do not survive a damaged body)
+// The file is the driver's blob followed by an 8-byte footer, the XXH3 64 hash of the blob (a file written with the older
+// FNV-1a footer fails the check and starts an empty cache). A file is handed to the driver only when its footer matches (a cut or damaged file never reaches the driver: some drivers do not survive a damaged body)
 // and its header names this device (vendor, device, pipeline cache UUID). Anything else starts an empty cache.
 // Saving writes `<file>.tmp` and renames it (platform::WriteFileAtomically), so a crash leaves the old file or the new one.
 

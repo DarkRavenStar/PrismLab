@@ -660,7 +660,7 @@ namespace editor
 	{
 		ImGui::TextColored
 		(
-			ImVec4(1.0f, 0.42f, 0.42f, 1.0f),
+			ImGui::ColorConvertU32ToFloat4(ui::ThemeColor(ui::ColorRole::STATUS_ERROR)),
 			"Frame graph diagnostics (%zu):",
 			panel.m_View.m_Diagnostics.size()
 		);
@@ -707,7 +707,11 @@ namespace editor
 			drawList->AddRectFilled
 			(
 				ImVec2(barOrigin.x + groupWidth * static_cast<f32>(r.m_FirstCompiledPass), barOrigin.y),
-				ImVec2(barOrigin.x + groupWidth * static_cast<f32>(r.m_LastCompiledPass + 1), barOrigin.y + barHeight),
+				ImVec2
+				(
+					barOrigin.x + groupWidth * static_cast<f32>(std::min(r.m_LastCompiledPass + 1, groupCount)),
+					barOrigin.y + barHeight
+				),
 				r.m_IsImported ? ui::ThemeColor(ui::ColorRole::ACCENT)
 					: ui::ThemeColor(ui::ColorRole::STATUS_OK),
 				3.0f

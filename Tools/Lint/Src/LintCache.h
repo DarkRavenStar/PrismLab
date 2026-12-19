@@ -26,18 +26,19 @@
 #include <vector>
 
 #include "CppRules.h"
+#include "ToolTypes.h"
 
 namespace prismlint
 {
 	// FNV-1a, 64 bit.
-	inline constexpr std::uint64_t FNV_OFFSET_BASIS = 14695981039346656037ull;
-	inline constexpr std::uint64_t FNV_PRIME = 1099511628211ull;
+	inline constexpr u64 FNV_OFFSET_BASIS = 14695981039346656037ull;
+	inline constexpr u64 FNV_PRIME = 1099511628211ull;
 
-	inline std::uint64_t HashBytes(std::string_view bytes, std::uint64_t hash = FNV_OFFSET_BASIS)
+	inline u64 HashBytes(std::string_view bytes, u64 hash = FNV_OFFSET_BASIS)
 	{
 		for (const char byte : bytes)
 		{
-			hash = (hash ^ static_cast<unsigned char>(byte)) * FNV_PRIME;
+			hash = (hash ^ static_cast<u8>(byte)) * FNV_PRIME;
 		}
 
 		return hash;
@@ -47,8 +48,8 @@ namespace prismlint
 	struct FunctionFact
 	{
 		std::string m_Name; // qualified
-		std::uint32_t m_FirstLine = 0;
-		std::uint32_t m_LastLine = 0;
+		u32 m_FirstLine = 0;
+		u32 m_LastLine = 0;
 		Nesting m_Nesting;
 		std::vector<std::string> m_LocalTypes;
 	};
@@ -60,7 +61,7 @@ namespace prismlint
 		std::vector<ContainerUse> m_ContainerUses;
 		std::vector<AcronymFinding> m_Acronyms;
 		// per selected [[regex_rules]] position: the matching lines
-		std::vector<std::vector<std::uint32_t>> m_RegexLines;
+		std::vector<std::vector<u32>> m_RegexLines;
 		bool m_HasHeaderCommentViolation = false;
 		bool m_HasMovableAnonymous = false; // nested_anonymous_namespaces counts the file
 		std::string m_Error;
@@ -69,40 +70,40 @@ namespace prismlint
 	// The identity of a file's content on disk.
 	struct FileStamp
 	{
-		std::uint64_t m_MtimeNs = 0;
-		std::uint64_t m_Size = 0;
+		u64 m_MtimeNs = 0;
+		u64 m_Size = 0;
 	};
 
 	// Which findings a record holds: the `computed` bits, and the selected regex positions that scanned the file.
-	inline constexpr std::uint8_t COMPUTED_FUNCTIONS = 1;
-	inline constexpr std::uint8_t COMPUTED_HOT = 2;
-	inline constexpr std::uint8_t COMPUTED_ACRONYMS = 4;
-	inline constexpr std::uint8_t COMPUTED_ANONYMOUS = 8;
-	inline constexpr std::uint8_t COMPUTED_NESTING = 16; // with FUNCTIONS: the nesting of each body
+	inline constexpr u8 COMPUTED_FUNCTIONS = 1;
+	inline constexpr u8 COMPUTED_HOT = 2;
+	inline constexpr u8 COMPUTED_ACRONYMS = 4;
+	inline constexpr u8 COMPUTED_ANONYMOUS = 8;
+	inline constexpr u8 COMPUTED_NESTING = 16; // with FUNCTIONS: the nesting of each body
 	// with FUNCTIONS: the local types of each body
-	inline constexpr std::uint8_t COMPUTED_LOCAL_TYPES = 32;
-	inline constexpr std::uint8_t COMPUTED_HEADER_COMMENT = 64;
+	inline constexpr u8 COMPUTED_LOCAL_TYPES = 32;
+	inline constexpr u8 COMPUTED_HEADER_COMMENT = 64;
 
-	struct FindingsKind
+	struct FindingsSelection
 	{
-		std::uint8_t m_Computed = 0;
-		std::span<const std::uint16_t> m_RegexPositions;
+		u8 m_Computed = 0;
+		std::span<const u16> m_RegexPositions;
 	};
 
 	// What a cache is valid for: any difference drops every record.
 	struct CacheIdentity
 	{
-		std::uint32_t m_Protocol = 0; // PROTOCOL_VERSION of the engine
-		std::uint64_t m_ConfigHash = 0; // lint_rules.toml bytes
-		std::uint64_t m_CodeFormatHash = 0; // every .codeformat the run can find (paths and bytes)
+		u32 m_Protocol = 0; // PROTOCOL_VERSION of the engine
+		u64 m_ConfigHash = 0; // lint_rules.toml bytes
+		u64 m_CodeFormatHash = 0; // every .codeformat the run can find (paths and bytes)
 		// the running binary: a rebuilt rule invalidates what the old one extracted
-		std::uint64_t m_EngineStamp = 0;
+		u64 m_EngineStamp = 0;
 
 		bool operator==(const CacheIdentity&) const = default;
 	};
 
 	// Size and last-write time of the running executable, hashed: 0 when it cannot be read (then no cache is ever valid twice).
-	std::uint64_t EngineStamp();
+	u64 EngineStamp();
 
 	// Appends the payload of the record of one analysed file to `out` (Save adds the length in front of it).
 	void EncodeRecord
@@ -110,7 +111,7 @@ namespace prismlint
 		std::string& out,
 		std::string_view path,
 		const FileStamp& stamp,
-		const FindingsKind& kind,
+		const FindingsSelection& selection,
 		const FileFindings& findings
 	);
 
@@ -130,7 +131,7 @@ namespace prismlint
 		bool Find(std::string_view path, const FileStamp& stamp, std::string_view& record) const;
 
 		// Decodes `record` into `out` when it holds exactly the findings of `kind`; false for any other or damaged record.
-		static bool Decode(std::string_view record, const FindingsKind& kind, FileFindings& out);
+		static bool Decode(std::string_view record, const FindingsSelection& selection, FileFindings& out);
 
 		// Writes the header and `records` (each from EncodeRecord, or a view Find returned) to `file` through a temporary file
 		// renamed over it. False when it could not be written.

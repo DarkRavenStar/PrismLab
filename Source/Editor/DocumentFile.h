@@ -185,6 +185,12 @@ namespace editor
 
 	struct Workspace;
 
+	// The workspace's document when it is a material document (found by IDocument::TypeName, no RTTI), else null. The
+	// cast is valid because only MaterialDocument reports DOCUMENT_TYPE_MATERIAL.
+	MaterialDocument* AsMaterialDocument(Workspace& workspace);
+
+	const MaterialDocument* AsMaterialDocument(const Workspace& workspace);
+
 	// The File menu's Open / Save: the open material document to or from `path`, outcome in the workspace log. Open replaces the
 	// workspace's document and clears the selection; a file that cannot be read leaves it as it was. Both put `path` first
 	// in the recent files and make it the file of Save (Workspace::m_DocumentPath), except an open that left links out.

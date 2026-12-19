@@ -40,8 +40,8 @@ namespace
 	void RecordSink(void* userData, core::LogLevel level, const char* message)
 	{
 		ThreadRecords& records = *static_cast<ThreadRecords*>(userData);
-		unsigned int thread = 0;
-		unsigned int line = 0;
+		u32 thread = 0;
+		u32 line = 0;
 		char padding[sizeof(PADDING)] = {};
 
 		if (std::sscanf(message, "thread %u line %u %36s", &thread, &line, padding) != 3 ||

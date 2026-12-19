@@ -2673,8 +2673,7 @@ namespace
 	{
 		scene::NodeRecord record;
 
-		return scene::GetNodeRecord(panel.m_Scene, node, record) ? record.m_Name
-			: std::string("<dead>");
+		return scene::FindNodeRecord(panel.m_Scene, node, record) ? record.m_Name : std::string("<dead>");
 	}
 
 	void PreOutlinerSetup(TestContext& context, i32 caseFrame)
@@ -2785,7 +2784,7 @@ namespace
 		if constexpr (CASE == OutlinerToolbarCase::UNDO || CASE == OutlinerToolbarCase::REDO)
 		{
 			scene::NodeRecord record;
-			const bool hasRecord = scene::GetNodeRecord(panel.m_Scene, context.m_Outliner.m_Arm, record);
+			const bool hasRecord = scene::FindNodeRecord(panel.m_Scene, context.m_Outliner.m_Arm, record);
 
 			if (!hasRecord)
 			{
@@ -2863,11 +2862,11 @@ namespace
 	{
 		editor::OutlinerPanel& panel = context.m_Workspace.m_OutlinerPanel;
 		scene::NodeRecord record;
-		const bool isHidden = scene::GetNodeRecord(panel.m_Scene, context.m_Outliner.m_Arm, record) && !record.m_IsVisible &&
+		const bool isHidden = scene::FindNodeRecord(panel.m_Scene, context.m_Outliner.m_Arm, record) && !record.m_IsVisible &&
 			scene::CanUndo(panel.m_History);
 
 		const bool isUndone = editor::OutlinerUndo(panel);
-		const bool isRestored = scene::GetNodeRecord(panel.m_Scene, context.m_Outliner.m_Arm, record) &&
+		const bool isRestored = scene::FindNodeRecord(panel.m_Scene, context.m_Outliner.m_Arm, record) &&
 			record.m_IsVisible;
 		scene::ClearHistory(panel.m_Scene, panel.m_History);
 

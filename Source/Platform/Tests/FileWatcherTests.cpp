@@ -127,11 +127,11 @@ namespace
 			}
 		}
 
-		bool HasSeen(platform::FileChangeType kind, const char* path) const
+		bool HasSeen(platform::FileChangeType type, const char* path) const
 		{
 			for (const RecordedChange& change : m_Seen)
 			{
-				if (change.m_Type == kind && change.m_Path == path)
+				if (change.m_Type == type && change.m_Path == path)
 				{
 					return true;
 				}
@@ -153,17 +153,17 @@ namespace
 			return false;
 		}
 
-		bool WaitFor(platform::FileChangeType kind, const char* path)
+		bool WaitFor(platform::FileChangeType type, const char* path)
 		{
 			const auto deadline = std::chrono::steady_clock::now() + EVENT_TIMEOUT;
 
-			while (!HasSeen(kind, path) && std::chrono::steady_clock::now() < deadline)
+			while (!HasSeen(type, path) && std::chrono::steady_clock::now() < deadline)
 			{
 				PollOnce();
 				std::this_thread::sleep_for(POLL_INTERVAL);
 			}
 
-			return HasSeen(kind, path);
+			return HasSeen(type, path);
 		}
 
 		void PollQuietly()

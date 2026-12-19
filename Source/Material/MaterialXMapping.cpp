@@ -47,42 +47,42 @@ namespace
 
 namespace material::mtlx
 {
-	const char* KindMapping::InputName(u32 index) const
+	const char* NodeTypeMapping::InputName(u32 index) const
 	{
 		return m_Catalogue->m_Sockets.m_MaterialXName[m_Catalogue->m_InputBegin[m_NodeType] + index].c_str();
 	}
 
-	const char* KindMapping::OutputName(u32 index) const
+	const char* NodeTypeMapping::OutputName(u32 index) const
 	{
 		return m_Catalogue->m_Sockets
 			.m_MaterialXName[m_Catalogue->m_OutputBegin[m_NodeType] + index]
 			.c_str();
 	}
 
-	KindMapping MappingFor(const material::NodeCatalog& catalogue, u32 kind)
+	NodeTypeMapping MappingFor(const material::NodeCatalog& catalogue, u32 nodeType)
 	{
-		KindMapping mapping;
+		NodeTypeMapping mapping;
 		mapping.m_Catalogue = &catalogue;
-		mapping.m_NodeType = kind;
+		mapping.m_NodeType = nodeType;
 
-		if (kind < catalogue.Count() && !catalogue.m_MaterialXCategory[kind].empty())
+		if (nodeType < catalogue.Count() && !catalogue.m_MaterialXCategory[nodeType].empty())
 		{
-			mapping.m_Form = catalogue.m_MaterialXForm[kind];
-			mapping.m_Category = catalogue.m_MaterialXCategory[kind].c_str();
-			mapping.m_Type = catalogue.m_MaterialXType[kind].c_str();
+			mapping.m_Form = catalogue.m_MaterialXForm[nodeType];
+			mapping.m_Category = catalogue.m_MaterialXCategory[nodeType].c_str();
+			mapping.m_Type = catalogue.m_MaterialXType[nodeType].c_str();
 		}
 
 		return mapping;
 	}
 
-	u32 FindKindByForm(const material::NodeCatalog& catalogue, Form form)
+	u32 FindNodeTypeByForm(const material::NodeCatalog& catalogue, Form form)
 	{
-		for (u32 kind = 0; kind < catalogue.Count(); ++kind)
+		for (u32 nodeType = 0; nodeType < catalogue.Count(); ++nodeType)
 		{
-			if (catalogue.m_MaterialXCategory[kind].size() &&
-				catalogue.m_MaterialXForm[kind] == form)
+			if (catalogue.m_MaterialXCategory[nodeType].size() &&
+				catalogue.m_MaterialXForm[nodeType] == form)
 			{
-				return kind;
+				return nodeType;
 			}
 		}
 
@@ -286,9 +286,9 @@ namespace material
 			}
 		}
 
-		const u32 kind = description.m_Nodes[node].m_Type;
+		const u32 nodeType = description.m_Nodes[node].m_Type;
 
-		return catalogue.m_Sockets.m_Default[catalogue.m_InputBegin[kind] + input];
+		return catalogue.m_Sockets.m_Default[catalogue.m_InputBegin[nodeType] + input];
 	}
 
 } // namespace material
@@ -306,8 +306,8 @@ namespace
 		f32 tolerance
 	)
 	{
-		const u32 kind = first.m_Nodes[node].m_Type;
-		const u32 socket = catalogue.m_InputBegin[kind] + input;
+		const u32 nodeType = first.m_Nodes[node].m_Type;
+		const u32 socket = catalogue.m_InputBegin[nodeType] + input;
 		const material::Vec4 a = material::EffectiveValue(first, catalogue, node, input);
 		const material::Vec4 b = material::EffectiveValue(second, catalogue, node, input);
 		const f32 componentsA[3] = { a.x, a.y, a.z };
@@ -379,11 +379,11 @@ namespace
 	{
 		for (u32 node = 0; node < first.m_Nodes.size(); ++node)
 		{
-			const u32 kind = first.m_Nodes[node].m_Type;
+			const u32 nodeType = first.m_Nodes[node].m_Type;
 
-			for (u32 input = 0; input < catalogue.m_InputCount[kind]; ++input)
+			for (u32 input = 0; input < catalogue.m_InputCount[nodeType]; ++input)
 			{
-				const u32 socket = catalogue.m_InputBegin[kind] + input;
+				const u32 socket = catalogue.m_InputBegin[nodeType] + input;
 
 				if (catalogue.m_Sockets.m_DefaultType[socket] != material::DefaultType::VALUE)
 				{
@@ -489,7 +489,7 @@ namespace material
 		{
 			graph::NodeRecord record;
 
-			if (graph::GetNode(graph, handle, &record) != graph::Error::NONE ||
+			if (graph::FindNodeRecord(graph, handle, &record) != graph::Error::NONE ||
 				record.m_Type >= catalogue.Count())
 			{
 				continue;
@@ -527,21 +527,21 @@ namespace material
 			graph::SocketRecord from;
 			graph::SocketRecord to;
 
-			const bool hasLink = graph::GetLink(graph, handle, &link) == graph::Error::NONE;
+			const bool hasLink = graph::FindLinkRecord(graph, handle, &link) == graph::Error::NONE;
 
 			if (!hasLink)
 			{
 				continue;
 			}
 
-			const bool hasFromSocket = graph::GetSocket(graph, link.m_FromSocket, &from) == graph::Error::NONE;
+			const bool hasFromSocket = graph::FindSocketRecord(graph, link.m_FromSocket, &from) == graph::Error::NONE;
 
 			if (!hasFromSocket)
 			{
 				continue;
 			}
 
-			const bool hasToSocket = graph::GetSocket(graph, link.m_ToSocket, &to) == graph::Error::NONE;
+			const bool hasToSocket = graph::FindSocketRecord(graph, link.m_ToSocket, &to) == graph::Error::NONE;
 
 			if (!hasToSocket)
 			{
@@ -778,14 +778,14 @@ namespace material
 
 		for (u32 i = 0; i < 8; ++i)
 		{
-			const u32 kind = FindNodeType(catalogue, kinds[i]);
+			const u32 nodeType = FindNodeType(catalogue, kinds[i]);
 
-			if (kind == INVALID_TYPE)
+			if (nodeType == INVALID_TYPE)
 			{
 				return material::MaterialDescription{};
 			}
 
-			description.m_Nodes.push_back({ .m_Type = kind, .m_Position = positions[i] });
+			description.m_Nodes.push_back({ .m_Type = nodeType, .m_Position = positions[i] });
 		}
 
 		description.m_Links = SampleLinks();

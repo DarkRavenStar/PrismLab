@@ -339,8 +339,7 @@ namespace render
 
 		std::vector<u32>& placed = scratch.m_Placed;
 		std::vector<u64>& candidates = scratch.m_Candidates;
-		// [offset, end) of the placed slots alive together with the slot being placed; reused by every call on this thread
-		thread_local std::vector<std::pair<u64, u64>> conflicts;
+		std::vector<std::pair<u64, u64>>& conflicts = scratch.m_Conflicts;
 		placed.clear();
 
 		for (const u32 slot : order)
@@ -663,9 +662,9 @@ namespace render
 		return op == render::StoreOp::STORE ? "STORE" : "DONT_CARE";
 	}
 
-	const char* PassTypeName(render::FrameGraphPassType kind)
+	const char* PassTypeName(render::FrameGraphPassType type)
 	{
-		switch (kind)
+		switch (type)
 		{
 		case render::FrameGraphPassType::RENDER: return "render pass";
 		case render::FrameGraphPassType::COPY: return "copy";
@@ -1069,9 +1068,9 @@ namespace render
 		builder.m_Graph->m_Passes[builder.m_PassIndex].m_HasSideEffect = true;
 	}
 
-	void SetPassType(render::FrameGraphPassBuilder& builder, render::FrameGraphPassType kind)
+	void SetPassType(render::FrameGraphPassBuilder& builder, render::FrameGraphPassType type)
 	{
-		builder.m_Graph->m_Passes[builder.m_PassIndex].m_Type = kind;
+		builder.m_Graph->m_Passes[builder.m_PassIndex].m_Type = type;
 	}
 
 	void ReadBuffer(render::FrameGraphPassBuilder& builder, render::FrameGraphBuffer buffer)
@@ -2982,15 +2981,17 @@ namespace
 
 		for (render::FrameGraphPoolSlot& slot : pool.m_Slots)
 		{
-			if (slot.m_IsAlive)
+			if (!slot.m_IsAlive)
 			{
-				slot.m_IdleFrames = slot.m_UseCountThisFrame > 0 ? 0 : slot.m_IdleFrames + 1;
+				continue;
+			}
 
-				if (slot.m_UseCountThisFrame > 0)
-				{
-					++graph.m_Stats.m_UsedPoolSlotCount;
-					graph.m_Stats.m_PoolBytesUsed += TextureBytes(slot.m_Desc);
-				}
+			slot.m_IdleFrames = slot.m_UseCountThisFrame > 0 ? 0 : slot.m_IdleFrames + 1;
+
+			if (slot.m_UseCountThisFrame > 0)
+			{
+				++graph.m_Stats.m_UsedPoolSlotCount;
+				graph.m_Stats.m_PoolBytesUsed += TextureBytes(slot.m_Desc);
 			}
 		}
 

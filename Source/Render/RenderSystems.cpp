@@ -167,28 +167,7 @@ namespace render
 			{
 				for (u32 i = begin; i < end; ++i)
 				{
-					const u32 row = visibleRows[i];
-					const core::Vec3 delta =
-					{
-						.x = table.m_BoundsX[row] - view.m_CameraPosition.x,
-						.y = table.m_BoundsY[row] - view.m_CameraPosition.y,
-						.z = table.m_BoundsZ[row] - view.m_CameraPosition.z,
-					};
-
-					const u32 materialIndex = table.m_Material[row];
-					items[i] =
-					{
-						.m_Key = MakeSortKey(
-						{
-							.m_Pass = pass,
-							.m_Pipeline = materials.m_Pool.m_Items[materialIndex].m_Pipeline,
-							.m_Mesh = table.m_Mesh[row],
-							.m_Lod = SelectInstanceLOD(table, view, row),
-							.m_Material = materialIndex,
-							.m_NormalizedDepth = Length(delta) * inverseFar,
-						}),
-						.m_InstanceRow = row,
-					};
+					items[i] = render::MakeDrawItem(table, materials, view, pass, inverseFar, visibleRows[i]);
 				}
 			}
 		);

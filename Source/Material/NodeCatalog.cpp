@@ -490,11 +490,11 @@ namespace material
 	graph::Error AddMaterialNode(
 		graph::Graph& graph,
 		const material::NodeCatalog& catalogue,
-		u32 kind,
+		u32 nodeType,
 		graph::NodeHandle* outNode
 	)
 	{
-		if (kind >= catalogue.Count())
+		if (nodeType >= catalogue.Count())
 		{
 			return graph::Error::INVALID_ARGUMENT;
 		}
@@ -502,21 +502,23 @@ namespace material
 		std::vector<graph::SocketTypeID> inputs;
 		std::vector<graph::SocketTypeID> outputs;
 
-		for (u32 i = 0; i < catalogue.m_InputCount[kind]; ++i)
+		for (u32 i = 0; i < catalogue.m_InputCount[nodeType]; ++i)
 		{
-			inputs.push_back(static_cast<graph::SocketTypeID>(catalogue.m_Sockets.m_Type[catalogue.m_InputBegin[kind] + i]));
+			const u32 socket = catalogue.m_InputBegin[nodeType] + i;
+			inputs.push_back(static_cast<graph::SocketTypeID>(catalogue.m_Sockets.m_Type[socket]));
 		}
 
-		for (u32 i = 0; i < catalogue.m_OutputCount[kind]; ++i)
+		for (u32 i = 0; i < catalogue.m_OutputCount[nodeType]; ++i)
 		{
-			outputs.push_back(static_cast<graph::SocketTypeID>(catalogue.m_Sockets.m_Type[catalogue.m_OutputBegin[kind] + i]));
+			const u32 socket = catalogue.m_OutputBegin[nodeType] + i;
+			outputs.push_back(static_cast<graph::SocketTypeID>(catalogue.m_Sockets.m_Type[socket]));
 		}
 
 		return graph::AddNode
 		(
 			graph,
 			{
-				.m_Type = kind,
+				.m_Type = nodeType,
 				.m_InputTypes = inputs,
 				.m_OutputTypes = outputs,
 			},

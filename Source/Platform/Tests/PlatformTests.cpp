@@ -641,12 +641,12 @@ TEST_CASE("virtual memory (desktop): reserve, commit, write, decommit, recommit 
 	CHECK(platform::CommitPages(region, region.m_SizeBytes, pageSize) == platform::PlatformStatus::INVALID_ARGUMENT);
 
 	REQUIRE(platform::CommitPages(region, 0, 4 * pageSize) == platform::PlatformStatus::OK);
-	auto* bytes = static_cast<unsigned char*>(region.m_Base);
+	auto* bytes = static_cast<u8*>(region.m_Base);
 
 	for (u64 i = 0; i < 4 * pageSize; i += 512)
 	{
 		CHECK(bytes[i] == 0); // committed memory starts as zero
-		bytes[i] = static_cast<unsigned char>(i / 512 + 1);
+		bytes[i] = static_cast<u8>(i / 512 + 1);
 	}
 
 	CHECK(bytes[4 * pageSize - 512] != 0);

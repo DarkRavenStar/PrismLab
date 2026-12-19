@@ -31,9 +31,9 @@ namespace platform
 		return "UNKNOWN_STATUS";
 	}
 
-	const char* GetPlatformTypeName(PlatformType kind)
+	const char* GetPlatformTypeName(PlatformType type)
 	{
-		switch (kind)
+		switch (type)
 		{
 		case PlatformType::WINDOWS: return "Windows";
 		case PlatformType::LINUX: return "Linux";

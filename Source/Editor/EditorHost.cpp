@@ -443,7 +443,7 @@ namespace
 		const core::Allocator& m_Allocator;
 		HostWindow m_Window;
 		bool m_IsHeadless = false;
-		bool m_HasNativeVulkanFailed = false; // InitFrameLoop could not start native Vulkan
+		bool m_HasNativeVulkanFailed = false; // InitializeFrameLoop could not start native Vulkan
 		const char* m_BasePath = nullptr;
 		const BundledFonts* m_Fonts = nullptr;
 		platform::PlatformContext* m_Platform = nullptr;
@@ -471,6 +471,8 @@ namespace
 		int m_SelfTestHoverFrames = 0;
 		int m_TargetFrameCount = 0;
 		bool m_IsRunning = true;
+		// PRISMLAB_CPU_CANVAS is set (read once in InitializeFrameLoop: the environment cannot change under a running frame loop)
+		bool m_IsCpuCanvas = false;
 		bool m_IsBackgrounded = false;
 		bool m_HasScreenshotFailed = false;
 		// Native Vulkan device losses the run recovered from (RecoverNativeVulkan), and whether the --inject-device-loss one
@@ -810,7 +812,7 @@ namespace
 
 	// Creates the ImGui context and starts its two SDL backends. A backend that fails is logged and what did start is shut
 	// down again (the context included), so the caller has only the renderer, the window and SDL left to tear down.
-	bool InitImGui(const HostWindow& window, bool isHeadless)
+	bool InitializeImGui(const HostWindow& window, bool isHeadless)
 	{
 		CORE_ASSERT_MESSAGE
 		(
@@ -835,7 +837,7 @@ namespace
 
 		if (window.m_IsNativeVulkan)
 		{
-			// ImGui_ImplSDL3_InitForVulkan and ImGui_ImplVulkan_Init run in InitFrameLoop once EditorGPU creates VkDevice.
+			// ImGui_ImplSDL3_InitForVulkan and ImGui_ImplVulkan_Init run in InitializeFrameLoop once EditorGPU creates VkDevice.
 			return true;
 		}
 
@@ -993,7 +995,7 @@ namespace
 
 	// Crisp canvas text at any zoom: only with SDL's GPU renderer (`--renderer gpu`); other renderers keep the bitmap
 	// glyphs.
-	void InitCanvasMSDFText(HostRun& host)
+	void InitializeCanvasMSDFText(HostRun& host)
 	{
 		CORE_ASSERT_MESSAGE
 		(
@@ -1013,7 +1015,15 @@ namespace
 			{ .m_Data = fonts.m_MonoData, .m_Size = fonts.m_MonoSize },
 		};
 
-		if (editor::InitMSDFTextHost(msdfText, host.m_Window.m_Renderer, msdfFonts, ui::TextStyle{}, host.m_Jobs, allocator))
+		if (editor::InitializeMSDFTextHost
+			(
+				msdfText,
+				host.m_Window.m_Renderer,
+				msdfFonts,
+				ui::TextStyle{},
+				host.m_Jobs,
+				allocator
+			))
 		{
 			ui::SetMSDFText
 			(
@@ -1029,8 +1039,8 @@ namespace
 
 	// Crisp canvas text on the unified native Vulkan editor: the MSDF atlas image and pipeline live on the Vulkan UI
 	// host's device,
-	// so this runs after InitFrameLoop created it. Without the shaders or on any failure the bitmap glyphs stay.
-	void InitCanvasMSDFTextVulkan(HostRun& host)
+	// so this runs after InitializeFrameLoop created it. Without the shaders or on any failure the bitmap glyphs stay.
+	void InitializeCanvasMSDFTextVulkan(HostRun& host)
 	{
 		CORE_ASSERT_MESSAGE
 		(
@@ -1055,7 +1065,7 @@ namespace
 			return;
 		}
 
-		const bool isStarted = editor::InitMSDFTextHostVulkan
+		const bool isStarted = editor::InitializeMSDFTextHostVulkan
 		(
 			msdfText,
 			vulkanUi.m_Handles,
@@ -1240,7 +1250,7 @@ namespace
 	}
 
 	// Sets the frame loop up as it is when the first frame starts: frame target, background loads, frame limiter, GPU.
-	bool InitFrameLoop(HostRun& host, FrameLoop& loop, reflect::PlotNames& plotNames)
+	bool InitializeFrameLoop(HostRun& host, FrameLoop& loop, reflect::PlotNames& plotNames)
 	{
 		CORE_ASSERT_MESSAGE
 		(
@@ -1252,6 +1262,7 @@ namespace
 		const editor_host::HostArguments& options = host.m_Options;
 		EditorApplication& application = *host.m_Application;
 		loop.m_PlotNames = &plotNames;
+		loop.m_IsCpuCanvas = SDL_getenv(CPU_CANVAS_ENVIRONMENT) != nullptr;
 		loop.m_FrameStatsType = reflect::FindType(host.m_Registry, "render::FrameStats");
 		loop.m_CanvasStatsType = reflect::FindType(host.m_Registry, "ui::CanvasStats");
 		loop.m_TargetFrameCount = PickTargetFrameCount(options);
@@ -1289,7 +1300,7 @@ namespace
 			const bool shouldDisableVSync = options.m_ShouldDisableFrameLimit || host.m_IsHeadless;
 
 			bool isStarted = editor::EnsureEditorGPU(editorGpu) &&
-				editor::InitVulkanUIHost
+				editor::InitializeVulkanUIHost
 				(
 								 application.m_VulkanUi,
 								 host.m_Window.m_Window,
@@ -1370,7 +1381,7 @@ namespace
 			(application.m_VulkanUi.m_IsDeviceLost || render::IsVulkanDeviceLost(application.m_EditorGpu.m_Device));
 	}
 
-	// Creates the device, the swapchain and the UI backends again, the way InitFrameLoop did the first time; true when the
+	// Creates the device, the swapchain and the UI backends again, the way InitializeFrameLoop did the first time; true when the
 	// editor can draw again.
 	bool StartNativeVulkan(HostRun& host)
 	{
@@ -1378,11 +1389,23 @@ namespace
 		editor::EditorGPU& editorGpu = application.m_EditorGpu;
 		editorGpu.m_Context = { .m_Jobs = host.m_Jobs, .m_Allocator = host.m_Allocator };
 		editor::AttachEditorGPUWindow(editorGpu, host.m_Window.m_Window);
-		// as in InitFrameLoop: a headless run's hidden window never waits for vsync
+		// as in InitializeFrameLoop: a headless run's hidden window never waits for vsync
 		const bool shouldDisableVSync = host.m_Options.m_ShouldDisableFrameLimit || host.m_IsHeadless;
 
-		return editor::EnsureEditorGPU(editorGpu) &&
-			editor::InitVulkanUIHost(application.m_VulkanUi, host.m_Window.m_Window, editorGpu.m_Device, shouldDisableVSync);
+		const bool isGPUReady = editor::EnsureEditorGPU(editorGpu);
+
+		if (!isGPUReady)
+		{
+			return false;
+		}
+
+		return editor::InitializeVulkanUIHost
+		(
+			application.m_VulkanUi,
+			host.m_Window.m_Window,
+			editorGpu.m_Device,
+			shouldDisableVSync
+		);
 	}
 
 	// The panels name their pictures by the ids of descriptor sets of the old device (ReleaseVulkanPanelTexture freed them): none
@@ -1456,7 +1479,7 @@ namespace
 			return false;
 		}
 
-		InitCanvasMSDFTextVulkan(host);
+		InitializeCanvasMSDFTextVulkan(host);
 		++loop.m_DeviceRecoveryCount;
 		CORE_LOG_INFO("vulkan ui: the device was recreated (recovery %d)", loop.m_DeviceRecoveryCount);
 
@@ -1772,9 +1795,8 @@ namespace
 			// The node canvases draw their grid, cards, sockets and links through the GPU-driven pass;
 			// PRISMLAB_CPU_CANVAS=1 keeps the
 			// CPU tessellation (to compare the two).
-			const bool isCpuCanvas = SDL_getenv(CPU_CANVAS_ENVIRONMENT) != nullptr;
 			const ui::CanvasGPUHost gpuOptions =
-				isCpuCanvas ? ui::CanvasGPUHost{} : editor::GetVulkanCanvasOptions(host.m_Application->m_VulkanUi);
+				loop.m_IsCpuCanvas ? ui::CanvasGPUHost{} : editor::GetVulkanCanvasOptions(host.m_Application->m_VulkanUi);
 			workspace.m_CanvasOptions.m_Gpu = gpuOptions;
 			workspace.m_FrameGraphPanel.m_Options.m_Gpu = gpuOptions;
 		}
@@ -3265,7 +3287,7 @@ namespace
 		);
 
 		editor_host::HostArguments& options = host.m_Options;
-		InitCanvasMSDFText(host);
+		InitializeCanvasMSDFText(host);
 		editor::Workspace& workspace = host.m_Application->m_Workspace;
 		// series names of the plotted statistics, alive until the trace is written
 		reflect::PlotNames plotNames;
@@ -3285,7 +3307,7 @@ namespace
 		LoadHostSettings(host, settingsPath);
 		FrameLoop loop;
 
-		if (!InitFrameLoop(host, loop, plotNames))
+		if (!InitializeFrameLoop(host, loop, plotNames))
 		{
 			EndFrameLoop(host, loop);
 			ShutdownEditor(host, loop, settingsPath);
@@ -3300,10 +3322,10 @@ namespace
 
 		if (host.m_Window.m_IsNativeVulkan)
 		{
-			InitCanvasMSDFTextVulkan(host);
+			InitializeCanvasMSDFTextVulkan(host);
 		}
 
-		editor::InitFrameSequenceWriter(loop.m_FrameSequence, host.m_Jobs);
+		editor::InitializeFrameSequenceWriter(loop.m_FrameSequence, host.m_Jobs);
 		RunFrameLoop(host, loop);
 		FinishVulkanSequencePictures(host, loop);
 
@@ -3449,7 +3471,7 @@ namespace
 			return 1;
 		}
 
-		if (!InitImGui(window, isHeadless))
+		if (!InitializeImGui(window, isHeadless))
 		{
 			SDL_DestroyRenderer(window.m_Renderer);
 			SDL_DestroyWindow(window.m_Window);
@@ -3507,7 +3529,7 @@ namespace
 			return 1;
 		}
 
-		// native Vulkan records a frame sequence too (a swapchain that cannot be copied is turned down in InitFrameLoop)
+		// native Vulkan records a frame sequence too (a swapchain that cannot be copied is turned down in InitializeFrameLoop)
 		const int exitCode =
 			RunHostWindow(options, appOptions, registry, editorAllocator, allocationTracker, isHeadless, false);
 

@@ -8,6 +8,7 @@
 #include "ConfigFile.h"
 #include "FileIO.h"
 #include "SIMDScan.h"
+#include "ToolTypes.h"
 
 namespace prismlint
 {
@@ -272,7 +273,7 @@ namespace prismlint
 		}
 	} // namespace
 
-	bool MayHaveNestedAnonymousNamespace(std::string_view code, const std::vector<std::uint32_t>& braces)
+	bool MayHaveNestedAnonymousNamespace(std::string_view code, const std::vector<u32>& braces)
 	{
 		std::vector<NamespaceBrace> bodies;
 
@@ -303,7 +304,7 @@ namespace prismlint
 		std::size_t namedOpen = 0;
 		std::size_t body = 0;
 
-		for (const std::uint32_t offset : braces)
+		for (const u32 offset : braces)
 		{
 			if (code[offset] == '}')
 			{

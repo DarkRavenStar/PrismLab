@@ -11,9 +11,11 @@
 #include <string_view>
 #include <vector>
 
+#include "ToolTypes.h"
+
 namespace prismlint
 {
-	enum class TomlType : std::uint8_t
+	enum class TomlType : u8
 	{
 		String,
 		Integer,
@@ -27,7 +29,7 @@ namespace prismlint
 	{
 		TomlType m_Type = TomlType::Table;
 		std::string m_String;
-		std::int64_t m_Integer = 0;
+		i64 m_Integer = 0;
 		bool m_Boolean = false;
 		// an array written as [[name]] tables (TOML forbids mixing the two forms)
 		bool m_IsArrayOfTables = false;

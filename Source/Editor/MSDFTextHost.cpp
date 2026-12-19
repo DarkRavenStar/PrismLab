@@ -303,7 +303,7 @@ namespace
 
 namespace editor
 {
-	bool InitMSDFTextHost(
+	bool InitializeMSDFTextHost(
 		editor::MSDFTextHost& host,
 		SDL_Renderer* renderer,
 		const MSDFFontBytes (&fonts)[MSDF_FONT_COUNT],
@@ -370,7 +370,7 @@ namespace editor
 		return true;
 	}
 
-	bool InitMSDFTextHostVulkan(
+	bool InitializeMSDFTextHostVulkan(
 		editor::MSDFTextHost& host,
 		const render::VulkanPresentationHandles& handles,
 		VkFormat colorFormat,

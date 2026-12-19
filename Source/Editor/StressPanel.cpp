@@ -93,8 +93,8 @@ namespace
 			panel.m_IsDrawStreamStale = true;
 			panel.m_Stats = panel.m_PictureStats;
 			FormatOverlay(panel);
-			panel.m_History[panel.m_HistoryWriteIndex % editor::STRESS_HISTORY_LENGTH] = panel.m_Stats.m_CpuMs;
-			++panel.m_HistoryWriteIndex;
+			panel.m_History[panel.m_HistoryWriteIndex] = panel.m_Stats.m_CpuMs;
+			panel.m_HistoryWriteIndex = (panel.m_HistoryWriteIndex + 1) % editor::STRESS_HISTORY_LENGTH;
 			++panel.m_FrameCount;
 
 			return;
@@ -121,8 +121,8 @@ namespace
 		panel.m_IsDrawStreamStale = false;
 		panel.m_Stats = stats;
 		FormatOverlay(panel);
-		panel.m_History[panel.m_HistoryWriteIndex % editor::STRESS_HISTORY_LENGTH] = stats.m_CpuMs;
-		++panel.m_HistoryWriteIndex;
+		panel.m_History[panel.m_HistoryWriteIndex] = stats.m_CpuMs;
+		panel.m_HistoryWriteIndex = (panel.m_HistoryWriteIndex + 1) % editor::STRESS_HISTORY_LENGTH;
 		++panel.m_FrameCount;
 	}
 

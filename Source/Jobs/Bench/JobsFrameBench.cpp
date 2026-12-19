@@ -22,10 +22,12 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cerrno>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <limits>
 #include <vector>
 
 #include "Jobs/JobSystem.h"
@@ -110,7 +112,7 @@ namespace
 	void RecordStackUse()
 	{
 #if defined(_WIN32)
-		volatile unsigned char marker = 0;
+		volatile u8 marker = 0;
 		const NT_TIB* threadInformation = reinterpret_cast<const NT_TIB*>(NtCurrentTeb());
 		const u64 used =
 			reinterpret_cast<std::uintptr_t>(threadInformation->StackBase) - reinterpret_cast<std::uintptr_t>(&marker);
@@ -471,6 +473,25 @@ namespace
 		return result;
 	}
 
+	// True and `count` set for a whole number above 0; anything else (a typo, a negative number, 0) is refused.
+	bool ParseCount(const char* text, u32& count)
+	{
+		char* end = nullptr;
+		errno = 0; // an unsigned long is 32 bits on Windows: a larger number comes back as the maximum with ERANGE
+		const unsigned long value = std::strtoul(text, &end, 10);
+		const bool isOutOfRange = errno == ERANGE;
+		const bool isNegative = std::strchr(text, '-') != nullptr;
+
+		if (end == text || *end != '\0' || isNegative || isOutOfRange || value == 0 || value > std::numeric_limits<u32>::max())
+		{
+			return false;
+		}
+
+		count = static_cast<u32>(value);
+
+		return true;
+	}
+
 	// Empty for a list that holds anything but numbers and the commas between them.
 	std::vector<u32> ParseThreadCounts(const char* text)
 	{
@@ -500,8 +521,15 @@ int main(int argc, char** argv)
 	u32 frameCount = DEFAULT_FRAME_COUNT;
 	u32 roundCount = DEFAULT_ROUND_COUNT;
 
-	for (int i = 1; i + 1 < argc; i += 2)
+	for (int i = 1; i < argc; i += 2)
 	{
+		if (i + 1 >= argc)
+		{
+			std::printf("%s needs a value. usage: [--threads 2,4,8] [--frames N] [--rounds N]\n", argv[i]);
+
+			return 1;
+		}
+
 		if (!std::strcmp(argv[i], "--threads"))
 		{
 			threadCounts = ParseThreadCounts(argv[i + 1]);
@@ -515,11 +543,27 @@ int main(int argc, char** argv)
 		}
 		else if (!std::strcmp(argv[i], "--frames"))
 		{
-			frameCount = static_cast<u32>(std::atoi(argv[i + 1]));
+			if (!ParseCount(argv[i + 1], frameCount))
+			{
+				std::printf("--frames takes a whole number above 0, not '%s'\n", argv[i + 1]);
+
+				return 1;
+			}
 		}
 		else if (!std::strcmp(argv[i], "--rounds"))
 		{
-			roundCount = static_cast<u32>(std::atoi(argv[i + 1]));
+			if (!ParseCount(argv[i + 1], roundCount))
+			{
+				std::printf("--rounds takes a whole number above 0, not '%s'\n", argv[i + 1]);
+
+				return 1;
+			}
+		}
+		else
+		{
+			std::printf("unknown flag '%s'. usage: [--threads 2,4,8] [--frames N] [--rounds N]\n", argv[i]);
+
+			return 1;
 		}
 	}
 

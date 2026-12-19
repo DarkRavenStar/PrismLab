@@ -1,6 +1,6 @@
 // Source/Editor/Tests/EditorAllocationTests.cpp
 // operator new calls of the editor work that runs on every frame of a drag: the material recompile of a value edit
-// (MaterialDocument::SetSocketValue and Update) and the outliner inspector's read of the active node (scene::GetNodeRecord).
+// (MaterialDocument::SetSocketValue and Update) and the outliner inspector's read of the active node (scene::FindNodeRecord).
 // Allocations that bypass operator new (the scratch arena, malloc in third-party code) are not counted.
 // Its own executable, because it replaces the global operator new to count. Counts only, no timing.
 
@@ -248,7 +248,7 @@ TEST_CASE("NodeRecordReadOfALongNameDoesNotAllocate")
 		(
 			[&]
 			{
-				isFound = scene::GetNodeRecord(scene, node, record) && isFound;
+				isFound = scene::FindNodeRecord(scene, node, record) && isFound;
 			}
 		);
 
@@ -257,6 +257,6 @@ TEST_CASE("NodeRecordReadOfALongNameDoesNotAllocate")
 
 	CHECK(isFound);
 	CHECK(record.m_Name == LONG_NODE_NAME);
-	MESSAGE("scene::GetNodeRecord into a reused record: ", most, " operator new per frame");
+	MESSAGE("scene::FindNodeRecord into a reused record: ", most, " operator new per frame");
 	CHECK(most == 0);
 }

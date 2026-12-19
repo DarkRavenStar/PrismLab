@@ -291,12 +291,14 @@ namespace ui
 
 		for (const LinkRow& link : graph.m_Links)
 		{
-			if (link.m_FromSocket < isSocketLinked.size() &&
-				link.m_ToSocket < isSocketLinked.size())
+			if (link.m_FromSocket >= isSocketLinked.size() ||
+				link.m_ToSocket >= isSocketLinked.size())
 			{
-				isSocketLinked[link.m_FromSocket] = 1;
-				isSocketLinked[link.m_ToSocket] = 1;
+				continue;
 			}
+
+			isSocketLinked[link.m_FromSocket] = 1;
+			isSocketLinked[link.m_ToSocket] = 1;
 		}
 
 		return isSocketLinked;
@@ -376,12 +378,14 @@ namespace ui
 		{
 			const LinkRow& link = graph.m_Links[linkIndex];
 
-			if (HasOwnedEnds(state, link))
+			if (!HasOwnedEnds(state, link))
 			{
-				state.m_IsSocketLinked[link.m_FromSocket] = 1;
-				state.m_IsSocketLinked[link.m_ToSocket] = 1;
-				state.m_SocketInputLinks[link.m_ToSocket] = linkIndex;
+				continue;
 			}
+
+			state.m_IsSocketLinked[link.m_FromSocket] = 1;
+			state.m_IsSocketLinked[link.m_ToSocket] = 1;
+			state.m_SocketInputLinks[link.m_ToSocket] = linkIndex;
 		}
 	}
 
@@ -524,7 +528,7 @@ namespace ui
 			return; // built from these layouts for this area already
 		}
 
-		InitHitGrid(grid, area, pinRadius, linkMargin);
+		InitializeHitGrid(grid, area, pinRadius, linkMargin);
 		grid.m_WasBuilt = true;
 		const u32 nodeCount = static_cast<u32>(graph.m_Nodes.size());
 		const u32 frameCount = static_cast<u32>(graph.m_Frames.size());

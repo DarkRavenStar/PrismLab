@@ -86,7 +86,7 @@ namespace
 		io.IniFilename = nullptr;
 		io.DisplaySize = ImVec2(DISPLAY_SIZE, DISPLAY_SIZE);
 		io.DeltaTime = SECONDS_PER_FRAME;
-		unsigned char* pixels = nullptr;
+		u8* pixels = nullptr;
 		int width = 0;
 		int height = 0;
 		// headless: build the atlas ourselves, no renderer backend

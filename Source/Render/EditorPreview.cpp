@@ -109,13 +109,13 @@ namespace
 		const render::EditorPreviewInput& input,
 		u32 width,
 		u32 height,
-		u32 stamp,
+		render::GraphicsPipelineHandle litPipeline,
 		bool isNativeVulkanUI
 	)
 	{
 		const bool missingPicture = isNativeVulkanUI ? (preview.m_RenderCount == 0) : (preview.m_Texture == nullptr);
 
-		return preview.m_RenderedVersion != input.m_Version || stamp != preview.m_RenderedPipelineStamp ||
+		return preview.m_RenderedVersion != input.m_Version || litPipeline != preview.m_RenderedLitPipeline ||
 			preview.m_RenderedParameters != preview.m_Program.m_Compile.m_Parameters || preview.m_RenderedYaw != input.m_Yaw ||
 			preview.m_RenderedCamera != input.m_Camera || preview.m_RenderedShape != input.m_Shape ||
 			preview.m_Width != width || preview.m_Height != height || missingPicture;
@@ -252,10 +252,9 @@ namespace render
 
 		const u32 width = preview.m_Preview.m_Renderer.m_Width;
 		const u32 height = preview.m_Preview.m_Renderer.m_Height;
-		// The pipeline stamp changes when a compile finished (the new pipelines read the new parameter layout).
-		const u32 stamp = preview.m_Program.m_Pipelines.m_LitPipeline.m_Index * 4096u +
-			preview.m_Program.m_Pipelines.m_LitPipeline.m_Generation;
-		const bool changed = IsPreviewStale(preview, input, width, height, stamp, isNativeVulkanUI);
+		// The lit pipeline handle changes when a compile finished (the new pipelines read the new parameter layout).
+		const render::GraphicsPipelineHandle litPipeline = preview.m_Program.m_Pipelines.m_LitPipeline;
+		const bool changed = IsPreviewStale(preview, input, width, height, litPipeline, isNativeVulkanUI);
 
 		if (!changed)
 		{
@@ -278,7 +277,7 @@ namespace render
 			preview.m_RenderedYaw = input.m_Yaw;
 			preview.m_RenderedCamera = input.m_Camera;
 			preview.m_RenderedShape = input.m_Shape;
-			preview.m_RenderedPipelineStamp = stamp;
+			preview.m_RenderedLitPipeline = litPipeline;
 			++preview.m_RenderCount;
 		}
 

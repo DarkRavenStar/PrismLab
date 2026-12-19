@@ -328,7 +328,7 @@ namespace jobs::fiber
 #if JOBS_FIBER_HAS_STACK_GUARD
 	StackOverflowGuard GetFiberStackGuard(const FiberContext* context)
 	{
-		unsigned char* const begin = context->m_StackMapping.m_Base;
+		u8* const begin = context->m_StackMapping.m_Base;
 
 		return StackOverflowGuard
 		{

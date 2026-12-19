@@ -80,5 +80,5 @@ namespace platform
 	const char* GetPlatformStatusName(PlatformStatus status);
 
 	// Returns static storage; unrecognized values produce "Unknown".
-	const char* GetPlatformTypeName(PlatformType kind);
+	const char* GetPlatformTypeName(PlatformType type);
 } // namespace platform

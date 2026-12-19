@@ -150,7 +150,7 @@ namespace reflect
 	// const C++ structs in the generated file, nothing to parse at start-up.
 	struct TypedRecords
 	{
-		const char* m_Kind; // "node"
+		const char* m_RecordType; // "node"
 		const void* m_Rows;
 		u32 m_RowCount;
 		// sizeof the row struct: FindTypedRecords refuses a reader that was built for another layout
@@ -179,7 +179,7 @@ namespace reflect
 	void AddRecords(Registry& registry, const Record* records, u32 count);
 
 	// Adds one typed table; a table with the same rows pointer is replaced (hot reload re-runs the registration).
-	void AddTypedRecords(Registry& registry, const char* kind, const void* rows, u32 count, u32 rowSize);
+	void AddTypedRecords(Registry& registry, const char* recordType, const void* rows, u32 count, u32 rowSize);
 
 	// Resolves every field's element type (by id, else by spelled name searched from the owner's namespace outwards,
 	// like C++ lookup) and checks element sizes against the resolved types. Returns false and appends one line per
@@ -205,19 +205,19 @@ namespace reflect
 	// Keys compare ASCII case-insensitively: "tooltip" finds the comment tag form's .Tooltip as well as META_PROPERTY(tooltip).
 	const Attribute* FindAttribute(const Attribute* attributes, u32 count, std::string_view key);
 
-	std::vector<const Record*> FindRecords(const Registry& registry, std::string_view kind);
+	std::vector<const Record*> FindRecords(const Registry& registry, std::string_view recordType);
 
 	const MetaValue* FindEntry(const Record& record, std::string_view key);
 
 	// Every typed table of `kind`, in registration order. The row type must be the one the generated code was built with:
 	// a row size mismatch returns no tables (the layout hash would be overkill for a struct compiled from the same header).
-	std::vector<TypedRecords> FindTypedTables(const Registry& registry, std::string_view kind, u32 rowSize);
+	std::vector<TypedRecords> FindTypedTables(const Registry& registry, std::string_view recordType, u32 rowSize);
 	template <typename Row>
-	std::vector<std::span<const Row>> FindTypedRecords(const Registry& registry, std::string_view kind)
+	std::vector<std::span<const Row>> FindTypedRecords(const Registry& registry, std::string_view recordType)
 	{
 		std::vector<std::span<const Row>> spans;
 
-		for (const TypedRecords& table : FindTypedTables(registry, kind, static_cast<u32>(sizeof(Row))))
+		for (const TypedRecords& table : FindTypedTables(registry, recordType, static_cast<u32>(sizeof(Row))))
 		{
 			spans.emplace_back(static_cast<const Row*>(table.m_Rows), table.m_RowCount);
 		}

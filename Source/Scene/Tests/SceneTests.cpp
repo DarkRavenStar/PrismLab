@@ -714,14 +714,14 @@ TEST_CASE("NonFiniteTransformsAreRejectedBySceneAndHistory")
 			}
 
 			scene::NodeRecord record;
-			REQUIRE(scene::GetNodeRecord(scene, node, record));
+			REQUIRE(scene::FindNodeRecord(scene, node, record));
 			record.m_Name = "changed";
 			record.m_Local = invalid;
 			CHECK_FALSE(scene::SetNodeRecord(scene, node, record));
 			CHECK_FALSE(scene::SetLocal(scene, node, invalid));
 			CHECK_FALSE(scene::EditSetLocal(scene, history, node, invalid));
 			CHECK(undo::StepCount(history.m_Undo) == 1);
-			REQUIRE(scene::GetNodeRecord(scene, node, record));
+			REQUIRE(scene::FindNodeRecord(scene, node, record));
 			CHECK(record.m_Name == "keep");
 			CHECK(record.m_Local.m_Position[0] == 0.0f);
 			CHECK(record.m_Local.m_Rotation[0] == 0.0f);
@@ -951,15 +951,15 @@ TEST_CASE("RenameReparentAndTransformEditsUndoAndRedo")
 
 	scene::NodeRecord record;
 	CHECK(scene::UndoEdit(scene, history)); // visibility
-	scene::GetNodeRecord(scene, b, record);
+	scene::FindNodeRecord(scene, b, record);
 	CHECK(record.m_IsVisible);
 	CHECK(scene::UndoEdit(scene, history)); // local
-	scene::GetNodeRecord(scene, b, record);
+	scene::FindNodeRecord(scene, b, record);
 	CHECK(record.m_Local.m_Position[0] == 0.0f);
 	CHECK(scene::UndoEdit(scene, history)); // reparent
 	CHECK(scene::ParentOf(scene, b).m_Generation == 0);
 	CHECK(scene::UndoEdit(scene, history)); // rename
-	scene::GetNodeRecord(scene, a, record);
+	scene::FindNodeRecord(scene, a, record);
 	CHECK(record.m_Name == "a");
 	CHECK(!scene::UndoEdit(scene, history));
 	CHECK(scene::CanRedo(history));
@@ -967,7 +967,7 @@ TEST_CASE("RenameReparentAndTransformEditsUndoAndRedo")
 	CHECK(scene::RedoEdit(scene, history));
 	CHECK(scene::RedoEdit(scene, history));
 	CHECK(scene::ParentOf(scene, b) == a);
-	scene::GetNodeRecord(scene, a, record);
+	scene::FindNodeRecord(scene, a, record);
 	CHECK(record.m_Name == "alpha");
 
 	// A new edit drops the redo tail.
@@ -993,7 +993,7 @@ TEST_CASE("GroupedEditsUndoAsOneStep")
 	CHECK(scene::UndoEdit(scene, history)); // the whole group
 	CHECK((scene::ParentOf(scene, b).m_Generation == 0 && scene::ParentOf(scene, c).m_Generation == 0));
 	scene::NodeRecord record;
-	scene::GetNodeRecord(scene, a, record);
+	scene::FindNodeRecord(scene, a, record);
 	CHECK(record.m_Name == "a");
 	CHECK(scene::RedoEdit(scene, history));
 	CHECK((scene::ParentOf(scene, b) == a && scene::ParentOf(scene, c) == a));
@@ -1011,10 +1011,10 @@ TEST_CASE("SceneEditsKeepTheOldBranchAndJumpBetweenBranches")
 	CHECK(!scene::CanRedo(history));
 	CHECK(scene::JumpToHistoryStep(scene, history, 1)); // across the branch point: undo 2, redo 1
 	scene::NodeRecord record;
-	scene::GetNodeRecord(scene, a, record);
+	scene::FindNodeRecord(scene, a, record);
 	CHECK(record.m_Name == "first");
 	CHECK(scene::JumpToHistoryStep(scene, history, 2));
-	scene::GetNodeRecord(scene, a, record);
+	scene::FindNodeRecord(scene, a, record);
 	CHECK(record.m_Name == "second");
 	CHECK(!scene::JumpToHistoryStep(scene, history, 99));
 }
@@ -1037,15 +1037,15 @@ TEST_CASE("ContinuedSceneEditsMakeOneStepAndAFreshEditStartsAnother")
 	CHECK(undo::StepCount(history.m_Undo) == 3);
 	CHECK(scene::UndoEdit(scene, history));
 	scene::NodeRecord record;
-	scene::GetNodeRecord(scene, a, record);
+	scene::FindNodeRecord(scene, a, record);
 	CHECK(record.m_Local.m_Position[0] == 3.0f);
 	CHECK(scene::UndoEdit(scene, history));
-	scene::GetNodeRecord(scene, a, record);
+	scene::FindNodeRecord(scene, a, record);
 	CHECK(record.m_Local.m_Position[0] == 0.0f); // the whole drag undone at once
 	CHECK(scene::EditRename(scene, history, a, "typed"));
 	CHECK(scene::EditRename(scene, history, a, "typed text", true));
 	CHECK(scene::UndoEdit(scene, history));
-	scene::GetNodeRecord(scene, a, record);
+	scene::FindNodeRecord(scene, a, record);
 	CHECK(record.m_Name == "a");
 }
 
@@ -1058,7 +1058,7 @@ TEST_CASE("ClearHistoryMakesTheCurrentSceneTheRoot")
 	scene::ClearHistory(scene, history);
 	CHECK((!scene::CanUndo(history) && !scene::CanRedo(history) && undo::StepCount(history.m_Undo) == 1));
 	scene::NodeRecord record;
-	scene::GetNodeRecord(scene, a, record);
+	scene::FindNodeRecord(scene, a, record);
 	CHECK(!record.m_IsVisible); // the data stays as it is
 }
 
@@ -1084,7 +1084,7 @@ TEST_CASE("SceneHistoryPrunesTheOldestStepsPastTheLimit")
 
 	CHECK(undone == 5);
 	scene::NodeRecord record;
-	scene::GetNodeRecord(scene, a, record);
+	scene::FindNodeRecord(scene, a, record);
 	CHECK(record.m_Name == "name15"); // the state the pruned root stands for
 }
 
@@ -1161,7 +1161,7 @@ TEST_CASE("FailedSceneStepIsRolledBackAndLeavesTheStateUnchanged")
 	const auto localOfC = [&]
 	{
 		scene::NodeRecord node;
-		REQUIRE(scene::GetNodeRecord(scene, c, node));
+		REQUIRE(scene::FindNodeRecord(scene, c, node));
 
 		return node.m_Local.m_Position[0];
 	};
@@ -1257,7 +1257,7 @@ TEST_CASE("GltfNodesFillTheSceneAndMatchTheImportedWorlds")
 	}
 
 	scene::NodeRecord record;
-	scene::GetNodeRecord(scene, handles[2], record);
+	scene::FindNodeRecord(scene, handles[2], record);
 	CHECK((record.m_Name == "spinner" && record.m_SourceNode == 2 && record.m_ModelInstance == scene::NO_LINK));
 
 	CHECK(std::fabs(record.m_Local.m_Rotation[1] - 0.7071068f) < MATRIX_TOLERANCE);

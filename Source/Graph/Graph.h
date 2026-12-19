@@ -144,16 +144,23 @@ namespace graph
 	Error AddNode(Graph& graph, const NodeDesc& desc, NodeHandle* outNode);
 
 	// Appends within its direction; outSocket may be null. Rejects stale nodes and unknown types.
-	Error AddSocket(Graph& graph, NodeHandle node, Direction direction, SocketTypeID type, SocketHandle* outSocket);
+	[[nodiscard]] Error AddSocket
+	(
+		Graph& graph,
+		NodeHandle node,
+		Direction direction,
+		SocketTypeID type,
+		SocketHandle* outSocket
+	);
 
 	Error RemoveNode(Graph& graph, NodeHandle node); // also removes every link attached to the node
 
-	Error SetNodeType(Graph& graph, NodeHandle node, u32 nodeType);
+	[[nodiscard]] Error SetNodeType(Graph& graph, NodeHandle node, u32 nodeType);
 
-	Error SetNodeParameter(Graph& graph, NodeHandle node, f32 parameter);
+	[[nodiscard]] Error SetNodeParameter(Graph& graph, NodeHandle node, f32 parameter);
 
 	// Checks handles, direction, types, the one-link-per-input rule, duplicates and cycles (in that order).
-	Error CanLink(Graph& graph, SocketHandle from, SocketHandle to);
+	[[nodiscard]] Error CanLink(Graph& graph, SocketHandle from, SocketHandle to);
 
 	// Applies CanLink before insertion; outLink may be null.
 	Error AddLink(Graph& graph, SocketHandle from, SocketHandle to, LinkHandle* outLink);
@@ -187,7 +194,7 @@ namespace graph
 	// changes of a document's own domain, which is not bound here, or a change is refused): the group is then closed all
 	// the same, at every nesting level, and its changes stay as a normal undo step. NO_HISTORY on a graph without
 	// history: the group is closed, but nothing was recorded, so its edits stay.
-	Error CancelCommandGroup(Graph& graph);
+	[[nodiscard]] Error CancelCommandGroup(Graph& graph);
 
 	// ---- Queries -------------------------------------------------------------------------------------------------------
 	bool IsValid(const Graph& graph, NodeHandle node);
@@ -203,13 +210,13 @@ namespace graph
 	u32 LinkCount(const Graph& graph);
 
 	// out must be non-null for a valid handle; a stale handle returns STALE_HANDLE without writing it.
-	Error GetNode(const Graph& graph, NodeHandle node, NodeRecord* out);
+	Error FindNodeRecord(const Graph& graph, NodeHandle node, NodeRecord* out);
 
 	// out must be non-null for a valid handle; a stale handle returns STALE_HANDLE without writing it.
-	Error GetSocket(const Graph& graph, SocketHandle socket, SocketRecord* out);
+	Error FindSocketRecord(const Graph& graph, SocketHandle socket, SocketRecord* out);
 
 	// out must be non-null for a valid handle; a stale handle returns STALE_HANDLE without writing it.
-	Error GetLink(const Graph& graph, LinkHandle link, LinkRecord* out);
+	Error FindLinkRecord(const Graph& graph, LinkHandle link, LinkRecord* out);
 
 	// null if none
 	SocketHandle FindSocket(const Graph& graph, NodeHandle node, Direction direction, u32 position);
@@ -249,7 +256,7 @@ namespace graph
 	u32 LevelCount(const NodeLevels& levels);
 
 	// Builds the levels from the topological order (CYCLE and empty levels when cyclic). `out` is overwritten.
-	Error TopologicalLevels(Graph& graph, NodeLevels* out);
+	[[nodiscard]] Error TopologicalLevels(Graph& graph, NodeLevels* out);
 
 	// Full consistency check. Writes up to `capacity` issues to `out` (may be null) and returns how many were found.
 	// Reports DANGLING_LINK, DIRECTION_MISMATCH, TYPE_MISMATCH, INPUT_OCCUPIED and CYCLE (one issue, `node` set).

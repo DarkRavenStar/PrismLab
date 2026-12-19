@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "Editor/BundledFile.h"
+#include "Editor/DocumentFile.h"
 #include "Editor/MaterialDocument.h"
 #include "Editor/Workspace.h"
 #include "Material/MaterialX.h"
@@ -18,11 +19,6 @@ namespace
 
 	// documents keep the pointer
 	const char* const IMPORTED_DOCUMENT_NAME = "Material: imported MaterialX";
-
-	editor::MaterialDocument* AsMaterialDocument(editor::Workspace& workspace)
-	{
-		return dynamic_cast<editor::MaterialDocument*>(workspace.m_Document.get());
-	}
 
 	void LogReport(editor::Workspace& workspace, const char* label, const material::Report& report)
 	{
@@ -53,8 +49,7 @@ namespace editor
 {
 	bool CanExportMaterialX(const editor::Workspace& workspace)
 	{
-		return workspace.m_Document &&
-			dynamic_cast<const editor::MaterialDocument*>(workspace.m_Document.get()) != nullptr;
+		return AsMaterialDocument(workspace) != nullptr;
 	}
 
 	bool ImportMaterialXText(editor::Workspace& workspace, std::string_view text, const char* label)
@@ -120,8 +115,8 @@ namespace editor
 			warningCount > 0 ? editor::LogLevel::WARN : editor::LogLevel::OK,
 			"MaterialX %s imported: %u nodes, %u links, %u warnings",
 			label,
-			static_cast<unsigned>(description.m_Nodes.size()),
-			static_cast<unsigned>(description.m_Links.size()) - skippedLinkCount,
+			static_cast<u32>(description.m_Nodes.size()),
+			static_cast<u32>(description.m_Links.size()) - skippedLinkCount,
 			warningCount
 		);
 
@@ -130,7 +125,7 @@ namespace editor
 
 	bool ExportMaterialXText(editor::Workspace& workspace, std::string& text)
 	{
-		editor::MaterialDocument* document = AsMaterialDocument(workspace);
+		editor::MaterialDocument* document = editor::AsMaterialDocument(workspace);
 
 		if (!document)
 		{

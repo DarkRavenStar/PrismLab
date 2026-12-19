@@ -19,6 +19,7 @@
 #include "LintConfig.h"
 #include "LintEngine.h"
 #include "SIMDScan.h"
+#include "ToolTypes.h"
 
 #ifdef _WIN32
 #include <fcntl.h>
@@ -175,7 +176,7 @@ namespace
 		}
 		else if (option == "--threads")
 		{
-			arguments.m_Run.m_Workers = static_cast<unsigned>(std::strtoul(value.c_str(), nullptr, 10));
+			arguments.m_Run.m_Workers = static_cast<u32>(std::strtoul(value.c_str(), nullptr, 10));
 		}
 		else if (option == "--protocol")
 		{

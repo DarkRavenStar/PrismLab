@@ -103,9 +103,9 @@ namespace
 			{ .m_Name = "unsigned short",
 				.m_BuiltinName = IntegerTypeName(false, sizeof(short)) },
 			{ .m_Name = "int", .m_BuiltinName = IntegerTypeName(true, sizeof(int)) },
-			{ .m_Name = "unsigned", .m_BuiltinName = IntegerTypeName(false, sizeof(unsigned)) },
+			{ .m_Name = "unsigned", .m_BuiltinName = IntegerTypeName(false, sizeof(u32)) },
 			{ .m_Name = "unsigned int",
-				.m_BuiltinName = IntegerTypeName(false, sizeof(unsigned)) },
+				.m_BuiltinName = IntegerTypeName(false, sizeof(u32)) },
 			{ .m_Name = "long", .m_BuiltinName = IntegerTypeName(true, sizeof(long)) },
 			{ .m_Name = "unsigned long",
 				.m_BuiltinName = IntegerTypeName(false, sizeof(unsigned long)) },
@@ -283,7 +283,7 @@ namespace reflect
 			{
 				table =
 				{
-					.m_Kind = recordType,
+					.m_RecordType = recordType,
 					.m_Rows = rows,
 					.m_RowCount = count,
 					.m_RowSize = rowSize,
@@ -295,7 +295,7 @@ namespace reflect
 
 		registry.m_TypedRecords.push_back(
 		{
-			.m_Kind = recordType,
+			.m_RecordType = recordType,
 			.m_Rows = rows,
 			.m_RowCount = count,
 			.m_RowSize = rowSize,
@@ -471,7 +471,7 @@ namespace reflect
 
 		for (const TypedRecords& table : registry.m_TypedRecords)
 		{
-			if (recordType == table.m_Kind && table.m_RowSize == rowSize)
+			if (recordType == table.m_RecordType && table.m_RowSize == rowSize)
 			{
 				tables.push_back(table);
 			}

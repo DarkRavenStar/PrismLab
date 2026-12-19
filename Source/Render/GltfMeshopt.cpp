@@ -34,8 +34,8 @@ namespace
 	bool DecodeView(cgltf_buffer_view& view)
 	{
 		const cgltf_meshopt_compression& compression = view.meshopt_compression;
-		const unsigned char* source = static_cast<const unsigned char*>(compression.buffer->data) + compression.offset;
-		using Decoder = int (*)(void*, size_t, size_t, const unsigned char*, size_t);
+		const u8* source = static_cast<const u8*>(compression.buffer->data) + compression.offset;
+		using Decoder = int (*)(void*, size_t, size_t, const u8*, size_t);
 		Decoder decode = nullptr;
 
 		switch (compression.mode)

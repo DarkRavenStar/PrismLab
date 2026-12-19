@@ -178,8 +178,22 @@ description = "an unused parameter is marked MARK_UNUSED(x), not (void)x"
 dirs = ["Source", "Tools/Metagen", "Tools/Common", "Tools/CodeFormat/Formatter/Src", "Tools/Lint/Src"]
 suffixes = [".h", ".hpp", ".cpp", ".inl"]
 exempt_parts = ["ThirdParty", "thirdparty"]
-pattern = '(?:\(void\)\s*\(?\s*|static_cast<void>\s*\(\s*)[A-Za-z_]\w*\s*\)?\s*;'
+pattern = '(?:\(void\)\s*\(?\s*|static_cast<void>\s*\(\s*)[A-Za-z_]\w*\s*\)?\s*;|(?:^|\n)\s*\(void\)'
 message = "(void)x: use MARK_UNUSED(x)"
+max_uses = 0
+
+# 2026-12-20: the project aliases u8 u16 u32 u64 i32 i64 (Core/BasicTypes.h, and
+# Tools/Lint/Src/ToolTypes.h for prismlab_lint), never the std:: names or unsigned int / unsigned char. `unsigned long long`
+# stays where a printf %llu needs it. Tools/CodeFormat, Tools/Metagen and Tools/Common are not scanned.
+[[regex_rules]]
+id = "no_raw_integer_types"
+description = "integers are u8 u16 u32 u64 i32 i64, not std::uint32_t, unsigned int, unsigned char or a bare unsigned"
+dirs = ["Source", "Tests", "Tools/Lint/Src"]
+suffixes = [".h", ".hpp", ".cpp", ".inl"]
+exempt_parts = ["ThirdParty", "thirdparty", "BasicTypes.h", "ToolTypes.h"]
+pattern = '\b(?:std::)?u?int(?:8|16|32|64)_t\b|\bunsigned\s+(?:int|char)\b|\bunsigned\b(?!\s+(?:long|short|int|char))'
+message = "use the u8 u16 u32 u64 i32 i64 aliases, not std::uintN_t / unsigned int / unsigned char"
+code_only = true
 max_uses = 0
 
 [[regex_rules]]
@@ -201,3 +215,88 @@ exempt_parts = ["ThirdParty", "thirdparty"]
 pattern = '\b([A-Za-z_]\w*)->\w+\([^;{}]*\);(?:[^\n]*\n){1,4}[^\n]*\b\1\s*(?:!=|==)\s*nullptr'
 message = "call through a pointer before its nullptr check: test the pointer first and make the call inside the check"
 max_uses = 1  # one known false positive: Source/Editor/Tests/PanelCoverageTests.cpp, the pointer is assigned again before its check
+
+# 2026-12-20 (naming by contract): Get cannot fail, Find may fail, Initialize (never Init), [[nodiscard]] on every
+# function that returns a status or a handle.
+[[regex_rules]]
+id = "no_init_names"
+description = "a function that sets something up is called Initialize..., never Init... (the C API of a vendored library keeps its own name)"
+dirs = ["Source", "Tests", "Tools/Lint/Src"]
+suffixes = [".h", ".hpp", ".cpp", ".inl"]
+exempt_parts = ["ThirdParty", "thirdparty", "ImageDecodeEXR.cpp"]
+pattern = '\bInit(?:[A-Z]\w*)?\s*\('
+message = "Init...: write Initialize... (naming by contract)"
+code_only = true
+max_uses = 0
+
+[[regex_rules]]
+id = "get_that_can_fail"
+description = "Get... cannot fail: a declaration named Get... that returns a status, an error, a bool or a handle is called Find... (it may fail), or returns the value itself"
+dirs = ["Source"]
+suffixes = [".h"]
+exempt_parts = ["ThirdParty", "thirdparty"]
+pattern = '(?:^|\n)[ \t]*(?:\[\[nodiscard\]\]\s*)?(?:static\s+|inline\s+|constexpr\s+)*(?:[A-Za-z_:]*Status|Error|bool|[A-Za-z_:]*Handle)\s+Get[A-Z]\w*\s*\('
+message = "Get... that can fail: rename it Find... (Get cannot fail, Find may fail)"
+code_only = true
+max_uses = 0
+
+[[regex_rules]]
+id = "status_needs_nodiscard"
+description = "a function that returns a status, an error or a handle is [[nodiscard]]: dropping the result drops the failure"
+dirs = ["Source"]
+suffixes = [".h"]
+exempt_parts = ["ThirdParty", "thirdparty"]
+pattern = '(?:^|\n)[ \t]*(?:static\s+|inline\s+)*(?:[A-Za-z_:]*Status|Error|[A-Za-z_:]*Handle)\s+[A-Z]\w*\s*\('
+message = "returns a status or handle without [[nodiscard]]"
+code_only = true
+max_uses = 29
+
+# 2026-12-20.
+[[regex_rules]]
+id = "no_logic_in_macros"
+description = "a macro body has no control flow: macros are for checks, empty tags and logging, never for logic"
+dirs = ["Source", "Tools/Lint/Src"]
+suffixes = [".h", ".hpp", ".cpp", ".inl"]
+exempt_parts = ["ThirdParty", "thirdparty"]
+pattern = '(?:^|\n)[ \t]*#[ \t]*define[^\n]*(?:\\\n[^\n]*)*?(?:\b(?:for|switch)\s*\(|\bwhile\s*\((?!\s*(?:false|0)\s*\)))'
+message = "control flow in a macro body: write a function instead (macros never run logic)"
+code_only = false
+max_uses = 0
+
+# 2026-12-20: two ratchets. Each starts at today's count and only falls.
+# design rule, explicit lifetimes: no raw heap call outside the allocator layer.
+[[regex_rules]]
+id = "no_raw_heap_calls"
+description = "malloc, calloc, realloc, free, operator new and delete live in the allocator layer only; everything else takes memory from an allocator or a scratch arena"
+dirs = ["Source"]
+suffixes = [".h", ".hpp", ".cpp", ".inl"]
+exempt_parts = ["ThirdParty", "thirdparty", "Tests", "Bench", "Allocator", "MemoryContext", "BinnedHeap", "Arena", "StdAllocator", "ImageDecodeEXR.cpp"]
+pattern = '(?:^|[^\w:.>])(?:malloc|calloc|realloc|free)\s*\(|(?:^|[^\w])new\s+[A-Za-z_:]|(?:^|[^\w])delete\s*(?:\[\]\s*)?[A-Za-z_(]'
+message = "raw heap call: take the memory from an allocator or a scratch arena (named lifetime)"
+code_only = true
+max_uses = 8
+
+# design rule, no hidden global state: a mutable namespace-scope or static variable.
+[[regex_rules]]
+id = "no_mutable_globals"
+description = "a variable at namespace scope that is not const or constexpr is hidden global state; hold it in the application or device registry"
+dirs = ["Source"]
+suffixes = [".cpp", ".h"]
+exempt_parts = ["ThirdParty", "thirdparty", "Tests"]
+pattern = '(?:^|\n)[ ]{0,4}(?:static\s+|inline\s+|thread_local\s+)+(?!constexpr\b|const\b|inline\s+constexpr|static\s+constexpr|static\s+const)[A-Za-z_][\w:<>,\*& ]*?[ \*&]\w+(?:\[[^\]]*\])*\s*(?:=[^;(]*|\{[^;(]*\})?;'
+message = "mutable global variable: hold the state in a registry created at start-up"
+code_only = true
+max_uses = 0
+
+# 2026-12-20 (complexity defends itself): a loop inside a loop over the same count or the same range is O(n^2).
+# A hit is a prompt to write the defence next to the code (why not O(n), memory and cache cost) or to restructure; the count only falls.
+[[regex_rules]]
+id = "nested_loop_same_bound"
+description = "two nested loops run to the same bound or over the same range: O(n^2) must defend itself in a comment or be restructured"
+dirs = ["Source"]
+suffixes = [".h", ".hpp", ".cpp", ".inl"]
+exempt_parts = ["ThirdParty", "thirdparty", "Tests", "Bench"]
+pattern = 'for\s*\([^;{}]*;\s*\w+\s*<\s*([\w.]+(?:\(\))?)\s*;[^{};]*\)\s*\{\s*\n(?:[^\n{};]*;[ \t]*\n){0,3}[ \t]*for\s*\([^;{}]*;\s*\w+\s*<\s*\1\s*;|for\s*\([^;{}:]*:\s*([\w.]+)\s*\)\s*\{\s*\n(?:[^\n{};]*;[ \t]*\n){0,3}[ \t]*for\s*\([^;{}:]*:\s*\2\s*\)'
+message = "nested loops over the same bound: O(n^2) needs a written defence"
+code_only = true
+max_uses = 18

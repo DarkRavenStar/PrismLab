@@ -51,7 +51,7 @@ namespace editor
 	inline constexpr u32 MAX_FRAME_SEQUENCE_SLOTS = 16;
 
 	// Sets up the ring: two slots per worker (one encoding, one waiting), at least one, at most MAX_FRAME_SEQUENCE_SLOTS.
-	void InitFrameSequenceWriter(FrameSequenceWriter& writer, jobs::JobSystem* jobs);
+	void InitializeFrameSequenceWriter(FrameSequenceWriter& writer, jobs::JobSystem* jobs);
 
 	// Takes ownership of `pixels` (any SDL pixel format; the alpha channel is dropped, as in a screenshot) and queues
 	// <prefix>NNNNNN.png for NNNNNN = firstNumber .. firstNumber + copyCount - 1. False when an earlier picture failed to

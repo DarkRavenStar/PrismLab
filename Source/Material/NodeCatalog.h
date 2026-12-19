@@ -90,7 +90,7 @@ namespace material
 	const char* SocketTypeName(SocketType type);
 
 	// Adds a node of catalogue row `kind` with its sockets in catalogue order (the shape Lower expects).
-	graph::Error AddMaterialNode(graph::Graph& graph, const NodeCatalog& catalogue, u32 kind, graph::NodeHandle* outNode);
+	graph::Error AddMaterialNode(graph::Graph& graph, const NodeCatalog& catalogue, u32 nodeType, graph::NodeHandle* outNode);
 
 	// Socket type rules for material graphs: each type accepts itself; float feeds vec2, vec3 and color (broadcast);
 	// color and vec3 feed each other.

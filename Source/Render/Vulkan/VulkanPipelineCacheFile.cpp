@@ -75,7 +75,7 @@ namespace render::vulkan
 	{
 		std::vector<u8> file(blob.size() + PIPELINE_CACHE_FOOTER_BYTES);
 		std::memcpy(file.data(), blob.data(), blob.size());
-		const u64 hash = core::Fnv1a64(blob.data(), blob.size());
+		const u64 hash = core::HashBytes64(blob.data(), blob.size());
 		std::memcpy(file.data() + blob.size(), &hash, sizeof hash);
 
 		return file;
@@ -92,7 +92,7 @@ namespace render::vulkan
 		u64 stored = 0;
 		std::memcpy(&stored, file.data() + blob.size(), sizeof stored);
 
-		return stored == core::Fnv1a64(blob.data(), blob.size()) ? blob : std::span<const u8>{};
+		return stored == core::HashBytes64(blob.data(), blob.size()) ? blob : std::span<const u8>{};
 	}
 
 	std::vector<u8> LoadPipelineCacheBlob(const std::string& path, const VkPhysicalDeviceProperties& properties)

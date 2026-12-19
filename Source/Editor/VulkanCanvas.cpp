@@ -733,7 +733,7 @@ namespace
 
 namespace editor
 {
-	bool InitVulkanCanvas(
+	bool InitializeVulkanCanvas(
 		VulkanCanvasRenderer& renderer,
 		VkInstance instance,
 		VkPhysicalDevice physicalDevice,

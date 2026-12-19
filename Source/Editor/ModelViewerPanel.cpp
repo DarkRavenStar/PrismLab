@@ -42,7 +42,7 @@ namespace
 			extension.begin(),
 			extension.end(),
 			extension.begin(),
-			[](unsigned char letter)
+			[](u8 letter)
 			{
 				return static_cast<char>(std::tolower(letter));
 			}

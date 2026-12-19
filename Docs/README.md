@@ -72,7 +72,7 @@ The measured ones also have a benchmark page in `Docs/Benchmarks/`.
 - All tools and scripts in `Tools/`: [Tools/README.md](Tools/README.md).
 - Code generator `Tools/Metagen`: [Metagen/README.md](Metagen/README.md), [how it works](Metagen/HOW_IT_WORKS.md), [benchmarks](Metagen/BENCHMARKS.md).
 - Linter `Tools/Lint`: [Lint/README.md](Lint/README.md).
-- Formatter `Tools/CodeFormat`: [CodeFormat/README.md](CodeFormat/README.md), [formatter options](CodeFormat/Formatter.md), [manual test](CodeFormat/MANUAL_TEST.md), [benchmarks](../Tools/CodeFormat/Formatter/BENCHMARKS.md).
+- Formatter `Tools/CodeFormat`: [CodeFormat/README.md](CodeFormat/README.md), [formatter options](CodeFormat/Formatter.md), [manual test](CodeFormat/MANUAL_TEST.md), [benchmarks](CodeFormat/BENCHMARKS.md).
 - Style files in `Tools/Style`: [Setup.md](Style/Setup.md), [Standard.md](Style/Standard.md).
 - Zig stub libraries in `Cmake/Toolchain/ZigStubLibs`: [Build/ZigStubLibs.md](Build/ZigStubLibs.md).
 - Third-party licences and asset credits: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

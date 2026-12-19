@@ -1617,7 +1617,7 @@ namespace graph
 		return graph.m_Links.m_Pool.m_Slots.m_Count;
 	}
 
-	graph::Error GetNode(const graph::Graph& graph, graph::NodeHandle node, graph::NodeRecord* out)
+	graph::Error FindNodeRecord(const graph::Graph& graph, graph::NodeHandle node, graph::NodeRecord* out)
 	{
 		if (!IsValid(graph, node))
 		{
@@ -1634,7 +1634,7 @@ namespace graph
 		return graph::Error::NONE;
 	}
 
-	graph::Error GetSocket(const graph::Graph& graph, graph::SocketHandle socket, graph::SocketRecord* out)
+	graph::Error FindSocketRecord(const graph::Graph& graph, graph::SocketHandle socket, graph::SocketRecord* out)
 	{
 		if (!IsValid(graph, socket))
 		{
@@ -1654,7 +1654,7 @@ namespace graph
 		return graph::Error::NONE;
 	}
 
-	graph::Error GetLink(const graph::Graph& graph, graph::LinkHandle link, graph::LinkRecord* out)
+	graph::Error FindLinkRecord(const graph::Graph& graph, graph::LinkHandle link, graph::LinkRecord* out)
 	{
 		if (!IsValid(graph, link))
 		{

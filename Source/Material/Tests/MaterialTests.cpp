@@ -100,11 +100,11 @@ namespace
 			graph::DestroyGraph(m_Graph);
 		}
 
-		graph::NodeHandle AddNode(const char* kind)
+		graph::NodeHandle AddNode(const char* typeName)
 		{
 			graph::NodeHandle n;
 			m_AllSucceeded &=
-				material::AddMaterialNode(m_Graph, TestCatalog(), material::FindNodeType(TestCatalog(), kind), &n) ==
+				material::AddMaterialNode(m_Graph, TestCatalog(), material::FindNodeType(TestCatalog(), typeName), &n) ==
 				graph::Error::NONE;
 
 			return n;
@@ -1136,7 +1136,7 @@ TEST_CASE("MalformedGraphs")
 		CHECK(HasCode(diagnostics, material::DiagnosticCode::MULTIPLE_OUTPUTS));
 	}
 	{
-		Fixture f; // unknown kind and wrong sockets
+		Fixture f; // unknown node type and wrong sockets
 		graph::NodeHandle n;
 		graph::AddNode(f.m_Graph, { .m_Type = 9999 }, &n);
 		const graph::SocketTypeID one[] = { 0 };

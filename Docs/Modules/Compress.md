@@ -22,7 +22,7 @@ if (compress::Decompress(packed.data(), packed.size(), { .m_Jobs = &jobSystem },
 - **Memory through the passed allocator.**
   Every zstd context is created with `ZSTD_createCCtx_advanced` / `ZSTD_createDCtx_advanced` and a `ZSTD_customMem` that calls `core::CallbackMalloc` / `core::CallbackFree` on `CompressOptions::m_Allocator`. With a job system the allocator must be thread-safe (the default `core::HeapAllocator()` is). A test counts the allocations through an `AllocationTracker` and checks that none is left.
 - **Explicit errors.**
-  `compress::Status` (`OK`, `OUT_OF_MEMORY`, `NOT_A_FRAME`, `CORRUPT`, `OUTPUT_TOO_LARGE`). The decoder checks the header against the data (block count without overflow, sizes, total length) and the plain size against `CompressOptions::m_MaximumOutputBytes` (1 GiB by default) before it allocates anything. The `core::Array<u8>` form of `Decompress` allocates through the array's allocator and reports `OUT_OF_MEMORY`; the `std::vector<u8>` form keeps the vector's own allocation, which throws when memory runs out.
+  `compress::Status` (`OK`, `OUT_OF_MEMORY`, `INPUT_TOO_LARGE`, `NOT_A_FRAME`, `CORRUPT`, `OUTPUT_TOO_LARGE`). The decoder checks the header against the data (block count without overflow, sizes, total length) and the plain size against `CompressOptions::m_MaximumOutputBytes` (1 GiB by default) before it allocates anything. The `core::Array<u8>` form of `Decompress` allocates through the array's allocator and reports `OUT_OF_MEMORY`; the `std::vector<u8>` form keeps the vector's own allocation, which throws when memory runs out.
 
 ## Frame layout
 

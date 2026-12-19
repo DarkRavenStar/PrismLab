@@ -257,7 +257,7 @@ namespace
 		CHECK(history.m_Current == expected);
 	}
 
-	void Navigate(Fixture& fixture, u32 kind)
+	void Navigate(Fixture& fixture, u32 operation)
 	{
 		const undo::DomainBinding binding = Bind(fixture);
 		const std::span<const undo::DomainBinding> bindings(&binding, 1);
@@ -265,7 +265,7 @@ namespace
 		const u32 count = 1 + fixture.m_Random.Below(MAX_NAVIGATION_COUNT);
 		const u32 stepTotal = undo::StepCount(history);
 
-		switch (kind)
+		switch (operation)
 		{
 		case 1: CheckUndoRedo(fixture, bindings, false); break;
 		case 2: CheckUndoRedo(fixture, bindings, true); break;
@@ -281,16 +281,16 @@ namespace
 
 	void Step(Fixture& fixture, u32 sequence)
 	{
-		const u32 kind = fixture.m_Random.Below(OPERATION_KIND_COUNT);
+		const u32 operation = fixture.m_Random.Below(OPERATION_KIND_COUNT);
 
-		if (kind == 0 || kind == OPERATION_KIND_COUNT - 1)
+		if (operation == 0 || operation == OPERATION_KIND_COUNT - 1)
 		{
 			// a push after a jump or an undo opens a new branch from that middle state
 			Push(fixture);
 		}
 		else
 		{
-			Navigate(fixture, kind);
+			Navigate(fixture, operation);
 		}
 
 		CheckInvariants(fixture);

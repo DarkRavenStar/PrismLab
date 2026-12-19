@@ -135,7 +135,7 @@ TEST_CASE("RoundTripWithoutJobs")
 
 		CHECK(packed.size() <= c::CompressedSizeBound(size, 16384));
 		u64 recorded = 0;
-		REQUIRE(c::GetDecompressedSize(packed.data(), packed.size(), recorded) == c::Status::OK);
+		REQUIRE(c::FindDecompressedSize(packed.data(), packed.size(), recorded) == c::Status::OK);
 		CHECK(recorded == size);
 		std::vector<u8> restored;
 		REQUIRE(c::Decompress(packed.data(), packed.size(), {}, restored) == c::Status::OK);
@@ -186,7 +186,7 @@ TEST_CASE("BadFramesAreRejectedWithoutCrashing")
 	u64 size = 0;
 	const u8 garbage[8] = { 1, 2, 3, 4, 5, 6, 7, 8 };
 	CHECK(c::Decompress(garbage, sizeof garbage, {}, out) == c::Status::NOT_A_FRAME);
-	CHECK(c::GetDecompressedSize(nullptr, 0, size) == c::Status::NOT_A_FRAME);
+	CHECK(c::FindDecompressedSize(nullptr, 0, size) == c::Status::NOT_A_FRAME);
 	// Truncated: the table says more bytes than the frame holds.
 	CHECK(c::Decompress(packed.data(), packed.size() - 5, {}, out) == c::Status::CORRUPT);
 	// Flipped bytes inside a block: a size or format error shows up, and else the block's checksum differs.
@@ -238,6 +238,22 @@ TEST_CASE("HeaderSizeThatWrapsTheBlockCountIsCorrupt")
 	core::Array<u8> array(core::HeapAllocator());
 	CHECK(c::Decompress(frame, sizeof frame, {}, array) == c::Status::CORRUPT);
 	CHECK(array.m_Count == 0);
+}
+
+// A request that only needs too many blocks is not a corrupt frame; the pointer is never read.
+TEST_CASE("InputNeedingTooManyBlocksIsTooLargeNotCorrupt")
+{
+	constexpr u64 SIZE_FAR_ABOVE_THE_BLOCK_LIMIT = u64{ 1 } << 50;
+	const u8 oneByte = 0;
+	std::vector<u8> out;
+
+	CHECK
+	(
+		c::Compress(&oneByte, SIZE_FAR_ABOVE_THE_BLOCK_LIMIT, { .m_BlockSize = c::MIN_BLOCK_SIZE }, out) ==
+		c::Status::INPUT_TOO_LARGE
+	);
+
+	CHECK(std::strcmp(c::StatusName(c::Status::INPUT_TOO_LARGE), "corrupt frame") != 0);
 }
 
 // A block above MAX_BLOCK_SIZE could compress to more bytes than the u32 size table holds.

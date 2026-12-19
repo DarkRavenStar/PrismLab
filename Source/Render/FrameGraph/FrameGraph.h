@@ -619,7 +619,7 @@ namespace render
 
 	// Pass kinds without attachments. Declare what the pass touches with the calls below, then record the work in the callback.
 	// COMPUTE or TRANSFER
-	void SetPassType(FrameGraphPassBuilder& builder, FrameGraphPassType kind);
+	void SetPassType(FrameGraphPassBuilder& builder, FrameGraphPassType type);
 
 	// storage read, indirect arguments, vertex data
 	void ReadBuffer(FrameGraphPassBuilder& builder, FrameGraphBuffer buffer);
@@ -672,6 +672,7 @@ namespace render
 		u64 m_UnaliasedBytes = 0;
 	};
 	// Working arrays of PlanAliasing; keep one beside the plan and pass it every frame so planning allocates nothing once warm.
+	// One per thread: two plans must not share a scratch at the same time.
 	struct FrameGraphAliasingScratch
 	{
 		std::vector<i32> m_FirstCompiledPass; // per pool slot: start of its lifetime, -1 = unused
@@ -679,6 +680,8 @@ namespace render
 		std::vector<u32> m_Order; // slots to place, largest first
 		std::vector<u32> m_Placed;
 		std::vector<u64> m_Candidates;
+		// [offset, end) of the placed slots alive together with the slot being placed
+		std::vector<std::pair<u64, u64>> m_Conflicts;
 		std::vector<ResourceState> m_SlotStates; // working state for PlanAliasingBarriers
 		std::vector<u8> m_SlotHasState;
 	};
@@ -847,7 +850,7 @@ namespace render
 
 	const char* StoreOpName(StoreOp op);
 
-	const char* PassTypeName(FrameGraphPassType kind);
+	const char* PassTypeName(FrameGraphPassType type);
 
 	const char* HazardName(FrameGraphHazard hazard);
 } // namespace render

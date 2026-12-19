@@ -141,10 +141,10 @@ namespace
 	// ---- material compiler: the chain of MaterialBench.cpp.
 	void BuildChain(graph::Graph& g, const material::NodeCatalog& catalog, u32 nodeCount)
 	{
-		auto add = [&](const char* kind)
+		auto add = [&](const char* typeName)
 		{
 			graph::NodeHandle n;
-			material::AddMaterialNode(g, catalog, material::FindNodeType(catalog, kind), &n);
+			material::AddMaterialNode(g, catalog, material::FindNodeType(catalog, typeName), &n);
 
 			return n;
 		};
@@ -478,7 +478,7 @@ int main(int argc, char** argv)
 			core::Allocator m_Allocator;
 		};
 		core::BinnedHeap binnedHeap;
-		core::InitBinnedHeap(binnedHeap);
+		core::InitializeBinnedHeap(binnedHeap);
 		const Named allocators[] =
 		{
 			{ .m_Memory = "crt", .m_Allocator = core::CrtHeapAllocator() },

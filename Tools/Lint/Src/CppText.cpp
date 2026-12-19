@@ -8,6 +8,7 @@
 
 #include "CppScan.h"
 #include "SIMDScan.h"
+#include "ToolTypes.h"
 
 namespace prismlint
 {
@@ -21,7 +22,7 @@ namespace prismlint
 		constexpr simdscan::ByteSet NEWLINE_BYTES("\n");
 
 		// Python str.isalnum for one byte.
-		bool IsAlphanumeric(unsigned char c)
+		bool IsAlphanumeric(u8 c)
 		{
 			return IsWord(c) && c != '_';
 		}
@@ -70,7 +71,7 @@ namespace prismlint
 		{
 			std::size_t start = quote;
 
-			while (start > 0 && IsWord(static_cast<unsigned char>(text[start - 1])))
+			while (start > 0 && IsWord(static_cast<u8>(text[start - 1])))
 			{
 				--start;
 			}
@@ -130,8 +131,9 @@ namespace prismlint
 				const std::size_t raw = RawStringEnd(text, i);
 				end = raw != std::string_view::npos ? raw : QuotedEnd(text, i, '"');
 			}
-			else if (i > 0 && IsAlphanumeric(static_cast<unsigned char>(text[i - 1])) &&
-					 IsAlphanumeric(static_cast<unsigned char>(next)))
+
+			else if (i > 0 && IsAlphanumeric(static_cast<u8>(text[i - 1])) &&
+				IsAlphanumeric(static_cast<u8>(next)))
 			{
 				return i + 1; // a digit separator: 1'000
 			}
@@ -173,12 +175,12 @@ namespace prismlint
 		}
 	} // namespace
 
-	std::uint32_t SourceFile::LineOf(std::size_t offset) const
+	u32 SourceFile::LineOf(std::size_t offset) const
 	{
-		return static_cast<std::uint32_t>(FirstAtOrAfter(m_Newlines, offset) + 1);
+		return static_cast<u32>(FirstAtOrAfter(m_Newlines, offset) + 1);
 	}
 
-	std::size_t FirstAtOrAfter(const std::vector<std::uint32_t>& offsets, std::size_t offset)
+	std::size_t FirstAtOrAfter(const std::vector<u32>& offsets, std::size_t offset)
 	{
 		return static_cast<std::size_t>(std::lower_bound(offsets.begin(), offsets.end(), offset) - offsets.begin());
 	}

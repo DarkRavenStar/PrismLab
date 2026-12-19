@@ -41,7 +41,7 @@
 namespace
 {
 #if PLATFORM_IS_WINDOWS && defined(_MSC_VER)
-	void TestInvalidParameterHandler(const wchar_t*, const wchar_t*, const wchar_t*, unsigned int, uintptr_t) {}
+	void TestInvalidParameterHandler(const wchar_t*, const wchar_t*, const wchar_t*, u32, uintptr_t) {}
 	void TestPureCallHandler() {}
 	void TestAbortSignalHandler(int) {}
 #endif
@@ -104,10 +104,10 @@ namespace
 	constexpr u32 MINIDUMP_EXCEPTION_CODE_OFFSET = 8;
 
 	// Runs the child with no console window. Returns its exit code, or a sentinel when it did not end in time.
-	DWORD RunChild(const std::filesystem::path& folder, const char* kind)
+	DWORD RunChild(const std::filesystem::path& folder, const char* scenario)
 	{
 		std::wstring commandLine = L"\"" + std::filesystem::path(CHILD_PATH).wstring() + L"\" \"" + folder.wstring() + L"\" " +
-			std::filesystem::path(kind).wstring();
+			std::filesystem::path(scenario).wstring();
 
 		STARTUPINFOW startup = {};
 		startup.cb = sizeof(startup);
@@ -188,10 +188,10 @@ namespace
 		CHECK(hasModules);
 	}
 
-	void CheckCrash(const char* folderName, const char* kind, DWORD expectedCode)
+	void CheckCrash(const char* folderName, const char* scenario, DWORD expectedCode)
 	{
 		CrashFolder folder(folderName);
-		CHECK(RunChild(folder.m_Path, kind) == expectedCode);
+		CHECK(RunChild(folder.m_Path, scenario) == expectedCode);
 		const std::vector<std::filesystem::path> files = folder.ListFiles();
 		REQUIRE(files.size() == 1);
 		CheckMinidump(files[0], expectedCode);
@@ -201,7 +201,7 @@ namespace
 	constexpr std::chrono::milliseconds WAIT_INTERVAL{ 10 };
 
 	// Runs the child and returns the signal that ended it, or 0 when it exited normally.
-	int RunChild(const std::filesystem::path& folder, const char* kind, int& exitCode)
+	int RunChild(const std::filesystem::path& folder, const char* scenario, int& exitCode)
 	{
 		const pid_t child = fork();
 		REQUIRE(child >= 0);
@@ -209,7 +209,7 @@ namespace
 		if (child == 0)
 		{
 			const std::string folderText = folder.string();
-			execl(CHILD_PATH, CHILD_PATH, folderText.c_str(), kind, static_cast<char*>(nullptr));
+			execl(CHILD_PATH, CHILD_PATH, folderText.c_str(), scenario, static_cast<char*>(nullptr));
 			_exit(127);
 		}
 
@@ -241,11 +241,11 @@ namespace
 		return text.rfind(prefix, 0) == 0 || text.find("\n" + prefix) != std::string::npos;
 	}
 
-	void CheckCrash(const char* folderName, const char* kind, int expectedSignal, const char* expectedName)
+	void CheckCrash(const char* folderName, const char* scenario, int expectedSignal, const char* expectedName)
 	{
 		CrashFolder folder(folderName);
 		int exitCode = 0;
-		CHECK(RunChild(folder.m_Path, kind, exitCode) == expectedSignal);
+		CHECK(RunChild(folder.m_Path, scenario, exitCode) == expectedSignal);
 		const std::vector<std::filesystem::path> files = folder.ListFiles();
 		REQUIRE(files.size() == 1);
 		CHECK(files[0].extension() == ".txt");
@@ -316,7 +316,7 @@ TEST_CASE("crash handler: uninstalling restores the Windows CRT handlers")
 	const _purecall_handler originalPure = _set_purecall_handler(&TestPureCallHandler);
 	const auto originalSignal = signal(SIGABRT, &TestAbortSignalHandler);
 	// A mask of zero changes nothing and returns the current flags.
-	const unsigned int originalAbortBehavior = _set_abort_behavior(0, 0);
+	const u32 originalAbortBehavior = _set_abort_behavior(0, 0);
 	_set_abort_behavior(_WRITE_ABORT_MSG, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
 	const std::string folder = std::filesystem::temp_directory_path().generic_string();
 	platform::CrashHandlerDesc desc;
@@ -328,7 +328,7 @@ TEST_CASE("crash handler: uninstalling restores the Windows CRT handlers")
 
 	CHECK(_set_purecall_handler(&TestPureCallHandler) == &TestPureCallHandler);
 	CHECK(signal(SIGABRT, &TestAbortSignalHandler) == &TestAbortSignalHandler);
-	const unsigned int restoredAbortBehavior = _set_abort_behavior(0, 0);
+	const u32 restoredAbortBehavior = _set_abort_behavior(0, 0);
 	CHECK((restoredAbortBehavior & (_WRITE_ABORT_MSG | _CALL_REPORTFAULT)) == _WRITE_ABORT_MSG);
 	_set_invalid_parameter_handler(originalInvalid);
 	_set_purecall_handler(originalPure);
@@ -342,7 +342,7 @@ TEST_CASE("crash handler: a thread gets its own alternate stack back")
 {
 	stack_t previousBeforeTest = {};
 	REQUIRE(sigaltstack(nullptr, &previousBeforeTest) == 0);
-	std::vector<unsigned char> storage(64 * 1024);
+	std::vector<u8> storage(64 * 1024);
 	stack_t original = {};
 	original.ss_sp = storage.data();
 	original.ss_size = storage.size();

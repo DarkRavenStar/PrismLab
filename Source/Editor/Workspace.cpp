@@ -2179,7 +2179,7 @@ namespace
 
 		if (selectedNodes.size() > 1)
 		{
-			ImGui::TextDisabled("+ %u more selected", static_cast<unsigned>(selectedNodes.size() - 1));
+			ImGui::TextDisabled("+ %u more selected", static_cast<u32>(selectedNodes.size() - 1));
 		}
 
 		if (const char* message = workspace.m_Document->NodeDiagnostic(node))
@@ -4497,7 +4497,7 @@ namespace editor
 
 		while (*cursor != '\0')
 		{
-			while (*cursor != '\0' && std::isspace(static_cast<unsigned char>(*cursor)))
+			while (*cursor != '\0' && std::isspace(static_cast<u8>(*cursor)))
 			{
 				++cursor;
 			}
@@ -4505,7 +4505,7 @@ namespace editor
 			char token[MAX_TOKEN_LENGTH + 1];
 			std::size_t length = 0;
 
-			while (*cursor != '\0' && !std::isspace(static_cast<unsigned char>(*cursor)))
+			while (*cursor != '\0' && !std::isspace(static_cast<u8>(*cursor)))
 			{
 				if (length < MAX_TOKEN_LENGTH)
 				{
@@ -4969,9 +4969,9 @@ namespace editor
 			editor::LogLevel::OK,
 			"Scene '%s' loaded: %u nodes, %u links, %u frames",
 			name,
-			static_cast<unsigned>(view.m_Nodes.size()),
-			static_cast<unsigned>(view.m_Links.size()),
-			static_cast<unsigned>(view.m_Frames.size())
+			static_cast<u32>(view.m_Nodes.size()),
+			static_cast<u32>(view.m_Links.size()),
+			static_cast<u32>(view.m_Frames.size())
 		);
 
 		return true;

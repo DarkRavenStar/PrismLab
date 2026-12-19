@@ -44,7 +44,7 @@ namespace ui
 	};
 
 	// Sets the area and empties the grid.
-	void InitRectOverlapGrid(RectOverlapGrid& grid, const Rect& area);
+	void InitializeRectOverlapGrid(RectOverlapGrid& grid, const Rect& area);
 
 	// Empties the grid in O(1).
 	void ResetRectOverlapGrid(RectOverlapGrid& grid);
@@ -107,7 +107,7 @@ namespace ui
 	void InvalidateHitGrid(HitGrid& grid);
 
 	// Sets the area and empties both layers.
-	void InitHitGrid(HitGrid& grid, const Rect& area, f32 pinRadius, f32 linkMargin);
+	void InitializeHitGrid(HitGrid& grid, const Rect& area, f32 pinRadius, f32 linkMargin);
 
 	// Fills one layer: Count every item (the same items, the same rectangles) and Seal, then Place every item in descending
 	// id order and Finish. Items that do not touch the grid area are skipped by both.

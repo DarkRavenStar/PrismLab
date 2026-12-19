@@ -10,6 +10,7 @@
 #include <atomic>
 #include <bit>
 #include <chrono>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -80,6 +81,20 @@ namespace
 		return a + b;
 	}
 } // namespace
+
+// The wake atomics are written by sleeping and waking threads: they must not share a line with the fields every submit reads.
+TEST_CASE("JobsWakeAtomicsHaveCacheLinesOfTheirOwn")
+{
+	constexpr std::uintptr_t CACHE_LINE_BYTES = 64;
+	jobs::JobSystem system;
+	CHECK(alignof(jobs::JobSystem) >= CACHE_LINE_BYTES);
+	CHECK(reinterpret_cast<std::uintptr_t>(&system.m_ShouldQuit) % CACHE_LINE_BYTES == 0);
+	CHECK(reinterpret_cast<std::uintptr_t>(&system.m_SleepState) % CACHE_LINE_BYTES == 0);
+	const std::uintptr_t groupBytes =
+		reinterpret_cast<std::uintptr_t>(&system.m_SleepState) - reinterpret_cast<std::uintptr_t>(&system.m_ShouldQuit);
+
+	CHECK(groupBytes == CACHE_LINE_BYTES);
+}
 
 TEST_CASE("JobsInlineModeRunsInSubmissionOrder")
 {
@@ -1972,8 +1987,8 @@ namespace
 	// A frame of 512 bytes, smaller than a page, so the recursion cannot step over the guard.
 	u32 RecurseUntilFault(u32 depth)
 	{
-		volatile unsigned char frame[512];
-		frame[0] = static_cast<unsigned char>(depth);
+		volatile u8 frame[512];
+		frame[0] = static_cast<u8>(depth);
 
 		if (depth == OVERFLOW_RECURSION_LIMIT)
 		{
@@ -1993,7 +2008,7 @@ namespace
 
 	[[noreturn]] void RunOverflowInThisProcess()
 	{
-		static unsigned char handlerStack[FAULT_HANDLER_STACK_SIZE];
+		static u8 handlerStack[FAULT_HANDLER_STACK_SIZE];
 		stack_t alternateStack{};
 		alternateStack.ss_sp = handlerStack;
 		alternateStack.ss_size = sizeof(handlerStack);
@@ -2039,7 +2054,7 @@ TEST_CASE("JobsFiberStackBytesAboveTheGuardAreUsable")
 	REQUIRE(fiber != nullptr);
 	const jobs::fiber::StackOverflowGuard guard = jobs::fiber::GetFiberStackGuard(fiber);
 	CHECK(guard.m_End > guard.m_Begin);
-	volatile unsigned char* const lowestUsableByte = static_cast<volatile unsigned char*>(guard.m_End);
+	volatile u8* const lowestUsableByte = static_cast<volatile u8*>(guard.m_End);
 
 	*lowestUsableByte = 0x5A;
 	CHECK(*lowestUsableByte == 0x5A);
@@ -3842,7 +3857,7 @@ TEST_CASE("JobsQueueRowsShowQueuedJobs")
 		for (u32 word = 0; word < jobs::JOB_WORD_COUNT; ++word)
 		{
 			const u64 value = slot.m_Words[word].load();
-			std::memcpy(reinterpret_cast<unsigned char*>(&job) + word * sizeof(u64), &value, sizeof(u64));
+			std::memcpy(reinterpret_cast<u8*>(&job) + word * sizeof(u64), &value, sizeof(u64));
 		}
 
 		CHECK(std::strcmp(job.m_Name, "queued") == 0);

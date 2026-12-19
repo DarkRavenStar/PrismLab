@@ -95,7 +95,7 @@ namespace
 		for (const graph::SocketHandle socket : sockets)
 		{
 			graph::SocketRecord record;
-			REQUIRE(graph::GetSocket(g, socket, &record) == graph::Error::NONE);
+			REQUIRE(graph::FindSocketRecord(g, socket, &record) == graph::Error::NONE);
 			CHECK(graph::IsValid(g, record.m_Node));
 		}
 
@@ -104,9 +104,9 @@ namespace
 			graph::LinkRecord record;
 			graph::SocketRecord from;
 			graph::SocketRecord to;
-			REQUIRE(graph::GetLink(g, link, &record) == graph::Error::NONE);
-			REQUIRE(graph::GetSocket(g, record.m_FromSocket, &from) == graph::Error::NONE);
-			REQUIRE(graph::GetSocket(g, record.m_ToSocket, &to) == graph::Error::NONE);
+			REQUIRE(graph::FindLinkRecord(g, link, &record) == graph::Error::NONE);
+			REQUIRE(graph::FindSocketRecord(g, record.m_FromSocket, &from) == graph::Error::NONE);
+			REQUIRE(graph::FindSocketRecord(g, record.m_ToSocket, &to) == graph::Error::NONE);
 			CHECK(from.m_Direction == graph::Direction::OUTPUT);
 			CHECK(to.m_Direction == graph::Direction::INPUT);
 			CHECK(graph::IsValid(g, from.m_Node));
@@ -154,9 +154,9 @@ namespace
 			graph::LinkRecord record;
 			graph::SocketRecord from;
 			graph::SocketRecord to;
-			REQUIRE(graph::GetLink(g, link, &record) == graph::Error::NONE);
-			REQUIRE(graph::GetSocket(g, record.m_FromSocket, &from) == graph::Error::NONE);
-			REQUIRE(graph::GetSocket(g, record.m_ToSocket, &to) == graph::Error::NONE);
+			REQUIRE(graph::FindLinkRecord(g, link, &record) == graph::Error::NONE);
+			REQUIRE(graph::FindSocketRecord(g, record.m_FromSocket, &from) == graph::Error::NONE);
+			REQUIRE(graph::FindSocketRecord(g, record.m_ToSocket, &to) == graph::Error::NONE);
 			CHECK(levelOfSlot[from.m_Node.m_Index] < levelOfSlot[to.m_Node.m_Index]);
 		}
 	}

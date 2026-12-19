@@ -155,11 +155,11 @@ namespace
 	// First node of the named kind, or ~0.
 	u32 FindNode(const material::MaterialDescription& description, const char* kindName, u32 occurrence = 0)
 	{
-		const u32 kind = material::FindNodeType(Catalog(), kindName);
+		const u32 nodeType = material::FindNodeType(Catalog(), kindName);
 
 		for (u32 i = 0; i < description.m_Nodes.size(); ++i)
 		{
-			if (description.m_Nodes[i].m_Type == kind && occurrence-- == 0)
+			if (description.m_Nodes[i].m_Type == nodeType && occurrence-- == 0)
 			{
 				return i;
 			}
@@ -1250,9 +1250,9 @@ TEST_CASE("CatalogueCarriesTheMaterialXMapping")
 	CHECK(c.m_Sockets.m_MaterialXName[c.m_OutputBegin[separate] + 2] == "outz");
 
 	// every catalogue kind is mapped, so none is ever skipped on export
-	for (u32 kind = 0; kind < c.Count(); ++kind)
+	for (u32 nodeType = 0; nodeType < c.Count(); ++nodeType)
 	{
-		CHECK_MESSAGE(c.m_MaterialXForm[kind] != material::MaterialXForm::NONE, c.m_Name[kind].c_str());
+		CHECK_MESSAGE(c.m_MaterialXForm[nodeType] != material::MaterialXForm::NONE, c.m_Name[nodeType].c_str());
 	}
 }
 

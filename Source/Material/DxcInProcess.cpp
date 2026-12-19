@@ -103,7 +103,7 @@ namespace
 		for (const char c : text)
 		{
 			// options and entry names are ASCII
-			wide.push_back(static_cast<wchar_t>(static_cast<unsigned char>(c)));
+			wide.push_back(static_cast<wchar_t>(static_cast<u8>(c)));
 		}
 
 		return wide;

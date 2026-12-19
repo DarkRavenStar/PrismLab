@@ -92,10 +92,10 @@ namespace
 			graph::DestroyGraph(m_Graph);
 		}
 
-		graph::NodeHandle AddNode(const char* kind)
+		graph::NodeHandle AddNode(const char* typeName)
 		{
 			graph::NodeHandle n;
-			m_IsValid &= material::AddMaterialNode(m_Graph, Catalog(), material::FindNodeType(Catalog(), kind), &n) ==
+			m_IsValid &= material::AddMaterialNode(m_Graph, Catalog(), material::FindNodeType(Catalog(), typeName), &n) ==
 				graph::Error::NONE;
 
 			return n;

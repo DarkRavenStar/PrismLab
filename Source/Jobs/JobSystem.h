@@ -270,7 +270,7 @@ namespace jobs
 		const char* m_Name = nullptr; // string literal (profiler zone name)
 		// while queued, its low bit says "submitted inside an IsolationScope" (JobSystem.cpp)
 		Counter* m_Counter = nullptr;
-		alignas(8) unsigned char m_CapturedData[JOB_CAPTURED_DATA_BYTES];
+		alignas(8) u8 m_CapturedData[JOB_CAPTURED_DATA_BYTES];
 	};
 	static_assert(sizeof(Job) == JOB_SIZE_BYTES, "a job is exactly one cache line");
 
@@ -325,6 +325,11 @@ namespace jobs
 	// It cannot be copied or moved: the worker threads hold its address. CreateJobSystem and DestroyJobSystem write the
 	// plain fields; the atomics and the rows behind the pointers belong to the scheduler functions in JobSystem.cpp. Code
 	// outside Source/Jobs reads them and never writes them.
+#if defined(_MSC_VER)
+#pragma warning(push)
+#pragma warning(disable : 4324) // "structure was padded due to alignment specifier": the padding is intentional
+#endif
+
 	struct JobSystem
 	{
 		JobSystem() = default;
@@ -371,9 +376,10 @@ namespace jobs
 		// unique per JobSystem ever made: the thread-local slot names its system by this
 		u64 m_SystemId = 0;
 		std::thread::id m_CreatorThreadId; // owns Chase-Lev deque 0
+		// The four wake atomics below are written by sleeping and waking threads. They start on a cache line of their own and
+		// the next field starts another, so those writes do not invalidate the read-mostly fields every submit and pop reads.
 		// set by DestroyJobSystem; workers leave their loop when they see it
-		std::atomic<bool> m_ShouldQuit
-		{
+		alignas(CACHE_LINE_BYTES) std::atomic<bool> m_ShouldQuit{
 			false,
 		};
 		std::atomic<u32> m_SleeperCount{ 0 }; // workers asleep or about to sleep; a submit reads it
@@ -387,7 +393,7 @@ namespace jobs
 		{
 			0,
 		};
-		SleepState* m_SleepState = nullptr;
+		alignas(CACHE_LINE_BYTES) SleepState* m_SleepState = nullptr;
 		// null in inline mode and with 0 blocking threads
 		BlockingJobQueue* m_BlockingLane = nullptr;
 		std::thread* m_BlockingThreads = nullptr; // [m_BlockingThreadCount] blocking thread rows
@@ -398,6 +404,10 @@ namespace jobs
 		OverflowLane* m_OverflowLane = nullptr; // null in inline mode (which has no rings)
 		bool m_ShouldRecordJobZones = true;
 	};
+
+#if defined(_MSC_VER)
+#pragma warning(pop)
+#endif
 
 	// Starts the system on the calling thread, which becomes thread 0 (it gets queue 0 but no std::thread: it is the caller
 	// itself). `system` must be empty (default-constructed, or destroyed).

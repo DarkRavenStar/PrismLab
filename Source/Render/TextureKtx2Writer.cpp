@@ -57,11 +57,7 @@ namespace
 	}
 
 	// The key/value pairs as KTX key/value data (malloc'd, the caller frees); empty when there are none.
-	bool SerializeKeyValues(
-		const std::vector<render::Ktx2KeyValue>& keyValues,
-		unsigned int& keyValueBytes,
-		unsigned char*& keyValueData
-	)
+	bool SerializeKeyValues(const std::vector<render::Ktx2KeyValue>& keyValues, u32& keyValueBytes, u8*& keyValueData)
 	{
 		ktxHashList list;
 		ktxHashList_Construct(&list);
@@ -103,7 +99,7 @@ namespace render
 			return false;
 		}
 
-		uint32_t* descriptor = vk2dfd(static_cast<enum VkFormat>(vkFormat));
+		u32* descriptor = vk2dfd(static_cast<enum VkFormat>(vkFormat));
 
 		if (descriptor == nullptr)
 		{
@@ -113,8 +109,8 @@ namespace render
 		// the first word is the total size, itself included
 		const u32 descriptorBytes = descriptor[0];
 
-		unsigned int keyValueBytes = 0;
-		unsigned char* keyValueData = nullptr;
+		u32 keyValueBytes = 0;
+		u8* keyValueData = nullptr;
 		const bool ok = SerializeKeyValues(keyValues, keyValueBytes, keyValueData);
 
 		if (!ok)

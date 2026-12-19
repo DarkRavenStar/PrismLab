@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "LintConfig.h"
+#include "ToolTypes.h"
 
 namespace prismlint
 {
@@ -43,7 +44,7 @@ namespace prismlint
 		// print the baseline text for today's tree (every function over the limit at its count) instead of the report
 		bool m_PrintFunctionBaseline = false;
 		// 0: one per hardware thread
-		unsigned m_Workers = 0;
+		u32 m_Workers = 0;
 		// the incremental cache file (LintCache.h); empty: no cache is read or written (--no-cache). It stands for runs without
 		// m_Only and m_HasContents, and is rewritten only by runs without m_HasFileFilter.
 		std::filesystem::path m_CachePath;
@@ -63,7 +64,7 @@ namespace prismlint
 		double m_AnonymousCpuMs = 0; // nested_anonymous_namespaces (pre-filter and codeformat pass)
 		std::size_t m_AnonymousParsed = 0; // files the pre-filter let through to codeformat
 		std::size_t m_AnonymousSkipped = 0; // files it ruled out without parsing
-		unsigned m_Workers = 0;
+		u32 m_Workers = 0;
 	};
 
 	struct RunReport
@@ -85,7 +86,7 @@ namespace prismlint
 
 	// A baseline count field: optional '-' then decimal digits, the whole field, within int64. False for '999junk', '', '+1'
 	// or an overflow (never throws).
-	bool ParseBaselineCount(std::string_view field, std::int64_t& count);
+	bool ParseBaselineCount(std::string_view field, i64& count);
 
 	// The files under root/dirs with one of `suffixes` (all when empty) outside any folder or file named in `exemptParts`, as
 	// repository-relative paths with forward slashes, each folder in the order of Python's sorted(Path.rglob("*")); a file under overlapping `dirs` is listed once, where it first

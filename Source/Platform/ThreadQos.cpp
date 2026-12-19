@@ -122,7 +122,7 @@ namespace
 			return false;
 		}
 
-		std::vector<unsigned char> buffer(byteCount);
+		std::vector<u8> buffer(byteCount);
 		auto* first = reinterpret_cast<SYSTEM_CPU_SET_INFORMATION*>(buffer.data());
 
 		if (!GetSystemCpuSetInformation(first, byteCount, &byteCount, GetCurrentProcess(), 0))

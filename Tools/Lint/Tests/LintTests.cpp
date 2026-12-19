@@ -24,9 +24,9 @@
 #include "LintEngine.h"
 #include "SIMDScan.h"
 #include "TomlLite.h"
+#include "ToolTypes.h"
 
 namespace fs = std::filesystem;
-using namespace prismlint;
 
 namespace
 {
@@ -35,24 +35,24 @@ namespace
 	constexpr std::size_t PARITY_SIZE_MAX = 300;
 	constexpr int PARITY_ROUNDS = 4;
 
-	SourceFile Prepare(std::string_view text)
+	prismlint::SourceFile Prepare(std::string_view text)
 	{
-		SourceFile file;
-		file.m_Text = NormalizeSource(text);
-		PrepareSource(file, true);
+		prismlint::SourceFile file;
+		file.m_Text = prismlint::NormalizeSource(text);
+		prismlint::PrepareSource(file, true);
 
 		return file;
 	}
 
 	std::vector<std::string> FunctionNames(std::string_view text)
 	{
-		const SourceFile file = Prepare(text);
-		std::vector<FunctionDefinition> definitions;
-		std::vector<FunctionDeclaration> declarations;
-		ScanFunctions(file, definitions, declarations);
+		const prismlint::SourceFile file = Prepare(text);
+		std::vector<prismlint::FunctionDefinition> definitions;
+		std::vector<prismlint::FunctionDeclaration> declarations;
+		prismlint::ScanFunctions(file, definitions, declarations);
 		std::vector<std::string> names;
 
-		for (const FunctionDefinition& function : definitions)
+		for (const prismlint::FunctionDefinition& function : definitions)
 		{
 			names.push_back(function.m_Name);
 		}
@@ -62,13 +62,13 @@ namespace
 
 	std::vector<int> FunctionLengths(std::string_view text)
 	{
-		const SourceFile file = Prepare(text);
-		std::vector<FunctionDefinition> definitions;
-		std::vector<FunctionDeclaration> declarations;
-		ScanFunctions(file, definitions, declarations);
+		const prismlint::SourceFile file = Prepare(text);
+		std::vector<prismlint::FunctionDefinition> definitions;
+		std::vector<prismlint::FunctionDeclaration> declarations;
+		prismlint::ScanFunctions(file, definitions, declarations);
 		std::vector<int> lengths;
 
-		for (const FunctionDefinition& function : definitions)
+		for (const prismlint::FunctionDefinition& function : definitions)
 		{
 			lengths.push_back(static_cast<int>(file.LineOf(function.m_Close) - file.LineOf(function.m_Open) + 1));
 		}
@@ -78,15 +78,15 @@ namespace
 
 	std::vector<std::string> LocalTypes(std::string_view text)
 	{
-		const SourceFile file = Prepare(text);
-		std::vector<FunctionDefinition> definitions;
-		std::vector<FunctionDeclaration> declarations;
-		ScanFunctions(file, definitions, declarations);
+		const prismlint::SourceFile file = Prepare(text);
+		std::vector<prismlint::FunctionDefinition> definitions;
+		std::vector<prismlint::FunctionDeclaration> declarations;
+		prismlint::ScanFunctions(file, definitions, declarations);
 		std::vector<std::string> names;
 
-		for (const FunctionDefinition& function : definitions)
+		for (const prismlint::FunctionDefinition& function : definitions)
 		{
-			for (std::string& name : LocalTypeNames(file, function))
+			for (std::string& name : prismlint::LocalTypeNames(file, function))
 			{
 				names.push_back(std::move(name));
 			}
@@ -96,14 +96,14 @@ namespace
 	}
 
 	// (depth, line offset) of the one function F wrapping `statements`.
-	std::pair<std::uint32_t, std::uint32_t> NestingOf(const std::string& statements)
+	std::pair<u32, u32> NestingOf(const std::string& statements)
 	{
-		const SourceFile file = Prepare("void F()\n{\n" + statements + "\n}\n");
-		std::vector<FunctionDefinition> definitions;
-		std::vector<FunctionDeclaration> declarations;
-		ScanFunctions(file, definitions, declarations);
+		const prismlint::SourceFile file = Prepare("void F()\n{\n" + statements + "\n}\n");
+		std::vector<prismlint::FunctionDefinition> definitions;
+		std::vector<prismlint::FunctionDeclaration> declarations;
+		prismlint::ScanFunctions(file, definitions, declarations);
 		REQUIRE(definitions.size() == 1);
-		const Nesting nesting = ControlNesting(file, definitions[0]);
+		const prismlint::Nesting nesting = prismlint::ControlNesting(file, definitions[0]);
 
 		return { nesting.m_Depth, nesting.m_LineOffset };
 	}
@@ -114,28 +114,28 @@ namespace
 	// (kind, name) of the acronym findings of a file's declarations (the file name is checked by the engine).
 	std::vector<std::pair<std::string, std::string>> AcronymNames(std::string_view text)
 	{
-		const SourceFile file = Prepare(text);
+		const prismlint::SourceFile file = Prepare(text);
 		std::vector<std::pair<std::string, std::string>> found;
 
-		for (const NamedDeclaration& named : FindTypeDeclarations(file))
+		for (const prismlint::NamedDeclaration& named : prismlint::FindTypeDeclarations(file))
 		{
-			if (!AcronymProblem(named.m_Name, SELFTEST_PREFERRED).empty())
+			if (!prismlint::AcronymProblem(named.m_Name, SELFTEST_PREFERRED).empty())
 			{
 				found.emplace_back("type", named.m_Name);
 			}
 		}
 
-		std::vector<FunctionDefinition> definitions;
-		std::vector<FunctionDeclaration> declarations;
-		ScanFunctions(file, definitions, declarations);
-		std::vector<std::pair<std::uint32_t, std::string>> functions;
+		std::vector<prismlint::FunctionDefinition> definitions;
+		std::vector<prismlint::FunctionDeclaration> declarations;
+		prismlint::ScanFunctions(file, definitions, declarations);
+		std::vector<std::pair<u32, std::string>> functions;
 
-		for (const FunctionDefinition& function : definitions)
+		for (const prismlint::FunctionDefinition& function : definitions)
 		{
 			functions.emplace_back(file.LineOf(function.m_Open), function.m_Name);
 		}
 
-		for (const FunctionDeclaration& declaration : declarations)
+		for (const prismlint::FunctionDeclaration& declaration : declarations)
 		{
 			functions.emplace_back(declaration.m_Line, declaration.m_Name);
 		}
@@ -152,7 +152,7 @@ namespace
 			const std::size_t separator = qualified.rfind("::");
 			const std::string last = separator == std::string::npos ? qualified : qualified.substr(separator + 2);
 
-			if (!AcronymProblem(last, SELFTEST_PREFERRED).empty())
+			if (!prismlint::AcronymProblem(last, SELFTEST_PREFERRED).empty())
 			{
 				found.emplace_back("function", last);
 			}
@@ -163,10 +163,10 @@ namespace
 
 	std::vector<std::string> ContainerLines(std::string_view text)
 	{
-		const SourceFile file = Prepare(text);
+		const prismlint::SourceFile file = Prepare(text);
 		std::vector<std::string> lines;
 
-		for (const ContainerUse& use : FindContainerUses
+		for (const prismlint::ContainerUse& use : prismlint::FindContainerUses
 			 (
 				 file,
 				 { "map",
@@ -187,15 +187,15 @@ namespace
 	// The schema problem of a TOML text ("" when valid).
 	std::string Problem(std::string_view text, const fs::path& root = {}, bool requiresEveryTable = false)
 	{
-		TomlValue document;
+		prismlint::TomlValue document;
 		std::string error;
 
-		if (!ParseToml(text, document, error))
+		if (!prismlint::ParseToml(text, document, error))
 		{
 			return "parse: " + error;
 		}
 
-		return ValidateRules(document, root, requiresEveryTable);
+		return prismlint::ValidateRules(document, root, requiresEveryTable);
 	}
 
 	bool Has(std::string_view text, std::string_view part)
@@ -264,29 +264,29 @@ max_uses = 1
 		const TempTree& tree,
 		std::string_view rules,
 		const std::vector<std::string>& only,
-		RunReport& report,
+		prismlint::RunReport& report,
 		std::string& error
 	)
 	{
-		TomlValue document;
+		prismlint::TomlValue document;
 
-		if (!ParseToml(rules, document, error))
+		if (!prismlint::ParseToml(rules, document, error))
 		{
 			return false;
 		}
 
-		error = ValidateRules(document, tree.m_Root, false);
+		error = prismlint::ValidateRules(document, tree.m_Root, false);
 
 		if (!error.empty())
 		{
 			return false;
 		}
 
-		RunOptions options;
+		prismlint::RunOptions options;
 		options.m_Root = tree.m_Root;
 		options.m_Only = only;
 
-		return RunLint(BuildConfig(document), options, report, error);
+		return prismlint::RunLint(prismlint::BuildConfig(document), options, report, error);
 	}
 } // namespace
 
@@ -317,8 +317,8 @@ TEST_CASE("simd byte scans match the scalar reference")
 
 			for (const simdscan::ByteSet& set : sets)
 			{
-				std::vector<std::uint32_t> scalar;
-				std::vector<std::uint32_t> vector;
+				std::vector<u32> scalar;
+				std::vector<u32> vector;
 				simdscan::scalar::CollectPositions(text.data(), text.size(), set, scalar);
 				simdscan::CollectPositions(text, set, vector);
 				REQUIRE(scalar == vector);
@@ -347,9 +347,9 @@ TEST_CASE("simd byte scans match the scalar reference")
 			text[at] = static_cast<char>(value);
 			const char bytes[1] = { static_cast<char>(value) };
 			const simdscan::ByteSet set(std::string_view(bytes, 1));
-			std::vector<std::uint32_t> found;
+			std::vector<u32> found;
 			simdscan::CollectPositions(text, set, found);
-			REQUIRE(found == std::vector<std::uint32_t>{ static_cast<std::uint32_t>(at) });
+			REQUIRE(found == std::vector<u32>{ static_cast<u32>(at) });
 			REQUIRE(simdscan::FindFirstOf(text, 0, set) == at);
 			REQUIRE(simdscan::CountByte(text, static_cast<char>(value)) == 1);
 		}
@@ -360,9 +360,9 @@ TEST_CASE("simd byte scans match the scalar reference")
 
 TEST_CASE("the TOML reader takes the lint_rules.toml subset and refuses the rest")
 {
-	TomlValue document;
+	prismlint::TomlValue document;
 	std::string error;
-	REQUIRE(ParseToml
+	REQUIRE(prismlint::ParseToml
 	(
 		"# c\n[a]\nx = 1 # c\ny = \"s\\t\\u00e9\"\nz = 'raw\\'\nl = [\n  \"a\", # c\n  \"b\",\n]\n"
 		"t = { \"k:F\" = { max = 2, reason = \"r\" } }\nb = false\n[[r]]\nid = \"one\"\n[[r]]\nid = \"two\"\n",
@@ -370,14 +370,14 @@ TEST_CASE("the TOML reader takes the lint_rules.toml subset and refuses the rest
 		error
 	));
 
-	const TomlValue* a = document.Find("a");
+	const prismlint::TomlValue* a = document.Find("a");
 	REQUIRE(a != nullptr);
 	CHECK(a->Find("x")->m_Integer == 1);
 	CHECK(a->Find("y")->m_String == "s\t\xC3\xA9");
 	CHECK(a->Find("z")->m_String == "raw\\");
 	CHECK(a->Find("l")->m_Items.size() == 2);
 	CHECK(a->Find("t")->Find("k:F")->Find("max")->m_Integer == 2);
-	CHECK(a->Find("b")->m_Type == TomlType::Boolean);
+	CHECK(a->Find("b")->m_Type == prismlint::TomlType::Boolean);
 	CHECK(document.Find("r")->m_Items.size() == 2);
 	CHECK(document.Find("r")->m_Items[1].Find("id")->m_String == "two");
 
@@ -400,7 +400,7 @@ TEST_CASE("the TOML reader takes the lint_rules.toml subset and refuses the rest
 	for (const char* text : refused)
 	{
 		CAPTURE(text);
-		CHECK_FALSE(ParseToml(text, document, error));
+		CHECK_FALSE(prismlint::ParseToml(text, document, error));
 		CHECK(Has(error, "line "));
 	}
 }
@@ -438,16 +438,16 @@ TEST_CASE("the lint_rules.toml schema refuses typos and missing folders")
 	CHECK(Problem(std::string(lengths).replace(lengths.find("{}"), 2, ""), tree.m_Root).empty());
 	std::vector<std::string> paths;
 	std::string error;
-	CHECK_FALSE(ScanPaths(tree.m_Root, { "Nope" }, {}, {}, paths, error));
+	CHECK_FALSE(prismlint::ScanPaths(tree.m_Root, { "Nope" }, {}, {}, paths, error));
 	CHECK(Has(error, "'Nope'"));
 }
 
 TEST_CASE("the repository's lint_rules.toml is valid")
 {
 	const fs::path root = fs::path(PRISMLINT_REPOSITORY_ROOT);
-	LintConfig config;
+	prismlint::LintConfig config;
 	std::string error;
-	REQUIRE_MESSAGE(LoadConfig(root / "Tools/lint_rules.toml", root, config, error), error);
+	REQUIRE_MESSAGE(prismlint::LoadConfig(root / "Tools/lint_rules.toml", root, config, error), error);
 	CHECK(config.m_ControlNesting.m_MaxDepth > 0);
 	CHECK(config.m_FunctionLength.m_MaxLines > 0);
 	CHECK_FALSE(config.m_Acronyms.m_Preferred.empty());
@@ -455,20 +455,24 @@ TEST_CASE("the repository's lint_rules.toml is valid")
 
 TEST_CASE("blanking keeps offsets and newlines")
 {
-	CHECK(BlankCommentsAndLiterals("a // b\nc") == "a     \nc");
-	CHECK(BlankCommentsAndLiterals("a /* b\n */c") == "a     \n   c");
-	CHECK(BlankCommentsAndLiterals("x = \"a\\\"b\"; y") == "x =       ; y");
-	CHECK(BlankCommentsAndLiterals("int a = 1'000; char c = '}';") == "int a = 1'000; char c =    ;");
-
-	CHECK(BlankCommentsAndLiterals("auto a = R\"x(std::mutex \")\" )x\"; int b;") == "auto a = R                     ; int b;");
+	CHECK(prismlint::BlankCommentsAndLiterals("a // b\nc") == "a     \nc");
+	CHECK(prismlint::BlankCommentsAndLiterals("a /* b\n */c") == "a     \n   c");
+	CHECK(prismlint::BlankCommentsAndLiterals("x = \"a\\\"b\"; y") == "x =       ; y");
+	CHECK(prismlint::BlankCommentsAndLiterals("int a = 1'000; char c = '}';") == "int a = 1'000; char c =    ;");
 
 	CHECK
 	(
-		StripPreprocessor("#define A \\\n  B\nint x;\n  # if 1\n") ==
+		prismlint::BlankCommentsAndLiterals("auto a = R\"x(std::mutex \")\" )x\"; int b;") ==
+		"auto a = R                     ; int b;"
+	);
+
+	CHECK
+	(
+		prismlint::StripPreprocessor("#define A \\\n  B\nint x;\n  # if 1\n") ==
 		std::string(11, ' ') + "\n" + std::string(3, ' ') + "\nint x;\n" + std::string(8, ' ') + "\n"
 	);
 
-	CHECK(NormalizeSource("a\r\nb\rc") == "a\nb\nc");
+	CHECK(prismlint::NormalizeSource("a\r\nb\rc") == "a\nb\nc");
 }
 
 TEST_CASE("the function scanner finds what Tools/lint.py finds")
@@ -563,7 +567,7 @@ TEST_CASE("local types")
 
 TEST_CASE("control nesting")
 {
-	using Depth = std::pair<std::uint32_t, std::uint32_t>;
+	using Depth = std::pair<u32, u32>;
 	CHECK(NestingOf("int a = 1;\n{\n\ta = 2;\n}") == Depth{ 0, 0 });
 	CHECK(NestingOf("if (a)\n{\nfor (;;)\n{\nwhile (b)\n{\nswitch (c)\n{\n}\n}\n}\n}") == Depth{ 4, 8 });
 
@@ -580,10 +584,10 @@ TEST_CASE("control nesting")
 	CHECK(NestingOf("int t[] = { 1, 2 };\nFoo f{ 3 };\nreturn Foo{ 4 };") == Depth{ 0, 0 });
 	CHECK(NestingOf("if constexpr (A) { if (b) [[likely]] { } }") == Depth{ 2, 1 });
 	CHECK(NestingOf("// if (a) {\nconst char* s = \"for (;;) {\";") == Depth{ 0, 0 });
-	CHECK(IsControlHead("case f ? 1 : 2: if (b)"));
-	CHECK(IsControlHead("else"));
-	CHECK_FALSE(IsControlHead("std::vector<int> v"));
-	CHECK_FALSE(IsControlHead("format(x)"));
+	CHECK(prismlint::IsControlHead("case f ? 1 : 2: if (b)"));
+	CHECK(prismlint::IsControlHead("else"));
+	CHECK_FALSE(prismlint::IsControlHead("std::vector<int> v"));
+	CHECK_FALSE(prismlint::IsControlHead("format(x)"));
 }
 
 TEST_CASE("hot containers")
@@ -689,21 +693,21 @@ TEST_CASE("acronyms")
 	);
 
 	CHECK(AcronymNames("// class UiPanel\nvoid F()\n{\n\tDrawUi(\"struct UiX\");\n}\n").empty());
-	CHECK(AcronymProblem("UiPanel", SELFTEST_PREFERRED) == "write UI, not Ui");
-	CHECK(AcronymProblem("UIPanel", SELFTEST_PREFERRED).empty());
-	CHECK(AcronymProblem("uiScale", SELFTEST_PREFERRED).empty());
-	CHECK(AcronymProblem("Uint32", SELFTEST_PREFERRED).empty());
-	CHECK(AcronymProblem("Iron", SELFTEST_PREFERRED).empty());
-	CHECK(AcronymProblem("GpuId", SELFTEST_PREFERRED) == "write GPU, not Gpu, write ID, not Id");
-	CHECK(AcronymProblem("GPUID", SELFTEST_PREFERRED).empty());
-	CHECK(AcronymProblem("UI_ID", SELFTEST_PREFERRED).empty());
-	CHECK(AcronymProblem("SdlTextureUpload", SELFTEST_PREFERRED) == "write SDL, not Sdl");
-	CHECK(AcronymProblem("MsdfTextRenderer", SELFTEST_PREFERRED) == "write MSDF, not Msdf");
-	CHECK(AcronymProblem("SDLTextureUpload", SELFTEST_PREFERRED).empty());
-	CHECK(AcronymProblem("MSDFTextRenderer", SELFTEST_PREFERRED).empty());
-	CHECK(FileStem("Source/X/IblBaker.cpp") == "IblBaker");
-	CHECK(FileSuffix("Source/a.tar.gz") == ".gz");
-	CHECK(FileSuffix("Source/.gitignore").empty());
+	CHECK(prismlint::AcronymProblem("UiPanel", SELFTEST_PREFERRED) == "write UI, not Ui");
+	CHECK(prismlint::AcronymProblem("UIPanel", SELFTEST_PREFERRED).empty());
+	CHECK(prismlint::AcronymProblem("uiScale", SELFTEST_PREFERRED).empty());
+	CHECK(prismlint::AcronymProblem("Uint32", SELFTEST_PREFERRED).empty());
+	CHECK(prismlint::AcronymProblem("Iron", SELFTEST_PREFERRED).empty());
+	CHECK(prismlint::AcronymProblem("GpuId", SELFTEST_PREFERRED) == "write GPU, not Gpu, write ID, not Id");
+	CHECK(prismlint::AcronymProblem("GPUID", SELFTEST_PREFERRED).empty());
+	CHECK(prismlint::AcronymProblem("UI_ID", SELFTEST_PREFERRED).empty());
+	CHECK(prismlint::AcronymProblem("SdlTextureUpload", SELFTEST_PREFERRED) == "write SDL, not Sdl");
+	CHECK(prismlint::AcronymProblem("MsdfTextRenderer", SELFTEST_PREFERRED) == "write MSDF, not Msdf");
+	CHECK(prismlint::AcronymProblem("SDLTextureUpload", SELFTEST_PREFERRED).empty());
+	CHECK(prismlint::AcronymProblem("MSDFTextRenderer", SELFTEST_PREFERRED).empty());
+	CHECK(prismlint::FileStem("Source/X/IblBaker.cpp") == "IblBaker");
+	CHECK(prismlint::FileSuffix("Source/a.tar.gz") == ".gz");
+	CHECK(prismlint::FileSuffix("Source/.gitignore").empty());
 }
 
 TEST_CASE("a run over a synthetic tree reports like Tools/lint.py")
@@ -720,7 +724,7 @@ TEST_CASE("a run over a synthetic tree reports like Tools/lint.py")
 		"# header\nSource/UiPanel.cpp\tfile\tUiPanel\nSource/UiPanel.cpp\ttype\tNodeId\nSource/UiPanel.cpp\ttype\tUi\n"
 	);
 
-	RunReport report;
+	prismlint::RunReport report;
 	std::string error;
 	REQUIRE_MESSAGE(RunTree(tree, TREE_RULES, {}, report, error), error);
 	CHECK(report.m_FailedRules == 0);
@@ -775,7 +779,7 @@ TEST_CASE("files sort like Python's sorted(rglob)")
 	tree.Write("Source/Tests/T.cpp", "");
 	std::vector<std::string> paths;
 	std::string error;
-	REQUIRE(ScanPaths(tree.m_Root, { "Source" }, { ".cpp" }, { "Tests" }, paths, error));
+	REQUIRE(prismlint::ScanPaths(tree.m_Root, { "Source" }, { ".cpp" }, { "Tests" }, paths, error));
 #ifdef _WIN32
 	CHECK(paths == std::vector<std::string>{ "Source/a/b.cpp", "Source/a-c.cpp", "Source/B.cpp" });
 #else
@@ -790,7 +794,7 @@ TEST_CASE("overlapping scan folders list and judge each file once")
 	tree.Write("Source/UI/Panel.cpp", "void Panel()\n{\n\tprintf(\"p\");\n}\n");
 	std::vector<std::string> paths;
 	std::string error;
-	REQUIRE(ScanPaths(tree.m_Root, { "Source", "Source/UI" }, { ".cpp" }, {}, paths, error));
+	REQUIRE(prismlint::ScanPaths(tree.m_Root, { "Source", "Source/UI" }, { ".cpp" }, {}, paths, error));
 	CHECK(paths.size() == 2);
 
 	const std::string rules =
@@ -799,7 +803,7 @@ TEST_CASE("overlapping scan folders list and judge each file once")
 		"[[regex_rules]]\nid = \"no-printf\"\ndirs = [\"Source\", \"Source/UI\", \"Source\"]\nsuffixes = [\".cpp\"]\n"
 		R"(pattern = '\bprintf\s*\(')"
 		"\nmessage = \"printf\"\nmax_uses = 2\n";
-	RunReport report;
+	prismlint::RunReport report;
 	REQUIRE_MESSAGE(RunTree(tree, rules, {}, report, error), error);
 	CHECK(report.m_FailedRules == 0);
 	CHECK(Has(report.m_Output, "functions: 2 in 2 files"));
@@ -829,7 +833,7 @@ TEST_CASE("header comments require a blank line")
 	const std::string rules =
 		"[header_comment_spacing]\ndirs = [\"Source\"]\nsuffixes = [\".h\", \".cpp\", \".hlsl\", \".hlsli\"]\n"
 		"exempt_parts = [\"ThirdParty\", \"thirdparty\", \"build\", \"Golden\", \"Malformed\"]\n";
-	RunReport report;
+	prismlint::RunReport report;
 	std::string error;
 	REQUIRE_MESSAGE(RunTree(tree, rules, {}, report, error), error);
 	CHECK(report.m_FailedRules == 1);
@@ -852,16 +856,16 @@ TEST_CASE("header comments require a blank line")
 
 TEST_CASE("baseline counts are whole decimal numbers")
 {
-	std::int64_t count = 0;
-	CHECK(ParseBaselineCount("42", count));
+	i64 count = 0;
+	CHECK(prismlint::ParseBaselineCount("42", count));
 	CHECK(count == 42);
-	CHECK(ParseBaselineCount("-3", count));
+	CHECK(prismlint::ParseBaselineCount("-3", count));
 	CHECK(count == -3);
 
 	for (const char* bad : { "", "999junk", "12 ", " 12", "+1", "1.5", "x", "99999999999999999999" })
 	{
 		CAPTURE(bad);
-		CHECK_FALSE(ParseBaselineCount(bad, count));
+		CHECK_FALSE(prismlint::ParseBaselineCount(bad, count));
 	}
 
 	TempTree tree;
@@ -869,7 +873,7 @@ TEST_CASE("baseline counts are whole decimal numbers")
 	tree.Write("Tools/function_length_baseline.tsv", "Source/A.cpp\tA\t999junk\n");
 	const std::string rules = "[function_length]\nmax_lines = 5\nscan_dirs = [\"Source\"]\nsuffixes = [\".cpp\"]\n"
 							  "baseline = \"Tools/function_length_baseline.tsv\"\n";
-	RunReport report;
+	prismlint::RunReport report;
 	std::string error;
 	CHECK_FALSE(RunTree(tree, rules, {}, report, error));
 	CHECK(Has(error, "baseline count is not a whole number: '999junk'"));
@@ -877,10 +881,10 @@ TEST_CASE("baseline counts are whole decimal numbers")
 
 TEST_CASE("TOML unicode escapes must be scalar values")
 {
-	TomlValue document;
+	prismlint::TomlValue document;
 	std::string error;
 	// raw strings: the TOML text holds the backslash escapes, not the characters
-	REQUIRE(ParseToml
+	REQUIRE(prismlint::ParseToml
 	(
 		R"(a = "\uD7FF")"
 		"\n"
@@ -897,7 +901,7 @@ TEST_CASE("TOML unicode escapes must be scalar values")
 	for (const char* text : { R"(x = "\uD800")", R"(x = "\uDFFF")", R"(x = "\U0000DC00")" })
 	{
 		CAPTURE(text);
-		CHECK_FALSE(ParseToml(text, document, error));
+		CHECK_FALSE(prismlint::ParseToml(text, document, error));
 		CHECK(Has(error, "surrogate"));
 	}
 }
@@ -910,19 +914,19 @@ TEST_CASE("given contents (the git index of --staged) win over the working tree"
 
 	const std::string rules = "[[regex_rules]]\nid = \"no-printf\"\ndirs = [\"Source\"]\nsuffixes = [\".cpp\"]\n"
 							  "pattern = 'printf'\nmessage = \"printf\"\n";
-	TomlValue document;
+	prismlint::TomlValue document;
 	std::string error;
-	REQUIRE(ParseToml(rules, document, error));
-	REQUIRE(ValidateRules(document, tree.m_Root, false).empty());
+	REQUIRE(prismlint::ParseToml(rules, document, error));
+	REQUIRE(prismlint::ValidateRules(document, tree.m_Root, false).empty());
 
-	RunOptions options;
+	prismlint::RunOptions options;
 	options.m_Root = tree.m_Root;
 	options.m_HasFileFilter = true;
 	options.m_Files = { "Source/Log.cpp" };
 	options.m_HasContents = true;
 	options.m_Contents["Source/Log.cpp"] = "void Log()\n{\n\tprintf(\"staged\");\n}\n";
-	RunReport report;
-	REQUIRE_MESSAGE(RunLint(BuildConfig(document), options, report, error), error);
+	prismlint::RunReport report;
+	REQUIRE_MESSAGE(prismlint::RunLint(prismlint::BuildConfig(document), options, report, error), error);
 	CHECK(report.m_FailedRules == 1);
 	CHECK(Has(report.m_Output, "Source/Log.cpp:3: printf"));
 }
@@ -936,22 +940,22 @@ TEST_CASE("--changed prints every finding of the selected files even under the a
 	// the allowance of 10 covers all three uses, so a plain filtered run prints none of them
 	const std::string rules = "[[regex_rules]]\nid = \"no-printf\"\ndirs = [\"Source\"]\nsuffixes = [\".cpp\"]\n"
 							  "pattern = 'printf'\nmessage = \"printf\"\nmax_uses = 10\n";
-	TomlValue document;
+	prismlint::TomlValue document;
 	std::string error;
-	REQUIRE(ParseToml(rules, document, error));
-	REQUIRE(ValidateRules(document, tree.m_Root, false).empty());
+	REQUIRE(prismlint::ParseToml(rules, document, error));
+	REQUIRE(prismlint::ValidateRules(document, tree.m_Root, false).empty());
 
-	RunOptions options;
+	prismlint::RunOptions options;
 	options.m_Root = tree.m_Root;
 	options.m_HasFileFilter = true;
 	options.m_Files = { "Source/Log.cpp" };
-	RunReport report;
-	REQUIRE_MESSAGE(RunLint(BuildConfig(document), options, report, error), error);
+	prismlint::RunReport report;
+	REQUIRE_MESSAGE(prismlint::RunLint(prismlint::BuildConfig(document), options, report, error), error);
 	CHECK(report.m_FailedRules == 0);
 	CHECK_FALSE(Has(report.m_Output, "Source/Log.cpp:3: printf"));
 
 	options.m_PrintAllMatches = true;
-	REQUIRE_MESSAGE(RunLint(BuildConfig(document), options, report, error), error);
+	REQUIRE_MESSAGE(prismlint::RunLint(prismlint::BuildConfig(document), options, report, error), error);
 	CHECK(report.m_FailedRules == 0);
 	CHECK(Has(report.m_Output, "Source/Log.cpp:3: printf"));
 	CHECK(Has(report.m_Output, "Source/Log.cpp:4: printf"));
@@ -1002,7 +1006,7 @@ TEST_CASE("nested_anonymous_namespaces counts the files codeformat's pass would 
 			std::string(passName) + "\"\nmax_allowed = " + std::to_string(maxAllowed) + "\n";
 	};
 
-	RunReport report;
+	prismlint::RunReport report;
 	std::string error;
 	REQUIRE_MESSAGE(RunTree(tree, rules(2), {}, report, error), error);
 	CHECK(report.m_FailedRules == 0);
@@ -1034,12 +1038,12 @@ TEST_CASE("nested_anonymous_namespaces counts the files codeformat's pass would 
 	CHECK_FALSE(RunTree(tree, rules(2, "no-such-pass"), {}, report, error));
 	CHECK(Has(error, "codeformat has no pass 'no-such-pass'"));
 
-	TomlValue document;
-	REQUIRE(ParseToml(rules(2), document, error));
-	RunOptions options;
+	prismlint::TomlValue document;
+	REQUIRE(prismlint::ParseToml(rules(2), document, error));
+	prismlint::RunOptions options;
 	options.m_Root = tree.m_Root;
 	options.m_IsDump = true;
-	REQUIRE_MESSAGE(RunLint(BuildConfig(document), options, report, error), error);
+	REQUIRE_MESSAGE(prismlint::RunLint(prismlint::BuildConfig(document), options, report, error), error);
 	CHECK(report.m_Output == "N\tSource/Crlf.cpp\nN\tSource/Movable.cpp\n");
 }
 
@@ -1087,9 +1091,9 @@ TEST_CASE("the anonymous-namespace pre-filter never rules out a file the pass wo
 {
 	const auto may = [](std::string_view text)
 	{
-		const SourceFile file = Prepare(text);
+		const prismlint::SourceFile file = Prepare(text);
 
-		return MayHaveNestedAnonymousNamespace(file.m_Stripped, file.m_Braces);
+		return prismlint::MayHaveNestedAnonymousNamespace(file.m_Stripped, file.m_Braces);
 	};
 
 	// possible: an anonymous namespace inside a named one, however it is written
@@ -1145,25 +1149,25 @@ namespace
 		const TempTree& tree,
 		bool isInit,
 		const std::vector<std::string>& only,
-		RunReport& report,
+		prismlint::RunReport& report,
 		std::string& error
 	)
 	{
-		TomlValue document;
+		prismlint::TomlValue document;
 
-		if (!ParseToml(TREE_RULES, document, error) ||
-			!ValidateRules(document, tree.m_Root, false).empty())
+		if (!prismlint::ParseToml(TREE_RULES, document, error) ||
+			!prismlint::ValidateRules(document, tree.m_Root, false).empty())
 		{
 			return false;
 		}
 
-		RunOptions options;
+		prismlint::RunOptions options;
 		options.m_Root = tree.m_Root;
 		options.m_Only = only;
 		options.m_UpdateBaseline = true;
 		options.m_InitBaseline = isInit;
 
-		return RunLint(BuildConfig(document), options, report, error);
+		return prismlint::RunLint(prismlint::BuildConfig(document), options, report, error);
 	}
 
 	std::string LongFunction(const std::string& name, int lines)
@@ -1186,7 +1190,7 @@ TEST_CASE("--update-baseline only shrinks, --init-baseline creates (the invarian
 
 	tree.Write("Source/Log.cpp", "void Log()\n{\n\tprintf(\"x\");\n}\n");
 	tree.Write("Source/ThirdParty/IdThing.cpp", "struct UiVendor\n{\n};\n");
-	RunReport report;
+	prismlint::RunReport report;
 	std::string error;
 
 	// a missing baseline file is refused, and nothing is written
@@ -1246,14 +1250,14 @@ TEST_CASE("--update-baseline only shrinks, --init-baseline creates (the invarian
 	CHECK(BaselineRows(tree, "Tools/function_length_baseline.tsv").empty());
 
 	// the baselines are rewritten from the whole tree only
-	TomlValue document;
-	REQUIRE(ParseToml(TREE_RULES, document, error));
-	RunOptions options;
+	prismlint::TomlValue document;
+	REQUIRE(prismlint::ParseToml(TREE_RULES, document, error));
+	prismlint::RunOptions options;
 	options.m_Root = tree.m_Root;
 	options.m_UpdateBaseline = true;
 	options.m_HasFileFilter = true;
 	options.m_Files = { "Source/Log.cpp" };
-	CHECK_FALSE(RunLint(BuildConfig(document), options, report, error));
+	CHECK_FALSE(prismlint::RunLint(prismlint::BuildConfig(document), options, report, error));
 	CHECK(Has(error, "cannot be combined with --file or --staged"));
 }
 
@@ -1269,28 +1273,28 @@ namespace
 		const TempTree& tree,
 		const std::string& rules,
 		bool isCached,
-		RunReport& report,
+		prismlint::RunReport& report,
 		std::string& error,
 		bool isDump = false
 	)
 	{
-		TomlValue document;
+		prismlint::TomlValue document;
 
-		if (!ParseToml(rules, document, error))
+		if (!prismlint::ParseToml(rules, document, error))
 		{
 			return false;
 		}
 
-		error = ValidateRules(document, tree.m_Root, false);
+		error = prismlint::ValidateRules(document, tree.m_Root, false);
 
 		if (!error.empty())
 		{
 			return false;
 		}
 
-		LintConfig config = BuildConfig(document);
-		config.m_SourceHash = HashBytes(rules);
-		RunOptions options;
+		prismlint::LintConfig config = prismlint::BuildConfig(document);
+		config.m_SourceHash = prismlint::HashBytes(rules);
+		prismlint::RunOptions options;
 		options.m_Root = tree.m_Root;
 		options.m_IsDump = isDump;
 
@@ -1299,7 +1303,7 @@ namespace
 			options.m_CachePath = tree.m_Root / "Tools/bin/.lint_cache.bin";
 		}
 
-		return RunLint(config, options, report, error);
+		return prismlint::RunLint(config, options, report, error);
 	}
 
 	void WriteCachedTree(const TempTree& tree)
@@ -1337,9 +1341,9 @@ TEST_CASE("header comment findings survive the cache")
 	tree.Write("Source/Header.cpp", "// header\r\nint x;\r\n");
 	const std::string rules = CACHE_RULES +
 		"[header_comment_spacing]\ndirs = [\"Source\"]\nsuffixes = [\".cpp\"]\n";
-	RunReport cold;
-	RunReport first;
-	RunReport warm;
+	prismlint::RunReport cold;
+	prismlint::RunReport first;
+	prismlint::RunReport warm;
 	std::string error;
 	REQUIRE_MESSAGE(RunCached(tree, rules, false, cold, error), error);
 	REQUIRE_MESSAGE(RunCached(tree, rules, true, first, error), error);
@@ -1354,9 +1358,9 @@ TEST_CASE("a warm cached run reports exactly like a run without the cache and op
 {
 	TempTree tree;
 	WriteCachedTree(tree);
-	RunReport cold;
-	RunReport first;
-	RunReport warm;
+	prismlint::RunReport cold;
+	prismlint::RunReport first;
+	prismlint::RunReport warm;
 	std::string error;
 
 	// a tree without the cache's folder lints as before and gets no folder from the run
@@ -1396,8 +1400,8 @@ TEST_CASE("a warm cached run reports exactly like a run without the cache and op
 	CHECK(fs::file_size(CacheFile(tree)) == writtenSize);
 
 	// and so do the per-file rows of --dump (every extracted fact, not only the judged lines)
-	RunReport coldRows;
-	RunReport warmRows;
+	prismlint::RunReport coldRows;
+	prismlint::RunReport warmRows;
 	REQUIRE_MESSAGE(RunCached(tree, CACHE_RULES, false, coldRows, error, true), error);
 	REQUIRE_MESSAGE(RunCached(tree, CACHE_RULES, true, warmRows, error, true), error);
 	CHECK(warmRows.m_CacheMisses == 0);
@@ -1411,7 +1415,7 @@ TEST_CASE("a changed file is read again and its new violation is caught at once"
 {
 	TempTree tree;
 	WriteCachedTree(tree);
-	RunReport report;
+	prismlint::RunReport report;
 	std::string error;
 	REQUIRE_MESSAGE(RunCached(tree, CACHE_RULES, true, report, error), error);
 	const std::size_t analysed = report.m_CacheMisses;
@@ -1423,7 +1427,7 @@ TEST_CASE("a changed file is read again and its new violation is caught at once"
 	CHECK(report.m_CacheHits == analysed - 1);
 	CHECK(report.m_IsCacheSaved);
 	CHECK(Has(report.m_Output, "Source/Log.cpp:4: printf: use the log layer"));
-	RunReport reference;
+	prismlint::RunReport reference;
 	REQUIRE_MESSAGE(RunCached(tree, CACHE_RULES, false, reference, error), error);
 	CHECK(report.m_Output == reference.m_Output);
 
@@ -1458,7 +1462,7 @@ TEST_CASE("a changed lint_rules.toml or .codeformat drops the whole cache")
 	TempTree tree;
 	WriteCachedTree(tree);
 	tree.Write("Source/.codeformat", "Version: 1\n");
-	RunReport report;
+	prismlint::RunReport report;
 	std::string error;
 	REQUIRE_MESSAGE(RunCached(tree, CACHE_RULES, true, report, error), error);
 	const std::size_t analysed = report.m_CacheMisses;
@@ -1493,50 +1497,50 @@ TEST_CASE("the cache is used only where its findings stand for the run, and a da
 {
 	TempTree tree;
 	WriteCachedTree(tree);
-	RunReport report;
+	prismlint::RunReport report;
 	std::string error;
 	REQUIRE_MESSAGE(RunCached(tree, CACHE_RULES, true, report, error), error);
 	const std::size_t analysed = report.m_CacheMisses;
-	const auto rulesDocument = [&](RunOptions& options) -> LintConfig
+	const auto rulesDocument = [&](prismlint::RunOptions& options) -> prismlint::LintConfig
 	{
-		TomlValue document;
-		REQUIRE(ParseToml(CACHE_RULES, document, error));
+		prismlint::TomlValue document;
+		REQUIRE(prismlint::ParseToml(CACHE_RULES, document, error));
 		options.m_Root = tree.m_Root;
 		options.m_CachePath = CacheFile(tree);
-		LintConfig config = BuildConfig(document);
-		config.m_SourceHash = HashBytes(CACHE_RULES);
+		prismlint::LintConfig config = prismlint::BuildConfig(document);
+		config.m_SourceHash = prismlint::HashBytes(CACHE_RULES);
 
 		return config;
 	};
 
 	// --only reads other findings than the full run's records hold: no cache, and the file is left alone
 	const auto writtenAt = fs::last_write_time(CacheFile(tree));
-	RunOptions options;
-	LintConfig config = rulesDocument(options);
+	prismlint::RunOptions options;
+	prismlint::LintConfig config = rulesDocument(options);
 	options.m_Only = { "nesting" };
-	REQUIRE_MESSAGE(RunLint(config, options, report, error), error);
+	REQUIRE_MESSAGE(prismlint::RunLint(config, options, report, error), error);
 	CHECK_FALSE(report.m_IsCacheRead);
 	CHECK(fs::last_write_time(CacheFile(tree)) == writtenAt);
 
 	// --file reads the cache (its file is not opened) and never rewrites it
-	RunOptions limited;
+	prismlint::RunOptions limited;
 	config = rulesDocument(limited);
 	limited.m_HasFileFilter = true;
 	limited.m_Files = { "Source/Log.cpp" };
-	REQUIRE_MESSAGE(RunLint(config, limited, report, error), error);
+	REQUIRE_MESSAGE(prismlint::RunLint(config, limited, report, error), error);
 	CHECK(report.m_IsCacheRead);
 	CHECK(report.m_CacheMisses == 0);
 	CHECK(report.m_CacheHits > 0);
 	CHECK_FALSE(report.m_IsCacheSaved);
 	tree.Write("Source/Log.cpp", "void Log()\n{\n\tprintf(\"x\");\n\tprintf(\"y\");\n}\n");
-	REQUIRE_MESSAGE(RunLint(config, limited, report, error), error);
+	REQUIRE_MESSAGE(prismlint::RunLint(config, limited, report, error), error);
 	CHECK(report.m_CacheMisses == 1); // the changed file is read, still not stored
 	CHECK(Has(report.m_Output, "Source/Log.cpp:4: printf: use the log layer"));
 	CHECK(fs::last_write_time(CacheFile(tree)) == writtenAt);
 
 	// a truncated or foreign cache file is no cache: every file is read, the report is the same
 	REQUIRE_MESSAGE(RunCached(tree, CACHE_RULES, true, report, error), error);
-	RunReport reference;
+	prismlint::RunReport reference;
 	REQUIRE_MESSAGE(RunCached(tree, CACHE_RULES, false, reference, error), error);
 	fs::resize_file(CacheFile(tree), fs::file_size(CacheFile(tree)) / 2);
 	REQUIRE_MESSAGE(RunCached(tree, CACHE_RULES, true, report, error), error);
@@ -1557,7 +1561,7 @@ TEST_CASE("a file whose name is outside the ANSI code page is read")
 	tree.Write("Source/Plain.cpp", "void Plain()\n{\n}\n");
 	const fs::path unicode = tree.m_Root / fs::path(u8"Source/Über中文.cpp");
 	std::ofstream(unicode, std::ios::binary) << "void Wide()\n{\n\tprintf(\"x\");\n\tprintf(\"y\");\n}\n";
-	RunReport report;
+	prismlint::RunReport report;
 	std::string error;
 	REQUIRE_MESSAGE(RunCached(tree, std::string(TREE_RULES), false, report, error), error);
 	CHECK(Has(report.m_Output, "functions: 2 in 2 files"));
@@ -1581,7 +1585,7 @@ TEST_CASE("--update-baseline keeps the baseline's header and line endings and re
 		return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
 	};
 
-	RunReport report;
+	prismlint::RunReport report;
 	std::string error;
 
 	// nothing shrank: the file is not touched, not even re-saved with the same bytes
@@ -1619,7 +1623,7 @@ TEST_CASE("nested_anonymous_namespaces counts a block inside a namespace with an
 	const std::string rules =
 		"[nested_anonymous_namespaces]\ndirs = [\"Source\"]\npass_name = \"move-anonymous-namespace\"\nmax_allowed = 0\n";
 
-	RunReport report;
+	prismlint::RunReport report;
 	std::string error;
 	REQUIRE_MESSAGE(RunTree(tree, rules, {}, report, error), error);
 	CHECK(report.m_FailedRules == 1);
@@ -1657,7 +1661,7 @@ TEST_CASE("no_std_node_containers flags production Source/ and exempts Tests, Be
 		"message = \"node-based std container in production Source/\"\n"
 		"max_uses = 0\n";
 
-	RunReport report;
+	prismlint::RunReport report;
 	std::string error;
 	REQUIRE_MESSAGE(RunTree(tree, rules, {}, report, error), error);
 	CHECK(report.m_FailedRules == 1);
@@ -1701,7 +1705,7 @@ TEST_CASE("no_title_case_sdl_msdf flags Sdl and Msdf everywhere, comments includ
 							  "code_only = false\n"
 							  "max_uses = 0\n";
 
-	RunReport report;
+	prismlint::RunReport report;
 	std::string error;
 	REQUIRE_MESSAGE(RunTree(tree, rules, {}, report, error), error);
 	CHECK(report.m_FailedRules == 1);

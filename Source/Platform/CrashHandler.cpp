@@ -93,7 +93,7 @@ namespace
 	constexpr u64 STACK_WORD_ALIGNMENT_MASK = sizeof(u64) - 1;
 	// the bias only needs the first segment's page start
 	constexpr u64 PAGE_OFFSET_MASK_MINIMUM = 4096 - 1;
-	constexpr unsigned int SECOND_CRASH_WAIT_SECONDS = 5;
+	constexpr u32 SECOND_CRASH_WAIT_SECONDS = 5;
 	constexpr const char* REPORT_MAGIC = "PRISMLAB_CRASH_REPORT 1\n";
 
 	// Register positions in mcontext gregs on x86-64; fixed by the kernel ABI, spelled here because the REG_* names
@@ -148,7 +148,7 @@ namespace platform
 #if defined(_MSC_VER)
 		_invalid_parameter_handler m_PreviousInvalidParameter = nullptr;
 		_purecall_handler m_PreviousPureCall = nullptr;
-		unsigned int m_PreviousAbortBehavior = 0;
+		u32 m_PreviousAbortBehavior = 0;
 #endif
 #elif PLATFORM_HAS_LINUX_KERNEL
 		char m_PathPrefix[PATH_PREFIX_CAPACITY] = {};
@@ -299,7 +299,7 @@ namespace
 	}
 
 #if defined(_MSC_VER)
-	void OnInvalidParameter(const wchar_t*, const wchar_t*, const wchar_t*, unsigned int, uintptr_t)
+	void OnInvalidParameter(const wchar_t*, const wchar_t*, const wchar_t*, u32, uintptr_t)
 	{
 		RaiseAbortException();
 	}

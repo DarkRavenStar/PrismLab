@@ -147,7 +147,7 @@ namespace
 	// Appends `first` + `second` plus a terminator to this batch. False when out of memory.
 	bool AppendChange(
 		platform::FileWatcherNative& native,
-		platform::FileChangeType kind,
+		platform::FileChangeType type,
 		const char* first,
 		u32 firstLength,
 		const char* second,
@@ -157,7 +157,7 @@ namespace
 		PendingChange pending;
 		pending.m_TextOffset = static_cast<u32>(native.m_Text.m_Count);
 		pending.m_PathLength = firstLength + secondLength;
-		pending.m_Type = kind;
+		pending.m_Type = type;
 		const u64 newCount = native.m_Text.m_Count + firstLength + secondLength + 1;
 
 		if (newCount > native.m_Text.m_Capacity)

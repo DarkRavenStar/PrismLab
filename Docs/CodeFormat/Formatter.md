@@ -112,7 +112,7 @@ A header it cannot read is answered with `E` and ends the process.
 `F` formats a whole text once.
 `O` / `C` / `G` open a document, apply a byte-offset edit and return the edits for a line range.
 Only the damaged tokens are re-lexed, and the file is not annotated.
-A one-line edit in a 238 KB document takes about 27 us in process, see [BENCHMARKS.md](../../Tools/CodeFormat/Formatter/BENCHMARKS.md).
+A one-line edit in a 238 KB document takes about 27 us in process, see [BENCHMARKS.md](BENCHMARKS.md).
 
 ## Adding a pass
 
@@ -245,4 +245,4 @@ Run it on a copy of the files to see how many lines the passes would change.
 - Edits of different passes that would overlap are resolved by skipping the later one.
   A whole-file run repeats the passes (at most 4 times) until none is skipped; a range run applies it the next time.
 - Range mode filters edits by line but still lexes the whole file.
-  See [BENCHMARKS.md](../../Tools/CodeFormat/Formatter/BENCHMARKS.md).
+  See [BENCHMARKS.md](BENCHMARKS.md).

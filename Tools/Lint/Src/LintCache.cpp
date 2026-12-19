@@ -11,6 +11,7 @@
 
 #include "FastRead.h"
 #include "FileIO.h"
+#include "ToolTypes.h"
 
 namespace prismlint
 {
@@ -20,7 +21,7 @@ namespace prismlint
 	{
 		constexpr std::string_view MAGIC = "PRLCACHE";
 		// Bumped whenever the layout of the file or the meaning of a record changes.
-		constexpr std::uint32_t FORMAT_VERSION = 2;
+		constexpr u32 FORMAT_VERSION = 2;
 		constexpr std::size_t HEADER_BYTES = 8 + 4 + 4 + 8 + 8 + 8 + 8;
 		// the smallest encoded items, to refuse a count that cannot fit in what is left
 		constexpr std::size_t MIN_FUNCTION_BYTES = 6 * 4;
@@ -36,14 +37,14 @@ namespace prismlint
 
 		void PutString(std::string& out, std::string_view text)
 		{
-			Put<std::uint32_t>(out, static_cast<std::uint32_t>(text.size()));
+			Put<u32>(out, static_cast<u32>(text.size()));
 			out.append(text);
 		}
 
-		void PutLines(std::string& out, const std::vector<std::uint32_t>& lines)
+		void PutLines(std::string& out, const std::vector<u32>& lines)
 		{
-			Put<std::uint32_t>(out, static_cast<std::uint32_t>(lines.size()));
-			out.append(reinterpret_cast<const char*>(lines.data()), lines.size() * sizeof(std::uint32_t));
+			Put<u32>(out, static_cast<u32>(lines.size()));
+			out.append(reinterpret_cast<const char*>(lines.data()), lines.size() * sizeof(u32));
 		}
 
 		// Reads values out of a view; a read past its end sets the failure flag and yields zeros, so a damaged record never reads
@@ -89,13 +90,13 @@ namespace prismlint
 
 			std::string GetString()
 			{
-				return std::string(GetBytes(Get<std::uint32_t>()));
+				return std::string(GetBytes(Get<u32>()));
 			}
 
 			// An item count that the remaining bytes can hold at `minItemBytes` each (else the record is damaged).
 			std::size_t GetCount(std::size_t minItemBytes)
 			{
-				const std::size_t count = Get<std::uint32_t>();
+				const std::size_t count = Get<u32>();
 
 				if (count > (m_Data.size() - m_At) / minItemBytes)
 				{
@@ -123,11 +124,11 @@ namespace prismlint
 			bool m_IsOk = true;
 		};
 
-		void ReadLines(Reader& reader, std::vector<std::uint32_t>& lines)
+		void ReadLines(Reader& reader, std::vector<u32>& lines)
 		{
-			const std::size_t count = reader.GetCount(sizeof(std::uint32_t));
+			const std::size_t count = reader.GetCount(sizeof(u32));
 			lines.resize(count);
-			const std::string_view bytes = reader.GetBytes(count * sizeof(std::uint32_t));
+			const std::string_view bytes = reader.GetBytes(count * sizeof(u32));
 
 			if (reader.IsOk() && count > 0)
 			{
@@ -137,16 +138,16 @@ namespace prismlint
 
 		void EncodeFunctions(std::string& out, const FileFindings& findings)
 		{
-			Put<std::uint32_t>(out, static_cast<std::uint32_t>(findings.m_Functions.size()));
+			Put<u32>(out, static_cast<u32>(findings.m_Functions.size()));
 
 			for (const FunctionFact& function : findings.m_Functions)
 			{
 				PutString(out, function.m_Name);
-				Put<std::uint32_t>(out, function.m_FirstLine);
-				Put<std::uint32_t>(out, function.m_LastLine);
-				Put<std::uint32_t>(out, function.m_Nesting.m_Depth);
-				Put<std::uint32_t>(out, function.m_Nesting.m_LineOffset);
-				Put<std::uint32_t>(out, static_cast<std::uint32_t>(function.m_LocalTypes.size()));
+				Put<u32>(out, function.m_FirstLine);
+				Put<u32>(out, function.m_LastLine);
+				Put<u32>(out, function.m_Nesting.m_Depth);
+				Put<u32>(out, function.m_Nesting.m_LineOffset);
+				Put<u32>(out, static_cast<u32>(function.m_LocalTypes.size()));
 
 				for (const std::string& type : function.m_LocalTypes)
 				{
@@ -162,10 +163,10 @@ namespace prismlint
 			for (FunctionFact& function : out.m_Functions)
 			{
 				function.m_Name = reader.GetString();
-				function.m_FirstLine = reader.Get<std::uint32_t>();
-				function.m_LastLine = reader.Get<std::uint32_t>();
-				function.m_Nesting.m_Depth = reader.Get<std::uint32_t>();
-				function.m_Nesting.m_LineOffset = reader.Get<std::uint32_t>();
+				function.m_FirstLine = reader.Get<u32>();
+				function.m_LastLine = reader.Get<u32>();
+				function.m_Nesting.m_Depth = reader.Get<u32>();
+				function.m_Nesting.m_LineOffset = reader.Get<u32>();
 				function.m_LocalTypes.resize(reader.GetCount(MIN_STRING_BYTES));
 
 				for (std::string& type : function.m_LocalTypes)
@@ -175,7 +176,7 @@ namespace prismlint
 			}
 		}
 
-		std::uint64_t FileStampOf(const std::filesystem::path& file)
+		u64 FileStampOf(const std::filesystem::path& file)
 		{
 			std::error_code code;
 			const std::uintmax_t size = std::filesystem::file_size(file, code);
@@ -230,9 +231,9 @@ namespace prismlint
 		}
 	} // namespace
 
-	std::uint64_t EngineStamp()
+	u64 EngineStamp()
 	{
-		static const std::uint64_t stamp = []
+		static const u64 stamp = []
 		{
 			const std::filesystem::path executable = RunningExecutable();
 
@@ -246,50 +247,50 @@ namespace prismlint
 		std::string& out,
 		std::string_view path,
 		const FileStamp& stamp,
-		const FindingsKind& kind,
+		const FindingsSelection& selection,
 		const FileFindings& findings
 	)
 	{
 		PutString(out, path);
-		Put<std::uint64_t>(out, stamp.m_MtimeNs);
-		Put<std::uint64_t>(out, stamp.m_Size);
-		Put<std::uint8_t>(out, kind.m_Computed);
-		Put<std::uint8_t>(out, findings.m_HasMovableAnonymous ? 1 : 0);
-		Put<std::uint8_t>(out, findings.m_HasHeaderCommentViolation ? 1 : 0);
-		Put<std::uint16_t>(out, static_cast<std::uint16_t>(kind.m_RegexPositions.size()));
-		static const std::vector<std::uint32_t> NO_LINES;
+		Put<u64>(out, stamp.m_MtimeNs);
+		Put<u64>(out, stamp.m_Size);
+		Put<u8>(out, selection.m_Computed);
+		Put<u8>(out, findings.m_HasMovableAnonymous ? 1 : 0);
+		Put<u8>(out, findings.m_HasHeaderCommentViolation ? 1 : 0);
+		Put<u16>(out, static_cast<u16>(selection.m_RegexPositions.size()));
+		static const std::vector<u32> NO_LINES;
 
-		for (const std::uint16_t position : kind.m_RegexPositions)
+		for (const u16 position : selection.m_RegexPositions)
 		{
-			Put<std::uint16_t>(out, position);
+			Put<u16>(out, position);
 			PutLines(out, position < findings.m_RegexLines.size() ? findings.m_RegexLines[position] : NO_LINES);
 		}
 
-		if ((kind.m_Computed & COMPUTED_FUNCTIONS) != 0)
+		if ((selection.m_Computed & COMPUTED_FUNCTIONS) != 0)
 		{
 			EncodeFunctions(out, findings);
 		}
 
-		if ((kind.m_Computed & COMPUTED_HOT) != 0)
+		if ((selection.m_Computed & COMPUTED_HOT) != 0)
 		{
-			Put<std::uint32_t>(out, static_cast<std::uint32_t>(findings.m_ContainerUses.size()));
+			Put<u32>(out, static_cast<u32>(findings.m_ContainerUses.size()));
 
 			for (const ContainerUse& use : findings.m_ContainerUses)
 			{
 				PutString(out, use.m_Name);
-				Put<std::uint32_t>(out, use.m_Line);
+				Put<u32>(out, use.m_Line);
 			}
 		}
 
-		if ((kind.m_Computed & COMPUTED_ACRONYMS) != 0)
+		if ((selection.m_Computed & COMPUTED_ACRONYMS) != 0)
 		{
-			Put<std::uint32_t>(out, static_cast<std::uint32_t>(findings.m_Acronyms.size()));
+			Put<u32>(out, static_cast<u32>(findings.m_Acronyms.size()));
 
 			for (const AcronymFinding& item : findings.m_Acronyms)
 			{
-				PutString(out, item.m_Kind);
+				PutString(out, item.m_Entity);
 				PutString(out, item.m_Name);
-				Put<std::uint32_t>(out, item.m_Line);
+				Put<u32>(out, item.m_Line);
 				PutString(out, item.m_Problem);
 			}
 		}
@@ -307,20 +308,20 @@ namespace prismlint
 
 		Reader header(m_Blob);
 
-		if (header.GetBytes(MAGIC.size()) != MAGIC || header.Get<std::uint32_t>() != FORMAT_VERSION)
+		if (header.GetBytes(MAGIC.size()) != MAGIC || header.Get<u32>() != FORMAT_VERSION)
 		{
 			return;
 		}
 
 		CacheIdentity stored;
-		stored.m_Protocol = header.Get<std::uint32_t>();
-		stored.m_ConfigHash = header.Get<std::uint64_t>();
-		stored.m_CodeFormatHash = header.Get<std::uint64_t>();
-		stored.m_EngineStamp = header.Get<std::uint64_t>();
-		const std::uint64_t count = header.Get<std::uint64_t>();
+		stored.m_Protocol = header.Get<u32>();
+		stored.m_ConfigHash = header.Get<u64>();
+		stored.m_CodeFormatHash = header.Get<u64>();
+		stored.m_EngineStamp = header.Get<u64>();
+		const u64 count = header.Get<u64>();
 
 		if (!header.IsOk() || stored != identity || identity.m_EngineStamp == 0 ||
-			count > (m_Blob.size() - HEADER_BYTES) / sizeof(std::uint32_t))
+			count > (m_Blob.size() - HEADER_BYTES) / sizeof(u32))
 		{
 			return;
 		}
@@ -329,14 +330,14 @@ namespace prismlint
 		std::size_t at = HEADER_BYTES;
 		m_Records.reserve(static_cast<std::size_t>(count));
 
-		for (std::uint64_t i = 0; i < count; ++i)
+		for (u64 i = 0; i < count; ++i)
 		{
 			Reader frame(blob.substr(at));
-			const std::size_t size = frame.Get<std::uint32_t>();
+			const std::size_t size = frame.Get<u32>();
 			const std::string_view payload = frame.GetBytes(size);
 
 			Reader body(payload);
-			const std::string_view path = body.GetBytes(body.Get<std::uint32_t>());
+			const std::string_view path = body.GetBytes(body.Get<u32>());
 
 			if (!frame.IsOk() || !body.IsOk())
 			{
@@ -346,7 +347,7 @@ namespace prismlint
 			}
 
 			m_Records[path] = payload;
-			at += sizeof(std::uint32_t) + size;
+			at += sizeof(u32) + size;
 		}
 	}
 
@@ -360,9 +361,9 @@ namespace prismlint
 		}
 
 		Reader reader(found->second);
-		reader.GetBytes(reader.Get<std::uint32_t>());
-		const std::uint64_t mtimeNs = reader.Get<std::uint64_t>();
-		const std::uint64_t size = reader.Get<std::uint64_t>();
+		reader.GetBytes(reader.Get<u32>());
+		const u64 mtimeNs = reader.Get<u64>();
+		const u64 size = reader.Get<u64>();
 
 		if (!reader.IsOk() || mtimeNs != stamp.m_MtimeNs || size != stamp.m_Size)
 		{
@@ -374,25 +375,25 @@ namespace prismlint
 		return true;
 	}
 
-	bool LintCache::Decode(std::string_view record, const FindingsKind& kind, FileFindings& out)
+	bool LintCache::Decode(std::string_view record, const FindingsSelection& selection, FileFindings& out)
 	{
 		Reader reader(record);
-		reader.GetBytes(reader.Get<std::uint32_t>()); // the path
-		reader.Get<std::uint64_t>(); // the stamp, already matched by Find
-		reader.Get<std::uint64_t>();
-		const std::uint8_t computed = reader.Get<std::uint8_t>();
-		out.m_HasMovableAnonymous = reader.Get<std::uint8_t>() != 0;
-		out.m_HasHeaderCommentViolation = reader.Get<std::uint8_t>() != 0;
-		const std::size_t regexCount = reader.Get<std::uint16_t>();
+		reader.GetBytes(reader.Get<u32>()); // the path
+		reader.Get<u64>(); // the stamp, already matched by Find
+		reader.Get<u64>();
+		const u8 computed = reader.Get<u8>();
+		out.m_HasMovableAnonymous = reader.Get<u8>() != 0;
+		out.m_HasHeaderCommentViolation = reader.Get<u8>() != 0;
+		const std::size_t regexCount = reader.Get<u16>();
 
-		if (!reader.IsOk() || computed != kind.m_Computed || regexCount != kind.m_RegexPositions.size())
+		if (!reader.IsOk() || computed != selection.m_Computed || regexCount != selection.m_RegexPositions.size())
 		{
 			return false;
 		}
 
-		for (const std::uint16_t position : kind.m_RegexPositions)
+		for (const u16 position : selection.m_RegexPositions)
 		{
-			if (reader.Get<std::uint16_t>() != position)
+			if (reader.Get<u16>() != position)
 			{
 				return false;
 			}
@@ -417,7 +418,7 @@ namespace prismlint
 			for (ContainerUse& use : out.m_ContainerUses)
 			{
 				use.m_Name = reader.GetString();
-				use.m_Line = reader.Get<std::uint32_t>();
+				use.m_Line = reader.Get<u32>();
 			}
 		}
 
@@ -427,9 +428,9 @@ namespace prismlint
 
 			for (AcronymFinding& item : out.m_Acronyms)
 			{
-				item.m_Kind = reader.GetString();
+				item.m_Entity = reader.GetString();
 				item.m_Name = reader.GetString();
-				item.m_Line = reader.Get<std::uint32_t>();
+				item.m_Line = reader.Get<u32>();
 				item.m_Problem = reader.GetString();
 			}
 		}
@@ -447,22 +448,22 @@ namespace prismlint
 
 		for (const std::string_view record : records)
 		{
-			total += sizeof(std::uint32_t) + record.size();
+			total += sizeof(u32) + record.size();
 		}
 
 		std::string out;
 		out.reserve(total);
 		out.append(MAGIC);
-		Put<std::uint32_t>(out, FORMAT_VERSION);
-		Put<std::uint32_t>(out, identity.m_Protocol);
-		Put<std::uint64_t>(out, identity.m_ConfigHash);
-		Put<std::uint64_t>(out, identity.m_CodeFormatHash);
-		Put<std::uint64_t>(out, identity.m_EngineStamp);
-		Put<std::uint64_t>(out, records.size());
+		Put<u32>(out, FORMAT_VERSION);
+		Put<u32>(out, identity.m_Protocol);
+		Put<u64>(out, identity.m_ConfigHash);
+		Put<u64>(out, identity.m_CodeFormatHash);
+		Put<u64>(out, identity.m_EngineStamp);
+		Put<u64>(out, records.size());
 
 		for (const std::string_view record : records)
 		{
-			Put<std::uint32_t>(out, static_cast<std::uint32_t>(record.size()));
+			Put<u32>(out, static_cast<u32>(record.size()));
 			out.append(record);
 		}
 

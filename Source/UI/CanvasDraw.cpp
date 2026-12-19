@@ -403,7 +403,7 @@ namespace
 
 			for (size_t i = 0; i < length; ++i)
 			{
-				if ((static_cast<unsigned char>(text[i]) & 0xc0) != 0x80)
+				if ((static_cast<u8>(text[i]) & 0xc0) != 0x80)
 				{
 					characterStarts[characterCount++] = static_cast<u16>(i);
 				}
@@ -3327,7 +3327,7 @@ namespace
 	}
 
 	// Fills the painter that every draw helper of this frame uses.
-	void InitPainter(Painter& painter, const CanvasFrame& frame, ImDrawList* drawList)
+	void InitializePainter(Painter& painter, const CanvasFrame& frame, ImDrawList* drawList)
 	{
 		const ui::CanvasState& canvasState = frame.m_State;
 		painter.m_DrawList = drawList;
@@ -4290,7 +4290,7 @@ namespace
 			input.m_DraggedLinkType = painter.m_DraggedLinkType;
 			input.m_IsLinkFromOutput = painter.m_IsLinkFromOutput;
 			ui::BuildCanvasGPUScene(frame.m_State, frame.m_Graph, input);
-			ui::InitRectOverlapGrid
+			ui::InitializeRectOverlapGrid
 			(
 				gpuOwners,
 				ui::Rect
@@ -4314,7 +4314,7 @@ namespace
 
 		if (fonts.m_MSDFRegular != nullptr || fonts.m_MSDFBold != nullptr || fonts.m_MSDFMonospace != nullptr)
 		{
-			ui::InitRectOverlapGrid
+			ui::InitializeRectOverlapGrid
 			(
 				queuedTextOwners,
 				ui::Rect
@@ -4512,7 +4512,7 @@ namespace ui
 		ComputePointerWorld(frame);
 
 		Painter painter;
-		InitPainter(painter, frame, drawList);
+		InitializePainter(painter, frame, drawList);
 		UpdateHover(frame, painter);
 		UpdateDragCancel(frame);
 		HandleMousePress(frame);
