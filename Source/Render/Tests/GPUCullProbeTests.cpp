@@ -103,3 +103,30 @@ TEST_CASE("gpu culling probe: auto and the default follow the recommendation, ex
 		CHECK(render::ChooseCullMode("gpu", probe) == render::CullMode::GPU);
 	}
 }
+
+TEST_CASE("gpu culling auto: switches up at the crossover and down only below the hysteresis line")
+{
+	// From the CPU path: the GPU path starts at the crossover, not before.
+	CHECK_FALSE(render::ShouldAutoUseGPUCulling(render::GPU_CULL_MIN_INSTANCES - 1, false));
+	CHECK(render::ShouldAutoUseGPUCulling(render::GPU_CULL_MIN_INSTANCES, false));
+	CHECK_FALSE(render::ShouldAutoUseGPUCulling(render::GPU_CULL_STAY_MIN_INSTANCES, false));
+
+	// From the GPU path: it stays between the two lines and leaves below the lower one.
+	CHECK(render::ShouldAutoUseGPUCulling(render::GPU_CULL_MIN_INSTANCES - 1, true));
+	CHECK(render::ShouldAutoUseGPUCulling(render::GPU_CULL_STAY_MIN_INSTANCES, true));
+	CHECK_FALSE(render::ShouldAutoUseGPUCulling(render::GPU_CULL_STAY_MIN_INSTANCES - 1, true));
+
+	// A scene that wobbles around the crossover keeps one path once it has crossed.
+	bool isGpuCulled = false;
+	u32 switchCount = 0;
+
+	for (const u32 rowCount : { 29000u, 30500u, 29500u, 30200u, 28000u, 31000u, 25000u })
+	{
+		const bool next = render::ShouldAutoUseGPUCulling(rowCount, isGpuCulled);
+		switchCount += next != isGpuCulled ? 1u : 0u;
+		isGpuCulled = next;
+	}
+
+	CHECK(isGpuCulled);
+	CHECK(switchCount == 1);
+}

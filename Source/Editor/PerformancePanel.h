@@ -61,6 +61,8 @@ namespace editor
 	{
 		char m_Device[64] = {}; // GPU adapter name; empty when the backend does not report it
 		char m_Backend[48] = {}; // SDL renderer, and the GPU driver behind it when known
+		// the editor's culling policy (--cull) and the path each of its renderers took last, empty when not known
+		char m_Culling[80] = {};
 		u32 m_PixelWidth = 0;
 		u32 m_PixelHeight = 0;
 		f32 m_UIScale = 1.0f;

@@ -158,6 +158,10 @@ namespace render
 		f32 m_CpuLodMaxErrorPixels = GPU_LOD_MAX_ERROR_PIXELS;
 		bool m_IsGpuCullingReady = false;
 		CullMode m_CullMode = CullMode::CPU;
+		// The last RenderScene took the GPU-driven path (set by RenderScene; the editor reads it). AUTO's hysteresis: after a GPU
+		// frame the next stays on it down to GPU_CULL_STAY_MIN_INSTANCES (ShouldAutoUseGPUCulling). An application that remakes a
+		// renderer for a new scene may carry it over.
+		bool m_DidLastFrameUseGpuCulling = false;
 		// GPU culling only: two-phase Hi-Z occlusion (GPUCuller.h) when m_Occlusion.m_IsEnabled
 		OcclusionSettings m_Occlusion;
 		std::vector<u8> m_SecondStateReadback; // counters of the occlusion phase 2

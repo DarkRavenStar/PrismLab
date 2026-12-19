@@ -67,6 +67,14 @@ namespace editor
 		META_PROPERTY(tooltip = "vulkan-native, auto (Vulkan, else SDL), gpu, software; unset = auto (headless: software)")
 		std::string m_RendererName;
 
+		META_PROPERTY
+		(
+			tooltip =
+				"Culling of the editor's renderers (stress picture, material preview): auto (the device probe; GPU-driven from "
+				"30000 instances on desktop, always on mobile), cpu, gpu"
+		)
+		std::string m_CullMode = "auto";
+
 		META_PROPERTY(tooltip = "Name of a scripted demo to run")
 		std::string m_DemoName;
 

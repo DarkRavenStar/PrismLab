@@ -407,6 +407,7 @@ The editor's options are the reflected struct `AppOptions` (`Source/Editor/AppOp
 - [ ] `--app.should-disable-frame-limit` (alias `--no-frame-limit`)
 - [ ] `--app.scene` (alias `--scene`)
 - [ ] `--app.renderer-name` (alias `--renderer`)
+- [ ] `--app.cull-mode` (alias `--cull`)
 - [ ] `--app.demo-name` (alias `--demo`)
 - [ ] `--app.select-nodes` (alias `--select`)
 - [ ] `--app.open-panel` (alias `--open`)

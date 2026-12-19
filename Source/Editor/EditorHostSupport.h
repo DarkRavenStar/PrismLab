@@ -38,6 +38,8 @@ namespace editor_host
 		const char* m_DemoName = "";
 		// --renderer: an SDL renderer driver name; "gpu" turns on the crisp MSDF canvas text
 		const char* m_RendererName = nullptr;
+		// --cull: "cpu", "gpu" or "auto" (the default), for the editor's renderers (EditorGPU::m_CullRequest)
+		const char* m_CullRequest = "auto";
 		editor::WorkspaceOptions m_Workspace;
 	};
 

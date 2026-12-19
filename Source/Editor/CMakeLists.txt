@@ -88,6 +88,15 @@ elseif(NOT ANDROID)
     foreach(scene material stress showcase empty)
         set_tests_properties(prismlab_editor_smoke_${scene} PROPERTIES RESOURCE_LOCK gpu)
     endforeach()
+    # --cull forces the culling path of the editor's renderers (the stress picture and the material preview): the run fails
+    # when a renderer took the other path; exit code 77 = skipped (no GPU device, or no GPU culler for gpu). A headless
+    # screenshot run, because the stress picture's renderer is made after the three frames of --smoke.
+    foreach(cull cpu gpu)
+        add_test(NAME prismlab_editor_smoke_cull_${cull}
+                 COMMAND prismlab_editor --screenshot ${CMAKE_BINARY_DIR}/smoke_cull_${cull}.png --after 10 --scene stress
+                         --open stress-3d --cull ${cull})
+        set_tests_properties(prismlab_editor_smoke_cull_${cull} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120 RESOURCE_LOCK gpu)
+    endforeach()
     # The `cmake -P` tests below name CMAKE_TEST_LAUNCHER, which CMake adds by itself only to tests of a target.
     # A screenshot that cannot be written must fail the run.
     add_test(NAME prismlab_editor_screenshot_unwritable_exits_1
@@ -118,6 +127,10 @@ elseif(NOT ANDROID)
     add_test(NAME prismlab_editor_bad_size_exits_2
              COMMAND ${CMAKE_TEST_LAUNCHER} ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=2 "-DEXPECTED_OUTPUT=--size expects"
                      "-DCOMMAND_LINE=$<TARGET_FILE:prismlab_editor>;--smoke;--size;800"
+                     -P ${CMAKE_SOURCE_DIR}/Source/Cli/Tests/ExpectExitCode.cmake)
+    add_test(NAME prismlab_editor_bad_cull_exits_2
+             COMMAND ${CMAKE_TEST_LAUNCHER} ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=2 "-DEXPECTED_OUTPUT=--cull expects"
+                     "-DCOMMAND_LINE=$<TARGET_FILE:prismlab_editor>;--smoke;--cull;fast"
                      -P ${CMAKE_SOURCE_DIR}/Source/Cli/Tests/ExpectExitCode.cmake)
     # --ui-scale out of its range (0.5 to 4) is a usage error, not a silently clamped scale.
     add_test(NAME prismlab_editor_bad_ui_scale_exits_2

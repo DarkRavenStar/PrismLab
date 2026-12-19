@@ -213,6 +213,7 @@ A packaged app also reads extra arguments from an `arguments.txt` next to it.
 | `--zoom Z`, `--focus N` | `--app.zoom`, `--app.focus-node` | first-frame view |
 | `--reset-layout` | `--app.should-reset-layout` | rebuild the default dock layout even when `imgui.ini` has one |
 | `--renderer NAME` | `--app.renderer-name` | see below |
+| `--cull MODE` | `--app.cull-mode` | `auto`, `cpu` or `gpu`: culling of the editor's renderers; see below |
 | `--jobs N` | `--app.worker-thread-count` | job system workers: `-1` = hardware threads minus one, `0` = everything on the main thread (easy to step through) |
 | `--tour FILE`, `--tour-steps N` | `--app.tour-path`, `--app.tour-step-count` | start a guided tour and press Next N times |
 | `--import FILE.mtlx` | `--app.import-path` | import a MaterialX file on the first frame; a file that does not import fails a headless run |
@@ -230,6 +231,18 @@ A packaged app also reads extra arguments from an `arguments.txt` next to it.
 
 A window defaults to `auto`, a headless run to `software`.
 When native Vulkan cannot start (no Vulkan 1.3), an Android window draws with `gpu` (SDL's default when `gpu` cannot start) and a desktop window with SDL's default.
+
+`--cull` sets the culling of the editor's renderers (the stress picture and the material preview):
+
+- `auto` (the default): the device's GPU culling probe decides, as in `prismlab_render --cull auto`.
+  On desktop the GPU culls from 30,000 instance rows and the CPU only below 24,000.
+  On Android, iOS and OpenHarmony the GPU culls at any size; that choice rests on one Pixel 6 Pro (Mali) measurement at 10,000 instances and is **Unverified** on other GPUs and smaller scenes, so the one-instance material preview keeps the 30,000 crossover there.
+- `cpu` or `gpu`: force a path.
+
+A device without indirect draw, or a GPU culler that cannot be created, leaves that renderer on the CPU path (logged once; a later renderer tries again).
+The Performance panel shows the policy and the path each renderer took in its last frame.
+A `--smoke` or `--screenshot` run with `cpu` or `gpu` fails when a frame took the other path or a GPU culler failed on a device with indirect draw.
+It exits 77 when it cannot check: no frame drawn (no GPU device, or the three `--smoke` frames end before the stress picture), or, for `gpu`, no indirect draw.
 
 Environment variables the editor reads:
 

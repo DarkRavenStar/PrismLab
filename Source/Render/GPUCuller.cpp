@@ -444,6 +444,8 @@ namespace render
 		{
 			// Measured on a Pixel 6 Pro (ARM Mali GPU, Vulkan 1.3.283, 2026-12-13), stress scene at 10,000 instances, GPU
 			// against CPU culling: 3.6x faster wall time, 5.45x faster GPU time and 29.4x less CPU time per frame.
+			// "Any size" rests on that one device and that one size: Unverified on other mobile GPUs (Adreno, PowerVR, Apple,
+			// other Mali) and below 10,000 instances, where the compute and indirect-draw overhead may not pay.
 			return
 			{
 				.m_IsSupported = true,

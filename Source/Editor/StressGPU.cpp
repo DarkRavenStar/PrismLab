@@ -77,6 +77,10 @@ namespace
 	// The renderer keeps GPU copies of the mesh, material and instance tables; a new scene needs a new renderer.
 	bool RecreateRenderer(editor::StressGPU& gpu, editor::EditorGPU& editorGpu, u32 instanceCount)
 	{
+		// AUTO's hysteresis follows the scene across the new renderer: a scene that drops from above the crossover to between the
+		// two lines stays on the GPU path (ShouldAutoUseGPUCulling).
+		const bool didLastFrameUseGpuCulling = gpu.m_Renderer.m_DidLastFrameUseGpuCulling;
+
 		if (gpu.m_RendererInstanceCount != 0)
 		{
 			render::DestroyRenderer(gpu.m_Renderer);
@@ -97,6 +101,9 @@ namespace
 			return false;
 		}
 
+		// the editor's culling path (EditorGPU.h): the 50,000 and 100,000 instance scenes pass the GPU-driven crossover
+		editor::ConfigureEditorRendererCulling(editorGpu, gpu.m_Renderer, editor::RendererSceneSize::MANY_INSTANCES);
+		gpu.m_Renderer.m_DidLastFrameUseGpuCulling = didLastFrameUseGpuCulling;
 		gpu.m_RendererInstanceCount = instanceCount;
 		++gpu.m_RendererSerial;
 		gpu.m_HasPicture = false; // the new renderer has drawn nothing
@@ -364,7 +371,13 @@ namespace editor
 		SDL_GPUDevice* const rendererDevice = render::GetSDLRendererGPUDevice(renderer);
 		const bool canZeroReadback = renderer != nullptr && rendererDevice != nullptr &&
 			render::GetNativeSDLGPUDevice(editorGpu.m_Device) == rendererDevice;
+		const u32 pictureCountBefore = gpu.m_PictureCount;
 		RenderStressPicture(gpu, editorGpu, panel, renderer, pictureKey, canZeroReadback);
+
+		if (gpu.m_PictureCount != pictureCountBefore)
+		{
+			NoteEditorRendererFrame(editorGpu, gpu.m_Renderer);
+		}
 
 		return gpu.m_Texture;
 	}

@@ -2,6 +2,7 @@
 #include <cstdio>
 
 #include "Editor/AppOptions.h"
+#include "Editor/EditorGPU.h"
 #include "Editor/EditorHostSupport.h"
 #include "Editor/UIScale.h"
 #include "Reflect/CommandLine.h"
@@ -28,6 +29,7 @@ namespace
 		{ .m_Flag = "no-frame-limit", .m_Target = "app.should-disable-frame-limit" },
 		{ .m_Flag = "scene", .m_Target = "app.scene" },
 		{ .m_Flag = "renderer", .m_Target = "app.renderer-name" },
+		{ .m_Flag = "cull", .m_Target = "app.cull-mode" },
 		{ .m_Flag = "demo", .m_Target = "app.demo-name" },
 		{ .m_Flag = "select", .m_Target = "app.select-nodes" },
 		{ .m_Flag = "open", .m_Target = "app.open-panel" },
@@ -137,6 +139,26 @@ namespace editor_host
 		return true;
 	}
 
+	// --renderer and --cull: the SDL renderer's name and the culling path of the editor's renderers (EditorGPU.h). False (with
+	// *exitCode 2) for a --cull other than cpu, gpu or auto.
+	bool ParseRendererOptions(const editor::AppOptions& storage, HostArguments& options, int* exitCode)
+	{
+		options.m_RendererName = storage.m_RendererName.empty() ? nullptr : storage.m_RendererName.c_str();
+
+		if (!editor::IsCullRequest(storage.m_CullMode.c_str()))
+		{
+			const char* const cullText = storage.m_CullMode.c_str();
+			std::fprintf(stderr, "prismlab_editor: --cull expects cpu, gpu or auto, got '%s'\n", cullText);
+			*exitCode = 2;
+
+			return false;
+		}
+
+		options.m_CullRequest = storage.m_CullMode.c_str();
+
+		return true;
+	}
+
 	// Flags generated from editor::AppOptions (Source/Reflect/CommandLine.h), plus COMMAND_LINE_ALIASES. `storage` owns the strings that
 	// `options` points into. Returns false when the program should exit now with *exitCode (--help or a bad flag).
 	bool ParseOptionsReflected(
@@ -224,7 +246,10 @@ namespace editor_host
 			options.m_HasScene = true;
 		}
 
-		options.m_RendererName = storage.m_RendererName.empty() ? nullptr : storage.m_RendererName.c_str();
+		if (!ParseRendererOptions(storage, options, exitCode))
+		{
+			return false;
+		}
 
 		options.m_DemoName = storage.m_DemoName.c_str();
 		CopyWorkspaceOptions(storage, options.m_Workspace);

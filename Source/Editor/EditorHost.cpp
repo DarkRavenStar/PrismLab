@@ -483,6 +483,15 @@ namespace
 		u32 m_SeenStressPictureCount = 0;
 		u64 m_SeenModelViewerRenderCount = 0;
 		u32 m_SeenPreviewRenderCount = 0;
+		// The culling of the editor's renderers (EditorGPU.h), noted by EndFrameLoop before the shutdown destroys the EditorGPU: a
+		// smoke run reports it and checks a --cull it was given (CheckSmokeCulling).
+		char m_CullingText[80] = {};
+		u32 m_EditorRendererCount = 0;
+		u32 m_GpuCullerCount = 0;
+		u32 m_GpuCullerFailureCount = 0;
+		bool m_IsIndirectDrawMissing = false;
+		u32 m_GpuCulledFrameCount = 0; // frames the editor's renderers drew on each path
+		u32 m_CpuCulledFrameCount = 0;
 		f32 m_SmoothedFramesPerSecond = 60.0f;
 		editor::TouchState m_Touch;
 		jobs::JobSystem* m_LoadJobs = nullptr;
@@ -1261,6 +1270,7 @@ namespace
 		ConfigureIdleRedraw(host, loop);
 		editor::EditorGPU& editorGpu = application.m_EditorGpu;
 		editorGpu.m_Context = { .m_Jobs = host.m_Jobs, .m_Allocator = host.m_Allocator };
+		editorGpu.m_CullRequest = options.m_CullRequest;
 
 		if (host.m_Window.m_IsNativeVulkan)
 		{
@@ -2192,6 +2202,26 @@ namespace
 		}
 	}
 
+	const char* CullingPathName(bool usesGpuCulling)
+	{
+		return usesGpuCulling ? "gpu" : "cpu";
+	}
+
+	// The culling for the Performance panel and a --cull run: the editor's policy, then the path each renderer took in its last
+	// frame ("-" = no frame yet), e.g. "auto (gpu from 30000 rows); stress gpu, preview cpu".
+	void FormatCullingPaths(const EditorApplication& application, char* text, u32 capacity)
+	{
+		char policy[48];
+		editor::FormatEditorCulling(application.m_EditorGpu, policy, static_cast<u32>(sizeof policy));
+		const editor::StressGPU& stress = application.m_StressGPU;
+		const render::EditorPreview& preview = application.m_EditorPreview;
+		const bool stressUsesGpu = stress.m_Renderer.m_DidLastFrameUseGpuCulling;
+		const bool previewUsesGpu = preview.m_Preview.m_Renderer.m_DidLastFrameUseGpuCulling;
+		const char* const stressPath = stress.m_PictureCount == 0 ? "-" : CullingPathName(stressUsesGpu);
+		const char* const previewPath = preview.m_RenderCount == 0 ? "-" : CullingPathName(previewUsesGpu);
+		std::snprintf(text, capacity, "%s; stress %s, preview %s", policy, stressPath, previewPath);
+	}
+
 	// Where the frames run, for the Performance panel: adapter, backend, output size, UI scale, thermal state and memory.
 	void FillPerformanceContext(const HostRun& host, const FrameLoop& loop, editor::PerformanceContext& context)
 	{
@@ -2212,6 +2242,7 @@ namespace
 		);
 
 		std::snprintf(context.m_Device, sizeof(context.m_Device), "%s", editorGpu.m_IsReady ? capabilities.m_DeviceName : "");
+		FormatCullingPaths(*host.m_Application, context.m_Culling, static_cast<u32>(sizeof(context.m_Culling)));
 
 		int pixelWidth = 0;
 		int pixelHeight = 0;
@@ -2852,11 +2883,19 @@ namespace
 		return host.m_HasNativeVulkanFailed && host.m_Window.m_MayFallBackToSDL;
 	}
 
-	// What the editor does when the frame loop ends: clears its recovery records after a clean exit and lets go of a file
-	// dialog that is still showing.
+	// What the editor does when the frame loop ends: notes the culling its renderers took, clears its recovery records after a
+	// clean exit and lets go of a file dialog that is still showing.
 	void EndFrameLoop(HostRun& host, FrameLoop& loop)
 	{
 		editor::Workspace& workspace = host.m_Application->m_Workspace;
+		const editor::EditorGPU& editorGpu = host.m_Application->m_EditorGpu;
+		FormatCullingPaths(*host.m_Application, loop.m_CullingText, static_cast<u32>(sizeof(loop.m_CullingText)));
+		loop.m_EditorRendererCount = editorGpu.m_RendererCount;
+		loop.m_GpuCullerCount = editorGpu.m_GpuCullerCount;
+		loop.m_GpuCullerFailureCount = editorGpu.m_GpuCullerFailureCount;
+		loop.m_IsIndirectDrawMissing = editorGpu.m_IsIndirectDrawMissing;
+		loop.m_GpuCulledFrameCount = editorGpu.m_GpuCulledFrameCount;
+		loop.m_CpuCulledFrameCount = editorGpu.m_CpuCulledFrameCount;
 
 		// A clean exit: the user was asked about unsaved changes. A loop that ended otherwise leaves them to be recovered.
 		if (workspace.m_IsQuitRequested)
@@ -2958,6 +2997,58 @@ namespace
 		}
 	}
 
+	// A smoke or screenshot run given --cull cpu or gpu checks the path every frame of the editor's renderers took (the default,
+	// auto, checks nothing): 1 when a frame took the other path, or a GPU culler failed on a device with indirect draw;
+	// EXIT_SKIPPED when it cannot be checked here (no frame drawn: no GPU device, no shaders, or a smoke run's three frames end
+	// before the stress picture; gpu: the device has no indirect draw); else 0.
+	int CheckCullRequest(const FrameLoop& loop, const char* cullRequest)
+	{
+		if (std::strcmp(cullRequest, editor::AUTO_CULL_REQUEST) == 0)
+		{
+			return 0;
+		}
+
+		const u32 gpuFrames = loop.m_GpuCulledFrameCount;
+		const u32 cpuFrames = loop.m_CpuCulledFrameCount;
+		std::printf("--cull %s: %s\n", cullRequest, loop.m_CullingText);
+		std::printf("editor renderer frames culled: %u on the GPU, %u on the CPU\n", gpuFrames, cpuFrames);
+
+		if (gpuFrames + cpuFrames == 0)
+		{
+			std::printf("--cull %s not checked: no editor renderer drew (no GPU device or shaders)\n", cullRequest);
+
+			return EXIT_SKIPPED;
+		}
+
+		const bool isGpuRequest = std::strcmp(cullRequest, editor::GPU_CULL_REQUEST) == 0;
+
+		// a missing capability is a skip; a culler that failed on a device that has it is a failure
+		if (isGpuRequest && loop.m_IsIndirectDrawMissing)
+		{
+			std::printf("--cull gpu not checked: the device has no indirect draw\n");
+
+			return EXIT_SKIPPED;
+		}
+
+		if (isGpuRequest && loop.m_GpuCullerFailureCount != 0)
+		{
+			std::fprintf(stderr, "prismlab_editor: --cull gpu: a GPU culler failed on a device with indirect draw\n");
+
+			return 1;
+		}
+
+		const u32 otherPathFrames = isGpuRequest ? cpuFrames : gpuFrames;
+
+		if (otherPathFrames != 0)
+		{
+			std::fprintf(stderr, "prismlab_editor: --cull %s: %u frames took the other path\n", cullRequest, otherPathFrames);
+
+			return 1;
+		}
+
+		return 0;
+	}
+
 	// The process exit code of a finished run; a smoke run prints its summary first.
 	int FinishRun(const HostRun& host, const FrameLoop& loop, const std::string& videoDriver)
 	{
@@ -2994,15 +3085,25 @@ namespace
 			// The crash folder and the worker start count prove that the editor runs its crash handler and thread roles.
 			std::printf
 			(
-				"smoke ok: %d frames (%d not drawn), driver %s, scene %s, crash folder %s, workers started %u of %u\n",
+				"smoke ok: %d frames (%d not drawn), driver %s, scene %s, crash folder %s, workers started %u of %u, "
+				"culling %s (%u of %u renderers with the GPU culler)\n",
 				loop.m_FrameCount,
 				loop.m_SkippedFrameCount,
 				videoDriver.c_str(),
 				options.m_Workspace.m_Scene,
 				host.m_CrashFolder->empty() ? "(none)" : host.m_CrashFolder->c_str(),
 				host.m_WorkerStart->m_StartedCount.load(std::memory_order_relaxed),
-				jobs::WorkerCount(*host.m_Jobs)
+				jobs::WorkerCount(*host.m_Jobs),
+				loop.m_CullingText,
+				loop.m_GpuCullerCount,
+				loop.m_EditorRendererCount
 			);
+		}
+
+		// a screenshot run's later frames have the stress picture, which a smoke run's three frames do not reach
+		if (options.m_IsSmokeRun || options.m_ScreenshotPath != nullptr)
+		{
+			return CheckCullRequest(loop, options.m_CullRequest);
 		}
 
 		return 0;

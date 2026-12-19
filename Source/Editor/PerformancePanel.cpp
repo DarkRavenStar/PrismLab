@@ -167,6 +167,7 @@ namespace
 		ImGui::Text("Device: %s", context.m_Device[0] != '\0' ? context.m_Device : "n/a (not reported)");
 
 		ImGui::Text("Backend: %s", context.m_Backend[0] != '\0' ? context.m_Backend : "n/a");
+		ImGui::Text("Culling: %s", context.m_Culling[0] != '\0' ? context.m_Culling : "n/a");
 		ImGui::Text
 		(
 			"Resolution: %u x %u px, UI scale %.2f",

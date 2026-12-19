@@ -77,8 +77,19 @@ namespace render
 		AUTO,
 	};
 
-	// measured crossover, see Docs/Benchmarks/Render.md
+	// measured crossover, see Docs/Benchmarks/Render.md: AUTO switches to the GPU path at this many instance rows
 	inline constexpr u32 GPU_CULL_MIN_INSTANCES = 30000;
+	// AUTO's hysteresis: once on the GPU path it stays there down to this many rows (80% of the crossover), so a scene near
+	// the line does not flip between the paths every frame
+	inline constexpr u32 GPU_CULL_STAY_MIN_INSTANCES = 24000;
+	static_assert(GPU_CULL_STAY_MIN_INSTANCES < GPU_CULL_MIN_INSTANCES, "the way down is below the way up");
+
+	// AUTO's path for a frame of `instanceRowCount` rows: GPU from GPU_CULL_MIN_INSTANCES; a renderer whose last AUTO frame
+	// took the GPU path (`wasGpuCulled`) keeps it down to GPU_CULL_STAY_MIN_INSTANCES.
+	constexpr bool ShouldAutoUseGPUCulling(u32 instanceRowCount, bool wasGpuCulled)
+	{
+		return instanceRowCount >= (wasGpuCulled ? GPU_CULL_STAY_MIN_INSTANCES : GPU_CULL_MIN_INSTANCES);
+	}
 
 	struct GPUCullingProbe
 	{

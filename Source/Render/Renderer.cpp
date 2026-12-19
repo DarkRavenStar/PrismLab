@@ -322,16 +322,20 @@ namespace
 	// Chooses the culling path and the instance record of this frame.
 	void ChooseFramePath(SceneFrame& frame)
 	{
-		const render::Renderer& renderer = frame.m_Renderer;
+		render::Renderer& renderer = frame.m_Renderer;
+		const u32 instanceRowCount = render::InstanceRowCount(frame.m_Instances);
 
 		// The culling path of this frame: GPU when asked for (and available), or when AUTO and the scene is big enough.
 		// AUTO's threshold is the measured crossover (Docs/Benchmarks/Render.md); the CPU (DOD) path wins below it on desktop.
+		// AUTO keeps the GPU path a little below it (GPU_CULL_STAY_MIN_INSTANCES), so a scene near the line does not flip.
 		// More rows than one dispatch covers (MAX_CULL_ROWS) take the CPU path whatever was asked for.
-		frame.m_UsesGpuCulling = renderer.m_IsGpuCullingReady &&
-			render::InstanceRowCount(frame.m_Instances) <= render::MAX_CULL_ROWS &&
-			(renderer.m_CullMode == render::CullMode::GPU ||
-			 (renderer.m_CullMode == render::CullMode::AUTO &&
-			  render::InstanceRowCount(frame.m_Instances) >= render::GPU_CULL_MIN_INSTANCES));
+		const bool autoUsesGpu = renderer.m_CullMode == render::CullMode::AUTO &&
+			render::ShouldAutoUseGPUCulling(instanceRowCount, renderer.m_DidLastFrameUseGpuCulling);
+
+		frame.m_UsesGpuCulling = renderer.m_IsGpuCullingReady && instanceRowCount <= render::MAX_CULL_ROWS &&
+			(renderer.m_CullMode == render::CullMode::GPU || autoUsesGpu);
+
+		renderer.m_DidLastFrameUseGpuCulling = frame.m_UsesGpuCulling;
 
 		frame.m_UsesOcclusion = frame.m_UsesGpuCulling && renderer.m_Occlusion.m_IsEnabled;
 		// The CPU path's view: the caller's plus the level-of-detail inputs (the same projection scale as GPUCuller.cpp).
