@@ -46,6 +46,13 @@ namespace render::gputest
 			return true;
 		}
 
+		if (std::strcmp(argv[i], "--max-draw-indirect") == 0)
+		{
+			options.m_MaxDrawIndirectCount = static_cast<u32>(std::strtoul(argv[++i], nullptr, 10));
+
+			return true;
+		}
+
 		return false;
 	}
 
@@ -59,6 +66,7 @@ namespace render::gputest
 					.m_DisabledTiers = options.m_DisabledTiers,
 					.m_IsDebugMode = false,
 					.m_FrameSlotCount = options.m_FrameSlotCount,
+					.m_MaxDrawIndirectCount = options.m_MaxDrawIndirectCount,
 				}
 			))
 		{

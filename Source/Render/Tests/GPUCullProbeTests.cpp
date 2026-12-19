@@ -29,6 +29,51 @@ TEST_CASE("gpu culling probe: desktop platforms with indirect draw recommend the
 	CHECK(render::RecommendGPUCulling(true, nullptr).m_IsRecommended);
 }
 
+TEST_CASE("gpu culling draws: only the buckets whose mesh has that level are drawn without a count buffer")
+{
+	// slot 0: no levels; slot 1: free; slot 2: three levels; slot 3: a level count above the table's (clamped)
+	render::MeshRecordGPU records[4] = {};
+	records[0].m_IsValid = 1;
+	records[2].m_IsValid = 1;
+	records[2].m_LodCount = 3;
+	records[3].m_IsValid = 1;
+	records[3].m_LodCount = 7;
+	constexpr u32 EXPECTED_BUCKETS = 1 + 0 + 4 + render::MAX_GPU_LOD_COUNT;
+	CHECK(render::CountDrawableBuckets(records, 4) == EXPECTED_BUCKETS);
+	CHECK(render::CountDrawableBuckets(records, 0) == 0);
+}
+
+TEST_CASE("device limits: one draw per indirect call also turns the indirect-count tier off")
+{
+	render::Capabilities capabilities;
+	capabilities.m_Tiers = render::DEVICE_TIER_INDIRECT_COUNT | render::DEVICE_TIER_BINDLESS;
+	render::LimitDrawIndirectCount(capabilities, 0);
+	CHECK(capabilities.m_MaxDrawIndirectCount == 0xffffffffu);
+	CHECK(render::HasTier(capabilities, render::DEVICE_TIER_INDIRECT_COUNT));
+
+	constexpr u32 MULTI_DRAW_LIMIT = 64;
+	render::LimitDrawIndirectCount(capabilities, MULTI_DRAW_LIMIT);
+	CHECK(capabilities.m_MaxDrawIndirectCount == MULTI_DRAW_LIMIT);
+	CHECK(render::HasTier(capabilities, render::DEVICE_TIER_INDIRECT_COUNT));
+
+	// a higher limit never raises the device's own
+	render::LimitDrawIndirectCount(capabilities, MULTI_DRAW_LIMIT * 2);
+	CHECK(capabilities.m_MaxDrawIndirectCount == MULTI_DRAW_LIMIT);
+
+	render::LimitDrawIndirectCount(capabilities, 1);
+	CHECK(capabilities.m_MaxDrawIndirectCount == 1);
+	CHECK_FALSE(render::HasTier(capabilities, render::DEVICE_TIER_INDIRECT_COUNT));
+	CHECK(render::HasTier(capabilities, render::DEVICE_TIER_BINDLESS));
+
+	// a device that reports a limit of 1 itself takes the same path with no override
+	render::Capabilities oneDrawDevice;
+	oneDrawDevice.m_MaxDrawIndirectCount = 1;
+	oneDrawDevice.m_Tiers = render::DEVICE_TIER_INDIRECT_COUNT;
+	render::LimitDrawIndirectCount(oneDrawDevice, 0);
+	CHECK(oneDrawDevice.m_MaxDrawIndirectCount == 1);
+	CHECK_FALSE(render::HasTier(oneDrawDevice, render::DEVICE_TIER_INDIRECT_COUNT));
+}
+
 TEST_CASE("gpu culling probe: no indirect draw means no GPU path, on any platform")
 {
 	for (const char* platform : { "Android", "Windows" })

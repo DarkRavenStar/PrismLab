@@ -1,6 +1,22 @@
-# PrismLab Benchmarks
+# PrismLab benchmarks
 
-Measured Release numbers from the benchmark executables in this repository, run with nothing else on the machine (`MSVC 14.40.33807`, Release `/O2`, Windows x64, RTX 4070, commit `dbf49e77`). Every number below was measured at that commit and is reproducible from the listed command (later commits are not re-measured, so a struct size or time can differ today); detailed per-module tables live in [Docs/Benchmarks/Core.md](Core.md), [Docs/Benchmarks/Jobs.md](Jobs.md), [Docs/Benchmarks/Material.md](Material.md), [Docs/Benchmarks/Render.md](Render.md), and [Docs/Benchmarks/Scene.md](Scene.md).
+This page is for anyone who wants the headline performance numbers, or who wants to check a number quoted in another page.
+It collects one table per area.
+The per-module pages have the method, the variants and the reading of each table, and the command that reproduces it.
+
+How to read the numbers:
+
+- Every number is from a Release benchmark executable of this repository (`MSVC 14.40.33807`, Release `/O2`, Windows x64, RTX 4070, commit `dbf49e77`), run with nothing else on the machine.
+- Each is reproducible from the command in its table's section or in its module page.
+- Later commits are not re-measured, so a struct size or a time can differ today.
+
+Per-module pages:
+
+- [Core.md](Core.md): allocators, SIMD math, string ids, logging, containers.
+- [Jobs.md](Jobs.md): the job-system variants and the defaults that follow.
+- [Material.md](Material.md): DXC child process against in-process compiles.
+- [Render.md](Render.md): CPU frame preparation, GPU frames, culling, backends.
+- [Scene.md](Scene.md): transform propagation.
 
 ## Build & Verification Matrix
 

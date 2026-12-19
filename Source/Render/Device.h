@@ -458,6 +458,9 @@ namespace render
 		u64 m_BytesUploadedThisFrame = 0;
 		u32 m_RingFlushesThisFrame = 0;
 		u32 m_DrawCallsThisFrame = 0; // draw commands recorded (an indirect multi-draw counts once)
+		// Indirect draw commands the backend recorded: a multi-draw counts once, the one-draw-per-call loop of a device with
+		// m_MaxDrawIndirectCount 1 counts every call (the number Mali-G78 pays for).
+		u32 m_IndirectDrawCallsThisFrame = 0;
 		u32 m_DispatchesThisFrame = 0;
 		// Native Vulkan: resource-set lookups of the frame that found a cached descriptor set, and those that wrote one.
 		u32 m_DescriptorSetCacheHitsThisFrame = 0;
@@ -491,6 +494,10 @@ namespace render
 		bool m_ShouldUsePlannedBarriers = true;
 		// Frames in flight: 0 = DEFAULT_FRAME_SLOT_COUNT, clamped to FRAME_SLOT_COUNT; PRISMLAB_FRAME_SLOTS overrides it.
 		u32 m_FrameSlotCount = 0;
+		// Draws one indirect draw call may take, lowered below the device's own limit (LimitDrawIndirectCount); 0 = the device's.
+		// 1 runs a desktop GPU like Mali-G78: one draw per indirect call and no draw-count draws. PRISMLAB_MAX_DRAW_INDIRECT
+		// can only lower it further (logged as a warning).
+		u32 m_MaxDrawIndirectCount = 0;
 		// Not null: the device adopts this SDL GPU device (not owned; it must outlive the Device) instead of creating one,
 		// on the SDL GPU backend whatever m_Backend says. The editor passes the device of SDL's "gpu" renderer here, so that
 		// a colour target can be drawn by that renderer with no readback (GetNativeSDLGPUTexture, UI/SDLTextureUpload.h).
@@ -506,6 +513,13 @@ namespace render
 
 	// Returns false (and logs) when no GPU device could be created.
 	bool CreateDevice(Device& device, const DeviceDesc& desc);
+
+	// Lowers the probed limit on draws per indirect call to `maxDrawCount` (0 keeps it; a higher value changes nothing). At a
+	// limit of 1, the device's own or a lowered one, the indirect-count tier goes too: a device that takes one draw per call
+	// cannot let the GPU write the count (Mali-G78 reports no multiDrawIndirect, maxDrawIndirectCount 1 and no
+	// drawIndirectCount). CreateDevice applies DeviceDesc::m_MaxDrawIndirectCount; the native Vulkan backend applies 1 when
+	// multiDrawIndirect is not enabled.
+	void LimitDrawIndirectCount(Capabilities& capabilities, u32 maxDrawCount);
 
 	void DestroyDevice(Device& device);
 

@@ -3,8 +3,11 @@
 // set as render::CullInstances, the same per-mesh counts, offsets that are the prefix sum of those counts, and one indirect
 // draw per mesh slot that points at its bucket. The same per mesh for the rows of both occlusion phases (with a depth test
 // that hides nothing). Also a pass-mask filter and an empty view, and the GPU particles: with the wave-ops tier, the wave
-// simulate kernel keeps the same live list as the per-particle one.
-//   prismlab_render_gpu_cull_gpu_tests [--backend direct3d12|vulkan] [--instances N]     exit 0 = pass, 1 = fail, 77 = skipped
+// simulate kernel keeps the same live list as the per-particle one. Devices limited to one draw per indirect call (the
+// Mali-G78 path, DeviceDesc::m_MaxDrawIndirectCount 1) and to three draw the CPU path's picture with only the buckets that
+// exist, also after meshes with simplified levels are added and removed.
+//   prismlab_render_gpu_cull_gpu_tests [--backend direct3d12|vulkan] [--instances N] [--max-draw-indirect N]
+//   exit 0 = pass, 1 = fail, 77 = skipped
 
 #include <algorithm>
 #include <cmath>
@@ -434,6 +437,246 @@ namespace
 
 		render::DestroyStressScene(scene);
 		render::DestroyRenderer(renderer);
+	}
+
+	// Mali-G78 (Pixel 6 Pro) reports maxDrawIndirectCount 1, no multiDrawIndirect and no drawIndirectCount (vulkan.gpuinfo.org
+	// report 40725): every indirect draw is its own call.
+	constexpr u32 ONE_DRAW_PER_INDIRECT_CALL = 1;
+	// a multi-draw limit below the scene's bucket count: the draws need several calls
+	constexpr u32 THREE_DRAWS_PER_INDIRECT_CALL = 3;
+	// mesh slots of the many-mesh stress scene: what a bigger scene pays per indirect call on that device
+	constexpr u32 MANY_MESH_COUNT = 1000;
+	// picture tolerance between the CPU path and the GPU path (the order inside a bucket is not deterministic: rare depth ties)
+	constexpr f64 MAX_MEAN_CHANNEL_DIFFERENCE = 1.5;
+	constexpr f64 MAX_OFF_PIXEL_FRACTION = 0.01;
+	constexpr u32 LIMITED_OFF_PIXEL_THRESHOLD = 24;
+	constexpr u32 LIMITED_PICTURE_SIZE = 192;
+	// Simplified levels of the level-of-detail copies, as errors relative to the bounding radius (finest first). They reuse the
+	// full mesh's indices, so every level draws the same picture while near and far instances pick different levels.
+	constexpr f32 LOD_RELATIVE_ERRORS[r::MAX_GPU_LOD_COUNT - 1] = { 0.02f, 0.05f, 0.15f };
+
+	// The stress scene on a device with a lowered draw limit, drawn by one renderer over several frames.
+	struct LimitedDrawScene
+	{
+		render::Device* m_Device = nullptr;
+		render::Renderer m_Renderer;
+		render::StressScene m_Scene;
+		render::CullView m_CullView;
+		render::ViewParameters m_View;
+		u32 m_DrawsPerCall = 0;
+	};
+
+	// Draws the scene on the CPU path (the reference) and on the GPU path, compares the pictures and checks that the GPU path
+	// issued its existing buckets in calls of the device's limit. Returns the GPU path's statistics.
+	render::FrameStats DrawAndCompareLimited(LimitedDrawScene& limited, const char* what)
+	{
+		render::Renderer& renderer = limited.m_Renderer;
+		render::StressScene& scene = limited.m_Scene;
+		std::vector<u8> cpuPicture;
+		std::vector<u8> gpuPicture;
+		render::FrameStats stats;
+		renderer.m_CullMode = render::CullMode::CPU;
+		const bool isCpuDrawn = r::RenderScene
+		(
+			renderer,
+			scene.m_Meshes,
+			scene.m_Materials,
+			scene.m_Instances,
+			limited.m_CullView,
+			limited.m_View,
+			stats,
+			&cpuPicture
+		);
+
+		renderer.m_CullMode = render::CullMode::GPU;
+		const bool isGpuDrawn = r::RenderScene
+		(
+			renderer,
+			scene.m_Meshes,
+			scene.m_Materials,
+			scene.m_Instances,
+			limited.m_CullView,
+			limited.m_View,
+			stats,
+			&gpuPicture
+		);
+
+		Check(isCpuDrawn && isGpuDrawn, what);
+		const render::gputest::PictureDifference difference =
+			render::gputest::ComparePictures(cpuPicture, gpuPicture, LIMITED_OFF_PIXEL_THRESHOLD);
+
+		const f64 offPercent = difference.m_BadFraction * 100.0;
+		std::printf("    %s: mean difference %.3f, off pixels %.3f %%\n", what, difference.m_Mean, offPercent);
+
+		Check
+		(
+			difference.m_Mean < MAX_MEAN_CHANNEL_DIFFERENCE && difference.m_BadFraction < MAX_OFF_PIXEL_FRACTION,
+			"the limited GPU path draws the CPU path's picture"
+		);
+
+		const u32 drawable = renderer.m_GpuCuller.m_DrawableBucketCount;
+		const u32 particleCalls = renderer.m_Particles != nullptr ? 1u : 0u;
+		const u32 sceneCalls = (drawable + limited.m_DrawsPerCall - 1) / limited.m_DrawsPerCall;
+		const u32 calls = limited.m_Device->m_IndirectDrawCallsThisFrame;
+		const u32 buckets = renderer.m_GpuCuller.m_BucketCount;
+		std::printf("    indirect draw calls per frame: %u (buckets %u, %u exist)\n", calls, buckets, drawable);
+
+		Check(calls == sceneCalls + particleCalls, "the existing buckets are issued in calls of the device's limit");
+
+		return stats;
+	}
+
+	// Copies of the five shapes with three simplified levels, and one more instance of each even placement on them (same
+	// transform and material, so the picture does not change). Returns the added rows.
+	std::vector<u32> AddLevelOfDetailCopies(render::StressScene& scene, std::vector<render::MeshHandle>& copies)
+	{
+		for (u32 shape = 0; shape < render::COUNT; ++shape)
+		{
+			const render::MeshGeometry geometry = render::MakeMesh(static_cast<render::MeshShape>(shape));
+			std::vector<render::MeshLODSource> lods;
+
+			for (const f32 relativeError : LOD_RELATIVE_ERRORS)
+			{
+				lods.push_back({
+					.m_Indices = geometry.m_Indices.data(),
+					.m_IndexCount = static_cast<u32>(geometry.m_Indices.size()),
+					.m_Error = relativeError * geometry.m_BoundingSphere.m_Radius,
+				});
+			}
+
+			copies.push_back(render::AddMesh(scene.m_Meshes, geometry, lods));
+		}
+
+		std::vector<u32> rows;
+
+		for (u32 placement = 0; placement < scene.m_SourceInstances.size(); placement += 2)
+		{
+			const render::StressInstance& source = scene.m_SourceInstances[placement];
+			rows.push_back(render::AddInstance
+			(
+				scene.m_Instances,
+				scene.m_Meshes,
+				{
+					.m_Mesh = copies[source.m_Shape],
+					.m_Material = scene.m_MaterialHandles[source.m_Material],
+					.m_WorldFromLocal = source.m_WorldFromLocal,
+				}
+			));
+		}
+
+		return rows;
+	}
+
+	// The Mali-G78 draw path on this GPU (DeviceDesc::m_MaxDrawIndirectCount 1: one draw per indirect call, no draw count), and
+	// a limit of 3 (several draws per call, several calls): the GPU path draws the CPU path's picture and issues only the buckets
+	// that exist. With `changesMeshes` the same renderer then draws the scene after meshes with simplified levels were added
+	// (several levels visible at once) and after they were removed again, so the cached bucket count follows the mesh table.
+	void CheckLimitedDrawPath(
+		const render::gputest::CommonOptions& options,
+		const char* shaderDirectory,
+		u32 instances,
+		u32 meshCount,
+		u32 drawsPerCall,
+		bool changesMeshes
+	)
+	{
+		std::printf("draw limit %u: %u instances, %u meshes\n", drawsPerCall, instances, meshCount);
+		render::gputest::CommonOptions limitedOptions = options;
+		limitedOptions.m_MaxDrawIndirectCount = drawsPerCall;
+		render::Device device;
+
+		if (!render::gputest::CreateTestDevice(device, limitedOptions))
+		{
+			Check(false, "a second device with a lowered draw limit created");
+
+			return;
+		}
+
+		const bool hasCountTier = render::HasTier(device.m_Capabilities, render::DEVICE_TIER_INDIRECT_COUNT);
+		Check
+		(
+			device.m_Capabilities.m_MaxDrawIndirectCount == drawsPerCall && (drawsPerCall > 1 || !hasCountTier),
+			"the override sets the draw limit (and at 1 takes the draw-count draws away)"
+		);
+
+		render::ShaderBlobs blobs;
+		jobs::JobSystem jobSystem(TEST_WORKER_COUNT);
+		const render::RenderContext renderContext{ .m_Jobs = &jobSystem };
+		LimitedDrawScene limited;
+		limited.m_Device = &device;
+		limited.m_DrawsPerCall = drawsPerCall;
+		render::Renderer& renderer = limited.m_Renderer;
+		constexpr u32 SIZE = LIMITED_PICTURE_SIZE;
+
+		if (!render::LoadShaderBlobs(shaderDirectory, render::UsesSpirvShaders(device), blobs) ||
+			!render::CreateRenderer(renderer, device, SIZE, SIZE, blobs, renderContext) ||
+			!render::EnableGPUCulling(renderer, shaderDirectory))
+		{
+			Check(false, "renderer with GPU culling created on the limited device");
+			render::DestroyDevice(device);
+
+			return;
+		}
+
+		render::CreateStressScene
+		(
+			limited.m_Scene,
+			{
+				.m_InstanceCount = instances,
+				.m_MeshCount = meshCount,
+				.m_MaterialVariantCount = 32,
+			},
+			1.0f
+		);
+
+		limited.m_CullView = r::MakeCullView
+		(
+			limited.m_Scene.m_ViewProjection,
+			limited.m_Scene.m_CameraPosition,
+			limited.m_Scene.m_FarDistance,
+			r::PassType::FORWARD
+		);
+
+		limited.m_View.m_ViewProjection = limited.m_Scene.m_ViewProjection;
+		limited.m_View.m_CameraPosition = limited.m_Scene.m_CameraPosition;
+		DrawAndCompareLimited(limited, "stress scene");
+		const u32 stressBuckets = renderer.m_GpuCuller.m_DrawableBucketCount;
+		// The stress meshes have no simplified levels: one bucket per mesh exists, not MAX_GPU_LOD_COUNT.
+		const bool hasOneBucketPerMesh = stressBuckets * r::MAX_GPU_LOD_COUNT == renderer.m_GpuCuller.m_BucketCount;
+		Check(hasOneBucketPerMesh, "one drawable bucket per stress mesh");
+
+		if (changesMeshes)
+		{
+			std::vector<render::MeshHandle> copies;
+			const std::vector<u32> addedRows = AddLevelOfDetailCopies(limited.m_Scene, copies);
+			const render::FrameStats withLevels = DrawAndCompareLimited(limited, "with level-of-detail copies");
+			Check
+			(
+				renderer.m_GpuCuller.m_DrawableBucketCount == stressBuckets + render::COUNT * r::MAX_GPU_LOD_COUNT,
+				"the bucket count follows the added meshes and their levels"
+			);
+
+			// at most one bucket per mesh slot in use without several levels of one mesh on screen
+			std::printf("    non-empty buckets with the copies: %u\n", withLevels.m_DrawCalls);
+			Check(withLevels.m_DrawCalls > stressBuckets + render::COUNT, "several levels of a mesh are drawn in one frame");
+
+			for (const u32 row : addedRows)
+			{
+				render::RemoveInstance(limited.m_Scene.m_Instances, row);
+			}
+
+			for (const render::MeshHandle copy : copies)
+			{
+				render::RemoveMesh(limited.m_Scene.m_Meshes, copy);
+			}
+
+			DrawAndCompareLimited(limited, "copies removed");
+			Check(renderer.m_GpuCuller.m_DrawableBucketCount == stressBuckets, "the bucket count follows the removed meshes");
+		}
+
+		render::DestroyStressScene(limited.m_Scene);
+		render::DestroyRenderer(renderer);
+		render::DestroyDevice(device);
 	}
 
 	// Two renderers mirror one instance table (two views of one scene): rows moved after both have drawn must reach both GPU
@@ -992,6 +1235,9 @@ int main(int argc, char** argv)
 	);
 
 	CompareRenderedPaths(device, shaderDirectory, instanceCount);
+	CheckLimitedDrawPath(options, shaderDirectory, instanceCount, 0, ONE_DRAW_PER_INDIRECT_CALL, true);
+	CheckLimitedDrawPath(options, shaderDirectory, instanceCount, 0, THREE_DRAWS_PER_INDIRECT_CALL, true);
+	CheckLimitedDrawPath(options, shaderDirectory, instanceCount, MANY_MESH_COUNT, ONE_DRAW_PER_INDIRECT_CALL, false);
 	CheckTwoRenderersShareOneTable(device, shaderDirectory, instanceCount);
 	ComparePackedInstances(device, shaderDirectory, instanceCount);
 	CheckParticles(device, shaderDirectory);

@@ -27,6 +27,8 @@ namespace
 	// "0": every native Vulkan device takes the full barrier at each pass boundary instead of the frame graph's planned
 	// transitions (DeviceDesc::m_ShouldUsePlannedBarriers is on by default).
 	constexpr const char* PLANNED_BARRIERS_ENVIRONMENT = "PRISMLAB_PLANNED_BARRIERS";
+	// A number: DeviceDesc::m_MaxDrawIndirectCount for every device (1 = the Mali-G78 draw path on any GPU).
+	constexpr const char* MAX_DRAW_INDIRECT_ENVIRONMENT = "PRISMLAB_MAX_DRAW_INDIRECT";
 
 	SDL_GPUTextureFormat ToSDL(render::TextureFormat format)
 	{
@@ -599,6 +601,52 @@ namespace render
 		device.m_FrameSlotCount = DEFAULT_FRAME_SLOT_COUNT;
 	}
 
+	void LimitDrawIndirectCount(render::Capabilities& capabilities, u32 maxDrawCount)
+	{
+		if (maxDrawCount != 0 && maxDrawCount < capabilities.m_MaxDrawIndirectCount)
+		{
+			capabilities.m_MaxDrawIndirectCount = maxDrawCount;
+			CORE_LOG_INFO("render: at most %u draw(s) per indirect call (limit lowered)", maxDrawCount);
+		}
+
+		// The device's own limit of 1 and a lowered one take the same path.
+		if (capabilities.m_MaxDrawIndirectCount <= 1)
+		{
+			capabilities.m_Tiers &= ~static_cast<u32>(render::DEVICE_TIER_INDIRECT_COUNT);
+		}
+	}
+
+	// DeviceDesc::m_MaxDrawIndirectCount and the environment's value on a created device. Like PRISMLAB_PLANNED_BARRIERS
+	// the environment only takes away: the lower limit wins, so it never raises or cancels the limit a caller asked for, and a
+	// value that is not a positive number is ignored with a warning.
+	static bool ApplyDrawIndirectLimit(render::Device& device, const DeviceDesc& desc)
+	{
+		LimitDrawIndirectCount(device.m_Capabilities, desc.m_MaxDrawIndirectCount);
+		const char* environment = SDL_getenv(MAX_DRAW_INDIRECT_ENVIRONMENT);
+
+		if (environment == nullptr)
+		{
+			return true;
+		}
+
+		char* end = nullptr;
+		const Uint64 parsed = SDL_strtoull(environment, &end, 10);
+		const bool isPositiveNumber = end != environment && *end == '\0' && parsed != 0 && parsed <= 0xffffffffu;
+
+		if (!isPositiveNumber)
+		{
+			CORE_LOG_WARNING("render: %s=\"%s\" ignored: not a positive number", MAX_DRAW_INDIRECT_ENVIRONMENT, environment);
+
+			return true;
+		}
+
+		const u32 maxDrawCount = static_cast<u32>(parsed);
+		CORE_LOG_WARNING("render: %s=%u lowers the draws per indirect call", MAX_DRAW_INDIRECT_ENVIRONMENT, maxDrawCount);
+		LimitDrawIndirectCount(device.m_Capabilities, maxDrawCount);
+
+		return true;
+	}
+
 	bool CreateDevice(render::Device& device, const DeviceDesc& desc)
 	{
 		device = render::Device{};
@@ -630,7 +678,7 @@ namespace render
 		{
 			if (CreateNativeVulkanDevice(device, desc, requestedSlots, fallbackReason, sizeof fallbackReason))
 			{
-				return true;
+				return ApplyDrawIndirectLimit(device, desc);
 			}
 
 			const bool ownsVideo = device.m_OwnsVideoSubsystem;
@@ -682,7 +730,7 @@ namespace render
 			return false;
 		}
 
-		return FinishSDLDeviceCreation(device, desc);
+		return FinishSDLDeviceCreation(device, desc) && ApplyDrawIndirectLimit(device, desc);
 	}
 
 	void DestroyDevice(render::Device& device)
@@ -1763,6 +1811,7 @@ namespace render
 	{
 		PROFILE_ZONE("render::BeginFrame");
 		device.m_DrawCallsThisFrame = 0;
+		device.m_IndirectDrawCallsThisFrame = 0;
 		device.m_DispatchesThisFrame = 0;
 		device.m_DescriptorSetCacheHitsThisFrame = 0;
 		device.m_DescriptorSetCacheMissesThisFrame = 0;
@@ -2787,6 +2836,29 @@ namespace render
 		SDL_DrawGPUIndexedPrimitives(device.m_RenderPass, indexCount, instanceCount, firstIndex, vertexOffset, firstInstance);
 	}
 
+	// SDL GPU: `drawCount` consecutive commands in calls of at most Capabilities::m_MaxDrawIndirectCount draws. SDL reports no
+	// limit, so only DeviceDesc::m_MaxDrawIndirectCount splits them here (the Mali-G78 path tested on any GPU); on a Vulkan
+	// device without multiDrawIndirect SDL's own backend issues one draw per call (SDL_gpu_vulkan.c,
+	// supportsMultiDrawIndirect).
+	static void DrawSDLIndirectInCalls(render::Device& device, render::BufferHandle arguments, u32 offset, u32 drawCount)
+	{
+		const u64 drawsPerCall = std::max(device.m_Capabilities.m_MaxDrawIndirectCount, 1u);
+		SDL_GPUBuffer* buffer = GetNative(device, arguments);
+
+		for (u64 first = 0; first < drawCount; first += drawsPerCall)
+		{
+			SDL_DrawGPUIndexedPrimitivesIndirect
+			(
+				device.m_RenderPass,
+				buffer,
+				static_cast<u32>(offset + first * sizeof(SDL_GPUIndexedIndirectDrawCommand)),
+				static_cast<u32>(std::min<u64>(drawsPerCall, drawCount - first))
+			);
+
+			++device.m_IndirectDrawCallsThisFrame;
+		}
+	}
+
 	void DrawIndexedIndirect(render::Device& device, render::BufferHandle arguments, u32 offset, u32 drawCount)
 	{
 		if (IsVulkan(device))
@@ -2799,7 +2871,7 @@ namespace render
 		}
 
 		++device.m_DrawCallsThisFrame;
-		SDL_DrawGPUIndexedPrimitivesIndirect(device.m_RenderPass, GetNative(device, arguments), offset, drawCount);
+		DrawSDLIndirectInCalls(device, arguments, offset, drawCount);
 	}
 
 	void DrawIndexedIndirectCount(
@@ -2823,7 +2895,7 @@ namespace render
 
 		++device.m_DrawCallsThisFrame;
 		// SDL GPU has no count buffer: the worst case is drawn, unused commands carry zero instances.
-		SDL_DrawGPUIndexedPrimitivesIndirect(device.m_RenderPass, GetNative(device, arguments), offset, maxDrawCount);
+		DrawSDLIndirectInCalls(device, arguments, offset, maxDrawCount);
 	}
 
 	bool BeginComputePass(

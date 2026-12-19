@@ -1,5 +1,8 @@
 # zig stub libraries
 
+This page is for anyone who wonders why three 72-byte files sit in `Cmake/Toolchain/ZigStubLibs`, or who has to regenerate them.
+In short: they are empty import libraries named `mincore`, so SDL3 links with the zig toolchain; only [zig.cmake](../../Cmake/Toolchain/zig.cmake) uses them.
+
 `mincore.lib`, `libmincore.a` and `libmincore.dll.a` (in [Cmake/Toolchain/ZigStubLibs](../../Cmake/Toolchain/ZigStubLibs)) are empty `ar` archives made for this repository; they contain no code from any other project.
 Each is 72 bytes: the archive signature `!<arch>\n` followed by one empty symbol-table member (name `/`, size 4: a symbol count of 0).
 
@@ -11,7 +14,8 @@ Zig's bundled MinGW does not ship it, and every function SDL calls from it also 
 
 ## Regenerate
 
-From `Cmake/Toolchain/ZigStubLibs`, this produces the same bytes (the six header fields are the archive member header: name, date, user, group, mode, size):
+From `Cmake/Toolchain/ZigStubLibs`, this produces the same bytes.
+The six header fields are the archive member header: name, date, user, group, mode, size.
 
 ```
 python -I -c "

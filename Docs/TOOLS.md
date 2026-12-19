@@ -1,6 +1,7 @@
 # Tools
 
-PrismLab ships its own code generator, formatter and editor extension, plus Python scripts that build and test every platform.
+This page describes the developer tools of the repository: the code generator, the formatter, the editor extension and the Python scripts that build and test every platform.
+It is for a contributor who wants to run one of them or add a new one.
 All of them live in [Tools/](../Tools/) and run from the repository root unless a section says otherwise.
 The Python scripts run with `python -I` (isolated mode), so nothing from the current folder or the user's site packages leaks in.
 
@@ -12,6 +13,7 @@ The Python scripts run with `python -I` (isolated mode), so nothing from the cur
 - [The VS Code extension](#the-vs-code-extension)
 - [prismlab_cli --cache-lines](#prismlab_cli---cache-lines)
 - [Build and check scripts](#build-and-check-scripts)
+- [Script reference](#script-reference)
 - [Writing your own tool](#writing-your-own-tool)
 
 ## metagen: the code generator
@@ -30,7 +32,7 @@ Key features:
 - Build-time reflection from `META_STRUCT`, `META_ENUM`, `META_PROPERTY` and `.meta` tables.
 - HLSL structs for GPU data: `metagen_target(... HLSL_HEADER GpuStructs.generated.hlsli)` writes every struct tagged `.Hlsl = true` into one include.
 - Layout checks: the generated C++ `static_assert`s each member offset and the total size against the HLSL layout.
-- Speed: 2.6 ms warm and 18.8 ms cold over 64 input files (2026-11-01); 2000 synthetic headers: 175-182 ms warm and 1.73 s cold (2026-12-18), measured in process ([BENCHMARKS.md](Metagen/BENCHMARKS.md)).
+- Speed: 2.6 ms warm and 18.8 ms cold over 64 input files, and about 175 to 182 ms warm for 2000 synthetic headers, measured in process ([BENCHMARKS.md](Metagen/BENCHMARKS.md)).
 
 By hand, for example to check that generated files are up to date:
 
@@ -51,7 +53,7 @@ python -I ../toolchains.py run msvc -- cmake --build --preset msvc
 python -I ../toolchains.py run msvc -- ctest --preset msvc
 ```
 
-Read: [Docs/Metagen/README.md](Metagen/README.md) (tags, every option, how to add a generator), [HOW_IT_WORKS.md](Metagen/HOW_IT_WORKS.md).
+Read: [Metagen/README.md](Metagen/README.md) (tags, every option, how to add a generator) and [Metagen/HOW_IT_WORKS.md](Metagen/HOW_IT_WORKS.md).
 
 ## Tools/bin: the built tools
 
@@ -60,8 +62,9 @@ The folder is git-ignored and sits outside every `build/` folder, so deleting `b
 [format.py](../Tools/format.py) and [lint.py](../Tools/lint.py) look in `Tools/bin/` first and use a copy there only when it is newer than its sources; otherwise they fall back to the build folders.
 
 ```powershell
-cd Tools/CodeFormat/Formatter; cmake --preset msvc; cmake --build --preset msvc --config Release   # Tools/bin/codeformat.exe
-cd Tools/Lint; cmake --preset msvc; cmake --build --preset msvc                                       # Tools/bin/prismlab_lint.exe
+# from the repository root
+cd Tools/CodeFormat/Formatter; cmake --preset msvc; cmake --build --preset msvc --config Release; cd ../../..   # Tools/bin/codeformat.exe
+cd Tools/Lint; cmake --preset msvc; cmake --build --preset msvc; cd ../..                                       # Tools/bin/prismlab_lint.exe
 ```
 
 `-DCODEFORMAT_TOOLS_BIN_DIR=` or `-DPRISMLINT_TOOLS_BIN_DIR=` (empty) turns the copy off; a Debug build never copies.
@@ -69,7 +72,7 @@ cd Tools/Lint; cmake --preset msvc; cmake --build --preset msvc                 
 ## codeformat: the formatter
 
 A small, fast C++ formatter for the layout rules `clang-format` cannot express: an open parenthesis on its own line for wrapped call and declaration lists, trailing commas in multi-line initializers, and the other passes of the [coding standard](Style/README.md).
-Its settings are the YAML file `.codeformat` at the repository root, a copy of `Tools/Style/.codeformat` ([Docs/Style/Setup.md](Style/Setup.md) lists what each key does).
+Its settings are the YAML file `.codeformat` at the repository root, a copy of `Tools/Style/.codeformat` ([Style/Setup.md](Style/Setup.md) lists what each key does).
 The pipeline is always `clang-format`, then `codeformat`; `--clang-format` runs both in one call.
 
 Key features: layout passes on top of `clang-format`, settings in `.codeformat`, a `--server` mode and a [VS Code extension](#the-vs-code-extension).
@@ -89,7 +92,7 @@ Differences fail the check by default; `--no-enforce-format` reports them as war
 To build it yourself: `cd Tools/CodeFormat/Formatter`, then `cmake --preset msvc` and `cmake --build --preset msvc`; its `msvc` preset uses the Visual Studio 17 2022 generator.
 The program is `Tools/CodeFormat/Formatter/build/msvc/Release/codeformat.exe`, and a copy in [Tools/bin](#toolsbin-the-built-tools); neither is on `PATH`, so call it by path or add the folder to `PATH`.
 `codeformat --server` keeps one process alive for editors.
-Read: [Docs/CodeFormat/Formatter.md](CodeFormat/Formatter.md), [Docs/Style/Setup.md](Style/Setup.md).
+Read: [CodeFormat/Formatter.md](CodeFormat/Formatter.md) and [Style/Setup.md](Style/Setup.md).
 
 ## The VS Code extension
 
@@ -198,6 +201,7 @@ python -I Tools/ohos.py app --build <build folder> --shaders <folder> --abi x86_
 `--abi` is `arm64-v8a` or `x86_64` and must agree with the build folder's `OHOS_ARCH`.
 `app` needs a build made with `-DPRISMLAB_OHOS_APP=ON` and the settings listed at the top of [ohos.py](../Tools/ohos.py).
 
+## Script reference
 
 | Script | What it does |
 |---|---|
@@ -205,10 +209,14 @@ python -I Tools/ohos.py app --build <build folder> --shaders <folder> --abi x86_
 | [toolchains.py](../Tools/toolchains.py) | `list` the presets and their compilers; `run <preset> -- <command>` in a preset's environment; `host-metagen` for cross builds ([BUILDING.md](BUILDING.md#presets)) |
 | [deps.py](../Tools/deps.py) | `status`, `init`, `pin`, `bump` and `link` for the pinned submodules in `deps.tsv` |
 | [compile_shaders.py](../Tools/compile_shaders.py) | HLSL to DXIL and SPIR-V with DXC; run by the build |
-| [android.py](../Tools/android.py) | `doctor`, `host`, `build`, `run`, `render`, `show` and `stop` for Android ([BUILDING.md](BUILDING.md#android)) |
+| [android.py](../Tools/android.py) | `doctor`, `host`, `build`, `run`, `render`, `show` and `stop` for Android ([BUILDING.md](BUILDING.md#7-android)) |
 | [ohos.py](../Tools/ohos.py) | `run` and `app` on an OpenHarmony emulator, with `--abi arm64-v8a` or `x86_64` |
 | [gen_compile_commands.py](../Tools/gen_compile_commands.py) | writes `compile_commands.json` at the repository root for clangd, from a preset or an existing build |
-| [run_editor.py](../Tools/run_editor.py) | fetches missing submodules, configures and builds the editor (`--preset msvc\|clang-cl\|window`, `--release`) and starts it with `--run`; the F5 and *Run Editor* tasks call it |
+| [run_editor.py](../Tools/run_editor.py) | fetches missing submodules, configures if needed and builds the editor (`--preset msvc\|clang-cl\|window` on Windows, `--release`), and starts it with `--run`; the `msvc: build`, `msvc: build (release)` and `clang-cl: build` VS Code tasks call it |
+| [include_order.py](../Tools/include_order.py) | the include rule: `--dry-run` (default), `--check`, `--apply`, `--selftest` |
+| [test_matrix.py](../Tools/test_matrix.py) | builds and tests the tree for each row of [matrix.tsv](../Tools/matrix.tsv) (`list`, `run NAME`, `all`, `--dry-run`) |
+| [encode_tour.py](../Tools/encode_tour.py) | encodes numbered tour or self-test PNG files to a video with `ffmpeg` ([WRITING_TOURS.md](WRITING_TOURS.md#recording-a-tour)) |
+| [wsl_crash_dumps.py](../Tools/wsl_crash_dumps.py) | judges the crash dumps WSL writes while a Linux test step runs; used by `check.py` |
 | [package_release.py](../Tools/package_release.py) | builds and packs the release archives ([CI.md](CI.md#release-archives)) |
 | [format.py](../Tools/format.py) | formats or checks files with `clang-format` then `codeformat` (`--file`, `--staged`, `--all`, `--check`) |
 | [scene_screenshots.py](../Tools/scene_screenshots.py) | every editor scene rendered headless for the given presets, into `build/screenshots` |
@@ -225,11 +233,11 @@ python -I Tools/ohos.py app --build <build folder> --shaders <folder> --abi x86_
 | [vsdev.cmd](../Tools/vsdev.cmd) | loads the Visual Studio build environment and runs the command given after it (`Tools\vsdev.cmd cmake --preset msvc`) |
 
 Every lint script except `check_doc_links.py` has `--selftest`; `check_layers`, `check_integration` and `check_reflected_types` also run in CTest as `prismlab_<script>`.
-[Docs/Tools/README.md](Tools/README.md) has more details on several of them.
+[Tools/README.md](Tools/README.md) has more details on several of them.
 
 ## Writing your own tool
 
 - A Python tool goes in `Tools/`, loads [tool_common.py](../Tools/tool_common.py) by path the way the others do (isolated mode keeps `Tools/` off `sys.path`), opens files with an explicit `encoding="utf-8"`, and carries a usage docstring.
 - A pattern rule needs no script: add a `[[regex_rules]]` table to [lint_rules.toml](../Tools/lint_rules.toml) (documented example in its comments).
 - A lint that should run on every check gets a `--selftest`, a CTest entry beside the others in the root `CMakeLists.txt`, and a call in `check.py`'s `lint` step.
-- A generator for reflected data is a metagen generator: see "Make your own" in [Docs/Metagen/README.md](Metagen/README.md).
+- A generator for reflected data is a metagen generator: see "Extend metagen" in [Metagen/README.md](Metagen/README.md).

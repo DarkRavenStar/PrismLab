@@ -1,4 +1,10 @@
-# engine::core allocator benchmarks
+# engine::core benchmarks
+
+This page is for anyone choosing an allocator, container or math path in `engine::core`, or checking why one was chosen.
+It covers allocators (the first section), SIMD math, interned names, logging from many threads, and container layouts.
+Each section says how to run its benchmark, then gives the measured numbers with the machine and date.
+
+## Allocator benchmark
 
 `prismlab_material_allocator_bench` (Source/Material/Bench/AllocatorModesBench.cpp) runs each case in both allocator modes:
 

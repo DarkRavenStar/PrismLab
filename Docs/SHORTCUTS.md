@@ -1,6 +1,15 @@
 # Keyboard shortcuts, gestures and commands
 
-Everything you can do without a menu in the PrismLab editor. The same lists are in the editor: **Help > Keyboard shortcuts** (`F1`) and the command palette (`Ctrl+P`). Source of truth: `Source/Editor/Shortcuts.cpp` (gestures) and the `COMMANDS` table in `Source/Editor/Workspace.cpp` (commands).
+This page lists every key, mouse gesture, touch gesture and command of the PrismLab editor.
+It is for anyone using the editor who wants to work without the menus.
+The same lists are in the editor: **Help > Keyboard shortcuts** (`F1`) and the command palette (`Ctrl+P`).
+The sources are `Source/Editor/Shortcuts.cpp` (gestures) and the `COMMANDS` table in `Source/Editor/Workspace.cpp` (commands).
+
+## Contents
+
+- [Keyboard shortcuts and mouse gestures](#keyboard-shortcuts-and-mouse-gestures)
+- [Touch and touchpad](#touch-and-touchpad)
+- [Command palette](#command-palette)
 
 ## Keyboard shortcuts and mouse gestures
 
@@ -66,34 +75,6 @@ Everything you can do without a menu in the PrismLab editor. The same lists are 
 | `Wheel` | Zoom |
 | `Double-click` | Return to the first view |
 
-## Shortcuts of the commands
-
-| Keys | Command |
-| --- | --- |
-| `Ctrl+Z` | Edit: Undo |
-| `Ctrl+Shift+Z` | Edit: Redo |
-| `Ctrl+Alt+Z` | Edit: Earlier state (any branch) |
-| `Ctrl+Alt+Shift+Z` | Edit: Later state (any branch) |
-| `F1` | Help: Keyboard shortcuts |
-| `Shift+A` | Node: Add node... |
-| `X` | Node: Delete selection |
-| `Ctrl+Delete` | Node: Delete and reconnect |
-| `Ctrl+X` | Edit: Cut nodes |
-| `Ctrl+C` | Edit: Copy nodes |
-| `Ctrl+V` | Edit: Paste nodes |
-| `Shift+D` | Node: Duplicate selection |
-| `M` | Node: Bypass selection |
-| `Ctrl+J` | Node: Frame selection |
-| `A` | Select: All |
-| `Home` | View: Fit all |
-| `.` | View: Fit selection |
-| `Ctrl+N` | File: New document |
-| `Ctrl+O` | File: Open document... |
-| `Ctrl+S` | File: Save document |
-| `Ctrl+Shift+S` | File: Save document as... |
-
-Other keys: `F1` shows the shortcuts window, `Ctrl+N` / `Ctrl+O` / `Ctrl+S` / `Ctrl+Shift+S` create, open and save a document, `Escape` closes a popup or cancels a drag.
-
 ## Touch and touchpad
 
 | Gesture | Action |
@@ -106,6 +87,7 @@ Other keys: `F1` shows the shortcuts window, `Ctrl+N` / `Ctrl+O` / `Ctrl+S` / `C
 ## Command palette
 
 Open it with `Ctrl+P` (or **Help > Command palette...**), type words of a command name in any order and any case (`perf hud` finds *View: Toggle Performance HUD*), choose with `Up` / `Down`, run with `Enter`, close with `Escape`.
+The shortcut column shows the key of each command.
 
 | Command | Shortcut | What it does |
 | --- | --- | --- |
@@ -123,7 +105,7 @@ Open it with `Ctrl+P` (or **Help > Command palette...**), type words of a comman
 | Edit: Copy nodes | `Ctrl+C` | Copy the selected nodes, with the links among them, to the clipboard (Ctrl+C). |
 | Edit: Paste nodes | `Ctrl+V` | Add the copied nodes: at the pointer when it is over the graph, beside the originals otherwise (Ctrl+V). |
 | Node: Duplicate selection | `Shift+D` | Copy the selected nodes, with the links among them, beside themselves; the clipboard stays as it is (Shift+D or Ctrl+D). |
-| Node: Bypass selection | `M` | Toggle the bypass mark of the selected nodes: the cards are dimmed; the compiled material does not change yet (M). |
+| Node: Bypass selection | `M` | Bypass the selected nodes: the cards are dimmed and the compiled material passes each matching input through (M). |
 | Node: Frame selection | `Ctrl+J` | Draw a new frame around the selected nodes (Ctrl+J). |
 | Select: All | `A` | Select every node and frame of the graph (A or Ctrl+A). |
 | View: Fit all | `Home` | Move and zoom the graph view to show every node and frame, at 100 percent zoom at most (Home). |
@@ -148,11 +130,6 @@ Open it with `Ctrl+P` (or **Help > Command palette...**), type words of a comman
 | View: UI Scale Increase |  | Make the interface 25 % larger (at most 400 %). |
 | View: UI Scale Decrease |  | Make the interface 25 % smaller (at least 50 %). |
 | View: UI Scale Reset |  | Set the interface scale back to 100 %. |
-| Help: Tour - brushed copper PBR material |  | Start this guided tour in a fresh document; asks first when yours has unsaved changes. |
-| Help: Tour - clearcoat car paint PBR material |  | Start this guided tour in a fresh document; asks first when yours has unsaved changes. |
-| Help: Tour - emissive energy core PBR material |  | Start this guided tour in a fresh document; asks first when yours has unsaved changes. |
-| Help: Tour - matte ceramic PBR material |  | Start this guided tour in a fresh document; asks first when yours has unsaved changes. |
-| Help: Tour - procedural anodized metal PBR material |  | Start this guided tour in a fresh document; asks first when yours has unsaved changes. |
-| Help: Tour - model viewer, outliner and lights |  | Start this guided tour in a fresh document; asks first when yours has unsaved changes. |
-| Help: Tour - renderer stress and Frame Graph |  | Start this guided tour in a fresh document; asks first when yours has unsaved changes. |
-| Help: Tour - complete feature showcase |  | Start this guided tour in a fresh document; asks first when yours has unsaved changes. |
+
+Eight more commands, `Help: Tour - <name>`, start a bundled guided tour in a fresh document and ask first when yours has unsaved changes.
+The names are brushed copper PBR material, clearcoat car paint PBR material, emissive energy core PBR material, matte ceramic PBR material, procedural anodized metal PBR material, model viewer, outliner and lights, renderer stress and Frame Graph, and complete feature showcase ([WRITING_TOURS.md](WRITING_TOURS.md#where-tours-live)).

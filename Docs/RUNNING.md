@@ -1,8 +1,20 @@
 # Running PrismLab
 
-A build makes three programs in `build/<preset>/bin/<config>/`: the editor, the renderer tool and the command-line tool.
-The examples use the `msvc` Debug build; replace the folder with the one of your preset (see [BUILDING.md](BUILDING.md#what-a-build-produces)).
-`prismlab_editor` and `prismlab_cli` print their flags with `--help`; the flags of `prismlab_render` are in the table below.
+This page shows how to start the three programs a build makes, which flags each one takes, and how to profile.
+It is for someone who has built the project ([BUILDING.md](BUILDING.md)) and wants to use it.
+
+A build puts three programs in `build/<preset>/bin/<config>/`:
+
+- `prismlab_editor`: the node editor, with a live PBR material preview.
+- `prismlab_render`: the renderer on the command line, offscreen.
+- `prismlab_cli`:
+  MaterialX import and export, HLSL output and a struct layout report.
+
+The examples use the `msvc` Debug build.
+Replace the folder with the one of your preset (see [BUILDING.md](BUILDING.md#what-a-build-produces)).
+`prismlab_editor` and `prismlab_cli` print their flags with `--help`.
+The flags of `prismlab_render` are in the [table below](#prismlab_render).
+Every key and gesture of the editor is listed in [SHORTCUTS.md](SHORTCUTS.md).
 
 ## Contents
 
@@ -20,6 +32,8 @@ The examples use the `msvc` Debug build; replace the folder with the one of your
 build/msvc/bin/Debug/prismlab_editor.exe --scene pbr
 ```
 
+`--scene` picks the demo document the editor opens:
+
 | Scene | What opens |
 |---|---|
 | `pbr` | a material graph with the live PBR preview, compiled to HLSL as you edit ([picture](Screenshots/pbr_live.png)) |
@@ -29,57 +43,117 @@ build/msvc/bin/Debug/prismlab_editor.exe --scene pbr
 | `stress` | 200 nodes of every socket type, frames and reroutes; the status bar shows the frame time ([picture](Screenshots/stress.png)) |
 | `empty` | an empty canvas |
 
-Without `--scene` the editor opens `pbr`, or `material` when the material catalogue cannot be built.
+Without `--scene` the editor opens `pbr`.
+A window that is asked for a scene it cannot build falls back to `material` and says so in the Log; a headless run fails with `unknown scene` instead.
+`--selftest` and `--demo` run on the `material` scene only.
 
-Things to try:
+### A first look
 
-| Do | Result |
-|---|---|
-| mouse wheel over the canvas | zoom at the cursor, 10 percent per notch |
-| right-button drag, middle-button drag, Space+left drag, or two fingers on a touch screen | pan |
-| right click without moving | context menu |
-| touch: hold one finger still for half a second | context menu (movement beyond a small threshold or a second finger cancels the hold) |
-| drag a number on a card, double-click it to type | change the value of an unlinked input (Shift: ten times finer); a vector has one field per component |
-| click an on/off box or a colour on a card | toggle it, pick a colour |
-| Reset in the Inspector, or right click on a value on a card | back to the default of the node type (a vector: all of it, or the clicked component) |
-| left-drag on empty canvas, also inside a frame | box select; Shift adds, Ctrl inverts, Alt removes |
-| click a link, then `X` or `Delete` | remove that link |
-| `Alt`+click a link or a socket | remove that link, or every link of the socket |
-| click a node, Shift+click, Ctrl+click | select only it, add it, toggle it |
-| left-drag a node | move the selection (Ctrl: snap to the grid) |
-| drop a dragged node on a link | insert it into the link: one node, without links of its own, with an input and an output that fit |
-| hold `Alt` while releasing a dragged node | only move it: no link is highlighted and nothing is inserted |
-| Ctrl+Shift+click a node | preview that node |
-| `A` or `Ctrl+A`, `Alt+A` | select all, select none |
-| drag from an output or an unlinked input and drop on empty canvas | create a connected node |
-| drag a linked input and drop on empty canvas | remove its link |
-| drag a link and drop on a node's body | connect its first free input that fits (dragging from an input: its first output that fits) |
-| hold a node, box or link drag at an edge of the canvas | pan toward that edge after 0.4 seconds there (beyond the edge at once), faster the closer the cursor is to it |
-| `Shift+A`, `Ctrl+P` | add a node, command palette |
-| `X`, `M` | delete, bypass |
-| `Ctrl+Delete`, `Ctrl+Backspace` | delete the selected nodes and keep the chains through them: what fed a removed node is linked to what that node fed, where the types fit; also in the Edit menu and the context menu |
-| `Ctrl+C`, `Ctrl+X`, `Ctrl+V` | copy, cut and paste the selected nodes with the links among them; a paste lands at the pointer when it is over the graph, beside the originals otherwise; also in the Edit menu and the context menu |
-| `Shift+D` or `Ctrl+D` | duplicate the selected nodes; the clipboard stays as it is |
-| `Ctrl+J`, `Home`, `.` | frame the selection, fit all, fit the selection |
-| `Ctrl+Z`, `Ctrl+Shift+Z` | undo and redo; the History panel shows the undo tree and its branches |
-| click a node | the Inspector shows its inputs; edit a value and watch the node and the preview |
-| `F1` | list every key and mouse gesture of the editor; not while a text field has the keyboard or a question is open |
-| `Ctrl+N`, `Ctrl+O`, `Ctrl+S` | new material document, open a document, save it (the first save asks for a name, later ones write the same file; `Ctrl+Shift+S` or File > Save document as... picks another; a save over a file keeps what it held beside it, with `.bak` added to the name, replaced at every save); not while a text field has the keyboard |
-| File > Open recent | the last 10 documents opened or saved, newest first; kept in the user settings file |
-| File > Autosave | every 2 minutes by default, Off or another interval; unsaved changes are copied to a file named `<document>_<run>-<number>_autosave.prismdoc` beside the user settings (with one more number when a file of that name is there already, so that no autosave of an earlier run is overwritten), which the Log names and the next save removes. When the editor did not close cleanly, the next start asks about an autosave that is newer than its document or belongs to a document that was never saved: Recover opens it as unsaved changes of that file and renames the autosave file for the new run (later autosaves write it again; when the document's file was written after the autosave, it is left alone and Save asks for a name), Discard ends the question and keeps the autosave file. The settings file field `m_AutosaveIntervalSeconds` takes any value (0 is off, at least 10 otherwise) |
-| left-drag on the material preview (Viewport panel) | sideways turns the shape, up and down tilts the view |
-| mouse wheel over the material preview, middle-button drag on it | zoom, pan (the pan stops while part of the shape is still in the picture) |
-| left-drag on the Model Viewer picture, mouse wheel over it | orbit the camera (the Orbit turn waits while the button is held), zoom |
-| double-click the material preview or the Model Viewer picture | that camera goes back to its first view |
-| File > Import MaterialX..., Export MaterialX... | MaterialX interchange |
-| Help > Tours | guided tours that build a graph step by step ([WRITING_TOURS.md](WRITING_TOURS.md)) |
-| View menu | mini map, grid, zoom, "Reset panel layout" |
+1. Open the `pbr` scene and click a node.
+   The Inspector on the right shows its inputs.
+2. Drag a number on a card, or change it in the Inspector.
+   The node and the preview follow.
+3. Press `Shift+A` and type a node name to add a node.
+   Drag from an output dot to an input dot to link two nodes.
+4. Press `Ctrl+Z` and `Ctrl+Shift+Z` to undo and redo.
+   The History panel shows the undo tree with its branches.
+5. Press `F1` to list every key and gesture.
+   `F1` does nothing while a text field has the keyboard or a question is open.
+6. Open Help > Tours to play a guided tour that builds a graph step by step ([WRITING_TOURS.md](WRITING_TOURS.md)).
 
 [MANUAL_TESTING.md](MANUAL_TESTING.md) walks through every feature with the result to expect and a picture to compare with.
 
+### Moving the view
+
+- **Mouse wheel over the canvas**: zoom at the cursor, 10 percent per notch.
+- **Right-button drag, middle-button drag, Space+left drag, or two fingers on a touch screen**: pan.
+- **Right click without moving**: context menu.
+- **Touch: hold one finger still for half a second**: context menu.
+  Moving beyond a small threshold, or a second finger, cancels the hold.
+- **`Ctrl+J`, `Home`, `.`**:
+  frame the selection with a new frame, fit all, fit the selection.
+- **Hold a node, box or link drag at an edge of the canvas**:
+  the view pans toward that edge after 0.4 seconds there (at once beyond the edge), faster the closer the cursor is to it.
+
+### Selecting
+
+- **Click a node, Shift+click, Ctrl+click**: select only it, add it, toggle it.
+- **Left-drag on empty canvas, also inside a frame**: box select.
+  Shift adds, Ctrl inverts, Alt removes.
+- **`A` or `Ctrl+A`, `Alt+A`**: select all, select none.
+- **Ctrl+Shift+click a node**: preview that node.
+
+### Editing values
+
+- **Drag a number on a card, double-click it to type**: change the value of an unlinked input.
+  Shift makes the steps ten times finer.
+  A vector has one field per component.
+- **Click an on/off box or a colour on a card**: toggle it, or pick a colour.
+- **Reset in the Inspector, or right click on a value on a card**:
+  back to the default of the node type (for a vector, all of it or the clicked component).
+
+### Nodes and links
+
+- **`Shift+A`, `Ctrl+P`**: add a node, open the command palette.
+- **`X`, `M`**: delete, bypass.
+- **`Ctrl+Delete` or `Ctrl+Backspace`**: delete the selected nodes and keep the chains through them.
+  What fed a removed node is linked to what that node fed, where the types fit.
+  Also in the Edit menu and the context menu.
+- **Left-drag a node**: move the selection (Ctrl snaps to the grid).
+- **Drop a dragged node on a link**: insert it into the link.
+  This works for one node without links of its own, with an input and an output that fit.
+- **Hold `Alt` while releasing a dragged node**:
+  only move it; no link is highlighted and nothing is inserted.
+- **Drag from an output or an unlinked input and drop on empty canvas**: create a connected node.
+- **Drag a linked input and drop on empty canvas**: remove its link.
+- **Drag a link and drop on a node's body**:
+  connect its first free input that fits (dragging from an input: its first output that fits).
+- **Click a link, then `X` or `Delete`**: remove that link.
+- **`Alt`+click a link or a socket**: remove that link, or every link of the socket.
+
+### Clipboard and history
+
+- **`Ctrl+C`, `Ctrl+X`, `Ctrl+V`**:
+  copy, cut and paste the selected nodes with the links among them.
+  A paste lands at the pointer when it is over the graph, beside the originals otherwise.
+  Also in the Edit menu and the context menu.
+- **`Shift+D` or `Ctrl+D`**: duplicate the selected nodes; the clipboard stays as it is.
+- **`Ctrl+Z`, `Ctrl+Shift+Z`**: undo and redo.
+
+### Documents
+
+- **`Ctrl+N`, `Ctrl+O`, `Ctrl+S`**: new material document, open a document, save it.
+  The first save asks for a name; later ones write the same file.
+  `Ctrl+Shift+S` or File > Save document as... picks another file.
+  A save over a file keeps what it held beside it, with `.bak` added to the name, replaced at every save.
+  These keys do nothing while a text field has the keyboard.
+- **File > Open recent**:
+  the last 10 documents opened or saved, newest first, kept in the user settings file.
+- **File > Import MaterialX..., Export MaterialX...**: MaterialX interchange.
+- **File > Autosave**: Off or every 1, 2, 5 or 10 minutes (2 by default).
+  Unsaved changes are copied to a file named `<document>_<run>-<number>_autosave.prismdoc` beside the user settings.
+  The Log names the file, and the next save removes it.
+  A file of that name that is already there is never overwritten: the name gets one more number.
+  The settings field `m_AutosaveIntervalSeconds` takes any value: 0 is off, anything else is at least 10 seconds.
+- **After an unclean exit**, the next start asks about an autosave that is newer than its document, or that belongs to a document that was never saved.
+  Recover opens it as unsaved changes of that file and renames the autosave file for the new run.
+  When the document's file was written after the autosave, the autosave is left alone and Save asks for a name.
+  Discard ends the question and keeps the autosave file.
+
+### The pictures
+
+- **Left-drag on the material preview (Viewport panel)**: sideways turns the shape, up and down tilts the view.
+- **Mouse wheel over the preview, middle-button drag on it**:
+  zoom, pan (the pan stops while part of the shape is still in the picture).
+- **Left-drag on the Model Viewer picture, mouse wheel over it**: orbit the camera, zoom.
+  The Orbit turn waits while the button is held.
+- **Double-click the preview or the Model Viewer picture**: that camera goes back to its first view.
+- **View menu**: mini map, grid, zoom controls, "Reset panel layout".
+
 ## Headless runs and screenshots
 
-The editor runs without a display when it only has to render: `--smoke`, `--selftest` and `--screenshot` use SDL's dummy video driver and a hidden window.
+The editor runs without a display when it only has to render.
+`--smoke`, `--selftest` and `--screenshot` use SDL's dummy video driver and a hidden window.
 
 ```powershell
 build/msvc/bin/Debug/prismlab_editor.exe --smoke                                            # prints "smoke ok: 3 frames (0 not drawn), driver dummy, scene pbr, crash folder ..., workers started N of N"
@@ -91,27 +165,35 @@ build/msvc/bin/Debug/prismlab_editor.exe --open history --screenshot history.png
 python -I Tools/scene_screenshots.py --compilers msvc                                       # every scene, checked, into build/screenshots
 ```
 
-`--after N` renders N frames before the picture is taken (default 8).
-`--open` takes `palette`, `search`, `framegraph`, `history`, `performance`, `model-viewer`, `model-viewer-graph`, `stress`, `stress-3d` or `stress-viewport`.
-The demos fake the pointer for one frame inside the app; nothing is sent to the operating system.
+- `--after N` renders N frames before the picture is taken (default 8).
+- `--open` takes `palette`, `search`, `framegraph`, `history`, `performance`, `model-viewer`, `model-viewer-graph`, `stress`, `stress-3d` or `stress-viewport`.
+- The demos fake the pointer for one frame inside the app; nothing is sent to the operating system.
+- A build made with `ENGINE_EDITOR_SELFTEST=OFF`, which the release packages are, refuses `--selftest` with exit code 2.
 
 ### 4K captures and HiDPI displays
 
 `--size` sets how many pixels the window has; `--ui-scale` sets how large the interface is drawn in them.
-A 3840x2160 capture at `--ui-scale 2` has the proportions of a 1920x1080 capture at scale 1, with every interface glyph rasterized at its final size by Dear ImGui's dynamic font atlas (never a stretched bitmap); with `--renderer gpu` the node graph text uses MSDF glyphs, which stay sharp at any size:
+A 3840x2160 capture at `--ui-scale 2` has the proportions of a 1920x1080 capture at scale 1.
+Every interface glyph is rasterized at its final size by Dear ImGui's dynamic font atlas, never as a stretched bitmap.
+With `--renderer gpu` the node graph text uses MSDF glyphs, which stay sharp at any size.
 
 ```powershell
 build/msvc/bin/Release/prismlab_editor.exe --scene pbr --reset-layout --renderer gpu --size 3840x2160 --ui-scale 2 --screenshot pilot_4k.png
 ```
 
-Without `--ui-scale`, a headless run uses 1 so that screenshots and tests do not depend on the monitor, and a window uses the display's content scale that the platform does not already apply (SDL's window display scale divided by its pixel density), once; it follows the window to a display with another scale.
-The log names the scale and where it came from, with the window and framebuffer sizes.
-The pictures in the Viewport, the Model Viewer and the Renderer Stress panel are rendered at the pixel size of their panel (up to 3840 per side, resized once the panel has settled), so they stay sharp at any scale.
+- Without `--ui-scale`, a headless run uses 1, so that screenshots and tests do not depend on the monitor.
+- Without `--ui-scale`, a window uses the display's content scale that the platform does not already apply (SDL's window display scale divided by its pixel density), once.
+  It follows the window to a display with another scale.
+- The log names the scale and where it came from, with the window and framebuffer sizes.
+- The pictures in the Viewport, the Model Viewer and the Renderer Stress panel are rendered at the pixel size of their panel (up to 3840 per side, resized once the panel has settled), so they stay sharp at any scale.
 
 ## Editor flags
 
 The flags are generated from the reflected struct `editor::AppOptions` ([Source/Editor/AppOptions.h](../Source/Editor/AppOptions.h)).
-Each has a long form (`--app.screenshot-path=out.png`) and, for the common ones, a short alias (`--screenshot out.png`).
+Each has a long form (`--app.screenshot-path=out.png`) and, for the common ones, a short alias (`--screenshot out.png`); the aliases are listed in [Source/Editor/EditorArguments.cpp](../Source/Editor/EditorArguments.cpp).
+An unknown flag is an error.
+A packaged app also reads extra arguments from an `arguments.txt` next to it.
+`--size` and `--fullscreen` cannot be combined, and `--selftest-frames` needs `--selftest` and no other scripted mode.
 
 | Alias | Long form | Meaning |
 |---|---|---|
@@ -130,7 +212,7 @@ Each has a long form (`--app.screenshot-path=out.png`) and, for the common ones,
 | `--select 1,2` | `--app.select-nodes` | nodes to select on the first frame |
 | `--zoom Z`, `--focus N` | `--app.zoom`, `--app.focus-node` | first-frame view |
 | `--reset-layout` | `--app.should-reset-layout` | rebuild the default dock layout even when `imgui.ini` has one |
-| `--renderer NAME` | `--app.renderer-name` | `vulkan-native` (never falls back), `auto` (native Vulkan, else an SDL renderer), or an SDL renderer: `gpu`, `software`, ...; a window defaults to `auto`, a headless run to `software`; when native Vulkan cannot start (no Vulkan 1.3) an Android window draws with `gpu` (SDL's default when `gpu` cannot start) and a desktop window with SDL's default |
+| `--renderer NAME` | `--app.renderer-name` | see below |
 | `--jobs N` | `--app.worker-thread-count` | job system workers: `-1` = hardware threads minus one, `0` = everything on the main thread (easy to step through) |
 | `--tour FILE`, `--tour-steps N` | `--app.tour-path`, `--app.tour-step-count` | start a guided tour and press Next N times |
 | `--import FILE.mtlx` | `--app.import-path` | import a MaterialX file on the first frame; a file that does not import fails a headless run |
@@ -139,6 +221,24 @@ Each has a long form (`--app.screenshot-path=out.png`) and, for the common ones,
 | `--no-frame-limit` | `--app.should-disable-frame-limit` | never rest between frames (for benchmarks); by default frames are limited to save power |
 | `--profile` | `--app.should-start-profiler` | start the Tracy client |
 | `--zone-summary FILE` | `--app.zone-summary-path` | write a per-zone timing table (count, total, median, p99) |
+
+`--renderer` takes:
+
+- `vulkan-native`: native Vulkan, never falls back.
+- `auto`: native Vulkan, else an SDL renderer.
+- an SDL renderer name such as `gpu` or `software`.
+
+A window defaults to `auto`, a headless run to `software`.
+When native Vulkan cannot start (no Vulkan 1.3), an Android window draws with `gpu` (SDL's default when `gpu` cannot start) and a desktop window with SDL's default.
+
+Environment variables the editor reads:
+
+- `PRISMLAB_MODELS`, `PRISMLAB_ENVIRONMENTS`:
+  start folders of the Model Viewer's model and environment lists.
+- `PRISMLAB_CPU_CANVAS`: draw the node canvas on the CPU.
+- `PRISMLAB_PLANNED_BARRIERS`:
+  `0` turns the planned Vulkan barriers off; they are on by default.
+- `PRISMLAB_VULKAN_VALIDATION`: `1` loads the Vulkan validation layer.
 
 ## prismlab_render
 
@@ -173,17 +273,24 @@ build/msvc/bin/Debug/prismlab_render.exe --golden-check Source/Render/Tests/Gold
 | `--particles N`, `--models a.glb,b.glb`, `--meshes N`, `--material-variants N` | GPU particles; models instanced in the stress scene; number of meshes; tint variants of the stress scene's materials (default 32); with `--models` the scene is lit by `Assets/studio.exr` when found |
 | `--no-env`, `--no-tint` | the showcase without the default studio environment; every copy keeps the model's own colours |
 | `--lods N` | simplified levels of detail per primitive of an imported model |
-| `--scene stress`, `--instances N`, `--frames F`, `--animate P`, `--cull cpu\|gpu\|auto`, `--occlusion on\|off`, `--frame-graph`, `--bench`, `--supersample N`, `--packed-instances`, `--frame-slots 1\|2` | the stress scene and its benchmark; `--supersample N` renders at N times `--size` (1 to 4) and averages down; `--frame-slots` asks the device for one or two frame slots; `--cull` defaults to `auto` (the GPU culling probe's recommendation); `--frame-graph` prints the frame graph plan. `--bench` without `--screenshot` is the CPU benchmark (no GPU device): it refuses the GPU path's options (`--backend`, `--cull`, `--occlusion`, `--frame-graph`, `--particles`, `--models`, ...) with exit code 2 |
+| `--scene stress`, `--instances N`, `--frames F`, `--animate P`, `--cull cpu\|gpu\|auto`, `--occlusion on\|off`, `--frame-graph`, `--bench`, `--supersample N`, `--packed-instances on\|off`, `--frame-slots 1\|2` | the stress scene and its benchmark; see the notes below |
 | `--viewer ... --bench`, `--frames F`, `--instances N` | the model viewer's benchmark: CPU milliseconds per frame by stage ([Render module page](Modules/Render.md)) |
-| `--golden-check FILE`, `--viewer-golden FILE`, ... `[--write]` | render a picture and compare it with a stored golden; `--write` replaces the golden ([TESTING.md](TESTING.md#golden-images)) |
+| `--golden-check FILE`, `--viewer-golden FILE`, `--viewer-studio-golden FILE`, `--viewer-lights-golden FILE`, `--viewer-alpha-golden FILE`, `--viewer-coat-golden FILE`, `--viewer-normal-golden FILE`, each with `[--write]` | render a picture and compare it with a stored golden; `--write` replaces the golden ([TESTING.md](TESTING.md#golden-images)) |
 | `--actual-dir DIR` | golden checks also save the rendered image in DIR |
 | `--stdout-file FILE` | write the output to a file and end it with `EXIT=<code>` (for Android, which has no console) |
 
-An unknown option, or an option without its value, is a usage error: `prismlab_render` prints it and exits with code 2.
+Notes on the stress scene:
 
+- `--supersample N` renders at N times `--size` (1 to 4) and averages down.
+- `--frame-slots` asks the device for one or two frame slots.
+- `--cull` defaults to `auto`, the recommendation of the GPU culling probe.
+- `--frame-graph` prints the frame graph plan.
+- `--bench` without `--screenshot` is the CPU benchmark and opens no GPU device.
+  It refuses the options of the GPU path (`--backend`, `--cull`, `--occlusion`, `--packed-instances`, `--frame-graph`, `--particles`, `--models`, `--supersample`, `--frame-slots`, `--disable-tier`) with exit code 2.
+
+An unknown option, or an option without its value, is a usage error: `prismlab_render` prints it and exits with code 2.
 Exit code 77 means skipped: no suitable GPU, or no compiled shaders.
 Options are parsed in [Source/Render/Tools/RenderTool.cpp](../Source/Render/Tools/RenderTool.cpp); its header comment describes the modes.
-`PRISMLAB_VULKAN_VALIDATION=1` loads the Vulkan validation layer.
 
 ## prismlab_cli
 
@@ -194,25 +301,40 @@ build/msvc/bin/Debug/prismlab_cli.exe --import-mtlx sample.mtlx --export-mtlx ag
 build/msvc/bin/Debug/prismlab_cli.exe --import-mtlx Source/Material/Tests/Mtlx/standard_surface.mtlx
 ```
 
-`--import-mtlx` reads a MaterialX file, compiles it and lists every node or input it could not map as a warning.
-`--material NAME` picks one material of a file that holds several.
-`--cache-lines NAME|all [--cache-line-bytes N]` prints the cache-line layout and padding of a reflected struct (or of all of them) and needs no other option.
-Exit code 0 is success, 1 a failed operation (the reason is on stderr), 2 a usage error.
+- `--import-mtlx` reads a MaterialX file, compiles it and lists every node or input it could not map as a warning.
+- `--material NAME` picks one material of a file that holds several.
+- `--hlsl FILE` writes the compiled HLSL and needs `--import-mtlx`.
+- `--cache-lines NAME|all [--cache-line-bytes N]` prints the cache-line layout and padding of a reflected struct (or of all of them) and needs no other option ([TOOLS.md](TOOLS.md#prismlab_cli---cache-lines)).
+- Exit code 0 is success, 1 a failed operation (the reason is on stderr), 2 a usage error.
 
 ## Profiling
 
 PrismLab records zones through the `PROFILE_*` macros of [Source/Profile](Modules/Profile.md).
 
-- **Tracy.** Start the editor with `--profile`, then connect the Tracy profiler (or `tracy-capture`) to `127.0.0.1`.
+- **Tracy.**
+  Start the editor with `--profile`, then connect the Tracy profiler (or `tracy-capture`) to `127.0.0.1`.
   Every job shows as a zone named after the job.
   The Tracy client is built in when `ENGINE_PROFILER=tracy` (the default).
 - **Zone statistics without Tracy.** `--zone-summary zones.txt` writes a table of every zone: count, total, median and p99.
 - **Frame timings.** `--report-timing` prints the frame times at exit, for example `--scene stress --report-timing --screenshot out.png --after 30`.
-- **Live numbers.** The Performance tab (beside Log, Frame Graph and History) and the corner HUD (View > Performance HUD, `--perf-hud`) show what the editor measures each frame: FPS, frame time with p50 and p95 over the last 120 frames and a sparkline marking the 8.33 ms (120 FPS) and 16.67 ms (60 FPS) budgets, CPU time (canvas and the rest), GPU time from the renderer's timestamps (`n/a` without them), draws, triangles, uploaded KiB, the counting heap (Debug builds) and the main thread's scratch arena, device, backend, resolution, UI scale and thermal state.
+- **Live numbers.**
+  The Performance tab (beside Log, Frame Graph and History) and the corner HUD (View > Performance HUD, `--perf-hud`) show what the editor measures each frame:
+  - FPS, and the frame time with p50 and p95 over the last 120 frames, with a sparkline that marks the 8.33 ms (120 FPS) and 16.67 ms (60 FPS) budgets.
+  - CPU time (canvas and the rest), and GPU time from the renderer's timestamps (`n/a` without them).
+  - Draws, triangles and uploaded KiB.
+  - The counting heap (Debug builds) and the main thread's scratch arena.
+  - Device, backend, resolution, UI scale and thermal state.
 
 ## Android
 
-`python -I Tools/android.py run --abi x86_64 --args "--scene showcase"` builds the APK, starts the emulator without a window, launches the editor with those flags and saves the log and a screenshot under `build/android-logs`.
-The editor runs landscape only (`sensorLandscape`: it turns between the two landscape sides with the device) and draws with native Vulkan, or with SDL's `gpu` renderer when the device has no Vulkan 1.3, unless `--renderer` names another.
-`python -I Tools/android.py render` runs `prismlab_render` on the device.
-See [BUILDING.md](BUILDING.md#android) and [PLATFORM_STATUS.md](PLATFORM_STATUS.md).
+```powershell
+python -I Tools/android.py run --abi x86_64 --args "--scene showcase"
+```
+
+This builds the APK, starts the emulator without a window, launches the editor with those flags and saves the log and a screenshot under `build/android-logs`.
+
+- The editor runs landscape only (`sensorLandscape`): it turns between the two landscape sides with the device.
+- It draws with native Vulkan, or with SDL's `gpu` renderer when the device has no Vulkan 1.3, unless `--renderer` names another.
+- `python -I Tools/android.py render` runs `prismlab_render` on the device.
+
+See [BUILDING.md](BUILDING.md#7-android) and [PLATFORM_STATUS.md](PLATFORM_STATUS.md).

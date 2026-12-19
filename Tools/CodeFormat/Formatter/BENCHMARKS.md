@@ -1,13 +1,20 @@
 # codeformat benchmarks
 
-Run: `codeformat_bench ../../Style/Expected <folder with a large C++ code base> --reps=400` from `Tools/CodeFormat/Formatter` (source: `Bench/Bench.cpp`).
-Corpus: 50 files, 993 KB.
-It holds a third-party C++ code base (read only, not part of this repository) and `Tools/Style/Expected/*.cpp`.
-Machine: 28 hardware threads, Windows 11, Release builds, 2026-11-01.
-Timings are warm: the workspace is reused and the text is in memory, the way an editor server would run them.
-The CLI adds process start and file IO on top.
-Full table: [bench-output.txt](bench-output.txt) for the msvc build.
-The clang-cl table is [bench-output-clang-cl.txt](bench-output-clang-cl.txt).
+This page is for anyone who changes the formatter and wants to know what a run costs and where the time goes.
+How the formatter works and how to use it: [Formatter.md](../../../Docs/CodeFormat/Formatter.md).
+
+Summary (measured below): a typical 5-20 KB file takes 5-30 µs warm, the largest corpus file (96 KB) about 0.4 ms, and one edit in a 238 KB document takes about 27 µs with `codeformat --server`.
+
+Setup of the measurements:
+
+- Run: `codeformat_bench ../../Style/Expected <folder with a large C++ code base> --reps=400` from `Tools/CodeFormat/Formatter` (source: `Bench/Bench.cpp`).
+- Corpus: 50 files, 993 KB.
+  It holds a third-party C++ code base (read only, not part of this repository) and `Tools/Style/Expected/*.cpp`.
+- Machine: 28 hardware threads, Windows 11, Release builds, 2026-11-01.
+- Timings are warm: the workspace is reused and the text is in memory, the way an editor server would run them.
+  The CLI adds process start and file IO on top.
+- Full table: [bench-output.txt](bench-output.txt) for the msvc build.
+  The clang-cl table is [bench-output-clang-cl.txt](bench-output-clang-cl.txt).
 
 ## Results (min / median of 400 repetitions per file)
 
@@ -98,6 +105,7 @@ The numbers are min / median of 300 repetitions, msvc, in-process, with no pipe 
 | **`Document::Apply` + `Document::FormatRange`** (kept tokens, incremental re-lex, local query) | **26.7 µs** | **27.1 µs** |
 
 How it works:
+
 - `Document` keeps the text and the token columns between requests.
   - `Apply(offset, remove, insert)` restarts the lexer one token before the first token touching the edit.
   - It lexes into a small scratch array until a new token lines up with an old one.

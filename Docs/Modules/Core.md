@@ -1,6 +1,8 @@
 # engine::core
 
-Types, assert, log, memory (Allocator interface, Arena, StackAllocator, BlockPool, Pool, HandlePool, tracking, frame and scratch memory), Array, FlatMap, ListSpan, StringID (interned names), SIMD math, FNV-1a and XXH3 hashes.
+This page explains `Source/Core`, the lowest layer: the types, memory, containers, handles, hashing and math that everything else uses.
+Read it to pick an allocator, make a handle table, or write SIMD math.
+It holds types, assert, log, memory (Allocator interface, Arena, StackAllocator, BlockPool, Pool, HandlePool, tracking, frame and scratch memory), Array, FlatMap, ListSpan, StringID (interned names), SIMD math, FNV-1a and XXH3 hashes.
 Link with `target_link_libraries(app PRIVATE engine::core)`.
 Include headers as `#include <Core/<header>.h>`.
 No function or type in this library picks a heap for you: every create function and container that takes heap memory takes the `Allocator` it uses (virtual arenas and mimalloc heaps take none), and an `Array` or `StdAllocator` cannot be made without one.
@@ -13,22 +15,20 @@ Failures are return values (`nullptr`, `false`, null handle).
 State of every module of the library, so nothing that no program calls is mistaken for part of the engine.
 `used` has a caller in an application (`prismlab`, the editor or the render tool), `wired next` has no application caller yet, `study` is example and benchmark code: it builds as `engine::core_study` (folder `Study/`), is linked only by tests and benchmarks, and `engine::core` does not contain it.
 
-| Module | State | Used by |
-|---|---|---|
-| Allocator, Arena, Array, StdAllocator, LibraryAllocators, MemoryContext (frame and scratch memory), VirtualMemory | used | graph, material, reflect, compress, render, editor |
-| HandlePool | used | graph, render tables, scene |
-| SlotTable | used | graph (and `HandlePool`) |
-| BinnedHeap | used | `HeapAllocator()` back end chosen by `PRISMLAB_HEAP`; the allocator benchmark |
-| `MimallocHeap.h` | no application caller | tests |
-| ListSpan, Hash, Math, SIMD, Log, Assert | used | everything |
-| FlatMap | used | material, reflect |
-| StringID (`StringTable`) | used | editor |
-| RadixSort, HalfFloat, BufferGrowth, PendingSlots, SRGBConversion | used | render |
-| `Study/StackAllocator.h` | study | tests, allocator benchmark |
-| `Study/BlockPool.h` | study | tests, allocator benchmark |
-| `Study/Pool.h` | study | tests |
-| `Study/StringPool.h` | study | tests |
-| `TrackingAllocator.h` | used | the editor's allocator report; tests (leak and byte counting for every module that takes an allocator), allocator benchmark |
+- **Allocator, Arena, Array, StdAllocator, LibraryAllocators, MemoryContext (frame and scratch memory), VirtualMemory** (used): graph, material, reflect, compress, render, editor.
+- **HandlePool** (used): graph, render tables, scene.
+- **SlotTable** (used): graph (and `HandlePool`).
+- **BinnedHeap** (used): `HeapAllocator()` back end chosen by `PRISMLAB_HEAP`; the allocator benchmark.
+- **`MimallocHeap.h`** (no application caller): tests.
+- **ListSpan, Hash, Math, SIMD, Log, Assert** (used): everything.
+- **FlatMap** (used): material, reflect.
+- **StringID (`StringTable`)** (used): editor.
+- **RadixSort, HalfFloat, BufferGrowth, PendingSlots, SRGBConversion** (used): render.
+- **`Study/StackAllocator.h`** (study): tests, allocator benchmark.
+- **`Study/BlockPool.h`** (study): tests, allocator benchmark.
+- **`Study/Pool.h`** (study): tests.
+- **`Study/StringPool.h`** (study): tests.
+- **`TrackingAllocator.h`** (used): the editor's allocator report; tests (leak and byte counting for every module that takes an allocator), allocator benchmark.
 
 ## BasicTypes.h
 
@@ -415,6 +415,7 @@ for (u32 i = 0; i + 4 <= count; i += 4)
 
 Keep the order of the additions the same as the scalar version if the two must agree.
 Math tests come in three layers, none of them depending on another math library:
+
 1. `Tests/SIMDMathTests.cpp`: every SIMD function against the scalar path (`core::scalar`) on random inputs.
 2. `Tests/MathIdentityTests.cpp`: mathematical identities.
    - `M * Inverse(M) = I`

@@ -1,6 +1,9 @@
 # Source/Jobs benchmarks
 
-What each job-system variant costs on one machine, and the defaults that follow from it.
+This page is for anyone choosing or changing a `JobSystemDesc` variant, or checking why the defaults are what they are.
+It records what each job-system variant costs on one machine, and the defaults that follow from it.
+To run the benchmarks yourself, see [Reproduce](#reproduce) at the end.
+
 The variants are picked with `JobSystemDesc`: `m_QueueType`, `m_WakeType`, `m_ParallelForType` and `m_WaitType`.
 See [JobSystem.h](../../Source/Jobs/JobSystem.h).
 

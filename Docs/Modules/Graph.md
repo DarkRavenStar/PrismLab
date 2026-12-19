@@ -1,6 +1,7 @@
 # engine::graph
 
-Generic typed node graph.
+This page explains `Source/Graph`, the generic typed node graph that the material editor is built on.
+Read it to create a graph, define socket types, validate links or record edits for undo.
 It provides:
 
 - nodes, sockets and links as data tables with generational handles
@@ -15,19 +16,15 @@ Everything is in `namespace graph`.
 Style: public data structs plus free functions, and no exceptions.
 Every fallible call returns a `graph::Error`, where `NONE` means success.
 
-| Target | Folder | Namespace | What |
-|---|---|---|---|
-| `engine::graph` | [graph](../../Source/Graph) | `graph::` | graph tables, shared types, undo/redo |
-| `engine_graph_tests` | [Tests](../../Source/Graph/Tests) | | CTest |
-| `engine_graph_bench` | [bench](../../Source/Graph/Bench/GraphBench.cpp) | | not a test; option `ENGINE_GRAPH_BENCH` (OFF by default) |
+- **`engine::graph`**: [graph](../../Source/Graph). Namespace: `graph::`. What: graph tables, shared types, undo/redo.
+- **`engine_graph_tests`**: [Tests](../../Source/Graph/Tests). What: CTest.
+- **`engine_graph_bench`**: [bench](../../Source/Graph/Bench/GraphBench.cpp). What: not a test; option `ENGINE_GRAPH_BENCH` (OFF by default).
 
 ## Files
 
-| File | Content |
-|---|---|
-| [GraphTypes.h](../../Source/Graph/GraphTypes.h) | handles (`NodeHandle`, `SocketHandle`, `LinkHandle`), `Direction`, `Error`, `TypeRules`, `NodeDesc`, `GraphDesc`, row records, `ValidationIssue` |
-| [Graph.h](../../Source/Graph/Graph.h) | the `Graph` (tables `NodeTable`, `SocketTable`, `LinkTable`, `TopologicalOrderCache`) and the whole API |
-| [HandlePoolLifecycle.h](../../Source/Graph/HandlePoolLifecycle.h) | `GrowHandlePool`, `AllocateHandleWithGrowth`, `ReserveFreeSlots`, and the retire / revive / release life cycle on `core::HandlePool` (the state changes are `core::SlotTable` functions) |
+- **[GraphTypes.h](../../Source/Graph/GraphTypes.h)**: handles (`NodeHandle`, `SocketHandle`, `LinkHandle`), `Direction`, `Error`, `TypeRules`, `NodeDesc`, `GraphDesc`, row records, `ValidationIssue`.
+- **[Graph.h](../../Source/Graph/Graph.h)**: the `Graph` (tables `NodeTable`, `SocketTable`, `LinkTable`, `TopologicalOrderCache`) and the whole API.
+- **[HandlePoolLifecycle.h](../../Source/Graph/HandlePoolLifecycle.h)**: `GrowHandlePool`, `AllocateHandleWithGrowth`, `ReserveFreeSlots`, and the retire / revive / release life cycle on `core::HandlePool` (the state changes are `core::SlotTable` functions).
 
 ## Usage
 

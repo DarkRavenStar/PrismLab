@@ -4,11 +4,21 @@ A tour walks a newcomer through the editor one step at a time.
 Each step shows a short text and can edit the document, for example add a node or connect two nodes.
 It can also outline the panel or node it talks about.
 A tour is a JSON file; no code is needed to write one.
+This page is for anyone who wants to play a tour, write a new one or record one as a video.
+
+## Contents
+
+- [How a tour plays](#how-a-tour-plays)
+- [A small example](#a-small-example)
+- [The file](#the-file)
+- [Checks](#checks)
+- [Where tours live](#where-tours-live)
+- [Testing a tour](#testing-a-tour)
+- [Recording a tour](#recording-a-tour)
 
 ## How a tour plays
 
 ![The basics tour at step 11: the tour window top right, the History panel outlined, with the new branch in a second column](Screenshots/history_tour.png)
-
 
 ```
  Start ──► step 0 ──► step 1 ──► step 2 ──► ...      Next = do the step's command, show its text
@@ -33,21 +43,21 @@ Undo and the History panel are explained in [Source/Undo](Modules/Undo.md).
   "m_Version": 1,
   "m_Name": "Two nodes",
   "m_Description": "Add a value and feed it into a surface.",
-  "m_Scene": "empty",
+  "m_Scene": "material_empty",
   "m_Steps": [
     { "m_Title": "A number", "m_Text": "Value makes a constant.", "m_Command": "ADD_NODE",
       "m_NodeType": "Value", "m_Position": [0, 0], "m_Highlight": "library" },
-    { "m_Title": "A surface", "m_Text": "Principled BSDF describes the surface.", "m_Command": "ADD_NODE",
-      "m_NodeType": "Principled BSDF", "m_Position": [300, 0], "m_Highlight": "node:1" },
+    { "m_Title": "A surface", "m_Text": "OpenPbrSurface describes the surface.", "m_Command": "ADD_NODE",
+      "m_NodeType": "OpenPbrSurface", "m_Position": [300, 0], "m_Highlight": "node:1" },
     { "m_Title": "A link", "m_Text": "The value now drives the roughness.", "m_Command": "CONNECT",
-      "m_Node": 0, "m_Output": "Value", "m_ToNode": 1, "m_Input": "Roughness", "m_Highlight": "node:1" }
+      "m_Node": 0, "m_Output": "value", "m_ToNode": 1, "m_Input": "specular_roughness", "m_Highlight": "node:1" }
   ]
 }
 ```
 
-Nodes are numbered in the order the tour adds them, starting at 0: here `Value` is node 0 and `Principled BSDF` is node 1.
-Sockets are named as on the node card (`"Base Color"`, `"Roughness"`).
-Node types are named as in the Library (`"Noise Texture"`).
+Nodes are numbered in the order the tour adds them, starting at 0: here `Value` is node 0 and `OpenPbrSurface` is node 1.
+Node types are named as in the Library (`"CheckerTexture"`, `"OpenPbrSurface"`).
+Sockets are named as on the node card (`"uv"`, `"color"`, `"specular_roughness"`).
 
 ## The file
 
@@ -59,7 +69,7 @@ It is read by the same JSON reader as documents and settings: unknown keys are s
 | `m_Version` | 1. A file with a newer version is refused. |
 | `m_Name` | Shown in the tour window and the log. |
 | `m_Description` | Shown before the first step. |
-| `m_Scene` | The demo scene the fresh document starts from: `empty`, `material`, `showcase`, `stress`, `pbr`. |
+| `m_Scene` | The demo scene the fresh document starts from; default `empty`. The bundled tours use `material_empty` (an empty material graph), `material` and `stress`; the names of `--scene` work too ([RUNNING.md](RUNNING.md#the-editor)). |
 | `m_Steps` | The steps, in order. |
 
 A step:
@@ -99,7 +109,7 @@ Highlight targets: `library`, `inspector`, `history`, `canvas`, `viewport`, `log
 A highlighted panel that is a hidden tab is brought to the front when the step is shown (every target except `canvas` and `menu`).
 The list is `TOUR_PANEL_TARGETS` in [Tour.h](../Source/Editor/Tour.h).
 
-Panel setups (`m_OpenPanel`), the same names as `--open`:
+Panel setups (`m_OpenPanel`), a subset of the names of `--open`:
 `framegraph`, `history`, `model-viewer` (the model's own materials), `model-viewer-graph` (the open material graph on the model), `stress` (the top-down map), `stress-3d` (the renderer's picture in the panel) and `stress-viewport` (also in the Viewport).
 A setup is view state, not an edit of the document: it is applied each time its step is shown, by Next or by Back, and it is not undone when you go back past it.
 
@@ -146,7 +156,7 @@ A new tour can be checked the same way: read it with `ReadTourFile`, then call `
 
 To see a step without clicking, render it headless:
 
-```
+```powershell
 build/<preset>/bin/<config>/prismlab_editor --tour Source/Editor/Tours/node_editor_basics.tour.json --tour-steps 11 --open history --screenshot tour.png --size 1600x900
 ```
 

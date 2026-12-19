@@ -1,9 +1,10 @@
 # Architecture
 
+This page explains how PrismLab is put together, for anyone who reads, changes or adds code.
 PrismLab is built from layers with one dependency rule.
-This page covers the layers and who owns what.
-It also shows how the shared engine systems (jobs, reflection, profiling, the frame graph) are used on the CPU and the GPU.
-The [status table](#status) at the end says which parts are implemented.
+The page covers the layers, who owns what, and how the shared engine systems (jobs, reflection, profiling, the frame graph) are used on the CPU and the GPU.
+The [status list](#status) at the end says which parts are implemented.
+For a short tour of each layer with code, read [ENGINE_LAYERS.md](ENGINE_LAYERS.md).
 
 ## Principles
 
@@ -110,18 +111,17 @@ It also reports libraries missing from the table and its unlayered list; its tex
 
 ## Ownership and context structs
 
-The application owns one instance of each shared service and destroys them in reverse order of creation:
+The application owns one instance of each shared service and destroys them in reverse order of creation.
+Each line names the service, who creates it and how long it lives:
 
-| Service | Created by | Lifetime |
-|---|---|---|
-| `jobs::JobSystem` | the application, from a `JobSystemDesc` (worker count from settings or the command line) | the whole process |
-| `reflect::Registry` | the application; each module's generated `MetaRegister_<target>` adds its types, then `FinalizeRegistry` resolves them | the whole process, read-only after start-up |
-| `platform::PlatformContext` | the application, after SDL init (asset root) | the whole process |
-| Tracy client | the application (`--profile`), before the job system | from start-up to exit, after the job system |
-| zone statistics | the application (`--zone-summary <file>`) | from start-up to exit |
-| `render::Device` | the application, after the window | until shutdown |
-| `material::ShaderService` | the application | until shutdown |
-| documents | the editor, one per open file | while the file is open |
+- `jobs::JobSystem`: created by the application, from a `JobSystemDesc` (worker count from settings or the command line). It lives for the whole process.
+- `reflect::Registry`: created by the application; each module's generated `MetaRegister_<target>` adds its types, then `FinalizeRegistry` resolves them. It lives for the whole process and is read-only after start-up.
+- `platform::PlatformContext`: created by the application, after SDL init (asset root). It lives for the whole process.
+- Tracy client: created by the application (`--profile`), before the job system. It lives from start-up to exit and outlives the job system.
+- zone statistics: created by the application (`--zone-summary <file>`). It lives from start-up to exit.
+- `render::Device`: created by the application, after the window. It lives until shutdown.
+- `material::ShaderService`: created by the application. It lives until shutdown.
+- documents: created by the editor, one per open file. It lives while the file is open.
 
 Services reach systems through context structs that name exactly what a system may use:
 
@@ -138,6 +138,7 @@ struct EngineContext
 struct RenderContext
 {
     jobs::JobSystem* m_Jobs = nullptr;
+    core::Allocator m_Allocator = core::HeapAllocator();  // for the scene tables
 };
 
 void SortSystem(const RenderContext& context, std::vector<DrawItem>& items, FrameScratch& scratch);
@@ -177,22 +178,22 @@ They are standalone programs with no engine dependency and keep their own small 
 
 ### What runs as jobs
 
-| Work | Layer | Shape | State |
-|---|---|---|---|
-| Frustum culling of instance rows, for the camera view | render core | `ParallelFor` over rows; each chunk writes its own slice of visible rows, merged in chunk order | implemented: `CullSystem` ("render.cull") in [RenderSystems.cpp](../Source/Render/RenderSystems.cpp) |
-| Packing dirty instance, material and cull rows into upload buffers | render core | `ParallelFor` over dirty ranges; every range writes a disjoint part of the upload buffer | planned |
-| Draw-item build, sort and draw-stream build | render core | per-chunk work plus merge; one draw stream per pass, built in parallel | implemented for items and the radix sort (`DrawItemSystem`, `SortSystem`); one stream per pass in parallel is planned |
-| glTF import: per-primitive processing, tangents, mesh optimisation | render core | one job range per primitive or mesh after the serial parse | implemented: [GltfImport.cpp](../Source/Render/GltfImport.cpp), [Tangents.cpp](../Source/Render/Tangents.cpp), [MeshOptimize.cpp](../Source/Render/MeshOptimize.cpp) |
-| Image decode, CPU mip generation, texture compression | render core | one job per image; `ParallelFor` over rows or block rows within a large mip | implemented: image decode in `GltfImport.cpp`, mip chains in [ModelAsset.cpp](../Source/Render/ModelAsset.cpp), block rows in [TextureCompression.cpp](../Source/Render/TextureCompression.cpp) |
-| Hi-Z reduction for occlusion culling | render core | `ParallelFor` over the rows of each level | implemented: [Occlusion.cpp](../Source/Render/Occlusion.cpp) |
-| IBL bake steps that run on the CPU | render | `ParallelFor` over faces or rows | implemented for source mips, prefiltering, SH projection and the BRDF table in [IBL.cpp](../Source/Render/IBL.cpp) |
-| Graph evaluation and topological work in large graphs | graph | level-by-level: nodes of one level run in parallel, levels in order | implemented as a library (`Source/Graph/GraphJobs.h`, tested in `LevelTests.cpp`); no application calls it yet |
-| Material lowering and optimisation of several materials | material | one job per material | implemented as a library (`CompileMaterials` in [CompileSystem.h](../Source/Material/CompileSystem.h), covered by tests); no application calls it yet, and the editor lowers its one material on the calling thread |
-| CPU interpreter reference images | material | `ParallelFor` over pixel rows | implemented: "material.interpret" in [CompileSystem.cpp](../Source/Material/CompileSystem.cpp) |
-| MaterialX import and export of several documents | material | `ParallelFor` over documents | implemented as a library (`ImportMaterialXBatch` and `ExportMaterialXBatch` in [MaterialXBatch.cpp](../Source/Material/MaterialXBatch.cpp), covered by tests); no application calls it yet |
-| MSDF glyph atlas generation | ui | `ParallelFor` over glyph cells | implemented: [MSDFAtlas.cpp](../Source/UI/MSDFAtlas.cpp) |
-| Shader compilation (DXC, in process; dxc child process as the fallback) | material | blocking lane, see below | implemented: `ShaderService` submits with `SubmitBlocking` |
-| File reads and writes, GPU readback waits | all | blocking lane | planned: file reads do not use the lane yet |
+Each item names the work, the layer it lives in, how it is split into jobs, and its state.
+
+- **Frustum culling of instance rows, for the camera view** (render core layer): `ParallelFor` over rows; each chunk writes its own slice of visible rows, merged in chunk order. State: implemented: `CullSystem` ("render.cull") in [RenderSystems.cpp](../Source/Render/RenderSystems.cpp).
+- **Packing dirty instance, material and cull rows into upload buffers** (render core layer): `ParallelFor` over dirty ranges; every range writes a disjoint part of the upload buffer. State: planned.
+- **Draw-item build, sort and draw-stream build** (render core layer): per-chunk work plus merge; one draw stream per pass, built in parallel. State: implemented for items and the radix sort (`DrawItemSystem`, `SortSystem`); one stream per pass in parallel is planned.
+- **glTF import: per-primitive processing, tangents, mesh optimisation** (render core layer): one job range per primitive or mesh after the serial parse. State: implemented: [GltfImport.cpp](../Source/Render/GltfImport.cpp), [Tangents.cpp](../Source/Render/Tangents.cpp), [MeshOptimize.cpp](../Source/Render/MeshOptimize.cpp).
+- **Image decode, CPU mip generation, texture compression** (render core layer): one job per image; `ParallelFor` over rows or block rows within a large mip. State: implemented: image decode in `GltfImport.cpp`, mip chains in [ModelAsset.cpp](../Source/Render/ModelAsset.cpp), block rows in [TextureCompression.cpp](../Source/Render/TextureCompression.cpp).
+- **Hi-Z reduction for occlusion culling** (render core layer): `ParallelFor` over the rows of each level. State: implemented: [Occlusion.cpp](../Source/Render/Occlusion.cpp).
+- **IBL bake steps that run on the CPU** (render layer): `ParallelFor` over faces or rows. State: implemented for source mips, prefiltering, SH projection and the BRDF table in [IBL.cpp](../Source/Render/IBL.cpp).
+- **Graph evaluation and topological work in large graphs** (graph layer): level-by-level: nodes of one level run in parallel, levels in order. State: implemented as a library (`Source/Graph/GraphJobs.h`, tested in `LevelTests.cpp`); no application calls it yet.
+- **Material lowering and optimisation of several materials** (material layer): one job per material. State: implemented as a library (`CompileMaterials` in [CompileSystem.h](../Source/Material/CompileSystem.h), covered by tests); no application calls it yet, and the editor lowers its one material on the calling thread.
+- **CPU interpreter reference images** (material layer): `ParallelFor` over pixel rows. State: implemented: "material.interpret" in [CompileSystem.cpp](../Source/Material/CompileSystem.cpp).
+- **MaterialX import and export of several documents** (material layer): `ParallelFor` over documents. State: implemented as a library (`ImportMaterialXBatch` and `ExportMaterialXBatch` in [MaterialXBatch.cpp](../Source/Material/MaterialXBatch.cpp), covered by tests); no application calls it yet.
+- **MSDF glyph atlas generation** (ui layer): `ParallelFor` over glyph cells. State: implemented: [MSDFAtlas.cpp](../Source/UI/MSDFAtlas.cpp).
+- **Shader compilation (DXC, in process; dxc child process as the fallback)** (material layer): blocking lane, see below. State: implemented: `ShaderService` submits with `SubmitBlocking`.
+- **File reads and writes, GPU readback waits** (any layer): blocking lane. State: planned: file reads do not use the lane yet.
 
 ### Rules for jobs
 
@@ -256,7 +257,8 @@ Every type a user can see, edit, save, pass on the command line, exchange with a
 
 ### Tags
 
-Types are tagged with comment tags, one designator list per line:
+Types are tagged with comment tags, one designator list per line.
+The struct below is an illustration, not a type in the repository:
 
 ```cpp
 //[[meta::struct[.Inspect = true]]]
@@ -278,15 +280,13 @@ Tagging a lower type is planned to put its generated table in a separate library
 
 ### What is reflected
 
-| Type | Examples | Used by |
-|---|---|---|
-| Settings | light, shadow and occlusion settings, IBL and sky descriptions, particle and stress-scene descriptions, shader service description, editor settings and options | inspector, JSON settings file (editor settings), command-line flags (editor and CLI options) |
-| Scene rows | light records, scene nodes, material parameters | inspector, undo, JSON documents |
-| Statistics | frame statistics, frame graph statistics, shader service and canvas statistics | read-only inspector panels, profile plots |
-| Debug views | frame graph statistics | the frame graph panel |
-| Documents | document nodes, links, input values, node settings | save and load, undo, MaterialX mapping |
-| Catalogues | material node kinds (`.meta` records) | node library, compiler, MaterialX mapping |
-| GPU structs | instance, material, cull and mesh rows, indirect draw arguments | generated HLSL, layout checks |
+- **Settings** (for example light, shadow and occlusion settings, IBL and sky descriptions, particle and stress-scene descriptions, shader service description, editor settings and options): used by inspector, JSON settings file (editor settings), command-line flags (editor and CLI options).
+- **Scene rows** (for example light records, scene nodes, material parameters): used by inspector, undo, JSON documents.
+- **Statistics** (for example frame statistics, frame graph statistics, shader service and canvas statistics): used by read-only inspector panels, profile plots.
+- **Debug views** (for example frame graph statistics): used by the frame graph panel.
+- **Documents** (for example document nodes, links, input values, node settings): used by save and load, undo, MaterialX mapping.
+- **Catalogues** (for example material node kinds (`.meta` records)): used by node library, compiler, MaterialX mapping.
+- **GPU structs** (for example instance, material, cull and mesh rows, indirect draw arguments): used by generated HLSL, layout checks.
 
 ### Uses
 
@@ -330,11 +330,14 @@ Tagging a lower type is planned to put its generated table in a separate library
 The scene renderer and the model viewer schedule their passes through the frame graph.
 Each frame, the renderer declares passes and the resources they read and write.
 Compiling the graph does the following:
+
 - It culls passes that contribute to no output.
 - It validates read-before-write.
 - It merges compatible render passes.
 - It derives load and store operations.
 - It assigns transient textures to pool slots by lifetime.
+
+The graph has these parts:
 
 - **Pass kinds.** There are four.
   Render passes have colour and depth attachments.
@@ -432,20 +435,23 @@ A new system fits the layers when it does the following:
 
 The renderer talks to the GPU only through `render::Device` (`Source/Render/Device.h`), a thin layer over two backends: native Vulkan 1.3 and SDL GPU (`DeviceDesc::m_Backend` picks one at run time; the default probes native Vulkan and falls back to SDL GPU).
 SDL GPU maps to these drivers:
+
 - Direct3D 12 on Windows
 - Vulkan on Linux and Android
 - Vulkan on OpenHarmony, where SDL's port provides the native window and the `VK_OHOS_surface` surface
+
 Shaders are written once in HLSL and compiled by DXC to DXIL and SPIR-V.
 The device takes the format its backend needs.
 A new target that has Vulkan and an SDL port needs no platform code outside SDL.
 The window, input and file access come from SDL; the GPU device is SDL GPU's or the native Vulkan backend's.
 
-| Platform | GPU backend through SDL | Status |
-|---|---|---|
-| Windows | Direct3D 12 (Vulkan also tested) | golden images pass on both |
-| Linux | Vulkan | unit tests and headless scene screenshots pass under WSL (GCC and clang); no GPU window run |
-| Android | Vulkan (minSdk 29, Vulkan 1.1) | the editor draws with native Vulkan (Vulkan 1.3 devices), else through an SDL renderer; the GPU renderer tool is run by `Tools/android.py render` |
-| OpenHarmony | Vulkan | build step in `Tools/check.py --compilers ohos`; see `Docs/PLATFORM_STATUS.md` |
+The state per platform:
+
+
+- **Windows**: Direct3D 12 (Vulkan also tested); status: golden images pass on both.
+- **Linux**: Vulkan; status: unit tests and headless scene screenshots pass under WSL (GCC and clang); no GPU window run.
+- **Android**: Vulkan (minSdk 29, Vulkan 1.1); status: the editor draws with native Vulkan (Vulkan 1.3 devices), else through an SDL renderer; the GPU renderer tool is run by `Tools/android.py render`.
+- **OpenHarmony**: Vulkan; status: build step in `Tools/check.py --compilers ohos`; see `Docs/PLATFORM_STATUS.md`.
 
 SDL GPU exposes a small common feature set.
 It has no bindless descriptor arrays, no subpasses or tile memory control, no mesh shaders, and no control over memory heaps or queues.
@@ -459,31 +465,29 @@ Metal on Apple platforms is not built and not run (there is no preset for it).
 
 ## Status
 
-| Part | State |
-|---|---|
-| Layers 0 to 6 as libraries with tests, plus `Source/Compression` and `Source/Scene` | implemented |
-| Dependency check | `Tools/check_layers.py` (table in `Tools/layers.toml`) runs in `Tools/check.py` and CTest; fails on a link to a higher layer |
-| Context structs instead of the global registry | in place: the editor creates one `JobSystem` and one `Registry` and passes `app::EngineContext`; `GlobalRegistry` is gone and a lint keeps it out. The material node library of the editor still builds its own registry |
-| Job system with work stealing, `ParallelFor`, counters, inline mode | implemented; `JobStats` counts `ParallelFor` calls and items; used by the render systems, the scene, glTF import, the node thumbnails and, on the blocking lane, the shader service |
-| Platform layer (`Source/Platform`): thread roles, trace markers, thermal state, bundled assets, virtual memory | written for Windows, Linux, Android and HarmonyOS; desktop paths covered by tests; mobile paths compiled only by the mobile builds and not yet run on a device |
-| Fork-join tuning, fiber-based waits | implemented: three `ParallelForType` strategies and `JobWaitType::SUSPEND_FIBER` (benchmark set only, `ENGINE_JOBS_ENABLE_VARIANTS`); costs in `Docs/Benchmarks/Jobs.md` |
-| Blocking-work lane; shader service on it | implemented: `SubmitBlocking` (two threads by default); the shader service submits its compiles to it. File reads do not use it yet |
-| Culling, packing, draw streams, decoding and baking as jobs | partial: see the State column of "What runs as jobs"; packing, per-pass draw streams and file reads are planned |
-| Frame task graph | not implemented |
-| Profile zone per job | implemented: each job records a zone named after `Job::m_Name` while a capture runs (`m_ShouldRecordJobZones`, on by default) |
-| Reflection of the material node catalogue and node settings | implemented |
-| Comment-tag syntax with compile-time checked designators | partial |
-| Generic inspector for all reflected types | partial: `ui::BuildInspectorRows` / `ui::DrawInspector` in `Source/UI` drive the node settings panel; the stats, model viewer and frame graph panels still draw their own widgets |
-| JSON documents and settings through reflection | partial: user settings (`editor::UserSettings`) load and save as versioned JSON; documents and the scene go through `reflect::WriteJSON` / `ReadJSON` (`DocumentFile.cpp`, `SceneJSON.cpp`) |
-| Field-level undo through reflection | implemented in `Source/Undo`, not called by the editor yet (node settings use `NodeFieldEdit.cpp`, scene edits `SceneHistory.cpp`): `undo::RecordReflectedDiff` and `undo::RecordFieldChange` record any reflected field into the undo tree ([Source/Undo](Modules/Undo.md)) |
-| Command-line flags from reflected options | in place for the editor (`reflect::ParseCommandLine`, `editor::AppOptions`, old flags as aliases); `prismlab_cli` uses `reflect::ParseCommandLine` too (`--cli.import-mtlx` has a CTest) |
-| MaterialX import and export | partial: node attributes live in the catalogue (`mtlx*` keys in `material_nodes.meta`); some helper nodes of the exported surface network are still written in code |
-| HLSL struct generation with layout checks | implemented: `GpuStructs.generated.hlsli` with `static_assert` layout checks |
-| Frame graph render passes, transient pool, pass merging | implemented |
-| Instanced material batches in the model viewer | implemented ([Rendering tiers](#rendering-tiers-frame-pacing-and-viewport-display)) |
-| Panel-sized render targets for the model viewer and material preview | implemented |
-| Zero-readback viewport display | implemented for the model viewer and material preview on `--renderer gpu`; the stress panel reads back |
-| Bindless / multi-draw-indirect path for the model viewer | planned |
-| Two or more frames in flight | deferred: `EndFrame` waits for the GPU |
-| Compute and transfer passes, buffer resources | partial |
-| CPU preparation callbacks in the frame graph | implemented (the renderer's CPU path; the model viewer has no prepare step and no job system yet) |
+- **Layers 0 to 6 as libraries with tests, plus `Source/Compression` and `Source/Scene`**: implemented.
+- **Dependency check**: `Tools/check_layers.py` (table in `Tools/layers.toml`) runs in `Tools/check.py` and CTest; fails on a link to a higher layer.
+- **Context structs instead of the global registry**: in place: the editor creates one `JobSystem` and one `Registry` and passes `app::EngineContext`; `GlobalRegistry` is gone and a lint keeps it out. The material node library of the editor still builds its own registry.
+- **Job system with work stealing, `ParallelFor`, counters, inline mode**: implemented; `JobStats` counts `ParallelFor` calls and items; used by the render systems, the scene, glTF import, the node thumbnails and, on the blocking lane, the shader service.
+- **Platform layer (`Source/Platform`): thread roles, trace markers, thermal state, bundled assets, virtual memory**: written for Windows, Linux, Android and HarmonyOS; desktop paths covered by tests; mobile paths compiled only by the mobile builds and not yet run on a device.
+- **Fork-join tuning, fiber-based waits**: implemented: three `ParallelForType` strategies and `JobWaitType::SUSPEND_FIBER` (benchmark set only, `ENGINE_JOBS_ENABLE_VARIANTS`); costs in `Docs/Benchmarks/Jobs.md`.
+- **Blocking-work lane; shader service on it**: implemented: `SubmitBlocking` (two threads by default); the shader service submits its compiles to it. File reads do not use it yet.
+- **Culling, packing, draw streams, decoding and baking as jobs**: partial: see the State notes in [What runs as jobs](#what-runs-as-jobs); packing, per-pass draw streams and file reads are planned.
+- **Frame task graph**: not implemented.
+- **Profile zone per job**: implemented: each job records a zone named after `Job::m_Name` while a capture runs (`m_ShouldRecordJobZones`, on by default).
+- **Reflection of the material node catalogue and node settings**: implemented.
+- **Comment-tag syntax with compile-time checked designators**: partial.
+- **Generic inspector for all reflected types**: partial: `ui::BuildInspectorRows` / `ui::DrawInspector` in `Source/UI` drive the node settings panel; the stats, model viewer and frame graph panels still draw their own widgets.
+- **JSON documents and settings through reflection**: partial: user settings (`editor::UserSettings`) load and save as versioned JSON; documents and the scene go through `reflect::WriteJSON` / `ReadJSON` (`DocumentFile.cpp`, `SceneJSON.cpp`).
+- **Field-level undo through reflection**: implemented in `Source/Undo`, not called by the editor yet (node settings use `NodeFieldEdit.cpp`, scene edits `SceneHistory.cpp`): `undo::RecordReflectedDiff` and `undo::RecordFieldChange` record any reflected field into the undo tree ([Source/Undo](Modules/Undo.md)).
+- **Command-line flags from reflected options**: in place for the editor (`reflect::ParseCommandLine`, `editor::AppOptions`, old flags as aliases); `prismlab_cli` uses `reflect::ParseCommandLine` too (`--cli.import-mtlx` has a CTest).
+- **MaterialX import and export**: partial: node attributes live in the catalogue (`mtlx*` keys in `material_nodes.meta`); some helper nodes of the exported surface network are still written in code.
+- **HLSL struct generation with layout checks**: implemented: `GpuStructs.generated.hlsli` with `static_assert` layout checks.
+- **Frame graph render passes, transient pool, pass merging**: implemented.
+- **Instanced material batches in the model viewer**: implemented ([Rendering tiers](#rendering-tiers-frame-pacing-and-viewport-display)).
+- **Panel-sized render targets for the model viewer and material preview**: implemented.
+- **Zero-readback viewport display**: implemented for the model viewer and material preview on `--renderer gpu`; the stress panel reads back.
+- **Bindless / multi-draw-indirect path for the model viewer**: planned.
+- **Two or more frames in flight**: deferred: `EndFrame` waits for the GPU.
+- **Compute and transfer passes, buffer resources**: partial.
+- **CPU preparation callbacks in the frame graph**: implemented (the renderer's CPU path; the model viewer has no prepare step and no job system yet).

@@ -1,6 +1,7 @@
 # Source/Undo: the undo tree
 
-Undo and redo for any data, stored as plain tables.
+This page explains `Source/Undo`, one undo and redo history for every kind of editor data, stored as plain tables.
+Read it before you record an edit, add a data domain, or change the history panel.
 Undoing and then editing keeps the old branch, so retained states can be visited again, the way Vim's undo tree works (`u`, `CTRL-R`, `g-`, `g+`, `:undo N`, `:earlier 10s`).
 
 ## The problem
@@ -58,7 +59,7 @@ Nothing in a row needs a decoder to be read.
 ## Domains: who writes the bytes back
 
 A domain is one kind of data.
-It is a static constant with a name and up to three function pointers, the same idea as Blender's `UndoType` table:
+It is a static constant with a name and up to three function pointers, a table of operations per kind of data:
 
 ```cpp
 const undo::ChangeDomain GRAPH_CHANGES = {
@@ -168,13 +169,11 @@ The panel only draws the rows in view.
 
 ## Who uses it
 
-| User | Domain | What it records |
-|---|---|---|
-| [Source/Graph](Graph.md) | `graph::GRAPH_CHANGES` | node, socket and link rows (structural edits, handles kept) |
-| [Source/Scene](Scene.md) | `scene::SCENE_CHANGES` | node name, parent, local transform and visibility |
-| the editor's graph document | `editor::GRAPH_DOCUMENT_CHANGES` | node layout, socket values, frames, node settings |
-| the editor's plain-array document | `editor::MOCK_DOCUMENT_CHANGES` | its row tables (`RecordRowsDiff`) |
-| a settings struct | `undo::OBJECT_FIELDS` | reflected fields |
+- **[Source/Graph](Graph.md)**: `graph::GRAPH_CHANGES`. What it records: node, socket and link rows (structural edits, handles kept).
+- **[Source/Scene](Scene.md)**: `scene::SCENE_CHANGES`. What it records: node name, parent, local transform and visibility.
+- **the editor's graph document**: `editor::GRAPH_DOCUMENT_CHANGES`. What it records: node layout, socket values, frames, node settings.
+- **the editor's plain-array document**: `editor::MOCK_DOCUMENT_CHANGES`. What it records: its row tables (`RecordRowsDiff`).
+- **a settings struct**: `undo::OBJECT_FIELDS`. What it records: reflected fields.
 
 ## Limits
 

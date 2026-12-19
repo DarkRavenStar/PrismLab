@@ -1,8 +1,8 @@
 # Testing PrismLab
 
-One script builds and tests everything: [Tools/check.py](../Tools/check.py).
-Below it is CTest, which runs the unit tests, the GPU tests and the golden-image comparisons of each preset.
-This page explains both, how golden images are kept up to date, the sanitizer runs and the benchmarks.
+This page explains how to run the tests:
+the one script that builds and tests everything, CTest underneath it, the GPU tests, golden images, sanitizers and benchmarks.
+It is for a contributor who wants to check a change before committing.
 
 ## Contents
 
@@ -17,6 +17,8 @@ This page explains both, how golden images are kept up to date, the sanitizer ru
 
 ## The check script
 
+[Tools/check.py](../Tools/check.py) configures, builds and tests every preset you ask for, then runs the checks that are not tied to one preset.
+
 ```powershell
 python -I Tools/check.py --fast                 # while working: msvc only (linux-gcc off Windows), without the Release build
 python -I Tools/check.py                        # the default compiler: window (MinGW GCC) on Windows, linux-gcc elsewhere
@@ -27,27 +29,46 @@ python -I Tools/check.py --compilers all        # every preset: run this before 
 `check.bat` in the repository root runs the same script with the same flags.
 With only Visual Studio installed, use `--fast` or `--compilers msvc`: the default `window` preset needs MinGW GCC and otherwise reports `MISSING`.
 
-For each selected preset it runs five steps:
+### What one run does
 
-| Step | What it does |
-|---|---|
-| `configure` | `cmake --preset <preset>`; cross presets build a host `metagen` first |
-| `build` | `cmake --build --preset <preset>` |
-| `test` | `ctest --preset <preset> -j <up to 8> --timeout 600`; a preset run through WSL also fails when one of its programs leaves a crash dump in `%TEMP%/wsl-crashes`, which is then reported and deleted ([wsl_crash_dumps.py](../Tools/wsl_crash_dumps.py)) |
-| `smoke` | `prismlab_editor --smoke`, which must print `smoke ok: 3 frames`; cross presets instead check that the material library holds the generated node catalogue |
-| `manifest` | every Windows program has an embedded `asInvoker` manifest and no name Windows takes for an installer (`setup`, `install`, `update`, `patch`, `upgrade`) |
+For each selected preset the script runs five steps, in this order:
+
+1. `configure`:
+   `cmake --preset <preset>`.
+   Cross presets build a host `metagen` first.
+2. `build`: `cmake --build --preset <preset>`.
+3. `test`: `ctest --preset <preset> -j <up to 8> --timeout 600`.
+   A preset run through WSL also fails when one of its programs leaves a crash dump in `%TEMP%/wsl-crashes`; the dump is reported and deleted ([wsl_crash_dumps.py](../Tools/wsl_crash_dumps.py)).
+4. `smoke`: `prismlab_editor --smoke`, which must print `smoke ok: 3 frames`.
+   Cross presets instead check that the material library holds the generated node catalogue.
+5. `manifest`:
+   every Windows program has an embedded `asInvoker` manifest and no name Windows takes for an installer (`setup`, `install`, `update`, `patch`, `upgrade`).
 
 With `msvc` selected (not with `--fast`) a second row, `msvc-rel`, configures and builds Release.
 
 Then, once per run:
 
-| Step | What it does |
-|---|---|
-| `format` | `clang-format`, then [codeformat](CodeFormat/Formatter.md), in check mode over the folders listed under `[format]` in [lint_rules.toml](../Tools/lint_rules.toml) (`Source`, `Tests`, `Tools/Metagen`, `Tools/Common`, the formatter's own sources and tests, `Tools/Lint` and `Docs/Style`); differences are a FAIL by default and a WARN with `--no-enforce-format`; a format check that cannot run (no formatter result) is a FAIL by default and a SKIP with `--no-enforce-format`; a formatter that cannot be built is always a FAIL |
-| `lint` | [check_layers.py](../Tools/check_layers.py) (no link to a higher layer), [check_integration.py](../Tools/check_integration.py) (no bypass of the shared job system or registry), [check_comment_identifiers.py](../Tools/check_comment_identifiers.py) (member names in comments exist), [check_reflected_types.py](../Tools/check_reflected_types.py) (`*Settings`, `*Desc`, `*Stats`, `*Options` structs are reflected), the selftests of `include_order.py`, `window_watch.py` and `wsl_crash_dumps.py`, `include_order.py --check`, [check_doc_links.py](../Tools/check_doc_links.py) (the links of the learning guides), and the rules of [lint_rules.toml](../Tools/lint_rules.toml) run by [lint.py](../Tools/lint.py) (hot-module containers, function length, control nesting, local types, acronym casing, regex rules, anonymous-namespace count) |
-| `tools` | the codeformat golden tests and `test_cli.py`, `Tools/Style/test_golden.py`, `toolchains.py selftest`, `check.py --selftest`, and the unit tests of the VS Code extension in `Tools/CodeFormat/vscode` when Node, npm and its installed packages are present; a host with neither MSVC nor GCC to build codeformat skips its tests (and `test_golden.py` when `clang-format` is not on PATH), names them and runs the rest |
-| `spirv` | `spirv-val` on every SPIR-V blob of the built presets; SKIP without the Vulkan SDK |
-| `windows` | fails when any build or test process opened a visible window: every check runs in the background |
+1. `format`: `clang-format`, then [codeformat](CodeFormat/Formatter.md), in check mode over the folders listed under `[format]` in [lint_rules.toml](../Tools/lint_rules.toml).
+   These are `Source`, `Tests`, `Tools/Metagen`, `Tools/Common`, the formatter's own sources, tests and benchmark, `Tools/Lint` and `Docs/Style`.
+   Differences are a FAIL by default and a WARN with `--no-enforce-format`.
+   A format check that cannot run is a FAIL by default and a SKIP with `--no-enforce-format`; a formatter that cannot be built is always a FAIL.
+2. `lint`:
+   - [check_layers.py](../Tools/check_layers.py): no link to a higher layer.
+   - [check_integration.py](../Tools/check_integration.py): no bypass of the shared job system or registry.
+   - [check_comment_identifiers.py](../Tools/check_comment_identifiers.py): member names in comments exist.
+   - [check_reflected_types.py](../Tools/check_reflected_types.py): `*Settings`, `*Desc`, `*Stats` and `*Options` structs are reflected.
+   - The selftests of `include_order.py`, `window_watch.py`, `wsl_crash_dumps.py` and `lint.py`, then `include_order.py --check`.
+   - [check_doc_links.py](../Tools/check_doc_links.py): the links of the learning guides.
+   - The rules of [lint_rules.toml](../Tools/lint_rules.toml) run by [lint.py](../Tools/lint.py):
+     hot-module containers, function length, control nesting, local types, acronym casing, regex rules and the anonymous-namespace count.
+3. `tools`:
+   the codeformat tests and `test_cli.py`, `Tools/Style/test_golden.py`, `toolchains.py selftest`, `check.py --selftest`, the unit tests of the Android, OpenHarmony and window-size scripts, and the unit tests of the VS Code extension in `Tools/CodeFormat/vscode` when Node, npm and its installed packages are present.
+   A host that cannot build codeformat skips its tests, and skips `test_golden.py` when `clang-format` is not on `PATH`; the step names what it skipped and runs the rest.
+4. `spirv`:
+   `spirv-val` on every SPIR-V blob of the built presets; SKIP without the Vulkan SDK.
+5. `windows`:
+   fails when any build or test process opened a visible window.
+   Every check runs in the background.
 
 ### Flags
 
@@ -56,9 +77,9 @@ Then, once per run:
 | `--fast` | one compiler (`msvc` on Windows, `linux-gcc` elsewhere), no Release build |
 | `--compilers a,b` / `all` | the presets to run; `ohos` is short for `ohos-arm64`; `all` is every preset in `Tools/toolchains.py` except the sanitizer ones |
 | `--config Release` | Release, for `msvc` only; every other preset has a Debug build and test preset only (default `Debug`) |
-| `--skip a,b` | skip steps by name: the per-compiler steps `configure`, `build`, `test`, `smoke`, `manifest`, and the once-per-run steps `format`, `lint`, `tools`, `spirv`, `windows`, `sanitizers`, `tidy`, `release` (the extra `msvc-rel` row) |
+| `--skip a,b` | skip steps by name: `configure`, `build`, `test`, `smoke`, `manifest` (per compiler) and `format`, `lint`, `tools`, `spirv`, `windows`, `sanitizers`, `tidy`, `release` (once per run; `release` is the extra `msvc-rel` row) |
 | `--tidy` | also run the clang-tidy step |
-| `--require gpu,dxc` | a skipped GPU test on a Windows preset fails, and a missing DXC fails the shader step; on by default with `--compilers all`; `--require none` turns it off |
+| `--require gpu,dxc,extension` | a skipped GPU test on a Windows preset fails; a missing DXC fails the shader step (and the `spirv` step when `spirv-val` or the SPIR-V blobs are missing); VS Code extension tests that cannot run fail the `tools` step. All three are on by default with `--compilers all`; `--require none` turns them off |
 | `--allow-missing a,b` | these presets may be absent (SKIP); any other requested preset that is not installed fails as `MISSING` |
 | `--no-enforce-format` | report formatting differences as WARN instead of failing the run (they fail by default) |
 | `--format-clang-only` | check formatting with `clang-format` alone |
@@ -90,15 +111,20 @@ lint        PASS                                                                
 total       PASS                                                                 501.4  failed steps: 0
 ```
 
-| Cell | Meaning |
-|---|---|
-| `PASS` | the step passed |
-| `PASS+<n>SKIP` | it passed, but n tests skipped (exit code 77, for example a GPU test without a suitable adapter), or for the `tools` step n of its parts did not run (for example no compiler to build codeformat); what was skipped is listed above the table |
-| `FAIL` | the step failed; its log names the cause |
-| `MISSING` | the preset's toolchain is not installed ([BUILDING.md](BUILDING.md#prerequisites)); counts as a failure unless named in `--allow-missing` |
-| `SKIP` | not run, with the reason printed |
-| `WARN` | only for `format`: files differ from the formatter's output |
-| `n/a` | the step does not apply: tests of a cross build, a manifest on Linux or zig |
+The cells mean:
+
+- `PASS`: the step passed.
+- `PASS+<n>SKIP`:
+  it passed, but n tests skipped (exit code 77, for example a GPU test without a suitable adapter).
+  For the `tools` step it means n of its parts did not run, for example no compiler to build codeformat.
+  What was skipped is listed above the table.
+- `FAIL`: the step failed; its log names the cause.
+- `MISSING`: the preset's toolchain is not installed ([BUILDING.md](BUILDING.md#1-prerequisites)).
+  It counts as a failure unless named in `--allow-missing`.
+- `SKIP`: not run, with the reason printed.
+- `WARN`: only for `format`: files differ from the formatter's output.
+- `n/a`:
+  the step does not apply, for example tests of a cross build or a manifest on Linux or zig.
 
 The note column says whether the glTF sample-model test ran.
 To run it, clone [glTF-Sample-Assets](https://github.com/KhronosGroup/glTF-Sample-Assets) and add the row `gltf_samples<TAB><its Models folder>` to the untracked file `deps.local.tsv`.
@@ -120,23 +146,29 @@ Every engine module has a test program (`engine_<module>_tests`); PrismLab's own
 Three lint scripts run in CTest too, as `prismlab_check_layers`, `prismlab_check_integration` and `prismlab_check_reflected_types`.
 
 A test program can run on its own, which is the fastest way to step through one test.
-Every unit test program uses [doctest](https://github.com/doctest/doctest) ([Source/Test](Modules/Test.md)): `-tc=<name>` runs one test case and `-ltc` lists them; the GPU test programs have their own `main` and take `--backend <name>`.
-`metagen_tests` and `codeformat_tests` (tools) are doctest programs too; `METAGEN_UPDATE_GOLDEN=1` makes the metagen golden tests rewrite their files, `CODEFORMAT_CORPUS` adds files to the codeformat incremental-lex check.
+Every unit test program uses [doctest](https://github.com/doctest/doctest) ([Source/Test](Modules/Test.md)): `-tc=<name>` runs one test case and `-ltc` lists them.
+The GPU test programs have their own `main` and take `--backend <name>`.
+`metagen_tests` and `codeformat_tests` (tools) are doctest programs too.
+`METAGEN_UPDATE_GOLDEN=1` makes the metagen golden tests rewrite their files, and `CODEFORMAT_CORPUS` adds files to the codeformat incremental-lex check.
 
 ## GPU tests
 
 The GPU tests render offscreen and read the picture back.
 Each one is registered once per backend, with the backend in its name:
 
-| Suffix | Backend |
-|---|---|
-| `_direct3d12` | SDL GPU on Direct3D 12 |
-| `_sdlgpu-vulkan` | SDL GPU on Vulkan |
-| `_vulkan` | the native Vulkan 1.3 backend (`prismlab_editor_screenshot_gpu_vulkan` is SDL GPU) |
+- `_direct3d12`: SDL GPU on Direct3D 12.
+- `_sdlgpu-vulkan`: SDL GPU on Vulkan.
+- `_vulkan`: the native Vulkan 1.3 backend.
+  The exception is `prismlab_editor_screenshot_gpu_vulkan`, which selects SDL GPU on Vulkan.
 
-The preview golden, GPU culling and occlusion tests also run with each feature tier turned off (`_vulkan_without_<tier>`), and some viewer pictures with all tiers off, so those fallback paths are tested on a GPU that has the feature.
+More runs of the same pictures:
 
-A GPU test exits with 77 when it cannot run: no such device, or no compiled shaders (no DXC at build time).
+- `_vulkan_planned` and `_vulkan_full_barrier` run the native Vulkan pictures with `PRISMLAB_PLANNED_BARRIERS=1` and `=0`, so both barrier paths keep matching the stored images.
+- The preview golden, GPU culling and occlusion tests also run with each feature tier turned off (`_vulkan_without_<tier>`), and some viewer pictures with all tiers off (`_vulkan_without_all`).
+  The fallback paths are thus tested on a GPU that has the feature.
+
+A GPU test exits with 77 when it cannot run:
+no such device, or no compiled shaders (no DXC at build time).
 CTest reports that as skipped, and the check table as `PASS+<n>SKIP`.
 With `--require gpu` (the default of `--compilers all`) a skipped GPU test on a Windows preset fails the run, so a broken GPU path cannot hide behind a skip.
 WSL and the Android presets may skip GPU tests.
@@ -149,7 +181,7 @@ A golden is a stored, reviewed output that a test compares with.
 
 | Golden files | Test | Compared | Update |
 |---|---|---|---|
-| `Source/Render/Tests/Golden/*.png` | `prismlab_render_*golden*` | statistically: mean channel difference at most 1.0 of 255, at most 0.5 % of the pixels off by more than 12 | `prismlab_render --viewer-golden <file> --write` (the matching option of each golden; see [RUNNING.md](RUNNING.md#prismlab_render)) |
+| `Source/Render/Tests/Golden/*.png` | `prismlab_render_*golden*` | statistically: mean channel difference at most 1.0 of 255, at most 0.5 % of the pixels off by more than 12 | `prismlab_render --viewer-golden <file> --write`, or the matching option of each golden ([RUNNING.md](RUNNING.md#prismlab_render)) |
 | `Source/Render/Tests/Golden/msdf_text_zoom_*.png` | `prismlab_render_text_golden_*` | against a CPU reference and the stored image | `prismlab_render_text_gpu_tests --write` |
 | `Source/Material/Tests/Golden/*.ir`, `*.hlsl`, `copper.mtlx` | `prismlab_material_tests` | text, exactly | run `prismlab_material_tests` by hand with `MATERIAL_UPDATE_GOLDEN=1` (refused under CTest) |
 | `Tools/CodeFormat/Formatter/Tests/Golden/*.in.cpp`, `*.out.cpp` | the `tools` step | text, exactly | edit the `.out.cpp` by hand |
@@ -164,7 +196,7 @@ Always look at the new picture and the diff before committing an updated golden.
 python -I Tools/sanitize.py
 ```
 
-It builds the presets `msvc-asan`, `linux-clang-asan-ubsan` and `linux-clang-tsan` and runs `ctest -L "stress|fuzz"` in each.
+It builds the presets `msvc-asan`, `linux-clang-asan-ubsan` and `linux-clang-tsan` and runs `ctest -L stress` and `ctest -L fuzz` in each.
 It is slow, so it is never part of `--compilers all`; `check.py --sanitizers` runs it as an extra step.
 The flags are in [Cmake/Sanitizers.cmake](../Cmake/Sanitizers.cmake).
 
@@ -181,25 +213,29 @@ build/msvc/bin/Release/jobs_bench.exe
 
 | Area | Programs | Results and how to run them |
 |---|---|---|
-| Memory | `prismlab_material_allocator_bench` | [Docs/Benchmarks/Core.md](Benchmarks/Core.md) |
-| Job system | `jobs_bench`, `engine_jobs_burst_bench`, `engine_jobs_frame_bench` | [Docs/Benchmarks/Jobs.md](Benchmarks/Jobs.md) |
-| Scene | `prismlab_scene_propagation_bench` (`--repeat`, `--sizes` and `--workers` options) | [Docs/Benchmarks/Scene.md](Benchmarks/Scene.md) |
-| Material compiler | `prismlab_material_bench`, `prismlab_material_dxc_bench` | [Docs/Benchmarks/Material.md](Benchmarks/Material.md) |
-| Renderer | `prismlab_render --scene stress --bench --instances N --frames 200` | [Docs/Benchmarks/Render.md](Benchmarks/Render.md) |
-| Model viewer | `prismlab_render --viewer grid --bench --instances 5000 --frames 600` | [The Render module page](Modules/Render.md) |
-| Other engine and editor benchmarks | `engine_core_container_bench`, `engine_core_log_bench`, `engine_core_simd_math_bench`, `engine_core_string_id_bench`, `engine_graph_bench`, `engine_graph_dod_parallel_bench`, `engine_reflect_bench`, `prismlab_frame_graph_panel_bench`, `prismlab_render_dod_parallel_bench`, `prismlab_viewer_prepare_bench` | run the program; the module pages under [Docs/Modules](Modules/Core.md) and the pages above quote the numbers they have |
-| metagen | `metagen_bench` | [Docs/Metagen/BENCHMARKS.md](Metagen/BENCHMARKS.md) |
+| Memory | `prismlab_material_allocator_bench` | [Benchmarks/Core.md](Benchmarks/Core.md) |
+| Job system | `jobs_bench`, `engine_jobs_burst_bench`, `engine_jobs_frame_bench` | [Benchmarks/Jobs.md](Benchmarks/Jobs.md) |
+| Scene | `prismlab_scene_propagation_bench` (`--repeat`, `--sizes` and `--workers` options) | [Benchmarks/Scene.md](Benchmarks/Scene.md) |
+| Material compiler | `prismlab_material_bench`, `prismlab_material_dxc_bench` | [Benchmarks/Material.md](Benchmarks/Material.md) |
+| Renderer | `prismlab_render --scene stress --bench --instances N --frames 200` | [Benchmarks/Render.md](Benchmarks/Render.md) |
+| Model viewer | `prismlab_render --viewer grid --bench --instances 5000 --frames 600` | [the Render module page](Modules/Render.md) |
+| Other engine and editor benchmarks | `engine_core_container_bench`, `engine_core_log_bench`, `engine_core_simd_math_bench`, `engine_core_string_id_bench`, `engine_graph_bench`, `engine_graph_dod_parallel_bench`, `engine_reflect_bench_table` (with `ENGINE_REFLECT_BENCH=ON`), `prismlab_frame_graph_panel_bench`, `prismlab_render_dod_parallel_bench`, `prismlab_viewer_prepare_bench` | run the program; the module pages under [Modules](Modules/Core.md) and the pages above quote the numbers they have |
+| metagen | `metagen_bench` | [Metagen/BENCHMARKS.md](Metagen/BENCHMARKS.md) |
 | codeformat | `codeformat_bench` | [Tools/CodeFormat/Formatter/BENCHMARKS.md](../Tools/CodeFormat/Formatter/BENCHMARKS.md) |
 
 How to read the result pages:
 
-- Each page names the machine, compiler, configuration and date of its measurements, many also the commit; numbers from another machine are only comparable in ratio.
+- Each page names the machine, compiler, configuration and date of its measurements, many also the commit.
+  Numbers from another machine are only comparable in ratio.
 - A row is the median or the best of several runs; the page says which.
   Medians describe a typical frame, the best run the cost without noise.
-- Tables with a thread count show scaling: compare a row across thread counts, not across tables measured on different days.
-- Where the numbers chose a default, the page says so (the job system's page opens with a summary of its default queue, wake and wait types), so a later measurement that changes a number shows which default to revisit.
+- Tables with a thread count show scaling:
+  compare a row across thread counts, not across tables measured on different days.
+- Where the numbers chose a default, the page says so (the job system's page opens with a summary of its default queue, wake and wait types).
+  A later measurement that changes a number then shows which default to revisit.
 
 ## Manual testing
 
-[MANUAL_TESTING.md](MANUAL_TESTING.md) is a 30-minute tour of everything that needs eyes: each scene, the interaction demos, MaterialX, Android and Linux, with pictures to compare with.
+[MANUAL_TESTING.md](MANUAL_TESTING.md) is a 30-minute tour of everything that needs eyes:
+each scene, the interaction demos, MaterialX, Android and Linux, with pictures to compare with.
 [PLATFORM_STATUS.md](PLATFORM_STATUS.md) records what has run on which platform.

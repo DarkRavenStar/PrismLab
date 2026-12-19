@@ -1,6 +1,22 @@
 # Material shader compile: DXC child process against in-process
 
-Measurements for `ShaderService`'s two compile paths.
+This page is for anyone choosing how `ShaderService` compiles HLSL: DXC as a child process or in the process.
+It records the measurements behind the default, which is in-process.
+
+## Reproduce
+
+```
+prismlab_material_dxc_bench [--repeat N] [--batch K]
+```
+
+Source: [Bench/DxcBench.cpp](../../Source/Material/Bench/DxcBench.cpp) (shared graph builder [Bench/ChainMaterial.h](../../Source/Material/Bench/ChainMaterial.h)), at commit 3c9d855 of this repository.
+The two paths: [DxcInProcess.cpp](../../Source/Material/DxcInProcess.cpp) and `RunCompileJob` in [ShaderService.cpp](../../Source/Material/ShaderService.cpp).
+
+Summary of the results below (one machine, one run):
+
+- In-process compiles give 1.87 to 2.30 times the throughput of the child process.
+- A compile call takes 22.9 ms in process against 46.5 ms as a child process (DXIL, one worker); SPIR-V 31.5 against 57.7 ms.
+- Both paths scale to about 4 workers (3.6x to 4.0x at 4 workers).
 
 ## What was measured
 
@@ -74,15 +90,6 @@ Derived from the table:
 
 These numbers come from one machine and one run of the benchmark (best of 5 batches inside it).
 Other hardware, DXC versions and materials were not measured.
-
-## Reproduce
-
-```
-prismlab_material_dxc_bench [--repeat N] [--batch K]
-```
-
-Source: [Bench/DxcBench.cpp](../../Source/Material/Bench/DxcBench.cpp) (shared graph builder [Bench/ChainMaterial.h](../../Source/Material/Bench/ChainMaterial.h)), at commit 3c9d855 of this repository.
-The two paths: [DxcInProcess.cpp](../../Source/Material/DxcInProcess.cpp) and `RunCompileJob` in [ShaderService.cpp](../../Source/Material/ShaderService.cpp).
 
 ## Behaviour facts that go with the numbers
 

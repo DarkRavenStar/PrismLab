@@ -1996,6 +1996,12 @@ namespace render
 
 			FillCapabilities(device.m_Capabilities, vk);
 
+			// Without multiDrawIndirect an indirect call takes one draw, whatever maxDrawIndirectCount says (Mali-G78).
+			if (enabled.m_Features2.features.multiDrawIndirect == VK_FALSE)
+			{
+				render::LimitDrawIndirectCount(device.m_Capabilities, 1);
+			}
+
 			return nullptr;
 		}
 

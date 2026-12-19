@@ -1,19 +1,20 @@
 # Engine layers
 
-Each layer in a few lines: what it is for, the smallest useful example, and where its full documentation is.
+This page gives a tour of the engine layers for someone new to the code.
+Each layer gets a few lines: what it is for, the smallest useful example, and where its full documentation is.
 Lower layers come first; a module may use only modules in its own or a lower layer ([ARCHITECTURE.md](ARCHITECTURE.md#layers)).
 Engine modules generally live under `Source/<Module>` and expose headers as `#include <Module/File.h>`; target names and namespaces vary by module.
 
 ## Contents
 
-| Layer | Module | Page |
-|---|---|---|
-| 0 | [core](#core), [platform](#platform), [profile](#profile) | [Core](Modules/Core.md), [Platform](Modules/Platform.md), [Profile](Modules/Profile.md) |
-| 2 | [jobs](#jobs) | [Source/Jobs](Modules/Jobs.md) |
-| 3 | [reflect and metagen](#reflect-and-metagen), [undo](#undo), [compress](#compress) | [Source/Reflect](Modules/Reflect.md), [Tools/Metagen](Metagen/README.md), [Source/Undo](Modules/Undo.md), [Source/Compression](Modules/Compress.md) |
-| 4 | [graph](#graph), [ui](#ui) | [Source/Graph](Modules/Graph.md), [Source/UI](Modules/UI.md) |
-| 5 and 6 | [render: device, Vulkan, frame graph](#render-device-vulkan-and-frame-graph), [material](#material), [scene](#scene) | [Source/Render](Modules/Render.md), [Source/Material](Modules/Material.md), [Source/Scene](Modules/Scene.md) |
-| 7 | [the applications](#the-applications) | [Source/Editor](../Source/Editor), [Source/Cli](../Source/Cli) |
+The layers, lowest first, with the page of each:
+
+- Layer 0: [core](#core), [platform](#platform), [profile](#profile). Pages: [Core](Modules/Core.md), [Platform](Modules/Platform.md), [Profile](Modules/Profile.md).
+- Layer 2: [jobs](#jobs). Pages: [Source/Jobs](Modules/Jobs.md).
+- Layer 3: [reflect and metagen](#reflect-and-metagen), [undo](#undo), [compress](#compress). Pages: [Source/Reflect](Modules/Reflect.md), [Tools/Metagen](Metagen/README.md), [Source/Undo](Modules/Undo.md), [Source/Compression](Modules/Compress.md).
+- Layer 4: [graph](#graph), [ui](#ui). Pages: [Source/Graph](Modules/Graph.md), [Source/UI](Modules/UI.md).
+- Layer 5 and 6: [render: device, Vulkan, frame graph](#render-device-vulkan-and-frame-graph), [material](#material), [scene](#scene). Pages: [Source/Render](Modules/Render.md), [Source/Material](Modules/Material.md), [Source/Scene](Modules/Scene.md).
+- Layer 7: [the applications](#the-applications). Pages: [Source/Editor](../Source/Editor), [Source/Cli](../Source/Cli).
 
 The rules every layer follows: data in public structs, behaviour in free functions, generational handles instead of pointers between systems, no exceptions in core code, explicit error values, and no globals: the application creates each service once and passes it down.
 
@@ -68,7 +69,7 @@ PROFILE_FRAME();
 ```
 
 `profile::ProfilerLifetime profiler(shouldStart);` starts Tracy; declare it before the job system so worker threads are named.
-Run the editor with `--profile` and connect Tracy, or with `--zone-summary FILE` for a table without Tracy ([RUNNING.md](RUNNING.md#profiling)).
+Run the editor with `--profile` and connect Tracy, or with `--zone-summary FILE` for a table without Tracy (see [RUNNING.md](RUNNING.md)).
 Read: [Profile module page](Modules/Profile.md).
 
 ## jobs
@@ -124,7 +125,7 @@ std::string text;
 reflect::WriteJSON(text, &transform, *reflect::TypeOf<Transform>(registry));
 ```
 
-Cross builds run a `metagen` built for the build machine ([BUILDING.md](BUILDING.md#android)).
+Cross builds run a `metagen` built for the build machine (see the Android section of [BUILDING.md](BUILDING.md)).
 Read: [Reflect module page](Modules/Reflect.md) (every usage, JSON and binary formats), [Docs/Metagen/README.md](Metagen/README.md) (tags, command line), [Docs/Metagen/HOW_IT_WORKS.md](Metagen/HOW_IT_WORKS.md).
 
 ## undo

@@ -2658,6 +2658,27 @@ namespace render
 			return true;
 		}
 
+		// `drawCount` consecutive indexed indirect draws in calls of at most the device's limit (one draw per call on a device
+		// without multiDrawIndirect, such as Mali-G78), counted in Device::m_IndirectDrawCallsThisFrame.
+		static void RecordIndirectDrawsInCalls(render::Device& device, VkBuffer buffer, u32 offset, u32 drawCount)
+		{
+			const u64 drawsPerCall = std::max(device.m_Capabilities.m_MaxDrawIndirectCount, 1u);
+
+			for (u64 first = 0; first < drawCount; first += drawsPerCall)
+			{
+				vkCmdDrawIndexedIndirect
+				(
+					device.m_Vulkan->m_CommandBuffer,
+					buffer,
+					static_cast<VkDeviceSize>(offset) + first * INDEXED_INDIRECT_STRIDE,
+					static_cast<u32>(std::min<u64>(drawsPerCall, drawCount - first)),
+					INDEXED_INDIRECT_STRIDE
+				);
+
+				++device.m_IndirectDrawCallsThisFrame;
+			}
+		}
+
 		bool VulkanDrawIndexedIndirect(render::Device& device, render::BufferHandle arguments, u32 offset, u32 drawCount)
 		{
 			const render::vulkan::VulkanBuffer* buffer = FindBuffer(device, arguments);
@@ -2667,32 +2688,7 @@ namespace render
 				return false;
 			}
 
-			if (device.m_Capabilities.m_MaxDrawIndirectCount <= 1 && drawCount > 1)
-			{
-				for (u32 i = 0; i < drawCount; ++i)
-				{
-					vkCmdDrawIndexedIndirect
-					(
-						device.m_Vulkan->m_CommandBuffer,
-						buffer->m_Buffer,
-						static_cast<VkDeviceSize>(offset) +
-							static_cast<VkDeviceSize>(i) * INDEXED_INDIRECT_STRIDE,
-						1,
-						INDEXED_INDIRECT_STRIDE
-					);
-				}
-
-				return true;
-			}
-
-			vkCmdDrawIndexedIndirect
-			(
-				device.m_Vulkan->m_CommandBuffer,
-				buffer->m_Buffer,
-				offset,
-				drawCount,
-				INDEXED_INDIRECT_STRIDE
-			);
+			RecordIndirectDrawsInCalls(device, buffer->m_Buffer, offset, drawCount);
 
 			return true;
 		}
@@ -2714,9 +2710,10 @@ namespace render
 				return false;
 			}
 
-			// The GPU-written count must stay within the device's limit on draws per indirect call: a device that allows one
-			// draw per call takes the loop below instead, which draws every bucket (empty ones carry zero instances).
-			const bool canDrawCount = device.m_Capabilities.m_MaxDrawIndirectCount > 1;
+			// The GPU-written count is bounded by maxDrawCount, which must stay within the device's limit on draws per indirect
+			// call; past it (or without the tier) every draw up to maxDrawCount is issued in calls the limit allows, the empty
+			// ones with zero instances.
+			const bool canDrawCount = maxDrawCount <= device.m_Capabilities.m_MaxDrawIndirectCount;
 
 			if (count != nullptr && canDrawCount && HasTier(device.m_Capabilities, DEVICE_TIER_INDIRECT_COUNT))
 			{
@@ -2731,35 +2728,12 @@ namespace render
 					INDEXED_INDIRECT_STRIDE
 				);
 
-				return true;
-			}
-
-			if (device.m_Capabilities.m_MaxDrawIndirectCount <= 1 && maxDrawCount > 1)
-			{
-				for (u32 i = 0; i < maxDrawCount; ++i)
-				{
-					vkCmdDrawIndexedIndirect
-					(
-						device.m_Vulkan->m_CommandBuffer,
-						buffer->m_Buffer,
-						static_cast<VkDeviceSize>(offset) +
-							static_cast<VkDeviceSize>(i) * INDEXED_INDIRECT_STRIDE,
-						1,
-						INDEXED_INDIRECT_STRIDE
-					);
-				}
+				++device.m_IndirectDrawCallsThisFrame;
 
 				return true;
 			}
 
-			vkCmdDrawIndexedIndirect
-			(
-				device.m_Vulkan->m_CommandBuffer,
-				buffer->m_Buffer,
-				offset,
-				maxDrawCount,
-				INDEXED_INDIRECT_STRIDE
-			);
+			RecordIndirectDrawsInCalls(device, buffer->m_Buffer, offset, maxDrawCount);
 
 			return true;
 		}

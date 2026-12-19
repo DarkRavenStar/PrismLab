@@ -1,6 +1,7 @@
 # engine::platform
 
-A thin platform layer for what SDL does not give an application on Windows, Android and HarmonyOS.
+This page explains `Source/Platform`, a thin layer for what SDL does not give an application on Windows, Linux, Android and HarmonyOS.
+Read it when you need thread roles, trace markers, thermal state, bundled assets, safe file writes or crash files, or when you port to a new platform.
 It covers:
 
 - thread priority and core placement
@@ -17,22 +18,21 @@ It covers:
 
 ## Used by
 
+Each entry below names the module, its state and who calls it.
 `used` has a caller in an application or another library, `wired next` has no application caller yet, `study` is working code that only tests exercise.
 
-| Module | State | Used by |
-|---|---|---|
-| `Assets` and `PlatformContext` | used | the editor (`Source/Editor/main.cpp`) |
-| `FileWrite` | used | editor documents and settings, scene JSON |
-| `FileRead` | used | editor documents and settings, MaterialX files, scene JSON, the CLI, the shader cache, glTF and texture-cache readers |
-| `ThreadQos` | used | the job system (`Source/Jobs/JobSystem.cpp`) |
-| `Trace` | used | `Source/Profile/Profile.h`; built as its own small target, `engine::trace` |
-| `VirtualMemory` | study | tests only, in `engine::platform_study`; status values and range checks over `Core/VirtualMemory.h`, plus read-only file mapping |
-| `CrashHandler` | used | the editor (`Source/Editor/main.cpp`; crash files in its preferences folder) |
-| `FileWatcher` | study | tests only, in `engine::platform_study`; the editor does not watch files yet |
-| `Thermal` | used | the editor polls it once per second for the frame limiter; no scheduler reads it yet |
-| `FrameLimiter` | used | the editor loop (`Source/Editor/EditorHost.cpp`); `--no-frame-limit` turns it off |
-| `IdleRedraw` | used | the editor loop (`Source/Editor/EditorHost.cpp`); only in an interactive window, never in a scripted or frame-counted run |
-| `ContentUri` | used | `FileRead.cpp` and `FileWrite.cpp` look the handler up; the editor host registers it on Android (`Source/Editor/EditorHost.cpp`) |
+- **`Assets` and `PlatformContext`** (used): the editor (`Source/Editor/main.cpp`).
+- **`FileWrite`** (used): editor documents and settings, scene JSON.
+- **`FileRead`** (used): editor documents and settings, MaterialX files, scene JSON, the CLI, the shader cache, glTF and texture-cache readers.
+- **`ThreadQos`** (used): the job system (`Source/Jobs/JobSystem.cpp`).
+- **`Trace`** (used): `Source/Profile/Profile.h`; built as its own small target, `engine::trace`.
+- **`VirtualMemory`** (study): tests only, in `engine::platform_study`; status values and range checks over `Core/VirtualMemory.h`, plus read-only file mapping.
+- **`CrashHandler`** (used): the editor (`Source/Editor/main.cpp`; crash files in its preferences folder).
+- **`FileWatcher`** (study): tests only, in `engine::platform_study`; the editor does not watch files yet.
+- **`Thermal`** (used): the editor polls it once per second for the frame limiter; no scheduler reads it yet.
+- **`FrameLimiter`** (used): the editor loop (`Source/Editor/EditorHost.cpp`); `--no-frame-limit` turns it off.
+- **`IdleRedraw`** (used): the editor loop (`Source/Editor/EditorHost.cpp`); only in an interactive window, never in a scripted or frame-counted run.
+- **`ContentUri`** (used): `FileRead.cpp` and `FileWrite.cpp` look the handler up; the editor host registers it on Android (`Source/Editor/EditorHost.cpp`).
 
 SDL stays responsible for the window, input, audio and the app lifecycle.
 This module only adds the calls SDL has no equivalent for.
@@ -74,12 +74,10 @@ The roles are `MAIN`, `RENDER`, `JOB_WORKER`, `STREAMING` and `BACKGROUND`.
 A row holds priority, core class and the power-throttling opt-in.
 `platform::ApplyThreadRole(context, role)` applies it to the calling thread.
 
-| Platform | Priority | Core placement | Notes |
-|---|---|---|---|
-| Windows | `SetThreadPriority` | `SetThreadSelectedCpuSets` from `GetSystemCpuSetInformation` efficiency classes (background role on efficiency cores) | `SetThreadInformation(ThreadPowerThrottling)`: EcoQoS only for `BACKGROUND` |
-| Linux | `setpriority` on the thread id | `sched_setaffinity` | raising priority needs privilege: `PERMISSION_DENIED`, the rest still applied |
-| Android | `setpriority` on the thread id | `sched_setaffinity` from `cpu_capacity` or `cpuinfo_max_freq` in sysfs | sysfs may be hidden from apps: then no placement (`QueryCPUTopology` returns `NOT_SUPPORTED`); the hint session below is the main tool |
-| HarmonyOS | `OH_QoS_SetThreadQoS` (`QOS_BACKGROUND` to `QOS_USER_INTERACTIVE`) | none; the system places the thread by QoS level | the `ThreadPriority` enum has the same order as `QoS_Level` (checked by `static_assert`) |
+- **Windows**: `SetThreadPriority`. Core placement: `SetThreadSelectedCpuSets` from `GetSystemCpuSetInformation` efficiency classes (background role on efficiency cores). Notes: `SetThreadInformation(ThreadPowerThrottling)`: EcoQoS only for `BACKGROUND`.
+- **Linux**: `setpriority` on the thread id. Core placement: `sched_setaffinity`. Notes: raising priority needs privilege: `PERMISSION_DENIED`, the rest still applied.
+- **Android**: `setpriority` on the thread id. Core placement: `sched_setaffinity` from `cpu_capacity` or `cpuinfo_max_freq` in sysfs. Notes: sysfs may be hidden from apps: then no placement (`QueryCPUTopology` returns `NOT_SUPPORTED`); the hint session below is the main tool.
+- **HarmonyOS**: `OH_QoS_SetThreadQoS` (`QOS_BACKGROUND` to `QOS_USER_INTERACTIVE`). Core placement: none; the system places the thread by QoS level. Notes: the `ThreadPriority` enum has the same order as `QoS_Level` (checked by `static_assert`).
 
 Performance roles are not pinned to big cores unless `PlatformDesc::m_PinPerformanceRoles` is set.
 Efficiency roles always stay on efficiency cores when the topology is known.
@@ -115,12 +113,10 @@ Other platforms return `NOT_SUPPORTED` for the session calls (`RegisterHintThrea
 `platform::TraceBegin(name)`, `TraceEnd()`, `TraceBeginAsync/EndAsync(name, cookie)`, `TraceCounter(name, value)`.
 `Source/Profile` calls them from `PROFILE_ZONE` and `PROFILE_PLOT`, so every existing zone shows up in the system tracer.
 
-| Platform | Maps to |
-|---|---|
-| Android | `ATrace_beginSection` / `ATrace_endSection` (API 23), `ATrace_beginAsyncSection` / `endAsyncSection` / `ATrace_setCounter` (API 29); view in Perfetto |
-| HarmonyOS | `OH_HiTrace_StartTrace` / `FinishTrace`, `StartAsyncTrace` / `FinishAsyncTrace`, `CountTrace` |
-| Windows | `PIXBeginEvent` / `PIXEndEvent` / `PIXSetMarker` when configured with `-DENGINE_PLATFORM_PIX_INCLUDE_DIR=<folder with pix3.h>`; otherwise empty inline functions |
-| Linux | empty inline functions |
+- **Android**: `ATrace_beginSection` / `ATrace_endSection` (API 23), `ATrace_beginAsyncSection` / `endAsyncSection` / `ATrace_setCounter` (API 29); view in Perfetto.
+- **HarmonyOS**: `OH_HiTrace_StartTrace` / `FinishTrace`, `StartAsyncTrace` / `FinishAsyncTrace`, `CountTrace`.
+- **Windows**: `PIXBeginEvent` / `PIXEndEvent` / `PIXSetMarker` when configured with `-DENGINE_PLATFORM_PIX_INCLUDE_DIR=<folder with pix3.h>`; otherwise empty inline functions.
+- **Linux**: empty inline functions.
 
 The functions are stateless because the system tracer is process-wide.
 
@@ -135,12 +131,10 @@ The functions are stateless because the system tracer is process-wide.
 Poll about once per second.
 When level, battery mode or power saver changed, the context's `ThermalChangedCallback` is called.
 
-| Platform | Source |
-|---|---|
-| Android | `AThermal_getCurrentThermalStatus` (API 30), `AThermal_getThermalHeadroom` (API 31) |
-| HarmonyOS | the SDK 5.1.1 headers have no native thermal call; the app forwards the level of the common event `usual.event.THERMAL_LEVEL_CHANGED` with `platform::SubmitHarmonyThermalLevel` |
-| Windows | `GetSystemPowerStatus` (battery, battery saver); the level stays `UNKNOWN` |
-| Linux | `NOT_SUPPORTED` |
+- **Android**: `AThermal_getCurrentThermalStatus` (API 30), `AThermal_getThermalHeadroom` (API 31).
+- **HarmonyOS**: the SDK 5.1.1 headers have no native thermal call; the app forwards the level of the common event `usual.event.THERMAL_LEVEL_CHANGED` with `platform::SubmitHarmonyThermalLevel`.
+- **Windows**: `GetSystemPowerStatus` (battery, battery saver); the level stays `UNKNOWN`.
+- **Linux**: `NOT_SUPPORTED`.
 
 A renderer can turn the state into a resolution factor (only tests call it so far) with the pure function `platform::GetRenderScale(state, ThermalPolicy)`.
 The factor is the smallest of a per-level table, a ramp over the headroom forecast and a power-saver cap.
@@ -161,10 +155,8 @@ It measures the time the frame took, rests the remainder, and returns the rest i
 - The rest is a sleep followed by a spin of the last 1.5 ms, because a sleep can wake late. The next frame is measured from the due time, so a late wake-up does not slow the following frames. A frame that overran does not rest and carries no debt.
 - No threads: the calling thread rests. All time goes through `FrameClock` (now, sleep), so tests drive `EndFrame` with a fake clock.
 
-| Platform | Clock | Sleep |
-|---|---|---|
-| Windows | `QueryPerformanceCounter` | high-resolution waitable timer (Windows 10 1803 and later), `Sleep` before that |
-| Android, HarmonyOS, Linux | `clock_gettime(CLOCK_MONOTONIC)` | `clock_nanosleep` |
+- **Windows**: `QueryPerformanceCounter`. Sleep: high-resolution waitable timer (Windows 10 1803 and later), `Sleep` before that.
+- **Android, HarmonyOS, Linux**: `clock_gettime(CLOCK_MONOTONIC)`. Sleep: `clock_nanosleep`.
 
 `m_IsEnabled = false` makes `EndFrame` never rest.
 The editor turns the limiter off for headless runs (`--smoke`, `--screenshot`, `--selftest`), for `--demo`, and with `--no-frame-limit`, which benchmarks need.
@@ -181,10 +173,8 @@ The caller fills an `IdleRedrawFrame` after every drawn frame and calls `NoteIdl
 `OpenAsset(context, "fonts/NotoSans-Regular.ttf", asset)`, `ReadAsset(asset, offset, bytes, bytesRead)`, `CloseAsset(asset)`, and `ReadWholeAsset(context, path, vector)`.
 Paths are relative, use `/`, and may not contain `.`/`..` components, backslashes or drive letters (`IsValidAssetPath`).
 
-| Platform | Maps to |
-|---|---|
-| Windows, Linux | plain files under `PlatformDesc::m_AssetRootDirectory` (UTF-8 paths; Windows converts to wide) |
-| Android, HarmonyOS | unavailable; the editor uses SDL to read bundled assets |
+- **Windows, Linux**: plain files under `PlatformDesc::m_AssetRootDirectory` (UTF-8 paths; Windows converts to wide).
+- **Android, HarmonyOS**: unavailable; the editor uses SDL to read bundled assets.
 
 A missing file is `NOT_FOUND`.
 Mobile asset access returns `UNAVAILABLE`.
@@ -194,14 +184,9 @@ An `Asset` is used by one thread at a time.
 
 For allocators that reserve a large range once and commit pages as they grow.
 
-| Call | Windows | Linux, Android, HarmonyOS |
-|---|---|---|
-| `ReserveAddressSpace` | `core::ReserveVirtualMemory` | `core::ReserveVirtualMemory` |
-| `CommitPages` | `core::CommitVirtualMemory` | `core::CommitVirtualMemory` |
-| `DecommitPages` | `core::DecommitVirtualMemory` | `core::DecommitVirtualMemory` |
-| `ReleaseAddressSpace` | `core::ReleaseVirtualMemory` | `core::ReleaseVirtualMemory` |
-| `MapFileReadOnly` / `UnmapFile` | `CreateFileMappingW`, `MapViewOfFile` | `open`, `mmap(PROT_READ)` |
-| `GetPageSize` | `core::GetPageSize` | `core::GetPageSize` (16 KiB pages exist on newer phones: never assume 4096) |
+- `ReserveAddressSpace`, `CommitPages`, `DecommitPages` and `ReleaseAddressSpace` call `core::ReserveVirtualMemory`, `core::CommitVirtualMemory`, `core::DecommitVirtualMemory` and `core::ReleaseVirtualMemory` on every platform.
+- `GetPageSize` calls `core::GetPageSize`. Never assume 4096: 16 KiB pages exist on newer phones.
+- `MapFileReadOnly` and `UnmapFile` use `CreateFileMappingW` and `MapViewOfFile` on Windows, and `open` and `mmap(PROT_READ)` on Linux, Android and HarmonyOS.
 
 Offsets and sizes passed to commit and decommit must be multiples of the page size.
 Decommitted memory reads as zero after the next commit.
@@ -256,11 +241,9 @@ A sub-folder that may not be read stays unwatched until a change of its permissi
 A renamed file gives `RENAMED_FROM` and `RENAMED_TO`.
 Moving it out of the watched folder gives only `RENAMED_FROM` on Linux; Windows reports `REMOVED`.
 
-| Platform | Maps to |
-|---|---|
-| Windows | one `ReadDirectoryChangesW` always outstanding with `OVERLAPPED`; the poll calls `GetOverlappedResult` without waiting. Zero bytes returned means the kernel's queue overflowed |
-| Linux, Android, HarmonyOS | non-blocking `inotify`, one watch per directory; a new folder is watched as soon as its creation is seen and then scanned, because files may already be in it |
-| macOS | not implemented: `NOT_SUPPORTED` |
+- **Windows**: one `ReadDirectoryChangesW` always outstanding with `OVERLAPPED`; the poll calls `GetOverlappedResult` without waiting. Zero bytes returned means the kernel's queue overflowed.
+- **Linux, Android, HarmonyOS**: non-blocking `inotify`, one watch per directory; a new folder is watched as soon as its creation is seen and then scanned, because files may already be in it.
+- **macOS**: not implemented: `NOT_SUPPORTED`.
 
 The watch's event buffer and path tables come from `FileWatcherDesc::m_Allocator`.
 
@@ -282,10 +265,8 @@ platform::InstallCrashHandler({ .m_OutputDirectory = logFolder, .m_Allocator = a
 platform::RegisterThreadForCrashHandling(crashHandler);
 ```
 
-| Platform | Output | Covers |
-|---|---|---|
-| Windows | `crash-<time>-<pid>.dmp`, a minidump from `MiniDumpWriteDump` (`dbghelp.dll`, loaded from the system folder at install) | access violations, division by zero, stack overflow, `abort`, invalid C runtime parameters, pure virtual calls, on any thread |
-| Linux, Android, HarmonyOS | `crash-<time>-<pid>.txt`, a text report | `SIGSEGV`, `SIGBUS`, `SIGFPE`, `SIGILL`, `SIGABRT`, `SIGTRAP` |
+- **Windows**: `crash-<time>-<pid>.dmp`, a minidump from `MiniDumpWriteDump` (`dbghelp.dll`, loaded from the system folder at install). Covers: access violations, division by zero, stack overflow, `abort`, invalid C runtime parameters, pure virtual calls, on any thread.
+- **Linux, Android, HarmonyOS**: `crash-<time>-<pid>.txt`, a text report. Covers: `SIGSEGV`, `SIGBUS`, `SIGFPE`, `SIGILL`, `SIGABRT`, `SIGTRAP`.
 
 Afterwards the process ends with its original reason: the exception code on Windows, the signal elsewhere.
 The previous signal handlers run too, so on Android the system's own crash report should still be written (not tried on a device yet).
@@ -299,10 +280,8 @@ On Windows a short-lived thread is created during the crash to write the dump, a
 
 Reading the output, with no symbols in the shipped program:
 
-| Output | How |
-|---|---|
-| `.dmp` | open it in Visual Studio or WinDbg with the build's `.pdb` files on the symbol path |
-| `.txt` | `python -I Tools/symbolize_crash.py report.txt --symbols <folder of unstripped files>` matches each module by build id and runs `llvm-symbolizer` or `addr2line` |
+- **`.dmp`**: open it in Visual Studio or WinDbg with the build's `.pdb` files on the symbol path.
+- **`.txt`**: `python -I Tools/symbolize_crash.py report.txt --symbols <folder of unstripped files>` matches each module by build id and runs `llvm-symbolizer` or `addr2line`.
 
 The report's frames come from a frame-pointer walk, so it is complete only when the program keeps frame pointers (`-fno-omit-frame-pointer`).
 `stack_candidate` lines list words on the stack that point into a loaded module: they are likely return addresses, and may be stale.

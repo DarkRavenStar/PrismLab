@@ -1,6 +1,8 @@
 # Source/Jobs (`jobs::`)
 
-Work-stealing job system: per-thread deques, caller-owned counters, a `Wait` that helps, and an inline mode (0 workers) for debugging.
+This page explains `Source/Jobs`, the one job system that runs all CPU parallel work in PrismLab.
+Read it before you write a parallel loop, submit blocking work, or change how workers sleep and steal.
+It is a work-stealing job system: per-thread deques, caller-owned counters, a `Wait` that helps, and an inline mode (0 workers) for debugging.
 Target `engine::jobs` (links `engine::core` publicly, `engine::platform` and `engine::profile` privately).
 
 - Header: [JobSystem.h](../../Source/Jobs/JobSystem.h): the `JobSystem` record and the free functions (`CreateJobSystem`, `Submit`, `Wait`, `ParallelFor`, ...)
@@ -233,15 +235,15 @@ Compare a median against "Choosing a minimumItemsPerJob" to see whether a system
 
 ## Design choices
 
-| Simpler approach | Here | Why |
-|---|---|---|
-| `std::function` per job | fixed 64-byte `Job` record with a type-erased function pointer | no heap allocation per job |
-| `shared_ptr<JobCounter>` per group | caller-owned `Counter` | no allocation, no atomic refcount traffic, lifetime is explicit |
-| mutex-protected `std::deque` | lock-free Chase-Lev deque (the spin-locked ring is a benchmark-only variant) | numbers in [Benchmarks/Jobs.md](../Benchmarks/Jobs.md) |
-| thieves probe `self+1, self+2, ...` | random start victim per thread (`m_StealSeed`) | idle threads do not all probe the same neighbour |
-| one global `queued_` atomic | per-queue size + a sleeper count, fenced | no shared counter touched on every push and pop |
-| a thread-local index shared by all systems | index valid only for the system that set it | a worker of system A that uses system B no longer corrupts its identity |
-| full queue: unbounded growth | full ring: the jobs that do not fit go to an overflow list | memory grows only while a ring is full; no job runs before the rest of its batch is queued |
+Each line names the simpler approach that was not used, what the code does instead, and why.
+
+- A job is a fixed 64-byte `Job` record with a type-erased function pointer, not a `std::function`. Why: no heap allocation per job.
+- A group of jobs shares a caller-owned `Counter`, not a `shared_ptr<JobCounter>`. Why: no allocation, no atomic refcount traffic, and the lifetime is explicit.
+- Each queue is a lock-free Chase-Lev deque, not a mutex-protected `std::deque`. The spin-locked ring is a benchmark-only variant. Why: the numbers in [Benchmarks/Jobs.md](../Benchmarks/Jobs.md).
+- A thief starts at a random victim per thread (`m_StealSeed`), not at `self+1, self+2, ...`. Why: idle threads do not all probe the same neighbour.
+- Each queue keeps its own size and a sleeper count, fenced, instead of one global `queued_` atomic. Why: no shared counter is touched on every push and pop.
+- The thread-local index is valid only for the system that set it, not shared by all systems. Why: a worker of system A that uses system B no longer corrupts its identity.
+- A full ring sends the jobs that do not fit to an overflow list, instead of growing without bound. Why: memory grows only while a ring is full, and no job runs before the rest of its batch is queued.
 
 ## Measurements
 

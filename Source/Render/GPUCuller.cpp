@@ -580,6 +580,7 @@ namespace render
 		PackMeshRecordsGPU(meshes, culler.m_MeshStaging);
 		culler.m_MeshSlotCount = static_cast<u32>(culler.m_MeshStaging.size());
 		culler.m_BucketCount = GPUCullBucketCount(culler.m_MeshSlotCount);
+		culler.m_DrawableBucketCount = CountDrawableBuckets(culler.m_MeshStaging.data(), culler.m_MeshSlotCount);
 		const u64 meshBytes = static_cast<u64>(culler.m_MeshSlotCount) * sizeof(MeshRecordGPU);
 
 		if (EnsureBuffer(device, culler.m_MeshRecords, meshBytes, BUFFER_USAGE_COMPUTE_READ, "CullMeshes") ==
@@ -849,6 +850,22 @@ namespace render
 	u32 GPUCullDrawCountOffset(const render::GPUCuller& culler)
 	{
 		return render::GPUCullStateExtraWord(culler.m_BucketCount, CULL_STATE_DRAW_COUNT) * static_cast<u32>(sizeof(u32));
+	}
+
+	u32 CountDrawableBuckets(const MeshRecordGPU* records, u32 recordCount)
+	{
+		u32 buckets = 0;
+
+		for (u32 slot = 0; slot < recordCount; ++slot)
+		{
+			// Cull.hlsl SelectLevel picks level k only while k < LOD_COUNT and k <= m_LodCount; CSOffsets draws valid slots only.
+			if (records[slot].m_IsValid != 0)
+			{
+				buckets += 1 + std::min(records[slot].m_LodCount, MAX_GPU_LOD_COUNT - 1);
+			}
+		}
+
+		return buckets;
 	}
 
 	void QueueGPUCullReadback(render::GPUCuller& culler, GPUCullReadbackBytes& raw, u32 outputSet)

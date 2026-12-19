@@ -1,7 +1,8 @@
 # Source/Scene (`scene::`)
 
-The editor scene as data tables.
-It holds:
+This page explains `Source/Scene`, the editor scene stored as data-oriented tables.
+Read it to add scene data, change how transforms update, or save and load a scene.
+The scene holds:
 
 - Nodes in a hierarchy with local and world transforms.
 - Visibility and selection.
@@ -14,15 +15,13 @@ It is host-free, so it builds with every preset.
 The Android and OpenHarmony presets set `PRISMLAB_BUILD_TESTS=OFF`, so they build no tests.
 The editor's Outliner panel ([Source/Editor/OutlinerPanel.h](../../Source/Editor/OutlinerPanel.h)) is the user interface on top of it.
 
-| File | What |
-|---|---|
-| [Transform.h](../../Source/Scene/Transform.h) | `LocalTransformComponent` (translation, rotation quaternion, scale; reflected), `LocalMatrix`, `MultiplyAffine` on `core::Affine` |
-| [Scene.h](../../Source/Scene/Scene.h) / [Scene.cpp](../../Source/Scene/Scene.cpp) | `SceneTables` (struct of arrays), handles, structure flush, edits, selection, `UpdateTransforms`, invariant checks |
-| [SceneHistory.h](../../Source/Scene/SceneHistory.h) / [SceneHistory.cpp](../../Source/Scene/SceneHistory.cpp) | undo / redo of rename, reparent, local transform, visibility on the undo tree (`SCENE_CHANGES`); groups |
-| [ModelScene.h](../../Source/Scene/ModelScene.h) / [ModelScene.cpp](../../Source/Scene/ModelScene.cpp) | fill the scene from a `render::ModelAsset`, push world matrices into the renderer's `InstanceTable`, export them for the model viewer |
-| [SceneJSON.h](../../Source/Scene/SceneJSON.h) / [SceneJSON.cpp](../../Source/Scene/SceneJSON.cpp) | save and load through reflection |
-| [Tests/SceneTests.cpp](../../Source/Scene/Tests/SceneTests.cpp) | `prismlab_scene_tests` (CTest) |
-| [Bench/SceneBench.cpp](../../Source/Scene/Bench/SceneBench.cpp) | `prismlab_scene_propagation_bench` (not a CTest entry); numbers in [Benchmarks/Scene.md](../Benchmarks/Scene.md) |
+- **[Transform.h](../../Source/Scene/Transform.h)**: `LocalTransformComponent` (translation, rotation quaternion, scale; reflected), `LocalMatrix`, `MultiplyAffine` on `core::Affine`.
+- **[Scene.h](../../Source/Scene/Scene.h) / [Scene.cpp](../../Source/Scene/Scene.cpp)**: `SceneTables` (struct of arrays), handles, structure flush, edits, selection, `UpdateTransforms`, invariant checks.
+- **[SceneHistory.h](../../Source/Scene/SceneHistory.h) / [SceneHistory.cpp](../../Source/Scene/SceneHistory.cpp)**: undo / redo of rename, reparent, local transform, visibility on the undo tree (`SCENE_CHANGES`); groups.
+- **[ModelScene.h](../../Source/Scene/ModelScene.h) / [ModelScene.cpp](../../Source/Scene/ModelScene.cpp)**: fill the scene from a `render::ModelAsset`, push world matrices into the renderer's `InstanceTable`, export them for the model viewer.
+- **[SceneJSON.h](../../Source/Scene/SceneJSON.h) / [SceneJSON.cpp](../../Source/Scene/SceneJSON.cpp)**: save and load through reflection.
+- **[Tests/SceneTests.cpp](../../Source/Scene/Tests/SceneTests.cpp)**: `prismlab_scene_tests` (CTest).
+- **[Bench/SceneBench.cpp](../../Source/Scene/Bench/SceneBench.cpp)**: `prismlab_scene_propagation_bench` (not a CTest entry); numbers in [Benchmarks/Scene.md](../Benchmarks/Scene.md).
 
 ## How the data is laid out
 

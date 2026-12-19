@@ -1,42 +1,56 @@
 # Contributing
 
-This page is the short route from a change to a commit.
-The commands run from the repository root, and the linked pages have the detail.
+This page is for anyone who wants to change PrismLab.
+It is the short route from a change to a commit: build, check, format, follow the rules for the hot modules, and write the commit.
+Run the commands from the repository root; the linked pages have the detail.
 
 ## Build
 
-Install the [prerequisites](BUILDING.md#prerequisites), clone with `git clone --recursive`, and see which compilers are found:
+1. Install the prerequisites and clone with `git clone --recursive`; [BUILDING.md](BUILDING.md) has the steps for each platform.
+2. See which compilers the scripts find:
 
-```powershell
-python -I Tools/toolchains.py list
-```
+   ```powershell
+   python -I Tools/toolchains.py list
+   ```
 
 Every build goes through a preset of [CMakePresets.json](../CMakePresets.json) into `build/<preset>`.
-[Docs/BUILDING.md](BUILDING.md) has the commands for each platform.
 
-## Test
+## Check your change
 
-```powershell
-python -I Tools/check.py --fast                 # while working: one compiler, msvc on Windows and linux-gcc elsewhere
-python -I Tools/check.py --compilers all        # before a commit
-```
+`Tools/check.py` configures, builds and tests, starts the editor headless, and runs the format and lint checks.
+Use it in two steps:
 
-`check.py` configures, builds and tests, starts the editor headless and runs the lint checks.
-Its exit code is the number of failed steps.
-With `--compilers all` a preset whose toolchain is not installed fails as `MISSING`; name it in `--allow-missing a,b` to skip it.
-It also requires a GPU and DXC on the Windows presets unless you pass `--require none`.
-[Docs/TESTING.md](TESTING.md) explains the flags, the result table, single tests with CTest, golden images and sanitizers.
+1. While you work, run it on one compiler (`msvc` on Windows, `linux-gcc` elsewhere):
 
-## CI and releases
+   ```powershell
+   python -I Tools/check.py --fast
+   ```
 
-GitHub Actions runs `check`-style jobs on every pull request and builds the release archives on a tag; [Docs/CI.md](CI.md) also covers testing the workflows offline with `act`, a self-hosted GPU runner, and the VS Code and Zed setup.
+2. Before you commit, run it on every compiler:
 
-## Format check
+   ```powershell
+   python -I Tools/check.py --compilers all
+   ```
+
+The exit code is the number of failed steps.
+With `--compilers all`, a preset whose toolchain is not installed fails as `MISSING`; name it in `--allow-missing a,b` to skip it.
+`--compilers all` also requires a GPU, DXC and the VS Code extension tests unless you pass `--require none`.
+[TESTING.md](TESTING.md) explains the flags, the result table, single tests with CTest, golden images and sanitizers.
+
+## Format
 
 The `format` step of `check.py` runs `clang-format`, then `codeformat`, in check mode.
-It fails on a difference by default; pass `--no-enforce-format` to report differences as warnings.
+It fails on a difference; pass `--no-enforce-format` to report differences as warnings.
 
-To check or format single files, use `codeformat`, which `check.py` builds with MSVC into `Tools/CodeFormat/Formatter/build/msvc/Release` ([without MSVC](TOOLS.md#codeformat-the-formatter) it builds with GCC into another folder):
+To check or format single files, use `Tools/format.py`:
+
+```powershell
+python -IB Tools/format.py --file Source/Editor/main.cpp            # format a file in place
+python -IB Tools/format.py --all --check                            # list the files that need formatting; exit code 1 when there are any
+```
+
+You can also run `codeformat` yourself.
+`check.py` builds it with MSVC into `Tools/CodeFormat/Formatter/build/msvc/Release` (without MSVC it builds with GCC into another folder):
 
 ```powershell
 $codeformat = "Tools/CodeFormat/Formatter/build/msvc/Release/codeformat.exe"
@@ -45,7 +59,7 @@ $codeformat = "Tools/CodeFormat/Formatter/build/msvc/Release/codeformat.exe"
 ```
 
 Format only the files you change.
-The rules are in the [coding standard](Style/README.md), and [Docs/TOOLS.md](TOOLS.md#codeformat-the-formatter) describes the formatter.
+The rules are in the [coding standard](Style/README.md), and [TOOLS.md](TOOLS.md) describes the formatter.
 
 ## Hot modules
 
@@ -53,9 +67,11 @@ The rules are in the [coding standard](Style/README.md), and [Docs/TOOLS.md](TOO
 Outside their test folders, the lint step of `check.py` rejects:
 
 - `std::map`, `std::multimap`, `std::unordered_map`, `std::set`, `std::multiset`, `std::unordered_set`: use a sorted flat array, `core::FlatMap`, or a table indexed by handle.
-- `std::function`: use a function pointer with a context pointer, or a template parameter.
+- `std::function`:
+  use a function pointer with a context pointer, or a template parameter.
 - `std::shared_ptr`: use a generational handle or a single owner.
-- `std::mutex` and the other mutex types: give each worker its own data and merge at a join point, or use the job system.
+- `std::mutex` and the other mutex types:
+  give each worker its own data and merge at a join point, or use the job system.
 
 The few existing cold uses are capped per file in `[hot_containers] max_uses` in [Tools/lint_rules.toml](../Tools/lint_rules.toml); the caps may shrink, never grow.
 Every lint policy lives in that file and runs through [Tools/lint.py](../Tools/lint.py) (`python -IB Tools/lint.py`, `--only acronyms`, `--selftest`).
@@ -64,6 +80,12 @@ Per-frame or per-edit work in these modules does not allocate: reuse member buff
 ## Commits
 
 - One change per commit, and every commit builds.
-- The subject is `type: subject` in plain words, with `fix`, `feat`, `perf`, `test` or `docs` as the type.
-  For example, `fix: keep clip planes and shadow around moved draws`.
+- The subject says what changed, in plain words.
+  Many subjects start with a type (`fix`, `feat`, `perf`, `test` or `docs`), sometimes with the module in brackets.
+  For example, `fix(ui): cut shortened canvas titles on a UTF-8 character boundary`.
 - When the reason is not obvious from the subject, a short body says why.
+
+## CI and releases
+
+GitHub Actions runs build, test and lint jobs on every pull request and builds the release archives on a tag.
+[CI.md](CI.md) also covers testing the workflows offline with `act`, a self-hosted GPU runner, and the VS Code and Zed setup.

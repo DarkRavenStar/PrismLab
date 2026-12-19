@@ -1,14 +1,33 @@
 # How metagen works
 
+This page is for anyone who changes metagen or wants to know why it is built this way.
 metagen reads reflection tags in C++ headers and records in `.meta` table files and writes registration code for `Source/Reflect`.
-Tag form: the tag on its own line above the declaration.
-Numbers:
+How to use it is in [README.md](README.md); its speed is in [BENCHMARKS.md](BENCHMARKS.md).
 
-- [BENCHMARKS.md](BENCHMARKS.md): tool speed
+Summary:
+
+- Tags are comments (`//[[meta::...]]`) or macros that expand to nothing, on their own line above the declaration.
+- Each header is parsed on its own, with no preprocessor and no AST.
+- Outputs are plain generated `.cpp` files that fill a runtime table, so the build needs no generated header.
+- A cache and a thread pool keep a warm run to a `stat` per input.
+
+Sections: [design](#design), [outputs and the build](#outputs-and-the-build), [cache and threads](#cache-and-threads), [runtime tables](#runtime-tables), [known limits](#known-limits).
 
 ## Design
 
-### Tags
+### Comment tags `//[[meta::...]]`
+
+The syntax, the rules and the designators are in [README.md](README.md#tag-a-header); this section is how they are read.
+
+`Tokenize(..., commentTags = true)` turns a first-on-line `//[[ ... ]]` comment into a `COMMENT_TAG` token.
+`ParseHeader` turns the flag on only when `HasCommentTags` finds `//[[` in the text.
+Untagged headers are therefore never tokenised.
+`HeaderParser` reads the token where it reads a `META_*` identifier.
+Both forms end up as the same `Attribute` lists, so the emitters and the runtime are unchanged.
+The generated file checks each tag: the designators are assigned to a `meta::Property` (or `Struct`, `Enum`) object inside a `static_assert` lambda.
+Consecutive `meta::property` lines above a member add up.
+
+### Macro tags
 
 ```cpp
 META_STRUCT(component, inspect)          // own line, above the declaration
@@ -29,17 +48,7 @@ enum class SocketType : u8 { FLOAT, VECTOR, COLOR, };
   - `type = X` gives the real type of an alias the registry cannot see.
 - Everything else is for consumers such as the inspector and the editor.
 - Macro tags stand on their own line above the declaration.
-- The comment-tag form below is preferred.
-
-### Comment tags `//[[meta::...]]`
-
-`Tokenize(..., commentTags = true)` turns a first-on-line `//[[ ... ]]` comment into a `COMMENT_TAG` token.
-`ParseHeader` turns the flag on only when `HasCommentTags` finds `//[[` in the text.
-Untagged headers are therefore never tokenised.
-`HeaderParser` reads the token where it reads a `META_*` identifier.
-Both forms end up as the same `Attribute` lists, so the emitters and the runtime are unchanged.
-The generated file checks each tag: the designators are assigned to a `meta::Property` (or `Struct`, `Enum`) object inside a `static_assert` lambda.
-Consecutive `meta::property` lines above a member add up.
+- The comment-tag form above is preferred.
 
 ### Attribute syntax `[[meta::...]]` is not supported
 
@@ -84,7 +93,7 @@ The tags are therefore macros that expand to nothing.
   The generated code uses `sizeof` / `decltype` on the member itself.
   A type spelled relative to a namespace inside the header therefore still compiles in the generated file.
 
-### Outputs and the build
+## Outputs and the build
 
 - `<stem>.meta.cpp` per input, also for untagged inputs, so CMake knows every output at configure time.
 - `<target>.registry.meta.cpp` with `MetaRegister_<target>(reflect::Registry&)`, which calls each file's function.
@@ -108,7 +117,7 @@ The tags are therefore macros that expand to nothing.
   It needs a host `METAGEN_EXECUTABLE`, which `Tools/toolchains.py host-metagen` builds and the cross presets receive.
   Without one the configure stops: every build generates its code ([Reflect documentation](../Modules/Reflect.md), "Every build generates its code, cross builds too").
 
-### Cache and threads
+## Cache and threads
 
 - Cache manifest `<target>.metagen-cache` in the output folder: header line with tool version + options hash, then `hash size mtime path` per input.
 - Warm path per input: one `stat`.
@@ -121,7 +130,7 @@ The tags are therefore macros that expand to nothing.
   Below 4 files (`PARALLEL_MIN_FILES`) everything runs inline, because thread start-up costs more than parsing.
 - The serial steps are the stat pass, the registry, the cache file, the depfile and the stamp.
 
-### Runtime tables
+## Runtime tables
 
 - **Table**: plain arrays `reflect::FieldInfo { name, name hash, spelled element type, type id, offset, element size, count, container, flags, vector ops, attributes, attribute count, resolved type }` and one `reflect::TypeInfo` per type.
   Field types are resolved by spelled name in `reflect::FinalizeRegistry`.

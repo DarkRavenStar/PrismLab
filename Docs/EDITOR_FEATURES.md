@@ -1,179 +1,202 @@
 # Editor feature coverage (working inventory)
 
-This is a source-based starting inventory, not proof that every editor feature works. Unchecked entries have no verified UI test mapping. Dynamic labels, custom widgets, commands and controls implemented outside `Source/Editor` need a manual audit. Backend tests alone do not prove a UI control. A named test denotes existing coverage, not a passing result in this run.
+This page lists the controls, gestures and commands of the editor and says which of them a test covers.
+It is for a contributor who wants to find an untested control or add a test.
+
+It is a source-based starting inventory, not proof that every editor feature works.
+A checked entry names the test that covers it.
+An unchecked entry has no verified UI test mapping.
+Dynamic labels, custom widgets, commands and controls implemented outside `Source/Editor` need a manual audit.
+Backend tests alone do not prove a UI control.
+A named test denotes existing coverage, not a passing result in this run.
+
+## Contents
+
+- [Controls found in editor source](#controls-found-in-editor-source)
+- [Listed gestures and shortcuts](#listed-gestures-and-shortcuts)
+- [Keys and gestures outside the shortcuts table](#keys-and-gestures-outside-the-shortcuts-table)
+- [Other existing interaction coverage](#other-existing-interaction-coverage)
+- [Command-driven menu items and palette commands](#command-driven-menu-items-and-palette-commands)
+- [Runtime-generated menus and inspector controls](#runtime-generated-menus-and-inspector-controls)
+- [Command-line options](#command-line-options)
+- [Tour model](#tour-model)
+- [Additional literal controls](#additional-literal-controls)
 
 ## Controls found in editor source
 
-This section lists 142 ImGui calls in `Source/Editor` and `Source/UI` (124 with a literal label in `Source/Editor`, plus 18 more: Library, Inspector, Graph, viewport, tour and modal controls, the canvas hit area and colour picker, and the reflected Inspector fields), at the line numbers of this commit; the numbers drift when the files change, so search for the label. A label of `(dynamic)` is built at run time. Not counted: the status bar, the self-test caption bar and `render::DrawStatsWindow` (no caller), which draw text only.
+This section lists 142 ImGui calls in `Source/Editor` and `Source/UI`: Library, Inspector, Graph, viewport, tour and modal controls, the canvas hit area and colour picker, and the reflected Inspector fields.
+Line numbers are left out because they drift when the files change: search the file for the label.
+A label of `(dynamic)` is built at run time.
+Not counted: the status bar, the self-test caption bar and `render::DrawStatsWindow` (no caller), which draw text only.
 
 ### FrameGraphPanel.cpp
 
-- [ ] `CollapsingHeader` `Buffers and barriers` (line 787): none
-- [ ] `Begin` `Frame Graph` (line 826): none
+- [ ] `CollapsingHeader` `Buffers and barriers`: none
+- [ ] `Begin` `Frame Graph`: none
 
 ### ModelViewerPanel.cpp
 
-- [x] `InvisibleButton` `##picture_camera` (line 127): `ModelViewerPictureDragOrbitsAndKeepsTheWindow`, `ModelViewerPictureWheelZoomsWithoutScrolling`, `ModelViewerPictureDoubleClickGoesBackToTheFirstView`
-- [ ] `BeginCombo` `Type` (line 162): none
-- [ ] `ColorEdit4` `Colour` (line 189): none
-- [ ] `DragFloat` `Intensity` (line 194): none
-- [ ] `SliderFloat` `Azimuth` (line 198): none
-- [ ] `SliderFloat` `Elevation` (line 201): none
-- [ ] `SliderFloat` `Distance` (line 207): none
-- [ ] `SliderFloat` `Cone` (line 214): none
-- [ ] `Checkbox` `Casts shadows` (line 220): none
-- [ ] `CollapsingHeader` `Lights` (line 228): none
-- [ ] `Checkbox` `Use the model's lights` (line 236): none
-- [ ] `Checkbox` `##enabled` (line 245): none
-- [ ] `Checkbox` `Shadows` (line 261): none
-- [ ] `SliderFloat` `Depth bias (texels)` (line 264): none
-- [ ] `SliderFloat` `Normal bias (texels)` (line 268): none
-- [ ] `SliderInt` `Filter radius (texels)` (line 272): none
-- [ ] `InputText` `Model folder` (line 396): none
-- [ ] `InputText` `Environment folder` (line 412): none
-- [ ] `RadioButton` `Model materials` (line 430): none
-- [ ] `RadioButton` `Open material graph` (line 433): none
-- [ ] `SliderFloat` `Exposure` (line 438): none
-- [ ] `SliderFloat` `Environment rotation` (line 442): none
-- [ ] `Checkbox` `Orbit` (line 446): none
-- [ ] `Begin` `Model Viewer` (line 460): none
+- [x] `InvisibleButton` `##picture_camera`: `ModelViewerPictureDragOrbitsAndKeepsTheWindow`, `ModelViewerPictureWheelZoomsWithoutScrolling`, `ModelViewerPictureDoubleClickGoesBackToTheFirstView`
+- [ ] `BeginCombo` `Type`: none
+- [ ] `ColorEdit4` `Colour`: none
+- [ ] `DragFloat` `Intensity`: none
+- [ ] `SliderFloat` `Azimuth`: none
+- [ ] `SliderFloat` `Elevation`: none
+- [ ] `SliderFloat` `Distance`: none
+- [ ] `SliderFloat` `Cone`: none
+- [ ] `Checkbox` `Casts shadows`: none
+- [ ] `CollapsingHeader` `Lights`: none
+- [ ] `Checkbox` `Use the model's lights`: none
+- [ ] `Checkbox` `##enabled`: none
+- [ ] `Checkbox` `Shadows`: none
+- [ ] `SliderFloat` `Depth bias (texels)`: none
+- [ ] `SliderFloat` `Normal bias (texels)`: none
+- [ ] `SliderInt` `Filter radius (texels)`: none
+- [ ] `InputText` `Model folder`: none
+- [ ] `InputText` `Environment folder`: none
+- [ ] `RadioButton` `Model materials`: none
+- [ ] `RadioButton` `Open material graph`: none
+- [ ] `SliderFloat` `Exposure`: none
+- [ ] `SliderFloat` `Environment rotation`: none
+- [ ] `Checkbox` `Orbit`: none
+- [ ] `Begin` `Model Viewer`: none
 
 ### OutlinerPanel.cpp
 
-- [ ] `MenuItem` `Add child` (line 311): none
-- [ ] `MenuItem` `Rename` (line 318): none
-- [ ] `MenuItem` `Make root` (line 325): none
-- [ ] `MenuItem` `Delete` (line 332): none
-- [x] `Checkbox` `##visible` (line 398): `OutlinerVisibilityCheckboxTakesTheClick`
-- [ ] `Button` `Undo` (line 545): none
-- [ ] `Button` `Redo` (line 557): none
-- [ ] `Button` `Add` (line 571): none
-- [ ] `Button` `Delete` (line 587): none
-- [ ] `Button` `Save` (line 600): none
-- [ ] `Button` `Load` (line 614): none
-- [ ] `Button` `Discard and load` (line 624): none
-- [ ] `Button` `Cancel` (line 633): none
-- [ ] `Button` `Discard edits and show the model` (line 651): none
-- [ ] `Button` `Replace file` (line 661): none
-- [ ] `Button` `Cancel##save` (line 669): none
-- [ ] `InputText` `##path` (line 679): none
-- [ ] `Begin` `Outliner` (line 1079): none
-- [ ] `InvisibleButton` `##root-drop` (line 1119): none
+- [ ] `MenuItem` `Add child`: none
+- [ ] `MenuItem` `Rename`: none
+- [ ] `MenuItem` `Make root`: none
+- [ ] `MenuItem` `Delete`: none
+- [x] `Checkbox` `##visible`: `OutlinerVisibilityCheckboxTakesTheClick`
+- [ ] `Button` `Undo`: none
+- [ ] `Button` `Redo`: none
+- [ ] `Button` `Add`: none
+- [ ] `Button` `Delete`: none
+- [ ] `Button` `Save`: none
+- [ ] `Button` `Load`: none
+- [ ] `Button` `Discard and load`: none
+- [ ] `Button` `Cancel`: none
+- [ ] `Button` `Discard edits and show the model`: none
+- [ ] `Button` `Replace file`: none
+- [ ] `Button` `Cancel##save`: none
+- [ ] `InputText` `##path`: none
+- [ ] `Begin` `Outliner`: none
+- [ ] `InvisibleButton` `##root-drop`: none
 
 ### PerformancePanel.cpp
 
-- [ ] `Begin` `Performance` (line 250): none
-- [ ] `Begin` `Performance HUD` (line 330): none
+- [ ] `Begin` `Performance`: none
+- [ ] `Begin` `Performance HUD`: none
 
 ### Shortcuts.cpp
 
-- [x] `Begin` `Keyboard shortcuts` (line 302): `F1OpensTheKeyboardShortcutsWindow`
+- [x] `Begin` `Keyboard shortcuts`: `F1OpensTheKeyboardShortcutsWindow`
 
 ### StressPanel.cpp
 
-- [ ] `BeginCombo` `Instances` (line 297): none
-- [ ] `Checkbox` `Orbit` (line 317): none
-- [ ] `Checkbox` `Run` (line 320): none
-- [ ] `RadioButton` `Map` (line 323): none
-- [ ] `RadioButton` `3D` (line 326): none
-- [ ] `Checkbox` `Viewport` (line 329): none
-- [ ] `Begin` `Renderer Stress` (line 385): none
+- [ ] `BeginCombo` `Instances`: none
+- [ ] `Checkbox` `Orbit`: none
+- [ ] `Checkbox` `Run`: none
+- [ ] `RadioButton` `Map`: none
+- [ ] `RadioButton` `3D`: none
+- [ ] `Checkbox` `Viewport`: none
+- [ ] `Begin` `Renderer Stress`: none
 
 ### Workspace.cpp
 
-- [ ] `MenuItem` `Tooltips` (line 782): none
-- [ ] `MenuItem` `Performance` (line 797): none
-- [ ] `MenuItem` `Performance HUD` (line 804): none
-- [ ] `BeginMenu` `Autosave` (line 924): none
-- [ ] `BeginMenu` `Open recent` (line 952): none
-- [ ] `BeginMenu` `Bundled Examples` (line 1039): none
-- [ ] `BeginMenu` `File` (line 1060): none
-- [ ] `MenuItem` `Quit` (line 1079): none
-- [ ] `BeginMenu` `Edit` (line 1098): none
-- [ ] `BeginMenu` `View` (line 1177): none
-- [ ] `MenuItem` `Minimap` (line 1193): none
-- [ ] `MenuItem` `Grid` (line 1205): none
-- [ ] `MenuItem` `Zoom controls and status` (line 1217): none
-- [ ] `BeginMenu` `Node` (line 1244): none
-- [ ] `BeginMenu` `Help` (line 1271): none
-- [ ] `MenuItem` `Command palette...` (line 1273): none
-- [ ] `BeginMenu` `Tours` (line 1283): none
-- [ ] `TreeNodeEx` `(dynamic)` (line 1520): Library category header, collapsible; none
-- [ ] `Selectable` `##kind` (line 1548): none
-- [ ] `Begin` `Library` (line 1587): none
-- [ ] `DragFloat` `##v` (line 1702): none
-- [ ] `BeginPopupContextItem` `(dynamic)` (line 1715): Inspector field context menu; none
-- [ ] `MenuItem` `(dynamic)` (line 1720): Inspector field context menu, reset one component; none
-- [ ] `MenuItem` `Reset to default` (line 1727): none
-- [ ] `ColorEdit3` `##c` (line 1747): none
-- [ ] `Checkbox` `##b` (line 1772): none
-- [ ] `DragInt` `##i` (line 1787): none
-- [ ] `DragFloat` `##f` (line 1803): none
-- [ ] `CollapsingHeader` `Node` (line 1948): none
-- [ ] `Checkbox` `Thumbnail` (line 1965): none
-- [ ] `Checkbox` `Bypass` (line 1973): none
-- [ ] `Checkbox` `Preview this` (line 1981): none
-- [ ] `CollapsingHeader` `Inputs` (line 2002): none
-- [x] `Button` `Reset all inputs` (line 2035): `Reset all inputs restores every changed input as one undo step` (SelfTest.cpp)
-- [ ] `CollapsingHeader` `Outputs` (line 2056): none
-- [ ] `Begin` `Inspector` (line 2094): none
-- [ ] `Begin` `Viewport` (line 2337): none
-- [ ] `InvisibleButton` `##viewport_input` (line 2380): Viewport panel mouse input; none
-- [ ] `Begin` `Log` (line 2394): none
-- [ ] `SmallButton` `Clear` (line 2401): none
-- [ ] `MenuItem` `(dynamic)` (line 2638): graph value-field context menu, reset one component (tooltip "Put this component back to the default of its node type."); none
-- [x] `MenuItem` `Reset to default` (line 2643): `right-click on a field resets it from the menu` (SelfTest.cpp)
-- [ ] `MenuItem` `Reset all inputs` (line 2655): none
-- [ ] `MenuItem` `Add node...` (line 2723): none
-- [ ] `MenuItem` `Bypass` (line 2740): none
-- [ ] `MenuItem` `Frame selection` (line 2748): none
-- [ ] `MenuItem` `Preview this node` (line 2756): none
-- [ ] `MenuItem` `Cut` (line 2768): none
-- [ ] `MenuItem` `Copy` (line 2776): none
-- [ ] `MenuItem` `Paste` (line 2784): none
-- [ ] `MenuItem` `Duplicate` (line 2792): none
-- [ ] `MenuItem` `Delete` (line 2800): none
-- [ ] `MenuItem` `Delete and reconnect` (line 2808): none
-- [ ] `Begin` `Graph` (line 2822): the node canvas window; none
-- [ ] `Begin` `##add_node_search` (line 3122): none
-- [ ] `Begin` `Preferences` (line 3185): none
-- [ ] `Checkbox` `Idle power-save (15 FPS when idle)` (line 3192): none
-- [ ] `Checkbox` `Performance HUD` (line 3199): none
-- [ ] `SliderFloat` `##ui_scale` (line 3212): none
-- [ ] `Button` `Reset` (line 3223): none
-- [ ] `InputInt` `Autosave (seconds, 0 = off)` (line 3233): Preferences, typed or +/- step; none
-- [ ] `Begin` `##command_palette` (line 3386): none
-- [ ] `Begin` `History` (line 3706): none
-- [ ] `BeginPopupModal` `Start the tour?` (line 3896): modal frame, its three buttons have rows above; none
-- [ ] `Button` `Save first` (line 3903): none
-- [ ] `Button` `Discard and start` (line 3915): none
-- [ ] `Button` `Cancel` (line 3925): none
-- [ ] `Button` `Return to the tour` (line 3982): none
-- [ ] `Button` `Back` (line 3995): none
-- [ ] `Button` `Start` (line 4007): tour player, one call: the label switches between Start and Next; none
-- [ ] `Begin` `Tour` (line 4078): none
-- [ ] `Button` `Cancel the tour` (line 4088): none
-- [ ] `Button` `Close` (line 4109): tour player, one call: the label switches between Stop and Close; none
-- [ ] `BeginPopupModal` `Unsaved changes` (line 4203): modal frame (title is a constant), its Save, Discard and Cancel buttons have rows above; none
-- [ ] `Button` `Save` (line 4244): none
-- [ ] `Button` `Discard` (line 4253): none
-- [ ] `Button` `Cancel` (line 4260): none
-- [ ] `BeginPopupModal` `Recover last session` (line 4294): modal frame (title is a constant), its Recover and Discard buttons have rows above; none
-- [ ] `Button` `Recover` (line 4306): none
-- [ ] `Button` `Discard` (line 4310): none
-- [ ] `Selectable` `##path` (line 4623): none
+- [ ] `MenuItem` `Tooltips`: none
+- [ ] `MenuItem` `Performance`: none
+- [ ] `MenuItem` `Performance HUD`: none
+- [ ] `BeginMenu` `Autosave`: none
+- [ ] `BeginMenu` `Open recent`: none
+- [ ] `BeginMenu` `Bundled Examples`: none
+- [ ] `BeginMenu` `File`: none
+- [ ] `MenuItem` `Quit`: none
+- [ ] `BeginMenu` `Edit`: none
+- [ ] `BeginMenu` `View`: none
+- [ ] `MenuItem` `Minimap`: none
+- [ ] `MenuItem` `Grid`: none
+- [ ] `MenuItem` `Zoom controls and status`: none
+- [ ] `BeginMenu` `Node`: none
+- [ ] `BeginMenu` `Help`: none
+- [ ] `MenuItem` `Command palette...`: none
+- [ ] `BeginMenu` `Tours`: none
+- [ ] `TreeNodeEx` `(dynamic)`: Library category header, collapsible; none
+- [ ] `Selectable` `##kind`: none
+- [ ] `Begin` `Library`: none
+- [ ] `DragFloat` `##v`: none
+- [ ] `BeginPopupContextItem` `(dynamic)`: Inspector field context menu; none
+- [ ] `MenuItem` `(dynamic)`: Inspector field context menu, reset one component; none
+- [ ] `MenuItem` `Reset to default`: none
+- [ ] `ColorEdit3` `##c`: none
+- [ ] `Checkbox` `##b`: none
+- [ ] `DragInt` `##i`: none
+- [ ] `DragFloat` `##f`: none
+- [ ] `CollapsingHeader` `Node`: none
+- [ ] `Checkbox` `Thumbnail`: none
+- [ ] `Checkbox` `Bypass`: none
+- [ ] `Checkbox` `Preview this`: none
+- [ ] `CollapsingHeader` `Inputs`: none
+- [x] `Button` `Reset all inputs`: `Reset all inputs restores every changed input as one undo step` (SelfTest.cpp)
+- [ ] `CollapsingHeader` `Outputs`: none
+- [ ] `Begin` `Inspector`: none
+- [ ] `Begin` `Viewport`: none
+- [ ] `InvisibleButton` `##viewport_input`: Viewport panel mouse input; none
+- [ ] `Begin` `Log`: none
+- [ ] `SmallButton` `Clear`: none
+- [ ] `MenuItem` `(dynamic)`: graph value-field context menu, reset one component (tooltip "Put this component back to the default of its node type."); none
+- [x] `MenuItem` `Reset to default`: `right-click on a field resets it from the menu` (SelfTest.cpp)
+- [ ] `MenuItem` `Reset all inputs`: none
+- [ ] `MenuItem` `Add node...`: none
+- [ ] `MenuItem` `Bypass`: none
+- [ ] `MenuItem` `Frame selection`: none
+- [ ] `MenuItem` `Preview this node`: none
+- [ ] `MenuItem` `Cut`: none
+- [ ] `MenuItem` `Copy`: none
+- [ ] `MenuItem` `Paste`: none
+- [ ] `MenuItem` `Duplicate`: none
+- [ ] `MenuItem` `Delete`: none
+- [ ] `MenuItem` `Delete and reconnect`: none
+- [ ] `Begin` `Graph`: the node canvas window; none
+- [ ] `Begin` `##add_node_search`: none
+- [ ] `Begin` `Preferences`: none
+- [ ] `Checkbox` `Idle power-save (15 FPS when idle)`: none
+- [ ] `Checkbox` `Performance HUD`: none
+- [ ] `SliderFloat` `##ui_scale`: none
+- [ ] `Button` `Reset`: none
+- [ ] `InputInt` `Autosave (seconds, 0 = off)`: Preferences, typed or +/- step; none
+- [ ] `Begin` `##command_palette`: none
+- [ ] `Begin` `History`: none
+- [ ] `BeginPopupModal` `Start the tour?`: modal frame, its three buttons have rows above; none
+- [ ] `Button` `Save first`: none
+- [ ] `Button` `Discard and start`: none
+- [ ] `Button` `Cancel`: none
+- [ ] `Button` `Return to the tour`: none
+- [ ] `Button` `Back`: none
+- [ ] `Button` `Start`: tour player, one call: the label switches between Start and Next; none
+- [ ] `Begin` `Tour`: none
+- [ ] `Button` `Cancel the tour`: none
+- [ ] `Button` `Close`: tour player, one call: the label switches between Stop and Close; none
+- [ ] `BeginPopupModal` `Unsaved changes`: modal frame (title is a constant), its Save, Discard and Cancel buttons have rows above; none
+- [ ] `Button` `Save`: none
+- [ ] `Button` `Discard`: none
+- [ ] `Button` `Cancel`: none
+- [ ] `BeginPopupModal` `Recover last session`: modal frame (title is a constant), its Recover and Discard buttons have rows above; none
+- [ ] `Button` `Recover`: none
+- [ ] `Button` `Discard`: none
+- [ ] `Selectable` `##path`: none
 
 ### CanvasDraw.cpp (Source/UI)
 
-- [ ] `ColorPicker3` `##color` (line 3042): colour picker popup of a card swatch: none
-- [ ] `InvisibleButton` `##node_canvas` (line 3205): canvas hit area, every canvas gesture starts here: none
+- [ ] `ColorPicker3` `##color`: colour picker popup of a card swatch: none
+- [ ] `InvisibleButton` `##node_canvas`: canvas hit area, every canvas gesture starts here: none
 
 ### Inspector.cpp (Source/UI)
 
-- [ ] `DragScalar` `##v` (line 278): reflected integer field (Outliner record: Model Instance, Source Node): none
-- [ ] `DragFloat` `##v` (line 1702): reflected float field (`NodeSettings` Width): none
-- [ ] `DragScalarN` `##v` (line 389): reflected float array (Outliner Position, Rotation, Scale): none
-- [ ] `TreeNodeEx` `(dynamic)` (line 586): reflected group header (Local transform of the Outliner record): none
+- [ ] `DragScalar` `##v`: reflected integer field (Outliner record: Model Instance, Source Node): none
+- [ ] `DragFloat` `##v`: reflected float field (`NodeSettings` Width): none
+- [ ] `DragScalarN` `##v`: reflected float array (Outliner Position, Rotation, Scale): none
+- [ ] `TreeNodeEx` `(dynamic)`: reflected group header (Local transform of the Outliner record): none
 
 ## Listed gestures and shortcuts
 
@@ -414,5 +437,5 @@ A tour is a `.tour.json` file ([Docs/WRITING_TOURS.md](WRITING_TOURS.md) has the
 - [ ] Library: filter (`##library_filter`): none
 - [ ] Add-node search: query (`##q`) and each result (`##hit`): query and Enter covered by `search: type a query and press Enter to add a node` (SelfTest.cpp); clicking results is not covered.
 - [ ] Command palette: query (`##pq`) and each result (`##cmd`): query and Enter covered by `palette: type Toggle grid and press Enter to change the grid` (SelfTest.cpp); clicking results is not covered.
-- [ ] Inspector (`Source/UI/Inspector.cpp`): enum combo `##v` (line 314) and boolean checkbox `##v` (line 349): none
-- [x] Canvas value field (`Source/UI/CanvasDraw.cpp`): text entry `##value` (line 3024): `double-click on a number types a value, Enter commits it` (SelfTest.cpp)
+- [ ] Inspector (`Source/UI/Inspector.cpp`): enum combo `##v` and boolean checkbox `##v`: none
+- [x] Canvas value field (`Source/UI/CanvasDraw.cpp`): text entry `##value`: `double-click on a number types a value, Enter commits it` (SelfTest.cpp)

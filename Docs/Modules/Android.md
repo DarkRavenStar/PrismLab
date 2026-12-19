@@ -1,5 +1,8 @@
 # Android
 
+This page explains how the editor is built, run and tested on Android, and how touch input maps to the canvas.
+Read it before you build an APK or change touch handling.
+
 PrismLab on Android is the same editor source (`Source/Editor/main.cpp`) built as `libmain.so` and started by SDL3's Java host.
 The Java/Gradle project is generated, disposable and ignored: `build/android-host/<abi>/org.prismlab.editor/`.
 Everything is driven by [Tools/android.py](../../Tools/android.py).
@@ -47,6 +50,7 @@ It builds the editor as `libmain.so` and skips the CLI and the tests.
 ## Discovery
 
 Environment variable first, then the `.tooling` folder next to the repository, then the usual install folders:
+
 - `ANDROID_HOME` or `ANDROID_SDK_ROOT`
 - `ANDROID_NDK_HOME`
 - `JAVA_HOME`: JDK 17 or 21. Eclipse Adoptium is scanned.
@@ -57,13 +61,17 @@ The scripts download nothing. If Gradle needs a plugin that is not in the cache,
 
 ## Test status
 
-| What | Status | How to check |
-|---|---|---|
-| x86_64 APK builds | builds | `Tools/android.py build` exit 0 |
-| Starts on the Android 16 (API 36) x86_64 emulator, renders 3 frames | emulator | `build/android-logs/logcat-x86_64.txt`: SDL lines, `libSDL3.so` loaded, `rendered 3 frames: video driver android, renderer opengles2`, process alive |
-| `prismlab_render` render-only APK on the x86_64 emulator, Vulkan | emulator: images compared with the goldens | `Tools/android.py render`; results and limits are in [PLATFORM_STATUS.md](../PLATFORM_STATUS.md) |
-| arm64-v8a, translated on the API 36 x86_64 emulator | emulator: editor run and golden images | commands and results in [PLATFORM_STATUS.md](../PLATFORM_STATUS.md) |
-| Pixel 6 Pro, Android 16, arm64-v8a | device: the editor on native Vulkan | commands, frame times and limits in [PLATFORM_STATUS.md](../PLATFORM_STATUS.md) |
+- **The x86_64 APK builds.**
+  Check: `python -I Tools/android.py build` exits with 0.
+- **The editor starts on the Android 16 (API 36) x86_64 emulator and renders 3 frames.**
+  Check `build/android-logs/logcat-x86_64.txt` for the SDL lines, `libSDL3.so` loaded, `rendered 3 frames: video driver android, renderer opengles2`, and a live process.
+- **The `prismlab_render` render-only APK runs on the x86_64 emulator with Vulkan, and its images are compared with the goldens.**
+  Check: `python -I Tools/android.py render`.
+  Results and limits are in [PLATFORM_STATUS.md](../PLATFORM_STATUS.md).
+- **arm64-v8a, translated on the API 36 x86_64 emulator: editor run and golden images.**
+  Commands and results are in [PLATFORM_STATUS.md](../PLATFORM_STATUS.md).
+- **Pixel 6 Pro, Android 16, arm64-v8a: the editor runs on native Vulkan on the device.**
+  Commands, frame times and limits are in [PLATFORM_STATUS.md](../PLATFORM_STATUS.md).
 
 `Tools/android.py` starts the virtual device (AVD) given with `--avd NAME`, or else one whose image runs the chosen ABI.
 The emulator results above are from API 36 x86_64 images, although the baseline is API 29: no API 29 image has been run.

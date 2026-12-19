@@ -1,11 +1,12 @@
 # Source/UI
 
-Theme, semantic colours, fonts and the zoomable node canvas on Dear ImGui, plus a text renderer that stays sharp at every zoom level.
+This page explains `Source/UI`: the theme, semantic colours, fonts, the zoomable node canvas on Dear ImGui, the reflected inspector, and a text renderer that stays sharp at every zoom level.
+Read it to draw a canvas or inspector panel, or to change how text is rendered.
 
-| Target | What | Needs |
-|---|---|---|
-| `engine::ui_text` | MSDF glyph atlas, text layout, text style, CPU reference of the text shader | `engine::core`, `engine::reflect`, `engine::jobs` (private) |
-| `engine::ui` | `Theme`, `Canvas`, `CanvasDraw`, `Inspector`, `Tooltip`, `ValueDrag`, the Dear ImGui text adapter | `engine::ui_text`, `engine::profile`, a target named `imgui` (`ENGINE_BUILD_UI=ON`) |
+The two targets are:
+
+- **`engine::ui_text`**: MSDF glyph atlas, text layout, text style, CPU reference of the text shader. Needs: `engine::core`, `engine::reflect`, `engine::jobs` (private).
+- **`engine::ui`**: `Theme`, `Canvas`, `CanvasDraw`, `Inspector`, `Tooltip`, `ValueDrag`, the Dear ImGui text adapter. Needs: `engine::ui_text`, `engine::profile`, a target named `imgui` (`ENGINE_BUILD_UI=ON`).
 
 The canvas draws node titles, socket names, values and previews at every zoom, including the 10 percent minimum.
 Off-screen nodes and links are culled.
@@ -141,6 +142,7 @@ See [Docs/THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
 
 Outline sources: `FontSettings::m_OutlineBackend` picks `FREETYPE` (default) or `STB_TRUETYPE`.
 Both give the same atlas for TrueType fonts (test `FreeTypeAndStbGiveTheSameAtlas`):
+
 - cell sizes are within one texel
 - advances and kerning pair counts are equal
 - the rendered line differs by well under one grey level

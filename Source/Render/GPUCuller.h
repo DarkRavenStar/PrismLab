@@ -167,6 +167,9 @@ namespace render
 		u32 m_RecordCapacity = 0; // rows
 		u32 m_MeshSlotCount = 0;
 		u32 m_BucketCount = 0; // GPUCullBucketCount(m_MeshSlotCount)
+		// The buckets whose mesh has that level (CountDrawableBuckets of the packed mesh records, counted when the meshes change):
+		// the most draws the compaction can write, so the most an indirect draw without a count buffer has to issue.
+		u32 m_DrawableBucketCount = 0;
 		u32 m_RowCount = 0; // rows uploaded
 		// The view the level of detail is chosen for: the target height in pixels (set by the renderer each frame) and the largest
 		// error in pixels a simplified level may show (0 = always the full mesh).
@@ -251,6 +254,14 @@ namespace render
 
 	// Byte offset of the GPU-written draw count inside an output set's m_State (the count buffer of DrawIndexedIndirectCount).
 	u32 GPUCullDrawCountOffset(const GPUCuller& culler);
+
+	// The (level, mesh slot) buckets that can hold rows: per valid mesh record its full mesh and its simplified levels (at most
+	// MAX_GPU_LOD_COUNT - 1). Free slots and levels a mesh does not have count nothing.
+	// It is the maxDrawCount of one phase's DrawIndexedIndirectCount: the compaction writes the non-empty buckets' draws first,
+	// so the buckets that exist bound the draws. With the count tier the GPU-written count stops earlier; without it (SDL GPU,
+	// or a device with one draw per indirect call such as Mali-G78) this many draws are issued, the empty ones with zero
+	// instances, in as many calls as the device's limit on draws per call needs.
+	u32 CountDrawableBuckets(const MeshRecordGPU* records, u32 recordCount);
 
 	// What a readback of the result contains (tests, statistics).
 	struct GPUCullReadback

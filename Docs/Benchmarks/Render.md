@@ -1,5 +1,9 @@
 # Renderer benchmarks
 
+This page is for anyone who changes the renderer and wants the measured cost of frame preparation, culling, GPU frames and the two backends.
+The first sections measure the CPU side (what is measured, CPU, memory per row); the later ones the GPU: frames, golden image, GPU-driven culling, Hi-Z, particles, native Vulkan against SDL GPU, planned barriers, and the model viewer.
+How to reproduce is in the paragraph below.
+
 Measured on 2026-11-01 with MSVC 19.40 in Release (`/O2`).
 The machine has an Intel Core i7-14700KF with 28 logical processors, an NVIDIA GeForce RTX 4070 and Windows 11.
 Nothing else was running.

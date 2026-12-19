@@ -1,6 +1,17 @@
 # metagen benchmarks
 
-Two measured sets, newest first. Neither replaces the other: the machine, compiler and corpus differ, and both stay as facts.
+This page is for anyone who changes metagen or its CMake batching and wants to know what a run costs and where the time goes.
+It holds two measured sets, newest first.
+Neither replaces the other: the machine, compiler and corpus differ, and both stay as facts.
+
+Summary of the newest set (2000 synthetic headers, 7031.0 KB, Release, one machine):
+
+- A cold run, with no cache and no outputs, takes 1732.07 ms.
+- A warm run, where size and time hit the cache, takes about 175 to 182 ms.
+- Compare scales from 748.05 ms on 1 thread to 225.53 ms on 28 threads; writing stops improving at about 8 threads.
+- Of the single-thread stages, emit takes 171.27 ms of the 254.75 ms total.
+
+How metagen works: [HOW_IT_WORKS.md](HOW_IT_WORKS.md). Usage: [README.md](README.md).
 
 ## Measured 2026-12-18
 

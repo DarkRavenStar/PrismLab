@@ -1,5 +1,8 @@
 # Source/Material: the material compiler
 
+This page explains `Source/Material`, which turns a material node graph into an optimised IR and then into HLSL, with a CPU interpreter as the reference.
+Read it to add a node kind, compile a material, or change shader compilation and MaterialX import and export.
+
 Target `prismlab::material` has the namespace `material::`.
 It is built for every preset.
 The tests and the benchmark need metagen, so they build only on the host.
@@ -15,10 +18,13 @@ engine::graph Graph + SocketDefaults --Lower--> IR (SSA, SOA) --Optimize (fold, 
 ## Node catalogue (data)
 
 [Nodes/material_nodes.meta](../../Source/Material/Nodes/material_nodes.meta): 34 node kinds as `@node` records (sockets, types, defaults, IR op, HLSL and CPU function names), compiled in by `metagen_target(prismlab_material TABLES ...)`.
+Three functions use it:
+
 - `material::RegisterNodeRecords(registry)` adds the records.
 - `material::BuildNodeCatalog(registry, catalogue, &errors)` turns them into SOA rows. Each bad record gives one error line.
 - `material::FindNodeType(catalogue, "MixColor")` gives the row, which is the graph node's `m_Type`.
-Types:
+
+The node kinds are:
 
 - Value, RGB, TextureCoordinate, GeometryNormal, ViewDirection.
 - Add, Subtract, Multiply, Divide, Power, Clamp, Mix, MixColor, MultiplyColor.
@@ -192,6 +198,7 @@ A `boolean` input reads `true` as 1 and `false` as 0.
 On export, a node kind without a mapping gives a warning, and the written document is validated by the library (a validation message is a warning).
 On import, an unsupported node, input or value gives a warning that names it. The input it fed stays at its default.
 These are warnings too:
+
 - an input of an imported node that no import step reads (an image's `default` or `layer`, a third input on a two-input node, a `surfacematerial`'s `displacementshader`); an input with neither a value nor a connection says nothing and is not listed;
 - an `output` name the source node does not have;
 - a `prismlab-slot-<n>` file past the last slot (slot 3 is used);

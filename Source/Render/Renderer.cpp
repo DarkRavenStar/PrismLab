@@ -1117,15 +1117,10 @@ namespace
 
 		if (gpuOutputs != nullptr)
 		{
-			// One indexed indirect draw per non-empty mesh slot; with the indirect-count tier the GPU-written count bounds the
-			// draws, otherwise every slot is drawn (empty ones carry zero instances).
-			// bounded by the device's limit on draws per indirect call; a limit of 1 means the backend loops one draw per
-			// bucket itself, so the full bucket count must reach it
-			const bool hasMultiDraw = device.m_Capabilities.m_MaxDrawIndirectCount > 1;
-			const u32 limitedDrawCount =
-				std::min(renderer.m_GpuCuller.m_BucketCount, device.m_Capabilities.m_MaxDrawIndirectCount);
-
-			const u32 maxDrawCount = hasMultiDraw ? limitedDrawCount : renderer.m_GpuCuller.m_BucketCount;
+			// One indexed indirect draw per non-empty (level, mesh) bucket; with the indirect-count tier the GPU-written count
+			// bounds the draws, otherwise every bucket that exists is drawn (empty ones carry zero instances).
+			// The backend splits the draws into calls the device's limit allows.
+			const u32 maxDrawCount = renderer.m_GpuCuller.m_DrawableBucketCount;
 			render::DrawIndexedIndirectCount
 			(
 				device,

@@ -1,5 +1,8 @@
 # Layout rules of the coding standard
 
+This page is for anyone who wants to know which formatter options produce the layout of the coding standard, and which layout needs `codeformat` because clang-format cannot do it.
+The rules themselves are in [README.md](README.md).
+
 [CodingStandard.h](CodingStandard.h) and [CodingStandard.cpp](CodingStandard.cpp) show the layout this configuration produces.
 The folder `Tools/Style/Standard` holds the formatter configuration that produces it: [.clang-format](../../Tools/Style/Standard/.clang-format) and [.codeformat](../../Tools/Style/Standard/.codeformat).
 The root `.clang-format` (a copy of [Tools/Style/.clang-format](../../Tools/Style/.clang-format)) is the current layout; `Tools/Style/Standard` holds the older one, indented with spaces.
@@ -23,7 +26,7 @@ Both files share these settings:
 - pointers aligned left
 - designated-initializer blocks and matrix rows kept by their trailing commas
 
-`FixNamespaceComments` writes `}  // namespace x` with two spaces before the comment.
+In `Tools/Style/Standard`, `FixNamespaceComments` is on and writes `}  // namespace x` with two spaces before the comment; the root file turns it off.
 
 ## Layout that needs codeformat
 

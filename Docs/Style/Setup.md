@@ -1,4 +1,9 @@
-# Tools/Style
+# Style setup: clang-format and codeformat options
+
+This page is for anyone who changes the formatter configuration or wants to know what each option does.
+Summary: `Tools/Style` holds the source of truth for `.clang-format` and `.codeformat`; `python -I Tools/Style/sync.py` copies them to the repository root; run order is `clang-format`, then `codeformat`.
+
+Contents: [options](#options), [what codeformat adds](#what-codeformat-adds), [what nothing enforces](#what-nothing-enforces), [test](#test).
 
 `Tools/Style/.clang-format` is the machine-readable half of the code style in `Docs/Style/README.md`.
 It targets clang-format 19.1.5.
@@ -33,13 +38,17 @@ Run `python -I Tools/Style/sync.py` to update them.
 | `ReflowComments: false`, `AlignTrailingComments: Leave` | comments are never touched |
 | `IndentCaseLabels: false`, `AccessModifierOffset: -4`, `BreakTemplateDeclarations: Yes`, `BreakAfterAttributes: Never`, `RequiresClausePosition: OwnLine`, `IndentRequiresClause: true` | layout details of the project style |
 
-clang-format cannot do these; codeformat does, as set in `.codeformat`:
+## What codeformat adds
+
+clang-format cannot do these; codeformat does, as set in `.codeformat`.
+Each key is explained in the [formatter documentation](../CodeFormat/Formatter.md).
 
 | Key | Layout |
 |---|---|
 | `ParenOwnLine`, `ParenOwnLineMinArguments: 0` | `(` on its own line for a multi-line call, declaration or macro |
 | `TrailingComma` | a comma after the last element of a multi-line braced list |
 | `BraceOwnLine` | `{` of a multi-line initializer after `=` or `return` on its own line |
+| `WrappedList` | a braced initializer list that spans several lines is laid out as `{` on its own line, one element per line with a trailing comma, and `}` on its own line |
 | `ExpandInitializer` | a one-line designated initializer with three or more fields, a one-line list that holds a braced list and a 4 x 4 matrix are expanded |
 | `RequiresBraceOwnLine` | the braces of a requires-expression on their own lines |
 | `ConstructorEmptyBody` | an empty constructor body after two or more initializers is `{` / `}` on own lines; after one initializer ` {}` |
@@ -53,6 +62,8 @@ clang-format cannot do these; codeformat does, as set in `.codeformat`:
 | `BlankBetweenDeclarations` | a blank line between adjacent function declarations in a header |
 | `BlankBeforeFinalReturn` | a blank line above the `return` that ends a block of two or more statements |
 | `BlankBeforeBlocks` | a blank line above an `if` / `for` / `while` / `switch` / `try` / `do` that follows a statement in the same block |
+
+## What nothing enforces
 
 Neither tool enforces these (some are left to the author on purpose):
 

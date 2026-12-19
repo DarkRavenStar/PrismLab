@@ -1,5 +1,8 @@
 # Source/Scene benchmarks
 
+This page is for anyone who changes the scene tables or the transform propagation and wants the cost per node count, worker count and tree shape.
+It says how to run the benchmark first, then gives the measured numbers.
+
 `prismlab_scene_propagation_bench` ([Bench/SceneBench.cpp](../../Source/Scene/Bench/SceneBench.cpp)) is not a CTest entry.
 It measures the transform propagation of the scene tables at 10 000, 100 000 and 1 000 000 nodes.
 Machine and build:

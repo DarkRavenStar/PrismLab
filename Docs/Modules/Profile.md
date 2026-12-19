@@ -1,6 +1,7 @@
 # engine::profile
 
-The profiler API of the engine and the app: zones, frame marks and plots.
+This page explains `Source/Profile`, the profiler API of the engine and the app: zones, frame marks and plots.
+Read it to time a piece of code, view a run in Tracy, or collect zone statistics in a test.
 Code says what to time with three macros; two receivers sit behind them.
 
 - [Tracy](https://github.com/wolfpld/tracy) is the profiler you look at.
