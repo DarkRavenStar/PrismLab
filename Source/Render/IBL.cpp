@@ -883,7 +883,8 @@ namespace render
 
 		if (!isDecoded)
 		{
-			CORE_LOG_ERROR("render: cannot read the environment %s (Radiance .hdr or OpenEXR)", path);
+			const unsigned long long pixelLimit = MAX_DECODED_IMAGE_PIXELS;
+			CORE_LOG_ERROR("render: cannot read the environment %s (.hdr or .exr, at most %llu pixels)", path, pixelLimit);
 
 			return false;
 		}

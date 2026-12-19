@@ -149,7 +149,15 @@ namespace render
 
 		width = static_cast<u32>(w);
 		height = static_cast<u32>(h);
-		rgb.assign(pixels, pixels + static_cast<size_t>(w) * static_cast<size_t>(h) * 3);
+		const size_t valueCount = static_cast<size_t>(w) * static_cast<size_t>(h) * 3;
+		rgb.resize(valueCount);
+
+		// RGBE exponents reach about 1e38, far past a half float: clamp like the EXR decode does
+		for (size_t i = 0; i < valueCount; ++i)
+		{
+			rgb[i] = SanitizeEnvironmentTexel(pixels[i]);
+		}
+
 		stbi_image_free(pixels);
 
 		return true;

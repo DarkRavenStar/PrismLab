@@ -159,8 +159,9 @@ namespace editor
 		// replaces frame.m_Title.
 		void AddStoredFrame(const ui::FrameRow& frame, const std::string& title);
 
-		// Problems found when the document was built from mock rows: links that could not be added plus the issues that
-		// graph::Validate reports. 0 for a sound scene; a demo scene with a bad link is a mistake of its builder.
+		// Problems found when the document was built: links that could not be added (from mock rows, or by a material
+		// scene's ConnectByName) plus the issues that graph::Validate reports for mock rows. 0 for a sound scene; a demo
+		// scene with a bad link is a mistake of its builder.
 		u32 LoadIssueCount() const
 		{
 			return m_LoadIssueCount;

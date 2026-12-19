@@ -2291,7 +2291,7 @@ namespace
 		FIT,
 	};
 
-	void DrawOverlayButton(const Painter& painter, const ui::Rect& rect, OverlayButtonType nodeType, bool isHovered)
+	void DrawOverlayButton(const Painter& painter, const ui::Rect& rect, OverlayButtonType buttonType, bool isHovered)
 	{
 		const ImVec2 a = ToImVec2(rect.min);
 		const ImVec2 b = ToImVec2(rect.max);
@@ -2311,13 +2311,13 @@ namespace
 		const f32 iconHalfSize = painter.Px(OVERLAY_ICON_HALF_SIZE);
 		const f32 iconThickness = painter.Px(OVERLAY_ICON_THICKNESS);
 
-		if (nodeType == OverlayButtonType::ZOOM_IN ||
-			nodeType == OverlayButtonType::ZOOM_OUT) // plus, minus
+		if (buttonType == OverlayButtonType::ZOOM_IN ||
+			buttonType == OverlayButtonType::ZOOM_OUT) // plus, minus
 		{
 			painter.m_DrawList
 				->AddLine(ImVec2(c.x - iconHalfSize, c.y), ImVec2(c.x + iconHalfSize, c.y), iconColor, iconThickness);
 
-			if (nodeType == OverlayButtonType::ZOOM_IN)
+			if (buttonType == OverlayButtonType::ZOOM_IN)
 			{
 				painter.m_DrawList
 					->AddLine(ImVec2(c.x, c.y - iconHalfSize), ImVec2(c.x, c.y + iconHalfSize), iconColor, iconThickness);
@@ -4350,7 +4350,7 @@ namespace
 		drawList->PopClipRect();
 	}
 
-	// The tooltip of a hovered socket: its type, name, type and how to unlink it.
+	// The tooltip of a hovered socket: its type, name, shape (uniform, resource or varying) and how to unlink it.
 	void ShowSocketTooltip(const ui::CanvasState& canvasState, const ui::GraphView& graphView)
 	{
 		CORE_ASSERT(canvasState.m_HoveredSocket < graphView.m_Sockets.size());

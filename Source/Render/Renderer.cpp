@@ -90,7 +90,6 @@ namespace
 	);
 	static_assert(render::SH_COEFFICIENT_COUNT == BINDLESS_ENVIRONMENT_SH_COUNT);
 
-	constexpr u32 MIN_BUFFER_BYTES = 256; // SDL does not accept empty buffers
 	constexpr u32 VERTEX_STRIDE = sizeof(render::Vertex);
 	constexpr u32 INSTANCE_ROW_STRIDE = sizeof(u32);
 
@@ -767,7 +766,11 @@ namespace
 
 		if (frame.m_UsesBindless)
 		{
-			BindlessFrameConstants bindlessFrame = { .m_Frame = frame.m_FrameConstants };
+			BindlessFrameConstants bindlessFrame =
+			{
+				.m_Frame = frame.m_FrameConstants,
+				.m_Environment = {},
+			};
 
 			if (frame.m_UsesBindlessEnvironment)
 			{

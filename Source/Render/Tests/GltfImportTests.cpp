@@ -1148,6 +1148,23 @@ TEST_CASE("AnimatedShowcaseKeepsTheNodeScaleBelowEachPlacement")
 	render::DestroyStressScene(scene);
 }
 
+TEST_CASE("HDRTexelsBeyondHalfFloatAreClamped")
+{
+	// One RGBE pixel with the largest exponent: 255 * 2^(255 - 136) is about 1.7e38, finite as f32 but far past a half float.
+	const char header[] = "#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 1 +X 1\n";
+	std::vector<u8> file(header, header + sizeof(header) - 1);
+	const u8 pixel[] = { 255, 128, 0, 255 }; // R, G, B, shared exponent
+	file.insert(file.end(), pixel, pixel + sizeof(pixel));
+	u32 width = 0;
+	u32 height = 0;
+	std::vector<f32> rgb;
+	REQUIRE(render::DecodeHDRImage(file.data(), file.size(), width, height, rgb, core::HeapAllocator()));
+	REQUIRE((width == 1 && height == 1 && rgb.size() == 3));
+	CHECK(rgb[0] == render::MAX_ENVIRONMENT_TEXEL);
+	CHECK(rgb[1] == render::MAX_ENVIRONMENT_TEXEL);
+	CHECK(rgb[2] == 0.0f);
+}
+
 TEST_CASE("OversizedHDRIsRejectedBeforePixelAllocation")
 {
 	const char header[] = "#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 16384 +X 16384\n";

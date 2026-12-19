@@ -178,7 +178,7 @@ namespace editor
 			EditScope& operator=(const EditScope&) = delete;
 		};
 
-		// The row changes of an edit, called inside its EditScope. `kindIndex` is a valid index of MockNodeTypes().
+		// The row changes of an edit, called inside its EditScope. `nodeTypeIndex` is a valid index of MockNodeTypes().
 		u32 AppendNode(u32 nodeTypeIndex, ui::Vec2 position);
 
 		// Appends the sockets and the node of `rows`; `typeIndex` is ui::INVALID_INDEX for a reroute. Returns the node.

@@ -1246,6 +1246,9 @@ namespace
 		if (host.m_Window.m_IsNativeVulkan)
 		{
 			editor::AttachEditorGPUWindow(editorGpu, host.m_Window.m_Window);
+			// A headless run's hidden window is never shown, so it does not wait for vsync: FIFO on an unmapped Wayland
+			// surface waits for a frame callback that never comes (the WSLg socket, with no display variables set).
+			const bool shouldDisableVSync = options.m_ShouldDisableFrameLimit || host.m_IsHeadless;
 
 			bool isStarted = editor::EnsureEditorGPU(editorGpu) &&
 				editor::InitVulkanUIHost
@@ -1253,7 +1256,7 @@ namespace
 								 application.m_VulkanUi,
 								 host.m_Window.m_Window,
 								 editorGpu.m_Device,
-								 options.m_ShouldDisableFrameLimit
+								 shouldDisableVSync
 				);
 
 			// A frame sequence copies the swapchain image: a surface that cannot be copied (no TRANSFER_SRC usage, or a

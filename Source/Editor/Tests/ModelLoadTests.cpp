@@ -33,10 +33,12 @@ namespace
 			std::this_thread::yield();
 		}
 
-		gate.m_HasTimedOut.store(!gate.m_IsOpen.load(std::memory_order_acquire), std::memory_order_release);
+		const bool hasTimedOut = !gate.m_IsOpen.load(std::memory_order_acquire);
+		gate.m_HasTimedOut.store(hasTimedOut, std::memory_order_release);
 		gate.m_HasFinished.store(true, std::memory_order_release);
 
-		return gate.m_ShouldSucceed.load(std::memory_order_acquire);
+		// a gate that was never opened fails the import, so a stalled test cannot pass on an import that went on alone
+		return !hasTimedOut && gate.m_ShouldSucceed.load(std::memory_order_acquire);
 	}
 
 	void WaitForImportStart(const ImportGate& gate)
@@ -79,6 +81,7 @@ TEST_CASE("model load update does not wait for a held import")
 	CHECK(load.m_Stage == editor::ModelLoadStage::IMPORTING);
 	gate.m_IsOpen.store(true, std::memory_order_release);
 	editor::ShutdownModelLoad(load, system);
+	CHECK(!gate.m_HasTimedOut.load(std::memory_order_acquire));
 }
 
 TEST_CASE("a newer model load request replaces a held import")
@@ -98,6 +101,7 @@ TEST_CASE("a newer model load request replaces a held import")
 	CHECK(load.m_Stage == editor::ModelLoadStage::READY);
 	CHECK(load.m_Path == "second.gltf");
 	editor::ShutdownModelLoad(load, system);
+	CHECK(!gate.m_HasTimedOut.load(std::memory_order_acquire));
 }
 
 TEST_CASE("model load shutdown waits for its held import")

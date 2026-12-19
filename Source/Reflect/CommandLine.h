@@ -12,7 +12,8 @@
 //   if (!result.m_IsOk) { std::fprintf(stderr, "%s\n", result.m_Error.c_str()); }
 // Flag names: the field name without the `m_` prefix, CamelCase turned into kebab-case ("m_WorkerThreadCount" ->
 // "worker-thread-count"). A nested struct field adds a path segment (--editor.zoom.min=0.5). A bool takes no value
-// (--editor.is-smoke) or true/false/1/0. Both "--flag=value" and "--flag value" are accepted. Enums take a value name
+// (--editor.is-smoke) or true/false/1/0/on/off/yes/no. Both "--flag=value" and "--flag value" are accepted; after a bare
+// bool flag, a next word that reads as a bool is its value, not a positional argument. Enums take a value name
 // (case-insensitive) or a number. Arrays and vectors are not supported (the parse reports it).
 // Who calls it: Source/Editor/main.cpp and Source/Cli/main.cpp (their option structs), tests.
 

@@ -157,7 +157,7 @@ namespace editor
 	{
 		// falls back to "material" when the build has no material catalogue
 		const char* m_Scene = "pbr";
-		const char* m_OpenPanel = ""; // "palette" or "search": open that popup on the first frames
+		const char* m_OpenPanel = ""; // a panel or popup to open on the first frames (the values are listed in AppOptions.h)
 		const char* m_SelectNodes = ""; // comma separated node indices to select on the first frame
 		// frame the view at this zoom (around m_FocusNode, or the middle of the graph)
 		bool m_HasZoom = false;

@@ -3096,13 +3096,13 @@ namespace
 		return count;
 	}
 
-	u32 CountGPUCommands(const ui::CanvasGPUScene& scene, ui::CanvasGPUCommandType nodeType)
+	u32 CountGPUCommands(const ui::CanvasGPUScene& scene, ui::CanvasGPUCommandType commandType)
 	{
 		u32 count = 0;
 
 		for (const ui::CanvasGPUCommand& command : scene.m_Commands)
 		{
-			count += command.m_Type == nodeType ? 1u : 0u;
+			count += command.m_Type == commandType ? 1u : 0u;
 		}
 
 		return count;

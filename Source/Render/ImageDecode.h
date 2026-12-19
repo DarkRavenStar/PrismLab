@@ -14,8 +14,8 @@ namespace render
 	// create (Vulkan maxImageDimension2D on current desktop drivers), so a bigger image could not be used anyway.
 	inline constexpr u32 MAX_DECODED_IMAGE_SIDE = 16384;
 
-	// Largest pixel count a decode accepts: 8192 x 8192, 256 MiB of RGBA8. Model textures decode in parallel, one job per
-	// image, so without a cap a few hundred bytes of PNG header can ask for gigabytes at once.
+	// Largest pixel count a decode accepts: 8192 x 8192 (256 MiB of RGBA8, 768 MiB of float RGB). Model textures decode in
+	// parallel, one job per image, so without a cap a few hundred bytes of PNG header can ask for gigabytes at once.
 	inline constexpr u64 MAX_DECODED_IMAGE_PIXELS = u64{ 8192 } * 8192;
 
 	// Width and height from the header of a PNG, JPEG or Radiance .hdr file, without decoding the pixels; false when the bytes are
@@ -29,8 +29,8 @@ namespace render
 	// MAX_DECODED_IMAGE_PIXELS pixels (checked from the header, before any pixel memory is allocated).
 	bool DecodeLdrImage(const u8* data, u64 size, u32& width, u32& height, std::vector<u8>& rgba, core::Allocator allocator);
 
-	// Linear float RGB (3 floats per pixel, row 0 on top) from a Radiance .hdr file's bytes; false for invalid or oversized
-	// images.
+	// Linear float RGB (3 floats per pixel, row 0 on top) from a Radiance .hdr file's bytes, each value passed through
+	// SanitizeEnvironmentTexel (defined below); false for invalid images or ones with more than MAX_DECODED_IMAGE_PIXELS pixels.
 	bool DecodeHDRImage(const u8* data, u64 size, u32& width, u32& height, std::vector<f32>& rgb, core::Allocator allocator);
 
 	// Largest radiance an environment texel keeps: the largest finite half-float. A larger value (or an infinity) would turn

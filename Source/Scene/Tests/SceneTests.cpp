@@ -7,6 +7,8 @@
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <limits>
 #include <span>
 #include <string>
@@ -855,6 +857,23 @@ namespace
 		}
 	}
 
+	// The path as UTF-8 text, the encoding the scene file functions take (a narrow string is the ANSI code page on Windows).
+	std::string ToUTF8(const std::filesystem::path& path)
+	{
+		const std::u8string text = path.generic_u8string();
+
+		return std::string(reinterpret_cast<const char*>(text.data()), text.size());
+	}
+
+	// The whole file, opened through the path object so a temporary folder with a non-ASCII name opens on Windows too.
+	std::string ReadWholeFile(const std::filesystem::path& path)
+	{
+		std::ifstream file(path, std::ios::binary);
+		REQUIRE(file.is_open());
+
+		return std::string(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
+	}
+
 	u32 CountEntries(const std::filesystem::path& folder)
 	{
 		u32 count = 0;
@@ -877,9 +896,10 @@ TEST_CASE("SceneFilesReportErrorsWithoutAnErrorPointerAndSaveAtomically")
 	scene::CreateNode(scene, { .m_Name = "keep" });
 	const std::filesystem::path folder = platform_test::MakeUniqueTemporaryFolder("prismlab_scene_atomic");
 	REQUIRE(std::filesystem::create_directories(folder));
-	const std::string missing = (folder / "missing.json").generic_string();
-	const std::string missingFolder = (folder / "missing" / "scene.json").generic_string();
-	const std::string path = (folder / "scene.json").generic_string();
+	const std::string missing = ToUTF8(folder / "missing.json");
+	const std::string missingFolder = ToUTF8(folder / "missing" / "scene.json");
+	const std::filesystem::path scenePath = folder / "scene.json";
+	const std::string path = ToUTF8(scenePath);
 	// A null error pointer is allowed: a failure path that writes through it crashes here.
 	CHECK(!scene::LoadSceneFile(scene, registry.m_Registry, missing.c_str(), nullptr));
 	CHECK(!scene::SaveSceneFile(scene, registry.m_Registry, missingFolder.c_str(), nullptr));
@@ -889,20 +909,7 @@ TEST_CASE("SceneFilesReportErrorsWithoutAnErrorPointerAndSaveAtomically")
 
 	// The save goes through a temporary file: when it cannot finish, the old scene file stays as it was.
 	REQUIRE(scene::SaveSceneFile(scene, registry.m_Registry, path.c_str(), &error));
-	std::string saved;
-	{
-		std::FILE* file = std::fopen(path.c_str(), "rb");
-		REQUIRE(file != nullptr);
-		char buffer[4096];
-		size_t count = 0;
-
-		while ((count = std::fread(buffer, 1, sizeof(buffer), file)) > 0)
-		{
-			saved.append(buffer, count);
-		}
-
-		std::fclose(file);
-	}
+	const std::string saved = ReadWholeFile(scenePath);
 	scene::CreateNode(scene, { .m_Name = "second" });
 
 	if (!CanBlockSaves())
@@ -914,24 +921,11 @@ TEST_CASE("SceneFilesReportErrorsWithoutAnErrorPointerAndSaveAtomically")
 		return;
 	}
 
-	SetSaveBlocked(path, true);
+	SetSaveBlocked(scenePath, true);
 	CHECK(!scene::SaveSceneFile(scene, registry.m_Registry, path.c_str(), &error));
-	std::string after;
-	{
-		std::FILE* file = std::fopen(path.c_str(), "rb");
-		REQUIRE(file != nullptr);
-		char buffer[4096];
-		size_t count = 0;
-
-		while ((count = std::fread(buffer, 1, sizeof(buffer), file)) > 0)
-		{
-			after.append(buffer, count);
-		}
-
-		std::fclose(file);
-	}
+	const std::string after = ReadWholeFile(scenePath);
 	CHECK(after == saved);
-	SetSaveBlocked(path, false);
+	SetSaveBlocked(scenePath, false);
 	RemoveTemporaryFiles(folder);
 
 	REQUIRE(scene::SaveSceneFile(scene, registry.m_Registry, path.c_str(), &error));

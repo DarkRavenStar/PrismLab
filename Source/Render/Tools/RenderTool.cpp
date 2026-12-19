@@ -231,10 +231,12 @@ namespace
 	// A whole number from 0 to `maximum` (no sign, no trailing text). False for anything else, which leaves `count`.
 	bool ParseBoundedCount(const char* text, u32 maximum, u32& count)
 	{
+		// strtoll also takes leading spaces and a sign: refuse them here so the value is digits only
+		const bool startsWithDigit = text[0] >= '0' && text[0] <= '9';
 		char* end = nullptr;
 		const long long value = std::strtoll(text, &end, 10);
 
-		if (end == text || *end != 0 || value < 0 || value > static_cast<long long>(maximum))
+		if (!startsWithDigit || *end != 0 || value > static_cast<long long>(maximum))
 		{
 			return false;
 		}

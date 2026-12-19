@@ -569,6 +569,14 @@ TEST_CASE("CommandLineSetsEveryFieldType")
 	REQUIRE(result.m_Positional.size() == 1);
 	CHECK(result.m_Positional[0] == "remaining");
 
+	// a following word that reads as a bool is the flag's value, also when it is a number
+	const char* numeric[] = { "program", "--n.is-visible", "0", "1" };
+	result = reflect::ParseCommandLine(TestRegistry(), 4, numeric, targets, aliases);
+	CHECK_MESSAGE(result.m_IsOk, result.m_Error);
+	CHECK_FALSE(node.m_IsVisible);
+	REQUIRE(result.m_Positional.size() == 1);
+	CHECK(result.m_Positional[0] == "1");
+
 	const char* bare[] = { "program", "--n.is-visible", "remaining" };
 	result = reflect::ParseCommandLine(TestRegistry(), 3, bare, targets, aliases);
 	CHECK_MESSAGE(result.m_IsOk, result.m_Error);

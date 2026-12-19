@@ -1170,7 +1170,9 @@ TEST_CASE("DocumentValidationRejectsDoubleInputsAndCycles")
 	extra.m_FromNode = (extra.m_FromNode + 1) % static_cast<u32>(good.m_Nodes.size());
 	doubled.m_Links.push_back(extra);
 	CHECK(!editor::ValidateDocumentFile(doubled, &error));
-	CHECK(error.find("both feed input") != std::string::npos);
+	// the stable order names link 0 and the copy appended after the last link
+	const std::string doubledPair = "links 0 and " + std::to_string(good.m_Links.size()) + " both feed input";
+	CHECK(error.find(doubledPair) != std::string::npos);
 	CHECK(editor::BuildDocumentFromFile(doubled, "x", &error) == nullptr);
 
 	// A cycle: two MixColor nodes feeding each other (output 0 into input 0 both ways; the ranges are valid).
@@ -1203,7 +1205,10 @@ TEST_CASE("DocumentFileRejectsNonFiniteSocketValues")
 {
 	REQUIRE(editor::IsMaterialSceneAvailable());
 	editor::DocumentFile file;
-	file.m_Nodes.push_back({ .m_Type = "MixColor" });
+	// assigned, not designated: GCC and clang warn about the members a designated list leaves out
+	editor::DocumentNode mixColor;
+	mixColor.m_Type = "MixColor";
+	file.m_Nodes.push_back(mixColor);
 	file.m_Values.push_back({ .m_Node = 0, .m_Input = 0 });
 	std::string error;
 	CHECK(editor::ValidateDocumentFile(file, &error));

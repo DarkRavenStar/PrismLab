@@ -2847,8 +2847,8 @@ namespace render
 
 			if (!render::vulkan::IsValidEntryPointName(entryPoint))
 			{
-				constexpr const char* MESSAGE = "render: %s '%s' has no entry point name or one over %zu characters";
-				CORE_LOG_ERROR(MESSAGE, what, debugName, render::vulkan::MAX_ENTRY_POINT_LENGTH);
+				constexpr const char* MESSAGE = "render: %s '%s' has no entry point name or one over %u characters";
+				CORE_LOG_ERROR(MESSAGE, what, debugName, static_cast<u32>(render::vulkan::MAX_ENTRY_POINT_LENGTH));
 
 				return false;
 			}

@@ -313,10 +313,15 @@ namespace editor
 			if (std::strcmp(view.m_Sockets[row.m_FirstSocket + s].m_Name, output) == 0)
 			{
 				const u32 inputs = FindInput(toNode, input);
+				const bool isConnected = inputs != ui::INVALID_INDEX && Connect(row.m_FirstSocket + s, inputs);
+				// a demo scene link that is refused counts like a refused link of a loaded document
+				m_LoadIssueCount += isConnected ? 0u : 1u;
 
-				return inputs != ui::INVALID_INDEX && Connect(row.m_FirstSocket + s, inputs);
+				return isConnected;
 			}
 		}
+
+		++m_LoadIssueCount;
 
 		return false;
 	}

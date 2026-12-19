@@ -63,11 +63,6 @@ namespace render
 		};
 	}
 
-	// What: packs pass | pipeline | mesh | level of detail | material | depth into one 64-bit integer (field widths: KEY_BITS_* and KEY_SHIFT_* in Cull.h).
-	// Why: sorting one integer with a radix sort is cheaper than a comparison sort with a multi-field comparator, and the order of
-	// the fields is the order of significance (high to low: pass, pipeline, mesh, material, depth), most expensive state change
-	// first, so a sorted list changes pipeline least often. Depth sits in the lowest bits, so inside one material the items come
-	// out near-to-far (early-z).
 	f32 InverseFarDistance(f32 farDistance)
 	{
 		const bool isUsable = farDistance > 0.0f && std::isfinite(farDistance);
@@ -75,6 +70,11 @@ namespace render
 		return isUsable ? 1.0f / farDistance : 0.0f;
 	}
 
+	// What: packs pass | pipeline | mesh | level of detail | material | depth into one 64-bit integer (field widths: KEY_BITS_* and KEY_SHIFT_* in Cull.h).
+	// Why: sorting one integer with a radix sort is cheaper than a comparison sort with a multi-field comparator, and the order of
+	// the fields is the order of significance (high to low: pass, pipeline, mesh, material, depth), most expensive state change
+	// first, so a sorted list changes pipeline least often. Depth sits in the lowest bits, so inside one material the items come
+	// out near-to-far (early-z).
 	u64 MakeSortKey(const SortKeyParts& parts)
 	{
 		constexpr u32 DEPTH_MAX = (1u << KEY_BITS_DEPTH) - 1u;

@@ -1636,8 +1636,13 @@ TEST_CASE("EscapeThatClosesTheDiscardQuestionDoesNotDismissTheRecoveryOffer")
 
 	const u32 node = 0;
 	workspace->m_Document->MoveSelection(std::span<const u32>(&node, 1), {}, { .x = 10.0f, .y = 0.0f });
-	workspace->m_Autosave.m_RecoveryOffers.push_back({ .m_AutosavePath = "offer_one.autosave" });
-	workspace->m_Autosave.m_RecoveryOffers.push_back({ .m_AutosavePath = "offer_two.autosave" });
+	// assigned, not designated: GCC and clang warn about the members a designated list leaves out
+	editor::RecoveryOffer firstOffer;
+	firstOffer.m_AutosavePath = "offer_one.autosave";
+	editor::RecoveryOffer secondOffer;
+	secondOffer.m_AutosavePath = "offer_two.autosave";
+	workspace->m_Autosave.m_RecoveryOffers.push_back(firstOffer);
+	workspace->m_Autosave.m_RecoveryOffers.push_back(secondOffer);
 	REQUIRE(!editor::RequestDiscard(*workspace, editor::DiscardAction::NEW_SCENE, "empty"));
 
 	// the question about the open document is drawn and open

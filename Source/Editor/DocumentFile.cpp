@@ -509,7 +509,8 @@ namespace editor
 			order[i] = i;
 		}
 
-		std::sort
+		// stable, so the report names the two lowest link indices that feed the same input, the same pair every time
+		std::stable_sort
 		(
 			order.begin(),
 			order.end(),

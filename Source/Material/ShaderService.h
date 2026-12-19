@@ -95,7 +95,8 @@ namespace material
 	struct ShaderServiceDesc
 	{
 		META_PROPERTY(tooltip = "Folder of the on-disk shader cache, empty = memory cache only")
-		std::string m_CacheDirectory{}; // empty: memory cache only
+		// empty: memory cache only. On Windows a narrow path in the system code page (std::filesystem reads it that way).
+		std::string m_CacheDirectory{};
 
 		META_PROPERTY(tooltip = "Path of dxc, empty = search for it")
 		std::string m_DxcPath{}; // empty: FindDxc()

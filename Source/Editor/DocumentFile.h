@@ -110,8 +110,7 @@ namespace editor
 	DocumentFile DescribeDocumentFile(const MaterialDocument& document);
 
 	// Checks `file` against the catalogue (types exist, indices and socket positions are in range, no two links feed one input,
-	// the
-	// links form no cycle, version is not newer than this build, frames are finite with no negative size); false with
+	// the links form no cycle, version is not newer than this build, frames are finite with no negative size); false with
 	// the first problem in `error`.
 	bool ValidateDocumentFile(const DocumentFile& file, std::string* error);
 

@@ -2,6 +2,8 @@
 // Vulkan pre-rotation maths (Editor/PreRotation.h): swapchain sizes, the pixel rule, and the clip, point and scissor rules the
 // shaders and the scissor code use, each checked against the pixel rule.
 
+#include <initializer_list>
+
 #include "doctest/doctest.h"
 
 #include "Editor/PreRotation.h"
