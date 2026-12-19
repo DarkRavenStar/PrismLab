@@ -108,6 +108,8 @@ It fetches missing submodules, configures and builds (Windows: `msvc`; Linux: `l
 Add `--release` for the Release build (Windows), or `--preset clang-cl`, `--preset window` (Windows) or `--preset linux-clang` (Linux) for another compiler.
 In Zed, the task `Run Editor` runs `Tools/run_editor.py --release --run`, so on Windows it builds and starts the Release editor.
 
+The full editor setup (every extension, task and debug configuration, the formatter extension, and Zed) is in [IDE_SETUP.md](IDE_SETUP.md).
+
 ## 4. The command line way
 
 Every build goes through a preset in [CMakePresets.json](../CMakePresets.json), and the build folder is always `build/<preset>`.

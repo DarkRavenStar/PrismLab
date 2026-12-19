@@ -38,10 +38,94 @@ The JSON format:
 - `transient` fields are neither written nor read.
 - Non-finite floats are written as `null` and read back as NaN.
 
+## How it works: from a tagged header to a lookup
+
+Two programs and two moments are involved: **metagen** runs at build time and writes C++ source, and the **registry** is filled at start-up from the compiled result.
+
+```mermaid
+flowchart LR
+    subgraph build["build time"]
+        H["tagged header"] --> M["metagen: find tags, parse only the tagged declarations, emit"]
+        T[".meta table file"] --> M
+        M --> G["one .meta.cpp per input, plus one registry .meta.cpp per target"]
+        G --> C["compiled into the module, 16 generated files per translation unit"]
+    end
+    subgraph run["run time"]
+        A["MakeRegistry: builtin types only"] --> R["MetaRegister per target: AddType per struct and enum"]
+        R --> F["FinalizeRegistry: resolve field types, check sizes"]
+        F --> U["consumers: inspector, JSON, binary, undo, command line, plots, cache-line report"]
+    end
+    C --> R
+```
+
+### What metagen writes
+
+For every tagged struct the generated file holds one static array of `FieldInfo` rows and one `TypeInfo`.
+This is the output for `geo::Vec3` from the golden test ([components.h.table.expected](../../Tools/Metagen/Tests/Golden/components.h.table.expected)), shortened to one field:
+
+```cpp
+reflect::FieldInfo FIELDS_geo__Vec3[] = {
+    { "x", 0xaf63f54c86021707ull, "f32", 0, offsetof(::geo::Vec3, x), sizeof(::geo::Vec3::x), 1,
+      reflect::ContainerType::NONE, 0, nullptr, nullptr, 0, nullptr },
+    // y and z follow
+};
+reflect::TypeInfo TYPE_geo__Vec3 = {
+    "geo::Vec3", "geo", 0x3fc7103d6df6a165ull, reflect::TypeCode::STRUCT,
+    sizeof(::geo::Vec3), alignof(::geo::Vec3), FIELDS_geo__Vec3, 3, nullptr, 0, false, nullptr, 0, "components.h",
+};
+```
+
+- **Offsets and sizes come from the compiler.** The generated file computes them with `offsetof`, `sizeof` and `alignof`, so a table cannot disagree with the real layout.
+  metagen itself never interprets a member's type ([HOW_IT_WORKS.md](../Metagen/HOW_IT_WORKS.md#headerparser)).
+- **Names are hashed once.** `m_NameHash` is the 64-bit FNV-1a hash of the field name and `TypeInfo::m_Id` is the same hash of the qualified type name ([Registry.h](../../Source/Reflect/Registry.h#L82), [TypeIDFromName](../../Source/Reflect/Registry.h#L261)).
+  Lookups and the binary schema compare these numbers instead of strings.
+- **A field names its type as text, not as a pointer.** The row keeps `"geo::Vec3"` as spelled and a null `m_Type`; start-up fills the pointer in.
+  This is why `m_Fields` is mutable ([Registry.h](../../Source/Reflect/Registry.h#L110)).
+- **A `std::vector` field carries a `VectorOperations` constant**: function pointers for the element count, the data pointer and a resize, one instance per element type ([Registry.h](../../Source/Reflect/Registry.h#L69)).
+  That is how generic code (JSON, binary, undo) reads and writes a `std::vector<T>` without knowing `T`.
+- **Flags and attributes.** Bit 0 of `m_Flags` is `transient`.
+  Attributes are arrays of key and value strings, one array per type and per field.
+- **Registration is an explicit call.** Each file has a `MetaRegisterFile_<name>` that calls `AddType` for its types; the target's `MetaRegister_<target>` calls every file's function.
+  Static constructors would be dropped by the linker from a static library when nothing references the object file ([HOW_IT_WORKS.md](../Metagen/HOW_IT_WORKS.md#outputs-and-the-build)).
+
+### What happens at start-up
+
+1. `MakeRegistry()` returns a registry that holds only the builtin types (`bool`, `i8` to `u64`, `f32`, `f64`, `std::string`) and a table of aliases such as `"float"` and `"uint32_t"`.
+2. Each module's `MetaRegister_<target>` calls `AddType`: one insert in a hash map keyed by type id and one push to a list in registration order.
+   A type with an id that is already registered replaces the old one (hot reload) and marks the registry as not finalized ([Registry.cpp](../../Source/Reflect/Registry.cpp#L223)).
+3. `FinalizeRegistry` visits every field of every type and sets `m_Type`: by id when the row has one, else by the spelled name, searched from the owner's namespace outwards the way C++ looks a name up ([Registry.cpp](../../Source/Reflect/Registry.cpp#L124)).
+   It checks that the field's element size equals the resolved type's size and that a vector field has its operations.
+   Every problem becomes one line in `errors`, and the call returns `false` if there was any ([Registry.cpp](../../Source/Reflect/Registry.cpp#L305)).
+4. After that the registry is read-only.
+   The application passes it down by `const` reference.
+
+### What a lookup costs
+
+- `FindType` hashes the name, and `TypeOf<T>` already has the id at compile time; both then do one hash-map lookup.
+- `FindField` is a linear scan over the struct's fields that compares the 64-bit name hash first and the text only on a hit; `FindEnumValue` and `FindAttribute` are plain linear scans; `FindRecords` scans every record ([Registry.cpp](../../Source/Reflect/Registry.cpp#L397)).
+  No measurement of these exists yet; the structs reflected today have few fields.
+- Memory: the tables are static data of the module.
+  The registry adds its own vector, the id map and the alias map; `FinalizeRegistry` writes the resolved pointers into the field rows.
+- Build cost is measured in [Metagen/BENCHMARKS.md](../Metagen/BENCHMARKS.md):
+  for 2000 synthetic headers (7031.0 KB) a cold run takes 1732.07 ms and a warm run that hits the cache takes about 175 to 182 ms.
+  On one thread, lexing takes 26.00 ms, parsing 57.48 ms and emitting 171.27 ms.
+  Compiling the generated files costs more than writing them, so they are compiled in batches: 16 files per translation unit (`REFLECT_METAGEN_BATCH_SIZE`) took 3.3 s for a clean build of 1000 synthetic headers against 33.0 s at one file per unit, and a rebuild after editing one header took 0.74 s against 0.87 s (an earlier measurement set, 2026-11-02; [BENCHMARKS.md](../Metagen/BENCHMARKS.md)).
+
+### Why generated tables
+
+C++20 has no way to list the members of a struct or to ask for their names, so the information has to be written down somewhere.
+Writing it by hand next to each struct drifts: a new field is forgotten in one of the places.
+A full C++ front end could read the headers, but it needs the compile flags and include paths of every file and is slow.
+metagen instead scans each header's text on its own, with no preprocessor and no syntax tree ([HOW_IT_WORKS.md](../Metagen/HOW_IT_WORKS.md#headerparser)).
+It rejects what it cannot read with a line-numbered error, never a guess.
+The result is plain data in the module: the debugger shows it as rows, every consumer is a free function over the tables, and there is no virtual call or template machinery in the consumers.
+The header stays the one description: a new field, enum value or attribute reaches the inspector, JSON, binary files, undo, command line and the cache-line report after a rebuild.
+
 ## Binary format
 
 For large scenes and caches, where JSON is too big and too slow.
 It uses the same tables as JSON, so a type tagged for one works with the other.
+No application file uses it yet; the tests and the benchmark are its callers.
 There is no generated per-type code.
 Memory for the output comes from the `core::Array<u8>` you pass, and temporary tables from the `scratch` allocator.
 
@@ -60,8 +144,33 @@ Layout, little-endian:
 - **Schema**: root kind and type index; then each reachable struct once (field name hash, container, array length, kind, type index) and each enum once (size, sign, value name hashes and values).
 - **Payload**: the root value: numbers, bools and enums as in memory, strings and vectors as a variable-length count followed by the contents; struct fields in schema order with no tags.
 
+Counts and type indexes are varints: 7 bits per byte, the high bit says that another byte follows, at most 10 bytes for a `u64` ([Binary.cpp](../../Source/Reflect/Binary.cpp#L138)).
+A struct field costs 10 bytes in the schema for a number, bool or string (8-byte name hash, container byte, kind byte), plus a type index for a struct or enum and a length for a fixed array ([Binary.cpp](../../Source/Reflect/Binary.cpp#L340)).
+
 The schema is why the payload needs no tags and why old files still read.
 The reader binds each stored field to the current field by name hash once per struct, then walks the payload.
+
+```mermaid
+flowchart TD
+    subgraph write["WriteBinary"]
+        W1["list every struct and enum reachable from the root once, skipping transient fields"] --> W2["reserve 32 header bytes"]
+        W2 --> W3["write the schema"]
+        W3 --> W4["write the payload: fields in schema order, no tags"]
+        W4 --> W5["fill in the header: schema bytes, payload bytes, root type id, document version"]
+    end
+    subgraph read["ReadBinary"]
+        R1["check magic and format version"] --> R2["parse the schema into temporary tables on the scratch allocator"]
+        R2 --> R3["bind each stored field to a current field by name hash, once per struct"]
+        R3 --> R4["walk the payload, converting or skipping per the table below"]
+    end
+```
+
+Write: the type list is built by a walk from the root that skips transient fields and lists a type reached again only once ([Binary.cpp](../../Source/Reflect/Binary.cpp#L225)).
+A struct is "packed" when its memory is exactly its stored form: no transient field, no vector, no padding between fields, and every member stored as it is in memory.
+An array or vector of numbers or of packed structs is then written as one `memcpy`; strings, vectors inside a struct and anything else go field by field ([Binary.cpp](../../Source/Reflect/Binary.cpp#L157), [Binary.cpp](../../Source/Reflect/Binary.cpp#L391)).
+Read: a file whose container version is newer than this build's (`BINARY_FORMAT_VERSION`, now 1) is `UNSUPPORTED_FORMAT_VERSION`; a file that does not start with `PRBN` is `BAD_MAGIC` ([Binary.h](../../Source/Reflect/Binary.h#L33)).
+The cost of both is one pass over the value plus one walk over the type list; the type list is searched linearly, which is cheap because a document has a few dozen types.
+No binary-against-JSON measurement is recorded in the docs yet; `engine_reflect_bench_table` prints one (see "Tests and benchmark").
 
 | Change between writing and reading | Result |
 |---|---|
@@ -80,7 +189,7 @@ The reader binds each stored field to the current field by name hash once per st
 These are the same rules as JSON, except that infinities and NaN round-trip exactly, while JSON turns them into `null` and reads NaN.
 
 A corrupt file returns a status and never crashes.
-Every length is checked against the bytes that remain, and nesting is limited as in JSON.
+Every length is checked against the bytes that remain, and nesting is limited to 256 levels as in JSON ([Binary.cpp](../../Source/Reflect/Binary.cpp#L27)).
 A schema whose struct contains itself by value is `MALFORMED`.
 The object may be partly modified when reading fails.
 All vectors of one binary read together allocate at most 1 GiB of elements; a file that asks for more is `MALFORMED`.
@@ -108,6 +217,18 @@ A run of structs whose memory equals their stored form is written and read as on
 `prismlab_cli --cache-lines render::` limits it to the names that hold the text and lists each field, with the elements per line of arrays and vectors.
 `--cache-line-bytes 128` changes the line size from 64 B.
 The program covers the modules it links (command line, material, renderer core, scene), and only structs tagged for reflection.
+
+How the numbers are computed ([CacheLines.cpp](../../Source/Reflect/CacheLines.cpp#L79)): nothing is measured and no instance is needed, only `TypeInfo::m_Size`.
+
+1. Lines per row is `ceil(size / line)`, the fewest lines one row can touch.
+2. Row `i` starts at byte `i * size`.
+   The starts repeat after `line / gcd(size, line)` rows, so only that many rows are examined.
+3. A row "straddles" when it touches more lines than step 1 says.
+   The share of straddling rows in one period is the percentage in the report.
+4. Reflected bytes is the sum of the member sizes (a `std::vector` member counts as the vector object); the rest of the row is padding or members that are not reflected.
+
+Worked example (arithmetic, not a measurement): a 48-byte row on 64-byte lines has a period of 4 rows; rows 1 and 2 (bytes 48 to 95 and 96 to 143) each touch two lines, so half of the rows straddle.
+Measured rows of the hot GPU structs are in [Benchmarks/README.md](../Benchmarks/README.md#cache-line-layout-audit): for example `render::InstanceGPU` at 64 B is one line per row and 0.0 % straddling.
 
 ## Every build generates its code, cross builds too
 
@@ -141,10 +262,6 @@ This is the way LLVM cross-compiles: its code generator `llvm-tblgen` also has t
 The CMake reference ([llvm.org/docs/CMake.html](https://llvm.org/docs/CMake.html)) describes `LLVM_TABLEGEN` as the full path to a native TableGen executable, "intended for cross-compiling", and `LLVM_NATIVE_TOOL_DIR` as a folder of executables for the build host; when neither is set, LLVM builds the native tools itself in a nested build.
 The cross-compiling guide ([HowToCrossCompileLLVM](https://llvm.org/docs/HowToCrossCompileLLVM.html)) describes the whole cross build with a host clang; it does not name the TableGen variables, which is why the CMake reference is the source for them.
 Ours is the same idea with one generator: `METAGEN_EXECUTABLE` is our `LLVM_TABLEGEN`, and `Tools/toolchains.py` is the nested native build, kept outside CMake so that every cross preset and the Gradle build share one host binary.
-
-## Runtime
-
-Metagen emits table-based `TypeInfo` and `FieldInfo` descriptors. JSON, binary serialization, and registry lookups use these tables.
 
 ## Tests and benchmark
 

@@ -226,6 +226,77 @@ The order of links inside a socket's adjacency list is not part of the state and
 `ForEachNodeByLevel(jobSystem, levels, minimumItemsPerJob, fn)` calls `fn(node, level)` for every node, one `ParallelFor` per level, levels one after another.
 The function reads what earlier levels wrote and writes only data of its own node, so the result does not depend on the worker count.
 
+How the levels are made ([TopologicalLevels](../../Source/Graph/Graph.cpp#L1789-L1840)):
+
+1. Take the cached topological order.
+2. Walk it once.
+   The level of a node is 1 plus the largest level among the nodes it takes input from, so each node pushes `level + 1` forward to the nodes its output links reach ([PushLevelsForward](../../Source/Graph/Graph.cpp#L1056-L1073)).
+   A node without inputs is level 0.
+3. Count the nodes per level, prefix-sum the counts into `m_LevelStart`, and place the nodes in ascending slot order inside each level (a counting sort).
+   The result is therefore a function of the graph's content only.
+
+Cost: O(nodes + links) after the order exists, and no allocation beyond the output.
+The time of a parallel pass is bounded by the number of levels, not the number of nodes, because the levels run one after the other: a long chain has one node per level and gets no speed-up, a wide shallow graph gets as many workers as it has nodes in a level.
+Nothing outside the graph tests and benchmarks calls `TopologicalLevels` or `ForEachNodeByLevel` today.
+The material compiler walks the plain topological order on one thread ([Material.md](Material.md)).
+
+## How it works
+
+### Data layout
+
+Each table is a `core::HandlePool` (it keeps the generation, the in-use flag and the free list of a slot) plus one `std::vector` per column, all indexed by the slot number ([Graph.h](../../Source/Graph/Graph.h#L29-L74)).
+A pass that needs only `m_Sockets.m_Node` touches only that column.
+Removed rows leave holes that loops skip with `core::IsSlotInUse`.
+Adjacency is stored inside the tables as intrusive singly linked lists of slot numbers, so a link change allocates nothing and a hop is one array load:
+
+```mermaid
+flowchart LR
+    N["node row<br/>m_Type, m_Parameter,<br/>m_FirstSocket"] -->|m_FirstSocket| S0["socket row<br/>m_Node, m_Type, m_Direction,<br/>m_Position"]
+    S0 -->|m_NextSocket| S1["next socket of the node<br/>(creation order)"]
+    S0 -->|m_FirstFromLink| L0["link row<br/>m_FromSocket, m_ToSocket"]
+    L0 -->|m_NextFromLink| L1["next link leaving<br/>this output socket"]
+    L0 -.->|m_ToSocket| S2["input socket of another node<br/>m_FirstToLink = links entering it"]
+```
+
+### Adding a link and the cycle check
+
+`AddLink` is `CanLink` and then the insert ([Graph.cpp](../../Source/Graph/Graph.cpp#L1385-L1439)).
+`CanLink` checks in this order, and the first failure is returned:
+
+1. both handles are current (`STALE_HANDLE`)
+2. output to input (`DIRECTION_MISMATCH`)
+3. the type rule (`TYPE_MISMATCH`): `m_AcceptedTypeMasks[to]` is a 64-bit mask with one bit per source type, so the test is one shift and one AND ([GraphTypes.cpp](../../Source/Graph/GraphTypes.cpp#L58-L62))
+4. the input is free when the rules allow one link per input (`INPUT_OCCUPIED`), and the pair is new (`LINK_EXISTS`)
+5. the new link would not close a cycle (`CYCLE`)
+
+The cycle test relies on the graph being acyclic already.
+A link from node A to node B closes a cycle exactly when A can already be reached from B by following links downstream.
+`CanReach` ([Graph.cpp](../../Source/Graph/Graph.cpp#L822-L854)) is a depth-first walk with an explicit stack that starts at B and stops as soon as it meets A.
+"Visited" is a per-node stamp compared with a counter that goes up by one per query, so no visited array is cleared between queries (the array is cleared only when the 32-bit counter wraps).
+Cost: O(nodes and links reachable from B), worst case O(nodes + links), and nothing when A is B.
+The editor calls `AddLink` when a link is dropped ([DocumentTables.cpp](../../Source/Editor/DocumentTables.cpp#L967)), so the walk runs once per drop and a refused link changes nothing; while the link is still being dragged the canvas checks socket types only (`ui::CanConnectSockets`, [Canvas.h](../../Source/UI/Canvas.h#L378)).
+The walk was chosen over "add the link, run the full topological sort and undo on failure", which would cost O(nodes + links) on every drop and write to the tables before knowing the answer.
+`AddLinkUnchecked` skips the test for loaders, which then call `Validate` once.
+
+### Topological order (Kahn)
+
+[RebuildTopologicalOrder](../../Source/Graph/Graph.cpp#L884-L951) does:
+
+1. Compute the in-degree of every node: one pass over the link table, two dependent loads per link.
+2. Put every node with in-degree 0 into a min-heap of slot numbers.
+3. Pop the smallest slot, append it to the order, and decrement the in-degree of the node behind each of its links ([ReleaseSuccessors](../../Source/Graph/Graph.cpp#L856-L882)); a node that reaches 0 is pushed.
+4. If fewer nodes came out than exist, the rest sit on or behind a cycle: the result is `CYCLE` with an empty span.
+   `Validate` reads the leftover in-degrees to name a node of the cycle ([Graph.cpp](../../Source/Graph/Graph.cpp#L1918-L1930)).
+
+Cost: O(links) for the in-degrees and O(nodes log nodes + links) for the heap, with both scratch vectors kept between rebuilds so a rebuild allocates nothing once warm.
+It runs lazily, only when `StructureVersion` differs from the version the cache was built for, so a value edit and every read between structural edits cost nothing.
+The heap, and not a plain queue, is what makes the order depend only on which nodes and links exist: a queue's order follows the order links were added, which differs after an undo.
+The material compiler walks this order, so the instruction order of its IR is the same for the same graph.
+Kahn's algorithm was chosen over a depth-first sort because it produces the cycle evidence for free, and its steps are a chain of dependent updates that does not split across workers (the benchmark [GraphParallelBench.cpp](../../Source/Graph/Bench/GraphParallelBench.cpp#L11-L18) tries a level-synchronous variant, which gives up the smallest-slot order).
+
+Follow-up, not measured on this page: no file in [Docs/Benchmarks](../Benchmarks) holds numbers for `engine_graph_bench` or `engine_graph_dod_parallel_bench`.
+A table of insert, delete, validate and cold order times at 1k, 10k and 100k nodes needs a Release run of both targets with the timing lock held.
+
 
 ## Tests
 

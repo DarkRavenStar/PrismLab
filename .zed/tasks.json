@@ -67,6 +67,97 @@
         "allow_concurrent_runs": false,
         "reveal": "always"
     },
+    // Setup, window, check and Android tasks, the same commands as .vscode/tasks.json.
+    {
+        "label": "prismlab: deps init",
+        "command": "python",
+        "args": ["-IB", "Tools/deps.py", "init"],
+        "cwd": "$ZED_WORKTREE_ROOT",
+        "use_new_terminal": false,
+        "allow_concurrent_runs": false,
+        "reveal": "always"
+    },
+    {
+        "label": "prismlab: toolchains",
+        "command": "python",
+        "args": ["-IB", "Tools/toolchains.py", "list"],
+        "cwd": "$ZED_WORKTREE_ROOT",
+        "use_new_terminal": false,
+        "allow_concurrent_runs": false,
+        "reveal": "always"
+    },
+    {
+        "label": "window: build",
+        "command": "python",
+        "args": ["-IB", "Tools/toolchains.py", "run", "window", "--", "cmake", "--build", "--preset", "window"],
+        "cwd": "$ZED_WORKTREE_ROOT",
+        "use_new_terminal": false,
+        "allow_concurrent_runs": false,
+        "reveal": "always"
+    },
+    {
+        "label": "window: configure",
+        "command": "python",
+        "args": ["-IB", "Tools/toolchains.py", "run", "window", "--", "cmake", "--preset", "window"],
+        "cwd": "$ZED_WORKTREE_ROOT",
+        "use_new_terminal": false,
+        "allow_concurrent_runs": false,
+        "reveal": "always"
+    },
+    {
+        "label": "window: test",
+        "command": "python",
+        "args": ["-IB", "Tools/toolchains.py", "run", "window", "--", "ctest", "--preset", "window"],
+        "cwd": "$ZED_WORKTREE_ROOT",
+        "use_new_terminal": false,
+        "allow_concurrent_runs": false,
+        "reveal": "always"
+    },
+    {
+        "label": "prismlab: check (fast)",
+        "command": "python",
+        "args": ["-IB", "Tools/check.py", "--fast"],
+        "cwd": "$ZED_WORKTREE_ROOT",
+        "use_new_terminal": false,
+        "allow_concurrent_runs": false,
+        "reveal": "always"
+    },
+    {
+        "label": "prismlab: check (all compilers)",
+        "command": "python",
+        "args": ["-IB", "Tools/check.py", "--compilers", "all"],
+        "cwd": "$ZED_WORKTREE_ROOT",
+        "use_new_terminal": false,
+        "allow_concurrent_runs": false,
+        "reveal": "always"
+    },
+    {
+        "label": "android: doctor",
+        "command": "python",
+        "args": ["-IB", "Tools/android.py", "doctor"],
+        "cwd": "$ZED_WORKTREE_ROOT",
+        "use_new_terminal": false,
+        "allow_concurrent_runs": false,
+        "reveal": "always"
+    },
+    {
+        "label": "android: build (arm64-v8a)",
+        "command": "python",
+        "args": ["-IB", "Tools/android.py", "build", "--abi", "arm64-v8a"],
+        "cwd": "$ZED_WORKTREE_ROOT",
+        "use_new_terminal": false,
+        "allow_concurrent_runs": false,
+        "reveal": "always"
+    },
+    {
+        "label": "android: run headless",
+        "command": "python",
+        "args": ["-IB", "Tools/android.py", "run"],
+        "cwd": "$ZED_WORKTREE_ROOT",
+        "use_new_terminal": false,
+        "allow_concurrent_runs": false,
+        "reveal": "always"
+    },
     {
         "label": "prismlab: lint",
         "command": "python",

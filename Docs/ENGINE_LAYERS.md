@@ -126,7 +126,7 @@ reflect::WriteJSON(text, &transform, *reflect::TypeOf<Transform>(registry));
 ```
 
 Cross builds run a `metagen` built for the build machine (see the Android section of [BUILDING.md](BUILDING.md)).
-Read: [Reflect module page](Modules/Reflect.md) (every usage, JSON and binary formats), [Docs/Metagen/README.md](Metagen/README.md) (tags, command line), [Docs/Metagen/HOW_IT_WORKS.md](Metagen/HOW_IT_WORKS.md).
+Read: [Reflect module page](Modules/Reflect.md) (every usage, how the tables are made and looked up, JSON and binary formats, the cache-line report), [Docs/Metagen/README.md](Metagen/README.md) (tags, command line), [Docs/Metagen/HOW_IT_WORKS.md](Metagen/HOW_IT_WORKS.md).
 
 ## undo
 
@@ -141,7 +141,7 @@ undo::EndStep(history);                          // an empty step is dropped
 
 `undo::RecordReflectedDiff` compares two reflected values and records one change per changed field, so a new field in a reflected struct is undoable with no new code.
 The editor's History panel draws the tree.
-Read: [Undo module page](Modules/Undo.md).
+Read: [Undo module page](Modules/Undo.md) (how the tree is stored and walked, domains, limits).
 
 ## compress
 
@@ -242,6 +242,6 @@ Read: [Scene module page](Modules/Scene.md), [Docs/Benchmarks/Scene.md](Benchmar
 
 ## The applications
 
-`Source/Editor` creates the services (one job system and one reflection registry), passes them down in an `app::EngineContext`, and owns the main loop; `Source/Cli` is a one-shot tool that builds only a reflection registry.
+`Source/Editor` creates the services (one job system and one reflection registry), passes them down in an `app::EngineContext` (`Source/App`, layer 0), and owns the main loop; `Source/Cli` is a one-shot tool that builds only a reflection registry.
 Nothing below them knows about them.
-[ARCHITECTURE.md](ARCHITECTURE.md#adding-a-system) explains how to add a system that fits this structure.
+[ARCHITECTURE.md](ARCHITECTURE.md#adding-a-system) explains how to add a system that fits this structure, and its [map of the main systems](ARCHITECTURE.md#map-of-the-main-systems) says in a paragraph each how jobs, reflection, undo, the frame graph, barriers, culling, bindless, material compile, the canvas, MSDF text and texture compression work.

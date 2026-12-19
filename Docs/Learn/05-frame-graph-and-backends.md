@@ -79,8 +79,32 @@ If no pass wrote `target`, or nothing marked an output, the pass would be culled
 8. [planned transitions](../../Source/Render/FrameGraph/FrameGraph.cpp#L1786): the state every resource is in before each pass, and the transitions the next use needs.
 
 It reports problems as [`FrameGraphDiagnostic`](../../Source/Render/FrameGraph/FrameGraph.h#L226) values (a read of something nobody wrote, an out-of-memory), never as an exception.
-Textures with equal format and size and disjoint lifetimes share a pool slot ([`FrameGraphPool`](../../Source/Render/FrameGraph/FrameGraph.h#L394)); a slot unused for `FRAME_GRAPH_POOL_IDLE_FRAMES` frames is released.
+Textures with equal format and size and disjoint lifetimes share a pool slot ([`FrameGraphPool`](../../Source/Render/FrameGraph/FrameGraph.h#L394)); a slot unused for more than `FRAME_GRAPH_POOL_IDLE_FRAMES` (8) frames is released.
 The tests that pin each rule have no GPU: [FrameGraphTests.cpp](../../Source/Render/Tests/FrameGraphTests.cpp#L211) builds the material-preview graph and checks culling, merging, load/store ops and pool reuse.
+
+### Memory and barriers: what the plan buys
+
+Two things in the plan are easy to skip over and are the reason to have a plan at all.
+
+**Memory reuse has two levels.**
+The first is the pool slot above, on every backend: two textures of equal format and size that are never alive at the same time share one GPU texture.
+The second is memory aliasing, native Vulkan only (the `aliasing` tier).
+[`PlanAliasing`](../../Source/Render/FrameGraph/FrameGraph.cpp#L273) takes the pool slots with their byte sizes and lifetimes and places them in one memory block.
+It sorts the slots by size, largest first, and puts each at the lowest aligned offset that overlaps no already placed slot that is alive at the same time.
+So a depth buffer and a Hi-Z level that are never alive together can share the same bytes, even though their formats differ.
+When bytes are reused, a hand-off barrier is recorded so the GPU finishes the old user before the new one starts.
+The executor rebuilds the block only when the placement changes, so a steady frame allocates nothing.
+
+**Barriers come from the plan, not from habit.**
+A GPU must be told when one piece of work waits for another and in which layout a texture's memory must be for its next use.
+The safe default is a full barrier at every pass boundary.
+The plan knows every use of every resource, so [`PlanTransitions`](../../Source/Render/FrameGraph/FrameGraph.cpp#L1793) records, per pass, only the transitions that are needed: the resource, its state before (stages, access, layout) and after.
+A second read at a stage that already saw the last write records nothing.
+On native Vulkan the executor batches each pass's rows into `vkCmdPipelineBarrier2` calls: none when the pass needs no barrier, and a separate earlier call for aliasing barriers.
+That is on by default (`DeviceDesc::m_ShouldUsePlannedBarriers`, [Device.h](../../Source/Render/Device.h#L491)); the environment variable `PRISMLAB_PLANNED_BARRIERS=0` turns it off and brings back the full barrier.
+SDL GPU places its own barriers and ignores the switch.
+Measured on native Vulkan in [Benchmarks/Render.md](../Benchmarks/Render.md) ("Planned barriers"): frame wall time fell in every scene tried, by 0.3 % to 18.9 %, and GPU time by 2.8 % to 22.5 %.
+[Docs/Modules/Render.md](../Modules/Render.md) has the step-by-step version of both, with diagrams.
 
 ### Preparing: where the job system comes in
 

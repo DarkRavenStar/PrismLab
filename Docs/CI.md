@@ -1,11 +1,12 @@
-# CI, releases and editor setup
+# CI and releases
 
 This page is for contributors and maintainers.
-It says what the continuous integration (CI) builds and checks, how a release is cut and packaged, how to run the workflows offline, how to attach a GPU runner, and how to set up VS Code and Zed.
+It says what the continuous integration (CI) builds and checks, how a release is cut and packaged, how to run the workflows offline, and how to attach a GPU runner.
+Editor setup (VS Code and Zed) is in [IDE_SETUP.md](IDE_SETUP.md).
 GitHub Actions builds, tests and packages PrismLab, and the same commands run on your machine.
 Public repositories use GitHub-hosted runners at no cost; a private repository spends its free minutes.
 
-Contents: [workflows](#workflows), [release archives](#release-archives), [running CI offline](#run-the-ci-offline-with-act), [a self-hosted GPU runner](#self-hosted-windows-runner-rtx-gpu-tests), [VS Code and Zed](#vs-code-and-zed).
+Contents: [workflows](#workflows), [release archives](#release-archives), [running CI offline](#run-the-ci-offline-with-act), [a self-hosted GPU runner](#self-hosted-windows-runner-rtx-gpu-tests).
 
 ## Workflows
 
@@ -107,46 +108,3 @@ Once the repository has a GitHub remote, a runner on your own PC can run them:
 
 Never run pull requests from forks on a self-hosted runner: they execute code on your machine.
 Use `if: github.event.pull_request.head.repo.full_name == github.repository`, or run the job on `push` and `workflow_dispatch` only.
-
-## VS Code and Zed
-
-Both editors run the same commands, through `Tools/toolchains.py` (which finds Visual Studio) and `Tools/lint.py` and `Tools/format.py`.
-clangd is the language server in both.
-Run the task *prismlab: generate compile_commands.json* once; [`.clangd`](../.clangd) reads the file it writes.
-
-The tasks, by editor:
-
-- VS Code ([`.vscode/tasks.json`](../.vscode/tasks.json), [`.vscode/settings.json`](../.vscode/settings.json)); run them with *Terminal > Run Task*:
-  - Configure: `msvc: configure`.
-  - Build: `msvc: build (release)`.
-  - Test: `msvc: test (release)`.
-  - Lint: `prismlab: lint`.
-  - Format the current file: `prismlab: format active file`.
-  - Format check: `prismlab: format all (check)`.
-- Zed ([`.zed/tasks.json`](../.zed/tasks.json), [`.zed/settings.json`](../.zed/settings.json)); run them with `task: spawn`:
-  - Configure: `prismlab: configure (msvc)`.
-  - Build: `prismlab: build (msvc-release)`.
-  - Test: `prismlab: run tests (msvc-release)`.
-  - Lint: `prismlab: lint`.
-  - Format the current file: `prismlab: format current file`.
-  - Format check: `prismlab: format all (check)`.
-  - Build and start the editor: `Run Editor`.
-
-The commands behind them:
-
-- Configure: `python -IB Tools/toolchains.py run msvc -- cmake --preset msvc`.
-- Build: `python -IB Tools/toolchains.py run msvc -- cmake --build --preset msvc-release`.
-  The VS Code task runs `python -IB Tools/run_editor.py --release` instead, which fetches missing submodules and configures when needed, then runs this build.
-- Test: `python -IB Tools/toolchains.py run msvc -- ctest --preset msvc-release --output-on-failure`.
-- Lint: `python -IB Tools/lint.py`.
-- Format the current file: `python -IB Tools/format.py --file <file>`.
-- Format check: `python -IB Tools/format.py --all --check`.
-
-Manual checklist, for each editor:
-
-- [ ] Open the repository folder; the clangd status shows it indexing, with no "compile_commands.json not found".
-- [ ] Open `Source/UI/Theme.cpp`:
-      hover shows a type, go to definition on a `core::` name opens its header, a deliberate typo shows a diagnostic.
-- [ ] Run configure, build, test, lint and format check from the task list; each ends with exit code 0.
-- [ ] Format the current file on a messy copy of a `.cpp` file: it changes the file; on a clean file it changes nothing.
-- [ ] `.hlsl` files highlight (Zed installs the `hlsl` extension on first open).

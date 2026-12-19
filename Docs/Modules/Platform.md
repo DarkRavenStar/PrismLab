@@ -24,7 +24,7 @@ Each entry below names the module, its state and who calls it.
 - **`Assets` and `PlatformContext`** (used): the editor (`Source/Editor/main.cpp`).
 - **`FileWrite`** (used): editor documents and settings, scene JSON.
 - **`FileRead`** (used): editor documents and settings, MaterialX files, scene JSON, the CLI, the shader cache, glTF and texture-cache readers.
-- **`ThreadQos`** (used): the job system (`Source/Jobs/JobSystem.cpp`).
+- **`ThreadQos`** (used): the editor's job-worker start hook (`StartEditorWorker` in `Source/Editor/EditorHost.cpp`) applies the `JOB_WORKER` role to each worker; the job system itself only names its threads with `SetCurrentThreadName` (`Source/Jobs/JobSystem.cpp`).
 - **`Trace`** (used): `Source/Profile/Profile.h`; built as its own small target, `engine::trace`.
 - **`VirtualMemory`** (study): tests only, in `engine::platform_study`; status values and range checks over `Core/VirtualMemory.h`, plus read-only file mapping.
 - **`CrashHandler`** (used): the editor (`Source/Editor/main.cpp`; crash files in its preferences folder).
@@ -74,6 +74,35 @@ The roles are `MAIN`, `RENDER`, `JOB_WORKER`, `STREAMING` and `BACKGROUND`.
 A row holds priority, core class and the power-throttling opt-in.
 `platform::ApplyThreadRole(context, role)` applies it to the calling thread.
 
+The policy table ([ThreadQos.cpp](../../Source/Platform/ThreadQos.cpp#L39-L68)) is data, one row per role:
+
+| Role | Priority | Core class | May be throttled to save power |
+|---|---|---|---|
+| `MAIN` | `USER_INTERACTIVE` | performance | no |
+| `RENDER` | `USER_INTERACTIVE` | performance | no |
+| `JOB_WORKER` | `USER_INITIATED` | performance | no |
+| `STREAMING` | `DEFAULT` | any | no |
+| `BACKGROUND` | `BACKGROUND` | efficiency | yes |
+
+How a row becomes an operating-system call:
+
+- **Priority** is one of six levels, in the order of the HarmonyOS QoS levels.
+  Windows maps them to `THREAD_PRIORITY_LOWEST`, `BELOW_NORMAL`, `NORMAL`, `ABOVE_NORMAL`, and `HIGHEST` for both of the top two levels.
+  Linux and Android map them to nice values 19, 10, 0, -2, -5 and -8; a negative value needs privilege, is refused for an ordinary app, and comes back as `PERMISSION_DENIED` while the rest of the call is still applied.
+  HarmonyOS passes the level straight to `OH_QoS_SetThreadQoS`.
+- **Which cores are fast** comes from `QueryCPUTopology`, which gives every logical core a "higher is faster" score and hands the list to the pure function `ClassifyCores` ([ThreadQos.h](../../Source/Platform/ThreadQos.h#L72-L75)).
+  The score is `cpu_capacity` or `cpuinfo_max_freq` from sysfs on Linux and Android, and `(EfficiencyClass + 1) * 100` from the CPU-set information on Windows.
+  A core is an efficiency core when its score is below 75 percent of the best score; when all scores are equal (or there is one core) the efficiency mask is empty, and the machine is treated as uniform.
+  A mask is one `u64`, so only the first 64 cores are placed.
+- **Placement**: an efficiency role is always restricted to the efficiency mask when the topology is known.
+  A performance role is restricted to the performance mask only with `m_PinPerformanceRoles`; otherwise it is left to the scheduler.
+  Windows uses `SetThreadSelectedCpuSets` with the matching CPU-set ids, Linux and Android use `sched_setaffinity`.
+- **Power throttling** (Windows EcoQoS) is set explicitly for every role: only `BACKGROUND` allows it, and the other roles turn it off, so Windows cannot demote a main or worker thread to an efficiency core by its own choice.
+- Each call changes only the calling thread, so every thread applies its own role at its start.
+
+Cost: a role is applied once per thread at start, a handful of system calls; nothing runs per frame.
+The Android hint session is the one exception: it needs one `ReportFrameDuration` call per frame.
+
 - **Windows**: `SetThreadPriority`. Core placement: `SetThreadSelectedCpuSets` from `GetSystemCpuSetInformation` efficiency classes (background role on efficiency cores). Notes: `SetThreadInformation(ThreadPowerThrottling)`: EcoQoS only for `BACKGROUND`.
 - **Linux**: `setpriority` on the thread id. Core placement: `sched_setaffinity`. Notes: raising priority needs privilege: `PERMISSION_DENIED`, the rest still applied.
 - **Android**: `setpriority` on the thread id. Core placement: `sched_setaffinity` from `cpu_capacity` or `cpuinfo_max_freq` in sysfs. Notes: sysfs may be hidden from apps: then no placement (`QueryCPUTopology` returns `NOT_SUPPORTED`); the hint session below is the main tool.
@@ -92,6 +121,9 @@ jobs::JobSystem system({ .m_WorkerThreadCount = 8,
 ```
 
 Each worker applies `ThreadRole::JOB_WORKER` to itself and registers its thread id for the hint session.
+The editor wraps the callback in its own `StartEditorWorker`, which also registers the worker with the crash handler, so a stack overflow on a worker is still written down.
+The creating thread is not a worker and does not run the callback.
+Today only the `JOB_WORKER` role is applied by application code; the other roles, `CreateFrameHintSession` and `ReportFrameDuration` have callers only in the tests (`Source/Platform/Tests/PlatformTests.cpp`).
 
 **Frame hint session (Android 13, API 33 and later).** `APerformanceHint` lets the system pick core and frequency from the frame time the app reports.
 
@@ -155,6 +187,29 @@ It measures the time the frame took, rests the remainder, and returns the rest i
 - The rest is a sleep followed by a spin of the last 1.5 ms, because a sleep can wake late. The next frame is measured from the due time, so a late wake-up does not slow the following frames. A frame that overran does not rest and carries no debt.
 - No threads: the calling thread rests. All time goes through `FrameClock` (now, sleep), so tests drive `EndFrame` with a fake clock.
 
+`EndFrame`, step by step ([FrameLimiter.cpp](../../Source/Platform/FrameLimiter.cpp#L209-L254)):
+
+```mermaid
+flowchart TD
+    A["EndFrame(config, state, clock, thermal, hasChanged)"] --> B["unchanged count = 0 if hasChanged, else + 1"]
+    B --> C["target = slowest of normal rate, throttled rate (if throttled), idle rate (if idle); 0 if disabled"]
+    C --> D{"first call or target = 0?"}
+    D -- yes --> H
+    D -- no --> E["rest = target - (now - frame start), or 0 if the frame overran"]
+    E --> F["sleep for rest - 1.5 ms (all of it if rest is not above 1.5 ms: spin only)"]
+    F --> G["spin on the clock until the due time"]
+    G --> H["next frame start = old start + target if on time, else now"]
+```
+
+- Cost: a sleeping rest uses no CPU.
+  The spin keeps one core busy for at most `m_SpinNanoseconds` (1.5 ms) per frame, which is 9 percent of a 16.7 ms frame at 60 fps (arithmetic from the defaults).
+- Why spin at the end: a sleep can wake a millisecond or more late, and the due time is fixed by the display rate.
+- Why measure from the due time: a late wake-up of one frame then does not push every following frame later.
+
+The editor calls it at the end of every frame in this order: `PROFILE_FRAME`, a thermal poll at most once per second, `NoteIdleFrame`, `EndFrame` ([EditorHost.cpp](../../Source/Editor/EditorHost.cpp#L2643-L2669)).
+Edit > Preferences has an idle power-save switch: with it off, the editor sets `m_IdleAfterFrames` to the largest `u32` (the idle rate is never reached) and turns the idle redraw gate off ([EditorHost.cpp](../../Source/Editor/EditorHost.cpp#L1190-L1200)).
+
+
 - **Windows**: `QueryPerformanceCounter`. Sleep: high-resolution waitable timer (Windows 10 1803 and later), `Sleep` before that.
 - **Android, HarmonyOS, Linux**: `clock_gettime(CLOCK_MONOTONIC)`. Sleep: `clock_nanosleep`.
 
@@ -167,6 +222,22 @@ The Android and HarmonyOS back ends compile but have not run on a device yet.
 An editor whose picture has not changed for `IdleRedrawConfig::m_IdleAfterFrames` frames (120) waits for the next system event instead of drawing it again, for at most `m_KeepAliveMilliseconds` (250 ms).
 The caller fills an `IdleRedrawFrame` after every drawn frame and calls `NoteIdleRedrawFrame`; the functions are pure and the caller does the waiting.
 `IsIdleRedrawAllowed` is false for headless, scripted, frame-counted and benchmark runs, which draw every frame.
+
+With the defaults the two work together like this (arithmetic from the defaults, not a measurement):
+the first 30 unchanged frames run at the normal rate (0.5 s at 60 fps), the next 90 at the idle rate of 15 fps (6 s), and from frame 120 the loop waits for an event, drawing about 4 frames per second at most (one per 250 ms keep-alive).
+Any input restarts both counts.
+
+```mermaid
+flowchart TD
+    A["GetIdleWaitMilliseconds"] --> B{"wait > 0?"}
+    B -- yes --> C["SDL_WaitEventTimeout: the event stays queued"]
+    B -- no --> D
+    C --> D["poll events"]
+    D --> E["draw one frame"]
+    E --> F["NoteIdleRedrawFrame, then EndFrame rests"]
+    F --> A
+```
+
 
 ### Bundled assets (`Assets.h`)
 
@@ -235,6 +306,12 @@ jobs::Submit(jobSystem, "PollShaderChanges", &counter, [&watcher]
 ```
 
 The paths stay valid until the next poll.
+
+How a poll works: it clears its own text and change tables, makes one non-blocking system call (`GetOverlappedResult` without waiting on Windows, a non-blocking `read` of the `inotify` descriptor on Linux, Android and HarmonyOS), turns the raw records into `FileChange` rows with relative UTF-8 paths, and returns.
+A burst the system dropped is reported once as `OVERFLOWED`.
+`CollapseFileChanges` then removes repeats of the same type and path inside one batch in place, keeping the first (a quadratic loop, fine for the few rows of one frame).
+So the cost per poll is one system call plus the rows it returns, with no thread and no lock.
+
 `OVERFLOWED` means the system dropped changes (a large burst): treat everything as changed.
 A recursive Linux watcher scans the tree again after an overflow, so folders created during the burst are watched and folders moved out of the root no longer are.
 A sub-folder that may not be read stays unwatched until a change of its permissions makes it readable; an unreadable root is `PERMISSION_DENIED`.

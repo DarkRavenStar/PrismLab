@@ -40,8 +40,55 @@ int main()
 | Tracy not started, statistics off | two atomic loads |
 | Tracy started, no viewer connected | the loads plus one more check inside Tracy |
 | Tracy connected | two timer reads and a write into Tracy's per-thread queue |
-| Zone statistics on | two `steady_clock` reads and one slot in a flat array |
+| Zone statistics on | two `steady_clock` reads, one atomic add and three stores into a flat array |
 | `ENGINE_PROFILER=off` | nothing: the macros are empty |
+
+## How a zone and the statistics work
+
+```mermaid
+flowchart TD
+    Z["PROFILE_ZONE(name)"] --> T["Tracy zone: only if the profiler runs, and Tracy records only while a viewer is connected"]
+    Z --> S["StatisticsZone: constructor reads the statistics switch"]
+    S --> N["platform::TraceBegin (system tracer, empty inline on desktop without PIX)"]
+    S --> D["destructor: TraceEnd, then RecordZone(name, start, duration) if the switch was on"]
+    D --> R["slot = zone count fetch_add; fill the slot; publish the name with release"]
+```
+
+`PROFILE_ZONE` is two objects in the enclosing scope: a Tracy zone and a `StatisticsZone` ([Profile.h](../../Source/Profile/Profile.h#L255-L257)).
+Both look at a switch first (`g_IsProfilerRunning`, `g_IsCollectingZoneStatistics`), which is why a zone with nothing recording costs two loads.
+A job is a zone too: `CallJobFunction` in [JobSystem.cpp](../../Source/Jobs/JobSystem.cpp#L1460) opens the zone itself and records the span, so a job's name is its zone name.
+
+### The recorder
+
+The zone statistics recorder ([Profile.cpp](../../Source/Profile/Profile.cpp#L19-L46)) is one flat array of `RecordedZone { atomic name pointer, start, duration }`, 24 bytes each, so the default capacity of 262,144 zones (`1 << 18`) is 6 MiB (from the layout, not a measurement).
+Recording a zone ([RecordZone](../../Source/Profile/Profile.cpp#L323)):
+
+1. Count this thread as an active recorder, then check the switch (both sequentially consistent).
+2. Claim a slot with one relaxed `fetch_add` on a 64-bit counter.
+   A slot number at or above the capacity is a dropped zone: it adds to `DroppedZoneCount()` and writes nothing.
+3. Write the start and the duration into the slot, and store the name pointer last with release order.
+   A reader that sees a name therefore sees the times too, and a slot that was claimed but not finished has a null name and is skipped.
+4. Leave the active-recorder count.
+
+No lock and no per-thread buffer: threads contend only on the one counter.
+The array is allocated by `BeginZoneStatistics` and freed by `EndZoneStatistics`.
+`EndZoneStatistics` first turns the switch off, then waits until the active-recorder count is zero before it frees the array.
+The count-before-switch order on the recorder's side and switch-before-count on the ender's side guarantee that no thread can still write into the array being freed.
+The counter is 64 bits so that it cannot wrap back into the array on a long run.
+
+### The summary
+
+`SummarizeZones` ([Profile.cpp](../../Source/Profile/Profile.cpp#L190)) runs at the end, not per zone:
+
+1. Copy every finished slot as a (name, duration) pair.
+2. Sort the pairs by name text, then by duration.
+   Names are compared as text, so the same literal in two translation units is one line.
+3. Walk each run of equal names: the count is its length, the total is the sum, the minimum is its first entry, the maximum its last, the median is the entry at index `(count - 1) / 2` (the lower of the two middle entries for an even count), and the 99th percentile is the entry at the nearest rank `ceil(0.99 * count)`.
+4. Sort the lines by total time, largest first (ties by name), and fill up to `capacity` lines.
+   The return value is the number of names, so calling with capacity 0 sizes the array.
+
+The cost is O(n log n) in the number of recorded zones, paid once in the call, plus a copy of 16 bytes per zone.
+Times are whole microseconds from a steady clock, so a zone shorter than 1 us reads as 0.
 
 ## Looking at a run with Tracy
 

@@ -160,11 +160,26 @@
             "command": "python -IB Tools/format.py --all",
             "problemMatcher": []
         },
-        // Lint: the data-driven rules of Tools/lint_rules.toml (Docs/TOOLS.md).
+        // Extensions: VS Code only prompts for the recommendations in extensions.json; these install them in one step.
+        // The formatter extension is not on the Marketplace: the second task builds it from Tools/CodeFormat/vscode (needs Node.js).
         {
-            "label": "prismlab: lint",
+            "label": "prismlab: install recommended extensions",
             "type": "shell",
-            "command": "python -IB Tools/lint.py",
+            "command": "code --install-extension llvm-vs-code-extensions.vscode-clangd --install-extension ms-vscode.cpptools --install-extension ms-vscode.cmake-tools --install-extension TimGJones.hlsltools",
+            "problemMatcher": []
+        },
+        {
+            "label": "prismlab: build and install the formatter extension",
+            "type": "shell",
+            "command": "npm ci && npm run package && code --install-extension dist/codeformat-cpp.vsix",
+            "options": { "cwd": "${workspaceFolder}/Tools/CodeFormat/vscode" },
+            // Windows PowerShell 5.1 has no `&&`: run the chain in cmd.exe there.
+            "windows": {
+                "options": {
+                    "cwd": "${workspaceFolder}/Tools/CodeFormat/vscode",
+                    "shell": { "executable": "cmd.exe", "args": [ "/d", "/c" ] }
+                }
+            },
             "problemMatcher": []
         },
         // Android: Tools/android.py finds the SDK, NDK, JDK and emulator images. `show` leaves the emulator open until `stop`.

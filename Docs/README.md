@@ -30,18 +30,20 @@ Read these in order the first time:
   `Tools/check.py` and its flags, CTest, GPU tests, golden images, sanitizers, benchmarks.
 - [MANUAL_TESTING.md](MANUAL_TESTING.md): try every feature by hand, with pictures to compare.
 - [CI.md](CI.md):
-  what the continuous integration builds and publishes, running it offline, and setting up VS Code and Zed.
+  what the continuous integration builds and publishes, and running it offline.
 - [Benchmarks/README.md](Benchmarks/README.md): every benchmark page.
 - [CONTRIBUTING.md](CONTRIBUTING.md): the short route from a change to a commit.
 
 ## Understand and extend it
 
 - [ARCHITECTURE.md](ARCHITECTURE.md): how the code is layered and who owns what.
+- [RenderingWalkthrough.md](RenderingWalkthrough.md): follow one mesh and material through import, tables, culling, the frame graph and the backends to the pixel on screen.
 - [ENGINE_LAYERS.md](ENGINE_LAYERS.md):
   use one engine layer in your own code; each layer has an example and a link to its module page.
 - [Learn/README.md](Learn/README.md): learn one part of the code step by step.
 - [Style/README.md](Style/README.md):
   the coding standard, as code that compiles and runs as a test.
+- [IDE_SETUP.md](IDE_SETUP.md): VS Code and Zed: extensions, tasks, debugging and formatting.
 - [TOOLS.md](TOOLS.md): the code generator, the formatter and the VS Code extension.
 
 ## Module documentation

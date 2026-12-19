@@ -78,7 +78,8 @@ The renderer builds each frame as a frame graph (see the next section) and runs 
 
 The sections below follow this order.
 Culling, level of detail and back-face culling each have their own section.
-On the GPU path with occlusion the passes are `Uploads` -> `Particles` -> `CullPhase1` -> `Forward` -> `HizLevel0..n` -> `CullPhase2` -> `UpdateHistory` -> `ForwardPhase2` -> `Readback`.
+On the GPU path with occlusion the passes are `Uploads` -> `Particles` -> `CullPhase1` -> `Forward` -> `HizPass0..2` -> `CullPhase2` -> `UpdateHistory` -> `ForwardPhase2` -> `Readback`.
+`HizPass0..2` are compute passes that build up to four pyramid levels each (see "Hi-Z occlusion culling").
 `prismlab_render --scene stress --cull gpu --occlusion on --frame-graph` prints it, and the Frame Graph panel draws it, with compute passes blue and buffers as circle sockets.
 
 ## Frame graph
@@ -113,7 +114,7 @@ Passes declare what they touch:
   This is pool reuse, and it works on every backend.
   On native Vulkan the executor also places the slots in one memory block.
   There, slots whose lifetimes do not overlap share bytes (`PlanAliasing`, the `aliasing` tier below).
-  The pool persists across frames and releases slots idle for 8 frames (`TrimPool`).
+  The pool persists across frames and releases slots idle for more than 8 frames (`FRAME_GRAPH_POOL_IDLE_FRAMES`, `TrimPool`; [FrameGraph.h](../../Source/Render/FrameGraph/FrameGraph.h#L69)).
 
 `FrameGraphStats` records passes, culled, merged, render passes, copies, attachment bytes (loads plus stores), transient and pool bytes.
 It also records `m_CompileOperationCount`, the rows and pool slots compile looked at.
@@ -154,6 +155,47 @@ The golden test records the surface dump on its own.
 The particle simulation pass is declared, with no buffer edges.
 The frame order on the GPU path with occlusion is in the overview above.
 
+### Lifetimes, pool slots and aliasing
+
+A transient texture (made inside the graph, not imported) is alive from the first compiled pass that touches it to the last one ([`ComputeTextureLifetimes`](../../Source/Render/FrameGraph/FrameGraph.cpp#L2602)).
+Compiled passes are the merged groups, not the declared passes, so two merged passes count as one position on the timeline.
+A readback source is stretched to the end of the frame, because `EndFrame` copies it to the CPU after the last pass and a later user of its memory would overwrite the pixels first ([`ExtendLifetimesToFrameEnd`](../../Source/Render/FrameGraph/FrameGraph.cpp#L2635)).
+
+There are two reuse levels, and only the second needs a Vulkan feature.
+
+1. **Pool slots (every backend).**
+   `AssignPoolSlots` ([FrameGraph.cpp](../../Source/Render/FrameGraph/FrameGraph.cpp#L2812)) sorts the transients by first use and walks them in that order.
+   For each one it first releases the slots whose last user has finished, then takes a free slot of equal description (format and size), or opens a new slot.
+   The free slots sit in lists grouped by description, so a lookup does not scan the pool; `m_CompileOperationCount` counts the rows touched and a test holds it under a ceiling for 500 passes over 1,000 resources.
+   The pool lives across frames, so a steady frame creates no GPU texture.
+2. **Memory aliasing (native Vulkan, `aliasing` tier).**
+   Slots of different size cannot share a pool slot, but their lifetimes may still not overlap.
+   `PlanAliasing` ([FrameGraph.cpp](../../Source/Render/FrameGraph/FrameGraph.cpp#L273)) places every slot that needs real memory into one block, so that slots alive at the same time never share bytes and the others may.
+   The steps:
+   - A slot's lifetime is the union of the lifetimes of the textures assigned to it this frame.
+   - Slots are sorted by byte size, largest first (ties by slot index), and placed one at a time.
+   - Candidate offsets for a slot are 0 and the end of every already placed slot whose lifetime overlaps it; the first candidate, rounded up to the texture's alignment, that overlaps no such slot wins.
+   - The block size is the highest end offset (`m_TotalBytes`); the sum of all slot sizes is kept as `m_UnaliasedBytes`, so the saving is one subtraction.
+   A slot whose texture is lazily allocated (the `transient` tier) takes no real memory and is left out.
+   The executor rebuilds the block and its textures only when the placement changes; a steady frame reuses them ([`PlaceAliasedSlots`](../../Source/Render/FrameGraph/FrameGraphExecutor.cpp#L251)).
+
+When a slot reuses bytes another slot's texture used earlier, the old contents are garbage and the GPU must finish the old user before the new one starts.
+`PlanAliasingBarriers` records one hand-off barrier for it at the first pass that uses the new texture: the union of the old users' stages and accesses before, the new use after.
+These barriers exist only with planned barriers on (next section).
+
+```mermaid
+flowchart LR
+    life["lifetimes<br/>first..last compiled pass<br/>per texture"] --> slots["AssignPoolSlots<br/>equal format and size,<br/>disjoint lifetimes share a slot"]
+    slots --> alias["PlanAliasing (Vulkan)<br/>largest slot first,<br/>first offset that overlaps<br/>no slot alive at the same time"]
+    alias --> block["one memory block<br/>CreateAliasedTexture per slot"]
+    alias --> hand["PlanAliasingBarriers<br/>hand-off barrier where bytes are reused"]
+```
+
+Cost: `AssignPoolSlots` is one pass over the transients with list lookups, so it grows with the number of declarations.
+`PlanAliasing` compares each slot with the slots placed before it, and each candidate offset against the overlapping ones, so it is polynomial in the number of pool slots (not in instances or pixels); the scratch arrays are kept beside the plan so a warm frame allocates nothing.
+Why this and not one texture per use: without it a depth buffer and a Hi-Z level that are never alive together would still each hold memory for the whole frame.
+No measurement of the bytes saved is recorded in [Benchmarks/Render.md](../Benchmarks/Render.md); `FrameGraphAliasingPlan` holds both numbers, so a run can print them.
+
 ### Planned transitions
 
 A GPU needs to be told when one piece of work must wait for another and how a texture's memory is arranged for its next use.
@@ -190,6 +232,12 @@ The switch is on by default; the `*_vulkan_planned` tests run the goldens, the G
 If a planned layout ever disagrees with the layout the backend tracked, the backend keeps its own, counts it (`Device::m_PlannedLayoutMismatchCount`) and those tests fail.
 SDL GPU places its own barriers and ignores the switch.
 
+Cost and why.
+Planning is one walk over the compiled passes and their resource uses, so it grows with the number of uses and runs at compile time.
+At run time the plan replaces a full barrier at every pass boundary (wait for everything, flush everything) and a layout round trip per attachment ([Device.h](../../Source/Render/Device.h#L487)) with `vkCmdPipelineBarrier2` calls per pass (batched by barrier type, none when nothing is needed) that name only the stages and accesses that matter.
+Measured on native Vulkan (RTX 4070, 960 x 540, median of 9 runs per side, [Benchmarks/Render.md](../Benchmarks/Render.md), "Planned barriers"): frame wall time fell in every scene tried, by 0.3 % to 18.9 %, and GPU time by 2.8 % to 22.5 %.
+The largest gain is the scene with GPU culling and occlusion at 20,000 instances (frame wall 0.370 ms with the full barrier, 0.300 ms planned), which has the most pass boundaries.
+
 ## Frame preparation on the job system
 
 Source files: [RenderSystems.h](../../Source/Render/RenderSystems.h).
@@ -218,6 +266,36 @@ The CPU path is the default.
 The sort key has `KEY_BITS_LOD` (2) bits for the level of detail, so draws of the same mesh and level end up together.
 A scene with more than `MAX_CULL_ROWS` instance rows (4194240) is always culled on the CPU, because the GPU path cannot take it.
 
+How the CPU path turns the instance table into draws, in four steps ([Cull.cpp](../../Source/Render/Cull.cpp)):
+
+1. **Cull.** The table is a struct of arrays ([RenderTables.h](../../Source/Render/RenderTables.h)).
+   `CullInstances` reads only five of them: sphere centre x, y, z, radius and the pass mask, 20 bytes per row ([Cull.cpp](../../Source/Render/Cull.cpp#L154)).
+   `core::CullSpheres` tests four or eight spheres per step with SIMD against the six planes and writes the surviving row numbers in row order.
+2. **Keys.** `BuildDrawItems` makes one 64-bit key per visible row.
+   From the most significant bit down it holds: pass (4 bits), pipeline (8), mesh (12), level of detail (2), material (16) and distance to the camera over the far distance (22 bits, [Cull.h](../../Source/Render/Cull.h#L38)).
+   The level of detail comes from `SelectInstanceLOD`.
+3. **Sort.** `SortDrawItems` is a stable least-significant-digit radix sort: 11 bits per pass, 6 passes over the 64 bits, with all six histograms counted in one scan ([Cull.cpp](../../Source/Render/Cull.cpp#L226)).
+   Equal keys keep their row order, so the result is deterministic for any worker count.
+4. **Stream.** `BuildDrawStream` walks the sorted items.
+   Neighbours with the same pipeline, mesh and level (the key without its material and depth bits) become one `DRAW` with an instance count.
+   `SET_PIPELINE` and `SET_MESH` words appear only when the state changes, and the first instance is implied by the running total (delta encoding), so a draw is one 32-bit word: operation in the top byte, argument in the low 24 bits ([Cull.h](../../Source/Render/Cull.h#L103)).
+   The visible row numbers go out in draw order as the per-draw instance list, 4 bytes per visible instance.
+
+```mermaid
+flowchart LR
+    table["instance table<br/>struct of arrays"] --> cull["CullInstances<br/>SIMD sphere vs 6 planes<br/>visible rows"]
+    cull --> keys["BuildDrawItems<br/>64-bit key + row"]
+    keys --> sort["SortDrawItems<br/>radix, 6 passes of 11 bits"]
+    sort --> stream["BuildDrawStream<br/>pipeline / mesh / draw words<br/>+ instance row list"]
+    stream --> gpu["upload and draw"]
+```
+
+Why a key and a radix sort: one integer sort is cheaper than a comparison sort with a multi-field comparator, and the field order puts the most expensive state change first, so a sorted list changes pipeline least often ([Cull.cpp](../../Source/Render/Cull.cpp#L73)).
+Depth sits in the lowest bits, so inside one material the draws come out near to far, which helps early depth rejection.
+Cost: the cull is one pass over the table, building keys is one pass over the visible rows, and the sort is 6 passes over them plus six 2,048-entry histograms, so the whole path is linear in the number of instances.
+Measured on the stress scene at 100,000 instances (22,549 visible, 5 draws): cull 0.317 ms, keys and sort 0.294 ms, stream 0.017 ms, 0.631 ms CPU in total ([Benchmarks/Render.md](../Benchmarks/Render.md), "CPU"; the cull figure comes from the scalar loop that `CullSpheres` replaced).
+The GPU path below skips the keys and the sort.
+
 ## GPU-driven culling (compute and indirect draws)
 
 Source files: [GPUCuller.h](../../Source/Render/GPUCuller.h), [Shaders/Cull.hlsl](../../Source/Render/Shaders/Cull.hlsl).
@@ -227,9 +305,41 @@ They test a sphere against six planes, the same test as `CullInstances`.
 They count the visible instances per mesh.
 They prefix-sum the counts into one indexed indirect draw per mesh slot.
 They scatter the visible rows into that layout.
-The visibility test runs once per row and phase: the count kernel keeps each visible row's position in its mesh's bucket (4 bytes per row), and the scatter kernel only places the row there.
+The visibility test runs once per row and phase: the count kernel keeps each visible row's position in its mesh's bucket (two words per row, bucket and position: 8 bytes, `BUCKET_POSITION_WORDS_PER_ROW` in [GPUCuller.cpp](../../Source/Render/GPUCuller.cpp#L698)), and the scatter kernel only places the row there.
 The forward pass then issues all draws with one `DrawIndexedIndirectCount` (`vkCmdDrawIndexedIndirectCount` on native Vulkan with the `indirect-count` tier, `SDL_DrawGPUIndexedPrimitivesIndirect` on SDL GPU).
 The CPU never sees the visible set, and only a few hundred bytes of counters come back for the statistics.
+
+Kernel by kernel ([Shaders/Cull.hlsl](../../Source/Render/Shaders/Cull.hlsl#L1-L35)).
+A bucket is one (level of detail, mesh slot) pair: `bucket = level * meshSlotCount + mesh slot`, so there are `meshSlotCount * 4` buckets.
+One storage buffer holds the state: a count per bucket, an offset per bucket, then the total, the frustum count, the not-occluded count and the draw count.
+
+1. `CSReset` zeroes the counters.
+2. `CSCount` runs one thread per instance row, 64 threads per group.
+   It runs the visibility test of the current mode (frustum only; occlusion phase 1; occlusion phase 2), picks the level of detail, and takes the next position in the row's bucket with one atomic add.
+   It stores bucket and position for the row.
+   With the `wave-ops` tier `CSCountWave` does one atomic per distinct bucket and wave: the lanes of a bucket take a consecutive range.
+3. `CSOffsets` runs one group of 256 threads.
+   Each thread sums a run of consecutive buckets.
+   A Hillis-Steele scan in group-shared memory (8 steps for 256 threads) turns the sums into exclusive prefix sums of rows and of non-empty draws.
+   Each thread then writes the offset of its buckets and, for every non-empty bucket of a valid mesh, one indexed indirect draw: the index range of that level, the bucket's count as instance count, and the bucket's offset as first instance.
+   Draws are compacted in bucket order, the tail gets zero-instance draws, and the draw count is written for `vkCmdDrawIndexedIndirectCount`.
+4. `CSScatter` runs one thread per row, with no second visibility test: it writes the row number at `offset[bucket] + position`.
+
+```mermaid
+flowchart LR
+    rec["cull records<br/>sphere, mesh, pass mask"] --> count["CSCount<br/>visible? level? atomic position<br/>per row: bucket + position"]
+    count --> offs["CSOffsets (1 group)<br/>prefix sum of bucket counts<br/>compact indirect draws + draw count"]
+    count --> scat["CSScatter<br/>row to offset + position"]
+    offs --> scat
+    offs --> draw["DrawIndexedIndirectCount"]
+    scat --> draw
+```
+
+The order of rows inside a bucket is not deterministic (atomics), the set of rows per mesh is, and the tests compare the sets.
+Cost: `CSCount` and `CSScatter` are one thread per instance, and each visible row costs one atomic add (or one per bucket and wave).
+`CSOffsets` works on `meshSlotCount * 4` buckets in one group, so it depends on the number of meshes, not of instances.
+Why a count, scan and scatter instead of appending rows to a list: the scan gives each mesh a contiguous range of the row list and one indirect draw per mesh, so the CPU issues one call and the vertex shader finds its instances by `first instance`.
+Measured at 100,000 instances (RTX 4070, Vulkan): the CPU spends 0.017 ms per frame on the GPU path against 0.636 ms on the CPU path, and the frame wall time is 0.972 ms against 1.470 ms; at 1,000,000 instances 13.168 ms against 6.503 ms ([Benchmarks/Render.md](../Benchmarks/Render.md), "GPU-driven tier").
 It is a capability tier, and the CPU path is the default:
 
 ```cpp
@@ -253,9 +363,11 @@ Two-phase occlusion on top of the GPU-driven tier (`renderer.m_Occlusion.m_IsEna
 
 1. **Phase 1** culls with the frustum and keeps only the instances that were drawn last frame, using a per-row visibility history buffer.
    The forward pass draws them and writes the depth.
-2. The depth is reduced to a pyramid with one compute pass per level.
-   Each texel holds the farthest depth of a 2x2 block, read with one gather.
-   Level 0 is half the depth resolution and the last level is 1x1.
+2. The depth is reduced to a pyramid by `HizPass0`, `HizPass1` and `HizPass2`, each a compute dispatch that writes up to four levels (`HIZ_LEVELS_PER_PASS`; 12 levels at most, `HIZ_MAX_LEVELS`).
+   Each texel holds the farthest depth of a 2x2 block of the level below; level 0 reads the depth buffer with one gather.
+   Level 0 is half the depth resolution, and the pyramid stops at 1x1 or after 12 levels.
+   A dispatch follows the single-pass downsampling scheme: one 8x8-thread group reduces a 32x32 tile of its first level to 4x4 texels of its fourth, the first three levels in registers and the last through group-shared memory, so no barrier or atomic sits between the levels ([Shaders/Hiz.hlsl](../../Source/Render/Shaders/Hiz.hlsl#L1-L16)).
+   Each pass reads the depth buffer (pass 0) or the last level of the pass before.
    Sizes that are not a power of two are handled, and the edge block is smaller.
    The levels are separate `R32F` transient textures of the frame graph.
    SDL GPU cannot bind one mip of a texture as a sampler while another is a storage target.
@@ -267,6 +379,24 @@ Two-phase occlusion on top of the GPU-driven tier (`renderer.m_Occlusion.m_IsEna
    A second forward pass loads colour and depth and draws what survived.
 4. `UpdateHistory` re-tests every instance with the final pyramid and stores the result for the next frame.
    It also counts frustum-visible and hidden instances for the statistics.
+
+```mermaid
+flowchart LR
+    hist["history<br/>1 per row: drawn last frame"] --> p1["CullPhase1<br/>frustum + in history"]
+    p1 --> f1["Forward<br/>draws, writes depth"]
+    f1 --> hiz["HizPass0..2<br/>farthest-depth pyramid"]
+    hiz --> p2["CullPhase2<br/>frustum + not in history<br/>+ not behind the pyramid"]
+    p2 --> uh["UpdateHistory<br/>re-test every row<br/>write history"]
+    p2 --> f2["ForwardPhase2<br/>loads colour and depth,<br/>draws the rest"]
+    uh --> hist
+```
+
+Cost: two culling phases, the history update, three pyramid dispatches and a second forward pass.
+The second forward pass loads colour and depth again and the depth is stored once for the pyramid; the frame graph plans both, and `--frame-graph` prints the attachment bytes.
+Measured on the stress scene at 1280 x 720 ([Benchmarks/Render.md](../Benchmarks/Render.md), "Hi-Z occlusion culling"): at 1,000,000 instances the GPU frame fell from 6.463 ms to 2.274 ms because 16.3 M triangles were drawn instead of 63.9 M; at 100,000 instances the gain was 14 % (0.977 to 0.842 ms).
+That table predates the three-dispatch pyramid build: it counts 14 compute passes (eleven pyramid levels, two culling phases and the history update), so its pass column is older than the code, while the triangle and time columns are what it measures.
+Why two phases and a history: a depth pyramid needs depth, and depth needs drawing.
+Drawing last frame's visible set first gives this frame's own depth to test against, and the second phase draws only what that depth does not hide.
 
 Why it is conservative: an instance is dropped only when it is behind depth that this frame's phase 1 drew.
 So a camera that moved or an object that appeared cannot make it disappear wrongly.
@@ -383,6 +513,39 @@ Both backends use SDL GPU's slot convention, so one SPIR-V blob runs on both.
 - Vertex shader: textures and storage buffers in set 0, uniforms in set 1.
 - Fragment shader: sets 2 and 3.
 - Compute: sampled textures and read-only buffers in set 0, read-write storage textures and buffers in set 1, uniforms in set 2.
+
+#### The bindless heap (native Vulkan, `bindless` tier)
+
+With the tier, the backend makes one descriptor set at start-up and never writes a descriptor set per draw.
+The set is set 0 of the bindless pipeline layout and holds three runtime arrays ([VulkanDevice.cpp](../../Source/Render/Vulkan/VulkanDevice.cpp#L512-L550), [Shaders/BindlessCommon.hlsli](../../Source/Render/Shaders/BindlessCommon.hlsli#L27-L29)):
+
+- binding 0: sampled images, `BINDLESS_TEXTURE_CAPACITY` (4096) entries
+- binding 1: samplers, 4096 entries
+- binding 2: storage buffers, `BINDLESS_BUFFER_CAPACITY` (4096) entries
+
+The bindings are `PARTIALLY_BOUND` (unused entries stay empty) and `UPDATE_AFTER_BIND` (an entry can be written while earlier frames still use the set), and are visible to every shader stage.
+
+How a resource gets in: when a texture or storage buffer is created, a heap index comes from `OffsetAllocator`, a vendored allocator with O(1) allocate and free ([VulkanDevice.h](../../Source/Render/Vulkan/VulkanDevice.h#L360)), and the descriptor is written at that index.
+The shader samples texture `i` with sampler `i`.
+The index goes back only after the frame's wait (see "Resource caps and lifetimes").
+
+How a draw uses it: the heap is bound once per pipeline.
+The per-draw information is at most 128 bytes of push constants (`PUSH_CONSTANT_BYTES`, [Device.h](../../Source/Render/Device.h#L82)): the heap indices of the instance, material and frame tables, or with the `buffer-address` tier their 64-bit addresses, plus the material count and the environment's heap indices (`BindlessPushConstants`).
+The vertex shader reads the instance row it is given and loads its transform and material id from the instance table; the pixel shader loads the material, whose texture indices select entries of the heap, with `NonUniformResourceIndex` because neighbouring pixels may use different materials.
+
+```mermaid
+flowchart LR
+    create["CreateTexture / CreateBuffer"] --> idx["OffsetAllocator<br/>heap index"]
+    idx --> heap["heap set 0<br/>images[4096] samplers[4096]<br/>buffers[4096]"]
+    push["push constants<br/>(128 bytes max)<br/>table indices or addresses"] --> vs["vertex shader<br/>instance row, transform,<br/>material id"]
+    heap --> vs
+    vs --> ps["pixel shader<br/>material, textures by index"]
+    heap --> ps
+```
+
+Cost and why: a draw binds no descriptor set and writes none, so recording is a push-constant write plus the draw, and a GPU-driven indirect draw can use any material's textures with one pipeline.
+The price is a fixed capacity: a texture created while the heap is full is logged once and gets no index (`m_TexturesWithoutBindlessIndex`), and the feature set needed is descriptor indexing with runtime arrays, partially bound and update-after-bind (the probe of the tier).
+Without the tier the backend uses the cached per-stage sets below, and SDL GPU has no bindless tables at all.
 
 #### Descriptor sets and uniform data (native Vulkan)
 
@@ -942,6 +1105,25 @@ viewer.m_IsTextureCompressionEnabled = false;   // RGBA8 only (golden images)
 render::ViewerSetModel(viewer, model, &jobs);          // blocks are compressed in parallel (chunks of 32 block rows)
 ```
 
+How an image gets from the file to the GPU:
+
+```mermaid
+flowchart LR
+    img["decoded RGBA8 image<br/>+ role from its materials"] --> choose["ChooseTextureFormat<br/>role, sRGB, size, device support"]
+    choose --> key["cache key<br/>hash of pixels, size, role,<br/>format, quality"]
+    key -->|hit| ktx["KTX2 file read<br/>(libktx)"]
+    key -->|miss| mips["mip chain, box filter<br/>linear light, normals renormalised"]
+    mips --> enc["encode every level<br/>BC7/BC5/BC4 or ASTC 4x4<br/>parallel chunks of 32 block rows"]
+    enc --> write["write KTX2 cache file"]
+    ktx --> up["CreateTextureFromCompressed<br/>queue every level for upload"]
+    write --> up
+```
+
+The choice is made in one place, `ChooseTextureFormat` ([TextureCompression.cpp](../../Source/Render/TextureCompression.cpp#L230)): an image whose size is not a multiple of 4 is RGBA8; a normal map takes BC5, else ASTC, else BC7, else RGBA8; a single-channel map takes BC4, else ASTC, else BC7, else RGBA8; colour and data images take BC7, else ASTC, else RGBA8.
+The block size is fixed at 4x4 texels for every codec here (`BLOCK_DIMENSION`), so BC7 and ASTC 4x4 are 8 bits per texel against 32 for RGBA8, and BC4 is 4.
+That is a quarter of the memory of RGBA8 for BC7 and ASTC 4x4, and an eighth for BC4.
+Compression time is paid once per image and settings, because the cache is keyed on both; no encode time per format is recorded in [Benchmarks/Render.md](../Benchmarks/Render.md).
+
 Libraries, all vendored (see [Docs/THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)):
 
 - [bc7enc_rdo](../../ThirdParty/bc7enc_rdo) for BC7, BC4 and BC5 (MIT or public domain).
@@ -1020,6 +1202,18 @@ Text from a multi-channel signed distance field atlas (`Source/UI`, see [its REA
 It uses one textured quad per glyph and one pipeline with straight alpha blending.
 A vertex carries its colour as four bytes, red in the low byte, which the vertex input reads as 0 to 1.
 Edges are exactly one screen pixel wide at any zoom.
+
+How the pixel shader decides ([Shaders/MSDFTextShading.hlsli](../../Source/Render/Shaders/MSDFTextShading.hlsli#L16-L46)):
+
+1. It reads the atlas and takes the median of the three channels, `max(min(r, g), min(max(r, g), b))`; the median keeps corners sharp where one channel alone would round them.
+2. It measures how many screen pixels the field's range spans from the derivatives of the uv (`fwidth`), never below 1, so the antialiasing ramp is one screen pixel wide at any zoom with the same atlas.
+3. `EdgeCoverage` turns the signed distance into alpha with a ramp centred on the edge; the weight setting moves the edge.
+4. The outline is the same distance shifted by the outline width, composited under the fill; the shadow is a second atlas read at an offset uv, composited under both.
+5. The result is converted back to straight alpha, which the pipeline's blend state expects.
+
+Cost: one atlas sample per pixel, two with a shadow, and no per-size atlas, so one atlas serves every size.
+Why a distance field instead of a bitmap font: one small atlas serves every size, and the shader can add weight, outline and shadow by changing a threshold.
+No timing of the text pass is recorded in [Benchmarks/Render.md](../Benchmarks/Render.md).
 `CreateMSDFTextRenderer` uploads the atlas and builds the pipeline.
 `DrawMSDFText` records one pass (clear, then the quads) with weight, outline and shadow from a `ui::TextStyle`.
 The shader has a second fragment entry, `PSMSDFTextSDL`, for SDL's GPU renderer (`SDL_GPURenderState`).

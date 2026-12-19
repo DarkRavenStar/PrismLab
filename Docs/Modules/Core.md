@@ -208,6 +208,106 @@ Only the creating thread allocates from it or destroys it.
 Any thread may free a block.
 Without mimalloc in the build the scope uses the C runtime heap and its owners free their blocks.
 
+## How the memory pieces work
+
+The sections above are the calls.
+This one is what they do inside, what each costs, and why the set looks like this.
+Measured times come from [Benchmarks/Core.md](../Benchmarks/Core.md) (Intel Core i7-14700KF, MSVC Release).
+
+### The Allocator interface
+
+An `Allocator` is two pointers: a context and a table of three functions (`allocate`, `resize`, `free`, plus an optional zeroed allocate) ([Allocator.h](../../Source/Core/Allocator.h#L36-L51)).
+Every call is one indirect call through the table, and the backend is chosen by the caller at run time.
+The free function receives the size and the alignment, so a heap can find the size class from the size and keep no header in front of the block.
+That is why the arena, the pool and the binned heap carry no per-block bookkeeping.
+The price is a rule for the caller: it must remember the size it allocated (`core::Array` and `FreeArray` do).
+
+### Arena: a bump pointer
+
+`AllocateFromArena` ([Arena.cpp](../../Source/Core/Arena.cpp#L163)) is five steps:
+
+1. Compute the padding that aligns `base + used` up to the requested power-of-two alignment.
+2. Refuse (return `nullptr`) if padding plus size does not fit in the remaining bytes.
+   The test subtracts instead of adding, so a huge size cannot wrap around.
+3. For a virtual arena, commit more pages if the new end is past `m_CommittedSize`.
+4. Move `m_UsedSize` forward and update `m_PeakUsedSize`.
+5. Return the address (the `Allocator` form skips the zero fill, `AllocateFromArena` clears the bytes).
+
+A mark is just the used size, and `RewindArena` stores it back, so freeing any number of allocations is one store.
+No atomics and no lock: an arena belongs to one thread at a time.
+`Free` of the newest block moves the end back, and `Resize` of the newest block moves it forward in place, which is how an `Array` on an arena grows without copying; any other free is ignored until the next rewind.
+
+A virtual arena ([CreateVirtualArena](../../Source/Core/Arena.cpp#L132)) reserves address space once (for example 1 GiB) and commits it in steps of at least `ARENA_COMMIT_GRANULARITY` (64 KiB).
+The block stays contiguous however far it grows, so a mark stays a plain offset and pointers never move.
+The cost is one operating-system call per 64 KiB of growth, and none for a rewind.
+`DecommitArena` gives back the committed pages above the used size.
+
+Why an arena at all: most of the engine's temporaries share one lifetime (a frame, a pass, one job).
+Measured, 100,000 allocations of 16 to 256 bytes with all freed afterwards: arena 0.297 ms, `HeapAllocator()` (mimalloc) 0.687 ms, C runtime heap 6.826 ms (medians, [Benchmarks/Core.md](../Benchmarks/Core.md#results)).
+Growing an `Array<u32>` to one million entries: arena 0.444 ms, mimalloc 0.524 ms.
+
+### Frame and scratch memory
+
+```mermaid
+sequenceDiagram
+    participant CPU
+    participant S0 as frame slot 0
+    participant S1 as frame slot 1
+    participant GPU
+    CPU->>S0: BeginFrame (frame 2): reset slot 0, build the frame in it
+    CPU->>GPU: submit frame 2, the GPU reads slot 0
+    CPU->>S1: BeginFrame (frame 3): reset slot 1, build the frame in it
+    Note over S0,GPU: slot 0 is not touched while the GPU may still read it
+    CPU->>S0: BeginFrame (frame 4): reset slot 0, after the fence of frame 2
+```
+
+- **Frame memory** ([MemoryContext.cpp](../../Source/Core/MemoryContext.cpp#L91)): `FRAMES_IN_FLIGHT` (2) virtual arenas.
+  `BeginFrame` adds one to the frame number, picks slot `number % 2` and resets that arena, which is one store.
+  The caller must wait for the GPU fence of the frame that last used the slot first, because data written for the GPU lives in the arena.
+  `FrameAllocator` stores a pointer to the `FrameArenas`, not to one arena, so an allocator kept across frames always allocates from the current slot.
+- **Scratch memory**: `ScratchArenas` holds `SCRATCH_ARENAS_PER_THREAD` (2) arenas for each slot of `jobs::ScratchSlotCount()`, thread-major.
+  A `ScratchScope` takes the slot's arena, remembers its mark and rewinds in the destructor.
+  Why two arenas: a function that gets scratch memory from its caller and also needs temporaries of its own takes the other arena (`conflict`), so rewinding its own scope can never free what it returns.
+  Because no lock protects an arena, each thread needs its own slot.
+  A build with assertions records which thread has scopes open on a slot (a compare-and-swap on a thread token) and asserts when a second thread opens one.
+- `OpenScratchScopeCount()` is a thread-local counter kept in every build, so the fiber wait can refuse to park a job while a scope is open (parked jobs resume in any order, scopes rewind like a stack).
+- `AllocatorMode::GLOBAL` makes every getter return the C runtime heap, so the same code runs with `malloc` and `free` for comparison.
+  Measured with `prismlab_material_allocator_bench`: `material::Lower` plus `Optimize` on 200 nodes took 0.058 ms in `passed` mode against 0.141 ms in `global` mode, and on 2000 nodes 1.677 ms against 2.464 ms (medians).
+
+### The binned heap
+
+`BinnedHeap` is our own general-purpose heap, kept beside mimalloc so the two can be compared ([BinnedHeap.cpp](../../Source/Core/BinnedHeap.cpp)).
+
+- **Size classes.** Requests up to 128 bytes round up to a multiple of 16 (8 classes).
+  Above that there are four classes per doubling, up to 32,768 bytes: 5/4, 6/4, 7/4 and 8/4 of each power of two (32 more classes, 40 in all).
+  The class index is computed arithmetically from the request (a floor-log2 and a shift), with no table search.
+  From the class spacing, a request above 128 bytes wastes at most 25 percent.
+- **Memory.** Each class carves its blocks from 64 KiB spans taken from the operating system, lazily: a cursor moves through the newest span, so untouched pages are never written.
+  A freed block becomes the head of the class's free list and stores the next pointer in its own first bytes.
+  Spans are given back only when the heap is destroyed.
+- **Threads.** One spin lock per class, held only for a pointer swap; the operating-system call to get a span happens with the lock released.
+- **Large requests** (above 32 KiB, or aligned beyond a page) go straight to `PageAllocator`.
+
+Why it is not the default: in the 100,000-allocation pattern it took 1.422 ms against 0.687 ms for mimalloc (about 2.1 times, from the two medians), and for the million-entry `Array<u32>` 1.531 ms against 0.524 ms ([Benchmarks/Core.md](../Benchmarks/Core.md#results)).
+`HeapAllocator()` therefore calls mimalloc, which is 9.9 times faster than the C runtime heap in that pattern.
+
+### Handle tables and slot tables
+
+```mermaid
+flowchart LR
+    H["Handle: index 7, generation 3"] --> R["SlotTable row 7: generation 3, state IN USE"]
+    R --> I["items[7] in the owner's arrays"]
+    F["FreeSlot(7, 3)"] --> G["row 7: generation 4, pushed on the free list"]
+    G -. "an old Handle(7, 3) now fails IsSlotLive" .-> R
+```
+
+A `SlotTable` row is `{ u32 m_Generation; u32 m_NextFreeOrState }` ([SlotTable.h](../../Source/Core/SlotTable.h#L47)).
+`AllocateSlot` pops the head of a LIFO free list, `FreeSlot` pushes the slot back with its generation increased by one, so both are O(1) with no search.
+A handle is valid when its slot is in use and the generations match.
+The generation is one `u32` compare, which is why use after free is caught without a lock or a refcount.
+`RETIRED` keeps a slot off the free list (undo can bring it back with the same handle), and `EXHAUSTED` is described under "SlotTable.h".
+The owner keeps its columns (any number, any type) indexed by the slot; `HandlePool<T>` is one such column.
+
 ## VirtualMemory.h
 
 ```cpp
@@ -270,7 +370,8 @@ core::IsNullHandle(h);  core::IsHandleValid(pool, h);
 
 `Handle<T>` is `{ u32 m_Index; u32 m_Generation; }`, 8 bytes, generation 0 is never issued (default handle = null).
 Handles of different `T` do not convert.
-The generation is 32 bits and wraps after 2^32 - 1 releases of one slot, skipping 0.
+The generation is 32 bits and starts at 1.
+When a slot has been released 2^32 - 1 times, the slot is retired for good (`SLOT_STATE_EXHAUSTED`) instead of wrapping, so an old handle can never become valid again by accident.
 Capacity is fixed unless the owner grows it (`GrowHandlePoolCapacity`); `Graph/HandlePoolLifecycle.h` adds growth by doubling and retire / revive / release calls on handles.
 A `HandlePool<T>` is `T* m_Items` plus a `core::SlotTable m_Slots`.
 
@@ -278,7 +379,15 @@ A `HandlePool<T>` is `T* m_Items` plus a `core::SlotTable m_Slots`.
 
 The one slot allocator behind every generational handle: rows of `{ u32 m_Generation; u32 m_NextFreeOrState; }` and a free-list head, with no items and no template.
 A free slot holds the next free slot, `SLOT_STATE_IN_USE` marks a live one, and `SLOT_STATE_RETIRED` marks a slot kept off the free list so undo can bring it back with the same handle.
+`SLOT_STATE_EXHAUSTED` marks a slot whose generation reached the top of `u32`: it never goes back on the free list, so no stale handle can match it again.
 The owner keeps its columns of any type indexed by the slot.
+
+Beside the rows the table keeps a bitset of the slots in use: one bit per slot, and a summary bit per 64-bit word that has any bit set.
+Allocation and free stay O(1) through the free list and each flips one bit (and the summary bit when a word turns empty or non-empty).
+`ForEachLiveSlot` and `NextLiveSlot` walk the bits with count-trailing-zeros, so they skip 64 empty slots per zero word and 4,096 per zero summary bit instead of reading every row.
+Measured on 1,048,576 slots, visiting the slots in use costs 1.17 ns per slot at 10 percent occupancy with `ForEachLiveSlot`, against 11.0 ns for a loop over every row, and about 3 times less at 90 percent ([Benchmarks/Core.md](../Benchmarks/Core.md#slottable-lifo-free-list-plus-a-live-slot-bitset)).
+The bitset costs 2.5 to 3.6 ns more per free-and-allocate pair and 128 KiB beside 8 MiB of rows at that size.
+An earlier layout that replaced the free list with a bitset of free slots visited just as fast, but its churn was 3 to 7 times slower, because every allocation searched the summary words; the free list stays for churn and the bitset serves visiting.
 
 ```cpp
 core::SlotTable slots = core::CreateSlotTable(1024, allocator);   // m_Rows == nullptr when out of memory
@@ -289,6 +398,8 @@ core::FreeSlot(slots, slot, generation);                          // in use -> f
 core::RetireSlot(slots, slot, generation);                        // in use -> retired: handles read stale
 core::ReviveSlot(slots, slot, generation);                        // retired -> in use, same handle
 core::ReleaseSlot(slots, slot, generation);                       // retired -> free, generation + 1
+core::ForEachLiveSlot(slots, [&](u32 slot) { /* every slot in use, lowest first */ });
+for (u32 s = core::NextLiveSlot(slots, 0); s != core::SLOT_INDEX_NONE; s = core::NextLiveSlot(slots, s + 1)) { }   // the same, resumable
 core::GrowSlotTable(slots, 2048);                                 // every handle stays valid
 core::DestroySlotTable(slots);
 ```
@@ -389,13 +500,40 @@ A row-major matrix needs a transpose per call, and that is slower than the scala
 `TransformVec4s` does many vectors with one matrix and is the SIMD path.
 `core::simd::ACTIVE_LEVEL` and `core::simd::LevelName(...)` say which one a build uses.
 There is no run-time dispatch: build for the oldest CPU you support, or build two variants.
-The type offers `Load Store Splat Zero Set Add Sub Mul Min Max Sqrt Abs GreaterEqual And MoveMask Select Transpose4x4`.
+The type offers `Load Store Splat Zero Set Add Sub Mul Min Max Sqrt Abs Greater GreaterEqual Less And MoveMask Select Transpose4x4 GetLane DotColumns`.
 There is no fused multiply-add, so a vector lane rounds exactly like the scalar `a * b + c`.
+
+### How the SIMD paths work
+
+```mermaid
+flowchart TD
+    C["Math.h function, e.g. CullSpheres"] --> Q{"ACTIVE_LEVEL is SCALAR?"}
+    Q -- yes --> S["core::scalar code (the reference)"]
+    Q -- no --> V["same arithmetic on Float4: __m128, or float32x4_t on ARM64"]
+    V --> T["the last count % lanes items use the scalar formula"]
+```
+
+- `Float4` wraps one native 4-lane register behind a small free-function set, and the backend is chosen at compile time (`if constexpr` on `ACTIVE_LEVEL`), so there is no run-time check and no function-pointer call.
+  The scalar backend and `core::scalar::<Name>` are the same code the tests use as the reference.
+- Every SIMD function adds its products in the same order as the scalar one and uses no fused multiply-add, so the vector result matches the scalar result.
+  This is what lets the tests compare them directly.
+- The matrix layout decides which function is vector code.
+  `Multiply(Mat4, Mat4)` and `Compose` build each output row as `a0*B0 + a1*B1 + a2*B2 + a3*B3` with the right-hand rows loaded once and each left-hand element broadcast (`Splat`), so rows need no transpose.
+  `TransformVec4s` transposes the matrix once, then makes each vector as `c0*x + c1*y + c2*z + c3*w`.
+  A single `Multiply(Mat4, Vec4)` would pay that transpose per call, which is why it stays plain code (measured in [Benchmarks/Core.md](../Benchmarks/Core.md#mat4-x-vec4): 1.68 ns against 0.88 ns).
+- **`CullSpheres` step by step.** The spheres are stored as separate `x`, `y`, `z` and `radius` arrays, so one load gives 8 (AVX) or 4 values of one component.
+  For each block it starts with all lanes true and, for each of the 6 frustum planes, computes `nx*x + ny*y + nz*z + d + radius` for every lane and ANDs the lane mask with "that value is not below zero".
+  The mask goes through `MoveMask` into a bit pattern, and the visible indices are appended without a branch: the index is always written at `outRows[written]` and `written` grows by the keep bit (so `outRows` needs room for `count` entries).
+  An optional `passMask` is folded into the same keep bit.
+  The items left over after the last full block use the scalar formula.
+- Cost: measured with the SSE2 backend over 1,048,576 elements, `CullSpheres` takes 1.400 ns per sphere against 3.193 ns scalar (x2.28), `Multiply(Mat4, Mat4)` 4.142 against 11.205 ns (x2.71), `ComposeAffines` 3.745 against 12.919 ns (x3.45) and `TransformSpheres` 10.524 against 13.698 ns (x1.30) ([Benchmarks/Core.md](../Benchmarks/Core.md#simd-math-coremathh)).
+  The AVX2 and SSE4.1 paths are not benchmarked.
 
 ### Accuracy
 
 The SIMD versions add the products in the same order as the scalar code.
 On x86 without FMA (`core::simd::IS_BITWISE_EXACT`) the results are equal.
+MSVC with `/arch:AVX2` counts as "may fuse": it can turn the scalar `a * b + c` into a fused multiply-add on its own, so `IS_BITWISE_EXACT` is false there.
 A result of `0` may differ in the sign of the zero.
 On ARM64 and in x86 builds with FMA the compiler may fuse the scalar reference.
 A result can then differ by the rounding of one addition.

@@ -1,0 +1,21 @@
+// Zed debug scenarios (Zed: debugger: start). The window tree is built by MinGW-w64, so the GDB adapter debugs it (gdb on PATH).
+// Zed documents no adapter for the Visual Studio debugger: debug msvc and clang-cl builds in VS Code or Visual Studio.
+// "build" runs the task of that label from .zed/tasks.json first.
+[
+    {
+        "label": "window: editor (gdb)",
+        "adapter": "GDB",
+        "request": "launch",
+        "program": "$ZED_WORKTREE_ROOT/build/window/bin/Debug/prismlab_editor.exe",
+        "cwd": "$ZED_WORKTREE_ROOT",
+        "build": "window: build"
+    },
+    {
+        "label": "window: tests (gdb)",
+        "adapter": "GDB",
+        "request": "launch",
+        "program": "$ZED_WORKTREE_ROOT/build/window/bin/Debug/prismlab_tests.exe",
+        "cwd": "$ZED_WORKTREE_ROOT",
+        "build": "window: build"
+    }
+]
