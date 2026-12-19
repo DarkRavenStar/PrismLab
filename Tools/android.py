@@ -79,11 +79,20 @@ def find_ndk(sdk):
     if os.environ.get("ANDROID_NDK_HOME") and Path(os.environ["ANDROID_NDK_HOME"]).exists():
         return Path(os.environ["ANDROID_NDK_HOME"])
     if sdk and (sdk / "ndk").exists():
-        versions = sorted((p for p in (sdk / "ndk").iterdir() if (p / "build" / "Cmake" / "android.toolchain.cmake").exists()),
+        versions = sorted((p for p in (sdk / "ndk").iterdir() if (p / "build" / "cmake" / "android.toolchain.cmake").exists()),
                           key=lambda p: [int(x) if x.isdigit() else 0 for x in re.split(r"\D+", p.name)])
         if versions:
             return versions[-1]
     return None
+
+
+def find_sdk_cmake(sdk):
+    """The newest SDK CMake folder (3.22.1 before 3.9.0 by number, not by text); None when there is none."""
+    if not sdk or not (sdk / "cmake").is_dir():
+        return None
+    versions = sorted((p for p in (sdk / "cmake").iterdir() if p.is_dir()),
+                      key=lambda p: [int(x) if x.isdigit() else 0 for x in re.split(r"\D+", p.name)])
+    return versions[-1] if versions else None
 
 
 def java_major(home):
@@ -119,8 +128,7 @@ def discover():
                  adb=(sdk / "platform-tools" / f"adb{exe}") if sdk else None,
                  emulator=(sdk / "emulator" / f"emulator{exe}") if sdk else None,
                  sdk_cmake=None, avds=[])
-    if sdk and (sdk / "cmake").exists():
-        found["sdk_cmake"] = sorted((sdk / "cmake").iterdir())[-1]
+    found["sdk_cmake"] = find_sdk_cmake(sdk)
     if avd_home:
         found["avds"] = sorted(p.stem for p in Path(avd_home).glob("*.ini"))
     return found
@@ -284,7 +292,7 @@ def generate_host(abi, found, render_app=False):
     manifest = host / "app" / "src" / "main" / "AndroidManifest.xml"
     manifest.write_text(lock_editor_orientation(manifest.read_text(encoding="utf-8")), encoding="utf-8", newline="")
     # Bundled fonts: SDL_LoadFile("fonts/...") reads them from the APK assets on Android.
-    shutil.copytree(ROOT / "ThirdParty" / "fonts", host / "app" / "src" / "main" / "Assets" / "fonts", dirs_exist_ok=True)
+    shutil.copytree(ROOT / "ThirdParty" / "fonts", host / "app" / "src" / "main" / "assets" / "fonts", dirs_exist_ok=True)
     copy_bundled_content(host / "app" / "src" / "main" / "assets")
     print(f"generated {abi} host: {host}")
     return host
@@ -356,6 +364,15 @@ def adb(found, serial, *args, timeout=60):
     result = subprocess.run(command, env=environment(found), capture_output=True, text=True, encoding="utf-8",
                             errors="replace", timeout=timeout)
     return result.returncode, result.stdout + result.stderr
+
+
+def kill_emulator(found, serial):
+    """Asks the emulator to quit. False when adb did not answer in time (a hung emulator keeps running)."""
+    try:
+        adb(found, serial, "emu", "kill")
+    except subprocess.TimeoutExpired:
+        return False
+    return True
 
 
 def emulator_serial(found):
@@ -511,7 +528,8 @@ def run_on_emulator(abi, avd, found, app_args="", touch=False, boot_timeout=240,
             evidence.append("FAILED: need a live process, SDL log lines and the line '" + FRAMES_LOG + "'")
     finally:
         if process.poll() is None:  # an emulator that ended by itself leaves its port to whoever has it now
-            adb(found, serial, "emu", "kill")
+            if not kill_emulator(found, serial):
+                evidence.append("adb emu kill timed out: the emulator is not answering")
         try:
             process.wait(timeout=60)
         except subprocess.TimeoutExpired:
@@ -684,9 +702,7 @@ def render_on_emulator(abi, avd, found, gpu, backend, skip_build=False):
             report.append("FAILED: see build/android-render/run-*.txt and logcat.txt")
     finally:
         if process.poll() is None:  # an emulator that ended by itself leaves its port to whoever has it now
-            try:
-                adb(found, serial, "emu", "kill")
-            except subprocess.TimeoutExpired:
+            if not kill_emulator(found, serial):
                 report.append("adb emu kill timed out: the emulator is not answering")
         try:
             process.wait(timeout=60)
@@ -757,7 +773,9 @@ def stop_emulators(found):
     if not serial:
         print("no emulator is running")
         return 0
-    adb(found, serial, "emu", "kill")
+    if not kill_emulator(found, serial):
+        print(f"adb emu kill timed out: {serial} is not answering")
+        return 1
     print(f"stopped {serial}")
     return 0
 

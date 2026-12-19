@@ -14,8 +14,8 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-ENGINE = HERE.parent.parent
-TOOLCHAINS = ENGINE.parent / "Tools" / "toolchains.py"
+ROOT = HERE.parents[2]  # the repository root (this file is Source/Reflect/Bench/measure.py): the folder with the project() CMakeLists.txt
+TOOLCHAINS = ROOT / "Tools" / "toolchains.py"
 COMPILERS = {"msvc": "cl", "clang-cl": "clang-cl", "clang": "clang++"}
 COMPILE_REPEATS = 3
 
@@ -26,13 +26,13 @@ def run(preset, args, cwd):
 
 
 def measure(preset):
-    build = ENGINE / "build" / f"bench-{preset}"
-    configure = ["cmake", "-S", str(ENGINE), "-B", str(build), "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release",
-                 f"-DCMAKE_CXX_COMPILER={COMPILERS[preset]}", "-DENGINE_REFLECT_BENCH=ON", "-DENGINE_BUILD_TESTS=OFF",
+    build = ROOT / "build" / f"bench-{preset}"
+    configure = ["cmake", "-S", str(ROOT), "-B", str(build), "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release",
+                 f"-DCMAKE_CXX_COMPILER={COMPILERS[preset]}", "-DENGINE_REFLECT_BENCH=ON", "-DPRISMLAB_BUILD_TESTS=OFF", "-DPRISMLAB_BUILD_APPS=OFF",  # ENGINE_BUILD_TESTS follows PRISMLAB_BUILD_TESTS
                  # The fixture's generated file must be a translation unit of its own, not part of a batch file.
                  "-DREFLECT_METAGEN_BATCH_SIZE=1"]
     for step in (configure, ["cmake", "--build", str(build)]):
-        result = run(preset, step, ENGINE)
+        result = run(preset, step, ROOT)
         if result.returncode != 0:
             print(result.stdout[-3000:], result.stderr[-3000:])
             raise SystemExit(f"{preset}: {' '.join(step[:2])} failed")
@@ -48,12 +48,12 @@ def measure(preset):
         for _ in range(COMPILE_REPEATS):
             obj.unlink()
             t0 = time.perf_counter()
-            result = run(preset, ["ninja", "-C", str(build), rel], ENGINE)
+            result = run(preset, ["ninja", "-C", str(build), rel], ROOT)
             elapsed = time.perf_counter() - t0
             if result.returncode != 0:
                 raise SystemExit(f"{preset}: compile of {rel} failed\n{result.stdout[-2000:]}")
             best = min(best, elapsed)
-        run(preset, ["cmake", "--build", str(build)], ENGINE)
+        run(preset, ["cmake", "--build", str(build)], ROOT)
         exe = next(build.rglob(f"{target}.exe"), None) or next(build.rglob(target), None)
         bench = subprocess.run([str(exe)], capture_output=True, text=True)
         lines = dict(line.split(" ", 1) for line in bench.stdout.strip().splitlines() if " " in line)
@@ -61,11 +61,27 @@ def measure(preset):
     return rows
 
 
+def selftest():
+    """The paths this script builds with exist: the CMake root (Source/ alone has no project()) and the toolchain launcher."""
+    problems = []
+    if not (ROOT / "CMakeLists.txt").is_file() or "project(" not in (ROOT / "CMakeLists.txt").read_text(encoding="utf-8"):
+        problems.append(f"{ROOT} is not a CMake project root")
+    if not TOOLCHAINS.is_file():
+        problems.append(f"{TOOLCHAINS} not found")
+    if not (ROOT / "Source" / "Reflect" / "Bench" / "CMakeLists.txt").is_file():
+        problems.append("Source/Reflect/Bench/CMakeLists.txt not found below the root")
+    print("measure selftest: " + ("; ".join(problems) if problems else "ok"))
+    return 1 if problems else 0
+
+
 def main():
     parser = argparse.ArgumentParser()
+    parser.add_argument("--selftest", action="store_true", help="check the folders this script builds in and exit; builds nothing")
     parser.add_argument("--compilers", default="msvc,clang-cl,clang")
     parser.add_argument("--out", default="")
     args = parser.parse_args()
+    if args.selftest:
+        return selftest()
     keys = ["register", "iterate", "lookup", "write", "read", "write_generic", "read_generic", "json_bytes", "roundtrip"]
     out = ["| compiler | variant | compile fixture (s) | fixture .obj (KB) | exe (KB) | " + " | ".join(keys) + " |",
            "|---|---|---|---|---|" + "---|" * len(keys)]
@@ -80,7 +96,8 @@ def main():
     print(text)
     if args.out:
         Path(args.out).write_text(text, encoding="utf-8")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

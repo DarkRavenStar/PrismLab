@@ -30,6 +30,33 @@ export interface Settings
     fallbackFlags?: string[]; // flags for files without a compile database entry
 }
 
+/** How long a name that PATH did not hold stays unfound without asking again (lint asks on every edit; a tool installed later is found after this). */
+export const TOOL_MISS_SECONDS = 10;
+/** How long a found tool is trusted without asking again: a copy installed earlier on PATH, or a lost execute permission, is noticed after this. */
+export const TOOL_HIT_SECONDS = 30;
+const pathLookups = new Map<string, { found: string | undefined; at: number }>();
+
+/** Forgets every PATH lookup (a test, or the user changed the environment). */
+export function clearToolCache(): void
+{
+    pathLookups.clear();
+}
+
+/** `where` / `which` for one name, cached: a hit is trusted for TOOL_HIT_SECONDS while the file exists, a miss for TOOL_MISS_SECONDS; both per PATH value. The spawn blocks the extension host. */
+function lookupOnPath(name: string): string | undefined
+{
+    const key = name + '\0' + (process.env.PATH ?? '');
+    const known = pathLookups.get(key);
+    if (known !== undefined && (known.found === undefined ? Date.now() - known.at < TOOL_MISS_SECONDS * 1000 : Date.now() - known.at < TOOL_HIT_SECONDS * 1000 && fs.existsSync(known.found)))
+    {
+        return known.found;
+    }
+    const r = spawnSync(process.platform === 'win32' ? 'where' : 'which', [name], { encoding: 'utf8' });
+    const found = r.status === 0 && r.stdout.trim() !== '' ? r.stdout.split(/\r?\n/)[0].trim() : undefined;
+    pathLookups.set(key, { found, at: Date.now() });
+    return found;
+}
+
 /** Where a tool comes from, in this order: the setting (a path, or a bare name looked up on PATH), then PATH. Nothing else is searched; no per-machine folders. */
 export function findTool(configured: string, names: string[]): string | undefined
 {
@@ -47,13 +74,19 @@ export function findTool(configured: string, names: string[]): string | undefine
     }
     for (const name of names)
     {
-        const r = spawnSync(process.platform === 'win32' ? 'where' : 'which', [name], { encoding: 'utf8' });
-        if (r.status === 0 && r.stdout.trim() !== '')
+        const found = lookupOnPath(name);
+        if (found !== undefined)
         {
-            return r.stdout.split(/\r?\n/)[0].trim();
+            return found;
         }
     }
     return undefined;
+}
+
+/** The codeformat for a project: its own build (Tools/bin) wins over the setting and PATH. Format and lint both use this one rule. */
+export function findCodeformat(markerFolder: string, configured: string): string | undefined
+{
+    return projectCodeformat(markerFolder) ?? findTool(configured, ['codeformat']);
 }
 
 /** The codeformat built inside the project: Tools/bin/codeformat(.exe) in the folder of the .codeformat marker or above it. */
@@ -247,10 +280,18 @@ export class ClangdClient
                 args.push('--compile-commands-dir=' + this.compileCommandsDir);
             }
             args.push(...this.extraArgs);
-            this.proc = spawn(this.exe, args, { stdio: ['pipe', 'pipe', 'ignore'] });
-            this.proc.stdout?.on('data', (d: Buffer) => this.onData(d));
-            this.proc.on('exit', () =>
+            const proc = spawn(this.exe, args, { stdio: ['pipe', 'pipe', 'ignore'] });
+            this.proc = proc;
+            proc.stdout?.on('data', (d: Buffer) => this.onData(d));
+            proc.stdin?.on('error', () => undefined);
+            // A clangd that cannot start (EACCES, EBUSY, a missing exe) emits only 'error' and never 'exit': without this every
+            // request waits for its timeout, and the unhandled 'error' event throws. A stale process must not clear its successor.
+            const lost = () =>
             {
+                if (this.proc !== proc)
+                {
+                    return;
+                }
                 this.ready = undefined;
                 this.proc = undefined;
                 this.versions.clear();
@@ -260,7 +301,9 @@ export class ClangdClient
                     resolve({ error: 'clangd exited' });
                 }
                 this.pending.clear();
-            });
+            };
+            proc.on('error', lost);
+            proc.on('exit', lost);
             this.ready = this.request('initialize', { processId: process.pid, rootUri: this.rootUri, capabilities: {}, initializationOptions: { fallbackFlags: this.fallbackFlags } }).then(() =>
             {
                 this.notify('initialized', {});
@@ -313,6 +356,10 @@ export class ClangdClient
 
     private request(method: string, params: unknown, timeoutMs = 8000): Promise<{ result?: unknown; error?: unknown }>
     {
+        if (this.proc === undefined)
+        {
+            return Promise.resolve({ error: 'clangd is not running' }); // it ended or never started: nobody would answer
+        }
         return new Promise((resolve) =>
         {
             const id = ++this.nextId;

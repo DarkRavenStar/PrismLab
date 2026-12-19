@@ -28,15 +28,24 @@ export class CodeformatServer
                 this.drain();
             });
             p.stdin?.on('error', () => undefined);
-            p.on('exit', () =>
+            // A process that could not start (EACCES or EBUSY while the exe is being rebuilt, a missing exe) emits only 'error' and never
+            // 'exit': without this the waiting requests never resolve and the whole chain hangs. A process that is no longer the current
+            // one (its successor has started) must not clear the successor's state.
+            const lost = () =>
             {
+                if (this.proc !== p)
+                {
+                    return;
+                }
                 this.proc = undefined;
                 this.buffer = Buffer.alloc(0);
                 for (const w of this.waiting.splice(0))
                 {
                     w(undefined);
                 }
-            });
+            };
+            p.on('error', lost);
+            p.on('exit', lost);
             this.proc = p;
         }
         return this.proc;
@@ -152,6 +161,28 @@ export async function formatPipeline(
         result = next;
     }
     return result;
+}
+
+/**
+ * The 1-based inclusive line bounds clang-format and codeformat take, from a 0-based selection. A selection that ends at column 0
+ * of a later line (a whole-line selection ends there) does not include that line: formatting it would touch a line outside the
+ * selection.
+ */
+export function lineRange(startLine: number, endLine: number, endCharacter: number): [number, number]
+{
+    const last = endCharacter === 0 && endLine > startLine ? endLine - 1 : endLine;
+    return [startLine + 1, last + 1];
+}
+
+/**
+ * Runs `work` and returns its result only when `version()` has the value it had before: an edit made while `work` was waiting for
+ * a tool leaves the result's offsets pointing into text that no longer exists, so the result is dropped (undefined).
+ */
+export async function ifUnchanged<T>(version: () => number, work: () => Promise<T>): Promise<T | undefined>
+{
+    const before = version();
+    const result = await work();
+    return version() === before ? result : undefined;
 }
 
 /** Smallest single edit turning `a` into `b`, in offsets of `a`; undefined when equal. */

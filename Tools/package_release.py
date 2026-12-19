@@ -128,11 +128,17 @@ def newest(candidates):
     return max(existing, key=lambda path: path.stat().st_mtime) if existing else None
 
 
-def find_tool(folder, program):
-    """The Release build of `program`: below its folder's build/ tree, else the Tools/bin copy a Release build makes."""
+def tool_build_folder(folder, windows_preset, root=ROOT):
+    """The one build tree of a tool that build_tool fills: build/<preset> on Windows, LINUX_BUILD_FOLDER elsewhere. A stray tree of
+    another compiler (build/gcc, build/clang-cl) beside it is never packed."""
+    return root / folder / ("build/" + windows_preset if IS_WINDOWS else LINUX_BUILD_FOLDER)
+
+
+def find_tool(folder, program, windows_preset, root=ROOT):
+    """The Release build of `program`: below the build tree of build_tool, else the Tools/bin copy a Release build makes."""
     name = program + EXE
-    found = newest(list((ROOT / folder / "build").glob("**/" + name)))
-    found = found or newest([ROOT / "Tools" / "bin" / name])
+    found = newest(list(tool_build_folder(folder, windows_preset, root).glob("**/" + name)))
+    found = found or newest([root / "Tools" / "bin" / name])
     if not found:
         raise PackagingError(f"{name} not found: build {folder} (Release) or run without --skip-build")
     return found
@@ -211,10 +217,23 @@ def add_notices(entries, top, root=ROOT):
 def tools_entries():
     top = f"prismlab-tools-{PLATFORM}"
     entries = {}
-    for folder, _w, program in TOOLS:
-        entries[f"{top}/{program}{EXE}"] = find_tool(folder, program)
+    for folder, windows_preset, program in TOOLS:
+        entries[f"{top}/{program}{EXE}"] = find_tool(folder, program, windows_preset)
     add_notices(entries, top)
     return top, entries
+
+
+def has_entry(entries, key):
+    """True when `entries` holds `key`, names compared without case: DXCOMPILER.DLL and dxcompiler.dll collide when a zip is extracted on Windows."""
+    return key.lower() in {entry.lower() for entry in entries}
+
+
+def split_runtime_dlls(bin_dir):
+    """(DLLs of `bin_dir` that are packed, DLLs that are left out). Only the names of OPTIONAL_DLLS travel: the desktop editor links
+    SDL statically, so any other DLL (a stale SDL3d.dll of a Debug build, say) is a leftover, not a runtime file."""
+    wanted = {name.lower() for name in OPTIONAL_DLLS}
+    found = sorted(bin_dir.glob("*" + RUNTIME_DLL_SUFFIX))
+    return [dll for dll in found if dll.name.lower() in wanted], [dll for dll in found if dll.name.lower() not in wanted]
 
 
 def editor_entries():
@@ -226,10 +245,13 @@ def editor_entries():
         if not path.is_file():
             raise PackagingError(f"{path} not found")
         entries[f"{top}/{path.name}"] = path
-    for dll in sorted(bin_dir.glob("*" + RUNTIME_DLL_SUFFIX)):
+    packed, left_out = split_runtime_dlls(bin_dir)
+    for dll in packed:
         entries[f"{top}/{dll.name}"] = dll
+    for dll in left_out:
+        say(f"note: {dll.name} beside the editor is not packed (a stale or Debug file; the smoke run fails if the editor needs it)")
     for name in OPTIONAL_DLLS:
-        if f"{top}/{name}" not in entries:
+        if not has_entry(entries, f"{top}/{name}"):
             found = find_sdk_dll(name)
             if found:
                 entries[f"{top}/{name}"] = found
@@ -366,6 +388,22 @@ def selftest():
         except PackagingError:
             pass
     expect("dxcompiler.dll and dxil.dll are packed when found", set(OPTIONAL_DLLS) == {"dxcompiler.dll", "dxil.dll"})
+    with tempfile.TemporaryDirectory() as folder:
+        bin_dir = Path(folder)
+        for name in ("dxcompiler.dll", "SDL3d.dll", "dxil.dll"):
+            (bin_dir / name).write_bytes(b"x")
+        packed, left_out = split_runtime_dlls(bin_dir)
+        expect("only the listed DLLs are packed", [dll.name for dll in packed] == ["dxcompiler.dll", "dxil.dll"])
+        expect("an archive name is found whatever its case", has_entry({"top/DXCOMPILER.DLL": 1}, "top/dxcompiler.dll"))
+        expect("another name is not", not has_entry({"top/DXCOMPILER.DLL": 1}, "top/dxil.dll"))
+        expect("a stale SDL3d.dll is left out", [dll.name for dll in left_out] == ["SDL3d.dll"])
+        tool_name = "prismlab_lint" + EXE
+        for stray, mtime in (("gcc", 2000), (tool_build_folder("Tools/Lint", "msvc", bin_dir).name, 1000)):
+            tool = bin_dir / "Tools" / "Lint" / "build" / stray / tool_name
+            tool.parent.mkdir(parents=True, exist_ok=True)
+            tool.write_bytes(b"x")
+            os.utime(tool, (mtime, mtime))
+        expect("a newer stray gcc build is not picked", find_tool("Tools/Lint", "prismlab_lint", "msvc", bin_dir).parts[-2] != "gcc")
     expect("clean PATH has no repository", str(ROOT) not in clean_environment()["PATH"])
     for failure in failures:
         print("FAIL:", failure)

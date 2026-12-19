@@ -9,15 +9,15 @@
 //   --struct T           only lists of this type (exact or the name without leading namespaces), e.g. gfx::Texture
 //   --fields a,b,c       declaration order to use for --struct instead of asking clang (e.g. from metagen output)
 //   --compile-commands-dir D   folder with compile_commands.json / compile_flags.txt
-//   --check              change nothing, exit 1 when a file would change
+//   --check              change nothing, exit 1 when a file would change, 3 when none would but a file was skipped (not UTF-8)
 //   --dry-run            like --check but exit 0
 //   -q                   print only the summary
 
 import * as fs from 'fs';
 import * as path from 'path';
 import { pathToFileURL } from 'url';
-import { reorderText } from './reorder';
-import { FieldService } from './resolver';
+import { decodeUtf8Exact, reorderText } from './reorder';
+import { FieldService, findTool } from './resolver';
 import { typeBefore } from './initlist';
 
 const EXTENSIONS = new Set(['.cpp', '.cc', '.cxx', '.c', '.h', '.hpp', '.hh', '.inl']);
@@ -77,6 +77,16 @@ async function reorderInitializers(args: string[]): Promise<number>
         console.error('usage: reorder-initializers [--struct T [--fields a,b,c]] [--check|--dry-run] [-q] <files or folders...>');
         return 2;
     }
+    // Without clangd and clang no list can be resolved: say so and fail, instead of scanning everything, finding nothing to sort and
+    // exiting 0 (a --check in a script would read that as "all sorted"). With --struct and --fields the order is given and a type
+    // written out in the source still resolves without them, so that form runs and reports the lists it could not resolve.
+    const missing = fixed !== undefined ? [] :
+        [findTool('', ['clangd']) === undefined ? 'clangd' : '', findTool('', ['clang++', 'clang']) === undefined ? 'clang' : ''].filter((name) => name !== '');
+    if (missing.length > 0)
+    {
+        console.error(`reorder-initializers needs ${missing.join(' and ')} on PATH to resolve the initialized types; none was changed`);
+        return 2;
+    }
     const files: string[] = [];
     for (const t of targets)
     {
@@ -86,11 +96,18 @@ async function reorderInitializers(args: string[]): Promise<number>
     let changedFiles = 0;
     let sortedLists = 0;
     let refusedLists = 0;
+    let skippedFiles = 0;
     try
     {
         for (const file of files)
         {
-            const original = fs.readFileSync(file, 'utf8');
+            const original = decodeUtf8Exact(fs.readFileSync(file));
+            if (original === undefined)
+            {
+                skippedFiles++;
+                console.log(`${file}: skipped, not valid UTF-8 (writing it back would replace the bytes that are not)`);
+                continue;
+            }
             if (!original.includes('.'))
             {
                 continue;
@@ -136,8 +153,12 @@ async function reorderInitializers(args: string[]): Promise<number>
     {
         service.dispose();
     }
-    console.log(`${files.length} files scanned, ${sortedLists} list(s) in ${changedFiles} file(s) ${check || dry ? 'to sort' : 'sorted'}, ${refusedLists} refused`);
-    return check && changedFiles > 0 ? 1 : 0;
+    console.log(`${files.length} files scanned, ${sortedLists} list(s) in ${changedFiles} file(s) ${check || dry ? 'to sort' : 'sorted'}, ${refusedLists} refused${skippedFiles > 0 ? `, ${skippedFiles} skipped (not UTF-8)` : ''}`);
+    if (check && changedFiles > 0)
+    {
+        return 1;
+    }
+    return check && skippedFiles > 0 ? 3 : 0; // 3: not every file could be checked
 }
 
 async function main(): Promise<number>

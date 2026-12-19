@@ -1,9 +1,10 @@
 // Unit tests for the resolver against real clang / clangd and real fixtures (skipped when the tools are missing).
 import * as assert from 'assert';
 import * as fs from 'fs';
+import * as os from 'os';
 import * as path from 'path';
 import { test } from 'node:test';
-import { ClangdClient, FieldService, baseName, cleanType, findTool, typeFromArcana, splitJsonDocs, fieldsFromDumps } from '../../src/resolver';
+import { ClangdClient, FieldService, TOOL_MISS_SECONDS, baseName, clearToolCache, cleanType, findCodeformat, findTool, typeFromArcana, splitJsonDocs, fieldsFromDumps } from '../../src/resolver';
 import { CodeformatServer, formatPipeline } from '../../src/format';
 
 const FIXTURES = path.resolve(__dirname, '..', '..', '..', 'test', 'fixtures');
@@ -93,5 +94,68 @@ test('persistent codeformat server answers repeated requests and ranges', { skip
     finally
     {
         server.dispose();
+    }
+});
+
+test('a codeformat that cannot start fails the request at once instead of hanging', async () =>
+{
+    const server = new CodeformatServer(path.join(FIXTURES, 'no-such-codeformat'));
+    const started = Date.now();
+    assert.strictEqual(await server.format('a.cpp', 'int x;\n'), undefined);
+    assert.strictEqual(await server.format('a.cpp', 'int x;\n'), undefined, 'the next request starts it again and fails the same way');
+    assert.ok(Date.now() - started < 5000, 'no wait for the 10 s timer');
+    server.dispose();
+});
+
+test('a clangd that cannot start answers with nothing at once instead of waiting for the timeout', async () =>
+{
+    const client = new ClangdClient(path.join(FIXTURES, 'no-such-clangd'), 'file:///' + FIXTURES, FIXTURES);
+    const started = Date.now();
+    const at = { line: 0, character: 0 };
+    assert.strictEqual(await client.initListType('file:///' + FIXTURES + '/a.cpp', 'int x;\n', at, at), undefined);
+    assert.ok(Date.now() - started < 5000, 'no wait for the 8 s request timeout');
+    client.dispose();
+});
+
+test('the project build of codeformat wins over the setting and PATH, for lint as well as format', () =>
+{
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'findcodeformat-'));
+    try
+    {
+        const name = process.platform === 'win32' ? 'codeformat.exe' : 'codeformat';
+        assert.strictEqual(findCodeformat(dir, path.join(dir, 'no', 'such', name)), undefined, 'no project build, a setting that names nothing');
+        fs.mkdirSync(path.join(dir, 'Tools', 'bin'), { recursive: true });
+        fs.writeFileSync(path.join(dir, 'Tools', 'bin', name), '');
+        assert.strictEqual(findCodeformat(dir, path.join(dir, 'no', 'such', name)), path.join(dir, 'Tools', 'bin', name));
+        assert.strictEqual(findCodeformat(path.join(dir, 'src', 'deeper'), ''), path.join(dir, 'Tools', 'bin', name), 'a marker folder below the project root');
+    }
+    finally
+    {
+        fs.rmSync(dir, { recursive: true, force: true });
+    }
+});
+
+test('PATH lookups are cached: a tool is found again without asking, a miss stays a miss for a while', () =>
+{
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'toolcache-'));
+    const oldPath = process.env.PATH;
+    try
+    {
+        const tool = path.join(dir, process.platform === 'win32' ? 'cf-cache-probe.cmd' : 'cf-cache-probe');
+        process.env.PATH = dir + path.delimiter + (oldPath ?? '');
+        clearToolCache();
+        assert.strictEqual(findTool('', ['cf-cache-probe']), undefined);
+        fs.writeFileSync(tool, process.platform === 'win32' ? '@echo off\r\n' : '#!/bin/sh\n', { mode: 0o755 });
+        assert.strictEqual(findTool('', ['cf-cache-probe']), undefined, `the miss is kept for ${TOOL_MISS_SECONDS} s (a lookup spawns where/which)`);
+        clearToolCache();
+        assert.strictEqual(path.resolve(findTool('', ['cf-cache-probe']) as string).toLowerCase(), path.resolve(tool).toLowerCase());
+        fs.rmSync(tool);
+        assert.strictEqual(findTool('', ['cf-cache-probe']), undefined, 'a hit whose file is gone is looked up again');
+    }
+    finally
+    {
+        process.env.PATH = oldPath;
+        clearToolCache();
+        fs.rmSync(dir, { recursive: true, force: true });
     }
 });

@@ -10,9 +10,9 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
-import { CodeformatServer, formatPipeline, minimalEdit, runClangFormat } from './format';
+import { CodeformatServer, formatPipeline, ifUnchanged, lineRange, minimalEdit, runClangFormat } from './format';
 import { designatedLists, enclosingBrace, ListInfo, mayHaveSideEffects, parse, Parsed, parseList, planSort, typeBefore } from './initlist';
-import { exeStamp, FieldInfo, FieldService, findTool, missingToolMessage, projectCodeformat, Settings } from './resolver';
+import { exeStamp, FieldInfo, FieldService, findCodeformat, findTool, missingToolMessage, Settings } from './resolver';
 import { MARKER_FILE, excludedFolderOf, markerDir, setting } from './config';
 import { ownClangFormat } from './exclude';
 import { stripTags, structNameForTag, tagContextAt, tagFieldAt } from './metatag';
@@ -365,7 +365,11 @@ class Features
         {
             return 'no designated initializer list at the cursor';
         }
-        const r = await this.sortList(doc, text, open);
+        const r = await ifUnchanged(() => doc.version, () => this.sortList(doc, text, open));
+        if (r === undefined)
+        {
+            return 'the document changed while the order was looked up; nothing was changed';
+        }
         if (r.text === undefined)
         {
             return r.message;
@@ -432,7 +436,7 @@ class Features
         // The project's own build (Tools/bin/codeformat) wins over the setting and PATH, so a rebuild reaches every window and a stale
         // copy on this machine can never format with an older style than the source in front of you.
         const codeformatSetting = setting<string>('codeformatPath', '');
-        const exe = projectCodeformat(dir) ?? findTool(codeformatSetting, ['codeformat']);
+        const exe = findCodeformat(dir, codeformatSetting);
         if (exe === undefined)
         {
             this.fields.problem(missingToolMessage('codeformat', 'codeformat.codeformatPath', codeformatSetting));
@@ -490,7 +494,7 @@ class Features
             const original = doc.getText();
             const raw = clangFormat === undefined
                 ? undefined
-                : await runClangFormat(clangFormat, doc.uri.fsPath, original, range === undefined ? undefined : [range.start.line + 1, range.end.line + 1]);
+                : await runClangFormat(clangFormat, doc.uri.fsPath, original, range === undefined ? undefined : lineRange(range.start.line, range.end.line, range.end.character));
             const change = raw === undefined ? undefined : minimalEdit(original, raw);
             return change === undefined ? [] : [vscode.TextEdit.replace(new vscode.Range(doc.positionAt(change.start), doc.positionAt(change.end)), change.newText)];
         }
@@ -500,7 +504,7 @@ class Features
             return [];
         }
         const text = doc.getText();
-        const lines: [number, number] | undefined = range === undefined ? undefined : [range.start.line + 1, range.end.line + 1];
+        const lines: [number, number] | undefined = range === undefined ? undefined : lineRange(range.start.line, range.end.line, range.end.character);
         const out = tools.server === undefined
             ? await runClangFormat(tools.clangFormat, doc.uri.fsPath, text, lines)
             : await formatPipeline(tools.clangFormat, tools.server, doc.uri.fsPath, text, lines);
@@ -642,7 +646,8 @@ function registerLint(f: Features, context: vscode.ExtensionContext): void
         {
             return;
         }
-        if (findTool(setting<string>('clangFormatPath', ''), ['clang-format']) === undefined || findTool(setting<string>('codeformatPath', ''), ['codeformat']) === undefined)
+        const marker = markerDir(d.uri.fsPath);
+        if (marker === undefined || findTool(setting<string>('clangFormatPath', ''), ['clang-format']) === undefined || findCodeformat(marker, setting<string>('codeformatPath', '')) === undefined)
         {
             return; // tools missing: stay silent here, Format Document reports it when the user asks for formatting
         }
@@ -711,7 +716,13 @@ export function activate(context: vscode.ExtensionContext): Api
             const editor = vscode.window.activeTextEditor;
             if (editor !== undefined)
             {
-                const edits = await f.format(editor.document);
+                const doc = editor.document;
+                const edits = await ifUnchanged(() => doc.version, () => f.format(doc));
+                if (edits === undefined)
+                {
+                    void vscode.window.setStatusBarMessage(DISPLAY_NAME + ': the document changed while it was formatted; nothing was changed', 5000);
+                    return;
+                }
                 await editor.edit((b) => edits.forEach((e) => b.replace(e.range, e.newText)));
             }
         }),

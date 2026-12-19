@@ -903,11 +903,15 @@ namespace metagen
 				}
 			}
 
-			WriteFileContents(state.m_CachePath, text);
+			// The cache only speeds up the next run: a failed write is reported and the run goes on.
+			if (!WriteFileContents(state.m_CachePath, text))
+			{
+				std::fprintf(stderr, "%s: warning: cannot write the cache; the next run reads every header again\n", state.m_CachePath.c_str());
+			}
 		}
 
 		// The Makefile-style depfile: the stamp (or the registry) depends on every input.
-		void WriteDepfile(const RunState& state)
+		void WriteDepfile(RunState& state)
 		{
 			std::error_code ec;
 			std::string text = EscapeDepfilePath
@@ -924,7 +928,14 @@ namespace metagen
 			}
 
 			text += "\n";
-			WriteIfChanged(state.m_Options.m_Depfile, text, false);
+
+			// An old depfile hides a header added since, so the build would not rerun metagen: a failed write fails the run.
+			if (WriteIfChanged(state.m_Options.m_Depfile, text, false) < 0)
+			{
+				std::fprintf(stderr, "%s: error: cannot write file\n", state.m_Options.m_Depfile.c_str());
+
+				state.m_ExitCode = 2;
+			}
 		}
 
 		double SecondsSince(std::chrono::steady_clock::time_point start)
@@ -992,7 +1003,13 @@ namespace metagen
 
 		if (!options.m_Stamp.empty() && state.m_ExitCode == 0)
 		{
-			WriteFileContents(options.m_Stamp, ""); // touched on every successful run
+			// Touched on every successful run; without it the build reruns metagen every time.
+			if (!WriteFileContents(options.m_Stamp, ""))
+			{
+				std::fprintf(stderr, "%s: error: cannot write file\n", options.m_Stamp.c_str());
+
+				state.m_ExitCode = 2;
+			}
 		}
 
 		stats.m_Seconds = SecondsSince(start);

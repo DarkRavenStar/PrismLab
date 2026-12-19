@@ -22,6 +22,16 @@ export type FieldSource = (text: string, parsed: Parsed, open: number) => Promis
 
 const MAX_PASSES = 200;
 
+/**
+ * The text of a file's bytes, or undefined when they are not valid UTF-8. Reading invalid bytes as UTF-8 turns each into U+FFFD, and
+ * writing the text back would replace the original bytes (a Latin-1 comment, say) for good; the round trip tells the two apart.
+ */
+export function decodeUtf8Exact(bytes: Buffer): string | undefined
+{
+    const text = bytes.toString('utf8');
+    return Buffer.from(text, 'utf8').equals(bytes) ? text : undefined;
+}
+
 const lineOf = (text: string, offset: number) => text.slice(0, offset).split('\n').length;
 
 /** True when the compiler-spelled `typeName` is the struct the user named (exact, or the name written without leading namespaces). */

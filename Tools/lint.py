@@ -1,5 +1,5 @@
 # Tools/lint.py
-"""Pass-through launcher of prismlab_lint, the C++ engine of the rules in Tools/lint_rules.toml (see Tools/Lint/README.md).
+"""Pass-through launcher of prismlab_lint, the C++ engine of the rules in Tools/lint_rules.toml (see Docs/Lint/README.md).
 
 Usage: python -IB Tools/lint.py [prismlab_lint options]            # every option goes to the engine unchanged:
        python -IB Tools/lint.py                                     # every enabled rule; exit 0 pass, 1 rule failed, 2 usage error

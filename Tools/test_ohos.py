@@ -21,6 +21,29 @@ def touch(path, text=""):
     path.write_text(text, encoding="utf-8")
 
 
+class OhosTemplateTests(unittest.TestCase):
+    MODULE = '{\n  "module": {\n    "name": "entry",\n    "abilities": [],\n    "extensionAbilities": [ { "name": "Backup" } ]\n  }\n}\n'
+
+    def test_the_api_version_is_read(self):
+        self.assertEqual(ohos.sdk_api_version('{ "apiVersion": "12" }'), "12")
+
+    def test_a_package_file_without_the_api_version_stops_with_a_message(self):
+        errors = io.StringIO()
+        with contextlib.redirect_stderr(errors), self.assertRaises(SystemExit):
+            ohos.sdk_api_version('{ "version": "5.0" }')
+        self.assertIn("apiVersion", errors.getvalue())
+
+    def test_the_extension_abilities_are_cut_off(self):
+        cut = ohos.module_without_extension_abilities(self.MODULE)
+        self.assertNotIn("extensionAbilities", cut)
+        self.assertIn('"abilities": []', cut)
+        self.assertTrue(cut.rstrip().endswith("}\n}") or cut.endswith("  }\n}\n"))
+
+    def test_a_template_without_extension_abilities_is_kept_whole(self):
+        plain = '{ "module": { "name": "entry" } }\n'
+        self.assertEqual(ohos.module_without_extension_abilities(plain), plain)
+
+
 class OhosAbiTests(unittest.TestCase):
     def setUp(self):
         temporary_directory = tempfile.TemporaryDirectory()

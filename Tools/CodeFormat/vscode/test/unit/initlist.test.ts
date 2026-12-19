@@ -3,7 +3,8 @@ import * as assert from 'assert';
 import { test } from 'node:test';
 import { enclosingBrace, mayHaveSideEffects, parse, parseList, planSort, typeBefore, designatedLists } from '../../src/initlist';
 import { matchBrackets, scan } from '../../src/cppscan';
-import { minimalEdit } from '../../src/format';
+import { ifUnchanged, lineRange, minimalEdit } from '../../src/format';
+import { decodeUtf8Exact } from '../../src/reorder';
 
 const ORDER = ['first', 'second', 'third'];
 
@@ -103,6 +104,18 @@ test('sort refuses positional, unknown, repeated and side-effect reordering', ()
     assert.match(sorted('X a = { .second = 1 /*c*/, .first = 2 };'), /comment sits between/);
 });
 
+test('sort refuses when a // comment would swallow the next element or the closing brace', () =>
+{
+    // `.b = 2` would follow `// c` on one line and zero-initialise silently.
+    assert.match(sorted('X a = { .third = 3, .first = 1, // c\n .second = 2 };'), /REFUSED: a \/\/ comment/);
+    // the commented element moves last while the brace shares the line of the old last element.
+    assert.match(sorted('X a = {\n .second = 2, // c\n .first = 1 };'), /REFUSED: a \/\/ comment/);
+    // a comment that stays in front of a line break moves freely; so does a block comment on one line.
+    assert.strictEqual(sorted('X a = {\n .second = 2, // c\n .first = 1,\n .third = 3\n};'),
+        'X a = {\n .first = 1,\n .second = 2, // c\n .third = 3\n};');
+    assert.strictEqual(sorted('X a = { .second = 2, /* c */ .first = 1 };'), 'X a = { .first = 1, .second = 2 /* c */ };');
+});
+
 test('sort allows one side effect and pure calls to move', () =>
 {
     assert.strictEqual(sorted('X a = { .third = Next(), .first = 1 };'), 'X a = { .first = 1, .third = Next() };');
@@ -137,4 +150,25 @@ test('minimalEdit', () =>
 {
     assert.deepStrictEqual(minimalEdit('abcdef', 'abXdef'), { start: 2, end: 3, newText: 'X' });
     assert.strictEqual(minimalEdit('same', 'same'), undefined);
+});
+
+test('lineRange: a selection that ends at column 0 leaves that line out', () =>
+{
+    assert.deepStrictEqual(lineRange(2, 4, 7), [3, 5], 'ends inside line 4');
+    assert.deepStrictEqual(lineRange(2, 4, 0), [3, 4], 'whole lines 2 and 3 selected (the end is line 4, column 0)');
+    assert.deepStrictEqual(lineRange(2, 2, 0), [3, 3], 'an empty selection is its own line');
+});
+
+test('ifUnchanged drops the result of work during which the version moved', async () =>
+{
+    let version = 1;
+    assert.strictEqual(await ifUnchanged(() => version, async () => 'edits'), 'edits');
+    assert.strictEqual(await ifUnchanged(() => version, async () => { version++; return 'edits'; }), undefined);
+});
+
+test('decodeUtf8Exact keeps valid UTF-8 and refuses bytes that would be rewritten as U+FFFD', () =>
+{
+    assert.strictEqual(decodeUtf8Exact(Buffer.from('// \u00e9\u20ac \ufffd ok\n', 'utf8')), '// \u00e9\u20ac \ufffd ok\n', 'a real U+FFFD character is valid');
+    assert.strictEqual(decodeUtf8Exact(Buffer.from([0x2f, 0x2f, 0x20, 0xe9, 0x0a])), undefined, 'Latin-1 e-acute alone');
+    assert.strictEqual(decodeUtf8Exact(Buffer.alloc(0)), '');
 });

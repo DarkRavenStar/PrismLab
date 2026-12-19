@@ -787,6 +787,112 @@ namespace
 		std::printf("fuzz: %d inputs x 2 parsers in %.0f ms\n", ITERATIONS, seconds * 1000.0);
 	}
 
+	// Members metagen cannot read are reported (Malformed/macro_prefix_member.h, anonymous_union_member.h); skip is the user's way to
+	// leave one out, and the members around them are still read.
+	void TestUnreadableMembers()
+	{
+		const metagen::FileModel skipped = metagen::ParseHeader
+		(
+			"META_STRUCT()\n"
+			"struct A\n"
+			"{\n"
+			"    META_PROPERTY(skip)\n"
+			"    union { f32 m_X; u32 m_Bits; };\n"
+			"    META_PROPERTY(skip)\n"
+			"    GPU_ALIGN(16) f32 m_Tint;\n"
+			"    alignas(16) f32 m_Aligned = 0.0f;\n"
+			"    f32 Length() const;\n"
+			"    f32 m_After = 1.0f;\n"
+			"};\n"
+		);
+
+		CHECK_FMT(skipped.m_Diagnostics.empty(), "skip leaves a member out silently: %zu diagnostics", skipped.m_Diagnostics.size());
+		CHECK_FMT
+		(
+			skipped.m_Types.size() == 1 && skipped.m_Types[0].m_Fields.size() == 2 &&
+				skipped.m_Types[0].m_Fields[0].m_Name == "m_Aligned" && skipped.m_Types[0].m_Fields[1].m_Name == "m_After",
+			"the other members are read"
+		);
+
+		const metagen::FileModel unreadable = metagen::ParseHeader
+		(
+			"META_STRUCT()\n"
+			"struct B\n"
+			"{\n"
+			"    GPU_ALIGN(16) f32 m_Tint;\n"
+			"    f32 m_After = 1.0f;\n"
+			"};\n"
+		);
+
+		CHECK_FMT(unreadable.m_Diagnostics.size() == 1, "one error for the macro member: %zu", unreadable.m_Diagnostics.size());
+
+		// Pointer and reference members behind a macro, and an anonymous union with its own attributes, are reported one by one.
+		const metagen::FileModel shapes = metagen::ParseHeader
+		(
+			"META_STRUCT()\n"
+			"struct C\n"
+			"{\n"
+			"    GPU_ALIGN(16) f32* m_Pointer = nullptr;\n"
+			"    GPU_ALIGN(16) Vec4& m_Reference;\n"
+			"    GPU_ALIGN(16) Vec4&& m_Moved;\n"
+			"    union alignas(16) { f32 m_Z; };\n"
+			"    f32 m_After = 1.0f;\n"
+			"};\n"
+		);
+
+		CHECK_FMT(shapes.m_Diagnostics.size() == 4, "four errors: %zu", shapes.m_Diagnostics.size());
+	}
+
+	// Writes that fail are reported: a depfile or stamp that cannot be written fails the run (a stale depfile hides a new header from
+	// the build system), a cache that cannot be written only warns. A folder where the file should be makes the write fail.
+	void TestWriteFailures(const fs::path& goldenDirectory)
+	{
+		const fs::path root = fs::temp_directory_path() /
+			("metagen_writefail_" +
+				std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+
+		const fs::path src = root / "src";
+		fs::create_directories(src);
+		fs::copy_file(goldenDirectory / "empty.h", src / "empty.h");
+
+		auto optionsFor = [&](const char* name)
+		{
+			metagen::RunOptions options;
+			options.m_Inputs = { (src / "empty.h").string() };
+			options.m_OutputDirectory = (root / name).string();
+			options.m_Target = name;
+			options.m_IncludeRoot = src.string();
+
+			return options;
+		};
+
+		metagen::RunOptions clean = optionsFor("clean");
+		clean.m_Stamp = (root / "clean" / "clean.stamp").string();
+		clean.m_Depfile = (root / "clean" / "clean.d").string();
+		metagen::RunStats cleanStats;
+		CHECK_FMT(metagen::Run(clean, cleanStats) == 0, "the same run writes everything");
+
+		metagen::RunOptions depfile = optionsFor("depfile");
+		depfile.m_Depfile = (root / "depfile" / "depfile.d").string();
+		fs::create_directories(depfile.m_Depfile);
+		metagen::RunStats depfileStats;
+		CHECK_FMT(metagen::Run(depfile, depfileStats) == 2, "a depfile that cannot be written fails the run");
+
+		metagen::RunOptions stamp = optionsFor("stamp");
+		stamp.m_Stamp = (root / "stamp" / "stamp.stamp").string();
+		fs::create_directories(stamp.m_Stamp);
+		metagen::RunStats stampStats;
+		CHECK_FMT(metagen::Run(stamp, stampStats) == 2, "a stamp that cannot be written fails the run");
+
+		metagen::RunOptions cache = optionsFor("cache");
+		fs::create_directories(root / "cache" / "cache.metagen-cache");
+		metagen::RunStats cacheStats;
+		CHECK_FMT(metagen::Run(cache, cacheStats) == 0, "a cache that cannot be written only warns");
+
+		std::error_code ec;
+		fs::remove_all(root, ec);
+	}
+
 	void TestDriver(const fs::path& goldenDirectory)
 	{
 		const fs::path root = fs::temp_directory_path() /
@@ -1098,4 +1204,12 @@ TEST_CASE("Driver")
 TEST_CASE("OutputNames")
 {
 	TestOutputNames();
+}
+TEST_CASE("UnreadableMembers")
+{
+	TestUnreadableMembers();
+}
+TEST_CASE("WriteFailures")
+{
+	TestWriteFailures(TestsDirectory() / "Golden");
 }

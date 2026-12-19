@@ -386,6 +386,22 @@ export function planSort(p: Parsed, open: number, order: string[]): SortPlan
         const rest = e.trailing >= 0 ? text.slice(e.comma >= 0 ? tokens[e.comma].end : tokens[e.last].end, tokens[e.trailing].end) : '';
         return core + comma + rest;
     };
+    // A `//` comment ends only at a line break. The gaps keep their positions, so an element that carries one must land before a
+    // gap that holds a newline; otherwise the next element, or the closing brace, is swallowed by the comment.
+    const closeStart = list.close < tokens.length ? tokens[list.close].start : text.length;
+    for (let k = 0; k < perm.length; k++)
+    {
+        const trailing = els[perm[k]].trailing;
+        if (trailing < 0 || !tokens[trailing].text.startsWith('//'))
+        {
+            continue;
+        }
+        const gap = k + 1 < perm.length ? text.slice(spanEnd(els[k]), spanStart(els[k + 1])) : text.slice(spanEnd(els[els.length - 1]), closeStart);
+        if (!gap.includes('\n'))
+        {
+            return { kind: 'refused', reason: 'a // comment would end up in front of code on its line' };
+        }
+    }
     let out = '';
     for (let k = 0; k < perm.length; k++)
     {

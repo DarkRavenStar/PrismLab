@@ -29,23 +29,46 @@ if tool_common is None:
     _spec.loader.exec_module(tool_common)
 toolchains = tool_common.load_tool("toolchains")
 SCENES = ("pbr", "pbr_error", "material", "stress", "showcase", "empty")  # Editor/DemoScenes.cpp
-SCREENSHOT_DIR = ROOT / "build" / "Screenshots"
+SCREENSHOT_FOLDER_NAME = "screenshots"  # the folder the editor is told to write (shot below) and this script reads: one spelling, or a case-sensitive host fails every scene
+SCREENSHOT_DIR = ROOT / "build" / SCREENSHOT_FOLDER_NAME
 WINDOWS_PRESETS = toolchains.WINDOWS_PRESETS
 
 
+def editor_screenshot_argument(name):
+    """The --screenshot argument for a file called `name`, relative to the repository (the editor writes there on WSL and Linux)."""
+    return f"build/{SCREENSHOT_FOLDER_NAME}/" + name
+
+
 def png_info(path):
-    """(width, height, distinct pixel colours in sampled rows) of an 8-bit RGB/RGBA PNG, or None."""
-    data = path.read_bytes()
+    """(width, height, distinct pixel colours in sampled rows) of an 8-bit RGB/RGBA PNG, or None (also for a truncated or corrupt file)."""
+    return png_info_of(path.read_bytes())
+
+
+def png_info_of(data):
+    """png_info of the bytes of a file."""
+    try:
+        return decode_png_info(data)
+    except (struct.error, zlib.error, IndexError):
+        return None
+
+
+def decode_png_info(data):
+    """png_info of the bytes of a file; raises struct.error, zlib.error or IndexError when the file is cut short."""
     header = tool_common.read_png_header(data)
     if header is None:
         return None
     width, height, depth, color_type = header
-    idat, pos = b"", 8
+    idat, pos, is_ended = b"", 8, False
     while pos < len(data):
         length, kind = struct.unpack(">I4s", data[pos:pos + 8])
+        if pos + 12 + length > len(data):
+            raise struct.error("a chunk runs past the end of the file")
         if kind == b"IDAT":
             idat += data[pos + 8:pos + 8 + length]
+        is_ended = is_ended or kind == b"IEND"
         pos += 12 + length
+    if not is_ended:
+        raise struct.error("no IEND chunk: the file is cut short")
     channels = {2: 3, 6: 4}.get(color_type)
     if depth != 8 or not channels:
         return None
@@ -82,12 +105,44 @@ def png_info(path):
     return width, height, len(values)
 
 
+def selftest():
+    """Judgements of this script on synthetic PNGs: no editor is started. Returns the exit code."""
+    def chunk(kind, body):
+        return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
+
+    def make_png(rows):
+        header = struct.pack(">IIBBBBB", len(rows[0]), len(rows), 8, 2, 0, 0, 0)
+        raw = b"".join(b"\x00" + b"".join(bytes(pixel) for pixel in row) for row in rows)
+        return tool_common.PNG_SIGNATURE + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b"")
+
+    flat = make_png([[(9, 9, 9)] * 4] * 4)
+    varied = make_png([[(0, 0, 0), (255, 255, 255), (9, 9, 9), (1, 2, 3)]] * 4)
+    expectations = (
+        ("a flat picture has one colour", decode_png_info(flat), (4, 4, 1)),
+        ("a varied picture has more", decode_png_info(varied)[2] > 1, True),
+        ("a truncated picture is no picture, not a traceback", [png_info_of(flat[:cut]) for cut in (60, len(flat) - 20)], [None, None]),
+        ("a picture without its data chunk is no picture", png_info_of(flat[:flat.index(b"IDAT") - 4]), None),
+        ("the file the editor is told to write is the file this script reads", (ROOT / editor_screenshot_argument("x.png")).parent, SCREENSHOT_DIR),
+        ("a picture cut off before its end chunk is no picture", png_info_of(flat[:flat.index(b"IEND") - 4]), None),
+    )
+    failures = 0
+    for name, found, expected in expectations:
+        if found != expected:
+            print(f"selftest failed: {name}: {found!r}, expected {expected!r}")
+            failures += 1
+    print("scene_screenshots selftest: " + ("failed" if failures else "ok"))
+    return 1 if failures else 0
+
+
 def main():
     parser = argparse.ArgumentParser()
+    parser.add_argument("--selftest", action="store_true", help="check the PNG reader on synthetic files and exit; renders nothing")
     parser.add_argument("--compilers", default="window" if os.name == "nt" else "linux-gcc")
     parser.add_argument("--after", type=int, default=5)
     parser.add_argument("--config", default="Debug")
     options = parser.parse_args()
+    if options.selftest:
+        return selftest()
     SCREENSHOT_DIR.mkdir(parents=True, exist_ok=True)
     failures = 0
     print(f"{'compiler':<12}{'scene':<10}{'result':<8}{'size':<12}{'sec':>6}  file")
@@ -104,7 +159,7 @@ def main():
             png = SCREENSHOT_DIR / f"{preset}-{scene}.png"
             png.unlink(missing_ok=True)
             target = ("./" + exe.relative_to(ROOT).as_posix()) if info["wsl"] or os.name != "nt" else str(exe)
-            shot = ("build/screenshots/" + png.name) if info["wsl"] or os.name != "nt" else str(png)
+            shot = editor_screenshot_argument(png.name) if info["wsl"] or os.name != "nt" else str(png)
             start = time.time()
             code, out = toolchains.invoke(preset, [target, "--scene", scene, "--screenshot", shot, "--after", str(options.after)],
                                   ROOT, info, 300)

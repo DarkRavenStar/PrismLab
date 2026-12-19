@@ -34,8 +34,7 @@ namespace prismlint
 		// texts read instead of the file on disk, by repository-relative path (--staged: the git index), used when m_HasContents
 		std::map<std::string, std::string> m_Contents;
 		bool m_HasContents = false;
-		// print the per-file findings (function rows, acronym findings, container uses) instead of the report: the input of
-		// Tools/Lint/Tests/parity.py, which compares them with Tools/lint.py row by row
+		// print the per-file findings (function rows, acronym findings, container uses) instead of the report (--dump)
 		bool m_IsDump = false;
 		// rewrite the baselines of the selected rules from today's tree: rows only shrink or go; a missing baseline file is an error
 		bool m_UpdateBaseline = false;

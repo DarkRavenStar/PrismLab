@@ -1,0 +1,8 @@
+// expect: bad default '0x1E'
+// expect: bad default 'nan'
+@schema node {
+    row: typed::NodeRow,
+    inputs: [sockets, m_Inputs, typed::SocketRow, typed::SocketType, typed::Attribute],
+}
+@node A { inputs: [a: float = 0x1E] }
+@node B { inputs: [a: float = nan] }

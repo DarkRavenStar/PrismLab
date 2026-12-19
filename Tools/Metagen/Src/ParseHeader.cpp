@@ -354,6 +354,35 @@ namespace metagen
 			"operator",
 		};
 
+		// Words that may follow the parameter list of a function; after `Name(args)` they keep it a function declaration.
+		constexpr const char* FUNCTION_QUALIFIER_KEYWORDS[] =
+		{
+			"const",
+			"noexcept",
+			"override",
+			"final",
+			"volatile",
+			"mutable",
+			"requires",
+			"throw",
+			"try",
+			"constexpr",
+			"consteval",
+		};
+
+		bool IsFunctionQualifier(const Token& token)
+		{
+			for (const char* word : FUNCTION_QUALIFIER_KEYWORDS)
+			{
+				if (token.Is(word))
+				{
+					return true;
+				}
+			}
+
+			return false;
+		}
+
 		// Tokens `std :: vector <` / `std :: array <` come before the template arguments.
 		constexpr size_t STD_CONTAINER_ARGUMENTS_OFFSET = 4;
 		// Shortest token run that can be `std::name<X>`.
@@ -666,6 +695,7 @@ namespace metagen
 			void ParseTaggedStruct(const Token& tag, TypeDeclaration& declaration);
 			size_t SkipLeadingAttributes(size_t begin, size_t end) const;
 			bool IsNestedTypeDefinition(size_t begin, size_t end, const TypeDeclaration& declaration);
+			bool IsAnonymousRecord(size_t typeStart, size_t end, const std::vector<Attribute>& pending) const;
 			MemberStatus ClassifyMemberStart
 			(
 				size_t& typeStart,
@@ -1356,12 +1386,25 @@ namespace metagen
 						scanIndex > begin && (m_Tokens[scanIndex - 1].Is("alignas") ||
 							m_Tokens[scanIndex - 1].Is("decltype"));
 
-					if (!hasAssignment && angleDepth == 0 && !hasParenthesis && !isDeclarationSpecifier)
+					const size_t afterGroup = FindClosingBracket(scanIndex) + 1;
+
+					// `MACRO(args) Type m_Name;` (an alignment or export macro before a member): a call in front of a type and a
+					// name is no parameter list. ClassifyMemberStart reports it, so the member is not lost without a word.
+					const bool isMacroPrefix =
+						afterGroup + 1 < close && scanIndex == SkipLeadingAttributes(begin, close) + 1 &&
+						m_Tokens[scanIndex - 1].m_Type == TokenType::IDENTIFIER &&
+						m_Tokens[afterGroup].m_Type == TokenType::IDENTIFIER &&
+						!IsFunctionQualifier(m_Tokens[afterGroup]) &&
+						(m_Tokens[afterGroup + 1].m_Type == TokenType::IDENTIFIER || m_Tokens[afterGroup + 1].Is("::") ||
+							m_Tokens[afterGroup + 1].Is('<') || m_Tokens[afterGroup + 1].Is('*') || m_Tokens[afterGroup + 1].Is('&') ||
+							m_Tokens[afterGroup + 1].Is("&&"));
+
+					if (!hasAssignment && angleDepth == 0 && !hasParenthesis && !isDeclarationSpecifier && !isMacroPrefix)
 					{
 						hasParenthesis = true;
 					}
 
-					scanIndex = FindClosingBracket(scanIndex) + 1;
+					scanIndex = afterGroup;
 					continue;
 				}
 
@@ -1546,6 +1589,36 @@ namespace metagen
 			return false;
 		}
 
+		// True for `union { ... };` (or struct / class) with no name and no declarator and no `skip`: its members would become members
+		// of the enclosing struct, which the reflection cannot express.
+		bool HeaderParser::IsAnonymousRecord(size_t typeStart, size_t end, const std::vector<Attribute>& pending) const
+		{
+			const Token& first = m_Tokens[typeStart];
+
+			if (!(first.Is("union") || first.Is("struct") || first.Is("class")) || typeStart + 1 >= end)
+			{
+				return false;
+			}
+
+			// `union alignas(16) { ... };` and `struct [[attr]] { ... };` are anonymous too: the brace follows the attributes.
+			const size_t brace = SkipLeadingAttributes(typeStart + 1, end);
+
+			if (brace >= end || !m_Tokens[brace].Is('{') || FindClosingBracket(brace) + 1 < end)
+			{
+				return false;
+			}
+
+			for (const Attribute& attribute : pending)
+			{
+				if (attribute.m_Key == "skip")
+				{
+					return false;
+				}
+			}
+
+			return true;
+		}
+
 		// First checks of a member declaration: moves `typeStart` past a `struct Foo x;` keyword and rejects what is not a
 		// reflected data member (static, using, nested types, skipped, const members, ...).
 		MemberStatus HeaderParser::ClassifyMemberStart(
@@ -1568,6 +1641,18 @@ namespace metagen
 				{
 					return MemberStatus::NOT_A_MEMBER;
 				}
+			}
+
+			if (IsAnonymousRecord(typeStart, end, pending))
+			{
+				ReportError
+				(
+					first,
+					"anonymous " + std::string(first.m_Text) + " in " + declaration.m_Name +
+						": its members would join the struct and metagen cannot reflect them; name the type and declare a member of it, or tag it skip"
+				);
+
+				return MemberStatus::FINISHED;
 			}
 
 			if (first.Is("struct") || first.Is("class") || first.Is("union") || first.Is("enum"))
@@ -1602,6 +1687,21 @@ namespace metagen
 				(
 					first,
 					"'" + std::string(first.m_Text) + "' members cannot be reflected (" + declaration.m_Name + ")"
+				);
+
+				return MemberStatus::FINISHED;
+			}
+
+			// A member cannot start with `name(`: a macro call before the type (ScanMemberExtent let it through as data).
+			const Token& head = m_Tokens[typeStart];
+
+			if (head.m_Type == TokenType::IDENTIFIER && typeStart + 1 < end && m_Tokens[typeStart + 1].Is('('))
+			{
+				ReportError
+				(
+					head,
+					"'" + std::string(head.m_Text) + "(...)' before a member of " + declaration.m_Name +
+						": metagen cannot read macros there; write alignas(N) or [[...]], or tag the member skip"
 				);
 
 				return MemberStatus::FINISHED;

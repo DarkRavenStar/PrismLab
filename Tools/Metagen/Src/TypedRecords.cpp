@@ -194,12 +194,64 @@ namespace metagen
 			return nullptr;
 		}
 
+		bool IsDigit(char c)
+		{
+			return c >= '0' && c <= '9';
+		}
+
+		// A decimal number as NumberLiteral can turn into a float literal: [+-] digits [. digits] [e [+-] digits]. strtod also took
+		// hex (0x1E, which NumberLiteral then made 0x1Ef, the integer 495), nan and inf: those are errors now.
 		bool IsNumber(const std::string& text)
 		{
-			char* end = nullptr;
-			std::strtod(text.c_str(), &end);
+			size_t index = 0;
+			size_t digitCount = 0;
 
-			return !text.empty() && *end == '\0';
+			if (index < text.size() && (text[index] == '+' || text[index] == '-'))
+			{
+				++index;
+			}
+
+			for (; index < text.size() && IsDigit(text[index]); ++index)
+			{
+				++digitCount;
+			}
+
+			if (index < text.size() && text[index] == '.')
+			{
+				for (++index; index < text.size() && IsDigit(text[index]); ++index)
+				{
+					++digitCount;
+				}
+			}
+
+			if (digitCount == 0)
+			{
+				return false;
+			}
+
+			if (index < text.size() && (text[index] == 'e' || text[index] == 'E'))
+			{
+				++index;
+
+				if (index < text.size() && (text[index] == '+' || text[index] == '-'))
+				{
+					++index;
+				}
+
+				const size_t exponentStart = index;
+
+				while (index < text.size() && IsDigit(text[index]))
+				{
+					++index;
+				}
+
+				if (index == exponentStart)
+				{
+					return false;
+				}
+			}
+
+			return index == text.size();
 		}
 
 		bool IsIdentifier(const std::string& text)

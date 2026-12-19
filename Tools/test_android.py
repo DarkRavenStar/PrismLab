@@ -17,7 +17,7 @@ if tool_common is None:
     _spec = importlib.util.spec_from_file_location("tool_common", Path(__file__).resolve().with_name("tool_common.py"))
     tool_common = sys.modules["tool_common"] = importlib.util.module_from_spec(_spec)
     _spec.loader.exec_module(tool_common)
-android = tool_common.load_tool("Android")
+android = tool_common.load_tool("android")  # the file name exactly: Linux file systems are case-sensitive
 compile_shaders = tool_common.load_tool("compile_shaders")
 
 
@@ -268,6 +268,72 @@ class ManifestOrientationTests(unittest.TestCase):
     def test_a_manifest_without_the_editor_activity_is_an_error(self):
         with self.assertRaises(SystemExit):
             android.lock_editor_orientation('<manifest><activity android:name="Other"/></manifest>')
+
+
+class FindNdkTests(unittest.TestCase):
+    def test_the_newest_ndk_under_the_sdk_is_found_by_its_lowercase_cmake_folder(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            sdk = Path(temporary_directory)
+
+            for version in ("26.1.10909125", "27.2.12479018"):
+                toolchain = sdk / "ndk" / version / "build" / "cmake" / "android.toolchain.cmake"
+                toolchain.parent.mkdir(parents=True)
+                toolchain.write_text("", encoding="utf-8")
+
+            environment = {key: value for key, value in os.environ.items() if key != "ANDROID_NDK_HOME"}
+
+            with mock.patch.dict(os.environ, environment, clear=True):
+                found = android.find_ndk(sdk)
+
+            self.assertEqual(found, sdk / "ndk" / "27.2.12479018")
+
+
+class SdkCmakeTests(unittest.TestCase):
+    def test_the_newest_cmake_folder_wins_by_number_not_by_text(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            sdk = Path(temporary_directory)
+            for version in ("3.22.1", "3.9.0", "4.0.2"):
+                (sdk / "cmake" / version).mkdir(parents=True)
+            self.assertEqual(android.find_sdk_cmake(sdk), sdk / "cmake" / "4.0.2")
+            (sdk / "cmake" / "4.0.2").rmdir()
+            self.assertEqual(android.find_sdk_cmake(sdk), sdk / "cmake" / "3.22.1")
+
+    def test_an_empty_or_missing_cmake_folder_is_not_found_instead_of_an_error(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            sdk = Path(temporary_directory)
+            self.assertIsNone(android.find_sdk_cmake(sdk))
+            (sdk / "cmake").mkdir()
+            self.assertIsNone(android.find_sdk_cmake(sdk))
+            (sdk / "cmake" / "stray.txt").write_text("", encoding="utf-8")
+            self.assertIsNone(android.find_sdk_cmake(sdk))
+            self.assertIsNone(android.find_sdk_cmake(None))
+
+
+class EmulatorKillTests(unittest.TestCase):
+    def test_a_hung_emulator_is_reported_not_raised(self):
+        with mock.patch.object(android, "adb", side_effect=android.subprocess.TimeoutExpired("adb", 60)):
+            self.assertFalse(android.kill_emulator({}, "emulator-5554"))
+
+    def test_an_answering_emulator_is_killed(self):
+        with mock.patch.object(android, "adb", return_value=(0, "")) as adb:
+            self.assertTrue(android.kill_emulator({}, "emulator-5554"))
+        adb.assert_called_once_with({}, "emulator-5554", "emu", "kill")
+
+    def test_stop_emulators_survives_a_hung_emulator(self):
+        found = {"adb": Path(__file__)}
+        with mock.patch.object(android, "emulator_serial", return_value="emulator-5554"), \
+                mock.patch.object(android, "adb", side_effect=android.subprocess.TimeoutExpired("adb", 60)), \
+                contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(android.stop_emulators(found), 1)
+        self.assertIn("not answering", out.getvalue())
+
+
+class SourceSpellingTests(unittest.TestCase):
+    def test_the_android_host_folders_use_one_case(self):
+        # Gradle reads src/main/assets; "Assets" lands beside it on a case-sensitive host and the fonts miss the APK.
+        source = inspect.getsource(android.generate_host)
+        self.assertNotIn('"Assets"', source)
+        self.assertIn('"assets" / "fonts"', source)
 
 
 class EditorActivitySourceTests(unittest.TestCase):

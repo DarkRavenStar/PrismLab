@@ -76,3 +76,56 @@ test('codemod: --struct with --fields applies a new declaration order to that st
         fs.rmSync(dir, { recursive: true, force: true });
     }
 });
+
+test('codemod: without clangd on PATH it fails with exit 2 and says why, instead of exiting 0 having sorted nothing', () =>
+{
+    const dir = workspace();
+    try
+    {
+        const emptyPath = fs.mkdtempSync(path.join(os.tmpdir(), 'nopath-'));
+        const r = spawnSync(process.execPath, [CLI, 'reorder-initializers', '--check', '-q', dir], { encoding: 'utf8', cwd: dir, env: { ...process.env, PATH: emptyPath } });
+        fs.rmSync(emptyPath, { recursive: true, force: true });
+        assert.strictEqual(r.status, 2, r.stdout + r.stderr);
+        assert.match(r.stderr, /needs clangd/);
+    }
+    finally
+    {
+        fs.rmSync(dir, { recursive: true, force: true });
+    }
+});
+
+test('codemod: a file that is not valid UTF-8 is skipped and its bytes stay', { skip: !ready }, () =>
+{
+    const dir = workspace();
+    try
+    {
+        const file = path.join(dir, 'latin1.cpp');
+        const bytes = Buffer.concat([Buffer.from('// caf'), Buffer.from([0xe9]), Buffer.from('\nstruct S { int a; int b; };\nS s = { .b = 1, .a = 2 };\n')]);
+        fs.writeFileSync(file, bytes);
+        const r = run(dir);
+        assert.match(r.out, /latin1\.cpp: skipped, not valid UTF-8/);
+        assert.ok(fs.readFileSync(file).equals(bytes), 'the bytes are untouched');
+    }
+    finally
+    {
+        fs.rmSync(dir, { recursive: true, force: true });
+    }
+});
+
+test('codemod: --check does not report success when it had to skip a file, and --fields needs no clangd', () =>
+{
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'skipcheck-'));
+    const emptyPath = fs.mkdtempSync(path.join(os.tmpdir(), 'nopath-'));
+    try
+    {
+        fs.writeFileSync(path.join(dir, 'latin1.cpp'), Buffer.concat([Buffer.from('// caf'), Buffer.from([0xe9]), Buffer.from('\nS s = { .b = 1, .a = 2 };\n')]));
+        const r = spawnSync(process.execPath, [CLI, 'reorder-initializers', '--struct', 'S', '--fields', 'a,b', '--check', '-q', dir], { encoding: 'utf8', cwd: dir, env: { ...process.env, PATH: emptyPath } });
+        assert.strictEqual(r.status, 3, r.stdout + r.stderr);
+        assert.match(r.stdout, /skipped, not valid UTF-8/);
+    }
+    finally
+    {
+        fs.rmSync(dir, { recursive: true, force: true });
+        fs.rmSync(emptyPath, { recursive: true, force: true });
+    }
+});

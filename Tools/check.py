@@ -469,8 +469,9 @@ def check_compiler(preset, config, skip, verbose, samples=None, require=(), allo
     return cells, time.time() - start, "\n".join(failures + [t for t in extra_text if not t.startswith("---")]), note, step_seconds
 
 
-CODEFORMAT_FOLDER = ROOT / "Tools" / "CodeFormat" / "Formatter"  # the formatter inside the CodeFormat submodule (the submodule root also holds the VS Code extension)
-CODEFORMAT_EXTENSION = ROOT / "Tools" / "CodeFormat" / "vscode"  # the formatter's VS Code extension, in the same submodule
+CODEFORMAT_FOLDER = ROOT / "Tools" / "CodeFormat" / "Formatter"  # the formatter inside Tools/CodeFormat (that folder also holds the VS Code extension)
+CODEFORMAT_EXTENSION = ROOT / "Tools" / "CodeFormat" / "vscode"  # the formatter's VS Code extension, in the same folder
+CODEFORMAT_CLI_TEST = CODEFORMAT_FOLDER / "Tests" / "test_cli.py"  # the folder is "Tests": a lowercase spelling fails on a case-sensitive file system
 CODEFORMAT_GCC_TOOLCHAIN = "window" if os.name == "nt" else "linux-gcc"  # the preset of Tools/toolchains.py that has GCC here
 # The compilers that can build the formatter, by preset of Tools/toolchains.py; the first one found on this PC is used.
 # "folder" and "program" are below CODEFORMAT_FOLDER/build; "configure" and "build" are cmake arguments. The GCC build uses
@@ -511,7 +512,7 @@ def codeformat_sources():
 
 
 def ensure_codeformat():
-    """Builds the formatter of the Tools/CodeFormat submodule (Release; MSVC, or GCC where there is no MSVC) once below
+    """Builds the formatter of Tools/CodeFormat (Release; MSVC, or GCC where there is no MSVC) once below
     Tools/CodeFormat/Formatter/build, which --clean-after leaves alone; later runs find the executable and build nothing.
     Returns (state, detail, preset): state ok (preset names the entry of CODEFORMAT_BUILDS that was used), skip (no compiler
     to build it with) or fail (the build failed)."""
@@ -642,7 +643,7 @@ def tools_step(require=()):
         # An empty folder outside the repository as the working directory: codeformat reads the nearest .codeformat at or above
         # it, and these tests expect the default passes, not this repository's settings.
         with tempfile.TemporaryDirectory() as empty_folder:
-            result = run_limited([sys.executable, "-I", str(formatter / "tests" / "test_cli.py"), str(codeformat_program(preset))], cwd=empty_folder)
+            result = run_limited([sys.executable, "-I", str(CODEFORMAT_CLI_TEST), str(codeformat_program(preset))], cwd=empty_folder)
         output += result.stdout + result.stderr
         code += result.returncode != 0
         ran.append("codeformat test_cli.py")
@@ -708,7 +709,7 @@ def lint_step():
     if helped.returncode != 0 or missing:
         output += f"check --help is missing options {missing} (exit {helped.returncode})\n"
         code += 1
-    for script in ("check_layers.py", "check_integration.py", "check_reflected_types.py", "check_comment_identifiers.py", "include_order.py", "window_watch.py", "wsl_crash_dumps.py", "lint.py"):
+    for script in ("check_layers.py", "check_integration.py", "check_reflected_types.py", "check_comment_identifiers.py", "include_order.py", "window_watch.py", "wsl_crash_dumps.py", "lint.py", "scene_screenshots.py", "../Source/Reflect/Bench/measure.py"):
         result = run_limited([sys.executable, "-I", str(ROOT / "Tools" / script), "--selftest"])
         output += result.stdout + result.stderr
         code += result.returncode != 0
@@ -904,6 +905,7 @@ def selftest():
         ("the lint step shows the anonymous-namespace line", report_lint("PASS", "a\nanonymous namespaces: 3 x\nlint: PASS"),
          ["lint: anonymous namespaces: 3 x"]),
         ("a lint argument with a space is quoted for the engine", LINT.quote("Source/My File.cpp"), '"Source/My File.cpp"'),
+        ("the codeformat CLI test is a file at its exact-case path", CODEFORMAT_CLI_TEST.is_file(), True),
     )
     failures = 0
     for name, found, expected in expectations:

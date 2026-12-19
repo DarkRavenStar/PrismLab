@@ -1,6 +1,7 @@
 """CLI tests for codeformat: exit codes, stdin mode, --lines, -i, and the clang-format ordering.
 Usage: python -I Tests/test_cli.py <path-to-codeformat.exe>"""
 import atexit
+import importlib.util
 import json
 import os
 import pathlib
@@ -36,6 +37,21 @@ def Expect(name, condition):
     global failures
     print(("ok   " if condition else "FAIL ") + name)
     failures += 0 if condition else 1
+
+
+def FindClangFormat():
+    """The clang-format of PrismLab's Tools/toolchains.py (LLVM_ROOT, PATH, the LLVM of Visual Studio) where this folder sits in that
+    repository; the one on PATH otherwise. None when there is none."""
+    shared = HERE.parents[2] / "tool_common.py"
+    if not shared.is_file():
+        return shutil.which("clang-format")
+    tool_common = sys.modules.get("tool_common")
+    if tool_common is None:
+        spec = importlib.util.spec_from_file_location("tool_common", shared)
+        tool_common = sys.modules["tool_common"] = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(tool_common)
+    found = tool_common.load_tool("toolchains").find_clang_format()
+    return str(found) if found else None
 
 
 # A stand-in for clang-format, for what the real one cannot show: it copies stdin to stdout and notes when it ran and with
@@ -105,10 +121,14 @@ with tempfile.TemporaryDirectory() as tmp:
     Expect("--check after -i is clean", Run(["--check", *files]).returncode == 0)
 
 # clang-format ordering: clang-format undoes `(` on its own line, so the pipeline is clang-format THEN codeformat.
-cf = subprocess.run(["clang-format", f"--style=file:{STYLE / '.clang-format'}", "--assume-filename=a.cpp"], input=want, capture_output=True).stdout
-Expect("clang-format alone undoes pass (a) (documented)", cf != want)
+CLANG_FORMAT = FindClangFormat()
+CLANG_FORMAT_OPTION = "--clang-format=" + CLANG_FORMAT if CLANG_FORMAT else "--clang-format"  # the one found, not whatever PATH holds
+Expect("clang-format is found (LLVM_ROOT, PATH or Visual Studio's LLVM)", CLANG_FORMAT is not None)
+if CLANG_FORMAT:
+    cf = subprocess.run([CLANG_FORMAT, f"--style=file:{STYLE / '.clang-format'}", "--assume-filename=a.cpp"], input=want, capture_output=True).stdout
+    Expect("clang-format alone undoes pass (a) (documented)", cf != want)
 # assume-filename inside Tools/Style so clang-format finds .clang-format
-STYLED = ["--stdin", "--no-config", "--clang-format", "--assume-filename=" + str(STYLE / "x.cpp")]
+STYLED = ["--stdin", "--no-config", CLANG_FORMAT_OPTION, "--assume-filename=" + str(STYLE / "x.cpp")]
 final = Run(STYLED, src)
 Expect("pipeline output is stable under the pipeline", Run(STYLED + ["--check"], final.stdout).returncode == 0)
 Expect("pipeline output is stable under codeformat alone", Run(["--check", "--stdin"], final.stdout).returncode == 0)
@@ -241,7 +261,7 @@ for config_text, message in bad_cases:
 # MaxRounds: one round does not reach the fixed point of the layout passes, the default four do.
 standard = HERE / "Proposed" / "x.cpp"  # Tests/proposed/.clang-format: a copy of templates/.clang-format
 pipeline_src = b"const float m[4][4] = { { 1, 0, 0, 0 }, { 0, 1, 0, 0 }, { 0, 0, 1, 0 }, { 0, 0, 0, 1 } };\nvoid F()\n{\n    Call(x, { .a = 1, .b = 2, .c = 3 });\n}\n"
-PIPELINE_ARGS = ["--clang-format", "--clang-format-style=" + str(STYLE / ".clang-format")]
+PIPELINE_ARGS = [CLANG_FORMAT_OPTION, "--clang-format-style=" + str(STYLE / ".clang-format")]
 rounds_config = YAML_ALL.replace("MinFields: 4", "MinFields: 3")
 one_round = RunWithConfig(rounds_config + "MaxRounds: 1\n", PIPELINE_ARGS, pipeline_src)
 four_rounds = RunWithConfig(rounds_config + "MaxRounds: 4\n", PIPELINE_ARGS, pipeline_src)
@@ -296,7 +316,7 @@ with tempfile.TemporaryDirectory() as folder:
     Expect("keep-breaks server exits cleanly on EOF", keep.wait(timeout=5) == 0)
 
 # The pipeline repeats clang-format and codeformat until the text stops changing, so one run reaches the fixed point.
-pipeline = ["--stdin", "--clang-format", "--no-config", "--passes=" + LAYOUT_PASSES, "--assume-filename=" + str(standard)]
+pipeline = ["--stdin", CLANG_FORMAT_OPTION, "--no-config", "--passes=" + LAYOUT_PASSES, "--assume-filename=" + str(standard)]
 first = Run(pipeline, pipeline_src).stdout
 Expect("pipeline with the layout passes produces the standard's shape", b"] =\n{\n    { 1, 0, 0, 0 },\n" in first and b"    Call\n    (\n        x,\n        {\n            .a = 1," in first)
 Expect("pipeline with the layout passes is stable in one run", Run(pipeline + ["--check"], first).returncode == 0)
@@ -326,7 +346,7 @@ Expect("two runs at once keep their own text", all(output == text and code == 0 
 
 # --lines reaches clang-format too.
 untidy = b"int  a;\nint  b;\nint  c;\n"
-r = Run(["--stdin", "--no-config", "--passes=", "--clang-format", "--lines=2:2"], untidy)
+r = Run(["--stdin", "--no-config", "--passes=", CLANG_FORMAT_OPTION, "--lines=2:2"], untidy)
 Expect("--lines leaves the other lines byte-identical under clang-format", r.returncode == 0 and r.stdout == b"int  a;\nint b;\nint  c;\n")
 three_blocks = b"// top\n" + b"".join(b"void %s()\n{\n    Call(\n        1\n    );\n}\n" % name for name in (b"F", b"G", b"H"))
 environment, log = FakeEnvironment(FAKE_GROW="1")

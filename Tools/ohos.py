@@ -100,6 +100,23 @@ def detect_abi(build, explicit_abi=None):
     return abi
 
 
+def sdk_api_version(text):
+    """The apiVersion of the SDK's oh-uni-package.json text; stops with a message when the key is missing."""
+    found = re.search(r'"apiVersion"\s*:\s*"(\d+)"', text)
+    if not found:
+        fail('oh-uni-package.json of the OpenHarmony SDK has no "apiVersion"')
+    return found[1]
+
+
+def module_without_extension_abilities(text):
+    """The template's module.json5 cut before "extensionAbilities" (the backup ability is not packed); a template that has none
+    (the key renamed or removed upstream) is kept whole, because there is nothing to cut."""
+    start = text.find('"extensionAbilities"')
+    if start < 0:
+        return text
+    return text[:start].rstrip().rstrip(",") + "\n  }\n}\n"
+
+
 def cxx_shared_path(sdk, abi):
     return sdk / "llvm" / "lib" / OHOS_ABI_TRIPLES[abi] / "libc++_shared.so"
 
@@ -274,7 +291,7 @@ def pack(build, shaders, sdk, work, panel=None, preview_cache_tool=None, abi=Non
         path = project / name
         path.write_text(re.sub(pattern, replacement, path.read_text(encoding="utf-8")), encoding="utf-8")
 
-    api = re.search(r'"apiVersion"\s*:\s*"(\d+)"', (sdk.parent / "toolchains" / "oh-uni-package.json").read_text())[1]
+    api = sdk_api_version((sdk.parent / "toolchains" / "oh-uni-package.json").read_text(encoding="utf-8"))
     write("oh-package.json5", '{ "modelVersion": "5.0.0", "dependencies": {} }\n')
     write("hvigor/hvigor-config.json5", '{ "modelVersion": "5.0.0", "dependencies": {} }\n')
     write("build-profile.json5", f"""{{ "app": {{ "products": [ {{ "name": "default", "compileSdkVersion": {api},
@@ -287,7 +304,7 @@ def pack(build, shaders, sdk, work, panel=None, preview_cache_tool=None, abi=Non
 """)
     module = "entry/src/main/module.json5"
     text = (project / module).read_text(encoding="utf-8")
-    write(module, text[:text.index('"extensionAbilities"')].rstrip().rstrip(",") + "\n  }\n}\n")
+    write(module, module_without_extension_abilities(text))
     rewrite(module, r'"deviceTypes": \[[^\]]*\]', '"deviceTypes": ["default"]')
     # The emulator's panel is wide by nature, but the system reads it as a phone: asking for "landscape" turns the picture a
     # quarter and gives a tall window. No request keeps the panel's own shape, which --size and --fullscreen choose.
