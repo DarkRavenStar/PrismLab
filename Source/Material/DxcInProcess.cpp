@@ -25,7 +25,7 @@
 namespace
 {
 	// The paths of the service are UTF-8 (ShaderServiceDesc); LoadLibraryExA would read them in the ANSI code page.
-	HMODULE LoadLibraryFromUtf8Path(const std::string& path)
+	HMODULE LoadLibraryFromUTF8Path(const std::string& path)
 	{
 		const int length = MultiByteToWideChar(CP_UTF8, 0, path.c_str(), -1, nullptr, 0);
 
@@ -136,7 +136,7 @@ namespace material
 		{
 			const std::string dxilPath = dxilFolder + "/dxil.dll";
 			// stays loaded: dxcompiler resolves "dxil.dll" to it
-			dxilModule = LoadLibraryFromUtf8Path(dxilPath);
+			dxilModule = LoadLibraryFromUTF8Path(dxilPath);
 		}
 
 		const size_t slash = dxcPath.find_last_of("/\\");
@@ -159,7 +159,7 @@ namespace material
 		}
 
 		const std::string libraryPath = folder + "dxcompiler.dll";
-		HMODULE module = LoadLibraryFromUtf8Path(libraryPath);
+		HMODULE module = LoadLibraryFromUTF8Path(libraryPath);
 
 		if (!module)
 		{

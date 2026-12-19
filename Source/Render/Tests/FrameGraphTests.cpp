@@ -2399,15 +2399,15 @@ TEST_CASE("PlanAliasingNeverPlacesASlotInsideTheGapOfAReusedSlot")
 			}
 
 			const bool isAliveTogether = firstA <= lastB && firstB <= lastA;
-			const bool isBytesShared = plan.m_Offsets[a] < plan.m_Offsets[b] + slotBytes[b] &&
-				plan.m_Offsets[b] < plan.m_Offsets[a] + slotBytes[a];
+			const bool isBytesShared =
+				plan.m_Offsets[a] < plan.m_Offsets[b] + slotBytes[b] && plan.m_Offsets[b] < plan.m_Offsets[a] + slotBytes[a];
 			CHECK(!(isAliveTogether && isBytesShared));
 		}
 	}
 }
 
-// The alias planner and the handoff planner scan every slot for every slot or transition, so their cost grows with the square of
-// the number of slots alive together. A real frame has tens of them; this guards the
+// The alias planner and the handoff planner scan every slot for every slot or transition, so their cost grows with the square
+// of the number of slots alive together. A real frame has tens of them; this guards the
 // cost at 1500 slots alive at once, far past any frame, so a change that makes it cubic or worse is caught. The bound is
 // loose on purpose (seconds, not milliseconds) so a slow or busy machine does not fail it.
 TEST_CASE("AliasPlanningStaysCheapWithManySlotsAliveTogether")

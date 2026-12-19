@@ -69,6 +69,9 @@ namespace undo
 		// A step holds a generic patch that does not suit its target (nothing of the step is written), or a domain
 		// refused a change: a bug (asserted). The walk stops there.
 		APPLY_FAILED,
+		// A domain refused a change, and then refused to put back one the walk had already written. The state matches
+		// neither side of the step and the history did not move: the caller must reload the document.
+		ROLLBACK_FAILED,
 	};
 
 	enum class ApplyDirection : u8

@@ -11,6 +11,7 @@
 #include <functional>
 #include <iterator>
 
+#include "Core/Log.h"
 #include "Editor/MockNodeTypes.h"
 #include "Editor/NodeSettingsInspector.h"
 #include "UI/Canvas.h"
@@ -584,6 +585,11 @@ namespace editor
 	{
 		RebindFrameTitles(tables);
 		BumpRevision(tables);
+
+		if (error == undo::UndoError::ROLLBACK_FAILED)
+		{
+			CORE_LOG_ERROR("undo: a step was refused half way and could not be taken back; save and reopen the document");
+		}
 
 		return error == undo::UndoError::NONE;
 	}

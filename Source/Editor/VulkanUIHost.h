@@ -114,8 +114,8 @@ namespace editor
 		u32 m_AcquiredImageIndex = ~0u;
 		bool m_HasAcquiredImage = false;
 		bool m_NeedsRecreate = false;
-		// acquire, submit or present reported VK_ERROR_DEVICE_LOST: no frame can be drawn on this host again; the editor host tears it
-		// down and makes it again (RecoverNativeVulkan), and it quits with an error only when that fails
+		// acquire, submit or present reported VK_ERROR_DEVICE_LOST: no frame can be drawn on this host again; the editor host tears
+		// it down and makes it again (RecoverNativeVulkan), and it quits with an error only when that fails
 		bool m_IsDeviceLost = false;
 		bool m_DisableVSync = false;
 		bool m_IsImGuiVulkanInitialized = false;

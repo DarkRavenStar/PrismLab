@@ -45,11 +45,12 @@ allowed = {}
 allowed = {}
 
 # Hot modules stay data-oriented and lock-free (Docs/CONTRIBUTING.md, "Hot modules"): no node-based or type-erased std containers,
-# no mutex. Test folders are exempt. max_uses caps the cold sites that still use one (per file and name); caps never grow.
+# no mutex. Test and benchmark folders are exempt (a benchmark compares against the std containers on purpose).
+# max_uses caps the cold sites that still use one (per file and name); caps never grow.
 [hot_containers]
 dirs = ["Source/Render", "Source/Core", "Source/Graph", "Source/Scene", "Source/UI", "Source/Undo", "Source/Reflect"]
 suffixes = [".h", ".hpp", ".cpp", ".inl"]
-exempt_parts = ["Tests"]
+exempt_parts = ["Tests", "Bench"]
 banned = ["map", "multimap", "unordered_map", "set", "multiset", "unordered_set", "function", "shared_ptr", "mutex",
           "recursive_mutex", "shared_mutex", "shared_timed_mutex", "timed_mutex", "recursive_timed_mutex"]
 max_uses = [
@@ -134,7 +135,7 @@ exempt_parts = ["ThirdParty", "thirdparty", "Tests", "Bench"]
 # The condition may span lines; sizeof, alignof, decltype, casts and CORE_/MARK_ macros are not calls here.
 pattern = '\b(?:if|while)\s*\((?=[^;{}]*(?:&&|\|\|))[^;{}]*?\b(?!(?:sizeof|alignof|decltype|static_cast|reinterpret_cast|const_cast|defined|if|while)\b)[A-Za-z_]\w*(?:(?:::|\.|->)\w+)*\s*\('
 message = "joined condition (&& / ||) with a function call: assign the call result to a named local first (CodingStandard.cpp [flow.named-condition])"
-max_uses = 1015
+max_uses = 1013
 
 [[regex_rules]]
 id = "line_width"
@@ -164,9 +165,12 @@ description = "code is indented with tabs (TabWidth 4 in .codeformat), never wit
 dirs = ["Source", "Tools/Metagen", "Tools/Common", "Tools/CodeFormat/Formatter/Src", "Tools/Lint/Src"]
 suffixes = [".h", ".hpp", ".cpp", ".inl"]
 exempt_parts = ["ThirdParty", "thirdparty"]
+# Matched in the raw text: with comments and literals blanked, a line that starts with a string or char literal (one argument
+# per line) looked like a run of leading spaces, and about half of the old 2240 matches were such false positives.
 pattern = '(?:^|\n)\t* {2,}\S'
 message = "leading spaces: indent with tabs"
-max_uses = 2240
+code_only = false
+max_uses = 1187
 
 [[regex_rules]]
 id = "no_void_cast_unused"

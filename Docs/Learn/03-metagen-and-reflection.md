@@ -102,7 +102,7 @@ Registration is an explicit function, `MetaRegister_<target>(registry)`, never a
 - [`Registry`](../../Source/Reflect/Registry.h#L168) is owned by the application and passed down; there is no global registry.
 - [`FinalizeRegistry`](../../Source/Reflect/Registry.h#L187) resolves each field's spelled type name to a `TypeInfo` and checks sizes.
 - [`FindType`](../../Source/Reflect/Registry.h#L190) looks up by qualified name; [`TypeOf`](../../Source/Reflect/Registry.h#L334) by C++ type.
-- The inspector turns a `TypeInfo` into rows with [`BuildInspectorRows`](../../Source/UI/Inspector.cpp#L529), a function with no ImGui call, so it is tested without a window.
+- The inspector turns a `TypeInfo` into rows with [`BuildInspectorRows`](../../Source/UI/Inspector.cpp#L524), a function with no ImGui call, so it is tested without a window.
 - JSON writing and reading walk the same fields ([JSON.h](../../Source/Reflect/JSON.h#L45)); the binary format is a table walk too, not per-type generated code.
 
 ## Try it

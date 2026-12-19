@@ -60,12 +60,12 @@ namespace
 	// narrow std::filesystem::path and the narrow Windows calls read it in the ANSI code page, which breaks a name with a
 	// character the code page lacks (a user folder named in Greek or Chinese), so these two helpers and the wide Windows calls
 	// below are the only way in and out.
-	fs::path PathFromUtf8(const std::string& text)
+	fs::path PathFromUTF8(const std::string& text)
 	{
 		return fs::path(std::u8string(text.begin(), text.end()));
 	}
 
-	std::string Utf8Generic(const fs::path& path)
+	std::string UTF8Generic(const fs::path& path)
 	{
 		const std::u8string utf8 = path.generic_u8string();
 
@@ -73,7 +73,7 @@ namespace
 	}
 
 #ifdef _WIN32
-	std::wstring WideFromUtf8(const std::string& text)
+	std::wstring WideFromUTF8(const std::string& text)
 	{
 		if (text.empty())
 		{
@@ -91,7 +91,7 @@ namespace
 		return wide;
 	}
 
-	std::string Utf8FromWide(const wchar_t* wide, size_t count)
+	std::string UTF8FromWide(const wchar_t* wide, size_t count)
 	{
 		if (count == 0)
 		{
@@ -131,7 +131,7 @@ namespace
 			return block;
 		}
 
-		const std::wstring wideFolder = WideFromUtf8(folder);
+		const std::wstring wideFolder = WideFromUTF8(folder);
 		bool isPathWritten = false;
 
 		for (const wchar_t* entry = strings; *entry; entry += std::wcslen(entry) + 1)
@@ -139,7 +139,9 @@ namespace
 			const size_t length = std::wcslen(entry);
 			std::wstring text(entry, length);
 
-			if (!isPathWritten && length > 5 && _wcsnicmp(entry, L"PATH=", 5) == 0)
+			const bool isPathEntry = length > 5 && _wcsnicmp(entry, L"PATH=", 5) == 0;
+
+			if (!isPathWritten && isPathEntry)
 			{
 				text = L"PATH=" + wideFolder + L";" + (entry + 5);
 				isPathWritten = true;
@@ -179,23 +181,15 @@ namespace
 
 		for (const std::string& a : args)
 		{
-			commandLine += (commandLine.empty() ? L"\"" : L" \"") + WideFromUtf8(a) + L"\"";
+			commandLine += (commandLine.empty() ? L"\"" : L" \"") + WideFromUTF8(a) + L"\"";
 		}
 
 		SECURITY_ATTRIBUTES inherit{ sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE };
 		HANDLE nullDevice = CreateFileW(L"NUL", GENERIC_WRITE, FILE_SHARE_WRITE, &inherit, OPEN_EXISTING, 0, nullptr);
 
 		const DWORD shareAll = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
-		HANDLE output = CreateFileW
-		(
-			outputPath.c_str(),
-			GENERIC_WRITE,
-			shareAll,
-			&inherit,
-			CREATE_ALWAYS,
-			FILE_ATTRIBUTE_NORMAL,
-			nullptr
-		);
+		HANDLE output =
+			CreateFileW(outputPath.c_str(), GENERIC_WRITE, shareAll, &inherit, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
 
 		if (output == INVALID_HANDLE_VALUE)
 		{
@@ -692,7 +686,7 @@ namespace
 			// process sharing the cache folder reads either no file or a whole one, never a half-written blob. Writing into
 			// the work directory and renaming across would fail silently when it is on another volume than the cache.
 			const fs::path cached =
-				PathFromUtf8(service.m_Desc.m_CacheDirectory) / (Hex(job.m_Hash) + Extension(job.m_Request.m_Target));
+				PathFromUTF8(service.m_Desc.m_CacheDirectory) / (Hex(job.m_Hash) + Extension(job.m_Request.m_Target));
 
 			// The disk copy is a compressed frame (Source/Compression, zstd); the memory cache keeps the plain blob.
 			std::vector<u8> packed;
@@ -776,7 +770,7 @@ namespace
 		}
 		else if (!WriteFileContents(files.m_Source, request.m_Hlsl.data(), request.m_Hlsl.size()))
 		{
-			outcome.m_Message = "cannot write " + Utf8Generic(files.m_Source);
+			outcome.m_Message = "cannot write " + UTF8Generic(files.m_Source);
 		}
 		else
 		{
@@ -817,7 +811,7 @@ namespace
 	{
 #ifdef _WIN32
 		// The wide environment, converted: the narrow one is in the ANSI code page.
-		const std::wstring wideName = WideFromUtf8(name);
+		const std::wstring wideName = WideFromUTF8(name);
 		const DWORD length = GetEnvironmentVariableW(wideName.c_str(), nullptr, 0);
 
 		if (length == 0)
@@ -828,7 +822,7 @@ namespace
 		std::wstring value(length, L'\0');
 		const DWORD written = GetEnvironmentVariableW(wideName.c_str(), value.data(), length);
 
-		return Utf8FromWide(value.data(), written);
+		return UTF8FromWide(value.data(), written);
 #else
 		const char* v = std::getenv(name);
 
@@ -875,7 +869,7 @@ namespace material
 
 		if (const std::string sdkDirectory = EnvironmentVariable("WindowsSdkDir"); !sdkDirectory.empty())
 		{
-			roots.emplace_back(PathFromUtf8(sdkDirectory));
+			roots.emplace_back(PathFromUTF8(sdkDirectory));
 		}
 
 		// The wide call: the Windows SDK folder can hold a character the ANSI code page lacks.
@@ -898,12 +892,12 @@ namespace material
 
 		if (const std::string programFiles = EnvironmentVariable("ProgramFiles(x86)"); !programFiles.empty())
 		{
-			roots.emplace_back(PathFromUtf8(programFiles) / "Windows Kits" / "10");
+			roots.emplace_back(PathFromUTF8(programFiles) / "Windows Kits" / "10");
 		}
 
 		// PRISMLAB_DXIL_DIR names the folder holding dxil.dll itself (for a Windows SDK in a non-standard place); it wins.
 		if (const std::string explicitFolder = EnvironmentVariable("PRISMLAB_DXIL_DIR");
-			!explicitFolder.empty() && IsFile(PathFromUtf8(explicitFolder) / "dxil.dll"))
+			!explicitFolder.empty() && IsFile(PathFromUTF8(explicitFolder) / "dxil.dll"))
 		{
 			return explicitFolder;
 		}
@@ -914,7 +908,7 @@ namespace material
 
 			if (IsFile(folder / "dxil.dll"))
 			{
-				return Utf8Generic(folder);
+				return UTF8Generic(folder);
 			}
 		}
 #endif
@@ -930,20 +924,21 @@ namespace material
 		const char* exe = "dxc";
 		const char separator = ':';
 #endif
-		if (const std::string explicitPath = EnvironmentVariable("PRISMLAB_DXC"); !explicitPath.empty() && IsFile(PathFromUtf8(explicitPath)))
+		if (const std::string explicitPath = EnvironmentVariable("PRISMLAB_DXC");
+			!explicitPath.empty() && IsFile(PathFromUTF8(explicitPath)))
 		{
-			return Utf8Generic(PathFromUtf8(explicitPath));
+			return UTF8Generic(PathFromUTF8(explicitPath));
 		}
 
 		if (const std::string sdk = EnvironmentVariable("VULKAN_SDK"); !sdk.empty())
 		{
 			for (const char* bin : { "Bin", "bin" })
 			{
-				const fs::path candidate = PathFromUtf8(sdk) / bin / exe;
+				const fs::path candidate = PathFromUTF8(sdk) / bin / exe;
 
 				if (IsFile(candidate))
 				{
-					return Utf8Generic(candidate);
+					return UTF8Generic(candidate);
 				}
 			}
 		}
@@ -962,11 +957,11 @@ namespace material
 
 			if (end > begin)
 			{
-				const fs::path candidate = PathFromUtf8(path.substr(begin, end - begin)) / exe;
+				const fs::path candidate = PathFromUTF8(path.substr(begin, end - begin)) / exe;
 
 				if (IsFile(candidate))
 				{
-					return Utf8Generic(candidate);
+					return UTF8Generic(candidate);
 				}
 			}
 
@@ -1000,12 +995,12 @@ namespace material
 
 		if (!service->m_DxcPath.empty())
 		{
-			service->m_DxcIdentity = FileIdentity(PathFromUtf8(service->m_DxcPath));
+			service->m_DxcIdentity = FileIdentity(PathFromUTF8(service->m_DxcPath));
 		}
 
 		// The signer: dxil.dll of the folder handed to the compiler, else the one beside dxc.
 		const fs::path signerFolder =
-			desc.m_DxilFolder.empty() ? PathFromUtf8(service->m_DxcPath).parent_path() : PathFromUtf8(desc.m_DxilFolder);
+			desc.m_DxilFolder.empty() ? PathFromUTF8(service->m_DxcPath).parent_path() : PathFromUTF8(desc.m_DxilFolder);
 
 		if (!signerFolder.empty())
 		{
@@ -1014,8 +1009,8 @@ namespace material
 
 		if (!desc.m_CacheDirectory.empty())
 		{
-			fs::create_directories(PathFromUtf8(desc.m_CacheDirectory), ec);
-			service->m_WorkDirectory = PathFromUtf8(desc.m_CacheDirectory) / "tmp";
+			fs::create_directories(PathFromUTF8(desc.m_CacheDirectory), ec);
+			service->m_WorkDirectory = PathFromUTF8(desc.m_CacheDirectory) / "tmp";
 		}
 		else
 		{
@@ -1190,7 +1185,7 @@ namespace material
 		isPackaged = !packagedBlob.empty();
 		const fs::path diskPath = service.m_Desc.m_CacheDirectory.empty()
 			? fs::path()
-			: PathFromUtf8(service.m_Desc.m_CacheDirectory) / (Hex(hash) + Extension(request.m_Target));
+			: PathFromUTF8(service.m_Desc.m_CacheDirectory) / (Hex(hash) + Extension(request.m_Target));
 
 		// The memory cache is checked under the lock; the disk read and the decompression run unlocked, and the result is
 		// published only if no other thread cached the same hash meanwhile.

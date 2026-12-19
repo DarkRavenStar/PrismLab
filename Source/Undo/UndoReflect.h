@@ -17,7 +17,8 @@
 // What is recorded per field: builtin values, enums and fixed arrays of plain data as bytes; std::string as its text;
 // std::vector of trivially copyable elements as its elements; nested structs field by field. A std::vector whose
 // elements hold strings or vectors cannot be copied as bytes and is skipped (counted in RecordedDiff::m_SkippedCount).
-// Who calls it: the inspector panels, documents with reflected rows, the tests.
+// Who calls it: only the tests today (Source/Undo/Tests, Source/Editor/Tests/DocumentTests.cpp, Source/Graph/Tests); the editor records
+// its settings as byte patches through the document's own domain (Source/Editor/DocumentTables.cpp).
 
 #pragma once
 

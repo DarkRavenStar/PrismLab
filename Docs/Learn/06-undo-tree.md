@@ -80,12 +80,12 @@ Rows read in the debugger without help, since labels and paths are character arr
 
 ### Recording and moving
 
-- [`BeginStep`](../../Source/Undo/UndoHistory.cpp#L1237) and [`EndStep`](../../Source/Undo/UndoHistory.cpp#L1280) bracket an edit; nested pairs make one step.
+- [`BeginStep`](../../Source/Undo/UndoHistory.cpp#L1257) and [`EndStep`](../../Source/Undo/UndoHistory.cpp#L1300) bracket an edit; nested pairs make one step.
   An empty step is dropped.
-- [`RecordChange`](../../Source/Undo/UndoHistory.cpp#L1448) appends a row and copies the old and new bytes into the arena.
-- [`Undo`](../../Source/Undo/UndoHistory.cpp#L1555) reverts the current step and moves to the parent, remembering the child it left so `Redo` follows it.
-- [`JumpToStep`](../../Source/Undo/UndoHistory.cpp#L1612) is the tree part: find the common ancestor with [`CommonAncestor`](../../Source/Undo/UndoHistory.cpp#L1779), undo up to it, then redo down the path.
-- [`ApplyFieldChange`](../../Source/Undo/UndoHistory.cpp#L1873) is the generic patch: it writes only what fits the target object and its reflected type.
+- [`RecordChange`](../../Source/Undo/UndoHistory.cpp#L1468) appends a row and copies the old and new bytes into the arena.
+- [`Undo`](../../Source/Undo/UndoHistory.cpp#L1575) reverts the current step and moves to the parent, remembering the child it left so `Redo` follows it.
+- [`JumpToStep`](../../Source/Undo/UndoHistory.cpp#L1632) is the tree part: find the common ancestor with [`CommonAncestor`](../../Source/Undo/UndoHistory.cpp#L1799), undo up to it, then redo down the path.
+- [`ApplyFieldChange`](../../Source/Undo/UndoHistory.cpp#L1893) is the generic patch: it writes only what fits the target object and its reflected type.
 - Before a step writes any byte, every domain it touches must have a binding; an unbound domain returns `UNBOUND_DOMAIN` and that step changes nothing (a jump stops there) ([`UnboundDomainChangesNothing`](../../Source/Undo/Tests/UndoTests.cpp#L937)).
   A generic patch that does not suit its target refuses the whole step the same way, with `APPLY_FAILED`.
 

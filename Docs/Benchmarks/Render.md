@@ -68,7 +68,7 @@ GPU:
 |---|---|---:|
 | instance records (`InstanceGPU`) | both paths | 64 |
 | cull records (`CullRecordGPU`) | GPU culling | 32 |
-| bucket positions | GPU culling | 4 |
+| bucket positions | GPU culling | 8 (2 words, `BUCKET_POSITION_WORDS_PER_ROW`, [GPUCuller.cpp](../../Source/Render/GPUCuller.cpp#L698)) |
 | visible row list | GPU culling | 4 |
 | second visible row list and visibility history | GPU culling with occlusion | 8 |
 
@@ -179,7 +179,7 @@ It is not a different rule.
     Material is a per-instance id, so draws still merge by mesh, but front-to-back ordering for early-z is lost.
   - A non-deterministic order inside each mesh bucket.
   - One indirect command per mesh slot even when that mesh is not visible, so zero-instance draws are issued (SDL GPU, and native Vulkan without the `indirect-count` tier).
-  - An extra culling table on the GPU, 32 bytes per instance, and 4 bytes per instance for its position in its mesh bucket.
+  - An extra culling table on the GPU, 32 bytes per instance, and 8 bytes per instance (two words) for its position in its mesh bucket.
 - Mobile: measured on a Pixel 6 Pro (ARM Mali GPU, Android 16, Vulkan 1.3.283), stress scene at 10,000 instances, GPU against CPU culling: 3.6x faster wall time, 5.45x faster GPU time and 29.4x less CPU time per frame.
   The probe therefore recommends the GPU path on Android, OpenHarmony and iOS as on desktop, whenever the compute pipelines are created and the device has indirect draw (`RecommendGPUCulling` in [GPUCuller.h](../../Source/Render/GPUCuller.h)).
   The non-zero `first_instance` of the indirect draws needs `drawIndirectFirstInstance`, which is optional on Vulkan; the native Vulkan backend enables it at device creation, and the ARM Mali GPU has it.
@@ -216,6 +216,8 @@ The camera and its orbit are the ones of the tables above.
 | 1M | CPU | 220750 | 63.9 M | 1 + 0 | 3.7 MB | 39.720 | 48.045 |
 | 1M | GPU frustum | 220750 | 63.9 M | 1 + 1 | 3.7 MB | 0.032 | 6.463 |
 | 1M | GPU frustum + Hi-Z | 66969 | 16.3 M | 2 + 14 | 18.4 MB | 0.064 | 2.274 |
+
+The "2 + 14" pass counts were measured with one compute pass per pyramid level. The current Hi-Z build is three dispatches (`HizPass0..2`, up to four levels each; see [Render.md](../Modules/Render.md#hi-z-occlusion-culling-off-by-default)), so the compute-pass count and the CPU recording time of the Hi-Z rows need a re-run; the drawn counts and the GPU columns do not depend on it.
 
 Direct3D 12 at 100k: GPU frustum 0.995 ms, with Hi-Z 0.972 ms (same drawn counts as Vulkan).
 These numbers entered this page with commit `17635b4e`; the page does not record which build was measured.

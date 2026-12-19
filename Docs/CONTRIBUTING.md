@@ -64,7 +64,7 @@ The rules are in the [coding standard](Style/README.md), and [TOOLS.md](TOOLS.md
 ## Hot modules
 
 `Source/Render`, `Source/Core`, `Source/Graph`, `Source/Scene`, `Source/UI`, `Source/Undo` and `Source/Reflect` keep their data in flat arrays and dense tables.
-Outside their test folders, the lint step of `check.py` rejects:
+Outside their test and benchmark folders, the lint step of `check.py` rejects:
 
 - `std::map`, `std::multimap`, `std::unordered_map`, `std::set`, `std::multiset`, `std::unordered_set`: use a sorted flat array, `core::FlatMap`, or a table indexed by handle.
 - `std::function`:

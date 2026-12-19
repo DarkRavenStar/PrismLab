@@ -249,9 +249,31 @@ namespace
 		return undo::UndoError::NONE;
 	}
 
+	// Applies the rollback `changes` (the ones a failed walk had already written) in the order given, in the direction given.
+	// Every one is tried even when an earlier one is refused, so as much as possible is put back; true when all were taken.
+	bool WasRollbackApplied(
+		const undo::UndoHistory& history,
+		std::span<const undo::DomainBinding> bindings,
+		std::span<const undo::UndoChange> changes,
+		bool isNewestFirst,
+		undo::ApplyDirection direction
+	)
+	{
+		bool wasApplied = true;
+
+		for (std::size_t i = 0; i < changes.size(); ++i)
+		{
+			const undo::UndoChange& change = isNewestFirst ? changes[changes.size() - 1 - i] : changes[i];
+			wasApplied = ApplyChange(history, bindings, change, direction) == undo::UndoError::NONE && wasApplied;
+		}
+
+		return wasApplied;
+	}
+
 	// Reverts the changes, newest first. They are checked first, but a domain's own m_Apply may still refuse one (a
 	// well sized payload that names an invalid target). The walk then stops and the changes already reverted are applied
-	// again, so a failed step leaves the state as it found it. The rollback is best effort and returns no error of its own.
+	// again, so a failed step leaves the state as it found it. When that rollback is refused too the state is neither side
+	// of the step: ROLLBACK_FAILED says so, instead of handing back the first refusal as if the state had been kept.
 	undo::UndoError RevertChanges(
 		const undo::UndoHistory& history,
 		std::span<const undo::DomainBinding> bindings,
@@ -264,19 +286,18 @@ namespace
 
 			if (error != undo::UndoError::NONE)
 			{
-				for (std::size_t done = i; done < changes.size(); ++done)
-				{
-					ApplyChange(history, bindings, changes[done], undo::ApplyDirection::APPLY);
-				}
+				const bool wasRolledBack =
+					WasRollbackApplied(history, bindings, changes.subspan(i), false, undo::ApplyDirection::APPLY);
 
-				return error;
+				return wasRolledBack ? error : undo::UndoError::ROLLBACK_FAILED;
 			}
 		}
 
 		return undo::UndoError::NONE;
 	}
 
-	// Applies the changes, oldest first (same failure rule as RevertChanges: the ones already applied are reverted again).
+	// Applies the changes, oldest first (same failure rule as RevertChanges: the ones already applied are reverted again,
+	// and a refused rollback is ROLLBACK_FAILED).
 	undo::UndoError ApplyChanges(
 		const undo::UndoHistory& history,
 		std::span<const undo::DomainBinding> bindings,
@@ -289,12 +310,10 @@ namespace
 
 			if (error != undo::UndoError::NONE)
 			{
-				for (std::size_t done = i; done > 0; --done)
-				{
-					ApplyChange(history, bindings, changes[done - 1], undo::ApplyDirection::REVERT);
-				}
+				const bool wasRolledBack =
+					WasRollbackApplied(history, bindings, changes.first(i), true, undo::ApplyDirection::REVERT);
 
-				return error;
+				return wasRolledBack ? error : undo::UndoError::ROLLBACK_FAILED;
 			}
 		}
 

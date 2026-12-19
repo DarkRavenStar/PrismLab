@@ -122,7 +122,7 @@ namespace render
 	inline constexpr u32 MAX_COMPRESS_DIMENSION = 65536;
 
 	// Bytes of a tightly packed RGBA8 image of width x height; 0 when a side is 0 or over MAX_COMPRESS_DIMENSION.
-	constexpr u64 RgbaImageBytes(u32 width, u32 height)
+	constexpr u64 RGBAImageBytes(u32 width, u32 height)
 	{
 		if (width == 0 || height == 0 || width > MAX_COMPRESS_DIMENSION || height > MAX_COMPRESS_DIMENSION)
 		{

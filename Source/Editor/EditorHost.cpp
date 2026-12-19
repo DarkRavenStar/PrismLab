@@ -1417,12 +1417,20 @@ namespace
 
 		if (loop.m_DeviceRecoveryCount >= MAX_DEVICE_RECOVERIES)
 		{
-			CORE_LOG_ERROR("vulkan ui: the device was lost %d times in this run; the editor quits", loop.m_DeviceRecoveryCount + 1);
+			CORE_LOG_ERROR
+			(
+				"vulkan ui: the device was lost %d times in this run; the editor quits",
+				loop.m_DeviceRecoveryCount + 1
+			);
 
 			return false;
 		}
 
-		CORE_LOG_WARNING("vulkan ui: the device was lost; recreating the device, the swapchain and the GPU resources (the document is kept)");
+		CORE_LOG_WARNING
+		(
+			"vulkan ui: device lost; recreating the device, the swapchain and the GPU resources (the document is kept)"
+		);
+
 		const std::string textureCacheFolder = application.m_ModelViewerGpu.m_TextureCacheDirectory;
 		DestroyNativeVulkanGPU(application, loop.m_LoadJobs);
 		ForgetPanelPictures(application, loop);
@@ -2805,7 +2813,10 @@ namespace
 			editor::PresentVulkanUIFrame(host.m_Application->m_VulkanUi);
 
 			// A loss seen by the acquire, the submit, the present or a panel's frame: rebuild the GPU side now, between frames.
-			if (IsNativeVulkanLost(host) && !RecoverNativeVulkan(host, loop))
+			const bool isLost = IsNativeVulkanLost(host);
+			const bool isRecovered = isLost && RecoverNativeVulkan(host, loop);
+
+			if (isLost && !isRecovered)
 			{
 				loop.m_IsRunning = false; // the error is logged; FinishRun reports the lost device
 			}

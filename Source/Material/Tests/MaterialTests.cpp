@@ -2108,8 +2108,8 @@ TEST_CASE("ShaderDiskCacheWorksInAFolderWithANonAsciiName")
 	fs::remove_all(cache, ec);
 }
 
-// The cache folder is given as UTF-8 (ShaderServiceDesc::m_CacheDirectory). Characters outside the system code page (here Greek and
-// Han) are not in the ANSI spelling of the path, so reading the bytes as ANSI created a folder with another name.
+// The cache folder is given as UTF-8 (ShaderServiceDesc::m_CacheDirectory). Characters outside the system code page (here Greek
+// and Han) are not in the ANSI spelling of the path, so reading the bytes as ANSI created a folder with another name.
 TEST_CASE("ShaderServiceTakesTheCacheFolderAsUtf8")
 {
 	std::random_device entropy;
@@ -2136,8 +2136,8 @@ TEST_CASE("ShaderServiceTakesTheCacheFolderAsUtf8")
 
 #ifdef _WIN32
 // The DXC fallback starts a child process: its path, its arguments and its output files must survive a folder name that the
-// system code page cannot spell. The stand-in is a copy of cmd.exe named dxc.exe in such a folder; it fails on the DXC arguments,
-// but it must START (the old code reported "cannot start" because the narrow CreateProcess saw a different name).
+// system code page cannot spell. The stand-in is a copy of cmd.exe named dxc.exe in such a folder; it fails on the DXC
+// arguments, but it must START (the old code reported "cannot start" because the narrow CreateProcess saw a different name).
 TEST_CASE("DxcFallbackProcessStartsFromAFolderTheCodePageCannotSpell")
 {
 	std::random_device entropy;
@@ -3131,8 +3131,9 @@ TEST_CASE("DxilCacheKeyNamesTheSigner")
 	fs::remove_all(folder, ec);
 }
 
-// The compiler's identity in a cache key was the size and write time of dxc: a replaced binary that keeps both (a copy that keeps the
-// time, a restore from a backup, a build in the same second) kept every stale blob. The bytes of the file are part of the key now.
+// The compiler's identity in a cache key was the size and write time of dxc: a replaced binary that keeps both (a copy that
+// keeps the time, a restore from a backup, a build in the same second) kept every stale blob. The bytes of the file are part of
+// the key now.
 TEST_CASE("DxcCacheKeyChangesWithTheBytesOfTheCompilerNotOnlyItsSizeAndTime")
 {
 	std::random_device entropy;

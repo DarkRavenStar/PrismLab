@@ -379,16 +379,19 @@ namespace render
 		}
 
 		// The size is checked against the bytes handed over, in u64: a short buffer or a size no device holds never reaches a read.
-		const u64 imageBytes = RgbaImageBytes(width, height);
+		const u64 imageBytes = RGBAImageBytes(width, height);
+		const u64 availableBytes = rgba.size();
 
-		if (imageBytes == 0 || rgba.size() < imageBytes)
+		if (imageBytes == 0 || availableBytes < imageBytes)
 		{
 			return false;
 		}
 
 		const bool isUncompressed = format == TextureFormat::RGBA8 || format == TextureFormat::RGBA8_SRGB;
 
-		if (!isUncompressed && (!IsBlockCompressed(format) || !CanBlockCompress(width, height)))
+		const bool canBlockCompress = IsBlockCompressed(format) && CanBlockCompress(width, height);
+
+		if (!isUncompressed && !canBlockCompress)
 		{
 			return false;
 		}

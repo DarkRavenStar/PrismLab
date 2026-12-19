@@ -2291,3 +2291,139 @@ TEST_CASE("AChangePastTheFourGigabyteLimitIsKeptButNotUndoable")
 	undo::ClearHistory(history, bindings);
 	CHECK(history.m_RefusedChangeCount == 0);
 }
+
+namespace
+{
+	// Three values written by one step, and a script of the writes the domain refuses.
+	struct ScriptedValues
+	{
+		i32 m_Values[3] = {};
+		// Index of the value whose first write is refused (the failure that starts the rollback), or -1.
+		i32 m_RefusedFirst = -1;
+		// Index of the value whose write is refused once the first refusal happened (the rollback's own failure), or -1.
+		i32 m_RefusedAfter = -1;
+		bool m_HasRefusedFirst = false;
+	};
+
+	undo::UndoError ApplyScriptedChange(
+		void* context,
+		const undo::UndoHistory& history,
+		const undo::UndoChange& change,
+		undo::ApplyDirection direction
+	)
+	{
+		MARK_UNUSED(history);
+		ScriptedValues& values = *static_cast<ScriptedValues*>(context);
+		const i32 index = static_cast<i32>(change.m_Offset);
+
+		if (!values.m_HasRefusedFirst && index == values.m_RefusedFirst)
+		{
+			values.m_HasRefusedFirst = true;
+
+			return undo::UndoError::APPLY_FAILED;
+		}
+
+		if (values.m_HasRefusedFirst && index == values.m_RefusedAfter)
+		{
+			return undo::UndoError::APPLY_FAILED;
+		}
+
+		values.m_Values[index] = direction == undo::ApplyDirection::APPLY ? 1 : 0;
+
+		return undo::UndoError::NONE;
+	}
+
+	const undo::ChangeDomain SCRIPTED_VALUES = { .m_Name = "scripted values",
+		.m_Apply = &ApplyScriptedChange };
+
+	// A step that sets the three values from 0 to 1, oldest change first.
+	void RecordThreeValues(undo::UndoHistory& history)
+	{
+		const u8 before = 0;
+		const u8 after = 1;
+		undo::BeginStep(history, "Set three values");
+
+		for (u32 index = 0; index < 3; ++index)
+		{
+			undo::ChangeDesc desc;
+			desc.m_Domain = &SCRIPTED_VALUES;
+			desc.m_Offset = index;
+			undo::RecordChange(history, desc, { &before, 1 }, { &after, 1 });
+		}
+
+		REQUIRE(undo::EndStep(history) == undo::UndoError::NONE);
+	}
+} // namespace
+
+// Undo reverts the changes newest first. Here the domain refuses the middle one, and the rollback (applying the newest
+// one again) is refused too. The state then holds neither side of the step, and the caller must be told so: handing back
+// the first refusal alone says "the state was kept", which is false.
+TEST_CASE("ASecondRefusalDuringTheRollbackIsReported")
+{
+	undo::UndoHistory history = undo::CreateHistory();
+	ScriptedValues values;
+	const undo::DomainBinding bindings[] =
+	{
+		{ .m_Domain = &SCRIPTED_VALUES, .m_Context = &values },
+	};
+
+	RecordThreeValues(history);
+	values =
+	{
+		.m_Values = { 1, 1, 1 },
+	};
+
+	values.m_RefusedFirst = 1;
+	values.m_RefusedAfter = 2;
+
+	CHECK(undo::Undo(history, bindings) == undo::UndoError::ROLLBACK_FAILED);
+	CHECK(history.m_Current == 1); // the step stays current: the history did not move
+	CHECK((values.m_Values[0] == 1 && values.m_Values[1] == 1 && values.m_Values[2] == 0)); // the half written state
+}
+
+// The same walk when the rollback succeeds: the state is as it was and the error is the plain refusal.
+TEST_CASE("ARefusalWithAGoodRollbackKeepsTheState")
+{
+	undo::UndoHistory history = undo::CreateHistory();
+	ScriptedValues values;
+	const undo::DomainBinding bindings[] =
+	{
+		{ .m_Domain = &SCRIPTED_VALUES, .m_Context = &values },
+	};
+
+	RecordThreeValues(history);
+	values =
+	{
+		.m_Values = { 1, 1, 1 },
+	};
+
+	values.m_RefusedFirst = 1;
+
+	CHECK(undo::Undo(history, bindings) == undo::UndoError::APPLY_FAILED);
+	CHECK((values.m_Values[0] == 1 && values.m_Values[1] == 1 && values.m_Values[2] == 1));
+	CHECK(history.m_Current == 1);
+}
+
+// Redo applies oldest first: the refusal of the middle change, then of the first one in the rollback.
+TEST_CASE("ASecondRefusalDuringARedoRollbackIsReported")
+{
+	undo::UndoHistory history = undo::CreateHistory();
+	ScriptedValues values;
+	const undo::DomainBinding bindings[] =
+	{
+		{ .m_Domain = &SCRIPTED_VALUES, .m_Context = &values },
+	};
+
+	RecordThreeValues(history);
+	values =
+	{
+		.m_Values = { 1, 1, 1 },
+	};
+
+	REQUIRE(undo::Undo(history, bindings) == undo::UndoError::NONE);
+	values.m_RefusedFirst = 1;
+	values.m_RefusedAfter = 0;
+
+	CHECK(undo::Redo(history, bindings) == undo::UndoError::ROLLBACK_FAILED);
+	CHECK(history.m_Current == undo::ROOT_STEP);
+}

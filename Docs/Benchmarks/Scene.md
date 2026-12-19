@@ -50,7 +50,7 @@ Reading the table:
   At 1 000 000 nodes the full update on the flat shape takes 4.9 ms serial and 1.9 ms with 4 or 8 workers.
   On the wide and narrow shapes it takes 9.0 ms serial against 2.0 to 2.4 ms.
 - The 1000-chain shape has 1000 levels at 1 000 000 nodes.
-  Every level is a small job, so workers do not help. It takes 8.9 ms in every column.
+  Every level has 1000 rows, under the 4096-row threshold, so it runs on the calling thread (`PARALLEL_LEVEL_MIN_ROWS`, see [Scene.md](../Modules/Scene.md)); workers cannot help. It takes 8.9 ms in every column.
 - An idle scene costs nothing.
 
 The table entered this page with commit `807d3742`; the page does not record which build was measured.
