@@ -63,10 +63,12 @@ namespace
 				}
 			}
 		}
+
 		~SpinLock()
 		{
 			m_Flag.store(false, std::memory_order_release);
 		}
+
 		SpinLock(const SpinLock&) = delete;
 		SpinLock& operator=(const SpinLock&) = delete;
 

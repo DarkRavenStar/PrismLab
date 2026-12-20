@@ -14,6 +14,7 @@ namespace render
 	// HDR bloom, added to the scene before exposure and tone mapping: bright light (above the threshold, in exposed linear units
 	// where 1 is what the tone curve starts to compress) is blurred over a chain of halved levels and added back.
 	META_STRUCT(inspect)
+
 	struct ViewerBloomSettings
 	{
 		bool m_IsEnabled = true;

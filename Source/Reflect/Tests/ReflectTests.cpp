@@ -435,6 +435,7 @@ TEST_CASE("TypedRecordTables")
 		const char* m_Name;
 		u32 m_Value;
 	};
+
 	static const Row rows[] =
 	{
 		{ .m_Name = "a", .m_Value = 1 },

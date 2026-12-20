@@ -52,6 +52,7 @@ namespace render
 	// Packed to 64 bytes in four 16-byte rows (no member crosses a row): colour; position + intensity; direction + range; the cone
 	// angles, the three flags and one explicit padding word. The member order is the layout: change both together.
 	META_STRUCT(inspect)
+
 	struct LightRecord
 	{
 		f32 m_Color[4] = { 1.0f, 1.0f, 1.0f, 1.0f }; // linear RGBA, alpha unused
@@ -80,6 +81,7 @@ namespace render
 		META_PROPERTY(skip)
 		u32 m_ReservedWord = 0; // fills the fourth row
 	};
+
 	static_assert(sizeof(LightRecord) == 64, "four 16-byte rows");
 	static_assert(offsetof(LightRecord, m_Position) == 16, "position starts the second row");
 	static_assert(offsetof(LightRecord, m_Direction) == 32, "direction starts the third row");
@@ -150,6 +152,7 @@ namespace render
 		// x scale, y offset of the cone ramp (saturate(cos * scale + offset)^2), z 1 = uses the shadow map
 		f32 m_SpotScaleOffset[4];
 	};
+
 	static_assert(sizeof(ShaderLight) == 64);
 
 	struct ShaderLights
@@ -168,6 +171,7 @@ namespace render
 	// they stay right when the resolution changes: the constant bias moves the receiver's depth towards the light by that many
 	// texels of world depth, the normal bias pushes the receiver along its normal (less where the surface faces the light).
 	META_STRUCT(inspect)
+
 	struct ShadowSettings
 	{
 		META_PROPERTY(tooltip = "Render the shadow map of the first shadow-casting directional light")
@@ -206,6 +210,7 @@ namespace render
 		f32 m_DepthRange = 0.0f;
 		u32 m_Resolution = 0;
 	};
+
 	// Add one D16 depth step for quantization when the depth bias is enabled. Zero still disables it.
 	constexpr f32 ShadowDepthBias(f32 biasTexels, const ShadowFit& fit)
 	{

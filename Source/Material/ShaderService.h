@@ -92,6 +92,7 @@ namespace material
 	};
 
 	META_STRUCT(inspect)
+
 	struct ShaderServiceDesc
 	{
 		META_PROPERTY(tooltip = "Folder of the on-disk shader cache, empty = memory cache only")
@@ -171,6 +172,7 @@ namespace material
 	void WaitIdle(ShaderService& service);
 
 	META_STRUCT(inspect, stats)
+
 	struct ShaderServiceStats
 	{
 		u32 m_Compiled = 0;
@@ -178,5 +180,6 @@ namespace material
 		u32 m_Cancelled = 0;
 		u32 m_Failed = 0;
 	};
+
 	ShaderServiceStats Stats(const ShaderService& service);
 } // namespace material

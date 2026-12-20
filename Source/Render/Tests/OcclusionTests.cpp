@@ -62,6 +62,7 @@ namespace
 	struct Lcg
 	{
 		u32 m_State = 12345;
+
 		f32 Next()
 		{
 			m_State = m_State * 1664525u + 1013904223u;

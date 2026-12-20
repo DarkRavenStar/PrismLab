@@ -447,6 +447,7 @@ namespace
 
 		return StoreInteger(conversion.m_Found.m_Address, type.m_Size, stored);
 	}
+
 	// Converts `text` and writes it into the field. On failure writes a one-line reason to `problem`.
 	bool SetFieldFromText(const FoundField& found, std::string_view text, std::string* problem)
 	{

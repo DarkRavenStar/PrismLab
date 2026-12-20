@@ -48,11 +48,14 @@ namespace editor
 		GraphDocument& operator=(const GraphDocument&) = delete;
 
 		ui::GraphView View() const override;
+
 		const char* Name() const override
 		{
 			return m_Tables.m_Name;
 		}
+
 		u32 NodeTypeIndex(u32 node) const override;
+
 		const std::vector<NodeType>& NodeTypes() const override
 		{
 			return *m_Tables.m_Types;
@@ -103,25 +106,31 @@ namespace editor
 		{
 			return undo::CanUndo(m_Tables.m_Graph.m_History);
 		}
+
 		bool CanRedo() const override
 		{
 			return undo::CanRedo(m_Tables.m_Graph.m_History);
 		}
+
 		const char* UndoLabel() const override
 		{
 			return undo::UndoLabel(m_Tables.m_Graph.m_History);
 		}
+
 		const char* RedoLabel() const override
 		{
 			return undo::RedoLabel(m_Tables.m_Graph.m_History);
 		}
+
 		bool Undo() override;
 
 		bool Redo() override;
+
 		const undo::UndoHistory* History() const override
 		{
 			return &m_Tables.m_Graph.m_History;
 		}
+
 		bool JumpToStep(u32 step) override;
 
 		void EndCoalescing() override; // a drag that ended where it began leaves no step
@@ -130,16 +139,19 @@ namespace editor
 		{
 			return undo::IsModified(m_Tables.m_Graph.m_History);
 		}
+
 		void MarkSaved() override
 		{
 			undo::MarkSaved(m_Tables.m_Graph.m_History);
 		}
+
 		// For a document built from something else than its file, such as an autosave: no state of the undo tree is the
 		// saved one, so IsModified() is true until the next MarkSaved.
 		void MarkUnsaved()
 		{
 			m_Tables.m_Graph.m_History.m_Saved = undo::NO_STEP;
 		}
+
 		u32 Revision() const override
 		{
 			return m_Tables.m_Revision;

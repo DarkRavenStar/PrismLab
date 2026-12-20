@@ -494,11 +494,13 @@ namespace render
 		bool CreateVulkanSampler(Device& device, SamplerHandle handle, const SamplerDesc& desc);
 
 		void DestroyVulkanSampler(Device& device, SamplerHandle handle);
+
 		// The cache key word of an explicit sampler (textures and buffers have their own tags).
 		inline u64 PackSampler(SamplerHandle handle)
 		{
 			return (u64{ 1 } << 62) | (static_cast<u64>(handle.m_Generation) << 32) | handle.m_Index;
 		}
+
 		void DestroyVulkanComputePipeline(Device& device, ComputePipelineHandle handle);
 
 		void SetObjectName(const VulkanDevice& vk, VkObjectType type, u64 object, const char* name);

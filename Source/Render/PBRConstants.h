@@ -94,6 +94,7 @@ namespace render
 		f32 m_UvMatrix[PBR_TEXTURE_SLOT_COUNT][4]; // per slot: (m0, m1, m3, m4)
 		f32 m_UvTranslation[(PBR_TEXTURE_SLOT_COUNT + 1) / 2][4]; // two (tx, ty) pairs per float4
 	};
+
 	static_assert(offsetof(PBRMaterialConstants, m_MetalRoughNormalOcclusion) == 16);
 	static_assert(offsetof(PBRMaterialConstants, m_EmissiveCutoff) == 32);
 	static_assert(offsetof(PBRMaterialConstants, m_Dielectric) == 48);

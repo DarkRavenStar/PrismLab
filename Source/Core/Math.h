@@ -21,14 +21,17 @@ namespace core
 	{
 		return { a.x + b.x, a.y + b.y };
 	}
+
 	inline Vec2 operator-(Vec2 a, Vec2 b)
 	{
 		return { a.x - b.x, a.y - b.y };
 	}
+
 	inline Vec2 operator*(Vec2 a, f32 scale)
 	{
 		return { a.x * scale, a.y * scale };
 	}
+
 	inline bool operator==(Vec2 a, Vec2 b)
 	{
 		return a.x == b.x && a.y == b.y;
@@ -81,18 +84,22 @@ namespace core
 	{
 		return { a.x + b.x, a.y + b.y, a.z + b.z };
 	}
+
 	inline Vec3 operator-(Vec3 a, Vec3 b)
 	{
 		return { a.x - b.x, a.y - b.y, a.z - b.z };
 	}
+
 	inline Vec3 operator*(Vec3 a, f32 s)
 	{
 		return { a.x * s, a.y * s, a.z * s };
 	}
+
 	inline f32 Dot(Vec3 a, Vec3 b)
 	{
 		return a.x * b.x + a.y * b.y + a.z * b.z;
 	}
+
 	inline f32 Length(Vec3 a)
 	{
 		return std::sqrt(Dot(a, a));

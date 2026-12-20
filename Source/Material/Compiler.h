@@ -57,6 +57,7 @@ namespace material
 		std::vector<Vec4> m_Value{};
 		std::vector<u8> m_IsSet{};
 	};
+
 	void SetDefault(SocketDefaults& defaults, graph::SocketHandle socket, Vec4 value);
 
 	struct LowerOptions
@@ -104,6 +105,7 @@ namespace material
 	bool CheckFiniteConstants(const IR& ir, std::vector<Diagnostic>& diagnostics);
 
 	META_STRUCT(inspect, stats)
+
 	struct OptimizeStats
 	{
 		u32 m_Folded = 0;

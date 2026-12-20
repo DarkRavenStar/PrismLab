@@ -54,6 +54,7 @@ namespace
 	}
 
 	u32 g_LoggedWarnings = 0;
+
 	void CountingSink(void* user, core::LogLevel level, const char* message)
 	{
 		MARK_UNUSED(user);
@@ -146,16 +147,19 @@ TEST_CASE("CreateAndDestroyRunConstructors")
 			, m_Value(value)
 		{
 		}
+
 		~Counted()
 		{
 			++*m_Destroyed;
 		}
+
 		Counted(const Counted&) = delete;
 		Counted& operator=(const Counted&) = delete;
 
 		int* m_Destroyed;
 		int m_Value;
 	};
+
 	int destroyed = 0;
 	Counted* object = core::Create<Counted>(core::HeapAllocator(), &destroyed, 7);
 	REQUIRE(object);
@@ -826,6 +830,7 @@ namespace
 			u64 m_Size;
 			u64 m_Alignment;
 		};
+
 		Block* blocks = core::AllocateArray<Block>(core::CrtHeapAllocator(), HEAP_STRESS_BLOCKS);
 		REQUIRE(blocks);
 		u32 state = 2463534242u;
@@ -911,6 +916,7 @@ TEST_CASE("EveryHeapPassesTheSameTests")
 {
 	core::BinnedHeap binned;
 	core::InitializeBinnedHeap(binned);
+
 	const struct
 	{
 		const char* m_Name;

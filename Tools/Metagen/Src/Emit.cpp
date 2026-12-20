@@ -99,6 +99,7 @@ namespace metagen
 
 				return *this;
 			}
+
 			Writer& operator<<(uint64_t value)
 			{
 				m_Out += std::to_string(value);

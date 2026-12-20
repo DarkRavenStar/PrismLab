@@ -21,6 +21,7 @@ namespace render
 		// bindless forward shaders derive the frame from the screen-space derivatives of the UVs instead.
 		i8 m_Tangent[4] = {};
 	};
+
 	static_assert(sizeof(Vertex) == 36, "the forward pipelines (Renderer.cpp) and compiled materials read this stride");
 
 	static_assert(offsetof(Vertex, m_Tangent) == 32);

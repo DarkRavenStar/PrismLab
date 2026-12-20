@@ -17,8 +17,10 @@ namespace graph
 	// passed where a node is expected.
 	struct NodeTag
 	{};
+
 	struct SocketTag
 	{};
+
 	struct LinkTag
 	{};
 

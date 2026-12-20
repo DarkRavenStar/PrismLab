@@ -11,6 +11,7 @@
 namespace render
 {
 	META_STRUCT(inspect)
+
 	struct ParticleDesc
 	{
 		META_PROPERTY(min = 1, max = 4194240, tooltip = "Particles in the pool")

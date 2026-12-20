@@ -44,6 +44,7 @@ namespace core
 
 	// Always allocates from the current slot (the allocator holds &frames, not the arena), so it may be kept across frames.
 	Allocator FrameAllocator(FrameArenas& frames);
+
 	inline Arena& GetCurrentFrameArena(FrameArenas& frames)
 	{
 		return frames.m_Arenas[frames.m_CurrentSlot];
@@ -140,6 +141,7 @@ namespace core
 			m_Mark = GetArenaMark(*m_Arena);
 			m_Allocator = ArenaAllocator(*m_Arena);
 		}
+
 		~ScratchScope()
 		{
 			if (m_Arena)
@@ -152,6 +154,7 @@ namespace core
 				EndScratchSlotUse(*m_Scratch, m_Slot);
 			}
 		}
+
 		ScratchScope(const ScratchScope&) = delete;
 
 		ScratchScope& operator=(const ScratchScope&) = delete;

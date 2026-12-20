@@ -42,7 +42,9 @@ namespace
 {
 #if PLATFORM_IS_WINDOWS && defined(_MSC_VER)
 	void TestInvalidParameterHandler(const wchar_t*, const wchar_t*, const wchar_t*, u32, uintptr_t) {}
+
 	void TestPureCallHandler() {}
+
 	void TestAbortSignalHandler(int) {}
 #endif
 #if CRASH_TESTS_RUN

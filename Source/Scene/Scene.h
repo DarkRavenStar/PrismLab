@@ -62,6 +62,7 @@ namespace scene
 	// ------------------------------------------------------------------------------------------------ node view
 	// One node as a row view (what the inspector draws and undo stores). The tables below are the storage; this is a copy.
 	META_STRUCT(inspect)
+
 	struct NodeRecord
 	{
 		META_PROPERTY(tooltip = "Name of the node; rename it in the Outliner tree with F2 or a double-click")
@@ -121,6 +122,7 @@ namespace scene
 	// The scene. The reflected columns are the file format (one entry per row, parent as the row number of the parent); rows are in
 	// level order, so a loaded file needs no sorting and a parent is always before its children.
 	META_STRUCT()
+
 	struct SceneTables
 	{
 		u32 m_FileVersion = SCENE_FILE_VERSION;

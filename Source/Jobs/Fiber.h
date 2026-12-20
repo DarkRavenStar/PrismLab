@@ -88,6 +88,7 @@ namespace jobs::fiber
 		void* m_Begin = nullptr;
 		void* m_End = nullptr;
 	};
+
 	// For the tests that check a stack overflow really lands in this range.
 	StackOverflowGuard GetFiberStackGuard(const FiberContext* context);
 #endif

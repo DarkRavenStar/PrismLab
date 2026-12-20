@@ -49,6 +49,7 @@ namespace editor
 			: m_Name(name) {}
 
 		ui::GraphView View() const override;
+
 		const char* Name() const override
 		{
 			return m_Name;
@@ -59,6 +60,7 @@ namespace editor
 		{
 			return m_Rows.m_NodeTypes[node];
 		}
+
 		const std::vector<NodeType>& NodeTypes() const override
 		{
 			return MockNodeTypes();
@@ -109,25 +111,31 @@ namespace editor
 		{
 			return undo::CanUndo(m_History);
 		}
+
 		bool CanRedo() const override
 		{
 			return undo::CanRedo(m_History);
 		}
+
 		const char* UndoLabel() const override
 		{
 			return undo::UndoLabel(m_History);
 		}
+
 		const char* RedoLabel() const override
 		{
 			return undo::RedoLabel(m_History);
 		}
+
 		bool Undo() override;
 
 		bool Redo() override;
+
 		const undo::UndoHistory* History() const override
 		{
 			return &m_History;
 		}
+
 		bool JumpToStep(u32 step) override;
 
 		void EndCoalescing() override; // a drag that ended where it began leaves no step
@@ -136,6 +144,7 @@ namespace editor
 		{
 			return undo::IsModified(m_History);
 		}
+
 		void MarkSaved() override
 		{
 			undo::MarkSaved(m_History);
@@ -149,6 +158,7 @@ namespace editor
 			const undo::UndoChange& change,
 			undo::ApplyDirection direction
 		);
+
 		u32 Revision() const override
 		{
 			return m_Revision;
@@ -158,6 +168,7 @@ namespace editor
 		u32 AddFrame(const char* title, ui::Vec2 position, ui::Vec2 size, u8 level);
 
 		void ResetHistory(); // forget undo history after building a scene
+
 		MockGraphRows& Rows()
 		{
 			return m_Rows;
@@ -192,6 +203,7 @@ namespace editor
 		void RebindFrameTitles(); // FrameRow titles point into m_FrameTitles; fix them after copies
 
 		bool FinishNavigation(undo::UndoError error);
+
 		undo::DomainBinding Binding()
 		{
 			return { &MOCK_DOCUMENT_CHANGES, this };

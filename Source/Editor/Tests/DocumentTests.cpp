@@ -2027,6 +2027,7 @@ TEST_CASE("UndoFileBesideTheDocumentRoundTripsAndRefusesAnotherDocumentState")
 	{
 		i32 m_Value = 0;
 	};
+
 	undo::UndoHistory history = undo::CreateHistory();
 	Counter counter;
 	const undo::DomainBinding bindings[] = { undo::BindObject(&undo::OBJECT_FIELDS, counter) };

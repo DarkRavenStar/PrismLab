@@ -27,6 +27,7 @@ namespace render
 		f32 m_LightInfo[4]; // light count, PCF radius
 		ShaderLight m_Lights[MAX_SHADER_LIGHTS];
 	};
+
 	// The HLSL mirror is FrameConstantsFragment in Shaders/PBRLighting.hlsli (float4 / row_major float4x4 / PunctualLight, 16-byte
 	// aligned members): these offsets are what DXC lays out for it.
 	static_assert(offsetof(FrameConstantsFragment, m_Sh) == 16);

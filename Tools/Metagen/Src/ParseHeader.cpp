@@ -1556,6 +1556,7 @@ namespace metagen
 				);
 			}
 		}
+
 		// Index of the first token of a member declaration after its leading [[...]] / alignas(...).
 		size_t HeaderParser::SkipLeadingAttributes(size_t begin, size_t end) const
 		{

@@ -346,6 +346,7 @@ namespace metagen
 
 			return out;
 		}
+
 		// Serial: names. Every input gets its output files here, and nothing is read or written, so `--list-outputs` can print the same
 		// names a run would write. The output is <stem>.meta.cpp; when two inputs share a stem (Core/BasicTypes.h, Graph/GraphTypes.h), each of
 		// them uses its include path without the extension made an identifier instead (core_types.meta.cpp).

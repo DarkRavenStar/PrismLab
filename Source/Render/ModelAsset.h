@@ -103,6 +103,7 @@ namespace render
 		std::vector<u32> m_Widths;
 		std::vector<u32> m_Heights;
 	};
+
 	inline constexpr u32 MIP_ROWS_PER_JOB = 16; // rows of the level being filtered, per job
 	// An image without pixels gives an empty chain. With `jobs` the rows of each level are filtered in parallel on the job
 	// system the caller owns; without it on the calling thread. Same result either way.

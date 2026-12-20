@@ -98,10 +98,12 @@ namespace editor
 			, m_View(allocator)
 		{
 		}
+
 		~DocumentTables()
 		{
 			graph::DestroyGraph(m_Graph);
 		}
+
 		DocumentTables(const DocumentTables&) = delete;
 
 		DocumentTables& operator=(const DocumentTables&) = delete;
@@ -147,11 +149,13 @@ namespace editor
 	struct DocumentBindings
 	{
 		undo::DomainBinding m_Items[2];
+
 		operator std::span<const undo::DomainBinding>() const
 		{
 			return m_Items;
 		}
 	};
+
 	DocumentBindings MakeBindings(DocumentTables& tables);
 
 	// ---- Reading -----------------------------------------------------------------------------------------------------------
@@ -302,6 +306,7 @@ namespace editor
 		u32 m_Socket;
 		const SocketDeclaration* m_Declaration;
 	};
+
 	void ResetSocketsToDefault(DocumentTables& tables, std::span<const SocketReset> resets);
 
 	void ResetSocketComponent(DocumentTables& tables, const SocketReset& reset, u32 component);

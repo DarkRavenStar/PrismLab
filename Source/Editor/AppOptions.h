@@ -13,6 +13,7 @@
 namespace editor
 {
 	META_STRUCT(options)
+
 	struct AppOptions
 	{
 		META_PROPERTY(tooltip = "Render a few frames headless and exit")

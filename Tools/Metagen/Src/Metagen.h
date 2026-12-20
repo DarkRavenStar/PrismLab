@@ -22,6 +22,7 @@ namespace metagen
 	// Bump when the generated output changes for the same input: it is part of every cache key.
 	// 1.8.0: table-only generated reflection
 	constexpr std::string_view TOOL_VERSION = "metagen 1.8.0";
+
 	// 1.7.0: typed record tables (@schema, TypedRecords.cpp)
 	// 1.6.0: --hlsl-header (every .Hlsl struct as one shader include), .HlslStructured, the cache keeps HlslSource
 	// 1.3.0: reflect::TypeKind -> TypeCode, ContainerKind -> ContainerType, ValueKind -> MetaValueType
@@ -165,6 +166,7 @@ namespace metagen
 		std::string m_Tables; // list arrays and row arrays, for the anonymous namespace
 		std::vector<TypedTableRegistration> m_Registrations;
 	};
+
 	TypedRecordEmit EmitTypedRecords(const FileModel& model, const std::string& stem, const std::string& sourcePath);
 
 	struct EmitOptions
@@ -187,6 +189,7 @@ namespace metagen
 		std::string m_QualifiedName;
 		std::string m_Source;
 	};
+
 	// The text of the file written for --hlsl-header: every struct, sorted by qualified name, each after a comment naming its C++ type.
 	std::string EmitHLSLHeader(std::string_view target, const std::vector<HLSLStruct>& structs);
 

@@ -175,6 +175,7 @@ namespace render
 		f32 m_Position[3];
 		f32 m_View[3];
 	};
+
 	DumpInputs MakeDumpInputs(u32 x, u32 y, u32 size);
 
 	// Evaluates the compiled material at every pixel of a size x size grid on the GPU (needs `wantsSurfaceDump`). Row-major, top row

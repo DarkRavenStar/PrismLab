@@ -1089,6 +1089,7 @@ namespace
 		std::error_code ec;
 		fs::remove_all(root, ec);
 	}
+
 	// The names of the outputs: --list-outputs prints what a run would write, and --expect-output (what Cmake/Metagen.cmake passes)
 	// turns a disagreement about a name into an error before anything is written. Two headers with one stem take their include path.
 	void TestOutputNames()
@@ -1192,50 +1193,62 @@ TEST_CASE("SharedScanRules")
 {
 	TestSharedScanRules();
 }
+
 TEST_CASE("Scanner")
 {
 	TestScanner();
 }
+
 TEST_CASE("CommentTagLexer")
 {
 	TestCommentTagLexer();
 }
+
 TEST_CASE("RawStringPrefixes")
 {
 	TestRawStringPrefixes();
 }
+
 TEST_CASE("Golden")
 {
 	TestGolden(TestsDirectory() / "Golden", ShouldUpdateGolden());
 }
+
 TEST_CASE("GoldenModel")
 {
 	TestGoldenModel(TestsDirectory() / "Golden");
 }
+
 TEST_CASE("CommentTagModel")
 {
 	TestCommentTagModel(TestsDirectory() / "Golden");
 }
+
 TEST_CASE("Malformed")
 {
 	TestMalformed(TestsDirectory() / "Malformed");
 }
+
 TEST_CASE("Fuzz")
 {
 	TestFuzz(TestsDirectory() / "Golden");
 }
+
 TEST_CASE("Driver")
 {
 	TestDriver(TestsDirectory() / "Golden");
 }
+
 TEST_CASE("OutputNames")
 {
 	TestOutputNames();
 }
+
 TEST_CASE("UnreadableMembers")
 {
 	TestUnreadableMembers();
 }
+
 TEST_CASE("WriteFailures")
 {
 	TestWriteFailures(TestsDirectory() / "Golden");

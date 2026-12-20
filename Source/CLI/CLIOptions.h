@@ -16,6 +16,7 @@
 namespace cli
 {
 	META_STRUCT(options)
+
 	struct CLIOptions
 	{
 		META_PROPERTY(tooltip = "Print the version and exit")

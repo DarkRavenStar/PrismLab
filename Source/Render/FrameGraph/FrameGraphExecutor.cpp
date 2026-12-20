@@ -136,6 +136,7 @@ namespace
 			? gpuPool.m_Textures[static_cast<size_t>(record.m_PoolSlot)]
 			: render::TextureHandle{};
 	}
+
 	// Destroys the textures of the slots [0, slotCount) that were placed in the aliasing block (offset != NOT_IN_BLOCK).
 	void DestroyPlacedTextures(
 		render::Device& device,

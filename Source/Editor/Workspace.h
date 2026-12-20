@@ -62,25 +62,30 @@ namespace editor
 			using reference = const LogLine&;
 
 			const_iterator() = default;
+
 			const_iterator(const LogRing* ring, std::size_t position)
 				: m_Ring(ring)
 				, m_Position(position)
 			{
 			}
+
 			reference operator*() const
 			{
 				return (*m_Ring)[m_Position];
 			}
+
 			pointer operator->() const
 			{
 				return &(*m_Ring)[m_Position];
 			}
+
 			const_iterator& operator++()
 			{
 				++m_Position;
 
 				return *this;
 			}
+
 			const_iterator operator++(int)
 			{
 				const_iterator before = *this;
@@ -88,6 +93,7 @@ namespace editor
 
 				return before;
 			}
+
 			bool operator==(const const_iterator& other) const
 			{
 				return m_Position == other.m_Position;
@@ -102,6 +108,7 @@ namespace editor
 		{
 			return m_Lines.size();
 		}
+
 		bool empty() const
 		{
 			return m_Lines.empty();
@@ -118,10 +125,12 @@ namespace editor
 		{
 			return (*this)[m_Lines.size() - 1];
 		}
+
 		const_iterator begin() const
 		{
 			return { this, 0 };
 		}
+
 		const_iterator end() const
 		{
 			return { this, m_Lines.size() };
@@ -382,6 +391,7 @@ namespace editor
 	// drag, popups, a begun tour, a save or export that still waits for its dialog, the file path of Save). Every path
 	// that opens a document goes through here.
 	void ReplaceDocument(Workspace& workspace, std::unique_ptr<IDocument> document);
+
 	// The renderer's slot in the Viewport panel (ViewportSlot.h).
 	inline ViewportSlot& GetViewport(Workspace& workspace)
 	{

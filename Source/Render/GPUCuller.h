@@ -128,6 +128,7 @@ namespace render
 		f32 m_LodMaxErrorPixels; // 0 = always the full mesh
 		u32 m_Padding[3];
 	};
+
 	static_assert(sizeof(GPUCullParameters) == 224, "Cull.hlsl CullParameters is 224 bytes");
 	static_assert(offsetof(GPUCullParameters, m_ViewProjectionRows) == 96, "after six float4 planes");
 	static_assert(offsetof(GPUCullParameters, m_InstanceCount) == 160, "after four float4 matrix rows");
@@ -292,6 +293,7 @@ namespace render
 		std::vector<u32> m_DrawInstanceCounts; // per mesh slot, level 0
 		std::vector<u32> m_DrawFirstInstances;
 	};
+
 	// Queues the readbacks; the data arrives in `raw` after EndFrame, DecodeGPUCull turns it into a GPUCullReadback.
 	struct GPUCullReadbackBytes
 	{
@@ -299,6 +301,7 @@ namespace render
 		std::vector<u8> m_Visible;
 		std::vector<u8> m_DrawArguments;
 	};
+
 	void QueueGPUCullReadback(GPUCuller& culler, GPUCullReadbackBytes& raw, u32 outputSet = 0);
 
 	// Visibility history of the instance rows (1 = drawn / visible), for tests.

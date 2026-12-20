@@ -785,6 +785,7 @@ namespace render
 
 		return true;
 	}
+
 	// SDL GPU has one frame slot: a larger request is logged and cut.
 	static void LimitToOneFrameSlot(render::Device& device)
 	{

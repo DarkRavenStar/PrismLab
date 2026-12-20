@@ -15,6 +15,7 @@
 namespace render
 {
 	META_STRUCT(inspect)
+
 	struct StressDesc
 	{
 		META_PROPERTY(min = 1, max = 1000000, tooltip = "Instances in the stress scene")

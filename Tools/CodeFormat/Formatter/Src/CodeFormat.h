@@ -43,14 +43,17 @@ namespace codeformat
 		{
 			return m_Data[i];
 		}
+
 		const T& operator[](std::size_t i) const
 		{
 			return m_Data[i];
 		}
+
 		const T* begin() const
 		{
 			return m_Data.get();
 		}
+
 		// Grows to at least `wanted` entries, keeping the first `keep` entries.
 		void Grow(std::size_t minimumCapacity, std::size_t keepCount = 0)
 		{
@@ -79,10 +82,12 @@ namespace codeformat
 		{
 			return m_Count;
 		}
+
 		void Clear()
 		{
 			m_Count = 0;
 		}
+
 		// Makes room for `maxTokens` entries, keeping the first `count`. Capacity only grows, so a reused array allocates
 		// once per size class.
 		void Reserve(std::size_t maxTokens)
@@ -132,6 +137,7 @@ namespace codeformat
 		{
 			return static_cast<u32>(offset.size());
 		}
+
 		void Add(u32 at, u32 removeBytes, u32 atLine, std::string_view text);
 
 		void Clear();
@@ -258,6 +264,7 @@ namespace codeformat
 		{
 			return match(*this, token);
 		}
+
 		u8 GetBraceType(u32 open) const
 		{
 			return braceType(*this, open);

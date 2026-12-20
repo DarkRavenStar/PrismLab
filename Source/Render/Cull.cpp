@@ -29,11 +29,13 @@ namespace
 		u64 m_Triangles = 0;
 
 		void SetPipeline(u32) {}
+
 		void SetMesh(u32 argument)
 		{
 			m_Mesh = render::MeshOfDrawArgument(argument);
 			m_Lod = render::LODOfDrawArgument(argument);
 		}
+
 		void Draw(u32, u32 instanceCount)
 		{
 			m_Triangles +=

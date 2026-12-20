@@ -60,12 +60,14 @@ namespace core
 		// (named, no hidden global).
 		FlatMap()
 			: m_Slots(StdAllocator<Slot>(HeapAllocator())) {}
+
 		explicit FlatMap(Allocator allocator)
 			: m_Slots(StdAllocator<Slot>(allocator)) {}
 
 		FlatMap(const FlatMap&) = default;
 
 		FlatMap& operator=(const FlatMap&) = default;
+
 		// A moved-from map is empty: its slot vector is empty, so the count must be zero too.
 		FlatMap(FlatMap&& other) noexcept
 			: m_Slots(std::move(other.m_Slots))
@@ -74,6 +76,7 @@ namespace core
 			other.m_Slots.clear();
 			other.m_Count = 0;
 		}
+
 		FlatMap& operator=(FlatMap&& other) noexcept
 		{
 			if (this != &other)
@@ -92,6 +95,7 @@ namespace core
 		{
 			return m_Count;
 		}
+
 		bool Empty() const
 		{
 			return m_Count == 0;
@@ -149,6 +153,7 @@ namespace core
 
 			return index == NOT_FOUND ? nullptr : &m_Slots[index].m_Value;
 		}
+
 		template <typename Query>
 		bool Contains(const Query& key) const
 		{
@@ -190,6 +195,7 @@ namespace core
 				}
 			}
 		}
+
 		template <typename Visitor>
 		void ForEach(Visitor&& visit) const
 		{

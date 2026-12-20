@@ -175,6 +175,7 @@ namespace
 	{
 		return context.m_Workspace.m_Document->View().m_Nodes.size();
 	}
+
 	size_t LinkCount(const TestContext& context)
 	{
 		return context.m_Workspace.m_Document->View().m_Links.size();

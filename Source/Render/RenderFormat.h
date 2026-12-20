@@ -176,6 +176,7 @@ namespace render
 			return value / divisor + (value % divisor != 0 ? 1u : 0u);
 		}
 	} // namespace detail
+
 	static_assert(detail::IsTextureFormatInfoInEnumOrder(), "TEXTURE_FORMAT_INFO rows are in TextureFormat order");
 
 	// The row of `format`; the NONE row for a value outside the enum.

@@ -1765,6 +1765,7 @@ TEST_CASE("RowsDiffRecordsChangedRangesAndWholeTables")
 		f32 y = 0.0f;
 		u32 m_Flags = 0;
 	};
+
 	constexpr u16 ROW_TABLE = 0;
 	static const undo::ChangeDomain ROWS = { .m_Name = "rows" };
 	undo::UndoHistory history = undo::CreateHistory();
@@ -2102,6 +2103,7 @@ TEST_CASE("AGenericPatchNeverLeavesItsObject")
 		Counter m_Target;
 		u32 m_Guard = 0;
 	};
+
 	undo::UndoHistory history = undo::CreateHistory();
 	const i32 value = 7;
 	const std::span<const u8> valueBytes(reinterpret_cast<const u8*>(&value), sizeof(value));
@@ -2172,6 +2174,7 @@ TEST_CASE("AStepWithABadPatchWritesNothing")
 	{
 		i32 m_Values[3] = {};
 	};
+
 	undo::UndoHistory history = undo::CreateHistory();
 	const i32 before = 0;
 	const i32 after = 7;

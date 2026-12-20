@@ -10,6 +10,7 @@
 namespace reflect_test::extra
 {
 	META_STRUCT()
+
 	struct Tag
 	{
 		u32 m_Id = 0;

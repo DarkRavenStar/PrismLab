@@ -130,6 +130,7 @@ namespace ui
 
 	// What the last DrawCanvas call did. Reflected: the stats panel lists it and the editor plots the tagged fields in its trace.
 	META_STRUCT(inspect, stats)
+
 	struct CanvasStats
 	{
 		u32 m_NodeCount = 0;
@@ -290,6 +291,7 @@ namespace ui
 			u32 m_LinkCount = 0;
 			u32 m_FrameCount = 0;
 		};
+
 		LayoutCache m_LayoutCache;
 		// The cells that the hit tests read (BuildHitGrid); ComputeLayout empties them when it changes a card, socket, link or frame.
 		HitGrid m_HitGrid;

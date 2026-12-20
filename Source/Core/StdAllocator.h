@@ -36,6 +36,7 @@ namespace core
 		// The underlying allocator and its context must outlive the containers using this adapter.
 		explicit StdAllocator(Allocator allocator)
 			: m_Allocator(allocator) {}
+
 		template <typename Other>
 		StdAllocator(const StdAllocator<Other>& other) // NOLINT(google-explicit-constructor): rebinding is implicit
 			: m_Allocator(other.m_Allocator)

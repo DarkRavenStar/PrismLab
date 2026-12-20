@@ -91,6 +91,7 @@ namespace core
 	{
 		u64 m_Low = 0;
 		u64 m_High = 0;
+
 		friend bool operator==(const Hash128& a, const Hash128& b)
 		{
 			return a.m_Low == b.m_Low && a.m_High == b.m_High;

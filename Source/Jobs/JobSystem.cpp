@@ -230,7 +230,9 @@ namespace
 		// set by IsolationScope and by a thread that runs a job of a region (RunIsolatedJob)
 		jobs::IsolationRegion m_Isolation;
 	};
+
 	thread_local ThreadSlot t_ThreadSlot;
+
 	// A blocking thread's identity, apart from ThreadSlot: a blocking thread owns no deque, so OwnQueueIndex must keep
 	// treating it as a foreign thread, but it still needs a scratch slot of its own (CurrentScratchSlot).
 	struct BlockingThreadSlot
@@ -238,6 +240,7 @@ namespace
 		u64 m_SystemId = 0;
 		u32 m_ScratchSlot = 0;
 	};
+
 	thread_local BlockingThreadSlot t_BlockingThreadSlot;
 	// Source of JobSystem::m_SystemId; 0 is never handed out, so an untouched slot matches no system.
 	std::atomic<u64> g_NextSystemId{ 1 };
@@ -606,6 +609,7 @@ namespace jobs
 	{
 		return UsesSpinLockedDeques(system) || index == system.m_QueueCount;
 	}
+
 	// The destructor's second half: stops the blocking threads after the workers have joined.
 	void StopBlockingLane(jobs::JobSystem& system);
 	// A full ring: queues the jobs that did not fit in the overflow list (any thread takes them, see TryPopJob).

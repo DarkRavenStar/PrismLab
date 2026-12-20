@@ -378,6 +378,7 @@ namespace render
 	};
 
 	META_STRUCT(inspect, stats)
+
 	struct FrameGraphStats
 	{
 		u32 m_DeclaredPassCount = 0;
@@ -638,13 +639,16 @@ namespace render
 	// Temporaries come from `frame` (core::GetFrameAllocator: the per-frame arena,
 	// or the heap in AllocatorMode::GLOBAL); the overload without it uses the heap.
 	bool CompileFrameGraph(FrameGraph& graph, FrameGraphPool& pool, core::Allocator frame);
+
 	inline bool CompileFrameGraph(FrameGraph& graph, FrameGraphPool& pool)
 	{
 		return CompileFrameGraph(graph, pool, core::HeapAllocator());
 	}
+
 	// Releases slots idle for FRAME_GRAPH_POOL_IDLE_FRAMES frames and puts the indices released into `released` (cleared first, its
 	// capacity kept: the executor frees their textures from its own scratch list, so a steady frame allocates nothing).
 	void TrimPool(FrameGraphPool& pool, std::vector<u32>& released);
+
 	// The same returning a new list (tests, one-off callers).
 	inline std::vector<u32> TrimPool(FrameGraphPool& pool)
 	{
@@ -671,6 +675,7 @@ namespace render
 		// the sum of the placed slots (what separate allocations would take)
 		u64 m_UnaliasedBytes = 0;
 	};
+
 	// Working arrays of PlanAliasing; keep one beside the plan and pass it every frame so planning allocates nothing once warm.
 	// One per thread: two plans must not share a scratch at the same time.
 	struct FrameGraphAliasingScratch
@@ -685,6 +690,7 @@ namespace render
 		std::vector<ResourceState> m_SlotStates; // working state for PlanAliasingBarriers
 		std::vector<u8> m_SlotHasState;
 	};
+
 	// `slotBytes` and `slotAlignments` per pool slot (from the device's memory requirements); 0 bytes keeps a slot out.
 	// Writes into `plan` (its arrays are reused) with the working arrays in `scratch`.
 	void PlanAliasing
@@ -695,6 +701,7 @@ namespace render
 		FrameGraphAliasingPlan& plan,
 		FrameGraphAliasingScratch& scratch
 	);
+
 	// The same returning a new plan (tests, one-off callers).
 	inline FrameGraphAliasingPlan PlanAliasing(
 		const FrameGraph& graph,
@@ -803,6 +810,7 @@ namespace render
 	{
 		FrameGraphPassType m_Type = FrameGraphPassType::RENDER;
 		std::vector<std::string> m_PassNames;
+
 		struct Attachment
 		{
 			std::string m_TextureName;
@@ -810,6 +818,7 @@ namespace render
 			StoreOp m_StoreOp = StoreOp::DONT_CARE;
 			u64 m_Bytes = 0; // memory traffic of this attachment (loaded plus stored)
 		};
+
 		std::vector<Attachment> m_Attachments;
 	};
 

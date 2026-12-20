@@ -54,6 +54,7 @@ namespace
 		f32 m_LightColor[4];
 		f32 m_AmbientColor[4];
 	};
+
 	static_assert(sizeof(FrameConstants) == 128);
 
 	// What the bindless pipelines read as the frame buffer: the frame constants, then the environment's (zeros without one).
@@ -133,6 +134,7 @@ namespace
 		// Practices Developer Guide, 10.8 "Uniforms").
 		f32 m_ViewProjection[16] = {};
 	};
+
 	// 112 bytes: within render::PUSH_CONSTANT_BYTES (128, the minimum every Vulkan device guarantees)
 	static_assert(sizeof(BindlessPushConstants) == 112);
 	static_assert(sizeof(BindlessPushConstants) <= render::PUSH_CONSTANT_BYTES);
@@ -221,11 +223,13 @@ namespace
 		u32 m_Lod = 0; // level of detail of m_Mesh (Cull.h EncodeMeshLOD)
 
 		void SetPipeline(u32) {} // one pipeline; the pipeline switch is a no-op until materials bring permutations
+
 		void SetMesh(u32 argument)
 		{
 			m_Mesh = &m_Meshes->m_Pool.m_Items[render::MeshOfDrawArgument(argument)];
 			m_Lod = render::LODOfDrawArgument(argument);
 		}
+
 		void Draw(u32 firstInstance, u32 instanceCount)
 		{
 			render::DrawIndexed

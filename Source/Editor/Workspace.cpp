@@ -118,6 +118,7 @@ namespace
 	{
 		return ImGui::ColorConvertU32ToFloat4(packed);
 	}
+
 	ui::Vec2 FromImVec2(ImVec2 value)
 	{
 		return ui::Vec2{ .x = value.x, .y = value.y };

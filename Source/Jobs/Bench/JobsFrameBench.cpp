@@ -107,6 +107,7 @@ namespace
 		std::atomic<u64> m_PeakStackBytes{ 0 };
 		std::atomic<u64> m_JobCount{ 0 };
 	};
+
 	RunMetrics* g_Metrics = nullptr;
 
 	void RecordStackUse()

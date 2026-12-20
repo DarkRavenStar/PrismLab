@@ -363,6 +363,7 @@ TEST_CASE("KnownFrustumPlanesAndSphereCases")
 		core::Sphere m_Sphere;
 		bool m_IsInside;
 	};
+
 	const Case cases[] =
 	{
 		{

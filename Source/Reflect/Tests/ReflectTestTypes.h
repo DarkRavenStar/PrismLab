@@ -30,6 +30,7 @@ namespace reflect_test
 	};
 
 	META_STRUCT()
+
 	struct Vec3
 	{
 		f32 x = 0.0f;
@@ -40,6 +41,7 @@ namespace reflect_test
 	namespace scene
 	{
 		META_STRUCT(component, category = "Scene")
+
 		struct Transform
 		{
 			META_PROPERTY(ui.drag, min = 0.01f)
@@ -57,6 +59,7 @@ namespace reflect_test
 		};
 
 		META_STRUCT()
+
 		struct Node
 		{
 			std::string m_Name;
@@ -74,6 +77,7 @@ namespace reflect_test
 		};
 
 		META_STRUCT(stats)
+
 		struct PlotProbe
 		{
 			META_PROPERTY(plot)
@@ -92,6 +96,7 @@ namespace reflect_test
 
 		// The integer widths no other type here has as a plain member (command-line flags set plain members only).
 		META_STRUCT()
+
 		struct NarrowNumbers
 		{
 			i16 m_Medium = 0;
@@ -99,6 +104,7 @@ namespace reflect_test
 		};
 
 		META_STRUCT()
+
 		struct Scene
 		{
 			std::vector<Node> m_Nodes;

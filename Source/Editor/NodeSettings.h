@@ -11,6 +11,7 @@
 namespace editor
 {
 	META_STRUCT(inspect)
+
 	struct NodeSettings
 	{
 		META_PROPERTY(tooltip = "Show a thumbnail of the result inside the card")

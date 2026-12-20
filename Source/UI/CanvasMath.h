@@ -20,10 +20,12 @@ namespace ui
 	{
 		return { position, position + size };
 	}
+
 	inline Vec2 RectSize(const Rect& rect)
 	{
 		return rect.max - rect.min;
 	}
+
 	inline Vec2 RectCenter(const Rect& r)
 	{
 		return (r.min + r.max) * 0.5f;

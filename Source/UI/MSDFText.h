@@ -58,6 +58,7 @@ namespace ui
 
 	// Atlas generation settings. Reflected (inspector, JSON).
 	META_STRUCT(inspect)
+
 	struct FontSettings
 	{
 		META_PROPERTY
@@ -79,6 +80,7 @@ namespace ui
 	// How text looks. Lengths are in em (1 = the font size) so the same style scales with the zoom. The fill colour is per vertex.
 	// Effects can only reach as far as the field margin (MaxStyleReachEm); ClampTextStyle enforces that.
 	META_STRUCT(inspect)
+
 	struct TextStyle
 	{
 		f32 m_Weight = 0.0f; // em, positive makes the glyphs bolder, negative lighter
@@ -243,6 +245,7 @@ namespace ui
 		f32 m_OutlineColor[4] = {};
 		f32 m_ShadowColor[4] = {};
 	};
+
 	static_assert(sizeof(TextUniforms) == 80, "TextUniforms mirrors the HLSL constant buffer: five rows of 16 bytes");
 
 	// Clamps the style to the atlas field margin; the atlas field range must be nonzero.

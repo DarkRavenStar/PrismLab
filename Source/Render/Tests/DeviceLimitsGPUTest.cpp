@@ -923,6 +923,7 @@ namespace
 		CheckBoundComputePipelineIsKept(device, shaderDirectory);
 		CheckBoundGraphicsPipelineIsKept(device, shaderDirectory);
 	}
+
 	// One frame of DISTINCT_SET_COUNT compute passes, each with its own pair of read-write buffers, so each dispatch
 	// asks for another resource set. The dispatches have no work groups: only the sets and the barriers are recorded.
 	bool RecordDistinctSets(

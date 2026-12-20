@@ -177,10 +177,12 @@ namespace
 	{
 		std::vector<f32> m_Storage;
 		std::vector<CubeLevel> m_Levels; // level 0 is the source itself
+
 		u32 LevelCount() const
 		{
 			return static_cast<u32>(m_Levels.size());
 		}
+
 		const CubeLevel& Level(u32 level) const
 		{
 			return m_Levels[level];

@@ -80,6 +80,7 @@ namespace core
 
 	// Invalidates all allocations while retaining the backing memory and peak usage.
 	void ResetArena(Arena& arena);
+
 	inline u64 GetArenaRemainingSize(const Arena& arena)
 	{
 		return arena.m_Capacity - arena.m_UsedSize;
@@ -100,10 +101,12 @@ namespace core
 			, m_Mark(arena.m_UsedSize)
 		{
 		}
+
 		~ArenaScope()
 		{
 			RewindArena(*m_Arena, m_Mark);
 		}
+
 		ArenaScope(const ArenaScope&) = delete;
 
 		ArenaScope& operator=(const ArenaScope&) = delete;

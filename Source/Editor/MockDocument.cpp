@@ -195,6 +195,7 @@ namespace
 			std::span<const T>(after)
 		);
 	}
+
 	constexpr f32 FRAME_PADDING = 28.0f;
 	// Coalesce keys of drags (equal keys on consecutive edits merge into one undo step); the low bits are the row.
 	constexpr u64 COALESCE_NODE_WIDTH = 1ull << 40;

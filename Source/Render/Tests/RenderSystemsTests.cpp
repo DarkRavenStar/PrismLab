@@ -83,6 +83,7 @@ namespace
 				rg::PassType::FORWARD
 			);
 		}
+
 		~SystemFixture()
 		{
 			rg::DestroyStressScene(m_Scene);

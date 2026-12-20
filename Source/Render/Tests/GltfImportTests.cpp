@@ -614,12 +614,14 @@ TEST_CASE("ImageUriOutsideTheModelFolderIsRefused")
 	struct TemporaryFolder
 	{
 		std::filesystem::path m_Path;
+
 		~TemporaryFolder()
 		{
 			std::error_code error;
 			std::filesystem::remove_all(m_Path, error);
 		}
 	};
+
 	const TemporaryFolder temporaryFolder{ .m_Path = root };
 	std::error_code error;
 	const bool directoriesCreated = std::filesystem::create_directories(root / "model", error);

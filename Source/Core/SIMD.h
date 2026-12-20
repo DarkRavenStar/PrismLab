@@ -93,71 +93,88 @@ namespace core::simd
 	{
 		return { _mm_loadu_ps(values) };
 	}
+
 	inline void Store(f32* values, Float4 v)
 	{
 		_mm_storeu_ps(values, v.m_Native);
 	}
+
 	inline Float4 Splat(f32 value)
 	{
 		return { _mm_set1_ps(value) };
 	}
+
 	inline Float4 Zero()
 	{
 		return { _mm_setzero_ps() };
 	}
+
 	inline Float4 Set(f32 a, f32 b, f32 c, f32 d) // lane 0 = a
 	{
 		return { _mm_set_ps(d, c, b, a) };
 	}
+
 	inline Float4 Add(Float4 a, Float4 b)
 	{
 		return { _mm_add_ps(a.m_Native, b.m_Native) };
 	}
+
 	inline Float4 Sub(Float4 a, Float4 b)
 	{
 		return { _mm_sub_ps(a.m_Native, b.m_Native) };
 	}
+
 	inline Float4 Mul(Float4 a, Float4 b)
 	{
 		return { _mm_mul_ps(a.m_Native, b.m_Native) };
 	}
+
 	inline Float4 Min(Float4 a, Float4 b)
 	{
 		return { _mm_min_ps(a.m_Native, b.m_Native) };
 	}
+
 	inline Float4 Max(Float4 a, Float4 b)
 	{
 		return { _mm_max_ps(a.m_Native, b.m_Native) };
 	}
+
 	inline Float4 Sqrt(Float4 a)
 	{
 		return { _mm_sqrt_ps(a.m_Native) };
 	}
+
 	inline Float4 Abs(Float4 a)
 	{
 		return { _mm_andnot_ps(_mm_set1_ps(-0.0f), a.m_Native) };
 	}
+
 	// Lane masks: all bits set where true. NaN compares false (same as the scalar operators).
 	inline Float4 GreaterEqual(Float4 a, Float4 b)
 	{
 		return { _mm_cmpge_ps(a.m_Native, b.m_Native) };
 	}
+
 	inline Float4 Greater(Float4 a, Float4 b)
 	{
 		return { _mm_cmpgt_ps(a.m_Native, b.m_Native) };
 	}
+
 	inline Float4 Less(Float4 a, Float4 b)
 	{
 		return { _mm_cmplt_ps(a.m_Native, b.m_Native) };
 	}
+
 	inline Float4 And(Float4 a, Float4 b)
 	{
 		return { _mm_and_ps(a.m_Native, b.m_Native) };
 	}
+
 	inline u32 MoveMask(Float4 mask) // bit i = lane i
 	{
 		return static_cast<u32>(_mm_movemask_ps(mask.m_Native));
 	}
+
 	// Per lane: mask ? whenTrue : whenFalse.
 	inline Float4 Select(Float4 mask, Float4 whenTrue, Float4 whenFalse)
 	{
@@ -174,6 +191,7 @@ namespace core::simd
 		};
 #endif
 	}
+
 	// Rows in, columns out: out0 = (r0[0], r1[0], r2[0], r3[0]) and so on.
 	inline void Transpose4x4(Float4& r0, Float4& r1, Float4& r2, Float4& r3)
 	{
@@ -191,65 +209,80 @@ namespace core::simd
 	{
 		return { vld1q_f32(values) };
 	}
+
 	inline void Store(f32* values, Float4 v)
 	{
 		vst1q_f32(values, v.m_Native);
 	}
+
 	inline Float4 Splat(f32 value)
 	{
 		return { vdupq_n_f32(value) };
 	}
+
 	inline Float4 Zero()
 	{
 		return { vdupq_n_f32(0.0f) };
 	}
+
 	inline Float4 Set(f32 a, f32 b, f32 c, f32 d)
 	{
 		const f32 lanes[4] = { a, b, c, d };
 
 		return { vld1q_f32(lanes) };
 	}
+
 	inline Float4 Add(Float4 a, Float4 b)
 	{
 		return { vaddq_f32(a.m_Native, b.m_Native) };
 	}
+
 	inline Float4 Sub(Float4 a, Float4 b)
 	{
 		return { vsubq_f32(a.m_Native, b.m_Native) };
 	}
+
 	inline Float4 Mul(Float4 a, Float4 b)
 	{
 		return { vmulq_f32(a.m_Native, b.m_Native) };
 	}
+
 	// The x86 min/max return the second operand when either is NaN; vminq/vmaxq propagate NaN. Inputs here are finite.
 	inline Float4 Min(Float4 a, Float4 b)
 	{
 		return { vminq_f32(a.m_Native, b.m_Native) };
 	}
+
 	inline Float4 Max(Float4 a, Float4 b)
 	{
 		return { vmaxq_f32(a.m_Native, b.m_Native) };
 	}
+
 	inline Float4 Sqrt(Float4 a)
 	{
 		return { vsqrtq_f32(a.m_Native) };
 	}
+
 	inline Float4 Abs(Float4 a)
 	{
 		return { vabsq_f32(a.m_Native) };
 	}
+
 	inline Float4 GreaterEqual(Float4 a, Float4 b)
 	{
 		return { vreinterpretq_f32_u32(vcgeq_f32(a.m_Native, b.m_Native)) };
 	}
+
 	inline Float4 Greater(Float4 a, Float4 b)
 	{
 		return { vreinterpretq_f32_u32(vcgtq_f32(a.m_Native, b.m_Native)) };
 	}
+
 	inline Float4 Less(Float4 a, Float4 b)
 	{
 		return { vreinterpretq_f32_u32(vcltq_f32(a.m_Native, b.m_Native)) };
 	}
+
 	inline Float4 And(Float4 a, Float4 b)
 	{
 		return { vreinterpretq_f32_u32
@@ -257,6 +290,7 @@ namespace core::simd
 			vandq_u32(vreinterpretq_u32_f32(a.m_Native), vreinterpretq_u32_f32(b.m_Native))
 			) };
 	}
+
 	inline u32 MoveMask(Float4 mask)
 	{
 		// 1 where the lane is all ones
@@ -268,6 +302,7 @@ namespace core::simd
 
 		return vaddvq_u32(vmulq_u32(bits, weights));
 	}
+
 	inline Float4 Select(Float4 mask, Float4 whenTrue, Float4 whenFalse)
 	{
 		return
@@ -275,6 +310,7 @@ namespace core::simd
 			vbslq_f32(vreinterpretq_u32_f32(mask.m_Native), whenTrue.m_Native, whenFalse.m_Native),
 		};
 	}
+
 	inline void Transpose4x4(Float4& r0, Float4& r1, Float4& r2, Float4& r3)
 	{
 		const float32x4_t t0 = vtrn1q_f32(r0.m_Native, r1.m_Native); // r0[0] r1[0] r0[2] r1[2]
@@ -304,6 +340,7 @@ namespace core::simd
 			{ values[0], values[1], values[2], values[3] },
 		};
 	}
+
 	inline void Store(f32* values, Float4 v)
 	{
 		for (u32 i = 0; i < 4; ++i)
@@ -311,6 +348,7 @@ namespace core::simd
 			values[i] = v.m_Lanes[i];
 		}
 	}
+
 	inline Float4 Splat(f32 value)
 	{
 		return
@@ -318,10 +356,12 @@ namespace core::simd
 			{ value, value, value, value },
 		};
 	}
+
 	inline Float4 Zero()
 	{
 		return Splat(0.0f);
 	}
+
 	inline Float4 Set(f32 a, f32 b, f32 c, f32 d)
 	{
 		return
@@ -358,6 +398,7 @@ namespace core::simd
 			}
 		);
 	}
+
 	inline Float4 Sub(Float4 a, Float4 b)
 	{
 		return scalar_backend::PerLane
@@ -370,6 +411,7 @@ namespace core::simd
 			}
 		);
 	}
+
 	inline Float4 Mul(Float4 a, Float4 b)
 	{
 		return scalar_backend::PerLane
@@ -382,6 +424,7 @@ namespace core::simd
 			}
 		);
 	}
+
 	inline Float4 Min(Float4 a, Float4 b)  // x86 rule: the second operand when unordered
 	{
 		return scalar_backend::PerLane
@@ -394,6 +437,7 @@ namespace core::simd
 			}
 		);
 	}
+
 	inline Float4 Max(Float4 a, Float4 b)
 	{
 		return scalar_backend::PerLane
@@ -406,6 +450,7 @@ namespace core::simd
 			}
 		);
 	}
+
 	inline Float4 Sqrt(Float4 a)
 	{
 		return scalar_backend::PerLane
@@ -418,6 +463,7 @@ namespace core::simd
 			}
 		);
 	}
+
 	inline Float4 Abs(Float4 a)
 	{
 		return scalar_backend::PerLane
@@ -430,6 +476,7 @@ namespace core::simd
 			}
 		);
 	}
+
 // A mask lane is 1.0f (true) or 0.0f (false) here; only And, MoveMask and Select read it.
 	inline Float4 GreaterEqual(Float4 a, Float4 b)
 	{
@@ -443,6 +490,7 @@ namespace core::simd
 			}
 		);
 	}
+
 	inline Float4 Greater(Float4 a, Float4 b)
 	{
 		return scalar_backend::PerLane
@@ -455,6 +503,7 @@ namespace core::simd
 			}
 		);
 	}
+
 	inline Float4 Less(Float4 a, Float4 b)
 	{
 		return scalar_backend::PerLane
@@ -467,6 +516,7 @@ namespace core::simd
 			}
 		);
 	}
+
 	inline Float4 And(Float4 a, Float4 b)
 	{
 		return scalar_backend::PerLane
@@ -479,6 +529,7 @@ namespace core::simd
 			}
 		);
 	}
+
 	inline u32 MoveMask(Float4 mask)
 	{
 		u32 bits = 0;
@@ -490,6 +541,7 @@ namespace core::simd
 
 		return bits;
 	}
+
 	inline Float4 Select(Float4 mask, Float4 whenTrue, Float4 whenFalse)
 	{
 		Float4 out;
@@ -501,6 +553,7 @@ namespace core::simd
 
 		return out;
 	}
+
 	inline void Transpose4x4(Float4& r0, Float4& r1, Float4& r2, Float4& r3)
 	{
 		Float4* rows[4] = { &r0, &r1, &r2, &r3 };

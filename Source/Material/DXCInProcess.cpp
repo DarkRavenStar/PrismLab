@@ -82,6 +82,7 @@ namespace
 		ComReference() = default;
 		ComReference(const ComReference&) = delete;
 		ComReference& operator=(const ComReference&) = delete;
+
 		~ComReference()
 		{
 			if (m_Pointer)
@@ -89,6 +90,7 @@ namespace
 				m_Pointer->Release();
 			}
 		}
+
 		void** Receive()
 		{
 			return reinterpret_cast<void**>(&m_Pointer);

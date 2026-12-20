@@ -32,6 +32,7 @@ namespace metagen
 		{
 			return m_Type == TokenType::PUNCTUATION && m_Text.size() == 1 && m_Text[0] == c;
 		}
+
 		// A word or multi-character punctuation ("::"); never matches inside string literals.
 		bool Is(std::string_view word) const
 		{

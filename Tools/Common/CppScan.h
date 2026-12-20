@@ -34,6 +34,7 @@ namespace toolscommon
 		struct CharacterClassTable
 		{
 			std::uint8_t m_Values[256] = {};
+
 			constexpr CharacterClassTable()
 			{
 				for (int c = 0; c < 256; ++c)
@@ -45,6 +46,7 @@ namespace toolscommon
 				}
 			}
 		};
+
 		inline constexpr CharacterClassTable CHARACTER_CLASSES;
 	} // namespace cppscan_detail
 

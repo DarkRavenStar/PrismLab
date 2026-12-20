@@ -95,6 +95,7 @@ namespace undo
 	// Writes one side of `change` into the data of the domain. `context` is the pointer bound to the domain for this call.
 	using ApplyChangeFunction =
 		UndoError (*)(void* context, const UndoHistory& history, const UndoChange& change, ApplyDirection direction);
+
 	// The object a generic patch may write. Nothing outside its m_Size bytes is written.
 	struct PatchTarget
 	{

@@ -31,6 +31,7 @@ namespace render
 	// Linear RGB radiance of a simple sky: zenith/horizon/ground gradient plus a soft sun disc. Colours and the direction are
 	// f32[3] (not core::Vec3) so metagen can reflect them; ColorOf / DirectionOf give the core::Vec3 view.
 	META_STRUCT(inspect)
+
 	struct SkyDesc
 	{
 		META_PROPERTY(ui.drag, min = 0.0f, step = 0.01f, tooltip = "Linear RGB radiance straight up")
@@ -116,6 +117,7 @@ namespace render
 	bool LoadEnvironmentCube(const char* path, f32 yawRadians, u32 size, EnvironmentCube& cube, bool isSmooth = false);
 
 	META_STRUCT(inspect)
+
 	struct IBLDesc
 	{
 		META_PROPERTY(min = 4, max = 1024, tooltip = "Edge of mip 0 of the specular cube")

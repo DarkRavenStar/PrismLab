@@ -26,6 +26,7 @@ namespace
 		return { .m_Slot = slot,
 			.m_Generation = slot == core::SLOT_INDEX_NONE ? 0 : core::GetSlotGeneration(table, slot) };
 	}
+
 	std::vector<u32> LiveByForEach(const core::SlotTable& table)
 	{
 		std::vector<u32> slots;
@@ -244,11 +245,13 @@ TEST_CASE("SlotTableAgreesWithAModelOverARandomRun")
 		IN_USE,
 		RETIRED,
 	};
+
 	struct Issued
 	{
 		SlotHandle m_Handle;
 		State m_State = State::IN_USE;
 	};
+
 	core::SlotTable table = core::CreateSlotTable(4, core::HeapAllocator());
 	std::vector<Issued> issued;
 	u64 seed = 0x9e3779b97f4a7c15ull;

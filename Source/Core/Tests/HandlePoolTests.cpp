@@ -69,6 +69,7 @@ TEST_CASE("HandlePoolCreationFailureReturnsEmptyPool")
 	{
 		u8 m_Bytes[1024];
 	};
+
 	// 0xffffffff rows of 1 KiB would be 4 TiB. The capacity is above SLOT_MAXIMUM_CAPACITY, so nothing is allocated at all: with
 	// an allocator that hands out huge blocks lazily (mimalloc on Linux) the zero fill would otherwise touch the whole block.
 	core::AllocationTracker tracker{ .m_Parent = core::HeapAllocator(), .m_Name = "handle pool refusal test" };
@@ -88,6 +89,7 @@ TEST_CASE("HandlePoolGrowRefusesCapacityAboveTheLimitBeforeAllocating")
 	{
 		u8 m_Byte;
 	};
+
 	core::AllocationTracker tracker{ .m_Parent = core::HeapAllocator(), .m_Name = "handle pool grow test" };
 	core::HandlePool<Small> pool = core::CreateHandlePool<Small>(4, core::TrackingAllocator(tracker));
 	const u64 allocationsBefore = core::GetAllocationStats(tracker).m_AllocationCount;
@@ -115,6 +117,7 @@ TEST_CASE("HandlePoolTakesEveryByteFromItsAllocator")
 	{
 		i32 m_Value = 0;
 	};
+
 	core::AllocationTracker tracker{ .m_Parent = core::HeapAllocator(), .m_Name = "handle pool test" };
 	core::HandlePool<Row> pool = core::CreateHandlePool<Row>(8, core::TrackingAllocator(tracker));
 	// the items, the slot table rows and the slot table's live bitset

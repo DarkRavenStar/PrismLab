@@ -27,6 +27,7 @@ namespace
 	struct Xorshift
 	{
 		u32 m_State;
+
 		u32 Next()
 		{
 			m_State ^= m_State << 13;

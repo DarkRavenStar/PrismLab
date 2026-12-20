@@ -197,11 +197,13 @@ namespace
 			m_Pipeline = id;
 			++m_SetPipelineCalls;
 		}
+
 		void SetMesh(u32 id)
 		{
 			m_Mesh = id;
 			++m_SetMeshCalls;
 		}
+
 		void Draw(u32 first, u32 count)
 		{
 			m_Draws.push_back(

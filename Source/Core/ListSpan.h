@@ -54,10 +54,12 @@ namespace core
 		{
 			return m_Data;
 		}
+
 		const T* end() const
 		{
 			return m_Data + m_Count;
 		}
+
 		bool IsEmpty() const
 		{
 			return m_Count == 0;

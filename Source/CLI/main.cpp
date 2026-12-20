@@ -247,6 +247,7 @@ namespace
 
 		return EXIT_OK;
 	}
+
 	// The report over every module this program links; the editor's own types are not among them.
 	int RunCacheLineReport(const std::string& filter, u32 lineBytes)
 	{
@@ -277,6 +278,7 @@ namespace
 
 		return EXIT_OK;
 	}
+
 	// Flags generated from cli::CLIOptions (Source/Reflect/CommandLine.h); the spellings of the usage text stay as aliases.
 	int ParseReflected(int argc, char** argv, cli::CLIOptions& storage, Arguments& arguments)
 	{

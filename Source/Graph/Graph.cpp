@@ -268,6 +268,7 @@ namespace
 	{
 		graph::Graph& m_Graph;
 		bool m_IsRecording;
+
 		EditStep(graph::Graph& graph, const char* label)
 			: m_Graph(graph)
 			, m_IsRecording(graph.m_ShouldRecordHistory)
@@ -277,6 +278,7 @@ namespace
 				undo::BeginStep(m_Graph.m_History, label);
 			}
 		}
+
 		~EditStep()
 		{
 			if (m_IsRecording)
@@ -285,6 +287,7 @@ namespace
 				PruneGraphHistory(m_Graph);
 			}
 		}
+
 		EditStep(const EditStep&) = delete;
 		EditStep& operator=(const EditStep&) = delete;
 	};

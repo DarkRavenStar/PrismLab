@@ -70,18 +70,22 @@ namespace render
 	// 1 / farDistance for the normalized depth of the sort key; 0 (every item at depth 0) for a far distance that is not a
 	// positive finite number, instead of an infinity or NaN.
 	f32 InverseFarDistance(f32 farDistance);
+
 	inline u64 SortKeyGroup(u64 key)
 	{
 		return key >> KEY_SHIFT_GROUP;
 	}
+
 	inline u32 SortKeyPipeline(u64 key)
 	{
 		return static_cast<u32>(key >> KEY_SHIFT_PIPELINE) & ((1u << KEY_BITS_PIPELINE) - 1u);
 	}
+
 	inline u32 SortKeyMesh(u64 key)
 	{
 		return static_cast<u32>(key >> KEY_SHIFT_MESH) & ((1u << KEY_BITS_MESH) - 1u);
 	}
+
 	inline u32 SortKeyLOD(u64 key)
 	{
 		return static_cast<u32>(key >> KEY_SHIFT_LOD) & ((1u << KEY_BITS_LOD) - 1u);
@@ -124,10 +128,12 @@ namespace render
 	{
 		return (mesh & ((1u << KEY_BITS_MESH) - 1u)) | (lod << KEY_BITS_MESH);
 	}
+
 	inline u32 MeshOfDrawArgument(u32 argument)
 	{
 		return argument & ((1u << KEY_BITS_MESH) - 1u);
 	}
+
 	inline u32 LODOfDrawArgument(u32 argument)
 	{
 		return argument >> KEY_BITS_MESH;
@@ -204,6 +210,7 @@ namespace render
 
 	// ------------------------------------------------------------------------------------------------ whole step + stats
 	META_STRUCT(inspect, stats)
+
 	struct FrameStats
 	{
 		u32 m_FrameDataSlotCount = 0;

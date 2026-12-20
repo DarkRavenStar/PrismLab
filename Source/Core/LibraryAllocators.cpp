@@ -17,6 +17,7 @@ namespace
 		u32 m_PrefixSize; // bytes from the raw block to the user pointer
 		u32 m_Alignment; // the parent allocation's alignment
 	};
+
 	static_assert(sizeof(UnsizedHeader) == 16);
 
 	constexpr u64 UNSIZED_MINIMUM_ALIGNMENT = 16;

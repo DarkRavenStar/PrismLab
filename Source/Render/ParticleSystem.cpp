@@ -40,6 +40,7 @@ namespace
 		u32 m_Tick;
 		u32 m_Padding[2];
 	};
+
 	static_assert(sizeof(SimulationParameters) == 64);
 
 	struct DrawConstants
@@ -48,6 +49,7 @@ namespace
 		f32 m_CameraRight[4];
 		f32 m_CameraUp[4];
 	};
+
 	static_assert(sizeof(DrawConstants) == 96);
 
 	render::ShaderHandle LoadShader(

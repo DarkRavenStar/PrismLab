@@ -100,6 +100,7 @@ namespace
 
 			return n;
 		}
+
 		void AddLink(graph::NodeHandle from, u32 outputIndex, graph::NodeHandle to, u32 in)
 		{
 			m_IsValid &= graph::AddLink
@@ -110,6 +111,7 @@ namespace
 							 nullptr
 						 ) == graph::Error::NONE;
 		}
+
 		void SetInputDefault(graph::NodeHandle node, u32 inputIndex, f32 x, f32 y = 0.0f, f32 z = 0.0f)
 		{
 			material::SetDefault
@@ -124,6 +126,7 @@ namespace
 				}
 			);
 		}
+
 		// OpenPbrSurface inputs: 0 base_color, 1 base_metalness, 2 specular_roughness, 3 ior, 4 emission, 5 normal, 6 opacity.
 		graph::NodeHandle AddSurfaceAndOutput(
 			graph::NodeHandle base,
@@ -973,6 +976,7 @@ namespace
 		render::DestroyTexture(*context.m_Device, texture);
 		render::DestroyMaterial(program);
 	}
+
 	// The editor feed (SyncMaterial): what editor::MaterialResult publishes - a version, the HLSL text with the swatch
 	// entry and the
 	// parameter block - drives the preview. A new version recompiles while the old pipeline keeps drawing, the same version
@@ -1113,6 +1117,7 @@ namespace
 		render::DestroyMaterialPreview(preview);
 		render::DestroyMaterial(program);
 	}
+
 	// The whole editor-side object: EditorPreview creates its own device, compiles the published material, renders when
 	// something
 	// changed and fills an SDL_Texture of a software renderer (a surface, no window). Same inputs twice render once; new values
@@ -1221,6 +1226,7 @@ namespace
 		SDL_DestroyRenderer(renderer);
 		SDL_DestroySurface(surface);
 	}
+
 	// The lighting of the viewer tests: a small bake of the procedural sky.
 	render::BakedIBL BuildViewerEnvironment()
 	{
@@ -1466,12 +1472,14 @@ namespace
 		Check(context, render::ViewerSetEnvironment(viewer, BuildViewerEnvironment()), "environment uploaded");
 
 		const render::ViewerCamera view;
+
 		struct MirrorCase
 		{
 			render::AlphaMode m_AlphaMode;
 			bool m_HasVertexTangents;
 			const char* m_Description;
 		};
+
 		const MirrorCase cases[] =
 		{
 			{
@@ -1783,6 +1791,7 @@ namespace
 		Check(context, render::ViewerSetEnvironment(viewer, ibl), "the whole environment is accepted");
 		render::DestroyModelViewer(viewer);
 	}
+
 	// The frame graph on the GPU: a chain of four passes through three transient textures of equal format and size. The
 	// pool aliases the first and the third (two GPU textures serve three transients); the last pass clears the imported
 	// target to

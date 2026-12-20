@@ -40,10 +40,12 @@ namespace core
 		{
 			m_Allocator = m_Heap.m_Heap ? MimallocLocalHeapAllocator(m_Heap) : CrtHeapAllocator();
 		}
+
 		~MimallocScratchScope()
 		{
 			DestroyMimallocHeap(m_Heap);
 		}
+
 		MimallocScratchScope(const MimallocScratchScope&) = delete;
 
 		MimallocScratchScope& operator=(const MimallocScratchScope&) = delete;

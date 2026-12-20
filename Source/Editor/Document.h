@@ -199,11 +199,14 @@ namespace editor
 
 		// the node types this document can add (library, search)
 		virtual const std::vector<NodeType>& NodeTypes() const = 0;
+
 		virtual void Update() {} // once per frame: recompile and refresh derived data
+
 		virtual const char* NodeDiagnostic(u32) const
 		{
 			return nullptr;
 		} // compile diagnostic of a node, or nullptr
+
 		virtual const MaterialResult* Material() const
 		{
 			return nullptr;
@@ -216,11 +219,13 @@ namespace editor
 		virtual u32 AddLinkedNode(u32 nodeType, ui::Vec2 pos, u32 fromSocket) = 0;
 
 		virtual u32 AddReroute(ui::Vec2 pos, ui::SocketType type) = 0;
+
 		// False for a document whose graph has no reroute node.
 		virtual bool CanAddReroute() const
 		{
 			return true;
 		}
+
 		// Adds the nodes, values and links of `insertion` as one undo step named `undoLabel` (a string literal). Existing
 		// nodes and links stay as they are. With no node, or with one CanInsertNodes refuses, nothing changes.
 		virtual InsertionResult InsertNodes(const NodeInsertion& insertion, const char* undoLabel) = 0;
@@ -239,6 +244,7 @@ namespace editor
 		// Removes the links `links`, indices into the current view: one undo step, however many they are. An index past the
 		// end or named twice is skipped; with nothing to remove there is no step.
 		virtual void DisconnectLinks(std::span<const u32> links) = 0;
+
 		void Disconnect(u32 link)
 		{
 			DisconnectLinks({ &link, 1 });
@@ -257,10 +263,12 @@ namespace editor
 			const ui::SelectionBitset& frames,
 			const char* undoLabel
 		) = 0;
+
 		void DeleteSelection(const ui::SelectionBitset& nodes, const ui::SelectionBitset& frames)
 		{
 			RemoveSelection(nodes, frames, DELETE_STEP_LABEL);
 		}
+
 		// Removes the marked nodes with their links and adds the links of PlanReconnections, all as one undo step
 		// (DELETE_AND_RECONNECT_STEP_LABEL). Frames stay. With nothing marked there is no step.
 		virtual void DeleteAndReconnect(const ui::SelectionBitset& nodes) = 0;
@@ -280,10 +288,12 @@ namespace editor
 		// other input (component 0). A component the socket does not have, a number that is not finite, or the number it
 		// already holds, changes nothing. The writes of one drag of one field are one undo step.
 		virtual void SetSocketComponent(u32 socket, u32 component, f32 value) = 0;
+
 		void SetSocketValue(u32 socket, f32 value)
 		{
 			SetSocketComponent(socket, 0, value);
 		}
+
 		virtual void SetSocketColor(u32 socket, const ui::ColorRGBA& color) = 0;
 
 		// Puts the inputs in `sockets` back to the defaults of their node types: one undo step. Sockets CanResetSocket

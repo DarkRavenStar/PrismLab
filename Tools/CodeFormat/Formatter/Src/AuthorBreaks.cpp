@@ -787,6 +787,7 @@ namespace codeformat
 
 			return after == record.m_After || isListEnd;
 		}
+
 		// The whitespace between token `at` and token `at + 1`.
 		std::string_view GapAfter(const SourceText& source, const TokenTable& tokens, u32 at)
 		{

@@ -2950,6 +2950,7 @@ namespace
 
 		return ok ? 0 : 1;
 	}
+
 	// The argument errors found before any work: exit code 2 with a message, or 0.
 	int CheckUsage(const FormatOptions& options)
 	{

@@ -76,6 +76,7 @@ namespace core
 	{
 		SetMinimumLogLevel(g_DefaultContext, minimum);
 	}
+
 	core::LogLevel GetMinimumLogLevel()
 	{
 		return g_DefaultContext.m_MinimumLevel;

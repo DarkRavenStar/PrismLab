@@ -40,6 +40,7 @@ namespace
 		// width and height per level of the pass; 0 x 0 for a slot without a level
 		u32 m_Extents[render::HIZ_LEVELS_PER_PASS][2];
 	};
+
 	static_assert(sizeof(HizPassParameters) == 48);
 
 	const char* const KERNEL_NAMES[render::CULL_KERNEL_COUNT] = { "CSReset",

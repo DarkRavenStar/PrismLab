@@ -32,6 +32,7 @@ namespace reflect_test::comment
 	};
 
 	META_STRUCT()
+
 	struct Vec3
 	{
 		f32 x = 0.0f;
@@ -55,6 +56,7 @@ namespace reflect_test::comment
 	};
 
 	META_STRUCT()
+
 	struct MacroBeside
 	{
 		f32 m_Value = 0.0f;

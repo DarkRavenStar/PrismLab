@@ -49,6 +49,7 @@ namespace
 	// About 1 us of arithmetic (a dependent LCG chain the compiler cannot shorten): the fan test needs real job bodies so
 	// that it measures fork / join latency rather than queue contention.
 	constexpr u32 FAN_WORK_STEPS = 400;
+
 	u64 BusyWork(u64 seed)
 	{
 		for (u32 i = 0; i < FAN_WORK_STEPS; ++i)

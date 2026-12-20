@@ -477,6 +477,7 @@ int main(int argc, char** argv)
 			const char* m_Memory;
 			core::Allocator m_Allocator;
 		};
+
 		core::BinnedHeap binnedHeap;
 		core::InitializeBinnedHeap(binnedHeap);
 		const Named allocators[] =

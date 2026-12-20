@@ -64,6 +64,7 @@ TEST_CASE("PoolCreationFailureReturnsEmptyPool")
 	{
 		u8 m_Bytes[1024];
 	};
+
 	core::AllocationTracker tracker{ .m_Parent = core::HeapAllocator(), .m_Name = "pool refusal test" };
 	core::Pool<Large> pool = core::CreatePool<Large>(0xffffffffu, core::TrackingAllocator(tracker));
 	CHECK(core::GetAllocationStats(tracker).m_AllocationCount == 0);

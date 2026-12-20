@@ -89,6 +89,7 @@ namespace
 	{
 		return ImVec2(vector.x, vector.y);
 	}
+
 	core::Vec2 FromImVec2(ImVec2 v)
 	{
 		return core::Vec2{ .x = v.x, .y = v.y };
@@ -206,6 +207,7 @@ namespace
 		{
 			return ToImVec2(ui::WorldToScreen(m_State->m_View, m_Origin, world));
 		}
+
 		f32 ToScreenLength(f32 world) const
 		{
 			return world * m_Zoom;
@@ -2284,6 +2286,7 @@ namespace
 	{
 		return map.m_World.min + (screen - map.m_Origin) * (1.0f / map.m_Scale);
 	}
+
 	core::Vec2 WorldToMinimap(const MinimapTransform& map, core::Vec2 world)
 	{
 		return map.m_Origin + (world - map.m_World.min) * map.m_Scale;

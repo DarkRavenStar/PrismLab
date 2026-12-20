@@ -16,6 +16,7 @@ namespace
 			return ~u64{ 0 };
 		}
 	};
+
 	using Map = core::FlatMap<u32, u32, CollidingHash>;
 }
 

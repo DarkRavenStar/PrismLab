@@ -399,10 +399,12 @@ namespace
 		{
 			m_IsCreated = core::CreateScratchArenas(m_Arenas, core::HeapAllocator(), slotCount, SCRATCH_RESERVE_PER_ARENA);
 		}
+
 		~ScratchOwner()
 		{
 			core::DestroyScratchArenas(m_Arenas);
 		}
+
 		ScratchOwner(const ScratchOwner&) = delete;
 		ScratchOwner& operator=(const ScratchOwner&) = delete;
 		core::ScratchArenas m_Arenas;

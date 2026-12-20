@@ -110,6 +110,7 @@ namespace
 
 			return n;
 		}
+
 		void Link(graph::NodeHandle from, u32 outputSlot, graph::NodeHandle to, u32 inputSlot)
 		{
 			m_AllSucceeded &= graph::AddLink
@@ -120,6 +121,7 @@ namespace
 								  nullptr
 							  ) == graph::Error::NONE;
 		}
+
 		void SetInputDefault(graph::NodeHandle node, u32 inputSlot, f32 x, f32 y = 0.0f, f32 z = 0.0f)
 		{
 			material::SetDefault
@@ -449,6 +451,7 @@ TEST_CASE("MathNodesEvaluateZeroAndNegativeInputs")
 		material::Vec4 m_Inputs[material::REMAP_ARGUMENT_COUNT];
 		f32 m_Expected;
 	};
+
 	const Case cases[] =
 	{
 		{
@@ -1220,6 +1223,7 @@ TEST_CASE("ValidateIRRejectsBadImmediatesAndArity")
 		u32 m_Immediate;
 		u32 m_ArgumentCount; // arguments are value 0 (f2) and value 1 (f1)
 	};
+
 	const Case cases[] =
 	{
 		{ .m_Name = "attribute past the table",
@@ -2605,6 +2609,7 @@ TEST_CASE("PowerEdgeValuesAgreeBetweenTheInterpreterAndTheHlslHelper")
 		f32 m_Exponent;
 		f32 m_Expected;
 	};
+
 	const EdgeCase cases[] =
 	{
 		// pow(0, 0): 1, not NaN

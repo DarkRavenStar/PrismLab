@@ -1607,6 +1607,7 @@ TEST_CASE("JobsFiberWaitInBackgroundJobGivesItsPlaceBack")
 		std::atomic<bool> m_DidLateJobRunInTime{ false };
 		std::atomic<bool> m_IsLateJobWaitOver{ false };
 	};
+
 	Observations observations;
 	jobs::Counter shared;
 	jobs::Counter outer;
@@ -1708,6 +1709,7 @@ TEST_CASE("JobsFiberRunOneQueuedJobResumesReadyFibers")
 		jobs::Counter m_First;
 		jobs::Counter m_Second;
 	};
+
 	Observations observations;
 	observations.m_System = &system;
 	Observations* const shared = &observations;
@@ -1841,6 +1843,7 @@ TEST_CASE("JobsFiberYieldResumesFiberThatBecomesReadyLate")
 		bool m_WasLateReady = false;
 		bool m_DidLateResumeWhileYielding = false;
 	};
+
 	Schedule schedule;
 	jobs::SubmitBlocking
 	(
@@ -2230,6 +2233,7 @@ namespace
 			std::atomic<bool> m_WasRunInside{ false };
 			std::atomic<std::thread::id> m_Thread{ std::thread::id() };
 		};
+
 		StolenJobState state;
 		StolenJobState* const statePointer = &state;
 		jobs::Counter stolen;
@@ -2585,6 +2589,7 @@ TEST_CASE("JobsBackgroundWorkersStayWithinTheLimit")
 		u32 m_RequestedLimit;
 		u32 m_ExpectedLimit;
 	};
+
 	const LimitCase limitCases[] =
 	{
 		{
@@ -2631,6 +2636,7 @@ TEST_CASE("JobsBackgroundWorkersStayWithinTheLimit")
 			std::atomic<u32> m_Count{ 0 };
 			std::atomic<u32> m_Peak{ 0 };
 		};
+
 		Running running;
 		Running* const runningPointer = &running;
 		jobs::Counter longJobs;
@@ -3575,6 +3581,7 @@ TEST_CASE("JobsScratchSlotsGiveEveryThreadItsOwnArena")
 		std::atomic<u32> m_ArrivedCount{ 0 };
 		std::atomic<bool> m_DidAllArrive{ true };
 	} record;
+
 	record.m_System = &system;
 	jobs::Counter blocking;
 

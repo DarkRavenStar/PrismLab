@@ -51,6 +51,7 @@ namespace render
 
 	// The occlusion settings of a renderer. Reflected (Tools/Metagen, Source/Reflect): the inspector and JSON read the field table.
 	META_STRUCT(inspect)
+
 	struct OcclusionSettings
 	{
 		META_PROPERTY(tooltip = "Two-phase Hi-Z occlusion culling (GPU culling path only)")

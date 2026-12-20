@@ -106,6 +106,7 @@ struct MaterialConstants
 // KHR_materials_sheen: rgb colour, alpha roughness. Read by both pixel shaders.
 [[vk::combinedImageSampler]] Texture2D g_Sheen : register(t14, space2);
 [[vk::combinedImageSampler]] SamplerState g_SheenSampler : register(s14, space2);
+
 // The transmission pass only (PSModelTransmission): the opaque scene as one atlas of blurred levels, and what turns a world position
 // into a pixel of it. Mirror of TransmissionConstants in ModelViewer.cpp. Level rectangles: SceneColorAtlas.h.
 struct TransmissionConstants
@@ -113,6 +114,7 @@ struct TransmissionConstants
 	row_major float4x4 viewProjection;
 	float4 picture; // x width, y height of the opaque scene (level 0), z number of levels, w unused
 };
+
 [[vk::binding(2, 3)]] ConstantBuffer<TransmissionConstants> g_Transmission_Constants : register(b2, space3);
 [[vk::combinedImageSampler]] Texture2D g_SceneColor : register(t15, space2);
 [[vk::combinedImageSampler]] SamplerState g_SceneColorSampler : register(s15, space2);

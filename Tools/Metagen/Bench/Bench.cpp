@@ -518,6 +518,7 @@ namespace
 #endif
 		return 0;
 	}
+
 	// File creation alone, the way the driver writes (fopen "wb", fwrite, fclose), without metagen's work: how much of a
 	// cold run is the file system and whatever scans new files. `folders` spreads the files over that many
 	// subfolders (NTFS updates one directory index per create). Each round writes into a fresh folder; best of
@@ -588,6 +589,7 @@ namespace
 			unsigned m_Threads;
 			int m_Folders;
 		};
+
 		const Case cases[] =
 		{
 			{ ".cpp", 3500, 1, 1 },

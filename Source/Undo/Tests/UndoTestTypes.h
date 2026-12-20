@@ -21,6 +21,7 @@ namespace undo_test
 	};
 
 	META_STRUCT()
+
 	struct Color
 	{
 		f32 r = 0.0f;
@@ -29,6 +30,7 @@ namespace undo_test
 	};
 
 	META_STRUCT()
+
 	struct Material
 	{
 		f32 m_Roughness = 0.5f;

@@ -1065,6 +1065,7 @@ TEST_CASE("ImportAppliesGltfAlphaModes")
 		const char* m_Inputs;
 		f32 m_Opacity;
 	};
+
 	const Case cases[] =
 	{
 		{ .m_Inputs = "", .m_Opacity = 1.0f },

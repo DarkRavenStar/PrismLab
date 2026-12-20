@@ -261,6 +261,7 @@ namespace
 
 		return true;
 	}
+
 	static_assert(IsUsageTableInEnumOrder(), "usage table rows are in FrameGraphUsage order");
 } // namespace
 

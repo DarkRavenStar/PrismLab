@@ -715,6 +715,7 @@ namespace
 					u64 m_Key;
 					u32 m_Value;
 				};
+
 				std::vector<Entry> sorted;
 				const f64 insert = MedianNanoseconds
 				(

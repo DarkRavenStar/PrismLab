@@ -178,6 +178,7 @@ namespace
 			u32 m_Key = 0;
 			u32 m_Index = 0;
 		};
+
 		std::vector<Entry> m_Entries;
 
 		explicit NodeKeyIndex(const editor::NavigationSnapshot& snapshot)

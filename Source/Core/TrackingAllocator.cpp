@@ -44,6 +44,7 @@ namespace
 				}
 			}
 		}
+
 		~LockGuard()
 		{
 			if (m_Tracker.m_IsThreadSafe)
@@ -51,6 +52,7 @@ namespace
 				m_Tracker.m_IsLocked.store(false, std::memory_order_release);
 			}
 		}
+
 		LockGuard(const LockGuard&) = delete;
 		LockGuard& operator=(const LockGuard&) = delete;
 

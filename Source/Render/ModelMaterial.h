@@ -45,6 +45,7 @@ namespace render
 
 	// A glTF sampler. The default is what a texture without a sampler gets (the specification leaves it open; repeat and linear).
 	META_STRUCT(inspect)
+
 	struct ModelSampler
 	{
 		SamplerWrap m_WrapU = SamplerWrap::REPEAT;
@@ -60,6 +61,7 @@ namespace render
 	// One texture of a material: which image, which sampler, which UV set, and the KHR_texture_transform of the slot.
 	// The transform maps uv to  [cos*sx, sin*sy; -sin*sx, cos*sy] * uv + offset  (the glTF matrix T * R * S).
 	META_STRUCT(inspect)
+
 	struct ModelTextureSlot
 	{
 		// index into ModelAsset::m_Images, NO_INDEX = the slot's default texture
@@ -84,6 +86,7 @@ namespace render
 
 	// glTF material. Every colour is linear.
 	META_STRUCT(inspect)
+
 	struct ModelMaterial
 	{
 		std::string m_Name;

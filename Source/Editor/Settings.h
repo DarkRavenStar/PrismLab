@@ -22,6 +22,7 @@ namespace editor
 	struct Workspace;
 
 	META_STRUCT(inspect, settings)
+
 	struct UserSettings
 	{
 		META_PROPERTY(tooltip = "Draw the background grid of the node canvas")
@@ -53,6 +54,7 @@ namespace editor
 	};
 
 	META_STRUCT(settings)
+
 	struct SettingsFile
 	{
 		u32 m_Version = SETTINGS_FILE_VERSION;

@@ -32,15 +32,19 @@ namespace core
 		static_assert(std::is_trivially_copyable_v<T>, "core::Array moves elements with memcpy");
 
 		Array() = delete; // the allocator is always passed: no hidden heap
+
 		explicit Array(Allocator allocator)
 			: m_Allocator(allocator) {}
+
 		~Array()
 		{
 			FreeArray(m_Allocator, m_Items, m_Capacity);
 		}
+
 		Array(const Array&) = delete;
 
 		Array& operator=(const Array&) = delete;
+
 		Array(Array&& other) noexcept
 			: m_Items(other.m_Items)
 			, m_Count(other.m_Count)
@@ -51,6 +55,7 @@ namespace core
 			other.m_Count = 0;
 			other.m_Capacity = 0;
 		}
+
 		Array& operator=(Array&& other) noexcept
 		{
 			if (this != &other)
@@ -74,24 +79,29 @@ namespace core
 
 			return m_Items[index];
 		}
+
 		const T& operator[](u64 index) const
 		{
 			CORE_ASSERT(index < m_Count);
 
 			return m_Items[index];
 		}
+
 		T* begin()
 		{
 			return m_Items;
 		}
+
 		T* end()
 		{
 			return m_Items + m_Count;
 		}
+
 		const T* begin() const
 		{
 			return m_Items;
 		}
+
 		const T* end() const
 		{
 			return m_Items + m_Count;

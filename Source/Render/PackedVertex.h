@@ -30,6 +30,7 @@ namespace render
 		u16 m_Uv0[2] = {}; // half floats
 		u16 m_Uv1[2] = {}; // half floats; zero when the primitive has no TEXCOORD_1
 	};
+
 	static_assert(sizeof(PackedVertex) == 28);
 
 	// The octahedral code of a direction of any length: it is projected onto the octahedron |x| + |y| + |z| = 1, whose lower half
@@ -50,6 +51,7 @@ namespace render
 		// per ModelAsset::m_Primitives element: its first vertex; its indices count from there
 		std::vector<u32> m_BaseVertices;
 	};
+
 	// Fills caller-owned arrays; false if either allocation fails.
 	[[nodiscard]] bool PackModelVertices
 	(

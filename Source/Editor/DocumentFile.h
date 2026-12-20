@@ -42,6 +42,7 @@ namespace editor
 	inline constexpr const char* DOCUMENT_FILE_EXTENSION = "prismdoc";
 
 	META_STRUCT(document)
+
 	struct DocumentNode
 	{
 		std::string m_Type; // catalogue name, e.g. "MixColor"
@@ -50,6 +51,7 @@ namespace editor
 	};
 
 	META_STRUCT(document)
+
 	struct DocumentLink
 	{
 		u32 m_FromNode = 0; // index into DocumentFile::m_Nodes
@@ -60,6 +62,7 @@ namespace editor
 
 	// A value typed into an unlinked input: float uses [0], vec2 [0..1], vec3 and colour [0..2].
 	META_STRUCT(document)
+
 	struct DocumentValue
 	{
 		u32 m_Node = 0;
@@ -68,6 +71,7 @@ namespace editor
 	};
 
 	META_STRUCT(document)
+
 	struct DocumentFrame
 	{
 		std::string m_Title;
@@ -77,6 +81,7 @@ namespace editor
 	};
 
 	META_STRUCT(document)
+
 	struct DocumentFile
 	{
 		u32 m_Version = DOCUMENT_FILE_VERSION;
@@ -91,6 +96,7 @@ namespace editor
 
 	// The file beside an autosave file (RecoveryRecordPath): what a later start needs to offer it.
 	META_STRUCT(document)
+
 	struct RecoveryRecord
 	{
 		u32 m_Version = RECOVERY_RECORD_VERSION;

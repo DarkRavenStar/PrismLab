@@ -176,6 +176,7 @@ namespace editor
 	};
 
 	META_STRUCT(tour)
+
 	struct TourStep
 	{
 		std::string m_Title;
@@ -198,6 +199,7 @@ namespace editor
 	};
 
 	META_STRUCT(tour)
+
 	struct TourFile
 	{
 		u32 m_Version = TOUR_FILE_VERSION;

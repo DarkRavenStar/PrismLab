@@ -685,6 +685,7 @@ namespace render
 		i32 m_VertexOffset = 0;
 		u32 m_FirstInstance = 0;
 	};
+
 	static_assert(sizeof(DrawIndexedArguments) == 20);
 
 	struct ColorAttachment
@@ -796,10 +797,12 @@ namespace render
 		const BufferHandle* readWriteBuffers,
 		u32 readWriteBufferCount
 	);
+
 	inline bool BeginComputePass(Device& device, const BufferHandle* readWriteBuffers, u32 readWriteBufferCount)
 	{
 		return BeginComputePass(device, nullptr, 0, readWriteBuffers, readWriteBufferCount);
 	}
+
 	void BindComputePipeline(Device& device, ComputePipelineHandle pipeline);
 
 	// Sampled textures of a compute shader (set 0, before the read-only buffers), each with its own sampler.

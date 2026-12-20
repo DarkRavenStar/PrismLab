@@ -212,6 +212,7 @@ namespace reflect
 	// Every typed table of `kind`, in registration order. The row type must be the one the generated code was built with:
 	// a row size mismatch returns no tables (the layout hash would be overkill for a struct compiled from the same header).
 	std::vector<TypedRecords> FindTypedTables(const Registry& registry, std::string_view recordType, u32 rowSize);
+
 	template <typename Row>
 	std::vector<std::span<const Row>> FindTypedRecords(const Registry& registry, std::string_view recordType)
 	{
@@ -229,10 +230,12 @@ namespace reflect
 	{
 		FieldInfo* m_Begin;
 		FieldInfo* m_End;
+
 		FieldInfo* begin() const
 		{
 			return m_Begin;
 		}
+
 		FieldInfo* end() const
 		{
 			return m_End;
@@ -322,6 +325,7 @@ template <> constexpr std::string_view TypeNameOf<u64>() { return "u64"; }
 template <> constexpr std::string_view TypeNameOf<f32>() { return "f32"; }
 template <> constexpr std::string_view TypeNameOf<f64>() { return "f64"; }
 template <> constexpr std::string_view TypeNameOf<std::string>() { return "std::string"; }
+
 	// clang-format on
 
 	template <typename T>

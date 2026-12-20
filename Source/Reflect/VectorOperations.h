@@ -26,10 +26,12 @@ namespace reflect
 			{
 				return static_cast<const Vector*>(vector)->size();
 			}
+
 			static void* Data(void* vector)
 			{
 				return static_cast<Vector*>(vector)->data();
 			}
+
 			static void Resize(void* vector, u64 count)
 			{
 				static_cast<Vector*>(vector)->resize(static_cast<size_t>(count));

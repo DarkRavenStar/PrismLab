@@ -32,6 +32,7 @@ namespace
 
 			return m_State;
 		}
+
 		f32 NextUnitFloat()
 		{
 			return static_cast<f32>(Next() >> 8) * (1.0f / 16777216.0f);

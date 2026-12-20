@@ -72,6 +72,7 @@ namespace jobs
 			nullptr,
 		};
 	};
+
 	static_assert(sizeof(void*) != 8 || sizeof(Counter) == 16, "a counter stays two words: many are made per frame");
 	// Far above any real job count, so the flag never mixes with the count of jobs.
 	inline constexpr i32 COUNTER_WAITER_BIT = 1 << 30;
@@ -272,6 +273,7 @@ namespace jobs
 		Counter* m_Counter = nullptr;
 		alignas(8) u8 m_CapturedData[JOB_CAPTURED_DATA_BYTES];
 	};
+
 	static_assert(sizeof(Job) == JOB_SIZE_BYTES, "a job is exactly one cache line");
 
 	// Cumulative statistics, summed over all threads by Stats(). Each thread bumps its own padded counters with relaxed

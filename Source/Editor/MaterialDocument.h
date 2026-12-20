@@ -49,23 +49,29 @@ namespace editor
 		const char* TypeName() const override;
 
 		void Update() override;
+
 		void SetJobSystem(jobs::JobSystem* jobSystem) override
 		{
 			m_Context.m_Jobs = jobSystem;
 		}
+
 		void SetMemory(const core::MemoryContext* memory) override
 		{
 			m_Context.m_Memory = memory;
 		}
+
 		const MaterialResult* Material() const override
 		{
 			return &m_Result;
 		}
+
 		const char* NodeDiagnostic(u32 node) const override;
+
 		u32 AddReroute(ui::Vec2, ui::SocketType) override
 		{
 			return ui::INVALID_INDEX; // material graphs have no reroute type yet
 		}
+
 		bool CanAddReroute() const override
 		{
 			return false;
@@ -117,6 +123,7 @@ namespace editor
 		u32 m_CompiledRevision = 0;
 		MaterialResult m_Result;
 		std::vector<std::string> m_NodeDiagnostics; // by node slot
+
 		// content hash of a node's result -> its thumbnail: parallel flat arrays and an open-addressing table over them
 		struct ThumbnailCache
 		{
@@ -132,6 +139,7 @@ namespace editor
 			// the index of `key`, added with a blank thumbnail when it was missing
 			u32 Insert(u64 key);
 		};
+
 		ThumbnailCache m_Thumbnails;
 		// scratch of BuildThumbnails, kept so a recompile allocates nothing once the capacities have settled
 		std::vector<u64> m_InstructionHashes;

@@ -96,6 +96,7 @@ namespace
 			.m_HasValue = false,
 		};
 	}
+
 	editor::SocketDeclaration MaskSocket(const char* name, bool varying = true)
 	{
 		return
@@ -108,6 +109,7 @@ namespace
 			.m_HasValue = false,
 		};
 	}
+
 	editor::SocketDeclaration TextureSocket(const char* name)
 	{
 		return
@@ -120,6 +122,7 @@ namespace
 			.m_HasValue = false,
 		};
 	}
+
 	editor::SocketDeclaration StringSocket(const char* name)
 	{
 		return

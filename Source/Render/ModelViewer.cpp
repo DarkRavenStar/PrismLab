@@ -47,6 +47,7 @@ namespace
 		// 1 / width and 1 / height of the first texture the pass reads, unused, unused
 		f32 m_Texel[4];
 	};
+
 	static_assert(sizeof(ViewerPostConstants) == 48);
 
 	// Edge of bloom level `level` (0 = half the picture) for a picture edge of `edge`.
@@ -82,6 +83,7 @@ namespace
 		core::Mat4 m_ViewProjection;
 		core::Mat4 m_InverseViewProjection;
 	};
+
 	static_assert(sizeof(ViewConstantsVertex) == 128);
 
 	// One row of the instance buffer (StructuredBuffer<DrawConstantsVertex> g_Instances: six float4, a 96-byte stride).
@@ -90,6 +92,7 @@ namespace
 		f32 m_WorldRows[12];
 		f32 m_NormalRows[12];
 	};
+
 	static_assert(sizeof(DrawConstantsVertex) == 96);
 	// Rows packed into the upload ring per piece: a quarter of the ring, so a large model never asks for more than it holds.
 	constexpr u32 INSTANCE_UPLOAD_CHUNK_ROWS = render::UPLOAD_RING_BYTES / 4 / sizeof(DrawConstantsVertex);
@@ -115,6 +118,7 @@ namespace
 		// width and height of the opaque scene, number of levels of its chain, unused
 		f32 m_Picture[4];
 	};
+
 	static_assert(sizeof(TransmissionConstants) == 80);
 	constexpr u32 VERTEX_LOCATION_SECOND_UV = 3;
 	constexpr u32 VERTEX_LOCATION_TANGENT = 4;

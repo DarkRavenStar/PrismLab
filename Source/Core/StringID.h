@@ -59,6 +59,7 @@ namespace core
 		// every array and chunk of the table comes from `allocator`; a table made without one uses core::HeapAllocator().
 		StringTable()
 			: StringTable(HeapAllocator()) {}
+
 		explicit StringTable(Allocator allocator)
 			: m_Allocator(allocator)
 			, m_Chunks(StdAllocator<StringChunk>(allocator))

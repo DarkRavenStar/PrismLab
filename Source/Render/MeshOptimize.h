@@ -30,6 +30,7 @@ namespace render
 	inline constexpr f32 LOD_MAX_ERROR_PIXELS = 1.0f;
 
 	META_STRUCT(inspect)
+
 	struct MeshOptimizeOptions
 	{
 		META_PROPERTY(tooltip = "Reorder triangles for the GPU post-transform vertex cache (meshopt_optimizeVertexCache)")

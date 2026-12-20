@@ -131,6 +131,7 @@ namespace render
 	{
 		return lod == 0 ? mesh.m_IndexCount : mesh.m_Lods[lod - 1].m_IndexCount;
 	}
+
 	inline u32 MeshLODFirstIndex(const MeshRecord& mesh, u32 lod)
 	{
 		return lod == 0 ? mesh.m_FirstIndex : mesh.m_Lods[lod - 1].m_FirstIndex;
@@ -303,6 +304,7 @@ namespace render
 		u32 m_Material;
 		u32 m_Padding[3];
 	};
+
 	static_assert(sizeof(InstanceGPU) == 64);
 
 	// 32 bytes per instance, the packed alternative to InstanceGPU (Renderer::m_UsesPackedInstances, off by default): the 3x3
@@ -317,6 +319,7 @@ namespace render
 		f32 m_Translation[3];
 		u32 m_LastLinearAndMaterial;
 	};
+
 	static_assert(sizeof(InstancePackedGPU) == 32);
 	static_assert(MAX_MATERIALS <= 65536, "the packed record keeps the material id in 16 bits");
 
@@ -332,6 +335,7 @@ namespace render
 		u32 m_TextureIndices[4];
 		u32 m_EmissiveTexturePadding[4];
 	};
+
 	static_assert(sizeof(MaterialGPU) == 80);
 
 	// 32 bytes per instance for the GPU culling kernels (Shaders/Cull.hlsl): world-space bounding sphere, mesh pool slot, pass mask.
@@ -343,6 +347,7 @@ namespace render
 		u32 m_PassMask;
 		u32 m_Padding[2];
 	};
+
 	static_assert(sizeof(CullRecordGPU) == 32);
 
 	// 64 bytes per mesh pool slot: what the indirect draws of that mesh need (m_IsValid 0 = free slot, drawn with 0 indices), then
@@ -367,6 +372,7 @@ namespace render
 		f32 m_Lod3Error;
 		f32 m_PaddingError;
 	};
+
 	static_assert(sizeof(MeshRecordGPU) == 64);
 	static_assert(MAX_GPU_LOD_COUNT == 4, "MeshRecordGPU holds three simplified levels");
 

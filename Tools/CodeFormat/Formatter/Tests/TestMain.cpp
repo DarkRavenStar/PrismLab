@@ -142,6 +142,7 @@ TEST_CASE("CodeFormatYamlParserErrors")
 		const char* text;
 		const char* error;
 	};
+
 	// The whole message, line number and reason, so a wrong reason fails too.
 	const BadInput inputs[] =
 	{
