@@ -18,7 +18,7 @@ namespace
 	};
 
 	using Map = core::FlatMap<u32, u32, CollidingHash>;
-}
+} // namespace
 
 TEST_CASE("FlatMapCollisionsSurviveGrowthAndCopies")
 {

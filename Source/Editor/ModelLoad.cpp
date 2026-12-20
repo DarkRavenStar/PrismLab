@@ -37,7 +37,7 @@ namespace
 
 		return jobs::TrySubmitBackground(system, name, &counter, std::move(work));
 	}
-}
+} // namespace
 
 namespace editor
 {

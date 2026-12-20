@@ -54,4 +54,4 @@ namespace editor_host
 
 	// True means the event was consumed; gesture and long-press handling can also queue ImGui mouse events.
 	bool HandleTouch(editor::TouchState&, const SDL_Event&, ImGuiIO&, editor::Workspace&);
-}
+} // namespace editor_host

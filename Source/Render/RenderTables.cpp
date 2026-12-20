@@ -15,7 +15,7 @@ namespace
 
 	// Source of the m_TableId of every table; 0 is never handed out, so a reader that read nothing matches no table.
 	std::atomic<u64> g_NextTableId{ 1 };
-}
+} // namespace
 
 namespace
 {

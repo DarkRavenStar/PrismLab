@@ -260,4 +260,4 @@ namespace editor_host
 		return true;
 	}
 
-}
+} // namespace editor_host

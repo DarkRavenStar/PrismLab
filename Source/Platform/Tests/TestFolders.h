@@ -33,4 +33,4 @@ namespace platform_test
 		return std::filesystem::temp_directory_path() /
 			std::filesystem::path(std::u8string(reinterpret_cast<const char8_t*>(folderName.c_str())));
 	}
-}
+} // namespace platform_test

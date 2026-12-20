@@ -65,7 +65,7 @@ namespace
 			std::this_thread::yield();
 		}
 	}
-}
+} // namespace
 
 TEST_CASE("model load update does not wait for a held import")
 {

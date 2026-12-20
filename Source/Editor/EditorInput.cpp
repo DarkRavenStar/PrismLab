@@ -79,4 +79,4 @@ namespace editor_host
 		return touch.m_IsLongPressActive || result.m_HasLongPressEnded;
 	}
 
-}
+} // namespace editor_host

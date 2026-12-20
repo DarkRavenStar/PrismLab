@@ -32,7 +32,7 @@ namespace
 
 		return value;
 	}
-}
+} // namespace
 
 namespace material
 {
@@ -146,4 +146,4 @@ namespace material
 
 		return DecodePortableShader(request, data, blob);
 	}
-}
+} // namespace material

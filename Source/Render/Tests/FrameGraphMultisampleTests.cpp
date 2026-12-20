@@ -117,7 +117,7 @@ namespace
 
 		return nullptr;
 	}
-}
+} // namespace
 
 TEST_CASE("AMultisampledColourIsResolvedIntoItsTargetAndItsSamplesStayInTileMemory")
 {
@@ -561,7 +561,7 @@ namespace
 
 		return passes;
 	}
-}
+} // namespace
 
 TEST_CASE("AMultisampledDepthIsResolvedWithMaxIntoTheDepthALaterPassSamples")
 {

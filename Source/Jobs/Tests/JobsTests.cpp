@@ -1167,7 +1167,7 @@ namespace
 			++stackValue;
 		}
 	}
-}
+} // namespace
 
 TEST_CASE("JobsFiberSwitchPreservesStackAcrossResumes")
 {
@@ -1269,7 +1269,7 @@ namespace
 			jobs::fiber::SwitchFiber(state.m_Scribbler, state.m_Thread);
 		}
 	}
-}
+} // namespace
 
 TEST_CASE("JobsFiberSwitchKeepsEscapedLocalsOfSuspendedFibers")
 {
@@ -1552,7 +1552,7 @@ namespace
 		CHECK(shared.m_PendingCount.load() == 0);
 		CHECK(shared.m_SuspendedWaiter.load() == nullptr);
 	}
-}
+} // namespace
 
 TEST_CASE("JobsFiberWaitResumesOnceWhileJobsAreAdded")
 {

@@ -19,7 +19,7 @@ namespace
 	constexpr u32 SINGLE_AND_FOUR = 1u | 4u; // a device that skips 2
 	constexpr u32 MISSING_SINGLE_BIT = 4u; // never reported, but one sample stays possible
 	constexpr u32 ABOVE_MAXIMUM = 16u;
-}
+} // namespace
 
 TEST_CASE("OnlyPowersOfTwoUpToTheMaximumAreSampleCounts")
 {

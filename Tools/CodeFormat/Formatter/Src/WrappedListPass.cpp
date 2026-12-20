@@ -194,7 +194,7 @@ namespace codeformat
 				}
 			}
 		}
-	}
+	} // namespace
 
 	void
 	WrappedListPass(const SourceText& source, const TokenTable& tokens, const StructureQuery& query, TokenRange scope, EditTable& edits, const FormatOptions&)
@@ -257,4 +257,4 @@ namespace codeformat
 			}
 		}
 	}
-}
+} // namespace codeformat

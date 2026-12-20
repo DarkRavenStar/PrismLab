@@ -27,4 +27,4 @@ namespace material
 
 	// directory must be non-null; returns false and clears blob if reading or validation fails.
 	bool LoadPortableShader(const char* directory, const ShaderRequest& request, std::vector<u8>& blob);
-}
+} // namespace material

@@ -1813,7 +1813,7 @@ namespace
 
 		return result;
 	}
-}
+} // namespace
 
 TEST_CASE("DXCAndGlslangCompileMaterialGraphWithMatchingInterface")
 {

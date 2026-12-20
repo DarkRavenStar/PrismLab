@@ -2708,7 +2708,7 @@ namespace
 
 		return editor::MakeGraphView(tables);
 	}
-}
+} // namespace
 
 TEST_CASE("ASliderDragPatchesTheViewAndMatchesAFullRebuild")
 {
@@ -3083,7 +3083,7 @@ namespace
 
 		return nullptr;
 	}
-}
+} // namespace
 
 TEST_CASE("EditorMicrobenchmarkAt2000Nodes")
 {

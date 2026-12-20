@@ -375,7 +375,7 @@ namespace
 			}
 		}
 	}
-}
+} // namespace
 
 namespace
 {

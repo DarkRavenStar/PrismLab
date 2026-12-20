@@ -46,4 +46,4 @@ namespace editor
 #endif
 		return false;
 	}
-}
+} // namespace editor

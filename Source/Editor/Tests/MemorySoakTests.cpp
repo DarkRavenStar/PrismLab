@@ -64,7 +64,7 @@ namespace
 			REQUIRE(document.Undo());
 		}
 	}
-}
+} // namespace
 
 TEST_CASE("MemorySoakTenThousandEditFramesLeaveNoBlockBehind")
 {

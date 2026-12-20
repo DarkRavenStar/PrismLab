@@ -2780,7 +2780,7 @@ namespace
 		return static_cast<f64>(std::chrono::duration_cast<std::chrono::nanoseconds>(end - start).count()) /
 			(static_cast<f64>(repeats) * callsPerRepeat);
 	}
-}
+} // namespace
 
 TEST_CASE("HitGridGivesTheBruteForceAnswerOnADenseCanvas")
 {

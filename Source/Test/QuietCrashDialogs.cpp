@@ -40,5 +40,5 @@ namespace
 
 	// Constructed before main() in every test executable.
 	const QuietCrashDialogs installQuietCrashDialogs;
-}
+} // namespace
 #endif
