@@ -29,7 +29,10 @@ namespace
 
 	// What plain malloc guarantees here. core::MALLOC_ALIGNMENT (16) is what callers may ask for without thinking, but
 	// 32-bit MSVC malloc gives 8, so anything above this takes the aligned path instead of trusting malloc.
-	constexpr u64 CRT_MALLOC_ALIGNMENT = alignof(std::max_align_t);
+	// 64-bit C runtimes (MSVC UCRT, glibc, musl, Bionic, macOS) all give 16.
+	// MSVC's std::max_align_t is `double` (8), so it cannot be used there:
+	// every default-aligned request would take _aligned_malloc.
+	constexpr u64 CRT_MALLOC_ALIGNMENT = sizeof(void*) >= 8 ? core::MALLOC_ALIGNMENT : alignof(std::max_align_t);
 
 	void* CrtHeapAllocate(void* context, u64 size, u64 alignment)
 	{

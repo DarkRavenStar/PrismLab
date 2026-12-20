@@ -200,6 +200,10 @@ namespace
 			return false;
 		}
 
+		// Held across the parent's resize: a CheckGuards on another thread must not read the old size while the block
+		// already has the new one. The parent never calls back into this tracker.
+		LockGuard lock(tracker);
+
 		const bool isResized = core::Resize
 		(
 			tracker.m_Parent,
@@ -214,7 +218,6 @@ namespace
 			return false;
 		}
 
-		LockGuard lock(tracker);
 		core::TrackingHeader* header = HeaderOf(user);
 		CORE_ASSERT(header->m_Size == oldSize);
 		header->m_Size = newSize;

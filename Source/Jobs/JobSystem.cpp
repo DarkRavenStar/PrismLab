@@ -35,6 +35,8 @@
 #include <deque>
 #include <mutex>
 #include <string_view>
+#include <thread>
+#include <utility>
 
 #if !defined(_WIN32)
 #include <pthread.h>
@@ -143,6 +145,7 @@ namespace
 	// An idle worker polls the queues this many times (cheap wake-up for bursts) before it sleeps.
 	constexpr u32 WORKER_IDLE_POLL_COUNT = 256;
 	// The sleep timeout bounds the cost of a missed notification (see SubmitJob); it is not the normal wake-up path.
+	// Only JobWakeType::CONDITION_VARIABLE sleeps with it; WAIT_ON_ADDRESS has no timeout (see WaitForWork).
 	constexpr u32 WORKER_SLEEP_TIMEOUT_MILLISECONDS = 2;
 	// ParallelForType::ONE_JOB_PER_CHUNK_BATCHED: chunk jobs built on the stack per SubmitBatch call (64 records = 4 KB of stack).
 	constexpr u32 PARALLEL_FOR_BATCH_JOB_COUNT = 64;
@@ -589,6 +592,26 @@ namespace
 
 		return enqueuePosition == dequeuePosition;
 	}
+
+	// Starts a thread and aborts when the OS refuses one, like the POSIX worker path does with pthread_create.
+	// Without exceptions std::thread terminates by itself; with them it would unwind out of CreateJobSystem
+	// while earlier workers already run.
+	template <typename Function>
+	std::thread StartThreadOrAbort(Function function)
+	{
+#if defined(__cpp_exceptions)
+		try
+		{
+			return std::thread(std::move(function));
+		}
+		catch (...)
+		{
+			std::abort();
+		}
+#else
+		return std::thread(std::move(function));
+#endif
+	}
 } // namespace
 
 namespace jobs
@@ -904,7 +927,7 @@ namespace jobs
 		for (u32 i = 0; i < desc.m_WorkerThreadCount; ++i)
 		{
 #if defined(_WIN32)
-			system.m_WorkerThreads[i] = std::thread
+			system.m_WorkerThreads[i] = StartThreadOrAbort
 			(
 				[&system, i, startCallback = desc.m_WorkerStartCallback, startUserData = desc.m_WorkerStartUserData]
 				{
@@ -942,7 +965,7 @@ namespace jobs
 		{
 			// Scratch slots after the creator and the workers: m_QueueCount = workers + 1.
 			const u32 scratchSlot = system.m_QueueCount + i;
-			system.m_BlockingThreads[i] = std::thread
+			system.m_BlockingThreads[i] = StartThreadOrAbort
 			(
 				[&system, scratchSlot, i]
 				{

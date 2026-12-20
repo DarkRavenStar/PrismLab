@@ -165,12 +165,35 @@ namespace
 		return status;
 	}
 
+	// Wraps `Resize` so that a size above `maximumBytes` is refused (false) before the destination allocates anything.
+	template <typename Destination, typename ResizeFunction>
+	auto WithMaximumBytes(ResizeFunction Resize, u64 maximumBytes)
+	{
+		return [Resize, maximumBytes](Destination& destination, u64 count) -> bool
+		{
+			if (count > maximumBytes)
+			{
+				return false;
+			}
+
+			return Resize(destination, count);
+		};
+	}
+
 	// `Resize(destination, count)` makes the destination hold `count` bytes (false when it cannot); `Data(destination)` is
 	// its storage. One body for the three destination types, so the read loop exists once.
+	// A file or content above `maximumBytes` ends with OUT_OF_MEMORY and an empty destination.
 	template <typename Destination, typename ResizeFunction, typename DataFunction>
-	platform::PlatformStatus ReadInto(const char* path, Destination& destination, ResizeFunction Resize, DataFunction Data)
+	platform::PlatformStatus ReadInto(
+		const char* path,
+		Destination& destination,
+		u64 maximumBytes,
+		ResizeFunction Resize,
+		DataFunction Data
+	)
 	{
 		Resize(destination, 0);
+		const auto LimitedResize = WithMaximumBytes<Destination>(Resize, maximumBytes);
 
 		if (path == nullptr || path[0] == '\0')
 		{
@@ -179,7 +202,7 @@ namespace
 
 		if (platform::IsContentURI(path))
 		{
-			return ReadContentURIInto(path, destination, Resize, Data);
+			return ReadContentURIInto(path, destination, LimitedResize, Data);
 		}
 
 		errno = 0;
@@ -211,14 +234,15 @@ namespace
 		platform::PlatformStatus status = platform::PlatformStatus::OK;
 		u64 size = 0;
 
-		if (GetFileSize(file, size))
+		// A size of 0 is not trusted: files under /proc and /sys report 0 and still hold content.
+		// They take the chunked path; an empty regular file takes it too and ends with the same empty result.
+		if (GetFileSize(file, size) && size > 0)
 		{
-			if (size > 0 && !Resize(destination, size))
+			if (!LimitedResize(destination, size))
 			{
 				status = platform::PlatformStatus::OUT_OF_MEMORY;
 			}
-			else if (size > 0 &&
-				std::fread(Data(destination), 1, static_cast<size_t>(size), file) != size)
+			else if (std::fread(Data(destination), 1, static_cast<size_t>(size), file) != size)
 			{
 				status = platform::PlatformStatus::IO_ERROR; // a short read is not a whole file
 			}
@@ -232,7 +256,7 @@ namespace
 
 			while ((count = std::fread(chunk, 1, sizeof chunk, file)) > 0)
 			{
-				if (!Resize(destination, total + count))
+				if (!LimitedResize(destination, total + count))
 				{
 					status = platform::PlatformStatus::OUT_OF_MEMORY;
 					break;
@@ -261,12 +285,13 @@ namespace
 
 namespace platform
 {
-	platform::PlatformStatus ReadWholeFile(const char* path, core::Array<u8>& bytes)
+	platform::PlatformStatus ReadWholeFile(const char* path, core::Array<u8>& bytes, u64 maximumBytes)
 	{
 		return ReadInto
 		(
 			path,
 			bytes,
+			maximumBytes,
 			[](core::Array<u8>& array, u64 count)
 			{
 				// A stream of unknown size grows chunk by chunk and SetCount reserves exactly what it is asked for, so a
@@ -290,12 +315,13 @@ namespace platform
 		);
 	}
 
-	platform::PlatformStatus ReadWholeFile(const char* path, std::vector<u8>& bytes)
+	platform::PlatformStatus ReadWholeFile(const char* path, std::vector<u8>& bytes, u64 maximumBytes)
 	{
 		return ReadInto
 		(
 			path,
 			bytes,
+			maximumBytes,
 			[](std::vector<u8>& vector, u64 count)
 			{
 				if (count > vector.max_size())
@@ -314,12 +340,13 @@ namespace platform
 		);
 	}
 
-	platform::PlatformStatus ReadWholeFile(const char* path, std::string& text)
+	platform::PlatformStatus ReadWholeFile(const char* path, std::string& text, u64 maximumBytes)
 	{
 		return ReadInto
 		(
 			path,
 			text,
+			maximumBytes,
 			[](std::string& string, u64 count)
 			{
 				if (count > string.max_size())

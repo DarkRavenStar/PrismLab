@@ -87,6 +87,47 @@ namespace
 			CHECK(isMarked == (table.m_LiveWords[word] != 0));
 		}
 	}
+
+	// An allocator that hands out a fixed number of blocks and then refuses, to see what a failed growth leaves.
+	struct LimitedAllocatorState
+	{
+		u32 m_AllowedAllocations = 0;
+		u64 m_LiveBlocks = 0;
+	};
+
+	void* LimitedAllocate(void* context, u64 size, u64 alignment)
+	{
+		LimitedAllocatorState& state = *static_cast<LimitedAllocatorState*>(context);
+
+		if (state.m_AllowedAllocations == 0)
+		{
+			return nullptr;
+		}
+
+		--state.m_AllowedAllocations;
+		void* memory = core::Allocate(core::HeapAllocator(), size, alignment);
+		state.m_LiveBlocks += memory ? 1u : 0u;
+
+		return memory;
+	}
+
+	bool LimitedResize(void*, void*, u64, u64, u64)
+	{
+		return false;
+	}
+
+	void LimitedFree(void* context, void* memory, u64 size, u64 alignment)
+	{
+		--static_cast<LimitedAllocatorState*>(context)->m_LiveBlocks;
+		core::Free(core::HeapAllocator(), memory, size, alignment);
+	}
+
+	const core::AllocatorFunctions LIMITED_ALLOCATOR_FUNCTIONS
+	{
+		.m_Allocate = LimitedAllocate,
+		.m_Resize = LimitedResize,
+		.m_Free = LimitedFree,
+	};
 } // namespace
 
 TEST_CASE("SlotTableHandsOutLowestSlotFirstAndReportsFull")
@@ -488,4 +529,120 @@ TEST_CASE("SlotTableGrowKeepsTheLiveBitset")
 	CHECK(LiveByForEach(table).size() == 5000);
 	CheckBitsetMatchesRows(table);
 	core::DestroySlotTable(table);
+}
+
+// The bitset, summary and free list at the sizes where a word or a summary word starts or ends, through fill, free,
+// retire, growth, revive and refill.
+TEST_CASE("SlotTableStaysConsistentAtWordEdgeCapacitiesWhileGrowing")
+{
+	const u32 capacities[] = { 0, 1, 63, 64, 65, 4095, 4096, 4097 };
+	// more than two words, so growth always adds whole words as well as a partial one
+	constexpr u32 GROWTH = 130;
+
+	for (const u32 capacity : capacities)
+	{
+		INFO("capacity " << capacity);
+		core::SlotTable table = core::CreateSlotTable(capacity, core::HeapAllocator());
+		REQUIRE(table.m_Rows != nullptr);
+		CheckBitsetMatchesRows(table);
+
+		std::vector<SlotHandle> handles;
+
+		for (SlotHandle handle = Allocate(table); handle.m_Slot != core::SLOT_INDEX_NONE; handle = Allocate(table))
+		{
+			handles.push_back(handle);
+		}
+
+		REQUIRE(handles.size() == capacity);
+		CheckBitsetMatchesRows(table);
+
+		u32 freedCount = 0;
+
+		for (u32 i = 0; i < capacity; ++i)
+		{
+			if (i % 3 == 0)
+			{
+				REQUIRE(core::FreeSlot(table, handles[i].m_Slot, handles[i].m_Generation));
+				++freedCount;
+			}
+			else if (i % 3 == 1)
+			{
+				REQUIRE(core::RetireSlot(table, handles[i].m_Slot, handles[i].m_Generation));
+			}
+		}
+
+		CheckBitsetMatchesRows(table);
+
+		REQUIRE(core::GrowSlotTable(table, capacity + GROWTH));
+		CheckBitsetMatchesRows(table);
+
+		for (u32 i = 0; i < capacity; ++i)
+		{
+			CHECK(core::IsSlotLive(table, handles[i].m_Slot, handles[i].m_Generation) == (i % 3 == 2));
+		}
+
+		for (u32 i = 1; i < capacity; i += 3)
+		{
+			REQUIRE(core::ReviveSlot(table, handles[i].m_Slot, handles[i].m_Generation));
+		}
+
+		CheckBitsetMatchesRows(table);
+
+		u32 refilled = 0;
+
+		while (core::AllocateSlot(table) != core::SLOT_INDEX_NONE)
+		{
+			++refilled;
+		}
+
+		CHECK(refilled == freedCount + GROWTH);
+		CHECK(table.m_Count == capacity + GROWTH);
+		CHECK(LiveByForEach(table).size() == capacity + GROWTH);
+		CheckBitsetMatchesRows(table);
+
+		for (u32 i = 0; i < capacity; i += 3)
+		{
+			// freed, then reused: the old handle is from a past life
+			CHECK(!core::IsSlotLive(table, handles[i].m_Slot, handles[i].m_Generation));
+		}
+
+		core::DestroySlotTable(table);
+	}
+}
+
+TEST_CASE("SlotTableGrowthRefusedByTheAllocatorLeavesTheTableUnchanged")
+{
+	LimitedAllocatorState state{ .m_AllowedAllocations = 2 }; // rows and bitset of the first table
+	core::SlotTable table =
+		core::CreateSlotTable(65, core::Allocator{ .m_Context = &state, .m_Functions = &LIMITED_ALLOCATOR_FUNCTIONS });
+
+	REQUIRE(table.m_Rows != nullptr);
+	CHECK(state.m_LiveBlocks == 2);
+
+	const SlotHandle first = Allocate(table);
+	const SlotHandle second = Allocate(table);
+
+	// refused at the rows, then refused at the bitset after the rows were taken: both must leave the table as it was
+	for (const u32 allowedAllocations : { 0u, 1u })
+	{
+		state.m_AllowedAllocations = allowedAllocations;
+		CHECK(!core::GrowSlotTable(table, 200));
+		CHECK(table.m_Capacity == 65);
+		CHECK(state.m_LiveBlocks == 2); // the half-made growth was given back
+		CHECK(core::IsSlotLive(table, first.m_Slot, first.m_Generation));
+		CHECK(core::IsSlotLive(table, second.m_Slot, second.m_Generation));
+		CheckBitsetMatchesRows(table);
+		CHECK(core::AllocateSlot(table) == 2); // the free list still works
+		REQUIRE(core::FreeSlot(table, 2, core::GetSlotGeneration(table, 2)));
+	}
+
+	state.m_AllowedAllocations = 2;
+	REQUIRE(core::GrowSlotTable(table, 200));
+	CHECK(state.m_LiveBlocks == 2); // the old rows and bitset went back
+	CHECK(table.m_Capacity == 200);
+	CHECK(core::IsSlotLive(table, first.m_Slot, first.m_Generation));
+	CheckBitsetMatchesRows(table);
+
+	core::DestroySlotTable(table);
+	CHECK(state.m_LiveBlocks == 0);
 }

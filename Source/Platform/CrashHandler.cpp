@@ -1,8 +1,8 @@
 // Source/Platform/CrashHandler.cpp
 // Crash files without a hosted service. Everything needed at crash time is prepared at install time: the code that runs
 // during a crash allocates nothing and, on POSIX, calls only functions POSIX lists as async-signal-safe (signal-safety(7))
-// plus plain system calls that touch no C library state (process_vm_readv, sigaltstack, syscall). See CrashHandler.h for
-// the output of each platform.
+// plus plain system calls that touch no C library state (process_vm_readv, pread of /proc/self/mem, sigaltstack, syscall).
+// See CrashHandler.h for the output of each platform.
 
 #include "Platform/CrashHandler.h"
 
@@ -405,7 +405,26 @@ namespace
 
 	void UnregisterThreadNative(platform::CrashHandlerState&) {}
 #elif PLATFORM_HAS_LINUX_KERNEL
+	// The second way to read memory that may be unmapped: /proc/self/mem answers an unmapped address with an error instead
+	// of a fault. Used when process_vm_readv is not available, so a report keeps its module and frame rows.
+	bool ReadMemoryThroughProcFile(u64 address, void* target, u64 bytes)
+	{
+		const int memoryFile = open("/proc/self/mem", O_RDONLY | O_CLOEXEC);
+
+		if (memoryFile < 0)
+		{
+			return false;
+		}
+
+		const ssize_t readBytes = pread(memoryFile, target, static_cast<size_t>(bytes), static_cast<off_t>(address));
+		close(memoryFile);
+
+		return readBytes == static_cast<ssize_t>(bytes);
+	}
+
 	// Reads memory that may be unmapped without faulting: the kernel checks the address and reports EFAULT.
+	// A sandbox (seccomp on Android, a container) can refuse process_vm_readv with EPERM or ENOSYS; then the same read goes
+	// through /proc/self/mem, and when that fails too the read is reported as failed and the caller skips the row.
 	bool ReadMemorySafely(u64 address, void* target, u64 bytes)
 	{
 		iovec local;
@@ -415,7 +434,22 @@ namespace
 		remote.iov_base = reinterpret_cast<void*>(static_cast<uintptr_t>(address));
 		remote.iov_len = static_cast<size_t>(bytes);
 
-		return process_vm_readv(getpid(), &local, 1, &remote, 1, 0) == static_cast<ssize_t>(bytes);
+		const ssize_t readBytes = process_vm_readv(getpid(), &local, 1, &remote, 1, 0);
+
+		if (readBytes == static_cast<ssize_t>(bytes))
+		{
+			return true;
+		}
+
+		// EFAULT and a short count mean the memory is not readable: a second try would only repeat the answer.
+		const bool isRefused = readBytes < 0 && (errno == EPERM || errno == ENOSYS || errno == EACCES);
+
+		if (!isRefused)
+		{
+			return false;
+		}
+
+		return ReadMemoryThroughProcFile(address, target, bytes);
 	}
 
 	void FlushReport(platform::CrashHandlerState& state)
@@ -496,6 +530,22 @@ namespace
 		ReportText(state, key);
 		ReportText(state, " ");
 		ReportDecimal(state, value);
+		ReportText(state, "\n");
+	}
+
+	// Signal codes can be negative (SI_TKILL is -6), so the sign is written before the magnitude.
+	void ReportSignedDecimalLine(platform::CrashHandlerState& state, const char* key, i64 value)
+	{
+		ReportText(state, key);
+		ReportText(state, " ");
+
+		if (value < 0)
+		{
+			ReportText(state, "-");
+		}
+
+		// Negating in unsigned arithmetic stays defined for every value.
+		ReportDecimal(state, value < 0 ? 0 - static_cast<u64>(value) : static_cast<u64>(value));
 		ReportText(state, "\n");
 	}
 
@@ -935,7 +985,7 @@ namespace
 		ReportText(state, "signal_name ");
 		ReportText(state, GetSignalName(signalNumber));
 		ReportText(state, "\n");
-		ReportDecimalLine(state, "code", static_cast<u64>(static_cast<i64>(information->si_code)));
+		ReportSignedDecimalLine(state, "code", static_cast<i64>(information->si_code));
 		ReportHexLine(state, "fault_address", static_cast<u64>(reinterpret_cast<uintptr_t>(information->si_addr)));
 
 		ReportHexLine(state, "pc", registers.m_ProgramCounter);

@@ -432,35 +432,37 @@ TEST_CASE("TrackingAllocatorRefusesSizesItsHeaderWouldWrap")
 }
 
 // Without the lock a reader sees counters of two different moments only now and then, so this test finds a missing lock
-// by chance; a thread sanitizer run finds it every time.
+// by chance (two writers and a reader overlap on any machine with two cores, and still it may miss); only a thread
+// sanitizer run gives the guarantee.
 TEST_CASE("TrackingAllocatorStatsBelongToOneMoment")
 {
 	constexpr u32 ROUND_COUNT = 20000;
+	constexpr u32 WRITER_COUNT = 2;
 	constexpr u64 BLOCK_BYTES = 64;
 	core::AllocationTracker tracker{ .m_Parent = core::HeapAllocator(), .m_IsThreadSafe = true };
 	const core::Allocator allocator = core::TrackingAllocator(tracker);
-	std::atomic<bool> isDone{ false };
-	std::thread writer
-	(
-		[&]
+	std::atomic<u32> finishedWriterCount{ 0 };
+	const auto writeBlocks = [&]
+	{
+		for (u32 round = 0; round < ROUND_COUNT; ++round)
 		{
-			for (u32 round = 0; round < ROUND_COUNT; ++round)
+			void* block = core::Allocate(allocator, BLOCK_BYTES, 16);
+
+			if (block)
 			{
-				void* block = core::Allocate(allocator, BLOCK_BYTES, 16);
-
-				if (block)
-				{
-					core::Free(allocator, block, BLOCK_BYTES, 16);
-				}
+				core::Free(allocator, block, BLOCK_BYTES, 16);
 			}
-
-			isDone.store(true);
 		}
-	);
+
+		finishedWriterCount.fetch_add(1);
+	};
+
+	std::thread firstWriter(writeBlocks);
+	std::thread secondWriter(writeBlocks);
 
 	u64 mismatchCount = 0;
 
-	while (!isDone.load())
+	while (finishedWriterCount.load() < WRITER_COUNT)
 	{
 		const core::AllocationStats stats = core::GetAllocationStats(tracker);
 
@@ -471,7 +473,8 @@ TEST_CASE("TrackingAllocatorStatsBelongToOneMoment")
 		}
 	}
 
-	writer.join();
+	firstWriter.join();
+	secondWriter.join();
 	CHECK(mismatchCount == 0);
 }
 
@@ -488,6 +491,105 @@ TEST_CASE("TrackingOverArenaKeepsInPlaceResize")
 	core::Free(allocator, block, 256, 16);
 	CHECK(arena.m_UsedSize == 0);
 	core::DestroyArena(arena);
+}
+
+namespace
+{
+	// A parent allocator that notes whether the tracker's lock is held while the tracker asks it to resize.
+	// It refuses every resize, so the tracker's own bookkeeping is not involved.
+	struct LockObservingParent
+	{
+		const core::AllocationTracker* m_Tracker = nullptr;
+		u32 m_ResizeCallCount = 0;
+		bool m_WasLockedDuringResize = false;
+	};
+
+	void* LockObservingAllocate(void* context, u64 size, u64 alignment)
+	{
+		MARK_UNUSED(context);
+
+		return core::Allocate(core::HeapAllocator(), size, alignment);
+	}
+
+	bool LockObservingResize(void* context, void* memory, u64 oldSize, u64 newSize, u64 alignment)
+	{
+		MARK_UNUSED(memory);
+		MARK_UNUSED(oldSize);
+		MARK_UNUSED(newSize);
+		MARK_UNUSED(alignment);
+		LockObservingParent& parent = *static_cast<LockObservingParent*>(context);
+		++parent.m_ResizeCallCount;
+		parent.m_WasLockedDuringResize = parent.m_Tracker->m_IsLocked.load();
+
+		return false;
+	}
+
+	void LockObservingFree(void* context, void* memory, u64 size, u64 alignment)
+	{
+		MARK_UNUSED(context);
+		core::Free(core::HeapAllocator(), memory, size, alignment);
+	}
+
+	constexpr core::AllocatorFunctions LOCK_OBSERVING_FUNCTIONS =
+	{
+		.m_Allocate = LockObservingAllocate,
+		.m_Resize = LockObservingResize,
+		.m_Free = LockObservingFree,
+	};
+} // namespace
+
+// A reader on another thread (CheckGuards, GetAllocationStats) must not see a block whose size is half changed, so the
+// tracker holds its lock across the parent's resize. A single thread can observe that through the lock flag.
+TEST_CASE("TrackingResizeHoldsTheLockWhileTheParentResizes")
+{
+	LockObservingParent parent;
+	const core::Allocator parentAllocator{ .m_Context = &parent, .m_Functions = &LOCK_OBSERVING_FUNCTIONS };
+	core::AllocationTracker tracker
+	{
+		.m_Parent = parentAllocator,
+		.m_GuardSize = 8,
+		.m_IsThreadSafe = true,
+	};
+
+	parent.m_Tracker = &tracker;
+	const core::Allocator allocator = core::TrackingAllocator(tracker);
+
+	void* block = core::Allocate(allocator, 64, 16);
+	REQUIRE(block != nullptr);
+	CHECK_FALSE(core::Resize(allocator, block, 64, 128, 16));
+	CHECK(parent.m_ResizeCallCount == 1);
+	CHECK(parent.m_WasLockedDuringResize);
+
+	// a refused resize leaves the lock free and the block as it was
+	CHECK_FALSE(tracker.m_IsLocked.load());
+	CHECK(core::GetAllocationStats(tracker).m_LiveBytes == 64);
+	CHECK(core::CheckGuards(tracker) == 0);
+	core::Free(allocator, block, 64, 16);
+}
+
+// Every default-aligned request must come back 16-byte aligned, whichever path the heap takes for it (plain malloc on
+// 64-bit targets, where the C runtime guarantees 16).
+TEST_CASE("DefaultAlignedBlocksOfTheHeapsAreSixteenByteAligned")
+{
+	const core::Allocator heaps[] =
+	{
+		core::HeapAllocator(),
+		core::CrtHeapAllocator(),
+	};
+
+	constexpr u64 LARGEST_SIZE = 100;
+
+	for (const core::Allocator heap : heaps)
+	{
+		for (u64 size = 1; size <= LARGEST_SIZE; ++size)
+		{
+			void* block = core::Allocate(heap, size);
+			REQUIRE(block != nullptr);
+			CHECK(IsAligned(block, core::MALLOC_ALIGNMENT));
+			std::memset(block, 0x5A, size);
+			core::Free(heap, block, size, core::MALLOC_ALIGNMENT);
+		}
+	}
 }
 
 namespace
@@ -1107,6 +1209,58 @@ TEST_CASE("BlockPoolDoubleFreeIsRefused")
 	CHECK(thirdBlock != fourthBlock);
 	CHECK(pool.m_UsedCount == 3);
 	core::DestroyBlockPool(pool);
+}
+
+TEST_CASE("BlockPoolRefusesAForeignBlockInEveryBuild")
+{
+	core::BlockPool pool = core::CreateBlockPool(32, 16, 4, core::HeapAllocator());
+	void* block = core::AllocateBlock(pool);
+	REQUIRE(block != nullptr);
+	alignas(16) u8 foreign[32] = {};
+	foreign[0] = 0x5A;
+
+	g_FailedAssertCount = 0;
+	const core::AssertHandler previous = core::SetAssertHandler(CountFailedAsserts);
+	core::FreeBlock(pool, foreign);
+	core::SetAssertHandler(previous);
+#if CORE_ASSERTS_ENABLED
+	CHECK(g_FailedAssertCount == 1);
+#endif
+	// the foreign bytes were not touched and the free list does not lead to them
+	CHECK(foreign[0] == 0x5A);
+	CHECK(pool.m_UsedCount == 1);
+
+	for (u32 i = 0; i < 3; ++i)
+	{
+		void* other = core::AllocateBlock(pool);
+		CHECK(other != static_cast<void*>(foreign));
+		CHECK(core::OwnsBlock(pool, other));
+	}
+
+	CHECK(core::AllocateBlock(pool) == nullptr); // every block of the pool is accounted for
+	core::DestroyBlockPool(pool);
+}
+
+TEST_CASE("StackRewindToAMarkAboveTheCurrentSizeChangesNothing")
+{
+	core::StackAllocator stack = core::CreateStackAllocator(256, core::HeapAllocator());
+	REQUIRE(stack.m_Base != nullptr);
+	REQUIRE(core::AllocateFromStack(stack, core::StackEnd::FRONT, 32, 1) != nullptr);
+	REQUIRE(core::AllocateFromStack(stack, core::StackEnd::BACK, 16, 1) != nullptr);
+	const u64 frontSize = stack.m_FrontSize;
+	const u64 backSize = stack.m_BackSize;
+
+	g_FailedAssertCount = 0;
+	const core::AssertHandler previous = core::SetAssertHandler(CountFailedAsserts);
+	core::RewindStack(stack, core::StackMark{ .m_End = core::StackEnd::FRONT, .m_Size = frontSize + 100 });
+	core::RewindStack(stack, core::StackMark{ .m_End = core::StackEnd::BACK, .m_Size = backSize + 100 });
+	core::SetAssertHandler(previous);
+#if CORE_ASSERTS_ENABLED
+	CHECK(g_FailedAssertCount == 2);
+#endif
+	CHECK(stack.m_FrontSize == frontSize);
+	CHECK(stack.m_BackSize == backSize);
+	core::DestroyStackAllocator(stack);
 }
 
 TEST_CASE("StackBackEndPopsAfterAlignedBlocks")

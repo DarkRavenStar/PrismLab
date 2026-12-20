@@ -88,6 +88,9 @@ namespace platform
 	// HarmonyOS: OH_QoS_SetThreadQoS (core placement is the system's job there).
 	// Linux: setpriority, sched_setaffinity. PERMISSION_DENIED when the system refuses a raised priority; the other parts
 	// of the call were still applied in that case.
+	// A role is meant to be applied once per thread: a later call does not undo the first one.
+	// Linux and Android cannot raise a lowered nice value back without privilege.
+	// Windows keeps an earlier CPU set selection when the new role asks for no placement.
 	[[nodiscard]] PlatformStatus ApplyThreadRole(const PlatformContext& context, ThreadRole role);
 
 	// Hook for JobSystemDesc::m_WorkerStartCallback: `platformContext` is a PlatformContext*. Applies

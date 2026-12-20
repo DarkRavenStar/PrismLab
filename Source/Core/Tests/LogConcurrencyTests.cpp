@@ -72,6 +72,18 @@ namespace
 			CHECK(record.m_BelowMinimum == 0);
 		}
 	}
+
+	// Puts the process-wide sink and minimum level back when the test ends, also when a check ends it early.
+	struct DefaultLogRestorer
+	{
+		~DefaultLogRestorer()
+		{
+			core::SetLogSink(nullptr, nullptr);
+			core::SetMinimumLogLevel(m_PreviousMinimum);
+		}
+
+		core::LogLevel m_PreviousMinimum = core::GetMinimumLogLevel();
+	};
 } // namespace
 
 TEST_CASE("LogToFromManyThreadsDeliversEveryLineWhole")
@@ -110,7 +122,7 @@ TEST_CASE("DefaultLogFromManyThreadsDeliversEveryLineWhole")
 {
 	// The process-wide context behind CORE_LOG_*: configured before the threads start, as Log.h asks.
 	ThreadRecords records;
-	const core::LogLevel previousMinimum = core::GetMinimumLogLevel();
+	const DefaultLogRestorer restorer;
 	core::SetMinimumLogLevel(core::LogLevel::INFO);
 	core::SetLogSink(RecordSink, &records);
 	std::vector<std::thread> threads;
@@ -135,7 +147,5 @@ TEST_CASE("DefaultLogFromManyThreadsDeliversEveryLineWhole")
 		thread.join();
 	}
 
-	core::SetLogSink(nullptr, nullptr);
-	core::SetMinimumLogLevel(previousMinimum);
 	CheckRecords(records);
 }

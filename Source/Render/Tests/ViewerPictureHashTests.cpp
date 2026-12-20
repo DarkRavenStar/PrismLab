@@ -418,7 +418,13 @@ TEST_CASE("ClampViewerCameraKeepsTheFitMathsFiniteAndTheViewOffTheUpAxis")
 TEST_CASE("TheViewersModelArraysUseTheViewersAllocator")
 {
 	constexpr u64 ARRAY_COUNT = 7; // draws, materials, samplers, LOD ranges, LOD errors, textures, lights
-	core::AllocationTracker tracker{ .m_Parent = core::HeapAllocator(), .m_Name = "viewer", .m_GuardSize = 16 };
+	core::AllocationTracker tracker
+	{
+		.m_Parent = core::HeapAllocator(),
+		.m_Name = "viewer",
+		.m_GuardSize = 16,
+	};
+
 	r::ModelViewer viewer(core::TrackingAllocator(tracker));
 
 	// a viewer allocates nothing until a model is set

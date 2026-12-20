@@ -596,10 +596,10 @@ namespace
 		const render::MeshHandle cubeMesh = render::AddMesh(meshes, model.m_Primitives[0].m_Mesh);
 		const std::vector<render::MeshHandle> primitiveMeshes = { cubeMesh };
 		const scene::ModelBinding binding =
-			{
-				.m_Model = &model,
-				.m_PrimitiveMeshes = primitiveMeshes,
-			};
+		{
+			.m_Model = &model,
+			.m_PrimitiveMeshes = primitiveMeshes,
+		};
 
 		scene::SceneTables scene;
 		scene::ReserveNodes(scene, count);
@@ -656,62 +656,62 @@ namespace
 										 {
 											 isCaseCorrect = isCaseCorrect && stats.m_Updated == expectedMoved &&
 												 stats.m_Added == 0 &&
-												 stats.m_Removed == 0;
+											 	stats.m_Removed == 0;
 										 }
 				);
 
 			isCorrect = isCorrect && isCaseCorrect;
 			std::printf
-				(
-					"%-12s %8u nodes | %-6s extract %10.2f us | moved %7u of %7u | "
-					"%8.1fx plain row loop (%7.2f us) | %s\n",
-					ShapeName(Shape::FLAT),
-					count,
-					name,
-					microseconds,
-					stats.m_Updated,
-					expectedMoved,
-					microseconds / std::max(plainLoop, MINIMUM_LOOP_MICROSECONDS),
-					plainLoop,
-					isCaseCorrect ? "same" : "WRONG"
-				);
+			(
+				"%-12s %8u nodes | %-6s extract %10.2f us | moved %7u of %7u | "
+				"%8.1fx plain row loop (%7.2f us) | %s\n",
+				ShapeName(Shape::FLAT),
+				count,
+				name,
+				microseconds,
+				stats.m_Updated,
+				expectedMoved,
+				microseconds / std::max(plainLoop, MINIMUM_LOOP_MICROSECONDS),
+				plainLoop,
+				isCaseCorrect ? "same" : "WRONG"
+			);
 		};
 
 		measureCase
-			(
-				"idle",
-				0,
-				[&]()
-				{
-					scene::UpdateTransforms(scene, inlineJobs);
-				}
-			);
+		(
+			"idle",
+			0,
+			[&]()
+			{
+				scene::UpdateTransforms(scene, inlineJobs);
+			}
+		);
 
 		measureCase
-			(
-				"sparse",
-				static_cast<u32>(distinctPicks.size()),
-				[&]()
+		(
+			"sparse",
+			static_cast<u32>(distinctPicks.size()),
+			[&]()
+			{
+				for (u32 pick : picks)
 				{
-					for (u32 pick : picks)
-					{
-						scene::SetLocal(scene, handles[pick], scene.m_Locals[scene::RowOf(scene, handles[pick])]);
-					}
-
-					scene::UpdateTransforms(scene, inlineJobs);
+					scene::SetLocal(scene, handles[pick], scene.m_Locals[scene::RowOf(scene, handles[pick])]);
 				}
-			);
+
+				scene::UpdateTransforms(scene, inlineJobs);
+			}
+		);
 
 		measureCase
-			(
-				"full",
-				count,
-				[&]()
-				{
-					scene::MarkAllDirty(scene);
-					scene::UpdateTransforms(scene, inlineJobs);
-				}
-			);
+		(
+			"full",
+			count,
+			[&]()
+			{
+				scene::MarkAllDirty(scene);
+				scene::UpdateTransforms(scene, inlineJobs);
+			}
+		);
 
 		g_HasWrongResult = g_HasWrongResult || !isCorrect;
 		render::DestroyMeshTable(meshes);
@@ -855,14 +855,14 @@ int main(int argc, char** argv)
 	}
 
 	std::printf
-		(
-			"\nPart 4: ExtractToInstances, flat scene, every node carries a model instance "
-			"(best of %u, us per call, sizes up to %u). "
-			"idle = no row changed, sparse = %u%% edited, full = every row changed\n",
-			repeat,
-			EXTRACT_MAX_NODES,
-			SPARSE_PERCENT
-		);
+	(
+		"\nPart 4: ExtractToInstances, flat scene, every node carries a model instance "
+		"(best of %u, us per call, sizes up to %u). "
+		"idle = no row changed, sparse = %u%% edited, full = every row changed\n",
+		repeat,
+		EXTRACT_MAX_NODES,
+		SPARSE_PERCENT
+	);
 
 	for (u32 size : sizes)
 	{

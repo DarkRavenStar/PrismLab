@@ -91,6 +91,12 @@ namespace platform
 					return true;
 				}
 
+				// The separator is a byte of the path too: the limit is on the whole path, as the constant name says.
+				if (++totalLength > MAX_ASSET_PATH_BYTES)
+				{
+					return false;
+				}
+
 				componentLength = 0;
 				componentDots = 0;
 				continue;

@@ -55,7 +55,7 @@ namespace
 	}
 
 	// Adds one source texel with `weight` into `sums`; only the COLOR modes take the alpha sums.
-	template<MipFilterMode MODE>
+	template <MipFilterMode MODE>
 	inline void AccumulateTexel(
 		const u8* texel,
 		f32 weight,
@@ -66,6 +66,8 @@ namespace
 		constexpr bool isColor = IsColorMode(MODE);
 		constexpr bool isLinearLight = MODE == MipFilterMode::COLOR_SRGB;
 		[[maybe_unused]] const f32 alpha = static_cast<f32>(texel[ALPHA_CHANNEL]) / CHANNEL_MAX; // read by the COLOR modes
+
+		const f32 colorWeight = isColor ? weight * alpha : 0.0f; // the colour sums stay 0 in the other modes
 
 		if constexpr (isColor)
 		{
@@ -80,12 +82,9 @@ namespace
 			const f32 value = decodeChannel ? decode[texel[c]] : static_cast<f32>(texel[c]) / CHANNEL_MAX;
 			sums.m_Plain[c] += weight * value;
 
-			if constexpr (isColor)
+			if (c < COLOR_CHANNEL_COUNT)
 			{
-				if (c < COLOR_CHANNEL_COUNT)
-				{
-					sums.m_ColorByAlpha[c] += weight * alpha * value;
-				}
+				sums.m_ColorByAlpha[c] += colorWeight * value;
 			}
 		}
 	}
@@ -121,7 +120,7 @@ namespace
 	}
 
 	// The one filter body: the texel of the next level whose footprint is `rows` x `columns`.
-	template<MipFilterMode MODE>
+	template <MipFilterMode MODE>
 	inline void FilterTexel(
 		const u8* source,
 		u32 sourceWidth,
@@ -165,7 +164,7 @@ namespace
 	}
 
 	// Row `y` of the next level in one mode: the footprint of the row is taken once, the texels follow it.
-	template<MipFilterMode MODE>
+	template <MipFilterMode MODE>
 	void FilterRow(
 		const u8* source,
 		u32 sourceWidth,
@@ -232,28 +231,30 @@ namespace render
 		switch (GetMipFilterMode(role, isSrgb))
 		{
 			case MipFilterMode::COLOR_SRGB:
-				FilterRow<MipFilterMode::COLOR_SRGB>
-				(
-					source, sourceWidth, sourceHeight, y, destinationWidth, decode, destinationRow
-				);
+				FilterRow<
+					MipFilterMode::COLOR_SRGB>(source, sourceWidth, sourceHeight, y, destinationWidth, decode, destinationRow);
+
 				break;
 			case MipFilterMode::COLOR_LINEAR:
 				FilterRow<MipFilterMode::COLOR_LINEAR>
 				(
-					source, sourceWidth, sourceHeight, y, destinationWidth, decode, destinationRow
+					source,
+					sourceWidth,
+					sourceHeight,
+					y,
+					destinationWidth,
+					decode,
+					destinationRow
 				);
+
 				break;
 			case MipFilterMode::NORMAL:
-				FilterRow<MipFilterMode::NORMAL>
-				(
-					source, sourceWidth, sourceHeight, y, destinationWidth, decode, destinationRow
-				);
+				FilterRow<
+					MipFilterMode::NORMAL>(source, sourceWidth, sourceHeight, y, destinationWidth, decode, destinationRow);
+
 				break;
 			case MipFilterMode::PLAIN:
-				FilterRow<MipFilterMode::PLAIN>
-				(
-					source, sourceWidth, sourceHeight, y, destinationWidth, decode, destinationRow
-				);
+				FilterRow<MipFilterMode::PLAIN>(source, sourceWidth, sourceHeight, y, destinationWidth, decode, destinationRow);
 				break;
 		}
 	}

@@ -135,6 +135,13 @@ namespace core
 		}
 
 		CORE_ASSERT_MESSAGE(OwnsBlock(pool, block), "block does not belong to this pool");
+
+		if (!OwnsBlock(pool, block))
+		{
+			// a foreign pointer would be written into and linked onto the free list, and then handed out by Allocate
+			return;
+		}
+
 #if CORE_ASSERTS_ENABLED
 		// Debug builds walk the whole free list: a block that is already on it is a double free, wherever it sits.
 		for (void* free = pool.m_FreeHead; free; std::memcpy(&free, free, sizeof(void*)))

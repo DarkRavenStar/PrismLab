@@ -2,6 +2,7 @@
 // Burst latency of the job system: submit N tiny jobs, Wait, repeat, with an idle gap between rounds.
 // Exposes sleep and wake-up cost: after a long gap the workers sleep, so the first jobs of the next burst pay the wake-up.
 // Usage: engine_jobs_burst_bench [workers] [rounds]   prints p50 / p99 / max of the round time (submit + Wait) in microseconds.
+// Exit code: 0 on success, 1 for a bad argument or when the jobs left a zero checksum (none ran).
 // Why it exists: jobs_bench keeps the workers fed, so it never shows the cost of waking sleeping workers. This one
 // varies burst size (1, 8, 64 jobs) and the idle gap between rounds (0, 50, 1000 us) to cover polling, just-asleep and
 // fully asleep workers. It produced the "before / after" numbers of the m_WakePending fix, recorded in
@@ -25,6 +26,8 @@ namespace
 	using Clock = std::chrono::steady_clock;
 
 	constexpr u32 DEFAULT_WORKER_COUNT = 8;
+	// Upper bound for the workers argument: a typo such as a huge number must not start billions of threads.
+	constexpr u32 MAXIMUM_WORKER_COUNT = 256;
 	constexpr u32 DEFAULT_ROUND_COUNT = 2000;
 	constexpr u32 WARMUP_ROUND_COUNT = 50;
 	constexpr u32 BURST_JOB_COUNTS[] = { 1, 8, 64 };
@@ -58,11 +61,35 @@ namespace
 
 		return sorted[index];
 	}
+
+	// True and `workerCount` set for a whole number from 0 (inline mode) to MAXIMUM_WORKER_COUNT; else refused.
+	bool ParseWorkerCount(const char* text, u32& workerCount)
+	{
+		char* end = nullptr;
+		const long value = std::strtol(text, &end, 10);
+
+		if (end == text || *end != '\0' || value < 0 || value > static_cast<long>(MAXIMUM_WORKER_COUNT))
+		{
+			return false;
+		}
+
+		workerCount = static_cast<u32>(value);
+
+		return true;
+	}
 } // namespace
 
 int main(int argc, char** argv)
 {
-	const u32 workerCount = argc > 1 ? static_cast<u32>(std::atoi(argv[1])) : DEFAULT_WORKER_COUNT;
+	u32 workerCount = DEFAULT_WORKER_COUNT;
+
+	if (argc > 1 && !ParseWorkerCount(argv[1], workerCount))
+	{
+		std::printf("usage: engine_jobs_burst_bench [workers 0 to %u] [rounds above 0]\n", MAXIMUM_WORKER_COUNT);
+
+		return 1;
+	}
+
 	const int requestedRoundCount = argc > 2 ? std::atoi(argv[2]) : static_cast<int>(DEFAULT_ROUND_COUNT);
 
 	if (requestedRoundCount <= 0)

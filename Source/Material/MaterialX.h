@@ -113,6 +113,8 @@ namespace material
 	);
 
 	// The value of input `input` of node `node` in `description`: the stored value, else the catalogue default.
+	// With several stored values for one input the last wins (the order BuildGraph applies them in);
+	// zero for a node, type or input that does not exist.
 	Vec4 EffectiveValue(const MaterialDescription& description, const NodeCatalog& catalogue, u32 node, u32 input);
 
 	// True when both describe the same graph: same node kinds in the same order, same links, same effective values in every

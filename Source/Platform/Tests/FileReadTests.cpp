@@ -191,6 +191,41 @@ TEST_CASE("ReadWholeFile reads an empty file and a file larger than one read chu
 	CHECK(readBack == big);
 }
 
+TEST_CASE("ReadWholeFile refuses a file above the maximum before reading it and leaves the buffer empty")
+{
+	constexpr u64 FILE_BYTES = 100;
+	ReadTestFolder folder(NON_ASCII_FOLDER_NAME);
+	const std::string path = folder.FileUTF8("limited.bin");
+	const std::string content(FILE_BYTES, 'x');
+	REQUIRE(platform::WriteFileAtomically(path.c_str(), std::string_view(content)) == platform::PlatformStatus::OK);
+
+	// One byte over the limit is refused, exactly the limit is read.
+	std::string text = "stale";
+	CHECK(platform::ReadWholeFile(path.c_str(), text, FILE_BYTES - 1) == platform::PlatformStatus::OUT_OF_MEMORY);
+	CHECK(text.empty());
+	CHECK(platform::ReadWholeFile(path.c_str(), text, FILE_BYTES) == platform::PlatformStatus::OK);
+	CHECK(text == content);
+
+	std::vector<u8> bytes = { 1 };
+	CHECK(platform::ReadWholeFile(path.c_str(), bytes, FILE_BYTES - 1) == platform::PlatformStatus::OUT_OF_MEMORY);
+	CHECK(bytes.empty());
+	CHECK(platform::ReadWholeFile(path.c_str(), bytes, FILE_BYTES) == platform::PlatformStatus::OK);
+	CHECK(bytes.size() == FILE_BYTES);
+
+	core::Array<u8> array(core::HeapAllocator());
+	CHECK(platform::ReadWholeFile(path.c_str(), array, FILE_BYTES - 1) == platform::PlatformStatus::OUT_OF_MEMORY);
+	CHECK(array.m_Count == 0);
+	CHECK(platform::TryReadWholeFile(path.c_str(), array, FILE_BYTES));
+	CHECK(array.m_Count == FILE_BYTES);
+	CHECK_FALSE(platform::TryReadWholeFile(path.c_str(), array, 0));
+
+	// A limit of 0 still reads an empty file.
+	const std::string emptyPath = folder.FileUTF8("empty_limited.bin");
+	REQUIRE(platform::WriteFileAtomically(emptyPath.c_str(), std::string_view()) == platform::PlatformStatus::OK);
+	CHECK(platform::ReadWholeFile(emptyPath.c_str(), text, 0) == platform::PlatformStatus::OK);
+	CHECK(text.empty());
+}
+
 TEST_CASE("ReadWholeFile reports a missing file, a folder and a bad path, and leaves the buffer empty")
 {
 	ReadTestFolder folder(NON_ASCII_FOLDER_NAME);
@@ -210,6 +245,25 @@ TEST_CASE("ReadWholeFile reports a missing file, a folder and a bad path, and le
 }
 
 #if PLATFORM_HAS_LINUX_KERNEL
+TEST_CASE("ReadWholeFile reads a /proc file that reports size 0 (Linux)")
+{
+	// The kernel makes this content on read; seeking to its end reports 0 bytes.
+	std::string text;
+	CHECK(platform::ReadWholeFile("/proc/self/status", text) == platform::PlatformStatus::OK);
+	CHECK(text.rfind("Name:", 0) == 0);
+}
+
+TEST_CASE("ReadWholeFile refuses a stream of unknown size once it passes the maximum (Linux)")
+{
+	// /proc files report size 0, so this goes through the chunked path.
+	constexpr u64 TOO_SMALL_FOR_STATUS_FILE = 1;
+	const char* statusPath = "/proc/self/status";
+	std::string text = "stale";
+	const platform::PlatformStatus status = platform::ReadWholeFile(statusPath, text, TOO_SMALL_FOR_STATUS_FILE);
+	CHECK(status == platform::PlatformStatus::OUT_OF_MEMORY);
+	CHECK(text.empty());
+}
+
 TEST_CASE("ReadWholeFile grows an array geometrically while reading a pipe (Linux)")
 {
 	ReadTestFolder folder("prismlab_read_pipe");
@@ -308,6 +362,30 @@ TEST_CASE("ReadWholeFile collects the pieces of a content:// handler")
 	core::Array<u8> array(core::HeapAllocator());
 	CHECK(platform::ReadWholeFile(TEST_CONTENT_URI, array) == platform::PlatformStatus::OK);
 	CHECK(std::string(array.begin(), array.end()) == mock.m_Content);
+}
+
+TEST_CASE("ReadWholeFile refuses a content:// handler's content above the maximum")
+{
+	const ReadHandlerRestore restore;
+	MockContent mock;
+	mock.m_Content.assign(MOCK_CONTENT_BYTES, 'y');
+	const platform::ContentURIHandler handler
+	{
+		.m_Read = ReadMockContent,
+		.m_UserData = &mock,
+	};
+
+	platform::SetContentURIHandler(handler);
+
+	std::string text = "stale";
+	CHECK(platform::ReadWholeFile(TEST_CONTENT_URI, text, MOCK_CONTENT_BYTES - 1) == platform::PlatformStatus::OUT_OF_MEMORY);
+	CHECK(text.empty());
+	CHECK(platform::ReadWholeFile(TEST_CONTENT_URI, text, MOCK_CONTENT_BYTES) == platform::PlatformStatus::OK);
+	CHECK(text == mock.m_Content);
+
+	core::Array<u8> array(core::HeapAllocator());
+	CHECK(platform::ReadWholeFile(TEST_CONTENT_URI, array, MOCK_CONTENT_BYTES - 1) == platform::PlatformStatus::OUT_OF_MEMORY);
+	CHECK(array.m_Count == 0);
 }
 
 TEST_CASE("ReadWholeFile passes on a content:// handler's error and leaves the buffer empty")

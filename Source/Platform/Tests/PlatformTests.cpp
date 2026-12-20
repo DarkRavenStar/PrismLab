@@ -199,6 +199,23 @@ TEST_CASE("asset paths: accepted and rejected forms")
 	CHECK_FALSE(platform::IsValidAssetPath("a\\b"));
 	CHECK_FALSE(platform::IsValidAssetPath("C:/windows"));
 	CHECK_FALSE(platform::IsValidAssetPath("tab\there"));
+
+	// The length limit counts every byte of the path, separators included (1024 bytes in all).
+	constexpr u32 MAXIMUM_PATH_BYTES = 1024;
+	CHECK(platform::IsValidAssetPath(std::string(MAXIMUM_PATH_BYTES, 'a').c_str()));
+	CHECK_FALSE(platform::IsValidAssetPath(std::string(MAXIMUM_PATH_BYTES + 1, 'a').c_str()));
+
+	std::string separated;
+
+	while (separated.size() < MAXIMUM_PATH_BYTES)
+	{
+		separated += "a/";
+	}
+
+	// "a/a/.../a/a/" is 1024 bytes and ends in a separator; dropping the last one leaves a valid 1023-byte path.
+	separated.pop_back();
+	CHECK(platform::IsValidAssetPath(separated.c_str()));
+	CHECK_FALSE(platform::IsValidAssetPath((separated + "/a").c_str()));
 }
 
 TEST_CASE("asset paths: join adds exactly one separator and checks the capacity")
@@ -888,12 +905,34 @@ TEST_CASE("thread names (Windows): a long name is cut between characters")
 
 TEST_CASE("trace markers (desktop): callable from any thread, no tracer needed")
 {
-	platform::TraceBegin("platform_test_section");
-	platform::TraceBeginAsync("platform_test_async", 1);
-	platform::TraceCounter("platform_test_counter", 42);
-	platform::TraceEndAsync("platform_test_async", 1);
-	platform::TraceEnd();
-	CHECK(true); // reaching here is the test: the markers must not crash or hang without a tracer
+	// The markers have no result to check: what can fail is a crash or a hang, so every thread must come back from
+	// them.
+	constexpr u32 TRACE_THREAD_COUNT = 4;
+	std::atomic<u32> finishedCount{ 0 };
+	std::vector<std::thread> workers;
+
+	for (u32 i = 0; i < TRACE_THREAD_COUNT; ++i)
+	{
+		workers.emplace_back
+		(
+			[&finishedCount]
+			{
+				platform::TraceBegin("platform_test_section");
+				platform::TraceBeginAsync("platform_test_async", 1);
+				platform::TraceCounter("platform_test_counter", 42);
+				platform::TraceEndAsync("platform_test_async", 1);
+				platform::TraceEnd();
+				finishedCount.fetch_add(1);
+			}
+		);
+	}
+
+	for (std::thread& worker : workers)
+	{
+		worker.join();
+	}
+
+	CHECK(finishedCount.load() == TRACE_THREAD_COUNT);
 }
 
 #endif // !PLATFORM_IS_MOBILE

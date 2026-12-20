@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 #include "Material/MaterialXDocument.h"
 #include "Material/MaterialXMapping.h"
@@ -333,8 +334,10 @@ namespace
 			);
 		}
 
-		const u32 slot =
-			static_cast<u32>(std::clamp(std::lround(slotValue), 0l, static_cast<long>(TEXTURE_SLOT_COUNT_LIMIT - 1)));
+		// clamped as a float first: lround of NaN or of a value beyond long is unspecified
+		constexpr f32 LAST_SLOT = static_cast<f32>(TEXTURE_SLOT_COUNT_LIMIT - 1);
+		const f32 clampedSlot = std::isfinite(slotValue) ? std::clamp(slotValue, 0.0f, LAST_SLOT) : 0.0f;
+		const u32 slot = static_cast<u32>(std::lround(clampedSlot));
 
 		const bool isScaleLinked = IncomingLink(writer, node, IMAGE_SCALE_INPUT) != NO_LINK;
 		const f32 scale = material::EffectiveValue(writer.m_Description, writer.m_Catalogue, node, IMAGE_SCALE_INPUT).x;
@@ -439,19 +442,19 @@ namespace
 
 	void WriteFresnelNode(Writer& writer, u32 node, const material::mtlx::NodeTypeMapping& mapping, u32 nodeType)
 	{
-		const u32 firstOutput = writer.m_Catalogue.m_InputBegin[nodeType];
+		const u32 firstInput = writer.m_Catalogue.m_InputBegin[nodeType];
 		const std::string normalName = writer.m_Names[node] + material::mtlx::HELPER_MARK + "attr_normal";
 		const std::string viewName = writer.m_Names[node] + material::mtlx::HELPER_MARK + "attr_view";
 		EmitConversions(writer, node);
 
 		if (IncomingLink(writer, node, 1) == NO_LINK)
 		{
-			EmitAttributeHelper(writer, normalName, writer.m_Catalogue.m_Sockets.m_Attribute[firstOutput + 1]);
+			EmitAttributeHelper(writer, normalName, writer.m_Catalogue.m_Sockets.m_Attribute[firstInput + 1]);
 		}
 
 		if (IncomingLink(writer, node, 2) == NO_LINK)
 		{
-			EmitAttributeHelper(writer, viewName, writer.m_Catalogue.m_Sockets.m_Attribute[firstOutput + 2]);
+			EmitAttributeHelper(writer, viewName, writer.m_Catalogue.m_Sockets.m_Attribute[firstInput + 2]);
 		}
 
 		const u32 element = OpenNode(writer, node, mapping.m_Category, mapping.m_Type);
@@ -723,6 +726,59 @@ namespace
 
 		return true;
 	}
+
+	// The importer rejects "nan" and "inf", so a non-finite typed value would write a file PrismLab cannot read back.
+	// NaN becomes 0 and an infinity the largest float; each one is reported.
+	void ReplaceNonFiniteComponent(f32& component, const material::DescriptionValue& value, material::Report& report)
+	{
+		if (std::isfinite(component))
+		{
+			return;
+		}
+
+		const f32 largest = std::numeric_limits<f32>::max();
+		component = std::isnan(component) ? 0.0f : std::copysign(largest, component);
+
+		report.Add
+		(
+			material::Severity::WARNING,
+			"MaterialX export: input " + std::to_string(value.m_Input) + " of node " +
+				std::to_string(value.m_Node) +
+				" holds a value that is NaN or infinite; " +
+				"it is written as " + material::mtlx::FormatFloat(component)
+		);
+	}
+
+	void ReplaceNonFiniteValues(material::MaterialDescription& description, material::Report& report)
+	{
+		for (material::DescriptionValue& value : description.m_Values)
+		{
+			f32* const components[] = { &value.m_Value.x, &value.m_Value.y, &value.m_Value.z, &value.m_Value.w };
+
+			for (f32* component : components)
+			{
+				ReplaceNonFiniteComponent(*component, value, report);
+			}
+		}
+	}
+
+	bool HasNonFiniteValue(const material::MaterialDescription& description)
+	{
+		return std::any_of
+		(
+			description.m_Values.begin(),
+			description.m_Values.end(),
+			[](const material::DescriptionValue& value)
+			{
+				const bool isXFinite = std::isfinite(value.m_Value.x);
+				const bool isYFinite = std::isfinite(value.m_Value.y);
+				const bool isZFinite = std::isfinite(value.m_Value.z);
+				const bool isWFinite = std::isfinite(value.m_Value.w);
+
+				return !(isXFinite && isYFinite && isZFinite && isWFinite);
+			}
+		);
+	}
 } // namespace
 
 namespace material
@@ -744,9 +800,19 @@ namespace material
 			return false;
 		}
 
+		// a copy only when a value has to change; the writer keeps a reference to the one it is given
+		material::MaterialDescription finiteDescription;
+		const bool hasNonFinite = HasNonFiniteValue(description);
+
+		if (hasNonFinite)
+		{
+			finiteDescription = description;
+			ReplaceNonFiniteValues(finiteDescription, report);
+		}
+
 		Writer writer
 		{
-			.m_Description = description,
+			.m_Description = hasNonFinite ? finiteDescription : description,
 			.m_Catalogue = catalogue,
 			.m_Report = report,
 			.m_Document = material::mtlx::MakeDocument(),

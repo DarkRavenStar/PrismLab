@@ -197,11 +197,24 @@ namespace core
 		if (mark.m_End == StackEnd::FRONT)
 		{
 			CORE_ASSERT(mark.m_Size <= stack.m_FrontSize);
+
+			if (mark.m_Size > stack.m_FrontSize)
+			{
+				// a mark above the current size would claim bytes nobody allocated; refuse it in release builds too
+				return;
+			}
+
 			stack.m_FrontSize = mark.m_Size;
 		}
 		else
 		{
 			CORE_ASSERT(mark.m_Size <= stack.m_BackSize);
+
+			if (mark.m_Size > stack.m_BackSize)
+			{
+				return; // same as the front end above
+			}
+
 			stack.m_BackSize = mark.m_Size;
 
 			// Blocks that began at or after the mark are gone with it.

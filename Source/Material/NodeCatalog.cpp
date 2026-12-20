@@ -205,6 +205,22 @@ namespace
 		return true;
 	}
 
+	// True when every output names the same op as the first (EXTRACT outputs differ only in their immediate).
+	// The shape check and the attribute/builtin immediate are read from the first output alone,
+	// so a later output with another op would be accepted without being checked.
+	static bool AreOutputOpsAlike(const std::vector<material::OpRecord>& ops)
+	{
+		for (size_t i = 1; i < ops.size(); ++i)
+		{
+			if (ops[i].m_Op != ops[0].m_Op)
+			{
+				return false;
+			}
+		}
+
+		return true;
+	}
+
 	// One op for the node, or one per output (`ops: [...]`). False (with an error) when the record names neither.
 	static bool ResolveNodeOps(
 		const material::NodeRecord& record,
@@ -220,6 +236,13 @@ namespace
 			if (ops.size() != outputCount)
 			{
 				ReportRecordError(errors, record, "`ops` needs one op per output");
+
+				return false;
+			}
+
+			if (!AreOutputOpsAlike(ops))
+			{
+				ReportRecordError(errors, record, "`ops` must use one op for every output (only EXTRACT components differ)");
 
 				return false;
 			}

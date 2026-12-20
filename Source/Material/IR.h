@@ -216,7 +216,7 @@ namespace material
 	// Appends one instruction; returns its value id.
 	u32 AppendInstruction(IR& ir, Op op, ValueType type, std::initializer_list<u32> arguments, u32 immediate, SourceRef source);
 
-	// Appends an instruction and returns its value ID; argumentCount is stored in 8 bits.
+	// Appends an instruction and returns its value ID; argumentCount is stored in 8 bits, so it must be at most 255.
 	u32 EmitArgs(IR& ir, Op op, ValueType type, const u32* arguments, u32 argumentCount, u32 immediate, SourceRef source);
 
 	// Stable text form (golden tests, the term inspector's "show IR"): one line per instruction,

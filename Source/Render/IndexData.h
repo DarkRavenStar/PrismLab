@@ -86,20 +86,30 @@ namespace render
 		return bytes;
 	}
 
+	// True when every index is below the 16-bit restart value, so it can be stored in 16 bits.
+	[[nodiscard]] inline bool AreIndicesBelowRestart(std::span<const u32> indices)
+	{
+		for (const u32 index : indices)
+		{
+			if (index >= RESTART_INDEX_16_BIT)
+			{
+				return false;
+			}
+		}
+
+		return true;
+	}
+
 	// The same bytes as the vector version, into `bytes` (an array of the caller's allocator, replaced). False when an index
 	// does not fit the 16-bit layout or when the allocator is out of memory; the array is then unchanged. Every byte of the
 	// first `count` is written.
 	[[nodiscard]] inline bool TryPackIndices(std::span<const u32> indices, IndexType type, core::Array<u8>& bytes)
 	{
-		if (type == IndexType::UINT16)
+		const bool isRangeValid = type != IndexType::UINT16 || AreIndicesBelowRestart(indices);
+
+		if (!isRangeValid)
 		{
-			for (const u32 index : indices)
-			{
-				if (index >= RESTART_INDEX_16_BIT)
-				{
-					return false;
-				}
-			}
+			return false;
 		}
 
 		if (!core::SetCount(bytes, indices.size() * IndexBytes(type)))

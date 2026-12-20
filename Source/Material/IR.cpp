@@ -6,6 +6,8 @@
 #include <algorithm>
 #include <cstdio>
 
+#include "Core/Assert.h"
+
 namespace
 {
 	// Fills one place per slot (places.size() == ir.m_Parameters.size()) in the places' own memory: m_ComponentCount first
@@ -261,6 +263,7 @@ namespace material
 
 	u32 EmitArgs(IR& ir, Op op, ValueType type, const u32* args, u32 argCount, u32 immediate, SourceRef source)
 	{
+		CORE_ASSERT(argCount <= 0xffu); // the count is stored in 8 bits
 		const u32 id = ir.Count();
 		ir.m_Op.push_back(op);
 		ir.m_Type.push_back(type);

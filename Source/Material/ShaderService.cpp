@@ -139,11 +139,12 @@ namespace
 			const size_t length = std::wcslen(entry);
 			std::wstring text(entry, length);
 
-			const bool isPathEntry = length > 5 && _wcsnicmp(entry, L"PATH=", 5) == 0;
+			// an empty "PATH=" is the PATH entry too
+			const bool isPathEntry = length >= 5 && _wcsnicmp(entry, L"PATH=", 5) == 0;
 
 			if (!isPathWritten && isPathEntry)
 			{
-				text = L"PATH=" + wideFolder + L";" + (entry + 5);
+				text = L"PATH=" + wideFolder + (length > 5 ? L";" + std::wstring(entry + 5) : std::wstring());
 				isPathWritten = true;
 			}
 
@@ -777,11 +778,17 @@ namespace
 			CompileWithDXCProcess(service, job, files, outcome, compileStart);
 		}
 
-		std::error_code ec;
-		fs::remove(files.m_Source, ec);
-		fs::remove(files.m_Output, ec);
-		fs::remove(files.m_ErrorLog, ec);
-		fs::remove(files.m_ConsoleLog, ec);
+		// only the child-process path writes files; the in-process and glslang paths and the early failures write none
+		const bool hasUsedFiles = !service.m_Library && !service.m_DXCPath.empty() && !service.m_WorkDirectory.empty();
+
+		if (hasUsedFiles)
+		{
+			std::error_code ec;
+			fs::remove(files.m_Source, ec);
+			fs::remove(files.m_Output, ec);
+			fs::remove(files.m_ErrorLog, ec);
+			fs::remove(files.m_ConsoleLog, ec);
+		}
 
 		if (outcome.m_IsOk)
 		{

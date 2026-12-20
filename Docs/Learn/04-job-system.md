@@ -75,8 +75,8 @@ A `Submit` lambda is copied into the 40-byte payload, so it must be small and tr
 - [`JobSystem`](../../Source/Jobs/JobSystem.h#L327) is the record (public fields, free functions); [`Submit`](../../Source/Jobs/JobSystem.h#L474) erases a lambda into a `Job`.
 - [`SubmitBlocking`](../../Source/Jobs/JobSystem.h#L487) runs long blocking work (a shader compiler child process, a file read) on its own two threads, so it never occupies a worker.
   The shader service uses it: [ShaderService.cpp](../../Source/Material/ShaderService.cpp#L1185).
-- [`Wait`](../../Source/Jobs/JobSystem.h#L531) is declared here; its body is [`jobs::Wait`](../../Source/Jobs/JobSystem.cpp#L1964).
-- [`ParallelFor`](../../Source/Jobs/JobSystem.h#L566) wraps [`ParallelForErased`](../../Source/Jobs/JobSystem.cpp#L2890).
+- [`Wait`](../../Source/Jobs/JobSystem.h#L531) is declared here; its body is [`jobs::Wait`](../../Source/Jobs/JobSystem.cpp#L1989).
+- [`ParallelFor`](../../Source/Jobs/JobSystem.h#L566) wraps [`ParallelForErased`](../../Source/Jobs/JobSystem.cpp#L2915).
 - [`IsolationScope`](../../Source/Jobs/JobSystem.h#L651) lets a thread that holds a lock wait without running unrelated jobs, which could try to take the same lock.
 
 ### The queues
@@ -84,9 +84,9 @@ A `Submit` lambda is copied into the 40-byte payload, so it must be small and tr
 The default queue is a lock-free Chase-Lev deque ([`ChaseLevPush`](../../Source/Jobs/JobSystem.cpp#L403), [`ChaseLevPop`](../../Source/Jobs/JobSystem.cpp#L434), [`ChaseLevSteal`](../../Source/Jobs/JobSystem.cpp#L486)).
 The owner's push is a slot write and one release store; a thief claims a job with a compare-and-swap on the front index.
 A spin-locked ring and a single shared ring are the other variants, kept so the benchmarks can compare them.
-[`TryPopJob`](../../Source/Jobs/JobSystem.cpp#L1807) is the order a thread tries things: its own deque, then the shared overflow list, then a steal from a random victim.
+[`TryPopJob`](../../Source/Jobs/JobSystem.cpp#L1834) is the order a thread tries things: its own deque, then the shared overflow list, then a steal from a random victim.
 A full ring puts the jobs that did not fit in an overflow list instead of running them on the submitter.
-[`WorkerMain`](../../Source/Jobs/JobSystem.cpp#L2192) is the loop of a worker; [`RunJob`](../../Source/Jobs/JobSystem.cpp#L1441) runs one and counts the counter down.
+[`WorkerMain`](../../Source/Jobs/JobSystem.cpp#L2217) is the loop of a worker; [`RunJob`](../../Source/Jobs/JobSystem.cpp#L1468) runs one and counts the counter down.
 
 ### A real use
 

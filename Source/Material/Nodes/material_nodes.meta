@@ -10,7 +10,10 @@
 //   op        IR operation the node lowers to (an enumerator of Material/IR.h Op: add, subtract, multiply, ..., pass_through);
 //             for multi-output nodes `ops` lists one op per output instead (`extract.1`: op extract with immediate 1); op texture: inputs (uv: vec2, scale: float, slot: float)
 //   attr      for op attribute: which shader input (uv, normal, position, view_direction)
-//   hlsl      HLSL function in the prelude (op call), cpu: the matching material::Builtin (evaluated in Material/Compiler.cpp)
+//   hlsl      name of the HLSL function (op call); only checked non-empty:
+//             HLSLBackend.cpp chooses the call text by `cpu` (its BUILTINS table),
+//             so the name here must match the prelude function it emits
+//   cpu       the matching material::Builtin (evaluated in Material/Compiler.cpp)
 //   doc       one line for the library panel
 //   mtlx, mtlx_type, mtlx_form, mtlx_inputs, mtlx_outputs   MaterialX interchange (Material/MaterialX.h): the MaterialX node category and
 //             output type, the code path that writes and reads it (constant, texcoord, geometry, direct, clamp, separate, image,

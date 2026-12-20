@@ -1822,7 +1822,13 @@ namespace
 		char shaderDirectory[512];
 		render::DefaultShaderDirectory(shaderDirectory, sizeof shaderDirectory);
 		constexpr u32 SIZE = 64;
-		core::AllocationTracker tracker{ .m_Parent = core::HeapAllocator(), .m_Name = "viewer", .m_GuardSize = 16 };
+		core::AllocationTracker tracker
+		{
+			.m_Parent = core::HeapAllocator(),
+			.m_Name = "viewer",
+			.m_GuardSize = 16,
+		};
+
 		render::ModelViewer viewer;
 
 		const core::Allocator allocator = core::TrackingAllocator(tracker);
@@ -1850,6 +1856,7 @@ namespace
 			withModel.m_AllocationCount > created.m_AllocationCount,
 			"the model's records come from the viewer's allocator"
 		);
+
 		Check(context, withModel.m_LiveBytes >= created.m_LiveBytes + recordBytes, "the records are live in the tracker");
 		Check(context, core::CheckGuards(tracker) == 0, "no record overran its guard bytes");
 
@@ -1861,6 +1868,7 @@ namespace
 			destroyed.m_LiveBytes == 0 && destroyed.m_LiveCount == 0,
 			"destroying the viewer frees every allocation"
 		);
+
 		Check(context, destroyed.m_FreeCount == destroyed.m_AllocationCount, "every allocation was freed once");
 	}
 

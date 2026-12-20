@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <exception>
 #include <utility>
+#include <vector>
 
 #include "MaterialXCore/Document.h"
 #include "MaterialXFormat/External/PugiXML/pugixml.hpp"
@@ -25,6 +26,10 @@ namespace
 	// a broken file can produce one line per element; the rest is counted
 	constexpr u32 VALIDATION_LINE_LIMIT = 32;
 
+	// The largest .mtlx text read. Real material files are a few hundred kilobytes; the parsed copies (XML tree,
+	// library document, element table) are many times the text, so an unbounded text is an unbounded allocation.
+	constexpr size_t MAX_DOCUMENT_BYTES = 16u * 1024u * 1024u;
+
 	// 1-based line of a byte offset, for parse errors.
 	u32 LineOfOffset(std::string_view text, ptrdiff_t offset)
 	{
@@ -34,27 +39,97 @@ namespace
 			static_cast<u32>(std::count(text.begin(), text.begin() + static_cast<ptrdiff_t>(end), '\n'));
 	}
 
+	// A child element of one parent and its place among its siblings, for finding repeated names.
+	struct NamedChild
+	{
+		std::string_view m_Name;
+		u32 m_Order;
+	};
+
+	// Marks in `isRepeated` (one entry per child, in document order) each child whose name an earlier child has.
+	// Sorts once, so a parent with many children costs n log n, not n squared.
+	// `named` is scratch the caller reuses.
+	void MarkRepeatedNames(
+		const std::vector<pugi::xml_node>& children,
+		std::vector<NamedChild>& named,
+		std::vector<u8>& isRepeated
+	)
+	{
+		named.clear();
+		isRepeated.assign(children.size(), 0);
+
+		for (u32 order = 0; order < children.size(); ++order)
+		{
+			const std::string_view category = children[order].name();
+			const std::string_view name = children[order].attribute("name").value();
+
+			// an xi:include is never imported, so its name does not shadow a later element
+			if (category != "xi:include" && !name.empty())
+			{
+				const NamedChild child
+				{
+					.m_Name = name,
+					.m_Order = order,
+				};
+
+				named.push_back(child);
+			}
+		}
+
+		// ties on the name keep the document order, so the first of equal names is the one that stays
+		std::sort
+		(
+			named.begin(),
+			named.end(),
+			[](const NamedChild& first, const NamedChild& second)
+			{
+				if (first.m_Name != second.m_Name)
+				{
+					return first.m_Name < second.m_Name;
+				}
+
+				return first.m_Order < second.m_Order;
+			}
+		);
+
+		for (size_t i = 1; i < named.size(); ++i)
+		{
+			if (named[i].m_Name == named[i - 1].m_Name)
+			{
+				isRepeated[named[i].m_Order] = 1;
+			}
+		}
+	}
+
 	// The library skips some elements without a message (MaterialXFormat/XmlIo.cpp, elementFromXml): a child whose name an
 	// earlier sibling already has, and xi:include. This walk over the parsed XML reports each of them.
 	void ReportSkippedElements(const pugi::xml_node& root, material::Report& report)
 	{
 		std::vector<pugi::xml_node> stack{ root };
-		// the names seen among the children of the current element, sorted; reused for every element
-		std::vector<std::string_view> names;
+		// the element children of the current element, and the scratch of the name check; reused for every element
+		std::vector<pugi::xml_node> children;
+		std::vector<NamedChild> named;
+		std::vector<u8> isRepeated;
 
 		while (!stack.empty())
 		{
 			const pugi::xml_node node = stack.back();
 			stack.pop_back();
-			names.clear();
+			children.clear();
 
 			for (const pugi::xml_node& child : node.children())
 			{
-				if (child.type() != pugi::node_element)
+				if (child.type() == pugi::node_element)
 				{
-					continue;
+					children.push_back(child);
 				}
+			}
 
+			MarkRepeatedNames(children, named, isRepeated);
+
+			for (u32 order = 0; order < children.size(); ++order)
+			{
+				const pugi::xml_node& child = children[order];
 				const std::string_view category = child.name();
 				const std::string_view name = child.attribute("name").value();
 
@@ -70,14 +145,7 @@ namespace
 					continue;
 				}
 
-				const auto place = std::lower_bound(names.begin(), names.end(), name);
-				const bool isRepeated = place != names.end() && *place == name;
-
-				if (!name.empty() && !isRepeated)
-				{
-					names.insert(place, name);
-				}
-				else if (!name.empty())
+				if (isRepeated[order])
 				{
 					report.Add
 					(
@@ -128,6 +196,31 @@ namespace
 		}
 	}
 
+	// The standard definitions parsed once and shared: every read and write validates against them,
+	// and a batch does so from several threads.
+	// The library only reads a document it is given to import (importLibrary takes a const
+	// pointer), so concurrent readers are safe. A parse that throws leaves the static unset and is tried again.
+	const mx::ConstDocumentPtr& StandardDefinitions()
+	{
+		static const mx::ConstDocumentPtr definitions = []() -> mx::ConstDocumentPtr
+		{
+			const mx::DocumentPtr parsed = mx::createDocument();
+			mx::XmlReadOptions options;
+			options.readXIncludeFunction = nullptr;
+			mx::readFromXmlBuffer
+			(
+				parsed,
+				reinterpret_cast<const char*>(MATERIALX_STANDARD_DEFINITIONS),
+				mx::FileSearchPath(),
+				&options
+			);
+
+			return parsed;
+		}();
+
+		return definitions;
+	}
+
 	// Validates `document` the way a MaterialX tool with the standard library loaded would: on a copy that also holds the
 	// standard definitions (stdlib_defs.mtlx, compiled in by Source/Material/CMakeLists.txt), so standard nodes are checked
 	// against their nodedefs and names such as the geometric property Nworld resolve. The copy keeps the definitions out of
@@ -139,19 +232,8 @@ namespace
 		material::Report& report
 	)
 	{
-		const mx::DocumentPtr definitions = mx::createDocument();
-		mx::XmlReadOptions options;
-		options.readXIncludeFunction = nullptr;
-		mx::readFromXmlBuffer
-		(
-			definitions,
-			reinterpret_cast<const char*>(MATERIALX_STANDARD_DEFINITIONS),
-			mx::FileSearchPath(),
-			&options
-		);
-
 		const mx::DocumentPtr checked = document->copy();
-		checked->importLibrary(definitions);
+		checked->importLibrary(StandardDefinitions());
 		std::string message;
 
 		if (!checked->validate(&message))
@@ -250,6 +332,18 @@ namespace material::mtlx
 	bool ReadDocument(std::string_view text, Document& document, Report& report)
 	{
 		document = Document{};
+
+		if (text.size() > MAX_DOCUMENT_BYTES)
+		{
+			report.Add
+			(
+				Severity::ERROR,
+				"MaterialX import: the file is " + std::to_string(text.size()) + " bytes, over the limit of " +
+					std::to_string(MAX_DOCUMENT_BYTES) + " bytes"
+			);
+
+			return false;
+		}
 
 		try
 		{

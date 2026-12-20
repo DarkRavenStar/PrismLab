@@ -110,7 +110,10 @@ namespace core
 	// Returns uninitialised memory, or nullptr on failure; alignment must be a power of two.
 	[[nodiscard]] inline void* Allocate(Allocator allocator, u64 size, u64 alignment = MALLOC_ALIGNMENT)
 	{
-		return allocator.m_Functions->m_Allocate(allocator.m_Context, size, alignment);
+		// a named local, so a breakpoint can show the block before it is returned
+		void* memory = allocator.m_Functions->m_Allocate(allocator.m_Context, size, alignment);
+
+		return memory;
 	}
 
 	// Like Allocate, but every byte is zero. Uses the allocator's zeroed entry when it has one, otherwise memsets.
@@ -140,7 +143,10 @@ namespace core
 		u64 alignment = MALLOC_ALIGNMENT
 	)
 	{
-		return allocator.m_Functions->m_Resize(allocator.m_Context, memory, oldSize, newSize, alignment);
+		const AllocatorFunctions& functions = *allocator.m_Functions;
+		const bool didResize = functions.m_Resize(allocator.m_Context, memory, oldSize, newSize, alignment);
+
+		return didResize;
 	}
 
 	// Pass the block's current size and alignment; nullptr is accepted.

@@ -146,7 +146,9 @@ namespace render
 			, m_LodErrors(allocator)
 			, m_Draws(allocator)
 			, m_Materials(allocator)
-			, m_ModelTextures(allocator) {}
+			, m_ModelTextures(allocator)
+		{
+		}
 
 		// where the arrays below get their memory (CreateModelViewer's `allocator`); declared first: they are built from it
 		core::Allocator m_Allocator{};

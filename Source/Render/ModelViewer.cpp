@@ -1270,7 +1270,7 @@ namespace render
 
 		if (!isPacked)
 		{
-			CORE_LOG_ERROR("model viewer: an index does not fit the 16-bit index buffer, or the index bytes could not be allocated; the mesh is not uploaded");
+			CORE_LOG_ERROR("model viewer: indices do not fit 16 bits or the bytes cannot be allocated; mesh not uploaded");
 		}
 
 		isUploaded = isPacked &&
@@ -1477,11 +1477,10 @@ namespace render
 
 		// V3: the UVs are stored as half floats; say so when a widely tiled model would show it.
 		const f32 uvErrorTexels = WorstHalfUVErrorInTexels(model);
-		const f64 uvErrorForLog = uvErrorTexels;
 
 		if (uvErrorTexels > render::HALF_UV_WARNING_TEXELS)
 		{
-			CORE_LOG_WARNING("render: half-float UVs are off by up to %.2f texels of the largest texture", uvErrorForLog);
+			CORE_LOG_WARNING("render: half-float UVs are off by up to %.2f texels", static_cast<f64>(uvErrorTexels));
 		}
 
 		// The build-time buffers live on the call's allocator, the viewer's own arrays on the viewer's.

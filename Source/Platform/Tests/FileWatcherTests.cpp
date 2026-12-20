@@ -108,10 +108,11 @@ namespace
 		void WriteFile(const char* relativePath, const std::string& contents) const
 		{
 			const std::filesystem::path full = m_Path / relativePath;
-			std::FILE* file = std::fopen(full.string().c_str(), "wb");
-			REQUIRE(file != nullptr);
-			std::fwrite(contents.data(), 1, contents.size(), file);
-			std::fclose(file);
+			// A path-based stream opens the wide path on Windows; `full.string()` would be read in the ANSI code
+			// page.
+			std::ofstream file(full, std::ios::binary);
+			REQUIRE(file.is_open());
+			file.write(contents.data(), static_cast<std::streamsize>(contents.size()));
 		}
 
 		void PollOnce()
@@ -402,7 +403,11 @@ TEST_CASE("file watcher: a folder moved out of the root during a queue overflow 
 	std::FILE* file = std::fopen((outside / "inside.txt").string().c_str(), "wb");
 	REQUIRE(file != nullptr);
 	std::fclose(file);
-	folder.PollQuietly();
+	// Events reach the watcher in the order they happen, so once this later change in the root has arrived, an event
+	// of the
+	// moved folder would have arrived before it: the absence below is proven, not just unseen for a quiet period.
+	folder.WriteFile("sentinel.txt", "x");
+	CHECK(folder.WaitFor(platform::FileChangeType::ADDED, "sentinel.txt"));
 	CHECK_FALSE(folder.HasSeenPath("moved/inside.txt"));
 	std::filesystem::remove_all(outside, ignored);
 }

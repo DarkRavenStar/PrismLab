@@ -1,6 +1,7 @@
 // Source/Core/Tests/FlatMapTests.cpp
 // Adversarial coverage for collisions, ownership and refused capacity requests.
 
+#include <unordered_map>
 #include <utility>
 
 #include "doctest/doctest.h"
@@ -19,6 +20,102 @@ namespace
 	};
 
 	using Map = core::FlatMap<u32, u32, CollidingHash>;
+
+	// A seeded operation stream compared step by step with std::unordered_map as the reference.
+	template <typename MapType>
+	void RunReferenceStream(u64 seed)
+	{
+		constexpr u32 OPERATION_COUNT = 20000;
+		// few keys against many operations: repeated inserts, growth across several thresholds and many hits
+		constexpr u32 KEY_RANGE = 700;
+		constexpr u32 RESERVE_RANGE = 1500;
+		// the 64-bit linear congruential generator constants of Knuth's MMIX
+		constexpr u64 GENERATOR_MULTIPLIER = 6364136223846793005ull;
+		constexpr u64 GENERATOR_INCREMENT = 1442695040888963407ull;
+		constexpr u32 GENERATOR_SHIFT = 33;
+		// cumulative percentages of the operation mix
+		constexpr u32 INSERT_UNTIL = 55;
+		constexpr u32 FIND_UNTIL = 80;
+		constexpr u32 RESERVE_UNTIL = 86;
+		constexpr u32 CLEAR_UNTIL = 88;
+		constexpr u32 COPY_UNTIL = 94;
+
+		u64 state = seed;
+		auto next = [&state]()
+		{
+			state = state * GENERATOR_MULTIPLIER + GENERATOR_INCREMENT;
+
+			return static_cast<u32>(state >> GENERATOR_SHIFT);
+		};
+
+		MapType map;
+		std::unordered_map<u32, u32> reference;
+
+		for (u32 step = 0; step < OPERATION_COUNT; ++step)
+		{
+			const u32 operation = next() % 100;
+			const u32 key = next() % KEY_RANGE;
+
+			if (operation < INSERT_UNTIL)
+			{
+				const u32 value = next();
+				bool isNew = false;
+				map.FindOrInsert(key, isNew) = value;
+				CHECK(isNew == (reference.find(key) == reference.end()));
+				reference[key] = value;
+			}
+			else if (operation < FIND_UNTIL)
+			{
+				const auto expected = reference.find(key);
+				const u32* found = map.Find(key);
+				REQUIRE((found != nullptr) == (expected != reference.end()));
+
+				if (found)
+				{
+					CHECK(*found == expected->second);
+				}
+			}
+			else if (operation < RESERVE_UNTIL)
+			{
+				map.Reserve(next() % RESERVE_RANGE);
+			}
+			else if (operation < CLEAR_UNTIL)
+			{
+				map.Clear();
+				reference.clear();
+			}
+			else if (operation < COPY_UNTIL)
+			{
+				// a copy is independent: a write to the original afterwards must not show in the copy
+				MapType copy(map);
+				const u64 sizeAtCopy = copy.Size();
+				map.FindOrInsert(key) = 0;
+				reference[key] = 0;
+				CHECK(copy.Size() == sizeAtCopy);
+			}
+			else
+			{
+				MapType moved(std::move(map));
+				map = std::move(moved);
+			}
+
+			REQUIRE(map.Size() == reference.size());
+		}
+
+		u64 visited = 0;
+		map.ForEach
+		(
+			[&](u32 key, u32 value)
+			{
+				const auto expected = reference.find(key);
+				REQUIRE(expected != reference.end());
+				CHECK(expected->second == value);
+				++visited;
+			}
+		);
+
+		CHECK(visited == reference.size());
+	}
 } // namespace
 
 TEST_CASE("FlatMapCollisionsSurviveGrowthAndCopies")
@@ -75,6 +172,24 @@ TEST_CASE("FlatMapMovedFromMapsCanBeReused")
 	CHECK(moved.Find(7u) == nullptr);
 	moved.FindOrInsert(9u) = 44;
 	CHECK(*moved.Find(9u) == 44);
+}
+
+TEST_CASE("FlatMapMoveAssignedToItselfStaysValid")
+{
+	Map map;
+	map.FindOrInsert(3u) = 30;
+	map.FindOrInsert(4u) = 40;
+	// reached through a reference so the compiler does not warn about a self-move
+	Map& alias = map;
+	map = std::move(alias);
+	CHECK(map.Size() == 2);
+	REQUIRE(map.Find(3u) != nullptr);
+	CHECK(*map.Find(3u) == 30);
+	REQUIRE(map.Find(4u) != nullptr);
+	CHECK(*map.Find(4u) == 40);
+	map.FindOrInsert(5u) = 50;
+	CHECK(map.Size() == 3);
+	CHECK(*map.Find(5u) == 50);
 }
 
 TEST_CASE("FlatMapFindOrInsertSurvivesKeyAliasingItsOwnStorage")
@@ -152,4 +267,13 @@ TEST_CASE("FlatMapWithoutAnAllocatorStillWorks")
 
 	CHECK(map.Size() == 1000);
 	CHECK(*map.Find(u64{ 999 }) == 1000);
+}
+
+TEST_CASE("FlatMapMatchesAReferenceMapOverASeededOperationStream")
+{
+	constexpr u64 FIRST_SEED = 1;
+	constexpr u64 SECOND_SEED = 987654321;
+	RunReferenceStream<core::FlatMap<u32, u32>>(FIRST_SEED);
+	RunReferenceStream<core::FlatMap<u32, u32>>(SECOND_SEED);
+	RunReferenceStream<Map>(FIRST_SEED); // every key collides: the longest probe runs
 }

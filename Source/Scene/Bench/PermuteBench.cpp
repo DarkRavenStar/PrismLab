@@ -17,10 +17,10 @@
 // Free functions over plain vectors; the only class used is jobs::JobSystem.
 
 #include <algorithm>
+#include <charconv>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
-#include <charconv>
 #include <cstring>
 #include <memory>
 #include <system_error>
@@ -325,7 +325,8 @@ namespace
 
 			for (u32 rowsPerChunk : options.m_Chunks)
 			{
-				bool isSame = isSequentialSame; // per chunk size, so a later passing chunk size does not print the failure of an earlier one
+				// per chunk size, so a later passing chunk size does not print the failure of an earlier one
+				bool isSame = isSequentialSame;
 				std::printf("%9u %5u %9u %12.4f |", rowCount, elementBytes, rowsPerChunk, sequentialMs);
 
 				for (size_t workerIndex = 0; workerIndex < options.m_Workers.size(); ++workerIndex)

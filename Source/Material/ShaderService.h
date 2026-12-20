@@ -160,6 +160,8 @@ namespace material
 	u64 ShaderHash(const ShaderService& service, const ShaderRequest& request);
 
 	// Queues a compile (returns at once). A cache hit completes immediately.
+	// With no job system, or when the blocking queue is full (jobs::DEFAULT_BLOCKING_QUEUE_CAPACITY),
+	// the compile runs on the calling thread before this returns: a caller on the UI thread must expect that stall.
 	void SubmitShader(ShaderService& service, const ShaderRequest& request);
 
 	// Copies the whole result, blob and error text included; false (and an empty result) for a key never submitted.

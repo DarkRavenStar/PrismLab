@@ -47,6 +47,33 @@ namespace
 
 	void TestAbortSignalHandler(int) {}
 #endif
+
+	// A folder of its own for the tests that only install the handler.
+	// A crash of another test while the handler is installed then leaves its dump here and not in the shared temp
+	// folder.
+#if PLATFORM_IS_WINDOWS || PLATFORM_HAS_LINUX_KERNEL
+	struct InstallFolder
+	{
+		std::filesystem::path m_Path;
+		std::string m_Text;
+
+		explicit InstallFolder(const char* name)
+		{
+			m_Path = platform_test::MakeUniqueTemporaryFolder(name);
+			std::filesystem::create_directories(m_Path);
+			m_Text = m_Path.generic_string();
+		}
+
+		~InstallFolder()
+		{
+			std::error_code ignored;
+			std::filesystem::remove_all(m_Path, ignored);
+		}
+
+		InstallFolder(const InstallFolder&) = delete;
+		InstallFolder& operator=(const InstallFolder&) = delete;
+	};
+#endif
 #if CRASH_TESTS_RUN
 	struct CrashFolder
 	{
@@ -257,6 +284,9 @@ namespace
 		CHECK(report.rfind("PRISMLAB_CRASH_REPORT 1\n", 0) == 0);
 		CHECK(HasLineStarting(report, "signal " + std::to_string(expectedSignal) + "\n"));
 		CHECK(HasLineStarting(report, std::string("signal_name ") + expectedName + "\n"));
+		// abort() signals its own thread (SI_TKILL, a negative code): the report must show a minus sign, not a huge
+		// number
+		CHECK((expectedSignal != SIGABRT || HasLineStarting(report, "code -")));
 		CHECK(HasLineStarting(report, "pc 0x"));
 		CHECK_FALSE(HasLineStarting(report, "pc 0x0000000000000000\n"));
 		CHECK(HasLineStarting(report, "frame 0 0x"));
@@ -288,10 +318,9 @@ TEST_CASE("crash handler: bad arguments and a missing folder are reported")
 TEST_CASE("crash handler: installing twice is refused and uninstalling frees the slot")
 {
 #if PLATFORM_IS_WINDOWS || PLATFORM_HAS_LINUX_KERNEL
-	const std::filesystem::path folder = std::filesystem::temp_directory_path();
-	const std::string folderText = folder.generic_string();
+	const InstallFolder folder("prismlab_crash_install");
 	platform::CrashHandlerDesc desc;
-	desc.m_OutputDirectory = folderText.c_str();
+	desc.m_OutputDirectory = folder.m_Text.c_str();
 
 	platform::CrashHandler first;
 	REQUIRE(platform::InstallCrashHandler(desc, first) == platform::PlatformStatus::OK);
@@ -320,9 +349,9 @@ TEST_CASE("crash handler: uninstalling restores the Windows CRT handlers")
 	// A mask of zero changes nothing and returns the current flags.
 	const u32 originalAbortBehavior = _set_abort_behavior(0, 0);
 	_set_abort_behavior(_WRITE_ABORT_MSG, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
-	const std::string folder = std::filesystem::temp_directory_path().generic_string();
+	const InstallFolder folder("prismlab_crash_restore");
 	platform::CrashHandlerDesc desc;
-	desc.m_OutputDirectory = folder.c_str();
+	desc.m_OutputDirectory = folder.m_Text.c_str();
 	platform::CrashHandler handler;
 	REQUIRE(platform::InstallCrashHandler(desc, handler) == platform::PlatformStatus::OK);
 	platform::UninstallCrashHandler(handler);
@@ -349,9 +378,9 @@ TEST_CASE("crash handler: a thread gets its own alternate stack back")
 	original.ss_sp = storage.data();
 	original.ss_size = storage.size();
 	REQUIRE(sigaltstack(&original, nullptr) == 0);
-	const std::string folderText = std::filesystem::temp_directory_path().generic_string();
+	const InstallFolder folder("prismlab_crash_stack");
 	platform::CrashHandlerDesc desc;
-	desc.m_OutputDirectory = folderText.c_str();
+	desc.m_OutputDirectory = folder.m_Text.c_str();
 	platform::CrashHandler handler;
 	REQUIRE(platform::InstallCrashHandler(desc, handler) == platform::PlatformStatus::OK);
 	platform::UnregisterThreadFromCrashHandling(handler);
@@ -402,13 +431,13 @@ namespace
 TEST_CASE("crash handler: uninstall keeps the signal stacks another thread still has registered")
 {
 #if PLATFORM_HAS_LINUX_KERNEL
-	const std::string folderText = std::filesystem::temp_directory_path().generic_string();
+	const InstallFolder folder("prismlab_crash_live");
 
 	for (const bool hasLiveWorker : { false, true })
 	{
 		CountingHeap heap;
 		platform::CrashHandlerDesc desc;
-		desc.m_OutputDirectory = folderText.c_str();
+		desc.m_OutputDirectory = folder.m_Text.c_str();
 		desc.m_Allocator = { &heap, &COUNTING_FUNCTIONS };
 		platform::CrashHandler handler;
 		REQUIRE(platform::InstallCrashHandler(desc, handler) == platform::PlatformStatus::OK);

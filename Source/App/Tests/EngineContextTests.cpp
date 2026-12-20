@@ -5,6 +5,7 @@
 // borrower: defaults are empty, what is set arrives unchanged in every copy, and clearing it twice changes nothing and touches no
 // service.
 
+#include <string>
 #include <utility>
 
 #include "doctest/doctest.h"

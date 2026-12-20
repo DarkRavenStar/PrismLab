@@ -278,12 +278,34 @@ namespace material
 		u32 input
 	)
 	{
-		for (const DescriptionValue& value : description.m_Values)
+		// the last of several values for one input wins, as when BuildGraph applies them in order
+		for (auto value = description.m_Values.rbegin(); value != description.m_Values.rend(); ++value)
 		{
-			if (value.m_Node == node && value.m_Input == input)
+			if (value->m_Node == node && value->m_Input == input)
 			{
-				return value.m_Value;
+				return value->m_Value;
 			}
+		}
+
+		// a node, type or input that does not exist has no value: zero, not an out-of-range read
+		const u64 nodeCount = description.m_Nodes.size();
+
+		if (node >= nodeCount)
+		{
+			return {};
+		}
+
+		const u32 type = description.m_Nodes[node].m_Type;
+		const u64 typeCount = catalogue.Count();
+
+		if (type >= typeCount)
+		{
+			return {};
+		}
+
+		if (input >= catalogue.m_InputCount[type])
+		{
+			return {};
 		}
 
 		const u32 nodeType = description.m_Nodes[node].m_Type;

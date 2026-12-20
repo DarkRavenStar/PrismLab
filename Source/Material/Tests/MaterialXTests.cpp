@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -254,6 +255,50 @@ namespace
 			IsNear(a.m_EmissionColor.x, b.m_EmissionColor.x) && IsNear(a.m_EmissionColor.y, b.m_EmissionColor.y) &&
 			IsNear(a.m_EmissionColor.z, b.m_EmissionColor.z) && IsNear(a.m_GeometryOpacity, b.m_GeometryOpacity);
 	}
+
+	// A bare open_pbr_surface whose base_color <input> carries `connection` (its link attributes), followed by `rest`.
+	// The surface comes first so that a reference never depends on the nodegraph being written before it.
+	std::string FileWithBaseColorConnection(const std::string& connection, const std::string& rest)
+	{
+		std::string text = "<materialx version=\"1.39\">";
+		text += "<open_pbr_surface name=\"s\" type=\"surfaceshader\">";
+		text += "<input name=\"base_color\" type=\"color3\" " + connection + " />";
+		text += "</open_pbr_surface>";
+		text += rest;
+		text += "</materialx>";
+
+		return text;
+	}
+
+	// A <nodegraph> holding one color3 constant named `inner` (its value is `color`) and one output named `outputName`.
+	std::string ConstantGraph(
+		const std::string& graphName,
+		const std::string& outputName,
+		const std::string& inner,
+		const std::string& color
+	)
+	{
+		std::string text = "<nodegraph name=\"" + graphName + "\">";
+		text += "<constant name=\"" + inner + "\" type=\"color3\">";
+		text += "<input name=\"value\" type=\"color3\" value=\"" + color + "\" />";
+		text += "</constant>";
+		text += "<output name=\"" + outputName + "\" type=\"color3\" nodename=\"" + inner + "\" />";
+		text += "</nodegraph>";
+
+		return text;
+	}
+
+	// Imports `text` (which must succeed) and returns the node that feeds base_color of its surface, or ~0 when none does.
+	u32 BaseColorSource(const std::string& text, material::MaterialDescription& description, material::Report& report)
+	{
+		const material::ImportOptions options{};
+		const bool isImported = material::ImportMaterialX(text, Catalog(), options, description, report);
+		REQUIRE(isImported);
+		const u32 surface = FindNode(description, "OpenPbrSurface");
+		REQUIRE(surface != 0xffffffffu);
+
+		return LinkedFrom(description, surface, 0);
+	}
 } // namespace
 
 // The library boundary: .mtlx text <-> element table. Escaped attribute values come back decoded and are escaped again on
@@ -324,10 +369,10 @@ TEST_CASE("MaterialXDocumentReadsWritesAndRejects")
 
 	material::Report skippedReport;
 	const char* skipped = "<materialx version=\"1.39\" xmlns:xi=\"http://www.w3.org/2001/XInclude\">"
-						  "<xi:include href=\"C:/secret/other.mtlx\" />"
+						  "<xi:include href=\"other.mtlx\" />"
 						  "<constant name=\"twice\" type=\"float\" /><constant name=\"twice\" type=\"color3\" /></materialx>";
 	REQUIRE(mtlx::ReadDocument(skipped, document, skippedReport));
-	CHECK(HasMessage(skippedReport, material::Severity::WARNING, "xi:include 'C:/secret/other.mtlx' is not followed"));
+	CHECK(HasMessage(skippedReport, material::Severity::WARNING, "xi:include 'other.mtlx' is not followed"));
 
 	CHECK(HasMessage
 	(
@@ -357,6 +402,48 @@ TEST_CASE("MaterialXDocumentReadsWritesAndRejects")
 	CHECK((!mtlx::WriteDocument(twice, written, twiceReport) && twiceReport.Count(material::Severity::ERROR) == 1));
 }
 
+// A parent with many children reports exactly the repeated names,
+// and a text over the size limit is refused before it is parsed.
+TEST_CASE("MaterialXDocumentReportsRepeatedNamesAmongManySiblings")
+{
+	constexpr u32 SIBLING_COUNT = 3000;
+	constexpr u32 REPEAT_STEP = 500; // every REPEAT_STEP-th sibling reuses the name of the one before it
+	std::string text = "<materialx version=\"1.39\">";
+	u32 repeatCount = 0;
+
+	for (u32 i = 0; i < SIBLING_COUNT; ++i)
+	{
+		const bool isRepeat = i > 0 && i % REPEAT_STEP == 0;
+		text += "<constant name=\"c" + std::to_string(isRepeat ? i - 1 : i) + "\" type=\"float\" />";
+		repeatCount += isRepeat ? 1 : 0;
+	}
+
+	text += "</materialx>";
+	mtlx::Document document;
+	material::Report report;
+	REQUIRE(mtlx::ReadDocument(text, document, report));
+
+	u32 warningCount = 0;
+
+	for (const material::Message& message : report.m_Messages)
+	{
+		if (message.m_Severity == material::Severity::WARNING)
+		{
+			CHECK(message.m_Text.find("has the name of an earlier element") != std::string::npos);
+			++warningCount;
+		}
+	}
+
+	CHECK(warningCount == repeatCount);
+	CHECK(document.m_Elements[document.m_Root].m_Children.size() == SIBLING_COUNT - repeatCount);
+
+	const std::string oversized(17u * 1024u * 1024u, ' '); // well past the limit
+	material::Report oversizedReport;
+	const bool isRead = mtlx::ReadDocument(oversized, document, oversizedReport);
+	CHECK((!isRead && oversizedReport.Count(material::Severity::ERROR) == 1));
+	CHECK(HasMessage(oversizedReport, material::Severity::ERROR, "over the limit"));
+}
+
 TEST_CASE("ExportOfSampleMatchesGoldenAndIsWellFormed")
 {
 	const material::MaterialDescription sample = material::MakeSampleDescription(Catalog(), "copper");
@@ -377,6 +464,43 @@ TEST_CASE("ExportOfSampleMatchesGoldenAndIsWellFormed")
 	CHECK(text.find("<prism_fresnel") != std::string::npos);
 	CHECK(text.find("emission_luminance") != std::string::npos);
 	CHECK(MatchesGolden("copper.mtlx", text));
+}
+
+// A typed value that is NaN or infinite is written as a finite one with a WARNING, so the file reads back.
+TEST_CASE("ExportReplacesNonFiniteValuesAndTheFileReadsBack")
+{
+	material::MaterialDescription sample = material::MakeSampleDescription(Catalog(), "copper");
+	REQUIRE(sample.m_Values.size() >= 2);
+	sample.m_Values[0].m_Value.x = std::numeric_limits<f32>::quiet_NaN();
+	sample.m_Values[1].m_Value.x = std::numeric_limits<f32>::infinity();
+	std::string text;
+	material::Report report;
+	REQUIRE(material::ExportMaterialX(sample, Catalog(), text, report));
+	CHECK(report.Count(material::Severity::ERROR) == 0);
+	CHECK(report.Count(material::Severity::WARNING) == 2);
+	CHECK(HasMessage(report, material::Severity::WARNING, "NaN or infinite"));
+
+	material::MaterialDescription again;
+	material::Report readReport;
+	CHECK(material::ImportMaterialX(text, Catalog(), {}, again, readReport));
+	CHECK(readReport.Count(material::Severity::ERROR) == 0);
+}
+
+// The effective value is the last stored one, and an input that does not exist reads zero instead of out of range.
+TEST_CASE("EffectiveValueTakesTheLastStoredValueAndSurvivesBadIndices")
+{
+	material::MaterialDescription description = material::MakeSampleDescription(Catalog(), "copper");
+	REQUIRE(!description.m_Values.empty());
+	const material::DescriptionValue first = description.m_Values[0];
+	material::DescriptionValue second = first;
+	second.m_Value.x = first.m_Value.x + 0.25f;
+	description.m_Values.push_back(second);
+	CHECK(material::EffectiveValue(description, Catalog(), first.m_Node, first.m_Input).x == second.m_Value.x);
+
+	const material::Vec4 noNode = material::EffectiveValue(description, Catalog(), 9999, 0);
+	CHECK((noNode.x == 0.0f && noNode.y == 0.0f && noNode.z == 0.0f && noNode.w == 0.0f));
+	const material::Vec4 noInput = material::EffectiveValue(description, Catalog(), 0, 9999);
+	CHECK((noInput.x == 0.0f && noInput.y == 0.0f && noInput.z == 0.0f && noInput.w == 0.0f));
 }
 
 TEST_CASE("SampleRoundTripsAndEvaluatesTheSame")
@@ -575,6 +699,103 @@ TEST_CASE("ImportsStandardSurfaceThroughNodegraph")
 	CHECK(HasMessage(report, material::Severity::WARNING, "opacity has different channels"));
 	CHECK(HasMessage(report, material::Severity::WARNING, "'coat'"));
 	CHECK(report.Count(material::Severity::WARNING) == 2);
+}
+
+// Two nodegraphs and the top level hold a node of the same name: a reference reads the one inside the graph it names.
+TEST_CASE("ImportReadsTheNamedNodegraphWhenNodeNamesRepeat")
+{
+	const std::string rest = ConstantGraph("NG_a", "out", "tint", "0.9, 0.1, 0.1") +
+		ConstantGraph("NG_b", "out", "tint", "0.1, 0.8, 0.2") +
+		"<constant name=\"tint\" type=\"color3\"><input name=\"value\" type=\"color3\" value=\"0.5, 0.5, 0.5\" /></constant>";
+
+	{
+		material::MaterialDescription d;
+		material::Report report;
+		const u32 source = BaseColorSource(FileWithBaseColorConnection("nodegraph=\"NG_b\" output=\"out\"", rest), d, report);
+		REQUIRE(source != 0xffffffffu);
+		CHECK(ValueIs(d, source, 0, 0.1f, 0.8f, 0.2f));
+	}
+	{
+		// without an output name the first output is read
+		material::MaterialDescription d;
+		material::Report report;
+		const u32 source = BaseColorSource(FileWithBaseColorConnection("nodegraph=\"NG_a\"", rest), d, report);
+		REQUIRE(source != 0xffffffffu);
+		CHECK(ValueIs(d, source, 0, 0.9f, 0.1f, 0.1f));
+	}
+}
+
+// A nodegraph with two outputs: the output attribute picks one, none picks the first, an unknown one links nothing.
+TEST_CASE("ImportPicksTheNodegraphOutputByName")
+{
+	const std::string rest =
+		"<nodegraph name=\"NG_two\">"
+		"<constant name=\"first_value\" type=\"color3\"><input name=\"value\" type=\"color3\" value=\"0.9, 0.1, 0.1\" /></constant>"
+		"<constant name=\"second_value\" type=\"color3\"><input name=\"value\" type=\"color3\" value=\"0.1, 0.8, 0.2\" /></constant>"
+		"<output name=\"first\" type=\"color3\" nodename=\"first_value\" />"
+		"<output name=\"second\" type=\"color3\" nodename=\"second_value\" />"
+		"</nodegraph>";
+
+	{
+		material::MaterialDescription d;
+		material::Report report;
+		const u32 source =
+			BaseColorSource(FileWithBaseColorConnection("nodegraph=\"NG_two\" output=\"second\"", rest), d, report);
+
+		REQUIRE(source != 0xffffffffu);
+		CHECK(ValueIs(d, source, 0, 0.1f, 0.8f, 0.2f));
+	}
+	{
+		material::MaterialDescription d;
+		material::Report report;
+		const u32 source = BaseColorSource(FileWithBaseColorConnection("nodegraph=\"NG_two\"", rest), d, report);
+		REQUIRE(source != 0xffffffffu);
+		CHECK(ValueIs(d, source, 0, 0.9f, 0.1f, 0.1f));
+	}
+	{
+		material::MaterialDescription d;
+		material::Report report;
+		const u32 source =
+			BaseColorSource(FileWithBaseColorConnection("nodegraph=\"NG_two\" output=\"third\"", rest), d, report);
+
+		CHECK(source == 0xffffffffu);
+	}
+}
+
+// A reference to a nodegraph the file does not have links nothing and does not fail the import.
+TEST_CASE("ImportLeavesAnInputUnlinkedWhenTheNodegraphIsMissing")
+{
+	const std::string rest = ConstantGraph("NG_a", "out", "tint", "0.9, 0.1, 0.1");
+	material::MaterialDescription d;
+	material::Report report;
+	const u32 source = BaseColorSource(FileWithBaseColorConnection("nodegraph=\"NG_none\" output=\"out\"", rest), d, report);
+	CHECK(source == 0xffffffffu);
+	CHECK(report.Count(material::Severity::ERROR) == 0);
+}
+
+// Many nodegraphs that each hold a node of the same name: the reference at either end of the file still finds its own graph.
+TEST_CASE("ImportFindsTheNamedNodegraphAmongManyGraphs")
+{
+	constexpr u32 GRAPH_COUNT = 300; // more than any hand-written file; the lookup by name must not depend on the position
+	constexpr f32 VALUE_STEP = 0.001f; // graph k holds the red value k * VALUE_STEP
+	std::string graphs;
+
+	for (u32 index = 0; index < GRAPH_COUNT; ++index)
+	{
+		char color[32];
+		std::snprintf(color, sizeof(color), "0.%03u, 0, 0", index);
+		graphs += ConstantGraph("NG_" + std::to_string(index), "out", "tint", color);
+	}
+
+	for (const u32 wanted : { 0u, GRAPH_COUNT / 2, GRAPH_COUNT - 1 })
+	{
+		const std::string connection = "nodegraph=\"NG_" + std::to_string(wanted) + "\" output=\"out\"";
+		material::MaterialDescription d;
+		material::Report report;
+		const u32 source = BaseColorSource(FileWithBaseColorConnection(connection, graphs), d, report);
+		REQUIRE(source != 0xffffffffu);
+		CHECK(ValueIs(d, source, 0, static_cast<f32>(wanted) * VALUE_STEP));
+	}
 }
 
 TEST_CASE("ImportsGLTFPbr")
@@ -875,6 +1096,101 @@ TEST_CASE("ExportedTextureSlotsAndScaleRoundTrip")
 	std::string difference;
 	CHECK_MESSAGE(material::AreEquivalent(d, back, Catalog(), 1e-6f, &difference), difference.c_str());
 	CHECK(importReport.m_Messages.empty());
+}
+
+// A typed slot far outside 0..3 (no integer holds it) is written as the nearest slot, not converted blindly.
+TEST_CASE("ExportClampsAHugeTextureSlotToTheNearestSlot")
+{
+	constexpr f32 HUGE_SLOT = 1.0e30f;
+	material::MaterialDescription d;
+	d.m_Nodes =
+	{
+		{
+			.m_Type = material::FindNodeType(Catalog(), "ImageTexture"),
+			.m_Position = {},
+		},
+		{
+			.m_Type = material::FindNodeType(Catalog(), "ImageTexture"),
+			.m_Position = {},
+		},
+		{
+			.m_Type = material::FindNodeType(Catalog(), "OpenPbrSurface"),
+			.m_Position = {},
+		},
+		{
+			.m_Type = material::FindNodeType(Catalog(), "MaterialOutput"),
+			.m_Position = {},
+		},
+	};
+
+	d.m_Values =
+	{
+		{
+			.m_Node = 0,
+			.m_Input = 2,
+			.m_Value =
+			{
+				.x = HUGE_SLOT,
+				.y = 0,
+				.z = 0,
+				.w = 0,
+			},
+		},
+		{
+			.m_Node = 1,
+			.m_Input = 2,
+			.m_Value =
+			{
+				.x = -HUGE_SLOT,
+				.y = 0,
+				.z = 0,
+				.w = 0,
+			},
+		},
+	};
+
+	d.m_Links =
+	{
+		{
+			.m_FromNode = 0,
+			.m_FromOutput = 0,
+			.m_ToNode = 2,
+			.m_ToInput = 0,
+		},
+		{
+			.m_FromNode = 1,
+			.m_FromOutput = 0,
+			.m_ToNode = 2,
+			.m_ToInput = 4,
+		},
+		{
+			.m_FromNode = 2,
+			.m_FromOutput = 0,
+			.m_ToNode = 3,
+			.m_ToInput = 0,
+		},
+	};
+
+	std::string text;
+	material::Report report;
+	REQUIRE(material::ExportMaterialX(d, Catalog(), text, report));
+	CHECK(text.find("prismlab-slot-3.png") != std::string::npos);
+	CHECK(text.find("prismlab-slot-0.png") != std::string::npos);
+}
+
+// A node of a type the catalogue does not have reads zero, like a node or input that does not exist.
+TEST_CASE("EffectiveValueOfANodeWithAnUnknownTypeIsZero")
+{
+	material::MaterialDescription description;
+	const material::DescriptionNode unknownNode
+	{
+		.m_Type = material::INVALID_TYPE,
+		.m_Position = {},
+	};
+
+	description.m_Nodes.push_back(unknownNode);
+	const material::Vec4 value = material::EffectiveValue(description, Catalog(), 0, 0);
+	CHECK((value.x == 0.0f && value.y == 0.0f && value.z == 0.0f && value.w == 0.0f));
 }
 
 TEST_CASE("BatchImportAndExportRunOnTheCallersJobSystem")

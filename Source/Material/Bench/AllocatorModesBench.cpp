@@ -17,6 +17,8 @@
 #include <new>
 #include <vector>
 
+#include "ChainMaterial.h"
+
 #include "Core/Arena.h"
 #include "Core/Array.h"
 #include "Core/BinnedHeap.h"
@@ -71,11 +73,6 @@ namespace
 	// Block pool blocks leave room for the tracker's header in the counting run (48 bytes at alignment 16).
 	constexpr u32 TRACKING_HEADER_ROOM = 64;
 
-	double NowSeconds()
-	{
-		return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
-	}
-
 	struct Timing
 	{
 		double m_MedianMs = 0.0;
@@ -90,9 +87,9 @@ namespace
 
 		for (int r = 0; r < repeat; ++r)
 		{
-			const double start = NowSeconds();
+			const double start = material::bench::NowSeconds();
 			run();
-			samples.push_back((NowSeconds() - start) * 1e3);
+			samples.push_back((material::bench::NowSeconds() - start) * 1e3);
 		}
 
 		std::sort(samples.begin(), samples.end());
@@ -138,53 +135,7 @@ namespace
 		);
 	}
 
-	// ---- material compiler: the chain of MaterialBench.cpp.
-	void BuildChain(graph::Graph& g, const material::NodeCatalog& catalog, u32 nodeCount)
-	{
-		auto add = [&](const char* typeName)
-		{
-			graph::NodeHandle n;
-			material::AddMaterialNode(g, catalog, material::FindNodeType(catalog, typeName), &n);
-
-			return n;
-		};
-
-		auto linkSockets = [&](graph::NodeHandle a, u32 out, graph::NodeHandle b, u32 in)
-		{
-			graph::AddLink
-			(
-				g,
-				graph::FindSocket(g, a, graph::Direction::OUTPUT, out),
-				graph::FindSocket(g, b, graph::Direction::INPUT, in),
-				nullptr
-			);
-		};
-
-		const graph::NodeHandle uv = add("TextureCoordinate");
-		graph::NodeHandle color = add("ImageTexture");
-		linkSockets(uv, 0, color, 0);
-		graph::NodeHandle scalar = add("Value");
-
-		for (u32 i = 0; i + 6 < nodeCount; i += 2)
-		{
-			const graph::NodeHandle mix = add(i % 4 == 0 ? "MixColor" : "MultiplyColor");
-			linkSockets(color, 0, mix, i % 4 == 0 ? 1 : 0);
-			color = mix;
-			static constexpr const char* const MATH_NODE_NAMES[] = { "Add", "Multiply", "Power" };
-			const graph::NodeHandle math = add(MATH_NODE_NAMES[i % 3]);
-			linkSockets(scalar, 0, math, 0);
-			scalar = math;
-		}
-
-		const graph::NodeHandle clamp = add("Clamp");
-		linkSockets(scalar, 0, clamp, 0);
-		const graph::NodeHandle surface = add("OpenPbrSurface");
-		linkSockets(color, 0, surface, 0);
-		linkSockets(clamp, 0, surface, 2);
-		const graph::NodeHandle output = add("MaterialOutput");
-		linkSockets(surface, 0, output, 0);
-	}
-
+	// ---- material compiler: the chain of ChainMaterial.h, shared with the other material benchmarks.
 	bool CompileMaterial(graph::Graph& g, const material::NodeCatalog& catalog, core::Allocator scratch)
 	{
 		material::IR ir;
@@ -370,7 +321,7 @@ int main(int argc, char** argv)
 		graph::Graph g = graph::CreateGraph({ .m_TypeRules = material::MakeTypeRules(),
 			.m_ShouldRecordHistory = false });
 
-		BuildChain(g, catalogue, nodes);
+		material::bench::BuildChain(g, catalogue, nodes);
 		char name[64];
 		std::snprintf(name, sizeof(name), "material Lower+Optimize %u nodes", nodes);
 

@@ -85,6 +85,8 @@ namespace
 		std::vector<Node> m_Nodes;
 		// prefix + name -> index in m_Nodes
 		core::FlatMap<std::string, u32, core::StringHash> m_NodeByKey;
+		// name of a top level <nodegraph> -> its element (the first one when a name repeats); filled once by IndexNodes
+		core::FlatMap<std::string, u32, core::StringHash> m_GraphByName;
 		std::vector<u8> m_HasPosition; // by description node
 		// foreign file names -> slot
 		core::FlatMap<std::string, u32, core::StringHash> m_TextureSlots;
@@ -308,6 +310,18 @@ namespace
 		}
 	}
 
+	// Remembers a top level nodegraph by name for ResolveGraphOutput. The first graph of a name wins.
+	void RecordNodeGraph(Importer& importer, u32 graphElement)
+	{
+		bool isNew = false;
+		u32& stored = importer.m_GraphByName.FindOrInsert(ElementOf(importer, graphElement).m_Name, isNew);
+
+		if (isNew)
+		{
+			stored = graphElement;
+		}
+	}
+
 	void IndexNodes(Importer& importer)
 	{
 		const material::mtlx::Element& root = ElementOf(importer, importer.m_File.m_Root);
@@ -315,6 +329,11 @@ namespace
 		for (const u32 child : root.m_Children)
 		{
 			const material::mtlx::Element& element = ElementOf(importer, child);
+
+			if (element.m_Category == "nodegraph")
+			{
+				RecordNodeGraph(importer, child);
+			}
 
 			if (element.m_Category == "nodegraph" && !material::mtlx::FindAttribute(element, "nodedef"))
 			{
@@ -333,34 +352,31 @@ namespace
 	// (empty = the first one) and is replaced by that output's own "output" attribute.
 	u32 ResolveGraphOutput(const Importer& importer, const std::string& graphName, std::string& outputName)
 	{
-		const material::mtlx::Element& root = ElementOf(importer, importer.m_File.m_Root);
+		const u32* graph = importer.m_GraphByName.Find(graphName);
 
-		for (const u32 child : root.m_Children)
+		if (graph == nullptr)
 		{
-			const material::mtlx::Element& graphElement = ElementOf(importer, child);
+			return NONE;
+		}
 
-			if (graphElement.m_Category != "nodegraph" || graphElement.m_Name != graphName)
+		const material::mtlx::Element& graphElement = ElementOf(importer, *graph);
+
+		for (const u32 outputChild : graphElement.m_Children)
+		{
+			const material::mtlx::Element& output = ElementOf(importer, outputChild);
+
+			if (output.m_Category != "output" ||
+				(!outputName.empty() && output.m_Name != outputName))
 			{
 				continue;
 			}
 
-			for (const u32 outputChild : graphElement.m_Children)
-			{
-				const material::mtlx::Element& output = ElementOf(importer, outputChild);
+			const std::string_view target = material::mtlx::AttributeOr(output, "nodename");
+			const u32* found = importer.m_NodeByKey.Find(graphName + "/" + std::string(target));
 
-				if (output.m_Category != "output" ||
-					(!outputName.empty() && output.m_Name != outputName))
-				{
-					continue;
-				}
+			outputName = std::string(material::mtlx::AttributeOr(output, "output"));
 
-				const std::string_view target = material::mtlx::AttributeOr(output, "nodename");
-				const u32* found = importer.m_NodeByKey.Find(graphName + "/" + std::string(target));
-
-				outputName = std::string(material::mtlx::AttributeOr(output, "output"));
-
-				return found == nullptr ? NONE : *found;
-			}
+			return found == nullptr ? NONE : *found;
 		}
 
 		return NONE;
@@ -2173,6 +2189,7 @@ namespace material
 			.m_IsInputRead = {},
 			.m_Nodes = {},
 			.m_NodeByKey = {},
+			.m_GraphByName = {},
 			.m_HasPosition = {},
 			.m_TextureSlots = {},
 			.m_IsSlotTaken = {},

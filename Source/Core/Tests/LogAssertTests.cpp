@@ -89,7 +89,12 @@ TEST_CASE("TypeAliasSizes")
 
 TEST_CASE("MarkUnused")
 {
+	// The helper above is the real test: it must compile without unused warnings.
 	CHECK(MarkUnusedAndReturnValue(7, 9) == 7);
+	// What can fail at run time: the macro silences the warning only, the expression is still evaluated once.
+	u32 counter = 0;
+	MARK_UNUSED(++counter);
+	CHECK(counter == 1);
 }
 
 TEST_CASE("LogContextsFilterAndDeliverIndependently")

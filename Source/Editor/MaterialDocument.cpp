@@ -839,7 +839,7 @@ namespace editor
 		m_NodeDiagnostics.resize(m_Tables.m_Graph.m_Nodes.m_Pool.m_Slots.m_Capacity);
 		RecordDiagnostics(m_NodeDiagnostics, diagnostics, m_DiagnosticSlots);
 
-		m_Result.m_ErrorCount = static_cast<u32>(diagnostics.size());
+		m_Result.m_ErrorCount = material::CountErrorDiagnostics(diagnostics);
 		m_Result.m_IsOk = isLowered;
 
 		if (isLowered)

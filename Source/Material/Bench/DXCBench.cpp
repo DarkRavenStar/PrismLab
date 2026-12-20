@@ -10,11 +10,13 @@
 // process, not for the disk. Warm = batches after that.
 
 #include <algorithm>
+#include <charconv>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <numeric>
 #include <string>
+#include <system_error>
 #include <vector>
 
 #include "ChainMaterial.h"
@@ -99,6 +101,23 @@ namespace
 
 		return timing;
 	}
+
+	// Reads a whole decimal number above zero (a zero batch would divide by zero below); false for anything else.
+	bool ParsePositiveCount(const char* text, u32& count)
+	{
+		const char* const textEnd = text + std::strlen(text);
+		u32 parsed = 0;
+		const auto [end, error] = std::from_chars(text, textEnd, parsed);
+
+		if (error != std::errc{} || end != textEnd || parsed == 0)
+		{
+			return false;
+		}
+
+		count = parsed;
+
+		return true;
+	}
 } // namespace
 
 int main(int argc, char** argv)
@@ -107,16 +126,29 @@ int main(int argc, char** argv)
 	u32 repeat = 5;
 	u32 batch = 16;
 
-	for (int i = 1; i + 1 < argc; ++i)
+	for (int i = 1; i < argc; ++i)
 	{
+		u32* option = nullptr;
+
 		if (std::strcmp(argv[i], "--repeat") == 0)
 		{
-			repeat = static_cast<u32>(std::atoi(argv[i + 1]));
+			option = &repeat;
 		}
-		else if (std::strcmp(argv[i], "--batch") == 0)
+
+		if (std::strcmp(argv[i], "--batch") == 0)
 		{
-			batch = static_cast<u32>(std::atoi(argv[i + 1]));
+			option = &batch;
 		}
+
+		// an unknown flag, a flag with no value and a value that is not a positive number are all a usage error
+		if (option == nullptr || i + 1 >= argc || !ParsePositiveCount(argv[i + 1], *option))
+		{
+			std::printf("Usage: prismlab_material_dxc_bench [--repeat N] [--batch K]\n");
+
+			return 1;
+		}
+
+		++i;
 	}
 
 	const std::string dxc = mat::FindDXC();

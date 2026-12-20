@@ -38,17 +38,29 @@ namespace material
 		NOT_CONSTANT, // an input read at compile time (ImageTexture slot) has a link
 		OUT_OF_MEMORY, // the scratch allocator ran out
 		NON_FINITE_CONSTANT, // a constant, parameter or texture slot is infinite or NaN (overflow folds to infinity)
+		TEXTURE_SLOT_CLAMPED, // a typed texture slot outside 0 .. TEXTURE_SLOT_COUNT - 1 was moved to the nearest slot
+	};
+
+	// An ERROR makes Lower fail; a WARNING reports something the compiler repaired and leaves the result usable.
+	enum class DiagnosticSeverity : u8
+	{
+		ERROR,
+		WARNING,
 	};
 
 	struct Diagnostic
 	{
 		DiagnosticCode m_Code = DiagnosticCode::UNKNOWN_TYPE;
+		DiagnosticSeverity m_Severity = DiagnosticSeverity::ERROR;
 		graph::NodeHandle m_Node{};
 		u32 m_Slot = 0; // input slot where it applies
 		std::string m_Message{};
 	};
 
 	const char* DiagnosticCodeName(DiagnosticCode code);
+
+	// How many of `diagnostics` are errors (warnings are not counted): the number a UI shows as "errors".
+	u32 CountErrorDiagnostics(const std::vector<Diagnostic>& diagnostics);
 
 	// Per-socket values the user set (indexed by graph socket slot, SocketHandle::index); unset sockets use the
 	// catalogue default.
@@ -72,6 +84,10 @@ namespace material
 	};
 
 	// Returns false when there are errors (each one a Diagnostic with node and slot); `ir` is then incomplete.
+	// Warnings (DiagnosticSeverity::WARNING) are added to `diagnostics` too and do not make it return false.
+	// Lower writes to `graph` (it rebuilds the cached topological order),
+	// so two threads must not lower the same graph at once, nor lower it while another thread reads it;
+	// give each thread its own graph or take a lock.
 	bool Lower
 	(
 		graph::Graph& graph,

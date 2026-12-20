@@ -103,11 +103,35 @@ namespace
 
 		return a + b;
 	}
+
+	// True and `workerCount` set for a whole number from 0 (inline mode) to MAX_WORKER_COUNT, else refused.
+	bool ParseWorkerCount(const char* text, u32& workerCount)
+	{
+		char* end = nullptr;
+		const long value = std::strtol(text, &end, 10);
+
+		if (end == text || *end != '\0' || value < 0 || value > static_cast<long>(MAX_WORKER_COUNT))
+		{
+			return false;
+		}
+
+		workerCount = static_cast<u32>(value);
+
+		return true;
+	}
 } // namespace
 
 int main(int argc, char** argv)
 {
-	const u32 workerCount = argc > 1 ? static_cast<u32>(std::atoi(argv[1])) : 7;
+	u32 workerCount = 7;
+
+	if (argc > 1 && !ParseWorkerCount(argv[1], workerCount))
+	{
+		std::printf("workers must be a whole number from 0 to %u\n", MAX_WORKER_COUNT);
+
+		return 2;
+	}
+
 	jobs::JobSystemDesc desc{ .m_WorkerThreadCount = workerCount };
 
 	for (int argumentIndex = 2; argumentIndex < argc; ++argumentIndex)

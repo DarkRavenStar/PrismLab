@@ -92,7 +92,7 @@ int main(int argc, char** argv)
 			usesStderr ? "default sink" : "dropping sink",
 			best / 1000.0,
 			best * 1000.0 / linesPerThread,
-			threadCount * linesPerThread / (best / 1000.0)
+			static_cast<f64>(threadCount) * linesPerThread / (best / 1000.0) // double product: no u32 wrap
 		);
 	}
 

@@ -412,6 +412,57 @@ TEST_CASE("CatalogueRejectsBadRecords")
 	CHECK(errors.find("do not fit op 'mix'") != std::string::npos);
 }
 
+// The shape check and the immediate come from the first output, so a node whose outputs name different ops is refused.
+TEST_CASE("CatalogueRejectsOutputsWithDifferentOps")
+{
+	static const material::SocketRecord floatInput[] =
+	{
+		{
+			.m_Name = "a",
+			.m_Type = material::SocketType::FLOAT,
+			.m_DefaultValue = 0.0f,
+			.m_DefaultAttribute = material::Attribute::COUNT,
+		},
+	};
+
+	static const material::SocketRecord twoOutputs[] =
+	{
+		{
+			.m_Name = "x",
+			.m_Type = material::SocketType::FLOAT,
+			.m_DefaultValue = 0.0f,
+			.m_DefaultAttribute = material::Attribute::COUNT,
+		},
+		{
+			.m_Name = "y",
+			.m_Type = material::SocketType::FLOAT,
+			.m_DefaultValue = 0.0f,
+			.m_DefaultAttribute = material::Attribute::COUNT,
+		},
+	};
+
+	static const material::OpRecord mixedOps[] =
+	{
+		{ .m_Op = material::Op::EXTRACT, .m_Immediate = 0 },
+		{ .m_Op = material::Op::ADD, .m_Immediate = 0 },
+	};
+
+	// Filled by assignment: designated initializers that skip a member warn under clang (-Werror).
+	material::NodeRecord record;
+	record.m_Name = "MixedOps";
+	record.m_SourceFile = "test.meta";
+	record.m_Line = 1;
+	record.m_Inputs = floatInput;
+	record.m_Outputs = twoOutputs;
+	record.m_Ops = mixedOps;
+	reflect::Registry registry = reflect::MakeRegistry();
+	reflect::AddTypedRecords(registry, "node", &record, 1, sizeof(material::NodeRecord));
+	material::NodeCatalog c;
+	std::string errors;
+	CHECK(!material::BuildNodeCatalog(registry, c, &errors));
+	CHECK(errors.find("one op for every output") != std::string::npos);
+}
+
 TEST_CASE("InterpreterMatchesHandComputedValues")
 {
 	Fixture f;
@@ -1355,6 +1406,204 @@ TEST_CASE("ValidateIRRejectsSurfaceArithmetic")
 	}
 }
 
+// ValidateIR checks the types of the arguments and of the result, not only their count.
+TEST_CASE("ValidateIRRejectsMistypedOperands")
+{
+	struct Case
+	{
+		const char* m_Name;
+		material::Op m_Op;
+		material::ValueType m_Type;
+		u32 m_Immediate;
+		u32 m_ArgumentCount;
+		u32 m_Arguments[3]; // values 0 (f2), 1 (f1) and 2 (f3) of the prefix
+	};
+
+	const Case cases[] =
+	{
+		{
+			.m_Name = "saturate of an f2 into an f1",
+			.m_Op = material::Op::SATURATE,
+			.m_Type = material::ValueType::F1,
+			.m_Immediate = 0,
+			.m_ArgumentCount = 1,
+			.m_Arguments = { 0, 0, 0 },
+		},
+		{
+			.m_Name = "normalize of an f1 into an f3",
+			.m_Op = material::Op::NORMALIZE,
+			.m_Type = material::ValueType::F3,
+			.m_Immediate = 0,
+			.m_ArgumentCount = 1,
+			.m_Arguments = { 1, 0, 0 },
+		},
+		{
+			.m_Name = "combine with an f2 component",
+			.m_Op = material::Op::COMBINE_XYZ,
+			.m_Type = material::ValueType::F3,
+			.m_Immediate = 0,
+			.m_ArgumentCount = 3,
+			.m_Arguments = { 1, 1, 0 },
+		},
+		{
+			.m_Name = "combine into an f2",
+			.m_Op = material::Op::COMBINE_XYZ,
+			.m_Type = material::ValueType::F2,
+			.m_Immediate = 0,
+			.m_ArgumentCount = 3,
+			.m_Arguments = { 1, 1, 1 },
+		},
+		{
+			.m_Name = "extract into an f2",
+			.m_Op = material::Op::EXTRACT,
+			.m_Type = material::ValueType::F2,
+			.m_Immediate = 0,
+			.m_ArgumentCount = 1,
+			.m_Arguments = { 0, 0, 0 },
+		},
+		{
+			.m_Name = "checker with the scale first",
+			.m_Op = material::Op::CALL,
+			.m_Type = material::ValueType::F3,
+			.m_Immediate = static_cast<u32>(material::Builtin::CHECKER),
+			.m_ArgumentCount = 2,
+			.m_Arguments = { 1, 1, 0 },
+		},
+		{
+			.m_Name = "fresnel with an f2 view",
+			.m_Op = material::Op::CALL,
+			.m_Type = material::ValueType::F1,
+			.m_Immediate = static_cast<u32>(material::Builtin::FRESNEL_SCHLICK),
+			.m_ArgumentCount = 3,
+			.m_Arguments = { 1, 2, 0 },
+		},
+	};
+
+	for (const Case& testCase : cases)
+	{
+		material::IR ir;
+		ir.m_Constants.push_back({});
+		material::AppendInstruction(ir, material::Op::CONSTANT, material::ValueType::F2, {}, 0, {});
+		material::AppendInstruction(ir, material::Op::CONSTANT, material::ValueType::F1, {}, 0, {});
+		material::AppendInstruction(ir, material::Op::CONSTANT, material::ValueType::F3, {}, 0, {});
+		material::EmitArgs
+		(
+			ir,
+			testCase.m_Op,
+			testCase.m_Type,
+			testCase.m_Arguments,
+			testCase.m_ArgumentCount,
+			testCase.m_Immediate,
+			{}
+		);
+
+		std::string error;
+		const bool isValid = material::ValidateIR(ir, &error);
+
+		if (isValid || error.find("instruction %3") == std::string::npos)
+		{
+			std::printf("not rejected as expected: %s (%s)\n", testCase.m_Name, error.c_str());
+			CHECK(false);
+		}
+	}
+}
+
+// The SURFACE op reads its arguments by position, and the MaterialX importer and exporter write the OpenPbrSurface
+// inputs by position too: a reordered or retyped socket list in the .meta file must fail here,
+// not become a silently wrong material.
+TEST_CASE("SurfaceSocketOrderMatchesSurfaceFieldOrder")
+{
+	struct Field
+	{
+		material::SurfaceField m_Field;
+		const char* m_Name;
+		material::SocketType m_Type;
+	};
+
+	const Field fields[] =
+	{
+		{
+			.m_Field = material::SurfaceField::BASE_COLOR,
+			.m_Name = "base_color",
+			.m_Type = material::SocketType::COLOR,
+		},
+		{
+			.m_Field = material::SurfaceField::BASE_METALNESS,
+			.m_Name = "base_metalness",
+			.m_Type = material::SocketType::FLOAT,
+		},
+		{
+			.m_Field = material::SurfaceField::SPECULAR_ROUGHNESS,
+			.m_Name = "specular_roughness",
+			.m_Type = material::SocketType::FLOAT,
+		},
+		{
+			.m_Field = material::SurfaceField::SPECULAR_IOR,
+			.m_Name = "specular_ior",
+			.m_Type = material::SocketType::FLOAT,
+		},
+		{
+			.m_Field = material::SurfaceField::EMISSION_COLOR,
+			.m_Name = "emission_color",
+			.m_Type = material::SocketType::COLOR,
+		},
+		{
+			.m_Field = material::SurfaceField::GEOMETRY_NORMAL,
+			.m_Name = "geometry_normal",
+			.m_Type = material::SocketType::VEC3,
+		},
+		{
+			.m_Field = material::SurfaceField::GEOMETRY_OPACITY,
+			.m_Name = "geometry_opacity",
+			.m_Type = material::SocketType::FLOAT,
+		},
+	};
+
+	static_assert(sizeof(fields) / sizeof(fields[0]) == material::SURFACE_FIELD_COUNT);
+	const u32 surface = material::FindNodeType(TestCatalog(), "OpenPbrSurface");
+	REQUIRE(surface != material::INVALID_TYPE);
+	REQUIRE(TestCatalog().m_InputCount[surface] == material::SURFACE_FIELD_COUNT);
+
+	for (const Field& field : fields)
+	{
+		const u32 row = TestCatalog().m_InputBegin[surface] + static_cast<u32>(field.m_Field);
+		CHECK(TestCatalog().m_Sockets.m_Name[row] == field.m_Name);
+		CHECK(TestCatalog().m_Sockets.m_Type[row] == field.m_Type);
+	}
+}
+
+// A SURFACE instruction whose arguments are in the wrong order (a type moved to another field) is rejected.
+TEST_CASE("ValidateIRChecksSurfaceFieldTypes")
+{
+	// Values 0 (f1) and 1 (f3); the surface takes f3, f1, f1, f1, f3, f3, f1 in this order.
+	const u32 inOrder[] = { 1, 0, 0, 0, 1, 1, 0 };
+	const u32 swapped[] = { 0, 1, 0, 0, 1, 1, 0 };
+
+	for (const bool isOrdered : { true, false })
+	{
+		material::IR ir;
+		ir.m_Constants.push_back({});
+		material::AppendInstruction(ir, material::Op::CONSTANT, material::ValueType::F1, {}, 0, {});
+		material::AppendInstruction(ir, material::Op::CONSTANT, material::ValueType::F3, {}, 0, {});
+		material::EmitArgs
+		(
+			ir,
+			material::Op::SURFACE,
+			material::ValueType::SURFACE,
+			isOrdered ? inOrder : swapped,
+			material::SURFACE_FIELD_COUNT,
+			0,
+			{}
+		);
+
+		const u32 outputArgument[] = { 2 };
+		material::EmitArgs(ir, material::Op::OUTPUT, material::ValueType::NONE, outputArgument, 1, 0, {});
+
+		std::string error;
+		CHECK_MESSAGE(material::ValidateIR(ir, &error) == isOrdered, error.c_str());
+	}
+}
+
 // A folded constant that is not finite (1e30 ^ 10) is a diagnostic on its source node; no HLSL is produced for it.
 TEST_CASE("NonFiniteConstantIsADiagnosticOnItsNode")
 {
@@ -1549,6 +1798,52 @@ namespace
 	}
 } // namespace
 
+// A uv that is NaN, infinite or far beyond any texture samples a texel;
+// the integer conversion of the coordinate is defined.
+TEST_CASE("TextureSamplerSurvivesNonFiniteAndHugeUv")
+{
+	const material::RGBA8Image texture
+	{
+		.m_Rgba8 = TEXELS,
+		.m_Width = 2,
+		.m_Height = 2,
+	};
+
+	const f32 coordinates[] =
+	{
+		std::numeric_limits<f32>::quiet_NaN(),
+		std::numeric_limits<f32>::infinity(),
+		-std::numeric_limits<f32>::infinity(),
+		std::numeric_limits<f32>::max(),
+		-std::numeric_limits<f32>::max(),
+	};
+
+	for (const f32 coordinate : coordinates)
+	{
+		const material::Vec4 color = material::SampleTexture(texture, coordinate, 0.5f);
+		CHECK((std::isfinite(color.x) && color.x >= 0.0f && color.x <= 1.0f));
+		const material::Vec4 other = material::SampleTexture(texture, 0.5f, coordinate);
+		CHECK((std::isfinite(other.y) && other.y >= 0.0f && other.y <= 1.0f));
+	}
+}
+
+// A NaN coordinate samples the first texel (the same as the coordinate at the first texel's centre), not a random one.
+TEST_CASE("TextureSamplerReadsTheFirstTexelForANaNCoordinate")
+{
+	const material::RGBA8Image texture
+	{
+		.m_Rgba8 = TEXELS,
+		.m_Width = 2,
+		.m_Height = 2,
+	};
+
+	constexpr f32 FIRST_TEXEL_CENTER = 0.25f; // texel 0 of 2 is centred at (0 + 0.5) / 2
+	const f32 notANumber = std::numeric_limits<f32>::quiet_NaN();
+	const material::Vec4 expected = material::SampleTexture(texture, FIRST_TEXEL_CENTER, FIRST_TEXEL_CENTER);
+	const material::Vec4 actual = material::SampleTexture(texture, notANumber, notANumber);
+	CHECK((actual.x == expected.x && actual.y == expected.y && actual.z == expected.z && actual.w == expected.w));
+}
+
 TEST_CASE("TextureOpSamplesItsSlot")
 {
 	// Sampler by hand: texel centres at 0.25 / 0.75; (0.5, 0.25) lies halfway between red and green on the top row;
@@ -1716,6 +2011,76 @@ TEST_CASE("TextureSlotMustBeTyped")
 		REQUIRE(HasCode(diags3, material::DiagnosticCode::NON_FINITE_CONSTANT));
 		CHECK((diags3[0].m_Node == t3 && diags3[0].m_Slot == 2));
 	}
+}
+
+// A typed slot outside 0..3 is moved to the nearest slot: the compile still succeeds and says so with one WARNING that
+// names the node and the input; a slot inside the range says nothing.
+TEST_CASE("TextureSlotOutOfRangeIsAWarningNotAnError")
+{
+	const f32 outOfRange[] = { 9.0f, -2.0f };
+
+	for (const f32 typedSlot : outOfRange)
+	{
+		Fixture f;
+		const graph::NodeHandle texture = BuildTextured(f);
+		f.SetInputDefault(texture, 2, typedSlot);
+		material::IR ir;
+		std::vector<material::Diagnostic> diagnostics;
+		const bool isLowered = material::Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics);
+		CHECK(isLowered);
+		REQUIRE(diagnostics.size() == 1);
+		CHECK(diagnostics[0].m_Code == material::DiagnosticCode::TEXTURE_SLOT_CLAMPED);
+		CHECK(diagnostics[0].m_Severity == material::DiagnosticSeverity::WARNING);
+		CHECK(diagnostics[0].m_Node == texture);
+		CHECK(diagnostics[0].m_Slot == 2);
+		CHECK(diagnostics[0].m_Message.find("'slot'") != std::string::npos);
+		CHECK(material::CountErrorDiagnostics(diagnostics) == 0);
+	}
+
+	for (const f32 typedSlot : { 0.0f, 3.0f })
+	{
+		Fixture f;
+		const graph::NodeHandle texture = BuildTextured(f);
+		f.SetInputDefault(texture, 2, typedSlot);
+		material::IR ir;
+		std::vector<material::Diagnostic> diagnostics;
+		const bool isLowered = material::Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics);
+		CHECK(isLowered);
+		CHECK(diagnostics.empty());
+	}
+}
+
+// An error still fails Lower and is counted as an error, also when a warning sits beside it.
+TEST_CASE("LowerStillFailsOnAnErrorBesideAWarning")
+{
+	Fixture f;
+	const graph::NodeHandle first = BuildTextured(f);
+	f.SetInputDefault(first, 2, 9.0f); // the warning
+	const graph::NodeHandle second = f.AddNode("ImageTexture");
+	const graph::NodeHandle value = f.AddNode("Value");
+	f.Link(value, 0, second, 2); // the error: a link into the compile-time slot
+	REQUIRE(f.m_AllSucceeded);
+	material::IR ir;
+	std::vector<material::Diagnostic> diagnostics;
+	const bool isLowered = material::Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics);
+	CHECK(!isLowered);
+	CHECK(diagnostics.size() == 2);
+	CHECK(material::CountErrorDiagnostics(diagnostics) == 1);
+
+	u32 warningCount = 0;
+
+	for (const material::Diagnostic& diagnostic : diagnostics)
+	{
+		const bool isWarning = diagnostic.m_Severity == material::DiagnosticSeverity::WARNING;
+		warningCount += isWarning ? 1u : 0u;
+
+		if (diagnostic.m_Code == material::DiagnosticCode::NOT_CONSTANT)
+		{
+			CHECK(diagnostic.m_Severity == material::DiagnosticSeverity::ERROR);
+		}
+	}
+
+	CHECK(warningCount == 1);
 }
 
 // Extract entry point and descriptor decorations while checking the instruction stream bounds.

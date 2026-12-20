@@ -5,6 +5,7 @@
 
 #include "Material/Compiler.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <string>
@@ -25,6 +26,10 @@ namespace
 	constexpr u32 TEXTURE_SLOT_INPUT = 2;
 	constexpr f32 TEXEL_CENTER = 0.5f;
 	constexpr f32 BYTE_MAX = 255.0f;
+	// The largest texel coordinate SampleTexture converts to an integer.
+	// A float beyond the range of i64 (or NaN) makes the conversion undefined;
+	// 2^40 texels is far past any texture, and a float has no fractional bits that large anyway.
+	constexpr f32 MAX_TEXEL_COORDINATE = 1099511627776.0f;
 	// The longest common-subexpression key: op and type (1 byte each), a constant's value, then one u32 per argument of the
 	// op with the most arguments (SURFACE).
 	constexpr u32 CSE_KEY_MAX_BYTES =
@@ -61,6 +66,37 @@ namespace
 		diagnostic.m_Slot = slot;
 		diagnostic.m_Message = std::move(message);
 		diagnostics.push_back(std::move(diagnostic));
+	}
+
+	// A warning: the compiler repaired something and the result is still usable, so Lower does not fail on it.
+	void AddWarning(
+		std::vector<material::Diagnostic>& diagnostics,
+		material::DiagnosticCode code,
+		graph::NodeHandle node,
+		u32 slot,
+		std::string message
+	)
+	{
+		material::Diagnostic diagnostic;
+		diagnostic.m_Code = code;
+		diagnostic.m_Severity = material::DiagnosticSeverity::WARNING;
+		diagnostic.m_Node = node;
+		diagnostic.m_Slot = slot;
+		diagnostic.m_Message = std::move(message);
+		diagnostics.push_back(std::move(diagnostic));
+	}
+
+	// The errors among the diagnostics: Lower and the finite check fail on these only.
+	u32 CountErrors(const std::vector<material::Diagnostic>& diagnostics)
+	{
+		u32 errorCount = 0;
+
+		for (const material::Diagnostic& diagnostic : diagnostics)
+		{
+			errorCount += diagnostic.m_Severity == material::DiagnosticSeverity::ERROR ? 1u : 0u;
+		}
+
+		return errorCount;
 	}
 
 	f32 Component(const material::Vec4& v, u32 i)
@@ -345,6 +381,21 @@ namespace
 		}
 
 		const f32 value = std::round(typed);
+		const f32 lastSlot = static_cast<f32>(material::TEXTURE_SLOT_COUNT - 1);
+
+		// The slot is moved to the nearest binding; say so, because the author most likely meant another texture.
+		if (value < 0.0f || value > lastSlot)
+		{
+			AddWarning
+			(
+				state.m_Diagnostics,
+				material::DiagnosticCode::TEXTURE_SLOT_CLAMPED,
+				nk.m_Node,
+				slot,
+				InputMessage(state, nk, row, " names a texture slot that does not exist; the nearest slot is used")
+			);
+		}
+
 		textureSlot = value <= 0.0f                     ? 0u
 			: value >= material::TEXTURE_SLOT_COUNT - 1 ? material::TEXTURE_SLOT_COUNT - 1
 														: static_cast<u32>(value);
@@ -826,6 +877,40 @@ namespace
 
 		return true;
 	}
+
+	// The value type each SURFACE argument must have, in SurfaceField order (the OpenPbrSurface socket order).
+	constexpr material::ValueType SURFACE_FIELD_TYPES[material::SURFACE_FIELD_COUNT] =
+	{
+		material::ValueType::F3, // BASE_COLOR
+		material::ValueType::F1, // BASE_METALNESS
+		material::ValueType::F1, // SPECULAR_ROUGHNESS
+		material::ValueType::F1, // SPECULAR_IOR
+		material::ValueType::F3, // EMISSION_COLOR
+		material::ValueType::F3, // GEOMETRY_NORMAL
+		material::ValueType::F1, // GEOMETRY_OPACITY
+	};
+
+	// Whether a CALL's arguments and result have the types of its builtin.
+	// `i` has a valid builtin immediate and argument count.
+	bool HasBuiltinSignature(const material::IR& ir, u32 i)
+	{
+		const material::ValueType type = ir.m_Type[i];
+		const material::ValueType first = ir.m_Type[Argument(ir, i, 0)];
+		const material::ValueType second = ir.m_Type[Argument(ir, i, 1)];
+
+		if (ir.m_Immediate[i] == static_cast<u32>(material::Builtin::CHECKER))
+		{
+			return type == material::ValueType::F3 && first == material::ValueType::F2 &&
+				second == material::ValueType::F1;
+		}
+
+		// FRESNEL_SCHLICK: ior, normal, view
+		const material::ValueType third = ir.m_Type[Argument(ir, i, 2)];
+		const bool isFresnelSignature = type == material::ValueType::F1 && first == material::ValueType::F1 &&
+			second == material::ValueType::F3 && third == material::ValueType::F3;
+
+		return isFresnelSignature;
+	}
 } // namespace
 
 namespace material
@@ -845,15 +930,21 @@ namespace material
 			"NOT_CONSTANT",
 			"OUT_OF_MEMORY",
 			"NON_FINITE_CONSTANT",
+			"TEXTURE_SLOT_CLAMPED",
 		};
 
 		static_assert(
-			sizeof(NAMES) / sizeof(NAMES[0]) == static_cast<size_t>(material::DiagnosticCode::NON_FINITE_CONSTANT) + 1
+			sizeof(NAMES) / sizeof(NAMES[0]) == static_cast<size_t>(material::DiagnosticCode::TEXTURE_SLOT_CLAMPED) + 1
 		);
 
 		const u32 index = static_cast<u32>(code);
 
 		return index < sizeof(NAMES) / sizeof(NAMES[0]) ? NAMES[index] : "UNKNOWN_DIAGNOSTIC";
+	}
+
+	u32 CountErrorDiagnostics(const std::vector<material::Diagnostic>& diagnostics)
+	{
+		return CountErrors(diagnostics);
 	}
 
 	void SetDefault(material::SocketDefaults& defaults, graph::SocketHandle socket, material::Vec4 value)
@@ -879,7 +970,7 @@ namespace material
 	)
 	{
 		material::ClearIR(ir); // keeps the columns' memory for a caller that reuses `ir`
-		const size_t errorsBefore = diagnostics.size();
+		const u32 errorsBefore = CountErrors(diagnostics);
 		std::span<const graph::NodeHandle> order;
 
 		if (graph::TopologicalOrder(g, &order) != graph::Error::NONE)
@@ -922,7 +1013,8 @@ namespace material
 		}
 
 		// The message is only built for a broken IR: a valid one (every recompile of a drag) needs no string.
-		const bool isBroken = diagnostics.size() == errorsBefore && !ValidateIR(ir, nullptr);
+		const bool hasNoErrors = CountErrors(diagnostics) == errorsBefore;
+		const bool isBroken = hasNoErrors && !ValidateIR(ir, nullptr);
 
 		if (isBroken)
 		{
@@ -931,7 +1023,7 @@ namespace material
 			AddDiagnostic(diagnostics, material::DiagnosticCode::INVALID_IR, {}, 0, error);
 		}
 
-		return diagnostics.size() == errorsBefore;
+		return CountErrors(diagnostics) == errorsBefore;
 	}
 
 	static bool IsArithmeticOp(material::Op op)
@@ -1097,6 +1189,77 @@ namespace material
 		return firstType == secondType;
 	}
 
+	// True when every argument of the SURFACE instruction `i` has the type its field requires.
+	static bool HasSurfaceFieldTypes(const material::IR& ir, u32 i)
+	{
+		for (u32 field = 0; field < material::SURFACE_FIELD_COUNT; ++field)
+		{
+			if (ir.m_Type[Argument(ir, i, field)] != SURFACE_FIELD_TYPES[field])
+			{
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	// Type checks of the unary vector ops, COMBINE_XYZ, EXTRACT and CALL. Returns nullptr when valid.
+	static const char* ValidateTypedOp(const material::IR& ir, u32 i)
+	{
+		const material::ValueType type = ir.m_Type[i];
+
+		switch (ir.m_Op[i])
+		{
+			case material::Op::SATURATE:
+			case material::Op::NORMALIZE:
+			{
+				const bool isUnaryVector = ir.m_ArgumentCount[i] == 1 && type != material::ValueType::SURFACE;
+
+				if (!isUnaryVector)
+				{
+					return "needs one vector argument of the result type";
+				}
+
+				const material::ValueType argumentType = ir.m_Type[Argument(ir, i, 0)];
+
+				if (argumentType != type)
+				{
+					return "needs one vector argument of the result type";
+				}
+
+				break;
+			}
+			case material::Op::COMBINE_XYZ:
+			{
+				const bool hasF1Arguments = AllArgumentsHaveType(ir, i, material::ValueType::F1);
+
+				if (type != material::ValueType::F3 || !hasF1Arguments)
+				{
+					return "needs three f1 arguments and an f3 result";
+				}
+
+				break;
+			}
+			case material::Op::EXTRACT:
+				if (type != material::ValueType::F1)
+				{
+					return "needs an f1 result";
+				}
+
+				break;
+			case material::Op::CALL:
+				if (!HasBuiltinSignature(ir, i))
+				{
+					return "arguments or result do not match the builtin";
+				}
+
+				break;
+			default: break;
+		}
+
+		return nullptr;
+	}
+
 	// Per-op checks for vector, texture, surface and output ops. Returns nullptr when valid.
 	static const char* ValidateVectorOp(const material::IR& ir, u32 i)
 	{
@@ -1138,6 +1301,11 @@ namespace material
 				if (argumentCount != material::SURFACE_FIELD_COUNT || type != material::ValueType::SURFACE)
 				{
 					return "needs the surface fields";
+				}
+
+				if (!HasSurfaceFieldTypes(ir, i))
+				{
+					return "a surface field has the wrong type";
 				}
 
 				break;
@@ -1205,6 +1373,11 @@ namespace material
 			return what;
 		}
 
+		if (const char* what = ValidateTypedOp(ir, i))
+		{
+			return what;
+		}
+
 		return ValidateVectorOp(ir, i);
 	}
 
@@ -1250,7 +1423,7 @@ namespace material
 			return std::isfinite(value.x) && std::isfinite(value.y) && std::isfinite(value.z) && std::isfinite(value.w);
 		};
 
-		const size_t errorsBefore = diagnostics.size();
+		const u32 errorsBefore = CountErrors(diagnostics);
 
 		for (u32 i = 0; i < ir.Count(); ++i)
 		{
@@ -1283,7 +1456,7 @@ namespace material
 			}
 		}
 
-		return diagnostics.size() == errorsBefore;
+		return CountErrors(diagnostics) == errorsBefore;
 	}
 
 	// Replaces instruction i by a constant when it is pure arithmetic over constant arguments.
@@ -1968,6 +2141,12 @@ namespace material
 		return MaskToType(result, type);
 	}
 
+	// A NaN coordinate becomes 0, an infinite or huge one the largest allowed (see MAX_TEXEL_COORDINATE).
+	static f32 ClampTexelCoordinate(f32 texel)
+	{
+		return std::isnan(texel) ? 0.0f : std::clamp(texel, -MAX_TEXEL_COORDINATE, MAX_TEXEL_COORDINATE);
+	}
+
 	material::Vec4 SampleTexture(const RGBA8Image& texture, f32 u, f32 v)
 	{
 		if (!texture.m_Rgba8 || texture.m_Width == 0 || texture.m_Height == 0)
@@ -1983,8 +2162,9 @@ namespace material
 
 		const i64 w = texture.m_Width;
 		const i64 h = texture.m_Height;
-		const f32 tu = u * static_cast<f32>(w) - TEXEL_CENTER;
-		const f32 tv = v * static_cast<f32>(h) - TEXEL_CENTER;
+		// a NaN coordinate samples texel 0; an infinite one the same as the largest allowed
+		const f32 tu = ClampTexelCoordinate(u * static_cast<f32>(w) - TEXEL_CENTER);
+		const f32 tv = ClampTexelCoordinate(v * static_cast<f32>(h) - TEXEL_CENTER);
 		const f32 fu = std::floor(tu);
 		const f32 fv = std::floor(tv);
 		const f32 au = tu - fu;
