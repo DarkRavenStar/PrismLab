@@ -2245,6 +2245,25 @@ TEST_CASE("SettingsFileThatCannotBeReadIsToldApartFromAMissingOne")
 	CHECK(refused.m_ShowGrid); // left as it was
 }
 
+TEST_CASE("DocumentFileAboveTheSizeLimitIsRefusedAsUnreadable")
+{
+	const reflect::Registry& registry = TestRegistry();
+	const ScopedFileRemoval fileRemoval(UniqueTestFolder("document_tests_oversized") + ".prismdoc");
+	const char* const path = fileRemoval.m_Path.c_str();
+	std::FILE* file = std::fopen(path, "wb");
+	REQUIRE(file != nullptr);
+	std::fclose(file);
+
+	// the file is extended without writing its bytes, so the test does not write 256 MiB
+	std::error_code resizeError;
+	std::filesystem::resize_file(fileRemoval.m_Path, editor::MAXIMUM_DOCUMENT_FILE_BYTES + 1, resizeError);
+	REQUIRE(!resizeError);
+	std::string error;
+	const std::unique_ptr<editor::MaterialDocument> refused = editor::LoadDocumentFile(registry, path, &error);
+	CHECK(refused == nullptr);
+	CHECK(error == std::string("cannot read ") + path);
+}
+
 TEST_CASE("MaterialXImportReportsSkippedLinks")
 {
 	REQUIRE(editor::IsMaterialSceneAvailable());

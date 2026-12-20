@@ -40,6 +40,8 @@ namespace
 		"KHR_lights_punctual",
 		"KHR_mesh_quantization",
 		"KHR_materials_sheen",
+		"KHR_materials_transmission",
+		"KHR_materials_volume",
 	};
 
 	// A generated vertex normal shorter than this (squared) is treated as zero: the faces around the vertex have no area, or

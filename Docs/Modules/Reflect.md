@@ -92,17 +92,17 @@ reflect::TypeInfo TYPE_geo__Vec3 = {
 
 1. `MakeRegistry()` returns a registry that holds only the builtin types (`bool`, `i8` to `u64`, `f32`, `f64`, `std::string`) and a table of aliases such as `"float"` and `"uint32_t"`.
 2. Each module's `MetaRegister_<target>` calls `AddType`: one insert in a hash map keyed by type id and one push to a list in registration order.
-   A type with an id that is already registered replaces the old one (hot reload) and marks the registry as not finalized ([Registry.cpp](../../Source/Reflect/Registry.cpp#L223)).
+   A type with an id that is already registered replaces the old one (hot reload) and marks the registry as not finalized ([Registry.cpp](../../Source/Reflect/Registry.cpp#L278)).
 3. `FinalizeRegistry` visits every field of every type and sets `m_Type`: by id when the row has one, else by the spelled name, searched from the owner's namespace outwards the way C++ looks a name up ([Registry.cpp](../../Source/Reflect/Registry.cpp#L124)).
    It checks that the field's element size equals the resolved type's size, that a vector field has its operations and that the field lies inside the struct.
-   Every problem becomes one line in `errors`, and the call returns `false` if there was any ([Registry.cpp](../../Source/Reflect/Registry.cpp#L305)).
+   Every problem becomes one line in `errors`, and the call returns `false` if there was any ([Registry.cpp](../../Source/Reflect/Registry.cpp#L360)).
 4. After that the registry is read-only.
    The application passes it down by `const` reference.
 
 ### What a lookup costs
 
 - `FindType` hashes the name, and `TypeOf<T>` already has the id at compile time; both then do one hash-map lookup.
-- `FindField` is a linear scan over the struct's fields that compares the 64-bit name hash first and the text only on a hit; `FindEnumValue` and `FindAttribute` are plain linear scans; `FindRecords` scans every record ([Registry.cpp](../../Source/Reflect/Registry.cpp#L486)).
+- `FindField` is a linear scan over the struct's fields that compares the 64-bit name hash first and the text only on a hit; `FindEnumValue` and `FindAttribute` are plain linear scans; `FindRecords` scans every record ([Registry.cpp](../../Source/Reflect/Registry.cpp#L451-L520)).
   No measurement of these exists yet; the structs reflected today have few fields.
 - Memory: the tables are static data of the module.
   The registry adds its own vector, the id map and the alias map; `FinalizeRegistry` writes the resolved pointers into the field rows.
@@ -273,7 +273,7 @@ Ours is the same idea with one generator: `METAGEN_EXECUTABLE` is our `LLVM_TABL
   Run with `ctest`.
 - `engine_reflect_requires_metagen` ([Tests/Cmake/RequireMetagenTest.cmake](../../Source/Reflect/Tests/Cmake/RequireMetagenTest.cmake)) configures a small project around [Cmake/MetagenTool.cmake](../../Source/Reflect/Cmake/MetagenTool.cmake) three times: as a cross build without `METAGEN_EXECUTABLE`, with a `METAGEN_EXECUTABLE` that does not exist, and without `Tools/Metagen`.
   Each configure must fail with the message that says how to get a metagen.
-- `ENGINE_REFLECT_BENCH=ON` builds [Bench/](../../Source/Reflect/Bench/), with the 200-struct fixture `Fixture200.h`, generated into the build folder at build time by `engine_reflect_make_fixture` ([Bench/MakeFixture.cpp](../../Source/Reflect/Bench/MakeFixture.cpp)).
+- `ENGINE_REFLECT_BENCH=ON` builds [Bench/](../../Source/Reflect/Bench/), with the 200-struct fixture `Fixture200.h`, generated into the build folder at build time by `engine_reflect_make_fixture` ([Bench/MakeFixture.cpp](../../Source/Reflect/Bench/MakeFixture.cpp)): the file is not committed, and an unchanged fixture is not rewritten, so it does not rebuild the benchmark.
   `engine_reflect_bench_table` prints the runtime numbers.
   Their `binary_*` and `bulk_*` lines compare the binary format with JSON.
 

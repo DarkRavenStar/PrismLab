@@ -57,6 +57,42 @@ namespace
 		// a line that holds no number (an expression, a comment) is no value: -1 as for a missing line
 		return digitsEnd == digits ? -1 : value;
 	}
+
+	// The text of a function body in the shader: from the line that starts `signature` to the closing brace at line start, or
+	// an empty string when the shader has no such function.
+	std::string ShaderFunctionBody(const std::string& text, const std::string& signature)
+	{
+		const size_t start = text.find(signature);
+
+		if (start == std::string::npos)
+		{
+			return std::string();
+		}
+
+		const size_t end = text.find("\n}", start);
+
+		if (end == std::string::npos)
+		{
+			return std::string();
+		}
+
+		return text.substr(start, end - start);
+	}
+
+	// How many times `needle` occurs in `text`.
+	size_t CountOccurrences(const std::string& text, const std::string& needle)
+	{
+		size_t count = 0;
+		size_t at = text.find(needle);
+
+		while (at != std::string::npos)
+		{
+			count++;
+			at = text.find(needle, at + needle.size());
+		}
+
+		return count;
+	}
 } // namespace
 
 TEST_CASE("CullShaderConstantsMatchTheCppConstants")
@@ -144,4 +180,47 @@ TEST_CASE("WaveKernelsReserveTheirSlotsThroughTheSharedWaveAppendHeader")
 	CHECK(appendText.find("WavePrefixCountBits") != std::string::npos);
 	CHECK(appendText.find("WaveReadLaneFirst") != std::string::npos);
 	CHECK(appendText.find("WaveActiveAnyTrue") != std::string::npos);
+}
+
+// Only alpha-masked materials run the alpha test: a discard in the opaque pixel shader stops tile GPUs from testing depth
+// early.
+// PSModel (opaque and blended draws) must pass isMasked false, PSModelMasked true, and PSModelTransmission true (a masked
+// transmissive material still cuts out); the one discard of ShadeModel sits behind the isMasked branch.
+TEST_CASE("PBRPixelShaderEntriesPassTheirMaskedFlagAndOnlyTheMaskedBranchDiscards")
+{
+	const std::string pbrText = ReadTextFile(std::string(PRISMLAB_SHADER_SOURCE_DIR) + "/PBR.hlsl");
+	REQUIRE(!pbrText.empty());
+
+	const std::string opaqueEntry = ShaderFunctionBody(pbrText, "float4 PSModel(VertexOutput input)");
+	const std::string maskedEntry = ShaderFunctionBody(pbrText, "float4 PSModelMasked(VertexOutput input)");
+	const std::string transmissionEntry = ShaderFunctionBody(pbrText, "float4 PSModelTransmission(VertexOutput input)");
+	REQUIRE(!opaqueEntry.empty());
+	REQUIRE(!maskedEntry.empty());
+	REQUIRE(!transmissionEntry.empty());
+
+	CHECK(opaqueEntry.find("return ShadeModel(input, false, false);") != std::string::npos);
+	CHECK(maskedEntry.find("return ShadeModel(input, false, true);") != std::string::npos);
+	CHECK(transmissionEntry.find("return ShadeModel(input, true, true);") != std::string::npos);
+
+	// the masked entry is compiled as a pixel shader of its own
+	CHECK(pbrText.find("// shader: PSModelMasked ps") != std::string::npos);
+
+	const std::string shadeSignature = "float4 ShadeModel(VertexOutput input, bool isTransmissive, bool isMasked)";
+	const std::string shadeBody = ShaderFunctionBody(pbrText, shadeSignature);
+	REQUIRE(!shadeBody.empty());
+
+	// one discard in the shared shading function, and the `if` that guards it tests isMasked
+	CHECK(CountOccurrences(shadeBody, "discard") == 1);
+
+	const size_t discardAt = shadeBody.find("discard");
+	REQUIRE(discardAt != std::string::npos);
+
+	const size_t guardAt = shadeBody.rfind("if (", discardAt);
+	REQUIRE(guardAt != std::string::npos);
+
+	const std::string guardText = shadeBody.substr(guardAt, discardAt - guardAt);
+	CHECK(guardText.find("isMasked &&") != std::string::npos);
+
+	// the opaque entry itself has no discard
+	CHECK(opaqueEntry.find("discard") == std::string::npos);
 }

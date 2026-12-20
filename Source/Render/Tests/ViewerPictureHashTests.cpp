@@ -8,6 +8,7 @@
 
 #include "doctest/doctest.h"
 
+#include "Core/Arena.h"
 #include "Core/TrackingAllocator.h"
 #include "Render/ModelViewer.h"
 
@@ -95,6 +96,81 @@ namespace
 
 		return after != before && r::HashViewerPicture(hashed.m_Viewer, camera) == after;
 	}
+
+	constexpr u64 TRIANGLE_INDEX_COUNT = 3;
+	constexpr f32 LOD_ERROR = 0.5f;
+
+	// Two primitives of one triangle each (indices 0 1 2); the first also has one simplified level of three indices.
+	r::ModelAsset MakeTwoTriangleModel()
+	{
+		r::ModelAsset model;
+		model.m_Primitives.resize(2);
+
+		for (r::ModelPrimitive& primitive : model.m_Primitives)
+		{
+			primitive.m_Mesh.m_Vertices.resize(TRIANGLE_INDEX_COUNT);
+			primitive.m_Mesh.m_Indices = { 0, 1, 2 };
+		}
+
+		model.m_Primitives[0].m_LodIndices = { 0, 1, 2 };
+		model.m_Primitives[0].m_Lods =
+		{
+			{
+				.m_FirstIndex = 0,
+				.m_IndexCount = TRIANGLE_INDEX_COUNT,
+				.m_Error = LOD_ERROR,
+			},
+		};
+
+		model.m_Images.resize(2);
+		model.m_Samplers.resize(1);
+		model.m_Materials.resize(1);
+		model.m_Instances.resize(2);
+		model.m_Lights.resize(1);
+
+		return model;
+	}
+
+	// The state of an allocator that refuses its allocation number `m_RefusedCall` (counting from 0) and takes every other
+	// one from the heap, so a test can make each array of a function fail in turn.
+	struct RefuseOneAllocation
+	{
+		u32 m_CallCount = 0;
+		u32 m_RefusedCall = 0;
+	};
+
+	void* RefuseOneAllocationAllocate(void* context, u64 size, u64 alignment)
+	{
+		RefuseOneAllocation& state = *static_cast<RefuseOneAllocation*>(context);
+		const u32 call = state.m_CallCount;
+		++state.m_CallCount;
+
+		if (call == state.m_RefusedCall)
+		{
+			return nullptr;
+		}
+
+		return core::Allocate(core::HeapAllocator(), size, alignment);
+	}
+
+	bool RefuseOneAllocationResize(void*, void*, u64, u64, u64)
+	{
+		return false;
+	}
+
+	void RefuseOneAllocationFree(void*, void* memory, u64 size, u64 alignment)
+	{
+		core::Free(core::HeapAllocator(), memory, size, alignment);
+	}
+
+	constexpr core::AllocatorFunctions REFUSE_ONE_ALLOCATION_FUNCTIONS
+	{
+		.m_Allocate = RefuseOneAllocationAllocate,
+		.m_Resize = RefuseOneAllocationResize,
+		.m_Free = RefuseOneAllocationFree,
+	};
+
+	constexpr u32 NO_REFUSED_CALL = 0xffffffffu;
 } // namespace
 
 TEST_CASE("AnUnchangedViewerKeepsItsPictureHash")
@@ -504,4 +580,115 @@ TEST_CASE("AnInstanceThatNamesAMissingPrimitiveGetsNoDraw")
 	REQUIRE(viewer.m_Draws.m_Count == 1);
 	CHECK(viewer.m_Draws[0].m_IndexCount == SLICE_INDEX_COUNT);
 	CHECK(viewer.m_Draws[0].m_Material == FALLBACK_MATERIAL);
+}
+
+// The records are reserved from the viewer's own allocator before the model is built. Each array is refused in turn: the
+// call reports it every time, so no failed reservation is lost behind a later one.
+TEST_CASE("ReserveModelRecordsReportsTheViewersAllocatorRefusingForEveryArray")
+{
+	const r::ModelAsset model = MakeTwoTriangleModel();
+
+	// with nothing refused the room is there, still no record; the allocations it takes are the ones refused below
+	RefuseOneAllocation countingState{ .m_RefusedCall = NO_REFUSED_CALL };
+	const core::Allocator countingAllocator{ .m_Context = &countingState, .m_Functions = &REFUSE_ONE_ALLOCATION_FUNCTIONS };
+	r::ModelViewer viewer{ countingAllocator };
+	const u32 callsBeforeReserve = countingState.m_CallCount;
+	REQUIRE(r::ReserveModelRecords(viewer, model));
+	const u32 reserveCallCount = countingState.m_CallCount - callsBeforeReserve;
+	CHECK(reserveCallCount >= 7); // textures, samplers, materials, draws, LOD ranges, LOD errors, lights
+	CHECK(viewer.m_ModelTextures.m_Capacity >= model.m_Images.size());
+	CHECK(viewer.m_Samplers.m_Capacity >= model.m_Samplers.size() + 1); // the default sampler
+	CHECK(viewer.m_Materials.m_Capacity >= model.m_Materials.size() + 1); // the default material
+	CHECK(viewer.m_Draws.m_Capacity >= model.m_Instances.size());
+	CHECK(viewer.m_LodRanges.m_Capacity >= 1);
+	CHECK(viewer.m_LodErrors.m_Capacity >= 1);
+	CHECK(viewer.m_ModelLights.m_Capacity >= model.m_Lights.size());
+	CHECK(viewer.m_Draws.m_Count == 0);
+	CHECK(viewer.m_Samplers.m_Count == 0);
+
+	for (u32 call = 0; call < reserveCallCount; ++call)
+	{
+		RefuseOneAllocation state{ .m_RefusedCall = callsBeforeReserve + call };
+		const core::Allocator allocator{ .m_Context = &state, .m_Functions = &REFUSE_ONE_ALLOCATION_FUNCTIONS };
+		r::ModelViewer refusing{ allocator };
+		CHECK(!r::ReserveModelRecords(refusing, model));
+	}
+}
+
+// The index list is reserved up front from the allocator of `indices`: when that refuses, nothing is appended and no
+// slice or LOD range is written. With room, the slices point at each primitive's indices and the LOD range follows its
+// full mesh.
+TEST_CASE("BuildModelIndicesReportsAnAllocatorRefusingAndKeepsEveryCount")
+{
+	constexpr u64 INDEX_TOTAL = 3 + 3 + 3; // primitive 0: mesh and one level, primitive 1: mesh
+	constexpr u32 SECOND_PRIMITIVE_BASE_VERTEX = 3;
+	const r::ModelAsset model = MakeTwoTriangleModel();
+
+	r::ModelViewer viewer;
+	REQUIRE(r::ReserveModelRecords(viewer, model));
+	core::Array<u32> baseVertices(core::HeapAllocator());
+	REQUIRE(core::Push(baseVertices, 0u));
+	REQUIRE(core::Push(baseVertices, SECOND_PRIMITIVE_BASE_VERTEX));
+	core::Array<r::ViewerDraw> slices(core::HeapAllocator());
+	REQUIRE(core::SetCount(slices, model.m_Primitives.size()));
+	size_t largestVertexCount = 0;
+
+	alignas(16) u8 memory[4] = {};
+	core::Arena arena = core::CreateArenaFromBuffer(memory, sizeof memory);
+	core::Array<u32> refused(core::ArenaAllocator(arena));
+	CHECK(!r::BuildModelIndices(viewer, model, baseVertices, refused, slices, largestVertexCount));
+	CHECK(refused.m_Count == 0);
+	CHECK(viewer.m_LodRanges.m_Count == 0);
+	CHECK(viewer.m_LodErrors.m_Count == 0);
+	CHECK(slices[0].m_IndexCount == 0);
+	CHECK(slices[1].m_IndexCount == 0);
+
+	core::Array<u32> indices(core::HeapAllocator());
+	REQUIRE(r::BuildModelIndices(viewer, model, baseVertices, indices, slices, largestVertexCount));
+	CHECK(indices.m_Count == INDEX_TOTAL);
+	CHECK(largestVertexCount == TRIANGLE_INDEX_COUNT);
+	CHECK(slices[0].m_FirstIndex == 0);
+	CHECK(slices[0].m_IndexCount == TRIANGLE_INDEX_COUNT);
+	CHECK(slices[0].m_LodCount == 1);
+	CHECK(slices[1].m_BaseVertex == static_cast<i32>(SECOND_PRIMITIVE_BASE_VERTEX));
+	CHECK(slices[1].m_FirstIndex == 2 * TRIANGLE_INDEX_COUNT); // after the first mesh and its level
+	CHECK(slices[1].m_FirstLod == 1);
+	CHECK(slices[1].m_LodCount == 0);
+	REQUIRE(viewer.m_LodRanges.m_Count == 1);
+	CHECK(viewer.m_LodRanges[0].m_FirstIndex == TRIANGLE_INDEX_COUNT); // right after the first primitive's full mesh
+	CHECK(viewer.m_LodRanges[0].m_IndexCount == TRIANGLE_INDEX_COUNT);
+	CHECK(viewer.m_LodErrors[0] == LOD_ERROR);
+}
+
+// Removing a light takes its handle out of the viewer's list of the model's own lights, and only that handle, in order.
+TEST_CASE("RemovingALightDropsItsHandleFromTheModelLightsAndKeepsTheOthersInOrder")
+{
+	HashedViewer hashed;
+	const r::LightHandle sun = hashed.m_Lights[0];
+	const r::LightHandle lamp = hashed.m_Lights[1];
+	const r::LightRecord spotLight = r::MakePointLight
+	(
+		{
+			.x = 2.0f,
+			.y = 0.0f,
+			.z = 0.0f,
+		},
+		LAMP_CANDELA
+	);
+
+	const r::LightHandle spot = r::ViewerAddLight(hashed.m_Viewer, spotLight);
+	REQUIRE(core::Push(hashed.m_Viewer.m_ModelLights, sun));
+	REQUIRE(core::Push(hashed.m_Viewer.m_ModelLights, lamp));
+	REQUIRE(core::Push(hashed.m_Viewer.m_ModelLights, spot));
+
+	CHECK(r::ViewerRemoveLight(hashed.m_Viewer, lamp));
+	REQUIRE(hashed.m_Viewer.m_ModelLights.m_Count == 2);
+	const bool isSunFirst = hashed.m_Viewer.m_ModelLights[0] == sun;
+	const bool isSpotSecond = hashed.m_Viewer.m_ModelLights[1] == spot;
+	CHECK(isSunFirst);
+	CHECK(isSpotSecond);
+
+	// a handle that is no longer in the list changes nothing
+	CHECK(!r::ViewerRemoveLight(hashed.m_Viewer, lamp));
+	CHECK(hashed.m_Viewer.m_ModelLights.m_Count == 2);
 }

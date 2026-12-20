@@ -107,7 +107,7 @@ The state is `IsModified` against `m_Saved`.
 
 ## Try it
 
-- Read [UndoTests.cpp](../../Source/Undo/Tests/UndoTests.cpp#L216): `UndoAfterEditKeepsTheOldBranch` is the picture above as `CHECK` lines.
+- Read [UndoTests.cpp](../../Source/Undo/Tests/UndoTests.cpp#L283): `UndoAfterEditKeepsTheOldBranch` is the picture above as `CHECK` lines.
 - Open a `UndoHistory` in the debugger with the natvis; click through `m_Steps` and `m_Changes`.
 - Delete a node in a test graph, undo, and compare the handle before and after: it is equal, not just equivalent.
 

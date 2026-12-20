@@ -99,7 +99,7 @@ Costs:
 - `JumpToStep` costs the depth distance to the common ancestor (the walk up needs no search), times the changes of the steps on the way.
 - `JumpToTime` adds `O(log n)` to find the step.
 - Memory is what is recorded: one step row per edit, one change row per changed field, and the old and new bytes of each.
-  For one 4-byte value edit the tests count exactly `sizeof(UndoStep) + sizeof(UndoChange) + 2 * 4` bytes ([UndoTests.cpp](../../Source/Undo/Tests/UndoTests.cpp#L112)); `HistoryBytes` reports the total of the rows and the arena.
+  For one 4-byte value edit the tests count exactly `sizeof(UndoStep) + sizeof(UndoChange) + 2 * 4` bytes ([UndoTests.cpp](../../Source/Undo/Tests/UndoTests.cpp#L115)); `HistoryBytes` reports the total of the rows and the arena.
   An edit takes the memory of the field, not of the document.
   The defaults cap a history at 1000 steps and 256 MiB (see "Limits").
 - No timing of undo, redo or recording is recorded in [Docs/Benchmarks](../Benchmarks/README.md); the test file has a memory-per-edit test but no benchmark target.
@@ -230,7 +230,7 @@ The panel only draws the rows in view.
 - **[Source/Scene](Scene.md)**: `scene::SCENE_CHANGES`. What it records: node name, parent, local transform and visibility.
 - **the editor's graph document**: `editor::GRAPH_DOCUMENT_CHANGES`. What it records: node layout, socket values, frames, node settings.
 - **the editor's plain-array document**: `editor::MOCK_DOCUMENT_CHANGES`. What it records: its row tables (`RecordRowsDiff`).
-- **a settings struct**: `undo::OBJECT_FIELDS`. What it records: reflected fields. Only tests call it today; the editor's node settings record byte patches through the document domain instead ([DocumentTables.cpp](../../Source/Editor/DocumentTables.cpp#L1255)).
+- **a settings struct**: `undo::OBJECT_FIELDS`. What it records: reflected fields. Only tests call it today; the editor's node settings record byte patches through the document domain instead ([DocumentTables.cpp](../../Source/Editor/DocumentTables.cpp#L1265)).
 
 ## Limits
 

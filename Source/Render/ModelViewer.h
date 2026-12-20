@@ -336,6 +336,26 @@ namespace render
 		u32 fallbackIndex
 	);
 
+	// Reserves, in the viewer's arrays, room for every record `model` adds (textures, samplers and materials with the
+	// defaults, draws, LOD tables, lights), so that the pushes that fill them cannot fail. False when viewer.m_Allocator is
+	// out of memory: no array then changes its count. Makes no device call (ViewerSetModel runs it; exposed for tests).
+	bool ReserveModelRecords(ModelViewer& viewer, const ModelAsset& model);
+
+	// Appends every primitive's indices and simplified levels to `indices`, fills each primitive's slice in
+	// `primitiveSlices` (one per primitive; `baseVertices` gives each primitive's first vertex) and appends the LOD ranges
+	// to the viewer. Sets `largestVertexCount`. False when the allocator of `indices` is out of memory, with nothing
+	// appended. Needs the viewer's LOD arrays reserved first (ReserveModelRecords). Makes no device call (ViewerSetModel
+	// runs it; exposed for tests).
+	bool BuildModelIndices
+	(
+		ModelViewer& viewer,
+		const ModelAsset& model,
+		const core::Array<u32>& baseVertices,
+		core::Array<u32>& indices,
+		core::Array<ViewerDraw>& primitiveSlices,
+		size_t& largestVertexCount
+	);
+
 	// Replaces the world matrix (and normal rows) of draw i, which is ModelAsset::m_Instances[i] of the model last set, and hides the
 	// draws whose `shown` byte is 0. A draw past the end of a shorter `shown` (or of an empty one) is shown again. Cheap: no GPU work, the next ViewerRender uses them.
 	// The editor scene (Source/Scene, ExportInstanceWorlds) feeds this.

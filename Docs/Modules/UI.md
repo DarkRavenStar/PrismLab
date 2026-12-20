@@ -13,7 +13,7 @@ Off-screen nodes and links are culled.
 
 ## The node canvas
 
-`ui::DrawCanvas` ([Canvas.h](../../Source/UI/Canvas.h#L500), [CanvasDraw.cpp](../../Source/UI/CanvasDraw.cpp#L4503-L4540)) draws and edits a node graph inside the current Dear ImGui window.
+`ui::DrawCanvas` ([Canvas.h](../../Source/UI/Canvas.h#L500), [CanvasDraw.cpp](../../Source/UI/CanvasDraw.cpp#L4498-L4535)) draws and edits a node graph inside the current Dear ImGui window.
 It owns no document.
 The caller fills a `GraphView` each frame: spans of plain rows (`NodeRow`, `SocketRow`, `LinkRow`, `FrameRow`, [GraphView.h](../../Source/UI/GraphView.h#L130-L146)), a socket-type compatibility table, and a `m_Revision` number that changes whenever the document changes (an edit, undo or redo).
 The canvas keeps only view and interaction state in `CanvasState` (pan and zoom, selection bitsets, the running drag, hover, caches) and reports what the user did as `CanvasEvents` (moved nodes, added and removed links, an edited value, a request to delete or paste).
@@ -43,7 +43,7 @@ So the canvas never writes into the graph, and the same canvas serves the materi
 4. Clamp the pan, then draw the layers: background, grid, frames, links, cards (with their sockets, values and previews), the live link, the selection box, the empty hint, the overlay buttons and the minimap.
 5. Flush the queued text, show tooltips and the value popup, and store `CanvasStats` (visible nodes and links, draw commands, CPU milliseconds of the call).
 
-Culling is done on rectangles: a card is skipped when its rectangle grown by 12 world units (its glow and shadow) does not overlap the visible world rectangle, and, on the CPU path, a link is skipped when the bounds of its Bezier curve do not overlap the screen (the GPU path sends every link and the GPU clips them) ([DrawNodeCards](../../Source/UI/CanvasDraw.cpp#L4102-L4150), [DrawLinks](../../Source/UI/CanvasDraw.cpp#L2014-L2062)).
+Culling is done on rectangles: a card is skipped when its rectangle grown by 12 world units (its glow and shadow) does not overlap the visible world rectangle, and, on the CPU path, a link is skipped when the bounds of its Bezier curve do not overlap the screen (the GPU path sends every link and the GPU clips them) ([DrawNodeCards](../../Source/UI/CanvasDraw.cpp#L4097-L4145), [DrawLinks](../../Source/UI/CanvasDraw.cpp#L2015-L2063)).
 A link is a cubic Bezier with horizontal tangents whose handle length follows the horizontal distance, clamped to 40..220 world units ([MakeLinkCurve](../../Source/UI/CanvasMath.h#L94-L106)).
 
 **Level of detail.**
@@ -55,7 +55,7 @@ Hit tests and selection read the layout, not the drawing, so they do not change 
 
 Glyph quads are queued per layer in `MSDFTextBatch` and drawn in one run.
 Queued text must not show through a card drawn above it.
-So every card whose text is queued is added to a `RectOverlapGrid`, and a later card whose rectangle overlaps one of them first flushes the queue ([RectOverlapGrid.h](../../Source/UI/RectOverlapGrid.h#L1-L12), [DrawNodeCards](../../Source/UI/CanvasDraw.cpp#L4121-L4125)).
+So every card whose text is queued is added to a `RectOverlapGrid`, and a later card whose rectangle overlaps one of them first flushes the queue ([RectOverlapGrid.h](../../Source/UI/RectOverlapGrid.h#L1-L12), [DrawNodeCards](../../Source/UI/CanvasDraw.cpp#L4116-L4120)).
 The grid is 32 x 32 cells over the canvas rectangle.
 A rectangle is filed in every cell it touches, and a query tests only the rectangles of the cells it touches, so N cards cost about O(N) and not O(N^2).
 It lives on the stack (at most 512 rectangles and 4096 cell entries, and when it is full the canvas flushes and empties it) and is reset in O(1) by a generation counter.

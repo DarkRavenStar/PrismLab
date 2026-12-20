@@ -62,8 +62,8 @@ Then, once per run:
    - The rules of [lint_rules.toml](../Tools/lint_rules.toml) run by [Lint.py](../Tools/Lint.py):
      hot-module containers, function length, control nesting, local types, acronym casing, regex rules and the anonymous-namespace count.
 3. `tools`:
-   the codeformat tests and `TestCLI.py`, `Tools/Style/TestGolden.py`, `Toolchains.py selftest`, `Check.py --selftest`, the unit tests of the Android, OpenHarmony and window-size scripts, and the unit tests of the VS Code extension in `Tools/CodeFormat/vscode` when Node, npm and its installed packages are present.
-   A host that cannot build codeformat skips its tests, and skips `TestGolden.py` when `clang-format` is not on `PATH`; the step names what it skipped and runs the rest.
+   the codeformat tests and `TestCLI.py`, `lint_tests` (the lint rules' unit tests, built from `Tools/Lint` with its own preset), `Tools/Style/TestGolden.py`, `Toolchains.py selftest`, `Check.py --selftest`, the unit tests of the Android, OpenHarmony and window-size scripts, and the unit tests of the VS Code extension in `Tools/CodeFormat/vscode` when Node, npm and its installed packages are present.
+   A host that cannot build codeformat skips its tests, skips `TestGolden.py` when `clang-format` is not on `PATH`, and skips `lint_tests` without `cmake` or `ThirdParty/doctest`; the step names what it skipped and runs the rest.
 4. `spirv`:
    `spirv-val` on every SPIR-V blob of the built presets; SKIP without the Vulkan SDK.
 5. `windows`:

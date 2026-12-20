@@ -368,8 +368,9 @@ The report's frames come from a frame-pointer walk, so it is complete only when 
 A thread that did not register cannot report a stack overflow on Linux, because it has no alternate signal stack.
 Windows `__fastfail` (some C runtime checks and security cookies) ends the process before any handler runs, so it leaves no dump.
 A stack overflow on a job fiber is untested on both platforms.
-Memory reads during a crash use `process_vm_readv`.
-If a system forbids it, the report still has the signal and registers, but no modules, and no frames beyond the program counter (and, on ARM64, the link register).
+Memory reads during a crash use `process_vm_readv`; when a sandbox answers it with `EPERM`, `ENOSYS` or `EACCES`, the same read goes through `/proc/self/mem`.
+If both are refused, the report still has the signal and registers, but no modules, and no frames beyond the program counter (and, on ARM64, the link register).
+A filter that kills the process with `SIGSYS` instead of answering with an error code is not covered, because the fallback never runs there; whether an Android app's filter does that is not verified.
 
 ## Build
 

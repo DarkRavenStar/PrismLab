@@ -4,10 +4,16 @@
 
 #pragma once
 
+#include <vector>
+
 #include "Core/BasicTypes.h"
 
 namespace editor
 {
+	// More retired sets than this are freed after a full device wait: they hold slots of the ImGui descriptor pool, which
+	// must not run out while a frame is waiting for its retired sets to age.
+	inline constexpr u32 RETIRED_DESCRIPTOR_FULL_FLUSH_LIMIT = 24;
+
 	// True when no queued UI frame can read a set that was retired after `submitCountWhenRetired` submissions, `submitCount`
 	// being the submissions made now.
 	//
@@ -19,5 +25,49 @@ namespace editor
 	[[nodiscard]] inline bool IsRetiredDescriptorFree(u64 submitCountWhenRetired, u64 submitCount, u32 framesInFlight)
 	{
 		return submitCount > submitCountWhenRetired + framesInFlight;
+	}
+
+	// True when the retired sets are freed after a device wait, all of them: a full flush was asked for (shutdown), or more than
+	// RETIRED_DESCRIPTOR_FULL_FLUSH_LIMIT sets are queued.
+	[[nodiscard]] inline bool ShouldWaitForRetiredDescriptors(u64 retiredCount, bool isFullFlush)
+	{
+		const bool hasTooManyRetired = retiredCount > RETIRED_DESCRIPTOR_FULL_FLUSH_LIMIT;
+
+		return isFullFlush || hasTooManyRetired;
+	}
+
+	// Frees the entries of `retired` that no queued UI frame can read: each one is passed to `freeRetired`, the others stay in
+	// `retired` in their order. `isWaitingForDevice` (the caller has waited for the device to be idle) frees every entry.
+	// An entry has a member m_SubmitCountWhenRetired.
+	template <typename RetiredDescriptor, typename FreeFunction>
+	void FreeRetiredDescriptors(
+		std::vector<RetiredDescriptor>& retired,
+		u64 submitCount,
+		u32 framesInFlight,
+		bool isWaitingForDevice,
+		FreeFunction freeRetired
+	)
+	{
+		const u32 retiredCount = static_cast<u32>(retired.size());
+		u32 keptCount = 0;
+
+		for (u32 index = 0; index < retiredCount; ++index)
+		{
+			const RetiredDescriptor entry = retired[index];
+			const bool isOldEnough = IsRetiredDescriptorFree(entry.m_SubmitCountWhenRetired, submitCount, framesInFlight);
+			const bool isStillInFlight = !isWaitingForDevice && !isOldEnough;
+
+			if (isStillInFlight)
+			{
+				retired[keptCount] = entry;
+				++keptCount;
+
+				continue;
+			}
+
+			freeRetired(entry);
+		}
+
+		retired.resize(keptCount);
 	}
 } // namespace editor

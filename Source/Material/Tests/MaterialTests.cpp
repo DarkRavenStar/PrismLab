@@ -1796,6 +1796,14 @@ namespace
 
 		return imageTexture;
 	}
+
+	void CheckSampledColor(const material::Vec4& actual, const material::Vec4& expected)
+	{
+		CHECK(IsNearlyEqual(actual.x, expected.x));
+		CHECK(IsNearlyEqual(actual.y, expected.y));
+		CHECK(IsNearlyEqual(actual.z, expected.z));
+		CHECK(IsNearlyEqual(actual.w, expected.w));
+	}
 } // namespace
 
 // A uv that is NaN, infinite or far beyond any texture samples a texel;
@@ -1842,6 +1850,73 @@ TEST_CASE("TextureSamplerReadsTheFirstTexelForANaNCoordinate")
 	const material::Vec4 expected = material::SampleTexture(texture, FIRST_TEXEL_CENTER, FIRST_TEXEL_CENTER);
 	const material::Vec4 actual = material::SampleTexture(texture, notANumber, notANumber);
 	CHECK((actual.x == expected.x && actual.y == expected.y && actual.z == expected.z && actual.w == expected.w));
+}
+
+// A NaN coordinate counts as texel coordinate 0; an infinite or huge one is clamped to an even texel count, which wraps to
+// texel 0 with no fraction. Every such uv therefore samples exactly the texels a coordinate of 0 reads.
+TEST_CASE("TextureSamplerGivesExactTexelsForNonFiniteAndHugeUv")
+{
+	const material::RGBA8Image texture
+	{
+		.m_Rgba8 = TEXELS,
+		.m_Width = 2,
+		.m_Height = 2,
+	};
+
+	const f32 coordinates[] =
+	{
+		std::numeric_limits<f32>::quiet_NaN(),
+		std::numeric_limits<f32>::infinity(),
+		-std::numeric_limits<f32>::infinity(),
+		std::numeric_limits<f32>::max(),
+		-std::numeric_limits<f32>::max(),
+		1.0e30f,
+		-1.0e30f,
+	};
+
+	// Texel 0 is red (1, 0, 0, 1), the texel to its right green, the texel below blue (0, 0, 1, 1).
+	constexpr f32 HALF = 0.5f;
+	const material::Vec4 red =
+	{
+		.x = 1.0f,
+		.y = 0.0f,
+		.z = 0.0f,
+		.w = 1.0f,
+	};
+
+	const material::Vec4 redBlueMix =
+	{
+		.x = HALF,
+		.y = 0.0f,
+		.z = HALF,
+		.w = 1.0f,
+	};
+
+	const material::Vec4 redGreenMix =
+	{
+		.x = HALF,
+		.y = HALF,
+		.z = 0.0f,
+		.w = 1.0f,
+	};
+
+	for (const f32 coordinate : coordinates)
+	{
+		// u picks column 0 exactly; v = 0.5 blends the first column's two rows: red and blue.
+		CheckSampledColor(material::SampleTexture(texture, coordinate, HALF), redBlueMix);
+		// v picks row 0 exactly; u = 0.5 blends the first row's two columns: red and green.
+		CheckSampledColor(material::SampleTexture(texture, HALF, coordinate), redGreenMix);
+		// Both pick texel 0.
+		CheckSampledColor(material::SampleTexture(texture, coordinate, coordinate), red);
+	}
+
+	// An infinite coordinate gives the same result as the largest finite one.
+	const material::Vec4 infinite = material::SampleTexture(texture, std::numeric_limits<f32>::infinity(), HALF);
+	const material::Vec4 largest = material::SampleTexture(texture, std::numeric_limits<f32>::max(), HALF);
+	CHECK(infinite.x == largest.x);
+	CHECK(infinite.y == largest.y);
+	CHECK(infinite.z == largest.z);
+	CHECK(infinite.w == largest.w);
 }
 
 TEST_CASE("TextureOpSamplesItsSlot")

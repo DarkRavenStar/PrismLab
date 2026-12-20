@@ -22,7 +22,8 @@ usual install folders:
   JAVA_HOME                          JDK 17 or 21 (else %ProgramFiles%/Eclipse Adoptium, %ProgramFiles%/Java)
   ANDROID_AVD_HOME                   AVD folder   GRADLE_USER_HOME   Gradle cache (the build runs --offline)
 
-Baseline: minSdk 29 (Android 10), Vulkan 1.1; compileSdk and targetSdk 36.
+Baseline: minSdk 29 (Android 10); compileSdk and targetSdk 36. The native Vulkan renderer needs a Vulkan 1.3 device (the manifest
+declares that feature, not required); the shaders and the SDL fallback renderers target Vulkan 1.1, which phones below 1.3 run.
 Evidence: a built APK shows that it compiles; a logged startup on the emulator shows that it runs.
 """
 
@@ -625,6 +626,10 @@ def run_on_emulator(
         else:
             raise SystemExit("Android.py: the emulator did not finish booting")
         evidence.append(f"emulator {avd} booted as {serial}")
+        # the Android version and the memory page size of the image: the 16 KB page proof and the API 29 run read this line
+        _, api = adb(found, serial, "shell", "getprop", "ro.build.version.sdk")
+        _, page_size = adb(found, serial, "shell", "getconf", "PAGE_SIZE")
+        evidence.append(f"android api {api.strip()}, page size {page_size.strip()} bytes")
 
         adb(found, serial, "logcat", "-c")
         code, out = adb(found, serial, "install", "-r", str(apk), timeout=180)

@@ -119,7 +119,7 @@ Passes declare what they touch:
   This is pool reuse, and it works on every backend.
   On native Vulkan the executor also places the slots in one memory block.
   There, slots whose lifetimes do not overlap share bytes (`PlanAliasing`, the `aliasing` tier below).
-  The pool persists across frames and releases slots idle for more than 8 frames (`FRAME_GRAPH_POOL_IDLE_FRAMES`, `TrimPool`; [FrameGraph.h](../../Source/Render/FrameGraph/FrameGraph.h#L69)).
+  The pool persists across frames and releases slots idle for more than 8 frames (`FRAME_GRAPH_POOL_IDLE_FRAMES`, `TrimPool`; [FrameGraph.h](../../Source/Render/FrameGraph/FrameGraph.h#L70)).
 
 `FrameGraphStats` records passes, culled, merged, render passes, copies, attachment bytes (loads plus stores), transient and pool bytes.
 It also records `m_CompileOperationCount`, the rows and pool slots compile looked at.
@@ -252,7 +252,7 @@ SDL GPU places its own barriers and ignores the switch.
 
 Cost and why.
 Planning is one walk over the compiled passes and their resource uses, so it grows with the number of uses and runs at compile time.
-At run time the plan replaces a full barrier at every pass boundary (wait for everything, flush everything) and a layout round trip per attachment ([Device.h](../../Source/Render/Device.h#L519)) with `vkCmdPipelineBarrier2` calls per pass (batched by barrier type, none when nothing is needed) that name only the stages and accesses that matter.
+At run time the plan replaces a full barrier at every pass boundary (wait for everything, flush everything) and a layout round trip per attachment ([Device.h](../../Source/Render/Device.h#L524)) with `vkCmdPipelineBarrier2` calls per pass (batched by barrier type, none when nothing is needed) that name only the stages and accesses that matter.
 Measured on native Vulkan (RTX 4070, 960 x 540, median of 9 runs per side, [Benchmarks/Render.md](../Benchmarks/Render.md), "Planned barriers"): frame wall time fell in every scene tried, by 0.3 % to 18.9 %, and GPU time by 2.8 % to 22.5 %.
 The largest gain is the scene with GPU culling and occlusion at 20,000 instances (frame wall 0.370 ms with the full barrier, 0.300 ms planned), which has the most pass boundaries.
 
@@ -292,16 +292,16 @@ A scene with more than `MAX_CULL_ROWS` instance rows (4194240) is always culled 
 How the CPU path turns the instance table into draws, in four steps ([Cull.cpp](../../Source/Render/Cull.cpp)):
 
 1. **Cull.** The table is a struct of arrays ([RenderTables.h](../../Source/Render/RenderTables.h)).
-   `CullInstances` reads only five of them: sphere centre x, y, z, radius and the pass mask, 20 bytes per row ([Cull.cpp](../../Source/Render/Cull.cpp#L154)).
+   `CullInstances` reads only five of them: sphere centre x, y, z, radius and the pass mask, 20 bytes per row ([Cull.cpp](../../Source/Render/Cull.cpp#L156-L160)).
    `core::CullSpheres` tests four or eight spheres per step with SIMD against the six planes and writes the surviving row numbers in row order.
 2. **Keys.** `BuildDrawItems` makes one 64-bit key per visible row.
    From the most significant bit down it holds: pass (4 bits), pipeline (8), mesh (12), level of detail (2), material (16) and distance to the camera over the far distance (22 bits, [Cull.h](../../Source/Render/Cull.h#L38)).
    The level of detail comes from `SelectInstanceLOD`.
-3. **Sort.** `SortDrawItems` is a stable least-significant-digit radix sort: 11 bits per pass, 6 passes over the 64 bits, with all six histograms counted in one scan ([Cull.cpp](../../Source/Render/Cull.cpp#L226)).
+3. **Sort.** `SortDrawItems` is a stable least-significant-digit radix sort: 11 bits per pass, 6 passes over the 64 bits, with all six histograms counted in one scan ([Cull.cpp](../../Source/Render/Cull.cpp#L249)).
    Equal keys keep their row order, so the result is deterministic for any worker count.
 4. **Stream.** `BuildDrawStream` walks the sorted items.
    Neighbours with the same pipeline, mesh and level (the key without its material and depth bits) become one `DRAW` with an instance count.
-   `SET_PIPELINE` and `SET_MESH` words appear only when the state changes, and the first instance is implied by the running total (delta encoding), so a draw is one 32-bit word: operation in the top byte, argument in the low 24 bits ([Cull.h](../../Source/Render/Cull.h#L103)).
+   `SET_PIPELINE` and `SET_MESH` words appear only when the state changes, and the first instance is implied by the running total (delta encoding), so a draw is one 32-bit word: operation in the top byte, argument in the low 24 bits ([Cull.h](../../Source/Render/Cull.h#L107-L110)).
    The visible row numbers go out in draw order as the per-draw instance list, 4 bytes per visible instance.
 
 ```mermaid
@@ -313,7 +313,7 @@ flowchart LR
     stream --> gpu["upload and draw"]
 ```
 
-Why a key and a radix sort: one integer sort is cheaper than a comparison sort with a multi-field comparator, and the field order puts the most expensive state change first, so a sorted list changes pipeline least often ([Cull.cpp](../../Source/Render/Cull.cpp#L73)).
+Why a key and a radix sort: one integer sort is cheaper than a comparison sort with a multi-field comparator, and the field order puts the most expensive state change first, so a sorted list changes pipeline least often ([Cull.cpp](../../Source/Render/Cull.cpp#L75-L79)).
 Depth sits in the lowest bits, so inside one material the draws come out near to far, which helps early depth rejection.
 Cost: the cull is one pass over the table, building keys is one pass over the visible rows, and the sort is 6 passes over them plus six 2,048-entry histograms, so the whole path is linear in the number of instances.
 Measured on the stress scene at 100,000 instances (22,549 visible, 5 draws): cull 0.317 ms, keys and sort 0.294 ms, stream 0.017 ms, 0.631 ms CPU in total ([Benchmarks/Render.md](../Benchmarks/Render.md), "CPU"; the cull figure comes from the scalar loop that `CullSpheres` replaced).
@@ -546,7 +546,7 @@ Both backends use SDL GPU's slot convention, so one SPIR-V blob runs on both.
 #### The bindless heap (native Vulkan, `bindless` tier)
 
 With the tier, the backend makes one descriptor set at start-up and never writes a descriptor set per draw.
-The set is set 0 of the bindless pipeline layout and holds three runtime arrays ([VulkanDevice.cpp](../../Source/Render/Vulkan/VulkanDevice.cpp#L516-L554), [Shaders/BindlessCommon.hlsli](../../Source/Render/Shaders/BindlessCommon.hlsli#L27-L29)):
+The set is set 0 of the bindless pipeline layout and holds three runtime arrays ([VulkanDevice.cpp](../../Source/Render/Vulkan/VulkanDevice.cpp#L516-L554), [Shaders/BindlessCommon.hlsli](../../Source/Render/Shaders/BindlessCommon.hlsli#L30-L32)):
 
 - binding 0: sampled images, `BINDLESS_TEXTURE_CAPACITY` (4096) entries
 - binding 1: samplers, 4096 entries
@@ -1292,7 +1292,7 @@ flowchart LR
     write --> up
 ```
 
-The choice is made in one place, `ChooseTextureFormat` ([TextureCompression.cpp](../../Source/Render/TextureCompression.cpp#L230)): an image whose size is not a multiple of 4 is RGBA8; a normal map takes BC5, else ASTC, else BC7, else RGBA8; a single-channel map takes BC4, else ASTC, else BC7, else RGBA8; colour and data images take BC7, else ASTC, else RGBA8.
+The choice is made in one place, `ChooseTextureFormat` ([TextureCompression.cpp](../../Source/Render/TextureCompression.cpp#L156)): an image whose size is not a multiple of 4 is RGBA8; a normal map takes BC5, else ASTC, else BC7, else RGBA8; a single-channel map takes BC4, else ASTC, else BC7, else RGBA8; colour and data images take BC7, else ASTC, else RGBA8.
 The block size is fixed at 4x4 texels for every codec here (`TEXTURE_BLOCK_DIMENSION`), so BC7 and ASTC 4x4 are 8 bits per texel against 32 for RGBA8, and BC4 is 4.
 That is a quarter of the memory of RGBA8 for BC7 and ASTC 4x4, and an eighth for BC4.
 Compression time is paid once per image and settings, because the cache is keyed on both; no encode time per format is recorded in [Benchmarks/Render.md](../Benchmarks/Render.md).

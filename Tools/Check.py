@@ -753,10 +753,41 @@ def run_limited(command, cwd=None, timeout=EXTRA_STEP_TIMEOUT_SECONDS):
     return subprocess.CompletedProcess(command, process.returncode, stdout=out, stderr=err)
 
 
+LINT_FOLDER = ROOT / "Tools" / "Lint"  # a CMake project of its own (presets msvc, clang-cl, gcc): ctest of the main build does not reach it
+DOCTEST_MISSING = "doctest not found"  # the line Tools/Lint/CMakeLists.txt prints when ThirdParty/doctest is not checked out
+
+
+def lint_tests_commands(preset):
+    """The commands that build and run lint_tests (Tools/Lint/Tests/LintTests.cpp) with a preset of Tools/Lint/CMakePresets.json,
+    in order, to run inside Tools/Lint: configure, build the lint_tests target, run it."""
+    return [
+        ["cmake", "--preset", preset],
+        ["cmake", "--build", "--preset", preset, "--target", "lint_tests"],
+        ["ctest", "--preset", preset, "--timeout", str(TEST_TIMEOUT_SECONDS), "--output-on-failure", "--no-tests=error"],
+    ]
+
+
+def lint_tests_step(preset, run=run_limited, is_cmake_present=lambda: shutil.which("cmake") is not None):
+    """Builds and runs lint_tests, which pin the judgements of every lint rule and which no other step builds (Tools/Lint.py builds
+    only prismlab_lint). Returns (code, output, skipped): skipped is the reason when it could not run (no cmake, or no doctest to
+    build it with), else "". A failed configure of another kind, a failed build and a failed test are failures."""
+    if not is_cmake_present():
+        return 0, "", "lint_tests (cmake is not on PATH)"
+    output = ""
+    for number, command in enumerate(lint_tests_commands(preset)):
+        result = run(command, cwd=LINT_FOLDER)
+        output += result.stdout + result.stderr
+        if result.returncode != 0:
+            if number == 0 and DOCTEST_MISSING in output:  # the configure step: the same case Tools/Lint.py drops the tests for
+                return 0, "", "lint_tests (doctest is not checked out)"
+            return 1, output, ""
+    return 0, output, ""
+
+
 def tools_step(require=()):
     """Unit tests of the in-tree tools that this tree's ctest run does not reach (they would otherwise never run): the codeformat
-    golden tests and TestCLI.py with the codeformat built by ensure_codeformat, Tools/Style/TestGolden.py, the toolchains
-    selftest, this script's own selftest, and the VS Code extension's unit tests when Node and its installed dependencies are
+    golden tests and TestCLI.py with the codeformat built by ensure_codeformat, lint_tests (Tools/Lint), Tools/Style/TestGolden.py,
+    the toolchains selftest, this script's own selftest, and the VS Code extension's unit tests when Node and its installed dependencies are
     present (with "extension" in `require` their absence fails the step). (metagen_tests run in the test step.) A host that cannot
     build codeformat still runs the parts that do not need it. Returns (code, output): the first line says which parts ran and
     which were skipped, with the reason (partial_status reads that line)."""
@@ -823,6 +854,13 @@ def tools_step(require=()):
         output += result.stdout + result.stderr
         code += result.returncode != 0
         ran.append("vscode unit tests")
+    lint_code, lint_output, lint_skipped = lint_tests_step(LINT.BUILD_PRESET)
+    output += lint_output
+    code += lint_code != 0
+    if lint_skipped:
+        skipped.append(lint_skipped)
+    else:
+        ran.append("lint_tests")
     result = run_limited([sys.executable, "-I", str(ROOT / "Tools" / "Toolchains.py"), "selftest"], cwd=ROOT)
     output += result.stdout + result.stderr
     code += result.returncode != 0
@@ -1079,6 +1117,26 @@ def unlisted_test_scripts(names):
     return sorted(set(names) - set(UNITTEST_FILES) - set(OTHER_TEST_SCRIPTS))
 
 
+def lint_tests_outcome(codes, configure_text=""):
+    """lint_tests_step driven by a runner that returns the exit `codes` in order (the first one with `configure_text` as its output):
+    (code, skipped reason) of the step, or (0, "") for a pass."""
+    remaining = list(codes)
+
+    def run(command, cwd=None):
+        code = remaining.pop(0)
+        return subprocess.CompletedProcess(
+            command,
+            code,
+            stdout=configure_text
+            if not len(remaining) + 1 == len(codes) - len(codes) + len(remaining) + 1 and False
+            else (configure_text if len(remaining) == len(codes) - 1 else ""),
+            stderr="",
+        )
+
+    code, _, skipped = lint_tests_step("msvc", run=run, is_cmake_present=lambda: True)
+    return code, skipped
+
+
 def selftest():
     """Judgements of this script on synthetic results: no build and no child process. Returns the exit code."""
     skipped = [(None, "x"), (None, "y")]
@@ -1136,6 +1194,24 @@ def selftest():
         ("the codeformat CLI test is a file at its exact-case path", CODEFORMAT_CLI_TEST.is_file(), True),
         ("every Tools/Test*.py is listed", unlisted_test_scripts(path.name for path in (ROOT / "Tools").glob("Test*.py")), []),
         ("a test file missing from the lists is named", unlisted_test_scripts(["TestAndroid.py", "TestNew.py"]), ["TestNew.py"]),
+        ("lint_tests are configured with the preset", lint_tests_commands("msvc")[0], ["cmake", "--preset", "msvc"]),
+        ("lint_tests are built with the preset", lint_tests_commands("msvc")[1][:4], ["cmake", "--build", "--preset", "msvc"]),
+        ("lint_tests are run with the preset", lint_tests_commands("msvc")[2][:3], ["ctest", "--preset", "msvc"]),
+        ("lint_tests build their own target", "lint_tests" in lint_tests_commands("msvc")[1], True),
+        ("lint_tests pass when all three commands pass", lint_tests_outcome([0, 0, 0]), (0, "")),
+        ("a failed lint_tests build fails the step", lint_tests_outcome([0, 1])[0], 1),
+        ("a failed lint_tests run fails the step", lint_tests_outcome([0, 0, 1])[0], 1),
+        (
+            "a configure without doctest skips lint_tests",
+            lint_tests_outcome([1], configure_text="doctest not found in X")[1],
+            "lint_tests (doctest is not checked out)",
+        ),
+        ("a configure failure of another kind fails", lint_tests_outcome([1], configure_text="no generator")[0], 1),
+        (
+            "no cmake skips lint_tests",
+            lint_tests_step("msvc", is_cmake_present=lambda: False),
+            (0, "", "lint_tests (cmake is not on PATH)"),
+        ),
     )
     failures = 0
     for name, found, expected in expectations:

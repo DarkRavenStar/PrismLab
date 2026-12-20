@@ -23,9 +23,6 @@ namespace
 {
 
 	constexpr u32 IMGUI_DESCRIPTOR_POOL_SIZE = 64;
-	// More retired sets than this are freed after a full device wait: they hold slots of the ImGui descriptor pool above,
-	// which must not run out while a frame is waiting for its retired sets to age.
-	constexpr u32 RETIRED_DESCRIPTOR_FULL_FLUSH_LIMIT = 24;
 	constexpr u64 FENCE_TIMEOUT_NANOSECONDS = ~0ull;
 
 	PFN_vkVoidFunction LoadVulkanFunction(const char* functionName, void* userData)
@@ -186,44 +183,29 @@ namespace
 			return;
 		}
 
-		const bool hasTooManyRetired = host.m_RetiredDescriptors.size() > RETIRED_DESCRIPTOR_FULL_FLUSH_LIMIT;
-		const bool isWaitingForDevice = isFullFlush || hasTooManyRetired;
+		const bool isWaitingForDevice = editor::ShouldWaitForRetiredDescriptors(host.m_RetiredDescriptors.size(), isFullFlush);
 
 		if (isWaitingForDevice && host.m_Handles.m_Device != VK_NULL_HANDLE)
 		{
 			vkDeviceWaitIdle(host.m_Handles.m_Device);
 		}
 
-		const u32 retiredCount = static_cast<u32>(host.m_RetiredDescriptors.size());
-		u32 keptCount = 0;
-
-		for (u32 index = 0; index < retiredCount; ++index)
+		const auto removeRetiredTexture = [](const editor::VulkanRetiredDescriptor& retired)
 		{
-			const editor::VulkanRetiredDescriptor retired = host.m_RetiredDescriptors[index];
-			const bool isOldEnough = editor::IsRetiredDescriptorFree
-			(
-				retired.m_SubmitCountWhenRetired,
-				host.m_SubmitCount,
-				editor::VULKAN_UI_FRAMES_IN_FLIGHT
-			);
-
-			const bool isStillInFlight = !isWaitingForDevice && !isOldEnough;
-
-			if (isStillInFlight)
-			{
-				host.m_RetiredDescriptors[keptCount] = retired;
-				++keptCount;
-
-				continue;
-			}
-
 			if (retired.m_Set != VK_NULL_HANDLE)
 			{
 				ImGui_ImplVulkan_RemoveTexture(retired.m_Set);
 			}
-		}
+		};
 
-		host.m_RetiredDescriptors.resize(keptCount);
+		editor::FreeRetiredDescriptors
+		(
+			host.m_RetiredDescriptors,
+			host.m_SubmitCount,
+			editor::VULKAN_UI_FRAMES_IN_FLIGHT,
+			isWaitingForDevice,
+			removeRetiredTexture
+		);
 
 		// the views the descriptors pointed at (queued for destruction when the picture was replaced) go once the device is idle
 		if (isWaitingForDevice)
@@ -1339,9 +1321,23 @@ namespace
 			return false;
 		}
 
-		vkDeviceWaitIdle(device);
+		// A failed wait (a lost device) leaves the buffer unwritten: the caller must not save it as a picture.
+		return vkDeviceWaitIdle(device) == VK_SUCCESS;
+	}
 
-		return true;
+	// Waits for the fence of a frame slot. False when the wait failed; a lost device is recorded on the host, so the editor
+	// host recreates it and does not skip every frame from here on.
+	bool WaitForFrameSlot(editor::VulkanUIHost& host, const editor::VulkanUIFrameSlot& slot)
+	{
+		const VkDevice device = host.m_Handles.m_Device;
+		const VkResult result = vkWaitForFences(device, 1, &slot.m_InFlight, VK_TRUE, FENCE_TIMEOUT_NANOSECONDS);
+
+		if (result == VK_ERROR_DEVICE_LOST)
+		{
+			host.m_IsDeviceLost = true;
+		}
+
+		return result == VK_SUCCESS;
 	}
 
 	// The copy in `readback` as an upright RGB PNG, through the same conversion as the frame sequence's pictures.
@@ -1566,10 +1562,9 @@ namespace editor
 			}
 		}
 
-		const VkDevice device = host.m_Handles.m_Device;
 		editor::VulkanUIFrameSlot& slot = host.m_Frames[host.m_FrameSlot];
 
-		if (vkWaitForFences(device, 1, &slot.m_InFlight, VK_TRUE, FENCE_TIMEOUT_NANOSECONDS) != VK_SUCCESS)
+		if (!WaitForFrameSlot(host, slot))
 		{
 			return false;
 		}
@@ -1730,7 +1725,7 @@ namespace editor
 				continue;
 			}
 
-			if (vkWaitForFences(host.m_Handles.m_Device, 1, &slot.m_InFlight, VK_TRUE, FENCE_TIMEOUT_NANOSECONDS) != VK_SUCCESS)
+			if (!WaitForFrameSlot(host, slot))
 			{
 				CORE_LOG_ERROR("vulkan ui: waiting for the last captured frame failed");
 				host.m_HasCaptureFailed = true;

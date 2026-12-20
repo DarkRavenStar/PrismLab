@@ -56,7 +56,7 @@ flowchart TD
 
 `PROFILE_ZONE` is two objects in the enclosing scope: a Tracy zone and a `StatisticsZone` ([Profile.h](../../Source/Profile/Profile.h#L255-L257)).
 Both look at a switch first (`g_IsProfilerRunning`, `g_IsCollectingZoneStatistics`), which is why a zone with nothing recording costs two loads.
-A job is a zone too: `CallJobFunction` in [JobSystem.cpp](../../Source/Jobs/JobSystem.cpp#L1464) opens the zone itself and records the span, so a job's name is its zone name.
+A job is a zone too: `CallJobFunction` in [JobSystem.cpp](../../Source/Jobs/JobSystem.cpp#L1487) opens the zone itself and records the span, so a job's name is its zone name.
 
 ### The recorder
 

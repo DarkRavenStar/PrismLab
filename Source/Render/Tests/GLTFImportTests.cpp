@@ -423,6 +423,18 @@ TEST_CASE("RequiredExtensionWeDoNotImplementIsAnError")
 	);
 
 	CHECK(ImportGLTFText(text.c_str(), model, report));
+
+	// Transmission and volume are read by the importer, so a file that requires them is not refused.
+	text = TRIANGLE_GLTF;
+	ReplaceOnce
+	(
+		text,
+		"\"scene\": 0,",
+		"\"scene\": 0, \"extensionsUsed\": [ \"KHR_materials_transmission\", \"KHR_materials_volume\" ], "
+		"\"extensionsRequired\": [ \"KHR_materials_transmission\", \"KHR_materials_volume\" ],"
+	);
+
+	CHECK(ImportGLTFText(text.c_str(), model, report));
 }
 
 TEST_CASE("AccessorWhoseBufferHasNoDataSkipsThePrimitive")

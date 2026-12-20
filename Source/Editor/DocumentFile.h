@@ -37,6 +37,10 @@ namespace editor
 	inline constexpr u32 DOCUMENT_FILE_VERSION = 2;
 	// Bound validation and document construction for unusually large input files.
 	inline constexpr u32 MAXIMUM_DOCUMENT_ITEM_COUNT = 100000;
+	// Larger files are refused before they are read into memory: a document is text of a few bytes per node and link, and a
+	// recovery record holds one document's autosave. LoadDocumentFile reports such a file as "cannot read".
+	inline constexpr u64 MAXIMUM_DOCUMENT_FILE_BYTES = 256ull << 20;
+	inline constexpr u64 MAXIMUM_RECOVERY_FILE_BYTES = 64ull << 20;
 	// DocumentFile::m_Type of a material graph
 	inline constexpr const char* DOCUMENT_TYPE_MATERIAL = "material";
 	inline constexpr const char* DOCUMENT_FILE_EXTENSION = "prismdoc";

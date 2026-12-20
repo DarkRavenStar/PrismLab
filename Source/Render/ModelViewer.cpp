@@ -1100,7 +1100,7 @@ namespace render
 
 	// Room for every record the model adds to the viewer (draws, materials, samplers, LOD tables, textures, lights), so that
 	// the pushes that fill them cannot fail. False when the viewer's allocator is out of memory.
-	static bool ReserveModelRecords(render::ModelViewer& viewer, const ModelAsset& model)
+	bool ReserveModelRecords(render::ModelViewer& viewer, const ModelAsset& model)
 	{
 		u64 lodCount = 0;
 
@@ -1146,7 +1146,7 @@ namespace render
 	// Appends every primitive's indices (and its simplified levels) to one index buffer and sets the largest vertex count
 	// of any primitive; false when an allocator is out of memory. The viewer's LOD arrays must be reserved first
 	// (ReserveModelRecords).
-	static bool BuildModelIndices(
+	bool BuildModelIndices(
 		render::ModelViewer& viewer,
 		const ModelAsset& model,
 		const core::Array<u32>& baseVertices,
