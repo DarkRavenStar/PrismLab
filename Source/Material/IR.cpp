@@ -10,6 +10,9 @@
 
 namespace
 {
+	// m_ArgumentCount is a byte per instruction.
+	constexpr u32 MAXIMUM_ARGUMENT_COUNT = 0xffu;
+
 	// Fills one place per slot (places.size() == ir.m_Parameters.size()) in the places' own memory: m_ComponentCount first
 	// collects the widest read of the slot, then the slots are laid out in order.
 	void FillParameterPlaces(const material::IR& ir, std::span<material::ParameterPlace> places)
@@ -263,7 +266,7 @@ namespace material
 
 	u32 EmitArgs(IR& ir, Op op, ValueType type, const u32* args, u32 argCount, u32 immediate, SourceRef source)
 	{
-		CORE_ASSERT(argCount <= 0xffu); // the count is stored in 8 bits
+		CORE_ASSERT(argCount <= MAXIMUM_ARGUMENT_COUNT);
 		const u32 id = ir.Count();
 		ir.m_Op.push_back(op);
 		ir.m_Type.push_back(type);

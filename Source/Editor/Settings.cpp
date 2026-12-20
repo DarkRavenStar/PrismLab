@@ -83,7 +83,7 @@ namespace editor
 	SettingsLoadStatus LoadSettingsFile(const reflect::Registry& registry, const char* path, UserSettings& settings)
 	{
 		std::string text;
-		const platform::PlatformStatus status = platform::ReadWholeFile(path, text);
+		const platform::PlatformStatus status = platform::ReadWholeFile(path, text, MAXIMUM_SETTINGS_FILE_BYTES);
 
 		if (status == platform::PlatformStatus::NOT_FOUND)
 		{

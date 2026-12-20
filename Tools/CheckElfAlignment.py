@@ -31,6 +31,7 @@ from pathlib import Path
 
 REQUIRED_ALIGNMENT = 16384  # bytes: the page size the library must be aligned for
 ELF_MAGIC = b"\x7fELF"
+ELF_IDENT_SIZE = 6  # the magic, then the class byte and the data-encoding byte
 ELF_CLASS_64 = 2
 ELF_DATA_LITTLE_ENDIAN = 1
 PT_LOAD = 1
@@ -42,6 +43,8 @@ PROGRAM_HEADER_COUNT_FIELD = 56  # e_phnum, 2 bytes
 SEGMENT_TYPE_FIELD = 0  # p_type, 4 bytes, in a program header
 SEGMENT_ALIGN_FIELD = 48  # p_align, 8 bytes, in a program header
 CHECKED_ABIS = ("arm64-v8a", "x86_64")
+EXEMPT_ABIS = ("armeabi-v7a", "x86")  # the 32-bit ABIs
+ABI_PARENT_FOLDER = "lib"  # in an APK and in a Gradle output the ABI folder sits directly under it
 ZIP_LOCAL_HEADER_SIZE = 30  # bytes before the entry's name in a zip local file header
 ZIP_LOCAL_NAME_LENGTH_FIELD = 26  # file name length, 2 bytes, in the local header
 ZIP_LOCAL_EXTRA_LENGTH_FIELD = 28  # extra field length, 2 bytes, in the local header
@@ -51,22 +54,29 @@ EXIT_UNALIGNED = 1
 EXIT_USAGE = 2
 
 
+class TruncatedElf(ValueError):
+    """A 64-bit little-endian ELF image whose header or program header table is cut short or malformed."""
+
+
 def load_segment_alignments(data):
-    """The p_align of every PT_LOAD segment of a 64-bit little-endian ELF image, or None when `data` is not one."""
-    if len(data) < ELF64_HEADER_SIZE or data[:4] != ELF_MAGIC:
+    """The p_align of every PT_LOAD segment of a 64-bit little-endian ELF image, or None when `data` is not one.
+    Raises TruncatedElf for one whose header or program header table does not fit in `data`."""
+    if data[:4] != ELF_MAGIC or len(data) < ELF_IDENT_SIZE:
         return None
     if data[4] != ELF_CLASS_64 or data[5] != ELF_DATA_LITTLE_ENDIAN:
         return None
+    if len(data) < ELF64_HEADER_SIZE:
+        raise TruncatedElf(f"truncated ELF: {len(data)} bytes hold less than the {ELF64_HEADER_SIZE} byte header")
     table_offset = struct.unpack_from("<Q", data, PROGRAM_HEADER_OFFSET_FIELD)[0]
     entry_size = struct.unpack_from("<H", data, PROGRAM_HEADER_SIZE_FIELD)[0]
     entry_count = struct.unpack_from("<H", data, PROGRAM_HEADER_COUNT_FIELD)[0]
-    if entry_size < ELF64_PROGRAM_HEADER_SIZE:
-        return None
+    if entry_count and entry_size < ELF64_PROGRAM_HEADER_SIZE:
+        raise TruncatedElf(f"malformed ELF: program header size {entry_size} is below {ELF64_PROGRAM_HEADER_SIZE}")
     alignments = []
     for index in range(entry_count):
         start = table_offset + index * entry_size
         if start + ELF64_PROGRAM_HEADER_SIZE > len(data):
-            return None
+            raise TruncatedElf(f"truncated ELF: program header {index} of {entry_count} lies beyond the {len(data)} bytes")
         if struct.unpack_from("<I", data, start + SEGMENT_TYPE_FIELD)[0] == PT_LOAD:
             alignments.append(struct.unpack_from("<Q", data, start + SEGMENT_ALIGN_FIELD)[0])
     return alignments
@@ -74,7 +84,10 @@ def load_segment_alignments(data):
 
 def problem_of(name, data):
     """A one-line problem for the library `name` holding `data`, "" when it is fine or not a 64-bit ELF."""
-    alignments = load_segment_alignments(data)
+    try:
+        alignments = load_segment_alignments(data)
+    except TruncatedElf as error:
+        return f"{name}: {error}"
     if alignments is None:
         return ""
     too_small = sorted(set(a for a in alignments if a < REQUIRED_ALIGNMENT))
@@ -86,8 +99,14 @@ def problem_of(name, data):
 def is_checked_abi(path_text):
     """True for a library whose path names a 64-bit ABI, or names none (a loose file is always checked)."""
     parts = path_text.replace("\\", "/").split("/")
-    named = [part for part in parts if part in CHECKED_ABIS or part in ("armeabi-v7a", "x86")]
-    return not named or any(part in CHECKED_ABIS for part in named)
+    abis = CHECKED_ABIS + EXEMPT_ABIS
+    # The ABI is the folder directly under the nearest `lib` folder; a loose build folder has none, and then the last ABI-named
+    # folder decides. A folder far above the file that happens to be named like an ABI says nothing about it.
+    for index in range(len(parts) - 2, -1, -1):
+        if parts[index] == ABI_PARENT_FOLDER and parts[index + 1] in abis:
+            return parts[index + 1] in CHECKED_ABIS
+    named = [part for part in parts[:-1] if part in abis]
+    return not named or named[-1] in CHECKED_ABIS
 
 
 def stored_data_offset(apk_file, info):
@@ -145,14 +164,21 @@ def check_files(paths):
     return problems, count
 
 
-def check_paths(paths):
-    """(problems, number of libraries read) for APKs, folders and loose files."""
+def check_paths(paths, unreadable=None):
+    """(problems, number of libraries read) for APKs, folders and loose files. An APK that cannot be read is added to the list
+    `unreadable` as "<path>: not a readable APK (<error>)"; without such a list its error is raised."""
     problems = []
     count = 0
     loose = []
     for path in paths:
         if path.suffix.lower() == ".apk":
-            found, read = check_apk(path)
+            try:
+                found, read = check_apk(path)
+            except (zipfile.BadZipFile, OSError) as error:
+                if unreadable is None:
+                    raise
+                unreadable.append(f"{path}: not a readable APK ({error})")
+                continue
             problems += found
             count += read
         else:
@@ -208,10 +234,23 @@ def selftest():
     expect("4 KB", problem_of("b.so", make_elf([4096, 16384])), "b.so: PT_LOAD alignment 4096 is below 16384")
     expect("not ELF", problem_of("c.so", b"hello world" * 10), "")
     expect("32-bit ELF is exempt", problem_of("d.so", make_elf([4096], is_64_bit=False)), "")
-    expect("truncated table", load_segment_alignments(make_elf([4096, 4096])[:-10]), None)
+    truncated = make_elf([4096, 4096])[:-10]
+    expect("truncated table is a problem", problem_of("t.so", truncated).startswith("t.so: truncated ELF"), True)
+    expect("truncated header is a problem", problem_of("h.so", make_elf([16384])[:40]).startswith("h.so: truncated ELF"), True)
+    header_only = problem_of("o.so", make_elf([16384])[:ELF64_HEADER_SIZE])
+    expect("a table beyond the file is a problem", header_only.startswith("o.so: truncated"), True)
+    expect("truncated 32-bit ELF is ignored", problem_of("w.so", make_elf([4096], is_64_bit=False)[:40]), "")
+    expect("ELF magic alone is ignored", problem_of("m.so", ELF_MAGIC), "")
+    expect("empty file", problem_of("e.so", b""), "")
     expect("is_checked_abi arm64", is_checked_abi("lib/arm64-v8a/libmain.so"), True)
     expect("is_checked_abi armeabi", is_checked_abi("lib/armeabi-v7a/libmain.so"), False)
     expect("is_checked_abi loose", is_checked_abi("libmain.so"), True)
+    expect("is_checked_abi far ABI folder", is_checked_abi("C:/work/x86_64/build/armeabi-v7a/libx.so"), False)
+    expect("is_checked_abi 32-bit above lib", is_checked_abi("C:/work/armeabi-v7a/app/lib/arm64-v8a/libx.so"), True)
+    expect("is_checked_abi 64-bit above lib", is_checked_abi("C:/work/arm64-v8a/app/lib/armeabi-v7a/libx.so"), False)
+    expect("is_checked_abi last ABI folder", is_checked_abi("C:/work/arm64-v8a/x86/libx.so"), False)
+    expect("is_checked_abi ABI above a loose file", is_checked_abi("x86/build/libx.so"), False)
+    expect("is_checked_abi backslashes", is_checked_abi("C:\\work\\x86\\lib\\x86_64\\libx.so"), True)
     with tempfile.TemporaryDirectory() as folder:
         root = Path(folder)
         apk_path = root / "app.apk"
@@ -235,6 +274,16 @@ def selftest():
             apk.writestr("classes.dex", b"dex")
             apk.writestr("lib/arm64-v8a/libpacked.so", make_elf([16384]))
         expect("compressed entry is exempt from the zip offset", check_apk(deflated_path), ([], 1))
+        broken_path = root / "broken.apk"
+        broken_path.write_bytes(b"this is not a zip file")
+        unreadable = []
+        expect("corrupt apk", (check_paths([broken_path], unreadable)[1], len(unreadable)), (0, 1))
+        expect("corrupt apk text", unreadable[0].startswith(f"{broken_path}: not a readable APK ("), True)
+        try:
+            check_apk(broken_path)
+            failures.append("check_apk accepted a corrupt apk")
+        except zipfile.BadZipFile:
+            pass
         (root / "x86_64").mkdir()
         (root / "x86_64" / "libok.so").write_bytes(make_elf([65536]))
         problems, count = check_paths([root / "x86_64"])
@@ -258,7 +307,11 @@ def main():
     if missing:
         print("not found: " + ", ".join(str(path) for path in missing), file=sys.stderr)
         return EXIT_USAGE
-    problems, count = check_paths(arguments.paths)
+    unreadable = []
+    problems, count = check_paths(arguments.paths, unreadable)
+    if unreadable:
+        print("\n".join(unreadable), file=sys.stderr)
+        return EXIT_USAGE
     if count == 0:
         print("no 64-bit native library found to check", file=sys.stderr)
         return EXIT_USAGE

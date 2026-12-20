@@ -77,7 +77,28 @@ DEFAULT_MIN_PERCENT = 10.0
 # Records of the standard library, the Windows and C runtime headers and the vendored libraries are not ours to reorder.
 DEFAULT_EXCLUDE = r"^(std|stdext|ImGui|tracy|ankerl)::|^(timespec|stat|tm|type_info)$|^_|^Vk|^SDL|^Im[A-Z]|\(unnamed|\(anonymous|\(lambda"
 EXPLICIT_PADDING_NAME = re.compile(r"pad|reserved", re.IGNORECASE)
-POINTER_BYTES = 8  # the default target is 64-bit
+POINTER_BYTES = 8  # the default target is 64-bit; --target changes it (pointer_bytes_of)
+# Architecture (first part of the target triple) -> pointer bytes.
+ARCHITECTURE_POINTER_BYTES = {
+    "x86_64": 8,
+    "amd64": 8,
+    "aarch64": 8,
+    "arm64": 8,
+    "arm64e": 8,
+    "riscv64": 8,
+    "i386": 4,
+    "i486": 4,
+    "i586": 4,
+    "i686": 4,
+    "x86": 4,
+    "arm": 4,
+    "armv6": 4,
+    "armv7": 4,
+    "armv7a": 4,
+    "thumbv7": 4,
+    "riscv32": 4,
+    "wasm32": 4,
+}
 CLANG_TIMEOUT_SECONDS = 600
 ERROR_LINES_SHOWN = 12
 # Sizes that no target changes (long, wchar_t and size_t are probed instead).
@@ -206,13 +227,22 @@ def parse_records(text):
     return records
 
 
-def lookup_size(type_text, sizes):
+def pointer_bytes_of(target):
+    """(bytes of a pointer, whether the triple's architecture is known) for a clang target triple; an unknown one keeps POINTER_BYTES."""
+    architecture = target.split("-")[0].lower()
+    known = ARCHITECTURE_POINTER_BYTES.get(architecture)
+    if known is None:
+        return POINTER_BYTES, False
+    return known, True
+
+
+def lookup_size(type_text, sizes, pointer_bytes=POINTER_BYTES):
     """Bytes of a type: from `sizes`, an array of such a type, a pointer, or a builtin; None when none of them knows it."""
     if type_text in sizes:
         return sizes[type_text]
     array = ARRAY_SUFFIX.match(type_text)
     if array:
-        element = lookup_size(array.group("element"), sizes)
+        element = lookup_size(array.group("element"), sizes, pointer_bytes)
         count = 1
         for dimension in re.findall(r"\[(\d+)\]", array.group("dimensions")):
             count *= int(dimension)
@@ -221,7 +251,7 @@ def lookup_size(type_text, sizes):
     if stripped in sizes:
         return sizes[stripped]
     if type_text.endswith(("*", "&")):
-        return POINTER_BYTES
+        return pointer_bytes
     return BUILTIN_SIZES.get(stripped.replace("const ", "").replace("volatile ", "").strip())
 
 
@@ -236,7 +266,7 @@ def merged_length(intervals):
     return total
 
 
-def record_row(record, sizes):
+def record_row(record, sizes, pointer_bytes=POINTER_BYTES):
     """The Row of one record, or None when it has no storage (an empty record has a placeholder byte)."""
     ordered = sorted(range(len(record.members)), key=lambda index: record.members[index].offset)
     covering = []  # (start, stop, is_explicit_padding)
@@ -246,11 +276,11 @@ def record_row(record, sizes):
         if member.is_empty:
             continue
         if member.is_pointer_to_table:
-            stop = member.offset + POINTER_BYTES
+            stop = member.offset + pointer_bytes
         elif member.bit_high is not None:
             stop = member.offset + member.bit_high // 8 + 1
         else:
-            width = lookup_size(member.type, sizes)
+            width = lookup_size(member.type, sizes, pointer_bytes)
             if width is None:
                 unknown += 1
                 later = [record.members[i].offset for i in ordered[position + 1 :] if record.members[i].offset > member.offset]
@@ -277,7 +307,7 @@ def scope_of(record_name):
     return record_name.split("<")[0].rpartition("::")[0]
 
 
-def member_types(records, known_sizes):
+def member_types(records, known_sizes, pointer_bytes=POINTER_BYTES):
     """The distinct (scope, type text) of the members of `records` that lookup_size cannot measure with `known_sizes`."""
     sizes = known_sizes
     wanted = {}
@@ -285,7 +315,7 @@ def member_types(records, known_sizes):
         for member in record.members:
             if member.is_empty or member.is_pointer_to_table or member.bit_high is not None:
                 continue
-            if lookup_size(member.type, sizes) is not None:
+            if lookup_size(member.type, sizes, pointer_bytes) is not None:
                 continue
             element = ARRAY_SUFFIX.sub(lambda match: match.group("element"), member.type)
             if not any(word in element for word in UNPROBEABLE):
@@ -293,18 +323,34 @@ def member_types(records, known_sizes):
     return list(wanted)
 
 
-def probe_source(includes, probes):
+def split_scope(scope, record_names):
+    """(namespace, record) of a scope name: `render::Outer` is the namespace `render` and the record `render::Outer` when Outer is
+    one of `record_names`; a scope that starts no record is all namespace."""
+    parts = scope.split("::")
+    for count in range(1, len(parts) + 1):
+        if "::".join(parts[:count]) in record_names:
+            return "::".join(parts[: count - 1]), scope
+    return scope, ""
+
+
+def probe_source(includes, probes, record_names=()):
     """The translation unit whose failing static_asserts tell the size of each (scope, type): `probe:<index>` in the message.
-    A type is written inside its scope's namespace, because the dump prints names relative to it."""
+    A type is written inside its scope, because the dump prints names relative to it: in `namespace X {` for a namespace, and in the
+    body of a struct derived from the record for a record scope (`namespace` cannot open a class), so a member type of a nested
+    record resolves. A record that is final, a union or has a private member type stays unmeasured (its field counts as unknown)."""
     lines = [f'#include "{header}"' for header in includes]
-    for scope in dict.fromkeys(scope for scope, _ in probes):
-        lines.append(f"namespace {scope}\n{{" if scope else "")
-        lines += [
+    for position, scope in enumerate(dict.fromkeys(scope for scope, _ in probes)):
+        namespace, record = split_scope(scope, set(record_names))
+        body = [
             f'static_assert(sizeof({type_text}) == 0, "probe:{index}");'
             for index, (probe_scope, type_text) in enumerate(probes)
             if probe_scope == scope
         ]
-        lines.append("}" if scope else "")
+        if record:
+            body = [f"struct ProbeScope{position} : {record}", "{", *body, "};"]
+        if namespace:
+            body = [f"namespace {namespace}", "{", *body, "}"]
+        lines += body
     return "\n".join(lines) + "\n"
 
 
@@ -324,7 +370,7 @@ def parse_probe_output(text, probes):
     return sizes
 
 
-def rows_from_clang_output(text, type_sizes=None, min_percent=DEFAULT_MIN_PERCENT, exclude=DEFAULT_EXCLUDE):
+def rows_from_clang_output(text, type_sizes=None, min_percent=DEFAULT_MIN_PERCENT, exclude=DEFAULT_EXCLUDE, pointer_bytes=POINTER_BYTES):
     """Rows (worst padding share first) of the records in a `-fdump-record-layouts-complete` output with more than min_percent
     padding. `type_sizes` adds (scope, type text) -> bytes for what the dump does not say (u32, a handle); no clang is started."""
     records = [record for record in parse_records(text) if not re.search(exclude, record.name)]
@@ -334,7 +380,9 @@ def rows_from_clang_output(text, type_sizes=None, min_percent=DEFAULT_MIN_PERCEN
     for record in records:
         scope = scope_of(record.name)
         row = record_row(
-            record, {**sizes, **{type_text: size for (probe_scope, type_text), size in scoped.items() if probe_scope == scope}}
+            record,
+            {**sizes, **{type_text: size for (probe_scope, type_text), size in scoped.items() if probe_scope == scope}},
+            pointer_bytes,
         )
         if row is not None:
             rows.append(row)
@@ -384,7 +432,11 @@ def main(argv=None):
     parser.add_argument("headers", nargs="*", help="headers relative to Source/ (default: the data headers of the modules)")
     parser.add_argument("--min-percent", type=float, default=DEFAULT_MIN_PERCENT, help="show records with more padding than this")
     parser.add_argument("--output", help="also write the table to this file")
-    parser.add_argument("--target", default=DEFAULT_TARGET, help="clang target triple (sizes of long and pointers follow it)")
+    parser.add_argument(
+        "--target",
+        default=DEFAULT_TARGET,
+        help=f"clang target triple (default {DEFAULT_TARGET} on every OS; sizes of long and pointers follow it)",
+    )
     parser.add_argument("--exclude", default=DEFAULT_EXCLUDE, help="regex of record names left out of the report")
     parser.add_argument("--include-dir", action="append", default=[], help="extra include directory (repeatable)")
     parser.add_argument("--clang", help="clang++ to use instead of searching")
@@ -403,6 +455,9 @@ def main(argv=None):
     if missing:
         print("StructLayout: not found under Source/: " + ", ".join(missing), file=sys.stderr)
         return 2
+    pointer_bytes, is_known = pointer_bytes_of(args.target)
+    if not is_known:
+        print(f"StructLayout: unknown architecture in --target {args.target}; pointers are assumed {pointer_bytes} bytes", file=sys.stderr)
     flags = [
         "-std=c++20",
         f"--target={args.target}",
@@ -428,12 +483,12 @@ def main(argv=None):
 
     records = parse_records(dump.stdout)
     kept = [record for record in records if not re.search(args.exclude, record.name)]
-    probes = member_types(kept, {record.name: record.size for record in records})
+    probes = member_types(kept, {record.name: record.size for record in records}, pointer_bytes)
     sizes = {}
     if probes:
-        probe = run_clang(clang, flags, probe_source(headers, probes))
+        probe = run_clang(clang, flags, probe_source(headers, probes, {record.name for record in records}))
         sizes = parse_probe_output(probe.stderr, probes)
-    rows = rows_from_clang_output(dump.stdout, sizes, args.min_percent, args.exclude)
+    rows = rows_from_clang_output(dump.stdout, sizes, args.min_percent, args.exclude, pointer_bytes)
     table = format_table(rows, len(kept), args.min_percent)
     sys.stdout.write(table)
     if args.output:

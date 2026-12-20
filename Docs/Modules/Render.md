@@ -182,7 +182,7 @@ There are two reuse levels, and only the second needs a Vulkan feature.
    - Candidate offsets for a slot are 0 and the end of every already placed slot whose lifetime overlaps it; the first candidate, rounded up to the texture's alignment, that overlaps no such slot wins.
    - The block size is the highest end offset (`m_TotalBytes`); the sum of all slot sizes is kept as `m_UnaliasedBytes`, so the saving is one subtraction.
    A slot whose texture is lazily allocated (the `transient` tier) takes no real memory and is left out.
-   The executor rebuilds the block and its textures only when the placement changes; a steady frame reuses them ([`PlaceAliasedSlots`](../../Source/Render/FrameGraph/FrameGraphExecutor.cpp#L270)).
+   The executor rebuilds the block and its textures only when the placement changes; a steady frame reuses them ([`PlaceAliasedSlots`](../../Source/Render/FrameGraph/FrameGraphExecutor.cpp#L249)).
 
 When a slot reuses bytes another slot's texture used earlier, the old contents are garbage and the GPU must finish the old user before the new one starts.
 `PlanAliasingBarriers` records one hand-off barrier for it at the first pass that uses the new texture: the union of the old users' stages and accesses before, the new use after.
@@ -1029,6 +1029,7 @@ Its structs (`ModelMaterial`, `ModelTextureSlot`, `ModelSampler` and their enums
   - Import: `alphaMode`, `alphaCutoff`.
   - Rendering:
     the pixel shader discards below the cutoff (base colour alpha x factor); masked materials cast alpha-tested shadows (`VSShadowMask` / `PSShadowMask`).
+    Only `PSModelMasked` (the opaque pass, batches with `ViewerDrawBatch::m_IsMasked`) and `PSModelTransmission` contain the discard; `PSModel`, used by every other opaque draw and by blended ones, has none, so tile GPUs (Mali) keep early depth testing for them (the device has no specialisation constants, so the split is by entry point).
 - Alpha `BLEND`.
   - Import: `alphaMode`.
   - Rendering:
@@ -1096,7 +1097,7 @@ Texture registers of the model pixel shader:
 - `t14`: sheen, in both pixel shaders.
 - `t15`: the transmission pass's scene colour.
 
-That makes 15 samplers for `PSModel` and 16 for `PSModelTransmission` (`PBRRegisterOfSlot`), the most SDL GPU allows in one shader stage.
+That makes 15 samplers for `PSModel` and `PSModelMasked` and 16 for `PSModelTransmission` (`PBRRegisterOfSlot`), the most SDL GPU allows in one shader stage.
 
 Not every material needs every part of the shader.
 `PackPBRMaterial` writes feature bits (`PBR_FEATURE_*`) into the fourth component of `m_Dielectric`: a normal map, the specular textures, a clearcoat, a clearcoat normal map, a transmission (with its texture's transmission and thickness), and a sheen (with its texture's colour and roughness).

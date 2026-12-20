@@ -26,6 +26,9 @@ namespace
 	// The reference model's own flag for the items it builds; the system under test is checked through the batches
 	// it returns (m_IsMasked), so the two values need no common source.
 	constexpr u32 SHADOW_KEY_MASKED = 1;
+	// the reference opaque item: the variant in the low two bits, then the bit of an alpha-masked material
+	constexpr u32 OPAQUE_KEY_VARIANT_MASK = 3;
+	constexpr u32 OPAQUE_KEY_MASKED = 4;
 	constexpr f32 HUGE_COORDINATE = 1e30f; // squares to +infinity
 	constexpr f32 TINY_COORDINATE = 1e-22f; // squares to a denormal or zero
 
@@ -182,9 +185,10 @@ namespace
 				.m_Material = draws[item.m_Draw].m_Material,
 				.m_InstanceCount = 1,
 				.m_Order = item.m_Position,
-				.m_Variant = isShadow ? render::ViewerPipelineVariant::SINGLE_SIDED
-									  : static_cast<render::ViewerPipelineVariant>(item.m_KeyFlags),
-				.m_IsMasked = isShadow && (item.m_KeyFlags & SHADOW_KEY_MASKED) != 0,
+				.m_Variant = isShadow
+					? render::ViewerPipelineVariant::SINGLE_SIDED
+									  : static_cast<render::ViewerPipelineVariant>(item.m_KeyFlags & OPAQUE_KEY_VARIANT_MASK),
+				.m_IsMasked = (item.m_KeyFlags & (isShadow ? SHADOW_KEY_MASKED : OPAQUE_KEY_MASKED)) != 0,
 			});
 
 			firstItems.push_back(i);
@@ -383,7 +387,9 @@ namespace
 					.m_IndexCount = draw.m_IndexCount };
 
 			opaqueItems.push_back({
-				.m_KeyFlags = static_cast<u32>(variant),
+				.m_KeyFlags =
+					static_cast<u32>(variant) |
+				(material.m_AlphaMode == render::AlphaMode::MASK ? OPAQUE_KEY_MASKED : 0u),
 				.m_Material = draw.m_Material,
 				.m_FirstIndex = range.m_FirstIndex,
 				.m_IndexCount = range.m_IndexCount,

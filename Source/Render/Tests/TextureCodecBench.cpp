@@ -743,8 +743,10 @@ namespace
 				total.m_ImageCount == measuredImageCount && reference.m_ImageCount == measuredImageCount;
 			const f64 versusDesktop = SavingPercent(reference.m_Bytes, total.m_Bytes);
 			const std::string versusDesktopText = areBytesComparable ? FormatPercent(versusDesktop) : std::string(NO_VALUE);
-			// A mean, a worst figure and a verdict stand for all images or for none.
-			const bool isComplete = measuredImageCount > 0 && total.m_ComparedCount == measuredImageCount;
+			// A mean, a worst figure and a verdict stand for all images or for none: a source image that did not decode is one
+			// the policy was never measured on.
+			const bool isEveryImageSeen = skippedImageCount == 0;
+			const bool isComplete = isEveryImageSeen && measuredImageCount > 0 && total.m_ComparedCount == measuredImageCount;
 			const f64 meanDelta = isComplete ? total.m_DeltaSum / static_cast<f64>(total.m_ComparedCount) : 0.0;
 			const std::string meanText = FormatDecibels(isComplete, meanDelta);
 			const std::string worstText = FormatDecibels(isComplete, total.m_WorstDelta);
@@ -753,10 +755,11 @@ namespace
 			(
 				incompleteText,
 				sizeof(incompleteText),
-				"%s (%u of %u images compared)",
+				"%s (%u of %u images compared, %u skipped)",
 				NO_VALUE,
 				total.m_ComparedCount,
-				measuredImageCount
+				measuredImageCount,
+				skippedImageCount
 			);
 
 			const char* gate = incompleteText;

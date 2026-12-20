@@ -16,6 +16,10 @@ namespace
 	constexpr f32 BOUNDS_RELATIVE_TOLERANCE = 1e-5f;
 	// ViewerBatchItem::m_KeyFlags of a shadow caster drawn with the alpha test
 	constexpr u32 SHADOW_KEY_MASKED = 1;
+	// ViewerBatchItem::m_KeyFlags of an opaque-pass draw: the ViewerPipelineVariant in the low two bits, then the bit of an
+	// alpha-masked material (drawn with the pipelines of the pixel shader that has the alpha test)
+	constexpr u32 CAMERA_KEY_VARIANT_MASK = 3;
+	constexpr u32 CAMERA_KEY_MASKED = 4;
 
 	bool HasSameKey(const render::ViewerBatchItem& a, const render::ViewerBatchItem& b)
 	{
@@ -85,12 +89,21 @@ namespace
 																	 : render::ViewerPipelineVariant::SINGLE_SIDED;
 	}
 
+	// Whether a draw of the opaque pass needs the alpha test: an alpha-masked material of the model (a graph material draws
+	// with its own pipelines; blended and transmissive draws are not in the opaque list).
+	bool IsMaskedOpaqueDraw(const render::ViewerMaterial& material, bool usesGraphMaterial, bool isOpaquePass)
+	{
+		return isOpaquePass && !usesGraphMaterial && !material.m_IsTransmissive &&
+			material.m_AlphaMode == render::AlphaMode::MASK;
+	}
+
 	// The camera passes' item of a listed draw, at `position` in its list.
 	render::ViewerBatchItem MakeCameraItem(
 		const render::ViewerDrawLists& lists,
 		std::span<const render::ViewerDraw> draws,
 		std::span<const render::ViewerMaterial> materials,
 		bool usesGraphMaterial,
+		bool isOpaquePass,
 		u32 drawIndex,
 		u32 position
 	)
@@ -105,7 +118,8 @@ namespace
 
 		return
 		{
-			.m_KeyFlags = static_cast<u32>(ChooseVariant(draw, material, usesGraphMaterial)),
+			.m_KeyFlags = static_cast<u32>(ChooseVariant(draw, material, usesGraphMaterial)) |
+				(IsMaskedOpaqueDraw(material, usesGraphMaterial, isOpaquePass) ? CAMERA_KEY_MASKED : 0u),
 			.m_Material = usesGraphMaterial ? 0u : draw.m_Material,
 			.m_FirstIndex = range.m_FirstIndex,
 			.m_IndexCount = range.m_IndexCount,
@@ -126,7 +140,7 @@ namespace
 	{
 		const render::ViewerPipelineVariant variant = isShadow
 			? render::ViewerPipelineVariant::SINGLE_SIDED
-															   : static_cast<render::ViewerPipelineVariant>(item.m_KeyFlags);
+			: static_cast<render::ViewerPipelineVariant>(item.m_KeyFlags & CAMERA_KEY_VARIANT_MASK);
 
 		return
 		{
@@ -138,7 +152,7 @@ namespace
 			.m_InstanceCount = 1,
 			.m_Order = item.m_Position,
 			.m_Variant = variant,
-			.m_IsMasked = isShadow && (item.m_KeyFlags & SHADOW_KEY_MASKED) != 0,
+			.m_IsMasked = (item.m_KeyFlags & (isShadow ? SHADOW_KEY_MASKED : CAMERA_KEY_MASKED)) != 0,
 		};
 	}
 
@@ -394,7 +408,7 @@ namespace
 		for (u32 position = 0; position < order.size(); ++position)
 		{
 			const render::ViewerBatchItem item =
-				MakeCameraItem(lists, draws, materials, usesGraphMaterial, order[position], position);
+				MakeCameraItem(lists, draws, materials, usesGraphMaterial, false, order[position], position);
 
 			lists.m_BatchScratch.push_back(item);
 
@@ -600,7 +614,7 @@ namespace render
 		{
 			lists.m_BatchScratch.push_back
 			(
-				MakeCameraItem(lists, draws, materials, usesGraphMaterial, lists.m_OpaqueDraws[position], position)
+				MakeCameraItem(lists, draws, materials, usesGraphMaterial, true, lists.m_OpaqueDraws[position], position)
 			);
 		}
 

@@ -332,8 +332,16 @@ namespace prismlint
 
 		const std::size_t rangeEnd = std::min(to, code.size());
 
-		while (lineStart < rangeEnd)
+		while (lineStart < code.size())
 		{
+			// A branch still open at `to` (the closing brace found over all branches sits inside it) goes on to its #endif.
+			const std::size_t readEnd = blankedLevels > 0 ? code.size() : rangeEnd;
+
+			if (lineStart >= readEnd)
+			{
+				break;
+			}
+
 			const std::size_t directiveEnd = DirectiveEnd(code, lineStart);
 			const std::size_t newline = code.find('\n', directiveEnd != std::string_view::npos ? directiveEnd : lineStart);
 			const std::size_t lineEnd = newline == std::string_view::npos ? code.size() : newline;

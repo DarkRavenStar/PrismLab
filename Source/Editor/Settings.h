@@ -18,6 +18,8 @@
 namespace editor
 {
 	inline constexpr u32 SETTINGS_FILE_VERSION = 1;
+	// A settings file is a few hundred bytes of JSON: one above this size is refused (UNREADABLE) before it is read into memory.
+	inline constexpr u64 MAXIMUM_SETTINGS_FILE_BYTES = 4ull << 20;
 
 	struct Workspace;
 

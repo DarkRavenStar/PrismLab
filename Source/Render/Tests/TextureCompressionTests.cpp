@@ -1036,6 +1036,15 @@ TEST_CASE("TextureCache_KeyDependsOnEncoderRevision")
 	CHECK(key == rg::MakeTextureCacheKey(source.data(), FIXTURE_SIZE, FIXTURE_SIZE, role, format, quality));
 }
 
+// The mip chains are made by the shared texel filter (alpha-weighted colour, renormalised normals) before the encoder runs,
+// and the cache stores them: a cache written before that filter must not be found again, so the version is past the one the
+// filter replaced (6).
+TEST_CASE("TextureCache_VersionIsPastTheOldMipFilter")
+{
+	constexpr u32 VERSION_WITH_THE_OLD_MIP_FILTER = 6;
+	CHECK(rg::TEXTURE_CACHE_VERSION > VERSION_WITH_THE_OLD_MIP_FILTER);
+}
+
 TEST_CASE("TextureCache_RejectsDamagedFiles")
 {
 	const std::vector<u8> source = MakeColorFixture(FIXTURE_SIZE, FIXTURE_SIZE);

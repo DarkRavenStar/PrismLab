@@ -75,8 +75,11 @@ def code_lines(text, name):
         return ["" if line.lstrip().startswith("#") else line for line in text.splitlines()]
     # One left-to-right pass over string, character, line-comment and block-comment alternatives: a `/*` inside a `//` comment or inside
     # a string such as "Source/*" does not start a block comment that eats real code below it. Only a comment is blanked.
+    # An encoding prefix (u8 u U L, also before R) is plain text before the quote, so it needs no alternative of its own. A number is
+    # taken whole, so the `'` of a digit separator (1'000, 0xAB'CD) never opens a character literal.
     token = re.compile(
-        r"""R"(?P<delimiter>[^()\\\s"]{0,16})\(.*?\)(?P=delimiter)"|"(?:\\.|[^"\\\n])*"|(?<![0-9A-Fa-f])'(?:\\.|[^'\\\n])*'"""
+        r"""R"(?P<delimiter>[^()\\\s"]{0,16})\(.*?\)(?P=delimiter)"|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'"""
+        r"""|\b[0-9](?:[0-9A-Za-z_.]|'[0-9A-Za-z_]|[eEpP][+-])*"""
         r"""|(?P<comment>//[^\n]*|/\*.*?\*/)""",
         flags=re.DOTALL,
     )
@@ -133,6 +136,15 @@ def selftest():
         (fixture / "Source" / "string_slash_star.cpp").write_text(
             f'const char* kPaths = "Source/*";\nvoid L() {{ {FORBIDDEN}(); }}\nchar c = \'"\';\n/* a comment */\n', encoding="utf-8"
         )
+        (fixture / "Source" / "prefixed_literals.cpp").write_text(
+            f'auto a = u8\'"\'; auto s = "// text"; {FORBIDDEN}();\n'  # a prefixed char literal holding a quote
+            f"auto b = u'\\''; auto s = \"// text\"; {FORBIDDEN}();\n"  # an escaped quote
+            f'auto c = U\'"\'; auto s = L"// text"; {FORBIDDEN}();\n'
+            f"auto d = 1'000 + 0xAB'CD + 0b1'0; auto s = \"// text\"; {FORBIDDEN}();\n"  # digit separators
+            f'auto e = u8R"x(" // )x"; {FORBIDDEN}();\n'  # a prefixed raw string
+            f"auto f = L'x'; /* {FORBIDDEN} */ // {FORBIDDEN}\n",  # comments after a prefixed char are still blanked
+            encoding="utf-8",
+        )
         (fixture / "Source" / "Part.cmake").write_text(f"# {FORBIDDEN}\n{FORBIDDEN}()\n", encoding="utf-8")
         found = check(fixture, ["Source/bad.cpp", "Source/allowed.cpp", "Source/note.cpp", "Source/listed.cpp", "Source/block.cpp"])
         if len(found) != 1 or not found[0].startswith("Source/bad.cpp:1:"):
@@ -146,6 +158,10 @@ def selftest():
         found = check(fixture, ["Source/string_slash_star.cpp"])  # a `/*` inside a string hides nothing either
         if [problem.split(" ")[0] for problem in found] != ["Source/string_slash_star.cpp:2:"]:
             print("selftest failed (a `/*` inside a string literal):", found)
+            return 1
+        found = check(fixture, ["Source/prefixed_literals.cpp"])  # a prefix before a quote hides nothing
+        if [problem.split(" ")[0] for problem in found] != [f"Source/prefixed_literals.cpp:{line}:" for line in range(1, 6)]:
+            print("selftest failed (prefixed character and string literals):", found)
             return 1
         (fixture / "Tools" / "IntegrationRules" / "u.toml").write_text(
             f'[[rule]]\nname = "empty"\npattern = "{FORBIDDEN}"\npaths = ["Nowhere/*"]\nmessage = "m"\n', encoding="utf-8"

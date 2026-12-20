@@ -8,6 +8,7 @@
 //
 // shader: VSModel vs
 // shader: PSModel ps
+// shader: PSModelMasked ps
 // shader: PSModelTransmission ps
 // shader: VSShadow vs
 // shader: PSShadow ps
@@ -341,16 +342,18 @@ float3 SampleSceneColor(float2 uv, float lod)
 	return result;
 }
 
-// Everything the PBR pixel shaders share. `isTransmissive` is a constant of the two entry points below (the other branch is
-// removed when it is compiled): the transmission entry adds the refracted opaque scene as the transmitted light.
-float4 ShadeModel(VertexOutput input, bool isTransmissive)
+// Everything the PBR pixel shaders share. `isTransmissive` and `isMasked` are constants of the entry points below (the other
+// branches are removed when it is compiled): the transmission entry adds the refracted opaque scene as the transmitted light,
+// and only the entries with `isMasked` contain the alpha test. A shader with a discard cannot use early depth testing on tile
+// GPUs (Mali), so the opaque and blended draws get PSModel, which has none; the device has no specialisation constants.
+float4 ShadeModel(VertexOutput input, bool isTransmissive, bool isMasked)
 {
 	// base colour, emissive and specular colour textures are sRGB formats: the sampler already returns linear values
 	const float4 baseSample = g_BaseColor.Sample(g_BaseColorSampler, SlotUv(0, input.uv, input.uv1));
 
 	const float4 baseColor = baseSample * g_Material.baseColor;
 
-	if (g_Material.emissiveCutoff.w >= 0.0 && baseColor.a < g_Material.emissiveCutoff.w)
+	if (isMasked && g_Material.emissiveCutoff.w >= 0.0 && baseColor.a < g_Material.emissiveCutoff.w)
 	{
 		discard;
 	}
@@ -559,16 +562,26 @@ float4 ShadeModel(VertexOutput input, bool isTransmissive)
 	return float4(color, g_Material.dielectric.z > 0.5 ? baseColor.a : 1.0);
 }
 
+// Opaque and blended materials: no alpha test, so the pipeline keeps early depth testing.
 float4 PSModel(VertexOutput input)
 	: SV_Target0
 {
-	return ShadeModel(input, false);
+	return ShadeModel(input, false, false);
 }
 
+// Alpha-masked materials (the opaque pass): the same shading with the alpha test.
+float4 PSModelMasked(VertexOutput input)
+	: SV_Target0
+{
+	return ShadeModel(input, false, true);
+}
+
+// Transmissive materials keep the alpha test: a material can be both masked and transmissive, and this pass draws only
+// those few surfaces after the opaque pass.
 float4 PSModelTransmission(VertexOutput input)
 	: SV_Target0
 {
-	return ShadeModel(input, true);
+	return ShadeModel(input, true, true);
 }
 
 // Shadow pass: the model's vertex transform with the light's view-projection (the viewer pushes that matrix as g_View.viewProjection).
@@ -585,7 +598,7 @@ float4 VSShadow(VertexInput input)
 // Depth only: the rasteriser writes the depth, the shader has nothing to return.
 void PSShadow() {}
 
-// Shadow pass for alpha-masked materials: the same alpha test as PSModel (base colour texture x factor against the cutoff), so
+// Shadow pass for alpha-masked materials: the same alpha test as PSModelMasked (base colour texture x factor against the cutoff), so
 // the cut-out parts of a card cast no shadow. Blended materials do not cast shadows and are skipped by the host.
 struct ShadowMaskOutput
 {

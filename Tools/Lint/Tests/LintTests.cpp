@@ -110,6 +110,19 @@ namespace
 		return { nesting.m_Depth, nesting.m_LineOffset };
 	}
 
+	// (depth, line offset) of the first function of `text`, which may define more functions.
+	std::pair<u32, u32> NestingOfFirst(std::string_view text)
+	{
+		const prismlint::SourceFile file = Prepare(text);
+		std::vector<prismlint::FunctionDefinition> definitions;
+		std::vector<prismlint::FunctionDeclaration> declarations;
+		prismlint::ScanFunctions(file, definitions, declarations);
+		REQUIRE(!definitions.empty());
+		const prismlint::Nesting nesting = prismlint::ControlNesting(file, definitions[0]);
+
+		return { nesting.m_Depth, nesting.m_LineOffset };
+	}
+
 	const std::vector<std::string> SELFTEST_PREFERRED = { "UI", "IBL", "IR", "ID",
 		"GPU", "LOD", "JSON", "PNG", "SDL", "MSDF" };
 
@@ -592,6 +605,25 @@ TEST_CASE("control nesting")
 	CHECK(NestingOf("#if X\nfor (;;)\n{\n#elif Y\nwhile (b)\n{\n#else\nif (c)\n{\n#endif\n\tif (d) { }\n}") == Depth{ 2, 11 });
 	// a deeper later branch is not counted
 	CHECK(NestingOf("#if X\nif (a) { }\n#else\nif (a) { if (b) { if (c) { } } }\n#endif") == Depth{ 1, 2 });
+	// the braces of the branches never balance over all branches (the scan finds no end of the function)
+	CHECK(NestingOf("#if A\nif (x)\n{\n#else\nif (y)\n{\n#endif\n\tg();\n}") == Depth{ 1, 3 });
+	// the closing brace found over all branches sits in the #else branch, the #endif follows it
+	CHECK(NestingOf("if (a)\n{\n#if X\n\tg();\n\t}\n#else\n\th();\n\t}\n#endif") == Depth{ 1, 2 });
+	// an empty #else branch
+	CHECK(NestingOf("if (a)\n{\n#if X\n\tg();\n#else\n#endif\n}") == Depth{ 1, 2 });
+	// the #else branch closes the function and goes on with a second function: only the first branch belongs to F
+	CHECK
+	(
+		NestingOfFirst("void F()\n{\n#if X\n\tif (a) { }\n#else\n\t}\nvoid G()\n{\n\tif (b) { if (c) { } }\n#endif\n}\n") ==
+		Depth{ 1, 2 }
+	);
+
+	CHECK
+	(
+		NestingOfFirst("void F()\n{\n#if X\n\tif (a) { }\n#else\n}\nvoid G()\n{\n\tif (b) { if (c) { } }\n#endif\n}\n") ==
+		Depth{ 1, 2 }
+	);
+
 	CHECK(prismlint::IsControlHead("case f ? 1 : 2: if (b)"));
 	CHECK(prismlint::IsControlHead("else"));
 	CHECK_FALSE(prismlint::IsControlHead("std::vector<int> v"));

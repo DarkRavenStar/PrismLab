@@ -11,7 +11,6 @@
 //   publish by copy     building the shared blob from a copy of the vector, when the compiled bytes must stay in place
 // All numbers are with a warm cache: the source blob was just touched, so large copies are not slowed by memory. A cold copy
 // is slower, so the warm copy numbers understate what sharing saves.
-// The wrapper string of the glslang test lives in Render/MaterialProgram.cpp (MATERIAL_WRAPPER_HLSL).
 // USAGE: prismlab_material_blob_copy_bench [--repeat N]     (build Release: cmake --build --preset msvc-release)
 
 #include <algorithm>

@@ -60,11 +60,11 @@ namespace material::mtlx
 		u32 m_Root = NO_ELEMENT;
 	};
 
-	// Reads .mtlx text through the MaterialX library. False with an ERROR in `report` when the text is not XML, its root is
-	// not <materialx>, or the library rejects it. On success the document is upgraded to MaterialX 1.39, and `report` holds
-	// a WARNING for each thing the library skips without a word (a second element with the same name in one parent, an
-	// xi:include, which is never followed: files are not read on behalf of a document) and an INFO line per validation
-	// message of the library.
+	// Reads .mtlx text through the MaterialX library. False with an ERROR in `report` when the text is longer than 16 MiB, is
+	// not XML, its root is not <materialx>, or the library rejects it. On success the document is upgraded to MaterialX 1.39,
+	// and `report` holds a WARNING for each thing the library skips without a word (a second element with the same name in
+	// one parent, an xi:include, which is never followed: files are not read on behalf of a document) and an INFO line per
+	// validation message of the library.
 	bool ReadDocument(std::string_view text, Document& document, Report& report);
 
 	// Writes the table as MaterialX XML through the library (escaping, indentation and the XML declaration are the library's).

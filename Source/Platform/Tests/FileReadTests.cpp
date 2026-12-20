@@ -260,11 +260,11 @@ TEST_CASE("ReadWholeFile reads a /proc file that reports size 0 (Linux)")
 
 TEST_CASE("ReadWholeFile refuses a stream of unknown size once it passes the maximum (Linux)")
 {
-	// This /proc file seeks to the end and reports size 0, so it goes through the chunked path.
-	constexpr u64 TOO_SMALL_FOR_STATUS_FILE = 1;
-	const char* statusPath = "/proc/sys/kernel/osrelease";
+	// This /proc file reports size 0, so it goes through the chunked path (Linux only; not checked inside an Android app).
+	constexpr u64 ONE_BYTE_LIMIT = 1;
+	const char* osReleasePath = "/proc/sys/kernel/osrelease";
 	std::string text = "stale";
-	const platform::PlatformStatus status = platform::ReadWholeFile(statusPath, text, TOO_SMALL_FOR_STATUS_FILE);
+	const platform::PlatformStatus status = platform::ReadWholeFile(osReleasePath, text, ONE_BYTE_LIMIT);
 	CHECK(status == platform::PlatformStatus::OUT_OF_MEMORY);
 	CHECK(text.empty());
 }

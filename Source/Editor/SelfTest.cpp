@@ -1361,7 +1361,7 @@ namespace
 		const bool isNodeAdded = ui::SelectedNodeCount(canvas) == 2 && canvas.m_IsNodeSelected[SCENE_PRINCIPLED_NODE] != 0 &&
 			canvas.m_IsNodeSelected[SCENE_MIX_NODE] != 0;
 
-		return IsOneFieldDrag(context, 100.0f * 0.0005f) && isNodeAdded;
+		return IsOneFieldDrag(context, FIELD_DRAG_X_PIXELS * 0.0005f) && isNodeAdded;
 	}
 
 	constexpr i32 DOUBLE_CLICK_FRAME = 2;

@@ -437,8 +437,8 @@ namespace
 	// Reads memory that may be unmapped without faulting: the kernel checks the address and reports EFAULT.
 	// A sandbox that answers with an error code (a container's default profile) can refuse process_vm_readv with EPERM or
 	// ENOSYS; then the same read goes through /proc/self/mem, and when that fails too the read is reported as failed and the
-	// caller skips the row. Android's app filter does not answer with a code but raises SIGSYS, and the fallback cannot help there
-	// (the stock policy allows process_vm_readv, openat and pread64, so the handler is not killed).
+	// caller skips the row. A filter that kills the process with SIGSYS instead of answering with a code is not covered:
+	// the fallback never runs there. Whether an Android app's filter does that is not verified.
 	bool ReadMemorySafely(u64 address, void* target, u64 bytes)
 	{
 		iovec local;

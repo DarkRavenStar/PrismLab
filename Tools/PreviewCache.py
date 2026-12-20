@@ -20,6 +20,28 @@ def is_link(path):
         return False
 
 
+def is_directory_link(path):
+    """True for a link that Windows removes as a folder (a directory symbolic link or a junction); a file link is removed as a file.
+    Elsewhere one call removes every link, so this is False."""
+    if os.name != "nt":
+        return False
+    try:
+        return bool(os.lstat(path).st_file_attributes & stat.FILE_ATTRIBUTE_DIRECTORY)
+    except OSError:
+        return False
+
+
+def remove_link(path):
+    """Removes the link `path` and nothing it points at; stops with a message when the system refuses."""
+    try:
+        if is_directory_link(path):
+            os.rmdir(path)
+        else:
+            os.unlink(path)
+    except OSError as error:
+        raise SystemExit(f"cannot remove the link {path}: {error}")
+
+
 def generate(shaders, destination, executable=None):
     shaders = Path(shaders).resolve()
     if not any(shaders.glob("*.spv")):
@@ -38,7 +60,7 @@ def generate(shaders, destination, executable=None):
     if resolved == shaders or resolved in shaders.parents or resolved in tool.parents:  # it is emptied below
         raise SystemExit(f"{resolved} holds the shaders or the cache tool: pass a folder of its own")
     if is_link(destination):  # only the link goes: a folder it points at is not ours to empty
-        os.rmdir(destination) if os.name == "nt" else destination.unlink()
+        remove_link(destination)
     else:
         shutil.rmtree(destination, ignore_errors=True)
     destination.mkdir(parents=True)

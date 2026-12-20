@@ -91,6 +91,10 @@ namespace
 	// The range the inspector offers (the META_PROPERTY of NodeSettings::m_Width).
 	constexpr f32 MINIMUM_NODE_WIDTH = 160.0f;
 	constexpr f32 MAXIMUM_NODE_WIDTH = 480.0f;
+	// Larger files are refused before they are read into memory: a document is text of a few bytes per node and link, and a
+	// recovery record holds one document's autosave.
+	constexpr u64 MAXIMUM_DOCUMENT_FILE_BYTES = 256ull << 20;
+	constexpr u64 MAXIMUM_RECOVERY_FILE_BYTES = 64ull << 20;
 
 	void SetDocumentFileError(std::string* error, const std::string& text)
 	{
@@ -280,7 +284,7 @@ namespace
 
 		std::string text;
 
-		if (recordType == nullptr || !platform::TryReadWholeFile(path, text))
+		if (recordType == nullptr || !platform::TryReadWholeFile(path, text, MAXIMUM_RECOVERY_FILE_BYTES))
 		{
 			return false;
 		}
@@ -1063,7 +1067,7 @@ namespace editor
 
 		std::string text;
 
-		if (!platform::TryReadWholeFile(path, text))
+		if (!platform::TryReadWholeFile(path, text, MAXIMUM_DOCUMENT_FILE_BYTES))
 		{
 			SetDocumentFileError(error, std::string("cannot read ") + path);
 

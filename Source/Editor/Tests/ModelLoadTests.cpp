@@ -87,36 +87,6 @@ TEST_CASE("a model load is in flight while it imports or prepares, and not befor
 	}
 }
 
-// What the viewer's teardown without a job system asks: the load is destroyed with the viewer unless a job may still write
-// into it. The old teardown leaked every load that was in flight, also the ones no job held.
-TEST_CASE("a model load is held by a job only while it is in flight and its counter is not done")
-{
-	editor::ModelLoad load;
-	load.m_Counter.m_PendingCount.store(1, std::memory_order_release);
-
-	for (const editor::ModelLoadStage stage :
-		 { editor::ModelLoadStage::IDLE, editor::ModelLoadStage::READY, editor::ModelLoadStage::FAILED })
-	{
-		load.m_Stage = stage;
-		CHECK_FALSE(editor::IsModelLoadHeldByJob(load));
-	}
-
-	for (const editor::ModelLoadStage stage : { editor::ModelLoadStage::IMPORTING, editor::ModelLoadStage::PREPARING })
-	{
-		load.m_Stage = stage;
-		CHECK(editor::IsModelLoadHeldByJob(load));
-	}
-
-	// the jobs have returned, or none was queued yet: nothing references the load
-	load.m_Counter.m_PendingCount.store(0, std::memory_order_release);
-
-	for (const editor::ModelLoadStage stage : { editor::ModelLoadStage::IMPORTING, editor::ModelLoadStage::PREPARING })
-	{
-		load.m_Stage = stage;
-		CHECK_FALSE(editor::IsModelLoadHeldByJob(load));
-	}
-}
-
 TEST_CASE("model load update does not wait for a held import")
 {
 	jobs::JobSystem system(2);

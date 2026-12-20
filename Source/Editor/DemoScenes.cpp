@@ -5,6 +5,7 @@
 #include <cstring>
 
 #include "Editor/Document.h"
+#include "Editor/DocumentEditConstants.h"
 #include "Editor/GraphDocument.h"
 #include "Editor/MaterialDocument.h"
 #include "Editor/MockDocument.h"
@@ -225,7 +226,7 @@ namespace
 				FRAME_TITLES[f],
 				position,
 				{ .x = columnSpacing * 2.0f + 250.0f, .y = rowSpacing * 2.0f + 40.0f },
-				static_cast<u8>(f % 3)
+				static_cast<u8>(f % editor::FRAME_HUE_COUNT)
 			);
 		}
 	}

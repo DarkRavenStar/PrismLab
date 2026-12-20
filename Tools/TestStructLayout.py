@@ -144,6 +144,21 @@ DUMP = """
            |  nvsize=8, nvalign=4]
 """
 
+NESTED_DUMP = """
+*** Dumping AST Record Layout
+         0 | struct render::Outer
+         0 |   int m_Count
+           | [sizeof=4, align=4,
+           |  nvsize=4, nvalign=4]
+
+*** Dumping AST Record Layout
+         0 | struct render::Outer::Inner
+         0 |   char m_Flag
+         4 |   u32 m_Value
+           | [sizeof=8, align=4,
+           |  nvsize=8, nvalign=4]
+"""
+
 TYPE_SIZES = {("render", "u8"): 1, ("render", "u32"): 4, ("render", "u64"): 8, ("render", "f32"): 4}
 EXPECTED = {  # record -> (size, implicit padding, explicit padding)
     "render::DrawItem": (16, 4, 0),  # tail: 8 + 4 bytes of fields in a 16-byte record
@@ -268,6 +283,33 @@ class ProbeTests(unittest.TestCase):
         self.assertIn('sizeof(u64) == 0, "probe:2"', source)
         self.assertGreater(source.index("probe:2"), source.index("}"))  # the global type stays outside the namespace block
 
+    def test_a_nested_record_is_probed_in_a_struct_derived_from_it_not_in_a_namespace(self):
+        probes = [("render::Outer", "u32"), ("render", "u8"), ("Top", "u16")]
+        source = struct_layout.probe_source(["x.h"], probes, {"render::Outer", "render::Outer::Inner", "Top"})
+        self.assertNotIn("namespace render::Outer", source)  # not valid C++: a class cannot be opened like a namespace
+        self.assertNotIn("namespace Top", source)
+        self.assertRegex(
+            source, r"namespace render\n\{\nstruct ProbeScope0 : render::Outer\n\{\nstatic_assert\(sizeof\(u32\) == 0, \"probe:0\"\);"
+        )
+        self.assertRegex(source, r"namespace render\n\{\nstatic_assert\(sizeof\(u8\) == 0, \"probe:1\"\);")
+        self.assertRegex(source, r"\nstruct ProbeScope2 : Top\n\{\nstatic_assert\(sizeof\(u16\) == 0, \"probe:2\"\);")
+
+    def test_split_scope(self):
+        names = {"render::Outer", "render::Outer::Inner"}
+        self.assertEqual(struct_layout.split_scope("render", names), ("render", ""))
+        self.assertEqual(struct_layout.split_scope("render::Outer", names), ("render", "render::Outer"))
+        self.assertEqual(struct_layout.split_scope("render::Outer::Inner", names), ("render", "render::Outer::Inner"))
+        self.assertEqual(struct_layout.split_scope("Outer", {"Outer"}), ("", "Outer"))
+
+    def test_nested_record_members_are_probed_in_the_enclosing_record_scope(self):
+        dump = NESTED_DUMP
+        records = struct_layout.parse_records(dump)
+        probes = struct_layout.member_types(records, {record.name: record.size for record in records})
+        self.assertEqual(probes, [("render::Outer", "u32")])
+        source = struct_layout.probe_source(["x.h"], probes, {record.name for record in records})
+        self.assertIn(": render::Outer\n", source)
+        self.assertNotIn("namespace render::Outer", source)
+
     def test_probe_diagnostics_give_sizes_and_skip_failures(self):
         sizes = struct_layout.parse_probe_output(self.DIAGNOSTICS, self.PROBES)
         self.assertEqual(sizes, {("render", "u32"): 4, ("", "u64"): 8})
@@ -278,6 +320,29 @@ class ProbeTests(unittest.TestCase):
         probes = struct_layout.member_types(kept, {record.name: record.size for record in records})
         self.assertEqual(sorted(type_text for _, type_text in probes), ["f32", "u32", "u64", "u8"])
         self.assertTrue(all(scope == "render" for scope, _ in probes))
+
+
+class TargetTests(unittest.TestCase):
+    def test_pointer_size_follows_the_target_triple(self):
+        self.assertEqual(struct_layout.pointer_bytes_of("x86_64-pc-windows-msvc"), (8, True))
+        self.assertEqual(struct_layout.pointer_bytes_of("aarch64-linux-android"), (8, True))
+        self.assertEqual(struct_layout.pointer_bytes_of("i686-pc-windows-msvc"), (4, True))
+        self.assertEqual(struct_layout.pointer_bytes_of("armv7-linux-androideabi"), (4, True))
+        self.assertEqual(struct_layout.pointer_bytes_of("mystery-unknown-os"), (8, False))
+
+    def test_a_32_bit_pointer_changes_the_padding_of_a_record_with_pointers(self):
+        dump = (
+            "*** Dumping AST Record Layout\n         0 | struct render::Holder\n         0 |   const int * m_Data\n"
+            "         8 |   char m_Tag\n           | [sizeof=16, align=8,\n           |  nvsize=16, nvalign=8]\n"
+        )
+        wide = struct_layout.rows_from_clang_output(dump, min_percent=-1.0)[0]
+        narrow = struct_layout.rows_from_clang_output(dump, min_percent=-1.0, pointer_bytes=4)[0]
+        self.assertEqual(wide.implicit_padding, 7)
+        self.assertEqual(narrow.implicit_padding, 11)  # pointer covers 4 bytes: 4..8 and 9..16 are gaps
+
+    def test_an_unknown_architecture_is_said_on_stderr(self):
+        _, _, err = MainTests().run_main(["Render/Mesh.h", "--target", "mystery-unknown-os"])
+        self.assertIn("unknown architecture", err)
 
 
 class MainTests(unittest.TestCase):

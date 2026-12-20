@@ -68,11 +68,6 @@ namespace editor
 	// True while a queued or running job may still write into the load (the import or the image preparation).
 	[[nodiscard]] bool IsModelLoadInFlight(const ModelLoad& load);
 
-	// True when a job may still write into the load: it is in flight and its counter is not done. A load in flight whose
-	// counter is done (the stage is importing and no import was queued yet, or the jobs have all returned) is held by no job
-	// and can be destroyed at once; any other in-flight load must be left allocated when no job system is left to wait on.
-	[[nodiscard]] bool IsModelLoadHeldByJob(const ModelLoad& load);
-
 	// Cancel and wait for queued work before releasing the load or its job system.
 	void ShutdownModelLoad(ModelLoad& load, jobs::JobSystem& system);
 

@@ -646,6 +646,55 @@ TEST_CASE("ViewerOpaqueBatchesKeepMirroredAndDoubleSidedDrawsApart")
 	CHECK(lists.m_ShadowBatches[0].m_InstanceCount == draws.size());
 }
 
+TEST_CASE("ViewerOpaqueBatchesSplitMaskedMaterialsFromOpaqueOnes")
+{
+	std::vector<render::ViewerMaterial> materials = MakeMaterials();
+	const u32 maskedDoubleSided = static_cast<u32>(materials.size());
+	materials.push_back(materials[MASKED_MATERIAL]);
+	materials.back().m_IsDoubleSided = true;
+	const u32 maskedTransmissive = static_cast<u32>(materials.size());
+	materials.push_back(materials[MASKED_MATERIAL]);
+	materials.back().m_IsTransmissive = true;
+	std::vector<render::ViewerDraw> draws =
+	{
+		MakeDraw(MASKED_MATERIAL, 1.0f), // 0
+		MakeDraw(OPAQUE_MATERIAL, 2.0f), // 1
+		MakeDraw(MASKED_MATERIAL, 3.0f), // 2: mirrored
+		MakeDraw(maskedDoubleSided, 4.0f), // 3
+		MakeDraw(maskedTransmissive, 5.0f), // 4: the transmission pass
+		MakeDraw(BLEND_MATERIAL, 6.0f), // 5
+	};
+
+	draws[2].m_WorldFromLocal = MakeMirroredAffine();
+
+	render::ViewerDrawLists lists;
+	BuildBatches(lists, draws, materials, false, {});
+	REQUIRE(lists.m_OpaqueBatches.size() == 4);
+	// Only the alpha-masked materials ask for the pixel shader with the alpha test; the variant stays the geometry of the draw.
+	CHECK(lists.m_OpaqueBatches[0].m_IsMasked);
+	CHECK(lists.m_OpaqueBatches[0].m_Variant == render::ViewerPipelineVariant::SINGLE_SIDED);
+	CHECK(!lists.m_OpaqueBatches[1].m_IsMasked);
+	CHECK(lists.m_OpaqueBatches[1].m_Variant == render::ViewerPipelineVariant::SINGLE_SIDED);
+	CHECK(lists.m_OpaqueBatches[2].m_IsMasked);
+	CHECK(lists.m_OpaqueBatches[2].m_Variant == render::ViewerPipelineVariant::MIRRORED);
+	CHECK(lists.m_OpaqueBatches[3].m_IsMasked);
+	CHECK(lists.m_OpaqueBatches[3].m_Variant == render::ViewerPipelineVariant::DOUBLE_SIDED);
+	// The transmission and blend passes keep their own pixel shaders.
+	REQUIRE(lists.m_TransmissionBatches.size() == 1);
+	CHECK(!lists.m_TransmissionBatches[0].m_IsMasked);
+	REQUIRE(lists.m_BlendBatches.size() == 1);
+	CHECK(!lists.m_BlendBatches[0].m_IsMasked);
+
+	// A graph material draws every surface with its own pipelines: no masked batch.
+	BuildBatches(lists, draws, materials, true, {});
+	REQUIRE(!lists.m_OpaqueBatches.empty());
+
+	for (const render::ViewerDrawBatch& batch : lists.m_OpaqueBatches)
+	{
+		CHECK(!batch.m_IsMasked);
+	}
+}
+
 TEST_CASE("ViewerOpaqueBatchesUseTheChosenLevelOfDetail")
 {
 	const std::vector<render::ViewerMaterial> materials = MakeMaterials();

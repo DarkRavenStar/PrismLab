@@ -221,14 +221,6 @@ namespace editor
 		return isImporting || isPreparing;
 	}
 
-	bool IsModelLoadHeldByJob(const ModelLoad& load)
-	{
-		const bool isInFlight = IsModelLoadInFlight(load);
-		const bool isCounterDone = jobs::IsCounterDone(load.m_Counter);
-
-		return isInFlight && !isCounterDone;
-	}
-
 	// What a shutdown leaves behind once no job is pending.
 	static void ResetAfterShutdown(ModelLoad& load)
 	{

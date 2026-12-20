@@ -117,7 +117,6 @@ namespace
 	u32 g_FailureCount = 0;
 	bool g_HasSkippedSection = false;
 	u32 g_NativeVulkanOnlySectionCount = 0; // sections this backend does not have (SkipUnlessNativeVulkan)
-	u32 g_MissingTierSectionCount = 0;      // sections whose device tier is missing here (SkipUnlessAsyncComputeTier)
 
 	void Check(bool ok, const char* what)
 	{
@@ -2372,15 +2371,6 @@ int main(int argc, char** argv)
 	if (g_NativeVulkanOnlySectionCount > 0)
 	{
 		std::printf("%u sections are native Vulkan only and did not apply to this backend\n", g_NativeVulkanOnlySectionCount);
-	}
-
-	if (g_MissingTierSectionCount > 0)
-	{
-		std::printf
-		(
-			"%u sections need a device tier this device lacks (async compute) and did not run\n",
-			g_MissingTierSectionCount
-		);
 	}
 
 	const int exitCode = render::gputest::FinishTest(g_FailureCount);

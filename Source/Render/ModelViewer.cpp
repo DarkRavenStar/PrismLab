@@ -619,6 +619,16 @@ namespace render
 			render::PBR_MODEL_SAMPLER_COUNT
 		);
 
+		viewer.m_MaskedFragment = LoadShader
+		(
+			device,
+			shaderDirectory,
+			"PSModelMasked",
+			render::ShaderStage::FRAGMENT,
+			FRAGMENT_UNIFORM_COUNT_MODEL,
+			render::PBR_MODEL_SAMPLER_COUNT
+		);
+
 		viewer.m_TransmissionFragment = LoadShader
 		(
 			device,
@@ -810,6 +820,19 @@ namespace render
 		modelPipeline.m_DebugName = "pbr model double sided";
 		modelPipeline.m_IsBackFaceCullingEnabled = false;
 		viewer.m_ModelPipelineDoubleSided = CreateGraphicsPipeline(device, modelPipeline);
+		// Alpha-masked materials: the same state with the pixel shader that has the alpha test.
+		modelPipeline.m_FragmentShader = viewer.m_MaskedFragment;
+		modelPipeline.m_DebugName = "pbr model masked double sided";
+		viewer.m_MaskedPipelineDoubleSided = CreateGraphicsPipeline(device, modelPipeline);
+		modelPipeline.m_IsBackFaceCullingEnabled = true;
+		modelPipeline.m_DebugName = "pbr model masked mirrored";
+		modelPipeline.m_IsFrontFaceClockwise = true;
+		viewer.m_MaskedPipelineMirrored = CreateGraphicsPipeline(device, modelPipeline);
+		modelPipeline.m_IsFrontFaceClockwise = false;
+		modelPipeline.m_DebugName = "pbr model masked";
+		viewer.m_MaskedPipeline = CreateGraphicsPipeline(device, modelPipeline);
+		modelPipeline.m_FragmentShader = viewer.m_ModelFragment;
+		modelPipeline.m_IsBackFaceCullingEnabled = false;
 		// Blended materials: the same shaders with source-alpha blending and no depth writes (they test against the opaque depth).
 		modelPipeline.m_DebugName = "pbr model blend double sided";
 		modelPipeline.m_IsBlendEnabled = true;
@@ -860,6 +883,10 @@ namespace render
 			!core::IsNullHandle(viewer.m_BackgroundFragment) &&
 			!core::IsNullHandle(viewer.m_ModelPipeline) &&
 			!core::IsNullHandle(viewer.m_ModelPipelineDoubleSided) &&
+			!core::IsNullHandle(viewer.m_MaskedFragment) &&
+			!core::IsNullHandle(viewer.m_MaskedPipeline) &&
+			!core::IsNullHandle(viewer.m_MaskedPipelineDoubleSided) &&
+			!core::IsNullHandle(viewer.m_MaskedPipelineMirrored) &&
 			!core::IsNullHandle(viewer.m_BackgroundPipeline) &&
 			!core::IsNullHandle(viewer.m_ColorTarget) &&
 			!core::IsNullHandle(viewer.m_ShadowPipeline) &&
@@ -989,6 +1016,9 @@ namespace render
 			DestroyGraphicsPipeline(device, viewer.m_ModelPipeline);
 			DestroyGraphicsPipeline(device, viewer.m_ModelPipelineDoubleSided);
 			DestroyGraphicsPipeline(device, viewer.m_ModelPipelineMirrored);
+			DestroyGraphicsPipeline(device, viewer.m_MaskedPipeline);
+			DestroyGraphicsPipeline(device, viewer.m_MaskedPipelineDoubleSided);
+			DestroyGraphicsPipeline(device, viewer.m_MaskedPipelineMirrored);
 			// before the set's fragment shader
 			DestroyGraphicsPipeline(device, viewer.m_GraphPipelineMirrored);
 
@@ -1002,6 +1032,7 @@ namespace render
 			DestroyGraphicsPipeline(device, viewer.m_BackgroundPipeline);
 			DestroyShader(device, viewer.m_ModelVertexShader);
 			DestroyShader(device, viewer.m_ModelFragment);
+			DestroyShader(device, viewer.m_MaskedFragment);
 			DestroyShader(device, viewer.m_BackgroundVertex);
 			DestroyShader(device, viewer.m_BackgroundFragment);
 			DestroyGraphicsPipeline(device, viewer.m_BloomBrightPipeline);
@@ -2469,6 +2500,11 @@ namespace
 		render::GraphicsPipelineHandle m_SingleSided;
 		render::GraphicsPipelineHandle m_Mirrored;
 		render::GraphicsPipelineHandle m_DoubleSided;
+		// The same three for the batches with the alpha test (ViewerDrawBatch::m_IsMasked): only the opaque pass of the model's
+		// own materials has batches of them, the other passes repeat their pipelines.
+		render::GraphicsPipelineHandle m_MaskedSingleSided;
+		render::GraphicsPipelineHandle m_MaskedMirrored;
+		render::GraphicsPipelineHandle m_MaskedDoubleSided;
 		// Every draw of a graph material samples the same textures: its slots that hold one, white in the others.
 		render::TextureHandle m_GraphBindings[render::VIEWER_TEXTURE_SLOT_COUNT];
 		render::SamplerHandle m_GraphSamplers[render::VIEWER_TEXTURE_SLOT_COUNT] = {};
@@ -2532,6 +2568,10 @@ namespace
 			state.m_DoubleSided = viewer.m_BlendPipelineDoubleSided;
 		}
 
+		const bool hasMaskedPipelines = drawPass == DrawPass::OPAQUE_PASS && !isGraphDraw;
+		state.m_MaskedSingleSided = hasMaskedPipelines ? viewer.m_MaskedPipeline : state.m_SingleSided;
+		state.m_MaskedMirrored = hasMaskedPipelines ? viewer.m_MaskedPipelineMirrored : state.m_Mirrored;
+		state.m_MaskedDoubleSided = hasMaskedPipelines ? viewer.m_MaskedPipelineDoubleSided : state.m_DoubleSided;
 		state.m_FrameSlot = isGraphDraw ? GRAPH_UNIFORM_SLOT_FRAME : FRAGMENT_UNIFORM_SLOT_FRAME;
 	}
 
@@ -2580,20 +2620,24 @@ namespace
 		}
 	}
 
-	// The pipeline of a batch's variant.
-	render::GraphicsPipelineHandle WantedPipeline(const CameraPassState& state, render::ViewerPipelineVariant variant)
+	// The pipeline of a batch's variant, with or without the alpha test.
+	render::GraphicsPipelineHandle WantedPipeline(
+		const CameraPassState& state,
+		render::ViewerPipelineVariant variant,
+		bool isMasked
+	)
 	{
 		if (variant == render::ViewerPipelineVariant::DOUBLE_SIDED)
 		{
-			return state.m_DoubleSided;
+			return isMasked ? state.m_MaskedDoubleSided : state.m_DoubleSided;
 		}
 
 		if (variant == render::ViewerPipelineVariant::MIRRORED)
 		{
-			return state.m_Mirrored;
+			return isMasked ? state.m_MaskedMirrored : state.m_Mirrored;
 		}
 
-		return state.m_SingleSided;
+		return isMasked ? state.m_MaskedSingleSided : state.m_SingleSided;
 	}
 
 	// The pushes and bindings that go with a pipeline bind: the frame data, the transmission data, the graph material.
@@ -2699,7 +2743,7 @@ namespace
 		{
 			CORE_ASSERT(batch.m_Material < viewer.m_Materials.m_Count);
 			const render::ViewerMaterial& material = viewer.m_Materials[batch.m_Material];
-			const render::GraphicsPipelineHandle wantedPipeline = WantedPipeline(state, batch.m_Variant);
+			const render::GraphicsPipelineHandle wantedPipeline = WantedPipeline(state, batch.m_Variant, batch.m_IsMasked);
 
 			if (wantedPipeline != boundPipeline)
 			{

@@ -9,6 +9,7 @@
 
 #include "imgui.h"
 
+#include "Editor/DocumentEditConstants.h"
 #include "UI/Theme.h"
 #include "UI/Tooltip.h"
 
@@ -362,7 +363,7 @@ namespace
 			frame.m_Size = { .x = (group.m_MaxX - group.m_MinX) + 48.0f,
 				.y = (group.m_MaxY - group.m_MinY) + 250.0f };
 
-			frame.m_NestingDepth = static_cast<u8>(groupIndex % 3);
+			frame.m_NestingDepth = static_cast<u8>(groupIndex % editor::FRAME_HUE_COUNT);
 			panel.m_Frames.push_back(frame);
 		}
 	}

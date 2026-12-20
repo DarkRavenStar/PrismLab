@@ -265,6 +265,12 @@ namespace ui
 		const ImVec4* clip
 	)
 	{
+		// A backend without an atlas draws nothing and must not take one of the batch's font slots.
+		if (backend.m_Atlas == nullptr)
+		{
+			return true;
+		}
+
 		u32 font = 0;
 
 		while (font < batch.m_FontCount && !SharesDrawState(*batch.m_Backends[font], backend))

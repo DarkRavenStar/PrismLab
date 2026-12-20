@@ -208,6 +208,61 @@ namespace
 
 		return true;
 	}
+
+	// The checks on one resolved field that keep the consumers' byte arithmetic inside the struct.
+	bool AreFieldBytesValid(std::string* errors, const reflect::TypeInfo& type, const reflect::FieldInfo& field)
+	{
+		bool isValid = true;
+
+		// Consumers divide a byte count by the element size (undo diffs, array walks).
+		if (field.m_ElementSize == 0)
+		{
+			isValid = false;
+			AppendError(errors, type, field, "element size is zero");
+		}
+
+		if (field.m_Container == reflect::ContainerType::VECTOR && !field.m_VectorOperations)
+		{
+			isValid = false;
+			AppendError(errors, type, field, "vector field without vector operations");
+		}
+
+		// Only an array holds several elements in place (FieldInfo::m_Count); the undo diff multiplies the element size
+		// by the count for every container, so any other count would read past the field or compare nothing.
+		if (field.m_Container != reflect::ContainerType::ARRAY && field.m_Count != 1)
+		{
+			isValid = false;
+			AppendError(errors, type, field, "count " + std::to_string(field.m_Count) + " on a field that is not an array");
+		}
+
+		// The bytes the consumers touch must lie inside the struct: the elements of an array, the one member of a
+		// plain field, and the std::vector object itself (the same size for every element type).
+		u64 footprint = field.m_ElementSize;
+
+		if (field.m_Container == reflect::ContainerType::ARRAY)
+		{
+			footprint = u64{ field.m_ElementSize } * field.m_Count;
+		}
+		else if (field.m_Container == reflect::ContainerType::VECTOR)
+		{
+			footprint = sizeof(std::vector<u8>);
+		}
+
+		if (u64{ field.m_Offset } + footprint > type.m_Size)
+		{
+			isValid = false;
+			AppendError
+			(
+				errors,
+				type,
+				field,
+				"offset " + std::to_string(field.m_Offset) + " and size " + std::to_string(footprint) +
+					" extend beyond the struct of size " + std::to_string(type.m_Size)
+			);
+		}
+
+		return isValid;
+	}
 } // namespace
 
 namespace reflect
@@ -346,57 +401,9 @@ namespace reflect
 					);
 				}
 
-				// Consumers divide a byte count by the element size (undo diffs, array walks).
-				if (field.m_ElementSize == 0)
+				if (!AreFieldBytesValid(errors, *type, field))
 				{
 					isValid = false;
-					AppendError(errors, *type, field, "element size is zero");
-				}
-
-				if (field.m_Container == ContainerType::VECTOR && !field.m_VectorOperations)
-				{
-					isValid = false;
-					AppendError(errors, *type, field, "vector field without vector operations");
-				}
-
-				// Only an array holds several elements in place (FieldInfo::m_Count); the undo diff multiplies the element size
-				// by the count for every container, so any other count would read past the field or compare nothing.
-				if (field.m_Container != ContainerType::ARRAY && field.m_Count != 1)
-				{
-					isValid = false;
-					AppendError
-					(
-						errors,
-						*type,
-						field,
-						"count " + std::to_string(field.m_Count) + " on a field that is not an array"
-					);
-				}
-
-				// The bytes the consumers touch must lie inside the struct: the elements of an array, the one member of a
-				// plain field, and the std::vector object itself (the same size for every element type).
-				u64 footprint = field.m_ElementSize;
-
-				if (field.m_Container == ContainerType::ARRAY)
-				{
-					footprint = u64{ field.m_ElementSize } * field.m_Count;
-				}
-				else if (field.m_Container == ContainerType::VECTOR)
-				{
-					footprint = sizeof(std::vector<u8>);
-				}
-
-				if (u64{ field.m_Offset } + footprint > type->m_Size)
-				{
-					isValid = false;
-					AppendError
-					(
-						errors,
-						*type,
-						field,
-						"offset " + std::to_string(field.m_Offset) + " and size " + std::to_string(footprint) +
-							" extend beyond the struct of size " + std::to_string(type->m_Size)
-					);
 				}
 			}
 		}

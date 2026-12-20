@@ -79,9 +79,11 @@ namespace render
 		u32 m_InstanceCount = 0;
 		// position of the batch's first instance in its pass's draw list: what the opaque batches are sorted by
 		u32 m_Order = 0;
-		// camera passes; SINGLE_SIDED in the shadow pass
+		// camera passes (the geometry of the pipeline, apart from the alpha test: m_IsMasked); SINGLE_SIDED in the shadow pass
 		ViewerPipelineVariant m_Variant = ViewerPipelineVariant::SINGLE_SIDED;
-		bool m_IsMasked = false; // shadow pass: drawn with the alpha-tested shadow pipeline
+		// shadow pass: drawn with the alpha-tested shadow pipeline; opaque pass: drawn with the pipelines of the pixel shader
+		// that has the alpha test (an alpha-masked material); false in the other camera passes
+		bool m_IsMasked = false;
 	};
 
 	// One draw of a pass while the batches are built: its batch key, then its position in the pass's draw list.

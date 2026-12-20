@@ -1749,6 +1749,18 @@ namespace
 	}
 } // namespace
 
+TEST_CASE("MSDF text batch gives a backend without an atlas no font slot")
+{
+	const ui::MSDFAtlas atlas = MakeQuestionMarkAtlas();
+	ui::MSDFTextBackend withoutAtlas = MakeTestBackend(atlas, REGULAR_ATLAS_TEXTURE);
+	withoutAtlas.m_Atlas = nullptr;
+	ui::MSDFTextBatch batch;
+
+	CHECK(ui::QueueMSDFText(batch, withoutAtlas, TEST_LINE_HEIGHT, ImVec2(0, 0), OPAQUE_WHITE, "ab", nullptr));
+	CHECK(batch.m_FontCount == 0);
+	CHECK(ui::IsMSDFTextBatchEmpty(batch));
+}
+
 TEST_CASE("MSDF text batch draws each font's queued strings in one draw after one begin callback")
 {
 	HeadlessCanvas canvas;
@@ -3445,14 +3457,12 @@ TEST_CASE("CanvasLinkedSocketScanAndNodeRowSizeAt2000Cards")
 		[](u8 isLinked) { return isLinked != 0; }
 	));
 
-	MARK_UNUSED(sink);
-
 	const size_t rowBytes = sizeof(ui::NodeRow);
 	const size_t layoutBytes = sizeof(ui::NodeLayout);
 	std::printf
 	(
 		"FindLinkedSockets: %.1f us per call for %zu sockets and %zu links; NodeRow %zu bytes (%.2f cache lines per row, "
-		"%zu KiB for %u rows), NodeLayout %zu bytes\n",
+		"%zu KiB for %u rows), NodeLayout %zu bytes; scan sink %llu\n",
 		microseconds,
 		linkedCount,
 		view.m_Links.size(),
@@ -3460,7 +3470,8 @@ TEST_CASE("CanvasLinkedSocketScanAndNodeRowSizeAt2000Cards")
 		static_cast<double>(rowBytes) / CACHE_LINE_BYTES,
 		rowBytes * CARD_COUNT / 1024,
 		CARD_COUNT,
-		layoutBytes
+		layoutBytes,
+		static_cast<unsigned long long>(sink)
 	);
 
 	CHECK(linkedCount == view.m_Sockets.size());

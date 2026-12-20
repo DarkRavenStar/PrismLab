@@ -73,7 +73,7 @@ namespace prismlint
 
 	// A copy of m_Stripped in which, between the lines after offset `from` and `to`, the code of every #elif and #else branch
 	// is blanked (line breaks kept), so the text holds the first branch of each conditional, nested ones included. Empty when
-	// the range has no such code, meaning m_Stripped itself stands.
+	// the range has no such code, meaning m_Stripped itself stands. A branch still open at `to` is blanked on to its #endif.
 	std::string KeepFirstConditionalBranches(const SourceFile& file, std::size_t from, std::size_t to);
 
 	// Offset of the brace closing the '{' at `open`, counting only braces before `stop`; stop - 1 when it never closes.

@@ -159,6 +159,13 @@ namespace render
 		TextureFormat m_HdrFormat = VIEWER_HDR_FORMAT;
 		ShaderHandle m_ModelVertexShader;
 		ShaderHandle m_ModelFragment;
+		// Alpha-masked materials of the opaque pass (Shaders/PBR.hlsl PSModelMasked): the only model pixel shader with a discard,
+		// so the other draws keep early depth testing on tile GPUs. The same single-sided / mirrored / double-sided trio as
+		// m_ModelPipeline.
+		ShaderHandle m_MaskedFragment;
+		GraphicsPipelineHandle m_MaskedPipeline;
+		GraphicsPipelineHandle m_MaskedPipelineDoubleSided;
+		GraphicsPipelineHandle m_MaskedPipelineMirrored;
 		ShaderHandle m_BackgroundVertex;
 		ShaderHandle m_BackgroundFragment;
 		GraphicsPipelineHandle m_ModelPipeline;

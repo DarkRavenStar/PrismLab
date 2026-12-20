@@ -11,9 +11,14 @@
 // The compaction pattern of a flush after deletions: DELETED_PERCENT of the rows are gone (new row NO_ROW) and the other rows
 // keep their order, so out[newRow[row]] = column[row] and every destination row is written by exactly one source row. That is
 // why chunks of source rows write disjoint slots and need no lock. The sequential variant copies PermuteColumn's loop; the
-// chunked variant runs the same body per chunk of jobs::ParallelFor. Both allocate and zero the output column inside the timed
-// region (the real flush does too). Element sizes 4, 16 and 64 bytes stand for the scene columns: u8 flags, u32 rows, slots
-// and depths, the 40-byte local transform, the 48-byte world matrix.
+// chunked variant runs the same body per chunk of jobs::ParallelFor.
+// Like the flush, both write into one caller-owned scratch column per (row count, element size): PermuteColumn assigns
+// newCount zeroed elements to the scratch, which keeps its capacity, so a flush after the first allocates nothing. The scratch
+// is allocated once outside the timed region, and the timed region holds that zero-fill (on the calling thread, also in the
+// chunked variant) and the permutation, nothing else. The swap of the real flush is O(1) and left out so the input stays the
+// same for every run. The first flush, or one that grows the column, still allocates and is not measured here. Element sizes
+// 4, 16 and 64 bytes stand for the scene columns: u8 flags, u32 rows, slots and depths, the 40-byte local transform, the
+// 48-byte world matrix.
 // Free functions over plain vectors; the only class used is jobs::JobSystem.
 
 #include <algorithm>
@@ -187,12 +192,13 @@ namespace
 		return map;
 	}
 
-	// The algorithm of PermuteColumn in Scene.cpp: out[newRow[r]] = in[r] for the rows that survive. The final column.swap(out)
-	// of the original is O(1), so the function returns out and leaves the input for the next run (a trivial move is a copy).
+	// The algorithm of PermuteColumn in Scene.cpp: out.assign(newCount, T{}), then out[newRow[r]] = in[r] for the rows that
+	// survive. `out` is the caller's scratch, so a run after the first allocates nothing. The final column.swap(out) of the
+	// original is O(1) and left out, so the input stays for the next run (a trivial move is a copy).
 	template <typename T>
-	std::vector<T> PermuteSequential(std::vector<T>& column, const std::vector<u32>& newRow, u32 newCount)
+	void PermuteSequential(std::vector<T>& column, std::vector<T>& out, const std::vector<u32>& newRow, u32 newCount)
 	{
-		std::vector<T> out(newCount);
+		out.assign(newCount, T{});
 
 		for (u32 row = 0; row < newRow.size(); ++row)
 		{
@@ -201,22 +207,21 @@ namespace
 				out[newRow[row]] = std::move(column[row]);
 			}
 		}
-
-		return out;
 	}
 
-	// The same moves in chunks of source rows on the job system. Destinations newRow[row] are unique, so chunks write
-	// disjoint slots of out.
+	// The same moves in chunks of source rows on the job system, after the same zero-fill of the scratch. Destinations
+	// newRow[row] are unique, so chunks write disjoint slots of out.
 	template <typename T>
-	std::vector<T> PermuteChunked(
+	void PermuteChunked(
 		std::vector<T>& column,
+		std::vector<T>& out,
 		const std::vector<u32>& newRow,
 		u32 newCount,
 		jobs::JobSystem& jobSystem,
 		u32 rowsPerChunk
 	)
 	{
-		std::vector<T> out(newCount);
+		out.assign(newCount, T{});
 		T* source = column.data();
 		T* destination = out.data();
 		const u32* newRows = newRow.data();
@@ -237,8 +242,6 @@ namespace
 				}
 			}
 		);
-
-		return out;
 	}
 
 	template <typename T>
@@ -258,19 +261,19 @@ namespace
 		return std::memcmp(actual.data(), expected.data(), actual.size() * sizeof(T)) == 0;
 	}
 
-	// Median time of `permute` (a callable returning the permuted column) after the warm-up runs; every output is compared
-	// with `expected` outside the timed region and isSame turns false on the first difference.
+	// Median time of `permute` (a callable that writes the permuted column into `output`) after the warm-up runs; `output` is
+	// compared with `expected` outside the timed region and isSame turns false on the first difference.
 	template <typename T, typename Function>
-	f64 MeasurePermute(u32 repeat, const std::vector<T>& expected, bool& isSame, Function permute)
+	f64 MeasurePermute(u32 repeat, const std::vector<T>& output, const std::vector<T>& expected, bool& isSame, Function permute)
 	{
 		std::vector<f64> samples;
 
 		for (u32 run = 0; run < WARM_UP_RUNS + repeat; ++run)
 		{
 			const f64 start = NowMs();
-			std::vector<T> out = permute();
+			permute();
 			const f64 elapsed = NowMs() - start;
-			const bool isRunSame = IsSameColumn(out, expected);
+			const bool isRunSame = IsSameColumn(output, expected);
 			isSame = isSame && isRunSame;
 
 			if (run >= WARM_UP_RUNS)
@@ -300,6 +303,8 @@ namespace
 			const u32 newCount = static_cast<u32>(map.m_SurvivorRows.size());
 			std::vector<T> column(rowCount);
 			std::vector<T> expected(newCount);
+			std::vector<T> scratch; // the output column of the flush: allocated once here, reused by every run below
+			scratch.reserve(newCount);
 
 			for (u32 row = 0; row < rowCount; ++row)
 			{
@@ -315,11 +320,12 @@ namespace
 			const f64 sequentialMs = MeasurePermute
 			(
 				options.m_Repeat,
+				scratch,
 				expected,
 				isSequentialSame,
 				[&]()
 				{
-					return PermuteSequential(column, map.m_NewRow, newCount);
+					PermuteSequential(column, scratch, map.m_NewRow, newCount);
 				}
 			);
 
@@ -335,11 +341,12 @@ namespace
 					const f64 chunkedMs = MeasurePermute
 					(
 						options.m_Repeat,
+						scratch,
 						expected,
 						isSame,
 						[&]()
 						{
-							return PermuteChunked(column, map.m_NewRow, newCount, jobSystem, rowsPerChunk);
+							PermuteChunked(column, scratch, map.m_NewRow, newCount, jobSystem, rowsPerChunk);
 						}
 					);
 

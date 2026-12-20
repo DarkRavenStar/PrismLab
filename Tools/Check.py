@@ -104,6 +104,9 @@ BUILD_STEPS = ("configure", "build", "test", "smoke", "manifest")
 WINDOWS_PRESETS = TOOLCHAINS.WINDOWS_PRESETS
 # presets that --compilers all leaves out (the preset stays; name it: --compilers zig)
 ALL_EXCLUDED_PRESETS = ("zig",)
+# Tools/Test*.py: the unittest files the tools step runs, and the test scripts that are not (they build or have their own selftest).
+UNITTEST_FILES = ("TestAndroid.py", "TestOHOS.py", "TestStructLayout.py")
+OTHER_TEST_SCRIPTS = ("TestMatrix.py", "TestMemoryCap.py")
 NO_MANIFEST = ("zig",)  # zig has no resource compiler, so its exes carry no manifest
 ANDROID_PRESETS = TOOLCHAINS.CROSS_PRESETS  # cross builds: nothing to run here (Tools/Android.py run and render)
 PRESET_ALIASES = {"ohos": "ohos-arm64"}
@@ -828,7 +831,7 @@ def tools_step(require=()):
     output += result.stdout + result.stderr
     code += result.returncode != 0
     ran.append("Check.py selftest")
-    for test_file in ("TestAndroid.py", "TestOHOS.py"):
+    for test_file in UNITTEST_FILES:
         result = run_limited([sys.executable, "-I", "-m", "unittest", "discover", "-s", str(ROOT / "Tools"), "-p", test_file], cwd=ROOT)
         output += result.stdout + result.stderr
         code += result.returncode != 0
@@ -1071,6 +1074,11 @@ def presets_for(compilers):
     return [PRESET_ALIASES.get(c, c) for c in compilers.split(",") if c]
 
 
+def unlisted_test_scripts(names):
+    """The Tools/Test*.py names that are neither run as unittest files nor named as test scripts of another kind."""
+    return sorted(set(names) - set(UNITTEST_FILES) - set(OTHER_TEST_SCRIPTS))
+
+
 def selftest():
     """Judgements of this script on synthetic results: no build and no child process. Returns the exit code."""
     skipped = [(None, "x"), (None, "y")]
@@ -1126,6 +1134,8 @@ def selftest():
         ("a skipped GPU test names a missing DXC", "DXC (Vulkan SDK) was not found" in gpu_skip_reason(False), True),
         ("with DXC the skip reason is the adapter or the blobs", "adapter" in gpu_skip_reason(True), True),
         ("the codeformat CLI test is a file at its exact-case path", CODEFORMAT_CLI_TEST.is_file(), True),
+        ("every Tools/Test*.py is listed", unlisted_test_scripts(path.name for path in (ROOT / "Tools").glob("Test*.py")), []),
+        ("a test file missing from the lists is named", unlisted_test_scripts(["TestAndroid.py", "TestNew.py"]), ["TestNew.py"]),
     )
     failures = 0
     for name, found, expected in expectations:

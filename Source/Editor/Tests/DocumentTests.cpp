@@ -635,12 +635,16 @@ TEST_CASE("AMockDocumentRefusesALinkToASocketNoNodeOwns")
 	// a damaged document: one more socket that no node row names, the same type as an input so the types fit
 	std::vector<ui::SocketRow>& sockets = document.Rows().m_Sockets;
 	const ui::SocketRow inputRow = sockets[InputAt(document, second, 0)];
+	const ui::SocketRow outputRow = sockets[FirstOutput(document, first)];
 	sockets.push_back(inputRow);
-	const u32 orphan = static_cast<u32>(sockets.size() - 1);
+	const u32 orphanInput = static_cast<u32>(sockets.size() - 1);
+	sockets.push_back(outputRow);
+	const u32 orphanOutput = static_cast<u32>(sockets.size() - 1);
 	const size_t linkCount = document.View().m_Links.size();
 
-	CHECK(!document.Connect(FirstOutput(document, first), orphan));
-	CHECK(!document.Connect(orphan, InputAt(document, second, 0)));
+	// each orphan on the side its own direction allows, so the refusal comes from the missing owner and not from the direction
+	CHECK(!document.Connect(FirstOutput(document, first), orphanInput));
+	CHECK(!document.Connect(orphanOutput, InputAt(document, second, 0)));
 	CHECK(document.View().m_Links.size() == linkCount);
 
 	// the sockets that nodes own still link
@@ -2228,6 +2232,17 @@ TEST_CASE("SettingsFileThatCannotBeReadIsToldApartFromAMissingOne")
 	editor::UserSettings loaded;
 	CHECK(editor::LoadSettingsFile(registry, path, loaded) == editor::SettingsLoadStatus::LOADED);
 	CHECK(!loaded.m_ShowGrid);
+
+	// a file that would load, padded past the limit: refused without being read
+	std::FILE* padded = std::fopen(path, "ab");
+	REQUIRE(padded != nullptr);
+	const std::string padding(editor::MAXIMUM_SETTINGS_FILE_BYTES + 1, ' ');
+	std::fwrite(padding.data(), 1, padding.size(), padded);
+	std::fclose(padded);
+	editor::UserSettings refused;
+	refused.m_ShowGrid = true;
+	CHECK(editor::LoadSettingsFile(registry, path, refused) == editor::SettingsLoadStatus::UNREADABLE);
+	CHECK(refused.m_ShowGrid); // left as it was
 }
 
 TEST_CASE("MaterialXImportReportsSkippedLinks")

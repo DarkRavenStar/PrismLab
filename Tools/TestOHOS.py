@@ -3,6 +3,7 @@
 import contextlib
 import io
 import os
+import stat
 import sys
 import tempfile
 import unittest
@@ -242,6 +243,46 @@ class PreviewCacheDestinationTests(unittest.TestCase):
             self.assertFalse((elsewhere / "cache.bin").exists())
             self.assertTrue((destination / "cache.bin").is_file())
             self.assertFalse(preview_cache.is_link(destination))
+
+    def test_a_destination_that_is_a_link_to_a_file_loses_only_the_link(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            shaders, tool = self.make_inputs(root)
+            precious = root / "precious.txt"
+            touch(precious, "keep")
+            destination = root / "cache"
+            try:
+                os.symlink(precious, destination)
+            except OSError as error:
+                self.skipTest(f"symbolic links are not allowed here: {error}")
+            with mock.patch.object(preview_cache.subprocess, "run", side_effect=self.fake_run):
+                preview_cache.generate(shaders, destination, tool)
+            self.assertEqual(precious.read_text(encoding="utf-8"), "keep")
+            self.assertTrue((destination / "cache.bin").is_file())
+
+    def test_a_folder_link_is_removed_as_a_folder_and_a_file_link_as_a_file(self):
+        for is_directory in (True, False):
+            with (
+                mock.patch.object(preview_cache, "is_directory_link", return_value=is_directory),
+                mock.patch.object(preview_cache.os, "rmdir") as rmdir,
+                mock.patch.object(preview_cache.os, "unlink") as unlink,
+            ):
+                preview_cache.remove_link("link")
+            self.assertEqual((rmdir.call_count, unlink.call_count), (1, 0) if is_directory else (0, 1))
+
+    def test_a_link_the_system_will_not_remove_stops_with_a_message(self):
+        with mock.patch.object(preview_cache.os, "unlink", side_effect=PermissionError("denied")):
+            with mock.patch.object(preview_cache, "is_directory_link", return_value=False):
+                with self.assertRaises(SystemExit) as stop:
+                    preview_cache.remove_link("link")
+        self.assertIn("cannot remove the link link", str(stop.exception))
+
+    @unittest.skipUnless(os.name == "nt", "the file attributes of a link are a Windows matter")
+    def test_a_directory_attribute_on_the_link_makes_it_a_folder_link(self):
+        reparse = stat.FILE_ATTRIBUTE_REPARSE_POINT
+        for attributes, wanted in ((stat.FILE_ATTRIBUTE_DIRECTORY | reparse, True), (reparse, False)):
+            with mock.patch.object(preview_cache.os, "lstat", return_value=mock.Mock(st_file_attributes=attributes)):
+                self.assertEqual(preview_cache.is_directory_link("link"), wanted)
 
     def test_a_plain_destination_is_emptied_and_filled(self):
         with tempfile.TemporaryDirectory() as temporary_directory:

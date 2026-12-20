@@ -86,19 +86,6 @@ namespace
 		diagnostics.push_back(std::move(diagnostic));
 	}
 
-	// The errors among the diagnostics: Lower and the finite check fail on these only.
-	u32 CountErrors(const std::vector<material::Diagnostic>& diagnostics)
-	{
-		u32 errorCount = 0;
-
-		for (const material::Diagnostic& diagnostic : diagnostics)
-		{
-			errorCount += diagnostic.m_Severity == material::DiagnosticSeverity::ERROR ? 1u : 0u;
-		}
-
-		return errorCount;
-	}
-
 	f32 Component(const material::Vec4& v, u32 i)
 	{
 		return i == 0 ? v.x : i == 1 ? v.y : i == 2 ? v.z : v.w;
@@ -942,9 +929,17 @@ namespace material
 		return index < sizeof(NAMES) / sizeof(NAMES[0]) ? NAMES[index] : "UNKNOWN_DIAGNOSTIC";
 	}
 
+	// The errors among the diagnostics: Lower and the finite check fail on these only.
 	u32 CountErrorDiagnostics(const std::vector<material::Diagnostic>& diagnostics)
 	{
-		return CountErrors(diagnostics);
+		u32 errorCount = 0;
+
+		for (const material::Diagnostic& diagnostic : diagnostics)
+		{
+			errorCount += diagnostic.m_Severity == material::DiagnosticSeverity::ERROR ? 1u : 0u;
+		}
+
+		return errorCount;
 	}
 
 	void SetDefault(material::SocketDefaults& defaults, graph::SocketHandle socket, material::Vec4 value)
@@ -970,7 +965,7 @@ namespace material
 	)
 	{
 		material::ClearIR(ir); // keeps the columns' memory for a caller that reuses `ir`
-		const u32 errorsBefore = CountErrors(diagnostics);
+		const u32 errorsBefore = CountErrorDiagnostics(diagnostics);
 		std::span<const graph::NodeHandle> order;
 
 		if (graph::TopologicalOrder(g, &order) != graph::Error::NONE)
@@ -1013,7 +1008,7 @@ namespace material
 		}
 
 		// The message is only built for a broken IR: a valid one (every recompile of a drag) needs no string.
-		const bool hasNoErrors = CountErrors(diagnostics) == errorsBefore;
+		const bool hasNoErrors = CountErrorDiagnostics(diagnostics) == errorsBefore;
 		const bool isBroken = hasNoErrors && !ValidateIR(ir, nullptr);
 
 		if (isBroken)
@@ -1023,7 +1018,7 @@ namespace material
 			AddDiagnostic(diagnostics, material::DiagnosticCode::INVALID_IR, {}, 0, error);
 		}
 
-		return CountErrors(diagnostics) == errorsBefore;
+		return CountErrorDiagnostics(diagnostics) == errorsBefore;
 	}
 
 	static bool IsArithmeticOp(material::Op op)
@@ -1423,7 +1418,7 @@ namespace material
 			return std::isfinite(value.x) && std::isfinite(value.y) && std::isfinite(value.z) && std::isfinite(value.w);
 		};
 
-		const u32 errorsBefore = CountErrors(diagnostics);
+		const u32 errorsBefore = CountErrorDiagnostics(diagnostics);
 
 		for (u32 i = 0; i < ir.Count(); ++i)
 		{
@@ -1456,7 +1451,7 @@ namespace material
 			}
 		}
 
-		return CountErrors(diagnostics) == errorsBefore;
+		return CountErrorDiagnostics(diagnostics) == errorsBefore;
 	}
 
 	// Replaces instruction i by a constant when it is pure arithmetic over constant arguments.

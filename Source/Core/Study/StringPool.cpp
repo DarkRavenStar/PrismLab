@@ -147,7 +147,7 @@ namespace core
 			return core::StringPoolID{ .m_Value = pool.m_Slots[slot] };
 		}
 
-		// 64-bit arithmetic: in u32 the product wraps once the slot count reaches 2^31
+		// 64-bit arithmetic: in u32 the slot product wraps at 2^30 slots and the string product at about 429 million strings
 		if ((u64{ pool.m_StringCount } + 1) * 10 > u64{ pool.m_SlotCount } * 7) // keep load factor under 0.7
 		{
 			if (!GrowSlots(pool))
