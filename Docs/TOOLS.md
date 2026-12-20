@@ -225,6 +225,7 @@ python -I Tools/OHOS.py app --build <build folder> --shaders <folder> --abi x86_
 | [Format.py](../Tools/Format.py) | formats or checks files with `clang-format` then `codeformat` (`--file`, `--staged`, `--all`, `--check`) |
 | [SceneScreenshots.py](../Tools/SceneScreenshots.py) | every editor scene rendered headless for the given presets, into `build/screenshots` |
 | [Sanitize.py](../Tools/Sanitize.py) | the AddressSanitizer, UBSan and ThreadSanitizer builds on the stress and fuzz tests |
+| [StructLayout.py](../Tools/StructLayout.py) | ranks the records of the data headers by padding bytes from clang's record layouts (`--min-percent`, `--output`; tests: [TestStructLayout.py](../Tools/TestStructLayout.py)) |
 | [CheckLayers.py](../Tools/CheckLayers.py) | no target links a target of a higher layer ([layers.toml](../Tools/layers.toml)) |
 | [CheckIntegration.py](../Tools/CheckIntegration.py) | no code bypasses the job system, the reflection registry or the other shared systems ([rules](../Tools/IntegrationRules)) |
 | [CheckCommentIdentifiers.py](../Tools/CheckCommentIdentifiers.py) | every `m_Name` in a header comment exists in the code |

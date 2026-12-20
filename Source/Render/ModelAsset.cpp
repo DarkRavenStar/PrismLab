@@ -8,6 +8,7 @@
 #include <cstring>
 #include <utility>
 
+#include "MipFilter.h"
 #include "MipFootprint.h"
 
 #include "Core/RadixSort.h"
@@ -237,69 +238,25 @@ namespace render
 		return ratio * ratio;
 	}
 
-	// One channel of one texel of the next mip level: the weighted average of the footprint in `current`.
-	// sRGB-encoded colour is averaged in linear light; alpha and data are averaged as stored.
-	u8 FilterMipChannel(
-		const std::vector<u8>& current,
-		u32 width,
-		const std::array<f32, core::SRGB_DECODE_TABLE_SIZE>& decode,
-		const MipFootprint& rows,
-		const MipFootprint& columns,
-		u32 channel,
-		bool isLinearLight
-	)
-	{
-		const u64 totalWeight = static_cast<u64>(rows.m_TotalWeight) * columns.m_TotalWeight;
-		u64 sum = 0;
-		f32 linearSum = 0.0f;
-
-		for (u32 dy = 0; dy < rows.m_Count; ++dy)
-		{
-			for (u32 dx = 0; dx < columns.m_Count; ++dx)
-			{
-				const u32 sourceX = columns.m_First + dx;
-				const u32 sourceY = rows.m_First + dy;
-				const u32 weight = rows.m_Weights[dy] * columns.m_Weights[dx];
-				const u8 value = current[(static_cast<size_t>(sourceY) * width + sourceX) * 4 +
-					channel];
-				sum += static_cast<u64>(value) * weight;
-				linearSum += static_cast<f32>(weight) * decode[value];
-			}
-		}
-
-		return isLinearLight
-			? core::LinearToSRGB8(linearSum / static_cast<f32>(totalWeight))
-							 : static_cast<u8>((sum + totalWeight / 2) / totalWeight);
-	}
-
 	// One row `y` of the next mip level, filtered from `current` (a level of `width` x `height`).
 	void FilterMipRow(
-		const render::ModelImage& image,
 		const std::vector<u8>& current,
 		u32 width,
 		u32 height,
+		render::TextureRole role,
+		bool isSrgb,
 		const std::array<f32, core::SRGB_DECODE_TABLE_SIZE>& decode,
 		u32 y,
 		u32 nextWidth,
 		std::vector<u8>& next
 	)
 	{
-		const MipFootprint rows = GetMipFootprint(height, y);
+		u8* destinationRow = &next[static_cast<size_t>(y) * nextWidth * MIP_CHANNEL_COUNT];
 
-		for (u32 x = 0; x < nextWidth; ++x)
-		{
-			const MipFootprint columns = GetMipFootprint(width, x);
-
-			for (u32 channel = 0; channel < 4; ++channel)
-			{
-				const bool isLinearLight = image.m_IsSrgb && channel < 3;
-				next[(static_cast<size_t>(y) * nextWidth + x) * 4 + channel] =
-					FilterMipChannel(current, width, decode, rows, columns, channel, isLinearLight);
-			}
-		}
+		FilterMipLevelRow(current.data(), width, height, y, nextWidth, role, isSrgb, decode, destinationRow);
 	}
 
-	ImageMipChain BuildImageMipChain(const render::ModelImage& image, jobs::JobSystem* jobs)
+	ImageMipChain BuildImageMipChain(const render::ModelImage& image, TextureRole role, jobs::JobSystem* jobs)
 	{
 		ImageMipChain chain;
 
@@ -334,7 +291,7 @@ namespace render
 			{
 				for (u32 y = begin; y < end; ++y) // each task writes its own rows of `next`
 				{
-					FilterMipRow(image, current, width, height, decode, y, nextWidth, next);
+					FilterMipRow(current, width, height, role, image.m_IsSrgb, decode, y, nextWidth, next);
 				}
 			};
 

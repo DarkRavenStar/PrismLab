@@ -32,15 +32,25 @@ namespace
 		return static_cast<u32>(std::min(cell, lastCell));
 	}
 
+	// A range never runs backwards: a rectangle with a NaN or smaller maximum would otherwise count its cells with an
+	// unsigned subtraction that wraps and slips past the capacity check.
+	CellRange OrderedCellRange(CellRange cells)
+	{
+		cells.m_LastX = std::max(cells.m_LastX, cells.m_FirstX);
+		cells.m_LastY = std::max(cells.m_LastY, cells.m_FirstY);
+
+		return cells;
+	}
+
 	CellRange CellsOf(const ui::RectOverlapGrid& grid, const ui::Rect& rect)
 	{
-		return CellRange
+		return OrderedCellRange(CellRange
 		{
 			.m_FirstX = CellOf(rect.min.x, grid.m_Area.min.x, grid.m_CellsPerPixel.x),
 			.m_FirstY = CellOf(rect.min.y, grid.m_Area.min.y, grid.m_CellsPerPixel.y),
 			.m_LastX = CellOf(rect.max.x, grid.m_Area.min.x, grid.m_CellsPerPixel.x),
 			.m_LastY = CellOf(rect.max.y, grid.m_Area.min.y, grid.m_CellsPerPixel.y),
-		};
+		});
 	}
 
 	u32 CellCount(const CellRange& cells)
@@ -69,13 +79,13 @@ namespace
 
 	CellRange HitCellsOf(const ui::HitGrid& grid, const ui::Rect& rect)
 	{
-		return CellRange
+		return OrderedCellRange(CellRange
 		{
 			.m_FirstX = CellOf(rect.min.x, grid.m_Area.min.x, grid.m_CellsPerUnit.x),
 			.m_FirstY = CellOf(rect.min.y, grid.m_Area.min.y, grid.m_CellsPerUnit.y),
 			.m_LastX = CellOf(rect.max.x, grid.m_Area.min.x, grid.m_CellsPerUnit.x),
 			.m_LastY = CellOf(rect.max.y, grid.m_Area.min.y, grid.m_CellsPerUnit.y),
-		};
+		});
 	}
 } // namespace
 

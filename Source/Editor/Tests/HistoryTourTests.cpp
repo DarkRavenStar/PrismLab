@@ -1904,7 +1904,8 @@ TEST_CASE("EveryBundledTourPlaysToItsEndAndBackInTheEditor")
 		{
 			const bool isError = line.m_Level == editor::LogLevel::ERR;
 			const bool isAllowed = std::string_view(line.m_Text).substr(0, allowedPrefix.size()) == allowedPrefix;
-			CHECK_MESSAGE(!isError || isAllowed, line.m_Text);
+			const bool isAcceptable = !isError || isAllowed;
+			CHECK_MESSAGE(isAcceptable, line.m_Text);
 		}
 	}
 }

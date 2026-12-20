@@ -8,6 +8,7 @@
 
 #include "doctest/doctest.h"
 
+#include "Core/TrackingAllocator.h"
 #include "Render/ModelViewer.h"
 
 namespace r = render;
@@ -29,7 +30,7 @@ namespace
 		{
 			m_Viewer.m_Width = PICTURE_SIZE;
 			m_Viewer.m_Height = PICTURE_SIZE;
-			m_Viewer.m_Draws.resize(DRAW_COUNT);
+			CHECK(core::SetCount(m_Viewer.m_Draws, DRAW_COUNT));
 			m_Viewer.m_BoundingSphere.m_Radius = 1.0f;
 			m_Viewer.m_ColorTarget = { .m_Index = 1, .m_Generation = 1 };
 			m_Viewer.m_ShadowMap = { .m_Index = 2, .m_Generation = 1 };
@@ -409,4 +410,43 @@ TEST_CASE("ClampViewerCameraKeepsTheFitMathsFiniteAndTheViewOffTheUpAxis")
 		r::HashViewerPicture(hashed.m_Viewer, { .m_FieldOfView = 0.0f }) ==
 		r::HashViewerPicture(hashed.m_Viewer, { .m_FieldOfView = r::VIEWER_ACCEPTED_MIN_FIELD_OF_VIEW })
 	);
+}
+
+// No hidden heap: every array the viewer keeps of its model (draws, materials, samplers, LOD tables, textures, lights)
+// takes its memory from the allocator the viewer was made with, and the viewer's reset (the last step of
+// DestroyModelViewer) gives all of it back. The viewer here has no device: the arrays are filled with a few records each.
+TEST_CASE("TheViewersModelArraysUseTheViewersAllocator")
+{
+	constexpr u64 ARRAY_COUNT = 7; // draws, materials, samplers, LOD ranges, LOD errors, textures, lights
+	core::AllocationTracker tracker{ .m_Parent = core::HeapAllocator(), .m_Name = "viewer", .m_GuardSize = 16 };
+	r::ModelViewer viewer(core::TrackingAllocator(tracker));
+
+	// a viewer allocates nothing until a model is set
+	CHECK(core::GetAllocationStats(tracker).m_AllocationCount == 0);
+
+	CHECK(core::SetCount(viewer.m_Draws, DRAW_COUNT));
+	CHECK(core::SetCount(viewer.m_Materials, DRAW_COUNT));
+	CHECK(core::SetCount(viewer.m_Samplers, DRAW_COUNT));
+	CHECK(core::SetCount(viewer.m_LodRanges, DRAW_COUNT));
+	CHECK(core::SetCount(viewer.m_LodErrors, DRAW_COUNT));
+	CHECK(core::SetCount(viewer.m_ModelTextures, DRAW_COUNT));
+	CHECK(core::SetCount(viewer.m_ModelLights, DRAW_COUNT));
+
+	const core::AllocationStats filled = core::GetAllocationStats(tracker);
+	CHECK(filled.m_AllocationCount == ARRAY_COUNT);
+
+	// SetCount asks for exactly the count of records, so the bytes in use are the records' own
+	const u64 recordBytes = sizeof(r::ViewerDraw) + sizeof(r::ViewerMaterial) + sizeof(r::SamplerHandle) +
+		sizeof(r::ViewerLODRange) + sizeof(f32) + sizeof(r::TextureHandle) + sizeof(r::LightHandle);
+
+	const u64 expectedBytes = DRAW_COUNT * recordBytes;
+
+	CHECK(filled.m_LiveBytes == expectedBytes);
+
+	// the reset DestroyModelViewer ends with: it keeps the allocator and frees the arrays
+	viewer = r::ModelViewer(viewer.m_Allocator);
+	CHECK(core::GetAllocationStats(tracker).m_LiveBytes == 0);
+	CHECK(core::GetAllocationStats(tracker).m_LiveCount == 0);
+	CHECK(core::SetCount(viewer.m_Draws, DRAW_COUNT));
+	CHECK(core::GetAllocationStats(tracker).m_AllocationCount == ARRAY_COUNT + 1);
 }

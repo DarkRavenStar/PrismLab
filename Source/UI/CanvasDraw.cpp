@@ -1928,12 +1928,10 @@ namespace
 		StrokeBezier(painter, right, toColor, width);
 	}
 
-	// The link's curve in screen space.
 	// The curve of a link from the screen position `from` of an output to `to` of an input. The handles scale with the zoom,
-	// so the curve is built in screen space from screen endpoints; MakeLinkCurve's own handles are replaced.
+	// so the curve is built in screen space from screen endpoints, with MakeLinkCurve's shape and zoom-scaled handles.
 	ui::Bezier MakeScreenLinkCurve(const Painter& painter, core::Vec2 from, core::Vec2 to)
 	{
-		ui::Bezier curve = ui::MakeLinkCurve(from, to);
 		const f32 handleLength = std::clamp
 		(
 			std::fabs(to.x - from.x) * 0.5f,
@@ -1941,10 +1939,13 @@ namespace
 			ui::MAX_LINK_HANDLE_LENGTH * painter.m_Zoom
 		);
 
-		curve.p1 = { .x = from.x + handleLength, .y = from.y };
-		curve.p2 = { .x = to.x - handleLength, .y = to.y };
-
-		return curve;
+		return ui::Bezier
+		{
+			.p0 = from,
+			.p1 = { .x = from.x + handleLength, .y = from.y },
+			.p2 = { .x = to.x - handleLength, .y = to.y },
+			.p3 = to,
+		};
 	}
 
 	ui::Bezier BuildScreenLinkCurve(const Painter& painter, const ui::CanvasState& canvasState, const ui::LinkRow& link)
@@ -2139,13 +2140,7 @@ namespace
 		}
 
 		const core::Vec2 mousePosition = FromImVec2(painter.m_MousePosition);
-		const core::Vec2 from =
-			ui::WorldToScreen(canvasState.m_View, painter.m_Origin, canvasState.m_SocketPositions[link.m_FromSocket]);
-
-		const core::Vec2 to =
-			ui::WorldToScreen(canvasState.m_View, painter.m_Origin, canvasState.m_SocketPositions[link.m_ToSocket]);
-
-		const ui::Bezier curve = MakeScreenLinkCurve(painter, from, to);
+		const ui::Bezier curve = BuildScreenLinkCurve(painter, canvasState, link);
 
 		if (!ui::ContainsPoint(ui::ExpandRect(ui::BezierBounds(curve), bestDistance), mousePosition))
 		{

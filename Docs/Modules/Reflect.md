@@ -272,7 +272,7 @@ Ours is the same idea with one generator: `METAGEN_EXECUTABLE` is our `LLVM_TABL
   Run with `ctest`.
 - `engine_reflect_requires_metagen` ([Tests/Cmake/RequireMetagenTest.cmake](../../Source/Reflect/Tests/Cmake/RequireMetagenTest.cmake)) configures a small project around [Cmake/MetagenTool.cmake](../../Source/Reflect/Cmake/MetagenTool.cmake) three times: as a cross build without `METAGEN_EXECUTABLE`, with a `METAGEN_EXECUTABLE` that does not exist, and without `Tools/Metagen`.
   Each configure must fail with the message that says how to get a metagen.
-- `ENGINE_REFLECT_BENCH=ON` builds [Bench/](../../Source/Reflect/Bench/), with the 200-struct fixture `Fixture200.h`, generated into the build folder by `MakeFixture.py` at configure time.
+- `ENGINE_REFLECT_BENCH=ON` builds [Bench/](../../Source/Reflect/Bench/), with the 200-struct fixture `Fixture200.h`, generated into the build folder at build time by `engine_reflect_make_fixture` ([Bench/MakeFixture.cpp](../../Source/Reflect/Bench/MakeFixture.cpp)).
   `engine_reflect_bench_table` prints the runtime numbers.
   Their `binary_*` and `bulk_*` lines compare the binary format with JSON.
 

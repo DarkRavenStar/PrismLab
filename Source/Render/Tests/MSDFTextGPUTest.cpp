@@ -6,7 +6,7 @@
 // backend; the GPU is compared with a tolerance (rasterisation, filtering and derivatives round differently).
 // prismlab_render_text_gpu_tests [--backend vulkan|sdlgpu|direct3d12|sdlgpu-vulkan] [--golden-dir DIR] [--write] [--out DIR]
 // [--font FILE]
-//   exit 0 = pass, 1 = fail, 77 = skipped (no GPU or no shaders)
+//   exit 0 = pass, 1 = fail, 77 = skipped (no GPU, or no shaders where the build is allowed to lack them)
 
 #include <algorithm>
 #include <cmath>

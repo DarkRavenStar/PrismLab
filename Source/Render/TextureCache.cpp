@@ -86,9 +86,22 @@ namespace render
 		CompressionQuality quality
 	)
 	{
+		return MakeTextureCacheKey(rgba, width, height, role, format, quality, TEXTURE_ENCODER_REVISION);
+	}
+
+	u64 MakeTextureCacheKey(
+		const u8* rgba,
+		u32 width,
+		u32 height,
+		TextureRole role,
+		TextureFormat format,
+		CompressionQuality quality,
+		u32 encoderRevision
+	)
+	{
 		u64 hash = core::FNV1A_64_OFFSET_BASIS;
 		hash = HashValue(hash, TEXTURE_CACHE_VERSION);
-		hash = HashValue(hash, TEXTURE_ENCODER_REVISION);
+		hash = HashValue(hash, encoderRevision);
 		hash = HashValue(hash, width);
 		hash = HashValue(hash, height);
 		hash = HashValue(hash, static_cast<u64>(role));
@@ -399,7 +412,7 @@ namespace render
 		}
 
 		prepared.m_Compressed = {};
-		prepared.m_MipChain = BuildImageMipChain(image, options.m_Jobs);
+		prepared.m_MipChain = BuildImageMipChain(image, role, options.m_Jobs);
 
 		return prepared;
 	}

@@ -8,6 +8,7 @@
 #include <bit>
 #include <cmath>
 #include <cstring>
+#include <limits>
 
 namespace
 {
@@ -490,16 +491,28 @@ namespace ui
 		return std::max(ranged, MIN_SCREEN_PIXEL_RANGE);
 	}
 
+	// True when the atlas has at least one texel and its pixel array holds every texel it claims. The test divides the array
+	// size instead of multiplying the texel count, which wraps for a huge claimed size; both sides also have to fit the i32
+	// the sampler clamps with.
+	bool HasAtlasTexels(const ui::MSDFAtlas& atlas)
+	{
+		constexpr u32 MAX_ATLAS_SIDE = static_cast<u32>(std::numeric_limits<i32>::max());
+		const bool isSideInRange = atlas.m_Width <= MAX_ATLAS_SIDE && atlas.m_Height <= MAX_ATLAS_SIDE;
+		const u64 texelCount = u64{ atlas.m_Width } * atlas.m_Height;
+		const u64 storedTexelCount = atlas.m_Pixels.size() / ATLAS_CHANNEL_COUNT;
+
+		return isSideInRange && texelCount != 0 && storedTexelCount >= texelCount;
+	}
+
 	void SampleAtlas(const ui::MSDFAtlas& atlas, f32 u, f32 v, f32 rgb[3])
 	{
 		// An empty or short pixel array has nothing to sample (the clamp below needs at least one texel), and a non-finite
 		// coordinate has no texel: both read as black, outside every glyph.
-		const size_t texelCount = static_cast<size_t>(atlas.m_Width) * atlas.m_Height;
 		const f32 x = u * static_cast<f32>(atlas.m_Width) - HALF;
 		const f32 y = v * static_cast<f32>(atlas.m_Height) - HALF;
 
 		const bool isCoordinateFinite = std::isfinite(x) && std::isfinite(y);
-		const bool hasTexels = texelCount != 0 && atlas.m_Pixels.size() >= texelCount * ATLAS_CHANNEL_COUNT;
+		const bool hasTexels = HasAtlasTexels(atlas);
 
 		if (!hasTexels || !isCoordinateFinite)
 		{
@@ -597,6 +610,12 @@ namespace ui
 		u8* rgba
 	)
 	{
+		// Without texels there is no field to draw, and the atlas size in the pixel range below would be zero.
+		if (!HasAtlasTexels(atlas))
+		{
+			return;
+		}
+
 		const TextUniforms uniforms = BuildTextUniforms(atlas, style);
 
 		for (size_t quad = 0; quad + VERTICES_PER_GLYPH <= vertices.size(); quad += VERTICES_PER_GLYPH)
@@ -610,7 +629,11 @@ namespace ui
 			const bool isFiniteQuad =
 				std::isfinite(topLeft.x) && std::isfinite(topLeft.y) && std::isfinite(quadWidth) && std::isfinite(quadHeight);
 
-			if (!isFiniteQuad || quadWidth <= 0.0f || quadHeight <= 0.0f)
+			// the texture coordinates of the two corners feed the pixel range: a NaN there would reach the coverage
+			const bool areCoordinatesFinite = std::isfinite(topLeft.m_U) && std::isfinite(topLeft.m_V) &&
+				std::isfinite(bottomRight.m_U) && std::isfinite(bottomRight.m_V);
+
+			if (!isFiniteQuad || !areCoordinatesFinite || quadWidth <= 0.0f || quadHeight <= 0.0f)
 			{
 				continue;
 			}

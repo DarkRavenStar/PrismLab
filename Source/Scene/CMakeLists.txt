@@ -17,4 +17,7 @@ endif()
 option(ENGINE_SCENE_BENCH "Build prismlab_scene_propagation_bench" OFF)
 if(ENGINE_SCENE_BENCH)
     engine_add_benchmark(prismlab_scene_propagation_bench SOURCES Bench/SceneBench.cpp LIBS prismlab::scene)
+    # Not a CTest test: PermuteColumn (the row compaction of a flush) sequential against chunks on the job system; exits 1 when
+    # the chunked columns differ.
+    engine_add_benchmark(prismlab_scene_permute_bench SOURCES Bench/PermuteBench.cpp LIBS prismlab::scene)
 endif()

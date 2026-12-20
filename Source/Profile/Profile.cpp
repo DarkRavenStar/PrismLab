@@ -21,8 +21,8 @@
 
 namespace
 {
-	// Room for one summary row: the zone name and six numbers; a longer name is cut at the row end.
-	constexpr size_t ZONE_SUMMARY_ROW_CAPACITY = 384;
+	// Room for the six numbers and the tabs of one summary row (the zone name is appended on its own, whatever its length).
+	constexpr size_t ZONE_SUMMARY_NUMBERS_CAPACITY = 160;
 
 	// One recorded zone. A flat array of these is the whole recording; in the debugger,
 	// g_ZoneRecorder.m_Zones,[g_ZoneRecorder.m_ZoneCapacity] shows it.
@@ -304,13 +304,12 @@ namespace profile
 
 		for (const ZoneSummary& line : lines)
 		{
-			char row[ZONE_SUMMARY_ROW_CAPACITY];
+			char numbers[ZONE_SUMMARY_NUMBERS_CAPACITY];
 			const int length = std::snprintf
 			(
-				row,
-				sizeof(row),
-				"%s\t%u\t%llu\t%llu\t%llu\t%llu\t%llu\n",
-				line.m_Name,
+				numbers,
+				sizeof(numbers),
+				"\t%u\t%llu\t%llu\t%llu\t%llu\t%llu\n",
 				line.m_Count,
 				static_cast<unsigned long long>(line.m_TotalMicroseconds),
 				static_cast<unsigned long long>(line.m_MinMicroseconds),
@@ -324,8 +323,8 @@ namespace profile
 				return false;
 			}
 
-			// A zone name longer than the row is cut at the row end, never written past it.
-			table.append(row, std::min<size_t>(static_cast<size_t>(length), sizeof(row) - 1));
+			table.append(line.m_Name);
+			table.append(numbers, static_cast<size_t>(length));
 		}
 
 		return platform::WriteFileAtomically(outputPath, table) == platform::PlatformStatus::OK;

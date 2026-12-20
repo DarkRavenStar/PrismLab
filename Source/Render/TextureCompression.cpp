@@ -10,6 +10,7 @@
 #include <cstring>
 #include <limits>
 
+#include "MipFilter.h"
 #include "MipFootprint.h"
 #include "PBRConstants.h"
 #include "TextureEncoders.h"
@@ -28,105 +29,31 @@ namespace
 	constexpr u32 CHANNEL_COUNT = 4;
 	constexpr f64 IDENTICAL_PSNR = 99.0;
 
-	u8 ToByte(f32 unit)
-	{
-		return static_cast<u8>(std::lround(std::clamp(unit, 0.0f, 1.0f) * CHANNEL_MAX));
-	}
-
-	// Adds the weighted footprint (`rows` x `columns`) of `source` into `sum`, per channel in [0, 1] (sRGB colour decoded to
-	// linear light when `linearLight`).
-	void AccumulateFootprint(
-		const render::MipImage& source,
-		const render::MipFootprint& rows,
-		const render::MipFootprint& columns,
-		bool linearLight,
-		const std::array<f32, core::SRGB_DECODE_TABLE_SIZE>& decode,
-		f32 (&sum)[CHANNEL_COUNT]
-	)
-	{
-		for (u32 dy = 0; dy < rows.m_Count; ++dy)
-		{
-			for (u32 dx = 0; dx < columns.m_Count; ++dx)
-			{
-				const u32 sourceX = columns.m_First + dx;
-				const u32 sourceY = rows.m_First + dy;
-				const f32 weight = static_cast<f32>(rows.m_Weights[dy] * columns.m_Weights[dx]);
-
-				const u8* texel = &source.m_Rgba[(static_cast<size_t>(sourceY) * source.m_Width + sourceX) * 4];
-
-				for (u32 c = 0; c < CHANNEL_COUNT; ++c)
-				{
-					const bool decodeChannel = linearLight && c < 3;
-					sum[c] += weight * (decodeChannel ? decode[texel[c]]
-						: static_cast<f32>(texel[c]) / CHANNEL_MAX);
-				}
-			}
-		}
-	}
-
-	// Rewrites the first three bytes of `destination` as the unit-length normal of the averaged stored values `average`; a
-	// near-zero mean leaves the bytes as they are.
-	void RenormalizeNormalTexel(const f32 (&average)[CHANNEL_COUNT], u8* destination)
-	{
-		f32 vector[3];
-
-		for (u32 c = 0; c < 3; ++c)
-		{
-			// the mean of the stored values -> [-1, 1]
-			vector[c] = average[c] * 2.0f - 1.0f;
-		}
-
-		const f32 length = std::sqrt(vector[0] * vector[0] + vector[1] * vector[1] + vector[2] * vector[2]);
-
-		if (!(length > 1e-6f)) // also skips a NaN
-		{
-			return;
-		}
-
-		for (u32 c = 0; c < 3; ++c)
-		{
-			destination[c] = ToByte(vector[c] / length * 0.5f + 0.5f);
-		}
-	}
-
-	// One level down: a box filter over each texel's footprint (MipFootprint.h), in linear light for sRGB colour,
-	// renormalised for normals.
+	// One level down: each texel is the shared filter of its footprint (MipFilter.h), the same one BuildImageMipChain uses.
 	render::MipImage Downsample(const render::MipImage& source, render::TextureRole role, bool isSrgb)
 	{
 		render::MipImage next;
 		next.m_Width = std::max(1u, source.m_Width / 2);
 		next.m_Height = std::max(1u, source.m_Height / 2);
 		next.m_Rgba.resize(static_cast<size_t>(next.m_Width) * next.m_Height * CHANNEL_COUNT);
-		const bool linearLight = isSrgb && role == render::TextureRole::COLOR;
 		const std::array<f32, core::SRGB_DECODE_TABLE_SIZE>& decode = core::SRGBDecodeTable();
 
 		for (u32 y = 0; y < next.m_Height; ++y)
 		{
-			const render::MipFootprint rows = render::GetMipFootprint(source.m_Height, y);
+			u8* destinationRow = &next.m_Rgba[static_cast<size_t>(y) * next.m_Width * CHANNEL_COUNT];
 
-			for (u32 x = 0; x < next.m_Width; ++x)
-			{
-				const render::MipFootprint columns = render::GetMipFootprint(source.m_Width, x);
-				f32 sum[CHANNEL_COUNT] = {};
-				AccumulateFootprint(source, rows, columns, linearLight, decode, sum);
-
-				const f32 totalWeight = static_cast<f32>(rows.m_TotalWeight * columns.m_TotalWeight);
-
-				u8* destination = &next.m_Rgba[(static_cast<size_t>(y) * next.m_Width + x) * 4];
-				f32 average[CHANNEL_COUNT];
-
-				for (u32 c = 0; c < CHANNEL_COUNT; ++c)
-				{
-					average[c] = sum[c] / totalWeight;
-					destination[c] = (linearLight && c < 3) ? core::LinearToSRGB8(average[c])
-						: ToByte(average[c]);
-				}
-
-				if (role == render::TextureRole::NORMAL)
-				{
-					RenormalizeNormalTexel(average, destination);
-				}
-			}
+			render::FilterMipLevelRow
+			(
+				source.m_Rgba.data(),
+				source.m_Width,
+				source.m_Height,
+				y,
+				next.m_Width,
+				role,
+				isSrgb,
+				decode,
+				destinationRow
+			);
 		}
 
 		return next;

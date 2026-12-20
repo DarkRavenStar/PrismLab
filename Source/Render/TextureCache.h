@@ -29,7 +29,7 @@ namespace render
 	// The revision of the compressed output of the vendored encoders (ThirdParty/astcenc, ThirdParty/bc7enc_rdo) and of the
 	// settings TextureEncoders.cpp gives them. Part of the key: bump it when either library is updated or a setting changes,
 	// so a cache written by the older encoder is made again and not reused. Neither library exposes a version number we could
-	// hash instead; the versions in use are listed in THIRD_PARTY_NOTICES.md.
+	// hash instead; the versions in use are listed in Docs/THIRD_PARTY_NOTICES.md.
 	inline constexpr u32 TEXTURE_ENCODER_REVISION = 1;
 
 	// A 64-bit hash (XXH3 of the pixels, FNV-1a of the numbers) of the source pixels, size, role, format, quality, the cache version and the encoder revision: the file name and the stale check.
@@ -41,6 +41,18 @@ namespace render
 		TextureRole role,
 		TextureFormat format,
 		CompressionQuality quality
+	);
+
+	// The same key for an explicit encoder revision instead of TEXTURE_ENCODER_REVISION (the overload above passes the constant).
+	u64 MakeTextureCacheKey
+	(
+		const u8* rgba,
+		u32 width,
+		u32 height,
+		TextureRole role,
+		TextureFormat format,
+		CompressionQuality quality,
+		u32 encoderRevision
 	);
 
 	// The KTX2 file bytes of `texture` carrying `key`; empty when libktx refuses the texture.

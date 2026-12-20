@@ -14,6 +14,7 @@
 #include "Lights.h"
 #include "Mesh.h"
 #include "ModelMaterial.h"
+#include "TextureRole.h"
 
 #include "Core/BasicTypes.h"
 #include "Core/Math.h"
@@ -94,9 +95,10 @@ namespace render
 	};
 
 	// The mip chain of one image: level 0 is the image itself, each next level halves the size, rounding down, to 1 x 1
-	// (box filter, rounded; an odd size reads three weighted texels, MipFootprint.h). The colour of an sRGB image
-	// (ModelImage::m_IsSrgb) is averaged in linear light, as BuildMipChain (TextureCompression.h) does; alpha and the
-	// channels of other images are averaged as stored.
+	// (box filter, rounded; an odd size reads three weighted texels, MipFootprint.h). Each texel is made by FilterMipTexel
+	// (MipFilter.h), the filter BuildMipChain (TextureCompression.h) uses too, so for the same role both give the same bytes:
+	// the colour of an sRGB COLOR image (ModelImage::m_IsSrgb) is averaged in linear light and weighted by alpha where alpha
+	// differs, a NORMAL image is renormalised, the rest is averaged as stored.
 	struct ImageMipChain
 	{
 		std::vector<std::vector<u8>> m_Levels; // RGBA8 per level, level 0 first
@@ -105,9 +107,10 @@ namespace render
 	};
 
 	inline constexpr u32 MIP_ROWS_PER_JOB = 16; // rows of the level being filtered, per job
-	// An image without pixels gives an empty chain. With `jobs` the rows of each level are filtered in parallel on the job
-	// system the caller owns; without it on the calling thread. Same result either way.
-	ImageMipChain BuildImageMipChain(const ModelImage& image, jobs::JobSystem* jobs = nullptr);
+	// `role` is how the image is used (ClassifyModelImages). An image without pixels gives an empty chain. With `jobs` the
+	// rows of each level are filtered in parallel on the job system the caller owns; without it on the calling thread. Same
+	// result either way.
+	ImageMipChain BuildImageMipChain(const ModelImage& image, TextureRole role, jobs::JobSystem* jobs = nullptr);
 
 	inline constexpr u32 MODEL_SECOND_UV_FLOATS = 2; // per vertex of ModelPrimitive::m_SecondUv
 	inline constexpr u32 MODEL_TANGENT_FLOATS = 4; // per vertex of ModelPrimitive::m_Tangents

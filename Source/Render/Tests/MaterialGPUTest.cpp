@@ -1715,7 +1715,7 @@ namespace
 		const render::ModelAsset grid = render::MakeMaterialGridModel(2, 2);
 		Check(context, !render::ViewerSetModel(viewer, grid), "a model without its index buffer is refused");
 
-		Check(context, viewer.m_Draws.empty(), "no draws of the refused model are left");
+		Check(context, viewer.m_Draws.m_Count == 0, "no draws of the refused model are left");
 		RunEmptyFrame(context);
 		const render::BufferHandle released = render::CreateBuffer
 		(
@@ -1743,7 +1743,7 @@ namespace
 		// ViewerRender draws nothing without an environment.
 		Check(context, render::ViewerSetEnvironment(viewer, BuildViewerEnvironment()), "environment for the kept model");
 
-		const size_t previousDrawCount = viewer.m_Draws.size();
+		const u64 previousDrawCount = viewer.m_Draws.m_Count;
 		const render::BufferHandle previousVertices = viewer.m_Vertices;
 		const render::BufferHandle previousIndices = viewer.m_Indices;
 		const u64 previousRevision = viewer.m_ContentRevision;
@@ -1759,7 +1759,7 @@ namespace
 		Check
 		(
 			context,
-			viewer.m_Draws.size() == previousDrawCount && viewer.m_Vertices == previousVertices &&
+			viewer.m_Draws.m_Count == previousDrawCount && viewer.m_Vertices == previousVertices &&
 				viewer.m_Indices == previousIndices && viewer.m_ContentRevision == previousRevision,
 			"a packing failure keeps the previous model"
 		);
@@ -1778,7 +1778,7 @@ namespace
 		Check
 		(
 			context,
-			viewer.m_Draws.size() == previousDrawCount && viewer.m_Vertices == previousVertices &&
+			viewer.m_Draws.m_Count == previousDrawCount && viewer.m_Vertices == previousVertices &&
 				viewer.m_Indices == previousIndices && viewer.m_ContentRevision == previousRevision,
 			"a failed replacement keeps the previous model"
 		);
@@ -1796,7 +1796,7 @@ namespace
 		RunEmptyFrame(context);
 		Check(context, render::ViewerSetModel(viewer, largerGrid), "the 3 x 3 model is set once there is room");
 
-		Check(context, viewer.m_Draws.size() != previousDrawCount, "the replacement model has a different draw count");
+		Check(context, viewer.m_Draws.m_Count != previousDrawCount, "the replacement model has a different draw count");
 
 		const render::BakedIBL ibl = BuildViewerEnvironment();
 		render::BakedIBL shortTable = ibl;
@@ -1812,6 +1812,56 @@ namespace
 
 		Check(context, render::ViewerSetEnvironment(viewer, ibl), "the whole environment is accepted");
 		render::DestroyModelViewer(viewer);
+	}
+
+	// No hidden heap in the viewer: with a tracking allocator as the viewer's allocator, a model's draws, materials, samplers
+	// and LOD tables are allocated from it, and destroying the viewer gives every byte back.
+	void RunViewerAllocator(TestContext& context)
+	{
+		std::printf("model viewer allocations\n");
+		char shaderDirectory[512];
+		render::DefaultShaderDirectory(shaderDirectory, sizeof shaderDirectory);
+		constexpr u32 SIZE = 64;
+		core::AllocationTracker tracker{ .m_Parent = core::HeapAllocator(), .m_Name = "viewer", .m_GuardSize = 16 };
+		render::ModelViewer viewer;
+
+		const core::Allocator allocator = core::TrackingAllocator(tracker);
+
+		if (!render::CreateModelViewer(viewer, *context.m_Device, SIZE, SIZE, shaderDirectory, allocator))
+		{
+			Check(context, false, "viewer created (pbr shaders compiled?)");
+
+			return;
+		}
+
+		const core::AllocationStats created = core::GetAllocationStats(tracker);
+		const render::ModelAsset grid = render::MakeMaterialGridModel(2, 2);
+		Check(context, render::ViewerSetModel(viewer, grid), "the model is set");
+
+		const core::AllocationStats withModel = core::GetAllocationStats(tracker);
+		const u64 recordBytes = viewer.m_Draws.m_Count * sizeof(render::ViewerDraw) +
+			viewer.m_Materials.m_Count * sizeof(render::ViewerMaterial) +
+			viewer.m_Samplers.m_Count * sizeof(render::SamplerHandle);
+
+		Check(context, viewer.m_Draws.m_Count > 0 && recordBytes > 0, "the model has draws, materials and samplers");
+		Check
+		(
+			context,
+			withModel.m_AllocationCount > created.m_AllocationCount,
+			"the model's records come from the viewer's allocator"
+		);
+		Check(context, withModel.m_LiveBytes >= created.m_LiveBytes + recordBytes, "the records are live in the tracker");
+		Check(context, core::CheckGuards(tracker) == 0, "no record overran its guard bytes");
+
+		render::DestroyModelViewer(viewer);
+		const core::AllocationStats destroyed = core::GetAllocationStats(tracker);
+		Check
+		(
+			context,
+			destroyed.m_LiveBytes == 0 && destroyed.m_LiveCount == 0,
+			"destroying the viewer frees every allocation"
+		);
+		Check(context, destroyed.m_FreeCount == destroyed.m_AllocationCount, "every allocation was freed once");
 	}
 
 	// The frame graph on the GPU: a chain of four passes through three transient textures of equal format and size. The
@@ -2188,6 +2238,7 @@ int main(int argc, char** argv)
 	RunViewerGraph(context);
 	RunViewerMirrored(context);
 	RunViewerFailures(context);
+	RunViewerAllocator(context);
 	RunFrameGraph(context);
 	render::DestroyTexture(device, context.m_Texture);
 	material::ShaderServiceDestroy(context.m_ShaderService);

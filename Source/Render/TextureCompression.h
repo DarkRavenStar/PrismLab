@@ -24,6 +24,7 @@
 
 #include "ModelAsset.h"
 #include "RenderFormat.h"
+#include "TextureRole.h"
 
 #include "Core/BasicTypes.h"
 
@@ -34,15 +35,6 @@ namespace jobs
 
 namespace render
 {
-	// What an image is used for; it decides the codec and the channels that matter.
-	enum class TextureRole : u8
-	{
-		COLOR, // base colour, emissive: sRGB-encoded, four channels
-		DATA, // linear four-channel data: metallic-roughness, occlusion packed with others, anything unknown
-		NORMAL, // tangent-space normal: red and green are x and y, the shader rebuilds z (PBR.hlsl reads .xy)
-		SINGLE_CHANNEL, // one channel in red (an occlusion map that no other slot shares)
-	};
-
 	enum class CompressionQuality : u8
 	{
 		FAST,
@@ -85,8 +77,8 @@ namespace render
 		std::vector<u8> m_Rgba;
 	};
 
-	// Full chain, level 0 first (a copy of the input). sRGB images are averaged in linear light; normals are renormalised;
-	// alpha is averaged as is.
+	// Full chain, level 0 first (a copy of the input), filtered by FilterMipTexel (MipFilter.h): sRGB colour is averaged in
+	// linear light and weighted by alpha where alpha differs, normals are renormalised, alpha is the plain mean.
 	std::vector<MipImage> BuildMipChain(const u8* rgba, u32 width, u32 height, TextureRole role, bool isSrgb);
 
 	struct CompressedLevel

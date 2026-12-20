@@ -6,12 +6,15 @@
 #include <cmath>
 #include <cstring>
 #include <limits>
+#include <span>
 #include <string>
 #include <vector>
 
 #include "doctest/doctest.h"
 
+#include "Core/Arena.h"
 #include "Core/BufferGrowth.h"
+#include "Core/TrackingAllocator.h"
 #include "Platform/Thermal.h"
 #include "Render/Cull.h"
 #include "Render/Device.h"
@@ -1495,6 +1498,42 @@ TEST_CASE("PackingAnIndexThatDoesNotFitSixteenBitsIsRefused")
 	CHECK(bytes.size() == 2 * sizeof(u16));
 	CHECK(rg::TryPackIndices({ 70000, 0xFFFFFFFFu }, rg::IndexType::UINT32, bytes));
 	CHECK(bytes.size() == 2 * sizeof(u32));
+}
+
+TEST_CASE("PackedIndicesIntoAnArrayMatchTheVectorVersion")
+{
+	core::AllocationTracker tracker{ .m_Parent = core::HeapAllocator(), .m_Name = "indices" };
+	const std::vector<u32> values = { 0, 1, 255, 256, 65534 };
+
+	for (const rg::IndexType type : { rg::IndexType::UINT16, rg::IndexType::UINT32 })
+	{
+		core::Array<u8> bytes(core::TrackingAllocator(tracker));
+		REQUIRE(rg::TryPackIndices(values, type, bytes));
+		const std::vector<u8> expected = rg::PackIndices(values, type);
+		REQUIRE(bytes.m_Count == expected.size());
+		CHECK(std::memcmp(bytes.m_Items, expected.data(), expected.size()) == 0);
+	}
+
+	// an empty list packs to nothing and allocates nothing
+	core::Array<u8> empty(core::TrackingAllocator(tracker));
+	CHECK(rg::TryPackIndices(std::span<const u32>(), rg::IndexType::UINT16, empty));
+	CHECK(empty.m_Count == 0);
+	CHECK(core::ReportLeaks(tracker, false) == 0); // the arrays of the loop went back
+
+	// the allocator's refusal is reported, and the array stays as it was
+	alignas(16) u8 memory[4] = {};
+	core::Arena arena = core::CreateArenaFromBuffer(memory, sizeof memory);
+	core::Array<u8> refused(core::ArenaAllocator(arena));
+	CHECK(!rg::TryPackIndices(values, rg::IndexType::UINT32, refused));
+	CHECK(refused.m_Count == 0);
+
+	// an index that does not fit 16 bits is refused and leaves the array as it was
+	core::Array<u8> kept(core::TrackingAllocator(tracker));
+	REQUIRE(rg::TryPackIndices(values, rg::IndexType::UINT32, kept));
+	const u64 keptCount = kept.m_Count;
+	const std::vector<u32> tooBig = { 0, 70000 };
+	CHECK(!rg::TryPackIndices(tooBig, rg::IndexType::UINT16, kept));
+	CHECK(kept.m_Count == keptCount);
 }
 
 TEST_CASE("ProceduralMeshesFitSixteenBitIndices")

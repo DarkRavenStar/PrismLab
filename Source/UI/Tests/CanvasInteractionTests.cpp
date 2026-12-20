@@ -2,6 +2,7 @@
 // The node canvas driven by mouse and key events, headless: one ImGui context, no window and no renderer backend. The
 // cases check what DrawCanvas reports to the document while a drag is cancelled or the graph changes under it.
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -1844,6 +1845,26 @@ TEST_CASE("MSDF text batch starts a new run for a font with another style")
 	ImGui::Render();
 }
 
+TEST_CASE("An MSDF text backend without an atlas measures nothing and draws nothing")
+{
+	HeadlessCanvas canvas;
+	const ui::MSDFTextBackend noAtlas;
+	ui::MSDFTextBatch batch;
+
+	ImGui::NewFrame();
+	ImGui::Begin("MSDF no atlas");
+	ImDrawList* drawList = ImGui::GetWindowDrawList();
+	const int commandsBefore = drawList->CmdBuffer.Size;
+
+	CHECK(ui::MSDFTextWidth(noAtlas, TEST_LINE_HEIGHT, "ab") == 0.0f);
+	ui::AddMSDFText(drawList, noAtlas, TEST_LINE_HEIGHT, ImVec2(0, 0), OPAQUE_WHITE, "ab", nullptr);
+	CHECK(drawList->CmdBuffer.Size == commandsBefore);
+	CHECK(ui::QueueMSDFText(batch, noAtlas, TEST_LINE_HEIGHT, ImVec2(0, 0), OPAQUE_WHITE, "ab", nullptr));
+	CHECK(ui::FlushMSDFTextBatch(batch, drawList) == 0);
+	ImGui::End();
+	ImGui::Render();
+}
+
 TEST_CASE("MSDF text batch reports a full font table and draws again after a flush")
 {
 	HeadlessCanvas canvas;
@@ -3269,9 +3290,10 @@ TEST_CASE("GPU canvas pending ranges that collapse still cover edits made out of
 	}
 }
 
-// What one steady canvas frame costs by view, CPU path, nothing changed since the last frame: with every card in view (low zoom
-// level of detail, then full detail), with a few in view, and with none in view (the cost of rejecting every card and link).
-// It prints microseconds per frame; the numbers decide whether the per-link and per-card scans before rejection need an index.
+// What one steady canvas frame costs by view, CPU path, nothing changed since the last frame: at the lowest zoom (low level of
+// detail; shows every card of the small scene and the part of the large one that fits the display), at zoom 1 with a few cards
+// in view, and with none in view (the cost of rejecting every card and link). It prints microseconds per frame together with
+// the cards and links drawn; the numbers decide whether the per-link and per-card scans before rejection need an index.
 TEST_CASE("CanvasFrameCostByViewAt200And2000Cards")
 {
 #ifdef NDEBUG
@@ -3317,12 +3339,12 @@ TEST_CASE("CanvasFrameCostByViewAt200And2000Cards")
 		const View views[] =
 		{
 			{
-				.m_Name = "all in view, low detail",
+				.m_Name = "lowest zoom, low detail",
 				.m_Zoom = ui::MIN_ZOOM,
 				.m_Pan = { .x = 0.0f, .y = 0.0f },
 			},
 			{
-				.m_Name = "few in view, full detail",
+				.m_Name = "zoom 1, a few in view",
 				.m_Zoom = 1.0f,
 				.m_Pan = { .x = 0.0f, .y = 0.0f },
 			},
@@ -3356,7 +3378,24 @@ TEST_CASE("CanvasFrameCostByViewAt200And2000Cards")
 				canvas.m_State.m_Stats.m_VisibleLinkCount
 			);
 
-			CHECK(microseconds > 0.0);
+			// the label of the view is only true if the view shows what it says
+			const u32 visibleNodes = canvas.m_State.m_Stats.m_VisibleNodeCount;
+			const bool isNoneView = view.m_Pan.x == FAR_AWAY;
+
+			if (isNoneView)
+			{
+				CHECK(visibleNodes == 0);
+				CHECK(canvas.m_State.m_Stats.m_VisibleLinkCount == 0);
+			}
+			else
+			{
+				CHECK(visibleNodes > 0);
+			}
+
+			if (view.m_Zoom == 1.0f && !isNoneView)
+			{
+				CHECK(visibleNodes < cardCount);
+			}
 		}
 	}
 }
@@ -3388,17 +3427,20 @@ TEST_CASE("CanvasLinkedSocketScanAndNodeRowSizeAt2000Cards")
 
 	const ui::GraphView view = canvas.View();
 	size_t linkedCount = 0;
-	const f64 microseconds = NanosecondsPerCall
-							 (
-								 REPEATS,
-								 1,
-								 [&]
-								 {
-									 const std::vector<u8> linked = ui::FindLinkedSockets(view);
-									 linkedCount = linked.size();
-								 }
-							 ) *
-		0.001;
+	size_t markedCount = 0; // read after the timed loop, so the scan cannot be optimized away
+	const auto scanLinkedSockets = [&]
+	{
+		const std::vector<u8> linked = ui::FindLinkedSockets(view);
+		linkedCount = linked.size();
+		markedCount = static_cast<size_t>(std::count_if
+		(
+			linked.begin(),
+			linked.end(),
+			[](u8 isLinked) { return isLinked != 0; }
+		));
+	};
+
+	const f64 microseconds = NanosecondsPerCall(REPEATS, 1, scanLinkedSockets) * 0.001;
 
 	const size_t rowBytes = sizeof(ui::NodeRow);
 	const size_t layoutBytes = sizeof(ui::NodeLayout);
@@ -3417,4 +3459,6 @@ TEST_CASE("CanvasLinkedSocketScanAndNodeRowSizeAt2000Cards")
 	);
 
 	CHECK(linkedCount == view.m_Sockets.size());
+	CHECK(markedCount > 0);
+	CHECK(markedCount <= linkedCount);
 }

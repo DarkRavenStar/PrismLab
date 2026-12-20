@@ -69,14 +69,14 @@ If no pass wrote `target`, or nothing marked an output, the pass would be culled
 
 [`CompileFrameGraph`](../../Source/Render/FrameGraph/FrameGraph.cpp#L3443) works in numbered steps, one helper function per step, called in this order:
 
-1. [culling](../../Source/Render/FrameGraph/FrameGraph.cpp) (`CullPasses`): a pass is needed when it writes an output or has a side effect, and so is every earlier writer of what it reads;
-2. [validation](../../Source/Render/FrameGraph/FrameGraph.cpp) (`ValidatePassOrder`): read before write, and feedback loops;
-3. [render pass groups](../../Source/Render/FrameGraph/FrameGraph.cpp) (`BuildCompiledPasses`): adjacent passes with the same attachments become one render pass;
-4. [lifetimes](../../Source/Render/FrameGraph/FrameGraph.cpp) (`ComputeTextureLifetimes`) of each texture, in groups;
-5. [load and store operations](../../Source/Render/FrameGraph/FrameGraph.cpp) (`DeriveAttachmentOps`): a store is only needed when the result is used afterwards or leaves the frame;
-6. [pool slots](../../Source/Render/FrameGraph/FrameGraph.cpp) (`AssignPoolSlots`) for transient textures, reusable once the previous user's last group has passed;
-7. [barriers](../../Source/Render/FrameGraph/FrameGraph.cpp) (`PlanBarriers`) between passes, from the last writer and the readers since.
-8. [planned transitions](../../Source/Render/FrameGraph/FrameGraph.cpp) (`PlanTransitions`): the state every resource is in before each pass, and the transitions the next use needs.
+1. [culling](../../Source/Render/FrameGraph/FrameGraph.cpp#L2427): a pass is needed when it writes an output or has a side effect, and so is every earlier writer of what it reads;
+2. [validation](../../Source/Render/FrameGraph/FrameGraph.cpp#L2570): read before write, and feedback loops;
+3. [render pass groups](../../Source/Render/FrameGraph/FrameGraph.cpp#L2852): adjacent passes with the same attachments become one render pass;
+4. [lifetimes](../../Source/Render/FrameGraph/FrameGraph.cpp#L2904) of each texture, in groups;
+5. [load and store operations](../../Source/Render/FrameGraph/FrameGraph.cpp#L3018): a store is only needed when the result is used afterwards or leaves the frame;
+6. [pool slots](../../Source/Render/FrameGraph/FrameGraph.cpp#L3120) for transient textures, reusable once the previous user's last group has passed;
+7. [barriers](../../Source/Render/FrameGraph/FrameGraph.cpp#L3400) between passes, from the last writer and the readers since.
+8. [planned transitions](../../Source/Render/FrameGraph/FrameGraph.cpp#L1927): the state every resource is in before each pass, and the transitions the next use needs.
 
 It reports problems as [`FrameGraphDiagnostic`](../../Source/Render/FrameGraph/FrameGraph.h#L243) values (a read of something nobody wrote, an out-of-memory), never as an exception.
 Textures with equal format and size and disjoint lifetimes share a pool slot ([`FrameGraphPool`](../../Source/Render/FrameGraph/FrameGraph.h#L419)); a slot unused for more than `FRAME_GRAPH_POOL_IDLE_FRAMES` (8) frames is released.
@@ -101,7 +101,7 @@ The safe default is a full barrier at every pass boundary.
 The plan knows every use of every resource, so [`PlanTransitions`](../../Source/Render/FrameGraph/FrameGraph.cpp#L1927) records, per pass, only the transitions that are needed: the resource, its state before (stages, access, layout) and after.
 A second read at a stage that already saw the last write records nothing.
 On native Vulkan the executor batches each pass's rows into `vkCmdPipelineBarrier2` calls: none when the pass needs no barrier, and a separate earlier call for aliasing barriers.
-That is on by default (`DeviceDesc::m_ShouldUsePlannedBarriers`, [Device.h](../../Source/Render/Device.h#L491)); the environment variable `PRISMLAB_PLANNED_BARRIERS=0` turns it off and brings back the full barrier.
+That is on by default (`DeviceDesc::m_ShouldUsePlannedBarriers`, [Device.h](../../Source/Render/Device.h#L519)); the environment variable `PRISMLAB_PLANNED_BARRIERS=0` turns it off and brings back the full barrier.
 SDL GPU places its own barriers and ignores the switch.
 Measured on native Vulkan in [Benchmarks/Render.md](../Benchmarks/Render.md) ("Planned barriers"): frame wall time fell in every scene tried, by 0.3 % to 18.9 %, and GPU time by 2.8 % to 22.5 %.
 [Docs/Modules/Render.md](../Modules/Render.md) has the step-by-step version of both, with diagrams.

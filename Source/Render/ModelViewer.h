@@ -35,6 +35,7 @@
 #include "ViewerBloom.h" // ViewerBloomSettings, VIEWER_MAX_BLOOM_LEVELS
 #include "ViewerDrawLists.h" // ViewerDraw, ViewerMaterial
 
+#include "Core/Array.h"
 #include "Core/BasicTypes.h"
 #include "Material/IR.h"
 #include "Material/ShaderService.h"
@@ -131,6 +132,24 @@ namespace render
 
 	struct ModelViewer
 	{
+		// A viewer with its arrays on the heap; CreateModelViewer replaces it with one on the caller's allocator.
+		ModelViewer()
+			: ModelViewer(core::HeapAllocator()) {}
+
+		// The arrays of the model (draws, materials, samplers, LOD tables, textures, lights) allocate from `allocator`: the
+		// viewer has no hidden heap. It must outlive the viewer.
+		explicit ModelViewer(core::Allocator allocator)
+			: m_Allocator(allocator)
+			, m_ModelLights(allocator)
+			, m_Samplers(allocator)
+			, m_LodRanges(allocator)
+			, m_LodErrors(allocator)
+			, m_Draws(allocator)
+			, m_Materials(allocator)
+			, m_ModelTextures(allocator) {}
+
+		// where the arrays below get their memory (CreateModelViewer's `allocator`); declared first: they are built from it
+		core::Allocator m_Allocator{};
 		Device* m_Device = nullptr;
 		u32 m_Width = 0;
 		u32 m_Height = 0;
@@ -177,7 +196,7 @@ namespace render
 		// Direct lights: the table, the model's own lights (glTF) among them, and the shadow pass.
 		LightTable m_Lights;
 		// the table entries that came from the model; replaced with the next model
-		std::vector<LightHandle> m_ModelLights;
+		core::Array<LightHandle> m_ModelLights;
 		ShadowSettings m_Shadow;
 		TextureHandle m_ShadowMap; // D16 depth target, sampled by the forward pass
 		// compares with the shadow map's depths (PBRLighting.hlsli, ShadowVisibility)
@@ -208,21 +227,21 @@ namespace render
 		// of m_Indices: 16-bit when every primitive of the model fits
 		IndexType m_IndexType = IndexType::UINT32;
 		// one per ModelAsset sampler, then the default; owned, destroyed with the model
-		std::vector<SamplerHandle> m_Samplers;
-		std::vector<ViewerLODRange> m_LodRanges; // the levels of every primitive, back to back
+		core::Array<SamplerHandle> m_Samplers;
+		core::Array<ViewerLODRange> m_LodRanges; // the levels of every primitive, back to back
 		// m_Error of each range, in the same order (SelectLODByErrors)
-		std::vector<f32> m_LodErrors;
+		core::Array<f32> m_LodErrors;
 		// pick a level per draw by its screen-space error; false always draws the full mesh
 		bool m_UsesLods = true;
 		// the largest screen-space error in pixels a level may show (SelectLODByErrors); the editor scales it with the thermal
 		// policy (Thermal.h GetLODErrorScale)
 		f32 m_LodMaxErrorPixels = LOD_MAX_ERROR_PIXELS;
-		std::vector<ViewerDraw> m_Draws;
-		std::vector<ViewerMaterial> m_Materials;
+		core::Array<ViewerDraw> m_Draws;
+		core::Array<ViewerMaterial> m_Materials;
 		// refilled by every ViewerRender; kept so that a steady frame allocates nothing for it
 		ViewerDrawLists m_DrawLists;
 		// everything ViewerSetModel created, destroyed with the model
-		std::vector<TextureHandle> m_ModelTextures;
+		core::Array<TextureHandle> m_ModelTextures;
 		// Texture compression of model images (TextureCompression.h). Set before ViewerSetModel; the job system is its argument.
 		bool m_IsTextureCompressionEnabled = true; // false: RGBA8 only (golden images, comparisons)
 		CompressionQuality m_TextureQuality = CompressionQuality::BALANCED;
@@ -261,6 +280,8 @@ namespace render
 	};
 
 	// Loads pbr.{VSModel,PSModel,VSShadow,PSShadow,VSBackground,PSBackground}.{spv,dxil} from `shaderDirectory`; false when missing.
+	// `allocator` is kept in viewer.m_Allocator: the light table and every array of the model (draws, materials, samplers, LOD
+	// tables, textures, lights) allocate from it, and it must outlive the viewer.
 	bool CreateModelViewer
 	(
 		ModelViewer& viewer,
@@ -284,7 +305,8 @@ namespace render
 	// False when the vertex or index data could not be created, uploaded or submitted: the previous model stays. An image
 	// that fails on its own leaves its materials with the default textures.
 	// `prepared` (optional, one per model image) holds pixels already made by PrepareModelImage off this thread; those images
-	// are only uploaded. An empty entry is prepared here. `allocator` supplies the temporary packed vertices and offsets.
+	// are only uploaded. An empty entry is prepared here. `allocator` supplies the temporary packed vertices, offsets, indices and
+	// index bytes (the viewer's own arrays use viewer.m_Allocator).
 	bool ViewerSetModel
 	(
 		ModelViewer& viewer,

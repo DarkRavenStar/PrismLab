@@ -4,6 +4,7 @@
 // Thresholds are deliberately loose (about 6 dB under what the encoders reach on these smooth fixtures); the verification
 // build prints the measured values (PRISMLAB_TEXTURE_TEST_VERBOSE=1) so they can be tightened.
 
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -20,7 +21,9 @@
 
 #include "doctest/doctest.h"
 
+#include "Core/SRGBConversion.h"
 #include "Jobs/JobSystem.h"
+#include "Render/MipFilter.h"
 #include "Render/TextureCache.h"
 #include "Render/TextureCompression.h"
 #include "Render/TextureKTX2Writer.h"
@@ -348,13 +351,13 @@ TEST_CASE("TextureMips_OnlyAnImageThatStaysRgba8GetsAnRgba8Chain")
 
 	CHECK(odd.m_Compressed.m_Levels.empty());
 	CHECK(odd.m_MipChain.m_Levels.size() == rg::FullMipCount(6, 8));
-	CHECK(odd.m_MipChain.m_Levels == rg::BuildImageMipChain(oddSize).m_Levels);
+	CHECK(odd.m_MipChain.m_Levels == rg::BuildImageMipChain(oddSize, rg::TextureRole::DATA).m_Levels);
 
 	// Compression off or no codec: the chain.
 	const rg::PreparedModelImage off = rg::PrepareModelImage(noCache, blocks, rg::TextureRole::COLOR, NO_CODECS, options);
 
 	CHECK(off.m_Compressed.m_Levels.empty());
-	CHECK(off.m_MipChain.m_Levels == rg::BuildImageMipChain(blocks).m_Levels);
+	CHECK(off.m_MipChain.m_Levels == rg::BuildImageMipChain(blocks, rg::TextureRole::COLOR).m_Levels);
 
 	// A codec for one role only: the other roles stay RGBA8.
 	const rg::TextureCodecSupport bc5Only = { .m_HasBC5 = true };
@@ -385,7 +388,7 @@ TEST_CASE("TextureMips_BothChainsAgreeOnSrgbColour")
 		image.m_Rgba[i] = static_cast<u8>(i * 37 + i / 11);
 	}
 
-	const rg::ImageMipChain uncompressed = rg::BuildImageMipChain(image);
+	const rg::ImageMipChain uncompressed = rg::BuildImageMipChain(image, rg::TextureRole::COLOR);
 	const std::vector<rg::MipImage> compressorInput =
 		rg::BuildMipChain(image.m_Rgba.data(), image.m_Width, image.m_Height, rg::TextureRole::COLOR, true);
 
@@ -394,18 +397,158 @@ TEST_CASE("TextureMips_BothChainsAgreeOnSrgbColour")
 	for (size_t level = 0; level < compressorInput.size(); ++level)
 	{
 		REQUIRE(uncompressed.m_Levels[level].size() == compressorInput[level].m_Rgba.size());
-		// colour channels only: the two paths round a half-way alpha mean on their own
-		u32 differentColorCount = 0;
+		CHECK(uncompressed.m_Levels[level] == compressorInput[level].m_Rgba);
+	}
+}
 
-		for (size_t i = 0; i < uncompressed.m_Levels[level].size(); ++i)
+namespace
+{
+	constexpr u32 TEXEL_BYTES = 4;
+	constexpr int ONE_BYTE_STEP = 1;
+	constexpr u32 RANDOM_IMAGE_SIZE = 4;
+	constexpr u32 RANDOM_SEED = 0x2545F491u;
+
+	// A model image of RGBA bytes.
+	rg::ModelImage MakeModelImage(const std::vector<u8>& rgba, u32 width, u32 height, bool isSrgb)
+	{
+		rg::ModelImage image;
+		image.m_Width = width;
+		image.m_Height = height;
+		image.m_IsSrgb = isSrgb;
+		image.m_Rgba = rgba;
+
+		return image;
+	}
+
+	// One byte of the level of the RGBA8 fallback chain.
+	int FallbackByte(const rg::ModelImage& image, rg::TextureRole role, u32 level, u32 byteIndex)
+	{
+		const rg::ImageMipChain chain = rg::BuildImageMipChain(image, role);
+
+		return static_cast<int>(chain.m_Levels.at(level).at(byteIndex));
+	}
+
+	// One byte of the level of the compressor's input chain.
+	int CompressorByte(const rg::ModelImage& image, rg::TextureRole role, u32 level, u32 byteIndex)
+	{
+		const std::vector<rg::MipImage> chain =
+			rg::BuildMipChain(image.m_Rgba.data(), image.m_Width, image.m_Height, role, image.m_IsSrgb);
+
+		return static_cast<int>(chain.at(level).m_Rgba.at(byteIndex));
+	}
+
+	// Pseudo-random RGBA bytes (xorshift32), the same for every run.
+	std::vector<u8> MakeRandomRGBA(u32 width, u32 height)
+	{
+		std::vector<u8> rgba(static_cast<size_t>(width) * height * TEXEL_BYTES);
+		u32 state = RANDOM_SEED;
+
+		for (u8& value : rgba)
 		{
-			differentColorCount +=
-				(i % 4 != 3 && uncompressed.m_Levels[level][i] != compressorInput[level].m_Rgba[i])
-				? 1u
-				: 0u;
+			state ^= state << 13;
+			state ^= state >> 17;
+			state ^= state << 5;
+			value = static_cast<u8>(state >> 24);
 		}
 
-		CHECK(differentColorCount == 0);
+		return rgba;
+	}
+} // namespace
+
+TEST_CASE("TextureMips_TransparentTexelsAddNoColour")
+{
+	// One opaque red texel among three fully transparent black ones: the level keeps the red and a quarter of the alpha,
+	// instead of a dark red that the black of the transparent texels pulled down.
+	const std::vector<u8> pixels = { 255, 0, 0, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+
+	for (const bool isSrgb : { true, false })
+	{
+		const rg::ModelImage image = MakeModelImage(pixels, 2, 2, isSrgb);
+
+		CHECK(std::abs(FallbackByte(image, rg::TextureRole::COLOR, 1, 0) - 255) <= ONE_BYTE_STEP);
+		CHECK(FallbackByte(image, rg::TextureRole::COLOR, 1, 1) == 0);
+		CHECK(std::abs(FallbackByte(image, rg::TextureRole::COLOR, 1, 3) - 64) <= ONE_BYTE_STEP);
+		CHECK(std::abs(CompressorByte(image, rg::TextureRole::COLOR, 1, 0) - 255) <= ONE_BYTE_STEP);
+		CHECK(CompressorByte(image, rg::TextureRole::COLOR, 1, 1) == 0);
+		CHECK(std::abs(CompressorByte(image, rg::TextureRole::COLOR, 1, 3) - 64) <= ONE_BYTE_STEP);
+	}
+
+	// Data is not colour: its channels stay the plain mean whatever the alpha is.
+	const rg::ModelImage data = MakeModelImage(pixels, 2, 2, false);
+
+	CHECK(std::abs(FallbackByte(data, rg::TextureRole::DATA, 1, 0) - 64) <= ONE_BYTE_STEP);
+	CHECK(std::abs(CompressorByte(data, rg::TextureRole::DATA, 1, 0) - 64) <= ONE_BYTE_STEP);
+
+	// Fully transparent everywhere: no colour to weigh, so the plain mean is kept.
+	const std::vector<u8> invisible = { 200, 0, 0, 0, 100, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+	const rg::ModelImage hidden = MakeModelImage(invisible, 2, 2, false);
+
+	CHECK(std::abs(FallbackByte(hidden, rg::TextureRole::COLOR, 1, 0) - 75) <= ONE_BYTE_STEP);
+	CHECK(std::abs(CompressorByte(hidden, rg::TextureRole::COLOR, 1, 0) - 75) <= ONE_BYTE_STEP);
+}
+
+TEST_CASE("TextureMips_FallbackChainRenormalisesNormals")
+{
+	// Two different tilts, (0.6, 0, 0.8) and (0, 0.6, 0.8), each twice. Their stored mean is shorter than one; the level
+	// must hold the unit vector in the same direction.
+	const std::vector<u8> tilts = { 204, 128, 230, 255, 128, 204, 230, 255, 204, 128, 230, 255, 128, 204, 230, 255 };
+	const rg::ModelImage image = MakeModelImage(tilts, 2, 2, false);
+	constexpr f32 DECODE_SCALE = 2.0f / 255.0f;
+	constexpr f32 LENGTH_TOLERANCE = 1.0f / 127.0f;
+
+	for (const bool isFallback : { true, false })
+	{
+		f32 vector[3];
+
+		for (u32 c = 0; c < 3; ++c)
+		{
+			const int byte = isFallback ? FallbackByte(image, rg::TextureRole::NORMAL, 1, c)
+										: CompressorByte(image, rg::TextureRole::NORMAL, 1, c);
+
+			vector[c] = static_cast<f32>(byte) * DECODE_SCALE - 1.0f;
+		}
+
+		const f32 length = std::sqrt(vector[0] * vector[0] + vector[1] * vector[1] + vector[2] * vector[2]);
+
+		CHECK(std::abs(length - 1.0f) <= LENGTH_TOLERANCE);
+		// the direction of the mean: x and y equal, z the larger
+		CHECK(std::abs(vector[0] - vector[1]) <= LENGTH_TOLERANCE);
+		CHECK(vector[2] > vector[0]);
+	}
+}
+
+TEST_CASE("TextureMips_FallbackAndCompressorChainsAreTheSameBytes")
+{
+	struct RoleCase
+	{
+		rg::TextureRole m_Role;
+		bool m_IsSrgb;
+	};
+
+	const RoleCase cases[] =
+	{
+		{ .m_Role = rg::TextureRole::COLOR, .m_IsSrgb = true },
+		{ .m_Role = rg::TextureRole::COLOR, .m_IsSrgb = false },
+		{ .m_Role = rg::TextureRole::DATA, .m_IsSrgb = false },
+		{ .m_Role = rg::TextureRole::NORMAL, .m_IsSrgb = false },
+		{ .m_Role = rg::TextureRole::SINGLE_CHANNEL, .m_IsSrgb = false },
+	};
+
+	const std::vector<u8> pixels = MakeRandomRGBA(RANDOM_IMAGE_SIZE, RANDOM_IMAGE_SIZE);
+
+	for (const RoleCase& roleCase : cases)
+	{
+		const rg::ModelImage image = MakeModelImage(pixels, RANDOM_IMAGE_SIZE, RANDOM_IMAGE_SIZE, roleCase.m_IsSrgb);
+		const rg::ImageMipChain fallback = rg::BuildImageMipChain(image, roleCase.m_Role);
+		const std::vector<rg::MipImage> compressorInput =
+			rg::BuildMipChain(pixels.data(), RANDOM_IMAGE_SIZE, RANDOM_IMAGE_SIZE, roleCase.m_Role, roleCase.m_IsSrgb);
+
+		REQUIRE(fallback.m_Levels.size() == compressorInput.size());
+
+		for (size_t level = 0; level < compressorInput.size(); ++level)
+		{
+			CHECK(fallback.m_Levels[level] == compressorInput[level].m_Rgba);
+		}
 	}
 }
 
@@ -485,6 +628,57 @@ TEST_CASE("TextureMips_OddSizesKeepTheLastRowAndColumn")
 	CHECK(chain[1].m_Rgba[0] == 0);
 	CHECK(chain[1].m_Rgba[4] == 34);
 	CHECK(chain[2].m_Rgba[0] == 17);
+}
+
+TEST_CASE("TextureMips_FootprintWeightsPastThirtyTwoBitsDoNotWrap")
+{
+	// The footprint of an odd size past 65535 carries weights and a total whose products pass 2^32 (a 65537 x 65537 image
+	// would need 16 GiB), so the weights are set by hand on a 3 x 3 source: each axis weighs 65536 per texel, 196608 in
+	// total. The product of two totals is 2^32 x 9, which wrapped to zero in 32 bits and gave NaN for every texel.
+	constexpr u32 HEAVY_WEIGHT = 65536;
+	constexpr u32 SOURCE_SIZE = 3;
+	constexpr u8 DARK = 0;
+	constexpr u8 BRIGHT = 200;
+	constexpr u8 OPAQUE_ALPHA = 255;
+	constexpr u32 ALPHA_CHANNEL = 3;
+	constexpr int EXPECTED_MEAN = 133; // (0 + 200 + 200) / 3 = 133.3 along x, the same on every row
+
+	const rg::MipFootprint axis =
+	{
+		.m_First = 0,
+		.m_Count = SOURCE_SIZE,
+		.m_Weights = { HEAVY_WEIGHT, HEAVY_WEIGHT, HEAVY_WEIGHT },
+		.m_TotalWeight = HEAVY_WEIGHT * SOURCE_SIZE,
+	};
+
+	std::vector<u8> pixels(static_cast<size_t>(SOURCE_SIZE) * SOURCE_SIZE * rg::MIP_CHANNEL_COUNT);
+
+	for (size_t texel = 0; texel < static_cast<size_t>(SOURCE_SIZE) * SOURCE_SIZE; ++texel)
+	{
+		const u8 value = texel % SOURCE_SIZE == 0 ? DARK : BRIGHT;
+
+		for (u32 c = 0; c < rg::MIP_CHANNEL_COUNT; ++c)
+		{
+			// equal alpha everywhere: no colour weighting
+			pixels[texel * rg::MIP_CHANNEL_COUNT + c] = c == ALPHA_CHANNEL ? OPAQUE_ALPHA : value;
+		}
+	}
+
+	const std::array<f32, core::SRGB_DECODE_TABLE_SIZE>& decode = core::SRGBDecodeTable();
+
+	for (const rg::TextureRole role : { rg::TextureRole::DATA, rg::TextureRole::COLOR })
+	{
+		u8 texel[rg::MIP_CHANNEL_COUNT] = {};
+
+		rg::FilterMipTexel(pixels.data(), SOURCE_SIZE, axis, axis, role, false, decode, texel);
+
+		for (u32 c = 0; c < ALPHA_CHANNEL; ++c)
+		{
+			CHECK(std::abs(static_cast<int>(texel[c]) - EXPECTED_MEAN) <= ONE_BYTE_STEP);
+		}
+
+		CHECK(texel[ALPHA_CHANNEL] == OPAQUE_ALPHA);
+	}
 }
 
 TEST_CASE("TextureRoundTrip_Bc7Color")
@@ -747,6 +941,24 @@ TEST_CASE("TextureCache_SerializeParseRoundTrip")
 			rg::CompressionQuality::HIGH
 		)
 	);
+}
+
+TEST_CASE("TextureCache_KeyDependsOnEncoderRevision")
+{
+	const std::vector<u8> source = MakeColorFixture(FIXTURE_SIZE, FIXTURE_SIZE);
+	const rg::TextureRole role = rg::TextureRole::COLOR;
+	const rg::TextureFormat format = rg::TextureFormat::BC7_SRGB;
+	const rg::CompressionQuality quality = rg::CompressionQuality::FAST;
+	const u32 revision = rg::TEXTURE_ENCODER_REVISION;
+
+	const u64 key = rg::MakeTextureCacheKey(source.data(), FIXTURE_SIZE, FIXTURE_SIZE, role, format, quality, revision);
+	const u64 sameKey = rg::MakeTextureCacheKey(source.data(), FIXTURE_SIZE, FIXTURE_SIZE, role, format, quality, revision);
+	const u64 nextKey = rg::MakeTextureCacheKey(source.data(), FIXTURE_SIZE, FIXTURE_SIZE, role, format, quality, revision + 1);
+	CHECK(key == sameKey);
+	CHECK(key != nextKey);
+
+	// The overload without a revision uses the current one.
+	CHECK(key == rg::MakeTextureCacheKey(source.data(), FIXTURE_SIZE, FIXTURE_SIZE, role, format, quality));
 }
 
 TEST_CASE("TextureCache_RejectsDamagedFiles")

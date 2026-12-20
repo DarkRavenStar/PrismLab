@@ -818,6 +818,30 @@ TEST_CASE("RasterizeTextQuadsToleratesAnEmptyAtlasAndNonFiniteQuads")
 	ui::RasterizeTextQuads(white, ui::TextStyle{}, farQuad, SIZE, SIZE, image.data());
 	ui::RasterizeTextQuads(white, ui::TextStyle{}, farNegativeQuad, SIZE, SIZE, image.data());
 	CHECK(isBlank(image));
+
+	// a NaN texture coordinate has no pixel range: the quad is skipped
+	std::vector<ui::TextVertex> nanCoordinateQuad = makeQuad(1.0f, 1.0f, 6.0f, 6.0f);
+	nanCoordinateQuad[0].m_U = NOT_A_NUMBER;
+	ui::RasterizeTextQuads(white, ui::TextStyle{}, nanCoordinateQuad, SIZE, SIZE, image.data());
+	CHECK(isBlank(image));
+
+	// a claimed size whose byte count wraps in 64 bits (2^31 x 2^31 texels, no pixels) reads as empty, and a
+	// bold style on an empty atlas has no pixel range to divide by
+	ui::MSDFAtlas huge;
+	huge.m_Width = 0x80000000u;
+	huge.m_Height = 0x80000000u;
+	ui::RasterizeTextQuads(huge, ui::TextStyle{}, makeQuad(1.0f, 1.0f, 6.0f, 6.0f), SIZE, SIZE, image.data());
+	ui::RasterizeTextQuads
+	(
+		empty,
+		ui::TextStyle{ .m_Weight = 0.1f },
+		makeQuad(1.0f, 1.0f, 6.0f, 6.0f),
+		SIZE,
+		SIZE,
+		image.data()
+	);
+
+	CHECK(isBlank(image));
 }
 
 TEST_CASE("PackedAtlasesShareOneSheetWhoseCellsAreTheFontsOwnPixels")

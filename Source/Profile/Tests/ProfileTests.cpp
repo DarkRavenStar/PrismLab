@@ -154,6 +154,34 @@ TEST_CASE("ProfileSummarizesZonesPerName")
 	CHECK(!profile::WriteZoneSummary(summaryPath));
 }
 
+// A zone name is written whole, whatever its length. The summary row used to be one fixed 384-byte buffer that cut a longer
+// name (and the numbers after it); this name is longer than that buffer.
+TEST_CASE("ProfileSummaryKeepsVeryLongZoneNames")
+{
+	constexpr u32 LONG_NAME_LENGTH = 600;
+	constexpr u64 LONG_DURATION = 500;
+	constexpr u64 SHORT_DURATION = 4;
+	// The profiler keeps the pointer, not a copy: the string outlives the collection.
+	const std::string longName(LONG_NAME_LENGTH, 'n');
+	const std::string longNameEndMarked = longName.substr(0, LONG_NAME_LENGTH - 1) + "Z";
+
+	REQUIRE(profile::BeginZoneStatistics(16));
+	profile::RecordZone(longName.c_str(), 1, LONG_DURATION);
+	profile::RecordZone(longNameEndMarked.c_str(), 1, SHORT_DURATION);
+	profile::RecordZone("Short", 1, SHORT_DURATION);
+
+	const char* summaryPath = "engine_profile_test_long_names.txt";
+	REQUIRE(profile::WriteZoneSummary(summaryPath));
+	REQUIRE(profile::EndZoneStatistics());
+	const std::string table = ReadFileContents(summaryPath);
+	std::remove(summaryPath);
+
+	// The whole name, then its own numbers: a cut name would lose the tail and the tab that follows it.
+	CHECK(table.find("\n" + longName + "\t1\t500\t500\t500\t500\t500\n") != std::string::npos);
+	CHECK(table.find("\n" + longNameEndMarked + "\t1\t4\t4\t4\t4\t4\n") != std::string::npos);
+	CHECK(table.find("\nShort\t1\t4\t4\t4\t4\t4\n") != std::string::npos);
+}
+
 // A summary taken while other threads record holds only whole zones: never a name without its duration. Without that
 // order the test fails only when a read falls between two writes; a thread sanitizer run finds it every time.
 TEST_CASE("ProfileSummarizesOnlyWholeZonesWhileThreadsRecord")

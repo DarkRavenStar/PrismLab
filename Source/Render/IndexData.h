@@ -5,8 +5,10 @@
 #pragma once
 
 #include <cstring>
+#include <span>
 #include <vector>
 
+#include "Core/Array.h"
 #include "Core/Assert.h"
 #include "Core/BasicTypes.h"
 
@@ -82,5 +84,45 @@ namespace render
 		MARK_UNUSED(TryPackIndices(indices, type, bytes));
 
 		return bytes;
+	}
+
+	// The same bytes as the vector version, into `bytes` (an array of the caller's allocator, replaced). False when an index
+	// does not fit the 16-bit layout or when the allocator is out of memory; the array is then unchanged. Every byte of the
+	// first `count` is written.
+	[[nodiscard]] inline bool TryPackIndices(std::span<const u32> indices, IndexType type, core::Array<u8>& bytes)
+	{
+		if (type == IndexType::UINT16)
+		{
+			for (const u32 index : indices)
+			{
+				if (index >= RESTART_INDEX_16_BIT)
+				{
+					return false;
+				}
+			}
+		}
+
+		if (!core::SetCount(bytes, indices.size() * IndexBytes(type)))
+		{
+			return false;
+		}
+
+		if (type == IndexType::UINT32)
+		{
+			if (!indices.empty())
+			{
+				std::memcpy(bytes.m_Items, indices.data(), bytes.m_Count);
+			}
+
+			return true;
+		}
+
+		for (size_t i = 0; i < indices.size(); ++i)
+		{
+			const u16 narrowIndex = static_cast<u16>(indices[i]);
+			std::memcpy(bytes.m_Items + i * sizeof(u16), &narrowIndex, sizeof(u16));
+		}
+
+		return true;
 	}
 } // namespace render

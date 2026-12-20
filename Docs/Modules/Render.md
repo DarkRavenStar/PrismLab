@@ -162,27 +162,27 @@ The frame order on the GPU path with occlusion is in the overview above.
 
 ### Lifetimes, pool slots and aliasing
 
-A transient texture (made inside the graph, not imported) is alive from the first compiled pass that touches it to the last one ([`ComputeTextureLifetimes`](../../Source/Render/FrameGraph/FrameGraph.cpp#L2602)).
+A transient texture (made inside the graph, not imported) is alive from the first compiled pass that touches it to the last one ([`ComputeTextureLifetimes`](../../Source/Render/FrameGraph/FrameGraph.cpp#L2904)).
 Compiled passes are the merged groups, not the declared passes, so two merged passes count as one position on the timeline.
-A readback source is stretched to the end of the frame, because `EndFrame` copies it to the CPU after the last pass and a later user of its memory would overwrite the pixels first ([`ExtendLifetimesToFrameEnd`](../../Source/Render/FrameGraph/FrameGraph.cpp#L2635)).
+A readback source is stretched to the end of the frame, because `EndFrame` copies it to the CPU after the last pass and a later user of its memory would overwrite the pixels first ([`ExtendLifetimesToFrameEnd`](../../Source/Render/FrameGraph/FrameGraph.cpp#L2937)).
 
 There are two reuse levels, and only the second needs a Vulkan feature.
 
 1. **Pool slots (every backend).**
-   `AssignPoolSlots` ([FrameGraph.cpp](../../Source/Render/FrameGraph/FrameGraph.cpp#L2812)) sorts the transients by first use and walks them in that order.
+   `AssignPoolSlots` ([FrameGraph.cpp](../../Source/Render/FrameGraph/FrameGraph.cpp#L3120)) sorts the transients by first use and walks them in that order.
    For each one it first releases the slots whose last user has finished, then takes a free slot of equal description (format and size), or opens a new slot.
    The free slots sit in lists grouped by description, so a lookup does not scan the pool; `m_CompileOperationCount` counts the rows touched and a test holds it under a ceiling for 500 passes over 1,000 resources.
    The pool lives across frames, so a steady frame creates no GPU texture.
 2. **Memory aliasing (native Vulkan, `aliasing` tier).**
    Slots of different size cannot share a pool slot, but their lifetimes may still not overlap.
-   `PlanAliasing` ([FrameGraph.cpp](../../Source/Render/FrameGraph/FrameGraph.cpp#L273)) places every slot that needs real memory into one block, so that slots alive at the same time never share bytes and the others may.
+   `PlanAliasing` ([FrameGraph.cpp](../../Source/Render/FrameGraph/FrameGraph.cpp#L298)) places every slot that needs real memory into one block, so that slots alive at the same time never share bytes and the others may.
    The steps:
    - A slot's lifetime is the union of the lifetimes of the textures assigned to it this frame.
    - Slots are sorted by byte size, largest first (ties by slot index), and placed one at a time.
    - Candidate offsets for a slot are 0 and the end of every already placed slot whose lifetime overlaps it; the first candidate, rounded up to the texture's alignment, that overlaps no such slot wins.
    - The block size is the highest end offset (`m_TotalBytes`); the sum of all slot sizes is kept as `m_UnaliasedBytes`, so the saving is one subtraction.
    A slot whose texture is lazily allocated (the `transient` tier) takes no real memory and is left out.
-   The executor rebuilds the block and its textures only when the placement changes; a steady frame reuses them ([`PlaceAliasedSlots`](../../Source/Render/FrameGraph/FrameGraphExecutor.cpp#L251)).
+   The executor rebuilds the block and its textures only when the placement changes; a steady frame reuses them ([`PlaceAliasedSlots`](../../Source/Render/FrameGraph/FrameGraphExecutor.cpp#L270)).
 
 When a slot reuses bytes another slot's texture used earlier, the old contents are garbage and the GPU must finish the old user before the new one starts.
 `PlanAliasingBarriers` records one hand-off barrier for it at the first pass that uses the new texture: the union of the old users' stages and accesses before, the new use after.
@@ -252,7 +252,7 @@ SDL GPU places its own barriers and ignores the switch.
 
 Cost and why.
 Planning is one walk over the compiled passes and their resource uses, so it grows with the number of uses and runs at compile time.
-At run time the plan replaces a full barrier at every pass boundary (wait for everything, flush everything) and a layout round trip per attachment ([Device.h](../../Source/Render/Device.h#L487)) with `vkCmdPipelineBarrier2` calls per pass (batched by barrier type, none when nothing is needed) that name only the stages and accesses that matter.
+At run time the plan replaces a full barrier at every pass boundary (wait for everything, flush everything) and a layout round trip per attachment ([Device.h](../../Source/Render/Device.h#L519)) with `vkCmdPipelineBarrier2` calls per pass (batched by barrier type, none when nothing is needed) that name only the stages and accesses that matter.
 Measured on native Vulkan (RTX 4070, 960 x 540, median of 9 runs per side, [Benchmarks/Render.md](../Benchmarks/Render.md), "Planned barriers"): frame wall time fell in every scene tried, by 0.3 % to 18.9 %, and GPU time by 2.8 % to 22.5 %.
 The largest gain is the scene with GPU culling and occlusion at 20,000 instances (frame wall 0.370 ms with the full barrier, 0.300 ms planned), which has the most pass boundaries.
 
@@ -328,7 +328,7 @@ They test a sphere against six planes, the same test as `CullInstances`.
 They count the visible instances per mesh.
 They prefix-sum the counts into one indexed indirect draw per mesh slot.
 They scatter the visible rows into that layout.
-The visibility test runs once per row and phase: the count kernel keeps each visible row's position in its mesh's bucket (two words per row, bucket and position: 8 bytes, `BUCKET_POSITION_WORDS_PER_ROW` in [GPUCuller.cpp](../../Source/Render/GPUCuller.cpp#L698)), and the scatter kernel only places the row there.
+The visibility test runs once per row and phase: the count kernel keeps each visible row's position in its mesh's bucket (two words per row, bucket and position: 8 bytes, `BUCKET_POSITION_WORDS_PER_ROW` in [GPUCuller.cpp](../../Source/Render/GPUCuller.cpp#L699)), and the scatter kernel only places the row there.
 The forward pass then issues all draws with one `DrawIndexedIndirectCount` (`vkCmdDrawIndexedIndirectCount` on native Vulkan with the `indirect-count` tier, `SDL_DrawGPUIndexedPrimitivesIndirect` on SDL GPU).
 The CPU never sees the visible set, and only a few hundred bytes of counters come back for the statistics.
 
@@ -546,7 +546,7 @@ Both backends use SDL GPU's slot convention, so one SPIR-V blob runs on both.
 #### The bindless heap (native Vulkan, `bindless` tier)
 
 With the tier, the backend makes one descriptor set at start-up and never writes a descriptor set per draw.
-The set is set 0 of the bindless pipeline layout and holds three runtime arrays ([VulkanDevice.cpp](../../Source/Render/Vulkan/VulkanDevice.cpp#L512-L550), [Shaders/BindlessCommon.hlsli](../../Source/Render/Shaders/BindlessCommon.hlsli#L27-L29)):
+The set is set 0 of the bindless pipeline layout and holds three runtime arrays ([VulkanDevice.cpp](../../Source/Render/Vulkan/VulkanDevice.cpp#L516-L554), [Shaders/BindlessCommon.hlsli](../../Source/Render/Shaders/BindlessCommon.hlsli#L27-L29)):
 
 - binding 0: sampled images, `BINDLESS_TEXTURE_CAPACITY` (4096) entries
 - binding 1: samplers, 4096 entries
@@ -554,12 +554,12 @@ The set is set 0 of the bindless pipeline layout and holds three runtime arrays 
 
 The bindings are `PARTIALLY_BOUND` (unused entries stay empty) and `UPDATE_AFTER_BIND` (an entry can be written while earlier frames still use the set), and are visible to every shader stage.
 
-How a resource gets in: when a texture or storage buffer is created, a heap index comes from `OffsetAllocator`, a vendored allocator with O(1) allocate and free ([VulkanDevice.h](../../Source/Render/Vulkan/VulkanDevice.h#L360)), and the descriptor is written at that index.
+How a resource gets in: when a texture or storage buffer is created, a heap index comes from `OffsetAllocator`, a vendored allocator with O(1) allocate and free ([VulkanDevice.h](../../Source/Render/Vulkan/VulkanDevice.h#L381-L384)), and the descriptor is written at that index.
 The shader samples texture `i` with sampler `i`.
 The index goes back only after the frame's wait (see "Resource caps and lifetimes").
 
 How a draw uses it: the heap is bound once per pipeline.
-The per-draw information is at most 128 bytes of push constants (`PUSH_CONSTANT_BYTES`, [Device.h](../../Source/Render/Device.h#L82)): the heap indices of the instance, material and frame tables, or with the `buffer-address` tier their 64-bit addresses, plus the material count and the environment's heap indices (`BindlessPushConstants`).
+The per-draw information is at most 128 bytes of push constants (`PUSH_CONSTANT_BYTES`, [Device.h](../../Source/Render/Device.h#L83)): the heap indices of the instance, material and frame tables, or with the `buffer-address` tier their 64-bit addresses, plus the material count and the environment's heap indices (`BindlessPushConstants`).
 The vertex shader reads the instance row it is given and loads its transform and material id from the instance table; the pixel shader loads the material, whose texture indices select entries of the heap, with `NonUniformResourceIndex` because neighbouring pixels may use different materials.
 
 ```mermaid
@@ -1106,7 +1106,7 @@ All textures stay bound, and the model pipelines are the same for every combinat
 Loading: `ViewerSetModel(viewer, model, &jobSystem)` prepares the images one after the other, each right before its upload (`PrepareModelImage`, [TextureCache.h](../../Source/Render/TextureCache.h)), so it holds the prepared pixels of one image at a time.
 An image the device takes in a block format is loaded from the cache or compressed, with the blocks in parallel.
 Only an image that stays RGBA8 (compression off, no codec, not whole blocks, or a failed compression) gets an RGBA8 mip chain (`BuildImageMipChain`), with the rows of each level in parallel.
-That chain averages sRGB colour in linear light, as the compressor's chain does.
+That chain is made by the same texel filter as the compressor's chain (`FilterMipTexel`, [MipFilter.h](../../Source/Render/MipFilter.h)), so both give the same bytes for the same role.
 GPU uploads stay serial because they record into the device's copy pass.
 
 Vertex format ([PackedVertex.h](../../Source/Render/PackedVertex.h)):
@@ -1259,7 +1259,7 @@ Images whose width or height is not a multiple of 4 stay RGBA8, because block co
 So does everything when the device probe reports no compressed format.
 Every texture has a full mip chain built on the CPU with a box filter.
 A level made from an odd width or height reads three texels along that side, weighted by area, so the last row and column count too.
-sRGB colour is averaged in linear light, and normals are renormalised.
+sRGB colour is averaged in linear light and weighted by alpha where alpha differs (transparent texels add no colour), and normals are renormalised.
 Each level is compressed on its own.
 
 ```cpp

@@ -106,7 +106,8 @@ namespace
 		std::vector<ui::TextVertex>& quads = backend.m_Scratch;
 		quads.clear();
 
-		if (text == nullptr || *text == '\0' || (color >> 24) == 0)
+		// A backend without an atlas has no glyphs to lay out.
+		if (backend.m_Atlas == nullptr || text == nullptr || *text == '\0' || (color >> 24) == 0)
 		{
 			return false;
 		}
@@ -216,6 +217,11 @@ namespace ui
 
 	f32 MSDFTextWidth(const ui::MSDFTextBackend& backend, f32 lineHeight, const char* text)
 	{
+		if (backend.m_Atlas == nullptr)
+		{
+			return 0.0f;
+		}
+
 		return MeasureTextWidth(*backend.m_Atlas, text, ui::PixelsPerEmForLineHeight(*backend.m_Atlas, lineHeight));
 	}
 

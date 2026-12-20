@@ -451,20 +451,22 @@ TEST_CASE("ParallelImageDecodingGivesTheSameModel")
 
 TEST_CASE("MipChainsAverageSrgbColourInLinearLight")
 {
-	// Two black and two white texels, with the same values in alpha.
+	// Two black and two white opaque texels.
 	render::ModelImage checker;
 	checker.m_Width = 2;
 	checker.m_Height = 2;
-	checker.m_Rgba = { 0, 0, 0, 0, 255, 255, 255, 255, 255, 255, 255, 255, 0, 0, 0, 0 };
+	checker.m_Rgba = { 0, 0, 0, 255, 255, 255, 255, 255, 255, 255, 255, 255, 0, 0, 0, 255 };
 	checker.m_IsSrgb = true;
-	const render::ImageMipChain srgb = render::BuildImageMipChain(checker);
+	const render::ImageMipChain srgb = render::BuildImageMipChain(checker, render::TextureRole::COLOR);
 	REQUIRE(srgb.m_Levels.size() == 2);
-	// Half of the light is 188 in sRGB; alpha is not colour and stays the plain mean.
+	// Half of the light is 188 in sRGB.
 	CHECK((srgb.m_Levels[1][0] == 188 && srgb.m_Levels[1][1] == 188 && srgb.m_Levels[1][2] == 188));
-	CHECK(srgb.m_Levels[1][3] == 128);
+	CHECK(srgb.m_Levels[1][3] == 255);
 
+	// Data is averaged as stored, and alpha is never colour: it stays the plain mean (half of the texels are transparent).
+	checker.m_Rgba = { 0, 0, 0, 0, 255, 255, 255, 255, 255, 255, 255, 255, 0, 0, 0, 0 };
 	checker.m_IsSrgb = false;
-	const render::ImageMipChain stored = render::BuildImageMipChain(checker);
+	const render::ImageMipChain stored = render::BuildImageMipChain(checker, render::TextureRole::DATA);
 	REQUIRE(stored.m_Levels.size() == 2);
 	CHECK((stored.m_Levels[1][0] == 128 && stored.m_Levels[1][3] == 128));
 }
@@ -481,7 +483,7 @@ TEST_CASE("MipChainsHalveDownToOnePixelAndAreIdenticalWithJobs")
 		image.m_Rgba[i] = static_cast<u8>(i * 8);
 	}
 
-	const render::ImageMipChain serial = render::BuildImageMipChain(image);
+	const render::ImageMipChain serial = render::BuildImageMipChain(image, render::TextureRole::DATA);
 	REQUIRE(serial.m_Levels.size() == 3); // 4 x 2, 2 x 1, 1 x 1
 	CHECK((serial.m_Widths[1] == 2 && serial.m_Heights[1] == 1 && serial.m_Widths[2] == 1));
 	// Level 1 pixel 0 is the rounded mean of the four source pixels (0,0) (1,0) (0,1) (1,1) per channel.
@@ -494,7 +496,7 @@ TEST_CASE("MipChainsHalveDownToOnePixelAndAreIdenticalWithJobs")
 	const u32 expectedLast = (2u * level1[0] + 2u * level1[4] + 2) / 4;
 	CHECK(serial.m_Levels[2][0] == expectedLast);
 	// an image that did not decode has an empty chain
-	CHECK(render::BuildImageMipChain(render::ModelImage{}).m_Levels.empty());
+	CHECK(render::BuildImageMipChain(render::ModelImage{}, render::TextureRole::DATA).m_Levels.empty());
 
 	// Tall enough that level 1 is filtered by several jobs, with an odd width and height.
 	render::ModelImage tall;
@@ -508,8 +510,8 @@ TEST_CASE("MipChainsHalveDownToOnePixelAndAreIdenticalWithJobs")
 	}
 
 	jobs::JobSystem jobSystem({ .m_WorkerThreadCount = 2 });
-	const render::ImageMipChain tallSerial = render::BuildImageMipChain(tall);
-	const render::ImageMipChain tallParallel = render::BuildImageMipChain(tall, &jobSystem);
+	const render::ImageMipChain tallSerial = render::BuildImageMipChain(tall, render::TextureRole::DATA);
+	const render::ImageMipChain tallParallel = render::BuildImageMipChain(tall, render::TextureRole::DATA, &jobSystem);
 	CHECK(tallSerial.m_Levels == tallParallel.m_Levels);
 	CHECK(tallSerial.m_Widths == tallParallel.m_Widths);
 	CHECK(tallSerial.m_Heights == tallParallel.m_Heights);
@@ -546,7 +548,7 @@ TEST_CASE("MipChainsOfOddSizesKeepTheLastRowAndColumn")
 	image.m_Height = 3;
 	image.m_Rgba.assign(5 * 3 * 4, 0);
 	image.m_Rgba[(2 * 5 + 4) * 4] = 255;
-	const render::ImageMipChain chain = render::BuildImageMipChain(image);
+	const render::ImageMipChain chain = render::BuildImageMipChain(image, render::TextureRole::DATA);
 	REQUIRE(chain.m_Levels.size() == 3);
 	REQUIRE((chain.m_Widths[1] == 2 && chain.m_Heights[1] == 1));
 	// Weight 2 of 5 along x and 1 of 3 along y: 255 * 2 / 15 = 34.

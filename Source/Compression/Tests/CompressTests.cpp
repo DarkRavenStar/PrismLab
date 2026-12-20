@@ -221,8 +221,11 @@ TEST_CASE("ADamagedByteOfStoredDataIsCorrupt")
 
 // The frame is a 20-byte header (magic, u64 plain size, u32 block size, u32 block count) and a u32 table of the compressed
 // block sizes. Every field set to the values at its edges, every bit of the header and the table flipped and every
-// truncation point of them: a frame that is not rejected must decode to exactly the input (the blocks themselves are
-// untouched), and a rejected one leaves the output empty. The cases are fixed, so a failure repeats.
+// truncation point of them. Decompress checks the magic, the block size range, that the size gives exactly the block count,
+// that the table entries and the blocks fill the frame to its last byte, and that each block records the plain size its place
+// asks for, so every one of these frames that differs from the original is rejected, and an unchanged one decodes to exactly
+// the input. The output starts filled with a sentinel, so a rejection must also clear what the caller handed in. The cases
+// are fixed, so a failure repeats.
 TEST_CASE("MutatedHeaderAndTableNeverDecodeToWrongBytes")
 {
 	constexpr u32 BLOCK_COUNT = 4;
@@ -230,23 +233,45 @@ TEST_CASE("MutatedHeaderAndTableNeverDecodeToWrongBytes")
 	constexpr size_t TABLE_BYTES = BLOCK_COUNT * sizeof(u32);
 	constexpr size_t STRUCTURE_BYTES = HEADER_BYTES + TABLE_BYTES;
 	constexpr size_t TRUNCATION_REACH_BYTES = 8; // truncations also cut into the first block
+	constexpr size_t SENTINEL_BYTES = 64;
+	constexpr u8 SENTINEL_VALUE = 0xA5;
+	// Frames that always differ from the original: one per flipped bit, one per truncation length (0 up to the reach) and the
+	// frame with its last byte cut. The edge values of the fields add more, except where one equals the original.
+	constexpr size_t BIT_FLIP_FRAME_COUNT = STRUCTURE_BYTES * 8;
+	constexpr size_t TRUNCATED_FRAME_COUNT = STRUCTURE_BYTES + TRUNCATION_REACH_BYTES + 1;
+	constexpr size_t GUARANTEED_MUTATED_FRAME_COUNT = BIT_FLIP_FRAME_COUNT + TRUNCATED_FRAME_COUNT + 1;
 	const std::vector<u8> input = MakeShaderLikeBytes(static_cast<size_t>(BLOCK_COUNT - 1) * c::MIN_BLOCK_SIZE + 100);
 	std::vector<u8> packed;
 	REQUIRE(c::Compress(input.data(), input.size(), { .m_BlockSize = c::MIN_BLOCK_SIZE }, packed) == c::Status::OK);
 	REQUIRE(packed.size() > STRUCTURE_BYTES + TRUNCATION_REACH_BYTES);
 
+	size_t mutatedFrameCount = 0;
+	size_t rejectedFrameCount = 0;
+
 	const auto checkFrame = [&](const std::vector<u8>& frame)
 	{
-		std::vector<u8> out;
+		std::vector<u8> out(SENTINEL_BYTES, SENTINEL_VALUE);
 		const c::Status status = c::Decompress(frame.data(), frame.size(), {}, out);
+
+		if (frame == packed)
+		{
+			CHECK(status == c::Status::OK);
+			CHECK(out == input);
+
+			return;
+		}
+
+		++mutatedFrameCount;
 
 		if (status == c::Status::OK)
 		{
+			// Accepted although the bytes differ: it must at least not decode to other bytes.
 			CHECK(out == input);
 		}
 		else
 		{
-			CHECK(out.empty());
+			++rejectedFrameCount;
+			CHECK(out.empty()); // the sentinel is gone: the caller's data is cleared on every error return
 		}
 	};
 
@@ -300,6 +325,10 @@ TEST_CASE("MutatedHeaderAndTableNeverDecodeToWrongBytes")
 	}
 
 	checkFrame(std::vector<u8>(packed.begin(), packed.end() - 1)); // the last block cut by one byte
+
+	CHECK(mutatedFrameCount >= GUARANTEED_MUTATED_FRAME_COUNT);
+	// Every byte of the header and the table is validated, so no mutated frame is accepted.
+	CHECK(rejectedFrameCount == mutatedFrameCount);
 }
 
 // A 20-byte frame whose size field is all ones: the old block-count check wrapped to 0 == 0 and passed, and the output
