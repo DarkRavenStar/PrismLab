@@ -77,7 +77,7 @@ A `Submit` lambda is copied into the 40-byte payload, so it must be small and tr
   The shader service uses it: [ShaderService.cpp](../../Source/Material/ShaderService.cpp#L1185).
 - [`Wait`](../../Source/Jobs/JobSystem.h#L532) is declared here; its body is [`jobs::Wait`](../../Source/Jobs/JobSystem.cpp#L1964).
 - [`ParallelFor`](../../Source/Jobs/JobSystem.h#L567) wraps [`ParallelForErased`](../../Source/Jobs/JobSystem.cpp#L2890).
-- [`IsolationScope`](../../Source/Jobs/JobSystem.h#L632) lets a thread that holds a lock wait without running unrelated jobs, which could try to take the same lock.
+- [`IsolationScope`](../../Source/Jobs/JobSystem.h#L651) lets a thread that holds a lock wait without running unrelated jobs, which could try to take the same lock.
 
 ### The queues
 

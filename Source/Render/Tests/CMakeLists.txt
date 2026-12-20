@@ -420,7 +420,7 @@ if(PRISMLAB_BUILD_APPS)
                                        --scene stress --backend sdlgpu --instances 100 --frames 1 --cull gpu --occlusion on
                                        --msaa 4 --screenshot "${CMAKE_CURRENT_BINARY_DIR}/msaa_occlusion_unused.png")
         set_tests_properties(prismlab_render_rejects_msaa_with_occlusion_without_max_resolve
-                             PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: no GPU device" RESOURCE_LOCK gpu)
+                             PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: no GPU device|SKIP: shaders not compiled" RESOURCE_LOCK gpu)
         foreach(gpuOnlyOption "--backend;vulkan" "--cull;gpu" "--occlusion;on" "--frame-graph" "--particles;100" "--msaa;4")
             list(GET gpuOnlyOption 0 optionName)
             string(REPLACE "--" "" testSuffix "${optionName}")

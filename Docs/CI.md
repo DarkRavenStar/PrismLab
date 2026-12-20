@@ -19,6 +19,8 @@ Both workflows are in `.github/workflows/`.
     the same tests under AddressSanitizer and UBSan (the `linux-clang-asan-ubsan` preset).
   - `android-arm64`:
     compile only, the native `android-arm64` build with the runner's NDK; no APK and no tests.
+  - There is no OpenHarmony job.
+    OpenHarmony is built locally (`python -I Tools/Check.py --compilers ohos`, [BUILDING.md](BUILDING.md#8-openharmony)), and [PLATFORM_STATUS.md](PLATFORM_STATUS.md#openharmony) lists what was run.
   - `windows-msvc`: configure, build and test the `msvc` preset (`msvc-release`), then `Tools/Lint.py` and `Tools/CheckDocLinks.py`.
   - The test jobs run the CPU and headless `ctest` with GPU tests excluded (`-E gpu`); GPU tests exit 77 without a GPU.
 - [release.yml](../.github/workflows/release.yml) runs on a tag `v*` and by hand.

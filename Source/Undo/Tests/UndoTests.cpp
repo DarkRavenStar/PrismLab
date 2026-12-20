@@ -212,8 +212,9 @@ namespace
 
 	constexpr std::size_t HALF_OF_THE_LIMIT = 0x40000000; // old and new side together make 2 GiB, and the guard doubles that
 
-	// Real, committed and never touched pages (a heap allocation would be filled by a debug runtime): a span must cover bytes
-	// that exist, and nothing reads or writes them. Released on every way out, a failed REQUIRE included.
+	// Reserved address space that nothing ever reads or writes (a heap allocation would be filled by a debug runtime, and
+	// committing 1 GiB does not fit the 1 GB per-process commit cap every test runs under in Tools/Check.py, so the test would
+	// never run there). Only the guard's size arithmetic sees the span. Released on every way out, a failed REQUIRE included.
 	struct HugeMemory
 	{
 		void* m_Bytes = nullptr;
@@ -221,12 +222,6 @@ namespace
 		HugeMemory()
 		{
 			m_Bytes = core::ReserveVirtualMemory(HALF_OF_THE_LIMIT);
-
-			if (m_Bytes != nullptr && !core::CommitVirtualMemory(m_Bytes, HALF_OF_THE_LIMIT))
-			{
-				core::ReleaseVirtualMemory(m_Bytes, HALF_OF_THE_LIMIT);
-				m_Bytes = nullptr;
-			}
 		}
 
 		HugeMemory(const HugeMemory&) = delete;
@@ -2276,7 +2271,8 @@ TEST_CASE("SavedHistoryRefusesOrphanedChildAndDisconnectedRedoChild")
 
 // A change whose payload would take the arena past 4 GB (offsets are u32) is refused without a crash: the edit stays in the
 // document, it is not recorded, so it cannot be undone, the document no longer counts as saved, and the history counts the
-// refusal so the panel can say so. The sizes are only spans over a small buffer: the guard answers before any byte is read.
+// refusal so the panel can say so. The sizes are only spans over reserved address space: the guard answers before any byte is
+// read.
 TEST_CASE("AChangePastTheFourGigabyteLimitIsKeptButNotUndoable")
 {
 	undo::UndoHistory history = undo::CreateHistory();
@@ -2291,7 +2287,7 @@ TEST_CASE("AChangePastTheFourGigabyteLimitIsKeptButNotUndoable")
 	const HugeMemory hugeMemory;
 
 	// Without the memory the limit is not tested: that is a failure, not a pass.
-	REQUIRE_MESSAGE(hugeMemory.m_Bytes != nullptr, "1 GiB of committed memory is not available to this test");
+	REQUIRE_MESSAGE(hugeMemory.m_Bytes != nullptr, "1 GiB of address space is not available to this test");
 	const std::span<const u8> huge(static_cast<const u8*>(hugeMemory.m_Bytes), HALF_OF_THE_LIMIT);
 	undo::BeginStep(history, "Too large");
 	undo::ChangeDesc desc;

@@ -86,12 +86,12 @@ Rows read in the debugger without help, since labels and paths are character arr
 - [`Undo`](../../Source/Undo/UndoHistory.cpp#L1575) reverts the current step and moves to the parent, remembering the child it left so `Redo` follows it.
 - [`JumpToStep`](../../Source/Undo/UndoHistory.cpp#L1632) is the tree part: find the common ancestor with [`CommonAncestor`](../../Source/Undo/UndoHistory.cpp#L1799), undo up to it, then redo down the path.
 - [`ApplyFieldChange`](../../Source/Undo/UndoHistory.cpp#L1893) is the generic patch: it writes only what fits the target object and its reflected type.
-- Before a step writes any byte, every domain it touches must have a binding; an unbound domain returns `UNBOUND_DOMAIN` and that step changes nothing (a jump stops there) ([`UnboundDomainChangesNothing`](../../Source/Undo/Tests/UndoTests.cpp#L970)).
+- Before a step writes any byte, every domain it touches must have a binding; an unbound domain returns `UNBOUND_DOMAIN` and that step changes nothing (a jump stops there) ([`UnboundDomainChangesNothing`](../../Source/Undo/Tests/UndoTests.cpp#L965)).
   A generic patch that does not suit its target refuses the whole step the same way, with `APPLY_FAILED`.
 
 ### How the graph uses it
 
-[`graph::Graph`](../../Source/Graph/Graph.h#L113) owns an `undo::UndoHistory` and one domain, [`GRAPH_CHANGES`](../../Source/Graph/Graph.cpp#L1497).
+[`graph::Graph`](../../Source/Graph/Graph.h#L113) owns an `undo::UndoHistory` and one domain, [`GRAPH_CHANGES`](../../Source/Graph/Graph.cpp#L1509).
 Its operations are [`GraphOp`](../../Source/Graph/Graph.h#L97): `ADD_NODE`, `REMOVE_NODE`, `ADD_SOCKET`, `ADD_LINK`, `REMOVE_LINK`, `SET_NODE_DATA`, each with the record structs of [GraphTypes.h](../../Source/Graph/GraphTypes.h) as its bytes.
 [`ApplyGraphChange`](../../Source/Graph/Graph.cpp#L693) is the domain's `m_Apply`.
 Reverting `REMOVE_NODE` calls [`ReviveHandle`](../../Source/Graph/Graph.cpp#L461), so the node comes back with the same index and generation, and the later steps that name it still work.

@@ -58,7 +58,11 @@ def find_unreflected(root, allowed):
             match = STRUCT.match(line)
             if not match:
                 continue
-            tagged = index > 0 and lines[index - 1].lstrip().startswith(STRUCT_TAGS)
+            # The formatter keeps one blank line between a tag macro and its struct (SeparateDefinitionBlocks), so blank lines are skipped.
+            above = index - 1
+            while above >= 0 and not lines[above].strip():
+                above -= 1
+            tagged = above >= 0 and lines[above].lstrip().startswith(STRUCT_TAGS)
             if not tagged and f"{name}:{match.group(1)}" not in allowed:
                 problems.append(
                     f"{name}:{index + 1}: struct {match.group(1)} is not reflected (add META_STRUCT or list it in Tools/reflected_types_allow.toml)"
@@ -105,7 +109,8 @@ def selftest():
         fixture = Path(folder)
         (fixture / "Source").mkdir()
         (fixture / "Source" / "a.h").write_text(
-            "META_STRUCT(inspect)\nstruct GoodSettings\n{\n};\nstruct BadStats\n{\n};\nstruct ListedDesc\n{\n};\n", encoding="utf-8"
+            "META_STRUCT(inspect)\nstruct GoodSettings\n{\n};\nMETA_STRUCT(inspect)\n\nstruct SpacedSettings\n{\n};\nstruct BadStats\n{\n};\nstruct ListedDesc\n{\n};\n",
+            encoding="utf-8",
         )
         found = find_unreflected(fixture, {"Source/a.h:ListedDesc"})
         if len(found) != 1 or "BadStats" not in found[0]:

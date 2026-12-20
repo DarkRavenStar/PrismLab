@@ -145,6 +145,8 @@ Presets in `CMakePresets.json`:
 - Desktop: `window`, `msvc`, `msvc-unity`, `clang-cl`, `clang`, `zig`, `linux-gcc`, `linux-clang`.
 - Sanitizers: `msvc-asan`, `linux-clang-asan-ubsan`, `linux-clang-tsan`.
 - Mobile: `android-arm64`, `android-x86_64`, `ohos-arm64`, `ohos-x86_64`.
+- macOS and iOS: no preset, not built.
+  OpenHarmony: built locally, no CI job ([Docs/PLATFORM_STATUS.md](Docs/PLATFORM_STATUS.md)).
 
 Measured facts live on their own pages:
 

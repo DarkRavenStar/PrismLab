@@ -135,6 +135,9 @@ Android details (renderer choice, touch mapping, system bars, `content://` files
     385 FPS, 2.27 ms (p95 3.89 ms), CPU 1.97 ms, canvas 0.96 ms, 39 draws.
 - GPU time is not shown: the HUD reports no GPU timestamps on this host.
 - One capture per scene, not repeated.
+- This phone is the only measured mobile floor: Mali-G78, Android 16, Vulkan 1.3.
+  ASTC 4x4 is the only compressed texture format the engine can use on a mobile GPU: there is no ETC2 path, and a device that does not sample ASTC 4x4 keeps RGBA8 textures (`m_SupportsAstc4x4`, [Modules/Render.md](Modules/Render.md#texture-compression)).
+  No Adreno or HarmonyOS phone has been tried, so any Adreno workaround is untested; the code has none.
 - Not tried:
   screen lock and the mirrored landscape side (both need input or a setting change on the phone).
 
@@ -162,6 +165,8 @@ Android details (renderer choice, touch mapping, system bars, `content://` files
 - Results are written to `build/android-render/`.
 
 ## OpenHarmony
+
+- OpenHarmony is built locally only: `.github/workflows/ci.yml` has no OpenHarmony job, so every entry below comes from a run on one machine.
 
 ### arm64 (`ohos-arm64`)
 

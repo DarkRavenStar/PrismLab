@@ -13,3 +13,5 @@
 f676833d7638960fca1ebb2484e6e388d6a54a57
 # Format all C++ sources: a closing comment on every namespace
 99f495624935d3b4497c50964cc9c6574c85e135
+# Format all C++ sources: case labels one indent in from the switch
+36b570388670951ffbc632d5efb1fd909174460e
