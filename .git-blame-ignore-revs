@@ -9,3 +9,5 @@
 0b02bc02dd92cc2d1c166cc3d42d95594ca36048
 # Format all C++ and HLSL files for a 100-column limit
 11af9a6830a72398e61fa0222c0fc12cd75c8c45
+# Format all C++ sources: one blank line between function definitions
+f676833d7638960fca1ebb2484e6e388d6a54a57

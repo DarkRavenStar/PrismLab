@@ -116,4 +116,4 @@ namespace ex
 
 	struct Empty
 	{};
-}
+} // namespace ex

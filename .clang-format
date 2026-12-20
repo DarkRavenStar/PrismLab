@@ -52,9 +52,9 @@ AllowShortLambdasOnASingleLine: None
 # Only an empty body shares its line: `{}`. A non-empty function body is never on one line.
 AllowShortFunctionsOnASingleLine: Empty
 
-# Namespaces: contents indented, named and anonymous; no closing comment is required (and none is added).
+# Namespaces: contents indented, named and anonymous; the closing brace carries `// namespace name` (added by the formatter).
 NamespaceIndentation: All
-FixNamespaceComments: false
+FixNamespaceComments: true
 
 # Access specifiers flush with the class, case labels flush with the switch.
 AccessModifierOffset: -4
