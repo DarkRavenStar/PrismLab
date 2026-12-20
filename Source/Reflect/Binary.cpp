@@ -289,6 +289,57 @@ namespace
 		return reflect::BinaryStatus::OK;
 	}
 
+	// The structs on the path from the root to the struct being checked, living on the call stack.
+	struct TypePath
+	{
+		const reflect::TypeInfo* m_Type;
+		const TypePath* m_Parent;
+	};
+
+	// UNRESOLVED_TYPE when a stored field reachable from `type` has no element type yet (the registry was not finalized), else
+	// OK. It needs no memory: a struct met again on its own path (recursive vectors) ends that branch, so the walk stops.
+	reflect::BinaryStatus CheckFieldTypesResolved(const reflect::TypeInfo& type, const TypePath* parent)
+	{
+		if (type.m_Type != reflect::TypeCode::STRUCT)
+		{
+			return reflect::BinaryStatus::OK;
+		}
+
+		for (const TypePath* ancestor = parent; ancestor != nullptr; ancestor = ancestor->m_Parent)
+		{
+			if (ancestor->m_Type == &type)
+			{
+				return reflect::BinaryStatus::OK;
+			}
+		}
+
+		const TypePath path = { .m_Type = &type, .m_Parent = parent };
+
+		for (u32 i = 0; i < type.m_FieldCount; ++i)
+		{
+			const reflect::FieldInfo& field = type.m_Fields[i];
+
+			if ((field.m_Flags & reflect::field_flags::TRANSIENT) != 0)
+			{
+				continue;
+			}
+
+			if (field.m_Type == nullptr)
+			{
+				return reflect::BinaryStatus::UNRESOLVED_TYPE;
+			}
+
+			const reflect::BinaryStatus status = CheckFieldTypesResolved(*field.m_Type, &path);
+
+			if (status != reflect::BinaryStatus::OK)
+			{
+				return status;
+			}
+		}
+
+		return reflect::BinaryStatus::OK;
+	}
+
 	void AppendTypeAndTypeIndex(
 		WriteState& writer,
 		const core::Array<const reflect::TypeInfo*>& types,
@@ -1834,9 +1885,7 @@ namespace reflect
 		}
 
 		// A field without a resolved type would be dereferenced while reading: refuse the whole read first.
-		core::Array<const reflect::TypeInfo*> localTypes(scratch);
-		core::Array<const reflect::TypeInfo*> localPackedStructs(scratch);
-		result.m_Status = CollectTypes(localTypes, localPackedStructs, type);
+		result.m_Status = CheckFieldTypesResolved(type, nullptr);
 
 		if (result.m_Status != reflect::BinaryStatus::OK)
 		{

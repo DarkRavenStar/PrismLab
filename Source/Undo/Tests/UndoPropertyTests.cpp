@@ -340,6 +340,16 @@ TEST_CASE("TheGeneratorGivesTheSameSequenceForTheSameSeed")
 	}
 }
 
+// Two equal generators agree even when both are wrong: the values of the splitmix64 reference for seed 42 pin the sequence.
+TEST_CASE("TheGeneratorMatchesTheReferenceSequence")
+{
+	SplitMix generator;
+	generator.m_State = 42;
+	CHECK(generator.Next() == 0xbdd732262feb6e95ull);
+	CHECK(generator.Next() == 0x28efe333b266f103ull);
+	CHECK(generator.Next() == 0x47526757130f9f52ull);
+}
+
 // A jump whose apply fails part way (a binding that is too short for the last field refuses every change that writes it) stops
 // on a whole step: the model equals that step's snapshot, nothing stays open, and a jump with the whole binding then reaches
 // the target.
@@ -349,6 +359,7 @@ TEST_CASE("AJumpThatFailsPartWayLeavesTheModelOnAWholeStep")
 	constexpr u32 PUSHES_PER_SEQUENCE = 12;
 	constexpr u32 JUMPS_PER_SEQUENCE = 8;
 	constexpr u32 FAILURE_SEED_OFFSET = 100000; // keeps these sequences apart from the seeds of the main property test
+	u32 failedJumpCount = 0;
 
 	for (u32 sequence = 0; sequence < FAILURE_SEQUENCE_COUNT; ++sequence)
 	{
@@ -379,6 +390,10 @@ TEST_CASE("AJumpThatFailsPartWayLeavesTheModelOnAWholeStep")
 			{
 				CHECK(fixture.m_History.m_Current == target);
 			}
+			else
+			{
+				++failedJumpCount;
+			}
 
 			CheckTreeShape(fixture.m_History);
 			REQUIRE(undo::JumpToStep(fixture.m_History, { &whole, 1 }, target) == undo::UndoError::NONE);
@@ -386,4 +401,7 @@ TEST_CASE("AJumpThatFailsPartWayLeavesTheModelOnAWholeStep")
 			CHECK(SameModel(fixture.m_Model, fixture.m_StepStates[target]));
 		}
 	}
+
+	// Without a failed jump the test would only repeat the jumps of the whole binding.
+	CHECK(failedJumpCount > 0);
 }

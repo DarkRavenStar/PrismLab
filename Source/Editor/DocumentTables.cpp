@@ -14,6 +14,7 @@
 #include <iterator>
 
 #include "Core/Log.h"
+#include "Editor/DocumentEditConstants.h"
 #include "Editor/MockNodeTypes.h"
 #include "Editor/NodeSettingsInspector.h"
 #include "UI/Canvas.h"
@@ -21,12 +22,6 @@
 
 namespace
 {
-	// Coalesce keys of drags (equal keys on consecutive edits merge into one undo step); the low bits are the slot.
-	constexpr u64 COALESCE_NODE_WIDTH = 1ull << 40;
-	constexpr u64 COALESCE_SOCKET_VALUE = 2ull << 40;
-	constexpr u64 COALESCE_SOCKET_COLOR = 3ull << 40;
-	constexpr f32 FRAME_PADDING = 28.0f;
-
 	graph::SocketTypeID TypeOf(const ui::SocketRow& row)
 	{
 		return static_cast<graph::SocketTypeID>(row.m_Type);
@@ -210,6 +205,38 @@ namespace editor
 		}
 	}
 
+	// The sockets of `node` by slot, in one walk of its socket list: outputs[slot] and inputs[slot] (a null handle where the
+	// node has none). graph::FindSocket walks the list for every socket, which is O(sockets^2) for a node.
+	void CollectNodeSockets(
+		const graph::Graph& graph,
+		graph::NodeHandle node,
+		u32 outputCount,
+		u32 inputCount,
+		std::vector<graph::SocketHandle>& outputs,
+		std::vector<graph::SocketHandle>& inputs
+	)
+	{
+		outputs.assign(outputCount, graph::SocketHandle{});
+		inputs.assign(inputCount, graph::SocketHandle{});
+
+		for (u32 s = graph.m_Nodes.m_FirstSocket[node.m_Index]; s != graph::INVALID_SLOT_INDEX;
+			 s = graph.m_Sockets.m_NextSocket[s])
+		{
+			const bool isOutput = graph.m_Sockets.m_Direction[s] == graph::Direction::OUTPUT;
+			std::vector<graph::SocketHandle>& bySlot = isOutput ? outputs : inputs;
+			const u32 slot = graph.m_Sockets.m_Position[s];
+
+			if (slot < bySlot.size())
+			{
+				bySlot[slot] = graph::SocketHandle
+				{
+					.m_Index = s,
+					.m_Generation = core::GetSlotGeneration(graph.m_Sockets.m_Pool.m_Slots, s),
+				};
+			}
+		}
+	}
+
 	// Creates the graph node and its sidecar rows. Outputs first, then inputs (the canvas order).
 	u32 CreateNode(
 		DocumentTables& tables,
@@ -255,18 +282,29 @@ namespace editor
 			return ui::INVALID_INDEX;
 		}
 
+		// One walk of the node's socket list, not a list search per slot.
+		std::vector<graph::SocketHandle> outputSockets;
+		std::vector<graph::SocketHandle> inputSockets;
+		CollectNodeSockets
+		(
+			tables.m_Graph,
+			node,
+			static_cast<u32>(outputs.size()),
+			static_cast<u32>(inputs.size()),
+			outputSockets,
+			inputSockets
+		);
+
 		u32 socketSlotCount = 0;
 
-		for (u32 slot = 0; slot < outputs.size(); ++slot)
+		for (const graph::SocketHandle socket : outputSockets)
 		{
-			socketSlotCount =
-				std::max(socketSlotCount, graph::FindSocket(tables.m_Graph, node, graph::Direction::OUTPUT, slot).m_Index + 1);
+			socketSlotCount = std::max(socketSlotCount, socket.m_Index + 1);
 		}
 
-		for (u32 slot = 0; slot < inputs.size(); ++slot)
+		for (const graph::SocketHandle socket : inputSockets)
 		{
-			socketSlotCount =
-				std::max(socketSlotCount, graph::FindSocket(tables.m_Graph, node, graph::Direction::INPUT, slot).m_Index + 1);
+			socketSlotCount = std::max(socketSlotCount, socket.m_Index + 1);
 		}
 
 		GrowSidecar(tables, node.m_Index + 1, socketSlotCount);
@@ -279,14 +317,12 @@ namespace editor
 
 		for (u32 slot = 0; slot < outputs.size(); ++slot)
 		{
-			tables.m_Sidecar.m_Sockets[graph::FindSocket(tables.m_Graph, node, graph::Direction::OUTPUT, slot).m_Index] =
-				outputs[slot];
+			tables.m_Sidecar.m_Sockets[outputSockets[slot].m_Index] = outputs[slot];
 		}
 
 		for (u32 slot = 0; slot < inputs.size(); ++slot)
 		{
-			tables.m_Sidecar.m_Sockets[graph::FindSocket(tables.m_Graph, node, graph::Direction::INPUT, slot).m_Index] =
-				inputs[slot];
+			tables.m_Sidecar.m_Sockets[inputSockets[slot].m_Index] = inputs[slot];
 		}
 
 		return node.m_Index;
@@ -312,37 +348,6 @@ namespace editor
 		}
 
 		return row;
-	}
-
-	// The sockets of `node` by slot, in one walk of its socket list: outputs[slot] and inputs[slot] (a null handle where the
-	// node has none). graph::FindSocket walks the list for every socket, which is O(sockets^2) for a node.
-	void CollectNodeSockets(
-		const graph::Graph& graph,
-		graph::NodeHandle node,
-		const ui::NodeRow& row,
-		std::vector<graph::SocketHandle>& outputs,
-		std::vector<graph::SocketHandle>& inputs
-	)
-	{
-		outputs.assign(row.m_OutputCount, graph::SocketHandle{});
-		inputs.assign(row.m_InputCount, graph::SocketHandle{});
-
-		for (u32 s = graph.m_Nodes.m_FirstSocket[node.m_Index]; s != graph::INVALID_SLOT_INDEX;
-			 s = graph.m_Sockets.m_NextSocket[s])
-		{
-			const bool isOutput = graph.m_Sockets.m_Direction[s] == graph::Direction::OUTPUT;
-			std::vector<graph::SocketHandle>& bySlot = isOutput ? outputs : inputs;
-			const u32 slot = graph.m_Sockets.m_Position[s];
-
-			if (slot < bySlot.size())
-			{
-				bySlot[slot] = graph::SocketHandle
-				{
-					.m_Index = s,
-					.m_Generation = core::GetSlotGeneration(graph.m_Sockets.m_Pool.m_Slots, s),
-				};
-			}
-		}
 	}
 
 	// The view's matrix of which socket type may feed which (row = from, column = to).
@@ -443,7 +448,7 @@ namespace editor
 		{
 			ui::NodeRow row = tables.m_Sidecar.m_Nodes[handle.m_Index];
 			row.m_FirstSocket = static_cast<u32>(tables.m_View.m_Sockets.size());
-			CollectNodeSockets(tables.m_Graph, handle, row, outputSockets, inputSockets);
+			CollectNodeSockets(tables.m_Graph, handle, row.m_OutputCount, row.m_InputCount, outputSockets, inputSockets);
 
 			for (u32 s = 0; s < row.m_OutputCount; ++s)
 			{
@@ -1376,7 +1381,7 @@ namespace editor
 		ui::FrameRow frame;
 		frame.m_Position = box.min;
 		frame.m_Size = ui::RectSize(box);
-		frame.m_NestingDepth = static_cast<u8>(tables.m_Sidecar.m_Frames.size() % 3);
+		frame.m_NestingDepth = NextFrameNestingDepth(tables.m_Sidecar.m_Frames.size());
 		tables.m_Sidecar.m_Frames.push_back(frame);
 		RebindFrameTitles(tables);
 		undo::BeginStep(tables.m_Graph.m_History, "Frame");

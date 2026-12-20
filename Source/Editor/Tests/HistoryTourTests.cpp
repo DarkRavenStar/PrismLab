@@ -95,6 +95,8 @@ namespace
 	constexpr f32 FRAMES_PER_SECOND = 60.0f;
 	// the dock layout and the tour window take some frames to appear
 	constexpr u32 SETTLE_FRAMES = 6;
+	// the shortest headless run: the frames after which the startup options are applied
+	constexpr u32 STARTUP_RUN_FRAMES = 3;
 	// a link index far past the links of the documents of these tests
 	constexpr u32 MISSING_LINK = 1000;
 	// the values of StressPanel::m_DisplayMode (the panel has no enum for them)
@@ -1547,7 +1549,7 @@ TEST_CASE("StartupOptionsThatNameNothingFailTheRun")
 	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
 	editor::InitializeWorkspace(*workspace, { .m_OpenPanel = "search", .m_IsScripted = true }, { .m_Registry = &Registry() });
 
-	for (u32 frame = 0; frame < 3; ++frame)
+	for (u32 frame = 0; frame < STARTUP_RUN_FRAMES; ++frame)
 	{
 		DrawEditorFrame(*workspace);
 	}
@@ -1668,6 +1670,7 @@ TEST_CASE("EditsBetweenTourStepsStayAsABranch")
 	REQUIRE(editor::TourNext(run, *document)); // one node added
 	CHECK(!editor::IsTourOffPath(run, *document));
 	const u32 node = editor::TourNodeViewIndex(run, *document, 0);
+	REQUIRE(node != editor::NO_TOUR_INDEX);
 	// the user plays with the graph
 	document->MoveSelection(std::span<const u32>(&node, 1), {}, { .x = 0.0f, .y = 120.0f });
 
@@ -1853,7 +1856,9 @@ TEST_CASE("EveryBundledTourPlaysToItsEndAndBackInTheEditor")
 			REQUIRE_MESSAGE(editor::TourNext(run, *workspace->m_Document), run.m_Error);
 			DrawEditorFrame(*workspace); // the step's panel setup and highlight
 			++shownSteps;
-			const editor::TourStep& step = *editor::ShownTourStep(run);
+			const editor::TourStep* shown = editor::ShownTourStep(run);
+			REQUIRE(shown != nullptr);
+			const editor::TourStep& step = *shown;
 
 			if (step.m_OpenPanel == "stress-3d" || step.m_OpenPanel == "stress-viewport")
 			{
@@ -1891,11 +1896,15 @@ TEST_CASE("EveryBundledTourPlaysToItsEndAndBackInTheEditor")
 		CHECK(editor::ShownTourStep(run) == nullptr);
 		CHECK(run.m_Error.empty());
 
-		// A half-built graph may not compile between steps; the tour itself reports nothing wrong.
+		// A half-built graph may not compile between steps, so that one error line is allowed; any other error line,
+		// however it is worded, fails the run.
+		const std::string_view allowedPrefix = "Material does not compile";
+
 		for (const editor::LogLine& line : workspace->m_Log)
 		{
-			const bool isTourError = line.m_Level == editor::LogLevel::ERR && line.m_Text.rfind("Tour", 0) == 0;
-			CHECK_MESSAGE(!isTourError, line.m_Text);
+			const bool isError = line.m_Level == editor::LogLevel::ERR;
+			const bool isAllowed = std::string_view(line.m_Text).substr(0, allowedPrefix.size()) == allowedPrefix;
+			CHECK_MESSAGE(!isError || isAllowed, line.m_Text);
 		}
 	}
 }
@@ -2175,7 +2184,12 @@ TEST_CASE("TourSetValueWritesTypedValuesAndRefusesOtherTypes")
 		const ui::GraphView view = document->View();
 		const auto socket = [&](i32 node, const char* name)
 		{
-			return view.m_Sockets[InputSocket(*document, editor::TourNodeViewIndex(run, *document, node), name)];
+			const u32 viewNode = editor::TourNodeViewIndex(run, *document, node);
+			REQUIRE(viewNode != editor::NO_TOUR_INDEX);
+			const u32 viewSocket = InputSocket(*document, viewNode, name);
+			REQUIRE(viewSocket != ui::INVALID_INDEX);
+
+			return view.m_Sockets[viewSocket];
 		};
 
 		CHECK(socket(0, "Integer").m_Value == 7.0f);

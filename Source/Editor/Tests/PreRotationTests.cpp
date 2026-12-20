@@ -3,6 +3,7 @@
 // shaders and the scissor code use, each checked against the pixel rule.
 
 #include <initializer_list>
+#include <iterator>
 
 #include "doctest/doctest.h"
 
@@ -284,7 +285,9 @@ TEST_CASE("PreRotationDrawsEachQuarterTurnItself")
 		editor::SURFACE_TRANSFORM_ROTATE_270,
 	};
 
-	for (u32 index = 0; index < 4; ++index)
+	static_assert(std::size(transforms) == std::size(ROTATIONS), "one rotation per transform");
+
+	for (size_t index = 0; index < std::size(transforms); ++index)
 	{
 		const editor::PreTransformChoice choice = editor::ChoosePreTransform(transforms[index], ALL_ROTATIONS);
 		CHECK(choice.m_Transform == transforms[index]);

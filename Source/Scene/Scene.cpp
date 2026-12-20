@@ -88,11 +88,12 @@ namespace
 		CountTransformEdit(scene.m_Runtime);
 	}
 
-	// out[newRow[r]] = in[r] for the rows that survive.
+	// out[newRow[r]] = in[r] for the rows that survive. `out` is caller-owned scratch: assign keeps its capacity, and the
+	// swap hands the old column buffer to the scratch, so the next flush reuses both buffers instead of allocating.
 	template <typename T>
-	void PermuteColumn(std::vector<T>& column, const std::vector<u32>& newRow, u32 newCount)
+	void PermuteColumn(std::vector<T>& column, std::vector<T>& out, const std::vector<u32>& newRow, u32 newCount)
 	{
-		std::vector<T> out(newCount);
+		out.assign(newCount, T{});
 
 		for (u32 row = 0; row < newRow.size(); ++row)
 		{
@@ -259,7 +260,8 @@ namespace
 	{
 		scene::SceneRuntime& runtime = scene.m_Runtime;
 		runtime.m_Depths.assign(rowCount, UNRESOLVED_DEPTH);
-		std::vector<u32> chain;
+		// Free until the column moves, which assign it before use.
+		std::vector<u32>& chain = runtime.m_ScratchRows;
 
 		for (u32 start = 0; start < rowCount; ++start)
 		{
@@ -270,9 +272,9 @@ namespace
 		}
 	}
 
-	// The start of every depth level among the surviving rows (one more entry than levels); `aliveCount` receives
-	// the number of surviving rows.
-	std::vector<u32> BuildLevelStarts(const scene::SceneRuntime& runtime, u32 rowCount, u32& aliveCount)
+	// Writes the start of every depth level among the surviving rows into `runtime.m_LevelStarts` (one more entry than
+	// levels, capacity kept); `aliveCount` receives the number of surviving rows.
+	void BuildLevelStarts(scene::SceneRuntime& runtime, u32 rowCount, u32& aliveCount)
 	{
 		u32 maxDepth = 0;
 		aliveCount = 0;
@@ -286,7 +288,8 @@ namespace
 			}
 		}
 
-		std::vector<u32> levelStarts(static_cast<size_t>(maxDepth) + 2, 0);
+		std::vector<u32>& levelStarts = runtime.m_LevelStarts;
+		levelStarts.assign(static_cast<size_t>(maxDepth) + 2, 0);
 
 		for (u32 row = 0; row < rowCount; ++row)
 		{
@@ -300,20 +303,17 @@ namespace
 		{
 			levelStarts[level] += levelStarts[level - 1];
 		}
-
-		return levelStarts;
 	}
 
-	// The new row of every surviving row (NO_ROW for a dead one); false when some row moves.
-	bool AssignNewRows(
-		const scene::SceneRuntime& runtime,
-		const std::vector<u32>& levelStarts,
-		u32 rowCount,
-		u32 aliveCount,
-		std::vector<u32>& newRow
-	)
+	// The new row of every surviving row (NO_ROW for a dead one), written to `runtime.m_ScratchNewRows`; false when
+	// some row moves. Reads `runtime.m_LevelStarts`.
+	bool AssignNewRows(scene::SceneRuntime& runtime, u32 rowCount, u32 aliveCount)
 	{
-		std::vector<u32> cursor(levelStarts.begin(), levelStarts.end() - 1);
+		const std::vector<u32>& levelStarts = runtime.m_LevelStarts;
+		// The next free entry of every level; m_ScratchRows is free until the column moves.
+		std::vector<u32>& cursor = runtime.m_ScratchRows;
+		cursor.assign(levelStarts.begin(), levelStarts.end() - 1);
+		std::vector<u32>& newRow = runtime.m_ScratchNewRows;
 		newRow.assign(rowCount, scene::NO_ROW);
 		bool isIdentity = aliveCount == rowCount;
 
@@ -333,7 +333,8 @@ namespace
 	void MoveColumnsToNewRows(scene::SceneTables& scene, const std::vector<u32>& newRow, u32 rowCount, u32 aliveCount)
 	{
 		scene::SceneRuntime& runtime = scene.m_Runtime;
-		std::vector<u32> parents(aliveCount);
+		std::vector<u32>& parents = runtime.m_ScratchRows;
+		parents.assign(aliveCount, 0);
 
 		for (u32 row = 0; row < rowCount; ++row)
 		{
@@ -343,21 +344,22 @@ namespace
 			}
 		}
 
+		// The old parent column becomes the u32 scratch, which the next PermuteColumn calls reassign before use.
 		scene.m_Parents.swap(parents);
-		PermuteColumn(scene.m_Names, newRow, aliveCount);
-		PermuteColumn(scene.m_Locals, newRow, aliveCount);
-		PermuteColumn(scene.m_IsVisible, newRow, aliveCount);
-		PermuteColumn(scene.m_ModelInstances, newRow, aliveCount);
-		PermuteColumn(scene.m_SourceNodes, newRow, aliveCount);
-		PermuteColumn(runtime.m_Worlds, newRow, aliveCount);
-		PermuteColumn(runtime.m_Slots, newRow, aliveCount);
-		PermuteColumn(runtime.m_Depths, newRow, aliveCount);
-		PermuteColumn(runtime.m_RenderRows, newRow, aliveCount);
-		PermuteColumn(runtime.m_RenderLinks, newRow, aliveCount);
-		PermuteColumn(runtime.m_LocalDirty, newRow, aliveCount);
-		PermuteColumn(runtime.m_WorldChanged, newRow, aliveCount);
-		PermuteColumn(runtime.m_IsShown, newRow, aliveCount);
-		PermuteColumn(runtime.m_IsSelected, newRow, aliveCount);
+		PermuteColumn(scene.m_Names, runtime.m_ScratchNames, newRow, aliveCount);
+		PermuteColumn(scene.m_Locals, runtime.m_ScratchLocals, newRow, aliveCount);
+		PermuteColumn(scene.m_IsVisible, runtime.m_ScratchBytes, newRow, aliveCount);
+		PermuteColumn(scene.m_ModelInstances, runtime.m_ScratchRows, newRow, aliveCount);
+		PermuteColumn(scene.m_SourceNodes, runtime.m_ScratchRows, newRow, aliveCount);
+		PermuteColumn(runtime.m_Worlds, runtime.m_ScratchWorlds, newRow, aliveCount);
+		PermuteColumn(runtime.m_Slots, runtime.m_ScratchRows, newRow, aliveCount);
+		PermuteColumn(runtime.m_Depths, runtime.m_ScratchRows, newRow, aliveCount);
+		PermuteColumn(runtime.m_RenderRows, runtime.m_ScratchRows, newRow, aliveCount);
+		PermuteColumn(runtime.m_RenderLinks, runtime.m_ScratchRows, newRow, aliveCount);
+		PermuteColumn(runtime.m_LocalDirty, runtime.m_ScratchBytes, newRow, aliveCount);
+		PermuteColumn(runtime.m_WorldChanged, runtime.m_ScratchBytes, newRow, aliveCount);
+		PermuteColumn(runtime.m_IsShown, runtime.m_ScratchBytes, newRow, aliveCount);
+		PermuteColumn(runtime.m_IsSelected, runtime.m_ScratchBytes, newRow, aliveCount);
 		runtime.m_IsDead.assign(aliveCount, 0);
 
 		for (u32 row = 0; row < aliveCount; ++row)
@@ -451,7 +453,9 @@ namespace scene
 
 		// Height of the child's subtree: rows after childRow whose parent is inside the subtree (rows are in level order).
 		const u32 rowCount = static_cast<u32>(scene.m_Parents.size());
-		std::vector<u8> isInSubtree(rowCount, 0);
+		// Scene scratch, not a per-call allocation: a drag in the outliner calls SetParent once per node.
+		std::vector<u8>& isInSubtree = runtime.m_ScratchBytes;
+		isInSubtree.assign(rowCount, 0);
 		isInSubtree[childRow] = 1;
 		u32 height = 0;
 
@@ -601,19 +605,17 @@ namespace scene
 
 		// 2. Stable counting sort by depth over the surviving rows.
 		u32 aliveCount = 0;
-		std::vector<u32> levelStarts = BuildLevelStarts(runtime, rowCount, aliveCount);
-		std::vector<u32> newRow;
-		const bool isIdentity = AssignNewRows(runtime, levelStarts, rowCount, aliveCount, newRow);
+		BuildLevelStarts(runtime, rowCount, aliveCount);
+		const bool isIdentity = AssignNewRows(runtime, rowCount, aliveCount);
 
 		// 3. Move every column to its new row (skipped when nothing moved).
 		if (!isIdentity)
 		{
-			MoveColumnsToNewRows(scene, newRow, rowCount, aliveCount);
+			MoveColumnsToNewRows(scene, runtime.m_ScratchNewRows, rowCount, aliveCount);
 		}
 
-		// 4. Level table.
-		levelStarts.resize(aliveCount == 0 ? 1 : levelStarts.size());
-		runtime.m_LevelStarts = std::move(levelStarts);
+		// 4. Level table: already built above; an empty scene keeps one entry.
+		runtime.m_LevelStarts.resize(aliveCount == 0 ? 1 : runtime.m_LevelStarts.size());
 		runtime.m_DeadCount = 0;
 		runtime.m_IsStructureDirty = false;
 		CountTransformEdit(runtime);

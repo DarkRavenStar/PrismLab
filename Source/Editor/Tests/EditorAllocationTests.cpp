@@ -95,7 +95,15 @@ namespace
 		for (u32 frame = 0; frame < WARM_UP_FRAMES + COUNTED_FRAMES; ++frame)
 		{
 			const f32 step = static_cast<f32>(frame % DRAG_VALUE_COUNT);
+			const u32 revisionBefore = document.Revision();
 			document.SetSocketValue(0, DRAG_START_VALUE + DRAG_STEP_VALUE * step);
+
+			if (frame >= WARM_UP_FRAMES)
+			{
+				// without an edit Update returns at once and the count would be zero for the wrong reason
+				REQUIRE(document.Revision() != revisionBefore);
+			}
+
 			const u64 count = CountAllocations
 			(
 				[&]
@@ -120,6 +128,7 @@ namespace
 		for (u32 frame = 0; frame < WARM_UP_FRAMES + COUNTED_FRAMES; ++frame)
 		{
 			const f32 value = DRAG_START_VALUE + DRAG_STEP_VALUE * static_cast<f32>(frame + 1);
+			const u32 revisionBefore = document.Revision();
 			const u64 count = CountAllocations
 			(
 				[&]
@@ -129,6 +138,7 @@ namespace
 				}
 			);
 
+			REQUIRE(document.Revision() != revisionBefore);
 			most = frame < WARM_UP_FRAMES ? most : std::max(most, count);
 		}
 

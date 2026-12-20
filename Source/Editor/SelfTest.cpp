@@ -37,6 +37,21 @@ namespace
 	constexpr u32 SCENE_PRINCIPLED_NODE = 8;
 	constexpr u32 SCENE_MIX_NODE = 6;
 	constexpr u32 SCENE_OUTPUT_NODE = 10; // Material Output
+	// Color Ramp: feeds input A of the Mix Color node, so deleting Mix Color with a reconnect links the ramp onward
+	constexpr u32 SCENE_COLOR_RAMP_NODE = 4;
+	// The material scene's node list shifts down by one behind a deleted node: Principled BSDF sits here once Mix Color
+	// (the node just before it) is gone.
+	constexpr u32 SCENE_PRINCIPLED_NODE_AFTER_MIX_DELETE = SCENE_PRINCIPLED_NODE - 1;
+	// Cursor travel of the scripted drags, in screen pixels
+	constexpr f32 PAN_DRAG_X_PIXELS = 90.0f;
+	constexpr f32 PAN_DRAG_Y_PIXELS = 45.0f;
+	constexpr f32 NODE_DRAG_X_PIXELS = 60.0f;
+	constexpr f32 NODE_DRAG_Y_PIXELS = 36.0f;
+	constexpr f32 FIELD_DRAG_X_PIXELS = 100.0f;
+	constexpr f32 FINE_FIELD_DRAG_Y_PIXELS = 60.0f; // the fine drag also moves down, to prove it starts no box select
+	// Where the field drags start, as a fraction of the Mix Color card width (see ValueFieldPoint)
+	constexpr f32 MIX_FACTOR_FIELD_FRACTION = 0.75f; // on the factor field, right of its label
+	constexpr f32 FINE_DRAG_FIELD_FRACTION = 0.85f; // further right on the same field
 
 	struct TestContext
 	{
@@ -453,7 +468,7 @@ namespace
 		if (caseFrame == 1)
 		{
 			context.m_Case.m_From = FindEmptyPoint(context);
-			context.m_Case.m_To = context.m_Case.m_From + ui::Vec2{ .x = 90.0f, .y = 45.0f };
+			context.m_Case.m_To = context.m_Case.m_From + ui::Vec2{ .x = PAN_DRAG_X_PIXELS, .y = PAN_DRAG_Y_PIXELS };
 		}
 
 		if (caseFrame >= 1)
@@ -468,8 +483,11 @@ namespace
 		// the mouse moves in screen pixels: a UI scale above 1 makes each one fewer world units
 		const f32 zoom = ui::PixelsPerWorldUnit(canvas.m_View);
 
-		return IsNear(canvas.m_View.m_Pan.x, context.m_Case.m_Pan.x - 90.0f / zoom, 1.0f / zoom + 0.5f) &&
-			IsNear(canvas.m_View.m_Pan.y, context.m_Case.m_Pan.y - 45.0f / zoom, 1.0f / zoom + 0.5f);
+		const f32 tolerance = 1.0f / zoom + 0.5f;
+		const bool isPanXNear = IsNear(canvas.m_View.m_Pan.x, context.m_Case.m_Pan.x - PAN_DRAG_X_PIXELS / zoom, tolerance);
+		const bool isPanYNear = IsNear(canvas.m_View.m_Pan.y, context.m_Case.m_Pan.y - PAN_DRAG_Y_PIXELS / zoom, tolerance);
+
+		return isPanXNear && isPanYNear;
 	}
 
 	void PreMoveNode(TestContext& context, i32 caseFrame)
@@ -482,7 +500,7 @@ namespace
 			context.m_Case.m_PixelsPerWorldUnit = ui::PixelsPerWorldUnit(context.m_Workspace.m_Canvas.m_View);
 
 			context.m_Case.m_From = NodeHeaderPoint(context, SCENE_MIX_NODE);
-			context.m_Case.m_To = context.m_Case.m_From + ui::Vec2{ .x = 60.0f, .y = 36.0f };
+			context.m_Case.m_To = context.m_Case.m_From + ui::Vec2{ .x = NODE_DRAG_X_PIXELS, .y = NODE_DRAG_Y_PIXELS };
 		}
 
 		if (caseFrame >= 1)
@@ -495,8 +513,9 @@ namespace
 	{
 		const ui::Vec2 nodePosition = context.m_Workspace.m_Document->View().m_Nodes[SCENE_MIX_NODE].m_Position;
 		const f32 z = context.m_Case.m_PixelsPerWorldUnit;
-		const bool moved = IsNear(nodePosition.x - context.m_Case.m_NodePosition.x, 60.0f / z, TOLERANCE_PIXELS / z) &&
-			IsNear(nodePosition.y - context.m_Case.m_NodePosition.y, 36.0f / z, TOLERANCE_PIXELS / z);
+		const ui::Vec2 movedBy = nodePosition - context.m_Case.m_NodePosition;
+		const bool moved = IsNear(movedBy.x, NODE_DRAG_X_PIXELS / z, TOLERANCE_PIXELS / z) &&
+			IsNear(movedBy.y, NODE_DRAG_Y_PIXELS / z, TOLERANCE_PIXELS / z);
 
 		const bool oneUndoStep =
 			context.m_Workspace.m_Document->CanUndo() &&
@@ -884,7 +903,7 @@ namespace
 			context.m_Case.m_NodePosition = context.m_Workspace.m_Document->View().m_Nodes[SCENE_MIX_NODE].m_Position;
 			// Starting over a node: the right button pans there too and moves nothing.
 			context.m_Case.m_From = NodeHeaderPoint(context, SCENE_MIX_NODE);
-			context.m_Case.m_To = context.m_Case.m_From + ui::Vec2{ .x = 90.0f, .y = 45.0f };
+			context.m_Case.m_To = context.m_Case.m_From + ui::Vec2{ .x = PAN_DRAG_X_PIXELS, .y = PAN_DRAG_Y_PIXELS };
 		}
 
 		if (caseFrame >= 1)
@@ -1018,8 +1037,8 @@ namespace
 			ZoomViewOnFirstFrame(context, caseFrame);
 			SelectNodes(context, { SCENE_MIX_NODE });
 			context.m_Case.m_NodeCount = NodeCount(context);
-			context.m_Case.m_LinkCount = document.View().m_Frames.size();
-			context.m_Case.m_SelectedCount = static_cast<u32>(LinkCount(context));
+			context.m_Case.m_NodeFrameCount = document.View().m_Frames.size();
+			context.m_Case.m_LinkCount = LinkCount(context);
 			context.m_Case.m_IsStartRight = (document.View().m_Nodes[SCENE_MIX_NODE].m_Flags & ui::NODE_BYPASSED) != 0;
 
 			if constexpr (COMMAND == ContextCommand::DELETE_AND_RECONNECT)
@@ -1031,21 +1050,21 @@ namespace
 					InputSocket(context, SCENE_PRINCIPLED_NODE, 0)
 				);
 
-				context.m_Case.m_SelectedCount = static_cast<u32>(LinkCount(context));
+				context.m_Case.m_LinkCount = LinkCount(context);
 			}
-			context.m_Case.m_Node = ui::INVALID_INDEX;
+			context.m_Case.m_ActiveNode = ui::INVALID_INDEX;
 
 			for (u32 node = 0; node < document.View().m_Nodes.size(); ++node)
 			{
 				if ((document.View().m_Nodes[node].m_Flags & ui::NODE_ACTIVE) != 0)
 				{
-					context.m_Case.m_Node = node;
+					context.m_Case.m_ActiveNode = node;
 				}
 			}
 
 			if constexpr (COMMAND == ContextCommand::PREVIEW)
 			{
-				if (context.m_Case.m_Node == SCENE_MIX_NODE)
+				if (context.m_Case.m_ActiveNode == SCENE_MIX_NODE)
 				{
 					document.SetActiveNode(SCENE_VALUE_NODE);
 				}
@@ -1124,14 +1143,14 @@ namespace
 	bool IsDeleteReconnectDone(TestContext& context, bool hasEffect)
 	{
 		editor::IDocument& document = *context.m_Workspace.m_Document;
-		hasEffect = hasEffect && LinkCount(context) + 2 == context.m_Case.m_SelectedCount &&
+		hasEffect = hasEffect && LinkCount(context) + 2 == context.m_Case.m_LinkCount &&
 			std::string(document.UndoLabel()) == editor::DELETE_AND_RECONNECT_STEP_LABEL;
 
 		if (hasEffect)
 		{
 			const ui::GraphView view = document.View();
-			const u32 destination = InputSocket(context, SCENE_PRINCIPLED_NODE - 1, 0);
-			const u32 source = view.m_Nodes[4].m_FirstSocket;
+			const u32 destination = InputSocket(context, SCENE_PRINCIPLED_NODE_AFTER_MIX_DELETE, 0);
+			const u32 source = view.m_Nodes[SCENE_COLOR_RAMP_NODE].m_FirstSocket;
 			hasEffect = std::any_of
 			(
 				view.m_Links.begin(),
@@ -1201,7 +1220,7 @@ namespace
 		}
 		else if constexpr (COMMAND == ContextCommand::FRAME)
 		{
-			hasEffect = document.View().m_Frames.size() == context.m_Case.m_LinkCount + 1;
+			hasEffect = document.View().m_Frames.size() == context.m_Case.m_NodeFrameCount + 1;
 		}
 		else if constexpr (COMMAND == ContextCommand::PREVIEW)
 		{
@@ -1212,7 +1231,7 @@ namespace
 				document.Undo();
 			}
 
-			if (context.m_Case.m_Node == SCENE_MIX_NODE)
+			if (context.m_Case.m_ActiveNode == SCENE_MIX_NODE)
 			{
 				document.Undo();
 			}
@@ -1265,8 +1284,8 @@ namespace
 
 		if (caseFrame == 1)
 		{
-			RememberMixFactor(context, 0.75f);
-			context.m_Case.m_To = context.m_Case.m_From + ui::Vec2{ .x = 100.0f, .y = 0.0f };
+			RememberMixFactor(context, MIX_FACTOR_FIELD_FRACTION);
+			context.m_Case.m_To = context.m_Case.m_From + ui::Vec2{ .x = FIELD_DRAG_X_PIXELS, .y = 0.0f };
 		}
 
 		if (caseFrame >= 1)
@@ -1297,7 +1316,7 @@ namespace
 
 	bool PostFieldDrag(TestContext& context)
 	{
-		return IsOneFieldDrag(context, 100.0f * 0.005f);
+		return IsOneFieldDrag(context, FIELD_DRAG_X_PIXELS * 0.005f);
 	}
 
 	// Shift held, and a drag that also moves down: finer steps, no box select.
@@ -1307,8 +1326,8 @@ namespace
 
 		if (caseFrame == 1)
 		{
-			RememberMixFactor(context, 0.85f);
-			context.m_Case.m_To = context.m_Case.m_From + ui::Vec2{ .x = 100.0f, .y = 60.0f };
+			RememberMixFactor(context, FINE_DRAG_FIELD_FRACTION);
+			context.m_Case.m_To = context.m_Case.m_From + ui::Vec2{ .x = FIELD_DRAG_X_PIXELS, .y = FINE_FIELD_DRAG_Y_PIXELS };
 			context.m_Workspace.m_Canvas.m_IsNodeSelected.Set(SCENE_PRINCIPLED_NODE);
 			context.m_Io.AddKeyEvent(ImGuiMod_Shift, true);
 		}
@@ -1835,7 +1854,7 @@ namespace
 
 		if (caseFrame == 3)
 		{
-			context.m_Case.m_From = ValueFieldPoint(context, SCENE_MIX_NODE, 0, 0.75f);
+			context.m_Case.m_From = ValueFieldPoint(context, SCENE_MIX_NODE, 0, MIX_FACTOR_FIELD_FRACTION);
 		}
 
 		if (caseFrame >= 3 && caseFrame < 6)
@@ -2469,19 +2488,19 @@ namespace
 		if (caseFrame == 5)
 		{
 			const editor::ResetButtonRect* button = FindResetButton(context, context.m_Case.m_Socket);
-			context.m_Case.m_WorldPoint =
+			context.m_Case.m_ScreenPoint =
 				button ? ui::Vec2{ .x = button->m_Rect.min.x - 30.0f,
 					.y = ui::RectCenter(button->m_Rect).y } : ui::Vec2{};
 		}
 
 		if (caseFrame >= 5 && caseFrame < 8)
 		{
-			Click(context, caseFrame - 5, ImGuiMouseButton_Left, context.m_Case.m_WorldPoint);
+			Click(context, caseFrame - 5, ImGuiMouseButton_Left, context.m_Case.m_ScreenPoint);
 		}
 
 		if (caseFrame >= 8 && caseFrame < 11)
 		{
-			Click(context, caseFrame - 8, ImGuiMouseButton_Left, context.m_Case.m_WorldPoint);
+			Click(context, caseFrame - 8, ImGuiMouseButton_Left, context.m_Case.m_ScreenPoint);
 		}
 
 		if (caseFrame == 14)
@@ -3190,7 +3209,7 @@ namespace
 
 		if (panel.m_Registry == nullptr)
 		{
-			context.m_Case.m_LinkCount = 0;
+			context.m_Case.m_IsRoundTripEqual = false;
 
 			return;
 		}
@@ -3199,15 +3218,13 @@ namespace
 		scene::SceneTables loaded;
 		const scene::SceneCheck result = scene::SceneFromJSON(loaded, text, *panel.m_Registry);
 		scene::UpdateTransformsSerial(loaded);
-		context.m_Case.m_LinkCount = !text.empty() && result.m_IsValid && scene::NodeCount(loaded) == nodeCount &&
-				scene::SceneChecksum(loaded) == checksum
-			? 1
-			: 0;
+		context.m_Case.m_IsRoundTripEqual = !text.empty() && result.m_IsValid && scene::NodeCount(loaded) == nodeCount &&
+			scene::SceneChecksum(loaded) == checksum;
 	}
 
 	bool PostOutlinerJSON(TestContext& context)
 	{
-		return context.m_Case.m_LinkCount == 1;
+		return context.m_Case.m_IsRoundTripEqual;
 	}
 
 	// Open the search through its shortcut, filter it, and add the matching node with Enter.
@@ -3416,7 +3433,7 @@ namespace
 		if (caseFrame == 0)
 		{
 			context.m_Case.m_NodeCount = NodeCount(context);
-			context.m_Case.m_LinkCount = document.View().m_Frames.size();
+			context.m_Case.m_NodeFrameCount = document.View().m_Frames.size();
 			context.m_Case.m_IsStartRight = workspace.m_CanvasOptions.m_ShowMinimap;
 			SelectNodes(context, { SCENE_MIX_NODE });
 
@@ -3435,14 +3452,14 @@ namespace
 			}
 			if constexpr (CASE == PaletteCase::EARLIER || CASE == PaletteCase::LATER)
 			{
-				context.m_Case.m_Node = document.History()->m_Current;
+				context.m_Case.m_HistoryStartStep = document.History()->m_Current;
 				document.AddNode(0, { .x = 800.0f, .y = 800.0f });
 
 				if constexpr (CASE == PaletteCase::LATER)
 				{
 					document.Undo();
 				}
-				context.m_Case.m_Socket = document.History()->m_Current;
+				context.m_Case.m_HistoryCommandStep = document.History()->m_Current;
 			}
 			if constexpr (CASE == PaletteCase::COPY || CASE == PaletteCase::CUT || CASE == PaletteCase::PASTE)
 			{
@@ -3463,7 +3480,7 @@ namespace
 					InputSocket(context, SCENE_PRINCIPLED_NODE, 0)
 				);
 
-				context.m_Case.m_SelectedCount = static_cast<u32>(LinkCount(context));
+				context.m_Case.m_LinkCount = LinkCount(context);
 			}
 			if constexpr (CASE == PaletteCase::PASTE)
 			{
@@ -3556,7 +3573,7 @@ namespace
 		}
 		if constexpr (CASE == PaletteCase::FRAME)
 		{
-			hasEffect = document.View().m_Frames.size() == context.m_Case.m_LinkCount + 1 && document.CanUndo();
+			hasEffect = document.View().m_Frames.size() == context.m_Case.m_NodeFrameCount + 1 && document.CanUndo();
 
 			if (hasEffect)
 			{
@@ -3588,12 +3605,12 @@ namespace
 
 		if constexpr (CASE == PaletteCase::EARLIER || CASE == PaletteCase::LATER)
 		{
-			const u32 expectedStep = CASE == PaletteCase::EARLIER ? context.m_Case.m_Socket - 1 :
-				context.m_Case.m_Socket + 1;
+			const u32 commandStep = context.m_Case.m_HistoryCommandStep;
+			const u32 expectedStep = CASE == PaletteCase::EARLIER ? commandStep - 1 : commandStep + 1;
 			hasEffect = document.History()->m_Current == expectedStep;
 
 			// The step the case started from must still exist; a refused jump leaves the document elsewhere, so the case fails.
-			const bool hasJumped = document.JumpToStep(context.m_Case.m_Node);
+			const bool hasJumped = document.JumpToStep(context.m_Case.m_HistoryStartStep);
 			hasEffect = hasEffect && hasJumped;
 		}
 		if constexpr (CASE == PaletteCase::DELETE_RECONNECT || CASE == PaletteCase::CUT)
@@ -3699,7 +3716,7 @@ namespace
 		if (caseFrame == 0)
 		{
 			context.m_Case.m_NodeCount = NodeCount(context);
-			context.m_Case.m_LinkCount = document.View().m_Frames.size();
+			context.m_Case.m_NodeFrameCount = document.View().m_Frames.size();
 			SelectNodes(context, { SCENE_MIX_NODE });
 
 			if constexpr (CASE == PaletteCase::BYPASS)
@@ -3958,7 +3975,7 @@ namespace
 			workspace.m_Document->MarkSaved();
 			editor::StopTour(workspace.m_Tour);
 			context.m_Case.m_NodeCount = NodeCount(context);
-			context.m_Case.m_SelectedCount = workspace.m_DocumentSerial;
+			context.m_Case.m_DocumentSerial = workspace.m_DocumentSerial;
 
 			if constexpr (CASE == CommandCase::FIT_ALL || CASE == CommandCase::FIT_SELECTION)
 			{
@@ -4061,7 +4078,7 @@ namespace
 			return false;
 		}
 
-		if (context.m_Workspace.m_DocumentSerial == context.m_Case.m_SelectedCount)
+		if (context.m_Workspace.m_DocumentSerial == context.m_Case.m_DocumentSerial)
 		{
 			return false;
 		}
@@ -4102,7 +4119,7 @@ namespace
 		{
 			// the tour runs on a fresh document of its own, and its file is named; stop it so later cases are unaffected
 			hasEffect = workspace.m_Tour.m_Status == editor::TourStatus::RUNNING && !workspace.m_Tour.m_File.m_Name.empty() &&
-				workspace.m_DocumentSerial != context.m_Case.m_SelectedCount;
+				workspace.m_DocumentSerial != context.m_Case.m_DocumentSerial;
 
 			editor::StopTour(workspace.m_Tour);
 		}

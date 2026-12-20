@@ -31,6 +31,9 @@ namespace
 	constexpr u32 COPIES_PER_PICTURE = 3;
 	constexpr u32 TEST_WORKER_COUNT = 4;
 	constexpr u8 HALF_ALPHA = 128;
+	// The pixel read back from every written file: its green and blue channels hold its own x and y (see MakePicture).
+	constexpr int PROBE_X = 7;
+	constexpr int PROBE_Y = 5;
 
 	// A picture whose red channel names it (picture index) and whose alpha is not opaque (the writer drops it).
 	SDL_Surface* MakePicture(u32 index)
@@ -98,10 +101,10 @@ namespace
 			REQUIRE(rgba != nullptr);
 			CHECK(rgba->w == PICTURE_WIDTH);
 			CHECK(rgba->h == PICTURE_HEIGHT);
-			const u8* pixel = static_cast<const u8*>(rgba->pixels) + 5 * rgba->pitch + 7 * 4;
+			const u8* pixel = static_cast<const u8*>(rgba->pixels) + PROBE_Y * rgba->pitch + PROBE_X * 4;
 			CHECK(pixel[0] == static_cast<u8>((number - 1) / COPIES_PER_PICTURE));
-			CHECK(pixel[1] == 7);
-			CHECK(pixel[2] == 5);
+			CHECK(pixel[1] == PROBE_X);
+			CHECK(pixel[2] == PROBE_Y);
 			CHECK(pixel[3] == 255); // the alpha is dropped, as in a screenshot
 			SDL_DestroySurface(rgba);
 		}
@@ -128,7 +131,9 @@ TEST_CASE("frame sequence: a file that cannot be written fails the sequence")
 	jobs::JobSystem system(TEST_WORKER_COUNT);
 	editor::FrameSequenceWriter writer;
 	editor::InitializeFrameSequenceWriter(writer, &system);
-	const std::string prefix = (std::filesystem::temp_directory_path() / "prismlab_no_such_folder" / "sub" / "frame_").string();
+	const std::filesystem::path missingFolder = std::filesystem::temp_directory_path() / "prismlab_no_such_folder";
+	REQUIRE_FALSE(std::filesystem::exists(missingFolder));
+	const std::string prefix = (missingFolder / "sub" / "frame_").string();
 
 	for (u32 picture = 0; picture < PICTURE_COUNT; ++picture)
 	{

@@ -30,6 +30,10 @@ namespace
 	constexpr u32 FUZZ_BITS_PER_BYTE = 8;
 	constexpr u32 TREE_DEPTH_BEYOND_LIMIT = 300;
 	constexpr u64 HUGE_ELEMENT_COUNT = 1ull << 40;
+	// Byte offsets of the header fields the tests write by hand (Docs/Modules/Reflect.md: a 32-byte header).
+	constexpr size_t HEADER_OFFSET_FORMAT_VERSION = 4;
+	constexpr size_t HEADER_OFFSET_SCHEMA_BYTES = 12;
+	constexpr size_t HEADER_OFFSET_PAYLOAD_BYTES = 24;
 
 	reflect::Registry& TestRegistry()
 	{
@@ -192,9 +196,9 @@ namespace
 		const u32 schemaBytes = static_cast<u32>(schema.size());
 		const u64 payloadBytes = payload.size();
 		std::memcpy(bytes.data(), &magic, sizeof(magic));
-		std::memcpy(bytes.data() + 4, &formatVersion, sizeof(formatVersion));
-		std::memcpy(bytes.data() + 12, &schemaBytes, sizeof(schemaBytes));
-		std::memcpy(bytes.data() + 24, &payloadBytes, sizeof(payloadBytes));
+		std::memcpy(bytes.data() + HEADER_OFFSET_FORMAT_VERSION, &formatVersion, sizeof(formatVersion));
+		std::memcpy(bytes.data() + HEADER_OFFSET_SCHEMA_BYTES, &schemaBytes, sizeof(schemaBytes));
+		std::memcpy(bytes.data() + HEADER_OFFSET_PAYLOAD_BYTES, &payloadBytes, sizeof(payloadBytes));
 		bytes.insert(bytes.end(), schema.begin(), schema.end());
 		bytes.insert(bytes.end(), payload.begin(), payload.end());
 
@@ -844,7 +848,7 @@ TEST_CASE("binary: corrupt input ends in a status, never a crash")
 	SUBCASE("a newer container layout")
 	{
 		std::vector<u8> changed = good;
-		changed[4] = static_cast<u8>(reflect::BINARY_FORMAT_VERSION + 1);
+		changed[HEADER_OFFSET_FORMAT_VERSION] = static_cast<u8>(reflect::BINARY_FORMAT_VERSION + 1);
 		reflect_test::scene::Scene readBack;
 		CHECK(FromBytes(changed, readBack) == reflect::BinaryStatus::UNSUPPORTED_FORMAT_VERSION);
 	}

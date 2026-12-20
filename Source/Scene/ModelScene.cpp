@@ -53,9 +53,16 @@ namespace
 	}
 
 	// Left-out nodes (past the depth limit, or under one) have a null handle; the import would otherwise look complete.
-	void WarnAboutLeftOutNodes(const render::ModelAsset& model, const std::vector<scene::NodeHandle>& nodeHandles)
+	// The extra primitive nodes of a node have no entry in `nodeHandles`, so the caller counts them: the ones whose
+	// creation failed, and the ones never attempted because their node was left out.
+	void WarnAboutLeftOutNodes(
+		const render::ModelAsset& model,
+		const std::vector<scene::NodeHandle>& nodeHandles,
+		u32 extraNodeCount,
+		u32 leftOutExtraNodeCount
+	)
 	{
-		u32 leftOutCount = 0;
+		u32 leftOutCount = leftOutExtraNodeCount;
 
 		for (const scene::NodeHandle& nodeHandle : nodeHandles)
 		{
@@ -69,8 +76,36 @@ namespace
 				"model '%s': %u of %u nodes are deeper than the scene's hierarchy limit of %u and were left out",
 				model.m_Name.c_str(),
 				leftOutCount,
-				static_cast<u32>(nodeHandles.size()),
+				static_cast<u32>(nodeHandles.size()) + extraNodeCount,
 				scene::MAX_HIERARCHY_DEPTH
+			);
+		}
+	}
+
+	// A model without a node tree (a built-in one): a root with one child per instance.
+	void FillSceneFromInstancesOnly(scene::SceneTables& scene, const render::ModelAsset& model)
+	{
+		const scene::NodeHandle root = scene::CreateNode
+		(
+			scene,
+			{
+				.m_Parent = {},
+				.m_Name = model.m_Name.empty() ? "Model" : model.m_Name,
+				.m_Local = {},
+			}
+		);
+
+		for (u32 i = 0; i < model.m_Instances.size(); ++i)
+		{
+			scene::CreateNode
+			(
+				scene,
+				{
+					.m_Parent = root,
+					.m_Name = "Instance " + std::to_string(i),
+					.m_Local = LocalFromAffine(model.m_Instances[i].m_WorldFromLocal),
+					.m_ModelInstance = i,
+				}
 			);
 		}
 	}
@@ -82,32 +117,13 @@ namespace scene
 	{
 		const u32 firstRow = static_cast<u32>(scene.m_Parents.size());
 		std::vector<NodeHandle> nodeHandles(model.m_Nodes.size());
+		// Extra primitive nodes (a node carrying several instances): all of them, and the ones the depth limit dropped.
+		u32 extraNodeCount = 0;
+		u32 leftOutExtraNodeCount = 0;
 
 		if (model.m_Nodes.empty())
 		{
-			const NodeHandle root = CreateNode
-			(
-				scene,
-				{
-					.m_Parent = {},
-					.m_Name = model.m_Name.empty() ? "Model" : model.m_Name,
-					.m_Local = {},
-				}
-			);
-
-			for (u32 i = 0; i < model.m_Instances.size(); ++i)
-			{
-				CreateNode
-				(
-					scene,
-					{
-						.m_Parent = root,
-						.m_Name = "Instance " + std::to_string(i),
-						.m_Local = LocalFromAffine(model.m_Instances[i].m_WorldFromLocal),
-						.m_ModelInstance = i,
-					}
-				);
-			}
+			FillSceneFromInstancesOnly(scene, model);
 		}
 		else
 		{
@@ -129,10 +145,13 @@ namespace scene
 				const render::ModelNode& source = model.m_Nodes[n];
 				const std::vector<u32>& carried = instancesOfNode[n];
 				const bool hasParent = source.m_Parent != render::NO_MODEL_INDEX;
+				const u32 extraOfNode = carried.empty() ? 0u : static_cast<u32>(carried.size()) - 1u;
+				extraNodeCount += extraOfNode;
 
 				// A node under a left out one is left out too: with a null parent it would become a root.
 				if (hasParent && nodeHandles[source.m_Parent].m_Generation == 0)
 				{
+					leftOutExtraNodeCount += extraOfNode;
 					continue;
 				}
 
@@ -146,12 +165,14 @@ namespace scene
 
 				if (nodeHandles[n].m_Generation == 0) // past the depth limit
 				{
+					leftOutExtraNodeCount += extraOfNode;
 					continue;
 				}
 
 				for (size_t k = 1; k < carried.size(); ++k)
 				{
-					CreateNode
+					// The node may sit on the last allowed level, so its child can be refused: count that.
+					const NodeHandle extra = CreateNode
 					(
 						scene,
 						{
@@ -162,11 +183,13 @@ namespace scene
 							.m_SourceNode = n,
 						}
 					);
+
+					leftOutExtraNodeCount += extra.m_Generation == 0 ? 1u : 0u;
 				}
 			}
 		}
 
-		WarnAboutLeftOutNodes(model, nodeHandles);
+		WarnAboutLeftOutNodes(model, nodeHandles, extraNodeCount, leftOutExtraNodeCount);
 
 		if (handles != nullptr)
 		{

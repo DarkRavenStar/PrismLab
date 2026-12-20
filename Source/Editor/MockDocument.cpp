@@ -8,6 +8,7 @@
 #include <span>
 #include <string>
 
+#include "Editor/DocumentEditConstants.h"
 #include "UI/Canvas.h"
 #include "Undo/UndoRows.h"
 
@@ -102,11 +103,26 @@ namespace
 		}
 
 		// True when a link from `outputSocket` to `inputSocket` closes a cycle: the node of the input is the node of the output,
-		// or leads to it already. Both sockets belong to nodes of the view.
+		// or leads to it already. A socket that is out of range or that no node row owns (a damaged document) cannot take part in
+		// a link, so it counts as closing a cycle: the link is refused instead of indexing the adjacency with a missing node.
 		bool ClosesCycle(u32 outputSocket, u32 inputSocket)
 		{
+			const u32 socketCount = static_cast<u32>(m_SocketNodes.size());
+			const bool areSocketsInRange = outputSocket < socketCount && inputSocket < socketCount;
+
+			if (!areSocketsInRange)
+			{
+				return true;
+			}
+
 			const u32 target = m_SocketNodes[outputSocket];
 			const u32 start = m_SocketNodes[inputSocket];
+			const bool areNodesKnown = target != ui::INVALID_INDEX && start != ui::INVALID_INDEX;
+
+			if (!areNodesKnown)
+			{
+				return true;
+			}
 
 			// a node that feeds nothing (a freshly pasted node, usually) reaches only itself: no traversal
 			if (m_Downstream[start].empty())
@@ -154,7 +170,8 @@ namespace
 			return m_InputSources[inputSocket] != ui::INVALID_INDEX;
 		}
 
-		// Records a link from `outputSocket` to `inputSocket` in place of the one that fed the input.
+		// Records a link from `outputSocket` to `inputSocket` in place of the one that fed the input. Only for a pair ClosesCycle
+		// answered false for, which also means both sockets are in range and owned by a node.
 		void ReplaceLink(u32 outputSocket, u32 inputSocket)
 		{
 			const u32 oldSource = m_InputSources[inputSocket];
@@ -220,12 +237,6 @@ namespace
 			std::span<const T>(after)
 		);
 	}
-
-	constexpr f32 FRAME_PADDING = 28.0f;
-	// Coalesce keys of drags (equal keys on consecutive edits merge into one undo step); the low bits are the row.
-	constexpr u64 COALESCE_NODE_WIDTH = 1ull << 40;
-	constexpr u64 COALESCE_SOCKET_VALUE = 2ull << 40;
-	constexpr u64 COALESCE_SOCKET_COLOR = 3ull << 40;
 } // namespace
 
 namespace editor
@@ -973,6 +984,6 @@ namespace editor
 		const EditScope edit(*this, "Frame");
 		bounds = ui::ExpandRect(bounds, FRAME_PADDING);
 		bounds.min.y -= ui::FRAME_HEADER_HEIGHT;
-		AddFrame(title, bounds.min, ui::RectSize(bounds), static_cast<u8>(m_Rows.m_Frames.size() % 3));
+		AddFrame(title, bounds.min, ui::RectSize(bounds), NextFrameNestingDepth(m_Rows.m_Frames.size()));
 	}
 } // namespace editor

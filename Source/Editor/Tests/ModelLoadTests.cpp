@@ -21,6 +21,8 @@ namespace
 
 	// The longest a test waits for a job thread before it fails instead of hanging until the test timeout.
 	constexpr std::chrono::seconds GATE_WAIT_LIMIT{ 10 };
+	// The longest a test polls UpdateModelLoad for a load to end.
+	constexpr std::chrono::seconds UPDATE_WAIT_LIMIT{ 5 };
 
 	bool GatedImport(const char*, render::ModelAsset&, render::GLTFReport&, void* userData)
 	{
@@ -55,7 +57,7 @@ namespace
 
 	void UpdateUntilTerminal(editor::ModelLoad& load, jobs::JobSystem& system)
 	{
-		const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+		const auto deadline = std::chrono::steady_clock::now() + UPDATE_WAIT_LIMIT;
 
 		while (load.m_Stage != editor::ModelLoadStage::READY &&
 			load.m_Stage != editor::ModelLoadStage::FAILED &&

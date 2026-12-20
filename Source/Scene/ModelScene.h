@@ -48,6 +48,9 @@ namespace scene
 
 	// After UpdateTransforms: a shown node with an instance link and no render row gets one (AddInstance); a node whose world matrix
 	// changed gets SetTransform; a node that became hidden or was destroyed gives its row back (RemoveInstance).
+	// This is the tested reference path of the scene-to-InstanceTable link (docs and tests use it); the editor draws through
+	// ExportInstanceWorlds instead. It reads m_WorldChanged, which every UpdateTransforms pass rewrites, so call it after each
+	// pass: a pass whose moves were not extracted before the next pass is lost until the node is edited again.
 	ExtractStats ExtractToInstances
 	(
 		SceneTables& scene,

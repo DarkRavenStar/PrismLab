@@ -147,6 +147,7 @@ TEST_CASE("FrameGraphPanelLinksMatchWriterReaderScan")
 
 	editor::SetFrameGraph(panel, editor::MakeDemoFrameGraph(), false);
 	CheckLinksMatchScan(panel);
+	CHECK(!panel.m_Links.empty());
 }
 
 TEST_CASE("FrameGraphPanelSocketNamesAreInternedAndShaped")

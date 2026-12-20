@@ -39,6 +39,8 @@
 namespace
 {
 	constexpr u32 TEST_INTERVAL_SECONDS = 30;
+	// the time of one frame that reaches the autosave interval
+	constexpr f32 INTERVAL_REACHED_SECONDS = static_cast<f32>(TEST_INTERVAL_SECONDS);
 
 	const reflect::Registry& FileTestRegistry()
 	{
@@ -558,7 +560,7 @@ TEST_CASE("AnAutosaveLeavesTheDocumentAndItsFileAloneAndGoesWithTheNextSave")
 	editor::EnableAutosave(*workspace, folder.m_Path.c_str(), 7);
 	workspace->m_AutosaveIntervalSeconds = TEST_INTERVAL_SECONDS;
 	MoveFirstNode(*workspace);
-	editor::UpdateAutosave(*workspace, 30.0f);
+	editor::UpdateAutosave(*workspace, INTERVAL_REACHED_SECONDS);
 	const std::string autosavePath = workspace->m_Autosave.m_WrittenPath;
 	REQUIRE(!autosavePath.empty());
 	CHECK(autosavePath != path);
@@ -609,7 +611,7 @@ TEST_CASE("ALaterRunWritesBesideTheAutosaveFileOfAnEarlierRun")
 	editor::EnableAutosave(*earlier, folder.m_Path.c_str(), 0);
 	earlier->m_AutosaveIntervalSeconds = TEST_INTERVAL_SECONDS;
 	MoveFirstNode(*earlier);
-	editor::UpdateAutosave(*earlier, 30.0f);
+	editor::UpdateAutosave(*earlier, INTERVAL_REACHED_SECONDS);
 	const std::string earlierPath = earlier->m_Autosave.m_WrittenPath;
 	std::string earlierText;
 	REQUIRE(platform::ReadWholeFile(earlierPath.c_str(), earlierText) == platform::PlatformStatus::OK);
@@ -619,7 +621,7 @@ TEST_CASE("ALaterRunWritesBesideTheAutosaveFileOfAnEarlierRun")
 	later->m_AutosaveIntervalSeconds = TEST_INTERVAL_SECONDS;
 	MoveFirstNode(*later);
 	MoveFirstNode(*later);
-	editor::UpdateAutosave(*later, 30.0f);
+	editor::UpdateAutosave(*later, INTERVAL_REACHED_SECONDS);
 	const std::string laterPath = later->m_Autosave.m_WrittenPath;
 	REQUIRE(!laterPath.empty());
 	CHECK(laterPath != earlierPath);
@@ -630,7 +632,7 @@ TEST_CASE("ALaterRunWritesBesideTheAutosaveFileOfAnEarlierRun")
 
 	// The next autosave of the later run goes to its own file again.
 	MoveFirstNode(*later);
-	editor::UpdateAutosave(*later, 30.0f);
+	editor::UpdateAutosave(*later, INTERVAL_REACHED_SECONDS);
 	CHECK(later->m_Autosave.m_WrittenPath == laterPath);
 }
 
@@ -640,11 +642,11 @@ TEST_CASE("ScriptedRunsAndRunsWithoutAFolderWriteNoAutosave")
 	const std::unique_ptr<editor::Workspace> workspace = MakeFileWorkspace();
 	workspace->m_AutosaveIntervalSeconds = TEST_INTERVAL_SECONDS;
 	MoveFirstNode(*workspace);
-	editor::UpdateAutosave(*workspace, 30.0f); // no folder named
+	editor::UpdateAutosave(*workspace, INTERVAL_REACHED_SECONDS); // no folder named
 	CHECK(workspace->m_Autosave.m_WrittenPath.empty());
 	editor::EnableAutosave(*workspace, folder.m_Path.c_str(), 7);
 	workspace->m_Options.m_IsScripted = true;
-	editor::UpdateAutosave(*workspace, 30.0f);
+	editor::UpdateAutosave(*workspace, INTERVAL_REACHED_SECONDS);
 	CHECK(workspace->m_Autosave.m_WrittenPath.empty());
 	CHECK(std::filesystem::is_empty(folder.m_Path));
 }

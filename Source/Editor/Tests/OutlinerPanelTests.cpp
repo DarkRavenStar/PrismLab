@@ -27,7 +27,6 @@ namespace
 	constexpr f32 WINDOW_SIZE = 600.0f;
 	// pixels from the left edge of a row to its open / close arrow
 	constexpr f32 ARROW_OFFSET = 6.0f;
-	constexpr f32 VISIBILITY_COLUMN = 28.0f; // VISIBILITY_COLUMN_WIDTH of OutlinerPanel.cpp
 	// longer than the double-click time: two clicks stay two clicks
 	constexpr f32 SECONDS_PER_FRAME = 1.0f;
 	// in the value column of the inspector, right of the labels
@@ -173,11 +172,13 @@ TEST_CASE("OutlinerVisibilityCheckboxTakesTheClick")
 
 	REQUIRE(panel.m_RowRects.size() == 1);
 
-	// The panel draws the checkbox VISIBILITY_COLUMN and one scrollbar width left of the tree window's right edge.
+	// The panel draws the checkbox OUTLINER_VISIBILITY_COLUMN_WIDTH and one scrollbar width left of the tree window's right
+	// edge.
 	const editor::OutlinerRowRect rect = panel.m_RowRects.front();
 	const ImGuiStyle& style = ImGui::GetStyle();
 	const f32 checkboxHalfSize = (ImGui::GetFontSize() + style.FramePadding.y * 2.0f) * 0.5f;
-	const f32 checkboxLeft = rect.m_MaxX + style.WindowPadding.x - VISIBILITY_COLUMN - style.ScrollbarSize;
+	const f32 checkboxLeft =
+		rect.m_MaxX + style.WindowPadding.x - editor::OUTLINER_VISIBILITY_COLUMN_WIDTH - style.ScrollbarSize;
 	ClickAt(panel, ImVec2(checkboxLeft + checkboxHalfSize, (rect.m_MinY + rect.m_MaxY) * 0.5f));
 
 	scene::NodeRecord record;
@@ -422,6 +423,16 @@ TEST_CASE("OutlinerRefusesToTruncateALongUtf8Name")
 	scene::NodeRecord record;
 	REQUIRE(scene::FindNodeRecord(panel.m_Scene, node, record));
 	CHECK(record.m_Name == name);
+}
+
+TEST_CASE("OutlinerRenamesANameThatFillsTheRenameBufferExactly")
+{
+	editor::OutlinerPanel panel;
+	const std::string name(sizeof(panel.m_RenameBuffer) - 1, 'a');
+	const scene::NodeHandle node = editor::OutlinerAddNode(panel, {}, name);
+	editor::OutlinerBeginRename(panel, node);
+	CHECK(panel.m_Renaming == node);
+	CHECK(std::string(panel.m_RenameBuffer) == name);
 }
 
 // The panel writes back the local transform and the visibility only, so the links to the model have no editor.

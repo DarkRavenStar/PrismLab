@@ -1,7 +1,10 @@
 // Source/Editor/EditorArguments.cpp
 
 #include <algorithm>
+#include <charconv>
 #include <cstdio>
+#include <string>
+#include <system_error>
 
 #include "Editor/AppOptions.h"
 #include "Editor/EditorGPU.h"
@@ -15,6 +18,51 @@ namespace
 	// Largest --size width or height in pixels: the common GPU texture limit, so a typo cannot ask for a multi-gigabyte window or
 	// screenshot surface before SDL_CreateWindow.
 	constexpr int MAX_WINDOW_DIMENSION = 16384;
+
+	// Reads one decimal number at `cursor` and moves `cursor` past it. False when there is no number or it does not fit an int;
+	// from_chars reports that instead of the undefined behaviour sscanf has for an overflowing %d.
+	bool ReadWindowDimension(const char*& cursor, const char* end, int& value)
+	{
+		const std::from_chars_result result = std::from_chars(cursor, end, value);
+
+		if (result.ec != std::errc())
+		{
+			return false;
+		}
+
+		cursor = result.ptr;
+
+		return true;
+	}
+
+	// "WIDTHxHEIGHT" with nothing before or after it. False when the text has another shape or a number does not fit an int;
+	// the range of the numbers is checked by the caller.
+	bool ParseWindowSizeText(const std::string& text, int& width, int& height)
+	{
+		const char* cursor = text.data();
+		const char* const end = cursor + text.size();
+
+		if (!ReadWindowDimension(cursor, end, width))
+		{
+			return false;
+		}
+
+		const bool hasSeparator = cursor != end && *cursor == 'x';
+
+		if (!hasSeparator)
+		{
+			return false;
+		}
+
+		++cursor;
+
+		if (!ReadWindowDimension(cursor, end, height))
+		{
+			return false;
+		}
+
+		return cursor == end;
+	}
 
 	// The pre-reflection spellings of the flags (Tools/SceneScreenshots.py, Tools/Check.py and the Android launcher use them).
 	const reflect::CommandLineAlias COMMAND_LINE_ALIASES[] =
@@ -110,14 +158,11 @@ namespace editor_host
 
 		if (!storage.m_Size.empty())
 		{
-			char trailing = '\0'; // anything after the height makes the third conversion succeed
-			const int fieldCount =
-				std::sscanf(storage.m_Size.c_str(), "%dx%d%c", &options.m_Width, &options.m_Height, &trailing);
-
+			const bool isSizeParsed = ParseWindowSizeText(storage.m_Size, options.m_Width, options.m_Height);
 			const bool isSizeInRange = options.m_Width > 0 && options.m_Width <= MAX_WINDOW_DIMENSION && options.m_Height > 0 &&
 				options.m_Height <= MAX_WINDOW_DIMENSION;
 
-			if (fieldCount != 2 || !isSizeInRange)
+			if (!isSizeParsed || !isSizeInRange)
 			{
 				const char* const sizeText = storage.m_Size.c_str();
 				std::fprintf

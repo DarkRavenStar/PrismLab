@@ -130,6 +130,8 @@ namespace graph
 		TopologicalOrderCache m_TopologicalOrderCache;
 		u32 m_VisitEpoch = 0;
 		std::vector<u32> m_DepthFirstStack; // scratch for the cycle check
+		// scratch for the record bytes of AddNode and RemoveNode (the history copies them); empty between edits, capacity kept
+		std::vector<u8> m_NodePayloadScratch;
 	};
 
 	// ---- Life time -----------------------------------------------------------------------------------------------------

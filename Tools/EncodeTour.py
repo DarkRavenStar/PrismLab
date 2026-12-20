@@ -31,10 +31,27 @@ def main():
             "1",
             "-i",
             args.prefix.replace("%", "%%") + "%06d.png",
+            # yuv420p keeps the file playable everywhere but stores colour at half resolution, which softens thin
+            # coloured text: convert with the accurate chroma filter and tag the matrix, so the softening is only the
+            # unavoidable subsampling and the colours do not shift in a player that guesses another matrix
+            "-vf",
+            "scale=out_color_matrix=bt709:out_range=tv:flags=lanczos+accurate_rnd+full_chroma_int",
             "-c:v",
             "libx264",
             "-pix_fmt",
             "yuv420p",
+            "-crf",
+            "14",
+            "-preset",
+            "slow",
+            "-colorspace",
+            "bt709",
+            "-color_primaries",
+            "bt709",
+            "-color_trc",
+            "bt709",
+            "-color_range",
+            "tv",
             args.output,
         ]
     )

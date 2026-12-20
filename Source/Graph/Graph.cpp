@@ -375,7 +375,12 @@ namespace
 	}
 
 	// False, with nothing written, when the record names no live node or no retired socket slot of that node.
-	[[nodiscard]] bool ReviveSocket(graph::Graph& graph, const graph::SocketRecord& record)
+	// `knownTail` is the node's current last socket when the caller revives a run of sockets in order (see WriteSocket).
+	[[nodiscard]] bool ReviveSocket(
+		graph::Graph& graph,
+		const graph::SocketRecord& record,
+		u32 knownTail = graph::INVALID_SLOT_INDEX
+	)
 	{
 		const bool isNodeValid = core::IsHandleValid(graph.m_Nodes.m_Pool, record.m_Node);
 
@@ -398,7 +403,7 @@ namespace
 			return false;
 		}
 
-		WriteSocket(graph, record);
+		WriteSocket(graph, record, knownTail);
 
 		return true;
 	}
@@ -468,11 +473,15 @@ namespace
 		graph.m_Nodes.m_Parameter[nodeRecord.m_Node.m_Index] = nodeRecord.m_Parameter;
 		graph.m_Nodes.m_FirstSocket[nodeRecord.m_Node.m_Index] = graph::INVALID_SLOT_INDEX;
 
+		// the sockets come back in their old order, so each is appended after the previous one without a list walk
+		u32 tailSocket = graph::INVALID_SLOT_INDEX;
+
 		for (const graph::SocketRecord& socket : socketRecords)
 		{
-			const bool isSocketRevived = ReviveSocket(graph, socket);
+			const bool isSocketRevived = ReviveSocket(graph, socket, tailSocket);
 			CORE_ASSERT(isSocketRevived);
 			MARK_UNUSED(isSocketRevived);
+			tailSocket = socket.m_Socket.m_Index;
 		}
 
 		return true;
@@ -1181,7 +1190,9 @@ namespace graph
 		graph.m_Nodes.m_Type[node.m_Index] = desc.m_Type;
 		graph.m_Nodes.m_Parameter[node.m_Index] = desc.m_Parameter;
 		graph.m_Nodes.m_FirstSocket[node.m_Index] = graph::INVALID_SLOT_INDEX;
-		std::vector<u8> payload; // NodeRecord, then the SocketRecords (GraphOp::ADD_NODE)
+		// NodeRecord, then the SocketRecords (GraphOp::ADD_NODE)
+		std::vector<u8>& payload = graph.m_NodePayloadScratch;
+		payload.clear();
 
 		if (graph.m_ShouldRecordHistory)
 		{
@@ -1312,7 +1323,8 @@ namespace graph
 		const bool shouldRecord = graph.m_ShouldRecordHistory;
 		// The node row and its sockets are read before anything is retired; the links go first as their own REMOVE_LINK
 		// changes (RemoveNodeRows), then the node, so undo revives the node before its links.
-		std::vector<u8> payload;
+		std::vector<u8>& payload = graph.m_NodePayloadScratch;
+		payload.clear();
 
 		if (shouldRecord)
 		{

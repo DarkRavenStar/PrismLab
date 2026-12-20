@@ -80,6 +80,14 @@ namespace editor
 		VkDescriptorSet m_DescriptorSet = VK_NULL_HANDLE;
 	};
 
+	// A descriptor set a panel texture gave up. It is freed once every submission that could still read it has finished,
+	// which is known from the number of UI submissions made when it was retired (see FlushRetiredDescriptors).
+	struct VulkanRetiredDescriptor
+	{
+		VkDescriptorSet m_Set = VK_NULL_HANDLE;
+		u64 m_SubmitCountWhenRetired = 0;
+	};
+
 	// Called when the swapchain's colour format or turn changed, before the next UI frame is recorded: whoever owns a
 	// pipeline that draws inside the ImGui pass (the MSDF text) rebuilds it for `format` and `rotation`.
 	using VulkanSwapchainChangedFunction = void (*)(void* context, VkFormat format, SurfaceRotation rotation);
@@ -107,8 +115,10 @@ namespace editor
 		std::vector<VkImageView> m_ImageViews;
 		// Per-swapchain-image render-finished semaphores (Khronos swapchain_semaphore_reuse guidance).
 		std::vector<VkSemaphore> m_RenderFinishedSemaphores;
-		// Descriptors retired during panel resize/recreate; freed after the current UI submission completes.
-		std::vector<VkDescriptorSet> m_RetiredDescriptors;
+		// Descriptors retired during panel resize/recreate; freed after the UI submissions that may read them completed.
+		std::vector<VulkanRetiredDescriptor> m_RetiredDescriptors;
+		// UI frames submitted to the queue so far (a frame that failed before its submit is not counted).
+		u64 m_SubmitCount = 0;
 		// The GPU-driven canvas pass that runs inside the ImGui pass (VulkanCanvas.h)
 		VulkanCanvasRenderer m_Canvas;
 		VulkanUIFrameSlot m_Frames[VULKAN_UI_FRAMES_IN_FLIGHT];

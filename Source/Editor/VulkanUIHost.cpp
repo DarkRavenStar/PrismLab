@@ -22,6 +22,9 @@ namespace
 {
 
 	constexpr u32 IMGUI_DESCRIPTOR_POOL_SIZE = 64;
+	// More retired sets than this are freed after a full device wait: they hold slots of the ImGui descriptor pool above,
+	// which must not run out while a frame is waiting for its retired sets to age.
+	constexpr u32 RETIRED_DESCRIPTOR_FULL_FLUSH_LIMIT = 24;
 	constexpr u64 FENCE_TIMEOUT_NANOSECONDS = ~0ull;
 
 	PFN_vkVoidFunction LoadVulkanFunction(const char* functionName, void* userData)
@@ -162,7 +165,18 @@ namespace
 		}
 	}
 
-	void FlushRetiredDescriptors(editor::VulkanUIHost& host)
+	// Frees the retired panel descriptor sets that no queued frame can read any more.
+	//
+	// Lifetime argument: a set is retired while the UI of the frame is built, when m_SubmitCount frames have been
+	// submitted. Those frames may read it, and so may the frame being built (its draw data can still hold the old
+	// texture id), which is submit number m_SubmitCount + 1 at the latest; later frames draw the replacement. Every
+	// submit signals its frame slot's fence, a fence signal covers the earlier submissions of the same queue, and
+	// RenderVulkanUIFrame waits for the slot's fence before it reuses the slot. The slot is reused after at most
+	// VULKAN_UI_FRAMES_IN_FLIGHT submits (the slot only advances after a submit, in PresentVulkanUIFrame), so once
+	// m_SubmitCount has grown by more than VULKAN_UI_FRAMES_IN_FLIGHT since the retire, submit number
+	// (retire count + 1) has finished and the set is unused. Until then the set is kept. `isFullFlush` waits for the
+	// device and frees everything (shutdown, or too many sets waiting).
+	void FlushRetiredDescriptors(editor::VulkanUIHost& host, bool isFullFlush)
 	{
 		if (host.m_RetiredDescriptors.empty() || !host.m_IsImGuiVulkanInitialized)
 		{
@@ -171,22 +185,44 @@ namespace
 			return;
 		}
 
-		if (host.m_Handles.m_Device != VK_NULL_HANDLE)
+		const bool hasTooManyRetired = host.m_RetiredDescriptors.size() > RETIRED_DESCRIPTOR_FULL_FLUSH_LIMIT;
+		const bool isWaitingForDevice = isFullFlush || hasTooManyRetired;
+
+		if (isWaitingForDevice && host.m_Handles.m_Device != VK_NULL_HANDLE)
 		{
 			vkDeviceWaitIdle(host.m_Handles.m_Device);
 		}
 
-		for (VkDescriptorSet set : host.m_RetiredDescriptors)
+		const u32 retiredCount = static_cast<u32>(host.m_RetiredDescriptors.size());
+		u32 keptCount = 0;
+
+		for (u32 index = 0; index < retiredCount; ++index)
 		{
-			if (set != VK_NULL_HANDLE)
+			const editor::VulkanRetiredDescriptor retired = host.m_RetiredDescriptors[index];
+			const u64 safeSubmitCount = retired.m_SubmitCountWhenRetired + editor::VULKAN_UI_FRAMES_IN_FLIGHT;
+			const bool isStillInFlight = !isWaitingForDevice && host.m_SubmitCount <= safeSubmitCount;
+
+			if (isStillInFlight)
 			{
-				ImGui_ImplVulkan_RemoveTexture(set);
+				host.m_RetiredDescriptors[keptCount] = retired;
+				++keptCount;
+
+				continue;
+			}
+
+			if (retired.m_Set != VK_NULL_HANDLE)
+			{
+				ImGui_ImplVulkan_RemoveTexture(retired.m_Set);
 			}
 		}
 
-		host.m_RetiredDescriptors.clear();
-		// after the descriptors: the views they pointed at (queued for destruction when the picture was replaced) go now
-		FinishAllExternalFrames(host);
+		host.m_RetiredDescriptors.resize(keptCount);
+
+		// the views the descriptors pointed at (queued for destruction when the picture was replaced) go once the device is idle
+		if (isWaitingForDevice)
+		{
+			FinishAllExternalFrames(host);
+		}
 	}
 
 	void DestroySwapchainViewsAndSemaphores(editor::VulkanUIHost& host)
@@ -1425,7 +1461,7 @@ namespace editor
 			vkDeviceWaitIdle(host.m_Handles.m_Device);
 		}
 
-		FlushRetiredDescriptors(host);
+		FlushRetiredDescriptors(host, true);
 		FinishAllExternalFrames(host);
 		editor::ShutdownVulkanCanvas(host.m_Canvas);
 
@@ -1476,7 +1512,7 @@ namespace editor
 			return;
 		}
 
-		FlushRetiredDescriptors(host);
+		FlushRetiredDescriptors(host, false);
 		ImGui_ImplVulkan_NewFrame();
 	}
 
@@ -1563,6 +1599,9 @@ namespace editor
 
 			return false;
 		}
+
+		// counted only after the queue took the submit: FlushRetiredDescriptors relies on it
+		++host.m_SubmitCount;
 
 		if (isCapturing)
 		{
@@ -1793,7 +1832,11 @@ namespace editor
 		{
 			if (slot.m_DescriptorSet != VK_NULL_HANDLE)
 			{
-				host.m_RetiredDescriptors.push_back(slot.m_DescriptorSet);
+				host.m_RetiredDescriptors.push_back(
+				{
+					.m_Set = slot.m_DescriptorSet,
+					.m_SubmitCountWhenRetired = host.m_SubmitCount,
+				});
 			}
 
 			slot = editor::VulkanPanelTexture{};
@@ -1809,8 +1852,12 @@ namespace editor
 
 		if (slot.m_DescriptorSet != VK_NULL_HANDLE)
 		{
-			// Defer removal until the next frame so the current frame's ImDrawData stays valid.
-			host.m_RetiredDescriptors.push_back(slot.m_DescriptorSet);
+			// Removal waits until the frames that can still read the set have finished (FlushRetiredDescriptors).
+			host.m_RetiredDescriptors.push_back(
+			{
+				.m_Set = slot.m_DescriptorSet,
+				.m_SubmitCountWhenRetired = host.m_SubmitCount,
+			});
 		}
 
 		const VkImageLayout layout = render::GetVulkanTextureLayout(device, handle);

@@ -352,6 +352,80 @@ TEST_CASE("DestroyNodesMatchesOneByOneAndFlushesOnce")
 	CHECK(batch.m_Runtime.m_Version == version);
 }
 
+TEST_CASE("RepeatedFlushesKeepEveryColumnWithItsNodeAndReuseTheScratch")
+{
+	Random random;
+	scene::SceneTables scene;
+	std::vector<scene::NodeHandle> nodes = BuildRandomScene(scene, random, 200);
+	std::vector<std::string> expectedNames;
+
+	for (u32 i = 0; i < nodes.size(); ++i)
+	{
+		expectedNames.push_back("node " + std::to_string(i));
+	}
+
+	scene::FlushStructure(scene);
+
+	// Each round destroys one node, moves one and adds one, so the flush permutes every column again into the same scratch.
+	for (u32 round = 0; round < 20; ++round)
+	{
+		const u32 nodeCount = static_cast<u32>(nodes.size());
+		scene::DestroyNode(scene, nodes[random.Below(nodeCount)]);
+		scene::SetParent(scene, nodes[random.Below(nodeCount)], nodes[random.Below(nodeCount)]);
+		expectedNames.push_back("extra " + std::to_string(round));
+		nodes.push_back(scene::CreateNode(scene, { .m_Name = expectedNames.back() }));
+		scene::FlushStructure(scene);
+
+		const scene::SceneCheck check = scene::CheckInvariants(scene);
+		REQUIRE_MESSAGE(check.m_IsValid, check.m_Message.c_str());
+
+		for (u32 i = 0; i < nodes.size(); ++i)
+		{
+			if (scene::IsAlive(scene, nodes[i]))
+			{
+				CHECK(scene.m_Names[scene::RowOf(scene, nodes[i])] == expectedNames[i]);
+			}
+		}
+	}
+
+	CHECK(scene.m_Runtime.m_ScratchNames.capacity() > 0);
+	CHECK(scene.m_Runtime.m_ScratchBytes.capacity() > 0);
+	// The flush's own row map and level table live in the runtime too: a second flush must reuse their storage.
+	CHECK(scene.m_Runtime.m_ScratchNewRows.capacity() > 0);
+	const u32* const levelStartsStorage = scene.m_Runtime.m_LevelStarts.data();
+	scene::SetParent(scene, nodes.back(), scene::NodeHandle{});
+	scene::FlushStructure(scene);
+	CHECK(scene.m_Runtime.m_LevelStarts.data() == levelStartsStorage);
+}
+
+TEST_CASE("SetParentHeightIgnoresMarksOfAnEarlierCall")
+{
+	// A chain whose tip leaves room for one more level below it, but not for two.
+	constexpr u32 CHAIN_LENGTH = scene::MAX_HIERARCHY_DEPTH - 2;
+	scene::SceneTables scene;
+	scene::NodeHandle tip = scene::CreateNode(scene, { .m_Name = "0" });
+
+	for (u32 depth = 1; depth < CHAIN_LENGTH; ++depth)
+	{
+		tip = scene::CreateNode(scene, { .m_Parent = tip });
+		REQUIRE(tip.m_Generation != 0);
+	}
+
+	const scene::NodeHandle bush = scene::CreateNode(scene, { .m_Name = "bush" });
+	const scene::NodeHandle bushChild = scene::CreateNode(scene, { .m_Parent = bush, .m_Name = "bush child" });
+	scene::CreateNode(scene, { .m_Parent = bushChild, .m_Name = "bush grandchild" });
+	const scene::NodeHandle lone = scene::CreateNode(scene, { .m_Name = "lone" });
+
+	// The refused move marks the whole bush subtree in the scratch; the next call must start from clean marks.
+	CHECK(scene::SetParent(scene, bush, tip) == scene::SceneResult::TOO_DEEP);
+	CHECK(scene::SetParent(scene, lone, tip) == scene::SceneResult::OK);
+	CHECK(scene::SetParent(scene, bushChild, tip) == scene::SceneResult::OK);
+	CHECK(scene::ParentOf(scene, lone) == tip);
+	CHECK(scene::ParentOf(scene, bushChild) == tip);
+	const scene::SceneCheck check = scene::CheckInvariants(scene);
+	CHECK_MESSAGE(check.m_IsValid, check.m_Message.c_str());
+}
+
 // ------------------------------------------------------------------------------------------------ propagation
 TEST_CASE("PropagationMatchesTheSerialReferenceInlineAndWithWorkers")
 {
@@ -399,6 +473,7 @@ TEST_CASE("OnlyTheSubtreeOfAnEditedNodeIsRecomputed")
 	scene::UpdateTransforms(scene, jobs);
 
 	scene::UpdateTransforms(scene, jobs); // nothing dirty: all changed flags clear
+	REQUIRE(scene.m_Runtime.m_WorldChanged.size() == scene.m_Parents.size()); // an empty column would pass the loop below
 
 	for (u8 flag : scene.m_Runtime.m_WorldChanged)
 	{
@@ -1319,6 +1394,38 @@ TEST_CASE("ModelNodesPastTheDepthLimitAreLeftOutWithTheirDescendantsOnly")
 	}
 
 	CHECK(rootCount == 2);
+}
+
+TEST_CASE("ModelExtraPrimitiveNodeRefusedAtTheDepthLimitIsWarnedAbout")
+{
+	// The chain reaches the last allowed level exactly, so every node exists; only the second primitive of the last
+	// node (a child one level deeper) is refused, and the import must still say so.
+	constexpr u32 CHAIN_LENGTH = scene::MAX_HIERARCHY_DEPTH;
+	constexpr u32 LAST_NODE = CHAIN_LENGTH - 1;
+	render::ModelAsset model;
+	model.m_Nodes.resize(CHAIN_LENGTH);
+
+	for (u32 node = 1; node < CHAIN_LENGTH; ++node)
+	{
+		model.m_Nodes[node].m_Parent = node - 1;
+	}
+
+	model.m_Instances.resize(2);
+	model.m_Instances[0].m_Node = LAST_NODE;
+	model.m_Instances[1].m_Node = LAST_NODE;
+
+	scene::SceneTables scene;
+	std::vector<scene::NodeHandle> handles;
+	g_ModelWarningCount = 0;
+	const core::LogLevel previousLevel = core::GetMinimumLogLevel();
+	core::SetMinimumLogLevel(core::LogLevel::WARNING);
+	core::SetLogSink(CountModelWarnings, nullptr);
+	const u32 createdCount = scene::FillSceneFromModel(scene, model, &handles);
+	core::SetLogSink(nullptr, nullptr);
+	core::SetMinimumLogLevel(previousLevel);
+	CHECK(g_ModelWarningCount == 1);
+	CHECK(createdCount == CHAIN_LENGTH);
+	CHECK(handles[LAST_NODE].m_Generation != 0);
 }
 
 TEST_CASE("BuiltInModelsBecomeARootWithOneNodePerInstance")

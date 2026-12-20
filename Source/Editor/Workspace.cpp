@@ -1944,13 +1944,30 @@ namespace
 	// The Inspector's per-frame lists for `node`, in the workspace's reused scratch: which inputs are linked, which can be reset.
 	void RefreshResettableInputs(
 		const editor::IDocument& document,
+		u32 documentSerial,
 		const ui::GraphView& view,
 		u32 node,
 		editor::PanelScratch& scratch
 	)
 	{
-		editor::FindLinkedInputs(view, node, scratch.m_LinkedInputs);
-		FindResettableInputs(document, view, node, scratch.m_LinkedInputs, scratch.m_ResettableInputs);
+		// Every edit, undo and redo moves the revision, and a replaced document moves the serial.
+		// The address too: a document swapped in without a serial bump (a test helper) must not reuse the lists.
+		const bool isSameDocument =
+			scratch.m_ResettableDocumentSerial == documentSerial && scratch.m_ResettableDocument == &document;
+		const bool isSameRevision = scratch.m_ResettableRevision == document.Revision();
+		const bool isSameNode = scratch.m_ResettableNode == node;
+		const bool isCached = scratch.m_HasResettableInputs && isSameDocument && isSameRevision && isSameNode;
+
+		if (!isCached)
+		{
+			editor::FindLinkedInputs(view, node, scratch.m_LinkedInputs);
+			FindResettableInputs(document, view, node, scratch.m_LinkedInputs, scratch.m_ResettableInputs);
+			scratch.m_HasResettableInputs = true;
+			scratch.m_ResettableDocumentSerial = documentSerial;
+			scratch.m_ResettableDocument = &document;
+			scratch.m_ResettableRevision = document.Revision();
+			scratch.m_ResettableNode = node;
+		}
 
 		scratch.m_SocketsToReset.clear();
 	}
@@ -2185,7 +2202,7 @@ namespace
 		const ui::NodeRow& row = view.m_Nodes[node];
 		// Asked before any widget below can edit the document.
 		editor::PanelScratch& scratch = workspace.m_Scratch;
-		RefreshResettableInputs(*workspace.m_Document, view, node, scratch);
+		RefreshResettableInputs(*workspace.m_Document, workspace.m_DocumentSerial, view, node, scratch);
 		InspectorReset fieldReset;
 		const ui::Fonts& fonts = ui::GetFonts();
 		// Title band in the category colour.
@@ -2646,19 +2663,16 @@ namespace
 
 		if (events.m_NewActiveNode != ui::INVALID_INDEX)
 		{
-			document.SetActiveNode(events.m_NewActiveNode);
 			// A fresh view: the edits above changed the document, so the view of the draw may be gone.
+			// A node index that no longer exists is dropped before it reaches the document, where an
+			// out-of-range index would only clear the active flag.
 			const ui::GraphView view = document.View();
 
 			if (events.m_NewActiveNode < view.m_Nodes.size())
 			{
-				editor::LogToWorkspace
-				(
-					workspace,
-					editor::LogLevel::INFO,
-					"Preview shows %s",
-					view.m_Nodes[events.m_NewActiveNode].m_Title
-				);
+				document.SetActiveNode(events.m_NewActiveNode);
+				const char* const activeTitle = document.View().m_Nodes[events.m_NewActiveNode].m_Title;
+				editor::LogToWorkspace(workspace, editor::LogLevel::INFO, "Preview shows %s", activeTitle);
 			}
 		}
 
@@ -2692,7 +2706,7 @@ namespace
 		const u32 socket = workspace.m_ContextMenuSocket;
 		const u32 component = workspace.m_ContextMenuComponent;
 		const u32 node = workspace.m_ContextMenuNode;
-		RefreshResettableInputs(document, view, node, workspace.m_Scratch);
+		RefreshResettableInputs(document, workspace.m_DocumentSerial, view, node, workspace.m_Scratch);
 		const std::vector<u32>& changedInputs = workspace.m_Scratch.m_ResettableInputs;
 
 		const bool canReset = std::find(changedInputs.begin(), changedInputs.end(), socket) != changedInputs.end();

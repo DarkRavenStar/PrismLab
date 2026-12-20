@@ -61,4 +61,19 @@ namespace reflect_test::comment
 	{
 		f32 m_Value = 0.0f;
 	};
+
+	// An unsigned 8-byte Flags enum: its numbers run from 0 to the largest u64, never below zero.
+	//[[meta::enum[.Flags = true]]]
+	enum class WideMask : u64
+	{
+		NONE = 0,
+		LOW = 1,
+	};
+
+	META_STRUCT()
+
+	struct WideMaskHolder
+	{
+		WideMask m_Mask = WideMask::NONE;
+	};
 } // namespace reflect_test::comment

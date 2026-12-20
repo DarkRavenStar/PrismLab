@@ -359,9 +359,18 @@ namespace reflect
 					AppendError(errors, *type, field, "vector field without vector operations");
 				}
 
-				// The members must lie inside the struct (a vector's own size is the library's: only its start is checked).
-				const u64 footprint =
-					field.m_Container == ContainerType::VECTOR ? 1 : u64{ field.m_ElementSize } * field.m_Count;
+				// The bytes the consumers touch must lie inside the struct: the elements of an array, the one member of a
+				// plain field (its m_Count is ignored), and the std::vector object itself (the same size for every element type).
+				u64 footprint = field.m_ElementSize;
+
+				if (field.m_Container == ContainerType::ARRAY)
+				{
+					footprint = u64{ field.m_ElementSize } * field.m_Count;
+				}
+				else if (field.m_Container == ContainerType::VECTOR)
+				{
+					footprint = sizeof(std::vector<u8>);
+				}
 
 				if (u64{ field.m_Offset } + footprint > type->m_Size)
 				{

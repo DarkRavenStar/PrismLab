@@ -210,6 +210,9 @@ namespace
 		std::memcpy(file.data() + bodyBytes, &checksum, sizeof(checksum));
 	}
 
+	// Bytes of an undo file before the domain table: magic, version, document hash and eight u32 counts and states.
+	constexpr std::size_t FILE_HEADER_BYTES = 4 + 4 + 8 + 4 * 8;
+
 	constexpr std::size_t HALF_OF_THE_LIMIT = 0x40000000; // old and new side together make 2 GiB, and the guard doubles that
 
 	// Reserved address space that nothing ever reads or writes (a heap allocation would be filled by a debug runtime, and
@@ -1677,8 +1680,7 @@ TEST_CASE("SavedHistoryRefusesAChangedDocumentAnOldBuildAndDamage")
 	CHECK(undo::ReadHistory(damaged, context, target) == undo::UndoFileStatus::TRUNCATED);
 	// A parent that comes after its child breaks the order the walks rely on.
 	damaged = bytes;
-	// magic, version, hash, and eight u32 counts and states
-	const std::size_t headerBytes = 4 + 4 + 8 + 4 * 8;
+	const std::size_t headerBytes = FILE_HEADER_BYTES;
 	const std::size_t domainTableBytes = sizeof(u32) + std::strlen(undo::OBJECT_FIELDS.m_Name);
 	const std::size_t stepBytes = undo::LABEL_CAPACITY + 8 * sizeof(u32) + 2 * sizeof(u64);
 	const std::size_t secondStepParent = headerBytes + domainTableBytes + stepBytes + undo::LABEL_CAPACITY;
@@ -1851,16 +1853,19 @@ TEST_CASE("RowDiffWithDifferingPaddingStillRecordsTheRealChange")
 	undo::EndStep(history);
 	REQUIRE(history.m_Changes.size() == 1);
 	const undo::UndoChange& change = history.m_Changes[0];
-	// The range covers m_Wide whatever the padding does.
-	CHECK
-	(
-		(change.m_Offset <= offsetof(PaddedRow, m_Wide) &&
-		 change.m_Offset + change.m_NewSize >= offsetof(PaddedRow, m_Wide) + sizeof(u32))
-	);
+	// What matters is what the range restores, not where it starts: writing either side back must give the real field,
+	// whatever the padding does. The recorded range must stay inside the row.
+	const std::size_t changeEnd = static_cast<std::size_t>(change.m_Offset) + change.m_NewSize;
+	INFO("recorded range " << change.m_Offset << ".." << changeEnd << " of " << sizeof(PaddedRow) << " bytes");
+	CHECK(changeEnd <= sizeof(PaddedRow));
 
 	PaddedRow row = after;
 	CHECK(undo::ApplyRowChange(row, history, change, undo::ApplyDirection::REVERT) == undo::UndoError::NONE);
 	CHECK((row.m_Small == 7 && row.m_Wide == 1));
+
+	PaddedRow forward = before;
+	CHECK(undo::ApplyRowChange(forward, history, change, undo::ApplyDirection::APPLY) == undo::UndoError::NONE);
+	CHECK((forward.m_Small == 7 && forward.m_Wide == 2));
 }
 
 TEST_CASE("HistoryRowsGiveEachBranchAColumn")
@@ -2299,9 +2304,9 @@ TEST_CASE("SavedHistoryRefusesOrphanedChildAndDisconnectedRedoChild")
 	std::vector<u8> bytes;
 	REQUIRE(undo::WriteHistory(history, context, bytes) == undo::UndoFileStatus::OK);
 
-	// Layout of step 0 in UndoFile: header (4 + 4 + 8 + 8*4 = 48 B) + domain table (4 + len(name)) + step 0 label (64 B)
-	// followed by u32 m_Parent, m_FirstChild, m_NextSibling, m_RedoChild.
-	const std::size_t headerBytes = 4 + 4 + 8 + 4 * 8;
+	// Layout of step 0 in UndoFile: header (FILE_HEADER_BYTES) + domain table (4 + len(name)) + step 0 label
+	// (LABEL_CAPACITY B) followed by u32 m_Parent, m_FirstChild, m_NextSibling, m_RedoChild.
+	const std::size_t headerBytes = FILE_HEADER_BYTES;
 	const std::size_t domainTableBytes = sizeof(u32) + std::strlen(undo::OBJECT_FIELDS.m_Name);
 	const std::size_t rootFirstChildOffset = headerBytes + domainTableBytes + undo::LABEL_CAPACITY + sizeof(u32);
 

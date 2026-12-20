@@ -15,13 +15,15 @@ It is host-free, so it builds with every preset.
 The Android and OpenHarmony presets set `PRISMLAB_BUILD_TESTS=OFF`, so they build no tests.
 The editor's Outliner panel ([Source/Editor/OutlinerPanel.h](../../Source/Editor/OutlinerPanel.h)) is the user interface on top of it.
 
-- **[Transform.h](../../Source/Scene/Transform.h)**: `LocalTransformComponent` (translation, rotation quaternion, scale; reflected), `LocalMatrix`, `MultiplyAffine` on `core::Affine`.
-- **[Scene.h](../../Source/Scene/Scene.h) / [Scene.cpp](../../Source/Scene/Scene.cpp)**: `SceneTables` (struct of arrays), handles, structure flush, edits, selection, `UpdateTransforms`, invariant checks.
+- **[Transform.h](../../Source/Scene/Transform.h)**:
+  `LocalTransformComponent` (translation, rotation quaternion, scale; reflected), `LocalMatrix`, `MultiplyAffine` on `core::Affine`.
+- **[Scene.h](../../Source/Scene/Scene.h) / [Scene.cpp](../../Source/Scene/Scene.cpp)**:
+  `SceneTables` (struct of arrays), handles, structure flush, edits, selection, `UpdateTransforms`, invariant checks.
 - **[SceneHistory.h](../../Source/Scene/SceneHistory.h) / [SceneHistory.cpp](../../Source/Scene/SceneHistory.cpp)**: undo / redo of rename, reparent, local transform, visibility on the undo tree (`SCENE_CHANGES`); groups.
 - **[ModelScene.h](../../Source/Scene/ModelScene.h) / [ModelScene.cpp](../../Source/Scene/ModelScene.cpp)**: fill the scene from a `render::ModelAsset`, push world matrices into the renderer's `InstanceTable`, export them for the model viewer.
 - **[SceneJSON.h](../../Source/Scene/SceneJSON.h) / [SceneJSON.cpp](../../Source/Scene/SceneJSON.cpp)**: save and load through reflection.
 - **[Tests/SceneTests.cpp](../../Source/Scene/Tests/SceneTests.cpp)**: `prismlab_scene_tests` (CTest).
-- **[Bench/SceneBench.cpp](../../Source/Scene/Bench/SceneBench.cpp)**: `prismlab_scene_propagation_bench` (not a CTest entry); numbers in [Benchmarks/Scene.md](../Benchmarks/Scene.md).
+- **[Bench/SceneBench.cpp](../../Source/Scene/Bench/SceneBench.cpp)**: `prismlab_scene_propagation_bench` (not a CTest entry; option `ENGINE_SCENE_BENCH`, OFF by default); numbers in [Benchmarks/Scene.md](../Benchmarks/Scene.md).
 
 ## How the data is laid out
 
@@ -41,7 +43,7 @@ The flush then removes dead rows and counting-sorts by depth in O(rows).
 A flush with nothing to do costs one flag test.
 
 The saved columns are the reflected part of `SceneTables`.
-They are `m_Names`, `m_Parents`, `m_Locals`, `m_IsVisible`, `m_ModelInstances` and `m_SourceNodes`, plus the file header fields `m_FileVersion` and `m_LocalsLayoutHash` (the layout hash of `LocalTransformComponent` in the build that wrote the file, compared on load; [Scene.h](../../Source/Scene/Scene.h#L126-L129)).
+They are `m_Names`, `m_Parents`, `m_Locals`, `m_IsVisible`, `m_ModelInstances` and `m_SourceNodes`, plus the file header fields `m_FileVersion` and `m_LocalsLayoutHash` (the layout hash of `LocalTransformComponent` in the build that wrote the file, compared on load; [Scene.h](../../Source/Scene/Scene.h#L136-L139)).
 Nothing in `SceneRuntime` is saved: world matrices, depths, handle map, dirty flags, selection and render rows.
 
 ## Usages
@@ -130,14 +132,16 @@ A flush moves rows and rewrites `m_SlotRows`, so a handle survives it and a row 
 
 `CreateNode` appends a row (its cost is the walk up to the root, to check the depth limit) and `SetParent` rewrites one entry of the parent column.
 Both only mark the structure dirty.
-`FlushStructure` ([Scene.cpp](../../Source/Scene/Scene.cpp#L588-L621)) repairs the order in one pass of four steps:
+`FlushStructure` ([Scene.cpp](../../Source/Scene/Scene.cpp#L592-L625)) repairs the order in one pass of four steps:
 
-1. `ResolveDepths`: the depth of every row, and "dead because an ancestor is dead".
-   Each row is resolved once; an unresolved row walks up until it meets a resolved ancestor ([Scene.cpp](../../Source/Scene/Scene.cpp#L216-L271)).
+1. `ResolveDepths`:
+   the depth of every row, and "dead because an ancestor is dead".
+   Each row is resolved once; an unresolved row walks up until it meets a resolved ancestor ([Scene.cpp](../../Source/Scene/Scene.cpp#L217-L272)).
 2. `BuildLevelStarts` and `AssignNewRows`: a stable counting sort by depth.
    Count the survivors per depth, prefix-sum the counts, and give each survivor the next free place of its depth.
    If every survivor keeps its row, the move is skipped.
-3. `MoveColumnsToNewRows`: the parent column is rewritten through the new numbering, and every other column is permuted into a new array ([Scene.cpp](../../Source/Scene/Scene.cpp#L332-L367)).
+3. `MoveColumnsToNewRows`:
+   the parent column is rewritten through the new numbering, and every other column is permuted into a new array ([Scene.cpp](../../Source/Scene/Scene.cpp#L332-L367)).
 4. The level table `m_LevelStarts` is stored and the version counters move.
 
 ```mermaid
@@ -147,16 +151,18 @@ flowchart LR
     F -->|dirty| D["1. depth of every row"] --> C["2. counting sort by depth"] --> M["3. permute every column<br/>(skipped if no row moves)"] --> L["4. m_LevelStarts, versions"]
 ```
 
-Cost: O(rows) for the flush, plus one pass over each column when rows move, with no comparison sort.
-`SetParent` also scans the rows after the child to find the height of its subtree for the depth limit, and `DestroyNode` scans the rows after the node for its descendants, so both are O(rows after the node) per call; `DestroyNodes` does the work of many destroys in one pass and one flush ([Scene.cpp](../../Source/Scene/Scene.cpp#L426-L484)).
+Cost:
+O(rows) for the flush, plus one pass over each column when rows move, with no comparison sort.
+`SetParent` also scans the rows after the child to find the height of its subtree for the depth limit, and `DestroyNode` scans the rows after the node for its descendants, so both are O(rows after the node) per call; `DestroyNodes` does the work of many destroys in one pass and one flush ([Scene.cpp](../../Source/Scene/Scene.cpp#L428-L486)).
 The levels exist because a parent row is always before its child rows; the alternative, a pointer or handle tree walked from the root, makes each node chase memory, and a walk to the root for every node was measured 4 to 60 times slower on every shape but the flat one ([Benchmarks/Scene.md](../Benchmarks/Scene.md#how-the-parent-matrix-is-found-full-recompute)).
 
 ### Transform propagation
 
 `UpdateTransforms` ([Scene.cpp](../../Source/Scene/Scene.cpp#L877-L912)):
 
-1. Flush the structure. If no row is dirty, clear last frame's `m_WorldChanged` flags if any are set, and return: an idle scene costs nothing.
-2. For each level, in order, run the kernel over its rows ([PropagateRows](../../Source/Scene/Scene.cpp#L122-L157)).
+1. Flush the structure.
+   If no row is dirty, clear last frame's `m_WorldChanged` flags if any are set, and return: an idle scene costs nothing.
+2. For each level, in order, run the kernel over its rows ([PropagateRows](../../Source/Scene/Scene.cpp#L123-L158)).
    A root with a dirty local gets `world = LocalMatrix(local)`.
    A child is recomputed when its own local is dirty or its parent's `m_WorldChanged` is set: `world = parentWorld * LocalMatrix(local)`, and `m_IsShown = own visibility and parent's m_IsShown`.
    `m_WorldChanged` is written for every row, so a change flows down the tree and no further.
@@ -216,6 +222,8 @@ The two largest columns are the name (`std::string`, 32 bytes) and the world mat
 
 ```powershell
 python -I Tools\Check.py --compilers msvc          # builds and runs prismlab_scene_tests among the rest
+cmake --preset msvc -DENGINE_SCENE_BENCH=ON        # the benchmark is off by default
+cmake --build --preset msvc-release --target prismlab_scene_propagation_bench
 python -I Tools\Toolchains.py run msvc -- build\msvc\bin\Release\prismlab_scene_propagation_bench.exe --repeat 7
 ```
 

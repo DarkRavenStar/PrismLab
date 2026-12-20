@@ -37,6 +37,8 @@ namespace editor
 {
 	inline constexpr u32 OUTLINER_NAME_CAPACITY = 128;
 	inline constexpr u32 OUTLINER_PATH_CAPACITY = 260;
+	// Width of the visibility checkbox column at the right of a tree row, in pixels before the UI scale.
+	inline constexpr f32 OUTLINER_VISIBILITY_COLUMN_WIDTH = 28.0f;
 
 	// Where a tree row was drawn last frame (screen pixels); the selftest clicks and drags these.
 	struct OutlinerRowRect

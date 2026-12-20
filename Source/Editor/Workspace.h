@@ -254,6 +254,13 @@ namespace editor
 		std::vector<u32> m_SelectedNodes;
 		std::vector<u8> m_LinkedInputs;
 		std::vector<u32> m_ResettableInputs;
+		// What m_LinkedInputs and m_ResettableInputs were computed for: they are reused while the document (serial), its
+		// revision and the selected node stay the same, so a frame with a selected node does not walk every link.
+		bool m_HasResettableInputs = false;
+		u32 m_ResettableDocumentSerial = 0;
+		const IDocument* m_ResettableDocument = nullptr;
+		u32 m_ResettableRevision = 0;
+		u32 m_ResettableNode = 0;
 		std::vector<u32> m_SocketsToReset;
 		ui::FieldEdits m_FieldEdits;
 	};

@@ -512,6 +512,40 @@ TEST_CASE("RemoveNodeRemovesItsLinks")
 	CHECK(graph::Validate(g, nullptr, 0) == 0);
 }
 
+// The record bytes of an add or a remove are built in one scratch buffer of the graph: a node with fewer sockets after
+// one with more must not keep the older records, and undo / redo must bring back each node with its own sockets.
+TEST_CASE("NodeEditsOfDifferentSizesUndoAndRedoWithTheirOwnSockets")
+{
+	graph::Graph g = MakeGraph();
+	const GraphGuard gGuard(g);
+	const graph::NodeHandle wide = AddMath(g);
+	graph::NodeHandle narrow;
+	const graph::NodeDesc narrowDesc =
+	{
+		.m_Type = 2,
+		.m_OutputTypes = ONE_FLOAT,
+	};
+
+	REQUIRE(graph::AddNode(g, narrowDesc, &narrow) == graph::Error::NONE);
+	const Snapshot both = Take(g);
+	CHECK(both.sockets.size() == 4);
+
+	REQUIRE(graph::RemoveNode(g, wide) == graph::Error::NONE);
+	const Snapshot onlyNarrow = Take(g);
+	REQUIRE(graph::RemoveNode(g, narrow) == graph::Error::NONE);
+	CHECK(graph::SocketCount(g) == 0);
+
+	REQUIRE(graph::Undo(g) == graph::Error::NONE);
+	CHECK(Same(Take(g), onlyNarrow));
+	REQUIRE(graph::Undo(g) == graph::Error::NONE);
+	CHECK(Same(Take(g), both));
+	REQUIRE(graph::Redo(g) == graph::Error::NONE);
+	CHECK(Same(Take(g), onlyNarrow));
+	REQUIRE(graph::Redo(g) == graph::Error::NONE);
+	CHECK(graph::NodeCount(g) == 0);
+	CHECK(graph::Validate(g, nullptr, 0) == 0);
+}
+
 // Version-counter test: no structural change means no rebuild (TopologicalOrderRebuildCount stays), a data edit bumps only
 // DataVersion, a structural edit rebuilds exactly once.
 TEST_CASE("TopoOrderIsValidCachedAndDeterministic")

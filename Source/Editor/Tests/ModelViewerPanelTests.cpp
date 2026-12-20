@@ -3,6 +3,7 @@
 // neither moves nor scrolls the window. And the way back to the resting view of the material preview (ViewportSlot.h).
 
 #include <cmath>
+#include <string>
 
 #include "doctest/doctest.h"
 #include "imgui.h"
@@ -132,6 +133,23 @@ TEST_CASE("ModelViewerSelectionKeepsThePreviousPathWhenTheNewPathDoesNotFit")
 	CHECK(editor::SelectAssetFile("new", "model.glb", 2, index, path, sizeof(path)));
 	CHECK(index == 2);
 	CHECK(std::string(path) == "new/model.glb");
+}
+
+TEST_CASE("ModelViewerSelectionTakesAPathThatFillsTheBufferAndRefusesOneByteLess")
+{
+	constexpr char JOINED[] = "new/model.glb";
+
+	char exact[sizeof(JOINED)] = "old";
+	i32 index = 1;
+	CHECK(editor::SelectAssetFile("new", "model.glb", 2, index, exact, sizeof(exact)));
+	CHECK(index == 2);
+	CHECK(std::string(exact) == JOINED);
+
+	char oneShort[sizeof(JOINED) - 1] = "old";
+	index = 1;
+	CHECK(!editor::SelectAssetFile("new", "model.glb", 2, index, oneShort, sizeof(oneShort)));
+	CHECK(index == 1);
+	CHECK(std::string(oneShort) == "old");
 }
 
 TEST_CASE("ModelViewerPictureDragOrbitsAndKeepsTheWindow")

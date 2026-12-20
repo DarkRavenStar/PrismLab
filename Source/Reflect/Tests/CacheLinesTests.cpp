@@ -24,7 +24,7 @@ namespace
 
 		return type;
 	}
-}  // namespace
+} // namespace
 
 TEST_CASE("CacheLinesCountTheRowsThatStraddleALine")
 {

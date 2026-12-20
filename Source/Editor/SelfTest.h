@@ -17,15 +17,26 @@ namespace editor
 		// drag endpoints, fixed when the drag starts (a dragged node moves its own header)
 		ui::Vec2 m_From;
 		ui::Vec2 m_To;
-		ui::Vec2 m_WorldPoint;
+		ui::Vec2 m_WorldPoint; // a point in canvas (world) space: the cursor before a zoom
+		ui::Vec2 m_ScreenPoint; // a point in screen pixels that a later frame clicks
 		ui::Vec2 m_Pan;
 		ui::Vec2 m_NodePosition;
 		// ui::PixelsPerWorldUnit when the case started: screen pixels per world unit, the UI scale included
 		f32 m_PixelsPerWorldUnit = 1.0f;
-		size_t m_LinkCount = 0;
+		size_t m_LinkCount = 0; // links the document had when the case started (or after its own setup link)
+		size_t m_NodeFrameCount = 0; // frames (boxes drawn around nodes) the document had when the case started
 		size_t m_NodeCount = 0;
-		u32 m_SelectedCount = 0;
+		u32 m_SelectedCount = 0; // nodes selected by the box select cases
 		bool m_HasLinkDragStarted = false;
+		bool m_IsRoundTripEqual = false; // the scene saved as text and loaded back matched the original
+		// The context-menu cases: the node that was active before the case, which a Preview undo must restore.
+		u32 m_ActiveNode = 0;
+		// The history step cases (palette: earlier and later step): the step the case started on, which the check
+		// jumps back to, and the step the palette command starts from.
+		u32 m_HistoryStartStep = 0;
+		u32 m_HistoryCommandStep = 0;
+		// m_DocumentSerial of the workspace when a command case started: a new scene or a tour changes it.
+		u32 m_DocumentSerial = 0;
 		// The value edit and reset cases: the node and input under test and what they held before.
 		u32 m_Node = 0;
 		u32 m_Socket = 0;

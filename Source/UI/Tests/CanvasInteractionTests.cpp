@@ -3268,3 +3268,153 @@ TEST_CASE("GPU canvas pending ranges that collapse still cover edits made out of
 		CHECK(isCovered);
 	}
 }
+
+// What one steady canvas frame costs by view, CPU path, nothing changed since the last frame: with every card in view (low zoom
+// level of detail, then full detail), with a few in view, and with none in view (the cost of rejecting every card and link).
+// It prints microseconds per frame; the numbers decide whether the per-link and per-card scans before rejection need an index.
+TEST_CASE("CanvasFrameCostByViewAt200And2000Cards")
+{
+#ifdef NDEBUG
+	constexpr u32 REPEATS = 30;
+#else
+	// an unoptimized build compares nothing: a couple of frames show that the benchmark runs
+	constexpr u32 REPEATS = 2;
+#endif
+	constexpr u32 CHAIN_LENGTH = 10; // cards per linked column
+	constexpr f32 FAR_AWAY = 1.0e6f; // world units: the view is moved here to see nothing
+
+	struct View
+	{
+		const char* m_Name;
+		f32 m_Zoom;
+		ui::Vec2 m_Pan;
+	};
+
+	for (const u32 cardCount : { 200u, 2000u })
+	{
+		HeadlessCanvas canvas;
+
+		for (u32 column = 0; column < cardCount / CHAIN_LENGTH; ++column)
+		{
+			u32 previousOutput = ui::INVALID_INDEX;
+
+			for (u32 row = 0; row < CHAIN_LENGTH; ++row)
+			{
+				AddChainedCardAt
+				(
+					canvas,
+					ui::Vec2{
+						.x = static_cast<f32>(column) * SEPARATE_CARD_SPACING,
+						.y = SEPARATE_CARD_SPACING + static_cast<f32>(row) * SEPARATE_CARD_SPACING,
+					},
+					previousOutput
+				);
+
+				previousOutput = static_cast<u32>(canvas.m_Sockets.size() - 2);
+			}
+		}
+
+		const View views[] =
+		{
+			{
+				.m_Name = "all in view, low detail",
+				.m_Zoom = ui::MIN_ZOOM,
+				.m_Pan = { .x = 0.0f, .y = 0.0f },
+			},
+			{
+				.m_Name = "few in view, full detail",
+				.m_Zoom = 1.0f,
+				.m_Pan = { .x = 0.0f, .y = 0.0f },
+			},
+			{
+				.m_Name = "none in view",
+				.m_Zoom = 1.0f,
+				.m_Pan = { .x = FAR_AWAY, .y = FAR_AWAY },
+			},
+		};
+
+		for (const View& view : views)
+		{
+			canvas.m_State.m_View.m_Zoom = view.m_Zoom;
+			canvas.m_State.m_View.m_Pan = view.m_Pan;
+			canvas.DrawFrame();
+			canvas.DrawFrame(); // the layout and the hit grid are built; the timed frames change nothing
+			const f64 microseconds = NanosecondsPerCall
+									 (
+										 REPEATS,
+										 1,
+										 [&] { canvas.DrawFrame(); }
+									 ) *
+				0.001;
+			std::printf
+			(
+				"canvas frame, %u cards, %s: %.1f us (%u cards and %u links drawn)\n",
+				cardCount,
+				view.m_Name,
+				microseconds,
+				canvas.m_State.m_Stats.m_VisibleNodeCount,
+				canvas.m_State.m_Stats.m_VisibleLinkCount
+			);
+
+			CHECK(microseconds > 0.0);
+		}
+	}
+}
+
+// The two numbers behind the questions "does FindLinkedSockets allocate too much" and "does NodeRow need a hot and cold split":
+// the cost of one call on 2000 chained cards, and how many 64-byte cache lines a scan over the card rows touches.
+TEST_CASE("CanvasLinkedSocketScanAndNodeRowSizeAt2000Cards")
+{
+#ifdef NDEBUG
+	constexpr u32 REPEATS = 200;
+#else
+	constexpr u32 REPEATS = 2;
+#endif
+	constexpr u32 CARD_COUNT = 2000;
+	constexpr u32 CHAIN_LENGTH = 10;
+	constexpr u32 CACHE_LINE_BYTES = 64;
+	HeadlessCanvas canvas;
+
+	for (u32 column = 0; column < CARD_COUNT / CHAIN_LENGTH; ++column)
+	{
+		u32 previousOutput = ui::INVALID_INDEX;
+
+		for (u32 row = 0; row < CHAIN_LENGTH; ++row)
+		{
+			AddChainedCardAt(canvas, ui::Vec2{ .x = static_cast<f32>(column), .y = static_cast<f32>(row) }, previousOutput);
+			previousOutput = static_cast<u32>(canvas.m_Sockets.size() - 2);
+		}
+	}
+
+	const ui::GraphView view = canvas.View();
+	size_t linkedCount = 0;
+	const f64 microseconds = NanosecondsPerCall
+							 (
+								 REPEATS,
+								 1,
+								 [&]
+								 {
+									 const std::vector<u8> linked = ui::FindLinkedSockets(view);
+									 linkedCount = linked.size();
+								 }
+							 ) *
+		0.001;
+
+	const size_t rowBytes = sizeof(ui::NodeRow);
+	const size_t layoutBytes = sizeof(ui::NodeLayout);
+	std::printf
+	(
+		"FindLinkedSockets: %.1f us per call for %zu sockets and %zu links; NodeRow %zu bytes (%.2f cache lines per row, "
+		"%zu KiB for %u rows), NodeLayout %zu bytes\n",
+		microseconds,
+		linkedCount,
+		view.m_Links.size(),
+		rowBytes,
+		static_cast<double>(rowBytes) / CACHE_LINE_BYTES,
+		rowBytes * CARD_COUNT / 1024,
+		CARD_COUNT,
+		layoutBytes
+	);
+
+	CHECK(linkedCount == view.m_Sockets.size());
+}

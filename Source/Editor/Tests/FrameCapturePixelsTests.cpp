@@ -164,7 +164,12 @@ TEST_CASE("ConvertCapturedPixelsHonoursTheOutputPitch")
 		const u8* row = output.data() + static_cast<size_t>(y) * pitch;
 		const u32 usedBytes = PICTURE_SIZE.m_Width * editor::CAPTURED_BYTES_PER_PIXEL;
 
-		CHECK(row[0] == source[static_cast<size_t>(y) * usedBytes]);
+		for (u32 byte = 0; byte < usedBytes; ++byte)
+		{
+			const bool isAlpha = byte % editor::CAPTURED_BYTES_PER_PIXEL == editor::CAPTURED_BYTES_PER_PIXEL - 1;
+			const u8 expected = isAlpha ? editor::CAPTURED_OPAQUE_ALPHA : source[static_cast<size_t>(y) * usedBytes + byte];
+			CHECK(row[byte] == expected);
+		}
 
 		for (u32 padding = usedBytes; padding < pitch; ++padding)
 		{

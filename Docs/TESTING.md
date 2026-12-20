@@ -215,7 +215,7 @@ build/msvc/bin/Release/jobs_bench.exe
 |---|---|---|
 | Memory | `prismlab_material_allocator_bench` | [Benchmarks/Core.md](Benchmarks/Core.md) |
 | Job system | `jobs_bench`, `engine_jobs_burst_bench`, `engine_jobs_frame_bench` | [Benchmarks/Jobs.md](Benchmarks/Jobs.md) |
-| Scene | `prismlab_scene_propagation_bench` (`--repeat`, `--sizes` and `--workers` options) | [Benchmarks/Scene.md](Benchmarks/Scene.md) |
+| Scene | `prismlab_scene_propagation_bench` (with `ENGINE_SCENE_BENCH=ON`; `--repeat`, `--sizes` and `--workers` options) | [Benchmarks/Scene.md](Benchmarks/Scene.md) |
 | Material compiler | `prismlab_material_bench`, `prismlab_material_dxc_bench` | [Benchmarks/Material.md](Benchmarks/Material.md) |
 | Renderer | `prismlab_render --scene stress --bench --instances N --frames 200` | [Benchmarks/Render.md](Benchmarks/Render.md) |
 | Model viewer | `prismlab_render --viewer grid --bench --instances 5000 --frames 600` | [the Render module page](Modules/Render.md) |

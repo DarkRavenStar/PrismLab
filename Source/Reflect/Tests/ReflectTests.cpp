@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <iterator>
 #include <limits>
@@ -22,6 +23,7 @@
 #include "Reflect/JSON.h"
 #include "Reflect/ProfileStats.h"
 #include "Reflect/Registry.h"
+#include "Reflect/VectorOperations.h"
 
 REFLECT_DECLARE_MODULE(REFLECT_TEST_MODULE);
 
@@ -180,6 +182,55 @@ TEST_CASE("FinalizeRefusesAFieldOutsideItsStruct")
 	}
 }
 
+// A plain field takes its element size whatever its count says, and a vector field takes the whole std::vector object.
+TEST_CASE("FinalizeMeasuresPlainAndVectorFieldsByTheBytesTouched")
+{
+	struct Case
+	{
+		reflect::ContainerType m_Container;
+		u32 m_Count;
+		u32 m_Offset;
+		u32 m_StructSize;
+		bool m_IsAccepted;
+	};
+
+	const Case cases[] =
+	{
+		{ reflect::ContainerType::NONE, 0, 0, sizeof(i32), true },
+		{ reflect::ContainerType::NONE, 0, sizeof(i32), sizeof(i32), false }, // the count is ignored: the member is 4 bytes
+		{ reflect::ContainerType::VECTOR, 1, 0, sizeof(std::vector<i32>), true },
+		{ reflect::ContainerType::VECTOR, 1, sizeof(std::vector<i32>) - 1, sizeof(std::vector<i32>), false },
+	};
+
+	for (const Case& testCase : cases)
+	{
+		reflect::Registry registry = reflect::MakeRegistry();
+		reflect::FieldInfo field = {};
+		field.m_Name = "m_Value";
+		field.m_TypeName = "i32";
+		field.m_TypeId = reflect::TypeIDOf<i32>();
+		field.m_Offset = testCase.m_Offset;
+		field.m_ElementSize = sizeof(i32);
+		field.m_Count = testCase.m_Count;
+		field.m_Container = testCase.m_Container;
+		field.m_VectorOperations =
+			testCase.m_Container == reflect::ContainerType::VECTOR
+			? reflect::VectorOperationsFor<std::vector<i32>>()
+			: nullptr;
+		reflect::TypeInfo type = {};
+		type.m_Name = "reflect_test::Measured";
+		type.m_Id = reflect::TypeIDFromName(type.m_Name);
+		type.m_Type = reflect::TypeCode::STRUCT;
+		type.m_Size = testCase.m_StructSize;
+		type.m_AlignmentBytes = alignof(i32);
+		type.m_Fields = &field;
+		type.m_FieldCount = 1;
+		reflect::AddType(registry, &type);
+		std::string errors;
+		CHECK(reflect::FinalizeRegistry(registry, &errors) == testCase.m_IsAccepted);
+	}
+}
+
 // Consumers divide by the element size, so a field of a zero-sized type is refused at finalize.
 TEST_CASE("FinalizeRefusesAZeroElementSize")
 {
@@ -258,7 +309,9 @@ TEST_CASE("FieldsInDeclarationOrder")
 	REQUIRE(bounds != nullptr);
 	CHECK((bounds->m_Container == reflect::ContainerType::ARRAY && bounds->m_Count == 2));
 	CHECK(bounds->m_Type == reflect::TypeOf<reflect_test::Vec3>(TestRegistry()));
-	CHECK((reflect::FindField(*transformType, "m_CacheKey")->m_Flags & reflect::field_flags::TRANSIENT) != 0);
+	const reflect::FieldInfo* cacheKey = reflect::FindField(*transformType, "m_CacheKey");
+	REQUIRE(cacheKey != nullptr);
+	CHECK((cacheKey->m_Flags & reflect::field_flags::TRANSIENT) != 0);
 
 	CHECK(reflect::FindField(*transformType, "m_UserData") == nullptr);
 	CHECK(reflect::FindField(*transformType, "m_Nope") == nullptr);
@@ -270,7 +323,9 @@ TEST_CASE("EnumsAndRecords")
 	const reflect::TypeInfo* offsetType = reflect::TypeOf<reflect_test::Offset>(TestRegistry());
 	REQUIRE((offsetType != nullptr && offsetType->m_EnumValueCount == 3));
 	CHECK((offsetType->m_IsEnumSigned && offsetType->m_Size == 2));
-	CHECK(reflect::FindEnumValue(*offsetType, "BACK")->m_Value == -3);
+	const reflect::EnumValue* backValue = reflect::FindEnumValue(*offsetType, "BACK");
+	REQUIRE(backValue != nullptr);
+	CHECK(backValue->m_Value == -3);
 	reflect_test::Offset value = reflect_test::Offset::FORWARD;
 	CHECK(reflect::ReadEnum(&value, *offsetType) == 300);
 	reflect::WriteEnum(&value, *offsetType, -3);
@@ -285,7 +340,9 @@ TEST_CASE("EnumsAndRecords")
 	CHECK((std::strcmp(inputs->m_Items[0].m_Key, "factor") == 0 &&
 		std::strcmp(inputs->m_Items[0].m_Default, "0.5") == 0));
 
-	CHECK(std::strcmp(reflect::FindEntry(*nodeRecords[0], "hlsl")->m_Text, "lerp(a, b, factor)") == 0);
+	const reflect::MetaValue* hlsl = reflect::FindEntry(*nodeRecords[0], "hlsl");
+	REQUIRE(hlsl != nullptr);
+	CHECK(std::strcmp(hlsl->m_Text, "lerp(a, b, factor)") == 0);
 }
 
 TEST_CASE("JsonRoundTripNested")
@@ -742,6 +799,38 @@ TEST_CASE("CommandLineAcceptsDenormalsAndFlagsEnumNumbers")
 	CHECK(static_cast<u8>(light.m_Mode) == 3);
 	CHECK(parse("--l.mode=on").m_IsOk);
 	CHECK(light.m_Mode == reflect_test::comment::Mode::ON);
+}
+
+// An unsigned 8-byte Flags enum takes every number up to the largest u64 and refuses a negative one.
+TEST_CASE("CommandLineParsesUnsignedWideFlagsEnumNumbers")
+{
+	REQUIRE(FinalizeTestRegistry());
+	reflect_test::comment::WideMaskHolder holder;
+	const reflect::CommandLineTarget targets[] =
+	{
+		{
+			.m_Prefix = "w",
+			.m_TypeName = "reflect_test::comment::WideMaskHolder",
+			.m_Object = &holder,
+		},
+	};
+
+	auto parse = [&](const char* flag)
+	{
+		const char* argv[] = { "program", flag };
+
+		return reflect::ParseCommandLine(TestRegistry(), 2, argv, targets);
+	};
+
+	CHECK(parse("--w.mask=9223372036854775808").m_IsOk); // one above the largest i64
+	CHECK(static_cast<u64>(holder.m_Mask) == (u64{ 1 } << 63));
+	CHECK(parse("--w.mask=18446744073709551615").m_IsOk);
+	CHECK(static_cast<u64>(holder.m_Mask) == ~u64{ 0 });
+	CHECK(!parse("--w.mask=-1").m_IsOk);
+	CHECK(!parse("--w.mask=18446744073709551616").m_IsOk); // does not fit u64
+	CHECK(static_cast<u64>(holder.m_Mask) == ~u64{ 0 });
+	CHECK(parse("--w.mask=low").m_IsOk);
+	CHECK(holder.m_Mask == reflect_test::comment::WideMask::LOW);
 }
 
 TEST_CASE("CommandLineHelpListsFlagsWithRangesAndTooltips")

@@ -17,7 +17,7 @@ All times are the best of 7 runs, in milliseconds.
 Run (Release):
 
 ```
-cmake --preset msvc
+cmake --preset msvc -DENGINE_SCENE_BENCH=ON
 cmake --build --preset msvc-release --target prismlab_scene_propagation_bench
 build/msvc/bin/Release/prismlab_scene_propagation_bench.exe [--repeat N] [--sizes 10000,100000,1000000] [--workers 0,4,8]
 ```
@@ -26,7 +26,8 @@ build/msvc/bin/Release/prismlab_scene_propagation_bench.exe [--repeat N] [--size
 
 - `full` = every row dirty.
 - `sparse` = 1 percent of the rows edited.
-- `idle` = nothing edited. It is 0.000 ms for every case, so it is not listed.
+- `idle` = nothing edited.
+  It is 0.000 ms for every case, so it is not listed.
 - `serial` is the single-threaded reference.
 - `0w`, `4w` and `8w` use the job system with that many workers. `0w` runs inline.
 
@@ -50,7 +51,8 @@ Reading the table:
   At 1 000 000 nodes the full update on the flat shape takes 4.9 ms serial and 1.9 ms with 4 or 8 workers.
   On the wide and narrow shapes it takes 9.0 ms serial against 2.0 to 2.4 ms.
 - The 1000-chain shape has 1000 levels at 1 000 000 nodes.
-  Every level has 1000 rows, under the 4096-row threshold, so it runs on the calling thread (`PARALLEL_LEVEL_MIN_ROWS`, see [Scene.md](../Modules/Scene.md)); workers cannot help. It takes 8.9 ms in every column.
+  Every level has 1000 rows, under the 4096-row threshold, so it runs on the calling thread (`PARALLEL_LEVEL_MIN_ROWS`, see [Scene.md](../Modules/Scene.md)); workers cannot help.
+  It takes 8.9 ms in every column.
 - An idle scene costs nothing.
 
 The table entered this page with commit `807d3742`; the page does not record which build was measured.
@@ -59,10 +61,12 @@ The table entered this page with commit `807d3742`; the page does not record whi
 
 The same level-by-level kernel finds the parent four ways:
 
-- `row` is the parent row index. This is the layout in use.
+- `row` is the parent row index.
+  This is the layout in use.
 - `slot` is the parent slot of a handle, one extra indirection.
 - `handle` is the parent handle checked against the slot's generation.
-- `walk` uses no level order. Each node walks to its root.
+- `walk` uses no level order.
+  Each node walks to its root.
 
 All four give the same matrices.
 

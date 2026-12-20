@@ -11,6 +11,10 @@ engine_target_warnings(prismlab_scene)
 if(PRISMLAB_BUILD_TESTS)
     engine_add_tests(prismlab_scene_tests SOURCES Tests/SceneTests.cpp LIBS prismlab::scene prismlab::render_import)
     set_tests_properties(prismlab_scene_tests PROPERTIES SKIP_RETURN_CODE 77)
-    # Not a CTest test: propagation at 10k / 100k / 1M nodes (see Docs/Benchmarks/Scene.md).
+endif()
+
+# Benchmark executable, not registered with CTest: propagation at 10k / 100k / 1M nodes (see Docs/Benchmarks/Scene.md).
+option(ENGINE_SCENE_BENCH "Build prismlab_scene_propagation_bench" OFF)
+if(ENGINE_SCENE_BENCH)
     engine_add_benchmark(prismlab_scene_propagation_bench SOURCES Bench/SceneBench.cpp LIBS prismlab::scene)
 endif()

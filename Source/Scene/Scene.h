@@ -108,6 +108,16 @@ namespace scene
 		// render::SetTransforms call. Empty between calls; the capacity is kept.
 		std::vector<u32> m_MovedRenderRows;
 		std::vector<core::Affine> m_MovedWorlds;
+		// Scratch of FlushStructure and SetParent: one output buffer per column element type, so a flush moves every column
+		// without allocating once the buffers have grown. Their content is meaningless between calls; the capacity is kept.
+		// m_ScratchRows also holds the walk-up chain and the per-level cursors of a flush before it holds column data.
+		std::vector<std::string> m_ScratchNames;
+		std::vector<LocalTransformComponent> m_ScratchLocals;
+		std::vector<core::Affine> m_ScratchWorlds;
+		std::vector<u32> m_ScratchRows;
+		std::vector<u8> m_ScratchBytes;
+		// Old row -> new row of the flush in progress; it must outlive the column moves, so it cannot share m_ScratchRows.
+		std::vector<u32> m_ScratchNewRows;
 		bool m_IsStructureDirty = false;
 		bool m_HasDirtyRows = false;
 		bool m_HasChangedRows = false; // some m_WorldChanged byte is 1

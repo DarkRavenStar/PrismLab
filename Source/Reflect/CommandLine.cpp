@@ -431,6 +431,37 @@ namespace
 		return true;
 	}
 
+	// Reads a whole decimal number as the value ReadEnum would return for the enum. An unsigned 8-byte enum takes 0 up to
+	// its largest value (the bit pattern of values above the i64 range is negative there) and refuses a minus sign; every
+	// other enum is parsed signed and range-checked by the caller.
+	bool ParseEnumNumber(const reflect::TypeInfo& type, const std::string& valueText, i64& number)
+	{
+		if (!IsPlainIntegerText(valueText))
+		{
+			return false;
+		}
+
+		char* end = nullptr;
+		errno = 0;
+		const bool isUnsignedWide = !type.m_IsEnumSigned && type.m_Size >= sizeof(i64);
+
+		if (isUnsignedWide)
+		{
+			const bool isNegative = valueText[0] == '-';
+			const char* digits = valueText.c_str() + (valueText[0] == '+' ? 1 : 0);
+			const unsigned long long magnitude = isNegative ? 0 : std::strtoull(digits, &end, 10);
+			const bool isWholeNumber = !isNegative && errno != ERANGE && end == valueText.c_str() + valueText.size();
+			number = static_cast<i64>(magnitude);
+
+			return isWholeNumber;
+		}
+
+		const long long signedNumber = std::strtoll(valueText.c_str(), &end, 10);
+		number = static_cast<i64>(signedNumber);
+
+		return errno != ERANGE && end == valueText.c_str() + valueText.size();
+	}
+
 	bool StoreEnumText(const TextConversion& conversion)
 	{
 		const reflect::TypeInfo& type = conversion.m_Type;
@@ -463,15 +494,11 @@ namespace
 		const bool isFlagsEnum = flagsAttribute != nullptr &&
 			(flagsAttribute->m_Value[0] == '\0' || std::strcmp(flagsAttribute->m_Value, "true") == 0);
 
-		char* end = nullptr;
-		errno = 0;
-		const bool isPlainInteger = IsPlainIntegerText(valueText);
-		const long long number = isPlainInteger ? std::strtoll(valueText.c_str(), &end, 10) : 0;
-		const bool isWholeNumber = isPlainInteger && errno != ERANGE && end == valueText.c_str() + valueText.size();
+		i64 value = 0;
+		const bool isWholeNumber = ParseEnumNumber(type, valueText, value);
 
 		if (isWholeNumber)
 		{
-			const i64 value = static_cast<i64>(number);
 			const bool isDeclared = FindEnumValue(type, value) != nullptr;
 			const bool isAllowedCombination = isFlagsEnum && reflect::DoesNumberFitEnum(type, value);
 

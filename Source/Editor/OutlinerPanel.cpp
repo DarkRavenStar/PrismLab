@@ -28,13 +28,12 @@ namespace
 	// The tree item of a row; the renamed row has its own, and with it its own open state.
 	constexpr const char* NODE_ROW_LABEL = "##node";
 	constexpr const char* RENAME_ROW_LABEL = "##rename";
-	constexpr f32 VISIBILITY_COLUMN_WIDTH = 28.0f;
 	constexpr f32 ROOT_DROP_MIN_HEIGHT = 24.0f;
 
 	// The visibility column width at the UI scale (UI/Theme.h).
 	f32 VisibilityColumnWidth()
 	{
-		return ui::Scaled(VISIBILITY_COLUMN_WIDTH);
+		return ui::Scaled(editor::OUTLINER_VISIBILITY_COLUMN_WIDTH);
 	}
 
 	// The child links of the rows (first child / next sibling): two arrays, O(rows), rebuilt when the scene rows changed.

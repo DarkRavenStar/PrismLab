@@ -587,6 +587,66 @@ TEST_CASE("ANonFiniteSocketColorIsIgnoredAndRecordsNoStep")
 	CHECK(!document->CanUndo());
 }
 
+TEST_CASE("AMockDocumentIgnoresANonFiniteSocketColorAndRecordsNoStep")
+{
+	editor::MockDocument document("non-finite colour");
+	const u32 node = document.AddNode(editor::FindNodeType("Math"), { .x = 0.0f, .y = 0.0f });
+	REQUIRE(node != ui::INVALID_INDEX);
+	document.ResetHistory();
+	const u32 socket = FirstOutput(document, node);
+	const ui::ColorRGBA start = document.View().m_Sockets[socket].m_Color;
+	const f32 notANumber = std::numeric_limits<f32>::quiet_NaN();
+	const f32 infinity = std::numeric_limits<f32>::infinity();
+
+	document.SetSocketColor
+	(
+		socket,
+		{
+			.r = notANumber,
+			.g = 0.5f,
+			.b = 0.5f,
+			.a = 1.0f,
+		}
+	);
+
+	document.SetSocketColor
+	(
+		socket,
+		{
+			.r = 0.5f,
+			.g = 0.5f,
+			.b = 0.5f,
+			.a = infinity,
+		}
+	);
+
+	CHECK(document.View().m_Sockets[socket].m_Color == start);
+	CHECK(!document.CanUndo());
+}
+
+TEST_CASE("AMockDocumentRefusesALinkToASocketNoNodeOwns")
+{
+	editor::MockDocument document("orphan socket");
+	const u32 first = document.AddNode(editor::FindNodeType("Math"), { .x = 0.0f, .y = 0.0f });
+	const u32 second = document.AddNode(editor::FindNodeType("Math"), { .x = 300.0f, .y = 0.0f });
+	REQUIRE(first != ui::INVALID_INDEX);
+	REQUIRE(second != ui::INVALID_INDEX);
+
+	// a damaged document: one more socket that no node row names, the same type as an input so the types fit
+	std::vector<ui::SocketRow>& sockets = document.Rows().m_Sockets;
+	const ui::SocketRow inputRow = sockets[InputAt(document, second, 0)];
+	sockets.push_back(inputRow);
+	const u32 orphan = static_cast<u32>(sockets.size() - 1);
+	const size_t linkCount = document.View().m_Links.size();
+
+	CHECK(!document.Connect(FirstOutput(document, first), orphan));
+	CHECK(!document.Connect(orphan, InputAt(document, second, 0)));
+	CHECK(document.View().m_Links.size() == linkCount);
+
+	// the sockets that nodes own still link
+	CHECK(document.Connect(FirstOutput(document, first), InputAt(document, second, 0)));
+}
+
 TEST_CASE("FieldEditsOfDifferentFieldsAreSeparateSteps")
 {
 	std::unique_ptr<editor::MaterialDocument> document = MakePBR();
@@ -2146,6 +2206,7 @@ TEST_CASE("UndoFileBesideTheDocumentRoundTripsAndRefusesAnotherDocumentState")
 	CHECK(error.find("DOCUMENT_CHANGED") != std::string::npos);
 	CHECK(undo::StepCount(refused) == 1);
 	std::filesystem::remove_all(directory);
+	context.m_DocumentHash = 77; // the hash the file was written with: only the missing file can refuse now
 	CHECK(!editor::LoadUndoFile(refused, context, documentPath.c_str(), &error)); // no file
 }
 

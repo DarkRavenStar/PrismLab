@@ -230,7 +230,7 @@ How the levels are made ([TopologicalLevels](../../Source/Graph/Graph.cpp#L1789-
 
 1. Take the cached topological order.
 2. Walk it once.
-   The level of a node is 1 plus the largest level among the nodes it takes input from, so each node pushes `level + 1` forward to the nodes its output links reach ([PushLevelsForward](../../Source/Graph/Graph.cpp#L1056-L1073)).
+   The level of a node is 1 plus the largest level among the nodes it takes input from, so each node pushes `level + 1` forward to the nodes its output links reach ([PushLevelsForward](../../Source/Graph/Graph.cpp#L1065-L1082)).
    A node without inputs is level 0.
 3. Count the nodes per level, prefix-sum the counts into `m_LevelStart`, and place the nodes in ascending slot order inside each level (a counting sort).
    The result is therefore a function of the graph's content only.
@@ -260,7 +260,7 @@ flowchart LR
 
 ### Adding a link and the cycle check
 
-`AddLink` is `CanLink` and then the insert ([Graph.cpp](../../Source/Graph/Graph.cpp#L1386-L1440)).
+`AddLink` is `CanLink` and then the insert ([Graph.cpp](../../Source/Graph/Graph.cpp#L1398-L1452)).
 `CanLink` checks in this order, and the first failure is returned:
 
 1. both handles are current (`STALE_HANDLE`)
@@ -286,7 +286,7 @@ The walk was chosen over "add the link, run the full topological sort and undo o
 2. Put every node with in-degree 0 into a min-heap of slot numbers.
 3. Pop the smallest slot, append it to the order, and decrement the in-degree of the node behind each of its links ([ReleaseSuccessors](../../Source/Graph/Graph.cpp#L856-L882)); a node that reaches 0 is pushed.
 4. If fewer nodes came out than exist, the rest sit on or behind a cycle: the result is `CYCLE` with an empty span.
-   `Validate` reads the leftover in-degrees to name a node of the cycle ([Graph.cpp](../../Source/Graph/Graph.cpp#L1919-L1931)).
+   `Validate` reads the leftover in-degrees to name a node of the cycle ([Graph.cpp](../../Source/Graph/Graph.cpp#L1931-L1943)).
 
 Cost: O(links) for the in-degrees and O(nodes log nodes + links) for the heap, with both scratch vectors kept between rebuilds so a rebuild allocates nothing once warm.
 It runs lazily, only when `StructureVersion` differs from the version the cache was built for, so a value edit and every read between structural edits cost nothing.

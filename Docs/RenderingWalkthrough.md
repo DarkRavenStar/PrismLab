@@ -172,12 +172,12 @@ These callers do it today:
 - [`CreateModelShowcase`](../Source/Render/ModelShowcase.cpp#L262) copies a loaded `ModelAsset` into the tables, one mesh per primitive and one instance per model instance, with the material factors and, on native Vulkan with the bindless tier, the textures.
 - [the material preview](../Source/Render/MaterialPreview.cpp#L86) adds one instance of a preview shape.
 - The editor's scene (a table of nodes with parents, see [Modules/Scene.md](Modules/Scene.md)) has two routes to the renderer.
-  [`FillSceneFromModel`](../Source/Scene/ModelScene.h#L48) turns a model's nodes into scene nodes, and [`UpdateTransforms`](../Source/Scene/Scene.h#L224) computes world matrices level by level with `ParallelFor`.
+  [`FillSceneFromModel`](../Source/Scene/ModelScene.h#L48) turns a model's nodes into scene nodes, and [`UpdateTransforms`](../Source/Scene/Scene.h#L234) computes world matrices level by level with `ParallelFor`.
   Then:
-  - [`ExtractToInstances`](../Source/Scene/ModelScene.cpp#L182) adds, moves and removes `InstanceTable` rows: a shown node with no row gets [`AddInstance`](../Source/Render/RenderTables.cpp#L402), a node whose world matrix changed is collected and written in one [`SetTransforms`](../Source/Render/RenderTables.cpp#L479) batch after the walk, and a node that was hidden or destroyed gives its row back with [`RemoveInstance`](../Source/Render/RenderTables.cpp#L441).
+  - [`ExtractToInstances`](../Source/Scene/ModelScene.cpp#L205) adds, moves and removes `InstanceTable` rows: a shown node with no row gets [`AddInstance`](../Source/Render/RenderTables.cpp#L402), a node whose world matrix changed is collected and written in one [`SetTransforms`](../Source/Render/RenderTables.cpp#L479) batch after the walk, and a node that was hidden or destroyed gives its row back with [`RemoveInstance`](../Source/Render/RenderTables.cpp#L441).
     Each scene node remembers its render row.
     In this tree only the scene tests call it.
-  - [`ExportInstanceWorlds`](../Source/Scene/ModelScene.cpp#L283) instead writes one world matrix and one shown flag per `ModelAsset` instance, and [the editor's model viewer](../Source/Editor/ModelViewerGPU.cpp#L490) passes them to [`ViewerSetInstanceTransforms`](../Source/Render/ModelViewer.cpp#L1009), so path A moves with the scene.
+  - [`ExportInstanceWorlds`](../Source/Scene/ModelScene.cpp#L306) instead writes one world matrix and one shown flag per `ModelAsset` instance, and [the editor's model viewer](../Source/Editor/ModelViewerGPU.cpp#L490) passes them to [`ViewerSetInstanceTransforms`](../Source/Render/ModelViewer.cpp#L1009), so path A moves with the scene.
 
 ## 4. Culling, sort key and draw stream
 
@@ -434,8 +434,8 @@ What happens next depends on who asked for the frame.
   The render tool's screenshots ([the render tool](../Source/Render/Tools/RenderTool.cpp#L1364)) and the golden-image tests use this.
 - **Editor with the native Vulkan UI host.**
   The editor's Vulkan host shares the instance, device and graphics queue with the renderer's `Device`, so no pixels return to the CPU.
-  [`SyncVulkanPanelTexture`](../Source/Editor/VulkanUIHost.cpp#L1753) takes the target's `VkImageView` ([`GetVulkanTextureView`](../Source/Render/Vulkan/VulkanPresentation.h#L38)) and [registers the view with Dear ImGui](../Source/Editor/VulkanUIHost.cpp#L1797).
-  Dear ImGui then draws the panel as an image while [`RecordImGuiPass`](../Source/Editor/VulkanUIHost.cpp#L1086) records the whole UI into a swapchain image, and [`PresentVulkanUIFrame`](../Source/Editor/VulkanUIHost.cpp#L1556) hands that image to the display with [`vkQueuePresentKHR`](../Source/Editor/VulkanUIHost.cpp#L1574).
+  [`SyncVulkanPanelTexture`](../Source/Editor/VulkanUIHost.cpp#L1788) takes the target's `VkImageView` ([`GetVulkanTextureView`](../Source/Render/Vulkan/VulkanPresentation.h#L38)) and [registers the view with Dear ImGui](../Source/Editor/VulkanUIHost.cpp#L1840).
+  Dear ImGui then draws the panel as an image while [`RecordImGuiPass`](../Source/Editor/VulkanUIHost.cpp#L1118) records the whole UI into a swapchain image, and [`PresentVulkanUIFrame`](../Source/Editor/VulkanUIHost.cpp#L1591) hands that image to the display with [`vkQueuePresentKHR`](../Source/Editor/VulkanUIHost.cpp#L1609).
 - **Editor with an SDL renderer.**
   [`RenderViewerPicture`](../Source/Editor/ModelViewerGPU.cpp#L545) and the stress panel either wrap the renderer's colour texture as an SDL texture on the shared GPU device ([`WrapSDLGPUTexture`](../Source/Editor/StressGPU.cpp#L195)), or, when the devices differ, read the pixels back and upload them ([`UploadRGBAToSDLTextureDeferringOld`](../Source/Editor/StressGPU.cpp#L274)).
   SDL then draws that texture and presents the window.
