@@ -117,7 +117,7 @@ TEST_CASE("RectOverlapGrid files a non-finite rectangle without an undefined cas
 	CHECK(ui::DoesRectOverlapGrid(*grid, MakeTestRect(140.0f, 140.0f, 50.0f, 50.0f)));
 }
 
-TEST_CASE("RectOverlapGrid counts the cells of a rectangle whose maximum is NaN or below its minimum as one row and column")
+TEST_CASE("RectOverlapGrid files a rectangle whose maximum is NaN or below its minimum in a few cells, not a wrapped range")
 {
 	constexpr f32 NOT_A_NUMBER = std::numeric_limits<f32>::quiet_NaN();
 	auto grid = std::make_unique<ui::RectOverlapGrid>();
@@ -131,6 +131,8 @@ TEST_CASE("RectOverlapGrid counts the cells of a rectangle whose maximum is NaN 
 	};
 
 	REQUIRE(ui::AddRectToGrid(*grid, nanMaximum));
+	CHECK(grid->m_EntryCount >= 1);
+	CHECK(grid->m_EntryCount <= ui::RECT_GRID_CELLS_PER_AXIS);
 
 	// a rectangle with its corners swapped is also filed, in the cell of its minimum
 	ui::Rect swapped =
@@ -139,7 +141,11 @@ TEST_CASE("RectOverlapGrid counts the cells of a rectangle whose maximum is NaN 
 		{ 100.0f, 100.0f },
 	};
 
+	const u32 entriesBeforeSwapped = grid->m_EntryCount;
+
 	REQUIRE(ui::AddRectToGrid(*grid, swapped));
+	CHECK(grid->m_EntryCount > entriesBeforeSwapped);
+	CHECK(grid->m_EntryCount - entriesBeforeSwapped <= ui::RECT_GRID_CELLS_PER_AXIS);
 
 	// the grid stays usable: it still takes rectangles up to its entry capacity and then refuses
 	u32 added = 0;

@@ -359,8 +359,22 @@ namespace reflect
 					AppendError(errors, *type, field, "vector field without vector operations");
 				}
 
+				// Only an array holds several elements in place (FieldInfo::m_Count); the undo diff multiplies the element size
+				// by the count for every container, so any other count would read past the field or compare nothing.
+				if (field.m_Container != ContainerType::ARRAY && field.m_Count != 1)
+				{
+					isValid = false;
+					AppendError
+					(
+						errors,
+						*type,
+						field,
+						"count " + std::to_string(field.m_Count) + " on a field that is not an array"
+					);
+				}
+
 				// The bytes the consumers touch must lie inside the struct: the elements of an array, the one member of a
-				// plain field (its m_Count is ignored), and the std::vector object itself (the same size for every element type).
+				// plain field, and the std::vector object itself (the same size for every element type).
 				u64 footprint = field.m_ElementSize;
 
 				if (field.m_Container == ContainerType::ARRAY)

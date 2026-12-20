@@ -149,6 +149,19 @@ namespace
 		const f32 destinationAlpha = static_cast<f32>(target[3]) / BYTE_MAX;
 		target[3] = static_cast<u8>(std::lround(Saturate(source[3] + destinationAlpha * (1.0f - source[3])) * BYTE_MAX));
 	}
+
+	// True when the atlas has at least one texel and its pixel array holds every texel it claims. The test divides the array
+	// size instead of multiplying the texel count, which wraps for a huge claimed size; both sides also have to fit the i32
+	// the sampler clamps with.
+	bool HasAtlasTexels(const ui::MSDFAtlas& atlas)
+	{
+		constexpr u32 MAX_ATLAS_SIDE = static_cast<u32>(std::numeric_limits<i32>::max());
+		const bool isSideInRange = atlas.m_Width <= MAX_ATLAS_SIDE && atlas.m_Height <= MAX_ATLAS_SIDE;
+		const u64 texelCount = u64{ atlas.m_Width } * atlas.m_Height;
+		const u64 storedTexelCount = atlas.m_Pixels.size() / ATLAS_CHANNEL_COUNT;
+
+		return isSideInRange && texelCount != 0 && storedTexelCount >= texelCount;
+	}
 } // namespace
 
 namespace ui
@@ -489,19 +502,6 @@ namespace ui
 			 uniforms.m_FieldRangePixels / uniforms.m_AtlasHeight / std::max(uvPerPixelY, 1.0e-12f));
 
 		return std::max(ranged, MIN_SCREEN_PIXEL_RANGE);
-	}
-
-	// True when the atlas has at least one texel and its pixel array holds every texel it claims. The test divides the array
-	// size instead of multiplying the texel count, which wraps for a huge claimed size; both sides also have to fit the i32
-	// the sampler clamps with.
-	bool HasAtlasTexels(const ui::MSDFAtlas& atlas)
-	{
-		constexpr u32 MAX_ATLAS_SIDE = static_cast<u32>(std::numeric_limits<i32>::max());
-		const bool isSideInRange = atlas.m_Width <= MAX_ATLAS_SIDE && atlas.m_Height <= MAX_ATLAS_SIDE;
-		const u64 texelCount = u64{ atlas.m_Width } * atlas.m_Height;
-		const u64 storedTexelCount = atlas.m_Pixels.size() / ATLAS_CHANNEL_COUNT;
-
-		return isSideInRange && texelCount != 0 && storedTexelCount >= texelCount;
 	}
 
 	void SampleAtlas(const ui::MSDFAtlas& atlas, f32 u, f32 v, f32 rgb[3])

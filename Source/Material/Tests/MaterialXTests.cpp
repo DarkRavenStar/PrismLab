@@ -486,6 +486,39 @@ TEST_CASE("ExportReplacesNonFiniteValuesAndTheFileReadsBack")
 	CHECK(readReport.Count(material::Severity::ERROR) == 0);
 }
 
+// A node position that is NaN or infinite is written as 0 with a WARNING, so the file has no "nan" or "inf" attribute value
+// and the importer keeps the position instead of laying the node out again.
+TEST_CASE("ExportWritesAFinitePositionForANonFinitePosition")
+{
+	material::MaterialDescription sample = material::MakeSampleDescription(Catalog(), "copper");
+	REQUIRE(sample.m_Nodes.size() >= 2);
+	const f32 keptY = sample.m_Nodes[0].m_Position.y;
+	sample.m_Nodes[0].m_Position.x = std::numeric_limits<f32>::quiet_NaN();
+	sample.m_Nodes[1].m_Position.x = std::numeric_limits<f32>::infinity();
+	sample.m_Nodes[1].m_Position.y = -std::numeric_limits<f32>::infinity();
+	std::string text;
+	material::Report report;
+	REQUIRE(material::ExportMaterialX(sample, Catalog(), text, report));
+	CHECK(report.Count(material::Severity::ERROR) == 0);
+	CHECK(report.Count(material::Severity::WARNING) == 2);
+	CHECK(HasMessage(report, material::Severity::WARNING, "canvas position"));
+
+	// whole attribute values: the name "emission_luminance" contains "nan" as plain text
+	for (const char* nonFinite : { "\"nan\"", "\"-nan\"", "\"inf\"", "\"-inf\"" })
+	{
+		const bool hasNonFiniteText = text.find(nonFinite) != std::string::npos;
+		CHECK_MESSAGE(!hasNonFiniteText, nonFinite);
+	}
+
+	material::MaterialDescription again;
+	material::Report readReport;
+	CHECK(material::ImportMaterialX(text, Catalog(), {}, again, readReport));
+	CHECK(readReport.Count(material::Severity::ERROR) == 0);
+	REQUIRE(again.m_Nodes.size() == sample.m_Nodes.size());
+	CHECK((IsNear(again.m_Nodes[0].m_Position.x, 0.0f) && IsNear(again.m_Nodes[0].m_Position.y, keptY)));
+	CHECK((IsNear(again.m_Nodes[1].m_Position.x, 0.0f) && IsNear(again.m_Nodes[1].m_Position.y, 0.0f)));
+}
+
 // The effective value is the last stored one, and an input that does not exist reads zero instead of out of range.
 TEST_CASE("EffectiveValueTakesTheLastStoredValueAndSurvivesBadIndices")
 {
@@ -728,13 +761,14 @@ TEST_CASE("ImportReadsTheNamedNodegraphWhenNodeNamesRepeat")
 // A nodegraph with two outputs: the output attribute picks one, none picks the first, an unknown one links nothing.
 TEST_CASE("ImportPicksTheNodegraphOutputByName")
 {
-	const std::string rest =
-		"<nodegraph name=\"NG_two\">"
-		"<constant name=\"first_value\" type=\"color3\"><input name=\"value\" type=\"color3\" value=\"0.9, 0.1, 0.1\" /></constant>"
-		"<constant name=\"second_value\" type=\"color3\"><input name=\"value\" type=\"color3\" value=\"0.1, 0.8, 0.2\" /></constant>"
-		"<output name=\"first\" type=\"color3\" nodename=\"first_value\" />"
-		"<output name=\"second\" type=\"color3\" nodename=\"second_value\" />"
-		"</nodegraph>";
+	const std::string rest = "<nodegraph name=\"NG_two\">"
+							 "<constant name=\"first_value\" type=\"color3\">"
+							 "<input name=\"value\" type=\"color3\" value=\"0.9, 0.1, 0.1\" /></constant>"
+							 "<constant name=\"second_value\" type=\"color3\">"
+							 "<input name=\"value\" type=\"color3\" value=\"0.1, 0.8, 0.2\" /></constant>"
+							 "<output name=\"first\" type=\"color3\" nodename=\"first_value\" />"
+							 "<output name=\"second\" type=\"color3\" nodename=\"second_value\" />"
+							 "</nodegraph>";
 
 	{
 		material::MaterialDescription d;

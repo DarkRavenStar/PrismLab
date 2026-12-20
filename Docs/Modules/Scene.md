@@ -43,7 +43,7 @@ The flush then removes dead rows and counting-sorts by depth in O(rows).
 A flush with nothing to do costs one flag test.
 
 The saved columns are the reflected part of `SceneTables`.
-They are `m_Names`, `m_Parents`, `m_Locals`, `m_IsVisible`, `m_ModelInstances` and `m_SourceNodes`, plus the file header fields `m_FileVersion` and `m_LocalsLayoutHash` (the layout hash of `LocalTransformComponent` in the build that wrote the file, compared on load; [Scene.h](../../Source/Scene/Scene.h#L136-L139)).
+They are `m_Names`, `m_Parents`, `m_Locals`, `m_IsVisible`, `m_ModelInstances` and `m_SourceNodes`, plus the file header fields `m_FileVersion` and `m_LocalsLayoutHash` (the layout hash of `LocalTransformComponent` in the build that wrote the file, compared on load; [Scene.h](../../Source/Scene/Scene.h#L138-L141)).
 Nothing in `SceneRuntime` is saved: world matrices, depths, handle map, dirty flags, selection and render rows.
 
 ## Usages
@@ -132,16 +132,16 @@ A flush moves rows and rewrites `m_SlotRows`, so a handle survives it and a row 
 
 `CreateNode` appends a row (its cost is the walk up to the root, to check the depth limit) and `SetParent` rewrites one entry of the parent column.
 Both only mark the structure dirty.
-`FlushStructure` ([Scene.cpp](../../Source/Scene/Scene.cpp#L592-L625)) repairs the order in one pass of four steps:
+`FlushStructure` ([Scene.cpp](../../Source/Scene/Scene.cpp#L592-L623)) repairs the order in one pass of four steps:
 
 1. `ResolveDepths`:
    the depth of every row, and "dead because an ancestor is dead".
-   Each row is resolved once; an unresolved row walks up until it meets a resolved ancestor ([Scene.cpp](../../Source/Scene/Scene.cpp#L217-L272)).
+   Each row is resolved once; an unresolved row walks up until it meets a resolved ancestor ([Scene.cpp](../../Source/Scene/Scene.cpp#L217-L273)).
 2. `BuildLevelStarts` and `AssignNewRows`: a stable counting sort by depth.
    Count the survivors per depth, prefix-sum the counts, and give each survivor the next free place of its depth.
    If every survivor keeps its row, the move is skipped.
 3. `MoveColumnsToNewRows`:
-   the parent column is rewritten through the new numbering, and every other column is permuted into a new array ([Scene.cpp](../../Source/Scene/Scene.cpp#L332-L367)).
+   the parent column is rewritten through the new numbering, and every other column is permuted into a new array ([Scene.cpp](../../Source/Scene/Scene.cpp#L332-L369)).
 4. The level table `m_LevelStarts` is stored and the version counters move.
 
 ```mermaid
@@ -153,12 +153,12 @@ flowchart LR
 
 Cost:
 O(rows) for the flush, plus one pass over each column when rows move, with no comparison sort.
-`SetParent` also scans the rows after the child to find the height of its subtree for the depth limit, and `DestroyNode` scans the rows after the node for its descendants, so both are O(rows after the node) per call; `DestroyNodes` does the work of many destroys in one pass and one flush ([Scene.cpp](../../Source/Scene/Scene.cpp#L428-L486)).
+`SetParent` also scans the rows after the child to find the height of its subtree for the depth limit, and `DestroyNode` scans the rows after the node for its descendants, so both are O(rows) per call; `DestroyNodes` does the work of many destroys in one pass and one flush ([Scene.cpp](../../Source/Scene/Scene.cpp#L521-L590)).
 The levels exist because a parent row is always before its child rows; the alternative, a pointer or handle tree walked from the root, makes each node chase memory, and a walk to the root for every node was measured 4 to 60 times slower on every shape but the flat one ([Benchmarks/Scene.md](../Benchmarks/Scene.md#how-the-parent-matrix-is-found-full-recompute)).
 
 ### Transform propagation
 
-`UpdateTransforms` ([Scene.cpp](../../Source/Scene/Scene.cpp#L877-L912)):
+`UpdateTransforms` ([Scene.cpp](../../Source/Scene/Scene.cpp#L878-L913)):
 
 1. Flush the structure.
    If no row is dirty, clear last frame's `m_WorldChanged` flags if any are set, and return: an idle scene costs nothing.
@@ -184,7 +184,7 @@ flowchart TD
     L1 -.->|"level has 4096 rows or more"| P["ParallelFor, 2048 rows per chunk"]
 ```
 
-Measured cost, from [Benchmarks/Scene.md](../Benchmarks/Scene.md) (Intel Core i7-14700KF, MSVC Release, 2026-11-08, best of 7): a full update of 1 000 000 flat nodes takes 4.9 ms serial and 1.9 ms on 4 or 8 workers; a 1 000 000 node tree of 6 or 20 levels takes 9.0 ms serial and 2.0 to 2.4 ms on 4 or 8 workers.
+Measured cost, from [Benchmarks/Scene.md](../Benchmarks/Scene.md), produced by `prismlab_scene_propagation_bench` and recorded in commit `807d3742` (Intel Core i7-14700KF, MSVC Release, 2026-11-08, best of 7): a full update of 1 000 000 flat nodes takes 4.9 ms serial and 1.9 ms on 4 or 8 workers; a 1 000 000 node tree of 6 or 20 levels takes 9.0 ms serial and 2.0 to 2.4 ms on 4 or 8 workers.
 The shape with 1000 chains has 1000 levels of 1000 rows each, so every level is under 4096 rows and runs on the calling thread: it takes 8.9 ms in every worker column.
 The kernel visits every row of a dirty scene (a flag test per row), and an edited row dirties its whole subtree.
 So the "sparse" case (1 percent of the rows edited) is 5 times cheaper than a full update on the flat shape (0.96 ms against 4.9 ms serial at 1 000 000 nodes) but costs the same as a full update on the tree shapes (9.5 ms against 9.0 ms).
@@ -192,7 +192,7 @@ So the "sparse" case (1 percent of the rows edited) is 5 times cheaper than a fu
 ### Save and load
 
 `SceneToJSON` writes the reflected columns (names, parents as row numbers, locals, visibility, links) with the layout hash.
-`SceneFromJSON` ([SceneJSON.cpp](../../Source/Scene/SceneJSON.cpp#L73-L138)) reads into a separate scene, runs `CheckSavedColumns` (version, equal column lengths, parents in range, finite rotations, no cycle, depth limit) and repairs rotations that are off unit length.
+`SceneFromJSON` ([SceneJSON.cpp](../../Source/Scene/SceneJSON.cpp#L73-L138)) reads into a separate scene, runs `CheckSavedColumns` (version, equal column lengths, parents in range, finite transforms, no cycle, depth limit) and repairs rotations that are off unit length.
 It then runs `RebuildRuntime` on the incoming scene (flush, which sorts if the rows are not in level order; allocate handles; mark every row dirty) and only then replaces the content of `scene`, so a bad file leaves the old scene untouched.
 JSON fields are read by name, so a file written with another layout of `LocalTransformComponent` still loads (new fields take their defaults, removed ones are ignored), and the result says "migrated" in `SceneCheck::m_Message`.
 The file is written through `platform::WriteFileAtomically`.
@@ -209,7 +209,7 @@ The two largest columns are the name (`std::string`, 32 bytes) and the world mat
   - Add a `std::vector<T>` to `SceneTables`.
     The type must be reflected or a builtin.
   - Append it in `CreateNode`.
-  - Permute it in `FlushStructure` (`PermuteColumn`).
+  - Permute it in `MoveColumnsToNewRows` (`PermuteColumn`, called by `FlushStructure`).
   - Clear it in `ClearScene`.
   - Size-check it in `CheckSavedColumns`.
   - Move it in `SceneFromJSON` ([SceneJSON.cpp](../../Source/Scene/SceneJSON.cpp)).

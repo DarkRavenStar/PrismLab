@@ -84,6 +84,10 @@ namespace editor
 		// When non-null (AttachEditorGPUWindow), m_Device is created as native Vulkan with presentation enabled for this
 		// SDL_WINDOW_VULKAN window. Not owned; must outlive EditorGPU.
 		SDL_Window* m_PresentationWindow = nullptr;
+		// render::DeviceDesc::m_Backend for the device this creates (nullptr = the renderer's own choice). A name the renderer
+		// does not know makes CreateDevice fail on every machine, which is how a test reaches the failed-creation path. Ignored
+		// while m_PresentationWindow is set (native Vulkan is required then). Not owned.
+		const char* m_BackendRequest = nullptr;
 		render::Device m_Device;
 		// compiles material HLSL on the job system's blocking lane
 		material::ShaderService* m_ShaderService = nullptr;

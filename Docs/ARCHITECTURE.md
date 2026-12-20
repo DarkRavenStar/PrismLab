@@ -93,6 +93,7 @@ flowchart TD
     undo --> reflect
     ui --> reflect
     reflect --> core
+    reflect --> profile
     jobs --> profile
     profile --> platform
     platform --> core
@@ -121,6 +122,7 @@ It reads CMake links only, so rules 2 to 4 (what a file includes) are kept by re
 
 One short paragraph per system: what it does, how, and the page that has the detail.
 Numbers come from [Benchmarks/README.md](Benchmarks/README.md) unless a page is named; they were measured at the commit that page names and are not repeated per commit.
+Source: `jobs_bench` (`Source/Jobs/Bench/JobsBench.cpp`), `prismlab_material_bench`, `prismlab_material_dxc_bench` and `prismlab_material_allocator_bench` (`Source/Material/Bench`), measured at commit `dbf49e77` as that page records; the numbers entered this page with commit `b9b7c1b0`.
 
 - **Jobs** ([page](Modules/Jobs.md)).
   One work-stealing job system for all CPU parallelism.
@@ -147,15 +149,15 @@ Numbers come from [Benchmarks/README.md](Benchmarks/README.md) unless a page is 
 - **Barriers** ([page](Modules/Render.md#planned-transitions)).
   Every use of a resource maps to a stage, an access and a texture layout.
   The compile step walks the passes in order and records a transition only where a pass writes, changes the layout or reads at a stage no earlier transition covered.
-  Native Vulkan batches each pass's rows into `vkCmdPipelineBarrier2` calls (none when the pass needs no barrier, and a separate earlier call for aliasing barriers); this is the default ([Device.h](../Source/Render/Device.h#L491), `PRISMLAB_PLANNED_BARRIERS=0` turns it off).
+  Native Vulkan batches each pass's rows into `vkCmdPipelineBarrier2` calls (none when the pass needs no barrier, and a separate earlier call for aliasing barriers); this is the default ([Device.h](../Source/Render/Device.h#L519), `PRISMLAB_PLANNED_BARRIERS=0` turns it off).
   SDL GPU places its own barriers.
 - **Culling** ([CPU](Modules/Render.md#cpu-frustum-culling), [GPU](Modules/Render.md#gpu-driven-culling-compute-and-indirect-draws), [Hi-Z occlusion](Modules/Render.md#hi-z-occlusion-culling-off-by-default)).
   The default path tests each instance's bounding sphere against six frustum planes in a `ParallelFor`, then builds sorted draw streams.
   The GPU path does the same test in four compute kernels that count the visible instances per mesh, prefix-sum the counts into one indirect draw per mesh slot and scatter the visible rows into that layout; one indirect call then draws everything, so the CPU never sees the visible set.
-  `CullMode::AUTO` takes the GPU path from `GPU_CULL_MIN_INSTANCES` (30,000) instances ([GPUCuller.h](../Source/Render/GPUCuller.h#L81)); the editor does not enable it.
+  `CullMode::AUTO` takes the GPU path from `GPU_CULL_MIN_INSTANCES` (30,000) instances ([GPUCuller.h](../Source/Render/GPUCuller.h#L82)); the editor and `prismlab_render` choose their path with `ChooseCullMode` (`--cull auto` by default).
   Occlusion culling is off by default: phase 1 draws what was visible last frame, a depth pyramid is built from that depth, and phase 2 tests the rest against it.
 - **Bindless** ([page](Modules/Render.md#capability-tiers-of-the-native-backend)).
-  With the `bindless` tier on native Vulkan every sampled texture and storage buffer gets an index (while free slots remain) into one global descriptor heap when it is created (4096 of each, [Device.h](../Source/Render/Device.h#L60)), and a draw names its tables in push constants instead of binding descriptor sets.
+  With the `bindless` tier on native Vulkan every sampled texture and storage buffer gets an index (while free slots remain) into one global descriptor heap when it is created (4096 of each, [Device.h](../Source/Render/Device.h#L61)), and a draw names its tables in push constants instead of binding descriptor sets.
   Without the tier (and on SDL GPU, which has none) the renderer binds cached per-stage descriptor sets, and the model showcase, whose textures need the heap, is not drawn.
 - **Material compile** ([page](Modules/Material.md)).
   A node graph is lowered to an SSA intermediate representation stored as tables, optimised (constant folding, common-subexpression elimination, dead-code removal) and written out as HLSL; a CPU interpreter evaluates the same IR as the reference.
@@ -238,7 +240,7 @@ Consequences:
 All CPU parallelism goes through the one `jobs::JobSystem`.
 No module creates its own threads, and a test checks that `std::thread`, `std::async` and `std::jthread` appear only inside `Source/Jobs`, apart from the exceptions in `Tools/integration_allowlist.toml` (such as the crash handler and tests).
 The build-time tools (`metagen`, `codeformat`) are the exception.
-They are standalone programs with no engine dependency and keep their own small thread pools.
+They are standalone programs with no engine dependency and keep their own worker threads.
 
 ### What runs as jobs
 
@@ -256,7 +258,7 @@ Each item names the work, the layer it lives in, how it is split into jobs, and 
 - **CPU interpreter reference images** (material layer): `ParallelFor` over pixel rows. State: implemented: "material.interpret" in [CompileSystem.cpp](../Source/Material/CompileSystem.cpp).
 - **MaterialX import and export of several documents** (material layer): `ParallelFor` over documents. State: implemented as a library (`ImportMaterialXBatch` and `ExportMaterialXBatch` in [MaterialXBatch.cpp](../Source/Material/MaterialXBatch.cpp), covered by tests); no application calls it yet.
 - **MSDF glyph atlas generation** (ui layer): `ParallelFor` over glyph cells. State: implemented: [MSDFAtlas.cpp](../Source/UI/MSDFAtlas.cpp).
-- **Scene world transforms** (scene layer): the hierarchy is kept sorted by depth; `ParallelFor` runs inside each level that has enough rows, and levels run in order. State: implemented: `UpdateTransforms` in [Scene.cpp](../Source/Scene/Scene.cpp#L877); the measurements are in [Benchmarks/Scene.md](Benchmarks/Scene.md).
+- **Scene world transforms** (scene layer): the hierarchy is kept sorted by depth; `ParallelFor` runs inside each level that has enough rows, and levels run in order. State: implemented: `UpdateTransforms` in [Scene.cpp](../Source/Scene/Scene.cpp#L878); the measurements are in [Benchmarks/Scene.md](Benchmarks/Scene.md).
 - **Shader compilation (DXC, in process; dxc child process as the fallback)** (material layer): blocking lane, see below. State: implemented: `ShaderService` submits with `SubmitBlocking`.
 - **File reads and writes, GPU readback waits** (any layer): blocking lane. State: planned: file reads do not use the lane yet.
 
@@ -342,7 +344,7 @@ struct RenderSettings
 The designators are fields of plain structs in `Reflect/MetaTags.h`, and the generated code compiles each tag against them.
 A misspelt designator or a value of the wrong type is therefore a compile error.
 Types of the layers below reflection (`core`, `profile`, `jobs`) are not tagged yet.
-Tagging a lower type is planned to put its generated table in a separate library so that the lower module never links `Source/Reflect`; no such `<module>_reflect` target exists yet (`Tools/reflected_types_allow.toml` lists the lower types that are not reflected).
+Tagging a lower type is planned to put its generated table in a separate library so that the lower module never links `Source/Reflect`; no such `<module>_reflect` target exists yet (`Tools/reflected_types_allow.toml` lists the types that are deliberately not reflected, among them `JobSystemDesc` and `JobStats`).
 
 ### What is reflected
 
@@ -369,7 +371,7 @@ Tagging a lower type is planned to put its generated table in a separate library
 - **Undo diffs.** `undo::RecordReflectedDiff` and `undo::RecordFieldChange` record an edit to a reflected field as one change in the undo tree ([Source/Undo](Modules/Undo.md)).
   The change points at the field's type and field info, holds the field path, and the old and new bytes of that field.
   Applying or reverting it is a generic function over the type table, so a reflected struct is undoable without per-type command code, and an edit takes the memory of the field, not of the document.
-  The editor's node settings do not call these helpers yet: they record the same kind of byte patch at the field's offset through the document's own domain ([DocumentTables.cpp](../Source/Editor/DocumentTables.cpp#L1229)).
+  The editor's node settings do not call these helpers yet: they record the same kind of byte patch at the field's offset through the document's own domain ([DocumentTables.cpp](../Source/Editor/DocumentTables.cpp#L1256)).
 - **Command-line flags.** The editor and the CLI derive their flags from reflected option structs: `--app.worker-thread-count=4`, `--app.screenshot-path=out.png` (the editor's group is `app`, `Source/Editor/AppOptions.h`).
   The help text comes from the `Tooltip` attributes, and the parser checks types and ranges from the same table.
 - **MaterialX mapping.** Each node record in the catalogue carries the MaterialX node name and the mapping of its inputs and outputs.
@@ -399,7 +401,7 @@ Tagging a lower type is planned to put its generated table in a separate library
 
 The scene renderer and the model viewer schedule their passes through the frame graph.
 Each frame, the renderer declares passes and the resources they read and write.
-Compiling the graph does the following, in this order ([FrameGraph.cpp](../Source/Render/FrameGraph/FrameGraph.cpp#L3133)):
+Compiling the graph does the following, in this order ([FrameGraph.cpp](../Source/Render/FrameGraph/FrameGraph.cpp#L3443)):
 
 - It culls passes that contribute to no output or side effect.
 - It validates read-before-write and feedback loops; a graph with errors is not executed.
@@ -417,7 +419,7 @@ flowchart LR
     R --> S["EndFrame: submit and wait"]
 ```
 
-The compile cost grows with the declarations: a test builds 500 passes over 1,000 resources and holds the operation count under a ceiling ([Render module page](Modules/Render.md#frame-graph)), and compiling 64 passes took 0.008 ms with a frame arena ([Allocators and Frame Graph](Benchmarks/README.md#allocators--frame-graph)).
+The compile cost grows with the declarations: a test builds 500 passes over 1,000 resources and holds the operation count under a ceiling ([Render module page](Modules/Render.md#frame-graph)), and compiling 64 passes took 0.008 ms with a frame arena ([Allocators and Frame Graph](Benchmarks/README.md#allocators--frame-graph); Unverified: [Core.md](Benchmarks/Core.md) records 0.031 ms for the same compile).
 Declaring everything first and recording afterwards is what lets culling, memory sharing and barriers see every use of every resource before the first command is recorded.
 
 The graph has these parts:
@@ -451,7 +453,7 @@ The two scene paths ask different things of the device.
   - GPU frustum culling and two-phase Hi-Z occlusion culling: opt-in (`EnableGPUCulling`, then `CullMode::GPU` or `AUTO`).
     The default is `CullMode::CPU`, and `AUTO` stays on the CPU below `GPU_CULL_MIN_INSTANCES`.
     `prismlab_render` picks with `ChooseCullMode` from the probe: `--cull auto` (its default) takes `GPU` on mobile, `AUTO` on desktop, `CPU` where the probe does not recommend the GPU path.
-    The tests and `prismlab_render` enable it; the editor does not.
+    The tests, `prismlab_render` and the editor (`--cull`, `auto` by default) enable it.
   - Indirect draws: `vkCmdDrawIndexedIndirectCount` with `DEVICE_TIER_INDIRECT_COUNT`, otherwise `vkCmdDrawIndexedIndirect`.
     On SDL GPU, which has no count buffer, the maximum draw count is issued and unused commands carry zero instances.
   - CPU path: `CullSystem` and `RunDrawList`, used when GPU culling is not enabled or not available, or when the instance rows exceed one dispatch.
@@ -486,7 +488,8 @@ No pixels travel to the CPU and back.
 | 512x512 | 1.883 ms/frame | 0.660 ms/frame | 2.85x |
 | 1024x1024 | 2.725 ms/frame | 0.673 ms/frame | 4.05x |
 
-Measured on an RTX 4070 (20 frames per size, `--renderer gpu`); the numbers come from [Docs/Benchmarks/README.md](Benchmarks/README.md).
+Measured on an RTX 4070 (20 frames per size, `--renderer gpu`); the numbers come from [Docs/Benchmarks/README.md](Benchmarks/README.md), and entered this page with commit `65ede3d6e`.
+That page does not name the executable that measured them, so the method is Unverified.
 
 Other SDL renderers (such as `software` for headless screenshots and the self-test), or a renderer on a different device, use readback and `UploadRGBAToSDLTexture`.
 If the SDL device cannot be adopted, the editor creates its own.

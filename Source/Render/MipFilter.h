@@ -27,6 +27,8 @@ namespace render
 	// Writes MIP_CHANNEL_COUNT bytes at `destination`: the texel of the next level whose footprint is `rows` x `columns` of
 	// `source`, an RGBA8 level `sourceWidth` texels wide. `isSrgb` marks sRGB-encoded colour (it applies to the COLOR role only).
 	// `decode` is core::SRGBDecodeTable(), looked up once by the caller so parallel jobs only read it.
+	// No production code calls this: the mip chains use FilterMipLevelRow. It stays as the reference single-texel entry
+	// that the tests check the row entry against.
 	void FilterMipTexel
 	(
 		const u8* source,

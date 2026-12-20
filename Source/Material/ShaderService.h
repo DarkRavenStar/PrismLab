@@ -156,7 +156,7 @@ namespace material
 	double MeasureDXCStartup(const std::string& dxcPath);
 
 	// Content hash of everything that determines the output: the compiler identity, in process or child process,
-	// target, for DXIL the signing dxil.dll (size and time; the one in m_DxilFolder, else beside dxc), profile, entry, HLSL.
+	// target, for DXIL the signing dxil.dll (size and content hash; m_DxilFolder, else beside dxc), profile, entry, HLSL.
 	u64 ShaderHash(const ShaderService& service, const ShaderRequest& request);
 
 	// Queues a compile (returns at once). A cache hit completes immediately.

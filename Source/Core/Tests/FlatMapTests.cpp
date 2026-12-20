@@ -89,9 +89,19 @@ namespace
 				// a copy is independent: a write to the original afterwards must not show in the copy
 				MapType copy(map);
 				const u64 sizeAtCopy = copy.Size();
+				const u32* heldBefore = copy.Find(key);
+				const bool hadKey = heldBefore != nullptr;
+				const u32 valueBefore = hadKey ? *heldBefore : 0;
 				map.FindOrInsert(key) = 0;
 				reference[key] = 0;
 				CHECK(copy.Size() == sizeAtCopy);
+				const u32* heldAfter = copy.Find(key);
+				CHECK((heldAfter != nullptr) == hadKey);
+
+				if (hadKey && heldAfter != nullptr)
+				{
+					CHECK(*heldAfter == valueBefore);
+				}
 			}
 			else
 			{

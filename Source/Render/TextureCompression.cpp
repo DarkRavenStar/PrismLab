@@ -11,7 +11,6 @@
 #include <limits>
 
 #include "MipFilter.h"
-#include "MipFootprint.h"
 #include "PBRConstants.h"
 #include "TextureEncoders.h"
 

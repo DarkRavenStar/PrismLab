@@ -193,6 +193,8 @@ if(PRISMLAB_BUILD_TESTS AND NOT ANDROID)
     # Its own executable because it replaces the global operator new: what a drag frame's recompile and node read take from the heap.
     if(NOT "thread" IN_LIST PRISMLAB_SANITIZE)  # ThreadSanitizer's runtime defines operator new itself
         engine_add_tests(prismlab_editor_allocation_tests SOURCES Tests/EditorAllocationTests.cpp LIBS prismlab::editor)
+        # Same reason: counts the operator new calls of the per-frame profile plotting (reflect::PlotStats).
+        engine_add_tests(prismlab_editor_profile_stats_tests SOURCES Tests/ProfileStatsAllocationTests.cpp LIBS prismlab::editor)
     endif()
     # Not a CTest test: the cost of rebuilding the Frame Graph panel's rows when the plan changes.
     engine_add_benchmark(prismlab_frame_graph_panel_bench SOURCES Bench/FrameGraphPanelBench.cpp LIBS prismlab::editor)
@@ -202,7 +204,7 @@ if(PRISMLAB_BUILD_TESTS AND NOT ANDROID)
     # itself. Off screen (a software SDL_Renderer on a surface); exit code 77 = skipped (no GPU, no shaders or no DXC).
     add_executable(prismlab_editor_gpu_tests Tests/SharedGPUTest.cpp EditorGPU.cpp StressGPU.cpp ModelViewerGPU.cpp)
     target_link_libraries(prismlab_editor_gpu_tests
-        PRIVATE engine::quiet_crash_dialogs prismlab::editor prismlab::render_gpu prismlab_vulkan_thirdparty engine::jobs engine::platform ${PRISMLAB_SDL_TARGET})
+        PRIVATE engine::doctest prismlab::editor prismlab::render_gpu prismlab_vulkan_thirdparty engine::jobs engine::platform ${PRISMLAB_SDL_TARGET})
     engine_target_warnings(prismlab_editor_gpu_tests)
     engine_embed_manifest(prismlab_editor_gpu_tests)
     if(TARGET prismlab_render_shaders)  # without Python no shader target exists and configure must not fail

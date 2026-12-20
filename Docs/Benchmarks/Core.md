@@ -42,6 +42,7 @@ build/msvc/bin/Release/prismlab_material_allocator_bench --repeat 50
 Measured on 2026-11-07 on an Intel Core i7-14700KF with 20 cores and 28 logical processors.
 The system was Windows 11 with nothing else running.
 The build was MSVC 19.40.33821 Release (`/O2`) with the engine preset `msvc`.
+Source: `prismlab_material_allocator_bench`; the table was added to this page in commit `c8e2b16c`.
 
 | Case | memory | median ms | best ms | new/run | alloc/run | peak KiB |
 |---|---|---|---|---|---|---|
@@ -72,7 +73,8 @@ The arena and the stack are 2.3 and 3.3 times faster than mimalloc.
 
 ## SIMD math (Core/Math.h)
 
-`engine_core_simd_math_bench` was built in Release with MSVC and `-DENGINE_CORE_BENCH=ON`.
+`engine_core_simd_math_bench` (Source/Core/Bench/SIMDMathBench.cpp, usage `engine_core_simd_math_bench [elements] [repeats]`) was built in Release with MSVC and `-DENGINE_CORE_BENCH=ON`.
+The table was added to this page in commit `c8e2b16c`; the date and machine of this run are not recorded.
 The backend is SSE2, the baseline of an x86-64 build without extra flags.
 Each run used 1 048 576 elements, best of 15.
 Times are ns per element:
@@ -104,6 +106,7 @@ Other variants, in the same loop shape (SSE2, ns per call):
 - Holding the matrix columns in registers in the caller took 0.95 to 1.00, level with the plain loop.
 - The same column form over an array of `Vec4` took 1.15 against 2.45 for the plain loop over an array (x2.1).
 
+Unverified: these variants are not in `Source/Core/Bench/SIMDMathBench.cpp`, so the timings above (commit `c8e2b16c`) cannot be reproduced from the tree.
 The plain loop wins for one call.
 The compiler overlaps the independent products of neighbouring calls.
 A row-major matrix also cannot be used as columns without a transpose.
@@ -112,9 +115,9 @@ A dependent chain of single calls (latency instead of throughput) is not benchma
 
 ## Interned names: StringID (Core/StringID.h)
 
-`engine_core_string_id_bench` (Bench/StringIDBench.cpp) interns 20,000 distinct names of about 45 characters, each eight
+`engine_core_string_id_bench [names] [repeats]` (Source/Core/Bench/StringIDBench.cpp) interns 20,000 distinct names of about 45 characters, each eight
 times (160,000 calls), into `core::StringTable` and into the `core::FlatMap<std::string, u32>` the importers use, then finds
-every name again by `std::string_view`, compares neighbouring names and copies the list. Measured 2026-12-12, i7-14700KF,
+every name again by `std::string_view`, compares neighbouring names and copies the list. Measured 2026-12-12 (commit `c8e2b16c`), i7-14700KF,
 MSVC Release, median of seven samples, two runs, microseconds:
 
 | Operation | std::string | StringID |
@@ -128,8 +131,8 @@ Finding by text costs the same (hashing the text dominates); the gains are in st
 copying ids. The first user is the Frame Graph panel (Editor/FrameGraphPanel.cpp), which rebuilds its canvas rows whenever
 the renderer's plan changes. Its socket names are interned instead of copied into a `std::deque<std::string>`, a socket finds
 its texture through a table indexed by StringID instead of a scan, and a reader finds its writers through per-name lists
-instead of comparing names across every socket pair (Tests/FrameGraphPanelTests.cpp checks the links against that scan).
-`prismlab_frame_graph_panel_bench`, microseconds per `SetFrameGraph`, two alternating runs:
+instead of comparing names across every socket pair (Source/Editor/Tests/FrameGraphPanelTests.cpp checks the links against that scan).
+`prismlab_frame_graph_panel_bench` (Source/Editor/Bench/FrameGraphPanelBench.cpp, table added in commit `c8e2b16c`), microseconds per `SetFrameGraph`, two alternating runs:
 
 | Plan | Before | After |
 |---|---:|---:|
@@ -138,10 +141,12 @@ instead of comparing names across every socket pair (Tests/FrameGraphPanelTests.
 | 200 passes, 997 sockets | 2,488.08 / 2,540.39 | 144.83 / 141.71 |
 | 800 passes, 3,997 sockets | 48,518.79 / 49,968.70 | 601.70 / 620.75 |
 
+Unverified: the Before column ran against the earlier panel code, which is no longer in the tree.
+
 ## Logging from many threads (Core/Log.cpp)
 
 `core::Log` and `core::LogTo` hold no lock: each call checks the level, formats into a stack buffer and calls the sink.
-`engine_core_log_bench` (Bench/LogBench.cpp) logs a three-argument line (`%u %u %f`) from 1 to 16 threads at once, best of
+`engine_core_log_bench [--stderr] [lines per thread]` (Source/Core/Bench/LogBench.cpp, table added in commit `c8e2b16c`) logs a three-argument line (`%u %u %f`) from 1 to 16 threads at once, best of
 three runs, 2026-12-12, i7-14700KF (8 performance cores), MSVC Release:
 
 | Threads | Dropping sink, ns per line per thread | lines per ms in all | Default sink to a file, ns per line per thread | lines per ms in all |
@@ -152,17 +157,19 @@ three runs, 2026-12-12, i7-14700KF (8 performance cores), MSVC Release:
 | 8 | 388 | 20,614 | 42,544 | 188 |
 | 16 | 499 | 32,050 | 85,837 | 186 |
 
+The default-sink columns ran with `--stderr` and stderr redirected to a file.
 A line below the minimum level costs 2.4 ns. With a sink that drops the line, throughput grows with the threads (the cost is
 `vsnprintf`), so the log itself has no contention to remove. With the default sink the file write serializes the threads.
 The same measurement with three sinks, 50,000 lines per thread written to a file: `fprintf` 271 and 190 lines per ms (1 and
 8 threads), one `fwrite` of the formatted line 279 and 198, `WriteFile` on the stderr handle (no C runtime lock) 293 and 145.
+Unverified: `LogBench.cpp` has no such sink comparison, so these figures cannot be reproduced from the tree.
 The limit is the write itself, not a lock, and the default sink stays synchronous so that the lines logged just before an
-assert or a crash are written. Tests/LogConcurrencyTests.cpp logs from eight threads at once and checks that every line arrives
+assert or a crash are written. Source/Core/Tests/LogConcurrencyTests.cpp logs from eight threads at once and checks that every line arrives
 whole and in its thread's order, and that filtered lines never reach the sink.
 
 ## Container layouts: FlatMap probing and the SlotTable live-slot bitset
 
-`engine_core_container_bench` (Bench/ContainerBench.cpp), 2026-12-13, i7-14700KF, MSVC 19.40.33821 Release (`/O2`),
+`engine_core_container_bench` (Source/Core/Bench/ContainerBench.cpp, no arguments; tables added in commit `6d14ee5c`), 2026-12-13, i7-14700KF, MSVC 19.40.33821 Release (`/O2`),
 nanoseconds, median of seven samples; two runs on a quiet machine, separated by `/`.
 
 ### FlatMap: linear probing, Robin Hood, inline-slot SwissTable
@@ -201,8 +208,10 @@ constant size, ns per erase+insert pair:
 FlatMap keeps linear probing.
 Robin Hood inserts 2.4 to 2.7 times slower than FlatMap at 64 and 1,000 entries, because every insert swaps entries along
 its run. Its early exit only pays on misses in large tables (10 % at 64,000), and its hits are slower at every size.
-The inline-slot SwissTable wins clearly from 64,000 entries: misses 3.6 times faster, hits 1.4 times, inserts 1.25 times,
+The inline-slot SwissTable wins clearly at 64,000 entries: misses 3.6 times faster, hits 1.4 times, inserts 1.25 times,
 churn 2.3 times against `linear`.
+At 1,000,000 entries its misses are still 3 to 3.6 times faster and its inserts 1.3 times, but its hits are slower than
+FlatMap's (18.5 against 13.8 to 14.1).
 At 64 and 1,000 entries, though, it is about twice as slow as FlatMap on hits (2.65 against 1.37), misses and inserts.
 FlatMap's users (shader cache, MaterialX import, the reflection registry, StringTable) hold hundreds to a few thousand mostly
 present keys, so the small-table regression outweighs the large-table gain.
@@ -248,4 +257,5 @@ The bitset takes 1 bit per slot plus 1 bit per 64 slots: 128 KiB beside the 8 Mi
 `NextLiveSlot` makes one call per slot and is slower than `ForEachLiveSlot`; it is for a loop that must stop or resume.
 An earlier layout replaced the free list with a bitset of free slots (lowest slot first, 2026-12-12). It visited as fast,
 but its churn was 3 to 7 times slower (24 to 131 ns per pair), because every allocation searched the summary words.
+Unverified: that earlier layout is not in `ContainerBench.cpp`, so its figures (commit `6d14ee5c`) cannot be reproduced from the tree.
 The hybrid keeps the free list for churn and uses the bitset only for visiting.

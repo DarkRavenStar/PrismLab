@@ -224,7 +224,7 @@ namespace
 	// Lists every struct and enum reachable from `type` once; a type reached again (recursive vectors) stops the walk. OK when
 	// the list is complete, OUT_OF_MEMORY when it could not grow, UNRESOLVED_TYPE when a stored field has no element type yet
 	// (the registry was not finalized): nothing reads or writes such a field.
-	reflect::BinaryStatus CollectTypes(
+	[[nodiscard]] reflect::BinaryStatus CollectTypes(
 		core::Array<const reflect::TypeInfo*>& types,
 		core::Array<const reflect::TypeInfo*>& packedStructs,
 		const reflect::TypeInfo& type
@@ -298,7 +298,7 @@ namespace
 
 	// UNRESOLVED_TYPE when a stored field reachable from `type` has no element type yet (the registry was not finalized), else
 	// OK. It needs no memory: a struct met again on its own path (recursive vectors) ends that branch, so the walk stops.
-	reflect::BinaryStatus CheckFieldTypesResolved(const reflect::TypeInfo& type, const TypePath* parent)
+	[[nodiscard]] reflect::BinaryStatus CheckFieldTypesResolved(const reflect::TypeInfo& type, const TypePath* parent)
 	{
 		if (type.m_Type != reflect::TypeCode::STRUCT)
 		{

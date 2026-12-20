@@ -124,7 +124,12 @@ def compile_one(dxc, env, include_dirs, source, entry, stage, spirv, out, target
         partial.unlink(missing_ok=True)
         print(f"FAIL {source.name} {entry} ({'spirv' if spirv else 'dxil'}):\n{result.stdout}{result.stderr}")
         return False
-    os.replace(partial, out)  # the blob appears whole or not at all, so the up-to-date test never trusts a cut-off file
+    try:
+        os.replace(partial, out)  # the blob appears whole or not at all, so the up-to-date test never trusts a cut-off file
+    except OSError as error:  # the blob is open in a running editor (PermissionError), or the compiler wrote nothing (FileNotFoundError)
+        partial.unlink(missing_ok=True)
+        print(f"FAIL {source.name} {entry} ({'spirv' if spirv else 'dxil'}): cannot write {out.name}: {error}")
+        return False
     return True
 
 
@@ -175,7 +180,10 @@ def main():
     out_dir = Path(args.output_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     for left_over in out_dir.glob("*" + PARTIAL_SUFFIX):  # of a run that was killed
-        left_over.unlink()
+        try:
+            left_over.unlink()
+        except OSError as error:  # still open elsewhere: the next compile of that blob replaces it
+            print(f"warning: cannot remove {left_over.name}: {error}")
     # Another DXC, other flags or other include folders than the blobs there were built with: rebuild them all.
     stamp_path = out_dir / STAMP_FILE_NAME
     stamp = build_stamp(dxc, args.include_dir, args.spirv_only)

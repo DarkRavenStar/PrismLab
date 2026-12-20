@@ -10,6 +10,8 @@ WHY
 
 WHAT IT CHECKS
     Every PT_LOAD program header of every 64-bit little-endian ELF shared library has p_align >= 16384.
+    In an APK, a library stored without compression also starts at a multiple of 16384 bytes in the file: the system maps it
+    straight from the APK, so a 4 KB-aligned zip entry cannot be mapped on a 16 KB device even when the ELF segments are aligned.
 
 USAGE (exit code 0 = all aligned, 1 = at least one library is not, 2 = bad arguments or nothing to check)
     python -I Tools/CheckElfAlignment.py app-debug.apk          # the lib/arm64-v8a and lib/x86_64 entries of an APK
@@ -40,6 +42,10 @@ PROGRAM_HEADER_COUNT_FIELD = 56  # e_phnum, 2 bytes
 SEGMENT_TYPE_FIELD = 0  # p_type, 4 bytes, in a program header
 SEGMENT_ALIGN_FIELD = 48  # p_align, 8 bytes, in a program header
 CHECKED_ABIS = ("arm64-v8a", "x86_64")
+ZIP_LOCAL_HEADER_SIZE = 30  # bytes before the entry's name in a zip local file header
+ZIP_LOCAL_NAME_LENGTH_FIELD = 26  # file name length, 2 bytes, in the local header
+ZIP_LOCAL_EXTRA_LENGTH_FIELD = 28  # extra field length, 2 bytes, in the local header
+ZIP_LOCAL_SIGNATURE = b"PK\x03\x04"
 EXIT_OK = 0
 EXIT_UNALIGNED = 1
 EXIT_USAGE = 2
@@ -84,15 +90,40 @@ def is_checked_abi(path_text):
     return not named or any(part in CHECKED_ABIS for part in named)
 
 
+def stored_data_offset(apk_file, info):
+    """The file offset where the bytes of the zip entry `info` start (read from its local header), or None when unreadable."""
+    apk_file.seek(info.header_offset)
+    header = apk_file.read(ZIP_LOCAL_HEADER_SIZE)
+    if len(header) < ZIP_LOCAL_HEADER_SIZE or header[:4] != ZIP_LOCAL_SIGNATURE:
+        return None
+    name_length = struct.unpack_from("<H", header, ZIP_LOCAL_NAME_LENGTH_FIELD)[0]
+    extra_length = struct.unpack_from("<H", header, ZIP_LOCAL_EXTRA_LENGTH_FIELD)[0]
+    return info.header_offset + ZIP_LOCAL_HEADER_SIZE + name_length + extra_length
+
+
+def zip_alignment_problem(apk_file, info):
+    """A one-line problem when the stored (uncompressed) entry `info` does not start on a 16 KB boundary, else ""."""
+    if info.compress_type != zipfile.ZIP_STORED:
+        return ""  # a compressed library is unpacked to a file at install time, so its place in the APK does not matter
+    offset = stored_data_offset(apk_file, info)
+    if offset is None or offset % REQUIRED_ALIGNMENT == 0:
+        return ""
+    return f"{info.filename}: stored uncompressed at APK offset {offset}, which is not a multiple of {REQUIRED_ALIGNMENT}"
+
+
 def check_apk(path):
     """(problems, number of libraries read) for the lib/<abi>/*.so entries of the APK at `path`."""
     problems = []
     count = 0
-    with zipfile.ZipFile(path) as apk:
-        for entry in apk.namelist():
+    with zipfile.ZipFile(path) as apk, open(path, "rb") as apk_file:
+        for info in apk.infolist():
+            entry = info.filename
             if entry.startswith("lib/") and entry.endswith(".so") and is_checked_abi(entry):
                 count += 1
                 found = problem_of(entry, apk.read(entry))
+                if found:
+                    problems.append(found)
+                found = zip_alignment_problem(apk_file, info)
                 if found:
                     problems.append(found)
     return problems, count
@@ -151,6 +182,21 @@ def make_elf(alignments, machine=183, is_64_bit=True):
     return bytes(header + table)
 
 
+def add_aligned(apk, name, data):
+    """Stores `data` under `name` so that it starts on a 16 KB boundary of the archive (for the selftest)."""
+    info = zipfile.ZipInfo(name)
+    info.compress_type = zipfile.ZIP_STORED
+    padding_id = 0xD935  # the extra-field id the Android zip tools use for alignment padding
+    extra_header_size = 4  # id and size, 2 bytes each
+    start = apk.fp.tell() + ZIP_LOCAL_HEADER_SIZE + len(name.encode("utf-8"))
+    padding = (-start) % REQUIRED_ALIGNMENT
+    if 0 < padding < extra_header_size:
+        padding += REQUIRED_ALIGNMENT
+    if padding:
+        info.extra = struct.pack("<HH", padding_id, padding - extra_header_size) + bytes(padding - extra_header_size)
+    apk.writestr(info, data)
+
+
 def selftest():
     failures = []
 
@@ -170,13 +216,25 @@ def selftest():
         root = Path(folder)
         apk_path = root / "app.apk"
         with zipfile.ZipFile(apk_path, "w") as apk:
-            apk.writestr("lib/arm64-v8a/libgood.so", make_elf([16384]))
-            apk.writestr("lib/arm64-v8a/libbad.so", make_elf([4096]))
-            apk.writestr("lib/armeabi-v7a/libold.so", make_elf([4096]))
             apk.writestr("classes.dex", b"dex")
+            add_aligned(apk, "lib/arm64-v8a/libgood.so", make_elf([16384]))
+            add_aligned(apk, "lib/arm64-v8a/libbad.so", make_elf([4096]))
+            apk.writestr("lib/armeabi-v7a/libold.so", make_elf([4096]))
         problems, count = check_apk(apk_path)
         expect("apk problems", problems, ["lib/arm64-v8a/libbad.so: PT_LOAD alignment 4096 is below 16384"])
         expect("apk count", count, 2)
+        crooked_path = root / "crooked.apk"
+        with zipfile.ZipFile(crooked_path, "w") as apk:
+            apk.writestr("classes.dex", b"dex")
+            apk.writestr("lib/arm64-v8a/libcrooked.so", make_elf([16384]))  # ELF fine, entry at a 4 KB-ish offset
+        problems, count = check_apk(crooked_path)
+        expect("zip offset", (len(problems), count), (1, 1))
+        expect("zip offset text", "not a multiple of 16384" in (problems[0] if problems else ""), True)
+        deflated_path = root / "deflated.apk"
+        with zipfile.ZipFile(deflated_path, "w", compression=zipfile.ZIP_DEFLATED) as apk:
+            apk.writestr("classes.dex", b"dex")
+            apk.writestr("lib/arm64-v8a/libpacked.so", make_elf([16384]))
+        expect("compressed entry is exempt from the zip offset", check_apk(deflated_path), ([], 1))
         (root / "x86_64").mkdir()
         (root / "x86_64" / "libok.so").write_bytes(make_elf([65536]))
         problems, count = check_paths([root / "x86_64"])

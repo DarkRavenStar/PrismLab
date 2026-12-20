@@ -9,7 +9,6 @@
 #include <utility>
 
 #include "MipFilter.h"
-#include "MipFootprint.h"
 
 #include "Core/RadixSort.h"
 #include "Core/SRGBConversion.h"

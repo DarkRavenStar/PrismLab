@@ -182,7 +182,8 @@ TEST_CASE("FinalizeRefusesAFieldOutsideItsStruct")
 	}
 }
 
-// A plain field takes its element size whatever its count says, and a vector field takes the whole std::vector object.
+// A plain field takes its element size, a vector field takes the whole std::vector object, and a count other than 1 on a
+// field that is not an array is refused.
 TEST_CASE("FinalizeMeasuresPlainAndVectorFieldsByTheBytesTouched")
 {
 	struct Case
@@ -196,8 +197,10 @@ TEST_CASE("FinalizeMeasuresPlainAndVectorFieldsByTheBytesTouched")
 
 	const Case cases[] =
 	{
-		{ reflect::ContainerType::NONE, 0, 0, sizeof(i32), true },
-		{ reflect::ContainerType::NONE, 0, sizeof(i32), sizeof(i32), false }, // the count is ignored: the member is 4 bytes
+		{ reflect::ContainerType::NONE, 1, 0, sizeof(i32), true },
+		{ reflect::ContainerType::NONE, 1, sizeof(i32), sizeof(i32), false }, // the member is 4 bytes
+		{ reflect::ContainerType::NONE, 0, 0, sizeof(i32), false }, // a count of 0 would make the undo diff compare nothing
+		{ reflect::ContainerType::NONE, 2, 0, sizeof(i32), false }, // a count of 2 would make the undo diff read 8 bytes
 		{ reflect::ContainerType::VECTOR, 1, 0, sizeof(std::vector<i32>), true },
 		{ reflect::ContainerType::VECTOR, 1, sizeof(std::vector<i32>) - 1, sizeof(std::vector<i32>), false },
 	};

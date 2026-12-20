@@ -247,17 +247,22 @@ TEST_CASE("ReadWholeFile reports a missing file, a folder and a bad path, and le
 #if PLATFORM_HAS_LINUX_KERNEL
 TEST_CASE("ReadWholeFile reads a /proc file that reports size 0 (Linux)")
 {
-	// The kernel makes this content on read; seeking to its end reports 0 bytes.
+	// The kernel makes this content on read. /proc/self/status cannot seek to its end at all;
+	// /proc/sys/kernel/osrelease seeks to the end and reports 0 bytes, which is the case the size > 0 guard exists for.
 	std::string text;
 	CHECK(platform::ReadWholeFile("/proc/self/status", text) == platform::PlatformStatus::OK);
 	CHECK(text.rfind("Name:", 0) == 0);
+
+	std::string release;
+	CHECK(platform::ReadWholeFile("/proc/sys/kernel/osrelease", release) == platform::PlatformStatus::OK);
+	CHECK(!release.empty());
 }
 
 TEST_CASE("ReadWholeFile refuses a stream of unknown size once it passes the maximum (Linux)")
 {
-	// /proc files report size 0, so this goes through the chunked path.
+	// This /proc file seeks to the end and reports size 0, so it goes through the chunked path.
 	constexpr u64 TOO_SMALL_FOR_STATUS_FILE = 1;
-	const char* statusPath = "/proc/self/status";
+	const char* statusPath = "/proc/sys/kernel/osrelease";
 	std::string text = "stale";
 	const platform::PlatformStatus status = platform::ReadWholeFile(statusPath, text, TOO_SMALL_FOR_STATUS_FILE);
 	CHECK(status == platform::PlatformStatus::OUT_OF_MEMORY);

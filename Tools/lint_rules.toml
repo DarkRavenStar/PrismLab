@@ -159,8 +159,9 @@ description = "a return that joins operands with && or || and contains a functio
 dirs = ["Source", "Tools/Metagen", "Tools/Common", "Tools/CodeFormat/Formatter/Src", "Tools/Lint/Src"]
 suffixes = [".h", ".hpp", ".cpp", ".inl"]
 exempt_parts = ["ThirdParty", "thirdparty", "Tests", "Bench"]
-# The same call test as compound_condition, for `return a() && b;` (if, while and return). A return of plain operands,
-# a single call, or arithmetic with a call is not flagged. The expression may span lines.
+# The same call test as compound_condition, for `return a() && b;` (if, while and return). A return of plain operands
+# is not flagged. Any call in the returned expression counts when the expression holds && or || anywhere, also when the operator
+# sits inside the call's arguments (`return Foo(a && b);`) or in a conditional (`return a && b ? Foo() : x;`). The expression may span lines.
 pattern = '\breturn\b(?=[^;{}]*(?:&&|\|\|))[^;{}]*?\b(?!(?:sizeof|alignof|decltype|static_cast|reinterpret_cast|const_cast|defined)\b)[A-Za-z_]\w*(?:(?:::|\.|->)\w+)*\s*\('
 message = "return that joins operands (&& / ||) with a function call: assign the call result to a named local first (CodingStandard.cpp [flow.named-condition])"
 max_uses = 164

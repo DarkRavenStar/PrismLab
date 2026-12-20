@@ -289,6 +289,12 @@ namespace
 		AddValueInput(writer, parent, name, declared, value);
 	}
 
+	// The importer rejects "nan" and "inf" and would drop that position, so a non-finite coordinate is written as 0.
+	f32 FiniteCanvasCoordinate(f32 coordinate)
+	{
+		return std::isfinite(coordinate) ? coordinate : 0.0f;
+	}
+
 	// The canvas position of `node` on its element (xpos / ypos in MaterialX node graph editor units).
 	void SetPosition(Writer& writer, u32 element, u32 node)
 	{
@@ -298,7 +304,7 @@ namespace
 			writer.m_Document,
 			element,
 			"xpos",
-			material::mtlx::FormatFloat(position.x / material::mtlx::POSITION_UNIT)
+			material::mtlx::FormatFloat(FiniteCanvasCoordinate(position.x) / material::mtlx::POSITION_UNIT)
 		);
 
 		material::mtlx::SetAttribute
@@ -306,14 +312,26 @@ namespace
 			writer.m_Document,
 			element,
 			"ypos",
-			material::mtlx::FormatFloat(position.y / material::mtlx::POSITION_UNIT)
+			material::mtlx::FormatFloat(FiniteCanvasCoordinate(position.y) / material::mtlx::POSITION_UNIT)
 		);
 	}
 
-	// The node element of `node` with its canvas position.
+	// The node element of `node` with its canvas position (a non-finite one is reported once, here, and written as 0).
 	u32 OpenNode(Writer& writer, u32 node, const char* category, const char* type)
 	{
 		const u32 element = AddTypedElement(writer, writer.m_Document.m_Root, category, writer.m_Names[node], type);
+		const material::Vec2 position = writer.m_Description.m_Nodes[node].m_Position;
+		const bool isXFinite = std::isfinite(position.x);
+		const bool isYFinite = std::isfinite(position.y);
+
+		if (!isXFinite || !isYFinite)
+		{
+			writer.m_Report.Add
+			(
+				material::Severity::WARNING,
+				writer.m_Names[node] + ": the canvas position is NaN or infinite; it is written as 0"
+			);
+		}
 
 		SetPosition(writer, element, node);
 

@@ -95,7 +95,7 @@ namespace render
 	};
 
 	// The mip chain of one image: level 0 is the image itself, each next level halves the size, rounding down, to 1 x 1
-	// (box filter, rounded; an odd size reads three weighted texels, MipFootprint.h). Each texel is made by FilterMipTexel
+	// (box filter, rounded; an odd size reads three weighted texels, MipFootprint.h). Each texel is made by FilterMipLevelRow
 	// (MipFilter.h), the filter BuildMipChain (TextureCompression.h) uses too, so for the same role both give the same bytes:
 	// the colour of an sRGB COLOR image (ModelImage::m_IsSrgb) is averaged in linear light and weighted by alpha where alpha
 	// differs, a NORMAL image is renormalised, the rest is averaged as stored.

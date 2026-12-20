@@ -3,23 +3,26 @@
 // cache hit path copy a material::ShaderResult, whose m_Blob is a std::vector<u8> of DXIL or SPIR-V; the alternative is a
 // std::shared_ptr<const std::vector<u8>> that every reader shares. Per blob size (4 KiB, 64 KiB, 512 KiB) this prints the
 // nanoseconds per operation of:
-//   copy ShaderResult   the copy that QueryShader makes now (allocation, copy of the bytes, copy of the error text)
-//   share handout       copying a result that holds the blob as a shared_ptr (one atomic increment)
+//   copy assign         `out = source` into one ShaderResult reused across iterations, as QueryShader does into its `out`
+//                       (the bytes are copied into the capacity `out` already holds; a first assignment also allocates)
+//   copy construct      `ShaderResult copy = source` into a new ShaderResult (allocation, copy of the bytes, copy of the error)
+//   share handout       copy constructing a result that holds the blob as a shared_ptr (one atomic increment)
 //   publish by move     building the shared blob by moving the compiled vector in (one small allocation)
 //   publish by copy     building the shared blob from a copy of the vector, when the compiled bytes must stay in place
 // All numbers are with a warm cache: the source blob was just touched, so large copies are not slowed by memory. A cold copy
 // is slower, so the warm copy numbers understate what sharing saves.
-// The wrapper string that the glslang test extracts from Render/MaterialProgram.cpp (the file that holds
-// MATERIAL_WRAPPER_HLSL) is not measured here.
+// The wrapper string of the glslang test lives in Render/MaterialProgram.cpp (MATERIAL_WRAPPER_HLSL).
 // USAGE: prismlab_material_blob_copy_bench [--repeat N]     (build Release: cmake --build --preset msvc-release)
 
 #include <algorithm>
+#include <charconv>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <memory>
 #include <string>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -84,12 +87,41 @@ namespace
 		return samples[samples.size() / 2];
 	}
 
-	f64 CopyResultNanoseconds(u32 repeat, u32 size)
+	material::ShaderResult MakeResult(u32 size)
 	{
 		material::ShaderResult source;
 		source.m_State = material::ShaderState::READY;
 		source.m_Blob = MakeBlob(size);
 		source.m_Error = TYPICAL_ERROR_TEXT;
+
+		return source;
+	}
+
+	f64 CopyAssignNanoseconds(u32 repeat, u32 size)
+	{
+		const material::ShaderResult source = MakeResult(size);
+		const u32 operationCount = static_cast<u32>(std::max<u64>(1, BYTES_PER_SAMPLE / size));
+		material::ShaderResult out; // reused by every iteration, so it keeps its capacity like a caller that reuses `out`
+
+		return MedianNanosecondsPerOperation
+		(
+			repeat,
+			operationCount,
+			[&](u32 count)
+			{
+				for (u32 i = 0; i < count; ++i)
+				{
+					out = source;
+					g_SinkPointer = out.m_Blob.data();
+					g_SinkValue = g_SinkValue + out.m_Blob[size / 2];
+				}
+			}
+		);
+	}
+
+	f64 CopyConstructNanoseconds(u32 repeat, u32 size)
+	{
+		const material::ShaderResult source = MakeResult(size);
 		const u32 operationCount = static_cast<u32>(std::max<u64>(1, BYTES_PER_SAMPLE / size));
 
 		return MedianNanosecondsPerOperation
@@ -172,26 +204,58 @@ namespace
 			}
 		);
 	}
+
+	// Reads a whole decimal number above zero (a zero repeat would leave no sample to take the median of); false otherwise.
+	bool ParsePositiveCount(const char* text, u32& count)
+	{
+		const char* const textEnd = text + std::strlen(text);
+		u32 parsed = 0;
+		const auto [end, error] = std::from_chars(text, textEnd, parsed);
+
+		if (error != std::errc{} || end != textEnd || parsed == 0)
+		{
+			return false;
+		}
+
+		count = parsed;
+
+		return true;
+	}
 } // namespace
 
 int main(int argc, char** argv)
 {
 	u32 repeat = DEFAULT_REPEAT;
 
-	for (int i = 1; i + 1 < argc; ++i)
+	for (int i = 1; i < argc; ++i)
 	{
-		if (std::strcmp(argv[i], "--repeat") == 0)
+		const bool isRepeatFlag = std::strcmp(argv[i], "--repeat") == 0;
+		const bool hasValue = i + 1 < argc;
+		bool isValueValid = false;
+
+		if (isRepeatFlag && hasValue)
 		{
-			repeat = std::max(1u, static_cast<u32>(std::strtoul(argv[i + 1], nullptr, 10)));
+			isValueValid = ParsePositiveCount(argv[i + 1], repeat);
 		}
+
+		// an unknown flag, a flag with no value and a value that is not a positive number are all a usage error
+		if (!isValueValid)
+		{
+			std::printf("Usage: prismlab_material_blob_copy_bench [--repeat N]\n");
+
+			return 1;
+		}
+
+		++i;
 	}
 
 	std::printf("repeat %u; ns per operation (median); blob = std::vector<u8> of the given size\n", repeat);
 	std::printf
 	(
-		"%10s %18s %15s %18s %18s\n",
+		"%10s %13s %15s %15s %18s %18s\n",
 		"blob KiB",
-		"copy ShaderResult",
+		"copy assign",
+		"copy construct",
 		"share handout",
 		"publish by move",
 		"publish by copy"
@@ -201,9 +265,10 @@ int main(int argc, char** argv)
 	{
 		std::printf
 		(
-			"%10u %18.1f %15.1f %18.1f %18.1f\n",
+			"%10u %13.1f %15.1f %15.1f %18.1f %18.1f\n",
 			size >> 10,
-			CopyResultNanoseconds(repeat, size),
+			CopyAssignNanoseconds(repeat, size),
+			CopyConstructNanoseconds(repeat, size),
 			ShareHandoutNanoseconds(repeat, size),
 			PublishByMoveNanoseconds(repeat, size),
 			PublishByCopyNanoseconds(repeat, size)

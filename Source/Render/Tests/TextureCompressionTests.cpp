@@ -681,6 +681,81 @@ TEST_CASE("TextureMips_FootprintWeightsPastThirtyTwoBitsDoNotWrap")
 	}
 }
 
+TEST_CASE("TextureMips_RowEntryMatchesTexelEntryInEveryMode")
+{
+	// 5 x 7 halves to 2 x 3 and both axes are odd, so every footprint is three texels wide. Alpha varies from texel to texel so
+	// the colour modes weight by it, and the stored vectors differ so the normal mode renormalises.
+	constexpr u32 SOURCE_WIDTH = 5;
+	constexpr u32 SOURCE_HEIGHT = 7;
+	constexpr u32 DESTINATION_WIDTH = SOURCE_WIDTH / 2;
+	constexpr u32 DESTINATION_HEIGHT = SOURCE_HEIGHT / 2;
+	constexpr u32 CHANNEL_STRIDE = 37; // spreads the texel number over the byte range, a different value per channel
+	constexpr u32 TEXEL_STRIDE = 53;
+	constexpr u32 BYTE_RANGE = 256;
+	constexpr u32 ALPHA_CHANNEL = 3;
+	constexpr u32 MINIMUM_ALPHA = 16; // keeps every footprint's alpha above zero
+
+	std::vector<u8> pixels(static_cast<size_t>(SOURCE_WIDTH) * SOURCE_HEIGHT * rg::MIP_CHANNEL_COUNT);
+
+	for (u32 texel = 0; texel < SOURCE_WIDTH * SOURCE_HEIGHT; ++texel)
+	{
+		for (u32 c = 0; c < rg::MIP_CHANNEL_COUNT; ++c)
+		{
+			const u32 value = (texel * TEXEL_STRIDE + c * CHANNEL_STRIDE) % BYTE_RANGE;
+			pixels[texel * rg::MIP_CHANNEL_COUNT + c] = static_cast<u8>(c == ALPHA_CHANNEL ? MINIMUM_ALPHA + value / 2 : value);
+		}
+	}
+
+	struct Mode
+	{
+		rg::TextureRole m_Role;
+		bool m_IsSrgb;
+	};
+
+	const Mode modes[] =
+	{
+		{ .m_Role = rg::TextureRole::DATA, .m_IsSrgb = false },
+		{ .m_Role = rg::TextureRole::NORMAL, .m_IsSrgb = false },
+		{ .m_Role = rg::TextureRole::COLOR, .m_IsSrgb = false },
+		{ .m_Role = rg::TextureRole::COLOR, .m_IsSrgb = true },
+	};
+
+	const std::array<f32, core::SRGB_DECODE_TABLE_SIZE>& decode = core::SRGBDecodeTable();
+
+	for (const Mode& mode : modes)
+	{
+		for (u32 y = 0; y < DESTINATION_HEIGHT; ++y)
+		{
+			std::vector<u8> row(static_cast<size_t>(DESTINATION_WIDTH) * rg::MIP_CHANNEL_COUNT);
+			rg::FilterMipLevelRow
+			(
+				pixels.data(),
+				SOURCE_WIDTH,
+				SOURCE_HEIGHT,
+				y,
+				DESTINATION_WIDTH,
+				mode.m_Role,
+				mode.m_IsSrgb,
+				decode,
+				row.data()
+			);
+
+			for (u32 x = 0; x < DESTINATION_WIDTH; ++x)
+			{
+				u8 texel[rg::MIP_CHANNEL_COUNT] = {};
+				const rg::MipFootprint rows = rg::GetMipFootprint(SOURCE_HEIGHT, y);
+				const rg::MipFootprint columns = rg::GetMipFootprint(SOURCE_WIDTH, x);
+				rg::FilterMipTexel(pixels.data(), SOURCE_WIDTH, rows, columns, mode.m_Role, mode.m_IsSrgb, decode, texel);
+
+				for (u32 c = 0; c < rg::MIP_CHANNEL_COUNT; ++c)
+				{
+					CHECK(row[x * rg::MIP_CHANNEL_COUNT + c] == texel[c]);
+				}
+			}
+		}
+	}
+}
+
 TEST_CASE("TextureRoundTrip_Bc7Color")
 {
 	const std::vector<u8> source = MakeColorFixture(FIXTURE_SIZE, FIXTURE_SIZE);

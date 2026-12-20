@@ -3,6 +3,7 @@
 // listed again only after a change of the rows, of an open state or of the renamed node.
 
 #include <cstdio>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -649,4 +650,116 @@ TEST_CASE("OutlinerAsksBeforeReplacingAForeignFile")
 
 	std::filesystem::remove(FOREIGN_PATH);
 	std::filesystem::remove(FREE_PATH);
+}
+
+TEST_CASE("ADragPayloadThatIsNotExactlyOneNodeHandleIsNotRead")
+{
+	scene::NodeHandle dragged = { .m_Index = 7, .m_Generation = 3 };
+	const scene::NodeHandle source = { .m_Index = 11, .m_Generation = 5 };
+	ImGuiPayload payload;
+	payload.Data = const_cast<scene::NodeHandle*>(&source);
+
+	payload.DataSize = static_cast<int>(sizeof(source));
+	CHECK(editor::ReadDraggedNode(&payload, dragged));
+	CHECK(dragged.m_Index == 11);
+	CHECK(dragged.m_Generation == 5);
+
+	dragged = { .m_Index = 7, .m_Generation = 3 };
+	payload.DataSize = 4; // shorter than a node handle
+	CHECK_FALSE(editor::ReadDraggedNode(&payload, dragged));
+	payload.DataSize = static_cast<int>(sizeof(source)) + 4; // longer
+	CHECK_FALSE(editor::ReadDraggedNode(&payload, dragged));
+	payload.DataSize = static_cast<int>(sizeof(source));
+	payload.Data = nullptr;
+	CHECK_FALSE(editor::ReadDraggedNode(&payload, dragged));
+	CHECK_FALSE(editor::ReadDraggedNode(nullptr, dragged));
+	CHECK(dragged.m_Index == 7); // every refusal left it as it was
+	CHECK(dragged.m_Generation == 3);
+}
+
+namespace
+{
+	// Draws one frame in which a drag from outside the panel is under way (the source is submitted before the panel, as a drag
+	// from another window is), carrying `size` bytes under `type`.
+	void DrawFrameWithExternalDrag(editor::OutlinerPanel& panel, const char* type, const void* data, size_t size)
+	{
+		ImGui::NewFrame();
+		const ImGuiDragDropFlags flags = ImGuiDragDropFlags_SourceExtern | ImGuiDragDropFlags_SourceNoPreviewTooltip;
+		const bool isDragStarted = ImGui::BeginDragDropSource(flags);
+
+		if (isDragStarted)
+		{
+			ImGui::SetDragDropPayload(type, data, size);
+			ImGui::EndDragDropSource();
+		}
+
+		ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
+		ImGui::SetNextWindowSize(ImVec2(WINDOW_SIZE, WINDOW_SIZE));
+		editor::DrawOutlinerPanel(panel);
+		ImGui::Render();
+	}
+
+	// A tree far taller than the window, then frames with a drag that carries the handle of the last node (cut to or padded
+	// to `payloadSize` bytes) under `type`. True when the last node, which is far outside the view, is drawn anyway.
+	bool IsFarNodeDrawnWhileDragging(const char* type, size_t payloadSize)
+	{
+		ImGuiContext* context = ImGui::CreateContext();
+		ImGuiIO& io = ImGui::GetIO();
+		io.IniFilename = nullptr;
+		io.DisplaySize = ImVec2(DISPLAY_SIZE, DISPLAY_SIZE);
+		io.DeltaTime = SECONDS_PER_FRAME;
+		u8* pixels = nullptr;
+		int width = 0;
+		int height = 0;
+		io.Fonts->GetTexDataAsRGBA32(&pixels, &width, &height);
+
+		editor::OutlinerPanel panel;
+		const scene::NodeHandle root = scene::CreateNode(panel.m_Scene, { .m_Name = "root" });
+		scene::NodeHandle last;
+
+		for (u32 child = 0; child < CHILD_COUNT; ++child)
+		{
+			last = scene::CreateNode(panel.m_Scene, { .m_Parent = root, .m_Name = "child" });
+		}
+
+		for (u32 frame = 0; frame < FIRST_FRAMES; ++frame)
+		{
+			DrawFrame(panel);
+		}
+
+		REQUIRE(!IsDrawn(panel, last));
+
+		// the handle's bytes at the front of a zeroed buffer, so a longer payload is the handle plus padding
+		constexpr size_t PADDING_SIZE = 4;
+		u8 bytes[sizeof(scene::NodeHandle) + PADDING_SIZE] = {};
+		std::memcpy(bytes, &last, sizeof(last));
+		REQUIRE(payloadSize <= sizeof(bytes));
+
+		for (u32 frame = 0; frame < FIRST_FRAMES; ++frame)
+		{
+			DrawFrameWithExternalDrag(panel, type, bytes, payloadSize);
+		}
+
+		const bool isDrawn = IsDrawn(panel, last);
+		ImGui::DestroyContext(context);
+
+		return isDrawn;
+	}
+} // namespace
+
+TEST_CASE("OutlinerDrawsOnlyTheNodeOfADragThatCarriesExactlyOneNodeHandle")
+{
+	constexpr const char* NODE_TYPE = "SCENE_NODE";
+	constexpr size_t HANDLE_SIZE = sizeof(scene::NodeHandle);
+	constexpr size_t PADDING_SIZE = 4;
+
+	// A node drag keeps its node drawn wherever the node is: the drag preview needs the row.
+	CHECK(IsFarNodeDrawnWhileDragging(NODE_TYPE, HANDLE_SIZE));
+
+	// A payload of the right type that is not exactly one handle names no node.
+	CHECK_FALSE(IsFarNodeDrawnWhileDragging(NODE_TYPE, PADDING_SIZE));
+	CHECK_FALSE(IsFarNodeDrawnWhileDragging(NODE_TYPE, HANDLE_SIZE + PADDING_SIZE));
+
+	// Another drag's payload, even one that happens to be handle sized, is not a node drag.
+	CHECK_FALSE(IsFarNodeDrawnWhileDragging("FILE_PATH", HANDLE_SIZE));
 }

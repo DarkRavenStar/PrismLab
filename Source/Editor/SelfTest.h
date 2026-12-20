@@ -26,7 +26,6 @@ namespace editor
 		size_t m_LinkCount = 0; // links the document had when the case started (or after its own setup link)
 		size_t m_NodeFrameCount = 0; // frames (boxes drawn around nodes) the document had when the case started
 		size_t m_NodeCount = 0;
-		u32 m_SelectedCount = 0; // nodes selected by the box select cases
 		bool m_HasLinkDragStarted = false;
 		bool m_IsRoundTripEqual = false; // the scene saved as text and loaded back matched the original
 		// The context-menu cases: the node that was active before the case, which a Preview undo must restore.
@@ -49,6 +48,15 @@ namespace editor
 		ui::Vec2 m_OtherPosition;
 		// The system clipboard before a copy, cut or paste case overwrote it; the case's check puts it back.
 		std::string m_SavedClipboard;
+	};
+
+	// What the "X deletes the selection" case hands to the "Ctrl+Z restores the deleted nodes" case that runs right after it.
+	// It is the one value that goes from a case to the next, so it has its own place: SelfTestCaseMemory is cleared before
+	// every case.
+	struct SelfTestDeleteChain
+	{
+		size_t m_NodeCountBeforeDelete = 0;
+		u32 m_SelectedCountBeforeDelete = 0;
 	};
 
 	// The scene the outliner tests share: Rig(Arm(Hand), Leg) and Prop. The handles are kept so the checks name nodes, not rows.
@@ -80,7 +88,8 @@ namespace editor
 		u32 m_PassedCount = 0;
 		u32 m_FailedCount = 0;
 		bool m_IsDone = false;
-		SelfTestCaseMemory m_Case;
+		SelfTestCaseMemory m_Case; // cleared before every case, so a case sees only what it wrote itself
+		SelfTestDeleteChain m_DeleteChain;
 		SelfTestOutlinerNodes m_Outliner;
 		SelfTestHistoryRouting m_HistoryRouting;
 		WidgetProbe m_Probe; // the workspace fills it while the test runs

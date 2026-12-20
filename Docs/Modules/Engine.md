@@ -5,6 +5,7 @@ Read it to find which module owns a job, then follow the link to that module's p
 
 Each module is one folder, named after its subsystem, with its headers and sources side by side (`#include <Module/File.h>`), a namespace of the same name, and a CMake target `engine::<module>`.
 There is no project-wide prefix: the module name is the namespace.
+Two modules differ: the folder `Compression` has the namespace `compress::`, and the folder `Test` has `engine::test` (for example `engine::test::EXIT_SKIPPED`).
 
 ## The modules
 
@@ -12,7 +13,7 @@ There is no project-wide prefix: the module name is the namespace.
 |---|---|---|---|
 | `engine::core` | [Core](Core.md) | `core::` | types, assert, log, the Allocator interface, Arena (virtual arenas, frame and scratch memory), the mimalloc and binned heaps, Array, FlatMap, HandlePool on SlotTable (generational handles), StringID, SIMD math, FNV-1a (names), XXH3 (byte ranges); `engine::core_study` holds the stack and block allocators, Pool and StringPool (tests and benchmarks only) |
 | `engine::doctest` | [Test](Test.md) | doctest | `TEST_CASE`, `CHECK`, `REQUIRE` and one shared `main` ([doctest](https://github.com/doctest/doctest)); every test executable uses it through `engine_add_tests`; exit code 0, 1, or 77 when a test marked itself skipped |
-| `engine::platform` | [Platform](Platform.md) | `platform::` | thread roles and core placement, system trace markers, thermal state, frame limiter and idle redraw gate, bundled assets, atomic file writing, virtual memory, file change notification, crash files (Windows, Linux, Android, HarmonyOS) |
+| `engine::platform` | [Platform](Platform.md) | `platform::` | thread roles and core placement, system trace markers, thermal state, frame limiter and idle redraw gate, bundled assets, atomic file writing, crash files (Windows, Linux, Android, HarmonyOS); `engine::platform_study` holds virtual memory and file change notification (tests only) |
 | `engine::profile` | [Profile](Profile.md) | `profile::` | zones, frame marks, plots through Tracy; in-process zone statistics |
 | `engine::compress` | [Compress](Compress.md) | `compress::` | block-parallel compression on zstd (job system for the blocks, allocator for the contexts) |
 | `engine::jobs` | [Jobs](Jobs.md) | `jobs::` | work-stealing job system: jobs, counters, `ParallelFor` (lazy binary splitting), help-while-wait, blocking and background lanes, isolation scopes, fiber waits |
@@ -49,13 +50,14 @@ flowchart TD
     jobs --> core
     jobs -.-> platform
     jobs -.-> profile
+    profile -.-> platform
     platform --> core
     platform --> trace["trace (platform trace markers)"]
     profile --> trace
 ```
 
 `core` links none of the other modules (only the system log library and, when built, mimalloc), so every module can use it.
-`profile` links only `trace` and the Tracy client; its header includes `Core/BasicTypes.h` through the shared include path.
+`profile` links `trace` and the Tracy client publicly and `platform` privately (`WriteZoneSummary` writes through `platform::WriteFileAtomically`); its header includes `Core/BasicTypes.h` and `Platform/Trace.h` through the shared include path.
 The job system reaches `platform` and `profile` only inside its `.cpp`, which keeps `Jobs/JobSystem.h` free of both.
 
 ## Names

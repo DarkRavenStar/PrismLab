@@ -22,6 +22,7 @@
 #endif
 #elif PLATFORM_HAS_LINUX_KERNEL
 #include <cerrno>
+#include <cstdint>
 
 #include <elf.h>
 #include <fcntl.h>
@@ -416,15 +417,28 @@ namespace
 			return false;
 		}
 
-		const ssize_t readBytes = pread(memoryFile, target, static_cast<size_t>(bytes), static_cast<off_t>(address));
+		// pread64 and off64_t: a plain off_t is 32 bits on 32-bit Android, which turns an address above 2 GiB negative.
+		// An address above the largest signed offset cannot be a /proc/self/mem position at all.
+		constexpr u64 LARGEST_FILE_OFFSET = static_cast<u64>(INT64_MAX);
+
+		if (address > LARGEST_FILE_OFFSET)
+		{
+			close(memoryFile);
+
+			return false;
+		}
+
+		const ssize_t readBytes = pread64(memoryFile, target, static_cast<size_t>(bytes), static_cast<off64_t>(address));
 		close(memoryFile);
 
 		return readBytes == static_cast<ssize_t>(bytes);
 	}
 
 	// Reads memory that may be unmapped without faulting: the kernel checks the address and reports EFAULT.
-	// A sandbox (seccomp on Android, a container) can refuse process_vm_readv with EPERM or ENOSYS; then the same read goes
-	// through /proc/self/mem, and when that fails too the read is reported as failed and the caller skips the row.
+	// A sandbox that answers with an error code (a container's default profile) can refuse process_vm_readv with EPERM or
+	// ENOSYS; then the same read goes through /proc/self/mem, and when that fails too the read is reported as failed and the
+	// caller skips the row. Android's app filter does not answer with a code but raises SIGSYS, and the fallback cannot help there
+	// (the stock policy allows process_vm_readv, openat and pread64, so the handler is not killed).
 	bool ReadMemorySafely(u64 address, void* target, u64 bytes)
 	{
 		iovec local;

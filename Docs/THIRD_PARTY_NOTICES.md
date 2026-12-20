@@ -6,7 +6,7 @@ The submodules under `ThirdParty/` are cloned with `git clone --recursive`; thei
 
 | Component | Where | Version | Licence | Licence text |
 |---|---|---|---|---|
-| SDL3 | `ThirdParty/sdl` (submodule) | main, commit dedb925 (2026-10-25; first with OpenHarmony) | zlib | [LICENSE.txt at dedb925](https://github.com/libsdl-org/SDL/blob/dedb92548627be99a51e2e064f645ac5c7ce6515/LICENSE.txt) |
+| SDL3 | `ThirdParty/sdl` (submodule) | main, commit dedb925 (2026-10-25) | zlib | [LICENSE.txt at dedb925](https://github.com/libsdl-org/SDL/blob/dedb92548627be99a51e2e064f645ac5c7ce6515/LICENSE.txt) |
 | Dear ImGui (docking branch) | `ThirdParty/imgui` (submodule) | v1.93.0-docking | MIT | [LICENSE.txt at b916186](https://github.com/ocornut/imgui/blob/b916186e66aa3c02b72c6ca17455516512ed8049/LICENSE.txt) |
 | glslang | `ThirdParty/glslang` (submodule) | 15.4.0 | BSD-3-Clause and others, per its LICENSE.txt | [LICENSE.txt at 8a85691](https://github.com/KhronosGroup/glslang/blob/8a85691a0740d390761a1008b4696f57facd02c4/LICENSE.txt) |
 | doctest | `ThirdParty/doctest` (submodule) | v2.5.3 | MIT | [LICENSE.txt at 2d0a935](https://github.com/doctest/doctest/blob/2d0a9359a60c51affe2a9bebb1be1dca47868151/LICENSE.txt) |
@@ -14,7 +14,7 @@ The submodules under `ThirdParty/` are cloned with `git clone --recursive`; thei
 | cgltf | `ThirdParty/cgltf` | v1.15 | MIT | [ThirdParty/cgltf/LICENSE](../ThirdParty/cgltf/LICENSE) |
 | stb_image | `ThirdParty/stb` | v2.27 | MIT or public domain | [ThirdParty/stb/LICENSE](../ThirdParty/stb/LICENSE) |
 | tinyexr | `ThirdParty/tinyexr` | 2024 copy | BSD-3-Clause | top of [ThirdParty/tinyexr/tinyexr.h](../ThirdParty/tinyexr/tinyexr.h) |
-| miniz | `ThirdParty/miniz` | 2.1.0 | public domain (Unlicense) | end of [ThirdParty/miniz/miniz.c](../ThirdParty/miniz/miniz.c) |
+| miniz | `ThirdParty/miniz` | 2.1.0 (`MZ_VERSION` "10.1.0" in `miniz.h`) | public domain (Unlicense) | end of [ThirdParty/miniz/miniz.c](../ThirdParty/miniz/miniz.c) |
 | Tracy profiler client | `ThirdParty/tracy` (the client sources `public/` and the licence) | [v0.14.1](https://github.com/wolfpld/tracy/releases/tag/v0.14.1), unchanged copy of the release's source archive | BSD-3-Clause (bundled code: see the notes) | [ThirdParty/tracy/LICENSE](../ThirdParty/tracy/LICENSE) |
 | FreeType | `ThirdParty/freetype` | 2.14.3 | FreeType Licence (FTL) | [ThirdParty/freetype/FTL.TXT](../ThirdParty/freetype/FTL.TXT) |
 | xxHash (XXH3) | `ThirdParty/xxhash` | 0.8.2 (commit 1864a50) | BSD-2-Clause | [ThirdParty/xxhash/LICENSE](../ThirdParty/xxhash/LICENSE) |
@@ -66,7 +66,7 @@ The Android build also uses the Android SDK and NDK and the Gradle wrapper that 
   - `msdfgen` (`1.13`): Copyright (c) 2014–2025 Viktor Chlumsky (generator only)
   - `stb_truetype` (`1.25`): Copyright (c) 2017 Sean Barrett
   - `FreeType`: Upstream https://gitlab.freedesktop.org/freetype/freetype, commit `0a0221a1347e2f1e07c395263540026e9a0aa7c7`; FreeType Licence (BSD-like), also see [LICENSE.TXT](../ThirdParty/freetype/LICENSE.TXT). Glyph outlines and metrics for the atlas are loaded by [FreeTypeFont.cpp](../Source/UI/FreeTypeFont.cpp). Built: `src/base` (ftbase, ftbbox, ftdebug, ftglyph, ftinit, ftsystem), `truetype`, `sfnt`, `psnames`, `cff`, `psaux`, `pshinter`, plus `src/base/ftbitmap.c` and `src/base/ftmm.c`. Two local changes: `include/freetype/config/ftmodule.h` lists only those drivers (no renderers), and `ftoption.h` leaves `FT_CONFIG_OPTION_USE_ZLIB` off (no gzip or WOFF fonts).
-  - `msdfgen`: Upstream https://github.com/Chlumsky/msdfgen, commit `1874bcf7d9624ccc85b4bc9a85d78116f690f35b`. An unmodified trimmed copy of upstream `core/` without `export-svg.*` and `save-*.*`, and `msdfgen.h` without their includes; the distance field generator is used, without font loading, image saving or SVG export. Compiled as `engine_msdfgen` with `MSDFGEN_PUBLIC=` and `MSDFGEN_USE_CPP11`, without the engine's warning flags.
+  - `msdfgen`: Upstream https://github.com/Chlumsky/msdfgen, commit `1874bcf7d9624ccc85b4bc9a85d78116f690f35b` (upstream tag `v1.13`). An unmodified trimmed copy of upstream `core/` without `export-svg.*` and `save-*.*`, and `msdfgen.h` without their includes; the distance field generator is used, without font loading, image saving or SVG export. Compiled as `engine_msdfgen` with `MSDFGEN_PUBLIC=` and `MSDFGEN_USE_CPP11`, without the engine's warning flags.
   - `stb_truetype`: Upstream https://github.com/nothings/stb. The alternative outline source (`FontSettings::m_OutlineBackend = STB_TRUETYPE`) supplies TrueType glyph outlines and metrics; its kerning is used with both outline sources. No rasterising. `stb_truetype.h` (195,472 bytes, SHA-256 `b45fcddfd6453f813962e0a75a10ee9c3c27a913966d50e1bdd4f8891ccf5204`) is compiled in `MSDFAtlas.cpp` only, with `STBTT_STATIC`.
   - No shipped font needs FreeType: Noto Sans (Regular and Bold) and Cascadia Code are TrueType fonts with `glyf` outlines and no CFF table, which `stb_truetype` also loads.
     FreeType is the default outline loader (`FontSettings::m_OutlineBackend`), not a requirement of a font.

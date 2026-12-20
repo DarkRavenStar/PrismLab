@@ -1,6 +1,6 @@
 <?xml version="1.0"?>
 <!-- A power node whose folded result overflows to infinity: 1e30 ^ 10. The file imports, the compile must fail with a diagnostic. -->
-<!-- The power node is named overflowing_power (1e30 ^ 10 overflows); it was called reciprocal_of_zero. -->
+<!-- The power node is named overflowing_power; its base feeds base_metalness of the surface. -->
 <materialx version="1.39">
   <power name="overflowing_power" type="float">
     <input name="in1" type="float" value="1e30" />

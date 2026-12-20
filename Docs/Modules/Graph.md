@@ -73,7 +73,7 @@ graph::SocketHandle to = graph::FindSocket(g, mix, graph::Direction::INPUT, 0);
 graph::Error error = graph::CanLink(g, from, to);   // UI feedback while dragging, changes nothing
 graph::LinkHandle link;
 error = graph::AddLink(g, from, to, &link);
-// STALE_HANDLE, DIRECTION_MISMATCH, TYPE_MISMATCH, INPUT_OCCUPIED, LINK_EXISTS or CYCLE: nothing was inserted
+// STALE_HANDLE, DIRECTION_MISMATCH, TYPE_MISMATCH, INPUT_OCCUPIED, LINK_EXISTS, CYCLE or OUT_OF_MEMORY: nothing was inserted
 
 graph::RemoveLink(g, link);
 graph::RemoveNode(g, mix);                     // also removes every link attached to its sockets
@@ -192,7 +192,7 @@ The history keeps `undo::DEFAULT_STEP_LIMIT` steps; older states can no longer b
 The graph's own edits prune only when the history is an eighth of the limit past it, and then down to the limit, because pruning rebuilds the whole history.
 They also prune when the history is past its byte limit (`undo::DEFAULT_BYTE_LIMIT`), down to a lower mark ([Source/Undo](Undo.md)).
 So a handle stored on any branch of the history, in the UI or in a later change still names the same object after undo/redo.
-An old handle does not alias a new object until the 32-bit generation of its slot wraps, after 2^32 - 1 releases of that one slot.
+An old handle never aliases a new object: after 2^32 - 1 releases of one slot, the slot is taken out of use for good instead of wrapping its 32-bit generation.
 The order of links inside a socket's adjacency list is not part of the state and may differ after undo.
 
 ### Add a socket type or a conversion
@@ -226,18 +226,18 @@ The order of links inside a socket's adjacency list is not part of the state and
 `ForEachNodeByLevel(jobSystem, levels, minimumItemsPerJob, fn)` calls `fn(node, level)` for every node, one `ParallelFor` per level, levels one after another.
 The function reads what earlier levels wrote and writes only data of its own node, so the result does not depend on the worker count.
 
-How the levels are made ([TopologicalLevels](../../Source/Graph/Graph.cpp#L1789-L1840)):
+How the levels are made ([TopologicalLevels](../../Source/Graph/Graph.cpp#L1813-L1864)):
 
 1. Take the cached topological order.
 2. Walk it once.
-   The level of a node is 1 plus the largest level among the nodes it takes input from, so each node pushes `level + 1` forward to the nodes its output links reach ([PushLevelsForward](../../Source/Graph/Graph.cpp#L1065-L1082)).
+   The level of a node is 1 plus the largest level among the nodes it takes input from, so each node pushes `level + 1` forward to the nodes its output links reach ([PushLevelsForward](../../Source/Graph/Graph.cpp#L1077-L1094)).
    A node without inputs is level 0.
 3. Count the nodes per level, prefix-sum the counts into `m_LevelStart`, and place the nodes in ascending slot order inside each level (a counting sort).
    The result is therefore a function of the graph's content only.
 
-Cost: O(nodes + links) after the order exists, and no allocation beyond the output.
+Cost: O(nodes + links) after the order exists, and no allocation beyond the output and two scratch vectors (one level per node slot, one cursor per level).
 The time of a parallel pass is bounded by the number of levels, not the number of nodes, because the levels run one after the other: a long chain has one node per level and gets no speed-up, a wide shallow graph gets as many workers as it has nodes in a level.
-Nothing outside the graph tests and benchmarks calls `TopologicalLevels` or `ForEachNodeByLevel` today.
+Nothing outside the graph tests calls `TopologicalLevels` or `ForEachNodeByLevel` today.
 The material compiler walks the plain topological order on one thread ([Material.md](Material.md)).
 
 ## How it works
@@ -260,33 +260,33 @@ flowchart LR
 
 ### Adding a link and the cycle check
 
-`AddLink` is `CanLink` and then the insert ([Graph.cpp](../../Source/Graph/Graph.cpp#L1398-L1452)).
+`AddLink` is `CanLink` and then the insert ([Graph.cpp](../../Source/Graph/Graph.cpp#L1407-L1463)).
 `CanLink` checks in this order, and the first failure is returned:
 
 1. both handles are current (`STALE_HANDLE`)
 2. output to input (`DIRECTION_MISMATCH`)
-3. the type rule (`TYPE_MISMATCH`): `m_AcceptedTypeMasks[to]` is a 64-bit mask with one bit per source type, so the test is one shift and one AND ([GraphTypes.cpp](../../Source/Graph/GraphTypes.cpp#L66-L70))
+3. the type rule (`TYPE_MISMATCH`): `m_AcceptedTypeMasks[to]` is a 64-bit mask with one bit per source type, so the test is one shift and one AND ([GraphTypes.cpp](../../Source/Graph/GraphTypes.cpp#L64-L69))
 4. the input is free when the rules allow one link per input (`INPUT_OCCUPIED`), and the pair is new (`LINK_EXISTS`)
 5. the new link would not close a cycle (`CYCLE`)
 
 The cycle test relies on the graph being acyclic already.
 A link from node A to node B closes a cycle exactly when A can already be reached from B by following links downstream.
-`CanReach` ([Graph.cpp](../../Source/Graph/Graph.cpp#L822-L854)) is a depth-first walk with an explicit stack that starts at B and stops as soon as it meets A.
+`CanReach` ([Graph.cpp](../../Source/Graph/Graph.cpp#L843-L875)) is a depth-first walk with an explicit stack that starts at B and stops as soon as it meets A.
 "Visited" is a per-node stamp compared with a counter that goes up by one per query, so no visited array is cleared between queries (the array is cleared only when the 32-bit counter wraps).
 Cost: O(nodes and links reachable from B), worst case O(nodes + links), and nothing when A is B.
-The editor calls `AddLink` when a link is dropped ([DocumentTables.cpp](../../Source/Editor/DocumentTables.cpp#L967)), so the walk runs once per drop and a refused link changes nothing; while the link is still being dragged the canvas checks socket types only (`ui::CanConnectSockets`, [Canvas.h](../../Source/UI/Canvas.h#L378)).
+The editor calls `AddLink` when a link is dropped ([DocumentTables.cpp](../../Source/Editor/DocumentTables.cpp#L992)), so the walk runs once per drop and a refused link changes nothing; while the link is still being dragged the canvas checks socket types only (`ui::CanConnectSockets`, [Canvas.h](../../Source/UI/Canvas.h#L380)).
 The walk was chosen over "add the link, run the full topological sort and undo on failure", which would cost O(nodes + links) on every drop and write to the tables before knowing the answer.
 `AddLinkUnchecked` skips the test for loaders, which then call `Validate` once.
 
 ### Topological order (Kahn)
 
-[RebuildTopologicalOrder](../../Source/Graph/Graph.cpp#L884-L951) does:
+[RebuildTopologicalOrder](../../Source/Graph/Graph.cpp#L905-L972) does:
 
 1. Compute the in-degree of every node: one pass over the link table, two dependent loads per link.
 2. Put every node with in-degree 0 into a min-heap of slot numbers.
-3. Pop the smallest slot, append it to the order, and decrement the in-degree of the node behind each of its links ([ReleaseSuccessors](../../Source/Graph/Graph.cpp#L856-L882)); a node that reaches 0 is pushed.
+3. Pop the smallest slot, append it to the order, and decrement the in-degree of the node behind each of its links ([ReleaseSuccessors](../../Source/Graph/Graph.cpp#L877-L903)); a node that reaches 0 is pushed.
 4. If fewer nodes came out than exist, the rest sit on or behind a cycle: the result is `CYCLE` with an empty span.
-   `Validate` reads the leftover in-degrees to name a node of the cycle ([Graph.cpp](../../Source/Graph/Graph.cpp#L1931-L1943)).
+   `Validate` reads the leftover in-degrees to name a node of the cycle ([Graph.cpp](../../Source/Graph/Graph.cpp#L1944-L1956)).
 
 Cost: O(links) for the in-degrees and O(nodes log nodes + links) for the heap, with both scratch vectors kept between rebuilds so a rebuild allocates nothing once warm.
 It runs lazily, only when `StructureVersion` differs from the version the cache was built for, so a value edit and every read between structural edits cost nothing.

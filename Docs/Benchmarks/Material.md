@@ -10,6 +10,7 @@ prismlab_material_dxc_bench [--repeat N] [--batch K]
 ```
 
 Source: [Bench/DXCBench.cpp](../../Source/Material/Bench/DXCBench.cpp) (shared graph builder [Bench/ChainMaterial.h](../../Source/Material/Bench/ChainMaterial.h)), at commit 3c9d855 of this repository.
+The numbers below entered this page with commit `95a8263f`; the page does not record which build was measured.
 The two paths: [DXCInProcess.cpp](../../Source/Material/DXCInProcess.cpp) and `RunCompileJob` in [ShaderService.cpp](../../Source/Material/ShaderService.cpp).
 
 Summary of the results below (one machine, one run):
@@ -21,6 +22,7 @@ Summary of the results below (one machine, one run):
 ## What was measured
 
 - Material: 200-node chain, 451 IR instructions, 20.8 KB of HLSL (self-contained, textures declared).
+  Unverified: [README.md](README.md) records 21.1 KB and 22.1 KB for the same chain from later runs; see the note there.
 - Targets: DXIL with `-T ps_6_0`, and SPIR-V with `-spirv -fspv-target-env=vulkan1.1`.
   Both use `-HV 2021`.
 - Child-process path: `dxc.exe` started per compile, source and results through temporary files.

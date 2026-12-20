@@ -40,7 +40,7 @@ int main()
 | Tracy not started, statistics off | two atomic loads |
 | Tracy started, no viewer connected | the loads plus one more check inside Tracy |
 | Tracy connected | two timer reads and a write into Tracy's per-thread queue |
-| Zone statistics on | two `steady_clock` reads, one atomic add and three stores into a flat array |
+| Zone statistics on | two `steady_clock` reads, three atomic adds (the active-recorder count up and down, the slot counter) and three stores into a flat array |
 | `ENGINE_PROFILER=off` | nothing: the macros are empty |
 
 ## How a zone and the statistics work
@@ -56,12 +56,12 @@ flowchart TD
 
 `PROFILE_ZONE` is two objects in the enclosing scope: a Tracy zone and a `StatisticsZone` ([Profile.h](../../Source/Profile/Profile.h#L255-L257)).
 Both look at a switch first (`g_IsProfilerRunning`, `g_IsCollectingZoneStatistics`), which is why a zone with nothing recording costs two loads.
-A job is a zone too: `CallJobFunction` in [JobSystem.cpp](../../Source/Jobs/JobSystem.cpp#L1460) opens the zone itself and records the span, so a job's name is its zone name.
+A job is a zone too: `CallJobFunction` in [JobSystem.cpp](../../Source/Jobs/JobSystem.cpp#L1464) opens the zone itself and records the span, so a job's name is its zone name.
 
 ### The recorder
 
-The zone statistics recorder ([Profile.cpp](../../Source/Profile/Profile.cpp#L19-L46)) is one flat array of `RecordedZone { atomic name pointer, start, duration }`, 24 bytes each, so the default capacity of 262,144 zones (`1 << 18`) is 6 MiB (from the layout, not a measurement).
-Recording a zone ([RecordZone](../../Source/Profile/Profile.cpp#L323)):
+The zone statistics recorder ([Profile.cpp](../../Source/Profile/Profile.cpp#L27-L52)) is one flat array of `RecordedZone { atomic name pointer, start, duration }`, 24 bytes each, so the default capacity of 262,144 zones (`1 << 18`) is 6 MiB (from the layout, not a measurement).
+Recording a zone ([RecordZone](../../Source/Profile/Profile.cpp#L333)):
 
 1. Count this thread as an active recorder, then check the switch (both sequentially consistent).
 2. Claim a slot with one relaxed `fetch_add` on a 64-bit counter.
@@ -78,7 +78,7 @@ The counter is 64 bits so that it cannot wrap back into the array on a long run.
 
 ### The summary
 
-`SummarizeZones` ([Profile.cpp](../../Source/Profile/Profile.cpp#L190)) runs at the end, not per zone:
+`SummarizeZones` ([Profile.cpp](../../Source/Profile/Profile.cpp#L196)) runs at the end, not per zone:
 
 1. Copy every finished slot as a (name, duration) pair.
 2. Sort the pairs by name text, then by duration.
@@ -126,7 +126,7 @@ const u32 nameCount = profile::SummarizeZones(lines, 16);   // or profile::Write
 profile::EndZoneStatistics();
 ```
 
-- Every `PROFILE_ZONE`, every `profile::Zone` and every job of `Source/Jobs` is recorded.
+- Every `PROFILE_ZONE`, every `profile::Zone` and every job of `Source/Jobs` is recorded (a job system created with `m_ShouldRecordJobZones = false` does not record its jobs).
 - Zones beyond the capacity are dropped and counted in `profile::DroppedZoneCount()`.
 - Call `SummarizeZones` or `WriteZoneSummary` while the worker threads are idle; a zone being written at that moment is left out.
 - `EndZoneStatistics` is safe while other threads still record: it waits for the writes in progress before it frees the array.

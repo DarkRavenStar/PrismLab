@@ -1,12 +1,16 @@
 // Source/Editor/Tests/SharedGPUTest.cpp
-// The editor's three GPU panels (model viewer, stress picture, material preview) on one EditorGPU, off screen:
-//   1. updating all three frame by frame creates one GPU device, counted from the renderer's own device log lines;
-//   2. each picture is byte-equal to the one the panel draws when it has an EditorGPU, so a device, to itself;
-//   3. after a failed device creation every panel keeps its fallback and none tries again;
-//   4. the stress picture follows the size it is shown at (a 1280 x 720 area, then a 4K one) once that size settles.
+// The editor's three GPU panels (model viewer, stress picture, material preview) on one EditorGPU, off screen. The test cases:
+//   SharedDeviceDrawsTheSamePicturesAsDevicesOfTheirOwn: updating all three frame by frame creates one GPU device, counted from
+//     the renderer's own device log lines, and each picture is byte-equal to the one the panel draws on a device to itself;
+//   AFailedDeviceCreationLeavesEveryPanelOnItsFallback: the renderer really fails to create the device (an unknown backend
+//     name), and every panel keeps its fallback and none tries again;
+//   StressPictureFollowsTheAreaItIsShownAt: the stress picture follows the size it is shown at (a 1280 x 720 area, then a
+//     4K one) once that size settles;
+//   NativeVulkanStressPanelResizesAndRecreatesUnderValidation: the same under native Vulkan with the validation layer.
 // No window: the SDL_Renderer that takes the textures is a software renderer on a surface.
-// USAGE: prismlab_editor_gpu_tests [folder]   with a folder, the three pictures of the shared run are saved there as .bmp.
-// Exit code 0 passed, 1 failed, 77 skipped (no video or GPU device, no compiled shaders or no DXC).
+// USAGE: prismlab_editor_gpu_tests [doctest options]   with the environment variable PRISMLAB_GPU_TEST_PICTURE_FOLDER set to a
+// folder, the three pictures of the shared run are saved there as .bmp.
+// Exit code 0 passed, 1 failed, 77 skipped (no video or GPU device, no compiled shaders or no DXC; a test marked skipped).
 
 #include <atomic>
 #include <cstdio>
@@ -16,6 +20,7 @@
 #include <vector>
 
 #include "SDL3/SDL.h"
+#include "doctest/doctest.h"
 
 #include "Core/BasicTypes.h"
 #include "Core/Log.h"
@@ -27,11 +32,15 @@
 #include "Editor/StressGPU.h"
 #include "Jobs/JobSystem.h"
 #include "Render/Vulkan/VulkanPresentation.h"
+#include "Test/TestSkip.h"
 
 namespace
 {
-	constexpr int EXIT_SKIPPED = 77; // CTest SKIP_RETURN_CODE
 	constexpr u32 TEST_WORKER_COUNT = 3;
+	// a folder to save the pictures of the shared run in (unset: not saved)
+	constexpr const char* PICTURE_FOLDER_ENVIRONMENT = "PRISMLAB_GPU_TEST_PICTURE_FOLDER";
+	// render::DeviceDesc::m_Backend names this is not one of: render::CreateDevice refuses it before it touches any GPU
+	constexpr const char* UNKNOWN_BACKEND_NAME = "no-such-backend";
 	constexpr int MAXIMUM_FRAME_COUNT = 4000; // the material compiles run in the background
 	constexpr u32 FRAME_PAUSE_MILLISECONDS = 5;
 	constexpr int FAILED_DEVICE_FRAME_COUNT = 3;
@@ -52,8 +61,6 @@ namespace
 	{
 		0,
 	};
-	u32 g_FailureCount = 0;
-	bool g_HasSkippedSection = false; // a section did not run: the exit code is 77, not a pass
 
 	// Sets an environment variable for the scope and puts the earlier value (or its absence) back after it.
 	struct ScopedEnvironmentVariable
@@ -103,10 +110,10 @@ namespace
 		std::printf("%s\n", message);
 	}
 
+	// One doctest check that names what it checks: the message is printed with a failure.
 	void Check(bool isTrue, const char* what)
 	{
-		std::printf("  %s: %s\n", isTrue ? "ok" : "FAILED", what);
-		g_FailureCount += isTrue ? 0u : 1u;
+		CHECK_MESSAGE(isTrue, what);
 	}
 
 	// What every run draws from.
@@ -294,7 +301,7 @@ namespace
 		if (window == nullptr)
 		{
 			std::printf("SKIP: no Vulkan window: %s\n", SDL_GetError());
-			g_HasSkippedSection = true;
+			engine::test::MarkTestSkipped();
 
 			return;
 		}
@@ -316,7 +323,7 @@ namespace
 		if (!AreDrawn(*panels, STRESS_BIT))
 		{
 			std::printf("SKIP: no native Vulkan device\n");
-			g_HasSkippedSection = true;
+			engine::test::MarkTestSkipped();
 			DestroyPanels(*panels, editorGpu);
 			SDL_DestroyWindow(window);
 
@@ -465,8 +472,8 @@ namespace
 		std::printf("after a failed device creation\n");
 		editor::EditorGPU editorGpu;
 		editorGpu.m_Context = { .m_Jobs = inputs.m_Jobs };
-		// the state EnsureEditorGPU leaves when render::CreateDevice returns false
-		editorGpu.m_HasTriedCreate = true;
+		// The real render::CreateDevice runs and fails: it does not know this backend name, on any machine.
+		editorGpu.m_BackendRequest = UNKNOWN_BACKEND_NAME;
 		const std::unique_ptr<Panels> panels = std::make_unique<Panels>();
 		PreparePanels(*panels);
 		g_LoggedDeviceCount = 0;
@@ -476,7 +483,9 @@ namespace
 			UpdatePanels(*panels, editorGpu, inputs, ALL_PANEL_BITS);
 		}
 
-		Check(g_LoggedDeviceCount == 0u && editorGpu.m_DeviceCreateCount == 0, "no panel creates a device");
+		Check(g_LoggedDeviceCount == 0u && !editorGpu.m_IsReady, "the renderer created no device");
+		// three panels asked on each of three frames: one attempt, never a second
+		Check(editorGpu.m_HasTriedCreate && editorGpu.m_DeviceCreateCount == 1, "the creation was tried once and not again");
 
 		Check
 		(
@@ -535,69 +544,127 @@ namespace
 
 		return hasShaders;
 	}
-} // namespace
 
-int main(int argumentCount, char** arguments)
-{
-	std::setvbuf(stdout, nullptr, _IONBF, 0); // a crash must not swallow the progress lines
-	core::SetLogSink(CountDevicesLogSink, nullptr);
-
-	// The test holds the video subsystem, as the editor does: a device that had to initialise it quits it when it is
-	// destroyed, and the SDL_Renderer goes with it.
-	if (!SDL_Init(SDL_INIT_VIDEO))
+	// What every test case draws from: SDL's video subsystem, a software renderer on a surface, a job system and the compiled
+	// pbr material. Made on first use and kept to the end of the run (a device that had to initialise the video subsystem
+	// quits it when it is destroyed, so the test holds it as the editor does).
+	struct GPUTestEnvironment
 	{
-		std::printf("SKIP: no video: %s\n", SDL_GetError());
+		bool m_IsAvailable = false; // false: a test case is skipped
+		std::unique_ptr<editor::IDocument> m_Document;
+		SDL_Surface* m_Surface = nullptr;
+		SDL_Renderer* m_Renderer = nullptr;
+		std::unique_ptr<jobs::JobSystem> m_Jobs;
+		SharedInputs m_Inputs;
 
-		return EXIT_SKIPPED;
-	}
+		GPUTestEnvironment()
+		{
+			std::setvbuf(stdout, nullptr, _IONBF, 0); // a crash must not swallow the progress lines
+			core::SetLogSink(CountDevicesLogSink, nullptr);
 
-	if (!CanDraw())
-	{
-		return EXIT_SKIPPED;
-	}
+			if (!SDL_Init(SDL_INIT_VIDEO))
+			{
+				std::printf("SKIP: no video: %s\n", SDL_GetError());
 
-	const std::unique_ptr<editor::IDocument> document = editor::MakeScene("pbr");
+				return;
+			}
 
-	if (document != nullptr)
-	{
-		document->Update();
-	}
+			if (!CanDraw())
+			{
+				return;
+			}
 
-	SDL_Surface* surface = SDL_CreateSurface(64, 64, SDL_PIXELFORMAT_RGBA32);
-	SDL_Renderer* renderer = surface != nullptr ? SDL_CreateSoftwareRenderer(surface) : nullptr;
-	jobs::JobSystem jobSystem(TEST_WORKER_COUNT);
-	const SharedInputs inputs
-	{
-		.m_Jobs = &jobSystem,
-		.m_Renderer = renderer,
-		.m_Material = document != nullptr ? document->Material() : nullptr,
+			m_Document = editor::MakeScene("pbr");
+
+			if (m_Document != nullptr)
+			{
+				m_Document->Update();
+			}
+
+			m_Surface = SDL_CreateSurface(64, 64, SDL_PIXELFORMAT_RGBA32);
+			m_Renderer = m_Surface != nullptr ? SDL_CreateSoftwareRenderer(m_Surface) : nullptr;
+			m_Jobs = std::make_unique<jobs::JobSystem>(TEST_WORKER_COUNT);
+			m_Inputs =
+			{
+				.m_Jobs = m_Jobs.get(),
+				.m_Renderer = m_Renderer,
+				.m_Material = m_Document != nullptr ? m_Document->Material() : nullptr,
+			};
+
+			m_IsAvailable = true;
+		}
+
+		~GPUTestEnvironment()
+		{
+			m_Jobs.reset();
+			m_Document.reset();
+
+			if (m_Renderer != nullptr)
+			{
+				SDL_DestroyRenderer(m_Renderer);
+			}
+
+			if (m_Surface != nullptr)
+			{
+				SDL_DestroySurface(m_Surface);
+			}
+
+			SDL_Quit();
+		}
+
+		GPUTestEnvironment(const GPUTestEnvironment&) = delete;
+		GPUTestEnvironment& operator=(const GPUTestEnvironment&) = delete;
 	};
 
-	Check(renderer != nullptr, "software renderer on a surface (no window)");
-	Check(inputs.m_Material != nullptr && inputs.m_Material->m_Version != 0, "the pbr scene compiles its material");
-
-	if (g_FailureCount != 0)
+	// The inputs of a test case, or nullptr (the case is marked skipped) when this machine cannot run it.
+	const SharedInputs* FindInputs()
 	{
-		return 1;
+		static const GPUTestEnvironment environment;
+
+		if (!environment.m_IsAvailable)
+		{
+			engine::test::MarkTestSkipped();
+
+			return nullptr;
+		}
+
+		REQUIRE_MESSAGE(environment.m_Inputs.m_Renderer != nullptr, "software renderer on a surface (no window)");
+		const editor::MaterialResult* const material = environment.m_Inputs.m_Material;
+		const bool isMaterialCompiled = material != nullptr && material->m_Version != 0;
+		REQUIRE_MESSAGE(isMaterialCompiled, "the pbr scene compiles its material");
+
+		return &environment.m_Inputs;
+	}
+} // namespace
+
+TEST_CASE("SharedDeviceDrawsTheSamePicturesAsDevicesOfTheirOwn")
+{
+	const SharedInputs* const inputs = FindInputs();
+
+	if (inputs == nullptr)
+	{
+		return;
 	}
 
 	std::printf("three panels on one EditorGPU\n");
 	PanelPictures shared;
-	DrawPanels(inputs, ALL_PANEL_BITS, shared);
+	DrawPanels(*inputs, ALL_PANEL_BITS, shared);
+	// The three single-panel runs fill one member of this each.
 	PanelPictures alone;
 	std::printf("model viewer alone\n");
-	DrawPanels(inputs, MODEL_VIEWER_BIT, alone);
+	DrawPanels(*inputs, MODEL_VIEWER_BIT, alone);
 	std::printf("stress picture alone\n");
-	DrawPanels(inputs, STRESS_BIT, alone);
+	DrawPanels(*inputs, STRESS_BIT, alone);
 	std::printf("material preview alone\n");
-	DrawPanels(inputs, PREVIEW_BIT, alone);
+	DrawPanels(*inputs, PREVIEW_BIT, alone);
 	CheckSamePicture(shared.m_ModelViewer, alone.m_ModelViewer, "model viewer picture");
 	CheckSamePicture(shared.m_Stress, alone.m_Stress, "stress picture");
 	CheckSamePicture(shared.m_Preview, alone.m_Preview, "material preview picture");
 
-	if (argumentCount > 1)
+	const char* const folder = SDL_getenv(PICTURE_FOLDER_ENVIRONMENT);
+
+	if (folder != nullptr && folder[0] != '\0')
 	{
-		const char* folder = arguments[1];
 		SavePicture
 		(
 			folder,
@@ -611,28 +678,34 @@ int main(int argumentCount, char** arguments)
 
 		SavePicture(folder, "material_preview.bmp", shared.m_Preview, render::EDITOR_PREVIEW_SIZE, render::EDITOR_PREVIEW_SIZE);
 	}
+}
 
-	std::printf("stress picture follows its area\n");
-	RunStressResize(inputs);
-	RunNativeVulkanRecreate(inputs);
-	RunFailedDevice(inputs);
+TEST_CASE("StressPictureFollowsTheAreaItIsShownAt")
+{
+	const SharedInputs* const inputs = FindInputs();
 
-	SDL_DestroyRenderer(renderer);
-	SDL_DestroySurface(surface);
-	SDL_Quit();
-	std::printf("%u check(s) failed\n", g_FailureCount);
-
-	if (g_FailureCount != 0)
+	if (inputs != nullptr)
 	{
-		return 1;
+		RunStressResize(*inputs);
 	}
+}
 
-	if (g_HasSkippedSection)
+TEST_CASE("NativeVulkanStressPanelResizesAndRecreatesUnderValidation")
+{
+	const SharedInputs* const inputs = FindInputs();
+
+	if (inputs != nullptr)
 	{
-		std::printf("SKIP: at least one section did not run\n");
-
-		return EXIT_SKIPPED;
+		RunNativeVulkanRecreate(*inputs);
 	}
+}
 
-	return 0;
+TEST_CASE("AFailedDeviceCreationLeavesEveryPanelOnItsFallback")
+{
+	const SharedInputs* const inputs = FindInputs();
+
+	if (inputs != nullptr)
+	{
+		RunFailedDevice(*inputs);
+	}
 }

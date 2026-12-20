@@ -77,7 +77,7 @@ namespace render
 		std::vector<u8> m_Rgba;
 	};
 
-	// Full chain, level 0 first (a copy of the input), filtered by FilterMipTexel (MipFilter.h): sRGB colour is averaged in
+	// Full chain, level 0 first (a copy of the input), filtered by FilterMipLevelRow (MipFilter.h): sRGB colour is averaged in
 	// linear light and weighted by alpha where alpha differs, normals are renormalised, alpha is the plain mean.
 	std::vector<MipImage> BuildMipChain(const u8* rgba, u32 width, u32 height, TextureRole role, bool isSrgb);
 

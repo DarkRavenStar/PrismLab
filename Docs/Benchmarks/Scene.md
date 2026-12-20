@@ -5,6 +5,7 @@ It says how to run the benchmark first, then gives the measured numbers.
 
 `prismlab_scene_propagation_bench` ([Bench/SceneBench.cpp](../../Source/Scene/Bench/SceneBench.cpp)) is not a CTest entry.
 It measures the transform propagation of the scene tables at 10 000, 100 000 and 1 000 000 nodes.
+It prints three parts: 1 is `UpdateTransforms` (first table below), 2 is how the parent matrix is found (second table), 3 is a structural edit (one node created and destroyed, each followed by `UpdateTransforms`), which this page does not record.
 Machine and build:
 
 - Intel Core i7-14700KF with 20 cores and 28 logical processors.
@@ -69,6 +70,7 @@ The same level-by-level kernel finds the parent four ways:
   Each node walks to its root.
 
 All four give the same matrices.
+`n/a` in the table: the benchmark does not run `walk` for 1000 chains above 100 000 nodes.
 
 | Shape | Nodes | 1 thread row | slot | handle | walk | 8w row | 8w slot | 8w handle |
 |---|---|---|---|---|---|---|---|---|

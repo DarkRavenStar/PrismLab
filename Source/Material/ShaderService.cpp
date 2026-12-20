@@ -483,7 +483,7 @@ namespace material
 		DXCLibrary* m_Library = nullptr; // in-process DXC, null = child processes
 		std::string m_LibraryError; // why m_Library is null when it was requested
 		std::string m_DXCIdentity; // size and content hash of the DXC binary: part of every cache key
-		// size and time of the dxil.dll that signs, empty = none: part of every DXIL key
+		// size and content hash of the dxil.dll that signs, empty = none: part of every DXIL key
 		std::string m_SignerIdentity;
 		fs::path m_WorkDirectory;
 		// made by this service with mkdtemp: removed again in ShaderServiceDestroy

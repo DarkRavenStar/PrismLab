@@ -393,9 +393,14 @@ TEST_CASE("RepeatedFlushesKeepEveryColumnWithItsNodeAndReuseTheScratch")
 	// The flush's own row map and level table live in the runtime too: a second flush must reuse their storage.
 	CHECK(scene.m_Runtime.m_ScratchNewRows.capacity() > 0);
 	const u32* const levelStartsStorage = scene.m_Runtime.m_LevelStarts.data();
-	scene::SetParent(scene, nodes.back(), scene::NodeHandle{});
+	const std::size_t scratchNewRowsCapacity = scene.m_Runtime.m_ScratchNewRows.capacity();
+	// a real structure change: a new child under the last node, so the flush has to rebuild the level table
+	const scene::NodeHandle extraChild = scene::CreateNode(scene, { .m_Name = "reused scratch child" });
+	scene::SetParent(scene, extraChild, nodes.back());
 	scene::FlushStructure(scene);
+	CHECK(scene::IsAlive(scene, extraChild));
 	CHECK(scene.m_Runtime.m_LevelStarts.data() == levelStartsStorage);
+	CHECK(scene.m_Runtime.m_ScratchNewRows.capacity() == scratchNewRowsCapacity);
 }
 
 TEST_CASE("SetParentHeightIgnoresMarksOfAnEarlierCall")

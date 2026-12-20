@@ -100,6 +100,37 @@ namespace editor
 			return m_LastEvaluationCount;
 		}
 
+		using Thumbnail = std::array<u32, THUMBNAIL_SIZE * THUMBNAIL_SIZE>;
+
+		// What names a thumbnail: two hashes of the node's upstream expression made by different mixing steps. Both must
+		// match for two nodes to share a thumbnail, so a collision of one 64-bit hash alone (about 2^-64 per pair) cannot give
+		// a node the pixels of another expression. The hashes follow the expression's values bit for bit; the cache does not
+		// keep the expressions themselves, so equality is of the 128 bits, not of the expressions.
+		struct ThumbnailKey
+		{
+			u64 m_Primary = 0;
+			u64 m_Check = 0;
+
+			bool operator==(const ThumbnailKey&) const = default;
+		};
+
+		// key -> thumbnail: parallel flat arrays and an open-addressing table over them
+		struct ThumbnailCache
+		{
+			std::vector<ThumbnailKey> m_Keys;
+			std::vector<Thumbnail> m_Pixels;
+			// power of two size, entry = index into m_Keys or ui::INVALID_INDEX
+			std::vector<u32> m_Table;
+
+			void Clear();
+
+			// ui::INVALID_INDEX when no entry has both hashes of `key`
+			u32 Find(const ThumbnailKey& key) const;
+
+			// the index of `key`, added with a blank thumbnail when it was missing
+			u32 Insert(const ThumbnailKey& key);
+		};
+
 	protected:
 		void DecorateViewNode(u32 viewIndex, graph::NodeHandle node, ui::NodeRow& row) const override;
 
@@ -108,7 +139,6 @@ namespace editor
 
 		// BuildDefaults into the caller's tables (their memory reused); `nodes` is scratch.
 		void FillDefaults(material::SocketDefaults& defaults, std::vector<graph::NodeHandle>& nodes) const;
-		using Thumbnail = std::array<u32, THUMBNAIL_SIZE * THUMBNAIL_SIZE>;
 
 		u32 FindInput(u32 node, const char* input) const;
 
@@ -124,25 +154,10 @@ namespace editor
 		MaterialResult m_Result;
 		std::vector<std::string> m_NodeDiagnostics; // by node slot
 
-		// content hash of a node's result -> its thumbnail: parallel flat arrays and an open-addressing table over them
-		struct ThumbnailCache
-		{
-			std::vector<u64> m_Keys;
-			std::vector<Thumbnail> m_Pixels;
-			// power of two size, entry = index into m_Keys or ui::INVALID_INDEX
-			std::vector<u32> m_Table;
-
-			void Clear();
-
-			u32 Find(u64 key) const;
-
-			// the index of `key`, added with a blank thumbnail when it was missing
-			u32 Insert(u64 key);
-		};
-
+		// content hash of a node's result -> its thumbnail
 		ThumbnailCache m_Thumbnails;
 		// scratch of BuildThumbnails, kept so a recompile allocates nothing once the capacities have settled
-		std::vector<u64> m_InstructionHashes;
+		std::vector<ThumbnailKey> m_InstructionHashes;
 		std::vector<u32> m_ResultInstruction;
 		std::vector<u8> m_IsResultPreferred;
 		std::vector<u32> m_MissingNodes;
@@ -167,6 +182,10 @@ namespace editor
 		// the application's job system, set by the workspace; null = inline
 		material::MaterialContext m_Context;
 	};
+
+	// The thumbnail key of every instruction of `ir` (one entry per instruction): the op, type, immediate (constants and
+	// parameters by value) and the keys of its operands, each folded into both halves. `keys` is resized to ir.Count().
+	void ComputeInstructionKeys(const material::IR& ir, std::vector<MaterialDocument::ThumbnailKey>& keys);
 
 	// The graph of File > New document: a surface linked to the material output, so that it compiles, with an empty undo
 	// history. Null when IsMaterialSceneAvailable() is false.

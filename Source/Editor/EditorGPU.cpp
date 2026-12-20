@@ -62,6 +62,7 @@ namespace editor
 			++gpu.m_DeviceCreateCount;
 			render::DeviceDesc desc;
 			desc.m_ExternalSDLGPUDevice = gpu.m_ExternalSDLGPUDevice;
+			desc.m_Backend = gpu.m_BackendRequest;
 
 			if (gpu.m_PresentationWindow != nullptr)
 			{

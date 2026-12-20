@@ -9,6 +9,7 @@ The machine has an Intel Core i7-14700KF with 28 logical processors, an NVIDIA G
 Nothing else was running.
 Reproduce: `python -I Tools/Check.py --compilers msvc` builds the tool.
 For Release use `cmake --build build/msvc --config Release --target prismlab_render`, then `prismlab_render --scene stress --bench --instances N --frames 200`.
+Source: `RunStressBench` in [Tools/RenderTool.cpp](../../Source/Render/Tools/RenderTool.cpp) for the CPU table; the GPU tables run the same tool without `--bench`.
 
 ## What is measured
 
@@ -60,7 +61,7 @@ CPU, `InstanceTable`:
 | `m_Mesh`, `m_MeshGeneration`, `m_Material` (`u32` each) | 12 |
 | total | 80 |
 
-A free row adds a 4-byte entry in `m_FreeRows`, and `m_DirtyRows` holds one bit per 256 rows.
+A free row adds a 4-byte entry in `m_FreeRows`, and `m_DirtyRows` holds one 8-byte version per block of 256 rows.
 
 GPU:
 
@@ -68,11 +69,11 @@ GPU:
 |---|---|---:|
 | instance records (`InstanceGPU`) | both paths | 64 |
 | cull records (`CullRecordGPU`) | GPU culling | 32 |
-| bucket positions | GPU culling | 8 (2 words, `BUCKET_POSITION_WORDS_PER_ROW`, [GPUCuller.cpp](../../Source/Render/GPUCuller.cpp#L698)) |
+| bucket positions | GPU culling | 8 (2 words, `BUCKET_POSITION_WORDS_PER_ROW`, [GPUCuller.cpp](../../Source/Render/GPUCuller.cpp#L699)) |
 | visible row list | GPU culling | 4 |
 | second visible row list and visibility history | GPU culling with occlusion | 8 |
 
-At 100,000 rows that is 8.0 MB on the CPU, and on the GPU 6.4 MB with CPU culling, 10.4 MB with GPU culling and 11.2 MB with occlusion (1 MB = 1,000,000 bytes).
+At 100,000 rows that is 8.0 MB on the CPU, and on the GPU 6.4 MB with CPU culling, 10.8 MB with GPU culling and 11.6 MB with occlusion (1 MB = 1,000,000 bytes).
 The CPU path also uploads 4 bytes per visible instance each frame.
 
 ## GPU frames (offscreen, 960 x 540, 1 % of the instances move every frame)
@@ -105,7 +106,7 @@ Screenshots (Vulkan, 640 x 360 and 512 x 288): [1k](../Screenshots/render_stress
 
 ## Golden image
 
-`prismlab_render --golden-check Tests/Golden/preview_sphere.png --backend direct3d12|vulkan` renders a 256 x 256 sphere preview and compares it with [Tests/Golden/preview_sphere.png](../../Source/Render/Tests/Golden/preview_sphere.png).
+`prismlab_render --golden-check Source/Render/Tests/Golden/preview_sphere.png --backend direct3d12|vulkan` renders a 256 x 256 sphere preview and compares it with [Tests/Golden/preview_sphere.png](../../Source/Render/Tests/Golden/preview_sphere.png).
 The check allows a mean error of at most 1.0 of 255.
 It also allows at most 0.5 % of the pixels off by more than 12 in any channel.
 On the test machine both backends match the stored image exactly, with mean error 0.000 and worst channel difference 0.
@@ -116,7 +117,7 @@ A mismatch writes `<golden>.actual-<backend>.png` next to the golden for inspect
 
 ## GPU-driven tier: compute culling and indirect draws
 
-Same machine and build as above (MSVC Release, RTX 4070), `prismlab_render --scene stress --frames 60..100 --cull cpu|gpu`, median of the frames, Vulkan unless noted.
+Same machine and build as above (MSVC Release, RTX 4070), `prismlab_render --scene stress --frames N --cull cpu|gpu` with N from 60 to 100, median of the frames, Vulkan unless noted.
 "CPU ms" is what the CPU spends per frame on culling.
 On the CPU path that is cull + sort + stream.
 On the GPU path it is recording the four compute passes.
@@ -180,7 +181,7 @@ It is not a different rule.
   - A non-deterministic order inside each mesh bucket.
   - One indirect command per mesh slot even when that mesh is not visible, so zero-instance draws are issued (SDL GPU, and native Vulkan without the `indirect-count` tier).
   - An extra culling table on the GPU, 32 bytes per instance, and 8 bytes per instance (two words) for its position in its mesh bucket.
-- Mobile: measured on a Pixel 6 Pro (ARM Mali GPU, Android 16, Vulkan 1.3.283), stress scene at 10,000 instances, GPU against CPU culling: 3.6x faster wall time, 5.45x faster GPU time and 29.4x less CPU time per frame.
+- Mobile: measured on a Pixel 6 Pro (ARM Mali GPU, Android 16, Vulkan 1.3.283), stress scene at 10,000 instances, GPU against CPU culling: 3.6x faster wall time, 5.45x faster GPU time and 29.4x less CPU time per frame (entered this page with commit `b5792bbd`; the page does not record which build was measured).
   The probe therefore recommends the GPU path on Android, OpenHarmony and iOS as on desktop, whenever the compute pipelines are created and the device has indirect draw (`RecommendGPUCulling` in [GPUCuller.h](../../Source/Render/GPUCuller.h)).
   The non-zero `first_instance` of the indirect draws needs `drawIndirectFirstInstance`, which is optional on Vulkan; the native Vulkan backend enables it at device creation, and the ARM Mali GPU has it.
 
@@ -234,7 +235,7 @@ These numbers entered this page with commit `17635b4e`; the page does not record
   On a tile GPU that traffic is the price to check first.
   It is not measured on one.
 - The drawn count includes instances that phase 1 drew from last frame's history and this frame's depth then hides.
-  They are counted in the stats panel's "occluded" too, so `drawn + occluded` can exceed the frustum count while a view settles.
+  They are counted in `FrameStats::m_InstancesOccluded` too, so `drawn + occluded` can exceed the frustum count while a view settles.
 - A scene where nothing hides anything gains nothing and pays the cost above: `--occlusion` is off by default.
 - Conservative, as tested: `prismlab_render_occlusion_gpu_tests` (every backend) renders a wall over a field of spheres with the camera turning.
   It compares every picture with the frustum-only picture.
@@ -265,7 +266,7 @@ These numbers entered this page with commit `70a71998`; the page does not record
 - SDL GPU cannot express here: a draw count from a GPU buffer, and timestamps.
   The live count is the instance count of one command, which works because there is one particle mesh.
   The particle pipeline does not enable blending, so particles are opaque discs.
-  The three compute passes run inside one `Particles` frame graph pass; their buffers are not graph resources.
+  The three compute passes run inside one `Particles` frame graph pass; their buffers are imported into the graph.
 
 ## Native Vulkan against SDL GPU
 
@@ -362,6 +363,8 @@ not represent complete viewer frame time. The camera and draws stay fixed across
 | 10,000 | 5,000 | 5,000 | 609.90 |
 | 100,000 | 50,000 | 50,000 | 7,962.57 |
 
+These numbers entered this page with commit `f73cc243`.
+
 ### Sorting (2026-12-12)
 
 Same machine and compiler, MSVC Release. The distance sorts (`SortFrontToBack`, `SortBackToFront`) compute each squared
@@ -369,7 +372,7 @@ distance once and radix sort its float bits (stable, 8-bit digits, four passes a
 an insertion sort. The opaque list is split into single- and double-sided draws before the sort. The batch grouping
 (`BuildViewerDrawBatchesSystem`) packs each item's five key fields, less their minimum and in as few bits as their range
 needs, with the item index into a 128-bit key and radix sorts only the bytes that vary; lists of fewer than 128 items use
-`std::sort`. Tests/ViewerDrawSortParityTests.cpp checks the resulting order. The bench also times
+`std::sort`. Source/Render/Tests/ViewerDrawSortParityTests.cpp checks the resulting order. The bench also times
 `BuildViewerDrawBatchesSystem` (shadow included), with draws spread over 64 index ranges. Medians of three runs,
 microseconds per frame; other work was running on the machine, so the list times are higher than in the table above.
 
@@ -382,6 +385,7 @@ microseconds per frame; other work was running on the machine, so the list times
 
 At 100,000 draws the two sorts take about 0.86 ms of the 5 ms batch time (timed in place); the rest is building the items
 from scattered `ViewerDraw` reads, most of it in the back-to-front batching of the blended list.
+The sorting table entered this page with commit `083cca85`.
 
 ## Texture codecs and mip residency
 

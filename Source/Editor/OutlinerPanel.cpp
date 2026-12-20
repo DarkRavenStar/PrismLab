@@ -359,29 +359,10 @@ namespace
 		}
 	}
 
-	// Copies the dragged node out of a drop payload. False when the payload is not exactly one NodeHandle, so a payload of
-	// the same type name from elsewhere cannot make the copy read past its data.
 	// Call between BeginDragDropTarget and EndDragDropTarget; true when a node was dropped.
 	bool AcceptDraggedNode(scene::NodeHandle& dragged)
 	{
-		const ImGuiPayload* const payload = ImGui::AcceptDragDropPayload(DRAG_PAYLOAD_TYPE);
-
-		if (payload == nullptr)
-		{
-			return false;
-		}
-
-		const bool isRightSize = payload->DataSize == static_cast<int>(sizeof(scene::NodeHandle));
-		const bool hasData = payload->Data != nullptr;
-
-		if (!isRightSize || !hasData)
-		{
-			return false;
-		}
-
-		std::memcpy(&dragged, payload->Data, sizeof(dragged));
-
-		return true;
+		return editor::ReadDraggedNode(ImGui::AcceptDragDropPayload(DRAG_PAYLOAD_TYPE), dragged);
 	}
 
 	void DrawRowDragDrop(editor::OutlinerPanel& panel, const editor::OutlinerTreeLine& line, scene::NodeHandle node)
@@ -533,10 +514,19 @@ namespace
 		UpdateTree(panel);
 		scene::NodeHandle dragged;
 
-		if (const ImGuiPayload* payload = ImGui::GetDragDropPayload();
-			payload != nullptr && payload->IsDataType(DRAG_PAYLOAD_TYPE))
+		const ImGuiPayload* const activePayload = ImGui::GetDragDropPayload();
+
+		const bool isNodeDrag = activePayload != nullptr;
+
+		if (isNodeDrag)
 		{
-			std::memcpy(&dragged, payload->Data, sizeof(dragged));
+			// ReadDraggedNode leaves `dragged` null when the payload is not a node handle; the type check keeps other drags out.
+			const bool isNodePayload = activePayload->IsDataType(DRAG_PAYLOAD_TYPE);
+
+			if (isNodePayload)
+			{
+				MARK_UNUSED(editor::ReadDraggedNode(activePayload, dragged));
+			}
 		}
 
 		const scene::NodeHandle heldNodes[] = { panel.m_Renaming, dragged, panel.m_ContextNode };
@@ -828,6 +818,26 @@ namespace
 
 namespace editor
 {
+	bool ReadDraggedNode(const ImGuiPayload* payload, scene::NodeHandle& dragged)
+	{
+		if (payload == nullptr)
+		{
+			return false;
+		}
+
+		const bool isRightSize = payload->DataSize == static_cast<int>(sizeof(scene::NodeHandle));
+		const bool hasData = payload->Data != nullptr;
+
+		if (!isRightSize || !hasData)
+		{
+			return false;
+		}
+
+		std::memcpy(&dragged, payload->Data, sizeof(dragged));
+
+		return true;
+	}
+
 	void BindOutliner(OutlinerPanel& panel, const app::EngineContext& engine)
 	{
 		panel.m_Jobs = engine.m_Jobs;

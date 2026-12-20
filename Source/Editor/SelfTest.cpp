@@ -57,7 +57,8 @@ namespace
 	{
 		editor::Workspace& m_Workspace;
 		ImGuiIO& m_Io;
-		editor::SelfTestCaseMemory& m_Case; // the three memories live in the SelfTest that runs the cases
+		editor::SelfTestCaseMemory& m_Case; // the memories live in the SelfTest that runs the cases
+		editor::SelfTestDeleteChain& m_DeleteChain;
 		editor::SelfTestOutlinerNodes& m_Outliner;
 		editor::SelfTestHistoryRouting& m_HistoryRouting;
 		const editor::WidgetProbe& m_Probe;
@@ -70,6 +71,7 @@ namespace
 			.m_Workspace = workspace,
 			.m_Io = io,
 			.m_Case = test.m_Case,
+			.m_DeleteChain = test.m_DeleteChain,
 			.m_Outliner = test.m_Outliner,
 			.m_HistoryRouting = test.m_HistoryRouting,
 			.m_Probe = test.m_Probe,
@@ -709,15 +711,21 @@ namespace
 	bool PostBoxSelect(TestContext& context)
 	{
 		const ui::CanvasState& canvas = context.m_Workspace.m_Canvas;
-		context.m_Case.m_SelectedCount = ui::SelectedNodeCount(canvas);
-		context.m_Case.m_NodeCount = NodeCount(context);
+		const u32 selectedCount = ui::SelectedNodeCount(canvas);
+		const size_t nodeCount = NodeCount(context);
 
-		return canvas.m_IsNodeSelected[0] && canvas.m_IsNodeSelected[1] && context.m_Case.m_SelectedCount >= 2 &&
-			context.m_Case.m_SelectedCount < context.m_Case.m_NodeCount;
+		return canvas.m_IsNodeSelected[0] && canvas.m_IsNodeSelected[1] && selectedCount >= 2 && selectedCount < nodeCount;
 	}
 
 	void PreDelete(TestContext& context, i32 caseFrame)
 	{
+		if (caseFrame == 0)
+		{
+			// The box select case left the selection as it is now; the undo case after this one needs the count from before the delete.
+			context.m_DeleteChain.m_NodeCountBeforeDelete = NodeCount(context);
+			context.m_DeleteChain.m_SelectedCountBeforeDelete = ui::SelectedNodeCount(context.m_Workspace.m_Canvas);
+		}
+
 		if (caseFrame == 1)
 		{
 			context.m_Io.AddKeyEvent(ImGuiKey_X, true);
@@ -734,7 +742,10 @@ namespace
 		const std::size_t nodeCount = NodeCount(context);
 		const bool canUndo = context.m_Workspace.m_Document->CanUndo();
 
-		return nodeCount == context.m_Case.m_NodeCount - context.m_Case.m_SelectedCount && canUndo;
+		const size_t expectedCount =
+			context.m_DeleteChain.m_NodeCountBeforeDelete - context.m_DeleteChain.m_SelectedCountBeforeDelete;
+
+		return nodeCount == expectedCount && canUndo;
 	}
 
 	void PreUndoKey(TestContext& context, i32 caseFrame)
@@ -757,7 +768,7 @@ namespace
 		const std::size_t nodeCount = NodeCount(context);
 		const bool canRedo = context.m_Workspace.m_Document->CanRedo();
 
-		return nodeCount == context.m_Case.m_NodeCount && canRedo;
+		return nodeCount == context.m_DeleteChain.m_NodeCountBeforeDelete && canRedo;
 	}
 
 	void PreShiftA(TestContext& context, i32 caseFrame)
@@ -4908,6 +4919,11 @@ namespace editor
 
 		if (test.m_FrameInTest == 0)
 		{
+			// A case starts from blank memory: a flag or a number an earlier case left behind must not let this one pass or
+			// make it fail. (The document, the canvas and the outliner scene still carry over; a case that depends on them
+			// says so in its name or comment.)
+			test.m_Case = editor::SelfTestCaseMemory{};
+
 			// Cases run back to back: without this, a click where the previous case last clicked counts as a double click
 			// whenever the frames between them are quick enough.
 			for (double& clickedTime : io.MouseClickedTime)

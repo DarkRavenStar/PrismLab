@@ -76,6 +76,23 @@ The scripts download nothing. If Gradle needs a plugin that is not in the cache,
 `Tools/Android.py` starts the virtual device (AVD) given with `--avd NAME`, or else one whose image runs the chosen ABI.
 The emulator results above are from API 36 x86_64 images, although the baseline is API 29: no API 29 image has been run.
 
+## 16 KB pages
+
+Android 15 devices can run with 16 KB memory pages.
+An app that targets Android 15 or later fails to load a library whose segments or whose place in the APK are aligned to 4 KB only.
+[Tools/CheckElfAlignment.py](../../Tools/CheckElfAlignment.py) checks this without a device:
+
+```
+python -I Tools/CheckElfAlignment.py path/to/app-debug.apk      # arm64-v8a and x86_64 libraries of an APK
+python -I Tools/CheckElfAlignment.py build/android-arm64        # every .so below a folder
+python -I Tools/CheckElfAlignment.py --selftest
+```
+
+It reads every PT_LOAD alignment of each 64-bit library (at least 16384 is required) and, for a library stored uncompressed in an APK, its offset in the file (a multiple of 16384).
+`Tools/Android.py build` runs it on the APK and prints a warning for each problem.
+The NDK from r28 on links with 16 KB segments by default, and Android Gradle plugin 8.5.1 or newer aligns stored libraries in the APK; the pinned template uses 8.7.3.
+Exit code 0 means all aligned, 1 at least one problem, 2 bad arguments or nothing to check.
+
 ## Notes
 
 - `run` sets the emulator display to 1280x720 with `wm size`. The AVD default is a 320x640 phone, and the editor layout has no phone mode yet.
@@ -85,19 +102,21 @@ The emulator results above are from API 36 x86_64 images, although the baseline 
 
 ## Android touch mapping
 
-Source: `Source/Editor/TouchGestures.cpp` (pure maths, tests in `Tests/TouchGestureTests.cpp`) and the glue in `Source/Editor/EditorHost.cpp`.
+Source: `Source/Editor/TouchGestures.cpp` (pure maths, tests in `Tests/TouchGestureTests.cpp`) and the glue (`HandleTouch`) in `Source/Editor/EditorInput.cpp`.
 One finger keeps SDL's touch-to-mouse mapping. The left button selects, moves nodes and box selects.
 Two fingers do two things:
 
 - SDL's own `SDL_EVENT_PINCH_UPDATE` comes from Android's scale gesture detector. It becomes mouse-wheel notches at the finger centre. This is pinch zoom, at 10 percent per notch like the wheel.
 - The finger centre drives a held middle button, which pans the canvas. SDL has no two-finger pan event.
 
-SDL's synthesized mouse events are dropped while a two-finger gesture runs.
+A one-finger long press (500 ms, less than 12 pixels of movement) cancels the drag and sends a right click.
+SDL's synthesized mouse events are dropped while a two-finger gesture or a long press runs.
 
 Emulator test: `Platform/Android/EditorActivity.java` injects a two-finger pinch out and a two-finger drag into the window as Android `MotionEvent`s (`--touch`).
 The events travel Android view system -> SDL -> `SDL_EVENT_FINGER_*` -> gesture code -> ImGui -> canvas. The app logs each canvas view change.
-The log shows `pinch out zoom 0.620 -> 1.550 (OK)` (the zoom stops at 2.5), then a `two-finger drag: pan ... (OK)` line.
+The log shows `pinch out zoom 0.620 -> 1.550 (OK)` (the canvas zoom is limited to 2.5), then a `two-finger drag: pan ... (OK)` line.
 The committed picture [android_showcase_touch.png](../Screenshots/android_showcase_touch.png), taken after both gestures, shows 165 percent.
+Source: the log lines and the picture are from an emulator `run --touch`, recorded by commit `597bd4a1`; they were not repeated for this page: Unverified.
 Not covered:
 
 - The kernel input path. `sendevent` into the emulator's virtio touch devices did not reach the app on the headless emulator. Android reports those devices as inoperable until their display exists.

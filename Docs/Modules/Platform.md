@@ -21,15 +21,15 @@ It covers:
 Each entry below names the module, its state and who calls it.
 `used` has a caller in an application or another library, `wired next` has no application caller yet, `study` is working code that only tests exercise.
 
-- **`Assets` and `PlatformContext`** (used): the editor (`Source/Editor/main.cpp`).
+- **`Assets` and `PlatformContext`** (used): the editor (`Source/Editor/EditorHost.cpp`).
 - **`FileWrite`** (used): editor documents and settings, scene JSON.
 - **`FileRead`** (used): editor documents and settings, MaterialX files, scene JSON, the CLI, the shader cache, glTF and texture-cache readers.
 - **`ThreadQos`** (used): the editor's job-worker start hook (`StartEditorWorker` in `Source/Editor/EditorHost.cpp`) applies the `JOB_WORKER` role to each worker; the job system itself only names its threads with `SetCurrentThreadName` (`Source/Jobs/JobSystem.cpp`).
 - **`Trace`** (used): `Source/Profile/Profile.h`; built as its own small target, `engine::trace`.
 - **`VirtualMemory`** (study): tests only, in `engine::platform_study`; status values and range checks over `Core/VirtualMemory.h`, plus read-only file mapping.
-- **`CrashHandler`** (used): the editor (`Source/Editor/main.cpp`; crash files in its preferences folder).
+- **`CrashHandler`** (used): the editor (`Source/Editor/EditorHost.cpp`; crash files in its preferences folder).
 - **`FileWatcher`** (study): tests only, in `engine::platform_study`; the editor does not watch files yet.
-- **`Thermal`** (used): the editor polls it once per second for the frame limiter; no scheduler reads it yet.
+- **`Thermal`** (used): the editor polls it once per second for the frame limiter and the level-of-detail error scale (`GetLODErrorScale`); no scheduler reads it yet.
 - **`FrameLimiter`** (used): the editor loop (`Source/Editor/EditorHost.cpp`); `--no-frame-limit` turns it off.
 - **`IdleRedraw`** (used): the editor loop (`Source/Editor/EditorHost.cpp`); only in an interactive window, never in a scripted or frame-counted run.
 - **`ContentURI`** (used): `FileRead.cpp` and `FileWrite.cpp` look the handler up; the editor host registers it on Android (`Source/Editor/EditorHost.cpp`).
@@ -45,9 +45,9 @@ The values are `OK`, `NOT_SUPPORTED`, `UNAVAILABLE`, `NOT_FOUND`, `INVALID_ARGUM
 Nothing throws.
 There are no globals, with one exception described under [Crash files](#crash-files-crashhandlerh): the application creates one `platform::PlatformContext` and passes it to the calls that need state.
 
-> **Status:** the Android and HarmonyOS back ends are written against the Android NDK r29 and OpenHarmony SDK 5.1.1 headers.
-> They have not run on a device yet.
-> The desktop paths and all pure logic have unit tests (`Tests/`).
+> **Status:** the Android and HarmonyOS back ends are written against the Android NDK and OpenHarmony SDK 5.1.1 headers.
+> The editor, which creates the platform context and applies the job-worker role, runs on a Pixel 6 Pro (Android 16) and on an OpenHarmony emulator ([PLATFORM_STATUS.md](../PLATFORM_STATUS.md)); what each call returned there, and the other calls (hint session, thermal polling, file watching, crash files), was not checked on a device.
+> The desktop paths and all pure logic have unit tests (`Source/Platform/Tests/`).
 > The file watcher and crash files work on Windows and Linux, with real folders and real crashes, and they compile for Android and HarmonyOS.
 
 ## Start-up
@@ -74,7 +74,7 @@ The roles are `MAIN`, `RENDER`, `JOB_WORKER`, `STREAMING` and `BACKGROUND`.
 A row holds priority, core class and the power-throttling opt-in.
 `platform::ApplyThreadRole(context, role)` applies it to the calling thread.
 
-The policy table ([ThreadQos.cpp](../../Source/Platform/ThreadQos.cpp#L39-L68)) is data, one row per role:
+The policy table ([ThreadQos.cpp](../../Source/Platform/ThreadQos.cpp#L39-L66)) is data, one row per role:
 
 | Role | Priority | Core class | May be throttled to save power |
 |---|---|---|---|
@@ -90,7 +90,7 @@ How a row becomes an operating-system call:
   Windows maps them to `THREAD_PRIORITY_LOWEST`, `BELOW_NORMAL`, `NORMAL`, `ABOVE_NORMAL`, and `HIGHEST` for both of the top two levels.
   Linux and Android map them to nice values 19, 10, 0, -2, -5 and -8; a negative value needs privilege, is refused for an ordinary app, and comes back as `PERMISSION_DENIED` while the rest of the call is still applied.
   HarmonyOS passes the level straight to `OH_QoS_SetThreadQoS`.
-- **Which cores are fast** comes from `QueryCPUTopology`, which gives every logical core a "higher is faster" score and hands the list to the pure function `ClassifyCores` ([ThreadQos.h](../../Source/Platform/ThreadQos.h#L72-L75)).
+- **Which cores are fast** comes from `QueryCPUTopology`, which gives every logical core a "higher is faster" score and hands the list to the pure function `ClassifyCores` ([ThreadQos.h](../../Source/Platform/ThreadQos.h#L71-L75)).
   The score is `cpu_capacity` or `cpuinfo_max_freq` from sysfs on Linux and Android, and `(EfficiencyClass + 1) * 100` from the CPU-set information on Windows.
   A core is an efficiency core when its score is below 75 percent of the best score; when all scores are equal (or there is one core) the efficiency mask is empty, and the machine is treated as uniform.
   A mask is one `u64`, so only the first 64 cores are placed.
@@ -206,8 +206,8 @@ flowchart TD
 - Why spin at the end: a sleep can wake a millisecond or more late, and the due time is fixed by the display rate.
 - Why measure from the due time: a late wake-up of one frame then does not push every following frame later.
 
-The editor calls it at the end of every frame in this order: `PROFILE_FRAME`, a thermal poll at most once per second, `NoteIdleFrame`, `EndFrame` ([EditorHost.cpp](../../Source/Editor/EditorHost.cpp#L2643-L2669)).
-Edit > Preferences has an idle power-save switch: with it off, the editor sets `m_IdleAfterFrames` to the largest `u32` (the idle rate is never reached) and turns the idle redraw gate off ([EditorHost.cpp](../../Source/Editor/EditorHost.cpp#L1190-L1200)).
+The editor calls it at the end of every frame in this order: `PROFILE_FRAME`, a thermal poll at most once per second, `ApplyThermalLOD`, `NoteIdleFrame`, `EndFrame` ([EditorHost.cpp](../../Source/Editor/EditorHost.cpp#L2896-L2922)).
+Edit > Preferences has an idle power-save switch: with it off, the editor sets `m_IdleAfterFrames` to the largest `u32` (the idle rate is never reached) and turns the idle redraw gate off ([EditorHost.cpp](../../Source/Editor/EditorHost.cpp#L1243-L1247)).
 
 
 - **Windows**: `QueryPerformanceCounter`. Sleep: high-resolution waitable timer (Windows 10 1803 and later), `Sleep` before that.
@@ -215,7 +215,7 @@ Edit > Preferences has an idle power-save switch: with it off, the editor sets `
 
 `m_IsEnabled = false` makes `EndFrame` never rest.
 The editor turns the limiter off for headless runs (`--smoke`, `--screenshot`, `--selftest`), for `--demo`, and with `--no-frame-limit`, which benchmarks need.
-The Android and HarmonyOS back ends compile but have not run on a device yet.
+The Android and HarmonyOS limiter has not been checked on a device: the recorded Pixel 6 Pro run used `--no-frame-limit` ([PLATFORM_STATUS.md](../PLATFORM_STATUS.md)).
 
 ### Idle redraw (`IdleRedraw.h`)
 
@@ -226,6 +226,7 @@ The caller fills an `IdleRedrawFrame` after every drawn frame and calls `NoteIdl
 With the defaults the two work together like this (arithmetic from the defaults, not a measurement):
 the first 30 unchanged frames run at the normal rate (0.5 s at 60 fps), the next 90 at the idle rate of 15 fps (6 s), and from frame 120 the loop waits for an event, drawing about 4 frames per second at most (one per 250 ms keep-alive).
 Any input restarts both counts.
+Source: the defaults in `Source/Platform/FrameLimiter.h` and `Source/Platform/IdleRedraw.h`.
 
 ```mermaid
 flowchart TD
@@ -377,10 +378,10 @@ If a system forbids it, the report still has the signal and registers, but no mo
 `dbghelp.dll` is loaded at run time rather than linked.
 On Android it links `android` and defines `__ANDROID_UNAVAILABLE_SYMBOLS_ARE_WEAK__` so newer NDK functions can be named behind `__builtin_available`.
 On HarmonyOS it links `qos` and `hitrace_ndk.z`.
-Tests: `engine_platform_tests` (built when `ENGINE_BUILD_TESTS` is on; it links `engine::platform_study` too).
-`Tests/FileWriteTests.cpp` writes into a folder under the system temp directory: a new file, a replaced file, a missing folder and a target that cannot be replaced.
-`Tests/CrashHandlerTests.cpp` starts `engine_platform_crash_child`, which crashes itself, and checks the file it leaves.
-`Tests/FileWatcherTests.cpp` watches a real folder under the system temp directory.
+Tests: `engine_platform_tests` (built when `ENGINE_BUILD_TESTS` is on, which `PRISMLAB_BUILD_TESTS` sets; it links `engine::platform_study` too).
+`Source/Platform/Tests/FileWriteTests.cpp` writes into a folder under the system temp directory: a new file, a replaced file, a missing folder and a target that cannot be replaced.
+`Source/Platform/Tests/CrashHandlerTests.cpp` starts `engine_platform_crash_child`, which crashes itself, and checks the file it leaves.
+`Source/Platform/Tests/FileWatcherTests.cpp` watches a real folder under the system temp directory.
 
 ## Manual test
 

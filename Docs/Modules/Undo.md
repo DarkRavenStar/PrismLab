@@ -82,16 +82,16 @@ flowchart LR
 What each call does, from [UndoHistory.cpp](../../Source/Undo/UndoHistory.cpp):
 
 - **`BeginStep`** appends a row: parent is the current state, depth is the parent's plus one, the time is taken, and the row is put in front of the parent's child list (so the list is newest first).
-  The parent's redo child is set to the new step; the previous value is remembered so that a step that ends up empty can put it back ([L1237](../../Source/Undo/UndoHistory.cpp#L1237)).
+  The parent's redo child is set to the new step; the previous value is remembered so that a step that ends up empty can put it back ([L1292](../../Source/Undo/UndoHistory.cpp#L1292)).
 - **`RecordChange`** appends one change row and copies the old and the new bytes into the byte arena.
   The history does not apply anything when it records: the caller has already changed its data and says what the old and new bytes were.
-- **`EndStep`** closes the outermost pair; a step with no change is dropped again ([L1280](../../Source/Undo/UndoHistory.cpp#L1280)).
+- **`EndStep`** closes the outermost pair; a step with no change is dropped again ([L1300](../../Source/Undo/UndoHistory.cpp#L1300)).
 - **`Undo`** first checks the step (see "Domains": every domain bound, every generic patch fits), then reverts its changes newest first by writing each change's old bytes through its domain.
-  It sets the parent's redo child to the step it left and makes the parent current ([L1555](../../Source/Undo/UndoHistory.cpp#L1555)).
-- **`Redo`** applies the changes of the redo child oldest first ([L1585](../../Source/Undo/UndoHistory.cpp#L1585)).
-- **`JumpToStep`** finds the common ancestor of the current and the target step by walking up the deeper one with the depths, undoes up to it, then redoes down the path to the target and sets the redo child at every hop ([L1612](../../Source/Undo/UndoHistory.cpp#L1612), [L1779](../../Source/Undo/UndoHistory.cpp#L1779)).
+  It sets the parent's redo child to the step it left and makes the parent current ([L1575](../../Source/Undo/UndoHistory.cpp#L1575)).
+- **`Redo`** applies the changes of the redo child oldest first ([L1605](../../Source/Undo/UndoHistory.cpp#L1605)).
+- **`JumpToStep`** finds the common ancestor of the current and the target step by walking up the deeper one with the depths, undoes up to it, then redoes down the path to the target and sets the redo child at every hop ([L1632](../../Source/Undo/UndoHistory.cpp#L1632), [L1803](../../Source/Undo/UndoHistory.cpp#L1803)).
 - **`Earlier` and `Later`** count in creation order, as Vim's `g-` and `g+` do, not along the tree: from state 4, `Earlier(1)` is state 3 even though 3 is on another branch.
-- **`JumpToTime`** relies on the times only growing with the step number, so it binary-searches the rows for the last step made at or before the time ([L1686](../../Source/Undo/UndoHistory.cpp#L1686)).
+- **`JumpToTime`** relies on the times only growing with the step number, so it binary-searches the rows for the last step made at or before the time ([L1710](../../Source/Undo/UndoHistory.cpp#L1710)).
 
 Costs:
 
@@ -99,7 +99,7 @@ Costs:
 - `JumpToStep` costs the depth distance to the common ancestor (the walk up needs no search), times the changes of the steps on the way.
 - `JumpToTime` adds `O(log n)` to find the step.
 - Memory is what is recorded: one step row per edit, one change row per changed field, and the old and new bytes of each.
-  For one 4-byte value edit the tests count exactly `sizeof(UndoStep) + sizeof(UndoChange) + 2 * 4` bytes ([UndoTests.cpp](../../Source/Undo/Tests/UndoTests.cpp#L110)); `HistoryBytes` reports the total of the rows and the arena.
+  For one 4-byte value edit the tests count exactly `sizeof(UndoStep) + sizeof(UndoChange) + 2 * 4` bytes ([UndoTests.cpp](../../Source/Undo/Tests/UndoTests.cpp#L112)); `HistoryBytes` reports the total of the rows and the arena.
   An edit takes the memory of the field, not of the document.
   The defaults cap a history at 1000 steps and 256 MiB (see "Limits").
 - No timing of undo, redo or recording is recorded in [Docs/Benchmarks](../Benchmarks/README.md); the test file has a memory-per-edit test but no benchmark target.
@@ -158,7 +158,7 @@ every domain the step touches is bound (`UNBOUND_DOMAIN` otherwise), and every g
 A step refused by this check changes nothing.
 A jump stops at that step, and the steps it has already walked stay walked.
 Two kinds of change are not checked ahead: those of a domain with its own `m_Apply`, and, in a step that holds such a change, those of a domain with `m_Resolve`, because `m_Apply` may create what `m_Resolve` looks up.
-A change refused while it is applied (a domain bug or a damaged history) is asserted, and the walk stops there without rolling back the changes already written.
+A change refused while it is applied (a domain bug or a damaged history) stops the walk, and the changes of that step already written are put back (`ROLLBACK_FAILED` when a domain refuses that too).
 
 ## Recording
 
@@ -182,7 +182,7 @@ Helpers do the comparing for you:
 - [UndoReflect.h](../../Source/Undo/UndoReflect.h):
   `RecordReflectedDiff(before, after)` walks the generated reflection and records one change per changed field.
   It handles builtins, enums, nested structs, fixed arrays, `std::string`, and `std::vector` of plain elements.
-  A `std::vector` whose elements hold strings or vectors cannot be copied as bytes: it is skipped and counted in `RecordedDiff::m_SkippedCount` ([UndoReflect.h](../../Source/Undo/UndoReflect.h#L17)).
+  A `std::vector` whose elements hold strings or vectors cannot be copied as bytes: it is skipped and counted in `RecordedDiff::m_SkippedCount` ([UndoReflect.h](../../Source/Undo/UndoReflect.h#L36-L41)).
   A new field in a reflected struct is undoable with no new code.
   `RecordFieldChange` records one field the caller already knows (an inspector edit).
 - [UndoRows.h](../../Source/Undo/UndoRows.h): `RecordRowsDiff` and `ApplyRowsChange` for a `std::vector<T>` of plain rows that are not reflected.
@@ -230,7 +230,7 @@ The panel only draws the rows in view.
 - **[Source/Scene](Scene.md)**: `scene::SCENE_CHANGES`. What it records: node name, parent, local transform and visibility.
 - **the editor's graph document**: `editor::GRAPH_DOCUMENT_CHANGES`. What it records: node layout, socket values, frames, node settings.
 - **the editor's plain-array document**: `editor::MOCK_DOCUMENT_CHANGES`. What it records: its row tables (`RecordRowsDiff`).
-- **a settings struct**: `undo::OBJECT_FIELDS`. What it records: reflected fields. Only tests call it today; the editor's node settings record byte patches through the document domain instead ([DocumentTables.cpp](../../Source/Editor/DocumentTables.cpp#L1229)).
+- **a settings struct**: `undo::OBJECT_FIELDS`. What it records: reflected fields. Only tests call it today; the editor's node settings record byte patches through the document domain instead ([DocumentTables.cpp](../../Source/Editor/DocumentTables.cpp#L1255)).
 
 ## Limits
 

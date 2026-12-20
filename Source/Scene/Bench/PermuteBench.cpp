@@ -375,6 +375,14 @@ namespace
 		return hasWrongResult;
 	}
 
+	bool IsSummaryMatch(const Measurement& measurement, u32 elementBytes, u32 workerCount)
+	{
+		const bool isElementMatch = measurement.m_ElementBytes == elementBytes;
+		const bool isWorkerMatch = workerCount == ANY_WORKER_COUNT || measurement.m_WorkerCount == workerCount;
+
+		return isElementMatch && isWorkerMatch;
+	}
+
 	// The smallest row count at which some chunk size beats sequential by more than WIN_SPEED_UP for this element size (and
 	// worker count, unless ANY_WORKER_COUNT); 0 when it never does.
 	u32 SmallestWinningRows(const std::vector<Measurement>& results, u32 elementBytes, u32 workerCount)
@@ -383,11 +391,10 @@ namespace
 
 		for (const Measurement& measurement : results)
 		{
-			const bool isElementMatch = measurement.m_ElementBytes == elementBytes;
-			const bool isWorkerMatch = workerCount == ANY_WORKER_COUNT || measurement.m_WorkerCount == workerCount;
+			const bool isMatch = IsSummaryMatch(measurement, elementBytes, workerCount);
 			const bool isWin = IsWin(measurement.m_SequentialMs, measurement.m_ChunkedMs);
 
-			if (isElementMatch && isWorkerMatch && isWin && (smallest == 0 || measurement.m_RowCount < smallest))
+			if (isMatch && isWin && (smallest == 0 || measurement.m_RowCount < smallest))
 			{
 				smallest = measurement.m_RowCount;
 			}
@@ -396,15 +403,38 @@ namespace
 		return smallest;
 	}
 
-	void PrintThreshold(const char* label, u32 rows)
+	// True when at least one matching measurement had both times above the timer resolution, so "no win" is a result and not a
+	// lack of data.
+	bool HasMeasurableTime(const std::vector<Measurement>& results, u32 elementBytes, u32 workerCount)
 	{
-		if (rows == 0)
+		for (const Measurement& measurement : results)
 		{
-			std::printf("%s: never\n", label);
+			f64 speedUp = 0.0;
+			const bool isMatch = IsSummaryMatch(measurement, elementBytes, workerCount);
+
+			if (isMatch && TryGetSpeedUp(measurement.m_SequentialMs, measurement.m_ChunkedMs, speedUp))
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	// `rows` 0 means no win: "never (measured)" when some time could be measured, "n/a" when none could.
+	void PrintThreshold(const char* label, u32 rows, bool isMeasurable)
+	{
+		if (rows != 0)
+		{
+			std::printf("%s: from %u rows\n", label, rows);
+		}
+		else if (isMeasurable)
+		{
+			std::printf("%s: never (measured)\n", label);
 		}
 		else
 		{
-			std::printf("%s: from %u rows\n", label, rows);
+			std::printf("%s: n/a (times below the timer resolution)\n", label);
 		}
 	}
 
@@ -417,12 +447,22 @@ namespace
 		{
 			char label[64];
 			std::snprintf(label, sizeof(label), "%2u bytes per element, any worker count", elementBytes);
-			PrintThreshold(label, SmallestWinningRows(results, elementBytes, ANY_WORKER_COUNT));
+			PrintThreshold
+			(
+				label,
+				SmallestWinningRows(results, elementBytes, ANY_WORKER_COUNT),
+				HasMeasurableTime(results, elementBytes, ANY_WORKER_COUNT)
+			);
 
 			for (u32 workerCount : options.m_Workers)
 			{
 				std::snprintf(label, sizeof(label), "%2u bytes per element, %u workers", elementBytes, workerCount);
-				PrintThreshold(label, SmallestWinningRows(results, elementBytes, workerCount));
+				PrintThreshold
+				(
+					label,
+					SmallestWinningRows(results, elementBytes, workerCount),
+					HasMeasurableTime(results, elementBytes, workerCount)
+				);
 			}
 		}
 	}
@@ -520,6 +560,34 @@ namespace
 		Expect(IsWin(2.0, 1.0), "twice as fast is a win", failureCount);
 		Expect(!IsWin(1.0, 1.0), "equal times are no win", failureCount);
 		Expect(TryGetSpeedUp(2.0, 1.0, speedUp) && speedUp == 2.0, "the ratio of 2 ms over 1 ms is 2", failureCount);
+
+		constexpr u32 CHECKED_BYTES = sizeof(u32);
+		constexpr u32 OTHER_BYTES = sizeof(Element16);
+		constexpr u32 CHECKED_WORKER_COUNT = 2;
+		const std::vector<Measurement> unmeasurable =
+		{
+			{
+				.m_ElementBytes = CHECKED_BYTES,
+				.m_WorkerCount = CHECKED_WORKER_COUNT,
+				.m_SequentialMs = 0.0,
+				.m_ChunkedMs = 0.0,
+			},
+		};
+
+		const std::vector<Measurement> measuredLoss =
+		{
+			{
+				.m_ElementBytes = CHECKED_BYTES,
+				.m_WorkerCount = CHECKED_WORKER_COUNT,
+				.m_SequentialMs = 1.0,
+				.m_ChunkedMs = 2.0,
+			},
+		};
+
+		Expect(!HasMeasurableTime(unmeasurable, CHECKED_BYTES, ANY_WORKER_COUNT), "zero times are unmeasurable", failureCount);
+		Expect(HasMeasurableTime(measuredLoss, CHECKED_BYTES, ANY_WORKER_COUNT), "a measured loss is measurable", failureCount);
+		Expect(!HasMeasurableTime(measuredLoss, OTHER_BYTES, ANY_WORKER_COUNT), "another size has no data", failureCount);
+		Expect(SmallestWinningRows(measuredLoss, CHECKED_BYTES, CHECKED_WORKER_COUNT) == 0, "a loss is no win", failureCount);
 
 		std::printf("selftest: %s\n", failureCount == 0 ? "ok" : "FAILED");
 

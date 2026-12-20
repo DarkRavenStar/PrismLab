@@ -19,8 +19,8 @@ namespace graph
 	// state RETIRED (every handle to it reads as stale, so stale-handle detection still works) but the slot stays off the free
 	// list, so nothing else can take it. The slot is RELEASED (generation bumped, pushed on the free list) only when no
 	// command can bring it back any more: the redo entry is discarded, the history is cleared, or history is off.
-	// Generations are 32 bits and wrap around after 2^32 releases of one slot (skipping 0), so an old handle could alias a
-	// later object only after that many reuses of the same slot: stale-handle detection is not absolute.
+	// Generations are 32 bits. A slot whose generation would pass the largest value is retired for good (core::SlotTable
+	// SLOT_STATE_EXHAUSTED) instead of wrapping, so an old handle never aliases a later object: stale-handle detection holds.
 
 	// Grows the pool to `newCapacity` slots, keeping every handle valid. False when out of memory (pool unchanged).
 	template <typename T>

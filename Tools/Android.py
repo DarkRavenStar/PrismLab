@@ -453,9 +453,14 @@ def build_apk(abi, found, render_app=False, shaders=None, preview_cache_tool=Non
     try:
         alignment_problems, _ = tool_common.load_tool("CheckElfAlignment").check_apk(apk)
     except (zipfile.BadZipFile, OSError) as error:
-        alignment_problems = [f"{apk.name} could not be read as an APK ({error})"]
+        alignment_problems = []
+        print(f"warning: {apk.name} could not be read, so its 16 KB page alignment was not checked ({error})")
     for problem in alignment_problems:
-        print(f"warning: not aligned for 16 KB pages: {problem} (link with -Wl,-z,max-page-size=16384 or use NDK r28 or newer)")
+        print(
+            f"warning: not aligned for 16 KB pages: {problem} "
+            "(a library segment: link with -Wl,-z,max-page-size=16384 or use NDK r28 or newer; a zip offset: Android Gradle plugin 8.5.1 "
+            "or newer, or zipalign -P 16)"
+        )
     return apk
 
 

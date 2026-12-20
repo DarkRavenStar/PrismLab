@@ -134,9 +134,10 @@ namespace core
 			return;
 		}
 
-		CORE_ASSERT_MESSAGE(OwnsBlock(pool, block), "block does not belong to this pool");
+		const bool isOwned = OwnsBlock(pool, block);
+		CORE_ASSERT_MESSAGE(isOwned, "block does not belong to this pool");
 
-		if (!OwnsBlock(pool, block))
+		if (!isOwned)
 		{
 			// a foreign pointer would be written into and linked onto the free list, and then handed out by Allocate
 			return;

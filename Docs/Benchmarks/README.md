@@ -7,7 +7,8 @@ The per-module pages have the method, the variants and the reading of each table
 How to read the numbers:
 
 - Every number is from a Release benchmark executable of this repository (`MSVC 14.40.33807`, Release `/O2`, Windows x64, RTX 4070, commit `dbf49e77`), run with nothing else on the machine.
-- Each is reproducible from the command in its table's section or in its module page.
+- Each table names its benchmark executable and source file; build it in Release with `cmake --build --preset msvc-release --target <executable>` and run `build/msvc/bin/Release/<executable>`.
+- The numbers were added to this page in commit `8a104a27`; a table or row marked Unverified has no benchmark source in the tree that reproduces it.
 - Later commits are not re-measured, so a struct size or a time can differ today.
 - Warm-up and repeat counts are given with each table (for example 3 warm-up frames and the median of 200 in Render.md); the GPU driver version and the memory of the machine are not recorded.
 
@@ -21,7 +22,7 @@ Per-module pages:
 
 ## Build & Verification Matrix
 
-Measured with `python -I Tools/Check.py --compilers all` (12/12 presets PASS, 0 failed steps) and `python -I Tools/Sanitize.py` (3/3 presets PASS, 0 excluded):
+Measured with `python -I Tools/Check.py --compilers all` (12/12 rows PASS, 0 failed steps; `--compilers all` now leaves `zig` out, run it as `--compilers zig`) and `python -I Tools/Sanitize.py` (3/3 presets PASS, 0 excluded):
 
 | Preset | Configure (s) | Build (s) | Test (s) | Status |
 |---|---:|---:|---:|---|
@@ -39,6 +40,8 @@ Measured with `python -I Tools/Check.py --compilers all` (12/12 presets PASS, 0 
 | `linux-clang` (WSL) | 13.2 | 191.6 | 146.7 | PASS |
 | `msvc-asan` / `linux-clang-asan-ubsan` / `linux-clang-tsan` | — | — | — | 3/3 PASS (stress + fuzz) |
 
+Unverified: the times and the test count (167) were recorded once and not re-run at this tip.
+
 ## Renderer & GPU Display
 
 | Benchmark | Before | After | Gain | Notes |
@@ -47,9 +50,11 @@ Measured with `python -I Tools/Check.py --compilers all` (12/12 presets PASS, 0 
 | Shared `SDL_GPU` zero-readback display (512x512, 20 frames) | 1.883 ms/frame | 0.660 ms/frame | **2.85x faster** | `-1.223 ms/frame` on RTX 4070 (`--renderer gpu`) |
 | Shared `SDL_GPU` zero-readback display (1024x1024, 20 frames) | 2.725 ms/frame | 0.673 ms/frame | **4.05x faster** | `-2.052 ms/frame` on RTX 4070 (`--renderer gpu`) |
 
+Unverified: no benchmark executable in the tree produces these three rows.
+
 ### `prismlab_viewer_prepare_bench` (CPU draw list + instanced batch build)
 
-Median of 7 samples (50% opaque, 50% blended):
+Median of 7 samples (50% opaque, 50% blended); executable `prismlab_viewer_prepare_bench` (Source/Render/Bench/ViewerPrepareBench.cpp):
 
 | Draws | CPU time / frame |
 |---:|---:|
@@ -60,7 +65,7 @@ Median of 7 samples (50% opaque, 50% blended):
 
 ### `prismlab_render_dod_parallel_bench` (100,000 instances, 24,465 visible)
 
-Best of 5 runs (ms):
+Best of 5 runs (ms); source Source/Render/Bench/DODParallelBench.cpp, usage `prismlab_render_dod_parallel_bench [--repeat N] [--instances N]`:
 
 | Workers | Cull (ms) | Items (ms) | Sort (ms) | Frame CPU (ms) | Table fill (ms) |
 |---:|---:|---:|---:|---:|---:|
@@ -73,6 +78,8 @@ Best of 5 runs (ms):
 
 ### `jobs_bench` (7 workers, Chase-Lev deque, futex wake, best of 5)
 
+Source: Source/Jobs/Bench/JobsBench.cpp; the benchmark is built when `ENGINE_JOBS_ENABLE_VARIANTS` is on (the default in a build with tests); details in [Jobs.md](Jobs.md).
+
 | Case | Total (ms) | Per-item |
 |---|---:|---:|
 | `tiny` (1,048,576 jobs) | 170.45 | 162.6 ns/job |
@@ -83,6 +90,10 @@ Best of 5 runs (ms):
 
 ### `engine_jobs_frame_bench` (1,000 frames after 50 warm-up)
 
+Source: Source/Jobs/Bench/JobsFrameBench.cpp, usage `engine_jobs_frame_bench [--threads 2,4,8,...] [--frames N] [--rounds N]`.
+Unverified: this run differs slightly from the one in [Jobs.md](Jobs.md), and its "workers" are not reconciled with `--threads`, which counts the creating thread.
+
+
 - 8 workers: **3.88 ms** median (`SUSPEND_FIBER`, 34,720 jobs/s) / **3.93 ms** (`HELP`, 34,209 jobs/s).
 - 12–28 workers: **3.31 ms** median (`HELP`, 42,267–42,286 jobs/s).
 - Background-lane latency inversion (200 rounds): with background lane enabled, median wait is **0–8 us** (`p99` 33–55 us) vs. **1,834–1,925 us** without background lane isolation.
@@ -90,6 +101,12 @@ Best of 5 runs (ms):
 ## Allocators & Frame Graph
 
 ### `prismlab_material_allocator_bench` (repeat 50)
+
+Source: Source/Material/Bench/AllocatorModesBench.cpp, usage `prismlab_material_allocator_bench [--repeat N]`; method and a second run in [Core.md](Core.md).
+Unverified: the `CompileFrameGraph` row (0.008 ms, 0 `operator new`, 10.7 KiB) does not match the run in Core.md (0.031 ms, 227, 0.6 KiB).
+The two are separate recordings of the same bench source: this table entered this page in commit `38679164` (2026-12-06), the Core.md table was recorded on 2026-11-07 (commit `c8e2b16c` added it to its page).
+Neither page records the build or the commit that was measured, so the sources cannot say which row describes today's tree.
+One run settles it: `prismlab_material_allocator_bench --repeat 50` from a Release build (`cmake --build --preset msvc-release`), then replace the row in both pages with its `CompileFrameGraph` lines and record the commit.
 
 | Case | Memory path | Median (ms) | Best (ms) | `operator new`/run | Peak (KiB) |
 |---|---|---:|---:|---:|---:|
@@ -108,6 +125,8 @@ Best of 5 runs (ms):
 
 ### `prismlab_material_bench` (CPU front/middle/HLSL emit)
 
+Source: Source/Material/Bench/MaterialBench.cpp, usage `prismlab_material_bench [--repeat N]`.
+
 | Graph size | Lower (ms) | Optimize (ms) | Emit HLSL (ms) | Total (ms) | Instructions | HLSL size |
 |---:|---:|---:|---:|---:|---:|---:|
 | 20 nodes | 0.006 | 0.004 | 0.008 | 0.018 | 46 | 5.7 KB |
@@ -115,6 +134,12 @@ Best of 5 runs (ms):
 | 2,000 nodes | 0.298 | 0.175 | 0.867 | 1.341 | 4,501 | 184.7 KB |
 
 ### `prismlab_material_dxc_bench` (200-node, 451-instr, 22.1 KB HLSL; batch of 16)
+
+Source: Source/Material/Bench/DXCBench.cpp, usage `prismlab_material_dxc_bench [--repeat N] [--batch K]`.
+Unverified: the 22.1 KB HLSL size differs from the 21.1 KB of the 200-node row above and from the 20.8 KB in [Material.md](Material.md).
+Both figures above entered this page in commit `38679164` (2026-12-06), which also made `prismlab_material_bench` declare textures; the 20.8 KB of Material.md was recorded earlier (commit `95a8263f`, 2026-11-08), before that change.
+Both benches build the same 200-node chain (`Bench/ChainMaterial.h`) and print the size themselves, `prismlab_material_bench` in its `hlsl KB` column and `prismlab_material_dxc_bench` in its `material:` line.
+One run of each from the same build settles the size: `prismlab_material_bench --repeat 5` and `prismlab_material_dxc_bench --repeat 1 --batch 16`.
 
 | Mode | Target | Workers | Warm wall (ms) | ms / compile |
 |---|---|---:|---:|---:|
@@ -127,6 +152,8 @@ Best of 5 runs (ms):
 
 ### `prismlab_scene_propagation_bench` (`UpdateTransforms`, best of 7, ms)
 
+Source: Source/Scene/Bench/SceneBench.cpp, usage `prismlab_scene_propagation_bench [--repeat N] [--sizes 10000,100000,1000000] [--workers 0,4,8]`.
+
 | Shape | Nodes | Levels | Serial full | 8w full | 8w 1% sparse | Idle |
 |---|---:|---:|---:|---:|---:|---:|
 | Flat | 100,000 | 1 | 0.345 | 0.058 (5.95x) | 0.041 | 0.0000 |
@@ -137,7 +164,7 @@ Best of 5 runs (ms):
 
 ## Cache-Line Layout Audit
 
-Measured with `prismlab_cli --cache-lines all` (64-byte cache lines, Release):
+Measured with `prismlab_cli --cache-lines all` (64-byte cache lines, Release; `--cache-line-bytes <bytes>` changes the line size; source Source/CLI/main.cpp and Source/Reflect/CacheLines.cpp):
 The rows come from the run at commit `dbf49e77` except where a row says otherwise; later layout changes are not re-measured here.
 
 | Hot GPU / Core Struct | Row (B) | Lines/row | Rows/line | Straddling (%) |

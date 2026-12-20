@@ -9,14 +9,16 @@
 //   wide     one level holding every node (no links): the best case for a ParallelFor
 //   chain    one node per level, as many levels as nodes: every level waits for the one before, nothing to run in parallel
 //   layered  levels of LAYERED_WIDTH nodes (1000 levels at the default node count): a medium graph with real depth
-// The work per node is a chain of `work` dependent integer mixing steps that writes the node's own slot (about 2 ns per
-// step), so `--work` sets how much one node costs: 1 is nearly nothing (memory bound), 1024 is a few microseconds.
+// The work per node is a chain of `work` dependent integer mixing steps that starts from the node's slot and the result of
+// the node it is linked from, and writes the node's own slot (about 2 ns per step), so `--work` sets how much one node
+// costs: 1 is nearly nothing (memory bound), 1024 is a few microseconds. Because a result depends on the input's result,
+// a pass that runs a node before its input gives other numbers.
 // Three ways to run the same levels, per worker count (0 = inline mode, the calling thread only):
 //   serial    a plain loop over the nodes of all levels: no job system call at all
 //   parallel  graph::ForEachNodeByLevel as it is: one jobs::ParallelFor per level, with `--min-items` nodes per job at least
 //   hybrid    bench code only: a level with fewer than two jobs' worth of nodes runs inline, wider levels use ParallelFor
-// "x" is serial ms over that run's ms (above 1 = faster than serial). The results are checked against the serial one, so a
-// fast wrong pass cannot print a number.
+// "x" is serial ms over that run's ms (above 1 = faster than serial). Every result is checked, node by node, against a
+// reference computed in graph::TopologicalOrder, so a fast wrong pass cannot print a number.
 
 #include <algorithm>
 #include <chrono>
@@ -27,6 +29,7 @@
 #include <span>
 #include <vector>
 
+#include "Core/SlotTable.h"
 #include "Graph/Bench/BenchSupport.h"
 #include "Graph/Graph.h"
 #include "Graph/GraphJobs.h"
@@ -43,6 +46,9 @@ namespace
 	// A level takes the job system in the hybrid run only when it holds at least this many jobs' worth of nodes.
 	constexpr u32 HYBRID_MINIMUM_JOBS = 2;
 	constexpr u32 MIXING_SEED_BITS = 1; // keeps the xorshift state non-zero
+	// spreads the input node's result over the start state (the 32-bit golden ratio constant)
+	constexpr u32 INPUT_MIX_MULTIPLIER = 0x9e3779b1u;
+	constexpr u32 NO_INPUT = graph::INVALID_SLOT_INDEX; // a node with no incoming link
 	constexpr f64 NO_RESULT_MS = 1e30;
 	constexpr graph::SocketTypeID FLOAT = 0;
 	constexpr graph::SocketTypeID INPUTS[] = { FLOAT };
@@ -84,11 +90,13 @@ namespace
 		return best;
 	}
 
-	// The work of one node: `rounds` dependent xorshift steps from the node's slot. Pure, so any order and any thread gives the
-	// same value.
-	u32 NodeWork(u32 slot, u32 rounds)
+	// The work of one node: `rounds` dependent xorshift steps from the node's slot and the result of its input node (0 when it
+	// has none). Pure, so any thread gives the same value; only the order of the nodes can change it. A computed result is
+	// never 0 (the state starts non-zero and a xorshift step keeps it so), so a node that reads an input not yet computed
+	// gets another value than one that reads the finished input.
+	u32 NodeWork(u32 slot, u32 rounds, u32 inputValue)
 	{
-		u32 state = slot | MIXING_SEED_BITS;
+		u32 state = (slot ^ (inputValue * INPUT_MIX_MULTIPLIER)) | MIXING_SEED_BITS;
 
 		for (u32 round = 0; round < rounds; ++round)
 		{
@@ -100,16 +108,54 @@ namespace
 		return state;
 	}
 
-	u64 SumOf(const std::vector<u32>& values)
+	// By node slot: the slot of the node that feeds it through a link, or NO_INPUT. Read from the graph's links, so the
+	// dependency the passes must respect is the graph's own.
+	std::vector<u32> BuildInputTable(const graph::Graph& g)
 	{
-		u64 sum = 0;
+		std::vector<u32> inputOf(g.m_Nodes.m_Pool.m_Slots.m_Capacity, NO_INPUT);
+		const core::SlotTable& linkSlots = g.m_Links.m_Pool.m_Slots;
 
-		for (const u32 value : values)
+		for (u32 link = 0; link < linkSlots.m_Capacity; ++link)
 		{
-			sum += value;
+			if (!core::IsSlotInUse(linkSlots, link))
+			{
+				continue;
+			}
+
+			const u32 fromNode = g.m_Sockets.m_Node[g.m_Links.m_FromSocket[link].m_Index].m_Index;
+			const u32 toNode = g.m_Sockets.m_Node[g.m_Links.m_ToSocket[link].m_Index].m_Index;
+			inputOf[toNode] = fromNode;
 		}
 
-		return sum;
+		return inputOf;
+	}
+
+	// Computes one node into `values`, reading its input node's finished result from the same array.
+	void RunNode(const std::vector<u32>& inputOf, std::vector<u32>& values, u32 slot, u32 rounds)
+	{
+		const u32 inputSlot = inputOf[slot];
+		const u32 inputValue = inputSlot == NO_INPUT ? 0 : values[inputSlot];
+		values[slot] = NodeWork(slot, rounds, inputValue);
+	}
+
+	// The expected result of every node: one thread, in the graph's topological order.
+	std::vector<u32> BuildReference(graph::Graph& g, const std::vector<u32>& inputOf, u32 rounds)
+	{
+		std::span<const graph::NodeHandle> order;
+
+		if (graph::TopologicalOrder(g, &order) != graph::Error::NONE)
+		{
+			Fail("topological order");
+		}
+
+		std::vector<u32> reference(inputOf.size(), 0);
+
+		for (const graph::NodeHandle node : order)
+		{
+			RunNode(inputOf, reference, node.m_Index, rounds);
+		}
+
+		return reference;
 	}
 
 	// `nodeCount` nodes in levels of `width`: node i (from `width` on) takes its only input from node i - width.
@@ -149,17 +195,18 @@ namespace
 		return g;
 	}
 
-	void RunSerial(const graph::NodeLevels& levels, u32 rounds, std::vector<u32>& out)
+	void RunSerial(const graph::NodeLevels& levels, const std::vector<u32>& inputOf, u32 rounds, std::vector<u32>& out)
 	{
 		for (const graph::NodeHandle node : levels.m_Nodes)
 		{
-			out[node.m_Index] = NodeWork(node.m_Index, rounds);
+			RunNode(inputOf, out, node.m_Index, rounds);
 		}
 	}
 
 	void RunParallel(
 		jobs::JobSystem& system,
 		const graph::NodeLevels& levels,
+		const std::vector<u32>& inputOf,
 		u32 minimumItemsPerJob,
 		u32 rounds,
 		std::vector<u32>& out
@@ -172,7 +219,7 @@ namespace
 			minimumItemsPerJob,
 			[&](graph::NodeHandle node, u32)
 			{
-				out[node.m_Index] = NodeWork(node.m_Index, rounds);
+				RunNode(inputOf, out, node.m_Index, rounds);
 			}
 		);
 	}
@@ -181,6 +228,7 @@ namespace
 	void RunHybrid(
 		jobs::JobSystem& system,
 		const graph::NodeLevels& levels,
+		const std::vector<u32>& inputOf,
 		u32 minimumItemsPerJob,
 		u32 rounds,
 		std::vector<u32>& out
@@ -197,8 +245,7 @@ namespace
 			{
 				for (u32 i = 0; i < count; ++i)
 				{
-					const u32 slot = levels.m_Nodes[first + i].m_Index;
-					out[slot] = NodeWork(slot, rounds);
+					RunNode(inputOf, out, levels.m_Nodes[first + i].m_Index, rounds);
 				}
 
 				continue;
@@ -214,8 +261,7 @@ namespace
 				{
 					for (u32 i = begin; i < end; ++i)
 					{
-						const u32 slot = levels.m_Nodes[first + i].m_Index;
-						out[slot] = NodeWork(slot, rounds);
+						RunNode(inputOf, out, levels.m_Nodes[first + i].m_Index, rounds);
 					}
 				}
 			);
@@ -274,6 +320,7 @@ namespace
 		);
 
 		std::vector<u32> out(g.m_Nodes.m_Pool.m_Slots.m_Capacity, 0);
+		const std::vector<u32> inputOf = BuildInputTable(g);
 		const auto clear = [&]()
 		{
 			std::fill(out.begin(), out.end(), 0u);
@@ -281,17 +328,23 @@ namespace
 
 		for (const u32 rounds : workRounds)
 		{
+			// computed outside every timed region, in the topological order and not in the order of the levels
+			const std::vector<u32> reference = BuildReference(g, inputOf, rounds);
+
 			const f64 serialMs = BestOf
 			(
 				repeat,
 				clear,
 				[&]()
 				{
-					RunSerial(levels, rounds, out);
+					RunSerial(levels, inputOf, rounds, out);
 				}
 			);
 
-			const u64 serialSum = SumOf(out);
+			if (out != reference)
+			{
+				Fail("serial levels");
+			}
 
 			for (const u32 minimumItemsPerJob : minimumItems)
 			{
@@ -304,11 +357,11 @@ namespace
 						clear,
 						[&]()
 						{
-							RunParallel(system, levels, minimumItemsPerJob, rounds, out);
+							RunParallel(system, levels, inputOf, minimumItemsPerJob, rounds, out);
 						}
 					);
 
-					if (SumOf(out) != serialSum)
+					if (out != reference)
 					{
 						Fail("parallel levels");
 					}
@@ -319,11 +372,11 @@ namespace
 						clear,
 						[&]()
 						{
-							RunHybrid(system, levels, minimumItemsPerJob, rounds, out);
+							RunHybrid(system, levels, inputOf, minimumItemsPerJob, rounds, out);
 						}
 					);
 
-					if (SumOf(out) != serialSum)
+					if (out != reference)
 					{
 						Fail("hybrid levels");
 					}

@@ -474,7 +474,9 @@ namespace layout
     // Each part is a named local first, so a debugger shows every part.
     // That evaluates every part, so a part that must run only when an earlier one held (a null check, a bounds check)
     // stays in a nested if instead.
-    // Checked by: prismlab_lint, regex rule compound_condition (Tools/lint_rules.toml; the cap shrinks, a new violation fails).
+    // The same holds for a return that joins operands with && or || around a call: name the call results first, then return.
+    // Checked by: prismlab_lint, regex rules compound_condition (if, while) and compound_return (return)
+    // (Tools/lint_rules.toml; the cap shrinks, a new violation fails).
     bool NamedCondition(const Device& device, u32 id, u32 flags)
     {
         const bool isReady = IsReady(device, flags);

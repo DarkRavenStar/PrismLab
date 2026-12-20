@@ -22,6 +22,8 @@
 #include "Scene/SceneHistory.h"
 #include "UI/Inspector.h"
 
+struct ImGuiPayload;
+
 namespace jobs
 {
 	struct JobSystem;
@@ -144,6 +146,11 @@ namespace editor
 	// Replaces the scene with the nodes of `model` and clears the history and selection. `key` names the model (its path); the call is
 	// a no-op when the scene was already filled from the same key, so an edited scene survives the viewer re-reading the same file.
 	bool SetOutlinerModel(OutlinerPanel& panel, const render::ModelAsset& model, const std::string& key);
+
+	// Copies the dragged node out of a SCENE_NODE drag payload. False (and `dragged` untouched) when the payload is missing,
+	// has no data or is not exactly one NodeHandle, so a payload of the same type name from elsewhere cannot make the copy
+	// read past its data.
+	[[nodiscard]] bool ReadDraggedNode(const ImGuiPayload* payload, scene::NodeHandle& dragged);
 
 	// The host asks every frame before it loads the model `key`; `isLoadDue` says that it has not tried that key yet.
 	// True: load it now. False when no load is due, and while the load would drop unsaved edits: the toolbar then

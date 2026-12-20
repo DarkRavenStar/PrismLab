@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <bit>
 #include <cmath>
 #include <cstring>
 
@@ -204,6 +205,47 @@ namespace
 		return hash * 0x100000001b3ull;
 	}
 
+	// A second, different mixing step for the check half of a thumbnail key: a rotate and two odd multipliers (the constants of
+	// the MurmurHash3 64-bit finaliser), where HashCombine64 adds and shifts. A pair of values that collides under one step
+	// does not also collide under the other.
+	constexpr i32 CHECK_HASH_ROTATE_BITS = 23;
+	constexpr u32 CHECK_HASH_SHIFT_BITS = 32;
+	constexpr u64 CHECK_HASH_MULTIPLIER_A = 0xff51afd7ed558ccdull;
+	constexpr u64 CHECK_HASH_MULTIPLIER_B = 0xc4ceb9fe1a85ec53ull;
+	// seed of the check hash of a constant or parameter value, apart from the seed (0) of the primary one
+	constexpr u64 CHECK_VALUE_SEED = 0x2545f4914f6cdd1dull;
+
+	u64 HashCombineCheck64(u64 hash, u64 value)
+	{
+		hash = std::rotl(hash, CHECK_HASH_ROTATE_BITS) ^ (value * CHECK_HASH_MULTIPLIER_A);
+		hash *= CHECK_HASH_MULTIPLIER_B;
+
+		return hash ^ (hash >> CHECK_HASH_SHIFT_BITS);
+	}
+
+	// The check hash of one constant or parameter value (the primary one is editor::HashPreviewValue).
+	u64 HashPreviewValueCheck(const material::Vec4& value)
+	{
+		static_assert(sizeof(material::Vec4) == 4 * sizeof(f32), "padding bytes would enter the hash");
+
+		return core::HashBytes64(&value, sizeof(value), CHECK_VALUE_SEED);
+	}
+
+	// Adds one step to both halves of a key; `primaryValue` and `checkValue` are the same number except for the values of
+	// constants and parameters, which each half hashes its own way.
+	editor::MaterialDocument::ThumbnailKey CombineKey(
+		const editor::MaterialDocument::ThumbnailKey& key,
+		u64 primaryValue,
+		u64 checkValue
+	)
+	{
+		return
+		{
+			.m_Primary = HashCombine64(key.m_Primary, primaryValue),
+			.m_Check = HashCombineCheck64(key.m_Check, checkValue),
+		};
+	}
+
 	// Encodes linear 0..1 to display values (gamma 2.2), packed in ImGui's colour layout.
 	u32 EncodeDisplayColor(f32 r, f32 g, f32 b)
 	{
@@ -392,7 +434,7 @@ namespace editor
 		std::fill(m_Table.begin(), m_Table.end(), ui::INVALID_INDEX);
 	}
 
-	u32 MaterialDocument::ThumbnailCache::Find(u64 key) const
+	u32 MaterialDocument::ThumbnailCache::Find(const ThumbnailKey& key) const
 	{
 		if (m_Table.empty())
 		{
@@ -401,7 +443,9 @@ namespace editor
 
 		const std::size_t mask = m_Table.size() - 1;
 
-		for (std::size_t slot = static_cast<std::size_t>(key) & mask;; slot = (slot + 1) & mask)
+		// The table slot comes from the primary hash only. An entry with the same primary hash and another check hash is a
+		// different expression: the probe goes on past it.
+		for (std::size_t slot = static_cast<std::size_t>(key.m_Primary) & mask;; slot = (slot + 1) & mask)
 		{
 			const u32 index = m_Table[slot];
 
@@ -412,7 +456,7 @@ namespace editor
 		}
 	}
 
-	u32 MaterialDocument::ThumbnailCache::Insert(u64 key)
+	u32 MaterialDocument::ThumbnailCache::Insert(const ThumbnailKey& key)
 	{
 		if (const u32 found = Find(key); found != ui::INVALID_INDEX)
 		{
@@ -426,7 +470,7 @@ namespace editor
 
 			for (u32 index = 0; index < m_Keys.size(); ++index)
 			{
-				std::size_t slot = static_cast<std::size_t>(m_Keys[index]) & (m_Table.size() - 1);
+				std::size_t slot = static_cast<std::size_t>(m_Keys[index].m_Primary) & (m_Table.size() - 1);
 
 				while (m_Table[slot] != ui::INVALID_INDEX)
 				{
@@ -437,7 +481,7 @@ namespace editor
 			}
 		}
 
-		std::size_t slot = static_cast<std::size_t>(key) & (m_Table.size() - 1);
+		std::size_t slot = static_cast<std::size_t>(key.m_Primary) & (m_Table.size() - 1);
 
 		while (m_Table[slot] != ui::INVALID_INDEX)
 		{
@@ -453,37 +497,47 @@ namespace editor
 	}
 
 	// Content hash per instruction: the op, its immediate (constants and parameter values by value) and the hashes of its operands.
-	static void HashInstructions(const material::IR& ir, std::vector<u64>& hashes)
+	// Every step goes into both halves of the key (see MaterialDocument::ThumbnailKey).
+	void ComputeInstructionKeys(const material::IR& ir, std::vector<MaterialDocument::ThumbnailKey>& hashes)
 	{
 		hashes.resize(ir.Count());
 
 		for (u32 i = 0; i < ir.Count(); ++i)
 		{
-			u64 h = HashCombine64
-			(
-				HashCombine64(core::FNV1A_64_OFFSET_BASIS, static_cast<u64>(ir.m_Op[i])),
-				static_cast<u64>(ir.m_Type[i])
-			);
+			MaterialDocument::ThumbnailKey key =
+			{
+				.m_Primary = core::FNV1A_64_OFFSET_BASIS,
+				.m_Check = CHECK_VALUE_SEED,
+			};
+
+			const u64 op = static_cast<u64>(ir.m_Op[i]);
+			const u64 type = static_cast<u64>(ir.m_Type[i]);
+			key = CombineKey(key, op, op);
+			key = CombineKey(key, type, type);
 
 			if (ir.m_Op[i] == material::Op::CONSTANT)
 			{
-				h = HashCombine64(h, HashPreviewValue(ir.m_Constants[ir.m_Immediate[i]]));
+				const material::Vec4& value = ir.m_Constants[ir.m_Immediate[i]];
+				key = CombineKey(key, HashPreviewValue(value), HashPreviewValueCheck(value));
 			}
 			else if (ir.m_Op[i] == material::Op::PARAMETER)
 			{
-				h = HashCombine64(h, HashPreviewValue(ir.m_Parameters[ir.m_Immediate[i]]));
+				const material::Vec4& value = ir.m_Parameters[ir.m_Immediate[i]];
+				key = CombineKey(key, HashPreviewValue(value), HashPreviewValueCheck(value));
 			}
 			else
 			{
-				h = HashCombine64(h, ir.m_Immediate[i]);
+				const u64 immediate = ir.m_Immediate[i];
+				key = CombineKey(key, immediate, immediate);
 			}
 
 			for (u32 a = 0; a < ir.m_ArgumentCount[i]; ++a)
 			{
-				h = HashCombine64(h, hashes[ir.m_Arguments[ir.m_ArgumentBegin[i] + a]]);
+				const MaterialDocument::ThumbnailKey& argument = hashes[ir.m_Arguments[ir.m_ArgumentBegin[i] + a]];
+				key = CombineKey(key, argument.m_Primary, argument.m_Check);
 			}
 
-			hashes[i] = h;
+			hashes[i] = key;
 		}
 	}
 
@@ -514,7 +568,7 @@ namespace editor
 
 	void MaterialDocument::FindMissingThumbnailNodes(const material::IR& ir, u32 slotCount)
 	{
-		const std::vector<u64>& hashes = m_InstructionHashes;
+		const std::vector<ThumbnailKey>& hashes = m_InstructionHashes;
 		const std::vector<u32>& resultInstruction = m_ResultInstruction;
 		std::vector<u32>& missingNodes = m_MissingNodes;
 
@@ -540,7 +594,7 @@ namespace editor
 				continue; // sphere, below
 			}
 
-			const u64 key = hashes[resultInstruction[nodeSlot]];
+			const ThumbnailKey& key = hashes[resultInstruction[nodeSlot]];
 
 			if (m_Thumbnails.Find(key) == ui::INVALID_INDEX)
 			{
@@ -554,7 +608,7 @@ namespace editor
 
 	void MaterialDocument::RenderMissingThumbnails(const material::IR& ir)
 	{
-		const std::vector<u64>& hashes = m_InstructionHashes;
+		const std::vector<ThumbnailKey>& hashes = m_InstructionHashes;
 		const std::vector<u32>& resultInstruction = m_ResultInstruction;
 		const std::vector<u32>& missingNodes = m_MissingNodes;
 		// One interpreter pass over the thumbnail grid for every node whose thumbnail is missing (rows on the job system).
@@ -588,7 +642,7 @@ namespace editor
 
 	void MaterialDocument::AssignNodeThumbnails(const material::IR& ir, u32 slotCount)
 	{
-		const std::vector<u64>& hashes = m_InstructionHashes;
+		const std::vector<ThumbnailKey>& hashes = m_InstructionHashes;
 		const std::vector<u32>& resultInstruction = m_ResultInstruction;
 		// Every value at the centre of the grid: a surface node shows its own base colour there.
 		std::vector<material::Vec4>& centerValues = m_CenterValues;
@@ -626,7 +680,7 @@ namespace editor
 
 	void MaterialDocument::BuildThumbnails(const material::IR& ir)
 	{
-		HashInstructions(ir, m_InstructionHashes);
+		ComputeInstructionKeys(ir, m_InstructionHashes);
 		const u32 slotCount = m_Tables.m_Graph.m_Nodes.m_Pool.m_Slots.m_Capacity;
 		FindResultInstructions(ir, slotCount, m_ResultInstruction, m_IsResultPreferred);
 		FindMissingThumbnailNodes(ir, slotCount);

@@ -4,7 +4,7 @@
 // (RegisterSceneReflection); otherwise every function reports "the scene types are not in the registry".
 //
 // Usage:
-//   reflect::Registry& registry = reflect::GlobalRegistry();
+//   reflect::Registry registry = reflect::MakeRegistry();   // the application owns one (App/EngineContext.h)
 //   scene::RegisterSceneReflection(registry);  /* register the other modules */  reflect::FinalizeRegistry(registry, &errors);
 //   std::string text = scene::SceneToJSON(scene, registry);
 //   scene::SceneCheck result = scene::SceneFromJSON(scene, text, registry);   // validates, sorts, rebuilds handles; scene unchanged on failure

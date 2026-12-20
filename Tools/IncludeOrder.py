@@ -363,7 +363,7 @@ def run_tree(root, only, apply, verbose=True):
             with open(path, encoding="utf-8", newline="") as handle:
                 before = handle.read()
         except UnicodeDecodeError:  # one file in another encoding must not abort the check of the others
-            print(f"IncludeOrder: {rel}: not UTF-8, skipped", file=sys.stderr)
+            print(f"IncludeOrder: {rel}: not valid UTF-8, so it cannot be checked (--check and --apply fail)", file=sys.stderr)
             stats.non_utf8.append(rel)
             continue
         file_stats = Stats()

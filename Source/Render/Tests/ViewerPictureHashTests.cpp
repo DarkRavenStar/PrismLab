@@ -497,6 +497,8 @@ TEST_CASE("AnInstanceThatNamesAMissingPrimitiveGetsNoDraw")
 	slices[0] = {};
 	slices[0].m_IndexCount = SLICE_INDEX_COUNT;
 
+	// ViewerSetModel reserves the draws before it builds them
+	REQUIRE(core::Reserve(viewer.m_Draws, model.m_Instances.size()));
 	r::BuildViewerDraws(viewer, model, slices, FALLBACK_MATERIAL);
 
 	REQUIRE(viewer.m_Draws.m_Count == 1);

@@ -119,6 +119,25 @@ class SPIRVOnlyTests(unittest.TestCase):
             self.assertFalse(result)
             self.assertEqual(names, [])
 
+    def test_an_unwritable_blob_fails_the_job_and_leaves_no_partial_file(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            (root / "A.VSMain.spv").mkdir()  # os.replace of a file onto a folder raises OSError, as an open blob does on Windows
+            result, names = self.compile_one_with(root, 0)
+            self.assertFalse(result)
+            self.assertEqual(names, ["A.VSMain.spv"])  # only the folder: the .part file is gone
+
+    def test_a_compiler_that_wrote_nothing_fails_the_job(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            with (
+                mock.patch.object(compile_shaders.subprocess, "run", return_value=mock.Mock(returncode=0, stdout="", stderr="")),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                result = compile_shaders.compile_one(Path("dxc"), {}, [], root / "A.hlsl", "VSMain", "vs", True, root / "A.VSMain.spv")
+            self.assertFalse(result)
+            self.assertEqual(list(root.iterdir()), [])
+
     def check_dxc(self, found):
         """Runs `CompileShaders.py --check-dxc` with find_dxc mocked to `found`. Returns (exit code, output)."""
         output = io.StringIO()
@@ -249,6 +268,7 @@ class BuildApkTests(unittest.TestCase):
             apk.write_bytes(b"apk")
             self.assets = host / "app" / "src" / "main" / "assets"
             calls = mock.Mock()
+            self.output = io.StringIO()
 
             def fake_run(command, cwd, env, log_name):
                 calls.gradle(command[2], log_name)
@@ -262,7 +282,7 @@ class BuildApkTests(unittest.TestCase):
                 mock.patch.object(android, "require_pre_rotation_blobs", calls.require),
                 mock.patch.object(android.shutil, "copytree", calls.copytree),
                 mock.patch.object(android.preview_cache, "generate", calls.preview),
-                contextlib.redirect_stdout(io.StringIO()),
+                contextlib.redirect_stdout(self.output),
             ):
                 android.build_apk("x86_64", {}, **options)
             self.host = host
@@ -295,6 +315,12 @@ class BuildApkTests(unittest.TestCase):
                 mock.call.gradle("assembleDebug", "gradle-x86_64.log"),
             ],
         )
+
+    def test_an_unreadable_apk_is_not_reported_as_misaligned(self):
+        self.build()  # the fake APK is three bytes, not a zip file
+        text = self.output.getvalue()
+        self.assertIn("could not be read, so its 16 KB page alignment was not checked", text)
+        self.assertNotIn("not aligned for 16 KB pages", text)
 
     def test_render_app_skips_editor_shaders(self):
         for shaders in (None, "desktop-shaders"):

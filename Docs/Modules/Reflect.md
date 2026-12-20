@@ -77,7 +77,7 @@ reflect::TypeInfo TYPE_geo__Vec3 = {
 
 - **Offsets and sizes come from the compiler.** The generated file computes them with `offsetof`, `sizeof` and `alignof`, so a table cannot disagree with the real layout.
   metagen itself never interprets a member's type ([HOW_IT_WORKS.md](../Metagen/HOW_IT_WORKS.md#headerparser)).
-- **Names are hashed once.** `m_NameHash` is the 64-bit FNV-1a hash of the field name and `TypeInfo::m_Id` is the same hash of the qualified type name ([Registry.h](../../Source/Reflect/Registry.h#L82), [TypeIDFromName](../../Source/Reflect/Registry.h#L261)).
+- **Names are hashed once.** `m_NameHash` is the 64-bit FNV-1a hash of the field name and `TypeInfo::m_Id` is the same hash of the qualified type name ([Registry.h](../../Source/Reflect/Registry.h#L82), [TypeIDFromName](../../Source/Reflect/Registry.h#L264)).
   Lookups and the binary schema compare these numbers instead of strings.
 - **A field names its type as text, not as a pointer.** The row keeps `"geo::Vec3"` as spelled and a null `m_Type`; start-up fills the pointer in.
   This is why `m_Fields` is mutable ([Registry.h](../../Source/Reflect/Registry.h#L110)).
@@ -94,7 +94,7 @@ reflect::TypeInfo TYPE_geo__Vec3 = {
 2. Each module's `MetaRegister_<target>` calls `AddType`: one insert in a hash map keyed by type id and one push to a list in registration order.
    A type with an id that is already registered replaces the old one (hot reload) and marks the registry as not finalized ([Registry.cpp](../../Source/Reflect/Registry.cpp#L223)).
 3. `FinalizeRegistry` visits every field of every type and sets `m_Type`: by id when the row has one, else by the spelled name, searched from the owner's namespace outwards the way C++ looks a name up ([Registry.cpp](../../Source/Reflect/Registry.cpp#L124)).
-   It checks that the field's element size equals the resolved type's size and that a vector field has its operations.
+   It checks that the field's element size equals the resolved type's size, that a vector field has its operations and that the field lies inside the struct.
    Every problem becomes one line in `errors`, and the call returns `false` if there was any ([Registry.cpp](../../Source/Reflect/Registry.cpp#L305)).
 4. After that the registry is read-only.
    The application passes it down by `const` reference.
@@ -102,14 +102,15 @@ reflect::TypeInfo TYPE_geo__Vec3 = {
 ### What a lookup costs
 
 - `FindType` hashes the name, and `TypeOf<T>` already has the id at compile time; both then do one hash-map lookup.
-- `FindField` is a linear scan over the struct's fields that compares the 64-bit name hash first and the text only on a hit; `FindEnumValue` and `FindAttribute` are plain linear scans; `FindRecords` scans every record ([Registry.cpp](../../Source/Reflect/Registry.cpp#L431)).
+- `FindField` is a linear scan over the struct's fields that compares the 64-bit name hash first and the text only on a hit; `FindEnumValue` and `FindAttribute` are plain linear scans; `FindRecords` scans every record ([Registry.cpp](../../Source/Reflect/Registry.cpp#L486)).
   No measurement of these exists yet; the structs reflected today have few fields.
 - Memory: the tables are static data of the module.
   The registry adds its own vector, the id map and the alias map; `FinalizeRegistry` writes the resolved pointers into the field rows.
 - Build cost is measured in [Metagen/BENCHMARKS.md](../Metagen/BENCHMARKS.md):
-  for 2000 synthetic headers (7031.0 KB) a cold run takes 1732.07 ms and a warm run that hits the cache takes about 175 to 182 ms.
+  For 2000 synthetic headers (7031.0 KB) a cold run takes 1732.07 ms and a warm run that hits the cache takes about 175 to 182 ms.
   On one thread, lexing takes 26.00 ms, parsing 57.48 ms and emitting 171.27 ms.
   Compiling the generated files costs more than writing them, so they are compiled in batches: 16 files per translation unit (`REFLECT_METAGEN_BATCH_SIZE`) took 3.3 s for a clean build of 1000 synthetic headers against 33.0 s at one file per unit, and a rebuild after editing one header took 0.74 s against 0.87 s (an earlier measurement set, 2026-11-02; [BENCHMARKS.md](../Metagen/BENCHMARKS.md)).
+  Source: the "Measured 2026-12-18" set of that file, recorded at commit `9c78b8a6`; the batching figures come from its "Compile cost and batching (2026-11-02)" set, whose commit is not recorded there (**Unverified**).
 
 ### Why generated tables
 
@@ -145,7 +146,7 @@ Layout, little-endian:
 - **Payload**: the root value: numbers, bools and enums as in memory, strings and vectors as a variable-length count followed by the contents; struct fields in schema order with no tags.
 
 Counts and type indexes are varints: 7 bits per byte, the high bit says that another byte follows, at most 10 bytes for a `u64` ([Binary.cpp](../../Source/Reflect/Binary.cpp#L138)).
-A struct field costs 10 bytes in the schema for a number, bool or string (8-byte name hash, container byte, kind byte), plus a type index for a struct or enum and a length for a fixed array ([Binary.cpp](../../Source/Reflect/Binary.cpp#L403)).
+A struct field costs 10 bytes in the schema for a number, bool or string (8-byte name hash, container byte, kind byte), plus a type index for a struct or enum and a length for a fixed array ([Binary.cpp](../../Source/Reflect/Binary.cpp#L400)).
 
 The schema is why the payload needs no tags and why old files still read.
 The reader binds each stored field to the current field by name hash once per struct, then walks the payload.
@@ -165,9 +166,9 @@ flowchart TD
     end
 ```
 
-Write: the type list is built by a walk from the root that skips transient fields and lists a type reached again only once ([Binary.cpp](../../Source/Reflect/Binary.cpp#L229)).
+Write: the type list is built by a walk from the root that skips transient fields and lists a type reached again only once ([Binary.cpp](../../Source/Reflect/Binary.cpp#L227)).
 A struct is "packed" when its memory is exactly its stored form: no transient field, no vector, no padding between fields, and every member stored as it is in memory.
-An array or vector of numbers or of packed structs is then written as one `memcpy`; strings, vectors inside a struct and anything else go field by field ([Binary.cpp](../../Source/Reflect/Binary.cpp#L157), [Binary.cpp](../../Source/Reflect/Binary.cpp#L454)).
+An array or vector of numbers or of packed structs is then written as one `memcpy`; strings, vectors inside a struct and anything else go field by field ([Binary.cpp](../../Source/Reflect/Binary.cpp#L157), [Binary.cpp](../../Source/Reflect/Binary.cpp#L451)).
 Read: a file whose container version is newer than this build's (`BINARY_FORMAT_VERSION`, now 1) is `UNSUPPORTED_FORMAT_VERSION`; a file that does not start with `PRBN` is `BAD_MAGIC` ([Binary.h](../../Source/Reflect/Binary.h#L33)).
 The cost of both is one pass over the value plus one walk over the type list; the type list is searched linearly, which is cheap because a document has a few dozen types.
 No binary-against-JSON measurement is recorded in the docs yet; `engine_reflect_bench_table` prints one (see "Tests and benchmark").
@@ -244,14 +245,14 @@ The cross build therefore needs a second, small build first: metagen compiled fo
 ```
   Tools/Toolchains.py host-metagen                          cmake --preset android-arm64
   ---------------------------------                         ------------------------------------------------
-  Tools/Metagen  --(host compiler: cl, clang++ or g++)-->   METAGEN_EXECUTABLE = build/host-tools/metagen/metagen.exe
+  Tools/Metagen  --(host compiler: cl, clang++ or g++)-->   METAGEN_EXECUTABLE = Tools/bin/metagen.exe
                                                             metagen_target(...) runs it on the tagged headers;
                                                             the NDK compiles the generated .meta.cpp files
 ```
 
-- `python -I Tools/Toolchains.py host-metagen` builds `Tools/Metagen` (Release, Ninja, no tests) into `build/host-tools/metagen` and prints the path.
+- `python -I Tools/Toolchains.py host-metagen` builds `Tools/Metagen` (Release, Ninja, no tests) into `build/host-tools/Metagen/<compiler preset>`, copies the program to `Tools/bin/metagen` (`metagen.exe` on Windows) and prints that path.
   It tries MSVC, then clang++, then MinGW g++ on Windows (`c++` elsewhere), and uses the first that builds.
-  A second call only checks that nothing changed.
+  A second call returns the `Tools/bin` copy without building when it is newer than the sources of metagen.
 - `Tools/Check.py`, `Tools/Toolchains.py run <cross preset> -- ...` and `Tools/Android.py` call it before they configure.
   The cross presets read the result from the environment variable `PRISMLAB_HOST_METAGEN` into the cache variable `METAGEN_EXECUTABLE`; `Android.py` passes `-DMETAGEN_EXECUTABLE=...` to Gradle's CMake run.
 - By hand: `cmake --preset android-arm64 -DMETAGEN_EXECUTABLE=<the printed path>`.
@@ -259,9 +260,9 @@ The cross build therefore needs a second, small build first: metagen compiled fo
 - `Tools/Check.py` proves the generated code reached the cross build: its smoke step for `android-*` and `ohos-arm64` reads the symbols of `libprismlab_material.a` with the build's own `llvm-nm` and requires the generated node catalogue registration (`MetaRegisterFile_prismlab_material_material_nodes`).
 
 This is the way LLVM cross-compiles: its code generator `llvm-tblgen` also has to run during the build.
-The CMake reference ([llvm.org/docs/CMake.html](https://llvm.org/docs/CMake.html)) describes `LLVM_TABLEGEN` as the full path to a native TableGen executable, "intended for cross-compiling", and `LLVM_NATIVE_TOOL_DIR` as a folder of executables for the build host; when neither is set, LLVM builds the native tools itself in a nested build.
+The CMake reference ([llvm.org/docs/CMake.html](https://llvm.org/docs/CMake.html)) describes `LLVM_TABLEGEN` as the full path to a native TableGen executable, "intended for cross-compiling", and `LLVM_NATIVE_TOOL_DIR` as a folder of executables for the build host; when either is set, LLVM builds no native version of those tools itself.
 The cross-compiling guide ([HowToCrossCompileLLVM](https://llvm.org/docs/HowToCrossCompileLLVM.html)) describes the whole cross build with a host clang; it does not name the TableGen variables, which is why the CMake reference is the source for them.
-Ours is the same idea with one generator: `METAGEN_EXECUTABLE` is our `LLVM_TABLEGEN`, and `Tools/Toolchains.py` is the nested native build, kept outside CMake so that every cross preset and the Gradle build share one host binary.
+Ours is the same idea with one generator: `METAGEN_EXECUTABLE` is our `LLVM_TABLEGEN`, and `Tools/Toolchains.py` is the separate native build, kept outside CMake so that every cross preset and the Gradle build share one host binary.
 
 ## Tests and benchmark
 

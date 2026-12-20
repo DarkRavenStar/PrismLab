@@ -113,8 +113,8 @@ The full editor setup (every extension, task and debug configuration, the format
 
 ## 4. The command line way
 
-Every build goes through a preset in [CMakePresets.json](../CMakePresets.json), and the build folder is always `build/<preset>`.
-For a configure preset (`msvc`, `clang-cl`, `clang`, `window`, `zig`, `linux-gcc`, `linux-clang`, ...) the three steps are:
+Every build goes through a preset in [CMakePresets.json](../CMakePresets.json), and the build folder is `build/<preset>` unless you pass `-B`.
+For a configure preset (`msvc`, `clang-cl`, `clang`, `window`, `zig`, `linux-gcc`, `linux-clang`) the three steps are:
 
 ```powershell
 cmake --preset <preset>
@@ -130,7 +130,9 @@ Some names are only build and test presets, not configure presets:
 
 - `msvc-release`: configure `msvc`, then `cmake --build --preset msvc-release` and `ctest --preset msvc-release`.
 - `msvc-unity-release`: configure `msvc-unity`, then build and test with `msvc-unity-release` (`msvc-unity` itself has a build preset but no test preset).
-- The sanitizer presets (`msvc-asan`, `linux-clang-asan-ubsan`, `linux-clang-tsan`) are driven by `Tools/Sanitize.py`.
+
+The sanitizer presets (`msvc-asan`, `linux-clang-asan-ubsan`, `linux-clang-tsan`) are ordinary configure, build and test presets, driven by `Tools/Sanitize.py`.
+The Android and OpenHarmony presets have configure and build presets but no test preset.
 
 ### When Windows needs the Visual Studio environment
 
@@ -221,7 +223,7 @@ python -I Tools/Check.py --compilers linux-gcc
 python -I Tools/Toolchains.py run linux-gcc -- <command>
 ```
 
-The script takes the first WSL distribution that has the compiler, `cmake` and `ninja`; `PRISMLAB_WSL_DISTRO` picks one.
+The script takes the first WSL distribution that has the compiler, `cmake` and `ninja`; `PRISMLAB_WSL_DISTRO` names the one it tries first.
 
 ## 7. Android
 
@@ -261,9 +263,9 @@ Good to know:
 ### Why a cross build needs a host metagen
 
 Reflection code is generated at build time by `metagen`, which must run on the build machine.
-A cross build therefore builds a host `metagen` first (`python -I Tools/Toolchains.py host-metagen`, output in `build/host-tools`) and passes it to CMake through `PRISMLAB_HOST_METAGEN`.
+A cross build therefore builds a host `metagen` first (`python -I Tools/Toolchains.py host-metagen`, built in `build/host-tools` and copied to `Tools/bin`) and passes it to CMake through `PRISMLAB_HOST_METAGEN`.
 `Toolchains.py run` and `Check.py` do this for you.
-A plain `cmake --preset android-arm64` without that variable stops at configure with a message that says so.
+A plain `cmake --preset android-arm64` without that variable stops at configure with a message that says so, unless `Tools/bin` holds a host `metagen` newer than its sources.
 
 ## 8. OpenHarmony
 
@@ -311,13 +313,13 @@ python -I Tools/Toolchains.py run ohos-x86_64 -- cmake --build build/ohos-x86_64
 python -I Tools/OHOS.py app --build build/ohos-x86_64-app --shaders <shaders folder of a desktop build> --instance 1 --keep-running
 ```
 
-- It uses SDL's OpenHarmony project template with DevEco Studio's `hvigor`, and saves the guest's screen beside the package.
+- It uses SDL's OpenHarmony project template with DevEco Studio's `hvigor` (`PRISMLAB_DEVECO` names the DevEco Studio folder), and saves the guest's screen beside the package.
 - `--size WIDTHxHEIGHT` sets the resolution of a newly started emulator (default `1280x720`); `--fullscreen` keeps the emulator's own size.
   The two cannot be combined, and an emulator that is already running keeps its display.
 - The packages must be signed; the signer is a script you provide (`PRISMLAB_OHOS_SIGNER`, see the header of `Tools/OHOS.py`).
 - When the system offers no Vulkan device, the app uses the SwiftShader driver named by `PRISMLAB_OHOS_SWIFTSHADER`, which `app` packages beside the editor; the model viewer renders with it (`--panel model-viewer` opens that panel at start).
 - Known limits:
-  the interface draws through `SDL_Renderer`, the bundled tours are not listed from inside a package, and software emulation draws about 1 to 2 frames per second.
+  the interface draws through `SDL_Renderer`, the bundled tours are not listed from inside a package, and software emulation draws about 1 to 13 frames per second (all **Unverified** at this commit: recorded in [PLATFORM_STATUS.md](PLATFORM_STATUS.md#x86_64-editor-app), no benchmark file).
 
 ## 9. Reference
 
@@ -340,7 +342,7 @@ python -I Tools/OHOS.py app --build build/ohos-x86_64-app --shaders <shaders fol
 | `linux-clang-asan-ubsan`, `linux-clang-tsan` | clang with ASan and UBSan, or TSan, driven by `Tools/Sanitize.py` | Ninja | Linux or WSL | no |
 
 Every preset sets `ENGINE_WARNINGS_AS_ERRORS=ON` and writes `compile_commands.json` for clangd.
-Committed presets name compilers only (`cl`, `gcc`, `clang++`, `zig`); [Tools/Toolchains.py](../Tools/Toolchains.py) finds where each one lives.
+Committed presets name compilers only (such as `cl`, `gcc`, `clang++`, `zig`); [Tools/Toolchains.py](../Tools/Toolchains.py) finds where each one lives.
 
 ### Where tools are found
 
@@ -391,10 +393,10 @@ Either kind can also be set in `CMakeUserPresets.json` (see above).
 | `LLVM_ROOT` | the LLVM folder holding `bin/clang++.exe` | preset `clang` | the Visual Studio copy, `%ProgramFiles%\LLVM`, `PATH` |
 | `ZIG_ROOT` | the folder with `zig.exe` | preset `zig` | `zig` on `PATH` |
 | `CCACHE` | `ccache.exe` | preset `window` | `PATH`, `%ChocolateyInstall%\bin`, else no ccache |
-| `ANDROID_HOME` (or `ANDROID_SDK_ROOT`), `ANDROID_NDK_HOME` | the Android SDK and NDK | `android-*` presets, `Android.py` | the SDK in `%LOCALAPPDATA%\Android\Sdk`; the newest NDK under the SDK; else the preset is reported missing |
+| `ANDROID_HOME` (or `ANDROID_SDK_ROOT`), `ANDROID_NDK_HOME` | the Android SDK and NDK | `android-*` presets, `Android.py` | the SDK in `.tooling/android-sdk` in the folder that holds the repository, else `%LOCALAPPDATA%\Android\Sdk`; the newest NDK under the SDK; else the preset is reported missing |
 | `JAVA_HOME` | a JDK 17 or 21 | `Android.py` | `%ProgramFiles%\Eclipse Adoptium`, `%ProgramFiles%\Java`, `/usr/lib/jvm` |
 | `ANDROID_AVD_HOME`, `GRADLE_USER_HOME` | emulator images, the Gradle cache | `Android.py` | `.tooling/android-avd` and `.tooling/gradle-home` in the folder that holds the repository |
-| `OHOS_SDK_NATIVE` | the `native` folder of the OpenHarmony SDK | `ohos-*` presets | the preset is reported missing |
+| `OHOS_SDK_NATIVE` | the `native` folder of the OpenHarmony SDK | `ohos-*` presets | the newest `ohos*` folder under `.tooling` in the folder that holds the repository; else the preset is reported missing |
 | `PRISMLAB_WSL_DISTRO` | a WSL distribution name | `linux-gcc`, `linux-clang` from Windows | the first distribution that has the compiler |
 | `PRISMLAB_HOST_METAGEN` | a host `metagen` for cross builds | Android and OpenHarmony presets | configure stops with a message; `Toolchains.py run` and `Check.py` set it |
 | `PRISMLAB_VULKAN_VALIDATION` | `1` turns on the Vulkan validation layers | editor, renderer | off |
@@ -409,7 +411,7 @@ Either kind can also be set in `CMakeUserPresets.json` (see above).
 | `PRISMLAB_ENABLE_GLSLANG` | `ON` | build the in-process SPIR-V fallback (Android and OpenHarmony too); needs the glslang submodule |
 | `PRISMLAB_REQUIRE_DXC` | `OFF` | a missing DXC fails the shader step and the DXC tests of `prismlab_material_tests` instead of skipping them |
 | `PRISMLAB_SANITIZE` | empty | `address`, `undefined`, `thread`, or a list; set by the sanitizer presets |
-| `ENGINE_PROFILER` | `tracy` | `tracy`, `native` (system trace markers and zone statistics only) or `off` |
+| `ENGINE_PROFILER` | `tracy` | `tracy`, `native` (system trace markers and zone statistics only) or `off`; OpenHarmony builds use `native` when `tracy` is asked for |
 | `ENGINE_WARNINGS_AS_ERRORS` | `ON` | warnings fail the engine targets |
 
 ### Android tool options
@@ -420,7 +422,7 @@ Either kind can also be set in `CMakeUserPresets.json` (see above).
 | `--avd NAME` | the emulator image (default: among those in `ANDROID_AVD_HOME` that run the ABI, the one with the fewest other ABIs) |
 | `--args "..."` | `run`, `show`: the editor's command line |
 | `--touch` | `run`: inject a pinch and a two-finger drag and check the app log |
-| `--gpu swiftshader_indirect\|host` | `render`: the emulator's GPU mode |
+| `--gpu swiftshader_indirect\|host` | `run`, `render`: the emulator's GPU mode (default `swiftshader_indirect`; `show` defaults to `host`) |
 | `--backend vulkan\|sdlgpu-vulkan` | `render`: native Vulkan or SDL GPU on Vulkan |
 | `--skip-build` | `render`: reuse the previous APK |
 | `--size WIDTHxHEIGHT` | `run`, `show`: display size (default `1280x720`) |
