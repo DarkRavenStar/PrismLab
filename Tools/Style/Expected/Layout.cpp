@@ -31,6 +31,7 @@ namespace ex
 			, m_End(last)
 			, m_Count(0)
 		{}
+
 		int Size() const
 		{
 			return m_Count;
