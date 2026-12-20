@@ -6,7 +6,8 @@
 // Not thread safe: one owner interns, the others read ids it handed out.
 // Core/Study/StringPool.h is the teaching version (offsets into one growing buffer, its own probing table); this one is used.
 // USAGE:
-//   core::StringTable names;
+//   core::StringTable names;                  // memory from core::HeapAllocator()
+//   core::StringTable scratchNames(scratch);   // memory from the allocator passed
 //   const core::StringID base = core::InternStringID(names, "base_color");
 //   if (core::FindStringID(names, "base_color") == base) { ... }   // find never adds
 //   std::string_view text = core::GetStringIDText(names, base);    // valid while `names` lives
@@ -15,10 +16,11 @@
 
 #include <memory>
 #include <string_view>
-#include <vector>
 
+#include "Core/Allocator.h"
 #include "Core/BasicTypes.h"
 #include "Core/FlatMap.h"
+#include "Core/StdAllocator.h"
 
 namespace core
 {
@@ -38,15 +40,41 @@ namespace core
 	// arena chunk; longer texts get a chunk of their own
 	inline constexpr u32 STRING_TABLE_CHUNK_BYTES = 64 * 1024;
 
+	// frees one chunk to the allocator that made it.
+	struct StringChunkDeleter
+	{
+		Allocator m_Allocator{};
+		u64 m_Bytes = 0;
+
+		void operator()(char* chunk) const
+		{
+			Free(m_Allocator, chunk, m_Bytes, 1);
+		}
+	};
+
+	using StringChunk = std::unique_ptr<char[], StringChunkDeleter>;
+
 	struct StringTable
 	{
+		// every array and chunk of the table comes from `allocator`; a table made without one uses core::HeapAllocator().
+		StringTable()
+			: StringTable(HeapAllocator()) {}
+		explicit StringTable(Allocator allocator)
+			: m_Allocator(allocator)
+			, m_Chunks(StdAllocator<StringChunk>(allocator))
+			, m_Texts(StdAllocator<std::string_view>(allocator))
+			, m_IdsByKey(allocator)
+		{
+		}
+
+		Allocator m_Allocator;
 		// The arena: chunks of at least STRING_TABLE_CHUNK_BYTES, filled front to back, never moved. Each text is followed by a
 		// NUL so GetStringIDText(...).data() is a C string.
-		std::vector<std::unique_ptr<char[]>> m_Chunks;
+		StdVector<StringChunk> m_Chunks;
 		u64 m_ChunkUsed = 0; // bytes taken in the last chunk
 		u64 m_ChunkCapacity = 0; // bytes in the last chunk
 		// by id - 1: the interned text
-		std::vector<std::string_view> m_Texts;
+		StdVector<std::string_view> m_Texts;
 		// hash of the text (or a later probe key after a collision) -> id
 		FlatMap<u64, u32> m_IdsByKey;
 	};

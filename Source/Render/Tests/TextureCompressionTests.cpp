@@ -598,7 +598,10 @@ TEST_CASE("TextureCompression_RefusesInputsThatAreTooSmallOrTooLarge")
 
 	// One pixel short, and empty.
 	const std::span<const u8> oneShort(source.data(), source.size() - 4);
-	CHECK(!rg::CompressTexture(oneShort, FIXTURE_SIZE, FIXTURE_SIZE, rg::TextureRole::COLOR, rg::TextureFormat::BC7, {}, texture));
+	const bool isOneShortCompressed =
+		rg::CompressTexture(oneShort, FIXTURE_SIZE, FIXTURE_SIZE, rg::TextureRole::COLOR, rg::TextureFormat::BC7, {}, texture);
+
+	CHECK(!isOneShortCompressed);
 	CHECK(texture.m_Data.empty());
 	CHECK(!rg::CompressTexture({}, FIXTURE_SIZE, FIXTURE_SIZE, rg::TextureRole::COLOR, rg::TextureFormat::RGBA8, {}, texture));
 
@@ -606,7 +609,10 @@ TEST_CASE("TextureCompression_RefusesInputsThatAreTooSmallOrTooLarge")
 	constexpr u32 TOO_LARGE = 1u << 20;
 	CHECK(!rg::CompressTexture(source, TOO_LARGE, TOO_LARGE, rg::TextureRole::COLOR, rg::TextureFormat::BC7, {}, texture));
 	CHECK(texture.m_Data.empty());
-	CHECK(!rg::CompressTexture(source, 0xFFFFFFFCu, 0xFFFFFFFCu, rg::TextureRole::COLOR, rg::TextureFormat::RGBA8, {}, texture));
+	const bool isHugeCompressed =
+		rg::CompressTexture(source, 0xFFFFFFFCu, 0xFFFFFFFCu, rg::TextureRole::COLOR, rg::TextureFormat::RGBA8, {}, texture);
+
+	CHECK(!isHugeCompressed);
 	CHECK(texture.m_Levels.empty());
 
 	// A long thin image past 16384 pixels is a valid input: only the bytes and the device limit decide.
@@ -818,10 +824,7 @@ TEST_CASE("TextureCache_FailedReadsAndCompressionClearTheOutput")
 
 	texture.m_Data.push_back(1);
 	bool wasCached = true;
-	CHECK
-	(
-		!rg::LoadOrCompressTexture("", {}, 0, 0, rg::TextureRole::COLOR, rg::TextureFormat::RGBA8, {}, texture, &wasCached)
-	);
+	CHECK(!rg::LoadOrCompressTexture("", {}, 0, 0, rg::TextureRole::COLOR, rg::TextureFormat::RGBA8, {}, texture, &wasCached));
 
 	CHECK(!wasCached);
 	CHECK(texture.m_Data.empty());

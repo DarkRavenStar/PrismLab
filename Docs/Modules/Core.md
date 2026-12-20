@@ -95,7 +95,7 @@ if (!core::Reserve(order, 1000)) { /* out of memory */ }
 core::PushReserved(order, 7);                         // inside the reserved capacity: nothing to check
 if (!core::Push(order, 8) || !core::SetCount(order, 10, 0u)) { /* out of memory */ }
 core::AsSpan(order);
-core::StdUnorderedMap<u64, u32> seen(16, {}, {}, core::StdAllocator<std::pair<const u64, u32>>(scratch));
+core::StdVector<u32> values{ core::StdAllocator<u32>(scratch) };   // an std container over a core::Allocator
 core::StdString key{ core::StdAllocator<char>(scratch) };   // and StdVector<T>
 ```
 

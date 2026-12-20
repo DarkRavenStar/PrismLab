@@ -134,7 +134,7 @@ namespace
 	constexpr int MAX_DEVICE_RECOVERIES = 3;
 	// Attempts at creating the new device after a loss (the driver may still be resetting) and the pause between them.
 	constexpr int DEVICE_RECREATE_ATTEMPTS = 3;
-	constexpr u32 DEVICE_RECREATE_PAUSE_MS = 250;
+	constexpr u64 DEVICE_RECREATE_PAUSE_NANOSECONDS = 250'000'000; // 250 ms, slept through the platform frame clock
 	// font bakes and the dock layout make the first frames slow
 	constexpr int TIMING_WARMUP_FRAMES = 4;
 	constexpr int SELF_TEST_ACTION_VIDEO_FRAMES = 45;
@@ -1451,8 +1451,23 @@ namespace
 
 		CORE_LOG_WARNING
 		(
-			"vulkan ui: device lost; recreating the device, the swapchain and the GPU resources (the document is kept)"
+			"vulkan ui: the device was lost; recreating the device, the swapchain and the GPU resources (the document is kept)"
 		);
+
+		// A frame copy still on the GPU, or read but not yet taken by the picture writer, goes with the device: the run reports
+		// the capture as failed instead of leaving a numbered sequence with a hole and a success.
+		bool isCaptureLost = !application.m_VulkanUi.m_CapturedPictures.empty();
+
+		for (const editor::VulkanUIFrameSlot& slot : application.m_VulkanUi.m_Frames)
+		{
+			isCaptureLost = isCaptureLost || slot.m_Readback.m_IsPending;
+		}
+
+		if (isCaptureLost)
+		{
+			CORE_LOG_ERROR("vulkan ui: frame captures were still in flight when the device was lost; they are dropped");
+			loop.m_HasScreenshotFailed = true;
+		}
 
 		const std::string textureCacheFolder = application.m_ModelViewerGpu.m_TextureCacheDirectory;
 		DestroyNativeVulkanGPU(application, loop.m_LoadJobs);
@@ -1464,7 +1479,7 @@ namespace
 		{
 			if (attempt > 0)
 			{
-				SDL_Delay(DEVICE_RECREATE_PAUSE_MS);
+				loop.m_FrameClock.m_SleepNanoseconds(loop.m_FrameClock.m_UserData, DEVICE_RECREATE_PAUSE_NANOSECONDS);
 				DestroyNativeVulkanGPU(application, loop.m_LoadJobs);
 			}
 

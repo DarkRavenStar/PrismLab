@@ -17,6 +17,7 @@
 #include <random>
 #include <set>
 #include <string>
+#include <string_view>
 #include <tuple>
 #include <vector>
 
@@ -2590,6 +2591,137 @@ TEST_CASE("MathNodesAreSpelledInHlsl")
 	{
 		CHECK_MESSAGE(hlsl.find(spelling) != std::string::npos, spelling);
 	}
+}
+
+// the CPU reference (EvaluateOp, Compiler.cpp) and the HLSL helper prism_pow (HLSLBackend.cpp) must give the same
+// value at the edges of pow: pow(0, 0), pow(0, y), pow(negative, y) and pow(x, 0).
+// The table is checked on the CPU through EvaluateOp; the generated HLSL is checked to carry the one-line helper whose
+// branches this table describes, for the scalar and each vector width (the vector ones call the scalar one per component).
+TEST_CASE("PowerEdgeValuesAgreeBetweenTheInterpreterAndTheHlslHelper")
+{
+	struct EdgeCase
+	{
+		f32 m_Base;
+		f32 m_Exponent;
+		f32 m_Expected;
+	};
+	const EdgeCase cases[] =
+	{
+		// pow(0, 0): 1, not NaN
+		{
+			.m_Base = 0.0f,
+			.m_Exponent = 0.0f,
+			.m_Expected = 1.0f,
+		},
+		// pow(0, y > 0)
+		{
+			.m_Base = 0.0f,
+			.m_Exponent = 2.0f,
+			.m_Expected = 0.0f,
+		},
+		// pow(0, y < 0): 0, not infinity
+		{
+			.m_Base = 0.0f,
+			.m_Exponent = -1.0f,
+			.m_Expected = 0.0f,
+		},
+		// pow(negative, fractional): 0, not NaN
+		{
+			.m_Base = -2.0f,
+			.m_Exponent = 0.5f,
+			.m_Expected = 0.0f,
+		},
+		// pow(negative, integer): 0, the same on every backend
+		{
+			.m_Base = -2.0f,
+			.m_Exponent = 2.0f,
+			.m_Expected = 0.0f,
+		},
+		// pow(negative, 0): the exponent-zero branch
+		{
+			.m_Base = -2.0f,
+			.m_Exponent = 0.0f,
+			.m_Expected = 1.0f,
+		},
+		// pow(x, 0)
+		{
+			.m_Base = 2.0f,
+			.m_Exponent = 0.0f,
+			.m_Expected = 1.0f,
+		},
+		// an ordinary value
+		{
+			.m_Base = 2.0f,
+			.m_Exponent = 3.0f,
+			.m_Expected = 8.0f,
+		},
+	};
+
+	for (const EdgeCase& edge : cases)
+	{
+		const material::Vec4 arguments[2] =
+		{
+			{
+				.x = edge.m_Base,
+				.y = edge.m_Base,
+				.z = edge.m_Base,
+				.w = edge.m_Base,
+			},
+			{
+				.x = edge.m_Exponent,
+				.y = edge.m_Exponent,
+				.z = edge.m_Exponent,
+				.w = edge.m_Exponent,
+			},
+		};
+
+		for (const material::ValueType type :
+			 { material::ValueType::F1, material::ValueType::F2, material::ValueType::F3, material::ValueType::F4 })
+		{
+			const material::Vec4 result = material::EvaluateOp(material::Op::POWER, type, 0, arguments, 2);
+			const u32 width = static_cast<u32>(type) + 1;
+			const f32 components[4] = { result.x, result.y, result.z, result.w };
+
+			for (u32 component = 0; component < width; ++component)
+			{
+				CAPTURE(edge.m_Base);
+				CAPTURE(edge.m_Exponent);
+				CAPTURE(component);
+				CHECK(std::isfinite(components[component]));
+				CHECK(components[component] == doctest::Approx(edge.m_Expected));
+			}
+		}
+	}
+
+	Fixture f;
+	const graph::NodeHandle power = f.AddNode("Power");
+	f.SetInputDefault(power, 0, 0.0f);
+	f.SetInputDefault(power, 1, 0.0f);
+	const graph::NodeHandle surface = f.AddNode("OpenPbrSurface");
+	f.Link(power, 0, surface, 1);
+	const graph::NodeHandle output = f.AddNode("MaterialOutput");
+	f.Link(surface, 0, output, 0);
+	REQUIRE(f.m_AllSucceeded);
+	material::IR ir;
+	std::vector<material::Diagnostic> diagnostics;
+	REQUIRE(material::Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics));
+	const std::string hlsl = material::EmitHLSL(ir);
+	using View = std::string_view;
+	const View scalar = "float prism_pow(float a, float b) { return a > 0.0 ? pow(a, b) : (b == 0.0 ? 1.0 : 0.0); }";
+	const View vector2 = "float2 prism_pow(float2 a, float2 b) { return float2(prism_pow(a.x, b.x), prism_pow(a.y, b.y)); }";
+	const View vector3 = "float3 prism_pow(float3 a, float3 b) { return float3(prism_pow(a.x, b.x), prism_pow(a.y, b.y), ";
+	const View vector3z = "prism_pow(a.z, b.z)); }";
+	const View vector4 = "float4 prism_pow(float4 a, float4 b) { return float4(prism_pow(a.x, b.x), prism_pow(a.y, b.y), ";
+	const View vector4w = "prism_pow(a.z, b.z), prism_pow(a.w, b.w)); }";
+	const View helpers[] = { scalar, vector2, vector3, vector3z, vector4, vector4w };
+
+	for (const View helper : helpers)
+	{
+		CHECK_MESSAGE(hlsl.find(helper) != std::string::npos, std::string(helper));
+	}
+
+	// and the Power node calls the helper (the helpers above are in the constant prelude of every shader)
+	CHECK(hlsl.find(" = prism_pow(") != std::string::npos);
 }
 
 TEST_CASE("MaterialXRoundTripNewMathNodes")

@@ -1832,6 +1832,12 @@ namespace
 
 		capabilities.m_SupportsRgba16FColor = SupportsFormat(chosen, VK_FORMAT_R16G16B16A16_SFLOAT, COLOR_FEATURES);
 
+		// The viewer's HDR passes blend into it and the post passes sample it bilinearly.
+		constexpr VkFormatFeatureFlags BLENDED_FILTERED_COLOR_FEATURES =
+			COLOR_FEATURES | VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BLEND_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
+		capabilities.m_SupportsRg11b10fColor =
+			SupportsFormat(chosen, VK_FORMAT_B10G11R11_UFLOAT_PACK32, BLENDED_FILTERED_COLOR_FEATURES);
+
 		capabilities.m_SupportsIndirectDraw = true;
 		// Compressed texture formats (sampled 2D, linear filtering): the whole probe, ChooseTextureFormat reads only these flags.
 		constexpr VkFormatFeatureFlags SAMPLED_FEATURES =

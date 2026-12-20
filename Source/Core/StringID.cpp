@@ -7,6 +7,7 @@
 #include <cstring>
 
 #include "Core/Hash.h"
+#include "Core/StdAllocator.h"
 
 namespace
 {
@@ -25,7 +26,15 @@ namespace
 		{
 			const u64 capacity = std::max<u64>(core::STRING_TABLE_CHUNK_BYTES, needed);
 			// left unfilled: every byte read was written
-			table.m_Chunks.push_back(std::unique_ptr<char[]>(new char[capacity]));
+			// from the table's allocator
+			char* chunk = static_cast<char*>(core::Allocate(table.m_Allocator, capacity, 1));
+
+			if (chunk == nullptr)
+			{
+				core::ReportStdAllocatorOutOfMemory(capacity); // aborts, like the std containers over core::StdAllocator
+			}
+
+			table.m_Chunks.push_back(core::StringChunk(chunk, core::StringChunkDeleter{ table.m_Allocator, capacity }));
 
 			table.m_ChunkUsed = 0;
 			table.m_ChunkCapacity = capacity;

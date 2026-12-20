@@ -232,6 +232,42 @@ def lock_editor_orientation(manifest):
     return manifest[:match.start()] + element + manifest[match.end():]
 
 
+# Packaging risks on phones (2026-12-20).
+# The native renderer wants Vulkan 1.3 (0x403000); phones below it run the SDL GPU path, so the feature is declared but not required
+# (a required feature would hide the app from those phones in a store).
+VULKAN_FEATURE = ('    <uses-feature android:name="android.hardware.vulkan.version" android:version="0x403000" '
+                  'android:required="false" />\n')
+# The SDL template lists no mcc, mnc or touchscreen change; without them a SIM or a touchscreen change restarts the activity, and
+# SDL quits on destroy. `density` is left out on purpose: SDL3 on Android sends no display-scale event after start-up (nativeSetScreenResolution
+# runs from surfaceChanged only), so handling it would keep a stale UI scale; today a density change restarts the app at the new scale.
+# Add it together with an EditorActivity.onConfigurationChanged hook that calls SDL_SetDisplayContentScale.
+EXTRA_CONFIG_CHANGES = ("mcc", "mnc", "touchscreen")
+
+
+def declare_phone_packaging(manifest):
+    """The AndroidManifest.xml text with the Vulkan uses-feature declared (not required) and the EditorActivity handling the
+    mcc, mnc and touchscreen configuration changes itself. Applying it again changes nothing. Exits when the manifest
+    has no EditorActivity element."""
+    if "android.hardware.vulkan.version" not in manifest:
+        anchor = re.search(r'[ \t]*<uses-feature android:glEsVersion="[^"]*"\s*/>[ \t]*\n', manifest)
+        if anchor is None:
+            raise SystemExit("android.py: the SDL Android template changed; no glEsVersion uses-feature in AndroidManifest.xml")
+        manifest = manifest[:anchor.end()] + VULKAN_FEATURE + manifest[anchor.end():]
+    pattern = re.compile(r'<activity\b[^>]*android:name="[^"]*' + re.escape(ACTIVITY.lstrip(".")) + r'"[^>]*>', re.S)
+    match = pattern.search(manifest)
+    if match is None:
+        raise SystemExit("android.py: the SDL Android template changed; no EditorActivity element in AndroidManifest.xml")
+    element = match.group(0)
+    changes = re.search(r'android:configChanges="([^"]*)"', element)
+    if changes is None:
+        element = element.replace("<activity", f'<activity android:configChanges="{"|".join(EXTRA_CONFIG_CHANGES)}"', 1)
+    else:
+        present = [name for name in changes.group(1).split("|") if name]
+        merged = "|".join(present + [name for name in EXTRA_CONFIG_CHANGES if name not in present])
+        element = element.replace(changes.group(0), f'android:configChanges="{merged}"')
+    return manifest[:match.start()] + element + manifest[match.end():]
+
+
 def host_metagen():
     """metagen built for this machine (Tools/toolchains.py host-metagen): the APK's CMake run generates its reflection code
     with it, because a metagen built for Android could not run here."""
@@ -290,7 +326,7 @@ def generate_host(abi, found, render_app=False):
     activity = host / "app" / "src" / "main" / "java" / PACKAGE.replace(".", "/") / "EditorActivity.java"
     shutil.copyfile(ROOT / "Platform" / "Android" / "EditorActivity.java", activity)
     manifest = host / "app" / "src" / "main" / "AndroidManifest.xml"
-    manifest.write_text(lock_editor_orientation(manifest.read_text(encoding="utf-8")), encoding="utf-8", newline="")
+    manifest.write_text(declare_phone_packaging(lock_editor_orientation(manifest.read_text(encoding="utf-8"))), encoding="utf-8", newline="")
     # Bundled fonts: SDL_LoadFile("fonts/...") reads them from the APK assets on Android.
     shutil.copytree(ROOT / "ThirdParty" / "fonts", host / "app" / "src" / "main" / "assets" / "fonts", dirs_exist_ok=True)
     copy_bundled_content(host / "app" / "src" / "main" / "assets")

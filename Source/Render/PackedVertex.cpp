@@ -71,6 +71,27 @@ namespace
 		return static_cast<i16>(code);
 	}
 
+	// V3: how far a coordinate is from its half float (round to nearest). A half float has 10 fraction bits, so a value in
+	// [2^(e-1), 2^e) sits on a grid of 2^(e-11); the grid stops shrinking below 2^-14 (denormals).
+	f32 HalfError(f32 value)
+	{
+		constexpr i32 SMALLEST_EXPONENT = -13;
+		constexpr i32 FRACTION_BITS_BELOW_EXPONENT = 11;
+		int exponent = 0;
+		const f32 magnitude = std::fabs(value);
+
+		// PackUv clamps to the largest half: a coordinate past it is off by the excess (infinity stays infinite).
+		if (magnitude > LARGEST_HALF)
+		{
+			return magnitude - LARGEST_HALF;
+		}
+
+		std::frexp(magnitude, &exponent);
+		const f32 step = std::ldexp(1.0f, std::max(exponent, SMALLEST_EXPONENT) - FRACTION_BITS_BELOW_EXPONENT);
+
+		return std::fabs(magnitude - std::nearbyint(magnitude / step) * step);
+	}
+
 	void PackUv(const f32* uv, u16 (&packed)[2])
 	{
 		for (u32 axis = 0; axis < 2; ++axis)
@@ -214,6 +235,42 @@ namespace render
 		}
 
 		return true;
+	}
+
+	f32 WorstHalfUvErrorInTexels(const ModelAsset& model)
+	{
+		// V3
+		f32 largestEdge = 0.0f;
+
+		for (const ModelImage& image : model.m_Images)
+		{
+			largestEdge = std::max(largestEdge, static_cast<f32>(std::max(image.m_Width, image.m_Height)));
+		}
+
+		f32 worstError = 0.0f;
+
+		for (const ModelPrimitive& primitive : model.m_Primitives)
+		{
+			for (const Vertex& vertex : primitive.m_Mesh.m_Vertices)
+			{
+				worstError = std::max({ worstError, HalfError(vertex.m_Uv[0]), HalfError(vertex.m_Uv[1]) });
+			}
+
+			// PackModelVertices packs the second set only when it has two floats per vertex.
+			const bool hasSecondUv = primitive.m_SecondUv.size() == primitive.m_Mesh.m_Vertices.size() * MODEL_SECOND_UV_FLOATS;
+
+			if (!hasSecondUv)
+			{
+				continue;
+			}
+
+			for (const f32 value : primitive.m_SecondUv)
+			{
+				worstError = std::max(worstError, HalfError(value));
+			}
+		}
+
+		return worstError * largestEdge;
 	}
 
 	PackedModelVertices PackModelVertices(const ModelAsset& model)

@@ -2,7 +2,6 @@
 // StdAllocator<T>: the standard library allocator model over a core::Allocator, so std containers (hash maps, strings,
 // containers of non-trivial types) take memory from an arena or a pool without std::pmr's virtual calls.
 // USAGE:
-//   core::StdUnorderedMap<u64, u32> seen(core::StdAllocator<u64>(scratch));
 //   core::StdVector<Diagnostic> diagnostics{ core::StdAllocator<Diagnostic>(scratch) };
 //   core::StdString key{ core::StdAllocator<char>(scratch) };
 // Out of memory: logs and aborts (core code has no exceptions, and std containers have no other failure channel).
@@ -14,7 +13,6 @@
 #include <limits>
 #include <string>
 #include <type_traits>
-#include <unordered_map>
 #include <vector>
 
 #include "Core/Allocator.h"
@@ -86,7 +84,4 @@ namespace core
 	using StdVector = std::vector<T, StdAllocator<T>>;
 
 	using StdString = std::basic_string<char, std::char_traits<char>, StdAllocator<char>>;
-
-	template <typename Key, typename Value, typename Hasher = std::hash<Key>, typename Equal = std::equal_to<Key>>
-	using StdUnorderedMap = std::unordered_map<Key, Value, Hasher, Equal, StdAllocator<std::pair<const Key, Value>>>;
 } // namespace core

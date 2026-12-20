@@ -7,7 +7,7 @@
                                                        # (Tools/lint.py --update-baseline rewrites it, only ever shrinking it)
 
 Iterate with --fast (one compiler: msvc on Windows, linux-gcc elsewhere; plus the format step).
-Run --compilers all once before committing.
+Run --compilers all once before committing. "all" is every preset except zig (rarely used; run it by name: --compilers zig).
 
 Compilers (CMake presets, see Tools/toolchains.py): window msvc clang-cl clang zig android-arm64 android-x86_64 ohos-arm64 (alias: ohos)
 linux-gcc linux-clang (the Android and OpenHarmony presets only configure and build the native libraries; their configure
@@ -71,6 +71,8 @@ if tool_common is None:
 TOOLCHAINS = tool_common.load_tool("toolchains")
 STEP_TIMEOUT_SECONDS = TOOLCHAINS.STEP_TIMEOUT_SECONDS
 MEMORY_CAP_MB = tool_common.load_tool("test_memory_cap").DEFAULT_LIMIT_MB  # per-process commit cap of every test: a runaway test must not exhaust memory
+# extra ctest arguments of the test step; --shuffle-tests SEED fills them with a seeded random order and a second run of each test
+CTEST_EXTRA_ARGUMENTS = []
 TEST_JOBS = max(1, min(os.cpu_count() or 1, 8))  # ctest -j; the GPU tests share the "gpu" RESOURCE_LOCK so they stay serial
 # ctest --timeout: the default limit of a test with no TIMEOUT property of its own. The slowest test takes about a minute;
 # without a limit, a test stuck on a dialog or a deadlock would block the whole run for hours.
@@ -97,6 +99,8 @@ ANONYMOUS_NAMESPACE_LINE = "anonymous namespaces: "  # starts the line of prisml
 FORMAT_TOOL_FAILED = 2  # format_step code: the formatter could not be built (1 = files differ)
 BUILD_STEPS = ("configure", "build", "test", "smoke", "manifest")
 WINDOWS_PRESETS = TOOLCHAINS.WINDOWS_PRESETS
+# presets that --compilers all leaves out (the preset stays; name it: --compilers zig)
+ALL_EXCLUDED_PRESETS = ("zig",)
 NO_MANIFEST = ("zig",)  # zig has no resource compiler, so its exes carry no manifest
 ANDROID_PRESETS = TOOLCHAINS.CROSS_PRESETS  # cross builds: nothing to run here (Tools/android.py run and render)
 PRESET_ALIASES = {"ohos": "ohos-arm64"}
@@ -417,7 +421,7 @@ def check_compiler(preset, config, skip, verbose, samples=None, require=(), allo
             continue
         elif step == "test":
             # --no-tests=error: ctest exits 0 when nothing is registered (a stale cache with the tests off would read PASS).
-            code, out = TOOLCHAINS.invoke(preset, with_samples(info, samples, ["ctest", "--preset", build_preset(preset, config), "-j", str(TEST_JOBS), "--timeout", str(TEST_TIMEOUT_SECONDS), "--no-tests=error"]), ROOT, info, STEP_TIMEOUT_SECONDS[step])
+            code, out = TOOLCHAINS.invoke(preset, with_samples(info, samples, ["ctest", "--preset", build_preset(preset, config), "-j", str(TEST_JOBS), "--timeout", str(TEST_TIMEOUT_SECONDS), "--no-tests=error", *CTEST_EXTRA_ARGUMENTS]), ROOT, info, STEP_TIMEOUT_SECONDS[step])  # CTEST_EXTRA_ARGUMENTS
             code, test_cell, test_text = test_step_result(preset, info, out, code, require)
             if test_text:
                 extra_text.append(test_text)
@@ -713,6 +717,16 @@ def lint_step():
         result = run_limited([sys.executable, "-I", str(ROOT / "Tools" / script), "--selftest"])
         output += result.stdout + result.stderr
         code += result.returncode != 0
+    # the caps of lint_rules.toml only shrink (compared with the merge base with main; Tools/check_lint_caps.py).
+    # every ThirdParty folder has a row in Docs/THIRD_PARTY_NOTICES.md (Tools/check_notices.py).
+    for script in ("check_lint_caps.py", "check_notices.py", "check_test_trailer.py", "check_include_caps.py", "check_natvis_coverage.py"):
+        result = run_limited([sys.executable, "-I", str(ROOT / "Tools" / script), "--selftest"])
+        output += result.stdout + result.stderr
+        code += result.returncode != 0
+    # the engine's command line and a bad and a good sample for every core-tenet rule (Tools/Lint/Tests/cli_tests.py).
+    result = run_limited([sys.executable, "-I", str(ROOT / "Tools" / "Lint" / "Tests" / "cli_tests.py")])
+    output += result.stdout + result.stderr
+    code += result.returncode != 0
     # The include rule ([header.incl.order]): quoted project and third-party headers, six groups (Tools/include_order.py).
     result = run_limited([sys.executable, "-I", str(ROOT / "Tools" / "include_order.py"), "--check"])
     output += result.stdout + result.stderr
@@ -872,6 +886,13 @@ def sanitizers_step():
     return code, out
 
 
+def presets_for(compilers):
+    """The presets of --compilers: "all" is every preset except those of ALL_EXCLUDED_PRESETS, else the names (aliases resolved)."""
+    if compilers == "all":
+        return [preset for preset in TOOLCHAINS.PRESETS if preset not in ALL_EXCLUDED_PRESETS]
+    return [PRESET_ALIASES.get(c, c) for c in compilers.split(",") if c]
+
+
 def selftest():
     """Judgements of this script on synthetic results: no build and no child process. Returns the exit code."""
     skipped = [(None, "x"), (None, "y")]
@@ -880,6 +901,9 @@ def selftest():
         ("one failed part fails the step", merge_step_results([(0, "a"), (1, "c")])[0], 1),
         ("all parts skipped keep the last reason", merge_step_results(skipped), (None, "y")),
         ("no result code reads SKIP", step_status("format", None, None), "SKIP"),
+        ("all leaves zig out", "zig" in presets_for("all"), False),
+        ("all keeps the other presets", presets_for("all") == [p for p in TOOLCHAINS.PRESETS if p != "zig"], True),
+        ("zig runs by name", presets_for("zig"), ["zig"]),
         ("a pass with skipped parts is not a plain PASS", partial_status("PASS", "ran: a; skipped: b (no x); c\nlog"), "PASS+2SKIP"),
         ("a pass with every part run reads PASS", partial_status("PASS", "ran: a, b\nlog; skipped: in a log line"), "PASS"),
         ("a failure with skipped parts stays FAIL", partial_status("FAIL", "ran: a; skipped: b"), "FAIL"),
@@ -923,6 +947,8 @@ def main():
     parser = argparse.ArgumentParser(description="PrismLab check")
     parser.add_argument("--fast", action="store_true",
                         help="iteration run: one compiler (msvc on Windows, linux-gcc elsewhere), format stays")
+    parser.add_argument("--shuffle-tests", type=int, default=None, metavar="SEED",
+                        help="run the tests in a random order with this seed and each test twice (order-dependent and flaky tests show); same seed, same order")
     parser.add_argument("--clean-after", action="store_true",
                         help="delete each preset's build folder after all its steps passed (long matrices on a nearly full disk)")
     parser.add_argument("--compilers", default=None, help="default: window on Windows, linux-gcc elsewhere; with --fast: msvc / linux-gcc")
@@ -949,6 +975,8 @@ def main():
                              f"{RULES['function_length']['max_lines']} lines) and exit; "
                              "use it to lower rows, never to add them")
     options = parser.parse_args()
+    if options.shuffle_tests is not None:
+        CTEST_EXTRA_ARGUMENTS.extend(["--schedule-random", "--schedule-random-seed", str(options.shuffle_tests), "--repeat", "until-fail:2"])
     if options.selftest:
         return selftest()
     if options.function_baseline:
@@ -969,7 +997,7 @@ def main():
     skip = set(filter(None, options.skip.split(",")))
     if options.compilers is None:
         options.compilers = ("msvc" if options.fast else "window") if os.name == "nt" else "linux-gcc"
-    presets = list(TOOLCHAINS.PRESETS) if options.compilers == "all" else [PRESET_ALIASES.get(c, c) for c in options.compilers.split(",") if c]
+    presets = presets_for(options.compilers)
     if not presets:
         sys.exit("--compilers names no preset: nothing would be built or tested")
     for preset in presets:

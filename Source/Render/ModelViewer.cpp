@@ -722,7 +722,7 @@ namespace render
 
 		render::GraphicsPipelineDesc postPipeline;
 		postPipeline.m_VertexShader = viewer.m_PostVertexShader;
-		postPipeline.m_ColorFormat = render::VIEWER_HDR_FORMAT;
+		postPipeline.m_ColorFormat = viewer.m_HdrFormat;
 		// the post passes have no depth attachment
 		postPipeline.m_DepthFormat = render::TextureFormat::NONE;
 		postPipeline.m_IsDepthTestEnabled = false;
@@ -754,7 +754,7 @@ namespace render
 		render::GraphicsPipelineDesc modelPipeline;
 		modelPipeline.m_DebugName = "pbr model";
 		// linear light; Post.hlsl makes the picture
-		modelPipeline.m_ColorFormat = render::VIEWER_HDR_FORMAT;
+		modelPipeline.m_ColorFormat = viewer.m_HdrFormat;
 		modelPipeline.m_VertexShader = viewer.m_ModelVertexShader;
 		modelPipeline.m_FragmentShader = viewer.m_ModelFragment;
 		FillModelVertexLayout(modelPipeline);
@@ -838,7 +838,7 @@ namespace render
 	{
 		render::GraphicsPipelineDesc background;
 		background.m_DebugName = "pbr background";
-		background.m_ColorFormat = render::VIEWER_HDR_FORMAT;
+		background.m_ColorFormat = viewer.m_HdrFormat;
 		background.m_VertexShader = viewer.m_BackgroundVertex;
 		background.m_FragmentShader = viewer.m_BackgroundFragment;
 		background.m_IsDepthTestEnabled = false;
@@ -881,17 +881,36 @@ namespace render
 			!core::IsNullHandle(viewer.m_SceneAtlasPipeline);
 	}
 
+	TextureFormat ChooseViewerHDRFormat(const Capabilities& capabilities, ViewerHDRFormat request)
+	{
+		const bool canUsePacked = capabilities.m_SupportsRg11b10fColor;
+
+		switch (request)
+		{
+		case ViewerHDRFormat::RGBA16F: return VIEWER_HDR_FORMAT;
+		case ViewerHDRFormat::RG11B10F: return canUsePacked ? VIEWER_PACKED_HDR_FORMAT : VIEWER_HDR_FORMAT;
+		case ViewerHDRFormat::AUTO: break;
+		}
+
+		const bool isTileGpu = HasTier(capabilities, DEVICE_TIER_TRANSIENT);
+
+		return isTileGpu && canUsePacked ? VIEWER_PACKED_HDR_FORMAT : VIEWER_HDR_FORMAT;
+	}
+
 	bool CreateModelViewer(
 		render::ModelViewer& viewer,
 		render::Device& device,
 		u32 width,
 		u32 height,
 		const char* shaderDirectory,
-		core::Allocator allocator
+		core::Allocator allocator,
+		ViewerHDRFormat hdrFormat
 	)
 	{
 		viewer = render::ModelViewer{};
 		viewer.m_Device = &device;
+		// before any pipeline: every HDR pipeline and frame-graph texture uses it
+		viewer.m_HdrFormat = ChooseViewerHDRFormat(device.m_Capabilities, hdrFormat);
 		viewer.m_Width = width;
 		viewer.m_ShaderDirectory = shaderDirectory;
 		viewer.m_Height = height;
@@ -1346,6 +1365,15 @@ namespace render
 			return fail();
 		}
 
+		// V3: the UVs are stored as half floats; say so when a widely tiled model would show it.
+		const f32 uvErrorTexels = WorstHalfUvErrorInTexels(model);
+		const f64 uvErrorForLog = uvErrorTexels;
+
+		if (uvErrorTexels > render::HALF_UV_WARNING_TEXELS)
+		{
+			CORE_LOG_WARNING("render: half-float UVs are off by up to %.2f texels of the largest texture", uvErrorForLog);
+		}
+
 		std::vector<u32> indices;
 		std::vector<render::ViewerDraw> primitiveSlices(model.m_Primitives.size());
 		// Indices count from their primitive's first vertex: the largest primitive decides the whole buffer's type.
@@ -1557,7 +1585,7 @@ namespace render
 
 		render::GraphicsPipelineDesc model;
 		model.m_DebugName = "pbr graph";
-		model.m_ColorFormat = render::VIEWER_HDR_FORMAT;
+		model.m_ColorFormat = viewer.m_HdrFormat;
 		model.m_VertexShader = viewer.m_ModelVertexShader;
 		model.m_FragmentShader = candidate.m_FragmentShader;
 		FillModelVertexLayout(model);
@@ -2568,7 +2596,7 @@ namespace
 				.m_DebugName = "ViewerHdr",
 				.m_Width = viewer.m_Width,
 				.m_Height = viewer.m_Height,
-				.m_Format = render::VIEWER_HDR_FORMAT,
+				.m_Format = viewer.m_HdrFormat,
 			}
 		);
 
@@ -2653,7 +2681,7 @@ namespace
 				.m_DebugName = frame.m_SceneNames[level],
 				.m_Width = render::SceneColorLevelExtent(viewer.m_Width, level),
 				.m_Height = render::SceneColorLevelExtent(viewer.m_Height, level),
-				.m_Format = render::VIEWER_HDR_FORMAT,
+				.m_Format = viewer.m_HdrFormat,
 			}
 		);
 
@@ -2697,7 +2725,7 @@ namespace
 				.m_DebugName = "ViewerSceneAtlas",
 				.m_Width = render::SceneColorAtlasWidth(viewer.m_Width),
 				.m_Height = viewer.m_Height,
-				.m_Format = render::VIEWER_HDR_FORMAT,
+				.m_Format = viewer.m_HdrFormat,
 			}
 		);
 
@@ -2890,7 +2918,7 @@ namespace
 				.m_DebugName = name,
 				.m_Width = BloomLevelExtent(viewer.m_Width, level),
 				.m_Height = BloomLevelExtent(viewer.m_Height, level),
-				.m_Format = render::VIEWER_HDR_FORMAT,
+				.m_Format = viewer.m_HdrFormat,
 			}
 		);
 

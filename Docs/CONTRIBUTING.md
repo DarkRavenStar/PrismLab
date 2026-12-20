@@ -33,7 +33,7 @@ Use it in two steps:
    ```
 
 The exit code is the number of failed steps.
-With `--compilers all`, a preset whose toolchain is not installed fails as `MISSING`; name it in `--allow-missing a,b` to skip it.
+With `--compilers all` (every preset except `zig`, which you run by name: `--compilers zig`), a preset whose toolchain is not installed fails as `MISSING`; name it in `--allow-missing a,b` to skip it.
 `--compilers all` also requires a GPU, DXC and the VS Code extension tests unless you pass `--require none`.
 [TESTING.md](TESTING.md) explains the flags, the result table, single tests with CTest, golden images and sanitizers.
 
@@ -63,8 +63,8 @@ The rules are in the [coding standard](Style/README.md), and [TOOLS.md](TOOLS.md
 
 ## Hot modules
 
-`Source/Render`, `Source/Core`, `Source/Graph`, `Source/Scene`, `Source/UI`, `Source/Undo` and `Source/Reflect` keep their data in flat arrays and dense tables.
-Outside their test and benchmark folders, the lint step of `check.py` rejects:
+All of `Source/` keeps its data in flat arrays and dense tables; it was seven folders (`Render`, `Core`, `Graph`, `Scene`, `UI`, `Undo`, `Reflect`) until 2026-12-20.
+Outside the test and benchmark folders, the lint step of `check.py` rejects:
 
 - `std::map`, `std::multimap`, `std::unordered_map`, `std::set`, `std::multiset`, `std::unordered_set`: use a sorted flat array, `core::FlatMap`, or a table indexed by handle.
 - `std::function`:
@@ -74,10 +74,14 @@ Outside their test and benchmark folders, the lint step of `check.py` rejects:
   give each worker its own data and merge at a join point, or use the job system.
 
 The few existing cold uses are capped per file in `[hot_containers] max_uses` in [Tools/lint_rules.toml](../Tools/lint_rules.toml); the caps may shrink, never grow.
+`Tools/check_lint_caps.py` checks that: a cap higher than at the merge base with `main` fails the lint step.
 Every lint policy lives in that file and runs through [Tools/lint.py](../Tools/lint.py) (`python -IB Tools/lint.py`, `--only acronyms`, `--selftest`).
 Per-frame or per-edit work in these modules does not allocate: reuse member buffers or take scratch memory from `core::ScratchScope`.
 
 ## Commits
+
+A commit that changes the code of a module changes that module's tests too, or its message ends with a `Test: <what ran>` trailer (`Test: none, comment only` is allowed and is a decision written down).
+`.githooks/commit-msg` warns when it is missing; `git config prismlab.enforceTestTrailer true` makes it refuse, and `python -I Tools/check_test_trailer.py --range <base>..HEAD` checks a branch.
 
 - One change per commit, and every commit builds.
 - The subject says what changed, in plain words.

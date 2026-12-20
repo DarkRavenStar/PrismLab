@@ -21,6 +21,9 @@ struct BindlessPushConstants
 	uint materialCount; // rows of the material table, at least 1
 	uint specularCube; // heap indices of the environment's prefiltered cube and BRDF table (ForwardEnvironmentBindless.hlsl)
 	uint brdfTable;
+	// The frame's view-projection rows (byte 48, Renderer.cpp BindlessPushConstants): read once per draw from push constants,
+	// which Arm GPUs keep in registers, instead of four frame-table loads per vertex.
+	float4 viewProjectionRows[4];
 };
 
 [[vk::push_constant]] BindlessPushConstants g_Push;

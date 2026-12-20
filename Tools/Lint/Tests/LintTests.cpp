@@ -5,6 +5,8 @@
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <chrono>
 #include <cstdint>
+#include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -229,36 +231,24 @@ namespace
 		}
 	};
 
-	// The rules of the tree test, as SELFTEST_RULES of Tools/lint.py (without nested_anonymous_namespaces).
-	constexpr std::string_view TREE_RULES = R"toml(
-[acronyms]
-preferred = ["UI", "ID", "IBL"]
-scan_dirs = ["Source"]
-exempt_parts = ["ThirdParty"]
-baseline = "Tools/acronym_baseline.tsv"
-[function_length]
-max_lines = 5
-scan_dirs = ["Source"]
-suffixes = [".cpp"]
-exempt_parts = ["Tests"]
-baseline = "Tools/function_length_baseline.tsv"
-[control_nesting]
-max_depth = 1
-allowed = { "Source/Deep.cpp:Deep" = { max = 2, reason = "selftest" } }
-[local_types]
-allowed = {}
-[hot_containers]
-dirs = ["Source"]
-suffixes = [".cpp"]
-banned = ["map"]
-[[regex_rules]]
-id = "no-printf"
-dirs = ["Source"]
-suffixes = [".cpp"]
-pattern = '\bprintf\s*\('
-message = "printf: use the log layer"
-max_uses = 1
-)toml";
+	// the rules of the tree tests (as SELFTEST_RULES of Tools/lint.py, without nested_anonymous_namespaces) live in
+	// Tools/Lint/Tests/Data/tree_rules.toml; a missing file stops the run with its path instead of failing every test oddly.
+	std::string LoadTreeRules()
+	{
+		const fs::path path = fs::path(PRISMLINT_REPOSITORY_ROOT) / "Tools/Lint/Tests/Data/tree_rules.toml";
+		std::ifstream in(path, std::ios::binary);
+		std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+
+		if (text.empty())
+		{
+			std::fprintf(stderr, "lint_tests: cannot read %s\n", path.string().c_str());
+			std::abort();
+		}
+
+		return text;
+	}
+
+	const std::string TREE_RULES = LoadTreeRules();
 
 	bool RunTree(
 		const TempTree& tree,

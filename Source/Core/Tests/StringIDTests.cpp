@@ -12,6 +12,7 @@
 #include "Core/Assert.h"
 #include "Core/Hash.h"
 #include "Core/StringID.h"
+#include "Core/TrackingAllocator.h"
 
 TEST_CASE("StringIDInternsEqualTextOnce")
 {
@@ -120,4 +121,42 @@ TEST_CASE("StringIDClearDropsEverything")
 	const core::StringID again = core::InternStringID(table, "name_1");
 	CHECK(again.m_Value == 1);
 	CHECK(core::GetStringIDText(table, again) == "name_1");
+}
+
+// the table's arrays, chunks and map come from the allocator passed and all go back to it.
+TEST_CASE("StringTableTakesAllItsMemoryFromTheAllocatorPassed")
+{
+	core::AllocationTracker tracker
+	{
+		.m_Parent = core::HeapAllocator(),
+		.m_Name = "string table",
+		.m_GuardSize = 16,
+	};
+
+	{
+		core::StringTable table(core::TrackingAllocator(tracker));
+		const u64 baseline = core::GetAllocationStats(tracker).m_AllocationCount; // a debug STL may allocate a container proxy
+
+		for (u32 i = 0; i < 5000; ++i)
+		{
+			const std::string name = "name_" + std::to_string(i);
+			CHECK(!core::IsNullStringID(core::InternStringID(table, name)));
+		}
+
+		const std::string longText(core::STRING_TABLE_CHUNK_BYTES * 2, 'x'); // a chunk of its own
+		const core::StringID longId = core::InternStringID(table, longText);
+		CHECK(core::GetStringIDText(table, longId).size() == longText.size());
+		CHECK(core::GetStringIDCount(table) == 5001);
+		CHECK(core::GetAllocationStats(tracker).m_AllocationCount >= baseline + 3); // texts, chunks and map
+
+		core::ClearStringTable(table);
+		CHECK(core::GetStringIDCount(table) == 0);
+		const core::StringID again = core::InternStringID(table, "name_1");
+		CHECK(core::GetStringIDText(table, again) == "name_1");
+	}
+
+	const core::AllocationStats finished = core::GetAllocationStats(tracker);
+	CHECK(finished.m_LiveCount == 0);
+	CHECK(finished.m_FreeCount == finished.m_AllocationCount);
+	CHECK(core::CheckGuards(tracker) == 0);
 }

@@ -9,6 +9,7 @@
 #include <cstring>
 #include <limits>
 #include <numbers>
+#include <random>
 #include <string>
 #include <vector>
 
@@ -663,6 +664,88 @@ TEST_CASE("PackedVertexMapsANotANumberCoordinateToZero")
 
 	CHECK(packed.m_Uv0[0] == core::FloatToHalf(0.0f));
 	CHECK(packed.m_Uv0[1] == core::FloatToHalf(0.5f));
+}
+
+// V3 / task: the half-float UV error in texels, by hand.
+// 0.7 sits on the grid of 2^-11 (1433.6 steps: off by 0.4 of a step, 0.000195 UV, 0.2 texel of 1024).
+// 16.3 sits on 2^-6 (1043.2 steps: 0.003125 UV, 3.2 texels): the error doubles with the largest coordinate.
+TEST_CASE("HalfUvErrorInTexelsFollowsTheLargestCoordinate")
+{
+	render::ModelAsset model;
+	model.m_Primitives.resize(1);
+	model.m_Primitives[0].m_Mesh.m_Vertices.resize(2);
+	model.m_Primitives[0].m_Mesh.m_Vertices[0].m_Uv[0] = 0.7f;
+	model.m_Primitives[0].m_Mesh.m_Vertices[1].m_Uv[1] = 0.25f; // exact as a half float
+
+	CHECK(render::WorstHalfUvErrorInTexels(model) == 0.0f); // no image: no texel to measure
+
+	model.m_Images.resize(2);
+	model.m_Images[0].m_Width = 256;
+	model.m_Images[0].m_Height = 1024;
+	model.m_Images[1].m_Width = 512;
+	model.m_Images[1].m_Height = 512;
+	CHECK(render::WorstHalfUvErrorInTexels(model) == doctest::Approx(0.2f).epsilon(0.02));
+	CHECK(render::WorstHalfUvErrorInTexels(model) < render::HALF_UV_WARNING_TEXELS);
+
+	model.m_Primitives[0].m_SecondUv = { 16.3f, 0.0f, 0.0f, 0.0f };
+	CHECK(render::WorstHalfUvErrorInTexels(model) == doctest::Approx(3.2f).epsilon(0.02));
+	CHECK(render::WorstHalfUvErrorInTexels(model) > render::HALF_UV_WARNING_TEXELS);
+
+	// a coordinate that is exact as a half float, however large, has no error
+	model.m_Primitives[0].m_Mesh.m_Vertices[0].m_Uv[0] = 0.0f;
+	model.m_Primitives[0].m_SecondUv = { 64.0f, -8.5f, 0.0f, 0.0f };
+	CHECK(render::WorstHalfUvErrorInTexels(model) == 0.0f);
+
+	// a second set of the wrong size is not packed, so it cannot cause an error
+	model.m_Primitives[0].m_SecondUv = { 16.3f };
+	CHECK(render::WorstHalfUvErrorInTexels(model) == 0.0f);
+
+	// a coordinate past the largest half float is clamped by the packer: the excess is the error (65600 - 65504 = 96 texels)
+	model.m_Images.resize(1);
+	model.m_Images[0].m_Width = 1;
+	model.m_Images[0].m_Height = 1;
+	model.m_Primitives[0].m_Mesh.m_Vertices[0].m_Uv[0] = 65600.0f;
+	CHECK(render::WorstHalfUvErrorInTexels(model) == doctest::Approx(96.0f));
+}
+
+// V3: the measured error against the real packer: the largest |uv - half(uv)|, with half(uv) decoded from the bits
+// FloatToHalf makes, equals WorstHalfUvErrorInTexels at an image edge of 1.
+TEST_CASE("HalfUvErrorMatchesTheHalfFloatTheVertexStores")
+{
+	const auto decodeHalf = [](u16 bits)
+	{
+		const f32 sign = (bits & 0x8000u) != 0 ? -1.0f : 1.0f;
+		const i32 exponent = static_cast<i32>((bits >> 10) & 0x1Fu);
+		const f32 fraction = static_cast<f32>(bits & 0x3FFu);
+
+		return exponent == 0 ? sign * std::ldexp(fraction, -24) : sign * std::ldexp(1024.0f + fraction, exponent - 25);
+	};
+
+	render::ModelAsset model;
+	model.m_Images.resize(1);
+	model.m_Images[0].m_Width = 1;
+	model.m_Images[0].m_Height = 1;
+	model.m_Primitives.resize(1);
+	std::vector<render::Vertex>& vertices = model.m_Primitives[0].m_Mesh.m_Vertices;
+	vertices.resize(4096);
+	std::mt19937 random(20261220);
+	std::uniform_real_distribution<f32> uniform(-70.0f, 70.0f);
+	f32 expected = 0.0f;
+
+	for (render::Vertex& vertex : vertices)
+	{
+		vertex.m_Uv[0] = uniform(random);
+		vertex.m_Uv[1] = uniform(random) * 0.001f;
+		expected = std::max(
+		{
+			expected,
+			std::fabs(vertex.m_Uv[0] - decodeHalf(core::FloatToHalf(vertex.m_Uv[0]))),
+			std::fabs(vertex.m_Uv[1] - decodeHalf(core::FloatToHalf(vertex.m_Uv[1]))),
+		});
+	}
+
+	CHECK(expected > 0.0f);
+	CHECK(render::WorstHalfUvErrorInTexels(model) == doctest::Approx(expected).epsilon(1e-6));
 }
 
 TEST_CASE("PackedModelVerticesHoldEveryPrimitiveAndMarkWhatItLacks")

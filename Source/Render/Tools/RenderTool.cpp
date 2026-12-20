@@ -9,6 +9,8 @@
 //   --viewer-studio-golden golden.png [--write]   the material grid in Assets/studio.exr with HDR bloom
 //   --ibl-bench [--env studio|sky|file]   bakes the environment on one thread and on the job system: both times, bytes compared
 //   --viewer ... [--env studio|sky|file] [--bloom on|off] [--bloom-intensity f] [--exposure f] [--distance-scale f] [--ibl-size n]
+//   --viewer ... --hdr-format auto|rgba16f|rg11b10f   the HDR target of the viewer (auto: rg11b10f on tile GPUs that can
+//                                           blend into it, else rgba16f); printed as "hdr format:" with the picture
 //   --viewer ... --turntable DIR --frames F  one full orbit of the camera as DIR/frame_0000.png ... (F frames, square, offscreen): the
 //                                           source of a video; --yaw is where the orbit starts
 //   --scene stress ... --env studio|sky|file [--env-yaw R] [--exposure f] [--background-peak L]
@@ -151,6 +153,9 @@ namespace
 		const char* m_ViewerStudioGoldenPath = nullptr; // --viewer-studio-golden
 		// --bloom on|off (the golden runs of the older scenes keep it off)
 		bool m_IsBloomEnabled = true;
+		// --hdr-format auto|rgba16f|rg11b10f: the viewer's HDR target (ModelViewer.h ChooseViewerHDRFormat), for A/B runs
+		// on a phone
+		render::ViewerHDRFormat m_HdrFormat = render::ViewerHDRFormat::AUTO;
 		f32 m_BloomIntensity = -1.0f; // --bloom-intensity; negative = the viewer's default
 		f32 m_Exposure = 1.0f; // --exposure
 		// --distance-scale: below 1 moves the camera closer than the fit to the whole model
@@ -615,12 +620,39 @@ namespace
 		return true;
 	}
 
+	// --hdr-format auto|rgba16f|rg11b10f: the viewer's HDR target for A/B runs.
+	void ParseHDRFormatOption(FormatOptions& options, const std::string& arg, const char* value)
+	{
+		const std::string_view text = value;
+
+		if (text == "auto")
+		{
+			options.m_HdrFormat = render::ViewerHDRFormat::AUTO;
+		}
+		else if (text == "rgba16f")
+		{
+			options.m_HdrFormat = render::ViewerHDRFormat::RGBA16F;
+		}
+		else if (text == "rg11b10f")
+		{
+			options.m_HdrFormat = render::ViewerHDRFormat::RG11B10F;
+		}
+		else
+		{
+			ReportBadValue(options, arg, value, "auto, rgba16f or rg11b10f");
+		}
+	}
+
 	// The options whose value is a number, a colour or an on|off switch.
 	bool ParseNumberOption(FormatOptions& options, const std::string& arg, const char* value)
 	{
 		if (arg == "--bloom")
 		{
 			options.m_IsBloomEnabled = std::strcmp(value, "off") != 0;
+		}
+		else if (arg == "--hdr-format")
+		{
+			ParseHDRFormatOption(options, arg, value);
 		}
 		else if (arg == "--bloom-intensity")
 		{
@@ -1675,13 +1707,18 @@ namespace
 				device,
 				size,
 				size,
-				options.m_ShaderDirectory ? options.m_ShaderDirectory : defaultDir
+				options.m_ShaderDirectory ? options.m_ShaderDirectory : defaultDir,
+				core::HeapAllocator(),
+				options.m_HdrFormat
 			))
 		{
 			render::DestroyDevice(device);
 
 			return ReportMissingShaders();
 		}
+
+		// which HDR target the run measured (an A/B of --hdr-format on a phone reads it from the log)
+		std::printf("hdr format: %s\n", render::TextureFormatName(viewer.m_HdrFormat));
 
 		// The app owns the job system: image decoding and mip generation of the model run on it.
 		jobs::JobSystem jobSystem({ .m_WorkerThreadCount = VIEWER_WORKER_THREADS });

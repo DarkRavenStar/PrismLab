@@ -69,7 +69,7 @@ endif()
 # CMake runs CMAKE_TEST_LAUNCHER (the memory cap of Tools/check.py) only for tests of a target, so tests of another program name it.
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND AND NOT ANDROID)
-    foreach(lint check_layers check_integration check_reflected_types)
+    foreach(lint check_layers check_integration check_reflected_types check_lint_caps check_notices check_test_trailer check_include_caps check_natvis_coverage)  # check_lint_caps, check_notices, check_test_trailer, check_include_caps and check_natvis_coverage
         add_test(NAME prismlab_${lint}
                  COMMAND ${CMAKE_TEST_LAUNCHER} "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/Tools/${lint}.py" --selftest)
     endforeach()

@@ -136,6 +136,19 @@ TEST_CASE("BindlessShaderReadsTheTablesAtTheSharedOffsets")
 	}
 }
 
+// The bindless vertex shaders take the view-projection from the push constants (once per draw, in registers on Arm GPUs) and
+// never load it from the frame table per vertex. Renderer.cpp static_asserts the C++ side of the layout.
+TEST_CASE("BindlessVertexShadersReadTheViewProjectionFromPushConstants")
+{
+	const std::string forwardText = ReadTextFile(std::string(PRISMLAB_SHADER_SOURCE_DIR) + "/ForwardBindless.hlsl");
+	const std::string commonText = ReadTextFile(std::string(PRISMLAB_SHADER_SOURCE_DIR) + "/BindlessCommon.hlsli");
+	REQUIRE(!forwardText.empty());
+	REQUIRE(!commonText.empty());
+	CHECK(commonText.find("float4 viewProjectionRows[4];") != std::string::npos);
+	CHECK(forwardText.find("g_Push.viewProjectionRows") != std::string::npos);
+	CHECK(forwardText.find("BINDLESS_FRAME_VIEW_PROJECTION_OFFSET") == std::string::npos);
+}
+
 TEST_CASE("GpuRecordStructsComeFromTheGeneratedInclude")
 {
 	reflect::Registry registry = reflect::MakeRegistry();

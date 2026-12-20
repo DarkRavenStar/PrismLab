@@ -336,6 +336,61 @@ class SourceSpellingTests(unittest.TestCase):
         self.assertIn('"assets" / "fonts"', source)
 
 
+# Phone packaging (2026-12-20): the Vulkan uses-feature and the configuration changes the activity handles itself.
+class PhonePackagingTests(unittest.TestCase):
+    MANIFEST = ('<manifest>\n    <uses-feature android:glEsVersion="0x00020000" />\n  <application>\n'
+                '    <activity android:name="OtherActivity" android:configChanges="orientation"/>\n'
+                '    <activity android:name="EditorActivity"\n        android:configChanges="orientation|screenSize"\n'
+                '        android:exported="true">\n    </activity>\n  </application>\n</manifest>\n')
+    TEMPLATE = android.SDL_DIR / "android-project" / "app" / "src" / "main" / "AndroidManifest.xml"
+
+    def test_vulkan_feature_is_declared_but_not_required(self):
+        declared = android.declare_phone_packaging(self.MANIFEST)
+        self.assertEqual(declared.count("android.hardware.vulkan.version"), 1)
+        self.assertIn('android:version="0x403000" android:required="false"', declared)
+        self.assertLess(declared.index("glEsVersion"), declared.index("android.hardware.vulkan.version"))
+
+    def test_editor_activity_gains_the_missing_changes_only(self):
+        declared = android.declare_phone_packaging(self.MANIFEST)
+        editor = declared[declared.index('android:name="EditorActivity"'):]
+        self.assertIn('android:configChanges="orientation|screenSize|mcc|mnc|touchscreen"', editor[:editor.index(">")])
+        self.assertIn('android:name="OtherActivity" android:configChanges="orientation"', declared)  # other activities stay
+
+    def test_an_activity_without_the_attribute_gets_it(self):
+        bare = self.MANIFEST.replace('\n        android:configChanges="orientation|screenSize"', "")
+        declared = android.declare_phone_packaging(bare)
+        self.assertIn('<activity android:configChanges="mcc|mnc|touchscreen" android:name="EditorActivity"', declared)
+
+    def test_density_is_not_taken_over_without_a_hook(self):
+        self.assertNotIn("density", android.EXTRA_CONFIG_CHANGES)
+
+    def test_an_empty_attribute_gets_no_leading_pipe(self):
+        declared = android.declare_phone_packaging(self.MANIFEST.replace('android:configChanges="orientation|screenSize"', 'android:configChanges=""'))
+        self.assertIn('android:configChanges="mcc|mnc|touchscreen"', declared)
+
+    def test_applying_it_twice_changes_nothing(self):
+        once = android.declare_phone_packaging(self.MANIFEST)
+        self.assertEqual(android.declare_phone_packaging(once), once)
+
+    def test_a_template_without_the_anchors_is_an_error(self):
+        with self.assertRaises(SystemExit):
+            android.declare_phone_packaging(self.MANIFEST.replace("glEsVersion", "glEsVersionX"))
+        with self.assertRaises(SystemExit):
+            android.declare_phone_packaging('<manifest><uses-feature android:glEsVersion="0x00020000" /></manifest>')
+
+    def test_the_real_sdl_template_takes_it(self):
+        if not self.TEMPLATE.is_file():
+            self.skipTest("the SDL source is not here (python -I Tools/deps.py init)")
+        template = self.TEMPLATE.read_text(encoding="utf-8").replace('android:name="SDLActivity"', 'android:name=".EditorActivity"')
+        declared = android.declare_phone_packaging(android.lock_editor_orientation(template))
+        self.assertIn("android.hardware.vulkan.version", declared)
+        self.assertIn("|mcc|mnc|touchscreen", declared)
+        self.assertEqual(android.declare_phone_packaging(declared), declared)
+
+    def test_generate_host_applies_it(self):
+        self.assertIn("declare_phone_packaging(", inspect.getsource(android.generate_host))
+
+
 class EditorActivitySourceTests(unittest.TestCase):
     SOURCE = (android.ROOT / "Platform" / "Android" / "EditorActivity.java").read_text(encoding="utf-8")
 

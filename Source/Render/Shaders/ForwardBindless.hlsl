@@ -36,16 +36,23 @@ VertexOutput TransformVertex(VertexInput input, float4 row0, float4 row1, float4
 	return output;
 }
 
+// The view-projection of the push constants (BindlessCommon.hlsli): the same rows the frame table holds at its start, without
+// a memory load per vertex.
+float4x4 PushedViewProjection()
+{
+	return float4x4
+	(
+		g_Push.viewProjectionRows[0],
+		g_Push.viewProjectionRows[1],
+		g_Push.viewProjectionRows[2],
+		g_Push.viewProjectionRows[3]
+	);
+}
+
 VertexOutput VSBindlessHeap(VertexInput input)
 {
 	const uint instance = input.instanceRow * BINDLESS_INSTANCE_BYTES;
-	const float4x4 viewProjection = float4x4
-	(
-		LoadHeap(g_Push.frameBuffer, BINDLESS_FRAME_VIEW_PROJECTION_OFFSET),
-		LoadHeap(g_Push.frameBuffer, BINDLESS_FRAME_VIEW_PROJECTION_OFFSET + BINDLESS_MATRIX_ROW_BYTES),
-		LoadHeap(g_Push.frameBuffer, BINDLESS_FRAME_VIEW_PROJECTION_OFFSET + 2 * BINDLESS_MATRIX_ROW_BYTES),
-		LoadHeap(g_Push.frameBuffer, BINDLESS_FRAME_VIEW_PROJECTION_OFFSET + 3 * BINDLESS_MATRIX_ROW_BYTES)
-	);
+	const float4x4 viewProjection = PushedViewProjection();
 
 	return TransformVertex
 	(
@@ -61,13 +68,7 @@ VertexOutput VSBindlessHeap(VertexInput input)
 VertexOutput VSBindlessAddress(VertexInput input)
 {
 	const uint instance = input.instanceRow * BINDLESS_INSTANCE_BYTES;
-	const float4x4 viewProjection = float4x4
-	(
-		LoadAddress(g_Push.frame, BINDLESS_FRAME_VIEW_PROJECTION_OFFSET),
-		LoadAddress(g_Push.frame, BINDLESS_FRAME_VIEW_PROJECTION_OFFSET + BINDLESS_MATRIX_ROW_BYTES),
-		LoadAddress(g_Push.frame, BINDLESS_FRAME_VIEW_PROJECTION_OFFSET + 2 * BINDLESS_MATRIX_ROW_BYTES),
-		LoadAddress(g_Push.frame, BINDLESS_FRAME_VIEW_PROJECTION_OFFSET + 3 * BINDLESS_MATRIX_ROW_BYTES)
-	);
+	const float4x4 viewProjection = PushedViewProjection();
 
 	return TransformVertex
 	(

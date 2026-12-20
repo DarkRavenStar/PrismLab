@@ -50,6 +50,24 @@ namespace render
 	// (Shaders/Post.hlsl) turns it into the RGBA8 ModelViewer::m_ColorTarget.
 	inline constexpr TextureFormat VIEWER_HDR_FORMAT = TextureFormat::RGBA16F;
 
+	// The 32-bit HDR format of tile GPUs: half the bytes of RGBA16F per pixel, and within the 32 bits per pixel that Mali Valhall
+	// GPUs before the G710 can keep frame-buffer compressed (AFBC). No alpha and no sign, 6 / 6 / 5 mantissa bits; none of the
+	// viewer's HDR passes reads alpha (Post.hlsl writes 1 and reads .rgb, blending uses source alpha only). Sources: Arm GPU Best
+	// Practices Developer Guide, 7.7 "HDR rendering" and 8.9 "AFBC textures for Vulkan" (developer.arm.com/documentation/101897).
+	inline constexpr TextureFormat VIEWER_PACKED_HDR_FORMAT = TextureFormat::RG11B10F;
+
+	// Which format the viewer's HDR passes (scene, transmission chain, bloom chain) draw into.
+	enum class ViewerHDRFormat : u8
+	{
+		AUTO, // VIEWER_PACKED_HDR_FORMAT on a tile GPU that can blend into it, else VIEWER_HDR_FORMAT
+		RGBA16F, // always VIEWER_HDR_FORMAT
+		RG11B10F, // VIEWER_PACKED_HDR_FORMAT where the device can blend into it, else VIEWER_HDR_FORMAT
+	};
+
+	// The HDR colour format for `request` on a device with `capabilities`. A tile GPU is one with lazily allocated memory
+	// (DEVICE_TIER_TRANSIENT): on desktop GPUs AUTO keeps RGBA16F, so their pictures do not change. Pure: tested without a GPU.
+	[[nodiscard]] TextureFormat ChooseViewerHDRFormat(const Capabilities& capabilities, ViewerHDRFormat request);
+
 	// How much room the model gets around its bounding sphere when the viewer fits it (ModelViewer.cpp; the transmission test's
 	// probe computes where the sphere lands with the same value).
 	inline constexpr f32 VIEWER_FIT_MARGIN = 1.08f;
@@ -104,6 +122,8 @@ namespace render
 		Device* m_Device = nullptr;
 		u32 m_Width = 0;
 		u32 m_Height = 0;
+		// the format of the HDR passes, fixed by CreateModelViewer (ChooseViewerHDRFormat): every HDR pipeline is built for it
+		TextureFormat m_HdrFormat = VIEWER_HDR_FORMAT;
 		ShaderHandle m_ModelVertexShader;
 		ShaderHandle m_ModelFragment;
 		ShaderHandle m_BackgroundVertex;
@@ -235,7 +255,8 @@ namespace render
 		u32 width,
 		u32 height,
 		const char* shaderDirectory,
-		core::Allocator allocator = core::HeapAllocator()
+		core::Allocator allocator = core::HeapAllocator(),
+		ViewerHDRFormat hdrFormat = ViewerHDRFormat::AUTO // ChooseViewerHDRFormat picks viewer.m_HdrFormat from it
 	);
 
 	void DestroyModelViewer(ModelViewer& viewer);

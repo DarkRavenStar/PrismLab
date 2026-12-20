@@ -195,6 +195,7 @@ a Windows build with zig's clang and no Visual Studio or MinGW install.
 Set `ZIG_ROOT` to the folder with `zig.exe` when it is not on `PATH`.
 It builds the libraries, the tests and the editor.
 Its programs carry no Windows manifest, because zig has no resource compiler.
+`python -I Tools/check.py --compilers all` leaves `zig` out; run it by name with `--compilers zig`.
 
 ## 6. Linux
 

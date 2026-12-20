@@ -5,6 +5,7 @@
 #include "doctest/doctest.h"
 
 #include "Core/FlatMap.h"
+#include "Core/TrackingAllocator.h"
 
 namespace
 {
@@ -95,4 +96,58 @@ TEST_CASE("FlatMapFindOrInsertSurvivesKeyAliasingItsOwnStorage")
 		REQUIRE(map.Find(ALIAS_BASE + key) != nullptr);
 		CHECK(*map.Find(ALIAS_BASE + key) == key);
 	}
+}
+
+// the slot array comes from the allocator passed, and every byte goes back to it.
+TEST_CASE("FlatMapTakesItsSlotsFromTheAllocatorPassed")
+{
+	core::AllocationTracker tracker
+	{
+		.m_Parent = core::HeapAllocator(),
+		.m_Name = "flat map",
+		.m_GuardSize = 16,
+	};
+
+	{
+		core::FlatMap<u64, u32> map(core::TrackingAllocator(tracker));
+		// an empty map holds no slots; a debug STL may still allocate a container proxy, so compare with this baseline
+		const u64 baseline = core::GetAllocationStats(tracker).m_AllocationCount;
+		map.Reserve(100);
+		const core::AllocationStats reserved = core::GetAllocationStats(tracker);
+		CHECK(reserved.m_AllocationCount > baseline);
+
+		for (u64 key = 0; key < 100; ++key)
+		{
+			map.FindOrInsert(key) = static_cast<u32>(key);
+		}
+
+		// Reserve covered it: no regrowth
+		CHECK(core::GetAllocationStats(tracker).m_AllocationCount == reserved.m_AllocationCount);
+
+		CHECK(*map.Find(u64{ 42 }) == 42);
+
+		core::FlatMap<u64, u32> moved = std::move(map);
+		CHECK(map.Size() == 0);
+		CHECK(*moved.Find(u64{ 7 }) == 7);
+		CHECK(core::GetAllocationStats(tracker).m_LiveCount >= 1);
+	}
+
+	const core::AllocationStats finished = core::GetAllocationStats(tracker);
+	CHECK(finished.m_LiveCount == 0);
+	CHECK(finished.m_FreeCount == finished.m_AllocationCount);
+	CHECK(core::ReportLeaks(tracker, false) == 0);
+	CHECK(core::CheckGuards(tracker) == 0);
+}
+
+TEST_CASE("FlatMapWithoutAnAllocatorStillWorks")
+{
+	core::FlatMap<u64, u32> map; // core::HeapAllocator()
+
+	for (u64 key = 0; key < 1000; ++key)
+	{
+		map.FindOrInsert(key) = static_cast<u32>(key + 1);
+	}
+
+	CHECK(map.Size() == 1000);
+	CHECK(*map.Find(u64{ 999 }) == 1000);
 }

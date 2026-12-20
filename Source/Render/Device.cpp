@@ -691,6 +691,15 @@ namespace render
 			COLOR_USAGE
 		);
 
+		// SDL GPU cannot ask for blending support per format; a colour target that can be sampled is what it can check.
+		device.m_Capabilities.m_SupportsRg11b10fColor = SDL_GPUTextureSupportsFormat
+		(
+			device.m_Native,
+			SDL_GPU_TEXTUREFORMAT_R11G11B10_UFLOAT,
+			SDL_GPU_TEXTURETYPE_2D,
+			COLOR_USAGE
+		);
+
 		// Compressed texture formats (sampled 2D).
 		const auto supportsSampled = [&](SDL_GPUTextureFormat format)
 		{

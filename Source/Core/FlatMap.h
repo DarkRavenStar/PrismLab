@@ -3,10 +3,13 @@
 // tables that are filled and looked up but never shrink one entry at a time: no tree or bucket nodes, one allocation per growth
 // and none once Reserve covered the size. There is no erase; Clear drops every entry and keeps the memory.
 // Pointers and references into the map are invalidated by growth, clearing, assignment, or destruction.
+// Copy and move assignment adopt the source's allocator (core::StdAllocator propagates); with an arena, the old
+// slot array of a growth stays in the arena until it is reset.
 // Keys and values must be default constructible. Lookup takes any type the hash and `==` accept, so a string map answers a
 // std::string_view without building a std::string.
 // USAGE:
-//   core::FlatMap<u64, const TypeInfo*> byId;
+//   core::FlatMap<u64, const TypeInfo*> byId;                 // slots from core::HeapAllocator()
+//   core::FlatMap<u64, const TypeInfo*> scratchIds(scratch);   // slots from the allocator passed (an arena, a pool)
 //   byId.Reserve(64);
 //   byId.FindOrInsert(id) = type;
 //   if (const TypeInfo** found = byId.Find(id)) { use(**found); }
@@ -18,10 +21,11 @@
 #include <string_view>
 #include <type_traits>
 #include <utility>
-#include <vector>
 
+#include "Core/Allocator.h"
 #include "Core/BasicTypes.h"
 #include "Core/Hash.h"
+#include "Core/StdAllocator.h"
 
 namespace core
 {
@@ -52,7 +56,12 @@ namespace core
 	class FlatMap
 	{
 	public:
-		FlatMap() = default;
+		// the slot array comes from the allocator given; a map made without one uses core::HeapAllocator()
+		// (named, no hidden global).
+		FlatMap()
+			: m_Slots(StdAllocator<Slot>(HeapAllocator())) {}
+		explicit FlatMap(Allocator allocator)
+			: m_Slots(StdAllocator<Slot>(allocator)) {}
 
 		FlatMap(const FlatMap&) = default;
 
@@ -261,7 +270,7 @@ namespace core
 
 		void Rehash(u64 capacity)
 		{
-			std::vector<Slot> old = std::move(m_Slots);
+			StdVector<Slot> old = std::move(m_Slots);
 			m_Slots.assign(capacity, Slot{});
 			const u64 mask = capacity - 1;
 
@@ -281,7 +290,7 @@ namespace core
 			}
 		}
 
-		std::vector<Slot> m_Slots;
+		StdVector<Slot> m_Slots;
 		u64 m_Count = 0;
 	};
 } // namespace core

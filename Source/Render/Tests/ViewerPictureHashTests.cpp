@@ -321,3 +321,32 @@ TEST_CASE("GraphMaterialChangesChangeThePictureHash")
 
 	CHECK(IsSeen([](HashedViewer& hashed, r::ViewerCamera&) { ++hashed.m_Viewer.m_GraphTextures[0].m_Generation; }));
 }
+
+// The HDR target format (ModelViewer.h ChooseViewerHDRFormat): the 32-bit packed format only on a
+// tile GPU that can blend into it when nothing is asked, never where the device cannot blend into it, and RGBA16F
+// whenever it is asked.
+TEST_CASE("ViewerHDRFormatIsPackedOnlyOnTileGpusThatCanBlendIntoIt")
+{
+	r::Capabilities desktop;
+	desktop.m_SupportsRgba16FColor = true;
+	desktop.m_SupportsRg11b10fColor = true;
+	r::Capabilities tile = desktop;
+	tile.m_Tiers = r::DEVICE_TIER_TRANSIENT;
+	r::Capabilities tileWithoutPacked = tile;
+	tileWithoutPacked.m_SupportsRg11b10fColor = false;
+
+	// nothing asked: a desktop GPU keeps RGBA16F, so its pictures and goldens stay as they were
+	CHECK(r::ChooseViewerHDRFormat(desktop, r::ViewerHDRFormat::AUTO) == r::VIEWER_HDR_FORMAT);
+	CHECK(r::ChooseViewerHDRFormat(tile, r::ViewerHDRFormat::AUTO) == r::VIEWER_PACKED_HDR_FORMAT);
+	CHECK(r::ChooseViewerHDRFormat(tileWithoutPacked, r::ViewerHDRFormat::AUTO) == r::VIEWER_HDR_FORMAT);
+
+	// asked for the packed format: given wherever the device can blend into it
+	CHECK(r::ChooseViewerHDRFormat(desktop, r::ViewerHDRFormat::RG11B10F) == r::VIEWER_PACKED_HDR_FORMAT);
+	CHECK(r::ChooseViewerHDRFormat(tileWithoutPacked, r::ViewerHDRFormat::RG11B10F) == r::VIEWER_HDR_FORMAT);
+
+	// asked for RGBA16F: always
+	CHECK(r::ChooseViewerHDRFormat(tile, r::ViewerHDRFormat::RGBA16F) == r::VIEWER_HDR_FORMAT);
+
+	// half the bytes per pixel of the format it replaces
+	CHECK(r::BytesPerPixel(r::VIEWER_PACKED_HDR_FORMAT) * 2 == r::BytesPerPixel(r::VIEWER_HDR_FORMAT));
+}

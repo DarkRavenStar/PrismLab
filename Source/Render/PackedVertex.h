@@ -60,4 +60,15 @@ namespace render
 
 	// An attribute array of the wrong size counts as absent.
 	PackedModelVertices PackModelVertices(const ModelAsset& model);
+
+	// V3 / task (Full-precision texture coordinates for widely tiled models): the vertex keeps half-float UVs.
+	// Float UVs would make it 32 bytes for one set and 36 for two (now 28). Measured error of a half float: 0.25 texel of a
+	// 1024 texture for coordinates in [0, 1], doubling each time the largest coordinate doubles (4 texels at 16 tiles);
+	// the four sample models stay in [0, 1]. The viewer therefore keeps the half floats and warns when a model reaches
+	// HALF_UV_WARNING_TEXELS.
+	inline constexpr f32 HALF_UV_WARNING_TEXELS = 0.5f;
+
+	// The largest distance, in texels of the model's largest image, between a UV (set 0 or 1) and its half float; 0 for a model
+	// without images. The distance is half the step between two neighbouring half floats at the largest coordinate.
+	f32 WorstHalfUvErrorInTexels(const ModelAsset& model);
 } // namespace render

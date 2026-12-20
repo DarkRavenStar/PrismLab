@@ -9,11 +9,13 @@ Usage: python -IB Tools/Lint/Tests/cli_tests.py [--timing [--repeat N]]
 """
 import argparse
 import importlib.util
+import re
 import statistics
 import subprocess
 import sys
 import tempfile
 import time
+import tomllib
 from pathlib import Path
 
 sys.dont_write_bytecode = True
@@ -95,9 +97,12 @@ def repository_expectations(engine):
     return (
         ("the repository passes", (direct.returncode, lines[-1] if lines else ""), (0, "lint: PASS (0 failed rules)")),
         ("the launcher prints the engine's report unchanged", (launched.returncode, launched.stdout), (0, direct.stdout)),
+        # 2026-12-20: the regex rules are read from lint_rules.toml, so a new rule is not a stale list here
         ("every enabled rule reports", [line.split(":")[0] for line in lines[:-1]],
          ["hot containers", "functions", "local types", "control nesting", "acronyms", "header_comment_spacing",
-          "no_std_node_containers", "no_using_declarations", "anonymous namespaces"]),
+          *[rule["id"] for rule in tomllib.loads((ROOT / "Tools" / "lint_rules.toml").read_text(encoding="utf-8"))["regex_rules"]
+            if rule.get("enabled", True)],
+          "anonymous namespaces"]),
         ("--benchmark breaks the wall time into phases", ["phases (wall ms): config" in benchmark.stdout,
                                                          "discovery" in benchmark.stdout, "nested_anonymous_namespaces" in benchmark.stdout,
                                                          "read" in benchmark.stdout], [True] * 4),
@@ -182,6 +187,58 @@ def timing(engine, repeat):
         print(f"timing: {label}: median {statistics.median(samples):.1f} ms of {repeat} runs (min {min(samples):.1f}, max {max(samples):.1f})")
 
 
+# 2026-12-20: one bad and one good sample per core-tenet rule of Tools/lint_rules.toml. A rule whose pattern stops
+# matching, or starts matching good code, fails here. The real file is used with the tenet caps set to 0, so one match fails.
+TENET_SAMPLES = {
+    "rule1_virtual": ("struct A\n{\n\tvirtual void F();\n};\n", "struct A\n{\n\tvoid F();\n};\n"),
+    "rule1_inheritance": ("struct alignas(16) A : B\n{\n};\n", "enum class Mode : u8\n{\n\tA,\n};\nstruct A\n{\n\tB m_B;\n};\n"),
+    "rule1_shared_ptr": ("std::shared_ptr<int> g_Value;\n", "std::unique_ptr<int> g_Value;\n"),
+    "rule2_raw_threads": ("void F()\n{\n\tstd::thread worker(Run);\n}\n", "void F()\n{\n\tjobs::Submit(Run);\n\tconst u32 count = std::thread::hardware_concurrency();\n}\n"),
+    "rule2_raw_threads#sdl": ("void F()\n{\n\tSDL_CreateThread(Run, \"n\", nullptr);\n}\n", "void F()\n{\n\tjobs::Submit(Run);\n}\n"),
+    "rule10_sfinae": ("template <typename T, typename = std::enable_if_t<true>>\nvoid F(T);\n", "template <typename T>\nvoid F(T);\n"),
+    "rule12_untracked_todo": ("// TODO make this faster\nvoid F();\n", "// TODO(PERF-12) make this faster\n// TODO: explain this PERF-12\nvoid F();\n"),
+    "rule12_disabled_code": ("#if 0\nvoid F();\n#endif\n", "#if 1\nvoid F();\n#endif\n"),
+    "rule12_sleep": ("void F()\n{\n\tSDL_Delay(5);\n}\n", "void F()\n{\n\tWaitOnEvent();\n}\n"),
+}
+
+
+def rule_folders(node):
+    """Every folder a lint_rules.toml names in a `dirs` or `scan_dirs` list, however deep in its tables."""
+    folders = []
+    if isinstance(node, dict):
+        for key, value in node.items():
+            folders += value if key in ("dirs", "scan_dirs") else rule_folders(value)
+    elif isinstance(node, list):
+        for value in node:
+            folders += rule_folders(value)
+    return folders
+
+
+def tenet_rule_expectations(engine):
+    """Each design rule fails on its bad sample and passes on its good one, over a synthetic tree with the repository's rules."""
+    rules_text = (ROOT / "Tools" / "lint_rules.toml").read_text(encoding="utf-8")
+    zeroed = re.sub(r'(id = "tenet[^"]*"\n(?:(?!\[\[)[^\n]*\n)*?)max_uses = \d+', r"\1max_uses = 0", rules_text)
+    results = []
+    with tempfile.TemporaryDirectory() as folder:
+        root = Path(folder)
+        (root / "Tools").mkdir()
+        (root / "Tools" / "lint_rules.toml").write_text(zeroed, encoding="utf-8")
+        for directory in rule_folders(tomllib.loads(zeroed)):
+            (root / directory).mkdir(parents=True, exist_ok=True)
+        for baseline in ("acronym_baseline.tsv", "function_length_baseline.tsv"):
+            (root / "Tools" / baseline).write_text("", encoding="utf-8")
+        sample = root / "Source" / "Sample.cpp"
+        for sample_name, (bad, good) in TENET_SAMPLES.items():
+            rule_id = sample_name.split("#")[0]  # "rule#variant": more than one bad sample for a rule
+            sample.write_text(bad, encoding="utf-8")
+            failing = run([engine, "--root", str(root), "--only", rule_id])
+            sample.write_text(good, encoding="utf-8")
+            passing = run([engine, "--root", str(root), "--only", rule_id])
+            results.append((f"{sample_name} fails on its bad sample and passes on its good one",
+                            (failing.returncode, "Sample.cpp" in failing.stdout, passing.returncode), (1, True, 0)))
+    return tuple(results)
+
+
 def main():
     parser = argparse.ArgumentParser(description="prismlab_lint and Tools/lint.py command-line tests")
     parser.add_argument("--timing", action="store_true", help="also print the median wall time of the engine and of the launcher")
@@ -192,7 +249,7 @@ def main():
         print(f"cli_tests: no prismlab_lint: {problem}")
         return 1
     failures = 0
-    for name, found, expected in (*repository_expectations(engine), *baseline_expectations(engine), *launcher_expectations()):
+    for name, found, expected in (*repository_expectations(engine), *baseline_expectations(engine), *tenet_rule_expectations(engine), *launcher_expectations()):
         if found != expected:
             print(f"cli_tests failed: {name}: {found!r}, expected {expected!r}")
             failures += 1

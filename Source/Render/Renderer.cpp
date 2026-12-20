@@ -127,8 +127,17 @@ namespace
 		// heap indices of the environment's specular cube and BRDF table (ForwardEnvironmentBindless.hlsl); unused without one
 		u32 m_SpecularCube = 0;
 		u32 m_BrdfTable = 0;
+		// The frame's view-projection, the same 16 floats as FrameConstants::m_ViewProjection (rows in the order the frame table
+		// stores them). In push constants the vertex shader reads it once per draw: Arm GPUs promote push constants and uniform
+		// buffers into registers, where the frame table's storage loads ran on every vertex (Arm GPU Best
+		// Practices Developer Guide, 10.8 "Uniforms").
+		f32 m_ViewProjection[16] = {};
 	};
-	static_assert(sizeof(BindlessPushConstants) == 48);
+	// 112 bytes: within render::PUSH_CONSTANT_BYTES (128, the minimum every Vulkan device guarantees)
+	static_assert(sizeof(BindlessPushConstants) == 112);
+	static_assert(sizeof(BindlessPushConstants) <= render::PUSH_CONSTANT_BYTES);
+	static_assert(offsetof(BindlessPushConstants, m_ViewProjection) == 48, "BindlessCommon.hlsli: after the six heap indices");
+	static_assert(sizeof(core::Mat4) == sizeof(BindlessPushConstants::m_ViewProjection));
 
 	// Creates the bindless forward pipeline when the device has the tier and the blobs exist; the compat pipeline stays the
 	// fallback. Not an error when it is unavailable.
@@ -1074,6 +1083,7 @@ namespace
 				push.m_BrdfTable = GetBindlessIndex(device, renderer.m_Environment.m_Textures.m_BrdfLut);
 			}
 
+			std::memcpy(push.m_ViewProjection, &frame.m_FrameConstants.m_ViewProjection, sizeof push.m_ViewProjection);
 			PushConstants(device, &push, sizeof push);
 		}
 		else

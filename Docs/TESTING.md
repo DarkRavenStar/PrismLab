@@ -75,7 +75,7 @@ Then, once per run:
 | Flag | Effect |
 |---|---|
 | `--fast` | one compiler (`msvc` on Windows, `linux-gcc` elsewhere), no Release build |
-| `--compilers a,b` / `all` | the presets to run; `ohos` is short for `ohos-arm64`; `all` is every preset in `Tools/toolchains.py` except the sanitizer ones |
+| `--compilers a,b` / `all` | the presets to run; `ohos` is short for `ohos-arm64`; `all` is every preset in `Tools/toolchains.py` except the sanitizer ones and `zig` (run it by name) |
 | `--config Release` | Release, for `msvc` only; every other preset has a Debug build and test preset only (default `Debug`) |
 | `--skip a,b` | skip steps by name: `configure`, `build`, `test`, `smoke`, `manifest` (per compiler) and `format`, `lint`, `tools`, `spirv`, `windows`, `sanitizers`, `tidy`, `release` (once per run; `release` is the extra `msvc-rel` row) |
 | `--tidy` | also run the clang-tidy step |

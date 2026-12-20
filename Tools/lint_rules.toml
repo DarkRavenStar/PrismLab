@@ -47,14 +47,21 @@ allowed = {}
 # Hot modules stay data-oriented and lock-free (Docs/CONTRIBUTING.md, "Hot modules"): no node-based or type-erased std containers,
 # no mutex. Test and benchmark folders are exempt (a benchmark compares against the std containers on purpose).
 # max_uses caps the cold sites that still use one (per file and name); caps never grow.
+# 2026-12-20: the rule covers all of Source/, not seven modules; the sites of the folders that were
+# outside it (Jobs, Editor, Material) are the caps below, counted on that day, and only go down.
 [hot_containers]
-dirs = ["Source/Render", "Source/Core", "Source/Graph", "Source/Scene", "Source/UI", "Source/Undo", "Source/Reflect"]
+dirs = ["Source"]
 suffixes = [".h", ".hpp", ".cpp", ".inl"]
-exempt_parts = ["Tests", "Bench"]
+exempt_parts = ["Tests", "Bench", "ThirdParty", "thirdparty"]
 banned = ["map", "multimap", "unordered_map", "set", "multiset", "unordered_set", "function", "shared_ptr", "mutex",
           "recursive_mutex", "shared_mutex", "shared_timed_mutex", "timed_mutex", "recursive_timed_mutex"]
 max_uses = [
-    { path = "Source/Core/StdAllocator.h", name = "unordered_map", count = 1, reason = "the allocator-aware alias itself" },
+    { path = "Source/Jobs/JobSystem.cpp", name = "mutex", count = 9, reason = "lane and sleep-state locks of the job system, taken only on the slow paths (queues are try-lock spin locks)" },
+    { path = "Source/Jobs/JobSystemTypes.h", name = "mutex", count = 5, reason = "the lane, sleep-state and wait-list lock members of the job system" },
+    { path = "Source/Editor/EditorHost.cpp", name = "mutex", count = 5, reason = "the file dialog and background-result hand-off from SDL callback threads, once per user action" },
+    { path = "Source/Material/DxcInProcess.cpp", name = "mutex", count = 3, reason = "one lock around the loaded DXC library, taken per shader compile" },
+    { path = "Source/Material/ShaderService.cpp", name = "mutex", count = 11, reason = "the shader service queue and cache lock, taken per shader request, not per frame" },
+    { path = "Source/Material/ShaderService.cpp", name = "shared_ptr", count = 3, reason = "shared cancel flag and shared blob between the caller and the compile job" },
 ]
 
 # [namespace.anonymous] in Docs/Style: a .cpp keeps its anonymous namespace outside the named one. Counted by the codeformat
@@ -101,8 +108,8 @@ suffixes = [".h", ".hpp", ".cpp", ".inl"]
 exempt_parts = ["Tests", "Bench", "ThirdParty", "thirdparty"]
 pattern = '\b(?:std::(?:unordered_map|unordered_multimap|unordered_set|unordered_multiset|map|multimap|set|multiset|list|forward_list)|(?:core::)?StdUnorderedMap)\s*<'
 message = "node-based std container in production Source/: use core::FlatMap, core::Array, or std::vector"
-# 1 existing use: Source/Core/StdAllocator.h defines the StdUnorderedMap alias itself (matching [hot_containers]).
-max_uses = 1
+# 2026-12-20: 0 uses; the StdUnorderedMap alias was removed, its one test spells the type.
+max_uses = 0
 
 [[regex_rules]]
 id = "no_using_declarations"
@@ -274,7 +281,7 @@ exempt_parts = ["ThirdParty", "thirdparty", "Tests", "Bench", "Allocator", "Memo
 pattern = '(?:^|[^\w:.>])(?:malloc|calloc|realloc|free)\s*\(|(?:^|[^\w])new\s+[A-Za-z_:]|(?:^|[^\w])delete\s*(?:\[\]\s*)?[A-Za-z_(]'
 message = "raw heap call: take the memory from an allocator or a scratch arena (named lifetime)"
 code_only = true
-max_uses = 8
+max_uses = 7
 
 # design rule, no hidden global state: a mutable namespace-scope or static variable.
 [[regex_rules]]
@@ -300,3 +307,90 @@ pattern = 'for\s*\([^;{}]*;\s*\w+\s*<\s*([\w.]+(?:\(\))?)\s*;[^{};]*\)\s*\{\s*\n
 message = "nested loops over the same bound: O(n^2) needs a written defence"
 code_only = true
 max_uses = 18
+
+# 2026-12-20: lint rules for the design rule over all of
+# Source/, each with today's count as a cap that only goes down. design rule (locks) is [hot_containers] above, now over all of Source/.
+# Every rule has a bad sample and a good sample in Tools/Lint/Tests/cli_tests.py, so a rule that stops matching fails a test.
+
+[[regex_rules]]
+id = "rule1_virtual"
+description = "design rule (design around data): no virtual functions in Source/; the 45 left are the IDocument interface of the editor"
+dirs = ["Source"]
+suffixes = [".h", ".hpp", ".cpp", ".inl"]
+exempt_parts = ["Tests", "Bench", "ThirdParty", "thirdparty"]
+pattern = '\bvirtual\b'
+message = "virtual in Source/: use a table of data and free functions"
+max_uses = 45
+
+[[regex_rules]]
+id = "rule1_inheritance"
+description = "design rule: no class or struct derives from a base in Source/; the 3 left implement IDocument"
+dirs = ["Source"]
+suffixes = [".h", ".hpp", ".cpp", ".inl"]
+exempt_parts = ["Tests", "Bench", "ThirdParty", "thirdparty"]
+# A class or struct head at the start of a line with a base list: `struct A : B`, `class A final : public B`. enum class X : u8 starts with enum, so it is not matched.
+pattern = '(?:^|\n)[ \t]*(?:template\s*<[^>\n]*>\s*)?(?:class|struct)\s+(?:alignas\s*\([^)]*\)\s+|\[\[[^\]]*\]\]\s+)*\w+(?:\s+final)?\s*:\s*(?:public|private|protected|virtual|:{0,2}[A-Za-z_][\w:]*(?:<[^{};]*>)?\s*(?:,|\{|\n))'
+message = "base class in Source/: compose data instead of deriving"
+max_uses = 3
+
+[[regex_rules]]
+id = "rule1_shared_ptr"
+description = "design rule: no shared ownership in Source/ (ownership is a handle or an arena); 7 left in ShaderService.cpp"
+dirs = ["Source"]
+suffixes = [".h", ".hpp", ".cpp", ".inl"]
+exempt_parts = ["Tests", "Bench", "ThirdParty", "thirdparty"]
+pattern = '\bstd::(?:shared_ptr|make_shared|weak_ptr|enable_shared_from_this)\b'
+message = "shared ownership in Source/: use a handle, an arena or one owner"
+max_uses = 7
+
+[[regex_rules]]
+id = "rule2_raw_threads"
+description = "design rule (parallel work): threads are made by Source/Jobs and Source/Platform only (std::thread::hardware_concurrency is a query, not a thread)"
+dirs = ["Source"]
+suffixes = [".h", ".hpp", ".cpp", ".inl"]
+exempt_parts = ["Tests", "Bench", "ThirdParty", "thirdparty", "Jobs", "Platform"]
+pattern = '\bstd::(?:thread|jthread)\b(?!\s*::\s*(?:id|hardware_concurrency)\b)|\bstd::async\b|\b(?:CreateThread|_beginthreadex|pthread_create|SDL_CreateThread(?:WithProperties)?)\s*\('
+message = "thread made outside Source/Jobs and Source/Platform: submit a job"
+max_uses = 0
+
+[[regex_rules]]
+id = "rule10_sfinae"
+description = "design rule (simple): no SFINAE helpers in Source/ (a concept, an overload or a plain function does it)"
+dirs = ["Source"]
+suffixes = [".h", ".hpp", ".cpp", ".inl"]
+exempt_parts = ["Tests", "Bench", "ThirdParty", "thirdparty"]
+pattern = '\b(?:std::)?(?:enable_if(?:_t)?|void_t|declval|is_detected|conjunction(?:_v)?|disjunction(?:_v)?|negation(?:_v)?)\b'
+message = "SFINAE helper in Source/: use a concept or an overload"
+max_uses = 0
+
+[[regex_rules]]
+id = "rule12_untracked_todo"
+description = "design rule (no hacks): TODO, HACK, FIXME, XXX and 'workaround' name a task id (ABC-12) on the same line"
+dirs = ["Source"]
+suffixes = [".h", ".hpp", ".cpp", ".inl", ".hlsl", ".hlsli"]
+exempt_parts = ["ThirdParty", "thirdparty"]
+pattern = '\b(?:TODO|HACK|FIXME|XXX|todo|fixme)\b(?![^\n]*\b[A-Z]{2,}[A-Z0-9]*-\d+)|\b[Ww]orkaround\b(?![^\n]*\b[A-Z]{2,}[A-Z0-9]*-\d+)'
+message = "TODO, HACK, FIXME or workaround without a task id (for example PERF-12): name the task"
+code_only = false
+max_uses = 0
+
+[[regex_rules]]
+id = "rule12_disabled_code"
+description = "design rule: no #if 0 blocks of dead code in Source/ (git keeps history)"
+dirs = ["Source"]
+suffixes = [".h", ".hpp", ".cpp", ".inl"]
+exempt_parts = ["ThirdParty", "thirdparty"]
+pattern = '(?:^|\n)[ \t]*#[ \t]*if[ \t]+(?:0\b|\(0\)|false\b)'
+message = "#if 0 in Source/: delete the dead code"
+code_only = false
+max_uses = 0
+
+[[regex_rules]]
+id = "rule12_sleep"
+description = "design rule: no sleeping to wait for something in Source/ outside tests and Source/Platform (frame limiter); two left (EditorHost.cpp background loop, ShaderService.cpp)"
+dirs = ["Source"]
+suffixes = [".h", ".hpp", ".cpp", ".inl"]
+exempt_parts = ["Tests", "Bench", "ThirdParty", "thirdparty", "Platform"]
+pattern = '\b(?:sleep_for|sleep_until|usleep|nanosleep|SDL_Delay|SDL_DelayNS|SDL_DelayPrecise)\b|\bSleep\s*\('
+message = "sleep outside tests and Source/Platform: wait on an event or a counter"
+max_uses = 2

@@ -996,6 +996,116 @@ namespace
 		rg::DestroyModelViewer(viewer);
 	}
 
+	// The packed HDR target (ModelViewer.h VIEWER_PACKED_HDR_FORMAT, the tile-GPU choice): the bloom scene of CheckHDRBloom drawn
+	// into RG11B10F looks like the RGBA16F picture after tone mapping (its 5 to 6 mantissa bits cost at most a few 8-bit levels),
+	// and the light above 1 still blooms. Skipped where the device cannot blend into the format.
+	void CheckPackedHDRTarget(rg::Device& device, const char* shaderDirectory, jobs::JobSystem& jobSystem)
+	{
+		std::printf("Model viewer packed HDR target\n");
+
+		if (!device.m_Capabilities.m_SupportsRg11b10fColor)
+		{
+			std::printf("  skipped: the device cannot blend into RG11B10F\n");
+			g_HasSkippedSection = true;
+
+			return;
+		}
+
+		constexpr u32 SIZE = 128;
+		constexpr f32 DISTANCE_SCALE = 3.0f; // as CheckHDRBloom: the sphere covers about a third of the picture
+		constexpr f32 EMITTER_RADIUS = 20.0f;
+		constexpr f32 RING_INNER = EMITTER_RADIUS + 6.0f;
+		constexpr f32 RING_OUTER = EMITTER_RADIUS + 14.0f;
+		constexpr f64 MIN_GLOW_LEVELS = 3.0;
+		constexpr f32 BRIGHT_EMISSION = 80.0f;
+		// The packed format's rounding after exposure, bloom and tone mapping, in 8-bit levels. Measured 2026-12-20 on an
+		// RTX 4070 (Vulkan, Direct3D 12 and SDL GPU alike): bloom off identical; bloom on mean 1.262, worst 6, 3.08 % of the
+		// pixels over 4 levels, the rounding of the bloom chain's levels adding up in the halo. The bounds keep headroom over
+		// that and fail on a wrong format or a broken chain (a lost halo is tens of levels).
+		constexpr f64 MAX_MEAN_LEVELS = 2.0;
+		constexpr u32 MAX_WORST_LEVELS = 8;
+		constexpr u32 PACKED_THRESHOLD = 4; // levels a pixel may differ by and still count as the same
+		constexpr f64 MAX_BAD_FRACTION = 0.05;
+		const rg::ViewerHDRFormat requests[2] = { rg::ViewerHDRFormat::RGBA16F, rg::ViewerHDRFormat::RG11B10F };
+		const rg::TextureFormat expected[2] = { rg::VIEWER_HDR_FORMAT, rg::VIEWER_PACKED_HDR_FORMAT };
+		std::vector<u8> sharp[2];
+		std::vector<u8> glowing[2];
+
+		for (u32 i = 0; i < 2; ++i)
+		{
+			rg::ModelViewer viewer;
+
+			if (!rg::CreateModelViewer(viewer, device, SIZE, SIZE, shaderDirectory, core::HeapAllocator(), requests[i]))
+			{
+				ReportCreationFailure(device, shaderDirectory);
+
+				return;
+			}
+
+			Check(viewer.m_HdrFormat == expected[i], "the viewer draws into the format asked for");
+			viewer.m_IsTextureCompressionEnabled = false;
+			rg::ShadowSettings shadow;
+			shadow.m_IsEnabled = false;
+			rg::ViewerCamera view;
+			view.m_DistanceScale = DISTANCE_SCALE;
+			rg::ViewerBloomSettings bloom;
+			bloom.m_IsEnabled = false;
+			rg::ViewerSetBloom(viewer, bloom);
+			Check
+			(
+				rg::ViewerSetEnvironment(viewer, MakeDarkEnvironment()) &&
+					rg::ViewerSetShadowSettings(viewer, shadow),
+				"viewer prepared"
+			);
+
+			rg::ViewerClearLights(viewer);
+			Check
+			(
+				rg::ViewerSetModel(viewer, MakeEmitterModel(BRIGHT_EMISSION), &jobSystem) &&
+					rg::ViewerRender(viewer, view, &sharp[i]) &&
+					sharp[i].size() == size_t{ SIZE } * SIZE * 4,
+				"renders with bloom off"
+			);
+
+			bloom.m_IsEnabled = true;
+			rg::ViewerSetBloom(viewer, bloom);
+			Check(rg::ViewerRender(viewer, view, &glowing[i]), "renders with bloom on");
+			rg::DestroyModelViewer(viewer);
+		}
+
+		if (sharp[1].size() != sharp[0].size() || glowing[1].size() != glowing[0].size())
+		{
+			return;
+		}
+
+		for (u32 b = 0; b < 2; ++b)
+		{
+			const std::vector<u8>& wide = b == 0 ? sharp[0] : glowing[0];
+			const std::vector<u8>& packed = b == 0 ? sharp[1] : glowing[1];
+			const rg::gputest::PictureDifference difference = rg::gputest::ComparePictures(wide, packed, PACKED_THRESHOLD);
+			std::printf
+			(
+				"  bloom %s, RG11B10F against RGBA16F: mean %.3f, worst %u, %.4f %% over %u levels\n",
+				b == 0 ? "off" : "on",
+				difference.m_Mean,
+				difference.m_MaxDifference,
+				difference.m_BadFraction * 100.0,
+				PACKED_THRESHOLD
+			);
+
+			Check
+			(
+				difference.m_Mean <= MAX_MEAN_LEVELS && difference.m_MaxDifference <= MAX_WORST_LEVELS &&
+					difference.m_BadFraction <= MAX_BAD_FRACTION,
+				"the packed target gives the same picture within its rounding"
+			);
+		}
+
+		const f64 ringOff = MeanRedInRing(sharp[1], SIZE, RING_INNER, RING_OUTER);
+		const f64 ringOn = MeanRedInRing(glowing[1], SIZE, RING_INNER, RING_OUTER);
+		Check(ringOn > ringOff + MIN_GLOW_LEVELS, "light above 1 in the packed target still blooms");
+	}
+
 	void CheckResizedViewer(rg::Device& device, const char* shaderDirectory, jobs::JobSystem& jobSystem)
 	{
 		std::printf("Model viewer resize\n");
@@ -1457,6 +1567,7 @@ int main(int argc, char** argv)
 		CheckInstancedViewer(device, shaderDirectory, jobSystem);
 		CheckResizedViewer(device, shaderDirectory, jobSystem);
 		CheckHDRBloom(device, shaderDirectory, jobSystem);
+		CheckPackedHDRTarget(device, shaderDirectory, jobSystem);
 		CheckResizedMaterialPreview(device, shaderDirectory, jobSystem);
 		Check(rg::gputest::HasNoValidationMessages(device), "no validation messages from the model viewer");
 
