@@ -37,6 +37,7 @@ only), linux-gcc, linux-clang (WSL).
 """
 
 import importlib.util
+import ntpath
 import os
 import re
 import shlex
@@ -245,10 +246,16 @@ def wsl_distro(needs):
 
 
 def wsl_path(path):
-    drive, rest = os.path.splitdrive(str(path))
-    if not (len(drive) == 2 and drive[1] == ":"):  # a UNC share or a relative path has no /mnt/<drive> form
+    drive, rest = ntpath.splitdrive(str(path))  # ntpath, so a Windows path is read the same on any host
+    has_rooted_path = rest.startswith(("\\", "/"))  # C:foo is relative to the current folder of that drive: no /mnt form
+    if not (len(drive) == 2 and drive[1] == ":" and has_rooted_path):  # a UNC share or a relative path has no /mnt/<drive> form
         raise ValueError(f"{path} has no drive letter, so it has no /mnt path for WSL")
     return "/mnt/" + drive[0].lower() + rest.replace("\\", "/")
+
+
+def version_order(path):
+    """A sort key that puts ohos10 after ohos9: the numbers of the path compared as numbers, not as text."""
+    return [int(part) if part.isdigit() else part for part in re.split(r"(\d+)", str(path))]
 
 
 def find_ohos():
@@ -258,8 +265,12 @@ def find_ohos():
     # A new SDK or command-line-tools version is found by its folder pattern, newest name first, without an edit here.
     sdks = [
         os.environ.get("OHOS_SDK_NATIVE"),
-        *sorted(tooling.glob("ohos*/windows/native"), reverse=True),
-        *sorted(tooling.glob("ohos*/command-line-tools*/command-line-tools/sdk/default/openharmony/native"), reverse=True),
+        *sorted(tooling.glob("ohos*/windows/native"), key=version_order, reverse=True),
+        *sorted(
+            tooling.glob("ohos*/command-line-tools*/command-line-tools/sdk/default/openharmony/native"),
+            key=version_order,
+            reverse=True,
+        ),
     ]
     sdk = next((Path(p) for p in sdks if p and (Path(p) / "build" / "cmake" / "ohos.toolchain.cmake").exists()), None)
     return sdk
@@ -506,6 +517,12 @@ def selftest():
         failures.append("a UNC path has no WSL path and must raise ValueError")
     except ValueError:
         pass
+    try:
+        wsl_path("C:foo")
+        failures.append("a drive-relative path has no WSL path and must raise ValueError")
+    except ValueError:
+        pass
+    expect("ohos10 sorts after ohos9", sorted(["ohos9/x", "ohos10/x"], key=version_order), ["ohos9/x", "ohos10/x"])
     with tempfile.TemporaryDirectory() as folder:
         built, target = Path(folder) / "built", Path(folder) / "target"
         built.write_bytes(b"tool")

@@ -173,6 +173,49 @@ namespace prismlint
 
 			return end == std::string_view::npos ? code.size() : end;
 		}
+
+		enum class ConditionalDirective : u8
+		{
+			NONE,
+			OPEN, // #if, #ifdef, #ifndef
+			LATER_BRANCH, // #elif, #elifdef, #elifndef, #else
+			CLOSE, // #endif
+		};
+
+		// How the directive line starting at `lineStart` (its '#' after blanks, see DirectiveEnd) steers a conditional.
+		ConditionalDirective ClassifyDirective(std::string_view code, std::size_t lineStart, std::size_t directiveEnd)
+		{
+			std::size_t i = code.find('#', lineStart) + 1;
+
+			while (i < directiveEnd && (code[i] == ' ' || code[i] == '\t'))
+			{
+				++i;
+			}
+
+			std::size_t wordEnd = i;
+
+			for (; wordEnd < directiveEnd; ++wordEnd)
+			{
+				if (!IsIdentifierStart(static_cast<u8>(code[wordEnd])))
+				{
+					break;
+				}
+			}
+
+			const std::string_view word = code.substr(i, wordEnd - i);
+
+			if (word == "if" || word == "ifdef" || word == "ifndef")
+			{
+				return ConditionalDirective::OPEN;
+			}
+
+			if (word == "else" || word == "elif" || word == "elifdef" || word == "elifndef")
+			{
+				return ConditionalDirective::LATER_BRANCH;
+			}
+
+			return word == "endif" ? ConditionalDirective::CLOSE : ConditionalDirective::NONE;
+		}
 	} // namespace
 
 	u32 SourceFile::LineOf(std::size_t offset) const
@@ -267,10 +310,72 @@ namespace prismlint
 		}
 
 		file.m_Stripped = StripPreprocessor(file.m_Code);
+		CollectStructure(file);
+	}
+
+	void CollectStructure(SourceFile& file)
+	{
 		file.m_Structure.clear();
 		file.m_Braces.clear();
 		simdscan::CollectPositions(file.m_Stripped, STRUCTURE_BYTES, file.m_Structure);
 		simdscan::CollectPositions(file.m_Stripped, BRACE_BYTES, file.m_Braces);
+	}
+
+	std::string KeepFirstConditionalBranches(const SourceFile& file, std::size_t from, std::size_t to)
+	{
+		const std::string_view code = file.m_Code;
+		std::string reduced;
+		std::vector<bool> inLaterBranch; // one entry per open conditional
+		std::size_t blankedLevels = 0; // entries of inLaterBranch that are true
+		const std::size_t firstNewline = code.find('\n', from);
+		std::size_t lineStart = firstNewline == std::string_view::npos ? to : firstNewline + 1;
+
+		const std::size_t rangeEnd = std::min(to, code.size());
+
+		while (lineStart < rangeEnd)
+		{
+			const std::size_t directiveEnd = DirectiveEnd(code, lineStart);
+			const std::size_t newline = code.find('\n', directiveEnd != std::string_view::npos ? directiveEnd : lineStart);
+			const std::size_t lineEnd = newline == std::string_view::npos ? code.size() : newline;
+
+			if (directiveEnd == std::string_view::npos)
+			{
+				if (blankedLevels > 0)
+				{
+					if (reduced.empty())
+					{
+						reduced = file.m_Stripped;
+					}
+
+					Blank(reduced, lineStart, lineEnd);
+				}
+			}
+			else
+			{
+				const ConditionalDirective directive = ClassifyDirective(code, lineStart, directiveEnd);
+				const bool hasOpenConditional = !inLaterBranch.empty();
+				const bool isInLaterBranch = hasOpenConditional ? inLaterBranch.back() : false;
+
+				if (directive == ConditionalDirective::OPEN)
+				{
+					inLaterBranch.push_back(false);
+				}
+				else if (directive == ConditionalDirective::LATER_BRANCH && hasOpenConditional && !isInLaterBranch)
+				{
+					inLaterBranch.back() = true;
+					++blankedLevels;
+				}
+				else if (directive == ConditionalDirective::CLOSE && hasOpenConditional)
+				{
+					blankedLevels -= isInLaterBranch ? 1 : 0;
+					inLaterBranch.pop_back();
+				}
+			}
+
+			lineStart = lineEnd + 1;
+		}
+
+		return reduced;
 	}
 
 	std::size_t MatchingBrace(const SourceFile& file, std::size_t open, std::size_t stop)

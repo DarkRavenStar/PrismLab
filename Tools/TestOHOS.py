@@ -166,5 +166,94 @@ class OHOSPackTests(unittest.TestCase):
         self.check_pack("x86_64")
 
 
+def try_make_link(link, target):
+    """A real link (a junction on Windows) for a test, or a skip where the host does not allow one."""
+    try:
+        return ohos.make_sdk_link(link, target)
+    except OSError as error:
+        raise unittest.SkipTest(f"links are not allowed here: {error}")
+
+
+class OHOSSdkLinkTests(unittest.TestCase):
+    def test_a_link_made_here_is_removed_without_touching_its_target(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            target, link = root / "sdk", root / "work" / "20"
+            touch(target / "native" / "file.txt", "kept")
+            link.parent.mkdir()
+            self.assertTrue(try_make_link(link, target))
+            self.assertTrue((link / "native" / "file.txt").is_file())
+            ohos.remove_sdk_link(link)
+            self.assertFalse(os.path.lexists(link))
+            self.assertEqual((target / "native" / "file.txt").read_text(encoding="utf-8"), "kept")
+
+    def test_a_folder_that_was_there_is_left_alone(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            existing = root / "20"
+            existing.mkdir()
+            self.assertFalse(ohos.make_sdk_link(existing, root))
+            self.assertTrue(existing.is_dir())
+
+    def test_a_dangling_link_that_was_there_is_left_alone_not_a_crash(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            missing, link = root / "moved-sdk", root / "20"
+            try:
+                os.symlink(missing, link, target_is_directory=True)
+            except OSError as error:
+                self.skipTest(f"symbolic links are not allowed here: {error}")
+            self.assertFalse(link.exists())  # the old test of this: it says "not there", then creating the link would crash
+            self.assertFalse(ohos.make_sdk_link(link, root))
+            self.assertTrue(os.path.lexists(link))
+
+
+class PreviewCacheDestinationTests(unittest.TestCase):
+    def make_inputs(self, root):
+        shaders = root / "shaders"
+        touch(shaders / "a.spv")
+        tool = root / "tool" / "prismlab_preview_cache"
+        touch(tool, "x")
+        return shaders, tool
+
+    def fake_run(self, command, **keywords):
+        touch(Path(command[1]) / "cache.bin")
+        return mock.Mock(returncode=0)
+
+    def test_a_destination_that_holds_the_shaders_is_refused(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            shaders, tool = self.make_inputs(root)
+            with self.assertRaises(SystemExit):
+                preview_cache.generate(shaders, shaders, tool)
+            self.assertTrue((shaders / "a.spv").is_file())
+
+    def test_a_destination_that_is_a_link_loses_only_the_link(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            shaders, tool = self.make_inputs(root)
+            elsewhere = root / "elsewhere"
+            touch(elsewhere / "precious.txt", "keep")
+            destination = root / "cache"
+            try_make_link(destination, elsewhere)
+            with mock.patch.object(preview_cache.subprocess, "run", side_effect=self.fake_run):
+                preview_cache.generate(shaders, destination, tool)
+            self.assertEqual((elsewhere / "precious.txt").read_text(encoding="utf-8"), "keep")
+            self.assertFalse((elsewhere / "cache.bin").exists())
+            self.assertTrue((destination / "cache.bin").is_file())
+            self.assertFalse(preview_cache.is_link(destination))
+
+    def test_a_plain_destination_is_emptied_and_filled(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            shaders, tool = self.make_inputs(root)
+            destination = root / "cache"
+            touch(destination / "old.bin")
+            with mock.patch.object(preview_cache.subprocess, "run", side_effect=self.fake_run):
+                preview_cache.generate(shaders, destination, tool)
+            self.assertFalse((destination / "old.bin").exists())
+            self.assertTrue((destination / "cache.bin").is_file())
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -70,8 +70,13 @@ def collect_headings(path):
         match = HEADING_PATTERN.match(line)
         if match:
             slug = heading_slug(match.group(2))
-            slugs.add(slug if slug not in seen else f"{slug}-{seen[slug]}")
-            seen[slug] = seen.get(slug, 0) + 1
+            count = seen.get(slug, 0)
+            unique = slug if count == 0 else f"{slug}-{count}"
+            while unique in slugs:  # "## Part 1" already took part-1: the next repeat of "Part" goes on to part-2, as on GitHub
+                count += 1
+                unique = f"{slug}-{count}"
+            slugs.add(unique)
+            seen[slug] = count + 1
     return slugs
 
 
@@ -175,7 +180,11 @@ def selftest():
         problems = []
         for target in ("with%20space.md", "with%20space.md#part-1", "with%20space.md#part-2", "missing%20file.md"):
             check_link(guide, 1, "t", target, problems)
+        (root / "numbered.md").write_text("## Part\n\n## Part\n\n## Part 1\n\n## Part\n", encoding="utf-8")
+        numbered = collect_headings(root / "numbered.md")
     failures = []
+    if numbered != {"part", "part-1", "part-1-1", "part-2"}:
+        failures.append(f"a repeat never reuses a slug that a heading already has: {sorted(numbered)}")
     if headings != {"title", "part", "part-1"}:
         failures.append(f"a repeated heading is numbered like GitHub does: {sorted(headings)}")
     if len(problems) != 2 or "part-2" not in problems[0] or "missing%20file.md" not in problems[1]:

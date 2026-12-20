@@ -1,7 +1,8 @@
 // Zed project settings (overrides user settings in this folder). The language server is clangd, which reads .clangd and the
 // compile_commands.json at the repository root (run the task "prismlab: generate compile_commands.json"; no build/ folder needed).
-// Formatting: clangd applies .clang-format on save. The full pipeline (clang-format, then codeformat) is the task
-// "prismlab: format current file", because Tools/Format.py edits files in place and has no stdin mode for Zed's external formatter.
+// Formatting: on save Zed's external formatter runs Tools/bin/codeformat (built by Tools/Format.py or the first check) in its stdin
+// mode: clang-format first, then codeformat with the .codeformat file above the file, the same pipeline as Tools/Format.py and the
+// format step of Tools/Check.py. clang-format must be on PATH. clangd still gives diagnostics and completion.
 {
     "lsp": {
         "clangd": {
@@ -25,7 +26,16 @@
             "language_servers": [
                 "clangd"
             ],
-            "formatter": "language_server",
+            "formatter": {
+                "external": {
+                    "command": "Tools/bin/codeformat",
+                    "arguments": [
+                        "--clang-format",
+                        "--stdin",
+                        "--assume-filename={buffer_path}"
+                    ]
+                }
+            },
             "format_on_save": "on",
             "tab_size": 4,
             "hard_tabs": true
@@ -34,7 +44,16 @@
             "language_servers": [
                 "clangd"
             ],
-            "formatter": "language_server",
+            "formatter": {
+                "external": {
+                    "command": "Tools/bin/codeformat",
+                    "arguments": [
+                        "--clang-format",
+                        "--stdin",
+                        "--assume-filename={buffer_path}"
+                    ]
+                }
+            },
             "format_on_save": "on",
             "tab_size": 4,
             "hard_tabs": true

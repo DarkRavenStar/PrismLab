@@ -574,6 +574,24 @@ TEST_CASE("control nesting")
 	CHECK(NestingOf("int t[] = { 1, 2 };\nFoo f{ 3 };\nreturn Foo{ 4 };") == Depth{ 0, 0 });
 	CHECK(NestingOf("if constexpr (A) { if (b) [[likely]] { } }") == Depth{ 2, 1 });
 	CHECK(NestingOf("// if (a) {\nconst char* s = \"for (;;) {\";") == Depth{ 0, 0 });
+
+	// #if ... #else: the branches are alternatives, only the first is walked (each opens one brace the shared tail closes)
+	CHECK
+	(
+		NestingOf("if (a)\n{\n#if X\n\tfor (;;)\n\t{\n#else\n\twhile (b)\n\t{\n#endif\n\t\tif (c)\n\t\t{\n\t\t}\n\t}\n}") ==
+		Depth{ 3, 11 }
+	);
+
+	CHECK(NestingOf("if (a)\n{\n#if X\n\tfor (;;)\n\t{\n\t}\n#endif\n}") == Depth{ 2, 5 });
+	CHECK
+	(
+		NestingOf("if (a)\n{\n#if X\n#if Y\n\tfor (;;)\n\t{\n#else\n\twhile (b)\n\t{\n#endif\n#else\n\tif (c)\n\t{\n#endif\n"
+				  "\t\tif (d)\n\t\t{\n\t\t}\n\t}\n}") == Depth{ 3, 16 }
+	);
+
+	CHECK(NestingOf("#if X\nfor (;;)\n{\n#elif Y\nwhile (b)\n{\n#else\nif (c)\n{\n#endif\n\tif (d) { }\n}") == Depth{ 2, 11 });
+	// a deeper later branch is not counted
+	CHECK(NestingOf("#if X\nif (a) { }\n#else\nif (a) { if (b) { if (c) { } } }\n#endif") == Depth{ 1, 2 });
 	CHECK(prismlint::IsControlHead("case f ? 1 : 2: if (b)"));
 	CHECK(prismlint::IsControlHead("else"));
 	CHECK_FALSE(prismlint::IsControlHead("std::vector<int> v"));

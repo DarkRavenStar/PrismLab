@@ -68,6 +68,14 @@ namespace prismlint
 	// Fills m_Code and m_Newlines from m_Text, and when `needsStructure` also m_Stripped, m_Structure and m_Braces.
 	void PrepareSource(SourceFile& file, bool needsStructure);
 
+	// Fills m_Structure and m_Braces from m_Stripped.
+	void CollectStructure(SourceFile& file);
+
+	// A copy of m_Stripped in which, between the lines after offset `from` and `to`, the code of every #elif and #else branch
+	// is blanked (line breaks kept), so the text holds the first branch of each conditional, nested ones included. Empty when
+	// the range has no such code, meaning m_Stripped itself stands.
+	std::string KeepFirstConditionalBranches(const SourceFile& file, std::size_t from, std::size_t to);
+
 	// Offset of the brace closing the '{' at `open`, counting only braces before `stop`; stop - 1 when it never closes.
 	// Port of matching_close over the brace offsets.
 	std::size_t MatchingBrace(const SourceFile& file, std::size_t open, std::size_t stop);

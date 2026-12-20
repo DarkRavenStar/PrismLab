@@ -676,8 +676,24 @@ namespace prismlint
 
 	Nesting ControlNesting(const SourceFile& file, const FunctionDefinition& function)
 	{
-		NestingWalker walker(file, function.m_Open);
-		walker.Walk(function.m_Open + 1, function.m_Close, 0);
+		// The two branches of an #if ... #else are alternatives, not one sequence: walk the first branch only.
+		SourceFile firstBranches;
+		firstBranches.m_Stripped = KeepFirstConditionalBranches(file, function.m_Open, function.m_Close);
+
+		if (firstBranches.m_Stripped.empty())
+		{
+			NestingWalker walker(file, function.m_Open);
+			walker.Walk(function.m_Open + 1, function.m_Close, 0);
+
+			return walker.m_Deepest;
+		}
+
+		firstBranches.m_Newlines = file.m_Newlines;
+		CollectStructure(firstBranches);
+		// With one branch per conditional the braces may pair up differently than in the scan of all branches.
+		const std::size_t close = MatchingBrace(firstBranches, function.m_Open, firstBranches.m_Stripped.size());
+		NestingWalker walker(firstBranches, function.m_Open);
+		walker.Walk(function.m_Open + 1, close, 0);
 
 		return walker.m_Deepest;
 	}

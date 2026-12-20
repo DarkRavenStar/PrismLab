@@ -288,6 +288,25 @@ def find_one(folder, name):
     return path
 
 
+def make_sdk_link(link, target):
+    """Makes `link` point at `target`; True when this call made it. A link that was there before (a dangling one too) is
+    somebody's: it stays, and False comes back."""
+    if os.path.lexists(link):
+        return False
+    if os.name == "nt":
+        import _winapi
+
+        _winapi.CreateJunction(str(target), str(link))
+    else:
+        link.symlink_to(target, target_is_directory=True)
+    return True
+
+
+def remove_sdk_link(link):
+    """Removes a link made by make_sdk_link, never what it points at."""
+    os.rmdir(link) if os.name == "nt" else link.unlink()
+
+
 def pack(build, shaders, sdk, work, panel=None, preview_cache_tool=None, abi=None):
     """Makes the unsigned app package from SDL's project template and the built editor; returns its path."""
     deveco = required_path("PRISMLAB_DEVECO")
@@ -369,14 +388,6 @@ def pack(build, shaders, sdk, work, panel=None, preview_cache_tool=None, abi=Non
     base = work / "sdk"
     base.mkdir(exist_ok=True)
     link = base / api
-    is_link_made_here = not link.exists()  # a link that was there before this run is somebody's: it stays
-    if is_link_made_here:
-        if os.name == "nt":
-            import _winapi
-
-            _winapi.CreateJunction(str(sdk.parent), str(link))
-        else:
-            link.symlink_to(sdk.parent, target_is_directory=True)
     environment = dict(os.environ, OHOS_BASE_SDK_HOME=str(base), NODE_HOME=str(deveco / "Tools/node"), JAVA_HOME=str(deveco / "jbr"))
     environment.pop("DEVECO_SDK_HOME", None)
     environment["PATH"] = os.pathsep.join([str(deveco / "Tools/node"), str(deveco / "jbr/bin"), environment["PATH"]])
@@ -390,7 +401,9 @@ def pack(build, shaders, sdk, work, panel=None, preview_cache_tool=None, abi=Non
         "product=default",
         "--no-daemon",
     ]
+    is_link_made_here = False
     try:
+        is_link_made_here = make_sdk_link(link, sdk.parent)
         result = subprocess.run(
             command,
             cwd=project,
@@ -403,7 +416,7 @@ def pack(build, shaders, sdk, work, panel=None, preview_cache_tool=None, abi=Non
         )
     finally:
         if is_link_made_here:
-            os.rmdir(link) if os.name == "nt" else link.unlink()
+            remove_sdk_link(link)
     hap = next(project.rglob("*-unsigned.hap"), None)
     if result.returncode or not hap:
         print("\n".join((result.stdout + result.stderr).splitlines()[-40:]))

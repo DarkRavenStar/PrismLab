@@ -34,6 +34,7 @@ import shutil
 import subprocess
 import sys
 import time
+import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -448,6 +449,13 @@ def build_apk(abi, found, render_app=False, shaders=None, preview_cache_tool=Non
     if code != 0 or not apk.exists():
         gradle_failed(out, f"gradle-{abi}.log")
     print(f"APK built: {apk} ({apk.stat().st_size // 1024} KiB)")
+    # Android 15 devices with 16 KB pages refuse a library whose segments are aligned to 4 KB: say so now, not on a device.
+    try:
+        alignment_problems, _ = tool_common.load_tool("CheckElfAlignment").check_apk(apk)
+    except (zipfile.BadZipFile, OSError) as error:
+        alignment_problems = [f"{apk.name} could not be read as an APK ({error})"]
+    for problem in alignment_problems:
+        print(f"warning: not aligned for 16 KB pages: {problem} (link with -Wl,-z,max-page-size=16384 or use NDK r28 or newer)")
     return apk
 
 
@@ -735,7 +743,7 @@ def render_app_run(found, serial, name, arguments, timeout=RENDER_TIMEOUT_SECOND
     if code != 0:
         return None, "output cleanup failed: " + out.strip()
     command = f"{arguments} --stdout-file {INTERNAL_DIR}/{name}.txt"
-    code, out = adb(found, serial, "shell", "am", "start", "-n", f"{PACKAGE}/{ACTIVITY}", "--es", "args", f"'{command}'")
+    code, out = adb(found, serial, "shell", "am", "start", "-n", f"{PACKAGE}/{ACTIVITY}", "--es", "args", device_shell_quoted(command))
     if code != 0 or "Error" in out:
         return None, "launch failed: " + out.strip()
     deadline = time.time() + timeout

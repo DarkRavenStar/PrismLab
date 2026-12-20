@@ -90,8 +90,9 @@ Put machine-specific values (a gdb path, a different clangd) in your user settin
 
 ### Formatting in Zed
 
-Saving a C++ file formats it through clangd, which applies `.clang-format` only.
-The full pipeline (clang-format, then codeformat) is the task `prismlab: format current file`; run `prismlab: format all (check)` before you commit.
+Saving a C++ file formats it with `Tools/bin/codeformat` in its stdin mode, which runs clang-format first and then codeformat, the pipeline of `Tools/Format.py`.
+The program is built the first time you run `Tools/Format.py` or `Tools/Check.py`; until then Zed reports that it cannot start the formatter, and the task `prismlab: format current file` does the same job.
+Run `prismlab: format all (check)` before you commit.
 
 ## Visual Studio
 

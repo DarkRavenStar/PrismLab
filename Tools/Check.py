@@ -306,9 +306,8 @@ def test_step_result(preset, info, out, code, require):
             f"{preset} test: {len(skipped)} skipped ({len(gpu)} gpu): " + ", ".join(skipped[:12]) + (" ..." if len(skipped) > 12 else "")
         )
         if gpu:
-            text.append(
-                f"{preset} test: {len(gpu)} GPU test(s) skipped: {gpu_skip_reason(tool_common.load_tool('CompileShaders').find_dxc(None) is not None)}"
-            )
+            has_dxc = tool_common.load_tool("CompileShaders").find_dxc(None) is not None
+            text.append(f"{preset} test: {len(gpu)} GPU test(s) skipped: {gpu_skip_reason(has_dxc)}")
         if gpu and "gpu" in require:
             code, cell = code or 1, "FAIL"
             text.append(
@@ -872,7 +871,14 @@ def lint_step():
         code += result.returncode != 0
     # the caps of lint_rules.toml only shrink (compared with the merge base with main; Tools/CheckLintCaps.py).
     # every ThirdParty folder has a row in Docs/THIRD_PARTY_NOTICES.md (Tools/CheckNotices.py).
-    for script in ("CheckLintCaps.py", "CheckNotices.py", "CheckTestTrailer.py", "CheckIncludeCaps.py", "CheckNatvisCoverage.py"):
+    for script in (
+        "CheckLintCaps.py",
+        "CheckElfAlignment.py",
+        "CheckNotices.py",
+        "CheckTestTrailer.py",
+        "CheckIncludeCaps.py",
+        "CheckNatvisCoverage.py",
+    ):
         result = run_limited([sys.executable, "-I", str(ROOT / "Tools" / script), "--selftest"])
         output += result.stdout + result.stderr
         code += result.returncode != 0

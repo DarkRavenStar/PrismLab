@@ -196,6 +196,7 @@ class Stats:
         self.quoted = 0
         self.shadowed = []  # (file, include path, the file that would be found instead)
         self.mixed_eol = []
+        self.non_utf8 = []  # files that could not be read as UTF-8: never checked, so --check must not pass over them
 
     def merge_counts(self, other):
         self.quoted += other.quoted
@@ -363,6 +364,7 @@ def run_tree(root, only, apply, verbose=True):
                 before = handle.read()
         except UnicodeDecodeError:  # one file in another encoding must not abort the check of the others
             print(f"IncludeOrder: {rel}: not UTF-8, skipped", file=sys.stderr)
+            stats.non_utf8.append(rel)
             continue
         file_stats = Stats()
         after = process(before, rel, root, file_stats)
@@ -394,7 +396,7 @@ def exit_code(stats, flags):
     is_check = "--check" in flags
     if is_check and stats.files_changed:
         return 1
-    return 1 if stats.mixed_eol and (is_check or "--apply" in flags) else 0
+    return 1 if (stats.mixed_eol or stats.non_utf8) and (is_check or "--apply" in flags) else 0
 
 
 def clang_format_categories(root):
@@ -493,6 +495,11 @@ def selftest():
         for flags, wanted_code in ((["--check"], 1), (["--apply"], 1), (["--dry-run"], 0), ([], 0)):
             if exit_code(mixed_stats, flags) != wanted_code:
                 failures.append(f"mixed line endings: exit code of {flags} is not {wanted_code}")
+        unreadable_stats = Stats()
+        unreadable_stats.non_utf8.append("b.h")
+        for flags, wanted_code in ((["--check"], 1), (["--dry-run"], 0)):
+            if exit_code(unreadable_stats, flags) != wanted_code:
+                failures.append(f"a file that is not UTF-8: exit code of {flags} is not {wanted_code}")
         no_include_stats = Stats()
         process("int a;\r\nint b;\n", "a.h", root, no_include_stats)
         if no_include_stats.mixed_eol:

@@ -73,8 +73,10 @@ def code_lines(text, name):
     CMake file a `#` line. A banned name that is only mentioned in a comment is no violation."""
     if name.endswith((".cmake", ".txt")):
         return ["" if line.lstrip().startswith("#") else line for line in text.splitlines()]
-    text = re.sub(r"/\*.*?\*/", lambda found: re.sub(r"[^\n]", " ", found.group(0)), text, flags=re.DOTALL)
-    return ["" if line.lstrip().startswith("//") else line for line in text.splitlines()]
+    # One left-to-right pass, so a `/*` inside a `//` comment does not start a block comment that eats real code below it.
+    comment = re.compile(r"//[^\n]*|/\*.*?\*/", flags=re.DOTALL)
+    text = comment.sub(lambda found: re.sub(r"[^\n]", " ", found.group(0)), text)
+    return [line if line.strip() else "" for line in text.splitlines()]
 
 
 def check(root, files=None):
@@ -120,13 +122,17 @@ def selftest():
         )
         (fixture / "Source" / "block.cpp").write_text(f"/* {FORBIDDEN} was here\n   and {FORBIDDEN} there */\nint x;\n", encoding="utf-8")
         (fixture / "Source" / "same_line.cpp").write_text(f"/* {FORBIDDEN} */ void J() {{ {FORBIDDEN}(); }}\n", encoding="utf-8")
+        (fixture / "Source" / "slash_star.cpp").write_text(
+            f"// paths: Source/*\nvoid K() {{ {FORBIDDEN}(); }}\n/* a comment */\n", encoding="utf-8"
+        )
         (fixture / "Source" / "Part.cmake").write_text(f"# {FORBIDDEN}\n{FORBIDDEN}()\n", encoding="utf-8")
         found = check(fixture, ["Source/bad.cpp", "Source/allowed.cpp", "Source/note.cpp", "Source/listed.cpp", "Source/block.cpp"])
         if len(found) != 1 or not found[0].startswith("Source/bad.cpp:1:"):
             print("selftest failed:", found)
             return 1
-        found = check(fixture, ["Source/same_line.cpp", "Source/Part.cmake"])
-        if [problem.split(" ")[0] for problem in found] != ["Source/same_line.cpp:1:", "Source/Part.cmake:2:"]:
+        found = check(fixture, ["Source/same_line.cpp", "Source/Part.cmake", "Source/slash_star.cpp"])
+        wanted = ["Source/same_line.cpp:1:", "Source/Part.cmake:2:", "Source/slash_star.cpp:2:"]  # a `/*` in a `//` line hides nothing
+        if [problem.split(" ")[0] for problem in found] != wanted:
             print("selftest failed (a comment next to code, a CMake comment):", found)
             return 1
         (fixture / "Tools" / "IntegrationRules" / "u.toml").write_text(
