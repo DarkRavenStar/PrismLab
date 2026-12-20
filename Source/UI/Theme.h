@@ -42,6 +42,9 @@ namespace ui
 		STATUS_WARNING,
 		STATUS_OK,
 		OVERLAY_BACKGROUND, // minimap, zoom buttons, status pill
+		SCROLLBAR_HOVERED,
+		SCROLLBAR_ACTIVE,
+		TABLE_ROW_ALTERNATE,
 		COUNT,
 	};
 

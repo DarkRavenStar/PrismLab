@@ -203,3 +203,22 @@ TEST_CASE("SocketValueToInteger cuts to the i32 range and maps NaN to zero")
 	CHECK(ui::SocketValueToInteger(-std::numeric_limits<f32>::infinity()) == -2147483647 - 1);
 	CHECK(ui::SocketValueToInteger(std::numeric_limits<f32>::quiet_NaN()) == 0);
 }
+
+TEST_CASE("UiZoomAtCursorIgnoresNonFiniteSteps")
+{
+	ui::View view;
+	view.m_Zoom = 2.0f;
+	view.m_Pan = { .x = 30.0f, .y = -10.0f };
+
+	constexpr f32 INFINITE_STEPS = std::numeric_limits<f32>::infinity();
+	constexpr f32 NOT_A_NUMBER = std::numeric_limits<f32>::quiet_NaN();
+	const f32 nonFiniteSteps[] = { NOT_A_NUMBER, INFINITE_STEPS, -INFINITE_STEPS };
+
+	for (const f32 steps : nonFiniteSteps)
+	{
+		const ui::View zoomed = ui::ZoomAtCursor(view, {}, { .x = 10.0f, .y = 10.0f }, steps);
+		CHECK(IsNear(zoomed.m_Zoom, 2.0f));
+		CHECK(IsNear(zoomed.m_Pan.x, 30.0f));
+		CHECK(IsNear(zoomed.m_Pan.y, -10.0f));
+	}
+}

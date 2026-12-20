@@ -1,6 +1,7 @@
 // Source/UI/Tests/RectOverlapGridTests.cpp
 // RectOverlapGrid: overlap answers equal a test against every added rectangle; reset, clamping and the full grid.
 
+#include <limits>
 #include <memory>
 
 #include "doctest/doctest.h"
@@ -99,4 +100,19 @@ TEST_CASE("RectOverlapGrid reset forgets every rectangle and a full grid refuses
 	}
 
 	CHECK_FALSE(ui::AddRectToGrid(*grid, GRID_AREA));
+}
+
+TEST_CASE("RectOverlapGrid files a non-finite rectangle without an undefined cast")
+{
+	constexpr f32 NOT_A_NUMBER = std::numeric_limits<f32>::quiet_NaN();
+	auto grid = std::make_unique<ui::RectOverlapGrid>();
+	ui::InitializeRectOverlapGrid(*grid, GRID_AREA);
+
+	REQUIRE(ui::AddRectToGrid(*grid, MakeTestRect(NOT_A_NUMBER, NOT_A_NUMBER, 10.0f, 10.0f)));
+	// a NaN rectangle overlaps nothing, as DoRectsOverlap says
+	CHECK_FALSE(ui::DoesRectOverlapGrid(*grid, GRID_AREA));
+	CHECK_FALSE(ui::DoesRectOverlapGrid(*grid, MakeTestRect(NOT_A_NUMBER, 0.0f, 10.0f, 10.0f)));
+
+	REQUIRE(ui::AddRectToGrid(*grid, MakeTestRect(100.0f, 100.0f, 50.0f, 50.0f)));
+	CHECK(ui::DoesRectOverlapGrid(*grid, MakeTestRect(140.0f, 140.0f, 50.0f, 50.0f)));
 }

@@ -173,6 +173,110 @@ namespace
 
 		return ui::ContainsPoint(ui::MakeRect(frame.m_Position, { .x = frame.m_Size.x, .y = ui::FRAME_HEADER_HEIGHT }), world);
 	}
+
+	// Records which node owns each socket.
+	void AssignSocketOwners(ui::CanvasState& state, const ui::GraphView& graph)
+	{
+		const u32 nodeCount = static_cast<u32>(graph.m_Nodes.size());
+		const u32 socketCount = static_cast<u32>(graph.m_Sockets.size());
+
+		for (u32 i = 0; i < nodeCount; ++i)
+		{
+			const ui::NodeRow& node = graph.m_Nodes[i];
+			const u32 nodeSocketCount = static_cast<u32>(node.m_OutputCount) + node.m_InputCount;
+
+			for (u32 socketOffset = 0; socketOffset < nodeSocketCount; ++socketOffset)
+			{
+				const u32 socket = node.m_FirstSocket + socketOffset;
+
+				if (socket >= socketCount)
+				{
+					break;
+				}
+
+				state.m_SocketOwnerNodes[socket] = i;
+			}
+		}
+	}
+
+	// Marks the linked sockets and records the link that feeds each input.
+	void MarkLinkedSockets(ui::CanvasState& state, const ui::GraphView& graph)
+	{
+		const u32 linkCount = static_cast<u32>(graph.m_Links.size());
+
+		for (u32 linkIndex = 0; linkIndex < linkCount; ++linkIndex)
+		{
+			const ui::LinkRow& link = graph.m_Links[linkIndex];
+
+			if (!ui::HasOwnedEnds(state, link))
+			{
+				continue;
+			}
+
+			state.m_IsSocketLinked[link.m_FromSocket] = 1;
+			state.m_IsSocketLinked[link.m_ToSocket] = 1;
+			state.m_SocketInputLinks[link.m_ToSocket] = linkIndex;
+		}
+	}
+
+	// Writes the world position of every socket of `node`, whose card occupies `nodeRect`.
+	void PlaceNodeSockets(ui::CanvasState& state, const ui::GraphView& graph, const ui::NodeRow& node, const ui::Rect& nodeRect)
+	{
+		const u32 socketCount = static_cast<u32>(graph.m_Sockets.size());
+		const u32 nodeSocketCount = static_cast<u32>(node.m_OutputCount) + node.m_InputCount;
+		u32 rowOffset = 0; // card rows above the socket
+
+		for (u32 socketOffset = 0; socketOffset < nodeSocketCount; ++socketOffset)
+		{
+			const u32 socket = node.m_FirstSocket + socketOffset;
+
+			if (socket >= socketCount)
+			{
+				break;
+			}
+
+			core::Vec2 position;
+
+			if (node.m_Flags & ui::NODE_REROUTE)
+			{
+				position = ui::RectCenter(nodeRect);
+			}
+			else if (node.m_Flags & ui::NODE_COLLAPSED)
+			{
+				const bool isOutput = socketOffset < node.m_OutputCount;
+				position =
+				{
+					.x = isOutput ? nodeRect.max.x : nodeRect.min.x,
+					.y = nodeRect.min.y + ui::NODE_HEADER_HEIGHT * 0.5f,
+				};
+			}
+			else
+			{
+				const bool isOutput = socketOffset < node.m_OutputCount;
+				const f32 y = nodeRect.min.y + ui::NODE_HEADER_HEIGHT + ui::NODE_PADDING +
+					(static_cast<f32>(rowOffset) + 0.5f) * ui::NODE_ROW_HEIGHT;
+				position = { .x = isOutput ? nodeRect.max.x : nodeRect.min.x, .y = y };
+				rowOffset += ui::SocketRowCount(graph.m_Sockets[socket], isOutput, state.m_IsSocketLinked[socket] != 0);
+			}
+
+			state.m_SocketPositions[socket] = position;
+		}
+	}
+
+	bool DoesCurveCrossNodeRect(const ui::Bezier& curve, const ui::Rect& nodeRect)
+	{
+		const ui::Rect curveBounds = ui::BezierBounds(curve);
+		const bool doBoundsOverlap = ui::DoRectsOverlap(curveBounds, nodeRect);
+
+		if (!doBoundsOverlap)
+		{
+			return false;
+		}
+
+		const bool doesCurveCross = ui::DoesBezierCrossRect(curve, nodeRect, INSERT_CURVE_SEGMENTS);
+
+		return doesCurveCross;
+	}
 } // namespace
 
 namespace ui
@@ -342,92 +446,6 @@ namespace ui
 		}
 
 		return height;
-	}
-
-	// Records which node owns each socket.
-	static void AssignSocketOwners(CanvasState& state, const GraphView& graph)
-	{
-		const u32 nodeCount = static_cast<u32>(graph.m_Nodes.size());
-		const u32 socketCount = static_cast<u32>(graph.m_Sockets.size());
-
-		for (u32 i = 0; i < nodeCount; ++i)
-		{
-			const NodeRow& node = graph.m_Nodes[i];
-			const u32 nodeSocketCount = static_cast<u32>(node.m_OutputCount) + node.m_InputCount;
-
-			for (u32 socketOffset = 0; socketOffset < nodeSocketCount; ++socketOffset)
-			{
-				const u32 socket = node.m_FirstSocket + socketOffset;
-
-				if (socket >= socketCount)
-				{
-					break;
-				}
-
-				state.m_SocketOwnerNodes[socket] = i;
-			}
-		}
-	}
-
-	// Marks the linked sockets and records the link that feeds each input.
-	static void MarkLinkedSockets(CanvasState& state, const GraphView& graph)
-	{
-		const u32 linkCount = static_cast<u32>(graph.m_Links.size());
-
-		for (u32 linkIndex = 0; linkIndex < linkCount; ++linkIndex)
-		{
-			const LinkRow& link = graph.m_Links[linkIndex];
-
-			if (!HasOwnedEnds(state, link))
-			{
-				continue;
-			}
-
-			state.m_IsSocketLinked[link.m_FromSocket] = 1;
-			state.m_IsSocketLinked[link.m_ToSocket] = 1;
-			state.m_SocketInputLinks[link.m_ToSocket] = linkIndex;
-		}
-	}
-
-	// Writes the world position of every socket of `node`, whose card occupies `nodeRect`.
-	static void PlaceNodeSockets(CanvasState& state, const GraphView& graph, const NodeRow& node, const Rect& nodeRect)
-	{
-		const u32 socketCount = static_cast<u32>(graph.m_Sockets.size());
-		const u32 nodeSocketCount = static_cast<u32>(node.m_OutputCount) + node.m_InputCount;
-		u32 rowOffset = 0; // card rows above the socket
-
-		for (u32 socketOffset = 0; socketOffset < nodeSocketCount; ++socketOffset)
-		{
-			const u32 socket = node.m_FirstSocket + socketOffset;
-
-			if (socket >= socketCount)
-			{
-				break;
-			}
-
-			core::Vec2 position;
-
-			if (node.m_Flags & NODE_REROUTE)
-			{
-				position = RectCenter(nodeRect);
-			}
-			else if (node.m_Flags & NODE_COLLAPSED)
-			{
-				const bool isOutput = socketOffset < node.m_OutputCount;
-				position = { .x = isOutput ? nodeRect.max.x : nodeRect.min.x,
-					.y = nodeRect.min.y + NODE_HEADER_HEIGHT * 0.5f };
-			}
-			else
-			{
-				const bool isOutput = socketOffset < node.m_OutputCount;
-				const f32 y =
-					nodeRect.min.y + NODE_HEADER_HEIGHT + NODE_PADDING + (static_cast<f32>(rowOffset) + 0.5f) * NODE_ROW_HEIGHT;
-				position = { .x = isOutput ? nodeRect.max.x : nodeRect.min.x, .y = y };
-				rowOffset += SocketRowCount(graph.m_Sockets[socket], isOutput, state.m_IsSocketLinked[socket] != 0);
-			}
-
-			state.m_SocketPositions[socket] = position;
-		}
 	}
 
 	void ComputeLayout(CanvasState& state, const GraphView& graph)
@@ -693,21 +711,6 @@ namespace ui
 		}
 
 		return INVALID_INDEX;
-	}
-
-	static bool DoesCurveCrossNodeRect(const Bezier& curve, const Rect& nodeRect)
-	{
-		const Rect curveBounds = BezierBounds(curve);
-		const bool doBoundsOverlap = DoRectsOverlap(curveBounds, nodeRect);
-
-		if (!doBoundsOverlap)
-		{
-			return false;
-		}
-
-		const bool doesCurveCross = DoesBezierCrossRect(curve, nodeRect, INSERT_CURVE_SEGMENTS);
-
-		return doesCurveCross;
 	}
 
 	LinkInsert FindLinkInsert(

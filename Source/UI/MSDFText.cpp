@@ -5,6 +5,7 @@
 #include "UI/MSDFText.h"
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstring>
 
@@ -22,6 +23,7 @@ namespace
 	constexpr f32 BYTE_MAX = 255.0f;
 	constexpr f32 MIN_ALPHA = 1.0e-6f;
 	constexpr f32 MIN_SOFTNESS = 1.0e-6f;
+	constexpr size_t ATLAS_CHANNEL_COUNT = 4; // RGBA8 texels of MSDFAtlas::m_Pixels
 
 	f32 Median(f32 a, f32 b, f32 c)
 	{
@@ -60,16 +62,10 @@ namespace
 		return static_cast<size_t>((key * KERNING_HASH_MULTIPLIER) >> (KERNING_HASH_WORD_BITS - tableBits));
 	}
 
+	// The smallest number of bits whose power of two holds `capacity` slots (capacity >= 1).
 	u32 KerningTableBits(size_t capacity)
 	{
-		u32 bits = 0;
-
-		while ((size_t{ 1 } << bits) < capacity)
-		{
-			++bits;
-		}
-
-		return bits;
+		return static_cast<u32>(std::bit_width(capacity - 1));
 	}
 
 	// Kerning by binary search over the sorted pairs: atlases without a built lookup (filled by hand).
@@ -274,13 +270,9 @@ namespace ui
 		{
 			const u16 index = atlas.m_ByteGlyphIndex[codepoint];
 
-			if (index == NO_GLYPH_INDEX)
-			{
-				return nullptr;
-			}
-
-			// a same-size edit of m_Glyphs (codepoints changed in place) must not return another glyph: check the hit, else search
-			if (index < atlas.m_Glyphs.size() && atlas.m_Glyphs[index].m_Codepoint == codepoint)
+			// a same-size edit of m_Glyphs (codepoints changed in place) must neither return another glyph nor hide a new one:
+			// check the hit, else search (a code point the atlas lacks is a miss in the search too)
+			if (index != NO_GLYPH_INDEX && index < atlas.m_Glyphs.size() && atlas.m_Glyphs[index].m_Codepoint == codepoint)
 			{
 				return &atlas.m_Glyphs[index];
 			}
@@ -500,12 +492,27 @@ namespace ui
 
 	void SampleAtlas(const ui::MSDFAtlas& atlas, f32 u, f32 v, f32 rgb[3])
 	{
+		// An empty or short pixel array has nothing to sample (the clamp below needs at least one texel), and a non-finite
+		// coordinate has no texel: both read as black, outside every glyph.
+		const size_t texelCount = static_cast<size_t>(atlas.m_Width) * atlas.m_Height;
 		const f32 x = u * static_cast<f32>(atlas.m_Width) - HALF;
 		const f32 y = v * static_cast<f32>(atlas.m_Height) - HALF;
-		const f32 baseX = std::floor(x);
-		const f32 baseY = std::floor(y);
-		const f32 fractionX = x - baseX;
-		const f32 fractionY = y - baseY;
+
+		const bool isCoordinateFinite = std::isfinite(x) && std::isfinite(y);
+		const bool hasTexels = texelCount != 0 && atlas.m_Pixels.size() >= texelCount * ATLAS_CHANNEL_COUNT;
+
+		if (!hasTexels || !isCoordinateFinite)
+		{
+			rgb[0] = rgb[1] = rgb[2] = 0.0f;
+
+			return;
+		}
+
+		// a far-out coordinate would overflow the i32 cast; one texel past the edge clamps to the same edge texel
+		const f32 baseX = std::floor(std::clamp(x, -1.0f, static_cast<f32>(atlas.m_Width)));
+		const f32 baseY = std::floor(std::clamp(y, -1.0f, static_cast<f32>(atlas.m_Height)));
+		const f32 fractionX = std::clamp(x, -1.0f, static_cast<f32>(atlas.m_Width)) - baseX;
+		const f32 fractionY = std::clamp(y, -1.0f, static_cast<f32>(atlas.m_Height)) - baseY;
 		const i32 maxX = static_cast<i32>(atlas.m_Width) - 1;
 		const i32 maxY = static_cast<i32>(atlas.m_Height) - 1;
 		rgb[0] = rgb[1] = rgb[2] = 0.0f;
@@ -599,7 +606,11 @@ namespace ui
 			const f32 quadWidth = bottomRight.x - topLeft.x;
 			const f32 quadHeight = bottomRight.y - topLeft.y;
 
-			if (quadWidth <= 0.0f || quadHeight <= 0.0f)
+			// a NaN or infinite corner has no pixel range: quadWidth <= 0 is false for NaN, so it is tested here
+			const bool isFiniteQuad =
+				std::isfinite(topLeft.x) && std::isfinite(topLeft.y) && std::isfinite(quadWidth) && std::isfinite(quadHeight);
+
+			if (!isFiniteQuad || quadWidth <= 0.0f || quadHeight <= 0.0f)
 			{
 				continue;
 			}
@@ -613,11 +624,21 @@ namespace ui
 								  static_cast<f32>((topLeft.m_Color >> 16) & 0xff) / BYTE_MAX,
 								  static_cast<f32>((topLeft.m_Color >> 24) & 0xff) / BYTE_MAX };
 
-			const i32 firstX = std::max(static_cast<i32>(std::ceil(topLeft.x - HALF)), 0);
-			const i32 lastX = std::min(static_cast<i32>(std::ceil(bottomRight.x - HALF)) - 1, static_cast<i32>(width) - 1);
+			// clamped as floats first: a corner far off the target must not overflow the i32 cast
+			const f32 maxCoordinate = static_cast<f32>(std::max(width, height));
+			const i32 firstX = std::max(static_cast<i32>(std::ceil(std::clamp(topLeft.x - HALF, -1.0f, maxCoordinate))), 0);
+			const i32 lastX = std::min
+			(
+				static_cast<i32>(std::ceil(std::clamp(bottomRight.x - HALF, -1.0f, maxCoordinate))) - 1,
+				static_cast<i32>(width) - 1
+			);
 
-			const i32 firstY = std::max(static_cast<i32>(std::ceil(topLeft.y - HALF)), 0);
-			const i32 lastY = std::min(static_cast<i32>(std::ceil(bottomRight.y - HALF)) - 1, static_cast<i32>(height) - 1);
+			const i32 firstY = std::max(static_cast<i32>(std::ceil(std::clamp(topLeft.y - HALF, -1.0f, maxCoordinate))), 0);
+			const i32 lastY = std::min
+			(
+				static_cast<i32>(std::ceil(std::clamp(bottomRight.y - HALF, -1.0f, maxCoordinate))) - 1,
+				static_cast<i32>(height) - 1
+			);
 
 			for (i32 y = firstY; y <= lastY; ++y)
 			{

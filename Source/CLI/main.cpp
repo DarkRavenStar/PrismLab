@@ -5,6 +5,7 @@
 //   prismlab_cli --import-mtlx <in.mtlx> [--material <name>] [--export-mtlx <out.mtlx>] [--hlsl <out.hlsl>]
 //       Reads a MaterialX file (open_pbr_surface, standard_surface, gltf_pbr), prints what could not be mapped, compiles the
 //       result and optionally writes it back as MaterialX (a conversion to open_pbr_surface) and/or the HLSL text.
+//       The conversion is written even when the material does not compile (the exit code is then 1).
 //   prismlab_cli --export-mtlx <out.mtlx> [--sample copper]
 //       Writes the built-in sample material as MaterialX.
 // Exit code: 0 success, 1 the operation failed (messages on stderr), 2 usage error.
@@ -123,8 +124,17 @@ namespace
 		return isOk;
 	}
 
-	// --import-mtlx: imports the file into `description`, compiles it and writes the HLSL when asked. False on failure.
-	static bool ImportAndCompile(
+	// How far --import-mtlx got. A description that imported but did not compile is still a description: --export-mtlx
+	// converts it, and the exit code is 1 all the same.
+	enum class ImportResult : u8
+	{
+		FAILED,
+		COMPILE_FAILED,
+		COMPILED,
+	};
+
+	// --import-mtlx: imports the file into `description`, compiles it and writes the HLSL when asked.
+	ImportResult ImportAndCompile(
 		const Arguments& arguments,
 		const material::NodeCatalog& catalogue,
 		material::MaterialDescription& description
@@ -136,7 +146,7 @@ namespace
 		{
 			std::fprintf(stderr, "error: cannot read %s\n", arguments.m_ImportPath);
 
-			return false;
+			return ImportResult::FAILED;
 		}
 
 		material::Report report;
@@ -147,7 +157,7 @@ namespace
 
 		if (!isImported)
 		{
-			return false;
+			return ImportResult::FAILED;
 		}
 
 		std::printf
@@ -166,21 +176,21 @@ namespace
 		if (!isCompiled)
 		{
 			// scripts and CI read the exit code: the header promises 1 for a failed operation
-			return false;
+			return ImportResult::COMPILE_FAILED;
 		}
 
 		if (arguments.m_HlslPath && !WriteFile(arguments.m_HlslPath, hlsl))
 		{
 			std::fprintf(stderr, "error: cannot write %s\n", arguments.m_HlslPath);
 
-			return false;
+			return ImportResult::FAILED;
 		}
 
-		return true;
+		return ImportResult::COMPILED;
 	}
 
 	// --export-mtlx: writes `description` as MaterialX. False on failure.
-	static bool ExportDescription(
+	bool ExportDescription(
 		const Arguments& arguments,
 		const material::NodeCatalog& catalogue,
 		const material::MaterialDescription& description
@@ -220,13 +230,18 @@ namespace
 		}
 
 		material::MaterialDescription description;
+		bool isCompileFailed = false;
 
 		if (arguments.m_ImportPath)
 		{
-			if (!ImportAndCompile(arguments, catalogue, description))
+			const ImportResult imported = ImportAndCompile(arguments, catalogue, description);
+
+			if (imported == ImportResult::FAILED)
 			{
 				return EXIT_FAILED;
 			}
+
+			isCompileFailed = imported == ImportResult::COMPILE_FAILED;
 		}
 		else
 		{
@@ -245,7 +260,7 @@ namespace
 			return EXIT_FAILED;
 		}
 
-		return EXIT_OK;
+		return isCompileFailed ? EXIT_FAILED : EXIT_OK;
 	}
 
 	// The report over every module this program links; the editor's own types are not among them.

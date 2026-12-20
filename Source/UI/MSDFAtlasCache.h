@@ -34,6 +34,10 @@ namespace ui
 	inline constexpr u32 ATLAS_CACHE_FORMAT_VERSION = 1;
 	// Bump when BuildMSDFAtlas gives different pixels or tables for the same font and settings (it is part of the content key).
 	inline constexpr u32 ATLAS_GENERATOR_REVISION = 1;
+	// Version of ThirdParty/msdfgen as major * 100 + minor (1.13, Docs/THIRD_PARTY_NOTICES.md): an upgrade changes the fields,
+	// so it changes the content key. Bump it with the library; the vendored copy has no version macro. The FreeType version
+	// comes from its header.
+	inline constexpr u32 ATLAS_MSDFGEN_VERSION = 113;
 	inline constexpr u32 ATLAS_CACHE_HEADER_BYTES = 56;
 	inline constexpr u32 ATLAS_CACHE_FOOTER_BYTES = sizeof(u64);
 

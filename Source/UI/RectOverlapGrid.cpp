@@ -23,7 +23,13 @@ namespace
 		const f32 cell = (position - areaStart) * cellsPerPixel;
 		const f32 lastCell = static_cast<f32>(ui::RECT_GRID_CELLS_PER_AXIS - 1);
 
-		return static_cast<u32>(std::clamp(cell, 0.0f, lastCell));
+		// `!(cell > 0)` is also true for NaN, so a non-finite coordinate files into the first cell, not an undefined cast.
+		if (!(cell > 0.0f))
+		{
+			return 0;
+		}
+
+		return static_cast<u32>(std::min(cell, lastCell));
 	}
 
 	CellRange CellsOf(const ui::RectOverlapGrid& grid, const ui::Rect& rect)

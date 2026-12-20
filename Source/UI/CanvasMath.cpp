@@ -64,6 +64,18 @@ namespace
 
 		return enter <= leave;
 	}
+
+	f32 DistanceSquaredToSegment(core::Vec2 p, core::Vec2 a, core::Vec2 b)
+	{
+		const core::Vec2 segment = b - a;
+		const f32 lengthSquared = segment.x * segment.x + segment.y * segment.y;
+		const f32 t = lengthSquared > 0.0f
+			? Clamp(((p.x - a.x) * segment.x + (p.y - a.y) * segment.y) / lengthSquared, 0.0f, 1.0f)
+			: 0.0f;
+		const core::Vec2 offset = p - (a + segment * t);
+
+		return offset.x * offset.x + offset.y * offset.y;
+	}
 } // namespace
 
 namespace ui
@@ -132,6 +144,12 @@ namespace ui
 
 	View ZoomAtCursor(const View& view, Vec2 origin, Vec2 cursor, f32 steps)
 	{
+		// A NaN or infinite wheel amount leaves the view as it is: std::min and std::max pass a NaN through.
+		if (!std::isfinite(steps))
+		{
+			return view;
+		}
+
 		const f32 newZoom = Clamp(view.m_Zoom * std::pow(ZOOM_STEP_FACTOR, steps), MIN_ZOOM, MAX_ZOOM);
 
 		const Vec2 anchor = ScreenToWorld(view, origin, cursor);
@@ -216,18 +234,6 @@ namespace ui
 				.y = std::max(std::max(c.p0.y, c.p1.y), std::max(c.p2.y, c.p3.y)),
 			},
 		};
-	}
-
-	static f32 DistanceSquaredToSegment(Vec2 p, Vec2 a, Vec2 b)
-	{
-		const Vec2 segment = b - a;
-		const f32 lengthSquared = segment.x * segment.x + segment.y * segment.y;
-		const f32 t = lengthSquared > 0.0f
-			? Clamp(((p.x - a.x) * segment.x + (p.y - a.y) * segment.y) / lengthSquared, 0.0f, 1.0f)
-			: 0.0f;
-		const Vec2 offset = p - (a + segment * t);
-
-		return offset.x * offset.x + offset.y * offset.y;
 	}
 
 	f32 DistanceToSegment(Vec2 p, Vec2 a, Vec2 b)

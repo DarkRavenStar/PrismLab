@@ -38,6 +38,10 @@ namespace
 	constexpr f32 CLICK_THRESHOLD_PIXELS = 4.0f;
 	constexpr f32 LINK_WIDTH = ui::CANVAS_LINK_WIDTH;
 	constexpr f32 LINK_HOVER_DISTANCE = 7.0f;
+	// Wheel steps one press of the zoom-in or zoom-out button applies, about the canvas centre.
+	constexpr f32 ZOOM_BUTTON_STEPS = 3.0f;
+	constexpr f32 PERCENT_PER_ZOOM = 100.0f;
+	constexpr size_t MAX_TOOLTIP_BYTES = 128;
 	// Extra reach of the link cells, in pixels: covers the rounding of the world to screen round trip, so a cell never misses a link the
 	// exact test would take.
 	constexpr f32 LINK_GRID_SLACK_PIXELS = 2.0f;
@@ -131,7 +135,7 @@ namespace
 			.min = core::Vec2{ FLT_MAX, FLT_MAX },
 			.max = core::Vec2{ -FLT_MAX, -FLT_MAX },
 		};
-		// type of the dragged link, NONE when no link is being dragged
+		// type of the dragged link, INVALID_INDEX when no link is being dragged
 		u32 m_DraggedLinkType = ui::INVALID_INDEX;
 		bool m_IsLinkFromOutput = true;
 		// below CANVAS_LOD_LOW_ZOOM: simplified cards and links (see Canvas.h)
@@ -237,9 +241,11 @@ namespace
 				backend = m_Fonts->m_MSDFMonospace;
 			}
 
-			return backend != nullptr && backend->m_BeginCallback != nullptr && backend->m_EndCallback != nullptr
-				? backend
-																												  : nullptr;
+			// LayOutText reads *backend->m_Atlas, so a backend without an atlas is no backend.
+			const bool isUsable = backend != nullptr && backend->m_Atlas != nullptr && backend->m_BeginCallback != nullptr &&
+				backend->m_EndCallback != nullptr;
+
+			return isUsable ? backend : nullptr;
 		}
 
 		// Draws the queued MSDF text (on top of everything drawn so far) and forgets its owners.
@@ -772,7 +778,7 @@ namespace
 	}
 
 	// A colour swatch inside the value field.
-	static void DrawColorValueField(const Painter& painter, ImVec2 topLeft, ImVec2 bottomRight, const ui::SocketRow& socket)
+	void DrawColorValueField(const Painter& painter, ImVec2 topLeft, ImVec2 bottomRight, const ui::SocketRow& socket)
 	{
 		const ImVec2 innerTopLeft(topLeft.x + painter.ToScreenLength(2.0f), topLeft.y + painter.ToScreenLength(2.0f));
 
@@ -796,7 +802,7 @@ namespace
 	}
 
 	// A checkbox with its On/Off label inside the value field.
-	static void DrawBoolValueField(const Painter& painter, ImVec2 topLeft, ImVec2 bottomRight, const ui::SocketRow& socket)
+	void DrawBoolValueField(const Painter& painter, ImVec2 topLeft, ImVec2 bottomRight, const ui::SocketRow& socket)
 	{
 		const f32 centerY = (topLeft.y + bottomRight.y) * 0.5f;
 		const f32 boxSize = (bottomRight.y - topLeft.y) * 0.62f;
@@ -846,7 +852,7 @@ namespace
 	}
 
 	// The component's name at the left, its value at the right.
-	static void DrawVectorValueField(
+	void DrawVectorValueField(
 		const Painter& painter,
 		ImVec2 topLeft,
 		ImVec2 bottomRight,
@@ -885,7 +891,7 @@ namespace
 	}
 
 	// A fill bar for values in 0..1 and the centred number.
-	static void DrawNumberValueField(
+	void DrawNumberValueField(
 		const Painter& painter,
 		ImVec2 topLeft,
 		ImVec2 bottomRight,
@@ -965,7 +971,7 @@ namespace
 	}
 
 	// A square thumbnail centred in the tile, one rectangle per sample.
-	static void DrawPreviewPixels(const Painter& painter, ImVec2 ia, ImVec2 ib, const ui::NodeRow& node)
+	void DrawPreviewPixels(const Painter& painter, ImVec2 ia, ImVec2 ib, const ui::NodeRow& node)
 	{
 		const f32 side = std::min(ib.x - ia.x, ib.y - ia.y);
 		const f32 x0 = (ia.x + ib.x) * 0.5f - side * 0.5f;
@@ -992,7 +998,7 @@ namespace
 	}
 
 	// A lit sphere of `baseColor`.
-	static void DrawPreviewSphere(const Painter& painter, ImVec2 ia, ImVec2 ib, u32 baseColor)
+	void DrawPreviewSphere(const Painter& painter, ImVec2 ia, ImVec2 ib, u32 baseColor)
 	{
 		const ImVec2 center((ia.x + ib.x) * 0.5f, (ia.y + ib.y) * 0.5f);
 		const f32 sphereRadius = (ib.y - ia.y) * 0.44f;
@@ -1024,7 +1030,7 @@ namespace
 	}
 
 	// A grid of hashed brightness cells of `baseColor`, stable per `seed`.
-	static void DrawPreviewNoise(const Painter& painter, ImVec2 ia, ImVec2 ib, u32 baseColor, u32 seed)
+	void DrawPreviewNoise(const Painter& painter, ImVec2 ia, ImVec2 ib, u32 baseColor, u32 seed)
 	{
 		constexpr u32 NOISE_COLUMN_COUNT = 16;
 		constexpr u32 NOISE_ROW_COUNT = 6;
@@ -1373,7 +1379,6 @@ namespace
 		return titleRight;
 	}
 
-	// The clipped title, struck through when the card is bypassed.
 	// The font a zoomed-out title is measured with (MeasureTitleBytes).
 	struct TitleMeasure
 	{
@@ -1459,6 +1464,7 @@ namespace
 		}
 	}
 
+	// The clipped title, struck through when the card is bypassed.
 	void DrawCardTitle(const Painter& painter, const CardLayout& card, const ui::NodeRow& node, f32 titleRight)
 	{
 		if (FontPixelSize(TITLE_FONT_SIZE, painter.m_Zoom) < ui::CANVAS_LOD_MIN_READABLE_PIXELS)
@@ -1923,15 +1929,10 @@ namespace
 	}
 
 	// The link's curve in screen space.
-	static ui::Bezier BuildScreenLinkCurve(const Painter& painter, const ui::CanvasState& canvasState, const ui::LinkRow& link)
+	// The curve of a link from the screen position `from` of an output to `to` of an input. The handles scale with the zoom,
+	// so the curve is built in screen space from screen endpoints; MakeLinkCurve's own handles are replaced.
+	ui::Bezier MakeScreenLinkCurve(const Painter& painter, core::Vec2 from, core::Vec2 to)
 	{
-		const core::Vec2 from =
-			ui::WorldToScreen(canvasState.m_View, painter.m_Origin, canvasState.m_SocketPositions[link.m_FromSocket]);
-
-		const core::Vec2 to =
-			ui::WorldToScreen(canvasState.m_View, painter.m_Origin, canvasState.m_SocketPositions[link.m_ToSocket]);
-
-		// Handles scale with the zoom, so the curve is built in screen space from screen endpoints.
 		ui::Bezier curve = ui::MakeLinkCurve(from, to);
 		const f32 handleLength = std::clamp
 		(
@@ -1946,8 +1947,19 @@ namespace
 		return curve;
 	}
 
+	ui::Bezier BuildScreenLinkCurve(const Painter& painter, const ui::CanvasState& canvasState, const ui::LinkRow& link)
+	{
+		const core::Vec2 from =
+			ui::WorldToScreen(canvasState.m_View, painter.m_Origin, canvasState.m_SocketPositions[link.m_FromSocket]);
+
+		const core::Vec2 to =
+			ui::WorldToScreen(canvasState.m_View, painter.m_Origin, canvasState.m_SocketPositions[link.m_ToSocket]);
+
+		return MakeScreenLinkCurve(painter, from, to);
+	}
+
 	// Strokes one visible link: the outline or shadow first, then the body.
-	static void StrokeLink(
+	void StrokeLink(
 		const Painter& painter,
 		const ui::CanvasState& canvasState,
 		const ui::Bezier& curve,
@@ -2133,16 +2145,7 @@ namespace
 		const core::Vec2 to =
 			ui::WorldToScreen(canvasState.m_View, painter.m_Origin, canvasState.m_SocketPositions[link.m_ToSocket]);
 
-		ui::Bezier curve = ui::MakeLinkCurve(from, to);
-		const f32 handle = std::clamp
-		(
-			std::fabs(to.x - from.x) * 0.5f,
-			ui::MIN_LINK_HANDLE_LENGTH * painter.m_Zoom,
-			ui::MAX_LINK_HANDLE_LENGTH * painter.m_Zoom
-		);
-
-		curve.p1 = { .x = from.x + handle, .y = from.y };
-		curve.p2 = { .x = to.x - handle, .y = to.y };
+		const ui::Bezier curve = MakeScreenLinkCurve(painter, from, to);
 
 		if (!ui::ContainsPoint(ui::ExpandRect(ui::BezierBounds(curve), bestDistance), mousePosition))
 		{
@@ -3538,7 +3541,7 @@ namespace
 				canvasState.m_View,
 				canvasState.m_ScreenOrigin,
 				canvasState.m_ScreenOrigin + canvasState.m_ScreenSize * 0.5f,
-				frame.m_IsOverZoomIn ? 3.0f : -3.0f
+				frame.m_IsOverZoomIn ? ZOOM_BUTTON_STEPS : -ZOOM_BUTTON_STEPS
 			);
 		}
 		else if (frame.m_IsOverFitButton)
@@ -4182,16 +4185,7 @@ namespace
 
 		const core::Vec2 outputEnd = painter.m_IsLinkFromOutput ? from : to;
 		const core::Vec2 inputEnd = painter.m_IsLinkFromOutput ? to : from;
-		ui::Bezier curve = ui::MakeLinkCurve(outputEnd, inputEnd);
-		const f32 handle = std::clamp
-		(
-			std::fabs(inputEnd.x - outputEnd.x) * 0.5f,
-			ui::MIN_LINK_HANDLE_LENGTH * painter.m_Zoom,
-			ui::MAX_LINK_HANDLE_LENGTH * painter.m_Zoom
-		);
-
-		curve.p1 = { .x = outputEnd.x + handle, .y = outputEnd.y };
-		curve.p2 = { .x = inputEnd.x - handle, .y = inputEnd.y };
+		const ui::Bezier curve = MakeScreenLinkCurve(painter, outputEnd, inputEnd);
 		const u32 color = ui::SocketColor(graphView.m_Sockets[canvasState.m_LinkSourceSocket].m_Type);
 
 		StrokeBezier(painter, curve, ui::WithAlpha(ui::PACKED_BLACK, 90), LINK_WIDTH * painter.m_Zoom + 3.0f);
@@ -4281,10 +4275,11 @@ namespace
 		);
 
 		ui::RectOverlapGrid gpuOwners;
+		// once for both paths: the GPU build input and the cards below read it
+		BeginDraggedLinkHighlight(frame, painter);
 
 		if (painter.IsGPU())
 		{
-			BeginDraggedLinkHighlight(frame, painter);
 			ui::CanvasGPUBuildInput input;
 			input.m_Origin = frame.m_State.m_ScreenOrigin;
 			input.m_ScreenSize = frame.m_State.m_ScreenSize;
@@ -4335,7 +4330,6 @@ namespace
 
 		DrawFrames(painter);
 		DrawLinks(painter, frame.m_State);
-		BeginDraggedLinkHighlight(frame, painter);
 		DrawNodeCards(frame, painter);
 		DrawLiveLink(frame, painter);
 		DrawSelectionBox(frame, painter);
@@ -4433,13 +4427,22 @@ namespace
 		{
 			ShowLinkTooltip(canvasState, graphView);
 		}
-		else if (frame.m_IsOverZoomIn)
+		else if (frame.m_IsOverZoomIn || frame.m_IsOverZoomOut)
 		{
-			ImGui::SetTooltip("Zoom in on the centre by three wheel steps (zoom range 10 to 250 percent).");
-		}
-		else if (frame.m_IsOverZoomOut)
-		{
-			ImGui::SetTooltip("Zoom out from the centre by three wheel steps (zoom range 10 to 250 percent).");
+			// The step count and the range come from the constants the zoom uses, so the text cannot drift from them.
+			char text[MAX_TOOLTIP_BYTES];
+			std::snprintf
+			(
+				text,
+				sizeof(text),
+				"Zoom %s the centre by %d wheel steps (zoom range %d to %d percent).",
+				frame.m_IsOverZoomIn ? "in on" : "out from",
+				static_cast<int>(ZOOM_BUTTON_STEPS),
+				static_cast<int>(ui::MIN_ZOOM * PERCENT_PER_ZOOM + 0.5f),
+				static_cast<int>(ui::MAX_ZOOM * PERCENT_PER_ZOOM + 0.5f)
+			);
+
+			ImGui::SetTooltip("%s", text);
 		}
 		else if (frame.m_IsOverFitButton)
 		{

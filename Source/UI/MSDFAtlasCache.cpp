@@ -12,6 +12,9 @@
 #include <type_traits>
 #include <utility>
 
+#include "ft2build.h"
+#include FT_FREETYPE_H
+
 #include "Core/Hash.h"
 #include "Platform/FileRead.h"
 #include "Platform/FileWrite.h"
@@ -122,6 +125,8 @@ namespace ui
 		const u32 words[] =
 		{
 			ATLAS_GENERATOR_REVISION,
+			ATLAS_MSDFGEN_VERSION,
+			FREETYPE_MAJOR * 10000u + FREETYPE_MINOR * 100u + FREETYPE_PATCH,
 			static_cast<u32>(fontSize),
 			static_cast<u32>(settings.m_OutlineBackend),
 			std::bit_cast<u32>(settings.m_PixelsPerEm),

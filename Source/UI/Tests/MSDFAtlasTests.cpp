@@ -722,6 +722,104 @@ TEST_CASE("DirectGlyphTableAndKerningHashGiveTheSameAnswersAsTheBinarySearch")
 	}
 }
 
+TEST_CASE("FindGlyphSeesAGlyphWhoseCodepointChangedInPlace")
+{
+	ui::MSDFAtlas atlas;
+	atlas.m_Glyphs.resize(2);
+	atlas.m_Glyphs[0].m_Codepoint = 'A';
+	atlas.m_Glyphs[1].m_Codepoint = 'B';
+	ui::BuildGlyphLookup(atlas);
+	REQUIRE(ui::FindGlyph(atlas, 'B') == &atlas.m_Glyphs[1]);
+	CHECK(ui::FindGlyph(atlas, 'C') == nullptr);
+
+	// the size stays the same, so the lookup counts still match: the stale table must not hide the new glyph or return the old one
+	atlas.m_Glyphs[1].m_Codepoint = 'C';
+	CHECK(ui::FindGlyph(atlas, 'C') == &atlas.m_Glyphs[1]);
+	CHECK(ui::FindGlyph(atlas, 'B') == nullptr);
+	CHECK(ui::FindGlyph(atlas, 'A') == &atlas.m_Glyphs[0]);
+}
+
+TEST_CASE("RasterizeTextQuadsToleratesAnEmptyAtlasAndNonFiniteQuads")
+{
+	constexpr u32 SIZE = 8;
+	constexpr f32 NOT_A_NUMBER = std::numeric_limits<f32>::quiet_NaN();
+	constexpr f32 FAR_AWAY = 1.0e30f;
+	const auto makeQuad = [](f32 left, f32 top, f32 right, f32 bottom)
+	{
+		std::vector<ui::TextVertex> quad(ui::VERTICES_PER_GLYPH);
+		quad[0] =
+		{
+			.x = left,
+			.y = top,
+			.m_U = 0.0f,
+			.m_V = 0.0f,
+			.m_Color = 0xffffffffu,
+		};
+
+		quad[1] =
+		{
+			.x = right,
+			.y = top,
+			.m_U = 1.0f,
+			.m_V = 0.0f,
+			.m_Color = 0xffffffffu,
+		};
+
+		quad[2] =
+		{
+			.x = right,
+			.y = bottom,
+			.m_U = 1.0f,
+			.m_V = 1.0f,
+			.m_Color = 0xffffffffu,
+		};
+
+		quad[3] =
+		{
+			.x = left,
+			.y = bottom,
+			.m_U = 0.0f,
+			.m_V = 1.0f,
+			.m_Color = 0xffffffffu,
+		};
+
+		return quad;
+	};
+
+	const auto isBlank = [](const std::vector<u8>& image)
+	{
+		return std::all_of
+		(
+			image.begin(),
+			image.end(),
+			[](u8 byte) { return byte == 0; }
+		);
+	};
+
+	// no pixels at all: the clamp of the sampler would be undefined; nothing is drawn
+	ui::MSDFAtlas empty;
+	std::vector<u8> image(static_cast<size_t>(SIZE) * SIZE * 4, 0);
+	ui::RasterizeTextQuads(empty, ui::TextStyle{}, makeQuad(1.0f, 1.0f, 6.0f, 6.0f), SIZE, SIZE, image.data());
+	CHECK(isBlank(image));
+
+	// one white texel: a quad on the target draws, a quad with a NaN or a far-off corner draws nothing and does not overflow
+	ui::MSDFAtlas white;
+	white.m_Width = 1;
+	white.m_Height = 1;
+	white.m_Pixels = { 255, 255, 255, 255 };
+	ui::RasterizeTextQuads(white, ui::TextStyle{}, makeQuad(1.0f, 1.0f, 6.0f, 6.0f), SIZE, SIZE, image.data());
+	CHECK_FALSE(isBlank(image));
+
+	std::fill(image.begin(), image.end(), u8(0));
+	ui::RasterizeTextQuads(white, ui::TextStyle{}, makeQuad(NOT_A_NUMBER, 1.0f, 6.0f, 6.0f), SIZE, SIZE, image.data());
+	ui::RasterizeTextQuads(white, ui::TextStyle{}, makeQuad(1.0f, 1.0f, 6.0f, NOT_A_NUMBER), SIZE, SIZE, image.data());
+	const std::vector<ui::TextVertex> farQuad = makeQuad(FAR_AWAY, FAR_AWAY, FAR_AWAY * 2.0f, FAR_AWAY * 2.0f);
+	const std::vector<ui::TextVertex> farNegativeQuad = makeQuad(-FAR_AWAY * 2.0f, -FAR_AWAY * 2.0f, -FAR_AWAY, -FAR_AWAY);
+	ui::RasterizeTextQuads(white, ui::TextStyle{}, farQuad, SIZE, SIZE, image.data());
+	ui::RasterizeTextQuads(white, ui::TextStyle{}, farNegativeQuad, SIZE, SIZE, image.data());
+	CHECK(isBlank(image));
+}
+
 TEST_CASE("PackedAtlasesShareOneSheetWhoseCellsAreTheFontsOwnPixels")
 {
 	std::vector<u8> font;
@@ -1099,6 +1197,41 @@ TEST_CASE("AtlasCacheFileIsRefusedWhenCutDamagedOrOfAnotherVersionKeyOrLayout")
 		ui::MSDFAtlas unsorted = atlas;
 		std::swap(unsorted.m_Glyphs[0], unsorted.m_Glyphs[1]);
 		CHECK_FALSE(ui::DecodeMSDFAtlasCache(ui::EncodeMSDFAtlasCache(unsorted, TEST_CACHE_KEY), TEST_CACHE_KEY, out));
+	}
+
+	// Semantic damage that the footer cannot see: the file is encoded from the damaged atlas, so its footer is valid.
+	SUBCASE("kerning pairs duplicated or out of order, footer valid")
+	{
+		ui::MSDFAtlas duplicated = atlas;
+		duplicated.m_Kerning[1] = duplicated.m_Kerning[0];
+		CHECK_FALSE(ui::DecodeMSDFAtlasCache(ui::EncodeMSDFAtlasCache(duplicated, TEST_CACHE_KEY), TEST_CACHE_KEY, out));
+
+		ui::MSDFAtlas reordered = atlas;
+		std::swap(reordered.m_Kerning[0], reordered.m_Kerning[1]);
+		CHECK_FALSE(ui::DecodeMSDFAtlasCache(ui::EncodeMSDFAtlasCache(reordered, TEST_CACHE_KEY), TEST_CACHE_KEY, out));
+	}
+
+	SUBCASE("a non-finite metric, glyph advance or kerning advance, footer valid")
+	{
+		constexpr f32 NOT_A_NUMBER = std::numeric_limits<f32>::quiet_NaN();
+		ui::MSDFAtlas badMetric = atlas;
+		badMetric.m_AscentEm = NOT_A_NUMBER;
+		CHECK_FALSE(ui::DecodeMSDFAtlasCache(ui::EncodeMSDFAtlasCache(badMetric, TEST_CACHE_KEY), TEST_CACHE_KEY, out));
+
+		ui::MSDFAtlas badGlyph = atlas;
+		badGlyph.m_Glyphs[0].m_AdvanceEm = std::numeric_limits<f32>::infinity();
+		CHECK_FALSE(ui::DecodeMSDFAtlasCache(ui::EncodeMSDFAtlasCache(badGlyph, TEST_CACHE_KEY), TEST_CACHE_KEY, out));
+
+		ui::MSDFAtlas badKerning = atlas;
+		badKerning.m_Kerning[0].m_AdvanceEm = NOT_A_NUMBER;
+		CHECK_FALSE(ui::DecodeMSDFAtlasCache(ui::EncodeMSDFAtlasCache(badKerning, TEST_CACHE_KEY), TEST_CACHE_KEY, out));
+	}
+
+	SUBCASE("a glyph cell taller than the atlas, footer valid")
+	{
+		ui::MSDFAtlas tall = atlas;
+		tall.m_Glyphs[0].m_AtlasHeight = 5; // 0 + 5 > height 4
+		CHECK_FALSE(ui::DecodeMSDFAtlasCache(ui::EncodeMSDFAtlasCache(tall, TEST_CACHE_KEY), TEST_CACHE_KEY, out));
 	}
 
 	CHECK(out.m_Width == sentinel.m_Width);

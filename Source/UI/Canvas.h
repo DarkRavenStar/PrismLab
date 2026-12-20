@@ -299,7 +299,7 @@ namespace ui
 		std::vector<NodeLayout> m_NodeLayouts;
 		std::vector<Vec2> m_SocketPositions; // world position of every socket
 		std::vector<u32> m_SocketOwnerNodes; // owning node of every socket
-		std::vector<u32> m_SocketInputLinks; // for inputs: index of the link feeding it, else NONE
+		std::vector<u32> m_SocketInputLinks; // for inputs: index of the link feeding it, else INVALID_INDEX
 		std::vector<u8> m_IsSocketLinked; // 1 when any link touches the socket
 		Rect m_Bounds; // union of all nodes and frames
 		// The world rectangle the minimap showed when its drag began. It stays fixed for the whole drag: a mapping that
@@ -428,7 +428,7 @@ namespace ui
 	// Call after ComputeLayout.
 	void BuildHitGrid(CanvasState& state, const GraphView& graph, const Rect& area, f32 pinRadius, f32 linkMargin);
 
-	// Hit tests in world space; return NONE when nothing is hit. Valid after ComputeLayout.
+	// Hit tests in world space; return INVALID_INDEX when nothing is hit. // Valid after ComputeLayout.
 	u32 HitTestNode(const CanvasState& state, const GraphView& graph, Vec2 world);
 
 	// The link whose curve passes nearest to the cursor at `mouseScreen` and within the hover distance, INVALID_INDEX when none;
@@ -468,7 +468,7 @@ namespace ui
 	// Types a card edits in place: float, int and each vector component (drag, typed input), bool (click), colour (picker).
 	bool IsValueFieldEditable(SocketType type);
 
-	// The input with a field under `world` on the topmost card there; NONE too when the zoom hides the fields.
+	// The input with a field under `world` on the topmost card there; INVALID_INDEX too when the zoom hides the fields.
 	// `component` (optional) receives which of its fields that is.
 	u32 HitTestValueField(const CanvasState& state, const GraphView& graph, Vec2 world, u32* component = nullptr);
 

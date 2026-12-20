@@ -6,19 +6,21 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <iterator>
 
 #include "imgui.h"
 
 namespace
 {
-	constexpr ui::ColorRGBA PALETTE[static_cast<u32>(ui::ColorRole::COUNT)] =
+	// One entry per ColorRole, in enum order; the unsized array lets the static_assert below count them.
+	constexpr ui::ColorRGBA PALETTE[] =
 	{
 		{
 			.r = 0.078f,
 			.g = 0.078f,
 			.b = 0.09f,
 			.a = 1.0f,
-		}, // CANVAS_BG
+		}, // CANVAS_BACKGROUND
 		{
 			.r = 0.18f,
 			.g = 0.18f,
@@ -36,37 +38,37 @@ namespace
 			.g = 0.11f,
 			.b = 0.125f,
 			.a = 1.0f,
-		}, // PANEL_BG
+		}, // PANEL_BACKGROUND
 		{
 			.r = 0.094f,
 			.g = 0.094f,
 			.b = 0.106f,
 			.a = 1.0f,
-		}, // TITLE_BG
+		}, // TITLE_BACKGROUND
 		{
 			.r = 0.137f,
 			.g = 0.137f,
 			.b = 0.157f,
 			.a = 0.98f,
-		}, // POPUP_BG
+		}, // POPUP_BACKGROUND
 		{
 			.r = 0.165f,
 			.g = 0.165f,
 			.b = 0.188f,
 			.a = 1.0f,
-		}, // FRAME_BG
+		}, // WIDGET_BACKGROUND
 		{
 			.r = 0.2f,
 			.g = 0.2f,
 			.b = 0.227f,
 			.a = 1.0f,
-		}, // FRAME_BG_HOVER
+		}, // WIDGET_BACKGROUND_HOVERED
 		{
 			.r = 0.231f,
 			.g = 0.231f,
 			.b = 0.267f,
 			.a = 1.0f,
-		}, // FRAME_BG_ACTIVE
+		}, // WIDGET_BACKGROUND_ACTIVE
 		{
 			.r = 0.173f,
 			.g = 0.173f,
@@ -78,7 +80,7 @@ namespace
 			.g = 0.216f,
 			.b = 0.247f,
 			.a = 1.0f,
-		}, // BUTTON_HOVER
+		}, // BUTTON_HOVERED
 		{
 			.r = 0.204f,
 			.g = 0.204f,
@@ -126,7 +128,7 @@ namespace
 			.g = 0.604f,
 			.b = 0.643f,
 			.a = 1.0f,
-		}, // TEXT_DIM
+		}, // TEXT_DIMMED
 		{
 			.r = 0.239f,
 			.g = 0.545f,
@@ -138,7 +140,7 @@ namespace
 			.g = 0.616f,
 			.b = 1.0f,
 			.a = 1.0f,
-		}, // ACCENT_HOVER
+		}, // ACCENT_HOVERED
 		{
 			.r = 1.0f,
 			.g = 1.0f,
@@ -174,8 +176,29 @@ namespace
 			.g = 0.125f,
 			.b = 0.141f,
 			.a = 0.922f,
-		}, // OVERLAY_BG
+		}, // OVERLAY_BACKGROUND
+		{
+			.r = 0.29f,
+			.g = 0.29f,
+			.b = 0.33f,
+			.a = 1.0f,
+		}, // SCROLLBAR_HOVERED
+		{
+			.r = 0.35f,
+			.g = 0.35f,
+			.b = 0.40f,
+			.a = 1.0f,
+		}, // SCROLLBAR_ACTIVE
+		{
+			.r = 1.0f,
+			.g = 1.0f,
+			.b = 1.0f,
+			.a = 0.025f,
+		}, // TABLE_ROW_ALTERNATE
 	};
+
+	// A role without an entry would read as transparent black, so the count is checked where the table ends.
+	static_assert(std::size(PALETTE) == static_cast<size_t>(ui::ColorRole::COUNT), "PALETTE needs one entry per ColorRole");
 
 	constexpr ui::ColorRGBA SOCKET_COLORS[static_cast<u32>(ui::SocketType::COUNT)] =
 	{
@@ -544,8 +567,8 @@ namespace ui
 		colors[ImGuiCol_MenuBarBg] = ToImVec4(ColorRole::TITLE_BACKGROUND);
 		colors[ImGuiCol_ScrollbarBg] = ToImVec4(ColorRole::PANEL_BACKGROUND, 0.0f);
 		colors[ImGuiCol_ScrollbarGrab] = ToImVec4(ColorRole::NODE_BORDER);
-		colors[ImGuiCol_ScrollbarGrabHovered] = ImVec4(0.29f, 0.29f, 0.33f, 1.0f);
-		colors[ImGuiCol_ScrollbarGrabActive] = ImVec4(0.35f, 0.35f, 0.40f, 1.0f);
+		colors[ImGuiCol_ScrollbarGrabHovered] = ToImVec4(ColorRole::SCROLLBAR_HOVERED);
+		colors[ImGuiCol_ScrollbarGrabActive] = ToImVec4(ColorRole::SCROLLBAR_ACTIVE);
 		colors[ImGuiCol_CheckMark] = ToImVec4(ColorRole::ACCENT);
 		colors[ImGuiCol_SliderGrab] = ToImVec4(ColorRole::ACCENT);
 		colors[ImGuiCol_SliderGrabActive] = ToImVec4(ColorRole::ACCENT_HOVERED);
@@ -576,7 +599,7 @@ namespace ui
 		colors[ImGuiCol_TableBorderStrong] = ToImVec4(ColorRole::BORDER);
 		colors[ImGuiCol_TableBorderLight] = ToImVec4(ColorRole::WIDGET_BACKGROUND);
 		colors[ImGuiCol_TableRowBg] = ImVec4(0.0f, 0.0f, 0.0f, 0.0f);
-		colors[ImGuiCol_TableRowBgAlt] = ImVec4(1.0f, 1.0f, 1.0f, 0.025f);
+		colors[ImGuiCol_TableRowBgAlt] = ToImVec4(ColorRole::TABLE_ROW_ALTERNATE);
 		colors[ImGuiCol_TextSelectedBg] = ToImVec4(ColorRole::ACCENT, 0.35f);
 		colors[ImGuiCol_NavCursor] = ToImVec4(ColorRole::ACCENT);
 		colors[ImGuiCol_ModalWindowDimBg] = ImVec4(0.0f, 0.0f, 0.0f, 0.5f);

@@ -43,6 +43,10 @@ add_test(NAME prismlab_cli_compile_failure_exits_1
          COMMAND ${CMAKE_TEST_LAUNCHER} ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=1
                  "-DCOMMAND_LINE=$<TARGET_FILE:prismlab_cli>;--import-mtlx;${CMAKE_SOURCE_DIR}/Source/Material/Tests/Mtlx/non_finite_power.mtlx"
                  -P ${CMAKE_CURRENT_SOURCE_DIR}/Tests/ExpectExitCode.cmake)
+# A material that does not compile is still converted when --export-mtlx is given: the file is written and the exit code stays 1.
+prismlab_add_cli_test(prismlab_cli_compile_failure_still_exports 1 "exported"
+                      --import-mtlx ${CMAKE_SOURCE_DIR}/Source/Material/Tests/Mtlx/non_finite_power.mtlx
+                      --export-mtlx ${CMAKE_BINARY_DIR}/cli_compile_failure.mtlx)
 # The flags come from the reflected struct: --help lists them, an unknown flag is a usage error.
 prismlab_add_cli_test(prismlab_cli_help 0 "--cli.import-mtlx" --help)
 prismlab_add_cli_test(prismlab_cli_unknown_flag 2 "no-such-flag" --no-such-flag)  # exit code 2 = usage error, not a crash
