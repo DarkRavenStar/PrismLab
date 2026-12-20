@@ -56,9 +56,9 @@ AllowShortFunctionsOnASingleLine: Empty
 NamespaceIndentation: All
 FixNamespaceComments: true
 
-# Access specifiers flush with the class, case labels flush with the switch.
+# Access specifiers flush with the class, case labels one indent in from the switch.
 AccessModifierOffset: -4
-IndentCaseLabels: false
+IndentCaseLabels: true
 IndentCaseBlocks: false
 EmptyLineBeforeAccessModifier: LogicalBlock
 EmptyLineAfterAccessModifier: Never
