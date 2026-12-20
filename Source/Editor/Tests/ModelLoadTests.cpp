@@ -173,6 +173,49 @@ TEST_CASE("model load shutdown without a job system never touches a system that 
 	CHECK(load.m_Stage == editor::ModelLoadStage::IDLE);
 }
 
+// The system a load remembers is the one its pending jobs were queued on. When the jobs of a stage are over before the next
+// update, the next stage queues on the system of that update, and a shutdown given no system must wait on that one.
+TEST_CASE("a model load whose jobs are over forgets the job system before its next stage queues on another")
+{
+	jobs::JobSystem firstSystem(2);
+	jobs::JobSystem secondSystem(2);
+	ImportGate gate;
+	editor::ModelLoad load;
+	load.m_Import = GatedImport;
+	load.m_ImportUserData = &gate;
+	editor::RequestModelLoad(load, "first.gltf", {});
+	editor::UpdateModelLoad(load, firstSystem);
+	WaitForImportStart(gate);
+	CHECK(load.m_QueuedOn == &firstSystem);
+
+	// the first import ends with no update in between: the newer request is still waiting
+	editor::RequestModelLoad(load, "second.gltf", {});
+	gate.m_IsOpen.store(true, std::memory_order_release);
+	const auto deadline = std::chrono::steady_clock::now() + UPDATE_WAIT_LIMIT;
+
+	while (!jobs::IsCounterDone(load.m_Counter) && std::chrono::steady_clock::now() < deadline)
+	{
+		std::this_thread::yield();
+	}
+
+	REQUIRE(jobs::IsCounterDone(load.m_Counter));
+
+	// the second import is held again
+	gate.m_IsStarted.store(false, std::memory_order_release);
+	gate.m_IsOpen.store(false, std::memory_order_release);
+	gate.m_HasFinished.store(false, std::memory_order_release);
+	editor::UpdateModelLoad(load, secondSystem);
+	WaitForImportStart(gate);
+	CHECK(load.m_Path == "second.gltf");
+	CHECK(load.m_QueuedOn == &secondSystem);
+
+	gate.m_IsOpen.store(true, std::memory_order_release);
+	editor::ShutdownModelLoad(load);
+	CHECK(gate.m_HasFinished.load(std::memory_order_acquire));
+	CHECK(jobs::IsCounterDone(load.m_Counter));
+	CHECK(load.m_Stage == editor::ModelLoadStage::IDLE);
+}
+
 TEST_CASE("a newer model load request replaces a held import")
 {
 	jobs::JobSystem system(2);

@@ -92,27 +92,6 @@ namespace
 
 	constexpr u64 NOT_IN_BLOCK = ~0ull;
 
-	// The device texture of a pool slot. Depth is sampled (the Hi-Z build reads it) and a texture the graph declared
-	// compute-writable (FrameGraphTextureDesc::m_IsComputeWritable, the Hi-Z levels) is a compute storage texture, both unless
-	// the slot is transient: lazily allocated memory allows attachment usage only. A multisampled slot is an attachment only on
-	// every backend (compile refuses any other use of it).
-	render::TextureDesc MakeSlotTextureDesc(const char* debugName, const render::FrameGraphTextureDesc& want, bool isTransient)
-	{
-		const bool isSingleSample = want.m_SampleCount == render::SINGLE_SAMPLE;
-
-		return
-		{
-			.m_DebugName = debugName,
-			.m_Width = want.m_Width,
-			.m_Height = want.m_Height,
-			.m_Format = want.m_Format,
-			.m_IsSampledDepth = IsDepthFormat(want.m_Format) && !isTransient && isSingleSample,
-			.m_IsComputeWritable = want.m_IsComputeWritable && !isTransient && isSingleSample, // declared, not inferred
-			.m_IsTransient = isTransient,
-			.m_SampleCount = want.m_SampleCount,
-		};
-	}
-
 	// Whether a pool texture made for `have` serves a slot that now wants `want` (names do not count).
 	bool IsSameSlotTexture(const render::FrameGraphTextureDesc& have, const render::FrameGraphTextureDesc& want)
 	{
@@ -191,7 +170,7 @@ namespace
 				continue; // unused, or lazily allocated (no real memory to share)
 			}
 
-			descs[slotIndex] = MakeSlotTextureDesc("FrameGraphAliased", slot.m_Desc, false);
+			descs[slotIndex] = render::MakeSlotTextureDesc("FrameGraphAliased", slot.m_Desc, false);
 			const render::TextureMemoryRequirements requirements =
 				render::GetTextureMemoryRequirements(device, descs[slotIndex]);
 
@@ -428,6 +407,27 @@ namespace
 
 namespace render
 {
+	// The device texture of a pool slot. Depth is sampled (the Hi-Z build reads it) and a texture the graph declared
+	// compute-writable (FrameGraphTextureDesc::m_IsComputeWritable, the Hi-Z levels) is a compute storage texture, both unless
+	// the slot is transient: lazily allocated memory allows attachment usage only. A multisampled slot is an attachment only on
+	// every backend (compile refuses any other use of it).
+	TextureDesc MakeSlotTextureDesc(const char* debugName, const FrameGraphTextureDesc& want, bool isTransient)
+	{
+		const bool isSingleSample = want.m_SampleCount == SINGLE_SAMPLE;
+
+		return
+		{
+			.m_DebugName = debugName,
+			.m_Width = want.m_Width,
+			.m_Height = want.m_Height,
+			.m_Format = want.m_Format,
+			.m_IsSampledDepth = IsDepthFormat(want.m_Format) && !isTransient && isSingleSample,
+			.m_IsComputeWritable = want.m_IsComputeWritable && !isTransient && isSingleSample, // declared, not inferred
+			.m_IsTransient = isTransient,
+			.m_SampleCount = want.m_SampleCount,
+		};
+	}
+
 	u64 PackTextureHandle(render::TextureHandle handle)
 	{
 		return (static_cast<u64>(handle.m_Generation) << 32) | handle.m_Index;

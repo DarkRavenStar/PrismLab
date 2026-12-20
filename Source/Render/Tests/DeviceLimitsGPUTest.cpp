@@ -29,11 +29,14 @@
 //   - particle capacity: more particles than one dispatch can simulate are refused (skipped when the shader blobs are
 //     not built: without them every creation fails);
 //   - refused work: a pipeline with a destroyed fragment shader, a pass with too many colour attachments, and (native
-//     Vulkan) a pass with a destroyed attachment, which moves no image;
+//     Vulkan) a render pass with a destroyed attachment and a compute pass with a destroyed read-write texture, which move
+//     no image;
 //   - ordered failures (native Vulkan, VulkanDevice::m_Faults): a readback allocation, a graphics submit and an
 //     async-compute submit that fail make EndFrame return false and the next frame works; a failed set layout is not
 //     cached; the async compute queue binds compute-writable textures only; a material program whose white texture was not
-//     filled drops it and makes it again;
+//     filled drops it and makes it again, at the next submit or at the next poll;
+//   - barrier count: a frame with a readback counts the barriers it recorded in Device::m_BarriersThisFrame, and the next
+//     frame starts the count over (native Vulkan);
 //   - the validation layer reported nothing (GetValidationMessageCount; the layer loads with PRISMLAB_VULKAN_VALIDATION=1).
 //   prismlab_render_device_limits_gpu_tests [--backend direct3d12|sdlgpu-vulkan|vulkan] [--frame-slots 1|2]
 //   exit 0 = pass, 1 = fail, 77 = skipped
@@ -85,6 +88,10 @@ namespace
 	constexpr u32 RING_OVERFLOW_PUSH_COUNT = render::vulkan::FRAME_DATA_RING_BYTES / render::vulkan::UNIFORM_SECTION_BYTES + 8;
 	constexpr u32 KEPT_UNIFORM_VALUE = 0x5eed5eedu; // pushed before the ring grows, read back after
 	constexpr u8 FILLING_UNIFORM_BYTE = 0xa5u;
+	// Full barriers a frame with a buffer readback records: before the readback copies, and at the end of the frame.
+	constexpr u32 READBACK_FRAME_FULL_BARRIERS = 2;
+	// A frame that starts while an earlier one is still in flight records one full barrier to order the objects they share.
+	constexpr u32 MAX_FRAME_START_BARRIERS = 1;
 	// along one axis, guaranteed by Vulkan and Direct3D 12
 	constexpr u32 MAX_DISPATCH_GROUPS = 65535;
 	// Times PARTICLE_BYTES this is 2^32 + 32768: a small buffer in 32 bits.
@@ -1926,6 +1933,47 @@ namespace
 		render::DestroyTexture(device, valid);
 	}
 
+	// Native Vulkan only: a compute pass refused for a later read-write texture leaves the layout of the earlier ones alone.
+	void CheckRefusedComputePassMovesNoTexture(render::Device& device)
+	{
+		if (SkipUnlessNativeVulkan(device))
+		{
+			return;
+		}
+
+		std::printf("Refused compute pass\n");
+		const render::vulkan::VulkanDevice& vk = *device.m_Vulkan;
+		const render::TextureDesc desc =
+		{
+			.m_DebugName = "LimitsRefusedComputeTexture",
+			.m_Width = TEXTURE_SIZE,
+			.m_Height = TEXTURE_SIZE,
+			.m_Format = render::TextureFormat::R32F,
+			.m_IsComputeWritable = true,
+		};
+
+		const render::TextureHandle valid = render::CreateTexture(device, desc);
+		const render::TextureHandle destroyed = render::CreateTexture(device, desc);
+		render::DestroyTexture(device, destroyed);
+		const render::TextureHandle textures[2] = { valid, destroyed };
+
+		if (render::BeginFrame(device))
+		{
+			const VkImageLayout layoutBefore = vk.m_Textures[valid.m_Index].m_Layout;
+			Check(!render::BeginComputePass(device, textures, 2, nullptr, 0), "a pass with a destroyed texture is refused");
+
+			Check(vk.m_Textures[valid.m_Index].m_Layout == layoutBefore, "the valid texture keeps its layout");
+
+			Check(render::EndFrame(device, {}, nullptr), "frame submitted");
+		}
+		else
+		{
+			Check(false, "BeginFrame");
+		}
+
+		render::DestroyTexture(device, valid);
+	}
+
 	// Native Vulkan only: a readback whose staging memory cannot be allocated fails the frame and leaves no old bytes.
 	void CheckFailedReadbackAllocationFailsTheFrame(render::Device& device)
 	{
@@ -1956,6 +2004,47 @@ namespace
 			render::QueueBufferReadback(device, buffer, BUFFER_BYTES, &copied);
 			Check(render::EndFrame(device, {}, nullptr), "the next frame returns true");
 			Check(copied.size() == BUFFER_BYTES, "the next readback is delivered");
+		}
+		else
+		{
+			Check(false, "the next BeginFrame");
+		}
+
+		render::DestroyBuffer(device, buffer);
+	}
+
+	// Native Vulkan only: the frame's barrier count covers the barriers it recorded (a readback frame records full barriers) and
+	// starts over with the next frame.
+	void CheckBarriersAreCountedPerFrame(render::Device& device)
+	{
+		if (SkipUnlessNativeVulkan(device))
+		{
+			return;
+		}
+
+		std::printf("Barrier count\n");
+		const render::BufferHandle buffer = CreateSmallBuffer(device);
+		std::vector<u8> copied;
+		u32 recordedBarriers = 0;
+
+		if (render::BeginFrame(device))
+		{
+			render::QueueBufferReadback(device, buffer, BUFFER_BYTES, &copied);
+			Check(render::EndFrame(device, {}, nullptr), "the frame with a readback is submitted");
+			recordedBarriers = device.m_BarriersThisFrame;
+			Check(recordedBarriers >= READBACK_FRAME_FULL_BARRIERS, "the readback frame's barriers are counted");
+		}
+		else
+		{
+			Check(false, "BeginFrame");
+		}
+
+		// The next frame records nothing yet: a counter that was not reset still holds the previous frame's barriers.
+		if (render::BeginFrame(device))
+		{
+			Check(device.m_BarriersThisFrame <= MAX_FRAME_START_BARRIERS, "the counter starts the next frame over");
+			Check(device.m_BarriersThisFrame < recordedBarriers, "the next frame does not keep the previous count");
+			Check(render::EndFrame(device, {}, nullptr), "the next frame is submitted");
 		}
 		else
 		{
@@ -2036,6 +2125,12 @@ namespace
 
 		render::SubmitMaterialHLSL(program, device, *service, 1, "", {}, {}, false);
 		Check(!core::IsNullHandle(program.m_WhiteTexture), "the next submit makes it again");
+
+		// a submit made while the caller's frame was open leaves none; the poll that follows makes it, with no submit
+		render::DestroyTexture(device, program.m_WhiteTexture);
+		program.m_WhiteTexture = {};
+		render::PollMaterial(program);
+		Check(!core::IsNullHandle(program.m_WhiteTexture), "the next poll makes it again");
 		render::DestroyMaterial(program);
 		material::ShaderServiceDestroy(service);
 		std::error_code ignored;
@@ -2260,7 +2355,9 @@ int main(int argc, char** argv)
 	CheckStaleFragmentShaderIsRefused(device);
 	CheckTooManyColourAttachmentsAreRefused(device);
 	CheckRefusedPassMovesNoAttachment(device);
+	CheckRefusedComputePassMovesNoTexture(device);
 	CheckFailedReadbackAllocationFailsTheFrame(device);
+	CheckBarriersAreCountedPerFrame(device);
 	CheckFailedGraphicsSubmitRestoresLayouts(device);
 	CheckFailedWhiteTextureIsDropped(device);
 	CheckRenderPassWithTooManyColorAttachmentsIsRefused(device);

@@ -70,6 +70,12 @@ namespace render
 		u32 m_PreparedPassCount = 0;
 	};
 
+	// The device texture a pool slot is created as. Depth is sampled (the Hi-Z build reads it) and a texture the graph declared
+	// compute-writable (FrameGraphTextureDesc::m_IsComputeWritable, the Hi-Z levels) is a compute storage texture, both unless
+	// the slot is transient: lazily allocated memory allows attachment usage only. A multisampled slot is an attachment only on
+	// every backend (compile refuses any other use of it). Needs no device (exposed for the executor tests).
+	TextureDesc MakeSlotTextureDesc(const char* debugName, const FrameGraphTextureDesc& want, bool isTransient);
+
 	// Imported textures carry their handle in FrameGraphTextureRecord::m_ExternalHandle.
 	u64 PackTextureHandle(TextureHandle handle);
 

@@ -3,6 +3,7 @@
 // into the shader service's disk cache by hand, so a submit of a cached text is ready at once and any other text fails at once
 // (the DXC path cannot start, and without a job system a compile runs on the submitting thread).
 
+#include <cmath>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -15,7 +16,10 @@
 #include "Compression/Compress.h"
 #include "Core/Arena.h"
 #include "Core/TrackingAllocator.h"
+#include "Render/Device.h"
 #include "Render/MaterialCompile.h"
+#include "Render/MaterialPreview.h"
+#include "Render/MaterialProgram.h"
 
 namespace fs = std::filesystem;
 
@@ -293,4 +297,106 @@ TEST_CASE("MaterialCompilePacksWithThePassedAllocatorAndReportsFailure")
 
 	CHECK(compile.m_State == render::MaterialProgramState::FAILED);
 	CHECK(compile.m_Parameters[0] == FIRST_VALUE);
+}
+
+namespace
+{
+	constexpr u64 FEED_VERSION = 5;
+
+	// The white texture of a material program exists (a made-up handle), so that no call of a test reaches a device.
+	void GiveWhiteTexture(render::MaterialProgram& program)
+	{
+		program.m_WhiteTexture = { .m_Index = 1, .m_Generation = 1 };
+	}
+
+	render::MaterialProgramState SyncOneSlot(
+		render::MaterialProgram& program,
+		render::MaterialFeed& feed,
+		render::Device& device,
+		CachedShaders& shaders,
+		core::Allocator allocator
+	)
+	{
+		const std::vector<f32> parameters = { FIRST_VALUE, 0.0f, 0.0f, 0.0f };
+		const std::vector<material::ParameterPlace> places = { material::ParameterPlace{} };
+
+		return render::SyncMaterial
+		(
+			program,
+			feed,
+			device,
+			*shaders.m_Service,
+			MATERIAL_NUMBER,
+			FEED_VERSION,
+			"float4 Placeholder() { return 0; }",
+			parameters,
+			places,
+			allocator
+		);
+	}
+} // namespace
+
+// A device that takes neither SPIR-V nor DXIL fails every submit the same way: its version counts as seen, or SyncMaterial
+// would submit it again, and log the failure, every frame.
+TEST_CASE("AMaterialFeedOnADeviceWithoutGeneratedShadersSeesEachVersionOnce")
+{
+	CachedShaders shaders;
+	render::Device device;
+	device.m_Backend = render::DeviceBackend::SDL_GPU;
+	std::snprintf(device.m_Capabilities.m_Driver, sizeof device.m_Capabilities.m_Driver, "%s", "metal");
+	REQUIRE(!render::TakesGeneratedShaders(device));
+	render::MaterialProgram program;
+	GiveWhiteTexture(program);
+	render::MaterialFeed feed;
+
+	const render::MaterialProgramState state = SyncOneSlot(program, feed, device, shaders, core::HeapAllocator());
+
+	CHECK(state == render::MaterialProgramState::FAILED);
+	CHECK(!program.m_Compile.m_Error.empty());
+	CHECK(feed.m_Version == FEED_VERSION);
+}
+
+// A submit that failed for want of memory leaves the version unseen, so the next call submits it again.
+TEST_CASE("AMaterialVersionWhoseParameterBlockCouldNotBePackedIsSubmittedAgain")
+{
+	CachedShaders shaders;
+	render::Device device;
+	device.m_Backend = render::DeviceBackend::VULKAN;
+	REQUIRE(render::TakesGeneratedShaders(device));
+	render::MaterialProgram program;
+	GiveWhiteTexture(program);
+	render::MaterialFeed feed;
+
+	alignas(16) u8 memory[4] = {};
+	core::Arena arena = core::CreateArenaFromBuffer(memory, sizeof memory);
+	SyncOneSlot(program, feed, device, shaders, core::ArenaAllocator(arena));
+	CHECK(program.m_Compile.m_State == render::MaterialProgramState::FAILED);
+	CHECK(feed.m_Version == 0);
+
+	SyncOneSlot(program, feed, device, shaders, core::HeapAllocator());
+	CHECK(feed.m_Version == FEED_VERSION);
+}
+
+// The preview shader is a string no test can run: its divisions are floored as the forward shader's are, so a camera on the
+// surface or a view opposite the light gives no NaN pixel.
+TEST_CASE("TheMaterialWrapperFloorsTheLengthBeforeNormalizingTheViewAndHalfVectors")
+{
+	const std::string wrapped = render::WrapMaterialHLSL("");
+
+	CHECK(wrapped.find("normalize(g_FrameFragment.cameraPosition.xyz - v.worldPosition)") == std::string::npos);
+	CHECK(wrapped.find("normalize(view + l)") == std::string::npos);
+	CHECK(wrapped.find("toCamera * rsqrt(max(dot(toCamera, toCamera), 1e-8))") != std::string::npos);
+	CHECK(wrapped.find("halfSum * rsqrt(max(dot(halfSum, halfSum), 1e-8))") != std::string::npos);
+}
+
+// A preview whose renderer was not made has height 0: the camera keeps a square aspect instead of dividing 0 by 0.
+TEST_CASE("APreviewCameraOfARendererThatWasNotMadeHasAFiniteView")
+{
+	render::MaterialPreview preview;
+	render::SetPreviewCamera(preview, {});
+
+	for (const f32 value : preview.m_View.m_ViewProjection.m_Values)
+	{
+		CHECK(std::isfinite(value));
+	}
 }

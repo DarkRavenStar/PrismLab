@@ -125,3 +125,30 @@ TEST_CASE("BufferReadbackWithoutADestinationIsNotQueued")
 	CHECK(device.m_BufferReadbacks.size() == 1); // the same request with a destination is accepted
 	core::DestroyHandlePool(device.m_Buffers);
 }
+
+// A pool slot is a compute storage texture only when the graph declared it so, and never when it is transient (lazily
+// allocated memory allows attachment usage only) or multisampled. The device texture is described here without a device.
+TEST_CASE("ATransientOrMultisampledSlotIsNeverAComputeStorageTexture")
+{
+	rg::FrameGraphTextureDesc writable = MakeTextureDesc("Writable");
+	writable.m_Format = rg::TextureFormat::R32F;
+	writable.m_IsComputeWritable = true;
+
+	const rg::TextureDesc stored = rg::MakeSlotTextureDesc("Stored", writable, false);
+	CHECK(stored.m_IsComputeWritable);
+	CHECK(!stored.m_IsTransient);
+
+	// a transient slot gets attachment usage only
+	const rg::TextureDesc transient = rg::MakeSlotTextureDesc("Transient", writable, true);
+	CHECK(!transient.m_IsComputeWritable);
+	CHECK(transient.m_IsTransient);
+
+	rg::FrameGraphTextureDesc multisampled = writable;
+	multisampled.m_SampleCount = 4;
+	CHECK(!rg::MakeSlotTextureDesc("Multisampled", multisampled, false).m_IsComputeWritable);
+
+	// undeclared stays undeclared, whatever the format
+	rg::FrameGraphTextureDesc plain = MakeTextureDesc("Plain");
+	plain.m_Format = rg::TextureFormat::R32F;
+	CHECK(!rg::MakeSlotTextureDesc("Plain", plain, false).m_IsComputeWritable);
+}

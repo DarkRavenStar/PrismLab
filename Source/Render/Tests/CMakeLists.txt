@@ -30,6 +30,9 @@ if(PRISMLAB_BUILD_TESTS)
 
     # Not a CTest test: what a jobs::JobSystem ParallelFor gives the DOD frame preparation (cull, keys, radix sort, table fill).
     engine_add_benchmark(prismlab_render_dod_parallel_bench SOURCES ${PRISMLAB_RENDER_SOURCE_DIRECTORY}/Bench/DODParallelBench.cpp LIBS prismlab::render_core)
+
+    # Not a CTest test: bytes, encode time, quality and mip residency of every texture codec on the images of one model (Docs/Benchmarks/Render.md).
+    engine_add_benchmark(prismlab_texture_codec_bench SOURCES TextureCodecBench.cpp LIBS prismlab::render_import)
 endif()
 
 if(PRISMLAB_BUILD_APPS)

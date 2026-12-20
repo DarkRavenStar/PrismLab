@@ -487,6 +487,11 @@ namespace render
 		// m_MaxDrawIndirectCount 1 counts every call (the number Mali-G78 pays for).
 		u32 m_IndirectDrawCallsThisFrame = 0;
 		u32 m_DispatchesThisFrame = 0;
+		// Native Vulkan: barrier commands recorded this frame, counted where they are recorded: the full barriers
+		// (ALL_COMMANDS to ALL_COMMANDS) and the planned transitions' vkCmdPipelineBarrier2 calls (up to two calls a pass:
+		// the alias memory barriers, then the image and buffer barriers). Single-image layout transitions and the
+		// readback host barrier are not counted. SDL GPU records its barriers inside the driver and leaves this at 0.
+		u32 m_BarriersThisFrame = 0;
 		// Native Vulkan: resource-set lookups of the frame that found a cached descriptor set, and those that wrote one.
 		u32 m_DescriptorSetCacheHitsThisFrame = 0;
 		u32 m_DescriptorSetCacheMissesThisFrame = 0;

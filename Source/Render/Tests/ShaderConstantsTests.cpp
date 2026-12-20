@@ -75,6 +75,14 @@ TEST_CASE("CullShaderConstantsMatchTheCppConstants")
 	CHECK(ShaderConstant(text, "STATE_DRAW_COUNT") == static_cast<long long>(render::CULL_STATE_DRAW_COUNT));
 }
 
+// The reader of the constants must not take a line that holds no number for a constant of value 0.
+TEST_CASE("AShaderConstantLineWithoutANumberIsNoValue")
+{
+	CHECK(ShaderConstant("static const uint LOD_COUNT = 4;", "LOD_COUNT") == 4);
+	CHECK(ShaderConstant("static const uint LOD_COUNT = MAX_LODS;", "LOD_COUNT") == -1);
+	CHECK(ShaderConstant("static const uint OTHER_COUNT = 4;", "LOD_COUNT") == -1);
+}
+
 // A pixel shader cannot run here: the guards of the shaders' divisions and normalizations are checked as text, so a later edit
 // cannot drop one unnoticed (the shaders compile with DXC in the build, the GPU tests draw them).
 TEST_CASE("PBRShaderGuardsItsDegenerateDirectionsAndTheExitPointBehindTheCamera")
@@ -93,6 +101,18 @@ TEST_CASE("PBRShaderGuardsItsDegenerateDirectionsAndTheExitPointBehindTheCamera"
 	CHECK(pbrText.find("normalize(g_Frame.cameraPosition") == std::string::npos);
 	CHECK(lightingText.find("normalize(view + toLight)") == std::string::npos);
 	CHECK(forwardText.find("normalize(v + l)") == std::string::npos);
+}
+
+// The thickness of a transmissive model is turned into world units by the cube root of the absolute determinant of the instance
+// matrix (the geometric mean of its three axis scales), not by the length of the x axis alone (an instance scaled differently
+// along its axes gave a wrong refraction).
+TEST_CASE("PBRThicknessScaleUsesAllThreeInstanceAxes")
+{
+	const std::string pbrText = ReadTextFile(std::string(PRISMLAB_SHADER_SOURCE_DIR) + "/PBR.hlsl");
+	REQUIRE(!pbrText.empty());
+
+	CHECK(pbrText.find("output.worldScale = pow(abs(worldDeterminant), 1.0 / 3.0);") != std::string::npos);
+	CHECK(pbrText.find("length(float3(draw.worldRow0.x, draw.worldRow1.x, draw.worldRow2.x))") == std::string::npos);
 }
 
 // The wave-level append is written once (WaveAppend.hlsli) and both wave kernels call it: one counter in Particles.hlsl,

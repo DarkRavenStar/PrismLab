@@ -456,3 +456,50 @@ TEST_CASE("TheViewersModelArraysUseTheViewersAllocator")
 	CHECK(core::SetCount(viewer.m_Draws, DRAW_COUNT));
 	CHECK(core::GetAllocationStats(tracker).m_AllocationCount == ARRAY_COUNT + 1);
 }
+
+// A viewer that was destroyed has no device. Rendering, and a shadow map of another size, need one: they are refused, where
+// they used to go through the null pointer.
+TEST_CASE("AViewerWithoutADeviceRefusesWhatNeedsOne")
+{
+	HashedViewer hashed;
+	REQUIRE(hashed.m_Viewer.m_Device == nullptr);
+	CHECK(!r::ViewerRender(hashed.m_Viewer, {}, nullptr));
+
+	r::ShadowSettings settings = hashed.m_Viewer.m_Shadow;
+	settings.m_Resolution = r::MIN_VIEWER_SHADOW_RESOLUTION;
+	REQUIRE(settings.m_Resolution != hashed.m_Viewer.m_Shadow.m_Resolution);
+	CHECK(!r::ViewerSetShadowSettings(hashed.m_Viewer, settings));
+	CHECK(hashed.m_Viewer.m_Shadow.m_Resolution == r::DEFAULT_SHADOW_RESOLUTION);
+
+	// the same size needs no new map, so the other settings are still taken
+	settings.m_Resolution = hashed.m_Viewer.m_Shadow.m_Resolution;
+	settings.m_PcfRadius = 2;
+	CHECK(r::ViewerSetShadowSettings(hashed.m_Viewer, settings));
+	CHECK(hashed.m_Viewer.m_Shadow.m_PcfRadius == 2);
+}
+
+// An instance of a hand-built model may name a primitive the model lacks: it gets no draw, the others do.
+TEST_CASE("AnInstanceThatNamesAMissingPrimitiveGetsNoDraw")
+{
+	constexpr u32 MISSING_PRIMITIVE = 7;
+	constexpr u32 FALLBACK_MATERIAL = 3;
+	constexpr u32 SLICE_INDEX_COUNT = 36;
+	r::ModelViewer viewer;
+	r::ModelAsset model;
+	model.m_Primitives.resize(1);
+	r::ModelInstance present;
+	present.m_Primitive = 0;
+	r::ModelInstance missing;
+	missing.m_Primitive = MISSING_PRIMITIVE;
+	model.m_Instances = { missing, present, missing };
+	core::Array<r::ViewerDraw> slices(core::HeapAllocator());
+	REQUIRE(core::SetCount(slices, 1));
+	slices[0] = {};
+	slices[0].m_IndexCount = SLICE_INDEX_COUNT;
+
+	r::BuildViewerDraws(viewer, model, slices, FALLBACK_MATERIAL);
+
+	REQUIRE(viewer.m_Draws.m_Count == 1);
+	CHECK(viewer.m_Draws[0].m_IndexCount == SLICE_INDEX_COUNT);
+	CHECK(viewer.m_Draws[0].m_Material == FALLBACK_MATERIAL);
+}

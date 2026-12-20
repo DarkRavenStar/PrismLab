@@ -1382,7 +1382,7 @@ namespace render
 	}
 
 	// One draw per model instance, from its primitive's slice.
-	static void BuildViewerDraws(
+	void BuildViewerDraws(
 		render::ModelViewer& viewer,
 		const ModelAsset& model,
 		const core::Array<render::ViewerDraw>& primitiveSlices,

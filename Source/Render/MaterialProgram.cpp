@@ -621,7 +621,8 @@ namespace render
 		u64 version,
 		const std::string& hlsl,
 		const std::vector<f32>& params,
-		const std::vector<material::ParameterPlace>& parameterPlaces
+		const std::vector<material::ParameterPlace>& parameterPlaces,
+		core::Allocator allocator
 	)
 	{
 		if (hlsl.empty())
@@ -638,7 +639,7 @@ namespace render
 				slots[i] = SlotValue(params, i);
 			}
 
-			SubmitMaterialHLSL(program, device, service, key, hlsl, slots, parameterPlaces, false);
+			SubmitMaterialHLSL(program, device, service, key, hlsl, slots, parameterPlaces, false, allocator);
 
 			// A submit that failed (no parameter block) leaves the version unseen, so the next call submits it again; a
 			// device that takes no generated shader fails every time, so its version counts as seen.

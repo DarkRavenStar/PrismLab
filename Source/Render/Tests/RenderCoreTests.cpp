@@ -21,6 +21,7 @@
 #include "Render/IndexData.h"
 #include "Render/Mesh.h"
 #include "Render/MeshOptimize.h"
+#include "Render/MipResidency.h"
 #include "Render/ModelAsset.h"
 #include "Render/RenderTables.h"
 #include "Render/StressScene.h"
@@ -1693,4 +1694,42 @@ TEST_CASE("FramePoolsAreReplacedOnlyOnTheLeakingQualcommDrivers")
 	CHECK(!vk::DetectDriverWorkarounds(vk::VENDOR_ID_QUALCOMM, first - 1).m_ShouldReplaceFramePools);
 	CHECK(!vk::DetectDriverWorkarounds(vk::VENDOR_ID_QUALCOMM, vk::MakeDriverVersion(512, 671, 0)).m_ShouldReplaceFramePools);
 	CHECK(!vk::DetectDriverWorkarounds(0x10DE, first).m_ShouldReplaceFramePools); // another vendor with the same version
+}
+
+// What a screen needs of a mip chain: the finest level whose longer side is still at least the screen side, and the bytes
+// from there down.
+TEST_CASE("MipResidencyCutsTheFinestLevelsAScreenNeverShowsSharper")
+{
+	constexpr u32 SCREEN_SIDE = 1920;
+	// BC7 is one byte per texel from 4 x 4 up; the 2 x 2 and 1 x 1 levels are one 16 byte block each.
+	constexpr u64 BC7_4096_LEVEL_ZERO = 4096ull * 4096ull;
+	constexpr u64 BC7_4096_FULL_CHAIN = 22369648; // 4^2 + ... + 4^12 texels, plus the two one-block levels
+	constexpr u64 BC7_4096_FROM_LEVEL_ONE = BC7_4096_FULL_CHAIN - BC7_4096_LEVEL_ZERO;
+	// RGBA8 from 64 x 64 down: 64 * 64 * 4 + 32 * 32 * 4 + 16 * 16 * 4 + 8 * 8 * 4 + 4 * 4 * 4 + 2 * 2 * 4 + 4
+	constexpr u64 RGBA8_64_CHAIN = 21844;
+
+	CHECK(rg::GetFirstResidentMipLevel(4096, 4096, SCREEN_SIDE) == 1); // 2048 is still above 1920, 1024 is not
+	CHECK(rg::GetMipChainBytes(4096, 4096, rg::TextureFormat::BC7, 0) == BC7_4096_FULL_CHAIN);
+	CHECK(rg::GetResidentMipBytes(4096, 4096, rg::TextureFormat::BC7, SCREEN_SIDE) == BC7_4096_FROM_LEVEL_ONE);
+
+	CHECK(rg::GetFirstResidentMipLevel(8192, 8192, SCREEN_SIDE) == 2); // 4096, then 2048 stay above 1920
+	CHECK(rg::GetFirstResidentMipLevel(1920, 1080, SCREEN_SIDE) == 0);
+	CHECK(rg::GetFirstResidentMipLevel(1024, 4096, SCREEN_SIDE) == 1); // the longer side decides
+	// a texture that is not larger than the screen keeps its whole chain
+	const u64 smallChainBytes = rg::GetMipChainBytes(512, 512, rg::TextureFormat::BC7, 0);
+
+	CHECK(rg::GetResidentMipBytes(512, 512, rg::TextureFormat::BC7, SCREEN_SIDE) == smallChainBytes);
+
+	CHECK(rg::GetFirstResidentMipLevel(256, 256, 64) == 2);
+	CHECK(rg::GetResidentMipBytes(256, 256, rg::TextureFormat::RGBA8, 64) == RGBA8_64_CHAIN);
+
+	// A chain of 1 x 4 has three levels (4, 2, 1 along the long side), each one block of BC7.
+	CHECK(rg::GetMipChainBytes(1, 4, rg::TextureFormat::BC7, 0) == 48);
+	CHECK(rg::GetMipChainBytes(1, 4, rg::TextureFormat::BC7, 2) == 16);
+	CHECK(rg::GetMipChainBytes(1, 4, rg::TextureFormat::BC7, 3) == 0); // past the end of the chain
+
+	// A screen side of 0 counts as 1: the chain is cut at its last level, not past it.
+	CHECK(rg::GetFirstResidentMipLevel(8, 8, 0) == 3);
+	CHECK(rg::GetResidentMipBytes(8, 8, rg::TextureFormat::RGBA8, 0) == 4);
+	CHECK(rg::GetMipChainBytes(0, 8, rg::TextureFormat::RGBA8, 0) == 0);
 }

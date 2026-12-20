@@ -142,6 +142,9 @@ namespace render
 
 	// `hlsl` may include the swatch entry (EmitHLSL default); the wrapper names do not clash with it. Empty `hlsl` = nothing to
 	// do yet. `params` is 4 floats per slot, `parameterPlaces` where `hlsl` reads each slot. Returns the program state.
+	// A submit that left the program failed leaves the version unseen (the next call submits it again), except on a device that
+	// takes no generated shader: that one fails every time, so its version counts as seen. `allocator` packs the parameter
+	// block.
 	MaterialProgramState SyncMaterial
 	(
 		MaterialProgram& program,
@@ -152,7 +155,8 @@ namespace render
 		u64 version,
 		const std::string& hlsl,
 		const std::vector<f32>& parameters,
-		const std::vector<material::ParameterPlace>& parameterPlaces
+		const std::vector<material::ParameterPlace>& parameterPlaces,
+		core::Allocator allocator = core::HeapAllocator()
 	);
 
 	// One sample of every OpenPBR surface field, as the GPU evaluated it.

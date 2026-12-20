@@ -49,6 +49,13 @@ namespace
 		vkCmdPipelineBarrier2(commandBuffer, &dependency);
 	}
 
+	// A full barrier into the open command buffer, counted in Device::m_BarriersThisFrame.
+	void RecordFullBarrier(render::Device& device)
+	{
+		++device.m_BarriersThisFrame;
+		FullBarrier(device.m_Vulkan->m_CommandBuffer);
+	}
+
 	// The CPU reads the readback buffers after the frame's wait: the copies' writes are made visible to those reads.
 	void HostReadBarrier(VkCommandBuffer commandBuffer)
 	{
@@ -1723,6 +1730,7 @@ namespace render
 		bool BeginVulkanFrame(render::Device& device)
 		{
 			render::vulkan::VulkanDevice& vk = *device.m_Vulkan;
+			device.m_BarriersThisFrame = 0; // BeginFrame resets the other counters; this one is native Vulkan's only
 
 			if (vk.m_IsDeviceLost)
 			{
@@ -1804,7 +1812,7 @@ namespace render
 			// still in flight the barrier keeps ordering the shared objects.
 			if (vk.m_CompletedFrameIndex + 1 < vk.m_FrameIndex)
 			{
-				FullBarrier(vk.m_CommandBuffer);
+				RecordFullBarrier(device);
 			}
 
 			WriteFrameStartTimestamp(vk, slot);
@@ -1828,7 +1836,7 @@ namespace render
 			const render::vulkan::VulkanFrameSlot& frameSlot = vk.m_FrameSlots[vk.m_CurrentFrameSlot];
 			FlushMapped(vk, frameSlot.m_UploadRingAllocation, 0, device.m_UploadRingOffset);
 			// earlier reads of the destinations finish before the copies overwrite them
-			FullBarrier(vk.m_CommandBuffer);
+			RecordFullBarrier(device);
 
 			for (const UploadCopy& copy : device.m_PendingCopies)
 			{
@@ -1899,7 +1907,7 @@ namespace render
 				}
 			}
 
-			FullBarrier(vk.m_CommandBuffer);
+			RecordFullBarrier(device);
 			device.m_PendingCopies.clear();
 			++device.m_RingFlushesThisFrame;
 		}
@@ -2041,7 +2049,7 @@ namespace render
 				return true;
 			}
 
-			FullBarrier(vk.m_CommandBuffer);
+			RecordFullBarrier(device);
 
 			for (const BufferReadback& request : device.m_BufferReadbacks)
 			{
@@ -2148,7 +2156,7 @@ namespace render
 			bool isEveryReadbackRecorded = RecordTextureReadbacks(device, vk, readbacks);
 			isEveryReadbackRecorded = RecordBufferReadbacks(device, vk, readbacks) && isEveryReadbackRecorded;
 
-			FullBarrier(vk.m_CommandBuffer);
+			RecordFullBarrier(device);
 
 			if (!readbacks.empty())
 			{
@@ -2351,7 +2359,7 @@ namespace render
 
 			if (!ConsumePlannedPassEntry(vk))
 			{
-				FullBarrier(vk.m_CommandBuffer);
+				RecordFullBarrier(device);
 			}
 
 			VkRenderingAttachmentInfo colors[render::MAX_COLOR_ATTACHMENTS] = {};
@@ -2895,7 +2903,7 @@ namespace render
 
 			if (!ConsumePlannedPassEntry(vk))
 			{
-				FullBarrier(vk.m_CommandBuffer);
+				RecordFullBarrier(device);
 			}
 
 			for (u32 i = 0; i < readWriteBufferCount; ++i)
@@ -2967,7 +2975,7 @@ namespace render
 
 			if (!vk.m_IsInPlannedBarriers) // planned: the next graph pass's transitions (or the next compute pass's barrier) follow
 			{
-				FullBarrier(vk.m_CommandBuffer);
+				RecordFullBarrier(device);
 			}
 			vk.m_IsComputePassOpen = false;
 		}
@@ -3322,6 +3330,7 @@ namespace render
 					.pMemoryBarriers = vk.m_PlannedMemoryBarriers.data(),
 				};
 
+				++device.m_BarriersThisFrame;
 				vkCmdPipelineBarrier2(vk.m_CommandBuffer, &memoryDependency);
 
 				VkPipelineStageFlags2 aliasDstStages = VK_PIPELINE_STAGE_2_NONE;
@@ -3357,6 +3366,7 @@ namespace render
 				.pImageMemoryBarriers = vk.m_PlannedImageBarriers.data(),
 			};
 
+			++device.m_BarriersThisFrame;
 			vkCmdPipelineBarrier2(vk.m_CommandBuffer, &dependency);
 		}
 	} // namespace vulkan

@@ -318,6 +318,17 @@ namespace render
 		core::Allocator allocator = core::HeapAllocator()
 	);
 
+	// Appends one draw per instance of `model` to viewer.m_Draws, each from its primitive's slice in `primitiveSlices` (one per
+	// primitive); `fallbackIndex` is the material of an instance whose material is missing or out of range. An instance that
+	// names a primitive without a slice is skipped with a log. Makes no device call (ViewerSetModel runs it; exposed for tests).
+	void BuildViewerDraws
+	(
+		ModelViewer& viewer,
+		const ModelAsset& model,
+		const core::Array<ViewerDraw>& primitiveSlices,
+		u32 fallbackIndex
+	);
+
 	// Replaces the world matrix (and normal rows) of draw i, which is ModelAsset::m_Instances[i] of the model last set, and hides the
 	// draws whose `shown` byte is 0. A draw past the end of a shorter `shown` (or of an empty one) is shown again. Cheap: no GPU work, the next ViewerRender uses them.
 	// The editor scene (Source/Scene, ExportInstanceWorlds) feeds this.

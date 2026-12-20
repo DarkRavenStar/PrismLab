@@ -382,3 +382,25 @@ microseconds per frame; other work was running on the machine, so the list times
 
 At 100,000 draws the two sorts take about 0.86 ms of the 5 ms batch time (timed in place); the rest is building the items
 from scattered `ViewerDraw` reads, most of it in the back-to-front batching of the blended list.
+
+## Texture codecs and mip residency
+
+[TextureCodecBench.cpp](../../Source/Render/Tests/TextureCodecBench.cpp) compresses every image of one glTF model with the codecs the renderer already has
+(BC7, BC5, BC4, ASTC 4x4, and RGBA8 as the lossless reference) and prints a plain text table.
+Build the `prismlab_texture_codec_bench` target in Release with tests enabled, then run it with a model:
+
+```
+prismlab_texture_codec_bench Assets/SciFiHelmet_1k.glb [--quality fast|balanced|high] [--repeats N]
+```
+
+For each image and each distinct format that `ChooseTextureFormat` gives under four device descriptions (desktop BC, BC7 only, ASTC only, uncompressed) a row gives:
+
+- the bytes of the full mip chain, and the bytes of the chain cut at the level a 1920 x 1080 screen needs (`GetResidentMipBytes` in [MipResidency.h](../../Source/Render/MipResidency.h));
+- the encode time, the median of `--repeats` runs (default 3) on one thread, mip chain included;
+- the PSNR of level 0 against the source after decoding with the library's own decoder (`DecompressLevel`);
+- how many percent of its bytes the smallest format of that image would save, and the saving against the desktop choice with the gate verdict.
+
+The totals give the same figures for each device description over all images, and say how many images were measured and how many were skipped because the source did not decode.
+A policy whose images were not all compared (a failed encode or decode) shows `n/a` instead of a mean, worst case or verdict.
+The resident bytes are the estimate for a texture that fits the screen once: the whole texture visible, no magnification, no partial view; a texture seen in part or magnified needs finer levels than this counts.
+The gate is: pick a format only if bytes fall at least 30 percent at PSNR within 1 dB, judged against the desktop choice (per image in the rows, on the worst image in the totals).

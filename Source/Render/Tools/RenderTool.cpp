@@ -2861,11 +2861,12 @@ namespace
 			std::printf("median GPU n/a (no timestamps on this backend), draw commands recorded %u\n", drawCommands);
 		}
 
-		// Native Vulkan counts descriptor-set cache hits and misses; SDL GPU leaves both at 0.
+		// Native Vulkan counts barriers and descriptor-set cache hits and misses; SDL GPU leaves them at 0.
 		std::printf
 		(
-			"dispatches %u, descriptor sets reused %u, created %u\n",
+			"dispatches %u, barriers %u, descriptor sets reused %u, created %u\n",
 			device.m_DispatchesThisFrame,
+			device.m_BarriersThisFrame,
 			device.m_DescriptorSetCacheHitsThisFrame,
 			device.m_DescriptorSetCacheMissesThisFrame
 		);
