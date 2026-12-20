@@ -10,7 +10,7 @@
 #include "doctest/doctest.h"
 
 #include "Jobs/JobSystem.h"
-#include "Render/GltfImport.h"
+#include "Render/GLTFImport.h"
 
 namespace
 {
@@ -21,7 +21,7 @@ namespace
 	constexpr u32 GLTF_MODE_LINES = 1;
 
 	// A scene of TRIANGLE_MESH_COUNT triangle meshes (one node each, spread along x), then one line mesh that is skipped.
-	std::string MakeManyPrimitivesGltf()
+	std::string MakeManyPrimitivesGLTF()
 	{
 		std::string text = R"({ "asset": { "version": "2.0" }, "scene": 0, "scenes": [ { "nodes": [)";
 		const u32 nodeCount = TRIANGLE_MESH_COUNT + 1;
@@ -99,12 +99,12 @@ namespace
 	}
 } // namespace
 
-TEST_CASE("GltfPrimitivesConvertOnTheJobSystemAndEqualTheInlineImport")
+TEST_CASE("GLTFPrimitivesConvertOnTheJobSystemAndEqualTheInlineImport")
 {
-	const std::string text = MakeManyPrimitivesGltf();
-	const auto import = [&](jobs::JobSystem* jobSystem, render::ModelAsset& model, render::GltfReport& report)
+	const std::string text = MakeManyPrimitivesGLTF();
+	const auto import = [&](jobs::JobSystem* jobSystem, render::ModelAsset& model, render::GLTFReport& report)
 	{
-		return render::ImportGltfMemory
+		return render::ImportGLTFMemory
 		(
 			reinterpret_cast<const u8*>(text.data()),
 			text.size(),
@@ -116,7 +116,7 @@ TEST_CASE("GltfPrimitivesConvertOnTheJobSystemAndEqualTheInlineImport")
 	};
 
 	render::ModelAsset reference;
-	render::GltfReport referenceReport;
+	render::GLTFReport referenceReport;
 	REQUIRE(import(nullptr, reference, referenceReport));
 	CHECK(reference.m_Primitives.size() == TRIANGLE_MESH_COUNT);
 	// the line mesh and its instance are gone
@@ -129,7 +129,7 @@ TEST_CASE("GltfPrimitivesConvertOnTheJobSystemAndEqualTheInlineImport")
 		jobs::JobSystem jobSystem(workers);
 		const jobs::JobStats before = jobs::GetJobStats(jobSystem);
 		render::ModelAsset model;
-		render::GltfReport report;
+		render::GLTFReport report;
 		REQUIRE(import(&jobSystem, model, report));
 		const jobs::JobStats after = jobs::GetJobStats(jobSystem);
 		CHECK(SameModel(model, reference));

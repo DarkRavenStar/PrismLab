@@ -12,7 +12,7 @@ engine_target_warnings(engine_trace)
 
 add_library(engine_platform STATIC
     Assets.cpp
-    ContentUri.cpp
+    ContentURI.cpp
     CrashHandler.cpp
     FileRead.cpp
     FileWrite.cpp

@@ -1,6 +1,6 @@
-# Tools/WslCrashDumps.py
+# Tools/WSLCrashDumps.py
 # Crash dumps a Linux test step leaves in %TEMP%/wsl-crashes: fail the step, name them, delete them.
-"""Usage: python -I Tools/WslCrashDumps.py --selftest    # synthetic dump files in a temporary folder, no WSL needed
+"""Usage: python -I Tools/WSLCrashDumps.py --selftest    # synthetic dump files in a temporary folder, no WSL needed
 
 Called by: Tools/Check.py, around the Linux test and smoke steps it runs through WSL and around its sanitizer step.
 WSL writes one dump per crashed Linux process to %TEMP%/wsl-crashes, named
@@ -180,7 +180,7 @@ def selftest():
 
 def main():
     if sys.argv[1:] != ["--selftest"]:
-        print("usage: python -I Tools/WslCrashDumps.py --selftest")
+        print("usage: python -I Tools/WSLCrashDumps.py --selftest")
         return 2
     return selftest()
 

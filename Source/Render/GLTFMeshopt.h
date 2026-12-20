@@ -1,5 +1,5 @@
-// Source/Render/GltfMeshopt.h
-// EXT_meshopt_compression for the glTF importer (GltfImport.cpp), on the vendored meshoptimizer decoders: each compressed
+// Source/Render/GLTFMeshopt.h
+// EXT_meshopt_compression for the glTF importer (GLTFImport.cpp), on the vendored meshoptimizer decoders: each compressed
 // buffer view that has no uncompressed bytes gets its decoded bytes (cgltf_buffer_view::data), so everything that reads the
 // view afterwards reads it like any other. A view whose buffer holds the uncompressed fallback bytes is left as it is.
 //   - Memory: the decoded bytes come from the cgltf_data's memory callbacks (cgltf_free releases them), the work lists from

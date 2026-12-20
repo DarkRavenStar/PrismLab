@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
+# Tools/OHOS.py
 # Runs prismlab_render's capability report and golden checks on an OpenHarmony emulator and pulls the images it rendered.
 #
-#   python -I Tools/Ohos.py run --build <build folder> --shaders <folder> [--out <folder>] [--abi ABI] [--keep-running]
+#   python -I Tools/OHOS.py run --build <build folder> --shaders <folder> [--out <folder>] [--abi ABI] [--keep-running]
 #
 # The build folder is one made with the ohos-arm64 or ohos-x86_64 preset and -DPRISMLAB_BUILD_APPS=ON;
 # this tool does not build. A cross build compiles no shaders: --shaders names the shaders folder of a desktop build.
-#   python -I Tools/Ohos.py app --build <build folder> --shaders <folder> [--panel NAME] [--instance N] [--out <folder>] [--abi ABI] [--keep-running]
+#   python -I Tools/OHOS.py app --build <build folder> --shaders <folder> [--panel NAME] [--instance N] [--out <folder>] [--abi ABI] [--keep-running]
 #
 # ABI is arm64-v8a or x86_64. Without --abi it is the build folder's OHOS_ARCH, or x86_64 when the folder records none.
 # --abi must agree with OHOS_ARCH. The emulator this tool starts is qemu-system-x86_64: it does not choose one by ABI.
@@ -79,7 +80,7 @@ def fail(message):
 def required_path(variable):
     value = os.environ.get(variable)
     if not value or not Path(value).exists():
-        fail(f"set {variable} to an existing path (see the header of Tools/Ohos.py)")
+        fail(f"set {variable} to an existing path (see the header of Tools/OHOS.py)")
     return Path(value)
 
 

@@ -4,9 +4,9 @@
 
 namespace
 {
-	bool ImportWithDefaultOptions(const char* path, render::ModelAsset& model, render::GltfReport& report, void*)
+	bool ImportWithDefaultOptions(const char* path, render::ModelAsset& model, render::GLTFReport& report, void*)
 	{
-		return render::ImportGltfFile(path, model, report);
+		return render::ImportGLTFFile(path, model, report);
 	}
 
 	void ResetForRequest(editor::ModelLoad& load, const std::string& path, const editor::ModelLoadSettings& settings)

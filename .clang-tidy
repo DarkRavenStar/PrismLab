@@ -1,7 +1,9 @@
 # Optional checks, run by `python -I Tools/Check.py --tidy` (never part of the default run).
 # Positional braces on an aggregate: `{ mesh, passMask }` changes meaning silently when the fields are reordered. Many value
 # types (Vec3, ColorRGBA) are written positionally on purpose, so the findings are a WARN, not a failure.
-Checks: '-*,modernize-use-designated-initializers'
+# 2026-12-20: readability-else-after-return is the clang-tidy twin of the else_after_exit lint rule (Tools/lint_rules.toml);
+# it also sees an else after a return that the regex cannot match.
+Checks: '-*,modernize-use-designated-initializers,readability-else-after-return'
 CheckOptions:
   modernize-use-designated-initializers.IgnoreMacros: true
   modernize-use-designated-initializers.IgnoreSingleElementAggregates: true

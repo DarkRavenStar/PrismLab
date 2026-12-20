@@ -1,7 +1,7 @@
-// Source/Render/GltfImport.cpp
-// glTF 2.0 importer on cgltf and stb_image; see GltfImport.h for what is and is not imported.
+// Source/Render/GLTFImport.cpp
+// glTF 2.0 importer on cgltf and stb_image; see GLTFImport.h for what is and is not imported.
 
-#include "GltfImport.h"
+#include "GLTFImport.h"
 
 #include <algorithm>
 #include <cmath>
@@ -19,7 +19,7 @@
 #define CGLTF_IMPLEMENTATION
 #include "cgltf/cgltf.h"
 
-#include "GltfMeshopt.h"
+#include "GLTFMeshopt.h"
 #include "ImageDecode.h"
 
 namespace
@@ -29,7 +29,7 @@ namespace
 	// in extensionsRequired which it does not implement: without it the file's data cannot be read correctly (for example
 	// KHR_draco_mesh_compression keeps the vertices in a compressed stream).
 	// KHR_mesh_quantization is implemented because cgltf_accessor_unpack_floats reads normalized and integer components.
-	// EXT_meshopt_compression is not in the list: GltfImportOptions::m_AreMeshoptViewsDecoded decides (GltfMeshopt.h).
+	// EXT_meshopt_compression is not in the list: GLTFImportOptions::m_AreMeshoptViewsDecoded decides (GLTFMeshopt.h).
 	const char* const IMPLEMENTED_EXTENSIONS[] =
 	{
 		"KHR_texture_transform",
@@ -62,14 +62,14 @@ namespace
 
 	struct ImportContext
 	{
-		const cgltf_data* m_Gltf = nullptr;
+		const cgltf_data* m_GLTF = nullptr;
 		std::string m_BaseDirectory;
-		render::GltfReport* m_Report = nullptr;
+		render::GLTFReport* m_Report = nullptr;
 		render::ModelAsset* m_Model = nullptr;
 		// decodes images and optimises meshes in parallel when set
 		jobs::JobSystem* m_Jobs = nullptr;
-		const render::GltfImportOptions* m_Options = nullptr;
-		core::Allocator m_Allocator = core::HeapAllocator(); // GltfImportOptions::m_Allocator
+		const render::GLTFImportOptions* m_Options = nullptr;
+		core::Allocator m_Allocator = core::HeapAllocator(); // GLTFImportOptions::m_Allocator
 		// Slot in m_PendingPrimitives of each primitive, NO_PENDING_SLOT until first used; mesh i owns the run starting at
 		// m_FirstPrimitiveOfMesh[i].
 		std::vector<u32> m_PrimitiveSlots;
@@ -88,14 +88,14 @@ namespace
 
 	u32 IndexOfImage(const ImportContext& context, const cgltf_image* image)
 	{
-		return image == nullptr ? render::NO_INDEX : static_cast<u32>(image - context.m_Gltf->images);
+		return image == nullptr ? render::NO_INDEX : static_cast<u32>(image - context.m_GLTF->images);
 	}
 
 	u32 SamplerIndexOf(const ImportContext& context, const cgltf_texture* texture)
 	{
 		return (texture == nullptr || texture->sampler == nullptr)
 			? render::NO_INDEX
-			: static_cast<u32>(texture->sampler - context.m_Gltf->samplers);
+			: static_cast<u32>(texture->sampler - context.m_GLTF->samplers);
 	}
 
 	// One texture reference of a material: image, sampler, UV set and the KHR_texture_transform (whose texCoord, when present,
@@ -168,7 +168,7 @@ namespace
 
 	void ImportSamplers(ImportContext& context)
 	{
-		const cgltf_data& data = *context.m_Gltf;
+		const cgltf_data& data = *context.m_GLTF;
 
 		for (cgltf_size i = 0; i < data.samplers_count; ++i)
 		{
@@ -436,7 +436,7 @@ namespace
 
 	void ImportMaterials(ImportContext& context)
 	{
-		const cgltf_data& data = *context.m_Gltf;
+		const cgltf_data& data = *context.m_GLTF;
 
 		for (cgltf_size i = 0; i < data.materials_count; ++i)
 		{
@@ -502,7 +502,7 @@ namespace
 	// `normalized` receives the path with "." and ".." steps resolved and '/' separators ("sub/../a.png" -> "a.png"), which is
 	// the path to open: Windows resolves ".." on the text, but POSIX walks through each folder, so "sub/.." fails there when
 	// "sub" does not exist.
-	bool NormalizeUriInsideModelFolder(const std::string& uri, std::string& normalized)
+	bool NormalizeURIInsideModelFolder(const std::string& uri, std::string& normalized)
 	{
 		normalized.clear();
 
@@ -559,7 +559,7 @@ namespace
 	struct BufferFileScope
 	{
 		const std::string* m_BaseDirectory = nullptr;
-		std::string m_RefusedUri;
+		std::string m_RefusedURI;
 	};
 
 	// cgltf's file reader for external buffers, refusing a path that leaves the model's folder. cgltf hands over the joined
@@ -580,11 +580,11 @@ namespace
 			: fullPath;
 		std::string normalized;
 
-		if (!NormalizeUriInsideModelFolder(uri, normalized))
+		if (!NormalizeURIInsideModelFolder(uri, normalized))
 		{
-			if (scope.m_RefusedUri.empty())
+			if (scope.m_RefusedURI.empty())
 			{
-				scope.m_RefusedUri = uri;
+				scope.m_RefusedURI = uri;
 			}
 
 			return cgltf_result_file_not_found;
@@ -682,7 +682,7 @@ namespace
 		relative.resize(std::strlen(relative.c_str()));
 		std::string normalized;
 
-		if (!NormalizeUriInsideModelFolder(relative, normalized))
+		if (!NormalizeURIInsideModelFolder(relative, normalized))
 		{
 			refusal = " ('" + relative + "') is outside the model's folder and was not read";
 		}
@@ -697,7 +697,7 @@ namespace
 	// run for different images at the same time: it writes only its own ModelImage and returns its warning (empty = none).
 	std::string ImportImage(const ImportContext& context, cgltf_size index)
 	{
-		const cgltf_image& source = context.m_Gltf->images[index];
+		const cgltf_image& source = context.m_GLTF->images[index];
 		render::ModelImage& image = context.m_Model->m_Images[index];
 		const std::string name = std::string("image ") + std::to_string(index);
 		std::vector<u8> bytes;
@@ -1284,7 +1284,7 @@ namespace
 			for (cgltf_size p = 0; p < node.mesh->primitives_count; ++p)
 			{
 				u32& slot = context.m_PrimitiveSlots
-								[context.m_FirstPrimitiveOfMesh[static_cast<size_t>(node.mesh - context.m_Gltf->meshes)] +
+								[context.m_FirstPrimitiveOfMesh[static_cast<size_t>(node.mesh - context.m_GLTF->meshes)] +
 									p];
 
 				if (slot == NO_PENDING_SLOT)
@@ -1348,7 +1348,7 @@ namespace
 		std::vector<render::ModelPrimitive> converted(count);
 		std::vector<std::string> warnings(count);
 		std::vector<u8> isConverted(count, 0);
-		const cgltf_data& gltf = *context.m_Gltf;
+		const cgltf_data& gltf = *context.m_GLTF;
 		const auto convertRange = [&](u32 begin, u32 end, u32)
 		{
 			for (u32 i = begin; i < end; ++i)
@@ -1546,7 +1546,7 @@ namespace
 
 	bool ImportParsed(ImportContext& context, const cgltf_data& data)
 	{
-		context.m_Gltf = &data;
+		context.m_GLTF = &data;
 		context.m_FirstPrimitiveOfMesh.assign(data.meshes_count, 0);
 		u32 primitiveTotal = 0;
 
@@ -1601,7 +1601,7 @@ namespace
 	}
 
 	// The first extension the file requires that this importer does not implement, or nullptr when it implements them all.
-	const char* FindUnimplementedExtension(const cgltf_data& parsed, const render::GltfImportOptions& options)
+	const char* FindUnimplementedExtension(const cgltf_data& parsed, const render::GLTFImportOptions& options)
 	{
 		for (cgltf_size i = 0; i < parsed.extensions_required_count; ++i)
 		{
@@ -1627,7 +1627,7 @@ namespace
 		return nullptr;
 	}
 
-	bool ValidateParsedGltf(cgltf_data& parsed)
+	bool ValidateParsedGLTF(cgltf_data& parsed)
 	{
 		const bool areRangesValid = IsEveryRangeInside(parsed);
 
@@ -1644,17 +1644,17 @@ namespace
 
 namespace render
 {
-	bool ImportGltfMemory(
+	bool ImportGLTFMemory(
 		const u8* data,
 		u64 size,
 		const char* baseDirectory,
 		render::ModelAsset& model,
-		render::GltfReport& report,
-		const render::GltfImportOptions& options
+		render::GLTFReport& report,
+		const render::GLTFImportOptions& options
 	)
 	{
 		model = render::ModelAsset{};
-		report = render::GltfReport{};
+		report = render::GLTFReport{};
 		core::LibraryAllocator adaptor
 		{
 			.m_Allocator = options.m_Allocator,
@@ -1709,7 +1709,7 @@ namespace render
 		BufferFileScope bufferScope
 		{
 			.m_BaseDirectory = &context.m_BaseDirectory,
-			.m_RefusedUri = {},
+			.m_RefusedURI = {},
 		};
 
 		parseOptions.file.read = ReadBufferFileInsideModelFolder;
@@ -1718,11 +1718,11 @@ namespace render
 
 		if (cgltf_load_buffers(&parseOptions, parsed, fakePath.c_str()) != cgltf_result_success)
 		{
-			report.m_Error = bufferScope.m_RefusedUri.empty()
+			report.m_Error = bufferScope.m_RefusedURI.empty()
 				? "a buffer of the glTF file could not be loaded"
-				: "a buffer URI ('" + bufferScope.m_RefusedUri + "') is outside the model's folder and was not read";
+				: "a buffer URI ('" + bufferScope.m_RefusedURI + "') is outside the model's folder and was not read";
 		}
-		else if (!ValidateParsedGltf(*parsed))
+		else if (!ValidateParsedGLTF(*parsed))
 		{
 			report.m_Error = "the glTF file failed validation";
 		}
@@ -1750,24 +1750,24 @@ namespace render
 		return ok;
 	}
 
-	bool ImportGltfFile(
+	bool ImportGLTFFile(
 		const char* path,
 		render::ModelAsset& model,
-		render::GltfReport& report,
-		const render::GltfImportOptions& options
+		render::GLTFReport& report,
+		const render::GLTFImportOptions& options
 	)
 	{
 		std::vector<u8> bytes;
 
 		if (path == nullptr || !platform::TryReadWholeFile(path, bytes))
 		{
-			report = render::GltfReport{};
+			report = render::GLTFReport{};
 			report.m_Error = std::string("cannot read ") + (path != nullptr ? path : "(null)");
 
 			return false;
 		}
 
-		const bool ok = ImportGltfMemory(bytes.data(), bytes.size(), DirectoryOf(path).c_str(), model, report, options);
+		const bool ok = ImportGLTFMemory(bytes.data(), bytes.size(), DirectoryOf(path).c_str(), model, report, options);
 
 		if (ok)
 		{

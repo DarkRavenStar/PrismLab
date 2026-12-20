@@ -79,8 +79,8 @@
 #include "Render/Cull.h"
 #include "Render/Device.h"
 #include "Render/FrameGraph/FrameGraph.h"
+#include "Render/GLTFImport.h"
 #include "Render/GPUCuller.h"
-#include "Render/GltfImport.h"
 #include "Render/IBL.h"
 #include "Render/ImageDecode.h"
 #include "Render/MaterialPreview.h"
@@ -1557,12 +1557,12 @@ namespace
 		}
 		else
 		{
-			render::GltfReport report;
-			render::GltfImportOptions importOptions = { .m_Jobs = &jobSystem };
+			render::GLTFReport report;
+			render::GLTFImportOptions importOptions = { .m_Jobs = &jobSystem };
 			importOptions.m_MeshOptions.m_LodCount = options.m_LodCount;
 			importOptions.m_AreTangentsGenerated = options.m_AreTangentsGenerated;
 
-			if (!render::ImportGltfFile(modelName, model, report, importOptions))
+			if (!render::ImportGLTFFile(modelName, model, report, importOptions))
 			{
 				std::fprintf(stderr, "prismlab_render: %s\n", report.m_Error.c_str());
 
@@ -2367,13 +2367,13 @@ namespace
 				const std::string path = list.substr(start, comma - start);
 				start = comma + 1;
 				render::ModelAsset model;
-				render::GltfReport report;
+				render::GLTFReport report;
 
 				if (path == "grid")
 				{
 					model = render::MakeMaterialGridModel(3, 3);
 				}
-				else if (!render::ImportGltfFile(path.c_str(), model, report))
+				else if (!render::ImportGLTFFile(path.c_str(), model, report))
 				{
 					std::fprintf(stderr, "prismlab_render: %s: %s\n", path.c_str(), report.m_Error.c_str());
 

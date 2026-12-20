@@ -1,4 +1,5 @@
-// Source/Reflect/Bench/BenchWorld.h - the container the JSON benchmark writes and reads: 10k fixture objects.
+// Source/Reflect/Bench/BenchWorld.h
+// The container the JSON benchmark writes and reads: 10k fixture objects.
 
 #pragma once
 

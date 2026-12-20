@@ -1,3 +1,4 @@
+// Source/Material/GlslangCompiler.cpp
 // HLSL compilation through glslang. Each call owns its shader and program; initialization is process-wide.
 
 #include "Material/GlslangCompiler.h"

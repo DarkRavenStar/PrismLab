@@ -197,7 +197,7 @@ Android details (renderer choice, touch mapping, system bars, `content://` files
 
 - Level: starts and draws on an emulator.
 - Command:
-  `Tools/Ohos.py app` (package, signature, install, start, screen capture); it requires `--shaders`, the shader folder of a desktop build of the same commit.
+  `Tools/OHOS.py app` (package, signature, install, start, screen capture); it requires `--shaders`, the shader folder of a desktop build of the same commit.
 - Result:
   on the Oniro 7.0 QEMU emulator in software emulation, the editor draws its panels and node canvas in an app window.
   - The model viewer and the material preview render on the packaged SwiftShader Vulkan driver (a CPU driver, no real GPU).
@@ -215,7 +215,7 @@ Android details (renderer choice, touch mapping, system bars, `content://` files
 What the entries above rest on, and what is still open:
 
 - Unit-tested on the desktop:
-  `content://` file access, Android default shader compilation (`Tools/TestAndroid.py`), OpenHarmony ABI packaging (`Tools/TestOhos.py`).
+  `content://` file access, Android default shader compilation (`Tools/TestAndroid.py`), OpenHarmony ABI packaging (`Tools/TestOHOS.py`).
 - Emulator-verified:
   in-process `glslang` preview compilation, with no preview cache packaged, on the Android x86_64 and OpenHarmony x86_64 emulators (the two shader tiers are described in [Modules/Render.md](Modules/Render.md)).
 - Not yet verified:
@@ -226,5 +226,5 @@ What the entries above rest on, and what is still open:
 - SDL is pinned to one commit of SDL's main branch for every platform (`deps.tsv`, row `sdl`).
 - Cross builds (Android, OpenHarmony) generate the reflection code with a `metagen` built for the build machine (`python -I Tools/Toolchains.py host-metagen`).
 - OpenHarmony ABI packaging:
-  `Tools/Ohos.py` resolves `arm64-v8a` (`aarch64-linux-ohos`) and `x86_64` (`x86_64-linux-ohos`) from the build folder's `OHOS_ARCH` or from `--abi`.
+  `Tools/OHOS.py` resolves `arm64-v8a` (`aarch64-linux-ohos`) and `x86_64` (`x86_64-linux-ohos`) from the build folder's `OHOS_ARCH` or from `--abi`.
   The emulator it starts is always `qemu-system-x86_64`.

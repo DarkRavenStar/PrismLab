@@ -15,7 +15,7 @@
 #include "Editor/EditorGPU.h"
 #include "Editor/ModelViewerPanel.h"
 #include "Editor/OutlinerPanel.h"
-#include "Render/GltfImport.h"
+#include "Render/GLTFImport.h"
 #include "Render/IBL.h"
 #include "Render/ImageDecode.h"
 #include "Render/TextureUpload.h"
@@ -110,9 +110,9 @@ namespace
 		}
 		else
 		{
-			render::GltfReport report;
+			render::GLTFReport report;
 
-			if (!render::ImportGltfFile(path, model, report))
+			if (!render::ImportGLTFFile(path, model, report))
 			{
 				panel.m_Status = "model: " + report.m_Error;
 

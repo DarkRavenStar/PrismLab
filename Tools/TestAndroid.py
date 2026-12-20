@@ -440,7 +440,7 @@ class WindowSizeTests(unittest.TestCase):  # was Tools/test_window_size.py
 
     def test_launcher_rejects_invalid_and_conflicting_options(self):
         tools = Path(__file__).resolve().parent
-        for script, command, required in (("Android.py", "show", []), ("Ohos.py", "app", ["--build", "unused", "--shaders", "unused"])):
+        for script, command, required in (("Android.py", "show", []), ("OHOS.py", "app", ["--build", "unused", "--shaders", "unused"])):
             for flags in (["--size", "bad"], ["--size", "1280x720", "--fullscreen"]):
                 with self.subTest(script=script, flags=flags):
                     result = subprocess.run(

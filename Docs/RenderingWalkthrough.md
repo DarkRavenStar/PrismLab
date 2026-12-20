@@ -36,7 +36,7 @@ Stage 8 says how that texture reaches the screen.
 
 ```mermaid
 flowchart TD
-    file[".gltf / .glb file"] --> import["1. ImportGltfFile<br/>ModelAsset"]
+    file[".gltf / .glb file"] --> import["1. ImportGLTFFile<br/>ModelAsset"]
     import --> viewer["Path A: ViewerSetModel<br/>one draw per primitive instance"]
     import --> tables["2. Path B: MeshTable, MaterialTable,<br/>InstanceTable"]
     scene["3. scene or stress scene<br/>fills the instance table"] --> tables
@@ -53,29 +53,29 @@ flowchart TD
 ## 1. Import: glTF file to ModelAsset
 
 **In:** a `.gltf` or `.glb` file, or its bytes.
-**Out:** a [`ModelAsset`](../Source/Render/ModelAsset.h#L80) and a [`GltfReport`](../Source/Render/GltfImport.h#L56) (one error string, a list of warnings, and the tangent and mesh-optimisation figures).
-**Functions:** [`ImportGltfFile`](../Source/Render/GltfImport.cpp#L1753) reads the file and calls [`ImportGltfMemory`](../Source/Render/GltfImport.cpp#L1647).
+**Out:** a [`ModelAsset`](../Source/Render/ModelAsset.h#L80) and a [`GLTFReport`](../Source/Render/GLTFImport.h#L56) (one error string, a list of warnings, and the tangent and mesh-optimisation figures).
+**Functions:** [`ImportGLTFFile`](../Source/Render/GLTFImport.cpp#L1753) reads the file and calls [`ImportGLTFMemory`](../Source/Render/GLTFImport.cpp#L1647).
 The longer story of this stage is in [Learn/07-asset-import.md](Learn/07-asset-import.md).
 
 The order is the safety order, cheapest check first:
 
-1. [`cgltf_parse`](../Source/Render/GltfImport.cpp#L1673) reads the JSON and the binary container.
-2. [`FindUnimplementedExtension`](../Source/Render/GltfImport.cpp#L1604) refuses a file whose `extensionsRequired` lists an extension outside [`IMPLEMENTED_EXTENSIONS`](../Source/Render/GltfImport.cpp#L33), and the error names it.
-3. [`cgltf_load_buffers`](../Source/Render/GltfImport.cpp#L1719) loads the binary data through a reader that refuses a path leaving the model's folder ([`NormalizeUriInsideModelFolder`](../Source/Render/GltfImport.cpp#L505)).
-4. [`ValidateParsedGltf`](../Source/Render/GltfImport.cpp#L1630) checks that every accessor range lies inside its buffer ([`IsEveryRangeInside`](../Source/Render/GltfImport.cpp#L862)) and then runs `cgltf_validate`.
-5. When the file uses `EXT_meshopt_compression`, [`DecodeMeshoptViews`](../Source/Render/GltfImport.cpp#L1733) decodes the compressed views.
-6. [`ImportParsed`](../Source/Render/GltfImport.cpp#L1547) copies everything into our own data, in this order: samplers, materials, images, the node tree, then the primitives.
+1. [`cgltf_parse`](../Source/Render/GLTFImport.cpp#L1673) reads the JSON and the binary container.
+2. [`FindUnimplementedExtension`](../Source/Render/GLTFImport.cpp#L1604) refuses a file whose `extensionsRequired` lists an extension outside [`IMPLEMENTED_EXTENSIONS`](../Source/Render/GLTFImport.cpp#L33), and the error names it.
+3. [`cgltf_load_buffers`](../Source/Render/GLTFImport.cpp#L1719) loads the binary data through a reader that refuses a path leaving the model's folder ([`NormalizeURIInsideModelFolder`](../Source/Render/GLTFImport.cpp#L505)).
+4. [`ValidateParsedGLTF`](../Source/Render/GLTFImport.cpp#L1630) checks that every accessor range lies inside its buffer ([`IsEveryRangeInside`](../Source/Render/GLTFImport.cpp#L862)) and then runs `cgltf_validate`.
+5. When the file uses `EXT_meshopt_compression`, [`DecodeMeshoptViews`](../Source/Render/GLTFImport.cpp#L1733) decodes the compressed views.
+6. [`ImportParsed`](../Source/Render/GLTFImport.cpp#L1547) copies everything into our own data, in this order: samplers, materials, images, the node tree, then the primitives.
 
 Inside `ImportParsed`:
 
-- [`DecodeImages`](../Source/Render/GltfImport.cpp#L1492) decodes every image, one job per image.
-- [`ImportScene`](../Source/Render/GltfImport.cpp#L1519) walks the node tree of the file's scene ([`ImportOneNode`](../Source/Render/GltfImport.cpp#L1237) per node).
+- [`DecodeImages`](../Source/Render/GLTFImport.cpp#L1492) decodes every image, one job per image.
+- [`ImportScene`](../Source/Render/GLTFImport.cpp#L1519) walks the node tree of the file's scene ([`ImportOneNode`](../Source/Render/GLTFImport.cpp#L1237) per node).
   A **primitive** is one drawable piece of a glTF mesh with one material.
   Each primitive is queued once, and one instance is added for every placement of it, with the node's world transform.
-  A transform with a [negative determinant](../Source/Render/GltfImport.cpp#L1300) sets `m_IsMirrored`, because it turns every triangle's winding around.
-- [`ConvertPendingPrimitives`](../Source/Render/GltfImport.cpp#L1345) then runs [`ImportPrimitive`](../Source/Render/GltfImport.cpp#L1095) once per queued primitive, one job each: it reads positions, normals, uvs and indices, computes missing normals, and computes the bounding sphere ([`ComputeBoundingSphere`](../Source/Render/GltfImport.cpp#L1165)).
-- A file with [no triangle mesh](../Source/Render/GltfImport.cpp#L1582) is an error.
-- [`GenerateModelTangents`](../Source/Render/GltfImport.cpp#L1590) adds tangents to normal-mapped primitives that have none, and [`OptimizeModel`](../Source/Render/GltfImport.cpp#L1595) reorders triangles and vertices for the GPU (and can build simplified levels of detail).
+  A transform with a [negative determinant](../Source/Render/GLTFImport.cpp#L1300) sets `m_IsMirrored`, because it turns every triangle's winding around.
+- [`ConvertPendingPrimitives`](../Source/Render/GLTFImport.cpp#L1345) then runs [`ImportPrimitive`](../Source/Render/GLTFImport.cpp#L1095) once per queued primitive, one job each: it reads positions, normals, uvs and indices, computes missing normals, and computes the bounding sphere ([`ComputeBoundingSphere`](../Source/Render/GLTFImport.cpp#L1165)).
+- A file with [no triangle mesh](../Source/Render/GLTFImport.cpp#L1582) is an error.
+- [`GenerateModelTangents`](../Source/Render/GLTFImport.cpp#L1590) adds tangents to normal-mapped primitives that have none, and [`OptimizeModel`](../Source/Render/GLTFImport.cpp#L1595) reorders triangles and vertices for the GPU (and can build simplified levels of detail).
 
 **Data layout.**
 A [`ModelAsset`](../Source/Render/ModelAsset.h#L80) is a set of plain vectors: primitives, materials, images, samplers, nodes, instances and lights.
@@ -85,7 +85,7 @@ A [`ModelPrimitive`](../Source/Render/ModelAsset.h#L41) keeps the second uv set,
 A [`ModelInstance`](../Source/Render/ModelAsset.h#L67) is one draw of one primitive at one world transform.
 
 **Jobs.**
-The caller passes a job system in [`GltfImportOptions`](../Source/Render/GltfImport.h#L66), and the model is the same for any worker count.
+The caller passes a job system in [`GLTFImportOptions`](../Source/Render/GLTFImport.h#L66), and the model is the same for any worker count.
 The [the render tool](../Source/Render/Tools/RenderTool.cpp#L1467) passes one.
 The editor runs the whole import as one background job and then prepares the images (compression is covered in [Modules/Render.md](Modules/Render.md#texture-compression)) before it hands the model to [`ViewerSetModel`](../Source/Render/ModelViewer.h#L254) ([the editor](../Source/Editor/ModelViewerGPU.cpp#L210)); see [`ModelLoadStage`](../Source/Editor/ModelLoad.h#L16).
 Its import call uses [`ImportWithDefaultOptions`](../Source/Editor/ModelLoad.cpp#L7), which passes no job system, so inside that job the images decode one after the other.

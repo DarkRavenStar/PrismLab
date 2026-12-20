@@ -56,6 +56,7 @@ namespace
 		bool m_IsChanged = false;
 		bool m_IsBenchmark = false;
 		bool m_IsCacheOff = false;
+		bool m_IsAllMatches = false;
 		bool m_IsVersion = false;
 		bool m_IsHelp = false;
 		int m_Protocol = 0; // 0: not checked
@@ -66,6 +67,7 @@ namespace
 		"                     [--file <paths...> | --staged | --changed]\n"
 		"                     [--update-baseline | --init-baseline] [--threads N] [--benchmark] [--no-cache] [--protocol N] [--version]\n"
 		"--no-cache neither reads nor writes Tools/bin/.lint_cache.bin (the findings of unchanged files): a full cold run.\n"
+		"--all-matches also prints the matches of a rule within its max_uses (--changed does); an editor uses it with --file.\n"
 		"--update-baseline rewrites the baselines of the selected rules (rows only shrink or go; a missing file is an error);\n"
 		"--init-baseline also creates a missing one. Both read the whole tree (no --file / --staged).\n"
 		"Runs hot_containers, function_length, local_types, control_nesting, acronyms, header_comment_spacing, [[regex_rules]] and\n"
@@ -131,12 +133,13 @@ namespace
 		}
 
 		if (option == "--staged" || option == "--changed" || option == "--benchmark" || option == "--no-cache" ||
-			option == "--version" || option == "--help" || option == "-h")
+			option == "--all-matches" || option == "--version" || option == "--help" || option == "-h")
 		{
 			arguments.m_IsStaged |= option == "--staged";
 			arguments.m_IsChanged |= option == "--changed";
 			arguments.m_IsBenchmark |= option == "--benchmark";
 			arguments.m_IsCacheOff |= option == "--no-cache";
+			arguments.m_IsAllMatches |= option == "--all-matches";
 			arguments.m_IsVersion |= option == "--version";
 			arguments.m_IsHelp |= option == "--help" || option == "-h";
 
@@ -419,7 +422,7 @@ namespace
 		}
 
 		arguments.m_Run.m_HasFileFilter |= arguments.m_IsStaged || arguments.m_IsChanged;
-		arguments.m_Run.m_PrintAllMatches = arguments.m_IsChanged;
+		arguments.m_Run.m_PrintAllMatches = arguments.m_IsChanged || arguments.m_IsAllMatches;
 		arguments.m_Run.m_HasContents = arguments.m_IsStaged;
 
 		return true;

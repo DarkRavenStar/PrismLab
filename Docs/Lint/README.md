@@ -28,6 +28,9 @@ Contents: [use](#use), [incremental cache](#incremental-cache), [baselines](#bas
   `check_filenames = false` turns off both name checks; the files and folders are those of `scan_dirs`, whatever their suffix.
 - `[header_comment_spacing]` checks the initial block of `//` lines, accepts LF and CRLF, and requires a blank line or end of file.
   Its `dirs`, `suffixes`, `exempt_parts`, `enabled` and shrinking `max_uses` configure the scan and its allowance.
+- A `[[regex_rules]]` table has a `pattern` or a `first_line`. `first_line = "// {path}"` requires the first line of every scanned file to be that text,
+  `{path}` being the file's path from the repository root; a `#!` line before it is skipped, and a file that does not comply is one finding on the line that should hold it.
+  `path_header_slashes` and `path_header_hash` use it: every file in `Source`, `Tests` and `Tools` starts with its own path.
 
 ## Use
 
@@ -106,13 +109,13 @@ Python-only syntax (look-behind `(?<=x)`, named groups `(?P<x>)`, inline flags `
 cd Tools\Lint
 cmake --preset msvc; cmake --build --preset msvc     # Release, /W4 /WX; clang-cl and gcc presets too
 build\msvc\Release\lint_tests.exe                     # doctest: SIMD vs scalar, TOML schema, every rule
-python -IB Tools\Lint\Tests\CliTests.py --timing   # from the repository root: the real programs; median wall ms
+python -IB Tools\Lint\Tests\CLITests.py --timing   # from the repository root: the real programs; median wall ms
 ```
 
 - `-DPRISMLINT_AVX2=ON` builds 32-byte lanes (needs an AVX2 CPU); the default SSE2 build runs on every x64 machine.
 - doctest comes from `ThirdParty/doctest`, else from `.tooling/doctest` beside the checkouts.
 - `Tests/LintTests.cpp` pins every rule's judgement, the SIMD scans against their scalar references, the anonymous-namespace pre-filter and the baseline options.
-- `Tests/CliTests.py` runs the engine and the launcher over this repository and over small synthetic trees (exit codes, report, baseline options, `--benchmark` phases).
+- `Tests/CLITests.py` runs the engine and the launcher over this repository and over small synthetic trees (exit codes, report, baseline options, `--benchmark` phases).
 
 ## Layout
 

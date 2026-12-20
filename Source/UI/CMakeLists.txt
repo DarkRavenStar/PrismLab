@@ -1,3 +1,4 @@
+# Source/UI/CMakeLists.txt
 # Targets of Source/UI:
 #   engine::ui_text  host-free text: MSDF glyph atlas (packing, generation with msdfgen, jobs), layout, style, CPU reference of the
 #                    text shader. No Dear ImGui, no GPU: builds and tests with every compiler.

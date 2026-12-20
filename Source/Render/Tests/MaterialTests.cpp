@@ -21,7 +21,7 @@
 #include "Jobs/JobSystem.h"
 #include "Reflect/JSON.h"
 #include "Reflect/Registry.h"
-#include "Render/GltfImport.h"
+#include "Render/GLTFImport.h"
 #include "Render/IBL.h"
 #include "Render/ModelAsset.h"
 #include "Render/PBRConstants.h"
@@ -81,7 +81,7 @@ namespace
 		"Ql4KKDbdwAAAABJRU5ErkJggg==";
 
 	// One triangle with two UV sets: positions, TEXCOORD_0 (u, v), TEXCOORD_1 (v, u of the first set), u16 indices.
-	std::string BufferUri()
+	std::string BufferURI()
 	{
 		const f32 positions[9] = { 0, 0, 0, 1, 0, 0, 0, 1, 0 };
 		const f32 uv0[6] = { 0, 0, 1, 0, 0, 1 };
@@ -99,7 +99,7 @@ namespace
 	// Three primitives of one mesh, one material each: 0 plain, 1 alpha mask with a texture transform on UV set 1 and a
 	// sampler,
 	// 2 alpha blend with the KHR material extensions, transmission and volume included.
-	std::string MaterialsGltf()
+	std::string MaterialsGLTF()
 	{
 		std::string text = R"({
   "asset": { "version": "2.0" },
@@ -139,7 +139,7 @@ namespace
         "KHR_materials_volume": { "thicknessFactor": 0.4, "thicknessTexture": { "index": 1 }, "attenuationDistance": 2.0,
 	        "attenuationColor": [ 0.9, 0.5, 0.1 ] } } } ],
   "buffers": [ { "byteLength": 92, "uri": ")";
-		text += BufferUri();
+		text += BufferURI();
 		text += R"(" } ],
   "bufferViews": [
     { "buffer": 0, "byteOffset": 0, "byteLength": 36 },
@@ -159,14 +159,14 @@ namespace
 	bool ImportText(
 		const std::string& text,
 		render::ModelAsset& model,
-		render::GltfReport& report,
-		const render::GltfImportOptions& options = {}
+		render::GLTFReport& report,
+		const render::GLTFImportOptions& options = {}
 	)
 	{
-		return render::ImportGltfMemory(reinterpret_cast<const u8*>(text.data()), text.size(), "", model, report, options);
+		return render::ImportGLTFMemory(reinterpret_cast<const u8*>(text.data()), text.size(), "", model, report, options);
 	}
 
-	bool HasWarning(const render::GltfReport& report, const char* part)
+	bool HasWarning(const render::GLTFReport& report, const char* part)
 	{
 		for (const std::string& warning : report.m_Warnings)
 		{
@@ -183,8 +183,8 @@ namespace
 TEST_CASE("ImportReadsAlphaModes")
 {
 	render::ModelAsset model;
-	render::GltfReport report;
-	REQUIRE(ImportText(MaterialsGltf(), model, report));
+	render::GLTFReport report;
+	REQUIRE(ImportText(MaterialsGLTF(), model, report));
 	REQUIRE(model.m_Materials.size() == 3);
 	CHECK(model.m_Materials[0].m_AlphaMode == render::AlphaMode::OPAQUE_SURFACE);
 	CHECK((model.m_Materials[1].m_AlphaMode == render::AlphaMode::MASK &&
@@ -199,8 +199,8 @@ TEST_CASE("ImportReadsAlphaModes")
 TEST_CASE("ImportReadsTextureTransformSamplersAndSecondUvSet")
 {
 	render::ModelAsset model;
-	render::GltfReport report;
-	REQUIRE(ImportText(MaterialsGltf(), model, report));
+	render::GLTFReport report;
+	REQUIRE(ImportText(MaterialsGLTF(), model, report));
 	const render::ModelTextureSlot& slot = model.m_Materials[1].m_BaseColorTexture;
 	CHECK((slot.m_Image == 0 && slot.m_Sampler == 0));
 	CHECK(slot.m_TexCoord == 1); // the transform's texCoord overrides the material's texCoord 0
@@ -259,8 +259,8 @@ TEST_CASE("TextureTransformMatrixFollowsTheSpecification")
 TEST_CASE("ImportReadsMaterialExtensions")
 {
 	render::ModelAsset model;
-	render::GltfReport report;
-	REQUIRE(ImportText(MaterialsGltf(), model, report));
+	render::GLTFReport report;
+	REQUIRE(ImportText(MaterialsGLTF(), model, report));
 	const render::ModelMaterial& glass = model.m_Materials[2];
 	CHECK((Near(glass.m_EmissiveStrength, 3.0f) && Near(glass.m_Ior, 1.33f)));
 	CHECK((Near(glass.m_SpecularFactor, 0.5f) && Near(glass.m_SpecularColor[1], 0.8f)));
@@ -291,8 +291,8 @@ TEST_CASE("ImportReadsMaterialExtensions")
 TEST_CASE("PackedConstantsCarryTheMaterial")
 {
 	render::ModelAsset model;
-	render::GltfReport report;
-	REQUIRE(ImportText(MaterialsGltf(), model, report));
+	render::GLTFReport report;
+	REQUIRE(ImportText(MaterialsGLTF(), model, report));
 	const render::PBRMaterialConstants plain = render::PackPBRMaterial(model.m_Materials[0]);
 	CHECK(Near(plain.m_Dielectric[0], 0.04f, 1e-6f)); // IOR 1.5
 	CHECK((plain.m_EmissiveCutoff[3] == render::NO_ALPHA_TEST && plain.m_Dielectric[2] == 0.0f));
@@ -430,10 +430,10 @@ TEST_CASE("ParallelImageDecodingGivesTheSameModel")
 	jobs::JobSystem jobSystem({ .m_WorkerThreadCount = 2 });
 	render::ModelAsset serial;
 	render::ModelAsset parallel;
-	render::GltfReport serialReport;
-	render::GltfReport parallelReport;
-	REQUIRE(ImportText(MaterialsGltf(), serial, serialReport));
-	REQUIRE(ImportText(MaterialsGltf(), parallel, parallelReport, { .m_Jobs = &jobSystem }));
+	render::GLTFReport serialReport;
+	render::GLTFReport parallelReport;
+	REQUIRE(ImportText(MaterialsGLTF(), serial, serialReport));
+	REQUIRE(ImportText(MaterialsGLTF(), parallel, parallelReport, { .m_Jobs = &jobSystem }));
 	REQUIRE((serial.m_Images.size() == 2 && parallel.m_Images.size() == 2));
 
 	for (size_t i = 0; i < serial.m_Images.size(); ++i)
@@ -1005,7 +1005,7 @@ namespace
 {
 	// KHR_materials_sheen in four forms: factors only (ToyCar's fabric), one image for colour and roughness, two different
 	// images (packed into one), the roughness image alone.
-	std::string SheenGltf()
+	std::string SheenGLTF()
 	{
 		std::string text = R"({
   "asset": { "version": "2.0" },
@@ -1037,7 +1037,7 @@ namespace
 	    "sheenRoughnessFactor": 1.5,
       "sheenRoughnessTexture": { "index": 1 } } } } ],
   "buffers": [ { "byteLength": 92, "uri": ")";
-		text += BufferUri();
+		text += BufferURI();
 		text += R"(" } ],
   "bufferViews": [
     { "buffer": 0, "byteOffset": 0, "byteLength": 36 },
@@ -1063,9 +1063,9 @@ namespace
 TEST_CASE("ImportReadsSheen")
 {
 	render::ModelAsset model;
-	render::GltfReport report;
+	render::GLTFReport report;
 	// extensionsRequired lists the sheen: an importer that did not implement it would refuse the file.
-	REQUIRE(ImportText(SheenGltf(), model, report));
+	REQUIRE(ImportText(SheenGLTF(), model, report));
 	REQUIRE(model.m_Materials.size() == 4);
 	CHECK(!HasWarning(report, "which is not imported"));
 
@@ -1101,8 +1101,8 @@ TEST_CASE("ImportReadsSheen")
 TEST_CASE("PackedConstantsCarryTheSheen")
 {
 	render::ModelAsset model;
-	render::GltfReport report;
-	REQUIRE(ImportText(SheenGltf(), model, report));
+	render::GLTFReport report;
+	REQUIRE(ImportText(SheenGLTF(), model, report));
 	const render::PBRMaterialConstants fabric = render::PackPBRMaterial(model.m_Materials[0]);
 	CHECK((Near(fabric.m_Sheen[0], 1.0f) && fabric.m_Sheen[1] == 0.0f && Near(fabric.m_Sheen[3], 0.5f)));
 
@@ -1144,7 +1144,7 @@ namespace
 
 	// Separate textures that the shader reads through one slot: sheen colour (the 2 x 2 ramp) with sheen roughness (a 1 x 1
 	// image), transmission (the ramp) with thickness (the 1 x 1), and a pair whose roughness texture has its own transform.
-	std::string SeparateTexturesGltf()
+	std::string SeparateTexturesGLTF()
 	{
 		std::string text = R"({
   "asset": { "version": "2.0" },
@@ -1173,7 +1173,7 @@ namespace
       "sheenColorTexture": { "index": 0 },
       "sheenRoughnessTexture": { "index": 1, "extensions": { "KHR_texture_transform": { "scale": [ 2, 2 ] } } } } } } ],
   "buffers": [ { "byteLength": 92, "uri": ")";
-		text += BufferUri();
+		text += BufferURI();
 		text += R"(" } ],
   "bufferViews": [
     { "buffer": 0, "byteOffset": 0, "byteLength": 36 },
@@ -1194,8 +1194,8 @@ namespace
 TEST_CASE("ImportPacksSeparateSheenColorAndRoughnessTextures")
 {
 	render::ModelAsset model;
-	render::GltfReport report;
-	REQUIRE(ImportText(SeparateTexturesGltf(), model, report));
+	render::GLTFReport report;
+	REQUIRE(ImportText(SeparateTexturesGLTF(), model, report));
 	REQUIRE(model.m_Materials.size() == 3);
 	const render::ModelMaterial& cloth = model.m_Materials[0];
 	CHECK((cloth.m_IsSheenColorInTexture && cloth.m_IsSheenRoughnessInTexture));
@@ -1231,8 +1231,8 @@ TEST_CASE("ImportPacksSeparateSheenColorAndRoughnessTextures")
 TEST_CASE("ImportPacksSeparateTransmissionAndThicknessTextures")
 {
 	render::ModelAsset model;
-	render::GltfReport report;
-	REQUIRE(ImportText(SeparateTexturesGltf(), model, report));
+	render::GLTFReport report;
+	REQUIRE(ImportText(SeparateTexturesGLTF(), model, report));
 	const render::ModelMaterial& glass = model.m_Materials[1];
 	CHECK((glass.m_IsTransmissionInTexture && glass.m_IsThicknessInTexture));
 	REQUIRE(glass.m_TransmissionTexture.m_Image >= 2);

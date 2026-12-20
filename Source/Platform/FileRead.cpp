@@ -7,7 +7,7 @@
 #include <cstdio>
 #include <cstring>
 
-#include "Platform/ContentUri.h"
+#include "Platform/ContentURI.h"
 #include "Platform/WidePath.h"
 
 #if !PLATFORM_IS_WINDOWS
@@ -98,14 +98,14 @@ namespace
 
 	// The content:// form of ReadInto: the registered handler supplies the bytes. `destination` is already empty.
 	template <typename Destination, typename ResizeFunction, typename DataFunction>
-	platform::PlatformStatus ReadContentUriInto(
+	platform::PlatformStatus ReadContentURIInto(
 		const char* uri,
 		Destination& destination,
 		ResizeFunction Resize,
 		DataFunction Data
 	)
 	{
-		const platform::ContentUriHandler handler = platform::GetContentUriHandler();
+		const platform::ContentURIHandler handler = platform::GetContentURIHandler();
 
 		if (handler.m_Read == nullptr)
 		{
@@ -121,7 +121,7 @@ namespace
 			.m_Data = &Data,
 		};
 
-		const platform::ContentUriAppendFn append = [](void* opaque, const u8* bytes, u64 count)
+		const platform::ContentURIAppendFn append = [](void* opaque, const u8* bytes, u64 count)
 		{
 			AppendContext& target = *static_cast<AppendContext*>(opaque);
 
@@ -177,9 +177,9 @@ namespace
 			return platform::PlatformStatus::INVALID_ARGUMENT;
 		}
 
-		if (platform::IsContentUri(path))
+		if (platform::IsContentURI(path))
 		{
-			return ReadContentUriInto(path, destination, Resize, Data);
+			return ReadContentURIInto(path, destination, Resize, Data);
 		}
 
 		errno = 0;

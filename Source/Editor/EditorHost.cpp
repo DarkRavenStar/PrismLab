@@ -66,7 +66,7 @@
 #include "Material/NodeCatalog.h"
 #include "Platform/Assets.h"
 #ifdef __ANDROID__
-#include "Platform/ContentUri.h"
+#include "Platform/ContentURI.h"
 #endif
 #include "Platform/CrashHandler.h"
 #include "Platform/FrameLimiter.h"
@@ -174,12 +174,12 @@ namespace
 		viewport->UpdateWorkRect();
 	}
 
-	// content:// I/O for engine::platform (Platform/ContentUri.h): SDL_IOFromFile opens such a URI through the
+	// content:// I/O for engine::platform (Platform/ContentURI.h): SDL_IOFromFile opens such a URI through the
 	// activity's ContentResolver.
-	platform::PlatformStatus ReadContentUri(
+	platform::PlatformStatus ReadContentURI(
 		const char* uri,
 		void* userData,
-		platform::ContentUriAppendFn append,
+		platform::ContentURIAppendFn append,
 		void* destination
 	)
 	{
@@ -217,7 +217,7 @@ namespace
 		return status;
 	}
 
-	platform::PlatformStatus WriteContentUri(const char* uri, std::span<const u8> bytes, void* userData)
+	platform::PlatformStatus WriteContentURI(const char* uri, std::span<const u8> bytes, void* userData)
 	{
 		MARK_UNUSED(userData);
 		SDL_IOStream* stream = SDL_IOFromFile(uri, "wb");
@@ -238,24 +238,24 @@ namespace
 	}
 
 	// Registers the handler for its own lifetime, so every way out of main clears it.
-	struct ContentUriRegistration
+	struct ContentURIRegistration
 	{
-		ContentUriRegistration()
+		ContentURIRegistration()
 		{
-			platform::SetContentUriHandler(
+			platform::SetContentURIHandler(
 			{
-				.m_Read = ReadContentUri,
-				.m_Write = WriteContentUri,
+				.m_Read = ReadContentURI,
+				.m_Write = WriteContentURI,
 			});
 		}
 
-		~ContentUriRegistration()
+		~ContentURIRegistration()
 		{
-			platform::SetContentUriHandler({});
+			platform::SetContentURIHandler({});
 		}
 
-		ContentUriRegistration(const ContentUriRegistration&) = delete;
-		ContentUriRegistration& operator=(const ContentUriRegistration&) = delete;
+		ContentURIRegistration(const ContentURIRegistration&) = delete;
+		ContentURIRegistration& operator=(const ContentURIRegistration&) = delete;
 	};
 
 #endif
@@ -3608,7 +3608,7 @@ int RunEditor(int argc, char** argv)
 	SDL_SetMainReady();
 #endif
 #ifdef __ANDROID__
-	const ContentUriRegistration contentUriRegistration;
+	const ContentURIRegistration contentURIRegistration;
 #endif
 #ifdef PRISMLAB_OHOS_APP
 	PackagedArguments packagedArguments;

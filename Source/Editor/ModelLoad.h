@@ -7,7 +7,7 @@
 #include <vector>
 
 #include "Jobs/JobSystem.h"
-#include "Render/GltfImport.h"
+#include "Render/GLTFImport.h"
 #include "Render/TextureCache.h"
 #include "Render/TextureCompression.h"
 
@@ -30,7 +30,7 @@ namespace editor
 	};
 
 	using ModelImportFunction =
-		bool (*)(const char* path, render::ModelAsset& model, render::GltfReport& report, void* userData);
+		bool (*)(const char* path, render::ModelAsset& model, render::GLTFReport& report, void* userData);
 
 	// Keep at a stable address until shutdown has waited for all queued jobs.
 	struct ModelLoad
@@ -44,7 +44,7 @@ namespace editor
 		std::atomic<bool> m_IsCanceled{ false };
 		jobs::Counter m_Counter;
 		render::ModelAsset m_Model;
-		render::GltfReport m_Report;
+		render::GLTFReport m_Report;
 		std::vector<render::TextureRole> m_Roles;
 		std::vector<render::PreparedModelImage> m_Prepared;
 		u32 m_NextImage = 0;

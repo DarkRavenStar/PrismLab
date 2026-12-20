@@ -1,4 +1,4 @@
-// Source/Core/StringPool.h
+// Source/Core/Study/StringPool.h
 // Study experiment kept for comparison: superseded in production by Core/StringID.h (chunked StringTable whose string_view pointers never dangle on growth).
 // StringPool: interns strings so equal text gets one StringPoolID; ids are stable, text is NUL-terminated.
 

@@ -55,6 +55,7 @@ A change takes effect after **Developer: Reload Window**.
   The TextMate grammar colours (meta tags, own-line `<`) are static and stay on.
 - **Lint** (`codeformat.parts.lint`):
   feature (h), an information mark (source `codeformat`) on each range that Format Document would change, on open, on save and shortly after an edit.
+- **Project lint** (`codeformat.lint.executable`, off while empty): after every save the extension runs `<program> --file <saved file>` from the workspace folder and shows each `path:line: message` it prints as a warning (source `prismlab_lint`); PrismLab sets it to `Tools/bin/prismlab_lint.exe` in `.vscode/settings.json`.
 
 ## Features
 

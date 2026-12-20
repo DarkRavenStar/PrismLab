@@ -1,4 +1,4 @@
-// Source/Core/BlockPool.h
+// Source/Core/Study/BlockPool.h
 // BlockPool: fixed-size blocks with an intrusive free list, behind the Allocator interface. The untyped sibling of
 // Pool<T> (Pool.h, index-addressed): use it where code asks for an Allocator and every request has the same size
 // (graph nodes, command records, small per-object state). O(1) allocate and free, no fragmentation, fixed capacity.

@@ -1,4 +1,4 @@
-# Tools/TestOhos.py
+# Tools/TestOHOS.py
 # Focused tests for OpenHarmony ABI selection and app packing.
 import contextlib
 import io
@@ -10,7 +10,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import Ohos as ohos  # noqa: E402
+import OHOS as ohos  # noqa: E402
 import PreviewCache as preview_cache  # noqa: E402
 
 TRIPLES = {"arm64-v8a": "aarch64-linux-ohos", "x86_64": "x86_64-linux-ohos"}
@@ -21,7 +21,7 @@ def touch(path, text=""):
     path.write_text(text, encoding="utf-8")
 
 
-class OhosTemplateTests(unittest.TestCase):
+class OHOSTemplateTests(unittest.TestCase):
     MODULE = '{\n  "module": {\n    "name": "entry",\n    "abilities": [],\n    "extensionAbilities": [ { "name": "Backup" } ]\n  }\n}\n'
 
     def test_the_api_version_is_read(self):
@@ -44,7 +44,7 @@ class OhosTemplateTests(unittest.TestCase):
         self.assertEqual(ohos.module_without_extension_abilities(plain), plain)
 
 
-class OhosAbiTests(unittest.TestCase):
+class OHOSAbiTests(unittest.TestCase):
     def setUp(self):
         temporary_directory = tempfile.TemporaryDirectory()
         self.addCleanup(temporary_directory.cleanup)
@@ -91,7 +91,7 @@ class OhosAbiTests(unittest.TestCase):
             self.assertEqual(ohos.app_libs_dir(root, abi), root / "entry" / "libs" / abi)
 
 
-class OhosPackTests(unittest.TestCase):
+class OHOSPackTests(unittest.TestCase):
     def check_pack(self, abi):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)

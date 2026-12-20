@@ -10,7 +10,7 @@ Each step names the result to expect.
 2. Run `Formatter\build\msvc\Release\codeformat_tests.exe`.
    The golden folder is compiled into the program.
    Expect: `0 failures`.
-3. Run `python -I Formatter\Tests\TestCli.py Formatter\build\msvc\Release\codeformat.exe`.
+3. Run `python -I Formatter\Tests\TestCLI.py Formatter\build\msvc\Release\codeformat.exe`.
    Expect: no line starts with `FAIL`.
 4. Run `cd vscode; npm run test:unit`.
    Expect: `fail 0`.

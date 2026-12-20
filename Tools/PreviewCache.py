@@ -1,3 +1,4 @@
+# Tools/PreviewCache.py
 # Generate and package the desktop-compiled material preview shaders.
 import os
 import shutil

@@ -7,7 +7,7 @@ project(prismlab VERSION 0.1.0 LANGUAGES C CXX)
 if(OHOS)
     add_compile_definitions(_LIBCPP_ENABLE_EXPERIMENTAL)
 endif()
-# The editor as the native library of an OpenHarmony app package (Tools/Ohos.py app) instead of a plain executable.
+# The editor as the native library of an OpenHarmony app package (Tools/OHOS.py app) instead of a plain executable.
 option(PRISMLAB_OHOS_APP "Build the editor as libmain.so for an OpenHarmony app package" OFF)
 if(PRISMLAB_OHOS_APP)
     set(CMAKE_POSITION_INDEPENDENT_CODE ON)

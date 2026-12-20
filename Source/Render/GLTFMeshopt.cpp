@@ -1,6 +1,6 @@
-// Source/Render/GltfMeshopt.cpp
+// Source/Render/GLTFMeshopt.cpp
 
-#include "GltfMeshopt.h"
+#include "GLTFMeshopt.h"
 
 #include <cstring>
 

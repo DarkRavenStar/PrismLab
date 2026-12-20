@@ -1,9 +1,9 @@
-# Tools/Lint/Tests/CliTests.py
+# Tools/Lint/Tests/CLITests.py
 """Command-line tests of prismlab_lint and of its launcher Tools/Lint.py: exit codes, the report, the baseline options, the
 per-phase --benchmark output, and (with --timing) the wall time of the engine and of the launcher. The judgements of every rule
 are pinned by lint_tests (Tools/Lint/Tests/LintTests.cpp); this file runs the real programs the way a developer and Tools/Check.py do.
 
-Usage: python -IB Tools/Lint/Tests/CliTests.py [--timing [--repeat N]]
+Usage: python -IB Tools/Lint/Tests/CLITests.py [--timing [--repeat N]]
   default   run the checks over this repository's tree and over small synthetic trees; exit 0 when all pass, 1 otherwise
   --timing  also print the median wall time in ms of `Tools/bin/prismlab_lint` and of `python -IB Tools/Lint.py` (N runs, default 5)
 """
@@ -251,6 +251,11 @@ TENET_SAMPLES = {
     ),
     "rule12_disabled_code": ("#if 0\nvoid F();\n#endif\n", "#if 1\nvoid F();\n#endif\n"),
     "rule12_sleep": ("void F()\n{\n\tSDL_Delay(5);\n}\n", "void F()\n{\n\tWaitOnEvent();\n}\n"),
+    # A braced list as a call argument on one line is the bad sample; named first, or multi-line, or empty is good.
+    "braced_list_argument": (
+        "void G()\n{\n\tF(a, { .m_X = 1, .m_Y = 2 });\n}\n",
+        "void G()\n{\n\tconst Options options = { .m_X = 1, .m_Y = 2 };\n\tF(a, options);\n\tF(a, {});\n\tF(\n\t\ta,\n\t\t{\n\t\t\t.m_X = 1,\n\t\t}\n\t);\n}\n",
+    ),
 }
 
 
@@ -269,7 +274,7 @@ def rule_folders(node):
 def tenet_rule_expectations(engine):
     """Each design rule fails on its bad sample and passes on its good one, over a synthetic tree with the repository's rules."""
     rules_text = (ROOT / "Tools" / "lint_rules.toml").read_text(encoding="utf-8")
-    zeroed = re.sub(r'(id = "tenet[^"]*"\n(?:(?!\[\[)[^\n]*\n)*?)max_uses = \d+', r"\1max_uses = 0", rules_text)
+    zeroed = re.sub(r'(id = "(?:tenet|braced)[^"]*"\n(?:(?!\[\[)[^\n]*\n)*?)max_uses = \d+', r"\1max_uses = 0", rules_text)
     results = []
     with tempfile.TemporaryDirectory() as folder:
         root = Path(folder)

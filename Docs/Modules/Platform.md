@@ -32,7 +32,7 @@ Each entry below names the module, its state and who calls it.
 - **`Thermal`** (used): the editor polls it once per second for the frame limiter; no scheduler reads it yet.
 - **`FrameLimiter`** (used): the editor loop (`Source/Editor/EditorHost.cpp`); `--no-frame-limit` turns it off.
 - **`IdleRedraw`** (used): the editor loop (`Source/Editor/EditorHost.cpp`); only in an interactive window, never in a scripted or frame-counted run.
-- **`ContentUri`** (used): `FileRead.cpp` and `FileWrite.cpp` look the handler up; the editor host registers it on Android (`Source/Editor/EditorHost.cpp`).
+- **`ContentURI`** (used): `FileRead.cpp` and `FileWrite.cpp` look the handler up; the editor host registers it on Android (`Source/Editor/EditorHost.cpp`).
 
 SDL stays responsible for the window, input, audio and the app lifecycle.
 This module only adds the calls SDL has no equivalent for.

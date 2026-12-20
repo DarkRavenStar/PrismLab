@@ -1,5 +1,5 @@
 """CLI tests for codeformat: exit codes, stdin mode, --lines, -i, and the clang-format ordering.
-Usage: python -I Tests/TestCli.py <path-to-codeformat.exe>"""
+Usage: python -I Tests/TestCLI.py <path-to-codeformat.exe>"""
 
 import atexit
 import importlib.util

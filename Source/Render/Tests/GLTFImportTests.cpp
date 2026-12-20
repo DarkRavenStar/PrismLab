@@ -1,4 +1,4 @@
-// Source/Render/Tests/GltfImportTests.cpp
+// Source/Render/Tests/GLTFImportTests.cpp
 // Host-free tests of the glTF importer. The first tests use a tiny file embedded in this source (always runs). The last test
 // walks real models from a local clone of Khronos' glTF-Sample-Assets when the environment variable PRISMLAB_GLTF_SAMPLES names
 // its "Models" folder; without it that test only prints a note (the assets are never committed; Tools/Check.py reports it).
@@ -20,7 +20,7 @@
 
 #include "Core/TrackingAllocator.h"
 #include "Render/Cull.h"
-#include "Render/GltfImport.h"
+#include "Render/GLTFImport.h"
 #include "Render/ImageDecode.h"
 #include "Render/ModelShowcase.h"
 
@@ -57,17 +57,17 @@ namespace
   ]
 })";
 
-	bool ImportGltfText(const char* text, render::ModelAsset& model, render::GltfReport& report)
+	bool ImportGLTFText(const char* text, render::ModelAsset& model, render::GLTFReport& report)
 	{
-		return r::ImportGltfMemory(reinterpret_cast<const u8*>(text), std::char_traits<char>::length(text), "", model, report);
+		return r::ImportGLTFMemory(reinterpret_cast<const u8*>(text), std::char_traits<char>::length(text), "", model, report);
 	}
 } // namespace
 
 TEST_CASE("EmbeddedTriangleImportsGeometryMaterialAndHierarchy")
 {
 	render::ModelAsset model;
-	render::GltfReport report;
-	REQUIRE(ImportGltfText(TRIANGLE_GLTF, model, report));
+	render::GLTFReport report;
+	REQUIRE(ImportGLTFText(TRIANGLE_GLTF, model, report));
 	CHECK(report.m_Error.empty());
 	CHECK(model.m_Copyright == "Test file, public domain");
 	// both nodes share one mesh: one primitive, two instances
@@ -94,17 +94,17 @@ TEST_CASE("EmbeddedTriangleImportsGeometryMaterialAndHierarchy")
 	CHECK(model.m_BoundingSphere.m_Radius > 1.0f);
 }
 
-TEST_CASE("GltfImportAndImageDecodeUseThePassedAllocator")
+TEST_CASE("GLTFImportAndImageDecodeUseThePassedAllocator")
 {
 	core::AllocationTracker tracker{ .m_Parent = core::HeapAllocator(), .m_Name = "gltf" };
-	render::GltfImportOptions options;
+	render::GLTFImportOptions options;
 	options.m_Allocator = core::TrackingAllocator(tracker);
 	render::ModelAsset model;
-	render::GltfReport report;
+	render::GLTFReport report;
 	const char* text = TRIANGLE_GLTF;
 	REQUIRE
 	(
-		r::ImportGltfMemory(reinterpret_cast<const u8*>(text), std::char_traits<char>::length(text), "", model, report, options)
+		r::ImportGLTFMemory(reinterpret_cast<const u8*>(text), std::char_traits<char>::length(text), "", model, report, options)
 	);
 
 	// cgltf's data and the base64 buffer came from it
@@ -235,8 +235,8 @@ TEST_CASE("PunctualLightsImportAsWorldSpaceLights")
 	);
 
 	render::ModelAsset model;
-	render::GltfReport report;
-	REQUIRE(ImportGltfText(text.c_str(), model, report));
+	render::GLTFReport report;
+	REQUIRE(ImportGLTFText(text.c_str(), model, report));
 	REQUIRE(model.m_Lights.size() == 2);
 	const render::LightRecord& sun = model.m_Lights[0];
 	CHECK(sun.m_Type == render::LightType::DIRECTIONAL);
@@ -259,13 +259,13 @@ TEST_CASE("PunctualLightsImportAsWorldSpaceLights")
 TEST_CASE("BrokenInputIsAnErrorNotACrash")
 {
 	render::ModelAsset model;
-	render::GltfReport report;
-	CHECK(!ImportGltfText("this is not glTF", model, report));
+	render::GLTFReport report;
+	CHECK(!ImportGLTFText("this is not glTF", model, report));
 	CHECK(!report.m_Error.empty());
-	CHECK(!render::ImportGltfFile("no/such/file.glb", model, report));
+	CHECK(!render::ImportGLTFFile("no/such/file.glb", model, report));
 	CHECK(report.m_Error.find("cannot read") != std::string::npos);
 	// Valid JSON, but no mesh in the scene.
-	CHECK(!ImportGltfText(R"({ "asset": { "version": "2.0" }, "scenes": [ { } ], "scene": 0 })", model, report));
+	CHECK(!ImportGLTFText(R"({ "asset": { "version": "2.0" }, "scenes": [ { } ], "scene": 0 })", model, report));
 }
 
 // --- Malformed and hostile input -------------------------------------------------------------------------------------------
@@ -282,7 +282,7 @@ namespace
 		text.replace(at, std::char_traits<char>::length(from), to);
 	}
 
-	bool HasWarningContaining(const render::GltfReport& report, const char* part)
+	bool HasWarningContaining(const render::GLTFReport& report, const char* part)
 	{
 		return std::any_of
 		(
@@ -405,8 +405,8 @@ TEST_CASE("RequiredExtensionWeDoNotImplementIsAnError")
 	);
 
 	render::ModelAsset model;
-	render::GltfReport report;
-	CHECK(!ImportGltfText(text.c_str(), model, report));
+	render::GLTFReport report;
+	CHECK(!ImportGLTFText(text.c_str(), model, report));
 	CHECK(report.m_Error.find("KHR_draco_mesh_compression") != std::string::npos);
 
 	// A required extension we do implement is fine.
@@ -419,7 +419,7 @@ TEST_CASE("RequiredExtensionWeDoNotImplementIsAnError")
 		"\"extensionsRequired\": [ \"KHR_texture_transform\" ],"
 	);
 
-	CHECK(ImportGltfText(text.c_str(), model, report));
+	CHECK(ImportGLTFText(text.c_str(), model, report));
 }
 
 TEST_CASE("AccessorWhoseBufferHasNoDataSkipsThePrimitive")
@@ -436,8 +436,8 @@ TEST_CASE("AccessorWhoseBufferHasNoDataSkipsThePrimitive")
 	);
 
 	render::ModelAsset model;
-	render::GltfReport report;
-	CHECK(!ImportGltfText(text.c_str(), model, report)); // the only primitive is gone: no mesh left
+	render::GLTFReport report;
+	CHECK(!ImportGLTFText(text.c_str(), model, report)); // the only primitive is gone: no mesh left
 	CHECK(HasWarningContaining(report, "could not be read"));
 }
 
@@ -458,8 +458,8 @@ TEST_CASE("HugeAccessorCountInABufferWithoutDataSkipsThePrimitive")
 	ReplaceOnce(text, "\"count\": 3, \"type\": \"VEC3\"", "\"count\": 1000000000000000, \"type\": \"VEC3\"");
 
 	render::ModelAsset model;
-	render::GltfReport report;
-	CHECK(!ImportGltfText(text.c_str(), model, report));
+	render::GLTFReport report;
+	CHECK(!ImportGLTFText(text.c_str(), model, report));
 	CHECK(HasWarningContaining(report, "could not be read"));
 }
 
@@ -470,8 +470,8 @@ TEST_CASE("AccessorCountThatWrapsTheByteRangeFailsTheImport")
 	ReplaceOnce(text, "\"count\": 3, \"type\": \"VEC3\"", "\"count\": 4611686018427387904, \"type\": \"VEC3\"");
 
 	render::ModelAsset model;
-	render::GltfReport report;
-	CHECK(!ImportGltfText(text.c_str(), model, report));
+	render::GLTFReport report;
+	CHECK(!ImportGLTFText(text.c_str(), model, report));
 	CHECK(report.m_Error.find("failed validation") != std::string::npos);
 }
 
@@ -493,8 +493,8 @@ TEST_CASE("LongNodeChainImportsInOrder")
 	REQUIRE((begin != std::string::npos && end != std::string::npos));
 	text.replace(begin, end - begin, "\"nodes\": [ " + nodes + "\n  ");
 	render::ModelAsset model;
-	render::GltfReport report;
-	REQUIRE(ImportGltfText(text.c_str(), model, report));
+	render::GLTFReport report;
+	REQUIRE(ImportGLTFText(text.c_str(), model, report));
 	REQUIRE(model.m_Nodes.size() == CHAIN_LENGTH);
 	CHECK(model.m_Nodes[CHAIN_LENGTH - 1].m_Parent == CHAIN_LENGTH - 2);
 	REQUIRE(model.m_Instances.size() == 1);
@@ -516,8 +516,8 @@ TEST_CASE("ImageUsedAsColourAndDataGetsALinearCopyForTheDataSlots")
 	);
 
 	render::ModelAsset model;
-	render::GltfReport report;
-	REQUIRE(ImportGltfText(text.c_str(), model, report));
+	render::GLTFReport report;
+	REQUIRE(ImportGLTFText(text.c_str(), model, report));
 	REQUIRE(model.m_Materials.size() == 1);
 	const render::ModelMaterial& material = model.m_Materials[0];
 	const u32 colorImage = material.m_EmissiveTexture.m_Image;
@@ -552,15 +552,15 @@ TEST_CASE("SpecularStrengthSharesTheSpecularColourImage")
 	ReplaceOnce(text, "\"scene\": 0,", "\"scene\": 0, \"extensionsUsed\": [ \"KHR_materials_specular\" ],");
 
 	render::ModelAsset model;
-	render::GltfReport report;
-	REQUIRE(ImportGltfText(text.c_str(), model, report));
+	render::GLTFReport report;
+	REQUIRE(ImportGLTFText(text.c_str(), model, report));
 	REQUIRE((model.m_Materials.size() == 1 && model.m_Images.size() == 1));
 	CHECK(model.m_Images[0].m_IsSrgb);
 	CHECK(model.m_Materials[0].m_SpecularTexture.m_Image == 0);
 	CHECK(model.m_Materials[0].m_SpecularColorTexture.m_Image == 0);
 }
 
-TEST_CASE("DataUriImageMustBeBase64")
+TEST_CASE("DataURIImageMustBeBase64")
 {
 	// "data:image/png,<bytes>" (percent-encoded, no ";base64") is legal in a URI but not what glTF writers produce; it is
 	// refused by name instead of being decoded as base64.
@@ -568,8 +568,8 @@ TEST_CASE("DataUriImageMustBeBase64")
 		TriangleWithImage((std::string("{ \"uri\": \"data:image/png,") + ONE_PIXEL_PNG_BASE64 + "\" }").c_str());
 
 	render::ModelAsset model;
-	render::GltfReport report;
-	REQUIRE(ImportGltfText(text.c_str(), model, report));
+	render::GLTFReport report;
+	REQUIRE(ImportGLTFText(text.c_str(), model, report));
 	CHECK(model.m_Images[0].m_Rgba.empty());
 	CHECK(HasWarningContaining(report, "base64"));
 
@@ -579,7 +579,7 @@ TEST_CASE("DataUriImageMustBeBase64")
 	const std::string unpaddedText =
 		TriangleWithImage((std::string("{ \"uri\": \"data:image/png;base64,") + unpadded + "\" }").c_str());
 
-	REQUIRE(ImportGltfText(unpaddedText.c_str(), model, report));
+	REQUIRE(ImportGLTFText(unpaddedText.c_str(), model, report));
 	CHECK((model.m_Images[0].m_Width == 1 && model.m_Images[0].m_Rgba.size() == 4));
 }
 
@@ -592,13 +592,13 @@ TEST_CASE("ImageLargerThanTheDecodeLimitIsRefusedBeforeDecoding")
 		);
 
 	render::ModelAsset model;
-	render::GltfReport report;
-	REQUIRE(ImportGltfText(text.c_str(), model, report));
+	render::GLTFReport report;
+	REQUIRE(ImportGLTFText(text.c_str(), model, report));
 	CHECK(model.m_Images[0].m_Rgba.empty());
 	CHECK(HasWarningContaining(report, "larger than"));
 }
 
-TEST_CASE("ImageUriOutsideTheModelFolderIsRefused")
+TEST_CASE("ImageURIOutsideTheModelFolderIsRefused")
 {
 	// model/scene.gltf names "../secret.png": a downloaded file must not make the importer read files outside its own folder
 	// (on Windows a "//host/share" path would even open a network connection with the user's credentials).
@@ -650,8 +650,8 @@ TEST_CASE("ImageUriOutsideTheModelFolderIsRefused")
 		const std::filesystem::path gltfPath = root / "model" / "scene.gltf";
 		writeFile(gltfPath, text.data(), text.size());
 		render::ModelAsset model;
-		render::GltfReport report;
-		REQUIRE(render::ImportGltfFile(gltfPath.string().c_str(), model, report));
+		render::GLTFReport report;
+		REQUIRE(render::ImportGLTFFile(gltfPath.string().c_str(), model, report));
 		CHECK_MESSAGE(model.m_Images[0].m_Rgba.empty() != IS_INSIDE[i], URIS[i]);
 		CHECK_MESSAGE(HasWarningContaining(report, "outside the model's folder") != IS_INSIDE[i], URIS[i]);
 	}
@@ -669,8 +669,8 @@ TEST_CASE("ImageUriOutsideTheModelFolderIsRefused")
 	const std::filesystem::path gltfPath = root / "model" / "buffer.gltf";
 	writeFile(gltfPath, text.data(), text.size());
 	render::ModelAsset model;
-	render::GltfReport report;
-	CHECK(!render::ImportGltfFile(gltfPath.string().c_str(), model, report));
+	render::GLTFReport report;
+	CHECK(!render::ImportGLTFFile(gltfPath.string().c_str(), model, report));
 	// Importing memory with a directory lacking a trailing separator resolves buffers and images inside it.
 	constexpr u32 BUFFER_BYTES = 44;
 	const u8 buffer[BUFFER_BYTES] = {};
@@ -682,9 +682,9 @@ TEST_CASE("ImageUriOutsideTheModelFolderIsRefused")
 	insideText.replace(uriBegin, uriEnd - uriBegin, "inside.bin");
 
 	render::ModelAsset insideModel;
-	render::GltfReport insideReport;
+	render::GLTFReport insideReport;
 	const std::string directory = (root / "model").string();
-	CHECK(render::ImportGltfMemory
+	CHECK(render::ImportGLTFMemory
 	(
 		reinterpret_cast<const u8*>(insideText.data()),
 		insideText.size(),
@@ -711,8 +711,8 @@ TEST_CASE("DegenerateTriangleGetsAUnitNormal")
 
 	ReplaceOnce(text, "\"max\": [ 1, 1, 0 ]", "\"max\": [ 2, 0, 0 ]");
 	render::ModelAsset model;
-	render::GltfReport report;
-	REQUIRE(ImportGltfText(text.c_str(), model, report));
+	render::GLTFReport report;
+	REQUIRE(ImportGLTFText(text.c_str(), model, report));
 
 	for (const render::Vertex& vertex : model.m_Primitives[0].m_Mesh.m_Vertices)
 	{
@@ -740,8 +740,8 @@ TEST_CASE("MirroredNodeKeepsItsNegativeScale")
 	);
 
 	render::ModelAsset model;
-	render::GltfReport report;
-	REQUIRE(ImportGltfText(text.c_str(), model, report));
+	render::GLTFReport report;
+	REQUIRE(ImportGLTFText(text.c_str(), model, report));
 	const render::ModelNode& node = model.m_Nodes[0];
 	CHECK(node.m_Scale[0] * node.m_Scale[1] * node.m_Scale[2] < 0.0f);
 	CHECK((std::fabs(std::fabs(node.m_Scale[0]) - 1.0f) < 1e-5f && node.m_Translation[0] == 2.0f));
@@ -752,11 +752,11 @@ TEST_CASE("MirroredNodeKeepsItsNegativeScale")
 	// The same mirror given as "scale": [-1, 1, 1] on the child only; mirroring twice (parent and child) cancels out.
 	text = TRIANGLE_GLTF;
 	ReplaceOnce(text, "\"scale\": [ 2, 2, 2 ]", "\"scale\": [ -1, 1, 1 ]");
-	REQUIRE(ImportGltfText(text.c_str(), model, report));
+	REQUIRE(ImportGLTFText(text.c_str(), model, report));
 	CHECK((!model.m_Instances[0].m_IsMirrored && model.m_Instances[1].m_IsMirrored));
 	ReplaceOnce(text, "\"translation\": [ 2, 0, 0 ],", "\"translation\": [ 2, 0, 0 ], \"scale\": [ 1, 1, -1 ],");
 
-	REQUIRE(ImportGltfText(text.c_str(), model, report));
+	REQUIRE(ImportGLTFText(text.c_str(), model, report));
 	CHECK((model.m_Instances[0].m_IsMirrored && !model.m_Instances[1].m_IsMirrored));
 
 	// DecomposeAffine then composing again gives the mirrored matrix back.
@@ -830,8 +830,8 @@ TEST_CASE("ImageInABufferWithoutDataIsAWarningNotACrash")
 	);
 
 	render::ModelAsset model;
-	render::GltfReport report;
-	REQUIRE(ImportGltfText(text.c_str(), model, report));
+	render::GLTFReport report;
+	REQUIRE(ImportGLTFText(text.c_str(), model, report));
 	CHECK(model.m_Images[0].m_Rgba.empty());
 	CHECK(HasWarningContaining(report, "could not be decoded"));
 }
@@ -869,8 +869,8 @@ TEST_CASE("SampleModelsFromTheLocalKhronosCloneImport")
 	{
 		const std::string path = std::string(root) + "/" + relativePath;
 		render::ModelAsset model;
-		render::GltfReport report;
-		const bool ok = render::ImportGltfFile(path.c_str(), model, report);
+		render::GLTFReport report;
+		const bool ok = render::ImportGLTFFile(path.c_str(), model, report);
 		std::printf("    %s: %s", relativePath, ok ? "ok" : report.m_Error.c_str());
 
 		if (ok)
@@ -1094,8 +1094,8 @@ TEST_CASE("AnimatedShowcaseKeepsTheNodeScaleBelowEachPlacement")
 	REQUIRE(at != std::string::npos);
 	text.replace(at, nodeScale.size(), "\"scale\": [ 0.0001, 0.0001, 0.0001 ]");
 	render::ModelAsset model;
-	render::GltfReport report;
-	REQUIRE(ImportGltfText(text.c_str(), model, report));
+	render::GLTFReport report;
+	REQUIRE(ImportGLTFText(text.c_str(), model, report));
 	REQUIRE(model.m_Instances.size() == 2);
 
 	render::StressScene scene;

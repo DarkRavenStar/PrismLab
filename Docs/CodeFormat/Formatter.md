@@ -86,7 +86,7 @@ To format on demand in another project, add a task there that runs `codeformat -
 
 ```powershell
 build\msvc\Release\codeformat_tests.exe                      # golden in/out pairs, idempotence, truncated-input robustness
-python -I Tests\TestCli.py build\msvc\Release\codeformat.exe   # exit codes, stdin, --lines, -i, clang-format order
+python -I Tests\TestCLI.py build\msvc\Release\codeformat.exe   # exit codes, stdin, --lines, -i, clang-format order
 python -I Tests\TestCodeformatPy.py                       # CodeFormat.py format/check results (no binary needed)
 ctest --preset msvc                                          # golden tests and the benchmark on an empty file
 ```

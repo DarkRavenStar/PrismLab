@@ -5,7 +5,7 @@
 allow = [
     "Source/Render/Device.h:SamplerDesc",
     "Source/Render/Device.h:RenderPassDesc",
-    "Source/Render/GltfImport.h:GltfImportOptions",
+    "Source/Render/GLTFImport.h:GLTFImportOptions",
     "Source/Compression/Compress.h:CompressOptions",
     "Source/Render/FrameGraph/FrameGraph.h:FrameGraphBufferDesc",
     "Source/Graph/GraphTypes.h:NodeDesc",

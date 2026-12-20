@@ -265,7 +265,7 @@ No render code starts a thread.
 `CullSystem`, `DrawItemSystem`, `SortSystem` and `PrepareDrawStreamSystem` take the context and tables and run their rows with `ParallelFor`.
 Their result is identical to the serial functions in [Cull.h](../../Source/Render/Cull.h) for any worker count and steal seed.
 `CreateRenderer`, `CreateMaterialPreview` and the editor previews take the same context.
-glTF import converts its primitives one job each and decodes images one job each, on the job system passed in `GltfImportOptions`.
+glTF import converts its primitives one job each and decodes images one job each, on the job system passed in `GLTFImportOptions`.
 The model is the same for every worker count.
 Native Vulkan reports frame-data ring statistics in `FrameStats` and the renderer stats panel.
 Each slot shows the peak occupied offset (including alignment), current capacity, and successful rollovers for the latest frame using that slot.
@@ -709,13 +709,13 @@ The device does not compile them at startup.
   Without DXC it warns and builds the APK without them.
   With `--shaders`, it copies that folder.
 - OpenHarmony: in `resources/rawfile/shaders/` of the HAP.
-  `Tools/Ohos.py app` requires `--shaders`, the shader folder of a desktop build of the same commit.
+  `Tools/OHOS.py app` requires `--shaders`, the shader folder of a desktop build of the same commit.
 
 #### Tier 2: material graphs, compiled on the device
 
 An edited MaterialX graph lowers to HLSL, which the vendored `glslang` compiles in process to SPIR-V on Android and OpenHarmony (and on desktop when DXC is absent).
 A package may also carry shaders precompiled on the desktop (`preview_cache`), which the editor looks up through `ReadPackagedPreviewShader`.
-`Tools/Ohos.py app` generates that cache; `Tools/Android.py` does so only with `--shaders`.
+`Tools/OHOS.py app` generates that cache; `Tools/Android.py` does so only with `--shaders`.
 
 ### Vulkan binding attributes (`[[vk::binding(0, 2)]]`)
 
@@ -860,14 +860,14 @@ The editor reaches it through `editor::UpdateEditorPreviewGPU`, which calls `Upd
 
 ## glTF import and test assets
 
-Source files: [GltfImport.h](../../Source/Render/GltfImport.h), [ModelAsset.h](../../Source/Render/ModelAsset.h).
+Source files: [GLTFImport.h](../../Source/Render/GLTFImport.h), [ModelAsset.h](../../Source/Render/ModelAsset.h).
 
-`ImportGltfFile` / `ImportGltfMemory` turn a `.gltf` or `.glb` into a host-free `ModelAsset`.
+`ImportGLTFFile` / `ImportGLTFMemory` turn a `.gltf` or `.glb` into a host-free `ModelAsset`.
 It holds primitives, metallic-roughness materials, decoded images and flattened instances.
 The importer uses cgltf and stb_image, vendored as [ThirdParty/cgltf](../../ThirdParty/cgltf/README.md) and [ThirdParty/stb](../../ThirdParty/stb/README.md).
 What is not imported is listed in the header and reported as warnings.
 Images decode in parallel when the caller passes its job system.
-`ImportGltfFile(path, model, report, { .m_Jobs = &jobSystem })` runs one task per image.
+`ImportGLTFFile(path, model, report, { .m_Jobs = &jobSystem })` runs one task per image.
 The importer starts no threads and reads no globals.
 Without a job system the images decode one after the other, with the same result.
 
@@ -875,10 +875,10 @@ A model file can come from anywhere, so the importer treats it as untrusted inpu
 
 - A file that requires an extension the importer does not implement (`extensionsRequired`, for example `KHR_draco_mesh_compression`) is refused, and the error names the extension.
   Importing it anyway would give invisible or garbled geometry, because its vertices sit in a compressed stream.
-- `EXT_meshopt_compression` (what `gltfpack -c` writes) is decoded with the meshoptimizer decoders ([GltfMeshopt.h](../../Source/Render/GltfMeshopt.h)), one job per compressed view.
+- `EXT_meshopt_compression` (what `gltfpack -c` writes) is decoded with the meshoptimizer decoders ([GLTFMeshopt.h](../../Source/Render/GLTFMeshopt.h)), one job per compressed view.
   A view whose buffer holds the uncompressed fallback bytes is read from those.
   The compressed views of one file may decode to at most `MAX_MESHOPT_DECODED_BYTES` (1 GiB), and damaged streams, ranges that do not fit and out-of-range sparse indices are errors.
-  `GltfImportOptions::m_AreMeshoptViewsDecoded = false` switches the decoding off, and a file that requires the extension is then refused.
+  `GLTFImportOptions::m_AreMeshoptViewsDecoded = false` switches the decoding off, and a file that requires the extension is then refused.
 - A primitive whose vertex or index data cannot be read in full is skipped with a warning.
 - External buffers and images are read only from the model's folder and below.
   `textures/wood.png` and `sub/../wood.png` are read; `../secret.png`, `C:/x.png` and `//host/share/x.png` are not.
@@ -888,7 +888,7 @@ A model file can come from anywhere, so the importer treats it as untrusted inpu
   A hardened decoder is later work.
 - A node with a mirroring transform (for example `scale: [-1, 1, 1]`) gives instances with `m_IsMirrored`, because mirroring reverses the winding of every triangle.
 
-The tests in [Tests/GltfImportTests.cpp](../../Source/Render/Tests/GltfImportTests.cpp) hold one small hand-written file for each of these cases.
+The tests in [Tests/GLTFImportTests.cpp](../../Source/Render/Tests/GLTFImportTests.cpp) hold one small hand-written file for each of these cases.
 
 Real models are never committed.
 `PRISMLAB_GLTF_SAMPLES` names the `Models` folder of a local clone of Khronos glTF-Sample-Assets.
@@ -1130,7 +1130,7 @@ the sheen / iridescence / anisotropy / diffuse transmission extensions are repor
 
 Source files: [MeshOptimize.h](../../Source/Render/MeshOptimize.h).
 
-The importer reorders every primitive with meshoptimizer 1.2 ([ThirdParty/meshoptimizer](../../ThirdParty/meshoptimizer/README.md), MIT) unless `GltfImportOptions::m_IsMeshOptimized` is false:
+The importer reorders every primitive with meshoptimizer 1.2 ([ThirdParty/meshoptimizer](../../ThirdParty/meshoptimizer/README.md), MIT) unless `GLTFImportOptions::m_IsMeshOptimized` is false:
 
 - **Vertex cache:** `meshopt_optimizeVertexCache` reorders the triangles for the GPU post-transform cache.
 - **Vertex fetch:**
@@ -1144,7 +1144,7 @@ The importer reorders every primitive with meshoptimizer 1.2 ([ThirdParty/meshop
   The shadow pass always draws the full mesh.
 
 The triangles do not change, so the picture does not either.
-`GltfReport::m_MeshOptimization` has the figures before and after: index-weighted ACMR with a 16-entry cache, and fetch overfetch.
+`GLTFReport::m_MeshOptimization` has the figures before and after: index-weighted ACMR with a 16-entry cache, and fetch overfetch.
 `prismlab_render --viewer model.glb` prints them.
 
 How it keeps to the engine rules: `OptimizeModel(model, options, &jobSystem)` runs one task per primitive on the caller's job system.
@@ -1163,7 +1163,7 @@ glTF says a normal map is authored against the MikkTSpace tangent basis ([ThirdP
 The importer reads a `TANGENT` attribute (VEC4) when the file has one.
 A primitive whose material has a normal texture and no tangents gets MikkTSpace tangents.
 They are made from its normals and the UV set the normal texture reads.
-The switch is `GltfImportOptions::m_AreTangentsGenerated`, and `GenerateModelTangents` runs one task per primitive on the caller's job system.
+The switch is `GLTFImportOptions::m_AreTangentsGenerated`, and `GenerateModelTangents` runs one task per primitive on the caller's job system.
 Mikkelsen's algorithm gives one tangent per triangle corner.
 So vertices are split where the frame differs, at UV seams and mirrored islands.
 Equal corners are merged again with `meshopt_generateVertexRemapMulti`, and the triangles stay the same.
@@ -1408,7 +1408,7 @@ the source layout, the tests and what each proves, the limits and the planned wo
   - Needs:
     no SDL, no GPU, no third-party library: builds and tests with every compiler.
 - `prismlab::render_import`.
-  - Files: [GltfImport.h](../../Source/Render/GltfImport.h), [ImageDecode.h](../../Source/Render/ImageDecode.h), [Tangents.h](../../Source/Render/Tangents.h), [MeshOptimize.h](../../Source/Render/MeshOptimize.h), [TextureCompression.h](../../Source/Render/TextureCompression.h), [TextureCache.h](../../Source/Render/TextureCache.h), [IBL.h](../../Source/Render/IBL.h).
+  - Files: [GLTFImport.h](../../Source/Render/GLTFImport.h), [ImageDecode.h](../../Source/Render/ImageDecode.h), [Tangents.h](../../Source/Render/Tangents.h), [MeshOptimize.h](../../Source/Render/MeshOptimize.h), [TextureCompression.h](../../Source/Render/TextureCompression.h), [TextureCache.h](../../Source/Render/TextureCache.h), [IBL.h](../../Source/Render/IBL.h).
   - Needs:
     `render_core` and the vendored cgltf, stb, miniz, bc7enc, astcenc, libktx, meshoptimizer, MikkTSpace: editor-time asset work.
 - `prismlab::render_gpu`.

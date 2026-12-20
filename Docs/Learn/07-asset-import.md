@@ -44,14 +44,14 @@ flowchart TB
 
 ## A small example
 
-glTF, with the API of [GltfImport.h](../../Source/Render/GltfImport.h#L1):
+glTF, with the API of [GLTFImport.h](../../Source/Render/GLTFImport.h#L1):
 
 ```cpp
 render::ModelAsset model;
-render::GltfReport report;
-render::GltfImportOptions options;
+render::GLTFReport report;
+render::GLTFImportOptions options;
 options.m_Jobs = &jobSystem;                      // images decode in parallel; null = one after the other, same result
-if (!render::ImportGltfFile("model.glb", model, report, options))
+if (!render::ImportGLTFFile("model.glb", model, report, options))
 {
     // report.m_Error says why: not a glTF file, required extension X not implemented, a buffer outside the folder, ...
 }
@@ -73,18 +73,18 @@ for (const material::Message& m : report.m_Messages) { /* every unmapped node or
 
 ### glTF
 
-- [`GltfImportOptions`](../../Source/Render/GltfImport.h#L63) carries the `core::Allocator` (for cgltf and for stb_image), the `JobSystem*`, and switches for tangent generation, mesh optimisation and meshopt decoding.
+- [`GLTFImportOptions`](../../Source/Render/GLTFImport.h#L63) carries the `core::Allocator` (for cgltf and for stb_image), the `JobSystem*`, and switches for tangent generation, mesh optimisation and meshopt decoding.
   The importer never creates a thread and never reads a global.
-- [`ImportGltfMemory`](../../Source/Render/GltfImport.cpp#L1647) is the entry; [`ImportGltfFile`](../../Source/Render/GltfImport.cpp#L1753) reads the file and calls it.
-  Its order is the safety order: parse, check `extensionsRequired` against the implemented list (an unknown required extension is an error that names it, as the specification asks), load buffers through a reader that refuses paths leaving the model's folder ([`NormalizeUriInsideModelFolder`](../../Source/Render/GltfImport.cpp#L501)), `cgltf_validate`, decode compressed buffer views ([`DecodeMeshoptViews`](../../Source/Render/GltfMeshopt.h#L39)), then import.
-- [`ImportParsed`](../../Source/Render/GltfImport.cpp#L1547) imports samplers and materials, decodes images as one job each with [`ParallelFor`](../../Source/Jobs/JobSystem.h#L566) (each task writes only its own image and warning slot, so the result is identical with or without jobs; guide 4), and then converts primitives and instances.
-- [`ImportPrimitive`](../../Source/Render/GltfImport.cpp#L1091) reads accessors, computes normals if missing, and skips (with a warning) a primitive whose accessors cannot be read in full.
+- [`ImportGLTFMemory`](../../Source/Render/GLTFImport.cpp#L1647) is the entry; [`ImportGLTFFile`](../../Source/Render/GLTFImport.cpp#L1753) reads the file and calls it.
+  Its order is the safety order: parse, check `extensionsRequired` against the implemented list (an unknown required extension is an error that names it, as the specification asks), load buffers through a reader that refuses paths leaving the model's folder ([`NormalizeURIInsideModelFolder`](../../Source/Render/GLTFImport.cpp#L501)), `cgltf_validate`, decode compressed buffer views ([`DecodeMeshoptViews`](../../Source/Render/GLTFMeshopt.h#L39)), then import.
+- [`ImportParsed`](../../Source/Render/GLTFImport.cpp#L1547) imports samplers and materials, decodes images as one job each with [`ParallelFor`](../../Source/Jobs/JobSystem.h#L566) (each task writes only its own image and warning slot, so the result is identical with or without jobs; guide 4), and then converts primitives and instances.
+- [`ImportPrimitive`](../../Source/Render/GLTFImport.cpp#L1091) reads accessors, computes normals if missing, and skips (with a warning) a primitive whose accessors cannot be read in full.
   An image larger than `MAX_DECODED_IMAGE_PIXELS` is refused from its header, before any pixel memory exists.
 - The result, [`ModelAsset`](../../Source/Render/ModelAsset.h#L76), is vectors of plain records (primitives, materials, images, samplers, nodes, instances, lights).
   The model viewer's [`ViewerSetModel`](../../Source/Render/ModelViewer.cpp#L1336) uploads it into its own vertex and index buffers, textures and samplers, and makes its own material list and one draw per instance.
   [`CreateModelShowcase`](../../Source/Render/ModelShowcase.cpp#L262) is the path into the [mesh, material and instance tables](01-dod-tables-and-handles.md): a mesh per primitive and materials with the glTF factors plus image numbers; `UploadShowcaseTextures` (`ModelImages.cpp`) uploads the images and turns the numbers into bindless heap indices, so the stress scene samples the real textures on native Vulkan.
 - The showcase textures have limits: every map uses the first UV set and ignores `KHR_texture_transform`; the normal map is applied with tangents rebuilt from screen derivatives (authored tangents and the blue channel are not read); the textures show on the bindless path only, so a run with an environment (`--env`) draws the factors and prints a warning.
-- The tests show each refusal as a test case: [`RequiredExtensionWeDoNotImplementIsAnError`](../../Source/Render/Tests/GltfImportTests.cpp#L392), [`BrokenInputIsAnErrorNotACrash`](../../Source/Render/Tests/GltfImportTests.cpp#L257), [`AccessorWhoseBufferHasNoDataSkipsThePrimitive`](../../Source/Render/Tests/GltfImportTests.cpp#L423).
+- The tests show each refusal as a test case: [`RequiredExtensionWeDoNotImplementIsAnError`](../../Source/Render/Tests/GLTFImportTests.cpp#L392), [`BrokenInputIsAnErrorNotACrash`](../../Source/Render/Tests/GLTFImportTests.cpp#L257), [`AccessorWhoseBufferHasNoDataSkipsThePrimitive`](../../Source/Render/Tests/GLTFImportTests.cpp#L423).
 
 ### MaterialX
 
@@ -112,7 +112,7 @@ Everything works without it.
 
 - On GitHub, a link ending in `#L963` opens the file at that line.
 - In VS Code, open the file with `Ctrl+P` and the path from the link, then jump with `Ctrl+G` and the line number.
-- From a terminal, run `code -g Source/Render/GltfImport.cpp:963` from the repository root.
+- From a terminal, run `code -g Source/Render/GLTFImport.cpp:963` from the repository root.
 - A header line `// Guide: Docs/Learn/07-asset-import.md` is a plain path: copy it into `Ctrl+P`.
 - `python -I Tools/CheckDocLinks.py` checks that every link in the guides still points at the code it names.
 

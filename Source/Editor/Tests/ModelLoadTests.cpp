@@ -22,7 +22,7 @@ namespace
 	// The longest a test waits for a job thread before it fails instead of hanging until the test timeout.
 	constexpr std::chrono::seconds GATE_WAIT_LIMIT{ 10 };
 
-	bool GatedImport(const char*, render::ModelAsset&, render::GltfReport&, void* userData)
+	bool GatedImport(const char*, render::ModelAsset&, render::GLTFReport&, void* userData)
 	{
 		ImportGate& gate = *static_cast<ImportGate*>(userData);
 		gate.m_IsStarted.store(true, std::memory_order_release);

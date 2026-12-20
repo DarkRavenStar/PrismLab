@@ -8,7 +8,7 @@
 #include <cstdio>
 #include <string>
 
-#include "Platform/ContentUri.h"
+#include "Platform/ContentURI.h"
 #include "Platform/WidePath.h"
 
 #if PLATFORM_IS_WINDOWS
@@ -252,9 +252,9 @@ namespace platform
 			return platform::PlatformStatus::INVALID_ARGUMENT;
 		}
 
-		if (IsContentUri(path))
+		if (IsContentURI(path))
 		{
-			const ContentUriHandler handler = GetContentUriHandler();
+			const ContentURIHandler handler = GetContentURIHandler();
 
 			if (handler.m_Write == nullptr)
 			{

@@ -14,7 +14,7 @@ The engine is Tools/bin/prismlab_lint(.exe) (a Release build of Tools/Lint copie
 CMake when it is missing or older than Tools/Lint/Src, Tools/Common, Tools/CodeFormat/Formatter/Src or the CMake files that build
 it (Tools/Lint/CMakeLists.txt, Tools/Lint/CMakePresets.json, Tools/CodeFormat/Formatter/CMakeLists.txt). PRISMLAB_LINT_EXE names
 another binary (never rebuilt). Tools/Check.py imports this file for its lint step (run_rules). The rules' judgements are pinned
-by Tools/Lint/Tests/LintTests.cpp (lint_tests); Tools/Lint/Tests/CliTests.py runs the real programs."""
+by Tools/Lint/Tests/LintTests.cpp (lint_tests); Tools/Lint/Tests/CLITests.py runs the real programs."""
 
 import os
 import sys

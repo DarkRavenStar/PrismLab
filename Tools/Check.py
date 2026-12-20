@@ -27,11 +27,11 @@ that commits more, or that Windows would not put under the cap, fails and is nam
 registered test lacks the launcher (CMake before 3.29 ignores it; UNCAPPED_TESTS names the known exceptions). After a passing
 test step the sample-model import is checked again when deps.local.tsv has a gltf_samples row: a row naming a missing folder, or
 a run that does not import the samples, fails the step; without the row it is only noted. A Linux test step run through WSL (and the sanitizer step) fails when one of its
-programs leaves a crash dump in %TEMP%/wsl-crashes; the dump is named and deleted (Tools/WslCrashDumps.py).
+programs leaves a crash dump in %TEMP%/wsl-crashes; the dump is named and deleted (Tools/WSLCrashDumps.py).
 Every step has a time limit (STEP_TIMEOUT_SECONDS); a step that runs over is
 killed, with everything it started, and fails. --sanitizers also runs Tools/Sanitize.py (ASan/UBSan/TSan on the stress and fuzz tests; slow, never default).
 --tidy also runs clang-tidy with the checks in .clang-tidy over Source/ (findings are a WARN; never default).
-Steps per compiler: configure build test smoke manifest. Once per run: format, lint, tools (codeformat unit tests, TestCli.py, VS Code extension unit tests when Node is present), spirv (spirv-val on the SPIR-V blobs of the built presets; SKIP without the Vulkan SDK), windows (FAIL if a build or test child process opened a visible window on the
+Steps per compiler: configure build test smoke manifest. Once per run: format, lint, tools (codeformat unit tests, TestCLI.py, VS Code extension unit tests when Node is present), spirv (spirv-val on the SPIR-V blobs of the built presets; SKIP without the Vulkan SDK), windows (FAIL if a build or test child process opened a visible window on the
 desktop: the checks run in the background only, see Tools/WindowWatch.py; skip it with --skip windows).
 format: files the formatter would change are a FAIL (default; --no-enforce-format makes them a WARN), and then a format step that could not
 check anything (no clang-format, no compiler for codeformat) fails too. The clang-format is the one of Tools/Toolchains.py
@@ -112,7 +112,7 @@ PRESET_ALIASES = {"ohos": "ohos-arm64"}
 GENERATED_CATALOGUE_LIBRARY = "libprismlab_material.a"
 GENERATED_CATALOGUE_SYMBOL = "MetaRegisterFile_prismlab_material_material_nodes"
 GLTF_SAMPLES_ROW = "gltf_samples"  # row in the untracked deps.local.tsv: the Models folder of a glTF-Sample-Assets clone
-GLTF_SAMPLES_ENV = "PRISMLAB_GLTF_SAMPLES"  # read by Source/Render/Tests/GltfImportTests.cpp
+GLTF_SAMPLES_ENV = "PRISMLAB_GLTF_SAMPLES"  # read by Source/Render/Tests/GLTFImportTests.cpp
 GLTF_SAMPLES_TEST = "^prismlab_render_tests$"  # the ctest entry that holds the sample-model test
 GLTF_SAMPLES_NOT_EXERCISED = "sample-model import not exercised"  # the line that test prints without the variable
 GLTF_SAMPLES_PROOF = "Box/glTF-Binary/Box.glb: ok"  # the line it prints for the first model that imported
@@ -125,7 +125,7 @@ UNCAPPED_TESTS = re.compile(
 
 
 WINDOW_WATCH = tool_common.load_tool("WindowWatch")
-WSL_DUMPS = tool_common.load_tool("WslCrashDumps")
+WSL_DUMPS = tool_common.load_tool("WSLCrashDumps")
 REPORTED_DUMPS = set()  # names of the dump files this run has reported as its own; the end-of-run sweep skips them
 NOTED_DUMPS = set()  # names of other programs' dump files this run has listed once
 
@@ -549,7 +549,7 @@ CODEFORMAT_FOLDER = (
 )  # the formatter inside Tools/CodeFormat (that folder also holds the VS Code extension)
 CODEFORMAT_EXTENSION = ROOT / "Tools" / "CodeFormat" / "vscode"  # the formatter's VS Code extension, in the same folder
 CODEFORMAT_CLI_TEST = (
-    CODEFORMAT_FOLDER / "Tests" / "TestCli.py"
+    CODEFORMAT_FOLDER / "Tests" / "TestCLI.py"
 )  # the folder is "Tests": a lowercase spelling fails on a case-sensitive file system
 CODEFORMAT_GCC_TOOLCHAIN = "window" if os.name == "nt" else "linux-gcc"  # the preset of Tools/Toolchains.py that has GCC here
 # The compilers that can build the formatter, by preset of Tools/Toolchains.py; the first one found on this PC is used.
@@ -736,7 +736,7 @@ def run_limited(command, cwd=None, timeout=EXTRA_STEP_TIMEOUT_SECONDS):
 
 def tools_step(require=()):
     """Unit tests of the in-tree tools that this tree's ctest run does not reach (they would otherwise never run): the codeformat
-    golden tests and TestCli.py with the codeformat built by ensure_codeformat, Tools/Style/TestGolden.py, the toolchains
+    golden tests and TestCLI.py with the codeformat built by ensure_codeformat, Tools/Style/TestGolden.py, the toolchains
     selftest, this script's own selftest, and the VS Code extension's unit tests when Node and its installed dependencies are
     present (with "extension" in `require` their absence fails the step). (metagen_tests run in the test step.) A host that cannot
     build codeformat still runs the parts that do not need it. Returns (code, output): the first line says which parts ran and
@@ -773,10 +773,10 @@ def tools_step(require=()):
             result = run_limited([sys.executable, "-I", str(CODEFORMAT_CLI_TEST), str(codeformat_program(preset))], cwd=empty_folder)
         output += result.stdout + result.stderr
         code += result.returncode != 0
-        ran.append("codeformat TestCli.py")
+        ran.append("codeformat TestCLI.py")
     else:
         # ';' separates the skipped parts in the summary line, so the reason must not hold one.
-        skipped.append("codeformat tests and TestCli.py (" + " ".join(detail.replace(";", ",").split()) + ")")
+        skipped.append("codeformat tests and TestCLI.py (" + " ".join(detail.replace(";", ",").split()) + ")")
     golden = ROOT / "Tools" / "Style" / "TestGolden.py"
     # TestGolden.py needs clang-format, not codeformat. A host that can build codeformat must have it too.
     if golden.exists() and state != "ok" and not TOOLCHAINS.find_clang_format():
@@ -812,7 +812,7 @@ def tools_step(require=()):
     output += result.stdout + result.stderr
     code += result.returncode != 0
     ran.append("Check.py selftest")
-    for test_file in ("TestAndroid.py", "TestOhos.py"):
+    for test_file in ("TestAndroid.py", "TestOHOS.py"):
         result = run_limited([sys.executable, "-I", "-m", "unittest", "discover", "-s", str(ROOT / "Tools"), "-p", test_file], cwd=ROOT)
         output += result.stdout + result.stderr
         code += result.returncode != 0
@@ -843,7 +843,7 @@ def lint_step():
         "CheckCommentIdentifiers.py",
         "IncludeOrder.py",
         "WindowWatch.py",
-        "WslCrashDumps.py",
+        "WSLCrashDumps.py",
         "Lint.py",
         "SceneScreenshots.py",
         "../Source/Reflect/Bench/Measure.py",
@@ -857,8 +857,8 @@ def lint_step():
         result = run_limited([sys.executable, "-I", str(ROOT / "Tools" / script), "--selftest"])
         output += result.stdout + result.stderr
         code += result.returncode != 0
-    # the engine's command line and a bad and a good sample for every core-tenet rule (Tools/Lint/Tests/CliTests.py).
-    result = run_limited([sys.executable, "-I", str(ROOT / "Tools" / "Lint" / "Tests" / "CliTests.py")])
+    # the engine's command line and a bad and a good sample for every core-tenet rule (Tools/Lint/Tests/CLITests.py).
+    result = run_limited([sys.executable, "-I", str(ROOT / "Tools" / "Lint" / "Tests" / "CLITests.py")])
     output += result.stdout + result.stderr
     code += result.returncode != 0
     # The include rule ([header.incl.order]): quoted project and third-party headers, six groups (Tools/IncludeOrder.py).

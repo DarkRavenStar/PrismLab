@@ -13,7 +13,7 @@
 #include "doctest/doctest.h"
 
 #include "Jobs/JobSystem.h"
-#include "Render/GltfImport.h"
+#include "Render/GLTFImport.h"
 #include "Render/Tangents.h"
 
 namespace
@@ -290,12 +290,12 @@ TEST_CASE("ImporterGeneratesTangentsOrKeepsTheFilesOwn")
 	render::ModelAsset generated;
 	render::ModelAsset fromFile;
 	render::ModelAsset disabled;
-	render::GltfReport generatedReport;
-	render::GltfReport fileReport;
-	render::GltfReport disabledReport;
+	render::GLTFReport generatedReport;
+	render::GLTFReport fileReport;
+	render::GLTFReport disabledReport;
 	const std::string withoutTangents = TriangleWithNormalMap(false);
 	const std::string withTangents = TriangleWithNormalMap(true);
-	REQUIRE(render::ImportGltfMemory
+	REQUIRE(render::ImportGLTFMemory
 	(
 		reinterpret_cast<const u8*>(withoutTangents.data()),
 		withoutTangents.size(),
@@ -304,7 +304,7 @@ TEST_CASE("ImporterGeneratesTangentsOrKeepsTheFilesOwn")
 		generatedReport
 	));
 
-	REQUIRE(render::ImportGltfMemory
+	REQUIRE(render::ImportGLTFMemory
 	(
 		reinterpret_cast<const u8*>(withTangents.data()),
 		withTangents.size(),
@@ -313,7 +313,7 @@ TEST_CASE("ImporterGeneratesTangentsOrKeepsTheFilesOwn")
 		fileReport
 	));
 
-	REQUIRE(render::ImportGltfMemory
+	REQUIRE(render::ImportGLTFMemory
 	(
 		reinterpret_cast<const u8*>(withoutTangents.data()),
 		withoutTangents.size(),

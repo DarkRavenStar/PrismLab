@@ -1179,7 +1179,7 @@ namespace
 
 	// The opacity gltf_pbr makes of `alpha`, following its node graph: OPAQUE ignores it, MASK compares it with the
 	// cutoff, BLEND takes it as it is. PrismLab has no cutoff, so a mask that cannot be decided here keeps alpha.
-	Source GltfOpacity(
+	Source GLTFOpacity(
 		Importer& importer,
 		const Source& alpha,
 		const Source& mode,
@@ -1418,7 +1418,7 @@ namespace
 
 			const Source cutoff = ReadTracked(importer, node, used, "alpha_cutoff", ValueSource(GLTF_ALPHA_CUTOFF));
 
-			opacity = GltfOpacity(importer, opacity, mode, cutoff, label);
+			opacity = GLTFOpacity(importer, opacity, mode, cutoff, label);
 		}
 
 		Apply

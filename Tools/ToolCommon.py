@@ -1,3 +1,4 @@
+# Tools/ToolCommon.py
 """What the Python tools of this folder share: loading each other, finding Vulkan SDK programs, reading a PNG header.
 
 The tools run as `python -I Tools/<name>.py`, and isolated mode leaves the script's own folder off sys.path, so they cannot

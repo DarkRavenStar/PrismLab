@@ -1,4 +1,5 @@
-// Source/Render/Tests/GPUTestSupport.cpp: see GPUTestSupport.h.
+// Source/Render/Tests/GPUTestSupport.cpp
+// See GPUTestSupport.h.
 
 #include "GPUTestSupport.h"
 

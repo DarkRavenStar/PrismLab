@@ -1,3 +1,4 @@
+# Tools/IntegrationRules/threads.toml
 # No hidden threads: every thread of the application belongs to the job system (Source/Jobs), including the work of
 # third-party libraries (drive their per-thread work from jobs). Exceptions are listed, with a reason, in
 # Tools/integration_allowlist.toml. Build-time tools (Tools/) are separate processes and exempt.

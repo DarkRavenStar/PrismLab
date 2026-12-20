@@ -814,7 +814,12 @@ namespace prismlint
 
 				try
 				{
-					compiled.m_Pattern = std::regex(compiled.m_Rule->m_Pattern, std::regex::ECMAScript);
+					// a first-line rule has no pattern
+					compiled.m_Pattern = std::regex
+					(
+						compiled.m_Rule->m_Pattern.empty() ? "(?!)" : compiled.m_Rule->m_Pattern,
+						std::regex::ECMAScript
+					);
 				}
 				catch (const std::regex_error& problem)
 				{
@@ -1061,8 +1066,52 @@ namespace prismlint
 				!(text[pos] == '\r' && pos + 1 < text.size() && text[pos + 1] == '\n');
 		}
 
-		void RunRegex(const SourceFile& file, const CompiledRegex& compiled, std::vector<u32>& lines, std::string& error)
+		// A first-line rule: the file starts with the rule's line, `{path}` replaced by the file's path, or (after a
+		// `#!` line) has it as its second line. A file that does not is one finding, on the line that should hold it.
+		void RunFirstLine(const SourceFile& file, const RegexRule& rule, const std::string& path, std::vector<u32>& lines)
 		{
+			std::string expected = rule.m_FirstLine;
+			const std::size_t at = expected.find("{path}");
+
+			if (at != std::string::npos)
+			{
+				expected.replace(at, 6, path);
+			}
+
+			std::string_view text = file.m_Text;
+			text.remove_prefix(!text.empty() && text.front() == BYTE_ORDER_MARK_STAND_IN ? 1 : 0);
+			u32 line = 1;
+
+			if (text.starts_with("#!"))
+			{
+				const std::size_t newline = text.find('\n');
+				text.remove_prefix(newline == std::string_view::npos ? text.size() : newline + 1);
+				line = 2;
+			}
+
+			const std::size_t end = std::min(text.size(), text.find('\n'));
+
+			if (text.substr(0, end) != expected)
+			{
+				lines.push_back(line);
+			}
+		}
+
+		void RunRegex(
+			const SourceFile& file,
+			const CompiledRegex& compiled,
+			const std::string& path,
+			std::vector<u32>& lines,
+			std::string& error
+		)
+		{
+			if (!compiled.m_Rule->m_FirstLine.empty())
+			{
+				RunFirstLine(file, *compiled.m_Rule, path, lines);
+
+				return;
+			}
+
 			const std::string& text = compiled.m_Rule->m_IsCodeOnly ? file.m_Code : file.m_Text;
 
 			try
@@ -1283,7 +1332,7 @@ namespace prismlint
 
 			for (const u16 position : regexRules)
 			{
-				RunRegex(file, inputs.m_Regex[position], findings.m_RegexLines[position], findings.m_Error);
+				RunRegex(file, inputs.m_Regex[position], path, findings.m_RegexLines[position], findings.m_Error);
 			}
 
 			inputs.m_RulesNs += ElapsedNs(stepStart);

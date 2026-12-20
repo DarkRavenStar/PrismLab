@@ -49,8 +49,8 @@ Each rule names what enforces it.
   Enforced by: metagen (`Docs/Metagen/README.md`), Code Formatter extension colouring.
 - **field order:** completion in declaration order offering only later fields, plus safe reorder on save, plus a command that updates every initializer when a struct's declaration order changes
   Enforced by: Code Formatter extension (and its `reorder-initializers` command line).
-- **file header:** short: path and one-line summary
-  Enforced by: review.
+- **file header:** the first line is the file's path from the repository root (`// Source/Core/Hash.h`; `#` in Python, TOML and CMake); a one-line summary may follow
+  Enforced by: lint rules `path_header_slashes` and `path_header_hash` (`Tools/lint_rules.toml`).
 
 Layout produced by the project `Tools/CodeFormat` (`.codeformat`) and `.clang-format`:
 

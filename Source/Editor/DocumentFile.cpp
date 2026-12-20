@@ -15,7 +15,7 @@
 #include "Core/Log.h"
 #include "Editor/FileHandling.h"
 #include "Editor/Workspace.h"
-#include "Platform/ContentUri.h"
+#include "Platform/ContentURI.h"
 #include "Platform/FileRead.h"
 #include "Platform/FileWrite.h"
 #include "Reflect/JSON.h"
@@ -153,7 +153,7 @@ namespace
 	// content:// URIs stay as-is.
 	std::string MakeAbsolutePathText(const std::string& path)
 	{
-		if (path.empty() || platform::IsContentUri(path.c_str()))
+		if (path.empty() || platform::IsContentURI(path.c_str()))
 		{
 			return path;
 		}
@@ -992,7 +992,7 @@ namespace editor
 	)
 	{
 		// An Android SAF URI cannot take a sibling .bak file: the document is written without a backup.
-		if (platform::IsContentUri(path))
+		if (platform::IsContentURI(path))
 		{
 			return WriteDocumentFile(registry, document, path, platform::FailedReplaceOp::REMOVE_TEMPORARY, error);
 		}

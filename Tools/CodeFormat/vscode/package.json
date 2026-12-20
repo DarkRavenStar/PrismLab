@@ -89,6 +89,12 @@
                     "default": true,
                     "description": "Lint: an information mark on each range that Format Document would change, in projects with a .codeformat file. Reload the window after a change."
                 },
+                "codeformat.lint.executable": {
+                    "type": "string",
+                    "scope": "resource",
+                    "default": "",
+                    "description": "A project lint program run as `<program> --file <saved file>` after every save (so after format on save); each `path:line: message` it prints becomes a warning. Empty: off. ${workspaceFolder} is replaced. PrismLab: ${workspaceFolder}/Tools/bin/prismlab_lint.exe"
+                },
                 "codeformat.clangdPath": {
                     "type": "string",
                     "scope": "machine-overridable",

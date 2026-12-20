@@ -1,3 +1,4 @@
+# Tools/IntegrationRules/ownership.toml
 # The application owns the one registry; there is no process-wide reflection registry.
 [[rule]]
 name = "no-global-registry"

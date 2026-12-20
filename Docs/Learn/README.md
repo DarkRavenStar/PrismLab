@@ -12,7 +12,7 @@ Each guide links to the code it explains, and the code points back at its guide.
 - [4. The job system](04-job-system.md): How does work move between threads, and why can a job wait without deadlock? Main header: [JobSystem.h](../../Source/Jobs/JobSystem.h).
 - [5. The frame graph and the render backends](05-frame-graph-and-backends.md): How is a frame planned, and how does one plan run on two GPU APIs? Main header: [FrameGraph.h](../../Source/Render/FrameGraph/FrameGraph.h).
 - [6. The undo tree](06-undo-tree.md): How can undo keep every branch, for every kind of data? Main header: [UndoHistory.h](../../Source/Undo/UndoHistory.h).
-- [7. Importing assets](07-asset-import.md): How do glTF and MaterialX files become plain tables safely? Main header: [GltfImport.h](../../Source/Render/GltfImport.h).
+- [7. Importing assets](07-asset-import.md): How do glTF and MaterialX files become plain tables safely? Main header: [GLTFImport.h](../../Source/Render/GLTFImport.h).
 
 There is no guide 2:
 the number was kept free when that guide was removed, so the file names of the others stay stable.

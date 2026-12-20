@@ -24,7 +24,7 @@
 #include "Platform/Tests/TestFolders.h"
 #include "Reflect/JSON.h"
 #include "Reflect/Registry.h"
-#include "Render/GltfImport.h"
+#include "Render/GLTFImport.h"
 #include "Render/ModelAsset.h"
 #include "Scene/ModelScene.h"
 #include "Scene/Scene.h"
@@ -186,9 +186,9 @@ namespace
 
 	bool ImportHierarchy(render::ModelAsset& model)
 	{
-		render::GltfReport report;
+		render::GLTFReport report;
 
-		return render::ImportGltfMemory
+		return render::ImportGLTFMemory
 		(
 			reinterpret_cast<const u8*>(HIERARCHY_GLTF),
 			std::char_traits<char>::length(HIERARCHY_GLTF),
@@ -1234,7 +1234,7 @@ TEST_CASE("DecomposeAffineInvertsTheLocalMatrix")
 	}
 }
 
-TEST_CASE("GltfNodesFillTheSceneAndMatchTheImportedWorlds")
+TEST_CASE("GLTFNodesFillTheSceneAndMatchTheImportedWorlds")
 {
 	render::ModelAsset model;
 	REQUIRE(ImportHierarchy(model));

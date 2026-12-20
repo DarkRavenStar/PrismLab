@@ -106,16 +106,12 @@ namespace prismlint
 		};
 		constexpr KeySpec REGEX_KEYS[] =
 		{
-			{ "id", KeyType::String, true },
-			{ "dirs", KeyType::Strings, true },
-			{ "pattern", KeyType::String, true },
-			{ "message", KeyType::String, true },
-			{ "enabled", KeyType::Boolean, false },
-			{ "description", KeyType::String, false },
-			{ "suffixes", KeyType::Strings, false },
-			{ "exempt_parts", KeyType::Strings, false },
-			{ "max_uses", KeyType::Integer, false },
-			{ "code_only", KeyType::Boolean, false },
+			{ "id", KeyType::String, true },          { "dirs", KeyType::Strings, true },
+			{ "pattern", KeyType::String, false }, // a rule has a pattern or a first_line (CheckRegexNames)
+			{ "first_line", KeyType::String, false }, { "message", KeyType::String, true },
+			{ "enabled", KeyType::Boolean, false },   { "description", KeyType::String, false },
+			{ "suffixes", KeyType::Strings, false },  { "exempt_parts", KeyType::Strings, false },
+			{ "max_uses", KeyType::Integer, false },  { "code_only", KeyType::Boolean, false },
 		};
 		constexpr KeySpec ALLOWANCE_KEYS[] =
 		{
@@ -434,6 +430,16 @@ namespace prismlint
 				}
 
 				seen.push_back(name);
+
+				const TOMLValue* pattern = rule->Find("pattern");
+				const TOMLValue* firstLine = rule->Find("first_line");
+				const bool hasPattern = pattern != nullptr && !pattern->m_String.empty();
+				const bool hasFirstLine = firstLine != nullptr && !firstLine->m_String.empty();
+
+				if (hasPattern == hasFirstLine)
+				{
+					errors.push_back("regex_rules id '" + name + "' needs exactly one non-empty pattern or first_line");
+				}
 			}
 		}
 
@@ -666,6 +672,7 @@ namespace prismlint
 			rule.m_IsEnabled = ReadBoolean(table, "enabled", true);
 			rule.m_Name = ReadString(table, "id");
 			rule.m_Pattern = ReadString(table, "pattern");
+			rule.m_FirstLine = ReadString(table, "first_line");
 			rule.m_Message = ReadString(table, "message");
 			rule.m_Dirs = ReadStrings(table, "dirs");
 			rule.m_Suffixes = ReadStrings(table, "suffixes");

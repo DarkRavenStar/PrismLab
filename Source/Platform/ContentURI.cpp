@@ -1,7 +1,7 @@
-// Source/Platform/ContentUri.cpp
-// The registered content:// handler (see ContentUri.h).
+// Source/Platform/ContentURI.cpp
+// The registered content:// handler (see ContentURI.h).
 
-#include "Platform/ContentUri.h"
+#include "Platform/ContentURI.h"
 
 #include <atomic>
 #include <cstring>
@@ -15,20 +15,20 @@ namespace
 	// The current handler, guarded by a sequence lock: an odd s_Sequence means a writer is mid-update. Each field is its own atomic,
 	// so a reader that overlaps a write only retries; nothing is allocated however often a handler is set.
 	std::atomic<u64> s_Sequence{ 0 };
-	std::atomic<platform::ContentUriReadFn> s_Read{ nullptr };
-	std::atomic<platform::ContentUriWriteFn> s_Write{ nullptr };
+	std::atomic<platform::ContentURIReadFn> s_Read{ nullptr };
+	std::atomic<platform::ContentURIWriteFn> s_Write{ nullptr };
 	std::atomic<void*> s_UserData{ nullptr };
 } // namespace
 
 namespace platform
 {
-	bool IsContentUri(const char* path)
+	bool IsContentURI(const char* path)
 	{
 		return path != nullptr &&
 			std::strncmp(path, CONTENT_URI_PREFIX, CONTENT_URI_PREFIX_LENGTH) == 0;
 	}
 
-	void SetContentUriHandler(const ContentUriHandler& handler)
+	void SetContentURIHandler(const ContentURIHandler& handler)
 	{
 		u64 sequence = s_Sequence.load(std::memory_order_relaxed);
 
@@ -47,7 +47,7 @@ namespace platform
 		s_Sequence.store(sequence + 2, std::memory_order_release);
 	}
 
-	ContentUriHandler GetContentUriHandler()
+	ContentURIHandler GetContentURIHandler()
 	{
 		for (;;)
 		{
@@ -58,7 +58,7 @@ namespace platform
 				continue; // a writer is mid-update
 			}
 
-			ContentUriHandler handler;
+			ContentURIHandler handler;
 			handler.m_Read = s_Read.load(std::memory_order_relaxed);
 			handler.m_Write = s_Write.load(std::memory_order_relaxed);
 			handler.m_UserData = s_UserData.load(std::memory_order_relaxed);

@@ -1,3 +1,4 @@
+// Source/Material/GlslangCompiler.h
 // In-process HLSL to Vulkan SPIR-V. No threads are started; the caller owns scheduling.
 
 #pragma once

@@ -1,4 +1,4 @@
-// Source/Core/StackAllocator.h
+// Source/Core/Study/StackAllocator.h
 // StackAllocator: one block used from both ends (a double-ended stack). Typical split: persistent data (level, asset
 // tables) grows up from the front and is rewound when the level unloads; temporaries grow down from the back and are
 // rewound every frame or task. The two ends fail cleanly (nullptr) when they would meet.

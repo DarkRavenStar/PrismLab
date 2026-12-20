@@ -1,3 +1,4 @@
+# Tools/IntegrationRules/cli.toml
 # Command-line flags come from reflected option structs (Reflect/CommandLine.h).
 [[rule]]
 name = "no-hand-parsed-flags"

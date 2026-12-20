@@ -182,7 +182,7 @@ python -I Tools/Check.py --fast --require gpu,dxc    # fail instead of skipping 
 python -I Tools/Sanitize.py                          # all three sanitizer presets
 ```
 
-`Check.py` runs the Android (including the `--size` option) and OpenHarmony tool unit tests ([TestAndroid.py](../Tools/TestAndroid.py), [TestOhos.py](../Tools/TestOhos.py)) in its `tools` step.
+`Check.py` runs the Android (including the `--size` option) and OpenHarmony tool unit tests ([TestAndroid.py](../Tools/TestAndroid.py), [TestOHOS.py](../Tools/TestOHOS.py)) in its `tools` step.
 `Sanitize.py` configures, builds and runs every stress and fuzz test under `msvc-asan` (Windows), `linux-clang-asan-ubsan` and `linux-clang-tsan` (WSL).
 A missing toolchain fails the run unless `--allow-missing` is given.
 
@@ -194,16 +194,16 @@ python -I Tools/CheckLayers.py              # check the tree
 python -I Tools/CheckLayers.py --selftest   # prove violations are detected, then check the tree
 ```
 
-`Ohos.py` runs an existing OpenHarmony build on an emulator; it does not build.
+`OHOS.py` runs an existing OpenHarmony build on an emulator; it does not build.
 `--shaders` names the shaders folder of a desktop build.
 
 ```powershell
-python -I Tools/Ohos.py run --build <build folder> --shaders <folder> --abi x86_64   # capability and golden checks
-python -I Tools/Ohos.py app --build <build folder> --shaders <folder> --abi x86_64   # pack, sign, install and start the editor
+python -I Tools/OHOS.py run --build <build folder> --shaders <folder> --abi x86_64   # capability and golden checks
+python -I Tools/OHOS.py app --build <build folder> --shaders <folder> --abi x86_64   # pack, sign, install and start the editor
 ```
 
 `--abi` is `arm64-v8a` or `x86_64` and must agree with the build folder's `OHOS_ARCH`.
-`app` needs a build made with `-DPRISMLAB_OHOS_APP=ON` and the settings listed at the top of [Ohos.py](../Tools/Ohos.py).
+`app` needs a build made with `-DPRISMLAB_OHOS_APP=ON` and the settings listed at the top of [OHOS.py](../Tools/OHOS.py).
 
 ## Script reference
 
@@ -214,13 +214,13 @@ python -I Tools/Ohos.py app --build <build folder> --shaders <folder> --abi x86_
 | [Deps.py](../Tools/Deps.py) | `status`, `init`, `pin`, `bump` and `link` for the pinned submodules in `deps.tsv` |
 | [CompileShaders.py](../Tools/CompileShaders.py) | HLSL to DXIL and SPIR-V with DXC; run by the build |
 | [Android.py](../Tools/Android.py) | `doctor`, `host`, `build`, `run`, `render`, `show` and `stop` for Android ([BUILDING.md](BUILDING.md#7-android)) |
-| [Ohos.py](../Tools/Ohos.py) | `run` and `app` on an OpenHarmony emulator, with `--abi arm64-v8a` or `x86_64` |
+| [OHOS.py](../Tools/OHOS.py) | `run` and `app` on an OpenHarmony emulator, with `--abi arm64-v8a` or `x86_64` |
 | [GenCompileCommands.py](../Tools/GenCompileCommands.py) | writes `compile_commands.json` at the repository root for clangd, from a preset or an existing build |
 | [RunEditor.py](../Tools/RunEditor.py) | fetches missing submodules, configures if needed and builds the editor (`--preset msvc\|clang-cl\|window` on Windows, `--release`), and starts it with `--run`; the `msvc: build`, `msvc: build (release)` and `clang-cl: build` VS Code tasks call it |
 | [IncludeOrder.py](../Tools/IncludeOrder.py) | the include rule: `--dry-run` (default), `--check`, `--apply`, `--selftest` |
 | [TestMatrix.py](../Tools/TestMatrix.py) | builds and tests the tree for each row of [matrix.tsv](../Tools/matrix.tsv) (`list`, `run NAME`, `all`, `--dry-run`) |
 | [EncodeTour.py](../Tools/EncodeTour.py) | encodes numbered tour or self-test PNG files to a video with `ffmpeg` ([WRITING_TOURS.md](WRITING_TOURS.md#recording-a-tour)) |
-| [WslCrashDumps.py](../Tools/WslCrashDumps.py) | judges the crash dumps WSL writes while a Linux test step runs; used by `Check.py` |
+| [WSLCrashDumps.py](../Tools/WSLCrashDumps.py) | judges the crash dumps WSL writes while a Linux test step runs; used by `Check.py` |
 | [PackageRelease.py](../Tools/PackageRelease.py) | builds and packs the release archives ([CI.md](CI.md#release-archives)) |
 | [Format.py](../Tools/Format.py) | formats or checks files with `clang-format` then `codeformat` (`--file`, `--staged`, `--all`, `--check`) |
 | [SceneScreenshots.py](../Tools/SceneScreenshots.py) | every editor scene rendered headless for the given presets, into `build/screenshots` |

@@ -105,6 +105,9 @@ namespace prismlint
 	{
 		std::string m_Name; // the rule's id
 		std::string m_Pattern;
+		// The line a file must start with, `{path}` standing for its path from the repository root ("// {path}").
+		// A `#!` line before it is skipped. A rule has a pattern or a first line.
+		std::string m_FirstLine;
 		std::string m_Message;
 		std::vector<std::string> m_Dirs;
 		std::vector<std::string> m_Suffixes;

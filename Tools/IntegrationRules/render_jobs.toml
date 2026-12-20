@@ -1,3 +1,4 @@
+# Tools/IntegrationRules/render_jobs.toml
 # Frame preparation runs through the render systems (RenderSystems.h), not the serial reference functions.
 [[rule]]
 name = "render-serial-reference"

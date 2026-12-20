@@ -14,7 +14,7 @@
 #include "doctest/doctest.h"
 
 #include "Jobs/JobSystem.h"
-#include "Render/GltfImport.h"
+#include "Render/GLTFImport.h"
 #include "Render/MeshOptimize.h"
 
 namespace
@@ -395,11 +395,11 @@ TEST_CASE("ImporterOptimizesMeshesUnlessAskedNot")
         { "bufferView": 1, "componentType": 5123, "count": 6, "type": "SCALAR" } ] })";
 	render::ModelAsset optimized;
 	render::ModelAsset plain;
-	render::GltfReport optimizedReport;
-	render::GltfReport plainReport;
+	render::GLTFReport optimizedReport;
+	render::GLTFReport plainReport;
 	const u8* bytes = reinterpret_cast<const u8*>(quad.data());
-	REQUIRE(render::ImportGltfMemory(bytes, quad.size(), "", optimized, optimizedReport));
-	REQUIRE(render::ImportGltfMemory(bytes, quad.size(), "", plain, plainReport, { .m_IsMeshOptimized = false }));
+	REQUIRE(render::ImportGLTFMemory(bytes, quad.size(), "", optimized, optimizedReport));
+	REQUIRE(render::ImportGLTFMemory(bytes, quad.size(), "", plain, plainReport, { .m_IsMeshOptimized = false }));
 
 	CHECK(TriangleSet(optimized.m_Primitives[0].m_Mesh) == TriangleSet(plain.m_Primitives[0].m_Mesh));
 

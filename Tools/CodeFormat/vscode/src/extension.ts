@@ -18,6 +18,8 @@ import { ownClangFormat } from './exclude';
 import { stripTags, structNameForTag, tagContextAt, tagFieldAt } from './metatag';
 import { layoutTokens } from './layouttokens';
 import { candidateFiles, lineLinksInMarkdown, pathsInCppComment, PathLink } from './doclinks';
+import { execFile } from 'child_process';
+import { isFindingOfFile, parseLintReport } from './projectlint';
 
 const LANGUAGES = ['cpp', 'c'];
 const SELECTOR: vscode.DocumentSelector = LANGUAGES.map((language) => ({ language, scheme: 'file' }));
@@ -682,8 +684,62 @@ function registerLint(f: Features, context: vscode.ExtensionContext): void
     vscode.workspace.textDocuments.forEach((d) => void lint(d));
 }
 
+// Project lint: after a file is saved (so after format on save), runs the program named by codeformat.lint.executable with
+// `--file <saved file>` from the workspace folder and marks each finding it prints (path:line: message) in the Problems panel.
+// Off while the setting is empty, so a project without such a program (and every other project) sees no change.
+function registerProjectLint(context: vscode.ExtensionContext): void
+{
+    const diagnostics = vscode.languages.createDiagnosticCollection('prismlab-lint');
+    const latestRun = new Map<string, number>(); // the newest save of each file: an older run that ends later is dropped
+    let runCount = 0;
+    const lintOnSave = (d: vscode.TextDocument): void =>
+    {
+        const folder = vscode.workspace.getWorkspaceFolder(d.uri);
+        const configured = setting<string>('lint.executable', '', d.uri);
+        if (folder === undefined || configured === '' || d.uri.scheme !== 'file')
+        {
+            return;
+        }
+        const root = folder.uri.fsPath;
+        let executable = configured.replace('${workspaceFolder}', root);
+        if (process.platform !== 'win32' && executable.endsWith('.exe'))
+        {
+            executable = executable.slice(0, -'.exe'.length); // the same setting serves the other systems' build of the program
+        }
+        if (!fs.existsSync(executable))
+        {
+            return; // not built yet: stay silent, the lint task builds it
+        }
+        const key = d.uri.toString();
+        const run = ++runCount;
+        latestRun.set(key, run);
+        // --all-matches: a rule within its allowance still lists its matches in this file
+        execFile(executable, ['--file', d.uri.fsPath, '--all-matches'], { cwd: root, timeout: 20000 }, (_error, stdout) =>
+        {
+            if (latestRun.get(key) !== run || d.isClosed)
+            {
+                return; // a newer save, or the file was closed meanwhile
+            }
+            const marks = parseLintReport(String(stdout)).filter((x) => isFindingOfFile(x, root, d.uri.fsPath)).map((x) =>
+            {
+                const line = Math.max(0, Math.min(x.line - 1, d.lineCount - 1));
+                const item = new vscode.Diagnostic(d.lineAt(line).range, x.message, vscode.DiagnosticSeverity.Warning);
+                item.source = 'prismlab_lint';
+                return item;
+            });
+            diagnostics.set(d.uri, marks);
+        });
+    };
+    context.subscriptions.push(
+        diagnostics,
+        vscode.workspace.onDidSaveTextDocument(lintOnSave),
+        vscode.workspace.onDidCloseTextDocument((d) => diagnostics.delete(d.uri))
+    );
+}
+
 export function activate(context: vscode.ExtensionContext): Api
 {
+    registerProjectLint(context);
     const f = new Features();
     context.subscriptions.push({ dispose: () => f.dispose() });
 

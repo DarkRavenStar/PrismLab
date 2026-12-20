@@ -281,7 +281,7 @@ python -I Tools/Toolchains.py run ohos-arm64 -- cmake --preset ohos-arm64 -B bui
 python -I Tools/Toolchains.py run ohos-arm64 -- cmake --build build/ohos-apps --target prismlab_render
 ```
 
-`Tools/Ohos.py` picks the ABI from `CMakeCache.txt` or `--abi`: `arm64-v8a` (`aarch64-linux-ohos`, `entry/libs/arm64-v8a`) or `x86_64` (`x86_64-linux-ohos`, `entry/libs/x86_64`).
+`Tools/OHOS.py` picks the ABI from `CMakeCache.txt` or `--abi`: `arm64-v8a` (`aarch64-linux-ohos`, `entry/libs/arm64-v8a`) or `x86_64` (`x86_64-linux-ohos`, `entry/libs/x86_64`).
 
 ### Running on the x86_64 emulator
 
@@ -290,10 +290,10 @@ It has run on the Oniro 7.0 QEMU emulator, which ships no Vulkan driver, so Swif
 One command starts the emulator without a window (or uses a running one), copies the files, runs the capability report and three golden checks, and pulls the rendered images into `<build folder>/ohos-images`:
 
 ```powershell
-python -I Tools/Ohos.py run --build <build folder> --shaders <shaders folder of a desktop build>
+python -I Tools/OHOS.py run --build <build folder> --shaders <shaders folder of a desktop build>
 ```
 
-The settings it needs (the emulator launcher, the SwiftShader library) are listed at the top of `Tools/Ohos.py`.
+The settings it needs (the emulator launcher, the SwiftShader library) are listed at the top of `Tools/OHOS.py`.
 What it does for you:
 
 - copies the program, `libc++_shared.so` from the NDK, the compiled shaders and the golden images to the guest;
@@ -307,13 +307,13 @@ Build the editor as the app's native library, then pack, sign, install and start
 ```powershell
 python -I Tools/Toolchains.py run ohos-x86_64 -- cmake --preset ohos-x86_64 -B build/ohos-x86_64-app -DPRISMLAB_BUILD_APPS=ON -DPRISMLAB_OHOS_APP=ON
 python -I Tools/Toolchains.py run ohos-x86_64 -- cmake --build build/ohos-x86_64-app --target prismlab_editor
-python -I Tools/Ohos.py app --build build/ohos-x86_64-app --shaders <shaders folder of a desktop build> --instance 1 --keep-running
+python -I Tools/OHOS.py app --build build/ohos-x86_64-app --shaders <shaders folder of a desktop build> --instance 1 --keep-running
 ```
 
 - It uses SDL's OpenHarmony project template with DevEco Studio's `hvigor`, and saves the guest's screen beside the package.
 - `--size WIDTHxHEIGHT` sets the resolution of a newly started emulator (default `1280x720`); `--fullscreen` keeps the emulator's own size.
   The two cannot be combined, and an emulator that is already running keeps its display.
-- The packages must be signed; the signer is a script you provide (`PRISMLAB_OHOS_SIGNER`, see the header of `Tools/Ohos.py`).
+- The packages must be signed; the signer is a script you provide (`PRISMLAB_OHOS_SIGNER`, see the header of `Tools/OHOS.py`).
 - When the system offers no Vulkan device, the app uses the SwiftShader driver named by `PRISMLAB_OHOS_SWIFTSHADER`, which `app` packages beside the editor; the model viewer renders with it (`--panel model-viewer` opens that panel at start).
 - Known limits:
   the interface draws through `SDL_Renderer`, the bundled tours are not listed from inside a package, and software emulation draws about 1 to 2 frames per second.

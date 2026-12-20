@@ -618,9 +618,9 @@ TEST_CASE("acronyms")
 
 	CHECK
 	(
-		AcronymNames("extern \"C\" void LoadPNG(int a);\ntemplate <class T>\nT ReadJson(const char* a);\n") ==
+		AcronymNames("extern \"C\" void LoadPng(int a);\ntemplate <class T>\nT ReadJson(const char* a);\n") ==
 		Names{
-			{ "function", "LoadPNG" },
+			{ "function", "LoadPng" }, // the sample spells PNG in title case on purpose: that is the finding
 			{ "function", "ReadJson" },
 		}
 	);
@@ -1759,4 +1759,80 @@ TEST_CASE("no_title_case_sdl_msdf flags Sdl and Msdf everywhere, comments includ
 	CHECK_FALSE(Has(report.m_Output, "Names.cpp:5:"));
 	CHECK(Has(report.m_Output, "Names.cpp:6:"));
 	CHECK_FALSE(Has(report.m_Output, "Vendor.h"));
+}
+
+// A first_line rule requires the first line of every file in its folders to be the line with its own path.
+TEST_CASE("a first_line rule wants the path comment first, after a shebang when there is one, and flags the rest")
+{
+	TempTree tree;
+	tree.Write("Source/Mod/Good.cpp", "// Source/Mod/Good.cpp\n\n#include <a>\n");
+	tree.Write("Source/Mod/WrongPath.cpp", "// Source/Mod/Other.cpp\n#include <a>\n");
+	tree.Write("Source/Mod/Missing.h", "#pragma once\n");
+	tree.Write("Source/Mod/Extra.h", "// Source/Mod/Extra.h - and more\n");
+	tree.Write("Source/Mod/Empty.cpp", "");
+	tree.Write("Source/Mod/Skipped.cpp", "// not checked\n");
+	tree.Write("Tools/Run.py", "#!/usr/bin/env python3\n# Tools/Run.py\nprint(1)\n");
+	tree.Write("Tools/BadRun.py", "#!/usr/bin/env python3\nprint(1)\n");
+
+	const std::string rules = "[[regex_rules]]\n"
+							  "id = \"path_header_cpp\"\n"
+							  "dirs = [\"Source\"]\n"
+							  "suffixes = [\".h\", \".cpp\"]\n"
+							  "exempt_parts = [\"Skipped.cpp\"]\n"
+							  "first_line = \"// {path}\"\n"
+							  "message = \"the first line is the path\"\n"
+							  "max_uses = 0\n"
+							  "[[regex_rules]]\n"
+							  "id = \"path_header_py\"\n"
+							  "dirs = [\"Tools\"]\n"
+							  "suffixes = [\".py\"]\n"
+							  "first_line = \"# {path}\"\n"
+							  "message = \"the first line is the path\"\n"
+							  "max_uses = 0\n";
+
+	prismlint::RunReport report;
+	std::string error;
+	REQUIRE_MESSAGE(RunTree(tree, rules, {}, report, error), error);
+	CHECK(report.m_FailedRules == 2);
+	CHECK_FALSE(Has(report.m_Output, "Good.cpp:"));
+	CHECK(Has(report.m_Output, "Source/Mod/WrongPath.cpp:1:"));
+	CHECK(Has(report.m_Output, "Source/Mod/Missing.h:1:"));
+	CHECK(Has(report.m_Output, "Source/Mod/Extra.h:1:"));
+	CHECK(Has(report.m_Output, "Source/Mod/Empty.cpp:1:"));
+	CHECK_FALSE(Has(report.m_Output, "Skipped.cpp"));
+	CHECK_FALSE(Has(report.m_Output, "Tools/Run.py"));
+	CHECK(Has(report.m_Output, "Tools/BadRun.py:2:"));
+}
+
+TEST_CASE("a regex rule with neither pattern nor first_line is a configuration error")
+{
+	TempTree tree;
+	tree.Write("Source/Mod/A.cpp", "int a;\n");
+
+	const std::string rules = "[[regex_rules]]\n"
+							  "id = \"nothing\"\n"
+							  "dirs = [\"Source\"]\n"
+							  "message = \"m\"\n";
+
+	prismlint::RunReport report;
+	std::string error;
+	CHECK_FALSE(RunTree(tree, rules, {}, report, error));
+	CHECK(Has(error, "needs exactly one non-empty pattern or first_line"));
+}
+
+TEST_CASE("a regex rule with an empty first_line, or with both a pattern and a first_line, is a configuration error")
+{
+	TempTree tree;
+	tree.Write("Source/Mod/A.cpp", "int a;\n");
+
+	prismlint::RunReport report;
+	std::string error;
+	const std::string emptyLine = "[[regex_rules]]\nid = \"e\"\ndirs = [\"Source\"]\nfirst_line = \"\"\nmessage = \"m\"\n";
+	CHECK_FALSE(RunTree(tree, emptyLine, {}, report, error));
+	CHECK(Has(error, "needs exactly one non-empty pattern or first_line"));
+
+	const std::string both =
+		"[[regex_rules]]\nid = \"b\"\ndirs = [\"Source\"]\npattern = 'x'\nfirst_line = \"// {path}\"\nmessage = \"m\"\n";
+	CHECK_FALSE(RunTree(tree, both, {}, report, error));
+	CHECK(Has(error, "needs exactly one non-empty pattern or first_line"));
 }

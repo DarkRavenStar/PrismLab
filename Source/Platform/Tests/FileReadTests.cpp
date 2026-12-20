@@ -12,7 +12,7 @@
 
 #include "TestFolders.h"
 
-#include "Platform/ContentUri.h"
+#include "Platform/ContentURI.h"
 #include "Platform/FileRead.h"
 #include "Platform/FileWrite.h"
 
@@ -33,13 +33,13 @@ namespace
 	// Puts the previous content:// handler back at the end of a test.
 	struct ReadHandlerRestore
 	{
-		platform::ContentUriHandler m_Previous = platform::GetContentUriHandler();
+		platform::ContentURIHandler m_Previous = platform::GetContentURIHandler();
 
 		ReadHandlerRestore() = default;
 
 		~ReadHandlerRestore()
 		{
-			platform::SetContentUriHandler(m_Previous);
+			platform::SetContentURIHandler(m_Previous);
 		}
 
 		ReadHandlerRestore(const ReadHandlerRestore&) = delete;
@@ -51,18 +51,18 @@ namespace
 	{
 		std::string m_Content;
 		platform::PlatformStatus m_Status = platform::PlatformStatus::OK;
-		std::string m_Uri;
+		std::string m_URI;
 	};
 
 	platform::PlatformStatus ReadMockContent(
 		const char* uri,
 		void* userData,
-		platform::ContentUriAppendFn append,
+		platform::ContentURIAppendFn append,
 		void* destination
 	)
 	{
 		MockContent& mock = *static_cast<MockContent*>(userData);
-		mock.m_Uri = uri;
+		mock.m_URI = uri;
 		const u8* bytes = reinterpret_cast<const u8*>(mock.m_Content.data());
 		const u64 size = mock.m_Content.size();
 
@@ -251,22 +251,22 @@ TEST_CASE("ReadWholeFile rejects a path that is not valid UTF-8 (Windows)")
 }
 #endif
 
-TEST_CASE("IsContentUri accepts only the content:// prefix")
+TEST_CASE("IsContentURI accepts only the content:// prefix")
 {
-	CHECK(platform::IsContentUri("content://prismlab.test/document/1"));
-	CHECK(platform::IsContentUri("content://"));
-	CHECK_FALSE(platform::IsContentUri(""));
-	CHECK_FALSE(platform::IsContentUri(nullptr));
-	CHECK_FALSE(platform::IsContentUri("folder/file.txt"));
-	CHECK_FALSE(platform::IsContentUri("file:///folder/file.txt"));
-	CHECK_FALSE(platform::IsContentUri("content:/"));
-	CHECK_FALSE(platform::IsContentUri("content:/file"));
+	CHECK(platform::IsContentURI("content://prismlab.test/document/1"));
+	CHECK(platform::IsContentURI("content://"));
+	CHECK_FALSE(platform::IsContentURI(""));
+	CHECK_FALSE(platform::IsContentURI(nullptr));
+	CHECK_FALSE(platform::IsContentURI("folder/file.txt"));
+	CHECK_FALSE(platform::IsContentURI("file:///folder/file.txt"));
+	CHECK_FALSE(platform::IsContentURI("content:/"));
+	CHECK_FALSE(platform::IsContentURI("content:/file"));
 }
 
 TEST_CASE("ReadWholeFile on a content:// URI without a handler is not supported")
 {
 	const ReadHandlerRestore restore;
-	platform::SetContentUriHandler({});
+	platform::SetContentURIHandler({});
 
 	std::string text = "stale";
 	CHECK(platform::ReadWholeFile(TEST_CONTENT_URI, text) == platform::PlatformStatus::NOT_SUPPORTED);
@@ -292,7 +292,7 @@ TEST_CASE("ReadWholeFile collects the pieces of a content:// handler")
 		mock.m_Content.push_back(static_cast<char>(i));
 	}
 
-	platform::SetContentUriHandler(
+	platform::SetContentURIHandler(
 	{
 		.m_Read = ReadMockContent,
 		.m_UserData = &mock,
@@ -301,7 +301,7 @@ TEST_CASE("ReadWholeFile collects the pieces of a content:// handler")
 	std::string text = "stale";
 	CHECK(platform::ReadWholeFile(TEST_CONTENT_URI, text) == platform::PlatformStatus::OK);
 	CHECK(text == mock.m_Content);
-	CHECK(mock.m_Uri == TEST_CONTENT_URI);
+	CHECK(mock.m_URI == TEST_CONTENT_URI);
 	std::vector<u8> bytes = { 1 };
 	CHECK(platform::ReadWholeFile(TEST_CONTENT_URI, bytes) == platform::PlatformStatus::OK);
 	CHECK(std::string(bytes.begin(), bytes.end()) == mock.m_Content);
@@ -315,7 +315,7 @@ TEST_CASE("ReadWholeFile passes on a content:// handler's error and leaves the b
 	const ReadHandlerRestore restore;
 	MockContent mock;
 	mock.m_Content = "partial content";
-	platform::SetContentUriHandler(
+	platform::SetContentURIHandler(
 	{
 		.m_Read = ReadMockContent,
 		.m_UserData = &mock,

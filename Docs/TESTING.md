@@ -38,7 +38,7 @@ For each selected preset the script runs five steps, in this order:
    Cross presets build a host `metagen` first.
 2. `build`: `cmake --build --preset <preset>`.
 3. `test`: `ctest --preset <preset> -j <up to 8> --timeout 600`.
-   A preset run through WSL also fails when one of its programs leaves a crash dump in `%TEMP%/wsl-crashes`; the dump is reported and deleted ([WslCrashDumps.py](../Tools/WslCrashDumps.py)).
+   A preset run through WSL also fails when one of its programs leaves a crash dump in `%TEMP%/wsl-crashes`; the dump is reported and deleted ([WSLCrashDumps.py](../Tools/WSLCrashDumps.py)).
 4. `smoke`: `prismlab_editor --smoke`, which must print `smoke ok: 3 frames`.
    Cross presets instead check that the material library holds the generated node catalogue.
 5. `manifest`:
@@ -57,12 +57,12 @@ Then, once per run:
    - [CheckIntegration.py](../Tools/CheckIntegration.py): no bypass of the shared job system or registry.
    - [CheckCommentIdentifiers.py](../Tools/CheckCommentIdentifiers.py): member names in comments exist.
    - [CheckReflectedTypes.py](../Tools/CheckReflectedTypes.py): `*Settings`, `*Desc`, `*Stats` and `*Options` structs are reflected.
-   - The selftests of `IncludeOrder.py`, `WindowWatch.py`, `WslCrashDumps.py` and `Lint.py`, then `IncludeOrder.py --check`.
+   - The selftests of `IncludeOrder.py`, `WindowWatch.py`, `WSLCrashDumps.py` and `Lint.py`, then `IncludeOrder.py --check`.
    - [CheckDocLinks.py](../Tools/CheckDocLinks.py): the links of the learning guides.
    - The rules of [lint_rules.toml](../Tools/lint_rules.toml) run by [Lint.py](../Tools/Lint.py):
      hot-module containers, function length, control nesting, local types, acronym casing, regex rules and the anonymous-namespace count.
 3. `tools`:
-   the codeformat tests and `TestCli.py`, `Tools/Style/TestGolden.py`, `Toolchains.py selftest`, `Check.py --selftest`, the unit tests of the Android, OpenHarmony and window-size scripts, and the unit tests of the VS Code extension in `Tools/CodeFormat/vscode` when Node, npm and its installed packages are present.
+   the codeformat tests and `TestCLI.py`, `Tools/Style/TestGolden.py`, `Toolchains.py selftest`, `Check.py --selftest`, the unit tests of the Android, OpenHarmony and window-size scripts, and the unit tests of the VS Code extension in `Tools/CodeFormat/vscode` when Node, npm and its installed packages are present.
    A host that cannot build codeformat skips its tests, and skips `TestGolden.py` when `clang-format` is not on `PATH`; the step names what it skipped and runs the rest.
 4. `spirv`:
    `spirv-val` on every SPIR-V blob of the built presets; SKIP without the Vulkan SDK.

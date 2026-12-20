@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Tools/CheckDocLinks.py
 """CheckDocLinks.py - checks that the links of the learning guides (Docs/Learn) and the code point at each other.
 
 WHAT IT CHECKS

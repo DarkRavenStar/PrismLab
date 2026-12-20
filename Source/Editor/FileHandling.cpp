@@ -7,7 +7,7 @@
 #include <utility>
 
 #include "Editor/DocumentFile.h"
-#include "Platform/ContentUri.h"
+#include "Platform/ContentURI.h"
 #include "Platform/FileRead.h"
 
 #if defined(_WIN32)
@@ -198,7 +198,7 @@ namespace editor
 		}
 
 		// A content:// URI is not a file system path: only its handler can say whether it exists.
-		if (platform::IsContentUri(path))
+		if (platform::IsContentURI(path))
 		{
 			std::vector<u8> bytes;
 

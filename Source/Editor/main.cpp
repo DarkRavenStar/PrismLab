@@ -1,3 +1,4 @@
+// Source/Editor/main.cpp
 // Platform entry point for the editor host.
 
 #if defined(__OHOS__) && !defined(PRISMLAB_OHOS_APP)

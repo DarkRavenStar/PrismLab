@@ -16,7 +16,7 @@
 
 #include "TestFolders.h"
 
-#include "Platform/ContentUri.h"
+#include "Platform/ContentURI.h"
 #include "Platform/FileRead.h"
 #include "Platform/FileWrite.h"
 #include "Platform/PlatformContext.h"
@@ -24,12 +24,12 @@
 #include "Platform/VirtualMemory.h"
 #include "Test/TestSkip.h"
 
-TEST_CASE("ContentUriHandlersCanBeReplacedAndClearedRepeatedly")
+TEST_CASE("ContentURIHandlersCanBeReplacedAndClearedRepeatedly")
 {
 	std::vector<u8> stored;
-	const platform::ContentUriHandler handler{
+	const platform::ContentURIHandler handler{
 		.m_Read =
-			[](const char*, void* user, platform::ContentUriAppendFn append, void* destination)
+			[](const char*, void* user, platform::ContentURIAppendFn append, void* destination)
 		{
 			const auto& bytes = *static_cast<std::vector<u8>*>(user);
 
@@ -49,33 +49,33 @@ TEST_CASE("ContentUriHandlersCanBeReplacedAndClearedRepeatedly")
 
 	for (u32 i = 0; i < 10000; ++i)
 	{
-		platform::SetContentUriHandler(handler);
+		platform::SetContentURIHandler(handler);
 		const u8 bytes[] = { static_cast<u8>(i), static_cast<u8>(i >> 8) };
 		REQUIRE(platform::WriteFileAtomically("content://test", bytes) == platform::PlatformStatus::OK);
 		std::vector<u8> result;
 		REQUIRE(platform::ReadWholeFile("content://test", result) == platform::PlatformStatus::OK);
 		REQUIRE(result == std::vector<u8>(bytes, bytes + 2));
-		platform::SetContentUriHandler({});
-		CHECK(platform::GetContentUriHandler().m_Read == nullptr);
-		CHECK(platform::GetContentUriHandler().m_Write == nullptr);
+		platform::SetContentURIHandler({});
+		CHECK(platform::GetContentURIHandler().m_Read == nullptr);
+		CHECK(platform::GetContentURIHandler().m_Write == nullptr);
 	}
 }
 
-TEST_CASE("ContentUriConcurrentReadersObserveCompleteHandlers")
+TEST_CASE("ContentURIConcurrentReadersObserveCompleteHandlers")
 {
 	int firstData = 0;
 	int secondData = 0;
-	const platform::ContentUriHandler first{
+	const platform::ContentURIHandler first{
 		.m_Read =
-			[](const char*, void*, platform::ContentUriAppendFn, void*) { return platform::PlatformStatus::OK; },
+			[](const char*, void*, platform::ContentURIAppendFn, void*) { return platform::PlatformStatus::OK; },
 		.m_Write =
 			[](const char*, std::span<const u8>, void*) { return platform::PlatformStatus::OK; },
 		.m_UserData = &firstData,
 	};
 
-	const platform::ContentUriHandler second{
+	const platform::ContentURIHandler second{
 		.m_Read =
-			[](const char*, void*, platform::ContentUriAppendFn, void*) { return platform::PlatformStatus::IO_ERROR; },
+			[](const char*, void*, platform::ContentURIAppendFn, void*) { return platform::PlatformStatus::IO_ERROR; },
 		.m_Write =
 			[](const char*, std::span<const u8>, void*) { return platform::PlatformStatus::IO_ERROR; },
 		.m_UserData = &secondData,
@@ -84,14 +84,14 @@ TEST_CASE("ContentUriConcurrentReadersObserveCompleteHandlers")
 	constexpr u32 UPDATE_COUNT = 100000; // Exercise many overlapping snapshots on weakly ordered CPUs.
 	std::atomic<bool> done{ false };
 	std::atomic<bool> torn{ false };
-	platform::SetContentUriHandler(first);
+	platform::SetContentURIHandler(first);
 	std::thread writer
 	(
 		[&]
 		{
 			for (u32 index = 0; index < UPDATE_COUNT; ++index)
 			{
-				platform::SetContentUriHandler((index & 1) == 0 ? second : first);
+				platform::SetContentURIHandler((index & 1) == 0 ? second : first);
 			}
 
 			done.store(true, std::memory_order_release);
@@ -100,7 +100,7 @@ TEST_CASE("ContentUriConcurrentReadersObserveCompleteHandlers")
 
 	while (!done.load(std::memory_order_acquire))
 	{
-		const platform::ContentUriHandler observed = platform::GetContentUriHandler();
+		const platform::ContentURIHandler observed = platform::GetContentURIHandler();
 		const bool matchesFirst =
 			observed.m_Read == first.m_Read && observed.m_Write == first.m_Write &&
 			observed.m_UserData == first.m_UserData;
@@ -115,7 +115,7 @@ TEST_CASE("ContentUriConcurrentReadersObserveCompleteHandlers")
 	}
 
 	writer.join();
-	platform::SetContentUriHandler({});
+	platform::SetContentURIHandler({});
 	CHECK_FALSE(torn.load(std::memory_order_relaxed));
 }
 

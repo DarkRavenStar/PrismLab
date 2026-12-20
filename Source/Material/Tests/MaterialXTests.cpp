@@ -577,7 +577,7 @@ TEST_CASE("ImportsStandardSurfaceThroughNodegraph")
 	CHECK(report.Count(material::Severity::WARNING) == 2);
 }
 
-TEST_CASE("ImportsGltfPbr")
+TEST_CASE("ImportsGLTFPbr")
 {
 	material::MaterialDescription d;
 	material::Report report;
@@ -1058,7 +1058,7 @@ TEST_CASE("ImportIgnoresAConnectionFromAMaterial")
 
 // gltf_pbr's opacity depends on alpha_mode: OPAQUE (the default) ignores alpha, MASK compares it with alpha_cutoff,
 // BLEND takes it.
-TEST_CASE("ImportAppliesGltfAlphaModes")
+TEST_CASE("ImportAppliesGLTFAlphaModes")
 {
 	struct Case
 	{

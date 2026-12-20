@@ -89,7 +89,7 @@ There are two ways from the scene to the renderer, and the editor uses the secon
 
 ```cpp
 #include <Scene/ModelScene.h>
-render::ModelAsset model;  render::ImportGltfFile(path, model, report);
+render::ModelAsset model;  render::ImportGLTFFile(path, model, report);
 scene::FillSceneFromModel(scene, model);                       // glTF nodes -> scene nodes; mesh instances -> links
 scene::UpdateTransforms(scene, jobs);
 // An application that owns an InstanceTable:

@@ -1,4 +1,4 @@
-// Source/Render/Tests/GltfMeshoptTests.cpp
+// Source/Render/Tests/GLTFMeshoptTests.cpp
 // Host-free tests of EXT_meshopt_compression in the glTF importer. Each file is generated here: one triangle, compressed with
 // the meshoptimizer encoders, with the compressed streams in a base64 buffer and a fallback buffer without bytes.
 
@@ -9,8 +9,8 @@
 #include "meshoptimizer.h"
 
 #include "Core/TrackingAllocator.h"
-#include "Render/GltfImport.h"
-#include "Render/GltfMeshopt.h"
+#include "Render/GLTFImport.h"
+#include "Render/GLTFMeshopt.h"
 
 namespace r = render;
 
@@ -119,7 +119,7 @@ namespace
 
 	// A .gltf that requires the extension: buffer 0 holds the streams, buffer 1 is the fallback without bytes, and buffer view
 	// i is views[i]. `accessors` is the JSON list; accessor 0 is the positions, accessor 1 the indices.
-	std::string MeshoptGltf(const std::vector<CompressedView>& views, const std::string& accessors)
+	std::string MeshoptGLTF(const std::vector<CompressedView>& views, const std::string& accessors)
 	{
 		std::vector<u8> streams;
 		u64 fallbackBytes = 0;
@@ -160,15 +160,15 @@ namespace
 			", \"count\": 3, \"type\": \"SCALAR\" }";
 	}
 
-	bool Import(const std::string& text, r::ModelAsset& model, r::GltfReport& report, const r::GltfImportOptions& options)
+	bool Import(const std::string& text, r::ModelAsset& model, r::GLTFReport& report, const r::GLTFImportOptions& options)
 	{
-		return render::ImportGltfMemory(reinterpret_cast<const u8*>(text.data()), text.size(), "", model, report, options);
+		return render::ImportGLTFMemory(reinterpret_cast<const u8*>(text.data()), text.size(), "", model, report, options);
 	}
 
 	// Without the mesh optimisation, which reorders vertices.
-	render::GltfImportOptions PlainOptions()
+	render::GLTFImportOptions PlainOptions()
 	{
-		render::GltfImportOptions options;
+		render::GLTFImportOptions options;
 		options.m_IsMeshOptimized = false;
 
 		return options;
@@ -213,9 +213,9 @@ TEST_CASE("MeshoptCompressedGeometryImports")
 
 	const std::string files[] =
 	{
-		MeshoptGltf({ positions, TriangleListView(indices, 2) }, TriangleAccessors(5123)),
-		MeshoptGltf({ positions, IndexSequenceView(indices, 4, TRIANGLE_VERTEX_COUNT) }, TriangleAccessors(5125)),
-		MeshoptGltf({ filteredPositions, TriangleListView(indices, 4) }, TriangleAccessors(5125)),
+		MeshoptGLTF({ positions, TriangleListView(indices, 2) }, TriangleAccessors(5123)),
+		MeshoptGLTF({ positions, IndexSequenceView(indices, 4, TRIANGLE_VERTEX_COUNT) }, TriangleAccessors(5125)),
+		MeshoptGLTF({ filteredPositions, TriangleListView(indices, 4) }, TriangleAccessors(5125)),
 	};
 
 	jobs::JobSystem jobSystem({ .m_WorkerThreadCount = 2 });
@@ -227,11 +227,11 @@ TEST_CASE("MeshoptCompressedGeometryImports")
 			core::AllocationTracker tracker{ .m_Parent = core::HeapAllocator(),
 				.m_Name = "meshopt" };
 
-			render::GltfImportOptions options = PlainOptions();
+			render::GLTFImportOptions options = PlainOptions();
 			options.m_Allocator = core::TrackingAllocator(tracker);
 			options.m_Jobs = jobsToUse;
 			render::ModelAsset model;
-			render::GltfReport report;
+			render::GLTFReport report;
 			const bool isImported = Import(file, model, report, options);
 			REQUIRE_MESSAGE(isImported, report.m_Error.c_str());
 			CheckTriangle(model);
@@ -243,7 +243,7 @@ TEST_CASE("MeshoptCompressedGeometryImports")
 
 TEST_CASE("MeshoptDecodingSwitchedOffRefusesTheFileThatRequiresIt")
 {
-	const std::string file = MeshoptGltf
+	const std::string file = MeshoptGLTF
 	(
 		{
 			AttributeView(TRIANGLE_POSITIONS, TRIANGLE_VERTEX_COUNT, POSITION_BYTES),
@@ -252,10 +252,10 @@ TEST_CASE("MeshoptDecodingSwitchedOffRefusesTheFileThatRequiresIt")
 		TriangleAccessors(5123)
 	);
 
-	render::GltfImportOptions options = PlainOptions();
+	render::GLTFImportOptions options = PlainOptions();
 	options.m_AreMeshoptViewsDecoded = false;
 	render::ModelAsset model;
-	render::GltfReport report;
+	render::GLTFReport report;
 	CHECK(!Import(file, model, report, options));
 	CHECK(report.m_Error.find(render::MESHOPT_EXTENSION_NAME) != std::string::npos);
 }
@@ -268,8 +268,8 @@ TEST_CASE("MeshoptDamagedAndImpossibleViewsAreErrors")
 	const auto errorOf = [](const std::vector<CompressedView>& views)
 	{
 		render::ModelAsset model;
-		render::GltfReport report;
-		CHECK(!Import(MeshoptGltf(views, TriangleAccessors(5123)), model, report, PlainOptions()));
+		render::GLTFReport report;
+		CHECK(!Import(MeshoptGLTF(views, TriangleAccessors(5123)), model, report, PlainOptions()));
 
 		return report.m_Error;
 	};
@@ -297,7 +297,7 @@ TEST_CASE("MeshoptSparseIndicesAreCheckedAfterDecoding")
 							   " \"values\": { \"bufferView\": 3 } }";
 	const auto fileWithSparseIndex = [&](u32 sparseIndex)
 	{
-		return MeshoptGltf
+		return MeshoptGLTF
 		(
 			{
 				AttributeView(TRIANGLE_POSITIONS, TRIANGLE_VERTEX_COUNT, POSITION_BYTES),
@@ -310,7 +310,7 @@ TEST_CASE("MeshoptSparseIndicesAreCheckedAfterDecoding")
 	};
 
 	render::ModelAsset model;
-	render::GltfReport report;
+	render::GLTFReport report;
 	const bool isImported = Import(fileWithSparseIndex(1), model, report, PlainOptions());
 	REQUIRE_MESSAGE(isImported, report.m_Error.c_str());
 	CHECK(model.m_Primitives[0].m_Mesh.m_Vertices[1].m_Position[0] == 5.0f);

@@ -52,7 +52,7 @@ Run them from the repository root, for example `python -I Tools/Check.py --compi
 - `Deps.py`:
   manages the pinned third-party submodules listed in `deps.tsv` (`status`, `init`, `pin`, `bump`, `link`).
 - `Android.py`: builds, installs and runs the Android project.
-- `Ohos.py`:
+- `OHOS.py`:
   runs the renderer's capability report and golden checks on an OpenHarmony x86_64 emulator and pulls the images.
 - `CompileShaders.py`: compiles the HLSL shaders to DXIL and SPIR-V.
   DXC is found in one order by Python (`tool_common.find_vulkan_tool`) and C++ (`material::FindDXC`, `Source/Material/ShaderService.cpp`): an explicit path (`--dxc`, or the `ShaderService` description), the `PRISMLAB_DXC` environment variable, `$VULKAN_SDK/Bin`, then `PATH`.
@@ -80,7 +80,7 @@ Run them from the repository root, for example `python -I Tools/Check.py --compi
   - `python -I Tools/WindowWatch.py -- <command>` watches while a command runs.
   - `--selftest` checks the rules on a synthetic process table.
   - It never sends input or touches a window.
-- `WslCrashDumps.py`:
+- `WSLCrashDumps.py`:
   what `Check.py` uses to judge the dumps WSL writes to `%TEMP%/wsl-crashes` while a Linux test step or the sanitizer step runs.
   A new dump of a program under that step's build folder fails the step, is reported with program, signal and size, and is deleted.
   Files from before the step and files of other programs are kept.
