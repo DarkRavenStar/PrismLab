@@ -891,8 +891,8 @@ namespace editor
 	void MockDocument::SetSocketColor(u32 socket, const ui::ColorRGBA& color)
 	{
 		// A NaN channel compares unequal to itself: it would record a step per call. Same rule as the graph document.
-		const bool isFinite = std::isfinite(color.r) && std::isfinite(color.g) && std::isfinite(color.b) &&
-			std::isfinite(color.a);
+		const bool isFinite =
+			std::isfinite(color.r) && std::isfinite(color.g) && std::isfinite(color.b) && std::isfinite(color.a);
 
 		if (!isFinite)
 		{

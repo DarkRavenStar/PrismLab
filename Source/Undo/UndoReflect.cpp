@@ -155,7 +155,6 @@ namespace
 			}
 		}
 
-
 		path.resize(prefixLength);
 	}
 } // namespace

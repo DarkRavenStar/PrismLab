@@ -56,7 +56,7 @@ namespace
 		Check(vk.m_DeferredDestroys.size() == vk.m_DeferredDestroyExternalFrames.size(), "external frame rows match");
 	}
 
-	// The window's UI pass samples device textures outside the device's frames (an earlier task): a destroy made while a pass
+	// The window's UI pass samples device textures outside the device's frames: a destroy made while a pass
 	// is open stays queued until that pass has finished, though the device's own frame is long done. Native Vulkan only.
 	void CheckExternalFrames(render::Device& device, const render::BufferDesc& desc)
 	{
@@ -135,7 +135,7 @@ namespace
 	}
 
 	// A texture past the device's size limit and a shader with more resources than the binding arrays hold are refused with
-	// a null handle (an earlier task), not left to the driver or to an overrun.
+	// a null handle, not left to the driver or to an overrun.
 	void CheckResourceLimits(render::Device& device)
 	{
 		const u32 side = device.m_Capabilities.m_MaxTextureSide;

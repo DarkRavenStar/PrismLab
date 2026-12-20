@@ -52,7 +52,6 @@ namespace
 			: binding.m_DefaultMaterial;
 	}
 
-
 	// Left-out nodes (past the depth limit, or under one) have a null handle; the import would otherwise look complete.
 	void WarnAboutLeftOutNodes(const render::ModelAsset& model, const std::vector<scene::NodeHandle>& nodeHandles)
 	{
