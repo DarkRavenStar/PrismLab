@@ -137,7 +137,9 @@ namespace
 	{
 		const undo::UndoHistory& history = fixture.m_History;
 		REQUIRE(history.m_Current < fixture.m_StepStates.size());
-		CHECK(SameModel(fixture.m_Model, fixture.m_StepStates[history.m_Current]));
+		// REQUIRE: a model that has left its snapshot stays wrong in every later step, so the first failure ends the
+		// test and the log holds one failure with its sequence and operation (INFO) instead of thousands
+		REQUIRE(SameModel(fixture.m_Model, fixture.m_StepStates[history.m_Current]));
 		CHECK(fixture.m_StepStates.size() == undo::StepCount(history));
 		CheckTopology(fixture);
 		CheckTreeShape(history);

@@ -67,6 +67,24 @@ namespace
 	}
 } // namespace
 
+TEST_CASE("a model load is in flight while it imports or prepares, and not before or after")
+{
+	editor::ModelLoad load;
+
+	for (const editor::ModelLoadStage stage :
+		 { editor::ModelLoadStage::IDLE, editor::ModelLoadStage::READY, editor::ModelLoadStage::FAILED })
+	{
+		load.m_Stage = stage;
+		CHECK_FALSE(editor::IsModelLoadInFlight(load));
+	}
+
+	for (const editor::ModelLoadStage stage : { editor::ModelLoadStage::IMPORTING, editor::ModelLoadStage::PREPARING })
+	{
+		load.m_Stage = stage;
+		CHECK(editor::IsModelLoadInFlight(load));
+	}
+}
+
 TEST_CASE("model load update does not wait for a held import")
 {
 	jobs::JobSystem system(2);

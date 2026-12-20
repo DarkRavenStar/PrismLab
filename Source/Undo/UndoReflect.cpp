@@ -114,10 +114,12 @@ namespace
 		const u8* before,
 		const u8* after,
 		u32 baseOffset,
-		const std::string& prefix,
+		std::string& path, // path of `type` ("" or "m_Transform."); field names are appended and cut back, no copy per field
 		undo::RecordedDiff& result
 	)
 	{
+		const std::size_t prefixLength = path.size();
+
 		for (const reflect::FieldInfo& field : reflect::Fields(type))
 		{
 			if ((field.m_Flags & reflect::field_flags::TRANSIENT) != 0)
@@ -125,7 +127,8 @@ namespace
 				continue;
 			}
 
-			const std::string path = prefix + field.m_Name;
+			path.resize(prefixLength);
+			path += field.m_Name;
 			const u8* const oldValue = before + field.m_Offset;
 			const u8* const newValue = after + field.m_Offset;
 			const u32 offset = baseOffset + field.m_Offset;
@@ -134,7 +137,8 @@ namespace
 
 			if (isNestedStruct)
 			{
-				Walk(history, domain, target, *field.m_Type, oldValue, newValue, offset, path + ".", result);
+				path += '.';
+				Walk(history, domain, target, *field.m_Type, oldValue, newValue, offset, path, result);
 
 				continue;
 			}
@@ -150,6 +154,9 @@ namespace
 				++result.m_SkippedCount;
 			}
 		}
+
+
+		path.resize(prefixLength);
 	}
 } // namespace
 
@@ -210,6 +217,7 @@ namespace undo
 	)
 	{
 		undo::RecordedDiff result;
+		std::string path = pathPrefix != nullptr ? pathPrefix : "";
 		Walk
 		(
 			history,
@@ -219,7 +227,7 @@ namespace undo
 			static_cast<const u8*>(before),
 			static_cast<const u8*>(after),
 			baseOffset,
-			pathPrefix != nullptr ? pathPrefix : "",
+			path,
 			result
 		);
 

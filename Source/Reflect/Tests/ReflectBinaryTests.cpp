@@ -299,6 +299,116 @@ namespace
 	}
 } // namespace
 
+namespace
+{
+	// Hands out memory until its budget is spent, then refuses: the output array of a write that runs out half way.
+	struct BudgetAllocation
+	{
+		u64 m_RemainingBytes = 0;
+	};
+
+	void* BudgetAllocate(void* context, u64 size, u64 alignment)
+	{
+		BudgetAllocation& budget = *static_cast<BudgetAllocation*>(context);
+
+		if (size > budget.m_RemainingBytes)
+		{
+			return nullptr;
+		}
+
+		budget.m_RemainingBytes -= size;
+
+		return core::Allocate(core::HeapAllocator(), size, alignment);
+	}
+
+	bool BudgetResize(void*, void*, u64, u64, u64)
+	{
+		return false;
+	}
+
+	void BudgetFree(void*, void* memory, u64 size, u64 alignment)
+	{
+		core::Free(core::HeapAllocator(), memory, size, alignment);
+	}
+
+	constexpr core::AllocatorFunctions BUDGET_FUNCTIONS =
+	{
+		.m_Allocate = BudgetAllocate,
+		.m_Resize = BudgetResize,
+		.m_Free = BudgetFree,
+	};
+} // namespace
+
+TEST_CASE("binary: a write that runs out of memory leaves the output empty, never half a file")
+{
+	constexpr u64 BUDGET_STEP_BYTES = 8;
+	constexpr u64 BUDGET_LIMIT_BYTES = 1 << 20;
+	reflect_test::scene::Scene scene;
+
+	for (i32 i = 0; i < 5; ++i)
+	{
+		scene.m_Nodes.push_back(MakeNode(i));
+	}
+
+	u32 refusedCount = 0;
+	bool isWritten = false;
+
+	for (u64 bytes = 0; bytes < BUDGET_LIMIT_BYTES && !isWritten; bytes += BUDGET_STEP_BYTES)
+	{
+		BudgetAllocation budget = { .m_RemainingBytes = bytes };
+		const core::Allocator limited = { .m_Context = &budget, .m_Functions = &BUDGET_FUNCTIONS };
+		core::Array<u8> output(limited);
+		const reflect::BinaryStatus status =
+			reflect::WriteBinary(output, &scene, TypeInfoOf<reflect_test::scene::Scene>(), {}, core::HeapAllocator());
+
+		isWritten = status == reflect::BinaryStatus::OK;
+
+		if (!isWritten)
+		{
+			CHECK(status == reflect::BinaryStatus::OUT_OF_MEMORY);
+			CHECK(output.m_Count == 0);
+			++refusedCount;
+		}
+	}
+
+	CHECK(isWritten);
+	CHECK(refusedCount > 0);
+}
+
+// A struct whose field has no element type, as after a FinalizeRegistry that was not run or failed.
+TEST_CASE("binary: a field whose type is not resolved is refused, not dereferenced")
+{
+	reflect::FieldInfo field = {};
+	field.m_Name = "m_Missing";
+	field.m_Container = reflect::ContainerType::NONE;
+	field.m_ElementSize = sizeof(i32);
+	field.m_Count = 1;
+	field.m_Type = nullptr;
+	reflect::TypeInfo unresolved = {};
+	unresolved.m_Name = "test::Unresolved";
+	unresolved.m_Type = reflect::TypeCode::STRUCT;
+	unresolved.m_Size = sizeof(i32);
+	unresolved.m_Fields = &field;
+	unresolved.m_FieldCount = 1;
+	i32 object = 0;
+
+	core::Array<u8> output(core::HeapAllocator());
+	CHECK
+	(
+		reflect::WriteBinary(output, &object, unresolved, {}, core::HeapAllocator()) == reflect::BinaryStatus::UNRESOLVED_TYPE
+	);
+
+	CHECK(std::strcmp(reflect::GetBinaryStatusName(reflect::BinaryStatus::UNRESOLVED_TYPE), "UNRESOLVED_TYPE") == 0);
+
+	// Bytes that are a valid file of another type: the read is refused before it parses anything.
+	const std::vector<u8> bytes = ToBytes(reflect_test::scene::Scene{});
+	CHECK
+	(
+		reflect::ReadBinary(bytes, &object, unresolved, core::HeapAllocator()).m_Status ==
+		reflect::BinaryStatus::UNRESOLVED_TYPE
+	);
+}
+
 TEST_CASE("binary: nested structs, arrays, vectors and strings round trip")
 {
 	reflect_test::scene::Scene scene;

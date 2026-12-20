@@ -346,10 +346,34 @@ namespace reflect
 					);
 				}
 
+				// Consumers divide a byte count by the element size (undo diffs, array walks).
+				if (field.m_ElementSize == 0)
+				{
+					isValid = false;
+					AppendError(errors, *type, field, "element size is zero");
+				}
+
 				if (field.m_Container == ContainerType::VECTOR && !field.m_VectorOperations)
 				{
 					isValid = false;
 					AppendError(errors, *type, field, "vector field without vector operations");
+				}
+
+				// The members must lie inside the struct (a vector's own size is the library's: only its start is checked).
+				const u64 footprint =
+					field.m_Container == ContainerType::VECTOR ? 1 : u64{ field.m_ElementSize } * field.m_Count;
+
+				if (u64{ field.m_Offset } + footprint > type->m_Size)
+				{
+					isValid = false;
+					AppendError
+					(
+						errors,
+						*type,
+						field,
+						"offset " + std::to_string(field.m_Offset) + " and size " + std::to_string(footprint) +
+							" extend beyond the struct of size " + std::to_string(type->m_Size)
+					);
 				}
 			}
 		}

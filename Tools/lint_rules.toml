@@ -151,7 +151,7 @@ exempt_parts = ["ThirdParty", "thirdparty", "Tests", "Bench"]
 # The condition may span lines; sizeof, alignof, decltype, casts and CORE_/MARK_ macros are not calls here.
 pattern = '\b(?:if|while)\s*\((?=[^;{}]*(?:&&|\|\|))[^;{}]*?\b(?!(?:sizeof|alignof|decltype|static_cast|reinterpret_cast|const_cast|defined|if|while)\b)[A-Za-z_]\w*(?:(?:::|\.|->)\w+)*\s*\('
 message = "joined condition (&& / ||) with a function call: assign the call result to a named local first (CodingStandard.cpp [flow.named-condition])"
-max_uses = 1013
+max_uses = 1011
 
 [[regex_rules]]
 id = "line_width"
@@ -162,7 +162,7 @@ exempt_parts = ["ThirdParty", "thirdparty"]
 pattern = '(?:^|\n)[^\r\n]{129,}'
 message = "line over 128 columns: wrap it"
 code_only = false
-max_uses = 514
+max_uses = 513
 
 [[regex_rules]]
 id = "no_title_case_sdl_msdf"

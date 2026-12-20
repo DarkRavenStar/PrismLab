@@ -20,6 +20,7 @@
 
 #include "doctest/doctest.h"
 
+#include "Core/Log.h"
 #include "Jobs/JobSystem.h"
 #include "Platform/Tests/TestFolders.h"
 #include "Reflect/JSON.h"
@@ -1263,6 +1264,16 @@ TEST_CASE("GLTFNodesFillTheSceneAndMatchTheImportedWorlds")
 	CHECK(std::fabs(record.m_Local.m_Rotation[1] - 0.7071068f) < MATRIX_TOLERANCE);
 }
 
+namespace
+{
+	u32 g_ModelWarningCount = 0;
+
+	void CountModelWarnings(void*, core::LogLevel level, const char*)
+	{
+		g_ModelWarningCount += level == core::LogLevel::WARNING ? 1u : 0u;
+	}
+} // namespace
+
 TEST_CASE("ModelNodesPastTheDepthLimitAreLeftOutWithTheirDescendantsOnly")
 {
 	// A chain two nodes longer than the scene allows, then a root of its own with one child.
@@ -1285,7 +1296,16 @@ TEST_CASE("ModelNodesPastTheDepthLimitAreLeftOutWithTheirDescendantsOnly")
 
 	scene::SceneTables scene;
 	std::vector<scene::NodeHandle> handles;
-	CHECK(scene::FillSceneFromModel(scene, model, &handles) == scene::MAX_HIERARCHY_DEPTH + 2);
+	// The import must say that nodes were left out: exactly one warning, from this call.
+	g_ModelWarningCount = 0;
+	const core::LogLevel previousLevel = core::GetMinimumLogLevel();
+	core::SetMinimumLogLevel(core::LogLevel::WARNING);
+	core::SetLogSink(CountModelWarnings, nullptr);
+	const u32 createdCount = scene::FillSceneFromModel(scene, model, &handles);
+	core::SetLogSink(nullptr, nullptr);
+	core::SetMinimumLogLevel(previousLevel);
+	CHECK(g_ModelWarningCount == 1);
+	CHECK(createdCount == scene::MAX_HIERARCHY_DEPTH + 2);
 	CHECK(handles[scene::MAX_HIERARCHY_DEPTH - 1].m_Generation != 0);
 	CHECK(handles[scene::MAX_HIERARCHY_DEPTH].m_Generation == 0);
 	CHECK(handles[scene::MAX_HIERARCHY_DEPTH + 1].m_Generation == 0);

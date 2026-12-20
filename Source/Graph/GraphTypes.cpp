@@ -4,6 +4,8 @@
 
 #include "Graph/GraphTypes.h"
 
+#include "Core/Assert.h"
+
 namespace graph
 {
 	const char* ErrorName(Error error)
@@ -31,6 +33,10 @@ namespace graph
 	// Each type accepts itself: bit `type` of accepts[type]. The table holds MAX_SOCKET_TYPES entries of one u64 each.
 	TypeRules MakeTypeRules(u32 typeCount, bool oneLinkPerInput)
 	{
+		// A catalogue with more types than the table holds would get INVALID_ARGUMENT from AddNode for the extra ids with no
+		// hint why, so a debug build stops here; a release build clamps (this function has no error channel).
+		CORE_ASSERT_MESSAGE(typeCount <= MAX_SOCKET_TYPES, "typeCount exceeds MAX_SOCKET_TYPES; extra types are dropped");
+
 		TypeRules rules;
 		rules.m_TypeCount = typeCount < MAX_SOCKET_TYPES ? typeCount : MAX_SOCKET_TYPES;
 		rules.m_UsesOneLinkPerInput = oneLinkPerInput;

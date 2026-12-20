@@ -4,8 +4,11 @@
 #include "Reflect/CommandLine.h"
 
 #include <cerrno>
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
+
+#include "Core/Assert.h"
 
 namespace
 {
@@ -205,7 +208,22 @@ namespace
 			return false;
 		}
 
-		*out = std::strtod(attribute->m_Value, nullptr);
+		char* end = nullptr;
+		const double value = std::strtod(attribute->m_Value, &end);
+		const bool hasDigits = end != attribute->m_Value;
+		const bool hasFloatSuffix = (*end == 'f' || *end == 'F') && end[1] == '\0';
+		const bool isWholeText = *end == '\0' || hasFloatSuffix;
+
+		// The text comes from our own headers, so a typo such as "1o" is a developer error: stop a debug build and
+		// leave the bound off in a release build instead of silently reading it as 1.
+		CORE_ASSERT_MESSAGE(hasDigits && isWholeText, "min / max attribute is not a number");
+
+		if (!hasDigits || !isWholeText)
+		{
+			return false;
+		}
+
+		*out = value;
 
 		return true;
 	}
@@ -337,16 +355,57 @@ namespace
 		return true;
 	}
 
+	// strtod also takes leading spaces, hex floats ("0x1p3") and "nan" / "inf"; a flag value is plain decimal text.
+	bool IsPlainDecimalText(const std::string& text)
+	{
+		for (const char c : text)
+		{
+			const bool isDigit = c >= '0' && c <= '9';
+			const bool isSymbol = c == '+' || c == '-' || c == '.' || c == 'e' || c == 'E';
+
+			if (!isDigit && !isSymbol)
+			{
+				return false;
+			}
+		}
+
+		return !text.empty();
+	}
+
+	// An optional sign and digits only (strtoll would also skip leading spaces).
+	bool IsPlainIntegerText(const std::string& text)
+	{
+		const bool hasSign = !text.empty() && (text[0] == '-' || text[0] == '+');
+		const size_t firstDigit = hasSign ? size_t{ 1 } : size_t{ 0 };
+
+		for (size_t i = firstDigit; i < text.size(); ++i)
+		{
+			if (text[i] < '0' || text[i] > '9')
+			{
+				return false;
+			}
+		}
+
+		return text.size() > firstDigit;
+	}
+
 	bool StoreFloatText(const TextConversion& conversion)
 	{
 		const std::string& valueText = conversion.m_ValueText;
 		char* end = nullptr;
-		errno = 0;
-		const double value = std::strtod(valueText.c_str(), &end);
+		const bool isPlainText = IsPlainDecimalText(valueText);
+		const double value = isPlainText ? std::strtod(valueText.c_str(), &end) : 0.0;
+		const bool isWholeText = isPlainText && end == valueText.c_str() + valueText.size();
 
-		if (valueText.empty() || end != valueText.c_str() + valueText.size() || errno == ERANGE)
+		if (!isWholeText)
 		{
 			return FailConversion(conversion, "is not a number");
+		}
+
+		// Underflow to a denormal or zero (errno is ERANGE on some libraries) is a valid value; overflow gives infinity.
+		if (!std::isfinite(value))
+		{
+			return FailConversion(conversion, "is too large");
 		}
 
 		if (!IsInRange(conversion, value))
@@ -398,14 +457,30 @@ namespace
 			}
 		}
 
+		// A number names a declared value; only a Flags enum takes any number that fits its type (a combination of bits).
+		const reflect::Attribute* flagsAttribute = FindAttribute(type.m_Attributes, type.m_AttributeCount, "flags");
+		// META_ENUM(flags) stores an empty value, the comment tag `.Flags = true` stores "true".
+		const bool isFlagsEnum = flagsAttribute != nullptr &&
+			(flagsAttribute->m_Value[0] == '\0' || std::strcmp(flagsAttribute->m_Value, "true") == 0);
+
 		char* end = nullptr;
-		const long long number = std::strtoll(valueText.c_str(), &end, 10);
+		errno = 0;
+		const bool isPlainInteger = IsPlainIntegerText(valueText);
+		const long long number = isPlainInteger ? std::strtoll(valueText.c_str(), &end, 10) : 0;
+		const bool isWholeNumber = isPlainInteger && errno != ERANGE && end == valueText.c_str() + valueText.size();
 
-		if (!valueText.empty() && end == valueText.c_str() + valueText.size() && FindEnumValue(type, static_cast<i64>(number)))
+		if (isWholeNumber)
 		{
-			WriteEnum(conversion.m_Found.m_Address, type, static_cast<i64>(number));
+			const i64 value = static_cast<i64>(number);
+			const bool isDeclared = FindEnumValue(type, value) != nullptr;
+			const bool isAllowedCombination = isFlagsEnum && reflect::DoesNumberFitEnum(type, value);
 
-			return true;
+			if (isDeclared || isAllowedCombination)
+			{
+				WriteEnum(conversion.m_Found.m_Address, type, value);
+
+				return true;
+			}
 		}
 
 		return FailConversion(conversion, std::string("is not a value of ") + type.m_Name);

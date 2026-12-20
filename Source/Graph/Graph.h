@@ -110,8 +110,10 @@ namespace graph
 	// Applies and releases graph changes; bind it to the graph: `{ &graph::GRAPH_CHANGES, &graph }`.
 	extern const undo::ChangeDomain GRAPH_CHANGES;
 
-	// The whole document: three tables, rules, history, the version counters and the caches / scratch. Standard containers are outside the allocator leak report. A plain value:
+	// The whole document: three tables, rules, history, the version counters and the caches / scratch. A plain value:
 	// create it with CreateGraph, free it with DestroyGraph (the pools own raw memory), pass it by reference.
+	// GraphDesc::m_Allocator covers the three pools only; the topological cache and the scratch stacks are standard
+	// containers on the global heap and so are outside the allocator leak report (moving them to core::Array is open).
 	struct Graph
 	{
 		NodeTable m_Nodes;

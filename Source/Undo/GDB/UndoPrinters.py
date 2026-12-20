@@ -16,6 +16,9 @@ Reads libstdc++'s std::vector layout (_M_impl._M_start / _M_finish).
 import gdb
 
 NO_STEP = 0xFFFFFFFF
+# Rows of one table offered as children, as undo.natvis does (MaxItemsPerView = 1000): a history of hundreds of megabytes
+# holds millions of changes, and gdb would build a Python value for each one.
+MAX_ROWS = 1000
 
 
 def _vector(value):
@@ -98,9 +101,10 @@ class UndoHistoryPrinter:
         _, steps = _vector(self.value["m_Steps"])
         _, changes = _vector(self.value["m_Changes"])
         _, size = _vector(self.value["m_Bytes"])
-        return "current %d, saved %d, %d steps, %d changes, %d bytes" % (
+        saved = int(self.value["m_Saved"])
+        return "current %d, saved %s, %d steps, %d changes, %d bytes" % (
             int(self.value["m_Current"]),
-            int(self.value["m_Saved"]),
+            "none" if saved == NO_STEP else str(saved),
             steps,
             changes,
             size,
@@ -109,11 +113,11 @@ class UndoHistoryPrinter:
     def children(self):
         current = int(self.value["m_Current"])
         start, count = _vector(self.value["m_Steps"])
-        for index in range(count):
+        for index in range(min(count, MAX_ROWS)):
             marker = "  <- current" if index == current else ""
             yield "[step %d]%s" % (index, marker), (start + index).dereference()
         start, count = _vector(self.value["m_Changes"])
-        for index in range(count):
+        for index in range(min(count, MAX_ROWS)):
             change = (start + index).dereference()
             old = _typed(self.value, change, int(change["m_OldBegin"]), int(change["m_OldSize"]))
             new = _typed(self.value, change, int(change["m_NewBegin"]), int(change["m_NewSize"]))

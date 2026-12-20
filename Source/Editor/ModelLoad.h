@@ -65,6 +65,9 @@ namespace editor
 	// After consuming the model and report, clear them and return to idle; a no-op before ready or failed.
 	void TakeModelLoadResult(ModelLoad& load);
 
+	// True while a queued or running job may still write into the load (the import or the image preparation).
+	[[nodiscard]] bool IsModelLoadInFlight(const ModelLoad& load);
+
 	// Cancel and wait for queued work before releasing the load or its job system.
 	void ShutdownModelLoad(ModelLoad& load, jobs::JobSystem& system);
 

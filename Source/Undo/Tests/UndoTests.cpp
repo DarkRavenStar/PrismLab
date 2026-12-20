@@ -295,6 +295,26 @@ TEST_CASE("ADroppedStepLeavesTheRedoBranchAsItWas")
 	CHECK((history.m_Current == 3 && counter.m_Value == 30));
 }
 
+TEST_CASE("AJumpWhoseRedoFailsKeepsTheBranchTheStepPointedDown")
+{
+	undo::UndoHistory history = undo::CreateHistory();
+	Counter counter;
+	const undo::DomainBinding bindings[] = { undo::BindObject(&undo::OBJECT_FIELDS, counter) };
+	BuildBranchedHistory(history, counter, bindings);
+	REQUIRE(undo::Undo(history, bindings) == undo::UndoError::NONE);
+	REQUIRE((history.m_Current == 2 && history.m_Steps[2].m_RedoChild == 4));
+	// A binding that holds no bytes refuses every write, so the redo down to step 3 fails.
+	undo::DomainBinding refusing = bindings[0];
+	refusing.m_ObjectSize = 0;
+
+	CHECK(undo::JumpToStep(history, { &refusing, 1 }, 3) == undo::UndoError::APPLY_FAILED);
+	CHECK(history.m_Current == 2);
+	CHECK(counter.m_Value == 20);
+	CHECK(history.m_Steps[2].m_RedoChild == 4); // not 3: the redo to 3 did not happen
+	CHECK(undo::JumpToStep(history, bindings, 3) == undo::UndoError::NONE);
+	CHECK((history.m_Current == 3 && counter.m_Value == 30));
+}
+
 TEST_CASE("JumpAcrossBranchesEqualsReplaying")
 {
 	undo::UndoHistory history = undo::CreateHistory();
@@ -1802,6 +1822,45 @@ TEST_CASE("RowsDiffRecordsChangedRangesAndWholeTables")
 	CHECK(undo::ApplyRowsChange(rows, history, history.m_Changes[0], undo::ApplyDirection::REVERT) == undo::UndoError::NONE);
 
 	CHECK(rows[2].y == 0.0f);
+}
+
+// A row type with padding (3 bytes between m_Small and m_Wide): padding that differs between two copies may record a
+// spurious change but must never hide a real one, and the recorded range must restore the real field.
+TEST_CASE("RowDiffWithDifferingPaddingStillRecordsTheRealChange")
+{
+	struct PaddedRow
+	{
+		u8 m_Small;
+		u32 m_Wide;
+	};
+
+	static_assert(offsetof(PaddedRow, m_Wide) == 4, "the test needs padding between the members");
+	constexpr u16 ROW_TABLE = 0;
+	static const undo::ChangeDomain ROWS = { .m_Name = "padded" };
+	PaddedRow before;
+	PaddedRow after;
+	std::memset(&before, 0x00, sizeof(before));
+	std::memset(&after, 0xFF, sizeof(after)); // padding differs from `before`
+	before.m_Small = 7;
+	after.m_Small = 7;
+	before.m_Wide = 1;
+	after.m_Wide = 2;
+	undo::UndoHistory history = undo::CreateHistory();
+	undo::BeginStep(history, "Edit");
+	CHECK(undo::RecordRowDiff(history, &ROWS, ROW_TABLE, 0, "padded[0]", before, after));
+	undo::EndStep(history);
+	REQUIRE(history.m_Changes.size() == 1);
+	const undo::UndoChange& change = history.m_Changes[0];
+	// The range covers m_Wide whatever the padding does.
+	CHECK
+	(
+		(change.m_Offset <= offsetof(PaddedRow, m_Wide) &&
+		 change.m_Offset + change.m_NewSize >= offsetof(PaddedRow, m_Wide) + sizeof(u32))
+	);
+
+	PaddedRow row = after;
+	CHECK(undo::ApplyRowChange(row, history, change, undo::ApplyDirection::REVERT) == undo::UndoError::NONE);
+	CHECK((row.m_Small == 7 && row.m_Wide == 1));
 }
 
 TEST_CASE("HistoryRowsGiveEachBranchAColumn")

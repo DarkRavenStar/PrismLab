@@ -5,7 +5,9 @@
 #include "Editor/DocumentTables.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdio>
 #include <cstring>
 #include <functional>
@@ -51,10 +53,22 @@ namespace
 		const u32 count = static_cast<u32>(frames.size());
 		append(&count, sizeof(count));
 
-		for (ui::FrameRow frame : frames)
+		for (const ui::FrameRow& frame : frames)
 		{
-			frame.m_Title = nullptr; // points into the document's strings: never stored
-			append(&frame, sizeof(frame));
+			// The title pointer points into the document's strings: never stored, so its bytes stay zero. A copy of the
+			// row by value leaves its padding undefined, and RecordFrames compares these bytes, so the record is zeroed
+			// first and only the members are written into it.
+			std::array<u8, sizeof(ui::FrameRow)> record{};
+			std::memcpy(record.data() + offsetof(ui::FrameRow, m_Position), &frame.m_Position, sizeof(frame.m_Position));
+			std::memcpy(record.data() + offsetof(ui::FrameRow, m_Size), &frame.m_Size, sizeof(frame.m_Size));
+			std::memcpy
+			(
+				record.data() + offsetof(ui::FrameRow, m_NestingDepth),
+				&frame.m_NestingDepth,
+				sizeof(frame.m_NestingDepth)
+			);
+
+			append(record.data(), record.size());
 		}
 
 		for (u32 i = 0; i < count; ++i)
@@ -1301,6 +1315,15 @@ namespace editor
 	void SetSocketColor(DocumentTables& tables, u32 socket, const ui::ColorRGBA& color)
 	{
 		EnsureView(tables);
+
+		// A NaN channel never compares equal to the stored colour, so every call would record another step.
+		const bool isFinite =
+			std::isfinite(color.r) && std::isfinite(color.g) && std::isfinite(color.b) && std::isfinite(color.a);
+
+		if (!isFinite)
+		{
+			return;
+		}
 
 		if (socket >= tables.m_View.m_SocketHandles.size() ||
 			tables.m_Sidecar.m_Sockets[tables.m_View.m_SocketHandles[socket].m_Index].m_Color == color)

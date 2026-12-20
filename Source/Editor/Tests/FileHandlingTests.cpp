@@ -48,7 +48,7 @@ namespace
 			editor::RegisterEditorReflection(created);
 			material::RegisterNodeRecords(created);
 			std::string errors;
-			reflect::FinalizeRegistry(created, &errors);
+			REQUIRE_MESSAGE(reflect::FinalizeRegistry(created, &errors), errors);
 
 			return created;
 		}();
@@ -66,6 +66,8 @@ namespace
 			m_Path = "file_handling_tests_" + std::to_string(ticks);
 			std::error_code error;
 			std::filesystem::create_directory(m_Path, error);
+			// a folder that was not made would show up as unrelated file failures later
+			REQUIRE_MESSAGE(!error, m_Path << ": " << error.message());
 		}
 
 		~TestFolder()
@@ -709,6 +711,8 @@ TEST_CASE("AProcessIsToldFromALaterOneWithItsNumberByItsStartTime")
 	REQUIRE(startTime != 0);
 	CHECK(editor::ProcessStartTime(other.m_Number) == startTime);
 	CHECK(!editor::IsOtherProcessRunning(other.m_Number, startTime + 1));
+#else
+	MESSAGE("process start times are read only on Windows and Linux: the start-time checks are skipped here");
 #endif
 }
 
@@ -733,6 +737,8 @@ TEST_CASE("AReusedProcessNumberDoesNotHideAnOffer")
 	record.m_ProcessStartTime += 1;
 	WriteTestRecord(autosavePath, record);
 	CHECK(MakeLaterRun(folder.m_Path, 3)->m_Autosave.m_RecoveryOffers.size() == 1);
+#else
+	MESSAGE("process start times are read only on Windows and Linux: the reused-number check is skipped here");
 #endif
 }
 

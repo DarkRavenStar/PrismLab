@@ -207,6 +207,14 @@ namespace editor
 		load.m_Stage = ModelLoadStage::IDLE;
 	}
 
+	bool IsModelLoadInFlight(const ModelLoad& load)
+	{
+		const bool isImporting = load.m_Stage == ModelLoadStage::IMPORTING;
+		const bool isPreparing = load.m_Stage == ModelLoadStage::PREPARING;
+
+		return isImporting || isPreparing;
+	}
+
 	// What a shutdown leaves behind once no job is pending.
 	static void ResetAfterShutdown(ModelLoad& load)
 	{

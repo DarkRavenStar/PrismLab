@@ -250,16 +250,24 @@ TEST_CASE("FrameGraphPanelFramesOnlyMergedCompiledPasses")
 	CHECK(std::string(panel.m_Frames[0].m_Title) == "Render pass 0 (merged)");
 	CHECK(std::string(panel.m_Frames[MERGED_GROUPS - 1].m_Title) == "Render pass 399 (merged)");
 
-	// each frame covers both of its nodes
+	// each frame covers both of its nodes: the top-left corner and the right and bottom extent (the card height is not
+	// stored, so the top of the card must lie inside the frame)
+	constexpr f32 EXTENT_TOLERANCE = 0.01f; // rounding of the sum of the frame's position and size
+
 	for (u32 group = 0; group < MERGED_GROUPS; ++group)
 	{
 		const ui::FrameRow& frame = panel.m_Frames[group];
+		const f32 frameRight = frame.m_Position.x + frame.m_Size.x;
+		const f32 frameBottom = frame.m_Position.y + frame.m_Size.y;
 
 		for (u32 member = 0; member < 2; ++member)
 		{
 			const ui::NodeRow& node = panel.m_Nodes[group * 2 + member];
+			const f32 nodeWidth = node.m_Width > 0.0f ? node.m_Width : ui::NODE_WIDTH;
 			CHECK(node.m_Position.x >= frame.m_Position.x);
 			CHECK(node.m_Position.y >= frame.m_Position.y);
+			CHECK(node.m_Position.x + nodeWidth <= frameRight + EXTENT_TOLERANCE);
+			CHECK(node.m_Position.y <= frameBottom + EXTENT_TOLERANCE);
 		}
 	}
 }

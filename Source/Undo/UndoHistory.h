@@ -340,9 +340,10 @@ namespace undo
 	// CTRL-R: to the redo child
 	UndoError Redo(UndoHistory& history, std::span<const DomainBinding> bindings);
 
-	// :undo N. The walk is a series of Undo and Redo calls: when one fails, the first error is returned and the history stays at
-	// the step it had reached (a consistent step between the start and `step`, not the start), with the redo children set
-	// along the way. The caller checks the result and, if it must be at `step`, reads m_Current.
+	// :undo N. The walk is a series of Undo and Redo calls: when one fails, the first error is returned and the history
+	// stays at the step it had reached (a consistent step between the start and `step`, not the start), with the redo
+	// children set along the way, except that the step it stopped on keeps the redo child it had before the failed redo.
+	// The caller checks the result and, if it must be at `step`, reads m_Current.
 	UndoError JumpToStep(UndoHistory& history, std::span<const DomainBinding> bindings, u32 step);
 
 	// g-, :earlier N

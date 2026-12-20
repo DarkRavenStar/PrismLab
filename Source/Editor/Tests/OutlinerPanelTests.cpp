@@ -620,6 +620,10 @@ TEST_CASE("OutlinerAsksBeforeReplacingAForeignFile")
 	editor::OutlinerAddNode(panel, {}, "more");
 	CHECK(editor::OutlinerRequestSave(panel));
 
+	// Another spelling of the same file is the same file.
+	std::snprintf(panel.m_ScenePath, sizeof(panel.m_ScenePath), "./%s", FOREIGN_PATH);
+	CHECK(!editor::OutlinerWouldReplaceForeignFile(panel));
+
 	// A path without a file is written at once.
 	std::snprintf(panel.m_ScenePath, sizeof(panel.m_ScenePath), "%s", FREE_PATH);
 	CHECK(editor::OutlinerRequestSave(panel));

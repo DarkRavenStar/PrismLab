@@ -260,12 +260,12 @@ flowchart LR
 
 ### Adding a link and the cycle check
 
-`AddLink` is `CanLink` and then the insert ([Graph.cpp](../../Source/Graph/Graph.cpp#L1385-L1439)).
+`AddLink` is `CanLink` and then the insert ([Graph.cpp](../../Source/Graph/Graph.cpp#L1386-L1440)).
 `CanLink` checks in this order, and the first failure is returned:
 
 1. both handles are current (`STALE_HANDLE`)
 2. output to input (`DIRECTION_MISMATCH`)
-3. the type rule (`TYPE_MISMATCH`): `m_AcceptedTypeMasks[to]` is a 64-bit mask with one bit per source type, so the test is one shift and one AND ([GraphTypes.cpp](../../Source/Graph/GraphTypes.cpp#L58-L62))
+3. the type rule (`TYPE_MISMATCH`): `m_AcceptedTypeMasks[to]` is a 64-bit mask with one bit per source type, so the test is one shift and one AND ([GraphTypes.cpp](../../Source/Graph/GraphTypes.cpp#L66-L70))
 4. the input is free when the rules allow one link per input (`INPUT_OCCUPIED`), and the pair is new (`LINK_EXISTS`)
 5. the new link would not close a cycle (`CYCLE`)
 
@@ -286,7 +286,7 @@ The walk was chosen over "add the link, run the full topological sort and undo o
 2. Put every node with in-degree 0 into a min-heap of slot numbers.
 3. Pop the smallest slot, append it to the order, and decrement the in-degree of the node behind each of its links ([ReleaseSuccessors](../../Source/Graph/Graph.cpp#L856-L882)); a node that reaches 0 is pushed.
 4. If fewer nodes came out than exist, the rest sit on or behind a cycle: the result is `CYCLE` with an empty span.
-   `Validate` reads the leftover in-degrees to name a node of the cycle ([Graph.cpp](../../Source/Graph/Graph.cpp#L1918-L1930)).
+   `Validate` reads the leftover in-degrees to name a node of the cycle ([Graph.cpp](../../Source/Graph/Graph.cpp#L1919-L1931)).
 
 Cost: O(links) for the in-degrees and O(nodes log nodes + links) for the heap, with both scratch vectors kept between rebuilds so a rebuild allocates nothing once warm.
 It runs lazily, only when `StructureVersion` differs from the version the cache was built for, so a value edit and every read between structural edits cost nothing.

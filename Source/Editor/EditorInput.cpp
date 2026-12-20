@@ -1,5 +1,8 @@
 // Source/Editor/EditorInput.cpp
 
+#include "SDL3/SDL.h"
+#include "imgui.h"
+
 #include "Editor/EditorHostSupport.h"
 #include "UI/Canvas.h"
 
@@ -80,5 +83,4 @@ namespace editor_host
 
 		return touch.m_IsLongPressActive || result.m_HasLongPressEnded;
 	}
-
 } // namespace editor_host

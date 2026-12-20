@@ -651,6 +651,8 @@ namespace
 	{
 		if (caseFrame == 1)
 		{
+			// Remember whether the search was open when Escape went down, so a case whose opener did nothing cannot pass.
+			context.m_Case.m_HasSeenPopup = context.m_Workspace.m_IsSearchOpen;
 			context.m_Io.AddKeyEvent(ImGuiKey_Escape, true);
 		}
 
@@ -662,7 +664,7 @@ namespace
 
 	bool PostEscape(TestContext& context)
 	{
-		return !context.m_Workspace.m_IsSearchOpen;
+		return context.m_Case.m_HasSeenPopup && !context.m_Workspace.m_IsSearchOpen;
 	}
 
 	void PreBoxSelect(TestContext& context, i32 caseFrame)
@@ -1005,8 +1007,6 @@ namespace
 		}
 	}
 
-	std::string g_SavedClipboard;
-
 	template <ContextCommand COMMAND>
 	void PreContextCommand(TestContext& context, i32 caseFrame)
 	{
@@ -1053,7 +1053,7 @@ namespace
 			if constexpr (COMMAND == ContextCommand::COPY || COMMAND == ContextCommand::CUT || COMMAND == ContextCommand::PASTE)
 			{
 				const char* clipboard = ImGui::GetClipboardText();
-				g_SavedClipboard = clipboard != nullptr ? clipboard : "";
+				context.m_Case.m_SavedClipboard = clipboard != nullptr ? clipboard : "";
 
 				if constexpr (COMMAND == ContextCommand::PASTE)
 				{
@@ -1243,7 +1243,7 @@ namespace
 
 		if constexpr (COMMAND == ContextCommand::COPY || COMMAND == ContextCommand::CUT || COMMAND == ContextCommand::PASTE)
 		{
-			ImGui::SetClipboardText(g_SavedClipboard.c_str());
+			ImGui::SetClipboardText(context.m_Case.m_SavedClipboard.c_str());
 		}
 		workspace.m_Probe->m_ContextItemLabel = nullptr;
 
@@ -3447,7 +3447,7 @@ namespace
 			if constexpr (CASE == PaletteCase::COPY || CASE == PaletteCase::CUT || CASE == PaletteCase::PASTE)
 			{
 				const char* clipboard = ImGui::GetClipboardText();
-				g_SavedClipboard = clipboard != nullptr ? clipboard : "";
+				context.m_Case.m_SavedClipboard = clipboard != nullptr ? clipboard : "";
 
 				if constexpr (CASE != PaletteCase::PASTE)
 				{
@@ -3570,8 +3570,8 @@ namespace
 		}
 		if constexpr (CASE == PaletteCase::ADD_NODE)
 		{
+			// The search stays open: the next case ("escape closes the palette's node search") closes it with the key.
 			hasEffect = workspace.m_IsSearchOpen;
-			workspace.m_IsSearchOpen = false;
 		}
 
 		return hasEffect;
@@ -3591,7 +3591,10 @@ namespace
 			const u32 expectedStep = CASE == PaletteCase::EARLIER ? context.m_Case.m_Socket - 1 :
 				context.m_Case.m_Socket + 1;
 			hasEffect = document.History()->m_Current == expectedStep;
-			MARK_UNUSED(document.JumpToStep(context.m_Case.m_Node));
+
+			// The step the case started from must still exist; a refused jump leaves the document elsewhere, so the case fails.
+			const bool hasJumped = document.JumpToStep(context.m_Case.m_Node);
+			hasEffect = hasEffect && hasJumped;
 		}
 		if constexpr (CASE == PaletteCase::DELETE_RECONNECT || CASE == PaletteCase::CUT)
 		{
@@ -3644,7 +3647,7 @@ namespace
 		}
 		if constexpr (CASE == PaletteCase::COPY || CASE == PaletteCase::CUT || CASE == PaletteCase::PASTE)
 		{
-			ImGui::SetClipboardText(g_SavedClipboard.c_str());
+			ImGui::SetClipboardText(context.m_Case.m_SavedClipboard.c_str());
 		}
 
 		return context.m_Case.m_HasSeenPopup && !workspace.m_IsPaletteOpen && hasEffect;
@@ -3747,7 +3750,15 @@ namespace
 	{
 		context.m_Workspace.m_Probe->m_CommandMenuItemLabel = nullptr;
 
-		return PostPaletteCommand<CASE>(context);
+		const bool hasEffect = PostPaletteCommand<CASE>(context);
+
+		if constexpr (CASE == PaletteCase::ADD_NODE)
+		{
+			// No escape case follows the menu variant, so close the search here instead of leaving it open for the next case.
+			context.m_Workspace.m_IsSearchOpen = false;
+		}
+
+		return hasEffect;
 	}
 
 	enum class GraphKeyCase

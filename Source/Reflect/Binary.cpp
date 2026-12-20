@@ -173,7 +173,7 @@ namespace
 				return false;
 			}
 
-			if (!IsStoredAsInMemory(*field.m_Type) || field.m_ElementSize != field.m_Type->m_Size)
+			if (field.m_Type == nullptr || !IsStoredAsInMemory(*field.m_Type) || field.m_ElementSize != field.m_Type->m_Size)
 			{
 				return false;
 			}
@@ -221,8 +221,10 @@ namespace
 		return 0;
 	}
 
-	// Lists every struct and enum reachable from `type` once; a type reached again (recursive vectors) stops the walk.
-	bool CollectTypes(
+	// Lists every struct and enum reachable from `type` once; a type reached again (recursive vectors) stops the walk. OK when
+	// the list is complete, OUT_OF_MEMORY when it could not grow, UNRESOLVED_TYPE when a stored field has no element type yet
+	// (the registry was not finalized): nothing reads or writes such a field.
+	reflect::BinaryStatus CollectTypes(
 		core::Array<const reflect::TypeInfo*>& types,
 		core::Array<const reflect::TypeInfo*>& packedStructs,
 		const reflect::TypeInfo& type
@@ -230,24 +232,24 @@ namespace
 	{
 		if (!HasTypeIndex(type.m_Type))
 		{
-			return true;
+			return reflect::BinaryStatus::OK;
 		}
 
 		const bool hasType = ContainsType(types, &type);
 
 		if (hasType)
 		{
-			return true;
+			return reflect::BinaryStatus::OK;
 		}
 
 		if (!core::Push(types, &type))
 		{
-			return false;
+			return reflect::BinaryStatus::OUT_OF_MEMORY;
 		}
 
 		if (type.m_Type == reflect::TypeCode::ENUM)
 		{
-			return true;
+			return reflect::BinaryStatus::OK;
 		}
 
 		const bool isPackedStruct = IsPackedStruct(type);
@@ -258,7 +260,7 @@ namespace
 
 			if (!isPushed)
 			{
-				return false;
+				return reflect::BinaryStatus::OUT_OF_MEMORY;
 			}
 		}
 
@@ -271,13 +273,20 @@ namespace
 				continue;
 			}
 
-			if (!CollectTypes(types, packedStructs, *field.m_Type))
+			if (field.m_Type == nullptr)
 			{
-				return false;
+				return reflect::BinaryStatus::UNRESOLVED_TYPE;
+			}
+
+			const reflect::BinaryStatus status = CollectTypes(types, packedStructs, *field.m_Type);
+
+			if (status != reflect::BinaryStatus::OK)
+			{
+				return status;
 			}
 		}
 
-		return true;
+		return reflect::BinaryStatus::OK;
 	}
 
 	void AppendTypeAndTypeIndex(
@@ -1708,6 +1717,7 @@ namespace reflect
 			case reflect::BinaryStatus::VALUE_OUT_OF_RANGE: return "VALUE_OUT_OF_RANGE";
 			case reflect::BinaryStatus::UNKNOWN_ENUM_VALUE: return "UNKNOWN_ENUM_VALUE";
 			case reflect::BinaryStatus::NESTING_TOO_DEEP: return "NESTING_TOO_DEEP";
+			case reflect::BinaryStatus::UNRESOLVED_TYPE: return "UNRESOLVED_TYPE";
 		}
 
 		return "UNKNOWN";
@@ -1725,9 +1735,11 @@ namespace reflect
 		core::Array<const reflect::TypeInfo*> types(scratch);
 		core::Array<const reflect::TypeInfo*> packedStructs(scratch);
 
-		if (!CollectTypes(types, packedStructs, type))
+		const reflect::BinaryStatus collectStatus = CollectTypes(types, packedStructs, type);
+
+		if (collectStatus != reflect::BinaryStatus::OK)
 		{
-			return reflect::BinaryStatus::OUT_OF_MEMORY;
+			return collectStatus;
 		}
 
 		WriteState writer;
@@ -1745,6 +1757,8 @@ namespace reflect
 
 		if (writer.m_IsOutOfMemory)
 		{
+			core::Clear(output); // not a header-less file that looks written
+
 			return reflect::BinaryStatus::OUT_OF_MEMORY;
 		}
 
@@ -1816,6 +1830,16 @@ namespace reflect
 			result.m_Status = reflect::BinaryStatus::MALFORMED;
 			result.m_Offset = fileEnd;
 
+			return result;
+		}
+
+		// A field without a resolved type would be dereferenced while reading: refuse the whole read first.
+		core::Array<const reflect::TypeInfo*> localTypes(scratch);
+		core::Array<const reflect::TypeInfo*> localPackedStructs(scratch);
+		result.m_Status = CollectTypes(localTypes, localPackedStructs, type);
+
+		if (result.m_Status != reflect::BinaryStatus::OK)
+		{
 			return result;
 		}
 

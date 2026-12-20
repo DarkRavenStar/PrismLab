@@ -45,6 +45,7 @@ namespace reflect
 		VALUE_OUT_OF_RANGE, // a stored number does not fit the field's current type
 		UNKNOWN_ENUM_VALUE, // the stored enum value's name no longer exists
 		NESTING_TOO_DEEP,
+		UNRESOLVED_TYPE, // a field of the type has no resolved element type: FinalizeRegistry was not run or failed
 	};
 
 	// Returns static storage; unrecognized values produce "UNKNOWN".
@@ -73,7 +74,8 @@ namespace reflect
 		u32 m_DocumentVersion = 0;
 	};
 
-	// Replaces the contents of `output`, which grows through its own allocator. `scratch` holds the temporary type lists.
+	// Replaces the contents of `output`, which grows through its own allocator; on any failure `output` is empty.
+	// `scratch` holds the temporary type lists.
 	[[nodiscard]] BinaryStatus WriteBinary
 	(
 		core::Array<u8>& output,

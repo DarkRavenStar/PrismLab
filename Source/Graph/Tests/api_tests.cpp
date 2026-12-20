@@ -48,6 +48,24 @@ namespace
 		return graph::CreateGraph(desc);
 	}
 
+	// Frees the graph at the end of the test, also when a REQUIRE stops it early (the pools own raw memory, so a failed
+	// test would leak it and add leak noise to the failure). DestroyGraph on an already destroyed graph does nothing.
+	struct GraphGuard
+	{
+		explicit GraphGuard(graph::Graph& target)
+			: m_Graph(target) {}
+
+		~GraphGuard()
+		{
+			graph::DestroyGraph(m_Graph);
+		}
+
+		GraphGuard(const GraphGuard&) = delete;
+		GraphGuard& operator=(const GraphGuard&) = delete;
+
+		graph::Graph& m_Graph;
+	};
+
 	// A "math" node: two float inputs, one float output.
 	graph::NodeHandle AddMath(graph::Graph& g, u32 nodeType = 1, f32 param = 0.0f)
 	{
@@ -324,6 +342,7 @@ namespace
 TEST_CASE("AddNodeAndQuery")
 {
 	graph::Graph g = MakeGraph();
+	const GraphGuard gGuard(g);
 	const graph::SocketTypeID inputs[] = { FLOAT, VEC3 };
 	const graph::SocketTypeID outputs[] = { COLOR };
 	graph::NodeHandle node;
@@ -366,12 +385,12 @@ TEST_CASE("AddNodeAndQuery")
 	graph::SocketHandle extra;
 	REQUIRE(graph::AddSocket(g, node, graph::Direction::INPUT, COLOR, &extra) == graph::Error::NONE);
 	CHECK((In(g, node, 2) == extra && graph::SocketCount(g) == 4));
-	graph::DestroyGraph(g);
 }
 
 TEST_CASE("StaleHandlesAreDetected")
 {
 	graph::Graph g = MakeGraph();
+	const GraphGuard gGuard(g);
 	const graph::NodeHandle a = AddMath(g);
 	const graph::NodeHandle b = AddMath(g);
 	const graph::SocketHandle aOut = Out(g, a);
@@ -402,13 +421,12 @@ TEST_CASE("StaleHandlesAreDetected")
 	{
 		CHECK((node != a && graph::IsValid(g, node)));
 	}
-
-	graph::DestroyGraph(g);
 }
 
 TEST_CASE("TopologicalOrderCheckRejectsRepeatedAndStaleNodes")
 {
 	graph::Graph g = MakeGraph();
+	const GraphGuard gGuard(g);
 	const graph::NodeHandle a = AddMath(g);
 	const graph::NodeHandle b = AddMath(g);
 	const graph::NodeHandle both[] = { b, a };
@@ -417,12 +435,12 @@ TEST_CASE("TopologicalOrderCheckRejectsRepeatedAndStaleNodes")
 	CHECK(IsTopologicalOrder(g, both));
 	CHECK(!IsTopologicalOrder(g, repeated));
 	CHECK(!IsTopologicalOrder(g, withStale));
-	graph::DestroyGraph(g);
 }
 
 TEST_CASE("TypeRulesAndInputRule")
 {
 	graph::Graph g = MakeGraph();
+	const GraphGuard gGuard(g);
 	const graph::SocketTypeID floatOut[] = { FLOAT };
 	const graph::SocketTypeID vec3Out[] = { VEC3 };
 	const graph::SocketTypeID vec3In[] = { VEC3 };
@@ -444,10 +462,10 @@ TEST_CASE("TypeRulesAndInputRule")
 
 	CHECK(graph::AddLink(g, Out(g, v), In(g, sinkVec), nullptr) == graph::Error::INPUT_OCCUPIED);
 	CHECK(graph::LinkCount(g) == 1);
-	graph::DestroyGraph(g);
 
 	// Multi-input rule: a second link is fine, the same pair twice is not.
 	graph::Graph multi = MakeGraph(false);
+	const GraphGuard multiGuard(multi);
 	graph::AddNode(multi, { .m_OutputTypes = floatOut }, &f);
 	graph::AddNode(multi, { .m_OutputTypes = vec3Out }, &v);
 	graph::AddNode(multi, { .m_InputTypes = vec3In }, &sinkVec);
@@ -455,12 +473,12 @@ TEST_CASE("TypeRulesAndInputRule")
 	CHECK(graph::AddLink(multi, Out(multi, v), In(multi, sinkVec), nullptr) == graph::Error::NONE);
 	CHECK(graph::AddLink(multi, Out(multi, f), In(multi, sinkVec), nullptr) == graph::Error::LINK_EXISTS);
 	CHECK(graph::LinkCount(multi) == 2);
-	graph::DestroyGraph(multi);
 }
 
 TEST_CASE("CyclesAreRejected")
 {
 	graph::Graph g = MakeGraph();
+	const GraphGuard gGuard(g);
 	const graph::NodeHandle a = AddMath(g);
 	const graph::NodeHandle b = AddMath(g);
 	const graph::NodeHandle c = AddMath(g);
@@ -473,13 +491,12 @@ TEST_CASE("CyclesAreRejected")
 	CHECK(graph::CanLink(g, Out(g, c), In(g, a, 1)) == graph::Error::CYCLE);
 	// rejected links changed nothing
 	CHECK((graph::LinkCount(g) == 3 && graph::StructureVersion(g) == version + 1));
-
-	graph::DestroyGraph(g);
 }
 
 TEST_CASE("RemoveNodeRemovesItsLinks")
 {
 	graph::Graph g = MakeGraph();
+	const GraphGuard gGuard(g);
 	const graph::NodeHandle a = AddMath(g);
 	const graph::NodeHandle b = AddMath(g);
 	const graph::NodeHandle c = AddMath(g);
@@ -493,7 +510,6 @@ TEST_CASE("RemoveNodeRemovesItsLinks")
 	// The freed input of c accepts a new link (its list no longer holds the removed one).
 	CHECK(Link(g, a, c, 0) == graph::Error::NONE);
 	CHECK(graph::Validate(g, nullptr, 0) == 0);
-	graph::DestroyGraph(g);
 }
 
 // Version-counter test: no structural change means no rebuild (TopologicalOrderRebuildCount stays), a data edit bumps only
@@ -501,6 +517,7 @@ TEST_CASE("RemoveNodeRemovesItsLinks")
 TEST_CASE("TopoOrderIsValidCachedAndDeterministic")
 {
 	graph::Graph g = MakeGraph(true, true, 4);
+	const GraphGuard gGuard(g);
 	BuildRandomDag(g, 300, 12345);
 	std::span<const graph::NodeHandle> order;
 	REQUIRE(graph::TopologicalOrder(g, &order) == graph::Error::NONE);
@@ -534,12 +551,11 @@ TEST_CASE("TopoOrderIsValidCachedAndDeterministic")
 
 	// The same construction in a second graph yields the same order.
 	graph::Graph twin = MakeGraph(true, true, 4);
+	const GraphGuard twinGuard(twin);
 	BuildRandomDag(twin, 300, 12345);
 	std::span<const graph::NodeHandle> twinOrder;
 	REQUIRE(graph::TopologicalOrder(twin, &twinOrder) == graph::Error::NONE);
 	CHECK(std::equal(twinOrder.begin(), twinOrder.end(), first.begin(), first.end()));
-	graph::DestroyGraph(twin);
-	graph::DestroyGraph(g);
 }
 
 // The key undo test: after every command type, undo restores the previous state exactly and redo the next one; the
@@ -547,6 +563,7 @@ TEST_CASE("TopoOrderIsValidCachedAndDeterministic")
 TEST_CASE("UndoRedoRestoresExactState")
 {
 	graph::Graph g = MakeGraph(true, true, 2);
+	const GraphGuard gGuard(g);
 	std::vector<graph::NodeHandle> nodes = BuildRandomDag(g, 40, 777);
 	std::vector<Snapshot> states = { Take(g) };
 	const size_t base = states.size();
@@ -606,12 +623,12 @@ TEST_CASE("UndoRedoRestoresExactState")
 	}
 
 	CHECK(Same(Take(g), states.back()));
-	graph::DestroyGraph(g);
 }
 
 TEST_CASE("NewCommandClearsRedo")
 {
 	graph::Graph g = MakeGraph();
+	const GraphGuard gGuard(g);
 	const graph::NodeHandle a = AddMath(g);
 	const graph::NodeHandle b = AddMath(g);
 	REQUIRE(graph::Undo(g) == graph::Error::NONE);
@@ -620,13 +637,13 @@ TEST_CASE("NewCommandClearsRedo")
 	CHECK((!graph::CanRedo(g) && graph::Redo(g) == graph::Error::NOTHING_TO_REDO));
 	CHECK((graph::IsValid(g, a) && graph::IsValid(g, c) && !graph::IsValid(g, b) && c != b));
 	CHECK(graph::NodeCount(g) == 2);
-	graph::DestroyGraph(g);
 }
 
 TEST_CASE("BranchSwitchRestoresTheSameHandles")
 {
 	// Undo then edit keeps the undone branch (undo tree): jumping back to it brings back the very same handles.
 	graph::Graph g = MakeGraph();
+	const GraphGuard gGuard(g);
 	const graph::NodeHandle a = AddMath(g);
 	const graph::NodeHandle b = AddMath(g);
 	graph::LinkHandle ab;
@@ -649,12 +666,12 @@ TEST_CASE("BranchSwitchRestoresTheSameHandles")
 	REQUIRE(undo::JumpToStep(g.m_History, bindings, otherStep) == undo::UndoError::NONE);
 	CHECK((graph::IsValid(g, c) && !graph::IsValid(g, ab)));
 	CHECK(graph::Validate(g, nullptr, 0) == 0);
-	graph::DestroyGraph(g);
 }
 
 TEST_CASE("ClearHistoryReleasesTheRowsOfEveryBranch")
 {
 	graph::Graph g = MakeGraph();
+	const GraphGuard gGuard(g);
 	const graph::NodeHandle a = AddMath(g);
 	const graph::NodeHandle b = AddMath(g);
 	REQUIRE(graph::Undo(g) == graph::Error::NONE); // b retired, kept for redo
@@ -671,12 +688,12 @@ TEST_CASE("ClearHistoryReleasesTheRowsOfEveryBranch")
 		(e.m_Index == a.m_Index || e.m_Index == b.m_Index)));
 
 	CHECK(g.m_Nodes.m_Pool.m_Slots.m_Capacity - g.m_Nodes.m_Pool.m_Slots.m_Count == freeBefore - 2);
-	graph::DestroyGraph(g);
 }
 
 TEST_CASE("CancelCommandGroupLeavesNoStepAndKeepsTheState")
 {
 	graph::Graph g = MakeGraph();
+	const GraphGuard gGuard(g);
 	const graph::NodeHandle a = AddMath(g);
 	const graph::NodeHandle b = AddMath(g);
 	graph::LinkHandle old;
@@ -698,12 +715,12 @@ TEST_CASE("CancelCommandGroupLeavesNoStepAndKeepsTheState")
 	CHECK(graph::IsValid(g, old));
 	CHECK(graph::EndCommandGroup(g) == graph::Error::INVALID_ARGUMENT); // the cancel closed the group
 	CHECK(graph::CancelCommandGroup(g) == graph::Error::INVALID_ARGUMENT); // nothing open
-	graph::DestroyGraph(g);
 }
 
 TEST_CASE("CancelCommandGroupRevertsAddsAndRemovesAndFreesTheRows")
 {
 	graph::Graph g = MakeGraph();
+	const GraphGuard gGuard(g);
 	const graph::NodeHandle a = AddMath(g);
 	const graph::NodeHandle b = AddMath(g);
 	const Snapshot before = Take(g);
@@ -750,12 +767,12 @@ TEST_CASE("CancelCommandGroupRevertsAddsAndRemovesAndFreesTheRows")
 	REQUIRE(graph::Undo(g) == graph::Error::NONE);
 	REQUIRE(graph::Undo(g) == graph::Error::NONE);
 	CHECK(Same(Take(g), before));
-	graph::DestroyGraph(g);
 }
 
 TEST_CASE("CancelCommandGroupOnAGraphWithoutHistoryReportsThatTheEditsStay")
 {
 	graph::Graph g = MakeGraph(true, false);
+	const GraphGuard gGuard(g);
 	const graph::NodeHandle a = AddMath(g);
 	graph::BeginCommandGroup(g);
 	const graph::NodeHandle b = AddMath(g);
@@ -763,13 +780,13 @@ TEST_CASE("CancelCommandGroupOnAGraphWithoutHistoryReportsThatTheEditsStay")
 	CHECK((graph::IsValid(g, a) && graph::IsValid(g, b) && graph::NodeCount(g) == 2));
 	CHECK(graph::EndCommandGroup(g) == graph::Error::INVALID_ARGUMENT); // the group is closed all the same
 	CHECK(graph::CancelCommandGroup(g) == graph::Error::INVALID_ARGUMENT); // nothing open
-	graph::DestroyGraph(g);
 }
 
 // A change of a domain the graph does not bind, as a document records its own, cannot be reverted here.
 TEST_CASE("CancelCommandGroupThatCannotRevertClosesTheGroupAsAStep")
 {
 	graph::Graph g = MakeGraph();
+	const GraphGuard gGuard(g);
 	const u32 oldValue = 0;
 	u32 documentValue = 1;
 	undo::ChangeDesc desc;
@@ -801,12 +818,12 @@ TEST_CASE("CancelCommandGroupThatCannotRevertClosesTheGroupAsAStep")
 	REQUIRE(undo::Redo(g.m_History, bindings) == undo::UndoError::NONE);
 	CHECK(graph::IsValid(g, a));
 	CHECK(documentValue == 1u);
-	graph::DestroyGraph(g);
 }
 
 TEST_CASE("SettingAnUnchangedNodeValueRecordsNoStep")
 {
 	graph::Graph g = MakeGraph();
+	const GraphGuard gGuard(g);
 	const graph::NodeHandle a = AddMath(g, 1, 0.0f);
 	AddMath(g);
 	REQUIRE(graph::Undo(g) == graph::Error::NONE);
@@ -823,12 +840,12 @@ TEST_CASE("SettingAnUnchangedNodeValueRecordsNoStep")
 	CHECK(graph::SetNodeParameter(g, a, notANumber) == graph::Error::NONE);
 	CHECK(graph::SetNodeParameter(g, a, notANumber) == graph::Error::NONE);
 	CHECK(graph::DataVersion(g) == data + 2);
-	graph::DestroyGraph(g);
 }
 
 TEST_CASE("DamagedGraphChangesAreRefused")
 {
 	graph::Graph g = MakeGraph();
+	const GraphGuard gGuard(g);
 	AddMath(g);
 	const u32 nodeCount = g.m_Nodes.m_Pool.m_Slots.m_Count;
 	undo::UndoHistory history;
@@ -861,7 +878,6 @@ TEST_CASE("DamagedGraphChangesAreRefused")
 	}
 
 	CHECK(g.m_Nodes.m_Pool.m_Slots.m_Count == nodeCount);
-	graph::DestroyGraph(g);
 }
 
 // A history file whose graph change has a payload of the wrong size, in the same step as a valid change, is refused whole
@@ -869,6 +885,7 @@ TEST_CASE("DamagedGraphChangesAreRefused")
 TEST_CASE("UndoFileWithAMalformedGraphChangeIsRefusedOnLoad")
 {
 	graph::Graph g = MakeGraph();
+	const GraphGuard gGuard(g);
 	graph::BeginCommandGroup(g);
 	const graph::NodeHandle a = AddMath(g); // a valid ADD_NODE change
 	const u8 shortPayload[1] = { 7 };
@@ -890,12 +907,12 @@ TEST_CASE("UndoFileWithAMalformedGraphChangeIsRefusedOnLoad")
 	CHECK(graph::IsValid(g, a)); // reading never touches the graph
 	CHECK(graph::NodeCount(g) == 1);
 	CHECK(graph::Validate(g, nullptr, 0) == 0);
-	graph::DestroyGraph(g);
 }
 
 TEST_CASE("RefusedNodeReviveLeavesTheGraphUnchanged")
 {
 	graph::Graph g = MakeGraph();
+	const GraphGuard gGuard(g);
 	const graph::NodeHandle a = AddMath(g);
 	const graph::NodeHandle b = AddMath(g);
 	const graph::NodeHandle c = AddMath(g);
@@ -917,12 +934,12 @@ TEST_CASE("RefusedNodeReviveLeavesTheGraphUnchanged")
 	CheckDamagedNodeReviveIsRefused(g, undo::ApplyDirection::APPLY, b, foreignSocket);
 	REQUIRE(graph::Redo(g) == graph::Error::NONE);
 	CHECK(Same(Take(g), added));
-	graph::DestroyGraph(g);
 }
 
 TEST_CASE("CommandGroupUndoesAsOneStep")
 {
 	graph::Graph g = MakeGraph();
+	const GraphGuard gGuard(g);
 	const graph::NodeHandle a = AddMath(g);
 	const graph::NodeHandle b = AddMath(g);
 	graph::LinkHandle old;
@@ -939,12 +956,12 @@ TEST_CASE("CommandGroupUndoesAsOneStep")
 	CHECK((graph::IsValid(g, old) && graph::IsValid(g, c) && graph::LinkCount(g) == 1));
 	REQUIRE(graph::Undo(g) == graph::Error::NONE); // AddMath(c)
 	CHECK(Same(Take(g), before));
-	graph::DestroyGraph(g);
 }
 
 TEST_CASE("ValidateReportsEachError")
 {
 	graph::Graph g = MakeGraph();
+	const GraphGuard gGuard(g);
 	const graph::NodeHandle a = AddMath(g);
 	const graph::NodeHandle b = AddMath(g);
 	REQUIRE(Link(g, a, b) == graph::Error::NONE);
@@ -1004,12 +1021,12 @@ TEST_CASE("ValidateReportsEachError")
 	graph::SetTypeRules(g, graph::MakeTypeRules(TYPE_COUNT));
 	count = graph::Validate(g, issues, 8);
 	CHECK((count == 1 && issues[0].m_Error == graph::Error::TYPE_MISMATCH));
-	graph::DestroyGraph(g);
 }
 
 TEST_CASE("WithoutHistorySlotsAreReusedAtOnce")
 {
 	graph::Graph g = MakeGraph(true, false);
+	const GraphGuard gGuard(g);
 	const graph::NodeHandle a = AddMath(g);
 	const graph::NodeHandle b = AddMath(g);
 	REQUIRE(Link(g, a, b) == graph::Error::NONE);
@@ -1018,12 +1035,12 @@ TEST_CASE("WithoutHistorySlotsAreReusedAtOnce")
 	CHECK((graph::LinkCount(g) == 0 && graph::NodeCount(g) == 1));
 	const graph::NodeHandle again = AddMath(g);
 	CHECK((graph::IsValid(g, again) && !graph::IsValid(g, a) && again != a));
-	graph::DestroyGraph(g);
 }
 
 TEST_CASE("TablesGrowAndKeepHandles")
 {
 	graph::Graph g = MakeGraph(true, true, 1);
+	const GraphGuard gGuard(g);
 	std::vector<graph::NodeHandle> nodes = BuildRandomDag(g, 2000, 99);
 	CHECK((graph::NodeCount(g) == 2000 && graph::SocketCount(g) == 6000));
 
@@ -1037,7 +1054,6 @@ TEST_CASE("TablesGrowAndKeepHandles")
 	REQUIRE(graph::TopologicalOrder(g, &order) == graph::Error::NONE);
 	CHECK(IsTopologicalOrder(g, order));
 	CHECK(graph::Validate(g, nullptr, 0) == 0);
-	graph::DestroyGraph(g);
 }
 
 TEST_CASE("AddNodeWithManySocketsKeepsCreationOrder")
@@ -1045,6 +1061,7 @@ TEST_CASE("AddNodeWithManySocketsKeepsCreationOrder")
 	// A node with thousands of sockets must append them in O(1) each, in creation order (inputs, then outputs).
 	constexpr u32 SOCKETS_PER_DIRECTION = 3000;
 	graph::Graph g = MakeGraph(true, true, 1);
+	const GraphGuard gGuard(g);
 	const std::vector<graph::SocketTypeID> inputs(SOCKETS_PER_DIRECTION, FLOAT);
 	const std::vector<graph::SocketTypeID> outputs(SOCKETS_PER_DIRECTION, VEC3);
 	graph::NodeHandle node;
@@ -1099,5 +1116,4 @@ TEST_CASE("AddNodeWithManySocketsKeepsCreationOrder")
 	checkOrder(false);
 	REQUIRE(graph::Redo(g) == graph::Error::NONE);
 	checkOrder(true);
-	graph::DestroyGraph(g);
 }

@@ -5,6 +5,8 @@
 
 #include <string>
 
+#include "Core/Log.h"
+
 namespace
 {
 
@@ -46,6 +48,30 @@ namespace
 		return index != render::NO_MODEL_INDEX && index < binding.m_Materials.size()
 			? binding.m_Materials[index]
 																					 : binding.m_DefaultMaterial;
+	}
+
+
+	// Left-out nodes (past the depth limit, or under one) have a null handle; the import would otherwise look complete.
+	void WarnAboutLeftOutNodes(const render::ModelAsset& model, const std::vector<scene::NodeHandle>& nodeHandles)
+	{
+		u32 leftOutCount = 0;
+
+		for (const scene::NodeHandle& nodeHandle : nodeHandles)
+		{
+			leftOutCount += nodeHandle.m_Generation == 0 ? 1u : 0u;
+		}
+
+		if (leftOutCount != 0)
+		{
+			CORE_LOG_WARNING
+			(
+				"model '%s': %u of %u nodes are deeper than the scene's hierarchy limit of %u and were left out",
+				model.m_Name.c_str(),
+				leftOutCount,
+				static_cast<u32>(nodeHandles.size()),
+				scene::MAX_HIERARCHY_DEPTH
+			);
+		}
 	}
 }  // namespace
 
@@ -138,6 +164,8 @@ namespace scene
 				}
 			}
 		}
+
+		WarnAboutLeftOutNodes(model, nodeHandles);
 
 		if (handles != nullptr)
 		{

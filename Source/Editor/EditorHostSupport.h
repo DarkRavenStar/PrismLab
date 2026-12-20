@@ -3,11 +3,13 @@
 // USAGE: ParseOptionsReflected(registry, argc, argv, options, arguments, &exitCode);
 
 #pragma once
-#include "SDL3/SDL.h"
-#include "imgui.h"
-
+#include "Core/BasicTypes.h"
 #include "Editor/TouchGestures.h"
 #include "Editor/Workspace.h"
+
+// Forward declarations keep SDL and ImGui out of this header; the .cpp files that call HandleTouch include them.
+union SDL_Event;
+struct ImGuiIO;
 
 namespace reflect
 {

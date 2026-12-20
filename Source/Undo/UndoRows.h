@@ -31,6 +31,10 @@ namespace undo
 
 	// Records the changed byte range of one row (`rowIndex` becomes the change's target) into the open step. False when the
 	// two versions are equal. RecordRowsDiff calls it per row; a document whose rows live in slots calls it per edited slot.
+	// The compare is over the object bytes, padding included: keep rows value-initialised (`Row row = {};`) so that padding
+	// is zero in both versions. Differing padding only records a spurious change; the changed range always runs from the
+	// first to the last differing byte, so a real change is never hidden. (std::has_unique_object_representations is no
+	// option: it is false for every row with a float member.)
 	template <typename T>
 	bool RecordRowDiff(
 		UndoHistory& history,

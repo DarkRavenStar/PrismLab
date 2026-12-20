@@ -7,6 +7,7 @@
 
 #include "doctest/doctest.h"
 
+#include "Core/Assert.h"
 #include "Graph/Bench/BenchSupport.h"
 #include "Graph/GraphTypes.h"
 #include "Graph/HandlePoolLifecycle.h"
@@ -17,7 +18,31 @@ namespace
 	{
 		u32 value = 0;
 	};
+
+	u32 g_TypeRulesAssertCount = 0;
+
+	void CountTypeRulesAsserts(const char*, const char*, const char*, int)
+	{
+		++g_TypeRulesAssertCount;
+	}
 } // namespace
+
+// More types than the table holds are reported in a debug build and clamped, never written past the table.
+TEST_CASE("GraphTypeRulesTooManyTypesAssertAndClamp")
+{
+	g_TypeRulesAssertCount = 0;
+	const core::AssertHandler previous = core::SetAssertHandler(CountTypeRulesAsserts);
+	const graph::TypeRules rules = graph::MakeTypeRules(graph::MAX_SOCKET_TYPES + 1);
+	const graph::TypeRules fullRules = graph::MakeTypeRules(graph::MAX_SOCKET_TYPES);
+	core::SetAssertHandler(previous);
+	CHECK(rules.m_TypeCount == graph::MAX_SOCKET_TYPES);
+	CHECK(fullRules.m_TypeCount == graph::MAX_SOCKET_TYPES);
+#if CORE_ASSERTS_ENABLED
+	CHECK(g_TypeRulesAssertCount == 1);
+#else
+	CHECK(g_TypeRulesAssertCount == 0);
+#endif
+}
 
 // Growth copies the arrays and relinks the free list; handles issued before must stay valid and holes must survive.
 TEST_CASE("GraphPoolGrowKeepsHandles")

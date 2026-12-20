@@ -140,17 +140,36 @@ namespace
 		return std::filesystem::path(reinterpret_cast<const char8_t*>(panel.m_ScenePath));
 	}
 
+	// The scene path as one comparable text: absolute and normalised, so "scene.json", "./scene.json" and the same file
+	// reached by another spelling are one entry. A path that cannot be resolved stays as typed.
+	std::string ComparableScenePath(const editor::OutlinerPanel& panel)
+	{
+		std::error_code error;
+		const std::filesystem::path full = std::filesystem::absolute(ScenePathOf(panel), error);
+
+		if (error)
+		{
+			return panel.m_ScenePath;
+		}
+
+		const std::filesystem::path resolved = std::filesystem::weakly_canonical(full, error);
+		const std::u8string text = (error ? full.lexically_normal() : resolved).u8string();
+
+		return std::string(reinterpret_cast<const char*>(text.c_str()), text.size());
+	}
+
 	bool IsOwnScenePath(const editor::OutlinerPanel& panel)
 	{
-		return std::find(panel.m_OwnScenePaths.begin(), panel.m_OwnScenePaths.end(), panel.m_ScenePath) !=
-			panel.m_OwnScenePaths.end();
+		const std::string path = ComparableScenePath(panel);
+
+		return std::find(panel.m_OwnScenePaths.begin(), panel.m_OwnScenePaths.end(), path) != panel.m_OwnScenePaths.end();
 	}
 
 	void RememberOwnScenePath(editor::OutlinerPanel& panel)
 	{
 		if (!IsOwnScenePath(panel))
 		{
-			panel.m_OwnScenePaths.emplace_back(panel.m_ScenePath);
+			panel.m_OwnScenePaths.emplace_back(ComparableScenePath(panel));
 		}
 	}
 

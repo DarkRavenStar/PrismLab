@@ -392,7 +392,7 @@ namespace
 
 	// Per-thread scratch memory for the temporaries of one job or one function (Core/MemoryContext.h): one table sized
 	// for the
-	// job system's threads, handed down in the EngineContext. Declared after the job system, so it is released first.
+	// job system's threads, handed down in the EngineContext. The workers are joined (JobSystemJoiner) before it is released.
 	struct ScratchOwner
 	{
 		explicit ScratchOwner(u32 slotCount)
@@ -409,6 +409,25 @@ namespace
 		ScratchOwner& operator=(const ScratchOwner&) = delete;
 		core::ScratchArenas m_Arenas;
 		bool m_IsCreated = false;
+	};
+
+	// Joins the job system's workers when it goes out of scope. The scratch table needs the job system's thread count, so the
+	// job system is declared first and would otherwise be destroyed last: a job still running at exit could then use arenas
+	// that ScratchOwner already freed. Declared after ScratchOwner, this runs before it; the later ~JobSystem finds an
+	// empty system and does nothing.
+	struct JobSystemJoiner
+	{
+		explicit JobSystemJoiner(jobs::JobSystem& system)
+			: m_System(system) {}
+
+		~JobSystemJoiner()
+		{
+			jobs::DestroyJobSystem(m_System);
+		}
+
+		JobSystemJoiner(const JobSystemJoiner&) = delete;
+		JobSystemJoiner& operator=(const JobSystemJoiner&) = delete;
+		jobs::JobSystem& m_System;
 	};
 
 	// MaterialX file dialogs (File menu): SDL calls the callback when the user chooses or cancels, possibly on another
@@ -1540,6 +1559,11 @@ namespace
 		return true;
 	}
 
+	// InputEventsQueue is an imgui_internal.h member (here and in TouchpadWheel.cpp): ImGui offers no public way to read the
+	// event ids of queued wheel events. Pinned to the vendored version (deps.tsv), so an ImGui upgrade fails the build here
+	// until both uses are checked against the new imgui_internal.h and this number is raised.
+	static_assert(IMGUI_VERSION_NUM == 19300, "re-check the InputEventsQueue / ImGuiInputEvent uses after an ImGui upgrade");
+
 	// Remembers a wheel event that the touchpad hook announced as a pan, once ImGui has queued it.
 	void RecordWheelPanEvent(FrameLoop& loop, const SDL_Event& event, int previousInputCount)
 	{
@@ -2469,7 +2493,9 @@ namespace
 			return;
 		}
 
-		// Only the calling (main) thread's arenas are read: the workers write theirs while this runs.
+		// The reservation (m_Capacity) of every slot is read: it is written only when an arena is created or destroyed
+		// (Arena.cpp), so a worker's allocations cannot race with it. The peak is written by every allocation, so only the
+		// calling (main) thread's arenas are read for it: the workers write theirs while this runs.
 		const u32 mainSlot = jobs::CurrentScratchSlot(*host.m_Jobs);
 		context.m_ScratchPeakBytes = 0;
 		context.m_ScratchReservedBytes = 0;
@@ -2547,7 +2573,10 @@ namespace
 		if (modelViewer.m_RenderCount != loop.m_SeenModelViewerRenderCount)
 		{
 			loop.m_SeenModelViewerRenderCount = modelViewer.m_RenderCount;
-			sample.m_DrawCount += modelViewer.m_Viewer.m_FrameCost.m_DrawCalls;
+			// The post passes (bloom levels, composite) are fullscreen draws that m_DrawCalls leaves out. The viewer reports no
+			// triangle or upload counts (render::ViewerFrameCost), so the sample gets none for it.
+			const render::ViewerFrameCost& cost = modelViewer.m_Viewer.m_FrameCost;
+			sample.m_DrawCount += cost.m_DrawCalls + cost.m_PostPasses;
 			AddGPUTime(sample, modelViewer.m_GpuMilliseconds);
 		}
 
@@ -3420,6 +3449,8 @@ namespace
 
 			return 1;
 		}
+
+		const JobSystemJoiner jobSystemJoiner(jobSystem);
 
 		const core::MemoryContext memoryContext
 		{

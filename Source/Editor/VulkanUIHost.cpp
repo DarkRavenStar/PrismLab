@@ -28,6 +28,20 @@ namespace
 		return vkGetInstanceProcAddr(static_cast<VkInstance>(userData), functionName);
 	}
 
+	// ImGui's texture id for a descriptor set. A non-dispatchable Vulkan handle is a pointer on 64-bit targets and a plain
+	// u64 on 32-bit ones (armv7), where reinterpret_cast to an integer is ill-formed; two overloads, so only the one that
+	// matches the target is instantiated.
+	template <typename Object>
+	u64 DescriptorHandleToTextureID(Object* handle)
+	{
+		return static_cast<u64>(reinterpret_cast<std::uintptr_t>(handle));
+	}
+
+	u64 DescriptorHandleToTextureID(u64 handle)
+	{
+		return handle;
+	}
+
 	void CheckImGuiVulkanResult(VkResult result)
 	{
 		if (result != VK_SUCCESS)
@@ -1378,6 +1392,9 @@ namespace editor
 
 		host.m_IsImGuiVulkanInitialized = true;
 		host.m_IsReady = true;
+
+		// A failed canvas is not fatal: InitializeVulkanCanvas logs its own warning, and the canvas stays on CPU tessellation
+		// (GetVulkanCanvasOptions checks m_Canvas.m_IsReady), so the result is not needed here.
 		MARK_UNUSED(editor::InitializeVulkanCanvas
 		(
 			host.m_Canvas,
@@ -1788,7 +1805,7 @@ namespace editor
 		if (slot.m_Handle.m_Index == handle.m_Index && slot.m_Handle.m_Generation == handle.m_Generation &&
 			slot.m_View == view && slot.m_DescriptorSet != VK_NULL_HANDLE)
 		{
-			return static_cast<u64>(reinterpret_cast<std::uintptr_t>(slot.m_DescriptorSet));
+			return DescriptorHandleToTextureID(slot.m_DescriptorSet);
 		}
 
 		if (slot.m_DescriptorSet != VK_NULL_HANDLE)
@@ -1806,7 +1823,7 @@ namespace editor
 		slot.m_Handle = handle;
 		slot.m_View = view;
 
-		return static_cast<u64>(reinterpret_cast<std::uintptr_t>(slot.m_DescriptorSet));
+		return DescriptorHandleToTextureID(slot.m_DescriptorSet);
 	}
 
 	void ReleaseVulkanPanelTexture(editor::VulkanUIHost& host, editor::VulkanPanelTexture& slot)

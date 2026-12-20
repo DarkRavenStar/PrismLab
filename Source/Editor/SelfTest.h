@@ -36,6 +36,8 @@ namespace editor
 		// The selection cases: whether the start (or the step in between) was as intended, and a second node's position.
 		bool m_IsStartRight = false;
 		ui::Vec2 m_OtherPosition;
+		// The system clipboard before a copy, cut or paste case overwrote it; the case's check puts it back.
+		std::string m_SavedClipboard;
 	};
 
 	// The scene the outliner tests share: Rig(Arm(Hand), Leg) and Prop. The handles are kept so the checks name nodes, not rows.

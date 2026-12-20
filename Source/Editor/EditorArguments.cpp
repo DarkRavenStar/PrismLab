@@ -12,6 +12,10 @@
 
 namespace
 {
+	// Largest --size width or height in pixels: the common GPU texture limit, so a typo cannot ask for a multi-gigabyte window or
+	// screenshot surface before SDL_CreateWindow.
+	constexpr int MAX_WINDOW_DIMENSION = 16384;
+
 	// The pre-reflection spellings of the flags (Tools/SceneScreenshots.py, Tools/Check.py and the Android launcher use them).
 	const reflect::CommandLineAlias COMMAND_LINE_ALIASES[] =
 	{
@@ -110,10 +114,19 @@ namespace editor_host
 			const int fieldCount =
 				std::sscanf(storage.m_Size.c_str(), "%dx%d%c", &options.m_Width, &options.m_Height, &trailing);
 
-			if (fieldCount != 2 || options.m_Width <= 0 || options.m_Height <= 0)
+			const bool isSizeInRange = options.m_Width > 0 && options.m_Width <= MAX_WINDOW_DIMENSION && options.m_Height > 0 &&
+				options.m_Height <= MAX_WINDOW_DIMENSION;
+
+			if (fieldCount != 2 || !isSizeInRange)
 			{
 				const char* const sizeText = storage.m_Size.c_str();
-				std::fprintf(stderr, "prismlab_editor: --size expects WIDTHxHEIGHT, got '%s'\n", sizeText);
+				std::fprintf
+				(
+					stderr,
+					"prismlab_editor: --size expects WIDTHxHEIGHT of 1 to %d, got '%s'\n",
+					MAX_WINDOW_DIMENSION,
+					sizeText
+				);
 
 				*exitCode = 2;
 

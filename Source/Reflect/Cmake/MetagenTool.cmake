@@ -12,12 +12,10 @@
 set(ENGINE_METAGEN_DIR "" CACHE PATH "Tools/Metagen source folder; empty = Tools/Metagen of this repository")
 set(metagenDir "${ENGINE_METAGEN_DIR}")
 if(NOT metagenDir)
-    foreach(candidate "${CMAKE_SOURCE_DIR}/Tools/Metagen")
-        if(EXISTS "${candidate}/CMakeLists.txt")
-            get_filename_component(metagenDir "${candidate}" ABSOLUTE)
-            break()
-        endif()
-    endforeach()
+    set(candidate "${CMAKE_SOURCE_DIR}/Tools/Metagen")
+    if(EXISTS "${candidate}/CMakeLists.txt")
+        get_filename_component(metagenDir "${candidate}" ABSOLUTE)
+    endif()
 endif()
 # Code generation is part of every build: a build without metagen is a configure error, not a build with less in it.
 # A cross build to another OS (Android, OpenHarmony) cannot run a metagen built for its target, so it gets one built for

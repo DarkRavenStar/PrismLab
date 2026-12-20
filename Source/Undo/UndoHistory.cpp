@@ -1666,11 +1666,15 @@ namespace undo
 		for (std::size_t i = path.size(); i > 0; --i)
 		{
 			const u32 next = path[i - 1];
+			const u32 leftBranch = history.m_Steps[history.m_Current].m_RedoChild;
 			history.m_Steps[history.m_Current].m_RedoChild = next;
 			const undo::UndoError error = Redo(history, bindings);
 
 			if (error != undo::UndoError::NONE)
 			{
+				// The redo did not happen: the step keeps pointing down the branch it pointed down before the jump.
+				history.m_Steps[history.m_Current].m_RedoChild = leftBranch;
+
 				return error;
 			}
 		}

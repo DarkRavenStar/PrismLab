@@ -406,6 +406,11 @@ namespace editor
 	// unless the document has moved the node already: it is never moved twice.
 	void ApplyNodeMove(Workspace& workspace, const ui::CanvasEvents& events);
 
+	// Applies the links a canvas gesture reports (m_AddedLinks), each against a fresh view of the document. A link whose
+	// socket is gone is refused with a warning; a link the document refuses is logged the same way; a made link is logged
+	// with its socket types.
+	void ApplyAddedLinks(Workspace& workspace, const ui::CanvasEvents& events);
+
 	// The commands of the command palette as shortcut rows: area and action are the two halves of the name "Area: Action",
 	// the keys are "" for a command without a shortcut.
 	std::vector<ShortcutRow> CommandShortcutRows();

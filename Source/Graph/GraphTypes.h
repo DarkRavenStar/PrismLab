@@ -73,7 +73,8 @@ namespace graph
 	};
 
 	// Value type: a Graph keeps its own copy (GraphDesc::rules, SetTypeRules), so rules can be built outside the graph.
-	// `typeCount` types, each accepting only itself.
+	// `typeCount` types, each accepting only itself. More than MAX_SOCKET_TYPES asserts in a debug build and is clamped
+	// in a release build (AddNode then rejects the extra type ids with INVALID_ARGUMENT).
 	TypeRules MakeTypeRules(u32 typeCount, bool usesOneLinkPerInput = true);
 
 	// Allows an output of type `from` to feed an input of type `to`. Returns INVALID_ARGUMENT for an unknown type.
@@ -98,7 +99,7 @@ namespace graph
 		u32 m_NodeCapacity = 64; // initial sizes; the tables grow by doubling
 		u32 m_SocketCapacity = 256;
 		u32 m_LinkCapacity = 256;
-		core::Allocator m_Allocator = core::HeapAllocator();
+		core::Allocator m_Allocator = core::HeapAllocator(); // the three pools only; the caches and scratch use the heap
 		TypeRules m_TypeRules = MakeTypeRules(1);
 		bool m_ShouldRecordHistory = true; // false: no undo, removed rows are freed at once
 	};

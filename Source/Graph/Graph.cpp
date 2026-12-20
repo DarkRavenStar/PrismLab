@@ -1142,7 +1142,7 @@ namespace graph
 	// node row and all socket rows.
 	graph::Error AddNode(graph::Graph& graph, const NodeDesc& desc, graph::NodeHandle* outNode)
 	{
-		constexpr size_t MAX_SOCKETS_PER_DIRECTION = 0xffff; // SocketRecord::slot is u16
+		constexpr size_t MAX_SOCKETS_PER_DIRECTION = 0xffff; // SocketRecord::m_Position is u16
 
 		if (desc.m_InputTypes.size() > MAX_SOCKETS_PER_DIRECTION ||
 			desc.m_OutputTypes.size() > MAX_SOCKETS_PER_DIRECTION)

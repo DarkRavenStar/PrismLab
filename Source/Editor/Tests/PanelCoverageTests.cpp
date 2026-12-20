@@ -66,7 +66,7 @@ namespace
 			ed::RegisterEditorReflection(created);
 			material::RegisterNodeRecords(created);
 			std::string errors;
-			reflect::FinalizeRegistry(created, &errors);
+			REQUIRE_MESSAGE(reflect::FinalizeRegistry(created, &errors), errors);
 
 			return created;
 		}();
@@ -1009,6 +1009,7 @@ namespace
 	// the combo entries by their labels: the last one is the largest count, the first one the smallest
 	constexpr const char* STRESS_SMALLEST_LABEL = "1 000";
 	constexpr const char* STRESS_LARGEST_LABEL = "100 000";
+	constexpr i32 LARGEST_COUNT_INDEX = 3; // the last of the four counts of the Instances combo
 
 	void DrawStressFrame(ed::StressPanel& panel)
 	{
@@ -1090,7 +1091,7 @@ TEST_CASE("StressPanelControlsWriteTheirChoices")
 	CHECK(panel.m_InstanceCountIndex == 0);
 	ClickItem(frame, items, window->GetID("Instances"), "Instances combo");
 	ClickItem(frame, entries, popup->GetID(STRESS_LARGEST_LABEL), "largest count");
-	CHECK(panel.m_InstanceCountIndex >= 3);
+	CHECK(panel.m_InstanceCountIndex == LARGEST_COUNT_INDEX);
 }
 
 TEST_CASE("StressPictureIsRenderedAgainOnlyWhenSomethingItDependsOnChanges")

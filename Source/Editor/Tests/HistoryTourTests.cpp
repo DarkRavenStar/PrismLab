@@ -14,6 +14,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <cstdio>
 #include <cstring>
 #include <map>
@@ -96,6 +97,12 @@ namespace
 	constexpr u32 SETTLE_FRAMES = 6;
 	// a link index far past the links of the documents of these tests
 	constexpr u32 MISSING_LINK = 1000;
+	// the values of StressPanel::m_DisplayMode (the panel has no enum for them)
+	constexpr i32 STRESS_DISPLAY_MAP = 0;
+	constexpr i32 STRESS_DISPLAY_3D = 1;
+	// the repository's Examples folder, seen from the tour folder (Source/Editor/Tours/); the CMake definition names only
+	// the tour folder
+	constexpr const char* EXAMPLES_FROM_TOUR_FOLDER = "../../../Examples/";
 
 	const reflect::Registry& Registry()
 	{
@@ -105,7 +112,7 @@ namespace
 			editor::RegisterEditorReflection(created);
 			material::RegisterNodeRecords(created);
 			std::string errors;
-			reflect::FinalizeRegistry(created, &errors);
+			REQUIRE_MESSAGE(reflect::FinalizeRegistry(created, &errors), errors);
 
 			return created;
 		}();
@@ -292,16 +299,7 @@ namespace
 
 	editor::TourFile LoadBasicsTour()
 	{
-		editor::TourFile file;
-		std::string error;
-		const std::string path = std::string(PRISMLAB_TOUR_FOLDER) + "node_editor_basics" + editor::TOUR_FILE_EXTENSION;
-
-		if (!editor::ReadTourFile(Registry(), path.c_str(), file, &error))
-		{
-			std::fprintf(stderr, "tour: %s\n", error.c_str());
-		}
-
-		return file;
+		return LoadBundledTour("node_editor_basics");
 	}
 
 	// Value of the input called `name` of view node `node`.
@@ -466,6 +464,61 @@ TEST_CASE("ANodeMovedByARefusedInsertIsNotMovedAgain")
 	editor::ApplyNodeMove(*workspace, RefusedInsertEvents(node, { .x = 40.0f, .y = 20.0f }));
 	const ui::Vec2 expectedPosition = { .x = 40.0f, .y = 20.0f };
 	CHECK(workspace->m_Document->View().m_Nodes[node].m_Position == expectedPosition);
+}
+
+TEST_CASE("AnAddedLinkIsMadeAndLoggedFromAFreshView")
+{
+	for (bool useGraph : BACKENDS)
+	{
+		std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+		workspace->m_Document = editor::MakeSceneWithBackend("empty", useGraph);
+		REQUIRE(workspace->m_Document != nullptr);
+		const u32 value = TypeIndex(*workspace->m_Document, "Value");
+		REQUIRE(value != ui::INVALID_INDEX);
+		const u32 source = workspace->m_Document->AddNode(value, { .x = 0.0f, .y = 0.0f });
+		const u32 target = workspace->m_Document->AddNode(value, { .x = 600.0f, .y = 0.0f });
+		const ui::GraphView added = workspace->m_Document->View();
+		const u32 sourceOutput = added.m_Nodes[source].m_FirstSocket;
+		const u32 targetInput = added.m_Nodes[target].m_FirstSocket + added.m_Nodes[target].m_OutputCount;
+		ui::CanvasEvents events;
+		events.m_AddedLinks =
+		{
+			{ .m_FromSocket = sourceOutput, .m_ToSocket = targetInput },
+		};
+
+		editor::ApplyAddedLinks(*workspace, events);
+		CHECK(HasLink(workspace->m_Document->View(), sourceOutput, targetInput));
+		REQUIRE(workspace->m_Log.size() == 1);
+		CHECK(workspace->m_Log[0].m_Level == editor::LogLevel::INFO);
+		CHECK(workspace->m_Log[0].m_Text.find("Connected ") == 0);
+	}
+}
+
+TEST_CASE("AnAddedLinkToASocketThatIsGoneIsRefusedWithAWarning")
+{
+	for (bool useGraph : BACKENDS)
+	{
+		std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
+		workspace->m_Document = editor::MakeSceneWithBackend("empty", useGraph);
+		REQUIRE(workspace->m_Document != nullptr);
+		const u32 value = TypeIndex(*workspace->m_Document, "Value");
+		REQUIRE(value != ui::INVALID_INDEX);
+		const u32 source = workspace->m_Document->AddNode(value, { .x = 0.0f, .y = 0.0f });
+		const u32 gone = static_cast<u32>(workspace->m_Document->View().m_Sockets.size()) + 5;
+		ui::CanvasEvents events;
+		events.m_AddedLinks =
+		{
+			{
+				.m_FromSocket = workspace->m_Document->View().m_Nodes[source].m_FirstSocket,
+				.m_ToSocket = gone,
+			},
+		};
+
+		editor::ApplyAddedLinks(*workspace, events);
+		CHECK(workspace->m_Document->View().m_Links.empty());
+		REQUIRE(workspace->m_Log.size() == 1);
+		CHECK(workspace->m_Log[0].m_Level == editor::LogLevel::WARN);
+	}
 }
 
 TEST_CASE("ADoubleClickOnTheViewportReachesThePreviewInput")
@@ -1198,9 +1251,9 @@ TEST_CASE("ControlNAsksBeforeItReplacesAModifiedDocument")
 	DrawEditorFrame(*workspace);
 	CHECK(workspace->m_PendingDiscard == editor::DiscardAction::NEW_SCENE);
 	CHECK(workspace->m_PendingDiscardTarget == editor::NEW_DOCUMENT_SCENE);
+	// release the keys; no frame follows, as nothing is checked after it and the context ends with the test
 	io.AddKeyEvent(ImGuiKey_N, false);
 	io.AddKeyEvent(ImGuiMod_Ctrl, false);
-	DrawEditorFrame(*workspace);
 }
 
 TEST_CASE("ControlShiftSAsksForAFileNameAlsoWhenSaveHasOne")
@@ -1223,10 +1276,10 @@ TEST_CASE("ControlShiftSAsksForAFileNameAlsoWhenSaveHasOne")
 	io.AddKeyEvent(ImGuiKey_S, true);
 	DrawEditorFrame(*workspace);
 	CHECK(workspace->m_FileRequest == editor::FileRequest::SAVE_DOCUMENT);
+	// release the keys; no frame follows, as nothing is checked after it and the context ends with the test
 	io.AddKeyEvent(ImGuiKey_S, false);
 	io.AddKeyEvent(ImGuiMod_Shift, false);
 	io.AddKeyEvent(ImGuiMod_Ctrl, false);
-	DrawEditorFrame(*workspace);
 }
 
 TEST_CASE("F1OpensTheKeyboardShortcutsWindow")
@@ -1275,6 +1328,40 @@ TEST_CASE("EveryCommandWithAShortcutIsInTheKeyboardShortcutRows")
 	CHECK(shortcutCount > 0);
 	// the rows of one area stand together
 	CHECK(std::ranges::is_sorted(listed, {}, &editor::ShortcutRow::m_Area));
+}
+
+TEST_CASE("TourCommandNamesFollowTheBundledTourMenuNames")
+{
+	// The command table repeats the menu names of Tour.h (the all_features tour has no command yet, so the last entry is
+	// not listed): a renamed tour with an old command name fails here.
+	constexpr std::string_view AREA = "Help";
+	constexpr std::string_view ACTION_PREFIX = "Tour - ";
+	const std::vector<editor::ShortcutRow> commands = editor::CommandShortcutRows();
+	const auto lowered = [](std::string_view text)
+	{
+		std::string result(text);
+
+		for (char& character : result)
+		{
+			character = static_cast<char>(std::tolower(static_cast<u8>(character)));
+		}
+
+		return result;
+	};
+
+	for (const editor::BundledTour& tour : editor::BUNDLED_TOURS)
+	{
+		const std::string expected = lowered(std::string(ACTION_PREFIX) + tour.m_MenuName);
+		const auto isTourCommand = [&](const editor::ShortcutRow& row)
+		{
+			return row.m_Area == AREA && lowered(row.m_Action) == expected;
+		};
+
+		INFO(tour.m_MenuName);
+		const bool hasCommand = std::ranges::any_of(commands, isTourCommand);
+		const bool isUncommanded = std::string_view(tour.m_FileStem) == "all_features";
+		CHECK((hasCommand || isUncommanded));
+	}
 }
 
 TEST_CASE("QuitAsksAboutUnsavedOutlinerEdits")
@@ -1475,7 +1562,7 @@ TEST_CASE("TheStartupImportOpensAMaterialXExample")
 {
 	const HeadlessUI headless;
 	REQUIRE(editor::IsMaterialSceneAvailable());
-	const std::string example = std::string(PRISMLAB_TOUR_FOLDER) + "../../../Examples/01_brushed_copper.mtlx";
+	const std::string example = std::string(PRISMLAB_TOUR_FOLDER) + EXAMPLES_FROM_TOUR_FOLDER + "01_brushed_copper.mtlx";
 	const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
 	editor::InitializeWorkspace
 	(
@@ -1770,7 +1857,9 @@ TEST_CASE("EveryBundledTourPlaysToItsEndAndBackInTheEditor")
 
 			if (step.m_OpenPanel == "stress-3d" || step.m_OpenPanel == "stress-viewport")
 			{
-				CHECK(workspace->m_StressPanel.m_DisplayMode == (step.m_OpenPanel == "stress-3d" ? 1 : 0));
+				const bool wants3D = step.m_OpenPanel == "stress-3d";
+
+				CHECK(workspace->m_StressPanel.m_DisplayMode == (wants3D ? STRESS_DISPLAY_3D : STRESS_DISPLAY_MAP));
 
 				CHECK(workspace->m_StressPanel.m_ShowsInViewport == (step.m_OpenPanel == "stress-viewport"));
 			}
@@ -2000,7 +2089,7 @@ TEST_CASE("EveryExampleTourBuildsItsExample")
 		const std::unique_ptr<editor::Workspace> workspace = std::make_unique<editor::Workspace>();
 		editor::InitializeWorkspace(*workspace, { .m_Scene = "empty", .m_IsScripted = true }, { .m_Registry = &Registry() });
 
-		const std::string example = std::string(PRISMLAB_TOUR_FOLDER) + "../../../Examples/" + tour.m_Example;
+		const std::string example = std::string(PRISMLAB_TOUR_FOLDER) + EXAMPLES_FROM_TOUR_FOLDER + tour.m_Example;
 		REQUIRE(editor::ImportMaterialXFile(*workspace, example.c_str()));
 		const GraphSummary expected = Summarize(*workspace->m_Document);
 		const GraphSummary actual = Summarize(*built);

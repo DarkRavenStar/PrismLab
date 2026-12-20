@@ -58,10 +58,7 @@ namespace
 			material::RegisterNodeRecords(created);
 			std::string errors;
 
-			if (!reflect::FinalizeRegistry(created, &errors))
-			{
-				std::fprintf(stderr, "registry: %s\n", errors.c_str());
-			}
+			REQUIRE_MESSAGE(reflect::FinalizeRegistry(created, &errors), errors);
 
 			return created;
 		}();

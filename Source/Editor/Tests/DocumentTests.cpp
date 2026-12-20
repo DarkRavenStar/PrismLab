@@ -53,6 +53,7 @@
 namespace
 {
 	constexpr f32 WIDTH_A = 300.0f;
+	constexpr f32 WIDEST_CARD = 480.0f; // the range of NodeSettings::m_Width
 	constexpr f32 WIDTH_B = 320.0f;
 	constexpr f32 DEFAULT_WIDTH = 240.0f;
 	// The Scale input of the mock catalogue's Mapping node: a vector that starts at (1, 1, 1).
@@ -99,12 +100,7 @@ namespace
 			editor::RegisterEditorReflection(created);
 			material::RegisterNodeRecords(created);
 			std::string errors;
-			const bool isReady = reflect::FinalizeRegistry(created, &errors);
-
-			if (!isReady)
-			{
-				std::fprintf(stderr, "registry: %s\n", errors.c_str());
-			}
+			REQUIRE_MESSAGE(reflect::FinalizeRegistry(created, &errors), errors);
 
 			return created;
 		}();
@@ -302,7 +298,7 @@ TEST_CASE("DocumentFileKeepsFrames")
 	std::unique_ptr<editor::MaterialDocument> document = MakePBR();
 	REQUIRE(document != nullptr);
 	const reflect::Registry& registry = TestRegistry();
-	const ui::SelectionBitset selection = { 1, 1 };
+	const ui::SelectionBitset selection = { 1, 1 }; // one flag per node: nodes 0 and 1 selected
 	const size_t frameCount = document->View().m_Frames.size();
 	document->WrapInFrame(selection, "Kept frame");
 	REQUIRE(document->View().m_Frames.size() == frameCount + 1);
@@ -555,6 +551,41 @@ TEST_CASE("SocketColorDragIsOneUndoStep")
 	CHECK(document->View().m_Sockets[0].m_Color == end);
 }
 
+TEST_CASE("ANonFiniteSocketColorIsIgnoredAndRecordsNoStep")
+{
+	std::unique_ptr<editor::MaterialDocument> document = MakePBR();
+	REQUIRE(document != nullptr);
+	REQUIRE(!document->View().m_Sockets.empty());
+	const ui::ColorRGBA start = document->View().m_Sockets[0].m_Color;
+	const f32 notANumber = std::numeric_limits<f32>::quiet_NaN();
+	const f32 infinity = std::numeric_limits<f32>::infinity();
+
+	document->SetSocketColor
+	(
+		0,
+		{
+			.r = notANumber,
+			.g = 0.5f,
+			.b = 0.5f,
+			.a = 1.0f,
+		}
+	);
+
+	document->SetSocketColor
+	(
+		0,
+		{
+			.r = 0.5f,
+			.g = infinity,
+			.b = 0.5f,
+			.a = 1.0f,
+		}
+	);
+
+	CHECK(document->View().m_Sockets[0].m_Color == start);
+	CHECK(!document->CanUndo());
+}
+
 TEST_CASE("FieldEditsOfDifferentFieldsAreSeparateSteps")
 {
 	std::unique_ptr<editor::MaterialDocument> document = MakePBR();
@@ -634,6 +665,35 @@ TEST_CASE("NodeFieldChangesStoreOnlyTheChangedBytes")
 	const ui::FieldEdit same = WidthEdit(DEFAULT_WIDTH, DEFAULT_WIDTH);
 	CHECK(editor::PlanNodeFieldChanges(rows, live, 1, std::span<const u32>(), std::span<const ui::FieldEdit>(&same, 1))
 			  .m_Changes.empty());
+}
+
+TEST_CASE("OnlyFlagFieldsReachTheSelection")
+{
+	std::vector<ui::NodeRow> rows(3);
+
+	for (ui::NodeRow& row : rows)
+	{
+		row.m_Width = DEFAULT_WIDTH;
+	}
+
+	const u32 live[] = { 0, 1, 2 };
+	const u32 selected[] = { 0, 1, 2 };
+	// A one-byte edit inside the width field is not a flag: it changes the target node only.
+	constexpr u8 NEW_BYTE = 0x01;
+	ui::FieldEdit byteEdit;
+	byteEdit.m_FieldPath = "m_Width";
+	byteEdit.m_Offset = static_cast<u32>(offsetof(editor::NodeSettings, m_Width));
+	byteEdit.m_NewBytes.assign(1, NEW_BYTE);
+	const editor::NodeFieldChanges plain =
+		editor::PlanNodeFieldChanges(rows, live, 1, selected, std::span<const ui::FieldEdit>(&byteEdit, 1));
+
+	CHECK(plain.m_Changes.size() == 1);
+	// The same size at a flag offset still reaches the whole selection.
+	const ui::FieldEdit bypass = FlagEdit("m_IsBypassed", offsetof(editor::NodeSettings, m_IsBypassed), false, true);
+	const editor::NodeFieldChanges flag =
+		editor::PlanNodeFieldChanges(rows, live, 1, selected, std::span<const ui::FieldEdit>(&bypass, 1));
+
+	CHECK(flag.m_Changes.size() == 3);
 }
 
 TEST_CASE("TwoMaterialDocumentsNeverShareAResultVersion")
@@ -1195,6 +1255,11 @@ TEST_CASE("AFailedSaveLeavesTheFileAndItsBackupAsTheyWere")
 		CHECK(ReadTextFile(backupPath.c_str()) == backup);
 		CHECK(!std::filesystem::exists(setAsidePath));
 		SetSaveBlocked(std::filesystem::path(path), false);
+	}
+
+	else
+	{
+		MESSAGE("the blocked-save half of this test did not run: this user can write to a read-only folder");
 	}
 
 	// The name without this process's number belongs to no save of it: what is there neither stops one nor goes.
@@ -2154,7 +2219,7 @@ TEST_CASE("DocumentFileLimitsTheNodeWidth")
 	const std::unique_ptr<editor::MaterialDocument> document = editor::BuildDocumentFromFile(file, nullptr, &error, nullptr);
 
 	REQUIRE(document != nullptr);
-	CHECK(document->StoredNodeSettings(0).m_Width == 480.0f);
+	CHECK(document->StoredNodeSettings(0).m_Width == WIDEST_CARD);
 	CHECK(document->StoredNodeSettings(1).m_Width == WIDTH_A);
 }
 
@@ -2218,7 +2283,7 @@ TEST_CASE("DocumentUndoKeepsTheFramesWhenAPayloadEndsEarly")
 	REQUIRE(editor::IsMaterialSceneAvailable());
 	std::unique_ptr<editor::MaterialDocument> document = MakePBR();
 	REQUIRE(document != nullptr);
-	const ui::SelectionBitset selection = { 1, 1 };
+	const ui::SelectionBitset selection = { 1, 1 }; // one flag per node: nodes 0 and 1 selected
 	document->WrapInFrame(selection, "First");
 	document->WrapInFrame(selection, "Second");
 	const size_t frameCount = document->View().m_Frames.size();

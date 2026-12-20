@@ -84,7 +84,7 @@ The rule of thumb is: handle when others keep the name across frames, row index 
 The node graph of the material editor uses the same shapes at larger scale.
 [`NodeTable`](../../Source/Graph/Graph.h#L42), [`SocketTable`](../../Source/Graph/Graph.h#L53) and [`LinkTable`](../../Source/Graph/Graph.h#L66) are each a pool plus columns.
 Links and sockets are connected by indices stored in columns (`m_FirstSocket`, `m_NextSocket`, `m_FirstFromLink`), so walking from a link to its node is a few array loads.
-[`Graph`](../../Source/Graph/Graph.h#L113) keeps a version counter so derived data (the topological order) is a cache that rebuilds only when the version changed.
+[`Graph`](../../Source/Graph/Graph.h#L114) keeps a version counter so derived data (the topological order) is a cache that rebuilds only when the version changed.
 
 One more state exists for undo: a **retired** row.
 [`RetireHandle`](../../Source/Graph/HandlePoolLifecycle.h#L77) marks the slot retired and keeps it off the free list, so every handle reads as stale, and yet [`ReviveHandle`](../../Source/Graph/HandlePoolLifecycle.h#L101) can bring the same handle back.

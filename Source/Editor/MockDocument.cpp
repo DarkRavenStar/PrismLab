@@ -68,7 +68,10 @@ namespace
 				const ui::NodeRow& row = view.m_Nodes[node];
 				const u32 socketCount = static_cast<u32>(row.m_OutputCount) + row.m_InputCount;
 
-				for (u32 socket = row.m_FirstSocket; socket < row.m_FirstSocket + socketCount; ++socket)
+				// a row that names sockets past the end (a damaged document) owns only the ones that exist
+				const u32 socketEnd = std::min(row.m_FirstSocket + socketCount, static_cast<u32>(m_SocketNodes.size()));
+
+				for (u32 socket = row.m_FirstSocket; socket < socketEnd; ++socket)
 				{
 					m_SocketNodes[socket] = node;
 				}
@@ -76,8 +79,24 @@ namespace
 
 			for (const ui::LinkRow& link : view.m_Links)
 			{
-				m_Downstream[m_SocketNodes[link.m_FromSocket]].push_back(m_SocketNodes[link.m_ToSocket]);
+				const u32 socketCount = static_cast<u32>(m_SocketNodes.size());
+				const bool areSocketsInRange = link.m_FromSocket < socketCount && link.m_ToSocket < socketCount;
 
+				if (!areSocketsInRange)
+				{
+					continue;
+				}
+
+				const u32 fromNode = m_SocketNodes[link.m_FromSocket];
+				const u32 toNode = m_SocketNodes[link.m_ToSocket];
+				const bool areNodesKnown = fromNode != ui::INVALID_INDEX && toNode != ui::INVALID_INDEX;
+
+				if (!areNodesKnown)
+				{
+					continue;
+				}
+
+				m_Downstream[fromNode].push_back(toNode);
 				m_InputSources[link.m_ToSocket] = link.m_FromSocket;
 			}
 		}
@@ -143,7 +162,13 @@ namespace
 			if (oldSource != ui::INVALID_INDEX)
 			{
 				std::vector<u32>& oldTargets = m_Downstream[m_SocketNodes[oldSource]];
-				oldTargets.erase(std::ranges::find(oldTargets, m_SocketNodes[inputSocket]));
+				const auto oldTarget = std::ranges::find(oldTargets, m_SocketNodes[inputSocket]);
+
+				// absent only when the index was built from a document that did not agree with itself
+				if (oldTarget != oldTargets.end())
+				{
+					oldTargets.erase(oldTarget);
+				}
 			}
 
 			m_Downstream[m_SocketNodes[outputSocket]].push_back(m_SocketNodes[inputSocket]);
@@ -865,6 +890,15 @@ namespace editor
 
 	void MockDocument::SetSocketColor(u32 socket, const ui::ColorRGBA& color)
 	{
+		// A NaN channel compares unequal to itself: it would record a step per call. Same rule as the graph document.
+		const bool isFinite = std::isfinite(color.r) && std::isfinite(color.g) && std::isfinite(color.b) &&
+			std::isfinite(color.a);
+
+		if (!isFinite)
+		{
+			return;
+		}
+
 		if (socket < m_Rows.m_Sockets.size() && m_Rows.m_Sockets[socket].m_Color != color)
 		{
 			// one undo step per drag

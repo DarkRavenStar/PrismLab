@@ -54,6 +54,7 @@ namespace
 	constexpr f32 PALETTE_WIDTH = 580.0f;
 	constexpr f32 SEARCH_WIDTH = 340.0f; // the add-node search popup, pixels at UI scale 1
 	constexpr u32 SEARCH_VISIBLE_ROWS = 10;
+	constexpr u32 PALETTE_VISIBLE_ROWS = 12; // command palette rows shown at once; the list scrolls past them
 	constexpr std::size_t LIBRARY_TOOLTIP_CAPACITY = 512;
 	// room for every ui::NodeCategory value in the library's per-category counts
 	constexpr u32 LIBRARY_CATEGORY_SLOTS = static_cast<u32>(ui::NodeCategory::COUNT);
@@ -945,14 +946,16 @@ namespace
 		u32 m_Seconds;
 	};
 
+	constexpr u32 SECONDS_PER_MINUTE = 60;
+
 	// The intervals of File > Autosave. The settings file takes any number of seconds.
 	constexpr AutosaveChoice AUTOSAVE_CHOICES[] =
 	{
 		{ .m_Label = "Off", .m_Seconds = editor::AUTOSAVE_OFF },
-		{ .m_Label = "Every minute", .m_Seconds = 60 },
+		{ .m_Label = "Every minute", .m_Seconds = SECONDS_PER_MINUTE },
 		{ .m_Label = "Every 2 minutes", .m_Seconds = editor::DEFAULT_AUTOSAVE_INTERVAL_SECONDS },
-		{ .m_Label = "Every 5 minutes", .m_Seconds = 5 * 60 },
-		{ .m_Label = "Every 10 minutes", .m_Seconds = 10 * 60 },
+		{ .m_Label = "Every 5 minutes", .m_Seconds = 5 * SECONDS_PER_MINUTE },
+		{ .m_Label = "Every 10 minutes", .m_Seconds = 10 * SECONDS_PER_MINUTE },
 	};
 	constexpr const char* AUTOSAVE_TOOLTIP =
 		"How often unsaved changes of a material graph are copied to an autosave file; the Log names the file. "
@@ -2455,6 +2458,26 @@ namespace
 		ImGui::End();
 	}
 
+	constexpr f32 LOG_FONT_SIZE = 14.0f; // pixels of the log window's monospace text
+	constexpr const char* LOG_MORE_LINES_HINT = "[more lines: hover]";
+
+	// The first line of `text`; a text with more lines carries the whole text as its tooltip.
+	void DrawLogText(const char* text)
+	{
+		const char* firstLineEnd = std::strchr(text, '\n');
+		ImGui::TextUnformatted(text, firstLineEnd);
+		const bool hasMoreLines = firstLineEnd != nullptr && firstLineEnd[1] != '\0';
+
+		if (!hasMoreLines)
+		{
+			return;
+		}
+
+		ImGui::SameLine();
+		ImGui::TextDisabled("%s", LOG_MORE_LINES_HINT);
+		ui::ItemTooltip(text);
+	}
+
 	void DrawLog(editor::Workspace& workspace)
 	{
 		if (!ImGui::Begin("Log"))
@@ -2472,9 +2495,11 @@ namespace
 		ui::ItemTooltip("Remove every line from the Log.");
 		ImGui::Separator();
 		ImGui::BeginChild("##log_lines", ImVec2(0, 0), ImGuiChildFlags_None);
-		ImGui::PushFont(ui::GetFonts().m_Monospace, 14.0f);
+		ImGui::PushFont(ui::GetFonts().m_Monospace, LOG_FONT_SIZE);
 
 		// Every line is one text row of the same height, so only the rows in view cost anything (up to LOG_CAPACITY = 400).
+		// A text with line breaks (a shader failure) shows its first line and the whole text as a tooltip: a taller row
+		// would break the clipper's row height.
 		ImGuiListClipper clipper;
 		clipper.Begin(static_cast<int>(workspace.m_Log.size()), ImGui::GetTextLineHeightWithSpacing());
 
@@ -2487,7 +2512,7 @@ namespace
 				ImGui::Text("%-5s", LOG_LEVEL_NAMES[static_cast<u32>(line.m_Level)]);
 				ImGui::PopStyleColor();
 				ImGui::SameLine();
-				ImGui::TextUnformatted(line.m_Text.c_str());
+				DrawLogText(line.m_Text.c_str());
 			}
 		}
 
@@ -2540,33 +2565,6 @@ namespace
 		}
 	}
 
-	static void ApplyAddedLinks(
-		editor::Workspace& workspace,
-		ui::CanvasEvents& events,
-		editor::IDocument& document,
-		const ui::GraphView& viewAtDraw
-	)
-	{
-		for (const ui::LinkRow& connection : events.m_AddedLinks)
-		{
-			if (!document.Connect(connection.m_FromSocket, connection.m_ToSocket))
-			{
-				editor::LogToWorkspace(workspace, editor::LogLevel::WARN, "Connection refused: the sockets do not fit");
-			}
-			else
-			{
-				editor::LogToWorkspace
-				(
-					workspace,
-					editor::LogLevel::INFO,
-					"Connected %s -> %s",
-					ui::SocketTypeName(viewAtDraw.m_Sockets[connection.m_FromSocket].m_Type),
-					ui::SocketTypeName(viewAtDraw.m_Sockets[connection.m_ToSocket].m_Type)
-				);
-			}
-		}
-	}
-
 	static void ApplyRequestedCommands(editor::Workspace& workspace, ui::CanvasEvents& events)
 	{
 		if (events.m_IsDeleteRequested)
@@ -2610,7 +2608,7 @@ namespace
 		}
 	}
 
-	void ApplyCanvasEvents(editor::Workspace& workspace, const ui::GraphView& viewAtDraw)
+	void ApplyCanvasEvents(editor::Workspace& workspace)
 	{
 		ui::CanvasEvents& events = workspace.m_Events;
 		editor::IDocument& document = *workspace.m_Document;
@@ -2624,7 +2622,7 @@ namespace
 
 		ApplyMovedLinks(workspace, events, document);
 
-		ApplyAddedLinks(workspace, events, document, viewAtDraw);
+		editor::ApplyAddedLinks(workspace, events);
 
 		if (events.m_WasLinkDroppedOnEmpty)
 		{
@@ -2649,13 +2647,19 @@ namespace
 		if (events.m_NewActiveNode != ui::INVALID_INDEX)
 		{
 			document.SetActiveNode(events.m_NewActiveNode);
-			editor::LogToWorkspace
-			(
-				workspace,
-				editor::LogLevel::INFO,
-				"Preview shows %s",
-				viewAtDraw.m_Nodes[events.m_NewActiveNode].m_Title
-			);
+			// A fresh view: the edits above changed the document, so the view of the draw may be gone.
+			const ui::GraphView view = document.View();
+
+			if (events.m_NewActiveNode < view.m_Nodes.size())
+			{
+				editor::LogToWorkspace
+				(
+					workspace,
+					editor::LogLevel::INFO,
+					"Preview shows %s",
+					view.m_Nodes[events.m_NewActiveNode].m_Title
+				);
+			}
 		}
 
 		ApplyRequestedCommands(workspace, events);
@@ -2945,7 +2949,7 @@ namespace
 			ImGui::EndPopup();
 		}
 
-		ApplyCanvasEvents(workspace, view);
+		ApplyCanvasEvents(workspace);
 		ImGui::End();
 	}
 
@@ -3483,7 +3487,6 @@ namespace
 			}
 
 			i32 chosen = -1;
-			const u32 PALETTE_VISIBLE_ROWS = 12;
 			const u32 first =
 				static_cast<u32>(std::max(workspace.m_PaletteIndex - static_cast<i32>(PALETTE_VISIBLE_ROWS) + 1, 0));
 
@@ -4715,6 +4718,38 @@ namespace editor
 		ImGui::GetWindowDrawList()->AddText(textPosition, ImGui::GetColorU32(ImGuiCol_Text), path);
 
 		return isChosen;
+	}
+
+	void ApplyAddedLinks(editor::Workspace& workspace, const ui::CanvasEvents& events)
+	{
+		editor::IDocument& document = *workspace.m_Document;
+
+		for (const ui::LinkRow& connection : events.m_AddedLinks)
+		{
+			// A fresh view for every link: the edits before it (moves, removed links, earlier links) changed the document.
+			const ui::GraphView view = document.View();
+			const std::size_t socketCount = view.m_Sockets.size();
+
+			if (connection.m_FromSocket >= socketCount || connection.m_ToSocket >= socketCount)
+			{
+				editor::LogToWorkspace(workspace, editor::LogLevel::WARN, "Connection refused: a socket is gone");
+
+				continue;
+			}
+
+			// The names are read before Connect, which rebuilds the view.
+			const char* const fromName = ui::SocketTypeName(view.m_Sockets[connection.m_FromSocket].m_Type);
+			const char* const toName = ui::SocketTypeName(view.m_Sockets[connection.m_ToSocket].m_Type);
+
+			if (!document.Connect(connection.m_FromSocket, connection.m_ToSocket))
+			{
+				editor::LogToWorkspace(workspace, editor::LogLevel::WARN, "Connection refused: the sockets do not fit");
+
+				continue;
+			}
+
+			editor::LogToWorkspace(workspace, editor::LogLevel::INFO, "Connected %s -> %s", fromName, toName);
+		}
 	}
 
 	void ApplyNodeMove(editor::Workspace& workspace, const ui::CanvasEvents& events)

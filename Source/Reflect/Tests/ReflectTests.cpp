@@ -147,6 +147,68 @@ TEST_CASE("RegistryFinalizes")
 	CHECK(reflect::TypeOf<reflect_test::Channel>(TestRegistry()) != nullptr);
 }
 
+// A field whose members run past the end of the struct is refused at finalize, not read or written out of bounds later.
+TEST_CASE("FinalizeRefusesAFieldOutsideItsStruct")
+{
+	for (const u32 offset : { 0u, 4u })
+	{
+		reflect::Registry registry = reflect::MakeRegistry();
+		reflect::FieldInfo field = {};
+		field.m_Name = "m_Value";
+		field.m_TypeName = "i32";
+		field.m_TypeId = reflect::TypeIDOf<i32>();
+		field.m_Offset = offset;
+		field.m_ElementSize = sizeof(i32);
+		field.m_Count = 1;
+		reflect::TypeInfo type = {};
+		type.m_Name = "reflect_test::Outside";
+		type.m_Id = reflect::TypeIDFromName(type.m_Name);
+		type.m_Type = reflect::TypeCode::STRUCT;
+		type.m_Size = sizeof(i32);
+		type.m_AlignmentBytes = alignof(i32);
+		type.m_Fields = &field;
+		type.m_FieldCount = 1;
+		reflect::AddType(registry, &type);
+		std::string errors;
+		const bool isFinalized = reflect::FinalizeRegistry(registry, &errors);
+		CHECK(isFinalized == (offset == 0));
+
+		if (!isFinalized)
+		{
+			CHECK(errors.find("extend beyond the struct") != std::string::npos);
+		}
+	}
+}
+
+// Consumers divide by the element size, so a field of a zero-sized type is refused at finalize.
+TEST_CASE("FinalizeRefusesAZeroElementSize")
+{
+	reflect::Registry registry = reflect::MakeRegistry();
+	reflect::TypeInfo emptyType = {};
+	emptyType.m_Name = "reflect_test::EmptyHandWritten";
+	emptyType.m_Id = reflect::TypeIDFromName(emptyType.m_Name);
+	emptyType.m_Type = reflect::TypeCode::STRUCT;
+	emptyType.m_AlignmentBytes = 1;
+	reflect::FieldInfo field = {};
+	field.m_Name = "m_Empty";
+	field.m_TypeName = "reflect_test::EmptyHandWritten";
+	field.m_TypeId = emptyType.m_Id;
+	field.m_Count = 1;
+	reflect::TypeInfo type = {};
+	type.m_Name = "reflect_test::HoldsEmpty";
+	type.m_Id = reflect::TypeIDFromName(type.m_Name);
+	type.m_Type = reflect::TypeCode::STRUCT;
+	type.m_Size = sizeof(i32);
+	type.m_AlignmentBytes = alignof(i32);
+	type.m_Fields = &field;
+	type.m_FieldCount = 1;
+	reflect::AddType(registry, &emptyType);
+	reflect::AddType(registry, &type);
+	std::string errors;
+	CHECK(!reflect::FinalizeRegistry(registry, &errors));
+	CHECK(errors.find("element size is zero") != std::string::npos);
+}
+
 TEST_CASE("TypeNamesMatchTheCompiler")
 {
 	CHECK(reflect::TypeNameOf<reflect_test::scene::Transform>() == "reflect_test::scene::Transform");
@@ -633,6 +695,53 @@ TEST_CASE("CommandLineReportsBadInput")
 	CHECK(!parse("--t.position=1").m_IsOk); // a struct needs a field name
 	CHECK(!parse("--n.name").m_IsOk); // missing value
 	CHECK(parse("--help").m_WantsHelp);
+	// strtod would take these; a flag value is plain decimal text
+	CHECK(!parse("--t.position.x=inf").m_IsOk);
+	CHECK(!parse("--t.position.x=0x1p3").m_IsOk);
+	CHECK(!parse("--t.position.x= 1").m_IsOk);
+	CHECK(!parse("--n.precise=1e999").m_IsOk); // overflows to infinity
+	CHECK(!parse("--t.channel=3").m_IsOk); // a number of a plain enum must be a declared value
+	CHECK(!parse("--t.channel= 7").m_IsOk); // a space before the number
+	CHECK(parse("--t.channel=7").m_IsOk);
+	CHECK(transform.m_Channel == reflect_test::Channel::BLUE);
+}
+
+// A denormal result is a valid number, and a Flags enum takes a combination of bits as a number.
+TEST_CASE("CommandLineAcceptsDenormalsAndFlagsEnumNumbers")
+{
+	REQUIRE(FinalizeTestRegistry());
+	reflect_test::scene::Node node;
+	reflect_test::comment::Light light;
+	const reflect::CommandLineTarget targets[] =
+	{
+		{
+			.m_Prefix = "n",
+			.m_TypeName = "reflect_test::scene::Node",
+			.m_Object = &node,
+		},
+		{
+			.m_Prefix = "l",
+			.m_TypeName = "reflect_test::comment::Light",
+			.m_Object = &light,
+		},
+	};
+
+	auto parse = [&](const char* flag)
+	{
+		const char* argv[] = { "program", flag };
+
+		return reflect::ParseCommandLine(TestRegistry(), 2, argv, targets);
+	};
+
+	CHECK(parse("--n.precise=1e-310").m_IsOk);
+	CHECK((node.m_Precise > 0.0 && node.m_Precise < 1e-300));
+	CHECK(parse("--l.mode=3").m_IsOk); // not a declared value, but Mode is a Flags enum
+	CHECK(static_cast<u8>(light.m_Mode) == 3);
+	CHECK(!parse("--l.mode=256").m_IsOk); // does not fit u8
+	CHECK(!parse("--l.mode=-1").m_IsOk);
+	CHECK(static_cast<u8>(light.m_Mode) == 3);
+	CHECK(parse("--l.mode=on").m_IsOk);
+	CHECK(light.m_Mode == reflect_test::comment::Mode::ON);
 }
 
 TEST_CASE("CommandLineHelpListsFlagsWithRangesAndTooltips")
