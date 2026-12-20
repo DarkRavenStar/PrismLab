@@ -2597,7 +2597,7 @@ TEST_CASE("MathNodesAreSpelledInHlsl")
 	}
 }
 
-// the CPU reference (EvaluateOp, Compiler.cpp) and the HLSL helper prism_pow (HLSLBackend.cpp) must give the same
+// The CPU reference (EvaluateOp, Compiler.cpp) and the HLSL helper prism_pow (HLSLBackend.cpp) must give the same
 // value at the edges of pow: pow(0, 0), pow(0, y), pow(negative, y) and pow(x, 0).
 // The table is checked on the CPU through EvaluateOp; the generated HLSL is checked to carry the one-line helper whose
 // branches this table describes, for the scalar and each vector width (the vector ones call the scalar one per component).

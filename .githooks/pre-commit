@@ -20,7 +20,7 @@ if echo "$report" | grep -q "lower its max_uses"; then
 fi
 python -IB Tools/Format.py --staged --check || { echo "pre-commit: run python -IB Tools/Format.py --staged, re-stage, commit again"; exit 1; }
 
-# 2026-12-20, design rule: the two warnings below do not block yet; a later change turns them into failures.
+# 2026-12-20, design rule: the two warnings below do not block yet; they are meant to become failures.
 # Tools are C++: a new .py file is reported (the existing ones shrink to launchers; scripting pipelines for golden tests and setup may stay).
 new_python=$(git diff --cached --name-only --diff-filter=A -- '*.py')
 [ -n "$new_python" ] && echo "pre-commit: warning: new Python file (tools are C++, design rule): $new_python"

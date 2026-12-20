@@ -869,7 +869,7 @@ def lint_step():
     result = run_limited([sys.executable, "-I", str(ROOT / "Tools" / "CheckDocLinks.py")], cwd=ROOT)
     output += result.stdout + result.stderr
     code += result.returncode != 0
-    # O20: ruff (settings in pyproject.toml) over the Python of the repository; skipped, with a line, when ruff is not installed.
+    # ruff (settings in pyproject.toml) over the Python of the repository; skipped, with a line, when ruff is not installed.
     # no -I below: it would hide the per-user site-packages ruff is installed in
     ruff_version = run_limited([sys.executable, "-m", "ruff", "--version"], cwd=ROOT)
     if ruff_version.returncode != 0 and "No module named ruff" in ruff_version.stderr:  # only a missing module skips
