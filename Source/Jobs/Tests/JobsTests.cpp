@@ -376,6 +376,10 @@ TEST_CASE("JobsFullRingLosesNoJob")
 // may hang, and the lane must be drained (its count back to zero) when the system is idle.
 TEST_CASE("JobsOverflowLaneUnderManySubmittersLosesNothingAndDrains")
 {
+	constexpr const char* BLOCKER_JOB = "blocker";
+	constexpr const char* FOREIGN_JOB = "foreign-tiny";
+	constexpr const char* PARENT_JOB = "parent";
+	constexpr const char* CHILD_JOB = "child";
 	constexpr u32 FOREIGN_THREAD_COUNT = 4;
 	constexpr u32 JOBS_PER_FOREIGN_THREAD = 3000;
 	constexpr u32 FAN_OUT_PARENTS = 48;
@@ -399,7 +403,7 @@ TEST_CASE("JobsOverflowLaneUnderManySubmittersLosesNothingAndDrains")
 		jobs::Submit
 		(
 			system,
-			"blocker",
+			BLOCKER_JOB,
 			&blockerCounter,
 			[&]()
 			{
@@ -429,7 +433,7 @@ TEST_CASE("JobsOverflowLaneUnderManySubmittersLosesNothingAndDrains")
 					jobs::Submit
 					(
 						system,
-						"foreign-tiny",
+						FOREIGN_JOB,
 						&foreignCounter,
 						[&foreignRunCount]()
 						{
@@ -456,7 +460,7 @@ TEST_CASE("JobsOverflowLaneUnderManySubmittersLosesNothingAndDrains")
 		jobs::Submit
 		(
 			system,
-			"parent",
+			PARENT_JOB,
 			&parentCounter,
 			[&]()
 			{
@@ -467,7 +471,7 @@ TEST_CASE("JobsOverflowLaneUnderManySubmittersLosesNothingAndDrains")
 					jobs::Submit
 					(
 						system,
-						"child",
+						CHILD_JOB,
 						&children,
 						[&childRunCount]()
 						{

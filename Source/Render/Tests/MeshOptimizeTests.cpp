@@ -189,6 +189,78 @@ TEST_CASE("LodLevelsShrinkAndStayValid")
 	std::printf("\n");
 }
 
+namespace
+{
+	// The sphere of MakeMesh stored the way SciFiHelmet_1k.glb is: one vertex per triangle corner, each with a tangent
+	// of its own (in the packed vertex and in m_Tangents), so no two vertices are equal in every attribute.
+	// `indexedVertexCount` receives the vertex count of the indexed sphere.
+	render::ModelPrimitive MakeCornerSphere(u32 detail, size_t& indexedVertexCount)
+	{
+		const render::MeshGeometry indexed = render::MakeMesh(render::MeshShape::SPHERE, detail);
+		indexedVertexCount = indexed.m_Vertices.size();
+		render::ModelPrimitive primitive;
+
+		for (const u32 index : indexed.m_Indices)
+		{
+			const u32 corner = static_cast<u32>(primitive.m_Mesh.m_Vertices.size());
+			render::Vertex vertex = indexed.m_Vertices[index];
+			const f32 tangent[render::MODEL_TANGENT_FLOATS] =
+			{
+				static_cast<f32>(corner % 3) - 1.0f,
+				static_cast<f32>(corner % 5) * 0.25f,
+				1.0f,
+				corner % 2 == 0 ? 1.0f : -1.0f,
+			};
+
+			render::PackTangent(tangent, vertex.m_Tangent);
+			primitive.m_Mesh.m_Indices.push_back(corner);
+			primitive.m_Mesh.m_Vertices.push_back(vertex);
+			primitive.m_Tangents.insert(primitive.m_Tangents.end(), tangent, tangent + render::MODEL_TANGENT_FLOATS);
+		}
+
+		return primitive;
+	}
+} // namespace
+
+TEST_CASE("CornerMeshWithTangentsPerCornerGetsLevelsOfDetail")
+{
+	size_t indexedVertexCount = 0;
+	render::ModelPrimitive primitive = MakeCornerSphere(4, indexedVertexCount);
+	const size_t cornerCount = primitive.m_Mesh.m_Indices.size();
+	REQUIRE(primitive.m_Mesh.m_Vertices.size() == cornerCount);
+	REQUIRE(indexedVertexCount * 3 < cornerCount); // the indexed sphere shares its vertices
+	const std::multiset<PositionTriangle> before = TriangleSet(primitive.m_Mesh);
+	render::MeshOptimizeOptions options;
+	options.m_LodCount = 3;
+	options.m_LodTargetError = 0.2f;
+	render::OptimizePrimitive(primitive, options);
+	// the full mesh keeps every corner and triangle
+	CHECK(primitive.m_Mesh.m_Vertices.size() == cornerCount);
+	CHECK(TriangleSet(primitive.m_Mesh) == before);
+	// without the shared simplification indices every corner was its own vertex and no level was made
+	REQUIRE(!primitive.m_Lods.empty());
+	CHECK(primitive.m_Lods[0].m_IndexCount * 2 <= cornerCount); // the first level aims at half the triangles
+
+	for (const render::MeshLOD& lod : primitive.m_Lods)
+	{
+		REQUIRE(lod.m_FirstIndex + lod.m_IndexCount <= primitive.m_LodIndices.size());
+
+		for (u32 i = 0; i < lod.m_IndexCount; ++i)
+		{
+			CHECK(primitive.m_LodIndices[lod.m_FirstIndex + i] < primitive.m_Mesh.m_Vertices.size());
+		}
+	}
+
+	std::printf("corner sphere LODs: %zu indices, levels:", cornerCount);
+
+	for (const render::MeshLOD& lod : primitive.m_Lods)
+	{
+		std::printf(" %u", lod.m_IndexCount);
+	}
+
+	std::printf("\n");
+}
+
 TEST_CASE("OptimizingAgainWithoutLevelsDropsTheOldOnes")
 {
 	render::ModelPrimitive primitive = MakeShuffledSphere(4);

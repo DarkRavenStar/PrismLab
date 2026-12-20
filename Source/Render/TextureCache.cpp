@@ -301,10 +301,9 @@ namespace render
 		}
 
 		// The key hashes width x height x 4 bytes of the pixels: refuse a short buffer or an absurd size before it is read.
-		const u64 imageBytes = RGBAImageBytes(width, height);
-		const u64 availableBytes = rgba.size();
+		const bool isImageSizeValid = IsRGBAInputValid(width, height, rgba.size());
 
-		if (imageBytes == 0 || availableBytes < imageBytes)
+		if (!isImageSizeValid)
 		{
 			texture = {};
 

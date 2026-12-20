@@ -17,6 +17,8 @@
 #pragma once
 
 #include <atomic>
+#include <cstddef>
+#include <limits>
 #include <span>
 #include <vector>
 
@@ -121,6 +123,10 @@ namespace render
 	// below it the byte count of an RGBA8 image (16 GiB at 65536 x 65536) fits u64, and the mip count stays at 17 levels.
 	inline constexpr u32 MAX_COMPRESS_DIMENSION = 65536;
 
+	// The most bytes one buffer of this process can hold (a signed offset reaches it): on a 32-bit target 2 GiB, so a large image
+	// is refused instead of its size being cut short by a cast.
+	inline constexpr u64 MAX_ADDRESSABLE_BYTES = static_cast<u64>(std::numeric_limits<std::ptrdiff_t>::max());
+
 	// Bytes of a tightly packed RGBA8 image of width x height; 0 when a side is 0 or over MAX_COMPRESS_DIMENSION.
 	constexpr u64 RGBAImageBytes(u32 width, u32 height)
 	{
@@ -130,6 +136,14 @@ namespace render
 		}
 
 		return static_cast<u64>(width) * height * 4;
+	}
+
+	// True when `byteCount` bytes hold a width x height RGBA8 image that this process can address.
+	constexpr bool IsRGBAInputValid(u32 width, u32 height, u64 byteCount)
+	{
+		const u64 imageBytes = RGBAImageBytes(width, height);
+
+		return imageBytes != 0 && byteCount >= imageBytes && imageBytes <= MAX_ADDRESSABLE_BYTES;
 	}
 
 	// Mip chain + compression of every level. `rgba` holds the image: width x height x 4 bytes, no more is read. false = a size

@@ -695,7 +695,7 @@ namespace metagen
 			void ParseTaggedStruct(const Token& tag, TypeDeclaration& declaration);
 			size_t SkipLeadingAttributes(size_t begin, size_t end) const;
 			bool IsNestedTypeDefinition(size_t begin, size_t end, const TypeDeclaration& declaration);
-			bool IsAnonymousRecord(size_t typeStart, size_t end, const std::vector<Attribute>& pending) const;
+			bool IsAnonymousRecord(size_t typeStart, size_t end) const;
 			MemberStatus ClassifyMemberStart
 			(
 				size_t& typeStart,
@@ -1601,8 +1601,8 @@ namespace metagen
 		}
 
 		// True for `union { ... };` (or struct / class) with no name and no declarator and no `skip`: its members would become
-		// members of the enclosing struct, which the reflection cannot express.
-		bool HeaderParser::IsAnonymousRecord(size_t typeStart, size_t end, const std::vector<Attribute>& pending) const
+		// members of the enclosing struct, which the reflection cannot express. The caller decides what `skip` does with it.
+		bool HeaderParser::IsAnonymousRecord(size_t typeStart, size_t end) const
 		{
 			const Token& first = m_Tokens[typeStart];
 
@@ -1629,14 +1629,6 @@ namespace metagen
 			if (FindClosingBracket(brace) + 1 < end)
 			{
 				return false;
-			}
-
-			for (const Attribute& attribute : pending)
-			{
-				if (attribute.m_Key == "skip")
-				{
-					return false;
-				}
 			}
 
 			return true;
@@ -1666,8 +1658,16 @@ namespace metagen
 				}
 			}
 
-			if (IsAnonymousRecord(typeStart, end, pending))
+			if (IsAnonymousRecord(typeStart, end))
 			{
+				for (const Attribute& attribute : pending)
+				{
+					if (attribute.m_Key == "skip")
+					{
+						return MemberStatus::FINISHED; // a skipped anonymous union is the user's way to leave it out
+					}
+				}
+
 				ReportError
 				(
 					first,
@@ -1721,7 +1721,10 @@ namespace metagen
 
 			const bool isCallStart = typeStart + 1 < end && m_Tokens[typeStart + 1].Is('(');
 
-			if (head.m_Type == TokenType::IDENTIFIER && isCallStart)
+			// decltype(expr) is a type, not a macro: ReportDecltypeMember gives it its own message.
+			const bool isTypeSpecifier = head.Is("decltype") || head.Is("alignas");
+
+			if (head.m_Type == TokenType::IDENTIFIER && isCallStart && !isTypeSpecifier)
 			{
 				ReportError
 				(

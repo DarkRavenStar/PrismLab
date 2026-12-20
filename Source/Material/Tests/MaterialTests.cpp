@@ -2109,8 +2109,8 @@ TEST_CASE("ShaderDiskCacheWorksInAFolderWithANonAsciiName")
 	fs::remove_all(cache, ec);
 }
 
-// The cache folder is given as UTF-8 (ShaderServiceDesc::m_CacheDirectory). Characters outside the system code page (here Greek
-// and Han) are not in the ANSI spelling of the path, so reading the bytes as ANSI created a folder with another name.
+// The cache folder is given as UTF-8 (ShaderServiceDesc::m_CacheDirectory). Characters outside the system code page (here
+// Greek and Han) are not in the ANSI spelling of the path, so reading the bytes as ANSI created a folder with another name.
 TEST_CASE("ShaderServiceTakesTheCacheFolderAsUtf8")
 {
 	std::random_device entropy;

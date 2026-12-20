@@ -380,9 +380,10 @@ namespace render
 
 		// The size is checked against the bytes handed over, in u64: a short buffer or a size no device holds never reaches a read.
 		const u64 imageBytes = RGBAImageBytes(width, height);
-		const u64 availableBytes = rgba.size();
 
-		if (imageBytes == 0 || availableBytes < imageBytes)
+		const bool isImageSizeValid = IsRGBAInputValid(width, height, rgba.size());
+
+		if (!isImageSizeValid)
 		{
 			return false;
 		}
@@ -421,6 +422,14 @@ namespace render
 			result.m_Levels.push_back(level);
 			mipWidth = std::max(1u, mipWidth / 2);
 			mipHeight = std::max(1u, mipHeight / 2);
+		}
+
+		// The whole chain must be addressable too: a 32-bit process would cut the size of the output buffer short.
+		if (totalBytes > MAX_ADDRESSABLE_BYTES)
+		{
+			result = {};
+
+			return false;
 		}
 
 		result.m_Data.resize(static_cast<size_t>(totalBytes));

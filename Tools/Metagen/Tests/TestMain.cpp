@@ -825,8 +825,9 @@ namespace
 		CHECK_FMT
 		(
 			skipped.m_Diagnostics.empty(),
-			"skip leaves a member out silently: %zu diagnostics",
-			skipped.m_Diagnostics.size()
+			"skip leaves a member out silently: %zu diagnostics, first: %s",
+			skipped.m_Diagnostics.size(),
+			skipped.m_Diagnostics.empty() ? "none" : skipped.m_Diagnostics[0].m_Message.c_str()
 		);
 
 		CHECK_FMT

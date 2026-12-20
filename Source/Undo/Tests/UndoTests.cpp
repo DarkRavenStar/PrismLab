@@ -6,8 +6,6 @@
 
 #include <cstddef>
 #include <cstring>
-#include <memory>
-#include <new>
 #include <span>
 #include <string>
 #include <vector>
@@ -17,6 +15,7 @@
 #include "UndoTestTypes.h"
 
 #include "Core/Hash.h"
+#include "Core/VirtualMemory.h"
 #include "Reflect/Registry.h"
 #include "Undo/HistoryRows.h"
 #include "Undo/UndoFile.h"
@@ -210,6 +209,37 @@ namespace
 		const u64 checksum = core::HashBytes64(file.data(), bodyBytes);
 		std::memcpy(file.data() + bodyBytes, &checksum, sizeof(checksum));
 	}
+
+	constexpr std::size_t HALF_OF_THE_LIMIT = 0x40000000; // old and new side together make 2 GiB, and the guard doubles that
+
+	// Real, committed and never touched pages (a heap allocation would be filled by a debug runtime): a span must cover bytes
+	// that exist, and nothing reads or writes them. Released on every way out, a failed REQUIRE included.
+	struct HugeMemory
+	{
+		void* m_Bytes = nullptr;
+
+		HugeMemory()
+		{
+			m_Bytes = core::ReserveVirtualMemory(HALF_OF_THE_LIMIT);
+
+			if (m_Bytes != nullptr && !core::CommitVirtualMemory(m_Bytes, HALF_OF_THE_LIMIT))
+			{
+				core::ReleaseVirtualMemory(m_Bytes, HALF_OF_THE_LIMIT);
+				m_Bytes = nullptr;
+			}
+		}
+
+		HugeMemory(const HugeMemory&) = delete;
+		HugeMemory& operator=(const HugeMemory&) = delete;
+
+		~HugeMemory()
+		{
+			if (m_Bytes != nullptr)
+			{
+				core::ReleaseVirtualMemory(m_Bytes, HALF_OF_THE_LIMIT);
+			}
+		}
+	};
 } // namespace
 
 TEST_CASE("UndoAfterEditKeepsTheOldBranch")
@@ -2255,18 +2285,11 @@ TEST_CASE("AChangePastTheFourGigabyteLimitIsKeptButNotUndoable")
 	const u32 stepsBefore = undo::StepCount(history);
 	const u64 bytesBefore = undo::HistoryBytes(history);
 
-	constexpr std::size_t HALF_OF_THE_LIMIT = 0x40000000; // old and new side together make 2 GiB, and the guard doubles that
-	// A real, untouched allocation: the span must cover bytes that exist. The pages are never read or written.
-	const std::unique_ptr<u8[]> hugeBytes(new (std::nothrow) u8[HALF_OF_THE_LIMIT]);
+	const HugeMemory hugeMemory;
 
-	if (hugeBytes == nullptr)
-	{
-		MESSAGE("1 GiB of address space is not available; the test did not run");
-
-		return;
-	}
-
-	const std::span<const u8> huge(hugeBytes.get(), HALF_OF_THE_LIMIT);
+	// Without the memory the limit is not tested: that is a failure, not a pass.
+	REQUIRE_MESSAGE(hugeMemory.m_Bytes != nullptr, "1 GiB of committed memory is not available to this test");
+	const std::span<const u8> huge(static_cast<const u8*>(hugeMemory.m_Bytes), HALF_OF_THE_LIMIT);
 	undo::BeginStep(history, "Too large");
 	undo::ChangeDesc desc;
 	desc.m_Domain = &undo::OBJECT_FIELDS;

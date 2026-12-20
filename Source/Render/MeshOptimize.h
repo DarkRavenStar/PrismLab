@@ -91,6 +91,9 @@ namespace render
 	// Reorders the primitive's indices and vertices (the second UV stream and every other per-vertex array of the primitive
 	// follows) and builds its LOD levels, replacing any it had (none with m_LodCount 0). Appearance does not change: the
 	// triangles are the same.
+	// The levels are simplified as if corners equal in position, normal and UV were one vertex (the tangent is
+	// ignored), so a mesh stored with one vertex per triangle corner still gets levels; a level's indices point at existing
+	// vertices.
 	void OptimizePrimitive(ModelPrimitive& primitive, const MeshOptimizeOptions& options);
 
 	// OptimizePrimitive for every primitive of the model, in parallel when `jobSystem` is set.

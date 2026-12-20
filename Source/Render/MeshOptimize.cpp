@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef> // offsetof
 
 #include "meshoptimizer.h"
 
@@ -36,6 +37,54 @@ namespace
 		stream.swap(reordered);
 	}
 
+	// The indices the levels are simplified from: corners equal in position, normal, UV and second UV share one
+	// index (the first vertex that has them; meshopt_generateShadowIndexBufferMulti), the tangent is left out. Why: a file
+	// may store one vertex per triangle corner with a tangent per face (SciFiHelmet_1k.glb: 70,074 vertices, 14,085
+	// distinct without the tangent, 70,056 with it). There every corner is its own vertex, meshopt_simplify finds no edge
+	// it may collapse, and the model got no levels of detail: 5,000 copies drew 23,358 triangles each and lost the device
+	// on the Pixel 6 Pro (Mali-G78, 2026-12-20). A level is approximate anyway; its corners take the tangent of the vertex
+	// they share. The full mesh keeps its own indices.
+	// meshopt_simplify must see only the vertices these indices use (meshopt_SimplifySparse): it groups vertices by
+	// position, and the corner copies no index points at any more would count as extra attribute wedges and lock every
+	// vertex that has them. The sparse mode measures the error against the extent of the vertices in use
+	// (meshoptimizer.h); BuildLods scales it by the whole mesh's extent, which is the same or larger, so a level's error
+	// is never understated.
+	constexpr u32 SIMPLIFY_OPTIONS = meshopt_SimplifyLockBorder | meshopt_SimplifySparse;
+
+	std::vector<u32> SimplificationIndices(const render::ModelPrimitive& primitive)
+	{
+		const render::MeshGeometry& mesh = primitive.m_Mesh;
+		const size_t vertexCount = mesh.m_Vertices.size();
+		meshopt_Stream streams[2] =
+		{
+			{
+				.data = mesh.m_Vertices.data(),
+				.size = offsetof(render::Vertex, m_Tangent), // position, normal, UV
+				.stride = sizeof(render::Vertex),
+			},
+			{
+				.data = primitive.m_SecondUv.data(),
+				.size = SECOND_UV_COMPONENTS * sizeof(f32),
+				.stride = SECOND_UV_COMPONENTS * sizeof(f32),
+			},
+		};
+
+		const bool hasSecondUv = primitive.m_SecondUv.size() == vertexCount * SECOND_UV_COMPONENTS;
+		const size_t streamCount = hasSecondUv ? 2 : 1;
+		std::vector<u32> shadow(mesh.m_Indices.size());
+		meshopt_generateShadowIndexBufferMulti
+		(
+			shadow.data(),
+			mesh.m_Indices.data(),
+			mesh.m_Indices.size(),
+			vertexCount,
+			streams,
+			streamCount
+		);
+
+		return shadow;
+	}
+
 	void BuildLods(render::ModelPrimitive& primitive, const render::MeshOptimizeOptions& options)
 	{
 		const render::MeshGeometry& mesh = primitive.m_Mesh;
@@ -43,7 +92,7 @@ namespace
 		const f32* positions = mesh.m_Vertices[0].m_Position;
 		const f32 scale = meshopt_simplifyScale(positions, vertexCount, sizeof(render::Vertex));
 		const u32 levelCount = std::min(options.m_LodCount, render::MAX_MESH_LODS);
-		std::vector<u32> current = mesh.m_Indices;
+		std::vector<u32> current = SimplificationIndices(primitive); // was mesh.m_Indices
 		f32 accumulatedError = 0.0f;
 
 		for (u32 level = 0; level < levelCount; ++level)
@@ -66,7 +115,7 @@ namespace
 				sizeof(render::Vertex),
 				target,
 				options.m_LodTargetError,
-				meshopt_SimplifyLockBorder,
+				SIMPLIFY_OPTIONS, // was meshopt_SimplifyLockBorder
 				&stepError
 			);
 
