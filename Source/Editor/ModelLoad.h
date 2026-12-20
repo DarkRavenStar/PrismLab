@@ -52,6 +52,8 @@ namespace editor
 		ModelImportFunction m_Import = nullptr;
 		void* m_ImportUserData = nullptr;
 		bool m_IsImportQueued = false;
+		// The job system the last update left work pending on (null when none was): the shutdown given none waits on it.
+		jobs::JobSystem* m_QueuedOn = nullptr;
 	};
 
 	// Supersedes an in-flight request; only the latest pending request is retained. A null path becomes empty.
@@ -65,4 +67,9 @@ namespace editor
 
 	// Cancel and wait for queued work before releasing the load or its job system.
 	void ShutdownModelLoad(ModelLoad& load, jobs::JobSystem& system);
+
+	// The same, for a caller that has no job system at hand (the exit path): waits on the system the load has jobs pending on,
+	// so a job never outlives the load it points at. A load with no job pending has nothing to wait for and never touches the
+	// system, which may be gone by then.
+	void ShutdownModelLoad(ModelLoad& load);
 } // namespace editor

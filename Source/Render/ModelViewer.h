@@ -86,6 +86,18 @@ namespace render
 		f32 m_BackgroundPeak = 0.0f;
 	};
 
+	// The range ViewerRender and HashViewerPicture accept for the fields of ViewerCamera that the fit maths divides by
+	// or looks along (ClampViewerCamera): a field of view of 0 would put the eye at infinity, a distance scale of 0 or less
+	// inside or behind the model, and a pitch of +-pi/2 makes the view direction parallel to the up axis.
+	inline constexpr f32 VIEWER_ACCEPTED_MIN_FIELD_OF_VIEW = 0.05f; // radians, about 2.9 degrees
+	inline constexpr f32 VIEWER_ACCEPTED_MAX_FIELD_OF_VIEW = 3.0f; // radians, under pi
+	inline constexpr f32 VIEWER_ACCEPTED_MIN_DISTANCE_SCALE = 0.01f;
+	inline constexpr f32 VIEWER_ACCEPTED_MAX_DISTANCE_SCALE = 1000.0f;
+
+	// `view` with field of view, distance scale and pitch (CAMERA_ELEVATION_LIMIT) moved into their ranges; a value that
+	// is not a number takes the default of ViewerCamera. ViewerRender and HashViewerPicture apply it themselves. Pure.
+	[[nodiscard]] ViewerCamera ClampViewerCamera(const ViewerCamera& view);
+
 	// One simplified level of a primitive in the viewer's index buffer (MeshOptimize.h builds them at import).
 	struct ViewerLODRange
 	{
@@ -231,6 +243,7 @@ namespace render
 		u32 m_SpecularMipCount = 1;
 		// Material graph (ViewerSetGraphMaterial): the generated surface lit by the same image based lighting.
 		std::string m_ShaderDirectory;
+		std::string m_PBRLightingText; // PBRLighting.hlsli of m_ShaderDirectory, read by the first ViewerSetGraphMaterial
 		// The submits of the graph material: state, error and parameter block (MaterialCompile.h).
 		MaterialCompile m_GraphCompile;
 		bool m_UsesGraphMaterial = false;
@@ -282,7 +295,7 @@ namespace render
 	);
 
 	// Replaces the world matrix (and normal rows) of draw i, which is ModelAsset::m_Instances[i] of the model last set, and hides the
-	// draws whose `shown` byte is 0. Shorter spans leave the remaining draws as they are. Cheap: no GPU work, the next ViewerRender uses them.
+	// draws whose `shown` byte is 0. A draw past the end of a shorter `shown` (or of an empty one) is shown again. Cheap: no GPU work, the next ViewerRender uses them.
 	// The editor scene (Source/Scene, ExportInstanceWorlds) feeds this.
 	void ViewerSetInstanceTransforms(ModelViewer& viewer, std::span<const core::Affine> worlds, std::span<const u8> shown);
 

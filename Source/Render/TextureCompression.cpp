@@ -163,8 +163,8 @@ namespace
 		u8* destination
 	)
 	{
-		const u32 blockRows = (mip.m_Height + render::BLOCK_DIMENSION - 1) / render::BLOCK_DIMENSION;
-		const u32 blocksPerRow = (mip.m_Width + render::BLOCK_DIMENSION - 1) / render::BLOCK_DIMENSION;
+		const u32 blockRows = (mip.m_Height + render::TEXTURE_BLOCK_DIMENSION - 1) / render::TEXTURE_BLOCK_DIMENSION;
+		const u32 blocksPerRow = (mip.m_Width + render::TEXTURE_BLOCK_DIMENSION - 1) / render::TEXTURE_BLOCK_DIMENSION;
 		const size_t rowBytes = static_cast<size_t>(blocksPerRow) * render::GetTextureFormatInfo(format).m_BytesPerBlock;
 		std::atomic<bool> allSucceeded{ true };
 		const auto encodeRows = [&](u32 begin, u32 end, u32 chunk)
@@ -223,8 +223,8 @@ namespace render
 
 	bool CanBlockCompress(u32 width, u32 height)
 	{
-		return width >= BLOCK_DIMENSION && height >= BLOCK_DIMENSION && width % BLOCK_DIMENSION == 0 &&
-			height % BLOCK_DIMENSION == 0;
+		return width >= TEXTURE_BLOCK_DIMENSION && height >= TEXTURE_BLOCK_DIMENSION && width % TEXTURE_BLOCK_DIMENSION == 0 &&
+			height % TEXTURE_BLOCK_DIMENSION == 0;
 	}
 
 	TextureFormat ChooseTextureFormat(const TextureCodecSupport& support, TextureRole role, bool isSrgb, u32 width, u32 height)
@@ -248,7 +248,7 @@ namespace render
 					return TextureFormat::BC5;
 				}
 
-				if (support.m_Astc4x4)
+				if (support.m_HasASTC4x4)
 				{
 					return astc;
 				}
@@ -260,7 +260,7 @@ namespace render
 					return TextureFormat::BC4;
 				}
 
-				if (support.m_Astc4x4)
+				if (support.m_HasASTC4x4)
 				{
 					return astc;
 				}
@@ -273,7 +273,7 @@ namespace render
 					return bc7;
 				}
 
-				return support.m_Astc4x4 ? astc : rgba8;
+				return support.m_HasASTC4x4 ? astc : rgba8;
 		}
 
 		return rgba8;

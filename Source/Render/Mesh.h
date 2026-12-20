@@ -45,7 +45,10 @@ namespace render
 		PLANE,
 	};
 
-	inline constexpr u32 COUNT = 5;
+	inline constexpr u32 MESH_SHAPE_COUNT = 5;
+
+	// The count follows the last enumerator.
+	static_assert(MESH_SHAPE_COUNT == static_cast<u32>(MeshShape::PLANE) + 1);
 
 	// Unit-sized shapes centred on the origin: cube edge 1, sphere / cylinder diameter 1, torus outer diameter 1,
 	// plane 1 x 1 in XZ facing +Y. `detail` multiplies the tessellation (1 = default).

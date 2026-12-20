@@ -229,17 +229,28 @@ namespace
 		render::MaterialRecord m_Material;
 	};
 
-	render::MeshShape ParseShape(const std::string& name)
+	// True when `name` is a shape name; `shape` is then that shape.
+	bool FindShape(const std::string& name, render::MeshShape& shape)
 	{
-		for (u32 i = 0; i < render::COUNT; ++i)
+		for (u32 i = 0; i < render::MESH_SHAPE_COUNT; ++i)
 		{
 			if (name == render::MeshShapeName(static_cast<render::MeshShape>(i)))
 			{
-				return static_cast<render::MeshShape>(i);
+				shape = static_cast<render::MeshShape>(i);
+
+				return true;
 			}
 		}
 
-		return render::MeshShape::SPHERE;
+		return false;
+	}
+
+	render::MeshShape ParseShape(const std::string& name)
+	{
+		render::MeshShape shape = render::MeshShape::SPHERE;
+		FindShape(name, shape); // an unknown name was refused when the option was read (--shape)
+
+		return shape;
 	}
 
 	// A whole number from 0 to `maximum` (no sign, no trailing text). False for anything else, which leaves `count`.
@@ -524,6 +535,12 @@ namespace
 		else if (arg == "--shape")
 		{
 			options.m_Shape = value;
+			render::MeshShape shape = render::MeshShape::SPHERE;
+
+			if (!FindShape(options.m_Shape, shape))
+			{
+				ReportBadValue(options, arg, value, "cube, sphere, torus, cylinder or plane");
+			}
 		}
 		else
 		{
@@ -648,7 +665,11 @@ namespace
 	{
 		if (arg == "--bloom")
 		{
-			options.m_IsBloomEnabled = std::strcmp(value, "off") != 0;
+			// on|off only, like --cull and --occlusion: another text is a usage error, not "on"
+			if (!ParseOnOff(value, options.m_IsBloomEnabled))
+			{
+				ReportBadValue(options, arg, value, "on or off");
+			}
 		}
 		else if (arg == "--hdr-format")
 		{
@@ -676,7 +697,10 @@ namespace
 		}
 		else if (arg == "--shadow")
 		{
-			options.m_IsShadowEnabled = std::strcmp(value, "off") != 0;
+			if (!ParseOnOff(value, options.m_IsShadowEnabled))
+			{
+				ReportBadValue(options, arg, value, "on or off");
+			}
 		}
 		else if (arg == "--sun-scale")
 		{
@@ -684,7 +708,10 @@ namespace
 		}
 		else if (arg == "--tangents")
 		{
-			options.m_AreTangentsGenerated = std::strcmp(value, "off") != 0;
+			if (!ParseOnOff(value, options.m_AreTangentsGenerated))
+			{
+				ReportBadValue(options, arg, value, "on or off");
+			}
 		}
 		else if (arg == "--yaw")
 		{
@@ -1126,13 +1153,9 @@ namespace
 
 		if (!g_ActualDirectory.empty())
 		{
-			const std::string goldenName = goldenPath;
-			const size_t nameStart =
-				goldenName.find_last_of("/\\") == std::string::npos
-				? 0
-				: goldenName.find_last_of("/\\") + 1;
-			const std::string actualPath = g_ActualDirectory + "/" +
-				goldenName.substr(nameStart, goldenName.size() - nameStart - 4) + "." + backend + ".png";
+			// the name without its folder and whatever extension it has (none, or not four characters, included)
+			const std::string goldenStem = std::filesystem::path(goldenPath).stem().string();
+			const std::string actualPath = g_ActualDirectory + "/" + goldenStem + "." + backend + ".png";
 			render::gputest::SavePNG(actualPath.c_str(), image, size, size);
 			std::printf("rendered image saved to %s\n", actualPath.c_str());
 		}
@@ -1231,6 +1254,8 @@ namespace
 	constexpr u32 STUDIO_CUBE_SIZE = 256;
 	constexpr u32 GOLDEN_CUBE_SIZE = 128; // what the golden runs have always used
 	constexpr u32 SKY_CUBE_SIZE = 256;
+	// Most specular mip levels a showcase bake of --ibl-size gets (a 2048 texel face has 12).
+	constexpr u32 MAX_SHOWCASE_SPECULAR_MIPS = 12;
 
 	// The environment named on the command line as an equirectangular source cube: "sky", "studio" (Assets/studio.exr, the sky when
 	// the file is not found) or a Radiance .hdr / OpenEXR file.
@@ -1302,7 +1327,7 @@ namespace
 			desc.m_SpecularSize = iblSize;
 			desc.m_SpecularMipCount = 1;
 
-			while ((iblSize >> desc.m_SpecularMipCount) >= 1 && desc.m_SpecularMipCount < 12)
+			while ((iblSize >> desc.m_SpecularMipCount) >= 1 && desc.m_SpecularMipCount < MAX_SHOWCASE_SPECULAR_MIPS)
 			{
 				++desc.m_SpecularMipCount;
 			}
@@ -1320,6 +1345,15 @@ namespace
 			{
 				ibl.m_BackgroundSize = backdrop.m_Size;
 				ibl.m_Background = std::move(backdrop.m_Rgba);
+			}
+			else
+			{
+				// the viewer then draws the lighting cube as the backdrop: say so instead of failing silently
+				std::printf
+				(
+					"environment %s: the backdrop did not load; the lighting cube is the backdrop\n",
+					described.c_str()
+				);
 			}
 		}
 
@@ -1346,6 +1380,8 @@ namespace
 	{
 		// illuminance of about 6 lux at one radius
 		constexpr f32 POINT_LIGHT_CANDELA_PER_SQUARE_RADIUS = 6.0f;
+		// a spot light is this many times the point light's candela, its cone is narrow
+		constexpr f32 SPOT_CANDELA_FACTOR = 3.0f;
 		constexpr f32 SPOT_INNER_CONE = 0.25f;
 		constexpr f32 SPOT_OUTER_CONE = 0.45f;
 		const render::SkyDesc sky;
@@ -1407,7 +1443,7 @@ namespace
 					(
 						position,
 						direction,
-						POINT_LIGHT_CANDELA_PER_SQUARE_RADIUS * radius * radius * 3.0f,
+						POINT_LIGHT_CANDELA_PER_SQUARE_RADIUS * radius * radius * SPOT_CANDELA_FACTOR,
 						SPOT_INNER_CONE,
 						SPOT_OUTER_CONE
 					)
@@ -1432,8 +1468,6 @@ namespace
 		render::FrameStats m_FrameDataStats;
 	};
 
-	// The benchmark's frames: the camera orbits from the --yaw it starts at. With --screenshot one more frame, outside the
-	// measurement, is read back into `rgba`.
 	// One full turn of the camera around the model, `options.m_FrameCount` frames, each saved as <directory>/frame_<n>.png. The orbit
 	// starts at the view's own yaw, so the last frame stops one step short of the first: the clip loops without a repeated picture.
 	bool RenderViewerTurntable(
@@ -1445,6 +1479,20 @@ namespace
 	{
 		std::error_code error;
 		std::filesystem::create_directories(options.m_TurntableDirectory, error);
+
+		if (error) // say why (a file in the way, no permission) instead of "frame 0 failed"
+		{
+			std::fprintf
+			(
+				stderr,
+				"prismlab_render: cannot create %s: %s\n",
+				options.m_TurntableDirectory,
+				error.message().c_str()
+			);
+
+			return false;
+		}
+
 		const f32 startYaw = view.m_Yaw;
 
 		for (u32 frame = 0; frame < options.m_FrameCount; ++frame)
@@ -1475,6 +1523,8 @@ namespace
 		return true;
 	}
 
+	// The benchmark's frames: the camera orbits from the --yaw it starts at. With --screenshot one more frame,
+	// outside the measurement, is read back into `rgba`.
 	bool RenderViewerBenchFrames(
 		const FormatOptions& options,
 		render::ModelViewer& viewer,
@@ -1814,11 +1864,30 @@ namespace
 		return render::gputest::SavePNG(options.m_ScreenshotPath, rgba, options.m_Size, options.m_Size) ? 0 : 1;
 	}
 
+	// The options of a golden run: the user's own, except every setting that changes the picture, which goes back to its
+	// default, so a stray --exposure or --lods cannot make the render differ from the stored picture. The backend, the shader
+	// and environment folders and the golden paths stay as given; each golden run then sets its own view and lighting.
+	FormatOptions MakeGoldenOptions(const FormatOptions& options)
+	{
+		const FormatOptions defaults;
+		FormatOptions golden = options;
+		golden.m_Exposure = defaults.m_Exposure;
+		golden.m_DistanceScale = defaults.m_DistanceScale;
+		golden.m_BackgroundPeak = defaults.m_BackgroundPeak;
+		golden.m_EnvironmentYaw = defaults.m_EnvironmentYaw;
+		golden.m_LodCount = defaults.m_LodCount;
+		golden.m_AreTangentsGenerated = defaults.m_AreTangentsGenerated;
+		golden.m_BloomIntensity = defaults.m_BloomIntensity;
+		golden.m_HdrFormat = defaults.m_HdrFormat;
+
+		return golden;
+	}
+
 	int RunViewerGolden(const FormatOptions& options)
 	{
 		std::vector<u8> rgba;
 		std::string backend;
-		FormatOptions goldenOptions = options;
+		FormatOptions goldenOptions = MakeGoldenOptions(options);
 		goldenOptions.m_Yaw = 0.0f;
 		goldenOptions.m_Pitch = 0.0f;
 
@@ -1835,7 +1904,7 @@ namespace
 	{
 		std::vector<u8> rgba;
 		std::string backend;
-		FormatOptions goldenOptions = options;
+		FormatOptions goldenOptions = MakeGoldenOptions(options);
 		goldenOptions.m_Yaw = 0.0f;
 		goldenOptions.m_Pitch = 0.0f;
 		goldenOptions.m_IsBloomEnabled = true;
@@ -1941,7 +2010,7 @@ namespace
 	{
 		std::vector<u8> rgba;
 		std::string backend;
-		FormatOptions goldenOptions = options;
+		FormatOptions goldenOptions = MakeGoldenOptions(options);
 		goldenOptions.m_Yaw = LIGHTS_GOLDEN_YAW;
 		goldenOptions.m_Pitch = LIGHTS_GOLDEN_PITCH;
 		goldenOptions.m_Light = "sun";
@@ -1982,7 +2051,7 @@ namespace
 	{
 		std::vector<u8> rgba;
 		std::string backend;
-		FormatOptions goldenOptions = options;
+		FormatOptions goldenOptions = MakeGoldenOptions(options);
 		goldenOptions.m_Yaw = yaw;
 		goldenOptions.m_Pitch = pitch;
 		goldenOptions.m_Light = light;
@@ -2005,7 +2074,7 @@ namespace
 
 	int RunViewerNormalMapGolden(const FormatOptions& options)
 	{
-		FormatOptions goldenOptions = options;
+		FormatOptions goldenOptions = MakeGoldenOptions(options);
 		goldenOptions.m_Yaw = 0.4f;
 		goldenOptions.m_Pitch = 0.3f;
 		goldenOptions.m_Light = "sun";
@@ -2073,8 +2142,15 @@ namespace
 		}
 
 		std::sort(values.begin(), values.end());
+		const size_t middle = values.size() / 2;
 
-		return values[values.size() / 2];
+		// an even count has two middle values: their mean, not the upper one
+		if (values.size() % 2 == 0)
+		{
+			return 0.5f * (values[middle - 1] + values[middle]);
+		}
+
+		return values[middle];
 	}
 
 	// Nearest-rank 95th percentile: 95 of 100 values are at or below it.

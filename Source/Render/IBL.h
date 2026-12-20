@@ -108,7 +108,8 @@ namespace render
 
 	// Looks for a studio environment file in `startDirectory` (the current directory when null) and its parents, so a program
 	// started from the repository, from a build folder inside it or from next to the assets finds it. The first path of
-	// STUDIO_ENVIRONMENT_PATHS that exists in the nearest directory wins. False when no parent has one.
+	// STUDIO_ENVIRONMENT_PATHS that exists in the nearest directory wins. False when no parent has one. The walk goes up
+	// to the root of the drive, so a file with such a relative path in an unrelated parent folder is picked up too.
 	bool FindStudioEnvironment(std::string& path, const char* startDirectory = nullptr);
 
 	// Reads a Radiance .hdr or an OpenEXR file (either is recognised by its bytes) as an equirectangular image and converts it to a
@@ -177,4 +178,7 @@ namespace render
 	u64 SpecularMipOffset(const BakedIBL& ibl, u32 mip);
 
 	u32 SpecularMipSize(const BakedIBL& ibl, u32 mip);
+
+	// True when the specular mips and the BRDF table have exactly the sizes their dimensions imply (what the uploads read).
+	bool IsValidBakedIBL(const BakedIBL& ibl);
 } // namespace render

@@ -188,10 +188,7 @@ namespace render
 
 		if (isKnownToFail)
 		{
-			if (compile.m_Error != compile.m_BuildError)
-			{
-				compile.m_Error = compile.m_BuildError;
-			}
+			compile.m_Error = compile.m_BuildError;
 
 			compile.m_State = MaterialProgramState::FAILED;
 

@@ -465,7 +465,7 @@ Each instance takes the coarsest level whose error, projected to the screen, sta
 A limit of 0 means always the full mesh.
 The CPU path chooses the level in `SelectInstanceLOD`, with the limit `Renderer::m_CpuLodMaxErrorPixels`.
 The GPU path chooses it in the count kernel (`SelectLevel` in `Shaders/Cull.hlsl`), with the limit `m_GpuCuller.m_LodMaxErrorPixels`.
-Both default to `GPU_LOD_MAX_ERROR_PIXELS` (1 pixel), and the editor scales both with its thermal policy.
+Both default to `LOD_MAX_ERROR_PIXELS` (1 pixel), and the editor scales both with its thermal policy.
 On the GPU every mesh slot has one bucket and one indirect draw per level (`GPUCullBucketCount`).
 
 ## Back-face culling
@@ -999,7 +999,7 @@ Test: `RunViewerGraph` in `prismlab_render_material_gpu_tests` (every backend).
 GPU details: `TextureType::TEXTURE_CUBE`, mip levels and sampled-only textures are in `Device.h`.
 `UploadToTextureLevel` uploads one face of one mip.
 
-### Uploads and buffer growth ([TextureFormatInfo.h](../../Source/Render/TextureFormatInfo.h), [BufferGrowth.h](../../Source/Core/BufferGrowth.h), [GrowBuffer](../../Source/Render/BufferGrowth.h))
+### Uploads and buffer growth ([TextureUploadRegions.h](../../Source/Render/TextureUploadRegions.h), [BufferGrowth.h](../../Source/Core/BufferGrowth.h), [GrowBuffer](../../Source/Render/BufferGrowth.h))
 
 Every upload goes through a CPU-visible ring of `UPLOAD_RING_BYTES` (32 MiB):
 one per device on SDL GPU, one per frame slot on native Vulkan.
@@ -1292,7 +1292,7 @@ flowchart LR
 ```
 
 The choice is made in one place, `ChooseTextureFormat` ([TextureCompression.cpp](../../Source/Render/TextureCompression.cpp#L230)): an image whose size is not a multiple of 4 is RGBA8; a normal map takes BC5, else ASTC, else BC7, else RGBA8; a single-channel map takes BC4, else ASTC, else BC7, else RGBA8; colour and data images take BC7, else ASTC, else RGBA8.
-The block size is fixed at 4x4 texels for every codec here (`BLOCK_DIMENSION`), so BC7 and ASTC 4x4 are 8 bits per texel against 32 for RGBA8, and BC4 is 4.
+The block size is fixed at 4x4 texels for every codec here (`TEXTURE_BLOCK_DIMENSION`), so BC7 and ASTC 4x4 are 8 bits per texel against 32 for RGBA8, and BC4 is 4.
 That is a quarter of the memory of RGBA8 for BC7 and ASTC 4x4, and an eighth for BC4.
 Compression time is paid once per image and settings, because the cache is keyed on both; no encode time per format is recorded in [Benchmarks/Render.md](../Benchmarks/Render.md).
 
@@ -1440,7 +1440,7 @@ the source layout, the tests and what each proves, the limits and the planned wo
   What it proves: [Tests/ViewerDrawListAllocationTests.cpp](../../Source/Render/Tests/ViewerDrawListAllocationTests.cpp): the model viewer's draw lists ([ViewerDrawLists.h](../../Source/Render/ViewerDrawLists.h)) sort opaque draws front to back (single-sided before double-sided) and blended draws back to front, with ties in model order; a repeated frame takes nothing from the global heap.
   Where: host-free, every compiler.
 - `prismlab_render_tests` (pending slots).
-  What it proves: [Tests/PendingSlotsTests.cpp](../../Source/Render/Tests/PendingSlotsTests.cpp): the list of textures that await their first layout ([PendingSlots.h](../../Source/Core/PendingSlots.h)) stays ascending with each slot once, removed slots leave no rows, and it keeps its reserved storage.
+  What it proves: [Tests/PendingSlotsTests.cpp](../../Source/Core/Tests/PendingSlotsTests.cpp): the list of textures that await their first layout ([PendingSlots.h](../../Source/Core/PendingSlots.h)) stays ascending with each slot once, removed slots leave no rows, and it keeps its reserved storage.
   Where: host-free, every compiler.
 - `prismlab_render_tests` (descriptor-set cache).
   What it proves: [Tests/DescriptorSetCacheTests.cpp](../../Source/Render/Tests/DescriptorSetCacheTests.cpp): the table ([DescriptorSetCache.h](../../Source/Render/DescriptorSetCache.h)) stays at its capacity over 10,000 distinct sets without new storage, gives up the set unused longest but none of the open frame, tells layouts and resource counts apart, agrees with a plain list through adds and removals, drops every set of the destroyed resources in one sweep so none is found again, and asks for a sweep when its list of them is full.

@@ -5,17 +5,19 @@
 //
 // What SDL GPU can express here, and what it cannot (details in Docs/Benchmarks/Render.md, "GPU-driven tier"):
 //   * compute pipelines, read-write storage buffers, 32-bit atomics: yes (all four kernels);
-//   * indirect indexed draws, several per call (`draw_count` consecutive commands): yes, but the STRING_COUNT comes from the CPU
+//   * indirect indexed draws, several per call (`draw_count` consecutive commands): yes, but the draw count comes from the CPU
 //     (no count buffer): a mesh nobody sees is a draw with 0 instances, so the draw count is the number of mesh slots;
 //   * a non-zero `first_instance` in the indirect command: used to point each draw at its bucket of the visible list; needs
 //     drawIndirectFirstInstance on Vulkan (universal on desktop, not on every mobile driver);
 //   * draw ID, mesh shaders, per-draw push constants, bindless descriptor tables, GPU timestamps: no. Those need the native
-//     native Vulkan backend (descriptor-indexed bindless, vkCmdDrawIndexedIndirectCount, timestamp queries).
+//     Vulkan backend (descriptor-indexed bindless, vkCmdDrawIndexedIndirectCount, timestamp queries).
 //   * the order inside a mesh bucket is not deterministic (atomics), and the CPU sort by material and depth is lost.
 //
 // Hi-Z occlusion (two phases, see Shaders/Cull.hlsl and Occlusion.h): phase 1 culls with the frustum and draws what was drawn last
-// frame (the visibility history), the depth that drew is reduced to a pyramid (one compute pass per level), phase 2 tests the other
-// instances against that pyramid and draws what turns out visible, and a last kernel stores the history for the next frame.
+// frame (the visibility history), the depth that drew is reduced to a pyramid
+// (up to HIZ_LEVELS_PER_PASS levels per compute pass,
+// Shaders/Hiz.hlsl; 11 levels are 3 passes), phase 2 tests the other instances against that pyramid and draws what turns out
+// visible, and a last kernel stores the history for the next frame.
 // The passes are recorded by the renderer as frame graph compute passes (Renderer.cpp); the Record* functions below are the bodies.
 
 #pragma once
@@ -25,6 +27,7 @@
 
 #include "Cull.h"
 #include "Device.h"
+#include "MeshOptimize.h"
 #include "Occlusion.h"
 #include "RenderTables.h"
 
@@ -38,8 +41,6 @@ namespace render
 	inline constexpr u32 MAX_CULL_ROWS = 65535u * CULL_THREADS_PER_GROUP;
 	// threads of the one CSOffsets group (the prefix scan over the buckets)
 	inline constexpr u32 CULL_OFFSETS_THREADS = 256;
-	// a level is used while its simplification error stays under this many pixels (the same limit as MeshOptimize.h)
-	inline constexpr f32 GPU_LOD_MAX_ERROR_PIXELS = 1.0f;
 	inline constexpr u32 CULL_KERNEL_COUNT = 5; // reset, count, offsets, scatter, history
 	// the first four run per phase, the history kernel once after phase 2
 	inline constexpr u32 CULL_PHASE_KERNEL_COUNT = 4;
@@ -143,7 +144,8 @@ namespace render
 		// counts and offsets per mesh slot, then the extra words (CULL_STATE_TOTAL ...)
 		BufferHandle m_State;
 		BufferHandle m_VisibleRows; // visible instance rows, grouped per mesh
-		BufferHandle m_DrawArguments; // one SDL_GPUIndexedIndirectDrawCommand per bucket
+		// one indexed indirect draw command per bucket (layout of VkDrawIndexedIndirectCommand)
+		BufferHandle m_DrawArguments;
 	};
 
 	// The depth pyramid the occlusion test reads (the levels are the frame graph's transient textures of this frame).
@@ -186,7 +188,7 @@ namespace render
 		// The view the level of detail is chosen for: the target height in pixels (set by the renderer each frame) and the largest
 		// error in pixels a simplified level may show (0 = always the full mesh).
 		u32 m_ViewportHeight = 1080;
-		f32 m_LodMaxErrorPixels = GPU_LOD_MAX_ERROR_PIXELS;
+		f32 m_LodMaxErrorPixels = LOD_MAX_ERROR_PIXELS; // one constant, MeshOptimize.h
 		std::vector<MeshRecordGPU> m_MeshStaging;
 		u32 m_MeshVersion = 0xffffffffu;
 		// MeshTable::m_TableId the mesh records were packed from (0 = none yet)

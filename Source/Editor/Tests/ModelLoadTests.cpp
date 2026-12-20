@@ -84,6 +84,45 @@ TEST_CASE("model load update does not wait for a held import")
 	CHECK(!gate.m_HasTimedOut.load(std::memory_order_acquire));
 }
 
+// The exit path of the model viewer passes no job system; the load must still wait for its jobs before it is freed.
+TEST_CASE("model load shutdown without a job system waits for the system it queued on")
+{
+	jobs::JobSystem system(2);
+	ImportGate gate;
+	editor::ModelLoad load;
+	load.m_Import = GatedImport;
+	load.m_ImportUserData = &gate;
+	editor::RequestModelLoad(load, "held.gltf", {});
+	editor::UpdateModelLoad(load, system);
+	WaitForImportStart(gate);
+	gate.m_IsOpen.store(true, std::memory_order_release);
+	editor::ShutdownModelLoad(load);
+	CHECK(gate.m_HasFinished.load(std::memory_order_acquire));
+	CHECK(jobs::IsCounterDone(load.m_Counter));
+	CHECK(load.m_Stage == editor::ModelLoadStage::IDLE);
+}
+
+// A finished load keeps no reference to the system it ran on: the system may be gone when the load is shut down.
+TEST_CASE("model load shutdown without a job system never touches a system that is gone")
+{
+	editor::ModelLoad load;
+	ImportGate gate;
+	gate.m_IsOpen.store(true, std::memory_order_release);
+	load.m_Import = GatedImport;
+	load.m_ImportUserData = &gate;
+
+	{
+		jobs::JobSystem system(2);
+		editor::RequestModelLoad(load, "done.gltf", {});
+		UpdateUntilTerminal(load, system);
+		CHECK(load.m_Stage == editor::ModelLoadStage::READY);
+		CHECK(load.m_QueuedOn == nullptr);
+	}
+
+	editor::ShutdownModelLoad(load);
+	CHECK(load.m_Stage == editor::ModelLoadStage::IDLE);
+}
+
 TEST_CASE("a newer model load request replaces a held import")
 {
 	jobs::JobSystem system(2);

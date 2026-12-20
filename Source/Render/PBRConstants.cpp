@@ -11,13 +11,13 @@ namespace
 	{
 		u32 features = 0;
 
-		if (material.m_NormalTexture.m_Image != render::NO_INDEX)
+		if (material.m_NormalTexture.m_Image != render::NO_MODEL_INDEX)
 		{
 			features |= render::PBR_FEATURE_NORMAL_MAP;
 		}
 
-		if (material.m_SpecularTexture.m_Image != render::NO_INDEX ||
-			material.m_SpecularColorTexture.m_Image != render::NO_INDEX)
+		if (material.m_SpecularTexture.m_Image != render::NO_MODEL_INDEX ||
+			material.m_SpecularColorTexture.m_Image != render::NO_MODEL_INDEX)
 		{
 			features |= render::PBR_FEATURE_SPECULAR;
 		}
@@ -26,7 +26,7 @@ namespace
 		{
 			features |= render::PBR_FEATURE_CLEARCOAT;
 
-			if (material.m_ClearcoatNormalTexture.m_Image != render::NO_INDEX)
+			if (material.m_ClearcoatNormalTexture.m_Image != render::NO_MODEL_INDEX)
 			{
 				features |= render::PBR_FEATURE_CLEARCOAT_NORMAL;
 			}
@@ -35,7 +35,7 @@ namespace
 		if (material.m_TransmissionFactor > 0.0f)
 		{
 			features |= render::PBR_FEATURE_TRANSMISSION;
-			const bool hasImage = material.m_TransmissionTexture.m_Image != render::NO_INDEX;
+			const bool hasImage = material.m_TransmissionTexture.m_Image != render::NO_MODEL_INDEX;
 
 			if (hasImage && material.m_IsTransmissionInTexture)
 			{
@@ -53,7 +53,7 @@ namespace
 		if (sheen[0] > 0.0f || sheen[1] > 0.0f || sheen[2] > 0.0f)
 		{
 			features |= render::PBR_FEATURE_SHEEN;
-			const bool hasImage = material.m_SheenTexture.m_Image != render::NO_INDEX;
+			const bool hasImage = material.m_SheenTexture.m_Image != render::NO_MODEL_INDEX;
 
 			if (hasImage && material.m_IsSheenColorInTexture)
 			{

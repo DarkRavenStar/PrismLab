@@ -541,10 +541,10 @@ namespace render
 
 		const u32 planePrimitive = static_cast<u32>(model.m_Primitives.size());
 		model.m_Primitives.push_back({ .m_Mesh = MakeMesh(MeshShape::PLANE),
-			.m_Material = NO_INDEX });
+			.m_Material = NO_MODEL_INDEX });
 
 		const u32 cubePrimitive = static_cast<u32>(model.m_Primitives.size());
-		model.m_Primitives.push_back({ .m_Mesh = MakeMesh(MeshShape::CUBE), .m_Material = NO_INDEX });
+		model.m_Primitives.push_back({ .m_Mesh = MakeMesh(MeshShape::CUBE), .m_Material = NO_MODEL_INDEX });
 
 		render::ModelMaterial ground;
 		ground.m_Name = "ground";
@@ -606,7 +606,7 @@ namespace render
 		render::ModelAsset model;
 		model.m_Name = "material grid";
 		model.m_Primitives.push_back({ .m_Mesh = MakeMesh(MeshShape::SPHERE, 2),
-			.m_Material = NO_INDEX });
+			.m_Material = NO_MODEL_INDEX });
 
 		for (u32 row = 0; row < rows; ++row)
 		{
@@ -651,12 +651,12 @@ namespace render
 	static void AddShapePrimitives(render::ModelAsset& model, u32 sphereDetail)
 	{
 		model.m_Primitives.push_back({ .m_Mesh = MakeMesh(MeshShape::SPHERE, sphereDetail),
-			.m_Material = NO_INDEX });
+			.m_Material = NO_MODEL_INDEX });
 
 		model.m_Primitives.push_back({ .m_Mesh = MakeMesh(MeshShape::PLANE),
-			.m_Material = NO_INDEX });
+			.m_Material = NO_MODEL_INDEX });
 
-		model.m_Primitives.push_back({ .m_Mesh = MakeMesh(MeshShape::CUBE), .m_Material = NO_INDEX });
+		model.m_Primitives.push_back({ .m_Mesh = MakeMesh(MeshShape::CUBE), .m_Material = NO_MODEL_INDEX });
 	}
 
 	// A double-sided rough ground plane at `height`, `size` wide.
@@ -1145,7 +1145,7 @@ namespace render
 		render::ModelAsset model;
 		model.m_Name = "clearcoat and texture transform";
 		model.m_Primitives.push_back({ .m_Mesh = MakeMesh(MeshShape::SPHERE, 2),
-			.m_Material = NO_INDEX });
+			.m_Material = NO_MODEL_INDEX });
 
 		// The sphere that reads UV set 1: the same mesh with the UVs turned a quarter (v, 1 - u), so the marker corner moves.
 		ModelPrimitive turned = model.m_Primitives[0];

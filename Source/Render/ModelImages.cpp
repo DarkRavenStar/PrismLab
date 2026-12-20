@@ -4,6 +4,7 @@
 
 #include "TextureUpload.h"
 
+#include "Core/Assert.h"
 #include "Core/Log.h"
 
 namespace render
@@ -35,14 +36,23 @@ namespace render
 		}
 
 		const ImageMipChain& chain = prepared.m_MipChain;
+		// The levels above the device's texture size limit are left out (see TopLevelsToDrop).
+		const u32 dropped = TopLevelsToDrop
+		(
+			image.m_Width,
+			image.m_Height,
+			static_cast<u32>(chain.m_Levels.size()),
+			device.m_Capabilities.m_MaxTextureSide
+		);
+
 		const TextureHandle texture = CreateTexture
 		(
 			device,
 			{ .m_DebugName = "ModelImage",
-			  .m_Width = image.m_Width,
-			  .m_Height = image.m_Height,
+			  .m_Width = chain.m_Levels.empty() ? image.m_Width : chain.m_Widths[dropped],
+			  .m_Height = chain.m_Levels.empty() ? image.m_Height : chain.m_Heights[dropped],
 			  .m_Format = image.m_IsSrgb ? TextureFormat::RGBA8_SRGB : TextureFormat::RGBA8,
-			  .m_MipLevels = static_cast<u32>(chain.m_Levels.size()),
+			  .m_MipLevels = static_cast<u32>(chain.m_Levels.size()) - dropped,
 			  .m_IsSampledOnly = true }
 		);
 
@@ -51,13 +61,13 @@ namespace render
 			return texture;
 		}
 
-		for (u32 level = 0; level < chain.m_Levels.size(); ++level)
+		for (u32 level = dropped; level < chain.m_Levels.size(); ++level)
 		{
 			const u32 width = chain.m_Widths[level];
 			const u32 height = chain.m_Heights[level];
 			const u32 bytes = static_cast<u32>(chain.m_Levels[level].size());
 			const bool isUploaded =
-				UploadToTextureLevel(device, texture, chain.m_Levels[level].data(), bytes, width, height, level, 0);
+				UploadToTextureLevel(device, texture, chain.m_Levels[level].data(), bytes, width, height, level - dropped, 0);
 
 			if (!isUploaded)
 			{
@@ -69,6 +79,15 @@ namespace render
 		}
 
 		return texture;
+	}
+
+	// The image a showcase entry names; the list is built from these models, so a bad index is a bug in the builder.
+	static const ModelImage& ShowcaseSourceImage(const std::vector<const ModelAsset*>& models, const ShowcaseImage& entry)
+	{
+		CORE_ASSERT(entry.m_Model < models.size());
+		CORE_ASSERT(entry.m_Image < models[entry.m_Model]->m_Images.size());
+
+		return models[entry.m_Model]->m_Images[entry.m_Image];
 	}
 
 	bool UploadShowcaseTextures(
@@ -119,7 +138,7 @@ namespace render
 
 		for (size_t n = 0; n < showcase.m_Images.size() && isUploaded; ++n)
 		{
-			const ModelImage& image = models[showcase.m_Images[n].m_Model]->m_Images[showcase.m_Images[n].m_Image];
+			const ModelImage& image = ShowcaseSourceImage(models, showcase.m_Images[n]);
 
 			if (image.m_Rgba.empty())
 			{

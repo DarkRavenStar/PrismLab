@@ -134,6 +134,23 @@ TEST_CASE("ConstantEnvironmentGivesConstantIrradianceAndSpecular")
 	CHECK(notOne == 0);
 }
 
+TEST_CASE("ABakeWhoseVectorsAreShortIsNotValid")
+{
+	r::BakedIBL ibl;
+	r::BuildIBL(MakeConstantCube(16, 1.0f), MakeSmallIBLDesc(), ibl);
+	CHECK(r::IsValidBakedIBL(ibl));
+
+	r::BakedIBL shortSpecular = ibl;
+	shortSpecular.m_PrefilteredSpecular.pop_back();
+	CHECK_FALSE(r::IsValidBakedIBL(shortSpecular));
+
+	r::BakedIBL shortTable = ibl;
+	shortTable.m_BrdfLut.pop_back();
+	CHECK_FALSE(r::IsValidBakedIBL(shortTable));
+
+	CHECK_FALSE(r::IsValidBakedIBL(r::BakedIBL{}));
+}
+
 TEST_CASE("BrdfTableIsAnEnergyBoundedSplitSum")
 {
 	r::BakedIBL ibl;

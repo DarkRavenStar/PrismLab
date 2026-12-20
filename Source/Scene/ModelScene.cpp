@@ -39,14 +39,13 @@ namespace
 	render::MaterialHandle MaterialOf(const scene::ModelBinding& binding, const render::ModelInstance& instance)
 	{
 		const render::ModelAsset& model = *binding.m_Model;
-		const u32 index =
-			instance.m_Material != render::NO_INDEX
+		const u32 index = instance.m_Material != render::NO_MODEL_INDEX
 			? instance.m_Material
-			: model.m_Primitives[instance.m_Primitive].m_Material;
+																		: model.m_Primitives[instance.m_Primitive].m_Material;
 
-		return index != render::NO_INDEX && index < binding.m_Materials.size()
+		return index != render::NO_MODEL_INDEX && index < binding.m_Materials.size()
 			? binding.m_Materials[index]
-																			   : binding.m_DefaultMaterial;
+																					 : binding.m_DefaultMaterial;
 	}
 }  // namespace
 
@@ -102,7 +101,7 @@ namespace scene
 			{
 				const render::ModelNode& source = model.m_Nodes[n];
 				const std::vector<u32>& carried = instancesOfNode[n];
-				const bool hasParent = source.m_Parent != render::NO_INDEX;
+				const bool hasParent = source.m_Parent != render::NO_MODEL_INDEX;
 
 				// A node under a left out one is left out too: with a null parent it would become a root.
 				if (hasParent && nodeHandles[source.m_Parent].m_Generation == 0)

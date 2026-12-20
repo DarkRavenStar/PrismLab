@@ -50,11 +50,11 @@ namespace render
 	inline constexpr u32 NO_GEOMETRY_VERSION = 0xffffffffu;
 	inline constexpr u32 NO_MATERIAL_VERSION = 0xffffffffu; // the same for the material table
 
-	// Replaces the fixed forward pixel shader with a compiled material (MaterialProgram.h): the pipeline, and the bytes of the
-	// material parameter block that go to fragment uniform slot 0 (the frame constants then move to slot 1).
 	// texture + sampler pairs per material, fragment set 2
 	inline constexpr u32 MATERIAL_TEXTURE_SLOT_COUNT = 4;
 
+	// Replaces the fixed forward pixel shader with a compiled material (MaterialProgram.h): the pipeline, and the
+	// bytes of the material parameter block that go to fragment uniform slot 0 (the frame constants then move to slot 1).
 	struct MaterialBinding
 	{
 		GraphicsPipelineHandle m_Pipeline;
@@ -160,7 +160,7 @@ namespace render
 		GPUCuller m_GpuCuller; // compute culling, created by EnableGPUCulling
 		// Level-of-detail error tolerance of the CPU path in pixels (CullView::m_LodMaxErrorPixels; the GPU path reads
 		// m_GpuCuller.m_LodMaxErrorPixels): 0 = always the full mesh. The editor scales both with the thermal policy.
-		f32 m_CpuLodMaxErrorPixels = GPU_LOD_MAX_ERROR_PIXELS;
+		f32 m_CpuLodMaxErrorPixels = LOD_MAX_ERROR_PIXELS;
 		bool m_IsGpuCullingReady = false;
 		CullMode m_CullMode = CullMode::CPU;
 		// The last RenderScene took the GPU-driven path (set by RenderScene; the editor reads it). AUTO's hysteresis: after a GPU

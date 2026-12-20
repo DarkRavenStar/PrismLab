@@ -24,6 +24,7 @@ namespace
 	constexpr u32 TEXTURE_SIZE = 64;
 	constexpr u32 OVERLAP_WORKER_COUNT = 2;
 	constexpr auto OVERLAP_TIMEOUT = std::chrono::seconds(10);
+	constexpr u32 MINIMUM_CONCURRENT_THREAD_COUNT = 2; // two prepares can only overlap on two threads that run at once
 
 	rg::FrameGraphTextureDesc MakeTargetDesc(const char* name)
 	{
@@ -126,6 +127,25 @@ TEST_CASE("PrepareOfACulledPassNeverRuns")
 TEST_CASE("PreparesOfIndependentPassesOverlapOnTheJobSystem")
 {
 	jobs::JobSystem jobSystem(OVERLAP_WORKER_COUNT);
+	// Skipped with a message when the machine or the job system cannot run two threads at once: the wait below would
+	// only time out and fail on a box that gives this process a single hardware thread.
+	const u32 hardwareThreadCount = std::thread::hardware_concurrency();
+
+	const u32 jobThreadCount = jobs::ThreadCount(jobSystem);
+	const bool hasTooFewJobThreads = jobThreadCount < MINIMUM_CONCURRENT_THREAD_COUNT;
+	const bool hasTooFewHardwareThreads = hardwareThreadCount != 0 && hardwareThreadCount < MINIMUM_CONCURRENT_THREAD_COUNT;
+
+	if (hasTooFewJobThreads || hasTooFewHardwareThreads)
+	{
+		MESSAGE
+		(
+			"skipped: the overlap check needs at least two threads running at once, this machine has ",
+			hardwareThreadCount
+		);
+
+		return;
+	}
+
 	const rg::RenderContext context = { .m_Jobs = &jobSystem };
 	rg::FrameGraph graph;
 	rg::FrameGraphPool pool;

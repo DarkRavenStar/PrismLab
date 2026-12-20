@@ -80,6 +80,9 @@ namespace render
 		// storage or reads back one; an attachment's samples reach a single-sample texture through its resolve target
 		// (FrameGraphAttachmentDesc::m_ResolveTarget). Pool slots are shared only between equal counts.
 		u32 m_SampleCount = SINGLE_SAMPLE;
+		// A compute pass writes it as a storage texture (WriteStorageTexture), the Hi-Z levels: it gets storage usage and
+		// the general resting layout. Pool slots are shared only between equal flags; never set on a multisampled texture.
+		bool m_IsComputeWritable = false;
 	};
 
 	// Every sample counts: a 4-sample target holds four times the bytes of its resolved picture.
@@ -684,7 +687,6 @@ namespace render
 		std::vector<i32> m_LastCompiledPass;
 		std::vector<u32> m_Order; // slots to place, largest first
 		std::vector<u32> m_Placed;
-		std::vector<u64> m_Candidates;
 		// [offset, end) of the placed slots alive together with the slot being placed
 		std::vector<std::pair<u64, u64>> m_Conflicts;
 		std::vector<ResourceState> m_SlotStates; // working state for PlanAliasingBarriers

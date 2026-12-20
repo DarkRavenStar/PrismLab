@@ -22,18 +22,29 @@
 namespace
 {
 
-	// True when [offset, offsetEnd) overlaps any [first, second) range.
-	bool OverlapsAnyRange(const std::vector<std::pair<u64, u64>>& ranges, u64 offset, u64 offsetEnd)
+	// The lowest aligned offset where `bytes` fit between the [first, second) `ranges` (sorted here by start): one sweep
+	// over the ranges instead of testing every range end against every range. Equal to trying 0 and every range end in order.
+	u64 FirstFitOffset(std::vector<std::pair<u64, u64>>& ranges, u64 bytes, u64 alignment)
 	{
+		std::sort(ranges.begin(), ranges.end());
+		u64 offset = 0;
+
 		for (const std::pair<u64, u64>& range : ranges)
 		{
-			if (offset < range.second && range.first < offsetEnd)
+			if (range.second <= offset)
 			{
-				return true;
+				continue; // ends before the candidate offset
 			}
+
+			if (offset + bytes <= range.first)
+			{
+				break; // the gap before this range holds it; later ranges start even later
+			}
+
+			offset = (range.second + alignment - 1) / alignment * alignment;
 		}
 
-		return false;
+		return offset;
 	}
 
 	// The steps of HashFrameGraphPlan: each folds a run of values into `hash`.
@@ -339,7 +350,6 @@ namespace render
 		);
 
 		std::vector<u32>& placed = scratch.m_Placed;
-		std::vector<u64>& candidates = scratch.m_Candidates;
 		std::vector<std::pair<u64, u64>>& conflicts = scratch.m_Conflicts;
 		placed.clear();
 
@@ -347,11 +357,9 @@ namespace render
 		{
 			const u64 alignment = std::max<u64>(1, slot < slotAlignments.size() ? slotAlignments[slot] : 1);
 
-			// Only a placed slot alive at the same time can block an offset: gather those once, then every candidate is tested
-			// against that short list instead of against every placed slot.
+			// Only a placed slot alive at the same time can block an offset: gather those once, then one sweep over that short
+			// list finds the offset instead of testing candidate offsets against every placed slot.
 			conflicts.clear();
-			// Candidate offsets: 0 and the end of every conflicting slot.
-			candidates.assign(1, 0);
 
 			for (const u32 other : placed)
 			{
@@ -361,23 +369,10 @@ namespace render
 				{
 					const u64 end = plan.m_Offsets[other] + slotBytes[other];
 					conflicts.push_back({ plan.m_Offsets[other], end });
-					candidates.push_back(end);
 				}
 			}
 
-			std::sort(candidates.begin(), candidates.end());
-
-			for (u64 candidate : candidates)
-			{
-				const u64 offset = (candidate + alignment - 1) / alignment * alignment;
-				const u64 offsetEnd = offset + slotBytes[slot];
-
-				if (!OverlapsAnyRange(conflicts, offset, offsetEnd))
-				{
-					plan.m_Offsets[slot] = offset;
-					break;
-				}
-			}
+			plan.m_Offsets[slot] = FirstFitOffset(conflicts, slotBytes[slot], alignment);
 
 			plan.m_IsPlaced[slot] = 1;
 			plan.m_TotalBytes = std::max(plan.m_TotalBytes, plan.m_Offsets[slot] + slotBytes[slot]);
@@ -407,6 +402,7 @@ namespace render
 	static bool AccumulateAliasedPriorState(
 		const FrameGraphAliasingPlan& plan,
 		const std::vector<u64>& slotBytes,
+		const std::vector<u32>& placedByOffset,
 		const std::vector<i32>& lastPass,
 		const std::vector<render::ResourceState>& slotState,
 		const std::vector<u8>& slotHasState,
@@ -419,8 +415,14 @@ namespace render
 		const u64 end = begin + slotBytes[slot];
 		bool hasOverlap = false;
 
-		for (u32 other = 0; other < slotBytes.size(); ++other)
+		// Only placed slots can overlap in memory; sorted by offset, stop at the first one starting at or past `end`.
+		for (const u32 other : placedByOffset)
 		{
+			if (plan.m_Offsets[other] >= end)
+			{
+				break;
+			}
+
 			if (slotHasState[other] == 0)
 			{
 				continue;
@@ -445,6 +447,7 @@ namespace render
 		const render::FrameGraph& graph,
 		const FrameGraphAliasingPlan& plan,
 		const std::vector<u64>& slotBytes,
+		const std::vector<u32>& placedByOffset,
 		const std::vector<i32>& lastPass,
 		const std::vector<render::ResourceState>& slotState,
 		const std::vector<u8>& slotHasState,
@@ -481,6 +484,7 @@ namespace render
 				(
 					plan,
 					slotBytes,
+					placedByOffset,
 					lastPass,
 					slotState,
 					slotHasState,
@@ -493,6 +497,30 @@ namespace render
 				aliasAfter.m_Access = aliasAfter.m_Access | tr.m_After.m_Access;
 			}
 		}
+	}
+
+	// The placed slots by ascending offset (ties by slot), so the overlap scan of a first use can stop early.
+	static void SortPlacedByOffset(const FrameGraphAliasingPlan& plan, size_t slotCount, std::vector<u32>& out)
+	{
+		out.clear();
+
+		for (u32 slot = 0; slot < slotCount; ++slot)
+		{
+			if (plan.m_IsPlaced[slot] != 0)
+			{
+				out.push_back(slot);
+			}
+		}
+
+		std::sort
+		(
+			out.begin(),
+			out.end(),
+			[&plan](u32 a, u32 b)
+			{
+				return plan.m_Offsets[a] != plan.m_Offsets[b] ? plan.m_Offsets[a] < plan.m_Offsets[b] : a < b;
+			}
+		);
 	}
 
 	void PlanAliasingBarriers(
@@ -529,11 +557,26 @@ namespace render
 		slotState.assign(slotCount, render::ResourceState{});
 		slotHasState.assign(slotCount, 0);
 
+		std::vector<u32>& placedByOffset = scratch.m_Order;
+		SortPlacedByOffset(plan, slotCount, placedByOffset);
+
 		for (u32 p = 0; p < graph.m_CompiledPasses.size(); ++p)
 		{
 			render::ResourceState aliasBefore;
 			render::ResourceState aliasAfter;
-			GatherPassAliasHandoff(graph, plan, slotBytes, lastPass, slotState, slotHasState, p, aliasBefore, aliasAfter);
+			GatherPassAliasHandoff
+			(
+				graph,
+				plan,
+				slotBytes,
+				placedByOffset,
+				lastPass,
+				slotState,
+				slotHasState,
+				p,
+				aliasBefore,
+				aliasAfter
+			);
 
 			if (aliasBefore.m_Stages != render::PipelineStageFlags::NONE &&
 				aliasAfter.m_Stages != render::PipelineStageFlags::NONE)
@@ -741,9 +784,10 @@ namespace render
 
 	FrameGraphStorage::~FrameGraphStorage()
 	{
-		for (const FrameGraphStorageDestructor& destructor : m_Destructors)
+		// reverse order of registration: a later object may refer to an earlier one
+		for (size_t i = m_Destructors.size(); i > 0; --i)
 		{
-			destructor.m_Destroy(destructor.m_Object);
+			m_Destructors[i - 1].m_Destroy(m_Destructors[i - 1].m_Object);
 		}
 
 		m_Destructors.clear();
@@ -801,9 +845,10 @@ namespace render
 		graph.m_IsCompiled = false;
 		FrameGraphStorage& storage = graph.m_Storage;
 
-		for (const FrameGraphStorageDestructor& destructor : storage.m_Destructors)
+		// reverse order of registration: a later object may refer to an earlier one
+		for (size_t i = storage.m_Destructors.size(); i > 0; --i)
 		{
-			destructor.m_Destroy(destructor.m_Object);
+			storage.m_Destructors[i - 1].m_Destroy(storage.m_Destructors[i - 1].m_Object);
 		}
 
 		storage.m_Destructors.clear();
@@ -854,6 +899,20 @@ namespace
 		return { static_cast<u32>(graph.m_Textures.size() - 1) };
 	}
 
+	// Whether the builder's pass is the newest one and may still declare. An older builder used after the next BeginPass
+	// declares nothing: the pass is marked instead, in every build type, so that compile reports it.
+	bool IsOpenForDeclaration(const render::FrameGraphPassBuilder& builder)
+	{
+		if (builder.m_PassIndex + 1 != builder.m_Graph->m_Passes.size())
+		{
+			builder.m_Graph->m_Passes[builder.m_PassIndex].m_HasLateDeclaration = true;
+
+			return false;
+		}
+
+		return true;
+	}
+
 	// Appends one row to `rows` for the newest pass's range `range`. Only the newest pass may declare: its rows must stay
 	// contiguous (an older builder used after the next BeginPass would interleave them). Such a row is dropped and the
 	// pass is marked, in every build type, so that compile reports it.
@@ -865,10 +924,9 @@ namespace
 		const Row& row
 	)
 	{
-		if (builder.m_PassIndex + 1 != builder.m_Graph->m_Passes.size())
+		// the late-declaration check moved into IsOpenForDeclaration
+		if (!IsOpenForDeclaration(builder))
 		{
-			builder.m_Graph->m_Passes[builder.m_PassIndex].m_HasLateDeclaration = true;
-
 			return;
 		}
 
@@ -1046,6 +1104,12 @@ namespace render
 		const render::FrameGraphAttachmentDesc& desc
 	)
 	{
+		// a late declaration is dropped and reported, like the row declarations
+		if (!IsOpenForDeclaration(builder))
+		{
+			return;
+		}
+
 		builder.m_Graph->m_Passes[builder.m_PassIndex].m_DepthAttachment = { .m_Texture = texture,
 			.m_Desc = desc };
 	}
@@ -1057,6 +1121,12 @@ namespace render
 
 	void ReadbackTexture(render::FrameGraphPassBuilder& builder, render::FrameGraphTexture texture)
 	{
+		// a late declaration is dropped and reported, like the row declarations
+		if (!IsOpenForDeclaration(builder))
+		{
+			return;
+		}
+
 		render::FrameGraphPassRecord& pass = builder.m_Graph->m_Passes[builder.m_PassIndex];
 		pass.m_Type = render::FrameGraphPassType::COPY;
 		pass.m_ReadbackSource = texture;
@@ -1066,11 +1136,23 @@ namespace render
 
 	void MarkSideEffect(render::FrameGraphPassBuilder& builder)
 	{
+		// a late declaration is dropped and reported, like the row declarations
+		if (!IsOpenForDeclaration(builder))
+		{
+			return;
+		}
+
 		builder.m_Graph->m_Passes[builder.m_PassIndex].m_HasSideEffect = true;
 	}
 
 	void SetPassType(render::FrameGraphPassBuilder& builder, render::FrameGraphPassType type)
 	{
+		// a late declaration is dropped and reported, like the row declarations
+		if (!IsOpenForDeclaration(builder))
+		{
+			return;
+		}
+
 		builder.m_Graph->m_Passes[builder.m_PassIndex].m_Type = type;
 	}
 
@@ -1252,12 +1334,12 @@ namespace
 		});
 	}
 
-	// Size, format and sample count: what a pool slot's texture is made for (a multisampled texture never shares a slot with
-	// a single-sample one of the same size).
+	// Size, format, sample count and storage usage: what a pool slot's texture is made for (a multisampled texture never shares a
+	// slot with a single-sample one of the same size; a compute-writable one never shares with a plain one).
 	bool HaveSameSizeAndFormat(const render::FrameGraphTextureDesc& a, const render::FrameGraphTextureDesc& b)
 	{
 		return a.m_Width == b.m_Width && a.m_Height == b.m_Height && a.m_Format == b.m_Format &&
-			a.m_SampleCount == b.m_SampleCount;
+			a.m_SampleCount == b.m_SampleCount && a.m_IsComputeWritable == b.m_IsComputeWritable;
 	}
 
 	// A total order over size, format and sample count (names do not take part), for the binary search of the free slot groups.
@@ -1278,7 +1360,12 @@ namespace
 			return a.m_Format < b.m_Format;
 		}
 
-		return a.m_SampleCount < b.m_SampleCount;
+		if (a.m_SampleCount != b.m_SampleCount)
+		{
+			return a.m_SampleCount < b.m_SampleCount;
+		}
+
+		return a.m_IsComputeWritable < b.m_IsComputeWritable;
 	}
 
 	// ------------------------------------------------------------------------------------------------ free pool slots
@@ -2558,7 +2645,80 @@ namespace
 		}
 	}
 
-	// True when render pass `p` has the attachments of `last`, keeps what it drew, and samples none of them.
+	// Whether `buffer` is in `list`.
+	bool ContainsBuffer(std::span<const render::FrameGraphBuffer> list, render::FrameGraphBuffer buffer)
+	{
+		for (const render::FrameGraphBuffer b : list)
+		{
+			if (b.m_Index == buffer.m_Index)
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	// True when `p` reads a buffer `earlier` writes, or writes a buffer `earlier` reads or writes.
+	bool HasBufferHazardWithPass(
+		const render::FrameGraph& graph,
+		const render::FrameGraphPassRecord& earlier,
+		const render::FrameGraphPassRecord& p
+	)
+	{
+		const std::span<const render::FrameGraphBuffer> reads = render::GetRows(graph.m_PassReadBuffers, p.m_ReadBuffers);
+		const std::span<const render::FrameGraphBuffer> writes = render::GetRows(graph.m_PassWriteBuffers, p.m_WriteBuffers);
+		const std::span<const render::FrameGraphBuffer> earlierReads =
+			render::GetRows(graph.m_PassReadBuffers, earlier.m_ReadBuffers);
+
+		const std::span<const render::FrameGraphBuffer> earlierWrites =
+			render::GetRows(graph.m_PassWriteBuffers, earlier.m_WriteBuffers);
+
+		for (const render::FrameGraphBuffer b : reads)
+		{
+			if (ContainsBuffer(earlierWrites, b))
+			{
+				return true;
+			}
+		}
+
+		for (const render::FrameGraphBuffer b : writes)
+		{
+			const bool wasRead = ContainsBuffer(earlierReads, b);
+			const bool wasWritten = ContainsBuffer(earlierWrites, b);
+
+			if (wasRead || wasWritten)
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	// True when `p` has a buffer hazard with a pass already in compiled pass `last`. The buffer transitions of a merged
+	// pass are recorded once, before it, so such a pair needs the barrier between two render passes and must not merge.
+	bool HasBufferHazardWithGroup(
+		const render::FrameGraph& graph,
+		const render::FrameGraphCompiledPass& last,
+		const render::FrameGraphPassRecord& p
+	)
+	{
+		for (const u32 declaredIndex : render::GetRows(graph.m_CompiledDeclaredPasses, last.m_DeclaredPasses))
+		{
+			const bool hasHazard = HasBufferHazardWithPass(graph, graph.m_Passes[declaredIndex], p);
+
+			if (hasHazard)
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	// True when render pass `p` has the attachments of `last`, keeps what it drew, samples none of them and has no buffer hazard
+	// with the passes already in `last`.
 	bool CanMergeIntoPass(
 		const render::FrameGraph& graph,
 		const render::FrameGraphCompiledPass& last,
@@ -2605,7 +2765,10 @@ namespace
 				SameTexture(t, firstPass.m_DepthAttachment.m_Desc.m_ResolveTarget);
 		}
 
-		return hasSameAttachments && keepsContents && !samplesAttachment;
+		// a buffer hazard with a pass already in the group also keeps the two passes apart
+		const bool hasBufferHazard = HasBufferHazardWithGroup(graph, last, p);
+
+		return hasSameAttachments && keepsContents && !samplesAttachment && !hasBufferHazard;
 	}
 
 	// Adds render pass `p` (declared index i) to the newest compiled pass.
@@ -3459,6 +3622,7 @@ namespace render
 				texture.m_Desc.m_Height,
 				static_cast<u64>(texture.m_Desc.m_Format),
 				texture.m_Desc.m_SampleCount,
+				texture.m_Desc.m_IsComputeWritable,
 				texture.m_IsImported,
 				texture.m_IsOutput,
 				static_cast<u64>(texture.m_FirstCompiledPass),

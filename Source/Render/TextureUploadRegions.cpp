@@ -1,7 +1,7 @@
-// Source/Render/TextureFormatInfo.cpp
-// See TextureFormatInfo.h.
+// Source/Render/TextureUploadRegions.cpp
+// See TextureUploadRegions.h.
 
-#include "TextureFormatInfo.h"
+#include "TextureUploadRegions.h"
 
 #include <algorithm>
 

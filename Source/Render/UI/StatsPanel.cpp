@@ -13,6 +13,8 @@
 namespace
 {
 
+	// The fallback when the reflected rows are not available: a hand-written list of the FrameStats fields. A field
+	// added to FrameStats shows in the reflected rows at once but here only when added by hand; this is the place that drifts.
 	void DrawStatsText(const render::FrameStats& stats)
 	{
 		ImGui::SeparatorText("Scene");
@@ -55,7 +57,7 @@ namespace
 			stats.m_UploadMs
 		);
 	}
-}  // namespace
+} // namespace
 
 namespace render
 {

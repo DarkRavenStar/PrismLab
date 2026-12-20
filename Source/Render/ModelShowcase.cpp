@@ -126,10 +126,11 @@ namespace
 	};
 
 	// The number of the image a texture slot reads (imageBase + image index), or NO_MATERIAL_TEXTURE when the slot has no
-	// usable image or the caller wants factors only (imageBase == NO_INDEX).
+	// usable image or the caller wants factors only (imageBase == NO_MODEL_INDEX).
 	u32 ImageNumber(const render::ModelAsset& model, const render::ModelTextureSlot& slot, u32 imageBase)
 	{
-		if (imageBase == render::NO_INDEX || slot.m_Image == render::NO_INDEX || slot.m_Image >= model.m_Images.size())
+		if (imageBase == render::NO_MODEL_INDEX || slot.m_Image == render::NO_MODEL_INDEX ||
+			slot.m_Image >= model.m_Images.size())
 		{
 			return render::NO_MATERIAL_TEXTURE;
 		}
@@ -233,10 +234,10 @@ namespace
 
 		for (const render::ModelInstance& instance : model.m_Instances)
 		{
-			const u32 materialIndex = instance.m_Material != render::NO_INDEX
+			const u32 materialIndex = instance.m_Material != render::NO_MODEL_INDEX
 				? instance.m_Material
 				: model.m_Primitives[instance.m_Primitive].m_Material;
-			const u32 block = materialIndex != render::NO_INDEX && materialIndex < model.m_Materials.size()
+			const u32 block = materialIndex != render::NO_MODEL_INDEX && materialIndex < model.m_Materials.size()
 				? materialIndex
 				: static_cast<u32>(model.m_Materials.size());
 
@@ -290,7 +291,7 @@ namespace render
 			const render::ModelAsset& model = *models[m];
 			handles[m].m_NormalizingTransform = NormalizingTransform(model);
 			// Every image of the model gets a number; the materials point at them (ShowcaseTextures).
-			u32 imageBase = render::NO_INDEX;
+			u32 imageBase = render::NO_MODEL_INDEX;
 
 			if (textures != nullptr)
 			{

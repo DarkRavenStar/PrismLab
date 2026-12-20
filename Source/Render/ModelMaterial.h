@@ -13,7 +13,7 @@
 
 namespace render
 {
-	inline constexpr u32 NO_INDEX = 0xffffffffu;
+	inline constexpr u32 NO_MODEL_INDEX = 0xffffffffu;
 	inline constexpr f32 DEFAULT_IOR = 1.5f; // KHR_materials_ior default (reflectance 0.04)
 	inline constexpr f32 DEFAULT_ALPHA_CUTOFF = 0.5f; // glTF default
 	// KHR_materials_volume: attenuationDistance when the file gives none (light is never absorbed). The largest finite float, as the
@@ -64,10 +64,10 @@ namespace render
 
 	struct ModelTextureSlot
 	{
-		// index into ModelAsset::m_Images, NO_INDEX = the slot's default texture
-		u32 m_Image = NO_INDEX;
-		// index into ModelAsset::m_Samplers, NO_INDEX = the default sampler
-		u32 m_Sampler = NO_INDEX;
+		// index into ModelAsset::m_Images, NO_MODEL_INDEX = the slot's default texture
+		u32 m_Image = NO_MODEL_INDEX;
+		// index into ModelAsset::m_Samplers, NO_MODEL_INDEX = the default sampler
+		u32 m_Sampler = NO_MODEL_INDEX;
 		// UV set: 0 or 1 (KHR_texture_transform may override the material's own choice)
 		u32 m_TexCoord = 0;
 		f32 m_Offset[2] = { 0.0f, 0.0f };

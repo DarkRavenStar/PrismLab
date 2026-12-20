@@ -22,7 +22,7 @@ namespace render
 		MeshTable m_Meshes;
 		MaterialTable m_Materials;
 		InstanceTable m_Instances;
-		MeshHandle m_Shapes[COUNT];
+		MeshHandle m_Shapes[MESH_SHAPE_COUNT];
 		MaterialHandle m_Material;
 		MeshShape m_Shape = MeshShape::SPHERE;
 		u32 m_InstanceRow = INVALID_ROW;

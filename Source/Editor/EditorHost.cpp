@@ -2820,10 +2820,9 @@ namespace
 
 		EditorApplication& application = *host.m_Application;
 		application.m_StressGPU.m_Renderer.m_GpuCuller.m_LodMaxErrorPixels =
-			render::GPU_LOD_MAX_ERROR_PIXELS * loop.m_ThermalLodErrorScale;
+			render::LOD_MAX_ERROR_PIXELS * loop.m_ThermalLodErrorScale;
 
-		application.m_StressGPU.m_Renderer.m_CpuLodMaxErrorPixels =
-			render::GPU_LOD_MAX_ERROR_PIXELS * loop.m_ThermalLodErrorScale;
+		application.m_StressGPU.m_Renderer.m_CpuLodMaxErrorPixels = render::LOD_MAX_ERROR_PIXELS * loop.m_ThermalLodErrorScale;
 
 		application.m_ModelViewerGpu.m_Viewer.m_LodMaxErrorPixels = render::LOD_MAX_ERROR_PIXELS * loop.m_ThermalLodErrorScale;
 	}

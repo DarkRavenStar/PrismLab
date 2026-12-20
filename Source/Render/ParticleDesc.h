@@ -14,6 +14,7 @@ namespace render
 
 	struct ParticleDesc
 	{
+		// max = MAX_PARTICLES of ParticleSystem.cpp (static_assert there), the same 65535 groups as MAX_CULL_ROWS
 		META_PROPERTY(min = 1, max = 4194240, tooltip = "Particles in the pool")
 		u32 m_Capacity = 65536;
 

@@ -26,6 +26,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <limits>
 #include <vector>
 
 #include "Jobs/JobSystem.h"
@@ -166,13 +167,32 @@ namespace
 		return a.m_BoundsX == b.m_BoundsX && a.m_BoundsY == b.m_BoundsY && a.m_BoundsZ == b.m_BoundsZ &&
 			a.m_BoundsRadius == b.m_BoundsRadius && a.m_PassMask == b.m_PassMask && a.m_Mesh == b.m_Mesh &&
 			a.m_MeshGeneration == b.m_MeshGeneration && a.m_Material == b.m_Material && a.m_FreeRows == b.m_FreeRows &&
-			a.m_DirtyRows.m_BlockVersions.size() == b.m_DirtyRows.m_BlockVersions.size() &&
+			a.m_DirtyRows.m_BlockVersions == b.m_DirtyRows.m_BlockVersions && // the stamps, not only how many
+			a.m_DirtyRows.m_Version == b.m_DirtyRows.m_Version &&
 			std::memcmp
 			(
 				a.m_WorldFromLocal.data(),
 				b.m_WorldFromLocal.data(),
 				a.m_WorldFromLocal.size() * sizeof(core::Affine)
 			) == 0;
+	}
+
+	// A whole number from 1 up to the largest u32 (no sign, no trailing text). False for anything else, which
+	// leaves `count`.
+	bool ParseCount(const char* text, u32& count)
+	{
+		char* end = nullptr;
+		const unsigned long long number = std::strtoull(text, &end, 10);
+		const bool isNumber = end != text && *end == '\0' && text[0] != '-';
+
+		if (!isNumber || number == 0 || number > std::numeric_limits<u32>::max())
+		{
+			return false;
+		}
+
+		count = static_cast<u32>(number);
+
+		return true;
 	}
 
 	bool SameItems(const std::vector<render::DrawItem>& a, const std::vector<render::DrawItem>& b)
@@ -219,16 +239,20 @@ int main(int argc, char** argv)
 	u32 repeat = DEFAULT_REPEAT;
 	u32 instanceCount = DEFAULT_INSTANCE_COUNT;
 
-	for (int i = 1; i < argc; ++i)
+	for (int i = 1; i < argc; ++i) // a bad value or an unknown option is a usage error, not a silent default
 	{
-		if (std::strcmp(argv[i], "--repeat") == 0 && i + 1 < argc)
+		const bool isRepeat = std::strcmp(argv[i], "--repeat") == 0;
+		const bool isInstances = std::strcmp(argv[i], "--instances") == 0;
+		const bool hasValue = (isRepeat || isInstances) && i + 1 < argc;
+
+		if (!hasValue || !ParseCount(argv[i + 1], isRepeat ? repeat : instanceCount))
 		{
-			repeat = static_cast<u32>(std::atoi(argv[++i]));
+			std::fprintf(stderr, "usage: prismlab_render_dod_parallel_bench [--repeat N] [--instances N] (N is 1 or more)\n");
+
+			return 2;
 		}
-		else if (std::strcmp(argv[i], "--instances") == 0 && i + 1 < argc)
-		{
-			instanceCount = static_cast<u32>(std::atoi(argv[++i]));
-		}
+
+		++i;
 	}
 
 	render::StressDesc desc;

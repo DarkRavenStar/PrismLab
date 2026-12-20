@@ -40,6 +40,17 @@ namespace render
 	// The currently tracked VkImageLayout of `handle` (native Vulkan only); VK_IMAGE_LAYOUT_UNDEFINED otherwise.
 	VkImageLayout GetVulkanTextureLayout(const Device& device, TextureHandle handle);
 
+	// The window's own submissions (the editor's UI pass) sample device textures (the 3D pictures of the panels) outside the
+	// device's frame accounting. The owner of such a pass calls BeginVulkanExternalFrame as it submits one (the number it gets is
+	// the pass's, in submission order) and FinishVulkanExternalFrame(device, n) once the GPU is known to have finished pass n
+	// (its fence waited for, or the device idle): every pass up to n, as the passes complete in submission order. A texture,
+	// buffer or view destroyed meanwhile stays alive until the next pass to be submitted, and the ones in flight before it, have
+	// finished (the next pass may hold it in its draw data), so a panel picture that is resized or replaced never leaves the UI
+	// pass with a dead view. Both are no-ops on SDL GPU.
+	u64 BeginVulkanExternalFrame(Device& device);
+
+	void FinishVulkanExternalFrame(Device& device, u64 frame);
+
 	// Waits for all work on the native Vulkan device to finish (used on rare swapchain/panel resize and shutdown).
 	void WaitVulkanDeviceIdle(Device& device);
 

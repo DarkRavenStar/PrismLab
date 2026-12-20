@@ -3,6 +3,7 @@
 // again: equal while nothing of the picture changed, different after each kind of change. The viewer here has no device:
 // only the calls that make no device call are used, and the handles of what a device would own are written by hand.
 
+#include <limits>
 #include <vector>
 
 #include "doctest/doctest.h"
@@ -349,4 +350,64 @@ TEST_CASE("ViewerHDRFormatIsPackedOnlyOnTileGpusThatCanBlendIntoIt")
 
 	// half the bytes per pixel of the format it replaces
 	CHECK(r::BytesPerPixel(r::VIEWER_PACKED_HDR_FORMAT) * 2 == r::BytesPerPixel(r::VIEWER_HDR_FORMAT));
+}
+
+TEST_CASE("ClampViewerCameraKeepsTheFitMathsFiniteAndTheViewOffTheUpAxis")
+{
+	const r::ViewerCamera defaults;
+	const f32 notANumber = std::numeric_limits<f32>::quiet_NaN();
+	const f32 infinity = std::numeric_limits<f32>::infinity();
+
+	// a camera inside the ranges is kept as it is
+	const r::ViewerCamera inside;
+	const r::ViewerCamera kept = r::ClampViewerCamera(inside);
+	CHECK(kept.m_Yaw == inside.m_Yaw);
+	CHECK(kept.m_Pitch == inside.m_Pitch);
+	CHECK(kept.m_DistanceScale == inside.m_DistanceScale);
+	CHECK(kept.m_FieldOfView == inside.m_FieldOfView);
+
+	// a field of view of 0 would divide by sin(0); a pitch of pi / 2 makes the view parallel to the up axis
+	const r::ViewerCamera extreme = r::ClampViewerCamera(
+	{
+		.m_Pitch = 1.5707964f,
+		.m_DistanceScale = 0.0f,
+		.m_FieldOfView = 0.0f,
+	});
+
+	CHECK(extreme.m_FieldOfView == r::VIEWER_ACCEPTED_MIN_FIELD_OF_VIEW);
+	CHECK(extreme.m_DistanceScale == r::VIEWER_ACCEPTED_MIN_DISTANCE_SCALE);
+	CHECK(extreme.m_Pitch == r::CAMERA_ELEVATION_LIMIT);
+
+	const r::ViewerCamera large = r::ClampViewerCamera(
+	{
+		.m_Pitch = -4.0f,
+		.m_DistanceScale = infinity,
+		.m_FieldOfView = 2.0f * 3.14159265f,
+	});
+
+	CHECK(large.m_FieldOfView == r::VIEWER_ACCEPTED_MAX_FIELD_OF_VIEW);
+	CHECK(large.m_DistanceScale == r::VIEWER_ACCEPTED_MAX_DISTANCE_SCALE);
+	CHECK(large.m_Pitch == -r::CAMERA_ELEVATION_LIMIT);
+
+	// not a number: the default
+	const r::ViewerCamera broken = r::ClampViewerCamera(
+	{
+		.m_Yaw = notANumber,
+		.m_Pitch = notANumber,
+		.m_DistanceScale = notANumber,
+		.m_FieldOfView = notANumber,
+	});
+
+	CHECK(broken.m_Yaw == defaults.m_Yaw);
+	CHECK(broken.m_Pitch == defaults.m_Pitch);
+	CHECK(broken.m_DistanceScale == defaults.m_DistanceScale);
+	CHECK(broken.m_FieldOfView == defaults.m_FieldOfView);
+
+	// the hash is of the camera that is rendered: two requests that clamp to one camera give one number
+	HashedViewer hashed;
+	CHECK
+	(
+		r::HashViewerPicture(hashed.m_Viewer, { .m_FieldOfView = 0.0f }) ==
+		r::HashViewerPicture(hashed.m_Viewer, { .m_FieldOfView = r::VIEWER_ACCEPTED_MIN_FIELD_OF_VIEW })
+	);
 }

@@ -18,6 +18,7 @@
 
 #include "../DescriptorSetCache.h"
 #include "../Device.h"
+#include "VulkanDriverWorkarounds.h"
 #include "VulkanLoader.h"
 
 #include "Core/BasicTypes.h"
@@ -57,6 +58,20 @@ namespace render
 		// Timestamp queries of one frame slot: frame begin/end, then begin/end per scope.
 		inline constexpr u32 TIMESTAMP_QUERY_COUNT = 2 + 2 * MAX_GPU_TIMERS;
 
+		// the key of a texture or a buffer in the descriptor-set cache and its eviction lists: the generation and the
+		// index, with the top bit set for a texture so that a texture and a buffer of the same slot differ
+		inline constexpr u64 TEXTURE_KEY_BIT = u64{ 1 } << 63;
+
+		inline u64 PackTexture(render::TextureHandle handle)
+		{
+			return TEXTURE_KEY_BIT | (static_cast<u64>(handle.m_Generation) << 32) | handle.m_Index;
+		}
+
+		inline u64 PackBuffer(render::BufferHandle handle)
+		{
+			return (static_cast<u64>(handle.m_Generation) << 32) | handle.m_Index;
+		}
+
 		enum class SamplerType : u8
 		{
 			NONE,
@@ -80,6 +95,8 @@ namespace render
 		struct VulkanTexture
 		{
 			VkImage m_Image = VK_NULL_HANDLE;
+			// generation of the texture handle that created this image; with the slot it names one life of the texture
+			u32 m_Generation = 0;
 			VkImageView m_View = VK_NULL_HANDLE; // sampling: 2D or cube, every mip
 			// render target: 2D, mip 0, layer 0 (same as m_View when that fits)
 			VkImageView m_AttachmentView = VK_NULL_HANDLE;
@@ -236,8 +253,10 @@ namespace render
 		struct RecordedLayoutChange
 		{
 			u32 m_TextureSlot = 0;
-			// the slot may hold another texture by the time the layout is put back
+			// the slot may hold another texture by the time the layout is put back; a reused slot gets a new generation, and a
+			// driver may hand a new image the handle value of a destroyed one, so both are kept
 			VkImage m_Image = VK_NULL_HANDLE;
+			u32 m_TextureGeneration = 0;
 			VkImageLayout m_PreviousLayout = VK_IMAGE_LAYOUT_UNDEFINED;
 		};
 
@@ -300,6 +319,8 @@ namespace render
 			VkAllocationCallbacks m_CallbackStorage = {};
 			const VkAllocationCallbacks* m_AllocationCallbacks = nullptr;
 			VkPhysicalDeviceProperties m_Properties = {};
+			// driver bugs worked around on this device, decided from m_Properties when the device is created
+			DriverWorkarounds m_DriverWorkarounds;
 			VkPhysicalDeviceMemoryProperties m_MemoryProperties = {};
 			CommandQueue m_Graphics;
 			CommandQueue m_Compute; // async-compute tier: a compute-only family; otherwise unused
@@ -363,6 +384,8 @@ namespace render
 			OffsetAllocator::Allocator* m_BufferIndices = nullptr;
 			// textures created while the heap was full (logged once, on the first)
 			u32 m_TexturesWithoutBindlessIndex = 0;
+			// storage buffers created while the heap was full (logged once, on the first)
+			u32 m_BuffersWithoutBindlessIndex = 0;
 
 			// bytes the open frame has used of its slot's frame-data ring
 			u32 m_FrameDataOffset = 0;
@@ -387,6 +410,8 @@ namespace render
 			u32 m_TimerStack[MAX_GPU_TIMERS] = {};
 			u32 m_TimerDepth = 0;
 			u32 m_TimerCount = 0;
+			// valid low bits of a timestamp on the graphics queue family (VkQueueFamilyProperties::timestampValidBits)
+			u32 m_TimestampValidBits = 0;
 
 			// Recording state.
 			// m_Graphics, or m_Compute inside BeginAsyncCompute
@@ -427,6 +452,15 @@ namespace render
 			std::vector<DeferredDestroy> m_DeferredDestroys;
 			// Per row of m_DeferredDestroys: the m_FrameIndex after whose completion the row may go (never decreasing).
 			std::vector<u64> m_DeferredDestroyFrames;
+			// The window's own submissions (the editor's UI pass) also sample device textures, outside the frame accounting
+			// above: BeginVulkanExternalFrame numbers one as it is submitted, FinishVulkanExternalFrame says up to which one has
+			// finished. A row also waits for the next one to be numbered (its draw data may name the resource) and so for every
+			// one before it. Nothing is counted until the first BeginVulkanExternalFrame: a device without such a user is unchanged.
+			u64 m_ExternalFrameBegun = 0;
+			u64 m_ExternalFrameCompleted = 0;
+			bool m_HasExternalFrames = false;
+			// Per row of m_DeferredDestroys: the external frame after whose completion the row may go (0 = none; never decreasing).
+			std::vector<u64> m_DeferredDestroyExternalFrames;
 			// Planned barriers (BeginPlannedBarriers): inside the bracket, pass boundaries are synchronized by RecordTransitions;
 			// m_IsPassEntryPlanned says the transitions for the next pass were just recorded (consumed by the next Begin*Pass).
 			bool m_IsInPlannedBarriers = false;
@@ -507,6 +541,10 @@ namespace render
 
 		// Appends a pool to the slot's m_FramePools; false when it cannot be created.
 		bool AddFrameDescriptorPool(VulkanDevice& vk, VulkanFrameSlot& slot);
+
+		// Replaces a frame pool by a new empty one (the old pool is destroyed), for drivers where vkResetDescriptorPool leaks;
+		// false (the pool kept as it was) when the new one cannot be created.
+		bool ReplaceFrameDescriptorPool(VulkanDevice& vk, VkDescriptorPool& pool);
 
 		// Replaces the current slot's frame-data ring by one that holds `requiredBytes`, with that slot's uniform sets over it,
 		// and marks the stages' uniforms to be bound again. The uniform slots keep their offsets and data. The old ring and its

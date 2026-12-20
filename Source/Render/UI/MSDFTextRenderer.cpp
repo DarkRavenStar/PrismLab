@@ -13,6 +13,10 @@
 namespace
 {
 
+	// The most glyphs one text draw holds: 1024 times the initial capacity. The buffer sizes (capacity times 4
+	// vertices times the vertex stride, in u32 bytes) and the doubling of the capacity stay far from wrapping below it.
+	constexpr u32 MAX_GLYPH_CAPACITY = 1u << 20;
+
 	constexpr u32 VERTEX_UNIFORM_SLOT = 0;
 	constexpr u32 FRAGMENT_UNIFORM_SLOT = 0;
 	constexpr u32 VERTEX_LOCATION_POSITION = 0;
@@ -68,7 +72,13 @@ namespace
 			}
 		}
 
-		const std::vector<u8> indexBytes = render::PackIndices(indices, renderer.m_IndexType);
+		std::vector<u8> indexBytes;
+
+		if (!render::TryPackIndices(indices, renderer.m_IndexType, indexBytes))
+		{
+			return false;
+		}
+
 		const u32 byteCount = static_cast<u32>(indexBytes.size());
 
 		return render::UploadToBuffer(*renderer.m_Device, renderer.m_Indices, 0, indexBytes.data(), byteCount);
@@ -82,6 +92,14 @@ namespace
 			return true;
 		}
 
+		// a draw past the cap is refused, not wrapped into a small buffer
+		if (glyphCount > MAX_GLYPH_CAPACITY)
+		{
+			CORE_LOG_ERROR("render: %u glyphs in one text draw, the most is %u", glyphCount, MAX_GLYPH_CAPACITY);
+
+			return false;
+		}
+
 		render::Device& device = *renderer.m_Device;
 		u32 capacity = renderer.m_GlyphCapacity > 0 ? renderer.m_GlyphCapacity : render::INITIAL_GLYPH_CAPACITY;
 
@@ -90,6 +108,9 @@ namespace
 			capacity *= 2;
 		}
 
+		// A pass already recorded in this frame may still read the old buffers: both backends defer the release
+		// (native Vulkan: DestroyOrDefer, SDL GPU: SDL_ReleaseGPUBuffer frees "as soon as it is safe").
+		// Keep to one DrawMSDFText per frame all the same: a second call writes its quads over the first one's.
 		render::DestroyBuffer(device, renderer.m_Vertices);
 		render::DestroyBuffer(device, renderer.m_Indices);
 		// By capacity, not by the glyphs of one call: the type stays with the buffer.

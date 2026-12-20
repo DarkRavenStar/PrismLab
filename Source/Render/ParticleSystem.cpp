@@ -30,6 +30,8 @@ namespace
 	// D3D12's limit): the simulation is one dispatch over every particle.
 	constexpr u32 MAX_DISPATCH_GROUPS = 65535;
 	constexpr u32 MAX_PARTICLES = MAX_DISPATCH_GROUPS * render::PARTICLE_THREADS_PER_GROUP;
+	// ParticleDesc::m_Capacity's reflected `max` (ParticleDesc.h, a literal: the reflection tags take no constants)
+	static_assert(MAX_PARTICLES == 4194240, "ParticleDesc.h m_Capacity max is MAX_PARTICLES");
 
 	struct SimulationParameters
 	{

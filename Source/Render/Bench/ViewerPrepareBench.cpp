@@ -44,7 +44,8 @@ namespace
 		return samples[SAMPLE_COUNT / 2];
 	}
 
-	void MeasureDrawLists(u32 drawCount)
+	// False when the prepared lists are empty: a time for nothing would read as a fast frame.
+	bool MeasureDrawLists(u32 drawCount)
 	{
 		std::vector<render::ViewerMaterial> materials(MATERIAL_COUNT);
 		materials[2].m_AlphaMode = render::AlphaMode::BLEND;
@@ -104,15 +105,26 @@ namespace
 			lists.m_OpaqueBatches.size(),
 			lists.m_ShadowBatches.size()
 		);
+
+		const bool hasWork = !lists.m_OpaqueDraws.empty() && !lists.m_OpaqueBatches.empty();
+
+		if (!hasWork)
+		{
+			std::fprintf(stderr, "%u draws: the prepared lists are empty, the timing means nothing\n", drawCount);
+		}
+
+		return hasWork;
 	}
 } // namespace
 
 int main()
 {
+	bool isEveryListFilled = true;
+
 	for (const u32 drawCount : DRAW_COUNTS)
 	{
-		MeasureDrawLists(drawCount);
+		isEveryListFilled = MeasureDrawLists(drawCount) && isEveryListFilled;
 	}
 
-	return 0;
+	return isEveryListFilled ? 0 : 1;
 }

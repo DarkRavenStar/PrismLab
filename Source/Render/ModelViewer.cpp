@@ -1177,8 +1177,15 @@ namespace render
 			static_cast<u32>(static_cast<u64>(packedVertices.m_Count) * sizeof(render::PackedVertex))
 		);
 
-		const std::vector<u8> indexBytes = PackIndices(indices, viewer.m_IndexType);
-		isUploaded =
+		std::vector<u8> indexBytes;
+		const bool isPacked = TryPackIndices(indices, viewer.m_IndexType, indexBytes);
+
+		if (!isPacked)
+		{
+			CORE_LOG_ERROR("model viewer: an index does not fit the 16-bit index buffer; the mesh is not uploaded");
+		}
+
+		isUploaded = isPacked &&
 			UploadToBuffer(device, viewer.m_Indices, 0, indexBytes.data(), static_cast<u32>(indexBytes.size())) &&
 			isUploaded;
 		// The default textures are uploaded again here (cheap) so they are on the GPU before the first draw.
@@ -1229,7 +1236,7 @@ namespace render
 		{
 			const ModelTextureSlot& texture = PBRSlotOf(source, slot);
 			const bool isNormal = slot == PBR_SLOT_NORMAL || slot == PBR_SLOT_CLEARCOAT_NORMAL;
-			const bool hasImage = texture.m_Image != NO_INDEX &&
+			const bool hasImage = texture.m_Image != NO_MODEL_INDEX &&
 				texture.m_Image < imageTextures.size() &&
 				!core::IsNullHandle(imageTextures[texture.m_Image]);
 
@@ -1297,12 +1304,24 @@ namespace render
 	{
 		for (const ModelInstance& instance : model.m_Instances)
 		{
+			// a hand-built model may name a primitive it lacks: skip that instance instead of reading past the arrays
+			if (instance.m_Primitive >= primitiveSlices.size())
+			{
+				CORE_LOG_ERROR
+				(
+					"render: a model instance names primitive %u of %zu; skipped",
+					instance.m_Primitive,
+					primitiveSlices.size()
+				);
+
+				continue;
+			}
+
 			render::ViewerDraw draw = primitiveSlices[instance.m_Primitive];
-			const u32 materialIndex =
-				instance.m_Material != NO_INDEX
+			const u32 materialIndex = instance.m_Material != NO_MODEL_INDEX
 				? instance.m_Material
 				: model.m_Primitives[instance.m_Primitive].m_Material;
-			draw.m_Material = materialIndex != NO_INDEX && materialIndex < fallbackIndex
+			draw.m_Material = materialIndex != NO_MODEL_INDEX && materialIndex < fallbackIndex
 				? materialIndex
 				: fallbackIndex;
 			draw.m_WorldFromLocal = instance.m_WorldFromLocal;
@@ -1458,14 +1477,27 @@ namespace render
 			return;
 		}
 
-		std::string lighting;
-
-		if (!platform::TryReadWholeFile((viewer.m_ShaderDirectory + "/PBRLighting.hlsli").c_str(), lighting))
+		if (!TakesGeneratedShaders(*viewer.m_Device))
 		{
-			SetMaterialCompileFailure(viewer.m_GraphCompile, "PBRLighting.hlsli not found in the shader directory");
+			SetMaterialCompileFailure(viewer.m_GraphCompile, "the device takes neither SPIR-V nor DXIL shaders");
 
 			return;
 		}
+
+		// every edit of the material graph comes through here: the file is read once per viewer
+		if (viewer.m_PBRLightingText.empty())
+		{
+			const std::string path = viewer.m_ShaderDirectory + "/PBRLighting.hlsli";
+
+			if (!platform::TryReadWholeFile(path.c_str(), viewer.m_PBRLightingText))
+			{
+				SetMaterialCompileFailure(viewer.m_GraphCompile, "PBRLighting.hlsli not found in the shader directory");
+
+				return;
+			}
+		}
+
+		const std::string& lighting = viewer.m_PBRLightingText;
 
 		// The frame constants of the viewer take fragment slot 1 here: slot 0 belongs to the generated MaterialParams block.
 		const std::string text = "#define PRISMLAB_PBR_FRAME_REGISTER b1\n#define PRISMLAB_PBR_FRAME_BINDING 1\n" + lighting +
@@ -1568,6 +1600,12 @@ namespace render
 			return viewer.m_GraphCompile.m_State;
 		}
 
+		// a viewer that was destroyed has no device: nothing to build with
+		if (viewer.m_Device == nullptr)
+		{
+			return viewer.m_GraphCompile.m_State;
+		}
+
 		render::Device& device = *viewer.m_Device;
 		// Built beside the set in use, which stays until every new object exists (SwapGraphMaterialPipelines).
 		render::GraphMaterialPipelines candidate;
@@ -1666,9 +1704,15 @@ namespace render
 
 	bool ViewerSetShadowSettings(render::ModelViewer& viewer, const ShadowSettings& settings)
 	{
+		// a viewer that was destroyed has no device
+		if (viewer.m_Device == nullptr)
+		{
+			return false;
+		}
+
 		ShadowSettings clamped = settings;
 		clamped.m_PcfRadius = std::min(clamped.m_PcfRadius, MAX_SHADOW_PCF_RADIUS);
-		clamped.m_Resolution = std::clamp(clamped.m_Resolution, 64u, 8192u);
+		clamped.m_Resolution = std::clamp(clamped.m_Resolution, MIN_SHADOW_RESOLUTION, MAX_SHADOW_RESOLUTION);
 
 		if (clamped.m_Resolution != viewer.m_Shadow.m_Resolution)
 		{
@@ -1735,8 +1779,42 @@ namespace render
 		return count;
 	}
 
-	u64 HashViewerPicture(const render::ModelViewer& viewer, const render::ViewerCamera& view)
+	ViewerCamera ClampViewerCamera(const ViewerCamera& view)
 	{
+		// a value that is not a number fails every comparison, so std::clamp would hand it back unchanged
+		const auto clampOrDefault = [](f32 value, f32 lowest, f32 highest, f32 fallback)
+		{
+			return std::isnan(value) ? fallback : std::clamp(value, lowest, highest);
+		};
+
+		const ViewerCamera defaults;
+		ViewerCamera clamped = view;
+		clamped.m_Yaw = std::isfinite(view.m_Yaw) ? view.m_Yaw : defaults.m_Yaw;
+		clamped.m_Pitch = clampOrDefault(view.m_Pitch, -CAMERA_ELEVATION_LIMIT, CAMERA_ELEVATION_LIMIT, defaults.m_Pitch);
+
+		clamped.m_DistanceScale = clampOrDefault
+		(
+			view.m_DistanceScale,
+			VIEWER_ACCEPTED_MIN_DISTANCE_SCALE,
+			VIEWER_ACCEPTED_MAX_DISTANCE_SCALE,
+			defaults.m_DistanceScale
+		);
+
+		clamped.m_FieldOfView = clampOrDefault
+		(
+			view.m_FieldOfView,
+			VIEWER_ACCEPTED_MIN_FIELD_OF_VIEW,
+			VIEWER_ACCEPTED_MAX_FIELD_OF_VIEW,
+			defaults.m_FieldOfView
+		);
+
+		return clamped;
+	}
+
+	u64 HashViewerPicture(const render::ModelViewer& viewer, const render::ViewerCamera& requestedView)
+	{
+		const ViewerCamera view = ClampViewerCamera(requestedView); // the picture is rendered from the clamped camera
+
 		// ModelViewer.h lists the inputs; an input added to ViewerRender is added there and here.
 		const auto handleNumber = [](auto handle)
 		{
@@ -2215,6 +2293,8 @@ namespace
 		}
 
 		const render::ViewerDrawLists& drawLists = frame.m_DrawLists;
+		// the buffer holds INSTANCE_INDICES_PER_DRAW indices per draw (a camera list and the shadow list)
+		CORE_ASSERT(drawLists.m_InstanceIndices.size() <= viewer.m_Draws.size() * INSTANCE_INDICES_PER_DRAW);
 		const u32 instanceIndexBytes = static_cast<u32>(drawLists.m_InstanceIndices.size() * sizeof(u32));
 
 		if (instanceIndexBytes != 0 &&
@@ -3114,9 +3194,19 @@ namespace
 namespace render
 {
 
-	bool ViewerRender(render::ModelViewer& viewer, const render::ViewerCamera& view, std::vector<u8>* pixels)
+	bool ViewerRender(render::ModelViewer& viewer, const render::ViewerCamera& requestedView, std::vector<u8>* pixels)
 	{
 		PROFILE_ZONE("render::ViewerRender");
+
+		// a viewer that was destroyed has no device
+		if (viewer.m_Device == nullptr)
+		{
+			return false;
+		}
+
+		// documented ranges, never NaN matrices
+		const render::ViewerCamera view = render::ClampViewerCamera(requestedView);
+
 		render::Device& device = *viewer.m_Device;
 
 		if (viewer.m_Draws.empty() || core::IsNullHandle(viewer.m_SpecularCube))

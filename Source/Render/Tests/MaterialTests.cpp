@@ -362,7 +362,7 @@ TEST_CASE("PackedConstantsCarryTheMaterial")
 			render::PBR_FEATURE_CLEARCOAT_NORMAL)
 	);
 
-	single.m_ClearcoatNormalTexture.m_Image = render::NO_INDEX;
+	single.m_ClearcoatNormalTexture.m_Image = render::NO_MODEL_INDEX;
 	CHECK(featuresOf(render::PackPBRMaterial(single)) == render::PBR_FEATURE_CLEARCOAT);
 	// The register of each texture slot: core slots keep t0..t4, the environment owns t5..t7, extensions follow.
 	CHECK
@@ -1074,7 +1074,7 @@ TEST_CASE("ImportReadsSheen")
 
 	CHECK
 	(
-		(fabric.m_SheenTexture.m_Image == render::NO_INDEX && !fabric.m_IsSheenColorInTexture &&
+		(fabric.m_SheenTexture.m_Image == render::NO_MODEL_INDEX && !fabric.m_IsSheenColorInTexture &&
 		 !fabric.m_IsSheenRoughnessInTexture)
 	);
 

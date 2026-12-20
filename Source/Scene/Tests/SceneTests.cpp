@@ -1239,7 +1239,7 @@ TEST_CASE("GLTFNodesFillTheSceneAndMatchTheImportedWorlds")
 	render::ModelAsset model;
 	REQUIRE(ImportHierarchy(model));
 	REQUIRE(model.m_Nodes.size() == 3);
-	CHECK((model.m_Nodes[1].m_Parent == 0 && model.m_Nodes[0].m_Parent == render::NO_INDEX));
+	CHECK((model.m_Nodes[1].m_Parent == 0 && model.m_Nodes[0].m_Parent == render::NO_MODEL_INDEX));
 	CHECK(model.m_Nodes[1].m_Name == "child");
 
 	scene::SceneTables scene;

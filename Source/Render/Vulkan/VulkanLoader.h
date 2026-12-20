@@ -12,6 +12,9 @@
 #endif
 #include "volk.h"
 
+// Single-thread use: every function below changes the process-wide loader state and volk's global pointers without a
+// lock, so devices are created and destroyed from one thread at a time. At most 8 devices live at once
+// (MAX_LIVE_INSTANCES in VulkanLoader.cpp): LoadInstanceFunctions refuses the next one and logs a warning.
 namespace render
 {
 	namespace vulkan

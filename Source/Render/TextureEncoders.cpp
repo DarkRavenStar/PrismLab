@@ -118,8 +118,8 @@ namespace
 		const astcenc_error status = astcenc_config_init
 		(
 			profile,
-			render::BLOCK_DIMENSION,
-			render::BLOCK_DIMENSION,
+			render::TEXTURE_BLOCK_DIMENSION,
+			render::TEXTURE_BLOCK_DIMENSION,
 			1,
 			ASTCQualityValue(quality),
 			0,
@@ -146,16 +146,16 @@ namespace
 	// Copies the 4 x 4 block at (blockX, blockY) with edge replication.
 	void GatherBlock(const u8* rgba, u32 width, u32 height, u32 blockX, u32 blockY, u8* block)
 	{
-		for (u32 row = 0; row < render::BLOCK_DIMENSION; ++row)
+		for (u32 row = 0; row < render::TEXTURE_BLOCK_DIMENSION; ++row)
 		{
-			const u32 y = std::min(blockY * render::BLOCK_DIMENSION + row, height - 1);
+			const u32 y = std::min(blockY * render::TEXTURE_BLOCK_DIMENSION + row, height - 1);
 
-			for (u32 column = 0; column < render::BLOCK_DIMENSION; ++column)
+			for (u32 column = 0; column < render::TEXTURE_BLOCK_DIMENSION; ++column)
 			{
-				const u32 x = std::min(blockX * render::BLOCK_DIMENSION + column, width - 1);
+				const u32 x = std::min(blockX * render::TEXTURE_BLOCK_DIMENSION + column, width - 1);
 				std::memcpy
 				(
-					block + (row * render::BLOCK_DIMENSION + column) * 4,
+					block + (row * render::TEXTURE_BLOCK_DIMENSION + column) * 4,
 					rgba + (static_cast<size_t>(y) * width + x) * 4,
 					4
 				);
@@ -203,8 +203,8 @@ namespace
 		}
 
 		astcenc_context* context = slotContext;
-		const u32 firstRow = firstBlockRow * render::BLOCK_DIMENSION;
-		const u32 rowCount = std::min(blockRowCount * render::BLOCK_DIMENSION, height - firstRow);
+		const u32 firstRow = firstBlockRow * render::TEXTURE_BLOCK_DIMENSION;
+		const u32 rowCount = std::min(blockRowCount * render::TEXTURE_BLOCK_DIMENSION, height - firstRow);
 		// astcenc reads the rows as a read-only image despite the non-const pointer type.
 		void* slice = const_cast<u8*>(rgba + static_cast<size_t>(firstRow) * width * 4);
 		astcenc_image image =
@@ -217,7 +217,7 @@ namespace
 		};
 
 		const astcenc_swizzle swizzle = ASTCEncodeSwizzle(role);
-		const u32 blocksPerRow = (width + render::BLOCK_DIMENSION - 1) / render::BLOCK_DIMENSION;
+		const u32 blocksPerRow = (width + render::TEXTURE_BLOCK_DIMENSION - 1) / render::TEXTURE_BLOCK_DIMENSION;
 		const size_t outputBytes = static_cast<size_t>(blocksPerRow) * blockRowCount * ASTC_BLOCK_BYTES;
 		const astcenc_error status = astcenc_compress_image(context, &image, &swizzle, output, outputBytes, 0);
 
@@ -360,20 +360,20 @@ namespace
 	// Copies the texels of a decoded block that lie inside the width x height image into `rgba`.
 	void CopyBlockToImage(const u8 (&block)[BLOCK_RGBA_BYTES], u32 blockRow, u32 blockColumn, u32 width, u32 height, u8* rgba)
 	{
-		for (u32 row = 0; row < render::BLOCK_DIMENSION; ++row)
+		for (u32 row = 0; row < render::TEXTURE_BLOCK_DIMENSION; ++row)
 		{
-			const u32 y = blockRow * render::BLOCK_DIMENSION + row;
+			const u32 y = blockRow * render::TEXTURE_BLOCK_DIMENSION + row;
 
-			for (u32 column = 0; column < render::BLOCK_DIMENSION; ++column)
+			for (u32 column = 0; column < render::TEXTURE_BLOCK_DIMENSION; ++column)
 			{
-				const u32 x = blockColumn * render::BLOCK_DIMENSION + column;
+				const u32 x = blockColumn * render::TEXTURE_BLOCK_DIMENSION + column;
 
 				if (x < width && y < height)
 				{
 					std::memcpy
 					(
 						rgba + (static_cast<size_t>(y) * width + x) * 4,
-						block + (row * render::BLOCK_DIMENSION + column) * 4,
+						block + (row * render::TEXTURE_BLOCK_DIMENSION + column) * 4,
 						4
 					);
 				}
@@ -420,8 +420,8 @@ namespace render
 		u8* output
 	)
 	{
-		const u32 blocksPerRow = (width + BLOCK_DIMENSION - 1) / BLOCK_DIMENSION;
-		const u32 blockRows = (height + BLOCK_DIMENSION - 1) / BLOCK_DIMENSION;
+		const u32 blocksPerRow = (width + TEXTURE_BLOCK_DIMENSION - 1) / TEXTURE_BLOCK_DIMENSION;
+		const u32 blockRows = (height + TEXTURE_BLOCK_DIMENSION - 1) / TEXTURE_BLOCK_DIMENSION;
 
 		if (rgba == nullptr || output == nullptr || firstBlockRow + blockRowCount > blockRows || slot >= contexts.m_Astc.size())
 		{
@@ -489,8 +489,8 @@ namespace render
 		}
 
 		EnsureEncodersInitialized();
-		const u32 blocksPerRow = (width + BLOCK_DIMENSION - 1) / BLOCK_DIMENSION;
-		const u32 blockRows = (height + BLOCK_DIMENSION - 1) / BLOCK_DIMENSION;
+		const u32 blocksPerRow = (width + TEXTURE_BLOCK_DIMENSION - 1) / TEXTURE_BLOCK_DIMENSION;
+		const u32 blockRows = (height + TEXTURE_BLOCK_DIMENSION - 1) / TEXTURE_BLOCK_DIMENSION;
 		const u32 blockBytes = GetTextureFormatInfo(format).m_BytesPerBlock;
 		u8 block[BLOCK_RGBA_BYTES];
 

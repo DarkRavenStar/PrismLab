@@ -12,6 +12,7 @@
 
 #include "Render/Device.h"
 #include "Render/Vulkan/VulkanDevice.h"
+#include "Render/Vulkan/VulkanPresentation.h"
 
 namespace r = render;
 
@@ -52,6 +53,41 @@ namespace
 	{
 		const render::vulkan::VulkanDevice& vk = *device.m_Vulkan;
 		Check(vk.m_DeferredDestroys.size() == vk.m_DeferredDestroyFrames.size(), "deferred destroy rows match");
+		Check(vk.m_DeferredDestroys.size() == vk.m_DeferredDestroyExternalFrames.size(), "external frame rows match");
+	}
+
+	// The window's UI pass samples device textures outside the device's frames (an earlier task): a destroy made while a pass
+	// is open stays queued until that pass has finished, though the device's own frame is long done. Native Vulkan only.
+	void CheckExternalFrames(render::Device& device, const render::BufferDesc& desc)
+	{
+		render::vulkan::VulkanDevice& vk = *device.m_Vulkan;
+		const render::BufferHandle earlier = render::CreateBuffer(device, desc);
+		const render::BufferHandle later = render::CreateBuffer(device, desc);
+		Check(!core::IsNullHandle(earlier) && !core::IsNullHandle(later), "external frame buffers created");
+
+		const u64 first = render::BeginVulkanExternalFrame(device);
+		Check(first == 1, "the first external frame is number 1");
+		// pass 1 is in flight and pass 2, not submitted yet, may hold the buffer in its draw data: the device keeps it past its
+		// own frames
+		render::DestroyBuffer(device, earlier);
+		CheckRowsMatch(device);
+		Check(vk.m_DeferredDestroys.size() == 1, "a destroy between external frames stays queued");
+		const u64 second = render::BeginVulkanExternalFrame(device);
+		Check(second == 2, "the second external frame is number 2");
+		render::DestroyBuffer(device, later);
+		Check(vk.m_DeferredDestroys.size() == 2, "a second destroy stays queued too");
+		render::FinishVulkanExternalFrame(device, first);
+		CheckRowsMatch(device);
+		Check(vk.m_DeferredDestroys.size() == 2, "finishing pass 1 frees nothing: pass 2 may still read the first");
+		render::FinishVulkanExternalFrame(device, second);
+		CheckRowsMatch(device);
+		Check(vk.m_DeferredDestroys.size() == 1, "finishing pass 2 frees the first, not the one pass 3 may read");
+		const u64 third = render::BeginVulkanExternalFrame(device);
+		render::FinishVulkanExternalFrame(device, third + 100);
+		CheckRowsMatch(device);
+		Check(vk.m_DeferredDestroys.empty(), "finishing pass 3 frees the rest");
+		// a number past the last one given out finishes no pass that was not submitted
+		Check(vk.m_ExternalFrameCompleted == third, "a finish is clamped to the passes that were numbered");
 	}
 
 	// A destroy inside an open frame waits for that frame; one between frames goes at once. Native Vulkan only.
@@ -93,6 +129,36 @@ namespace
 			CheckRowsMatch(device);
 			Check(device.m_Vulkan->m_DeferredDestroys.empty(), "between-frame destroy completes at once");
 		}
+
+		CheckExternalFrames(device, desc);
+		CheckResourceLimits(device);
+	}
+
+	// A texture past the device's size limit and a shader with more resources than the binding arrays hold are refused with
+	// a null handle (an earlier task), not left to the driver or to an overrun.
+	void CheckResourceLimits(render::Device& device)
+	{
+		const u32 side = device.m_Capabilities.m_MaxTextureSide;
+		Check(side >= 1, "the device reports a texture size limit");
+
+		if (side < 0xffffffffu)
+		{
+			const render::TextureHandle tooWide = render::CreateTexture(device, { .m_Width = side + 1, .m_Height = 1 });
+			Check(core::IsNullHandle(tooWide), "a texture wider than the limit is refused");
+			const render::TextureHandle tooTall = render::CreateTexture(device, { .m_Width = 1, .m_Height = side + 1 });
+			Check(core::IsNullHandle(tooTall), "a texture taller than the limit is refused");
+		}
+
+		render::ShaderDesc shader;
+		shader.m_UniformBufferCount = render::MAX_UNIFORM_SLOTS + 1;
+		Check(core::IsNullHandle(render::CreateShader(device, shader)), "a shader with too many uniform buffers is refused");
+		render::ComputePipelineDesc compute;
+		compute.m_ReadWriteStorageTextureCount = render::MAX_BOUND_STORAGE_TEXTURES + 1;
+		Check
+		(
+			core::IsNullHandle(render::CreateComputePipeline(device, compute)),
+			"a compute pipeline with too many images is refused"
+		);
 	}
 
 	// the begin and end timestamps every frame writes first in its range

@@ -14,13 +14,18 @@
 #include "Core/BufferGrowth.h"
 #include "Platform/Thermal.h"
 #include "Render/Cull.h"
+#include "Render/Device.h"
 #include "Render/IndexData.h"
 #include "Render/Mesh.h"
 #include "Render/MeshOptimize.h"
 #include "Render/ModelAsset.h"
 #include "Render/RenderTables.h"
 #include "Render/StressScene.h"
-#include "Render/TextureFormatInfo.h"
+#include "Render/TextureUpload.h"
+#include "Render/TextureUploadRegions.h"
+#include "Render/Vulkan/VulkanBindlessLimits.h"
+#include "Render/Vulkan/VulkanDriverWorkarounds.h"
+#include "Render/Vulkan/VulkanRangeChecks.h"
 #include "Render/Vulkan/VulkanSPIRV.h"
 
 namespace rg = render;
@@ -950,10 +955,9 @@ TEST_CASE("SortKeyHandlesNonFiniteDepth")
 
 TEST_CASE("ThermalPressureCoarsensTheCpuLevelOfDetail")
 {
-	// One cube with three simplified levels (6, 3 and 3 indices) at the origin, seen from z = 10 (MakeTestView, 90
-	// degree field of
-	// view) on a 1000 pixel high target: a local error e shows about 60 e pixels, so the levels show about 0.6, 1.5 and
-	// 3 pixels.
+	// One cube with three simplified levels (6, 3 and 3 indices) at the origin, seen from z = 10 (MakeTestView, 90 degree
+	// field of view) on a 1000 pixel high target: a local error e shows about 60 e pixels, so the levels show about 0.6, 1.5
+	// and 3 pixels.
 	constexpr f32 TARGET_HEIGHT_PIXELS = 1000.0f;
 	rg::MeshTable meshes = rg::CreateMeshTable(4);
 	const u32 indices[] = { 0, 1, 2, 0, 2, 3 };
@@ -1199,7 +1203,8 @@ TEST_CASE("EmptyViewMakesAnEmptyStream")
 	rg::DestroyStressScene(scene);
 }
 
-TEST_CASE("SortDrawItemsUsesTheCallersHistogramAndMatchesTheOtherOverload")
+// renamed: the test proves the order, the caller's histogram and the agreement of the two overloads
+TEST_CASE("SortDrawItemsOrdersByKeyWithTheCallersHistogramAndMatchesTheOtherOverload")
 {
 	std::vector<rg::DrawItem> first;
 
@@ -1217,6 +1222,14 @@ TEST_CASE("SortDrawItemsUsesTheCallersHistogramAndMatchesTheOtherOverload")
 	rg::SortDrawItems(first, scratch, histogram);
 	// the counting scratch lives in the caller's vector now, not in a thread_local
 	CHECK(!histogram.empty());
+
+	// the output is ordered by itself, so two overloads that are wrong in the same way cannot pass
+	const auto isKeyOrdered = [](const rg::DrawItem& a, const rg::DrawItem& b)
+	{
+		return a.m_Key < b.m_Key;
+	};
+
+	CHECK(std::is_sorted(first.begin(), first.end(), isKeyOrdered));
 
 	std::vector<rg::DrawItem> scratchTwo;
 	rg::SortDrawItems(second, scratchTwo);
@@ -1381,6 +1394,109 @@ TEST_CASE("PackedIndicesKeepTheirValues")
 	CHECK(rg::PackIndices({}, rg::IndexType::UINT32).empty());
 }
 
+// The decode accepts 16384 pixels; the guaranteed minimum of maxImageDimension2D is 4096.
+// A model image loads smaller instead.
+TEST_CASE("ATextureLargerThanTheDeviceLimitDropsItsTopMipLevels")
+{
+	CHECK(rg::TopLevelsToDrop(4096, 4096, 13, 4096) == 0);
+	CHECK(rg::TopLevelsToDrop(16384, 16384, 15, 4096) == 2);
+	CHECK(rg::TopLevelsToDrop(16384, 1024, 15, 4096) == 2); // the longer side decides
+	CHECK(rg::TopLevelsToDrop(5000, 100, 13, 4096) == 1); // a non-power-of-two side halves down
+	CHECK(rg::TopLevelsToDrop(16384, 16384, 1, 4096) == 0); // a single level is always kept
+	CHECK(rg::TopLevelsToDrop(16384, 16384, 3, 4096) == 2); // never more than all but the last level
+	CHECK(rg::TopLevelsToDrop(16384, 16384, 15, 0xffffffffu) == 0);
+}
+
+// A device can offer big per-set limits and a small per-stage budget; the layout is visible to every stage,
+// so both count.
+TEST_CASE("BindlessNeedsTheDescriptorLimitsOfTheStageAsWellAsTheSet")
+{
+	namespace vk = render::vulkan;
+	const u32 textures = rg::BINDLESS_TEXTURE_CAPACITY;
+	const u32 buffers = rg::BINDLESS_BUFFER_CAPACITY;
+	const vk::BindlessDescriptorLimits enough =
+	{
+		.m_SetSampledImages = textures,
+		.m_SetSamplers = textures,
+		.m_SetStorageBuffers = buffers,
+		.m_StageSampledImages = textures,
+		.m_StageSamplers = textures,
+		.m_StageStorageBuffers = buffers,
+		.m_StageResources = textures + buffers, // the separate samplers do not count
+	};
+
+	CHECK(vk::AreBindlessLimitsSufficient(enough));
+	CHECK(!vk::AreBindlessLimitsSufficient({}));
+
+	vk::BindlessDescriptorLimits limits = enough;
+	limits.m_SetSamplers = textures - 1;
+	CHECK(!vk::AreBindlessLimitsSufficient(limits));
+	limits = enough;
+	limits.m_StageSampledImages = textures - 1;
+	CHECK(!vk::AreBindlessLimitsSufficient(limits));
+	limits = enough;
+	limits.m_StageSamplers = textures - 1;
+	CHECK(!vk::AreBindlessLimitsSufficient(limits));
+	limits = enough;
+	limits.m_StageStorageBuffers = buffers - 1;
+	CHECK(!vk::AreBindlessLimitsSufficient(limits));
+	limits = enough;
+	limits.m_StageResources = textures + buffers - 1; // each type fits alone, the stage's total does not
+	CHECK(!vk::AreBindlessLimitsSufficient(limits));
+}
+
+// The bind calls copy this many entries into arrays of the MAX_BOUND_* size: a larger count would overrun them.
+TEST_CASE("ResourceCountsPastTheBindingArraysAreRefused")
+{
+	rg::ShaderDesc shader;
+	CHECK(rg::AreResourceCountsValid(shader));
+	shader.m_SamplerCount = rg::MAX_BOUND_TEXTURES;
+	shader.m_StorageBufferCount = rg::MAX_BOUND_STORAGE_BUFFERS;
+	shader.m_UniformBufferCount = rg::MAX_UNIFORM_SLOTS;
+	CHECK(rg::AreResourceCountsValid(shader));
+	shader.m_SamplerCount = rg::MAX_BOUND_TEXTURES + 1;
+	CHECK(!rg::AreResourceCountsValid(shader));
+	shader.m_SamplerCount = 0;
+	shader.m_StorageBufferCount = rg::MAX_BOUND_STORAGE_BUFFERS + 1;
+	CHECK(!rg::AreResourceCountsValid(shader));
+	shader.m_StorageBufferCount = 0;
+	shader.m_UniformBufferCount = rg::MAX_UNIFORM_SLOTS + 1;
+	CHECK(!rg::AreResourceCountsValid(shader));
+
+	rg::ComputePipelineDesc compute;
+	CHECK(rg::AreResourceCountsValid(compute));
+	compute.m_ReadWriteStorageTextureCount = rg::MAX_BOUND_STORAGE_TEXTURES;
+	CHECK(rg::AreResourceCountsValid(compute));
+	compute.m_ReadWriteStorageTextureCount = rg::MAX_BOUND_STORAGE_TEXTURES + 1;
+	CHECK(!rg::AreResourceCountsValid(compute));
+	compute.m_ReadWriteStorageTextureCount = 0;
+	compute.m_ReadOnlyStorageBufferCount = rg::MAX_BOUND_STORAGE_BUFFERS + 1;
+	CHECK(!rg::AreResourceCountsValid(compute));
+	compute.m_ReadOnlyStorageBufferCount = 0;
+	compute.m_ReadWriteStorageBufferCount = rg::MAX_BOUND_STORAGE_BUFFERS + 1;
+	CHECK(!rg::AreResourceCountsValid(compute));
+	compute.m_ReadWriteStorageBufferCount = 0;
+	compute.m_SamplerCount = rg::MAX_BOUND_TEXTURES + 1;
+	CHECK(!rg::AreResourceCountsValid(compute));
+	compute.m_SamplerCount = 0;
+	compute.m_UniformBufferCount = rg::MAX_UNIFORM_SLOTS + 1;
+	CHECK(!rg::AreResourceCountsValid(compute));
+}
+
+// Release builds used to truncate such an index silently (the check was a debug-only assert).
+TEST_CASE("PackingAnIndexThatDoesNotFitSixteenBitsIsRefused")
+{
+	std::vector<u8> bytes = { 1, 2, 3 };
+	CHECK(!rg::TryPackIndices({ 0, 1, rg::RESTART_INDEX_16_BIT }, rg::IndexType::UINT16, bytes));
+	CHECK(bytes.empty());
+	CHECK(!rg::TryPackIndices({ 70000 }, rg::IndexType::UINT16, bytes));
+	CHECK(rg::PackIndices({ 0, 70000 }, rg::IndexType::UINT16).empty());
+	CHECK(rg::TryPackIndices({ 0, 65534 }, rg::IndexType::UINT16, bytes));
+	CHECK(bytes.size() == 2 * sizeof(u16));
+	CHECK(rg::TryPackIndices({ 70000, 0xFFFFFFFFu }, rg::IndexType::UINT32, bytes));
+	CHECK(bytes.size() == 2 * sizeof(u32));
+}
+
 TEST_CASE("ProceduralMeshesFitSixteenBitIndices")
 {
 	for (u32 s = 0; s < rg::COUNT; ++s)
@@ -1477,4 +1593,65 @@ TEST_CASE("PackedInstanceRecordKeepsTranslationMaterialAndLinearPart")
 	CHECK(isMaterialKept);
 	CHECK(isLinearClose);
 	rg::DestroyStressScene(scene);
+}
+
+// A timestamp has only timestampValidBits defined low bits: the elapsed ticks are the difference modulo 2^bits.
+TEST_CASE("TimestampTicksWrapAtTheValidBits")
+{
+	namespace vk = render::vulkan;
+	constexpr u32 VALID_BITS = 36;
+	constexpr u64 WRAP = u64{ 1 } << VALID_BITS;
+
+	CHECK(vk::ElapsedTimestampTicks(100, 350, VALID_BITS) == 250);
+	CHECK(vk::ElapsedTimestampTicks(WRAP - 10, 5, VALID_BITS) == 15); // the counter wrapped between the two
+	CHECK
+	(
+		vk::ElapsedTimestampTicks(7 | (u64{ 3 } << VALID_BITS), 9 | (u64{ 1 } << VALID_BITS), VALID_BITS) == 2
+	); // upper bits ignored
+
+	CHECK(vk::ElapsedTimestampTicks(5, 3, vk::TIMESTAMP_FULL_BITS) == ~u64{ 0 } - 1); // 64 bits: plain wrapping subtraction
+	CHECK(vk::ElapsedTimestampTicks(0, 123, vk::TIMESTAMP_FULL_BITS) == 123);
+}
+
+// A recorded layout change is put back only on the texture it was recorded for, even when a reused slot gets an image
+// with the same handle value.
+TEST_CASE("RecordedLayoutBelongsToOneLifeOfATexture")
+{
+	namespace vk = render::vulkan;
+
+	constexpr u64 IMAGE = 0x1234;
+	constexpr u64 OTHER_IMAGE = 0x5678;
+	constexpr u32 GENERATION = 3;
+
+	CHECK(vk::IsRecordedLayoutOfTexture(IMAGE, GENERATION, IMAGE, GENERATION));
+	CHECK_FALSE(vk::IsRecordedLayoutOfTexture(IMAGE, GENERATION, IMAGE, GENERATION + 1)); // same handle value, new texture
+	CHECK_FALSE(vk::IsRecordedLayoutOfTexture(IMAGE, GENERATION, OTHER_IMAGE, GENERATION));
+	CHECK_FALSE(vk::IsRecordedLayoutOfTexture(IMAGE, GENERATION, u64{ 0 }, 0)); // the texture was destroyed
+}
+
+// A vertex bind call writes slots firstSlot to firstSlot + count, which must all exist.
+TEST_CASE("VertexBindCallStaysInsideTheSlots")
+{
+	namespace vk = render::vulkan;
+
+	CHECK(vk::BoundVertexSlotCount(0, 2, rg::MAX_VERTEX_SLOTS) == 2);
+	CHECK(vk::BoundVertexSlotCount(0, rg::MAX_VERTEX_SLOTS + 3, rg::MAX_VERTEX_SLOTS) == rg::MAX_VERTEX_SLOTS);
+	CHECK(vk::BoundVertexSlotCount(rg::MAX_VERTEX_SLOTS - 1, 3, rg::MAX_VERTEX_SLOTS) == 1); // cut at the last slot
+	CHECK(vk::BoundVertexSlotCount(rg::MAX_VERTEX_SLOTS, 1, rg::MAX_VERTEX_SLOTS) == 0);
+	CHECK(vk::BoundVertexSlotCount(0xffffffffu, 1, rg::MAX_VERTEX_SLOTS) == 0);
+	CHECK(vk::BoundVertexSlotCount(1, 0, rg::MAX_VERTEX_SLOTS) == 0);
+}
+
+// vkResetDescriptorPool leaks on Qualcomm drivers 512.597.0 up to 512.671.0 only.
+TEST_CASE("FramePoolsAreReplacedOnlyOnTheLeakingQualcommDrivers")
+{
+	namespace vk = render::vulkan;
+	const u32 first = vk::MakeDriverVersion(512, 597, 0);
+
+	CHECK(vk::MakeDriverVersion(1, 2, 3) == ((1u << 22) | (2u << 12) | 3u));
+	CHECK(vk::DetectDriverWorkarounds(vk::VENDOR_ID_QUALCOMM, first).m_ShouldReplaceFramePools);
+	CHECK(vk::DetectDriverWorkarounds(vk::VENDOR_ID_QUALCOMM, vk::MakeDriverVersion(512, 650, 12)).m_ShouldReplaceFramePools);
+	CHECK(!vk::DetectDriverWorkarounds(vk::VENDOR_ID_QUALCOMM, first - 1).m_ShouldReplaceFramePools);
+	CHECK(!vk::DetectDriverWorkarounds(vk::VENDOR_ID_QUALCOMM, vk::MakeDriverVersion(512, 671, 0)).m_ShouldReplaceFramePools);
+	CHECK(!vk::DetectDriverWorkarounds(0x10DE, first).m_ShouldReplaceFramePools); // another vendor with the same version
 }

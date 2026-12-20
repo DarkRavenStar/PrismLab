@@ -432,7 +432,9 @@ DirectLighting ShadeDirectLights(
 			visibility = ShadowVisibility(worldPosition, normal, toLight);
 		}
 
-		const float3 halfVector = normalize(view + toLight);
+		// a view exactly opposite the light sums to zero: the length is floored so the half vector stays finite
+		const float3 viewPlusLight = view + toLight;
+		const float3 halfVector = viewPlusLight * rsqrt(max(dot(viewPlusLight, viewPlusLight), 1e-8));
 		const float viewDotHalf = saturate(dot(view, halfVector));
 		const float3 lightColor = light.colorIntensity.rgb * (attenuation * visibility);
 

@@ -75,7 +75,8 @@ namespace render
 	// pipelines (the model viewer's PBR shader) can compile the same material text.
 	const char* MaterialTextureDeclarations();
 
-	// The shader target for the device's backend (SPIR-V for Vulkan, DXIL otherwise).
+	// The shader target for the device's backend (SPIR-V for Vulkan, DXIL otherwise; a device that takes neither is refused by
+	// TakesGeneratedShaders before this is asked).
 	material::ShaderTarget MaterialShaderTarget(const Device& device);
 
 	// The HLSL text the service compiles: generated material text plus the renderer's wrapper (exposed for tests and tools).

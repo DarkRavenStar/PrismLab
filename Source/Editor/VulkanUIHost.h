@@ -68,6 +68,8 @@ namespace editor
 		VkSemaphore m_ImageAcquired = VK_NULL_HANDLE;
 		VkFence m_InFlight = VK_NULL_HANDLE;
 		VulkanFrameReadback m_Readback;
+		// The external frame number (render::BeginVulkanExternalFrame) of the pass in flight from this slot; 0 = none.
+		u64 m_ExternalFrame = 0;
 	};
 
 	// Cached ImGui descriptor set for one 3D panel's render::TextureHandle (re-registered only on handle/view change).

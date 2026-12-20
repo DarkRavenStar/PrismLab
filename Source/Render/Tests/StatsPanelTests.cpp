@@ -93,6 +93,52 @@ TEST_CASE("StatsPanelListsFrameStatsFromTheRegistry")
 	ImGui::DestroyContext(context);
 }
 
+namespace
+{
+	// Draws the texture 1:1 at the corner of the renderer's target and reads it back as RGBA bytes, row after row; empty
+	// when SDL refuses a step.
+	std::vector<u8> ReadBackTexture(SDL_Renderer* renderer, SDL_Texture* texture, int width, int height)
+	{
+		const SDL_FRect destination = { .x = 0.0f, .y = 0.0f, .w = static_cast<float>(width), .h = static_cast<float>(height) };
+		const SDL_Rect area =
+		{
+			.x = 0,
+			.y = 0,
+			.w = width,
+			.h = height,
+		};
+
+		std::vector<u8> bytes;
+
+		const bool isCleared = SDL_RenderClear(renderer);
+		const bool isDrawn = isCleared && SDL_RenderTexture(renderer, texture, nullptr, &destination);
+
+		if (!isDrawn)
+		{
+			return bytes;
+		}
+
+		SDL_Surface* picture = SDL_RenderReadPixels(renderer, &area);
+		SDL_Surface* converted = picture != nullptr ? SDL_ConvertSurface(picture, SDL_PIXELFORMAT_RGBA32) : nullptr;
+
+		if (converted != nullptr && converted->w == width && converted->h == height)
+		{
+			const u8* rows = static_cast<const u8*>(converted->pixels);
+
+			for (int y = 0; y < height; ++y)
+			{
+				const u8* row = rows + static_cast<size_t>(y) * static_cast<size_t>(converted->pitch);
+				bytes.insert(bytes.end(), row, row + static_cast<size_t>(width) * 4);
+			}
+		}
+
+		SDL_DestroySurface(converted);
+		SDL_DestroySurface(picture);
+
+		return bytes;
+	}
+} // namespace
+
 TEST_CASE("PreviewPixelsUploadToAnSDLTexture")
 {
 	SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
@@ -100,7 +146,14 @@ TEST_CASE("PreviewPixelsUploadToAnSDLTexture")
 	SDL_Window* window = SDL_CreateWindow("test", 64, 64, 0);
 	SDL_Renderer* renderer = window ? SDL_CreateRenderer(window, "software") : nullptr;
 	REQUIRE(renderer != nullptr);
-	std::vector<u8> rgba(4 * 4 * 4, 200);
+	// distinct channel values, so a swapped channel or a shifted row shows in the read-back below
+	std::vector<u8> rgba(4 * 4 * 4);
+
+	for (size_t i = 0; i < rgba.size(); ++i)
+	{
+		rgba[i] = i % 4 == 3 ? 255 : static_cast<u8>(40 + i * 3);
+	}
+
 	SDL_Texture* texture = nullptr;
 	CHECK(render::UploadRGBAToSDLTexture(renderer, texture, rgba.data(), 4, 4));
 	REQUIRE(texture != nullptr);
@@ -108,6 +161,7 @@ TEST_CASE("PreviewPixelsUploadToAnSDLTexture")
 	float height = 0.0f;
 	SDL_GetTextureSize(texture, &width, &height);
 	CHECK((width == 4.0f && height == 4.0f));
+	CHECK_MESSAGE(ReadBackTexture(renderer, texture, 4, 4) == rgba, "the texture holds the uploaded pixels");
 	rgba.assign(8 * 2 * 4, 10);
 	// a new size recreates the texture
 	CHECK(render::UploadRGBAToSDLTexture(renderer, texture, rgba.data(), 8, 2));

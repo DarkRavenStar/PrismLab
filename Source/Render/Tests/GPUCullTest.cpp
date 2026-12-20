@@ -10,11 +10,13 @@
 //   exit 0 = pass, 1 = fail, 77 = skipped
 
 #include <algorithm>
+#include <cerrno>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <iterator>
+#include <limits>
 #include <vector>
 
 #include "GPUTestSupport.h"
@@ -34,6 +36,10 @@ namespace
 	constexpr int EXIT_SKIPPED = render::gputest::EXIT_SKIPPED;
 	u32 g_FailureCount = 0;
 	constexpr u32 DEFAULT_INSTANCE_COUNT = 20000; // scene size without --instances
+	constexpr u32 MAXIMUM_INSTANCE_COUNT = std::numeric_limits<u32>::max(); // --instances: what a u32 row count holds
+	// CTest entries (CMakeLists.txt) that run the cull test with a tier off
+	constexpr const char* TIER_OFF_TEST_BINDLESS = "prismlab_render_gpu_cull_vulkan_without_bindless";
+	constexpr const char* TIER_OFF_TEST_ALL = "prismlab_render_gpu_cull_vulkan_without_all";
 	// the output set occlusion phase 2 writes (GPUCuller::m_Outputs)
 	constexpr u32 PHASE_2_OUTPUT_SET = 1;
 
@@ -530,7 +536,7 @@ namespace
 	// transform and material, so the picture does not change). Returns the added rows.
 	std::vector<u32> AddLevelOfDetailCopies(render::StressScene& scene, std::vector<render::MeshHandle>& copies)
 	{
-		for (u32 shape = 0; shape < render::COUNT; ++shape)
+		for (u32 shape = 0; shape < render::MESH_SHAPE_COUNT; ++shape)
 		{
 			const render::MeshGeometry geometry = render::MakeMesh(static_cast<render::MeshShape>(shape));
 			std::vector<render::MeshLODSource> lods;
@@ -652,13 +658,17 @@ namespace
 			const render::FrameStats withLevels = DrawAndCompareLimited(limited, "with level-of-detail copies");
 			Check
 			(
-				renderer.m_GpuCuller.m_DrawableBucketCount == stressBuckets + render::COUNT * r::MAX_GPU_LOD_COUNT,
+				renderer.m_GpuCuller.m_DrawableBucketCount == stressBuckets + render::MESH_SHAPE_COUNT * r::MAX_GPU_LOD_COUNT,
 				"the bucket count follows the added meshes and their levels"
 			);
 
 			// at most one bucket per mesh slot in use without several levels of one mesh on screen
 			std::printf("    non-empty buckets with the copies: %u\n", withLevels.m_DrawCalls);
-			Check(withLevels.m_DrawCalls > stressBuckets + render::COUNT, "several levels of a mesh are drawn in one frame");
+			Check
+			(
+				withLevels.m_DrawCalls > stressBuckets + render::MESH_SHAPE_COUNT,
+				"several levels of a mesh are drawn in one frame"
+			);
 
 			for (const u32 row : addedRows)
 			{
@@ -787,7 +797,9 @@ namespace
 		if (!core::IsNullHandle(renderer.m_BindlessPipeline))
 		{
 			// The bindless pipeline reads InstanceGPU, so the switch has no effect on this backend.
+			// The comparison runs where the tier is off: the CTest entries of the bindless and all tiers.
 			std::printf("    skipped: the bindless pipeline draws this backend's frames\n");
+			std::printf("    the comparison runs in the CTest entries %s and %s\n", TIER_OFF_TEST_BINDLESS, TIER_OFF_TEST_ALL);
 			render::DestroyRenderer(renderer);
 
 			return;
@@ -881,6 +893,7 @@ namespace
 		std::printf("GPU particles\n");
 		constexpr u32 CAPACITY = 20000;
 		constexpr u32 SPHERE_DISC_COUNT = 40;
+		constexpr u32 SILENT_STEP_COUNT = 5; // steps of the system that never respawns
 		u32 liveCounts[2] = {};
 		u32 indirectInstanceCount = 0;
 
@@ -939,18 +952,25 @@ namespace
 		Check(liveCounts[0] == liveCounts[1], "two runs give the same live count (deterministic)");
 		render::ParticleSystem silent;
 
+		// a failed creation or frame is a failure of its own, not a silent skip of the check below
 		if (render::CreateParticles(silent, device, { .m_Capacity = CAPACITY, .m_RespawnProbability = 0.0f }, shaderDirectory))
 		{
-			for (u32 step = 0; step < 5; ++step)
+			bool isRecorded = true;
+
+			for (u32 step = 0; step < SILENT_STEP_COUNT && isRecorded; ++step)
 			{
-				render::BeginFrame(device);
-				render::RecordParticles(silent, 1.0f / 60.0f, true);
-				render::EndFrame(device, {}, nullptr);
+				isRecorded = render::BeginFrame(device) && render::RecordParticles(silent, 1.0f / 60.0f, true);
+				isRecorded = render::EndFrame(device, {}, nullptr) && isRecorded;
 			}
 
+			Check(isRecorded, "the steps of the system without respawn recorded and submitted");
 			Check(render::ParticleLiveCount(silent) == 0, "a respawn probability of zero keeps every particle dead");
 
 			render::DestroyParticles(silent);
+		}
+		else
+		{
+			Check(false, "particle system without respawn created");
 		}
 	}
 
@@ -1070,6 +1090,28 @@ namespace
 
 		Check(render::EndFrame(device, {}, nullptr), "the frame completes");
 	}
+
+	// Digits only (no sign, no text after them), 1 to the largest u32; the count is left alone when false.
+	bool ParseInstanceCount(const char* text, u32& count)
+	{
+		if (text[0] < '0' || text[0] > '9')
+		{
+			return false;
+		}
+
+		char* end = nullptr;
+		errno = 0;
+		const unsigned long long value = std::strtoull(text, &end, 10);
+
+		if (*end != '\0' || errno != 0 || value == 0 || value > MAXIMUM_INSTANCE_COUNT)
+		{
+			return false;
+		}
+
+		count = static_cast<u32>(value);
+
+		return true;
+	}
 } // namespace
 
 int main(int argc, char** argv)
@@ -1087,7 +1129,13 @@ int main(int argc, char** argv)
 
 		if (std::strcmp(argv[i], "--instances") == 0 && i + 1 < argc)
 		{
-			instanceCount = static_cast<u32>(std::atoi(argv[++i]));
+			// a count of at least one, digits only: atoi turned text into 0 and a negative number into a huge count
+			if (!ParseInstanceCount(argv[++i], instanceCount))
+			{
+				std::printf("FAIL: --instances needs a whole number of at least 1, got '%s'\n", argv[i]);
+
+				return 1;
+			}
 		}
 	}
 

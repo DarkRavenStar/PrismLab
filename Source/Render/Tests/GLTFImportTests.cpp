@@ -15,6 +15,7 @@
 #include <unistd.h>
 #endif
 #include <string>
+#include <vector>
 
 #include "doctest/doctest.h"
 
@@ -1197,4 +1198,193 @@ TEST_CASE("OversizedHDRIsRejectedBeforePixelAllocation")
 	));
 
 	CHECK(allocations == 0);
+}
+
+// --- Mutated fields ---------------------------------------------------------------------------------------------------
+// Single fields of the triangle file set to the values hostile files use (offsets, lengths, strides, counts, component types,
+// indices of other objects, sparse accessors, node loops, URI spellings). Whatever the importer answers, it must not crash, and
+// an accepted model must point only at things that exist.
+
+namespace
+{
+	struct FieldMutation
+	{
+		const char* m_From;
+		std::vector<std::string> m_Replacements;
+	};
+
+	// A sparse accessor over accessor 0's own buffer views, replacing the type and the start of min.
+	std::string SparsePositions(const char* count)
+	{
+		return std::string(R"("type": "VEC3", "sparse": { "count": )") + count +
+			R"(, "indices": { "bufferView": 1, "componentType": 5123 }, "values": { "bufferView": 0 } }, "min")";
+	}
+
+	// With `prefix` before the value of a field whose name the mutation keeps: the same value list for several fields.
+	std::vector<std::string> WithPrefix(const char* prefix, const std::vector<const char*>& values, const char* suffix)
+	{
+		std::vector<std::string> replacements;
+
+		for (const char* value : values)
+		{
+			replacements.push_back(std::string(prefix) + value + suffix);
+		}
+
+		return replacements;
+	}
+
+	bool PointsOnlyAtWhatExists(const r::ModelAsset& model)
+	{
+		for (const r::ModelPrimitive& primitive : model.m_Primitives)
+		{
+			const bool hasMaterial = primitive.m_Material == r::NO_INDEX || primitive.m_Material < model.m_Materials.size();
+
+			if (!hasMaterial)
+			{
+				return false;
+			}
+
+			for (const u32 index : primitive.m_Mesh.m_Indices)
+			{
+				if (index >= primitive.m_Mesh.m_Vertices.size())
+				{
+					return false;
+				}
+			}
+		}
+
+		for (const r::ModelInstance& instance : model.m_Instances)
+		{
+			const bool hasPrimitive = instance.m_Primitive < model.m_Primitives.size();
+			const bool hasMaterial = instance.m_Material == r::NO_INDEX || instance.m_Material < model.m_Materials.size();
+
+			if (!hasPrimitive || !hasMaterial)
+			{
+				return false;
+			}
+		}
+
+		return true;
+	}
+} // namespace
+
+TEST_CASE("MutatedFieldsNeverCrashTheImportAndAnAcceptedModelPointsOnlyAtWhatExists")
+{
+	const std::vector<const char*> counts = { "0", "1", "2", "4", "13", "65535", "4294967295", "-3", "1e30" };
+	const std::vector<const char*> sizes =
+	{
+		"0",
+		"1",
+		"5",
+		"7",
+		"35",
+		"37",
+		"43",
+		"45",
+		"4294967296",
+		"-1",
+		"18446744073709551615",
+	};
+
+	const std::vector<const char*> strides = { "0", "1", "3", "4", "11", "12", "13", "252", "255", "256", "4096", "-12" };
+	const std::vector<const char*> componentTypes = { "5120", "5121", "5122", "5125", "5126", "0", "9999" };
+	const std::vector<const char*> objectIndices = { "0", "1", "2", "5", "-1", "4294967295" };
+	const std::vector<std::string> sparseCounts =
+	{
+		SparsePositions("0"),
+		SparsePositions("1"),
+		SparsePositions("3"),
+		SparsePositions("4"),
+		SparsePositions("1000"),
+	};
+
+	const std::vector<std::string> childLists =
+	{
+		R"("children": [ 0 ])",
+		R"("children": [ 1, 1 ])",
+		R"("children": [ 5 ])",
+		R"("children": [ -1 ])",
+		R"("children": [])",
+	};
+
+	const std::vector<std::string> sceneLists =
+	{
+		R"("scenes": [ { "nodes": [ 1 ] } ])",
+		R"("scenes": [ { "nodes": [ 0, 0 ] } ])",
+		R"("scenes": [ { "nodes": [ 7 ] } ])",
+		R"("scenes": [])",
+	};
+
+	const std::vector<std::string> sceneIndices = { R"("scene": 1,)", R"("scene": -1,)", R"("scene": 4294967295,)" };
+	const std::vector<std::string> versions =
+	{
+		R"("version": "1.0")",
+		R"("version": "3.0")",
+		R"("version": "")",
+		R"("version": 2)",
+	};
+
+	// The spellings of the buffer's data URI: a missing media type, no base64 marker, upper case, a percent escape in the
+	// payload, nothing at all, and paths that leave the model's folder.
+	const std::vector<std::string> bufferUris =
+	{
+		"data:;base64,",
+		"data:application/octet-stream,",
+		"DATA:application/octet-stream;base64,",
+		"data:application/octet-stream;base64,%41AAA",
+		"",
+		"../x.bin",
+		"%2e%2e/x.bin",
+		"C:\\x.bin",
+	};
+
+	const std::vector<FieldMutation> mutations =
+	{
+		{ R"("byteOffset": 36)", WithPrefix(R"("byteOffset": )", sizes, "") },
+		{ R"("byteLength": 6,)", WithPrefix(R"("byteLength": )", sizes, ",") },
+		{ R"("byteLength": 36,)", WithPrefix(R"("byteLength": )", sizes, ",") },
+		{ R"("byteLength": 44,)", WithPrefix(R"("byteLength": )", sizes, ",") },
+		{ R"("count": 3, "type": "VEC3")", WithPrefix(R"("count": )", counts, R"(, "type": "VEC3")") },
+		{ R"("count": 3, "type": "SCALAR")", WithPrefix(R"("count": )", counts, R"(, "type": "SCALAR")") },
+		{ R"("componentType": 5126)", WithPrefix(R"("componentType": )", componentTypes, "") },
+		{ R"("componentType": 5123)", WithPrefix(R"("componentType": )", componentTypes, "") },
+		{
+			R"("byteLength": 36, "target": 34962)",
+			WithPrefix(R"("byteLength": 36, "byteStride": )", strides, R"(, "target": 34962)"),
+		},
+		{ R"("bufferView": 0, "componentType")", WithPrefix(R"("bufferView": )", objectIndices, R"(, "componentType")") },
+		{ R"("bufferView": 1, "componentType")", WithPrefix(R"("bufferView": )", objectIndices, R"(, "componentType")") },
+		{ R"("indices": 1)", WithPrefix(R"("indices": )", objectIndices, "") },
+		{ R"("POSITION": 0)", WithPrefix(R"("POSITION": )", objectIndices, "") },
+		{ R"("material": 0)", WithPrefix(R"("material": )", objectIndices, "") },
+		{
+			R"("mesh": 0, "translation": [ 2, 0, 0 ])",
+			WithPrefix(R"("mesh": )", objectIndices, R"(, "translation": [ 2, 0, 0 ])"),
+		},
+		{ R"("type": "VEC3", "min")", sparseCounts },
+		{ R"("children": [ 1 ])", childLists },
+		{ R"("scenes": [ { "nodes": [ 0 ] } ])", sceneLists },
+		{ R"("scene": 0,)", sceneIndices },
+		{ R"("version": "2.0")", versions },
+		{ "data:application/octet-stream;base64,", bufferUris },
+	};
+
+	for (const FieldMutation& mutation : mutations)
+	{
+		for (const std::string& replacement : mutation.m_Replacements)
+		{
+			INFO("replaced ", mutation.m_From, " by ", replacement);
+			std::string text = TRIANGLE_GLTF;
+			ReplaceOnce(text, mutation.m_From, replacement.c_str());
+			render::ModelAsset model;
+			render::GLTFReport report;
+			const bool isImported = ImportGLTFText(text.c_str(), model, report);
+
+			if (isImported)
+			{
+				CHECK(report.m_Error.empty());
+				CHECK(PointsOnlyAtWhatExists(model));
+			}
+		}
+	}
 }

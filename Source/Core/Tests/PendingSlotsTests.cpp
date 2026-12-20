@@ -1,4 +1,4 @@
-// Source/Render/Tests/PendingSlotsTests.cpp
+// Source/Core/Tests/PendingSlotsTests.cpp
 // The pending slot list (PendingSlots.h): ascending, each slot once, no rows left behind by removed slots, and no new storage
 // while the table's size is reserved.
 

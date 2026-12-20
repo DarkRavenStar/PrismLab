@@ -14,6 +14,7 @@
 #include "SDL3/SDL_vulkan.h"
 
 #include "../FrameDataRing.h"
+#include "VulkanBindlessLimits.h"
 #include "VulkanMemory.h"
 #include "VulkanPipelineCacheFile.h"
 #include "VulkanPresentation.h"
@@ -45,6 +46,8 @@ namespace
 	// max LOD of the linear samplers (SDL GPU's value)
 	constexpr float NO_MIP_CLAMP = 1000.0f;
 	constexpr u32 NO_SET_LAYOUT = ~0u; // FindOrCreateSetLayout failed
+	// a queue family that was not found (the same value as VK_QUEUE_FAMILY_IGNORED)
+	constexpr u32 NO_QUEUE_FAMILY = ~0u;
 	// What the wave-ops tier needs in compute shaders: electing one lane is a basic subgroup operation, counting and
 	// ranking lanes and reading the first lane's value are ballot operations.
 	constexpr VkSubgroupFeatureFlags WAVE_OPS_SUBGROUP_OPERATIONS =
@@ -108,8 +111,8 @@ namespace
 	// Queue families: graphics (graphics + compute) and, for the async-compute tier, a compute family without graphics.
 	struct QueueChoice
 	{
-		u32 m_Graphics = ~0u;
-		u32 m_AsyncCompute = ~0u;
+		u32 m_Graphics = NO_QUEUE_FAMILY;
+		u32 m_AsyncCompute = NO_QUEUE_FAMILY;
 		u32 m_GraphicsTimestampBits = 0;
 	};
 
@@ -126,7 +129,7 @@ namespace
 			const VkQueueFlags flags = families[i].queueFlags;
 			const bool isGraphics = (flags & VK_QUEUE_GRAPHICS_BIT) != 0 && (flags & VK_QUEUE_COMPUTE_BIT) != 0;
 
-			if (isGraphics && choice.m_Graphics == ~0u)
+			if (isGraphics && choice.m_Graphics == NO_QUEUE_FAMILY)
 			{
 				VkBool32 canPresent = VK_TRUE;
 
@@ -143,7 +146,8 @@ namespace
 				}
 			}
 
-			if ((flags & VK_QUEUE_COMPUTE_BIT) != 0 && (flags & VK_QUEUE_GRAPHICS_BIT) == 0 && choice.m_AsyncCompute == ~0u)
+			if ((flags & VK_QUEUE_COMPUTE_BIT) != 0 && (flags & VK_QUEUE_GRAPHICS_BIT) == 0 &&
+				choice.m_AsyncCompute == NO_QUEUE_FAMILY)
 			{
 				choice.m_AsyncCompute = i;
 			}
@@ -890,16 +894,6 @@ namespace
 		vkUpdateDescriptorSets(vk.m_Device, 2, writes, 0, nullptr);
 	}
 
-	u64 PackTexture(render::TextureHandle handle)
-	{
-		return (u64{ 1 } << 63) | (static_cast<u64>(handle.m_Generation) << 32) | handle.m_Index;
-	}
-
-	u64 PackBuffer(render::BufferHandle handle)
-	{
-		return (static_cast<u64>(handle.m_Generation) << 32) | handle.m_Index;
-	}
-
 	// SampleCount.h counts are the VkSampleCountFlagBits values themselves (1, 2, 4, 8); CreateTexture has refused the rest.
 	VkSampleCountFlagBits ToVulkanSampleCount(u32 count)
 	{
@@ -1357,7 +1351,7 @@ namespace
 
 			const QueueChoice queues = ChooseQueues(candidate, surface);
 
-			if (queues.m_Graphics == ~0u)
+			if (queues.m_Graphics == NO_QUEUE_FAMILY)
 			{
 				rejection = surface != VK_NULL_HANDLE
 					? "no device has a graphics, compute and present queue"
@@ -1422,14 +1416,25 @@ namespace
 		const VkPhysicalDeviceVulkan12Properties& properties12 = support.m_Properties12;
 		const VkPhysicalDeviceFeatures& features = support.m_Features.m_Features2.features;
 		u32 probed = render::DEVICE_TIER_ALIASING | render::DEVICE_TIER_PIPELINE_CACHE;
+		// the per-stage limits too, not only the per-set ones: the layout is visible to every stage
+		const render::vulkan::BindlessDescriptorLimits bindlessLimits =
+		{
+			.m_SetSampledImages = properties12.maxDescriptorSetUpdateAfterBindSampledImages,
+			.m_SetSamplers = properties12.maxDescriptorSetUpdateAfterBindSamplers,
+			.m_SetStorageBuffers = properties12.maxDescriptorSetUpdateAfterBindStorageBuffers,
+			.m_StageSampledImages = properties12.maxPerStageDescriptorUpdateAfterBindSampledImages,
+			.m_StageSamplers = properties12.maxPerStageDescriptorUpdateAfterBindSamplers,
+			.m_StageStorageBuffers = properties12.maxPerStageDescriptorUpdateAfterBindStorageBuffers,
+			.m_StageResources = properties12.maxPerStageUpdateAfterBindResources,
+		};
+
+		const bool areBindlessLimitsEnough = render::vulkan::AreBindlessLimitsSufficient(bindlessLimits);
 
 		if (f12.descriptorIndexing && f12.runtimeDescriptorArray && f12.descriptorBindingPartiallyBound &&
 			f12.shaderSampledImageArrayNonUniformIndexing &&
 			f12.descriptorBindingSampledImageUpdateAfterBind &&
 			f12.descriptorBindingStorageBufferUpdateAfterBind &&
-			properties12.maxDescriptorSetUpdateAfterBindSampledImages >= render::BINDLESS_TEXTURE_CAPACITY &&
-			properties12.maxDescriptorSetUpdateAfterBindSamplers >= render::BINDLESS_TEXTURE_CAPACITY &&
-			properties12.maxDescriptorSetUpdateAfterBindStorageBuffers >= render::BINDLESS_BUFFER_CAPACITY &&
+			areBindlessLimitsEnough &&
 			vk.m_Properties.limits.maxPushConstantsSize >= render::PUSH_CONSTANT_BYTES &&
 			features.shaderStorageBufferArrayDynamicIndexing && features.shaderSampledImageArrayDynamicIndexing &&
 			features.shaderInt64)
@@ -1458,7 +1463,7 @@ namespace
 			probed |= render::DEVICE_TIER_TRANSIENT;
 		}
 
-		if (queues.m_AsyncCompute != ~0u)
+		if (queues.m_AsyncCompute != NO_QUEUE_FAMILY)
 		{
 			probed |= render::DEVICE_TIER_ASYNC_COMPUTE;
 		}
@@ -1552,8 +1557,8 @@ namespace
 	)
 	{
 		CORE_ASSERT(vk.m_PhysicalDevice != VK_NULL_HANDLE);
-		CORE_ASSERT(queues.m_Graphics != ~0u);
-		CORE_ASSERT(!useAsyncCompute || queues.m_AsyncCompute != ~0u);
+		CORE_ASSERT(queues.m_Graphics != NO_QUEUE_FAMILY);
+		CORE_ASSERT(!useAsyncCompute || queues.m_AsyncCompute != NO_QUEUE_FAMILY);
 
 		const float priority = 1.0f;
 		const VkDeviceQueueCreateInfo queueInfos[2] =
@@ -1564,6 +1569,7 @@ namespace
 				.queueCount = 1,
 				.pQueuePriorities = &priority,
 			},
+			// read only with useAsyncCompute (queueCreateInfoCount is 1 otherwise), so NO_QUEUE_FAMILY here is never sent
 			{
 				.sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO,
 				.queueFamilyIndex = queues.m_AsyncCompute,
@@ -1863,6 +1869,7 @@ namespace
 		capabilities.m_ApiVersion = vk.m_Properties.apiVersion;
 		capabilities.m_TimestampPeriodNs = vk.m_Properties.limits.timestampPeriod;
 		capabilities.m_MaxDrawIndirectCount = vk.m_Properties.limits.maxDrawIndirectCount;
+		capabilities.m_MaxTextureSide = vk.m_Properties.limits.maxImageDimension2D;
 		// The counts a colour and a depth attachment both take; the bit of a count is the count, as in SampleCount.h.
 		const VkSampleCountFlags attachmentSampleCounts =
 			vk.m_Properties.limits.framebufferColorSampleCounts & vk.m_Properties.limits.framebufferDepthSampleCounts;
@@ -2117,6 +2124,10 @@ namespace render
 			DeviceSupport support;
 			QueryDeviceSupport(chosen, support);
 			const QueueChoice queues = ChooseQueues(chosen, vk->m_Surface);
+			vk->m_TimestampValidBits = queues.m_GraphicsTimestampBits;
+			vk->m_DriverWorkarounds =
+				render::vulkan::DetectDriverWorkarounds(vk->m_Properties.vendorID, vk->m_Properties.driverVersion);
+
 			const u32 probed = ProbeTiers(*vk, support, queues, probe.m_UseDebugUtils);
 			ResolveTiers(device.m_Capabilities, probed, desc.m_DisabledTiers);
 
@@ -2301,6 +2312,8 @@ namespace render
 
 			vk.m_DeferredDestroys.push_back(item);
 			vk.m_DeferredDestroyFrames.push_back(vk.m_FrameIndex);
+			// the next external pass may hold the resource in its draw data, the ones before it may be in flight
+			vk.m_DeferredDestroyExternalFrames.push_back(vk.m_HasExternalFrames ? vk.m_ExternalFrameBegun + 1 : 0);
 		}
 
 		// Destroys the Vulkan objects one queued item holds (its images and buffers, not its slots or aliasing block).
@@ -2381,7 +2394,14 @@ namespace render
 			}
 
 			const u32 rowCount = static_cast<u32>(vk.m_DeferredDestroyFrames.size());
-			const u32 count = CountFinishedRows(vk.m_DeferredDestroyFrames.data(), rowCount, completedFrame);
+			u32 count = CountFinishedRows(vk.m_DeferredDestroyFrames.data(), rowCount, completedFrame);
+
+			// Also the external passes: the rows are in queue order, so the ones that may go are still a prefix. The device
+			// destroy and the idle wait free everything, whatever the external passes did.
+			if (completedFrame != EVERY_FRAME_FINISHED)
+			{
+				count = CountFinishedRows(vk.m_DeferredDestroyExternalFrames.data(), count, vk.m_ExternalFrameCompleted);
+			}
 
 			for (u32 row = 0; row < count; ++row)
 			{
@@ -2399,6 +2419,11 @@ namespace render
 			vk.m_DeferredDestroys.erase(vk.m_DeferredDestroys.begin(), vk.m_DeferredDestroys.begin() + count);
 
 			vk.m_DeferredDestroyFrames.erase(vk.m_DeferredDestroyFrames.begin(), vk.m_DeferredDestroyFrames.begin() + count);
+			vk.m_DeferredDestroyExternalFrames.erase
+			(
+				vk.m_DeferredDestroyExternalFrames.begin(),
+				vk.m_DeferredDestroyExternalFrames.begin() + count
+			);
 		}
 
 	} // namespace vulkan
@@ -2430,6 +2455,23 @@ namespace render
 			}
 
 			slot.m_FramePools.push_back(pool);
+
+			return true;
+		}
+
+		bool ReplaceFrameDescriptorPool(render::vulkan::VulkanDevice& vk, VkDescriptorPool& pool)
+		{
+			VkDescriptorPool replacement = VK_NULL_HANDLE;
+
+			if (!CreateDescriptorPool(vk, FRAME_DESCRIPTOR_SETS, 0, &replacement))
+			{
+				return false;
+			}
+
+			// The frame that used the old pool has finished (BeginVulkanFrame waited for the slot's tokens), so none of its sets is
+			// still in use.
+			vkDestroyDescriptorPool(vk.m_Device, pool, vk.m_AllocationCallbacks);
+			pool = replacement;
 
 			return true;
 		}
@@ -2715,6 +2757,16 @@ namespace render
 
 				vkUpdateDescriptorSets(vk.m_Device, 1, &write, 0, nullptr);
 			}
+			else if (vk.m_BufferIndices != nullptr && isStorage && vk.m_BuffersWithoutBindlessIndex++ == 0)
+			{
+				// the buffer keeps INVALID_BINDLESS_INDEX; a shader indexing it reads out of range
+				const char* name = desc.m_DebugName;
+				CORE_LOG_ERROR
+				(
+					"render: bindless buffer heap full; \"%s\" and later storage buffers get no bindless index",
+					name
+				);
+			}
 
 			return true;
 		}
@@ -2731,7 +2783,7 @@ namespace render
 
 			if (handle.m_Generation != 0)
 			{
-				ForgetCachedSets(vk, PackBuffer(handle));
+				ForgetCachedSets(vk, render::vulkan::PackBuffer(handle));
 			}
 
 			render::vulkan::DeferredDestroy item;
@@ -2828,6 +2880,7 @@ namespace render
 			render::vulkan::VulkanDevice& vk = *device.m_Vulkan;
 			render::vulkan::VulkanTexture& texture = vk.m_Textures[handle.m_Index];
 			texture = render::vulkan::VulkanTexture{};
+			texture.m_Generation = handle.m_Generation;
 			render::TextureDesc effective = desc;
 			// Without the transient tier a transient attachment is an ordinary one (still never sampled).
 			const bool isLazy =
@@ -2864,6 +2917,7 @@ namespace render
 			render::vulkan::VulkanDevice& vk = *device.m_Vulkan;
 			render::vulkan::VulkanTexture& texture = vk.m_Textures[handle.m_Index];
 			texture = render::vulkan::VulkanTexture{};
+			texture.m_Generation = handle.m_Generation;
 			const VkImageCreateInfo info = MakeImageInfo(vk, desc);
 
 			if (!CreateAliasedImage(vk, info, allocation, offset, &texture.m_Image))
@@ -2897,7 +2951,7 @@ namespace render
 
 			if (handle.m_Generation != 0)
 			{
-				ForgetCachedSets(vk, PackTexture(handle));
+				ForgetCachedSets(vk, render::vulkan::PackTexture(handle));
 			}
 
 			render::vulkan::DeferredDestroy item;
@@ -3686,6 +3740,32 @@ namespace render
 		}
 
 		return device.m_Vulkan->m_Textures[handle.m_Index].m_Layout;
+	}
+
+	u64 BeginVulkanExternalFrame(render::Device& device)
+	{
+		if (device.m_Backend != DeviceBackend::VULKAN || device.m_Vulkan == nullptr)
+		{
+			return 0;
+		}
+
+		render::vulkan::VulkanDevice& vk = *device.m_Vulkan;
+		vk.m_HasExternalFrames = true;
+		++vk.m_ExternalFrameBegun;
+
+		return vk.m_ExternalFrameBegun;
+	}
+
+	void FinishVulkanExternalFrame(render::Device& device, u64 frame)
+	{
+		if (device.m_Backend != DeviceBackend::VULKAN || device.m_Vulkan == nullptr)
+		{
+			return;
+		}
+
+		render::vulkan::VulkanDevice& vk = *device.m_Vulkan;
+		vk.m_ExternalFrameCompleted = std::max(vk.m_ExternalFrameCompleted, std::min(frame, vk.m_ExternalFrameBegun));
+		render::vulkan::RunDeferredDestroys(vk, vk.m_CompletedFrameIndex);
 	}
 
 	void WaitVulkanDeviceIdle(render::Device& device)

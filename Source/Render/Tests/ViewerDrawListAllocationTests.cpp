@@ -5,13 +5,11 @@
 // only what goes through a core::Allocator, and the std::vector storage of the lists does not.
 
 #include <algorithm>
-#include <atomic>
-#include <cstddef>
-#include <cstdlib>
-#include <new>
 #include <vector>
 
 #include "doctest/doctest.h"
+
+#include "HeapAllocationCounting.h" // shared with FrameGraphTests
 
 #include "Render/ViewerDrawLists.h"
 
@@ -29,46 +27,6 @@ namespace
 	constexpr u32 LARGE_SCENE_DRAWS = 3001 * MATERIAL_COUNT;
 	constexpr u32 DISTINCT_DEPTHS = 7; // far fewer than the blended draws: most distances are ties
 	constexpr u32 REPEATED_FRAMES = 3;
-
-	// Counts the global heap allocations of this test executable while m_IsCounting is set. The replaced operator new
-	// below forwards to the C runtime. Atomics only keep a stray thread from tearing the numbers.
-	struct HeapAllocationCounter
-	{
-		std::atomic<bool> m_IsCounting{ false };
-		std::atomic<u64> m_Count{ 0 };
-	};
-
-	HeapAllocationCounter g_HeapCounter;
-
-	void* CountedAllocate(std::size_t size, std::size_t alignment)
-	{
-		if (g_HeapCounter.m_IsCounting.load(std::memory_order_relaxed))
-		{
-			g_HeapCounter.m_Count.fetch_add(1, std::memory_order_relaxed);
-		}
-
-		void* memory = nullptr;
-#if defined(_WIN32)
-		memory = _aligned_malloc(size == 0 ? 1 : size, alignment);
-#else
-		memory = std::aligned_alloc(alignment, ((size == 0 ? 1 : size) + alignment - 1) / alignment * alignment);
-#endif
-		if (memory == nullptr)
-		{
-			throw std::bad_alloc();
-		}
-
-		return memory;
-	}
-
-	void CountedFree(void* memory)
-	{
-#if defined(_WIN32)
-		_aligned_free(memory);
-#else
-		std::free(memory);
-#endif
-	}
 
 	// One frame of list building; returns how many allocations it made. Nothing of the test itself runs while counting.
 	u64 BuildAndCountAllocations(
@@ -192,68 +150,6 @@ namespace
 		return order;
 	}
 } // namespace
-
-// Replacement global allocation functions (the whole test executable): count, then allocate. The default alignment goes through
-// the same path so one release function matches every form.
-void* operator new(std::size_t size)
-{
-	return CountedAllocate(size, alignof(std::max_align_t));
-}
-
-void* operator new[](std::size_t size)
-{
-	return CountedAllocate(size, alignof(std::max_align_t));
-}
-
-void* operator new(std::size_t size, std::align_val_t alignment)
-{
-	return CountedAllocate(size, static_cast<std::size_t>(alignment));
-}
-
-void* operator new[](std::size_t size, std::align_val_t alignment)
-{
-	return CountedAllocate(size, static_cast<std::size_t>(alignment));
-}
-
-void operator delete(void* memory) noexcept
-{
-	CountedFree(memory);
-}
-
-void operator delete[](void* memory) noexcept
-{
-	CountedFree(memory);
-}
-
-void operator delete(void* memory, std::size_t) noexcept
-{
-	CountedFree(memory);
-}
-
-void operator delete[](void* memory, std::size_t) noexcept
-{
-	CountedFree(memory);
-}
-
-void operator delete(void* memory, std::align_val_t) noexcept
-{
-	CountedFree(memory);
-}
-
-void operator delete[](void* memory, std::align_val_t) noexcept
-{
-	CountedFree(memory);
-}
-
-void operator delete(void* memory, std::size_t, std::align_val_t) noexcept
-{
-	CountedFree(memory);
-}
-
-void operator delete[](void* memory, std::size_t, std::align_val_t) noexcept
-{
-	CountedFree(memory);
-}
 
 TEST_CASE("ViewerDrawListsSortOpaqueDrawsFrontToBackAndBlendedDrawsBackToFront")
 {

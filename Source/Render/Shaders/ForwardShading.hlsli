@@ -26,7 +26,9 @@ float4 ShadeForwardMaterial(
 	const float3 n = normalize(worldNormal);
 	const float3 v = normalize(cameraPosition - worldPosition);
 	const float3 l = normalize(-lightDirection);
-	const float3 h = normalize(v + l);
+	// a view exactly opposite the light sums to zero: the length is floored so h stays finite (no NaN pixel)
+	const float3 viewPlusLight = v + l;
+	const float3 h = viewPlusLight * rsqrt(max(dot(viewPlusLight, viewPlusLight), 1e-8));
 	const float nl = saturate(dot(n, l));
 	const float nv = max(dot(n, v), 1e-4);
 	const float nh = saturate(dot(n, h));

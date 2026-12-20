@@ -35,28 +35,51 @@ namespace render
 			: static_cast<u32>(sizeof(u32));
 	}
 
-	// The buffer contents of `indices` in the layout of `type`. For UINT16 every index must be below the restart value;
-	// ChooseIndexType guarantees it when the indices are in range of the vertex count it was given.
-	inline std::vector<u8> PackIndices(const std::vector<u32>& indices, IndexType type)
+	// Fills `bytes` with `indices` in the layout of `type`; false (and `bytes` empty) when an index does not fit the layout:
+	// for UINT16 every index must be below the restart value. ChooseIndexType guarantees it when the indices are in range of the
+	// vertex count it was given, so a false answer means corrupt mesh data. Checked in release builds too: a truncated index
+	// would silently draw the wrong vertex.
+	inline bool TryPackIndices(const std::vector<u32>& indices, IndexType type, std::vector<u8>& bytes)
 	{
-		std::vector<u8> bytes(indices.size() * IndexBytes(type));
+		bytes.clear();
 
 		if (type == IndexType::UINT32)
 		{
+			bytes.resize(indices.size() * IndexBytes(type));
+
 			if (!bytes.empty())
 			{
 				std::memcpy(bytes.data(), indices.data(), bytes.size());
 			}
 
-			return bytes;
+			return true;
 		}
+
+		for (const u32 index : indices)
+		{
+			if (index >= RESTART_INDEX_16_BIT)
+			{
+				return false;
+			}
+		}
+
+		bytes.resize(indices.size() * IndexBytes(type));
 
 		for (size_t i = 0; i < indices.size(); ++i)
 		{
-			CORE_ASSERT(indices[i] < RESTART_INDEX_16_BIT);
 			const u16 narrowIndex = static_cast<u16>(indices[i]);
 			std::memcpy(bytes.data() + i * sizeof(u16), &narrowIndex, sizeof(u16));
 		}
+
+		return true;
+	}
+
+	// The buffer contents of `indices` in the layout of `type`; empty for an index list that does not fit it (see TryPackIndices,
+	// which tells that apart from an empty list).
+	inline std::vector<u8> PackIndices(const std::vector<u32>& indices, IndexType type)
+	{
+		std::vector<u8> bytes;
+		MARK_UNUSED(TryPackIndices(indices, type, bytes));
 
 		return bytes;
 	}

@@ -199,9 +199,10 @@ namespace
 			}
 		}
 
-		for (render::TextureHandle& level : levels)
+		// only the levels this size has: the others were never created
+		for (u32 level = 0; level < reference.m_LevelCount; ++level)
 		{
-			render::DestroyTexture(device, level);
+			render::DestroyTexture(device, levels[level]);
 		}
 
 		render::DestroyTexture(device, source);
@@ -755,6 +756,11 @@ int main(int argc, char** argv)
 		{
 			continue;
 		}
+
+		// this program has no options of its own: a typo must not run the default backend silently
+		std::printf("FAIL: unknown option or missing value: %s\n", argv[i]);
+
+		return 1;
 	}
 
 	render::Device device;

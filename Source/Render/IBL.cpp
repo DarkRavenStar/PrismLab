@@ -948,6 +948,19 @@ namespace render
 		return offset;
 	}
 
+	bool IsValidBakedIBL(const BakedIBL& ibl)
+	{
+		if (ibl.m_SpecularSize == 0 || ibl.m_SpecularMipCount == 0 || ibl.m_LutSize == 0)
+		{
+			return false;
+		}
+
+		const bool isSpecularSized = ibl.m_PrefilteredSpecular.size() == SpecularMipOffset(ibl, ibl.m_SpecularMipCount);
+		const u64 lutFloats = static_cast<u64>(ibl.m_LutSize) * ibl.m_LutSize * 2;
+
+		return isSpecularSized && ibl.m_BrdfLut.size() == lutFloats;
+	}
+
 	// Diffuse: the 9 SH coefficients of the cosine-convolved irradiance of the source.
 	static void ProjectShIrradiance(const render::EnvironmentCube& source, BakedIBL& out, jobs::JobSystem* jobSystem)
 	{

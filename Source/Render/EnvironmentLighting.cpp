@@ -152,6 +152,14 @@ namespace render
 
 	bool CreateEnvironmentTextures(Device& device, const BakedIBL& ibl, EnvironmentTextures& textures)
 	{
+		// the uploads read the vectors by the dimensions: refuse a bake whose vectors are not that long
+		if (!IsValidBakedIBL(ibl))
+		{
+			CORE_LOG_ERROR("render: the baked environment's tables do not match its sizes");
+
+			return false;
+		}
+
 		textures.m_SpecularCube = CreateTexture
 		(
 			device,

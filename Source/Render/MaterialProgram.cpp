@@ -69,6 +69,7 @@ LitVaryings VSLit(LitVertexInput input)
     const InstanceGPU instance = g_Instances[input.instanceRow];
     const float4 local = float4(input.position, 1.0);
     const float3 world = float3(dot(instance.row0, local), dot(instance.row1, local), dot(instance.row2, local));
+	// Rotation and uniform scale only (as Forward.hlsl): the normal uses the matrix's linear part.
     const float3 normal = float3(dot(instance.row0.xyz, input.normal), dot(instance.row1.xyz, input.normal), dot(instance.row2.xyz, input.normal));
     LitVaryings output;
     output.clip = mul(g_Frame.viewProjection, float4(world, 1.0));
@@ -81,6 +82,8 @@ LitVaryings VSLit(LitVertexInput input)
 static const float PI = 3.14159265;
 
 // Same lighting as Source/Render/Shaders/ForwardShading.hlsli, fed by the evaluated material surface.
+// The GGX, Fresnel and ambient terms repeat ShadeForward there; the difference is F0, taken from the material's IOR
+// instead of 0.04. Change both together.
 float4 MaterialPS(LitVaryings v) : SV_Target0
 {
     MaterialInputs mi;
@@ -296,9 +299,9 @@ namespace render
 
 	material::ShaderTarget MaterialShaderTarget(const render::Device& device)
 	{
-		return std::strcmp(device.m_Capabilities.m_Driver, "vulkan") == 0
-			? material::ShaderTarget::SPIRV
-																		  : material::ShaderTarget::DXIL;
+		// Vulkan takes SPIR-V; the other driver with a material path is Direct3D 12 (DXIL). A device with neither is refused
+		// before this is asked (TakesGeneratedShaders).
+		return UsesSPIRVShaders(device) ? material::ShaderTarget::SPIRV : material::ShaderTarget::DXIL;
 	}
 
 	std::string WrapMaterialHLSL(const std::string& materialHlsl)
@@ -345,6 +348,55 @@ namespace render
 		);
 	}
 
+	// Makes the 1 x 1 white texture that empty slots read, when the program has none yet. It needs a device frame of its own
+	// (BeginFrame/EndFrame), so it fails while the caller has a frame open; the texture is then dropped and the next call retries.
+	static bool EnsureWhiteTexture(MaterialProgram& program, render::Device& device)
+	{
+		if (!core::IsNullHandle(program.m_WhiteTexture))
+		{
+			return true;
+		}
+
+		// Empty texture slots read white; the pixel shaders always have all slots bound.
+		program.m_WhiteTexture = CreateTexture
+		(
+			device,
+			{
+				.m_DebugName = "MaterialWhite",
+				.m_Width = 1,
+				.m_Height = 1,
+				.m_Format = TextureFormat::RGBA8,
+			}
+		);
+
+		const u8 white[4] = { 255, 255, 255, 255 };
+		bool isFilled = false;
+		bool canFillWhiteTexture = !core::IsNullHandle(program.m_WhiteTexture);
+
+		if (canFillWhiteTexture)
+		{
+			canFillWhiteTexture = BeginFrame(device);
+		}
+
+		if (canFillWhiteTexture)
+		{
+			const bool isUploaded = UploadToTexture(device, program.m_WhiteTexture, white, 1, 1);
+
+			isFilled = EndFrame(device, {}, nullptr) && isUploaded;
+		}
+
+		// A texture without its pixel would be sampled as it is: dropped, so that the next try makes it again.
+		if (!isFilled)
+		{
+			CORE_LOG_ERROR("render: the white texture of the material program could not be made (retried at the next poll)");
+
+			DestroyTexture(device, program.m_WhiteTexture);
+			program.m_WhiteTexture = {};
+		}
+
+		return isFilled;
+	}
+
 	void SubmitMaterialHLSL(
 		MaterialProgram& program,
 		render::Device& device,
@@ -359,45 +411,14 @@ namespace render
 	{
 		program.m_Device = &device;
 
-		if (core::IsNullHandle(program.m_WhiteTexture))
+		if (!TakesGeneratedShaders(device))
 		{
-			// Empty texture slots read white; the pixel shaders always have all slots bound.
-			program.m_WhiteTexture = CreateTexture
-			(
-				device,
-				{
-					.m_DebugName = "MaterialWhite",
-					.m_Width = 1,
-					.m_Height = 1,
-					.m_Format = TextureFormat::RGBA8,
-				}
-			);
+			SetMaterialCompileFailure(program.m_Compile, "the device takes neither SPIR-V nor DXIL shaders");
 
-			const u8 white[4] = { 255, 255, 255, 255 };
-			bool isFilled = false;
-			bool canFillWhiteTexture = !core::IsNullHandle(program.m_WhiteTexture);
-
-			if (canFillWhiteTexture)
-			{
-				canFillWhiteTexture = BeginFrame(device);
-			}
-
-			if (canFillWhiteTexture)
-			{
-				const bool isUploaded = UploadToTexture(device, program.m_WhiteTexture, white, 1, 1);
-
-				isFilled = EndFrame(device, {}, nullptr) && isUploaded;
-			}
-
-			// A texture without its pixel would be sampled as it is: dropped, so that the next submit makes it again.
-			if (!isFilled)
-			{
-				CORE_LOG_ERROR("render: the white texture of the material program could not be made");
-
-				DestroyTexture(device, program.m_WhiteTexture);
-				program.m_WhiteTexture = {};
-			}
+			return;
 		}
+
+		EnsureWhiteTexture(program, device);
 
 		const std::string hlsl = WrapMaterialHLSL(materialHlsl);
 		SubmitMaterialCompile
@@ -532,6 +553,14 @@ namespace render
 
 	MaterialProgramState PollMaterial(MaterialProgram& program)
 	{
+		// the white texture could not be made at the submit (a frame was open): try again, outside the submit
+		const bool isWhiteMissing = core::IsNullHandle(program.m_WhiteTexture);
+
+		if (program.m_Device != nullptr && isWhiteMissing)
+		{
+			EnsureWhiteTexture(program, *program.m_Device);
+		}
+
 		if (!PollMaterialCompile(program.m_Compile))
 		{
 			return program.m_Compile.m_State;
@@ -608,7 +637,12 @@ namespace render
 			}
 
 			SubmitMaterialHLSL(program, device, service, key, hlsl, slots, parameterPlaces, false);
-			feed.m_Version = version;
+
+			// A submit that failed (no parameter block) leaves the version unseen, so the next call submits it again.
+			if (program.m_Compile.m_State == MaterialProgramState::COMPILING)
+			{
+				feed.m_Version = version;
+			}
 		}
 		else
 		{

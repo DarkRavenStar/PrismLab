@@ -70,7 +70,7 @@ namespace render
 			const f32 yaw = rng.NextUnitFloat() * 2.0f * core::PI;
 			out.push_back(
 			{
-				.m_Shape = rng.Next() % COUNT,
+				.m_Shape = rng.Next() % MESH_SHAPE_COUNT,
 				.m_Material = rng.Next() % std::max(desc.m_MaterialVariantCount, 1u),
 				.m_WorldFromLocal = MakeAffine(position, yaw, scale),
 			});
@@ -121,18 +121,18 @@ namespace render
 	{
 		scene.m_Meshes = CreateMeshTable(MAX_MESHES, allocator);
 		scene.m_Materials = CreateMaterialTable(MAX_MATERIALS, allocator);
-		const u32 slotCount = meshCount > COUNT ? meshCount : COUNT;
+		const u32 slotCount = meshCount > MESH_SHAPE_COUNT ? meshCount : MESH_SHAPE_COUNT;
 		scene.m_MeshSlots.clear();
 		scene.m_MeshSlots.reserve(slotCount);
 
 		for (u32 slot = 0; slot < slotCount; ++slot)
 		{
-			const u32 shape = slot % COUNT;
+			const u32 shape = slot % MESH_SHAPE_COUNT;
 			const MeshHandle mesh = AddMesh(scene.m_Meshes, MakeMesh(static_cast<MeshShape>(shape)));
 
 			scene.m_MeshSlots.push_back(mesh);
 
-			if (slot < COUNT)
+			if (slot < MESH_SHAPE_COUNT)
 			{
 				scene.m_Shapes[shape] = mesh;
 			}
@@ -163,10 +163,11 @@ namespace render
 		for (u32 i = 0; i < scene.m_SourceInstances.size(); ++i)
 		{
 			const StressInstance& source = scene.m_SourceInstances[i];
-			const u32 slotsOfShape = desc.m_MeshCount > COUNT
-				? 1 + (desc.m_MeshCount - 1 - source.m_Shape) / COUNT
+			const u32 slotsOfShape =
+				desc.m_MeshCount > MESH_SHAPE_COUNT
+				? 1 + (desc.m_MeshCount - 1 - source.m_Shape) / MESH_SHAPE_COUNT
 				: 1;
-			const u32 slot = source.m_Shape + COUNT * (i % slotsOfShape);
+			const u32 slot = source.m_Shape + MESH_SHAPE_COUNT * (i % slotsOfShape);
 			AddInstance
 			(
 				scene.m_Instances,

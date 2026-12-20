@@ -683,9 +683,17 @@ namespace editor
 	{
 		MARK_UNUSED(editorGpu); // only asserted: unused without asserts
 
-		if (gpu.m_ModelLoad != nullptr && loadJobs != nullptr)
+		// Always waits for the load's jobs, also when the caller passes no job system: they point at the load.
+		if (gpu.m_ModelLoad != nullptr)
 		{
-			ShutdownModelLoad(*gpu.m_ModelLoad, *loadJobs);
+			if (loadJobs != nullptr)
+			{
+				ShutdownModelLoad(*gpu.m_ModelLoad, *loadJobs);
+			}
+			else
+			{
+				ShutdownModelLoad(*gpu.m_ModelLoad);
+			}
 		}
 
 		if (gpu.m_Texture != nullptr)

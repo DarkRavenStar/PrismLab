@@ -52,11 +52,11 @@ namespace
 	constexpr u32 ALPHA_CHANNEL = 3; // KHR_materials_sheen roughness
 
 	// An image the importer makes from the file's decoded images: a copy of m_Source, with channel m_Channel taken from
-	// m_ChannelSource instead when that is not NO_INDEX (two textures that the shader reads through one slot).
+	// m_ChannelSource instead when that is not NO_MODEL_INDEX (two textures that the shader reads through one slot).
 	struct DerivedImage
 	{
-		u32 m_Source = render::NO_INDEX;
-		u32 m_ChannelSource = render::NO_INDEX;
+		u32 m_Source = render::NO_MODEL_INDEX;
+		u32 m_ChannelSource = render::NO_MODEL_INDEX;
 		u32 m_Channel = 0;
 	};
 
@@ -88,13 +88,13 @@ namespace
 
 	u32 IndexOfImage(const ImportContext& context, const cgltf_image* image)
 	{
-		return image == nullptr ? render::NO_INDEX : static_cast<u32>(image - context.m_GLTF->images);
+		return image == nullptr ? render::NO_MODEL_INDEX : static_cast<u32>(image - context.m_GLTF->images);
 	}
 
 	u32 SamplerIndexOf(const ImportContext& context, const cgltf_texture* texture)
 	{
 		return (texture == nullptr || texture->sampler == nullptr)
-			? render::NO_INDEX
+			? render::NO_MODEL_INDEX
 			: static_cast<u32>(texture->sampler - context.m_GLTF->samplers);
 	}
 
@@ -139,7 +139,7 @@ namespace
 		}
 
 		// Colour use (base colour, emissive, specular colour) marks the image sRGB.
-		if (isColor && slot.m_Image != render::NO_INDEX)
+		if (isColor && slot.m_Image != render::NO_MODEL_INDEX)
 		{
 			context.m_Model->m_Images[slot.m_Image].m_IsSrgb = true;
 		}
@@ -225,8 +225,8 @@ namespace
 		const render::ModelTextureSlot primarySlot = ImportTextureSlot(context, primary, false);
 		const render::ModelTextureSlot secondarySlot = ImportTextureSlot(context, secondary, false);
 		PackedSlot packed;
-		packed.m_HasPrimary = primarySlot.m_Image != render::NO_INDEX;
-		packed.m_HasSecondary = secondarySlot.m_Image != render::NO_INDEX;
+		packed.m_HasPrimary = primarySlot.m_Image != render::NO_MODEL_INDEX;
+		packed.m_HasSecondary = secondarySlot.m_Image != render::NO_MODEL_INDEX;
 		packed.m_Slot = packed.m_HasPrimary ? primarySlot : secondarySlot;
 
 		if (packed.m_HasPrimary && packed.m_HasSecondary)
@@ -459,7 +459,7 @@ namespace
 	void GiveDataSlotsLinearImages(ImportContext& context)
 	{
 		render::ModelAsset& model = *context.m_Model;
-		std::vector<u32> linearCopyOfImage(model.m_Images.size(), render::NO_INDEX);
+		std::vector<u32> linearCopyOfImage(model.m_Images.size(), render::NO_MODEL_INDEX);
 
 		for (render::ModelMaterial& material : model.m_Materials)
 		{
@@ -478,12 +478,12 @@ namespace
 			{
 				const u32 source = slot->m_Image;
 
-				if (source == render::NO_INDEX || !model.m_Images[source].m_IsSrgb)
+				if (source == render::NO_MODEL_INDEX || !model.m_Images[source].m_IsSrgb)
 				{
 					continue;
 				}
 
-				if (linearCopyOfImage[source] == render::NO_INDEX)
+				if (linearCopyOfImage[source] == render::NO_MODEL_INDEX)
 				{
 					linearCopyOfImage[source] = static_cast<u32>(model.m_Images.size());
 					model.m_Images.emplace_back();
@@ -1166,7 +1166,7 @@ namespace
 		primitive.m_Material =
 			source.material != nullptr
 			? static_cast<u32>(source.material - gltf.materials)
-			: render::NO_INDEX;
+			: render::NO_MODEL_INDEX;
 
 		return true;
 	}
@@ -1313,7 +1313,7 @@ namespace
 	struct PendingNode
 	{
 		const cgltf_node* m_Node = nullptr;
-		u32 m_Parent = render::NO_INDEX;
+		u32 m_Parent = render::NO_MODEL_INDEX;
 	};
 
 	// `root` and everything below it, each node before its children and the children in file order, so parents precede
@@ -1322,7 +1322,7 @@ namespace
 	{
 		std::vector<PendingNode> pending
 		{
-			{ .m_Node = &root, .m_Parent = render::NO_INDEX },
+			{ .m_Node = &root, .m_Parent = render::NO_MODEL_INDEX },
 		};
 
 		while (!pending.empty())
@@ -1360,7 +1360,7 @@ namespace
 		};
 
 		jobs::ParallelFor(context.m_Jobs, "gltf primitive convert", count, 1, convertRange);
-		std::vector<u32> finalIndex(count, render::NO_INDEX);
+		std::vector<u32> finalIndex(count, render::NO_MODEL_INDEX);
 
 		for (u32 i = 0; i < count; ++i)
 		{
@@ -1382,7 +1382,7 @@ namespace
 		{
 			const u32 index = finalIndex[instance.m_Primitive];
 
-			if (index != render::NO_INDEX)
+			if (index != render::NO_MODEL_INDEX)
 			{
 				instances[kept] = instance;
 				instances[kept].m_Primitive = index;
@@ -1428,7 +1428,7 @@ namespace
 			const DerivedImage& derived = context.m_DerivedImages[i];
 			const render::ModelImage& source = images[derived.m_Source];
 			render::ModelImage& target = images[fileImageCount + i];
-			const bool isPacked = derived.m_ChannelSource != render::NO_INDEX && !source.m_Rgba.empty() &&
+			const bool isPacked = derived.m_ChannelSource != render::NO_MODEL_INDEX && !source.m_Rgba.empty() &&
 				!images[derived.m_ChannelSource].m_Rgba.empty();
 
 			if (!isPacked)

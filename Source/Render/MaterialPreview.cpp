@@ -3,6 +3,8 @@
 
 #include "MaterialPreview.h"
 
+#include "Core/Log.h"
+
 namespace
 {
 
@@ -10,51 +12,35 @@ namespace
 	constexpr f32 PREVIEW_NEAR = 0.1f;
 	constexpr f32 PREVIEW_FAR = 20.0f;
 
+	// the scale that fits a shape in the preview frame: the torus is wider than the plane and the others
+	constexpr f32 PREVIEW_DEFAULT_SCALE = 1.3f;
+	constexpr f32 PREVIEW_TORUS_SCALE = 1.5f;
+
 	core::Affine ShapeTransform(render::MeshShape shape, f32 yaw)
 	{
-		switch (shape)
-		{
-			case render::MeshShape::PLANE:
-				return core::MakeAffine
-				(
-					{
-						.x = 0.0f,
-						.y = 0.0f,
-						.z = 0.0f,
-					},
-					yaw,
-					1.3f
-				);
-			case render::MeshShape::TORUS:
-				return core::MakeAffine
-				(
-					{
-						.x = 0.0f,
-						.y = 0.0f,
-						.z = 0.0f,
-					},
-					yaw,
-					1.5f
-				);
-			default:
-				return core::MakeAffine
-				(
-					{
-						.x = 0.0f,
-						.y = 0.0f,
-						.z = 0.0f,
-					},
-					yaw,
-					1.3f
-				);
-		}
+		// the plane and the solids share the default scale
+		const f32 scale = shape == render::MeshShape::TORUS ? PREVIEW_TORUS_SCALE : PREVIEW_DEFAULT_SCALE;
+
+		return core::MakeAffine
+		(
+			{
+				.x = 0.0f,
+				.y = 0.0f,
+				.z = 0.0f,
+			},
+			yaw,
+			scale
+		);
 	}
 
 	void UpdateCamera(render::MaterialPreview& preview)
 	{
 		const render::CameraPlacement camera = PlacePreviewCamera(PreviewRestingEye(preview.m_Shape), preview.m_Camera);
 
-		const f32 aspect = static_cast<f32>(preview.m_Renderer.m_Width) / static_cast<f32>(preview.m_Renderer.m_Height);
+		// a zero height (a renderer that was not made) keeps a square aspect instead of dividing by zero
+		const f32 aspect = preview.m_Renderer.m_Height == 0
+			? 1.0f
+			: static_cast<f32>(preview.m_Renderer.m_Width) / static_cast<f32>(preview.m_Renderer.m_Height);
 
 		const core::Mat4 viewProjection = Multiply
 		(
@@ -116,14 +102,30 @@ namespace render
 
 		preview.m_Meshes = CreateMeshTable(MAX_MESHES, context.m_Allocator);
 		preview.m_Materials = CreateMaterialTable(MAX_MATERIALS, context.m_Allocator);
+		bool isSceneBuilt = true; // every shape, the material and the instance must exist
 
-		for (u32 shape = 0; shape < COUNT; ++shape)
+		for (u32 shape = 0; shape < MESH_SHAPE_COUNT; ++shape)
 		{
 			preview.m_Shapes[shape] = AddMesh(preview.m_Meshes, MakeMesh(static_cast<render::MeshShape>(shape), 2));
+			isSceneBuilt = isSceneBuilt && !core::IsNullHandle(preview.m_Shapes[shape]);
 		}
 
 		preview.m_Material = AddMaterial(preview.m_Materials, MaterialRecord{});
-		PlaceShape(preview);
+		isSceneBuilt = isSceneBuilt && !core::IsNullHandle(preview.m_Material);
+
+		if (isSceneBuilt)
+		{
+			PlaceShape(preview);
+			isSceneBuilt = preview.m_InstanceRow != render::INVALID_ROW;
+		}
+
+		if (!isSceneBuilt)
+		{
+			CORE_LOG_ERROR("render: the material preview scene could not be built");
+			DestroyMaterialPreview(preview);
+
+			return false;
+		}
 
 		return true;
 	}
@@ -162,6 +164,13 @@ namespace render
 	void SetPreviewYaw(render::MaterialPreview& preview, f32 yaw)
 	{
 		preview.m_Yaw = yaw;
+
+		// no instance (the scene was not built): nothing to turn
+		if (preview.m_InstanceRow == render::INVALID_ROW)
+		{
+			return;
+		}
+
 		render::SetTransform
 		(
 			preview.m_Instances,

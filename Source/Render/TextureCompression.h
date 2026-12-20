@@ -57,10 +57,10 @@ namespace render
 		bool m_HasBC7 = false;
 		bool m_HasBC5 = false;
 		bool m_HasBC4 = false;
-		bool m_Astc4x4 = false;
+		bool m_HasASTC4x4 = false;
 	};
 
-	inline constexpr u32 BLOCK_DIMENSION = 4; // every codec here is 4 x 4 texels per block
+	inline constexpr u32 TEXTURE_BLOCK_DIMENSION = 4; // every codec here is 4 x 4 texels per block
 
 	// Number of mip levels of a full chain down to 1 x 1.
 	u32 FullMipCount(u32 width, u32 height);

@@ -1499,6 +1499,7 @@ namespace
 							.m_Width = render::HizLevelExtent(frame.m_Renderer.m_Width, level),
 							.m_Height = render::HizLevelExtent(frame.m_Renderer.m_Height, level),
 							.m_Format = render::TextureFormat::R32F,
+							.m_IsComputeWritable = true, // the compute build writes it as a storage texture
 						}
 					);
 

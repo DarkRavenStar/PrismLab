@@ -13,7 +13,7 @@
 #include "SDL3/SDL_gpu.h"
 
 #include "IBL.h" // CUBE_FACE_COUNT
-#include "TextureFormatInfo.h"
+#include "TextureUploadRegions.h"
 #include "Vulkan/VulkanDevice.h"
 #include "Vulkan/VulkanMemory.h"
 
@@ -23,6 +23,9 @@
 
 namespace
 {
+
+	// Device::Capabilities::m_Driver of the Vulkan paths.
+	constexpr const char* VULKAN_DRIVER_NAME = "vulkan";
 
 	// "0": every native Vulkan device takes the full barrier at each pass boundary instead of the frame graph's planned
 	// transitions (DeviceDesc::m_ShouldUsePlannedBarriers is on by default).
@@ -463,7 +466,7 @@ namespace render
 			return "none";
 		}
 
-		if (std::strcmp(driver, "vulkan") == 0)
+		if (std::strcmp(driver, VULKAN_DRIVER_NAME) == 0)
 		{
 			return "sdlgpu-vulkan";
 		}
@@ -500,9 +503,16 @@ namespace render
 			return true;
 		}
 
-		const bool isVulkanDriver = IsDriver(device, "vulkan");
+		const bool isVulkanDriver = IsDriver(device, VULKAN_DRIVER_NAME);
 
 		return isVulkanDriver;
+	}
+
+	bool TakesGeneratedShaders(const render::Device& device)
+	{
+		const bool usesSPIRV = UsesSPIRVShaders(device);
+
+		return usesSPIRV || device.m_Capabilities.m_SupportsDxil;
 	}
 
 	SDL_GPUDevice* GetNativeSDLGPUDevice(const render::Device& device)
@@ -1263,6 +1273,18 @@ namespace render
 		const bool isMultisampled = desc.m_SampleCount > render::SINGLE_SAMPLE;
 		SDL_GPUSampler* sampler = isMultisampled ? nullptr : CreateSDLTextureSampler(device, desc, isDepth);
 
+		// A texture CreateSDLTextureSampler gives a sampler (every colour texture, sampled depth, compute-written data) is
+		// not created without one: a null sampler would be bound to its draws.
+		const bool isSamplerExpected = !isMultisampled && (!isDepth || desc.m_IsSampledDepth || desc.m_IsComputeWritable);
+
+		if (isSamplerExpected && sampler == nullptr)
+		{
+			CORE_LOG_ERROR("render: texture '%s' has no sampler: %s", desc.m_DebugName, SDL_GetError());
+			SDL_ReleaseGPUTexture(device.m_Native, native);
+
+			return {};
+		}
+
 		const render::TextureHandle handle = core::AllocateHandle
 		(
 			device.m_Textures,
@@ -1292,6 +1314,21 @@ namespace render
 	{
 		if (!IsSampleCountAllowed(device, desc))
 		{
+			return {};
+		}
+
+		// The device's own limit, read at creation: a larger image is an error value here, not a driver failure later.
+		if (desc.m_Width > device.m_Capabilities.m_MaxTextureSide || desc.m_Height > device.m_Capabilities.m_MaxTextureSide)
+		{
+			CORE_LOG_ERROR
+			(
+				"render: texture '%s' (%ux%u) is larger than the device's %u pixels per side",
+				desc.m_DebugName,
+				desc.m_Width,
+				desc.m_Height,
+				device.m_Capabilities.m_MaxTextureSide
+			);
+
 			return {};
 		}
 
@@ -1335,6 +1372,23 @@ namespace render
 
 	ShaderHandle CreateShader(render::Device& device, const ShaderDesc& desc)
 	{
+		if (!AreResourceCountsValid(desc))
+		{
+			CORE_LOG_ERROR
+			(
+				"render: shader '%s' declares %u samplers, %u storage buffers, %u uniform buffers: more than the %u, %u, %u it can bind",
+				desc.m_DebugName,
+				desc.m_SamplerCount,
+				desc.m_StorageBufferCount,
+				desc.m_UniformBufferCount,
+				MAX_BOUND_TEXTURES,
+				MAX_BOUND_STORAGE_BUFFERS,
+				MAX_UNIFORM_SLOTS
+			);
+
+			return {};
+		}
+
 		if (IsVulkan(device))
 		{
 			const ShaderHandle handle =
@@ -1640,6 +1694,27 @@ namespace render
 
 	render::ComputePipelineHandle CreateComputePipeline(render::Device& device, const ComputePipelineDesc& desc)
 	{
+		if (!AreResourceCountsValid(desc))
+		{
+			CORE_LOG_ERROR
+			(
+				"render: compute pipeline '%s' declares more resources than it can bind (samplers %u of %u, "
+				"read-only storage buffers %u and read-write %u of %u, storage textures %u of %u, uniform buffers %u of %u)",
+				desc.m_DebugName,
+				desc.m_SamplerCount,
+				MAX_BOUND_TEXTURES,
+				desc.m_ReadOnlyStorageBufferCount,
+				desc.m_ReadWriteStorageBufferCount,
+				MAX_BOUND_STORAGE_BUFFERS,
+				desc.m_ReadWriteStorageTextureCount,
+				MAX_BOUND_STORAGE_TEXTURES,
+				desc.m_UniformBufferCount,
+				MAX_UNIFORM_SLOTS
+			);
+
+			return {};
+		}
+
 		if (IsVulkan(device))
 		{
 			const render::ComputePipelineHandle handle =

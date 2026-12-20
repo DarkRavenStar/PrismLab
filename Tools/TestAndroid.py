@@ -212,6 +212,7 @@ class BuildApkTests(unittest.TestCase):
                 mock.patch.object(android, "environment", return_value={}),
                 mock.patch.object(android, "run_logged", side_effect=fake_run),
                 mock.patch.object(android, "compile_fixed_shaders", calls.compile),
+                mock.patch.object(android, "require_pre_rotation_blobs", calls.require),
                 mock.patch.object(android.shutil, "copytree", calls.copytree),
                 mock.patch.object(android.preview_cache, "generate", calls.preview),
                 contextlib.redirect_stdout(io.StringIO()),
@@ -227,6 +228,7 @@ class BuildApkTests(unittest.TestCase):
             [
                 mock.call.gradle("externalNativeBuildDebug", "gradle-native-x86_64.log"),
                 mock.call.compile(self.host, self.assets / "shaders", {}, "shaders-x86_64.log", spirv_only=True, require_shaders=False),
+                mock.call.require(self.assets / "shaders"),
                 mock.call.gradle("assembleDebug", "gradle-x86_64.log"),
             ],
         )
@@ -242,6 +244,7 @@ class BuildApkTests(unittest.TestCase):
             [
                 mock.call.copytree("desktop-shaders", self.assets / "shaders", dirs_exist_ok=True),
                 mock.call.preview("desktop-shaders", self.assets / "preview_cache", "tool"),
+                mock.call.require(self.assets / "shaders"),
                 mock.call.gradle("assembleDebug", "gradle-x86_64.log"),
             ],
         )
@@ -249,6 +252,31 @@ class BuildApkTests(unittest.TestCase):
     def test_render_app_skips_editor_shaders(self):
         for shaders in (None, "desktop-shaders"):
             self.assertEqual(self.build(render_app=True, shaders=shaders), [mock.call.gradle("assembleDebug", "gradle-x86_64.log")])
+
+
+class PreRotationBlobTests(unittest.TestCase):
+    def test_a_missing_blob_stops_the_packing(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            shaders = Path(temporary_directory)
+            (shaders / "Forward.VSMain.spv").write_bytes(b"other shader")  # other blobs do not stand in for it
+            with self.assertRaisesRegex(SystemExit, "black screen.*PreRotation.VSImGuiTurned.spv"):
+                android.require_pre_rotation_blobs(shaders)
+            (shaders / android.PRE_ROTATION_BLOBS[0]).write_bytes(b"vertex")
+            with self.assertRaisesRegex(SystemExit, "PreRotation.PSImGuiTurned.spv"):
+                android.require_pre_rotation_blobs(shaders)
+
+    def test_both_blobs_pass(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            shaders = Path(temporary_directory)
+            for name in android.PRE_ROTATION_BLOBS:
+                (shaders / name).write_bytes(b"blob")
+            android.require_pre_rotation_blobs(shaders)
+
+    def test_the_names_are_the_entries_the_editor_loads(self):
+        source = (android.ROOT / "Source" / "Editor" / "VulkanPreRotation.cpp").read_text(encoding="utf-8")
+        for name in android.PRE_ROTATION_BLOBS:
+            _, entry, _ = name.split(".")
+            self.assertIn(f'"{entry}"', source)
 
 
 class BundledContentTests(unittest.TestCase):

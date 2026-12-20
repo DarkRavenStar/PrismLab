@@ -9,9 +9,10 @@
 
 #include "../Cull.h"
 #include "../FrameDataRing.h"
-#include "../TextureFormatInfo.h"
+#include "../TextureUploadRegions.h"
 #include "VulkanDevice.h"
 #include "VulkanMemory.h"
+#include "VulkanRangeChecks.h"
 #include "VulkanTilePolicy.h"
 
 #include "Core/Assert.h"
@@ -26,16 +27,6 @@ namespace
 	constexpr u32 INDEXED_INDIRECT_STRIDE = sizeof(VkDrawIndexedIndirectCommand);
 	constexpr u64 WAIT_FOREVER = ~0ull;
 	constexpr double NANOSECONDS_PER_MILLISECOND = 1.0e6;
-
-	u64 PackTexture(render::TextureHandle handle)
-	{
-		return (u64{ 1 } << 63) | (static_cast<u64>(handle.m_Generation) << 32) | handle.m_Index;
-	}
-
-	u64 PackBuffer(render::BufferHandle handle)
-	{
-		return (static_cast<u64>(handle.m_Generation) << 32) | handle.m_Index;
-	}
 
 	void FullBarrier(VkCommandBuffer commandBuffer)
 	{
@@ -86,12 +77,21 @@ namespace
 		const u32 textureSlot = static_cast<u32>(&texture - vk.m_Textures.data());
 
 		// Only the first change of a texture is kept (it holds the layout to restore). The texture names that entry, so
-		// the lookup is O(1); a stale index (the list was cleared since) does not name an entry of this slot and image.
+		// the lookup is O(1); a stale index (the list was cleared since) does not name an entry of this texture (its slot, image
+		// and generation).
 		if (texture.m_FirstLayoutChange < vk.m_RecordedLayoutChanges.size())
 		{
 			const render::vulkan::RecordedLayoutChange& first = vk.m_RecordedLayoutChanges[texture.m_FirstLayoutChange];
 
-			if (first.m_TextureSlot == textureSlot && first.m_Image == texture.m_Image)
+			const bool isOfThisTexture = render::vulkan::IsRecordedLayoutOfTexture
+			(
+				first.m_Image,
+				first.m_TextureGeneration,
+				texture.m_Image,
+				texture.m_Generation
+			);
+
+			if (first.m_TextureSlot == textureSlot && isOfThisTexture)
 			{
 				texture.m_Layout = layout;
 
@@ -104,6 +104,7 @@ namespace
 		{
 			.m_TextureSlot = textureSlot,
 			.m_Image = texture.m_Image,
+			.m_TextureGeneration = texture.m_Generation,
 			.m_PreviousLayout = texture.m_Layout,
 		});
 
@@ -119,7 +120,13 @@ namespace
 			const render::vulkan::RecordedLayoutChange& change = vk.m_RecordedLayoutChanges[i - 1];
 			render::vulkan::VulkanTexture& texture = vk.m_Textures[change.m_TextureSlot];
 
-			if (texture.m_Image != change.m_Image)
+			if (!render::vulkan::IsRecordedLayoutOfTexture
+				(
+					change.m_Image,
+					change.m_TextureGeneration,
+					texture.m_Image,
+					texture.m_Generation
+				))
 			{
 				continue;
 			}
@@ -788,24 +795,23 @@ namespace
 
 		for (u32 i = 0; i < textureCount; ++i)
 		{
-			resources[count + i] = bound.m_Samplers != nullptr
-				? render::vulkan::PackSampler(bound.m_Samplers[i])
+			resources[count + i] = bound.m_Samplers != nullptr ? render::vulkan::PackSampler(bound.m_Samplers[i])
 															   : render::vulkan::PackSampler({});
 		}
 
 		for (u32 i = 0; i < textureCount; ++i)
 		{
-			resources[i] = PackTexture(bound.m_Textures[i]);
+			resources[i] = render::vulkan::PackTexture(bound.m_Textures[i]);
 		}
 
 		for (u32 i = 0; i < bound.m_StorageTextureCount; ++i)
 		{
-			resources[textureCount + i] = PackTexture(bound.m_StorageTextures[i]);
+			resources[textureCount + i] = render::vulkan::PackTexture(bound.m_StorageTextures[i]);
 		}
 
 		for (u32 i = 0; i < bound.m_BufferCount; ++i)
 		{
-			resources[imageCount + i] = PackBuffer(bound.m_Buffers[i]);
+			resources[imageCount + i] = render::vulkan::PackBuffer(bound.m_Buffers[i]);
 		}
 	}
 
@@ -1420,9 +1426,13 @@ namespace
 			return results[QUERY_RESULT_WORDS * query + 1] != 0;
 		};
 
-		const auto ticks = [&](u32 query)
+		// the elapsed ticks between two queries; only the low timestampValidBits bits of a timestamp are defined
+		const auto elapsedTicks = [&](u32 beginQuery, u32 endQuery)
 		{
-			return results[QUERY_RESULT_WORDS * query];
+			const u64 begin = results[QUERY_RESULT_WORDS * beginQuery];
+			const u64 end = results[QUERY_RESULT_WORDS * endQuery];
+
+			return render::vulkan::ElapsedTimestampTicks(begin, end, vk.m_TimestampValidBits);
 		};
 
 		// VK_NOT_READY: some queries are unavailable, the rest are valid.
@@ -1444,22 +1454,24 @@ namespace
 		}
 
 		const double period = device.m_Capabilities.m_TimestampPeriodNs / NANOSECONDS_PER_MILLISECOND;
-		device.m_LastFrameGpuMilliseconds = static_cast<double>(ticks(1) - ticks(0)) * period;
+		device.m_LastFrameGpuMilliseconds = static_cast<double>(elapsedTicks(0, 1)) * period;
 
 		for (u32 t = 0; t < vk.m_TimerCount; ++t)
 		{
-			const bool hasBeginTimestamp = isAvailable(2 + 2 * t);
-			const bool hasEndTimestamp = isAvailable(3 + 2 * t);
+			// the end query is read only when the begin query was written
+			if (!isAvailable(2 + 2 * t))
+			{
+				continue;
+			}
 
-			if (!hasBeginTimestamp || !hasEndTimestamp)
+			if (!isAvailable(3 + 2 * t))
 			{
 				continue; // a scope whose end was never written
 			}
 
-			const u64 begin = ticks(2 + 2 * t);
-			const u64 end = ticks(3 + 2 * t);
+			const u64 elapsed = elapsedTicks(2 + 2 * t, 3 + 2 * t);
 			device.m_LastFrameGpuTimings.push_back({ .m_Name = vk.m_TimerNames[t],
-													 .m_Milliseconds = static_cast<double>(end - begin) * period });
+													 .m_Milliseconds = static_cast<double>(elapsed) * period });
 		}
 
 		PROFILE_PLOT("gpu frame ms", device.m_LastFrameGpuMilliseconds);
@@ -1611,7 +1623,7 @@ namespace render
 			{
 				for (render::BufferHandle& buffer : stage.m_StorageBuffers)
 				{
-					if (PackBuffer(buffer) == packedResource)
+					if (render::vulkan::PackBuffer(buffer) == packedResource)
 					{
 						buffer = render::BufferHandle{};
 						stage.m_AreResourcesDirty = true;
@@ -1620,7 +1632,7 @@ namespace render
 
 				for (render::TextureHandle& texture : stage.m_Textures)
 				{
-					if (PackTexture(texture) == packedResource)
+					if (render::vulkan::PackTexture(texture) == packedResource)
 					{
 						texture = render::TextureHandle{};
 						stage.m_AreResourcesDirty = true;
@@ -1640,7 +1652,7 @@ namespace render
 			// The compute pass's read-write resources are the compute stage's second set, bound for the whole pass.
 			for (render::BufferHandle& buffer : vk.m_ComputeReadWrite)
 			{
-				if (PackBuffer(buffer) == packedResource)
+				if (render::vulkan::PackBuffer(buffer) == packedResource)
 				{
 					buffer = render::BufferHandle{};
 					vk.m_Stages[render::vulkan::STAGE_COMPUTE].m_AreResourcesDirty = true;
@@ -1649,7 +1661,7 @@ namespace render
 
 			for (render::TextureHandle& texture : vk.m_ComputeReadWriteTextures)
 			{
-				if (PackTexture(texture) == packedResource)
+				if (render::vulkan::PackTexture(texture) == packedResource)
 				{
 					texture = render::TextureHandle{};
 					vk.m_Stages[render::vulkan::STAGE_COMPUTE].m_AreResourcesDirty = true;
@@ -1746,9 +1758,16 @@ namespace render
 				ResetFrameCommands(vk, slot.m_ComputeCommands);
 			}
 
-			for (VkDescriptorPool pool : slot.m_FramePools)
+			// a new pool for each one on the drivers whose reset leaks memory; a pool that cannot be replaced is reset
+			for (VkDescriptorPool& pool : slot.m_FramePools)
 			{
-				vkResetDescriptorPool(vk.m_Device, pool, 0);
+				const bool isReplaced =
+					vk.m_DriverWorkarounds.m_ShouldReplaceFramePools && ReplaceFrameDescriptorPool(vk, pool);
+
+				if (!isReplaced)
+				{
+					vkResetDescriptorPool(vk.m_Device, pool, 0);
+				}
 			}
 
 			vk.m_FramePoolIndex = 0;
@@ -2489,8 +2508,17 @@ namespace render
 
 			VkBuffer native[MAX_VERTEX_SLOTS] = {};
 			VkDeviceSize offsets[MAX_VERTEX_SLOTS] = {};
-			// the arrays hold MAX_VERTEX_SLOTS entries
-			const u32 boundCount = std::min(count, MAX_VERTEX_SLOTS);
+
+			// the call's slots are firstSlot to firstSlot + boundCount, all below MAX_VERTEX_SLOTS (the arrays and the broken
+			// slot mask hold that many); a call that starts past the last slot or binds nothing has nothing to record
+			const u32 boundCount = render::vulkan::BoundVertexSlotCount(firstSlot, count, MAX_VERTEX_SLOTS);
+
+			if (boundCount == 0)
+			{
+				CORE_LOG_ERROR("render: vertex buffer call starts at slot %u with %u buffers", firstSlot, count);
+
+				return;
+			}
 
 			const u32 slotBits = ((1u << boundCount) - 1u) << firstSlot;
 
@@ -2826,11 +2854,11 @@ namespace render
 				return false;
 			}
 
-			DefineUntouchedLayouts(vk);
-
+			// every texture is checked before the first one is moved, so a refused pass leaves the layouts and the planned
+			// pass entry as they were (the render pass does the same in AreAttachmentsValid)
 			for (u32 i = 0; i < readWriteTextureCount; ++i)
 			{
-				render::vulkan::VulkanTexture* texture = FindTexture(device, readWriteTextures[i]);
+				const render::vulkan::VulkanTexture* texture = FindTexture(device, readWriteTextures[i]);
 
 				if (texture == nullptr || texture->m_RestingLayout != VK_IMAGE_LAYOUT_GENERAL)
 				{
@@ -2838,6 +2866,13 @@ namespace render
 
 					return false;
 				}
+			}
+
+			DefineUntouchedLayouts(vk);
+
+			for (u32 i = 0; i < readWriteTextureCount; ++i)
+			{
+				render::vulkan::VulkanTexture* texture = FindTexture(device, readWriteTextures[i]);
 
 				// An aliased storage texture is written first in a frame (a frame-graph transient): its old contents are not needed.
 				const bool isFirstWrite = texture->m_IsAliased && texture->m_StorageWriteFrame != vk.m_FrameIndex;

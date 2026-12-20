@@ -246,9 +246,9 @@ namespace render
 			verticesBefore[i] = static_cast<u32>(primitive.m_Mesh.m_Vertices.size());
 			verticesAfter[i] = verticesBefore[i];
 
-			if (primitive.m_Tangents.empty() && primitive.m_Material != NO_INDEX &&
+			if (primitive.m_Tangents.empty() && primitive.m_Material != NO_MODEL_INDEX &&
 				primitive.m_Material < model.m_Materials.size() &&
-				model.m_Materials[primitive.m_Material].m_NormalTexture.m_Image != NO_INDEX)
+				model.m_Materials[primitive.m_Material].m_NormalTexture.m_Image != NO_MODEL_INDEX)
 			{
 				candidates.push_back(i);
 			}

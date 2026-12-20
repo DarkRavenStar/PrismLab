@@ -89,12 +89,16 @@ namespace
 	{
 		render::ModelAsset model;
 		model.m_Name = "transmission probe";
-		model.m_Primitives.push_back({ .m_Mesh = render::MakeMesh(render::MeshShape::CUBE), .m_Material = render::NO_INDEX });
+		model.m_Primitives.push_back(
+		{
+			.m_Mesh = render::MakeMesh(render::MeshShape::CUBE),
+			.m_Material = render::NO_MODEL_INDEX,
+		});
 
 		model.m_Primitives.push_back(
 		{
 			.m_Mesh = render::MakeMesh(render::MeshShape::SPHERE, 3),
-			.m_Material = render::NO_INDEX,
+			.m_Material = render::NO_MODEL_INDEX,
 		});
 
 		const f32 wallColors[2][3] =
@@ -188,7 +192,6 @@ namespace
 
 	struct Probe
 	{
-		bool m_IsFound = false;
 		f32 m_CenterX = 0.0f; // of the sphere in the picture, texels
 		f32 m_CenterY = 0.0f;
 		f32 m_Radius = 0.0f;
@@ -210,7 +213,6 @@ namespace
 		const f32 pixelsPerUnit = 0.5f * static_cast<f32>(viewer.m_Height) / (depth * std::tan(camera.m_FieldOfView * 0.5f));
 
 		Probe probe;
-		probe.m_IsFound = true;
 		probe.m_CenterX = 0.5f * static_cast<f32>(viewer.m_Width) - center.x * pixelsPerUnit;
 		probe.m_CenterY = 0.5f * static_cast<f32>(viewer.m_Height) + center.y * pixelsPerUnit;
 		probe.m_Radius = SPHERE_RADIUS * pixelsPerUnit;
@@ -303,7 +305,7 @@ namespace
 
 	struct Pictures
 	{
-		std::vector<u8> m_With;
+		std::vector<u8> m_Picture; // named after what it holds; there is no picture without the glass any more
 		Probe m_Sphere;
 	};
 
@@ -317,13 +319,13 @@ namespace
 		const size_t bytes = size_t{ viewer.m_Width } * viewer.m_Height * 4;
 
 		if (!render::ViewerSetModel(viewer, MakeProbeModel(glass), &jobSystem) ||
-			!render::ViewerRender(viewer, camera, &pictures.m_With) ||
-			pictures.m_With.size() != bytes)
+			!render::ViewerRender(viewer, camera, &pictures.m_Picture) ||
+			pictures.m_Picture.size() != bytes)
 		{
 			return false;
 		}
 
-		SavePicture(pictures.m_With, viewer.m_Width, viewer.m_Height);
+		SavePicture(pictures.m_Picture, viewer.m_Width, viewer.m_Height);
 		pictures.m_Sphere = LocateSphere(viewer, camera);
 		std::printf
 		(
@@ -369,9 +371,9 @@ namespace
 
 		if (areRendered)
 		{
-			const RGB thinLeft = PixelAt(thinPictures.m_With, PICTURE_SIZE, thinPictures.m_Sphere, -0.5f);
+			const RGB thinLeft = PixelAt(thinPictures.m_Picture, PICTURE_SIZE, thinPictures.m_Sphere, -0.5f);
 
-			const RGB thinRight = PixelAt(thinPictures.m_With, PICTURE_SIZE, thinPictures.m_Sphere, 0.5f);
+			const RGB thinRight = PixelAt(thinPictures.m_Picture, PICTURE_SIZE, thinPictures.m_Sphere, 0.5f);
 
 			std::printf
 			(
@@ -390,9 +392,9 @@ namespace
 				"a thin glass sphere shows the red half left and the blue half right"
 			);
 
-			const RGB solidLeft = PixelAt(opaquePictures.m_With, PICTURE_SIZE, opaquePictures.m_Sphere, -0.5f);
+			const RGB solidLeft = PixelAt(opaquePictures.m_Picture, PICTURE_SIZE, opaquePictures.m_Sphere, -0.5f);
 
-			const RGB solidRight = PixelAt(opaquePictures.m_With, PICTURE_SIZE, opaquePictures.m_Sphere, 0.5f);
+			const RGB solidRight = PixelAt(opaquePictures.m_Picture, PICTURE_SIZE, opaquePictures.m_Sphere, 0.5f);
 
 			std::printf
 			(
@@ -416,9 +418,9 @@ namespace
 
 		if (RenderPictures(viewer, thick, jobSystem, thickPictures))
 		{
-			const RGB right = PixelAt(thickPictures.m_With, PICTURE_SIZE, thickPictures.m_Sphere, 0.7f);
+			const RGB right = PixelAt(thickPictures.m_Picture, PICTURE_SIZE, thickPictures.m_Sphere, 0.7f);
 
-			const RGB thinRight = PixelAt(thinPictures.m_With, PICTURE_SIZE, thinPictures.m_Sphere, 0.7f);
+			const RGB thinRight = PixelAt(thinPictures.m_Picture, PICTURE_SIZE, thinPictures.m_Sphere, 0.7f);
 
 			std::printf
 			(
@@ -452,9 +454,9 @@ namespace
 		if (RenderPictures(viewer, clear, jobSystem, clearPictures) &&
 			RenderPictures(viewer, tinted, jobSystem, tintedPictures))
 		{
-			const RGB plain = PixelAt(clearPictures.m_With, PICTURE_SIZE, clearPictures.m_Sphere, 0.3f);
+			const RGB plain = PixelAt(clearPictures.m_Picture, PICTURE_SIZE, clearPictures.m_Sphere, 0.3f);
 
-			const RGB absorbed = PixelAt(tintedPictures.m_With, PICTURE_SIZE, tintedPictures.m_Sphere, 0.3f);
+			const RGB absorbed = PixelAt(tintedPictures.m_Picture, PICTURE_SIZE, tintedPictures.m_Sphere, 0.3f);
 
 			std::printf
 			(
@@ -481,9 +483,9 @@ namespace
 
 		if (RenderPictures(viewer, frosted, jobSystem, frostedPictures))
 		{
-			const RGB sharp = PixelAt(thinPictures.m_With, PICTURE_SIZE, thinPictures.m_Sphere, 0.1f);
+			const RGB sharp = PixelAt(thinPictures.m_Picture, PICTURE_SIZE, thinPictures.m_Sphere, 0.1f);
 
-			const RGB blurred = PixelAt(frostedPictures.m_With, PICTURE_SIZE, frostedPictures.m_Sphere, 0.1f);
+			const RGB blurred = PixelAt(frostedPictures.m_Picture, PICTURE_SIZE, frostedPictures.m_Sphere, 0.1f);
 
 			std::printf
 			(

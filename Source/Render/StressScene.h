@@ -49,7 +49,7 @@ namespace render
 		MeshTable m_Meshes;
 		MaterialTable m_Materials;
 		InstanceTable m_Instances;
-		MeshHandle m_Shapes[COUNT];
+		MeshHandle m_Shapes[MESH_SHAPE_COUNT];
 		std::vector<MeshHandle> m_MeshSlots;
 		std::vector<MaterialHandle> m_MaterialHandles;
 		std::vector<StressInstance> m_SourceInstances; // what the scene was built from

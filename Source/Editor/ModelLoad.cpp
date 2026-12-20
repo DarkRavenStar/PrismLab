@@ -143,7 +143,7 @@ namespace editor
 		}
 	}
 
-	void UpdateModelLoad(ModelLoad& load, jobs::JobSystem& system)
+	static void AdvanceModelLoad(ModelLoad& load, jobs::JobSystem& system)
 	{
 		const bool isDone = jobs::IsCounterDone(load.m_Counter);
 		const i32 pendingCount = load.m_Counter.m_PendingCount.load(std::memory_order_acquire);
@@ -173,6 +173,22 @@ namespace editor
 		}
 	}
 
+	void UpdateModelLoad(ModelLoad& load, jobs::JobSystem& system)
+	{
+		AdvanceModelLoad(load, system);
+		// Remembered only while jobs are pending (they point at the load): a finished load keeps no reference to the system.
+		const bool hasPendingJobs = !jobs::IsCounterDone(load.m_Counter);
+
+		if (!hasPendingJobs)
+		{
+			load.m_QueuedOn = nullptr;
+		}
+		else if (load.m_QueuedOn == nullptr)
+		{
+			load.m_QueuedOn = &system; // the system that queued them; a later update on another one does not take them over
+		}
+	}
+
 	void TakeModelLoadResult(ModelLoad& load)
 	{
 		if (load.m_Stage != ModelLoadStage::READY && load.m_Stage != ModelLoadStage::FAILED)
@@ -191,13 +207,35 @@ namespace editor
 		load.m_Stage = ModelLoadStage::IDLE;
 	}
 
-	void ShutdownModelLoad(ModelLoad& load, jobs::JobSystem& system)
+	// What a shutdown leaves behind once no job is pending.
+	static void ResetAfterShutdown(ModelLoad& load)
 	{
-		load.m_IsCanceled.store(true, std::memory_order_release);
-		jobs::Wait(system, load.m_Counter);
 		load.m_HasPending = false;
 		load.m_PendingPath.clear();
 		load.m_Stage = ModelLoadStage::FAILED; // a stage TakeModelLoadResult releases
 		TakeModelLoadResult(load);
+		load.m_QueuedOn = nullptr;
+	}
+
+	void ShutdownModelLoad(ModelLoad& load, jobs::JobSystem& system)
+	{
+		load.m_IsCanceled.store(true, std::memory_order_release);
+		jobs::Wait(system, load.m_Counter);
+		ResetAfterShutdown(load);
+	}
+
+	// The system is only touched while a job is pending, and then it must be alive: the job is its.
+	void ShutdownModelLoad(ModelLoad& load)
+	{
+		load.m_IsCanceled.store(true, std::memory_order_release);
+
+		const bool hasPendingJobs = load.m_QueuedOn != nullptr && !jobs::IsCounterDone(load.m_Counter);
+
+		if (hasPendingJobs)
+		{
+			jobs::Wait(*load.m_QueuedOn, load.m_Counter);
+		}
+
+		ResetAfterShutdown(load);
 	}
 } // namespace editor

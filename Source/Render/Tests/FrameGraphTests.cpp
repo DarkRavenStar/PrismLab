@@ -2,66 +2,31 @@
 // Host-free tests of the frame graph planning: culling, read-before-write validation, pass merging, load / store ops,
 // attachment bytes, pool aliasing and reuse across frames, the debug view, the usage table and the planned transitions.
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdlib>
 #include <cstring>
 #include <new>
+#include <random>
 #include <string>
+#include <vector>
 
 #include "doctest/doctest.h"
 
 #include "Core/Arena.h"
 #include "Render/FrameGraph/FrameGraph.h"
 
+// Not under ThreadSanitizer, whose runtime defines the allocation functions (Cmake/Sanitizers.cmake); the test that counts is
+// left out too.
+#if !defined(PRISMLAB_THREAD_SANITIZER_BUILD)
+#include "HeapAllocationCounting.h" // shared with ViewerDrawListAllocationTests
+#endif
+
 namespace rg = render;
 
 namespace
 {
-#if !defined(PRISMLAB_THREAD_SANITIZER_BUILD)
-	// Counts the global heap allocations of this test executable while m_IsCounting is set. The replaced operator new
-	// below forwards to malloc, so every other test behaves as before; only the frame-graph allocation test turns counting on.
-	// The test binary runs its cases on one thread, so a plain counter would do, atomics only keep a stray thread from
-	// tearing it.
-	struct HeapAllocationCounter
-	{
-		std::atomic<bool> m_IsCounting{ false };
-		std::atomic<u64> m_Count{ 0 };
-	};
-
-	HeapAllocationCounter g_HeapCounter;
-
-	void* CountedAllocate(std::size_t size, std::size_t alignment)
-	{
-		if (g_HeapCounter.m_IsCounting.load(std::memory_order_relaxed))
-		{
-			g_HeapCounter.m_Count.fetch_add(1, std::memory_order_relaxed);
-		}
-
-		void* memory = nullptr;
-#if defined(_WIN32)
-		memory = _aligned_malloc(size == 0 ? 1 : size, alignment);
-#else
-		memory = std::aligned_alloc(alignment, ((size == 0 ? 1 : size) + alignment - 1) / alignment * alignment);
-#endif
-		if (memory == nullptr)
-		{
-			throw std::bad_alloc();
-		}
-
-		return memory;
-	}
-
-	void CountedFree(void* memory)
-	{
-#if defined(_WIN32)
-		_aligned_free(memory);
-#else
-		std::free(memory);
-#endif
-	}
-#endif
-
 	constexpr u32 TEXTURE_WIDTH = 256;
 	constexpr u32 TEXTURE_HEIGHT = 128;
 	constexpr u64 RGBA8_BYTES = static_cast<u64>(TEXTURE_WIDTH) * TEXTURE_HEIGHT * 4;
@@ -158,71 +123,6 @@ namespace
 	constexpr const char* WRITE_PASS = "Write";
 	constexpr const char* READ_ALL_PASS = "ReadAll";
 } // namespace
-
-// Not under ThreadSanitizer, whose runtime defines these (Cmake/Sanitizers.cmake); the test that counts is left out too.
-#if !defined(PRISMLAB_THREAD_SANITIZER_BUILD)
-// Replacement global allocation functions (the whole test executable): count, then allocate. The default alignment goes through
-// the same path so one release function matches every form.
-void* operator new(std::size_t size)
-{
-	return CountedAllocate(size, alignof(std::max_align_t));
-}
-
-void* operator new[](std::size_t size)
-{
-	return CountedAllocate(size, alignof(std::max_align_t));
-}
-
-void* operator new(std::size_t size, std::align_val_t alignment)
-{
-	return CountedAllocate(size, static_cast<std::size_t>(alignment));
-}
-
-void* operator new[](std::size_t size, std::align_val_t alignment)
-{
-	return CountedAllocate(size, static_cast<std::size_t>(alignment));
-}
-
-void operator delete(void* memory) noexcept
-{
-	CountedFree(memory);
-}
-
-void operator delete[](void* memory) noexcept
-{
-	CountedFree(memory);
-}
-
-void operator delete(void* memory, std::size_t) noexcept
-{
-	CountedFree(memory);
-}
-
-void operator delete[](void* memory, std::size_t) noexcept
-{
-	CountedFree(memory);
-}
-
-void operator delete(void* memory, std::align_val_t) noexcept
-{
-	CountedFree(memory);
-}
-
-void operator delete[](void* memory, std::align_val_t) noexcept
-{
-	CountedFree(memory);
-}
-
-void operator delete(void* memory, std::size_t, std::align_val_t) noexcept
-{
-	CountedFree(memory);
-}
-
-void operator delete[](void* memory, std::size_t, std::align_val_t) noexcept
-{
-	CountedFree(memory);
-}
-#endif
 
 TEST_CASE("PreviewIsOneRenderPassAndStoresOnlyTheColour")
 {
@@ -825,6 +725,126 @@ TEST_CASE("ADeclarationAfterTheNextPassBeganFailsCompile")
 	CHECK(std::strcmp(diagnostic->m_PassName, "First") == 0);
 }
 
+TEST_CASE("RenderPassesWithABufferHazardAreNotMerged")
+{
+	// Two passes with the same attachments would merge; the second reading, or writing, a buffer the first wrote needs a barrier
+	// between them, which a merged render pass cannot record.
+	enum class SecondUse
+	{
+		NONE,
+		READS_BUFFER,
+		WRITES_BUFFER,
+	};
+
+	const auto build = [](rg::FrameGraph& graph, SecondUse secondUse)
+	{
+		rg::ResetFrameGraph(graph);
+		const rg::FrameGraphTexture target = rg::ImportTexture(graph, MakeTextureDesc("Target"), false, 7);
+		const rg::FrameGraphBuffer rows = rg::ImportBuffer(graph, { .m_DebugName = "Rows" }, true, 1);
+		rg::MarkOutput(graph, target);
+		rg::AddPass
+		(
+			graph,
+			"First",
+			[&](rg::FrameGraphPassBuilder& builder)
+			{
+				rg::WriteColorAttachment(builder, target, { .m_HasClear = true });
+				rg::WriteBuffer(builder, rows);
+			},
+			[](const rg::FrameGraphPassContext&)
+			{
+			}
+		);
+
+		rg::AddPass
+		(
+			graph,
+			"Second",
+			[&](rg::FrameGraphPassBuilder& builder)
+			{
+				rg::WriteColorAttachment(builder, target, { .m_KeepsContents = true });
+
+				if (secondUse == SecondUse::READS_BUFFER)
+				{
+					rg::ReadBuffer(builder, rows);
+				}
+
+				if (secondUse == SecondUse::WRITES_BUFFER)
+				{
+					rg::WriteBuffer(builder, rows);
+				}
+			},
+			[](const rg::FrameGraphPassContext&)
+			{
+			}
+		);
+	};
+
+	rg::FrameGraph graph;
+	rg::FrameGraphPool pool;
+	build(graph, SecondUse::NONE);
+	REQUIRE(rg::CompileFrameGraph(graph, pool));
+	CHECK((graph.m_Stats.m_RenderPassCount == 1 && graph.m_Stats.m_MergedPassCount == 1));
+
+	build(graph, SecondUse::READS_BUFFER);
+	REQUIRE(rg::CompileFrameGraph(graph, pool));
+	CHECK((graph.m_Stats.m_RenderPassCount == 2 && graph.m_Stats.m_MergedPassCount == 0));
+
+	build(graph, SecondUse::WRITES_BUFFER);
+	REQUIRE(rg::CompileFrameGraph(graph, pool));
+	CHECK((graph.m_Stats.m_RenderPassCount == 2 && graph.m_Stats.m_MergedPassCount == 0));
+}
+
+TEST_CASE("StorageDestructorsRunInReverseRegistrationOrder")
+{
+	static std::vector<int> destroyedOrder;
+	destroyedOrder.clear();
+	rg::FrameGraph graph;
+	int first = 1;
+	int second = 2;
+	int third = 3;
+	const auto destroy = [](void* object)
+	{
+		destroyedOrder.push_back(*static_cast<int*>(object));
+	};
+
+	// the callbacks are plain function pointers: a captureless lambda converts
+	for (int* object : { &first, &second, &third })
+	{
+		void* memory = rg::AllocateFrameGraphStorage(graph, sizeof(int), alignof(int), destroy);
+		REQUIRE(memory != nullptr);
+		*static_cast<int*>(memory) = *object;
+	}
+
+	rg::ResetFrameGraph(graph);
+	REQUIRE(destroyedOrder.size() == 3);
+	CHECK(destroyedOrder[0] == 3);
+	CHECK(destroyedOrder[1] == 2);
+	CHECK(destroyedOrder[2] == 1);
+}
+
+TEST_CASE("TheSinglePassSettersOfAnOlderBuilderAreDroppedAndReported")
+{
+	rg::FrameGraph graph;
+	rg::FrameGraphPool pool;
+	rg::ResetFrameGraph(graph);
+	const rg::FrameGraphTexture depth = rg::ImportTexture(graph, MakeTextureDesc("Depth"), false, 0);
+	rg::FrameGraphPassBuilder first = rg::BeginPass(graph, "First");
+	rg::MarkSideEffect(first);
+	rg::FrameGraphPassBuilder second = rg::BeginPass(graph, "Second");
+	rg::MarkSideEffect(second);
+	rg::SetPassType(first, rg::FrameGraphPassType::COMPUTE);
+	rg::WriteDepthAttachment(first, depth, { .m_HasClear = true });
+	rg::ReadbackTexture(first, depth);
+	// none of the late calls reached the first pass: it keeps its type, has no depth and no readback source
+	CHECK(graph.m_Passes[0].m_Type == rg::FrameGraphPassType::RENDER);
+	CHECK_FALSE(rg::IsValid(graph.m_Passes[0].m_DepthAttachment.m_Texture));
+	CHECK_FALSE(rg::IsValid(graph.m_Passes[0].m_ReadbackSource));
+	CHECK(graph.m_Passes[0].m_HasLateDeclaration);
+	CHECK_FALSE(rg::CompileFrameGraph(graph, pool));
+	CHECK(FindDiagnostic(graph, rg::FrameGraphDiagnostic::Code::DECLARATION_OUTSIDE_SETUP) != nullptr);
+}
+
 TEST_CASE("DifferentFormatsOrSizesDoNotShareASlot")
 {
 	rg::FrameGraph graph;
@@ -879,6 +899,365 @@ TEST_CASE("DifferentFormatsOrSizesDoNotShareASlot")
 
 	REQUIRE(rg::CompileFrameGraph(graph, pool));
 	CHECK(graph.m_Stats.m_UsedPoolSlotCount == 2);
+}
+
+TEST_CASE("AComputeWritableTextureNeverSharesASlotWithAPlainOne")
+{
+	// A is dead before B is made and both have the same size and format: only the declared storage usage keeps them apart.
+	const auto build = [](rg::FrameGraph& graph, bool isSecondComputeWritable)
+	{
+		rg::ResetFrameGraph(graph);
+		const rg::FrameGraphTexture target = rg::ImportTexture(graph, MakeTextureDesc("Target"), false, 0);
+		rg::MarkOutput(graph, target);
+		rg::FrameGraphTexture a;
+		rg::FrameGraphTexture b;
+		rg::AddPass
+		(
+			graph,
+			"P1",
+			[&](rg::FrameGraphPassBuilder& builder)
+			{
+				a = rg::CreateTransientTexture(builder, MakeTextureDesc("A", rg::TextureFormat::R32F));
+				rg::WriteColorAttachment(builder, a, { .m_HasClear = true });
+			},
+			[](const rg::FrameGraphPassContext&)
+			{
+			}
+		);
+
+		rg::AddPass
+		(
+			graph,
+			"P2",
+			[&](rg::FrameGraphPassBuilder& builder)
+			{
+				rg::SampleTexture(builder, a);
+				rg::WriteColorAttachment(builder, target, { .m_HasClear = true });
+			},
+			[](const rg::FrameGraphPassContext&)
+			{
+			}
+		);
+
+		rg::AddPass
+		(
+			graph,
+			"P3",
+			[&](rg::FrameGraphPassBuilder& builder)
+			{
+				rg::FrameGraphTextureDesc desc = MakeTextureDesc("B", rg::TextureFormat::R32F);
+				desc.m_IsComputeWritable = isSecondComputeWritable;
+				b = rg::CreateTransientTexture(builder, desc);
+				rg::WriteColorAttachment(builder, b, { .m_HasClear = true });
+			},
+			[](const rg::FrameGraphPassContext&)
+			{
+			}
+		);
+
+		rg::AddPass
+		(
+			graph,
+			"P4",
+			[&](rg::FrameGraphPassBuilder& builder)
+			{
+				rg::SampleTexture(builder, b);
+				rg::WriteColorAttachment(builder, target, { .m_KeepsContents = true });
+			},
+			[](const rg::FrameGraphPassContext&)
+			{
+			}
+		);
+	};
+
+	rg::FrameGraph graph;
+	rg::FrameGraphPool pool;
+	build(graph, false);
+	REQUIRE(rg::CompileFrameGraph(graph, pool));
+	CHECK(graph.m_Stats.m_UsedPoolSlotCount == 1);
+
+	build(graph, true);
+	REQUIRE(rg::CompileFrameGraph(graph, pool));
+	CHECK(graph.m_Stats.m_UsedPoolSlotCount == 2);
+}
+
+// Reference model of the aliasing plan: slots largest first, each at the lowest aligned offset among 0 and the ends of
+// the slots placed before it that are alive at the same time and do not collide with any of them (candidate by candidate).
+namespace
+{
+	constexpr u32 ALIASING_TRIAL_COUNT = 300;
+	constexpr u32 ALIASING_MAX_SLOTS = 12;
+	constexpr i32 ALIASING_LAST_PASS = 9;
+	constexpr u64 ALIASING_UNIT_BYTES = 256;
+	constexpr u64 ALIASING_ALIGNMENTS[] = { 1, 64, 256, 4096 };
+
+	u32 NextRandom(u32& state)
+	{
+		state = state * 1664525u + 1013904223u;
+
+		return state >> 8;
+	}
+
+	std::vector<u64> ReferenceOffsets(
+		const std::vector<u64>& bytes,
+		const std::vector<u64>& alignments,
+		const std::vector<i32>& first,
+		const std::vector<i32>& last
+	)
+	{
+		std::vector<u32> order;
+		std::vector<u64> offsets(bytes.size(), 0);
+
+		for (u32 slot = 0; slot < bytes.size(); ++slot)
+		{
+			order.push_back(slot);
+		}
+
+		std::sort
+		(
+			order.begin(),
+			order.end(),
+			[&](u32 a, u32 b)
+			{
+				return bytes[a] != bytes[b] ? bytes[a] > bytes[b] : a < b;
+			}
+		);
+
+		std::vector<u32> placed;
+
+		for (const u32 slot : order)
+		{
+			std::vector<u64> candidates = { 0 };
+			std::vector<u32> alive;
+
+			for (const u32 other : placed)
+			{
+				if (first[slot] <= last[other] && first[other] <= last[slot])
+				{
+					alive.push_back(other);
+					candidates.push_back(offsets[other] + bytes[other]);
+				}
+			}
+
+			std::sort(candidates.begin(), candidates.end());
+
+			for (const u64 candidate : candidates)
+			{
+				const u64 offset = (candidate + alignments[slot] - 1) / alignments[slot] * alignments[slot];
+				bool isFree = true;
+
+				for (const u32 other : alive)
+				{
+					isFree &= !(offset < offsets[other] + bytes[other] && offsets[other] < offset + bytes[slot]);
+				}
+
+				if (isFree)
+				{
+					offsets[slot] = offset;
+					break;
+				}
+			}
+
+			placed.push_back(slot);
+		}
+
+		return offsets;
+	}
+} // namespace
+
+// What one random render pass declares: -1 = nothing.
+namespace
+{
+	constexpr u32 MERGE_TRIAL_COUNT = 200;
+	constexpr u32 MERGE_MAX_PASSES = 10;
+	constexpr u32 MERGE_TEXTURE_COUNT = 3;
+	constexpr u32 MERGE_BUFFER_COUNT = 2;
+
+	struct RandomPassSpec
+	{
+		i32 m_Color = 0;
+		bool m_KeepsContents = false;
+		i32 m_Sampled = -1;
+		i32 m_ReadBuffer = -1;
+		i32 m_WriteBuffer = -1;
+	};
+
+	// The merge rule written out again: the pass continues the group when it has the group's colour target, keeps what was drawn,
+	// does not sample that target and has no buffer hazard with any pass already in the group.
+	bool ReferenceCanMerge(const std::vector<RandomPassSpec>& specs, const std::vector<u32>& group, const RandomPassSpec& pass)
+	{
+		const RandomPassSpec& first = specs[group.front()];
+		bool canMerge = pass.m_Color == first.m_Color && pass.m_KeepsContents && pass.m_Sampled != first.m_Color;
+
+		for (const u32 member : group)
+		{
+			const RandomPassSpec& earlier = specs[member];
+			const bool readsWritten = pass.m_ReadBuffer >= 0 && pass.m_ReadBuffer == earlier.m_WriteBuffer;
+			const bool writesRead = pass.m_WriteBuffer >= 0 && pass.m_WriteBuffer == earlier.m_ReadBuffer;
+			const bool writesWritten = pass.m_WriteBuffer >= 0 && pass.m_WriteBuffer == earlier.m_WriteBuffer;
+
+			canMerge &= !readsWritten && !writesRead && !writesWritten;
+		}
+
+		return canMerge;
+	}
+} // namespace
+
+TEST_CASE("RenderPassGroupsMatchTheMergeReferenceModelOnRandomPasses")
+{
+	u32 state = 777;
+
+	for (u32 trial = 0; trial < MERGE_TRIAL_COUNT; ++trial)
+	{
+		const u32 passCount = 1 + NextRandom(state) % MERGE_MAX_PASSES;
+		std::vector<RandomPassSpec> specs(passCount);
+		rg::FrameGraph graph;
+		rg::FrameGraphPool pool;
+		rg::ResetFrameGraph(graph);
+		rg::FrameGraphTexture textures[MERGE_TEXTURE_COUNT];
+		rg::FrameGraphBuffer buffers[MERGE_BUFFER_COUNT];
+
+		for (u32 t = 0; t < MERGE_TEXTURE_COUNT; ++t)
+		{
+			textures[t] = rg::ImportTexture(graph, MakeTextureDesc("Target"), true, t + 1);
+			rg::MarkOutput(graph, textures[t]);
+		}
+
+		for (u32 b = 0; b < MERGE_BUFFER_COUNT; ++b)
+		{
+			buffers[b] = rg::ImportBuffer(graph, { .m_DebugName = "Rows" }, true, b + 1);
+		}
+
+		for (RandomPassSpec& spec : specs)
+		{
+			spec.m_Color = static_cast<i32>(NextRandom(state) % 2); // few targets, so equal ones are common
+			spec.m_KeepsContents = NextRandom(state) % 4 != 0;
+			spec.m_Sampled = NextRandom(state) % 3 == 0 ? static_cast<i32>(NextRandom(state) % MERGE_TEXTURE_COUNT) : -1;
+			spec.m_Sampled = spec.m_Sampled == spec.m_Color ? -1 : spec.m_Sampled; // sampling the own target is a feedback loop
+			const u32 bufferUse = NextRandom(state) % 4;
+			spec.m_ReadBuffer =
+				bufferUse == 1 || bufferUse == 3 ? static_cast<i32>(NextRandom(state) % MERGE_BUFFER_COUNT) : -1;
+			spec.m_WriteBuffer =
+				bufferUse == 2 || bufferUse == 3 ? static_cast<i32>(NextRandom(state) % MERGE_BUFFER_COUNT) : -1;
+			// read and write: a feedback loop
+			spec.m_WriteBuffer = spec.m_WriteBuffer == spec.m_ReadBuffer ? -1 : spec.m_WriteBuffer;
+
+			rg::AddPass
+			(
+				graph,
+				"Pass",
+				[&](rg::FrameGraphPassBuilder& builder)
+				{
+					rg::WriteColorAttachment
+					(
+						builder,
+						textures[spec.m_Color],
+						{ .m_KeepsContents = spec.m_KeepsContents, .m_HasClear = !spec.m_KeepsContents }
+					);
+
+					if (spec.m_Sampled >= 0)
+					{
+						rg::SampleTexture(builder, textures[spec.m_Sampled]);
+					}
+
+					if (spec.m_ReadBuffer >= 0)
+					{
+						rg::ReadBuffer(builder, buffers[spec.m_ReadBuffer]);
+					}
+
+					if (spec.m_WriteBuffer >= 0)
+					{
+						rg::WriteBuffer(builder, buffers[spec.m_WriteBuffer]);
+					}
+				},
+				[](const rg::FrameGraphPassContext&)
+				{
+				}
+			);
+		}
+
+		REQUIRE(rg::CompileFrameGraph(graph, pool));
+
+		// the reference grouping of the passes in declaration order
+		std::vector<std::vector<u32>> expectedGroups;
+
+		for (u32 i = 0; i < passCount; ++i)
+		{
+			if (!expectedGroups.empty() && ReferenceCanMerge(specs, expectedGroups.back(), specs[i]))
+			{
+				expectedGroups.back().push_back(i);
+			}
+			else
+			{
+				expectedGroups.push_back({ i });
+			}
+		}
+
+		REQUIRE(graph.m_CompiledPasses.size() == expectedGroups.size());
+
+		for (size_t g = 0; g < expectedGroups.size(); ++g)
+		{
+			const std::span<const u32> declared =
+				rg::GetRows(graph.m_CompiledDeclaredPasses, graph.m_CompiledPasses[g].m_DeclaredPasses);
+
+			REQUIRE(declared.size() == expectedGroups[g].size());
+
+			for (size_t k = 0; k < declared.size(); ++k)
+			{
+				CHECK(declared[k] == expectedGroups[g][k]);
+			}
+		}
+	}
+}
+
+TEST_CASE("AliasingPlanMatchesTheReferenceModelOnRandomLifetimes")
+{
+	u32 state = 12345;
+
+	for (u32 trial = 0; trial < ALIASING_TRIAL_COUNT; ++trial)
+	{
+		const u32 slotCount = 2 + NextRandom(state) % (ALIASING_MAX_SLOTS - 1);
+		std::vector<u64> bytes(slotCount);
+		std::vector<u64> alignments(slotCount);
+		std::vector<i32> first(slotCount);
+		std::vector<i32> last(slotCount);
+		rg::FrameGraph graph;
+
+		for (u32 slot = 0; slot < slotCount; ++slot)
+		{
+			bytes[slot] = (1 + NextRandom(state) % 16) * ALIASING_UNIT_BYTES;
+			alignments[slot] = ALIASING_ALIGNMENTS[NextRandom(state) % 4];
+			first[slot] = static_cast<i32>(NextRandom(state) % (ALIASING_LAST_PASS + 1));
+			last[slot] = first[slot] + static_cast<i32>(NextRandom(state) % (ALIASING_LAST_PASS + 1 - first[slot]));
+			rg::FrameGraphTextureRecord record;
+			record.m_PoolSlot = static_cast<i32>(slot);
+			record.m_FirstCompiledPass = first[slot];
+			record.m_LastCompiledPass = last[slot];
+			graph.m_Textures.push_back(record);
+		}
+
+		const rg::FrameGraphAliasingPlan plan = rg::PlanAliasing(graph, bytes, alignments);
+		const std::vector<u64> expected = ReferenceOffsets(bytes, alignments, first, last);
+		u64 expectedTotal = 0;
+
+		for (u32 slot = 0; slot < slotCount; ++slot)
+		{
+			CHECK(plan.m_Offsets[slot] == expected[slot]);
+			CHECK(plan.m_Offsets[slot] % alignments[slot] == 0);
+			expectedTotal = std::max(expectedTotal, expected[slot] + bytes[slot]);
+
+			for (u32 other = slot + 1; other < slotCount; ++other)
+			{
+				const bool isAliveTogether = first[slot] <= last[other] && first[other] <= last[slot];
+				const bool isOverlapping = plan.m_Offsets[slot] < plan.m_Offsets[other] + bytes[other] &&
+					plan.m_Offsets[other] < plan.m_Offsets[slot] + bytes[slot];
+
+				CHECK_FALSE((isAliveTogether && isOverlapping));
+			}
+		}
+
+		CHECK(plan.m_TotalBytes == expectedTotal);
+	}
 }
 
 // A -> B -> C -> target, each sampled by the next pass only: A and C are never alive at the same time, so the aliasing plan
@@ -2574,4 +2953,217 @@ TEST_CASE("PlanPrefixExitTransitionsMatchesRecordedPrefixOnEarlyFailure")
 	REQUIRE(prefix.size() == fullExitCount);
 	CHECK(prefix[2].m_IsBuffer);
 	CHECK(prefix[2].m_Resource == buf.m_Index);
+}
+
+// Random graphs of writers, readers and imported outputs: culling, transient use and pool aliasing against a reference
+// worked out here from the declarations alone.
+namespace
+{
+	constexpr u32 RANDOM_GRAPH_COUNT = 300;
+	constexpr u32 RANDOM_GRAPH_SEED = 20261221;
+	constexpr u32 RANDOM_MAX_PASS_COUNT = 16;
+	constexpr u32 RANDOM_MAX_IMPORTED_COUNT = 3;
+	constexpr u32 RANDOM_MAX_READ_COUNT = 2;
+	constexpr u64 RANDOM_IMPORTED_HANDLE_BASE = 100;
+	constexpr u32 RANDOM_OUTPUT_ONE_IN = 4; // one imported texture in this many is not an output
+	constexpr u32 RANDOM_NEW_TRANSIENT_ONE_IN = 2; // one pass in this many writes a transient of its own
+	constexpr u32 RANDOM_NAME_COUNT = 3 * RANDOM_MAX_PASS_COUNT + RANDOM_MAX_IMPORTED_COUNT;
+
+	// One declared pass: the texture it writes and the textures it samples, as indices into the test's texture list.
+	struct RandomPassPlan
+	{
+		u32 m_Write = 0;
+		std::vector<u32> m_Reads;
+	};
+} // namespace
+
+TEST_CASE("RandomGraphsCullAndAliasLikeTheReference")
+{
+	const auto noExecute = [](const rg::FrameGraphPassContext&)
+	{
+	};
+
+	for (u32 graphIndex = 0; graphIndex < RANDOM_GRAPH_COUNT; ++graphIndex)
+	{
+		INFO("random graph ", graphIndex);
+		std::mt19937 random(RANDOM_GRAPH_SEED + graphIndex);
+		const auto pick = [&](u32 limit)
+		{
+			return static_cast<u32>(random() % limit);
+		};
+
+		rg::FrameGraph graph;
+		rg::FrameGraphPool pool;
+		rg::ResetFrameGraph(graph);
+		std::vector<std::string> names; // reserved once: the names handed to the graph stay where they are
+		names.reserve(RANDOM_NAME_COUNT);
+		const auto nameOf = [&](const char* prefix, u32 index)
+		{
+			names.push_back(prefix + std::to_string(index));
+
+			return names.back().c_str();
+		};
+
+		std::vector<rg::FrameGraphTexture> textures;
+		std::vector<bool> isOutput;
+		std::vector<bool> isTransient;
+		std::vector<bool> isWritten;
+		const u32 importedCount = 1 + pick(RANDOM_MAX_IMPORTED_COUNT);
+
+		for (u32 i = 0; i < importedCount; ++i)
+		{
+			textures.push_back
+			(
+				rg::ImportTexture(graph, MakeTextureDesc(nameOf("Imported", i)), false, RANDOM_IMPORTED_HANDLE_BASE + i)
+			);
+
+			const bool isMarked = pick(RANDOM_OUTPUT_ONE_IN) != 0;
+
+			if (isMarked)
+			{
+				rg::MarkOutput(graph, textures.back());
+			}
+
+			isOutput.push_back(isMarked);
+			isTransient.push_back(false);
+			isWritten.push_back(false);
+		}
+
+		const u32 passCount = 1 + pick(RANDOM_MAX_PASS_COUNT);
+		std::vector<RandomPassPlan> plans;
+		std::vector<u32> writtenTextures;
+
+		for (u32 pass = 0; pass < passCount; ++pass)
+		{
+			RandomPassPlan plan;
+			const bool isNewTransient = pick(RANDOM_NEW_TRANSIENT_ONE_IN) == 0;
+			plan.m_Write = isNewTransient ? static_cast<u32>(textures.size()) : pick(static_cast<u32>(textures.size()));
+			const u32 readCount = pick(RANDOM_MAX_READ_COUNT + 1);
+
+			for (u32 r = 0; r < readCount && !writtenTextures.empty(); ++r)
+			{
+				const u32 candidate = writtenTextures[pick(static_cast<u32>(writtenTextures.size()))];
+				const bool isRepeat = std::find(plan.m_Reads.begin(), plan.m_Reads.end(), candidate) != plan.m_Reads.end();
+
+				// a pass never samples what it writes, and samples a texture once
+				if (candidate != plan.m_Write && !isRepeat)
+				{
+					plan.m_Reads.push_back(candidate);
+				}
+			}
+
+			rg::AddPass
+			(
+				graph,
+				nameOf("Pass", pass),
+				[&](rg::FrameGraphPassBuilder& builder)
+				{
+					for (const u32 read : plan.m_Reads)
+					{
+						rg::SampleTexture(builder, textures[read]);
+					}
+
+					if (isNewTransient)
+					{
+						textures.push_back(rg::CreateTransientTexture(builder, MakeTextureDesc(nameOf("Transient", pass))));
+						isOutput.push_back(false);
+						isTransient.push_back(true);
+						isWritten.push_back(false);
+					}
+
+					rg::WriteColorAttachment(builder, textures[plan.m_Write], { .m_HasClear = true });
+				},
+				noExecute
+			);
+
+			if (!isWritten[plan.m_Write])
+			{
+				isWritten[plan.m_Write] = true;
+				writtenTextures.push_back(plan.m_Write);
+			}
+
+			plans.push_back(plan);
+		}
+
+		// The reference: from the last pass to the first, a pass is needed when it writes an output or a texture a needed
+		// later pass samples; the textures a needed pass samples are wanted from then on.
+		std::vector<bool> isWanted(textures.size(), false);
+		std::vector<bool> isLive(passCount, false);
+		std::vector<bool> hasLiveUser(textures.size(), false);
+		u32 expectedCulledCount = 0;
+
+		for (u32 pass = passCount; pass-- > 0;)
+		{
+			const RandomPassPlan& plan = plans[pass];
+			isLive[pass] = isOutput[plan.m_Write] || isWanted[plan.m_Write];
+
+			if (!isLive[pass])
+			{
+				++expectedCulledCount;
+
+				continue;
+			}
+
+			hasLiveUser[plan.m_Write] = true;
+
+			for (const u32 read : plan.m_Reads)
+			{
+				isWanted[read] = true;
+				hasLiveUser[read] = true;
+			}
+		}
+
+		REQUIRE(rg::CompileFrameGraph(graph, pool));
+		CHECK(graph.m_Stats.m_DeclaredPassCount == passCount);
+		CHECK(graph.m_Stats.m_CulledPassCount == expectedCulledCount);
+
+		for (u32 pass = 0; pass < passCount; ++pass)
+		{
+			CHECK_MESSAGE(graph.m_Passes[pass].m_IsCulled == !isLive[pass], "pass ", pass, " is culled as the reference says");
+		}
+
+		// Transients: a slot exactly when a surviving pass uses the texture, and no slot shared by overlapping lifetimes.
+		std::vector<u32> usedTransients;
+
+		for (u32 t = 0; t < textures.size(); ++t)
+		{
+			if (!isTransient[t])
+			{
+				continue;
+			}
+
+			const rg::FrameGraphTextureRecord& record = graph.m_Textures[textures[t].m_Index];
+
+			if (!hasLiveUser[t])
+			{
+				CHECK(record.m_PoolSlot < 0);
+
+				continue;
+			}
+
+			CHECK(record.m_PoolSlot >= 0);
+			CHECK(record.m_FirstCompiledPass >= 0);
+			CHECK(record.m_LastCompiledPass >= record.m_FirstCompiledPass);
+			usedTransients.push_back(t);
+		}
+
+		CHECK(graph.m_Stats.m_TransientTextureCount == usedTransients.size());
+
+		for (size_t a = 0; a < usedTransients.size(); ++a)
+		{
+			for (size_t b = a + 1; b < usedTransients.size(); ++b)
+			{
+				const rg::FrameGraphTextureRecord& first = graph.m_Textures[textures[usedTransients[a]].m_Index];
+				const rg::FrameGraphTextureRecord& second = graph.m_Textures[textures[usedTransients[b]].m_Index];
+
+				if (first.m_PoolSlot == second.m_PoolSlot)
+				{
+					const bool isDisjoint = first.m_LastCompiledPass < second.m_FirstCompiledPass ||
+						second.m_LastCompiledPass < first.m_FirstCompiledPass;
+
+					CHECK_MESSAGE(isDisjoint, "two transients that share a slot are alive at the same time");
+				}
+			}
+		}
+	}
 }

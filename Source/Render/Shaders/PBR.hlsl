@@ -145,7 +145,8 @@ struct VertexOutput
 	float2 uv1 : TEXCOORD3;
 	// xyz world-space tangent (unit, or zero without vertex tangents), w bitangent sign
 	float4 worldTangent : TEXCOORD4;
-	// length of the instance's x axis: turns a thickness in model units into world units
+	// cube root of the instance's volume scale (the geometric mean of its three axis lengths): turns a thickness in model
+	// units into world units; exact for a uniform scale, an average for a non-uniform one
 	float worldScale : TEXCOORD5;
 };
 
@@ -218,7 +219,8 @@ VertexOutput VSModel(VertexInput input)
 
 	output.worldTangent = float4(worldTangent, worldDeterminant < 0.0 ? -localTangent.w : localTangent.w);
 
-	output.worldScale = length(float3(draw.worldRow0.x, draw.worldRow1.x, draw.worldRow2.x));
+	// the mean of all three axes, not the x axis alone (a non-uniform instance scale)
+	output.worldScale = pow(abs(worldDeterminant), 1.0 / 3.0);
 
 	return output;
 }
@@ -370,7 +372,9 @@ float4 ShadeModel(VertexOutput input, bool isTransmissive)
 		g_Emissive.Sample(g_EmissiveSampler, SlotUv(4, input.uv, input.uv1)).rgb * g_Material.emissiveCutoff.rgb;
 
 	float3 geometricNormal = normalize(input.worldNormal);
-	const float3 view = normalize(g_Frame.cameraPosition.xyz - input.worldPosition);
+	// a camera exactly on the surface point leaves no direction: the length is floored so the result stays finite
+	const float3 toCamera = g_Frame.cameraPosition.xyz - input.worldPosition;
+	const float3 view = toCamera * rsqrt(max(dot(toCamera, toCamera), 1e-8));
 	const bool isBackFacing = dot(geometricNormal, view) < 0.0;
 
 	if (isBackFacing)
@@ -521,7 +525,11 @@ float4 ShadeModel(VertexOutput input, bool isTransmissive)
 		const float3 ray = dot(refracted, refracted) > 1e-8 ? normalize(refracted) * thickness : -view * thickness;
 		const float4 exitClip = mul(g_Transmission_Constants.viewProjection, float4(input.worldPosition + ray, 1.0));
 
-		const float2 exitUv = exitClip.xy / exitClip.w * float2(0.5, -0.5) + 0.5;
+		// An exit point behind the camera (w <= 0, a thick object close to it) has no screen position: the ray ends at the
+		// entry pixel instead of at a mirrored or infinite uv.
+		const float4 entryClip = mul(g_Transmission_Constants.viewProjection, float4(input.worldPosition, 1.0));
+		const float2 entryUv = entryClip.xy / max(entryClip.w, 1e-4) * float2(0.5, -0.5) + 0.5;
+		const float2 exitUv = exitClip.w > 1e-4 ? exitClip.xy / exitClip.w * float2(0.5, -0.5) + 0.5 : entryUv;
 		// Rough surfaces scatter the refracted rays: a blur level of the scene, more with the IOR (glTF sample viewer's rule).
 		const float lod = roughness * saturate(ior * 2.0 - 2.0) * (g_Transmission_Constants.picture.z - 1.0);
 

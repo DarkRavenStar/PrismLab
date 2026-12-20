@@ -23,7 +23,9 @@
 namespace
 {
 	constexpr u32 RANDOM_SEED = 20261212;
-	constexpr u32 SHADOW_KEY_MASKED = 1; // ViewerDrawLists.cpp
+	// The reference model's own flag for the items it builds; the system under test is checked through the batches
+	// it returns (m_IsMasked), so the two values need no common source.
+	constexpr u32 SHADOW_KEY_MASKED = 1;
 	constexpr f32 HUGE_COORDINATE = 1e30f; // squares to +infinity
 	constexpr f32 TINY_COORDINATE = 1e-22f; // squares to a denormal or zero
 
@@ -404,7 +406,8 @@ namespace
 		CHECK(std::equal(instances.begin(), instances.end(), lists.m_InstanceIndices.begin()));
 	}
 
-	// Quiet NaNs of both signs and with different payloads; each squares to a NaN distance that keeps its sign bit on x86.
+	// Quiet NaNs of both signs and with different payloads. Whether the squared distance keeps the sign bit is up to the
+	// CPU (x86 does, others may return a default NaN); the policy holds for either sign, so the checks do not depend on it.
 	constexpr u32 NAN_BIT_PATTERNS[] = { 0x7FC00000u, 0xFFC00000u, 0x7FC12345u,
 		0xFFC54321u, 0x7FFFFFFFu, 0xFFFFFFFFu };
 

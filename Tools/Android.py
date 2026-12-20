@@ -6,7 +6,8 @@
   host      generate the disposable Gradle project from the pinned SDL source into build/android-host/<abi>
   build     host (if missing) + gradlew assembleDebug --offline -> build/android-host/<abi>/<package>/app/build/outputs/apk
             Without --shaders: the native build runs first, then the fixed shaders are compiled to SPIR-V into Assets/shaders
-            (a warning, not an error, without DXC), then assembleDebug packages them
+            (a warning, not an error, without DXC, except the PreRotation blobs: without them the build fails,
+            as the editor would show a black screen in landscape), then assembleDebug packages them
   run       build, start the AVD headless, install the APK, launch it, read logcat, stop the emulator
   show      build, start the AVD WITH a window (-gpu host), install and launch the editor, leave it running for hand testing (--args "...")
   stop      end the emulator that show left open
@@ -398,6 +399,22 @@ def compile_fixed_shaders(host, out_dir, found, log_name, spirv_only=True, requi
     return compiled
 
 
+# The blobs the editor's turned UI pipeline loads (Source/Editor/VulkanPreRotation.cpp). Without them
+# CreateVulkanPreRotation fails and every landscape frame is dropped: a black screen.
+PRE_ROTATION_BLOBS = ("PreRotation.VSImGuiTurned.spv", "PreRotation.PSImGuiTurned.spv")
+
+
+def require_pre_rotation_blobs(shaders_dir):
+    """Exits when a PreRotation blob is not in shaders_dir: an APK without it shows a black screen in landscape, so it must
+    not be packed (a missing DXC used to be only a warning)."""
+    missing = [name for name in PRE_ROTATION_BLOBS if not (Path(shaders_dir) / name).is_file()]
+    if missing:
+        raise SystemExit(
+            "Android.py: the APK would show a black screen in landscape; missing in "
+            + f"{shaders_dir}: {', '.join(missing)} (is DXC installed? run `doctor`)"
+        )
+
+
 def run_gradle(host, found, task, log_name):
     """Runs one Gradle task of the generated host offline. Returns (exit code, output)."""
     gradlew = host / ("gradlew.bat" if WINDOWS else "gradlew")
@@ -417,6 +434,7 @@ def build_apk(abi, found, render_app=False, shaders=None, preview_cache_tool=Non
     if shaders and not render_app:
         shutil.copytree(shaders, assets / "shaders", dirs_exist_ok=True)
         preview_cache.generate(shaders, assets / "preview_cache", preview_cache_tool)
+        require_pre_rotation_blobs(assets / "shaders")
     elif not render_app:
         # The shaders need a header the native build generates, and must be in assets before assembleDebug packages them.
         native_log = f"gradle-native-{abi}.log"
@@ -424,6 +442,7 @@ def build_apk(abi, found, render_app=False, shaders=None, preview_cache_tool=Non
         if code != 0:
             gradle_failed(out, native_log)
         compile_fixed_shaders(host, assets / "shaders", found, f"shaders-{abi}.log", spirv_only=True, require_shaders=False)
+        require_pre_rotation_blobs(assets / "shaders")
     code, out = run_gradle(host, found, "assembleDebug", f"gradle-{abi}.log")
     apk = host / "app" / "build" / "outputs" / "apk" / "debug" / "app-debug.apk"
     if code != 0 or not apk.exists():

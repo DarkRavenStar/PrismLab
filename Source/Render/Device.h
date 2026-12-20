@@ -384,6 +384,10 @@ namespace render
 		// Vulkan only: VkPhysicalDeviceVulkan12Properties::supportedDepthResolveModes has VK_RESOLVE_MODE_MAX_BIT (only
 		// SAMPLE_ZERO is required). SDL GPU cannot resolve depth at all, so it is false there.
 		bool m_SupportsDepthResolveMax = false;
+		// Largest width or height of a 2D texture: native Vulkan VkPhysicalDeviceLimits::maxImageDimension2D (the guaranteed
+		// minimum is 4096, desktops offer 16384 or 32768). SDL GPU reports none: unbounded. CreateTexture refuses a larger one,
+		// and model images drop their top mip levels to fit (TopLevelsToDrop).
+		u32 m_MaxTextureSide = 0xffffffffu;
 	};
 
 	inline bool HasTier(const Capabilities& capabilities, u32 tierBit)
@@ -556,6 +560,11 @@ namespace render
 	// they take the DXIL blob (SDL GPU on Direct3D 12).
 	bool UsesSPIRVShaders(const Device& device);
 
+	// True when the device takes a shader format we produce: SPIR-V (both Vulkan paths) or DXIL (SDL GPU on Direct3D 12). False
+	// for a driver with neither (SDL GPU on Metal): a caller refuses to compile shaders for it, with a message, instead of
+	// building blobs the device cannot load.
+	bool TakesGeneratedShaders(const Device& device);
+
 	// The SDL GPU device behind `device` (owned or adopted); nullptr on native Vulkan or without a device.
 	SDL_GPUDevice* GetNativeSDLGPUDevice(const Device& device);
 
@@ -570,6 +579,23 @@ namespace render
 	// The SDL GPU texture of `handle` (SDL GPU backend only): valid until DestroyTexture of the handle. nullptr on native Vulkan
 	// or for a handle that holds no texture.
 	SDL_GPUTexture* GetNativeSDLGPUTexture(const Device& device, TextureHandle handle);
+
+	// Whether the resource counts of a shader or compute pipeline fit the fixed binding arrays (MAX_BOUND_TEXTURES,
+	// MAX_BOUND_STORAGE_BUFFERS, MAX_BOUND_STORAGE_TEXTURES, MAX_UNIFORM_SLOTS). CreateShader and CreateComputePipeline refuse
+	// a description that does not (a null handle, an error in the log): the bind calls copy that many entries into those
+	// arrays.
+	[[nodiscard]] inline bool AreResourceCountsValid(const ShaderDesc& desc)
+	{
+		return desc.m_SamplerCount <= MAX_BOUND_TEXTURES && desc.m_StorageBufferCount <= MAX_BOUND_STORAGE_BUFFERS &&
+			desc.m_UniformBufferCount <= MAX_UNIFORM_SLOTS;
+	}
+
+	[[nodiscard]] inline bool AreResourceCountsValid(const ComputePipelineDesc& desc)
+	{
+		return desc.m_SamplerCount <= MAX_BOUND_TEXTURES && desc.m_ReadOnlyStorageBufferCount <= MAX_BOUND_STORAGE_BUFFERS &&
+			desc.m_ReadWriteStorageBufferCount <= MAX_BOUND_STORAGE_BUFFERS &&
+			desc.m_ReadWriteStorageTextureCount <= MAX_BOUND_STORAGE_TEXTURES && desc.m_UniformBufferCount <= MAX_UNIFORM_SLOTS;
+	}
 
 	[[nodiscard]] ShaderHandle CreateShader(Device& device, const ShaderDesc& desc);
 
@@ -647,7 +673,7 @@ namespace render
 	bool UploadToTexture(Device& device, TextureHandle destination, const u8* rgba, u32 width, u32 height);
 
 	// One mip level of one layer (cube face): `size` bytes of tightly packed pixels (or blocks) of the texture's format, at least
-	// TextureLevelBytes (TextureFormatInfo.h). A level larger than the ring goes in bands of rows, the ring recycled between them.
+	// TextureLevelBytes (RenderFormat.h). A level larger than the ring goes in bands of rows, the ring recycled between them.
 	// False (and nothing queued) for a stale texture, a short `size`, or a block row larger than the ring. Uploads are recorded
 	// outside render and compute passes: a recycle of the ring runs the pending copies at once.
 	bool UploadToTextureLevel

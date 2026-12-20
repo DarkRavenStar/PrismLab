@@ -894,22 +894,30 @@ namespace render
 		GPUCullReadback out;
 		const u32 slots = culler.m_MeshSlotCount;
 		const u32 buckets = culler.m_BucketCount;
-		const u32* state = reinterpret_cast<const u32*>(raw.m_State.data());
+		std::vector<u32> state; // copied out of the bytes: a u8 vector is not aligned or typed for u32 reads
 
 		if (raw.m_State.size() >= StateWords(culler) * 4)
 		{
+			state.resize(StateWords(culler));
+			std::memcpy(state.data(), raw.m_State.data(), state.size() * 4);
+			const u32* stateWords = state.data();
+
 			// level 0 first: the slices of a scene without levels are the whole result
-			out.m_Counts.assign(state, state + slots);
-			out.m_Offsets.assign(state + buckets, state + buckets + slots);
-			out.m_LodCounts.assign(state, state + buckets);
-			out.m_Total = state[render::GPUCullStateExtraWord(buckets, CULL_STATE_TOTAL)];
-			out.m_FrustumCount = state[render::GPUCullStateExtraWord(buckets, CULL_STATE_FRUSTUM_COUNT)];
-			out.m_NotOccludedCount = state[render::GPUCullStateExtraWord(buckets, CULL_STATE_NOT_OCCLUDED_COUNT)];
-			out.m_DrawCount = state[render::GPUCullStateExtraWord(buckets, CULL_STATE_DRAW_COUNT)];
+			out.m_Counts.assign(stateWords, stateWords + slots);
+			out.m_Offsets.assign(stateWords + buckets, stateWords + buckets + slots);
+			out.m_LodCounts.assign(stateWords, stateWords + buckets);
+			out.m_Total = stateWords[render::GPUCullStateExtraWord(buckets, CULL_STATE_TOTAL)];
+			out.m_FrustumCount = stateWords[render::GPUCullStateExtraWord(buckets, CULL_STATE_FRUSTUM_COUNT)];
+			out.m_NotOccludedCount = stateWords[render::GPUCullStateExtraWord(buckets, CULL_STATE_NOT_OCCLUDED_COUNT)];
+			out.m_DrawCount = stateWords[render::GPUCullStateExtraWord(buckets, CULL_STATE_DRAW_COUNT)];
 		}
 
-		const u32* visible = reinterpret_cast<const u32*>(raw.m_Visible.data());
-		out.m_Visible.assign(visible, visible + std::min<size_t>(out.m_Total, raw.m_Visible.size() / 4));
+		out.m_Visible.resize(std::min<size_t>(out.m_Total, raw.m_Visible.size() / 4));
+
+		if (!out.m_Visible.empty())
+		{
+			std::memcpy(out.m_Visible.data(), raw.m_Visible.data(), out.m_Visible.size() * 4);
+		}
 
 		// The draws are compacted: the k-th draw belongs to the k-th bucket with visible instances; the per-slot view the tests
 		// compare is rebuilt from the counters (an empty slot draws nothing and starts at its offset). Level 0 buckets come first,

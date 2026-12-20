@@ -58,21 +58,21 @@ namespace
 		.m_HasBC7 = true,
 		.m_HasBC5 = true,
 		.m_HasBC4 = true,
-		.m_Astc4x4 = false,
+		.m_HasASTC4x4 = false,
 	};
 	constexpr rg::TextureCodecSupport MOBILE =
 	{
 		.m_HasBC7 = false,
 		.m_HasBC5 = false,
 		.m_HasBC4 = false,
-		.m_Astc4x4 = true,
+		.m_HasASTC4x4 = true,
 	};
 	constexpr rg::TextureCodecSupport BOTH =
 	{
 		.m_HasBC7 = true,
 		.m_HasBC5 = true,
 		.m_HasBC4 = true,
-		.m_Astc4x4 = true,
+		.m_HasASTC4x4 = true,
 	};
 	constexpr rg::TextureCodecSupport NO_CODECS = {};
 

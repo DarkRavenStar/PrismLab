@@ -57,6 +57,14 @@ namespace
 	// The interpreter and the GPU use the same formulas; the differences left are rounding of pow / normalize / interpolation.
 	constexpr f32 TOLERANCE_ABSOLUTE = 2e-4f;
 	constexpr f32 TOLERANCE_RELATIVE = 5e-4f;
+	// The lit preview of RunFixture: its size, its clear colour in 8 bits (red and green; the shown colours are far from
+	// it) and how far a pixel may be from that colour and still count as background. The sphere must cover more than one
+	// part in COVERED_PIXEL_DIVISOR of the picture.
+	constexpr u32 LIT_PREVIEW_SIZE = 128;
+	constexpr int PREVIEW_BACKGROUND_RED = 18;
+	constexpr int PREVIEW_BACKGROUND_GREEN = 19;
+	constexpr int PREVIEW_BACKGROUND_TOLERANCE = 8;
+	constexpr u32 COVERED_PIXEL_DIVISOR = 8;
 
 	const material::NodeCatalog& Catalog()
 	{
@@ -527,18 +535,19 @@ namespace
 	// Fixtures that sample a texture get a looser bound: the GPU filters with fixed-point weights (about 1/256 of a texel
 	// step),
 	// the interpreter with floats.
-	f32 g_AbsoluteTolerance = TOLERANCE_ABSOLUTE;
 	constexpr f32 TOLERANCE_ABSOLUTE_TEXTURE = 6e-3f;
 
-	bool IsClose(f32 gpu, f32 cpu)
+	// the absolute tolerance is the caller's (CompareWithInterpreter), no longer a global set per fixture
+	bool IsClose(f32 gpu, f32 cpu, f32 absoluteTolerance)
 	{
-		return std::fabs(gpu - cpu) <= g_AbsoluteTolerance + TOLERANCE_RELATIVE * std::fabs(cpu);
+		return std::fabs(gpu - cpu) <= absoluteTolerance + TOLERANCE_RELATIVE * std::fabs(cpu);
 	}
 
 	struct Comparison
 	{
 		u32 m_MismatchCount = 0;
 		f32 m_MaxError = 0.0f;
+		f32 m_AbsoluteTolerance = TOLERANCE_ABSOLUTE; // set by CompareWithInterpreter
 		u32 m_FirstPixel = 0;
 		const char* m_FirstField = "";
 	};
@@ -556,7 +565,7 @@ namespace
 
 		comparison.m_MaxError = std::fmax(comparison.m_MaxError, error);
 
-		if (!IsClose(gpu, cpu))
+		if (!IsClose(gpu, cpu, comparison.m_AbsoluteTolerance))
 		{
 			if (comparison.m_MismatchCount == 0 && report)
 			{
@@ -575,6 +584,7 @@ namespace
 		const std::vector<f32>& gpuParameters,
 		const std::vector<render::SurfaceSample>& gpu,
 		const material::RGBA8Image* textures,
+		f32 absoluteTolerance,
 		bool report = true
 	)
 	{
@@ -587,6 +597,7 @@ namespace
 		}
 
 		Comparison c;
+		c.m_AbsoluteTolerance = absoluteTolerance;
 		std::vector<material::Vec4> values;
 
 		for (u32 y = 0; y < GRID_SIZE; ++y)
@@ -695,7 +706,7 @@ namespace
 			bakeDefaults ? "defaults baked into constants" : "defaults as parameter slots"
 		);
 
-		g_AbsoluteTolerance = fixture.m_SamplesTexture ? TOLERANCE_ABSOLUTE_TEXTURE : TOLERANCE_ABSOLUTE;
+		const f32 absoluteTolerance = fixture.m_SamplesTexture ? TOLERANCE_ABSOLUTE_TEXTURE : TOLERANCE_ABSOLUTE;
 		material::IR ir;
 		std::vector<material::Diagnostic> diagnostics;
 		const bool lowered = fixture.m_IsValid &&
@@ -753,7 +764,8 @@ namespace
 
 		if (dumped)
 		{
-			const Comparison c = CompareWithInterpreter(ir, program.m_Compile.m_Parameters, gpu, context.m_CpuTextures);
+			const Comparison c =
+				CompareWithInterpreter(ir, program.m_Compile.m_Parameters, gpu, context.m_CpuTextures, absoluteTolerance);
 
 			std::printf
 			(
@@ -778,7 +790,8 @@ namespace
 
 			if (isDumpedAgain)
 			{
-				const Comparison c = CompareWithInterpreter(ir, program.m_Compile.m_Parameters, after, context.m_CpuTextures);
+				const Comparison c =
+					CompareWithInterpreter(ir, program.m_Compile.m_Parameters, after, context.m_CpuTextures, absoluteTolerance);
 
 				Check(context, c.m_MismatchCount == 0, "parameter edit without recompile matches the interpreter");
 
@@ -786,7 +799,8 @@ namespace
 				// proves nothing.
 				std::vector<f32> originalParameters(program.m_Compile.m_Parameters);
 				originalParameters[0] = ir.m_Parameters[0].x;
-				const Comparison control = CompareWithInterpreter(ir, originalParameters, after, context.m_CpuTextures, false);
+				const Comparison control =
+					CompareWithInterpreter(ir, originalParameters, after, context.m_CpuTextures, absoluteTolerance, false);
 
 				Check(context, control.m_MismatchCount > 0, "negative control: the edit is visible against the old parameters");
 			}
@@ -797,7 +811,7 @@ namespace
 		const render::RenderContext renderContext{ .m_Jobs = &jobSystem };
 		render::MaterialPreview preview;
 
-		if (render::CreateMaterialPreview(preview, *context.m_Device, context.m_Blobs, 128, renderContext))
+		if (render::CreateMaterialPreview(preview, *context.m_Device, context.m_Blobs, LIT_PREVIEW_SIZE, renderContext))
 		{
 			render::SetPreviewProgram(preview, &program);
 			std::vector<u8> rgba;
@@ -806,17 +820,16 @@ namespace
 
 			for (size_t p = 0; p + 3 < rgba.size(); p += 4)
 			{
-				coveredPixelCount +=
-					(std::abs(static_cast<int>(rgba[p]) - 18) > 8 ||
-						std::abs(static_cast<int>(rgba[p + 1]) - 19) > 8)
-					? 1u
-																													   : 0u;
+				const int redOffset = std::abs(static_cast<int>(rgba[p]) - PREVIEW_BACKGROUND_RED);
+				const int greenOffset = std::abs(static_cast<int>(rgba[p + 1]) - PREVIEW_BACKGROUND_GREEN);
+				const bool isCovered = redOffset > PREVIEW_BACKGROUND_TOLERANCE || greenOffset > PREVIEW_BACKGROUND_TOLERANCE;
+				coveredPixelCount += isCovered ? 1u : 0u;
 			}
 
 			Check
 			(
 				context,
-				drew && coveredPixelCount > 128u * 128u / 8u,
+				drew && coveredPixelCount > LIT_PREVIEW_SIZE * LIT_PREVIEW_SIZE / COVERED_PIXEL_DIVISOR,
 				"lit preview with the compiled material covers the sphere"
 			);
 
@@ -827,8 +840,8 @@ namespace
 					context.m_OutputDirectory + "/material_" + fixture.m_Name + (bakeDefaults ? "_baked" : "") + "_" +
 						render::GetBackendName(*context.m_Device) + ".png",
 					rgba,
-					128,
-					128
+					LIT_PREVIEW_SIZE,
+					LIT_PREVIEW_SIZE
 				);
 			}
 
@@ -1026,8 +1039,17 @@ namespace
 		const auto renderCenterPixel = [&]()
 		{
 			std::vector<u8> rgba;
-			render::RenderPreview(preview, rgba);
+			const bool isRendered = render::RenderPreview(preview, rgba); // the result and the size are checked
 			const size_t at = (64 * 128 + 64) * 4;
+
+			const bool hasCenterPixel = rgba.size() >= at + 3;
+
+			if (!isRendered || !hasCenterPixel)
+			{
+				Check(context, false, "the preview renders a picture with a centre pixel");
+
+				return std::array<int, 3>{ -1, -1, -1 };
+			}
 
 			return std::array<int, 3>{ rgba[at], rgba[at + 1], rgba[at + 2] };
 		};
@@ -1999,8 +2021,14 @@ namespace
 			);
 
 			// Each pass clears its target and nobody draws; only the last store (the output) matters, and it is green.
-			const bool green =
-				pixels.size() == SIZE * SIZE * 4 && pixels[0] == 0 && pixels[1] == 255 && pixels[2] == 0 && pixels[3] == 255;
+			// every pixel, not only the first
+			bool green = pixels.size() == SIZE * SIZE * 4;
+
+			for (size_t p = 0; green && p + 3 < pixels.size(); p += 4)
+			{
+				green = pixels[p] == 0 && pixels[p + 1] == 255 && pixels[p + 2] == 0 && pixels[p + 3] == 255;
+			}
+
 			Check(context, green, "the readback of the target is the colour the last pass cleared");
 
 			if (frame == 0)

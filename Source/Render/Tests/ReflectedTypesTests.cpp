@@ -39,6 +39,6 @@ TEST_CASE("RendererTypesAreRegisteredAndFinalize")
 	CHECK(reflect::FindField(*stressDesc, "m_InstanceCount") != nullptr);
 	const reflect::TypeInfo* iblDesc = reflect::FindType(registry, "render::IBLDesc");
 	REQUIRE(iblDesc != nullptr);
-	CHECK((iblDesc->m_FieldCount == 5 &&
-		reflect::FindField(*iblDesc, "m_SpecularSampleCount") != nullptr));
+	// by name only: a pinned field count would need an edit for every field added to IBLDesc
+	CHECK(reflect::FindField(*iblDesc, "m_SpecularSampleCount") != nullptr);
 }

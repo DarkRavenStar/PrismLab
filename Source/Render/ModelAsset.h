@@ -41,8 +41,8 @@ namespace render
 	struct ModelPrimitive
 	{
 		MeshGeometry m_Mesh;
-		// index into ModelAsset::m_Materials; NO_INDEX = the default material
-		u32 m_Material = NO_INDEX;
+		// index into ModelAsset::m_Materials; NO_MODEL_INDEX = the default material
+		u32 m_Material = NO_MODEL_INDEX;
 		// TEXCOORD_1 as (u, v) pairs, one per vertex; empty when the primitive has none
 		std::vector<f32> m_SecondUv = {};
 		// four floats per vertex (xyz, bitangent sign): from the file or MikkTSpace (Tangents.h); empty = none
@@ -57,7 +57,7 @@ namespace render
 	struct ModelNode
 	{
 		std::string m_Name;
-		u32 m_Parent = NO_INDEX; // index into ModelAsset::m_Nodes, NO_INDEX = a root
+		u32 m_Parent = NO_MODEL_INDEX; // index into ModelAsset::m_Nodes, NO_MODEL_INDEX = a root
 		f32 m_Translation[3] = {};
 		f32 m_Rotation[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
 		f32 m_Scale[3] = { 1.0f, 1.0f, 1.0f };
@@ -67,10 +67,10 @@ namespace render
 	struct ModelInstance
 	{
 		u32 m_Primitive = 0;
-		// index into ModelAsset::m_Nodes of the node that carries the mesh, NO_INDEX for built-in models
-		u32 m_Node = NO_INDEX;
+		// index into ModelAsset::m_Nodes of the node that carries the mesh, NO_MODEL_INDEX for built-in models
+		u32 m_Node = NO_MODEL_INDEX;
 		// overrides the primitive's material when set (one mesh, many looks)
-		u32 m_Material = NO_INDEX;
+		u32 m_Material = NO_MODEL_INDEX;
 		core::Affine m_WorldFromLocal;
 		// The world transform mirrors space (negative determinant), which turns every triangle's winding around: the draw then
 		// needs clockwise front faces, as the glTF specification asks. Set by the importer from m_WorldFromLocal.

@@ -98,3 +98,18 @@ TEST_CASE("ShaderFormatFollowsTheBackendAndItsDriver")
 
 	CHECK(!render::UsesSPIRVShaders(device));
 }
+
+TEST_CASE("AGeneratedShaderNeedsSPIRVOrDXIL")
+{
+	render::Device device;
+	device.m_Backend = render::DeviceBackend::VULKAN;
+	CHECK(render::TakesGeneratedShaders(device));
+
+	device.m_Backend = render::DeviceBackend::SDL_GPU;
+	std::snprintf(device.m_Capabilities.m_Driver, sizeof device.m_Capabilities.m_Driver, "%s", "metal");
+	CHECK(!render::TakesGeneratedShaders(device)); // a driver that takes neither is refused
+
+	device.m_Capabilities.m_SupportsDxil = true;
+	std::snprintf(device.m_Capabilities.m_Driver, sizeof device.m_Capabilities.m_Driver, "%s", "direct3d12");
+	CHECK(render::TakesGeneratedShaders(device));
+}

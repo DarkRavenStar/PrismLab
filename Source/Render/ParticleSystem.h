@@ -46,7 +46,9 @@ namespace render
 		bool m_IsInitialized = false;
 		// the frame that recorded the tick 0 clear reached the GPU
 		bool m_IsFirstStepSubmitted = false;
-		u32 m_Tick = 0; // steps recorded in full: the simulation clears at tick 0, including after u32 wraparound
+		// steps recorded in full: the simulation clears at tick 0, including after u32 wraparound
+		// (2^32 steps: about 50 days at 1000 steps per second, 2.2 years at 60)
+		u32 m_Tick = 0;
 		// the live count of the last submitted frame (4 bytes) once EndFrame has run
 		std::vector<u8> m_CounterReadback;
 	};

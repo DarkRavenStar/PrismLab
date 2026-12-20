@@ -166,6 +166,8 @@ namespace render
 	u32 PackLights(const LightTable& table, ShaderLights& out);
 
 	inline constexpr u32 MAX_SHADOW_PCF_RADIUS = 3; // the filter is a (2r+1)^2 box of taps
+	inline constexpr u32 MIN_SHADOW_RESOLUTION = 64; // texels per side that ViewerSetShadowSettings accepts
+	inline constexpr u32 MAX_SHADOW_RESOLUTION = 8192;
 
 	// Shadow map of the first shadow-casting directional light (Lights.h FitDirectionalShadow). Biases are in shadow-map texels, so
 	// they stay right when the resolution changes: the constant bias moves the receiver's depth towards the light by that many

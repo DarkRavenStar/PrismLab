@@ -92,9 +92,10 @@ namespace
 
 	constexpr u64 NOT_IN_BLOCK = ~0ull;
 
-	// The device texture of a pool slot. Depth is sampled (the Hi-Z build reads it) and R32F is a compute storage texture (the Hi-Z
-	// levels) unless the slot is transient: lazily allocated memory allows attachment usage only. A multisampled slot is an
-	// attachment only on every backend (compile refuses any other use of it).
+	// The device texture of a pool slot. Depth is sampled (the Hi-Z build reads it) and a texture the graph declared
+	// compute-writable (FrameGraphTextureDesc::m_IsComputeWritable, the Hi-Z levels) is a compute storage texture, both unless
+	// the slot is transient: lazily allocated memory allows attachment usage only. A multisampled slot is an attachment only on
+	// every backend (compile refuses any other use of it).
 	render::TextureDesc MakeSlotTextureDesc(const char* debugName, const render::FrameGraphTextureDesc& want, bool isTransient)
 	{
 		const bool isSingleSample = want.m_SampleCount == render::SINGLE_SAMPLE;
@@ -106,7 +107,7 @@ namespace
 			.m_Height = want.m_Height,
 			.m_Format = want.m_Format,
 			.m_IsSampledDepth = IsDepthFormat(want.m_Format) && !isTransient && isSingleSample,
-			.m_IsComputeWritable = want.m_Format == render::TextureFormat::R32F && isSingleSample,
+			.m_IsComputeWritable = want.m_IsComputeWritable && isSingleSample, // declared, not inferred from the format
 			.m_IsTransient = isTransient,
 			.m_SampleCount = want.m_SampleCount,
 		};
@@ -116,7 +117,7 @@ namespace
 	bool IsSameSlotTexture(const render::FrameGraphTextureDesc& have, const render::FrameGraphTextureDesc& want)
 	{
 		return have.m_Width == want.m_Width && have.m_Height == want.m_Height && have.m_Format == want.m_Format &&
-			have.m_SampleCount == want.m_SampleCount;
+			have.m_SampleCount == want.m_SampleCount && have.m_IsComputeWritable == want.m_IsComputeWritable;
 	}
 
 	render::TextureHandle FindGPUTexture(

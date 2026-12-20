@@ -138,6 +138,15 @@ namespace
 		};
 	}
 
+	// Every UI pass has finished (the caller waited for the device to be idle): textures destroyed meanwhile can go now.
+	void FinishAllExternalFrames(editor::VulkanUIHost& host)
+	{
+		if (host.m_RenderDevice != nullptr)
+		{
+			render::FinishVulkanExternalFrame(*host.m_RenderDevice, ~u64{ 0 });
+		}
+	}
+
 	void FlushRetiredDescriptors(editor::VulkanUIHost& host)
 	{
 		if (host.m_RetiredDescriptors.empty() || !host.m_IsImGuiVulkanInitialized)
@@ -161,6 +170,8 @@ namespace
 		}
 
 		host.m_RetiredDescriptors.clear();
+		// after the descriptors: the views they pointed at (queued for destruction when the picture was replaced) go now
+		FinishAllExternalFrames(host);
 	}
 
 	void DestroySwapchainViewsAndSemaphores(editor::VulkanUIHost& host)
@@ -1399,6 +1410,7 @@ namespace editor
 		}
 
 		FlushRetiredDescriptors(host);
+		FinishAllExternalFrames(host);
 		editor::ShutdownVulkanCanvas(host.m_Canvas);
 
 		if (host.m_IsImGuiVulkanInitialized)
@@ -1506,6 +1518,14 @@ namespace editor
 		// the fence has signalled: the copy this slot made two frames ago is in its buffer
 		ReadSlotCapture(host, slot);
 
+		// and so has the pass: the textures it sampled may be destroyed now (a panel picture that was resized meanwhile)
+		if (slot.m_ExternalFrame != 0 && host.m_RenderDevice != nullptr)
+		{
+			render::FinishVulkanExternalFrame(*host.m_RenderDevice, slot.m_ExternalFrame);
+		}
+
+		slot.m_ExternalFrame = 0;
+
 		u32 imageIndex = 0;
 
 		if (!AcquireSwapchainImage(host, slot, imageIndex))
@@ -1514,6 +1534,10 @@ namespace editor
 		}
 
 		const bool isCapturing = host.m_HasCaptureRequest && PrepareCapture(host, slot);
+		// This pass samples the panel pictures. The number is taken here, in submission order: what is destroyed from now on
+		// waits for the next pass to be taken and finished (its draw data may name it), and for the ones in flight before it.
+		// Finishing a number finishes every earlier one, which holds because the passes complete in the order they were submitted.
+		const u64 externalFrame = host.m_RenderDevice != nullptr ? render::BeginVulkanExternalFrame(*host.m_RenderDevice) : 0;
 
 		if (!RecordImGuiPass(host, slot, imageIndex, clearColor, isCapturing ? slot.m_Readback.m_Buffer : VK_NULL_HANDLE) ||
 			!SubmitImGuiPass(host, slot, imageIndex))
@@ -1531,6 +1555,8 @@ namespace editor
 
 		host.m_AcquiredImageIndex = imageIndex;
 		host.m_HasAcquiredImage = true;
+		// submitted: the pass is in flight until this slot's fence has signalled
+		slot.m_ExternalFrame = externalFrame;
 
 		return true;
 	}
@@ -1726,6 +1752,7 @@ namespace editor
 		}
 
 		vkDeviceWaitIdle(host.m_Handles.m_Device);
+		FinishAllExternalFrames(host);
 		DestroySwapchain(host);
 		render::ReleaseVulkanPresentationSurface(*host.m_RenderDevice);
 		host.m_Handles.m_Surface = VK_NULL_HANDLE;

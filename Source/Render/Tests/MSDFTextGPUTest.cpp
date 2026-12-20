@@ -202,6 +202,24 @@ namespace
 		return image;
 	}
 
+	// True when some pixel differs from the background RenderOnCPU starts from: a picture without text is a blank atlas
+	// or a broken layout and must never become a golden.
+	bool HasNonBackgroundPixel(const std::vector<u8>& image)
+	{
+		for (size_t p = 0; p + 3 < image.size(); p += 4)
+		{
+			for (u32 c = 0; c < 4; ++c)
+			{
+				if (image[p + c] != static_cast<u8>(std::lround(BACKGROUND[c] * 255.0f)))
+				{
+					return true;
+				}
+			}
+		}
+
+		return false;
+	}
+
 	bool RenderOnGPU(
 		render::Device& device,
 		render::MSDFTextRenderer& renderer,
@@ -342,6 +360,14 @@ int main(int argc, char** argv)
 
 		if (options.m_ShouldWrite)
 		{
+			if (!HasNonBackgroundPixel(cpuImages.back()))
+			{
+				std::printf("FAIL: the CPU picture of %s has no text pixel, golden not written\n", scene.m_Name);
+
+				ok = false;
+				continue;
+			}
+
 			ok &= render::gputest::SavePNG(goldenPath, cpuImages.back(), scene.m_Width, scene.m_Height);
 
 			std::printf("golden written to %s\n", goldenPath.c_str());

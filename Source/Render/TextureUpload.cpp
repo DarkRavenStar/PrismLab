@@ -14,7 +14,7 @@ namespace render
 			.m_HasBC7 = capabilities.m_SupportsBC7,
 			.m_HasBC5 = capabilities.m_SupportsBC5,
 			.m_HasBC4 = capabilities.m_SupportsBC4,
-			.m_Astc4x4 = capabilities.m_SupportsAstc4x4,
+			.m_HasASTC4x4 = capabilities.m_SupportsAstc4x4,
 		};
 	}
 
@@ -25,14 +25,24 @@ namespace render
 			return {};
 		}
 
+		// The levels above the device's texture size limit are left out: the image loads smaller instead of not at all.
+		const u32 dropped = TopLevelsToDrop
+		(
+			texture.m_Width,
+			texture.m_Height,
+			static_cast<u32>(texture.m_Levels.size()),
+			device.m_Capabilities.m_MaxTextureSide
+		);
+
+		const CompressedLevel& base = texture.m_Levels[dropped];
 		const TextureHandle handle = CreateTexture
 		(
 			device,
 			{ .m_DebugName = debugName,
-			  .m_Width = texture.m_Width,
-			  .m_Height = texture.m_Height,
+			  .m_Width = base.m_Width,
+			  .m_Height = base.m_Height,
 			  .m_Format = texture.m_Format,
-			  .m_MipLevels = static_cast<u32>(texture.m_Levels.size()),
+			  .m_MipLevels = static_cast<u32>(texture.m_Levels.size()) - dropped,
 			  .m_IsSampledOnly = true }
 		);
 
@@ -41,7 +51,7 @@ namespace render
 			return handle;
 		}
 
-		for (size_t level = 0; level < texture.m_Levels.size(); ++level)
+		for (size_t level = dropped; level < texture.m_Levels.size(); ++level)
 		{
 			const CompressedLevel& info = texture.m_Levels[level];
 			// The level's own width and height (not rounded up to blocks): SDL derives the block rows from them.
@@ -53,7 +63,7 @@ namespace render
 				static_cast<u32>(info.m_Size),
 				info.m_Width,
 				info.m_Height,
-				static_cast<u32>(level),
+				static_cast<u32>(level) - dropped,
 				0
 			);
 

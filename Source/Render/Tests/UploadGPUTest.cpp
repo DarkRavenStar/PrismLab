@@ -22,7 +22,7 @@
 
 #include "Render/Device.h"
 #include "Render/IBL.h" // CUBE_FACE_COUNT
-#include "Render/TextureFormatInfo.h"
+#include "Render/TextureUploadRegions.h"
 
 namespace
 {
@@ -41,6 +41,7 @@ namespace
 	constexpr u32 BC7_HEIGHT = 12;
 	constexpr u32 BC7_MIP_COUNT = 5; // 20x12, 10x6, 5x3, 2x1, 1x1
 	u32 g_FailureCount = 0;
+	bool g_HasSkippedSection = false; // a section that could not run on this device: the exit code says skipped
 
 	void Check(bool isOk, const char* what)
 	{
@@ -265,6 +266,7 @@ namespace
 		if (!device.m_Capabilities.m_SupportsBC7)
 		{
 			std::printf("BC7 mip chain: skipped, the device does not sample BC7\n");
+			g_HasSkippedSection = true;
 
 			return;
 		}
@@ -625,5 +627,15 @@ int main(int argc, char** argv)
 	TestLargeMipChain(device);
 	render::DestroyDevice(device);
 
-	return render::gputest::FinishTest(g_FailureCount);
+	const int exitCode = render::gputest::FinishTest(g_FailureCount);
+
+	// a pass that left the BC7 section out is a skip in CTest, not a full pass
+	if (exitCode == 0 && g_HasSkippedSection)
+	{
+		std::printf("SKIP: at least one section did not run\n");
+
+		return EXIT_SKIPPED;
+	}
+
+	return exitCode;
 }

@@ -1,4 +1,4 @@
-// Source/Render/TextureFormatInfo.h
+// Source/Render/TextureUploadRegions.h
 // Upload bands of one texture level. The sizes it works from (block size, bytes per block, BlockRowBytes, TextureLevelBytes)
 // are RenderFormat.h's table, which both backends size their uploads and readbacks from, so they cannot disagree (an RGBA16F
 // readback is 8 bytes per pixel on SDL GPU and on native Vulkan alike).
