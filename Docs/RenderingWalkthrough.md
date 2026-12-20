@@ -387,8 +387,8 @@ A **shader** is a program the GPU runs: the vertex shader places the corners of 
 
 **In:** `.hlsl` source files under `Source/Render/Shaders`.
 **Out:** `.spv` (SPIR-V, for Vulkan) and `.dxil` (Direct3D 12) files next to the executable.
-[Tools/compile_shaders.py](../Tools/compile_shaders.py#L51) runs the DXC compiler on every entry named by a `// shader: <name> <stage>` comment; an entry marked `vulkan1.3` is SPIR-V only, for native Vulkan.
-The DXC processes run in parallel in Python threads ([`PARALLEL_COMPILES`](../Tools/compile_shaders.py#L58)), not in the engine's job system.
+[Tools/CompileShaders.py](../Tools/CompileShaders.py#L51) runs the DXC compiler on every entry named by a `// shader: <name> <stage>` comment; an entry marked `vulkan1.3` is SPIR-V only, for native Vulkan.
+The DXC processes run in parallel in Python threads ([`PARALLEL_COMPILES`](../Tools/CompileShaders.py#L58)), not in the engine's job system.
 [`LoadShaderBlobs`](../Source/Render/Renderer.cpp#L1728) reads the forward shader files at run time, the format the device's backend takes.
 
 | Shader | Used for | Entry to read |

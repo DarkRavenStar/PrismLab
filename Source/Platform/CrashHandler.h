@@ -7,7 +7,7 @@
 //            program's .pdb in Visual Studio or WinDbg.
 //   Linux, Android, HarmonyOS: a text report (.txt) from a signal handler that allocates nothing and takes no C library
 //            lock: signal, registers, a frame-pointer walk, likely return addresses found on the stack, and every loaded
-//            module with its base, load bias and build id. Tools/symbolize_crash.py resolves it against kept symbol files.
+//            module with its base, load bias and build id. Tools/SymbolizeCrash.py resolves it against kept symbol files.
 // After the file is written the process ends as it would have: previous signal handlers run and the exit reason is kept.
 //
 // USAGE (once at start-up; job workers register from the worker start callback):

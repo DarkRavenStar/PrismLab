@@ -1,7 +1,7 @@
 // Source/Render/Tests/GltfImportTests.cpp
 // Host-free tests of the glTF importer. The first tests use a tiny file embedded in this source (always runs). The last test
 // walks real models from a local clone of Khronos' glTF-Sample-Assets when the environment variable PRISMLAB_GLTF_SAMPLES names
-// its "Models" folder; without it that test only prints a note (the assets are never committed; Tools/check.py reports it).
+// its "Models" folder; without it that test only prints a note (the assets are never committed; Tools/Check.py reports it).
 
 #include <algorithm>
 #include <chrono>
@@ -840,7 +840,7 @@ TEST_CASE("SampleModelsFromTheLocalKhronosCloneImport")
 
 	if (root == nullptr)
 	{
-		// Optional data: Tools/check.py reads the machine's gltf_samples row, runs this test with the variable set and fails when
+		// Optional data: Tools/Check.py reads the machine's gltf_samples row, runs this test with the variable set and fails when
 		// no model was imported, so a missing folder is reported there. A skip here would mark the whole executable skipped.
 		MESSAGE("PRISMLAB_GLTF_SAMPLES is not set: the sample models are not exercised");
 

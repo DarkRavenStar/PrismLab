@@ -1,5 +1,5 @@
 // Tools/Lint/Src/LintConfig.cpp
-// The lint_rules.toml schema as data (one KeySpec row per key, the same tables and kinds as SCHEMA in Tools/lint.py) and the
+// The lint_rules.toml schema as data (one KeySpec row per key, the same tables and kinds as SCHEMA in Tools/Lint.py) and the
 // checks and conversion that read it.
 
 #include "LintConfig.h"
@@ -42,7 +42,7 @@ namespace prismlint
 			bool m_IsList; // [[name]]: an array of tables
 		};
 
-		// Per table: the required keys first, then the optional ones, each in Tools/lint.py SCHEMA order.
+		// Per table: the required keys first, then the optional ones, each in Tools/Lint.py SCHEMA order.
 		constexpr KeySpec ACRONYM_KEYS[] =
 		{
 			{ "preferred", KeyType::Strings, true },

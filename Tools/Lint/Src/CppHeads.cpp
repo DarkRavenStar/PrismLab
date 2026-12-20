@@ -1,5 +1,5 @@
 // Tools/Lint/Src/CppHeads.cpp
-// Head classification (see CppHeads.h). Each matcher names the Tools/lint.py pattern it replaces; where the pattern could
+// Head classification (see CppHeads.h). Each matcher names the Tools/Lint.py pattern it replaces; where the pattern could
 // backtrack, the comment says why the greedy reading is the only one that can succeed.
 
 #include "CppHeads.h"

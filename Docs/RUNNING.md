@@ -162,7 +162,7 @@ build/msvc/bin/Debug/prismlab_editor.exe --scene pbr --screenshot out.png       
 build/msvc/bin/Debug/prismlab_editor.exe --scene showcase --screenshot out.png --after 5 --size 1600x900
 build/msvc/bin/Debug/prismlab_editor.exe --demo link --screenshot link.png --after 20       # a scripted interaction: link, box, hover, menu
 build/msvc/bin/Debug/prismlab_editor.exe --open history --screenshot history.png            # focus a panel first
-python -I Tools/scene_screenshots.py --compilers msvc                                       # every scene, checked, into build/screenshots
+python -I Tools/SceneScreenshots.py --compilers msvc                                       # every scene, checked, into build/screenshots
 ```
 
 - `--after N` renders N frames before the picture is taken (default 8).
@@ -342,13 +342,13 @@ PrismLab records zones through the `PROFILE_*` macros of [Source/Profile](Module
 ## Android
 
 ```powershell
-python -I Tools/android.py run --abi x86_64 --args "--scene showcase"
+python -I Tools/Android.py run --abi x86_64 --args "--scene showcase"
 ```
 
 This builds the APK, starts the emulator without a window, launches the editor with those flags and saves the log and a screenshot under `build/android-logs`.
 
 - The editor runs landscape only (`sensorLandscape`): it turns between the two landscape sides with the device.
 - It draws with native Vulkan, or with SDL's `gpu` renderer when the device has no Vulkan 1.3, unless `--renderer` names another.
-- `python -I Tools/android.py render` runs `prismlab_render` on the device.
+- `python -I Tools/Android.py render` runs `prismlab_render` on the device.
 
 See [BUILDING.md](BUILDING.md#7-android) and [PLATFORM_STATUS.md](PLATFORM_STATUS.md).

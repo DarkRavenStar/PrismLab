@@ -7,7 +7,7 @@ rem An x64 environment that vcvars already loaded from the chosen installation (
 rem vcvars sets, say so) is used as it is; any other environment, including one of another installation, gets vcvars64 here.
 
 set "VSROOT="
-rem Tools/toolchains.py pins one installation per build folder and hands it over here: never pick another one (a build folder
+rem Tools/Toolchains.py pins one installation per build folder and hands it over here: never pick another one (a build folder
 rem with objects of two MSVC versions fails to link, LNK1236).
 if defined PRISMLAB_VSROOT set "VSROOT=%PRISMLAB_VSROOT%"
 if not "%VSROOT%"=="" goto found

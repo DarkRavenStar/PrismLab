@@ -68,7 +68,7 @@ Run it from `Tools/CodeFormat` (from elsewhere, give the path to `CodeFormat.bat
 
 Steps and expected results for the extension: [MANUAL_TEST.md](MANUAL_TEST.md).
 
-- The formatter golden tests and `test_cli.py` run offline.
+- The formatter golden tests and `TestCli.py` run offline.
   `Formatter/Tests/Proposed/.clang-format` makes the layout-pass test independent of PrismLab.
 - The extension unit tests that need the program are skipped unless `CODEFORMAT_EXE` is set.
 - `npm run test:host` starts a VS Code window, which takes the screen while it runs.

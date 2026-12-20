@@ -48,23 +48,27 @@ Outputs are cached per target.
 
 ```powershell
 cd Tools/Metagen
-python -I ../toolchains.py run msvc -- cmake --preset msvc
-python -I ../toolchains.py run msvc -- cmake --build --preset msvc
-python -I ../toolchains.py run msvc -- ctest --preset msvc
+python -I ../Toolchains.py run msvc -- cmake --preset msvc
+python -I ../Toolchains.py run msvc -- cmake --build --preset msvc
+python -I ../Toolchains.py run msvc -- ctest --preset msvc
 ```
 
 Read: [Metagen/README.md](Metagen/README.md) (tags, every option, how to add a generator) and [Metagen/HOW_IT_WORKS.md](Metagen/HOW_IT_WORKS.md).
 
 ## Tools/bin: the built tools
 
-A Release build of `Tools/CodeFormat/Formatter` or `Tools/Lint` copies its program into `Tools/bin/` (`codeformat.exe`, `prismlab_lint.exe`).
+A Release build of `Tools/CodeFormat/Formatter` or `Tools/Lint` copies its program into `Tools/bin/` (`codeformat.exe`, `prismlab_lint.exe`); `Toolchains.py host-metagen` puts `metagen.exe` there.
+`python -I Tools/Toolchains.py build-tools` (the VS Code and Zed task "prismlab: build tools") builds all three, each only when a source is newer than its copy.
+`Source/Reflect/Cmake/MetagenTool.cmake` uses the `metagen` copy for a build without tests when the copy is newer than `Tools/Metagen/Src`, `Tools/Metagen/CMakeLists.txt` and `Tools/Common`; otherwise the prismlab build compiles metagen as before.
+Each tool keeps its own CMake project (`Tools/CodeFormat/Formatter`, `Tools/Lint`, `Tools/Metagen`), so none of them is a target of the prismlab build that a clean would delete.
 The folder is git-ignored and sits outside every `build/` folder, so deleting `build/` (or `Tools/*/build/`) keeps the tools.
-[format.py](../Tools/format.py) and [lint.py](../Tools/lint.py) look in `Tools/bin/` first and use a copy there only when it is newer than its sources; otherwise they fall back to the build folders.
+[Format.py](../Tools/Format.py) and [Lint.py](../Tools/Lint.py) look in `Tools/bin/` first and use a copy there only when it is newer than its sources; otherwise they fall back to the build folders.
 
 ```powershell
 # from the repository root
 cd Tools/CodeFormat/Formatter; cmake --preset msvc; cmake --build --preset msvc --config Release; cd ../../..   # Tools/bin/codeformat.exe
 cd Tools/Lint; cmake --preset msvc; cmake --build --preset msvc; cd ../..                                       # Tools/bin/prismlab_lint.exe
+python -I Tools/Toolchains.py build-tools                                                                         # all three, only the stale ones
 ```
 
 `-DCODEFORMAT_TOOLS_BIN_DIR=` or `-DPRISMLINT_TOOLS_BIN_DIR=` (empty) turns the copy off; a Debug build never copies.
@@ -72,7 +76,7 @@ cd Tools/Lint; cmake --preset msvc; cmake --build --preset msvc; cd ../..       
 ## codeformat: the formatter
 
 A small, fast C++ formatter for the layout rules `clang-format` cannot express: an open parenthesis on its own line for wrapped call and declaration lists, trailing commas in multi-line initializers, and the other passes of the [coding standard](Style/README.md).
-Its settings are the YAML file `.codeformat` at the repository root, a copy of `Tools/Style/.codeformat` ([Style/Setup.md](Style/Setup.md) lists what each key does).
+Its settings are the YAML file `.codeformat` at the repository root ([Style/Setup.md](Style/Setup.md) lists what each key does).
 The pipeline is always `clang-format`, then `codeformat`; `--clang-format` runs both in one call.
 
 Key features: layout passes on top of `clang-format`, settings in `.codeformat`, a `--server` mode and a [VS Code extension](#the-vs-code-extension).
@@ -86,7 +90,7 @@ codeformat --list-passes
 Run it from inside the repository: the command line reads the `.codeformat` at or above the folder it runs in.
 
 `Tools/CodeFormat` is vendored in the repository.
-`check.py` builds it once into `Tools/CodeFormat/Formatter/build/msvc` and runs it as the `format` step.
+`Check.py` builds it once into `Tools/CodeFormat/Formatter/build/msvc` and runs it as the `format` step.
 Where no MSVC is found it builds it with GCC (MinGW on Windows) into `Tools/CodeFormat/Formatter/build/gate-gcc`; that program needs `clang-format` on `PATH`, as the MSVC one does.
 Differences fail the check by default; `--no-enforce-format` reports them as warnings.
 To build it yourself: `cd Tools/CodeFormat/Formatter`, then `cmake --preset msvc` and `cmake --build --preset msvc`; its `msvc` preset uses the Visual Studio 17 2022 generator.
@@ -97,18 +101,18 @@ Read: [CodeFormat/Formatter.md](CodeFormat/Formatter.md) and [Style/Setup.md](St
 ## The VS Code extension
 
 The formatting rules come from two files at the repository root: `.clang-format` and `.codeformat`.
-Raw `clang-format` cannot lay out what `codeformat` adds (for example an open parenthesis on its own line), so formatting a file with the C/C++ extension's built-in formatter gives text that `check.py` then flags.
+Raw `clang-format` cannot lay out what `codeformat` adds (for example an open parenthesis on its own line), so formatting a file with the C/C++ extension's built-in formatter gives text that `Check.py` then flags.
 Use one of the three workflows below; all of them run `clang-format` and then `codeformat`.
 
 `Exclude: [ "ThirdParty", "build", "Golden", "Malformed" ]` in `.codeformat` lists folders whose files are never formatted.
-A file with one of those names as a path segment, such as `ThirdParty/foo/bar.cpp`, is left untouched by the command line, `--server`, `Tools/format.py` and the extension; `Source/Render/Foo.cpp` is formatted as usual.
+A file with one of those names as a path segment, such as `ThirdParty/foo/bar.cpp`, is left untouched by the command line, `--server`, `Tools/Format.py` and the extension; `Source/Render/Foo.cpp` is formatted as usual.
 The extension makes no edits to an excluded file, unless a `.clang-format` of its own sits below the excluded folder: then plain `clang-format` with that style is used.
 
 ### 1. Format on save with codeformat-cpp.vsix
 
 1. Get `codeformat-cpp.vsix`: download it from the GitHub Release of the repository, or build it: `cd Tools/CodeFormat/vscode`, then `npm ci --ignore-scripts`, `npm run compile`, `npm run test:unit` and `npm run package` (the file is `dist/codeformat-cpp.vsix`; `node_modules`, `out` and `dist` are not committed).
 2. Install it: `code --install-extension codeformat-cpp.vsix`, then reload VS Code.
-3. Build `codeformat` once (`python -IB Tools/format.py --all --check` does it) and put `Tools/CodeFormat/Formatter/build/msvc/Release` on `PATH`, or set `codeformat.codeformatPath`; `clang-format` must be on `PATH` or set in `codeformat.clangFormatPath`.
+3. Build `codeformat` once (`python -IB Tools/Format.py --all --check` does it) and put `Tools/CodeFormat/Formatter/build/msvc/Release` on `PATH`, or set `codeformat.codeformatPath`; `clang-format` must be on `PATH` or set in `codeformat.clangFormatPath`.
 4. `.vscode/settings.json` already sets `"editor.defaultFormatter": "codeformat.codeformat-cpp"` and `"editor.formatOnSave": true` for `[cpp]` and `[c]`, so saving any first-party file formats it automatically while leaving `ThirdParty/` untouched.
 
 ### 2. Run on save with any editor that has a run-on-save extension
@@ -119,7 +123,7 @@ With the `pucelle.run-on-save` extension, add this to your user settings (or `.v
 "runOnSave.commands": [
     {
         "match": "\\.(h|cpp|inl|hlsl|hlsli)$",
-        "command": "python -IB ${workspaceFolder}/Tools/format.py --file ${file}",
+        "command": "python -IB ${workspaceFolder}/Tools/Format.py --file ${file}",
         "runIn": "backend"
     }
 ]
@@ -128,20 +132,20 @@ With the `pucelle.run-on-save` extension, add this to your user settings (or `.v
 ### 3. Command line, any IDE
 
 ```
-python -IB Tools/format.py --file Source/Render/Foo.cpp   # one or more files (repeat --file)
-python -IB Tools/format.py --staged                       # staged first-party files; stage them again afterwards
-python -IB Tools/format.py --all                          # every file the check.py format step covers
-python -IB Tools/format.py --all --check                  # change nothing; exit 1 when a file needs formatting
+python -IB Tools/Format.py --file Source/Render/Foo.cpp   # one or more files (repeat --file)
+python -IB Tools/Format.py --staged                       # staged first-party files; stage them again afterwards
+python -IB Tools/Format.py --all                          # every file the Check.py format step covers
+python -IB Tools/Format.py --all --check                  # change nothing; exit 1 when a file needs formatting
 ```
 
 The VS Code tasks `prismlab: format active file` and `prismlab: format all` run the first and third command.
-`Tools/format.py` finds `clang-format` and builds `codeformat` the way `check.py` does; `python -IB Tools/format.py --selftest` checks the script itself.
+`Tools/Format.py` finds `clang-format` and builds `codeformat` the way `Check.py` does; `python -IB Tools/Format.py --selftest` checks the script itself.
 
 ## VS Code tasks and clangd
 
 The repository includes VS Code tasks and launch configurations in `.vscode/` (configure, build, test, run, debug with gdb or the Visual Studio debugger); [MANUAL_TESTING.md](MANUAL_TESTING.md#2-vs-code-extensions-tasks-and-debugging) lists them.
 `.clangd` reads `compile_commands.json` from the repository root (`CompilationDatabase: .`).
-`python -IB Tools/gen_compile_commands.py` writes it without creating a build folder; `--preset <preset>` or `--from-build <folder>` take the commands from a preset or an existing build, and the VS Code task *ensure compile_commands.json* runs it with `--if-missing` when the folder opens.
+`python -IB Tools/GenCompileCommands.py` writes it without creating a build folder; `--preset <preset>` or `--from-build <folder>` take the commands from a preset or an existing build, and the VS Code task *ensure compile_commands.json* runs it with `--if-missing` when the folder opens.
 Restart clangd after the file changes.
 
 ## prismlab_cli --cache-lines
@@ -172,72 +176,72 @@ Read: [the Reflect module page](Modules/Reflect.md#cache-line-report).
 The two main gates:
 
 ```powershell
-python -I Tools/check.py --fast                      # configure, build and test the default compiler
-python -I Tools/check.py --compilers all             # every installed compiler
-python -I Tools/check.py --fast --require gpu,dxc    # fail instead of skipping GPU and shader tests
-python -I Tools/sanitize.py                          # all three sanitizer presets
+python -I Tools/Check.py --fast                      # configure, build and test the default compiler
+python -I Tools/Check.py --compilers all             # every installed compiler
+python -I Tools/Check.py --fast --require gpu,dxc    # fail instead of skipping GPU and shader tests
+python -I Tools/Sanitize.py                          # all three sanitizer presets
 ```
 
-`check.py` runs the Android, OpenHarmony and window-size tool unit tests ([test_android.py](../Tools/test_android.py), [test_ohos.py](../Tools/test_ohos.py), [test_window_size.py](../Tools/test_window_size.py)) in its `tools` step.
-`sanitize.py` configures, builds and runs every stress and fuzz test under `msvc-asan` (Windows), `linux-clang-asan-ubsan` and `linux-clang-tsan` (WSL).
+`Check.py` runs the Android (including the `--size` option) and OpenHarmony tool unit tests ([TestAndroid.py](../Tools/TestAndroid.py), [TestOhos.py](../Tools/TestOhos.py)) in its `tools` step.
+`Sanitize.py` configures, builds and runs every stress and fuzz test under `msvc-asan` (Windows), `linux-clang-asan-ubsan` and `linux-clang-tsan` (WSL).
 A missing toolchain fails the run unless `--allow-missing` is given.
 
-`check_layers.py` reads every `CMakeLists.txt` and `*.cmake` file (not `ThirdParty/` or build folders) and rejects a library that links a higher layer of [layers.toml](../Tools/layers.toml), or that has no layer entry.
-It runs in `check.py` and as the CTest `prismlab_check_layers`.
+`CheckLayers.py` reads every `CMakeLists.txt` and `*.cmake` file (not `ThirdParty/` or build folders) and rejects a library that links a higher layer of [layers.toml](../Tools/layers.toml), or that has no layer entry.
+It runs in `Check.py` and as the CTest `prismlab_check_layers`.
 
 ```powershell
-python -I Tools/check_layers.py              # check the tree
-python -I Tools/check_layers.py --selftest   # prove violations are detected, then check the tree
+python -I Tools/CheckLayers.py              # check the tree
+python -I Tools/CheckLayers.py --selftest   # prove violations are detected, then check the tree
 ```
 
-`ohos.py` runs an existing OpenHarmony build on an emulator; it does not build.
+`Ohos.py` runs an existing OpenHarmony build on an emulator; it does not build.
 `--shaders` names the shaders folder of a desktop build.
 
 ```powershell
-python -I Tools/ohos.py run --build <build folder> --shaders <folder> --abi x86_64   # capability and golden checks
-python -I Tools/ohos.py app --build <build folder> --shaders <folder> --abi x86_64   # pack, sign, install and start the editor
+python -I Tools/Ohos.py run --build <build folder> --shaders <folder> --abi x86_64   # capability and golden checks
+python -I Tools/Ohos.py app --build <build folder> --shaders <folder> --abi x86_64   # pack, sign, install and start the editor
 ```
 
 `--abi` is `arm64-v8a` or `x86_64` and must agree with the build folder's `OHOS_ARCH`.
-`app` needs a build made with `-DPRISMLAB_OHOS_APP=ON` and the settings listed at the top of [ohos.py](../Tools/ohos.py).
+`app` needs a build made with `-DPRISMLAB_OHOS_APP=ON` and the settings listed at the top of [Ohos.py](../Tools/Ohos.py).
 
 ## Script reference
 
 | Script | What it does |
 |---|---|
-| [check.py](../Tools/check.py) | configure, build, test, smoke run and manifest check per preset, plus format, lint, tools and SPIR-V; prints a table ([TESTING.md](TESTING.md#the-check-script)) |
-| [toolchains.py](../Tools/toolchains.py) | `list` the presets and their compilers; `run <preset> -- <command>` in a preset's environment; `host-metagen` for cross builds ([BUILDING.md](BUILDING.md#presets)) |
-| [deps.py](../Tools/deps.py) | `status`, `init`, `pin`, `bump` and `link` for the pinned submodules in `deps.tsv` |
-| [compile_shaders.py](../Tools/compile_shaders.py) | HLSL to DXIL and SPIR-V with DXC; run by the build |
-| [android.py](../Tools/android.py) | `doctor`, `host`, `build`, `run`, `render`, `show` and `stop` for Android ([BUILDING.md](BUILDING.md#7-android)) |
-| [ohos.py](../Tools/ohos.py) | `run` and `app` on an OpenHarmony emulator, with `--abi arm64-v8a` or `x86_64` |
-| [gen_compile_commands.py](../Tools/gen_compile_commands.py) | writes `compile_commands.json` at the repository root for clangd, from a preset or an existing build |
-| [run_editor.py](../Tools/run_editor.py) | fetches missing submodules, configures if needed and builds the editor (`--preset msvc\|clang-cl\|window` on Windows, `--release`), and starts it with `--run`; the `msvc: build`, `msvc: build (release)` and `clang-cl: build` VS Code tasks call it |
-| [include_order.py](../Tools/include_order.py) | the include rule: `--dry-run` (default), `--check`, `--apply`, `--selftest` |
-| [test_matrix.py](../Tools/test_matrix.py) | builds and tests the tree for each row of [matrix.tsv](../Tools/matrix.tsv) (`list`, `run NAME`, `all`, `--dry-run`) |
-| [encode_tour.py](../Tools/encode_tour.py) | encodes numbered tour or self-test PNG files to a video with `ffmpeg` ([WRITING_TOURS.md](WRITING_TOURS.md#recording-a-tour)) |
-| [wsl_crash_dumps.py](../Tools/wsl_crash_dumps.py) | judges the crash dumps WSL writes while a Linux test step runs; used by `check.py` |
-| [package_release.py](../Tools/package_release.py) | builds and packs the release archives ([CI.md](CI.md#release-archives)) |
-| [format.py](../Tools/format.py) | formats or checks files with `clang-format` then `codeformat` (`--file`, `--staged`, `--all`, `--check`) |
-| [scene_screenshots.py](../Tools/scene_screenshots.py) | every editor scene rendered headless for the given presets, into `build/screenshots` |
-| [sanitize.py](../Tools/sanitize.py) | the AddressSanitizer, UBSan and ThreadSanitizer builds on the stress and fuzz tests |
-| [check_layers.py](../Tools/check_layers.py) | no target links a target of a higher layer ([layers.toml](../Tools/layers.toml)) |
-| [check_integration.py](../Tools/check_integration.py) | no code bypasses the job system, the reflection registry or the other shared systems ([rules](../Tools/IntegrationRules)) |
-| [check_comment_identifiers.py](../Tools/check_comment_identifiers.py) | every `m_Name` in a header comment exists in the code |
-| [check_reflected_types.py](../Tools/check_reflected_types.py) | every `*Settings`, `*Desc`, `*Stats` and `*Options` struct is reflected |
-| [check_doc_links.py](../Tools/check_doc_links.py) | the links of the learning guides resolve and still name the code they point at |
-| [lint.py](../Tools/lint.py) | the data-driven rules of [lint_rules.toml](../Tools/lint_rules.toml): hot-module containers, function length, control nesting, local types, acronym casing, anonymous namespaces inside named ones, custom regex rules (a pass-through launcher of the C++ engine `prismlab_lint` in [Tools/bin](#toolsbin-the-built-tools), built on demand, [Docs/Lint/README.md](Lint/README.md)); `--only`, `--file`, `--staged`, `--benchmark`, `--update-baseline` (shrinks only; refuses a missing baseline), `--init-baseline` (creates a missing one), `--selftest`; keys are schema-checked and every scan folder must exist |
-| [test_memory_cap.py](../Tools/test_memory_cap.py) | runs one command with a cap on its committed memory (the CTest launcher on Windows) |
-| [window_watch.py](../Tools/window_watch.py) | logs every window a command and its children open; the check run fails on any |
-| [symbolize_crash.py](../Tools/symbolize_crash.py) | turns a crash file from `Source/Platform` into function names |
+| [Check.py](../Tools/Check.py) | configure, build, test, smoke run and manifest check per preset, plus format, lint, tools and SPIR-V; prints a table ([TESTING.md](TESTING.md#the-check-script)) |
+| [Toolchains.py](../Tools/Toolchains.py) | `list` the presets and their compilers; `run <preset> -- <command>` in a preset's environment; `host-metagen` for cross builds ([BUILDING.md](BUILDING.md#presets)) |
+| [Deps.py](../Tools/Deps.py) | `status`, `init`, `pin`, `bump` and `link` for the pinned submodules in `deps.tsv` |
+| [CompileShaders.py](../Tools/CompileShaders.py) | HLSL to DXIL and SPIR-V with DXC; run by the build |
+| [Android.py](../Tools/Android.py) | `doctor`, `host`, `build`, `run`, `render`, `show` and `stop` for Android ([BUILDING.md](BUILDING.md#7-android)) |
+| [Ohos.py](../Tools/Ohos.py) | `run` and `app` on an OpenHarmony emulator, with `--abi arm64-v8a` or `x86_64` |
+| [GenCompileCommands.py](../Tools/GenCompileCommands.py) | writes `compile_commands.json` at the repository root for clangd, from a preset or an existing build |
+| [RunEditor.py](../Tools/RunEditor.py) | fetches missing submodules, configures if needed and builds the editor (`--preset msvc\|clang-cl\|window` on Windows, `--release`), and starts it with `--run`; the `msvc: build`, `msvc: build (release)` and `clang-cl: build` VS Code tasks call it |
+| [IncludeOrder.py](../Tools/IncludeOrder.py) | the include rule: `--dry-run` (default), `--check`, `--apply`, `--selftest` |
+| [TestMatrix.py](../Tools/TestMatrix.py) | builds and tests the tree for each row of [matrix.tsv](../Tools/matrix.tsv) (`list`, `run NAME`, `all`, `--dry-run`) |
+| [EncodeTour.py](../Tools/EncodeTour.py) | encodes numbered tour or self-test PNG files to a video with `ffmpeg` ([WRITING_TOURS.md](WRITING_TOURS.md#recording-a-tour)) |
+| [WslCrashDumps.py](../Tools/WslCrashDumps.py) | judges the crash dumps WSL writes while a Linux test step runs; used by `Check.py` |
+| [PackageRelease.py](../Tools/PackageRelease.py) | builds and packs the release archives ([CI.md](CI.md#release-archives)) |
+| [Format.py](../Tools/Format.py) | formats or checks files with `clang-format` then `codeformat` (`--file`, `--staged`, `--all`, `--check`) |
+| [SceneScreenshots.py](../Tools/SceneScreenshots.py) | every editor scene rendered headless for the given presets, into `build/screenshots` |
+| [Sanitize.py](../Tools/Sanitize.py) | the AddressSanitizer, UBSan and ThreadSanitizer builds on the stress and fuzz tests |
+| [CheckLayers.py](../Tools/CheckLayers.py) | no target links a target of a higher layer ([layers.toml](../Tools/layers.toml)) |
+| [CheckIntegration.py](../Tools/CheckIntegration.py) | no code bypasses the job system, the reflection registry or the other shared systems ([rules](../Tools/IntegrationRules)) |
+| [CheckCommentIdentifiers.py](../Tools/CheckCommentIdentifiers.py) | every `m_Name` in a header comment exists in the code |
+| [CheckReflectedTypes.py](../Tools/CheckReflectedTypes.py) | every `*Settings`, `*Desc`, `*Stats` and `*Options` struct is reflected |
+| [CheckDocLinks.py](../Tools/CheckDocLinks.py) | the links of the learning guides resolve and still name the code they point at |
+| [Lint.py](../Tools/Lint.py) | the data-driven rules of [lint_rules.toml](../Tools/lint_rules.toml): hot-module containers, function length, control nesting, local types, acronym casing, anonymous namespaces inside named ones, custom regex rules (a pass-through launcher of the C++ engine `prismlab_lint` in [Tools/bin](#toolsbin-the-built-tools), built on demand, [Docs/Lint/README.md](Lint/README.md)); `--only`, `--file`, `--staged`, `--benchmark`, `--update-baseline` (shrinks only; refuses a missing baseline), `--init-baseline` (creates a missing one), `--selftest`; keys are schema-checked and every scan folder must exist |
+| [TestMemoryCap.py](../Tools/TestMemoryCap.py) | runs one command with a cap on its committed memory (the CTest launcher on Windows) |
+| [WindowWatch.py](../Tools/WindowWatch.py) | logs every window a command and its children open; the check run fails on any |
+| [SymbolizeCrash.py](../Tools/SymbolizeCrash.py) | turns a crash file from `Source/Platform` into function names |
 | [vsdev.cmd](../Tools/vsdev.cmd) | loads the Visual Studio build environment and runs the command given after it (`Tools\vsdev.cmd cmake --preset msvc`) |
 
-Every lint script except `check_doc_links.py` has `--selftest`; `check_layers`, `check_integration` and `check_reflected_types` also run in CTest as `prismlab_<script>`.
+Every lint script except `CheckDocLinks.py` has `--selftest`; `check_layers`, `check_integration` and `check_reflected_types` also run in CTest as `prismlab_<script>`.
 [Tools/README.md](Tools/README.md) has more details on several of them.
 
 ## Writing your own tool
 
-- A Python tool goes in `Tools/`, loads [tool_common.py](../Tools/tool_common.py) by path the way the others do (isolated mode keeps `Tools/` off `sys.path`), opens files with an explicit `encoding="utf-8"`, and carries a usage docstring.
+- A Python tool goes in `Tools/`, loads [ToolCommon.py](../Tools/ToolCommon.py) by path the way the others do (isolated mode keeps `Tools/` off `sys.path`), opens files with an explicit `encoding="utf-8"`, and carries a usage docstring.
 - A pattern rule needs no script: add a `[[regex_rules]]` table to [lint_rules.toml](../Tools/lint_rules.toml) (documented example in its comments).
-- A lint that should run on every check gets a `--selftest`, a CTest entry beside the others in the root `CMakeLists.txt`, and a call in `check.py`'s `lint` step.
+- A lint that should run on every check gets a `--selftest`, a CTest entry beside the others in the root `CMakeLists.txt`, and a call in `Check.py`'s `lint` step.
 - A generator for reflected data is a metagen generator: see "Extend metagen" in [Metagen/README.md](Metagen/README.md).

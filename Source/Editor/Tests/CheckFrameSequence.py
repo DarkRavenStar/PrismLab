@@ -7,6 +7,7 @@ Checks: the editor exits 0 and says it drew with vulkan-native; the files are nu
 of the window size (IHDR); the first and a later picture are not one colour (decoded here with zlib, no third-party package);
 the frame sequence line counts as many files as exist.
 """
+
 import pathlib
 import re
 import struct
@@ -27,9 +28,9 @@ FRAME_PREFIX = "frame-"
 def read_chunks(data):
     position = len(PNG_SIGNATURE)
     while position < len(data):
-        (length,) = struct.unpack(">I", data[position:position + 4])
-        name = data[position + 4:position + 8]
-        yield name, data[position + 8:position + 8 + length]
+        (length,) = struct.unpack(">I", data[position : position + 4])
+        name = data[position + 4 : position + 8]
+        yield name, data[position + 8 : position + 8 + length]
         position += 12 + length
 
 
@@ -55,7 +56,7 @@ def decode_png(path):
     position = 0
     for _ in range(height):
         filter_type = raw[position]
-        row = bytearray(raw[position + 1:position + 1 + stride])
+        row = bytearray(raw[position + 1 : position + 1 + stride])
         position += 1 + stride
         for index in range(stride):
             left = row[index - pixel_size] if index >= pixel_size else 0
@@ -81,7 +82,7 @@ def distinct_colour_count(rows, pixel_size):
     colours = set()
     for row in rows:
         for index in range(0, len(row), pixel_size):
-            colours.add(row[index:index + pixel_size])
+            colours.add(row[index : index + pixel_size])
     return len(colours)
 
 
@@ -92,8 +93,17 @@ def main():
     output.mkdir(parents=True, exist_ok=True)
     for old in output.glob(FRAME_PREFIX + "*.png"):
         old.unlink()
-    command = [editor, "--tour", tour, "--tour-frames", str(output / FRAME_PREFIX), "--renderer", "vulkan-native",
-               "--size", "%dx%d" % (width, height)]
+    command = [
+        editor,
+        "--tour",
+        tour,
+        "--tour-frames",
+        str(output / FRAME_PREFIX),
+        "--renderer",
+        "vulkan-native",
+        "--size",
+        "%dx%d" % (width, height),
+    ]
     result = subprocess.run(command, capture_output=True, text=True, timeout=RUN_TIMEOUT_SECONDS)
     text = result.stdout + result.stderr
     print(text[-4000:])

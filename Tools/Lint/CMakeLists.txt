@@ -1,5 +1,5 @@
 # Tools/Lint/CMakeLists.txt
-# prismlab_lint: the C++ engine of Tools/lint_rules.toml (Tools/lint.py dispatches to it when built), and lint_tests.
+# prismlab_lint: the C++ engine of Tools/lint_rules.toml (Tools/Lint.py dispatches to it when built), and lint_tests.
 # Standalone like Tools/CodeFormat/Formatter: no engine dependency. Build (from this folder):
 #   cmake --preset msvc && cmake --build --preset msvc        (Release; build/msvc/Release/prismlab_lint.exe, copied to
 #                                                             <repo>/Tools/bin, which a deleted build folder leaves alone)
@@ -89,7 +89,7 @@ foreach(target prismlab_lint lint_tests)
     endif()
 endforeach()
 
-# A Release build copies prismlab_lint into <repo>/Tools/bin (git-ignored, outside every build folder): Tools/lint.py looks
+# A Release build copies prismlab_lint into <repo>/Tools/bin (git-ignored, outside every build folder): Tools/Lint.py looks
 # there first, and deleting build/ keeps the tool. An empty PRISMLINT_TOOLS_BIN_DIR turns the copy off.
 set(PRISMLINT_TOOLS_BIN_DIR "${PRISMLINT_REPOSITORY_ROOT}/Tools/bin" CACHE PATH "Folder a Release build copies prismlab_lint to")
 if(PRISMLINT_TOOLS_BIN_DIR)

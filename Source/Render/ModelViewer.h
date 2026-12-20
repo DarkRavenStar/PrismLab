@@ -294,7 +294,7 @@ namespace render
 	// `materialHlsl` is material::EmitHLSL text (swatch entry or not), `params` one value per slot, `parameterPlaces` where
 	// the text reads each (material::PlaceParameters). The compile runs on the
 	// service's threads; the previous pipeline (or the model's own materials) keeps drawing until the new one is ready. Needs the
-	// shader directory of CreateModelViewer to contain PBRLighting.hlsli (compile_shaders.py copies it there).
+	// shader directory of CreateModelViewer to contain PBRLighting.hlsli (CompileShaders.py copies it there).
 	void ViewerSetGraphMaterial
 	(
 		ModelViewer& viewer,

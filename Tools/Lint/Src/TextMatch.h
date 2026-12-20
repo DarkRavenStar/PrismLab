@@ -1,5 +1,5 @@
 // Tools/Lint/Src/TextMatch.h
-// The small matching steps the hand-written ports of Tools/lint.py's regular expressions are built from: a word at an offset,
+// The small matching steps the hand-written ports of Tools/Lint.py's regular expressions are built from: a word at an offset,
 // \b on either side, a run of whitespace or word characters, a [[attribute]], and a finditer-style loop over the offsets of
 // the bytes a pattern can start with (SIMDScan finds them). Every step is bounds-checked: an offset past the end matches
 // nothing.

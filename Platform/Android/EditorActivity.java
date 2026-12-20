@@ -1,5 +1,5 @@
 // Platform/Android/EditorActivity.java
-// The editor's Android activity (copied into the generated Gradle host by Tools/android.py host):
+// The editor's Android activity (copied into the generated Gradle host by Tools/Android.py host):
 // passes the intent extra "args" to main() as its command line, and with the extra "touchtest" injects a two-finger
 // pinch and drag into the window so a headless emulator run can prove the touch mapping (Source/Editor/TouchGestures.cpp).
 // The editor is landscape only and turns between the two landscape sides with the device (sensorLandscape, also set on the
@@ -98,7 +98,7 @@ public class EditorActivity extends SDLActivity {
         e.recycle();
     }
 
-    // Pinch out about the screen centre, then drag both fingers to the right; logs markers for Tools/android.py.
+    // Pinch out about the screen centre, then drag both fingers to the right; logs markers for Tools/Android.py.
     private void runTouchTest() {
         final DisplayMetrics metrics = getResources().getDisplayMetrics();
         final float cx = metrics.widthPixels * 0.5f;

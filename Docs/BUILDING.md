@@ -59,7 +59,7 @@ Optional:
 On a new machine, run this first; it prints each main toolchain (`window`, `msvc`, `clang-cl`, `clang`, `zig`, the Android, OpenHarmony and Linux presets) with `found`, or `MISSING` and the reason:
 
 ```powershell
-python -I Tools/toolchains.py list
+python -I Tools/Toolchains.py list
 ```
 
 PrismLab writes no install path into the repository:
@@ -73,11 +73,11 @@ Replace `<repository URL>` with the repository address:
 ```powershell
 git clone --recursive <repository URL> prismlab
 cd prismlab
-python -I Tools/deps.py status
+python -I Tools/Deps.py status
 ```
 
-`deps.py status` prints one line per dependency, ending in `ok`, `ok (dirty)`, `MISSING (run init)` or `DIFFERENT <commit> != pin <commit>`; the last two make it exit 1.
-If you cloned without `--recursive`, run `python -I Tools/deps.py init` (or `git submodule update --init`).
+`Deps.py status` prints one line per dependency, ending in `ok`, `ok (dirty)`, `MISSING (run init)` or `DIFFERENT <commit> != pin <commit>`; the last two make it exit 1.
+If you cloned without `--recursive`, run `python -I Tools/Deps.py init` (or `git submodule update --init`).
 
 ## 3. The easiest way: VS Code
 
@@ -88,7 +88,7 @@ If you cloned without `--recursive`, run `python -I Tools/deps.py init` (or `git
    On Windows this runs the launch configuration `msvc: editor (Debug)`: it fetches missing submodules, configures and builds the `msvc` preset, then starts the editor in the debugger.
 
 You do not need a Visual Studio developer prompt.
-The `msvc`, `clang-cl` and `window` tasks run their commands through `Tools/toolchains.py` (the `msvc` and `clang-cl` build tasks through `Tools/run_editor.py`, which calls it).
+The `msvc`, `clang-cl` and `window` tasks run their commands through `Tools/Toolchains.py` (the `msvc` and `clang-cl` build tasks through `Tools/RunEditor.py`, which calls it).
 It finds Visual Studio with `vswhere` and loads its environment for that one command, so F5 works from a plain VS Code window.
 
 Other useful entries:
@@ -101,12 +101,12 @@ Other useful entries:
 On Linux, or without VS Code, the same one-step build and start is:
 
 ```powershell
-python -I Tools/run_editor.py --run
+python -I Tools/RunEditor.py --run
 ```
 
 It fetches missing submodules, configures and builds (Windows: `msvc`; Linux: `linux-gcc`), then starts the editor.
 Add `--release` for the Release build (Windows), or `--preset clang-cl`, `--preset window` (Windows) or `--preset linux-clang` (Linux) for another compiler.
-In Zed, the task `Run Editor` runs `Tools/run_editor.py --release --run`, so on Windows it builds and starts the Release editor.
+In Zed, the task `Run Editor` runs `Tools/RunEditor.py --release --run`, so on Windows it builds and starts the Release editor.
 
 The full editor setup (every extension, task and debug configuration, the formatter extension, and Zed) is in [IDE_SETUP.md](IDE_SETUP.md).
 
@@ -129,7 +129,7 @@ Some names are only build and test presets, not configure presets:
 
 - `msvc-release`: configure `msvc`, then `cmake --build --preset msvc-release` and `ctest --preset msvc-release`.
 - `msvc-unity-release`: configure `msvc-unity`, then build and test with `msvc-unity-release` (`msvc-unity` itself has a build preset but no test preset).
-- The sanitizer presets (`msvc-asan`, `linux-clang-asan-ubsan`, `linux-clang-tsan`) are driven by `Tools/sanitize.py`.
+- The sanitizer presets (`msvc-asan`, `linux-clang-asan-ubsan`, `linux-clang-tsan`) are driven by `Tools/Sanitize.py`.
 
 ### When Windows needs the Visual Studio environment
 
@@ -143,9 +143,9 @@ The presets `window` (MinGW), `zig`, and the Linux, Android and OpenHarmony pres
 
 You have three ways to provide it; pick one:
 
-- `python -I Tools/toolchains.py run <preset> -- <command>` loads the environment for that one command.
+- `python -I Tools/Toolchains.py run <preset> -- <command>` loads the environment for that one command.
   It prints the output only when the command ends.
-  `<preset>` is a toolchain name that `toolchains.py list` shows; for `msvc-unity` use `msvc` (`python -I Tools/toolchains.py run msvc -- cmake --preset msvc-unity`).
+  `<preset>` is a toolchain name that `Toolchains.py list` shows; for `msvc-unity` use `msvc` (`python -I Tools/Toolchains.py run msvc -- cmake --preset msvc-unity`).
 - `Tools\vsdev.cmd <command>` does the same and shows the output live, which is better for a long build.
 - A developer prompt ("x64 Native Tools Command Prompt for VS 2022"), where you type the plain commands.
 
@@ -156,9 +156,9 @@ The first MSVC-family build records the Visual Studio installation it found in `
 ### MSVC, the reference compiler
 
 ```powershell
-python -I Tools/toolchains.py run msvc -- cmake --preset msvc
-python -I Tools/toolchains.py run msvc -- cmake --build --preset msvc
-python -I Tools/toolchains.py run msvc -- ctest --preset msvc
+python -I Tools/Toolchains.py run msvc -- cmake --preset msvc
+python -I Tools/Toolchains.py run msvc -- cmake --build --preset msvc
+python -I Tools/Toolchains.py run msvc -- ctest --preset msvc
 build/msvc/bin/Debug/prismlab_editor.exe
 ```
 
@@ -173,21 +173,21 @@ The same commands with `clang-cl` or `clang` in place of `msvc`.
 ### MinGW GCC (`window`)
 
 ```powershell
-python -I Tools/toolchains.py run window -- cmake --preset window
-python -I Tools/toolchains.py run window -- cmake --build --preset window
-python -I Tools/toolchains.py run window -- ctest --preset window
+python -I Tools/Toolchains.py run window -- cmake --preset window
+python -I Tools/Toolchains.py run window -- cmake --build --preset window
+python -I Tools/Toolchains.py run window -- ctest --preset window
 build/window/bin/Debug/prismlab_editor.exe
 ```
 
-`window` is the default compiler of `Tools/check.py` on Windows.
+`window` is the default compiler of `Tools/Check.py` on Windows.
 Set `MINGW_ROOT` to the folder that holds `bin/gcc.exe` when it is not found.
 ccache is used when `CCACHE` names it or it is on `PATH`.
 
 ### zig
 
 ```powershell
-python -I Tools/toolchains.py run zig -- cmake --preset zig
-python -I Tools/toolchains.py run zig -- cmake --build --preset zig
+python -I Tools/Toolchains.py run zig -- cmake --preset zig
+python -I Tools/Toolchains.py run zig -- cmake --build --preset zig
 ```
 
 The `zig` preset (`Cmake/Toolchain/zig.cmake`) targets `x86_64-windows-gnu`:
@@ -195,7 +195,7 @@ a Windows build with zig's clang and no Visual Studio or MinGW install.
 Set `ZIG_ROOT` to the folder with `zig.exe` when it is not on `PATH`.
 It builds the libraries, the tests and the editor.
 Its programs carry no Windows manifest, because zig has no resource compiler.
-`python -I Tools/check.py --compilers all` leaves `zig` out; run it by name with `--compilers zig`.
+`python -I Tools/Check.py --compilers all` leaves `zig` out; run it by name with `--compilers zig`.
 
 ## 6. Linux
 
@@ -216,8 +216,8 @@ Use `linux-clang` for clang.
 From Windows, the same presets build inside WSL:
 
 ```powershell
-python -I Tools/check.py --compilers linux-gcc
-python -I Tools/toolchains.py run linux-gcc -- <command>
+python -I Tools/Check.py --compilers linux-gcc
+python -I Tools/Toolchains.py run linux-gcc -- <command>
 ```
 
 The script takes the first WSL distribution that has the compiler, `cmake` and `ninja`; `PRISMLAB_WSL_DISTRO` picks one.
@@ -228,16 +228,16 @@ The script takes the first WSL distribution that has the compiler, `cmake` and `
 2. Check what was found:
 
    ```powershell
-   python -I Tools/android.py doctor
+   python -I Tools/Android.py doctor
    ```
 
 3. Build, install and start on an emulator (started headless):
 
    ```powershell
-   python -I Tools/android.py run --abi x86_64
+   python -I Tools/Android.py run --abi x86_64
    ```
 
-`Tools/android.py` finds the tools through `ANDROID_HOME` (or `ANDROID_SDK_ROOT`), `ANDROID_NDK_HOME` (else the newest NDK under the SDK) and `JAVA_HOME`.
+`Tools/Android.py` finds the tools through `ANDROID_HOME` (or `ANDROID_SDK_ROOT`), `ANDROID_NDK_HOME` (else the newest NDK under the SDK) and `JAVA_HOME`.
 Its other commands:
 
 - `build --abi arm64-v8a`: build the APK only.
@@ -254,14 +254,14 @@ Good to know:
 - The baseline is minSdk 29 (Android 10) and Vulkan 1.1.
 - `--abi arm64-v8a` runs on the emulator when the image translates arm64, such as the API 36 x86_64 image with Google APIs.
 - The Gradle build runs offline from the cache in `GRADLE_USER_HOME`.
-- The presets `android-arm64` and `android-x86_64` build only the native libraries; `python -I Tools/check.py --compilers android-arm64` runs them.
+- The presets `android-arm64` and `android-x86_64` build only the native libraries; `python -I Tools/Check.py --compilers android-arm64` runs them.
 - [The Android module page](Modules/Android.md) describes the project template, and [PLATFORM_STATUS.md](PLATFORM_STATUS.md) what has run where.
 
 ### Why a cross build needs a host metagen
 
 Reflection code is generated at build time by `metagen`, which must run on the build machine.
-A cross build therefore builds a host `metagen` first (`python -I Tools/toolchains.py host-metagen`, output in `build/host-tools`) and passes it to CMake through `PRISMLAB_HOST_METAGEN`.
-`toolchains.py run` and `check.py` do this for you.
+A cross build therefore builds a host `metagen` first (`python -I Tools/Toolchains.py host-metagen`, output in `build/host-tools`) and passes it to CMake through `PRISMLAB_HOST_METAGEN`.
+`Toolchains.py run` and `Check.py` do this for you.
 A plain `cmake --preset android-arm64` without that variable stops at configure with a message that says so.
 
 ## 8. OpenHarmony
@@ -269,7 +269,7 @@ A plain `cmake --preset android-arm64` without that variable stops at configure 
 Set `OHOS_SDK_NATIVE` to the `native` folder of the OpenHarmony SDK (the folder that holds `build/cmake/ohos.toolchain.cmake`), then:
 
 ```powershell
-python -I Tools/check.py --compilers ohos
+python -I Tools/Check.py --compilers ohos
 ```
 
 That builds the core libraries and checks that the generated node catalogue is in the material library.
@@ -277,11 +277,11 @@ The preset keeps the apps off.
 To build the renderer tool as well:
 
 ```powershell
-python -I Tools/toolchains.py run ohos-arm64 -- cmake --preset ohos-arm64 -B build/ohos-apps -DPRISMLAB_BUILD_APPS=ON
-python -I Tools/toolchains.py run ohos-arm64 -- cmake --build build/ohos-apps --target prismlab_render
+python -I Tools/Toolchains.py run ohos-arm64 -- cmake --preset ohos-arm64 -B build/ohos-apps -DPRISMLAB_BUILD_APPS=ON
+python -I Tools/Toolchains.py run ohos-arm64 -- cmake --build build/ohos-apps --target prismlab_render
 ```
 
-`Tools/ohos.py` picks the ABI from `CMakeCache.txt` or `--abi`: `arm64-v8a` (`aarch64-linux-ohos`, `entry/libs/arm64-v8a`) or `x86_64` (`x86_64-linux-ohos`, `entry/libs/x86_64`).
+`Tools/Ohos.py` picks the ABI from `CMakeCache.txt` or `--abi`: `arm64-v8a` (`aarch64-linux-ohos`, `entry/libs/arm64-v8a`) or `x86_64` (`x86_64-linux-ohos`, `entry/libs/x86_64`).
 
 ### Running on the x86_64 emulator
 
@@ -290,10 +290,10 @@ It has run on the Oniro 7.0 QEMU emulator, which ships no Vulkan driver, so Swif
 One command starts the emulator without a window (or uses a running one), copies the files, runs the capability report and three golden checks, and pulls the rendered images into `<build folder>/ohos-images`:
 
 ```powershell
-python -I Tools/ohos.py run --build <build folder> --shaders <shaders folder of a desktop build>
+python -I Tools/Ohos.py run --build <build folder> --shaders <shaders folder of a desktop build>
 ```
 
-The settings it needs (the emulator launcher, the SwiftShader library) are listed at the top of `Tools/ohos.py`.
+The settings it needs (the emulator launcher, the SwiftShader library) are listed at the top of `Tools/Ohos.py`.
 What it does for you:
 
 - copies the program, `libc++_shared.so` from the NDK, the compiled shaders and the golden images to the guest;
@@ -305,15 +305,15 @@ What it does for you:
 Build the editor as the app's native library, then pack, sign, install and start it with one command:
 
 ```powershell
-python -I Tools/toolchains.py run ohos-x86_64 -- cmake --preset ohos-x86_64 -B build/ohos-x86_64-app -DPRISMLAB_BUILD_APPS=ON -DPRISMLAB_OHOS_APP=ON
-python -I Tools/toolchains.py run ohos-x86_64 -- cmake --build build/ohos-x86_64-app --target prismlab_editor
-python -I Tools/ohos.py app --build build/ohos-x86_64-app --shaders <shaders folder of a desktop build> --instance 1 --keep-running
+python -I Tools/Toolchains.py run ohos-x86_64 -- cmake --preset ohos-x86_64 -B build/ohos-x86_64-app -DPRISMLAB_BUILD_APPS=ON -DPRISMLAB_OHOS_APP=ON
+python -I Tools/Toolchains.py run ohos-x86_64 -- cmake --build build/ohos-x86_64-app --target prismlab_editor
+python -I Tools/Ohos.py app --build build/ohos-x86_64-app --shaders <shaders folder of a desktop build> --instance 1 --keep-running
 ```
 
 - It uses SDL's OpenHarmony project template with DevEco Studio's `hvigor`, and saves the guest's screen beside the package.
 - `--size WIDTHxHEIGHT` sets the resolution of a newly started emulator (default `1280x720`); `--fullscreen` keeps the emulator's own size.
   The two cannot be combined, and an emulator that is already running keeps its display.
-- The packages must be signed; the signer is a script you provide (`PRISMLAB_OHOS_SIGNER`, see the header of `Tools/ohos.py`).
+- The packages must be signed; the signer is a script you provide (`PRISMLAB_OHOS_SIGNER`, see the header of `Tools/Ohos.py`).
 - When the system offers no Vulkan device, the app uses the SwiftShader driver named by `PRISMLAB_OHOS_SWIFTSHADER`, which `app` packages beside the editor; the model viewer renders with it (`--panel model-viewer` opens that panel at start).
 - Known limits:
   the interface draws through `SDL_Renderer`, the bundled tours are not listed from inside a package, and software emulation draws about 1 to 2 frames per second.
@@ -333,13 +333,13 @@ python -I Tools/ohos.py app --build build/ohos-x86_64-app --shaders <shaders fol
 | `zig` | `zig c++`, target `x86_64-windows-gnu` | Ninja | Windows | no |
 | `linux-gcc` | GCC | Ninja | Linux, or WSL from Windows | no |
 | `linux-clang` | clang | Ninja | Linux, or WSL from Windows | no |
-| `android-arm64`, `android-x86_64` | Android NDK clang, native libraries only (`Tools/android.py` builds the APK) | Ninja | any | no |
+| `android-arm64`, `android-x86_64` | Android NDK clang, native libraries only (`Tools/Android.py` builds the APK) | Ninja | any | no |
 | `ohos-arm64`, `ohos-x86_64` | OpenHarmony NDK clang, cross builds | Ninja | any | no |
-| `msvc-asan` | MSVC with AddressSanitizer, driven by `Tools/sanitize.py` | Ninja Multi-Config | Windows | yes |
-| `linux-clang-asan-ubsan`, `linux-clang-tsan` | clang with ASan and UBSan, or TSan, driven by `Tools/sanitize.py` | Ninja | Linux or WSL | no |
+| `msvc-asan` | MSVC with AddressSanitizer, driven by `Tools/Sanitize.py` | Ninja Multi-Config | Windows | yes |
+| `linux-clang-asan-ubsan`, `linux-clang-tsan` | clang with ASan and UBSan, or TSan, driven by `Tools/Sanitize.py` | Ninja | Linux or WSL | no |
 
 Every preset sets `ENGINE_WARNINGS_AS_ERRORS=ON` and writes `compile_commands.json` for clangd.
-Committed presets name compilers only (`cl`, `gcc`, `clang++`, `zig`); [Tools/toolchains.py](../Tools/toolchains.py) finds where each one lives.
+Committed presets name compilers only (`cl`, `gcc`, `clang++`, `zig`); [Tools/Toolchains.py](../Tools/Toolchains.py) finds where each one lives.
 
 ### Where tools are found
 
@@ -363,7 +363,7 @@ The values sit in the `environment` of the hidden preset `prismlab-local`:
 }
 ```
 
-- The Python tools (`check.py`, `toolchains.py`, `compile_shaders.py`, `android.py`) read it and hand the values to every program they start, including the tests.
+- The Python tools (`Check.py`, `Toolchains.py`, `CompileShaders.py`, `Android.py`) read it and hand the values to every program they start, including the tests.
   An environment variable you set yourself always wins, and a value that still starts with `<` is ignored.
 - When you call `cmake` directly, export the variables or inherit `prismlab-local` in a preset of your own (the example file has one: `ohos-arm64-local`).
   CMake does not skip a `<...>` placeholder.
@@ -371,7 +371,7 @@ The values sit in the `environment` of the hidden preset `prismlab-local`:
 
 Shader compilers:
 
-- `Tools/compile_shaders.py` looks for DXC in this order: `--dxc`, `PRISMLAB_DXC`, `$VULKAN_SDK/Bin`, then `PATH`.
+- `Tools/CompileShaders.py` looks for DXC in this order: `--dxc`, `PRISMLAB_DXC`, `$VULKAN_SDK/Bin`, then `PATH`.
 - The editor compiles material shaders at run time and looks for DXC through `PRISMLAB_DXC`, `$VULKAN_SDK/Bin`, then `PATH`.
   For SPIR-V without DXC, it uses the bundled glslang HLSL compiler after checking its caches.
   DXIL always needs DXC.
@@ -381,20 +381,20 @@ Shader compilers:
 | Variable | What it names | Used by | If it is missing |
 |---|---|---|---|
 | `VULKAN_SDK` | the Vulkan SDK folder (`Bin/dxc`, `Bin/spirv-val`, `Include/dxc`) | shader compile, `spirv-val` step, editor | shaders are skipped and GPU tests report SKIP; the editor uses glslang for SPIR-V when enabled |
-| `PRISMLAB_DXC` | the `dxc` executable, when it is not under `VULKAN_SDK` | `compile_shaders.py`, editor | as above |
+| `PRISMLAB_DXC` | the `dxc` executable, when it is not under `VULKAN_SDK` | `CompileShaders.py`, editor | as above |
 | `PRISMLAB_DXIL_DIR` | the folder with `dxil.dll` (Windows SDK `Redist/D3D/x64`) | editor | `%WindowsSdkDir%`, the Windows Kits root in the registry, then `%ProgramFiles(x86)%\Windows Kits\10`; without it Direct3D 12 may reject unsigned DXIL |
 | `MINGW_ROOT` | the MinGW-w64 folder holding `bin/gcc.exe` | preset `window` | `gcc` on `PATH` |
 | `LLVM_ROOT` | the LLVM folder holding `bin/clang++.exe` | preset `clang` | the Visual Studio copy, `%ProgramFiles%\LLVM`, `PATH` |
 | `ZIG_ROOT` | the folder with `zig.exe` | preset `zig` | `zig` on `PATH` |
 | `CCACHE` | `ccache.exe` | preset `window` | `PATH`, `%ChocolateyInstall%\bin`, else no ccache |
-| `ANDROID_HOME` (or `ANDROID_SDK_ROOT`), `ANDROID_NDK_HOME` | the Android SDK and NDK | `android-*` presets, `android.py` | the SDK in `%LOCALAPPDATA%\Android\Sdk`; the newest NDK under the SDK; else the preset is reported missing |
-| `JAVA_HOME` | a JDK 17 or 21 | `android.py` | `%ProgramFiles%\Eclipse Adoptium`, `%ProgramFiles%\Java`, `/usr/lib/jvm` |
-| `ANDROID_AVD_HOME`, `GRADLE_USER_HOME` | emulator images, the Gradle cache | `android.py` | `.tooling/android-avd` and `.tooling/gradle-home` in the folder that holds the repository |
+| `ANDROID_HOME` (or `ANDROID_SDK_ROOT`), `ANDROID_NDK_HOME` | the Android SDK and NDK | `android-*` presets, `Android.py` | the SDK in `%LOCALAPPDATA%\Android\Sdk`; the newest NDK under the SDK; else the preset is reported missing |
+| `JAVA_HOME` | a JDK 17 or 21 | `Android.py` | `%ProgramFiles%\Eclipse Adoptium`, `%ProgramFiles%\Java`, `/usr/lib/jvm` |
+| `ANDROID_AVD_HOME`, `GRADLE_USER_HOME` | emulator images, the Gradle cache | `Android.py` | `.tooling/android-avd` and `.tooling/gradle-home` in the folder that holds the repository |
 | `OHOS_SDK_NATIVE` | the `native` folder of the OpenHarmony SDK | `ohos-*` presets | the preset is reported missing |
 | `PRISMLAB_WSL_DISTRO` | a WSL distribution name | `linux-gcc`, `linux-clang` from Windows | the first distribution that has the compiler |
-| `PRISMLAB_HOST_METAGEN` | a host `metagen` for cross builds | Android and OpenHarmony presets | configure stops with a message; `toolchains.py run` and `check.py` set it |
+| `PRISMLAB_HOST_METAGEN` | a host `metagen` for cross builds | Android and OpenHarmony presets | configure stops with a message; `Toolchains.py run` and `Check.py` set it |
 | `PRISMLAB_VULKAN_VALIDATION` | `1` turns on the Vulkan validation layers | editor, renderer | off |
-| `PRISMLAB_REF_<NAME>` | a local reference clone of a submodule, for example `PRISMLAB_REF_SDL` | `deps.py init` | the network (or the untracked file `deps.local.tsv`, lines `name<TAB>folder`) |
+| `PRISMLAB_REF_<NAME>` | a local reference clone of a submodule, for example `PRISMLAB_REF_SDL` | `Deps.py init` | the network (or the untracked file `deps.local.tsv`, lines `name<TAB>folder`) |
 
 ### Build options
 
@@ -434,7 +434,7 @@ All programs go to `build/<preset>/bin/<config>/` (`Debug` for single-config pre
 | `prismlab_cli` | MaterialX import and export, HLSL output ([RUNNING.md](RUNNING.md)) |
 | `*_tests`, `*_test` | test programs run by CTest ([TESTING.md](TESTING.md)) |
 | `*_bench` | benchmarks ([TESTING.md](TESTING.md)) |
-| `shaders/` | DXIL and SPIR-V blobs written by `Tools/compile_shaders.py` next to the programs |
+| `shaders/` | DXIL and SPIR-V blobs written by `Tools/CompileShaders.py` next to the programs |
 
 Windows programs carry an embedded `asInvoker` manifest, so they never ask for administrator rights; the check script verifies it.
 The `zig` preset is the exception: it has no resource compiler, so its programs carry no manifest and the check script's `manifest` step reads `n/a`.
@@ -446,4 +446,4 @@ The `zig` preset is the exception: it has no resource compiler, so its programs 
   SDL is pinned to a commit of SDL main (dedb925, 2026-10-25) on every platform, because the OpenHarmony port is on SDL main.
 - The project's C++ formatter lives in `Tools/CodeFormat`; it is not a submodule.
 - The engine modules (`Source/Core`, `Source/Platform`, `Source/Profile`, `Source/Jobs`, `Source/Reflect`, `Source/Undo`, `Source/Compression`, `Source/Graph`, `Source/UI`, `Source/Test`) share the `Source/` include root with the application modules and are built by the same presets.
-  They never include an application header; `Tools/check_layers.py` and `Tools/layers.toml` enforce that.
+  They never include an application header; `Tools/CheckLayers.py` and `Tools/layers.toml` enforce that.

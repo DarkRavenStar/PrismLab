@@ -34,7 +34,7 @@ The levels, lowest first:
 ### Windows, MinGW GCC (`window`, default tree)
 
 - Level: headless run.
-- Commands: `python -I Tools/check.py` and `python -I Tools/scene_screenshots.py --compilers window`.
+- Commands: `python -I Tools/Check.py` and `python -I Tools/SceneScreenshots.py --compilers window`.
 - Result: unit tests and `--smoke` PASS.
   The 4 scenes of that date (`material`, `stress`, `showcase`, `empty`) rendered headless to `build/screenshots/window-<scene>.png`.
 - The script now renders six scenes; no run of `pbr` or `pbr_error` is recorded here.
@@ -43,36 +43,36 @@ The levels, lowest first:
 ### Windows, MSVC
 
 - Level: headless run.
-- Commands: `python -I Tools/check.py --compilers msvc` and `python -I Tools/scene_screenshots.py --compilers msvc`.
+- Commands: `python -I Tools/Check.py --compilers msvc` and `python -I Tools/SceneScreenshots.py --compilers msvc`.
 - Result: tests, smoke and the `asInvoker` manifest check PASS; pictures in `build/screenshots/msvc-<scene>.png`.
 
 ### Windows, clang-cl and clang++
 
 - Level: headless run.
-- Command: `python -I Tools/check.py --compilers clang-cl,clang`.
+- Command: `python -I Tools/Check.py --compilers clang-cl,clang`.
 - Result:
-  tests, smoke and manifest PASS (last full matrix run, 2026-12-19 on `main` `dbf0c905`, `check.py --compilers all`).
+  tests, smoke and manifest PASS (last full matrix run, 2026-12-19 on `main` `dbf0c905`, `Check.py --compilers all`).
 - The scenes were not rendered.
 
 ### Windows, zig c++
 
 - Level: headless run.
-- Command: `python -I Tools/check.py --compilers zig`.
+- Command: `python -I Tools/Check.py --compilers zig`.
 - Result:
   libraries, tests and the SDL/ImGui editor build; `--smoke` and a showcase screenshot ran (2026-11-01, `build/zig-app`).
-  `check.py --compilers zig` PASS (configure, build, test, smoke).
+  `Check.py --compilers zig` PASS (configure, build, test, smoke).
 
 ### Linux (WSL Ubuntu), GCC 13
 
 - Level: headless run.
-- Commands: `python -I Tools/check.py --compilers linux-gcc` and `python -I Tools/scene_screenshots.py --compilers linux-gcc`.
+- Commands: `python -I Tools/Check.py --compilers linux-gcc` and `python -I Tools/SceneScreenshots.py --compilers linux-gcc`.
 - Result: tests and `--smoke` PASS.
   `--scene material|stress|showcase|empty --screenshot` all PASS (1920x1080 PNGs): `build/screenshots/linux-gcc-<scene>.png`.
 
 ### Linux (WSL Ubuntu), clang
 
 - Level: headless run.
-- Commands: `python -I Tools/check.py --compilers linux-clang` and `python -I Tools/scene_screenshots.py --compilers linux-clang`.
+- Commands: `python -I Tools/Check.py --compilers linux-clang` and `python -I Tools/SceneScreenshots.py --compilers linux-clang`.
 - Result: the same as GCC; pictures in `build/screenshots/linux-clang-<scene>.png`.
 
 ## Android
@@ -82,7 +82,7 @@ Android details (renderer choice, touch mapping, system bars, `content://` files
 ### x86_64, API 36 emulator (`PrismLab_API_36_ATD_x86_64`), baseline minSdk 29
 
 - Level: emulator.
-- Command: `python -I Tools/android.py run --abi x86_64 --args "--scene showcase" --touch`.
+- Command: `python -I Tools/Android.py run --abi x86_64 --args "--scene showcase" --touch`.
 - Result, headless emulator:
   - the APK installed and launched, the process stayed alive and `libSDL3.so` loaded;
   - the log line is `engine: rendered 3 frames: video driver android, renderer opengles2`.
@@ -96,8 +96,8 @@ Android details (renderer choice, touch mapping, system bars, `content://` files
 - Level: emulator.
   The editor runs, and with `-gpu host` the renderer's images are compared with the goldens.
 - Commands:
-  - `python -I Tools/android.py run --abi arm64-v8a --touch`;
-  - `python -I Tools/android.py render --abi arm64-v8a --gpu host`, and the same with `--backend sdlgpu-vulkan`.
+  - `python -I Tools/Android.py run --abi arm64-v8a --touch`;
+  - `python -I Tools/Android.py render --abi arm64-v8a --gpu host`, and the same with `--backend sdlgpu-vulkan`.
 - Editor result, headless emulator:
   - the debug APK installed and launched, the process stayed alive, and the log line is `engine: rendered 3 frames: video driver android, renderer opengles2`;
   - injected two-finger gestures:
@@ -119,7 +119,7 @@ Android details (renderer choice, touch mapping, system bars, `content://` files
 
 - Level: physical device; the editor runs on native Vulkan.
 - Commands:
-  - `python -I Tools/android.py build --abi arm64-v8a`;
+  - `python -I Tools/Android.py build --abi arm64-v8a`;
   - `adb install -r` of the debug APK;
   - `adb shell am start -n org.prismlab.editor/.EditorActivity --es args "'--scene stress --perf-hud --no-frame-limit'"`;
   - `adb exec-out screencap -p`.
@@ -143,7 +143,7 @@ Android details (renderer choice, touch mapping, system bars, `content://` files
 - Level:
   emulator; images rendered and compared with the goldens, with `-gpu host` on both backends and on SwiftShader one golden only.
 - Commands:
-  - `python -I Tools/android.py render --abi x86_64 --gpu host` (native Vulkan) and the same with `--backend sdlgpu-vulkan`;
+  - `python -I Tools/Android.py render --abi x86_64 --gpu host` (native Vulkan) and the same with `--backend sdlgpu-vulkan`;
   - SwiftShader: `--gpu swiftshader_indirect --backend sdlgpu-vulkan`.
 - Result with `-gpu host` (host card NVIDIA GeForce RTX 4070 through the emulator's Vulkan translation, API 1.3):
   - native Vulkan and SDL GPU on Vulkan each render `preview_sphere`, `viewer_material_grid` and `viewer_lit_grid` and pass the golden comparison in the app, exit 0;
@@ -167,13 +167,13 @@ Android details (renderer choice, touch mapping, system bars, `content://` files
 
 - Level: compiles.
 - Commands:
-  - `python -I Tools/check.py --compilers ohos` (core libraries, part of `--compilers all`: PASS);
-  - `python -I Tools/toolchains.py run ohos-arm64 -- cmake --preset ohos-arm64 -B build/ohos-apps -DPRISMLAB_BUILD_APPS=ON`, then `cmake --build build/ohos-apps --target prismlab_render`.
+  - `python -I Tools/Check.py --compilers ohos` (core libraries, part of `--compilers all`: PASS);
+  - `python -I Tools/Toolchains.py run ohos-arm64 -- cmake --preset ohos-arm64 -B build/ohos-apps -DPRISMLAB_BUILD_APPS=ON`, then `cmake --build build/ohos-apps --target prismlab_render`.
 - Result:
   - the OpenHarmony NDK (`ohos.toolchain.cmake`, clang for aarch64-linux-ohos) builds the core libraries and, with the apps switched on, SDL's OpenHarmony port, the GPU renderer and the tool `prismlab_render`;
   - 461 build steps, 0 failures;
   - `file` reports `ELF 64-bit LSB pie executable, ARM aarch64 ... interpreter /lib/ld-musl-aarch64.so.1` (25 MB).
-- The preset keeps the apps off, so `check.py --compilers ohos` builds only the libraries.
+- The preset keeps the apps off, so `Check.py --compilers ohos` builds only the libraries.
 - The editor target was not built for OpenHarmony.
 - Never run:
   there is no OpenHarmony system image, and the DevEco emulator is a windowed application, so it was not used.
@@ -192,7 +192,7 @@ Android details (renderer choice, touch mapping, system bars, `content://` files
 
 - Level: starts and draws on an emulator.
 - Command:
-  `Tools/ohos.py app` (package, signature, install, start, screen capture); it requires `--shaders`, the shader folder of a desktop build of the same commit.
+  `Tools/Ohos.py app` (package, signature, install, start, screen capture); it requires `--shaders`, the shader folder of a desktop build of the same commit.
 - Result:
   on the Oniro 7.0 QEMU emulator in software emulation, the editor draws its panels and node canvas in an app window.
   - The model viewer and the material preview render on the packaged SwiftShader Vulkan driver (a CPU driver, no real GPU).
@@ -210,7 +210,7 @@ Android details (renderer choice, touch mapping, system bars, `content://` files
 What the entries above rest on, and what is still open:
 
 - Unit-tested on the desktop:
-  `content://` file access, Android default shader compilation (`Tools/test_android.py`), OpenHarmony ABI packaging (`Tools/test_ohos.py`).
+  `content://` file access, Android default shader compilation (`Tools/TestAndroid.py`), OpenHarmony ABI packaging (`Tools/TestOhos.py`).
 - Emulator-verified:
   in-process `glslang` preview compilation, with no preview cache packaged, on the Android x86_64 and OpenHarmony x86_64 emulators (the two shader tiers are described in [Modules/Render.md](Modules/Render.md)).
 - Not yet verified:
@@ -219,7 +219,7 @@ What the entries above rest on, and what is still open:
 ## Notes
 
 - SDL is pinned to one commit of SDL's main branch for every platform (`deps.tsv`, row `sdl`).
-- Cross builds (Android, OpenHarmony) generate the reflection code with a `metagen` built for the build machine (`python -I Tools/toolchains.py host-metagen`).
+- Cross builds (Android, OpenHarmony) generate the reflection code with a `metagen` built for the build machine (`python -I Tools/Toolchains.py host-metagen`).
 - OpenHarmony ABI packaging:
-  `Tools/ohos.py` resolves `arm64-v8a` (`aarch64-linux-ohos`) and `x86_64` (`x86_64-linux-ohos`) from the build folder's `OHOS_ARCH` or from `--abi`.
+  `Tools/Ohos.py` resolves `arm64-v8a` (`aarch64-linux-ohos`) and `x86_64` (`x86_64-linux-ohos`) from the build folder's `OHOS_ARCH` or from `--abi`.
   The emulator it starts is always `qemu-system-x86_64`.

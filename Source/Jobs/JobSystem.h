@@ -317,7 +317,7 @@ namespace jobs
 	struct SleepState;
 
 	// The job system as one public record: every row it works on is a field here, so the debugger and VS Code show the
-	// queues, the per-thread counters and the lanes as plain rows (Source/Jobs/jobs.natvis and GDB/jobs_printers.py expand
+	// queues, the per-thread counters and the lanes as plain rows (Source/Jobs/jobs.natvis and GDB/JobsPrinters.py expand
 	// a JobQueue's live range [m_Top, m_Bottom) as Job rows). The behaviour is in the free functions below.
 	// Lifetime: CreateJobSystem starts the threads and allocates the rows, DestroyJobSystem joins and frees them. The two
 	// constructors and the destructor are those two calls, so a JobSystem on the stack (the usual case in tools and tests)

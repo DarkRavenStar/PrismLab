@@ -1,7 +1,7 @@
 // Tools/Lint/Src/LintEngine.cpp
 // Data layout: one FileTable (structure of arrays: path, what each file is needed for) shared by all rules, one FileFindings
 // slot per file filled in parallel, and per-rule index lists into the table that keep each rule's own file order. Judging
-// reads the slots in those orders, so the report matches Tools/lint.py line for line.
+// reads the slots in those orders, so the report matches Tools/Lint.py line for line.
 
 #include "LintEngine.h"
 
@@ -47,7 +47,7 @@ namespace prismlint
 		constexpr std::string_view CODEFORMAT_FILE_NAME = ".codeformat";
 		constexpr std::string_view ANONYMOUS_SUFFIX = ".cpp";
 		constexpr std::string_view ANONYMOUS_NAMESPACE_LINE = "anonymous namespaces: ";
-		// the file list of nested_anonymous_namespaces, below the root (the same file Tools/check.py anonymous_namespace_report writes)
+		// the file list of nested_anonymous_namespaces, below the root (the same file Tools/Check.py anonymous_namespace_report writes)
 		constexpr std::string_view ANONYMOUS_LOG = "build/check-logs/lint-anonymous-namespace.log";
 		// the second definition of a name in one file is Name#2
 		constexpr std::string_view DUPLICATE_MARK = "#";
@@ -1313,7 +1313,7 @@ namespace prismlint
 			report.m_Output += summary + "\n";
 		}
 
-		// One function as the judges see it (function_rows of Tools/lint.py).
+		// One function as the judges see it (function_rows of Tools/Lint.py).
 		struct FunctionRow
 		{
 			const std::string* m_Path = nullptr;
@@ -1726,15 +1726,15 @@ namespace prismlint
 
 		using AcronymKey = std::tuple<std::string, std::string, std::string>; // (path, kind, name)
 
-		// What --update-baseline and --init-baseline write: the same header lines Tools/lint.py wrote, so a rewritten file
+		// What --update-baseline and --init-baseline write: the same header lines Tools/Lint.py wrote, so a rewritten file
 		// differs from the old one only in its rows.
 		constexpr std::string_view FUNCTION_BASELINE_HEADER_FIRST = "# Functions over ";
 		constexpr std::string_view FUNCTION_BASELINE_HEADER_REST =
-			" lines that existed before the limit (Tools/lint.py function_length). A listed function may\n"
+			" lines that existed before the limit (Tools/Lint.py function_length). A listed function may\n"
 			"# not grow past its count; lower a count when the function shrinks and drop the row when it fits. Never add rows.\n";
 		constexpr std::string_view ACRONYM_BASELINE_HEADER =
-			"# PascalCase names that spelled an acronym in title case before Tools/lint.py acronyms existed (path, kind, name).\n"
-			"# Rename them and drop their rows; never add rows (python -IB Tools/lint.py --update-baseline only removes).\n";
+			"# PascalCase names that spelled an acronym in title case before Tools/Lint.py acronyms existed (path, kind, name).\n"
+			"# Rename them and drop their rows; never add rows (python -IB Tools/Lint.py --update-baseline only removes).\n";
 
 		// The folders above a file whose name spells a preferred acronym in title case (Source/Cli, not Source/CLI).
 		// A folder is reported with the first file found below it: `reportedFolders` holds the folders already looked at in this
@@ -2310,8 +2310,8 @@ namespace prismlint
 			}
 		}
 
-		// The nested_anonymous_namespaces line (judge_anonymous_namespaces of Tools/lint.py): more files than max_allowed fails, fewer
-		// asks to lower it. A run over the whole tree also writes the file list to ANONYMOUS_LOG, as Tools/check.py does.
+		// The nested_anonymous_namespaces line (judge_anonymous_namespaces of Tools/Lint.py): more files than max_allowed fails, fewer
+		// asks to lower it. A run over the whole tree also writes the file list to ANONYMOUS_LOG, as Tools/Check.py does.
 		void ReportAnonymous(
 			const LintConfig& config,
 			const RunOptions& options,

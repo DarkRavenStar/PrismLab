@@ -134,7 +134,7 @@ The golden-image tests render a scene on each backend and compare the pictures.
 
 ## Try it
 
-- Run the tests: `python -I Tools/check.py --fast` (the frame graph cases need no GPU), then read the `FrameGraphTests` names; each is one rule of the planner.
+- Run the tests: `python -I Tools/Check.py --fast` (the frame graph cases need no GPU), then read the `FrameGraphTests` names; each is one rule of the planner.
 - Call `render::DescribeFrameGraph(graph)` after compiling to print the plan as text: culled passes, merged passes, pool slots.
 - Set `DeviceDesc::m_Backend` to `"vulkan"`, `"sdlgpu"`, `"direct3d12"` or `"sdlgpu-vulkan"` and compare the logged `render: native Vulkan on ...` or `render: GPU device on ...` line.
 
@@ -147,7 +147,7 @@ Everything works without it.
 - In VS Code, open the file with `Ctrl+P` and the path from the link, then jump with `Ctrl+G` and the line number.
 - From a terminal, run `code -g Source/Render/FrameGraph/FrameGraph.cpp:1183` from the repository root.
 - A header line `// Guide: Docs/Learn/05-frame-graph-and-backends.md` is a plain path: copy it into `Ctrl+P`.
-- `python -I Tools/check_doc_links.py` checks that every link in the guides still points at the code it names.
+- `python -I Tools/CheckDocLinks.py` checks that every link in the guides still points at the code it names.
 
 ## Where next
 

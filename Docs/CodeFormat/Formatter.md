@@ -79,15 +79,15 @@ The VS Code extension runs both.
 ## VS Code
 
 The extension in `Tools/CodeFormat/vscode` runs both programs on save ([TOOLS.md](../TOOLS.md#the-vs-code-extension)).
-The repository's tasks *prismlab: format active file*, *prismlab: format all (check)* and *prismlab: format all* run `Tools/format.py`.
+The repository's tasks *prismlab: format active file*, *prismlab: format all (check)* and *prismlab: format all* run `Tools/Format.py`.
 To format on demand in another project, add a task there that runs `codeformat -i --clang-format "${file}"` (`codeformat` on PATH, or its full path).
 
 ## Tests
 
 ```powershell
 build\msvc\Release\codeformat_tests.exe                      # golden in/out pairs, idempotence, truncated-input robustness
-python -I Tests\test_cli.py build\msvc\Release\codeformat.exe   # exit codes, stdin, --lines, -i, clang-format order
-python -I Tests\test_codeformat_py.py                       # CodeFormat.py format/check results (no binary needed)
+python -I Tests\TestCli.py build\msvc\Release\codeformat.exe   # exit codes, stdin, --lines, -i, clang-format order
+python -I Tests\TestCodeformatPy.py                       # CodeFormat.py format/check results (no binary needed)
 ctest --preset msvc                                          # golden tests and the benchmark on an empty file
 ```
 
@@ -140,7 +140,7 @@ They are off unless a `.codeformat` file or `--passes` switches them on.
   Key `WrappedList`
 - `blank-between-blocks`: a blank line after the closing brace of an `if`/`for`/`while`/`switch`/`try` block when another statement follows in the same scope
 - `move-anonymous-namespace`: a `namespace { ... }` inside a named namespace moves, with its leading comment lines, in front of the outermost named namespace (dedented to file scope; lines inside a raw string or block comment keep their blanks); the block stays when a preprocessor line lies between it and that namespace, a conditional crosses its braces, the file has `using namespace` inside a named namespace, or the block uses an unqualified name the file declares in a named namespace before it; names declared only in headers are not seen, the compiler reports those; off by default;
-  `Tools/check.py` runs it in `--check` mode and only reports
+  `Tools/Check.py` runs it in `--check` mode and only reports
 - `requires-brace-own-line`: the body of a multi-line requires-expression: `requires(const T& value) {` becomes `requires(const T& value)` / `{` at the same indentation.
   A requires-clause (after `)` or `>`) stays; a body written on one line is expanded too (R1: `{` own line, one statement per line, `}` own line, the `;` after it kept; a body with a comment stays).
   Key `RequiresBraceOwnLine`.

@@ -33,7 +33,7 @@ It takes 1.14 against 1.21 ms at 28 threads (see "Recursive fork-join against th
 - MSVC 19.40.33821, Release (`/O2`), engine preset `msvc`, 2026-11-06.
 - `jobs_bench <workers> <queue> <wake> <parallel-for>`, best of 5 repeats per test, one process per table cell.
 - Threads = workers + 1: the producer (the thread that created the system) counts as one.
-- [jobs_sweep.py](../../Source/Jobs/Bench/jobs_sweep.py) runs every variant at 1, 2, 4, 8, 12, 16, 20, 24 and 28 threads.
+- [JobsSweep.py](../../Source/Jobs/Bench/JobsSweep.py) runs every variant at 1, 2, 4, 8, 12, 16, 20, 24 and 28 threads.
 - Nothing else ran on the machine during the sweep.
 - 1 thread is inline mode (no workers), the same code for every variant, so it is run once and repeated in each column.
 
@@ -82,7 +82,7 @@ The wait kinds (`JobSystemDesc::m_WaitType`):
 
 ## Results
 
-[jobs_sweep.py](../../Source/Jobs/Bench/jobs_sweep.py), one process per cell, best of 5 repeats.
+[JobsSweep.py](../../Source/Jobs/Bench/JobsSweep.py), one process per cell, best of 5 repeats.
 One cell is an outlier: `spin+futex+split` fib at 28 threads (2.79 ms) was one slow process.
 The interleaved runs in "Recursive fork-join against the earlier code" put the spin-locked deque at 1.21 ms there.
 
@@ -495,7 +495,7 @@ Each column has 5 runs, given as median and then range in brackets.
 From the engine folder, after building `jobs_bench` in Release with the `msvc` preset:
 
 ```
-python -I Source/Jobs/Bench/jobs_sweep.py build/msvc/Jobs/Release/jobs_bench.exe --csv sweep.csv --markdown sweep.md
+python -I Source/Jobs/Bench/JobsSweep.py build/msvc/Jobs/Release/jobs_bench.exe --csv sweep.csv --markdown sweep.md
 ```
 
 One cell by hand: `jobs_bench 27 chaselev futex split` (27 workers + the producer = 28 threads).

@@ -488,7 +488,7 @@ int main(int argc, char** argv)
 
 	if (arguments.m_Run.m_PrintFunctionBaseline)
 	{
-		// the baseline text only: Tools/check.py --function-baseline prints it as is
+		// the baseline text only: Tools/Check.py --function-baseline prints it as is
 		return EXIT_PASS;
 	}
 

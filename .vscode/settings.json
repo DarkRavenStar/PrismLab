@@ -65,7 +65,7 @@
     // Formatting. The repository style is clang-format (.clang-format) followed by codeformat (.codeformat), see Docs/TOOLS.md.
     // codeformat.codeformat-cpp runs both on save and skips ThirdParty/ automatically (Exclude in .codeformat).
     // If the extension is not installed yet, VS Code will not silently run raw clang-format; install codeformat-cpp.vsix
-    // (or run the task "prismlab: format active file" / `python -IB Tools/format.py --staged`).
+    // (or run the task "prismlab: format active file" / `python -IB Tools/Format.py --staged`).
     // codeformat's lint squiggles (blue format diffs) stay off; formatting itself runs on save.
     "codeformat.parts.lint": false,
     "[cpp]": {

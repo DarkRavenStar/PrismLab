@@ -1,7 +1,7 @@
 // Source/Editor/BundledFile.h
 // Reads a bundled text file (a tour, an example material): from the file system, and on Android from the APK assets.
 // USAGE: std::string text; if (editor::ReadBundledText("tours/node_editor_basics.tour.json", text)) { ... }
-// Android has no files next to the executable: Tools/android.py packs Source/Editor/Tours into assets/tours and Examples into
+// Android has no files next to the executable: Tools/Android.py packs Source/Editor/Tours into assets/tours and Examples into
 // assets/examples, and SDL_LoadFile reads a relative path from the APK assets (as it does for fonts and shaders).
 // Who calls it: Tour.cpp (ReadTourFile), MaterialXFile.cpp (ImportMaterialXFile).
 

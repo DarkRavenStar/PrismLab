@@ -1,11 +1,11 @@
 // Zed tasks (Zed: task: spawn). Same commands as .vscode/tasks.json; run from the worktree root. See Docs/CI.md.
-// The MSVC tasks go through Tools/toolchains.py, which finds Visual Studio (vswhere) and runs the command in its environment,
-// so nothing machine specific lives here. Run Editor works on a fresh clone (Tools/run_editor.py).
+// The MSVC tasks go through Tools/Toolchains.py, which finds Visual Studio (vswhere) and runs the command in its environment,
+// so nothing machine specific lives here. Run Editor works on a fresh clone (Tools/RunEditor.py).
 [
     {
         "label": "Run Editor",
         "command": "python",
-        "args": ["-IB", "Tools/run_editor.py", "--release", "--run"],
+        "args": ["-IB", "Tools/RunEditor.py", "--release", "--run"],
         "cwd": "$ZED_WORKTREE_ROOT",
         "use_new_terminal": false,
         "allow_concurrent_runs": false,
@@ -16,7 +16,7 @@
         "command": "python",
         "args": [
             "-IB",
-            "Tools/toolchains.py",
+            "Tools/Toolchains.py",
             "run",
             "msvc",
             "--",
@@ -34,7 +34,7 @@
         "command": "python",
         "args": [
             "-IB",
-            "Tools/toolchains.py",
+            "Tools/Toolchains.py",
             "run",
             "msvc",
             "--",
@@ -53,7 +53,7 @@
         "command": "python",
         "args": [
             "-IB",
-            "Tools/toolchains.py",
+            "Tools/Toolchains.py",
             "run",
             "msvc",
             "--",
@@ -71,7 +71,7 @@
     {
         "label": "prismlab: deps init",
         "command": "python",
-        "args": ["-IB", "Tools/deps.py", "init"],
+        "args": ["-IB", "Tools/Deps.py", "init"],
         "cwd": "$ZED_WORKTREE_ROOT",
         "use_new_terminal": false,
         "allow_concurrent_runs": false,
@@ -80,7 +80,7 @@
     {
         "label": "prismlab: toolchains",
         "command": "python",
-        "args": ["-IB", "Tools/toolchains.py", "list"],
+        "args": ["-IB", "Tools/Toolchains.py", "list"],
         "cwd": "$ZED_WORKTREE_ROOT",
         "use_new_terminal": false,
         "allow_concurrent_runs": false,
@@ -89,7 +89,7 @@
     {
         "label": "window: build",
         "command": "python",
-        "args": ["-IB", "Tools/toolchains.py", "run", "window", "--", "cmake", "--build", "--preset", "window"],
+        "args": ["-IB", "Tools/Toolchains.py", "run", "window", "--", "cmake", "--build", "--preset", "window"],
         "cwd": "$ZED_WORKTREE_ROOT",
         "use_new_terminal": false,
         "allow_concurrent_runs": false,
@@ -98,7 +98,7 @@
     {
         "label": "window: configure",
         "command": "python",
-        "args": ["-IB", "Tools/toolchains.py", "run", "window", "--", "cmake", "--preset", "window"],
+        "args": ["-IB", "Tools/Toolchains.py", "run", "window", "--", "cmake", "--preset", "window"],
         "cwd": "$ZED_WORKTREE_ROOT",
         "use_new_terminal": false,
         "allow_concurrent_runs": false,
@@ -107,7 +107,7 @@
     {
         "label": "window: test",
         "command": "python",
-        "args": ["-IB", "Tools/toolchains.py", "run", "window", "--", "ctest", "--preset", "window"],
+        "args": ["-IB", "Tools/Toolchains.py", "run", "window", "--", "ctest", "--preset", "window"],
         "cwd": "$ZED_WORKTREE_ROOT",
         "use_new_terminal": false,
         "allow_concurrent_runs": false,
@@ -116,7 +116,7 @@
     {
         "label": "prismlab: check (fast)",
         "command": "python",
-        "args": ["-IB", "Tools/check.py", "--fast"],
+        "args": ["-IB", "Tools/Check.py", "--fast"],
         "cwd": "$ZED_WORKTREE_ROOT",
         "use_new_terminal": false,
         "allow_concurrent_runs": false,
@@ -125,7 +125,7 @@
     {
         "label": "prismlab: check (all compilers)",
         "command": "python",
-        "args": ["-IB", "Tools/check.py", "--compilers", "all"],
+        "args": ["-IB", "Tools/Check.py", "--compilers", "all"],
         "cwd": "$ZED_WORKTREE_ROOT",
         "use_new_terminal": false,
         "allow_concurrent_runs": false,
@@ -134,7 +134,7 @@
     {
         "label": "android: doctor",
         "command": "python",
-        "args": ["-IB", "Tools/android.py", "doctor"],
+        "args": ["-IB", "Tools/Android.py", "doctor"],
         "cwd": "$ZED_WORKTREE_ROOT",
         "use_new_terminal": false,
         "allow_concurrent_runs": false,
@@ -143,7 +143,7 @@
     {
         "label": "android: build (arm64-v8a)",
         "command": "python",
-        "args": ["-IB", "Tools/android.py", "build", "--abi", "arm64-v8a"],
+        "args": ["-IB", "Tools/Android.py", "build", "--abi", "arm64-v8a"],
         "cwd": "$ZED_WORKTREE_ROOT",
         "use_new_terminal": false,
         "allow_concurrent_runs": false,
@@ -152,7 +152,7 @@
     {
         "label": "android: run headless",
         "command": "python",
-        "args": ["-IB", "Tools/android.py", "run"],
+        "args": ["-IB", "Tools/Android.py", "run"],
         "cwd": "$ZED_WORKTREE_ROOT",
         "use_new_terminal": false,
         "allow_concurrent_runs": false,
@@ -163,7 +163,7 @@
         "command": "python",
         "args": [
             "-IB",
-            "Tools/lint.py"
+            "Tools/Lint.py"
         ],
         "cwd": "$ZED_WORKTREE_ROOT",
         "use_new_terminal": false,
@@ -175,7 +175,7 @@
         "command": "python",
         "args": [
             "-IB",
-            "Tools/format.py",
+            "Tools/Format.py",
             "--file",
             "$ZED_FILE"
         ],
@@ -189,10 +189,37 @@
         "command": "python",
         "args": [
             "-IB",
-            "Tools/format.py",
+            "Tools/Format.py",
             "--all",
             "--check"
         ],
+        "cwd": "$ZED_WORKTREE_ROOT",
+        "use_new_terminal": false,
+        "allow_concurrent_runs": false,
+        "reveal": "always"
+    },
+    {
+        "label": "prismlab: ruff (check)",
+        "command": "python",
+        "args": ["-m", "ruff", "check"],
+        "cwd": "$ZED_WORKTREE_ROOT",
+        "use_new_terminal": false,
+        "allow_concurrent_runs": false,
+        "reveal": "always"
+    },
+    {
+        "label": "prismlab: ruff (format)",
+        "command": "python",
+        "args": ["-m", "ruff", "format"],
+        "cwd": "$ZED_WORKTREE_ROOT",
+        "use_new_terminal": false,
+        "allow_concurrent_runs": false,
+        "reveal": "always"
+    },
+    {
+        "label": "prismlab: build tools (metagen, lint, codeformat)",
+        "command": "python",
+        "args": ["-IB", "Tools/Toolchains.py", "build-tools"],
         "cwd": "$ZED_WORKTREE_ROOT",
         "use_new_terminal": false,
         "allow_concurrent_runs": false,
@@ -203,7 +230,7 @@
         "command": "python",
         "args": [
             "-IB",
-            "Tools/gen_compile_commands.py"
+            "Tools/GenCompileCommands.py"
         ],
         "cwd": "$ZED_WORKTREE_ROOT",
         "use_new_terminal": false,

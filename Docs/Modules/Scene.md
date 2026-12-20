@@ -215,8 +215,8 @@ The two largest columns are the name (`std::string`, 32 bytes) and the world mat
 ## Run it by hand
 
 ```powershell
-python -I Tools\check.py --compilers msvc          # builds and runs prismlab_scene_tests among the rest
-python -I Tools\toolchains.py run msvc -- build\msvc\bin\Release\prismlab_scene_propagation_bench.exe --repeat 7
+python -I Tools\Check.py --compilers msvc          # builds and runs prismlab_scene_tests among the rest
+python -I Tools\Toolchains.py run msvc -- build\msvc\bin\Release\prismlab_scene_propagation_bench.exe --repeat 7
 ```
 
 The editor side is in [Docs/MANUAL_TESTING.md](../MANUAL_TESTING.md) ("Outliner").

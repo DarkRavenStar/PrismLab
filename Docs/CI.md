@@ -14,15 +14,15 @@ Both workflows are in `.github/workflows/`.
 
 - [ci.yml](../.github/workflows/ci.yml) runs on a push to `main`, on pull requests and by hand.
   Its jobs:
-  - `linux-gcc`: configure, build and test the `linux-gcc` preset, then `Tools/lint.py`, `Tools/format.py --all --check` and `Tools/check_doc_links.py`.
+  - `linux-gcc`: configure, build and test the `linux-gcc` preset, then `Tools/Lint.py`, `Tools/Format.py --all --check` and `Tools/CheckDocLinks.py`.
   - `linux-asan-ubsan`:
     the same tests under AddressSanitizer and UBSan (the `linux-clang-asan-ubsan` preset).
   - `android-arm64`:
     compile only, the native `android-arm64` build with the runner's NDK; no APK and no tests.
-  - `windows-msvc`: configure, build and test the `msvc` preset (`msvc-release`), then `Tools/lint.py` and `Tools/check_doc_links.py`.
+  - `windows-msvc`: configure, build and test the `msvc` preset (`msvc-release`), then `Tools/Lint.py` and `Tools/CheckDocLinks.py`.
   - The test jobs run the CPU and headless `ctest` with GPU tests excluded (`-E gpu`); GPU tests exit 77 without a GPU.
 - [release.yml](../.github/workflows/release.yml) runs on a tag `v*` and by hand.
-  - It runs `Tools/package_release.py --smoke-test` on Windows (`windows-x64` job) and, for the tools only, on Linux (`linux-tools` job).
+  - It runs `Tools/PackageRelease.py --smoke-test` on Windows (`windows-x64` job) and, for the tools only, on Linux (`linux-tools` job).
   - A tag attaches the archives and the checksum files to the GitHub Release (`softprops/action-gh-release@v2`); a manual run keeps them as workflow artifacts.
 
 To cut a release, tag a commit and push the tag:
@@ -34,11 +34,11 @@ git push origin v0.1.0
 
 ## Release archives
 
-`Tools/package_release.py` builds and packs the archives:
+`Tools/PackageRelease.py` builds and packs the archives:
 
 ```powershell
-python -IB Tools/package_release.py --out dist --smoke-test     # build, pack, then run from a clean temp folder
-python -IB Tools/package_release.py --out dist --skip-build     # pack what is already built
+python -IB Tools/PackageRelease.py --out dist --smoke-test     # build, pack, then run from a clean temp folder
+python -IB Tools/PackageRelease.py --out dist --skip-build     # pack what is already built
 ```
 
 `dist/` is git-ignored.
@@ -101,9 +101,9 @@ Once the repository has a GitHub remote, a runner on your own PC can run them:
        steps:
            - uses: actions/checkout@v4
              with: { submodules: recursive }
-           - run: python -IB Tools/toolchains.py run msvc -- cmake --preset msvc
-           - run: python -IB Tools/toolchains.py run msvc -- cmake --build --preset msvc-release
-           - run: python -IB Tools/toolchains.py run msvc -- ctest --preset msvc-release --output-on-failure
+           - run: python -IB Tools/Toolchains.py run msvc -- cmake --preset msvc
+           - run: python -IB Tools/Toolchains.py run msvc -- cmake --build --preset msvc-release
+           - run: python -IB Tools/Toolchains.py run msvc -- ctest --preset msvc-release --output-on-failure
    ```
 
 Never run pull requests from forks on a self-hosted runner: they execute code on your machine.

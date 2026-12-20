@@ -1,7 +1,7 @@
 // Tools/Lint/Src/CppRules.h
 // The per-file findings of the lint rules, computed from one SourceFile and independent of every other file (so the engine
 // runs them in parallel): function bodies and body-less declarations (scan_cpp), the control-flow nesting and the local types
-// of a body, banned container uses, and acronym findings. Ports of the functions of the same names in Tools/lint.py.
+// of a body, banned container uses, and acronym findings. Ports of the functions of the same names in Tools/Lint.py.
 
 #pragma once
 

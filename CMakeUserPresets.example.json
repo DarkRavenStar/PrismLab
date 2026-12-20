@@ -5,7 +5,7 @@
             "name": "prismlab-local",
             "hidden": true,
             "displayName": "Where the programs PrismLab does not ship are on this PC",
-            "description": "Copy this file to CMakeUserPresets.json (untracked, listed in .gitignore) and keep only the lines you need. Every path value is a folder or program on THIS PC: replace the <placeholder> text with your own path (the Python tools ignore a value that still starts with '<'). The environment variable of the same name always wins over this file, and PATH is used for anything not listed. Tools/tool_common.py reads this block for every Python tool (Tools/check.py, Tools/toolchains.py, Tools/compile_shaders.py, Tools/android.py); CMake reads it when a preset of yours inherits it. Full table and what each program is used for: Docs/BUILDING.md, section 'Tools you install yourself'.",
+            "description": "Copy this file to CMakeUserPresets.json (untracked, listed in .gitignore) and keep only the lines you need. Every path value is a folder or program on THIS PC: replace the <placeholder> text with your own path (the Python tools ignore a value that still starts with '<'). The environment variable of the same name always wins over this file, and PATH is used for anything not listed. Tools/ToolCommon.py reads this block for every Python tool (Tools/Check.py, Tools/Toolchains.py, Tools/CompileShaders.py, Tools/Android.py); CMake reads it when a preset of yours inherits it. Full table and what each program is used for: Docs/BUILDING.md, section 'Tools you install yourself'.",
             "environment": {
                 "VULKAN_SDK": "<path to Vulkan SDK>",
                 "PRISMLAB_DXC": "<path to Vulkan SDK>/Bin/dxc.exe",
@@ -24,7 +24,7 @@
         {
             "name": "ohos-arm64-local",
             "inherits": ["ohos-arm64", "prismlab-local"],
-            "displayName": "OpenHarmony arm64 with the SDK folder from prismlab-local (for a plain `cmake --preset`, without Tools/check.py)"
+            "displayName": "OpenHarmony arm64 with the SDK folder from prismlab-local (for a plain `cmake --preset`, without Tools/Check.py)"
         }
     ]
 }

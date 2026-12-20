@@ -26,7 +26,7 @@
         },
         {
             "name": "window",
-            "displayName": "Windows default: MinGW GCC + Ninja + ccache; compiler found by Tools/toolchains.py",
+            "displayName": "Windows default: MinGW GCC + Ninja + ccache; compiler found by Tools/Toolchains.py",
             "inherits": "single-config",
             "toolchainFile": "${sourceDir}/Cmake/Toolchain/gcc_x86_64-pc-windows.cmake"
         },
@@ -63,25 +63,25 @@
         },
         {
             "name": "msvc-asan",
-            "displayName": "Windows MSVC with AddressSanitizer (Debug); run through Tools/vsdev.cmd, driven by Tools/sanitize.py",
+            "displayName": "Windows MSVC with AddressSanitizer (Debug); run through Tools/vsdev.cmd, driven by Tools/Sanitize.py",
             "inherits": "multi-config",
             "cacheVariables": { "CMAKE_C_COMPILER": "cl", "CMAKE_CXX_COMPILER": "cl", "PRISMLAB_SANITIZE": "address" }
         },
         {
             "name": "linux-clang-asan-ubsan",
-            "displayName": "Linux clang with AddressSanitizer and UBSan (WSL), driven by Tools/sanitize.py",
+            "displayName": "Linux clang with AddressSanitizer and UBSan (WSL), driven by Tools/Sanitize.py",
             "inherits": "single-config",
             "cacheVariables": { "CMAKE_C_COMPILER": "clang", "CMAKE_CXX_COMPILER": "clang++", "SDL_X11_XTEST": "OFF", "CMAKE_DISABLE_PRECOMPILE_HEADERS": "ON", "PRISMLAB_SANITIZE": "address;undefined" }
         },
         {
             "name": "linux-clang-tsan",
-            "displayName": "Linux clang with ThreadSanitizer (WSL), driven by Tools/sanitize.py",
+            "displayName": "Linux clang with ThreadSanitizer (WSL), driven by Tools/Sanitize.py",
             "inherits": "single-config",
             "cacheVariables": { "CMAKE_C_COMPILER": "clang", "CMAKE_CXX_COMPILER": "clang++", "SDL_X11_XTEST": "OFF", "CMAKE_DISABLE_PRECOMPILE_HEADERS": "ON", "PRISMLAB_SANITIZE": "thread" }
         },
         {
             "name": "android-arm64",
-            "displayName": "Android arm64-v8a native build (NDK from ANDROID_NDK_HOME, host metagen from PRISMLAB_HOST_METAGEN; both set by Tools/toolchains.py); the APK is built by Tools/android.py",
+            "displayName": "Android arm64-v8a native build (NDK from ANDROID_NDK_HOME, host metagen from PRISMLAB_HOST_METAGEN; both set by Tools/Toolchains.py); the APK is built by Tools/Android.py",
             "inherits": "single-config",
             "toolchainFile": "$env{ANDROID_NDK_HOME}/build/cmake/android.toolchain.cmake",
             "cacheVariables": {
@@ -94,13 +94,13 @@
         },
         {
             "name": "android-x86_64",
-            "displayName": "Android x86_64 native build (emulator); the APK is built by Tools/android.py",
+            "displayName": "Android x86_64 native build (emulator); the APK is built by Tools/Android.py",
             "inherits": "android-arm64",
             "cacheVariables": { "ANDROID_ABI": "x86_64" }
         },
         {
             "name": "ohos-arm64",
-            "displayName": "OpenHarmony arm64-v8a native build (OpenHarmony NDK from OHOS_SDK_NATIVE, host metagen from PRISMLAB_HOST_METAGEN, both set by Tools/toolchains.py; SDL has the OpenHarmony port since the pin of 2026-11)",
+            "displayName": "OpenHarmony arm64-v8a native build (OpenHarmony NDK from OHOS_SDK_NATIVE, host metagen from PRISMLAB_HOST_METAGEN, both set by Tools/Toolchains.py; SDL has the OpenHarmony port since the pin of 2026-11)",
             "inherits": "single-config",
             "toolchainFile": "$env{OHOS_SDK_NATIVE}/build/cmake/ohos.toolchain.cmake",
             "cacheVariables": {
@@ -116,7 +116,7 @@
         },
         {
             "name": "ohos-x86_64",
-            "displayName": "OpenHarmony x86_64 native build (OpenHarmony NDK from OHOS_SDK_NATIVE, host metagen from PRISMLAB_HOST_METAGEN, both set by Tools/toolchains.py; SDL has the OpenHarmony port since the pin of 2026-11)",
+            "displayName": "OpenHarmony x86_64 native build (OpenHarmony NDK from OHOS_SDK_NATIVE, host metagen from PRISMLAB_HOST_METAGEN, both set by Tools/Toolchains.py; SDL has the OpenHarmony port since the pin of 2026-11)",
             "inherits": "single-config",
             "toolchainFile": "$env{OHOS_SDK_NATIVE}/build/cmake/ohos.toolchain.cmake",
             "cacheVariables": {

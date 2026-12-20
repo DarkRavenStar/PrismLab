@@ -58,7 +58,7 @@ These are single runs in sequence, not medians.
 ### Compile cost and batching
 
 `metagen_target(... BATCH_SIZE n)` groups generated files into translation units; the default `REFLECT_METAGEN_BATCH_SIZE` is 16 ([Metagen.cmake](../../Source/Reflect/Cmake/Metagen.cmake)).
-The [build benchmark](../../Tools/Metagen/Bench/BuildBench/measure_build.py) measures clean builds and single-header rebuilds with different batch sizes.
+The [build benchmark](../../Tools/Metagen/Bench/BuildBench/MeasureBuild.py) measures clean builds and single-header rebuilds with different batch sizes.
 
 ## Measured 2026-11-01 (earlier set, kept whole)
 
@@ -262,7 +262,7 @@ Each translation unit spends about 270 ms more parsing `Reflect/Registry.h` and 
 Each generated file adds about 3.4 ms.
 For 1000 headers compiled one by one that is about 300 s of compiler time, against about 0.3 s for metagen to write the files.
 
-### Whole build by `BATCH_SIZE` (`Tools/Metagen/Bench/BuildBench/measure_build.py`, 1000 synthetic headers)
+### Whole build by `BATCH_SIZE` (`Tools/Metagen/Bench/BuildBench/MeasureBuild.py`, 1000 synthetic headers)
 
 `metagen_target(... BATCH_SIZE n)` compiles `<target>.batch<k>.meta.cpp` files, each including up to n generated files.
 The generated files themselves are unchanged.

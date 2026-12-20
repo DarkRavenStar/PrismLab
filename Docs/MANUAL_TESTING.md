@@ -12,11 +12,11 @@ Pictures that show what to expect are committed in [Docs/Screenshots](Screenshot
 ## 1. Open the workspace
 
 1. VS Code: File > Open Folder, the repository root.
-   In a fresh clone run `python -I Tools/deps.py init` first (task `prismlab: deps init`); it downloads the pinned dependencies.
+   In a fresh clone run `python -I Tools/Deps.py init` first (task `prismlab: deps init`); it downloads the pinned dependencies.
 2. Check the dependencies and compilers are found:
    ```
-   python -I Tools/deps.py status
-   python -I Tools/toolchains.py list
+   python -I Tools/Deps.py status
+   python -I Tools/Toolchains.py list
    ```
    You should see `sdl`, `imgui`, `doctest`, `mimalloc` and `glslang` all `ok`, and every preset you installed (`window msvc clang-cl clang zig android-arm64 android-x86_64 ohos-arm64 ohos-x86_64 linux-gcc linux-clang`) `found`.
 3. IntelliSense (clangd) reads `compile_commands.json` in the repository root (`.clangd` sets `CompilationDatabase: .`).
@@ -47,30 +47,30 @@ Each task only calls one of the commands below. Run it from Terminal > Run Task 
 
 | Task | Same as |
 |---|---|
-| `prismlab: deps init` | `python -IB Tools/deps.py init` |
-| `prismlab: toolchains` | `python -IB Tools/toolchains.py list` |
-| `window: configure` | `python -IB Tools/toolchains.py run window -- cmake --preset window` |
-| `prismlab: ensure compile_commands.json` (runs when the folder opens), `prismlab: generate compile_commands.json` | `python -IB Tools/gen_compile_commands.py --if-missing`, `python -IB Tools/gen_compile_commands.py` |
-| `window: build` (Ctrl+Shift+B) | `python -IB Tools/toolchains.py run window -- cmake --build --preset window` |
-| `window: test` (builds first) | `python -IB Tools/toolchains.py run window -- ctest --preset window` |
+| `prismlab: deps init` | `python -IB Tools/Deps.py init` |
+| `prismlab: toolchains` | `python -IB Tools/Toolchains.py list` |
+| `window: configure` | `python -IB Tools/Toolchains.py run window -- cmake --preset window` |
+| `prismlab: ensure compile_commands.json` (runs when the folder opens), `prismlab: generate compile_commands.json` | `python -IB Tools/GenCompileCommands.py --if-missing`, `python -IB Tools/GenCompileCommands.py` |
+| `window: build` (Ctrl+Shift+B) | `python -IB Tools/Toolchains.py run window -- cmake --build --preset window` |
+| `window: test` (builds first) | `python -IB Tools/Toolchains.py run window -- ctest --preset window` |
 | `window: run editor` (builds first) | starts `build\window\bin\Debug\prismlab_editor.exe` |
-| `msvc: configure` | `python -IB Tools/toolchains.py run msvc -- cmake --preset msvc` |
-| `msvc: build` | `python -IB Tools/run_editor.py` (fetches missing submodules, configures if needed, builds) |
-| `msvc: test` (builds first) | `python -IB Tools/toolchains.py run msvc -- ctest --preset msvc` |
-| `msvc: build (release)` | `python -IB Tools/run_editor.py --release` |
-| `msvc: test (release)` (builds first) | `python -IB Tools/toolchains.py run msvc -- ctest --preset msvc-release --output-on-failure` |
-| `clang-cl: build` | `python -IB Tools/run_editor.py --preset clang-cl` |
-| `prismlab: lint` | `python -IB Tools/lint.py` |
-| `prismlab: format active file`, `prismlab: format all (check)`, `prismlab: format all` | `python -IB Tools/format.py` with `--file <file>`, `--all --check`, `--all` |
-| `prismlab: check (window)` | `python -IB Tools/check.py` |
-| `prismlab: check (all compilers)` | `python -IB Tools/check.py --compilers all` |
-| `android: doctor` | `python -IB Tools/android.py doctor` |
-| `android: build (x86_64)` | `python -IB Tools/android.py build --abi x86_64` |
-| `android: build (arm64-v8a)` | `python -IB Tools/android.py build --abi arm64-v8a` |
-| `android: run headless` | `python -IB Tools/android.py run` |
-| `android: render checks` | `python -IB Tools/android.py render --gpu host` |
-| `android: show emulator` | `python -IB Tools/android.py show` |
-| `android: stop emulator` | `python -IB Tools/android.py stop` |
+| `msvc: configure` | `python -IB Tools/Toolchains.py run msvc -- cmake --preset msvc` |
+| `msvc: build` | `python -IB Tools/RunEditor.py` (fetches missing submodules, configures if needed, builds) |
+| `msvc: test` (builds first) | `python -IB Tools/Toolchains.py run msvc -- ctest --preset msvc` |
+| `msvc: build (release)` | `python -IB Tools/RunEditor.py --release` |
+| `msvc: test (release)` (builds first) | `python -IB Tools/Toolchains.py run msvc -- ctest --preset msvc-release --output-on-failure` |
+| `clang-cl: build` | `python -IB Tools/RunEditor.py --preset clang-cl` |
+| `prismlab: lint` | `python -IB Tools/Lint.py` |
+| `prismlab: format active file`, `prismlab: format all (check)`, `prismlab: format all` | `python -IB Tools/Format.py` with `--file <file>`, `--all --check`, `--all` |
+| `prismlab: check (window)` | `python -IB Tools/Check.py` |
+| `prismlab: check (all compilers)` | `python -IB Tools/Check.py --compilers all` |
+| `android: doctor` | `python -IB Tools/Android.py doctor` |
+| `android: build (x86_64)` | `python -IB Tools/Android.py build --abi x86_64` |
+| `android: build (arm64-v8a)` | `python -IB Tools/Android.py build --abi arm64-v8a` |
+| `android: run headless` | `python -IB Tools/Android.py run` |
+| `android: render checks` | `python -IB Tools/Android.py render --gpu host` |
+| `android: show emulator` | `python -IB Tools/Android.py show` |
+| `android: stop emulator` | `python -IB Tools/Android.py stop` |
 
 ### Android steps
 
@@ -83,7 +83,7 @@ Run `prismlab: deps init` once first.
 3. `android: run headless`: builds, starts an emulator without a window, installs and launches the editor, saves the log and a screenshot in `build\android-logs`, then stops the emulator.
 4. `android: render checks`: runs the renderer's capability and golden image checks on a headless emulator using this machine's GPU; the default software GPU gives native Vulkan no device (needs DXC, [BUILDING.md](BUILDING.md#1-prerequisites)); results are in `build\android-render`.
 5. `android: show emulator` (opens a window, check by eye): starts an emulator with a window, installs and launches the editor and leaves both running.
-   It reuses an APK that is already built; after a code change run `python -I Tools/android.py show --rebuild`.
+   It reuses an APK that is already built; after a code change run `python -I Tools/Android.py show --rebuild`.
 6. `android: stop emulator`: ends it (the first emulator `adb` lists, if several run). Do this before `run headless`, `render checks` or another `show`, which refuse to start while an emulator is running.
 
 Other flags (`--avd`, `--args`, `--size`, `--touch`, `--gpu`) have no task; add them on the command line.
@@ -107,7 +107,7 @@ The `cppvsdbg` entries use the Visual Studio debugger.
 ## 3. One command for everything
 
 ```
-python -I Tools/check.py
+python -I Tools/Check.py
 ```
 
 Prints a table: configure, build, test, smoke, manifest for the default `window` tree (MinGW GCC + Ninja + ccache), then `format`, `lint`, `tools`, `spirv` and `windows`.
@@ -183,13 +183,13 @@ Things to try on any scene:
 ```
 build\window\bin\Debug\prismlab_editor.exe --smoke
 build\window\bin\Debug\prismlab_editor.exe --scene showcase --screenshot build\screenshots\m_showcase.png --after 5
-python -I Tools/scene_screenshots.py --compilers window,linux-gcc
+python -I Tools/SceneScreenshots.py --compilers window,linux-gcc
 ```
 
 `--smoke` prints `smoke ok: 3 frames (0 not drawn), driver dummy`, then the crash folder and `workers started N of N` (every job worker took its thread role and registered for crash reports).
 The screenshot command prints `screenshot written: ... (frame 5, 1920x1080)`.
 Open the PNG and compare it with [showcase.png](Screenshots/showcase.png).
-`Tools/scene_screenshots.py` renders all six scenes for the listed compilers into `build/screenshots/<compiler>-<scene>.png` and prints a PASS row each.
+`Tools/SceneScreenshots.py` renders all six scenes for the listed compilers into `build/screenshots/<compiler>-<scene>.png` and prints a PASS row each.
 The interaction demos need no input: the app fakes the pointer for one frame. Compare each result with its committed picture.
 
 ```
@@ -208,7 +208,7 @@ To record the self test, create an empty output directory and pass a filename pr
 ```powershell
 New-Item -ItemType Directory -Force build\selftest-frames
 build\window\bin\Debug\prismlab_editor.exe --selftest --selftest-frames build\selftest-frames\frame
-python -I Tools/encode_tour.py build\selftest-frames\frame build\selftest.mp4 --fps 30
+python -I Tools/EncodeTour.py build\selftest-frames\frame build\selftest.mp4 --fps 30
 ```
 
 ## 6. Material editor and renderer
@@ -294,8 +294,8 @@ Expect a line `timing scene=stress ... visible_nodes=200`, followed by the frame
 ## 8. Android emulator
 
 ```
-python -I Tools/android.py doctor
-python -I Tools/android.py run --abi x86_64 --args "--scene showcase" --touch
+python -I Tools/Android.py doctor
+python -I Tools/Android.py run --abi x86_64 --args "--scene showcase" --touch
 ```
 
 The command does the following:
@@ -316,13 +316,13 @@ Pictures:
 Both Android pictures come from an earlier build, so their compile chip and panels differ from what the program shows now.
 
 The log is `build/android-logs/logcat-x86_64.txt`.
-arm64: `python -I Tools/android.py run --abi arm64-v8a --touch` runs the arm64 APK on an emulator image that translates arm64, such as the API 36 x86_64 image with Google APIs.
+arm64: `python -I Tools/Android.py run --abi arm64-v8a --touch` runs the arm64 APK on an emulator image that translates arm64, such as the API 36 x86_64 image with Google APIs.
 Details and what is not covered: [PLATFORM_STATUS.md](PLATFORM_STATUS.md).
 
 ## 9. Linux (WSL)
 
 ```
-python -I Tools/check.py --compilers linux-gcc,linux-clang
+python -I Tools/Check.py --compilers linux-gcc,linux-clang
 wsl -d <your distro> -- bash -c "cd <WSL path of the prismlab folder> && ./build/linux-gcc/bin/Debug/prismlab_editor --scene showcase --screenshot build/screenshots/m_wsl.png --after 5"
 ```
 
@@ -330,16 +330,16 @@ Expect two PASS rows, because tests and smoke run in Linux.
 Then expect `screenshot written: build/screenshots/m_wsl.png (frame 5, 1920x1080)`.
 [linux_showcase.png](Screenshots/linux_showcase.png) is this scene rendered by an earlier Linux build, so its compile chip, tabs and left side differ from what the program shows now.
 The `pbr` scene rendered in WSL is [linux_pbr.png](Screenshots/linux_pbr.png).
-`python -I Tools/scene_screenshots.py --compilers window,linux-gcc` renders all six scenes (pbr, pbr_error, material, stress, showcase, empty) for both.
+`python -I Tools/SceneScreenshots.py --compilers window,linux-gcc` renders all six scenes (pbr, pbr_error, material, stress, showcase, empty) for both.
 
 ## 10. Other compilers
 
-- `python -I Tools/check.py --compilers clang-cl,clang,zig`. Zig builds the editor too. It has no resource compiler, so it has no manifest.
-- `python -I Tools/check.py --compilers android-arm64,android-x86_64`. This builds the native library only.
+- `python -I Tools/Check.py --compilers clang-cl,clang,zig`. Zig builds the editor too. It has no resource compiler, so it has no manifest.
+- `python -I Tools/Check.py --compilers android-arm64,android-x86_64`. This builds the native library only.
 
 ## Outliner (the editor scene)
 
-Headless, no window: `python -I Tools/check.py --compilers msvc` runs two things.
+Headless, no window: `python -I Tools/Check.py --compilers msvc` runs two things.
 
 - `prismlab_scene_tests`: hierarchy invariants, propagation against a serial reference, JSON round trip, undo, glTF fill and renderer extraction.
 - `prismlab_editor --selftest`. Its last nine cases click, ctrl-click, rename (F2), drag-reparent and undo rows of the Outliner. They also round-trip the scene through reflected JSON.

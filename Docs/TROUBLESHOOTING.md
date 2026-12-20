@@ -7,8 +7,8 @@ Find your section: [getting the source](#getting-the-source), [configure and bui
 First, two commands that answer most questions:
 
 ```powershell
-python -I Tools/toolchains.py list     # every preset: found, or why not
-python -I Tools/deps.py status         # every dependency in deps.tsv: present, at its pin, clean
+python -I Tools/Toolchains.py list     # every preset: found, or why not
+python -I Tools/Deps.py status         # every dependency in deps.tsv: present, at its pin, clean
 ```
 
 The log of every step of a check run is in `build/check-logs/<preset>-<step>.log`.
@@ -18,9 +18,9 @@ The log of every step of a check run is in `build/check-logs/<preset>-<step>.log
 **CMake cannot find `ThirdParty/sdl/CMakeLists.txt` (or imgui, doctest, mimalloc, glslang).**
 
 - Cause: the clone was made without `--recursive`.
-- Fix: `git submodule update --init`, or `python -I Tools/deps.py init`.
+- Fix: `git submodule update --init`, or `python -I Tools/Deps.py init`.
 
-**`deps.py status` reports a dependency off its pin or dirty.**
+**`Deps.py status` reports a dependency off its pin or dirty.**
 
 - Cause: a submodule was moved or edited.
 - Fix: `git submodule update` returns it to the pin.
@@ -31,9 +31,9 @@ The log of every step of a check run is in `build/check-logs/<preset>-<step>.log
 
 - Cause: the shell has no Visual Studio environment.
 - Fix:
-  use a Visual Studio developer prompt, or put `Tools\vsdev.cmd` before the command (`Tools\vsdev.cmd cmake --preset msvc`), or run `python -I Tools/toolchains.py run msvc -- <command>`.
+  use a Visual Studio developer prompt, or put `Tools\vsdev.cmd` before the command (`Tools\vsdev.cmd cmake --preset msvc`), or run `python -I Tools/Toolchains.py run msvc -- <command>`.
 
-**`ninja not found` from `toolchains.py`.**
+**`ninja not found` from `Toolchains.py`.**
 
 - Cause: Ninja is not on `PATH`.
 - Fix: install Ninja and put it on `PATH`.
@@ -60,7 +60,7 @@ The log of every step of a check run is in `build/check-logs/<preset>-<step>.log
 **An Android or OpenHarmony configure stops and asks for `METAGEN_EXECUTABLE`.**
 
 - Cause: a cross build needs a `metagen` built for this machine.
-- Fix: build through `python -I Tools/toolchains.py run <preset> -- ...` or through `check.py`, which set `PRISMLAB_HOST_METAGEN`.
+- Fix: build through `python -I Tools/Toolchains.py run <preset> -- ...` or through `Check.py`, which set `PRISMLAB_HOST_METAGEN`.
 
 **`linux-gcc` or `linux-clang` is `MISSING` on Windows.**
 
@@ -77,7 +77,7 @@ The log of every step of a check run is in `build/check-logs/<preset>-<step>.log
 
 - Cause: each preset has its own build folder, and they are large.
 - Fix:
-  `check.py --clean-after` deletes each preset's folder once it passed; delete the `build/<preset>` folders you no longer need.
+  `Check.py --clean-after` deletes each preset's folder once it passed; delete the `build/<preset>` folders you no longer need.
 
 **The smoke step says `prismlab_editor` was not built.**
 
@@ -144,7 +144,7 @@ The log of every step of a check run is in `build/check-logs/<preset>-<step>.log
 **The `format` step is `WARN`.**
 
 - Cause: files differ from the formatter's output.
-- Fix: run `python -IB Tools/format.py --file <file>`; [TOOLS.md](TOOLS.md) describes the formatter.
+- Fix: run `python -IB Tools/Format.py --file <file>`; [TOOLS.md](TOOLS.md) describes the formatter.
   The step fails the run by default; `--no-enforce-format` reports it as a warning.
 
 **The `lint` step fails.**
@@ -177,7 +177,7 @@ The log of every step of a check run is in `build/check-logs/<preset>-<step>.log
 - Cause:
   clangd found no `compile_commands.json` in the repository root (`.clangd` reads it from there), or it started before the file existed.
 - Fix:
-  run `python -IB Tools/gen_compile_commands.py` (the task *prismlab: generate compile_commands.json*), then run **clangd: Restart language server**.
+  run `python -IB Tools/GenCompileCommands.py` (the task *prismlab: generate compile_commands.json*), then run **clangd: Restart language server**.
   Reopening files does not help.
 
 **Format Document undoes the open-parenthesis-on-its-own-line layout.**

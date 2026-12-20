@@ -1,24 +1,24 @@
 {
-    // Every task goes through Tools/toolchains.py, which finds the compiler on this machine (MINGW_ROOT, MSVC through
+    // Every task goes through Tools/Toolchains.py, which finds the compiler on this machine (MINGW_ROOT, MSVC through
     // vswhere, ZIG_ROOT, WSL) and runs the command in its environment. Nothing machine specific lives in this file.
     "version": "2.0.0",
     "tasks": [
         {
             "label": "prismlab: deps init",
             "type": "shell",
-            "command": "python -IB Tools/deps.py init",
+            "command": "python -IB Tools/Deps.py init",
             "problemMatcher": []
         },
         {
             "label": "prismlab: toolchains",
             "type": "shell",
-            "command": "python -IB Tools/toolchains.py list",
+            "command": "python -IB Tools/Toolchains.py list",
             "problemMatcher": []
         },
         {
             "label": "prismlab: ensure compile_commands.json",
             "type": "shell",
-            "command": "python -IB Tools/gen_compile_commands.py --if-missing",
+            "command": "python -IB Tools/GenCompileCommands.py --if-missing",
             "runOptions": {
                 "runOn": "folderOpen"
             },
@@ -30,21 +30,33 @@
             "problemMatcher": []
         },
         {
+            "label": "prismlab: ruff (check and format --check)",
+            "type": "shell",
+            "command": "python -m ruff check && python -m ruff format --check",
+            "problemMatcher": []
+        },
+        {
+            "label": "prismlab: build tools (metagen, lint, codeformat)",
+            "type": "shell",
+            "command": "python -IB Tools/Toolchains.py build-tools",
+            "problemMatcher": []
+        },
+        {
             "label": "prismlab: generate compile_commands.json",
             "type": "shell",
-            "command": "python -IB Tools/gen_compile_commands.py",
+            "command": "python -IB Tools/GenCompileCommands.py",
             "problemMatcher": []
         },
         {
             "label": "window: configure",
             "type": "shell",
-            "command": "python -IB Tools/toolchains.py run window -- cmake --preset window",
+            "command": "python -IB Tools/Toolchains.py run window -- cmake --preset window",
             "problemMatcher": []
         },
         {
             "label": "window: build",
             "type": "shell",
-            "command": "python -IB Tools/toolchains.py run window -- cmake --build --preset window",
+            "command": "python -IB Tools/Toolchains.py run window -- cmake --build --preset window",
             "group": {
                 "kind": "build",
                 "isDefault": true
@@ -56,7 +68,7 @@
         {
             "label": "window: test",
             "type": "shell",
-            "command": "python -IB Tools/toolchains.py run window -- ctest --preset window",
+            "command": "python -IB Tools/Toolchains.py run window -- ctest --preset window",
             "group": {
                 "kind": "test",
                 "isDefault": true
@@ -74,13 +86,13 @@
         {
             "label": "msvc: configure",
             "type": "shell",
-            "command": "python -IB Tools/toolchains.py run msvc -- cmake --preset msvc",
+            "command": "python -IB Tools/Toolchains.py run msvc -- cmake --preset msvc",
             "problemMatcher": []
         },
         {
             "label": "msvc: build",
             "type": "shell",
-            "command": "python -IB Tools/run_editor.py",
+            "command": "python -IB Tools/RunEditor.py",
             "problemMatcher": [
                 "$msCompile"
             ]
@@ -88,7 +100,7 @@
         {
             "label": "clang-cl: build",
             "type": "shell",
-            "command": "python -IB Tools/run_editor.py --preset clang-cl",
+            "command": "python -IB Tools/RunEditor.py --preset clang-cl",
             "problemMatcher": [
                 "$msCompile"
             ]
@@ -96,14 +108,14 @@
         {
             "label": "msvc: test",
             "type": "shell",
-            "command": "python -IB Tools/toolchains.py run msvc -- ctest --preset msvc",
+            "command": "python -IB Tools/Toolchains.py run msvc -- ctest --preset msvc",
             "dependsOn": "msvc: build",
             "problemMatcher": []
         },
         {
             "label": "msvc: build (release)",
             "type": "shell",
-            "command": "python -IB Tools/run_editor.py --release",
+            "command": "python -IB Tools/RunEditor.py --release",
             "problemMatcher": [
                 "$msCompile"
             ]
@@ -111,27 +123,27 @@
         {
             "label": "msvc: test (release)",
             "type": "shell",
-            "command": "python -IB Tools/toolchains.py run msvc -- ctest --preset msvc-release --output-on-failure",
+            "command": "python -IB Tools/Toolchains.py run msvc -- ctest --preset msvc-release --output-on-failure",
             "dependsOn": "msvc: build (release)",
             "problemMatcher": []
         },
         {
             "label": "prismlab: check (window)",
             "type": "shell",
-            "command": "python -IB Tools/check.py",
+            "command": "python -IB Tools/Check.py",
             "problemMatcher": []
         },
         {
             "label": "prismlab: check (all compilers)",
             "type": "shell",
-            "command": "python -IB Tools/check.py --compilers all",
+            "command": "python -IB Tools/Check.py --compilers all",
             "problemMatcher": []
         },
         // Lint: prismlab_lint prints path:line: message, which the problem matcher turns into entries in the Problems panel (click to jump).
         {
             "label": "prismlab: lint",
             "type": "shell",
-            "command": "python -IB Tools/lint.py",
+            "command": "python -IB Tools/Lint.py",
             "group": "test",
             "presentation": { "reveal": "silent", "panel": "shared" },
             "problemMatcher": {
@@ -145,19 +157,19 @@
         {
             "label": "prismlab: format active file",
             "type": "shell",
-            "command": "python -IB Tools/format.py --file \"${file}\"",
+            "command": "python -IB Tools/Format.py --file \"${file}\"",
             "problemMatcher": []
         },
         {
             "label": "prismlab: format all (check)",
             "type": "shell",
-            "command": "python -IB Tools/format.py --all --check",
+            "command": "python -IB Tools/Format.py --all --check",
             "problemMatcher": []
         },
         {
             "label": "prismlab: format all",
             "type": "shell",
-            "command": "python -IB Tools/format.py --all",
+            "command": "python -IB Tools/Format.py --all",
             "problemMatcher": []
         },
         // Extensions: VS Code only prompts for the recommendations in extensions.json; these install them in one step.
@@ -182,47 +194,47 @@
             },
             "problemMatcher": []
         },
-        // Android: Tools/android.py finds the SDK, NDK, JDK and emulator images. `show` leaves the emulator open until `stop`.
+        // Android: Tools/Android.py finds the SDK, NDK, JDK and emulator images. `show` leaves the emulator open until `stop`.
         {
             "label": "android: doctor",
             "type": "shell",
-            "command": "python -IB Tools/android.py doctor",
+            "command": "python -IB Tools/Android.py doctor",
             "problemMatcher": []
         },
         {
             "label": "android: build (x86_64)",
             "type": "shell",
-            "command": "python -IB Tools/android.py build --abi x86_64",
+            "command": "python -IB Tools/Android.py build --abi x86_64",
             "problemMatcher": []
         },
         {
             "label": "android: build (arm64-v8a)",
             "type": "shell",
-            "command": "python -IB Tools/android.py build --abi arm64-v8a",
+            "command": "python -IB Tools/Android.py build --abi arm64-v8a",
             "problemMatcher": []
         },
         {
             "label": "android: run headless",
             "type": "shell",
-            "command": "python -IB Tools/android.py run",
+            "command": "python -IB Tools/Android.py run",
             "problemMatcher": []
         },
         {
             "label": "android: render checks",
             "type": "shell",
-            "command": "python -IB Tools/android.py render --gpu host",
+            "command": "python -IB Tools/Android.py render --gpu host",
             "problemMatcher": []
         },
         {
             "label": "android: show emulator",
             "type": "shell",
-            "command": "python -IB Tools/android.py show",
+            "command": "python -IB Tools/Android.py show",
             "problemMatcher": []
         },
         {
             "label": "android: stop emulator",
             "type": "shell",
-            "command": "python -IB Tools/android.py stop",
+            "command": "python -IB Tools/Android.py stop",
             "problemMatcher": []
         }
     ]

@@ -88,7 +88,7 @@ if(ENGINE_BUILD_TESTS)
     find_package(Python3 COMPONENTS Interpreter REQUIRED)
     add_test(
         NAME engine_core_natvis
-        COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/Cmake/check_natvis.py"
+        COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/Cmake/CheckNatvis.py"
                 "${CMAKE_CURRENT_SOURCE_DIR}/core.natvis"
     )
 endif()

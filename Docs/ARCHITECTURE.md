@@ -112,10 +112,10 @@ Every module may also use the layers below the ones it points at.
 3. Only layer 6 and above include SDL GPU or Vulkan headers; calls occur in `Device.cpp`, `MaterialProgram.cpp`, `Source/Render/Vulkan` and editor rendering files including `MSDFTextHost.cpp`, `VulkanUIHost.cpp`, `VulkanCanvas.cpp`, `VulkanImGuiPipeline.cpp`, `MSDFTextVulkan.cpp` and `VulkanPreRotation.cpp`. Only `Source/UI`, the editor and the render UI panels include Dear ImGui.
 4. Generated code depends only on `Source/Reflect` and on the header it was generated from.
 
-`Tools/check_layers.py` inspects CMake files and compares recognized library links with the layer table; `Tools/check.py` and CTest run it.
+`Tools/CheckLayers.py` inspects CMake files and compares recognized library links with the layer table; `Tools/Check.py` and CTest run it.
 It also reports libraries missing from the table and its unlayered list; its text-based analysis does not recognize every possible way to construct a link.
 It reads CMake links only, so rules 2 to 4 (what a file includes) are kept by review.
-`Tools/check_integration.py` enforces some related rules by pattern: no threads outside `Source/Jobs`, no `GlobalRegistry`, no hand-parsed flags, and no direct calls of the serial culling and sorting functions that tests and benchmarks use as references (`Tools/IntegrationRules`).
+`Tools/CheckIntegration.py` enforces some related rules by pattern: no threads outside `Source/Jobs`, no `GlobalRegistry`, no hand-parsed flags, and no direct calls of the serial culling and sorting functions that tests and benchmarks use as references (`Tools/IntegrationRules`).
 
 ## Map of the main systems
 
@@ -534,8 +534,8 @@ The state per platform:
 
 - **Windows**: Direct3D 12 (Vulkan also tested); status: golden images pass on both.
 - **Linux**: Vulkan; status: unit tests and headless scene screenshots pass under WSL (GCC and clang); no GPU window run.
-- **Android**: Vulkan (minSdk 29, Vulkan 1.1); status: the editor draws with native Vulkan (Vulkan 1.3 devices), else through an SDL renderer; the GPU renderer tool is run by `Tools/android.py render`.
-- **OpenHarmony**: Vulkan; status: build step in `Tools/check.py --compilers ohos`; see `Docs/PLATFORM_STATUS.md`.
+- **Android**: Vulkan (minSdk 29, Vulkan 1.1); status: the editor draws with native Vulkan (Vulkan 1.3 devices), else through an SDL renderer; the GPU renderer tool is run by `Tools/Android.py render`.
+- **OpenHarmony**: Vulkan; status: build step in `Tools/Check.py --compilers ohos`; see `Docs/PLATFORM_STATUS.md`.
 
 SDL GPU exposes a small common feature set.
 It has no bindless descriptor arrays, no subpasses or tile memory control, no mesh shaders, and no control over memory heaps or queues.
@@ -550,7 +550,7 @@ Metal on Apple platforms is not built and not run (there is no preset for it).
 ## Status
 
 - **Layers 0 to 6 as libraries with tests, plus `Source/Compression` and `Source/Scene`**: implemented.
-- **Dependency check**: `Tools/check_layers.py` (table in `Tools/layers.toml`) runs in `Tools/check.py` and CTest; fails on a link to a higher layer.
+- **Dependency check**: `Tools/CheckLayers.py` (table in `Tools/layers.toml`) runs in `Tools/Check.py` and CTest; fails on a link to a higher layer.
 - **Context structs instead of the global registry**: in place: the editor creates one `JobSystem` and one `Registry` and passes `app::EngineContext`; `GlobalRegistry` is gone and a lint keeps it out. The material node library of the editor still builds its own registry.
 - **Job system with work stealing, `ParallelFor`, counters, inline mode**: implemented; `JobStats` counts `ParallelFor` calls and items; used by the render systems, the scene, glTF import, the node thumbnails and, on the blocking lane, the shader service.
 - **Platform layer (`Source/Platform`): thread roles, trace markers, thermal state, bundled assets, virtual memory**: written for Windows, Linux, Android and HarmonyOS; desktop paths covered by tests; mobile paths compiled only by the mobile builds and not yet run on a device.

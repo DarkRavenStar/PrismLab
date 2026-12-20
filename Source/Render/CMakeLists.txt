@@ -79,7 +79,7 @@ if(PRISMLAB_BUILD_APPS)
     engine_target_warnings(prismlab_render_gpu_test_support)
 
     # On Android SDL needs a Java VM, so the command-line tool cannot be a plain executable. With PRISMLAB_ANDROID_RENDER_APP it is
-    # built as the SDL main library (libmain.so) of a render-only APK (Tools/android.py render); the editor APK carries the editor.
+    # built as the SDL main library (libmain.so) of a render-only APK (Tools/Android.py render); the editor APK carries the editor.
     if(NOT ANDROID OR PRISMLAB_ANDROID_RENDER_APP)
         # prismlab_render: --caps, --preview, --golden-check, --scene stress (no window, no input).
         if(ANDROID)
@@ -96,9 +96,9 @@ if(PRISMLAB_BUILD_APPS)
             engine_embed_manifest(prismlab_render)
         endif()
 
-        # Shaders: HLSL -> DXIL + SPIR-V with DXC (Vulkan SDK) through Tools/compile_shaders.py, next to the executable.
+        # Shaders: HLSL -> DXIL + SPIR-V with DXC (Vulkan SDK) through Tools/CompileShaders.py, next to the executable.
         # No Python is not an error (the GPU tests then report SKIP). A missing DXC skips too unless PRISMLAB_REQUIRE_DXC is ON
-        # (Tools/check.py sets it when "dxc" is a required capability): then the shader step fails the build.
+        # (Tools/Check.py sets it when "dxc" is a required capability): then the shader step fails the build.
         option(PRISMLAB_REQUIRE_DXC "A missing DXC fails the shader step instead of skipping it" OFF)
         set(PRISMLAB_DXC_MISSING_ARGUMENT "--allow-missing")
         if(PRISMLAB_REQUIRE_DXC)
@@ -114,10 +114,10 @@ if(PRISMLAB_BUILD_APPS)
             get_target_property(PRISMLAB_GPU_STRUCTS_DIRECTORY prismlab_render_core METAGEN_OUTPUT_DIRECTORY)
             add_custom_target(
                 prismlab_render_shaders ALL
-                COMMAND ${Python3_EXECUTABLE} -I "${CMAKE_SOURCE_DIR}/Tools/compile_shaders.py"
+                COMMAND ${Python3_EXECUTABLE} -I "${CMAKE_SOURCE_DIR}/Tools/CompileShaders.py"
                         "${CMAKE_CURRENT_SOURCE_DIR}/Shaders" "${PRISMLAB_SHADER_OUTPUT}" ${PRISMLAB_DXC_MISSING_ARGUMENT}
                         --include-dir "${PRISMLAB_GPU_STRUCTS_DIRECTORY}"
-                DEPENDS ${PRISMLAB_SHADER_SOURCES} "${PRISMLAB_GPU_STRUCTS_DIRECTORY}/GpuStructs.generated.hlsli" "${CMAKE_SOURCE_DIR}/Tools/compile_shaders.py"
+                DEPENDS ${PRISMLAB_SHADER_SOURCES} "${PRISMLAB_GPU_STRUCTS_DIRECTORY}/GpuStructs.generated.hlsli" "${CMAKE_SOURCE_DIR}/Tools/CompileShaders.py"
                 COMMENT "Compiling shaders (DXC)"
                 VERBATIM
             )

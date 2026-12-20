@@ -85,7 +85,7 @@ namespace render
 				CORE_LOG_ERROR
 				(
 					"render: the file is %s compressed; the vendored tinyexr reads NONE, RLE, ZIPS, ZIP and PIZ "
-					"(Source/Render/Environments/convert_exr.py re-saves a file losslessly)",
+					"(Source/Render/Environments/ConvertEXR.py re-saves a file losslessly)",
 					EXRCompressionName(compression)
 				);
 			}

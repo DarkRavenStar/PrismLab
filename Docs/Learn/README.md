@@ -59,7 +59,7 @@ Without the extension:
 ## Keeping the links true
 
 Line numbers drift when code is edited.
-`python -I Tools/check_doc_links.py` (run from the repository root) fails when:
+`python -I Tools/CheckDocLinks.py` (run from the repository root) fails when:
 
 - a link target does not exist, or its line is past the end of the file;
 - a link whose text is a code span, such as the one on `Handle` in guide 1, no longer finds that name at the linked line;

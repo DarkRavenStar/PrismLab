@@ -107,7 +107,7 @@ Registration is an explicit function, `MetaRegister_<target>(registry)`, never a
 
 ## Try it
 
-- Run `python -I Tools/check.py --fast` and open the generated `*.meta.cpp` under the build folder; compare a row with the struct.
+- Run `python -I Tools/Check.py --fast` and open the generated `*.meta.cpp` under the build folder; compare a row with the struct.
 - Add `//[[meta::property[.Transient = true]]]` above a field of a test struct and see the attribute appear in the generated table.
 - Misspell a designator (`.Transiant`) and read the compile error in the generated file.
 - Read [Docs/Metagen/HOW_IT_WORKS.md](../Metagen/HOW_IT_WORKS.md) for the cache, the thread pool and the limits.
@@ -122,7 +122,7 @@ Everything works without it.
 - From a terminal, run `code -g Tools/Metagen/Src/Emit.cpp:244` from the repository root.
 - A header line `// Guide: Docs/Learn/03-metagen-and-reflection.md` is a plain path: copy it into `Ctrl+P`.
 - Without the extension's designated-initializer helpers, write comment tags by hand as shown above; the generated check tells you if a name is wrong.
-- `python -I Tools/check_doc_links.py` checks that every link in the guides still points at the code it names.
+- `python -I Tools/CheckDocLinks.py` checks that every link in the guides still points at the code it names.
 
 ## Where next
 

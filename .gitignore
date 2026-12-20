@@ -20,5 +20,5 @@ node_modules/
 # crash dumps of MSYS / Cygwin programs (bash.exe.stackdump)
 *.stackdump
 
-# user archives of Tools/package_release.py
+# user archives of Tools/PackageRelease.py
 /dist/

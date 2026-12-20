@@ -1870,7 +1870,7 @@ namespace render
 		{
 			CORE_LOG_WARNING
 			(
-				"render: shader blobs not found in %s (run Tools/compile_shaders.py; needs DXC from the Vulkan SDK)",
+				"render: shader blobs not found in %s (run Tools/CompileShaders.py; needs DXC from the Vulkan SDK)",
 				directory
 			);
 		}

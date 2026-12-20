@@ -1,6 +1,6 @@
 // Tools/Lint/Src/LintEngine.h
 // Runs the selected rules of a LintConfig over a tree: gathers each rule's files (Python's sorted rglob order), reads and
-// analyses every file once on all cores, then judges serially in report order and prints exactly the lines Tools/lint.py
+// analyses every file once on all cores, then judges serially in report order and prints exactly the lines Tools/Lint.py
 // prints for the same rules (failures, notes, then the rule's summary line).
 
 #pragma once
@@ -18,7 +18,7 @@
 
 namespace prismlint
 {
-	// Version of the command-line contract Tools/lint.py relies on (its ENGINE_PROTOCOL must match, else the engine refuses to run);
+	// Version of the command-line contract Tools/Lint.py relies on (its ENGINE_PROTOCOL must match, else the engine refuses to run);
 	// also part of the identity of the incremental cache.
 	inline constexpr int PROTOCOL_VERSION = 4;
 

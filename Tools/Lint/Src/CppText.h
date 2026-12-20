@@ -2,7 +2,7 @@
 // One C++ source file as the lint rules read it, structure-of-arrays style: the text, the text with comments and literals
 // blanked, the same with preprocessor directives blanked, and sorted offset arrays of its newlines and of its structural
 // bytes ({ } ( ) ;), gathered once with SIMDScan. The blanking keeps every byte offset and newline, so offsets and line
-// numbers agree between the three texts. Every rule matches the Python engine (Tools/lint.py) byte for byte: the character
+// numbers agree between the three texts. Every rule matches the Python engine (Tools/Lint.py) byte for byte: the character
 // classes below are Python's str.isspace / \w for ASCII, with any byte >= 0x80 taken as a word character.
 
 #pragma once

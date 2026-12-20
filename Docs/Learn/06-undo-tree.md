@@ -76,7 +76,7 @@ A non-zero key merges consecutive edits with the same key into one step, which i
 The tree can be saved beside its document and loaded again ([UndoFile.h](../../Source/Undo/UndoFile.h)): pointers become names and ids, and a hash of the document keeps a stale history from patching the wrong data.
 
 Rows read in the debugger without help, since labels and paths are character arrays and the domain and value type are one pointer away.
-[undo.natvis](../../Source/Undo/undo.natvis) and [undo_printers.py](../../Source/Undo/GDB/undo_printers.py) show the tree as rows for Visual Studio and GDB.
+[undo.natvis](../../Source/Undo/undo.natvis) and [UndoPrinters.py](../../Source/Undo/GDB/UndoPrinters.py) show the tree as rows for Visual Studio and GDB.
 
 ### Recording and moving
 
@@ -121,7 +121,7 @@ Everything works without it.
 - From a terminal, run `code -g Source/Undo/UndoHistory.cpp:1003` from the repository root.
 - A header line `// Guide: Docs/Learn/06-undo-tree.md` is a plain path: copy it into `Ctrl+P`.
 - Without Visual Studio or GDB, read the tables as plain rows: print `history.m_Steps` and `history.m_Changes` with any debugger.
-- `python -I Tools/check_doc_links.py` checks that every link in the guides still points at the code it names.
+- `python -I Tools/CheckDocLinks.py` checks that every link in the guides still points at the code it names.
 
 ## Where next
 

@@ -2,7 +2,7 @@
 
 This page is for anyone who runs the repository's lint rules or changes the lint engine.
 `prismlab_lint` is the C++ engine of the rules in [`Tools/lint_rules.toml`](../../Tools/lint_rules.toml).
-[`Tools/lint.py`](../../Tools/lint.py) is a pass-through launcher; the engine is the only implementation.
+[`Tools/Lint.py`](../../Tools/Lint.py) is a pass-through launcher; the engine is the only implementation.
 
 Rules it runs:
 
@@ -31,7 +31,7 @@ Contents: [use](#use), [incremental cache](#incremental-cache), [baselines](#bas
 
 ## Use
 
-`python -IB Tools/lint.py [options]` forwards every option to the engine.
+`python -IB Tools/Lint.py [options]` forwards every option to the engine.
 
 - It runs `PRISMLAB_LINT_EXE` when set, else `Tools/bin/prismlab_lint(.exe)` (the copy every Release build writes; git-ignored).
 - It first builds that copy with CMake when it is missing or older than `Tools/Lint/Src`, `Tools/Common`, `Tools/CodeFormat/Formatter/Src` or the CMake files that build it (`Tools/Lint/CMakeLists.txt`, `Tools/Lint/CMakePresets.json`, `Tools/CodeFormat/Formatter/CMakeLists.txt`).
@@ -41,7 +41,7 @@ Directly (from anywhere in the repository):
 
 ```powershell
 Tools\Lint\build\msvc\Release\prismlab_lint.exe                          # every rule it runs
-Tools\Lint\build\msvc\Release\prismlab_lint.exe --only acronyms,nesting  # some rules (aliases of Tools/lint.py work)
+Tools\Lint\build\msvc\Release\prismlab_lint.exe --only acronyms,nesting  # some rules (aliases of Tools/Lint.py work)
 Tools\Lint\build\msvc\Release\prismlab_lint.exe --staged                 # only the files staged in git, as staged
 Tools\Lint\build\msvc\Release\prismlab_lint.exe --file Source\UI\A.cpp   # only these files
 Tools\Lint\build\msvc\Release\prismlab_lint.exe --changed              # only files git reports as changed against HEAD, plus untracked ones
@@ -106,13 +106,13 @@ Python-only syntax (look-behind `(?<=x)`, named groups `(?P<x>)`, inline flags `
 cd Tools\Lint
 cmake --preset msvc; cmake --build --preset msvc     # Release, /W4 /WX; clang-cl and gcc presets too
 build\msvc\Release\lint_tests.exe                     # doctest: SIMD vs scalar, TOML schema, every rule
-python -IB Tools\Lint\Tests\cli_tests.py --timing   # from the repository root: the real programs; median wall ms
+python -IB Tools\Lint\Tests\CliTests.py --timing   # from the repository root: the real programs; median wall ms
 ```
 
 - `-DPRISMLINT_AVX2=ON` builds 32-byte lanes (needs an AVX2 CPU); the default SSE2 build runs on every x64 machine.
 - doctest comes from `ThirdParty/doctest`, else from `.tooling/doctest` beside the checkouts.
 - `Tests/LintTests.cpp` pins every rule's judgement, the SIMD scans against their scalar references, the anonymous-namespace pre-filter and the baseline options.
-- `Tests/cli_tests.py` runs the engine and the launcher over this repository and over small synthetic trees (exit codes, report, baseline options, `--benchmark` phases).
+- `Tests/CliTests.py` runs the engine and the launcher over this repository and over small synthetic trees (exit codes, report, baseline options, `--benchmark` phases).
 
 ## Layout
 
@@ -129,5 +129,5 @@ python -IB Tools\Lint\Tests\cli_tests.py --timing   # from the repository root: 
 - `Src/AnonymousNamespaces.*`:
   `nested_anonymous_namespaces`, codeformat's pass on a file's stored bytes (`Exclude:` of `.codeformat` honoured).
 
-When a judgement or report line changes, bump `PROTOCOL_VERSION` in `Src/Main.cpp` together with `ENGINE_PROTOCOL` in `Tools/lint.py`.
+When a judgement or report line changes, bump `PROTOCOL_VERSION` in `Src/Main.cpp` together with `ENGINE_PROTOCOL` in `Tools/Lint.py`.
 An older binary then refuses the run until it is rebuilt.

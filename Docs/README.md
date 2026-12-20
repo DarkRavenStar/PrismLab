@@ -27,7 +27,7 @@ Read these in order the first time:
 ## Test and release
 
 - [TESTING.md](TESTING.md):
-  `Tools/check.py` and its flags, CTest, GPU tests, golden images, sanitizers, benchmarks.
+  `Tools/Check.py` and its flags, CTest, GPU tests, golden images, sanitizers, benchmarks.
 - [MANUAL_TESTING.md](MANUAL_TESTING.md): try every feature by hand, with pictures to compare.
 - [CI.md](CI.md):
   what the continuous integration builds and publishes, and running it offline.

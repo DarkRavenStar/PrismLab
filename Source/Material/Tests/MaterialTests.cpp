@@ -1869,7 +1869,7 @@ TEST_CASE("DXCCompilesDxilAndSPIRVWithCache")
 	REQUIRE(material::Lower(f.m_Graph, TestCatalog(), f.m_Defaults, {}, ir, diagnostics));
 	material::Optimize(ir);
 	const std::string hlsl = material::EmitHLSL(ir);
-	// A folder per run: a fixed name made parallel runs (CTest jobs, several check.py trees) delete each other's cache.
+	// A folder per run: a fixed name made parallel runs (CTest jobs, several Check.py trees) delete each other's cache.
 	std::random_device entropy;
 	const fs::path cache = fs::temp_directory_path() / ("prismlab_material_tests_cache_" + std::to_string(entropy()));
 

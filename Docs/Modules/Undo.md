@@ -204,13 +204,13 @@ For a domain with its own `m_Apply` this relies on old and new bytes that say wh
 
 - [undo.natvis](../../Source/Undo/undo.natvis) is linked into every PDB that uses `engine::undo` (Visual Studio, VS Code with `cppvsdbg`).
   `UndoHistory` expands to `current`, `[steps]` and `[changes]`, for example `[3] m_Base.g: 0 -> 0.75`.
-- [GDB/undo_printers.py](../../Source/Undo/GDB/undo_printers.py) shows the same rows in GDB.
-  Load it with `source Source/Undo/GDB/undo_printers.py`, or in a VS Code `cppdbg` launch configuration:
-  `"setupCommands": [{ "text": "source ${workspaceFolder}/Source/Undo/GDB/undo_printers.py" }]`.
-- [LLDB/undo_formatters.py](../../Source/Undo/LLDB/undo_formatters.py) shows the same rows in LLDB (macOS, Android Studio, CodeLLDB, lldb-dap).
-  Load it with `command script import Source/Undo/LLDB/undo_formatters.py`, or for CodeLLDB in a launch configuration:
-  `"initCommands": ["command script import ${workspaceFolder}/Source/Undo/LLDB/undo_formatters.py"]`.
-  It reads libc++, libstdc++ and MSVC STL vectors through their members; `python -I Source/Undo/LLDB/undo_formatters.py --selftest` checks the row texts without a debugger.
+- [GDB/UndoPrinters.py](../../Source/Undo/GDB/UndoPrinters.py) shows the same rows in GDB.
+  Load it with `source Source/Undo/GDB/UndoPrinters.py`, or in a VS Code `cppdbg` launch configuration:
+  `"setupCommands": [{ "text": "source ${workspaceFolder}/Source/Undo/GDB/UndoPrinters.py" }]`.
+- [LLDB/UndoFormatters.py](../../Source/Undo/LLDB/UndoFormatters.py) shows the same rows in LLDB (macOS, Android Studio, CodeLLDB, lldb-dap).
+  Load it with `command script import Source/Undo/LLDB/UndoFormatters.py`, or for CodeLLDB in a launch configuration:
+  `"initCommands": ["command script import ${workspaceFolder}/Source/Undo/LLDB/UndoFormatters.py"]`.
+  It reads libc++, libstdc++ and MSVC STL vectors through their members; `python -I Source/Undo/LLDB/UndoFormatters.py --selftest` checks the row texts without a debugger.
 - Without either, the rows still read:
   labels and paths are char arrays, names are one pointer away.
 

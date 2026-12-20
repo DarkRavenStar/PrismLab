@@ -9,7 +9,7 @@
 //   pfor        ParallelFor over 2^20 items in 16-item chunks = 65,536 chunks (ns/chunk)
 //   fan         2000 rounds of "submit 64 jobs of about 1 us, wait" (us/round): fork / join latency
 //   fib         recursive fork-join fib(27): 635,621 jobs, each job submits two and waits (ns/job, ms total)
-// The last line, starting with "CSV,", is what Jobs/Bench/jobs_sweep.py collects for Docs/Benchmarks/Jobs.md.
+// The last line, starting with "CSV,", is what Jobs/Bench/JobsSweep.py collects for Docs/Benchmarks/Jobs.md.
 // Built with ENGINE_JOBS_MUTEX_QUEUES=ON the spin queue uses std::mutex (Docs/Modules/Jobs.md "Measurements").
 // It also checks the results, so a scheduling bug prints WRONG RESULT instead of a fast but meaningless number.
 

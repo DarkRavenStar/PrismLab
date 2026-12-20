@@ -1,5 +1,5 @@
 // Source/Render/ShaderBlobs.h
-// The one place that reads compiled shader blobs from disk (Tools/compile_shaders.py writes <Shader>.<Entry>.spv and
+// The one place that reads compiled shader blobs from disk (Tools/CompileShaders.py writes <Shader>.<Entry>.spv and
 // <Shader>.<Entry>.dxil into the shader folder next to the executable). Renderer, culler, particles, model viewer, MSDF text and the
 // editor's text host all go through these two functions; none keeps a loader of its own.
 

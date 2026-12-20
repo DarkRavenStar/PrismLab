@@ -12,11 +12,11 @@ Contents: [what both editors share](#what-both-editors-share), [VS Code](#vs-cod
   Completion, hover, go to definition and diagnostics come from clangd, which reads `compile_commands.json` at the repository root through [`.clangd`](../.clangd).
   Run the task `prismlab: generate compile_commands.json` once after cloning (and after adding source files); it needs no build.
 - **Build and run: the Python tools.**
-  Every build task calls [`Tools/run_editor.py`](../Tools/run_editor.py) or [`Tools/toolchains.py`](../Tools/toolchains.py).
+  Every build task calls [`Tools/RunEditor.py`](../Tools/RunEditor.py) or [`Tools/Toolchains.py`](../Tools/Toolchains.py).
   On Windows they find Visual Studio with `vswhere` and load its environment for that one command, so you never need a Visual Studio developer prompt.
   The tasks run the same commands as [BUILDING.md](BUILDING.md); anything a task does, you can type in a terminal.
 - **Formatting: clang-format, then codeformat.**
-  The repository style is [`.clang-format`](../.clang-format) followed by [`.codeformat`](../.codeformat); [`Tools/format.py`](../Tools/format.py) runs both, the same way `Tools/check.py` checks them.
+  The repository style is [`.clang-format`](../.clang-format) followed by [`.codeformat`](../.codeformat); [`Tools/Format.py`](../Tools/Format.py) runs both, the same way `Tools/Check.py` checks them.
   See [TOOLS.md](TOOLS.md) for the formatter itself.
 
 ## VS Code
@@ -42,7 +42,7 @@ Contents: [what both editors share](#what-both-editors-share), [VS Code](#vs-cod
 
 ### Build, run and debug
 
-- **F5** starts `msvc: editor (Debug)`: it builds the `msvc` preset through `Tools/run_editor.py` and starts the editor in the Visual Studio debugger.
+- **F5** starts `msvc: editor (Debug)`: it builds the `msvc` preset through `Tools/RunEditor.py` and starts the editor in the Visual Studio debugger.
 - The other launch configurations, in the *Run and Debug* list:
   - `msvc: editor (Release)`, `msvc: tests (cppvsdbg)`, `msvc: cli --version (cppvsdbg)`;
   - `clang-cl: editor (Debug)`;
@@ -77,7 +77,7 @@ Put machine-specific values (a gdb path, a different clangd) in your user settin
 
 ### Build, run and debug
 
-- `task: spawn`, then `Run Editor`: builds the Release editor through `Tools/run_editor.py --release --run` and starts it.
+- `task: spawn`, then `Run Editor`: builds the Release editor through `Tools/RunEditor.py --release --run` and starts it.
 - The other tasks:
   - Setup: `prismlab: deps init`, `prismlab: toolchains`, `prismlab: generate compile_commands.json`.
   - Windows, Visual Studio: `prismlab: configure (msvc)`, `prismlab: build (msvc-release)`, `prismlab: run tests (msvc-release)`.
@@ -113,4 +113,4 @@ For each editor:
 - **Every `#include` is an error in clangd:** `compile_commands.json` is missing or stale. Run `prismlab: generate compile_commands.json`.
 - **Two sets of squiggles or two completion lists:** the C/C++ extension's IntelliSense is on. The workspace turns it off (`"C_Cpp.intelliSenseEngine": "disabled"`); check that your user settings do not turn it back on.
 - **Saving does not format C++ in VS Code:** the formatter extension is not installed; run `prismlab: build and install the formatter extension`.
-- **F5 or a build task fails before compiling:** run `python -IB Tools/toolchains.py list` in a terminal to see which compilers were found, then see [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
+- **F5 or a build task fails before compiling:** run `python -IB Tools/Toolchains.py list` in a terminal to see which compilers were found, then see [TROUBLESHOOTING.md](TROUBLESHOOTING.md).

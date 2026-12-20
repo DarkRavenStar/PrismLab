@@ -7,7 +7,7 @@ How to reproduce is in the paragraph below.
 Measured on 2026-11-01 with MSVC 19.40 in Release (`/O2`).
 The machine has an Intel Core i7-14700KF with 28 logical processors, an NVIDIA GeForce RTX 4070 and Windows 11.
 Nothing else was running.
-Reproduce: `python -I Tools/check.py --compilers msvc` builds the tool.
+Reproduce: `python -I Tools/Check.py --compilers msvc` builds the tool.
 For Release use `cmake --build build/msvc --config Release --target prismlab_render`, then `prismlab_render --scene stress --bench --instances N --frames 200`.
 
 ## What is measured

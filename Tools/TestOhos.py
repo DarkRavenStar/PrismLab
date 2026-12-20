@@ -1,0 +1,169 @@
+# Tools/TestOhos.py
+# Focused tests for OpenHarmony ABI selection and app packing.
+import contextlib
+import io
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import Ohos as ohos  # noqa: E402
+import PreviewCache as preview_cache  # noqa: E402
+
+TRIPLES = {"arm64-v8a": "aarch64-linux-ohos", "x86_64": "x86_64-linux-ohos"}
+
+
+def touch(path, text=""):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+class OhosTemplateTests(unittest.TestCase):
+    MODULE = '{\n  "module": {\n    "name": "entry",\n    "abilities": [],\n    "extensionAbilities": [ { "name": "Backup" } ]\n  }\n}\n'
+
+    def test_the_api_version_is_read(self):
+        self.assertEqual(ohos.sdk_api_version('{ "apiVersion": "12" }'), "12")
+
+    def test_a_package_file_without_the_api_version_stops_with_a_message(self):
+        errors = io.StringIO()
+        with contextlib.redirect_stderr(errors), self.assertRaises(SystemExit):
+            ohos.sdk_api_version('{ "version": "5.0" }')
+        self.assertIn("apiVersion", errors.getvalue())
+
+    def test_the_extension_abilities_are_cut_off(self):
+        cut = ohos.module_without_extension_abilities(self.MODULE)
+        self.assertNotIn("extensionAbilities", cut)
+        self.assertIn('"abilities": []', cut)
+        self.assertTrue(cut.rstrip().endswith("}\n}") or cut.endswith("  }\n}\n"))
+
+    def test_a_template_without_extension_abilities_is_kept_whole(self):
+        plain = '{ "module": { "name": "entry" } }\n'
+        self.assertEqual(ohos.module_without_extension_abilities(plain), plain)
+
+
+class OhosAbiTests(unittest.TestCase):
+    def setUp(self):
+        temporary_directory = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary_directory.cleanup)
+        self.build = Path(temporary_directory.name)
+
+    def write_cache(self, abi):
+        touch(self.build / "CMakeCache.txt", f"OHOS_ARCH:STRING={abi}\n")
+
+    def assert_fails(self, explicit_abi, *expected):
+        errors = io.StringIO()
+        with contextlib.redirect_stderr(errors), self.assertRaises(SystemExit):
+            ohos.detect_abi(self.build, explicit_abi)
+        for text in expected:
+            self.assertIn(text, errors.getvalue())
+
+    def test_abi_comes_from_cmake_cache(self):
+        for abi in TRIPLES:
+            self.write_cache(abi)
+            self.assertEqual(ohos.detect_abi(self.build), abi)
+
+    def test_default_is_x86_64(self):
+        self.assertEqual(ohos.detect_abi(self.build), "x86_64")
+        touch(self.build / "CMakeCache.txt", "CMAKE_BUILD_TYPE:STRING=Debug\n")
+        self.assertEqual(ohos.detect_abi(self.build), "x86_64")
+
+    def test_explicit_abi(self):
+        self.assertEqual(ohos.detect_abi(self.build, "arm64-v8a"), "arm64-v8a")
+        self.write_cache("arm64-v8a")
+        self.assertEqual(ohos.detect_abi(self.build, "arm64-v8a"), "arm64-v8a")
+
+    def test_explicit_abi_must_match_cache(self):
+        self.write_cache("arm64-v8a")
+        self.assert_fails("x86_64", "x86_64", "arm64-v8a", "does not match")
+
+    def test_unsupported_abi_fails(self):
+        self.assert_fails("mips", "unsupported", "mips")
+        self.write_cache("armeabi-v7a")
+        self.assert_fails(None, "unsupported", "armeabi-v7a")
+
+    def test_paths(self):
+        root = Path("root")
+        for abi, triple in TRIPLES.items():
+            self.assertEqual(ohos.cxx_shared_path(root, abi), root / "llvm" / "lib" / triple / "libc++_shared.so")
+            self.assertEqual(ohos.app_libs_dir(root, abi), root / "entry" / "libs" / abi)
+
+
+class OhosPackTests(unittest.TestCase):
+    def check_pack(self, abi):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            build, shaders, sdk, work = root / "build", root / "shaders", root / "sdk" / "native", root / "work"
+            sdl, deveco = root / "SDL", root / "deveco"
+            work.mkdir()
+            deveco.mkdir()
+
+            template = sdl / "openharmony-project"
+            touch(
+                template / "entry/src/main/module.json5",
+                '{\n  "module": {\n    "deviceTypes": ["phone"],\n    "orientation": "landscape",\n    "extensionAbilities": []\n  }\n}\n',
+            )
+            touch(template / "entry/src/main/cpp/types/libSDL3/Index.d.ts", "provideArkTSObjects: (a: Object) => void;\n")
+            for folder in ("AppScope", "hvigor"):
+                (template / folder).mkdir()
+
+            touch(build / "CMakeCache.txt", f"OHOS_ARCH:STRING={abi}\nSDL3_SOURCE_DIR:STATIC={sdl.as_posix()}\n")
+            touch(build / "bin/libmain.so")
+            touch(build / "sdl/libSDL3.so")
+            for folder in ("fonts", "tours"):
+                touch(build / "bin" / folder / "file")
+            touch(shaders / "shader.spv")
+            touch(sdk.parent / "toolchains/oh-uni-package.json", '{ "apiVersion": "20" }')
+            for triple in TRIPLES.values():
+                touch(sdk / "llvm/lib" / triple / "libc++_shared.so")
+
+            stripped = {}  # output -> input of every llvm-strip call
+
+            def fake_run(command, **keywords):
+                if command[1] == "-o":
+                    output = Path(command[2])
+                    self.assertTrue(output.parent.is_dir())
+                    stripped[output] = Path(command[3])
+                else:  # hvigor
+                    touch(keywords["cwd"] / "entry/build/entry-unsigned.hap")
+                return mock.Mock(returncode=0, stdout="", stderr="")
+
+            # The SDK link is faked too: nothing outside the temporary folder is created.
+            link = mock.patch("_winapi.CreateJunction") if os.name == "nt" else mock.patch.object(Path, "symlink_to")
+            remove = mock.patch.object(ohos.os, "rmdir") if os.name == "nt" else mock.patch.object(Path, "unlink")
+            environment = {"PRISMLAB_DEVECO": str(deveco), "PRISMLAB_OHOS_SWIFTSHADER": ""}
+            with (
+                mock.patch.dict(os.environ, environment),
+                mock.patch.object(ohos.subprocess, "run", side_effect=fake_run),
+                mock.patch.object(preview_cache, "generate") as generate,
+                link,
+                remove,
+            ):
+                hap = ohos.pack(build, shaders, sdk, work)
+
+            project = work / "project"
+            libraries = project / "entry/libs" / abi
+            self.assertTrue(hap.is_file())
+            generate.assert_called_once()
+            self.assertTrue(libraries.is_dir())
+            self.assertEqual([p.name for p in (project / "entry/libs").iterdir()], [abi])
+            self.assertEqual(
+                stripped,
+                {
+                    libraries / "libmain.so": build / "bin/libmain.so",
+                    libraries / "libSDL3.so": build / "sdl/libSDL3.so",
+                    libraries / "libc++_shared.so": sdk / "llvm/lib" / TRIPLES[abi] / "libc++_shared.so",
+                },
+            )
+
+    def test_pack_arm64(self):
+        self.check_pack("arm64-v8a")
+
+    def test_pack_x86_64(self):
+        self.check_pack("x86_64")
+
+
+if __name__ == "__main__":
+    unittest.main()

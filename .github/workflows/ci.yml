@@ -43,11 +43,11 @@ jobs:
             - name: Test (CPU and headless; GPU tests excluded)
               run: ctest --preset linux-gcc -E "gpu" --output-on-failure
             - name: Lint
-              run: python -IB Tools/lint.py
+              run: python -IB Tools/Lint.py
             - name: Format check
-              run: python -IB Tools/format.py --all --check
+              run: python -IB Tools/Format.py --all --check
             - name: Documentation links
-              run: python -IB Tools/check_doc_links.py
+              run: python -IB Tools/CheckDocLinks.py
 
     linux-asan-ubsan:
         # CPU unit tests under AddressSanitizer + UBSan: the preset sets PRISMLAB_SANITIZE="address;undefined" (Cmake/Sanitizers.cmake).
@@ -56,7 +56,7 @@ jobs:
         env:
             SDL_VIDEODRIVER: dummy
             SDL_AUDIODRIVER: dummy
-            ASAN_OPTIONS: detect_container_overflow=0:abort_on_error=0 # the same options Tools/sanitize.py uses
+            ASAN_OPTIONS: detect_container_overflow=0:abort_on_error=0 # the same options Tools/Sanitize.py uses
             UBSAN_OPTIONS: print_stacktrace=1
         steps:
             - uses: actions/checkout@v4
@@ -78,7 +78,7 @@ jobs:
 
     android-arm64:
         # Compile only: the native arm64-v8a build with the runner's NDK (ANDROID_NDK_HOME) and a host metagen that
-        # Tools/toolchains.py builds first. No APK and no tests (the preset turns tests off); Tools/android.py builds the APK.
+        # Tools/Toolchains.py builds first. No APK and no tests (the preset turns tests off); Tools/Android.py builds the APK.
         runs-on: ubuntu-latest
         timeout-minutes: 90
         steps:
@@ -93,9 +93,9 @@ jobs:
                   sudo apt-get update
                   sudo apt-get install -y cmake ninja-build g++
             - name: Configure (android-arm64)
-              run: python -IB Tools/toolchains.py run android-arm64 -- cmake --preset android-arm64
+              run: python -IB Tools/Toolchains.py run android-arm64 -- cmake --preset android-arm64
             - name: Build
-              run: python -IB Tools/toolchains.py run android-arm64 -- cmake --build --preset android-arm64
+              run: python -IB Tools/Toolchains.py run android-arm64 -- cmake --build --preset android-arm64
 
     windows-msvc:
         runs-on: windows-2022 # pinned: the presets use the "Visual Studio 17 2022" generator
@@ -112,12 +112,12 @@ jobs:
               run: |
                   if (-not (Get-Command ninja -ErrorAction SilentlyContinue)) { choco install ninja --no-progress -y }
             - name: Configure (msvc)
-              run: python -IB Tools/toolchains.py run msvc -- cmake --preset msvc
+              run: python -IB Tools/Toolchains.py run msvc -- cmake --preset msvc
             - name: Build (msvc-release)
-              run: python -IB Tools/toolchains.py run msvc -- cmake --build --preset msvc-release
+              run: python -IB Tools/Toolchains.py run msvc -- cmake --build --preset msvc-release
             - name: Test (CPU and headless; GPU tests excluded)
-              run: python -IB Tools/toolchains.py run msvc -- ctest --preset msvc-release -E "gpu" --output-on-failure
+              run: python -IB Tools/Toolchains.py run msvc -- ctest --preset msvc-release -E "gpu" --output-on-failure
             - name: Lint
-              run: python -IB Tools/lint.py
+              run: python -IB Tools/Lint.py
             - name: Documentation links
-              run: python -IB Tools/check_doc_links.py
+              run: python -IB Tools/CheckDocLinks.py

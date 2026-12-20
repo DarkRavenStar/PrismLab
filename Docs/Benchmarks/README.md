@@ -20,7 +20,7 @@ Per-module pages:
 
 ## Build & Verification Matrix
 
-Measured with `python -I Tools/check.py --compilers all` (12/12 presets PASS, 0 failed steps) and `python -I Tools/sanitize.py` (3/3 presets PASS, 0 excluded):
+Measured with `python -I Tools/Check.py --compilers all` (12/12 presets PASS, 0 failed steps) and `python -I Tools/Sanitize.py` (3/3 presets PASS, 0 excluded):
 
 | Preset | Configure (s) | Build (s) | Test (s) | Status |
 |---|---:|---:|---:|---|

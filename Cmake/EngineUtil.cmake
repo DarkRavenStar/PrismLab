@@ -76,7 +76,7 @@ function(engine_add_tests name)
     engine_target_warnings(${name})
     engine_embed_manifest(${name})
     add_test(NAME ${name} COMMAND ${name})
-    # LABELS: "stress" marks tests of lock-free or threaded code and "fuzz" tests that feed damaged input; Tools/sanitize.py runs
+    # LABELS: "stress" marks tests of lock-free or threaded code and "fuzz" tests that feed damaged input; Tools/Sanitize.py runs
     # `ctest -L stress` and `ctest -L fuzz` under AddressSanitizer, UBSan and ThreadSanitizer (Cmake/Sanitizers.cmake).
     if(ARG_LABELS)
         set_tests_properties(${name} PROPERTIES LABELS "${ARG_LABELS}")

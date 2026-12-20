@@ -1,6 +1,6 @@
 # Tools/natvis_missing.toml
 # (inspectable data): the table structs of Source/ that have no debugger visualiser yet.
-# Tools/check_natvis_coverage.py fails a table struct that has neither a natvis entry nor a name here, and a name here that has a natvis
+# Tools/CheckNatvisCoverage.py fails a table struct that has neither a natvis entry nor a name here, and a name here that has a natvis
 # entry by now (delete the row). The list only shrinks: a new table gets its natvis entry instead of a row.
 missing = [
     "CanvasGPUTable",

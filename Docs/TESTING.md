@@ -17,13 +17,13 @@ It is for a contributor who wants to check a change before committing.
 
 ## The check script
 
-[Tools/check.py](../Tools/check.py) configures, builds and tests every preset you ask for, then runs the checks that are not tied to one preset.
+[Tools/Check.py](../Tools/Check.py) configures, builds and tests every preset you ask for, then runs the checks that are not tied to one preset.
 
 ```powershell
-python -I Tools/check.py --fast                 # while working: msvc only (linux-gcc off Windows), without the Release build
-python -I Tools/check.py                        # the default compiler: window (MinGW GCC) on Windows, linux-gcc elsewhere
-python -I Tools/check.py --compilers msvc,clang # a list of presets
-python -I Tools/check.py --compilers all        # every preset: run this before a commit
+python -I Tools/Check.py --fast                 # while working: msvc only (linux-gcc off Windows), without the Release build
+python -I Tools/Check.py                        # the default compiler: window (MinGW GCC) on Windows, linux-gcc elsewhere
+python -I Tools/Check.py --compilers msvc,clang # a list of presets
+python -I Tools/Check.py --compilers all        # every preset: run this before a commit
 ```
 
 `check.bat` in the repository root runs the same script with the same flags.
@@ -38,7 +38,7 @@ For each selected preset the script runs five steps, in this order:
    Cross presets build a host `metagen` first.
 2. `build`: `cmake --build --preset <preset>`.
 3. `test`: `ctest --preset <preset> -j <up to 8> --timeout 600`.
-   A preset run through WSL also fails when one of its programs leaves a crash dump in `%TEMP%/wsl-crashes`; the dump is reported and deleted ([wsl_crash_dumps.py](../Tools/wsl_crash_dumps.py)).
+   A preset run through WSL also fails when one of its programs leaves a crash dump in `%TEMP%/wsl-crashes`; the dump is reported and deleted ([WslCrashDumps.py](../Tools/WslCrashDumps.py)).
 4. `smoke`: `prismlab_editor --smoke`, which must print `smoke ok: 3 frames`.
    Cross presets instead check that the material library holds the generated node catalogue.
 5. `manifest`:
@@ -53,17 +53,17 @@ Then, once per run:
    Differences are a FAIL by default and a WARN with `--no-enforce-format`.
    A format check that cannot run is a FAIL by default and a SKIP with `--no-enforce-format`; a formatter that cannot be built is always a FAIL.
 2. `lint`:
-   - [check_layers.py](../Tools/check_layers.py): no link to a higher layer.
-   - [check_integration.py](../Tools/check_integration.py): no bypass of the shared job system or registry.
-   - [check_comment_identifiers.py](../Tools/check_comment_identifiers.py): member names in comments exist.
-   - [check_reflected_types.py](../Tools/check_reflected_types.py): `*Settings`, `*Desc`, `*Stats` and `*Options` structs are reflected.
-   - The selftests of `include_order.py`, `window_watch.py`, `wsl_crash_dumps.py` and `lint.py`, then `include_order.py --check`.
-   - [check_doc_links.py](../Tools/check_doc_links.py): the links of the learning guides.
-   - The rules of [lint_rules.toml](../Tools/lint_rules.toml) run by [lint.py](../Tools/lint.py):
+   - [CheckLayers.py](../Tools/CheckLayers.py): no link to a higher layer.
+   - [CheckIntegration.py](../Tools/CheckIntegration.py): no bypass of the shared job system or registry.
+   - [CheckCommentIdentifiers.py](../Tools/CheckCommentIdentifiers.py): member names in comments exist.
+   - [CheckReflectedTypes.py](../Tools/CheckReflectedTypes.py): `*Settings`, `*Desc`, `*Stats` and `*Options` structs are reflected.
+   - The selftests of `IncludeOrder.py`, `WindowWatch.py`, `WslCrashDumps.py` and `Lint.py`, then `IncludeOrder.py --check`.
+   - [CheckDocLinks.py](../Tools/CheckDocLinks.py): the links of the learning guides.
+   - The rules of [lint_rules.toml](../Tools/lint_rules.toml) run by [Lint.py](../Tools/Lint.py):
      hot-module containers, function length, control nesting, local types, acronym casing, regex rules and the anonymous-namespace count.
 3. `tools`:
-   the codeformat tests and `test_cli.py`, `Tools/Style/test_golden.py`, `toolchains.py selftest`, `check.py --selftest`, the unit tests of the Android, OpenHarmony and window-size scripts, and the unit tests of the VS Code extension in `Tools/CodeFormat/vscode` when Node, npm and its installed packages are present.
-   A host that cannot build codeformat skips its tests, and skips `test_golden.py` when `clang-format` is not on `PATH`; the step names what it skipped and runs the rest.
+   the codeformat tests and `TestCli.py`, `Tools/Style/TestGolden.py`, `Toolchains.py selftest`, `Check.py --selftest`, the unit tests of the Android, OpenHarmony and window-size scripts, and the unit tests of the VS Code extension in `Tools/CodeFormat/vscode` when Node, npm and its installed packages are present.
+   A host that cannot build codeformat skips its tests, and skips `TestGolden.py` when `clang-format` is not on `PATH`; the step names what it skipped and runs the rest.
 4. `spirv`:
    `spirv-val` on every SPIR-V blob of the built presets; SKIP without the Vulkan SDK.
 5. `windows`:
@@ -75,7 +75,7 @@ Then, once per run:
 | Flag | Effect |
 |---|---|
 | `--fast` | one compiler (`msvc` on Windows, `linux-gcc` elsewhere), no Release build |
-| `--compilers a,b` / `all` | the presets to run; `ohos` is short for `ohos-arm64`; `all` is every preset in `Tools/toolchains.py` except the sanitizer ones and `zig` (run it by name) |
+| `--compilers a,b` / `all` | the presets to run; `ohos` is short for `ohos-arm64`; `all` is every preset in `Tools/Toolchains.py` except the sanitizer ones and `zig` (run it by name) |
 | `--config Release` | Release, for `msvc` only; every other preset has a Debug build and test preset only (default `Debug`) |
 | `--skip a,b` | skip steps by name: `configure`, `build`, `test`, `smoke`, `manifest` (per compiler) and `format`, `lint`, `tools`, `spirv`, `windows`, `sanitizers`, `tidy`, `release` (once per run; `release` is the extra `msvc-rel` row) |
 | `--tidy` | also run the clang-tidy step |
@@ -84,7 +84,7 @@ Then, once per run:
 | `--no-enforce-format` | report formatting differences as WARN instead of failing the run (they fail by default) |
 | `--format-clang-only` | check formatting with `clang-format` alone |
 | `--clean-after` | delete each preset's build folder once all its steps passed (its SPIR-V blobs are validated first), for a nearly full disk; not together with `--tidy` |
-| `--sanitizers` | also run [sanitize.py](#sanitizers) (slow) |
+| `--sanitizers` | also run [Sanitize.py](#sanitizers) (slow) |
 | `-v` | print the output of every step |
 | `--selftest` | check the script's own judgements and exit; builds nothing |
 | `--function-baseline` | print the current function-length baseline of the lint step |
@@ -94,7 +94,7 @@ The log of every step is in `build/check-logs/<preset>-<step>.log`; a failed ste
 
 Limits that protect the machine:
 
-- Every test runs under a 1 GB per-process commit cap on the Windows presets ([test_memory_cap.py](../Tools/test_memory_cap.py) as the CTest launcher); a test that commits more fails and is named.
+- Every test runs under a 1 GB per-process commit cap on the Windows presets ([TestMemoryCap.py](../Tools/TestMemoryCap.py) as the CTest launcher); a test that commits more fails and is named.
 - Every step has a time limit; a step that runs over is ended with its process tree and fails.
 - GPU tests share one CTest resource lock, so only one of them holds a GPU device at a time.
 
@@ -193,11 +193,11 @@ Always look at the new picture and the diff before committing an updated golden.
 ## Sanitizers
 
 ```powershell
-python -I Tools/sanitize.py
+python -I Tools/Sanitize.py
 ```
 
 It builds the presets `msvc-asan`, `linux-clang-asan-ubsan` and `linux-clang-tsan` and runs `ctest -L stress` and `ctest -L fuzz` in each.
-It is slow, so it is never part of `--compilers all`; `check.py --sanitizers` runs it as an extra step.
+It is slow, so it is never part of `--compilers all`; `Check.py --sanitizers` runs it as an extra step.
 The flags are in [Cmake/Sanitizers.cmake](../Cmake/Sanitizers.cmake).
 
 ## Benchmarks

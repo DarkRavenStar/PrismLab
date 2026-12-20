@@ -1,6 +1,6 @@
 // Tools/Lint/Tests/LintTests.cpp
 // lint_tests: the judgements of prismlab_lint (doctest). SIMD byte scans against the scalar reference, the strict TOML reader
-// and the lint_rules.toml schema, every rule on the cases Tools/lint.py --selftest pins (and the edge cases the C++ port must
+// and the lint_rules.toml schema, every rule on the cases Tools/Lint.py --selftest pins (and the edge cases the C++ port must
 // read the same way), and whole runs over synthetic trees.
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <chrono>
@@ -231,7 +231,7 @@ namespace
 		}
 	};
 
-	// the rules of the tree tests (as SELFTEST_RULES of Tools/lint.py, without nested_anonymous_namespaces) live in
+	// the rules of the tree tests (as SELFTEST_RULES of Tools/Lint.py, without nested_anonymous_namespaces) live in
 	// Tools/Lint/Tests/Data/tree_rules.toml; a missing file stops the run with its path instead of failing every test oddly.
 	std::string LoadTreeRules()
 	{
@@ -465,7 +465,7 @@ TEST_CASE("blanking keeps offsets and newlines")
 	CHECK(prismlint::NormalizeSource("a\r\nb\rc") == "a\nb\nc");
 }
 
-TEST_CASE("the function scanner finds what Tools/lint.py finds")
+TEST_CASE("the function scanner finds what Tools/Lint.py finds")
 {
 	CHECK(FunctionLengths("void F()\n{\n\tx();\n\tx();\n\tx();\n\tx();\n\tx();\n}\n") == std::vector<int>{ 7 });
 
@@ -753,7 +753,7 @@ TEST_CASE("acronyms in folder names are reported once per folder")
 	CHECK(report.m_FailedRules == 0);
 }
 
-TEST_CASE("a run over a synthetic tree reports like Tools/lint.py")
+TEST_CASE("a run over a synthetic tree reports like Tools/Lint.py")
 {
 	TempTree tree;
 	tree.Write("Source/UiPanel.cpp", "namespace Ui\n{\nstruct NodeId\n{\n};\n}\nint uiScale = 1;\n");
@@ -1226,7 +1226,7 @@ namespace
 	}
 } // namespace
 
-TEST_CASE("--update-baseline only shrinks, --init-baseline creates (the invariant of Tools/lint.py)")
+TEST_CASE("--update-baseline only shrinks, --init-baseline creates (the invariant of Tools/Lint.py)")
 {
 	TempTree tree;
 	tree.Write("Source/UiPanel.cpp", "namespace Ui\n{\nstruct NodeId\n{\n};\n}\nint uiScale = 1;\n");

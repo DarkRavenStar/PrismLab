@@ -28,7 +28,7 @@ Material preview from the editor (no window needed, the editor uploads the pixel
 render::Device device;
 render::CreateDevice(device, {});                       // native Vulkan when the probe passes, else SDL GPU
 render::ShaderBlobs blobs;
-// Tools/compile_shaders.py writes the blobs into this folder, next to the executable.
+// Tools/CompileShaders.py writes the blobs into this folder, next to the executable.
 render::LoadShaderBlobs("<exe folder>/shaders", render::UsesSPIRVShaders(device), blobs);
 render::MaterialPreview preview;
 render::CreateMaterialPreview(preview, device, blobs, 256, { .m_Jobs = &jobSystem });
@@ -685,13 +685,13 @@ At device creation the log names the layer and its version; `IsValidationActive(
 
 ## Shaders
 
-[Tools/compile_shaders.py](../../Tools/compile_shaders.py) compiles every `Shaders/*.hlsl` with DXC into `.dxil` and `.spv` (Vulkan 1.1 target; the `vulkan1.3` entries, in `ForwardBindless.hlsl` and `Particles.hlsl`, are SPIR-V only) beside the executable.
+[Tools/CompileShaders.py](../../Tools/CompileShaders.py) compiles every `Shaders/*.hlsl` with DXC into `.dxil` and `.spv` (Vulkan 1.1 target; the `vulkan1.3` entries, in `ForwardBindless.hlsl` and `Particles.hlsl`, are SPIR-V only) beside the executable.
 Unless `--dxc` or `PRISMLAB_DXC` names one, it looks for DXC in the Vulkan SDK first, because only that build emits SPIR-V.
 It signs DXIL with `dxil.dll` from the Windows SDK.
 When DXC is missing the build passes `--allow-missing`, so it prints SKIP and exits 0 (unless `PRISMLAB_REQUIRE_DXC` is ON); a machine without the SDK still builds and the GPU tests report SKIP.
 With `PRISMLAB_REQUIRE_DXC` the device limit and frame prepare programs also fail a section that finds no shader blob; without it they exit with the skip code.
 Entry points are declared in the HLSL header as `// shader: VSMain vs`.
-GPU record structs are never copied into a shader: the C++ structs tagged `.Hlsl = true` (`InstanceGPU`, `MaterialGPU`, `CullRecordGPU`, `MeshRecordGPU` in [RenderTables.h](../../Source/Render/RenderTables.h), `DrawIndexedArguments` in [Device.h](../../Source/Render/Device.h)) are written by metagen to `GpuStructs.generated.hlsli` in the build folder, and `Forward.hlsl`, `Cull.hlsl` and `Particles.hlsl` `#include` it (the build passes that folder with `compile_shaders.py --include-dir`).
+GPU record structs are never copied into a shader: the C++ structs tagged `.Hlsl = true` (`InstanceGPU`, `MaterialGPU`, `CullRecordGPU`, `MeshRecordGPU` in [RenderTables.h](../../Source/Render/RenderTables.h), `DrawIndexedArguments` in [Device.h](../../Source/Render/Device.h)) are written by metagen to `GpuStructs.generated.hlsli` in the build folder, and `Forward.hlsl`, `Cull.hlsl` and `Particles.hlsl` `#include` it (the build passes that folder with `CompileShaders.py --include-dir`).
 Shader members keep the C++ names (`instance.m_Row0`).
 One reader, [ShaderBlobs.h](../../Source/Render/ShaderBlobs.h) (`ReadShaderBlob`, `ReadShaderBlobForBackend`), loads every compiled blob for the renderer, culler, particles, model viewer and text.
 Each of them reads only the format the device's backend takes (`UsesSPIRVShaders`); the forward renderer passes that to `LoadShaderBlobs`.
@@ -705,17 +705,17 @@ The fixed renderer, viewer and preview shaders (`Source/Render/Shaders/*.hlsl`) 
 The device does not compile them at startup.
 
 - Android: in `Assets/shaders/` of the APK.
-  When `--shaders` is omitted, `Tools/android.py build` runs the native build, then `Tools/compile_shaders.py --spirv-only`.
+  When `--shaders` is omitted, `Tools/Android.py build` runs the native build, then `Tools/CompileShaders.py --spirv-only`.
   Without DXC it warns and builds the APK without them.
   With `--shaders`, it copies that folder.
 - OpenHarmony: in `resources/rawfile/shaders/` of the HAP.
-  `Tools/ohos.py app` requires `--shaders`, the shader folder of a desktop build of the same commit.
+  `Tools/Ohos.py app` requires `--shaders`, the shader folder of a desktop build of the same commit.
 
 #### Tier 2: material graphs, compiled on the device
 
 An edited MaterialX graph lowers to HLSL, which the vendored `glslang` compiles in process to SPIR-V on Android and OpenHarmony (and on desktop when DXC is absent).
 A package may also carry shaders precompiled on the desktop (`preview_cache`), which the editor looks up through `ReadPackagedPreviewShader`.
-`Tools/ohos.py app` generates that cache; `Tools/android.py` does so only with `--shaders`.
+`Tools/Ohos.py app` generates that cache; `Tools/Android.py` does so only with `--shaders`.
 
 ### Vulkan binding attributes (`[[vk::binding(0, 2)]]`)
 
@@ -890,7 +890,7 @@ The tests in [Tests/GltfImportTests.cpp](../../Source/Render/Tests/GltfImportTes
 Real models are never committed.
 `PRISMLAB_GLTF_SAMPLES` names the `Models` folder of a local clone of Khronos glTF-Sample-Assets.
 Without it the sample test prints a note and passes.
-`Tools/check.py` sets it from the row `gltf_samples<TAB><folder>` of the untracked `deps.local.tsv` and says in its note column whether the sample models were exercised.
+`Tools/Check.py` sets it from the row `gltf_samples<TAB><folder>` of the untracked `deps.local.tsv` and says in its note column whether the sample models were exercised.
 The models the tests use and their licences, taken from each model's own README (2026-11-02):
 
 | Model | Licence |
@@ -923,7 +923,7 @@ The environment is the procedural sky, an equirectangular Radiance `.hdr` image 
 OpenEXR files load through tinyexr ([ThirdParty/tinyexr](../../ThirdParty/tinyexr/README.md), `DecodeEXRImage`), but only with the compressions tinyexr knows: none, RLE, ZIPS, ZIP and PIZ.
 An EXR with more than `MAX_DECODED_IMAGE_PIXELS` pixels is refused from its header, and a DWAA, DWAB, B44 or PXR24 file is refused with a message that names its compression.
 The default showcase lighting is the CC0 studio environment (`FindStudioEnvironment`): `Assets/studio.exr`, the CC0 "studio" HDRI from Blender's studio lights (1024 x 512, equirectangular, linear Rec.709, brightest texel about 118), stored with ZIP compression and half floats (1.5 MB), which tinyexr reads.
-The original is DWAB compressed (98 KB), which tinyexr cannot read; DWAB decodes to half floats, so the ZIP conversion is lossless, and [Environments/convert_exr.py](../../Source/Render/Environments/convert_exr.py) re-encodes a file and checks that no texel changed.
+The original is DWAB compressed (98 KB), which tinyexr cannot read; DWAB decodes to half floats, so the ZIP conversion is lossless, and [Environments/ConvertEXR.py](../../Source/Render/Environments/ConvertEXR.py) re-encodes a file and checks that no texel changed.
 `prismlab_render --env studio` (the default of `--viewer`) uses it and falls back to the procedural sky, with a message, when no file is found.
 The test `TheStudioEnvironmentLoadsAsHdrLight` ([Tests/IBLTests.cpp](../../Source/Render/Tests/IBLTests.cpp)) loads it, so the ZIP path is covered.
 `PBR.hlsl` reads base colour, metal-rough, normal, occlusion and emissive textures.
@@ -991,7 +991,7 @@ The editor renders, reads back and uploads the viewer's picture only when that n
 The graph's base colour, metalness, roughness, index of refraction, emission and normal go through the same `ShadePbr` as glTF materials.
 The index of refraction becomes the dielectric reflectance.
 So graph and glTF look the same under one environment.
-`compile_shaders.py` copies the `.hlsli` next to the blobs, because the pixel shader text is assembled at run time.
+`CompileShaders.py` copies the `.hlsli` next to the blobs, because the pixel shader text is assembled at run time.
 Test: `RunViewerGraph` in `prismlab_render_material_gpu_tests` (every backend).
 GPU details: `TextureType::TEXTURE_CUBE`, mip levels and sampled-only textures are in `Device.h`.
 `UploadToTextureLevel` uploads one face of one mip.
@@ -1074,7 +1074,7 @@ Its structs (`ModelMaterial`, `ModelTextureSlot`, `ModelSampler` and their enums
   - Import:
     colour, roughness, one texture (rgb colour, alpha roughness; two different images are packed into one at import).
   - Rendering:
-    a fibre layer over the base in [Shaders/PBRLighting.hlsli](../../Source/Render/Shaders/PBRLighting.hlsli): the "Charlie" distribution with Estevez and Kulla's visibility for every direct light, the environment blurred to the sheen roughness for the image based part; its directional albedo `E` (a 16 x 16 table from [Tools/sheen_albedo_table.py](../../Tools/sheen_albedo_table.py)) weights that part and dims the layers below by `1 - max(sheen colour) x E`.
+    a fibre layer over the base in [Shaders/PBRLighting.hlsli](../../Source/Render/Shaders/PBRLighting.hlsli): the "Charlie" distribution with Estevez and Kulla's visibility for every direct light, the environment blurred to the sheen roughness for the image based part; its directional albedo `E` (a 16 x 16 table from [Tools/SheenAlbedoTable.py](../../Tools/SheenAlbedoTable.py)) weights that part and dims the layers below by `1 - max(sheen colour) x E`.
 
 The `Viewer` pass draws the opaque and masked instances front to back (`SortFrontToBack`), so the depth test can reject hidden pixels before they are shaded.
 All single-sided instances come before the double-sided ones, because the two have their own pipelines.
@@ -1539,7 +1539,7 @@ The renderer has these limits:
 - The model viewer draws opaque surfaces front to back, single-sided before double-sided; what the extra material binds of that order cost is not measured.
 
 Android: `render_core` and `render_gpu` compile.
-`Tools/android.py render` runs `prismlab_render` and its shaders on the device as a render-only APK (see [PLATFORM_STATUS.md](../PLATFORM_STATUS.md)).
+`Tools/Android.py render` runs `prismlab_render` and its shaders on the device as a render-only APK (see [PLATFORM_STATUS.md](../PLATFORM_STATUS.md)).
 
 ### Planned work
 

@@ -76,7 +76,7 @@ elseif(NOT ANDROID)
         add_test(NAME prismlab_editor_screenshot_gpu_${backend}
                  COMMAND prismlab_editor --screenshot ${CMAKE_BINARY_DIR}/smoke_screenshot_gpu_${backend}.png --after 6 --scene material --size 960x600 --renderer gpu)
         set_tests_properties(prismlab_editor_screenshot_gpu_${backend} PROPERTIES
-            ENVIRONMENT "SDL_GPU_DRIVER=${backend}" SKIP_RETURN_CODE 77 TIMEOUT 60 RESOURCE_LOCK gpu)  # the lock: one GPU device at a time, and check.py counts these skips for --require gpu
+            ENVIRONMENT "SDL_GPU_DRIVER=${backend}" SKIP_RETURN_CODE 77 TIMEOUT 60 RESOURCE_LOCK gpu)  # the lock: one GPU device at a time, and Check.py counts these skips for --require gpu
     endforeach()
     add_test(NAME prismlab_editor_screenshot
              COMMAND prismlab_editor --screenshot ${CMAKE_BINARY_DIR}/smoke_screenshot.png --after 6 --scene material --size 960x600)

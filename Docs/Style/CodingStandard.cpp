@@ -17,7 +17,7 @@
 //   Group 5: same-folder headers.
 //   Group 6: project headers: none here.
 //   Each group is sorted.
-// Checked by: Tools/include_order.py --check and clang-format (IncludeBlocks: Regroup, IncludeCategories).
+// Checked by: Tools/IncludeOrder.py --check and clang-format (IncludeBlocks: Regroup, IncludeCategories).
 #include "CodingStandard.h"
 
 #include <cstdio>

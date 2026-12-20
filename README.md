@@ -35,7 +35,7 @@ This page is for anyone who wants to know what the project is and how to start i
    On the command line, this one command fetches missing submodules, configures, builds a Debug editor and starts it (the `msvc` preset on Windows, `linux-gcc` on Linux):
 
    ```sh
-   python -IB Tools/run_editor.py --run
+   python -IB Tools/RunEditor.py --run
    ```
 
    Every other route (plain CMake, each preset, Android, OpenHarmony, clang, MinGW, zig) is in [Docs/BUILDING.md](Docs/BUILDING.md).
@@ -68,7 +68,7 @@ The pages most people need:
 - [Running](Docs/RUNNING.md): editor scenes, headless and screenshot modes, `prismlab_render`, `prismlab_cli`, profiling.
 - [Shortcuts](Docs/SHORTCUTS.md):
   every keyboard shortcut, gesture and command-palette action of the editor.
-- [Testing](Docs/TESTING.md): `Tools/check.py`, CTest, GPU tests, golden images, sanitizers, benchmarks.
+- [Testing](Docs/TESTING.md): `Tools/Check.py`, CTest, GPU tests, golden images, sanitizers, benchmarks.
 - [Troubleshooting](Docs/TROUBLESHOOTING.md): common GPU, shader and toolchain problems.
 - [Architecture](Docs/ARCHITECTURE.md):
   layers, ownership, jobs, reflection, profiling and the frame graph.
@@ -129,7 +129,7 @@ Five example material graphs are in `Examples/` ([Docs/Examples/README.md](Docs/
 
 PrismLab follows data-oriented design:
 flat tables keep hot loops dense in cache lines (`prismlab_cli --cache-lines` audits struct layout and padding), generational handles replace raw pointers, `Metagen` generates flat reflection tables at build time, and explicit error values replace exceptions in the core modules.
-Modules sit in strict layers, and `Tools/check_layers.py` rejects a link to a higher layer.
+Modules sit in strict layers, and `Tools/CheckLayers.py` rejects a link to a higher layer.
 [Docs/ARCHITECTURE.md](Docs/ARCHITECTURE.md) has the layer diagram, and [Docs/Style/README.md](Docs/Style/README.md) has the coding standard.
 
 ## Reference
@@ -150,7 +150,7 @@ Measured facts live on their own pages:
 
 - Release timings, draw-call reductions and the hardware used: [Docs/Benchmarks/README.md](Docs/Benchmarks/README.md).
 - What has been built and run on each platform: [Docs/PLATFORM_STATUS.md](Docs/PLATFORM_STATUS.md).
-- Sanitizer runs of the stress and fuzz tests: `Tools/sanitize.py`, described in [Docs/TESTING.md](Docs/TESTING.md).
+- Sanitizer runs of the stress and fuzz tests: `Tools/Sanitize.py`, described in [Docs/TESTING.md](Docs/TESTING.md).
 
 ## Licence
 

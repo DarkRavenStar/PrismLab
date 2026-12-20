@@ -1,1 +1,1 @@
-@python -I "%~dp0sanitize.py" %*
+@python -I "%~dp0Sanitize.py" %*

@@ -49,7 +49,7 @@ platform::CreatePlatformContext(desc, platformContext);
 platform::DestroyPlatformContext(platformContext);
 ```
 
-Crash files from Linux, Android and HarmonyOS are turned into function names by `python -I Tools/symbolize_crash.py`.
+Crash files from Linux, Android and HarmonyOS are turned into function names by `python -I Tools/SymbolizeCrash.py`.
 Read: [Platform module page](Modules/Platform.md).
 
 ## profile
@@ -87,7 +87,7 @@ jobs::Wait(system, done);                                 // helps with other jo
 jobs::ParallelFor(system, "Integrate", count, 512, [&](u32 begin, u32 end, u32 chunk) { /* rows begin..end */ });
 ```
 
-One job system per application, created in `main` and passed down; every parallel loop in the code goes through it, and `Tools/check_integration.py` fails the check run when other code starts a thread of its own.
+One job system per application, created in `main` and passed down; every parallel loop in the code goes through it, and `Tools/CheckIntegration.py` fails the check run when other code starts a thread of its own.
 Each job is a profiler zone named after the job.
 Read: [Jobs module page](Modules/Jobs.md); the measurements behind every default: [Docs/Benchmarks/Jobs.md](Benchmarks/Jobs.md).
 

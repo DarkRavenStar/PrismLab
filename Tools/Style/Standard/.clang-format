@@ -1,5 +1,5 @@
 # .clang-format -- the older 4-space layout of the coding standard (README.md beside this file).
-# The layout the repository is formatted with is Tools/Style/.clang-format; Tools/Style/sync.py does not read this file.
+# The layout the repository is formatted with is the .clang-format at the repository root; nothing reads this file.
 # Tool: clang-format 19.1.5. Order of tools: clang-format first, then codeformat (Tools/CodeFormat/Formatter) for what clang-format cannot do.
 # Docs/Style/Setup.md lists what each option does.
 BasedOnStyle: Microsoft

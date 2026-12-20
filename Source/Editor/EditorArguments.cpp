@@ -10,7 +10,7 @@
 
 namespace
 {
-	// The pre-reflection spellings of the flags (Tools/scene_screenshots.py, Tools/check.py and the Android launcher use them).
+	// The pre-reflection spellings of the flags (Tools/SceneScreenshots.py, Tools/Check.py and the Android launcher use them).
 	const reflect::CommandLineAlias COMMAND_LINE_ALIASES[] =
 	{
 		{ .m_Flag = "smoke", .m_Target = "app.is-smoke-run" },

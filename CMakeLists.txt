@@ -7,7 +7,7 @@ project(prismlab VERSION 0.1.0 LANGUAGES C CXX)
 if(OHOS)
     add_compile_definitions(_LIBCPP_ENABLE_EXPERIMENTAL)
 endif()
-# The editor as the native library of an OpenHarmony app package (Tools/ohos.py app) instead of a plain executable.
+# The editor as the native library of an OpenHarmony app package (Tools/Ohos.py app) instead of a plain executable.
 option(PRISMLAB_OHOS_APP "Build the editor as libmain.so for an OpenHarmony app package" OFF)
 if(PRISMLAB_OHOS_APP)
     set(CMAKE_POSITION_INDEPENDENT_CODE ON)
@@ -65,12 +65,14 @@ if(PRISMLAB_BUILD_APPS)
     prismlab_add_imgui()
 endif()
 
-# Repository lints as tests: target layers and bypass rules (Tools/check_layers.py, Tools/check_integration.py).
-# CMake runs CMAKE_TEST_LAUNCHER (the memory cap of Tools/check.py) only for tests of a target, so tests of another program name it.
+# Repository lints as tests: target layers and bypass rules (Tools/CheckLayers.py, Tools/CheckIntegration.py).
+# CMake runs CMAKE_TEST_LAUNCHER (the memory cap of Tools/Check.py) only for tests of a target, so tests of another program name it.
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND AND NOT ANDROID)
-    foreach(lint check_layers check_integration check_reflected_types check_lint_caps check_notices check_test_trailer check_include_caps check_natvis_coverage)  # check_lint_caps, check_notices, check_test_trailer, check_include_caps and check_natvis_coverage
-        add_test(NAME prismlab_${lint}
+    foreach(lint CheckLayers CheckIntegration CheckReflectedTypes CheckLintCaps CheckNotices CheckTestTrailer CheckIncludeCaps CheckNatvisCoverage)  # check_lint_caps, check_notices, check_test_trailer, check_include_caps and check_natvis_coverage
+        string(REGEX REPLACE "([a-z])([A-Z])" "\\1_\\2" lintTestName ${lint})  # CheckLayers -> check_layers: the CTest names stay
+        string(TOLOWER "${lintTestName}" lintTestName)
+        add_test(NAME prismlab_${lintTestName}
                  COMMAND ${CMAKE_TEST_LAUNCHER} "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/Tools/${lint}.py" --selftest)
     endforeach()
 endif()

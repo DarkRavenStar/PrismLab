@@ -156,8 +156,8 @@ There are no VS Code tasks for metagen yet.
 Run these from a PowerShell terminal, in the `Tools/Metagen` folder of the repository:
 
 ```powershell
-python -I ..\toolchains.py run msvc -- cmake --preset msvc
-python -I ..\toolchains.py run msvc -- cmake --build --preset msvc
+python -I ..\Toolchains.py run msvc -- cmake --preset msvc
+python -I ..\Toolchains.py run msvc -- cmake --build --preset msvc
 build\msvc\Release\metagen_tests.exe                             # golden, malformed, fuzz, driver (doctest: -ltc lists, -tc=<name> runs one)
 $env:METAGEN_UPDATE_GOLDEN = "1"; build\msvc\Release\metagen_tests.exe   # rewrite golden files, then review the git diff
 build\msvc\Release\metagen_bench.exe --synthetic build\bench 100 # 100 synthetic headers: cold/warm/touched/per file

@@ -119,7 +119,7 @@ struct Token
 //   Includes of generated metagen output keep their place: the tagged code comes before or after them on purpose.
 //   The block at the top of this file (std, then same-folder) is an example.
 //   The block in CodingStandard.cpp (own header, std, same-folder) is another.
-// Checked by: Tools/include_order.py --check (angle to quote and the groups) and clang-format (grouping, sort, own header first).
+// Checked by: Tools/IncludeOrder.py --check (angle to quote and the groups) and clang-format (grouping, sort, own header first).
 //   GOOD ->  #include "Render/TextureCache.h"      // own header, in Render/TextureCache.cpp
 //
 //            #include <vector>

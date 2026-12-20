@@ -1,6 +1,6 @@
 # Cmake/Sanitizers.cmake
 # PRISMLAB_SANITIZE: "address", "undefined", "thread" or a list ("address;undefined"). Empty = off (the default).
-# Set by the presets msvc-asan, linux-clang-asan-ubsan and linux-clang-tsan; Tools/sanitize.py builds them and runs
+# Set by the presets msvc-asan, linux-clang-asan-ubsan and linux-clang-tsan; Tools/Sanitize.py builds them and runs
 # `ctest -L stress` and `ctest -L fuzz` (the labels engine_add_tests(... LABELS) puts on the lock-free, threaded and
 # damaged-input tests).
 # Sources: https://clang.llvm.org/docs/ThreadSanitizer.html, https://clang.llvm.org/docs/UndefinedBehaviorSanitizer.html,

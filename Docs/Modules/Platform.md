@@ -358,7 +358,7 @@ On Windows a short-lived thread is created during the crash to write the dump, a
 Reading the output, with no symbols in the shipped program:
 
 - **`.dmp`**: open it in Visual Studio or WinDbg with the build's `.pdb` files on the symbol path.
-- **`.txt`**: `python -I Tools/symbolize_crash.py report.txt --symbols <folder of unstripped files>` matches each module by build id and runs `llvm-symbolizer` or `addr2line`.
+- **`.txt`**: `python -I Tools/SymbolizeCrash.py report.txt --symbols <folder of unstripped files>` matches each module by build id and runs `llvm-symbolizer` or `addr2line`.
 
 The report's frames come from a frame-pointer walk, so it is complete only when the program keeps frame pointers (`-fno-omit-frame-pointer`).
 `stack_candidate` lines list words on the stack that point into a loaded module: they are likely return addresses, and may be stale.
@@ -387,5 +387,5 @@ Tests: `engine_platform_tests` (built when `ENGINE_BUILD_TESTS` is on; it links 
 1. Build `engine_platform_tests` and run it: the `file watcher` and `crash handler` cases pass and no window or dialog appears.
 2. Run `engine_platform_crash_child <folder> access` by hand.
    On Windows, open the `.dmp` in Visual Studio with the program's `.pdb`: the stack shows `CrashWithBadPointer`.
-   On Linux, run `Tools/symbolize_crash.py` on the `.txt`: frame 0 names `CrashWithBadPointer`.
+   On Linux, run `Tools/SymbolizeCrash.py` on the `.txt`: frame 0 names `CrashWithBadPointer`.
 3. Run a program that polls a watcher on a folder and save a file there from an editor: one `MODIFIED` after `CollapseFileChanges` per poll.

@@ -133,7 +133,11 @@ def init(project):
         else:
             shutil.copy2(TEMPLATES / name, target)
             print("created", target)
-    print("Next: python -I CodeFormat.py install   (once per machine), then reload VS Code; set codeformat.codeformatPath to", EXE, "if codeformat is not on PATH.")
+    print(
+        "Next: python -I CodeFormat.py install   (once per machine), then reload VS Code; set codeformat.codeformatPath to",
+        EXE,
+        "if codeformat is not on PATH.",
+    )
     return 0
 
 
@@ -141,7 +145,13 @@ def install():
     run(["code", "--install-extension", EXTENSION / "dist" / "codeformat-cpp.vsix"])
 
 
-COMMANDS = {"build": lambda a: build(), "init": lambda a: init(a[0]), "format": lambda a: format_files(a, False), "check": lambda a: format_files(a, True), "install": lambda a: install()}
+COMMANDS = {
+    "build": lambda a: build(),
+    "init": lambda a: init(a[0]),
+    "format": lambda a: format_files(a, False),
+    "check": lambda a: format_files(a, True),
+    "install": lambda a: install(),
+}
 
 if __name__ == "__main__":
     if len(sys.argv) < 2 or sys.argv[1] not in COMMANDS:

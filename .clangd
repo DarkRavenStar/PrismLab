@@ -1,5 +1,5 @@
 # clangd settings for this repo (read by clangd in VS Code and on the command line).
-# Run `python -IB Tools/gen_compile_commands.py` to generate compile_commands.json at the repo root without creating a build/ folder.
+# Run `python -IB Tools/GenCompileCommands.py` to generate compile_commands.json at the repo root without creating a build/ folder.
 CompileFlags:
   CompilationDatabase: .
   Remove: [-Werror, /WX]

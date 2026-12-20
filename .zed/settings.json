@@ -1,7 +1,7 @@
 // Zed project settings (overrides user settings in this folder). The language server is clangd, which reads .clangd and the
 // compile_commands.json at the repository root (run the task "prismlab: generate compile_commands.json"; no build/ folder needed).
 // Formatting: clangd applies .clang-format on save. The full pipeline (clang-format, then codeformat) is the task
-// "prismlab: format current file", because Tools/format.py edits files in place and has no stdin mode for Zed's external formatter.
+// "prismlab: format current file", because Tools/Format.py edits files in place and has no stdin mode for Zed's external formatter.
 {
     "lsp": {
         "clangd": {

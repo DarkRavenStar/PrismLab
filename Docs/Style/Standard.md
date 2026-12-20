@@ -5,7 +5,7 @@ The rules themselves are in [README.md](README.md).
 
 [CodingStandard.h](CodingStandard.h) and [CodingStandard.cpp](CodingStandard.cpp) show the layout this configuration produces.
 The folder `Tools/Style/Standard` holds the formatter configuration that produces it: [.clang-format](../../Tools/Style/Standard/.clang-format) and [.codeformat](../../Tools/Style/Standard/.codeformat).
-The root `.clang-format` (a copy of [Tools/Style/.clang-format](../../Tools/Style/.clang-format)) is the current layout; `Tools/Style/Standard` holds the older one, indented with spaces.
+The root [.clang-format](../../.clang-format) is the current layout; `Tools/Style/Standard` holds the older one, indented with spaces.
 The files there differ from the root ones in many options; some are listed below.
 
 ## clang-format options

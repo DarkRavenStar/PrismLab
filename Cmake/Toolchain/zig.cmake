@@ -1,6 +1,6 @@
 # Cmake/Toolchain/zig.cmake
 # zig as the C and C++ compiler (zig cc / zig c++, clang based, target x86_64-windows-gnu). Found through the environment
-# variable ZIG_ROOT (folder with zig.exe), then PATH. Tools/toolchains.py sets this up for check.py.
+# variable ZIG_ROOT (folder with zig.exe), then PATH. Tools/Toolchains.py sets this up for Check.py.
 set(CMAKE_TRY_COMPILE_TARGET_TYPE "STATIC_LIBRARY")
 
 set(_zig_hints "")
